@@ -7,6 +7,11 @@
 > 代码与规范移入 `legacy/geometry/`，CLI 的 `staff` 阶段、`MeasureRhythm` 等契约与 40 个
 > `staff.*` 参数一并移除。原因与复活方法见 [`legacy/README.md`](../legacy/README.md)。
 > 下面凡是提到“读五线谱/几何时值”的段落都已按此更新；仍保留的几何只有定位层。
+>
+> **2026-10-22 更新**：测试集改为 **NIGHT DANCER / 老人与海 / Клетка / 六兆年**（`打上花火` 的
+> 真值不可用，移出测试集）；六兆年（`E:\Bass Guitar\AIAOMR\六兆年と一夜物語`，7 页）已跑
+> locate（**54 系统 / 162 小节**）、裁片（121 张）与扫描法数字/斜线检测，read 阶段等 API key 再跑。
+> 定位层新增：多小节休止裁片上沿 9 格（否则休止计数 "16" 被截掉）、TAB 数字周围的斜线检测（滑入/滑出）。
 
 ## 1. 一句话与边界
 
@@ -60,8 +65,8 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | `kernel/` | 约 950 | IR、契约、错误码、配置 |
 | `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 约 641 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、小节 schema |
-| `score/locate/` | 约 825 | 纯 CV，按带拆开：`staff/` 五线组、`tab/` TAB 线组/小节线/反复记号/数字扫描；`system.py` 唯一配对处 |
+| `measure/` | 约 693 | 裁片规划（1.6 MP、多小节休止上沿 9 格）、全局事实与小节的模型访问、小节 schema |
+| `score/locate/` | 约 1043 | 纯 CV，按带拆开：`staff/` 五线组、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处 |
 | `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 187 | 不变量 A1–A5、A4b |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
@@ -107,14 +112,16 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 `default_key`、`title_from_filename`）。参数只保留真正驱动行为的键，删掉的 19 个键见
 `docs/threshold-audit.md` §12。
 
-固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格，`measure/crop_plan.py`）、谱线阈值
-（`score/locate/systems.py`）、GP5 编码（`writers/gp5/writer.py`）、记账精度
-（`kernel/config.py` 的 `_MONEY_QUANT`）、模型名与重试策略（`providers/<name>/caps.py`）。
+固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格；**含多小节休止条的系统上沿 9 格**，
+`measure/crop_plan.py`）、谱线/配对阈值（`score/locate/preprocess.py`、`staff/lines.py`、
+`tab/lines.py`、`system.py`）、反复记号与 TAB 数字/斜线判据（`score/locate/tab/`）、
+GP5 编码（`writers/gp5/writer.py`）、记账精度（`kernel/config.py` 的 `_MONEY_QUANT`）、
+模型名与重试策略（`providers/<name>/caps.py`）。
 原来 `[staff]` 的 40 个几何阈值已随读谱层一起删除；“参数卫生”的教训留在 `legacy/` 供参考。
 
 ## 8. 测试现状
 
-- `pytest -q`：**184 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab、数字扫描与括号品数后 184 条）。
+- `pytest -q`：**191 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab、数字扫描、括号品数、多小节休止外拓与斜线检测后 191 条）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）。几何读谱层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
 - **缺口**：没有真页面 golden 测试。m17/m21 逐拍正确是手跑脚本验证的，改动后没有自动回归门；
@@ -166,9 +173,9 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。
-7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；四首语料都是 4 弦所以没暴露）。修它会改定位输出，要单独立项。
-8. **TAB 数字扫描尚未接线**：`score/locate/tab/digits.py` 已实现（不抹弦线、按线位置定弦、带括号的品数标 `tied`），但还没有调用方；接 A8/A4b 之前要先把谱号引用条宽度（`strip_frac`）传给扫描函数，否则左侧 "T A B" 会被当成数字块。
-9. 旧产物 `out/p1/*/truth.json` 已过期（打上花火用了错误的转写），需要按新口径重导后再谈指标。
+7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
+8. **TAB 数字扫描与斜线检测尚未接线**：`score/locate/tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）和 `tab/slides.py`（数字周围的斜线，滑入/滑出）都还没有调用方；接线前要把谱号引用条宽度（`strip_frac`）传进去，否则左侧 "T A B" 会被当成数字块。
+9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 只有 `.gp` 和 7 页图，truth.json 还没导。
 10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
 
 **P2（文档与一致性）**
