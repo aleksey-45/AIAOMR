@@ -479,7 +479,7 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 | SP-05 | 临时记号（升/降/还原号）本版**不识别**：符头左侧 0.35–1.0 格、同一 y 带内出现墨迹即视为"可能有临时记号"，该音 abstain（`evidence=accidental_unrecognized`），**禁止**按调号硬算 |
 | SP-06 | 音符头几何（R-12）只交候选；音高换算在 `score/staff/pitch.py`，小节归属在 `score/staff/read.py`。`locate/` 里**禁止**出现音高/时值/谱号语义 |
 | SP-07 | 本版不写 IR、不发报警、不改 CLI 阶段；接 A2 对账（几何音高 vs TAB 音高）另行立项，验收数字见 `docs/staff-pitch.md` |
-| SP-08 | abstain **必须**带原因；漏检的符头不补、不猜。真图样本放 `tests/fixtures/staff/`（打上花火第 1 页系统 1-3），测试离线回放 |
+| SP-08 | abstain **必须**带原因；漏检的符头不补、不猜。真图样本放 `tests/fixtures/staff/`（NIGHT DANCER 第 1 页系统 1-5：5 系统 / 15 盒 / 51 音，真值来自 `corpus/truth/NIGHT DANCER.gp5`），测试离线回放 |
 
 ---
 
