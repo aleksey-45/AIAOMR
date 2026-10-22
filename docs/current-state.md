@@ -60,9 +60,9 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | `kernel/` | 约 950 | IR、契约、错误码、配置 |
 | `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 478 | 裁片规划（1.6 MP）、小节 schema、单次调用 |
+| `measure/` | 约 645 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、小节 schema |
 | `score/locate/` | 394 | 纯 CV：系统、小节网格、谱线行 run、调号窄图 |
-| `score/skeleton/` | 305 | 骨架读取（分级、兜底） |
+| `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 187 | 不变量 A1–A5、A4b |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
 | `writers/` | 389 | GP5 validate/build/往返核对、alphaTab 审计 |
@@ -92,21 +92,29 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | 几何定坐标、模型定符号、TAB 定音、记谱定时、程序验算、模型终裁 | 分工清晰，各自可测 | 几何需要全部符号判据，目前是瓶颈 |
 | 谱号/调号/拍号由骨架层先读、**绝不进读小节窗口** | 全局事实与局部内容分离 | 第一个小节的窗口要按 `headerX1` 截断 |
+| **模型调用点只在 L2**：骨架的视觉读取也走 `measure/global_facts.py`，L3 只消费 `HeaderFacts`/`KeyFacts` | 换模型/改 prompt 不动 L3；LAY-04 可静态检查 | 骨架的 I/O 与策略分成两层，多一个模块 |
 | 三条铁律：不用横向间距推时值/onset；拍格只作否决；判不准就 abstain | 防“猜” | 真页面大量 abstain |
 | 报警不阻断；低分小节标 unknown 继续跑完、报告统一列出 | 不让一个小节毁掉整首（已定，2026-10-19） | 报告会变长，需按分数排序 |
-| 像素阈值全部以 deg 为单位、进参数表 | 换分辨率不崩 | 参数已 40 个，开始难维护 |
+| 像素阈值全部以 deg 为单位、进参数表 | 换分辨率不崩 | 2026-10-19 清理后参数只剩 11 个；固定值写死成代码常量（见 §7 与 `docs/threshold-audit.md` §12） |
 | 真值以“谱面那份”为准：`打上花火` 用 GPX 重转的 `.gp5` | 同目录那份 `.gp5` 是另一份转写，107 小节有 10 小节不同 | 旧 `out/p1/*/truth.json` 已过期 |
 | 写法：先写失败测试、按规范编号实现、一处判据一个文件 | 可回溯 | 单元测试多，真页面门缺失 |
 
 ## 7. 参数与阈值
 
-参数分三组：`crop`/`read`/`locate`/`budget`/`skeleton`/`structure`/`emit`/`adjudicate`/`retain`/`run`
-（`configs/default.toml`）。原来 `[staff]` 的 40 个几何阈值已随读谱层一起删除；这部分设计与
-“参数卫生”的教训留在 `legacy/` 供参考。
+2026-10-19 清理后只剩 4 组 11 个键：`provider`（`name` 来自 `--provider`，另有
+`max_concurrency`、`thinking`、`max_tokens_rule`）、`crop`（`target_mp_min`、`target_mp_max`、
+`max_measures_per_call`）、`budget`（`cny_per_8measures`）、`skeleton`（`default_tempo`、
+`default_key`、`title_from_filename`）。参数只保留真正驱动行为的键，删掉的 19 个键见
+`docs/threshold-audit.md` §12。
+
+固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格，`measure/crop_plan.py`）、谱线阈值
+（`score/locate/systems.py`）、GP5 编码（`writers/gp5/writer.py`）、记账精度
+（`kernel/config.py` 的 `_MONEY_QUANT`）、模型名与重试策略（`providers/<name>/caps.py`）。
+原来 `[staff]` 的 40 个几何阈值已随读谱层一起删除；“参数卫生”的教训留在 `legacy/` 供参考。
 
 ## 8. 测试现状
 
-- `pytest -q`：**140 通过、2 跳过**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；废弃几何层后从 257 条降到 140 条）。
+- `pytest -q`：**154 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；废弃几何层后从 257 条降到 140 条，2026-10-19 参数清理后为 154 条）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）。几何读谱层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
 - **缺口**：没有真页面 golden 测试。m17/m21 逐拍正确是手跑脚本验证的，改动后没有自动回归门；

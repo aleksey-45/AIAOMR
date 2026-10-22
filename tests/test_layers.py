@@ -12,10 +12,11 @@ PKG = "aiaomr"
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / PKG
 
 # LAY-02..LAY-06：每一层禁止 import 的层。kernel 单独按 LAY-01 检查。
+# LAY-04 额外禁止 score/ import providers/：模型访问只允许在 L2（模型调用收口到 measure/）。
 LAYER_FORBIDDEN = {
     "providers": {"measure", "score", "writers", "eval", "cli"},
     "measure": {"score", "writers", "eval", "cli"},
-    "score": {"writers", "eval", "cli"},
+    "score": {"writers", "providers", "eval", "cli"},
     "writers": {"score", "measure", "providers", "eval", "cli"},
 }
 LAYER_RULE_ID = {
@@ -179,6 +180,16 @@ def test_score_may_not_import_writers(tmp_path):
         tmp_path,
         "aiaomr/score/assemble/assemble.py",
         "from ...writers.gp5 import writer\n",
+    )
+    assert any("LAY-04" in problem for problem in problems)
+
+
+def test_score_may_not_import_providers(tmp_path):
+    """LAY-04：模型访问只允许在 L2；score/ 不得直接 import providers/。"""
+    problems = _violations_of(
+        tmp_path,
+        "aiaomr/score/skeleton/read.py",
+        "from ...providers import base\n",
     )
     assert any("LAY-04" in problem for problem in problems)
 

@@ -8,7 +8,7 @@ import numpy as np
 from PIL import Image
 
 from aiaomr.kernel.config import load_config
-from aiaomr.measure.crop_plan import plan
+from aiaomr.measure.crop_plan import _STAFF_PAD_DEG, _TAB_PAD_DEG, plan
 from aiaomr.score.locate.bars import find_bars
 from tests.fixtures.pages import one_system_page, system_of
 
@@ -58,9 +58,10 @@ def test_crop_keeps_two_staff_spaces_above_and_one_below(tmp_path: Path) -> None
     tasks = plan(image, [system], tmp_path, cfg)
 
     deg = (system.y1 - system.y0) / 4.0
-    pad_top = int(round(cfg.crop.staff_pad_deg * deg))
-    pad_bottom = int(round(cfg.crop.tab_pad_deg * deg))
-    assert (cfg.crop.staff_pad_deg, cfg.crop.tab_pad_deg) == (2.0, 1.0)
+    # RD-11 的固定外拓：五线谱 2 格、TAB 1 格。它们写死在代码里，不是配置参数。
+    assert (_STAFF_PAD_DEG, _TAB_PAD_DEG) == (2.0, 1.0)
+    pad_top = int(round(_STAFF_PAD_DEG * deg))
+    pad_bottom = int(round(_TAB_PAD_DEG * deg))
     assert tasks
     left, top, right, bottom = tasks[0].crop.box
     assert top == max(0, int(round(system.y0)) - pad_top)

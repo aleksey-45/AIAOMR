@@ -26,12 +26,12 @@ from .kernel.contracts import Crop, MeasureResult, PageSet
 from .kernel.errors import ErrorCode
 from .kernel.ir import Audit, Build, IR, KeySignature, Meta, Source
 from .measure.crop_plan import plan
+from .measure.global_facts import read_key_facts
 from .measure.read import read_systems
 from .providers.base import ProviderError
 from .providers.registry import get_provider
 from .score.assemble.assemble import assemble
 from .score.locate.page import locate as locate_pages
-from .score.skeleton.keysig import read_key_signature
 from .score.skeleton.read import read_skeleton
 from .score.verify.invariants import check_all
 from .writers.audit import audit, audit_passed
@@ -162,10 +162,11 @@ def _load_config(args) -> Config:
     return load_config(name)
 
 
-def _make_provider(args, cfg: Config, out_dir: Path):
+def _make_provider(args, out_dir: Path):
+    # provider 的能力来自 caps.py；配置只影响 L2 的并发/thinking 等策略，不传给 L1。
     replay = out_dir / "calls"
     return get_provider(
-        args.provider, cfg, api_key=args.api_key,
+        args.provider, api_key=args.api_key,
         offline_dir=replay if args.provider == "stub" else None,
         record_dir=None if args.provider == "stub" else replay,
     )
@@ -211,8 +212,8 @@ def _block(reporter: Reporter, out_dir: Path, stage: str, code: ErrorCode, messa
     return exit_code
 
 
-def _budget_block(reporter: Reporter, out_dir: Path, message: str) -> int:
-    return _block(reporter, out_dir, "read", ErrorCode.E_BUDGET_EXCEEDED, message)
+def _budget_block(reporter: Reporter, out_dir: Path, message: str, stage: str = "read") -> int:
+    return _block(reporter, out_dir, stage, ErrorCode.E_BUDGET_EXCEEDED, message)
 
 
 def run_command(args) -> int:
@@ -232,6 +233,8 @@ def run_command(args) -> int:
     reporter = Reporter(out_dir, fmt)
     started = time.monotonic()
     stage_ms: dict[str, int] = {}
+    # 成本预算的唯一单位（元/8 小节，谷价）；骨架调用也要计入（§7）。
+    budget = Decimal(cfg.budget.cny_per_8measures)
 
     try:
         reporter.emit(
@@ -284,6 +287,9 @@ def run_command(args) -> int:
                 stopped = True
 
         # ---- skeleton -------------------------------------------------
+        # 骨架与调号的调用也花钱，usage 收集起来进预算闸（§7）。
+        skeleton_cost = Decimal("0.0000")
+        skeleton_usage: list[dict] = []
         if not stopped:
             start = stage_begin("skeleton")
             skeleton_path = out_dir / "skeleton.json"
@@ -293,21 +299,39 @@ def run_command(args) -> int:
                 skeleton = Skeleton.model_validate_json(skeleton_path.read_text(encoding="utf-8"))
                 reporter.emit("skeleton", "skeleton.cached", file=str(skeleton_path))
             else:
-                provider = _make_provider(args, cfg, out_dir)
+                provider = _make_provider(args, out_dir)
                 header = _header_crop(images[0], pageset, out_dir)
                 first_system = pageset.pages[0].systems[0]
                 skeleton = read_skeleton(
                     header, provider, cfg, emit=reporter.emit,
                     hints={"page": 1, "stringCount": len(first_system.tabLines),
                            "callId": "skeleton", "title": song},
+                    on_usage=skeleton_usage.append,
                 )
                 # 调号是骨架参数，必须定死：先用窄图专门问一次，再覆盖整页读出来的值。
+                # 图像→调号的模型访问在 L2（measure.global_facts），事件仍由编排层发。
                 key_crop = _keysig_crop(images[0], pageset, out_dir)
-                key = read_key_signature(key_crop, provider, cfg, emit=reporter.emit)
+                key = None
+                if Path(key_crop.path).exists():
+                    reporter.emit("skeleton", "keysig.started", callId="keysig")
+                    key, _key_error, key_usage = read_key_facts(key_crop, provider)
+                    if key_usage:
+                        skeleton_usage.append(key_usage)
+                    reporter.emit("skeleton", "keysig.done", key=key)
                 if key:
                     skeleton.keySignatures = [KeySignature(measure=1, key=key)]
                     skeleton.provenance.keySignatures = "read"
                     reporter.emit("skeleton", "skeleton.key_fixed", key=key)
+                if hasattr(provider, "cost_cny"):
+                    for usage in skeleton_usage:
+                        call_cost = provider.cost_cny(usage)
+                        if call_cost > budget:
+                            return _budget_block(
+                                reporter, out_dir,
+                                f"骨架单次调用成本 {call_cost} 超过每 8 小节预算 {budget}",
+                                stage="skeleton",
+                            )
+                        skeleton_cost += call_cost
                 _write_json(skeleton_path, json.loads(skeleton.model_dump_json()))
             reporter.emit("skeleton", "skeleton.done", title=skeleton.title,
                           timeSignature=(skeleton.timeSignatures[0].beats if skeleton.timeSignatures else None))
@@ -341,10 +365,10 @@ def run_command(args) -> int:
                     task.hints["keySignature"] = key
                 task.hints["tuning"] = list(skeleton.tuning)
                 task.hints["stringCount"] = len(skeleton.tuning)
-            provider = _make_provider(args, cfg, out_dir)
-            budget = Decimal(cfg.budget.cny_per_8measures)
+            provider = _make_provider(args, out_dir)
             total_measures = sum(len(task.measures) for task in tasks)
-            cumulative = Decimal("0.0000")
+            # 骨架/调号已经花掉的钱先记进来，再累计读小节的成本。
+            cumulative = skeleton_cost
             cached = 0
             pending = []
             for task in tasks:
@@ -398,7 +422,8 @@ def run_command(args) -> int:
             start = stage_begin("assemble")
             source = Source(**{"class": args.input_class}, kind="image", files=pages,
                              inputSha256=sha)
-            meta = Meta(provider=cfg.provider.name, model=cfg.provider.model,
+            # 模型名以 provider 的能力声明为准（caps 是唯一真相；配置里不再重复）。
+            meta = Meta(provider=cfg.provider.name, model=provider.caps.model,
                         promptVersion="p0", schemaVersion="3.0",
                         generatedAt=datetime.now(timezone.utc))
             ir = assemble(reads, skeleton, alarms, source=source, meta=meta,

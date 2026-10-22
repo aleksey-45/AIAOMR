@@ -1,10 +1,12 @@
 """读配置：`configs/default.toml` → `configs/providers/<name>.toml` → 命令行覆盖。
 
-规格 §5 约定：与 provider 无关的参数进 `configs/default.toml`，provider 专属参数
-（模型名、并发、重试、thinking、max_tokens、温度）进 `configs/providers/<name>.toml`。
+规格 §5 约定：与 provider 无关的参数进 `configs/default.toml`，provider 专属的策略参数
+（并发、thinking、max_tokens）进 `configs/providers/<name>.toml`；厂商能力（模型名、
+重试次数、单图字节上限）只在 `providers/<name>/caps.py` 声明，不在两处重复。
 本模块只做三件事：找到三个文件、按优先级合并、把值校验成不可变的 `Config`。
 
-数值默认值只在 TOML 里写一份，代码里不重复（§5：代码里不许出现表外的魔数）。
+固定值（裁片外拓、谱线阈值、编码、记账精度）写死在代码常量里，不做成参数；
+参数表只保留真正驱动行为的键（2026-10-19 清理，见 docs/threshold-audit.md §12）。
 """
 
 from __future__ import annotations
@@ -28,21 +30,17 @@ class ConfigError(ValueError):
     """
 
 
-# 钱的量化位数。规格 §5 的 `budget.precision` = 0.0001（四位小数），
-# 这里是它唯一的实现常量：只用于预算闸与回归比较，不与 provider 对账（§5、§12）。
+# 钱的量化位数。记账精度固定四位小数（原 `budget.precision` 键已删除，避免两份真相）。
 _MONEY_QUANT = Decimal("0.0001")
 
 # provider 专属参数：只许写在 configs/providers/<name>.toml 里（§1.6、§5）。
-# provider 文件里用扁平键（`model = "..."`），合并后落在 `provider.model` 上。
+# provider 文件里用扁平键（`max_concurrency = 16`），合并后落在 `provider.max_concurrency` 上。
+# 厂商能力（模型名、重试次数、单图字节上限）只在 providers/<name>/caps.py 声明，不在这里重复。
 _PROVIDER_ONLY = frozenset(
     {
-        "model",
         "max_concurrency",
-        "retry_empty",
-        "retry_http",
         "thinking",
         "max_tokens_rule",
-        "temperature",
     }
 )
 
@@ -52,97 +50,34 @@ class ProviderConfig:
     """§5 provider 组。`name` 由 `--provider` 决定，其余来自 provider 文件。"""
 
     name: str
-    model: str
     max_concurrency: int
-    retry_empty: int
-    retry_http: int
     thinking: bool
     max_tokens_rule: str
-    temperature: float
 
 
 @dataclass(frozen=True)
 class CropConfig:
-    """§5 crop 组：裁片像素预算、长边、单次调用小节数、引用条宽度。"""
+    """§5 crop 组：裁片像素预算、单次调用小节数。"""
 
     target_mp_min: float
     target_mp_max: float
-    max_side_px: int
     max_measures_per_call: int
-    header_strip_px: tuple[int, int]
-    # 裁片外拓，单位是谱线间距 deg（RD-11）：五线谱上下各外拓 2 格，
-    # TAB 上下各外拓 1 格。符合 R-03：几何阈值以 deg 为单位，不用像素或比例。
-    staff_pad_deg: float
-    tab_pad_deg: float
-
-
-@dataclass(frozen=True)
-class ReadConfig:
-    """§5 read 组。"""
-
-    min_deg_eff: float
 
 
 @dataclass(frozen=True)
 class BudgetConfig:
-    """§5 budget 组。两个字段都是 `Decimal`，量化到四位小数。"""
+    """§5 budget 组。成本单位是 `Decimal`，量化到四位小数。"""
 
     cny_per_8measures: Decimal
-    precision: Decimal
-
-
-@dataclass(frozen=True)
-class LocateConfig:
-    """§5 locate 组。"""
-
-    line_frac_min: float
-    max_line_thickness_px: int
-    tab_pair_gap_px: tuple[int, int]
-
-
-@dataclass(frozen=True)
-class EmitConfig:
-    """§5 emit 组。"""
-
-    encoding: str
-
-
-@dataclass(frozen=True)
-class AdjudicateConfig:
-    """§5 adjudicate 组。"""
-
-    max_rounds: int
-
-
-@dataclass(frozen=True)
-class RetainConfig:
-    """§5 retain 组。"""
-
-    crops: bool
 
 
 @dataclass(frozen=True)
 class SkeletonConfig:
     """§5 skeleton 组：各项读不出时的兜底口径（S-01）。"""
 
-    infer_ts_min_measures: int
     default_tempo: int
     default_key: str
     title_from_filename: bool
-
-
-@dataclass(frozen=True)
-class StructureConfig:
-    """§5 structure 组：A11/A12 聚类检测参数（§2.2.3）。"""
-
-    change_min_run: int
-
-
-@dataclass(frozen=True)
-class RunConfig:
-    """§5 run 组：阻断时等待在途请求的宽限（§7.1.3）。"""
-
-    inflight_grace_ms: int
 
 
 @dataclass(frozen=True)
@@ -151,15 +86,8 @@ class Config:
 
     provider: ProviderConfig
     crop: CropConfig
-    read: ReadConfig
     budget: BudgetConfig
-    locate: LocateConfig
-    emit: EmitConfig
-    adjudicate: AdjudicateConfig
-    retain: RetainConfig
     skeleton: SkeletonConfig
-    structure: StructureConfig
-    run: RunConfig
 
 
 # 值的形状标签。只描述类型，不带默认值：默认值只在 TOML 里写一份。
@@ -168,54 +96,29 @@ _INT = "int"
 _FLOAT = "float"
 _BOOL = "bool"
 _DECIMAL = "decimal"
-_INT_PAIR = "int_pair"
 
 # 参数登记表。逐项对应规格 §5 的参数表：不在表里的名字一律报错，不许静默忽略。
+# 2026-10-19 清理：固定值（裁片外拓、谱线阈值、编码、记账精度、重试策略）写死成代码常量，
+# 未接线与重复的参数删除；这里只留真正驱动行为的键。详见 docs/threshold-audit.md §12。
 _SCHEMA: dict[str, str] = {
     "provider.name": _STR,
-    "provider.model": _STR,
     "provider.max_concurrency": _INT,
-    "provider.retry_empty": _INT,
-    "provider.retry_http": _INT,
     "provider.thinking": _BOOL,
     "provider.max_tokens_rule": _STR,
-    "provider.temperature": _FLOAT,
     "crop.target_mp_min": _FLOAT,
     "crop.target_mp_max": _FLOAT,
-    "crop.max_side_px": _INT,
     "crop.max_measures_per_call": _INT,
-    "crop.header_strip_px": _INT_PAIR,
-    "crop.staff_pad_deg": _FLOAT,
-    "crop.tab_pad_deg": _FLOAT,
-    "read.min_deg_eff": _FLOAT,
     "budget.cny_per_8measures": _DECIMAL,
-    "budget.precision": _DECIMAL,
-    "locate.line_frac_min": _FLOAT,
-    "locate.max_line_thickness_px": _INT,
-    "locate.tab_pair_gap_px": _INT_PAIR,
-    "emit.encoding": _STR,
-    "adjudicate.max_rounds": _INT,
-    "retain.crops": _BOOL,
-    "skeleton.infer_ts_min_measures": _INT,
     "skeleton.default_tempo": _INT,
     "skeleton.default_key": _STR,
     "skeleton.title_from_filename": _BOOL,
-    "structure.change_min_run": _INT,
-    "run.inflight_grace_ms": _INT,
 }
 
 _GROUPS: tuple[tuple[str, type], ...] = (
     ("provider", ProviderConfig),
     ("crop", CropConfig),
-    ("read", ReadConfig),
     ("budget", BudgetConfig),
-    ("locate", LocateConfig),
-    ("emit", EmitConfig),
-    ("adjudicate", AdjudicateConfig),
-    ("retain", RetainConfig),
     ("skeleton", SkeletonConfig),
-    ("structure", StructureConfig),
-    ("run", RunConfig),
 )
 
 
@@ -237,8 +140,7 @@ def load_config(provider: str, overrides: Mapping[str, Any] | None = None) -> Co
     `overrides` 是命令行覆盖，优先级最高；键用点号写法（`"crop.target_mp_max": 1.2`），
     也可以写成嵌套字典（`{"crop": {"target_mp_max": 1.2}}`）。
     未知参数名、类型不对、缺项、provider 文件不存在都抛 `ConfigError`。
-    `--provider` 决定读哪份 provider 文件，并作为 `provider.name` 的取值；
-    `default.toml` 里的 `provider.name` 只是缺省值。
+    `--provider` 决定读哪份 provider 文件，并作为 `provider.name` 的取值（不写在 TOML 里）。
     """
     if not isinstance(provider, str) or not provider:
         raise ConfigError(f"provider 必须是非空字符串，拿到 {provider!r}")
@@ -371,13 +273,6 @@ def _coerce(kind: str, value: Any, where: str) -> Any:
             return Decimal(str(value)).quantize(_MONEY_QUANT, rounding=ROUND_HALF_UP)
         except InvalidOperation:
             raise ConfigError(f"{where} 不是合法的十进制数：{value!r}") from None
-    if kind is _INT_PAIR:
-        if not isinstance(value, (list, tuple)) or len(value) != 2 or any(type(item) is not int for item in value):
-            raise ConfigError(f"{where} 必须是两个整数组成的区间 [下限, 上限]，拿到 {value!r}")
-        low, high = value
-        if low > high:
-            raise ConfigError(f"{where} 的下限 {low} 大于上限 {high}")
-        return (low, high)
     raise ConfigError(f"内部错误：{where} 的形状 {kind!r} 未登记")
 
 
@@ -391,19 +286,12 @@ def _build(values: Mapping[str, Any]) -> Config:
 
 
 __all__ = [
-    "AdjudicateConfig",
     "BudgetConfig",
     "Config",
     "ConfigError",
     "CropConfig",
-    "EmitConfig",
-    "LocateConfig",
     "ProviderConfig",
-    "ReadConfig",
-    "RetainConfig",
-    "RunConfig",
     "SkeletonConfig",
-    "StructureConfig",
     "load_config",
     "repo_root",
 ]

@@ -1,56 +1,23 @@
-"""骨架读取（规格 §2.2）：分级读全局参数，缺项兜底并记来源。
+"""骨架读取（规格 §2.2）：分级用全局参数，缺项兜底并记来源。
 
 S-01：骨架必须由视觉调用产出；P0–P3 缺项按兜底值补，**禁止**因缺项失败。
 S-04/S-05：拍号/调号是事件列表，续行系统没印时**继承**上一值，"没印"不等于"变化"。
+
+模型访问在 L2（`measure/global_facts.py`，§2.0 LAY-04）：这里只负责"拿到事实之后怎么用"
+——分级、兜底、跨系统变化事件。本模块**禁止** import `providers/`，换模型时 L3 不改。
 """
 
 from __future__ import annotations
 
-import json
-import re
 from pathlib import Path
-
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ...kernel.config import Config
 from ...kernel.contracts import Crop, Skeleton
 from ...kernel.ir import KeySignature, SkeletonProvenance, Tempo, TimeSignature
-from ...providers.base import ImageInput, ProviderError, VisionRequest
-
-_PROMPT_PATH = Path(__file__).parent.parent / "prompts" / "skeleton.md"
+from ...measure.global_facts import HeaderFacts, normalize_key, read_header_facts
 
 # 标准调弦：4/5/6 弦，MIDI，低音弦在前。
 _STANDARD_TUNING = {4: [28, 33, 38, 43], 5: [23, 28, 33, 38, 43], 6: [23, 28, 33, 38, 43, 48]}
-
-
-class HeaderFacts(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-
-    timeSignature: dict | None = None
-    keySignature: str | None = None
-    tempo: int | None = Field(default=None, ge=20, le=320)
-    tuning: list[int] | None = None
-    stringCount: int | None = Field(default=None, ge=4, le=6)
-    title: str | None = None
-    artist: str | None = None
-
-
-def load_prompt(version: str = "p0") -> str:
-    return _PROMPT_PATH.read_text(encoding="utf-8").replace("{{promptVersion}}", version)
-
-
-def parse_facts(raw: str) -> HeaderFacts:
-    """严格解析模型输出；失败抛 `ValueError`（带截断原因）。"""
-    if not raw or not raw.strip():
-        raise ValueError("骨架返回为空")
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise ValueError(f"JSON 无法解析：{exc.msg}") from exc
-    try:
-        return HeaderFacts.model_validate(data)
-    except ValidationError as exc:
-        raise ValueError(f"结构不符：{exc.errors()[0].get('msg', '')}") from exc
 
 
 def default_skeleton(
@@ -78,17 +45,6 @@ def default_skeleton(
             artist="empty",
         ),
     )
-
-
-def normalize_key(value: str) -> str:
-    """把模型写的调号规范成 Guitar Pro 的名字：`Bb major` → `BbMajor`、`F# minor` → `F#Minor`。"""
-    text = value.strip()
-    match = re.match(r"^([A-Ga-g])([#b]?)\s*(major|minor)$", text)
-    if not match:
-        return text
-    note = match.group(1).upper() + match.group(2)
-    mode = "Major" if match.group(3).lower() == "major" else "Minor"
-    return note + mode
 
 
 def _fill_initial(skel: Skeleton, facts: HeaderFacts, cfg: Config) -> Skeleton:
@@ -178,8 +134,13 @@ def read_skeleton(
     cfg: Config,
     emit=None,
     hints: dict | None = None,
+    on_usage=None,
 ) -> Skeleton:
-    """读首页头部：拍号、调号、调弦、弦数、速度、曲名、作者。"""
+    """读首页头部：拍号、调号、调弦、弦数、速度、曲名、作者。
+
+    视觉调用委托给 L2（`read_header_facts`）；这里只做兜底与事件（S-01）。
+    `on_usage` 用来把这次调用的 usage 交给编排层记账（骨架调用也进预算闸）。
+    """
     hints = hints or {}
     path = Path(header_crop.path)
     title = hints.get("title") or (path.stem if cfg.skeleton.title_from_filename else "")
@@ -190,32 +151,27 @@ def read_skeleton(
         default_tempo=cfg.skeleton.default_tempo,
     )
 
+    call_id = hints.get("callId", "skeleton")
     if emit is not None:
-        emit("skeleton", "skeleton.started", callId=hints.get("callId", "skeleton"))
-    if not path.exists():
-        raise FileNotFoundError(path)
-
-    request = VisionRequest(
-        call_id=hints.get("callId", "skeleton"),
-        prompt_prefix=load_prompt(),
-        prompt_suffix=(
-            f"这是第 {hints.get('page', 1)} 页第一个系统的头部；"
-            f"TAB 有 {hints.get('stringCount', 4)} 条线。"
-        ),
-        images=(ImageInput(path.read_bytes(), "image/png"),),
-        max_tokens=1500,
-        thinking=False,
+        emit("skeleton", "skeleton.started", callId=call_id)
+    facts, error, usage = read_header_facts(
+        header_crop,
+        provider,
+        call_id=call_id,
+        page=int(hints.get("page", 1)),
+        string_count=int(hints.get("stringCount", 4)),
     )
-    try:
-        response = provider.read(request)
-        facts = parse_facts(response.content)
-        skeleton = _fill_initial(skeleton, facts, cfg)
-        if emit is not None:
-            emit("skeleton", "skeleton.done", title=skeleton.title)
-    except (ProviderError, ValueError, FileNotFoundError) as exc:
+    if on_usage is not None and usage:
+        on_usage(usage)
+    if facts is None:
         # S-01：失败不阻断，按兜底值继续；错误留给上层记事件
         if emit is not None:
-            emit("skeleton", "skeleton.failed", error=str(exc)[:300])
+            emit("skeleton", "skeleton.failed", error=(error or "")[:300])
+        return skeleton
+
+    skeleton = _fill_initial(skeleton, facts, cfg)
+    if emit is not None:
+        emit("skeleton", "skeleton.done", title=skeleton.title)
     return skeleton
 
 

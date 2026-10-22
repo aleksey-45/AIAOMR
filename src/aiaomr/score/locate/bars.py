@@ -1,11 +1,18 @@
-"""找小节线，把系统切成小节（规格 §2.1 R-04、§2.4 RD-01）。
+"""找小节线，把系统切成小节（规格 §2.1 R-04 / R-10、§2.4 RD-01）。
 
 小节线只按"在 TAB 带里贯穿"来认：TAB 带里除了小节线没有别的东西会从上到下贯穿，
 谱号、拍号、音符、连音线都不会。这样不会被谱号区骗出一条假的系统边线。
+
+反复记号（`|:` / `:|` / `:|:`）的两条竖线间距远小于一个小节，而且系统开头的 `|:`
+画在谱号区后面、属于谱面装饰。必须把反复记号当成"一个边界符号"来认，否则：
+
+- 系统开头会切出"谱号岛 + 反复记号缝隙"两个假小节（Клетка 实测 7 个系统各多 2 个）；
+- 小节中间的 `:|:` 会切出 18 px 的窄小节。
 """
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from ...kernel.contracts import MeasureBox, System
@@ -15,15 +22,25 @@ from .systems import adaptive_cut
 _BAR_COVERAGE = 0.75
 # 同一批候选列聚成一个中心的容差。
 _COL_MERGE_GAP = 3
+# 反复记号/双纵线内部两条竖线的间距上限（单位 deg）。Клетка 实测 18 px / 23.5 px per deg
+# = 0.77 deg；四首里最小的真小节是 12.87 deg，所以这个值只可能落在符号内部。
+_REPEAT_GAP_DEG = 2.0
+# 反复记号圆点的外接框上限与面积下限：Клетка 实测 7×9 px（deg=23.5），合成页 3×3 px（deg=12）。
+_REPEAT_DOT_MAX_DEG = 0.8
+_REPEAT_DOT_MIN_AREA = 6
+# 圆点落在五线谱的第 2、3 间（从 y0 起算 1.5、2.5 个 deg）。
+_REPEAT_DOT_ROWS_DEG = (1.5, 2.5)
+_REPEAT_DOT_ROW_TOL_DEG = 0.35
 
 
-def bar_columns(arr: np.ndarray, system: System) -> list[int]:
+def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
     """返回系统内小节线的 x 坐标（升序，含系统首尾两条）。"""
     top = max(0, int(round(system.tabY0)) - 2)
     bottom = min(arr.shape[0], int(round(system.tabY1)) + 3)
     if bottom - top < 4:
         return []
-    band = arr[top:bottom] < adaptive_cut(arr)
+    cut = adaptive_cut(arr)
+    band = arr[top:bottom] < cut
     coverage = band.mean(axis=0)
     columns = np.flatnonzero(coverage > _BAR_COVERAGE)
 
@@ -38,8 +55,107 @@ def bar_columns(arr: np.ndarray, system: System) -> list[int]:
     if len(centers) < 2:
         return []
 
-    # 多小节休止条的两端短竖线也会贯穿 TAB 带；离下一条线不到半小节宽的，当噪声去掉。
-    # 判哪条是噪声：它离上一条够远、离下一条太近，那它就是休止条的端头。
+    dividers = _collapse_repeats(arr, cut, system, centers, deg)
+    return _drop_multirest_ticks(dividers)
+
+
+def _repeat_kind(
+    arr: np.ndarray,
+    cut: float,
+    system: System,
+    lines: list[int],
+    deg: float,
+) -> str | None:
+    """这个竖线簇是不是反复记号；圆点在右 = `|:`，在左 = `:|`，两侧都有 = `:|:`。"""
+    reach = int(round(1.2 * deg))
+    first, last = int(round(lines[0])), int(round(lines[-1]))
+    dots_right = _has_repeat_dots(arr, cut, system, last + 1, last + 1 + reach, deg)
+    dots_left = _has_repeat_dots(arr, cut, system, first - 1 - reach, first - 1, deg)
+    if dots_right and dots_left:
+        return "both"
+    if dots_right:
+        return "start"
+    if dots_left:
+        return "end"
+    return None
+
+
+def _has_repeat_dots(
+    arr: np.ndarray,
+    cut: float,
+    system: System,
+    x0: int,
+    x1: int,
+    deg: float,
+) -> bool:
+    """窗口里有没有两个反复记号圆点：小连通域，落在第 2、3 间两个高度上。"""
+    y0 = max(0, int(round(system.y0)))
+    y1 = min(arr.shape[0], int(round(system.y1)))
+    x0 = max(0, int(round(x0)))
+    x1 = min(arr.shape[1], int(round(x1)))
+    if x1 - x0 < 2 or y1 - y0 < 4:
+        return False
+    mask = (arr[y0:y1, x0:x1] < cut).astype(np.uint8)
+    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
+    max_side = _REPEAT_DOT_MAX_DEG * deg
+    rows = [row_deg * deg for row_deg in _REPEAT_DOT_ROWS_DEG]
+    tolerance = _REPEAT_DOT_ROW_TOL_DEG * deg
+    dots = 0
+    for index in range(1, count):
+        width = int(stats[index, cv2.CC_STAT_WIDTH])
+        height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        if width > max_side or height > max_side or area < _REPEAT_DOT_MIN_AREA:
+            continue
+        center_y = float(stats[index, cv2.CC_STAT_TOP]) + height / 2.0
+        if any(abs(center_y - row) <= tolerance for row in rows):
+            dots += 1
+    return dots >= 2
+
+
+def _collapse_repeats(
+    arr: np.ndarray,
+    cut: float,
+    system: System,
+    columns: list[int],
+    deg: float,
+) -> list[int]:
+    """把反复记号的多条竖线合成为一条边界；系统开头的 `|:` 不算边界。"""
+    threshold = _REPEAT_GAP_DEG * deg
+    clusters: list[list[int]] = []
+    for column in columns:
+        if clusters and column - clusters[-1][-1] <= threshold:
+            clusters[-1].append(column)
+        else:
+            clusters.append([column])
+
+    dividers: list[int] = []
+    for index, cluster in enumerate(clusters):
+        if len(cluster) == 1:
+            dividers.append(cluster[0])
+            continue
+        kind = _repeat_kind(arr, cut, system, cluster, deg)
+        if kind is None:
+            # 不是反复记号：保持原样，交给后面的多小节休止过滤处理。
+            dividers.extend(cluster)
+            continue
+        if kind == "start" and index == 1:
+            # 系统第一个边界就是 |:：它是谱号区后面的谱面装饰，小节从系统左端算到这里之后。
+            continue
+        if kind == "start":
+            dividers.append(cluster[-1])
+        elif kind == "end":
+            dividers.append(cluster[0])
+        else:
+            dividers.append(int(round(float(np.mean(cluster)))))
+    return dividers
+
+
+def _drop_multirest_ticks(centers: list[int]) -> list[int]:
+    """多小节休止条的两端短竖线也会贯穿 TAB 带；离下一条线不到半小节宽的，当噪声去掉。
+
+    判哪条是噪声：它离上一条够远、离下一条太近，那它就是休止条的端头。
+    """
     gaps = [right - left for left, right in zip(centers, centers[1:])]
     half = 0.5 * float(np.median(gaps))
     kept = [centers[0]]
@@ -61,8 +177,7 @@ def find_bars(arr: np.ndarray, system: System, deg: float) -> list[MeasureBox]:
     第一个小节从系统首条竖线之后的谱号区开始，所以"谱号区"并进第一小节，
     不会凭空多出一个小节（评审重点之一，R-04）。
     """
-    del deg  # 保留参数：调用方按 deg 校验宽度，便于以后换阈值口径
-    columns = bar_columns(arr, system)
+    columns = bar_columns(arr, system, deg)
     boxes: list[MeasureBox] = []
     for index, (left, right) in enumerate(zip(columns, columns[1:]), start=1):
         boxes.append(

@@ -84,20 +84,21 @@ AIAOMR/
 │   │       ├── prompts/       # 覆盖层内 prompt 的差异（只写差异）
 │   │       └── README.md      # 接入说明、已知坑、计费口径（必须维护）
 │   │
-│   ├── measure/               # 【L2 读谱小节层】一次调用 → 若干小节的结构化事实
+│   ├── measure/               # 【L2 读谱层】模型调用：全局事实 + 逐小节事实
 │   │   ├── crop_plan.py       # 裁切规划（读 caps 取上限）
+│   │   ├── global_facts.py    # 全局事实（拍号/调号/调弦/速度/曲名）的 prompt、请求、严格解析
 │   │   ├── schema.py          # 小节输出 Pydantic（由 kernel 类型派生）
 │   │   ├── read.py            # 编排：取裁片 → 调 L1 → L2/L3/L4 校验 → MeasureResult[]
-│   │   └── prompts/           # 小节读取 prompt（与 provider 无关的公共部分）
+│   │   └── prompts/           # 全局事实与小节读取 prompt（与 provider 无关的公共部分）
 │   │
 │   ├── score/                 # 【L3 读谱框架层】页 → 系统 → 小节 → IR
 │   │   ├── locate/            # 定位（原 geometer）：系统/小节网格/裁片/帧对齐
-│   │   ├── skeleton/          # 骨架（分级：拍号/调弦 P0、调号 P1、速度/曲名 P2–P3）
+│   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
 │   │   ├── schedule.py        # 系统级并行、预算、重试编排
 │   │   ├── verify/            # 不变量 A1–A10（原 fuse）
 │   │   ├── adjudicate/        # 复读与终裁
 │   │   ├── assemble/          # 反复展开、编号链、IR 组装
-│   │   └── prompts/           # 骨架 / 复读 / 终裁 prompt
+│   │   └── prompts/           # 复读 / 终裁 prompt（骨架的 prompt 在 measure/prompts/）
 │   │
 │   ├── writers/               # 【L4 输出格式层】IR → 字节，只依赖 kernel
 │   │   ├── base.py            # Writer Protocol: write(ir, path) -> Report
@@ -129,14 +130,14 @@ AIAOMR/
 | `kernel/` | 内核 | 纯数据类、Protocol、错误码、常量、配置加载（只读 `configs/*.toml`，这是 kernel 唯一的文件 IO 例外） | HTTP、网络、图像处理、业务判定、任何厂商字面量 |
 | `providers/base.py` + `registry.py` | L1 | Protocol、能力声明、注册表、异常类型 | 具体厂商代码、业务逻辑 |
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
-| `measure/` | L2 | 裁切规划、小节 schema、单次调用的编排 | 页/系统级结构、IR 组装、文件写出 |
+| `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema | 页/系统级结构、IR 组装、文件写出 |
 | `score/locate/` | L3 | 纯 CV 几何测量（含谱线行 run、符干/横梁等笔画的位置与厚度） | 任何语义判定、任何 HTTP |
-| `score/skeleton/` `score/verify/` `score/adjudicate/` `score/assemble/` | L3 | 骨架、不变量、复读终裁、装配 | 直接发 HTTP（必须经 L2） |
+| `score/skeleton/` `score/verify/` `score/adjudicate/` `score/assemble/` | L3 | 骨架策略（分级、兜底、变化事件）、不变量、复读终裁、装配 | **任何 provider/模型调用**（模型访问必须经 L2） |
 | `score/schedule.py` | L3 | 并行、预算、重试编排 | 厂商参数 |
 | `writers/` | L4 | IR → gp5/musicxml/ascii，validate/roundtrip | 模型调用、裁切、验算 |
 | `eval/` | 非层 | 打分、语料门、selftest | 混进产品路径 |
-| `configs/default.toml` | — | 与 provider 无关的参数 | 厂商参数 |
-| `configs/providers/<name>.toml` | — | 模型名、并发、预算、重试、thinking | 业务阈值 |
+| `configs/default.toml` | — | 与 provider 无关的**可调参数**（§5.1） | 厂商参数、固定常量 |
+| `configs/providers/<name>.toml` | — | provider 专属**策略**参数：并发、thinking、max_tokens（§5.1） | 业务阈值、厂商能力值（模型名/重试次数只在 caps.py） |
 | 各层 `prompts/`（L2/L3） | L2/L3 | 与 provider 无关的公共约束 | 厂商特定口径 |
 | `providers/<name>/prompts/` | L1 | 只写差异，覆盖 base 对应段落 | 复制整份 base |
 | `fixtures/<provider>/` | — | 录制好的请求/响应 | 真值、密钥 |
@@ -173,11 +174,11 @@ AIAOMR/
                   └──┬──────────────┘       只依赖 kernel
                      │
                   ┌──▼──────────────┐
-   L3 读谱框架层   │ score/          │  页→系统→小节网格、骨架、调度、验算、终裁、装配
+   L3 读谱框架层   │ score/          │  页→系统→小节网格、骨架（策略）、调度、验算、终裁、装配
                   └──┬──────────────┘       依赖 L2 + kernel
                      │
                   ┌──▼──────────────┐
-   L2 读谱小节层   │ measure/        │  裁切规划 + 一次调用 + 小节 schema
+   L2 读谱层       │ measure/        │  裁切规划 + 模型调用（全局事实 + 小节）+ schema
                   └──┬──────────────┘       依赖 L1 + kernel
                      │
                   ┌──▼──────────────┐
@@ -196,6 +197,7 @@ AIAOMR/
 | **S-IF1** `MeasureTask` / `MeasureResult` | L3 → L2 | L3 给"这些小节 + 这张裁片 + 几何提示"，L2 回"逐小节的结构化事实"。**L3 不知道模型是谁** |
 | **S-IF2** `IR` | L3 → L4 | IR 是唯一交付契约；writer **禁止**读 `out/` 里的中间产物，只吃 IR |
 | **S-IF3** `ProviderCapabilities` | L1 → L2 | L2 的裁切规划**必须**读 caps 取上限，禁止硬编码厂商值 |
+| **S-IF4** `HeaderFacts` / `KeyFacts` | L2 → L3 | L2 把"图片里的全局事实"解析成结构化数据；L3 的骨架只决定兜底与事件。**L3 不知道模型是谁** |
 
 #### 依赖规则（评审时逐条核对，CI 自动检查）
 
@@ -204,16 +206,17 @@ AIAOMR/
 | LAY-01 | `kernel/` **禁止** import 任何其他包（除标准库、pydantic，以及 Python 3.10 上读 TOML 用的 `tomli`） |
 | LAY-02 | `providers/` **禁止** import `measure/`、`score/`、`writers/` |
 | LAY-03 | `measure/` **禁止** import `score/`、`writers/`；**禁止**直接 `import requests`（必须经 L1） |
-| LAY-04 | `score/` **禁止** import `writers/`；**禁止**直接发 HTTP |
+| LAY-04 | `score/` **禁止** import `writers/`、`providers/`；**禁止**直接发 HTTP。模型访问只允许在 L2（`measure/`） |
 | LAY-05 | `writers/` **禁止** import `score/`、`measure/`、`providers/` |
 | LAY-06 | 任何层**禁止** import `eval/` 与 `cli/`（依赖只能向下） |
 | LAY-07 | 厂商字面量（`deepseek`、`8192`、`1024`、`0.30` 等）**只允许**出现在 `providers/<name>/`、`configs/providers/`，以及 `configs/default.toml` 的 `provider.name` 一处 |
 | LAY-08 | 上述规则由 `tests/test_layers.py` 用 `ast` 静态扫描强制；违反即 CI 失败 |
 
-#### 为什么把"读谱小节"独立成层
+#### 为什么把"读谱"独立成层
 
-- 它是**唯一需要调用模型**的层，也是唯一会因换模型而重写的层。把它与"页/系统结构"分开，换模型时 L3 一行不改。
-- 它的接口粒度是**小节**（`MeasureResult`），但**传输粒度是系统**（一次调用读整系统 4–8 小节，摊薄固定开销）。这两件事分开：*接口按小节，调用按系统*——是这一层的核心设计。
+- L2 是**唯一需要调用模型**的层，也是唯一会因换模型而重写的层。把它与"页/系统结构"分开，换模型时 L3 一行不改。
+- 小节路径的接口粒度是**小节**（`MeasureResult`），但**传输粒度是系统**（一次调用读整系统 4–8 小节，摊薄固定开销）。这两件事分开：*接口按小节，调用按系统*——是这一层的核心设计。
+- **全局事实也走 L2**：拍号/调号/调弦/速度/曲名的视觉读取在 `measure/global_facts.py`，接口是 `HeaderFacts` / `KeyFacts`（S-IF4）；L3 的骨架只做分级、兜底与变化事件（§2.2）。
 - 将来接第二个视觉模型时，只需新增 `providers/<name>/` + 在 `configs/providers/` 加一份；L2/L3/L4 不动（V-14 要求出对照表）。
 
 ### 2.1 `geometer` —— 定位（L3）
@@ -234,6 +237,7 @@ AIAOMR/
 | R-07 | TAB 线数 ∈ {4,5,6}；不属于该集合的系统**必须**报 `E_TAB_STAFF_MISSING` |
 | R-08 | 短末行（宽度 < 50% 页宽）**必须**按局部宽度单独定位，不得因全页阈值被丢弃 |
 | R-09 | class 5/6：帧对齐**必须**用谱线图案的互相关求位移，禁止用时间戳推 |
+| R-10 | 反复记号（`\|:` / `:\|` / `:\|:`）**必须**作为一个边界符号识别，不能把符号内部的竖线间距当成小节：两条竖线间距 ≤ 2×deg 且圆点落在第 2、3 间 → 合为一条边界；系统第一个边界是 `\|:` 时视为谱号区后的装饰、不产生小节（Клетка 曾因此每系统多切 2 个假小节） |
 
 **禁止**：输出任何音高、时值、谱号、调号等语义结论。
 
@@ -243,6 +247,7 @@ AIAOMR/
 
 **输入**：首页裁片 + 每个系统的左侧头部裁片（用于发现中途变化），config
 **输出**：`Skeleton`（§3.2）
+**模型访问**：prompt、请求、严格解析都在 L2 的 `measure/global_facts.py`（S-IF4）；本节只定义"拿到事实之后"的分级、兜底与变化事件。
 
 #### 2.2.1 分级（按"读错的后果"排，而不是按"好不好读"排）
 
@@ -296,7 +301,7 @@ AIAOMR/
 | V-06 | 按错误类型分类重试：`429/5xx/超时` → 退避重试 ≤ `caps.retry_http`（默认 5，优先用 `Retry-After`）；`401/403` → **禁止重试**，立即 `E_VLM_HTTP`；其余 `4xx` → 不重试，`E_VLM_HTTP` |
 | V-07 | 并发数 = `min(config.vlm.max_concurrency, caps.max_concurrency)`；默认 16 |
 | V-08 | 每次调用**必须**落盘 `calls/<callId>.{req,resp}.json`，含 `callId`、`promptVersion`、`schemaVersion`、`model`、`usage`、`durationMs`、`retryCount`、`validation` |
-| V-09 | 成本**按每 8 小节预算计**：任一次调用（≤8 小节）记账后，若"该次调用成本（**人民币·谷价口径**）> `config.budget.cny_per_8measures`"或"累计 > `ceil(measureCount/8) × cny_per_8measures`"则中止并 `E_BUDGET_EXCEEDED` |
+| V-09 | 成本**按每 8 小节预算计**：任一次调用（≤8 小节；**含骨架/调号等全局事实调用**）记账后，若"该次调用成本（**人民币·谷价口径**）> `config.budget.cny_per_8measures`"或"累计 > `ceil(measureCount/8) × cny_per_8measures`"则中止并 `E_BUDGET_EXCEEDED` |
 | V-10 | `--provider stub` 时**必须**只读 `fixtures/` 或 `calls/`，**禁止**任何网络请求 |
 | V-11 | prompt **必须**拆成"稳定前缀 + 可变后缀"：公共约束与示例在前且逐字节稳定，几何/裁片相关在后。目的：命中 provider 的 prompt cache（DeepSeek cache-hit 价格是 cache-miss 的 1/50） |
 | V-12 | 能力上限**必须**在运行时取 `min(配置值, caps 值)`，禁止硬编码厂商限制 |
@@ -337,6 +342,8 @@ AIAOMR/
 | `peak_hours` | 峰时 = **北京时间**周一至周五 9:00–12:00、14:00–18:00（不含中国法定节假日）；其余全部为空闲（谷时），谷价 = 峰价 1/2 | 成本核算 |
 | `retry_empty` / `retry_http` | 2 / 5 | 重试策略 |
 
+**模型名、重试次数、单图上限等厂商能力只在 `caps.py` 声明**；`configs/providers/<name>.toml` 只写 §5.1 的三个策略参数（并发、thinking、max_tokens），不重复能力值。
+
 **新增 provider 的 checklist**（写进 `docs/providers.md`）：
 
 1. `providers/<name>/caps.py` 填满上表；
@@ -347,9 +354,9 @@ AIAOMR/
 6. 用 `fixtures/<name>/` 录制 ≥20 个真实调用；
 7. 跑 `eval --provider <name>`，与 deepseek-flash 出对照表（V-14）。
 
-### 2.4 `measure` —— 读谱小节层（L2）
+### 2.4 `measure` —— 读谱层（L2）：全局事实 + 小节
 
-**职责**：按 §5 裁切规则生成裁片 → 调 `providers` → 校验 schema → 合并为 `MeasureResult[]`。
+**职责**：按 §5 裁切规则生成裁片 → 调 `providers` → 校验 schema → 合并为 `MeasureResult[]`；另外负责**全局事实**（`HeaderFacts` / `KeyFacts`）的模型读取（`global_facts.py`，S-IF4）。
 
 **接口粒度 = 小节；传输粒度 = 系统**。L3 只看见"逐小节的事实"，看不见"一次调用读了几小节"。
 
@@ -366,7 +373,7 @@ AIAOMR/
 | RD-08 | 对外**只**暴露 `read_systems(tasks: list[MeasureTask]) -> list[MeasureResult]`；**禁止**把 provider 客户端、裁片路径、原始响应泄漏给 L3 |
 | RD-09 | 裁切上限**必须**取 `min(config, caps)`；`caps` 缺失即启动失败（V-12） |
 | RD-10 | 本层**禁止**判断对错、**禁止**补写任何 beat；它只负责"把像素变成结构化事实并校验形状" |
-| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 `crop.staff_pad_deg`（默认 2 格）、TAB 上下各外拓 `crop.tab_pad_deg`（默认 1 格）。加线、高把位符头、谱表外的品数都要落在裁片里 |
+| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。这两个值是排版规范，**不是可调参数** |
 
 ### 2.5 `verify` —— 验算与报警（L3）
 
@@ -693,37 +700,47 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 
 ## 5. 参数表
 
-**与 provider 无关的参数**放 `configs/default.toml`（下表）；**provider 专属参数**放 `configs/providers/<name>.toml`（模型名、并发、预算、重试、温度、thinking）。
+参数只保留**真正驱动行为、且需要按部署调整**的键。固定值写死成代码常量，登记在 §5.2。
+2026-10-19 清理：参数从 30 个减到 11 个，删除 19 个未接线/重复/矛盾的键，原因与清单见
+`docs/threshold-audit.md` §12。
+
+### 5.1 可调参数
+
+**与 provider 无关的参数**放 `configs/default.toml`；**provider 专属策略参数**放
+`configs/providers/<name>.toml`（只有并发、thinking、max_tokens；模型名与重试次数只在
+`caps.py` 声明）。
 
 | 参数 | 默认 | 说明 |
 |---|---|---|
-| `provider.name` | `deepseek_flash` | 当前唯一实现；其余名字启动即报错 |
+| `provider.name` | `deepseek_flash` | 由 `--provider` 决定；其余名字启动即报错 |
+| `provider.max_concurrency` | 16 | 读小节的线程池大小；运行时与 `caps.max_concurrency` 取 min |
+| `provider.thinking` | false | 思考开关；当前默认关（P0 实测，见 `docs/p0-results.md`） |
+| `provider.max_tokens_rule` | `400*measures+800` | 输出上限公式（§4.1） |
 | `crop.target_mp_min` | 1.6 | 裁片像素下限；低于此值**上采样**到 1.6 MP（P0 实测，见 `docs/p0-results.md`） |
 | `crop.target_mp_max` | 1.6 | 裁片像素上限；高于此值按小节边界拆分 |
-| `crop.max_side_px` | 4096 | 长边上限；运行时再与 `caps.max_side_px` 取 min |
 | `crop.max_measures_per_call` | 8 | 单次调用小节数 |
-| `crop.header_strip_px` | 40–100 | 拆分裁片的引用条宽度（按 deg 取 `4×deg`，clamp 到该区间） |
-| `crop.staff_pad_deg` | 2.0 | 五线谱上下各外拓的格数（单位 deg，RD-11） |
-| `crop.tab_pad_deg` | 1.0 | TAB 上下各外拓的格数（单位 deg，RD-11） |
-| `read.min_deg_eff` | 12 | 压缩后有效谱线间距下限；低于此值记录 WARN（不阻断） |
-| `budget.cny_per_8measures` | 0.0150 | **成本预算的唯一单位：人民币元 / 每 8 小节，谷价（空闲时段）口径**；四位小数。P0 实测（thinking 关、1.6 MP 裁片）每 8 小节约 ¥0.004；单首派生上限 = `ceil(measureCount/8) × 该值` |
-| `budget.precision` | 0.0001 | 记账精度（四位小数）。**它不是账单**：只用于预算闸与回归比较，不与 provider 对账 |
-| `locate.line_frac_min` | 0.60 | 谱线行覆盖率下限（旧项目实测 0.72 会漏切） |
-| `locate.max_line_thickness_px` | 25 | 超过即判为黑边/进度条 |
-| `locate.tab_pair_gap_px` | 60–400 | 五线谱带与 TAB 带的纵向间隔 |
-| `emit.encoding` | `cp936` | GP5 文本编码（本机 ANSI 代码页） |
-| `adjudicate.max_rounds` | 2 | 复读+终裁的最大轮数，防止无限循环 |
-| `retain.crops` | true | 是否保留裁片图（证据留存，占空间） |
-| `skeleton.infer_ts_min_measures` | 3 | 拍号读不出时，推断"小节时值众数"所需的最少小节数 |
+| `budget.cny_per_8measures` | 0.0150 | **成本预算的唯一单位：人民币元 / 每 8 小节，谷价口径**；四位小数。P0 实测（thinking 关、1.6 MP 裁片）每 8 小节约 ¥0.004；单首派生上限 = `ceil(measureCount/8) × 该值` |
 | `skeleton.default_tempo` | 120 | 速度读不出时的默认值 |
 | `skeleton.default_key` | `CMajor` | 调号读不出时的默认值（不影响音高，只影响 A2 与显示） |
 | `skeleton.title_from_filename` | true | 曲名读不出时用文件名 stem |
-| `structure.change_min_run` | 3 | A11/A12 聚类检测所需的最小连续小节数 |
-| `run.inflight_grace_ms` | 30000 | 阻断时等待在途请求返回的宽限（用于准确记账） |
 
-**`configs/providers/deepseek-flash.toml`**：`model`、`max_concurrency`、`retry_empty`、`retry_http`、`thinking`（开/关，当前默认关）、`max_tokens_rule`、`temperature`。
+### 5.2 固定常量（写死在代码里，不是参数）
 
-**禁止**在代码中出现未列入本表的魔数；新增参数必须先进本表。
+| 常量 | 值 | 出处 |
+|---|---|---|
+| 五线谱上下外拓 | 2 格 deg | `measure/crop_plan.py::_STAFF_PAD_DEG`（RD-11） |
+| TAB 上下外拓 | 1 格 deg | `measure/crop_plan.py::_TAB_PAD_DEG`（RD-11） |
+| 拆分裁片引用条宽度 | 40–100 px（按 `4×deg` 取值后 clamp） | `score/locate/page.py` |
+| 谱线行覆盖率下限 | 0.60 | `score/locate/systems.py` 的默认参数 `frac`（旧项目实测 0.72 会漏切） |
+| 反复记号线距上限 | 2 deg | `score/locate/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
+| 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/bars.py::_REPEAT_DOT_*` |
+| GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
+| 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
+| 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |
+| 谱线厚度上限 | 25 px | **待接线**：原 `locate.max_line_thickness_px` 键已删除；当前代码仍用 `2.5×P25` 动态代理，修复方案见 `docs/threshold-audit.md` X2 |
+
+**禁止**在代码中出现未列入 §5.1 或 §5.2 的魔数。新增**可调参数**必须先进 §5.1；
+新增**固定常量**必须登记 §5.2、写明出处，并补一条锁住该值的测试。
 
 ---
 
@@ -840,7 +857,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 
 1. **停止派发新任务**；
 2. **在途请求允许完成并记账**（已经发出、必然计费；丢弃响应但保留 `calls/`）；
-3. 最多等 `run.inflight_grace_ms`（默认 30 s），超时则放弃等待但**仍按上限估算记账**；
+3. 最多等一个固定上限（当前未实现；原 `run.inflight_grace_ms` 键已删除，实现时再定），超时则放弃等待但**仍按上限估算记账**；
 4. 记账完成后再发 `run.finished`——**禁止**在记账前退出，否则成本统计不准。
 
 #### 7.1.4 恢复
@@ -874,7 +891,7 @@ out/<song>/
 ├── input.json          # 输入登记（路径、sha256、class）
 ├── pageset.json        # 定位层结果
 ├── skeleton.json
-├── crops/              # 实际送出的裁片（证据留存；retain.crops=false 时可关）
+├── crops/              # 实际送出的裁片（证据留存；当前总是保留，开关未实现）
 ├── calls/              # <callId>.req.json / <callId>.resp.json
 ├── measures/<n>.json   # 每小节读取结果（含 call 引用）
 ├── ir.json
@@ -1237,7 +1254,7 @@ python -m aiaomr.cli eval --provider deepseek_flash --report out/eval/deepseek.j
 | # | 项 | 状态 | 说明 |
 |---|---|---|---|
 | 1 | `crop.max_measures_per_call = 8`、`target_mp 0.9–1.6` | **已确认（用户 2026-10-17）** | 初值保留，P0 只用于标定，不改变结构 |
-| 2 | `read.min_deg_eff = 12` | **已确认（用户 2026-10-18）** | **含义**：裁片被 provider 压缩后的**有效谱线间距**（像素）。`deg_eff = deg × sqrt(1.69MP / P)`；低于该值记录 WARN（不阻断）。12 是保守初值，P0 用 deg 8/10/12/14 各读一次来标定 |
+| 2 | ~~`read.min_deg_eff = 12`~~ | **已删除（用户 2026-10-19）** | 该键从未接线，WARN 也没有事件载体，随参数清理删除。若以后要做"压缩后有效谱线间距过低"的告警，按 §5.1 重新登记可调参数并补事件，不要直接复活旧键 |
 | 3 | `budget.cny_per_8measures = 0.0150` | **已确认（用户 2026-10-18）** | **单位 = 人民币元 / 每 8 小节 / 谷价口径**，四位小数；它是预算闸不是账单。峰价按 2× 折算，闸门一律用谷价归一化，避免"同样的活跑在峰时被判超支" |
 | 4 | 技巧枚举 | **已扩为四组（§3.4）** | A 音符级 20 项 / B 拍级 3 项（含互斥规则）/ C 音符类型 1 项 / D 只记录不映射 8 项 |
 | 5 | 只支持单声部 | **已确认（用户 2026-10-17）** | 双音/和弦记为同 beat 多 note，仍单声部；>2 声部只保留主声部并记录 |

@@ -78,6 +78,29 @@ def one_system_page(
     return arr, (note_top, note_bottom, tab_top, tab_bottom)
 
 
+def add_repeat_sign(
+    arr: np.ndarray,
+    bands: tuple[int, int, int, int],
+    lines: tuple[int, ...],
+    dots_side: str = "right",
+    deg: int = 12,
+) -> None:
+    """在系统上画一个反复记号：若干条竖线 + 两个圆点。
+
+    `lines` 是竖线的 x（通常 2 条 = `|:` 或 `:|`，4 条 = `:|:`）；
+    `dots_side` 决定圆点画在线的哪一侧（`right` / `left` / `both`），圆点落在第 2、3 间。
+    """
+    note_top, _note_bottom, _tab_top, tab_bottom = bands
+    for x in lines:
+        arr[note_top : tab_bottom + 1, x] = 0
+    rows = [note_top + int(round(1.5 * deg)), note_top + int(round(2.5 * deg))]
+    sides = ("left", "right") if dots_side == "both" else (dots_side,)
+    for side in sides:
+        x_dot = lines[-1] + 6 if side == "right" else lines[0] - 6
+        for row in rows:
+            arr[row - 1 : row + 2, x_dot - 1 : x_dot + 2] = 0
+
+
 def system_of(
     bands: tuple[int, int, int, int],
     tab_spacing: int,

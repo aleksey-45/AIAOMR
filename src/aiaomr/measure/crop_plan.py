@@ -20,11 +20,10 @@ from PIL import Image
 from ..kernel.config import Config
 from ..kernel.contracts import Crop, MeasureBox, MeasureTask, System
 
-
-
-def _strip_width(deg: float, cfg: Config) -> int:
-    low, high = cfg.crop.header_strip_px
-    return int(min(high, max(low, round(4.0 * deg))))
+# RD-11 规定的固定外拓：五线谱上下各 2 格、TAB 上下各 1 格，单位是 deg。
+# 这是排版规范而不是部署参数，所以写死在代码里；要改必须改规范（RD-11）。
+_STAFF_PAD_DEG = 2.0
+_TAB_PAD_DEG = 1.0
 
 
 def _split_groups(
@@ -83,8 +82,8 @@ def plan(
         deg = (system.y1 - system.y0) / 4.0
         # RD-11：符头和数字可能画在谱表外。五线谱上下各外拓 2 格、TAB 上下各外拓 1 格，
         # 单位是 deg（R-03）；裁片从五线谱上沿外 2 格开始，到 TAB 下沿外 1 格结束。
-        pad_top = int(round(cfg.crop.staff_pad_deg * deg))
-        pad_bottom = int(round(cfg.crop.tab_pad_deg * deg))
+        pad_top = int(round(_STAFF_PAD_DEG * deg))
+        pad_bottom = int(round(_TAB_PAD_DEG * deg))
         top = max(0, int(round(system.y0)) - pad_top)
         bottom = min(page_image.size[1], int(round(system.tabY1)) + pad_bottom + 1)
         band_height = bottom - top

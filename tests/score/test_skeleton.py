@@ -9,9 +9,9 @@ from PIL import Image
 
 from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import Crop
+from aiaomr.measure.global_facts import HeaderFacts
 from aiaomr.providers.base import VisionResponse
 from aiaomr.score.skeleton.read import (
-    HeaderFacts,
     apply_header,
     apply_ts_inference,
     read_skeleton,
@@ -63,6 +63,16 @@ def test_header_is_read(tmp_path: Path) -> None:
     assert skel.provenance.tempos == "read"
 
 
+def test_skeleton_usage_is_reported_for_budget(tmp_path: Path) -> None:
+    """骨架调用也要进预算：usage 必须交给编排层记账（§7）。"""
+    cfg = load_config("deepseek_flash")
+    usages = []
+
+    read_skeleton(make_crop(tmp_path), FakeProvider(FULL), cfg, on_usage=usages.append)
+
+    assert usages == [{"prompt_tokens": 100, "completion_tokens": 20}]
+
+
 def test_continuation_system_does_not_create_change_events(tmp_path: Path) -> None:
     cfg = load_config("deepseek_flash")
     skel = read_skeleton(make_crop(tmp_path), FakeProvider(FULL), cfg)
@@ -110,7 +120,8 @@ def test_ts_inference_from_bar_durations(tmp_path: Path) -> None:
     cfg = load_config("deepseek_flash")
     skel = read_skeleton(make_crop(tmp_path), FakeProvider(dict(FULL, timeSignature=None)), cfg)
 
-    apply_ts_inference(skel, [3, 3, 3, 4], min_measures=cfg.skeleton.infer_ts_min_measures)
+    # 拍号推断所需的最少小节数在 apply_ts_inference 里固定为 3（不再是配置参数）。
+    apply_ts_inference(skel, [3, 3, 3, 4], min_measures=3)
 
     assert skel.timeSignatures[0].beats == 3
     assert skel.provenance.timeSignatures == "inferred"

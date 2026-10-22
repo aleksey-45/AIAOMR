@@ -171,17 +171,18 @@ src/aiaomr/
 │   ├── base.py               VisionProvider 协议与能力声明
 │   ├── registry.py           按名字取 provider（stub / deepseek_flash）
 │   └── deepseek_flash/       当前唯一实现：请求、重试、记账、离线回放
-├── measure/                  L2 裁片规划、调模型、严格校验、逐小节事实
+├── measure/                  L2 裁片规划、模型调用（全局事实 + 小节）、严格校验
 │   ├── crop_plan.py          系统 → 1..k 张裁片（统一 1.6 MP，拆分带谱号条）
+│   ├── global_facts.py       拍号/调号/调弦/速度/曲名的 prompt、请求、严格解析
 │   ├── read.py               一次模型调用 → MeasureResult[]；弦号翻转在这里
 │   ├── schema.py             G2 严格 json.loads + G3 pydantic 校验
-│   └── prompts/system.md     读小节的稳定前缀提示词
-├── score/                    L3 定位、骨架、几何判据、验算、装配
+│   └── prompts/              全局事实与读小节的稳定前缀提示词
+├── score/                    L3 定位、骨架策略、验算、装配
 │   ├── locate/               页 → 系统 → 小节网格 → 裁片
-│   ├── skeleton/             拍号/调弦/调号/速度/曲名，缺项兜底并记来源
+│   ├── skeleton/             分级、兜底、变化事件（模型访问在 L2，不 import providers）
 │   ├── verify/               不变量 A1–A5，只报警不阻断
 │   ├── assemble/             多小节休止展开、印刷号优先、IR 组装
-│   └── prompts/              骨架与调号提示词
+│   └── prompts/              复读/终裁提示词（骨架提示词已移到 measure/prompts/）
 ├── writers/                  L4 只吃 IR 写出
 │   ├── base.py               Writer 协议与 Report
 │   └── gp5/writer.py         validate → build → 原子写 → 往返核对；弦号翻转在这里
@@ -222,6 +223,7 @@ src/aiaomr/
 | [`docs/p1-report.md`](docs/p1-report.md) | P1 验收报告：为什么 0/4、卡在哪、哪些项已通过 |
 | [`docs/plan-measure-score.md`](docs/plan-measure-score.md) | **设计稿**：小节从「通过/不通过」改成打分，按分数分「直接通过 / AI 复审 / 判错」三档（未实现） |
 | [`docs/current-state.md`](docs/current-state.md) | **现状总览（人工审核用）**：能力/缺口、代码结构、真页面实测、已知问题分级、待决事项 |
+| [`docs/threshold-audit.md`](docs/threshold-audit.md) | **阈值审计（改造建议，非规范）**：像素/deg/比例的划分、magic 清单、死参数与规格缺口；含 2026-10-19 参数清理记录（30 键 → 11 键，固定值写死） |
 | [`AGENTS.md`](AGENTS.md) | 开工前必读：红线、依赖方向、开发命令、多 agent 分工 |
 
 规范与方案文档头部目前仍写"待审核"；它们已经按 v3 实施，但不要当成"已审核定稿"。
@@ -267,7 +269,7 @@ src/aiaomr/
 改动之前先读 [`AGENTS.md`](AGENTS.md)，那是完整规矩。最低限度的几条：
 
 1. **先写会失败的测试**，跑一遍确认它失败，再动实现。测试里直接写死规格里的数字。
-2. 错误码只用 `kernel/errors.py` 里的；参数一律进 `configs/*.toml` 并登记到规格参数表，代码里不许出现表外魔数。
+2. 错误码只用 `kernel/errors.py` 里的；需要按部署/输入调的参数进 `configs/*.toml` 并登记到规格参数表；**固定值写死成代码常量**（如裁片外拓、谱线阈值、编码），不做成参数。
 3. 不要碰 `docs/spec-v3.md`、`docs/plan-v3.md` 和计划文件；发现写错了，报告，不要自己改。
 4. 提交用约定式前缀（`feat` / `fix` / `test` / `chore` / `docs` / `refactor`），一次提交只做一件事；禁止 `git add -A`。
 
