@@ -27,6 +27,8 @@ from .kernel.errors import ErrorCode
 from .kernel.ir import Audit, Build, IR, KeySignature, Meta, Source
 from .measure.crop_plan import plan
 from .measure.global_facts import read_key_facts
+from .measure.multirest import build_task as build_multirest_task
+from .measure.multirest import find_rest_bars, read_multirests
 from .measure.read import read_systems
 from .providers.base import ProviderError
 from .providers.registry import get_provider
@@ -367,8 +369,46 @@ def run_command(args) -> int:
                 task.hints["stringCount"] = len(skeleton.tuning)
             provider = _make_provider(args, out_dir)
             total_measures = sum(len(task.measures) for task in tasks)
-            # 骨架/调号已经花掉的钱先记进来，再累计读小节的成本。
-            cumulative = skeleton_cost
+            # 多小节休止的计数在 measure 层单独读：系统裁片仍是 RD-11 的 2 格外拓，
+            # 另外拼一张 contact sheet（每行带谱号引用条 + 上沿 9 格）问一次计数。
+            multirest_counts: dict[int, int] = {}
+            multirest_cost = Decimal("0.0000")
+            multirest_path = out_dir / "multirest.json"
+            if args.resume and multirest_path.exists() and "read" not in args.force:
+                payload = json.loads(multirest_path.read_text(encoding="utf-8"))
+                multirest_counts = {
+                    int(key): int(value) for key, value in payload.get("counts", {}).items()
+                }
+                reporter.emit("read", "read.multirest.cached", file=str(multirest_path))
+            else:
+                bars = find_rest_bars(pageset, images)
+                if bars:
+                    multirest_task = build_multirest_task(bars, images, out_dir)
+                    reporter.emit("read", "read.multirest.started", bars=len(bars))
+                    counts, multirest_usage, multirest_error = read_multirests(
+                        multirest_task, provider, cfg
+                    )
+                    reporter.emit(
+                        "read", "read.multirest.done",
+                        bars=len(bars), counts=len(counts),
+                        errorCode=multirest_error.value if multirest_error else None,
+                    )
+                    if counts:
+                        multirest_counts = counts
+                        _write_json(multirest_path, {
+                            "counts": {str(key): value for key, value in sorted(counts.items())}
+                        })
+                    if hasattr(provider, "cost_cny") and multirest_usage:
+                        call_cost = provider.cost_cny(multirest_usage)
+                        if call_cost > budget:
+                            return _budget_block(
+                                reporter, out_dir,
+                                f"多小节休止调用成本 {call_cost} 超过每 8 小节预算 {budget}",
+                                stage="read",
+                            )
+                        multirest_cost += call_cost
+            # 骨架/调号/多小节休止已经花掉的钱先记进来，再累计读小节的成本。
+            cumulative = skeleton_cost + multirest_cost
             cached = 0
             pending = []
             for task in tasks:
@@ -379,7 +419,9 @@ def run_command(args) -> int:
                 else:
                     pending.append(task)
 
-            for task, result in zip(pending, read_systems(pending, provider, cfg, emit=reporter.emit)):
+            for task, result in zip(pending, read_systems(
+                pending, provider, cfg, emit=reporter.emit, multirest=multirest_counts
+            )):
                 (out_dir / "measures").mkdir(parents=True, exist_ok=True)
                 (out_dir / "measures" / f"{task.callId}.json").write_text(
                     result.model_dump_json(indent=1), encoding="utf-8")

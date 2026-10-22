@@ -156,6 +156,17 @@ def test_max_tokens_follows_rule() -> None:
     assert max_tokens_for("400*measures+800", 0) == 1200
 
 
+def test_multirest_counts_override_model_default(tmp_path: Path) -> None:
+    """measure 层单独读出的多小节休止计数要覆盖模型给的默认值。"""
+    cfg = load_config("deepseek_flash")
+    provider = FakeProvider([VALID])
+
+    results = read_systems([make_task(tmp_path)], provider, cfg, multirest={2: 16})
+
+    assert results[0].reads[0].multiRest == 1
+    assert results[0].reads[1].multiRest == 16
+
+
 def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     """提示词必须给全：谱号在稳定前缀里，调号和每根弦的音名在后缀里。"""
     cfg = load_config("deepseek_flash")

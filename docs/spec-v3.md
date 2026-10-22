@@ -386,7 +386,8 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | RD-08 | 对外**只**暴露 `read_systems(tasks: list[MeasureTask]) -> list[MeasureResult]`；**禁止**把 provider 客户端、裁片路径、原始响应泄漏给 L3 |
 | RD-09 | 裁切上限**必须**取 `min(config, caps)`；`caps` 缺失即启动失败（V-12） |
 | RD-10 | 本层**禁止**判断对错、**禁止**补写任何 beat；它只负责"把像素变成结构化事实并校验形状" |
-| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。这两个值是排版规范，**不是可调参数**。多小节休止的计数**不靠放宽裁片**，由 measure 层单独处理 |
+| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。这两个值是排版规范，**不是可调参数** |
+| RD-12 | **多小节休止的计数必须由 measure 层单独读取**，不靠放宽系统裁片：几何找到休止条后，把每条拼成一行（左边带该系统的谱号/调号引用条以满足 RD-04，右边上沿外拓固定 **9 格**把计数数字包进来），合成一张 contact sheet 只问一次，结果写 `MeasureRead.multiRest`。系统裁片仍按 RD-11 的 2 格 |
 
 ### 2.5 `verify` —— 验算与报警（L3）
 
@@ -680,6 +681,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 模板 | 归属层 | 路径 |
 |---|---|---|
 | 小节读取 | L2 | `measure/prompts/system.md` |
+| 多小节休止计数 | L2 | `measure/prompts/multirest.md` |
 | 骨架（分级） | L3 | `score/prompts/skeleton.md` |
 | 复读 | L3 | `score/prompts/reread.md` |
 | 终裁 | L3 | `score/prompts/adjudicate.md` |
@@ -784,6 +786,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
 | TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
+| 多小节休止读取 | 局部裁片上沿 9 deg；休止条厚度 ≥0.15 deg；contact sheet 目标 1.2 MP | `measure/multirest.py::_MULTIREST_*` / `_CONTACT_TARGET_MP`（RD-12） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
 | 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |
@@ -1103,6 +1106,9 @@ out/<song>/
 | `read.call.started` | 每次调用前 | `callId`、`system`、`measures[]`、`crop[l,t,r,b]`、`mpx`、`estTokens` |
 | `read.call.finished` | 每次调用后 | `callId`、`ok`、`durationMs`、`tokens{in,out,cached}`、`cny`、`cnyPer8`、`retries`、`schemaValid` |
 | `read.call.failed` | 重试/放弃 | `callId`、`error`（错误码）、`attempt`、`willRetry`、`willSplit` |
+| `read.multirest.started` | 多小节休止单独读取前 | `bars` |
+| `read.multirest.done` | 读取完成 | `bars`、`counts`、`errorCode` |
+| `read.multirest.cached` | `--resume` 复用 | `file` |
 | `read.done` | 阶段结束 | `systems`、`measures`、`calls`、`emptyReturns`、`cny`、`durationMs` |
 
 **verify / adjudicate 级**

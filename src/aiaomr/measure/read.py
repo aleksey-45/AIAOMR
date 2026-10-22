@@ -95,6 +95,7 @@ def _convert(
     parsed: ModelResponse,
     task: MeasureTask,
     hints: dict,
+    multirest: dict[int, int] | None = None,
 ) -> list[MeasureRead]:
     expected = [box.index for box in task.measures]
     got = [measure.index for measure in parsed.measures]
@@ -172,10 +173,24 @@ def _convert(
                 multiRest=measure.multiRest,
             )
         )
+    # 多小节休止的计数由 measure.multirest 单独读出来，这里覆盖模型在裁片里（看不到数字时）
+    # 给的默认值；系统裁片本身仍是 RD-11 的 2 格外拓。
+    if multirest:
+        reads = [
+            read.model_copy(update={"multiRest": multirest[read.index]})
+            if read.index in multirest
+            else read
+            for read in reads
+        ]
     return reads
 
 
-def _read_one(task: MeasureTask, provider: VisionProvider, cfg: Config) -> MeasureResult:
+def _read_one(
+    task: MeasureTask,
+    provider: VisionProvider,
+    cfg: Config,
+    multirest: dict[int, int] | None = None,
+) -> MeasureResult:
     if not task.crop.has_clef:
         raise ValueError(f"裁片不含谱号区，禁止送出（RD-04）：{task.callId}")
     image_path = Path(task.crop.path)
@@ -204,7 +219,7 @@ def _read_one(task: MeasureTask, provider: VisionProvider, cfg: Config) -> Measu
             )
         try:
             parsed = validate(response.content)
-            reads = _convert(parsed, task, task.hints or {})
+            reads = _convert(parsed, task, task.hints or {}, multirest=multirest)
         except SchemaError as exc:
             last_error = exc
             suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:_MAX_REPAIR_CHARS]
@@ -223,8 +238,13 @@ def read_systems(
     provider: VisionProvider,
     cfg: Config,
     emit=None,
+    multirest: dict[int, int] | None = None,
 ) -> list[MeasureResult]:
-    """按裁剪任务读小节；每个任务一次调用（裁切已经保证 ≤8 小节、≤1.6 MP）。"""
+    """按裁剪任务读小节；每个任务一次调用（裁切已经保证 ≤8 小节、≤1.6 MP）。
+
+    `multirest`：measure 层单独读出的多小节休止计数（`{measure_index: count}`），
+    读小节时会覆盖模型看不到数字时给的默认值。
+    """
     if not tasks:
         return []
     workers = max(1, min(cfg.provider.max_concurrency, len(tasks)))
@@ -232,7 +252,7 @@ def read_systems(
     def run(task: MeasureTask) -> MeasureResult:
         if emit is not None:
             emit("read", "read.call.started", callId=task.callId, system=task.system)
-        result = _read_one(task, provider, cfg)
+        result = _read_one(task, provider, cfg, multirest=multirest)
         if emit is not None:
             emit(
                 "read",
