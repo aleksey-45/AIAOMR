@@ -1,7 +1,7 @@
 """真图五线谱样本的加载器（`tests/fixtures/staff/`）。
 
-样本是打上花火第 1 页系统 1-3 的五线谱带裁片（原图 2560×1600，deg = 17），真值来自
-`corpus/truth/打上花火.gp5`（`tools/dump.mjs` 导出）的第 1-33 小节。`manifest.json` 里存
+样本是 NIGHT DANCER 第 1 页系统 1-5 的五线谱带裁片（原图 4960×7015，deg = 35.5），真值来自
+`corpus/truth/NIGHT DANCER.gp5`（`tools/dump.mjs` 导出）的第 1-26 小节。`manifest.json` 里存
 原图坐标与逐小节期望音高；本模块负责两件事：
 
 1. 把裁片读成灰度数组；

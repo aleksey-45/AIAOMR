@@ -1,348 +1,349 @@
 {
- "source": "E:/Bass Guitar/AIAOMR/打上花火/1.png（第 1 页，系统 1-3，覆盖真值第 1-33 小节）",
- "truth": "corpus/truth/打上花火.gp5（tools/dump.mjs 导出）",
- "alignment": "打印小节号人工核对：sys1 盒1 是多小节休止 1-16（上方印 16）；sys2 盒1 是多小节休止 23-24（上方印 23，下一小节印 25）；sys3 是 29-33。",
+ "source": "E:/Bass Guitar/AIAOMR/NIGHT DANCER/NIGHT DANCER#1.png（第 1 页，系统 1-5，覆盖真值第 1-26 小节）",
+ "truth": "corpus/truth/NIGHT DANCER.gp5（tools/dump.mjs 导出）",
+ "alignment": "打印小节号人工核对：第 1 系统盒1 是多小节休止 1-5（上方印 5）、盒2/3 = 6/7；第 2 系统 8/9/10；第 3 系统 11/12/13；第 4 系统盒1 是多小节休止 14-21（上方印 8）、盒2/3 = 22/23；第 5 系统 24/25/26。",
  "coords": "cropBox 是原图坐标；y0/y1/staffLines/x0/x1/headerX* 都是原图绝对坐标，加载器负责平移到裁片坐标。",
- "deg": 17.0,
- "key": "BMajor",
+ "deg": 35.5,
+ "key": "BbMajor",
  "clefTranspose": -12,
  "systems": [
   {
-   "name": "daoko_p1_sys1",
-   "image": "staff/daoko_p1_sys1.png",
+   "name": "nd_p1_sys1",
+   "image": "staff/nd_p1_sys1.png",
    "cropBox": [
-    60,
-    192,
-    2500,
-    320
+    150,
+    1042,
+    4800,
+    1304
    ],
-   "y0": 222.0,
-   "y1": 290.0,
+   "y0": 1102.0,
+   "y1": 1244.0,
    "staffLines": [
-    222.0,
-    239.0,
-    256.0,
-    273.0,
-    290.0
+    1102.0,
+    1138.0,
+    1174.0,
+    1210.0,
+    1244.0
    ],
-   "headerX0": 94.0,
-   "headerX1": 162.0,
+   "headerX0": 236.0,
+   "headerX1": 336.0,
    "measureBoxes": [
     {
      "index": 1,
-     "x0": 94.0,
-     "x1": 551.0,
+     "x0": 236.0,
+     "x1": 1374.0,
      "truthMeasures": [
       1,
       2,
       3,
       4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      14,
-      15,
-      16
+      5
      ],
-     "multiRest": 16,
+     "multiRest": 5,
      "pitches": []
     },
     {
      "index": 2,
-     "x0": 551.0,
-     "x1": 853.0,
+     "x0": 1374.0,
+     "x1": 3362.0,
      "truthMeasures": [
-      17
+      6
      ],
      "multiRest": 1,
      "pitches": [
-      35,
-      35,
-      37
+      31,
+      38,
+      38,
+      39,
+      39,
+      51
      ]
     },
     {
      "index": 3,
-     "x0": 853.0,
-     "x1": 1156.0,
+     "x0": 3362.0,
+     "x1": 4721.0,
      "truthMeasures": [
-      18
+      7
      ],
      "multiRest": 1,
      "pitches": [
-      30,
-      39,
-      39
+      31,
+      34,
+      36
      ]
-    },
+    }
+   ]
+  },
+  {
+   "name": "nd_p1_sys2",
+   "image": "staff/nd_p1_sys2.png",
+   "cropBox": [
+    150,
+    1772,
+    4800,
+    2034
+   ],
+   "y0": 1832.0,
+   "y1": 1974.0,
+   "staffLines": [
+    1832.0,
+    1868.0,
+    1904.0,
+    1940.0,
+    1974.0
+   ],
+   "headerX0": 236.0,
+   "headerX1": 336.0,
+   "measureBoxes": [
     {
      "index": 4,
-     "x0": 1156.0,
-     "x1": 1522.0,
+     "x0": 236.0,
+     "x1": 2040.0,
      "truthMeasures": [
-      19
+      8
      ],
      "multiRest": 1,
      "pitches": [
-      35,
-      35,
-      37,
-      47,
-      49
+      31,
+      38,
+      38,
+      39,
+      39,
+      51
      ]
     },
     {
      "index": 5,
-     "x0": 1522.0,
-     "x1": 1870.0,
+     "x0": 2040.0,
+     "x1": 3156.0,
      "truthMeasures": [
-      20
+      9
      ],
      "multiRest": 1,
      "pitches": [
-      30,
-      39,
-      39,
-      46
+      29,
+      31,
+      34
      ]
     },
     {
      "index": 6,
-     "x0": 1870.0,
-     "x1": 2173.0,
+     "x0": 3156.0,
+     "x1": 4721.0,
      "truthMeasures": [
-      21
+      10
      ],
      "multiRest": 1,
      "pitches": [
-      35,
-      35,
-      37
+      31,
+      38,
+      38,
+      39,
+      39,
+      51
+     ]
+    }
+   ]
+  },
+  {
+   "name": "nd_p1_sys3",
+   "image": "staff/nd_p1_sys3.png",
+   "cropBox": [
+    150,
+    2502,
+    4800,
+    2764
+   ],
+   "y0": 2562.0,
+   "y1": 2704.0,
+   "staffLines": [
+    2562.0,
+    2598.0,
+    2634.0,
+    2670.0,
+    2704.0
+   ],
+   "headerX0": 236.0,
+   "headerX1": 336.0,
+   "measureBoxes": [
+    {
+     "index": 7,
+     "x0": 236.0,
+     "x1": 1811.0,
+     "truthMeasures": [
+      11
+     ],
+     "multiRest": 1,
+     "pitches": [
+      31,
+      34,
+      34,
+      38
      ]
     },
     {
-     "index": 7,
-     "x0": 2173.0,
-     "x1": 2475.0,
+     "index": 8,
+     "x0": 1811.0,
+     "x1": 3544.0,
+     "truthMeasures": [
+      12
+     ],
+     "multiRest": 1,
+     "pitches": [
+      31,
+      38,
+      38,
+      39,
+      39,
+      51
+     ]
+    },
+    {
+     "index": 9,
+     "x0": 3544.0,
+     "x1": 4721.0,
+     "truthMeasures": [
+      13
+     ],
+     "multiRest": 1,
+     "pitches": [
+      29,
+      30,
+      31,
+      34
+     ]
+    }
+   ]
+  },
+  {
+   "name": "nd_p1_sys4",
+   "image": "staff/nd_p1_sys4.png",
+   "cropBox": [
+    150,
+    3304,
+    4800,
+    3566
+   ],
+   "y0": 3364.0,
+   "y1": 3506.0,
+   "staffLines": [
+    3364.0,
+    3400.0,
+    3436.0,
+    3472.0,
+    3506.0
+   ],
+   "headerX0": 236.0,
+   "headerX1": 336.0,
+   "measureBoxes": [
+    {
+     "index": 10,
+     "x0": 236.0,
+     "x1": 1522.0,
+     "truthMeasures": [
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21
+     ],
+     "multiRest": 8,
+     "pitches": []
+    },
+    {
+     "index": 11,
+     "x0": 1522.0,
+     "x1": 3312.0,
      "truthMeasures": [
       22
      ],
      "multiRest": 1,
      "pitches": [
-      30,
-      39,
+      31,
+      38,
       39
+     ]
+    },
+    {
+     "index": 12,
+     "x0": 3312.0,
+     "x1": 4721.0,
+     "truthMeasures": [
+      23
+     ],
+     "multiRest": 1,
+     "pitches": [
+      34,
+      34
      ]
     }
    ]
   },
   {
-   "name": "daoko_p1_sys2",
-   "image": "staff/daoko_p1_sys2.png",
+   "name": "nd_p1_sys5",
+   "image": "staff/nd_p1_sys5.png",
    "cropBox": [
-    60,
-    574,
-    2500,
-    702
+    150,
+    4008,
+    4800,
+    4270
    ],
-   "y0": 604.0,
-   "y1": 672.0,
+   "y0": 4068.0,
+   "y1": 4210.0,
    "staffLines": [
-    604.0,
-    621.0,
-    638.0,
-    655.0,
-    672.0
+    4068.0,
+    4104.0,
+    4140.0,
+    4174.0,
+    4210.0
    ],
-   "headerX0": 94.0,
-   "headerX1": 162.0,
+   "headerX0": 236.0,
+   "headerX1": 336.0,
    "measureBoxes": [
     {
-     "index": 8,
-     "x0": 94.0,
-     "x1": 516.0,
+     "index": 13,
+     "x0": 236.0,
+     "x1": 1997.0,
      "truthMeasures": [
-      23,
       24
      ],
-     "multiRest": 2,
-     "pitches": []
+     "multiRest": 1,
+     "pitches": [
+      31,
+      38,
+      39
+     ]
     },
     {
-     "index": 9,
-     "x0": 516.0,
-     "x1": 1004.0,
+     "index": 14,
+     "x0": 1997.0,
+     "x1": 3198.0,
      "truthMeasures": [
       25
      ],
      "multiRest": 1,
      "pitches": [
-      35,
-      35,
-      35,
-      35,
-      37,
-      37,
-      37
+      29,
+      34
      ]
     },
     {
-     "index": 10,
-     "x0": 1004.0,
-     "x1": 1497.0,
+     "index": 15,
+     "x0": 3198.0,
+     "x1": 4721.0,
      "truthMeasures": [
       26
      ],
      "multiRest": 1,
      "pitches": [
-      34,
-      39,
-      39,
-      39,
-      39,
-      42,
-      46
-     ]
-    },
-    {
-     "index": 11,
-     "x0": 1497.0,
-     "x1": 1986.0,
-     "truthMeasures": [
-      27
-     ],
-     "multiRest": 1,
-     "pitches": [
-      35,
-      35,
-      37,
-      37,
-      37,
-      37,
-      37
-     ]
-    },
-    {
-     "index": 12,
-     "x0": 1986.0,
-     "x1": 2475.0,
-     "truthMeasures": [
-      28
-     ],
-     "multiRest": 1,
-     "pitches": [
-      30,
-      30,
-      30,
-      39,
-      39,
-      39,
+      31,
+      38,
       39
      ]
-    }
-   ]
-  },
-  {
-   "name": "daoko_p1_sys3",
-   "image": "staff/daoko_p1_sys3.png",
-   "cropBox": [
-    60,
-    960,
-    2500,
-    1088
-   ],
-   "y0": 990.0,
-   "y1": 1058.0,
-   "staffLines": [
-    990.0,
-    1007.0,
-    1024.0,
-    1041.0,
-    1058.0
-   ],
-   "headerX0": 94.0,
-   "headerX1": 162.0,
-   "measureBoxes": [
-    {
-     "index": 13,
-     "x0": 94.0,
-     "x1": 807.0,
-     "truthMeasures": [
-      29
-     ],
-     "multiRest": 1,
-     "pitches": [
-      35,
-      35,
-      35,
-      35,
-      37,
-      37,
-      37
-     ]
-    },
-    {
-     "index": 14,
-     "x0": 807.0,
-     "x1": 1316.0,
-     "truthMeasures": [
-      30
-     ],
-     "multiRest": 1,
-     "pitches": [
-      34,
-      34,
-      39,
-      39,
-      39,
-      39
-     ]
-    },
-    {
-     "index": 15,
-     "x0": 1316.0,
-     "x1": 1824.0,
-     "truthMeasures": [
-      31
-     ],
-     "multiRest": 1,
-     "pitches": [
-      35,
-      35,
-      37,
-      37,
-      37
-     ]
-    },
-    {
-     "index": 16,
-     "x0": 1824.0,
-     "x1": 2198.0,
-     "truthMeasures": [
-      32
-     ],
-     "multiRest": 1,
-     "pitches": [
-      35,
-      37,
-      39
-     ]
-    },
-    {
-     "index": 17,
-     "x0": 2198.0,
-     "x1": 2475.0,
-     "truthMeasures": [
-      33
-     ],
-     "multiRest": 1,
-     "pitches": []
     }
    ]
   }
