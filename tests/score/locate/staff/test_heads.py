@@ -1,0 +1,162 @@
+"""`locate/staff/heads.py`：五线谱带里的符头候选（规格 §2.1 R-12、§2.11 SP-02/SP-06）。
+
+合成图用解析几何画：五条线 + 实心/空心倾斜椭圆。这里只关心"位置、尺寸、实心空心"，
+符头语义（音高/时值/谱号）一律不许出现在 `locate/`（SP-06），所以最后一条测试直接
+检查 `NoteHead` 没有音高字段。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate.staff import heads
+from aiaomr.score.locate.staff.heads import NoteHead, find_noteheads
+from tests.fixtures.pages import draw_notehead
+
+DEG = 20.0
+LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
+BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
+
+
+def _page(width: int = 520, height: int = 300) -> np.ndarray:
+    """白底 + 五条谱线（真图里谱线是 1–2 px 粗）。"""
+    arr = np.full((height, width), 255, dtype=np.uint8)
+    for line in LINES:
+        row = int(round(line))
+        arr[row : row + 1, :] = 0
+    return arr
+
+
+def _system(header_x1: float = 80.0) -> System:
+    boxes = [
+        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
+        for index, (x0, x1) in enumerate(BOXES)
+    ]
+    return System(
+        id=1,
+        page=0,
+        y0=LINES[0],
+        y1=LINES[-1],
+        staffLines=list(LINES),
+        tabY0=0.0,
+        tabY1=0.0,
+        tabLines=[],
+        measures=boxes,
+        headerX0=0.0,
+        headerX1=header_x1,
+    )
+
+
+def _near(head_list: list[NoteHead], x: float, y: float, tol: float = 1.5) -> NoteHead | None:
+    for head in head_list:
+        if abs(head.x - x) <= tol and abs(head.y - y) <= tol:
+            return head
+    return None
+
+
+def test_finds_filled_and_hollow_heads_on_lines_and_spaces() -> None:
+    """线上的实心头、线上的空心头、间里的实心/空心、谱线上方的头，都要找到。"""
+    arr = _page()
+    drawn = [
+        (120.0, 180.0, True),  # 最下线（G2）
+        (165.0, 160.0, False),  # 第 4 线
+        (200.0, 170.0, True),  # 间
+        (255.0, 130.0, False),  # 间
+        (300.0, 110.0, True),  # 谱线间（顶线上方一格）
+    ]
+    for x, y, filled in drawn:
+        draw_notehead(arr, x, y, DEG, filled=filled)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert len(found) == len(drawn), [(head.x, head.y, head.filled) for head in found]
+    assert [head.x for head in found] == sorted(head.x for head in found)
+    for x, y, filled in drawn:
+        head = _near(found, x, y)
+        assert head is not None, f"({x}, {y}) 的符头没找到"
+        assert head.filled is filled
+        assert 0.7 * DEG <= head.width <= 1.6 * DEG, head.width
+        assert 0.5 * DEG <= head.height <= 1.6 * DEG, head.height
+
+
+def test_header_area_and_outside_measure_range_are_not_content() -> None:
+    """谱号/调号/拍号区（headerX1 左边）与最后一个 MeasureBox 右边都不许当内容（R-12）。"""
+    arr = _page()
+    draw_notehead(arr, 40.0, 160.0, DEG)  # 谱号区里
+    draw_notehead(arr, 510.0, 160.0, DEG)  # 最后一个 MeasureBox 右边
+    draw_notehead(arr, 300.0, 160.0, DEG)  # 合法内容
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert len(found) == 1
+    assert abs(found[0].x - 300.0) <= 1.5
+
+
+def test_search_band_is_staff_lines_plus_or_minus_2_5_deg() -> None:
+    """搜索带是五条谱线上下各 2.5 格（§5.2 `_BAND_PAD_DEG`），带外的符头不报。"""
+    arr = _page()
+    draw_notehead(arr, 150.0, 70.0, DEG)  # 顶线上方 1.5 格：带内
+    draw_notehead(arr, 250.0, 210.0, DEG)  # 下线下 1.5 格：带内
+    draw_notehead(arr, 350.0, 230.0, DEG)  # 下线下 2.5 格：模板装不进带内
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert _near(found, 150.0, 70.0) is not None
+    assert _near(found, 250.0, 210.0) is not None
+    assert _near(found, 350.0, 230.0) is None
+
+
+def test_rest_bars_are_not_noteheads() -> None:
+    """整小节休止横条（≈1.5×0.6 格）与多小节休止横条（≈4.3×0.65 格）必须被形状/尺寸校验滤掉。"""
+    arr = _page()
+    # 整小节休止：挂在线上的一条扁横条
+    arr[154:166, 185:215] = 0  # 1.5 格宽、0.6 格高，中心 (200, 160)
+    # 多小节休止：跨很多小节的长横条
+    arr[134:147, 310:396] = 0  # 4.3 格宽、0.65 格高，中心 (353, 140)
+    draw_notehead(arr, 120.0, 180.0, DEG)  # 一个真符头，用来确认扫描本身是好的
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert [round(head.x) for head in found] == [120], [(head.x, head.y) for head in found]
+
+
+def test_empty_measure_list_returns_no_candidates() -> None:
+    """没有小节框就不知道该扫哪一段，返回空（不猜）。"""
+    arr = _page()
+    draw_notehead(arr, 200.0, 160.0, DEG)
+    system = _system()
+    system = system.model_copy(update={"measures": []})
+
+    assert find_noteheads(arr, system, DEG) == []
+
+
+def test_notehead_has_no_pitch_or_rhythm_semantics() -> None:
+    """SP-06：`locate/` 只交几何候选，不许出现音高/时值/谱号语义。"""
+    field_names = set(NoteHead.__dataclass_fields__)
+    assert field_names == {"x", "y", "width", "height", "filled", "score"}
+    assert not hasattr(NoteHead, "pitch")
+    assert not hasattr(NoteHead, "step")
+    assert not hasattr(NoteHead, "clef")
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("_BAND_PAD_DEG", 2.5),
+        ("_GRID_TOL_HALF", 0.25),
+        ("_NCC_MIN", 0.70),
+        ("_NMS_DX_DEG", 0.8),
+        ("_HEAD_WIDTH_SCALES", (0.5, 0.55, 0.6)),
+        ("_HEAD_HEIGHT_SCALES", (0.4, 0.45, 0.5)),
+        ("_HEAD_ANGLES_DEG", (-25.0, -15.0, -5.0, 0.0)),
+        ("_HEAD_MIN_WIDTH_DEG", 0.7),
+        ("_HEAD_MAX_WIDTH_DEG", 1.6),
+        ("_HEAD_MIN_HEIGHT_DEG", 0.5),
+        ("_HEAD_MAX_HEIGHT_DEG", 1.6),
+    ],
+)
+def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
+    """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
+    assert getattr(heads, name) == value

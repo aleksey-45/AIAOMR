@@ -101,6 +101,41 @@ def add_repeat_sign(
             arr[row - 1 : row + 2, x_dot - 1 : x_dot + 2] = 0
 
 
+def draw_notehead(
+    arr: np.ndarray,
+    cx: float,
+    cy: float,
+    deg: float,
+    filled: bool = True,
+    width_deg: float = 1.2,
+    height_deg: float = 0.95,
+    angle_deg: float = -20.0,
+    ring_deg: float = 0.24,
+    shift: int = 4,
+) -> None:
+    """在灰度图上画一个解析椭圆符头（实心 / 空心）。
+
+    只给五线谱符头模板扫描（规格 §2.1 R-12）的合成图测试用：样本与模板都由解析几何
+    生成，不依赖任何字体文件。`cx`/`cy` 是符头中心，`width_deg`/`height_deg` 是外接框
+    宽高（单位是格 deg，默认按真图实测的约 1.2 格宽、0.95 格高）。空心符头用"填外椭圆、
+    再挖内椭圆"画，`ring_deg` 是环宽（真图上约 8 px，合 0.24 格）。
+    """
+    import cv2
+
+    scale = 1 << shift
+    center = (int(round(cx * scale)), int(round(cy * scale)))
+    axes = (
+        max(1, int(round(width_deg * deg / 2.0 * scale))),
+        max(1, int(round(height_deg * deg / 2.0 * scale))),
+    )
+    cv2.ellipse(arr, center, axes, angle_deg, 0, 360, 0, -1, cv2.LINE_AA, shift)
+    if filled:
+        return
+    inset = max(1, int(round(ring_deg * deg * scale)))
+    inner = (max(1, axes[0] - inset), max(1, axes[1] - inset))
+    cv2.ellipse(arr, center, inner, angle_deg, 0, 360, 255, -1, cv2.LINE_AA, shift)
+
+
 def system_of(
     bands: tuple[int, int, int, int],
     tab_spacing: int,

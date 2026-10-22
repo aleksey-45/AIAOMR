@@ -1,0 +1,372 @@
+"""五线谱带里的符头候选：多尺度/多角度解析椭圆模板的滑动归一化互相关（R-12）。
+
+只做几何（SP-06）：输出位置、外接框尺寸、实心/空心、模板分，**不输出**音高/时值/谱号语义。
+核心做法照 R-12：**模板扫描，不是"先分割再分类"**——把解析几何生成的椭圆/椭圆环在整条
+谱带上滑动（`cv2.matchTemplate` + `TM_CCOEFF_NORMED`），直接从响应里取候选；候选再过
+线/间网格、形状/尺寸与 x 方向去重三道闸。模板不依赖任何字体文件，阈值一律以格（deg）表达。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from ....kernel.contracts import System
+from ..preprocess import adaptive_cut
+
+# ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
+# 搜索带：五条谱线上下各外拓 2.5 格（R-12）。
+_BAND_PAD_DEG = 2.5
+# 模板生成：宽 0.5/0.55/0.6 × 2 格、高 0.4/0.45/0.5 × 2 格、四个倾角（R-12、§5.2）。
+_HEAD_WIDTH_SCALES = (0.5, 0.55, 0.6)
+_HEAD_HEIGHT_SCALES = (0.4, 0.45, 0.5)
+_HEAD_ANGLES_DEG = (-25.0, -15.0, -5.0, 0.0)
+# 候选外接框尺寸范围：宽 0.7–1.6 格、高 0.5–1.6 格（§5.2）。
+_HEAD_MIN_WIDTH_DEG = 0.7
+_HEAD_MAX_WIDTH_DEG = 1.6
+_HEAD_MIN_HEIGHT_DEG = 0.5
+_HEAD_MAX_HEIGHT_DEG = 1.6
+# 线/间位置容差：0.25 半格，半格 = deg/2（SP-02）。
+_GRID_TOL_HALF = 0.25
+# 模板分下限 0.70，低于即弃（§5.2；空心符头在 0.65 附近，见任务报告）。
+_NCC_MIN = 0.70
+# x 方向去重间距 0.8 格（§5.2）。
+_NMS_DX_DEG = 0.8
+
+# ---- 实现用的形状常量（比例，不是像素偏移）------------------------------------
+# 空心符头的环宽：真图描边约 4 px，deg = 17 时约 0.24 格。
+_HEAD_RING_DEG = 0.24
+# 实心/空心的最高分差小于这个比例时判不准：filled=None，位置照留（不猜）。
+_HEAD_FILL_MARGIN = 0.02
+# 峰值的局部极大窗口：比相邻符头的最小间距小、比同一符头的模板抖动大。
+_HEAD_PEAK_WIN_DEG = 0.35
+# 模板窗口内的形状校验（R-12 的"尺寸、形状校验"）：
+# 墨量占比太高是休止横条/粗横梁，太低是谱线/空白；墨迹外接框太扁太窄是符干/横梁。
+_PATCH_MIN_INK = 0.30
+_PATCH_MAX_INK = 0.88
+_PATCH_MIN_SPAN = 0.60
+# 二值化"有墨"的灰度线：模板与符头都是深色，取墨迹强度的一半。
+_PATCH_INK_LEVEL = 0.5
+
+
+@dataclass(frozen=True)
+class NoteHead:
+    """一个符头候选：中心坐标与外接框尺寸（与传入 `arr` 同一坐标系，像素）。
+
+    `filled` 为 True/False 表示实心/空心；两种模板的最高分分不开时为 None（位置照留）。
+    `score` 是归一化互相关分。
+    """
+
+    x: float
+    y: float
+    width: float
+    height: float
+    filled: bool | None
+    score: float
+
+
+@dataclass
+class _Candidate:
+    """模板扫描报出来的一个候选（同一位置会有多个模板、多种尺寸）。"""
+
+    x: float
+    y: float
+    template_width: int
+    template_height: int
+    filled: bool
+    score: float
+
+
+@dataclass
+class _Accepted:
+    """通过形状校验、进入去重阶段的一个位置。"""
+
+    x: float
+    y: float
+    step: int
+    score: float
+    filled_score: float
+    hollow_score: float
+
+
+def _ink(arr: np.ndarray) -> np.ndarray:
+    """灰度 → 墨迹强度（0 = 白纸，1 = 纯黑）；不二值化，保留抗锯齿与灰谱线。"""
+    return (255.0 - arr.astype(np.float32)) / 255.0
+
+
+def _ellipse_template(width: float, height: float, angle: float, ring: float | None) -> np.ndarray:
+    """解析几何生成模板：实心椭圆（`ring=None`）或椭圆环（`ring` = 环宽，像素）。
+
+    `width`/`height` 是椭圆的长短轴；画布按旋转后的外接框取，保证椭圆不被裁掉。
+    """
+    theta = np.deg2rad(angle)
+    cos, sin = float(np.cos(theta)), float(np.sin(theta))
+    a, b = width / 2.0, height / 2.0
+    bbox_w = 2.0 * np.sqrt((a * cos) ** 2 + (b * sin) ** 2)
+    bbox_h = 2.0 * np.sqrt((a * sin) ** 2 + (b * cos) ** 2)
+    canvas_w = max(3, int(np.ceil(bbox_w)) + 2)
+    canvas_h = max(3, int(np.ceil(bbox_h)) + 2)
+    canvas = np.zeros((canvas_h, canvas_w), np.float32)
+    # OpenCV 的 ellipse 只收整数坐标；用 shift 做亚像素，避免 1 px 的量化抖动。
+    shift = 4
+    scale = 1 << shift
+    center = (
+        int(round((canvas_w - 1) / 2.0 * scale)),
+        int(round((canvas_h - 1) / 2.0 * scale)),
+    )
+    axes = (max(scale, int(round(a * scale))), max(scale, int(round(b * scale))))
+    cv2.ellipse(canvas, center, axes, angle, 0, 360, 1.0, -1, cv2.LINE_AA, shift)
+    if ring is not None:
+        inset = max(1, int(round(ring))) * scale
+        inner = (max(scale, axes[0] - inset), max(scale, axes[1] - inset))
+        cv2.ellipse(canvas, center, inner, angle, 0, 360, 0.0, -1, cv2.LINE_AA, shift)
+    return canvas
+
+
+def _templates(deg: float) -> list[tuple[bool, np.ndarray]]:
+    """全部模板：实心/空心 × 三个宽 × 三个高 × 四个倾角。"""
+    ring = _HEAD_RING_DEG * deg
+    result: list[tuple[bool, np.ndarray]] = []
+    for filled in (True, False):
+        for width_scale in _HEAD_WIDTH_SCALES:
+            for height_scale in _HEAD_HEIGHT_SCALES:
+                width = width_scale * 2.0 * deg
+                height = height_scale * 2.0 * deg
+                for angle in _HEAD_ANGLES_DEG:
+                    template = _ellipse_template(
+                        width, height, angle, None if filled else ring
+                    )
+                    result.append((filled, template))
+    return result
+
+
+def _band_index(system: System, deg: float, shape: tuple[int, int]) -> tuple[int, int, int, int]:
+    """搜索带的四个边界：y 为谱线上下各 2.5 格，x 为谱号区右界到最后一个 MeasureBox 右界。"""
+    lines = [float(line) for line in system.staffLines]
+    height, width = shape
+    y0 = max(0, int(np.floor(lines[0] - _BAND_PAD_DEG * deg)))
+    y1 = min(height, int(np.ceil(lines[-1] + _BAND_PAD_DEG * deg)) + 1)
+    x0 = max(system.headerX1, min(box.x0 for box in system.measures))
+    x1 = max(box.x1 for box in system.measures)
+    x0 = max(0, int(np.floor(x0)))
+    x1 = min(width, int(np.ceil(x1)) + 1)
+    return y0, y1, x0, x1
+
+
+def _local_maxima(response: np.ndarray, window: int, floor: float) -> np.ndarray:
+    """响应图里高于下限的局部极大（返回 (x, y, score) 三列，x/y 是模板左上角）。"""
+    kernel = np.ones((window, window), np.float32)
+    dilated = cv2.dilate(response, kernel)
+    mask = (response >= dilated - 1e-6) & (response >= floor)
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return np.empty((0, 3), np.float32)
+    return np.column_stack((xs, ys, response[ys, xs])).astype(np.float32)
+
+
+def _patch_shape_ok(
+    ink: np.ndarray, x0: int, y0: int, width: int, height: int
+) -> bool:
+    """模板窗口内的形状校验：墨量占比与外接框占比都要落在符头该有的区间里。"""
+    if x0 < 0 or y0 < 0 or y0 + height > ink.shape[0] or x0 + width > ink.shape[1]:
+        return False
+    patch = ink[y0 : y0 + height, x0 : x0 + width] > _PATCH_INK_LEVEL
+    if patch.size == 0:
+        return False
+    ink_fraction = float(patch.mean())
+    if not (_PATCH_MIN_INK <= ink_fraction <= _PATCH_MAX_INK):
+        return False
+    height_fraction = float(patch.any(axis=1).mean())
+    width_fraction = float(patch.any(axis=0).mean())
+    return height_fraction >= _PATCH_MIN_SPAN and width_fraction >= _PATCH_MIN_SPAN
+
+
+def _grid_step(y: float, bottom: float, deg: float) -> int | None:
+    """最近的线/间位置（步数，最下线为 0）；偏差 > 0.25 半格返回 None（SP-02）。"""
+    half = deg / 2.0
+    steps = (bottom - y) / half
+    nearest = int(steps + 0.5) if steps >= 0 else -int(-steps + 0.5)
+    if abs(steps - nearest) > _GRID_TOL_HALF:
+        return None
+    return nearest
+
+
+def _longest_run(mask: np.ndarray) -> int:
+    """一行布尔掩码里最长连续 True 的长度。"""
+    best = current = 0
+    for value in mask:
+        if value:
+            current += 1
+            best = max(best, current)
+        else:
+            current = 0
+    return best
+
+
+def _measure_head(dark: np.ndarray, x: float, y: float, deg: float) -> tuple[float, float]:
+    """量符头外接框（像素，`x`/`y` 是 `dark` 坐标）：返回 (宽, 高)，量不出来给 (0, 0)。
+
+    横向：在符头高度窗口里，取"中心列所在的那段连续有墨迹的列"的跨度；
+    纵向：在中心列带里取有墨迹行的跨度。判定"这一行是横线"的规则：该行在一个
+    宽跨度的连续墨迹比符头最大宽度还长（谱线、加线、横梁、休止横条都会这样）。
+    """
+    height, width = dark.shape
+    max_width = _HEAD_MAX_WIDTH_DEG * deg
+    max_height = _HEAD_MAX_HEIGHT_DEG * deg
+    half_w = max_width / 2.0
+    half_h = max_height / 2.0
+    x_lo = max(0, int(np.floor(x - half_w)))
+    x_hi = min(width, int(np.ceil(x + half_w)) + 1)
+    y_lo = max(0, int(np.floor(y - half_h)))
+    y_hi = min(height, int(np.ceil(y + half_h)) + 1)
+    if x_hi <= x_lo or y_hi <= y_lo:
+        return 0.0, 0.0
+
+    # 哪些行是"横线"：在左右各一个最大符头宽的跨度里，连续墨迹比最大符头宽还长。
+    span = int(round(max_width))
+    line_rows: set[int] = set()
+    for row in range(y_lo, y_hi):
+        lo = max(0, x_lo - span)
+        hi = min(width, x_hi + span)
+        if _longest_run(dark[row, lo:hi]) > max_width:
+            line_rows.add(row)
+
+    # 横向：只看符头高度的窗口，列上有墨迹就算；取中心列所在的连续列段。
+    centre_col = min(max(int(round(x)), x_lo), x_hi - 1)
+    columns = np.zeros(x_hi - x_lo, dtype=bool)
+    for column in range(x_lo, x_hi):
+        for row in range(y_lo, y_hi):
+            if row not in line_rows and dark[row, column]:
+                columns[column - x_lo] = True
+                break
+    if not columns[centre_col - x_lo]:
+        head_width = 0.0
+    else:
+        index = centre_col - x_lo
+        left = right = index
+        while left > 0 and columns[left - 1]:
+            left -= 1
+        while right + 1 < len(columns) and columns[right + 1]:
+            right += 1
+        head_width = float(right - left + 1)
+
+    # 纵向：只看中心窄列带（避开符干），有墨迹的行都算；取首末行的跨度。
+    centre_half = _HEAD_MIN_WIDTH_DEG * deg / 2.0
+    col_lo = max(0, int(np.floor(x - centre_half)))
+    col_hi = min(width, int(np.ceil(x + centre_half)) + 1)
+    ink_rows = [
+        row
+        for row in range(y_lo, y_hi)
+        if row not in line_rows and bool(dark[row, col_lo:col_hi].any())
+    ]
+    head_height = float(ink_rows[-1] - ink_rows[0] + 1) if ink_rows else 0.0
+    return head_width, head_height
+
+
+def find_noteheads(arr: np.ndarray, system: System, deg: float) -> list[NoteHead]:
+    """在五线谱带里找符头候选，按 x 升序返回（R-12）。
+
+    `arr` 是灰度图，`system` 的 `staffLines`/`headerX1`/`measures` 用来定搜索带与网格，
+    `deg` 是谱线间距。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）直接
+    丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
+    """
+    if not system.measures or deg <= 0:
+        return []
+    staff_lines = [float(line) for line in system.staffLines]
+    if len(staff_lines) < 2:
+        return []
+    bottom = staff_lines[-1]
+
+    y0, y1, x0, x1 = _band_index(system, deg, arr.shape)
+    if y1 <= y0 or x1 <= x0:
+        return []
+    ink = _ink(arr[y0:y1, x0:x1])
+    dark = arr[y0:y1, x0:x1] < adaptive_cut(arr)
+
+    window = max(1, int(round(_HEAD_PEAK_WIN_DEG * deg)))
+    candidates: list[_Candidate] = []
+    for filled, template in _templates(deg):
+        template_height, template_width = template.shape
+        if template_height >= ink.shape[0] or template_width >= ink.shape[1]:
+            continue
+        response = cv2.matchTemplate(ink, template, cv2.TM_CCOEFF_NORMED)
+        peaks = _local_maxima(response, window, _NCC_MIN)
+        if len(peaks) == 0:
+            continue
+        centres_x = peaks[:, 0] + (template_width - 1) / 2.0 + x0
+        centres_y = peaks[:, 1] + (template_height - 1) / 2.0 + y0
+        for index in range(len(peaks)):
+            candidates.append(
+                _Candidate(
+                    x=float(centres_x[index]),
+                    y=float(centres_y[index]),
+                    template_width=template_width,
+                    template_height=template_height,
+                    filled=filled,
+                    score=float(peaks[index, 2]),
+                )
+            )
+
+    # 按分数从高到低：先用模板窗口做形状校验，再吸附线/间网格，最后做 x 方向去重
+    # （同一位置只留一个，§5.2 的 0.8 格）。顺序上"先量再吸附"，避免把候选硬挪到网格上。
+    candidates.sort(key=lambda candidate: -candidate.score)
+    accepted: list[_Accepted] = []
+    for candidate in candidates:
+        patch_x = int(round(candidate.x - (candidate.template_width - 1) / 2.0)) - x0
+        patch_y = int(round(candidate.y - (candidate.template_height - 1) / 2.0)) - y0
+        if not _patch_shape_ok(
+            ink, patch_x, patch_y, candidate.template_width, candidate.template_height
+        ):
+            continue
+        duplicate = None
+        for entry in accepted:
+            if abs(entry.x - candidate.x) <= _NMS_DX_DEG * deg:
+                duplicate = entry
+                break
+        if duplicate is not None:
+            if candidate.filled:
+                duplicate.filled_score = max(duplicate.filled_score, candidate.score)
+            else:
+                duplicate.hollow_score = max(duplicate.hollow_score, candidate.score)
+            continue
+        step = _grid_step(candidate.y, bottom, deg)
+        if step is None:
+            continue
+        accepted.append(
+            _Accepted(
+                x=candidate.x,
+                y=candidate.y,
+                step=step,
+                score=candidate.score,
+                filled_score=candidate.score if candidate.filled else 0.0,
+                hollow_score=0.0 if candidate.filled else candidate.score,
+            )
+        )
+
+    heads: list[NoteHead] = []
+    for entry in accepted:
+        head_width, head_height = _measure_head(dark, entry.x - x0, entry.y - y0, deg)
+        if not (
+            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= _HEAD_MAX_WIDTH_DEG * deg
+            and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
+        ):
+            continue
+        best = max(entry.filled_score, entry.hollow_score)
+        if abs(entry.filled_score - entry.hollow_score) < _HEAD_FILL_MARGIN * best:
+            filled: bool | None = None
+        else:
+            filled = entry.filled_score > entry.hollow_score
+        heads.append(
+            NoteHead(
+                x=entry.x,
+                y=entry.y,
+                width=head_width,
+                height=head_height,
+                filled=filled,
+                score=float(best),
+            )
+        )
+    heads.sort(key=lambda head: head.x)
+    return heads
