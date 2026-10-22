@@ -248,7 +248,7 @@ AIAOMR/
 | R-09 | class 5/6：帧对齐**必须**用谱线图案的互相关求位移，禁止用时间戳推 |
 | R-10 | 反复记号（`\|:` / `:\|` / `:\|:`）**必须**作为一个边界符号识别，不能把符号内部的竖线间距当成小节：两条竖线间距 ≤ 2×deg 且圆点落在第 2、3 间 → 合为一条边界；系统第一个边界是 `\|:` 时视为谱号区后的装饰、不产生小节（Клетка 曾因此每系统多切 2 个假小节） |
 | R-11 | TAB 数字块确定后**必须**检测数字周围的斜线（滑入/滑出）：角度 20°–75°、长度 ≥0.5×弦距、到数字的横向间隙 ≤1.2×弦距；斜线主体落在数字块内部时是数字笔画、不算滑音。判据在 `score/locate/tab/slides.py` |
-| R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。判据在 `score/locate/staff/heads.py` |
+| R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
 
 **禁止**：输出任何音高、时值、谱号、调号等语义结论。
 
@@ -476,7 +476,7 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 | SP-02 | 线/间的一步 = 谱线间距的一半（`deg/2`）。符头中心按最近的线/间位置取整，偏差 > 0.25 半格即 abstain（不猜）。五条谱线位置取 `System.staffLines` |
 | SP-03 | 低音谱号（F 谱号）固定：最下线 = 书写音高 G2（MIDI 43）。书写音高按调号的升降应用到音名，再 `sounding = written + clefTranspose`（GP 贝斯惯例 −12，见 §3.2）。**注意**：谱面书写音高比发声音高高一个八度，`measure/prompts/system.md` 里"书写音高 = 发声音高"的说法与本条冲突，待修（见 `docs/staff-pitch.md`） |
 | SP-04 | 调号取 `keySignatures` 事件列表中该小节生效的值（§3.1 不变量）；`CMajor`/`CMinor` 无升降；未知调名 → 该小节所有音 abstain 并记原因 |
-| SP-05 | 临时记号（升/降/还原号）本版**不识别**：符头左侧 0.35–1.0 格、同一 y 带内出现墨迹即视为"可能有临时记号"，该音 abstain（`evidence=accidental_unrecognized`），**禁止**按调号硬算 |
+| SP-05 | 临时记号（升/降/还原号）本版**不识别**：符头外接框左边缘向左 0.2–1.3 格、y±0.75 格内若有**独立墨迹块**（宽 0.15–1.2 格、高 0.35–1.6 格、面积 ≥0.03 格²、y 中心与符头差 ≤0.45 格、不与任何已检出符头外接框重叠），视为"可能有临时记号"，该音 abstain（`evidence=accidental_unrecognized`），**禁止**按调号硬算。谱线整行按横线跳过，不参与判定 |
 | SP-06 | 音符头几何（R-12）只交候选；音高换算在 `score/staff/pitch.py`，小节归属在 `score/staff/read.py`。`locate/` 里**禁止**出现音高/时值/谱号语义 |
 | SP-07 | 本版不写 IR、不发报警、不改 CLI 阶段；接 A2 对账（几何音高 vs TAB 音高）另行立项，验收数字见 `docs/staff-pitch.md` |
 | SP-08 | abstain **必须**带原因；漏检的符头不补、不猜。真图样本放 `tests/fixtures/staff/`（NIGHT DANCER 第 1 页系统 1-5：5 系统 / 15 盒 / 51 音，真值来自 `corpus/truth/NIGHT DANCER.gp5`），测试离线回放 |
@@ -770,12 +770,16 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 谱线行合并间隔 | 2 px | `score/locate/preprocess.py::_ROW_MERGE_GAP` |
 | 谱线行覆盖率下限 | 0.60 | `score/locate/preprocess.py::line_runs` 默认参数（旧项目实测 0.72 会漏切） |
 | 五线谱等距容差 | 0.25 | `score/locate/staff/lines.py::_SPACING_TOL` |
-| 符头模板扫描搜索带 | 五条谱线上下各 2.5 格 | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） |
-| 符头模板尺寸范围 | 宽 0.7–1.6 格、高 0.5–1.6 格（模板按 0.5–0.6 倍宽、0.4–0.5 倍高生成，多角度） | `score/locate/staff/heads.py::_HEAD_*`（R-12） |
+| 符头模板扫描搜索带 | 五条谱线上下各 2.5 格（只限候选中心，模板窗口不裁剪） | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） |
+| 符头模板尺寸范围 | 候选外接框宽 0.7–1.6 格、高 0.5–1.6 格；模板按 0.5/0.55/0.6 倍宽、0.4/0.45/0.5 倍高、4 个倾角（−25/−15/−5/0°）生成 | `score/locate/staff/heads.py::_HEAD_*`（R-12） |
 | 符头线/间位置容差 | 0.25 半格（半格 = deg/2） | `score/locate/staff/heads.py::_GRID_TOL_HALF`（SP-02） |
 | 符头模板分下限 | 0.70（低于即弃，不猜） | `score/locate/staff/heads.py::_NCC_MIN` |
+| 符头形状校验 | 模板窗口内墨量占比 0.30–0.88、墨迹外接框高/宽跨度 ≥0.60、墨迹强度阈值 0.5 | `score/locate/staff/heads.py::_PATCH_*`（R-12） |
+| 符头空心环宽 | 0.24 格 | `score/locate/staff/heads.py::_HEAD_RING_DEG` |
+| 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` |
+| 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` |
 | 符头 x 去重间距 | 0.8 格 | `score/locate/staff/heads.py::_NMS_DX_DEG` |
-| 临时记号判定窗口 | 符头左侧 0.35–1.0 格、同一 y 带 ±0.5 格 | `score/staff/read.py::_ACCIDENTAL_*`（SP-05） |
+| 临时记号判定窗口 | 符头外接框左边缘向左 0.2–1.3 格、y±0.75 格；块宽 0.15–1.2 格、高 0.35–1.6 格、面积 ≥0.03 格²、y 中心差 ≤0.45 格、与已检出符头间距 0.1 格；谱线行按横线跳过（左右各看 2 格） | `score/staff/read.py::_ACCIDENTAL_*`（SP-05） |
 | 低音谱号最下线 | 书写音高 G2（MIDI 43）、`clefTranspose = −12` | `score/staff/pitch.py::_BASS_CLEF_BOTTOM_STEP`（SP-03） |
 | TAB 线数 | {4,5,6} | `score/locate/tab/lines.py::TAB_COUNTS` |
 | TAB 等距容差 | 0.25 | `score/locate/tab/lines.py::_TAB_SPACING_TOL` |
