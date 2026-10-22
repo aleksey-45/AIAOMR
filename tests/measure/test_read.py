@@ -82,7 +82,7 @@ def make_task(tmp_path: Path, has_clef: bool = True, measures: tuple[int, ...] =
     )
 
 
-def test_valid_response_is_converted_with_string_flip(tmp_path: Path) -> None:
+def test_valid_response_is_converted_with_string_mapping(tmp_path: Path) -> None:
     cfg = load_config("deepseek_flash")
     provider = FakeProvider([VALID])
 
@@ -92,7 +92,7 @@ def test_valid_response_is_converted_with_string_flip(tmp_path: Path) -> None:
     result = results[0]
     assert result.errorCode is None
     first = result.reads[0].beats[0].notes[0]
-    # 模型按 Guitar Pro 习惯（最上面一条线 = 1）输出，IR 要翻成 1 = 最低弦
+    # TAB 排版约定是顶线 = 1 弦（最高音弦），IR 要换算成 1 = 最低弦
     assert first.string == 4
     assert first.pitch == 43 + 2
     assert first.digit is not None and first.digit.value == "2" and first.digit.glyphs == 1

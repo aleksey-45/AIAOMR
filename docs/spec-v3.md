@@ -92,7 +92,12 @@ AIAOMR/
 │   │   └── prompts/           # 全局事实与小节读取 prompt（与 provider 无关的公共部分）
 │   │
 │   ├── score/                 # 【L3 读谱框架层】页 → 系统 → 小节 → IR
-│   │   ├── locate/            # 定位（原 geometer）：系统/小节网格/裁片/帧对齐
+│   │   ├── locate/            # 定位：系统/小节网格/裁片/帧对齐
+│   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
+│   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
+│   │   │   ├── page.py        # 一页 → PageSet（编排）
+│   │   │   ├── staff/         # 五线谱侧：lines.py（5 条等距线）
+│   │   │   └── tab/           # TAB 侧：lines.py（4/5/6 线）、bars.py（小节线/反复记号）、digits.py（扫描数字）
 │   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
 │   │   ├── schedule.py        # 系统级并行、预算、重试编排
 │   │   ├── verify/            # 不变量 A1–A10（原 fuse）
@@ -131,7 +136,9 @@ AIAOMR/
 | `providers/base.py` + `registry.py` | L1 | Protocol、能力声明、注册表、异常类型 | 具体厂商代码、业务逻辑 |
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
 | `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema | 页/系统级结构、IR 组装、文件写出 |
-| `score/locate/` | L3 | 纯 CV 几何测量（含谱线行 run、符干/横梁等笔画的位置与厚度） | 任何语义判定、任何 HTTP |
+| `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语 |
+| `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg） | 认 TAB 线、任何音高/时值/谱号语义 |
+| `score/locate/tab/` | L3 | TAB 带的线组检测（4/5/6 线）、小节线与反复记号（R-10）、数字块扫描（不抹弦线，只用线的位置定弦） | 认五线谱符号、任何 provider/模型调用 |
 | `score/skeleton/` `score/verify/` `score/adjudicate/` `score/assemble/` | L3 | 骨架策略（分级、兜底、变化事件）、不变量、复读终裁、装配 | **任何 provider/模型调用**（模型访问必须经 L2） |
 | `score/schedule.py` | L3 | 并行、预算、重试编排 | 厂商参数 |
 | `writers/` | L4 | IR → gp5/musicxml/ascii，validate/roundtrip | 模型调用、裁切、验算 |
@@ -229,7 +236,7 @@ AIAOMR/
 | ID | 规则 |
 |---|---|
 | R-01 | 所有读图入口**必须**先 `exif_transpose` |
-| R-02 | 系统 = 5 线谱线组 + 下方 TAB 线组配对；配对条件：纵向间隔 60–400 px、TAB 线距 > 1.2×谱线距 |
+| R-02 | 系统 = 5 线谱线组 + 下方 TAB 线组配对；**配对只在 `score/locate/system.py`**，两种带的线组检测分别在 `locate/staff/lines.py` 与 `locate/tab/lines.py`。配对条件：纵向间隔 2–20×deg、TAB 线距 > 1.2×谱线距 |
 | R-03 | 行/列投影阈值**必须**以 deg（谱线间距）为单位表达，禁止绝对像素常量 |
 | R-04 | 谱号区宽度 < 0.45×中位小节宽时，该竖线**必须**判为系统边线而非小节线 |
 | R-05 | `margin` 类裁剪**禁止**叠加：谱号区已排除时只允许 ≤20 px pad |
@@ -360,6 +367,8 @@ AIAOMR/
 
 **接口粒度 = 小节；传输粒度 = 系统**。L3 只看见"逐小节的事实"，看不见"一次调用读了几小节"。
 
+TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验算证据，不是 L2 读数的替代：它不抹弦线，只用弦线位置定弦号；L2 **禁止** import 它，需要时由 L3 通过 `MeasureTask.hints` 或验算层使用。
+
 | ID | 规则 |
 |---|---|
 | RD-01 | 裁切单位**必须**是完整系统（五线谱带 + TAB 带） |
@@ -368,7 +377,7 @@ AIAOMR/
 | RD-04 | 任何裁片**必须**包含完整谱号区；不含者**禁止**送出 |
 | RD-05 | 单次调用请求的小节数 ≤8 |
 | RD-06 | 模型输出**必须**同时含 `string`、`fret` 与 `pitch`；缺任一字段即 `E_VLM_SCHEMA` |
-| RD-06b | 模型输出的 `string` 用 **Guitar Pro 习惯**：`1` = 最上面那条 TAB 线（最高音弦），`stringCount` = 最下面那条。L2 收到后**必须**翻成 IR 约定（`ir_string = stringCount - model_string + 1`）。提示词按 GP 习惯描述并给一个上下不对称的例子；**禁止**假设模型会按 IR 编号输出——P0 实测它会稳定地按 GP 编号，提示词改不动（见 `docs/p0-results.md`） |
+| RD-06b | 所有 TAB 的**排版约定**都是"顶线 = 第 1 弦 = 最高音弦"，Guitar Pro 也沿用这个编号；IR 定的是"第 1 弦 = 最低音弦"。所以 L2 收到模型按 TAB 习惯给的 `string` 后**必须换算**成 IR 约定（`ir_string = stringCount - model_string + 1`）。这是必经的编号换算，不是纠正模型的"倒置"。提示词按 TAB 习惯描述并给一个上下不对称的例子；**禁止**假设模型会按 IR 编号输出 |
 | RD-07 | 模型返回的小节号必须与请求一致，顺序不符即 `E_VLM_SCHEMA` |
 | RD-08 | 对外**只**暴露 `read_systems(tasks: list[MeasureTask]) -> list[MeasureResult]`；**禁止**把 provider 客户端、裁片路径、原始响应泄漏给 L3 |
 | RD-09 | 裁切上限**必须**取 `min(config, caps)`；`caps` 缺失即启动失败（V-12） |
@@ -414,7 +423,7 @@ AIAOMR/
 | ID | 规则 |
 |---|---|
 | E-01 | 写出**必须**经 `validate → build → verify` 三步，任一步失败 → 对应错误码，不产出文件。`validate` 只判断结构上能否表达，不做音乐正确性判断（节奏对不对是报警的事） |
-| E-02 | IR→GP 的弦号翻转**只允许**发生在 `writers/gp5/` 一处（IR 1=最低弦 → GP 1=最高弦）；模型输出(GP)→IR 的翻转**只允许**发生在 `measure/` 一处（RD-06b） |
+| E-02 | 弦号只有两处**换算**：IR→GP 只允许在 `writers/gp5/` 一处（IR 1=最低弦 → GP 1=最高弦）；TAB/模型→IR 只允许在 `measure/` 一处（RD-06b） |
 | E-03 | `title/artist/album/tabber` **必须**逐字段 `encode(cp936)`，编不进 → `E_BUILD_VALIDATE` |
 | E-04 | 中文标题**禁止**依赖 PyGuitarPro 自身往返验证（它测不出编码问题） |
 | E-05 | 审计 `tools/audit.mjs` **必须**检查不变量 A（音高恒等式）与 B（小节时值），任一非零即报告失败 |
@@ -684,7 +693,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | `dots=2` | **暂不支持** → `E_BUILD_VALIDATE` 并记录（P2 扩展） |
 | `rest: true` 的 beat | `BeatStatus.rest` |
 | `tie` | note type 2 |
-| `string` | `n_strings - IR.string + 1`（唯一翻转点） |
+| `string` | `n_strings - IR.string + 1`（唯一换算点） |
 | `techniques` | 映射到 note effect / beat effect；未支持项丢弃并计数 |
 | 多小节休止 | 已由 `assemble` 展开为空小节 |
 
@@ -731,9 +740,17 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 五线谱上下外拓 | 2 格 deg | `measure/crop_plan.py::_STAFF_PAD_DEG`（RD-11） |
 | TAB 上下外拓 | 1 格 deg | `measure/crop_plan.py::_TAB_PAD_DEG`（RD-11） |
 | 拆分裁片引用条宽度 | 40–100 px（按 `4×deg` 取值后 clamp） | `score/locate/page.py` |
-| 谱线行覆盖率下限 | 0.60 | `score/locate/systems.py` 的默认参数 `frac`（旧项目实测 0.72 会漏切） |
-| 反复记号线距上限 | 2 deg | `score/locate/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
-| 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/bars.py::_REPEAT_DOT_*` |
+| 行分割灰度阈值 | `clamp(P80 − 60, 60, 200)` | `score/locate/preprocess.py::adaptive_cut` |
+| 谱线行合并间隔 | 2 px | `score/locate/preprocess.py::_ROW_MERGE_GAP` |
+| 谱线行覆盖率下限 | 0.60 | `score/locate/preprocess.py::line_runs` 默认参数（旧项目实测 0.72 会漏切） |
+| 五线谱等距容差 | 0.25 | `score/locate/staff/lines.py::_SPACING_TOL` |
+| TAB 线数 | {4,5,6} | `score/locate/tab/lines.py::TAB_COUNTS` |
+| TAB 等距容差 | 0.25 | `score/locate/tab/lines.py::_TAB_SPACING_TOL` |
+| TAB 线距下限 | >1.2×五线距 | `score/locate/system.py::_TAB_SPACING_RATIO` |
+| 五线组与 TAB 组间隔 | 2–20 deg | `score/locate/system.py::_TAB_GAP_MIN_DEG` / `_TAB_GAP_MAX_DEG` |
+| 反复记号线距上限 | 2 deg | `score/locate/tab/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
+| 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/tab/bars.py::_REPEAT_DOT_*` |
+| TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
 | 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |
@@ -780,7 +797,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 5. 禁止在交付物中写入任何"存疑/待确认"字段。
 6. 禁止在 prompt 中出现真值或指标。
 7. 禁止依赖 `detail: low`（会压到 512×512）。
-8. 禁止在 `writers/gp5/` 之外翻转 `string`。
+8. 禁止在 `writers/gp5/` 之外换算 `string`。
 9. 禁止在未跑 `--selftest` 的评测器上引用任何分数。
 10. 禁止为了过验收门而调整阈值（改阈值必须单独提交并写明理由）。
 11. 真值 JSON 必须由 `tools/dump.mjs` 现导，并在加载时校验每小节时值之和等于拍号；不通过即 `EvalError`（§9.2）。

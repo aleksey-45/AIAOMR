@@ -1,0 +1,129 @@
+"""`tab/digits.py`：扫描法读 TAB 数字，弦线位置只当参考（不抹线）。"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from aiaomr.score.locate.tab.digits import scan_digits
+
+HEIGHT = 400
+WIDTH = 800
+TOP_FRAC = 0.20          # 真边框在裁片里的上界
+BOTTOM_FRAC = 0.85       # 真边框在裁片里的下界
+TAB_FRACS = [0.0, 1 / 3, 2 / 3, 1.0]   # 4 条弦线在真边框内的比例（上→下）
+STRING_COUNT = 4
+LINE_THICKNESS = 2
+SPACING = (BOTTOM_FRAC - TOP_FRAC) * HEIGHT / 3
+# 品数数字在实图里约 0.5 个弦距宽、0.75 个弦距高（Клетка / 老人与海 实测），
+# 这里按同样比例画，形状阈值不写绝对像素。
+GLYPH_WIDTH = int(round(0.50 * SPACING))
+GLYPH_HEIGHT = int(round(0.75 * SPACING))
+
+
+def _line_rows() -> list[float]:
+    span = BOTTOM_FRAC - TOP_FRAC
+    return [(TOP_FRAC + frac * span) * HEIGHT for frac in TAB_FRACS]
+
+
+def _page(
+    glyphs: list[tuple[int, int]] = (),
+    *,
+    lines: bool = True,
+    barline_x: int | None = None,
+) -> np.ndarray:
+    """白底 + 4 条弦线（在数字处断开）+ 若干小方块当数字。
+
+    `glyphs` 是 `(left, 弦线下标)`，数字块的中心画在对应弦线的高度上；
+    线在数字两侧留 3 px 空白——实图就是断开的（这是扫描法的前提）。
+    """
+    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
+    rows = [int(round(row)) for row in _line_rows()]
+    if lines:
+        for row in rows:
+            image[row : row + LINE_THICKNESS, :] = 0
+    if barline_x is not None:
+        image[rows[0] : rows[-1] + 1, barline_x : barline_x + 2] = 0
+    for left, line_index in glyphs:
+        row = rows[line_index]
+        top = row - GLYPH_HEIGHT // 2
+        # 先断开弦线，再画数字，等价于"数字落在线的缺口里"
+        image[max(0, row - 1) : row + LINE_THICKNESS + 1, max(0, left - 3) : left + GLYPH_WIDTH + 3] = 255
+        image[top : top + GLYPH_HEIGHT, left : left + GLYPH_WIDTH] = 0
+    return image
+
+
+def _scan(image: np.ndarray, *, strip_frac: float = 0.0):
+    return scan_digits(
+        image,
+        TAB_FRACS,
+        STRING_COUNT,
+        top_frac=TOP_FRAC,
+        bottom_frac=BOTTOM_FRAC,
+        strip_frac=strip_frac,
+    )
+
+
+def test_digits_on_four_lines_map_to_the_right_strings() -> None:
+    """第 0 条弦（最上面）= 最高音弦 = stringCount，最下面一条 = 第 1 弦。"""
+    image = _page([(100, 0), (220, 1), (340, 2), (460, 3)])
+
+    blocks = _scan(image)
+
+    assert [(block.string, block.glyphs) for block in blocks] == [(4, 1), (3, 1), (2, 1), (1, 1)]
+    assert blocks[0].x_frac < blocks[-1].x_frac
+
+
+def test_two_glyph_number_is_one_block() -> None:
+    """两位品数（"12"）是两个挨得近的字形，必须合成一块、`glyphs == 2`。"""
+    image = _page([(100, 2), (100 + GLYPH_WIDTH + 9, 2)])
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].string == 2
+    assert blocks[0].glyphs == 2
+    assert blocks[0].right - blocks[0].left + 1 >= 2 * GLYPH_WIDTH
+
+
+def test_two_far_apart_glyphs_on_the_same_string_stay_separate() -> None:
+    """同一条弦上离得远的两个数字是两个块（不能被合并）。"""
+    image = _page([(100, 1), (500, 1)])
+
+    blocks = _scan(image)
+
+    assert [block.glyphs for block in blocks] == [1, 1]
+    assert [block.string for block in blocks] == [3, 3]
+
+
+def test_strip_region_is_not_scanned() -> None:
+    """左侧引用条（谱号/调号条）里的墨迹不检测。"""
+    image = _page([(6, 3), (300, 1)])
+
+    blocks = _scan(image, strip_frac=0.10)
+
+    assert len(blocks) == 1
+    assert blocks[0].string == 3
+
+
+def test_lines_and_barlines_alone_produce_no_blocks() -> None:
+    """只有弦线和小节线时不能凭空造出数字块（长横条、贯穿的竖线都按形状挡掉）。"""
+    image = _page([], barline_x=400)
+
+    assert _scan(image) == []
+
+
+def test_blank_image_returns_nothing() -> None:
+    """空白图没有墨迹，返回空列表而不是猜。"""
+    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
+
+    assert _scan(image) == []
+
+
+def test_fewer_than_two_tab_lines_returns_nothing() -> None:
+    """弦线位置不够（少于两条）时无法定 TAB 带，返回空列表。"""
+    image = _page([(100, 1)])
+
+    assert scan_digits(image, [], STRING_COUNT, top_frac=TOP_FRAC,
+                       bottom_frac=BOTTOM_FRAC) == []
+    assert scan_digits(image, [0.0], STRING_COUNT, top_frac=TOP_FRAC,
+                       bottom_frac=BOTTOM_FRAC) == []

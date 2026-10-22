@@ -1,7 +1,7 @@
 """GP5 写出（规格 §4.3、E-01..E-05）。
 
 三步：`validate`（能写吗）→ `build`（写）→ `verify`（写出来再读回来逐音核对）。
-弦号翻转**只在这里**发生一次：IR 1 = 最低音弦，GP 1 = 最高音弦（E-02）。
+弦号换算**只在这里**发生一次：IR 1 = 最低音弦，GP 1 = 最高音弦（E-02）。
 文本按 cp936 编码；编不进去就报错，绝不写乱码（E-03/E-04）。
 """
 
@@ -189,7 +189,7 @@ class GP5Writer:
                 gp_note = gp.Note(
                     gp_beat,
                     value=note.fret,
-                    string=n_strings - note.string + 1,  # 唯一翻转点（E-02）
+                    string=n_strings - note.string + 1,  # 唯一换算点（E-02）
                 )
                 # GP5 里只有"接上一条延音"的这条记 tie；延音起点是普通音符。
                 # 起点也记 tie 的话，PyGuitarPro 重读时会按"延音链"把它的品数

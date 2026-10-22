@@ -9,7 +9,7 @@ from PIL import Image
 
 from aiaomr.kernel.config import load_config
 from aiaomr.measure.crop_plan import _STAFF_PAD_DEG, _TAB_PAD_DEG, plan
-from aiaomr.score.locate.bars import find_bars
+from aiaomr.score.locate.tab.bars import find_bars
 from tests.fixtures.pages import one_system_page, system_of
 
 

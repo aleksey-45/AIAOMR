@@ -60,8 +60,8 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | `kernel/` | 约 950 | IR、契约、错误码、配置 |
 | `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 约 645 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、小节 schema |
-| `score/locate/` | 394 | 纯 CV：系统、小节网格、谱线行 run、调号窄图 |
+| `measure/` | 约 641 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、小节 schema |
+| `score/locate/` | 约 825 | 纯 CV，按带拆开：`staff/` 五线组、`tab/` TAB 线组/小节线/反复记号/数字扫描；`system.py` 唯一配对处 |
 | `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 187 | 不变量 A1–A5、A4b |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
@@ -114,7 +114,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 ## 8. 测试现状
 
-- `pytest -q`：**154 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；废弃几何层后从 257 条降到 140 条，2026-10-19 参数清理后为 154 条）。
+- `pytest -q`：**181 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab 并加数字扫描后 181 条）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）。几何读谱层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
 - **缺口**：没有真页面 golden 测试。m17/m21 逐拍正确是手跑脚本验证的，改动后没有自动回归门；
@@ -145,7 +145,8 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
   **品数全对，弦号错位**。另外 5 个多小节休止条没有报 `multiRest`，对齐时要靠序列对齐兜底。
 - 结论：现在不能保证"所有小节几弦几品全对"。下一步应把弦号从"模型猜"改成"程序定"：
   让模型报每个品数数字的纵向位置，程序按 TAB 弦线坐标把位置映射成弦号（这属于定位层的
-  最小几何，不是被废弃的符号识别）。
+  最小几何，不是被废弃的符号识别）。2026-10-19 已把这条几何实现成
+  `score/locate/tab/digits.py` 的扫描法（不抹弦线、只用线的位置定弦），但还没接线。
 - 回归测试：`tests/corpus/test_night_dancer_tab.py`（品数门 90%，弦+品目标 100% 记为 xfail）
   与 `tests/tools/test_compare_tab.py`（对齐算法单测）。
 
@@ -165,8 +166,10 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。
-7. 旧产物 `out/p1/*/truth.json` 已过期（打上花火用了错误的转写），需要按新口径重导后再谈指标。
-8. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
+7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；四首语料都是 4 弦所以没暴露）。修它会改定位输出，要单独立项。
+8. **TAB 数字扫描尚未接线**：`score/locate/tab/digits.py` 已实现（不抹弦线、按线位置定弦），但还没有调用方；接 A8/A4b 之前要先把谱号引用条宽度（`strip_frac`）传给扫描函数，否则左侧 "T A B" 会被当成数字块。
+9. 旧产物 `out/p1/*/truth.json` 已过期（打上花火用了错误的转写），需要按新口径重导后再谈指标。
+10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
 
 **P2（文档与一致性）**
 

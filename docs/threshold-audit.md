@@ -4,6 +4,8 @@
 >
 > 审计基线：commit `d375328`（2026-10-19）。全量测试 `pytest -q`：152 passed, 2 skipped, 1 xfailed。文中代码行号都基于这个基线。
 >
+> **2026-10-19 后续变更**：`score/locate/` 已按带拆成 `staff/` 与 `tab/`；`measure/tab_digits.py` 迁到 `score/locate/tab/digits.py` 并改成扫描法（不抹弦线）。本文提到 `tab_digits.py` / `locate.systems.py` 的行号与原型行为只代表审计当时，现状见 `docs/spec-v3.md` §1.5 与 `docs/current-state.md` §4。
+>
 > 本文没有改动任何代码与规范。
 
 ## 0. 为什么写这份文档

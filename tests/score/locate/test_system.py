@@ -1,10 +1,11 @@
-"""系统切分的测试（规格 §2.1 R-02、R-08；计划任务 4 的三个用例）。"""
+"""`locate/system.py`：五线组配 TAB 组 → `System`（规格 §2.1 R-02、R-08；计划任务 4）。"""
 
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
-from aiaomr.score.locate.systems import find_systems, staff_lines, row_groups
+from aiaomr.score.locate.system import find_systems
 from tests.fixtures.pages import page_with_systems, with_thick_band
 
 
@@ -31,21 +32,16 @@ def test_short_last_line_is_found() -> None:
     assert last.y0 > systems[0].y1
 
 
-def test_thick_black_band_is_not_a_staff_line() -> None:
-    """一条四十像素粗、贯穿页面的黑边，不能被当成谱线。"""
+def test_thick_black_band_does_not_break_system_pairing() -> None:
+    """页首四十像素粗的黑边被厚度过滤丢掉，两个系统仍然配得出来。"""
     arr = with_thick_band(page_with_systems(n_systems=2), y=0, thickness=40)
-    lines = staff_lines(arr)
 
-    assert len(lines) == 18  # 2 个系统 × (5 + 4) 条线
     systems = find_systems(arr, arr.shape[1])
-    assert len(systems) == 2
-    mask = np.zeros((10, 20), dtype=bool)
-    mask[2, :] = True
-    mask[7, :] = True
-    mask[:, 8] = True
-    mask[:, 15] = True
 
-    rows = row_groups(mask, 0.9, axis=1)
-    cols = row_groups(mask, 0.9, axis=0)
-    assert rows == [2, 7]
-    assert cols == [8, 15]
+    assert len(systems) == 2
+
+
+def test_non_two_dimensional_input_is_rejected() -> None:
+    """`find_systems` 只吃二维灰度数组，一维输入直接报错而不是瞎猜。"""
+    with pytest.raises(ValueError):
+        find_systems(np.zeros(100, dtype=np.uint8), 100)

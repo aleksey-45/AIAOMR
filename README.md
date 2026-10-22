@@ -164,7 +164,7 @@ src/aiaomr/
 ├── events.py                 事件对象、NDJSON 写出、human 渲染；无业务判断
 ├── kernel/                   四层共用的纯数据，只依赖标准库与 pydantic
 │   ├── ir.py                 IR v3.0，唯一 schema 来源
-│   ├── contracts.py          PageSet / Crop / MeasureTask / MeasureResult / Skeleton / MeasureRhythm
+│   ├── contracts.py          PageSet / Crop / MeasureTask / MeasureResult / Skeleton
 │   ├── errors.py             错误码、严重级别、退出码
 │   └── config.py             configs/*.toml 三层合并与校验
 ├── providers/                L1 模型接入；唯一允许发 HTTP 的目录
@@ -174,18 +174,18 @@ src/aiaomr/
 ├── measure/                  L2 裁片规划、模型调用（全局事实 + 小节）、严格校验
 │   ├── crop_plan.py          系统 → 1..k 张裁片（统一 1.6 MP，拆分带谱号条）
 │   ├── global_facts.py       拍号/调号/调弦/速度/曲名的 prompt、请求、严格解析
-│   ├── read.py               一次模型调用 → MeasureResult[]；弦号翻转在这里
+│   ├── read.py               一次模型调用 → MeasureResult[]；弦号换算在这里
 │   ├── schema.py             G2 严格 json.loads + G3 pydantic 校验
 │   └── prompts/              全局事实与读小节的稳定前缀提示词
 ├── score/                    L3 定位、骨架策略、验算、装配
-│   ├── locate/               页 → 系统 → 小节网格 → 裁片
+│   ├── locate/               页 → 系统 → 小节网格；staff/ 五线组、tab/ TAB 组/小节线/数字、system.py 配对
 │   ├── skeleton/             分级、兜底、变化事件（模型访问在 L2，不 import providers）
 │   ├── verify/               不变量 A1–A5，只报警不阻断
 │   ├── assemble/             多小节休止展开、印刷号优先、IR 组装
 │   └── prompts/              复读/终裁提示词（骨架提示词已移到 measure/prompts/）
 ├── writers/                  L4 只吃 IR 写出
 │   ├── base.py               Writer 协议与 Report
-│   └── gp5/writer.py         validate → build → 原子写 → 往返核对；弦号翻转在这里
+│   └── gp5/writer.py         validate → build → 原子写 → 往返核对；弦号换算在这里
 └── eval/                     带分母打分与尺子自测（尚未接 CLI）
 ```
 
@@ -194,7 +194,7 @@ src/aiaomr/
 | 路径 | 职责 |
 |---|---|
 | `configs/` | `default.toml`（与 provider 无关的参数）、`providers/<name>.toml`（provider 专属）、`thresholds.toml`（验收阈值） |
-| `tests/` | 140 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
+| `tests/` | 181 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
 | `tools/` | `audit.mjs`（alphaTab 审计）、`dump.mjs`（真值导出与评测）、`truth_to_gp5.py`（真值 → gp5 副本） |
 | `scripts/` | `p0_probe.py`：P0 一次性探针，不属于产品路径 |
 | `docs/` | 规范、方案、实施计划、P0/P1 报告 |
@@ -203,7 +203,7 @@ src/aiaomr/
 
 几条"只允许在一处"的规矩：
 
-- 弦号翻转只允许出现两次，各一处：模型（GP 习惯）→ IR 在 `measure/read.py`，IR → GP5 在 `writers/gp5/writer.py`。
+- 弦号换算只允许出现两次，各一处：TAB/模型 → IR 在 `measure/read.py`，IR → GP5 在 `writers/gp5/writer.py`。TAB 顶线 = 第 1 弦 = 最高音弦是排版约定，不是"倒置"。
 - 厂商字面量（模型名、endpoint、`detail` 取值）只允许出现在 `providers/` 与 `configs/providers/`。
 - 业务层不许自己发请求，要用模型只能走 `providers/`。
 - `writers/` 只吃 IR，禁止读 `out/` 里的中间产物。

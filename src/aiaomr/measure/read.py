@@ -4,8 +4,9 @@
 四道闸的前三道在这里：G1 请求约束（prompt 里写 schema + 几何提示）、G2 严格 json.loads、
 G3 pydantic 结构校验；第四道 G4 业务不变量在验算层。
 
-弦号翻转只在这里发生一次（RD-06b）：模型按 Guitar Pro 习惯编号（最上面那条 TAB 线是 1），
-IR 约定是 1 = 最低音弦，所以 `ir_string = stringCount - model_string + 1`。
+弦号换算只在这里发生一次（RD-06b）：所有 TAB 的排版约定都是"顶线 = 第 1 弦 = 最高音弦"
+（Guitar Pro 也用这个编号），而 IR 约定是 1 = 最低音弦，所以
+`ir_string = stringCount - model_string + 1` 是必经的编号换算，不是纠正模型的"倒置"。
 """
 
 from __future__ import annotations

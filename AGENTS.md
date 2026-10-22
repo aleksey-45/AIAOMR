@@ -34,9 +34,10 @@
 
 几个"只允许在一处"的规矩：
 
-- 弦号翻转只允许在 `writers/gp5/` 里做（IR 里第 1 弦是最低音弦，GP 里第 1 弦是最高音弦）。
+- 弦号换算只允许两处：TAB/模型 → IR 在 `measure/`，IR → GP 在 `writers/gp5/`。所有 TAB 都是"顶线 = 第 1 弦 = 最高音弦"，这是排版约定，不是"倒置"。
 - 厂商字面量（模型名、endpoint、`detail` 取值）只允许出现在 `providers/` 和 `configs/providers/` 里。
 - 业务层不许自己发请求，要用模型只能走 `providers`；**模型调用点只允许在 `measure/`（L2）**，`score/` 禁止 import `providers/`。
+- `score/locate/` 里 `staff/` 只认五线谱线组、`tab/` 只认 TAB 线组/小节线/数字；把两者配成系统**只允许**在 `system.py`；`tab/digits.py` 扫描数字时不许抹弦线，只用线的大致位置定带范围和弦号。
 
 ## 红线
 

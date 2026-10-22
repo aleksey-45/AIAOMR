@@ -154,7 +154,7 @@ homr 的 GUI 前端；功能 10 个任务 + 打包 4 个任务全部标记完成
 | 字形分类 | `reader/glyphs.py` | 82 | 4 个纯函数 | **A** | 2 h | `shape_vector` / `font_templates` / `label_clusters_by_shape`；注意 0/1 patch 陷阱 |
 | SMuFL 模板 | `reader/symbols.py` | 76 | 4 个纯函数 | **A** | 2 h | 会弃权的分类器；依赖 Bravura 字体（alphaTab 自带） |
 | 切片 | `slice_image.py` | 94 | CLI | **A** | 1 h | PIL 裁切/缩放 |
-| 独立审计 | `gp_audit.mjs` / `gp_dump.mjs` | 小 | Node + alphaTab | **A** | 1 h | 第二意见；含 string 顺序翻转陷阱 |
+| 独立审计 | `gp_audit.mjs` / `gp_dump.mjs` | 小 | Node + alphaTab | **A** | 1 h | 第二意见；含 string 顺序换算陷阱 |
 | 系统切分 | `find_systems.py` | 139 | 4 函数 + CLI | **B** | 0.5 d | `staff_lines` / `uniform_run` / `find_systems`；**须补 R-08 短末行** |
 | 几何底盘 | `reader/geometry.py` | 291 | `GeometryMixin`（17 方法） | **B** | 1 d | `row_groups` 直接搬；`find_staff` / `find_bars` / `keep` / `measure_of` / `crop_of` / `band_bounds` 需拆出；**音头只保留坐标** |
 | TAB 读取 | `reader/tab.py` | 231 | `TabMixin`（5 方法） | **B** | 0.5 d | **`pair_numbers` 保序单射 DP 是最值钱的算法**（防数字↔音头错配） |
@@ -416,7 +416,7 @@ S6 评测（程序，内部）
 ```
 gp_build.py：validate → build → verify
    validate：调弦升序、string ∈ 1..N、小节 ticks、品位范围、未知时值
-   build   ：显式 append + BeatStatus.normal；清掉默认吉他轨；string 翻转只此一处
+   build   ：显式 append + BeatStatus.normal；清掉默认吉他轨；string 换算只此一处
    verify  ：重新 parse 逐音符比对 → ROUND-TRIP OK
    cp936   ：title/artist/album/tabber 逐字段 encode，编不进则拒绝写出
 gp_audit.mjs（alphaTab，独立第二意见）：

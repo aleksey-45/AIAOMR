@@ -7,8 +7,8 @@ from PIL import Image, ImageOps
 
 from ...kernel.contracts import Page, PageSet
 from ...kernel.config import Config
-from .bars import find_bars
-from .systems import adaptive_cut, find_systems
+from .system import find_systems
+from .tab.bars import find_bars
 
 
 def load_page(path: str) -> tuple[Image.Image, np.ndarray]:

@@ -15,8 +15,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from ...kernel.contracts import MeasureBox, System
-from .systems import adaptive_cut
+from ....kernel.contracts import MeasureBox, System
+from ..preprocess import adaptive_cut
 
 # 一条竖线要在 TAB 带里覆盖这么多行，才算小节线。
 _BAR_COVERAGE = 0.75

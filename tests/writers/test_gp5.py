@@ -89,10 +89,10 @@ def test_roundtrip_is_ok_and_notes_survive(tmp_path: Path) -> None:
     assert len(played[0].notes) == 1
 
 
-def test_string_flip_happens_only_here(tmp_path: Path) -> None:
+def test_string_mapping_happens_only_here(tmp_path: Path) -> None:
     """IR 第 1 弦 = 最低音弦；写进 gp5 后要变成第 4 弦 = 最高音弦。"""
     ir = make_ir([measure(1, beats=four_quarters([note(string=1, fret=7)]))])
-    path = tmp_path / "flip.gp5"
+    path = tmp_path / "mapping.gp5"
 
     GP5Writer().write(ir, str(path))
 

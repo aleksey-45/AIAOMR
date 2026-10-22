@@ -31,7 +31,7 @@ from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from aiaomr.score.locate.page import locate  # noqa: E402
-from aiaomr.score.locate.systems import staff_lines  # noqa: E402
+from aiaomr.score.locate.preprocess import line_runs  # noqa: E402
 
 RED = (220, 30, 30)
 BLUE = (40, 80, 220)
@@ -86,7 +86,7 @@ def draw_page(image_path: Path, out_path: Path) -> dict:
     # 有没有"画在谱面上、但定位层没认成系统"的谱表？这是最容易悄悄丢小节的地方：
     # 例如视频截图底部被播放器控件压住、TAB 带只剩两条线，配不成系统就被静默丢掉。
     arr = np.asarray(image.convert("L"))
-    lines = staff_lines(arr)
+    lines = [run.row for run in line_runs(arr)]
     deg = page.deg or 1.0
     covered = [(system.y0, system.y1) for system in page.systems]
     index = 0
