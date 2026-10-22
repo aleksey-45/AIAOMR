@@ -11,7 +11,7 @@
 > **2026-10-22 更新**：测试集改为 **NIGHT DANCER / 老人与海 / Клетка / 六兆年**（`打上花火` 的
 > 真值不可用，移出测试集）；六兆年（`E:\Bass Guitar\AIAOMR\六兆年と一夜物語`，7 页）已跑
 > locate（**54 系统 / 162 小节**）、裁片（121 张）与扫描法数字/斜线检测，read 阶段等 API key 再跑。
-> 定位层新增：多小节休止裁片上沿 9 格（否则休止计数 "16" 被截掉）、TAB 数字周围的斜线检测（滑入/滑出）。
+> 多小节休止的计数**不再靠放宽系统裁片**（9 格方案已撤销），改在 measure 层处理（方案待定）。
 
 ## 1. 一句话与边界
 
@@ -65,7 +65,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | `kernel/` | 约 950 | IR、契约、错误码、配置 |
 | `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 约 693 | 裁片规划（1.6 MP、多小节休止上沿 9 格）、全局事实与小节的模型访问、小节 schema |
+| `measure/` | 约 693 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、小节 schema |
 | `score/locate/` | 约 1043 | 纯 CV，按带拆开：`staff/` 五线组、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处 |
 | `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 187 | 不变量 A1–A5、A4b |
@@ -112,11 +112,10 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 `default_key`、`title_from_filename`）。参数只保留真正驱动行为的键，删掉的 19 个键见
 `docs/threshold-audit.md` §12。
 
-固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格；**含多小节休止条的系统上沿 9 格**，
-`measure/crop_plan.py`）、谱线/配对阈值（`score/locate/preprocess.py`、`staff/lines.py`、
-`tab/lines.py`、`system.py`）、反复记号与 TAB 数字/斜线判据（`score/locate/tab/`）、
-GP5 编码（`writers/gp5/writer.py`）、记账精度（`kernel/config.py` 的 `_MONEY_QUANT`）、
-模型名与重试策略（`providers/<name>/caps.py`）。
+固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格，`measure/crop_plan.py`）、谱线/配对阈值
+（`score/locate/preprocess.py`、`staff/lines.py`、`tab/lines.py`、`system.py`）、
+反复记号与 TAB 数字/斜线判据（`score/locate/tab/`）、GP5 编码（`writers/gp5/writer.py`）、
+记账精度（`kernel/config.py` 的 `_MONEY_QUANT`）、模型名与重试策略（`providers/<name>/caps.py`）。
 原来 `[staff]` 的 40 个几何阈值已随读谱层一起删除；“参数卫生”的教训留在 `legacy/` 供参考。
 
 ## 8. 测试现状
@@ -172,7 +171,7 @@ GP5 编码（`writers/gp5/writer.py`）、记账精度（`kernel/config.py` 的 
 **P1（流程层的遗留）**
 
 5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
-6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。
+6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数（"8"/"16"）不在 2 格外拓的裁片里，按决定改在 measure 层处理，**尚未实现**。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
 8. **TAB 数字扫描与斜线检测尚未接线**：`score/locate/tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）和 `tab/slides.py`（数字周围的斜线，滑入/滑出）都还没有调用方；接线前要把谱号引用条宽度（`strip_frac`）传进去，否则左侧 "T A B" 会被当成数字块。
 9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 只有 `.gp` 和 7 页图，truth.json 还没导。

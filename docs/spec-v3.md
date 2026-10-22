@@ -383,7 +383,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | RD-08 | 对外**只**暴露 `read_systems(tasks: list[MeasureTask]) -> list[MeasureResult]`；**禁止**把 provider 客户端、裁片路径、原始响应泄漏给 L3 |
 | RD-09 | 裁切上限**必须**取 `min(config, caps)`；`caps` 缺失即启动失败（V-12） |
 | RD-10 | 本层**禁止**判断对错、**禁止**补写任何 beat；它只负责"把像素变成结构化事实并校验形状" |
-| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。**含多小节休止条的系统**，五线谱上沿改为外拓 **固定 9 格**（`_MULTIREST_PAD_DEG`）：休止计数数字（"16"）画在谱表上方 4–8 格，2 格会把它整个截掉。这些值是排版规范，**不是可调参数** |
+| RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。这两个值是排版规范，**不是可调参数**。多小节休止的计数**不靠放宽裁片**，由 measure 层单独处理 |
 
 ### 2.5 `verify` —— 验算与报警（L3）
 
@@ -753,7 +753,6 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/tab/bars.py::_REPEAT_DOT_*` |
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
 | TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
-| 多小节休止裁片上沿 | 9 deg；休止条厚度判据 ≥0.15 deg | `measure/crop_plan.py::_MULTIREST_PAD_DEG` / `_MULTIREST_MIN_THICKNESS_DEG`（RD-11） |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |

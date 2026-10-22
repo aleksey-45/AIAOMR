@@ -47,57 +47,6 @@ def test_wide_system_is_split_with_header_strip(tmp_path: Path) -> None:
     assert [box.index for task in tasks for box in task.measures] == [1, 2, 3, 4]
 
 
-def _add_multirest(
-    arr: "np.ndarray",
-    bands: tuple[int, int, int, int],
-    x0: int,
-    x1: int,
-    deg: int = 12,
-) -> None:
-    """画一条多小节休止条（贯穿小节的粗横线）和它上方的大号计数数字。"""
-    note_top = bands[0]
-    mid = note_top + 2 * deg
-    thickness = max(6, int(round(0.30 * deg)))
-    arr[mid - thickness // 2 : mid + thickness // 2 + 1, x0:x1] = 0
-    center = (x0 + x1) // 2
-    arr[note_top - 7 * deg : note_top - 5 * deg, center - 12 : center + 12] = 0
-
-
-def test_crop_keeps_multirest_count_number(tmp_path: Path) -> None:
-    """多小节休止条上面的计数数字（"8"/"16"）必须进裁片，不能被 2 格外拓截掉。"""
-    deg = 12
-    arr, bands = one_system_page(
-        width=1600, height=700, deg=deg, margin=160, bars=(60, 500, 940, 1380)
-    )
-    _add_multirest(arr, bands, x0=70, x1=490, deg=deg)
-    system = system_of(bands, tab_spacing=18, page_width=1600)
-    system.measures = find_bars(arr, system, deg=float(deg))
-    image = Image.fromarray(arr).convert("RGB")
-
-    tasks = plan(image, [system], tmp_path, load_config("deepseek_flash"))
-
-    assert tasks
-    top = tasks[0].crop.box[1]
-    number_top = bands[0] - 7 * deg
-    assert top <= number_top
-
-
-def test_crop_without_multirest_keeps_two_space_pad(tmp_path: Path) -> None:
-    """普通系统不能因为这条规则把外拓变大——仍然是 2 格。"""
-    deg = 12
-    arr, bands = one_system_page(
-        width=1600, height=700, deg=deg, margin=160, bars=(60, 500, 940, 1380)
-    )
-    system = system_of(bands, tab_spacing=18, page_width=1600)
-    system.measures = find_bars(arr, system, deg=float(deg))
-    image = Image.fromarray(arr).convert("RGB")
-
-    tasks = plan(image, [system], tmp_path, load_config("deepseek_flash"))
-
-    assert tasks
-    assert tasks[0].crop.box[1] == max(0, int(round(system.y0)) - int(round(2.0 * deg)))
-
-
 def test_crop_keeps_two_staff_spaces_above_and_one_below(tmp_path: Path) -> None:
     """RD-11：五线谱上沿外拓 2 格，TAB 下沿外拓 1 格（单位 deg）。"""
     arr, bands = one_system_page(width=900, height=560, deg=12, bars=(60, 400, 740))
