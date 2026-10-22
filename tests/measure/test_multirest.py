@@ -32,14 +32,17 @@ class FakeProvider:
         )
 
 
-def _make_page(x0: int, x1: int) -> tuple[PageSet, list[Image.Image]]:
-    """一页一个系统，第 2 小节（x0..x1）画多小节休止条 + 大号计数数字。"""
+def _make_page(x0: int, x1: int, offset_deg: float = 0.0) -> tuple[PageSet, list[Image.Image]]:
+    """一页一个系统，第 2 小节（x0..x1）画多小节休止条 + 大号计数数字。
+
+    `offset_deg` 把粗横线从五线谱中线挪开，用来模拟符杠/连梁（假休止条）。
+    """
     deg = 12
     arr, bands = one_system_page(
         width=1600, height=700, deg=deg, margin=160, bars=(60, 500, 940, 1380)
     )
     note_top = bands[0]
-    middle = note_top + 2 * deg
+    middle = note_top + 2 * deg + int(round(offset_deg * deg))
     arr[middle - 4 : middle + 4, x0:x1] = 0
     center = (x0 + x1) // 2
     arr[note_top - 7 * deg : note_top - 5 * deg, center - 12 : center + 12] = 0
@@ -58,6 +61,13 @@ def test_find_rest_bars_locates_measure() -> None:
     assert len(bars) == 1
     assert bars[0].measure_index == 2
     assert bars[0].system_id == 1
+
+
+def test_beam_off_middle_is_not_rest_bar() -> None:
+    """偏离开中线的粗横线是符杠/连梁，不是多小节休止条（六兆年实测过招）。"""
+    pageset, images = _make_page(510, 930, offset_deg=0.5)
+
+    assert find_rest_bars(pageset, images) == []
 
 
 def test_build_task_makes_clef_safe_contact_sheet(tmp_path: Path) -> None:

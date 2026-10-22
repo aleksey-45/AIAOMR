@@ -69,7 +69,7 @@ def _is_rest_bar(page: np.ndarray, y0: int, y1: int, x0: int, x1: int, deg: floa
     middle = (y0 + y1) / 2.0
     start = None
     for row, value in enumerate(list(coverage) + [0.0]):
-        if value > 0.40:
+        if value > 0.50:
             start = row if start is None else start
             continue
         if start is None:
@@ -78,10 +78,40 @@ def _is_rest_bar(page: np.ndarray, y0: int, y1: int, x0: int, x1: int, deg: floa
         if thickness >= min_thickness:
             center = y0 + start + thickness / 2.0
             across = dark[start:row].any(axis=0).mean()
-            if abs(center - middle) <= 0.6 * deg and across >= 0.45:
+            # 真休止条画在中线上（实测 |center-middle| ≤0.03 deg）；符杠/连梁是偏的
+            # （六兆年实测 0.48 deg），用这条把符杠挡掉。
+            if abs(center - middle) <= 0.15 * deg and across >= 0.55:
                 return True
         start = None
     return False
+
+
+def _tab_empty(page: np.ndarray, system, x0: int, x1: int) -> bool:
+    """这一小节的 TAB 带里有没有“音符内容”（数字等）。
+
+    真正的多小节休止条在 TAB 带里只有几条弦线，没有数字/符干；有音符的小节一定在
+    TAB 带里留下墨迹。只靠“粗横线”会把符杠/连梁误判成休止条（六兆年实测中过招），
+    所以必须再加这一条。谱号区（header 左端）不算内容。
+    """
+    top = max(0, int(round(system.tabY0)))
+    bottom = min(page.shape[0], int(round(system.tabY1)))
+    left = max(x0, int(round(system.headerX1)))
+    if left >= x1 - 8:
+        # 谱号引用条盖过了整个小节（合成页/极端排版）：退化成整小节检查。
+        left = x0
+    if bottom - top < 4 or x1 - left < 8:
+        return False
+    region = page[top:bottom, left:x1]
+    low, high = float(region.min()), float(region.max())
+    if high - low < 30:
+        return True
+    dark = region < (low + high) / 2.0
+    for line in system.tabLines:
+        row = int(round(line)) - top
+        dark[max(0, row - 3) : min(dark.shape[0], row + 4), :] = False
+    dark[:, :3] = False
+    dark[:, -3:] = False
+    return dark.mean() < 0.01
 
 
 def find_rest_bars(pageset: PageSet, images: list[Image.Image]) -> list[RestBar]:
@@ -99,6 +129,8 @@ def find_rest_bars(pageset: PageSet, images: list[Image.Image]) -> list[RestBar]
                 x0 = max(0, int(round(box.x0)))
                 x1 = min(array.shape[1], int(round(box.x1)))
                 if not _is_rest_bar(array, y0, y1, x0, x1, deg):
+                    continue
+                if not _tab_empty(array, system, x0, x1):
                     continue
                 bars.append(
                     RestBar(

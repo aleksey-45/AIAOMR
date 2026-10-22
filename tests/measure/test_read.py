@@ -156,6 +156,18 @@ def test_max_tokens_follows_rule() -> None:
     assert max_tokens_for("400*measures+800", 0) == 1200
 
 
+def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
+    """非休止拍却没有音符是模型输出形状错误，必须在 G3 拦下（否则写文件前才报）。"""
+    content = json.loads(json.dumps(VALID))
+    content["measures"][0]["beats"][0]["notes"] = []
+    cfg = load_config("deepseek_flash")
+    provider = FakeProvider([content, content])
+
+    results = read_systems([make_task(tmp_path, measures=(1,))], provider, cfg)
+
+    assert results[0].errorCode is ErrorCode.E_VLM_SCHEMA
+
+
 def test_multirest_counts_override_model_default(tmp_path: Path) -> None:
     """measure 层单独读出的多小节休止计数要覆盖模型给的默认值。"""
     cfg = load_config("deepseek_flash")

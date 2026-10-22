@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..kernel.ir import Duration
 
@@ -38,6 +38,14 @@ class ModelBeat(_Model):
     dots: int = Field(default=0, ge=0, le=2)
     rest: bool = False
     notes: list[ModelNote] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _notes_unless_rest(self) -> "ModelBeat":
+        # 非休止拍却没有音符是模型输出形状错误，不是"读不出来"；必须让 G3 拦下来
+        # （否则会一路带到写文件前的校验，报"既没有音符也没有标休止"）。
+        if not self.rest and not self.notes:
+            raise ValueError("非休止拍必须有音符；整拍休止请把 rest 设为 true")
+        return self
 
 
 class ModelMeasure(_Model):

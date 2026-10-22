@@ -786,7 +786,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
 | TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
-| 多小节休止读取 | 局部裁片上沿 9 deg；休止条厚度 ≥0.15 deg；contact sheet 目标 1.2 MP | `measure/multirest.py::_MULTIREST_*` / `_CONTACT_TARGET_MP`（RD-12） |
+| 多小节休止读取 | 局部裁片上沿 9 deg；休止条必须在中线 ±0.15 deg、厚度 ≥0.15 deg、横向覆盖 ≥0.55，且 TAB 带无音符墨迹；contact sheet 目标 1.2 MP | `measure/multirest.py::_MULTIREST_*` / `_CONTACT_TARGET_MP`（RD-12） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
 | 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |
