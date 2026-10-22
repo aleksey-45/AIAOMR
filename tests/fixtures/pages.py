@@ -112,11 +112,13 @@ def system_of(
 
     note_top, note_bottom, tab_top, tab_bottom = bands
     tab_lines = [float(tab_top + k * tab_spacing) for k in range(4)]
+    staff_lines = [float(note_top + k * (note_bottom - note_top) / 4.0) for k in range(5)]
     return System(
         id=system_id,
         page=0,
         y0=float(note_top),
         y1=float(note_bottom),
+        staffLines=staff_lines,
         tabY0=float(tab_top),
         tabY1=float(tab_bottom),
         tabLines=tab_lines,

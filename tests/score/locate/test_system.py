@@ -41,6 +41,20 @@ def test_thick_black_band_does_not_break_system_pairing() -> None:
     assert len(systems) == 2
 
 
+def test_staff_lines_carry_five_line_positions() -> None:
+    """每个系统必须带出五条谱线各自的 y：按线定音高要用它，不能只留上下边。"""
+    arr = page_with_systems(n_systems=2, deg=12)
+    systems = find_systems(arr, arr.shape[1])
+
+    assert len(systems) == 2
+    for system in systems:
+        assert len(system.staffLines) == 5
+        assert system.staffLines[0] == system.y0
+        assert system.staffLines[-1] == system.y1
+        gaps = np.diff(system.staffLines)
+        assert np.allclose(gaps, 12, atol=1)
+
+
 def test_non_two_dimensional_input_is_rejected() -> None:
     """`find_systems` 只吃二维灰度数组，一维输入直接报错而不是瞎猜。"""
     with pytest.raises(ValueError):

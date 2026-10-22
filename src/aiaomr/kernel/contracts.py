@@ -48,12 +48,18 @@ class MeasureBox(_Model):
 
 
 class System(_Model):
-    """一个系统：上面五线谱带，下面 TAB 带，外加谱号区的横向范围。"""
+    """一个系统：上面五线谱带，下面 TAB 带，外加谱号区的横向范围。
+
+    `y0`/`y1` 是五线谱首末两条线的 y；`staffLines` 是这五条线各自的 y（自上而下，
+    页面像素坐标）。音高由"符头中心落在哪两条线/间之间"决定，所以五条线的位置必须
+    单独带出来，不能只留上下边。
+    """
 
     id: int
     page: int
     y0: float
     y1: float
+    staffLines: list[float] = Field(default_factory=list)
     tabY0: float
     tabY1: float
     tabLines: list[float] = Field(default_factory=list)

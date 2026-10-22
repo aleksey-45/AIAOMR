@@ -110,7 +110,10 @@ def find_systems(
     for system_id, (note_top, note_bottom, tab_top, tab_bottom, tab_count) in enumerate(
         pair_systems(runs, page_width, min_w, extents=extents), start=1
     ):
-        # TAB 各弦的 y 坐标，顺序自上而下（对应 stringCount..1，提示词按这个顺序用）。
+        # 五条谱线与 TAB 各弦的 y 坐标，顺序自上而下：五线谱的线位置是"按线定音高"的
+        # 唯一依据，TAB 线（对应 stringCount..1）是提示词与数字扫描用的。
+        staff_start = centers.index(int(note_top))
+        staff_lines = [float(y) for y in centers[staff_start : staff_start + 5]]
         tab_start = centers.index(int(tab_top))
         tab_lines = [float(y) for y in centers[tab_start : tab_start + tab_count]]
         systems.append(
@@ -119,6 +122,7 @@ def find_systems(
                 page=page_index,
                 y0=float(note_top),
                 y1=float(note_bottom),
+                staffLines=staff_lines,
                 tabY0=float(tab_top),
                 tabY1=float(tab_bottom),
                 tabLines=tab_lines,
