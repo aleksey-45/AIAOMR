@@ -114,7 +114,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 ## 8. 测试现状
 
-- `pytest -q`：**181 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab 并加数字扫描后 181 条）。
+- `pytest -q`：**184 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab、数字扫描与括号品数后 184 条）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）。几何读谱层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
 - **缺口**：没有真页面 golden 测试。m17/m21 逐拍正确是手跑脚本验证的，改动后没有自动回归门；
@@ -167,7 +167,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；四首语料都是 4 弦所以没暴露）。修它会改定位输出，要单独立项。
-8. **TAB 数字扫描尚未接线**：`score/locate/tab/digits.py` 已实现（不抹弦线、按线位置定弦），但还没有调用方；接 A8/A4b 之前要先把谱号引用条宽度（`strip_frac`）传给扫描函数，否则左侧 "T A B" 会被当成数字块。
+8. **TAB 数字扫描尚未接线**：`score/locate/tab/digits.py` 已实现（不抹弦线、按线位置定弦、带括号的品数标 `tied`），但还没有调用方；接 A8/A4b 之前要先把谱号引用条宽度（`strip_frac`）传给扫描函数，否则左侧 "T A B" 会被当成数字块。
 9. 旧产物 `out/p1/*/truth.json` 已过期（打上花火用了错误的转写），需要按新口径重导后再谈指标。
 10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
 

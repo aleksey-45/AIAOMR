@@ -11,6 +11,10 @@
 实图已确认），所以数字是独立的小连通域；弦线、小节线、谱号与文字按形状过滤掉。
 所有形状阈值都以**弦距**为单位，不写绝对像素。
 
+带括号的品数（`(3)` / `(6)`）是连音/幽灵音的"不重新弹"写法：块照常返回，但标
+`tied=True`、括号不计入字形数，调用方不要把它当成新弹响。判据是"一对细窄字形
+夹住数字"，因为括号和窄的 `1` 形状接近，只靠单字形状分不开。
+
 本模块纯几何、无模型、无 IO：输入是灰度数组与比例，输出是 `DigitBlock` 列表。
 """
 
@@ -31,6 +35,10 @@ _GLYPH_MAX_WIDTH_DEG = 0.80
 _GLYPH_MIN_HEIGHT_DEG = 0.45
 _GLYPH_MAX_HEIGHT_DEG = 1.00
 _GLYPH_MIN_AREA_DEG2 = 0.03
+# 括号：`(3)` / `(6)` 这种"不重新弹"的连音/幽灵音。括号是细窄而高的字形，
+# 实图实测高 1.04 弦距、宽 0.26 弦距，比品数数字高，所以单独给一组形状范围。
+_PAREN_MAX_WIDTH_DEG = 0.35
+_PAREN_MAX_HEIGHT_DEG = 1.60
 # 块里的字形数上限：品数最多两位（GP5 的品数上限），再多的当装饰扔掉。
 _MAX_GLYPHS = 2
 # 两个字形之间的横向间隙不超过这么多倍弦距，就算同一个两位数。
@@ -41,7 +49,11 @@ _MAX_STRING_DIST_DEG = 0.50
 
 @dataclass(frozen=True)
 class DigitBlock:
-    """TAB 带里的一个数字块（"12" 这类两位数合成一块，`glyphs` 记字形个数）。"""
+    """TAB 带里的一个数字块（"12" 这类两位数合成一块，`glyphs` 记字形个数）。
+
+    `tied`：数字被一对括号夹住（`(3)` / `(12)`），是连音/幽灵音的"不重新弹"写法。
+    这类块仍然返回（位置、弦号、字形数都有用），但**不算新弹响**；调用方按需排除。
+    """
 
     x_frac: float
     string: int
@@ -50,6 +62,7 @@ class DigitBlock:
     top: int
     bottom: int
     glyphs: int
+    tied: bool = False
 
 
 def _ink(image: np.ndarray) -> np.ndarray:
@@ -64,33 +77,45 @@ def _ink(image: np.ndarray) -> np.ndarray:
     return image < (low + high) / 2.0
 
 
-def _glyph_candidates(
+def _candidates(
     stats: np.ndarray,
     count: int,
     band_top: int,
     start_col: int,
     line_rows: list[float],
     spacing: float,
-) -> list[tuple[int, int, int, int, int]]:
-    """按形状挑出"像数字"的连通域，返回 (left, right, top, bottom, 弦线下标)。"""
+) -> list[tuple[int, int, int, int, int, int]]:
+    """按形状挑出"像数字或括号"的连通域。
+
+    返回 `(left, right, top, bottom, 弦线下标, width)`。品数数字与括号的形状范围不同：
+    括号更细更高（`(3)` 实测高 1.04 弦距），所以在这里一起收进来，后面的分组再决定
+    它是括号还是数字。长横条（弦线）、竖条（小节线）、谱号/文字都在这被挡掉。
+    """
     min_width = _GLYPH_MIN_WIDTH_DEG * spacing
     max_width = _GLYPH_MAX_WIDTH_DEG * spacing
     min_height = _GLYPH_MIN_HEIGHT_DEG * spacing
     max_height = _GLYPH_MAX_HEIGHT_DEG * spacing
+    paren_width = _PAREN_MAX_WIDTH_DEG * spacing
+    paren_height = _PAREN_MAX_HEIGHT_DEG * spacing
     min_area = _GLYPH_MIN_AREA_DEG2 * spacing * spacing
     max_distance = _MAX_STRING_DIST_DEG * spacing
 
-    glyphs: list[tuple[int, int, int, int, int]] = []
+    candidates: list[tuple[int, int, int, int, int, int]] = []
     for index in range(1, count):
         width = int(stats[index, cv2.CC_STAT_WIDTH])
         height = int(stats[index, cv2.CC_STAT_HEIGHT])
         area = int(stats[index, cv2.CC_STAT_AREA])
-        # 长横条（弦线、连梁）太矮，竖条（小节线）太高，谱号/文字太大——都在这里被挡掉。
-        if not (min_width <= width <= max_width):
-            continue
-        if not (min_height <= height <= max_height):
-            continue
-        if area < min_area:
+        is_glyph = (
+            min_width <= width <= max_width
+            and min_height <= height <= max_height
+            and area >= min_area
+        )
+        is_paren = (
+            width <= paren_width
+            and min_height <= height <= paren_height
+            and area >= min_area
+        )
+        if not (is_glyph or is_paren):
             continue
         left = int(stats[index, cv2.CC_STAT_LEFT]) + start_col
         top = int(stats[index, cv2.CC_STAT_TOP]) + band_top
@@ -98,8 +123,46 @@ def _glyph_candidates(
         line_index = min(range(len(line_rows)), key=lambda i: abs(line_rows[i] - center_y))
         if abs(line_rows[line_index] - center_y) > max_distance:
             continue
-        glyphs.append((left, left + width - 1, top, top + height - 1, line_index))
-    return glyphs
+        candidates.append((left, left + width - 1, top, top + height - 1, line_index, width))
+    return candidates
+
+
+def _assemble_blocks(
+    candidates: list[tuple[int, int, int, int, int, int]],
+    spacing: float,
+) -> list[tuple[int, int, int, int, int, int, bool]]:
+    """同弦、横向间隙小的候选合成块；左右各一个细窄括号的块标 `tied`。
+
+    返回 `(left, right, top, bottom, 弦线下标, 字形数, tied)`。括号不计入字形数。
+    """
+    items = sorted(candidates, key=lambda item: (item[4], item[0]))
+    merge_gap = _MERGE_GAP_DEG * spacing
+    groups: list[list[tuple[int, int, int, int, int, int]]] = []
+    for item in items:
+        if groups and groups[-1][-1][4] == item[4] and item[0] - groups[-1][-1][1] - 1 <= merge_gap:
+            groups[-1].append(item)
+        else:
+            groups.append([item])
+
+    blocks: list[tuple[int, int, int, int, int, int, bool]] = []
+    for group in groups:
+        tied = False
+        # `(3)` / `(12)`：一对细窄括号夹住数字；括号不是品数字形。
+        if len(group) >= 3 and _is_paren(group[0], spacing) and _is_paren(group[-1], spacing):
+            tied = True
+            group = group[1:-1]
+        if not group or len(group) > _MAX_GLYPHS:
+            continue
+        left = min(item[0] for item in group)
+        right = max(item[1] for item in group)
+        top = min(item[2] for item in group)
+        bottom = max(item[3] for item in group)
+        blocks.append((left, right, top, bottom, group[0][4], len(group), tied))
+    return blocks
+
+
+def _is_paren(candidate: tuple[int, int, int, int, int, int], spacing: float) -> bool:
+    return candidate[5] <= _PAREN_MAX_WIDTH_DEG * spacing
 
 
 def scan_digits(
@@ -140,34 +203,18 @@ def scan_digits(
     ink = _ink(image)
     region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
     count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
-    glyphs = _glyph_candidates(stats, count, band_top, start_col, line_rows, spacing)
-    if not glyphs:
+    candidates = _candidates(stats, count, band_top, start_col, line_rows, spacing)
+    if not candidates:
         return []
 
-    # 3) 同一条弦上挨得近的字形合并成一个数字块（"12" = 两个字形成一块）。
-    glyphs.sort(key=lambda glyph: (glyph[4], glyph[0]))
-    merge_gap = _MERGE_GAP_DEG * spacing
-    blocks: list[list[int]] = []  # [弦线下标, left, right, top, bottom, 字形数]
-    for left, right, top, bottom, line_index in glyphs:
-        if (
-            blocks
-            and blocks[-1][0] == line_index
-            and left - int(blocks[-1][2]) - 1 <= merge_gap
-        ):
-            blocks[-1][2] = right
-            blocks[-1][3] = min(int(blocks[-1][3]), top)
-            blocks[-1][4] = max(int(blocks[-1][4]), bottom)
-            blocks[-1][5] = int(blocks[-1][5]) + 1
-        else:
-            blocks.append([line_index, left, right, top, bottom, 1])
+    # 3) 同一条弦上挨得近的候选合并成块；左右各一个括号的块标 tied（括号不计字形数）。
+    blocks = _assemble_blocks(candidates, spacing)
 
     # 4) 块中心 → 弦号。IR 约定第 1 弦是最低音弦，而 tab_fracs 自上而下，所以
     #    第 0 条线是最高音弦 = stringCount。
     main_width = max(1, width - start_col)
     out: list[DigitBlock] = []
-    for line_index, left, right, top, bottom, glyph_count in blocks:
-        if int(glyph_count) > _MAX_GLYPHS:
-            continue
+    for left, right, top, bottom, line_index, glyph_count, tied in blocks:
         string = string_count - int(line_index)
         if string < 1:
             continue
@@ -180,6 +227,7 @@ def scan_digits(
                 top=int(top),
                 bottom=int(bottom),
                 glyphs=int(glyph_count),
+                tied=bool(tied),
             )
         )
     out.sort(key=lambda block: block.x_frac)

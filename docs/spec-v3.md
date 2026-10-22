@@ -367,7 +367,7 @@ AIAOMR/
 
 **接口粒度 = 小节；传输粒度 = 系统**。L3 只看见"逐小节的事实"，看不见"一次调用读了几小节"。
 
-TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验算证据，不是 L2 读数的替代：它不抹弦线，只用弦线位置定弦号；L2 **禁止** import 它，需要时由 L3 通过 `MeasureTask.hints` 或验算层使用。
+TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验算证据，不是 L2 读数的替代：它不抹弦线，只用弦线位置定弦号；带括号的品数（`(3)` / `(12)`）标 `tied=True`（括号不计字形数），是否算新弹响由调用方按连音/幽灵音语义决定。L2 **禁止** import 它，需要时由 L3 通过 `MeasureTask.hints` 或验算层使用。
 
 | ID | 规则 |
 |---|---|
@@ -751,6 +751,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 反复记号线距上限 | 2 deg | `score/locate/tab/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
 | 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/tab/bars.py::_REPEAT_DOT_*` |
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
+| TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
 | 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |

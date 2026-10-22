@@ -119,6 +119,64 @@ def test_blank_image_returns_nothing() -> None:
     assert _scan(image) == []
 
 
+def _paren_page(digit_left: int, line_index: int, digits: int = 1) -> np.ndarray:
+    """画一个带括号的品数：一对细高的括号夹住 1~2 个数字，弦线在整组处断开。"""
+    rows = [int(round(row)) for row in _line_rows()]
+    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
+    for row in rows:
+        image[row : row + LINE_THICKNESS, :] = 0
+    row = rows[line_index]
+    paren_width = max(3, int(round(0.12 * SPACING)))
+    paren_height = int(round(1.20 * SPACING))
+    gap = max(4, int(round(0.10 * SPACING)))
+    digit_gap = 9
+    left_paren = digit_left - gap - paren_width
+    number_width = digits * GLYPH_WIDTH + (digits - 1) * digit_gap
+    right_paren = digit_left + number_width + gap
+    image[max(0, row - 1) : row + LINE_THICKNESS + 1, left_paren - 3 : right_paren + paren_width + 3] = 255
+    for x in (left_paren, right_paren):
+        image[row - paren_height // 2 : row + paren_height // 2, x : x + paren_width] = 0
+    top = row - GLYPH_HEIGHT // 2
+    for index in range(digits):
+        x = digit_left + index * (GLYPH_WIDTH + digit_gap)
+        image[top : top + GLYPH_HEIGHT, x : x + GLYPH_WIDTH] = 0
+    return image
+
+
+def test_parenthesized_digit_is_tied_and_counts_one_glyph() -> None:
+    """`(3)` 是连音/幽灵音的写法：块要标 tied，括号不能算成品数字形。"""
+    image = _paren_page(120, 1)
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].tied is True
+    assert blocks[0].glyphs == 1
+    assert blocks[0].string == 3
+
+
+def test_parenthesized_two_digit_number_keeps_two_glyphs() -> None:
+    """`(12)`：括号剥掉之后仍然是两个字形、一块。"""
+    image = _paren_page(120, 2, digits=2)
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].tied is True
+    assert blocks[0].glyphs == 2
+    assert blocks[0].string == 2
+
+
+def test_plain_digit_is_not_tied() -> None:
+    """不带括号的普通品数不能误标 tied。"""
+    image = _page([(120, 1)])
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].tied is False
+
+
 def test_fewer_than_two_tab_lines_returns_nothing() -> None:
     """弦线位置不够（少于两条）时无法定 TAB 带，返回空列表。"""
     image = _page([(100, 1)])
