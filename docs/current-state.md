@@ -19,6 +19,7 @@
 > （升/降/还原号）已能识别并应用（R-13）。本版**未接线**：不写 IR、不发报警、不改 CLI 阶段，
 > 只是独立对账证据。详见 [`staff-pitch.md`](staff-pitch.md) 与 [`template-matching.md`](template-matching.md)。
 > 六兆年的真值已用 alphaTab 从 `.gp` 导出（**162 小节 / 816 音符 / 调弦 D-A-D-G = [26,33,38,43]**）；纯 TAB 扫描对真值：135 个有音符小节里块数一致 **96.3%（130/135）**、定弦 **100%（772/772）**，括号 tied 4 块、斜线 57 条。read 阶段仍缺 API key。
+> 2026-10-23 用新 prompt + 几何定弦重跑模型（API key 从 DSH 凭据读取）：135 个有音符小节、765 个可比音里弦号 **765/765 = 100%**、品数 764/765；8 个小节因括号/连音块配对失败标 `unreadable`；写 `.gp5` 被 PyGuitarPro 回读异常挡下（`E_BUILD_ROUNDTRIP`，待查）。
 
 ## 1. 一句话与边界
 
@@ -202,7 +203,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数已改由 measure 层单独读取（RD-12，`measure/multirest.py`），系统裁片保持 2 格；离线回放需要额外录 `multirest` 调用。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
 8. **TAB 数字扫描与斜线检测尚未接线**：`score/locate/tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）和 `tab/slides.py`（数字周围的斜线，滑入/滑出）都还没有调用方；接线前要把谱号引用条宽度（`strip_frac`）传进去，否则左侧 "T A B" 会被当成数字块。
-9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 只有 `.gp` 和 7 页图，truth.json 还没导。
+9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。
 10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
 
 **P2（文档与一致性）**
