@@ -308,3 +308,74 @@ def scan_digits(
         )
     out.sort(key=lambda block: block.x_frac)
     return out
+
+@dataclass(frozen=True)
+class TabCropLayout:
+    """一张裁片里 TAB 带的几何比例：扫块与字形切分共用同一份坐标。
+
+    之前这段计算写在 cli._attach_digit_geometry 里，字形链再算一遍就会漂；
+    下沉到这里，任何拿裁片数组的调用方都用同一份。
+    """
+
+    top_frac: float
+    bottom_frac: float
+    tab_fracs: tuple[float, ...]
+    strip_frac: float
+
+    def line_rows(self, height: int) -> list[float]:
+        """TAB 弦线在裁片里的行坐标（裁片像素）。"""
+        span = self.bottom_frac - self.top_frac
+        return [(self.top_frac + frac * span) * height for frac in self.tab_fracs]
+
+    def spacing(self, height: int) -> float:
+        """弦距（裁片像素）；弦线少于两条时返回 0。"""
+        if len(self.tab_fracs) < 2:
+            return 0.0
+        diffs = [b - a for a, b in zip(self.tab_fracs, self.tab_fracs[1:])]
+        return float(np.median(diffs)) * (self.bottom_frac - self.top_frac) * height
+
+
+def crop_layout(
+    system,
+    crop_box,
+    *,
+    image_width: int,
+    has_strip: bool = False,
+    strip_px: float = 0.0,
+) -> TabCropLayout:
+    """把页面坐标的系统/裁片框换算成裁片内的 TAB 带比例。
+
+    image_width：裁片图宽（上采样后的像素）。strip_px 是拼进来的谱号引用条宽度，
+    也是裁片像素；没有引用条时用 headerX1 在裁片内的位置当跳过区（防止 "TAB" 文字被当数字）。
+    """
+    left, top, right, bottom = (float(value) for value in crop_box)
+    if right - left < 8 or bottom - top < 4:
+        raise ValueError("裁片太小，算不出 TAB 带布局")
+    top_frac = (float(system.y0) - top) / (bottom - top)
+    bottom_frac = (float(system.tabY1) - top) / (bottom - top)
+    tab_fracs = tuple(
+        (float(line) - float(system.y0)) / (float(system.tabY1) - float(system.y0))
+        for line in system.tabLines
+    )
+    if has_strip:
+        strip_frac = float(strip_px) / float(image_width) if image_width > 0 else 0.0
+    else:
+        strip_frac = max(0.0, min(0.9, (float(system.headerX1) - left) / (right - left)))
+    return TabCropLayout(
+        top_frac=top_frac,
+        bottom_frac=bottom_frac,
+        tab_fracs=tab_fracs,
+        strip_frac=strip_frac,
+    )
+
+
+def scan_blocks_in_crop(image: np.ndarray, layout: TabCropLayout, string_count: int) -> list[DigitBlock]:
+    """按 TabCropLayout 扫一张裁片里的数字块（scan_digits 的裁片入口）。"""
+    return scan_digits(
+        image,
+        list(layout.tab_fracs),
+        string_count,
+        top_frac=layout.top_frac,
+        bottom_frac=layout.bottom_frac,
+        strip_frac=layout.strip_frac,
+    )

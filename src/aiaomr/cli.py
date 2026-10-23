@@ -173,8 +173,9 @@ def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -
     """把每个裁片里 TAB 数字的弦号（几何线位置）挂到 hints 上，交给 L2 定弦。
 
     弦号是几何坐标，不是模型判的：模型只报数字原文与节奏（RD-13）。
+    裁片 → 块坐标的换算下沉在 `score/locate/tab/digits.py`，字形链与这里共用同一份。
     """
-    from .score.locate.tab.digits import scan_digits
+    from .score.locate.tab.digits import crop_layout, scan_blocks_in_crop
 
     systems = {
         (page_number, system.id): (page, system)
@@ -190,25 +191,17 @@ def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -
         array = np.asarray(Image.open(task.crop.path).convert("L"), dtype=np.float32)
         left, top, right, bottom = task.crop.box
         width = array.shape[1]
-        if right - left < 8 or bottom - top < 4:
+        try:
+            layout = crop_layout(
+                system,
+                task.crop.box,
+                image_width=width,
+                has_strip=bool(task.hints.get("hasStrip")),
+                strip_px=float(task.hints.get("stripPx", 0)),
+            )
+        except ValueError:
             continue
-        top_frac = (system.y0 - top) / (bottom - top)
-        bottom_frac = (system.tabY1 - top) / (bottom - top)
-        tab_fracs = [(line - system.y0) / (system.tabY1 - system.y0) for line in system.tabLines]
-        if task.hints.get("hasStrip"):
-            strip_frac = float(task.hints.get("stripPx", 0)) / width
-        else:
-            # 第一段裁片没有拼引用条，但天然包含系统开头的谱号/调号/TAB 文字；
-            # 这块区域同样要跳过，否则 "TAB" 里的 A 会被当成数字块（六兆年实测）。
-            strip_frac = max(0.0, min(0.9, (system.headerX1 - left) / (right - left)))
-        blocks = scan_digits(
-            array,
-            tab_fracs,
-            len(system.tabLines),
-            top_frac=top_frac,
-            bottom_frac=bottom_frac,
-            strip_frac=strip_frac,
-        )
+        blocks = scan_blocks_in_crop(array, layout, len(system.tabLines))
         per_measure: dict[int, list] = {box.index: [] for box in task.measures}
         for block in blocks:
             center = (block.left + block.right) / 2.0
@@ -223,6 +216,32 @@ def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -
         task.hints["digits"] = {
             index: [item for _, item in sorted(items)] for index, items in per_measure.items()
         }
+
+
+def _glyph_facts(tasks, pageset: PageSet, reads):
+    """TAB 字形事实：中间流程在 score/tab/read.py，这里只负责打开裁片。
+
+    返回 list[GlyphFact] | None；没有裁片/任务时返回 None（A8 不跑，行为与之前一致）。
+    """
+    if not tasks:
+        return None
+    from .score.tab.read import read_tab_facts
+
+    systems = {
+        (page_number, system.id): system
+        for page_number, page in enumerate(pageset.pages, start=1)
+        for system in page.systems
+    }
+    images = {}
+    for task in tasks:
+        path = Path(task.crop.path)
+        if not path.exists():
+            continue
+        images[task.callId] = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
+    if not images:
+        return None
+    return read_tab_facts(tasks, systems, images, reads).facts
+
 
 
 def _load_config(args) -> Config:
@@ -515,7 +534,7 @@ def run_command(args) -> int:
         if not stopped:
             # ---- verify ----------------------------------------------
             start = stage_begin("verify")
-            alarms = check_all(reads, skeleton)
+            alarms = check_all(reads, skeleton, glyph_facts=_glyph_facts(tasks, pageset, reads))
             _write_json(out_dir / "judgements.json",
                         {"alarms": [alarm.as_dict() for alarm in alarms]})
             reporter.emit("verify", "verify.done", alarms=len(alarms))

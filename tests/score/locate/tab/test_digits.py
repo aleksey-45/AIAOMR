@@ -5,7 +5,11 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from aiaomr.score.locate.tab.digits import scan_digits
+from aiaomr.score.locate.tab.digits import (
+    crop_layout,
+    scan_blocks_in_crop,
+    scan_digits,
+)
 
 HEIGHT = 400
 WIDTH = 800
@@ -220,3 +224,46 @@ def test_slur_attached_digit_kept_by_ink_containment() -> None:
 
     assert len(blocks) == 2
     assert [block.string for block in blocks] == [1, 1]
+
+def _system():
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        y0=TOP_FRAC * HEIGHT,
+        tabY1=BOTTOM_FRAC * HEIGHT,
+        tabLines=_line_rows(),
+        headerX1=0.0,
+    )
+
+
+def test_crop_layout_reproduces_direct_scan() -> None:
+    """scan_blocks_in_crop 与手工算比例的 scan_digits 结果一致（坐标逻辑只留一处）。"""
+    image = _page([(100, 0), (220, 1), (340, 2), (460, 3)])
+    layout = crop_layout(_system(), (0, 0, WIDTH, HEIGHT), image_width=WIDTH)
+
+    assert scan_blocks_in_crop(image, layout, STRING_COUNT) == _scan(image)
+
+
+def test_crop_layout_spacing_and_rows_match_page() -> None:
+    layout = crop_layout(_system(), (0, 0, WIDTH, HEIGHT), image_width=WIDTH)
+
+    assert abs(layout.spacing(HEIGHT) - SPACING) < 0.5
+    assert layout.line_rows(HEIGHT) == _line_rows()
+
+
+def test_crop_layout_strip_fraction_uses_strip_px() -> None:
+    layout = crop_layout(
+        _system(), (0, 0, WIDTH, HEIGHT), image_width=WIDTH, has_strip=True, strip_px=80.0
+    )
+
+    assert abs(layout.strip_frac - 0.10) < 1e-9
+    image = _page([(6, 3), (300, 1)])
+    # 引用条里的墨迹不检测（与 scan_digits 的 strip 行为一致）
+    assert [block.string for block in scan_blocks_in_crop(image, layout, STRING_COUNT)] == [3]
+
+
+def test_crop_layout_rejects_tiny_crop() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        crop_layout(_system(), (0, 0, 4, 2), image_width=4)

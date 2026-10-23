@@ -161,3 +161,31 @@ def system_of(
         headerX0=0.0,
         headerX1=float(page_width),
     )
+
+def paint_tab_digit(
+    arr: np.ndarray,
+    row: float,
+    center_x: int,
+    text: str,
+    spacing: float,
+    *,
+    thickness: int = 2,
+) -> tuple[int, int, int, int]:
+    """在 TAB 弦线上画一个字形（数字或闷音 X），返回 bbox。
+
+    先抹开数字处的弦线再写（实图里数字处的线本来就是断的），字形高度按 0.72 弦距
+    缩放，保证落在 digits.py / glyphs.py 的尺寸范围内。测试专用，不进产品。
+    """
+    import cv2
+
+    target_height = max(6, int(round(0.72 * spacing)))
+    base_height = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 1.0, thickness)[0][1]
+    scale = target_height / base_height if base_height else 0.6
+    (width, height), _baseline = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thickness)
+    left = int(round(center_x - width / 2))
+    top = int(round(row - height / 2))
+    row_int = int(round(row))
+    arr[max(0, row_int - 1) : row_int + 2, max(0, left - 3) : left + width + 3] = 255
+    cv2.putText(arr, text, (left, top + height), cv2.FONT_HERSHEY_SIMPLEX, scale, 0,
+                thickness, cv2.LINE_AA)
+    return (left, left + width - 1, top, top + height - 1)

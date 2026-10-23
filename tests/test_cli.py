@@ -165,3 +165,37 @@ def test_budget_measure_count_expands_multirest() -> None:
     # 3 个显示小节 + (5-1)+(2-1) 个展开出来的小节 = 3 + 5 + 2 = 10？不对：
     # 多小节休止的显示小节本身被 skip 出 tasks，所以要补回整段条数 5+2。
     assert _budget_measure_count(tasks, skeleton) == 3 + 5 + 2
+
+def test_verify_runs_a8_when_glyph_facts_disagree(tmp_path: Path, monkeypatch) -> None:
+    """CLI 接线 smoke：字形事实与模型 digit 不一致时，judgements.json 里出现 A8。
+
+    字形链本身由 	ests/score/tab/test_read_facts.py 用合成裁片覆盖；这里只验
+    "CLI 把 facts 交给 verify"这一段接线。
+    """
+    import aiaomr.score.tab.read as tab_read
+    from aiaomr.score.tab.read import TabFacts
+    from aiaomr.score.verify.digit_check import GlyphFact
+
+    def fake_read_tab_facts(tasks, systems, images, reads):
+        return TabFacts(
+            blocks_by_measure={},
+            labels_by_measure={},
+            facts=[GlyphFact(measure=1, note_index=0, model_digit="3", geom_label="6",
+                             score=0.99, margin=0.3, block_glyphs=1)],
+            classes={"6": 3},
+            removed=0,
+            abstained_blocks=0,
+        )
+
+    monkeypatch.setattr(tab_read, "read_tab_facts", fake_read_tab_facts)
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    alarms = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))["alarms"]
+    a8 = [alarm for alarm in alarms if alarm["rule"] == "A8"]
+    assert len(a8) == 1
+    assert a8[0]["claimed"] == "3" and a8[0]["expected"] == "6"
