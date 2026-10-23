@@ -177,3 +177,19 @@ def test_underread_measure_is_flagged_by_a8b() -> None:
     assert tab.counts[0].blocks == 2 and tab.counts[0].notes == 1
     assert tab.counts[0].unpaired_blocks == 1
     assert [alarm.rule for alarm in alarms] == ["A8b"]
+
+
+def test_machine_read_needs_no_model_reads() -> None:
+    """不传 reads：只用 SVG 模板读 TAB，返回块和标签，不产 A8/A8b 事实。"""
+    tasks, systems, images, _reads = _build({"1": "6", "2": "6"},
+                                            {"1": "6", "2": "6"})
+
+    tab = read_tab_facts(tasks, systems, images)  # 纯机器读
+
+    assert set(tab.blocks_by_measure) == {1, 2}
+    assert tab.facts == []
+    assert tab.counts == []
+    assert tab.samples == []
+    for measure_index in (1, 2):
+        assert len(tab.labels_by_measure[measure_index]) == len(tab.blocks_by_measure[measure_index])
+    assert len(tab.suspects) == tab.abstained_blocks

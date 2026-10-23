@@ -219,9 +219,11 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
   - ND-v2：329 个字形样本；LOO raw **0.918**、strict **0.903**；A8 24 条、A8b 9 条；对真值 **A8/A8b 误报 0**，合并覆盖全部 12 个"读错"小节（m71 是模型假弃读，见下）。
   - 六兆年：860 个字形样本；LOO strict **0.997** / raw **0.995**；A8 抓到 **m12/m45 的 `7` vs `X`**（真实闷音被模型读成 7）、m45 `5` vs `7`、m133 `9` vs `5`。这是"分发 SVG 模板"路线的关键验证：同一刻印字体的模板跨曲直接可用（六兆年用 ND 模板匹配 99.5%）。
   - Клетка：**与 ND/六兆年同一套字体**。之前统计出的 99 个"模板冲突"不是字体差异，而是这个旧 run 的模型 `digit` 错标（约 27%）：例如裁片里印着 3，模型读成 6（`6→3` 39 个），所以字形和模板的相似度在 0.97–0.99。结论：不做字体判定，也不拿 Клетка 旧 run 当弱标签来源。
+- **TAB 机器读（`read_tab_facts(reads=None)`，零模型调用）**：只用 SVG 模板 + 几何弦号，直接出每块 `(弦号, 品数/X/tied)`。语料验收：ND 非空小节 **73/73 全对**、六兆年 **127/127 全对**；六兆年另有 4 个"连音/同音重复"小节块数少于真值音数（留给 AI 复核）、2 个模板 abstain 块、2 个闷音 X；ND 2 个 abstain 块。也就是说：**TAB 值已经不再需要 AI 读**，AI 只需要看这些可疑/失败块。机器读模式不做 medoid 清理（会把每类 3 个先验变体删到 <3 导致整类 abstain）。回归：`tests/corpus/test_tab_machine.py`、`tests/score/tab/test_read_facts.py::test_machine_read_needs_no_model_reads`。
+- 成本含义：TAB 读本身 **¥0 API**；现在每首仍要 76 次逐小节模型调用是**为了节奏**（TAB 数字已由模板给）。要让这些调用消失，得等节奏也改机器读（不属 TAB 范围）；若只把 prompt/schema 里的 `digit`/`fret`/`pitch` 去掉，输出 token 约 −20%，ND 从 ¥0.0938 → 约 ¥0.081/首。
 - 与真值对照（13 个"模型读错/弃读"的显示小节）：**A8 误报 0、A8b 误报 0**；A8 漏 m74，A8b 漏 m2/m36/m72，**两条规则合并覆盖全部 12 个"读错"小节**。剩下 1 个是 m71——模型返回 `unreadable: true`。**复测结论（2026-10-23 晚）**：把**同一张裁片**用同一条生产请求重发 2 次都正常读出 7 个音；把上沿 pad 从 2 格加到 3/4 格重发也都正常（6/6 次成功）——所以不是裁片切字，是**模型偶发的假弃读**（采样波动），裁片 pad 保持 2 格。这类 `unreadable` 应和 A8/A8b 报警一样进"盲读重读"候选。
 - 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过；含六兆年 X 检出）、`tests/score/locate/tab/test_glyph_svg.py`（资产解析/渲染/单套模板）、`tests/tools/test_check_glyphs.py`；重建资产用 `tools/build_glyph_assets.py`（需要运行时产物，不入库）。
-- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**。
+- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**；机器 TAB 读值（`reads=None`）**还没接进读取转换/装配**，CLI 仍走传 `reads` 的对账模式；可疑块列表 `TabFacts.suspects` 也还没驱动模型复核调用。
 
 ## 10. 已知问题清单
 

@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -40,7 +40,7 @@ class GlyphSample:
 
 @dataclass(frozen=True)
 class TabFacts:
-    """一次 run 的 TAB 字形事实：块、标签、A8 事实、库统计。"""
+    """一次 run 的 TAB 字形事实：块、标签、A8 事实、库统计、可疑块。"""
 
     blocks_by_measure: dict[int, list[dict]]
     labels_by_measure: dict[int, list[BlockValue | None]]
@@ -50,6 +50,8 @@ class TabFacts:
     classes: dict[str, int]
     removed: int
     abstained_blocks: int
+    # 机器读的可疑/失败块：模板 abstain、字形数与块不符。只有这些才需要 AI 复核。
+    suspects: list[dict] = field(default_factory=list)
 
 
 def _seed_digit(note) -> str | None:
@@ -64,15 +66,18 @@ def read_tab_facts(
     tasks: list[MeasureTask],
     systems: dict[tuple[int, int], System],
     images: dict[str, np.ndarray],
-    reads: list[MeasureRead],
+    reads: list[MeasureRead] | None = None,
 ) -> TabFacts:
-    """裁片数组 + 模型读数 → 每小节字形标签 / A8 事实。
+    """裁片数组（+ 可选的模型读数）→ 每小节 TAB 字形标签与事实。
+
+    **机器读（`reads=None`）**：只用仓库内 SVG 模板先验分类，不需要任何模型调用，
+    这是 TAB 的默认读法；模型 digit 只在可疑/失败复核时用。
+    **对账模式（传 `reads`）**：模型 digit 当弱种子入库，分类时排除该块自己的种子，
+    并产出 A8/A8b 事实（旧流程，保留给复核/回归）。
 
     `systems`：`{(page, system_id): System}`；`images`：`{callId: 灰度数组}`。
-    库按本次 run 自建（种子 = 模型 digit，数字和 X 都收），清理后分类；
-    分类时**排除该块自己的种子**（否则错种子会自证）。
     """
-    reads_by_index = {read.index: read for read in reads}
+    reads_by_index = {read.index: read for read in (reads or [])}
     library = GlyphLibrary()
     library.add_priors()
     blocks_by_measure: dict[int, list[dict]] = {}
@@ -123,10 +128,7 @@ def read_tab_facts(
 
         for measure_index, items in per_measure_blocks.items():
             read = reads_by_index.get(measure_index)
-            if read is None or read.unreadable or not read.beats:
-                continue
-            notes = [note for beat in read.beats for note in beat.notes]
-            if not notes:
+            if reads is not None and (read is None or read.unreadable or not read.beats):
                 continue
             block_dicts = [{"string": int(block.string), "tied": bool(block.tied)} for _index, block in items]
             blocks_by_measure[measure_index] = [
@@ -136,6 +138,9 @@ def read_tab_facts(
             glyphs_by_measure[measure_index] = [
                 [normalize(mask) for mask in masks_by_block.get(index, [])] for index, _block in items
             ]
+            if read is None:
+                continue
+            notes = [note for beat in read.beats for note in beat.notes]
             # 种子：模型 digit 与块字形数一致时，逐字形打弱标签（数字或 X）。
             for block_pos, note_pos in pair_blocks_to_notes(notes, block_dicts):
                 block_index, block = items[block_pos]
@@ -155,12 +160,15 @@ def read_tab_facts(
                     )
                     tags_by_block[(measure_index, block_index)].append(tag)
 
-    removed = library.clean()
+    # 机器读只用仓库里审计过的模板，不做 medoid 清理（清理会把 3 个先验变体删到 <3，
+    # 让整类 abstain）；清理只用于模型弱种子参与的旧对账模式。
+    removed = library.clean() if reads is not None else 0
     tag_indices: dict[str, list[int]] = defaultdict(list)
     for index, (_mask, _label, origin) in enumerate(library.samples):
         tag_indices[origin].append(index)
 
     labels_by_measure: dict[int, list[BlockValue | None]] = {}
+    suspects: list[dict] = []
     abstained = 0
     for measure_index, block_dicts in blocks_by_measure.items():
         labels: list[BlockValue | None] = []
@@ -174,16 +182,24 @@ def read_tab_facts(
             if not masks or len(masks) != _block_dict["glyphs"]:
                 labels.append(None)
                 abstained += 1
+                suspects.append({"measure": measure_index, "block": block_pos,
+                                 "string": _block_dict["string"], "reason": "glyph-count"})
                 continue
             value = library.classify_block(masks, exclude=exclude or None)
             if value is None:
                 abstained += 1
+                suspects.append({"measure": measure_index, "block": block_pos,
+                                 "string": _block_dict["string"], "reason": "abstain"})
             labels.append(value)
         labels_by_measure[measure_index] = labels
 
-    ordered_reads = [reads_by_index[index] for index in blocks_by_measure]
-    facts = build_glyph_facts(ordered_reads, blocks_by_measure, labels_by_measure)
-    counts = build_count_facts(ordered_reads, blocks_by_measure)
+    if reads is None:
+        facts: list[GlyphFact] = []
+        counts: list[DigitCountFact] = []
+    else:
+        ordered_reads = [reads_by_index[index] for index in blocks_by_measure]
+        facts = build_glyph_facts(ordered_reads, blocks_by_measure, labels_by_measure)
+        counts = build_count_facts(ordered_reads, blocks_by_measure)
     return TabFacts(
         blocks_by_measure=blocks_by_measure,
         labels_by_measure=labels_by_measure,
@@ -193,4 +209,5 @@ def read_tab_facts(
         classes=library.counts(),
         removed=removed,
         abstained_blocks=abstained,
+        suspects=suspects,
     )
