@@ -26,7 +26,7 @@
     1244.0
    ],
    "headerX0": 236.0,
-   "headerX1": 336.0,
+   "headerX1": 570,
    "measureBoxes": [
     {
      "index": 1,
@@ -94,7 +94,7 @@
     1974.0
    ],
    "headerX0": 236.0,
-   "headerX1": 336.0,
+   "headerX1": 475,
    "measureBoxes": [
     {
      "index": 4,
@@ -165,7 +165,7 @@
     2704.0
    ],
    "headerX0": 236.0,
-   "headerX1": 336.0,
+   "headerX1": 475,
    "measureBoxes": [
     {
      "index": 7,
@@ -235,7 +235,7 @@
     3506.0
    ],
    "headerX0": 236.0,
-   "headerX1": 336.0,
+   "headerX1": 475,
    "measureBoxes": [
     {
      "index": 10,
@@ -302,7 +302,7 @@
     4210.0
    ],
    "headerX0": 236.0,
-   "headerX1": 336.0,
+   "headerX1": 475,
    "measureBoxes": [
     {
      "index": 13,
@@ -933,5 +933,6 @@
     "flags": 1
    }
   ]
- }
+ },
+ "headerNote": "headerX1 覆盖谱号+调号(+首系统拍号)：sys1 到 x=420（含 4/4），其余到 x=325；原值 186 只到谱号右界"
 }
