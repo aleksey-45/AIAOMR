@@ -239,6 +239,29 @@ def test_value_of_digits_handles_two_digits_and_mute() -> None:
     assert value_of_digits(("1", MUTE_LABEL)) is None
 
 
+def test_muted_x_goes_through_the_same_vote_as_digits() -> None:
+    """闷音 X 和数字走同一条链：进库、kNN 投票、abstain；只是 value 不是品数。"""
+    library = GlyphLibrary()
+    _digit_samples(library, "356")
+    for variant in range(3):
+        image = _blank()
+        bbox = _draw(image, "X", 120 + 3 * variant, 200, scale=1.15 + 0.02 * variant)
+        glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+        library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin=f"x#{variant}")
+
+    fresh = _blank()
+    bbox = _draw(fresh, "X", 150, 220)
+    glyphs = glyphs_of(fresh, [_block(bbox)], SPACING, [])
+    block = library.classify_block([normalize(glyphs[0].mask)])
+
+    assert block is not None
+    assert block.labels == (MUTE_LABEL,)
+    assert block.mute is True
+    # 分类链与数字一致（能分出来、有分数），但计算音高时它不是品数
+    assert block.value is None
+    assert block.score > 0.8
+
+
 def test_mute_label_is_a_reserved_class() -> None:
     """闷音 X 先留口子：库能收 X 样本、能分类出来，但不算品数（value 为 None）。"""
     library = GlyphLibrary()

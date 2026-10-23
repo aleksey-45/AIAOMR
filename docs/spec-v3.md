@@ -250,7 +250,7 @@ AIAOMR/
 | R-11 | TAB 数字块确定后**必须**检测数字周围的斜线（滑入/滑出）：角度 20°–75°、长度 ≥0.5×弦距、到数字的横向间隙 ≤1.2×弦距；斜线主体落在数字块内部时是数字笔画、不算滑音。判据在 `score/locate/tab/slides.py` |
 | R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
 | R-13 | **临时记号字形**（升/降/还原号）在符头左侧窗口里找（窗口口径 = SP-05：符头外接框左边缘向左 0.2–1.3 格、y±0.75 格），用模板扫描/形状分类输出 `kind ∈ {sharp, flat, natural, unknown}` + 模板分 + 外接框；形状认不准必须给 `unknown`，**禁止**猜类别；**禁止**依赖外部字体文件与绝对像素偏移。定位层只输出字形类别，不输出音高/调号语义。判据在 `score/locate/staff/accidentals.py` |
-| R-14 | **TAB 数字字形分类**（自举投票）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后进**自举字形库**（kNN k=5、每类 ≥3 样本、accept score 0.80 / margin 0.02、类 medoid 清理 0.55）。种子 = 当前 run 的模型 `digit` 弱标签（每首/每次 run 自建，**禁止**跨曲混样本），**禁止**依赖外部字体文件。标签为 `0`–`9`，另**保留 `X`**（闷音/哑音字形：可以分类出来，但**不是品数**，留给后续规则）；认不准必须 abstain，**禁止**猜。判据在 `score/locate/tab/glyphs.py` |
+| R-14 | **TAB 数字字形分类**（自举投票）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后进**自举字形库**（kNN k=5、每类 ≥3 样本、accept score 0.80 / margin 0.02、类 medoid 清理 0.55）。种子 = 当前 run 的模型 `digit` 弱标签（每首/每次 run 自建，**禁止**跨曲混样本），**禁止**依赖外部字体文件。标签为 `0`–`9`，另含 `X`（闷音/哑音字形）：X 与数字**同一条分类链**（同样入库、投票、abstain，A8 按标签相等对账；种子也可以来自模型 digit 的 `"X"`），只是计算音高时 X **不是品数**；认不准必须 abstain，**禁止**猜。判据在 `score/locate/tab/glyphs.py` |
 
 **禁止**：输出任何音高、时值、谱号、调号等语义结论。
 
@@ -800,7 +800,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 字形归一化 | 等比 letterbox 到 16×24 画布、高斯 σ=0.8、余弦相似度 | `score/locate/tab/glyphs.py::_CANVAS_WIDTH`/`_CANVAS_HEIGHT`/`_BLUR_SIGMA`（R-14） |
 | 字形库投票 | kNN k=5（类内 top-k 相似度均值）、每类 ≥3 样本、accept score 0.80、accept margin 0.02；不足 → abstain | `score/locate/tab/glyphs.py::_KNN_K`/`_MIN_SAMPLES_PER_CLASS`/`_ACCEPT_SCORE`/`_ACCEPT_MARGIN`（R-14） |
 | 字形库清理 | 类 medoid 相似度 <0.55 的样本删除，最多 3 轮；类样本 ≤3 不动 | `score/locate/tab/glyphs.py::_CLEAN_MEDOID_SIMILARITY`/`_CLEAN_ROUNDS`（R-14） |
-| 字形标签集 | `0`–`9`；另保留 `X`（闷音/哑音字形，不是品数） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
+| 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 不是品数（不参与音高） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
 | 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP`（RD-12） |
 | TAB 数字墨迹包含 | 干净单字形当模板；模板墨迹被覆盖 ≥0.90 即认数字（多余墨迹不扣分）；尺寸上限 3.0×2.2 格、面积 0.80 格²；同域多数字 NMS 0.5 格 | `score/locate/tab/digits.py::_TEMPLATE_*` |

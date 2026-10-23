@@ -178,6 +178,26 @@ def test_plain_digit_is_not_tied() -> None:
     assert blocks[0].tied is False
 
 
+def test_muted_x_is_a_normal_glyph_block() -> None:
+    """闷音写作 X：它和数字一样是一个普通字形块（glyphs=1、不是括号、定得到弦号）。"""
+    image = _page([])
+    row = int(round(_line_rows()[1]))
+    center = 200
+    half_w = int(round(0.25 * SPACING))
+    half_h = int(round(0.30 * SPACING))
+    # 弦线在 X 处断开，再画两条交叉线
+    image[max(0, row - 1) : row + LINE_THICKNESS + 1, center - half_w - 3 : center + half_w + 3] = 255
+    cv2.line(image, (center - half_w, row - half_h), (center + half_w, row + half_h), 0, 3)
+    cv2.line(image, (center - half_w, row + half_h), (center + half_w, row - half_h), 0, 3)
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].glyphs == 1
+    assert blocks[0].tied is False
+    assert blocks[0].string == 3
+
+
 def test_fewer_than_two_tab_lines_returns_nothing() -> None:
     """弦线位置不够（少于两条）时无法定 TAB 带，返回空列表。"""
     image = _page([(100, 1)])
