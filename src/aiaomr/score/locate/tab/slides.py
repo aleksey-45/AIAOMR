@@ -20,7 +20,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .digits import DigitBlock, _ink
+from .digits import DigitBlock, ink_mask
 
 # 斜线角度范围（度）：太小是弦线，太大是小节线/符干。
 _SLIDE_MIN_ANGLE_DEG = 20.0
@@ -87,7 +87,7 @@ def detect_slides(
         return []
 
     # 只做一次 Hough 变换：斜线可能和数字/弦线相交，连通域会被连成一片，Hough 不受影响。
-    ink = _ink(image)[band_top:band_bottom, start_col:].astype(np.uint8) * 255
+    ink = ink_mask(image)[band_top:band_bottom, start_col:].astype(np.uint8) * 255
     min_length = max(6, int(round(_SLIDE_MIN_LENGTH_DEG * spacing)))
     max_gap = max(2, int(round(0.20 * spacing)))
     segments = cv2.HoughLinesP(

@@ -73,11 +73,12 @@ class DigitBlock:
     tied: bool = False
 
 
-def _ink(image: np.ndarray) -> np.ndarray:
+def ink_mask(image: np.ndarray) -> np.ndarray:
     """裁片自己的二值化：阈值取 (最小 + 最大) / 2，不依赖定位层的页面分位数。
 
     裁片是单个系统的一小块，页面级的百分位阈值在这里没有意义；裁片里一定同时
-    有纸色和墨色，所以中点切分是自足的。
+    有纸色和墨色，所以中点切分是自足的。字形切分（glyphs.py）也用这一份掩码，
+    保证两条链对"什么是墨迹"的判断一致。
     """
     low, high = float(image.min()), float(image.max())
     if high - low < _MIN_GRAY_SPAN:
@@ -275,7 +276,7 @@ def scan_digits(
         return []
 
     # 2) 带内连通域扫描。整个过程中不改动任何墨迹：没有掩码、没有擦线。
-    ink = _ink(image)
+    ink = ink_mask(image)
     region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
     count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
     candidates = _candidates(stats, _labels, count, band_top, start_col, line_rows, spacing)
