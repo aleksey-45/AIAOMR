@@ -210,14 +210,18 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 - 剩余 5 个硬骨头：b2（最左数字贴小节线被裁切，6 读成 3）、b36（相邻 5/7 顺序读反）、b72（跨小节括号连音 `(3)` 丢掉又末尾多读）、b74（`(6)` 重读仍漏一个 6）、b76（6 个数字只读出 3–4 个，模型成片漏读）。
 - 未验证：预算闸没有在真实超支区间被压到（只验证了分母函数值）；重读覆盖只在离线 `measures` 目录，没回灌 CLI/verify/assemble/write；自检抓不到"音数对、内容错"（3/13）。
 
-## 9.4 字形自举库与 A8/A8b（2026-10-23 晚，零模型调用）
+## 9.4 字形模板与 A8/A8b（2026-10-23 晚，零模型调用）
 
-- 模块：`score/locate/tab/glyphs.py`（切分/归一化/自举库）、`score/tab/read.py`（中间流程：裁片+读数→字形标签/A8 事实）、`score/verify/digit_check.py`（A8 标签对账、A8b 漏读对账）。
-- 阈值（spec §5.2 已登记）：画布 16×24、σ=0.8、kNN k=5、每类 ≥3、accept score 0.80/margin 0.02、medoid 清理 0.55；标签 `0`–`9` + 闷音 `X`（X 与数字同一条链，只是不是品数；五线谱闷音符头暂不处理）。
-- 真实 ND-v2 实测（`tools/review/check_glyphs.py`）：329 个字形样本、8 类；LOO raw **0.918**、按产品阈值 strict **0.903**；A8 报 24 条、A8b 报 9 条。
+- 模块：`score/locate/tab/glyph_svg.py`（仓库内 SVG 字形资产→模板，不用 TTF/系统字体）、`score/locate/tab/glyphs.py`（切分/归一化/自举库/模板先验）、`score/tab/read.py`（中间流程：裁片+读数→字形标签/A8 事实）、`score/verify/digit_check.py`（A8 标签对账、A8b 漏读对账）。
+- 字形资产（`assets/glyphs/`，spec §5.2 已登记）：标签来自**真值逐位对齐**的干净字形（ND-v2 + 六兆年，1166 个），不是模型 digit；`0`–`9`、`X`、括号都有 SVG；X 取自六兆年 m12/m45 的真实闷音字形，括号 32 个来自真实 tied 块（左右按重心分）。`assets/glyphs/kletka/` 是另一种刻印字体（Клетка，3/5/6）的独立一套；缺类用 GP 套兜底。
+- 分类参数（spec §5.2）：画布 16×24、σ=0.8、kNN k=5、每类 ≥3、accept score 0.80/margin 0.02、medoid 清理 0.55；标签 `0`–`9` + 闷音 `X`（X 与数字同一条链，只是不是品数；五线谱闷音符头暂不处理）。`add_priors()` 给每类加 3 个笔画粗细变体（阈值 0.30/0.50/0.70），X 这类原本没有样本的类才能达到"每类 ≥3"并参与投票。
+- 真实数据实测（`tools/review/check_glyphs.py`）：
+  - ND-v2：329 个字形样本；LOO raw **0.918**、strict **0.903**；A8 24 条、A8b 9 条；对真值 **A8/A8b 误报 0**，合并覆盖全部 12 个"读错"小节（m71 是模型假弃读，见下）。
+  - 六兆年：860 个字形样本；LOO strict **0.997** / raw **0.995**；A8 抓到 **m12/m45 的 `7` vs `X`**（真实闷音被模型读成 7）、m45 `5` vs `7`、m133 `9` vs `5`。这是"分发 SVG 模板"路线的关键验证：同一刻印字体的模板跨曲直接可用（六兆年用 ND 模板匹配 99.5%）。
+  - Клетка：字体不同，GP 模板冲突 99 个；单独 `kletka/` 套 + 回退自举。
 - 与真值对照（13 个"模型读错/弃读"的显示小节）：**A8 误报 0、A8b 误报 0**；A8 漏 m74，A8b 漏 m2/m36/m72，**两条规则合并覆盖全部 12 个"读错"小节**。剩下 1 个是 m71——模型返回 `unreadable: true`。**复测结论（2026-10-23 晚）**：把**同一张裁片**用同一条生产请求重发 2 次都正常读出 7 个音；把上沿 pad 从 2 格加到 3/4 格重发也都正常（6/6 次成功）——所以不是裁片切字，是**模型偶发的假弃读**（采样波动），裁片 pad 保持 2 格。这类 `unreadable` 应和 A8/A8b 报警一样进"盲读重读"候选。
-- 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过）、`tests/tools/test_check_glyphs.py`；工具 `tools/review/check_glyphs.py` 输出 LOO/混淆/低置信样本/精确率召回，可选每类样本拼图。
-- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**（spec 的复读规则未实现）。
+- 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过；含六兆年 X 检出）、`tests/score/locate/tab/test_glyph_svg.py`（资产解析/渲染/两套字体）、`tests/tools/test_check_glyphs.py`；重建资产用 `tools/build_glyph_assets.py`（需要运行时产物，不入库）。
+- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**；`read_tab_facts` 默认用 GP 模板，**按 run 自动选 GP/Клетка 字体还没做**。
 
 ## 10. 已知问题清单
 
