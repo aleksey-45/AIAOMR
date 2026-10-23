@@ -217,7 +217,14 @@ class GP5Writer:
             if temporary.exists():
                 temporary.unlink()
 
-        problems = self.verify(ir, target)
+        try:
+            problems = self.verify(ir, target)
+        except Exception as exc:  # PyGuitarPro 解析异常也要变成可报告的 WriterError
+            raise WriterError(
+                ErrorCode.E_BUILD_ROUNDTRIP,
+                "写出的文件无法重新解析",
+                [str(exc)[:200]],
+            ) from exc
         if problems:
             raise WriterError(ErrorCode.E_BUILD_ROUNDTRIP, "写出的文件与 IR 不一致", problems)
         return Report(
