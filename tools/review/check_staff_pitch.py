@@ -42,6 +42,8 @@ GATE_NOTE_RECALL = 0.95
 # 任务原始口径是"盒子全对 ≥ 12/17"；换样本后盒数会变，按同一比例判定，分母 = 样本盒数。
 GATE_BOX_EXACT_SOURCE = "12/17"
 GATE_BOX_EXACT_RATE = 12 / 17
+# 临时记号识别的四个类别（evidence 字符串按子串归类，见 `_accidental_kind`）。
+_KINDS = ("sharp", "flat", "natural", "unknown")
 
 DEFAULT_JSON = ROOT / "out" / "review" / "check_staff_pitch.json"
 DEFAULT_IMAGE_DIR = ROOT / "out" / "review"
@@ -67,17 +69,38 @@ def _attr(obj: object, name: str, default: object = None) -> object:
 
 
 def _reason(note: object) -> str:
-    """abstain 原因：SP-08 要求 abstain 必须带原因。兼容 reason / abstain / evidence 三种写法。"""
-    for name in ("reason", "abstain", "evidence"):
+    """判读证据 / abstain 原因（SP-08）：优先 `StaffNote.evidence`，兼容 reason / abstain 写法。
+
+    识别成功时通常是 `grid_ok`；临时记号识别后可能出现 `accidental_sharp` /
+    `accidental_flat` / `accidental_natural`；判不准仍是 `accidental_unrecognized` 等。
+    """
+    for name in ("evidence", "reason", "abstain"):
         value = _attr(note, name)
         if value is None or value == "":
             continue
         if isinstance(value, dict):
-            for key in ("abstain", "reason", "code"):
+            for key in ("evidence", "abstain", "reason", "code"):
                 if value.get(key):
                     return str(value[key])
             return json.dumps(value, ensure_ascii=False, sort_keys=True)
         return str(value)
+    return "unknown"
+
+
+def _accidental_kind(evidence: str | None) -> str | None:
+    """从 evidence 字符串里认临时记号类别：sharp / flat / natural / unknown；非临时记号返回 None。
+
+    不写死完整字段名：accidental-author 的实现可能叫 `accidental_flat`、
+    `accidental_flat_applied` 之类，按子串归类，字段名最终以他的报告为准。
+    """
+    if not evidence:
+        return None
+    text = str(evidence).lower()
+    if "accidental" not in text and "natural" not in text and "sharp" not in text and "flat" not in text:
+        return None
+    for kind in ("sharp", "flat", "natural"):
+        if kind in text:
+            return kind
     return "unknown"
 
 
@@ -128,12 +151,15 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
     totals = {
         "expectedNotes": 0,
         "actualNotes": 0,
+        "noteCandidates": 0,
         "matchedNotes": 0,
         "boxes": 0,
         "boxExact": 0,
         "restBoxes": 0,
         "restBoxesClean": 0,
         "abstains": Counter(),
+        "evidence": Counter(),
+        "accidentalKinds": Counter(),
         "unexpectedBoxes": [],
         "missingBoxes": [],
         "errors": [],
@@ -164,8 +190,9 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
             actual_by_box[box] = sorted(pitches)
             for note in _attr(pitch_set, "notes", None) or []:
                 pitch = _note_pitch(note)
+                evidence = _reason(note)
                 if pitch is None:
-                    abstains[_reason(note)] += 1
+                    abstains[evidence] += 1
                 x, y = _point(note)
                 notes_out.append({
                     "measure": box,
@@ -173,13 +200,17 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
                     "y": round(y, 1),
                     "pitch": pitch,
                     "step": _attr(note, "step"),
-                    "abstain": _reason(note) if pitch is None else None,
+                    "evidence": evidence,
+                    "abstain": evidence if pitch is None else None,
                 })
 
         boxes: list[dict] = []
         for index, expected in expected_by_box.items():
             actual = actual_by_box.get(index, [])
             matched, false_positives, missed = _match(expected, actual)
+            box_evidence = Counter(
+                note["evidence"] for note in notes_out if note["measure"] == index
+            )
             boxes.append({
                 "box": index,
                 "truthMeasures": list(next(m for m in case.measures if m.index == index).truth_measures),
@@ -191,6 +222,7 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
                 "missed": missed,
                 "exact": Counter(expected) == Counter(actual),
                 "isRestBox": len(expected) == 0,
+                "evidence": dict(sorted(box_evidence.items())),
             })
         unexpected = sorted(set(actual_by_box) - set(expected_by_box))
         missing = sorted(set(expected_by_box) - set(actual_by_box))
@@ -215,6 +247,12 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
         system_expected = sum(len(box["expected"]) for box in boxes)
         system_actual = sum(len(box["actual"]) for box in boxes)
         system_matched = sum(box["matched"] for box in boxes)
+        system_evidence = Counter(note["evidence"] for note in notes_out)
+        system_kinds = Counter()
+        for note in notes_out:
+            kind = _accidental_kind(note["evidence"])
+            if kind is not None:
+                system_kinds[kind] += 1
         system_report = {
             "name": case.name,
             "expectedNotes": system_expected,
@@ -225,6 +263,8 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
             "restBoxes": sum(1 for box in boxes if box["isRestBox"]),
             "restBoxesClean": sum(1 for box in boxes if box["isRestBox"] and not box["actual"]),
             "abstains": dict(sorted(abstains.items())),
+            "evidence": dict(sorted(system_evidence.items())),
+            "accidentalKinds": {kind: int(system_kinds[kind]) for kind in _KINDS},
             "unexpectedBoxes": unexpected,
             "missingBoxes": missing,
             "detail": boxes,
@@ -235,12 +275,16 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
 
         totals["expectedNotes"] += system_expected
         totals["actualNotes"] += system_actual
+        totals["noteCandidates"] += len(notes_out)
         totals["matchedNotes"] += system_matched
         totals["boxes"] += len(boxes)
         totals["boxExact"] += system_report["boxExact"]
         totals["restBoxes"] += system_report["restBoxes"]
         totals["restBoxesClean"] += system_report["restBoxesClean"]
         totals["abstains"].update(abstains)
+        totals["evidence"].update(system_evidence)
+        for kind in _KINDS:
+            totals["accidentalKinds"][kind] += system_kinds[kind]
         totals["unexpectedBoxes"].extend(unexpected)
         totals["missingBoxes"].extend(missing)
 
@@ -272,12 +316,20 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
             "required": totals["restBoxes"],
             "pass": totals["restBoxesClean"] == totals["restBoxes"],
         },
+        # 任务 5（临时记号识别）的验收门：识别补上后应当 0 abstain；仍用旧实现时这条会红。
+        "abstainFree": {
+            "value": sum(totals["abstains"].values()),
+            "denominator": totals["noteCandidates"],
+            "required": 0,
+            "pass": sum(totals["abstains"].values()) == 0,
+        },
     }
     return {
         "systems": systems,
         "overall": {
             "expectedNotes": expected,
             "actualNotes": totals["actualNotes"],
+            "noteCandidates": totals["noteCandidates"],
             "matchedNotes": matched,
             "missedNotes": expected - matched,
             "falsePositives": totals["actualNotes"] - matched,
@@ -289,6 +341,8 @@ def evaluate_cases(cases: list, total_boxes: int | None = None) -> dict:
             "restBoxesClean": totals["restBoxesClean"],
             "abstains": dict(sorted(totals["abstains"].items())),
             "abstainTotal": sum(totals["abstains"].values()),
+            "evidence": dict(sorted(totals["evidence"].items())),
+            "accidentalKinds": {kind: int(totals["accidentalKinds"][kind]) for kind in _KINDS},
             "unexpectedBoxes": totals["unexpectedBoxes"],
             "missingBoxes": totals["missingBoxes"],
             "errors": totals["errors"],
@@ -343,12 +397,18 @@ def draw_overlay(case, result: dict, out_path: Path, font_size: int = 12) -> Pat
     for note in result.get("notes", []):
         x, y = float(note["x"]), float(note["y"])
         pitch = note["pitch"]
+        evidence = note.get("evidence")
+        kind = _accidental_kind(evidence)
         if pitch is None:
             color, text = YELLOW, f"abstain:{note.get('abstain') or 'unknown'}"
         else:
             candidates = remaining.get(int(note["measure"]), Counter())
             step = note.get("step")
             label = f"{step}/{pitch}" if step is not None else str(pitch)
+            if kind is not None:
+                # 识别出的临时记号加个 ASCII 短标记（#=升、b=降、n=还原），避免字体/编码问题。
+                mark = {"sharp": "#", "flat": "b", "natural": "n"}.get(kind, "?")
+                label = f"{label}[{mark}]"
             if candidates.get(pitch, 0) > 0:
                 candidates[pitch] -= 1
                 color, text = GREEN, label
@@ -379,26 +439,199 @@ def _ranges(numbers: list[int]) -> str:
     return ",".join(parts)
 
 
+def _evidence_short(evidence: str) -> str:
+    """把 evidence 字符串压短：`accidental_flat` → `flat`，其它原样。"""
+    text = str(evidence)
+    return text[len("accidental_"):] if text.startswith("accidental_") else text
+
+
+def _evidence_text(notes: list[dict]) -> str:
+    """逐盒表里的"证据"列：只列非 `grid_ok` 的音，格式 `step→pitch:evidence`。"""
+    parts = []
+    for note in notes:
+        evidence = note.get("evidence") or "unknown"
+        if evidence == "grid_ok":
+            continue
+        pitch = note.get("pitch")
+        pitch_text = "abstain" if pitch is None else str(pitch)
+        parts.append(f"{note.get('step')}→{pitch_text}:{_evidence_short(evidence)}")
+    return "; ".join(parts) if parts else "—"
+
+
+def _notes_map(report: dict) -> dict[int, list[dict]]:
+    """把报告里的逐音列表按盒号分组，并按 x 排序（用于改动前/改动后逐音对比）。"""
+    grouped: dict[int, list[dict]] = {}
+    for system in report.get("systems", []):
+        for note in system.get("notes", []):
+            grouped.setdefault(int(note["measure"]), []).append(note)
+    for notes in grouped.values():
+        notes.sort(key=lambda note: note.get("x", 0.0))
+    return grouped
+
+
+def compare_reports(before: dict, after: dict) -> dict:
+    """改动前/改动后对比（同一命令、同一真值）。
+
+    逐盒口径：期望音高来自 manifest 没变，比"判出音高多重集 + 命中数 + 是否全对"；
+    逐音口径：按盒分组、按 x 配对，比发声音高（None = abstain），用来确认"除目标音外其它音不变"。
+    """
+    before_overall = before.get("overall", {})
+    after_overall = after.get("overall", {})
+
+    def _metric(overall: dict) -> dict:
+        return {
+            "noteRecall": overall.get("noteRecall"),
+            "matchedNotes": overall.get("matchedNotes"),
+            "expectedNotes": overall.get("expectedNotes"),
+            "noteCandidates": overall.get("noteCandidates"),
+            "boxExact": overall.get("boxExact"),
+            "boxes": overall.get("boxes"),
+            "abstainTotal": overall.get("abstainTotal"),
+            "falsePositives": overall.get("falsePositives"),
+            "missedNotes": overall.get("missedNotes"),
+        }
+
+    box_names: dict[int, str] = {}
+    before_boxes: dict[int, dict] = {}
+    for system in before.get("systems", []):
+        for box in system.get("detail", []):
+            before_boxes[box["box"]] = box
+    after_boxes: dict[int, dict] = {}
+    for system in after.get("systems", []):
+        for box in system.get("detail", []):
+            after_boxes[box["box"]] = box
+            box_names[box["box"]] = system["name"]
+
+    box_changes = []
+    for box_index in sorted(after_boxes):
+        old = before_boxes.get(box_index)
+        new = after_boxes[box_index]
+        if old is None:
+            box_changes.append({"box": box_index, "change": "基线里没有这个盒"})
+            continue
+        if old["actual"] != new["actual"]:
+            box_changes.append({
+                "system": box_names[box_index],
+                "box": box_index,
+                "before": {"actual": old["actual"], "matched": old["matched"], "exact": old["exact"]},
+                "after": {"actual": new["actual"], "matched": new["matched"], "exact": new["exact"]},
+            })
+
+    before_notes = _notes_map(before)
+    after_notes = _notes_map(after)
+    note_changes = []
+    unchanged_notes = 0
+    total_notes = 0
+    for box_index in sorted(set(before_notes) | set(after_notes)):
+        old_list = before_notes.get(box_index, [])
+        new_list = after_notes.get(box_index, [])
+        total_notes += len(new_list)
+        if len(old_list) != len(new_list):
+            note_changes.append({
+                "system": box_names.get(box_index, "?"),
+                "box": box_index,
+                "change": f"条数 {len(old_list)} → {len(new_list)}",
+            })
+            continue
+        for old, new in zip(old_list, new_list):
+            if old.get("pitch") == new.get("pitch"):
+                unchanged_notes += 1
+            else:
+                note_changes.append({
+                    "system": box_names.get(box_index, "?"),
+                    "box": box_index,
+                    "x": new.get("x"),
+                    "before": old.get("pitch"),
+                    "after": new.get("pitch"),
+                    "evidence": new.get("evidence"),
+                })
+
+    return {
+        "before": _metric(before_overall),
+        "after": _metric(after_overall),
+        "boxChanges": box_changes,
+        "noteChanges": note_changes,
+        "unchangedNotes": unchanged_notes,
+        "totalNotes": total_notes,
+    }
+
+
+def _print_baseline_diff(diff: dict) -> None:
+    before, after = diff["before"], diff["after"]
+
+    def pair(key: str) -> str:
+        return f"{before.get(key)} → {after.get(key)}"
+
+    print("\n== 与基线对比（改动前 → 改动后）==")
+    print(f"召回 {pair('matchedNotes')}/{after.get('expectedNotes')}"
+          f"（{before.get('noteRecall')} → {after.get('noteRecall')}）；"
+          f"盒子全对 {pair('boxExact')}/{after.get('boxes')}；"
+          f"abstain {pair('abstainTotal')}；误检 {pair('falsePositives')}")
+    print(f"逐盒变化 {len(diff['boxChanges'])} 处：")
+    for change in diff["boxChanges"]:
+        if "change" in change:
+            print(f"  {change.get('system', '?')} 盒{change['box']}：{change['change']}")
+            continue
+        old, new = change["before"], change["after"]
+        print(
+            f"  {change['system']} 盒{change['box']}：A {old['actual']} → {new['actual']}"
+            f"（命中 {old['matched']} → {new['matched']}，"
+            f"{'全对' if old['exact'] else '不一致'} → {'全对' if new['exact'] else '不一致'}）"
+        )
+    print(f"逐音：{diff['unchangedNotes']}/{diff['totalNotes']} 个音的 (盒, x, 发声音高) 与基线完全一致；"
+          f"变化 {len(diff['noteChanges'])} 处：")
+    for change in diff["noteChanges"]:
+        if "change" in change:
+            print(f"  {change.get('system', '?')} 盒{change['box']}：{change['change']}")
+            continue
+        print(
+            f"  {change['system']} 盒{change['box']} x={change['x']}："
+            f"{change['before']} → {change['after']}（evidence={change['evidence']}）"
+        )
+
+
 def _print_table(report: dict) -> None:
-    header = f"{'系统':<16} {'盒':>3} {'真值小节':<10} {'期望音高':<30} {'判出音高':<30} {'命中':>7} 状态"
+    header = (
+        f"{'系统':<16} {'盒':>3} {'真值小节':<10} {'期望音高':<30} "
+        f"{'判出音高':<30} {'命中':>7} {'证据（非 grid_ok 的音）':<34} 状态"
+    )
     print(header)
     print("-" * len(header))
     for system in report["systems"]:
         if system.get("error"):
             print(f"{system['name']:<16} 调用失败：{system['error']}")
             continue
+        notes_by_box: dict[int, list[dict]] = {}
+        for note in system.get("notes", []):
+            notes_by_box.setdefault(int(note["measure"]), []).append(note)
         for box in system["detail"]:
             truth = _ranges(box["truthMeasures"])
             expected = ",".join(str(pitch) for pitch in box["expected"]) or "-"
             actual = ",".join(str(pitch) for pitch in box["actual"]) or "-"
             matched = f"{box['matched']}/{len(box['expected'])}"
+            evidence = _evidence_text(notes_by_box.get(box["box"], []))
             if box["isRestBox"]:
                 status = "OK(纯休止)" if not box["actual"] else f"多检 {box['falsePositives']} 个音"
             elif box["exact"]:
                 status = "OK"
             else:
                 status = f"漏 {box['missed']} 多 {box['falsePositives']}"
-            print(f"{system['name']:<16} {box['box']:>3} {truth:<10} {expected:<30} {actual:<30} {matched:>7} {status}")
+            print(
+                f"{system['name']:<16} {box['box']:>3} {truth:<10} {expected:<30} "
+                f"{actual:<30} {matched:>7} {evidence:<34} {status}"
+            )
+
+
+def _print_notes(report: dict) -> None:
+    """逐音明细（--notes）：核对 evidence / step / pitch 用。"""
+    print("\n== 逐音明细 ==")
+    print(f"{'系统':<16} {'盒':>3} {'x':>8} {'y':>7} {'step':>4} {'pitch':>5}  evidence")
+    for system in report["systems"]:
+        for note in system.get("notes", []):
+            print(
+                f"{system['name']:<16} {note['measure']:>3} {note['x']:>8.1f} {note['y']:>7.1f} "
+                f"{str(note.get('step')):>4} {str(note.get('pitch')):>5}  {note.get('evidence')}"
+            )
 
 
 def _print_summary(report: dict) -> None:
@@ -421,11 +654,23 @@ def _print_summary(report: dict) -> None:
           f"（要求 0/{rest['denominator']}，{'通过' if rest['pass'] else '未通过'}）")
     print(f"误检音符（不在期望里）：{overall['falsePositives']} 个；漏检音符：{overall['missedNotes']} 个")
     abstains = overall["abstains"]
+    abstain_gate = gates["abstainFree"]
     if abstains:
         parts = ", ".join(f"{reason} {count}" for reason, count in abstains.items())
-        print(f"abstain 共 {overall['abstainTotal']} 个（按原因）：{parts}")
+        print(f"abstain 共 {overall['abstainTotal']} 个（按原因）：{parts}"
+              f"（要求 0，{'通过' if abstain_gate['pass'] else '未通过'}）")
     else:
-        print("abstain 共 0 个")
+        print("abstain 共 0 个（要求 0，通过）")
+
+    print(f"\n== 识别结果统计（按 evidence，分母 = {overall['noteCandidates']} 个检出的音符）==")
+    for reason, count in overall["evidence"].items():
+        print(f"  {reason:<28} {count}/{overall['noteCandidates']}")
+    kinds = overall["accidentalKinds"]
+    candidates = overall["noteCandidates"]
+    print(f"  临时记号类别：sharp {kinds['sharp']} / flat {kinds['flat']} / "
+          f"natural {kinds['natural']} / unknown {kinds['unknown']}"
+          f"（分母 = {candidates} 个检出音符）")
+
     if overall["unexpectedBoxes"]:
         print(f"read_system 多出的盒号：{overall['unexpectedBoxes']}")
     if overall["missingBoxes"]:
@@ -444,6 +689,9 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"把完整报告写到该路径（不带值时写 {DEFAULT_JSON}）")
     parser.add_argument("--no-image", action="store_true", help="不画叠加图")
     parser.add_argument("--image-dir", default=str(DEFAULT_IMAGE_DIR), help="叠加图输出目录")
+    parser.add_argument("--notes", action="store_true", help="额外打印逐音明细（x/y/step/pitch/evidence）")
+    parser.add_argument("--baseline", default=None,
+                        help="改动前的报告 JSON（如 out/review/baseline_pre_accidental.json）；给了就打印逐盒/逐音 diff")
     args = parser.parse_args(argv)
 
     from tests.fixtures.staff import load_cases  # noqa: PLC0415
@@ -472,8 +720,20 @@ def main(argv: list[str] | None = None) -> int:
         print(f"样本文件缺失：{exc}", file=sys.stderr)
         return 2
 
+    if args.notes:
+        _print_notes(report)
     _print_table(report)
     _print_summary(report)
+
+    if args.baseline:
+        baseline_path = Path(args.baseline)
+        if not baseline_path.exists():
+            print(f"基线报告不存在：{baseline_path}", file=sys.stderr)
+            return 2
+        baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+        diff = compare_reports(baseline, report)
+        _print_baseline_diff(diff)
+        report["baselineDiff"] = diff
 
     if args.json:
         path = Path(args.json)

@@ -11,6 +11,9 @@
   `score/staff/read.py::read_system` 打分，锁住三条验收门——音符召回 ≥ 0.95（分母 = 真值
   音符数）、盒子全对按任务 2 的 12/17 比例（分母 = 样本盒数）、纯休止盒判出音高数 = 0。
   被测模块还没出现时 B 段整体 skip，不算失败。
+- 任务 5（临时记号识别）追加：51/51、15/15、0 误检、0 abstain，m13 的真降号音要判成
+  发声 30 且 evidence 是降号类别；识别统计（evidence 计数 / sharp-flat-natural-unknown）
+  必须自洽。这几条在临时记号实现落地前是红的（先红后绿）。
 
 可选真值导出：设环境变量 `AIAOMR_STAFF_TRUTH` 指向 `tools/dump.mjs` 导出的 JSON
 （`out/` 不入库），A 段会额外锁一条"manifest 的 pitches == 真值逐小节重算"；没设时该条 skip。
@@ -240,6 +243,68 @@ def test_abstains_carry_reason(report: dict) -> None:
     assert len(notes) == report["overall"]["abstainTotal"]
     reasons = [note.get("abstain") for note in notes]
     assert all(reason and reason != "unknown" for reason in reasons), reasons
+
+
+# ---- 任务 5：临时记号识别后的验收门（0 abstain / 全对 / m13 判成 30） ----
+
+
+@REQUIRES_READER
+def test_accidental_support_gives_full_recall(report: dict) -> None:
+    """临时记号识别补上之后：51/51、15/15、0 误检、0 abstain（分母都从 fixtures 数）。"""
+    overall = report["overall"]
+
+    assert overall["expectedNotes"] > 0
+    assert overall["abstainTotal"] == 0, f"仍有 {overall['abstainTotal']} 个 abstain：{overall['abstains']}"
+    assert overall["falsePositives"] == 0, f"有 {overall['falsePositives']} 个误检音"
+    assert overall["matchedNotes"] == overall["expectedNotes"], (
+        f"召回 {overall['matchedNotes']}/{overall['expectedNotes']}"
+    )
+    assert overall["boxExact"] == overall["boxes"], (
+        f"盒子全对 {overall['boxExact']}/{overall['boxes']}"
+    )
+    assert report["gates"]["abstainFree"]["pass"] is True
+
+
+@REQUIRES_READER
+def test_accidental_note_resolved(report: dict) -> None:
+    """m13 的真降号音（书写 G♭2 → 发声 30）要判出来，且 evidence 是降号类别。
+
+    盒号不写死：从 manifest 找 `truthMeasures == (13,)` 的那个盒。
+    """
+    case = next(case for case in _cases() if any(m.truth_measures == (13,) for m in case.measures))
+    measure = next(m for m in case.measures if m.truth_measures == (13,))
+    box = next(
+        box for system in report["systems"] for box in system["detail"] if box["box"] == measure.index
+    )
+
+    assert 30 in measure.pitches, "manifest 里 m13 的期望音高应当包含 30"
+    assert 30 in box["actual"], f"m13 没判出 30：{box['actual']}"
+    assert box["exact"], f"m13 盒未全对：命中 {box['matched']}/{len(box['expected'])}"
+
+    notes = [
+        note
+        for system in report["systems"]
+        for note in system.get("notes", [])
+        if note["measure"] == measure.index and note["pitch"] == 30
+    ]
+    assert notes, "m13 盒里找不到发声音高 30 的音符"
+    evidence = (notes[0].get("evidence") or "").lower()
+    assert "flat" in evidence, f"m13 的降号 evidence 不对：{evidence!r}"
+
+
+@REQUIRES_READER
+def test_evidence_statistics_are_consistent(report: dict) -> None:
+    """识别统计自洽：evidence 计数之和 = 检出音符数；四个临时记号类别都有计数；逐音都带 evidence。"""
+    overall = report["overall"]
+    evidence = overall["evidence"]
+    notes = [note for system in report["systems"] for note in system.get("notes", [])]
+
+    assert sum(evidence.values()) == overall["noteCandidates"] == len(notes)
+    assert set(overall["accidentalKinds"]) == {"sharp", "flat", "natural", "unknown"}
+    assert all(note.get("evidence") for note in notes), "有音符没带 evidence"
+    for system in report["systems"]:
+        assert sum(system["evidence"].values()) == len(system.get("notes", [])), system["name"]
+
 
 
 @REQUIRES_READER
