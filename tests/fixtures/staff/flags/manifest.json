@@ -1,0 +1,1374 @@
+{
+ "samples": [
+  {
+   "file": "nd_p1_sys1_m6_n1_beamed.png",
+   "source": "nd_p1_sys1",
+   "measure": 6,
+   "note": 1,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys1_m6_n2_beamed.png",
+   "source": "nd_p1_sys1",
+   "measure": 6,
+   "note": 2,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys1_m6_n5_flag1.png",
+   "source": "nd_p1_sys1",
+   "measure": 6,
+   "note": 5,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys1_m6_n6_flag1.png",
+   "source": "nd_p1_sys1",
+   "measure": 6,
+   "note": 6,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys1_m7_n1_flag1.png",
+   "source": "nd_p1_sys1",
+   "measure": 7,
+   "note": 1,
+   "direction": "up",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys1_m7_n2_beamed.png",
+   "source": "nd_p1_sys1",
+   "measure": 7,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m8_n1_beamed.png",
+   "source": "nd_p1_sys2",
+   "measure": 8,
+   "note": 1,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m8_n2_beamed.png",
+   "source": "nd_p1_sys2",
+   "measure": 8,
+   "note": 2,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m8_n5_flag1.png",
+   "source": "nd_p1_sys2",
+   "measure": 8,
+   "note": 5,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m8_n6_flag1.png",
+   "source": "nd_p1_sys2",
+   "measure": 8,
+   "note": 6,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m9_n1_flag1.png",
+   "source": "nd_p1_sys2",
+   "measure": 9,
+   "note": 1,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m9_n2_none.png",
+   "source": "nd_p1_sys2",
+   "measure": 9,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m9_n3_none.png",
+   "source": "nd_p1_sys2",
+   "measure": 9,
+   "note": 3,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m10_n1_beamed.png",
+   "source": "nd_p1_sys2",
+   "measure": 10,
+   "note": 1,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m10_n2_beamed.png",
+   "source": "nd_p1_sys2",
+   "measure": 10,
+   "note": 2,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m10_n5_flag1.png",
+   "source": "nd_p1_sys2",
+   "measure": 10,
+   "note": 5,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys2_m10_n6_flag1.png",
+   "source": "nd_p1_sys2",
+   "measure": 10,
+   "note": 6,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m11_n1_flag1.png",
+   "source": "nd_p1_sys3",
+   "measure": 11,
+   "note": 1,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m11_n2_none.png",
+   "source": "nd_p1_sys3",
+   "measure": 11,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m12_n1_beamed.png",
+   "source": "nd_p1_sys3",
+   "measure": 12,
+   "note": 1,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m12_n2_beamed.png",
+   "source": "nd_p1_sys3",
+   "measure": 12,
+   "note": 2,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": true,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m12_n5_flag1.png",
+   "source": "nd_p1_sys3",
+   "measure": 12,
+   "note": 5,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m12_n6_flag1.png",
+   "source": "nd_p1_sys3",
+   "measure": 12,
+   "note": 6,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "16th",
+     "beams": 2,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 1,
+     "flags": 0
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m13_n1_none.png",
+   "source": "nd_p1_sys3",
+   "measure": 13,
+   "note": 1,
+   "direction": "up",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m13_n2_none.png",
+   "source": "nd_p1_sys3",
+   "measure": 13,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m13_n3_none.png",
+   "source": "nd_p1_sys3",
+   "measure": 13,
+   "note": 3,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys3_m13_n4_none.png",
+   "source": "nd_p1_sys3",
+   "measure": 13,
+   "note": 4,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys4_m22_n1_flag1.png",
+   "source": "nd_p1_sys4",
+   "measure": 22,
+   "note": 1,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys4_m22_n2_flag1.png",
+   "source": "nd_p1_sys4",
+   "measure": 22,
+   "note": 2,
+   "direction": "down",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys4_m22_n3_flag1.png",
+   "source": "nd_p1_sys4",
+   "measure": 22,
+   "note": 3,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys4_m23_n1_none.png",
+   "source": "nd_p1_sys4",
+   "measure": 23,
+   "note": 1,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys4_m23_n2_none.png",
+   "source": "nd_p1_sys4",
+   "measure": 23,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m24_n1_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 24,
+   "note": 1,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m24_n2_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 24,
+   "note": 2,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m24_n3_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 24,
+   "note": 3,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m25_n1_none.png",
+   "source": "nd_p1_sys5",
+   "measure": 25,
+   "note": 1,
+   "direction": "up",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m25_n2_none.png",
+   "source": "nd_p1_sys5",
+   "measure": 25,
+   "note": 2,
+   "direction": "up",
+   "stemX": 11,
+   "deg": 35.5,
+   "expected": 0,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    },
+    {
+     "duration": "quarter",
+     "beams": 0,
+     "flags": 0
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m26_n1_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 26,
+   "note": 1,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m26_n2_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 26,
+   "note": 2,
+   "direction": "down",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  },
+  {
+   "file": "nd_p1_sys5_m26_n3_flag1.png",
+   "source": "nd_p1_sys5",
+   "measure": 26,
+   "note": 3,
+   "direction": "up",
+   "stemX": 10,
+   "deg": 35.5,
+   "expected": 1,
+   "beamed": false,
+   "truth": [
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    },
+    {
+     "duration": "eighth",
+     "beams": 0,
+     "flags": 1
+    }
+   ]
+  }
+ ]
+}

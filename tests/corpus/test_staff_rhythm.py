@@ -178,3 +178,60 @@ def test_beam_incidence_matches_annotation(beam_report):
     """R-16/SP-10：每根符干的入射横梁条数 == 人工读图标注。"""
     assert beam_report["total"] == 51
     assert beam_report["exact"] == beam_report["total"], beam_report["mismatch"]
+
+
+# ---- 任务 4：符尾真图门（R-17 / SP-10）----------------------------------------
+
+
+@pytest.fixture(scope="module")
+def flag_report():
+    from aiaomr.score.locate.staff.beams import find_beams, incident_counts
+    from aiaomr.score.locate.staff.flags import find_flags
+    from aiaomr.score.locate.staff.heads import find_noteheads
+    from aiaomr.score.locate.staff.stems import find_stems
+
+    total = exact = 0
+    mismatches, conflicts = [], []
+    for case in _cases():
+        heads = find_noteheads(case.arr, case.system, case.deg)
+        stems = find_stems(case.arr, case.system, case.deg, heads)
+        beams = find_beams(case.arr, case.system, case.deg, stems)
+        incident = incident_counts(stems, beams)
+        marks = find_flags(case.arr, case.system, case.deg, stems, beams)
+        flags = {mark.stem: mark.hooks for mark in marks}
+        stem_of_head = {s.head_index: i for i, s in enumerate(stems) if s.head_index is not None}
+        for stem_index in flags:
+            if incident[stem_index] > 0:
+                conflicts.append((case.name, stem_index, incident[stem_index], flags[stem_index]))
+        expected_by_box = {measure.index: measure for measure in case.measures}
+        for sys_box in case.system.measures:
+            box = expected_by_box[sys_box.index]
+            if box.multi_rest > 1:
+                continue
+            in_box = sorted(
+                ((i, head) for i, head in enumerate(heads) if sys_box.x0 <= head.x < sys_box.x1),
+                key=lambda item: item[1].x,
+            )
+            got = []
+            for head_index, _head in in_box:
+                stem_index = stem_of_head.get(head_index)
+                if stem_index is None or stem_index not in flags:
+                    got.append(0)              # 没找到符尾 = 0 个钩
+                elif flags[stem_index] is None:
+                    got.append(-1)             # 认不准：不通过门
+                else:
+                    got.append(flags[stem_index])
+            expected = [int(beat.flags) for beat in box.note_beats]
+            assert len(got) == len(expected), (case.name, box.index, got, expected)
+            total += len(expected)
+            exact += sum(1 for g, e in zip(got, expected) if g == e)
+            if got != expected:
+                mismatches.append((case.name, box.index, got, expected))
+    return {"total": total, "exact": exact, "mismatches": mismatches, "conflicts": conflicts}
+
+
+def test_flag_hooks_match_annotation(flag_report):
+    """R-17/SP-10：无梁符干的钩数 == 标注；有梁符干不得同时有符尾。"""
+    assert flag_report["total"] == 51
+    assert flag_report["exact"] == flag_report["total"], flag_report["mismatches"]
+    assert flag_report["conflicts"] == []
