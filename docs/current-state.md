@@ -226,9 +226,9 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 **P1（流程层的遗留）**
 
 5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
-6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数已改由 measure 层单独读取（RD-12，`measure/multirest.py`），系统裁片保持 2 格；离线回放需要额外录 `multirest` 调用。
+6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数已改由**骨架阶段**单独读取（RD-12，`measure/structure.py::read_structure`，每页一张 contact sheet），写回 `Skeleton.multiRest`；读小节时直接跳过这些显示小节。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
-8. **TAB 数字扫描与斜线检测尚未接线**：`score/locate/tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）和 `tab/slides.py`（数字周围的斜线，滑入/滑出）都还没有调用方；接线前要把谱号引用条宽度（`strip_frac`）传进去，否则左侧 "T A B" 会被当成数字块。
+8. `tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）**已接线**：CLI 的 `_attach_digit_geometry` 把每小节数字块的线位置挂进 hints，弦号由几何定（RD-13）。**`tab/slides.py`（滑入/滑出斜线）仍未接线**，尚无调用方。
 9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。
 10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
 
