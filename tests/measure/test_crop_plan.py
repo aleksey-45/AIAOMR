@@ -66,3 +66,22 @@ def test_crop_keeps_two_staff_spaces_above_and_one_below(tmp_path: Path) -> None
     left, top, right, bottom = tasks[0].crop.box
     assert top == max(0, int(round(system.y0)) - pad_top)
     assert bottom == min(image.size[1], int(round(system.tabY1)) + pad_bottom + 1)
+
+
+def test_skip_measures_are_not_sent_and_runs_stay_contiguous(tmp_path: Path) -> None:
+    """骨架阶段判出的多小节休止小节不送模型；跳过它后不能把两侧小节拼进同一张图。"""
+    arr, bands = one_system_page(width=1600, height=700, deg=12, margin=160, bars=(60, 400, 740, 1080, 1420))
+    system = system_of(bands, tab_spacing=18, page_width=1600)
+    system.measures = find_bars(arr, system, deg=12.0)
+    image = Image.fromarray(arr).convert("RGB")
+    cfg = load_config("deepseek_flash")
+
+    tasks = plan(image, [system], tmp_path, cfg, skip_measures={2})
+
+    covered = [box.index for task in tasks for box in task.measures]
+    assert 2 not in covered
+    assert covered == [1, 3, 4]
+    # 第 2 小节被跳过，所以 1 和 3 不能在同一张裁片里
+    for task in tasks:
+        indices = [box.index for box in task.measures]
+        assert indices == list(range(indices[0], indices[0] + len(indices)))

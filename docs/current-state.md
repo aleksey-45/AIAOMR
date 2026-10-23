@@ -132,9 +132,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 ## 8. 测试现状
 
-- `pytest -q`：**318 通过、3 跳过、1 xfailed、1 failed**（2026-10-23；跳过的是需要 `ALPHATAB_PATH` 的审计用例）。
-  唯一失败 `tests/test_cli.py::test_until_stage_stops_early`（`cli.py` 的 `skeleton` 未赋值）来自并行在途的
-  "多小节休止 → measure 层 structure"改造，与本轮五线谱音高工作无关。
+- `pytest -q`：**325 通过、3 跳过、1 xfailed**（2026-10-23；跳过的是需要 `ALPHATAB_PATH` 的审计用例）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**。
   几何读谱**时值/节奏**层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。

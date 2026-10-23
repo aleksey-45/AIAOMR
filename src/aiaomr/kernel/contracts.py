@@ -127,6 +127,15 @@ class MeasureResult(_Model):
     errorCode: ErrorCode | None = None
 
 
+class MultiRestSection(_Model):
+    """骨架阶段判出的多小节休止：从全局显示小节 `measure` 起，连续 `count` 个小节。"""
+
+    page: int = Field(ge=1)
+    system: int = Field(ge=1)
+    measure: int = Field(ge=1)
+    count: int = Field(ge=1, le=64)
+
+
 class Skeleton(_Model):
     """骨架：全局参数，每项都带来源（§2.2 的分级读取）。"""
 
@@ -138,6 +147,8 @@ class Skeleton(_Model):
     title: str
     artist: str
     provenance: SkeletonProvenance
+    # 骨架阶段判完的多小节休止；读小节时 score 直接跳过这些显示小节（RD-12）。
+    multiRest: list[MultiRestSection] = Field(default_factory=list)
     # 低音谱号固定下移 12 个半音；品数上限默认 24，不读取（§3.1、A3）。
     clefTranspose: int = -12
     fretCount: int = 24

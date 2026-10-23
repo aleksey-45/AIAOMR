@@ -85,10 +85,56 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
         lines.append(f"- 调弦（TAB 自上而下）：{strings}")
     else:
         lines.append(f"- TAB 有 {string_count} 条线")
-    lines.append(f"- 弦号：TAB 顶线 = string 1，底线 = string {string_count}")
+    lines.append("- 弦号由程序按数字所在的 TAB 线位置计算，不要输出 string")
     if hints.get("hasStrip"):
         lines.append("- 左边那条窄条是谱号/调号引用，不属于本段内容")
     return "\n".join(lines)
+
+
+def _has_digit(note) -> bool:
+    return bool(note.digit if hasattr(note, "digit") else note.get("digit"))
+
+
+def _is_tied(note) -> bool:
+    return bool(
+        note.tieFromPrevious
+        if hasattr(note, "tieFromPrevious")
+        else note.get("tieFromPrevious")
+    )
+
+
+def _geometry_strings(notes, blocks: list, string_count: int) -> list[int | None]:
+    """按几何扫描出的 TAB 数字块给每个音定弦号。
+
+    模型不再报弦号（几何定坐标，模型读符号）。块按 x 从左到右、音按 beat 顺序，
+    一一对应；括号块是"不重新弹"的连音，不参与配对，连音后半继承前一个音的弦。
+    对不上就返回 None，由调用方决定兜底/放弃，绝不硬配。
+    """
+    count = len(notes)
+    if not blocks:
+        return [None] * count
+    attack = [block for block in blocks if not block.get("tied")]
+    if len(blocks) == count:
+        return [int(block["string"]) for block in blocks]
+    digit_positions = [
+        index for index, note in enumerate(notes)
+        if _has_digit(note) and not _is_tied(note)
+    ]
+    if len(attack) != len(digit_positions):
+        return [None] * count
+    assigned: dict[int, int] = {
+        index: int(block["string"]) for index, block in zip(digit_positions, attack)
+    }
+    result: list[int | None] = []
+    last: int | None = None
+    for index in range(count):
+        if index in assigned:
+            last = assigned[index]
+        result.append(last)
+    if result and result[0] is None:
+        first = next((value for value in result if value is not None), None)
+        result = [first if value is None else value for value in result]
+    return result
 
 
 def _convert(
@@ -104,6 +150,7 @@ def _convert(
 
     string_count = int(hints.get("stringCount", 4))
     tuning = hints.get("tuning") or []
+    geometry = hints.get("digits") or {}
     evidence = Evidence(
         system=task.system,
         crop=[float(value) for value in task.crop.box],
@@ -124,12 +171,23 @@ def _convert(
             )
             continue
         beats: list[Beat] = []
+        blocks = geometry.get(measure.index) or geometry.get(str(measure.index)) or []
+        all_notes = [note for beat in measure.beats for note in beat.notes]
+        geom_strings = _geometry_strings(all_notes, blocks, string_count)
+        note_cursor = 0
         for beat in measure.beats:
             notes: list[Note] = []
             for note in beat.notes:
-                ir_string = string_count - note.string + 1
+                assigned = geom_strings[note_cursor]
+                note_cursor += 1
+                if assigned is not None:
+                    ir_string = assigned
+                elif note.string is not None:
+                    ir_string = string_count - note.string + 1
+                else:
+                    raise SchemaError("既没有几何弦号，模型也没有给 string")
                 if not 1 <= ir_string <= string_count:
-                    raise SchemaError(f"弦号越界：模型给 {note.string}，弦数 {string_count}")
+                    raise SchemaError(f"弦号越界：几何/模型给 {ir_string}，弦数 {string_count}")
                 if len(tuning) == string_count:
                     # 权威音高由调弦 + 品数算（F-01）；模型的 pitch 只作为对账用。
                     pitch = tuning[ir_string - 1] + note.fret

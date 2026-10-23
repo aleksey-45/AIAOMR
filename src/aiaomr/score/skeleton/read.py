@@ -12,7 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ...kernel.config import Config
-from ...kernel.contracts import Crop, Skeleton
+from ...kernel.contracts import Crop, MultiRestSection, Skeleton
 from ...kernel.ir import KeySignature, SkeletonProvenance, Tempo, TimeSignature
 from ...measure.global_facts import HeaderFacts, normalize_key, read_header_facts
 
@@ -101,6 +101,39 @@ def apply_ts_inference(skel: Skeleton, bar_durations: list[int], min_measures: i
         return skel
     skel.timeSignatures = [TimeSignature(measure=1, beats=values, beatType=4)]
     skel.provenance.timeSignatures = "inferred"
+    return skel
+
+
+def apply_structure(
+    skel: Skeleton,
+    bars: list[tuple[int, object]],
+    pageset,
+) -> Skeleton:
+    """把结构读到的（页号, 行号, 行内小节号, 条数）映射成全局显示小节。
+
+    这里只做映射与越界过滤；"哪些小节是多小节休止"由骨架阶段的模型判定，
+    读小节时 score 直接跳过这些显示小节（RD-12）。
+    """
+    sections: dict[int, MultiRestSection] = {}
+    for page_number, bar in bars:
+        if not 1 <= page_number <= len(pageset.pages):
+            continue
+        page = pageset.pages[page_number - 1]
+        systems = [system for system in page.systems if system.measures]
+        if not 1 <= bar.row <= len(systems):
+            continue
+        system = systems[bar.row - 1]
+        if not 1 <= bar.measure <= len(system.measures):
+            continue
+        measure = system.measures[bar.measure - 1].index
+        if measure not in sections:
+            sections[measure] = MultiRestSection(
+                page=page_number,
+                system=system.id,
+                measure=measure,
+                count=bar.count,
+            )
+    skel.multiRest = [sections[key] for key in sorted(sections)]
     return skel
 
 

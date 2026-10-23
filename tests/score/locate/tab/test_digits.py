@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 
 from aiaomr.score.locate.tab.digits import scan_digits
@@ -185,3 +186,17 @@ def test_fewer_than_two_tab_lines_returns_nothing() -> None:
                        bottom_frac=BOTTOM_FRAC) == []
     assert scan_digits(image, [0.0], STRING_COUNT, top_frac=TOP_FRAC,
                        bottom_frac=BOTTOM_FRAC) == []
+
+
+def test_slur_attached_digit_kept_by_ink_containment() -> None:
+    """数字的墨迹只会多：数字+连音弧线粘成一个连通域时，用墨迹包含匹配保留它。"""
+    image = _page(glyphs=[(100, 3), (300, 3)])
+    row = int(round(_line_rows()[3]))
+    top = row - GLYPH_HEIGHT // 2
+    # 在第二个数字左上角粘一条细弧线，让它和数字变成同一个大连通域
+    cv2.line(image, (250, top - 30), (310, top + 6), 0, 2)
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 2
+    assert [block.string for block in blocks] == [1, 1]

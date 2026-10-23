@@ -45,6 +45,14 @@ _MAX_GLYPHS = 2
 _MERGE_GAP_DEG = 0.35
 # 块中心离最近的弦线超过半个弦距，就不算"落在弦上"，不猜。
 _MAX_STRING_DIST_DEG = 0.50
+# 数字的墨迹只会多（连音弧线、技巧记号线粘在四周），不会少。尺寸超界的连通域不直接扔：
+# 只要它里面**包含**一个干净数字的墨迹（覆盖率够高），就按模板的位置/尺寸算数字块。
+_TEMPLATE_MIN_COVERAGE = 0.90
+_TEMPLATE_MAX_WIDTH_DEG = 3.00
+_TEMPLATE_MAX_HEIGHT_DEG = 2.20
+_TEMPLATE_MAX_AREA_DEG2 = 0.80
+# 同一个大连通域里可能粘着两个数字；匹配位置相距超过这个值才算两个。
+_TEMPLATE_NMS_DEG = 0.50
 
 
 @dataclass(frozen=True)
@@ -77,8 +85,18 @@ def _ink(image: np.ndarray) -> np.ndarray:
     return image < (low + high) / 2.0
 
 
+def _mask_of(labels: np.ndarray, index: int, stats: np.ndarray) -> np.ndarray:
+    """取出某个连通域的墨迹掩码（裁到它的外接框）。"""
+    x = int(stats[index, cv2.CC_STAT_LEFT])
+    y = int(stats[index, cv2.CC_STAT_TOP])
+    width = int(stats[index, cv2.CC_STAT_WIDTH])
+    height = int(stats[index, cv2.CC_STAT_HEIGHT])
+    return (labels[y : y + height, x : x + width] == index).astype(np.uint8)
+
+
 def _candidates(
     stats: np.ndarray,
+    labels: np.ndarray,
     count: int,
     band_top: int,
     start_col: int,
@@ -90,6 +108,10 @@ def _candidates(
     返回 `(left, right, top, bottom, 弦线下标, width)`。品数数字与括号的形状范围不同：
     括号更细更高（`(3)` 实测高 1.04 弦距），所以在这里一起收进来，后面的分组再决定
     它是括号还是数字。长横条（弦线）、竖条（小节线）、谱号/文字都在这被挡掉。
+
+    尺寸超界的连通域不直接判死：数字的墨迹只会多不会少，若它包含一个干净数字的墨迹
+    （覆盖率 ≥ `_TEMPLATE_MIN_COVERAGE`），就按模板位置/尺寸补一个数字候选——这样
+    "数字 + 连音弧线"不会被整块扔掉，也不需要把弧线剥离。
     """
     min_width = _GLYPH_MIN_WIDTH_DEG * spacing
     max_width = _GLYPH_MAX_WIDTH_DEG * spacing
@@ -101,6 +123,8 @@ def _candidates(
     max_distance = _MAX_STRING_DIST_DEG * spacing
 
     candidates: list[tuple[int, int, int, int, int, int]] = []
+    templates: list[np.ndarray] = []
+    strict: set[int] = set()
     for index in range(1, count):
         width = int(stats[index, cv2.CC_STAT_WIDTH])
         height = int(stats[index, cv2.CC_STAT_HEIGHT])
@@ -117,6 +141,9 @@ def _candidates(
         )
         if not (is_glyph or is_paren):
             continue
+        strict.add(index)
+        if is_glyph:
+            templates.append(_mask_of(labels, index, stats))
         left = int(stats[index, cv2.CC_STAT_LEFT]) + start_col
         top = int(stats[index, cv2.CC_STAT_TOP]) + band_top
         center_y = top + height / 2.0
@@ -124,6 +151,54 @@ def _candidates(
         if abs(line_rows[line_index] - center_y) > max_distance:
             continue
         candidates.append((left, left + width - 1, top, top + height - 1, line_index, width))
+
+    if not templates:
+        return candidates
+
+    max_template_width = _TEMPLATE_MAX_WIDTH_DEG * spacing
+    max_template_height = _TEMPLATE_MAX_HEIGHT_DEG * spacing
+    max_template_area = _TEMPLATE_MAX_AREA_DEG2 * spacing * spacing
+    nms = _TEMPLATE_NMS_DEG * spacing
+    for index in range(1, count):
+        if index in strict:
+            continue
+        width = int(stats[index, cv2.CC_STAT_WIDTH])
+        height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        if width > max_template_width or height > max_template_height or area > max_template_area:
+            continue
+        mask = _mask_of(labels, index, stats)
+        matches: list[tuple[float, int, int, int, int]] = []
+        for template in templates:
+            if template.shape[0] > mask.shape[0] or template.shape[1] > mask.shape[1]:
+                continue
+            result = cv2.matchTemplate(mask, template, cv2.TM_CCORR)
+            top_left = np.unravel_index(int(np.argmax(result)), result.shape)
+            coverage = float(result[top_left]) / float(template.sum())
+            if coverage >= _TEMPLATE_MIN_COVERAGE:
+                matches.append((coverage, int(top_left[1]), int(top_left[0]),
+                                int(template.shape[1]), int(template.shape[0])))
+        matches.sort(reverse=True)
+        chosen: list[tuple[int, int, int, int]] = []
+        for _coverage, offset_x, offset_y, ref_width, ref_height in matches:
+            left = offset_x + int(stats[index, cv2.CC_STAT_LEFT])
+            top = offset_y + int(stats[index, cv2.CC_STAT_TOP])
+            if all(
+                abs(left - other_left) > nms or abs(top - other_top) > nms
+                for other_left, other_top, _other_width, _other_height in chosen
+            ):
+                chosen.append((left, top, ref_width, ref_height))
+        for left, top, ref_width, ref_height in chosen:
+            page_left = left + start_col
+            page_top = top + band_top
+            center_y = page_top + ref_height / 2.0
+            line_index = min(range(len(line_rows)), key=lambda i: abs(line_rows[i] - center_y))
+            if abs(line_rows[line_index] - center_y) > max_distance:
+                continue
+            candidates.append(
+                (page_left, page_left + ref_width - 1,
+                 page_top, page_top + ref_height - 1, line_index, ref_width)
+            )
     return candidates
 
 
@@ -203,7 +278,7 @@ def scan_digits(
     ink = _ink(image)
     region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
     count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
-    candidates = _candidates(stats, count, band_top, start_col, line_rows, spacing)
+    candidates = _candidates(stats, _labels, count, band_top, start_col, line_rows, spacing)
     if not candidates:
         return []
 

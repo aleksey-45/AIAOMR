@@ -18,23 +18,23 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from .events import Emitter, HumanRenderer
 from .kernel.config import Config, ConfigError, load_config
-from .kernel.contracts import Crop, MeasureResult, PageSet
+from .kernel.contracts import Crop, MeasureRead, MeasureResult, PageSet
 from .kernel.errors import ErrorCode
 from .kernel.ir import Audit, Build, IR, KeySignature, Meta, Source
 from .measure.crop_plan import plan
 from .measure.global_facts import read_key_facts
-from .measure.multirest import build_task as build_multirest_task
-from .measure.multirest import find_rest_bars, read_multirests
 from .measure.read import read_systems
+from .measure.structure import build_page_crops, read_structure
 from .providers.base import ProviderError
 from .providers.registry import get_provider
 from .score.assemble.assemble import assemble
 from .score.locate.page import locate as locate_pages
-from .score.skeleton.read import read_skeleton
+from .score.skeleton.read import apply_structure, read_skeleton
 from .score.verify.invariants import check_all
 from .writers.audit import audit, audit_passed
 from .writers.base import WriterError
@@ -157,6 +157,62 @@ def _keysig_crop(page_image: Image.Image, pageset: PageSet, out_dir: Path) -> Cr
         deg=float(deg),
         has_clef=True,
     )
+
+
+def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -> None:
+    """把每个裁片里 TAB 数字的弦号（几何线位置）挂到 hints 上，交给 L2 定弦。
+
+    弦号是几何坐标，不是模型判的：模型只报数字原文与节奏（RD-13）。
+    """
+    from .score.locate.tab.digits import scan_digits
+
+    systems = {
+        (page_number, system.id): (page, system)
+        for page_number, page in enumerate(pageset.pages, start=1)
+        for system in page.systems
+    }
+    for task in tasks:
+        page_number = int(task.hints.get("page", 1))
+        key = (page_number, int(task.hints.get("system", task.system)))
+        if key not in systems:
+            continue
+        page, system = systems[key]
+        array = np.asarray(Image.open(task.crop.path).convert("L"), dtype=np.float32)
+        left, top, right, bottom = task.crop.box
+        width = array.shape[1]
+        if right - left < 8 or bottom - top < 4:
+            continue
+        top_frac = (system.y0 - top) / (bottom - top)
+        bottom_frac = (system.tabY1 - top) / (bottom - top)
+        tab_fracs = [(line - system.y0) / (system.tabY1 - system.y0) for line in system.tabLines]
+        if task.hints.get("hasStrip"):
+            strip_frac = float(task.hints.get("stripPx", 0)) / width
+        else:
+            # 第一段裁片没有拼引用条，但天然包含系统开头的谱号/调号/TAB 文字；
+            # 这块区域同样要跳过，否则 "TAB" 里的 A 会被当成数字块（六兆年实测）。
+            strip_frac = max(0.0, min(0.9, (system.headerX1 - left) / (right - left)))
+        blocks = scan_digits(
+            array,
+            tab_fracs,
+            len(system.tabLines),
+            top_frac=top_frac,
+            bottom_frac=bottom_frac,
+            strip_frac=strip_frac,
+        )
+        per_measure: dict[int, list] = {box.index: [] for box in task.measures}
+        for block in blocks:
+            center = (block.left + block.right) / 2.0
+            for box in task.measures:
+                x0 = (box.x0 - left) / (right - left) * width
+                x1 = (box.x1 - left) / (right - left) * width
+                if x0 <= center < x1:
+                    per_measure[box.index].append(
+                        (block.left, {"string": int(block.string), "tied": bool(block.tied)})
+                    )
+                    break
+        task.hints["digits"] = {
+            index: [item for _, item in sorted(items)] for index, items in per_measure.items()
+        }
 
 
 def _load_config(args) -> Config:
@@ -292,6 +348,7 @@ def run_command(args) -> int:
         # 骨架与调号的调用也花钱，usage 收集起来进预算闸（§7）。
         skeleton_cost = Decimal("0.0000")
         skeleton_usage: list[dict] = []
+        skeleton = None
         if not stopped:
             start = stage_begin("skeleton")
             skeleton_path = out_dir / "skeleton.json"
@@ -324,6 +381,20 @@ def run_command(args) -> int:
                     skeleton.keySignatures = [KeySignature(measure=1, key=key)]
                     skeleton.provenance.keySignatures = "read"
                     reporter.emit("skeleton", "skeleton.key_fixed", key=key)
+                # 多小节休止在骨架阶段判完：每页一张"所有系统谱表带"的 contact sheet，
+                # 由模型指出（页、行、行内显示小节、条数）；读小节时 score 直接跳过这些小节。
+                structure_crops = build_page_crops(pageset, images, out_dir)
+                if structure_crops:
+                    reporter.emit("skeleton", "skeleton.structure.started", pages=len(structure_crops))
+                    bars, structure_usages, structure_error = read_structure(
+                        pageset, structure_crops, provider, emit=reporter.emit
+                    )
+                    skeleton_usage.extend(structure_usages)
+                    apply_structure(skeleton, bars, pageset)
+                    reporter.emit(
+                        "skeleton", "skeleton.structure.done",
+                        bars=len(skeleton.multiRest), error=structure_error,
+                    )
                 if hasattr(provider, "cost_cny"):
                     for usage in skeleton_usage:
                         call_cost = provider.cost_cny(usage)
@@ -346,9 +417,10 @@ def run_command(args) -> int:
         if not stopped:
             start = stage_begin("read")
             tasks = []
+            skip_measures = {section.measure for section in skeleton.multiRest}
             for index, (page, image) in enumerate(zip(pageset.pages, images)):
                 tasks.extend(plan(image, page.systems, out_dir / f"page{index + 1:02d}", cfg,
-                                  page_index=index))
+                                  page_index=index, skip_measures=skip_measures))
             if not tasks:
                 return _block(reporter, out_dir, "read", ErrorCode.E_NO_SYSTEM, "裁切规划没有产出任务")
             # 把骨架里读到的拍号/调弦塞进每个任务的提示：模型知道这一小节该有几拍，
@@ -367,48 +439,12 @@ def run_command(args) -> int:
                     task.hints["keySignature"] = key
                 task.hints["tuning"] = list(skeleton.tuning)
                 task.hints["stringCount"] = len(skeleton.tuning)
+            # 弦号由几何定：把 TAB 数字所在的线位置挂进 hints，模型不再报弦号（RD-13）。
+            _attach_digit_geometry(tasks, pageset, images)
             provider = _make_provider(args, out_dir)
             total_measures = sum(len(task.measures) for task in tasks)
-            # 多小节休止的计数在 measure 层单独读：系统裁片仍是 RD-11 的 2 格外拓，
-            # 另外拼一张 contact sheet（每行带谱号引用条 + 上沿 9 格）问一次计数。
-            multirest_counts: dict[int, int] = {}
-            multirest_cost = Decimal("0.0000")
-            multirest_path = out_dir / "multirest.json"
-            if args.resume and multirest_path.exists() and "read" not in args.force:
-                payload = json.loads(multirest_path.read_text(encoding="utf-8"))
-                multirest_counts = {
-                    int(key): int(value) for key, value in payload.get("counts", {}).items()
-                }
-                reporter.emit("read", "read.multirest.cached", file=str(multirest_path))
-            else:
-                bars = find_rest_bars(pageset, images)
-                if bars:
-                    multirest_task = build_multirest_task(bars, images, out_dir)
-                    reporter.emit("read", "read.multirest.started", bars=len(bars))
-                    counts, multirest_usage, multirest_error = read_multirests(
-                        multirest_task, provider, cfg
-                    )
-                    reporter.emit(
-                        "read", "read.multirest.done",
-                        bars=len(bars), counts=len(counts),
-                        errorCode=multirest_error.value if multirest_error else None,
-                    )
-                    if counts:
-                        multirest_counts = counts
-                        _write_json(multirest_path, {
-                            "counts": {str(key): value for key, value in sorted(counts.items())}
-                        })
-                    if hasattr(provider, "cost_cny") and multirest_usage:
-                        call_cost = provider.cost_cny(multirest_usage)
-                        if call_cost > budget:
-                            return _budget_block(
-                                reporter, out_dir,
-                                f"多小节休止调用成本 {call_cost} 超过每 8 小节预算 {budget}",
-                                stage="read",
-                            )
-                        multirest_cost += call_cost
-            # 骨架/调号/多小节休止已经花掉的钱先记进来，再累计读小节的成本。
-            cumulative = skeleton_cost + multirest_cost
+            # 骨架/调号已经花掉的钱先记进来，再累计读小节的成本。
+            cumulative = skeleton_cost
             cached = 0
             pending = []
             for task in tasks:
@@ -420,7 +456,7 @@ def run_command(args) -> int:
                     pending.append(task)
 
             for task, result in zip(pending, read_systems(
-                pending, provider, cfg, emit=reporter.emit, multirest=multirest_counts
+                pending, provider, cfg, emit=reporter.emit
             )):
                 (out_dir / "measures").mkdir(parents=True, exist_ok=True)
                 (out_dir / "measures" / f"{task.callId}.json").write_text(
@@ -451,6 +487,20 @@ def run_command(args) -> int:
                 stopped = True
 
         reads = [read for result in results for read in result.reads]
+        # 骨架阶段判出的多小节休止：这些显示小节没送模型读，补成"休止 + 条数"的读数，
+        # 装配层再按 AS-01 展开（score 直接跳过对应小节，RD-12）。
+        if skeleton is not None:
+            for section in skeleton.multiRest:
+                if all(read.index != section.measure for read in reads):
+                    reads.append(
+                        MeasureRead(
+                            index=section.measure,
+                            beats=[],
+                            unreadable=False,
+                            multiRest=section.count,
+                        )
+                    )
+        reads.sort(key=lambda read: read.index)
         if not stopped:
             # ---- verify ----------------------------------------------
             start = stage_begin("verify")

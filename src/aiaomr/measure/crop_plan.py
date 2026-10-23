@@ -67,8 +67,13 @@ def plan(
     out_dir: str | Path,
     cfg: Config,
     page_index: int = 0,
+    skip_measures: set[int] | None = None,
 ) -> list[MeasureTask]:
-    """`System` 列表 → `MeasureTask` 列表（每个任务一张裁片）。"""
+    """`System` 列表 → `MeasureTask` 列表（每个任务一张裁片）。
+
+    `skip_measures`：骨架阶段判出的多小节休止显示小节；这些小节不送模型读，
+    按连续段切开，避免一张裁片跨过被跳过的小节（RD-12）。
+    """
     out_path = Path(out_dir) / "crops"
     out_path.mkdir(parents=True, exist_ok=True)
 
@@ -77,7 +82,11 @@ def plan(
     tasks: list[MeasureTask] = []
 
     for system in systems:
-        if not system.measures:
+        measures = [
+            box for box in system.measures
+            if not skip_measures or box.index not in skip_measures
+        ]
+        if not measures:
             continue
         deg = (system.y1 - system.y0) / 4.0
         # RD-11：符头和数字可能画在谱表外。五线谱上下各外拓 2 格、TAB 上下各外拓 1 格，
@@ -90,13 +99,27 @@ def plan(
         if band_height <= 0:
             continue
 
-        groups = _split_groups(
-            system.measures,
-            band_height,
-            1.0,
-            max_px,
-            cfg.crop.max_measures_per_call,
-        )
+        # 被跳过的小节可能夹在中间，先按"连续 index"切段，再在每段内按像素/小节数拆。
+        runs: list[list] = []
+        current: list = []
+        for box in measures:
+            if current and box.index != current[-1].index + 1:
+                runs.append(current)
+                current = []
+            current.append(box)
+        if current:
+            runs.append(current)
+        groups = [
+            group
+            for run in runs
+            for group in _split_groups(
+                run,
+                band_height,
+                1.0,
+                max_px,
+                cfg.crop.max_measures_per_call,
+            )
+        ]
         strip_box = (
             int(round(system.headerX0)),
             top,

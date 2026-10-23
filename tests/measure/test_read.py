@@ -156,6 +156,26 @@ def test_max_tokens_follows_rule() -> None:
     assert max_tokens_for("400*measures+800", 0) == 1200
 
 
+def test_geometry_strings_override_model_string(tmp_path: Path) -> None:
+    """弦号由几何扫描的 TAB 线位置决定；模型报的 string 只作为无几何时的兜底。"""
+    cfg = load_config("deepseek_flash")
+    task = make_task(tmp_path)
+    task.hints["digits"] = {
+        1: [{"string": 2, "tied": False}],
+        2: [{"string": 3, "tied": False}],
+    }
+    provider = FakeProvider([VALID])
+
+    results = read_systems([task], provider, cfg)
+
+    first = results[0].reads[0].beats[0].notes[0]
+    second = results[0].reads[1].beats[0].notes[0]
+    assert first.string == 2
+    assert second.string == 3
+    # pitch 由几何弦号 + 调弦算：string2 = 33，fret2 = 35
+    assert first.pitch == 35
+
+
 def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
     """非休止拍却没有音符是模型输出形状错误，必须在 G3 拦下（否则写文件前才报）。"""
     content = json.loads(json.dumps(VALID))
@@ -166,17 +186,6 @@ def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
     results = read_systems([make_task(tmp_path, measures=(1,))], provider, cfg)
 
     assert results[0].errorCode is ErrorCode.E_VLM_SCHEMA
-
-
-def test_multirest_counts_override_model_default(tmp_path: Path) -> None:
-    """measure 层单独读出的多小节休止计数要覆盖模型给的默认值。"""
-    cfg = load_config("deepseek_flash")
-    provider = FakeProvider([VALID])
-
-    results = read_systems([make_task(tmp_path)], provider, cfg, multirest={2: 16})
-
-    assert results[0].reads[0].multiRest == 1
-    assert results[0].reads[1].multiRest == 16
 
 
 def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
@@ -192,4 +201,4 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     assert "调号：B 大调" in suffix
     assert "第 1 弦 G2(43)" in suffix
     assert "第 4 弦 E1(28)" in suffix
-    assert "TAB 顶线 = string 1，底线 = string 4" in suffix
+    assert "弦号由程序按数字所在的 TAB 线位置计算" in suffix
