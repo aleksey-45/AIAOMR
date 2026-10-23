@@ -2,7 +2,8 @@
 
 样本是 NIGHT DANCER 第 1 页系统 1-5 的五线谱带裁片（原图 4960×7015，deg = 35.5），真值来自
 `corpus/truth/NIGHT DANCER.gp5`（`tools/dump.mjs` 导出）的第 1-26 小节。`manifest.json` 里存
-原图坐标与逐小节期望音高；本模块负责两件事：
+原图坐标、逐小节期望音高与逐拍节奏真值（`truthRhythm`，含人工读图标注的横梁/符尾层数）；
+本模块负责两件事：
 
 1. 把裁片读成灰度数组；
 2. 把 `manifest.json` 的原图坐标平移成**裁片坐标系**，造出可以直接喂给
@@ -29,18 +30,56 @@ MANIFEST_PATH = FIXTURE_DIR / "manifest.json"
 
 
 @dataclass(frozen=True)
+class BeatSpec:
+    """一个真值拍的期望：时值名、附点数、是否休止、横梁入射层数、符尾钩数。
+
+    `beams`/`flags` 只对非休止拍有值（人工读图标注），休止拍是 `None`；层数与符尾钩数
+    之和必须等于该时值的短音符层级（八分 1、十六分 2、三十二分 3）。
+    """
+
+    duration: str
+    dots: int
+    rest: bool
+    beams: int | None = None
+    flags: int | None = None
+
+
+def _beats_of(box: dict, truth_rhythm: dict) -> tuple[BeatSpec, ...]:
+    """把 manifest 的真值小节逐拍展开成这个盒的期望；多小节休止盒没有逐拍期望。"""
+    if int(box["multiRest"]) > 1:
+        return ()
+    out: list[BeatSpec] = []
+    for number in box["truthMeasures"]:
+        for beat in truth_rhythm[str(number)]:
+            out.append(BeatSpec(
+                duration=beat["duration"],
+                dots=int(beat["dots"]),
+                rest=bool(beat["rest"]),
+                beams=beat.get("beams"),
+                flags=beat.get("flags"),
+            ))
+    return tuple(out)
+
+
+@dataclass(frozen=True)
 class MeasureExpectation:
-    """一个小节框的期望：覆盖哪些真值小节、多小节休止条数、判出来的发声音高。"""
+    """一个小节框的期望：覆盖哪些真值小节、多小节休止条数、判出来的发声音高、逐拍时值。"""
 
     index: int
     truth_measures: tuple[int, ...]
     multi_rest: int
     pitches: tuple[int, ...]
+    beats: tuple[BeatSpec, ...] = ()
 
     @property
     def is_rest_only(self) -> bool:
         """多小节休止 / 整小节休止：谱面上不该有符头。"""
         return len(self.pitches) == 0
+
+    @property
+    def note_beats(self) -> tuple[BeatSpec, ...]:
+        """非休止拍（按谱面顺序），也就是谱面上有符头的那几拍。"""
+        return tuple(beat for beat in self.beats if not beat.rest)
 
 
 @dataclass(frozen=True)
@@ -107,6 +146,7 @@ def load_cases() -> list[StaffCase]:
                 truth_measures=tuple(box["truthMeasures"]),
                 multi_rest=int(box["multiRest"]),
                 pitches=tuple(box["pitches"]),
+                beats=_beats_of(box, manifest["truthRhythm"]),
             )
             for box in entry["measureBoxes"]
         ]
