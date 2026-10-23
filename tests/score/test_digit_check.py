@@ -6,8 +6,11 @@ from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note, SkeletonProvenance, TimeSignature
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.verify.digit_check import (
+    DigitCountFact,
     GlyphFact,
+    build_count_facts,
     build_glyph_facts,
+    check_digit_counts,
     check_glyph_labels,
 )
 from aiaomr.score.verify.invariants import check_all
@@ -149,3 +152,56 @@ def test_check_all_includes_a8_only_when_facts_given() -> None:
     assert [alarm.rule for alarm in check_all(reads, skeleton())] == []
     alarms = check_all(reads, skeleton(), glyph_facts=[fact("3", "6")])
     assert [alarm.rule for alarm in alarms] == ["A8"]
+
+# ---------------------------------------------------------------- A8b 漏读对账
+
+
+def test_count_facts_flag_unpaired_blocks() -> None:
+    """模型漏读：4 个几何块只读出 2 个音 → 2 个块没配上，A8b 要报。"""
+    reads = [read_of(1, [note(5, "5"), note(6, "6")])]
+    blocks = {1: [{"string": 2, "tied": False} for _ in range(4)]}
+
+    counts = build_count_facts(reads, blocks)
+    alarms = check_digit_counts(counts)
+
+    assert counts[0].notes == 2 and counts[0].blocks == 4
+    assert counts[0].unpaired_blocks == 2
+    assert len(alarms) == 1 and alarms[0].rule == "A8b"
+    assert alarms[0].claimed == 2 and alarms[0].expected == 4
+
+
+def test_count_facts_allow_tie_continuation_without_block() -> None:
+    """连音后半没有新块是正常的：不算漏读，A8b 不报。"""
+    reads = [read_of(1, [note(5, "5"), note(5, None, tied=True)])]
+    blocks = {1: [{"string": 2, "tied": False}]}
+
+    counts = build_count_facts(reads, blocks)
+
+    assert counts[0].untied_unpaired_notes == 0
+    assert check_digit_counts(counts) == []
+
+
+def test_count_facts_flag_untied_extra_note() -> None:
+    """模型多读一个非连音后半的音 → 没块可配，A8b 要报。"""
+    reads = [read_of(1, [note(5, "5"), note(7, "7")])]
+    blocks = {1: [{"string": 2, "tied": False}]}
+
+    counts = build_count_facts(reads, blocks)
+
+    assert counts[0].untied_unpaired_notes == 1
+    assert len(check_digit_counts(counts)) == 1
+
+
+def test_count_facts_empty_measure_is_silent() -> None:
+    counts = build_count_facts([read_of(1, [])], {1: []})
+
+    assert counts == []
+    assert check_digit_counts(counts) == []
+
+
+def test_check_all_includes_a8b_only_when_counts_given() -> None:
+    reads = [read_of(1, [note(3, "3")], duration="whole")]
+    counts = [DigitCountFact(measure=1, notes=1, blocks=2, paired=1,
+                             unpaired_blocks=1, untied_unpaired_notes=0)]
+
+    assert [alarm.rule for alarm in check_all(reads, skeleton(), digit_counts=counts)] == ["A8b"]

@@ -8,6 +8,7 @@ from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.locate.tab.bars import find_bars
 from aiaomr.score.tab.read import read_tab_facts
+from aiaomr.score.verify.digit_check import check_digit_counts
 from aiaomr.score.verify.digit_check import check_glyph_labels
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
 
@@ -146,3 +147,33 @@ def test_single_sample_class_abstains() -> None:
     assert tab.abstained_blocks >= 1
     assert tab.facts[0].geom_label is None
     assert check_glyph_labels(tab.facts) == []
+
+def test_underread_measure_is_flagged_by_a8b() -> None:
+    """模型只读出 1 个音，但几何有 2 个块 → A8b 抓漏读。"""
+    arr, system = _page_and_system()
+    row = system.tabLines[2]
+    paint_tab_digit(arr, row, int(_measure_center(system, 1)), "6", TAB_SPACING)
+    paint_tab_digit(arr, row, int(_measure_center(system, 1)) + 80, "6", TAB_SPACING)
+
+    box = next(box for box in system.measures if box.index == 1)
+    call_id = "01s01p01"
+    task = MeasureTask(
+        system=system.id,
+        measures=[MeasureBox(index=1, x0=box.x0, x1=box.x1, width=box.x1 - box.x0)],
+        crop=Crop(path="", box=[0, 0, WIDTH, HEIGHT], kind="system",
+                  px=WIDTH * HEIGHT, deg=float(DEG), has_clef=True),
+        hints={"page": 1, "system": system.id, "hasStrip": False, "stripPx": 0},
+        callId=call_id,
+    )
+    read = MeasureRead(
+        index=1,
+        beats=[Beat(duration="quarter", dots=0, rest=False,
+                    notes=[_note(6, "6")], prov="read", evidence=EVIDENCE)],
+    )
+
+    tab = read_tab_facts([task], {(1, system.id): system}, {call_id: arr}, [read])
+    alarms = check_digit_counts(tab.counts)
+
+    assert tab.counts[0].blocks == 2 and tab.counts[0].notes == 1
+    assert tab.counts[0].unpaired_blocks == 1
+    assert [alarm.rule for alarm in alarms] == ["A8b"]

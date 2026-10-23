@@ -182,6 +182,8 @@ def test_verify_runs_a8_when_glyph_facts_disagree(tmp_path: Path, monkeypatch) -
             labels_by_measure={},
             facts=[GlyphFact(measure=1, note_index=0, model_digit="3", geom_label="6",
                              score=0.99, margin=0.3, block_glyphs=1)],
+            counts=[],
+            samples=[],
             classes={"6": 3},
             removed=0,
             abstained_blocks=0,

@@ -101,3 +101,73 @@ def check_glyph_labels(facts: list[GlyphFact]) -> list[Alarm]:
             )
         )
     return alarms
+
+@dataclass(frozen=True)
+class DigitCountFact:
+    """一个小节的"几何块数 vs 模型音数"对账事实（A8b，抓漏读/多读）。"""
+
+    measure: int
+    notes: int          # 模型读出的音数
+    blocks: int         # 几何扫出的字形块数
+    paired: int         # 块↔音配上的对数
+    unpaired_blocks: int     # 没对上音的块（模型漏读/块多出来）
+    untied_unpaired_notes: int  # 没对上块、又不是连音后半的音（模型多读/块少了）
+
+
+def build_count_facts(
+    reads: list[MeasureRead],
+    blocks_by_measure: dict[int, list[dict]],
+) -> list[DigitCountFact]:
+    """按小节算"块数 vs 音数"，A8b 用它抓漏读；连音后半没有块不算漏读。"""
+    from ...measure.read import pair_blocks_to_notes
+
+    facts: list[DigitCountFact] = []
+    for read in reads:
+        if read.unreadable:
+            continue
+        notes = [note for beat in read.beats for note in beat.notes]
+        blocks = blocks_by_measure.get(read.index) or []
+        if not notes and not blocks:
+            continue
+        pairs = pair_blocks_to_notes(notes, blocks)
+        paired_notes = {note_index for _block_index, note_index in pairs}
+        paired_blocks = {block_index for block_index, _note_index in pairs}
+        unpaired_notes = [notes[index] for index in range(len(notes)) if index not in paired_notes]
+        untied = sum(1 for note in unpaired_notes if not getattr(note, "tieFromPrevious", False))
+        facts.append(
+            DigitCountFact(
+                measure=read.index,
+                notes=len(notes),
+                blocks=len(blocks),
+                paired=len(pairs),
+                unpaired_blocks=len(blocks) - len(paired_blocks),
+                untied_unpaired_notes=untied,
+            )
+        )
+    return facts
+
+
+def check_digit_counts(counts: list[DigitCountFact]) -> list[Alarm]:
+    """A8b：几何块数与模型音数对不上（模型漏读/多读）→ 报警；连音后半缺块不算。"""
+    alarms: list[Alarm] = []
+    for fact in counts:
+        if fact.blocks == 0 and fact.notes == 0:
+            continue
+        if fact.unpaired_blocks == 0 and fact.untied_unpaired_notes == 0:
+            continue
+        alarms.append(
+            Alarm(
+                rule="A8b",
+                measure=fact.measure,
+                claimed=fact.notes,
+                expected=fact.blocks,
+                evidence={
+                    "notes": fact.notes,
+                    "blocks": fact.blocks,
+                    "paired": fact.paired,
+                    "unpaired_blocks": fact.unpaired_blocks,
+                    "untied_unpaired_notes": fact.untied_unpaired_notes,
+                },
+            )
+        )
+    return alarms

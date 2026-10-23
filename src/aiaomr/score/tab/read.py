@@ -18,8 +18,23 @@ import numpy as np
 from ...kernel.contracts import MeasureRead, MeasureTask, System
 from ..locate.tab.digits import crop_layout, scan_blocks_in_crop
 from ..locate.tab.glyphs import BlockValue, GlyphLibrary, glyphs_of, normalize
-from ..verify.digit_check import GlyphFact, build_glyph_facts
+from ..verify.digit_check import (
+    DigitCountFact,
+    GlyphFact,
+    build_count_facts,
+    build_glyph_facts,
+)
 from ...measure.read import pair_blocks_to_notes
+
+
+@dataclass(frozen=True)
+class GlyphSample:
+    """一个弱标签字形样本（供审核工具做 LOO/混淆分析）。"""
+
+    mask: np.ndarray   # normalize 后的画布
+    label: str
+    origin: str
+    measure: int
 
 
 @dataclass(frozen=True)
@@ -29,6 +44,8 @@ class TabFacts:
     blocks_by_measure: dict[int, list[dict]]
     labels_by_measure: dict[int, list[BlockValue | None]]
     facts: list[GlyphFact]
+    counts: list[DigitCountFact]
+    samples: list[GlyphSample]
     classes: dict[str, int]
     removed: int
     abstained_blocks: int
@@ -58,6 +75,7 @@ def read_tab_facts(
     library = GlyphLibrary()
     blocks_by_measure: dict[int, list[dict]] = {}
     glyphs_by_measure: dict[int, list[list[np.ndarray]]] = {}
+    samples: list[GlyphSample] = []
     tags_by_block: dict[tuple[int, int], list[str]] = defaultdict(list)
 
     for task in tasks:
@@ -128,6 +146,7 @@ def read_tab_facts(
                 for glyph_index, (mask, char) in enumerate(zip(masks, text)):
                     tag = f"{task.callId}:{measure_index}:{block_index}:{glyph_index}"
                     library.add(mask, char, origin=tag)
+                    samples.append(GlyphSample(mask=mask, label=char, origin=tag, measure=measure_index))
                     tags_by_block[(measure_index, block_index)].append(tag)
 
     removed = library.clean()
@@ -156,15 +175,15 @@ def read_tab_facts(
             labels.append(value)
         labels_by_measure[measure_index] = labels
 
-    facts = build_glyph_facts(
-        [reads_by_index[index] for index in blocks_by_measure],
-        blocks_by_measure,
-        labels_by_measure,
-    )
+    ordered_reads = [reads_by_index[index] for index in blocks_by_measure]
+    facts = build_glyph_facts(ordered_reads, blocks_by_measure, labels_by_measure)
+    counts = build_count_facts(ordered_reads, blocks_by_measure)
     return TabFacts(
         blocks_by_measure=blocks_by_measure,
         labels_by_measure=labels_by_measure,
         facts=facts,
+        counts=counts,
+        samples=samples,
         classes=library.counts(),
         removed=removed,
         abstained_blocks=abstained,

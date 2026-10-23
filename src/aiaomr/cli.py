@@ -218,10 +218,10 @@ def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -
         }
 
 
-def _glyph_facts(tasks, pageset: PageSet, reads):
+def _tab_facts(tasks, pageset: PageSet, reads):
     """TAB 字形事实：中间流程在 score/tab/read.py，这里只负责打开裁片。
 
-    返回 list[GlyphFact] | None；没有裁片/任务时返回 None（A8 不跑，行为与之前一致）。
+    返回 TabFacts | None；没有裁片/任务时返回 None（A8/A8b 不跑，行为与之前一致）。
     """
     if not tasks:
         return None
@@ -240,7 +240,7 @@ def _glyph_facts(tasks, pageset: PageSet, reads):
         images[task.callId] = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
     if not images:
         return None
-    return read_tab_facts(tasks, systems, images, reads).facts
+    return read_tab_facts(tasks, systems, images, reads)
 
 
 
@@ -534,7 +534,13 @@ def run_command(args) -> int:
         if not stopped:
             # ---- verify ----------------------------------------------
             start = stage_begin("verify")
-            alarms = check_all(reads, skeleton, glyph_facts=_glyph_facts(tasks, pageset, reads))
+            tab = _tab_facts(tasks, pageset, reads)
+            alarms = check_all(
+                reads,
+                skeleton,
+                glyph_facts=tab.facts if tab is not None else None,
+                digit_counts=tab.counts if tab is not None else None,
+            )
             _write_json(out_dir / "judgements.json",
                         {"alarms": [alarm.as_dict() for alarm in alarms]})
             reporter.emit("verify", "verify.done", alarms=len(alarms))
