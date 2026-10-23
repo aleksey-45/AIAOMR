@@ -103,38 +103,83 @@ def _is_tied(note) -> bool:
     )
 
 
+def _match_score(block: dict, note) -> float:
+    """几何块与模型音的匹配分：非括号块对新的弹响，括号块对连音后半。"""
+    tied_block = bool(block.get("tied"))
+    tied_note = _is_tied(note)
+    has_digit = _has_digit(note)
+    if tied_block:
+        if tied_note:
+            return 1.2
+        return 0.5 if has_digit else 0.2
+    if tied_note:
+        return 0.1
+    return 1.0 if has_digit else 0.1
+
+
 def _geometry_strings(notes, blocks: list, string_count: int) -> list[int | None]:
     """按几何扫描出的 TAB 数字块给每个音定弦号。
 
     模型不再报弦号（几何定坐标，模型读符号）。块按 x 从左到右、音按 beat 顺序，
-    一一对应；括号块是"不重新弹"的连音，不参与配对，连音后半继承前一个音的弦。
-    对不上就返回 None，由调用方决定兜底/放弃，绝不硬配。
+    用单调对齐配对：非括号块对新弹响，括号块对连音后半；允许一侧缺项（连音后半
+    没有新块、或扫描多/少一个块），缺块的音继承相邻音的弦号。完全不硬配。
     """
     count = len(notes)
     if not blocks:
         return [None] * count
-    attack = [block for block in blocks if not block.get("tied")]
-    if len(blocks) == count:
+    if len(blocks) == count and not any(block.get("tied") for block in blocks):
         return [int(block["string"]) for block in blocks]
-    digit_positions = [
-        index for index, note in enumerate(notes)
-        if _has_digit(note) and not _is_tied(note)
-    ]
-    if len(attack) != len(digit_positions):
-        return [None] * count
-    assigned: dict[int, int] = {
-        index: int(block["string"]) for index, block in zip(digit_positions, attack)
-    }
-    result: list[int | None] = []
+
+    n_blocks = len(blocks)
+    neg = -1e9
+    dp = [[neg] * (count + 1) for _ in range(n_blocks + 1)]
+    move = [[None] * (count + 1) for _ in range(n_blocks + 1)]
+    dp[0][0] = 0.0
+    for i in range(1, n_blocks + 1):
+        dp[i][0] = dp[i - 1][0] - 0.3
+        move[i][0] = "up"
+    for j in range(1, count + 1):
+        penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
+        dp[0][j] = dp[0][j - 1] + penalty
+        move[0][j] = "left"
+    for i in range(1, n_blocks + 1):
+        for j in range(1, count + 1):
+            diagonal = dp[i - 1][j - 1] + _match_score(blocks[i - 1], notes[j - 1])
+            up = dp[i - 1][j] - 0.3
+            penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
+            left = dp[i][j - 1] + penalty
+            best, direction = diagonal, "diag"
+            if up > best:
+                best, direction = up, "up"
+            if left > best:
+                best, direction = left, "left"
+            dp[i][j] = best
+            move[i][j] = direction
+
+    pairs: list[tuple[int, int]] = []
+    i, j = n_blocks, count
+    while i > 0 or j > 0:
+        direction = move[i][j]
+        if direction == "diag":
+            pairs.append((i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif direction == "up":
+            i -= 1
+        else:
+            j -= 1
+    pairs.reverse()
+
+    strings: list[int | None] = [None] * count
+    for block_index, note_index in pairs:
+        strings[note_index] = int(blocks[block_index]["string"])
     last: int | None = None
     for index in range(count):
-        if index in assigned:
-            last = assigned[index]
-        result.append(last)
-    if result and result[0] is None:
-        first = next((value for value in result if value is not None), None)
-        result = [first if value is None else value for value in result]
-    return result
+        if strings[index] is not None:
+            last = strings[index]
+        elif last is not None:
+            strings[index] = last
+    first = next((value for value in strings if value is not None), None)
+    return [first if value is None else value for value in strings]
 
 
 def _convert(

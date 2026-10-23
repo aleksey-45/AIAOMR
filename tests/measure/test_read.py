@@ -11,7 +11,7 @@ from PIL import Image
 from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
 from aiaomr.kernel.errors import ErrorCode
-from aiaomr.measure.read import build_suffix, max_tokens_for, read_systems
+from aiaomr.measure.read import _geometry_strings, build_suffix, max_tokens_for, read_systems
 from aiaomr.providers.base import VisionResponse
 
 VALID = {
@@ -202,3 +202,25 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     assert "第 1 弦 G2(43)" in suffix
     assert "第 4 弦 E1(28)" in suffix
     assert "弦号由程序按数字所在的 TAB 线位置计算" in suffix
+
+
+def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
+    """括号块对连音后半；模型把连音后半误报成普通音（少一个块）时也不返回 None。"""
+    notes = [
+        {"digit": "9", "tieFromPrevious": False},
+        {"digit": "9", "tieFromPrevious": False},
+        {"digit": "9", "tieFromPrevious": True},
+        {"digit": "14", "tieFromPrevious": False},
+    ]
+    blocks = [
+        {"string": 2, "tied": False},
+        {"string": 1, "tied": True},
+        {"string": 1, "tied": False},
+        {"string": 2, "tied": False},
+    ]
+    assert _geometry_strings(notes, blocks, 4) == [2, 1, 1, 2]
+
+    seven = [{"digit": "2", "tieFromPrevious": False} for _ in range(7)]
+    six = [{"string": 2, "tied": False} for _ in range(6)]
+    assert _geometry_strings(seven, six, 4) == [2] * 7
+
