@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 RUN = Path("out/nd-rerun-v2")
+LIUZHAO = Path("out/p1/六兆年")
 TRUTH = Path("out/tmp/nd_truth_rerun.json")
 SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "review" / "check_glyphs.py"
 
@@ -110,3 +111,29 @@ def test_union_of_a8_and_a8b_covers_all_misreads(tab, truth_wrong) -> None:
 def test_m71_is_a_model_abstain_not_a_misread(truth_eval) -> None:
     """m71 的裁片本身可读（TAB 数字清楚），是模型自己返回 unreadable；指标里单列。"""
     assert truth_eval["unreadable"] == [71]
+
+@pytest.fixture(scope="module")
+def liuzhao_tab():
+    if not (LIUZHAO / "pageset.json").exists():
+        pytest.skip("需要 out/p1/六兆年（真实 run 产物）")
+    return _tool().collect_tab_facts(LIUZHAO)
+
+
+def test_mute_x_is_detected_as_glyph_x(liuzhao_tab) -> None:
+    """六兆年 m12/m45 的闷音 X 被模型读成 7；字形模板先验应该把它对成 X（A8 报 7 vs X）。"""
+    from aiaomr.score.verify.digit_check import check_glyph_labels
+
+    alarms = check_glyph_labels(liuzhao_tab.facts)
+    x_alarms = [alarm for alarm in alarms if alarm.expected == "X"]
+
+    assert {alarm.measure for alarm in x_alarms} >= {12, 45}
+
+
+def test_glyph_x_does_not_pollute_normal_digits(liuzhao_tab) -> None:
+    """X 先验不能把普通数字大批误报成 X。"""
+    from aiaomr.score.verify.digit_check import check_glyph_labels
+
+    alarms = check_glyph_labels(liuzhao_tab.facts)
+    x_alarms = [alarm for alarm in alarms if alarm.expected == "X"]
+
+    assert len(x_alarms) <= 4

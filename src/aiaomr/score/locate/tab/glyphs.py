@@ -183,6 +183,23 @@ def _similarity(first: np.ndarray, second: np.ndarray) -> float:
     return float(np.dot(first.ravel(), second.ravel()) / denominator)
 
 
+def template_priors(style: str = "gp") -> dict[str, np.ndarray]:
+    """仓库内 SVG 字形数据 → 归一化模板（R-14 的冷启动先验，不依赖 TTF/系统字体）。
+
+    `style="gp"`：默认刻印字体（NIGHT DANCER / 六兆年 共用），资产在 `assets/glyphs/`；
+    `style="kletka"`：另一种字体（Клетка），资产在 `assets/glyphs/kletka/`，缺的类别用 GP 兜底。
+    只返回字形库支持的标签（`0`–`9`、`X`）；括号资产能加载，但括号不是字形类别。
+    """
+    from .glyph_svg import KLETKA_DIR, load_glyph_svgs
+
+    masks = load_glyph_svgs()
+    if style == "kletka" and KLETKA_DIR.exists():
+        merged = dict(masks)
+        merged.update(load_glyph_svgs(KLETKA_DIR))
+        masks = merged
+    return {label: normalize(mask) for label, mask in masks.items() if label in LABELS}
+
+
 def value_of_digits(labels) -> int | None:
     """`("1","2")` → 12；`("0",)` → 0；含 `X` 或非数字标签 → None（不是品数）。"""
     text = "".join(labels)
@@ -210,6 +227,17 @@ class GlyphLibrary:
 
     def __init__(self) -> None:
         self.samples: list[tuple[np.ndarray, str, str]] = []
+
+    def add_priors(self, style: str = "gp") -> None:
+        """把 SVG 字形模板作为冷启动先验加进库（origin="svg:<label>:<variant>"）。
+
+        每个类加 3 个笔画粗细变体：模板本身 + 两次阈值二值化。这样既满足"每类 ≥3 样本"的
+        投票门槛（否则 X 这种语料里原本没有的类永远 abstain），也对实际刻印的笔画粗细更稳。
+        """
+        for label, mask in template_priors(style).items():
+            for variant, threshold in enumerate((0.30, 0.50, 0.70)):
+                binary = (mask > threshold).astype(np.float32)
+                self.add(binary, label, origin=f"svg:{label}:{variant}")
 
     def add(self, mask: np.ndarray, label: str, origin: str = "") -> None:
         if label not in LABELS:

@@ -35,6 +35,7 @@ class GlyphSample:
     label: str
     origin: str
     measure: int
+    raw: np.ndarray | None = None  # 原始尺寸字形掩码（审核/特征实验用）
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,7 @@ def read_tab_facts(
     """
     reads_by_index = {read.index: read for read in reads}
     library = GlyphLibrary()
+    library.add_priors()
     blocks_by_measure: dict[int, list[dict]] = {}
     glyphs_by_measure: dict[int, list[list[np.ndarray]]] = {}
     samples: list[GlyphSample] = []
@@ -146,7 +148,11 @@ def read_tab_facts(
                 for glyph_index, (mask, char) in enumerate(zip(masks, text)):
                     tag = f"{task.callId}:{measure_index}:{block_index}:{glyph_index}"
                     library.add(mask, char, origin=tag)
-                    samples.append(GlyphSample(mask=mask, label=char, origin=tag, measure=measure_index))
+                    raw = masks_by_block.get(block_index, [])[glyph_index]
+                    samples.append(
+                        GlyphSample(mask=mask, label=char, origin=tag,
+                                    measure=measure_index, raw=raw)
+                    )
                     tags_by_block[(measure_index, block_index)].append(tag)
 
     removed = library.clean()
