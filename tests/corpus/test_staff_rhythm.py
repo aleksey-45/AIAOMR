@@ -235,3 +235,40 @@ def test_flag_hooks_match_annotation(flag_report):
     assert flag_report["total"] == 51
     assert flag_report["exact"] == flag_report["total"], flag_report["mismatches"]
     assert flag_report["conflicts"] == []
+
+
+# ---- 任务 5：附点真图门（R-18）------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def dot_report():
+    from aiaomr.score.locate.staff.dots import find_dots
+    from aiaomr.score.locate.staff.heads import find_noteheads
+
+    exact = total = 0
+    mismatches = []
+    for case in _cases():
+        heads = find_noteheads(case.arr, case.system, case.deg)
+        marks = {m.anchor_index: m.count for m in find_dots(case.arr, case.system, case.deg, heads)}
+        by_measure = {}
+        for head_index, head in enumerate(heads):
+            box = next(b for b in case.system.measures if b.x0 <= head.x < b.x1)
+            by_measure.setdefault(box.index, []).append(marks.get(head_index, 0))
+        expected_by_box = {measure.index: measure for measure in case.measures}
+        for sys_box in case.system.measures:
+            box = expected_by_box[sys_box.index]
+            if box.multi_rest > 1:
+                continue
+            got = by_measure.get(sys_box.index, [])
+            expected = [b.dots for b in box.note_beats]
+            total += len(expected)
+            exact += sum(1 for g, e in zip(got, expected) if g == e) if len(got) == len(expected) else 0
+            if got != expected:
+                mismatches.append((case.name, sys_box.index, got, expected))
+    return {"total": total, "exact": exact, "mismatches": mismatches}
+
+
+def test_note_dots_match_annotation(dot_report):
+    """R-18：4 个附点八分判出 1 个点，其余 47 个音符 0 个点。"""
+    assert dot_report["total"] == 51
+    assert dot_report["exact"] == dot_report["total"], dot_report["mismatches"]
