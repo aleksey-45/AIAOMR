@@ -1,0 +1,392 @@
+"""横梁段/层候选：去线去干 → 形态学挑候选 → 剪切分层 → 合并整条梁线（R-16）。
+
+只交几何（`Beam`），不判时值；「每根符干的入射横梁条数」由 `incident_counts` 数，
+不是"两根符干之间的行数"（SP-10、R-16）。主流程照 Audiveris `BEAMS` 的简化版：
+去谱线/去符干 → 平滑 + 闭运算 → 连通域 → 宽度/厚度/斜率过滤 → 分层 → 合并 → 接符干。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import cv2
+import numpy as np
+
+from ....kernel.contracts import System
+from ..preprocess import adaptive_cut
+from .stems import Stem, _band, _line_rows, _runs
+
+# ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
+# 候选宽度下限（格）；符干间距带 0.8-12 格（R-16）。
+_BEAM_GAP_DEG = (0.8, 12.0)
+# 剪切后行覆盖率下限、行间隙（格）（R-16）。
+_BEAM_COVERAGE = 0.80
+_BEAM_ROW_GAP_DEG = 0.12
+# 梁厚带：相对"中位符干厚"的倍数。本页实测两种梁厚：0.5 格（m6 型主梁，≈3.8 倍）与
+# 0.34 格（m7/m11 的连梁，≈2.4 倍）。研究笔记里的 1.6 倍来自"按行覆盖率数层"的低估。
+_BEAM_THICKNESS_RATIO = (2.0, 4.5)
+_BEAM_EXPECTED_THICKNESS_RATIO = 3.5
+# 线方程归属符干：横向容差 0.30 格、纵向梁带 1.2 格（R-16）。
+_BEAM_ATTACH_TOL_DEG = 0.30
+_BEAM_BAND_DEG = 1.2
+# 最多 3 层（R-16）。
+_BEAM_MAX_LAYERS = 3
+# 去符干：横向段 ≤ 符干厚 + 0.12 格 的当作符干/细笔画抹掉（R-16）。
+_BEAM_STEM_ERASE_DEG = 0.12
+# 平滑核 3×3（结构核，不是阈值）。**不做闭运算**：本页梁厚 0.5 格、叠层间隙 0.25 格，
+# 3×3 圆盘闭运算就会把上下两层梁粘成一条 16 px 的厚块，层数直接判错；被谱线切断的
+# 上下两半由 `_merge_similar` 按"中心线相距 ≤一个梁厚"拼回（见任务 3 报告）。
+_BEAM_SMOOTH_KERNEL_PX = 3
+# 候选中心线斜率上限、同层碎段合并间隙（R-16）。
+_BEAM_SLOPE_MAX = 0.25
+_BEAM_MERGE_GAP_DEG = 0.40
+
+
+@dataclass(frozen=True)
+class Beam:
+    """一条梁线：x 范围、上下沿、层号（1 = 最靠近符干自由端）、覆盖到的符干下标。
+
+    `stems` 是这条梁线覆盖的**全部**符干（升序），长梁不会按相邻对重复计数；
+    beam hook（只接一端的短段）只有 1 个下标。
+    """
+
+    x0: float
+    x1: float
+    top: float
+    bottom: float
+    layer: int
+    stems: tuple[int, ...]
+
+
+@dataclass
+class _Segment:
+    """候选梁线的一段（裁片坐标）：像素集合 + 上沿斜率。"""
+
+    ys: np.ndarray
+    xs: np.ndarray
+    slope: float
+
+    @property
+    def x0(self) -> float:
+        return float(self.xs.min())
+
+    @property
+    def x1(self) -> float:
+        return float(self.xs.max())
+
+    @property
+    def top(self) -> float:
+        return float(self.ys.min())
+
+    @property
+    def bottom(self) -> float:
+        return float(self.ys.max())
+
+    @property
+    def width(self) -> float:
+        return self.x1 - self.x0 + 1
+
+
+def _median_stem_thickness(stems: list[Stem], deg: float) -> float:
+    thick = [stem.thickness for stem in stems if stem.thickness > 0]
+    return float(np.median(thick)) if thick else 0.14 * deg
+
+
+def _candidate_mask(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    stems: list[Stem],
+    y0: int,
+    y1: int,
+    x0: int,
+    x1: int,
+) -> np.ndarray | None:
+    """去谱线、去符干/细笔画后的墨迹掩码（裁片坐标）。"""
+    del system  # 谱线行已经由 `_line_rows` 的覆盖率口径从图上量出来
+    dark = (arr < adaptive_cut(arr)).copy()
+    line_rows = _line_rows(dark, y0, y1, x0, x1)
+    dark[line_rows] = False
+    thickness = _median_stem_thickness(stems, deg)
+    limit = int(round(thickness)) + int(round(_BEAM_STEM_ERASE_DEG * deg))
+    for row in range(y0, y1):
+        for start, end in _runs(dark[row]):
+            if end - start + 1 <= limit:
+                dark[row, start : end + 1] = False
+    mask = dark[y0:y1, x0:x1].astype(np.uint8)
+    if not mask.any():
+        return None
+    kernel = _BEAM_SMOOTH_KERNEL_PX
+    smoothed = cv2.medianBlur(mask * 255, kernel)
+    smoothed = cv2.GaussianBlur(smoothed, (kernel, kernel), 0)
+    mask = (smoothed > 127).astype(np.uint8)
+    if not mask.any():
+        return None
+    return mask
+
+
+def _segment_slope(ys: np.ndarray, xs: np.ndarray) -> float:
+    """候选段上沿的斜率：每列最上行做最小二乘。"""
+    columns = np.unique(xs)
+    if len(columns) < 2:
+        return 0.0
+    tops = np.array([ys[xs == column].min() for column in columns], dtype=np.float64)
+    return float(np.polyfit(columns.astype(np.float64), tops, 1)[0])
+
+
+def _center_line(segment: _Segment) -> tuple[float, float]:
+    """段中心线 y = a·x + b：每列中心做最小二乘。"""
+    columns = np.unique(segment.xs)
+    centers = np.array(
+        [segment.ys[segment.xs == column].mean() for column in columns], dtype=np.float64
+    )
+    a, b = np.polyfit(columns.astype(np.float64), centers, 1)
+    return float(a), float(b)
+
+
+def _components_to_segments(mask: np.ndarray, y0: int, x0: int, deg: float) -> list[_Segment]:
+    """连通域 → 候选段（只保留宽度够、斜率够直的）。"""
+    count, labels = cv2.connectedComponents(mask, connectivity=8)
+    min_width = _BEAM_GAP_DEG[0] * deg
+    segments: list[_Segment] = []
+    for index in range(1, count):
+        ys, xs = np.nonzero(labels == index)
+        if len(xs) < 3 or xs.max() - xs.min() + 1 < min_width:
+            continue
+        slope = _segment_slope(ys, xs)
+        if abs(slope) > _BEAM_SLOPE_MAX:
+            continue
+        segments.append(_Segment(
+            ys=ys.astype(np.float64) + y0,
+            xs=xs.astype(np.float64) + x0,
+            slope=slope,
+        ))
+    return segments
+
+
+def _merge_similar(
+    segments: list[_Segment], deg: float, expected_thickness: float
+) -> list[_Segment]:
+    """合并同一条梁线被谱线/符干切断的碎段。
+
+    判据：x 方向有重叠（或缺口 ≤`_BEAM_MERGE_GAP_DEG`）、两段在重叠处的**每列中心高度**
+    相差 ≤一个梁厚。同一厚梁被谱线横切后两半相距约半个梁厚；**叠放的 2/3 层梁之间相距
+    一个整梁厚**，不会被这里粘起来。斜率不在合并判据里：短碎段的斜率噪声大。
+    """
+    merged = list(segments)
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(merged)):
+            for j in range(i + 1, len(merged)):
+                if not _collinear(merged[i], merged[j], deg, expected_thickness):
+                    continue
+                merged[i] = _concat(merged[i], merged[j])
+                merged.pop(j)
+                changed = True
+                break
+            if changed:
+                break
+    return merged
+
+
+def _overlap_reference(first: _Segment, second: _Segment) -> tuple[np.ndarray, np.ndarray]:
+    """两段在共同 x 范围内的"每列中心高度"（先各自按列中心拟一条线再取中间 x，避免短段斜率噪声）。"""
+    lo = max(first.x0, second.x0)
+    hi = min(first.x1, second.x1)
+    columns = np.arange(int(np.ceil(lo)), int(np.floor(hi)) + 1, dtype=np.float64)
+    first_line = _center_line(first)
+    second_line = _center_line(second)
+    return (
+        first_line[0] * columns + first_line[1],
+        second_line[0] * columns + second_line[1],
+    )
+
+
+def _collinear(
+    first: _Segment, second: _Segment, deg: float, expected_thickness: float
+) -> bool:
+    """两段是否属于同一条梁线（x 重叠/小缺口 + 每列中心高度相差不超过一个梁厚）。"""
+    overlap_lo = max(first.x0, second.x0)
+    overlap_hi = min(first.x1, second.x1)
+    if overlap_hi >= overlap_lo:
+        overlap = overlap_hi - overlap_lo + 1
+        if overlap < 0.5 * min(first.width, second.width):
+            return False
+        first_y, second_y = _overlap_reference(first, second)
+        if len(first_y) == 0:
+            return False
+        return float(np.median(np.abs(first_y - second_y))) <= expected_thickness
+    left, right = (first, second) if first.x0 <= second.x0 else (second, first)
+    gap = right.x0 - left.x1 - 1
+    if gap < 0 or gap > _BEAM_MERGE_GAP_DEG * deg:
+        return False
+    return abs(_center_line(left)[0] * right.x0 + _center_line(left)[1]
+               - _center_line(right)[0] * right.x0 - _center_line(right)[1]) <= expected_thickness
+
+
+def _concat(first: _Segment, second: _Segment) -> _Segment:
+    ys = np.concatenate([first.ys, second.ys])
+    xs = np.concatenate([first.xs, second.xs])
+    return _Segment(ys=ys, xs=xs, slope=_segment_slope(ys, xs))
+
+
+def _shear_layers(segment: _Segment, deg: float) -> list[tuple[np.ndarray, np.ndarray, float]]:
+    """按拟合斜率做坐标剪切后按行投影分层，返回每层 (ys, xs, 剪切后厚度 px)。"""
+    slope = _segment_slope(segment.ys, segment.xs)
+    shifted = segment.ys - slope * (segment.xs - segment.x0)
+    rows = np.rint(shifted).astype(int)
+    width = segment.width
+    selected: list[int] = []
+    for row in np.unique(rows):
+        count = int((rows == row).sum())
+        if count / width >= _BEAM_COVERAGE:
+            selected.append(int(row))
+    if not selected:
+        return []
+    max_gap = _BEAM_ROW_GAP_DEG * deg
+    bands: list[list[int]] = [[selected[0]]]
+    for row in selected[1:]:
+        if row - bands[-1][-1] <= max_gap:
+            bands[-1].append(row)
+        else:
+            bands.append([row])
+    layers: list[tuple[np.ndarray, np.ndarray, float]] = []
+    for band in bands:
+        mask = np.isin(rows, band)
+        layers.append((segment.ys[mask], segment.xs[mask], float(band[-1] - band[0] + 1)))
+    return layers
+
+
+def _attach_segment(
+    segment: _Segment, stems: list[Stem], deg: float
+) -> tuple[tuple[int, ...], float] | None:
+    """把一条梁线段接到符干上：同向、x 在范围内、自由端到中心线 ≤梁带；相邻间距在带内。"""
+    a, b = _center_line(segment)
+    tol = _BEAM_ATTACH_TOL_DEG * deg
+    band = _BEAM_BAND_DEG * deg
+    candidates: list[tuple[int, str, float]] = []
+    for index, stem in enumerate(stems):
+        if stem.direction is None:
+            continue
+        if not (segment.x0 - tol <= stem.x <= segment.x1 + tol):
+            continue
+        free = stem.top if stem.direction == "up" else stem.bottom
+        distance = abs(free - (a * stem.x + b))
+        if distance > band:
+            continue
+        candidates.append((index, stem.direction, float(distance)))
+    for direction in ("up", "down"):
+        group = [item for item in candidates if item[1] == direction]
+        if not group:
+            continue
+        group.sort(key=lambda item: stems[item[0]].x)
+        gaps_ok = True
+        for left, right in zip(group, group[1:]):
+            gap = stems[right[0]].x - stems[left[0]].x
+            if not (_BEAM_GAP_DEG[0] * deg <= gap <= _BEAM_GAP_DEG[1] * deg):
+                gaps_ok = False
+                break
+        if gaps_ok:
+            return tuple(item[0] for item in group), float(np.mean([item[2] for item in group]))
+    return None
+
+
+def _layer_numbers(beams_raw: list[dict]) -> list[int]:
+    """层号：与同一批符干相交的梁里，离自由端最近的算 1 层。"""
+    layers: list[int] = []
+    for i, beam in enumerate(beams_raw):
+        shared = set(beam["stems"])
+        lower = sum(
+            1
+            for j, other in enumerate(beams_raw)
+            if i != j and shared & set(other["stems"])
+            and other["mean_distance"] < beam["mean_distance"]
+        )
+        layers.append(1 + lower)
+    return layers
+
+
+def _layer_candidates(
+    segment: _Segment, deg: float, min_thickness: float, max_thickness: float
+) -> list[tuple[np.ndarray, np.ndarray, float]]:
+    """一个候选段拆成 1-N 层，返回每层 (ys, xs, 厚度 px)。
+
+    厚度 = 像素数/宽度（近似竖直厚度，对斜梁也成立）。整段厚度落在梁厚带里就是一层；
+    明显更厚（叠放的 2-3 层梁粘在一起）才按剪切后的行投影分层。
+    """
+    thickness = len(segment.xs) / segment.width
+    if min_thickness <= thickness <= max_thickness:
+        return [(segment.ys, segment.xs, thickness)]
+    layers = _shear_layers(segment, deg)
+    if len(layers) < 2:
+        return []
+    return [
+        (ys, xs, band_thickness)
+        for ys, xs, band_thickness in layers
+        if min_thickness <= band_thickness <= max_thickness
+    ]
+
+
+def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -> list[Beam]:
+    """在五线谱带里找横梁段/层，按 x 升序返回（R-16）。
+
+    没有符干就没有横梁（返回空）；认不准的候选直接丢弃，不猜。
+    """
+    if not stems or deg <= 0:
+        return []
+    band = _band(system, deg, arr.shape)
+    if band is None:
+        return []
+    y0, y1, x0, x1 = band
+    mask = _candidate_mask(arr, system, deg, stems, y0, y1, x0, x1)
+    if mask is None:
+        return []
+    median_thickness = _median_stem_thickness(stems, deg)
+    expected_thickness = _BEAM_EXPECTED_THICKNESS_RATIO * median_thickness
+    segments = _components_to_segments(mask, y0, x0, deg)
+    segments = _merge_similar(segments, deg, expected_thickness)
+
+    min_thickness = _BEAM_THICKNESS_RATIO[0] * median_thickness
+    max_thickness = _BEAM_THICKNESS_RATIO[1] * median_thickness
+    raw_beams: list[dict] = []
+    for segment in segments:
+        for layer_ys, layer_xs, _thickness in _layer_candidates(
+            segment, deg, min_thickness, max_thickness
+        ):
+            layer_segment = _Segment(
+                ys=layer_ys, xs=layer_xs, slope=_segment_slope(layer_ys, layer_xs)
+            )
+            attached = _attach_segment(layer_segment, stems, deg)
+            if attached is None:
+                continue
+            raw_beams.append({
+                "segment": layer_segment,
+                "stems": attached[0],
+                "mean_distance": attached[1],
+            })
+    if not raw_beams:
+        return []
+    numbers = _layer_numbers(raw_beams)
+    beams = [
+        Beam(
+            x0=beam["segment"].x0,
+            x1=beam["segment"].x1,
+            top=beam["segment"].top,
+            bottom=beam["segment"].bottom,
+            layer=min(number, _BEAM_MAX_LAYERS),
+            stems=beam["stems"],
+        )
+        for beam, number in zip(raw_beams, numbers)
+    ]
+    beams.sort(key=lambda beam: (beam.x0, beam.layer))
+    return beams
+
+
+def incident_counts(stems: list[Stem], beams: list[Beam]) -> list[int]:
+    """每根符干的入射横梁条数：对每条梁线的每个 `stems` 下标 +1（R-16、SP-10）。"""
+    counts = [0] * len(stems)
+    for beam in beams:
+        for index in beam.stems:
+            counts[index] += 1
+    return counts

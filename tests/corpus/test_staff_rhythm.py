@@ -136,3 +136,45 @@ def test_stems_cover_every_stemmed_note(stem_report):
     assert stem_report["headsCovered"] == 51     # 一根干对上了两次不算
     assert stem_report["boxesClean"] == stem_report["boxes"], stem_report
     assert stem_report["multiRestStems"] == 0
+
+
+# ---- 任务 3：横梁真图门（R-16 / SP-10）----------------------------------------
+
+
+@pytest.fixture(scope="module")
+def beam_report():
+    from aiaomr.score.locate.staff.beams import find_beams, incident_counts
+    from aiaomr.score.locate.staff.heads import find_noteheads
+    from aiaomr.score.locate.staff.stems import find_stems
+
+    total = exact = 0
+    mismatches = []
+    for case in _cases():
+        heads = find_noteheads(case.arr, case.system, case.deg)
+        stems = find_stems(case.arr, case.system, case.deg, heads)
+        beams = find_beams(case.arr, case.system, case.deg, stems)
+        counts = incident_counts(stems, beams)
+        stem_of_head = {s.head_index: i for i, s in enumerate(stems) if s.head_index is not None}
+        expected_by_box = {measure.index: measure for measure in case.measures}
+        for sys_box in case.system.measures:
+            box = expected_by_box[sys_box.index]
+            if box.multi_rest > 1:
+                continue
+            in_box = sorted(
+                ((i, head) for i, head in enumerate(heads) if sys_box.x0 <= head.x < sys_box.x1),
+                key=lambda item: item[1].x,
+            )
+            got = [counts[stem_of_head[i]] if i in stem_of_head else 0 for i, _head in in_box]
+            expected = [int(beat.beams) for beat in box.note_beats]
+            assert len(got) == len(expected), (case.name, box.index, got, expected)
+            total += len(expected)
+            exact += sum(1 for g, e in zip(got, expected) if g == e)
+            if got != expected:
+                mismatches.append((case.name, box.index, got, expected))
+    return {"total": total, "exact": exact, "mismatch": mismatches}
+
+
+def test_beam_incidence_matches_annotation(beam_report):
+    """R-16/SP-10：每根符干的入射横梁条数 == 人工读图标注。"""
+    assert beam_report["total"] == 51
+    assert beam_report["exact"] == beam_report["total"], beam_report["mismatch"]

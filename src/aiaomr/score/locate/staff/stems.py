@@ -173,6 +173,7 @@ def _group_columns(
                 continue
         groups.append({
             "x0": x, "x1": x, "top": top, "bottom": bottom,
+            "raw_top": top, "raw_bottom": bottom,
             "runs": [(x, top, bottom)],
         })
     return groups
@@ -197,7 +198,11 @@ def _row_span(dark: np.ndarray, y: int, center: int, candidates: list[int]) -> i
 
 
 def _trim_wide_rows(dark: np.ndarray, group: dict) -> dict:
-    """从符干行程两端剪掉连着符头/横梁/加线的"宽行"，把长度还原成符干本身。"""
+    """从符干行程两端剪掉连着符头/横梁/加线的"宽行"，把长度还原成符干本身。
+
+    只改 `runs`/`top`/`bottom`/`edges`（判长度与斜率用）；`raw_top`/`raw_bottom` 保留
+    剪裁前的可见行程——下游的横梁归属、符尾窗口都要的是"墨迹真正连到哪"。
+    """
     group_width = group["x1"] - group["x0"] + 1
     limit = _STEM_WIDE_ROW_FACTOR * group_width
     columns = [run[0] for run in group["runs"]]
@@ -338,8 +343,8 @@ def find_stems(
             continue
         stem = {
             "x": (group["x0"] + group["x1"]) / 2.0,
-            "top": float(group["top"]),
-            "bottom": float(group["bottom"]),
+            "top": float(group["raw_top"]),
+            "bottom": float(group["raw_bottom"]),
             "thickness": float(width),
         }
         if _is_barline(stem, system, deg):
