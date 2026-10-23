@@ -11,6 +11,7 @@ import pytest
 from aiaomr.score.staff import pitch
 from aiaomr.score.staff.pitch import (
     key_alterations,
+    letter_octave_of_step,
     sounding_of_step,
     step_of,
     written_of_step,
@@ -142,6 +143,29 @@ def test_sounding_is_written_plus_clef_transpose() -> None:
     assert sounding_of_step(2, {}, -12) == 35  # B2 → B1（打上花火 m17 第一个音）
     assert sounding_of_step(0, {}, 0) == 43
     assert sounding_of_step(10, {}, -12) == 48  # C4 → C3
+
+
+def test_letter_octave_of_step_walks_the_staff_degrees() -> None:
+    """步数 → (音名, 八度)：最下线是 G2，向上跨 C 时八度进位（临时记号延续要按它配对）。"""
+    assert letter_octave_of_step(0) == ("G", 2)
+    assert letter_octave_of_step(1) == ("A", 2)
+    assert letter_octave_of_step(2) == ("B", 2)
+    assert letter_octave_of_step(3) == ("C", 3)  # 跨过 B→C 进八度
+    assert letter_octave_of_step(7) == ("G", 3)
+    assert letter_octave_of_step(10) == ("C", 4)
+    assert letter_octave_of_step(-1) == ("F", 2)
+    assert letter_octave_of_step(-4) == ("C", 2)
+    # 同一音名隔一个八度：延续逻辑要能分开（B2 vs B3）。
+    assert letter_octave_of_step(2)[0] == letter_octave_of_step(9)[0] == "B"
+    assert letter_octave_of_step(2)[1] != letter_octave_of_step(9)[1]
+
+
+def test_written_pitch_is_consistent_with_letter_octave() -> None:
+    """`written_of_step` 与 `letter_octave_of_step` 对同一套音阶：自然音级零升降时相等。"""
+    for step in (-7, -4, -1, 0, 1, 2, 3, 7, 10, 14):
+        letter, octave = letter_octave_of_step(step)
+        expected = (octave + 1) * 12 + pitch._LETTER_SEMITONES[pitch._LETTERS.index(letter)]
+        assert written_of_step(step, {}) == expected
 
 
 def test_bass_clef_bottom_line_constants_are_locked() -> None:
