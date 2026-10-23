@@ -138,8 +138,8 @@ AIAOMR/
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
 | `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema | 页/系统级结构、IR 组装、文件写出 |
 | `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语 |
-| `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg）、音符头几何候选（位置/尺寸/实心空心/模板分） | 认 TAB 线、任何音高/时值/谱号语义 |
-| `score/staff/` | L3 | 五线谱音高：符头中心 + 谱线 + 谱号 + 调号 → 发声音高候选；逐小节归属（本版只到"候选"，不写 IR、不进报警） | 任何 provider/模型调用、IR 组装、报警判定 |
+| `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg）、音符头几何候选（位置/尺寸/实心空心/模板分）、符干/横梁/符尾/附点/休止的几何与字形类别候选（R-15..R-19） | 认 TAB 线、任何音高/时值/谱号语义（时值只在 `score/staff/duration.py` 换算） |
+| `score/staff/` | L3 | 五线谱音高：符头中心 + 谱线 + 谱号 + 调号 → 发声音高候选；逐小节归属；节奏证据：符号类别 → 时值名、逐小节逐拍组装（本地 frozen dataclass，不写 IR、不进报警） | 任何 provider/模型调用、IR 组装、报警判定、CLI/事件 |
 | `score/locate/tab/` | L3 | TAB 带的线组检测（4/5/6 线）、小节线与反复记号（R-10）、数字块扫描（不抹弦线，只用线的位置定弦） | 认五线谱符号、任何 provider/模型调用 |
 | `score/skeleton/` `score/verify/` `score/adjudicate/` `score/assemble/` | L3 | 骨架策略（分级、兜底、变化事件）、不变量、复读终裁、装配 | **任何 provider/模型调用**（模型访问必须经 L2） |
 | `score/schedule.py` | L3 | 并行、预算、重试编排 | 厂商参数 |
@@ -251,6 +251,12 @@ AIAOMR/
 | R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
 | R-13 | **临时记号字形**（升/降/还原号）在符头左侧窗口里找（窗口口径 = SP-05：符头外接框左边缘向左 0.2–1.3 格、y±0.75 格），用模板扫描/形状分类输出 `kind ∈ {sharp, flat, natural, unknown}` + 模板分 + 外接框；形状认不准必须给 `unknown`，**禁止**猜类别；**禁止**依赖外部字体文件与绝对像素偏移。定位层只输出字形类别，不输出音高/调号语义。判据在 `score/locate/staff/accidentals.py` |
 | R-14 | **TAB 数字字形分类**（自举投票）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后进**自举字形库**（kNN k=5、每类 ≥3 样本、accept score 0.80 / margin 0.02、类 medoid 清理 0.55）。种子 = 当前 run 的模型 `digit` 弱标签（每首/每次 run 自建，**禁止**跨曲混样本）；**优先**用仓库内 `assets/glyphs/` 的 SVG 字形数据做冷启动先验（本项目自己的字形资产：`0`–`9`、`X`、括号；GP 默认字体 + `kletka/` 第二套），**禁止** TTF/系统字体/任意外部字体文件。标签为 `0`–`9`，另含 `X`（闷音/哑音字形）：X 与数字**同一条分类链**（同样入库、投票、abstain，A8 按标签相等对账；种子也可以来自模型 digit 的 `"X"`），只是计算音高时 X **不是品数**；认不准必须 abstain，**禁止**猜。**范围**：五线谱上的闷音符头 `X` 暂不处理（当前无样本）；闷音在读音层先按"任意时长的普通音"处理，品数/音高语义留给后续规则。判据在 `score/locate/tab/glyphs.py`；从裁片到事实的中间流程在 `score/tab/read.py`（CLI 只负责打开裁片、调用它、把事实交给验算层，不写业务逻辑） |
+
+| R-15 | **符干候选**用结构法：按页统计符干厚度（横向段长度直方图众数），逐列取最长暗行程（允许 ≤0.10 格小断裂），相邻列合并成一根符干；只输出 `Stem(x/top/bottom/thickness/direction/head_index)`，不输出时值。判据在 `score/locate/staff/stems.py` |
+| R-16 | **横梁候选**：去谱线/去符干后，按预期梁厚（=符干厚的 1.5–3 倍）做 3×3 平滑 + 圆盘闭运算挑出梁候选连通域，再按宽度、平均厚度、中心线最小二乘斜率过滤。对每个候选分层：**倾斜梁先把带内像素按拟合斜率做坐标剪切再按行投影分层**；层厚必须落在预期梁厚带里；同一层、同厚度、端点相接的相邻段**合并成整条梁线**。一条梁线覆盖到的每根符干各记一次入射——**长梁不能按相邻符干对重复计数**；只接一端的短段是 beam hook（部分梁），只给那根符干一层。`layer` 从最靠符干自由端数起。只输出 `Beam`，不输出时值。判据在 `score/locate/staff/beams.py`（对齐 Audiveris BEAMS 的 elementary beams / beam hooks 与"合并成整条梁"的做法） |
+| R-17 | **符尾候选**：只在自由端没有横梁入射的符干上找；窗口 = 自由端右/左侧 0.05–1.40 格、上下各 1.80 格；窗口内按行分组的墨迹段数就是钩数（1–3），不成形给 `None` 并 abstain，**禁止猜**。只输出 `FlagMark`。判据在 `score/locate/staff/flags.py` |
+| R-18 | **附点候选**：锚点是符头或休止字形右侧（左边缘向右 0.35–1.30 格、y 差 ≤0.55 格）；墨点尺寸/长宽比过滤；第二个点再右 ≤0.90 格。断音点画在符头另一侧，不得计入。只输出 `DotMark(count=1/2)`。判据在 `score/locate/staff/dots.py` |
+| R-19 | **休止字形候选**：灰度图去谱线行后做连通域，按"x 重叠 ≥45%、纵向间隙 ≤0.60 格"合并被谱线切断的碎片；输出 `RestMark(kind ∈ {bar, rect_sits, rect_hangs, squiggle, hook, unknown}, hooks, dots)`。`rect_sits`=下沿贴线（二分休止）、`rect_hangs`=上沿贴线（全休止）、`squiggle`=四分休止、`hook`=八/十六/三十二分休止（`hooks`=1/2/3）、`bar`=多小节休止条；认不准给 `unknown`。判据在 `score/locate/staff/rests.py` |
 
 **禁止**：输出任何音高、时值、谱号、调号等语义结论。
 
@@ -464,14 +470,16 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 
 **禁止**：`cli.py` 里出现任何业务判断（阈值、几何参数、厂商参数）；它只负责解析参数、按序调用各层、把结果转成 §10 的事件流。
 
-### 2.11 `staff` —— 五线谱音高（L3，本版只做"按线定音高"）
+### 2.11 `staff` —— 五线谱音高与节奏证据（L3，本版只做"按线定音高"与"小节内节奏"）
 
-**职责**：把五线谱上的音符头变成"这个小节有哪些发声音高"的候选。它**不是**主读路径：
-P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高只作为独立对账证据，
-不写 IR、不改报警、不改变任何现有阶段的行为。
+**职责**：把五线谱上的音符头变成"这个小节有哪些发声音高"的候选；把符头/符干/横梁/符尾/附点/休止字形变成"这个小节逐拍是什么时值"的候选。它**不是**主读路径：
+P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高与几何节奏都只作为独立对账证据，
+不写 IR、不改报警、不改变任何现有阶段的行为（SP-07、SP-12）。
 
-**输入**：页面灰度图 + `System`（含 `staffLines` 与 `MeasureBox`）+ 生效调号 + `clefTranspose`。
-**输出**：`list[MeasurePitchSet]`（逐小节；每个音符带 `measure/x/y/step/pitch/filled/evidence`）。
+**输入**：页面灰度图 + `System`（含 `staffLines` 与 `MeasureBox`）+ 生效调号 + `clefTranspose`（音高用）；
+同一张灰度图 + `System` + 生效拍号列表（节奏只用来否决拍和，SP-11）。
+**输出**：`list[MeasurePitchSet]`（逐小节；每个音符带 `measure/x/y/step/pitch/filled/evidence`）；
+`list[MeasureNoteSet]` / `list[MeasureRhythm]`（本地 frozen dataclass，逐小节音符时值与逐拍序列）。
 
 | ID | 规则 |
 |---|---|
@@ -483,6 +491,11 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 | SP-06 | 音符头几何（R-12）只交候选；音高换算在 `score/staff/pitch.py`，小节归属在 `score/staff/read.py`。`locate/` 里**禁止**出现音高/时值/谱号语义；临时记号的类别（R-13）是字形类别，不是音高 |
 | SP-07 | 本版不写 IR、不发报警、不改 CLI 阶段；接 A2 对账（几何音高 vs TAB 音高）另行立项，验收数字见 `docs/staff-pitch.md` |
 | SP-08 | abstain **必须**带原因；漏检的符头不补、不猜。真图样本放 `tests/fixtures/staff/`（NIGHT DANCER 第 1 页系统 1-5：5 系统 / 15 盒 / 51 音，真值来自 `corpus/truth/NIGHT DANCER.gp5`），测试离线回放 |
+| SP-09 | 时值**只许**由几何符号判：符头实心/空心、符干有无、入射横梁层数、符尾钩数、附点个数、休止字形类别。**禁止**用横向间距/拍格反推时值或 onset，**禁止**用模型读数或真值反推 |
+| SP-10 | 每根符干的横梁条数 = **入射横梁段条数**，不是"两根符干之间的行数"；有梁入射的符干不数符尾；横梁与符尾同时非零判 `beam_flag_conflict`。**横梁层数与符尾钩数是同一个"短音符层级信号"，时值映射按两者相加**（主流实现 oemer 在 rhythm 步也把 beams/flags 合并计数） |
+| SP-11 | 判不准就 abstain，必须带原因（`head_fill_unknown` / `stem_missing` / `beam_flag_conflict` / `levels_gt_3` / `flag_unknown` / `dot_unknown` / `rest_unknown` / `multi_rest` / `no_symbols`）；**`status` 只表示符号判定**（ok/partial/unknown），**小节和的判定单独用 `sumMatches` + `sumReason`**（complete / underfilled / overfilled / multi_rest / no_symbols / no_time_signature / symbols_unknown）。`sumMatches=false` 只记录、不判错、**不调整时值、不补休止**：弱起、与弱起互补的末小节、跨系统切分的小节、漏读/排版错在图形上可能同形，本层不猜是哪一种 |
+| SP-12 | 本版输出 `list[MeasureNoteSet]` 与 `list[MeasureRhythm]`，都是本地 frozen dataclass，不进 `kernel/`；不写 IR、不发报警、不改 CLI/事件（与 SP-07 同口径），只被测试与审核工具消费 |
+| SP-13 | 验收：NIGHT DANCER p1 系统 1-5、15 盒（13 单小节 + 2 多小节休止）、73 拍（51 音符拍 + 22 休止拍）；门见计划 Task 6/8；真值必须 `tools/dump.mjs` 现导并校验每小节 tick 和 == 拍号；fixtures 冻结样本，测试离线回放 |
 
 ---
 
@@ -782,6 +795,15 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` |
 | 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` |
 | 符头 x 去重间距 | 0.8 格 | `score/locate/staff/heads.py::_NMS_DX_DEG` |
+| 符干检测带与按页厚度 | 检测带 = 五线谱上下各 6 格（有 TAB 时下界再取 `tabY0 − 1` 格）；厚度直方图只在五线上下各 1 格内统计横向暗段长度，范围 0.05–0.40 格，无众数时用 0.14 格 | `score/locate/staff/stems.py::_STEM_BAND_PAD_DEG`/`_THICKNESS_HIST_DEG`/`_STEM_PAGE_THICKNESS_FALLBACK_DEG`（R-15） |
+| 符干候选过滤与配对 | 厚度 0.08–0.30 格、长度 1.2–5.0 格、断口 ≤0.10 格、相邻列合并 ≤0.06 格、斜率 ≤0.15；配符头 |dx| ≤0.85 格、自由端到符头中心 |dy| ≤0.70 格 | `score/locate/staff/stems.py::_STEM_THICKNESS_DEG`/`_STEM_LENGTH_DEG`/`_STEM_GAP_DEG`/`_STEM_COL_MERGE_DEG`/`_STEM_SLOPE_MAX`/`_STEM_ATTACH_DX_DEG`/`_STEM_ATTACH_DY_DEG`（R-15） |
+| 横梁候选生成 | 3×3 平滑；宽度 ≥0.8 格；平均厚度 = 中位符干厚 × 1.5–3.0（期望 × 1.6）；中心线斜率 ≤0.25；符干抹除宽 0.12 格 | `score/locate/staff/beams.py::_BEAM_SMOOTH_KERNEL_PX`/`_BEAM_THICKNESS_RATIO`/`_BEAM_EXPECTED_THICKNESS_RATIO`/`_BEAM_SLOPE_MAX`/`_BEAM_STEM_ERASE_DEG`（R-16） |
+| 横梁分层与合并 | 剪切后行覆盖率 >0.80；行间隙 0.12 格；同层合并间隙 0.40 格；最多 3 层；符干间距 0.8–12 格；线方程归属容差 0.30 格、梁带 1.2 格 | `score/locate/staff/beams.py::_BEAM_COVERAGE`/`_BEAM_ROW_GAP_DEG`/`_BEAM_MERGE_GAP_DEG`/`_BEAM_MAX_LAYERS`/`_BEAM_ATTACH_TOL_DEG`/`_BEAM_BAND_DEG`（R-16） |
+| 符尾窗口与钩数 | 自由端右/左侧 0.05–1.40 格、上下各 1.80 格；最小墨块 0.06 格²、最小宽 0.15 格、行合并 0.15 格、最多 3 钩 | `score/locate/staff/flags.py::_FLAG_DX_DEG`/`_FLAG_WINDOW_DEG`/`_FLAG_DY_DEG`/`_FLAG_MIN_AREA_DEG2`/`_FLAG_MIN_WIDTH_DEG`/`_FLAG_ROW_MERGE_DEG`/`_FLAG_MAX_HOOKS`（R-17） |
+| 附点窗口与墨点过滤 | 锚点右侧 dx 0.35–1.30 格、dy ≤0.55 格、第二点再右 ≤0.90 格；面积 0.005–0.30 格²、边长 ≤0.50 格、长宽比 0.5–2.0 | `score/locate/staff/dots.py::_DOT_DX_DEG`/`_DOT_DY_DEG`/`_DOT_SECOND_GAP_DEG`/`_DOT_MIN_AREA_DEG2`/`_DOT_MAX_AREA_DEG2`/`_DOT_MAX_SIDE_DEG`/`_DOT_ASPECT`（R-18） |
+| 休止检测带与尺寸 | 检测带 = 五线上下各 0.5 格（有 TAB 时下界再取 `tabY0 − 1` 格）；字形高 1.0–3.6 格、宽 0.35–1.7 格、面积 ≥0.02 格² | `score/locate/staff/rests.py::_REST_BAND_PAD_DEG`/`_REST_TAB_PAD_DEG`/`_REST_H_DEG`/`_REST_W_DEG`/`_REST_MIN_AREA_DEG2`（R-19） |
+| 休止碎片合并与排除 | x 重叠 ≥45%、纵向间隙 ≤0.60 格；贴线容差 0.30 格；与符头净空 0.70 格；与符干重叠同 x 且高 >2.5 格即排除 | `score/locate/staff/rests.py::_REST_MERGE_OVERLAP`/`_REST_MERGE_GAP_DEG`/`_REST_LINE_SNAP_DEG`/`_REST_HEAD_CLEAR_DEG`（R-19） |
+| 休止类别判据 | `rect`：宽 0.8–1.6 格、高 0.18–0.45 格、填充 ≥0.85、宽高比 ≥2.5，上沿贴线 = `rect_hangs`、下沿贴线 = `rect_sits`；`squiggle`：高宽比 ≥1.30；`hook`：高宽比 <1.3、按最左墨迹凸出 0.30 格数钩；`bar`：贯穿 ≥0.60 盒宽、高 ≤0.6 格 | `score/locate/staff/rests.py::_REST_RECT_W_DEG`/`_REST_RECT_H_DEG`/`_REST_RECT_FILL_MIN`/`_REST_QUARTER_ASPECT_MIN`/`_REST_HOOK_PROTRUDE`/`_REST_BAR_WIDTH_RATIO`（R-19） |
 | 临时记号定位窗口 | 符头外接框左边缘向左 0.2–1.3 格、y±0.75 格；块宽 0.15–1.2 格、高 0.35–1.6 格、面积 ≥0.03 格²、y 中心差 ≤0.45 格、与已检出符头间距 0.1 格；谱线行按横线跳过（左右各看 2 格）；窗口"背景亮度"取 90 分位（中位数会被紧贴的记号墨迹拉黑） | `score/locate/staff/accidentals.py::_ACCIDENTAL_*`（R-13、SP-05） |
 | 临时记号模板扫描 | 字形画布：锚点（字形右边缘、音高 y）左 1.55 / 右 0.20 / 上 1.95 / 下 1.60 格；谱线行忽略带 0.06 格 + 1 px；模板 3× 超采样、墨迹阈值 0.5；尺度 0.82–1.16、平移 ±0.2/±0.1/0 格 | `score/locate/staff/accidentals.py::_GLYPH_*`（R-13） |
 | 临时记号结构判据 | 字形高 2.0–3.4 格、宽 ≤1.35 格；竖笔列：高墨占比 ≥0.72、列合并 2 px、宽 0.06–0.40 格、列位置 −1.15～−0.05 格；两根竖笔对齐容差 0.30 格、错位判定 ≥0.40 格（1 根竖笔=降号、2 根齐平=升号、2 根上下错位=还原号）；NCC 下限 flat 0.42 / sharp 0.55 / natural 0.55 | `score/locate/staff/accidentals.py::_STROKE_*`、`_TALL_STROKE_RATIO`、`_*_NCC_MIN`（R-13） |
@@ -1035,6 +1057,7 @@ out/<song>/
 |---|---|
 | `corpus/truth/{打上花火,老人与海,NIGHT DANCER,Клетка}.gp5` | 四首冻结真值**副本**，带分母打分与回归对照。GPX 源（后缀是 `.gp` 的 zip）已用 `tools/truth_to_gp5.py` 转成 `.gp5`，评测与人工比对都读副本，不再现场转换。**真值以谱面（视频里放的那份）为准**：`打上花火` 用的是 `打上花火.gp`（GPX），不是同目录的 `打上花火.gp5`——两者 107 小节里有 10 小节时值/音符不同（m19、m26、m30–m32、m54、m55、m57 等），后者是另一份转写，不能当这份谱面的真值 |
 | `out/p1/<song>/truth.json` | `tools/dump.mjs` 导出的真值缓存（可重导，不进库） |
+| `tests/fixtures/staff/` | NIGHT DANCER 第 1 页系统 1-5 的冻结真图裁片：既有音高真值，也有节奏真值（`manifest.json` 的 `truthRhythm`，逐拍时值 + 人工读图标注的 `beams`/`flags`）与真图字形裁片（符尾/附点/休止）；节奏验收门的分母来自这里（SP-13） |
 | DadaGP 渲染 + 加噪 | class 1/5/6 合成语料 |
 
 ### 9.4 fixture 录制与回放
