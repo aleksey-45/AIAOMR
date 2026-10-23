@@ -12,6 +12,12 @@
 > 真值不可用，移出测试集）；六兆年（`E:\Bass Guitar\AIAOMR\六兆年と一夜物語`，7 页）已跑
 > locate（**54 系统 / 162 小节**）、裁片（121 张）与扫描法数字/斜线检测，read 阶段等 API key 再跑。
 > 多小节休止的计数**不再靠放宽系统裁片**：measure 层单独出一张 contact sheet（每行带谱号引用条 + 上沿 9 格）问一次，写回 `MeasureRead.multiRest`（RD-12，已实现并接了读谱阶段）。
+>
+> **2026-10-23 更新**：几何读谱层**重新引入了一小块**——只做"按线定音高"（`score/locate/staff/heads.py`
+> 符头模板扫描 + `score/staff/{pitch,read}.py` 线→音高；R-12 / R-13 / SP-01..SP-08），**不做时值/节奏**。
+> 真图实测 NIGHT DANCER 第 1 页系统 1-5：**51/51 音召回、15/15 盒、0 误检、0 abstain**；临时记号
+> （升/降/还原号）已能识别并应用（R-13）。本版**未接线**：不写 IR、不发报警、不改 CLI 阶段，
+> 只是独立对账证据。详见 [`staff-pitch.md`](staff-pitch.md) 与 [`template-matching.md`](template-matching.md)。
 > 六兆年的真值已用 alphaTab 从 `.gp` 导出（**162 小节 / 816 音符 / 调弦 D-A-D-G = [26,33,38,43]**）；纯 TAB 扫描对真值：135 个有音符小节里块数一致 **96.3%（130/135）**、定弦 **100%（772/772）**，括号 tied 4 块、斜线 57 条。read 阶段仍缺 API key。
 
 ## 1. 一句话与边界
@@ -36,7 +42,8 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 | 读小节（模型，含弦号/品位/时值） | 能 | P1 四首跑通，代价约 ¥0.08–0.13/首 |
 | 验算（A1–A5、A4b） | 能 | `verify` 阶段，报警不阻断 |
 | 装配 + 写 `.gp5` + 往返核对 | 能（结构上） | P1 四首都能写出文件，但都因小节和报警被阻断 |
-| 读五线谱（几何） | **已废弃**：真页面只做到 2/7 逐拍正确，代码移入 `legacy/geometry/` | `legacy/README.md` |
+| 读五线谱**音高**（几何，R-12/R-13） | 能（只验过 1 页） | NIGHT DANCER p1：51/51 音、15/15 盒、0 误检、0 abstain；临时记号已识别。未接线、不进 IR | `docs/staff-pitch.md` |
+| 读五线谱**时值/节奏**（几何） | **已废弃**：真页面只做到 2/7 逐拍正确，代码移入 `legacy/geometry/` | `legacy/README.md` |
 | 复读、终裁、A6–A12、缓存/预算并发、语料门 | **未做** | 见 P2 计划 |
 
 ## 3. 端到端流程与产物
@@ -67,7 +74,8 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 | `kernel/` | 约 950 | IR、契约、错误码、配置 |
 | `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
 | `measure/` | 约 923 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止计数（单独 contact sheet）、小节 schema |
-| `score/locate/` | 约 1047 | 纯 CV，按带拆开：`staff/` 五线组、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处 |
+| `score/locate/` | 约 1400 | 纯 CV，按带拆开：`staff/` 五线组 + 符头/临时记号字形（`heads.py`/`accidentals.py`）、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处 |
+| `score/staff/` | 约 600 | 五线谱音高（R-12/R-13、SP-01..08）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用；不写 IR、不发报警 |
 | `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 187 | 不变量 A1–A5、A4b |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
@@ -75,8 +83,9 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 | `eval/` | 208 | 打分器与真值校验 |
 | `cli.py` + `events.py` + `__main__.py` | 1074 | 编排、事件流、人读渲染 |
 
-读五线谱层（原 `src/aiaomr/score/staff/`，13 个文件约 1776 行）已移入 `legacy/geometry/`，不再在源码树里；
-它的文件清单与职责见 `legacy/geometry/spec-staff.md` §12。
+读五线谱**时值/节奏**层（原 `src/aiaomr/score/staff/`，13 个文件约 1776 行）已移入 `legacy/geometry/`；
+它的文件清单与职责见 `legacy/geometry/spec-staff.md` §12。现在源码树里的 `score/staff/` 是 2026-10-23
+重新引入的**窄版**：只做音高（见上表），不继承当年的时值/节奏判据。
 
 ## 5. 规范与文档地图
 
@@ -115,17 +124,21 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 固定值写死成代码常量：裁片外拓（RD-11 的 2/1 格，`measure/crop_plan.py`）、谱线/配对阈值
 （`score/locate/preprocess.py`、`staff/lines.py`、`tab/lines.py`、`system.py`）、
-反复记号与 TAB 数字/斜线判据（`score/locate/tab/`）、GP5 编码（`writers/gp5/writer.py`）、
-记账精度（`kernel/config.py` 的 `_MONEY_QUANT`）、模型名与重试策略（`providers/<name>/caps.py`）。
+五线谱符头/临时记号的模板与校验常量（`score/locate/staff/heads.py`、`accidentals.py`，
+已在 spec §5.2 登记）、反复记号与 TAB 数字/斜线判据（`score/locate/tab/`）、GP5 编码
+（`writers/gp5/writer.py`）、记账精度（`kernel/config.py` 的 `_MONEY_QUANT`）、
+模型名与重试策略（`providers/<name>/caps.py`）。
 原来 `[staff]` 的 40 个几何阈值已随读谱层一起删除；“参数卫生”的教训留在 `legacy/` 供参考。
 
 ## 8. 测试现状
 
-- `pytest -q`：**196 通过、2 跳过、1 xfailed**（跳过的是需要 `ALPHATAB_PATH` 的审计用例；2026-10-19 参数清理后 154 条，locate 拆 staff/tab、数字扫描、括号品数、斜线检测与多小节休止读取后 196 条）。
+- `pytest -q`：**318 通过、3 跳过、1 xfailed、1 failed**（2026-10-23；跳过的是需要 `ALPHATAB_PATH` 的审计用例）。
+  唯一失败 `tests/test_cli.py::test_until_stage_stops_early`（`cli.py` 的 `skeleton` 未赋值）来自并行在途的
+  "多小节休止 → measure 层 structure"改造，与本轮五线谱音高工作无关。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
-  eval 校验、CLI 端到端（stub 回放）。几何读谱层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
-- **缺口**：没有真页面 golden 测试。m17/m21 逐拍正确是手跑脚本验证的，改动后没有自动回归门；
-  真页面只验证了打上花火第 1 页第 1 系统，其他系统/歌没测。
+  eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**。
+  几何读谱**时值/节奏**层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。
+- **缺口**：真页面 golden 门只有五线谱音高一页（NIGHT DANCER p1）；时值/节奏仍没有真页面回归门。
 
 ## 9. 真页面实测（几何层废弃前的最后一次实测，对照 GPX 真值，留存作证据）
 
@@ -157,13 +170,29 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 - 回归测试：`tests/corpus/test_night_dancer_tab.py`（品数门 90%，弦+品目标 100% 记为 xfail）
   与 `tests/tools/test_compare_tab.py`（对齐算法单测）。
 
+## 9.2 五线谱音高实测（2026-10-23，零模型调用）
+
+- 样本：NIGHT DANCER 第 1 页系统 1-5（`tests/fixtures/staff/`），真值 `corpus/truth/NIGHT DANCER.gp5`
+  经 `tools/dump.mjs` 导出；覆盖真值 1-26 小节、15 个盒、51 个发声音符。
+- **结果：召回 51/51、盒全对 15/15、纯休止盒 0/2、误检 0、abstain 0。** 其中 1 个音靠临时记号
+  识别（m13 的 G♭2 → 发声音高 30）；其余 50 音与"不识别临时记号"的上一版逐音一致。
+- 方法：符头用解析椭圆模板滑动 NCC（`heads.py`），线/间网格 + 形状校验；临时记号用解析几何
+  模板 + 掩码 NCC + 竖笔结构校验（`accidentals.py`），认不准给 `unknown` 并 abstain。
+- 真图字形分类混淆表（18 个真图样本，来源 NIGHT DANCER / Клетка / 六兆年）：
+  flat 8/8、sharp 5/5、natural 2/2、other（滑音斜线/印刷数字/认不出的块）3/3 判 `unknown`，零错分。
+- 缺口（与主路径的差距）：只验 1 页；加线穿过临时记号、同小节延续、连音弧/附点等负样本、双重升降号、
+  手机照片均未验；单系统 `read_system` 约 2.3–2.5 s（模板扫描），未加速；**未接线**（SP-07）。
+- 复现：`pytest tests/corpus/test_staff_pitch.py -v`（带 `AIAOMR_STAFF_TRUTH`）与
+  `tools/review/check_staff_pitch.py --json --baseline ...`；报告见 [`staff-pitch.md`](staff-pitch.md)。
+
 ## 10. 已知问题清单
 
 **P0（会直接决定成败）**
 
-1. **几何读谱层已废弃**（2026-10-19 执行）：一层 40 个参数、一批绝对像素偏移、补丁式过滤，
+1. **几何读谱层（时值/节奏）已废弃**（2026-10-19 执行）：一层 40 个参数、一批绝对像素偏移、补丁式过滤，
    真页面只做到 2/7；代码与规范已移入 `legacy/geometry/`，CLI/契约/参数表已摘除。
-   替代路线回到“模型读时值、程序验算、几何只定位”。
+   替代路线回到“模型读时值、程序验算、几何只定位”。**注意**：2026-10-23 重新引入的 `score/staff/`
+   只做**音高**（51/51 单页验证），不要把它当成"几何读谱复活"；时值/节奏仍走模型路线。
 2. **时值主路径回到模型之后，精度上限由模型决定**：P1 的 A1 报警（时值和）仍然存在，
    复读/终裁与 A6–A12 尚未实现；这是 P2 的主要缺口。
 3. **无真页面 golden 门**：现状无法自动防止回归。
