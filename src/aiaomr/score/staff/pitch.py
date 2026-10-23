@@ -128,13 +128,23 @@ def step_of(y: float, staff_lines: list[float]) -> int | None:
     return nearest + _BASS_CLEF_BOTTOM_STEP
 
 
-def written_of_step(step: int, alterations: dict[str, int]) -> int:
-    """步数 → 书写音高（MIDI）：按调号给音名加升降，跨 C 时八度进位（SP-03）。"""
+def letter_octave_of_step(step: int) -> tuple[str, int]:
+    """步数 → (音名, 八度)：低音谱号最下线是 G2，向上跨 C 时八度进位（SP-03）。
+
+    临时记号的"同小节延续"要按"同音名 + 同八度"找目标音，所以单独把这个映射交出来；
+    `written_of_step` 也用它，避免同一套音阶逻辑写两遍。
+    """
     total = _BOTTOM_LETTER_INDEX + int(step)
     letter_index = total % len(_LETTERS)
     octave = _BOTTOM_OCTAVE + total // len(_LETTERS)
-    midi = (octave + 1) * 12 + _LETTER_SEMITONES[letter_index]
-    return midi + int(alterations.get(_LETTERS[letter_index], 0))
+    return _LETTERS[letter_index], octave
+
+
+def written_of_step(step: int, alterations: dict[str, int]) -> int:
+    """步数 → 书写音高（MIDI）：按调号给音名加升降，跨 C 时八度进位（SP-03）。"""
+    letter, octave = letter_octave_of_step(step)
+    midi = (octave + 1) * 12 + _LETTER_SEMITONES[_LETTERS.index(letter)]
+    return midi + int(alterations.get(letter, 0))
 
 
 def sounding_of_step(step: int, alterations: dict[str, int], clef_transpose: int) -> int:
