@@ -127,3 +127,14 @@ def test_tuning_implied_by_pitch_claims() -> None:
     assert check_all(ok, skeleton()) == []
     alarms = check_all(shift, skeleton())
     assert "A5" in [alarm.rule for alarm in alarms]
+
+def test_ticks_of_duration_matches_beat_table() -> None:
+    """§5.2 的 tick 换算：1/32 拍 = 1 tick，附点按 1.5/1.75 倍。"""
+    from aiaomr.score.verify.invariants import ticks_of_duration
+
+    assert ticks_of_duration("whole", 0) == 32
+    assert ticks_of_duration("half", 0) == 16
+    assert ticks_of_duration("quarter", 1) == 12
+    assert ticks_of_duration("eighth", 0) == 4
+    assert ticks_of_duration("16th", 0) == 2
+    assert ticks_of_duration("32nd", 0) == 1

@@ -16,6 +16,11 @@ _TICKS = {"whole": 32, "half": 16, "quarter": 8, "eighth": 4, "16th": 2, "32nd":
 _DOT_FACTORS = {0: 1.0, 1: 1.5, 2: 1.75}
 
 
+def ticks_of_duration(duration: str, dots: int) -> int:
+    """时值名 + 附点数 → tick 数（1/32 拍 = 1 tick）。未知时值直接 KeyError（调用方保证合法）。"""
+    return int(round(_TICKS[duration] * _DOT_FACTORS[dots]))
+
+
 @dataclass
 class Alarm:
     """一条报警：规则号、小节、声称值、期望值、证据（F-03）。"""
@@ -37,7 +42,7 @@ class Alarm:
 
 
 def ticks_of(beat: Beat) -> int:
-    return int(round(_TICKS[beat.duration] * _DOT_FACTORS[beat.dots]))
+    return ticks_of_duration(beat.duration, beat.dots)
 
 
 def effective_ts(time_signatures: list[TimeSignature], measure: int) -> TimeSignature | None:

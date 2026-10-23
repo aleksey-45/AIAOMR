@@ -272,3 +272,43 @@ def test_note_dots_match_annotation(dot_report):
     """R-18：4 个附点八分判出 1 个点，其余 47 个音符 0 个点。"""
     assert dot_report["total"] == 51
     assert dot_report["exact"] == dot_report["total"], dot_report["mismatches"]
+
+
+# ---- 任务 6：里程碑 A 门（音符时值）------------------------------------------
+
+SCRIPT = ROOT / "tools" / "review" / "check_staff_rhythm.py"
+
+
+@pytest.fixture(scope="module")
+def note_report() -> dict:
+    spec = importlib.util.spec_from_file_location("check_staff_rhythm_corpus", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.evaluate_cases(_cases())
+
+
+def test_note_gate_milestone_a(note_report: dict) -> None:
+    """里程碑 A：音符时值可判定部分 100% 正确，覆盖 ≥90%，逐盒全对 ≥10/13。"""
+    gate = note_report["gates"]
+    assert gate["noteAccuracy"]["denominator"] > 0
+    assert gate["noteAccuracy"]["value"] == 1.0, gate["noteAccuracy"]
+    assert gate["noteCoverage"]["denominator"] == 51
+    assert gate["noteCoverage"]["value"] >= 0.90, gate["noteCoverage"]
+    assert gate["boxExact"]["denominator"] == 13
+    assert gate["boxExact"]["value"] >= 10, gate["boxExact"]
+    assert gate["multiRestClean"]["value"] == 2, gate["multiRestClean"]
+    assert note_report["overall"]["extraNotes"] == 0
+
+
+def test_all_heads_have_definite_fill():
+    """本页 51 个音都是实心音符（四分/八分/十六分）；filled 的判定不能有 None。
+
+    音高层之前只验位置/音高，没验 filled；时值层依赖它，所以这里补一道独立门。
+    """
+    from aiaomr.score.locate.staff.heads import find_noteheads
+    total = 0
+    for case in _cases():
+        for head in find_noteheads(case.arr, case.system, case.deg):
+            assert head.filled is True
+            total += 1
+    assert total == 51
