@@ -46,10 +46,11 @@ def test_default_values_from_toml():
     assert cfg.provider.thinking is False
     assert cfg.provider.max_tokens_rule == "400*measures+800"
 
-    # crop 组（P0 实测把裁片统一到 1.6 MP，见 docs/p0-results.md）
+    # crop 组（P0 实测把裁片统一到 1.6 MP，见 docs/p0-results.md；
+    # 2026-10-23 起默认 1 小节/裁片，A/B 实测 31.2%→70.8%）
     assert cfg.crop.target_mp_min == 1.6
     assert cfg.crop.target_mp_max == 1.6
-    assert cfg.crop.max_measures_per_call == 8
+    assert cfg.crop.max_measures_per_call == 1
 
     # budget / skeleton
     assert cfg.budget.cny_per_8measures == Decimal("0.0150")

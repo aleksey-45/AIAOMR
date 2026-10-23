@@ -159,6 +159,16 @@ def _keysig_crop(page_image: Image.Image, pageset: PageSet, out_dir: Path) -> Cr
     )
 
 
+def _budget_measure_count(tasks, skeleton) -> int:
+    """预算分母（规范 V-09）：IR 小节数 = 显示小节 + 多小节休止展开后的条数。
+
+    多小节休止的显示小节被 skip 出 tasks，只数 `task.measures` 会把分母算小、
+    让宽谱面 + 多休止的曲子提前撞预算闸。
+    """
+    expanded_rest = sum(int(section.count) for section in skeleton.multiRest)
+    return sum(len(task.measures) for task in tasks) + expanded_rest
+
+
 def _attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -> None:
     """把每个裁片里 TAB 数字的弦号（几何线位置）挂到 hints 上，交给 L2 定弦。
 
@@ -442,7 +452,8 @@ def run_command(args) -> int:
             # 弦号由几何定：把 TAB 数字所在的线位置挂进 hints，模型不再报弦号（RD-13）。
             _attach_digit_geometry(tasks, pageset, images)
             provider = _make_provider(args, out_dir)
-            total_measures = sum(len(task.measures) for task in tasks)
+            # 预算分母按规范 V-09 = measureCount（IR 小节数 = 多小节休止展开后）。
+            total_measures = _budget_measure_count(tasks, skeleton)
             # 骨架/调号已经花掉的钱先记进来，再累计读小节的成本。
             cumulative = skeleton_cost
             cached = 0

@@ -23,26 +23,29 @@ def _tasks(tmp_path: Path, width: int, height: int, deg: int, bars: tuple[int, .
 
 
 def test_small_system_is_upscaled_to_target(tmp_path: Path) -> None:
-    """小系统必须上采样到 1.6 MP（P0 实测）。"""
+    """小系统必须上采样到 1.6 MP（P0 实测）；默认 1 小节/裁片（2026-10-23）。"""
     tasks = _tasks(tmp_path, width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
 
-    assert len(tasks) == 1
-    crop = tasks[0].crop
-    assert abs(crop.px / 1.6e6 - 1.0) <= 0.02
-    assert crop.has_clef is True
-    assert Path(crop.path).exists()
+    assert len(tasks) == 3
+    assert [box.index for task in tasks for box in task.measures] == [1, 2, 3]
+    for task in tasks:
+        crop = task.crop
+        assert abs(crop.px / 1.6e6 - 1.0) <= 0.02
+        assert Path(crop.path).exists()
+    assert tasks[0].crop.has_clef is True
 
 
 def test_wide_system_is_split_with_header_strip(tmp_path: Path) -> None:
-    """超过 1.6 MP 的系统按小节边界拆开，第二张左边拼谱号条，并在提示里说明。"""
+    """默认 1 小节/裁片：每个小节一张，第二张起左边拼谱号条，并在提示里说明。"""
     tasks = _tasks(tmp_path, width=3000, height=900, deg=60, bars=(100, 800, 1500, 2200, 2900))
 
-    assert len(tasks) == 2
+    assert len(tasks) == 4
     for task in tasks:
         assert abs(task.crop.px / 1.6e6 - 1.0) <= 0.05
     assert tasks[0].hints["hasStrip"] is False
-    assert tasks[1].hints["hasStrip"] is True
-    assert tasks[1].hints["stripPx"] > 0
+    for task in tasks[1:]:
+        assert task.hints["hasStrip"] is True
+        assert task.hints["stripPx"] > 0
     # 拆分不能改变小节归属
     assert [box.index for task in tasks for box in task.measures] == [1, 2, 3, 4]
 

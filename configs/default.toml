@@ -13,7 +13,10 @@
 target_mp_min = 1.6
 target_mp_max = 1.6
 # 单次调用请求的小节数上限（RD-05）。
-max_measures_per_call = 8
+# 2026-10-23 由 8 改为 1：A/B 实测（16 小节 × 3 次）1 小节/裁片把"音归错小节"的
+# 准确率从 31.2% 抬到 70.8%（逐小节配对 12 胜 0 负 4 平），代价是全曲调用数 +25%
+# （ND 61→76 次，约 +¥0.02–0.03）。见 docs/current-state.md 与 out/rerun-red/report-per-measure.md。
+max_measures_per_call = 1
 
 [budget]
 # 成本预算的唯一单位：人民币元 / 每 8 小节，谷价（空闲时段）口径，四位小数（V-09、§12）。

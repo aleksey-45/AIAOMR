@@ -20,9 +20,9 @@ def make_page(tmp_path: Path) -> Path:
     return path
 
 
-def read_content(measures: int = 2) -> dict:
+def read_content(measures: int = 1, start: int = 1) -> dict:
     payload = []
-    for index in range(1, measures + 1):
+    for index in range(start, start + measures):
         beats = [
             {"duration": "quarter", "dots": 0, "rest": False,
              "notes": [{"string": 1, "fret": 3, "pitch": 46, "digit": "3"}]}
@@ -49,11 +49,14 @@ def write_fixtures(out_dir: Path, title: str = "测试曲") -> None:
                    ensure_ascii=False),
         encoding="utf-8",
     )
-    (calls / "01s01p01.resp.json").write_text(
-        json.dumps({"content": json.dumps(read_content(2)), "usage": {}, "raw": {}},
-                   ensure_ascii=False),
-        encoding="utf-8",
-    )
+    # 2026-10-23 起默认 1 小节/裁片（crop.max_measures_per_call=1），所以 2 个小节
+    # 会拆成 01s01p01 / 01s01p02 两次调用，每个回放各自一小节的读数。
+    for part, index in ((1, 1), (2, 2)):
+        (calls / f"01s01p{part:02d}.resp.json").write_text(
+            json.dumps({"content": json.dumps(read_content(1, start=index)), "usage": {}, "raw": {}},
+                       ensure_ascii=False),
+            encoding="utf-8",
+        )
 
 
 def run_cli(tmp_path: Path, page: Path, *extra: str, song: str = "测试曲"):
@@ -146,3 +149,19 @@ def test_until_stage_stops_early(tmp_path: Path) -> None:
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "stopped"
     assert not (out_dir / "测试曲.gp5").exists()
+
+
+def test_budget_measure_count_expands_multirest() -> None:
+    """预算分母按 V-09 用 IR 小节数：显示小节 + 多小节休止展开后的条数。"""
+    from types import SimpleNamespace
+
+    from aiaomr.cli import _budget_measure_count
+
+    tasks = [SimpleNamespace(measures=[1, 2]), SimpleNamespace(measures=[3])]
+    skeleton = SimpleNamespace(
+        multiRest=[SimpleNamespace(count=5), SimpleNamespace(count=2)]
+    )
+
+    # 3 个显示小节 + (5-1)+(2-1) 个展开出来的小节 = 3 + 5 + 2 = 10？不对：
+    # 多小节休止的显示小节本身被 skip 出 tasks，所以要补回整段条数 5+2。
+    assert _budget_measure_count(tasks, skeleton) == 3 + 5 + 2
