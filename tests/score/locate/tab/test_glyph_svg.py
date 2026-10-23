@@ -7,7 +7,6 @@ import numpy as np
 
 from aiaomr.score.locate.tab.glyph_svg import (
     DATA_DIR,
-    KLETKA_DIR,
     load_glyph_svgs,
     parse_paths,
     render,
@@ -20,12 +19,6 @@ EXPECTED = {str(digit) for digit in range(10)} | {"x", "paren-left", "paren-righ
 def test_assets_exist() -> None:
     names = {path.stem for path in DATA_DIR.glob("*.svg")}
     assert EXPECTED <= names
-
-
-def test_kletka_style_assets_exist() -> None:
-    assert KLETKA_DIR.is_dir()
-    names = {path.stem for path in KLETKA_DIR.glob("*.svg")}
-    assert {"3", "5", "6"} <= names
 
 
 def test_every_asset_parses_and_renders() -> None:
@@ -65,15 +58,10 @@ def test_loader_has_all_labels() -> None:
     assert "(" in templates and ")" in templates
 
 
-def test_template_priors_include_mute_and_merge_kletka_style() -> None:
-    gp = template_priors()
-    assert MUTE_LABEL in gp and "6" in gp
-    assert "(" not in gp  # 括号不是字形类别
-
-    kletka = template_priors("kletka")
-    assert {"3", "5", "6"} <= set(kletka)
-    # Клетка 只有 3/5/6 的样本，其它类用 GP 兜底
-    assert "4" in kletka
+def test_template_priors_have_digits_and_mute_only() -> None:
+    priors = template_priors()
+    assert {"0", "4", "6", "9", MUTE_LABEL} <= set(priors)
+    assert "(" not in priors  # 括号不是字形类别
 
 
 def test_priors_make_mute_classifiable() -> None:

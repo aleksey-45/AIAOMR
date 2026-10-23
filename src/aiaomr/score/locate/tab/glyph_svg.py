@@ -20,8 +20,6 @@ import numpy as np
 
 # 仓库根：src/aiaomr/score/locate/tab/glyph_svg.py → parents[5]
 DATA_DIR = Path(__file__).resolve().parents[5] / "assets" / "glyphs"
-# 另一种刻印字体的字形集（Клетка）：同一套 SVG 格式，单独目录，避免跨字体混模板。
-KLETKA_DIR = DATA_DIR / "kletka"
 
 # 文件名 → 标签。括号标签不在字形库的主类别里（闷音块用 tied 表示），但资产要能加载。
 LABEL_BY_FILE = {

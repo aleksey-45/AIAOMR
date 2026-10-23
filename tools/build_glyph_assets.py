@@ -1,6 +1,6 @@
-"""用真值审计过的标签重建干净字形清单，并重新生成 SVG 资产（GP 默认 + Клетка 两套）。
+"""用真值审计过的标签重建干净字形清单，并重新生成 SVG 资产（单套刻印字体）。
 
-GP 套 = ND-v2 + 六兆年（同一刻印字体，标签来自真值逐位对齐）；
+资产 = ND-v2 + 六兆年（同一刻印字体，标签来自真值逐位对齐）；
 Клетка 套 = Клетка（字体不同；标签来自模型 digit 的类 medoid，只覆盖它实际出现的 3/5/6）。
 X 用六兆年里找到的 2 个真实 X；括号用 32 个真实括号按重心分左右。
 """
@@ -33,11 +33,10 @@ X_PRIOR = template_priors()["X"]
 RUNS = {
     "ND-v2": (ROOT / "out" / "nd-rerun-v2", ROOT / "out" / "tmp" / "nd_truth_rerun.json"),
     "六兆年": (ROOT / "out" / "p1" / "六兆年", ROOT / "out" / "p1" / "六兆年" / "truth.json"),
-    "Клетка": (ROOT / "out" / "p1" / "Клетка", None),
 }
 # 括号只取字形，不用它的标签；旧 ND run 与新版同一刻印字体，可以并进来扩大括号样本。
 PAREN_RUNS = [ROOT / "out" / "nd-rerun-v2", ROOT / "out" / "p1" / "NIGHT DANCER",
-              ROOT / "out" / "p1" / "六兆年", ROOT / "out" / "p1" / "Клетка"]
+              ROOT / "out" / "p1" / "六兆年"]
 
 
 def sim(a: np.ndarray, b: np.ndarray) -> float:
@@ -218,16 +217,6 @@ def main() -> int:
     write_svg(ASSETS / "paren-right.svg", contours_to_svg(medoid(rights)))
     print("GP classes", {label: len(samples) for label, samples in sorted(gp.items())})
 
-    # Клетка 套：按模型 digit 标签取类 medoid（字体不同）
-    kletka_dir = ROOT / "out" / "p1" / "Клетка"
-    kletka = tool.collect_tab_facts(kletka_dir)
-    kletka_by_class: dict[str, list[np.ndarray]] = defaultdict(list)
-    for sample in kletka.samples:
-        kletka_by_class[sample.label].append(sample.raw)
-    for label, masks in sorted(kletka_by_class.items()):
-        write_svg(ASSETS / "kletka" / f"{label}.svg", contours_to_svg(medoid(masks)))
-    print("Клетка classes", {label: len(masks) for label, masks in sorted(kletka_by_class.items())})
-
     # 预览
     rows = []
     for label in [str(d) for d in range(10)] + ["paren-left", "paren-right", "X"]:
@@ -244,7 +233,6 @@ def main() -> int:
     (OUT / "report.json").write_text(
         json.dumps({"gp": {label: data["count"] for label, data in clean_report.items()},
                     "gp_samples": clean_report,
-                    "kletka": {label: len(masks) for label, masks in sorted(kletka_by_class.items())},
                     "parens": {"left": len(lefts), "right": len(rights)}},
                    ensure_ascii=False, indent=1), encoding="utf-8")
     return 0
