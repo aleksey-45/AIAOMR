@@ -19,7 +19,8 @@
 > （升/降/还原号）已能识别并应用（R-13）。本版**未接线**：不写 IR、不发报警、不改 CLI 阶段，
 > 只是独立对账证据。详见 [`staff-pitch.md`](staff-pitch.md) 与 [`template-matching.md`](template-matching.md)。
 > 六兆年的真值已用 alphaTab 从 `.gp` 导出（**162 小节 / 816 音符 / 调弦 D-A-D-G = [26,33,38,43]**）；纯 TAB 扫描对真值：135 个有音符小节里块数一致 **96.3%（130/135）**、定弦 **100%（772/772）**，括号 tied 4 块、斜线 57 条。read 阶段仍缺 API key。
-> 2026-10-23 用新 prompt + 几何定弦重跑模型（API key 从 DSH 凭据读取）：135 个有音符小节、765 个可比音里弦号 **765/765 = 100%**、品数 764/765；8 个小节因括号/连音块配对失败标 `unreadable`；写 `.gp5` 被 PyGuitarPro 回读异常挡下（`E_BUILD_ROUNDTRIP`，待查）。
+> 2026-10-23 用新 prompt + 几何定弦重跑模型（API key 从 DSH 凭据读取）：135 个有音符小节、765 个可比音里弦号 **765/765 = 100%**、品数 764/765；8 个小节因括号/连音块配对失败标 `unreadable`。
+> 配对改为几何块/模型音单调对齐后（括号块对连音后半、允许一侧缺块）：`unreadable` 归零，弦号 **770/770 = 100%**、品数 769/770。写 `.gp5` 仍被回读挡下：GP5 要求每小节 beats 的 tick 合计**恰好等于该小节拍号**，而 A1 报警的 34 个小节时值合计不符；按"不补休止/不猜时值"的红线，writer 无法既忠实又不改写节奏地产出可解析文件，需要先做 A1 复读修时值。
 
 ## 1. 一句话与边界
 
@@ -133,7 +134,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 ## 8. 测试现状
 
-- `pytest -q`：**325 通过、3 跳过、1 xfailed**（2026-10-23；跳过的是需要 `ALPHATAB_PATH` 的审计用例）。
+- `pytest -q`：**326 通过、3 跳过、1 xfailed**（2026-10-23；跳过的是需要 `ALPHATAB_PATH` 的审计用例）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**。
   几何读谱**时值/节奏**层的测试随之移入 `legacy/geometry/tests/`，不再参与全量测试。

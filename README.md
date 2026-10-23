@@ -194,7 +194,7 @@ src/aiaomr/
 | 路径 | 职责 |
 |---|---|
 | `configs/` | `default.toml`（与 provider 无关的参数）、`providers/<name>.toml`（provider 专属）、`thresholds.toml`（验收阈值） |
-| `tests/` | 325 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
+| `tests/` | 326 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
 | `tools/` | `audit.mjs`（alphaTab 审计）、`dump.mjs`（真值导出与评测）、`truth_to_gp5.py`（真值 → gp5 副本） |
 | `scripts/` | `p0_probe.py`：P0 一次性探针，不属于产品路径 |
 | `docs/` | 规范、方案、实施计划、P0/P1 报告 |
