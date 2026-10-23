@@ -1,0 +1,349 @@
+"""休止字形候选：去谱线后按连通域 + 碎片合并判字形类别（R-19）。
+
+只交字形类别与 bbox（`RestMark`），不判时值；`kind` 认不准给 `unknown`，**禁止猜**。
+多小节休止条（`bar`）单独先判：它贯穿大半个小节框、不是五线内的字形。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import cv2
+import numpy as np
+
+from ....kernel.contracts import System
+from ..preprocess import adaptive_cut
+from .heads import NoteHead
+
+# ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
+# 休止检测带：首线 −0.5 格 到 末线 +0.5 格（休止都在五线内；宽外拓会把谱表上方的
+# 印刷小节号/文字带进来）；有 TAB 时下界再让开 1.0 格（R-19）。
+_REST_BAND_PAD_DEG = 0.5
+_REST_TAB_PAD_DEG = 1.0
+# 字形尺寸：高 1.0-3.6 格、宽 0.35-1.7 格、面积 ≥0.02 格²（R-19）。
+_REST_H_DEG = (1.0, 3.6)
+_REST_W_DEG = (0.35, 1.7)
+_REST_MIN_AREA_DEG2 = 0.02
+# 被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格 就合并（R-19）。
+_REST_MERGE_OVERLAP = 0.45
+_REST_MERGE_GAP_DEG = 0.60
+# 贴线判定容差（半休止坐在线上、全休止挂在线上）（R-19）。
+_REST_LINE_SNAP_DEG = 0.30
+# 矩形休止：宽 0.8-1.6 格、高 0.18-0.60 格、填充 ≥0.85、宽高比 ≥2.0（R-19）。
+# 高上限 0.60 格：本页半休止实测 19 px（0.54 格）；宽高比 2.0：实测 41/19 = 2.16。
+_REST_RECT_W_DEG = (0.8, 1.6)
+_REST_RECT_H_DEG = (0.18, 0.60)
+_REST_RECT_FILL_MIN = 0.85
+_REST_RECT_ASPECT_MIN = 2.0
+# 四分休止（squiggle）：高 ≥2.0 格且高宽比 ≥1.30（R-19 的"高宽比"口径；
+# 八分休止只有 1.6-1.8 格高，靠高度先分开）。
+_REST_SQUIGGLE_H_DEG = 2.0
+_REST_QUARTER_ASPECT_MIN = 1.30
+# 钩数：最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数（R-19）。
+_REST_HOOK_PROTRUDE = 0.30
+# 与符头重叠的候选直接排除：中心距 <0.70 格 或 bbox 相交（R-19）。
+_REST_HEAD_CLEAR_DEG = 0.70
+# 多小节休止条：贯穿 ≥50% 小节宽、高 ≤2.5 格（R-19；本页休止条带两端竖衬线，
+# 整块 627 px 宽 ≈ 0.55 小节宽、高 69 px ≈ 1.94 格，计划里的 0.60/0.6 太紧）。
+_REST_BAR_WIDTH_RATIO = 0.50
+_REST_BAR_H_DEG = 2.5
+# 有"长竖直笔画"的候选是符干/带干的符号（八分音符的干+符尾会被连成一块）：
+# 连续 ≥3 列、每列墨迹（≤0.60 格间隙合并后）占块高 ≥50%、且相邻列的行程首尾都只差
+# ≤1 px → 是一条竖直笔画（斜笔画每列都会上下错开）。真图八分音符的干+尾块：5 列完全相同的 88 行长行程。
+_REST_STEM_MIN_COLUMNS = 3
+_REST_STEM_COLUMN_FILL = 0.80
+_REST_STEM_ALIGN_PX = 0
+
+RestKind = Literal["bar", "rect_sits", "rect_hangs", "squiggle", "hook", "unknown"]
+
+
+@dataclass(frozen=True)
+class RestMark:
+    """一个休止字形候选：外接框左上角、宽高（裁片坐标）、类别、钩数、附点数。
+
+    `kind` 认不准给 `unknown`；`hooks` 只对 `hook` 类有意义（1-3），其余 `None`；
+    附点数由 Task 8 用 `find_dots(..., rests=...)` 回填，这里恒 0。
+    """
+
+    x: float
+    y: float
+    width: float
+    height: float
+    kind: RestKind
+    hooks: int | None
+    dots: int = 0
+
+
+@dataclass
+class _Glyph:
+    """合并后的一个墨迹块（裁片坐标）。"""
+
+    ys: np.ndarray
+    xs: np.ndarray
+
+    @property
+    def x0(self) -> float:
+        return float(self.xs.min())
+
+    @property
+    def x1(self) -> float:
+        return float(self.xs.max())
+
+    @property
+    def top(self) -> float:
+        return float(self.ys.min())
+
+    @property
+    def bottom(self) -> float:
+        return float(self.ys.max())
+
+    @property
+    def width(self) -> float:
+        return self.x1 - self.x0 + 1.0
+
+    @property
+    def height(self) -> float:
+        return self.bottom - self.top + 1.0
+
+    @property
+    def area(self) -> int:
+        return int(len(self.xs))
+
+
+def _band(system: System, deg: float, shape: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """休止检测带（紧带：五线上下各 0.5 格；有 TAB 时下界让开 TAB 带）。"""
+    lines = [float(line) for line in system.staffLines]
+    if len(lines) < 2 or deg <= 0 or not system.measures:
+        return None
+    height, width = shape
+    y0 = max(0, int(np.floor(lines[0] - _REST_BAND_PAD_DEG * deg)))
+    y1 = min(height, int(np.ceil(lines[-1] + _REST_BAND_PAD_DEG * deg)) + 1)
+    if system.tabLines:
+        y1 = min(y1, max(y0, int(np.floor(system.tabY0 - _REST_TAB_PAD_DEG * deg))))
+    x0 = max(system.headerX1, min(box.x0 for box in system.measures))
+    x1 = max(box.x1 for box in system.measures)
+    x0 = max(0, int(np.floor(x0)))
+    x1 = min(width, int(np.ceil(x1)) + 1)
+    if y1 <= y0 or x1 <= x0:
+        return None
+    return y0, y1, x0, x1
+
+
+def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
+    """已知谱线行（只忽略这 1-3 行，不用"整行覆盖"判据——多小节休止条本身就能横跨大半个带）。"""
+    height = shape[0]
+    rows: set[int] = set()
+    for line in system.staffLines:
+        center = int(round(float(line)))
+        for row in range(center - 1, center + 2):
+            if 0 <= row < height:
+                rows.add(row)
+    return np.array(sorted(rows), dtype=int)
+
+
+def _components(mask: np.ndarray, y0: int, x0: int) -> list[_Glyph]:
+    count, labels = cv2.connectedComponents(mask, connectivity=8)
+    glyphs: list[_Glyph] = []
+    for index in range(1, count):
+        ys, xs = np.nonzero(labels == index)
+        glyphs.append(_Glyph(ys=ys.astype(np.float64) + y0, xs=xs.astype(np.float64) + x0))
+    return glyphs
+
+
+def _merge_fragments(glyphs: list[_Glyph], deg: float) -> list[_Glyph]:
+    """合并被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格。"""
+    merged = list(glyphs)
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(merged)):
+            for j in range(i + 1, len(merged)):
+                first, second = merged[i], merged[j]
+                overlap = min(first.x1, second.x1) - max(first.x0, second.x0) + 1.0
+                if overlap < _REST_MERGE_OVERLAP * min(first.width, second.width):
+                    continue
+                gap = max(first.top, second.top) - min(first.bottom, second.bottom) - 1.0
+                if gap > _REST_MERGE_GAP_DEG * deg:
+                    continue
+                merged[i] = _Glyph(
+                    ys=np.concatenate([first.ys, second.ys]),
+                    xs=np.concatenate([first.xs, second.xs]),
+                )
+                merged.pop(j)
+                changed = True
+                break
+            if changed:
+                break
+    return merged
+
+
+def _nearest_line_distance(edge: float, lines: list[float]) -> float:
+    return min(abs(edge - line) for line in lines)
+
+
+def _hook_bands(glyph: _Glyph, deg: float) -> int:
+    """最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数（= 钩数）。"""
+    top = int(round(glyph.top))
+    bottom = int(round(glyph.bottom))
+    left_edges: dict[int, float] = {}
+    for row in range(top, bottom + 1):
+        row_xs = glyph.xs[glyph.ys == row]
+        if len(row_xs):
+            left_edges[row] = float(row_xs.min())
+    if not left_edges:
+        return 0
+    body = float(np.median(list(left_edges.values())))
+    limit = body - _REST_HOOK_PROTRUDE * deg
+    protruding = sorted(row for row, edge in left_edges.items() if edge < limit)
+    if not protruding:
+        return 0
+    bands = 1
+    for previous, row in zip(protruding, protruding[1:]):
+        if row - previous > 2:
+            bands += 1
+    return bands
+
+
+def _has_stem_column(glyph: _Glyph, deg: float) -> bool:
+    """块里有没有"符干"：连续 ≥3 列的墨迹行程都够长、且行区间几乎重合（竖直长笔画）。"""
+    if glyph.height <= 0:
+        return False
+    gap = _REST_MERGE_GAP_DEG * deg
+    min_run = _REST_STEM_COLUMN_FILL * glyph.height
+    columns: list[tuple[float, float, float]] = []
+    for column in np.unique(glyph.xs):
+        rows = np.sort(glyph.ys[glyph.xs == column])
+        start = previous = float(rows[0])
+        longest_start, longest_end = start, previous
+        longest = 0.0
+        for row in rows[1:]:
+            row = float(row)
+            if row - previous - 1.0 <= gap:
+                previous = row
+            else:
+                if previous - start + 1.0 > longest:
+                    longest = previous - start + 1.0
+                    longest_start, longest_end = start, previous
+                start = previous = row
+        if previous - start + 1.0 > longest:
+            longest = previous - start + 1.0
+            longest_start, longest_end = start, previous
+        if longest >= min_run:
+            columns.append((float(column), longest_start, longest_end))
+    streak = 1
+    for index in range(1, len(columns)):
+        previous = columns[index - 1]
+        current = columns[index]
+        if current[0] - previous[0] > 1.0:
+            streak = 1
+            continue
+        aligned = (
+            abs(current[1] - previous[1]) <= _REST_STEM_ALIGN_PX
+            and abs(current[2] - previous[2]) <= _REST_STEM_ALIGN_PX
+        )
+        streak = streak + 1 if aligned else 1
+        if streak >= _REST_STEM_MIN_COLUMNS:
+            return True
+    return False
+
+
+def _is_head_overlap(glyph: _Glyph, heads: list[NoteHead], deg: float) -> bool:
+    centre_x = (glyph.x0 + glyph.x1) / 2.0
+    centre_y = (glyph.top + glyph.bottom) / 2.0
+    for head in heads:
+        if abs(centre_x - head.x) < _REST_HEAD_CLEAR_DEG * deg and \
+                abs(centre_y - head.y) < _REST_HEAD_CLEAR_DEG * deg:
+            return True
+        head_x0, head_x1 = head.x - head.width / 2.0, head.x + head.width / 2.0
+        head_y0, head_y1 = head.y - head.height / 2.0, head.y + head.height / 2.0
+        if glyph.x0 <= head_x1 and head_x0 <= glyph.x1 and \
+                glyph.top <= head_y1 and head_y0 <= glyph.bottom:
+            return True
+    return False
+
+
+def _classify(glyph: _Glyph, lines: list[float], deg: float) -> tuple[RestKind, int | None]:
+    """字形分类；认不准给 `unknown`（R-19 的类别判据）。"""
+    width, height = glyph.width, glyph.height
+    if glyph.area < _REST_MIN_AREA_DEG2 * deg * deg:
+        return "unknown", None
+    fill = glyph.area / (width * height)
+    aspect = width / height
+    # 矩形休止先判：半/全休止只有 0.5 格高，低于一般休止字形的 1.0 格下限。
+    if (
+        _REST_RECT_W_DEG[0] * deg <= width <= _REST_RECT_W_DEG[1] * deg
+        and _REST_RECT_H_DEG[0] * deg <= height <= _REST_RECT_H_DEG[1] * deg
+        and fill >= _REST_RECT_FILL_MIN
+        and aspect >= _REST_RECT_ASPECT_MIN
+    ):
+        if _nearest_line_distance(glyph.top, lines) <= _REST_LINE_SNAP_DEG * deg:
+            return "rect_hangs", None
+        if _nearest_line_distance(glyph.bottom, lines) <= _REST_LINE_SNAP_DEG * deg:
+            return "rect_sits", None
+        return "unknown", None
+    if not (
+        _REST_H_DEG[0] * deg <= height <= _REST_H_DEG[1] * deg
+        and _REST_W_DEG[0] * deg <= width <= _REST_W_DEG[1] * deg
+    ):
+        return "unknown", None
+    if height >= _REST_SQUIGGLE_H_DEG * deg and height / width >= _REST_QUARTER_ASPECT_MIN:
+        return "squiggle", None
+    hooks = _hook_bands(glyph, deg)
+    if 1 <= hooks <= 3:
+        return "hook", hooks
+    return "unknown", None
+
+
+def find_rests(
+    arr: np.ndarray, system: System, deg: float, heads: list[NoteHead]
+) -> list[RestMark]:
+    """在五线谱带里找休止字形候选，按 x 升序返回（R-19）。
+
+    多小节休止条先判（`bar`）；其余按连通域 + 碎片合并 + 尺寸/形状/贴线分类；
+    与符头重叠的候选排除。认不准的给 `unknown`（不猜），配不上任何类别的直接丢。
+    """
+    band = _band(system, deg, arr.shape)
+    if band is None:
+        return []
+    y0, y1, x0, x1 = band
+    dark = (arr < adaptive_cut(arr)).copy()
+    dark[_staff_line_rows(system, arr.shape)] = False
+    mask = dark[y0:y1, x0:x1].astype(np.uint8)
+    if not mask.any():
+        return []
+    lines = [float(line) for line in system.staffLines]
+    marks: list[RestMark] = []
+    for glyph in _merge_fragments(_components(mask, y0, x0), deg):
+        box = next(
+            (candidate for candidate in system.measures
+             if candidate.x0 <= (glyph.x0 + glyph.x1) / 2.0 < candidate.x1),
+            None,
+        )
+        if box is not None and glyph.width >= _REST_BAR_WIDTH_RATIO * box.width \
+                and glyph.height <= _REST_BAR_H_DEG * deg:
+            marks.append(RestMark(
+                x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
+                kind="bar", hooks=None,
+            ))
+            continue
+        if _is_head_overlap(glyph, heads, deg):
+            continue
+        kind, hooks = _classify(glyph, lines, deg)
+        if kind in {"rect_sits", "rect_hangs"}:
+            # 矩形休止本身就是"实心块"，不能当符干列排除；先认出来。
+            marks.append(RestMark(
+                x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
+                kind=kind, hooks=None,
+            ))
+            continue
+        if _has_stem_column(glyph, deg):
+            continue
+        if kind == "unknown":
+            continue
+        marks.append(RestMark(
+            x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
+            kind=kind, hooks=hooks,
+        ))
+    marks.sort(key=lambda mark: mark.x)
+    return marks

@@ -312,3 +312,49 @@ def test_all_heads_have_definite_fill():
             assert head.filled is True
             total += 1
     assert total == 51
+
+
+# ---- 任务 7：休止字形真图门（R-19）--------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def rest_report():
+    from aiaomr.score.locate.staff.heads import find_noteheads
+    from aiaomr.score.locate.staff.rests import find_rests
+
+    per_box = {}
+    bars = 0
+    for case in _cases():
+        heads = find_noteheads(case.arr, case.system, case.deg)
+        for mark in find_rests(case.arr, case.system, case.deg, heads):
+            box = next((b for b in case.system.measures if b.x0 <= mark.x < b.x1), None)
+            if box is None:
+                continue
+            expectation = next(m for m in case.measures if m.index == box.index)
+            if mark.kind == "bar" and expectation.multi_rest > 1:
+                bars += 1
+                continue
+            per_box.setdefault((case.name, box.index), []).append(mark.kind)
+    expected = {
+        ("nd_p1_sys1", 2): ["hook", "hook"],
+        ("nd_p1_sys1", 3): ["rect_sits", "hook"],
+        ("nd_p1_sys2", 4): ["hook", "hook"],
+        ("nd_p1_sys2", 5): ["squiggle", "hook"],
+        ("nd_p1_sys2", 6): ["hook", "hook"],
+        ("nd_p1_sys3", 7): ["squiggle", "hook"],
+        ("nd_p1_sys3", 8): ["hook", "hook"],
+        ("nd_p1_sys3", 9): [],
+        ("nd_p1_sys4", 11): ["squiggle", "squiggle"],
+        ("nd_p1_sys4", 12): ["rect_sits"],
+        ("nd_p1_sys5", 13): ["squiggle", "squiggle"],
+        ("nd_p1_sys5", 14): ["rect_sits"],
+        ("nd_p1_sys5", 15): ["squiggle", "squiggle"],
+    }
+    return {"bars": bars, "perBox": per_box, "expected": expected}
+
+
+def test_rest_candidates_match_boxes(rest_report):
+    """R-19：单小节盒的休止字形类别按谱面顺序；多小节休止条 2 个。"""
+    assert rest_report["bars"] == 2
+    for key, expected in rest_report["expected"].items():
+        assert rest_report["perBox"].get(key, []) == expected, (key, rest_report["perBox"].get(key))
