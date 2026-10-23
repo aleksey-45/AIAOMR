@@ -215,7 +215,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 - 模块：`score/locate/tab/glyphs.py`（切分/归一化/自举库）、`score/tab/read.py`（中间流程：裁片+读数→字形标签/A8 事实）、`score/verify/digit_check.py`（A8 标签对账、A8b 漏读对账）。
 - 阈值（spec §5.2 已登记）：画布 16×24、σ=0.8、kNN k=5、每类 ≥3、accept score 0.80/margin 0.02、medoid 清理 0.55；标签 `0`–`9` + 闷音 `X`（X 与数字同一条链，只是不是品数；五线谱闷音符头暂不处理）。
 - 真实 ND-v2 实测（`tools/review/check_glyphs.py`）：329 个字形样本、8 类；LOO raw **0.918**、按产品阈值 strict **0.903**；A8 报 24 条、A8b 报 9 条。
-- 与真值对照（13 个"模型读错"的显示小节）：**A8 误报 0、A8b 误报 0**；A8 漏 m71/m74，A8b 漏 m2/m36/m71/m72，**合并只漏 m71**（裁片切字，已知硬骨头）。
+- 与真值对照（13 个"模型读错/弃读"的显示小节）：**A8 误报 0、A8b 误报 0**；A8 漏 m74，A8b 漏 m2/m36/m72，**两条规则合并覆盖全部 12 个"读错"小节**。剩下 1 个是 m71——模型自己返回 `unreadable: true`（裁片其实可读，TAB 数字清楚），属于**主动弃读**不是读错，A8/A8b 按设计跳过；已单列进工具输出（`unreadable` 字段）与回归测试。
 - 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过）、`tests/tools/test_check_glyphs.py`；工具 `tools/review/check_glyphs.py` 输出 LOO/混淆/低置信样本/精确率召回，可选每类样本拼图。
 - 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**（spec 的复读规则未实现）。
 

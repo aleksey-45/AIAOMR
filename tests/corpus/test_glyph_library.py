@@ -35,9 +35,14 @@ def tab():
 
 
 @pytest.fixture(scope="module")
-def truth_wrong() -> list[int]:
+def truth_eval() -> dict:
     tool = _tool()
-    return tool.truth_wrong_measures(tool.load_run(RUN), TRUTH)
+    return tool.truth_eval(tool.load_run(RUN), TRUTH)
+
+
+@pytest.fixture(scope="module")
+def truth_wrong(truth_eval) -> list[int]:
+    return truth_eval["wrong"]
 
 
 def test_library_has_enough_samples(tab) -> None:
@@ -92,11 +97,16 @@ def test_a8b_has_no_false_alarms(tab, truth_wrong) -> None:
     assert len(measures) >= 8
 
 
-def test_union_of_a8_and_a8b_covers_all_but_known_hard_cases(tab, truth_wrong) -> None:
-    """两条规则合起来应覆盖几乎全部读错小节；已知硬骨头（裁片切字）允许漏。"""
+def test_union_of_a8_and_a8b_covers_all_misreads(tab, truth_wrong) -> None:
+    """两条规则合起来覆盖全部"模型读错"小节（unreadable 是主动弃读，单独算）。"""
     from aiaomr.score.verify.digit_check import check_digit_counts, check_glyph_labels
 
     measures = {alarm.measure for alarm in check_glyph_labels(tab.facts)}
     measures |= {alarm.measure for alarm in check_digit_counts(tab.counts)}
 
-    assert set(truth_wrong) - measures <= {71}
+    assert set(truth_wrong) - measures == set()
+
+
+def test_m71_is_a_model_abstain_not_a_misread(truth_eval) -> None:
+    """m71 的裁片本身可读（TAB 数字清楚），是模型自己返回 unreadable；指标里单列。"""
+    assert truth_eval["unreadable"] == [71]

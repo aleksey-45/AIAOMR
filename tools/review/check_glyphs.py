@@ -178,8 +178,12 @@ def display_mapping(run: dict) -> dict[int, list[int]]:
     return mapping
 
 
-def truth_wrong_measures(run: dict, truth_path: Path) -> list[int]:
-    """按真值找"模型读数错"的显示小节（逐音顺序比较；多小节休止段跳过）。"""
+def truth_eval(run: dict, truth_path: Path) -> dict[str, list[int]]:
+    """按真值把显示小节分成"模型读错"与"模型自称 unreadable"两类。
+
+    逐音顺序比较（多小节休止段跳过）。unreadable 是模型的主动弃读，不是"读错"，
+    A8/A8b 本来就跳过它，指标里要单列，不能算成漏报。
+    """
     truth = json.loads(Path(truth_path).read_text(encoding="utf-8"))
     truth_order = {
         int(measure["index"]): [int(note["fret"]) for beat in measure.get("beats", [])
@@ -189,13 +193,23 @@ def truth_wrong_measures(run: dict, truth_path: Path) -> list[int]:
     reads = {read.index: read for read in run["reads"]}
     mapping = display_mapping(run)
     wrong: list[int] = []
+    unreadable: list[int] = []
     for bar, pair in mapping.items():
         if len(pair) != 1 or bar not in reads:
             continue
-        got = [int(note.fret) for beat in reads[bar].beats for note in beat.notes]
+        read = reads[bar]
+        if read.unreadable:
+            unreadable.append(bar)
+            continue
+        got = [int(note.fret) for beat in read.beats for note in beat.notes]
         if got != truth_order.get(pair[0]):
             wrong.append(bar)
-    return sorted(wrong)
+    return {"wrong": sorted(wrong), "unreadable": sorted(unreadable)}
+
+
+def truth_wrong_measures(run: dict, truth_path: Path) -> list[int]:
+    """只取"读错"（不含 unreadable），保留给脚本/测试的简单入口。"""
+    return truth_eval(run, truth_path)["wrong"]
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="字形自举库审核（R-14 / A8 / A8b）")
@@ -213,11 +227,13 @@ def main(argv: list[str] | None = None) -> int:
     count_alarms = check_digit_counts(tab.counts)
     precision = None
     if args.truth:
-        wrong = truth_wrong_measures(load_run(run_dir), Path(args.truth))
+        evaluation = truth_eval(load_run(run_dir), Path(args.truth))
+        wrong = evaluation["wrong"]
         a8_measures = {alarm.measure for alarm in alarms}
         a8b_measures = {alarm.measure for alarm in count_alarms}
         precision = {
             "truthWrong": wrong,
+            "unreadable": evaluation["unreadable"],
             "a8FalseAlarm": sorted(a8_measures - set(wrong)),
             "a8Missed": sorted(set(wrong) - a8_measures),
             "a8bFalseAlarm": sorted(a8b_measures - set(wrong)),
@@ -248,6 +264,7 @@ def main(argv: list[str] | None = None) -> int:
     for alarm in count_alarms[:10]:
         print(f"  A8b m{alarm.measure}: notes {alarm.claimed} vs blocks {alarm.expected}")
     if precision is not None:
+        print("unreadable(模型自称弃读)", precision["unreadable"])
         print("A8 false alarm", precision["a8FalseAlarm"], "missed", precision["a8Missed"])
         print("A8b false alarm", precision["a8bFalseAlarm"], "missed", precision["a8bMissed"])
     if args.json_out:
