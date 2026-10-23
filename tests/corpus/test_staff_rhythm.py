@@ -93,3 +93,46 @@ def test_manifest_rhythm_matches_truth_export():
 def _truth_rhythm() -> dict:
     from tests.fixtures.staff import load_manifest
     return load_manifest()["truthRhythm"]
+
+
+# ---- 任务 2：符干真图门（R-15）------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def stem_report():
+    from aiaomr.score.locate.staff.heads import find_noteheads
+    from aiaomr.score.locate.staff.stems import find_stems
+
+    total_expected = total_attached = 0
+    boxes_clean = multi_rest_stems = 0
+    heads_covered = 0
+    for case in _cases():
+        heads = find_noteheads(case.arr, case.system, case.deg)
+        stems = find_stems(case.arr, case.system, case.deg, heads)
+        attached = [s for s in stems if s.head_index is not None]
+        heads_covered += len({s.head_index for s in attached})
+        head_measure = {}
+        for head_index, head in enumerate(heads):
+            head_measure[head_index] = next(
+                box.index for box in case.system.measures if box.x0 <= head.x < box.x1)
+        for box in case.measures:
+            expected = 0 if box.multi_rest > 1 else len(box.note_beats)
+            got = sum(1 for s in attached if head_measure.get(s.head_index) == box.index)
+            if box.multi_rest > 1:
+                multi_rest_stems += got
+                continue
+            total_expected += expected
+            total_attached += got
+            boxes_clean += int(got == expected)
+    return {"expected": total_expected, "attached": total_attached,
+            "headsCovered": heads_covered,
+            "boxes": 13, "boxesClean": boxes_clean, "multiRestStems": multi_rest_stems}
+
+
+def test_stems_cover_every_stemmed_note(stem_report):
+    """SP-13 符干门：51/51 个音符都有符干；2 个多小节休止盒没有符干。"""
+    assert stem_report["expected"] == 51
+    assert stem_report["attached"] == stem_report["expected"], stem_report
+    assert stem_report["headsCovered"] == 51     # 一根干对上了两次不算
+    assert stem_report["boxesClean"] == stem_report["boxes"], stem_report
+    assert stem_report["multiRestStems"] == 0
