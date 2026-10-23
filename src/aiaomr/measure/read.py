@@ -117,6 +117,55 @@ def _match_score(block: dict, note) -> float:
     return 1.0 if has_digit else 0.1
 
 
+def pair_blocks_to_notes(notes, blocks: list) -> list[tuple[int, int]]:
+    """块↔音的单调对齐（与 _geometry_strings 同一套 DP 打分）。
+
+    返回 (block_index, note_index) 升序对；非括号块对新的弹响、括号块对连音后半，
+    允许一侧缺项（连音后半没有新块、扫描多/少一个块）。A8 对账用它建立
+    "模型音 ↔ 几何字形块"的对应，因此这里只做配对，不写弦号。
+    """
+    n_blocks, n_notes = len(blocks), len(notes)
+    if n_blocks == 0:
+        return []
+    neg = -1e9
+    dp = [[neg] * (n_notes + 1) for _ in range(n_blocks + 1)]
+    move = [[None] * (n_notes + 1) for _ in range(n_blocks + 1)]
+    dp[0][0] = 0.0
+    for i in range(1, n_blocks + 1):
+        dp[i][0] = dp[i - 1][0] - 0.3
+        move[i][0] = "up"
+    for j in range(1, n_notes + 1):
+        penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
+        dp[0][j] = dp[0][j - 1] + penalty
+        move[0][j] = "left"
+    for i in range(1, n_blocks + 1):
+        for j in range(1, n_notes + 1):
+            diagonal = dp[i - 1][j - 1] + _match_score(blocks[i - 1], notes[j - 1])
+            up = dp[i - 1][j] - 0.3
+            penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
+            left = dp[i][j - 1] + penalty
+            best, direction = diagonal, "diag"
+            if up > best:
+                best, direction = up, "up"
+            if left > best:
+                best, direction = left, "left"
+            dp[i][j] = best
+            move[i][j] = direction
+    pairs: list[tuple[int, int]] = []
+    i, j = n_blocks, n_notes
+    while i > 0 or j > 0:
+        direction = move[i][j]
+        if direction == "diag":
+            pairs.append((i - 1, j - 1))
+            i, j = i - 1, j - 1
+        elif direction == "up":
+            i -= 1
+        else:
+            j -= 1
+    pairs.reverse()
+    return pairs
+
+
 def _geometry_strings(notes, blocks: list, string_count: int) -> list[int | None]:
     """按几何扫描出的 TAB 数字块给每个音定弦号。
 
@@ -130,44 +179,7 @@ def _geometry_strings(notes, blocks: list, string_count: int) -> list[int | None
     if len(blocks) == count and not any(block.get("tied") for block in blocks):
         return [int(block["string"]) for block in blocks]
 
-    n_blocks = len(blocks)
-    neg = -1e9
-    dp = [[neg] * (count + 1) for _ in range(n_blocks + 1)]
-    move = [[None] * (count + 1) for _ in range(n_blocks + 1)]
-    dp[0][0] = 0.0
-    for i in range(1, n_blocks + 1):
-        dp[i][0] = dp[i - 1][0] - 0.3
-        move[i][0] = "up"
-    for j in range(1, count + 1):
-        penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
-        dp[0][j] = dp[0][j - 1] + penalty
-        move[0][j] = "left"
-    for i in range(1, n_blocks + 1):
-        for j in range(1, count + 1):
-            diagonal = dp[i - 1][j - 1] + _match_score(blocks[i - 1], notes[j - 1])
-            up = dp[i - 1][j] - 0.3
-            penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
-            left = dp[i][j - 1] + penalty
-            best, direction = diagonal, "diag"
-            if up > best:
-                best, direction = up, "up"
-            if left > best:
-                best, direction = left, "left"
-            dp[i][j] = best
-            move[i][j] = direction
-
-    pairs: list[tuple[int, int]] = []
-    i, j = n_blocks, count
-    while i > 0 or j > 0:
-        direction = move[i][j]
-        if direction == "diag":
-            pairs.append((i - 1, j - 1))
-            i, j = i - 1, j - 1
-        elif direction == "up":
-            i -= 1
-        else:
-            j -= 1
-    pairs.reverse()
+    pairs = pair_blocks_to_notes(notes, blocks)
 
     strings: list[int | None] = [None] * count
     for block_index, note_index in pairs:

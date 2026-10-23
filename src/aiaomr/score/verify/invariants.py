@@ -175,12 +175,25 @@ def check_tuning_implied(reads: list[MeasureRead], skeleton: Skeleton) -> list[A
                   evidence={"count": count, "deltas": deltas})]
 
 
-def check_all(reads: list[MeasureRead], skeleton: Skeleton) -> list[Alarm]:
-    """跑完本计划实现的五条规则，返回报警列表（不抛异常、不阻断）。"""
+def check_all(
+    reads: list[MeasureRead],
+    skeleton: Skeleton,
+    glyph_facts=None,
+) -> list[Alarm]:
+    """跑完本计划实现的规则，返回报警列表（不抛异常、不阻断）。
+
+    `glyph_facts` 非 None 时追加 A8（字形库标签 vs 模型 digit，规则见 R-14）；
+    不传时行为与之前完全一致。
+    """
     alarms: list[Alarm] = []
     alarms.extend(check_bar_duration(reads, skeleton))
     alarms.extend(check_pitch_identity(reads, skeleton))
     alarms.extend(check_range(reads, skeleton))
     alarms.extend(check_digit_head(reads))
     alarms.extend(check_tuning_implied(reads, skeleton))
+    if glyph_facts is not None:
+        # 延迟导入：digit_check 依赖本模块的 Alarm，顶层互相 import 会成环。
+        from .digit_check import check_glyph_labels
+
+        alarms.extend(check_glyph_labels(glyph_facts))
     return alarms
