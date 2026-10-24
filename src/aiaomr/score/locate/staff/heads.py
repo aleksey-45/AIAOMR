@@ -51,6 +51,29 @@ _DEDUP_EPS_DEG = 0.05
 # ---- 实现用的形状常量（比例，不是像素偏移）------------------------------------
 # 空心符头的环宽：真图描边约 4 px，deg = 17 时约 0.24 格。
 _HEAD_RING_DEG = 0.24
+# 空心字形两族（gallery 刻印实测，§5.2 待登记）：都是"外椭圆墨 − 内椭圆白"的整窗字形，
+# 所以仍然走模板扫描（R-12 禁止先分割再分类）：
+# - whole（全音符）：宽 1.66–1.72 格、高 0.98–1.01，内孔 0.72×0.76 格（环很薄、左右壁厚、
+#   几乎不倾），是现有空心最大宽 1.2 格装不下的那种；
+# - minim（二分音符）：宽 1.18–1.32 格、高 0.88–0.92，内孔 1.02×0.46 格、倾角 −32°..−24°
+#   （透镜孔），环厚约 0.12 格。
+_HOLLOW_WHOLE_SHAPES_DEG = ((1.60, 0.98), (1.72, 1.00))  # (宽, 高)
+_HOLLOW_WHOLE_HOLE_DEG = (0.72, 0.76)
+_HOLLOW_WHOLE_ANGLES_DEG = (-4.0, 0.0, 4.0)
+_HOLLOW_MINIM_SHAPES_DEG = ((1.26, 0.88), (1.32, 0.92))
+_HOLLOW_MINIM_HOLE_DEG = (1.02, 0.46)
+_HOLLOW_MINIM_ANGLES_DEG = (-32.0, -28.0, -24.0)
+# 二分音符落在谱线/加线上时，线从空心字形中间穿过（真图 bar 37 的附点二分音符就压在加线上）；
+# 这种形态模板里要带上那条横线，否则整窗 NCC 被线拉低。线厚 0.06 格（600dpi 实测 2–3 px）。
+_HOLLOW_ONLINE_LINE_DEG = 0.06
+# 空心模板分下限：透镜孔字形是解析近似（真图实测最高约 0.67、实心符头只有 0.25），
+# 单独一档；实心模板与原有空心环模板仍用 `_NCC_MIN`。
+_HOLLOW_NCC_MIN = 0.65
+# 空心候选的测量窗与"横线"判据用 1.9 格（whole 实测 1.66–1.72 格；实心仍是 1.6 格）。
+_HOLLOW_MAX_WIDTH_DEG = 1.9
+# 空心候选的宽度验收上限：2.1 格。真图里附点/符干/临时记号紧贴空心字形，_measure_head 量的
+# 列跨度会把它们一起算进去（bar 37 的附点二分、bar 78 带升号的高音实测 69–70 px ≈ 1.95 格）。
+_HOLLOW_ACCEPT_WIDTH_DEG = 2.1
 # 实心/空心的最高分差小于这个比例时判不准：filled=None，位置照留（不猜）。
 _HEAD_FILL_MARGIN = 0.02
 # 峰值的局部极大窗口：比相邻符头的最小间距小、比同一符头的模板抖动大。
@@ -127,8 +150,15 @@ def _ink(arr: np.ndarray) -> np.ndarray:
     return (255.0 - arr.astype(np.float32)) / 255.0
 
 
-def _ellipse_template(width: float, height: float, angle: float, ring: float | None) -> np.ndarray:
-    """解析几何生成模板：实心椭圆（`ring=None`）或椭圆环（`ring` = 环宽，像素）。
+def _ellipse_template(
+    width: float,
+    height: float,
+    angle: float,
+    ring: float | None = None,
+    hole: tuple[float, float] | None = None,
+) -> np.ndarray:
+    """解析几何生成模板：实心椭圆（`ring`/`hole` 都为空）、椭圆环（`ring` = 环宽，像素）
+    或"实心椭圆挖椭圆孔"（`hole` = 内孔宽高，像素；空心字形 whole/minim 用这种）。
 
     `width`/`height` 是椭圆的长短轴；画布按旋转后的外接框取，保证椭圆不被裁掉。
     """
@@ -153,13 +183,25 @@ def _ellipse_template(width: float, height: float, angle: float, ring: float | N
         inset = max(1, int(round(ring))) * scale
         inner = (max(scale, axes[0] - inset), max(scale, axes[1] - inset))
         cv2.ellipse(canvas, center, inner, angle, 0, 360, 0.0, -1, cv2.LINE_AA, shift)
+    if hole is not None:
+        hole_w, hole_h = hole
+        inner = (
+            max(scale, int(round(hole_w / 2.0 * scale))),
+            max(scale, int(round(hole_h / 2.0 * scale))),
+        )
+        cv2.ellipse(canvas, center, inner, angle, 0, 360, 0.0, -1, cv2.LINE_AA, shift)
     return canvas
 
 
-def _templates(deg: float) -> list[tuple[bool, np.ndarray]]:
-    """全部模板：实心/空心 × 三个宽 × 三个高 × 四个倾角。"""
+def _templates(deg: float) -> list[tuple[bool, np.ndarray, float]]:
+    """全部模板：`(实心?, 模板, 该模板的 NCC 下限)`。
+
+    - 实心：三个宽 × 三个高 × 四个倾角（原口径，不改）；
+    - 空心：原有椭圆环（三个宽 × 三个高 × 四个倾角）+ 两族刻印字形（whole 宽薄环 /
+      minim 透镜孔），后两族是解析近似、用单独一档分下限。
+    """
     ring = _HEAD_RING_DEG * deg
-    result: list[tuple[bool, np.ndarray]] = []
+    result: list[tuple[bool, np.ndarray, float]] = []
     for filled in (True, False):
         for width_scale in _HEAD_WIDTH_SCALES:
             for height_scale in _HEAD_HEIGHT_SCALES:
@@ -169,7 +211,28 @@ def _templates(deg: float) -> list[tuple[bool, np.ndarray]]:
                     template = _ellipse_template(
                         width, height, angle, None if filled else ring
                     )
-                    result.append((filled, template))
+                    result.append((filled, template, _NCC_MIN))
+    whole_hole = (_HOLLOW_WHOLE_HOLE_DEG[0] * deg, _HOLLOW_WHOLE_HOLE_DEG[1] * deg)
+    for width_deg, height_deg in _HOLLOW_WHOLE_SHAPES_DEG:
+        for angle in _HOLLOW_WHOLE_ANGLES_DEG:
+            template = _ellipse_template(
+                width_deg * deg, height_deg * deg, angle, hole=whole_hole
+            )
+            result.append((False, template, _HOLLOW_NCC_MIN))
+    minim_hole = (_HOLLOW_MINIM_HOLE_DEG[0] * deg, _HOLLOW_MINIM_HOLE_DEG[1] * deg)
+    line_rows = max(1, int(round(_HOLLOW_ONLINE_LINE_DEG * deg)))
+    for width_deg, height_deg in _HOLLOW_MINIM_SHAPES_DEG:
+        for angle in _HOLLOW_MINIM_ANGLES_DEG:
+            template = _ellipse_template(
+                width_deg * deg, height_deg * deg, angle, hole=minim_hole
+            )
+            result.append((False, template, _HOLLOW_NCC_MIN))
+            # 落在谱线/加线上的二分音符：线从字形中间穿过，模板里也带上这条横线。
+            on_line = template.copy()
+            centre_row = int(round((on_line.shape[0] - 1) / 2.0))
+            half = line_rows // 2
+            on_line[max(0, centre_row - half) : centre_row - half + line_rows, :] = 1.0
+            result.append((False, on_line, _HOLLOW_NCC_MIN))
     return result
 
 
@@ -199,22 +262,23 @@ def _local_maxima(response: np.ndarray, window: int, floor: float) -> np.ndarray
 
 def _scan_band(
     band: _Band,
-    templates: list[tuple[bool, np.ndarray]],
+    templates: list[tuple[bool, np.ndarray, float]],
     window: int,
     band_index: int,
 ) -> list[_Candidate]:
     """在一块 ROI 上跑全部模板，返回整页图像坐标下的候选。
 
-    加线条带额外按"候选中心离线不超过 `pad_y`"过滤：二次扫描只补加线附近的符头，
-    不会因为条带 ROI 比条带宽而把远处的内容扫进来。
+    每个模板自带 NCC 下限（刻印空心字形是解析近似，单列一档）。加线条带额外按
+    "候选中心离线不超过 `pad_y`"过滤：二次扫描只补加线附近的符头，不会因为条带
+    ROI 比条带宽而把远处的内容扫进来。
     """
     candidates: list[_Candidate] = []
-    for filled, template in templates:
+    for filled, template, floor in templates:
         template_height, template_width = template.shape
         if template_height >= band.ink.shape[0] or template_width >= band.ink.shape[1]:
             continue
         response = cv2.matchTemplate(band.ink, template, cv2.TM_CCOEFF_NORMED)
-        peaks = _local_maxima(response, window, _NCC_MIN)
+        peaks = _local_maxima(response, window, floor)
         if len(peaks) == 0:
             continue
         centres_x = peaks[:, 0] + (template_width - 1) / 2.0 + band.x0
@@ -397,15 +461,22 @@ def _longest_run(mask: np.ndarray) -> int:
     return best
 
 
-def _measure_head(dark: np.ndarray, x: float, y: float, deg: float) -> tuple[float, float]:
+def _measure_head(
+    dark: np.ndarray,
+    x: float,
+    y: float,
+    deg: float,
+    max_width_deg: float = _HEAD_MAX_WIDTH_DEG,
+) -> tuple[float, float]:
     """量符头外接框（像素，`x`/`y` 是 `dark` 坐标）：返回 (宽, 高)，量不出来给 (0, 0)。
 
     横向：在符头高度窗口里，取"中心列所在的那段连续有墨迹的列"的跨度；
     纵向：在中心列带里取有墨迹行的跨度。判定"这一行是横线"的规则：该行在一个
     宽跨度的连续墨迹比符头最大宽度还长（谱线、加线、横梁、休止横条都会这样）。
+    `max_width_deg` 按候选的实心/空心类别取：空心字形（whole 1.66–1.72 格）比实心宽。
     """
     height, width = dark.shape
-    max_width = _HEAD_MAX_WIDTH_DEG * deg
+    max_width = max_width_deg * deg
     max_height = _HEAD_MAX_HEIGHT_DEG * deg
     half_w = max_width / 2.0
     half_h = max_height / 2.0
@@ -500,7 +571,7 @@ def find_noteheads(
         cut,
         x0,
         x1,
-        max(template.shape[0] for _filled, template in templates),
+        max(template.shape[0] for _filled, template, _floor in templates),
     )
     bands = [base_band] + ledger_bands
 
@@ -529,11 +600,16 @@ def find_noteheads(
             # rest-first：非 unknown 休止区域已占用，不再从这里出符头。
             continue
         band = bands[entry.band]
+        # 用两类模板分先判"空心倾向"，决定量外接框时的最大宽度与验收带：空心排版字形
+        # 比实心宽（whole 实测 1.66–1.72 格），实心验收带保持原样，不因放宽误检实心。
+        hollow_like = entry.hollow_score > entry.filled_score
+        max_width_deg = _HOLLOW_MAX_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
+        accept_width_deg = _HOLLOW_ACCEPT_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
         head_width, head_height = _measure_head(
-            band.dark, entry.x - band.x0, entry.y - band.y0, deg
+            band.dark, entry.x - band.x0, entry.y - band.y0, deg, max_width_deg
         )
         if not (
-            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= _HEAD_MAX_WIDTH_DEG * deg
+            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= accept_width_deg * deg
             and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
         ):
             continue

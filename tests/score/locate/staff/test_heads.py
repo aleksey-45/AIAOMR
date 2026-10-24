@@ -241,6 +241,101 @@ def test_high_ledger_head_is_kept_when_chord_low_head_shares_the_same_x() -> Non
     assert _near(found, 150.0, LINES[-1]) is not None
 
 
+# ---- 空心（whole/minim）字形：gallery 刻印的宽空心/透镜孔空心（R-12）--------------
+
+
+def _draw_hollow_head(
+    arr: np.ndarray,
+    cx: float,
+    cy: float,
+    deg: float,
+    width_deg: float,
+    height_deg: float,
+    hole_width_deg: float,
+    hole_height_deg: float,
+    angle_deg: float = -20.0,
+) -> None:
+    """画刻印风格的空心符头：外椭圆墨、内椭圆挖白（整窗模板扫描要认的环/透镜孔字形）。"""
+    import cv2
+
+    shift = 4
+    scale = 1 << shift
+    center = (int(round(cx * scale)), int(round(cy * scale)))
+    outer = (
+        int(round(width_deg * deg / 2.0 * scale)),
+        int(round(height_deg * deg / 2.0 * scale)),
+    )
+    cv2.ellipse(arr, center, outer, angle_deg, 0, 360, 0, -1, cv2.LINE_AA, shift)
+    inner = (
+        int(round(hole_width_deg * deg / 2.0 * scale)),
+        int(round(hole_height_deg * deg / 2.0 * scale)),
+    )
+    cv2.ellipse(arr, center, inner, angle_deg, 0, 360, 255, -1, cv2.LINE_AA, shift)
+
+
+def test_wide_hollow_whole_note_is_detected_as_hollow() -> None:
+    """全音符：gallery 刻印是 1.66 格宽的薄环（内孔约 0.72×0.76 格），必须检出且 filled=False。"""
+    arr = _page()
+    _draw_hollow_head(arr, 200.0, 170.0, DEG, 1.66, 1.0, 0.72, 0.76, angle_deg=0.0)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    head = _near(found, 200.0, 170.0, tol=2.0)
+    assert head is not None, [(h.x, h.y, h.filled) for h in found]
+    assert head.filled is False
+    assert 1.5 * DEG <= head.width <= 1.9 * DEG, head.width
+
+
+def test_minim_hollow_head_is_detected_as_hollow() -> None:
+    """二分音符：透镜孔空心（外 1.2×0.92 格、孔 0.94×0.56 格、倾角 −20°）必须检出且 filled=False。"""
+    arr = _page()
+    _draw_hollow_head(arr, 200.0, 170.0, DEG, 1.2, 0.92, 0.94, 0.56, angle_deg=-20.0)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    head = _near(found, 200.0, 170.0, tol=2.0)
+    assert head is not None, [(h.x, h.y, h.filled) for h in found]
+    assert head.filled is False
+
+
+def test_wide_solid_ellipse_is_not_reported_as_hollow() -> None:
+    """同样 1.66 格宽的实心椭圆不是空心：宁可漏检也不许当空心头报出来（不许用假头换召回）。"""
+    import cv2
+
+    arr = _page()
+    shift = 4
+    scale = 1 << shift
+    cv2.ellipse(
+        arr,
+        (int(round(200.0 * scale)), int(round(170.0 * scale))),
+        (int(round(1.66 * DEG / 2.0 * scale)), int(round(1.0 * DEG / 2.0 * scale))),
+        0.0, 0, 360, 0, -1, cv2.LINE_AA, shift,
+    )
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert not any(head.filled is not True for head in found), [
+        (head.x, head.y, head.filled) for head in found
+    ]
+
+
+def test_hollow_head_cut_by_ledger_line_is_detected() -> None:
+    """加线穿过空心字形（上下两段）时也要检出：宽全音符 + 短横加线，靠动态带补。
+
+    真图里加线是画在符头之上的（穿过环的左右壁和中间的孔），所以这里先画符头再画线。
+    """
+    arr = _page()
+    y = LINES[0] - 3.0 * DEG  # 顶线上方 3 格（第三根加线，基础带外）
+    _draw_hollow_head(arr, 200.0, y, DEG, 1.66, 1.0, 0.72, 0.76, angle_deg=0.0)
+    _draw_ledger_line(arr, 200.0, y, DEG)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    head = _near(found, 200.0, y, tol=2.0)
+    assert head is not None, [(h.x, h.y, h.filled) for h in found]
+    assert head.filled is False
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -258,6 +353,16 @@ def test_high_ledger_head_is_kept_when_chord_low_head_shares_the_same_x() -> Non
         ("_HEAD_MAX_WIDTH_DEG", 1.6),
         ("_HEAD_MIN_HEIGHT_DEG", 0.5),
         ("_HEAD_MAX_HEIGHT_DEG", 1.6),
+        ("_HOLLOW_WHOLE_SHAPES_DEG", ((1.60, 0.98), (1.72, 1.00))),
+        ("_HOLLOW_WHOLE_HOLE_DEG", (0.72, 0.76)),
+        ("_HOLLOW_WHOLE_ANGLES_DEG", (-4.0, 0.0, 4.0)),
+        ("_HOLLOW_MINIM_SHAPES_DEG", ((1.26, 0.88), (1.32, 0.92))),
+        ("_HOLLOW_MINIM_HOLE_DEG", (1.02, 0.46)),
+        ("_HOLLOW_MINIM_ANGLES_DEG", (-32.0, -28.0, -24.0)),
+        ("_HOLLOW_ONLINE_LINE_DEG", 0.06),
+        ("_HOLLOW_NCC_MIN", 0.65),
+        ("_HOLLOW_MAX_WIDTH_DEG", 1.9),
+        ("_HOLLOW_ACCEPT_WIDTH_DEG", 2.1),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
