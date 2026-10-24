@@ -142,6 +142,7 @@ def _candidate(tool, bar: int = 6, image=None):
         deg=5.0,
         has_clef=True,
         time_signature="4/4",
+        tab_top=45.0,
     )
 
 
@@ -157,11 +158,11 @@ def test_run_arm_masks_tab_and_caches(tmp_path: Path) -> None:
     assert result["records"][0]["review"] == candidate.truth_seq
     # 提示词带参考节奏
     assert tool.format_reference(candidate.reference) in provider.requests[0].prompt_suffix
-    # 裁片已落盘且 TAB 带（末线下方 0.5 格 = 27 行起）全白
+    # 裁片已落盘且 TAB 带（TAB 顶线 45 上方 0.5 格 = 42 行起）全白
     crop_path = tmp_path / "crops" / "with-reference" / "6.png"
     assert crop_path.exists()
     masked = np.asarray(Image.open(crop_path).convert("L"))
-    assert masked[27:60, :].min() == 255
+    assert masked[42:60, :].min() == 255
     # 结果缓存
     assert (tmp_path / "raw" / "with-reference" / "6.json").exists()
 

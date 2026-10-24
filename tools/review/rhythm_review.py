@@ -50,6 +50,7 @@ class Candidate:
     deg: float
     has_clef: bool
     time_signature: str
+    tab_top: float
 
 
 def _check_glyphs():
@@ -281,6 +282,7 @@ def _candidates_from_rows(run: dict, rows: list[dict], geometry: dict[int, objec
             deg=float(task.crop.deg),
             has_clef=bool(task.crop.has_clef),
             time_signature=_time_signature_text(truth_measure),
+            tab_top=float(system.tabY0 or 0.0),
         ))
     return candidates
 
@@ -299,7 +301,8 @@ def _masked_crop(candidate: Candidate, out: Path, arm: str) -> Path:
     """把候选裁片的 TAB 带抹白并落盘，返回新裁片路径（AD-06）。"""
     from aiaomr.measure.rhythm_review import mask_tab_band
 
-    masked = mask_tab_band(candidate.image, list(candidate.staff_lines), candidate.crop_box)
+    masked = mask_tab_band(candidate.image, list(candidate.staff_lines),
+                           candidate.crop_box, tab_top=candidate.tab_top)
     path = out / "crops" / arm / f"{candidate.bar}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(masked.astype(np.uint8)).save(path)
@@ -447,11 +450,11 @@ def _write_report(report: dict, out_dir: Path, json_out: Path | None) -> tuple[P
         with_ref = row["arms"].get("with-reference")
         without_ref = row["arms"].get("without-reference")
         lines.append(
-            f"| {row['bar']} | {' '.join(row['reference']) or '—'} | "
-            f"{' '.join(row['modelSeq']) or '—'} | "
-            f"{' '.join(with_ref) if with_ref else '—'} | "
-            f"{' '.join(without_ref) if without_ref else '—'} | "
-            f"{' '.join(row['truth']) or '—'} |")
+            f"| {row['bar']} | {format_reference(row['reference']) or '—'} | "
+            f"{format_reference(row['modelSeq']) or '—'} | "
+            f"{format_reference(with_ref) if with_ref else '—'} | "
+            f"{format_reference(without_ref) if without_ref else '—'} | "
+            f"{format_reference(row['truth']) or '—'} |")
     md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return json_path, md_path
 

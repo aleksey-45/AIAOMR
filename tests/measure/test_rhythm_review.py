@@ -161,31 +161,43 @@ def test_review_prompt_prefix_is_stable() -> None:
 # ---- Task 2：staff-only 裁片（TAB 带抹白）------------------------------------
 
 
-def test_mask_tab_band_blanks_everything_below_staff_plus_pad() -> None:
+def test_mask_tab_band_starts_above_tab_top_and_keeps_ledger_lines() -> None:
     arr = np.full((200, 120), 255, np.uint8)
     arr[20:24, 10:110] = 0      # 第一条谱线
     arr[44:48, 10:110] = 0      # 末线（44-47）→ 行距 12
+    arr[52:54, 40:60] = 0       # 谱表下方的加线/低音音符头（必须保留）
     arr[70:160, 10:110] = 0     # TAB 带墨迹
-    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0), 0.5)
-    # cut = 44 + 0.5*12 = 50 → 50 行起全白
-    assert masked[50:200, :].min() == 255
-    assert np.array_equal(masked[:50], arr[:50])   # 谱线与上方（含谱号）不动
+    # TAB 顶线 64；cut = 64 - 0.5*12 = 58 → 58 行起全白
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0), tab_top=64.0)
+    assert masked[58:200, :].min() == 255
+    assert np.array_equal(masked[:58], arr[:58])   # 谱线、谱号、加线都不动
+    assert masked[52:54, 40:60].max() == 0         # 加线/低音音符头保留
 
 
 def test_mask_tab_band_keeps_clef_area_untouched() -> None:
     arr = np.full((200, 120), 255, np.uint8)
     arr[10:40, 5:25] = 0        # 谱号字形（谱表内）
-    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0), 0.5)
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0),
+                           tab_top=64.0)
     assert masked[10:40, 5:25].max() == 0
 
 
 def test_mask_tab_band_respects_crop_top_offset() -> None:
     arr = np.full((100, 80), 255, np.uint8)
     arr[20:70, 5:70] = 0        # TAB 墨迹
-    # 裁片在原图里从 y=30 开始：图上末线 44 → 裁片内 14；cut = 44 + 6 - 30 = 20
-    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 30.0, 80.0, 130.0), 0.5)
-    assert masked[20:100, :].min() == 255
-    assert np.array_equal(masked[:20], arr[:20])
+    # 裁片在原图里从 y=30 开始；TAB 顶线 64 → cut = 64 - 6 - 30 = 28
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 30.0, 80.0, 130.0),
+                           tab_top=64.0)
+    assert masked[28:100, :].min() == 255
+    assert np.array_equal(masked[:28], arr[:28])
+
+
+def test_mask_tab_band_keeps_image_when_no_tab() -> None:
+    """没有 TAB 带的系统没有音高可泄，整片保留（不裁加线/低音音符头）。"""
+    arr = np.full((100, 80), 255, np.uint8)
+    arr[20:70, 5:70] = 0
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 80.0, 100.0), tab_top=0.0)
+    assert np.array_equal(masked, arr)
 
 
 def test_tab_mask_pad_constant_matches_spec_5_2() -> None:

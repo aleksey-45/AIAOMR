@@ -37,19 +37,22 @@ def mask_tab_band(
     image: np.ndarray,
     staff_lines: list[float],
     crop_box: tuple[float, float, float, float],
+    tab_top: float | None = None,
     pad_deg: float = _RHYTHM_REVIEW_TAB_MASK_PAD_DEG,
 ) -> np.ndarray:
-    """把裁片里 TAB 带整片抹白，只留五线谱带 + 谱号区（AD-06）。
+    """把裁片里 TAB 带整片抹白，只留五线谱带 + 谱号区 + 谱表下方的加线（AD-06）。
 
     `staff_lines` 是页面坐标的五条谱线 y；`crop_box=(left, top, right, bottom)` 是裁片
-    在页面里的位置。抹白起点 = 末线 + `pad_deg` 个行距，换算到裁片坐标后整行置 255。
+    在页面里的位置；`tab_top` 是 TAB 带顶线 y（0/None = 没有 TAB，整片保留）。
+    抹白起点 = TAB 顶线上方 `pad_deg` 个行距——不能从五线谱末线开始抹，否则会切掉
+    谱表下方的加线/低音音符头（这会让复审丢拍）。
     """
     result = image.copy()
     lines = [float(value) for value in staff_lines]
-    if len(lines) < 2 or result.size == 0:
+    if len(lines) < 2 or result.size == 0 or not tab_top:
         return result
     deg = (lines[-1] - lines[0]) / (len(lines) - 1)
-    cut = int(np.floor(lines[-1] + pad_deg * deg - float(crop_box[1])))
+    cut = int(np.floor(float(tab_top) - pad_deg * deg - float(crop_box[1])))
     cut = max(0, min(result.shape[0], cut))
     result[cut:, :] = 255
     return result
