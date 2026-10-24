@@ -330,17 +330,20 @@ def test_all_heads_have_definite_fill():
 def rest_report():
     from aiaomr.score.locate.staff.beams import find_beams
     from aiaomr.score.locate.staff.heads import find_noteheads
-    from aiaomr.score.locate.staff.rests import find_rests
+    from aiaomr.score.locate.staff.rests import exclusion_boxes, find_rests, settle_rests
     from aiaomr.score.locate.staff.stems import find_stems
 
     per_box = {}
     bars = 0
     total = 0
     for case in _cases():
-        heads = find_noteheads(case.arr, case.system, case.deg)
+        # 与 rhythm.py::_read_symbols 同序：休止先出，bar/rect 类休止框屏蔽符头搜索。
+        candidates = find_rests(case.arr, case.system, case.deg)
+        heads = find_noteheads(
+            case.arr, case.system, case.deg, exclude=exclusion_boxes(candidates))
         stems = find_stems(case.arr, case.system, case.deg, heads)
         beams = find_beams(case.arr, case.system, case.deg, stems)
-        marks = find_rests(case.arr, case.system, case.deg, heads, stems=stems, beams=beams)
+        marks = settle_rests(candidates, heads, stems, beams, case.deg)
         for mark in marks:
             box = next((b for b in case.system.measures if b.x0 <= mark.x < b.x1), None)
             if box is None:

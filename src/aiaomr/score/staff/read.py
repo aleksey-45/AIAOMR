@@ -28,6 +28,7 @@ from ..locate.staff.accidentals import (
     find_accidentals_for_heads,
 )
 from ..locate.staff.heads import NoteHead, find_noteheads
+from ..locate.staff.rests import exclusion_boxes, find_rests
 from .pitch import (
     key_alterations,
     letter_octave_of_step,
@@ -154,6 +155,8 @@ def read_system(
 
     `arr` 是灰度图（与 `System` 同一坐标系）；`deg` 不传时由 `staffLines` 反算。
     每个 `MeasureBox` 都交一条 `MeasurePitchSet`（空小节也交），方便逐盒对账。
+    休止候选先于符头生成（rest-first）：bar/rect 类高置信休止框从符头搜索里屏蔽，保证
+    音高层与节奏层（`rhythm.py::_read_symbols`）的符头一致。
     """
     if deg is None:
         inferred = _infer_deg(system)
@@ -161,7 +164,8 @@ def read_system(
             return [MeasurePitchSet(measure=box.index, notes=(), pitches=()) for box in system.measures]
         deg = inferred
 
-    heads = find_noteheads(arr, system, deg)
+    rests = find_rests(arr, system, deg)
+    heads = find_noteheads(arr, system, deg, exclude=exclusion_boxes(rests))
     marks = find_accidentals_for_heads(arr, system, deg, heads)
     marks_by_head = _assign_marks_to_heads(heads, marks, deg)
     staff_lines = [float(line) for line in system.staffLines]

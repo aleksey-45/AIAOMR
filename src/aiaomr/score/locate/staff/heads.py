@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import cv2
@@ -265,12 +266,19 @@ def _measure_head(dark: np.ndarray, x: float, y: float, deg: float) -> tuple[flo
     return head_width, head_height
 
 
-def find_noteheads(arr: np.ndarray, system: System, deg: float) -> list[NoteHead]:
+def find_noteheads(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    exclude: Sequence[tuple[float, float, float, float]] = (),
+) -> list[NoteHead]:
     """在五线谱带里找符头候选，按 x 升序返回（R-12）。
 
     `arr` 是灰度图，`system` 的 `staffLines`/`headerX1`/`measures` 用来定搜索带与网格，
-    `deg` 是谱线间距。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）直接
-    丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
+    `deg` 是谱线间距。`exclude` 是图像坐标的 bbox 列表 `(x0, y0, x1, y1)`：候选中心落在
+    任一 bbox 内就丢弃——rest-first 下高置信休止区域（bar/rect_sits/rect_hangs）不再产出
+    符头（默认空，保持兼容）。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）
+    直接丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
     """
     if not system.measures or deg <= 0:
         return []
@@ -347,6 +355,12 @@ def find_noteheads(arr: np.ndarray, system: System, deg: float) -> list[NoteHead
 
     heads: list[NoteHead] = []
     for entry in accepted:
+        if exclude and any(
+            left <= entry.x <= right and top <= entry.y <= bottom
+            for left, top, right, bottom in exclude
+        ):
+            # rest-first：非 unknown 休止区域已占用，不再从这里出符头。
+            continue
         head_width, head_height = _measure_head(dark, entry.x - x0, entry.y - y0, deg)
         if not (
             _HEAD_MIN_WIDTH_DEG * deg <= head_width <= _HEAD_MAX_WIDTH_DEG * deg

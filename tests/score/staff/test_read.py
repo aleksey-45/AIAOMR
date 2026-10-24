@@ -17,6 +17,7 @@ from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.kernel.ir import KeySignature
 from aiaomr.score.locate.staff.accidentals import AccidentalMark
 from aiaomr.score.locate.staff.heads import NoteHead
+from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.staff import read
 from aiaomr.score.staff.read import MeasurePitchSet, StaffNote, read_system
 from tests.fixtures.pages import draw_notehead
@@ -60,11 +61,12 @@ def _head(x: float, y: float, filled: bool = True) -> NoteHead:
 
 
 def _patch_heads(monkeypatch: pytest.MonkeyPatch, head_list: list[NoteHead]) -> dict:
-    """把 `read.find_noteheads` 换掉，顺便记下传入的 deg。"""
+    """把 `read.find_noteheads` 换掉，顺便记下传入的 deg 与 rest-first 屏蔽框。"""
     captured: dict = {}
 
-    def fake(arr, system, deg):  # noqa: ANN001 - 与产品签名一致
+    def fake(arr, system, deg, exclude=()):  # noqa: ANN001 - 与产品签名一致
         captured["deg"] = deg
+        captured["exclude"] = exclude
         return list(head_list)
 
     monkeypatch.setattr(read, "find_noteheads", fake)
@@ -336,6 +338,28 @@ def test_pitches_are_sorted_ascending(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert result[0].pitches == (31, 38)
     assert all(isinstance(note, StaffNote) for note in result[0].notes)
+
+
+def test_rest_first_masks_confident_rest_boxes_from_head_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """音高层与节奏层一致：bar/rect 类休止框先屏蔽符头搜索；squiggle/hook/unknown 不屏蔽。"""
+    rest_marks = [
+        RestMark(x=100.0, y=120.0, width=18.0, height=7.0, kind="rect_sits", hooks=None),
+        RestMark(x=300.0, y=120.0, width=20.0, height=60.0, kind="squiggle", hooks=None),
+        RestMark(x=400.0, y=120.0, width=40.0, height=77.0, kind="bar", hooks=None),
+        RestMark(x=450.0, y=120.0, width=20.0, height=60.0, kind="unknown", hooks=None),
+    ]
+    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: list(rest_marks))
+    captured = _patch_heads(monkeypatch, [])
+    _patch_marks(monkeypatch, [])
+
+    read_system(_page(), _system(), _keys((1, "CMajor")), -12)
+
+    assert captured["exclude"] == [
+        (100.0, 120.0, 118.0, 127.0),
+        (400.0, 120.0, 440.0, 197.0),
+    ]
 
 
 def test_synthetic_page_full_chain() -> None:

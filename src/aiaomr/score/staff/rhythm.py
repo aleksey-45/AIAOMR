@@ -18,7 +18,7 @@ from ..locate.staff.beams import Beam, find_beams, incident_counts
 from ..locate.staff.dots import DotMark, find_dots
 from ..locate.staff.flags import FlagMark, find_flags
 from ..locate.staff.heads import NoteHead, find_noteheads
-from ..locate.staff.rests import RestMark, find_rests
+from ..locate.staff.rests import RestMark, exclusion_boxes, find_rests, settle_rests
 from ..locate.staff.stems import Stem, find_stems
 from ..verify.invariants import effective_ts, expected_ticks, ticks_of_duration
 from .duration import note_duration
@@ -113,6 +113,7 @@ class _Symbols:
     """一个系统里读到的几何候选（Task 6/8 共用，避免重复跑 CV）。"""
 
     heads: list[NoteHead]
+    rests: list[RestMark]
     stems: list[Stem]
     beams: list[Beam]
     incidents: list[int]
@@ -120,13 +121,17 @@ class _Symbols:
 
 
 def _read_symbols(arr: np.ndarray, system: System, deg: float) -> _Symbols:
-    heads = find_noteheads(arr, system, deg)
+    """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。"""
+    rests = find_rests(arr, system, deg)
+    heads = find_noteheads(arr, system, deg, exclude=exclusion_boxes(rests))
     stems = find_stems(arr, system, deg, heads)
     beams = find_beams(arr, system, deg, stems)
     incidents = incident_counts(stems, beams)
     flags = find_flags(arr, system, deg, stems, beams)
+    rests = settle_rests(rests, heads, stems, beams, deg)
     return _Symbols(
         heads=heads,
+        rests=rests,
         stems=stems,
         beams=beams,
         incidents=incidents,
@@ -277,9 +282,7 @@ def read_system_rhythm(
             ]
         deg = inferred
     symbols = _read_symbols(arr, system, deg)
-    rests = find_rests(
-        arr, system, deg, symbols.heads, stems=symbols.stems, beams=symbols.beams
-    )
+    rests = symbols.rests
     all_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
     dots_by_head = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "head"}
     dots_by_rest = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "rest"}

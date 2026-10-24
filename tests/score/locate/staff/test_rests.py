@@ -2,11 +2,15 @@
 
 用真图窗格测：22 个休止字形（钩/四分/半休止）+ 2 个多小节休止条，以及 6 类负样本
 （符头、符干、横梁、临时记号、谱面文字、连音弧）——后者不许产生休止候选。
-另有合成图测"像休止但认不出 → unknown"和"贴梁的短矩形片 → 不是半休止"两条上下文判据。
+休止候选先于符头生成（rest-first）：`find_rests` 只做候选生成与字形分类，不接收符头/
+符干/横梁；冲突裁决在 `settle_rests`（bar 保留、rect 结构否决、squiggle/hook 符头否决、
+unknown 两者都做）。
+另有合成图测"像休止但认不出 → unknown""贴梁的短矩形片 → 不是半休止"两条上下文判据。
 """
 
 from __future__ import annotations
 
+import inspect
 import json
 from pathlib import Path
 
@@ -18,7 +22,7 @@ from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff.beams import Beam
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff import rests as rests_module
-from aiaomr.score.locate.staff.rests import RestMark, find_rests
+from aiaomr.score.locate.staff.rests import RestMark, find_rests, settle_rests
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "rests"
 MANIFEST = FIXTURES / "manifest.json"
@@ -88,20 +92,7 @@ def _system(sample: dict, width: int) -> System:
 
 def _run(sample: dict) -> list[RestMark]:
     window = np.asarray(Image.open(FIXTURES / sample["file"]).convert("L"))
-    heads = []
-    measurement = sample.get("measurement") or {}
-    if measurement.get("note") == "notehead":
-        # 负样本里的符头按真实流水线的输入传进来（符头候选由上层检出后才找休止）。
-        left, top = sample["cropBox"][0], sample["cropBox"][1]
-        heads = [NoteHead(
-            x=measurement["x"] - left,
-            y=measurement["y"] - top,
-            width=measurement["width"],
-            height=measurement["height"],
-            filled=True,
-            score=0.9,
-        )]
-    return find_rests(window, _system(sample, window.shape[1]), sample["deg"], heads)
+    return find_rests(window, _system(sample, window.shape[1]), sample["deg"])
 
 
 def _positives() -> list[dict]:
@@ -164,24 +155,56 @@ def test_find_rests_emits_unknown_for_unrecognized_glyph(monkeypatch) -> None:
     _block(arr, 200, 118, 20, 4)  # 两横条：bbox 高 12 px，不像杠/钩
     monkeypatch.setattr(rests_module, "_classify", lambda *args, **kwargs: ("unknown", None))
     monkeypatch.setattr(rests_module, "_has_stem_column", lambda *args, **kwargs: False)
-    marks = find_rests(arr, _synthetic_system(), DEG, [])
+    marks = find_rests(arr, _synthetic_system(), DEG)
     assert [mark.kind for mark in marks] == ["unknown"], marks
+
+
+def test_find_rests_needs_no_heads() -> None:
+    """rest-first：`find_rests` 只做候选生成 + 字形分类，不接收 heads/stems/beams（R-19）。"""
+    assert set(inspect.signature(find_rests).parameters) == {"arr", "system", "deg"}
+    arr = _page()
+    _block(arr, 100, 115, 18, 7)  # 18×7 px、下沿贴中线 → 独立的合成半休止
+    assert [mark.kind for mark in find_rests(arr, _synthetic_system(), DEG)] == ["rect_sits"]
+
+
+def test_settle_rests_drops_rest_candidate_near_beam() -> None:
+    """rect 类高置信候选碰到已检出横梁（外扩 0.30 格相交）丢掉：贴着梁的块是梁片不是独立字形。"""
+    mark = RestMark(x=100.0, y=115.0, width=18.0, height=7.0, kind="rect_sits", hooks=None)
+    beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
+    assert settle_rests([mark], [], [], [beam], DEG) == []
+
+
+def test_settle_rests_keeps_confident_rest_when_head_overlaps() -> None:
+    """冲突时休止优先：bar/rect 类休止与符头重叠也不丢（符头由 `find_noteheads(exclude=)` 让路）。"""
+    mark = RestMark(x=100.0, y=120.0, width=20.0, height=10.0, kind="rect_sits", hooks=None)
+    head = NoteHead(x=110.0, y=125.0, width=18.0, height=12.0, filled=True, score=0.9)
+    assert settle_rests([mark], [head], [], [], DEG) == [mark]
+
+
+def test_settle_rests_drops_unknown_rest_conflicting_with_head() -> None:
+    """认不准的休止仍让位给符头（旧口径：中心距 <0.70 格或 bbox 相交）；远处不冲突的保留。"""
+    mark = RestMark(x=100.0, y=120.0, width=20.0, height=20.0, kind="unknown", hooks=None)
+    head = NoteHead(x=110.0, y=128.0, width=18.0, height=12.0, filled=True, score=0.9)
+    assert settle_rests([mark], [head], [], [], DEG) == []
+    far = NoteHead(x=300.0, y=100.0, width=18.0, height=12.0, filled=True, score=0.9)
+    assert settle_rests([mark], [far], [], [], DEG) == [mark]
 
 
 def test_short_rect_fragment_near_beam_is_not_half_rest() -> None:
     """贴着横梁的短矩形片（36×17 那类梁碎块）不许被认成半休止（R-19 的上下文排除）。"""
     arr = _page()
     _block(arr, 100, 115, 18, 7)  # 18×7 px、下沿贴中线 → 孤立时会被认成 rect_sits
-    assert [mark.kind for mark in find_rests(arr, _synthetic_system(), DEG, [])] == ["rect_sits"]
+    marks = find_rests(arr, _synthetic_system(), DEG)
+    assert [mark.kind for mark in marks] == ["rect_sits"]
     beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
-    assert find_rests(arr, _synthetic_system(), DEG, [], beams=[beam]) == []
+    assert settle_rests(marks, [], [], [beam], DEG) == []
 
 
 def test_rect_rest_must_snap_to_its_own_line() -> None:
     """矩形块只认"坐中线/挂第 4 线"；贴在别的线（如最上线）上不是休止。"""
     arr = _page()
     _block(arr, 100, 94, 18, 7)  # 下沿贴上边线 100
-    assert find_rests(arr, _synthetic_system(), DEG, []) == []
+    assert find_rests(arr, _synthetic_system(), DEG) == []
 
 
 def test_rest_mark_has_no_duration_semantics() -> None:

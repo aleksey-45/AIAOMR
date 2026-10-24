@@ -1,5 +1,9 @@
 """休止字形候选：去谱线后按连通域 + 碎片合并判字形类别（R-19）。
 
+候选生成（`find_rests`）与冲突裁决（`settle_rests`）分开：休止候选先于符头生成——
+`find_rests` 只做字形分类，不接收符头/符干/横梁；高置信休止字形（bar/rect_sits/
+rect_hangs）的框交给 `find_noteheads(..., exclude=)` 屏蔽，其余候选等符头/符干/横梁
+都检出后再由 `settle_rests` 按字形类别做冲突裁决。
 只交字形类别与 bbox（`RestMark`），不判时值；`kind` 认不准给 `unknown`，**禁止猜**。
 多小节休止条（`bar`）单独先判：它贯穿大半个小节框、不是五线内的字形。
 """
@@ -43,7 +47,8 @@ _REST_QUARTER_ASPECT_MIN = 1.30
 # 钩数：最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数；同一钩的行段允许间隔 ≤2 行（R-19）。
 _REST_HOOK_PROTRUDE = 0.30
 _REST_HOOK_ROW_GAP_PX = 2
-# 与符头重叠的候选直接排除：中心距 <0.70 格 或 bbox 相交（R-19）。
+# 与符头重叠的候选由 settle_rests 裁决：unknown（以及 squiggle/hook）让位给符头，
+# 判定口径为中心距 <0.70 格 或 bbox 相交（R-19）。
 _REST_HEAD_CLEAR_DEG = 0.70
 # 多小节休止条：贯穿 ≥50% 小节宽、高 ≤2.5 格（R-19；本页休止条带两端竖衬线，
 # 整块 627 px 宽 ≈ 0.55 小节宽、高 69 px ≈ 1.94 格，计划里的 0.60/0.6 太紧）。
@@ -64,6 +69,10 @@ _REST_INSIDE_PAD_DEG = 0.30
 _REST_LINE_ROW_PAD_PX = 1
 
 RestKind = Literal["bar", "rect_sits", "rect_hangs", "squiggle", "hook", "unknown"]
+
+# 先于符头生成、值得从符头模板搜索里屏蔽的高置信休止字形：休止横条（半/全休止）与
+# 多小节休止条。squiggle/hook 可能由"符头+符干+符尾"拼成，不参与屏蔽（R-19）。
+_CONFIDENT_REST_KINDS = frozenset({"bar", "rect_sits", "rect_hangs"})
 
 
 @dataclass(frozen=True)
@@ -256,26 +265,38 @@ def _has_stem_column(glyph: _Glyph, deg: float) -> bool:
     return False
 
 
-def _is_head_overlap(glyph: _Glyph, heads: list[NoteHead], deg: float) -> bool:
-    centre_x = (glyph.x0 + glyph.x1) / 2.0
-    centre_y = (glyph.top + glyph.bottom) / 2.0
+def _rest_box(mark: RestMark) -> tuple[float, float, float, float]:
+    """休止候选的外接框 (x0, y0, x1, y1)。"""
+    return mark.x, mark.y, mark.x + mark.width, mark.y + mark.height
+
+
+def exclusion_boxes(marks: list[RestMark]) -> list[tuple[float, float, float, float]]:
+    """rest-first 的符头屏蔽框：高置信休止字形（bar/rect_sits/rect_hangs）的外接框。"""
+    return [_rest_box(mark) for mark in marks if mark.kind in _CONFIDENT_REST_KINDS]
+
+
+def _is_head_overlap(mark: RestMark, heads: list[NoteHead], deg: float) -> bool:
+    """休止候选与已检出符头冲突：中心距 <0.70 格 或 bbox 相交（R-19，unknown/squiggle/hook 让位）。"""
+    centre_x = mark.x + mark.width / 2.0
+    centre_y = mark.y + mark.height / 2.0
+    x0, y0, x1, y1 = _rest_box(mark)
     for head in heads:
         if abs(centre_x - head.x) < _REST_HEAD_CLEAR_DEG * deg and \
                 abs(centre_y - head.y) < _REST_HEAD_CLEAR_DEG * deg:
             return True
         head_x0, head_x1 = head.x - head.width / 2.0, head.x + head.width / 2.0
         head_y0, head_y1 = head.y - head.height / 2.0, head.y + head.height / 2.0
-        if glyph.x0 <= head_x1 and head_x0 <= glyph.x1 and \
-                glyph.top <= head_y1 and head_y0 <= glyph.bottom:
+        if x0 <= head_x1 and head_x0 <= x1 and y0 <= head_y1 and head_y0 <= y1:
             return True
     return False
 
 
-def _near_structure(glyph: _Glyph, stems, beams, deg: float) -> bool:
+def _near_structure(mark: RestMark, stems, beams, deg: float) -> bool:
     """候选外接框扩 0.30 格后是否碰到已检出的符干/横梁（贴着的短梁片不是独立休止字形）。"""
     limit = _REST_STRUCTURE_CLEAR_DEG * deg
-    left, right = glyph.x0 - limit, glyph.x1 + limit
-    top, bottom = glyph.top - limit, glyph.bottom + limit
+    x0, y0, x1, y1 = _rest_box(mark)
+    left, right = x0 - limit, x1 + limit
+    top, bottom = y0 - limit, y1 + limit
     for beam in beams:
         if left <= beam.x1 and beam.x0 <= right and top <= beam.bottom and beam.top <= bottom:
             return True
@@ -323,19 +344,13 @@ def _classify(
     return "unknown", None
 
 
-def find_rests(
-    arr: np.ndarray,
-    system: System,
-    deg: float,
-    heads: list[NoteHead],
-    stems=(),
-    beams=(),
-) -> list[RestMark]:
+def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:
     """在五线谱带里找休止字形候选，按 x 升序返回（R-19）。
 
-    多小节休止条先判（`bar`）；其余按连通域 + 碎片合并 + 尺寸/形状/贴线分类；
-    与符头重叠、以及碰到已检出符干/横梁的候选排除（`stems`/`beams` 由上层传入）。
-    认不准的给 `unknown`（不猜）——上层据此 abstain，不得当成"没有休止"。
+    只做候选生成 + 字形分类：多小节休止条先判（`bar`）；其余按连通域 + 碎片合并 +
+    尺寸/形状/贴线分类。**不接收**符头/符干/横梁——冲突裁决在 `settle_rests`，这样
+    休止候选先于符头生成（rest-first）。认不准的给 `unknown`（不猜）——上层据此
+    abstain，不得当成"没有休止"。
     """
     band = _band(system, deg, arr.shape)
     if band is None:
@@ -361,19 +376,12 @@ def find_rests(
                 kind="bar", hooks=None,
             ))
             continue
-        if _is_head_overlap(glyph, heads, deg):
-            continue
         if glyph.top < lines[0] - _REST_INSIDE_PAD_DEG * deg \
                 or glyph.bottom > lines[-1] + _REST_INSIDE_PAD_DEG * deg:
             # 休止字形都在五线内；跨出谱表的弧线/文字（连音弧、歌词）不是休止。
             continue
         kind, hooks = _classify(glyph, lines, deg)
         if kind is None:
-            continue
-        if kind in {"rect_sits", "rect_hangs", "unknown"} and _near_structure(
-            glyph, stems, beams, deg
-        ):
-            # 矩形/未知形状靠上下文排除：贴着符干/梁的块多半是梁片，不是独立休止字形。
             continue
         if kind not in {"rect_sits", "rect_hangs"} and _has_stem_column(glyph, deg):
             # 矩形休止本身就是"实心块"，不能当符干列排除（半休止 5 列等高的实心列）。
@@ -384,3 +392,40 @@ def find_rests(
         ))
     marks.sort(key=lambda mark: mark.x)
     return marks
+
+
+def settle_rests(
+    marks: list[RestMark],
+    heads: list[NoteHead],
+    stems,
+    beams,
+    deg: float,
+) -> list[RestMark]:
+    """用后检出的符头/符干/横梁裁决休止候选（rest-first 的第二步，R-19）。
+
+    按字形类别的置信度分级（与旧实现的上下文排除等价）：
+    - `bar`：多小节休止条横跨整盒，两端竖衬线会被 `find_stems` 当成符干，不能做结构
+      否决；旧实现里它也在检查之前直接入列。
+    - `rect_sits`/`rect_hangs`：休止横条先于符头（rest-first）——与符头重叠不算冲突
+      （符头侧已由 `find_noteheads(..., exclude=休止框)` 让路）；贴着实心结构（符干/横梁，
+      外扩 0.30 格相交）的仍丢弃（梁片不是独立休止字形）。
+    - `squiggle`/`hook`：像休止但形状可能由"符头+符干+符尾"拼成，仍按旧口径让位给符头
+      （与符头重叠则丢弃）。
+    - `unknown`：认不准，让位给符头；同时保留旧的结构否决。
+    """
+    settled: list[RestMark] = []
+    for mark in marks:
+        if mark.kind == "bar":
+            settled.append(mark)
+            continue
+        if mark.kind in {"rect_sits", "rect_hangs"}:
+            if _near_structure(mark, stems, beams, deg):
+                continue
+        elif mark.kind == "unknown":
+            if _is_head_overlap(mark, heads, deg) or _near_structure(mark, stems, beams, deg):
+                continue
+        else:  # squiggle / hook
+            if _is_head_overlap(mark, heads, deg):
+                continue
+        settled.append(mark)
+    return settled

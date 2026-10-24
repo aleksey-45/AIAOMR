@@ -122,6 +122,20 @@ def test_rest_bars_are_not_noteheads() -> None:
     assert [round(head.x) for head in found] == [120], [(head.x, head.y) for head in found]
 
 
+def test_exclude_boxes_mask_notehead_candidates() -> None:
+    """`exclude` 里的 bbox（图像坐标）命中候选中心时不报：高置信休止（bar/rect）先于符头（R-19）。"""
+    arr = _page()
+    draw_notehead(arr, 120.0, 180.0, DEG)
+    draw_notehead(arr, 300.0, 160.0, DEG)
+    full = find_noteheads(arr, _system(), DEG)
+    assert [round(head.x) for head in full] == [120, 300]
+
+    masked = find_noteheads(arr, _system(), DEG, exclude=[(100.0, 160.0, 140.0, 200.0)])
+    assert [round(head.x) for head in masked] == [300]
+    # 默认空 exclude 与不传完全等价。
+    assert find_noteheads(arr, _system(), DEG, exclude=()) == full
+
+
 def test_empty_measure_list_returns_no_candidates() -> None:
     """没有小节框就不知道该扫哪一段，返回空（不猜）。"""
     arr = _page()
