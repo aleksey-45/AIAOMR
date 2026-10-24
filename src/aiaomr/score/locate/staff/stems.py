@@ -22,6 +22,9 @@ from .heads import NoteHead
 _STEM_BAND_PAD_DEG = 6.0
 # 按页厚度直方图：只看五线谱上下各 1 格内的横向暗段，长度范围 0.05-0.40 格（R-15）。
 _THICKNESS_HIST_DEG = (0.05, 0.40)
+_THICKNESS_HIST_PAD_DEG = 1.0
+# 有 TAB 带时检测带下界让开 TAB 顶上 1.0 格（R-15）。
+_STEM_TAB_PAD_DEG = 1.0
 # 没有众数时的按页厚度回退值（格）；研究实测符干厚 p50 = 0.141 格。
 _STEM_PAGE_THICKNESS_FALLBACK_DEG = 0.14
 # 按页众数找到时，候选厚度还要落在"页中位厚度"的这个倍数带里（同一页同一字体，
@@ -73,7 +76,7 @@ def _band(system: System, deg: float, shape: tuple[int, int]) -> tuple[int, int,
     y0 = max(0, int(np.floor(lines[0] - _STEM_BAND_PAD_DEG * deg)))
     y1 = min(height, int(np.ceil(lines[-1] + _STEM_BAND_PAD_DEG * deg)) + 1)
     if system.tabLines:
-        y1 = min(y1, max(y0, int(np.floor(system.tabY0 - deg))))
+        y1 = min(y1, max(y0, int(np.floor(system.tabY0 - _STEM_TAB_PAD_DEG * deg))))
     x0 = max(system.headerX1, min(box.x0 for box in system.measures))
     x1 = max(box.x1 for box in system.measures)
     x0 = max(0, int(np.floor(x0)))
@@ -116,8 +119,8 @@ def _page_thickness(dark: np.ndarray, lines: list[float], deg: float) -> tuple[f
     """
     lo = int(np.ceil(_THICKNESS_HIST_DEG[0] * deg))
     hi = int(np.floor(_THICKNESS_HIST_DEG[1] * deg))
-    top = max(0, int(np.floor(lines[0] - deg)))
-    bottom = min(dark.shape[0], int(np.ceil(lines[-1] + deg)) + 1)
+    top = max(0, int(np.floor(lines[0] - _THICKNESS_HIST_PAD_DEG * deg)))
+    bottom = min(dark.shape[0], int(np.ceil(lines[-1] + _THICKNESS_HIST_PAD_DEG * deg)) + 1)
     lengths: Counter[int] = Counter()
     if hi >= lo:
         for row in range(top, bottom):

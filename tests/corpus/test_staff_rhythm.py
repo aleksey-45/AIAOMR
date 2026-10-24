@@ -68,11 +68,12 @@ def test_multi_rest_boxes_have_no_beats():
 
 
 def test_beam_and_flag_annotations_match_durations():
-    """人工标注与真值时值自洽：每拍 beams+flags 的层数 == 时值应有的层数。"""
+    """人工标注与真值时值自洽：每拍 beams+flags 的层数 == 时值应有的层数，且不会两者都非零。"""
     levels = {"eighth": 1, "16th": 2, "32nd": 3}
     for box in _single_boxes():
         for beat in box.note_beats:
             assert (int(beat.beams) + int(beat.flags)) == levels.get(beat.duration, 0), beat
+            assert not (beat.beams and beat.flags), beat  # 有梁就数梁，无梁才数尾（SP-10）
 
 
 @REQUIRES_TRUTH_EXPORT
@@ -191,6 +192,7 @@ def flag_report():
     from aiaomr.score.locate.staff.stems import find_stems
 
     total = exact = 0
+    flag_marks = 0
     mismatches, conflicts = [], []
     for case in _cases():
         heads = find_noteheads(case.arr, case.system, case.deg)
@@ -198,6 +200,7 @@ def flag_report():
         beams = find_beams(case.arr, case.system, case.deg, stems)
         incident = incident_counts(stems, beams)
         marks = find_flags(case.arr, case.system, case.deg, stems, beams)
+        flag_marks += len(marks)
         flags = {mark.stem: mark.hooks for mark in marks}
         stem_of_head = {s.head_index: i for i, s in enumerate(stems) if s.head_index is not None}
         for stem_index in flags:
@@ -227,12 +230,18 @@ def flag_report():
             exact += sum(1 for g, e in zip(got, expected) if g == e)
             if got != expected:
                 mismatches.append((case.name, box.index, got, expected))
-    return {"total": total, "exact": exact, "mismatches": mismatches, "conflicts": conflicts}
+    return {"total": total, "exact": exact, "mismatches": mismatches,
+            "conflicts": conflicts, "flagMarks": flag_marks}
 
 
 def test_flag_hooks_match_annotation(flag_report):
-    """R-17/SP-10：无梁符干的钩数 == 标注；有梁符干不得同时有符尾。"""
+    """R-17/SP-10：无梁符干的钩数 == 标注；有梁符干不得同时有符尾；本页共 20 个符尾。
+
+    `conflicts` 这条在真图上恒真（`find_flags` 按设计就跳过有梁符干），真正能抓回归的
+    是"有梁不数尾"的单元测试（`test_find_flags_skips_stems_with_beam_incidence`）与这里的 20 个计数。
+    """
     assert flag_report["total"] == 51
+    assert flag_report["flagMarks"] == 20
     assert flag_report["exact"] == flag_report["total"], flag_report["mismatches"]
     assert flag_report["conflicts"] == []
 
@@ -319,14 +328,20 @@ def test_all_heads_have_definite_fill():
 
 @pytest.fixture(scope="module")
 def rest_report():
+    from aiaomr.score.locate.staff.beams import find_beams
     from aiaomr.score.locate.staff.heads import find_noteheads
     from aiaomr.score.locate.staff.rests import find_rests
+    from aiaomr.score.locate.staff.stems import find_stems
 
     per_box = {}
     bars = 0
+    total = 0
     for case in _cases():
         heads = find_noteheads(case.arr, case.system, case.deg)
-        for mark in find_rests(case.arr, case.system, case.deg, heads):
+        stems = find_stems(case.arr, case.system, case.deg, heads)
+        beams = find_beams(case.arr, case.system, case.deg, stems)
+        marks = find_rests(case.arr, case.system, case.deg, heads, stems=stems, beams=beams)
+        for mark in marks:
             box = next((b for b in case.system.measures if b.x0 <= mark.x < b.x1), None)
             if box is None:
                 continue
@@ -334,6 +349,7 @@ def rest_report():
             if mark.kind == "bar" and expectation.multi_rest > 1:
                 bars += 1
                 continue
+            total += 1
             per_box.setdefault((case.name, box.index), []).append(mark.kind)
     expected = {
         ("nd_p1_sys1", 2): ["hook", "hook"],
@@ -350,12 +366,18 @@ def rest_report():
         ("nd_p1_sys5", 14): ["rect_sits"],
         ("nd_p1_sys5", 15): ["squiggle", "squiggle"],
     }
-    return {"bars": bars, "perBox": per_box, "expected": expected}
+    return {"bars": bars, "perBox": per_box, "expected": expected, "total": total}
 
 
 def test_rest_candidates_match_boxes(rest_report):
-    """R-19：单小节盒的休止字形类别按谱面顺序；多小节休止条 2 个。"""
+    """R-19：单小节盒的休止字形类别按谱面顺序；多小节休止条 2 个、单小节总字形 22 个。
+
+    `perBox` 里只出现"有候选的盒"；多出来的 key 说明有盒多检，必须一个不剩。
+    """
     assert rest_report["bars"] == 2
+    assert rest_report["total"] == 22, rest_report["perBox"]
+    assert not (set(rest_report["perBox"]) - set(rest_report["expected"])), (
+        set(rest_report["perBox"]) - set(rest_report["expected"]))
     for key, expected in rest_report["expected"].items():
         assert rest_report["perBox"].get(key, []) == expected, (key, rest_report["perBox"].get(key))
 

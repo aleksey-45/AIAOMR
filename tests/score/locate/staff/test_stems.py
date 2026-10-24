@@ -154,6 +154,11 @@ def test_stem_dataclass_has_no_semantics() -> None:
         ("_STEM_WIDTH_VS_PAGE", (0.5, 2.0)),
         ("_STEM_WIDE_ROW_FACTOR", 2.0),
         ("_STEM_BAND_PAD_DEG", 6.0),
+        ("_LINE_ROW_COVERAGE", 0.70),
+        ("_BARLINE_LENGTH_RATIO", 0.90),
+        ("_BARLINE_EDGE_DEG", 0.20),
+        ("_THICKNESS_HIST_PAD_DEG", 1.0),
+        ("_STEM_TAB_PAD_DEG", 1.0),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:

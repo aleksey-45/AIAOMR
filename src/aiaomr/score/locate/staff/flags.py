@@ -17,10 +17,12 @@ from .beams import Beam, incident_counts
 from .stems import Stem
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
-# 窗口：自由端左/右侧 0.05-1.40 格、上下各 1.80 格（R-17）。
+# 窗口：自由端右侧 0.05-1.40 格、上下各 1.80 格；窗口左界再向符干外让 0.30 格（R-17）。
+# 本页实测符尾只在自由端右侧，窗口不向左侧开（换字体若出现左向符尾会漏，见报告 §9）。
 _FLAG_DX_DEG = 0.05
 _FLAG_WINDOW_DEG = 1.40
 _FLAG_DY_DEG = 1.80
+_FLAG_STEM_MARGIN_DEG = 0.30
 # 一个钩的最小面积 0.06 格²、最小宽 0.15 格、最小高 0.30 格（扁平横段是横梁/谱线残留，
 # 真图符尾钩高 1.0-1.3 格）、按行分组的最大行间隙 0.15 格（R-17）。
 _FLAG_MIN_AREA_DEG2 = 0.06
@@ -151,7 +153,7 @@ def _window_bounds(
         return None
     free = stem.top if stem.direction == "up" else stem.bottom
     height, width = shape
-    x_left = max(0, int(np.floor(stem.x - 0.30 * deg)))
+    x_left = max(0, int(np.floor(stem.x - _FLAG_STEM_MARGIN_DEG * deg)))
     x_right = min(width, int(np.ceil(stem.x + _FLAG_WINDOW_DEG * deg)) + 1)
     y_top = max(0, int(np.floor(free - _FLAG_DY_DEG * deg)))
     y_bottom = min(height, int(np.ceil(free + _FLAG_DY_DEG * deg)) + 1)
