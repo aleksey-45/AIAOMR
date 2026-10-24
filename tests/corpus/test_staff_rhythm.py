@@ -358,3 +358,34 @@ def test_rest_candidates_match_boxes(rest_report):
     assert rest_report["bars"] == 2
     for key, expected in rest_report["expected"].items():
         assert rest_report["perBox"].get(key, []) == expected, (key, rest_report["perBox"].get(key))
+
+
+# ---- 任务 8：里程碑 B 门（整小节逐拍）----------------------------------------
+
+
+@pytest.fixture(scope="module")
+def measure_report() -> dict:
+    spec = importlib.util.spec_from_file_location("check_staff_rhythm_full", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.evaluate_cases_full(_cases())
+
+
+def test_measure_gate_milestone_b(measure_report: dict) -> None:
+    """里程碑 B：判出的拍 100% 正确；完整小节（sumMatches）13/13；ok 且完整且全对 ≥10/13。
+
+    真值拍号固定 4/4（SP-13）；多小节休止盒不产拍、状态 unknown 且带原因。
+    弱起/末小节/漏读都会落 sumReason=underfilled，这里只要求 p1 的 13 盒都为 complete。
+    """
+    gates = measure_report["gates"]
+    assert gates["beatAccuracy"]["denominator"] > 0
+    assert gates["beatAccuracy"]["value"] == 1.0, gates["beatAccuracy"]
+    assert gates["boxLengthMismatch"]["value"] == 0, gates["boxLengthMismatch"]
+    assert gates["boxWrongClaimedOk"]["value"] == 0, gates["boxWrongClaimedOk"]
+    assert gates["boxComplete"]["denominator"] == 13
+    assert gates["boxComplete"]["value"] == 13, gates["boxComplete"]
+    assert gates["boxUnderfilled"]["value"] == 0, gates["boxUnderfilled"]
+    assert gates["boxOk"]["denominator"] == 13
+    assert gates["boxOk"]["value"] >= 10
+    assert gates["multiRestClean"]["value"] == 2
+    assert gates["boxAbstainMissingReason"]["value"] == 0

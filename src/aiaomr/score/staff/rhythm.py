@@ -8,15 +8,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 
 from ...kernel.contracts import System
+from ...kernel.ir import TimeSignature
 from ..locate.staff.beams import Beam, find_beams, incident_counts
 from ..locate.staff.dots import DotMark, find_dots
 from ..locate.staff.flags import FlagMark, find_flags
 from ..locate.staff.heads import NoteHead, find_noteheads
+from ..locate.staff.rests import RestMark, find_rests
 from ..locate.staff.stems import Stem, find_stems
+from ..verify.invariants import effective_ts, expected_ticks, ticks_of_duration
 from .duration import note_duration
 
 # abstain 原因（SP-11；字符串是公开契约，测试与报告都按字面量对）。
@@ -29,6 +33,19 @@ DOT_UNKNOWN = "dot_unknown"
 REST_UNKNOWN = "rest_unknown"
 MULTI_REST = "multi_rest"
 NO_SYMBOLS = "no_symbols"
+
+# 拍和判定原因（SP-11；只记录、不判错、不补）。
+SUM_COMPLETE = "complete"
+SUM_UNDERFILLED = "underfilled"
+SUM_OVERFILLED = "overfilled"
+SUM_MULTI_REST = "multi_rest"
+SUM_NO_SYMBOLS = "no_symbols"
+SUM_NO_TIME_SIGNATURE = "no_time_signature"
+SUM_SYMBOLS_UNKNOWN = "symbols_unknown"
+
+# 休止字形类别 → 时值名（R-19；bar 在拍序列里不产拍，单独处理）。
+_REST_DURATIONS = {"rect_sits": "half", "rect_hangs": "whole", "squiggle": "quarter"}
+_HOOK_DURATIONS = {1: "eighth", 2: "16th", 3: "32nd"}
 
 
 @dataclass(frozen=True)
@@ -50,6 +67,29 @@ class MeasureNoteSet:
     measure: int
     notes: tuple[RhythmNote, ...]
     abstain: str | None
+
+
+@dataclass(frozen=True)
+class RhythmBeat:
+    """一个小节里的一拍（音符或休止）：x 位置、时值、附点、是否休止、证据。"""
+
+    x: float
+    duration: str | None
+    dots: int
+    rest: bool
+    evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MeasureRhythm:
+    """一个小节的逐拍节奏 + 符号判定/拍和判定（两件事分开，SP-11）。"""
+
+    measure: int
+    beats: tuple[RhythmBeat, ...]
+    status: Literal["ok", "partial", "unknown"]   # 只表示符号判定，不表示小节是否完整
+    abstain: str | None                            # 符号判定的 abstain 原因
+    sumMatches: bool | None                        # 判出的拍和 == 生效拍号；None = 无法判
+    sumReason: str
 
 
 def _infer_deg(system: System) -> float | None:
@@ -182,4 +222,134 @@ def read_system_notes(
         notes = tuple(note for note, _reason in entries)
         abstain = next((reason for _note, reason in entries if reason is not None), None)
         result.append(MeasureNoteSet(measure=box.index, notes=notes, abstain=abstain))
+    return result
+
+
+def _rest_duration(mark: RestMark) -> str | None:
+    """休止字形类别 → 时值名；`bar`/`unknown`/钩数认不出返回 `None`。"""
+    if mark.kind in _REST_DURATIONS:
+        return _REST_DURATIONS[mark.kind]
+    if mark.kind == "hook":
+        return _HOOK_DURATIONS.get(mark.hooks)
+    return None
+
+
+def _measure_sum(
+    beats: tuple[RhythmBeat, ...],
+    status: str,
+    time_signatures: list[TimeSignature],
+    measure: int,
+) -> tuple[bool | None, str]:
+    """拍和判定：只记录、不判错、不补休止（SP-11）。"""
+    signature = effective_ts(time_signatures, measure)
+    if signature is None:
+        return None, SUM_NO_TIME_SIGNATURE
+    if status != "ok":
+        return None, SUM_SYMBOLS_UNKNOWN
+    ticks = sum(ticks_of_duration(beat.duration, beat.dots) for beat in beats)
+    expected = expected_ticks(signature)
+    if ticks == expected:
+        return True, SUM_COMPLETE
+    if ticks < expected:
+        return False, SUM_UNDERFILLED
+    return False, SUM_OVERFILLED
+
+
+def read_system_rhythm(
+    arr: np.ndarray,
+    system: System,
+    time_signatures: list[TimeSignature],
+    deg: float | None = None,
+) -> list[MeasureRhythm]:
+    """把五线谱读成逐小节逐拍节奏（SP-09..SP-11）。
+
+    音符走 `note_duration`，休止走 `RestMark.kind`；`status` 只说符号判没判出，
+    小节和单独用 `sumMatches`/`sumReason` 记录——判不准就 abstain，不补、不猜。
+    """
+    if deg is None:
+        inferred = _infer_deg(system)
+        if inferred is None:
+            return [
+                MeasureRhythm(measure=box.index, beats=(), status="unknown",
+                              abstain=None, sumMatches=None,
+                              sumReason=SUM_NO_TIME_SIGNATURE)
+                for box in system.measures
+            ]
+        deg = inferred
+    symbols = _read_symbols(arr, system, deg)
+    rests = find_rests(arr, system, deg, symbols.heads)
+    rest_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
+    dots_by_rest = {mark.anchor_index: mark.count for mark in rest_dots if mark.anchor == "rest"}
+    stem_of_head = {
+        stem.head_index: index
+        for index, stem in enumerate(symbols.stems)
+        if stem.head_index is not None
+    }
+    entries: dict[int, list[tuple[float, RhythmBeat, str | None]]] = {
+        box.index: [] for box in system.measures
+    }
+    for head_index, head in enumerate(symbols.heads):
+        measure = _measure_of(head.x, system)
+        if measure is None:
+            continue
+        duration, dots, beams, flags, evidence, reason = _duration_of(
+            head, head_index, symbols, stem_of_head.get(head_index)
+        )
+        entries[measure].append((
+            float(head.x),
+            RhythmBeat(x=float(head.x), duration=duration, dots=dots,
+                       rest=False, evidence=evidence),
+            reason,
+        ))
+    bars: set[int] = set()
+    for rest_index, rest in enumerate(rests):
+        centre_x = rest.x + rest.width / 2.0
+        measure = _measure_of(centre_x, system)
+        if measure is None:
+            continue
+        dots = dots_by_rest.get(rest_index, 0)
+        if rest.kind == "bar":
+            bars.add(measure)
+            continue
+        duration = _rest_duration(rest)
+        reason = None if duration is not None else REST_UNKNOWN
+        evidence = (
+            f"rest_kind:{rest.kind}",
+            f"rest_hooks:{rest.hooks}" if rest.hooks is not None else "rest_hooks:0",
+            f"rest_dots:{dots}",
+        )
+        entries[measure].append((
+            centre_x,
+            RhythmBeat(x=centre_x, duration=duration, dots=dots, rest=True, evidence=evidence),
+            reason,
+        ))
+
+    result: list[MeasureRhythm] = []
+    for box in system.measures:
+        ordered = sorted(entries[box.index], key=lambda item: item[0])
+        beats = tuple(beat for _x, beat, _reason in ordered)
+        reasons = [reason for _x, _beat, reason in ordered if reason is not None]
+        if box.index in bars:
+            result.append(MeasureRhythm(
+                measure=box.index, beats=(), status="unknown", abstain=MULTI_REST,
+                sumMatches=False, sumReason=SUM_MULTI_REST,
+            ))
+            continue
+        if not beats:
+            result.append(MeasureRhythm(
+                measure=box.index, beats=(), status="unknown", abstain=NO_SYMBOLS,
+                sumMatches=False, sumReason=SUM_NO_SYMBOLS,
+            ))
+            continue
+        determined = [beat for beat in beats if beat.duration is not None]
+        if reasons:
+            status = "partial" if determined else "unknown"
+        else:
+            status = "ok"
+        abstain = reasons[0] if reasons else None
+        sum_matches, sum_reason = _measure_sum(beats, status, time_signatures, box.index)
+        result.append(MeasureRhythm(
+            measure=box.index, beats=beats, status=status, abstain=abstain,
+            sumMatches=sum_matches, sumReason=sum_reason,
+        ))
     return result
