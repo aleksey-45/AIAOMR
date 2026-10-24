@@ -136,7 +136,7 @@ AIAOMR/
 | `kernel/` | 内核 | 纯数据类、Protocol、错误码、常量、配置加载（只读 `configs/*.toml`，这是 kernel 唯一的文件 IO 例外） | HTTP、网络、图像处理、业务判定、任何厂商字面量 |
 | `providers/base.py` + `registry.py` | L1 | Protocol、能力声明、注册表、异常类型 | 具体厂商代码、业务逻辑 |
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
-| `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema | 页/系统级结构、IR 组装、文件写出 |
+| `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema、节奏复审（实验，AD-06..AD-08） | 页/系统级结构、IR 组装、文件写出 |
 | `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语 |
 | `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg）、音符头几何候选（位置/尺寸/实心空心/模板分）、符干/横梁/符尾/附点/休止的几何与字形类别候选（R-15..R-19） | 认 TAB 线、任何音高/时值/谱号语义（时值只在 `score/staff/duration.py` 换算） |
 | `score/staff/` | L3 | 五线谱音高：符头中心 + 谱线 + 谱号 + 调号 → 发声音高候选；逐小节归属；节奏证据：符号类别 → 时值名、逐小节逐拍组装（本地 frozen dataclass，不写 IR、不进报警） | 任何 provider/模型调用、IR 组装、报警判定、CLI/事件 |
@@ -398,6 +398,8 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | RD-12 | **多小节休止必须在骨架阶段判定**：按页把每个系统的谱表带（每行带谱号引用条，上沿 9 格以包住计数数字）拼成 contact sheet；模型返回（页、行、行内显示小节、条数），映射成全局显示小节后存 `Skeleton.multiRest`；score 读小节时**直接跳过**这些显示小节，装配层按 AS-01 展开。**禁止**用"粗横线在中线 / 覆盖率 / TAB 无墨迹"这类像素判据决定哪些小节是休止条 |
 | RD-13 | **弦号只许由几何定**：数字落在哪条 TAB 线上由几何扫描（线位置）决定，模型**禁止**输出 `string`；模型只报数字原文与节奏，程序用几何弦号 + 调弦算音高。几何块与模型音按 beat 顺序配对：`tied` 括号块不参与"新弹响"配对，`tieFromPrevious=true` 的音继承前一个音的弦号、不要求有块 |
 
+**节奏复审（实验，AD-06..AD-08）**：`measure/rhythm_review.py` 是独立入口，只消费 staff-only 裁片（TAB 带抹白）+ 几何参考节奏；输出只有逐拍时值/附点/休止，**不写回 `MeasureRead`、不参与正式读谱**。是否接线由后续计划决定。
+
 ### 2.5 `verify` —— 验算与报警（L3）
 
 **职责**：把 `MeasureResult[]` + `PageSet` + `Skeleton` 合成 IR 草稿，并跑 §6 全部不变量。
@@ -420,6 +422,9 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | AD-03 | 终裁**可以**推翻定位层与读取层的任何结论，但**必须**给出理由与引用坐标 |
 | AD-04 | 终裁记录**必须**写入 `judgements[]`，含模型名、prompt 版本、时间 |
 | AD-05 | `alarm_resolved` 必须为 1.00：任何报警不得停留在未记录状态 |
+| AD-06 | **节奏复审（实验，只审节奏）**：送出的裁片必须是 **staff-only**——把 TAB 带（五线谱末线下方 `_RHYTHM_REVIEW_TAB_MASK_PAD_DEG` 格起）整片抹白，谱号区与五线谱带保留；提示词与输出 schema **禁止**出现任何音高信息（`pitch`/`string`/`fret`/`digit`/`notes`/音名/调弦）；复审是盲读，**禁止**携带第一遍模型读数 |
+| AD-07 | **几何参考节奏**：复审提示词可以且必须给出"几何层读出的逐拍节奏（参考）+ 拍号"；参考与五线谱不符时以图为准；参考错、复审改对是允许的，参考对、复审改错要记入误伤 |
+| AD-08 | **实验阶段只报告不采纳**：复审结果一律不写 IR、不改 CLI、不发产品事件；"复审 vs 几何/第一遍读数"的差异只进 `out/review/rhythm-review-*.md`，是否接线由后续计划决定 |
 
 **为什么盲读**：复读提示里若带上第一次读出的音符，模型很容易顺着自己的答案点头，一致率会虚高，报警等于没查。报警规则本身（哪一小节、哪条规则、claim 与 expected 各是多少）已经足够让模型知道该看什么，不需要把上一次的完整读数再给它一遍。
 
@@ -594,6 +599,9 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 | `MeasureTask` | `system`、`measures: list[MeasureBox]`、`crop`、`hints`、`callId` |
 | `MeasureRead` | `index`、`beats`、`unreadable` |
 | `MeasureResult` | `callId`、`reads: list[MeasureRead]`、`usage`（可选，原始用量）、`errorCode`（可选，系统级失败时记录） |
+| `RhythmReviewBeat` | `duration: Duration`、`dots: int (0-2)`、`rest: bool` |
+| `RhythmReviewMeasure` | `index`、`beats: list[RhythmReviewBeat]`、`unreadable: bool`（默认 false） |
+| `RhythmReviewResult` | `callId`、`reviews: list[RhythmReviewMeasure]`、`usage`（可选）、`errorCode`（可选） |
 | `Skeleton` | `timeSignatures`、`keySignatures`、`tempos`、`tuning`、`stringCount`、`title`、`artist`、`provenance`、`clefTranspose`（低音谱号固定 −12）、`fretCount`（默认 24） |
 | `Judgement` | 见 IR |
 
@@ -699,6 +707,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 小节读取 | L2 | `measure/prompts/system.md` |
 | 多小节休止结构 | L2 | `measure/prompts/structure.md` |
 | 骨架（分级） | L3 | `score/prompts/skeleton.md` |
+| 节奏复审（实验） | L2 | `measure/prompts/rhythm_review.md` |
 | 复读 | L3 | `score/prompts/reread.md` |
 | 终裁 | L3 | `score/prompts/adjudicate.md` |
 | 厂商差异 | L1 | `providers/<name>/prompts/*.md`（**只写差异**，按同名文件覆盖对应段落） |
@@ -724,6 +733,8 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 **`reread.md` 必须额外注入**：原报警规则、claim/expected。**禁止**携带上一次读出的音符列表或整段响应——复读必须是盲读，否则两次读数不独立，AD-02 的"两次一致就采纳"就没有意义。
 
 **`adjudicate.md` 必须额外注入**：两次读数、两张裁片的来源说明、裁定要求（给出最终值 + 理由 + 引用坐标）。
+
+**`rhythm_review.md` 必须额外注入**：小节号、拍号、几何层读出的逐拍参考节奏（明确"参考可能有错，以图为准"）；**禁止**注入任何音高信息（TAB 数字/弦号/品数/音名/调弦）、第一遍模型读数（AD-06/AD-07）。
 
 **禁止**在 prompt 中出现：真值、`truth.gp` 内容、任何评测指标。
 
@@ -804,6 +815,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 休止检测带与尺寸 | 检测带 = 五线上下各 0.5 格（有 TAB 时下界再让开 `tabY0` 以上 1.0 格）；**只忽略已知谱线行（`staffLines` 中心 ±1 px）**，不用"整行覆盖"判据（多小节休止条本身能横跨大半个带）；字形高 1.0–3.6 格、宽 0.35–1.7 格、面积 ≥0.02 格² | `score/locate/staff/rests.py::_REST_BAND_PAD_DEG`/`_REST_TAB_PAD_DEG`/`_REST_LINE_ROW_PAD_PX`/`_REST_H_DEG`/`_REST_W_DEG`/`_REST_MIN_AREA_DEG2`（R-19） |
 | 休止碎片合并与排除 | x 重叠 ≥45%、纵向间隙 ≤0.60 格；贴线容差 0.30 格；与符头净空 0.70 格（中心距或 bbox 相交即排除）；**跨出五线之外**（外扩 0.30 格）的块不是休止；**贴着已检出符干/横梁**（外扩 0.30 格相交）的块不是独立字形（梁片）；**符干/带干符号**：连续 ≥3 列、每列墨迹（≤0.60 格间隙合并后）占块高 ≥80%、相邻列行程首尾差 0 px → 排除（八分音符的干+尾会被连成一块） | `score/locate/staff/rests.py::_REST_MERGE_OVERLAP`/`_REST_MERGE_GAP_DEG`/`_REST_LINE_SNAP_DEG`/`_REST_HEAD_CLEAR_DEG`/`_REST_STRUCTURE_CLEAR_DEG`/`_REST_INSIDE_PAD_DEG`/`_REST_STEM_MIN_COLUMNS`/`_REST_STEM_COLUMN_FILL`/`_REST_STEM_ALIGN_PX`（R-19） |
 | 休止类别判据 | `rect`：宽 0.8–1.6 格、高 0.18–0.60 格、填充 ≥0.85、宽高比 ≥2.0；下沿贴**中线** = `rect_sits`、上沿贴**第 4 线** = `rect_hangs`，没贴到该贴的线（多为梁片）丢掉（本页半休止 41×19 px）；`squiggle`：高 ≥2.0 格且高宽比 ≥1.30（本页四分/附点四分休止 ~107 px 高）；`hook`：按最左墨迹相对主体左缘凸出 0.30 格的连续行段数数钩 1–3，同一钩的行段间隔 ≤2 行（本页八分休止 60 px 高）；`bar`：贯穿 ≥50% 盒宽、高 ≤2.5 格（本页休止条 627×69 px，含两端竖衬线）；认不准给 `unknown`，不像休止直接丢 | `score/locate/staff/rests.py::_REST_RECT_W_DEG`/`_REST_RECT_H_DEG`/`_REST_RECT_FILL_MIN`/`_REST_RECT_ASPECT_MIN`/`_REST_SQUIGGLE_H_DEG`/`_REST_QUARTER_ASPECT_MIN`/`_REST_HOOK_PROTRUDE`/`_REST_HOOK_ROW_GAP_PX`/`_REST_BAR_WIDTH_RATIO`/`_REST_BAR_H_DEG`（R-19） |
+| 节奏复审裁片抹白 | TAB 带从"五线谱末线下方 0.50 格"起整片抹白；谱号区/五线谱带不得抹 | `measure/rhythm_review.py::_RHYTHM_REVIEW_TAB_MASK_PAD_DEG`（AD-06） |
 | 临时记号定位窗口 | 符头外接框左边缘向左 0.2–1.3 格、y±0.75 格；块宽 0.15–1.2 格、高 0.35–1.6 格、面积 ≥0.03 格²、y 中心差 ≤0.45 格、与已检出符头间距 0.1 格；谱线行按横线跳过（左右各看 2 格）；窗口"背景亮度"取 90 分位（中位数会被紧贴的记号墨迹拉黑） | `score/locate/staff/accidentals.py::_ACCIDENTAL_*`（R-13、SP-05） |
 | 临时记号模板扫描 | 字形画布：锚点（字形右边缘、音高 y）左 1.55 / 右 0.20 / 上 1.95 / 下 1.60 格；谱线行忽略带 0.06 格 + 1 px；模板 3× 超采样、墨迹阈值 0.5；尺度 0.82–1.16、平移 ±0.2/±0.1/0 格 | `score/locate/staff/accidentals.py::_GLYPH_*`（R-13） |
 | 临时记号结构判据 | 字形高 2.0–3.4 格、宽 ≤1.35 格；竖笔列：高墨占比 ≥0.72、列合并 2 px、宽 0.06–0.40 格、列位置 −1.15～−0.05 格；两根竖笔对齐容差 0.30 格、错位判定 ≥0.40 格（1 根竖笔=降号、2 根齐平=升号、2 根上下错位=还原号）；NCC 下限 flat 0.42 / sharp 0.55 / natural 0.55 | `score/locate/staff/accidentals.py::_STROKE_*`、`_TALL_STROKE_RATIO`、`_*_NCC_MIN`（R-13） |
@@ -1062,6 +1074,7 @@ out/<song>/
 | `corpus/truth/{打上花火,老人与海,NIGHT DANCER,Клетка}.gp5` | 四首冻结真值**副本**，带分母打分与回归对照。GPX 源（后缀是 `.gp` 的 zip）已用 `tools/truth_to_gp5.py` 转成 `.gp5`，评测与人工比对都读副本，不再现场转换。**真值以谱面（视频里放的那份）为准**：`打上花火` 用的是 `打上花火.gp`（GPX），不是同目录的 `打上花火.gp5`——两者 107 小节里有 10 小节时值/音符不同（m19、m26、m30–m32、m54、m55、m57 等），后者是另一份转写，不能当这份谱面的真值 |
 | `out/p1/<song>/truth.json` | `tools/dump.mjs` 导出的真值缓存（可重导，不进库） |
 | `tests/fixtures/staff/` | NIGHT DANCER 第 1 页系统 1-5 的冻结真图裁片：既有音高真值，也有节奏真值（`manifest.json` 的 `truthRhythm`，逐拍时值 + 人工读图标注的 `beams`/`flags`）与真图字形裁片（符尾 40 片、休止字形 30 片）；附点没有单独 fixture（由合成单测 + 51/51 真图门覆盖，R-18）；节奏验收门的分母来自这里（SP-13） |
+| `out/review/rhythm-review-*.md` | 节奏复审实验报告（双臂对照、候选表、成本）；不入库、不进语料门（AD-08） |
 | DadaGP 渲染 + 加噪 | class 1/5/6 合成语料 |
 
 ### 9.4 fixture 录制与回放
