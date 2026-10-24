@@ -154,7 +154,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 ## 8. 测试现状
 
-- `pytest -q`：**584 通过、4 跳过、1 xfailed**（2026-10-23 节奏层合入后；跳过的是需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核）。
+- `pytest -q`：**613 通过、4 跳过、1 xfailed**（2026-10-23 节奏层 + review 修复后；跳过的是需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核）。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**、
   **五线谱小节内节奏（符干/横梁/符尾/附点/休止 + 逐拍时值 + 里程碑 A/B 真图门）**。
