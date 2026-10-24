@@ -3,7 +3,7 @@
  "title": "AIAOMR Staff Gallery",
  "source": "gallery.gp（Guitar Pro 8 导出，A4 纵向 600dpi PNG）",
  "pageset": "5 页 / 30 系统 / 88 小节",
- "note": "小节顺序 = 页内系统顺序。find_bars 会把系统开头的谱号区和结尾的终止线各切出一个很窄的盒（宽 <100px），归档与读谱时按宽度过滤；系统内真实小节数依次为 3（最后一页 1）。",
+ "note": "小节顺序 = 页内系统顺序。系统开头的一对竖线（左框装饰 + 系统边线）按 R-04 处理：间距 <0.45×中位小节宽时前一条是左框装饰、不产生小节盒；系统内真实小节数依次为3（最后一页 1 个）。headerX1 取谱号区字形串的右缘（谱号/调号/首系统拍号）。",
  "barsTotal": 88,
  "pages": [
   {
@@ -21,7 +21,7 @@
       1,
       3
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 2,
@@ -31,7 +31,7 @@
       4,
       6
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 3,
@@ -41,7 +41,7 @@
       7,
       9
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 4,
@@ -51,7 +51,7 @@
       10,
       12
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 5,
@@ -61,7 +61,7 @@
       13,
       15
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 6,
@@ -71,7 +71,7 @@
       16,
       18
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     }
    ]
   },
@@ -90,7 +90,7 @@
       19,
       21
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 8,
@@ -100,7 +100,7 @@
       22,
       24
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 9,
@@ -110,7 +110,7 @@
       25,
       27
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 10,
@@ -120,7 +120,7 @@
       28,
       30
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 11,
@@ -130,7 +130,7 @@
       31,
       33
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 12,
@@ -140,7 +140,7 @@
       34,
       36
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 13,
@@ -150,7 +150,7 @@
       37,
       39
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 14,
@@ -160,7 +160,7 @@
       40,
       42
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     }
    ]
   },
@@ -179,7 +179,7 @@
       43,
       45
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 16,
@@ -189,7 +189,7 @@
       46,
       48
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 17,
@@ -199,7 +199,7 @@
       49,
       51
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 18,
@@ -209,7 +209,7 @@
       52,
       54
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 19,
@@ -219,7 +219,7 @@
       55,
       57
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 20,
@@ -229,7 +229,7 @@
       58,
       60
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 21,
@@ -239,7 +239,7 @@
       61,
       63
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 22,
@@ -249,7 +249,7 @@
       64,
       66
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     }
    ]
   },
@@ -268,7 +268,7 @@
       67,
       69
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 24,
@@ -278,7 +278,7 @@
       70,
       72
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 25,
@@ -288,7 +288,7 @@
       73,
       75
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 26,
@@ -298,7 +298,7 @@
       76,
       78
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 27,
@@ -308,7 +308,7 @@
       79,
       81
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 28,
@@ -318,7 +318,7 @@
       82,
       84
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     },
     {
      "system": 29,
@@ -328,7 +328,7 @@
       85,
       87
      ],
-     "spuriousBoxes": 1
+     "spuriousBoxes": 0
     }
    ]
   },
@@ -347,7 +347,7 @@
       88,
       88
      ],
-     "spuriousBoxes": 2
+     "spuriousBoxes": 1
     }
    ]
   }
