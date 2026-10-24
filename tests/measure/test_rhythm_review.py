@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -15,8 +16,10 @@ from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
 from aiaomr.kernel.errors import ErrorCode
 from aiaomr.measure.rhythm_review import (
+    _RHYTHM_REVIEW_TAB_MASK_PAD_DEG,
     build_review_suffix,
     load_review_prompt,
+    mask_tab_band,
     review_systems,
     validate_review,
 )
@@ -152,3 +155,37 @@ def test_review_prompt_prefix_is_stable() -> None:
     assert "{{" not in prefix_a
     assert "rhythm-review-1" in prefix_a
     assert "只有五线谱" in prefix_a
+
+
+# ---- Task 2：staff-only 裁片（TAB 带抹白）------------------------------------
+
+
+def test_mask_tab_band_blanks_everything_below_staff_plus_pad() -> None:
+    arr = np.full((200, 120), 255, np.uint8)
+    arr[20:24, 10:110] = 0      # 第一条谱线
+    arr[44:48, 10:110] = 0      # 末线（44-47）→ 行距 12
+    arr[70:160, 10:110] = 0     # TAB 带墨迹
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0), 0.5)
+    # cut = 44 + 0.5*12 = 50 → 50 行起全白
+    assert masked[50:200, :].min() == 255
+    assert np.array_equal(masked[:50], arr[:50])   # 谱线与上方（含谱号）不动
+
+
+def test_mask_tab_band_keeps_clef_area_untouched() -> None:
+    arr = np.full((200, 120), 255, np.uint8)
+    arr[10:40, 5:25] = 0        # 谱号字形（谱表内）
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0), 0.5)
+    assert masked[10:40, 5:25].max() == 0
+
+
+def test_mask_tab_band_respects_crop_top_offset() -> None:
+    arr = np.full((100, 80), 255, np.uint8)
+    arr[20:70, 5:70] = 0        # TAB 墨迹
+    # 裁片在原图里从 y=30 开始：图上末线 44 → 裁片内 14；cut = 44 + 6 - 30 = 20
+    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 30.0, 80.0, 130.0), 0.5)
+    assert masked[20:100, :].min() == 255
+    assert np.array_equal(masked[:20], arr[:20])
+
+
+def test_tab_mask_pad_constant_matches_spec_5_2() -> None:
+    assert _RHYTHM_REVIEW_TAB_MASK_PAD_DEG == 0.50
