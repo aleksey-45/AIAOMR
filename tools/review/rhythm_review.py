@@ -285,6 +285,195 @@ def _candidates_from_rows(run: dict, rows: list[dict], geometry: dict[int, objec
     return candidates
 
 
+def _utc_stamp() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+
+
+def _raw_path(out: Path, arm: str, bar: int) -> Path:
+    return out / "raw" / arm / f"{bar}.json"
+
+
+def _masked_crop(candidate: Candidate, out: Path, arm: str) -> Path:
+    """把候选裁片的 TAB 带抹白并落盘，返回新裁片路径（AD-06）。"""
+    from aiaomr.measure.rhythm_review import mask_tab_band
+
+    masked = mask_tab_band(candidate.image, list(candidate.staff_lines), candidate.crop_box)
+    path = out / "crops" / arm / f"{candidate.bar}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(masked.astype(np.uint8)).save(path)
+    return path
+
+
+def _build_task(candidate: Candidate, crop_path: Path, arm: str) -> object:
+    from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
+
+    box = MeasureBox(index=candidate.bar, printed=None, x0=0.0,
+                     x1=float(candidate.image.shape[1]), width=float(candidate.image.shape[1]))
+    reference = format_reference(candidate.reference) if arm == "with-reference" else None
+    return MeasureTask(
+        system=1,
+        measures=[box],
+        crop=Crop(
+            path=str(crop_path),
+            box=list(candidate.crop_box),
+            kind="reread",
+            px=int(candidate.image.shape[0] * candidate.image.shape[1]),
+            deg=candidate.deg,
+            has_clef=candidate.has_clef,
+        ),
+        hints={
+            "measures": str(candidate.bar),
+            "timeSignature": candidate.time_signature,
+            "rhythmReference": reference,
+            "referenceMode": "with" if arm == "with-reference" else "without",
+        },
+        callId=f"{arm}-{candidate.bar}",
+    )
+
+
+def _review_from_raw(raw: dict) -> tuple[tuple[str, int, bool], ...] | None:
+    """缓存/响应 → 逐拍元组；unreadable/错误返回 None。"""
+    if raw.get("errorCode"):
+        return None
+    reviews = raw.get("reviews") or []
+    if not reviews or reviews[0].get("unreadable"):
+        return None
+    return tuple((beat["duration"], int(beat.get("dots", 0)), bool(beat.get("rest")))
+                 for beat in reviews[0].get("beats", []))
+
+
+def run_arm(
+    candidates: list[Candidate],
+    provider,
+    out: Path,
+    arm: str,
+    force: bool = False,
+) -> dict:
+    """一条臂：抹白裁片 → 复审 → 缓存结果。返回 calls/cached/records。"""
+    from aiaomr.measure.rhythm_review import PROMPT_VERSION, review_systems
+
+    config = load_config("deepseek_flash")
+    calls = cached = 0
+    records: list[dict] = []
+    for candidate in candidates:
+        raw_path = _raw_path(out, arm, candidate.bar)
+        raw = None
+        if raw_path.exists() and not force:
+            raw = json.loads(raw_path.read_text(encoding="utf-8"))
+        if raw is not None:
+            cached += 1
+        else:
+            crop_path = _masked_crop(candidate, out, arm)
+            task = _build_task(candidate, crop_path, arm)
+            result = review_systems([task], provider, config)[0]
+            calls += 1
+            raw = {
+                "bar": candidate.bar,
+                "arm": arm,
+                "promptVersion": PROMPT_VERSION,
+                "reference": format_reference(candidate.reference),
+                "reviews": [review.model_dump() for review in result.reviews],
+                "errorCode": result.errorCode.value if result.errorCode else None,
+                "usage": result.usage,
+            }
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_path.write_text(json.dumps(raw, ensure_ascii=False, indent=2),
+                                encoding="utf-8")
+        review = _review_from_raw(raw)
+        records.append({
+            "bar": candidate.bar,
+            "arm": arm,
+            "review": review,
+            "reference": candidate.reference,
+            "truth": candidate.truth_seq,
+            "model_seq": candidate.model_seq,
+            "unreadable": review is None,
+            "errorCode": raw.get("errorCode"),
+        })
+    return {"arm": arm, "calls": calls, "cached": cached, "records": records}
+
+
+def build_report(
+    records_by_arm: dict[str, list[dict]],
+    reference: dict[int, tuple],
+    truth: dict[int, tuple],
+) -> dict:
+    """双臂评分 + 逐盒对照表（供 json/md）。"""
+    arms = {arm: score_arm(records, truth, reference)
+            for arm, records in records_by_arm.items()}
+    rows: dict[int, dict] = {}
+    for arm, records in records_by_arm.items():
+        for record in records:
+            row = rows.setdefault(int(record["bar"]), {
+                "bar": int(record["bar"]),
+                "reference": list(reference.get(int(record["bar"])) or ()),
+                "truth": list(truth.get(int(record["bar"])) or ()),
+                "modelSeq": list(record.get("model_seq") or ()),
+                "arms": {},
+            })
+            review = record.get("review")
+            row["arms"][arm] = list(review) if review else None
+    return {
+        "generatedAt": _utc_stamp(),
+        "candidates": sorted(rows),
+        "arms": arms,
+        "rows": [rows[bar] for bar in sorted(rows)],
+    }
+
+
+def _write_report(report: dict, out_dir: Path, json_out: Path | None) -> tuple[Path, Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    json_path = json_out or (out_dir / f"rhythm-review-{_utc_stamp()}.json")
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    md_path = json_path.with_suffix(".md")
+    lines = ["# 节奏复审实验（可疑五线谱，AD-06..AD-08）", ""]
+    lines.append(f"- 生成时间（UTC）：{report['generatedAt']}")
+    lines.append(f"- 候选：{len(report['candidates'])} 个 {report['candidates']}")
+    lines.append("")
+    lines.append("| 臂 | exact/总数 | exactRate | 照抄 | 改对 | 改错 | unreadable |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for arm, score in report["arms"].items():
+        lines.append(
+            f"| {arm} | {score['exact']}/{score['total']} | {score['exactRate']} | "
+            f"{score['echoes']} | {score['corrected']} | {score['broken']} | "
+            f"{score['unreadable']} |")
+    lines.append("")
+    lines.append("| 盒 | 参考（几何） | 第一遍模型 | with-ref 复审 | without-ref 复审 | 真值 |")
+    lines.append("|---|---|---|---|---|---|")
+    for row in report["rows"]:
+        with_ref = row["arms"].get("with-reference")
+        without_ref = row["arms"].get("without-reference")
+        lines.append(
+            f"| {row['bar']} | {' '.join(row['reference']) or '—'} | "
+            f"{' '.join(row['modelSeq']) or '—'} | "
+            f"{' '.join(with_ref) if with_ref else '—'} | "
+            f"{' '.join(without_ref) if without_ref else '—'} | "
+            f"{' '.join(row['truth']) or '—'} |")
+    md_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return json_path, md_path
+
+
+def _provider(args):
+    from aiaomr.providers.registry import get_provider
+
+    if args.provider is None:
+        print("真实调用需要 --provider stub|deepseek_flash", file=sys.stderr)
+        raise SystemExit(2)
+    record_dir = ROOT / "out" / "rhythm-review" / "record"
+    return get_provider(args.provider, api_key=args.api_key,
+                        offline_dir=args.replay_dir, record_dir=record_dir)
+
+
+def _cached_count(bars: list[int], out: Path, arms: tuple[str, ...]) -> int:
+    total = 0
+    for arm in arms:
+        total += sum(1 for bar in bars if _raw_path(out, arm, bar).exists())
+    return total
+
+
 def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="可疑五线谱节奏 AI 复审实验（AD-06..AD-08）")
     parser.add_argument("--run", type=Path, default=DEFAULT_RUN)
@@ -323,15 +512,65 @@ def main(argv: list[str] | None = None) -> int:
     rows = build_rows(run, geometry, mapping, truth, bars)
     candidates = candidate_bars(rows)
     arms = ARMS if args.arm == "both" else (args.arm,)
-    calls = len(candidates) * len(arms) if not args.dry_run else len(candidates) * len(arms)
     print(f"候选 {len(candidates)} 个：{candidates}")
-    print(f"臂：{arms}；预计调用 {calls} 次，预计成本 RMB {estimate_cost(calls)}")
-    _budget_guard(calls, args.max_calls, args.budget_yuan)
+    if args.report_only:
+        reference = {int(row["bar"]): tuple(row["geomSeq"]) for row in rows
+                     if row["geomSeq"]}
+        truth = {int(row["bar"]): tuple(row["truthSeq"]) for row in rows
+                 if row["truthSeq"]}
+        model_by_bar = {int(row["bar"]): tuple(row["modelSeq"]) for row in rows}
+        records_by_arm: dict[str, list[dict]] = {}
+        for arm in arms:
+            records: list[dict] = []
+            for path in sorted((args.out_dir / "raw" / arm).glob("*.json")):
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                bar = int(raw.get("bar", path.stem))
+                review = _review_from_raw(raw)
+                records.append({
+                    "bar": bar,
+                    "arm": arm,
+                    "review": review,
+                    "reference": reference.get(bar),
+                    "truth": truth.get(bar),
+                    "model_seq": model_by_bar.get(bar, ()),
+                    "unreadable": review is None,
+                    "errorCode": raw.get("errorCode"),
+                })
+            records_by_arm[arm] = records
+        if not any(records_by_arm.values()):
+            print("没有可重建的缓存（先跑一次真实复审）。", file=sys.stderr)
+            return 2
+        report = build_report(records_by_arm, reference, truth)
+        json_path, md_path = _write_report(report, args.out_dir, args.json_out)
+        print(f"报告：{json_path}")
+        print(f"报告：{md_path}")
+        return 0
+    pending = len(candidates) * len(arms) - _cached_count(candidates, args.out_dir, arms)
+    print(f"臂：{arms}；待调用 {pending} 次，预计成本 RMB {estimate_cost(pending)}")
+    _budget_guard(pending, args.max_calls, args.budget_yuan)
     if args.dry_run:
         print("dry-run：不调用模型。")
         return 0
-    print("真实调用路径在任务 4 实现；本次 argv 未执行任何模型调用。", file=sys.stderr)
-    return 2
+    provider = _provider(args)
+    candidates_full = _candidates_from_rows(run, rows, geometry, mapping)
+    pending = len(candidates_full) * len(arms) - _cached_count(
+        [candidate.bar for candidate in candidates_full], args.out_dir, arms)
+    _budget_guard(pending, args.max_calls, args.budget_yuan)
+    reference = {candidate.bar: candidate.reference for candidate in candidates_full}
+    truth = {candidate.bar: candidate.truth_seq for candidate in candidates_full}
+    records_by_arm = {
+        arm: run_arm(candidates_full, provider, args.out_dir, arm, force=args.force)["records"]
+        for arm in arms
+    }
+    report = build_report(records_by_arm, reference, truth)
+    json_path, md_path = _write_report(report, args.out_dir, args.json_out)
+    for arm, score in report["arms"].items():
+        print(f"{arm}: exact {score['exact']}/{score['total']}、照抄 {score['echoes']}、"
+              f"改对 {score['corrected']}、改错 {score['broken']}、"
+              f"unreadable {score['unreadable']}")
+    print(f"报告：{json_path}")
+    print(f"报告：{md_path}")
+    return 0
 
 
 if __name__ == "__main__":

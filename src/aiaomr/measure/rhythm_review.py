@@ -107,6 +107,8 @@ def build_review_suffix(hints: dict) -> str:
         lines.append(
             f"- 机器参考节奏（r=休止，.=附点；以图为准，参考可能有错）：{reference}"
         )
+    elif hints.get("referenceMode") == "without":
+        lines.append("- 本次不提供参考节奏；请独立按五线谱判断。")
     else:
         lines.append("- 机器读不出本小节的参考节奏；请独立按五线谱判断。")
     lines.append("- 只输出节奏：不要输出音高/弦号/品数/notes；判不出整小节写 unreadable=true。")
