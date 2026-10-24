@@ -40,8 +40,9 @@ _REST_RECT_ASPECT_MIN = 2.0
 # 八分休止只有 1.6-1.8 格高，靠高度先分开）。
 _REST_SQUIGGLE_H_DEG = 2.0
 _REST_QUARTER_ASPECT_MIN = 1.30
-# 钩数：最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数（R-19）。
+# 钩数：最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数；同一钩的行段允许间隔 ≤2 行（R-19）。
 _REST_HOOK_PROTRUDE = 0.30
+_REST_HOOK_ROW_GAP_PX = 2
 # 与符头重叠的候选直接排除：中心距 <0.70 格 或 bbox 相交（R-19）。
 _REST_HEAD_CLEAR_DEG = 0.70
 # 多小节休止条：贯穿 ≥50% 小节宽、高 ≤2.5 格（R-19；本页休止条带两端竖衬线，
@@ -49,11 +50,18 @@ _REST_HEAD_CLEAR_DEG = 0.70
 _REST_BAR_WIDTH_RATIO = 0.50
 _REST_BAR_H_DEG = 2.5
 # 有"长竖直笔画"的候选是符干/带干的符号（八分音符的干+符尾会被连成一块）：
-# 连续 ≥3 列、每列墨迹（≤0.60 格间隙合并后）占块高 ≥50%、且相邻列的行程首尾都只差
+# 连续 ≥3 列、每列墨迹（≤0.60 格间隙合并后）占块高 ≥80%、且相邻列的行程首尾都只差
 # ≤1 px → 是一条竖直笔画（斜笔画每列都会上下错开）。真图八分音符的干+尾块：5 列完全相同的 88 行长行程。
 _REST_STEM_MIN_COLUMNS = 3
 _REST_STEM_COLUMN_FILL = 0.80
 _REST_STEM_ALIGN_PX = 0
+# 与已检出的符干/横梁靠得太近的候选不是独立休止字形（例如被谱线切断的短梁片）：
+# 外接框向四周扩 0.30 格仍与符干/梁的外接框相交就排除（R-19）。
+_REST_STRUCTURE_CLEAR_DEG = 0.30
+# 休止字形必须落在五线之内（外边再放宽 0.30 格）：跨出谱表的弧线/文字不是休止（R-19）。
+_REST_INSIDE_PAD_DEG = 0.30
+# 已知谱线行只忽略线中心上下各 1 px（R-19）。
+_REST_LINE_ROW_PAD_PX = 1
 
 RestKind = Literal["bar", "rect_sits", "rect_hangs", "squiggle", "hook", "unknown"]
 
@@ -136,7 +144,7 @@ def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
     rows: set[int] = set()
     for line in system.staffLines:
         center = int(round(float(line)))
-        for row in range(center - 1, center + 2):
+        for row in range(center - _REST_LINE_ROW_PAD_PX, center + _REST_LINE_ROW_PAD_PX + 1):
             if 0 <= row < height:
                 rows.add(row)
     return np.array(sorted(rows), dtype=int)
@@ -200,7 +208,7 @@ def _hook_bands(glyph: _Glyph, deg: float) -> int:
         return 0
     bands = 1
     for previous, row in zip(protruding, protruding[1:]):
-        if row - previous > 2:
+        if row - previous > _REST_HOOK_ROW_GAP_PX:
             bands += 1
     return bands
 
@@ -263,11 +271,27 @@ def _is_head_overlap(glyph: _Glyph, heads: list[NoteHead], deg: float) -> bool:
     return False
 
 
-def _classify(glyph: _Glyph, lines: list[float], deg: float) -> tuple[RestKind, int | None]:
-    """字形分类；认不准给 `unknown`（R-19 的类别判据）。"""
+def _near_structure(glyph: _Glyph, stems, beams, deg: float) -> bool:
+    """候选外接框扩 0.30 格后是否碰到已检出的符干/横梁（贴着的短梁片不是独立休止字形）。"""
+    limit = _REST_STRUCTURE_CLEAR_DEG * deg
+    left, right = glyph.x0 - limit, glyph.x1 + limit
+    top, bottom = glyph.top - limit, glyph.bottom + limit
+    for beam in beams:
+        if left <= beam.x1 and beam.x0 <= right and top <= beam.bottom and beam.top <= bottom:
+            return True
+    for stem in stems:
+        if left <= stem.x and stem.x <= right and top <= stem.bottom and stem.top <= bottom:
+            return True
+    return False
+
+
+def _classify(
+    glyph: _Glyph, lines: list[float], deg: float
+) -> tuple[RestKind | None, int | None]:
+    """字形分类：`None` = 不像休止（直接丢），`"unknown"` = 像休止但认不准（上层 abstain）。"""
     width, height = glyph.width, glyph.height
     if glyph.area < _REST_MIN_AREA_DEG2 * deg * deg:
-        return "unknown", None
+        return None, None
     fill = glyph.area / (width * height)
     aspect = width / height
     # 矩形休止先判：半/全休止只有 0.5 格高，低于一般休止字形的 1.0 格下限。
@@ -277,16 +301,20 @@ def _classify(glyph: _Glyph, lines: list[float], deg: float) -> tuple[RestKind, 
         and fill >= _REST_RECT_FILL_MIN
         and aspect >= _REST_RECT_ASPECT_MIN
     ):
-        if _nearest_line_distance(glyph.top, lines) <= _REST_LINE_SNAP_DEG * deg:
-            return "rect_hangs", None
-        if _nearest_line_distance(glyph.bottom, lines) <= _REST_LINE_SNAP_DEG * deg:
+        # 半休止坐中线（第 3 线）、全休止挂第 4 线；矩形但没贴到该贴的线 = 梁片/碎块，丢掉。
+        middle = len(lines) // 2
+        if len(lines) >= 3 and _nearest_line_distance(glyph.bottom, [lines[middle]]) \
+                <= _REST_LINE_SNAP_DEG * deg:
             return "rect_sits", None
-        return "unknown", None
+        if len(lines) >= 5 and _nearest_line_distance(glyph.top, [lines[middle - 1]]) \
+                <= _REST_LINE_SNAP_DEG * deg:
+            return "rect_hangs", None
+        return None, None
     if not (
         _REST_H_DEG[0] * deg <= height <= _REST_H_DEG[1] * deg
         and _REST_W_DEG[0] * deg <= width <= _REST_W_DEG[1] * deg
     ):
-        return "unknown", None
+        return None, None
     if height >= _REST_SQUIGGLE_H_DEG * deg and height / width >= _REST_QUARTER_ASPECT_MIN:
         return "squiggle", None
     hooks = _hook_bands(glyph, deg)
@@ -296,12 +324,18 @@ def _classify(glyph: _Glyph, lines: list[float], deg: float) -> tuple[RestKind, 
 
 
 def find_rests(
-    arr: np.ndarray, system: System, deg: float, heads: list[NoteHead]
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    heads: list[NoteHead],
+    stems=(),
+    beams=(),
 ) -> list[RestMark]:
     """在五线谱带里找休止字形候选，按 x 升序返回（R-19）。
 
     多小节休止条先判（`bar`）；其余按连通域 + 碎片合并 + 尺寸/形状/贴线分类；
-    与符头重叠的候选排除。认不准的给 `unknown`（不猜），配不上任何类别的直接丢。
+    与符头重叠、以及碰到已检出符干/横梁的候选排除（`stems`/`beams` 由上层传入）。
+    认不准的给 `unknown`（不猜）——上层据此 abstain，不得当成"没有休止"。
     """
     band = _band(system, deg, arr.shape)
     if band is None:
@@ -329,17 +363,20 @@ def find_rests(
             continue
         if _is_head_overlap(glyph, heads, deg):
             continue
+        if glyph.top < lines[0] - _REST_INSIDE_PAD_DEG * deg \
+                or glyph.bottom > lines[-1] + _REST_INSIDE_PAD_DEG * deg:
+            # 休止字形都在五线内；跨出谱表的弧线/文字（连音弧、歌词）不是休止。
+            continue
         kind, hooks = _classify(glyph, lines, deg)
-        if kind in {"rect_sits", "rect_hangs"}:
-            # 矩形休止本身就是"实心块"，不能当符干列排除；先认出来。
-            marks.append(RestMark(
-                x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
-                kind=kind, hooks=None,
-            ))
+        if kind is None:
             continue
-        if _has_stem_column(glyph, deg):
+        if kind in {"rect_sits", "rect_hangs", "unknown"} and _near_structure(
+            glyph, stems, beams, deg
+        ):
+            # 矩形/未知形状靠上下文排除：贴着符干/梁的块多半是梁片，不是独立休止字形。
             continue
-        if kind == "unknown":
+        if kind not in {"rect_sits", "rect_hangs"} and _has_stem_column(glyph, deg):
+            # 矩形休止本身就是"实心块"，不能当符干列排除（半休止 5 列等高的实心列）。
             continue
         marks.append(RestMark(
             x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,

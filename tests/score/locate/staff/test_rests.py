@@ -1,7 +1,8 @@
 """`locate/staff/rests.py`：休止字形候选（规格 §2.1 R-19、§2.11 SP-09）。
 
 用真图窗格测：22 个休止字形（钩/四分/半休止）+ 2 个多小节休止条，以及 6 类负样本
-（符头、符干、横梁、临时记号、谱面文字、连音弧）——后者一个都不许被认成休止。
+（符头、符干、横梁、临时记号、谱面文字、连音弧）——后者不许产生休止候选。
+另有合成图测"像休止但认不出 → unknown"和"贴梁的短矩形片 → 不是半休止"两条上下文判据。
 """
 
 from __future__ import annotations
@@ -14,12 +15,50 @@ import pytest
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate.staff.beams import Beam
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff import rests as rests_module
 from aiaomr.score.locate.staff.rests import RestMark, find_rests
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "rests"
 MANIFEST = FIXTURES / "manifest.json"
+DEG = 12.0
+LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
+
+
+def _page(width: int = 320, height: int = 180) -> np.ndarray:
+    arr = np.full((height, width), 255, np.uint8)
+    for line in LINES:
+        arr[int(line), :] = 0
+    return arr
+
+
+def _synthetic_system() -> System:
+    return System(
+        id=1,
+        page=0,
+        y0=float(LINES[0]),
+        y1=float(LINES[-1]),
+        staffLines=list(LINES),
+        tabY0=0.0,
+        tabY1=0.0,
+        tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=320.0, width=320.0)],
+        headerX0=0.0,
+        headerX1=0.0,
+    )
+
+
+def _block(arr: np.ndarray, x0: int, y0: int, width: int, height: int) -> None:
+    arr[y0:y0 + height, x0:x0 + width] = 0
+
+
+def _glyph(x0: float, y0: float, width: float, height: float):
+    ys, xs = np.mgrid[0:int(height), 0:int(width)]
+    return rests_module._Glyph(
+        ys=ys.ravel().astype(np.float64) + y0,
+        xs=xs.ravel().astype(np.float64) + x0,
+    )
 
 
 def _samples() -> list[dict]:
@@ -102,11 +141,47 @@ def test_multi_rest_bar_is_one_rest_mark() -> None:
         assert [mark.kind for mark in marks] == ["bar"]
 
 
-def test_classifier_abstains_on_non_rest_glyphs() -> None:
-    """负样本（符头/符干/横梁/临时记号/谱面文字/连音弧）一个都不许认成休止。"""
+def test_classifier_does_not_invent_rests_on_non_rest_glyphs() -> None:
+    """负样本（符头/符干/横梁/临时记号/谱面文字/连音弧）不许产生任何休止候选。
+
+    明显不是休止的块直接丢掉；`unknown` 只留给"像休止但认不准"的字形（见下两个合成测试）。
+    """
     for sample in _negatives():
         marks = _run(sample)
-        assert not [mark for mark in marks if mark.kind != "unknown"], (sample["file"], marks)
+        assert marks == [], (sample["file"], [(mark.kind, mark.x) for mark in marks])
+
+
+def test_classify_unknown_for_rest_like_but_unrecognized_shape() -> None:
+    """尺寸/面积像休止、但不是矩形/四分/钩：`_classify` 给 unknown，交由上层 abstain。"""
+    glyph = _glyph(200.0, 110.0, 20.0, 17.0)  # 1.42 格高：低于四分休止的 2 格下限
+    assert rests_module._classify(glyph, list(LINES), DEG) == ("unknown", None)
+
+
+def test_find_rests_emits_unknown_for_unrecognized_glyph(monkeypatch) -> None:
+    """认不准的候选必须以 `unknown` 交出去，不能当"没有休止"（SP-11 的 rest_unknown 来源）。"""
+    arr = _page()
+    _block(arr, 200, 110, 20, 4)
+    _block(arr, 200, 118, 20, 4)  # 两横条：bbox 高 12 px，不像杠/钩
+    monkeypatch.setattr(rests_module, "_classify", lambda *args, **kwargs: ("unknown", None))
+    monkeypatch.setattr(rests_module, "_has_stem_column", lambda *args, **kwargs: False)
+    marks = find_rests(arr, _synthetic_system(), DEG, [])
+    assert [mark.kind for mark in marks] == ["unknown"], marks
+
+
+def test_short_rect_fragment_near_beam_is_not_half_rest() -> None:
+    """贴着横梁的短矩形片（36×17 那类梁碎块）不许被认成半休止（R-19 的上下文排除）。"""
+    arr = _page()
+    _block(arr, 100, 115, 18, 7)  # 18×7 px、下沿贴中线 → 孤立时会被认成 rect_sits
+    assert [mark.kind for mark in find_rests(arr, _synthetic_system(), DEG, [])] == ["rect_sits"]
+    beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
+    assert find_rests(arr, _synthetic_system(), DEG, [], beams=[beam]) == []
+
+
+def test_rect_rest_must_snap_to_its_own_line() -> None:
+    """矩形块只认"坐中线/挂第 4 线"；贴在别的线（如最上线）上不是休止。"""
+    arr = _page()
+    _block(arr, 100, 94, 18, 7)  # 下沿贴上边线 100
+    assert find_rests(arr, _synthetic_system(), DEG, []) == []
 
 
 def test_rest_mark_has_no_duration_semantics() -> None:
@@ -140,6 +215,10 @@ def test_rest_mark_has_no_duration_semantics() -> None:
         ("_REST_STEM_MIN_COLUMNS", 3),
         ("_REST_STEM_COLUMN_FILL", 0.80),
         ("_REST_STEM_ALIGN_PX", 0),
+        ("_REST_STRUCTURE_CLEAR_DEG", 0.30),
+        ("_REST_INSIDE_PAD_DEG", 0.30),
+        ("_REST_HOOK_ROW_GAP_PX", 2),
+        ("_REST_LINE_ROW_PAD_PX", 1),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
