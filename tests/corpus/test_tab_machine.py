@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from aiaomr.kernel.config import load_config
-from aiaomr.kernel.contracts import Skeleton
+from aiaomr.kernel.contracts import MeasureResult, Skeleton
 from aiaomr.score.locate.tab.glyphs import value_of_digits
 from aiaomr.score.tab.read import apply_machine_values, read_tab_facts
+from aiaomr.score.tab.reread import candidate_measures, merge_reread
+from aiaomr.score.verify.invariants import check_all
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = ROOT / "out" / "nd-rerun-v2"
@@ -178,3 +180,33 @@ def test_machine_values_on_liuzhao_with_ties_and_mute(liuzhao_machine) -> None:
     # 连音后半（块少音多）继承前音，闷音 X 只比弦号；只剩 m147 一个双位数块 abstain。
     assert (compared, exact) == (152, 151)
     assert wrong == [147]
+
+
+def test_reread_only_suspects_and_fixes_them(nd_machine) -> None:
+    """复读候选 = A8b 报警 + 模板 abstain + unreadable；盲读结果音数对上机器块数才采纳。"""
+    tool, run, tab = nd_machine
+    reread_dir = RUN / "measures-reread-all"
+    if not reread_dir.exists():
+        pytest.skip("需要 out/nd-rerun-v2/measures-reread-all（离线复读产物）")
+    skeleton = Skeleton.model_validate(
+        json.loads((RUN / "skeleton.json").read_text(encoding="utf-8"))
+    )
+    tasks, systems, images = tool.build_inputs(run, load_config("deepseek_flash"))
+    tab_reads = read_tab_facts(tasks, systems, images, run["reads"])
+    alarms = check_all(run["reads"], skeleton, glyph_facts=tab_reads.facts,
+                       digit_counts=tab_reads.counts)
+
+    candidates = candidate_measures(run["reads"], tab_reads, alarms)
+    assert candidates == [8, 13, 20, 22, 50, 58, 62, 69, 71, 74, 76, 79]
+
+    reread_reads = {}
+    for path in reread_dir.glob("*.json"):
+        result = MeasureResult.model_validate_json(path.read_text(encoding="utf-8"))
+        for read in result.reads:
+            if read.index in candidates:
+                reread_reads[read.index] = read
+    reads, adopted, rejected = merge_reread(run["reads"], reread_reads, tab_reads)
+
+    assert adopted == [8, 13, 20, 22, 50, 58, 62, 69, 71, 79]
+    assert rejected == [74, 76]
+    assert len(reads) == len(run["reads"])

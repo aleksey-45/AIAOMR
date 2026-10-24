@@ -171,8 +171,6 @@ def read_tab_facts(
         tag_indices[origin].append(index)
 
     labels_by_measure: dict[int, list[BlockValue | None]] = {}
-    suspects: list[dict] = []
-    abstained = 0
     for measure_index, block_dicts in blocks_by_measure.items():
         labels: list[BlockValue | None] = []
         for block_pos, _block_dict in enumerate(block_dicts):
@@ -184,16 +182,8 @@ def read_tab_facts(
             masks = glyphs_by_measure[measure_index][block_pos]
             if not masks or len(masks) != _block_dict["glyphs"]:
                 labels.append(None)
-                abstained += 1
-                suspects.append({"measure": measure_index, "block": block_pos,
-                                 "string": _block_dict["string"], "reason": "glyph-count"})
                 continue
-            value = library.classify_block(masks, exclude=exclude or None)
-            if value is None:
-                abstained += 1
-                suspects.append({"measure": measure_index, "block": block_pos,
-                                 "string": _block_dict["string"], "reason": "abstain"})
-            labels.append(value)
+            labels.append(library.classify_block(masks, exclude=exclude or None))
         labels_by_measure[measure_index] = labels
 
     machine_labels: dict[int, list[BlockValue | None]]
@@ -211,6 +201,18 @@ def read_tab_facts(
                 else None
                 for block_pos, block_dict in enumerate(block_dicts)
             ]
+
+    suspects: list[dict] = []
+    abstained = 0
+    for measure_index, block_dicts in blocks_by_measure.items():
+        for block_pos, block_dict in enumerate(block_dicts):
+            if machine_labels[measure_index][block_pos] is not None:
+                continue
+            abstained += 1
+            masks = glyphs_by_measure[measure_index][block_pos]
+            reason = "glyph-count" if (not masks or len(masks) != block_dict["glyphs"]) else "abstain"
+            suspects.append({"measure": measure_index, "block": block_pos,
+                             "string": block_dict["string"], "reason": reason})
 
     if reads is None:
         facts: list[GlyphFact] = []

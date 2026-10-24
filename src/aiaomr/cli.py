@@ -23,7 +23,7 @@ from PIL import Image
 
 from .events import Emitter, HumanRenderer
 from .kernel.config import Config, ConfigError, load_config
-from .kernel.contracts import Crop, MeasureRead, MeasureResult, PageSet
+from .kernel.contracts import Crop, MeasureRead, MeasureResult, MeasureTask, PageSet
 from .kernel.errors import ErrorCode
 from .kernel.ir import Audit, Build, IR, KeySignature, Meta, Source
 from .measure.crop_plan import plan
@@ -541,10 +541,107 @@ def run_command(args) -> int:
                 glyph_facts=tab.facts if tab is not None else None,
                 digit_counts=tab.counts if tab is not None else None,
             )
+            # 盲读复读：只对 TAB 可疑块 / A8b 块音数不符 / unreadable 的小节发起；
+            # 复读裁片沿用原小节裁片（含谱号区），提示词不携带上一次读数（盲读）。
+            reread_info = {"candidates": 0, "adopted": 0, "rejected": 0,
+                           "calls": 0, "cached": 0}
+            if tab is not None:
+                from .score.tab.reread import candidate_measures, merge_reread
+
+                candidates = candidate_measures(reads, tab, alarms)
+                reread_info["candidates"] = len(candidates)
+                task_by_measure: dict[int, MeasureTask] = {}
+                for task in tasks:
+                    for box in task.measures:
+                        task_by_measure.setdefault(box.index, task)
+                reread_tasks: list[MeasureTask] = []
+                for measure_index in candidates:
+                    base = task_by_measure.get(measure_index)
+                    if base is None:
+                        continue
+                    box = next((item for item in base.measures if item.index == measure_index), None)
+                    if box is None:
+                        continue
+                    reread_tasks.append(MeasureTask(
+                        system=base.system,
+                        measures=[box],
+                        crop=base.crop.model_copy(update={"kind": "reread"}),
+                        hints=dict(base.hints),
+                        callId=f"reread-{base.callId}",
+                    ))
+                reread_results: list[MeasureResult] = []
+                pending_reread: list[MeasureTask] = []
+                for task in reread_tasks:
+                    cache_path = out_dir / "reread" / f"{task.callId}.json"
+                    if args.resume and cache_path.exists():
+                        reread_results.append(
+                            MeasureResult.model_validate_json(cache_path.read_text(encoding="utf-8"))
+                        )
+                        reread_info["cached"] += 1
+                    else:
+                        pending_reread.append(task)
+                measure_by_call = {
+                    task.callId: task.measures[0].index for task in reread_tasks
+                }
+                if pending_reread:
+                    def emit_reread(stage_name, event_name, **data):
+                        if event_name == "read.call.started":
+                            call_id = data.get("callId")
+                            reporter.emit("reread", "reread.started",
+                                          alarmId=f"tab:{measure_by_call.get(call_id)}",
+                                          callId=call_id)
+
+                    for task, result in zip(
+                        pending_reread,
+                        read_systems(pending_reread, provider, cfg, emit=emit_reread),
+                    ):
+                        (out_dir / "reread").mkdir(parents=True, exist_ok=True)
+                        (out_dir / "reread" / f"{task.callId}.json").write_text(
+                            result.model_dump_json(indent=1), encoding="utf-8")
+                        if hasattr(provider, "cost_cny") and result.usage:
+                            call_cost = provider.cost_cny(result.usage)
+                            if call_cost > budget:
+                                return _budget_block(
+                                    reporter, out_dir,
+                                    f"单次复读成本 {call_cost} 超过每 8 小节预算 {budget}",
+                                )
+                            cumulative += call_cost
+                            allowed = budget * Decimal(max(1, (total_measures + 7) // 8))
+                            if cumulative > allowed:
+                                return _budget_block(
+                                    reporter, out_dir,
+                                    f"累计成本 {cumulative} 超过派生上限 {allowed}",
+                                )
+                        reread_results.append(result)
+                reread_info["calls"] = len(pending_reread)
+                candidate_reads = {
+                    result.reads[0].index: result.reads[0]
+                    for result in reread_results
+                    if result.reads
+                }
+                reads, adopted, rejected = merge_reread(reads, candidate_reads, tab)
+                reread_info["adopted"] = len(adopted)
+                reread_info["rejected"] = len(rejected)
+                base_call_by_measure = {task.measures[0].index: task.callId for task in tasks}
+                for measure_index in candidates:
+                    reporter.emit("reread", "reread.finished",
+                                  alarmId=f"tab:{measure_index}",
+                                  callId=f"reread-{base_call_by_measure.get(measure_index)}",
+                                  changed=measure_index in adopted)
+                if adopted:
+                    tab = _tab_facts(tasks, pageset, reads)
+                    alarms = check_all(
+                        reads,
+                        skeleton,
+                        glyph_facts=tab.facts if tab is not None else None,
+                        digit_counts=tab.counts if tab is not None else None,
+                    )
             _write_json(out_dir / "judgements.json",
                         {"alarms": [alarm.as_dict() for alarm in alarms],
-                         "tabSuspects": tab.suspects if tab is not None else []})
-            reporter.emit("verify", "verify.done", alarms=len(alarms))
+                         "tabSuspects": tab.suspects if tab is not None else [],
+                         "reread": reread_info})
+            reporter.emit("verify", "verify.done", alarms=len(alarms),
+                          rereadAdopted=reread_info["adopted"])
             stage_end("verify", start, alarms=len(alarms))
 
             # TAB 值以机器读为准：A8/A8b 已在上面用模型 digit 算完证据；装配前用
