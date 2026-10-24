@@ -250,7 +250,7 @@ AIAOMR/
 | R-11 | TAB 数字块确定后**必须**检测数字周围的斜线（滑入/滑出）：角度 20°–75°、长度 ≥0.5×弦距、到数字的横向间隙 ≤1.2×弦距；斜线主体落在数字块内部时是数字笔画、不算滑音。判据在 `score/locate/tab/slides.py` |
 | R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
 | R-13 | **临时记号字形**（升/降/还原号）在符头左侧窗口里找（窗口口径 = SP-05：符头外接框左边缘向左 0.2–1.3 格、y±0.75 格），用模板扫描/形状分类输出 `kind ∈ {sharp, flat, natural, unknown}` + 模板分 + 外接框；形状认不准必须给 `unknown`，**禁止**猜类别；**禁止**依赖外部字体文件与绝对像素偏移。定位层只输出字形类别，不输出音高/调号语义。判据在 `score/locate/staff/accidentals.py` |
-| R-14 | **TAB 机器读优先**（模板分类，模型只做可疑/失败复核）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后**直接用仓库内 `assets/glyphs/` 的 SVG 模板分类**（kNN k=5、每类 3 个笔画粗细变体、accept score 0.80 / margin 0.02；资产：`0`–`9`、`X`、括号；GP 导出谱面共用同一刻印字体，单套，不做字体判定；**禁止** TTF/系统字体/任意外部字体文件），弦号由 TAB 线位置定——**这一步不需要模型调用**。模型 `digit` 只在**可疑/失败复核**时使用：模板 abstain、字形数与块不符、块数与真值/几何计数矛盾的小节；传 `reads` 的对账模式保留自举库与 A8/A8b 事实（每类 ≥3 由模型弱种子补足、类 medoid 清理 0.55、分类时排除该块自己的种子），但**不得**把模型 digit 当 TAB 值的主来源。标签为 `0`–`9`，另含 `X`（闷音/哑音字形）：X 与数字**同一条分类链**（同样入库、投票、abstain），只是计算音高时 X **不是品数**；认不准必须 abstain，**禁止**猜。**范围**：五线谱上的闷音符头 `X` 暂不处理（当前无样本）；闷音在读音层先按"任意时长的普通音"处理，品数/音高语义留给后续规则。判据在 `score/locate/tab/glyphs.py`；从裁片到事实的中间流程在 `score/tab/read.py`（`reads=None` 为机器读，CLI 只负责打开裁片、调用它、把事实交给验算层，不写业务逻辑） |
+| R-14 | **TAB 机器读优先**（模板分类，模型只做可疑/失败复核）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后**直接用仓库内 `assets/glyphs/` 的 SVG 模板分类**（kNN k=5、每类 3 个笔画粗细变体、accept score 0.80 / margin 0.02；资产：`0`–`9`、`X`、括号；GP 导出谱面共用同一刻印字体，单套，不做字体判定；**禁止** TTF/系统字体/任意外部字体文件），弦号由 TAB 线位置定——**这一步不需要模型调用**。模型 `digit` 只在**可疑/失败复核**时使用：模板 abstain、字形数与块不符、块数与真值/几何计数矛盾的小节；传 `reads` 的对账模式保留自举库与 A8/A8b 事实（每类 ≥3 由模型弱种子补足、类 medoid 清理 0.55、分类时排除该块自己的种子），但**不得**把模型 digit 当 TAB 值的主来源。标签为 `0`–`9`，另含 `X`（闷音/哑音字形）：X 与数字**同一条分类链**（同样入库、投票、abstain）；装配时 X 记为 `dead_note`（GP5 note type 3），**只有品数占位（`fret=0`）、没有音高（`pitch=None`）**；认不准必须 abstain，**禁止**猜。**范围**：五线谱上的闷音符头 `X` 暂不处理（当前无样本）；闷音在读音层先按"任意时长的普通音"处理，品数/音高语义留给后续规则。判据在 `score/locate/tab/glyphs.py`；从裁片到事实的中间流程在 `score/tab/read.py`（`reads=None` 为机器读，CLI 只负责打开裁片、调用它、把事实交给验算层，不写业务逻辑） |
 
 | R-15 | **符干候选**用结构法：按页统计符干厚度（横向段长度直方图众数），逐列取最长暗行程（允许 ≤0.10 格小断裂），相邻列合并成一根符干；只输出 `Stem(x/top/bottom/thickness/direction/head_index)`，不输出时值。判据在 `score/locate/staff/stems.py` |
 | R-16 | **横梁候选**：去谱线/去符干（抹掉横向段长度 ≤ 符干厚的笔画）后做 3×3 平滑，按宽度、厚度（=像素数/宽度，落在"中位符干厚 × 2.0–4.5"）、上沿最小二乘斜率过滤；**不做闭运算**（叠层梁之间的间隙很小，闭运算会把两层粘成一块）。对每个候选分层：**倾斜梁先把带内像素按拟合斜率做坐标剪切再按行投影分层**；层厚必须落在梁厚带里；同一层、厚度相近、x 重叠或端点相接的相邻段**合并成整条梁线**。一条梁线覆盖到的每根符干各记一次入射——**长梁不能按相邻符干对重复计数**；只接一端的短段是 beam hook（部分梁），只给那根符干一层。`layer` 从最靠符干自由端数起。只输出 `Beam`，不输出时值。判据在 `score/locate/staff/beams.py`（对齐 Audiveris BEAMS 的 elementary beams / beam hooks 与"合并成整条梁"的做法） |
@@ -404,7 +404,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 
 | ID | 规则 |
 |---|---|
-| F-01 | 音高 `pitch` **必须**由 `tuning[string-1] + fret` 计算；模型给的 `pitchClaim` 只用于 A2 比对，**不得**直接进入 IR 的权威字段 |
+| F-01 | 音高 `pitch` **必须**由 `tuning[string-1] + fret` 计算；模型给的 `pitchClaim` 只用于 A2 比对，**不得**直接进入 IR 的权威字段。**例外**：闷音 `dead_note`（TAB 的 `X`）只有品数占位（`fret=0`）、**没有音高**（`pitch=None`），不参与音高计算与 A2 比对 |
 | F-02 | **禁止**任何"差额补齐"式写入：不允许程序自己生成 beat 或休止 |
 | F-03 | 每条报警**必须**记录 `{rule, measure, claimed, expected, evidence}` |
 | F-04 | 报警**不得**阻止导出（与旧项目 `REFUSING TO BUILD` 的关键差异） |
@@ -822,10 +822,10 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 字形归一化 | 等比 letterbox 到 16×24 画布、高斯 σ=0.8、余弦相似度 | `score/locate/tab/glyphs.py::_CANVAS_WIDTH`/`_CANVAS_HEIGHT`/`_BLUR_SIGMA`（R-14） |
 | 字形库投票 | kNN k=5（类内 top-k 相似度均值）、每类 ≥3 样本、accept score 0.80、accept margin 0.02；不足 → abstain | `score/locate/tab/glyphs.py::_KNN_K`/`_MIN_SAMPLES_PER_CLASS`/`_ACCEPT_SCORE`/`_ACCEPT_MARGIN`（R-14） |
 | 字形库清理 | 类 medoid 相似度 <0.55 的样本删除，最多 3 轮；类样本 ≤3 不动 | `score/locate/tab/glyphs.py::_CLEAN_MEDOID_SIMILARITY`/`_CLEAN_ROUNDS`（R-14） |
-| 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 不是品数（不参与音高） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
+| 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 是闷音占位（只记品数槽位、没有音高，dead_note） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
 | 字形模板资产 | `assets/glyphs/*.svg`（GP 导出谱面共用的刻印字体；标签来自真值审计后的干净字形，X 来自真实闷音样本）；单套、不做字体判定 | `score/locate/tab/glyph_svg.py::DATA_DIR`（R-14） |
 | 字形模板渲染 | SVG 画布 `100×100`、渲染高 `64 px`；每类加 3 个笔画粗细先验（阈值 0.30/0.50/0.70） | `score/locate/tab/glyph_svg.py::SVG_CANVAS`/`RENDER_HEIGHT`、`glyphs.py::GlyphLibrary.add_priors`（R-14） |
-| TAB 机器读 | `read_tab_facts(reads=None)`：SVG 模板 + 几何弦号直接出每块 `(弦号, 品数/X/tied)`；不做模型调用，也不做 medoid 清理；可疑块 = 模板 abstain / 字形数与块不符。装配前 `apply_machine_values` 用机器值覆盖模型 fret/digit/pitch（abstain/闷音/块数不符时保留模型值，不猜） | `score/tab/read.py::read_tab_facts`/`apply_machine_values`（R-14） |
+| TAB 机器读 | `read_tab_facts(reads=None)`：SVG 模板 + 几何弦号直接出每块 `(弦号, 品数/X/tied)`；不做模型调用，也不做 medoid 清理；可疑块 = 模板 abstain / 字形数与块不符。装配前 `apply_machine_values` 用机器值覆盖模型 fret/digit/pitch（abstain 保留模型值，不猜；闷音 X → dead_note: fret=0、pitch=None；连音后半无块时继承前音） | `score/tab/read.py::read_tab_facts`/`apply_machine_values`（R-14） |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
 | 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP`（RD-12） |
 | TAB 数字墨迹包含 | 干净单字形当模板；模板墨迹被覆盖 ≥0.90 即认数字（多余墨迹不扣分）；尺寸上限 3.0×2.2 格、面积 0.80 格²；同域多数字 NMS 0.5 格 | `score/locate/tab/digits.py::_TEMPLATE_*` |

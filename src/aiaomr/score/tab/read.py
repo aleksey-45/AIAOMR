@@ -18,7 +18,7 @@ import numpy as np
 from ...kernel.contracts import MeasureRead, MeasureTask, System
 from ...kernel.ir import Digit
 from ..locate.tab.digits import crop_layout, scan_blocks_in_crop
-from ..locate.tab.glyphs import BlockValue, GlyphLibrary, glyphs_of, normalize
+from ..locate.tab.glyphs import MUTE_LABEL, BlockValue, GlyphLibrary, glyphs_of, normalize
 from ..verify.digit_check import (
     DigitCountFact,
     GlyphFact,
@@ -240,8 +240,11 @@ def apply_machine_values(
 ) -> list[MeasureRead]:
     """装配前：用机器读的 TAB 值覆盖模型 fret/digit/pitch。
 
-    模型 digit 只保留在 A8 证据里（`tab.facts` 在覆盖前算好）；机器 abstain / 闷音 X /
-    块数与音数对不上时不动该音，仍用模型值（不猜）。`tuning` 给定时按调弦重算音高。
+    规则（TAB 侧）：
+    - 数字块 → 品数/弦号/音高以机器值为准，模型 digit 只留在 A8 证据里；
+    - 闷音 `X` → `dead_note`：只有品数占位（0）、没有音高（pitch=None）；
+    - 块数比音数少时，连音后半（`tieFromPrevious`）继承前一个音，不硬配；
+    - 机器 abstain 或与音数对不上时保留模型值，不猜。
     """
     from ...measure.read import pair_blocks_to_notes
 
@@ -253,40 +256,88 @@ def apply_machine_values(
         blocks = tab.blocks_by_measure.get(read.index) or []
         labels = tab.machine_labels_by_measure.get(read.index) or []
         notes = [note for beat in read.beats for note in beat.notes]
-        if not blocks or not labels or len(blocks) != len(notes):
+        if not blocks or not labels or not notes:
             out.append(read)
             continue
         block_dicts = [{"string": int(block["string"]), "tied": bool(block["tied"])} for block in blocks]
-        block_of_note: dict[int, int] = {}
-        for block_pos, note_pos in pair_blocks_to_notes(notes, block_dicts):
-            label = labels[block_pos] if block_pos < len(labels) else None
-            if label is None or label.mute or label.value is None:
-                continue
-            block_of_note[note_pos] = block_pos
-        if not block_of_note:
+        # note_index -> (block_index, value, dead)
+        matches: dict[int, tuple[int, int | None, bool]] = {}
+        simple = (
+            len(blocks) == len(notes)
+            and not any(block["tied"] for block in blocks)
+            and not any(note.tieFromPrevious for note in notes)
+        )
+        if simple:
+            for index, label in enumerate(labels[: len(notes)]):
+                if label is None:
+                    continue
+                if label.mute:
+                    matches[index] = (index, None, True)
+                elif label.value is not None:
+                    matches[index] = (index, int(label.value), False)
+        else:
+            for block_pos, note_pos in pair_blocks_to_notes(notes, block_dicts):
+                label = labels[block_pos] if block_pos < len(labels) else None
+                if label is None:
+                    continue
+                if label.mute:
+                    matches[note_pos] = (block_pos, None, True)
+                elif label.value is not None:
+                    matches[note_pos] = (block_pos, int(label.value), False)
+        if not matches:
             out.append(read)
             continue
         cursor = 0
+        previous = None
         beats = []
         for beat in read.beats:
             new_notes = []
             for note in beat.notes:
-                block_pos = block_of_note.get(cursor)
+                match = matches.get(cursor)
                 cursor += 1
-                if block_pos is None:
-                    new_notes.append(note)
+                if match is None:
+                    if note.tieFromPrevious and previous is not None:
+                        # 连音后半没有新数字块：继承前一个音。
+                        new_notes.append(
+                            note.model_copy(update={
+                                "string": previous.string,
+                                "fret": previous.fret,
+                                "pitch": previous.pitch,
+                                "digit": None,
+                                "tieFromPrevious": True,
+                            })
+                        )
+                    else:
+                        new_notes.append(note)
+                    previous = new_notes[-1]
                     continue
-                value = int(labels[block_pos].value)
+                block_pos, value, dead = match
+                glyphs = int(blocks[block_pos]["glyphs"])
+                if dead:
+                    # 闷音只有品数占位，没有音高；techniques 用 spec §3.4 的 dead_note。
+                    techniques = list(dict.fromkeys([*note.techniques, "dead_note"]))
+                    new_notes.append(
+                        note.model_copy(update={
+                            "fret": 0,
+                            "pitch": None,
+                            "pitchClaim": None,
+                            "digit": Digit(value=MUTE_LABEL, glyphs=glyphs, bound=True),
+                            "techniques": techniques,
+                        })
+                    )
+                    previous = new_notes[-1]
+                    continue
                 pitch = note.pitch
                 if tuning and 1 <= note.string <= len(tuning):
-                    pitch = tuning[note.string - 1] + value
+                    pitch = tuning[note.string - 1] + int(value)
                 new_notes.append(
                     note.model_copy(update={
-                        "fret": value,
+                        "fret": int(value),
                         "pitch": pitch,
-                        "digit": Digit(value=str(value), glyphs=int(blocks[block_pos]["glyphs"]), bound=True),
+                        "digit": Digit(value=str(value), glyphs=glyphs, bound=True),
                     })
                 )
+                previous = new_notes[-1]
             beats.append(beat.model_copy(update={"notes": new_notes}))
         out.append(read.model_copy(update={"beats": beats}))
     return out

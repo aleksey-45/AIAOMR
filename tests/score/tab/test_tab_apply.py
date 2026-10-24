@@ -55,21 +55,35 @@ def test_abstain_keeps_model_value() -> None:
     assert note.digit is not None and note.digit.value == "6"
 
 
-def test_mute_does_not_invent_a_fret() -> None:
+def test_mute_becomes_dead_note_without_pitch() -> None:
+    """X 只有品数占位、没有音高；techniques 用 spec §3.4 的 dead_note。"""
     out = apply_machine_values([_read(6, "6")], _tab([_value(("X",), None, mute=True)]), TUNING)
 
     note = out[0].beats[0].notes[0]
-    assert note.fret == 6  # 闷音语义未定前不猜品数，保留模型值
-    assert note.digit is not None and note.digit.value == "6"
+    assert note.fret == 0
+    assert note.pitch is None
+    assert "dead_note" in note.techniques
+    assert note.digit is not None and note.digit.value == "X"
 
 
-def test_count_mismatch_is_left_alone() -> None:
+def _tie_read() -> MeasureRead:
+    first = Note(string=2, fret=6, tie=False, tieFromPrevious=False,
+                 digit=Digit(value="6", glyphs=1, bound=True), techniques=[], pitch=40)
+    second = Note(string=2, fret=6, tie=True, tieFromPrevious=True,
+                  digit=None, techniques=[], pitch=40)
+    return MeasureRead(index=1, beats=[
+        Beat(duration="eighth", dots=0, rest=False, notes=[first], prov="read", evidence=EVIDENCE),
+        Beat(duration="eighth", dots=0, rest=False, notes=[second], prov="read", evidence=EVIDENCE),
+    ])
+
+
+def test_tie_continuation_inherits_block_value() -> None:
+    """块数比音数少时，连音后半继承前一个音，不硬配。"""
     tab = _tab([_value(("3",), 3)])
-    tab = TabFacts(**{**tab.__dict__, "blocks_by_measure": {1: [
-        {"string": 2, "tied": False, "glyphs": 1},
-        {"string": 1, "tied": False, "glyphs": 1},
-    ]}})
 
-    out = apply_machine_values([_read(6, "6")], tab, TUNING)
+    out = apply_machine_values([_tie_read()], tab, TUNING)
 
-    assert out[0].beats[0].notes[0].fret == 6
+    first, second = out[0].beats[0].notes[0], out[0].beats[1].notes[0]
+    assert (first.fret, second.fret) == (3, 3)
+    assert second.digit is None
+    assert second.tieFromPrevious is True

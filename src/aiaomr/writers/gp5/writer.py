@@ -194,7 +194,9 @@ class GP5Writer:
                 # GP5 里只有"接上一条延音"的这条记 tie；延音起点是普通音符。
                 # 起点也记 tie 的话，PyGuitarPro 重读时会按"延音链"把它的品数
                 # 解析成上一音的值（getTiedNoteValue），往返核对就会错。
-                if note.tieFromPrevious:
+                if "dead_note" in note.techniques:
+                    gp_note.type = gp.NoteType.dead
+                elif note.tieFromPrevious:
                     gp_note.type = gp.NoteType.tie
                 gp_beat.notes.append(gp_note)
             voice.beats.append(gp_beat)

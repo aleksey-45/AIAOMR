@@ -190,3 +190,17 @@ def test_tie_marks_only_the_continuation_note(tmp_path: Path) -> None:
     assert beats[0].notes[0].type != gp.NoteType.tie
     assert beats[1].notes[0].type == gp.NoteType.tie
     assert beats[1].notes[0].value == 3
+
+
+def test_dead_note_is_written_with_dead_type(tmp_path) -> None:
+    """闷音 X（dead_note）写成 GP5 的 note type 3（§3.4），品数用 0 占位、没有音高。"""
+    dead = Note(string=2, fret=0, techniques=["dead_note"], pitch=None)
+    ir = make_ir([measure(1, [beat(notes=[dead])])])
+    path = tmp_path / "dead.gp5"
+
+    GP5Writer().write(ir, str(path))
+
+    song = gp.parse(str(path), encoding="cp936")
+    written = song.tracks[0].measures[0].voices[0].beats[0].notes[0]
+    assert written.type == gp.NoteType.dead
+    assert written.value == 0

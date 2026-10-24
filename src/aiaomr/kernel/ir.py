@@ -90,7 +90,9 @@ class Note(_Model):
     tieFromPrevious: bool = False
     digit: Digit | None = None
     techniques: list[str] = Field(default_factory=list)
-    pitch: int
+    # 闷音 X（dead_note）只有品数占位，没有音高：pitch=None，techniques 含 "dead_note"。
+    # 其余音的 pitch 必须由 tuning[string-1] + fret 计算（F-01）。
+    pitch: int | None = None
     pitchClaim: int | None = None
 
 

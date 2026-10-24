@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from aiaomr.kernel.config import load_config
+from aiaomr.kernel.contracts import Skeleton
 from aiaomr.score.locate.tab.glyphs import value_of_digits
-from aiaomr.score.tab.read import read_tab_facts
+from aiaomr.score.tab.read import apply_machine_values, read_tab_facts
 
 ROOT = Path(__file__).resolve().parents[2]
 RUN = ROOT / "out" / "nd-rerun-v2"
@@ -131,3 +132,49 @@ def test_machine_tab_flags_mute_x_without_model(liuzhao_machine) -> None:
     ]
 
     assert {12, 45} <= set(mutes)
+
+
+def _apply_compare(tool, run, tab, run_dir: Path, truth_order) -> tuple[int, int, list[int]]:
+    """装配前（apply_machine_values）后逐小节比真值；闷音 X 的品数不可知，只比弦号。"""
+    skeleton = Skeleton.model_validate(
+        json.loads((run_dir / "skeleton.json").read_text(encoding="utf-8"))
+    )
+    reads = apply_machine_values(run["reads"], tab, skeleton.tuning)
+    by_index = {read.index: read for read in reads}
+    compared = exact = 0
+    wrong: list[int] = []
+    for bar, pair in tool.display_mapping(run).items():
+        if len(pair) != 1 or bar not in by_index:
+            continue
+        read = by_index[bar]
+        got = []
+        for beat in read.beats:
+            for note in beat.notes:
+                dead = "dead_note" in note.techniques
+                got.append((int(note.string), None if dead else int(note.fret)))
+        expected = truth_order.get(pair[0])
+        if expected is None or len(got) != len(expected):
+            continue
+        compared += 1
+        if all(g[0] == e[0] and (g[1] is None or g[1] == e[1]) for g, e in zip(got, expected)):
+            exact += 1
+        else:
+            wrong.append(bar)
+    return compared, exact, wrong
+
+
+def test_machine_values_applied_to_reads(nd_machine) -> None:
+    tool, run, tab = nd_machine
+    compared, exact, wrong = _apply_compare(tool, run, tab, RUN, _truth_order(TRUTH))
+
+    assert (compared, exact) == (66, 66)
+    assert wrong == []
+
+
+def test_machine_values_on_liuzhao_with_ties_and_mute(liuzhao_machine) -> None:
+    tool, run, tab = liuzhao_machine
+    compared, exact, wrong = _apply_compare(tool, run, tab, LIUZHAO, _truth_order(LIUZHAO_TRUTH))
+
+    # 连音后半（块少音多）继承前音，闷音 X 只比弦号；只剩 m147 一个双位数块 abstain。
+    assert (compared, exact) == (152, 151)
+    assert wrong == [147]

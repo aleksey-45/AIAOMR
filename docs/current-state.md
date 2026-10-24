@@ -235,8 +235,9 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 - 成本含义：TAB 读本身 **¥0 API**；现在每首仍要 76 次逐小节模型调用是**为了节奏**（TAB 数字已由模板给）。要让这些调用消失，得等节奏也改机器读（不属 TAB 范围）；若只把 prompt/schema 里的 `digit`/`fret`/`pitch` 去掉，输出 token 约 −20%，ND 从 ¥0.0938 → 约 ¥0.081/首。
 - 与真值对照（13 个"模型读错/弃读"的显示小节）：**A8 误报 0、A8b 误报 0**；A8 漏 m74，A8b 漏 m2/m36/m72，**两条规则合并覆盖全部 12 个"读错"小节**。剩下 1 个是 m71——模型返回 `unreadable: true`。**复测结论（2026-10-23 晚）**：把**同一张裁片**用同一条生产请求重发 2 次都正常读出 7 个音；把上沿 pad 从 2 格加到 3/4 格重发也都正常（6/6 次成功）——所以不是裁片切字，是**模型偶发的假弃读**（采样波动），裁片 pad 保持 2 格。这类 `unreadable` 应和 A8/A8b 报警一样进"盲读重读"候选。
 - 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过；含六兆年 X 检出）、`tests/score/locate/tab/test_glyph_svg.py`（资产解析/渲染/单套模板）、`tests/tools/test_check_glyphs.py`；重建资产用 `tools/build_glyph_assets.py`（需要运行时产物，不入库）。
-- 已接线（装配前）：`apply_machine_values` 用机器 TAB 值覆盖模型 fret/digit/pitch（abstain/闷音/块数不符保留模型值），A8/A8b 仍用覆盖前的模型读数当证据。真读数验证：NIGHT DANCER reads 层从 63/75 提升到 **66/66**（音数一致的小节全对）。
-- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**；可疑块列表 `TabFacts.suspects` 还没驱动模型复核调用；闷音 X 的品数/音高语义未定（目前保留模型 fret）。
+- 已接线（装配前）：`apply_machine_values` 用机器 TAB 值覆盖模型 fret/digit/pitch，A8/A8b 仍用覆盖前的模型读数当证据。真读数验证：NIGHT DANCER reads 层 63/75 → **66/66**；六兆年 127/127 → **151/152**（连音后半继承前音生效，只剩 m147 一个双位数块 abstain）。
+- 闷音 X（dead_note）：装配时 `fret=0` 占位、`pitch=None`、`techniques=["dead_note"]`，GP5 写出为 note type 3；不参与音高计算/A2（spec F-01 例外）。语料里六兆年 m12/m45 两个 X 已按此处理。
+- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**；可疑块列表 `TabFacts.suspects` 还没驱动模型复核调用。
 
 ## 10. 已知问题清单
 
