@@ -270,3 +270,14 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
     six = [{"string": 2, "tied": False} for _ in range(6)]
     assert _geometry_strings(seven, six, 4) == [2] * 7
 
+
+def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:
+    cfg = load_config("deepseek_flash")
+    task = make_task(tmp_path, measures=(1,))
+    assert "数字块" not in build_suffix(task, cfg)
+
+    task.hints["expectedBlockCount"] = 7
+    suffix = build_suffix(task, cfg)
+
+    assert "共有 7 个数字块" in suffix
+    assert "连音后半用 tieFromPrevious=true" in suffix

@@ -562,11 +562,15 @@ def run_command(args) -> int:
                     box = next((item for item in base.measures if item.index == measure_index), None)
                     if box is None:
                         continue
+                    hints = dict(base.hints)
+                    # AD-01：复读可以带 claim/expected；这里用几何块数当期望音数，
+                    # 强制模型别在密集 16 分/连音处漏报音符。
+                    hints["expectedBlockCount"] = len(tab.blocks_by_measure.get(measure_index) or [])
                     reread_tasks.append(MeasureTask(
                         system=base.system,
                         measures=[box],
                         crop=base.crop.model_copy(update={"kind": "reread"}),
-                        hints=dict(base.hints),
+                        hints=hints,
                         callId=f"reread-{base.callId}",
                     ))
                 reread_results: list[MeasureResult] = []

@@ -86,6 +86,13 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
     else:
         lines.append(f"- TAB 有 {string_count} 条线")
     lines.append("- 弦号由程序按数字所在的 TAB 线位置计算，不要输出 string")
+    expected_blocks = hints.get("expectedBlockCount")
+    if expected_blocks:
+        lines.append(
+            f"- TAB 带里本小节共有 {int(expected_blocks)} 个数字块（几何扫描，"
+            "含括号连音块）；每个块都要给一个音符：连音后半用 tieFromPrevious=true "
+            "标出，不许省略，也不许多给"
+        )
     if hints.get("hasStrip"):
         lines.append("- 左边那条窄条是谱号/调号引用，不属于本段内容")
     return "\n".join(lines)
