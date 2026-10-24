@@ -98,6 +98,35 @@ def test_double_beam_counts_two_layers() -> None:
     assert incident_counts(stems, beams) == [2, 2]
 
 
+def test_stacked_double_beams_with_touching_layers() -> None:
+    """两层梁紧贴（间隙 0）：不许被当成“一层厚梁”整段丢掉，必须仍是两层、入射 2。"""
+    arr = _page()
+    for x in (100, 160):
+        _stem(arr, x)
+    _beam(arr, 100, 161, y=50, thickness=5)
+    _beam(arr, 100, 161, y=55, thickness=5)  # 与上一层紧贴
+    stems = _stems_at(100, 160)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 2, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert {beam.layer for beam in beams} == {1, 2}
+    assert all(beam.stems == (0, 1) for beam in beams)
+    assert incident_counts(stems, beams) == [2, 2]
+
+
+def test_stacked_double_beams_with_one_row_gap() -> None:
+    """两层梁只隔 1 行：不许被合并判据粘成一层再丢掉。"""
+    arr = _page()
+    for x in (100, 160):
+        _stem(arr, x)
+    _beam(arr, 100, 161, y=50, thickness=5)
+    _beam(arr, 100, 161, y=56, thickness=5)  # 间隔 1 行
+    stems = _stems_at(100, 160)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 2, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert {beam.layer for beam in beams} == {1, 2}
+    assert incident_counts(stems, beams) == [2, 2]
+
+
 def test_partial_beam_hook_counts_one_stem() -> None:
     arr = _page()
     for x in (100, 160):
@@ -170,6 +199,8 @@ def test_beam_has_no_duration_semantics() -> None:
         ("_BEAM_SMOOTH_KERNEL_PX", 3),
         ("_BEAM_SLOPE_MAX", 0.25),
         ("_BEAM_MERGE_GAP_DEG", 0.40),
+        ("_BEAM_MERGE_OVERLAP", 0.50),
+        ("_BEAM_LAYER_SPLIT_RATIO", (1.30, 3.20)),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:

@@ -2,7 +2,7 @@
 
 只交几何（`Beam`），不判时值；「每根符干的入射横梁条数」由 `incident_counts` 数，
 不是"两根符干之间的行数"（SP-10、R-16）。主流程照 Audiveris `BEAMS` 的简化版：
-去谱线/去符干 → 平滑 + 闭运算 → 连通域 → 宽度/厚度/斜率过滤 → 分层 → 合并 → 接符干。
+去谱线/去符干 → 平滑（不做闭运算）→ 连通域 → 宽度/厚度/斜率过滤 → 分层 → 合并 → 接符干。
 """
 
 from __future__ import annotations
@@ -37,9 +37,14 @@ _BEAM_STEM_ERASE_DEG = 0.12
 # 3×3 圆盘闭运算就会把上下两层梁粘成一条 16 px 的厚块，层数直接判错；被谱线切断的
 # 上下两半由 `_merge_similar` 按"中心线相距 ≤一个梁厚"拼回（见任务 3 报告）。
 _BEAM_SMOOTH_KERNEL_PX = 3
-# 候选中心线斜率上限、同层碎段合并间隙（R-16）。
+# 候选中心线斜率上限、同层碎段合并间隙（格）与 x 重叠下限（R-16）。
 _BEAM_SLOPE_MAX = 0.25
 _BEAM_MERGE_GAP_DEG = 0.40
+_BEAM_MERGE_OVERLAP = 0.50
+# 叠层梁紧贴成一整块（层间没有白缝）时按厚度拆分：整块厚度 / 期望梁厚 落在该倍数带里，
+# 就均分成 round(倍数) 层。单层梁按 3.5×符干厚 标定后倍数在 1.0 附近（本页 0.69-1.09）；
+# 两层叠放、层间无白缝时 ≈2.0（见任务 8 修复报告）。
+_BEAM_LAYER_SPLIT_RATIO = (1.30, 3.20)
 
 
 @dataclass(frozen=True)
@@ -165,13 +170,13 @@ def _components_to_segments(mask: np.ndarray, y0: int, x0: int, deg: float) -> l
 
 
 def _merge_similar(
-    segments: list[_Segment], deg: float, expected_thickness: float
+    segments: list[_Segment], deg: float, expected_thickness: float, max_thickness: float
 ) -> list[_Segment]:
     """合并同一条梁线被谱线/符干切断的碎段。
 
     判据：x 方向有重叠（或缺口 ≤`_BEAM_MERGE_GAP_DEG`）、两段在重叠处的**每列中心高度**
-    相差 ≤一个梁厚。同一厚梁被谱线横切后两半相距约半个梁厚；**叠放的 2/3 层梁之间相距
-    一个整梁厚**，不会被这里粘起来。斜率不在合并判据里：短碎段的斜率噪声大。
+    相差 ≤一个"期望梁厚"（本页两种梁厚 2.4×/3.8× 符干厚，取 3.5× 作期望），且**合起来的
+    像素厚度不超过单层梁厚上限**（叠放的 2/3 层梁不能被粘成一块）。
     """
     merged = list(segments)
     changed = True
@@ -179,7 +184,9 @@ def _merge_similar(
         changed = False
         for i in range(len(merged)):
             for j in range(i + 1, len(merged)):
-                if not _collinear(merged[i], merged[j], deg, expected_thickness):
+                if not _collinear(
+                    merged[i], merged[j], deg, expected_thickness, max_thickness
+                ):
                     continue
                 merged[i] = _concat(merged[i], merged[j])
                 merged.pop(j)
@@ -204,14 +211,28 @@ def _overlap_reference(first: _Segment, second: _Segment) -> tuple[np.ndarray, n
 
 
 def _collinear(
-    first: _Segment, second: _Segment, deg: float, expected_thickness: float
+    first: _Segment,
+    second: _Segment,
+    deg: float,
+    expected_thickness: float,
+    max_thickness: float,
 ) -> bool:
-    """两段是否属于同一条梁线（x 重叠/小缺口 + 每列中心高度相差不超过一个梁厚）。"""
+    """两段是否属于同一条梁线：x 重叠/小缺口 + 每列中心高度接近 + **合起来仍是一层厚度**。
+
+    最后一条是关键：叠放的 2/3 层梁即使中心距小于一个"期望梁厚"，合起来的像素厚度也会
+    超过单层梁厚上限，不能合并（否则整块被当成一层或整段丢掉）；被谱线横切的同一条梁线
+    两半合起来仍在一个梁厚带内。
+    """
+    if len(first.xs) + len(second.xs) > 0:
+        combined_width = max(first.width, second.width)
+        combined_thickness = (len(first.xs) + len(second.xs)) / max(combined_width, 1.0)
+        if combined_thickness > max_thickness:
+            return False
     overlap_lo = max(first.x0, second.x0)
     overlap_hi = min(first.x1, second.x1)
     if overlap_hi >= overlap_lo:
         overlap = overlap_hi - overlap_lo + 1
-        if overlap < 0.5 * min(first.width, second.width):
+        if overlap < _BEAM_MERGE_OVERLAP * min(first.width, second.width):
             return False
         first_y, second_y = _overlap_reference(first, second)
         if len(first_y) == 0:
@@ -231,11 +252,16 @@ def _concat(first: _Segment, second: _Segment) -> _Segment:
     return _Segment(ys=ys, xs=xs, slope=_segment_slope(ys, xs))
 
 
-def _shear_layers(segment: _Segment, deg: float) -> list[tuple[np.ndarray, np.ndarray, float]]:
-    """按拟合斜率做坐标剪切后按行投影分层，返回每层 (ys, xs, 剪切后厚度 px)。"""
+def _sheared_rows(segment: _Segment) -> tuple[np.ndarray, np.ndarray]:
+    """把像素按拟合斜率做坐标剪切：返回 (取整行号, 浮点剪切行号)。"""
     slope = _segment_slope(segment.ys, segment.xs)
     shifted = segment.ys - slope * (segment.xs - segment.x0)
-    rows = np.rint(shifted).astype(int)
+    return np.rint(shifted).astype(int), shifted
+
+
+def _shear_layers(segment: _Segment, deg: float) -> list[tuple[np.ndarray, np.ndarray, float]]:
+    """按拟合斜率做坐标剪切后按行投影分层，返回每层 (ys, xs, 剪切后厚度 px)。"""
+    rows, _shifted = _sheared_rows(segment)
     width = segment.width
     selected: list[int] = []
     for row in np.unique(rows):
@@ -255,6 +281,34 @@ def _shear_layers(segment: _Segment, deg: float) -> list[tuple[np.ndarray, np.nd
     for band in bands:
         mask = np.isin(rows, band)
         layers.append((segment.ys[mask], segment.xs[mask], float(band[-1] - band[0] + 1)))
+    return layers
+
+
+def _split_touching_layers(
+    segment: _Segment, expected_thickness: float
+) -> list[tuple[np.ndarray, np.ndarray, float]]:
+    """叠层梁紧贴成一块（层间无白缝）时按厚度均分。
+
+    只有整块厚度 / 期望梁厚落在 `_BEAM_LAYER_SPLIT_RATIO` 带里才拆；单层梁的倍数在 1.0
+    附近，不会被拆开。
+    """
+    if expected_thickness <= 0:
+        return []
+    rows, shifted = _sheared_rows(segment)
+    total = float(rows.max() - rows.min() + 1)
+    ratio = total / expected_thickness
+    if not (_BEAM_LAYER_SPLIT_RATIO[0] <= ratio <= _BEAM_LAYER_SPLIT_RATIO[1]):
+        return []
+    count = min(3, max(2, int(round(ratio))))
+    low = float(rows.min())
+    layers: list[tuple[np.ndarray, np.ndarray, float]] = []
+    for index in range(count):
+        band_low = low + total * index / count
+        band_high = low + total * (index + 1) / count
+        mask = (shifted >= band_low) & (shifted < band_high)
+        if not mask.any():
+            continue
+        layers.append((segment.ys[mask], segment.xs[mask], float(total / count)))
     return layers
 
 
@@ -308,17 +362,23 @@ def _layer_numbers(beams_raw: list[dict]) -> list[int]:
 
 
 def _layer_candidates(
-    segment: _Segment, deg: float, min_thickness: float, max_thickness: float
+    segment: _Segment,
+    deg: float,
+    min_thickness: float,
+    max_thickness: float,
+    expected_thickness: float,
 ) -> list[tuple[np.ndarray, np.ndarray, float]]:
     """一个候选段拆成 1-N 层，返回每层 (ys, xs, 厚度 px)。
 
     厚度 = 像素数/宽度（近似竖直厚度，对斜梁也成立）。整段厚度落在梁厚带里就是一层；
-    明显更厚（叠放的 2-3 层梁粘在一起）才按剪切后的行投影分层。
+    明显更厚（叠放的 2-3 层梁粘在一起）先按剪切后的行投影分层，层间无白缝时按厚度均分。
     """
     thickness = len(segment.xs) / segment.width
     if min_thickness <= thickness <= max_thickness:
         return [(segment.ys, segment.xs, thickness)]
     layers = _shear_layers(segment, deg)
+    if len(layers) < 2:
+        layers = _split_touching_layers(segment, expected_thickness)
     if len(layers) < 2:
         return []
     return [
@@ -344,15 +404,15 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
         return []
     median_thickness = _median_stem_thickness(stems, deg)
     expected_thickness = _BEAM_EXPECTED_THICKNESS_RATIO * median_thickness
-    segments = _components_to_segments(mask, y0, x0, deg)
-    segments = _merge_similar(segments, deg, expected_thickness)
-
     min_thickness = _BEAM_THICKNESS_RATIO[0] * median_thickness
     max_thickness = _BEAM_THICKNESS_RATIO[1] * median_thickness
+    segments = _components_to_segments(mask, y0, x0, deg)
+    segments = _merge_similar(segments, deg, expected_thickness, max_thickness)
+
     raw_beams: list[dict] = []
     for segment in segments:
         for layer_ys, layer_xs, _thickness in _layer_candidates(
-            segment, deg, min_thickness, max_thickness
+            segment, deg, min_thickness, max_thickness, expected_thickness
         ):
             layer_segment = _Segment(
                 ys=layer_ys, xs=layer_xs, slope=_segment_slope(layer_ys, layer_xs)
