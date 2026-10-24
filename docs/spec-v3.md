@@ -248,7 +248,7 @@ AIAOMR/
 | R-09 | class 5/6：帧对齐**必须**用谱线图案的互相关求位移，禁止用时间戳推 |
 | R-10 | 反复记号（`\|:` / `:\|` / `:\|:`）**必须**作为一个边界符号识别，不能把符号内部的竖线间距当成小节：两条竖线间距 ≤ 2×deg 且圆点落在第 2、3 间 → 合为一条边界；系统第一个边界是 `\|:` 时视为谱号区后的装饰、不产生小节（Клетка 曾因此每系统多切 2 个假小节） |
 | R-11 | TAB 数字块确定后**必须**检测数字周围的斜线（滑入/滑出）：角度 20°–75°、长度 ≥0.5×弦距、到数字的横向间隙 ≤1.2×弦距；斜线主体落在数字块内部时是数字笔画、不算滑音。判据在 `score/locate/tab/slides.py` |
-| R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
+| R-12 | **音符头候选**用模板扫描（滑动归一化互相关）在五线谱带里找，**禁止**先分割再分类：搜索带 = 五条谱线上下各外拓 2.5 格、左界取 `headerX1`（谱号/调号/拍号区不许当内容）、右界取最后一个 `MeasureBox.x1`；基础带之外按"加线感知动态带"补扫：检测谱线外短横加线（`lines.py::find_ledger_lines`），只在每根加线附近的局部条带里用同一套模板/形状/网格/去重口径二次扫描（`heads.py::_ledger_bands`），无加线的系统行为与只有基础带时完全一致；模板由解析几何生成或本页自举，**禁止**依赖外部字体文件与绝对像素偏移；候选必须过尺寸、形状（模板窗口内墨量占比与外接框跨度，用来挡掉谱线/横梁/休止横条）与"线/间"位置校验，只输出位置/尺寸/实心空心/模板分，**不输出音高语义**。**搜索带限制的是候选中心，取模板窗口时不许按带边界裁剪**（加线上的高音符头要靠带外的窗口才量得准）。判据在 `score/locate/staff/heads.py` |
 | R-13 | **临时记号字形**（升/降/还原号）在符头左侧窗口里找（窗口口径 = SP-05：符头外接框左边缘向左 0.2–1.3 格、y±0.75 格），用模板扫描/形状分类输出 `kind ∈ {sharp, flat, natural, unknown}` + 模板分 + 外接框；形状认不准必须给 `unknown`，**禁止**猜类别；**禁止**依赖外部字体文件与绝对像素偏移。定位层只输出字形类别，不输出音高/调号语义。判据在 `score/locate/staff/accidentals.py` |
 | R-14 | **TAB 机器读优先**（模板分类，模型只做可疑/失败复核）：对 `scan_digits` 的每个数字块切出 1–2 个字形（已知 TAB 线行 ±2 px 抹除 + 竖直闭运算 1×9 把被线切断的字形接回；按弦距尺寸过滤），归一化到固定画布（16×24、σ=0.8）后**直接用仓库内 `assets/glyphs/` 的 SVG 模板分类**（kNN k=5、每类 3 个笔画粗细变体、accept score 0.80 / margin 0.02；资产：`0`–`9`、`X`、括号；GP 导出谱面共用同一刻印字体，单套，不做字体判定；**禁止** TTF/系统字体/任意外部字体文件），弦号由 TAB 线位置定——**这一步不需要模型调用**。模型 `digit` 只在**可疑/失败复核**时使用：模板 abstain、字形数与块不符、块数与真值/几何计数矛盾的小节；传 `reads` 的对账模式保留自举库与 A8/A8b 事实（每类 ≥3 由模型弱种子补足、类 medoid 清理 0.55、分类时排除该块自己的种子），但**不得**把模型 digit 当 TAB 值的主来源。标签为 `0`–`9`，另含 `X`（闷音/哑音字形）：X 与数字**同一条分类链**（同样入库、投票、abstain）；装配时 X 记为 `dead_note`（GP5 note type 3），**只有品数占位（`fret=0`）、没有音高（`pitch=None`）**；认不准必须 abstain，**禁止**猜。**范围**：五线谱上的闷音符头 `X` 暂不处理（当前无样本）；闷音在读音层先按"任意时长的普通音"处理，品数/音高语义留给后续规则。判据在 `score/locate/tab/glyphs.py`；从裁片到事实的中间流程在 `score/tab/read.py`（`reads=None` 为机器读，CLI 只负责打开裁片、调用它、把事实交给验算层，不写业务逻辑） |
 
@@ -797,7 +797,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 谱线行合并间隔 | 2 px | `score/locate/preprocess.py::_ROW_MERGE_GAP` |
 | 谱线行覆盖率下限 | 0.60 | `score/locate/preprocess.py::line_runs` 默认参数（旧项目实测 0.72 会漏切） |
 | 五线谱等距容差 | 0.25 | `score/locate/staff/lines.py::_SPACING_TOL` |
-| 符头模板扫描搜索带 | 五条谱线上下各 2.5 格（只限候选中心，模板窗口不裁剪）；`find_noteheads` 支持 `exclude`（图像坐标 bbox 列表，候选中心落入即弃，供 R-19 rest-first 使用） | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） |
+| 符头模板扫描搜索带 | 基础带 = 五条谱线上下各 2.5 格（只限候选中心，模板窗口不裁剪）；带外由加线感知动态带补扫（见下面两行）；`find_noteheads` 支持 `exclude`（图像坐标 bbox 列表，候选中心落入即弃，供 R-19 rest-first 使用） | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） |
 | 符头模板尺寸范围 | 候选外接框宽 0.7–1.6 格、高 0.5–1.6 格；模板按 0.5/0.55/0.6 倍宽、0.4/0.45/0.5 倍高、4 个倾角（−25/−15/−5/0°）生成 | `score/locate/staff/heads.py::_HEAD_*`（R-12） |
 | 符头线/间位置容差 | 0.25 半格（半格 = deg/2） | `score/locate/staff/heads.py::_GRID_TOL_HALF`（SP-02） |
 | 符头模板分下限 | 0.70（低于即弃，不猜） | `score/locate/staff/heads.py::_NCC_MIN` |
@@ -806,6 +806,8 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` |
 | 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` |
 | 符头 x 去重间距 | 0.8 格 | `score/locate/staff/heads.py::_NMS_DX_DEG` |
+| 谱线外短横加线检测 | 区域：谱线外 0.4–8.5 格（下方在 TAB 首线前截断）；单行连续暗段长 1.5–3.0 格；纵向厚度 0.06–0.17 格且 ≥2 行；相邻行 x 区间重叠 ≥60% | `score/locate/staff/lines.py::_LEDGER_REGION_DEG`/`_LEDGER_INNER_GAP_DEG`/`_LEDGER_MIN_LENGTH_DEG`/`_LEDGER_MAX_LENGTH_DEG`/`_LEDGER_MIN_THICKNESS_DEG`/`_LEDGER_MAX_THICKNESS_DEG`/`_LEDGER_MIN_ROWS`/`_LEDGER_ROW_OVERLAP`（R-12） |
+| 加线感知动态带二次扫描 | 每条加线的局部条带：x ±1.0 格、候选中心 y ±0.8 格；ROI 另加模板半高；与基础带结果按 (x,y) 0.05 格容差去重、取最高分；x 向 NMS 0.8 格口径不变 | `score/locate/staff/heads.py::_LEDGER_SCAN_PAD_X_DEG`/`_LEDGER_SCAN_PAD_Y_DEG`/`_DEDUP_EPS_DEG`（R-12） |
 | 符干检测带与按页厚度 | 检测带 = 五线谱上下各 6 格（有 TAB 时下界让开 `tabY0` 以上 1.0 格）；厚度直方图只在五线上下各 1 格内统计横向暗段长度，范围 0.05–0.40 格，无众数时用 0.14 格 | `score/locate/staff/stems.py::_STEM_BAND_PAD_DEG`/`_STEM_TAB_PAD_DEG`/`_THICKNESS_HIST_DEG`/`_THICKNESS_HIST_PAD_DEG`/`_STEM_PAGE_THICKNESS_FALLBACK_DEG`（R-15） |
 | 符干候选过滤与配对 | 厚度 0.08–0.30 格、长度 1.2–5.5 格、断口 ≤0.10 格、相邻列合并 ≤0.06 格、斜率 ≤0.15；符干两端连着的"宽行"（横向跨度 >2×符干宽：符头/横梁/加线）先剪掉再量长度；按页厚度众数找到时，候选厚度还要落在页中位厚度的 0.5–2.0 倍内；配符头 |dx| ≤0.85 格、自由端到符头中心 |dy| ≤0.70 格；谱线行按"检测带内横向覆盖 ≥70% 宽"忽略；小节线丢弃 = 长度 ≥90% 谱表高且距小节边界 <0.20 格 | `score/locate/staff/stems.py::_STEM_THICKNESS_DEG`/`_STEM_LENGTH_DEG`/`_STEM_GAP_DEG`/`_STEM_COL_MERGE_DEG`/`_STEM_SLOPE_MAX`/`_STEM_WIDE_ROW_FACTOR`/`_STEM_WIDTH_VS_PAGE`/`_STEM_ATTACH_DX_DEG`/`_STEM_ATTACH_DY_DEG`/`_LINE_ROW_COVERAGE`/`_BARLINE_LENGTH_RATIO`/`_BARLINE_EDGE_DEG`（R-15） |
 | 横梁候选生成 | 3×3 中值 + 3×3 高斯；宽度 ≥0.8 格；厚度 = 像素数/宽度，落在"中位符干厚 × 2.0–4.5"（本页两种梁厚 ≈2.4× 与 3.8×）；上沿斜率 ≤0.25；去符干 = 抹掉横向段长度 ≤ 符干厚 + 0.12 格的笔画；**不做闭运算**（本页梁厚 0.5 格、叠层间隙 0.25 格，3×3 闭运算会把叠层粘成一块） | `score/locate/staff/beams.py::_BEAM_SMOOTH_KERNEL_PX`/`_BEAM_THICKNESS_RATIO`/`_BEAM_SLOPE_MAX`/`_BEAM_STEM_ERASE_DEG`（R-16） |

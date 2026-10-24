@@ -4,6 +4,10 @@
 核心做法照 R-12：**模板扫描，不是"先分割再分类"**——把解析几何生成的椭圆/椭圆环在整条
 谱带上滑动（`cv2.matchTemplate` + `TM_CCOEFF_NORMED`），直接从响应里取候选；候选再过
 线/间网格、形状/尺寸与 x 方向去重三道闸。模板不依赖任何字体文件，阈值一律以格（deg）表达。
+
+基础搜索带仍是谱线上下各 2.5 格；带外的加线音符靠"加线感知动态带"补：先检测谱线外的
+短横加线（`lines.py::find_ledger_lines`），再只在每根加线附近的局部条带里用同一套模板/
+形状校验/线间网格/去重口径再扫一遍。没有加线的系统行为与只有基础带时完全一致。
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ import numpy as np
 
 from ....kernel.contracts import System
 from ..preprocess import adaptive_cut
+from .lines import find_ledger_lines
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
 # 搜索带：五条谱线上下各外拓 2.5 格（R-12）。
@@ -35,6 +40,13 @@ _GRID_TOL_HALF = 0.25
 _NCC_MIN = 0.70
 # x 方向去重间距 0.8 格（§5.2）。
 _NMS_DX_DEG = 0.8
+# 加线感知动态带（R-12）：每根加线只取 x 向 ±1.0 格、候选中心 y 向 ±0.8 格的局部条带
+# 二次扫描（§5.2 待登记；条带的 ROI 另外加上模板半高，保证模板放得下）。
+_LEDGER_SCAN_PAD_X_DEG = 1.0
+_LEDGER_SCAN_PAD_Y_DEG = 0.8
+# 基础带与加线条带两批扫描结果按 (x, y) 合并时判"同一位置"的容差：同一位置的候选
+# 理论上坐标一致，只留浮点/取整余量；不改变 x 方向 NMS 的 0.8 格口径。
+_DEDUP_EPS_DEG = 0.05
 
 # ---- 实现用的形状常量（比例，不是像素偏移）------------------------------------
 # 空心符头的环宽：真图描边约 4 px，deg = 17 时约 0.24 格。
@@ -69,6 +81,22 @@ class NoteHead:
 
 
 @dataclass
+class _Band:
+    """一次模板扫描的区域（整条基础带，或一根加线附近的局部条带）。
+
+    `x0`/`y0` 是这块 ROI 在整页图像里的左上角；`ink`/`dark` 是 ROI 内的墨迹强度与
+    二值墨迹。`centre_y`/`pad_y` 只有加线条带才有：候选中心离线超过 `pad_y` 就弃。
+    """
+
+    x0: int
+    y0: int
+    ink: np.ndarray
+    dark: np.ndarray
+    centre_y: float | None = None
+    pad_y: float = 0.0
+
+
+@dataclass
 class _Candidate:
     """模板扫描报出来的一个候选（同一位置会有多个模板、多种尺寸）。"""
 
@@ -78,6 +106,7 @@ class _Candidate:
     template_height: int
     filled: bool
     score: float
+    band: int
 
 
 @dataclass
@@ -90,6 +119,7 @@ class _Accepted:
     score: float
     filled_score: float
     hollow_score: float
+    band: int
 
 
 def _ink(arr: np.ndarray) -> np.ndarray:
@@ -167,6 +197,96 @@ def _local_maxima(response: np.ndarray, window: int, floor: float) -> np.ndarray
     return np.column_stack((xs, ys, response[ys, xs])).astype(np.float32)
 
 
+def _scan_band(
+    band: _Band,
+    templates: list[tuple[bool, np.ndarray]],
+    window: int,
+    band_index: int,
+) -> list[_Candidate]:
+    """在一块 ROI 上跑全部模板，返回整页图像坐标下的候选。
+
+    加线条带额外按"候选中心离线不超过 `pad_y`"过滤：二次扫描只补加线附近的符头，
+    不会因为条带 ROI 比条带宽而把远处的内容扫进来。
+    """
+    candidates: list[_Candidate] = []
+    for filled, template in templates:
+        template_height, template_width = template.shape
+        if template_height >= band.ink.shape[0] or template_width >= band.ink.shape[1]:
+            continue
+        response = cv2.matchTemplate(band.ink, template, cv2.TM_CCOEFF_NORMED)
+        peaks = _local_maxima(response, window, _NCC_MIN)
+        if len(peaks) == 0:
+            continue
+        centres_x = peaks[:, 0] + (template_width - 1) / 2.0 + band.x0
+        centres_y = peaks[:, 1] + (template_height - 1) / 2.0 + band.y0
+        for index in range(len(peaks)):
+            centre_y = float(centres_y[index])
+            if band.centre_y is not None and abs(centre_y - band.centre_y) > band.pad_y:
+                continue
+            candidates.append(
+                _Candidate(
+                    x=float(centres_x[index]),
+                    y=centre_y,
+                    template_width=template_width,
+                    template_height=template_height,
+                    filled=filled,
+                    score=float(peaks[index, 2]),
+                    band=band_index,
+                )
+            )
+    return candidates
+
+
+def _ledger_bands(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    cut: float,
+    x0: int,
+    x1: int,
+    max_template_height: int,
+) -> list[_Band]:
+    """检测谱线外短横加线，为每根加线切一块局部扫描条带（R-12 加线感知动态带）。
+
+    没有加线的系统返回空：调用方只有基础带，行为与旧实现完全一致。
+    """
+    tab_top = min(float(line) for line in system.tabLines) if system.tabLines else None
+    ledger_lines = find_ledger_lines(
+        arr,
+        [float(line) for line in system.staffLines],
+        deg,
+        x0,
+        x1,
+        cut=cut,
+        tab_top=tab_top,
+    )
+    if not ledger_lines:
+        return []
+    height, width = arr.shape
+    # 条带 ROI 的 y 半高 = 候选中心允许的离线距离 + 最大模板半高（模板要完整放得进 ROI）。
+    half_height = _LEDGER_SCAN_PAD_Y_DEG * deg + max_template_height / 2.0
+    pad_x = _LEDGER_SCAN_PAD_X_DEG * deg
+    bands: list[_Band] = []
+    for line in ledger_lines:
+        left = max(0, int(np.floor(line.x0 - pad_x)))
+        right = min(width, int(np.ceil(line.x1 + pad_x)) + 1)
+        top = max(0, int(np.floor(line.y - half_height)))
+        bottom = min(height, int(np.ceil(line.y + half_height)) + 1)
+        if right <= left or bottom <= top:
+            continue
+        bands.append(
+            _Band(
+                x0=left,
+                y0=top,
+                ink=_ink(arr[top:bottom, left:right]),
+                dark=arr[top:bottom, left:right] < cut,
+                centre_y=line.y,
+                pad_y=_LEDGER_SCAN_PAD_Y_DEG * deg,
+            )
+        )
+    return bands
+
+
 def _patch_shape_ok(
     ink: np.ndarray, x0: int, y0: int, width: int, height: int
 ) -> bool:
@@ -192,6 +312,77 @@ def _grid_step(y: float, bottom: float, deg: float) -> int | None:
     if abs(steps - nearest) > _GRID_TOL_HALF:
         return None
     return nearest
+
+
+def _accept_candidates(
+    candidates: Sequence[_Candidate],
+    bands: Sequence[_Band],
+    bottom: float,
+    deg: float,
+) -> list[_Accepted]:
+    """候选 → 形状校验 → 线/间网格 → x 方向去重，返回通过全部闸门的位置。
+
+    同一批候选（基础带自己，或全部加线条带一起）走同一套 NMS 口径（0.8 格 x 去重）；
+    基础带与加线条带是两批、分别过闸，之后按 (x, y) 合并。
+    """
+    accepted: list[_Accepted] = []
+    for candidate in sorted(candidates, key=lambda item: -item.score):
+        band = bands[candidate.band]
+        patch_x = int(round(candidate.x - (candidate.template_width - 1) / 2.0)) - band.x0
+        patch_y = int(round(candidate.y - (candidate.template_height - 1) / 2.0)) - band.y0
+        if not _patch_shape_ok(
+            band.ink, patch_x, patch_y, candidate.template_width, candidate.template_height
+        ):
+            continue
+        duplicate = None
+        for entry in accepted:
+            if abs(entry.x - candidate.x) <= _NMS_DX_DEG * deg:
+                duplicate = entry
+                break
+        if duplicate is not None:
+            if candidate.filled:
+                duplicate.filled_score = max(duplicate.filled_score, candidate.score)
+            else:
+                duplicate.hollow_score = max(duplicate.hollow_score, candidate.score)
+            continue
+        step = _grid_step(candidate.y, bottom, deg)
+        if step is None:
+            continue
+        accepted.append(
+            _Accepted(
+                x=candidate.x,
+                y=candidate.y,
+                step=step,
+                score=candidate.score,
+                filled_score=candidate.score if candidate.filled else 0.0,
+                hollow_score=0.0 if candidate.filled else candidate.score,
+                band=candidate.band,
+            )
+        )
+    return accepted
+
+
+def _merge_ledger_heads(accepted: list[_Accepted], extra: Sequence[_Accepted], deg: float) -> None:
+    """把加线条带的扫描结果并进基础带结果（R-12）。
+
+    两次扫描的同一位置候选按 (x, y) 去重并取最高分；x 方向 NMS 的口径不变，所以同 x
+    不同 y 的叠置（和弦、加线高音）各自保留，不会被基础带的候选吃掉。
+    """
+    for entry in extra:
+        duplicate = next(
+            (
+                base
+                for base in accepted
+                if abs(base.x - entry.x) <= _DEDUP_EPS_DEG * deg
+                and abs(base.y - entry.y) <= _DEDUP_EPS_DEG * deg
+            ),
+            None,
+        )
+        if duplicate is None:
+            accepted.append(entry)
+            continue
+        duplicate.filled_score = max(duplicate.filled_score, entry.filled_score)
+        duplicate.hollow_score = max(duplicate.hollow_score, entry.hollow_score)
 
 
 def _longest_run(mask: np.ndarray) -> int:
@@ -279,6 +470,10 @@ def find_noteheads(
     任一 bbox 内就丢弃——rest-first 下高置信休止区域（bar/rect_sits/rect_hangs）不再产出
     符头（默认空，保持兼容）。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）
     直接丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
+
+    基础带仍是谱线上下各 2.5 格；带外音符靠加线感知动态带补：检测到谱线外短横加线时，
+    只在每根加线附近的局部条带里用同一套模板/形状校验/网格/去重口径再扫一遍。没有加线
+    的系统只跑基础带，结果与旧实现逐字节一致。
     """
     if not system.measures or deg <= 0:
         return []
@@ -290,68 +485,40 @@ def find_noteheads(
     y0, y1, x0, x1 = _band_index(system, deg, arr.shape)
     if y1 <= y0 or x1 <= x0:
         return []
-    ink = _ink(arr[y0:y1, x0:x1])
-    dark = arr[y0:y1, x0:x1] < adaptive_cut(arr)
-
+    cut = adaptive_cut(arr)
+    templates = _templates(deg)
     window = max(1, int(round(_HEAD_PEAK_WIN_DEG * deg)))
-    candidates: list[_Candidate] = []
-    for filled, template in _templates(deg):
-        template_height, template_width = template.shape
-        if template_height >= ink.shape[0] or template_width >= ink.shape[1]:
-            continue
-        response = cv2.matchTemplate(ink, template, cv2.TM_CCOEFF_NORMED)
-        peaks = _local_maxima(response, window, _NCC_MIN)
-        if len(peaks) == 0:
-            continue
-        centres_x = peaks[:, 0] + (template_width - 1) / 2.0 + x0
-        centres_y = peaks[:, 1] + (template_height - 1) / 2.0 + y0
-        for index in range(len(peaks)):
-            candidates.append(
-                _Candidate(
-                    x=float(centres_x[index]),
-                    y=float(centres_y[index]),
-                    template_width=template_width,
-                    template_height=template_height,
-                    filled=filled,
-                    score=float(peaks[index, 2]),
-                )
-            )
 
-    # 按分数从高到低：先用模板窗口做形状校验，再吸附线/间网格，最后做 x 方向去重
-    # （同一位置只留一个，§5.2 的 0.8 格）。顺序上"先量再吸附"，避免把候选硬挪到网格上。
-    candidates.sort(key=lambda candidate: -candidate.score)
-    accepted: list[_Accepted] = []
-    for candidate in candidates:
-        patch_x = int(round(candidate.x - (candidate.template_width - 1) / 2.0)) - x0
-        patch_y = int(round(candidate.y - (candidate.template_height - 1) / 2.0)) - y0
-        if not _patch_shape_ok(
-            ink, patch_x, patch_y, candidate.template_width, candidate.template_height
-        ):
-            continue
-        duplicate = None
-        for entry in accepted:
-            if abs(entry.x - candidate.x) <= _NMS_DX_DEG * deg:
-                duplicate = entry
-                break
-        if duplicate is not None:
-            if candidate.filled:
-                duplicate.filled_score = max(duplicate.filled_score, candidate.score)
-            else:
-                duplicate.hollow_score = max(duplicate.hollow_score, candidate.score)
-            continue
-        step = _grid_step(candidate.y, bottom, deg)
-        if step is None:
-            continue
-        accepted.append(
-            _Accepted(
-                x=candidate.x,
-                y=candidate.y,
-                step=step,
-                score=candidate.score,
-                filled_score=candidate.score if candidate.filled else 0.0,
-                hollow_score=0.0 if candidate.filled else candidate.score,
+    # 第一块永远是基础带；有加线时才追加局部条带（R-12 动态带）。
+    base_band = _Band(
+        x0=x0, y0=y0, ink=_ink(arr[y0:y1, x0:x1]), dark=arr[y0:y1, x0:x1] < cut
+    )
+    ledger_bands = _ledger_bands(
+        arr,
+        system,
+        deg,
+        cut,
+        x0,
+        x1,
+        max(template.shape[0] for _filled, template in templates),
+    )
+    bands = [base_band] + ledger_bands
+
+    # 基础带照旧走三步闸门（形状 → 网格 → x 方向去重）；加线条带是另一批候选，也走同一套
+    # 闸门，最后与基础带结果按 (x, y) 合并。没有加线时加线批为空，结果与旧实现完全一致。
+    accepted = _accept_candidates(
+        _scan_band(base_band, templates, window, 0), bands, bottom, deg
+    )
+    if ledger_bands:
+        ledger_candidates: list[_Candidate] = []
+        for band_index in range(1, len(bands)):
+            ledger_candidates.extend(
+                _scan_band(bands[band_index], templates, window, band_index)
             )
-        )
+        if ledger_candidates:
+            _merge_ledger_heads(
+                accepted, _accept_candidates(ledger_candidates, bands, bottom, deg), deg
+            )
 
     heads: list[NoteHead] = []
     for entry in accepted:
@@ -361,7 +528,10 @@ def find_noteheads(
         ):
             # rest-first：非 unknown 休止区域已占用，不再从这里出符头。
             continue
-        head_width, head_height = _measure_head(dark, entry.x - x0, entry.y - y0, deg)
+        band = bands[entry.band]
+        head_width, head_height = _measure_head(
+            band.dark, entry.x - band.x0, entry.y - band.y0, deg
+        )
         if not (
             _HEAD_MIN_WIDTH_DEG * deg <= head_width <= _HEAD_MAX_WIDTH_DEG * deg
             and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg

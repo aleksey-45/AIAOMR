@@ -155,6 +155,92 @@ def test_notehead_has_no_pitch_or_rhythm_semantics() -> None:
     assert not hasattr(NoteHead, "clef")
 
 
+# ---- 加线感知动态带（R-12：基础 2.5 格外的局部条带二次扫描）-----------------
+
+
+def _draw_ledger_line(
+    arr: np.ndarray,
+    x_centre: float,
+    y: float,
+    deg: float,
+    length_deg: float = 2.3,
+    thickness: int = 2,
+) -> None:
+    """在 `arr` 上画一根谱线外短横加线（默认 2.3 格长、2 行厚，与真图实测一致）。"""
+    half = length_deg * deg / 2.0
+    left = max(0, int(round(x_centre - half)))
+    right = min(arr.shape[1], int(round(x_centre + half)))
+    row = int(round(y))
+    arr[row : row + thickness, left:right] = 0
+
+
+def test_heads_on_short_ledger_lines_above_the_staff_are_found() -> None:
+    """基础扫描带（±2.5 格）外的加线符头靠局部条带二次扫描补回来（R-12）。"""
+    arr = _page()
+    # 顶线上方 3 格 = 第三根加线（rel=14）；4 格 = 第四根（rel=16），都超出基础带
+    y14 = LINES[0] - 3.0 * DEG
+    y16 = LINES[0] - 4.0 * DEG
+    _draw_ledger_line(arr, 150.0, y14, DEG)
+    _draw_ledger_line(arr, 300.0, y16, DEG)
+    draw_notehead(arr, 150.0, y14, DEG)
+    draw_notehead(arr, 300.0, y16, DEG)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert _near(found, 150.0, y14) is not None, [(head.x, head.y) for head in found]
+    assert _near(found, 300.0, y16) is not None, [(head.x, head.y) for head in found]
+
+
+def test_notehead_above_the_band_without_a_ledger_line_is_not_reported() -> None:
+    """没有加线的带外空白不扫：那里的符头（或文字）不报（R-12）。"""
+    arr = _page()
+    draw_notehead(arr, 150.0, LINES[0] - 3.0 * DEG, DEG)  # 顶线上方 3 格，但无加线
+
+    assert find_noteheads(arr, _system(), DEG) == []
+
+
+def test_ledger_band_scan_stays_near_the_detected_ledger_line() -> None:
+    """二次扫描只在加线附近约 4 格宽的 x 条带里：同高度远处的内容不扫。"""
+    arr = _page()
+    y14 = LINES[0] - 3.0 * DEG
+    _draw_ledger_line(arr, 150.0, y14, DEG)  # 加线 x 约 127–173，条带约 107–193
+    draw_notehead(arr, 150.0, y14, DEG)  # 加线上：要找到
+    draw_notehead(arr, 250.0, y14, DEG)  # 同高度但离加线 5 格：不在条带里
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert _near(found, 150.0, y14) is not None, [(head.x, head.y) for head in found]
+    assert _near(found, 250.0, y14) is None, [(head.x, head.y) for head in found]
+
+
+def test_head_inside_the_base_band_is_not_duplicated_by_the_ledger_scan() -> None:
+    """第一根加线（rel=10）落在基础带内：基础扫描和加线条带都看得到，去重后只留一个。"""
+    arr = _page()
+    y10 = LINES[0] - 1.0 * DEG  # 顶线上方 1 格
+    _draw_ledger_line(arr, 150.0, y10, DEG)
+    draw_notehead(arr, 150.0, y10, DEG)
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert len(found) == 1, [(head.x, head.y) for head in found]
+    assert _near(found, 150.0, y10) is not None
+
+
+def test_high_ledger_head_is_kept_when_chord_low_head_shares_the_same_x() -> None:
+    """同一 x 的叠置：加线高音与带内低音都保留（基础带/加线条带按 (x,y) 合并，NMS 口径不变）。"""
+    arr = _page()
+    y14 = LINES[0] - 3.0 * DEG
+    _draw_ledger_line(arr, 150.0, y14, DEG)
+    draw_notehead(arr, 150.0, y14, DEG)  # 加线上的高音（rel=14）
+    draw_notehead(arr, 150.0, LINES[-1], DEG)  # 同一 x 的带内低音（最下线）
+
+    found = find_noteheads(arr, _system(), DEG)
+
+    assert len(found) == 2, [(head.x, head.y) for head in found]
+    assert _near(found, 150.0, y14) is not None
+    assert _near(found, 150.0, LINES[-1]) is not None
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -162,6 +248,9 @@ def test_notehead_has_no_pitch_or_rhythm_semantics() -> None:
         ("_GRID_TOL_HALF", 0.25),
         ("_NCC_MIN", 0.70),
         ("_NMS_DX_DEG", 0.8),
+        ("_LEDGER_SCAN_PAD_X_DEG", 1.0),
+        ("_LEDGER_SCAN_PAD_Y_DEG", 0.8),
+        ("_DEDUP_EPS_DEG", 0.05),
         ("_HEAD_WIDTH_SCALES", (0.5, 0.55, 0.6)),
         ("_HEAD_HEIGHT_SCALES", (0.4, 0.45, 0.5)),
         ("_HEAD_ANGLES_DEG", (-25.0, -15.0, -5.0, 0.0)),
