@@ -1,0 +1,159 @@
+"""`locate/page.py` + `locate/staff/headers.py`：谱号区右界（headerX1）定位。
+
+真实谱页（NIGHT DANCER / gallery 导出，deg = 35.5）的谱号区 = 谱号 + 调号 + 首系统拍号，
+实测宽 6.7–9.4 格；旧公式 `headerX0 + clamp(4×deg, 40, 100)` 会取到系统起始竖线，
+把谱号上半当符头（gallery 30 个系统各多 1 个假符头）。这里用合成图（矩形块当字形）
+测"覆盖到最后一个 header 字形右侧、且不越过第一个内容字形"以及无字形时的回退。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate import page
+from aiaomr.score.locate.staff import headers
+
+DEG = 20.0
+LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
+BOX_X0 = 80.0
+BOX_X1 = 680.0
+
+
+def _page(width: int = 700, height: int = 280) -> np.ndarray:
+    """白底 + 五条谱线（从系统边线 BOX_X0 开始画到盒右界附近）。"""
+    arr = np.full((height, width), 255, dtype=np.uint8)
+    for line in LINES:
+        row = int(round(line))
+        arr[row : row + 1, int(BOX_X0) : int(BOX_X1)] = 0
+    return arr
+
+
+def _block(arr: np.ndarray, x0: float, y0: float, x1: float, y1: float) -> None:
+    """画一个实心矩形块当字形（用 deg 换算外围坐标，不写绝对像素魔数）。"""
+    arr[int(round(y0)) : int(round(y1)), int(round(x0)) : int(round(x1))] = 0
+
+
+def _system() -> System:
+    return System(
+        id=1,
+        page=0,
+        y0=LINES[0],
+        y1=LINES[-1],
+        staffLines=list(LINES),
+        tabY0=0.0,
+        tabY1=0.0,
+        tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
+        headerX0=BOX_X0,
+        headerX1=BOX_X1,
+    )
+
+
+def _draw_header_glyphs(arr: np.ndarray) -> tuple[float, float]:
+    """画 谱号(1.0–2.0 格) + 调号(2.2–2.9) + 拍号(3.1–4.5) + 第一个内容字形(8.0–9.0)。
+
+    返回 (最后一个 header 字形的右缘, 第一个内容字形的左缘)，供断言用。
+    """
+    x0 = BOX_X0
+    _block(arr, x0 + 1.0 * DEG, LINES[0] - 0.3 * DEG, x0 + 2.0 * DEG, LINES[-1] + 0.3 * DEG)
+    _block(arr, x0 + 2.2 * DEG, LINES[0] + 0.5 * DEG, x0 + 2.9 * DEG, LINES[-1] - 0.5 * DEG)
+    _block(arr, x0 + 3.1 * DEG, LINES[0] - 0.3 * DEG, x0 + 4.5 * DEG, LINES[-1] + 0.3 * DEG)
+    header_right = x0 + 4.5 * DEG
+    content_left = x0 + 8.0 * DEG
+    _block(arr, content_left, LINES[0] + 0.5 * DEG, x0 + 9.0 * DEG, LINES[-1] - 0.5 * DEG)
+    return header_right, content_left
+
+
+def test_header_x1_covers_header_glyphs_but_not_first_content() -> None:
+    """headerX1 落在"最后一个 header 字形右缘（含小 pad）"与"第一个内容字形"之间。"""
+    arr = _page()
+    header_right, content_left = _draw_header_glyphs(arr)
+
+    detected = headers.find_header_x1(arr, _system(), DEG)
+
+    assert detected is not None
+    assert header_right <= detected <= header_right + 1.0 * DEG, detected
+    assert detected < content_left, detected
+
+
+def test_header_x1_ignores_text_above_staff() -> None:
+    """谱表上方的印刷小节号/段落文字不是 header 字形：y 带只取谱线上下各半格。"""
+    arr = _page()
+    header_right, content_left = _draw_header_glyphs(arr)
+    # 谱线上方一格以上的文字块，x 紧挨 header 右缘：不许并进 header 串。
+    _block(arr, header_right + 0.2 * DEG, LINES[0] - 1.5 * DEG,
+           header_right + 1.2 * DEG, LINES[0] - 0.7 * DEG)
+
+    detected = headers.find_header_x1(arr, _system(), DEG)
+
+    assert detected is not None
+    assert detected <= header_right + 1.0 * DEG, detected
+    assert detected < content_left, detected
+
+
+def test_header_x1_returns_none_without_header_glyphs() -> None:
+    """谱号区里什么字形都没有时返回 None，交给 page.py 回退旧公式（不许抛异常）。"""
+    assert headers.find_header_x1(_page(), _system(), DEG) is None
+
+
+def test_locate_page_sets_header_x1_from_detected_glyphs(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """page.py 用 header 字形串的右缘当 headerX1，且不越过第一个内容字形。"""
+    arr = _page()
+    header_right, content_left = _draw_header_glyphs(arr)
+    system = _system()
+    monkeypatch.setattr(page, "load_page", lambda path: (Image.new("RGB", (700, 280), "white"), arr))
+    monkeypatch.setattr(page, "find_systems", lambda *args, **kwargs: [system])
+    monkeypatch.setattr(
+        page, "find_bars",
+        lambda arr, system, deg: [MeasureBox(index=1, printed=None,
+                                             x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
+    )
+
+    located, _image = page.locate_page("synthetic.png")
+
+    assert located.systems[0].headerX0 == BOX_X0
+    assert header_right <= located.systems[0].headerX1 <= header_right + 1.0 * DEG
+    assert located.systems[0].headerX1 < content_left
+
+
+def test_locate_page_falls_back_to_old_strip_formula(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """找不到 header 字形时不抛异常，回退旧公式：min(box.x1, headerX0 + clamp(4deg,40,100))。"""
+    arr = _page()  # 只有谱线，没有 header 字形
+    system = _system()
+    monkeypatch.setattr(page, "load_page", lambda path: (Image.new("RGB", (700, 280), "white"), arr))
+    monkeypatch.setattr(page, "find_systems", lambda *args, **kwargs: [system])
+    monkeypatch.setattr(
+        page, "find_bars",
+        lambda arr, system, deg: [MeasureBox(index=1, printed=None,
+                                             x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
+    )
+
+    located, _image = page.locate_page("synthetic.png")
+
+    strip = min(100.0, max(40.0, 4.0 * DEG))
+    assert located.systems[0].headerX0 == BOX_X0
+    assert located.systems[0].headerX1 == pytest.approx(min(BOX_X1, BOX_X0 + strip))
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("_HEADER_BAND_PAD_DEG", 0.5),
+        ("_HEADER_MAX_DEG", 10.5),
+        ("_HEADER_START_GAP_DEG", 2.0),
+        ("_HEADER_JOIN_GAP_DEG", 1.1),
+        ("_HEADER_END_PAD_DEG", 0.4),
+        ("_HEADER_MIN_AREA_DEG2", 0.02),
+        ("_HEADER_LINE_ROW_PAD_PX", 1),
+    ],
+)
+def test_header_constants_are_locked(name: str, value: object) -> None:
+    """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
+    assert getattr(headers, name) == value

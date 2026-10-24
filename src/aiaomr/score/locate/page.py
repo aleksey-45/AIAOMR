@@ -8,6 +8,7 @@ from PIL import Image, ImageOps
 from ...kernel.contracts import Page, PageSet
 from ...kernel.config import Config
 from .system import find_systems
+from .staff.headers import find_header_x1
 from .tab.bars import find_bars
 
 
@@ -25,9 +26,16 @@ def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:
         deg = (system.y1 - system.y0) / 4.0
         system.measures = find_bars(arr, system, deg)
         if system.measures:
+            # 谱号区右界取整组 header 字形（谱号 + 调号 + 首系统拍号）的右缘（R-12）：
+            # 旧公式取到的是系统起始竖线，谱号上半会被符头模板误检。
             system.headerX0 = float(system.measures[0].x0)
-            strip = min(100.0, max(40.0, 4.0 * deg))
-            system.headerX1 = float(min(system.measures[0].x1, system.headerX0 + strip))
+            detected = find_header_x1(arr, system, deg)
+            if detected is None:
+                strip = min(100.0, max(40.0, 4.0 * deg))
+                detected = system.headerX0 + strip
+            system.headerX1 = float(
+                min(system.measures[0].x1, max(system.headerX0, detected))
+            )
         else:
             system.headerX0 = 0.0
             system.headerX1 = float(arr.shape[1])

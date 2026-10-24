@@ -31,6 +31,10 @@ _REPEAT_DOT_MIN_AREA = 6
 # 圆点落在五线谱的第 2、3 间（从 y0 起算 1.5、2.5 个 deg）。
 _REPEAT_DOT_ROWS_DEG = (1.5, 2.5)
 _REPEAT_DOT_ROW_TOL_DEG = 0.35
+# 谱号区宽度 < 0.45×中位小节宽时，该竖线判为系统边线而非小节线（R-04）。
+# gallery 实测：系统开头有一对竖线（系统左框装饰 + 系统边线）间隔 30 px，中位小节宽
+# 1567 px；旧实现把这对竖线当成两条小节线，切出宽 30 px 的假盒，小节号整体错位。
+_HEADER_REGION_RATIO = 0.45
 
 
 def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
@@ -56,7 +60,28 @@ def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
         return []
 
     dividers = _collapse_repeats(arr, cut, system, centers, deg)
-    return _drop_multirest_ticks(dividers)
+    dividers = _drop_multirest_ticks(dividers)
+    return _drop_system_start_decoration(dividers)
+
+
+def _drop_system_start_decoration(centers: list[int]) -> list[int]:
+    """R-04：系统开头 谱号区两条竖线的间距过窄时，第一条是系统左框装饰、不是小节线。
+
+    只处理系统开头这一个间隔（`centers[0]..centers[1]`）；中间/结尾的窄间隔交给
+    `_drop_multirest_ticks`，避免把真实窄小节并掉。判别阈值按"中位小节宽"表达
+    （0.45×中位间隔），不写绝对像素。中位宽用除候选首间隔以外的间隔来估——短末行
+    （最后一页只有 1 个小节）只有 3 个间隔时，把候选首间隔算进中位数会被它自己带偏。
+    """
+    if len(centers) < 3:
+        return centers
+    gaps = [right - left for left, right in zip(centers, centers[1:])]
+    reference = gaps[1:] if len(gaps) > 1 else gaps
+    median = float(np.median(reference))
+    if median <= 0:
+        return centers
+    if centers[1] - centers[0] < _HEADER_REGION_RATIO * median:
+        return centers[1:]
+    return centers
 
 
 def _repeat_kind(

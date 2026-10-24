@@ -59,3 +59,45 @@ def test_mid_system_repeat_pair_is_one_boundary() -> None:
     # 四条竖线合成一条边界（取中间），不是 500..518 / 520..538 两个窄小节
     assert boxes[0].x1 == 519
     assert boxes[1].x1 == 1000
+
+
+def test_system_start_header_pair_is_not_a_measure() -> None:
+    """R-04：系统开头谱号区两条竖线间距 < 0.45×中位小节宽 → 不产生假小节。
+
+    gallery 实测每系统开头有一对竖线 x=206/236（间隔 30 px ≈ 0.85 格），旧实现切出
+    假盒 [206, 236]，小节号整体错位。修法：第一条竖线是系统左框装饰，第一小节从
+    系统边线（第二条竖线）开始。
+    """
+    # 60/90 是系统开头的装饰对（间隔 30），真实小节从 90 开始。
+    arr, bands = one_system_page(bars=(60, 90, 500, 940, 1380))
+
+    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
+
+    # 假盒 [60, 90] 不再产生；真实小节数 = 3，第一小节从系统边线 90 开始。
+    assert [(box.x0, box.x1) for box in boxes] == [
+        (90.0, 500.0), (500.0, 940.0), (940.0, 1380.0)]
+    assert [box.index for box in boxes] == [1, 2, 3]
+
+
+def test_normal_first_measure_is_unchanged() -> None:
+    """R-04 不触发（首间隔正常）时行为与旧实现一致：第一小节从系统首条竖线开始。"""
+    arr, bands = one_system_page(bars=(60, 500, 940, 1380))
+
+    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
+
+    assert [(box.x0, box.x1) for box in boxes] == [
+        (60.0, 500.0), (500.0, 940.0), (940.0, 1380.0)]
+
+
+def test_r04_only_applies_to_the_system_start() -> None:
+    """R-04 只看系统开头的间隔：中间/结尾的窄间隔不被这条规则并掉。"""
+    # 结尾窄间隔（15 px < 0.45×中位 440）：旧逻辑会自己处理，R-04 不许再动。
+    arr, bands = one_system_page(bars=(60, 500, 940, 955))
+    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
+    assert [(box.x0, box.x1) for box in boxes] == [(60.0, 500.0), (500.0, 955.0)]
+
+    # 中间窄间隔（10/20 px）：同样只由旧的多小节休止端头逻辑决定，R-04 不参与。
+    arr, bands = one_system_page(bars=(60, 500, 540, 550, 940, 1380))
+    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
+    assert [(box.x0, box.x1) for box in boxes] == [
+        (60.0, 550.0), (550.0, 940.0), (940.0, 1380.0)]
