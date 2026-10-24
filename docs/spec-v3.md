@@ -257,6 +257,7 @@ AIAOMR/
 | R-17 | **符尾候选**：只在自由端没有横梁入射的符干上找；窗口 = 自由端**右侧** 0.05–1.40 格、上下各 1.80 格；窗口内按行分组的墨迹段数就是钩数（1–3），**横向铺满窗口的扁平段是横梁/谱线残留、不算钩**，不成形给 `None` 并 abstain，**禁止猜**。只输出 `FlagMark`。判据在 `score/locate/staff/flags.py` |
 | R-18 | **附点候选**：锚点是符头或休止字形的**外接框右边缘**向右 dx 0.35–1.30 格、y 差 ≤0.55 格；墨点尺寸/长宽比过滤；第二个点再右 ≤0.90 格；一个墨点只配最近的一个锚点。断音点画在符头另一侧，不得计入。只输出 `DotMark(anchor, anchor_index, count=1/2)`。判据在 `score/locate/staff/dots.py` |
 | R-19 | **休止字形候选**：只忽略已知谱线行（`staffLines` 中心 ±1 px）后做连通域，按"x 重叠 ≥45%、纵向间隙 ≤0.60 格"合并被谱线切断的碎片；候选生成分两阶段：`find_rests(arr, system, deg)` 只做候选生成与字形分类，**不接收**符头/符干/横梁；跨出五线之外（外扩 0.30 格）、含符干列（连续 ≥3 列长竖直笔画）的块直接丢。等符头/符干/横梁检出后，由 `settle_rests(marks, heads, stems, beams, deg)` 按类别裁决：`bar` 直接保留（休止条两端竖衬线会被符干检测误判，不做结构否决）；`rect_sits`/`rect_hangs` 先于符头（rest-first：其外接框经 `find_noteheads(..., exclude=)` 屏蔽符头搜索；贴着已检出符干/横梁、外扩 0.30 格相交的仍丢）；`squiggle`/`hook` 与 `unknown` 仍让位给符头（与符头净空 0.70 格内或 bbox 相交则丢），`unknown` 另保留结构否决。输出 `RestMark(kind ∈ {bar, rect_sits, rect_hangs, squiggle, hook, unknown}, hooks, dots)`。`bar`=多小节休止条（贯穿 ≥50% 盒宽的粗横条，含两端竖衬线）；`rect_sits`=下沿贴**中线**（二分休止）、`rect_hangs`=上沿贴**第 4 线**（全休止）——矩形但没贴到该贴的线（多为梁片/碎块）丢掉；`squiggle`=四分休止（含附点四分休止）、`hook`=八/十六/三十二分休止（`hooks`=1/2/3）。明显不是休止的块直接丢；**像休止但认不准必须给 `unknown`（上层 abstain，不许当成"没有休止"）**。判据在 `score/locate/staff/rests.py` |
+| R-20 | **TAB onset x 对账**（独立证据，不改符头、不写 IR）：TAB 数字块中心换算成页面 x 后按 x 聚类成 onset（同小节内相邻块 ≤0.35 格；同一 onset 多弦 = 和弦）；系统级 Δx 偏置 = 单弦 onset 与 ±1.5 格内**唯一**符头 1:1 配对差值的中位数（样本 <3 取 0）；对账命中半径 ±0.9 格，期望符头数 = 该 onset 的**不同弦数**；有 anchor 无符头 → `head_missing` 缺口证据（允许按 R-12 同一套模板/形状/网格在窄 x 窗口内二次扫描补回，见 `find_noteheads_in_window`），无 anchor 的符头允许出现（连音后半/密集段，`head_unanchored`）；**禁止**按 anchor 造音符、补时值或改 IR。判据在 `score/verify/onset_anchor.py` |
 
 **禁止**：输出任何音高、时值、谱号、调号等语义结论。
 
@@ -833,6 +834,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 反复记号线距上限 | 2 deg | `score/locate/tab/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
 | 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/tab/bars.py::_REPEAT_DOT_*` |
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
+| TAB onset x-anchor | 同小节 onset = 数字块中心页面 x 单链聚类（相邻块 ≤0.35 格）；Δx 偏置 = 单弦 onset × ±1.5 格内唯一符头 1:1 配对中位数（样本 ≥3，否则 0）；命中半径 ±0.9 格；期望头数 = 不同弦数；`read_tab_facts` 的块字典带页面坐标 `x/xLeft/xRight`（`page_x = crop.left + crop_x / 裁片宽 × (crop.right − crop.left)`） | `score/verify/onset_anchor.py::_ONSET_*`、`score/tab/read.py::page_x_to_crop`/`crop_x_to_page`（R-20） |
 | TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
 | 字形切分尺寸 | 宽 0.12–0.90 弦距、高 0.45–1.05 弦距、面积 ≥0.025 弦距²；已知 TAB 线行 ±2 px 抹除、竖直闭运算 1×9；每块 1–2 个字形 | `score/locate/tab/glyphs.py::_GLYPH_*`、`_LINE_ROW_PAD`、`_VERTICAL_CLOSE_KERNEL`（R-14） |
 | 字形归一化 | 等比 letterbox 到 16×24 画布、高斯 σ=0.8、余弦相似度 | `score/locate/tab/glyphs.py::_CANVAS_WIDTH`/`_CANVAS_HEIGHT`/`_BLUR_SIGMA`（R-14） |
