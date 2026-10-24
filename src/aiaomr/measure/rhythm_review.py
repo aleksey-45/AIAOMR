@@ -39,6 +39,7 @@ def mask_tab_band(
     crop_box: tuple[float, float, float, float],
     tab_top: float | None = None,
     pad_deg: float = _RHYTHM_REVIEW_TAB_MASK_PAD_DEG,
+    scale: float = 1.0,
 ) -> np.ndarray:
     """把裁片里 TAB 带整片抹白，只留五线谱带 + 谱号区 + 谱表下方的加线（AD-06）。
 
@@ -52,7 +53,7 @@ def mask_tab_band(
     if len(lines) < 2 or result.size == 0 or not tab_top:
         return result
     deg = (lines[-1] - lines[0]) / (len(lines) - 1)
-    cut = int(np.floor(float(tab_top) - pad_deg * deg - float(crop_box[1])))
+    cut = int(np.floor((float(tab_top) - pad_deg * deg - float(crop_box[1])) * max(scale, 1e-6)))
     cut = max(0, min(result.shape[0], cut))
     result[cut:, :] = 255
     return result
@@ -150,6 +151,7 @@ def _review_one(
     hints = task.hints or {}
     suffix = build_review_suffix(hints)
     attempts = 0
+    usage_total: dict = {}
     last_error: SchemaError | None = None
     while attempts < _MAX_SCHEMA_ATTEMPTS:
         attempts += 1
@@ -165,7 +167,10 @@ def _review_one(
             response = provider.read(request)
         except ProviderError as exc:
             return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
-                                      errorCode=exc.code)
+                                      errorCode=exc.code, attempts=attempts)
+        for key, value in (response.usage or {}).items():
+            if isinstance(value, int):
+                usage_total[key] = usage_total.get(key, 0) + value
         try:
             parsed = validate_review(response.content)
             reviews = _convert(parsed, task)
@@ -175,10 +180,10 @@ def _review_one(
                 " The previous reply failed validation: " + str(exc)[:500]
             continue
         return RhythmReviewResult(callId=task.callId, reviews=reviews,
-                                  usage=response.usage, errorCode=None)
+                                  usage=usage_total, errorCode=None, attempts=attempts)
     del last_error  # 具体原因已随修复重问发回模型；这里只报统一错误码
     return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
-                              errorCode=ErrorCode.E_VLM_SCHEMA)
+                              errorCode=ErrorCode.E_VLM_SCHEMA, attempts=attempts)
 
 
 def review_systems(

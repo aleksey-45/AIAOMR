@@ -301,8 +301,10 @@ def _masked_crop(candidate: Candidate, out: Path, arm: str) -> Path:
     """把候选裁片的 TAB 带抹白并落盘，返回新裁片路径（AD-06）。"""
     from aiaomr.measure.rhythm_review import mask_tab_band
 
+    box_height = candidate.crop_box[3] - candidate.crop_box[1]
+    scale = candidate.image.shape[0] / box_height if box_height > 0 else 1.0
     masked = mask_tab_band(candidate.image, list(candidate.staff_lines),
-                           candidate.crop_box, tab_top=candidate.tab_top)
+                           candidate.crop_box, tab_top=candidate.tab_top, scale=scale)
     path = out / "crops" / arm / f"{candidate.bar}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(masked.astype(np.uint8)).save(path)

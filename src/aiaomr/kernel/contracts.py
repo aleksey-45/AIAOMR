@@ -161,6 +161,7 @@ class RhythmReviewResult(_Model):
     reviews: list[RhythmReviewMeasure] = Field(default_factory=list)
     usage: dict[str, Any] | None = None
     errorCode: ErrorCode | None = None
+    attempts: int = 1
 
 
 class MultiRestSection(_Model):
