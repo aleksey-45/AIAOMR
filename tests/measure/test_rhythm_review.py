@@ -155,6 +155,7 @@ def test_review_prompt_prefix_is_stable() -> None:
     assert "{{" not in prefix_a
     assert "rhythm-review-1" in prefix_a
     assert "只有五线谱" in prefix_a
+    assert "json" in prefix_a  # provider 要求 prompt 里出现字面量 json（V-03）
 
 
 # ---- Task 2：staff-only 裁片（TAB 带抹白）------------------------------------

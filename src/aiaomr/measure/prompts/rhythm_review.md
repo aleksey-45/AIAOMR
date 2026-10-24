@@ -16,6 +16,6 @@
 - 禁止补休止、补拍、改拍号。判不出就整小节 `unreadable=true`。
 
 ## 输出
-严格 JSON，不要任何解释文字：
+严格 json（小写），不要任何解释文字：
 {"measures":[{"index":<小节号>,"beats":[{"duration":"quarter","dots":0,"rest":false}],"unreadable":false}]}
 每小节必须按请求里的小节号一一对应；`beats` 按时间顺序；非休止拍也要给（不要给 notes）。
