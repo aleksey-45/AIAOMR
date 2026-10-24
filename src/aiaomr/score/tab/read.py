@@ -300,46 +300,45 @@ def apply_machine_values(
                 if match is None:
                     if note.tieFromPrevious and previous is not None:
                         # 连音后半没有新数字块：继承前一个音。
-                        new_notes.append(
-                            note.model_copy(update={
-                                "string": previous.string,
-                                "fret": previous.fret,
-                                "pitch": previous.pitch,
-                                "digit": None,
-                                "tieFromPrevious": True,
-                            })
-                        )
+                        new_note = note.model_copy(update={
+                            "string": previous.string,
+                            "fret": previous.fret,
+                            "pitch": previous.pitch,
+                            "digit": None,
+                            "tieFromPrevious": True,
+                        })
                     else:
-                        new_notes.append(note)
-                    previous = new_notes[-1]
-                    continue
-                block_pos, value, dead = match
-                glyphs = int(blocks[block_pos]["glyphs"])
-                if dead:
-                    # 闷音只有品数占位，没有音高；techniques 用 spec §3.4 的 dead_note。
-                    techniques = list(dict.fromkeys([*note.techniques, "dead_note"]))
-                    new_notes.append(
-                        note.model_copy(update={
+                        new_note = note
+                else:
+                    block_pos, value, dead = match
+                    glyphs = int(blocks[block_pos]["glyphs"])
+                    if dead:
+                        # 闷音只有品数占位，没有音高；techniques 用 spec §3.4 的 dead_note。
+                        techniques = list(dict.fromkeys([*note.techniques, "dead_note"]))
+                        new_note = note.model_copy(update={
                             "fret": 0,
                             "pitch": None,
                             "pitchClaim": None,
                             "digit": Digit(value=MUTE_LABEL, glyphs=glyphs, bound=True),
                             "techniques": techniques,
                         })
-                    )
-                    previous = new_notes[-1]
-                    continue
-                pitch = note.pitch
-                if tuning and 1 <= note.string <= len(tuning):
-                    pitch = tuning[note.string - 1] + int(value)
-                new_notes.append(
-                    note.model_copy(update={
-                        "fret": int(value),
-                        "pitch": pitch,
-                        "digit": Digit(value=str(value), glyphs=glyphs, bound=True),
-                    })
-                )
-                previous = new_notes[-1]
+                    else:
+                        pitch = note.pitch
+                        if tuning and 1 <= note.string <= len(tuning):
+                            pitch = tuning[note.string - 1] + int(value)
+                        new_note = note.model_copy(update={
+                            "fret": int(value),
+                            "pitch": pitch,
+                            "digit": Digit(value=str(value), glyphs=glyphs, bound=True),
+                        })
+                # 连音必须接同音高的前一个音；机器改值后可能变得不同高，这时断开 tie。
+                if new_note.tieFromPrevious and (
+                    previous is None
+                    or (previous.string, previous.fret) != (new_note.string, new_note.fret)
+                ):
+                    new_note = new_note.model_copy(update={"tieFromPrevious": False})
+                new_notes.append(new_note)
+                previous = new_note
             beats.append(beat.model_copy(update={"notes": new_notes}))
         out.append(read.model_copy(update={"beats": beats}))
     return out

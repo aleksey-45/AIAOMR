@@ -87,3 +87,28 @@ def test_tie_continuation_inherits_block_value() -> None:
     assert (first.fret, second.fret) == (3, 3)
     assert second.digit is None
     assert second.tieFromPrevious is True
+
+
+def test_invalid_tie_is_broken_after_value_override() -> None:
+    """机器改值后连音可能接到不同音高；这种 tie 必须断开，不能写进 .gp5。"""
+    first = Note(string=2, fret=6, tie=False, tieFromPrevious=False,
+                 digit=Digit(value="6", glyphs=1, bound=True), techniques=[], pitch=40)
+    second = Note(string=2, fret=6, tie=True, tieFromPrevious=True,
+                  digit=Digit(value="6", glyphs=1, bound=True), techniques=[], pitch=40)
+    read = MeasureRead(index=1, beats=[
+        Beat(duration="quarter", dots=0, rest=False, notes=[first], prov="read", evidence=EVIDENCE),
+        Beat(duration="quarter", dots=0, rest=False, notes=[second], prov="read", evidence=EVIDENCE),
+    ])
+    tab = TabFacts(
+        blocks_by_measure={1: [{"string": 2, "tied": False, "glyphs": 1},
+                              {"string": 2, "tied": False, "glyphs": 1}]},
+        labels_by_measure={1: [_value(("3",), 3), _value(("5",), 5)]},
+        facts=[], counts=[], samples=[], classes={}, removed=0, abstained_blocks=0,
+        machine_labels_by_measure={1: [_value(("3",), 3), _value(("5",), 5)]},
+    )
+
+    out = apply_machine_values([read], tab, TUNING)
+
+    notes = [note for beat in out[0].beats for note in beat.notes]
+    assert [note.fret for note in notes] == [3, 5]
+    assert notes[1].tieFromPrevious is False

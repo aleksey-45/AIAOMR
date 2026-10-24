@@ -13,6 +13,7 @@ from aiaomr.kernel.ir import (
     Beat,
     Evidence,
     IR,
+    KeySignature,
     Measure,
     Meta,
     Note,
@@ -204,3 +205,23 @@ def test_dead_note_is_written_with_dead_type(tmp_path) -> None:
     written = song.tracks[0].measures[0].voices[0].beats[0].notes[0]
     assert written.type == gp.NoteType.dead
     assert written.value == 0
+
+
+def test_flat_key_signature_is_mapped(tmp_path) -> None:
+    """骨架给 BbMajor；PyGuitarPro 只认 BMajorFlat，写出前要映射。"""
+    ir = make_ir([measure(1, [beat(notes=[note()])])],
+                 key_signatures=[KeySignature(measure=1, key="BbMajor")])
+    path = tmp_path / "flat.gp5"
+
+    GP5Writer().write(ir, str(path))
+
+    song = gp.parse(str(path), encoding="cp936")
+    assert song.measureHeaders[0].keySignature == gp.KeySignature.BMajorFlat
+
+
+def test_unknown_key_signature_is_rejected(tmp_path) -> None:
+    ir = make_ir([measure(1, [beat(notes=[note()])])],
+                 key_signatures=[KeySignature(measure=1, key="HMajor")])
+
+    with pytest.raises(WriterError):
+        GP5Writer().write(ir, str(tmp_path / "bad.gp5"))

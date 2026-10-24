@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import guitarpro as gp
@@ -47,6 +48,30 @@ def _effective(events: list, measure: int):
         else:
             break
     return current
+
+
+_KEY_MODES = {"": "Major", "major": "Major", "maj": "Major", "minor": "Minor", "min": "Minor", "m": "Minor"}
+
+
+def _gp_key_name(key: str) -> str | None:
+    """把骨架的调号（如 `BbMajor`、`F#Minor`、`Bbm`）映射成 PyGuitarPro 的属性名。
+
+    PyGuitarPro 的命名是 `BMajorFlat` / `FMinorSharp`，不认 `BbMajor` 这种写法。
+    """
+    text = (key or "").strip()
+    match = re.match(r"^([A-Ga-g])([#b]?)(.*)$", text)
+    if match is None:
+        return None
+    letter = match.group(1).upper()
+    accidental = match.group(2)
+    mode = _KEY_MODES.get(match.group(3).lower())
+    if mode is None:
+        return None
+    suffix = {"#": "Sharp", "b": "Flat"}.get(accidental, "")
+    for candidate in (f"{letter}{mode}{suffix}", f"{letter}{mode}"):
+        if hasattr(gp.KeySignature, candidate):
+            return candidate
+    return None
 
 
 _DEFAULT_SIGNATURE = TimeSignature(measure=1, beats=4, beatType=4)
@@ -112,7 +137,7 @@ class GP5Writer:
                         errors.append(f"小节 {measure.index}: 品数 {note.fret} 越界")
 
         for event in ir.score.keySignatures:
-            if not hasattr(gp.KeySignature, event.key):
+            if _gp_key_name(event.key) is None:
                 errors.append(f"不认识的调号：{event.key!r}")
         return errors
 
@@ -160,7 +185,9 @@ class GP5Writer:
             )
             key = _effective(ir.score.keySignatures, measure.index)
             if key is not None:
-                header.keySignature = getattr(gp.KeySignature, key.key)
+                name = _gp_key_name(key.key)
+                if name is not None:
+                    header.keySignature = getattr(gp.KeySignature, name)
 
         for measure in ir.measures:
             self._write_measure(track, measure, ir)
