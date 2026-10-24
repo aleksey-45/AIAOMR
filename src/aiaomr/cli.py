@@ -542,7 +542,8 @@ def run_command(args) -> int:
                 digit_counts=tab.counts if tab is not None else None,
             )
             _write_json(out_dir / "judgements.json",
-                        {"alarms": [alarm.as_dict() for alarm in alarms]})
+                        {"alarms": [alarm.as_dict() for alarm in alarms],
+                         "tabSuspects": tab.suspects if tab is not None else []})
             reporter.emit("verify", "verify.done", alarms=len(alarms))
             stage_end("verify", start, alarms=len(alarms))
 

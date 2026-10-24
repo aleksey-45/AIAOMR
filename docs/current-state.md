@@ -237,7 +237,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 - 回归测试：`tests/corpus/test_glyph_library.py`（真实图，缺 `out/nd-rerun-v2` 自动跳过；含六兆年 X 检出）、`tests/score/locate/tab/test_glyph_svg.py`（资产解析/渲染/单套模板）、`tests/tools/test_check_glyphs.py`；重建资产用 `tools/build_glyph_assets.py`（需要运行时产物，不入库）。
 - 已接线（装配前）：`apply_machine_values` 用机器 TAB 值覆盖模型 fret/digit/pitch，A8/A8b 仍用覆盖前的模型读数当证据。真读数验证：NIGHT DANCER reads 层 63/75 → **66/66**；六兆年 127/127 → **151/152**（连音后半继承前音生效，只剩 m147 一个双位数块 abstain）。
 - 闷音 X（dead_note）：装配时 `fret=0` 占位、`pitch=None`、`techniques=["dead_note"]`，GP5 写出为 note type 3；不参与音高计算/A2（spec F-01 例外）。语料里六兆年 m12/m45 两个 X 已按此处理。
-- 未接线：A8/A8b 只发报警进 `judgements.json`，**还没有"报警 → 盲读重读/终裁"的后续动作**；可疑块列表 `TabFacts.suspects` 还没驱动模型复核调用。
+- 可疑块已写入 `judgements.json` 的 `tabSuspects`（不阻断）；但**还没有"报警/可疑 → 盲读重读"的后续动作**（spec AD-01 的复读阶段未实现），所以这些块目前只记录、不自动复核。
 
 ## 10. 已知问题清单
 
