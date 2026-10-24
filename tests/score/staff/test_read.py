@@ -417,6 +417,40 @@ def test_synthetic_flat_glyph_is_recognized_and_applied() -> None:
     assert notes[0].evidence == "accidental_flat"
 
 
+def test_synthetic_adjacent_sharp_glyph_is_recognized_and_applied() -> None:
+    """整条链：升号紧贴符头（右缘离符头左缘约 0.25 格）也要定位到并让书写音高 +1 半音。"""
+    arr = _page()
+    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)  # B2：C 大调书写 47
+    head_left = 200.0 - 1.2 * DEG / 2.0
+    right_x = head_left - 0.25 * DEG
+    # 升号：两条平行竖笔 + 两条右上翘横笔（与 test_accidentals 的合成字形同比例）。
+    for center in (-0.64, -0.20):
+        x = right_x + center * DEG
+        cv2.rectangle(
+            arr,
+            (int(round(x - 0.06 * DEG)), int(round(160.0 - 1.20 * DEG))),
+            (int(round(x + 0.06 * DEG)), int(round(160.0 + 1.20 * DEG))),
+            0, -1,
+        )
+    x_left, x_right = right_x - 0.78 * DEG, right_x - 0.04 * DEG
+    rise = 0.30 * (x_right - x_left) / 2.0
+    for y_center in (-0.46, 0.46):
+        cv2.line(
+            arr,
+            (int(round(x_left)), int(round(160.0 + y_center * DEG + rise))),
+            (int(round(x_right)), int(round(160.0 + y_center * DEG - rise))),
+            0,
+            max(1, int(round(0.20 * DEG))),
+        )
+
+    result = read_system(arr, _system(), _keys((1, "CMajor")), -12)
+
+    notes = result[0].notes
+    assert len(notes) == 1, notes
+    assert notes[0].pitch == 36  # B♯2 书写 48 → 发声 36
+    assert notes[0].evidence == "accidental_sharp"
+
+
 def test_real_page_pitch_acceptance() -> None:
     """真图验收（硬指标）：NIGHT DANCER 第 1 页系统 1-5，26 个真值小节 → 15 盒 / 51 个发声音高。
 

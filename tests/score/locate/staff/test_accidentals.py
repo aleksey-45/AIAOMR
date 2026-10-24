@@ -233,6 +233,34 @@ def test_synthetic_natural_is_recognized() -> None:
     assert marks[0].kind == "natural"
 
 
+@pytest.mark.parametrize(
+    ("draw", "kind"),
+    [(_draw_flat, "flat"), (_draw_sharp, "sharp"), (_draw_natural, "natural")],
+    ids=["flat", "sharp", "natural"],
+)
+def test_synthetic_accidental_touching_the_head_is_recognized(draw, kind: str) -> None:
+    """GP8 导出的临时记号紧贴符头：字形右缘离符头外接框左缘只有 ~0.25 格也要能定位并分类。
+
+    旧窗口近端 0.2 格会把这块字形切在窗口右边界上，被"被切了一半的邻音"守卫丢掉。
+    """
+    arr = _page_with_accidental(draw, right_offset_deg=-0.25)
+
+    marks = find_accidentals(arr, _system(), DEG)
+
+    assert len(marks) == 1, marks
+    assert marks[0].kind == kind
+    assert marks[0].score > 0.0
+
+
+def test_neighboring_notehead_inside_the_window_is_not_an_accidental() -> None:
+    """放宽近端后，落在窗口里的左邻符头不能被当成临时记号（块与任何符头重叠就弃）。"""
+    arr = _synthetic_page()
+    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)
+    draw_notehead(arr, 200.0 - 0.9 * DEG, 160.0, DEG, filled=True)  # 距 0.9 格：落在窗口里
+
+    assert find_accidentals(arr, _system(), DEG) == []
+
+
 def test_synthetic_unrecognized_blob_is_unknown() -> None:
     """像墨迹块但形状认不出：必须交 unknown（调用方 abstain），不许猜一个类别。"""
     arr = _synthetic_page()
@@ -304,8 +332,8 @@ def test_real_page_find_accidentals_reports_m13_flat() -> None:
 
 
 def test_accidental_constants_are_locked() -> None:
-    """§5.2：临时记号窗口沿用旧口径，新增的分类常量也锁住（全部 deg 化）。"""
-    assert accidentals._ACCIDENTAL_LEFT_NEAR_DEG == 0.2
+    """§5.2：临时记号窗口（近端 0.0 格，GP8 紧贴符头）与分类常量锁住（全部 deg 化）。"""
+    assert accidentals._ACCIDENTAL_LEFT_NEAR_DEG == 0.0
     assert accidentals._ACCIDENTAL_LEFT_FAR_DEG == 1.3
     assert accidentals._ACCIDENTAL_DY_DEG == 0.75
     assert accidentals._ACCIDENTAL_MIN_WIDTH_DEG == 0.15
