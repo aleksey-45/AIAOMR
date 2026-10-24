@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -26,6 +27,22 @@ from ..verify.digit_check import (
     build_glyph_facts,
 )
 from ...measure.read import pair_blocks_to_notes
+
+
+def page_x_to_crop(page_x: float, crop_box: Sequence[float], image_width: float) -> float:
+    """页面 x → 裁片 x（裁片像素）。
+
+    与 `locate/tab/digits.py::crop_layout` 的换算同一口径（裁片 box 是页面坐标，
+    `image_width` 是裁片图宽——上采样后可能大于页面宽度）。抽成函数避免两处漂移。
+    """
+    left, _top, right, _bottom = (float(value) for value in crop_box)
+    return (float(page_x) - left) / (right - left) * float(image_width)
+
+
+def crop_x_to_page(crop_x: float, crop_box: Sequence[float], image_width: float) -> float:
+    """裁片 x（裁片像素）→ 页面 x；`page_x_to_crop` 的逆运算。"""
+    left, _top, right, _bottom = (float(value) for value in crop_box)
+    return left + float(crop_x) / float(image_width) * (right - left)
 
 
 @dataclass(frozen=True)
@@ -117,36 +134,50 @@ def read_tab_facts(
         for box in boxes:
             masks_by_block[box.block_index].append(box.mask)
 
-        left, top, right, bottom = (float(value) for value in task.crop.box)
         width = float(image.shape[1])
-        per_measure_blocks: dict[int, list[tuple[int, object]]] = defaultdict(list)
+        # 块字典除了裁片坐标的 string/tied/glyphs，还带页面坐标的 x/xLeft/xRight，
+        # 供 TAB onset x-anchor 对账用（块中心/左右缘由 crop box 换算回页面坐标）。
+        per_measure_blocks: dict[int, list[tuple[int, object, float, float, float]]] = defaultdict(list)
         for block_index, block in enumerate(blocks):
             center = (block.left + block.right) / 2.0
+            page_x = crop_x_to_page(center, task.crop.box, width)
+            page_left = crop_x_to_page(float(block.left), task.crop.box, width)
+            page_right = crop_x_to_page(float(block.right), task.crop.box, width)
             for box in task.measures:
-                x0 = (box.x0 - left) / (right - left) * width
-                x1 = (box.x1 - left) / (right - left) * width
+                x0 = page_x_to_crop(box.x0, task.crop.box, width)
+                x1 = page_x_to_crop(box.x1, task.crop.box, width)
                 if x0 <= center < x1:
-                    per_measure_blocks[box.index].append((block_index, block))
+                    per_measure_blocks[box.index].append(
+                        (block_index, block, page_x, page_left, page_right))
                     break
 
         for measure_index, items in per_measure_blocks.items():
             read = reads_by_index.get(measure_index)
             if reads is not None and (read is None or read.unreadable or not read.beats):
                 continue
-            block_dicts = [{"string": int(block.string), "tied": bool(block.tied)} for _index, block in items]
+            block_dicts = [{"string": int(block.string), "tied": bool(block.tied)}
+                           for _index, block, _x, _left, _right in items]
             blocks_by_measure[measure_index] = [
-                {"string": int(block.string), "tied": bool(block.tied), "glyphs": int(block.glyphs)}
-                for _index, block in items
+                {
+                    "string": int(block.string),
+                    "tied": bool(block.tied),
+                    "glyphs": int(block.glyphs),
+                    "x": float(page_x),
+                    "xLeft": float(page_left),
+                    "xRight": float(page_right),
+                }
+                for _index, block, page_x, page_left, page_right in items
             ]
             glyphs_by_measure[measure_index] = [
-                [normalize(mask) for mask in masks_by_block.get(index, [])] for index, _block in items
+                [normalize(mask) for mask in masks_by_block.get(index, [])]
+                for index, _block, _x, _left, _right in items
             ]
             if read is None:
                 continue
             notes = [note for beat in read.beats for note in beat.notes]
             # 种子：模型 digit 与块字形数一致时，逐字形打弱标签（数字或 X）。
             for block_pos, note_pos in pair_blocks_to_notes(notes, block_dicts):
-                block_index, block = items[block_pos]
+                block_index, block, _page_x, _page_left, _page_right = items[block_pos]
                 text = _seed_digit(notes[note_pos])
                 masks = glyphs_by_measure[measure_index][block_pos]
                 if not text or len(text) != block.glyphs or len(masks) != block.glyphs:

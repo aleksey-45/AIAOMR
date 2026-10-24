@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.locate.tab.bars import find_bars
+from aiaomr.score.tab import read as tab_read
 from aiaomr.score.tab.read import read_tab_facts
 from aiaomr.score.verify.digit_check import check_digit_counts
 from aiaomr.score.verify.digit_check import check_glyph_labels
@@ -193,3 +195,44 @@ def test_machine_read_needs_no_model_reads() -> None:
     for measure_index in (1, 2):
         assert len(tab.labels_by_measure[measure_index]) == len(tab.blocks_by_measure[measure_index])
     assert len(tab.suspects) == tab.abstained_blocks
+
+
+def test_crop_x_conversion_helpers_are_inverse() -> None:
+    """裁片↔页面 x 换算：按 crop box 宽度缩放，两个方向互为逆运算。"""
+    crop_box = [160, 0, 1440, HEIGHT]
+    # 页面宽 1280 映射到裁片宽 2560（上采样 2 倍）。
+    assert tab_read.page_x_to_crop(160.0, crop_box, 2560) == pytest.approx(0.0)
+    assert tab_read.page_x_to_crop(800.0, crop_box, 2560) == pytest.approx(1280.0)
+    assert tab_read.crop_x_to_page(1280.0, crop_box, 2560) == pytest.approx(800.0)
+    for page_x in (160.0, 500.0, 1440.0):
+        crop_x = tab_read.page_x_to_crop(page_x, crop_box, 2560)
+        assert tab_read.crop_x_to_page(crop_x, crop_box, 2560) == pytest.approx(page_x)
+
+
+def test_tab_block_x_is_reported_in_page_coordinates() -> None:
+    """TAB 块补页面坐标 x/xLeft/xRight：用 crop box 把裁片坐标换算回页面坐标（±1 px）。"""
+    arr, system = _page_and_system()
+    row = system.tabLines[2]
+    page_center = _measure_center(system, 1)
+    paint_tab_digit(arr, row, int(page_center), "6", TAB_SPACING)
+
+    left, right = 160, 1440  # 页面坐标的裁片框（比整页窄，验证换算而不是恒等）
+    image = arr[:, left:right].copy()  # 裁片像素与页面像素 1:1
+    box = next(box for box in system.measures if box.index == 1)
+    call_id = "01s01p01"
+    task = MeasureTask(
+        system=system.id,
+        measures=[MeasureBox(index=1, x0=box.x0, x1=box.x1, width=box.x1 - box.x0)],
+        crop=Crop(path="", box=[left, 0, right, HEIGHT], kind="system",
+                  px=(right - left) * HEIGHT, deg=float(DEG), has_clef=True),
+        hints={"page": 1, "system": system.id, "hasStrip": False, "stripPx": 0},
+        callId=call_id,
+    )
+
+    tab = read_tab_facts([task], {(1, system.id): system}, {call_id: image})
+
+    block = tab.blocks_by_measure[1][0]
+    assert block["x"] == pytest.approx(page_center, abs=1.0)
+    assert block["xLeft"] < block["x"] < block["xRight"]
+    # 页面坐标里裁片框宽 = 1280 px，块的左右缘应落在页面坐标（不是裁片原点坐标）。
+    assert left <= block["xLeft"] and block["xRight"] <= right
