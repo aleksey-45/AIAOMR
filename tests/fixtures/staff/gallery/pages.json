@@ -1,0 +1,355 @@
+{
+ "schema": "aiaomr/staff-gallery-pages@1",
+ "title": "AIAOMR Staff Gallery",
+ "source": "gallery.gp（Guitar Pro 8 导出，A4 纵向 600dpi PNG）",
+ "pageset": "5 页 / 30 系统 / 88 小节",
+ "note": "小节顺序 = 页内系统顺序。find_bars 会把系统开头的谱号区和结尾的终止线各切出一个很窄的盒（宽 <100px），归档与读谱时按宽度过滤；系统内真实小节数依次为 3（最后一页 1）。",
+ "barsTotal": 88,
+ "pages": [
+  {
+   "file": "tests/fixtures/staff/gallery/export/page01.png",
+   "width": 4960,
+   "height": 7015,
+   "deg": 35.5,
+   "sha256": "0d3006392db996ed51ba71ad48990c9050a4ca6235982cbcf74b435441023dc1",
+   "systems": [
+    {
+     "system": 1,
+     "y0": 1286.0,
+     "y1": 1428.0,
+     "bars": [
+      1,
+      3
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 2,
+     "y0": 2294.0,
+     "y1": 2436.0,
+     "bars": [
+      4,
+      6
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 3,
+     "y0": 3110.0,
+     "y1": 3252.0,
+     "bars": [
+      7,
+      9
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 4,
+     "y0": 4029.0,
+     "y1": 4170.0,
+     "bars": [
+      10,
+      12
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 5,
+     "y0": 4844.0,
+     "y1": 4986.0,
+     "bars": [
+      13,
+      15
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 6,
+     "y0": 5660.0,
+     "y1": 5800.0,
+     "bars": [
+      16,
+      18
+     ],
+     "spuriousBoxes": 1
+    }
+   ]
+  },
+  {
+   "file": "tests/fixtures/staff/gallery/export/page02.png",
+   "width": 4960,
+   "height": 7015,
+   "deg": 35.5,
+   "sha256": "aad796c203a3749637d7709793a8ad49dea7e1525980994ac5f7435d6e0f4dea",
+   "systems": [
+    {
+     "system": 7,
+     "y0": 522.0,
+     "y1": 664.0,
+     "bars": [
+      19,
+      21
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 8,
+     "y0": 1336.0,
+     "y1": 1478.0,
+     "bars": [
+      22,
+      24
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 9,
+     "y0": 2240.0,
+     "y1": 2380.0,
+     "bars": [
+      25,
+      27
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 10,
+     "y0": 2942.0,
+     "y1": 3084.0,
+     "bars": [
+      28,
+      30
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 11,
+     "y0": 3742.0,
+     "y1": 3884.0,
+     "bars": [
+      31,
+      33
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 12,
+     "y0": 4446.0,
+     "y1": 4588.0,
+     "bars": [
+      34,
+      36
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 13,
+     "y0": 5246.0,
+     "y1": 5388.0,
+     "bars": [
+      37,
+      39
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 14,
+     "y0": 6036.0,
+     "y1": 6178.0,
+     "bars": [
+      40,
+      42
+     ],
+     "spuriousBoxes": 1
+    }
+   ]
+  },
+  {
+   "file": "tests/fixtures/staff/gallery/export/page03.png",
+   "width": 4960,
+   "height": 7015,
+   "deg": 35.5,
+   "sha256": "32f51f5709eaf45b3b5357c51265f3d911fb06356fed5d04403d76f016564109",
+   "systems": [
+    {
+     "system": 15,
+     "y0": 410.0,
+     "y1": 552.0,
+     "bars": [
+      43,
+      45
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 16,
+     "y0": 1110.0,
+     "y1": 1252.0,
+     "bars": [
+      46,
+      48
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 17,
+     "y0": 1810.0,
+     "y1": 1952.0,
+     "bars": [
+      49,
+      51
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 18,
+     "y0": 2594.0,
+     "y1": 2736.0,
+     "bars": [
+      52,
+      54
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 19,
+     "y0": 3306.0,
+     "y1": 3448.0,
+     "bars": [
+      55,
+      57
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 20,
+     "y0": 4126.0,
+     "y1": 4268.0,
+     "bars": [
+      58,
+      60
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 21,
+     "y0": 4838.0,
+     "y1": 4980.0,
+     "bars": [
+      61,
+      63
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 22,
+     "y0": 5650.0,
+     "y1": 5792.0,
+     "bars": [
+      64,
+      66
+     ],
+     "spuriousBoxes": 1
+    }
+   ]
+  },
+  {
+   "file": "tests/fixtures/staff/gallery/export/page04.png",
+   "width": 4960,
+   "height": 7015,
+   "deg": 35.5,
+   "sha256": "c118e24045c81ff1aece576cc2c74272366bf8ef02caeaf4f1821f3d9402cf3d",
+   "systems": [
+    {
+     "system": 23,
+     "y0": 522.0,
+     "y1": 664.0,
+     "bars": [
+      67,
+      69
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 24,
+     "y0": 1358.0,
+     "y1": 1500.0,
+     "bars": [
+      70,
+      72
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 25,
+     "y0": 2200.0,
+     "y1": 2341.0,
+     "bars": [
+      73,
+      75
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 26,
+     "y0": 3030.0,
+     "y1": 3172.0,
+     "bars": [
+      76,
+      78
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 27,
+     "y0": 4028.0,
+     "y1": 4170.0,
+     "bars": [
+      79,
+      81
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 28,
+     "y0": 4968.0,
+     "y1": 5110.0,
+     "bars": [
+      82,
+      84
+     ],
+     "spuriousBoxes": 1
+    },
+    {
+     "system": 29,
+     "y0": 5680.0,
+     "y1": 5822.0,
+     "bars": [
+      85,
+      87
+     ],
+     "spuriousBoxes": 1
+    }
+   ]
+  },
+  {
+   "file": "tests/fixtures/staff/gallery/export/page05.png",
+   "width": 4960,
+   "height": 7015,
+   "deg": 35.5,
+   "sha256": "37e402000923287228955964c3830f46dbd8624941ff98f264e232faf67a8f19",
+   "systems": [
+    {
+     "system": 30,
+     "y0": 410.0,
+     "y1": 552.0,
+     "bars": [
+      88,
+      88
+     ],
+     "spuriousBoxes": 2
+    }
+   ]
+  }
+ ]
+}
