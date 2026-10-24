@@ -546,6 +546,13 @@ def run_command(args) -> int:
             reporter.emit("verify", "verify.done", alarms=len(alarms))
             stage_end("verify", start, alarms=len(alarms))
 
+            # TAB 值以机器读为准：A8/A8b 已在上面用模型 digit 算完证据；装配前用
+            # 机器模板值覆盖 fret/digit/pitch（abstain/闷音/块数不符时保留模型值）。
+            if tab is not None:
+                from .score.tab.read import apply_machine_values
+
+                reads = apply_machine_values(reads, tab, skeleton.tuning)
+
             # ---- assemble --------------------------------------------
             start = stage_begin("assemble")
             source = Source(**{"class": args.input_class}, kind="image", files=pages,

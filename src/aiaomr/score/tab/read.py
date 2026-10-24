@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ...kernel.contracts import MeasureRead, MeasureTask, System
+from ...kernel.ir import Digit
 from ..locate.tab.digits import crop_layout, scan_blocks_in_crop
 from ..locate.tab.glyphs import BlockValue, GlyphLibrary, glyphs_of, normalize
 from ..verify.digit_check import (
@@ -50,6 +51,8 @@ class TabFacts:
     classes: dict[str, int]
     removed: int
     abstained_blocks: int
+    # 纯机器读（只用 SVG 模板，不含模型种子）的分类结果；装配前用它的值覆盖模型 fret。
+    machine_labels_by_measure: dict[int, list[BlockValue | None]] = field(default_factory=dict)
     # 机器读的可疑/失败块：模板 abstain、字形数与块不符。只有这些才需要 AI 复核。
     suspects: list[dict] = field(default_factory=list)
 
@@ -193,6 +196,22 @@ def read_tab_facts(
             labels.append(value)
         labels_by_measure[measure_index] = labels
 
+    machine_labels: dict[int, list[BlockValue | None]]
+    if reads is None:
+        machine_labels = labels_by_measure
+    else:
+        machine_library = GlyphLibrary()
+        machine_library.add_priors()
+        machine_labels = {}
+        for measure_index, block_dicts in blocks_by_measure.items():
+            machine_labels[measure_index] = [
+                machine_library.classify_block(glyphs_by_measure[measure_index][block_pos])
+                if glyphs_by_measure[measure_index][block_pos]
+                and len(glyphs_by_measure[measure_index][block_pos]) == block_dict["glyphs"]
+                else None
+                for block_pos, block_dict in enumerate(block_dicts)
+            ]
+
     if reads is None:
         facts: list[GlyphFact] = []
         counts: list[DigitCountFact] = []
@@ -209,5 +228,65 @@ def read_tab_facts(
         classes=library.counts(),
         removed=removed,
         abstained_blocks=abstained,
+        machine_labels_by_measure=machine_labels,
         suspects=suspects,
     )
+
+
+def apply_machine_values(
+    reads: list[MeasureRead],
+    tab: TabFacts,
+    tuning: list[int] | None = None,
+) -> list[MeasureRead]:
+    """装配前：用机器读的 TAB 值覆盖模型 fret/digit/pitch。
+
+    模型 digit 只保留在 A8 证据里（`tab.facts` 在覆盖前算好）；机器 abstain / 闷音 X /
+    块数与音数对不上时不动该音，仍用模型值（不猜）。`tuning` 给定时按调弦重算音高。
+    """
+    from ...measure.read import pair_blocks_to_notes
+
+    out: list[MeasureRead] = []
+    for read in reads:
+        if read.unreadable or not read.beats:
+            out.append(read)
+            continue
+        blocks = tab.blocks_by_measure.get(read.index) or []
+        labels = tab.machine_labels_by_measure.get(read.index) or []
+        notes = [note for beat in read.beats for note in beat.notes]
+        if not blocks or not labels or len(blocks) != len(notes):
+            out.append(read)
+            continue
+        block_dicts = [{"string": int(block["string"]), "tied": bool(block["tied"])} for block in blocks]
+        block_of_note: dict[int, int] = {}
+        for block_pos, note_pos in pair_blocks_to_notes(notes, block_dicts):
+            label = labels[block_pos] if block_pos < len(labels) else None
+            if label is None or label.mute or label.value is None:
+                continue
+            block_of_note[note_pos] = block_pos
+        if not block_of_note:
+            out.append(read)
+            continue
+        cursor = 0
+        beats = []
+        for beat in read.beats:
+            new_notes = []
+            for note in beat.notes:
+                block_pos = block_of_note.get(cursor)
+                cursor += 1
+                if block_pos is None:
+                    new_notes.append(note)
+                    continue
+                value = int(labels[block_pos].value)
+                pitch = note.pitch
+                if tuning and 1 <= note.string <= len(tuning):
+                    pitch = tuning[note.string - 1] + value
+                new_notes.append(
+                    note.model_copy(update={
+                        "fret": value,
+                        "pitch": pitch,
+                        "digit": Digit(value=str(value), glyphs=int(blocks[block_pos]["glyphs"]), bound=True),
+                    })
+                )
+            beats.append(beat.model_copy(update={"notes": new_notes}))
+        out.append(read.model_copy(update={"beats": beats}))
+    return out
