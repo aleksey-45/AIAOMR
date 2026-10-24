@@ -9,6 +9,8 @@ import numpy as np
 import pytest
 
 from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate.staff.dots import DotMark
+from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
@@ -251,3 +253,85 @@ def test_symbols_unknown_keeps_sum_undecided(monkeypatch) -> None:
     assert measure.sumReason == "symbols_unknown"
     assert len(measure.beats) == 2
     assert measure.beats[1].duration == "quarter"
+
+
+def test_empty_measure_abstains_with_no_symbols(monkeypatch) -> None:
+    """一盒里什么符号都没读出来：status unknown、abstain no_symbols、sumReason no_symbols。"""
+    _patch_all(monkeypatch)
+    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
+    assert measure.beats == ()
+    assert measure.status == "unknown"
+    assert measure.abstain == "no_symbols"
+    assert measure.sumMatches is False
+    assert measure.sumReason == "no_symbols"
+
+
+def test_missing_time_signature_leaves_sum_undecided(monkeypatch) -> None:
+    """没有生效拍号：符号全判出、status ok，但 sumMatches None、sumReason no_time_signature。"""
+    heads, stems = _quarter_notes([120, 220, 320, 420])
+    _patch_all(monkeypatch, heads=heads, stems=stems)
+    measure = rhythm.read_system_rhythm(_page(), _system(), [], DEG)[0]
+    assert measure.status == "ok"
+    assert measure.sumMatches is None
+    assert measure.sumReason == "no_time_signature"
+
+
+def test_unknown_rest_abstains_with_rest_unknown(monkeypatch) -> None:
+    """休止字形认不出（kind=unknown）：该拍时值 None、abstain rest_unknown（R-19/SP-11）。"""
+    rests = [RestMark(x=120.0, y=150.0, width=20.0, height=30.0, kind="unknown", hooks=None)]
+    _patch_all(monkeypatch, rests=rests)
+    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
+    assert len(measure.beats) == 1
+    assert measure.beats[0].rest is True
+    assert measure.beats[0].duration is None
+    assert measure.status == "unknown"
+    assert measure.abstain == "rest_unknown"
+    assert measure.sumMatches is None
+    assert measure.sumReason == "symbols_unknown"
+
+
+def test_unknown_flag_abstains_with_flag_unknown(monkeypatch) -> None:
+    """符尾钩数判不出：该拍时值 None、abstain flag_unknown；已判出的音符照交。"""
+    heads = [
+        NoteHead(x=120.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
+        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
+    ]
+    stems = [
+        Stem(x=126.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=0),
+        Stem(x=226.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=1),
+    ]
+    flags = [FlagMark(stem=0, hooks=None, score=0.2, bbox=(120.0, 120.0, 126.0, 150.0))]
+    _patch_all(monkeypatch, heads=heads, stems=stems, flags=flags)
+    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
+    assert measure.beats[0].duration is None
+    assert measure.beats[1].duration == "quarter"
+    assert measure.status == "partial"
+    assert measure.abstain == "flag_unknown"
+
+
+def test_dotted_rest_beat_uses_rest_anchor_dots(monkeypatch) -> None:
+    """附点四分休止：rest 锚点的 DotMark 计入该休止拍（R-18；本页 m22/m24/m26）。"""
+    rests = [RestMark(x=120.0, y=120.0, width=38.0, height=106.0,
+                      kind="squiggle", hooks=None)]
+    dots = [DotMark(anchor="rest", anchor_index=0, count=1, bbox=(160.0, 170.0, 165.0, 175.0))]
+    _patch_all(monkeypatch, rests=rests, dots=dots)
+    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
+    assert len(measure.beats) == 1
+    assert (measure.beats[0].duration, measure.beats[0].dots, measure.beats[0].rest) == (
+        "quarter", 1, True)
+
+
+def test_deg_inference_failure_abstains_with_reason(monkeypatch) -> None:
+    """谱线不足 5 条又没传 deg：不猜，逐盒 unknown + abstain no_symbols。"""
+    _patch_all(monkeypatch)
+    system = System(
+        id=1, page=0, y0=100.0, y1=112.0, staffLines=[100.0, 112.0],
+        tabY0=0.0, tabY1=0.0, tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=80.0, x1=500.0, width=420.0)],
+        headerX0=0.0, headerX1=80.0,
+    )
+    measure = rhythm.read_system_rhythm(_page(), system, _four_four(), None)[0]
+    assert measure.status == "unknown"
+    assert measure.abstain == "no_symbols"
+    assert measure.sumMatches is False
+    assert measure.sumReason == "no_symbols"

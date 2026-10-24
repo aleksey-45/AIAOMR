@@ -13,6 +13,7 @@ from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import dots as dots_module
 from aiaomr.score.locate.staff.dots import DotMark, find_dots
 from aiaomr.score.locate.staff.heads import NoteHead
+from aiaomr.score.locate.staff.rests import RestMark
 
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
@@ -100,13 +101,23 @@ def test_far_or_too_big_blob_is_not_a_dot() -> None:
 
 
 def test_one_dot_belongs_to_one_head() -> None:
-    """两个符头、一个墨点：只配给最近的符头，不重复计数。"""
+    """两个符头的右边缘都在 dx 窗口里：只配给最近的那个，不重复计数。"""
     arr = _page()
-    _dot(arr, 215, 159)
-    heads = [_head(200.0), _head(260.0)]
+    _dot(arr, 217, 159)  # 点中心 218
+    heads = [_head(200.0), _head(207.0)]  # 右边缘 206 / 213 → 距点 11.5 / 4.5 px（都在窗口内）
     marks = find_dots(arr, _system(), DEG, heads)
     assert len(marks) == 1
-    assert marks[0].anchor_index == 0
+    assert marks[0].anchor_index == 1
+
+
+def test_dot_right_of_rest_anchor_is_detected() -> None:
+    """休止字形右侧的附点：anchor="rest"，anchor_index 指向 rests 列表下标（R-18）。"""
+    arr = _page()
+    rest = RestMark(x=100.0, y=120.0, width=38.0, height=106.0, kind="squiggle", hooks=None)
+    _dot(arr, 150, 172)  # 点中心 151：距休止右边缘 138 为 13 px = 1.08 格
+    marks = find_dots(arr, _system(), DEG, [], rests=[rest])
+    assert len(marks) == 1
+    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
 
 
 def test_dot_dataclass_has_no_duration_semantics() -> None:

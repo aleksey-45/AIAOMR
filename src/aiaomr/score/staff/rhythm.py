@@ -29,7 +29,6 @@ STEM_MISSING = "stem_missing"
 FLAG_UNKNOWN = "flag_unknown"
 BEAM_FLAG_CONFLICT = "beam_flag_conflict"
 LEVELS_GT_3 = "levels_gt_3"
-DOT_UNKNOWN = "dot_unknown"
 REST_UNKNOWN = "rest_unknown"
 MULTI_REST = "multi_rest"
 NO_SYMBOLS = "no_symbols"
@@ -111,14 +110,13 @@ def _measure_of(x: float, system: System) -> int | None:
 
 @dataclass
 class _Symbols:
-    """一个系统里读到的全部几何候选（Task 6/8 共用，避免重复跑 CV）。"""
+    """一个系统里读到的几何候选（Task 6/8 共用，避免重复跑 CV）。"""
 
     heads: list[NoteHead]
     stems: list[Stem]
     beams: list[Beam]
     incidents: list[int]
     flag_hooks: dict[int, int | None]
-    dot_counts: dict[int, int]
 
 
 def _read_symbols(arr: np.ndarray, system: System, deg: float) -> _Symbols:
@@ -127,22 +125,22 @@ def _read_symbols(arr: np.ndarray, system: System, deg: float) -> _Symbols:
     beams = find_beams(arr, system, deg, stems)
     incidents = incident_counts(stems, beams)
     flags = find_flags(arr, system, deg, stems, beams)
-    dots = find_dots(arr, system, deg, heads)
     return _Symbols(
         heads=heads,
         stems=stems,
         beams=beams,
         incidents=incidents,
         flag_hooks={mark.stem: mark.hooks for mark in flags},
-        dot_counts={mark.anchor_index: mark.count for mark in dots if mark.anchor == "head"},
     )
 
 
 def _duration_of(
-    head: NoteHead, head_index: int, symbols: _Symbols, stem_index: int | None
+    head: NoteHead,
+    symbols: _Symbols,
+    stem_index: int | None,
+    dots: int,
 ) -> tuple[str | None, int, int, int, tuple[str, ...], str | None]:
     """一个符头的（时值, 附点, 横梁, 符尾, 证据, abstain 原因）。"""
-    dots = symbols.dot_counts.get(head_index, 0)
     fill_evidence = (
         "head_unknown" if head.filled is None
         else ("head_filled" if head.filled else "head_hollow")
@@ -190,6 +188,8 @@ def read_system_notes(
                     for box in system.measures]
         deg = inferred
     symbols = _read_symbols(arr, system, deg)
+    dot_marks = find_dots(arr, system, deg, symbols.heads)
+    dot_counts = {mark.anchor_index: mark.count for mark in dot_marks if mark.anchor == "head"}
     stem_of_head = {
         stem.head_index: index
         for index, stem in enumerate(symbols.stems)
@@ -203,7 +203,7 @@ def read_system_notes(
         if measure is None:
             continue
         duration, dots, beams, flags, evidence, reason = _duration_of(
-            head, head_index, symbols, stem_of_head.get(head_index)
+            head, symbols, stem_of_head.get(head_index), dot_counts.get(head_index, 0)
         )
         by_measure[measure].append((
             RhythmNote(
@@ -271,15 +271,18 @@ def read_system_rhythm(
         if inferred is None:
             return [
                 MeasureRhythm(measure=box.index, beats=(), status="unknown",
-                              abstain=None, sumMatches=None,
-                              sumReason=SUM_NO_TIME_SIGNATURE)
+                              abstain=NO_SYMBOLS, sumMatches=False,
+                              sumReason=SUM_NO_SYMBOLS)
                 for box in system.measures
             ]
         deg = inferred
     symbols = _read_symbols(arr, system, deg)
-    rests = find_rests(arr, system, deg, symbols.heads)
-    rest_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
-    dots_by_rest = {mark.anchor_index: mark.count for mark in rest_dots if mark.anchor == "rest"}
+    rests = find_rests(
+        arr, system, deg, symbols.heads, stems=symbols.stems, beams=symbols.beams
+    )
+    all_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
+    dots_by_head = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "head"}
+    dots_by_rest = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "rest"}
     stem_of_head = {
         stem.head_index: index
         for index, stem in enumerate(symbols.stems)
@@ -293,7 +296,7 @@ def read_system_rhythm(
         if measure is None:
             continue
         duration, dots, beams, flags, evidence, reason = _duration_of(
-            head, head_index, symbols, stem_of_head.get(head_index)
+            head, symbols, stem_of_head.get(head_index), dots_by_head.get(head_index, 0)
         )
         entries[measure].append((
             float(head.x),
