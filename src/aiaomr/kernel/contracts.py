@@ -15,7 +15,15 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .errors import ErrorCode
-from .ir import Beat, Judgement, KeySignature, SkeletonProvenance, Tempo, TimeSignature
+from .ir import (
+    Beat,
+    Duration,
+    Judgement,
+    KeySignature,
+    SkeletonProvenance,
+    Tempo,
+    TimeSignature,
+)
 
 __all__ = [
     "Crop",
@@ -26,6 +34,9 @@ __all__ = [
     "MeasureTask",
     "Page",
     "PageSet",
+    "RhythmReviewBeat",
+    "RhythmReviewMeasure",
+    "RhythmReviewResult",
     "Skeleton",
     "System",
 ]
@@ -123,6 +134,31 @@ class MeasureResult(_Model):
 
     callId: str
     reads: list[MeasureRead] = Field(default_factory=list)
+    usage: dict[str, Any] | None = None
+    errorCode: ErrorCode | None = None
+
+
+class RhythmReviewBeat(_Model):
+    """S-IF1（节奏复审）：一拍只有节奏，没有音高（AD-06）。"""
+
+    duration: Duration
+    dots: int = Field(default=0, ge=0, le=2)
+    rest: bool = False
+
+
+class RhythmReviewMeasure(_Model):
+    """S-IF1（节奏复审）：一个小节的逐拍节奏；`unreadable` 时 beats 为空。"""
+
+    index: int = Field(ge=1)
+    beats: list[RhythmReviewBeat] = Field(default_factory=list)
+    unreadable: bool = False
+
+
+class RhythmReviewResult(_Model):
+    """S-IF1（节奏复审）：一次复审调用的结果（形状照 `MeasureResult`）。"""
+
+    callId: str
+    reviews: list[RhythmReviewMeasure] = Field(default_factory=list)
     usage: dict[str, Any] | None = None
     errorCode: ErrorCode | None = None
 

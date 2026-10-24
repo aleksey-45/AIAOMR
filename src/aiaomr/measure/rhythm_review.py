@@ -1,0 +1,179 @@
+"""节奏复审（实验）：只看五线谱、只判节奏，几何参考节奏进后缀（AD-06..AD-08）。
+
+这一层只做"把 staff-only 裁片 + 参考节奏变成结构化节奏事实并校验形状"：
+不判断对错、不写回 `MeasureRead`、不参与正式读谱；音高字段一律拒绝（G3）。
+"""
+
+from __future__ import annotations
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+from ..kernel.config import Config
+from ..kernel.contracts import (
+    MeasureTask,
+    RhythmReviewBeat,
+    RhythmReviewMeasure,
+    RhythmReviewResult,
+)
+from ..kernel.errors import ErrorCode
+from ..kernel.ir import Duration
+from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
+from .read import max_tokens_for
+from .schema import SchemaError
+
+_PROMPT_PATH = Path(__file__).parent / "prompts" / "rhythm_review.md"
+PROMPT_VERSION = "rhythm-review-1"
+_MAX_SCHEMA_ATTEMPTS = 2
+
+
+class _Model(BaseModel):
+    # 复审 schema 必须拒绝音高字段：`extra="forbid"` 让 notes/pitch/string/fret 直接报错。
+    model_config = ConfigDict(extra="forbid")
+
+
+class ReviewBeat(_Model):
+    duration: Duration
+    dots: int = Field(default=0, ge=0, le=2)
+    rest: bool = False
+
+
+class ReviewMeasure(_Model):
+    index: int = Field(ge=1)
+    beats: list[ReviewBeat] = Field(default_factory=list)
+    unreadable: bool = False
+
+
+class ReviewResponse(_Model):
+    measures: list[ReviewMeasure]
+
+
+def load_review_prompt(version: str = PROMPT_VERSION) -> str:
+    """读稳定前缀（逐字节不变，为了命中缓存，V-11）。"""
+    return _PROMPT_PATH.read_text(encoding="utf-8").replace("{{promptVersion}}", version)
+
+
+def validate_review(raw: str) -> ReviewResponse:
+    """严格解析复审输出；失败抛 `SchemaError`（消息截断，可直接回给模型）。"""
+    if not raw or not raw.strip():
+        raise SchemaError("模型返回为空")
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise SchemaError(f"JSON 无法解析：{exc.msg} at {exc.pos}") from exc
+    try:
+        return ReviewResponse.model_validate(data)
+    except ValidationError as exc:
+        first = exc.errors()[0]
+        location = ".".join(str(part) for part in first.get("loc", ()))
+        raise SchemaError(f"结构不符：{location}: {first.get('msg', '')}"[:500]) from exc
+
+
+def build_review_suffix(hints: dict) -> str:
+    """可变后缀：小节号、拍号、几何参考节奏（或"机器读不出"）。"""
+    measures = str(hints.get("measures") or "")
+    signature = str(hints.get("timeSignature") or "4/4")
+    reference = hints.get("rhythmReference")
+    lines = [f"请复核第 {measures} 小节的节奏。", f"- 拍号：{signature}"]
+    if reference:
+        lines.append(
+            f"- 机器参考节奏（r=休止，.=附点；以图为准，参考可能有错）：{reference}"
+        )
+    else:
+        lines.append("- 机器读不出本小节的参考节奏；请独立按五线谱判断。")
+    lines.append("- 只输出节奏：不要输出音高/弦号/品数/notes；判不出整小节写 unreadable=true。")
+    return "\n".join(lines)
+
+
+def _convert(parsed: ReviewResponse, task: MeasureTask) -> list[RhythmReviewMeasure]:
+    expected = [box.index for box in task.measures]
+    got = [measure.index for measure in parsed.measures]
+    if got != expected:
+        raise SchemaError(f"小节号不匹配：请求 {expected}，返回 {got}")
+    reviews: list[RhythmReviewMeasure] = []
+    for measure in parsed.measures:
+        if measure.unreadable:
+            reviews.append(RhythmReviewMeasure(index=measure.index, beats=[],
+                                               unreadable=True))
+            continue
+        reviews.append(RhythmReviewMeasure(
+            index=measure.index,
+            beats=[RhythmReviewBeat(duration=beat.duration, dots=beat.dots, rest=beat.rest)
+                   for beat in measure.beats],
+            unreadable=False,
+        ))
+    return reviews
+
+
+def _review_one(
+    task: MeasureTask, provider: VisionProvider, cfg: Config
+) -> RhythmReviewResult:
+    if not task.crop.has_clef:
+        raise ValueError(f"裁片不含谱号区，禁止送出（RD-04/AD-06）：{task.callId}")
+    image_path = Path(task.crop.path)
+    if not image_path.exists():
+        raise ValueError(f"裁片文件不存在：{image_path}")
+    image = ImageInput(image_path.read_bytes(), "image/png")
+    hints = task.hints or {}
+    suffix = build_review_suffix(hints)
+    attempts = 0
+    last_error: SchemaError | None = None
+    while attempts < _MAX_SCHEMA_ATTEMPTS:
+        attempts += 1
+        request = VisionRequest(
+            call_id=task.callId,
+            prompt_prefix=load_review_prompt(),
+            prompt_suffix=suffix,
+            images=(image,),
+            max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
+            thinking=bool(cfg.provider.thinking),
+        )
+        try:
+            response = provider.read(request)
+        except ProviderError as exc:
+            return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
+                                      errorCode=exc.code)
+        try:
+            parsed = validate_review(response.content)
+            reviews = _convert(parsed, task)
+        except SchemaError as exc:
+            last_error = exc
+            suffix = build_review_suffix(hints) + \
+                " The previous reply failed validation: " + str(exc)[:500]
+            continue
+        return RhythmReviewResult(callId=task.callId, reviews=reviews,
+                                  usage=response.usage, errorCode=None)
+    del last_error  # 具体原因已随修复重问发回模型；这里只报统一错误码
+    return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
+                              errorCode=ErrorCode.E_VLM_SCHEMA)
+
+
+def review_systems(
+    tasks: list[MeasureTask],
+    provider: VisionProvider,
+    cfg: Config,
+    emit=None,
+) -> list[RhythmReviewResult]:
+    """按裁片复审节奏；每个任务一次调用（裁片已经保证 ≤8 小节、≤1.6 MP）。"""
+    if not tasks:
+        return []
+    workers = max(1, min(cfg.provider.max_concurrency, len(tasks)))
+
+    def run(task: MeasureTask) -> RhythmReviewResult:
+        if emit is not None:
+            emit("rhythm_review", "review.call.started", callId=task.callId,
+                 system=task.system)
+        result = _review_one(task, provider, cfg)
+        if emit is not None:
+            emit("rhythm_review", "review.call.finished", callId=task.callId,
+                 system=task.system, errorCode=result.errorCode.value
+                 if result.errorCode else None)
+        return result
+
+    if workers == 1:
+        return [run(task) for task in tasks]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(run, tasks))
