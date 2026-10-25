@@ -40,6 +40,11 @@ _GRID_TOL_HALF = 0.25
 _NCC_MIN = 0.70
 # x 方向去重间距 0.8 格（§5.2）。
 _NMS_DX_DEG = 0.8
+# 窄窗二次扫描（R-20 缺口补扫）的 (x,y) 双条件去重：全局 x-NMS 会把同 x 上下叠置的
+# 符头（和弦/八度）当成重复吃掉；窄窗内必须 |Δx| 与 |Δy| 都 ≤0.4 格才算同一位置。
+# 只用于 `find_noteheads_in_window(stack_aware=True)`，基础带口径不动。
+_ONSET_STACK_DX_DEG = 0.4
+_ONSET_STACK_DY_DEG = 0.4
 # 加线感知动态带（R-12）：每根加线只取 x 向 ±1.0 格、候选中心 y 向 ±0.8 格的局部条带
 # 二次扫描（§5.2 待登记；条带的 ROI 另外加上模板半高，保证模板放得下）。
 _LEDGER_SCAN_PAD_X_DEG = 1.0
@@ -383,11 +388,14 @@ def _accept_candidates(
     bands: Sequence[_Band],
     bottom: float,
     deg: float,
+    stack_aware: bool = False,
 ) -> list[_Accepted]:
-    """候选 → 形状校验 → 线/间网格 → x 方向去重，返回通过全部闸门的位置。
+    """候选 → 形状校验 → 线/间网格 → 去重，返回通过全部闸门的位置。
 
     同一批候选（基础带自己，或全部加线条带一起）走同一套 NMS 口径（0.8 格 x 去重）；
     基础带与加线条带是两批、分别过闸，之后按 (x, y) 合并。
+    `stack_aware=True` 时只用于窄窗二次扫描：去重改 (x,y) 双条件，同 x 上下叠置
+    （和弦/八度）不会被 x-NMS 吃掉。全局 `find_noteheads` 不传这个开关。
     """
     accepted: list[_Accepted] = []
     for candidate in sorted(candidates, key=lambda item: -item.score):
@@ -400,7 +408,14 @@ def _accept_candidates(
             continue
         duplicate = None
         for entry in accepted:
-            if abs(entry.x - candidate.x) <= _NMS_DX_DEG * deg:
+            if stack_aware:
+                if (
+                    abs(entry.x - candidate.x) <= _ONSET_STACK_DX_DEG * deg
+                    and abs(entry.y - candidate.y) <= _ONSET_STACK_DY_DEG * deg
+                ):
+                    duplicate = entry
+                    break
+            elif abs(entry.x - candidate.x) <= _NMS_DX_DEG * deg:
                 duplicate = entry
                 break
         if duplicate is not None:
@@ -528,6 +543,54 @@ def _measure_head(
     return head_width, head_height
 
 
+def _heads_from_accepted(
+    accepted: Sequence[_Accepted],
+    bands: Sequence[_Band],
+    deg: float,
+    exclude: Sequence[tuple[float, float, float, float]] = (),
+) -> list[NoteHead]:
+    """通过闸门的候选 → `NoteHead`（量外接框、判实心/空心、rest-first 排除），按 x 升序。"""
+    heads: list[NoteHead] = []
+    for entry in accepted:
+        if exclude and any(
+            left <= entry.x <= right and top <= entry.y <= bottom
+            for left, top, right, bottom in exclude
+        ):
+            # rest-first：非 unknown 休止区域已占用，不再从这里出符头。
+            continue
+        band = bands[entry.band]
+        # 用两类模板分先判"空心倾向"，决定量外接框时的最大宽度与验收带：空心排版字形
+        # 比实心宽（whole 实测 1.66–1.72 格），实心验收带保持原样，不因放宽误检实心。
+        hollow_like = entry.hollow_score > entry.filled_score
+        max_width_deg = _HOLLOW_MAX_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
+        accept_width_deg = _HOLLOW_ACCEPT_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
+        head_width, head_height = _measure_head(
+            band.dark, entry.x - band.x0, entry.y - band.y0, deg, max_width_deg
+        )
+        if not (
+            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= accept_width_deg * deg
+            and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
+        ):
+            continue
+        best = max(entry.filled_score, entry.hollow_score)
+        if abs(entry.filled_score - entry.hollow_score) < _HEAD_FILL_MARGIN * best:
+            filled: bool | None = None
+        else:
+            filled = entry.filled_score > entry.hollow_score
+        heads.append(
+            NoteHead(
+                x=entry.x,
+                y=entry.y,
+                width=head_width,
+                height=head_height,
+                filled=filled,
+                score=float(best),
+            )
+        )
+    heads.sort(key=lambda head: head.x)
+    return heads
+
+
 def find_noteheads(
     arr: np.ndarray,
     system: System,
@@ -591,42 +654,57 @@ def find_noteheads(
                 accepted, _accept_candidates(ledger_candidates, bands, bottom, deg), deg
             )
 
-    heads: list[NoteHead] = []
-    for entry in accepted:
-        if exclude and any(
-            left <= entry.x <= right and top <= entry.y <= bottom
-            for left, top, right, bottom in exclude
-        ):
-            # rest-first：非 unknown 休止区域已占用，不再从这里出符头。
-            continue
-        band = bands[entry.band]
-        # 用两类模板分先判"空心倾向"，决定量外接框时的最大宽度与验收带：空心排版字形
-        # 比实心宽（whole 实测 1.66–1.72 格），实心验收带保持原样，不因放宽误检实心。
-        hollow_like = entry.hollow_score > entry.filled_score
-        max_width_deg = _HOLLOW_MAX_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
-        accept_width_deg = _HOLLOW_ACCEPT_WIDTH_DEG if hollow_like else _HEAD_MAX_WIDTH_DEG
-        head_width, head_height = _measure_head(
-            band.dark, entry.x - band.x0, entry.y - band.y0, deg, max_width_deg
-        )
-        if not (
-            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= accept_width_deg * deg
-            and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
-        ):
-            continue
-        best = max(entry.filled_score, entry.hollow_score)
-        if abs(entry.filled_score - entry.hollow_score) < _HEAD_FILL_MARGIN * best:
-            filled: bool | None = None
-        else:
-            filled = entry.filled_score > entry.hollow_score
-        heads.append(
-            NoteHead(
-                x=entry.x,
-                y=entry.y,
-                width=head_width,
-                height=head_height,
-                filled=filled,
-                score=float(best),
-            )
-        )
-    heads.sort(key=lambda head: head.x)
-    return heads
+    return _heads_from_accepted(accepted, bands, deg, exclude)
+
+
+def find_noteheads_in_window(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    x0: float,
+    x1: float,
+    y0: float,
+    y1: float,
+    exclude: Sequence[tuple[float, float, float, float]] = (),
+    stack_aware: bool = True,
+) -> list[NoteHead]:
+    """在给定窗口里二次扫描符头候选（R-20 缺口窄窗补扫），按 x 升序返回。
+
+    `x0..x1`/`y0..y1` 是**候选中心**允许的页面坐标窗口；ROI 会按最大模板半宽/半高外扩，
+    保证模板完整放得进 ROI——但候选中心落在窗口外的一律丢弃，不把窗口外内容扫进来。
+    `stack_aware=True` 时去重改 (x,y) 双条件（同 x 上下叠置的和弦/八度不会被 x-NMS 吃掉）；
+    `False` 时沿用全局 0.8 格 x 口径。`exclude` 与 `find_noteheads` 同义（rest-first 屏蔽）。
+    只返回候选，不写回 `system`；模板/形状/线间网格/实心空心判定与基础带完全相同。
+    """
+    staff_lines = [float(line) for line in system.staffLines]
+    if not system.measures or deg <= 0 or len(staff_lines) < 2:
+        return []
+    height, width = arr.shape
+    templates = _templates(deg)
+    max_template_w = max(template.shape[1] for _filled, template, _floor in templates)
+    max_template_h = max(template.shape[0] for _filled, template, _floor in templates)
+    wx0, wx1 = sorted((float(x0), float(x1)))
+    wy0, wy1 = sorted((float(y0), float(y1)))
+    left = max(0, int(np.floor(wx0)) - max_template_w // 2 - 1)
+    right = min(width, int(np.ceil(wx1)) + max_template_w // 2 + 2)
+    top = max(0, int(np.floor(wy0)) - max_template_h // 2 - 1)
+    bottom_roi = min(height, int(np.ceil(wy1)) + max_template_h // 2 + 2)
+    if right <= left or bottom_roi <= top:
+        return []
+    cut = adaptive_cut(arr)
+    band = _Band(
+        x0=left,
+        y0=top,
+        ink=_ink(arr[top:bottom_roi, left:right]),
+        dark=arr[top:bottom_roi, left:right] < cut,
+    )
+    window = max(1, int(round(_HEAD_PEAK_WIN_DEG * deg)))
+    accepted = _accept_candidates(
+        _scan_band(band, templates, window, 0), [band], staff_lines[-1], deg,
+        stack_aware=stack_aware,
+    )
+    inside = [
+        entry for entry in accepted
+        if wx0 <= entry.x <= wx1 and wy0 <= entry.y <= wy1
+    ]
+    return _heads_from_accepted(inside, [band], deg, exclude)

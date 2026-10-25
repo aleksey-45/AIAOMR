@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -29,6 +30,7 @@ from ..locate.staff.accidentals import (
 )
 from ..locate.staff.heads import NoteHead, find_noteheads
 from ..locate.staff.rests import exclusion_boxes, find_rests
+from ..verify.onset_anchor import TabOnset, recover_missing_heads
 from .pitch import (
     key_alterations,
     letter_octave_of_step,
@@ -150,6 +152,7 @@ def read_system(
     key_signatures: list[KeySignature],
     clef_transpose: int,
     deg: float | None = None,
+    onsets: Sequence[TabOnset] | None = None,
 ) -> list[MeasurePitchSet]:
     """把五线谱带上的符头读成逐小节的发声音高候选（SP-01..SP-05）。
 
@@ -157,6 +160,10 @@ def read_system(
     每个 `MeasureBox` 都交一条 `MeasurePitchSet`（空小节也交），方便逐盒对账。
     休止候选先于符头生成（rest-first）：bar/rect 类高置信休止框从符头搜索里屏蔽，保证
     音高层与节奏层（`rhythm.py::_read_symbols`）的符头一致。
+
+    `onsets` 是 TAB onset x 锚点（R-20，可选）：非空时先用 `recover_missing_heads` 对
+    对账缺口做窄 x 窗口二次扫描，把补回的符头并进 `heads` 再走逐音流程；默认 `None`
+    时不进入该路径，行为与不传时逐字节一致（现有测试签名兼容）。
     """
     if deg is None:
         inferred = _infer_deg(system)
@@ -165,7 +172,12 @@ def read_system(
         deg = inferred
 
     rests = find_rests(arr, system, deg)
-    heads = find_noteheads(arr, system, deg, exclude=exclusion_boxes(rests))
+    exclude_boxes = exclusion_boxes(rests)
+    heads = find_noteheads(arr, system, deg, exclude=exclude_boxes)
+    if onsets:
+        heads = recover_missing_heads(
+            arr, system, deg, onsets, heads, exclude=exclude_boxes
+        ).heads
     marks = find_accidentals_for_heads(arr, system, deg, heads)
     marks_by_head = _assign_marks_to_heads(heads, marks, deg)
     staff_lines = [float(line) for line in system.staffLines]

@@ -362,6 +362,51 @@ def test_rest_first_masks_confident_rest_boxes_from_head_search(
     ]
 
 
+def test_onsets_enable_anchor_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """传 onsets 时用 recover_missing_heads 合并补回的符头；补回的头照常进入音高流程。"""
+    from aiaomr.score.verify.onset_anchor import Recovery, TabOnset
+
+    base_head = _head(150.0, 180.0)        # step 0 → 31
+    recovered_head = _head(150.0, 140.0)   # step 4 → 38
+    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: [])
+    _patch_heads(monkeypatch, [base_head])
+    _patch_marks(monkeypatch, [])
+    captured: dict = {}
+
+    def fake_recover(arr, system, deg, onsets, heads, exclude=()):  # noqa: ANN001
+        captured["onsets"] = list(onsets)
+        captured["heads"] = list(heads)
+        captured["exclude"] = exclude
+        return Recovery(
+            heads=[base_head, recovered_head],
+            recovered=[recovered_head],
+            still_missing=(),
+            offset=0.0,
+        )
+
+    monkeypatch.setattr(read, "recover_missing_heads", fake_recover)
+    onsets = [TabOnset(measure=1, x=150.0, strings=(2,), tied=(False,))]
+
+    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12, onsets=onsets)
+
+    assert captured["onsets"] == onsets
+    assert captured["heads"] == [base_head]
+    assert result[0].pitches == (31, 38)
+
+
+def test_without_onsets_recovery_is_not_called(monkeypatch: pytest.MonkeyPatch) -> None:
+    """默认 onsets=None：不进入 anchor 补扫路径，行为与现状一致。"""
+    called: list[int] = []
+    monkeypatch.setattr(read, "recover_missing_heads", lambda *args, **kwargs: called.append(1))
+    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: [])
+    _patch_heads(monkeypatch, [_head(150.0, 180.0)])
+    _patch_marks(monkeypatch, [])
+
+    read_system(_page(), _system(), _keys((1, "CMajor")), -12)
+
+    assert called == []
+
+
 def test_synthetic_page_full_chain() -> None:
     """合成图整条链：模板扫描出的符头 → 线/间 → 音高（实心/空心、在线/在间都要对）。"""
     arr = _page()

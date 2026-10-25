@@ -6,8 +6,11 @@ TAB 数字是权威 onset x：这里只产出证据（缺口清单 / unanchored 
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
+from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.verify import onset_anchor
 from aiaomr.score.verify.onset_anchor import (
     Reconciliation,
@@ -16,9 +19,12 @@ from aiaomr.score.verify.onset_anchor import (
     calibration_samples,
     onsets_of_blocks,
     reconcile,
+    recover_missing_heads,
 )
+from tests.fixtures.pages import draw_notehead
 
 DEG = 20.0
+LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
 
 
 def _block(x: float, string: int, tied: bool = False) -> dict:
@@ -150,6 +156,113 @@ def test_onsets_of_empty_blocks_is_empty() -> None:
     assert onsets_of_blocks({1: []}, DEG) == []
 
 
+# ---- R-20 缺口窄窗二次扫描（task-7）------------------------------------------
+
+
+def _staff_page(width: int = 520, height: int = 300) -> np.ndarray:
+    """白底 + 五条谱线（页面坐标系）；不画 TAB 带。"""
+    arr = np.full((height, width), 255, dtype=np.uint8)
+    for line in LINES:
+        arr[int(round(line)), :] = 0
+    return arr
+
+
+def _staff_system() -> System:
+    return System(
+        id=1,
+        page=0,
+        y0=LINES[0],
+        y1=LINES[-1],
+        staffLines=list(LINES),
+        tabY0=0.0,
+        tabY1=0.0,
+        tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=80.0, x1=500.0, width=420.0)],
+        headerX0=0.0,
+        headerX1=80.0,
+    )
+
+
+def _existing_head(x: float, y: float) -> NoteHead:
+    return NoteHead(x=x, y=y, width=1.2 * DEG, height=0.95 * DEG, filled=True, score=0.9)
+
+
+def test_recover_missing_heads_finds_ledger_head() -> None:
+    """缺口 onset 对应位置（基础带外的加线区）画一个实心符头 → 补回 1 个。"""
+    arr = _staff_page()
+    x = 260.0
+    y = LINES[0] - 3.0 * DEG  # 顶线上方 3 格：基础带外，但在窄窗 y 范围内且在网格上
+    draw_notehead(arr, x, y, DEG, filled=True)
+
+    recovery = recover_missing_heads(arr, _staff_system(), DEG, [_onset(x)], [])
+
+    assert len(recovery.recovered) == 1, [(h.x, h.y) for h in recovery.recovered]
+    head = recovery.recovered[0]
+    assert abs(head.x - x) <= 1.5 and abs(head.y - y) <= 1.5
+    assert head.filled is True
+    assert recovery.still_missing == ()
+    assert len(recovery.heads) == 1
+
+
+def test_recover_missing_heads_finds_stacked_pair() -> None:
+    """同 x 上下叠置两个符头（期望 2 弦）→ 窄窗 (x,y) 去重补回 2 个。"""
+    arr = _staff_page()
+    x = 260.0
+    ys = (LINES[0] - 3.0 * DEG, LINES[0] - 1.5 * DEG)  # 40 / 70 px：都在线/间网格上
+    for y in ys:
+        draw_notehead(arr, x, y, DEG, filled=True)
+
+    recovery = recover_missing_heads(arr, _staff_system(), DEG, [_onset(x, (1, 2))], [])
+
+    assert len(recovery.recovered) == 2, [(h.x, h.y) for h in recovery.recovered]
+    assert sorted(round(h.y) for h in recovery.recovered) == sorted(round(y) for y in ys)
+    assert recovery.still_missing == ()
+
+
+def test_recover_missing_heads_keeps_still_missing_when_nothing_drawn() -> None:
+    """缺口处什么都没画 → 不返回新头，still_missing 保留证据（不许按 anchor 造音符）。"""
+    arr = _staff_page()
+    onset = _onset(260.0)
+
+    recovery = recover_missing_heads(arr, _staff_system(), DEG, [onset], [])
+
+    assert recovery.recovered == []
+    assert len(recovery.still_missing) == 1
+    gap = recovery.still_missing[0]
+    assert gap.onset == onset
+    assert (gap.expected, gap.found) == (1, 0)
+
+
+def test_recover_missing_heads_respects_rest_exclude() -> None:
+    """rest-first 的 exclude 盒内的候选不许补回来（与基础带同一口径）。"""
+    arr = _staff_page()
+    x, y = 260.0, LINES[0] - 3.0 * DEG
+    draw_notehead(arr, x, y, DEG, filled=True)
+    exclude = [(x - 2.0 * DEG, y - 2.0 * DEG, x + 2.0 * DEG, y + 2.0 * DEG)]
+
+    recovery = recover_missing_heads(
+        arr, _staff_system(), DEG, [_onset(x)], [], exclude=exclude)
+
+    assert recovery.recovered == []
+    assert len(recovery.still_missing) == 1
+
+
+def test_recover_missing_heads_merges_existing_heads() -> None:
+    """补回的头与已检出符头按 x 升序合并；已检出符头原样保留。"""
+    arr = _staff_page()
+    x, y = 260.0, LINES[0] - 3.0 * DEG
+    draw_notehead(arr, x, y, DEG, filled=True)
+    existing = _existing_head(120.0, 180.0)
+
+    recovery = recover_missing_heads(arr, _staff_system(), DEG, [_onset(x)], [existing])
+
+    assert len(recovery.recovered) == 1
+    assert len(recovery.heads) == 2
+    assert recovery.heads[0] is existing
+    assert [head.x for head in recovery.heads] == sorted(head.x for head in recovery.heads)
+    assert recovery.still_missing == ()
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -157,6 +270,9 @@ def test_onsets_of_empty_blocks_is_empty() -> None:
         ("_ONSET_CALIB_DX_DEG", 1.5),
         ("_ONSET_CALIB_MIN_SAMPLES", 3),
         ("_ONSET_MATCH_DX_DEG", 0.9),
+        ("_ONSET_SCAN_PAD_X_DEG", 0.6),
+        ("_ONSET_SCAN_PAD_Y_DEG", 8.5),
+        ("_DEDUP_EPS_DEG", 0.05),
     ],
 )
 def test_onset_constants_are_locked(name: str, value: object) -> None:

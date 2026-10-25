@@ -336,6 +336,42 @@ def test_hollow_head_cut_by_ledger_line_is_detected() -> None:
     assert head.filled is False
 
 
+def test_window_scan_splits_stacked_heads_at_same_x() -> None:
+    """窄窗扫描的 (x,y) 双条件去重：同 x 上下叠置（相距 1 格）出 2 个；全局 x-NMS 只出 1 个。"""
+    arr = _page()
+    x = 300.0
+    y_low, y_high = 180.0, 160.0  # 相邻两条线上的同 x 叠置（相距 1 格）
+    draw_notehead(arr, x, y_low, DEG, filled=True)
+    draw_notehead(arr, x, y_high, DEG, filled=True)
+
+    assert len(find_noteheads(arr, _system(), DEG)) == 1
+
+    window = dict(x0=x - 0.8 * DEG, x1=x + 0.8 * DEG, y0=y_high - 1.0 * DEG, y1=y_low + 1.0 * DEG)
+    stacked = heads.find_noteheads_in_window(arr, _system(), DEG, **window)
+    assert len(stacked) == 2, [(head.x, head.y) for head in stacked]
+    assert [head.x for head in stacked] == sorted(head.x for head in stacked)
+
+    legacy = heads.find_noteheads_in_window(
+        arr, _system(), DEG, stack_aware=False, **window)
+    assert len(legacy) == 1, [(head.x, head.y) for head in legacy]
+
+
+def test_window_scan_ignores_content_outside_window() -> None:
+    """窗口外的符头不许扫进来：ROI 只为让模板放得下而外扩，候选中心必须落在窗口内。"""
+    arr = _page()
+    draw_notehead(arr, 300.0, 180.0, DEG, filled=True)  # 窗口内
+    draw_notehead(arr, 250.0, 180.0, DEG, filled=True)  # 窗口外（x 差 2.5 格）
+
+    found = heads.find_noteheads_in_window(
+        arr, _system(), DEG,
+        x0=300.0 - 0.6 * DEG, x1=300.0 + 0.6 * DEG,
+        y0=180.0 - 2.0 * DEG, y1=180.0 + 2.0 * DEG,
+    )
+
+    assert len(found) == 1, [(head.x, head.y) for head in found]
+    assert abs(found[0].x - 300.0) <= 1.5
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -343,6 +379,8 @@ def test_hollow_head_cut_by_ledger_line_is_detected() -> None:
         ("_GRID_TOL_HALF", 0.25),
         ("_NCC_MIN", 0.70),
         ("_NMS_DX_DEG", 0.8),
+        ("_ONSET_STACK_DX_DEG", 0.4),
+        ("_ONSET_STACK_DY_DEG", 0.4),
         ("_LEDGER_SCAN_PAD_X_DEG", 1.0),
         ("_LEDGER_SCAN_PAD_Y_DEG", 0.8),
         ("_DEDUP_EPS_DEG", 0.05),
