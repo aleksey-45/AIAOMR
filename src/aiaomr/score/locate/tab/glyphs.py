@@ -45,9 +45,10 @@ _GLYPH_MAX_WIDTH_DEG = 0.90
 _GLYPH_MIN_HEIGHT_DEG = 0.45
 _GLYPH_MAX_HEIGHT_DEG = 1.05
 _GLYPH_MIN_AREA_DEG2 = 0.025
-# 已知 TAB 线行：抹掉线行 ±2px，再用竖直闭运算把被线切断的数字接回来。
-_LINE_ROW_PAD = 2
-_VERTICAL_CLOSE_KERNEL = (1, 9)
+# 已知 TAB 线行：只擦"纵向行程 < 3×线厚"的线行像素（含线行上下各 1 行抗锯齿边），
+# 数字自己的竖笔画（行程 ≥3×线厚）保留，所以不需要竖直闭运算把数字接回来（R-14 修订）。
+# 线厚由 `_line_thickness` 在整张裁片上实测。
+_LINE_KEEP_RUN_RATIO = 3.0
 
 DIGIT_LABELS = "0123456789"
 # 闷音/哑音字形：和数字同一条分类链（入库/投票/abstain/A8 都按标签），只是下游不当品数（R-14）。
@@ -82,6 +83,75 @@ def _components(region: np.ndarray):
     return count, labels, stats
 
 
+def _line_thickness(ink: np.ndarray, line_rows: list[float]) -> float:
+    """整页实测 TAB 线厚：已知线行上暗列的**纵向连续行程**的 20 分位（像素）。
+
+    线行只给"大概第几行"；每一列的行程长度里，纯线墨迹的列 = 线厚，数字/符干穿过的列
+    会明显更长，所以 20 分位就是线厚本身（gallery≈2、NIGHT DANCER≈1）。
+    必须整页估：块内只有数字墨迹时，列行程全是数字高度，会把线厚估成 20 px+。
+    找不到任何线墨时退化为 1.0（此时也没有线可擦，不影响结果）。
+    """
+    height, width = ink.shape
+    runs: list[int] = []
+    for row in line_rows:
+        line_row = int(round(row))
+        if not (0 <= line_row < height):
+            continue
+        for column in np.flatnonzero(ink[line_row]):
+            column = int(column)
+            start = line_row
+            while start - 1 >= 0 and ink[start - 1, column]:
+                start -= 1
+            end = line_row
+            while end + 1 < height and ink[end + 1, column]:
+                end += 1
+            runs.append(end - start + 1)
+    if not runs:
+        return 1.0
+    return max(1.0, float(np.percentile(runs, 20)))
+
+
+def _vertical_run_lengths(region: np.ndarray) -> np.ndarray:
+    """逐像素的纵向连续墨迹行程长度（同一列同一行程里的像素共享长度）。"""
+    run_lengths = np.zeros(region.shape, dtype=np.int32)
+    for column in range(region.shape[1]):
+        column_mask = region[:, column]
+        rows = np.flatnonzero(column_mask)
+        if rows.size == 0:
+            continue
+        breaks = np.flatnonzero(np.diff(rows) != 1)
+        starts = np.concatenate(([0], breaks + 1))
+        ends = np.concatenate((breaks, [rows.size - 1]))
+        for start_index, end_index in zip(starts, ends):
+            first = int(rows[start_index])
+            last = int(rows[end_index])
+            run_lengths[first : last + 1, column] = last - first + 1
+    return run_lengths
+
+
+def _erase_line_rows(
+    region: np.ndarray,
+    line_rows: list[float],
+    top: int,
+    thickness: float,
+) -> None:
+    """局部投票擦线：只擦线行（±1 行走廊）上纵向行程 < `_LINE_KEEP_RUN_RATIO`×线厚的像素。
+
+    数字与弦线粘连时，数字的竖笔画行程远大于线厚 → 保留；纯线墨迹 → 擦掉。
+    不做任何形态学闭运算（闭运算会在数字内部合成墨迹，污染自举字形库）。
+    """
+    keep_limit = _LINE_KEEP_RUN_RATIO * thickness
+    run_lengths = _vertical_run_lengths(region)
+    for row in line_rows:
+        offset = int(round(row)) - top
+        for delta in (-1, 0, 1):
+            region_row = offset + delta
+            if not (0 <= region_row < region.shape[0]):
+                continue
+            erase = region[region_row].astype(bool) & (run_lengths[region_row] < keep_limit)
+            region[region_row][erase] = 0
+
+
 def glyphs_of(
     image: np.ndarray,
     blocks: list[DigitBlock],
@@ -90,12 +160,14 @@ def glyphs_of(
 ) -> list[GlyphBox]:
     """把每个数字块切成 1–2 个字形。
 
-    `spacing`：TAB 弦距（裁片像素）。`line_rows`：该裁片里 TAB 弦线的行坐标（裁片像素），
-    用来抹掉穿线的行——有些刻印的数字和线是粘在一起的，不抹线就切不干净。
+    `spacing`：TAB 弦距（裁片像素）。`line_rows`：该裁片里 TAB 弦线的行坐标（裁片像素）。
+    除线方式：整张裁片实测线厚后，只擦"线行 ±1 行走廊里纵向行程 < 3×线厚"的像素——
+    数字与线粘连时竖笔画保留，纯线擦掉；不做竖直闭运算（不合成新墨迹）。
     """
     if spacing <= 1.0:
         return []
     ink = ink_mask(image)
+    thickness = _line_thickness(ink, line_rows)
     min_width = _GLYPH_MIN_WIDTH_DEG * spacing
     max_width = _GLYPH_MAX_WIDTH_DEG * spacing
     min_height = _GLYPH_MIN_HEIGHT_DEG * spacing
@@ -107,23 +179,10 @@ def glyphs_of(
         bottom = min(image.shape[0], block.bottom + 1)
         left = max(0, block.left)
         right = min(image.shape[1], block.right + 1)
-        region = ink[top:bottom, left:right].astype(np.uint8)
+        region = ink[top:bottom, left:right].astype(np.uint8).copy()
         if region.size == 0:
             continue
-        touched_line = False
-        for row in line_rows:
-            offset = int(round(row)) - top
-            if -_LINE_ROW_PAD <= offset <= region.shape[0] + _LINE_ROW_PAD:
-                low = max(0, offset - _LINE_ROW_PAD)
-                high = min(region.shape[0], offset + _LINE_ROW_PAD + 1)
-                if high > low:
-                    region[low:high, :] = 0
-                    touched_line = True
-        if touched_line:
-            region = cv2.morphologyEx(
-                region, cv2.MORPH_CLOSE,
-                cv2.getStructuringElement(cv2.MORPH_RECT, _VERTICAL_CLOSE_KERNEL),
-            )
+        _erase_line_rows(region, line_rows, top, thickness)
         count, labels, stats = _components(region)
         pieces: list[tuple[int, int, int, int, int, np.ndarray]] = []
         for index in range(1, count):

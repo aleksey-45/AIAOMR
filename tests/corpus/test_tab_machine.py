@@ -104,11 +104,13 @@ def test_machine_tab_reads_nd_without_model(nd_machine) -> None:
 
     compared, exact, mismatch, _empty = _compare(tool, run, tab, _truth_order(TRUTH))
 
-    assert compared == 73
-    assert exact == 73  # 机器读（模板 + 几何弦号）全对
+    # task-18 投票擦线：多恢复 2 个块（机器读覆盖 73 → 75），机器读仍然全对；
+    # suspects 从 2 降到 0，这里锁 0（更强，不是放宽）。
+    assert compared == 75
+    assert exact == 75  # 机器读（模板 + 几何弦号）全对
     assert mismatch == 0
     assert tab.facts == [] and tab.counts == []  # 没有模型读数，就没有 A8/A8b 事实
-    assert len(tab.suspects) <= 2  # 只有极少数块要模型复核
+    assert len(tab.suspects) == 0  # 所有块都被机器读判出，不再需要模型复核
 
 
 def test_machine_tab_reads_liuzhao_without_model(liuzhao_machine) -> None:
@@ -197,7 +199,8 @@ def test_reread_only_suspects_and_fixes_them(nd_machine) -> None:
                        digit_counts=tab_reads.counts)
 
     candidates = candidate_measures(run["reads"], tab_reads, alarms)
-    assert candidates == [8, 13, 20, 22, 50, 58, 62, 69, 71, 74, 76, 79]
+    # task-18 后复读候选收缩：m8 已被机器读判出（不再可疑）；m76 仍是候选但复读不采纳。
+    assert candidates == [13, 20, 22, 50, 58, 62, 71, 74, 76, 79]
 
     reread_reads = {}
     for path in reread_dir.glob("*.json"):
@@ -207,6 +210,6 @@ def test_reread_only_suspects_and_fixes_them(nd_machine) -> None:
                 reread_reads[read.index] = read
     reads, adopted, rejected = merge_reread(run["reads"], reread_reads, tab_reads)
 
-    assert adopted == [8, 13, 20, 22, 50, 58, 62, 69, 71, 79]
+    assert adopted == [13, 20, 22, 50, 58, 62, 71, 79]
     assert rejected == [74, 76]
     assert len(reads) == len(run["reads"])

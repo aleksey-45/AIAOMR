@@ -10,10 +10,12 @@ import cv2
 import numpy as np
 
 from aiaomr.score.locate.tab.digits import DigitBlock, ink_mask
+from aiaomr.score.locate.tab import glyphs as glyphs_module
 from aiaomr.score.locate.tab.glyphs import (
     MUTE_LABEL,
     GlyphBox,
     GlyphLibrary,
+    _line_thickness,
     glyphs_of,
     normalize,
     value_of_digits,
@@ -87,7 +89,7 @@ def test_parentheses_are_not_glyphs() -> None:
 
 
 def test_line_through_glyph_is_removed_and_glyph_kept() -> None:
-    """线未断开时（数字和 TAB 线粘连），按已知线行抹线 + 竖直闭运算，字形不能丢。"""
+    """线未断开时（数字和 TAB 线粘连），按已知线行局部投票擦线，字形不能丢。"""
     image = _blank()
     bbox = _draw(image, "6", 120, 200)
     line_row = (bbox[2] + bbox[3]) // 2
@@ -101,6 +103,67 @@ def test_line_through_glyph_is_removed_and_glyph_kept() -> None:
     assert glyph.mask.sum() > 0
     # 抹线后的字形仍应该覆盖原来的数字区域
     assert glyph.left <= bbox[1] and glyph.top <= bbox[3]
+
+
+def test_no_synthetic_ink_from_vertical_closing() -> None:
+    """投票擦线**不做闭运算**：字形掩码的每个像素都必须来自原图墨迹。
+
+    旧实现「线行 ±2px 整行擦 + 1×9 竖直闭运算」会在被擦掉的空白行上补出原图没有的
+    墨迹（闭运算把线两侧的数字墨迹竖向"缝合"），污染自举字形库。
+    """
+    image = _blank()
+    bbox = _draw(image, "6", 120, 200)
+    line_row = (bbox[2] + bbox[3]) // 2
+    image[line_row, :] = 0  # 1 px 线穿过数字
+
+    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [float(line_row)])
+
+    assert len(glyphs) == 1
+    glyph = glyphs[0]
+    raw = ink_mask(image)[glyph.top : glyph.bottom + 1,
+                          glyph.left : glyph.right + 1].astype(bool)
+    assert raw.shape == glyph.mask.shape
+    synthetic = int((glyph.mask.astype(bool) & ~raw).sum())
+    assert synthetic == 0
+
+
+def test_line_thickness_is_measured_page_wide() -> None:
+    """线厚 = 整页（裁片）线行上暗列的纵向行程 20 分位，不是块内估。"""
+    image = _blank(width=400, height=200)
+    for row in (100, 101):
+        image[row, :] = 0  # 2 px 粗的弦线
+
+    thickness = _line_thickness(ink_mask(image), [100.0])
+
+    assert abs(thickness - 2.0) <= 0.01
+
+
+def test_thin_line_thickness_falls_back_to_one() -> None:
+    """没有可测线墨时线厚退化到 1（不会把线厚估成 0 或很大）。"""
+    assert _line_thickness(np.zeros((50, 80), dtype=bool), [25.0]) == 1.0
+
+
+def test_vertical_stroke_through_line_is_one_glyph() -> None:
+    """数字的竖笔画穿过线行：该列纵向行程 ≥ 3×线厚 → 笔画保留，字形仍是一个连通块。"""
+    image = _blank(width=200, height=200)
+    image[70:100, 100:106] = 0  # 数字竖笔画（模拟"1"的干，高 30 px ≤ 1.05 弦距）
+    image[84:86, :] = 0         # 2 px 弦线穿过笔画
+    block = _block((96, 110, 66, 104))
+    glyphs = glyphs_of(image, [block], SPACING, [84.0])
+
+    assert len(glyphs) == 1
+    glyph = glyphs[0]
+    # 线行处笔画列（原图墨迹）必须保留，不许被整行擦掉
+    for row in (83, 84, 85):
+        assert bool(ink_mask(image)[row, 100:106].any())
+    assert glyph.height >= 25
+
+
+def test_ratio_constant_replaces_pixel_constants() -> None:
+    """R-03：删掉 `_LINE_ROW_PAD`/`_VERTICAL_CLOSE_KERNEL` 两个 px 常量，换 1 个比例常量。"""
+    assert glyphs_module._LINE_KEEP_RUN_RATIO == 3.0
+    assert not hasattr(glyphs_module, "_LINE_ROW_PAD")
+    assert not hasattr(glyphs_module, "_VERTICAL_CLOSE_KERNEL")
 
 
 def test_ink_mask_is_public_and_read_only() -> None:
