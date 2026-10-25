@@ -52,6 +52,26 @@ _BEAM_LAYER_SPLIT_RATIO = (1.30, 3.20)
 # 失败表现：估小了同层重复会多算层（16 分读 32 分），估大了真叠层会被并成一层（32 分读 16 分）。
 _BEAM_SAME_LAYER_RATIO = 0.6
 
+# ---- R-16 补充：谱线局部擦除（投票式，task-17/19，默认关闭） ---------------------------
+# 保留投票擦线实现备用：横梁检测前若开启，则谱线行不再整行擦除，而是对每个落在谱线行上的
+# 像素用 5 个弱证据投票决定擦/留（斜梁穿过谱线行时不会被挖掉一条横带、x 方向错开成碎片）。
+#   V1 纵向延续（权重 2）：该列穿过本行段的连续暗行程 v ≤1.5×线厚 → 擦，≥3×线厚 → 留；
+#   V2 局部方向（权重 1）：墨迹方向 |ink_angle| ≤10°（近水平）→ 擦，≥25° → 留，中间 0；
+#   V3 上下对称（权重 1）：行外上下紧邻墨迹 side ≤1 → 擦，≥3 → 留，中间 0；
+#   V4 跨线延续（权重 1）：上下两侧都接着墨 → 留；都不断开 → 擦；否则 0；
+#   V5 结构邻域（权重 1）：像素在真实符干外接框（宽=stem.thickness ±1px、y=top..bottom）→ 留。
+# 平票默认擦（线本底）；最后 3×3 多数滤波去掉孤立残点。线厚 = 该页谱线行连续段厚度的中位数。
+# 阈值都是相对线厚的倍数/角度分档/整数票数，没有像素绝对值（R-03）。
+# 实测（task-17）：碎片数 -21.7%，但组件一致率 373/409→369（cache 302/353→300），
+# 原因是恢复的线行梁像素会把"列穿过线行的行程"抬高约一个线厚，厚度带/层数判据跟着错；
+# 故默认关闭，等"厚度口径补偿"（用擦线前口径算厚度）验证过门后再考虑开启。
+_LINE_KEEP_RUN_RATIO = (1.5, 3.0)
+_LINE_KEEP_ANGLE_DEG = (10.0, 25.0)
+_LINE_KEEP_SIDE_SPAN = (1, 3)
+_LINE_BALLOT_WEIGHTS = (2, 1, 1, 1, 1)
+# 默认开关：False = 沿用整行擦除（现状）；True = 投票式局部擦线（实验，见上）。
+_LOCAL_LINE_ERASE = False
+
 
 @dataclass(frozen=True)
 class Beam:
@@ -103,6 +123,142 @@ def _median_stem_thickness(stems: list[Stem], deg: float) -> float:
     return float(np.median(thick)) if thick else 0.14 * deg
 
 
+
+def _line_groups(line_rows: np.ndarray | set[int]) -> list[tuple[int, int]]:
+    """谱线行 → 连续行段列表（每条谱线一个 [top, bottom]）。"""
+    rows = sorted(int(row) for row in line_rows)
+    groups: list[tuple[int, int]] = []
+    if not rows:
+        return groups
+    start = previous = rows[0]
+    for row in rows[1:]:
+        if row == previous + 1:
+            previous = row
+            continue
+        groups.append((start, previous))
+        start = previous = row
+    groups.append((start, previous))
+    return groups
+
+
+def _line_thickness(line_rows: np.ndarray | set[int]) -> float:
+    """该页实测谱线厚度：谱线行连续段厚度的中位数（px）。"""
+    groups = _line_groups(line_rows)
+    if not groups:
+        return 0.0
+    return float(np.median([bottom - top + 1 for top, bottom in groups]))
+
+
+def _stem_structure_boxes(stems: list[Stem]) -> list[tuple[float, float, float, float]]:
+    """V5 结构邻域用的真实符干外接框（横向 = stem.thickness/2 ±1px，y = top..bottom）。
+
+    `find_beams` 的公开入口只拿得到符干（beams API 拿不到 heads）；符头在梁检测里本来就会
+    被宽行/厚度过滤掉，不需要保。这里不做任何按线厚的外扩（task-17 的近似头框教训）。
+    """
+    boxes: list[tuple[float, float, float, float]] = []
+    for stem in stems:
+        half = 0.5 * max(1.0, stem.thickness) + 1.0
+        top = min(stem.top, stem.bottom)
+        bottom = max(stem.top, stem.bottom)
+        boxes.append((stem.x - half, top, stem.x + half, bottom))
+    return boxes
+
+
+def _erase_line_rows(
+    dark: np.ndarray,
+    line_rows: np.ndarray,
+    y0: int,
+    y1: int,
+    x0: int,
+    x1: int,
+    stem_boxes: list[tuple[float, float, float, float]],
+) -> np.ndarray:
+    """投票式局部擦线（默认关闭的实验路径）：返回"谱线行按票决定去留"后的 dark（bool）。
+
+    票义与阈值见文件头 `_LINE_KEEP_*` 说明；返回数组里谱线行之外的行不变。
+    """
+    groups = _line_groups(line_rows)
+    if not groups:
+        return dark
+    thickness = max(1.0, _line_thickness(line_rows))
+    structure = np.zeros(dark.shape, dtype=bool)
+    for bx0, by0, bx1, by1 in stem_boxes:
+        left = max(x0, int(np.floor(bx0)))
+        right = min(x1, int(np.ceil(bx1)) + 1)
+        top = max(y0, int(np.floor(by0)))
+        bottom = min(y1, int(np.ceil(by1)) + 1)
+        if left < right and top < bottom:
+            structure[top:bottom, left:right] = True
+    # V2 局部方向：结构张量梯度方向 + 90° = 墨迹方向（归一 [-90, 90)）。
+    band = dark[y0:y1, x0:x1].astype(np.float32)
+    grad_x = cv2.Sobel(band, cv2.CV_32F, 1, 0, ksize=3)
+    grad_y = cv2.Sobel(band, cv2.CV_32F, 0, 1, ksize=3)
+    jxx = cv2.boxFilter(grad_x * grad_x, -1, (5, 5))
+    jyy = cv2.boxFilter(grad_y * grad_y, -1, (5, 5))
+    jxy = cv2.boxFilter(grad_x * grad_y, -1, (5, 5))
+    ink_angle = np.degrees(0.5 * np.arctan2(2.0 * jxy, jxx - jyy)) + 90.0
+    ink_angle = (ink_angle + 90.0) % 180.0 - 90.0
+    keep = np.zeros(dark.shape, dtype=bool)
+    for top, bottom in groups:
+        for column in range(x0, x1):
+            above = 0
+            row = top - 1
+            while row >= y0 and dark[row, column]:
+                above += 1
+                row -= 1
+            below = 0
+            row = bottom + 1
+            while row < y1 and dark[row, column]:
+                below += 1
+                row += 1
+            run_length = above + (bottom - top + 1) + below
+            if run_length <= _LINE_KEEP_RUN_RATIO[0] * thickness:
+                v1 = -1
+            elif run_length >= _LINE_KEEP_RUN_RATIO[1] * thickness:
+                v1 = 1
+            else:
+                v1 = 0
+            side = above + below
+            if side <= _LINE_KEEP_SIDE_SPAN[0]:
+                v3 = -1
+            elif side >= _LINE_KEEP_SIDE_SPAN[1]:
+                v3 = 1
+            else:
+                v3 = 0
+            if above > 0 and below > 0:
+                v4 = 1
+            elif side == 0:
+                v4 = -1
+            else:
+                v4 = 0
+            for row in range(top, bottom + 1):
+                angle = abs(float(ink_angle[row - y0, column - x0]))
+                if angle <= _LINE_KEEP_ANGLE_DEG[0]:
+                    v2 = -1
+                elif angle >= _LINE_KEEP_ANGLE_DEG[1]:
+                    v2 = 1
+                else:
+                    v2 = 0
+                v5 = 1 if structure[row, column] else 0
+                score = (
+                    _LINE_BALLOT_WEIGHTS[0] * v1 + _LINE_BALLOT_WEIGHTS[1] * v2
+                    + _LINE_BALLOT_WEIGHTS[2] * v3 + _LINE_BALLOT_WEIGHTS[3] * v4
+                    + _LINE_BALLOT_WEIGHTS[4] * v5
+                )
+                if score > 0:
+                    keep[row, column] = True
+    # 3×3 多数滤波，只在线行带内应用，去掉孤立残点/破洞。
+    votes = cv2.filter2D(keep.astype(np.float32), -1, np.ones((3, 3), np.float32))
+    majority = votes >= 5.0
+    for top, bottom in groups:
+        keep[top:bottom + 1, x0:x1] = keep[top:bottom + 1, x0:x1] & majority[top:bottom + 1, x0:x1]
+    after = dark.copy()
+    for top, bottom in groups:
+        for row in range(top, bottom + 1):
+            after[row, x0:x1] = np.where(keep[row, x0:x1], dark[row, x0:x1], False)
+    return after
+
+
 def _candidate_mask(
     arr: np.ndarray,
     system: System,
@@ -117,7 +273,11 @@ def _candidate_mask(
     del system  # 谱线行已经由 `_line_rows` 的覆盖率口径从图上量出来
     dark = (arr < adaptive_cut(arr)).copy()
     line_rows = _line_rows(dark, y0, y1, x0, x1)
-    dark[line_rows] = False
+    if _LOCAL_LINE_ERASE:
+        # 实验路径（默认关闭）：投票式局部擦线，见 `_erase_line_rows`。
+        dark = _erase_line_rows(dark, line_rows, y0, y1, x0, x1, _stem_structure_boxes(stems))
+    else:
+        dark[line_rows] = False
     thickness = _median_stem_thickness(stems, deg)
     limit = int(round(thickness)) + int(round(_BEAM_STEM_ERASE_DEG * deg))
     for row in range(y0, y1):

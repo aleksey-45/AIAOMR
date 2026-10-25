@@ -308,3 +308,43 @@ def test_same_layer_fragments_counted_once() -> None:
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(beams_module, name) == value
+
+
+# ---- 投票式局部擦线（task-17/19）：默认关闭，helper 保留备用 -------------------------
+def _vote_page() -> np.ndarray:
+    """1 px 谱线 + 一条斜穿谱线的 7 px 梁。"""
+    arr = np.full((300, 520), 255, dtype=np.uint8)
+    for line in LINES:
+        arr[int(line)] = 0
+    for x in range(90, 262):
+        top = int(round(95 + 0.2 * (x - 90)))
+        arr[top : top + BEAM_THICKNESS, x] = 0
+    return arr
+
+
+def _vote_stems() -> list[Stem]:
+    return [
+        Stem(x=float(x), top=100.0, bottom=200.0, thickness=2.0, direction="up", head_index=None)
+        for x in (100, 160)
+    ]
+
+
+def test_local_line_erase_switch_defaults_off() -> None:
+    """实验开关默认关闭：不打开时 `_candidate_mask` 仍走整行擦除。"""
+    assert beams_module._LOCAL_LINE_ERASE is False
+
+
+def test_erase_line_rows_helper_only_touches_staff_rows() -> None:
+    """helper：谱线行按票去留，谱线行之外的行一个像素都不动；纯线行绝大部分被擦掉。"""
+    arr = _vote_page()
+    dark = arr < 128
+    line_rows = np.array([int(line) for line in LINES])
+    stem_boxes = beams_module._stem_structure_boxes(_vote_stems())
+    after = beams_module._erase_line_rows(dark.copy(), line_rows, 0, arr.shape[0], 0, arr.shape[1], stem_boxes)
+    outside = np.ones(arr.shape, dtype=bool)
+    outside[line_rows] = False
+    assert after.shape == dark.shape
+    assert np.array_equal(after[outside], dark[outside])
+    # 谱线行只减不增（保留像素是原暗像素的子集），且确实有像素被擦掉。
+    assert not (after[line_rows] & ~dark[line_rows]).any()
+    assert after.sum() < dark.sum()
