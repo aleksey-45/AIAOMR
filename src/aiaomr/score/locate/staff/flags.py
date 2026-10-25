@@ -46,10 +46,21 @@ _FLAG_LINE_COVERAGE = 0.70
 # 依据：GP8 实测旗长 / 符干长 = 66%-89%（S02 bar7 的 32 分钩最长 137/157 px = 87%），
 # NIGHT DANCER 单钩更短；这条只把窗口开到够长，不参与钩数判定，余量 3%。
 _FLAG_FLAG_SIDE_RATIO = 0.90
-# 结构性钩数判据（R-17 补充，跨刻印）：一条笔画至少占 2 行（1 行是抗锯齿毛刺）；
-# 纵向笔画层数至少要有 3 列支持（少于 3 列的变化当噪声，不参与钩数）。
-_FLAG_STROKE_MIN_ROWS = 2
-_FLAG_STROKE_SUPPORT_COLS = 3
+# 结构性钩数判据（R-17 补充，跨刻印；R-03：一律以格表达，不用绝对像素）：
+# 一条笔画至少占 0.056 格（deg=35.5 时 2 行；下限 1 行，1 行是抗锯齿毛刺）；
+# 纵向笔画层数至少要有 0.085 格（deg=35.5 时 3 列）的支持，少于它当噪声。
+_FLAG_STROKE_MIN_ROWS_DEG = 0.056
+_FLAG_STROKE_SUPPORT_COLS_DEG = 0.085
+
+
+def _stroke_min_rows(deg: float) -> int:
+    """一条笔画的最小行数（格 → 行，至少 1 行）。"""
+    return max(1, int(round(_FLAG_STROKE_MIN_ROWS_DEG * deg)))
+
+
+def _stroke_support_cols(deg: float) -> int:
+    """一笔画层数需要的最少列支持数（格 → 列，至少 1 列）。"""
+    return max(1, int(round(_FLAG_STROKE_SUPPORT_COLS_DEG * deg)))
 
 
 @dataclass(frozen=True)
@@ -204,14 +215,14 @@ def _row_runs(flag: np.ndarray, deg: float) -> int:
     return best
 
 
-def _column_layers(flag: np.ndarray, staff_region: np.ndarray) -> int:
-    """逐列数纵向笔画层数，取"至少 `_FLAG_STROKE_SUPPORT_COLS` 列支持"的最大值。
+def _column_layers(flag: np.ndarray, staff_region: np.ndarray, deg: float) -> int:
+    """逐列数纵向笔画层数，取"至少 `_stroke_support_cols(deg)` 列支持"的最大值。
 
     笔画被抹掉的谱线行切断时桥接回去（那些行是 `staff_region=True`）；一条笔画至少占
-    `_FLAG_STROKE_MIN_ROWS` 行，否则是抗锯齿毛刺。
+    `_stroke_min_rows(deg)` 行，否则是抗锯齿毛刺。
     """
     counts: list[int] = []
-    min_rows = max(1, _FLAG_STROKE_MIN_ROWS)
+    min_rows = _stroke_min_rows(deg)
     for column in flag.T:
         rows = np.flatnonzero(column)
         if len(rows) == 0:
@@ -230,8 +241,9 @@ def _column_layers(flag: np.ndarray, staff_region: np.ndarray) -> int:
     histogram: dict[int, int] = {}
     for value in counts:
         histogram[value] = histogram.get(value, 0) + 1
+    min_support = _stroke_support_cols(deg)
     supported = [value for value, count in histogram.items()
-                 if count >= _FLAG_STROKE_SUPPORT_COLS]
+                 if count >= min_support]
     return max(supported) if supported else 0
 
 
@@ -254,7 +266,7 @@ def _structural_hooks(
         # 旗是竖长的波浪带；宽 > 高 = 被窗口裁断的斜横梁残片。
         return 0
     runs = _row_runs(flag, deg)
-    layers = _column_layers(flag, staff_region)
+    layers = _column_layers(flag, staff_region, deg)
     if runs == 1:
         return 1
     candidates = [

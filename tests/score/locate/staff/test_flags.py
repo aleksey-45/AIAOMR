@@ -133,6 +133,26 @@ def test_gp8_style_stacked_strokes_count_multiple_hooks(hooks: int) -> None:
     assert flags_module._structural_hooks(region, staff_region, DEG, "up") == hooks
 
 
+def test_stroke_thresholds_are_deg_based_not_pixels() -> None:
+    """R-03：笔画噪声阈值以格表达，随 deg 缩放（同一字形放大 2 倍仍数对钩数）。"""
+    # deg=35.5（gallery/ND 的 600dpi）行为与旧像素口径一致：2 行 / 3 列。
+    assert flags_module._stroke_min_rows(35.5) == 2
+    assert flags_module._stroke_support_cols(35.5) == 3
+    # 低分辨率时阈值跟着变小（至少 1），不允许固定像素。
+    assert flags_module._stroke_min_rows(17.75) == 1
+    assert flags_module._stroke_support_cols(17.75) == 2
+    # 高分辨率时阈值跟着变大，而不是固定 2/3。
+    assert flags_module._stroke_min_rows(71.0) == 4
+
+    for hooks in (2, 3):
+        small = _stacked_stroke_region(hooks)
+        large = np.kron(small.astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool)
+        staff_small = np.zeros_like(small)
+        staff_large = np.zeros_like(large)
+        assert flags_module._structural_hooks(small, staff_small, DEG, "up") == hooks
+        assert flags_module._structural_hooks(large, staff_large, DEG * 2, "up") == hooks
+
+
 def test_find_flags_skips_stems_with_beam_incidence() -> None:
     """有横梁入射的符干不数符尾（SP-10 的"有梁不数尾"；替换语料里那条恒真断言）。"""
     arr = _synthetic_page()
@@ -162,8 +182,8 @@ def test_flag_mark_has_no_duration_semantics() -> None:
         ("_FLAG_LINE_COVERAGE", 0.70),
         ("_FLAG_STEM_MARGIN_DEG", 0.30),
         ("_FLAG_FLAG_SIDE_RATIO", 0.90),
-        ("_FLAG_STROKE_MIN_ROWS", 2),
-        ("_FLAG_STROKE_SUPPORT_COLS", 3),
+        ("_FLAG_STROKE_MIN_ROWS_DEG", 0.056),
+        ("_FLAG_STROKE_SUPPORT_COLS_DEG", 0.085),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
