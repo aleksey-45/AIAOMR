@@ -7,6 +7,8 @@ anchor，连音后半/密集段允许出现），供验算层/审核脚本量化
 
 `recover_missing_heads` 在缺口 onset 的窄 x 窗口里做二次扫描（R-20）：只补几何证据
 （模板分/形状/线间网格/实心空心），补不回就留在 `still_missing`，**不许按 anchor 造音符**。
+密集段 TAB 数字并块时（块覆盖字形数 < 逐字形数）用 `supplementary_onsets` 的逐字形 x
+当补充搜索提示（不改读值语义）；这类窗口允许"邻头贴连"的宽度例外（≥`_ONSET_MERGED_WIDTH_MAX_DEG`）。
 **纯函数**：不调模型、不读写文件、不改符头、不补音符（SP-07 的独立对账证据口径）。
 """
 
@@ -186,6 +188,64 @@ def reconcile(
     )
 
 
+def onsets_of_glyphs(
+    glyphs_by_measure: dict[int, list[dict]], deg: float
+) -> list[TabOnset]:
+    """逐字形 anchor → onset 列表（R-20 补充 anchor；按 (小节, x) 升序）。
+
+    `glyphs_by_measure` 的每个字形需要页面坐标 `"x"` 与弦号 `"string"`（来自
+    `scan_digit_glyphs`）。聚类口径与 `onsets_of_blocks` 相同：同小节相邻字形 x 差
+    ≤`_ONSET_CLUSTER_DX_DEG` 格算同一 onset，x 取中位数、strings 去重升序。
+    """
+    onsets: list[TabOnset] = []
+    for measure, glyphs in glyphs_by_measure.items():
+        ordered = sorted(glyphs, key=lambda glyph: float(glyph["x"]))
+        clusters: list[list[dict]] = []
+        for glyph in ordered:
+            if clusters and (
+                float(glyph["x"]) - float(clusters[-1][-1]["x"])
+                <= _ONSET_CLUSTER_DX_DEG * deg
+            ):
+                clusters[-1].append(glyph)
+            else:
+                clusters.append([glyph])
+        for cluster in clusters:
+            strings = tuple(sorted({int(glyph["string"]) for glyph in cluster}))
+            onsets.append(
+                TabOnset(
+                    measure=int(measure),
+                    x=float(np.median([float(glyph["x"]) for glyph in cluster])),
+                    strings=strings,
+                    tied=tuple(False for _string in strings),
+                )
+            )
+    onsets.sort(key=lambda onset: (onset.measure, onset.x))
+    return onsets
+
+
+def supplementary_onsets(
+    blocks_by_measure: dict[int, list[dict]],
+    glyphs_by_measure: dict[int, list[dict]],
+    deg: float,
+) -> list[TabOnset]:
+    """R-20 补充 anchor：逐字形数 > 块内 glyph 总数的小节，用逐字形 x 当额外搜索提示。
+
+    触发判据是"数据不一致"：某小节的原始逐字形数比 `scan_digits` 块覆盖的字形总数多，
+    说明有字形被并块/整组丢掉（`_assemble_blocks` 会把 3+ 字形组整组丢弃）。这些逐字形 x
+    仍然可靠，但**只当"去哪里找符头"的搜索提示**，不进 `reconcile` 主 anchor 证据，也不改
+    onset/时值语义（SP-09 边界）。
+    """
+    lost: dict[int, list[dict]] = {}
+    for measure, glyphs in glyphs_by_measure.items():
+        covered = sum(
+            int(block.get("glyphs", 1))
+            for block in blocks_by_measure.get(int(measure), [])
+        )
+        if len(glyphs) > covered:
+            lost[int(measure)] = glyphs
+    return onsets_of_glyphs(lost, deg)
+
+
 def recover_missing_heads(
     arr: np.ndarray,
     system: System,
@@ -193,6 +253,7 @@ def recover_missing_heads(
     onsets: Sequence[TabOnset],
     heads: Sequence[NoteHead],
     exclude: Sequence[tuple[float, float, float, float]] = (),
+    supplementary: Sequence[TabOnset] = (),
 ) -> Recovery:
     """对 `reconcile` 报出的缺口做窄 x 窗口二次扫描，补回被基础带/全局 x-NMS 漏掉的符头。
 
@@ -201,10 +262,15 @@ def recover_missing_heads(
     `find_noteheads_in_window(stack_aware=True)`（(x,y) 双条件去重，同 x 叠置和弦各自保留），
     新头与已检出符头按 (x,y) `_DEDUP_EPS_DEG` 格合并。补扫后重跑 `reconcile`，仍不足的
     onset 留在 `still_missing`（**只留证据，不造音符**；红线：不许因为"有 anchor"补音/补时值）。
+
+    `supplementary` 是 R-20 补充 anchor（`supplementary_onsets` 产出，逐字形 x）：**只做
+    搜索提示**，不进入 `still_missing` 的主 anchor 口径；这类窗口允许 merged-aware 量宽例外
+    （邻头贴连的密集和弦/32 分音符段），其余闸门与基础带完全相同。
     """
     heads_list = list(heads)
+    supplementary = tuple(supplementary)
     gaps = reconcile(onsets, [head.x for head in heads_list], deg)
-    if not gaps.missing:
+    if not gaps.missing and not supplementary:
         return Recovery(
             heads=sorted(heads_list, key=lambda head: head.x),
             recovered=[],
@@ -238,8 +304,8 @@ def recover_missing_heads(
     merged = list(heads_list)
     recovered: list[NoteHead] = []
     x_pad = _ONSET_SCAN_PAD_X_DEG * deg
-    for gap in gaps.missing:
-        centre = gap.onset.x + gaps.offset
+
+    def scan_window(centre: float, merged_aware: bool) -> list[NoteHead]:
         fresh = find_noteheads_in_window(
             arr,
             system,
@@ -250,7 +316,9 @@ def recover_missing_heads(
             y_bottom,
             exclude=exclude,
             stack_aware=True,
+            merged_aware=merged_aware,
         )
+        added: list[NoteHead] = []
         for head in fresh:
             duplicate = next(
                 (
@@ -264,7 +332,21 @@ def recover_missing_heads(
             if duplicate is not None:
                 continue
             merged.append(head)
-            recovered.append(head)
+            added.append(head)
+        return added
+
+    # 主 anchor（task-7 口径）：普通窗口。
+    for gap in gaps.missing:
+        recovered.extend(scan_window(gap.onset.x + gaps.offset, merged_aware=False))
+    # R-20 补充 anchor：逐字形 x 只当搜索提示；这类窗口允许邻头贴连的量宽例外。
+    if supplementary:
+        match_limit = _ONSET_MATCH_DX_DEG * deg
+        for onset in supplementary:
+            target = onset.x + gaps.offset
+            found = sum(1 for head in merged if abs(head.x - target) <= match_limit)
+            if found >= len(onset.strings):
+                continue
+            recovered.extend(scan_window(target, merged_aware=True))
 
     merged.sort(key=lambda head: head.x)
     recovered.sort(key=lambda head: head.x)

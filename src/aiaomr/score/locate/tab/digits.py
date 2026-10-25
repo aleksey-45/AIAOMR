@@ -241,6 +241,82 @@ def _is_paren(candidate: tuple[int, int, int, int, int, int], spacing: float) ->
     return candidate[5] <= _PAREN_MAX_WIDTH_DEG * spacing
 
 
+def _is_glyph_shaped(candidate: tuple[int, int, int, int, int, int], spacing: float) -> bool:
+    """候选是否落在**数字字形**的形状范围里（宽/高都按 §5.2 的 `_GLYPH_*` 口径）。
+
+    括号与数字的分界就是这两组形状范围：括号是"更细更高"的字形（宽 ≤0.35 弦距、
+    高 1.04 弦距左右），数字是宽 0.15–0.80、高 0.45–1.00 弦距。不能用 `_is_paren`
+    只按"窄"来过滤——品数 `1` 也很窄（真图 15–16 px ≈0.28 弦距），会被误删。
+    """
+    _left, _right, top, bottom, _line_index, width = candidate
+    height = bottom - top + 1
+    return (
+        _GLYPH_MIN_WIDTH_DEG * spacing <= width <= _GLYPH_MAX_WIDTH_DEG * spacing
+        and _GLYPH_MIN_HEIGHT_DEG * spacing <= height <= _GLYPH_MAX_HEIGHT_DEG * spacing
+    )
+
+
+@dataclass(frozen=True)
+class DigitGlyph:
+    """TAB 带里的单个字形候选（**未并块**；R-20 补充 anchor 用）。
+
+    `left/right/top/bottom` 是图像坐标（与 `DigitBlock` 同一坐标系），`x` 是字形中心，
+    `string` 是按弦线换算的弦号，`width` 是像素宽。括号字形（`(3)` 的括号）不返回：
+    它们不是 onset，只影响连音标记。
+    """
+
+    x: float
+    left: int
+    right: int
+    top: int
+    bottom: int
+    string: int
+    width: int
+
+
+def _scan_candidates(
+    image: np.ndarray,
+    tab_fracs: list[float],
+    string_count: int,
+    *,
+    top_frac: float,
+    bottom_frac: float,
+    strip_frac: float,
+) -> tuple[list[tuple[int, int, int, int, int, int]], list[float], float, int, int, int] | None:
+    """TAB 带 → 逐字形候选（`scan_digits` 与 `scan_digit_glyphs` 共用的前半段）。
+
+    返回 `(candidates, line_rows, spacing, band_top, band_bottom, start_col)`；
+    输入不可用（空图/弦线不足/带太窄）时返回 `None`。调用方自己决定要不要并块。
+    """
+    image = np.asarray(image, dtype=np.float32)
+    if image.ndim != 2 or len(tab_fracs) < 2 or string_count < 1:
+        return None
+    height, width = image.shape
+    span = bottom_frac - top_frac
+    if height <= 2 or width <= 2 or span <= 0.05:
+        return None
+
+    # 1) 弦线的大致位置（比例 → 行像素），据此定 TAB 带的范围。
+    line_rows = [(top_frac + frac * span) * height for frac in tab_fracs]
+    spacing = float(np.median(np.diff(line_rows)))
+    if spacing <= 1.0:
+        return None
+    band_top = max(0, int(round(line_rows[0] - _BAND_PAD_DEG * spacing)))
+    band_bottom = min(height, int(round(line_rows[-1] + _BAND_PAD_DEG * spacing)) + 1)
+    start_col = max(0, int(round(strip_frac * width)))
+    if band_bottom - band_top < 3 or width - start_col < 3:
+        return None
+
+    # 2) 带内连通域扫描。整个过程中不改动任何墨迹：没有掩码、没有擦线。
+    ink = ink_mask(image)
+    region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
+    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
+    candidates = _candidates(stats, _labels, count, band_top, start_col, line_rows, spacing)
+    if not candidates:
+        return None
+    return candidates, line_rows, spacing, band_top, band_bottom, start_col
+
+
 def scan_digits(
     image: np.ndarray,
     tab_fracs: list[float],
@@ -257,31 +333,14 @@ def scan_digits(
     `strip_frac`：裁片左端引用条（谱号/调号条）占宽度的比例，条内不算。
     """
     image = np.asarray(image, dtype=np.float32)
-    if image.ndim != 2 or len(tab_fracs) < 2 or string_count < 1:
+    scanned = _scan_candidates(
+        image, tab_fracs, string_count,
+        top_frac=top_frac, bottom_frac=bottom_frac, strip_frac=strip_frac,
+    )
+    if scanned is None:
         return []
-    height, width = image.shape
-    span = bottom_frac - top_frac
-    if height <= 2 or width <= 2 or span <= 0.05:
-        return []
-
-    # 1) 弦线的大致位置（比例 → 行像素），据此定 TAB 带的范围。
-    line_rows = [(top_frac + frac * span) * height for frac in tab_fracs]
-    spacing = float(np.median(np.diff(line_rows)))
-    if spacing <= 1.0:
-        return []
-    band_top = max(0, int(round(line_rows[0] - _BAND_PAD_DEG * spacing)))
-    band_bottom = min(height, int(round(line_rows[-1] + _BAND_PAD_DEG * spacing)) + 1)
-    start_col = max(0, int(round(strip_frac * width)))
-    if band_bottom - band_top < 3 or width - start_col < 3:
-        return []
-
-    # 2) 带内连通域扫描。整个过程中不改动任何墨迹：没有掩码、没有擦线。
-    ink = ink_mask(image)
-    region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
-    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
-    candidates = _candidates(stats, _labels, count, band_top, start_col, line_rows, spacing)
-    if not candidates:
-        return []
+    candidates, _line_rows, spacing, _band_top, _band_bottom, start_col = scanned
+    width = image.shape[1]
 
     # 3) 同一条弦上挨得近的候选合并成块；左右各一个括号的块标 tied（括号不计字形数）。
     blocks = _assemble_blocks(candidates, spacing)
@@ -307,6 +366,54 @@ def scan_digits(
             )
         )
     out.sort(key=lambda block: block.x_frac)
+    return out
+
+
+def scan_digit_glyphs(
+    image: np.ndarray,
+    tab_fracs: list[float],
+    string_count: int,
+    *,
+    top_frac: float,
+    bottom_frac: float,
+    strip_frac: float = 0.0,
+) -> list[DigitGlyph]:
+    """扫出 TAB 带里的**逐字形**候选（未并块），按 x 升序返回（R-20 补充 anchor 用）。
+
+    与 `scan_digits` 共用同一套连通域/候选/弦线判定，但**不做块合并**：密集 32 分音符处
+    相邻数字字形的间隙小于 `_MERGE_GAP_DEG`（0.35 弦距）时，`_assemble_blocks` 会把
+    3+ 字形组整组丢掉（读不出值），但逐字形 x 仍然可靠，验证层可以拿它当"去哪里找符头"
+    的搜索提示（只提示位置，不改读值语义）。括号字形（"更细更高"、不满足数字字形范围）
+    按同一套 `_GLYPH_*` 形状范围反选过滤：不能只按"窄"过滤，品数 `1` 也是窄字形。
+    """
+    image = np.asarray(image, dtype=np.float32)
+    scanned = _scan_candidates(
+        image, tab_fracs, string_count,
+        top_frac=top_frac, bottom_frac=bottom_frac, strip_frac=strip_frac,
+    )
+    if scanned is None:
+        return []
+    candidates, _line_rows, spacing, _band_top, _band_bottom, _start_col = scanned
+    out: list[DigitGlyph] = []
+    for left, right, top, bottom, line_index, width in candidates:
+        if not _is_glyph_shaped((left, right, top, bottom, line_index, width), spacing):
+            # 括号不是 onset（`(3)` 的连音标记），不许变成 anchor；品数 `1` 仍是数字字形。
+            continue
+        string = string_count - int(line_index)
+        if string < 1:
+            continue
+        out.append(
+            DigitGlyph(
+                x=float((int(left) + int(right)) / 2.0),
+                left=int(left),
+                right=int(right),
+                top=int(top),
+                bottom=int(bottom),
+                string=string,
+                width=int(width),
+            )
+        )
+    out.sort(key=lambda glyph: glyph.x)
     return out
 
 @dataclass(frozen=True)

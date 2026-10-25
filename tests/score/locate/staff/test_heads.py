@@ -372,6 +372,50 @@ def test_window_scan_ignores_content_outside_window() -> None:
     assert abs(found[0].x - 300.0) <= 1.5
 
 
+def test_merged_aware_window_recovers_touching_head_chain() -> None:
+    """R-20 补充 anchor 窗口：三个贴连的实心符头，默认量宽超验收（中间那个丢）；
+    merged_aware=True 允许宽度到 3.0 格后三个都保留（宽度截到验收上界）。"""
+    arr = _page()
+    xs = (240.0, 262.0, 284.0)
+    for x in xs:
+        draw_notehead(arr, x, 180.0, DEG, filled=True)
+    window = dict(x0=220.0, x1=305.0, y0=160.0, y1=200.0)
+
+    default = heads.find_noteheads_in_window(arr, _system(), DEG, **window)
+    assert len(default) == 2, [(head.x, head.width) for head in default]
+
+    merged = heads.find_noteheads_in_window(
+        arr, _system(), DEG, merged_aware=True, **window)
+    assert [round(head.x) for head in merged] == [240, 262, 284]
+    assert all(0.7 * DEG <= head.width <= 1.6 * DEG for head in merged)
+
+
+def test_merged_aware_window_still_rejects_stem_and_beam_ink() -> None:
+    """负样本守卫：窗口里只有符干/横梁拼接的墨迹、目标 x 没有真符头 →
+    merged_aware 也必须返回 0 个（不许把贴连的干/梁拼成符头）。"""
+    arr = _page()
+    arr[150:210, 300:305] = 0   # 竖符干
+    arr[166:176, 220:340] = 0   # 粗横梁
+
+    found = heads.find_noteheads_in_window(
+        arr, _system(), DEG,
+        x0=220.0, x1=340.0, y0=150.0, y1=210.0, merged_aware=True)
+
+    assert found == [], [(head.x, head.y, head.score) for head in found]
+
+
+def test_merged_aware_requires_explicit_opt_in() -> None:
+    """默认 merged_aware=False：贴连头的量宽例外不启用，行为与 task-7 一致。"""
+    arr = _page()
+    for x in (240.0, 262.0, 284.0):
+        draw_notehead(arr, x, 180.0, DEG, filled=True)
+
+    default = heads.find_noteheads_in_window(
+        arr, _system(), DEG, x0=220.0, x1=305.0, y0=160.0, y1=200.0)
+
+    assert len(default) == 2
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -381,6 +425,7 @@ def test_window_scan_ignores_content_outside_window() -> None:
         ("_NMS_DX_DEG", 0.8),
         ("_ONSET_STACK_DX_DEG", 0.4),
         ("_ONSET_STACK_DY_DEG", 0.4),
+        ("_ONSET_MERGED_WIDTH_MAX_DEG", 3.0),
         ("_LEDGER_SCAN_PAD_X_DEG", 1.0),
         ("_LEDGER_SCAN_PAD_Y_DEG", 0.8),
         ("_DEDUP_EPS_DEG", 0.05),

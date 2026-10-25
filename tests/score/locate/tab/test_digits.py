@@ -8,6 +8,7 @@ import numpy as np
 from aiaomr.score.locate.tab.digits import (
     crop_layout,
     scan_blocks_in_crop,
+    scan_digit_glyphs,
     scan_digits,
 )
 
@@ -262,8 +263,89 @@ def test_crop_layout_strip_fraction_uses_strip_px() -> None:
     assert [block.string for block in scan_blocks_in_crop(image, layout, STRING_COUNT)] == [3]
 
 
+def _scan_glyphs(image: np.ndarray, *, strip_frac: float = 0.0):
+    return scan_digit_glyphs(
+        image,
+        TAB_FRACS,
+        STRING_COUNT,
+        top_frac=TOP_FRAC,
+        bottom_frac=BOTTOM_FRAC,
+        strip_frac=strip_frac,
+    )
+
+
+def test_glyph_scan_keeps_dense_glyphs_that_block_assembly_drops() -> None:
+    """密集 32 分音符：3+ 相邻字形被 `_assemble_blocks` 整组丢弃（块数 0），
+    逐字形扫描仍给出每一个字形 —— R-20 补充 anchor 的数据来源。"""
+    lefts = [100, 100 + GLYPH_WIDTH + 9, 100 + 2 * (GLYPH_WIDTH + 9)]
+    image = _page([(left, 1) for left in lefts])
+
+    assert _scan(image) == []  # 3 字形组超过 _MAX_GLYPHS → 整组丢
+    glyphs = _scan_glyphs(image)
+
+    assert len(glyphs) == 3
+    assert [round(glyph.x) for glyph in glyphs] == [
+        round(left + (GLYPH_WIDTH - 1) / 2) for left in lefts]
+    assert [glyph.string for glyph in glyphs] == [3, 3, 3]
+
+
+def test_glyph_scan_splits_two_digit_number_into_glyphs() -> None:
+    """两位品数（"12"）读值仍是 1 个 2 字形块；逐字形扫描给 2 个字形（只当 anchor 提示，
+    不判断"12 是一位数还是两个音"，避免误拆两位品数）。"""
+    image = _page([(100, 2), (100 + GLYPH_WIDTH + 9, 2)])
+
+    blocks = _scan(image)
+    assert len(blocks) == 1 and blocks[0].glyphs == 2
+
+    glyphs = _scan_glyphs(image)
+    assert len(glyphs) == 2
+    assert [round(glyph.x) for glyph in glyphs] == [
+        round(left + (GLYPH_WIDTH - 1) / 2) for left in (100, 100 + GLYPH_WIDTH + 9)]
+
+
+def test_glyph_scan_filters_paren_glyphs() -> None:
+    """括号字形（`(3)` 的括号）不是 onset：逐字形扫描按数字字形范围反选过滤。"""
+    image = _page([(300, 1)])
+    row = int(round(_line_rows()[1]))
+    paren_w, paren_h = 10, 60  # 宽 ≤0.35 弦距、高 1.04 弦距 → 括号形状，不满足数字字形高度
+    top = row - paren_h // 2
+    image[top : top + paren_h, 100 : 100 + paren_w] = 0
+
+    glyphs = _scan_glyphs(image)
+
+    assert [(round(glyph.x), glyph.string) for glyph in glyphs] == [
+        (round(300 + (GLYPH_WIDTH - 1) / 2), 3)]
+
+
+def test_glyph_scan_keeps_narrow_digit_one() -> None:
+    """品数 `1` 也是窄字形（真图约 0.28 弦距宽），不能被当括号过滤掉。"""
+    image = _page()
+    row = int(round(_line_rows()[1]))
+    narrow_w = max(int(round(0.15 * SPACING)) + 1, 14)  # 仍在数字字形宽度下限之上
+    narrow_h = int(round(0.46 * SPACING))
+    top = row - narrow_h // 2
+    image[max(0, row - 1) : row + LINE_THICKNESS + 1, 97 : 100 + narrow_w + 3] = 255
+    image[top : top + narrow_h, 100 : 100 + narrow_w] = 0
+
+    glyphs = _scan_glyphs(image)
+
+    assert len(glyphs) == 1, [(glyph.x, glyph.width) for glyph in glyphs]
+    assert glyphs[0].string == 3
+    assert glyphs[0].width == narrow_w
+
+
+def test_glyph_scan_requires_same_geometry_as_blocks() -> None:
+    """弦线不足 / 引用条内墨迹：逐字形扫描与 read 一样返回空/跳过。"""
+    image = _page([(100, 1)])
+
+    assert _scan_glyphs(image, strip_frac=0.5) == []
+    assert scan_digit_glyphs(image, [], STRING_COUNT,
+                             top_frac=TOP_FRAC, bottom_frac=BOTTOM_FRAC) == []
+
+
 def test_crop_layout_rejects_tiny_crop() -> None:
     import pytest
 
     with pytest.raises(ValueError):
         crop_layout(_system(), (0, 0, 4, 2), image_width=4)
+

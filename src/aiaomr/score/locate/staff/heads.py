@@ -45,6 +45,12 @@ _NMS_DX_DEG = 0.8
 # 只用于 `find_noteheads_in_window(stack_aware=True)`，基础带口径不动。
 _ONSET_STACK_DX_DEG = 0.4
 _ONSET_STACK_DY_DEG = 0.4
+# R-20 补充 anchor 窗口里"邻头贴连"的宽度例外：密集 32 分音符处相邻符头互相贴连，
+# `_measure_head` 量出的宽度被邻头撑大；允许超过常规验收上界（实心 1.6 / 空心 2.1 格）但
+# 最多到 3.0 格：位置保留、宽度截到验收上界。只用于
+# `find_noteheads_in_window(merged_aware=True)`；高度/NCC/形状/网格/实心空心/rest-first
+# exclude 全部不变。
+_ONSET_MERGED_WIDTH_MAX_DEG = 3.0
 # 加线感知动态带（R-12）：每根加线只取 x 向 ±1.0 格、候选中心 y 向 ±0.8 格的局部条带
 # 二次扫描（§5.2 待登记；条带的 ROI 另外加上模板半高，保证模板放得下）。
 _LEDGER_SCAN_PAD_X_DEG = 1.0
@@ -548,8 +554,14 @@ def _heads_from_accepted(
     bands: Sequence[_Band],
     deg: float,
     exclude: Sequence[tuple[float, float, float, float]] = (),
+    merged_aware: bool = False,
 ) -> list[NoteHead]:
-    """通过闸门的候选 → `NoteHead`（量外接框、判实心/空心、rest-first 排除），按 x 升序。"""
+    """通过闸门的候选 → `NoteHead`（量外接框、判实心/空心、rest-first 排除），按 x 升序。
+
+    `merged_aware=True` 只放宽"宽度上界"这一道：相邻符头贴连把 `_measure_head` 的宽度撑大时，
+    只要 ≤`_ONSET_MERGED_WIDTH_MAX_DEG` 就保留位置、宽度截到验收上界；高度/NCC/形状/网格/
+    实心空心/exclude 闸门全部不变。只供 R-20 补充 anchor 窗口用（默认 False，全局路径不变）。
+    """
     heads: list[NoteHead] = []
     for entry in accepted:
         if exclude and any(
@@ -568,10 +580,15 @@ def _heads_from_accepted(
             band.dark, entry.x - band.x0, entry.y - band.y0, deg, max_width_deg
         )
         if not (
-            _HEAD_MIN_WIDTH_DEG * deg <= head_width <= accept_width_deg * deg
-            and _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
+            _HEAD_MIN_HEIGHT_DEG * deg <= head_height <= _HEAD_MAX_HEIGHT_DEG * deg
+            and _HEAD_MIN_WIDTH_DEG * deg <= head_width
         ):
             continue
+        if head_width > accept_width_deg * deg:
+            if not merged_aware or head_width > _ONSET_MERGED_WIDTH_MAX_DEG * deg:
+                continue
+            # 邻头贴连：模板峰 + 形状 + 网格都过的真头，只把量到的宽度截到验收上界。
+            head_width = accept_width_deg * deg
         best = max(entry.filled_score, entry.hollow_score)
         if abs(entry.filled_score - entry.hollow_score) < _HEAD_FILL_MARGIN * best:
             filled: bool | None = None
@@ -667,6 +684,7 @@ def find_noteheads_in_window(
     y1: float,
     exclude: Sequence[tuple[float, float, float, float]] = (),
     stack_aware: bool = True,
+    merged_aware: bool = False,
 ) -> list[NoteHead]:
     """在给定窗口里二次扫描符头候选（R-20 缺口窄窗补扫），按 x 升序返回。
 
@@ -674,6 +692,8 @@ def find_noteheads_in_window(
     保证模板完整放得进 ROI——但候选中心落在窗口外的一律丢弃，不把窗口外内容扫进来。
     `stack_aware=True` 时去重改 (x,y) 双条件（同 x 上下叠置的和弦/八度不会被 x-NMS 吃掉）；
     `False` 时沿用全局 0.8 格 x 口径。`exclude` 与 `find_noteheads` 同义（rest-first 屏蔽）。
+    `merged_aware=True` 只用于 R-20 补充 anchor 窗口：邻头贴连把量宽撑大时允许宽度到
+    3.0 格（位置保留、宽度截到验收上界），其余闸门不变。
     只返回候选，不写回 `system`；模板/形状/线间网格/实心空心判定与基础带完全相同。
     """
     staff_lines = [float(line) for line in system.staffLines]
@@ -707,4 +727,4 @@ def find_noteheads_in_window(
         entry for entry in accepted
         if wx0 <= entry.x <= wx1 and wy0 <= entry.y <= wy1
     ]
-    return _heads_from_accepted(inside, [band], deg, exclude)
+    return _heads_from_accepted(inside, [band], deg, exclude, merged_aware=merged_aware)

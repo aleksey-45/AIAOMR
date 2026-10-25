@@ -18,8 +18,10 @@ from aiaomr.score.verify.onset_anchor import (
     calibrate_offset,
     calibration_samples,
     onsets_of_blocks,
+    onsets_of_glyphs,
     reconcile,
     recover_missing_heads,
+    supplementary_onsets,
 )
 from tests.fixtures.pages import draw_notehead
 
@@ -261,6 +263,63 @@ def test_recover_missing_heads_merges_existing_heads() -> None:
     assert recovery.heads[0] is existing
     assert [head.x for head in recovery.heads] == sorted(head.x for head in recovery.heads)
     assert recovery.still_missing == ()
+
+
+# ---- R-20 逐字形补充 anchor（task-8：密集段块并/丢导致主 anchor 缺失）----------
+
+
+def _glyph(x: float, string: int) -> dict:
+    return {"x": float(x), "string": string}
+
+
+def test_onsets_of_glyphs_cluster_and_sort() -> None:
+    """逐字形 anchor 与块 anchor 同口径聚类：同 x 双弦 → 1 个 2 弦 onset。"""
+    glyphs = {2: [_glyph(240.0, 2)], 1: [_glyph(100.0, 2), _glyph(102.0, 3)]}
+
+    onsets = onsets_of_glyphs(glyphs, DEG)
+
+    assert [(onset.measure, onset.x, onset.strings) for onset in onsets] == [
+        (1, 101.0, (2, 3)), (2, 240.0, (2,))]
+
+
+def test_supplementary_onsets_only_for_lossy_measures() -> None:
+    """触发判据：该小节逐字形数 > 块内 glyph 总数（块并/丢）才给补充 anchor。"""
+    blocks_by_measure = {
+        1: [{"x": 100.0, "string": 2, "glyphs": 1}],   # 1 个块只覆盖 1 个字形
+        2: [{"x": 200.0, "string": 2, "glyphs": 2}],   # 2 字形块（两位品数）→ 覆盖 2 个
+    }
+    glyphs_by_measure = {
+        1: [_glyph(100.0, 2), _glyph(140.0, 2), _glyph(180.0, 2)],
+        2: [_glyph(195.0, 2), _glyph(215.0, 2)],
+    }
+
+    supplementary = supplementary_onsets(blocks_by_measure, glyphs_by_measure, DEG)
+
+    assert [onset.measure for onset in supplementary] == [1, 1, 1]
+    assert [round(onset.x) for onset in supplementary] == [100, 140, 180]
+
+
+def test_recover_missing_heads_uses_supplementary_hints_for_merged_chain() -> None:
+    """补充 anchor（逐字形 x）只当搜索提示：三个贴连符头没有主 anchor 也能补回；
+    主 anchor 证据（still_missing）不受补充 anchor 影响。"""
+    arr = _staff_page()
+    xs = (240.0, 262.0, 284.0)
+    for x in xs:
+        draw_notehead(arr, x, 180.0, DEG, filled=True)
+    hints = [_onset(x) for x in xs]
+    base = _onset(120.0)  # 远处的主 anchor：那里什么都没有 → still_missing 必须保留
+
+    without = recover_missing_heads(arr, _staff_system(), DEG, [base], [])
+    assert without.recovered == []
+    assert len(without.still_missing) == 1
+
+    with_hints = recover_missing_heads(
+        arr, _staff_system(), DEG, [base], [], supplementary=hints)
+
+    assert [round(head.x) for head in with_hints.recovered] == [240, 262, 284]
+    # 补充 anchor 只提示位置，不进主 anchor 证据。
+    assert len(with_hints.still_missing) == 1
+    assert with_hints.still_missing[0].onset == base
 
 
 @pytest.mark.parametrize(
