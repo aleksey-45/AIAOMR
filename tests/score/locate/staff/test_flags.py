@@ -1,7 +1,11 @@
 """`locate/staff/flags.py`：符尾钩数候选（规格 §2.1 R-17、§2.11 SP-10）。
 
-用真图裁片测：20 个八分音符的符尾（expected=1）与 20 个反例（四分音符干端、连梁干端，
-expected=0），窗口里既有谱线也有横梁，用来锁住"别把谱线/梁当符尾"。
+三组样本分开锁：
+- NIGHT DANCER 真图裁片：20 个八分音符（expected=1）+ 20 个反例（四分/连梁干端，expected=0），
+  窗口里既有谱线也有横梁，锁"别把谱线/梁当符尾"；
+- GP8（gallery）真图裁片：标定组 S02 bars 5-6（八分=1 钩、十六分=2 钩），留出组 S02 bars 7-9
+  （三十二分=3 钩、附点八分=1 钩、附点十六分=2 钩）——留出组不参与任何阈值选择；
+- 合成字形：GP8 风格"叠起来的波浪笔画"（行方向同时压中多段）要能数出 2/3 钩。
 """
 
 from __future__ import annotations
@@ -21,6 +25,8 @@ from aiaomr.score.locate.staff.stems import Stem
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "flags"
 MANIFEST = FIXTURES / "manifest.json"
+GP8_FIXTURES = FIXTURES / "gp8"
+GP8_MANIFEST = GP8_FIXTURES / "manifest.json"
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
 
@@ -72,6 +78,61 @@ def test_window_without_ink_returns_none() -> None:
     assert count_flag_hooks(window, 10, "up", 12.0) == (None, 0.0)
 
 
+def _gp8_samples(group: str) -> list[dict]:
+    samples = json.loads(GP8_MANIFEST.read_text(encoding="utf-8"))["samples"]
+    return [sample for sample in samples if sample["group"] == group]
+
+
+@pytest.mark.parametrize(
+    "sample", _gp8_samples("calibration"), ids=lambda sample: sample["file"]
+)
+def test_gp8_calibration_flag_crops_count_hooks(sample: dict) -> None:
+    """标定组（S02 bars 5-6）：GP8 的八分=1 钩、十六分=2 钩都要数对。"""
+    window = np.asarray(Image.open(GP8_FIXTURES / sample["file"]).convert("L"))
+    hooks, _score = count_flag_hooks(
+        window, sample["stemX"], sample["direction"], sample["deg"]
+    )
+    assert hooks == sample["expected"], sample["file"]
+
+
+@pytest.mark.parametrize(
+    "sample", _gp8_samples("holdout"), ids=lambda sample: sample["file"]
+)
+def test_gp8_holdout_flag_crops_count_hooks(sample: dict) -> None:
+    """留出组（S02 bars 7-9，不参与阈值选择）：32 分=3 钩、附点八分=1、附点十六分=2。"""
+    window = np.asarray(Image.open(GP8_FIXTURES / sample["file"]).convert("L"))
+    hooks, _score = count_flag_hooks(
+        window, sample["stemX"], sample["direction"], sample["deg"]
+    )
+    assert hooks == sample["expected"], sample["file"]
+
+
+def _stacked_stroke_region(hooks: int) -> np.ndarray:
+    """GP8 风格的多钩旗区：左边一条连续竖笔画，右边逐层多露出几条粗笔画。
+
+    相邻笔画之间只留 2 列白缝，逐层之间用一条横向"连接画"连通（真图里各笔画在符干侧
+    是连在一起的一团墨迹，所以这里是同一个连通块）。行方向在第 k 层会同时压中 k+1 段。
+    """
+    region = np.zeros((10 * hooks, 20), dtype=bool)
+    region[:, 2:7] = True  # 左侧连续竖笔画
+    for band in range(hooks):
+        y0 = 10 * band
+        for column in range(1, band + 1):
+            x0 = 2 + 7 * column
+            region[y0 : y0 + 10, x0 : x0 + 4] = True
+        if band:
+            region[y0, 2 : 2 + 7 * band + 4] = True  # 与上层连通
+    return region
+
+
+@pytest.mark.parametrize("hooks", [2, 3])
+def test_gp8_style_stacked_strokes_count_multiple_hooks(hooks: int) -> None:
+    """GP8 风格（钩在行方向重叠、行分组并成一段）的 2/3 钩要按笔画层数数出来。"""
+    region = _stacked_stroke_region(hooks)
+    staff_region = np.zeros_like(region)
+    assert flags_module._structural_hooks(region, staff_region, DEG, "up") == hooks
+
+
 def test_find_flags_skips_stems_with_beam_incidence() -> None:
     """有横梁入射的符干不数符尾（SP-10 的"有梁不数尾"；替换语料里那条恒真断言）。"""
     arr = _synthetic_page()
@@ -100,6 +161,9 @@ def test_flag_mark_has_no_duration_semantics() -> None:
         ("_FLAG_MAX_HOOKS", 3),
         ("_FLAG_LINE_COVERAGE", 0.70),
         ("_FLAG_STEM_MARGIN_DEG", 0.30),
+        ("_FLAG_FLAG_SIDE_RATIO", 0.90),
+        ("_FLAG_STROKE_MIN_ROWS", 2),
+        ("_FLAG_STROKE_SUPPORT_COLS", 3),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
