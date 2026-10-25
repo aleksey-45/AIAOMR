@@ -110,15 +110,16 @@ def stem_report():
     for case in _cases():
         heads = find_noteheads(case.arr, case.system, case.deg)
         stems = find_stems(case.arr, case.system, case.deg, heads)
-        attached = [s for s in stems if s.head_index is not None]
-        heads_covered += len({s.head_index for s in attached})
+        attached = [s for s in stems if s.head_indices]
+        heads_covered += len({h for s in attached for h in s.head_indices})
         head_measure = {}
         for head_index, head in enumerate(heads):
             head_measure[head_index] = next(
                 box.index for box in case.system.measures if box.x0 <= head.x < box.x1)
         for box in case.measures:
             expected = 0 if box.multi_rest > 1 else len(box.note_beats)
-            got = sum(1 for s in attached if head_measure.get(s.head_index) == box.index)
+            got = sum(1 for s in attached for h in s.head_indices
+                      if head_measure.get(h) == box.index)
             if box.multi_rest > 1:
                 multi_rest_stems += got
                 continue
@@ -134,7 +135,7 @@ def test_stems_cover_every_stemmed_note(stem_report):
     """SP-13 符干门：51/51 个音符都有符干；2 个多小节休止盒没有符干。"""
     assert stem_report["expected"] == 51
     assert stem_report["attached"] == stem_report["expected"], stem_report
-    assert stem_report["headsCovered"] == 51     # 一根干对上了两次不算
+    assert stem_report["headsCovered"] == 51     # 一根干配多个头也算覆盖；同一头不许重复计数
     assert stem_report["boxesClean"] == stem_report["boxes"], stem_report
     assert stem_report["multiRestStems"] == 0
 
@@ -155,7 +156,7 @@ def beam_report():
         stems = find_stems(case.arr, case.system, case.deg, heads)
         beams = find_beams(case.arr, case.system, case.deg, stems)
         counts = incident_counts(stems, beams)
-        stem_of_head = {s.head_index: i for i, s in enumerate(stems) if s.head_index is not None}
+        stem_of_head = {h: i for i, s in enumerate(stems) for h in s.head_indices}
         expected_by_box = {measure.index: measure for measure in case.measures}
         for sys_box in case.system.measures:
             box = expected_by_box[sys_box.index]
@@ -202,7 +203,7 @@ def flag_report():
         marks = find_flags(case.arr, case.system, case.deg, stems, beams)
         flag_marks += len(marks)
         flags = {mark.stem: mark.hooks for mark in marks}
-        stem_of_head = {s.head_index: i for i, s in enumerate(stems) if s.head_index is not None}
+        stem_of_head = {h: i for i, s in enumerate(stems) for h in s.head_indices}
         for stem_index in flags:
             if incident[stem_index] > 0:
                 conflicts.append((case.name, stem_index, incident[stem_index], flags[stem_index]))

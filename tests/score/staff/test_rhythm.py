@@ -88,21 +88,65 @@ def test_unknown_head_fill_abstains_whole_measure(monkeypatch: pytest.MonkeyPatc
     assert sets[0].notes[0].duration is None
 
 
-def test_chord_second_head_abstains(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一 x 两个符头、只有一根干：第二个头 stem_missing，整盒 abstain（不猜和弦）。"""
+def test_shared_stem_gives_every_chord_head_the_duration(monkeypatch: pytest.MonkeyPatch) -> None:
+    """同 x 两个符头共享一根干：`head_indices` 两个头都取同一 stem_index → 都是四分。"""
     arr = _page()
-    _stem(arr, 226, 100, 160)  # 画出来的干（让符尾窗口里有符干列）
+    _stem(arr, 226, 100, 160)
     heads = [
         NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
         NoteHead(x=220.0, y=148.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
     ]
     stem = Stem(x=227.0, top=100.0, bottom=160.0, thickness=2.0,
-                direction="up", head_index=0)
+                direction="up", head_indices=(0, 1))
     monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
     monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [stem])
     sets = rhythm.read_system_notes(arr, _system(), DEG)
-    assert sets[0].notes[0].duration == "quarter"
-    assert sets[0].notes[1].duration is None
+    assert [note.duration for note in sets[0].notes] == ["quarter", "quarter"]
+    assert sets[0].abstain is None
+
+
+def test_shared_stem_flag_evidence_is_rechecked_against_own_heads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """共享符干的符尾钩数要复核：窗口里只有自带头、没有符尾笔画时，钩数必须回落 0，
+    不能把和弦中间的头团误当符尾（S10 bars 73/74 的回归）。"""
+    arr = _page()
+    _stem(arr, 226, 100, 160)
+    heads = [
+        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
+        NoteHead(x=220.0, y=148.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
+    ]
+    stem = Stem(x=227.0, top=100.0, bottom=160.0, thickness=2.0,
+                direction="up", head_indices=(0, 1))
+    false_flag = FlagMark(stem=0, hooks=1, score=0.7, bbox=(220.0, 100.0, 240.0, 160.0))
+    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
+    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [stem])
+    monkeypatch.setattr(rhythm, "find_flags", lambda *args, **kwargs: [false_flag])
+    sets = rhythm.read_system_notes(arr, _system(), DEG)
+    assert [note.duration for note in sets[0].notes] == ["quarter", "quarter"]
+    assert [note.flags for note in sets[0].notes] == [0, 0]
+    assert sets[0].abstain is None
+
+
+def test_whole_note_without_stem_reads_whole(monkeypatch: pytest.MonkeyPatch) -> None:
+    """空心 + 无符干 = whole（全音符本来就没有符干），不再整小节 stem_missing。"""
+    heads = [NoteHead(x=220.0, y=160.0, width=1.66 * DEG, height=0.98 * DEG,
+                      filled=False, score=0.85)]
+    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
+    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [])
+    sets = rhythm.read_system_notes(_page(), _system(), DEG)
+    assert sets[0].notes[0].duration == "whole"
+    assert sets[0].abstain is None
+
+
+def test_filled_note_without_stem_still_abstains(monkeypatch: pytest.MonkeyPatch) -> None:
+    """实心 + 无干 = 判不出（实心音符必须有干），仍然 stem_missing。"""
+    heads = [NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG,
+                      filled=True, score=0.9)]
+    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
+    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [])
+    sets = rhythm.read_system_notes(_page(), _system(), DEG)
+    assert sets[0].notes[0].duration is None
     assert sets[0].abstain == "stem_missing"
 
 

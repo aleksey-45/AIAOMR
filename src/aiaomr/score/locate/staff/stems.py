@@ -35,6 +35,11 @@ _STEM_WIDTH_VS_PAGE = (0.5, 2.0)
 # 176-178 px ≈ 5.0 格，5.0 的旧上限会被抗锯齿顶出去。
 _STEM_THICKNESS_DEG = (0.08, 0.30)
 _STEM_LENGTH_DEG = (1.2, 5.5)
+# 长干例外（R-15 补充）：和弦共享一根干时干要跨过整个和弦（S10 chords 实测 6.5-11.04 格），
+# 被横梁拉远的单音符干也到 5.5-7.5 格；这些干只允许在"一端真的接着符头"时超过
+# `_STEM_LENGTH_DEG` 上限，最多到 12.0 格。没有符头连接的长竖线（小节线/括号/长横条）
+# 仍按 `_STEM_LENGTH_DEG` 拒绝，所以这不是把长度门整体放宽。
+_STEM_HEADED_MAX_LENGTH_DEG = 12.0
 _STEM_GAP_DEG = 0.10
 _STEM_COL_MERGE_DEG = 0.06
 _STEM_SLOPE_MAX = 0.15
@@ -51,11 +56,15 @@ _BARLINE_LENGTH_RATIO = 0.90
 _BARLINE_EDGE_DEG = 0.20
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, init=False)
 class Stem:
-    """一根符干候选：中心 x、上端、下端、厚度（像素）、方向、配到的符头下标。
+    """一根符干候选：中心 x、上端、下端、厚度（像素）、方向、配到的符头下标（可多个）。
 
-    `direction` 由自由端相对符头的位置定：自由端在上方 = `"up"`，下方 = `"down"`；
+    `head_indices` 是这根干覆盖的全部符头下标（升序）：同 x 叠置和弦共享一根干时会有
+    多个；单音符只有 1 个；没配到符头的干是 `()`。`head_index` 是**向后兼容属性**，
+    返回第一个符头下标（没有则 `None`）——beams.py / 旧调用方还按单符头口径用。
+    构造时两种写法都收：`Stem(..., head_indices=(0, 1))` 或旧的 `Stem(..., head_index=0)`。
+    `direction` 由自由端相对所配符头的位置定：自由端在上方 = `"up"`，下方 = `"down"`；
     没有配到符头时方向与 `head_index` 都是 `None`（几何照交，不猜）。
     """
 
@@ -64,7 +73,35 @@ class Stem:
     bottom: float
     thickness: float
     direction: Literal["up", "down"] | None
-    head_index: int | None
+    head_indices: tuple[int, ...]
+
+    def __init__(
+        self,
+        x: float,
+        top: float,
+        bottom: float,
+        thickness: float,
+        direction: Literal["up", "down"] | None,
+        head_indices: tuple[int, ...] = (),
+        *,
+        head_index: int | None = None,
+    ) -> None:
+        if head_index is not None:
+            if head_indices:
+                raise ValueError("Stem 不能同时给 head_index 与 head_indices")
+            head_indices = (int(head_index),)
+        indices = tuple(sorted(int(index) for index in head_indices))
+        object.__setattr__(self, "x", float(x))
+        object.__setattr__(self, "top", float(top))
+        object.__setattr__(self, "bottom", float(bottom))
+        object.__setattr__(self, "thickness", float(thickness))
+        object.__setattr__(self, "direction", direction)
+        object.__setattr__(self, "head_indices", indices)
+
+    @property
+    def head_index(self) -> int | None:
+        """向后兼容：第一个符头下标（共享干时 beams.py / 旧调用方只用一个）。"""
+        return self.head_indices[0] if self.head_indices else None
 
 
 def _band(system: System, deg: float, shape: tuple[int, int]) -> tuple[int, int, int, int] | None:
@@ -270,34 +307,65 @@ def _centerline_slope(dark: np.ndarray, group: dict) -> float | None:
                             np.array(centers, dtype=np.float64), 1)[0])
 
 
-def _attach(
-    stems: list[dict], heads: list[NoteHead], deg: float
-) -> list[tuple[int | None, Literal["up", "down"] | None]]:
-    """符干 ↔ 符头配对：按归一化距离贪心、一对一；配不上的给 (None, None)。"""
+def _near_head_end(
+    stem: dict, heads: list[NoteHead], deg: float
+) -> bool:
+    """长干例外：干的一端（裁剪后行程的顶/底）真的接着一个符头。
+
+    判据与 `_attach` 同一口径：|dx| ≤`_STEM_ATTACH_DX_DEG`、附着端到符头中心
+    |dy| ≤`_STEM_ATTACH_DY_DEG`。没有这个证据的长竖线不许超过常规长度上限。
+    """
     attach_dx = _STEM_ATTACH_DX_DEG * deg
     attach_dy = _STEM_ATTACH_DY_DEG * deg
-    pairs: list[tuple[float, int, int]] = []
-    for stem_index, stem in enumerate(stems):
-        for head_index, head in enumerate(heads):
+    for head in heads:
+        if abs(stem["x"] - head.x) > attach_dx:
+            continue
+        if min(abs(stem["top"] - head.y), abs(stem["bottom"] - head.y)) <= attach_dy:
+            return True
+    return False
+
+
+def _attach(
+    stems: list[dict], heads: list[NoteHead], deg: float
+) -> list[tuple[tuple[int, ...], Literal["up", "down"] | None]]:
+    """符干 ↔ 符头配对：**一根干可以配多个头**（同 x 叠置和弦共享符干，R-15 补充）。
+
+    覆盖率判据：|dx| ≤`_STEM_ATTACH_DX_DEG`，且符头 y 落在干的裁剪后纵向行程
+    ±`_STEM_ATTACH_DY_DEG` 内（行程端点本身由 `_trim_wide_rows` 剪过符头/横梁行）；
+    每个符头只配一根干（取归一化距离最小者），每根干可以收下多个头。
+    方向按"离哪端更近"定：所有配到的头里 `min|bottom - y| <= min|top - y|` → `"up"`。
+    返回 `[(head_indices, direction), ...]`，与 `stems` 一一对应。
+    """
+    attach_dx = _STEM_ATTACH_DX_DEG * deg
+    attach_dy = _STEM_ATTACH_DY_DEG * deg
+    assigned: dict[int, list[int]] = {}
+    for head_index, head in enumerate(heads):
+        best_cost: float | None = None
+        best_stem: int | None = None
+        for stem_index, stem in enumerate(stems):
             dx = abs(stem["x"] - head.x)
             if dx > attach_dx:
                 continue
-            dy = min(abs(stem["top"] - head.y), abs(stem["bottom"] - head.y))
-            if dy > attach_dy:
+            if not (stem["trim_top"] - attach_dy <= head.y <= stem["trim_bottom"] + attach_dy):
                 continue
-            pairs.append((dx * dx + dy * dy, stem_index, head_index))
-    pairs.sort()
-    result: list[tuple[int | None, Literal["up", "down"] | None]] = [(None, None)] * len(stems)
-    used_stems: set[int] = set()
-    used_heads: set[int] = set()
-    for _cost, stem_index, head_index in pairs:
-        if stem_index in used_stems or head_index in used_heads:
-            continue
-        stem, head = stems[stem_index], heads[head_index]
-        attached_bottom = abs(stem["bottom"] - head.y) <= abs(stem["top"] - head.y)
-        result[stem_index] = (head_index, "up" if attached_bottom else "down")
-        used_stems.add(stem_index)
-        used_heads.add(head_index)
+            # 距离用**可见行程端点**（emitted top/bottom）算，保持单符头场景的选择与旧版一致：
+            # 裁剪后的端点会被符头/横梁行剪短，拿它算距离会把头抢到相邻的短干上。
+            dy = min(abs(stem["top"] - head.y), abs(stem["bottom"] - head.y))
+            cost = dx * dx + dy * dy
+            if best_cost is None or cost < best_cost:
+                best_cost = cost
+                best_stem = stem_index
+        if best_stem is not None:
+            assigned.setdefault(best_stem, []).append(head_index)
+    result: list[tuple[tuple[int, ...], Literal["up", "down"] | None]] = []
+    for stem_index, stem in enumerate(stems):
+        indices = tuple(sorted(assigned.get(stem_index, ())))
+        direction: Literal["up", "down"] | None = None
+        if indices:
+            bottom_distance = min(abs(stem["bottom"] - heads[i].y) for i in indices)
+            top_distance = min(abs(stem["top"] - heads[i].y) for i in indices)
+            direction = "up" if bottom_distance <= top_distance else "down"
+        result.append((indices, direction))
     return result
 
 
@@ -306,7 +374,10 @@ def find_stems(
 ) -> list[Stem]:
     """在五线谱带里找符干候选并配符头，按 x 升序返回（R-15）。
 
-    判不准的竖段直接丢弃；配不上符头的符干仍然输出（`head_index=None`，不猜归属）。
+    判不准的竖段直接丢弃；配不上符头的符干仍然输出（`head_indices=()`，不猜归属）。
+    同 x 叠置和弦共享一根干：这根干的 `head_indices` 会收下它纵向覆盖的所有符头；
+    "一端接着符头"的长干（和弦共享干/横梁远端干）允许超过常规长度上限，最多到
+    `_STEM_HEADED_MAX_LENGTH_DEG` 格。
     """
     band = _band(system, deg, arr.shape)
     if band is None:
@@ -339,17 +410,26 @@ def find_stems(
             <= _STEM_WIDTH_VS_PAGE[1] * page_thickness
         ):
             continue
-        if not (min_length <= length <= max_length):
-            continue
-        slope = _centerline_slope(dark, group)
-        if slope is None or abs(slope) > _STEM_SLOPE_MAX:
-            continue
         stem = {
             "x": (group["x0"] + group["x1"]) / 2.0,
             "top": float(group["raw_top"]),
             "bottom": float(group["raw_bottom"]),
+            "trim_top": float(group["top"]),
+            "trim_bottom": float(group["bottom"]),
             "thickness": float(width),
         }
+        # 常规长度带之外的**长干**只留给"一端接着符头"的候选（和弦共享干 / 横梁远端干）；
+        # 没有符头连接的长竖线（小节线/括号/长横条）照旧按 `_STEM_LENGTH_DEG` 拒绝。
+        if not (min_length <= length <= max_length):
+            if not (
+                length > max_length
+                and length <= _STEM_HEADED_MAX_LENGTH_DEG * deg
+                and _near_head_end(stem, heads, deg)
+            ):
+                continue
+        slope = _centerline_slope(dark, group)
+        if slope is None or abs(slope) > _STEM_SLOPE_MAX:
+            continue
         if _is_barline(stem, system, deg):
             continue
         kept.append(stem)
@@ -357,14 +437,14 @@ def find_stems(
     kept.sort(key=lambda stem: stem["x"])
     attach = _attach(kept, heads, deg)
     result: list[Stem] = []
-    for stem, (head_index, direction) in zip(kept, attach):
+    for stem, (head_indices, direction) in zip(kept, attach):
         result.append(Stem(
             x=stem["x"],
             top=stem["top"],
             bottom=stem["bottom"],
             thickness=stem["thickness"],
             direction=direction,
-            head_index=head_index,
+            head_indices=head_indices,
         ))
     return result
 

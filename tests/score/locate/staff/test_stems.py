@@ -132,11 +132,56 @@ def test_finds_stem_far_below_staff() -> None:
     assert stems[0].direction == "up"
 
 
+def test_shared_stem_attaches_all_chord_heads() -> None:
+    """同 x 叠置和弦共享一根干：`head_indices` 收下两个头，`head_index` 桥接首个。"""
+    arr = _page()
+    # 干朝上（自由端在上、下端贴最低头）：两个头都在干的纵向覆盖范围内
+    _draw_stem(arr, x=206, top=88, bottom=114, thickness=2)
+    heads = [_head(200.0, 100.0), _head(200.0, 114.4)]  # 同 x，y 差 1.2 格
+
+    stems = find_stems(arr, _system(), DEG, heads)
+
+    assert len(stems) == 1
+    assert stems[0].head_indices == (0, 1)
+    assert stems[0].head_index == 0
+    assert stems[0].direction == "up"
+
+
+def test_long_headed_stem_is_kept_for_chord_span() -> None:
+    """和弦共享干比常规 5.5 格长：一端接着符头时允许到 `_STEM_HEADED_MAX_LENGTH_DEG`。"""
+    arr = _page(height=400)
+    # deg=12：6.3 格 = 76 px，超过常规长度上限 5.5 格；底端接到低音头
+    _draw_stem(arr, x=206, top=80, bottom=156, thickness=2)
+    heads = [_head(200.0, 92.0), _head(200.0, 152.0)]
+
+    stems = find_stems(arr, _system(), DEG, heads)
+
+    assert len(stems) == 1
+    assert stems[0].head_indices == (0, 1)
+    assert (stems[0].bottom - stems[0].top) / DEG > 5.5
+
+
+def test_long_stem_without_head_is_rejected() -> None:
+    """没有符头连接的长竖线仍然按常规长度上限拒绝（不整体放宽长度门）。"""
+    arr = _page(height=400)
+    _draw_stem(arr, x=206, top=80, bottom=156, thickness=2)
+    heads = [_head(400.0, 100.0)]  # 远处的头：长竖线配不上任何头
+
+    assert find_stems(arr, _system(), DEG, heads) == []
+
+
 def test_stem_dataclass_has_no_semantics() -> None:
     """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
     assert set(Stem.__dataclass_fields__) == {
-        "x", "top", "bottom", "thickness", "direction", "head_index"
+        "x", "top", "bottom", "thickness", "direction", "head_indices"
     }
+    # 向后兼容：旧写法 `head_index=` 仍能构造，属性桥接首个头。
+    legacy = Stem(x=1.0, top=2.0, bottom=3.0, thickness=2.0,
+                  direction="up", head_index=4)
+    assert legacy.head_indices == (4,)
+    assert legacy.head_index == 4
+    assert Stem(x=1.0, top=2.0, bottom=3.0, thickness=2.0,
+                direction=None).head_index is None
 
 
 @pytest.mark.parametrize(
@@ -145,6 +190,7 @@ def test_stem_dataclass_has_no_semantics() -> None:
         ("_THICKNESS_HIST_DEG", (0.05, 0.40)),
         ("_STEM_THICKNESS_DEG", (0.08, 0.30)),
         ("_STEM_LENGTH_DEG", (1.2, 5.5)),
+        ("_STEM_HEADED_MAX_LENGTH_DEG", 12.0),
         ("_STEM_GAP_DEG", 0.10),
         ("_STEM_COL_MERGE_DEG", 0.06),
         ("_STEM_ATTACH_DX_DEG", 0.85),

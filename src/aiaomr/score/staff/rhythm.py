@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -16,11 +17,17 @@ from ...kernel.contracts import System
 from ...kernel.ir import TimeSignature
 from ..locate.staff.beams import Beam, find_beams, incident_counts
 from ..locate.staff.dots import DotMark, find_dots
-from ..locate.staff.flags import FlagMark, find_flags
+from ..locate.staff.flags import (  # noqa: PLC2701 - 复用同一套旗窗口/钩数判据
+    FlagMark,
+    _window_bounds as _flag_window_bounds,
+    count_flag_hooks as _count_flag_hooks,
+    find_flags,
+)
 from ..locate.staff.heads import NoteHead, find_noteheads
 from ..locate.staff.rests import RestMark, exclusion_boxes, find_rests, settle_rests
 from ..locate.staff.stems import Stem, find_stems
 from ..verify.invariants import effective_ts, expected_ticks, ticks_of_duration
+from ..verify.onset_anchor import TabOnset, recover_missing_heads
 from .duration import note_duration
 
 # abstain 原因（SP-11；字符串是公开契约，测试与报告都按字面量对）。
@@ -120,10 +127,28 @@ class _Symbols:
     flag_hooks: dict[int, int | None]
 
 
-def _read_symbols(arr: np.ndarray, system: System, deg: float) -> _Symbols:
-    """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。"""
+def _read_symbols(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    onsets: Sequence[TabOnset] | None = None,
+    supplementary: Sequence[TabOnset] = (),
+) -> _Symbols:
+    """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。
+
+    `onsets` / `supplementary` 与 `read_system` 同口径（R-20，可选）：非空时先用
+    `recover_missing_heads` 把 TAB anchor 缺口补回的符头并进来，再走同一套符号链；
+    默认 `None`/空时不进入该路径，行为与之前逐字节一致。音高层与节奏层用同一份
+    onsets 就能保证两层的符头一致（补扫只补几何证据，不改时值语义）。
+    """
     rests = find_rests(arr, system, deg)
-    heads = find_noteheads(arr, system, deg, exclude=exclusion_boxes(rests))
+    exclude = exclusion_boxes(rests)
+    heads = find_noteheads(arr, system, deg, exclude=exclude)
+    if onsets:
+        heads = recover_missing_heads(
+            arr, system, deg, onsets, heads, exclude=exclude,
+            supplementary=supplementary,
+        ).heads
     stems = find_stems(arr, system, deg, heads)
     beams = find_beams(arr, system, deg, stems)
     incidents = incident_counts(stems, beams)
@@ -135,8 +160,68 @@ def _read_symbols(arr: np.ndarray, system: System, deg: float) -> _Symbols:
         stems=stems,
         beams=beams,
         incidents=incidents,
-        flag_hooks={mark.stem: mark.hooks for mark in flags},
+        flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg),
     )
+
+
+def _shared_stem_flag_hooks(
+    arr: np.ndarray,
+    stems: Sequence[Stem],
+    heads: Sequence[NoteHead],
+    flags: Sequence[FlagMark],
+    deg: float,
+) -> dict[int, int | None]:
+    """符尾钩数表；共享符干（多头和弦）的钩数在"窗口跨过其它头"时复核。
+
+    `find_flags` 的旗窗口按**符干长度**朝符干一侧开（`_FLAG_FLAG_SIDE_RATIO`），单符头时
+    恰好停在自带头之前；共享符干比单音符干长得多，窗口会压到和弦中间那几颗头，把头团
+    误当符尾（S10 bars 73/74/77 实测）。这里对多头符干只把自由端到**最近自带头**那一段
+    交给同一套 `count_flag_hooks` 重数：复核为 0 的钩数丢掉（四分），复核仍是钩的保留。
+    单符干一律用 `find_flags` 原值，ND 真图门不动。
+    """
+    hooks: dict[int, int | None] = {mark.stem: mark.hooks for mark in flags}
+    for index, stem in enumerate(stems):
+        if len(stem.head_indices) < 2 or stem.direction is None:
+            continue
+        if hooks.get(index, 0) in (0, None):
+            continue
+        own = [heads[head_index] for head_index in stem.head_indices
+               if 0 <= head_index < len(heads)]
+        if not own:
+            continue
+        free = stem.top if stem.direction == "up" else stem.bottom
+        nearest = min(own, key=lambda head: abs(head.y - free))
+        side = abs(nearest.y - free) - nearest.height / 2.0
+        if side <= 0.0:
+            hooks[index] = 0
+            continue
+        if stem.direction == "up":
+            probe = Stem(x=stem.x, top=stem.top, bottom=stem.top + side,
+                         thickness=stem.thickness, direction="up",
+                         head_indices=stem.head_indices)
+        else:
+            probe = Stem(x=stem.x, top=stem.bottom - side, bottom=stem.bottom,
+                         thickness=stem.thickness, direction="down",
+                         head_indices=stem.head_indices)
+        bounds = _flag_window_bounds(probe, deg, arr.shape)
+        if bounds is None:
+            hooks[index] = None
+            continue
+        x_left, y_top, x_right, y_bottom = bounds
+        window = arr[y_top:y_bottom, x_left:x_right]
+        stem_x = int(round(probe.x)) - x_left
+        clipped, _score = _count_flag_hooks(window, stem_x, probe.direction, deg)
+        hooks[index] = clipped
+    return hooks
+
+
+def _stem_index_of_head(stems: Sequence[Stem]) -> dict[int, int]:
+    """符头下标 → 符干下标；共享符干的每个头都映射到同一根干（R-15 补充）。"""
+    mapping: dict[int, int] = {}
+    for stem_index, stem in enumerate(stems):
+        for head_index in stem.head_indices:
+            mapping[head_index] = stem_index
+    return mapping
 
 
 def _duration_of(
@@ -156,6 +241,10 @@ def _duration_of(
                     f"dot:{dots}")
         return None, dots, 0, 0, evidence, HEAD_FILL_UNKNOWN
     if stem_index is None:
+        if head.filled is False:
+            # 空心 + 无干 = whole（whole 本来就没有符干，见 duration.py 的映射表）；
+            # 这里不能一律报 stem_missing，否则全音符整小节 abstain。
+            return "whole", dots, 0, 0, (fill_evidence, "stem_absent", f"dot:{dots}"), None
         evidence = (fill_evidence, "stem_missing", f"dot:{dots}")
         return None, dots, 0, 0, evidence, STEM_MISSING
     beams = symbols.incidents[stem_index]
@@ -180,11 +269,17 @@ def _duration_of(
 
 
 def read_system_notes(
-    arr: np.ndarray, system: System, deg: float | None = None
+    arr: np.ndarray,
+    system: System,
+    deg: float | None = None,
+    onsets: Sequence[TabOnset] | None = None,
+    supplementary: Sequence[TabOnset] = (),
 ) -> list[MeasureNoteSet]:
     """把五线谱上的符头读成逐小节音符时值（SP-09/SP-10）。
 
     每个 `MeasureBox` 都交一条 `MeasureNoteSet`（空盒也交）；不判休止、不校验小节和。
+    `onsets` / `supplementary` 是可选 TAB anchor（R-20）：非空时先把补扫符头并进来
+    （与 `read_system` 同一套证据），再逐头配干/横梁/符尾；默认不启用、行为不变。
     """
     if deg is None:
         inferred = _infer_deg(system)
@@ -192,14 +287,10 @@ def read_system_notes(
             return [MeasureNoteSet(measure=box.index, notes=(), abstain=None)
                     for box in system.measures]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary)
     dot_marks = find_dots(arr, system, deg, symbols.heads)
     dot_counts = {mark.anchor_index: mark.count for mark in dot_marks if mark.anchor == "head"}
-    stem_of_head = {
-        stem.head_index: index
-        for index, stem in enumerate(symbols.stems)
-        if stem.head_index is not None
-    }
+    stem_of_head = _stem_index_of_head(symbols.stems)
     by_measure: dict[int, list[tuple[RhythmNote, str | None]]] = {
         box.index: [] for box in system.measures
     }
@@ -265,11 +356,14 @@ def read_system_rhythm(
     system: System,
     time_signatures: list[TimeSignature],
     deg: float | None = None,
+    onsets: Sequence[TabOnset] | None = None,
+    supplementary: Sequence[TabOnset] = (),
 ) -> list[MeasureRhythm]:
     """把五线谱读成逐小节逐拍节奏（SP-09..SP-11）。
 
     音符走 `note_duration`，休止走 `RestMark.kind`；`status` 只说符号判没判出，
     小节和单独用 `sumMatches`/`sumReason` 记录——判不准就 abstain，不补、不猜。
+    `onsets`/`supplementary` 是可选 TAB anchor（R-20），与 `read_system_notes` 同义。
     """
     if deg is None:
         inferred = _infer_deg(system)
@@ -281,16 +375,12 @@ def read_system_rhythm(
                 for box in system.measures
             ]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary)
     rests = symbols.rests
     all_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
     dots_by_head = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "head"}
     dots_by_rest = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "rest"}
-    stem_of_head = {
-        stem.head_index: index
-        for index, stem in enumerate(symbols.stems)
-        if stem.head_index is not None
-    }
+    stem_of_head = _stem_index_of_head(symbols.stems)
     entries: dict[int, list[tuple[float, RhythmBeat, str | None]]] = {
         box.index: [] for box in system.measures
     }
