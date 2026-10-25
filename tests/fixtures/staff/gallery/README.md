@@ -64,3 +64,14 @@ node tools/corpus/make_staff_gallery.mjs --check  # 只做导入/导出/回读�
 - 谱号固定为低音谱号 F4（产品当前只读低音谱表的贝斯谱）。
 - `.gp5` 兜底文件不含 section 文本标记（GP5 的 marker 字段没写），其余节奏信息
   与 `gallery.gp` 一致，已用 PyGuitarPro 与 alphaTab 两个解析器交叉核对。
+
+## 已知语料缺陷：GPIF 的显示音高（TransposedPitch）与 Midi 不一致（2026-10-25 发现）
+
+- 现象：S08 bars 61/63 的谱面记谱与真值音高不一致。bar 61 的 F# 音在 PNG 里被画成"F + 还原号"，bar 63 的 A♭/F# 音被画成"G♭/F♭"。
+- 根因（解包 `gallery.gp` 的 `Content/score.gpif` 实测）：`Note/TransposedPitch` 与 `Note/Midi` 字段不一致——
+  - bar 61：Midi 42（F#）的 4 个音，TransposedPitch 写成 `F4`（无升号）；
+  - bar 63：Midi 32 写成 `Gb3`（应为 A♭3/G#3）、Midi 42 写成 `Fb4`（应为 G#4/G♭4）；
+  - bar 62 的同类音（Midi 42→`F#4`、32→`G#3`）却是对的 → 是逐音的导出缺陷，不是整段性问题。
+  - 这是 alphaTab GP 导出（`tools/corpus/make_staff_gallery.mjs` 用的 `Gp7Exporter`）的拼写字段问题；`truth.json` 的 pitch 来自 Midi/fret（正确），PNG 由 Guitar Pro 8 按 TransposedPitch 渲染（因此画成 ♮/♭）。
+- 影响：几何读谱层**忠实读了画出来的字形**（还原号→F 自然、降号→G♭），与 truth 的 Midi 音高差半音/全音；**这不是 R-13 分类或音符归属的 bug**，不要为了对齐该语料去改 accidentals/read 层。
+- 后续修法（需要用户配合、会改 pages.json 的 sha256）：① 导出后对 GPIF 的 `TransposedPitch` 按 `Midi + 调号` 重算拼写（或升级/避开 alphaTab 该缺陷）；② 用 Guitar Pro 8 重新导出 5 页 PNG；③ 刷新 `export/` 与 `pages.json`。在此之前，审核报告里把 bars 61/63 的 pitch 差异单列为"已知语料缺陷"。
