@@ -1,7 +1,16 @@
 """附点候选：符头（以及休止字形）右侧的小墨点（R-18）。
 
 只交"哪个锚点右边有几个点"（`DotMark`），不判时值；点在锚点左侧（断音点/装饰）不算。
-找点前先抹掉谱线行与已检出的符头区域，避免把符头/谱线边缘当成点。
+
+判据（task-16 修订）：
+1. **独立小块**：点在原图里必须是一个独立小连通域（只去掉谱线行、**不抹符头/结构**）。
+   旧实现先抹符头 bbox 再找点，会把符干/符尾/加线切断出 7–9 px 的"假点"；不掩膜后
+   结构墨迹整块是大连通域，天然不会成为候选。
+2. **左邻校验**（用户规则）：点中心行向左找最近墨迹段，该段必须属于**符头/休止**——或属于
+   **它自己音符的 stem/beam/flag**（符干挡在头和点之间时，真点仍成立）。落在其它音符的
+   结构墨迹、谱线、加线上的一律当假点。
+3. 第二点逻辑本轮**禁用**（语料 S05 无双附点样本；旧 0.90 格 gap 会在密集组里把邻点/休止
+   当第二点）。恢复时应按严格条件：第一点实心圆、更小 gap/y 差、两点之间无其它锚点。
 """
 
 from __future__ import annotations
@@ -18,15 +27,24 @@ from .heads import NoteHead
 from .stems import _band, _line_rows
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
-# 锚点右侧：从左边缘向右 0.35-1.30 格、y 差 ≤0.55 格；第二个点再右 ≤0.90 格（R-18）。
-_DOT_DX_DEG = (0.35, 1.30)
+# 锚点右侧窗口（R-18）：点中心到**左邻墨迹右缘** 0.08–1.30 格、y 差 ≤0.55 格。
+# 下限 0.08：标定集 S05 真点最小 dx = 0.095 格（bar37 附点二分——空心头 bbox 偏宽，真点
+# 几乎贴着 bbox 右缘），旧 0.35 会漏；上限 1.30 沿用 R-18 原值（左邻是符干/符尾时以结构
+# 右缘为基准，所以密集组里附点离符头 bbox 超过 1.3 格也能落进窗口）。
+# 第二点 gap 0.90 保留登记，但第二点逻辑本轮禁用（见模块 docstring）。
+_DOT_DX_DEG = (0.08, 1.30)
 _DOT_DY_DEG = 0.55
 _DOT_SECOND_GAP_DEG = 0.90
-# 墨点尺寸/长宽比过滤（R-18）。
+# 墨点尺寸/长宽比过滤（R-18）。`_DOT_MIN_SIDE_DEG` 是"独立小块"的形状下限：真点实测
+# 14–15 px = 0.39–0.42 格（gallery deg=35.5），而符干/符尾/加线碎片只有 7–9 px；
+# 0.25 格（deg=35.5 时 ≈9 px）把碎片挡在外面又不碰真点。
 _DOT_MIN_AREA_DEG2 = 0.005
 _DOT_MAX_AREA_DEG2 = 0.30
 _DOT_MAX_SIDE_DEG = 0.50
+_DOT_MIN_SIDE_DEG = 0.25
 _DOT_ASPECT = (0.5, 2.0)
+# 左邻墨迹段与符头/休止 bbox 的取整/抗锯齿余量（R-03：以格表达）。
+_DOT_LEFT_PAD_DEG = 0.08
 
 
 @dataclass(frozen=True)
@@ -45,7 +63,20 @@ class _Anchor:
     index: int
     left: float
     right: float
+    top: float
+    bottom: float
     centre_y: float
+
+
+@dataclass
+class _Structure:
+    """结构墨迹的外接框 + 它属于哪些符头（用于"左邻是不是自己的结构"判定）。"""
+
+    left: float
+    right: float
+    top: float
+    bottom: float
+    head_indices: tuple[int, ...]
 
 
 def _anchors(heads: list[NoteHead], rests) -> list[_Anchor]:
@@ -57,6 +88,8 @@ def _anchors(heads: list[NoteHead], rests) -> list[_Anchor]:
             index=index,
             left=float(head.x - head.width / 2.0),
             right=float(head.x + head.width / 2.0),
+            top=float(head.y - head.height / 2.0),
+            bottom=float(head.y + head.height / 2.0),
             centre_y=float(head.y),
         ))
     for index, rest in enumerate(rests):
@@ -69,37 +102,71 @@ def _anchors(heads: list[NoteHead], rests) -> list[_Anchor]:
             index=index,
             left=left,
             right=left + width,
+            top=top,
+            bottom=top + height,
             centre_y=top + height / 2.0,
         ))
     return anchors
+
+
+def _structures(stems, beams, flags, heads: list[NoteHead]) -> list[_Structure]:
+    """符干/横梁/符尾 → 外接框 + 所属符头下标（左邻校验用；没配到头的结构 head_indices=()）。"""
+    boxes: list[_Structure] = []
+
+    def stem_heads(stem) -> tuple[int, ...]:
+        return tuple(index for index in stem.head_indices if 0 <= index < len(heads))
+
+    stems = list(stems)
+    for stem in stems:
+        boxes.append(_Structure(
+            left=float(stem.x - stem.thickness),
+            right=float(stem.x + stem.thickness),
+            top=float(min(stem.top, stem.bottom)),
+            bottom=float(max(stem.top, stem.bottom)),
+            head_indices=stem_heads(stem),
+        ))
+    for beam in beams:
+        owners: set[int] = set()
+        for stem_index in getattr(beam, "stems", ()):
+            if 0 <= stem_index < len(stems):
+                owners.update(stem_heads(stems[stem_index]))
+        boxes.append(_Structure(
+            left=float(beam.x0), right=float(beam.x1),
+            top=float(beam.top), bottom=float(beam.bottom),
+            head_indices=tuple(sorted(owners)),
+        ))
+    for flag in flags:
+        owners = ()
+        stem_index = int(flag.stem)
+        if 0 <= stem_index < len(stems):
+            owners = stem_heads(stems[stem_index])
+        boxes.append(_Structure(
+            left=float(flag.bbox[0]), right=float(flag.bbox[2]),
+            top=float(flag.bbox[1]), bottom=float(flag.bbox[3]),
+            head_indices=owners,
+        ))
+    return boxes
 
 
 def _candidate_dots(
     arr: np.ndarray,
     system: System,
     deg: float,
-    heads: list[NoteHead],
     y0: int,
     y1: int,
     x0: int,
     x1: int,
-) -> list[dict]:
-    """抹掉谱线行与符头区域后找小墨点（面积/尺寸/长宽比过滤）。"""
+) -> tuple[list[dict], np.ndarray]:
+    """原图独立小块候选（只去谱线行，不做符头/结构掩膜）+ 去线后的 dark（左邻校验共用）。"""
     dark = (arr < adaptive_cut(arr)).copy()
     dark[_line_rows(dark, y0, y1, x0, x1)] = False
-    height, width = dark.shape
-    for head in heads:
-        left = max(0, int(np.floor(head.x - head.width / 2.0)))
-        right = min(width, int(np.ceil(head.x + head.width / 2.0)) + 1)
-        top = max(0, int(np.floor(head.y - head.height / 2.0)))
-        bottom = min(height, int(np.ceil(head.y + head.height / 2.0)) + 1)
-        dark[top:bottom, left:right] = False
     region = dark[y0:y1, x0:x1].astype(np.uint8)
     if not region.any():
-        return []
+        return [], dark
     min_area = _DOT_MIN_AREA_DEG2 * deg * deg
     max_area = _DOT_MAX_AREA_DEG2 * deg * deg
     max_side = _DOT_MAX_SIDE_DEG * deg
+    min_side = _DOT_MIN_SIDE_DEG * deg
     count, _labels, stats, centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
     dots: list[dict] = []
     for index in range(1, count):
@@ -112,6 +179,8 @@ def _candidate_dots(
             continue
         if blob_width > max_side or blob_height > max_side:
             continue
+        if min(blob_width, blob_height) < min_side:
+            continue
         aspect = blob_width / blob_height if blob_height else 0.0
         if not (_DOT_ASPECT[0] <= aspect <= _DOT_ASPECT[1]):
             continue
@@ -123,7 +192,97 @@ def _candidate_dots(
                 float(left + x0 + blob_width), float(top + y0 + blob_height),
             ),
         })
-    return dots
+    return dots, dark
+
+
+def _left_neighbour_owner(
+    dot: dict,
+    dark: np.ndarray,
+    anchors: list[_Anchor],
+    structures: list[_Structure],
+    deg: float,
+) -> tuple[int, float] | None:
+    """点左侧最近的"合法"墨迹段 → (锚点下标, 该左邻墨迹的右缘 x)，判不出返回 None。
+
+    在点中心 y 的 ±`_DOT_DY_DEG` 行带里逐行向左找最近的墨迹段（附点与符头中心常差半格：
+    线上的音符附点画在相邻间里，固定中心行会漏）。按 gap 从小到大检查候选段，取第一条
+    **合法**的：
+    - 段落在符头/休止 bbox 内（±`_DOT_LEFT_PAD_DEG`）→ 最近的该锚点，右缘 = bbox 右缘；
+    - 段落在 stem/beam/flag bbox 内 → 该结构所属符头里 dx/dy 窗口最近的那个（"自己的结构"），
+      dx 以该结构右缘为基准（16 分密集组里附点画在符干/符尾右侧，离符头 bbox 会超过 1.3 格）；
+    - 都不合法（别人的结构/谱线/加线）→ 继续看下一条更远的段，全都不合法才返回 None。
+    """
+    pad = _DOT_LEFT_PAD_DEG * deg
+    height = dark.shape[0]
+    left_edge = int(np.floor(dot["bbox"][0]))
+    rows = range(max(0, int(np.floor(dot["y"] - _DOT_DY_DEG * deg))),
+                 min(height, int(np.ceil(dot["y"] + _DOT_DY_DEG * deg)) + 1))
+    runs: list[tuple[float, int, int]] = []  # (gap, run_left, run_right)
+    for row in rows:
+        x = left_edge - 1
+        while x >= 0 and not dark[row, x]:
+            x -= 1
+        if x < 0:
+            continue
+        run_right = x
+        while x - 1 >= 0 and dark[row, x - 1]:
+            x -= 1
+        runs.append((float(left_edge - 1 - run_right), x, run_right))
+    if not runs:
+        return None
+    runs.sort(key=lambda run: run[0])
+    dx_lo, dx_hi = _DOT_DX_DEG[0] * deg, _DOT_DX_DEG[1] * deg
+
+    def in_window(ref_right: float) -> bool:
+        """R-18 窗口：点中心到左邻右缘 ≥下限，点**左缘**到左邻右缘 ≤上限。
+
+        用左缘卡上限：点本身有 0.4 格宽，用中心量会把已经离得很远的点放进来；用中心卡
+        下限：空心头 bbox 偏宽时真点左缘会压进 bbox（bar37 dx_left 为负），下限只能按中心算。
+        """
+        return (dot["x"] - ref_right >= dx_lo) and (dot["bbox"][0] - ref_right <= dx_hi)
+
+    def anchor_in_window(head_index: int, ref_right: float) -> tuple[int, float] | None:
+        anchor_index = next(
+            (index for index, anchor in enumerate(anchors)
+             if anchor.kind == "head" and anchor.index == head_index), None)
+        if anchor_index is None:
+            return None
+        anchor = anchors[anchor_index]
+        if abs(dot["y"] - anchor.centre_y) > _DOT_DY_DEG * deg:
+            return None
+        return (anchor_index, ref_right) if in_window(ref_right) else None
+
+    for _gap, run_left, run_right in runs:
+        best_anchor: tuple[int, float] | None = None
+        best_dx = float("inf")
+        for anchor_index, anchor in enumerate(anchors):
+            if not (run_left <= anchor.right + pad and run_right >= anchor.left - pad
+                    and anchor.top - pad <= dot["y"] <= anchor.bottom + pad):
+                continue
+            if abs(dot["y"] - anchor.centre_y) > _DOT_DY_DEG * deg:
+                continue
+            if not in_window(anchor.right):
+                continue
+            dx = abs(dot["x"] - anchor.right)
+            if dx < best_dx:
+                best_dx = dx
+                best_anchor = (anchor_index, anchor.right)
+        if best_anchor is not None:
+            return best_anchor
+        # 左邻是结构墨迹：只允许"自己音符的"结构（符干挡在头和点之间时真点仍成立）。
+        matched: list[tuple[float, tuple[int, float]]] = []
+        for structure in structures:
+            if not (run_left <= structure.right + pad and run_right >= structure.left - pad
+                    and structure.top - pad <= dot["y"] <= structure.bottom + pad):
+                continue
+            for head_index in structure.head_indices:
+                found = anchor_in_window(head_index, structure.right)
+                if found is not None:
+                    matched.append((abs(dot["x"] - structure.right), found))
+        if matched:
+            matched.sort(key=lambda item: item[0])
+            return matched[0][1]
+    return None
 
 
 def find_dots(
@@ -132,11 +291,17 @@ def find_dots(
     deg: float,
     heads: list[NoteHead],
     rests=(),
+    stems=(),
+    beams=(),
+    flags=(),
 ) -> list[DotMark]:
     """找符头/休止字形右侧的附点，按锚点顺序返回（R-18）。
 
-    `rests` 接收 Task 7 的 `RestMark`（取 `x/y/width/height` 当锚点外接框）；
-    一个墨点只配一个锚点，配不上的点丢掉（不猜）。
+    `rests` 接收 Task 7 的 `RestMark`（取 `x/y/width/height` 当锚点外接框）；`stems` /
+    `beams` / `flags` 是已检出的结构墨迹（可选）：左邻校验用它区分"点前面是自己的符干/符尾"
+    与"别人的结构碎片"。一个墨点只配一个锚点，配不上的点丢掉（不猜）。
+
+    第二点逻辑本轮禁用：每个锚点最多 1 个点（语料无双附点样本，见模块 docstring）。
     """
     if deg <= 0 or (not heads and not rests):
         return []
@@ -145,64 +310,44 @@ def find_dots(
         return []
     y0, y1, x0, x1 = band
     anchors = _anchors(heads, rests)
-    dots = _candidate_dots(arr, system, deg, heads, y0, y1, x0, x1)
+    structures = _structures(stems, beams, flags, heads)
+    dots, dark = _candidate_dots(arr, system, deg, y0, y1, x0, x1)
     if not dots:
         return []
     dx_lo, dx_hi = _DOT_DX_DEG[0] * deg, _DOT_DX_DEG[1] * deg
     dy_limit = _DOT_DY_DEG * deg
-    second_gap = _DOT_SECOND_GAP_DEG * deg
 
     pairs: list[tuple[float, int, int]] = []
     for dot_index, dot in enumerate(dots):
-        for anchor_index, anchor in enumerate(anchors):
-            if abs(dot["y"] - anchor.centre_y) > dy_limit:
-                continue
-            dx = dot["x"] - anchor.right
-            if not (dx_lo <= dx <= dx_hi):
-                continue
-            pairs.append((dx, anchor_index, dot_index))
+        found = _left_neighbour_owner(dot, dark, anchors, structures, deg)
+        if found is None:
+            continue
+        owner, ref_right = found
+        anchor = anchors[owner]
+        if abs(dot["y"] - anchor.centre_y) > dy_limit:
+            continue
+        dx = dot["x"] - ref_right
+        # 与 _left_neighbour_owner 的窗口口径一致：中心卡下限、左缘卡上限（见 in_window）。
+        if not (dx >= dx_lo and dot["bbox"][0] - ref_right <= dx_hi):
+            continue
+        pairs.append((dx, owner, dot_index))
     pairs.sort()
     used_dots: set[int] = set()
-    assigned: dict[int, list[int]] = {}
+    assigned: dict[int, int] = {}
     for _dx, anchor_index, dot_index in pairs:
         if dot_index in used_dots or anchor_index in assigned:
             continue
-        assigned[anchor_index] = [dot_index]
+        assigned[anchor_index] = dot_index
         used_dots.add(dot_index)
-
-    for anchor_index, dot_indices in assigned.items():
-        first = dots[dot_indices[0]]
-        best = None
-        for dot_index, dot in enumerate(dots):
-            if dot_index in used_dots:
-                continue
-            if abs(dot["y"] - first["y"]) > dy_limit:
-                continue
-            gap = dot["x"] - first["x"]
-            if not (0 < gap <= second_gap):
-                continue
-            if abs(dot["y"] - anchors[anchor_index].centre_y) > dy_limit:
-                continue
-            if best is None or gap < best[0]:
-                best = (gap, dot_index)
-        if best is not None:
-            dot_indices.append(best[1])
-            used_dots.add(best[1])
 
     marks: list[DotMark] = []
     for anchor_index in sorted(assigned):
-        bbox = [float("inf"), float("inf"), float("-inf"), float("-inf")]
-        for dot_index in assigned[anchor_index]:
-            dot_bbox = dots[dot_index]["bbox"]
-            bbox = [
-                min(bbox[0], dot_bbox[0]), min(bbox[1], dot_bbox[1]),
-                max(bbox[2], dot_bbox[2]), max(bbox[3], dot_bbox[3]),
-            ]
         anchor = anchors[anchor_index]
+        dot_bbox = dots[assigned[anchor_index]]["bbox"]
         marks.append(DotMark(
             anchor=anchor.kind,
             anchor_index=anchor.index,
-            count=len(assigned[anchor_index]),
-            bbox=(bbox[0], bbox[1], bbox[2], bbox[3]),
+            count=1,
+            bbox=dot_bbox,
         ))
     return marks

@@ -124,6 +124,7 @@ class _Symbols:
     stems: list[Stem]
     beams: list[Beam]
     incidents: list[int]
+    flags: list[FlagMark]
     flag_hooks: dict[int, int | None]
 
 
@@ -160,6 +161,7 @@ def _read_symbols(
         stems=stems,
         beams=beams,
         incidents=incidents,
+        flags=flags,
         flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg),
     )
 
@@ -288,7 +290,9 @@ def read_system_notes(
                     for box in system.measures]
         deg = inferred
     symbols = _read_symbols(arr, system, deg, onsets, supplementary)
-    dot_marks = find_dots(arr, system, deg, symbols.heads)
+    dot_marks = find_dots(
+        arr, system, deg, symbols.heads, rests=symbols.rests,
+        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags)
     dot_counts = {mark.anchor_index: mark.count for mark in dot_marks if mark.anchor == "head"}
     stem_of_head = _stem_index_of_head(symbols.stems)
     by_measure: dict[int, list[tuple[RhythmNote, str | None]]] = {
@@ -377,7 +381,9 @@ def read_system_rhythm(
         deg = inferred
     symbols = _read_symbols(arr, system, deg, onsets, supplementary)
     rests = symbols.rests
-    all_dots = find_dots(arr, system, deg, symbols.heads, rests=rests)
+    all_dots = find_dots(
+        arr, system, deg, symbols.heads, rests=rests,
+        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags)
     dots_by_head = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "head"}
     dots_by_rest = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "rest"}
     stem_of_head = _stem_index_of_head(symbols.stems)

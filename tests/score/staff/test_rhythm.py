@@ -365,6 +365,22 @@ def test_dotted_rest_beat_uses_rest_anchor_dots(monkeypatch) -> None:
         "quarter", 1, True)
 
 
+def test_read_system_notes_passes_structures_to_dot_layer(monkeypatch) -> None:
+    """节奏层把已检出的 stems/beams/flags 传给附点层：左邻校验要按"点前面是谁"排除假点。"""
+    captured = {}
+
+    def fake_find_dots(arr, system, deg, heads, rests=(), stems=(), beams=(), flags=()):
+        captured["heads"] = len(heads)
+        captured["stems"] = len(stems)
+        return []
+
+    monkeypatch.setattr(rhythm, "find_dots", fake_find_dots)
+    sets = rhythm.read_system_notes(_playing_page(), _system(), DEG)
+    assert sets[0].notes
+    assert captured["heads"] > 0
+    assert captured["stems"] > 0
+
+
 def test_deg_inference_failure_abstains_with_reason(monkeypatch) -> None:
     """谱线不足 5 条又没传 deg：不猜，逐盒 unknown + abstain no_symbols。"""
     _patch_all(monkeypatch)
