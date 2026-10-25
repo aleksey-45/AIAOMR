@@ -65,7 +65,7 @@ node tools/corpus/make_staff_gallery.mjs --check  # 只做导入/导出/回读�
 - `.gp5` 兜底文件不含 section 文本标记（GP5 的 marker 字段没写），其余节奏信息
   与 `gallery.gp` 一致，已用 PyGuitarPro 与 alphaTab 两个解析器交叉核对。
 
-## 已知语料缺陷：GPIF 的显示音高（TransposedPitch）与 Midi 不一致（2026-10-25 发现）
+## 已知语料缺陷：GPIF 的显示音高（TransposedPitch）与 Midi 不一致（2026-10-25 发现，**已修复并重导出**）
 
 - 现象：S08 bars 61/63 的谱面记谱与真值音高不一致。bar 61 的 F# 音在 PNG 里被画成"F + 还原号"，bar 63 的 A♭/F# 音被画成"G♭/F♭"。
 - 根因（解包 `gallery.gp` 的 `Content/score.gpif` 实测）：`Note/TransposedPitch` 与 `Note/Midi` 字段不一致——
@@ -74,4 +74,4 @@ node tools/corpus/make_staff_gallery.mjs --check  # 只做导入/导出/回读�
   - bar 62 的同类音（Midi 42→`F#4`、32→`G#3`）却是对的 → 是逐音的导出缺陷，不是整段性问题。
   - 这是 alphaTab GP 导出（`tools/corpus/make_staff_gallery.mjs` 用的 `Gp7Exporter`）的拼写字段问题；`truth.json` 的 pitch 来自 Midi/fret（正确），PNG 由 Guitar Pro 8 按 TransposedPitch 渲染（因此画成 ♮/♭）。
 - 影响：几何读谱层**忠实读了画出来的字形**（还原号→F 自然、降号→G♭），与 truth 的 Midi 音高差半音/全音；**这不是 R-13 分类或音符归属的 bug**，不要为了对齐该语料去改 accidentals/read 层。
-- 后续修法（2026-10-25 已实现前两步）：① 生成脚本 `tools/corpus/make_staff_gallery.mjs` 已加 GPIF 拼写后处理（按 `Midi + 调号` 重算 ConcertPitch/TransposedPitch，内建自检）；`tools/corpus/check_gallery_gpif.py` 可核对：原始 `gallery.gp` 26 处不一致 → 修复版 0 处，alphaTab 回读 648 音 Midi/fret 不变。② **待办（需用户）**：用 Guitar Pro 8 打开 `out/tmp/gallery_fixed.gp` 重新导出 5 页 600dpi PNG（A4 纵向，page01–page05.png）覆盖 `export/`，然后由 Lead 刷新 `pages.json` 的 sha256 与审核；③ 在 PNG 重导出之前，审核报告仍把 bars 61/63/64 的 pitch 差异单列为"已知语料缺陷（已修生成侧、待重导出）"。
+- 后续修法（2026-10-25 已实现前两步）：① 生成脚本 `tools/corpus/make_staff_gallery.mjs` 已加 GPIF 拼写后处理（按 `Midi + 调号` 重算 ConcertPitch/TransposedPitch，内建自检）；`tools/corpus/check_gallery_gpif.py` 可核对：原始 `gallery.gp` 26 处不一致 → 修复版 0 处，alphaTab 回读 648 音 Midi/fret 不变。② **待办（需用户）**：用 Guitar Pro 8 打开 `out/tmp/gallery_fixed.gp` 重新导出 5 页 600dpi PNG（A4 纵向，page01–page05.png）覆盖 `export/`，然后由 Lead 刷新 `pages.json` 的 sha256 与审核；③ **2026-10-25 22:19 已用修正版 `out/tmp/gallery_fixed.gp` 在 Guitar Pro 8 重新导出 5 页 600dpi PNG 覆盖 `export/`，`pages.json` 的 sha256 已刷新。**重导出后审核：`pitchMismatchBars` **16 → 14**（bars 61/63 的假差异消失、bar 62/64 的取消记号拼写也随之正确）、`headsDetected` 586 → 587、`headCountMismatch` 13 → 12，节奏层数字不变（判出时值 646、时值+附点一致 550/646、整小节 76/88、abstain 0）；剩下的 14 个 pitch 差异是真实读谱残差（和弦/漏头类，见 gallery-audit.md），不再含语料拼写假差异。
