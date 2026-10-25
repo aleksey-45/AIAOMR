@@ -66,7 +66,7 @@ def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
 
 
 def _drop_system_end_decoration(centers: list[int]) -> list[int]:
-    """R-04 结尾对称：系统结尾近邻竖线对（终止雙纵线 `|` `‖`）合成一个边界。
+    """R-04 结尾对称：系统结尾近邻竖线对（终止双纵线 `|` `‖`）合成一个边界。
 
     与开头规则对称：结尾间隔 < `_HEADER_REGION_RATIO` × 中位小节宽时，外侧那条竖线是
     系统右框装饰/终止线外框，去掉它、保留内线作为最后一小节边界，避免切出宽 26 px 的假
