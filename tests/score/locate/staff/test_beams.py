@@ -6,6 +6,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -184,6 +187,104 @@ def test_beam_has_no_duration_semantics() -> None:
     assert set(Beam.__dataclass_fields__) == {"x0", "x1", "top", "bottom", "layer", "stems"}
 
 
+BEAM_FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "beams"
+BEAM_MANIFEST = BEAM_FIXTURES / "manifest.json"
+
+
+def _beam_fixtures() -> list[dict]:
+    return json.loads(BEAM_MANIFEST.read_text(encoding="utf-8"))["manifest"]
+
+
+def _load_beam_fixture(fixture: dict):
+    from PIL import Image
+
+    from aiaomr.kernel.contracts import MeasureBox, System
+    from aiaomr.score.locate.staff.stems import Stem
+
+    arr = np.asarray(Image.open(BEAM_FIXTURES / fixture["file"]).convert("L"), dtype=np.float32)
+    width = float(arr.shape[1])
+    system = System(
+        id=1, page=0, y0=fixture["staffLines"][0], y1=fixture["staffLines"][-1],
+        staffLines=list(fixture["staffLines"]), tabY0=0.0, tabY1=0.0, tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=width, width=width)],
+        headerX0=0.0, headerX1=0.0,
+    )
+    stems = [
+        Stem(x=sample["x"], top=sample["top"], bottom=sample["bottom"],
+             thickness=sample["thickness"], direction=sample["direction"], head_index=None)
+        for sample in fixture["stems"]
+    ]
+    return arr, system, stems
+
+
+@pytest.mark.parametrize("fixture", _beam_fixtures(), ids=lambda fixture: fixture["name"])
+def test_real_gallery_beam_systems_count_layers(fixture: dict) -> None:
+    """gallery 真图裁片：每根带梁符干的入射层数与 task-13 交付时一致（标定/留出分组）。
+
+    这批裁片锁的是"长段+子段同层重复不多算"（over 例）与回归面；个别已知少算样本也在
+    `wrong` 里记录，防止修复过程中悄悄变差或数量漂移。
+    """
+    arr, system, stems = _load_beam_fixture(fixture)
+    beams = find_beams(arr, system, fixture["deg"], stems)
+    counts = incident_counts(stems, beams)
+    wrong = [
+        (sample["x"], sample["expected"], got)
+        for sample, got in zip(fixture["stems"], counts)
+        if sample["expected"] is not None and sample["expected"] != got
+    ]
+    assert wrong == [tuple(item) for item in fixture["after"]["wrong"]], wrong
+
+
+def test_collinear_uses_x_union_width_for_merged_thickness() -> None:
+    """同一层被谱线切成两段、x 范围互相重叠时，合并厚度按 x 并集算，不再虚高拒合并。"""
+    rows = np.arange(30, 42, dtype=np.float64)
+    first = beams_module._Segment(
+        ys=np.tile(rows, 101), xs=np.repeat(np.arange(100.0, 201.0), 12), slope=0.0
+    )
+    second = beams_module._Segment(
+        ys=np.tile(rows, 101), xs=np.repeat(np.arange(150.0, 251.0), 12), slope=0.0
+    )
+    # 并集宽度 151：combined = (1212+1212)/151 ≈ 16.1；旧口径 max(width)=101 → 24 > 20 被拒。
+    assert beams_module._collinear(first, second, 12.0, 14.0, 20.0) is True
+    assert beams_module._collinear(first, second, 12.0, 14.0, 10.0) is False
+
+
+def test_convergent_double_beam_counts_two_layers() -> None:
+    """收敛（非平行）双梁：列方向是 2 段，不能因为剪切后行投影连成一片就数成 1 层。"""
+    arr = _page()
+    for x in (100, 118):
+        _stem(arr, x)
+    _beam(arr, 100, 136, y=44, slope=0.12)  # 上梁左低右高
+    _beam(arr, 100, 136, y=58, slope=-0.12)  # 下梁左高右低，与上梁只在右端贴合
+    stems = _stems_at(100, 118)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 2, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert incident_counts(stems, beams) == [2, 2]
+
+
+def test_same_layer_fragments_counted_once() -> None:
+    """同 stem 上中心线差 ≤0.6×期望梁厚的两段 = 同一层，只按 x 更宽那段记一次。"""
+    rows = np.arange(30, 42, dtype=np.float64)
+    long_segment = beams_module._Segment(
+        ys=np.tile(rows, 201), xs=np.repeat(np.arange(100.0, 301.0), 12), slope=0.0
+    )
+    sub_segment = beams_module._Segment(
+        ys=np.tile(rows + 3, 61), xs=np.repeat(np.arange(160.0, 221.0), 12), slope=0.0
+    )
+    stems = _stems_at(100, 160, 220)
+    raw = [
+        {"segment": long_segment, "stems": (0, 1, 2), "mean_distance": 1.0},
+        {"segment": sub_segment, "stems": (1,), "mean_distance": 4.0},
+    ]
+    guarded = beams_module._guard_same_layer(raw, stems, 7.0)
+    counts = incident_counts(stems, [Beam(
+        x0=beam["segment"].x0, x1=beam["segment"].x1,
+        top=beam["segment"].top, bottom=beam["segment"].bottom,
+        layer=1, stems=beam["stems"],
+    ) for beam in guarded])
+    assert counts == [1, 1, 1]
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -201,6 +302,7 @@ def test_beam_has_no_duration_semantics() -> None:
         ("_BEAM_MERGE_GAP_DEG", 0.40),
         ("_BEAM_MERGE_OVERLAP", 0.50),
         ("_BEAM_LAYER_SPLIT_RATIO", (1.30, 3.20)),
+        ("_BEAM_SAME_LAYER_RATIO", 0.6),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
