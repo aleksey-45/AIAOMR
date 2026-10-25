@@ -60,8 +60,29 @@ def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
         return []
 
     dividers = _collapse_repeats(arr, cut, system, centers, deg)
+    dividers = _drop_system_end_decoration(dividers)
     dividers = _drop_multirest_ticks(dividers)
     return _drop_system_start_decoration(dividers)
+
+
+def _drop_system_end_decoration(centers: list[int]) -> list[int]:
+    """R-04 结尾对称：系统结尾近邻竖线对（终止雙纵线 `|` `‖`）合成一个边界。
+
+    与开头规则对称：结尾间隔 < `_HEADER_REGION_RATIO` × 中位小节宽时，外侧那条竖线是
+    系统右框装饰/终止线外框，去掉它、保留内线作为最后一小节边界，避免切出宽 26 px 的假
+    小节（gallery 第 5 页实测，产品 `measureCount` 会多算 1）。只处理系统结尾这一个间隔；
+    中位宽用除结尾间隔以外的间隔估，短末行（最后一页只有 1 个小节）时不被它自己带偏。
+    """
+    if len(centers) < 3:
+        return centers
+    gaps = [right - left for left, right in zip(centers, centers[1:])]
+    reference = gaps[:-1] if len(gaps) > 1 else gaps
+    median = float(np.median(reference))
+    if median <= 0:
+        return centers
+    if centers[-1] - centers[-2] < _HEADER_REGION_RATIO * median:
+        return centers[:-1]
+    return centers
 
 
 def _drop_system_start_decoration(centers: list[int]) -> list[int]:
