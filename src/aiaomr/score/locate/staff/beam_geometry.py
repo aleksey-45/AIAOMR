@@ -27,8 +27,8 @@ BEAM_STEM_ERASE_DEG = 0.12
 # 3×3 圆盘闭运算就会把上下两层梁粘成一条 16 px 的厚块，层数直接判错；被谱线切断的
 # 上下两半由 `merge_similar` 按"中心线相距 ≤一个梁厚"拼回。
 BEAM_SMOOTH_KERNEL_PX = 3
-# 候选中心线斜率上限、同层碎段合并间隙（格）与 x 重叠下限（R-16）。
-BEAM_SLOPE_MAX = 0.25
+# 斜率上限 0.34（GP8 收敛双梁上梁实测 0.286，旧 0.25 会漏）、合并间隙与 x 重叠下限（R-16）。
+BEAM_SLOPE_MAX = 0.34
 BEAM_MERGE_GAP_DEG = 0.40
 BEAM_MERGE_OVERLAP = 0.50
 # 同一层守卫容差 = 该比例 × 期望梁厚（= `BEAM_EXPECTED_THICKNESS_RATIO` × 页中位符干厚）。
@@ -184,3 +184,5 @@ def concat(first: Segment, second: Segment) -> Segment:
     ys = np.concatenate([first.ys, second.ys])
     xs = np.concatenate([first.xs, second.xs])
     return Segment(ys=ys, xs=xs, slope=segment_slope(ys, xs))
+
+

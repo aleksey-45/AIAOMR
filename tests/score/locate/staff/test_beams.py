@@ -173,6 +173,31 @@ def test_parallel_white_band_gives_two_layers() -> None:
     assert [round(layer[2], 1) for layer in layers] == [10.0, 10.0]
 
 
+def test_too_thin_segment_is_not_a_beam() -> None:
+    """厚度低于梁厚下限的碎片（文字/杂线）不能靠单层兜底变成梁（gallery 4 根 2→3 的根因）。"""
+    cols = np.repeat(np.arange(40, dtype=np.float64), 6)
+    ys = np.tile(np.arange(10, 16, dtype=np.float64), 40)
+    segment = Segment(ys=ys, xs=cols, slope=0.0)
+    layers = beam_layers.layer_candidates(segment, DEG, 8.0, 20.0, 14.0, set())
+    assert layers == []
+
+
+def test_steep_converged_beams_count_two_layers() -> None:
+    """GP8 收敛 16 分双梁：上梁斜率实测到 0.286，旧 0.25 上限会整条漏掉（8 根 2→1 的根因）。"""
+    arr = _page()
+    arr[60:160, 100:102] = 0
+    arr[92:192, 160:162] = 0
+    _beam(arr, 100, 161, y=57, slope=0.30)
+    _beam(arr, 100, 161, y=71, slope=0.30)
+    stems = [
+        Stem(x=100.0, top=60.0, bottom=160.0, thickness=2.0, direction="up", head_index=None),
+        Stem(x=160.0, top=92.0, bottom=192.0, thickness=2.0, direction="up", head_index=None),
+    ]
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 2, [(beam.top, beam.bottom) for beam in beams]
+    assert incident_counts(stems, beams) == [2, 2]
+
+
 def test_partial_beam_hook_counts_one_stem() -> None:
     arr = _page()
     for x in (100, 160):
@@ -341,7 +366,7 @@ def test_same_layer_fragments_counted_once() -> None:
         ("_BEAM_MAX_LAYERS", 3),
         ("_BEAM_STEM_ERASE_DEG", 0.12),
         ("_BEAM_SMOOTH_KERNEL_PX", 3),
-        ("_BEAM_SLOPE_MAX", 0.25),
+        ("_BEAM_SLOPE_MAX", 0.34),
         ("_BEAM_MERGE_GAP_DEG", 0.40),
         ("_BEAM_MERGE_OVERLAP", 0.50),
         ("_BEAM_SAME_LAYER_RATIO", 0.6),

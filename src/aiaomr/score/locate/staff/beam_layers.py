@@ -128,7 +128,8 @@ def layer_candidates(
 
     只认白缝证据（见 `column_stroke_layers`）：没有 ≥2 层的合法证据就是单层，
     不再用整段厚度倍数猜叠层（单梁与紧贴双梁厚度差 <1.5 px，猜不成立）。
-    厚度带只用于校验多层；单层由 `attach_segment` 的结构校验兜底。
+    厚度带只用于校验多层；单层兜底要求厚度 ≥ 梁厚下限——过薄的碎片（文字/杂线）
+    不是梁；上限不卡，扫描件单梁可略超带（bar40 实测 4.55×符干厚）。
     """
     del expected_thickness  # 合并碎段时用，分层不需要
     if line_rows_set is not None:
@@ -140,6 +141,6 @@ def layer_candidates(
     thickness = len(segment.xs) / segment.width
     if min_thickness <= thickness <= max_thickness:
         return [(segment.ys, segment.xs, thickness)]
-    if line_rows_set is not None:
+    if line_rows_set is not None and thickness >= min_thickness:
         return [(segment.ys, segment.xs, thickness)]
     return []
