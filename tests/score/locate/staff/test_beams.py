@@ -103,6 +103,21 @@ def test_double_beam_counts_two_layers() -> None:
     assert incident_counts(stems, beams) == [2, 2]
 
 
+def test_triple_beam_third_layer_attaches() -> None:
+    """32 分复梁（3 层）：第三层中心离自由端约 1.6 格，旧梁带 1.2 格接不上（gallery bar22-25）。"""
+    arr = _page()
+    xs = (100, 160, 220)
+    for x in xs:
+        _stem(arr, x)
+    _beam(arr, 100, 221, y=57, thickness=5)
+    _beam(arr, 100, 221, y=67, thickness=5)
+    _beam(arr, 100, 221, y=77, thickness=5)
+    stems = _stems_at(*xs)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 3, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert incident_counts(stems, beams) == [3, 3, 3]
+
+
 def test_touching_layers_are_not_guessed_from_thickness() -> None:
     """已知限制：紧贴/1 行间隙的叠层没有白缝证据，不猜层（2026-10-26 删厚度均分后）。
 
@@ -361,7 +376,7 @@ def test_same_layer_fragments_counted_once() -> None:
         ("_BEAM_THICKNESS_RATIO", (2.0, 4.5)),
         ("_BEAM_EXPECTED_THICKNESS_RATIO", 3.5),
         ("_BEAM_ATTACH_TOL_DEG", 0.30),
-        ("_BEAM_BAND_DEG", 1.2),
+        ("_BEAM_BAND_DEG", 2.0),
         ("_BEAM_MAX_LAYERS", 3),
         ("_BEAM_STEM_ERASE_DEG", 0.12),
         ("_BEAM_SMOOTH_KERNEL_PX", 3),

@@ -15,9 +15,9 @@ BEAM_ROW_GAP_DEG = 0.12
 # 0.34 格（m7/m11 的连梁，≈2.4 倍）。研究笔记里的 1.6 倍来自"按行覆盖率数层"的低估。
 BEAM_THICKNESS_RATIO = (2.0, 4.5)
 BEAM_EXPECTED_THICKNESS_RATIO = 3.5
-# 线方程归属符干：横向容差 0.30 格、纵向梁带 1.2 格（R-16）。
+# 线方程归属符干：横向容差 0.30 格、纵向梁带 2.0 格（3 层叠梁的第三层实测离自由端 1.7 格，1.2 接不上）。
 BEAM_ATTACH_TOL_DEG = 0.30
-BEAM_BAND_DEG = 1.2
+BEAM_BAND_DEG = 2.0
 # 最多 3 层（R-16）。
 BEAM_MAX_LAYERS = 3
 # 去符干：横向段 ≤ 符干厚 + 0.12 格 的当作符干/细笔画抹掉（R-16）。
