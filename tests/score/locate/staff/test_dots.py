@@ -236,7 +236,6 @@ def test_dot_dataclass_has_no_duration_semantics() -> None:
     [
         ("_DOT_DX_DEG", (0.08, 1.30)),
         ("_DOT_DY_DEG", 0.55),
-        ("_DOT_SECOND_GAP_DEG", 0.90),
         ("_DOT_MIN_AREA_DEG2", 0.005),
         ("_DOT_MAX_AREA_DEG2", 0.30),
         ("_DOT_MAX_SIDE_DEG", 0.50),

@@ -101,8 +101,14 @@ def test_double_beam_counts_two_layers() -> None:
     assert incident_counts(stems, beams) == [2, 2]
 
 
-def test_stacked_double_beams_with_touching_layers() -> None:
-    """两层梁紧贴（间隙 0）：不许被当成“一层厚梁”整段丢掉，必须仍是两层、入射 2。"""
+def test_touching_layers_are_not_guessed_from_thickness() -> None:
+    """已知限制（2026-10-26 删代码后）：紧贴/1 行间隙的叠层不再按厚度倍数猜层。
+
+    旧的 `_split_touching_layers` 按"整块厚度 / 期望梁厚"均分，会把单梁拆成两层
+    （bar40 的单梁被拆成两层假 16 分）；现改为只信列方向纵向笔画段数：列方向只有一段
+    就是单层（不再用厚度猜）。真正紧贴的 16 分双梁因此会少算一层——记在这里，防止
+    以后又悄悄变回"按厚度猜"。
+    """
     arr = _page()
     for x in (100, 160):
         _stem(arr, x)
@@ -110,24 +116,8 @@ def test_stacked_double_beams_with_touching_layers() -> None:
     _beam(arr, 100, 161, y=55, thickness=5)  # 与上一层紧贴
     stems = _stems_at(100, 160)
     beams = find_beams(arr, _system(), DEG, stems)
-    assert len(beams) == 2, [(beam.top, beam.bottom, beam.layer) for beam in beams]
-    assert {beam.layer for beam in beams} == {1, 2}
-    assert all(beam.stems == (0, 1) for beam in beams)
-    assert incident_counts(stems, beams) == [2, 2]
-
-
-def test_stacked_double_beams_with_one_row_gap() -> None:
-    """两层梁只隔 1 行：不许被合并判据粘成一层再丢掉。"""
-    arr = _page()
-    for x in (100, 160):
-        _stem(arr, x)
-    _beam(arr, 100, 161, y=50, thickness=5)
-    _beam(arr, 100, 161, y=56, thickness=5)  # 间隔 1 行
-    stems = _stems_at(100, 160)
-    beams = find_beams(arr, _system(), DEG, stems)
-    assert len(beams) == 2, [(beam.top, beam.bottom, beam.layer) for beam in beams]
-    assert {beam.layer for beam in beams} == {1, 2}
-    assert incident_counts(stems, beams) == [2, 2]
+    assert len(beams) == 1, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert incident_counts(stems, beams) == [1, 1]
 
 
 def test_partial_beam_hook_counts_one_stem() -> None:
@@ -301,7 +291,6 @@ def test_same_layer_fragments_counted_once() -> None:
         ("_BEAM_SLOPE_MAX", 0.25),
         ("_BEAM_MERGE_GAP_DEG", 0.40),
         ("_BEAM_MERGE_OVERLAP", 0.50),
-        ("_BEAM_LAYER_SPLIT_RATIO", (1.30, 3.20)),
         ("_BEAM_SAME_LAYER_RATIO", 0.6),
     ],
 )
@@ -309,42 +298,3 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(beams_module, name) == value
 
-
-# ---- 投票式局部擦线（task-17/19）：默认关闭，helper 保留备用 -------------------------
-def _vote_page() -> np.ndarray:
-    """1 px 谱线 + 一条斜穿谱线的 7 px 梁。"""
-    arr = np.full((300, 520), 255, dtype=np.uint8)
-    for line in LINES:
-        arr[int(line)] = 0
-    for x in range(90, 262):
-        top = int(round(95 + 0.2 * (x - 90)))
-        arr[top : top + BEAM_THICKNESS, x] = 0
-    return arr
-
-
-def _vote_stems() -> list[Stem]:
-    return [
-        Stem(x=float(x), top=100.0, bottom=200.0, thickness=2.0, direction="up", head_index=None)
-        for x in (100, 160)
-    ]
-
-
-def test_local_line_erase_switch_defaults_off() -> None:
-    """实验开关默认关闭：不打开时 `_candidate_mask` 仍走整行擦除。"""
-    assert beams_module._LOCAL_LINE_ERASE is False
-
-
-def test_erase_line_rows_helper_only_touches_staff_rows() -> None:
-    """helper：谱线行按票去留，谱线行之外的行一个像素都不动；纯线行绝大部分被擦掉。"""
-    arr = _vote_page()
-    dark = arr < 128
-    line_rows = np.array([int(line) for line in LINES])
-    stem_boxes = beams_module._stem_structure_boxes(_vote_stems())
-    after = beams_module._erase_line_rows(dark.copy(), line_rows, 0, arr.shape[0], 0, arr.shape[1], stem_boxes)
-    outside = np.ones(arr.shape, dtype=bool)
-    outside[line_rows] = False
-    assert after.shape == dark.shape
-    assert np.array_equal(after[outside], dark[outside])
-    # 谱线行只减不增（保留像素是原暗像素的子集），且确实有像素被擦掉。
-    assert not (after[line_rows] & ~dark[line_rows]).any()
-    assert after.sum() < dark.sum()

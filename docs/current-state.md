@@ -37,6 +37,16 @@
 > `sumMatches`（4/4）、2/2 多小节休止盒干净、abstain 0**；分部件门 符干 51/51、横梁 51/51、符尾 51/51、
 > 附点 51/51、休止字形 22/22+2 条。本版同样**未接线**：不写 IR、不发报警、不改 CLI（SP-07/SP-12），只作
 > 独立对账证据；`underfilled`（弱起/漏读）只报告、不判错、不补。详见 [`staff-rhythm.md`](staff-rhythm.md)。
+>
+> **2026-10-26 删代码第一批（用户要求"先从删代码开始"）**：删掉 7 个函数 / 8 个模块级常量、净 **−280 行**。
+> ① R-16 的"坐标剪切按行投影分层"与"紧贴块按厚度均分"两条路径（`_shear_layers`/`_sheared_rows`/
+> `_split_touching_layers`/`_BEAM_LAYER_SPLIT_RATIO`）——bar40 的"单梁被拆成两层假 16 分"就是后者造成的
+> （实测单梁 18.2 px、紧贴双梁 19.4 px，厚度差 <1.5 px，按厚度倍数猜层不成立）；现在分层**只认列方向
+> 纵向笔画段数**。② 默认关闭的局部投票擦线实验（`_LOCAL_LINE_ERASE` + 4 个 `_LINE_KEEP_*` +
+> `_erase_line_rows` 等 4 个 helper，96 行；task-17/19 实测无净收益）。③ 死常量 `_BASS_CLEF_BOTTOM_MIDI`、
+> 禁用的第二附点常量 `_DOT_SECOND_GAP_DEG`。实测影响：ND 全曲 all-match **48→50/76**（bar40/41/42 修复、
+> m58 回退）、gallery 节奏 barExact **76→72/88**（紧贴双梁少算一层，已知限制），ND p1 门 73/73 不回归、
+> 全量 pytest 绿。详见 `out/review/staff-direction-review.md` §4 与 `out/tmp/staff_rhythm_coverage_after_delete.json`。
 
 ## 1. 一句话与边界
 
@@ -62,7 +72,7 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 | 验算（A1–A5、A4b） | 能 | `verify` 阶段，报警不阻断 |
 | 装配 + 写 `.gp5` + 往返核对 | 能（结构上） | P1 四首都能写出文件，但都因小节和报警被阻断 |
 | 读五线谱**音高**（几何，R-12/R-13） | 能（只验过 1 页） | NIGHT DANCER p1：51/51 音、15/15 盒、0 误检、0 abstain；临时记号已识别。未接线、不进 IR | `docs/staff-pitch.md` |
-| 读五线谱**时值/节奏**（几何，R-15..R-19 / SP-09..SP-13） | 只验过 p1 系统 1-5；**全曲覆盖不足** | 标定段：逐拍 73/73 全对、13/13 盒 complete、abstain 0；分部件 51/51 × 4 + 22/22。**全曲实测（2026-10-24）**：76 个显示小节里只有 **30 个（39.5%）** 同时满足 status=ok、拍和相符、音数=机器块数=真值音数；分页：p1 13/18、p2 12/24、p3 5/23、p4 **0/11**。其余 46 小节 status/sumMatches 不可用。**所以还不能替代 AI 基准读**；且未接线（不写 IR）。 | `docs/staff-rhythm.md`、`out/tmp/staff_rhythm_coverage.py` |
+| 读五线谱**时值/节奏**（几何，R-15..R-19 / SP-09..SP-13） | 只验过 p1 系统 1-5；**全曲覆盖不足** | 标定段：逐拍 73/73 全对、13/13 盒 complete、abstain 0；分部件 51/51 × 4 + 22/22。**全曲实测（2026-10-26 重测，当前代码 + 当前 `locate` 产出的 pageset）**：76 个可比显示小节里 **50 个（65.8%）** 同时满足 status=ok、拍和相符、音数=真值音数；分页 p1 16/18、p2 18/24、p3 13/23、p4 3/11。之前记的 30/76（39.5%）是 2026-10-24 拿**过期 pageset**（headerX1=336）测的，已作废；30→48 的差主要来自 `find_header_x1` 修复（+15 节，全在系统首盒），48→50 来自 2026-10-26 删掉 R-16 厚度分层后的 bar40/41/42 修复（+3，m58 回退 −1）。**仍不能替代 AI 基准读**；且未接线（不写 IR）。 | `docs/staff-rhythm.md`、`out/review/staff-coverage-diagnosis.md`、`out/tmp/staff_rhythm_coverage_after_delete.json` |
 | 复读、终裁、A6–A12、缓存/预算并发、语料门 | **未做** | 见 P2 计划 |
 
 ## 3. 端到端流程与产物

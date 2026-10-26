@@ -11,8 +11,6 @@ from __future__ import annotations
 
 # 低音谱号最下线对应的步数：从最下线向上数，0 就是最下线（SP-03、§5.2）。
 _BASS_CLEF_BOTTOM_STEP = 0
-# 最下线的书写音高 G2 = MIDI 43（SP-03）。
-_BASS_CLEF_BOTTOM_MIDI = 43
 # 线/间位置容差：0.25 半格（SP-02；与 §5.2 `heads.py::_GRID_TOL_HALF` 同一个数）。
 _GRID_TOL_HALF = 0.25
 
