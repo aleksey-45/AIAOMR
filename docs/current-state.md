@@ -69,6 +69,13 @@
 > ② `_REST_UNKNOWN_MIN_W_DEG`=**0.60**：宽 0.48 格的符尾弯钩不再报 unknown 假拍（ND m25/27 的 symbols_unknown、
 > m48 的假休止）。ND 全曲 all-match **70→73/76**（m25/27/51，0 回退；剩 m48 一处 overfilled、m79/80 漏符尾），
 > gallery barExact 不变（83/88）。
+> **2026-10-26 梁候选改结构判据（删全局斜率过滤）**：全局 `_BEAM_SLOPE_MAX` 过滤删掉——大跳音程的真梁实测斜率
+> 1.17，斜率不是梁的判据。换成三条结构判据：① 候选必须是平行带（上/下沿斜率差 ≤ `_BEAM_EDGE_SLOPE_TOL`=0.30；
+> 真梁 ≤0.05、线切碎段 ≤0.17，符尾弯钩 0.44–0.94）；② 单层兜底宽/厚比 ≥ `_BEAM_MIN_ASPECT_RATIO`=2.0（紧凑装饰
+> 不是梁）；③ 只接 1 根符干的候选斜率 >`_BEAM_SINGLE_SLOPE_MAX`=0.50 视为符尾。另把 `_FLAG_MIN_HEIGHT_DEG`
+> 0.30→**0.50**（0.42 格小点不是符尾钩）。实测：ND 全曲 all-match **73→75/76=98.7%**（仅剩 m48 overfilled，
+> 0 回退），gallery barExact **83→85/88**（bar24/38 修复；剩 bar7/23/59），ND p1 语料门全绿（曾一度 2 处符尾
+> 被读成梁，靠平行带+单干斜率判据修回），梁 fixture 44/44。
 
 ## 1. 一句话与边界
 

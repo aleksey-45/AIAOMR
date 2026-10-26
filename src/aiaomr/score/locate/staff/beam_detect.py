@@ -11,12 +11,12 @@ from .beam_geometry import (
     BEAM_ATTACH_TOL_DEG,
     BEAM_BAND_DEG,
     BEAM_EXPECTED_THICKNESS_RATIO,
+    BEAM_SINGLE_SLOPE_MAX,
     BEAM_GAP_DEG,
     BEAM_MAX_LAYERS,
     BEAM_MERGE_GAP_DEG,
     BEAM_MERGE_OVERLAP,
     BEAM_SAME_LAYER_RATIO,
-    BEAM_SLOPE_MAX,
     BEAM_SMOOTH_KERNEL_PX,
     BEAM_STEM_ERASE_DEG,
     BEAM_THICKNESS_RATIO,
@@ -83,13 +83,10 @@ def components_to_segments(
         ys, xs = np.nonzero(labels == index)
         if len(xs) < 3 or xs.max() - xs.min() + 1 < min_width:
             continue
-        slope = segment_slope(ys, xs)
-        if abs(slope) > BEAM_SLOPE_MAX:
-            continue
         segments.append(Segment(
             ys=ys.astype(np.float64) + y0,
             xs=xs.astype(np.float64) + x0,
-            slope=slope,
+            slope=segment_slope(ys, xs),
         ))
     return segments
 
@@ -238,6 +235,8 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
             )
             attached = attach_segment(layer_segment, stems, deg)
             if attached is None:
+                continue
+            if len(attached[0]) == 1 and abs(layer_segment.slope) > BEAM_SINGLE_SLOPE_MAX:
                 continue
             raw_beams.append({
                 "segment": layer_segment,

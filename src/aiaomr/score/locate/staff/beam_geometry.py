@@ -11,8 +11,7 @@ import numpy as np
 BEAM_GAP_DEG = (0.8, 12.0)
 # 行间隙（格）（R-16）。
 BEAM_ROW_GAP_DEG = 0.12
-# 梁厚带：相对"中位符干厚"的倍数。本页实测两种梁厚：0.5 格（m6 型主梁，≈3.8 倍）与
-# 0.34 格（m7/m11 的连梁，≈2.4 倍）。研究笔记里的 1.6 倍来自"按行覆盖率数层"的低估。
+# 梁厚带 = 中位符干厚 × 倍数：本页两种梁厚 0.5 格（≈3.8×）与 0.34 格（≈2.4×）；1.6× 来自按行覆盖率数层的低估。
 BEAM_THICKNESS_RATIO = (2.0, 4.5)
 BEAM_EXPECTED_THICKNESS_RATIO = 3.5
 # 线方程归属符干：横向容差 0.30 格、纵向梁带 2.0 格（3 层叠梁的第三层实测离自由端 1.7 格，1.2 接不上）。
@@ -26,14 +25,20 @@ BEAM_STEM_ERASE_DEG = 0.12
 # 3×3 圆盘闭运算就会把上下两层梁粘成一条 16 px 的厚块，层数直接判错；被谱线切断的
 # 上下两半由 `merge_similar` 按"中心线相距 ≤一个梁厚"拼回。
 BEAM_SMOOTH_KERNEL_PX = 3
-# 斜率上限 0.34（GP8 收敛双梁上梁实测 0.286，旧 0.25 会漏）、合并间隙与 x 重叠下限（R-16）。
-BEAM_SLOPE_MAX = 0.34
+# 同层碎段合并：间隙（格）与 x 重叠下限（R-16）。
 BEAM_MERGE_GAP_DEG = 0.40
 BEAM_MERGE_OVERLAP = 0.50
 # 同一层守卫容差 = 该比例 × 期望梁厚（task-13 标定：同层差 0.52–0.54 个、真叠层 1.3–1.9 个）。
 BEAM_SAME_LAYER_RATIO = 0.6
 # 白缝证据：恰好 N 条黑带的列占比 ≥ 该比例，才承认 N 层（R-16 白缝判据）。
 BEAM_WHITE_SUPPORT = 0.30
+# 单层兜底的宽/厚比下限：厚度超梁厚带上限的候选还要横向够长，紧凑弯钩（符尾）不是梁。
+BEAM_MIN_ASPECT_RATIO = 2.0
+# 平行带判据：上/下沿最小二乘斜率差 ≤ 该值才是梁（真梁实测 ≤0.05，线切碎段 ≤0.17；符尾弯钩 0.44-0.94）。
+BEAM_EDGE_SLOPE_TOL = 0.30
+# 只接 1 根符干的候选再卡斜率：真梁连 ≥2 根干；单根干上的斜笔画 0.50 以上是符尾
+#（ND p1 符尾实测 0.57-1.20；ND m79 被谱线切碎的真梁片段斜率 0.42，要保留）。
+BEAM_SINGLE_SLOPE_MAX = 0.50
 
 
 @dataclass(frozen=True)
@@ -184,3 +189,23 @@ def concat(first: Segment, second: Segment) -> Segment:
     return Segment(ys=ys, xs=xs, slope=segment_slope(ys, xs))
 
 
+def edge_slope_span(segment: Segment) -> float:
+    """逐列取上/下沿做最小二乘，返回两条边的斜率差（梁是平行带，符尾是弯钩）。"""
+    if segment.xs.size == 0:
+        return 0.0
+    order = np.argsort(segment.xs, kind="stable")
+    xs = segment.xs[order]
+    ys = segment.ys[order]
+    columns = np.unique(xs)
+    if columns.size < 3:
+        return 0.0
+    tops: list[float] = []
+    bottoms: list[float] = []
+    for column in columns:
+        rows = ys[xs == column]
+        tops.append(float(rows.min()))
+        bottoms.append(float(rows.max()))
+    x = columns.astype(np.float64)
+    top_slope = float(np.polyfit(x, np.asarray(tops), 1)[0])
+    bottom_slope = float(np.polyfit(x, np.asarray(bottoms), 1)[0])
+    return abs(top_slope - bottom_slope)

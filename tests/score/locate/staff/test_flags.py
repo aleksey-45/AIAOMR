@@ -72,6 +72,16 @@ def test_real_flag_fixtures_classify(sample: dict) -> None:
     assert hooks == sample["expected"], sample["file"]
 
 
+def test_tiny_square_blob_is_not_a_flag() -> None:
+    """自由端旁的 5×5 px 小方点（0.42 格高）不是符尾钩（gallery bar38 的假钩）。"""
+    arr = np.full((120, 200), 255, dtype=np.uint8)
+    arr[20:80, 50:52] = 0      # 符干
+    arr[22:27, 54:59] = 0      # 自由端右侧 5×5 方点
+    window = arr[10:90, 46:70]
+    hooks, _score = count_flag_hooks(window, 50 - 46, "up", DEG)
+    assert hooks == 0
+
+
 def test_window_without_ink_returns_none() -> None:
     """全白窗口（连符干都没有）→ (None, 0.0)：判不出，不猜。"""
     window = np.full((60, 60), 255, dtype=np.uint8)
@@ -176,7 +186,7 @@ def test_flag_mark_has_no_duration_semantics() -> None:
         ("_FLAG_DY_DEG", 1.80),
         ("_FLAG_MIN_AREA_DEG2", 0.06),
         ("_FLAG_MIN_WIDTH_DEG", 0.15),
-        ("_FLAG_MIN_HEIGHT_DEG", 0.30),
+        ("_FLAG_MIN_HEIGHT_DEG", 0.50),
         ("_FLAG_ROW_MERGE_DEG", 0.15),
         ("_FLAG_MAX_HOOKS", 3),
         ("_FLAG_STEM_MARGIN_DEG", 0.30),

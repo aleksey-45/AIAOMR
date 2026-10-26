@@ -12,8 +12,11 @@ from __future__ import annotations
 import numpy as np
 
 from .beam_geometry import (
+    BEAM_EDGE_SLOPE_TOL,
+    edge_slope_span,
     BEAM_MAX_LAYERS,
     BEAM_ROW_GAP_DEG,
+    BEAM_MIN_ASPECT_RATIO,
     BEAM_WHITE_SUPPORT,
     Segment,
 )
@@ -136,5 +139,9 @@ def layer_candidates(
         return column_layers
     thickness = len(segment.xs) / segment.width
     if thickness < min_thickness:
+        return []
+    if segment.width < BEAM_MIN_ASPECT_RATIO * thickness:
+        return []
+    if edge_slope_span(segment) > BEAM_EDGE_SLOPE_TOL:
         return []
     return [(segment.ys, segment.xs, thickness)]

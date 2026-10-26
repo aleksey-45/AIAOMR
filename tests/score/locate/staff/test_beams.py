@@ -188,6 +188,54 @@ def test_parallel_white_band_gives_two_layers() -> None:
     assert [round(layer[2], 1) for layer in layers] == [10.0, 10.0]
 
 
+def test_steep_single_stem_stripe_is_not_a_beam() -> None:
+    """只接 1 根符干的陡斜笔画是符尾，不是梁（ND p1 实测符尾斜率 0.57-1.20，真梁连 ≥2 根符干）。"""
+    arr = _page()
+    _stem(arr, 100)
+    _beam(arr, 100, 131, y=44, slope=0.6, thickness=7)
+    stems = _stems_at(100)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert beams == [], [(beam.x0, beam.x1, beam.stems) for beam in beams]
+
+
+def test_curved_flag_blob_is_not_a_beam() -> None:
+    """梁是平行带：上下沿斜率差大的弯钩是符尾，不是梁（ND p1 的 20 个符尾曾被读成梁）。"""
+    arr = _page()
+    _stem(arr, 100)
+    for px in range(100, 132):
+        arr[57:63 + (px - 100) // 2, px] = 0   # 下沿每 2 列降 1：两条边不平行（斜率差 0.5）
+    stems = _stems_at(100)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert beams == [], [(beam.x0, beam.x1, beam.stems) for beam in beams]
+
+
+def test_steep_beam_with_large_interval_is_found() -> None:
+    """大跳音程的梁可以很陡（ND m79/80 实测斜率 1.17），斜率上限会把整条梁滤掉。"""
+    arr = _page()
+    arr[40:140, 100:102] = 0
+    arr[88:188, 160:162] = 0
+    _beam(arr, 100, 161, y=36, slope=0.8, thickness=7)
+    stems = [
+        Stem(x=100.0, top=40.0, bottom=140.0, thickness=2.0, direction="up", head_index=None),
+        Stem(x=160.0, top=88.0, bottom=188.0, thickness=2.0, direction="up", head_index=None),
+    ]
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 1, [(beam.top, beam.bottom) for beam in beams]
+    assert beams[0].stems == (0, 1)
+
+
+def test_thick_compact_blob_is_not_a_beam() -> None:
+    """厚度超梁厚带、宽/厚 <2 的紧凑块是符尾/装饰，不是梁（gallery bar7 的假梁把 32 分读成八分）。"""
+    ys = np.tile(np.arange(12, dtype=np.float64), 10)
+    xs = np.repeat(np.arange(10, dtype=np.float64), 12)
+    blob = Segment(ys=ys, xs=xs, slope=0.0)
+    assert beam_layers.layer_candidates(blob, DEG, 4.0, 9.0, set()) == []
+    ys2 = np.tile(np.arange(10, dtype=np.float64), 40)
+    xs2 = np.repeat(np.arange(40, dtype=np.float64), 10)
+    long_stroke = Segment(ys=ys2, xs=xs2, slope=0.0)
+    assert len(beam_layers.layer_candidates(long_stroke, DEG, 4.0, 9.0, set())) == 1
+
+
 def test_too_thin_segment_is_not_a_beam() -> None:
     """厚度低于梁厚下限的碎片（文字/杂线）不能靠单层兜底变成梁（gallery 4 根 2→3 的根因）。"""
     cols = np.repeat(np.arange(40, dtype=np.float64), 6)
@@ -211,6 +259,16 @@ def test_steep_converged_beams_count_two_layers() -> None:
     beams = find_beams(arr, _system(), DEG, stems)
     assert len(beams) == 2, [(beam.top, beam.bottom) for beam in beams]
     assert incident_counts(stems, beams) == [2, 2]
+
+
+def test_compact_in_band_blob_is_not_a_beam() -> None:
+    """宽/厚比 <2 的紧凑块即使是梁厚带内的厚度也是符尾，不是梁（ND p1 的假梁把符尾读成八分）。"""
+    arr = _page()
+    _stem(arr, 100)
+    _beam(arr, 100, 112, y=56, thickness=7)   # 13×7 px：厚 7 在带内，宽/厚 1.86 <2
+    stems = _stems_at(100)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert beams == [], [(beam.x0, beam.x1, beam.stems) for beam in beams]
 
 
 def test_partial_beam_hook_counts_one_stem() -> None:
@@ -380,11 +438,13 @@ def test_same_layer_fragments_counted_once() -> None:
         ("_BEAM_MAX_LAYERS", 3),
         ("_BEAM_STEM_ERASE_DEG", 0.12),
         ("_BEAM_SMOOTH_KERNEL_PX", 3),
-        ("_BEAM_SLOPE_MAX", 0.34),
         ("_BEAM_MERGE_GAP_DEG", 0.40),
         ("_BEAM_MERGE_OVERLAP", 0.50),
         ("_BEAM_SAME_LAYER_RATIO", 0.6),
         ("_BEAM_WHITE_SUPPORT", 0.30),
+        ("_BEAM_MIN_ASPECT_RATIO", 2.0),
+        ("_BEAM_EDGE_SLOPE_TOL", 0.30),
+        ("_BEAM_SINGLE_SLOPE_MAX", 0.50),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:

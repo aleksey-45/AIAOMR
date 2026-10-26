@@ -37,7 +37,8 @@ _FLAG_STEM_MARGIN_DEG = 0.30
 # 真图符尾钩高 1.0-1.3 格）、按行分组的最大行间隙 0.15 格（R-17）。
 _FLAG_MIN_AREA_DEG2 = 0.06
 _FLAG_MIN_WIDTH_DEG = 0.15
-_FLAG_MIN_HEIGHT_DEG = 0.30
+# 最小高 0.50 格：真符尾钩高 1.0-1.3 格；自由端旁的 0.42 格小方点/圆点不是钩（gallery bar38 的假钩）。
+_FLAG_MIN_HEIGHT_DEG = 0.50
 _FLAG_ROW_MERGE_DEG = 0.15
 # 钩数上限 3（R-17）。
 _FLAG_MAX_HOOKS = 3
