@@ -201,3 +201,28 @@ def test_verify_runs_a8_when_glyph_facts_disagree(tmp_path: Path, monkeypatch) -
     a8 = [alarm for alarm in alarms if alarm["rule"] == "A8"]
     assert len(a8) == 1
     assert a8[0]["claimed"] == "3" and a8[0]["expected"] == "6"
+
+
+def test_rhythm_second_opinion_skips_when_geometry_has_no_symbols(tmp_path: Path) -> None:
+    """A1 失败时 CLI 会跑几何第二意见；合成页上没有符头 → 记为跳过、读数不动、报警照报。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    bad = read_content(1)
+    for beat in bad["measures"][0]["beats"]:
+        beat["dots"] = 1  # 4 个附点四分 = 48，超过 4/4 的 32，触发 A1
+    (out_dir / "calls" / "01s01p01.resp.json").write_text(
+        json.dumps({"content": json.dumps(bad), "usage": {}, "raw": {}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    judgements = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))
+    info = judgements["rhythmSecondOpinion"]
+    assert info["suspects"] == [1]
+    assert info["adopted"] == []
+    assert info["skipped"][0]["reason"] == "geometry_not_confident"
+    a1 = [alarm["measure"] for alarm in judgements["alarms"] if alarm["rule"] == "A1"]
+    assert a1 == [1]

@@ -2,12 +2,32 @@
 
 from __future__ import annotations
 
+from ..score.rhythm_second_opinion import (
+    a1_suspect_measures, geometry_by_measure, merge_reads)
 from ..score.tab.read import apply_machine_values
 from ..score.verify.invariants import check_all
 from .bridges import collect_tab_facts
 from .context import RunContext
 from .helpers import write_json
 from .reread import reread_suspects
+
+
+def _apply_rhythm_second_opinion(ctx: RunContext) -> dict:
+    """A1 失败的小节用几何节奏兜底（R-21）；几何只在有 suspect 时才跑 CV。"""
+    suspects = a1_suspect_measures(ctx.reads, ctx.skeleton)
+    if not suspects:
+        return {"suspects": [], "adopted": [], "skipped": []}
+    geometry = geometry_by_measure(
+        ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, suspects)
+    reads, info = merge_reads(ctx.reads, ctx.skeleton, geometry, suspects=suspects)
+    ctx.reads = reads
+    if info["adopted"]:
+        ctx.reporter.emit(
+            "verify", "rhythm.secondOpinion",
+            adopted=[item["measure"] for item in info["adopted"]],
+            skipped=[item["measure"] for item in info["skipped"]],
+        )
+    return info
 
 
 def stage_verify(ctx: RunContext) -> None:
@@ -22,12 +42,23 @@ def stage_verify(ctx: RunContext) -> None:
     reread_info = {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0, "cached": 0}
     if tab is not None:
         ctx.reads, tab, alarms, reread_info = reread_suspects(ctx, tab, alarms)
+    # 复读之后再做节奏第二意见（R-21/AD-09）：A1 失败的小节用几何节奏兜底；
+    # 采纳过就重算报警，让被兜底的 A1 离开报警清单（记录在 rhythmSecondOpinion）。
+    rhythm_info = _apply_rhythm_second_opinion(ctx)
+    if rhythm_info["adopted"]:
+        alarms = check_all(
+            ctx.reads,
+            ctx.skeleton,
+            glyph_facts=tab.facts if tab is not None else None,
+            digit_counts=tab.counts if tab is not None else None,
+        )
     write_json(
         ctx.out_dir / "judgements.json",
         {
             "alarms": [alarm.as_dict() for alarm in alarms],
             "tabSuspects": tab.suspects if tab is not None else [],
             "reread": reread_info,
+            "rhythmSecondOpinion": rhythm_info,
         },
     )
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
