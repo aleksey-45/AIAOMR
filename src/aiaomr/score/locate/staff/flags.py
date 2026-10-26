@@ -302,7 +302,7 @@ def count_flag_hooks(
     return hooks, float(min(1.0, region.mean() * 4.0))
 
 
-def _window_bounds(
+def window_bounds(
     stem: Stem, deg: float, shape: tuple[int, int]
 ) -> tuple[int, int, int, int] | None:
     """符干自由端窗口的四个边界（裁片坐标）。
@@ -345,7 +345,7 @@ def find_flags(
     for index, stem in enumerate(stems):
         if incident[index] > 0:
             continue
-        bounds = _window_bounds(stem, deg, arr.shape)
+        bounds = window_bounds(stem, deg, arr.shape)
         if bounds is None:
             continue
         x_left, y_top, x_right, y_bottom = bounds
@@ -362,3 +362,7 @@ def find_flags(
         ))
     marks.sort(key=lambda mark: stems[mark.stem].x)
     return marks
+
+
+# 兼容旧 import：`score/staff/rhythm.py` 曾跨模块借用私有名，公共名是 `window_bounds`。
+_window_bounds = window_bounds

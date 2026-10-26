@@ -24,7 +24,8 @@ import numpy as np
 from ....kernel.contracts import System
 from ..preprocess import adaptive_cut
 from .heads import NoteHead
-from .stems import _band, _line_rows
+from .raster import band, line_rows
+from .stem_detect import STEM_BAND_PAD_DEG, STEM_TAB_PAD_DEG
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
 # 锚点右侧窗口（R-18）：点中心到**左邻墨迹右缘** 0.08–1.30 格、y 差 ≤0.55 格。
@@ -157,7 +158,7 @@ def _candidate_dots(
 ) -> tuple[list[dict], np.ndarray]:
     """原图独立小块候选（只去谱线行，不做符头/结构掩膜）+ 去线后的 dark（左邻校验共用）。"""
     dark = (arr < adaptive_cut(arr)).copy()
-    dark[_line_rows(dark, y0, y1, x0, x1)] = False
+    dark[line_rows(dark, y0, y1, x0, x1)] = False
     region = dark[y0:y1, x0:x1].astype(np.uint8)
     if not region.any():
         return [], dark
@@ -303,10 +304,10 @@ def find_dots(
     """
     if deg <= 0 or (not heads and not rests):
         return []
-    band = _band(system, deg, arr.shape)
-    if band is None:
+    detect_band = band(system, deg, arr.shape, STEM_BAND_PAD_DEG, STEM_TAB_PAD_DEG)
+    if detect_band is None:
         return []
-    y0, y1, x0, x1 = band
+    y0, y1, x0, x1 = detect_band
     anchors = _anchors(heads, rests)
     structures = _structures(stems, beams, flags, heads)
     dots, dark = _candidate_dots(arr, system, deg, y0, y1, x0, x1)
