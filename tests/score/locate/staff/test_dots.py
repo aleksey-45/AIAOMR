@@ -241,6 +241,8 @@ def test_dot_dataclass_has_no_duration_semantics() -> None:
         ("_DOT_MAX_SIDE_DEG", 0.50),
         ("_DOT_MIN_SIDE_DEG", 0.25),
         ("_DOT_ASPECT", (0.5, 2.0)),
+        ("_DOT_FLAG_CLEAR_DEG", 0.12),
+        ("_DOT_LINE_ROW_PAD_PX", 1),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
@@ -249,6 +251,78 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 # ---- 真图裁片回归（标定 = S05 bars 37–39；留出 = S01 bars 5–9 + S09 bars 67/70/85）----
+
+
+def test_flag_tip_fragment_near_line_is_not_a_dot() -> None:
+    """跨谱线处被擦线切断的符尾端头（贴着符尾墨迹 + 紧贴被擦行）会被 R-18 当附点，须丢。"""
+    arr = _page()
+    _stem(arr, 196, 60, 112, thickness=2)
+    _dot(arr, 210, 109)  # 行 109–113：行 112 是谱线，擦线后剩 3 px 碎片、紧贴被擦行
+    flags = [FlagMark(stem=0, hooks=1, score=1.0,
+                      bbox=(190.0, 100.0, 240.0, 140.0),
+                      ink_bbox=(206.0, 113.0, 220.0, 140.0))]
+    marks = find_dots(
+        arr, _system(), DEG, [_head(y=112.0)], rests=(),
+        stems=[Stem(x=196.0, top=60.0, bottom=112.0, thickness=2.0,
+                    direction="up", head_indices=(0,))],
+        beams=(), flags=flags,
+    )
+    assert marks == [], marks
+
+
+def test_flag_ink_near_but_off_line_keeps_dot() -> None:
+    """对照（gallery bar8 的附点八分）：离符尾墨迹近、但点在间里离谱线行远 → 仍是真附点。"""
+    arr = _page()
+    _stem(arr, 196, 120, 160, thickness=2)
+    _dot(arr, 210, 158)
+    flags = [FlagMark(stem=0, hooks=1, score=1.0,
+                      bbox=(190.0, 100.0, 240.0, 170.0),
+                      ink_bbox=(206.0, 164.0, 220.0, 190.0))]
+    marks = find_dots(
+        arr, _system(), DEG, [_head()], rests=(),
+        stems=[Stem(x=196.0, top=120.0, bottom=160.0, thickness=2.0,
+                    direction="up", head_indices=(0,))],
+        beams=(), flags=flags,
+    )
+    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)]
+
+
+def test_dot_far_from_flag_ink_is_kept() -> None:
+    """对照：附点离符尾墨迹足够远时仍要判出来（新排除规则不许误伤真附点）。"""
+    arr = _page()
+    _stem(arr, 196, 120, 160, thickness=2)
+    _dot(arr, 210, 158)
+    flags = [FlagMark(stem=0, hooks=1, score=1.0,
+                      bbox=(190.0, 100.0, 240.0, 170.0),
+                      ink_bbox=(300.0, 200.0, 320.0, 240.0))]
+    marks = find_dots(
+        arr, _system(), DEG, [_head()], rests=(),
+        stems=[Stem(x=196.0, top=120.0, bottom=160.0, thickness=2.0,
+                    direction="up", head_indices=(0,))],
+        beams=(), flags=flags,
+    )
+    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)]
+
+
+def test_nd_m48_flag_tip_is_not_a_dot() -> None:
+    """真图回归（ND p3 m48）：八分音符符尾端头被误当附点 → 第一拍多附点、小节 overfilled。"""
+    arr = np.asarray(Image.open(DOT_FIXTURES / "nd_m48_flagtip.png").convert("L"), dtype=np.float32)
+    lines = [30.0, 66.0, 102.0, 136.0, 172.0]
+    system = System(
+        id=1, page=0, y0=lines[0], y1=lines[-1], staffLines=lines,
+        tabY0=0.0, tabY1=0.0, tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=200.0, width=200.0)],
+        headerX0=0.0, headerX1=0.0,
+    )
+    head = NoteHead(x=61.0, y=83.5, width=46.0, height=34.0, filled=True, score=0.9)
+    stem = Stem(x=42.5, top=84.0, bottom=207.0, thickness=5.0,
+                direction="down", head_indices=(0,))
+    flag = FlagMark(stem=0, hooks=1, score=0.7,
+                    bbox=(31.0, 96.0, 94.0, 260.0),
+                    ink_bbox=(48.0, 103.0, 87.0, 206.0))
+    marks = find_dots(arr, system, 35.5, [head], rests=(), stems=[stem],
+                      beams=(), flags=[flag])
+    assert marks == [], marks
 
 
 def _dot_cases() -> list[dict]:

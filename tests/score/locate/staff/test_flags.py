@@ -62,6 +62,19 @@ def test_fixture_manifest_has_positive_and_negative_samples() -> None:
     assert any(sample["beamed"] for sample in samples)
 
 
+def test_flag_mark_records_ink_bbox() -> None:
+    """FlagMark 除搜索窗外还须记**符尾墨迹**外接框，供 R-18 排除被误当附点的符尾端头。"""
+    marks = find_flags(_synthetic_page(), _synthetic_system(), DEG, [_synthetic_stem()], [])
+    assert len(marks) == 1
+    flag = marks[0]
+    assert flag.ink_bbox is not None
+    x0, y0, x1, y1 = flag.ink_bbox
+    assert 54 <= x0 <= 57 and 20 <= y0 <= 23, flag.ink_bbox
+    assert 56 <= x1 <= 60 and 38 <= y1 <= 42, flag.ink_bbox
+    assert flag.bbox[0] <= x0 and x1 <= flag.bbox[2]
+    assert flag.bbox[1] <= y0 and y1 <= flag.bbox[3]
+
+
 @pytest.mark.parametrize("sample", _samples(), ids=lambda sample: sample["file"])
 def test_real_flag_fixtures_classify(sample: dict) -> None:
     """真图窗口：八分音符的符尾数 = 1；四分/连梁干端 = 0（谱线与横梁不得算成符尾）。"""
@@ -175,7 +188,7 @@ def test_find_flags_skips_stems_with_beam_incidence() -> None:
 
 def test_flag_mark_has_no_duration_semantics() -> None:
     """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
-    assert set(FlagMark.__dataclass_fields__) == {"stem", "hooks", "score", "bbox"}
+    assert set(FlagMark.__dataclass_fields__) == {"stem", "hooks", "score", "bbox", "ink_bbox"}
 
 
 @pytest.mark.parametrize(

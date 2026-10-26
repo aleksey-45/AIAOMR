@@ -74,6 +74,8 @@ class FlagMark:
     hooks: int | None
     score: float
     bbox: tuple[float, float, float, float]
+    # 符尾**墨迹**外接框（`bbox` 是搜索窗）；R-18 用它排除被误当附点的符尾端头。
+    ink_bbox: tuple[float, float, float, float] | None = None
 
 
 def _stem_free_row(ink: np.ndarray, stem_x: int, deg: float, direction: str) -> int | None:
@@ -115,7 +117,7 @@ def _flag_region(
         y_lo, y_hi = 0, free + 1
     if x_hi <= x_lo or y_hi <= y_lo:
         return None
-    return ink[y_lo:y_hi, x_lo:x_hi], staff[y_lo:y_hi]
+    return ink[y_lo:y_hi, x_lo:x_hi], staff[y_lo:y_hi], x_lo, y_lo
 
 
 def _largest_flag_blob(
@@ -278,6 +280,27 @@ def _structural_hooks(
     return max(candidates)
 
 
+def _flag_ink_bbox(
+    window: np.ndarray, stem_x: int, direction: str, deg: float
+) -> tuple[float, float, float, float] | None:
+    """窗口里符尾墨迹（贴自由端的最大墨团）的外接框（窗口局部坐标）。"""
+    cleaned = _flag_region(window, stem_x, direction, deg)
+    if cleaned is None:
+        return None
+    region, staff_region, x_lo, y_lo = cleaned
+    blob = _largest_flag_blob(region, staff_region, deg, direction)
+    if blob is None:
+        return None
+    rows = np.flatnonzero(blob.any(axis=1))
+    cols = np.flatnonzero(blob.any(axis=0))
+    if rows.size == 0 or cols.size == 0:
+        return None
+    return (
+        float(x_lo + cols.min()), float(y_lo + rows.min()),
+        float(x_lo + cols.max()), float(y_lo + rows.max()),
+    )
+
+
 def count_flag_hooks(
     window: np.ndarray, stem_x: int, direction: str, deg: float
 ) -> tuple[int | None, float]:
@@ -291,7 +314,7 @@ def count_flag_hooks(
     cleaned = _flag_region(window, stem_x, direction, deg)
     if cleaned is None:
         return None, 0.0
-    region, staff_region = cleaned
+    region, staff_region, _x_lo, _y_lo = cleaned
     if region.size == 0 or not region.any():
         return 0, 0.0
     hooks = _structural_hooks(region, staff_region, deg, direction)
@@ -354,11 +377,17 @@ def find_flags(
         hooks, score = count_flag_hooks(window, stem_x, stem.direction, deg)
         if hooks == 0:
             continue
+        ink = _flag_ink_bbox(window, stem_x, stem.direction, deg)
+        ink_bbox = None if ink is None else (
+            float(x_left + ink[0]), float(y_top + ink[1]),
+            float(x_left + ink[2]), float(y_top + ink[3]),
+        )
         marks.append(FlagMark(
             stem=index,
             hooks=hooks,
             score=score,
             bbox=(float(x_left), float(y_top), float(x_right), float(y_bottom)),
+            ink_bbox=ink_bbox,
         ))
     marks.sort(key=lambda mark: stems[mark.stem].x)
     return marks

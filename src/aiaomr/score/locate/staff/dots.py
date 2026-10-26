@@ -9,7 +9,9 @@
 2. **左邻校验**（用户规则）：点中心行向左找最近墨迹段，该段必须属于**符头/休止**——或属于
    **它自己音符的 stem/beam/flag**（符干挡在头和点之间时，真点仍成立）。落在其它音符的
    结构墨迹、谱线、加线上的一律当假点。
-3. 第二点逻辑本轮**禁用**（语料 S05 无双附点样本）。恢复时应按严格条件：第一点实心圆、
+3. **符尾墨迹排除**：候选与已检出符尾的墨迹 bbox（外扩 0.12 格）相交即丢——符尾端头
+   是独立小墨团、与符头同高，几何上会伪装成附点（ND p3 m48）。
+4. 第二点逻辑本轮**禁用**（语料 S05 无双附点样本）。恢复时应按严格条件：第一点实心圆、
    更小 gap/y 差、两点之间无其它锚点。
 """
 
@@ -44,6 +46,12 @@ _DOT_MIN_SIDE_DEG = 0.25
 _DOT_ASPECT = (0.5, 2.0)
 # 左邻墨迹段与符头/休止 bbox 的取整/抗锯齿余量（R-03：以格表达）。
 _DOT_LEFT_PAD_DEG = 0.08
+# 符尾墨迹排除：附点候选与符尾**墨迹** bbox 外扩 0.12 格相交即丢——八分音符符尾端头
+# 是独立 9×10 px 小墨团、和符头同高，几何上完全像附点（ND p3 m48 的第一拍就是它）。
+_DOT_FLAG_CLEAR_DEG = 0.12
+# 被擦谱线行的相邻容差：真附点在间里、离谱线行 ≥几 px；紧贴被擦行的候选是被擦线切断的
+# 结构碎片（符尾端头就是跨线处被切断的，ND p3 m48）。
+_DOT_LINE_ROW_PAD_PX = 1
 
 
 @dataclass(frozen=True)
@@ -158,10 +166,11 @@ def _candidate_dots(
 ) -> tuple[list[dict], np.ndarray]:
     """原图独立小块候选（只去谱线行，不做符头/结构掩膜）+ 去线后的 dark（左邻校验共用）。"""
     dark = (arr < adaptive_cut(arr)).copy()
-    dark[line_rows(dark, y0, y1, x0, x1)] = False
+    rows = {int(row) for row in line_rows(dark, y0, y1, x0, x1)}
+    dark[sorted(rows)] = False
     region = dark[y0:y1, x0:x1].astype(np.uint8)
     if not region.any():
-        return [], dark
+        return [], dark, rows
     min_area = _DOT_MIN_AREA_DEG2 * deg * deg
     max_area = _DOT_MAX_AREA_DEG2 * deg * deg
     max_side = _DOT_MAX_SIDE_DEG * deg
@@ -191,7 +200,7 @@ def _candidate_dots(
                 float(left + x0 + blob_width), float(top + y0 + blob_height),
             ),
         })
-    return dots, dark
+    return dots, dark, rows
 
 
 def _left_neighbour_owner(
@@ -310,9 +319,30 @@ def find_dots(
     y0, y1, x0, x1 = detect_band
     anchors = _anchors(heads, rests)
     structures = _structures(stems, beams, flags, heads)
-    dots, dark = _candidate_dots(arr, system, deg, y0, y1, x0, x1)
+    dots, dark, line_rows_set = _candidate_dots(arr, system, deg, y0, y1, x0, x1)
     if not dots:
         return []
+    flag_boxes = [flag.ink_bbox for flag in flags if flag.ink_bbox is not None]
+    if flag_boxes:
+        pad = _DOT_FLAG_CLEAR_DEG * deg
+
+        def near_flag_ink(box: tuple[float, float, float, float]) -> bool:
+            return any(
+                box[0] <= ink[2] + pad and ink[0] - pad <= box[2]
+                and box[1] <= ink[3] + pad and ink[1] - pad <= box[3]
+                for ink in flag_boxes
+            )
+
+        def touches_erased_line(box: tuple[float, float, float, float]) -> bool:
+            clean_pad = _DOT_LINE_ROW_PAD_PX
+            return any(box[1] - clean_pad <= row <= box[3] + clean_pad for row in line_rows_set)
+
+        # 两条同时成立才算"符尾端头"：贴着符尾墨迹 + 紧贴被擦谱线行（跨线处被切断的碎片）。
+        # 真附点在间里、离谱线行远，即使离符尾墨迹近也保留（gallery bar8 的附点八分）。
+        dots = [dot for dot in dots
+                if not (near_flag_ink(dot["bbox"]) and touches_erased_line(dot["bbox"]))]
+        if not dots:
+            return []
     dx_lo, dx_hi = _DOT_DX_DEG[0] * deg, _DOT_DX_DEG[1] * deg
     dy_limit = _DOT_DY_DEG * deg
 
