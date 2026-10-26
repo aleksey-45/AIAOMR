@@ -100,17 +100,22 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 | 包 | 行数 | 职责 |
 |---|---|---|
-| `kernel/` | 约 950 | IR、契约、错误码、配置 |
-| `providers/` | 422 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 约 923 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止计数（单独 contact sheet）、小节 schema |
-| `score/locate/` | 约 2200 | 纯 CV，按带拆开：`staff/` 五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止字形（R-12..R-19）、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处 |
-| `score/staff/` | 约 675 | 五线谱音高 + 节奏证据（R-12/R-13、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装；不写 IR、不发报警、不改 CLI |
-| `score/skeleton/` | 约 157 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
-| `score/verify/` | 187 | 不变量 A1–A5、A4b |
+| `kernel/` | 814 | IR、契约、错误码、配置 |
+| `providers/` | 424 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
+| `measure/` | 1352 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止计数（单独 contact sheet）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排 |
+| `score/locate/` | 6021 | 纯 CV，按带拆开：`staff/` 五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止字形（R-12..R-19）、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处。长文件一律「facade 保留旧名字 + 实现拆同目录模块」，§5.2 的 `模块.py::常量名` 引用仍成立 |
+| `score/staff/` | 914 | 五线谱音高 + 节奏证据（R-12/R-13、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装；不写 IR、不发报警、不改 CLI |
+| `score/skeleton/` | 219 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
+| `score/verify/` | 775 | 不变量 A1–A5、A4b + TAB onset 对账（R-20） |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
-| `writers/` | 389 | GP5 validate/build/往返核对、alphaTab 审计 |
+| `score/tab/` | 600 | TAB 字形事实与机器值覆盖（`read.py` 是 facade，`facts.py`/`apply.py` 放实现） |
+| `writers/` | 424 | GP5 validate/build/往返核对、alphaTab 审计 |
 | `eval/` | 208 | 打分器与真值校验 |
-| `cli.py` + `events.py` + `__main__.py` | 1074 | 编排、事件流、人读渲染 |
+| `cli/` + `events/` + `__main__.py` | 1663 | 编排（`run.py` + `stage_*.py` 分阶段）、事件流（`model`/`emitter`/`render` 分模块）、人读渲染 |
+
+代码预算（源文件 ≤400 行、单函数 ≤100 行、注释+docstring ≤非空行 25%、源码不许跨模块
+import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.py` 机械强制；
+规格 §5.2 的 `模块.py::名字` 引用由 `tests/test_spec_refs.py` 强制。
 
 读五线谱**时值/节奏**层（原 `src/aiaomr/score/staff/`，13 个文件约 1776 行）已移入 `legacy/geometry/`；
 它的文件清单与职责见 `legacy/geometry/spec-staff.md` §12。那套判据**没有**复活：现在源码树里的 `score/staff/`
