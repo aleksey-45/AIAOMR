@@ -227,10 +227,11 @@ def accept_candidates(
 ) -> list[Accepted]:
     """候选 → 形状校验 → 线/间网格 → 去重，返回通过全部闸门的位置。
 
-    同一批候选（基础带自己，或全部加线条带一起）走同一套 NMS 口径（0.8 格 x 去重）；
+    同一批候选（基础带自己，或全部加线条带一起）走同一套 NMS 口径；
     基础带与加线条带是两批、分别过闸，之后按 (x, y) 合并。
-    `stack_aware=True` 时只用于窄窗二次扫描：去重改 (x,y) 双条件，同 x 上下叠置
-    （和弦/八度）不会被 x-NMS 吃掉。全局 `find_noteheads` 不传这个开关。
+    `stack_aware=True` 时去重改 (x,y) 双条件（同 x 但纵向错开 >0.4 格不算重复，
+    和弦/八度不被吃掉）；全局 `find_noteheads` 与窄窗二次扫描都传它。
+    `stack_aware=False` 保留旧的 0.8 格 x 去重口径（仅兼容旧调用/对照测试）。
     """
     accepted: list[Accepted] = []
     for candidate in sorted(candidates, key=lambda item: -item.score):

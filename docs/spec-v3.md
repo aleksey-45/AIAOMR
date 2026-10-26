@@ -809,7 +809,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 空心符头模板（whole/minim） | whole：外 1.60/1.72×0.98/1.00 格、内孔 0.72×0.76 格、倾角 −4/0/4°；minim：外 1.26/1.32×0.88/0.92 格、内孔 1.02×0.46 格（透镜孔）、倾角 −32/−28/−24°；另有"线从中间穿过"的在线变体（线厚 0.06 格）；两族模板分下限 0.65（实心与原空心环仍 0.70）；空心候选测量窗 1.9 格、宽度验收上限 2.1 格（实心仍 0.7–1.6 格） | `score/locate/staff/heads.py::_HOLLOW_*`（R-12） |
 | 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` |
 | 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` |
-| 符头 x 去重间距 | 0.8 格 | `score/locate/staff/heads.py::_NMS_DX_DEG` |
+| 符头去重 | (x,y) 双条件：同 x 且纵向错开 ≤0.4 格才当重复（和弦/八度同 x 保留）；旧 0.8 格 x 去重仅作兼容口径 | `score/locate/staff/heads.py::_ONSET_STACK_DX_DEG`/`_ONSET_STACK_DY_DEG`/`_NMS_DX_DEG`（R-12） |
 | 谱线外短横加线检测 | 区域：谱线外 0.4–8.5 格（下方在 TAB 首线前截断）；单行连续暗段长 1.5–3.0 格；纵向厚度 0.06–0.17 格且 ≥2 行；相邻行 x 区间重叠 ≥60% | `score/locate/staff/lines.py::_LEDGER_REGION_DEG`/`_LEDGER_INNER_GAP_DEG`/`_LEDGER_MIN_LENGTH_DEG`/`_LEDGER_MAX_LENGTH_DEG`/`_LEDGER_MIN_THICKNESS_DEG`/`_LEDGER_MAX_THICKNESS_DEG`/`_LEDGER_MIN_ROWS`/`_LEDGER_ROW_OVERLAP`（R-12） |
 | 加线感知动态带二次扫描 | 每条加线的局部条带：x ±1.0 格、候选中心 y ±0.8 格；ROI 另加模板半高；与基础带结果按 (x,y) 0.05 格容差去重、取最高分；x 向 NMS 0.8 格口径不变 | `score/locate/staff/heads.py::_LEDGER_SCAN_PAD_X_DEG`/`_LEDGER_SCAN_PAD_Y_DEG`/`_DEDUP_EPS_DEG`（R-12） |
 | 符干检测带与按页厚度 | 检测带 = 五线谱上下各 6 格（有 TAB 时下界让开 `tabY0` 以上 1.0 格）；厚度直方图只在五线上下各 1 格内统计横向暗段长度，范围 0.05–0.40 格，无众数时用 0.14 格 | `score/locate/staff/stems.py::_STEM_BAND_PAD_DEG`/`_STEM_TAB_PAD_DEG`/`_THICKNESS_HIST_DEG`/`_THICKNESS_HIST_PAD_DEG`/`_STEM_PAGE_THICKNESS_FALLBACK_DEG`（R-15） |

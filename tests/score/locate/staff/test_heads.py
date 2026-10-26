@@ -81,6 +81,16 @@ def test_finds_filled_and_hollow_heads_on_lines_and_spaces() -> None:
         assert 0.5 * DEG <= head.height <= 1.6 * DEG, head.height
 
 
+def test_chord_heads_with_same_x_are_both_found() -> None:
+    """和弦音同 x 不同 y：x 方向 NMS 不许把纵向错开 >0.4 格的第二个头吃掉（gallery bar59 的漏和弦音）。"""
+    arr = _page()
+    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)
+    draw_notehead(arr, 200.0, 140.0, DEG, filled=True)  # 同 x、错开 1 格
+    found = [head for head in find_noteheads(arr, _system(), DEG) if 150 < head.x < 250]
+    assert len(found) == 2, [(head.x, head.y) for head in found]
+    assert sorted(round(head.y) for head in found) == [140, 160]
+
+
 def test_header_area_and_outside_measure_range_are_not_content() -> None:
     """谱号/调号/拍号区（headerX1 左边）与最后一个 MeasureBox 右边都不许当内容（R-12）。"""
     arr = _page()
@@ -337,14 +347,14 @@ def test_hollow_head_cut_by_ledger_line_is_detected() -> None:
 
 
 def test_window_scan_splits_stacked_heads_at_same_x() -> None:
-    """窄窗扫描的 (x,y) 双条件去重：同 x 上下叠置（相距 1 格）出 2 个；全局 x-NMS 只出 1 个。"""
+    """(x,y) 双条件去重：全局与窄窗都保留同 x 上下叠置（相距 1 格）的 2 个和弦头；旧 x-NMS 只出 1 个。"""
     arr = _page()
     x = 300.0
     y_low, y_high = 180.0, 160.0  # 相邻两条线上的同 x 叠置（相距 1 格）
     draw_notehead(arr, x, y_low, DEG, filled=True)
     draw_notehead(arr, x, y_high, DEG, filled=True)
 
-    assert len(find_noteheads(arr, _system(), DEG)) == 1
+    assert len(find_noteheads(arr, _system(), DEG)) == 2
 
     window = dict(x0=x - 0.8 * DEG, x1=x + 0.8 * DEG, y0=y_high - 1.0 * DEG, y1=y_low + 1.0 * DEG)
     stacked = heads.find_noteheads_in_window(arr, _system(), DEG, **window)

@@ -161,8 +161,10 @@ def find_noteheads(
 
     # 基础带照旧走三步闸门（形状 → 网格 → x 方向去重）；加线条带是另一批候选，也走同一套
     # 闸门，最后与基础带结果按 (x, y) 合并。没有加线时加线批为空，结果与旧实现完全一致。
+    # 和弦音同 x 不同 y：全局 NMS 也用 (x,y) 双条件（同 x 但纵向错开 >0.4 格不算重复）。
     accepted = accept_candidates(
-        scan_band(base_band, all_templates, window, 0), bands, bottom, deg
+        scan_band(base_band, all_templates, window, 0), bands, bottom, deg,
+        stack_aware=True,
     )
     if ledger:
         ledger_candidates: list[Candidate] = []
