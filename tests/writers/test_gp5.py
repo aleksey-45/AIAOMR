@@ -225,3 +225,24 @@ def test_unknown_key_signature_is_rejected(tmp_path) -> None:
 
     with pytest.raises(WriterError):
         GP5Writer().write(ir, str(tmp_path / "bad.gp5"))
+
+
+def test_slide_techniques_are_written_as_note_effects(tmp_path: Path) -> None:
+    """§3.4 滑弦枚举 → GP5 note effect（roundtrip 读回 effect.slides）。"""
+    techniques = ["slide_in_from_below", "slide_in_from_above",
+                  "slide_out_down", "slide_out_up"]
+    beats = [beat(notes=[note().model_copy(update={"techniques": [tech]})])
+             for tech in techniques]
+    ir = make_ir([measure(1, beats=beats)])
+    path = tmp_path / "slides.gp5"
+
+    GP5Writer().write(ir, str(path))
+
+    song = gp.parse(str(path), encoding="cp936")
+    got = [n for v in song.tracks[0].measures[0].voices for b in v.beats for n in b.notes]
+    assert [list(n.effect.slides) for n in got] == [
+        [gp.SlideType.intoFromBelow],
+        [gp.SlideType.intoFromAbove],
+        [gp.SlideType.outDownwards],
+        [gp.SlideType.outUpwards],
+    ]

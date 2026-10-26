@@ -15,14 +15,27 @@ import numpy as np
 
 from ..kernel.contracts import Beat, MeasureRead, MeasureTask
 from ..kernel.ir import Digit, Evidence, Note
+from .locate.tab.digits import crop_layout, scan_blocks_in_crop
 from .locate.tab.glyphs import MUTE_LABEL, BlockValue
+from .locate.tab.slides import detect_slides
 from .staff.rhythm_types import MeasureRhythm
+from .tab.facts import crop_x_to_page_in_task
 from .verify.onset_anchor import onsets_of_blocks
 
 #: TAB onset 中心与五线谱音符拍中心的配对容差（格）。R-20 的命中半径同量级。
 BLOCK_BEAT_DX_DEG = 0.9
 #: 同 onset 的 TAB 块 x 聚类间距（格）。与 R-20 `_ONSET_CLUSTER_DX_DEG` 同口径。
 ONSET_CLUSTER_DX_DEG = 0.35
+#: 滑弦斜线挂到哪个 onset 的 x 容差（格）：斜线就在数字旁，块中心离 onset 中心很近。
+SLIDE_ATTACH_DX_DEG = 0.60
+
+#: 斜线 side/direction → 规格 §3.4 的滑弦枚举（RD-15）。
+SLIDE_TECHNIQUES = {
+    ("left", "up"): "slide_in_from_below",
+    ("left", "down"): "slide_in_from_above",
+    ("right", "down"): "slide_out_down",
+    ("right", "up"): "slide_out_up",
+}
 
 _TICKS = {"whole": 32, "half": 16, "quarter": 8, "eighth": 4, "16th": 2, "32nd": 1}
 
@@ -34,6 +47,21 @@ class GeometryReads:
     reads: list[MeasureRead] = field(default_factory=list)
     suspicious: dict[int, list[str]] = field(default_factory=dict)
     warnings: dict[int, list[str]] = field(default_factory=dict)
+
+
+def quarantine_unreadable(
+    reads: list[MeasureRead], failed: set[int]
+) -> list[MeasureRead]:
+    """模型复核失败、几何又缺音符的小节：如实记成 unreadable（装配时写成休止小节）。"""
+    fixed: list[MeasureRead] = []
+    for read in reads:
+        gap = any(not beat.rest and not beat.notes for beat in read.beats)
+        if read.index in failed and gap:
+            fixed.append(MeasureRead(index=read.index, printed=read.printed, beats=[],
+                                     unreadable=True, multiRest=read.multiRest))
+        else:
+            fixed.append(read)
+    return fixed
 
 
 def merge_suspicious(
@@ -53,6 +81,44 @@ def _labels_by_string(
     for block, label in zip(blocks, labels):
         string = int(block["string"])
         found[string] = (label, int(block.get("glyphs", 1)), bool(block.get("tied", False)))
+    return found
+
+
+def slides_of_measure(
+    image, task: MeasureTask, system
+) -> dict[int, list[tuple[int, float, str, str]]]:
+    """裁片图 → `{小节: [(弦号, 页面 x, side, direction)]}`（R-11 斜线检测，纯几何）。"""
+    if not getattr(system, "tabLines", None):
+        return {}
+    height, width = image.shape
+    layout = crop_layout(
+        system, task.crop.box, image_width=width,
+        has_strip=bool(task.hints.get("hasStrip")),
+        strip_px=float(task.hints.get("stripPx", 0) or 0),
+    )
+    blocks = scan_blocks_in_crop(image, layout, len(system.tabLines))
+    marks = detect_slides(
+        image, blocks, tab_fracs=list(layout.tab_fracs),
+        top_frac=layout.top_frac, bottom_frac=layout.bottom_frac,
+        strip_frac=layout.strip_frac,
+    )
+    # 括号连音块 `(3)` 的括号本身是斜弧，会被 Hough 当滑线：括号块上的"斜线"一律不算滑音。
+    marks = [mark for mark in marks if not blocks[mark.block_index].tied]
+    if not marks:
+        return {}
+    page_x_of = {
+        pos: crop_x_to_page_in_task((block.left + block.right) / 2.0, task, width)
+        for pos, block in enumerate(blocks)
+    }
+    found: dict[int, list[tuple[int, float, str, str]]] = {}
+    for mark in marks:
+        block = blocks[mark.block_index]
+        page_x = page_x_of[mark.block_index]
+        for box in task.measures:
+            if box.x0 <= page_x < box.x1:
+                found.setdefault(int(box.index), []).append(
+                    (int(block.string), float(page_x), mark.side, mark.direction))
+                break
     return found
 
 
@@ -76,9 +142,11 @@ def unstable_measures(
 
 
 def _build_notes(
-    onset, strings: dict[int, tuple[BlockValue | None, int, bool]], tuning: list[int]
+    onset, strings: dict[int, tuple[BlockValue | None, int, bool]], tuning: list[int],
+    slides: tuple = (), deg: float = 36.0,
 ) -> list[Note]:
     """一个 onset 的弦 → 音符；品数认不出时 `fret=None` 留给可疑处理。"""
+    attach = SLIDE_ATTACH_DX_DEG * deg
     notes: list[Note] = []
     for string, tied in zip(onset.strings, onset.tied):
         label, glyphs, _block_tied = strings.get(int(string), (None, 1, tied))
@@ -87,6 +155,13 @@ def _build_notes(
         pitch = None
         if value is not None and 1 <= int(string) <= len(tuning):
             pitch = tuning[int(string) - 1] + int(value)
+        techniques: list[str] = ["dead_note"] if muted else []
+        for slide_string, slide_x, side, direction in slides:
+            if int(slide_string) != int(string) or abs(float(slide_x) - float(onset.x)) > attach:
+                continue
+            technique = SLIDE_TECHNIQUES.get((side, direction))
+            if technique is not None and technique not in techniques:
+                techniques.append(technique)
         notes.append(Note(
             string=int(string),
             fret=int(value) if value is not None else 0,
@@ -95,7 +170,7 @@ def _build_notes(
             tieFromPrevious=bool(tied),
             digit=None if muted or value is None else Digit(
                 value=str(value), glyphs=glyphs, bound=True),
-            techniques=["dead_note"] if muted else [],
+            techniques=techniques,
         ))
     return notes
 
@@ -127,8 +202,14 @@ def build_reads(
     labels_by_measure: dict[int, list[BlockValue | None]],
     tasks: list[MeasureTask],
     tuning: list[int],
+    slides: dict[int, list[tuple[int, float, str, str]]] | None = None,
 ) -> GeometryReads:
-    """几何证据 → 逐小节 `MeasureRead`；判不准的小节进 `suspicious`。"""
+    """几何证据 → 逐小节 `MeasureRead`；判不准的小节进 `suspicious`。
+
+    `slides`：`{小节: [(弦号, 页面 x, side, direction)]}`（R-11 斜线检测结果），
+    按 onset 挂到音符的 techniques（§3.4 滑弦枚举）。
+    """
+    slides = slides or {}
     result = GeometryReads()
     evidence_of: dict[int, Evidence] = {}
     for task in tasks:
@@ -160,7 +241,9 @@ def build_reads(
                 onset = paired.get(sounding_pos)
                 sounding_pos += 1
                 note_list = (
-                    _build_notes(onset, strings, tuning) if onset is not None else []
+                    _build_notes(onset, strings, tuning,
+                                 tuple(slides.get(index, ())), float(task.crop.deg))
+                    if onset is not None else []
                 )
                 built.append(Beat(duration=beat.duration, dots=beat.dots, rest=False,
                                   notes=note_list, prov="derived", evidence=evidence))

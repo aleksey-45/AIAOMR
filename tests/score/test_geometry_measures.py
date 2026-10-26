@@ -168,3 +168,118 @@ def test_unstable_measures_detects_label_change() -> None:
     warnings = unstable_measures(a, b)
     assert set(warnings) == {1}
     assert warnings[1] == ["glyph_unstable"]
+
+
+def test_build_reads_attaches_slide_techniques() -> None:
+    """斜线几何（side/direction）→ §3.4 滑弦枚举，挂到对应音符的 techniques。"""
+    rhythm = {1: _rhythm(1, [_beat(200), _beat(300)])}
+    blocks = {1: [_block(1, 200.0), _block(2, 300.0)]}
+    labels = {1: [_label(3), _label(5)]}
+    slides = {1: [(1, 200.0, "left", "up"), (2, 300.0, "right", "down")]}
+
+    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING, slides)
+
+    assert result.reads[0].beats[0].notes[0].techniques == ["slide_in_from_below"]
+    assert result.reads[0].beats[1].notes[0].techniques == ["slide_out_down"]
+    assert result.suspicious == {}
+
+
+def test_build_reads_slide_outside_tolerance_is_ignored() -> None:
+    """斜线离 onset 太远（别的音）时不挂错音符。"""
+    rhythm = {1: _rhythm(1, [_beat(200)])}
+    blocks = {1: [_block(1, 200.0)]}
+    labels = {1: [_label(3)]}
+    slides = {1: [(1, 400.0, "left", "up")]}
+    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING, slides)
+    assert result.reads[0].beats[0].notes[0].techniques == []
+
+
+def test_slides_of_measure_detects_tab_slash() -> None:
+    """裁片图上数字旁的斜线 → {小节: [(弦号, x, side, direction)]}（R-11）。"""
+    import cv2
+    import numpy as np
+
+    from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask, System
+    from aiaomr.score.geometry_measures import slides_of_measure
+
+    height, width = 400, 800
+    top_frac, bottom_frac = 0.20, 0.85
+    rows = [80, 166.67, 253.33, 340]
+    spacing = (bottom_frac - top_frac) * height / 3
+    glyph_w, glyph_h = int(round(0.5 * spacing)), int(round(0.75 * spacing))
+    image = np.full((height, width), 255, dtype=np.uint8)
+    for row in rows:
+        image[int(row):int(row) + 2, :] = 0
+    digit_left, line_index = 260, 1
+    row = rows[line_index]
+    image[max(0, int(row) - 1):int(row) + 3, digit_left - 3:digit_left + glyph_w + 3] = 255
+    top = int(row) - glyph_h // 2
+    image[top:top + glyph_h, digit_left:digit_left + glyph_w] = 0
+    gap = int(round(0.2 * spacing))
+    cv2.line(image, (digit_left - gap - int(round(0.9 * spacing)), int(row + 0.5 * spacing)),
+             (digit_left - gap, int(row - 0.4 * spacing)), 0, 2)
+
+    system = System(id=1, page=0, y0=80.0, y1=340.0, staffLines=[], tabY0=80.0,
+                    tabY1=340.0, tabLines=rows, measures=[], headerX0=0.0, headerX1=0.0)
+    task = MeasureTask(
+        system=1,
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=800.0, width=800.0)],
+        crop=Crop(path="x.png", box=[0.0, 0.0, 800.0, 400.0], kind="system",
+                  px=800 * 400, deg=36.0, has_clef=True),
+        hints={"hasStrip": False, "stripPx": 0},
+        callId="c1",
+    )
+    found = slides_of_measure(image.astype(np.float32), task, system)
+    assert 1 in found and found[1], found
+    string, x, side, direction = found[1][0]
+    assert side == "left" and direction == "up"
+    assert 0.0 <= x < 800.0
+
+
+def test_tied_parenthesis_block_is_not_a_slide(monkeypatch) -> None:
+    """`(3)` 括号块本身有斜弧，会被 Hough 当斜线；括号块上的记号不算滑音。"""
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    import aiaomr.score.geometry_measures as geometry
+    from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask, System
+    from aiaomr.score.locate.tab.slides import SlideMark
+
+    system = System(id=1, page=0, y0=0.0, y1=100.0, staffLines=[],
+                    tabY0=80.0, tabY1=340.0, tabLines=[80, 166.0, 253.0, 340.0],
+                    measures=[], headerX0=0.0, headerX1=0.0)
+    task = MeasureTask(
+        system=1,
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=800.0, width=800.0)],
+        crop=Crop(path="x.png", box=[0.0, 0.0, 800.0, 400.0], kind="system",
+                  px=800 * 400, deg=36.0, has_clef=True),
+        hints={"hasStrip": False, "stripPx": 0},
+        callId="c1",
+    )
+    monkeypatch.setattr(geometry, "crop_layout", lambda *a, **k: SimpleNamespace(
+        tab_fracs=[0.0, 0.33, 0.66, 1.0], top_frac=0.2, bottom_frac=0.85, strip_frac=0.0))
+    block = SimpleNamespace(tied=True, left=100, right=140, string=2)
+    monkeypatch.setattr(geometry, "scan_blocks_in_crop", lambda *a, **k: [block])
+    monkeypatch.setattr(geometry, "detect_slides", lambda *a, **k: [SlideMark(
+        block_index=0, side="left", direction="up", left=90, right=100,
+        top=10, bottom=20, length_deg=0.6)])
+
+    assert geometry.slides_of_measure(np.zeros((400, 800), np.float32), task, system) == {}
+
+
+def test_quarantine_unreadable_only_for_failed_geometry_gaps() -> None:
+    """模型复核失败、几何又缺音符的小节写成 unreadable；几何完好的保持原样。"""
+    from aiaomr.kernel.contracts import Beat, MeasureRead
+    from aiaomr.kernel.ir import Evidence, Note
+    from aiaomr.score.geometry_measures import quarantine_unreadable
+
+    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
+    gap = MeasureRead(index=2, beats=[Beat(duration="quarter", rest=False, notes=[],
+                                            evidence=evidence)])
+    good = MeasureRead(index=3, beats=[Beat(duration="quarter", rest=False,
+                                            notes=[Note(string=1, fret=3, pitch=31)],
+                                            evidence=evidence)])
+    fixed = quarantine_unreadable([gap, good], {2, 3})
+    assert fixed[0].unreadable is True and fixed[0].beats == []
+    assert fixed[1] is good

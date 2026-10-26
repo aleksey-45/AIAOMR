@@ -30,6 +30,14 @@ _DURATIONS = {
     "32nd": gp.Duration.thirtySecond,
 }
 
+#: §3.4 滑弦枚举 → GP5 note effect（R-15：斜线几何判定后写进 techniques，这里落成 effect）。
+_TECHNIQUE_SLIDES = {
+    "slide_in_from_below": gp.SlideType.intoFromBelow,
+    "slide_in_from_above": gp.SlideType.intoFromAbove,
+    "slide_out_down": gp.SlideType.outDownwards,
+    "slide_out_up": gp.SlideType.outUpwards,
+}
+
 
 def _ticks(duration: str, dots: int) -> int:
     base = int(gp.Duration.quarterTime * 4 // _DURATIONS[duration])
@@ -225,6 +233,10 @@ class GP5Writer:
                     gp_note.type = gp.NoteType.dead
                 elif note.tieFromPrevious:
                     gp_note.type = gp.NoteType.tie
+                for technique in note.techniques:
+                    slide = _TECHNIQUE_SLIDES.get(technique)
+                    if slide is not None:
+                        gp_note.effect.slides.append(slide)
                 gp_beat.notes.append(gp_note)
             voice.beats.append(gp_beat)
 

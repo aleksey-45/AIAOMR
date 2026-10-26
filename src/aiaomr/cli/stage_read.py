@@ -6,12 +6,16 @@
 
 from __future__ import annotations
 
+import numpy as np
+from PIL import Image
+
 from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
-    GeometryReads, build_reads, merge_suspicious, unstable_measures)
+    GeometryReads, build_reads, merge_suspicious, quarantine_unreadable,
+    slides_of_measure, unstable_measures)
 from ..score.rhythm_second_opinion import geometry_by_measure
 from .geometry_cache import load_geometry_cache, save_geometry_cache
 from .budget import budget_measure_count
@@ -107,6 +111,25 @@ def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
     return {measure: computed[measure] for measure in measures if measure in computed}
 
 
+def _geometry_slides(ctx: RunContext, tasks: list) -> dict:
+    """逐裁片检测 TAB 滑弦斜线（R-11），按小节汇总。"""
+    systems = {
+        (page_number, system.id): system
+        for page_number, page in enumerate(ctx.pageset.pages, start=1)
+        for system in page.systems
+    }
+    slides: dict = {}
+    for task in tasks:
+        page_number = int(task.hints.get("page", 1))
+        system = systems.get((page_number, int(task.hints.get("system", task.system))))
+        if system is None:
+            continue
+        image = np.asarray(Image.open(task.crop.path).convert("L"), dtype=np.float32)
+        for measure, items in slides_of_measure(image, task, system).items():
+            slides.setdefault(measure, []).extend(items)
+    return slides
+
+
 def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
     """多小节休止的显示小节没进任务，补成"休止 + 条数"的读数。"""
     filled = list(reads)
@@ -139,7 +162,9 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
         ctx.reporter.emit("read", "read.check.failed", failed=len(failed),
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
-    ctx.reads = _with_multi_rest(ctx, merge_suspicious(geometry, checks))
+    merged = merge_suspicious(geometry, checks)
+    missing = {index for index in geometry.suspicious if index not in checks}
+    ctx.reads = _with_multi_rest(ctx, quarantine_unreadable(merged, missing))
     return len(pending), cached, len(failed)
 
 
@@ -154,12 +179,14 @@ def stage_read(ctx: RunContext) -> None:
     ctx.tasks = tasks
     tab = collect_tab_facts(tasks, ctx.pageset, None)
     rhythms = _geometry_rhythms(ctx, tasks)
+    slides = _geometry_slides(ctx, tasks)
     geometry = build_reads(
         rhythms,
         tab.blocks_by_measure if tab is not None else {},
         tab.machine_labels_by_measure if tab is not None else {},
         tasks,
         ctx.skeleton.tuning,
+        slides,
     )
     # 自举第二遍：用第一遍几何读数当弱种子重新分类字形（机器读为准），并把
     # 两遍不一致的小节记 warning（不覆盖读数、留给复核/报告）。
@@ -172,6 +199,7 @@ def stage_read(ctx: RunContext) -> None:
                 seeded.machine_labels_by_measure,
                 tasks,
                 ctx.skeleton.tuning,
+                slides,
             )
             geometry.warnings = unstable_measures(
                 tab.machine_labels_by_measure, seeded.machine_labels_by_measure)
