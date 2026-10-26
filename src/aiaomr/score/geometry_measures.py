@@ -49,6 +49,26 @@ class GeometryReads:
     warnings: dict[int, list[str]] = field(default_factory=dict)
 
 
+def dedupe_beat_notes(reads: list[MeasureRead]) -> tuple[list[MeasureRead], int]:
+    """同一拍内同一弦只能一个音（GP5 写不进去）；后来的重复音丢弃并计数，由调用方记录。"""
+    dropped = 0
+    fixed: list[MeasureRead] = []
+    for read in reads:
+        beats = []
+        for beat in read.beats:
+            seen: set[int] = set()
+            notes = []
+            for note in beat.notes:
+                if note.string in seen:
+                    dropped += 1
+                    continue
+                seen.add(note.string)
+                notes.append(note)
+            beats.append(beat.model_copy(update={"notes": notes}))
+        fixed.append(read.model_copy(update={"beats": beats}))
+    return fixed, dropped
+
+
 def quarantine_unreadable(
     reads: list[MeasureRead], failed: set[int]
 ) -> list[MeasureRead]:

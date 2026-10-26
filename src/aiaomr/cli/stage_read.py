@@ -14,7 +14,7 @@ from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
-    GeometryReads, build_reads, merge_suspicious, quarantine_unreadable,
+    GeometryReads, build_reads, dedupe_beat_notes, merge_suspicious, quarantine_unreadable,
     slides_of_measure, unstable_measures)
 from ..score.rhythm_second_opinion import geometry_by_measure
 from .geometry_cache import load_geometry_cache, save_geometry_cache
@@ -95,6 +95,23 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
 
 
 GEOMETRY_CACHE = "rhythm-geometry.json"
+#: 几何可疑比例超过该值时整首退回模型逐小节读（坏输入/非 class-3 的保底）。
+MODEL_FALLBACK_RATIO = 0.50
+
+READ_MODE_GEOMETRY = "geometry"
+READ_MODE_HYBRID = "hybrid"
+READ_MODE_MODEL = "model"
+
+
+def choose_read_mode(input_class: int, suspicious: int, total: int) -> str:
+    """按输入类别与几何可疑比例选读数模式：几何 / 混合 / 整首模型。"""
+    if input_class != 3 or total <= 0:
+        return READ_MODE_MODEL
+    if suspicious / total > MODEL_FALLBACK_RATIO:
+        return READ_MODE_MODEL
+    if suspicious == 0:
+        return READ_MODE_GEOMETRY
+    return READ_MODE_HYBRID
 
 
 def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
@@ -164,8 +181,32 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
     ctx.provider = provider
     merged = merge_suspicious(geometry, checks)
     missing = {index for index in geometry.suspicious if index not in checks}
+    merged, dropped = dedupe_beat_notes(merged)
+    if dropped:
+        ctx.reporter.emit("read", "read.duplicates", dropped=dropped)
     ctx.reads = _with_multi_rest(ctx, quarantine_unreadable(merged, missing))
     return len(pending), cached, len(failed)
+
+
+def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, int]:
+    """整首退回模型逐小节读（坏输入保底）：读全任务，结果覆盖几何读数。"""
+    ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
+    ctx.guard.total_measures = ctx.total_measures
+    attach_digit_geometry(tasks, ctx.pageset, ctx.images)
+    cached, pending = _split_cached(ctx, tasks)
+    _read_pending(ctx, provider, pending)
+    checks = {read.index: read for result in ctx.results for read in result.reads}
+    missing = [read for read in ctx.geometry_read.reads if read.index not in checks]
+    if pending and all(result.errorCode is not None for result in ctx.results):
+        code = ctx.results[0].errorCode or ErrorCode.E_VLM_SCHEMA
+        raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "模型读数全部失败"))
+    merged = [checks.get(read.index, read) for read in ctx.geometry_read.reads]
+    failed = {read.index for read in missing}
+    merged, dropped = dedupe_beat_notes(merged)
+    if dropped:
+        ctx.reporter.emit("read", "read.duplicates", dropped=dropped)
+    ctx.reads = _with_multi_rest(ctx, quarantine_unreadable(merged, failed))
+    return len(pending), cached
 
 
 def stage_read(ctx: RunContext) -> None:
@@ -206,13 +247,19 @@ def stage_read(ctx: RunContext) -> None:
     ctx.geometry_read = geometry
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
-    calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider)
+    mode = choose_read_mode(ctx.args.input_class, len(geometry.suspicious),
+                            len(geometry.reads))
+    ctx.read_mode = mode
+    if mode == READ_MODE_MODEL:
+        calls, cached = _read_all_with_model(ctx, tasks, provider)
+    else:
+        calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider)
     ctx.reporter.emit(
-        "read", "read.done", calls=calls, cached=cached,
+        "read", "read.done", calls=calls, cached=cached, mode=mode,
         systems=len(ctx.pageset.pages), geometryMeasures=len(geometry.reads),
         suspicious=len(geometry.suspicious),
     )
-    ctx.stage_end("read", start, calls=calls, cached=cached,
+    ctx.stage_end("read", start, calls=calls, cached=cached, mode=mode,
                   suspicious=len(geometry.suspicious))
     if ctx.args.until == "read":
         ctx.stopped = True

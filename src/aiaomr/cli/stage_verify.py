@@ -71,6 +71,7 @@ def stage_verify(ctx: RunContext) -> None:
             "tabSuspects": tab.suspects if tab is not None else [],
             "reread": reread_info,
             "rhythmSecondOpinion": rhythm_info,
+            "readMode": getattr(ctx, "read_mode", None),
         },
     )
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),

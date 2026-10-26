@@ -283,3 +283,20 @@ def test_quarantine_unreadable_only_for_failed_geometry_gaps() -> None:
     fixed = quarantine_unreadable([gap, good], {2, 3})
     assert fixed[0].unreadable is True and fixed[0].beats == []
     assert fixed[1] is good
+
+
+def test_dedupe_beat_notes_drops_same_string_in_one_beat() -> None:
+    """同一拍同弦重复音是 GP5 写不进去的模型输出错误：后来的丢弃并计数。"""
+    from aiaomr.kernel.contracts import Beat, MeasureRead
+    from aiaomr.kernel.ir import Evidence, Note
+    from aiaomr.score.geometry_measures import dedupe_beat_notes
+
+    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
+    read = MeasureRead(index=1, beats=[Beat(
+        duration="quarter", rest=False, evidence=evidence,
+        notes=[Note(string=1, fret=3, pitch=31), Note(string=1, fret=5, pitch=33),
+               Note(string=2, fret=2, pitch=35)],
+    )])
+    fixed, dropped = dedupe_beat_notes([read])
+    assert dropped == 1
+    assert [note.string for note in fixed[0].beats[0].notes] == [1, 2]

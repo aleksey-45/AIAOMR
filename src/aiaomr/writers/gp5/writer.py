@@ -143,6 +143,10 @@ class GP5Writer:
                         errors.append(f"小节 {measure.index}: 弦号 {note.string} 越界")
                     if not 0 <= note.fret <= ir.score.fretCount:
                         errors.append(f"小节 {measure.index}: 品数 {note.fret} 越界")
+                strings = [note.string for note in beat.notes]
+                if len(strings) != len(set(strings)):
+                    errors.append(
+                        f"小节 {measure.index} 拍 {beat_index}: 同一拍内同弦重复（GP5 不允许）")
 
         for event in ir.score.keySignatures:
             if _gp_key_name(event.key) is None:

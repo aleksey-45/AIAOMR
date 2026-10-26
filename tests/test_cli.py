@@ -244,3 +244,14 @@ def test_rhythm_second_opinion_skips_and_caches(tmp_path: Path, monkeypatch) -> 
         (out_dir / "judgements.json").read_text(encoding="utf-8"))["rhythmSecondOpinion"]
     assert cached_info["cached"] == 1
     assert cached_info["adopted"] == []
+
+
+def test_choose_read_mode_routing() -> None:
+    """读数模式：class≠3 或几何可疑比例 >50% → 整首模型；0 可疑 → 几何；其余混合。"""
+    from aiaomr.cli.stage_read import (
+        READ_MODE_GEOMETRY, READ_MODE_HYBRID, READ_MODE_MODEL, choose_read_mode)
+
+    assert choose_read_mode(1, 0, 80) == READ_MODE_MODEL
+    assert choose_read_mode(3, 73, 78) == READ_MODE_MODEL
+    assert choose_read_mode(3, 0, 78) == READ_MODE_GEOMETRY
+    assert choose_read_mode(3, 34, 162) == READ_MODE_HYBRID

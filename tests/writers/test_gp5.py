@@ -246,3 +246,12 @@ def test_slide_techniques_are_written_as_note_effects(tmp_path: Path) -> None:
         [gp.SlideType.outDownwards],
         [gp.SlideType.outUpwards],
     ]
+
+
+def test_duplicate_string_in_beat_is_rejected(tmp_path: Path) -> None:
+    """同一拍同弦两个音 GP5 表达不了：写出前校验应报错，不产出坏文件。"""
+    beats = [beat(notes=[note(string=1, fret=3), note(string=1, fret=5)])]
+    ir = make_ir([measure(1, beats=beats)])
+    with pytest.raises(WriterError) as excinfo:
+        GP5Writer().write(ir, str(tmp_path / "bad.gp5"))
+    assert excinfo.value.code is ErrorCode.E_BUILD_VALIDATE
