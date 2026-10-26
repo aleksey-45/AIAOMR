@@ -129,3 +129,42 @@ def test_build_reads_uses_derived_provenance() -> None:
     result = build_reads(rhythm, {1: [_block(1, 200.0)]}, {1: [_label(3)]},
                          [_task([1])], TUNING)
     assert result.reads[0].beats[0].prov == "derived"
+
+
+def test_merge_suspicious_uses_model_reads_only_where_checked() -> None:
+    """可疑小节的模型复核结果覆盖几何读数，其余保持几何读数。"""
+    from aiaomr.score.geometry_measures import GeometryReads, merge_suspicious
+    from aiaomr.kernel.contracts import MeasureRead
+
+    geometry = GeometryReads(
+        reads=[MeasureRead(index=1, beats=[]), MeasureRead(index=2, beats=[])],
+        suspicious={2: ["block_abstain"]},
+    )
+    model = {2: MeasureRead(index=2, beats=[])}
+    merged = merge_suspicious(geometry, model)
+    assert [read.index for read in merged] == [1, 2]
+    assert merged[0] is geometry.reads[0]
+    assert merged[1] is model[2]
+
+
+def test_build_reads_tolerates_engraving_offset_between_onset_and_beat() -> None:
+    """刻印里 TAB 数字与符头有系统 x 偏置：按序配对 + 中位偏置校验，不该误报可疑。"""
+    rhythm = {1: _rhythm(1, [_beat(200), _beat(300)])}
+    blocks = {1: [_block(1, 212.0), _block(2, 312.0)]}  # 整体右移 12 px = 1/3 格
+    labels = {1: [_label(3), _label(5)]}
+
+    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING)
+
+    assert result.suspicious == {}
+    assert [(n.string, n.fret) for n in result.reads[0].beats[0].notes] == [(1, 3)]
+
+
+def test_unstable_measures_detects_label_change() -> None:
+    """两遍机器分类不一致的小节记 warning（不回写读数）。"""
+    from aiaomr.score.geometry_measures import unstable_measures
+
+    a = {1: [_label(3), _label(5)], 2: [_label(1)]}
+    b = {1: [_label(3), _label(8)], 2: [_label(1)]}
+    warnings = unstable_measures(a, b)
+    assert set(warnings) == {1}
+    assert warnings[1] == ["glyph_unstable"]

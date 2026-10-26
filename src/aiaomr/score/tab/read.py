@@ -12,7 +12,9 @@ from .facts import (
     GlyphSample,
     TabFacts,
     crop_x_to_page,
+    crop_x_to_page_in_task,
     page_x_to_crop,
+    page_x_to_crop_in_task,
     read_tab_facts,
 )
 

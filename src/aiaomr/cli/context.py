@@ -40,6 +40,7 @@ class RunContext:
     reads: list[Any] = field(default_factory=list)
     alarms: list[Any] = field(default_factory=list)
     tab: Any = None
+    geometry_read: Any = None
     ir: Any = None
     provider: Any = None
     guard: Any = None

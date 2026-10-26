@@ -236,3 +236,23 @@ def test_tab_block_x_is_reported_in_page_coordinates() -> None:
     assert block["xLeft"] < block["x"] < block["xRight"]
     # 页面坐标里裁片框宽 = 1280 px，块的左右缘应落在页面坐标（不是裁片原点坐标）。
     assert left <= block["xLeft"] and block["xRight"] <= right
+
+
+def test_strip_aware_crop_page_mapping() -> None:
+    """第 2..k 张裁片左侧拼了谱号条：裁片 x ↔ 页面 x 换算要先扣掉引用条宽度。"""
+    from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
+    from aiaomr.score.tab.facts import crop_x_to_page_in_task, page_x_to_crop_in_task
+
+    task = MeasureTask(
+        system=1,
+        measures=[MeasureBox(index=1, printed=None, x0=1000.0, x1=2000.0, width=1000.0)],
+        crop=Crop(path="x.png", box=[1000.0, 0.0, 2000.0, 300.0], kind="system",
+                  px=1500 * 300, deg=36.0, has_clef=True),
+        hints={"hasStrip": True, "stripPx": 300},
+        callId="01s01p02",
+    )
+    # 裁片宽 1500：左边 300 px 是引用条，主区 1200 px ↔ 页面 1000 px
+    assert crop_x_to_page_in_task(300.0, task, 1500) == pytest.approx(1000.0)
+    assert crop_x_to_page_in_task(900.0, task, 1500) == pytest.approx(1500.0)
+    assert page_x_to_crop_in_task(1500.0, task, 1500) == pytest.approx(900.0)
+    assert page_x_to_crop_in_task(1000.0, task, 1500) == pytest.approx(300.0)

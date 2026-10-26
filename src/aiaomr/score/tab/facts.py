@@ -110,6 +110,35 @@ def _prepare_task(
     return blocks, masks_by_block, layout, spacing, int(image.shape[1])
 
 
+def _strip_px(task: MeasureTask) -> float:
+    """裁片左侧拼进来的谱号引用条宽度（裁片像素，已含缩放）。"""
+    return float(task.hints.get("stripPx", 0) or 0)
+
+
+def crop_x_to_page_in_task(
+    crop_x: float, task: MeasureTask, image_width: float
+) -> float:
+    """裁片 x → 页面 x；引用条（strip）不占页面横向范围，先扣掉再按主区缩放换算。"""
+    left, _top, right, _bottom = (float(value) for value in task.crop.box)
+    strip = _strip_px(task)
+    main_width = float(image_width) - strip
+    if main_width <= 0:
+        return left
+    return left + (float(crop_x) - strip) * (right - left) / main_width
+
+
+def page_x_to_crop_in_task(
+    page_x: float, task: MeasureTask, image_width: float
+) -> float:
+    """页面 x → 裁片 x；与 `crop_x_to_page_in_task` 互逆。"""
+    left, _top, right, _bottom = (float(value) for value in task.crop.box)
+    strip = _strip_px(task)
+    main_width = float(image_width) - strip
+    if right - left <= 0:
+        return strip
+    return strip + (float(page_x) - left) * main_width / (right - left)
+
+
 def _blocks_per_measure(
     blocks: list, task: MeasureTask, width: float
 ) -> dict[int, list[tuple[int, object, float, float, float]]]:
@@ -117,12 +146,12 @@ def _blocks_per_measure(
     per_measure: dict[int, list[tuple[int, object, float, float, float]]] = defaultdict(list)
     for block_index, block in enumerate(blocks):
         center = (block.left + block.right) / 2.0
-        page_x = crop_x_to_page(center, task.crop.box, width)
-        page_left = crop_x_to_page(float(block.left), task.crop.box, width)
-        page_right = crop_x_to_page(float(block.right), task.crop.box, width)
+        page_x = crop_x_to_page_in_task(center, task, width)
+        page_left = crop_x_to_page_in_task(float(block.left), task, width)
+        page_right = crop_x_to_page_in_task(float(block.right), task, width)
         for box in task.measures:
-            x0 = page_x_to_crop(box.x0, task.crop.box, width)
-            x1 = page_x_to_crop(box.x1, task.crop.box, width)
+            x0 = page_x_to_crop_in_task(box.x0, task, width)
+            x1 = page_x_to_crop_in_task(box.x1, task, width)
             if x0 <= center < x1:
                 per_measure[box.index].append(
                     (block_index, block, page_x, page_left, page_right))

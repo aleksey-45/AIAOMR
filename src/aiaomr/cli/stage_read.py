@@ -1,6 +1,7 @@
-"""read 阶段：裁切规划 → 提示词灌骨架事实 → 逐小节读 → 落盘 → 成本闸。
+"""read 阶段：几何读谱为主链，模型只复核可疑小节（R-22 / AD-10）。
 
-读小节是唯一会花大钱的阶段，成本累计也从骨架阶段接过来继续算（§7）。
+流程：裁切规划 → 几何证据（逐拍节奏 + TAB 机器读数）→ 几何逐小节读数；判不准的
+小节才调模型复核。模型不再逐小节读全谱，读小节的成本只剩可疑小节。
 """
 
 from __future__ import annotations
@@ -9,8 +10,12 @@ from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan
 from ..measure.read import read_systems
+from ..score.geometry_measures import (
+    GeometryReads, build_reads, merge_suspicious, unstable_measures)
+from ..score.rhythm_second_opinion import geometry_by_measure
+from .geometry_cache import load_geometry_cache, save_geometry_cache
 from .budget import budget_measure_count
-from .bridges import attach_digit_geometry
+from .bridges import attach_digit_geometry, collect_tab_facts
 from .context import RunContext
 from .control import Blocked, block, make_provider
 
@@ -34,7 +39,7 @@ def _plan_tasks(ctx: RunContext) -> list:
 
 
 def _fill_hints(ctx: RunContext, tasks: list) -> None:
-    """把骨架里读到的拍号/调弦/调号塞进每个任务的提示（A2 之后才验得动空弦音高）。"""
+    """把骨架里读到的拍号/调弦/调号塞进每个任务的提示（可疑小节复核用）。"""
     from ..score.verify.invariants import effective_ts
 
     for task in tasks:
@@ -52,7 +57,7 @@ def _fill_hints(ctx: RunContext, tasks: list) -> None:
 
 
 def _split_cached(ctx: RunContext, tasks: list) -> tuple[int, list]:
-    """`--resume` 时复用已付过钱的读小节结果，返回 (缓存条数, 待读任务)。"""
+    """`--resume` 时复用已付过钱的复核结果，返回 (缓存条数, 待读任务)。"""
     cached = 0
     pending: list = []
     for task in tasks:
@@ -85,6 +90,59 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
         ctx.results.append(result)
 
 
+GEOMETRY_CACHE = "rhythm-geometry.json"
+
+
+def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
+    """几何节奏读数：缓存命中不算 CV，缺的小节按系统并行补算。"""
+    measures = sorted({int(box.index) for task in tasks for box in task.measures})
+    path = ctx.out_dir / GEOMETRY_CACHE
+    cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures)
+    missing = [measure for measure in measures if measure not in cached]
+    computed = dict(cached)
+    if missing:
+        computed.update(geometry_by_measure(
+            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing))
+        save_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, computed)
+    return {measure: computed[measure] for measure in measures if measure in computed}
+
+
+def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
+    """多小节休止的显示小节没进任务，补成"休止 + 条数"的读数。"""
+    filled = list(reads)
+    known = {read.index for read in filled}
+    for section in ctx.skeleton.multiRest:
+        if section.measure not in known:
+            filled.append(MeasureRead(index=section.measure, beats=[], unreadable=False,
+                                      multiRest=section.count))
+    filled.sort(key=lambda read: read.index)
+    return filled
+
+
+def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, provider) -> tuple[int, int, int]:
+    """只对可疑小节调模型复核；返回 (模型调用数, 缓存数, 失败数)，失败不阻断。"""
+    suspicious_tasks = [
+        task for task in tasks
+        if any(int(box.index) in geometry.suspicious for box in task.measures)
+    ]
+    if not suspicious_tasks:
+        ctx.reads = _with_multi_rest(ctx, list(geometry.reads))
+        return 0, 0, 0
+    ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
+    ctx.guard.total_measures = ctx.total_measures
+    attach_digit_geometry(suspicious_tasks, ctx.pageset, ctx.images)
+    cached, pending = _split_cached(ctx, suspicious_tasks)
+    _read_pending(ctx, provider, pending)
+    checks = {read.index: read for result in ctx.results for read in result.reads}
+    failed = [result for result in ctx.results if result.errorCode is not None]
+    if failed:
+        ctx.reporter.emit("read", "read.check.failed", failed=len(failed),
+                          measures=[read.index for result in failed for read in result.reads])
+    ctx.provider = provider
+    ctx.reads = _with_multi_rest(ctx, merge_suspicious(geometry, checks))
+    return len(pending), cached, len(failed)
+
+
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
     tasks = _plan_tasks(ctx)
@@ -93,39 +151,48 @@ def stage_read(ctx: RunContext) -> None:
             block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM, "裁切规划没有产出任务")
         )
     _fill_hints(ctx, tasks)
-    attach_digit_geometry(tasks, ctx.pageset, ctx.images)
-    provider = make_provider(ctx.args, ctx.out_dir)
-    ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
-    ctx.guard.total_measures = ctx.total_measures
-    cached, pending = _split_cached(ctx, tasks)
-    _read_pending(ctx, provider, pending)
-    if ctx.results and all(result.errorCode is not None for result in ctx.results):
-        code = ctx.results[0].errorCode or ErrorCode.E_VLM_SCHEMA
-        raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "所有调用都失败"))
-    ctx.reporter.emit(
-        "read", "read.done", calls=len(pending), cached=cached,
-        systems=len(ctx.pageset.pages),
-    )
-    ctx.stage_end("read", start, calls=len(pending), cached=cached)
     ctx.tasks = tasks
+    tab = collect_tab_facts(tasks, ctx.pageset, None)
+    rhythms = _geometry_rhythms(ctx, tasks)
+    geometry = build_reads(
+        rhythms,
+        tab.blocks_by_measure if tab is not None else {},
+        tab.machine_labels_by_measure if tab is not None else {},
+        tasks,
+        ctx.skeleton.tuning,
+    )
+    # 自举第二遍：用第一遍几何读数当弱种子重新分类字形（机器读为准），并把
+    # 两遍不一致的小节记 warning（不覆盖读数、留给复核/报告）。
+    if tab is not None:
+        seeded = collect_tab_facts(tasks, ctx.pageset, list(geometry.reads))
+        if seeded is not None:
+            geometry = build_reads(
+                rhythms,
+                seeded.blocks_by_measure,
+                seeded.machine_labels_by_measure,
+                tasks,
+                ctx.skeleton.tuning,
+            )
+            geometry.warnings = unstable_measures(
+                tab.machine_labels_by_measure, seeded.machine_labels_by_measure)
+    ctx.geometry_read = geometry
+    provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
+    calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider)
+    ctx.reporter.emit(
+        "read", "read.done", calls=calls, cached=cached,
+        systems=len(ctx.pageset.pages), geometryMeasures=len(geometry.reads),
+        suspicious=len(geometry.suspicious),
+    )
+    ctx.stage_end("read", start, calls=calls, cached=cached,
+                  suspicious=len(geometry.suspicious))
     if ctx.args.until == "read":
         ctx.stopped = True
 
 
 def collect_reads(ctx: RunContext) -> None:
-    """汇总逐小节读数；多小节休止的显示小节没送模型，补成"休止 + 条数"的读数。"""
+    """读数已在 `stage_read` 里汇总好（几何主链）；旧调用点保留为空操作防重复覆盖。"""
+    if ctx.reads or ctx.skeleton is None:
+        return
     reads = [read for result in ctx.results for read in result.reads]
-    if ctx.skeleton is not None:
-        for section in ctx.skeleton.multiRest:
-            if all(read.index != section.measure for read in reads):
-                reads.append(
-                    MeasureRead(
-                        index=section.measure,
-                        beats=[],
-                        unreadable=False,
-                        multiRest=section.count,
-                    )
-                )
-    reads.sort(key=lambda read: read.index)
-    ctx.reads = reads
+    ctx.reads = _with_multi_rest(ctx, reads)

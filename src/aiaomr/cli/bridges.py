@@ -22,6 +22,7 @@ def attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) ->
     裁片 → 块坐标的换算下沉在 `score/locate/tab/digits.py`，字形链与这里共用同一份。
     """
     from ..score.locate.tab.digits import crop_layout, scan_blocks_in_crop
+    from ..score.tab.facts import page_x_to_crop_in_task
 
     systems = {
         (page_number, system.id): (page, system)
@@ -52,8 +53,8 @@ def attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) ->
         for block in blocks:
             center = (block.left + block.right) / 2.0
             for box in task.measures:
-                x0 = (box.x0 - left) / (right - left) * width
-                x1 = (box.x1 - left) / (right - left) * width
+                x0 = page_x_to_crop_in_task(box.x0, task, width)
+                x1 = page_x_to_crop_in_task(box.x1, task, width)
                 if x0 <= center < x1:
                     per_measure[box.index].append(
                         (block.left, {"string": int(block.string), "tied": bool(block.tied)})

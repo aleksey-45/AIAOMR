@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from ..kernel.contracts import Beat, MeasureRead, MeasureTask
 from ..kernel.ir import Digit, Evidence, Note
 from .locate.tab.glyphs import MUTE_LABEL, BlockValue
@@ -31,6 +33,16 @@ class GeometryReads:
 
     reads: list[MeasureRead] = field(default_factory=list)
     suspicious: dict[int, list[str]] = field(default_factory=dict)
+    warnings: dict[int, list[str]] = field(default_factory=dict)
+
+
+def merge_suspicious(
+    geometry: GeometryReads, model_reads: dict[int, MeasureRead]
+) -> list[MeasureRead]:
+    """可疑小节用模型复核结果，其余用几何读数；按小节号排序。"""
+    merged = [model_reads.get(read.index, read) for read in geometry.reads]
+    merged.sort(key=lambda read: read.index)
+    return merged
 
 
 def _labels_by_string(
@@ -42,6 +54,25 @@ def _labels_by_string(
         string = int(block["string"])
         found[string] = (label, int(block.get("glyphs", 1)), bool(block.get("tied", False)))
     return found
+
+
+def unstable_measures(
+    labels_a: dict[int, list[BlockValue | None]],
+    labels_b: dict[int, list[BlockValue | None]],
+) -> dict[int, list[str]]:
+    """两遍机器分类（无种子 vs 自举种子）不一致的小节：只记 warning，不回写读数。"""
+    warnings: dict[int, list[str]] = {}
+    for index, labels in labels_a.items():
+        other = labels_b.get(index, [])
+        changed = 0
+        for first, second in zip(labels, other):
+            value_a = None if first is None else (first.mute, first.value)
+            value_b = None if second is None else (second.mute, second.value)
+            if value_a != value_b:
+                changed += 1
+        if changed:
+            warnings[index] = ["glyph_unstable"]
+    return warnings
 
 
 def _build_notes(
@@ -87,9 +118,6 @@ def _suspicion_reasons(
         reasons.append("block_abstain")
     if onset_count != beat_count:
         reasons.append("onset_beat_mismatch")
-    strings = [int(block["string"]) for block in blocks]
-    if len(strings) != len(set(strings)):
-        reasons.append("duplicate_string")
     return reasons
 
 
@@ -150,25 +178,27 @@ def build_reads(
 
 
 def _pair_onsets_to_beats(onsets, sounding, deg: float) -> dict:
-    """单调配对 onset↔发声拍；返回 {拍序号: onset, "unmatched": 未配对数}。"""
+    """按 x 顺序对齐 onset↔发声拍（刻印上 TAB 数字与符头有系统偏置，用中位差校验）。
+
+    数量不一致 → 全部记未配；数量一致时按序号配对，个别拍偏离中位偏置超过
+    `BLOCK_BEAT_DX_DEG` 记未配（不猜时值/音符）。
+    """
     paired: dict = {}
+    if len(onsets) != len(sounding):
+        paired["unmatched"] = abs(len(onsets) - len(sounding)) or 1
+        return paired
+    ordered_onsets = sorted(onsets, key=lambda onset: float(onset.x))
+    ordered_beats = sorted(sounding, key=lambda beat: float(beat.x))
+    deltas = [float(onset.x) - float(beat.x)
+              for onset, beat in zip(ordered_onsets, ordered_beats)]
+    offset = float(np.median(deltas)) if deltas else 0.0
     tolerance = BLOCK_BEAT_DX_DEG * deg
-    used: set[int] = set()
     unmatched = 0
-    for onset in onsets:
-        best = None
-        best_dx = None
-        for pos, beat in enumerate(sounding):
-            if pos in used:
-                continue
-            dx = abs(float(onset.x) - float(beat.x))
-            if dx <= tolerance and (best_dx is None or dx < best_dx):
-                best, best_dx = pos, dx
-        if best is None:
+    for pos, (onset, beat, delta) in enumerate(zip(ordered_onsets, ordered_beats, deltas)):
+        if abs(delta - offset) > tolerance:
             unmatched += 1
-        else:
-            used.add(best)
-            paired[best] = onset
+            continue
+        paired[pos] = onset
     paired["unmatched"] = unmatched
     return paired
 

@@ -376,7 +376,7 @@ AIAOMR/
 
 ### 2.4 `measure` —— 读谱层（L2）：全局事实 + 小节
 
-**职责**：按 §5 裁切规则生成裁片 → 调 `providers` → 校验 schema → 合并为 `MeasureResult[]`；另外负责**全局事实**（`HeaderFacts` / `KeyFacts`）的模型读取（`global_facts.py`，S-IF4）。
+**职责**：按 §5 裁切规则生成裁片 → 调 `providers` → 校验 schema → 合并为 `MeasureResult[]`；另外负责**全局事实**（`HeaderFacts` / `KeyFacts`）的模型读取（`global_facts.py`，S-IF4）。**2026-10-26 起重构为几何主判据**：逐小节默认读数由 L3 几何层产出（见 RD-14），本层逐小节模型读取只服务「可疑复核」；全局事实仍由模型读。
 
 **接口粒度 = 小节；传输粒度 = 系统**。L3 只看见"逐小节的事实"，看不见"一次调用读了几小节"。
 
@@ -398,6 +398,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | RD-11 | 裁片**必须**在谱表外留冗余，单位是 deg：五线谱上下各外拓 **固定 2 格**（`measure/crop_plan.py` 的 `_STAFF_PAD_DEG`）、TAB 上下各外拓 **固定 1 格**（`_TAB_PAD_DEG`）。加线、高把位符头、谱表外的品数都要落在裁片里。这两个值是排版规范，**不是可调参数** |
 | RD-12 | **多小节休止必须在骨架阶段判定**：按页把每个系统的谱表带（每行带谱号引用条，上沿 9 格以包住计数数字）拼成 contact sheet；模型返回（页、行、行内显示小节、条数），映射成全局显示小节后存 `Skeleton.multiRest`；score 读小节时**直接跳过**这些显示小节，装配层按 AS-01 展开。**禁止**用"粗横线在中线 / 覆盖率 / TAB 无墨迹"这类像素判据决定哪些小节是休止条 |
 | RD-13 | **弦号只许由几何定**：数字落在哪条 TAB 线上由几何扫描（线位置）决定，模型**禁止**输出 `string`；模型只报数字原文与节奏，程序用几何弦号 + 调弦算音高。几何块与模型音按 beat 顺序配对：`tied` 括号块不参与"新弹响"配对，`tieFromPrevious=true` 的音继承前一个音的弦号、不要求有块 |
+| RD-14 | **逐小节读数默认由几何层产出**（`score/geometry_measures.py`）：只用几何证据——逐拍节奏（`read_system_rhythm`）+ TAB 机器读数（块弦号 + SVG 字形品数）——生成 `MeasureRead`（逐拍时值/休止、音符弦品、跨小节 tie）。模型逐小节读取**只用于可疑复核**：几何节奏 abstain/拍和错、TAB 字形 abstain、onset 数与发声拍数不一致、拍与 onset 的 x 偏置离群的小节才调模型；复核结果覆盖该小节，其余小节**不调模型**。模型复核失败只报警不阻断（预算超限仍阻断）。几何判不出就记可疑，**不猜**时值/音符。TAB 字形分类跑**两遍自举**：第一遍几何读数当弱种子重分类，两遍不一致的小节只记 `glyph_unstable` warning（不覆盖读数）；装配前仍按 R-14 用机器模板值覆盖（机器读为准） |
 
 **节奏复审（实验，AD-06..AD-08）**：`measure/rhythm_review.py` 是独立入口，只消费 staff-only 裁片（TAB 带抹白）+ 几何参考节奏；输出只有逐拍时值/附点/休止，**不写回 `MeasureRead`、不参与正式读谱**。是否接线由后续计划决定。
 
@@ -426,7 +427,8 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | AD-06 | **节奏复审（实验，只审节奏）**：送出的裁片必须是 **staff-only**——把 TAB 带（TAB 顶线上方 `_RHYTHM_REVIEW_TAB_MASK_PAD_DEG` 格起）整片抹白，谱号区、五线谱带、谱表下方的加线/低音音符头保留（**不能**从五线谱末线开始抹，否则会丢拍）；没有 TAB 带的系统整片保留；提示词与输出 schema **禁止**出现任何音高信息（`pitch`/`string`/`fret`/`digit`/`notes`/音名/调弦）；复审是盲读，**禁止**携带第一遍模型读数 |
 | AD-07 | **几何参考节奏**：复审提示词可以且必须给出"几何层读出的逐拍节奏（参考）+ 拍号"；参考与五线谱不符时以图为准；参考错、复审改对是允许的，参考对、复审改错要记入误伤 |
 | AD-08 | **实验阶段只报告不采纳**：复审结果一律不写 IR、不改 CLI、不发产品事件；"复审 vs 几何/第一遍读数"的差异只进 `out/review/rhythm-review-*.md`，是否接线由后续计划决定 |
-| AD-09 | **A1 节奏第二意见（几何兜底）**：在 verify 阶段复读之后执行。模型读数 A1 失败的小节，若几何节奏读数 `status="ok"`、`sumMatches=True`、`abstain=None`，且**模型音符拍数 == 几何非休止拍数**，则采纳几何的逐拍时值/附点/休止结构（模型音符按顺序挂回，**音符集合不动**；拍记 `prov="derived"`）。采纳/跳过逐小节写入 `judgements.rhythmSecondOpinion`（`adopted` 含 claimed/expected/after/mode，`skipped` 含原因），采纳后重算报警（被兜底的 A1 离开报警清单，但留痕满足 AD-05）。几何不自信、音符拍数对不上、和仍不符时保留模型读数，报警不阻断。这是图像证据的第二意见，不是补音符、补休止或猜时值。读数按系统把页图裁到谱线带（上下各 8 格、TAB 前截断）后按系统分进程并行；结果按输入 SHA + 拍号缓存到 `out/<song>/rhythm-geometry.json`（重跑/`--resume` 不重复跑 CV）。判据在 `score/rhythm_second_opinion.py` |
+| AD-09 | **A1 节奏第二意见（几何兜底）**：在 verify 阶段复读之后执行。模型读数 A1 失败的小节，若几何节奏读数 `status="ok"`、`sumMatches=True`、`abstain=None`，且**模型音符拍数 == 几何非休止拍数**，则采纳几何的逐拍时值/附点/休止结构（模型音符按顺序挂回，**音符集合不动**；拍记 `prov="derived"`）。采纳/跳过逐小节写入 `judgements.rhythmSecondOpinion`（`adopted` 含 claimed/expected/after/mode，`skipped` 含原因），采纳后重算报警（被兜底的 A1 离开报警清单，但留痕满足 AD-05）。几何主判据（RD-14）之后它退化为可疑小节的安全网：只对模型复核后仍 A1 失败的小节做几何兜底。几何不自信、音符拍数对不上、和仍不符时保留模型读数，报警不阻断。这是图像证据的第二意见，不是补音符、补休止或猜时值。读数按系统把页图裁到谱线带（上下各 8 格、TAB 前截断）后按系统分进程并行；结果按输入 SHA + 拍号缓存到 `out/<song>/rhythm-geometry.json`（重跑/`--resume` 不重复跑 CV）。判据在 `score/rhythm_second_opinion.py` |
+| AD-10 | **几何主判据 + 可疑复核的记录**：几何读数拍标 `prov="derived"`；可疑小节清单与原因写入 `read.done` 事件（`suspicious` 数）并进入 `judgements`；被模型复核覆盖的小节保留原因供追溯。复核采纳模型时模型小节的 A1/A2/A8 等验算照常跑（报警不阻断）；装配前仍按 R-14 用机器模板值覆盖（机器读为准），A8 冲突只作告警、不阻断 |
 
 **为什么盲读**：复读提示里若带上第一次读出的音符，模型很容易顺着自己的答案点头，一致率会虚高，报警等于没查。报警规则本身（哪一小节、哪条规则、claim 与 expected 各是多少）已经足够让模型知道该看什么，不需要把上一次的完整读数再给它一遍。
 
@@ -850,6 +852,8 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 是闷音占位（只记品数槽位、没有音高，dead_note） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
 | 字形模板资产 | `assets/glyphs/*.svg`（GP 导出谱面共用的刻印字体；标签来自真值审计后的干净字形，X 来自真实闷音样本）；单套、不做字体判定 | `score/locate/tab/glyph_svg.py::DATA_DIR`（R-14） |
 | 字形模板渲染 | SVG 画布 `100×100`、渲染高 `64 px`；每类加 3 个笔画粗细先验（阈值 0.30/0.50/0.70） | `score/locate/tab/glyph_svg.py::SVG_CANVAS`/`RENDER_HEIGHT`、`glyphs.py::GlyphLibrary.add_priors`（R-14） |
+| 几何读数 onset↔拍配对 | 按 x 顺序对齐 onset 与发声拍；TAB 数字与符头的**系统 x 偏置**取各组差值中位数，个别拍偏离中位偏置超过 `BLOCK_BEAT_DX_DEG`=0.9 格即记未配（不猜） | `score/geometry_measures.py::BLOCK_BEAT_DX_DEG`（RD-14） |
+| 几何读数 onset 聚类 | 同小节内 TAB 块按 x 单链聚类，相邻块间距 ≤ `ONSET_CLUSTER_DX_DEG`=0.35 格算同一 onset（同 R-20 口径） | `score/geometry_measures.py::ONSET_CLUSTER_DX_DEG`（RD-14） |
 | TAB 机器读 | `read_tab_facts(reads=None)`：SVG 模板 + 几何弦号直接出每块 `(弦号, 品数/X/tied)`；不做模型调用，也不做 medoid 清理；可疑块 = 模板 abstain / 字形数与块不符。装配前 `apply_machine_values` 用机器值覆盖模型 fret/digit/pitch（abstain 保留模型值，不猜；闷音 X → dead_note: fret=0、pitch=None；连音后半无块时继承前音） | `score/tab/read.py::read_tab_facts`/`apply_machine_values`（R-14） |
 | TAB 盲读复读 | 候选 = A8b 报警小节 + 机器模板 abstain 所在小节 + 模型 unreadable 小节；复读沿用原小节裁片（含谱号区、不再放大），提示词带拍号/调弦 + **几何块数（claim/expected）**，**不带上一次读数**（盲读）；采纳条件 = 复读音数与机器块数一致（连音后半可无块），否则保留原读。事件 `reread.started`/`reread.finished`（alarmId=`tab:<小节>`、`callId`、`changed`） | `score/tab/reread.py::candidate_measures`/`merge_reread`、`cli/reread.py` 与 `cli/stage_verify.py`（AD-01 的 TAB 子集） |
 | 调号映射 | 骨架调号（`BbMajor`/`F#Minor`/`Bbm`）→ PyGuitarPro 属性名（`BMajorFlat`/`FMinorSharp`/`BMinorFlat`）；映射不了 → validate 报 `E_BUILD_VALIDATE` | `writers/gp5/writer.py::_gp_key_name`（§4.3） |
