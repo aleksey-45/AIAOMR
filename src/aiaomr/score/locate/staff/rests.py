@@ -51,8 +51,12 @@ _REST_LINE_SNAP_DEG = 0.30
 # 高上限 0.60 格：本页半休止实测 19 px（0.54 格）；宽高比 2.0：实测 41/19 = 2.16。
 _REST_RECT_W_DEG = (0.8, 1.6)
 _REST_RECT_H_DEG = (0.18, 0.60)
-_REST_RECT_FILL_MIN = 0.85
-_REST_RECT_ASPECT_MIN = 2.0
+# 填充下限 0.82：整小节休止的 bbox 含被擦谱线行，实测 40×21 px 块填充 0.845
+#（半休止仍 ≈1.0）；旧 0.85 只差 0.005 就把整小节休止漏检。
+_REST_RECT_FILL_MIN = 0.82
+# 宽高比下限 1.8：半休止实测 41/19=2.16，全休止 40/21≈1.9（ND p3 bar69 的整小节休止），
+# 旧 2.0 会把后者漏掉；矩形要同时过填充与贴线两道，放宽到 1.8 不会放进梁片。
+_REST_RECT_ASPECT_MIN = 1.8
 # 四分休止（squiggle）：高 ≥2.0 格且高宽比 ≥1.30（R-19 的"高宽比"口径；
 # 八分休止只有 1.6-1.8 格高，靠高度先分开）。
 _REST_SQUIGGLE_H_DEG = 2.0
@@ -72,6 +76,9 @@ _REST_STEM_COLUMN_FILL = 0.80
 _REST_STEM_ALIGN_PX = 0
 # 休止字形必须落在五线之内（外边再放宽 0.30 格）：跨出谱表的弧线/文字不是休止（R-19）。
 _REST_INSIDE_PAD_DEG = 0.30
+# unknown 只保留宽 ≥0.60 格的块：更窄的竖条/旗笔画（ND 实测旗宽 0.48 格）不是休止字形，
+# 报 unknown 会变成假拍（ND m25/27/48 的 symbols_unknown 就是它）。
+_REST_UNKNOWN_MIN_W_DEG = 0.60
 # 已知谱线行只忽略线中心上下各 1 px（R-19）。
 _REST_LINE_ROW_PAD_PX = 1
 
@@ -229,7 +236,9 @@ def _classify(
     hooks = _hook_bands(glyph, deg)
     if 1 <= hooks <= 3:
         return "hook", hooks
-    return "unknown", None
+    if glyph.width >= _REST_UNKNOWN_MIN_W_DEG * deg:
+        return "unknown", None
+    return None, None
 
 
 def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:

@@ -64,6 +64,11 @@
 > **2026-10-26 三叠梁梁带**：`_BEAM_BAND_DEG` 1.2→**2.0**——32 分复梁的第三层中心离自由端实测 1.7 格，旧带宽
 > 1.2 格把它整条拒收（gallery bar22-25 全被读成 16 分）。改后 gallery barExact **79→83/88**（+4：bar6/9/22/25/43；
 > bar7 回退 1 节），ND 全曲 all-match 不变（70/76）、无回退。
+> **2026-10-26 休止阈值按实测放宽**：① `_REST_RECT_ASPECT_MIN` 2.0→**1.8**、`_REST_RECT_FILL_MIN` 0.85→**0.82**
+> ——ND p3 的整小节休止 40×21 px 宽高比 1.90、填充 0.845，旧阈值差一点就漏检（m51 从 no_symbols 变 complete）；
+> ② `_REST_UNKNOWN_MIN_W_DEG`=**0.60**：宽 0.48 格的符尾弯钩不再报 unknown 假拍（ND m25/27 的 symbols_unknown、
+> m48 的假休止）。ND 全曲 all-match **70→73/76**（m25/27/51，0 回退；剩 m48 一处 overfilled、m79/80 漏符尾），
+> gallery barExact 不变（83/88）。
 
 ## 1. 一句话与边界
 

@@ -214,6 +214,37 @@ def test_rest_mark_has_no_duration_semantics() -> None:
     }
 
 
+def test_narrow_flag_stroke_is_not_unknown_rest() -> None:
+    """旗样的窄笔画（宽 0.5 格 < 0.6 格下限）不是休止字形，不能报 unknown（ND m25/27/48 的假拍）。"""
+    lines = [float(v) for v in LINES]
+    glyph = _glyph(100.0, 110.0, 6.0, 20.0)  # 6×20 px：宽 0.5 格、高 1.67 格，钩数为 0
+    kind, hooks = rests_module._classify(glyph, lines, DEG)
+    assert (kind, hooks) == (None, None)
+
+
+def test_whole_rest_wider_rect_classifies() -> None:
+    """全休止矩形实测宽高比 1.9（ND p3 全休止 40×21 px），旧阈值 2.0 会把整小节休止漏掉。"""
+    lines = [float(v) for v in LINES]
+    glyph = _glyph(100.0, lines[1], 13.0, 7.0)  # 13/7≈1.86，挂在第 4 线（从下数第 4 线 = 从上数第 2 线）
+    kind, hooks = rests_module._classify(glyph, lines, DEG)
+    assert (kind, hooks) == ("rect_hangs", None)
+
+
+def test_whole_rest_lower_fill_classifies() -> None:
+    """整小节休止的 bbox 含被擦谱线行，填充率实测 0.845；旧阈值 0.85 只差 0.005 就漏检。"""
+    lines = [float(v) for v in LINES]
+    rows, cols = np.mgrid[0:7, 0:13]
+    keep = np.ones((7, 13), dtype=bool)
+    keep[3, :] = False      # 被擦谱线行整行缺
+    keep[5, :2] = False     # 抗锯齿边再缺 2 px → 填充 76/91≈0.835
+    glyph = rests_module._Glyph(
+        ys=rows[keep].ravel().astype(np.float64) + lines[1],
+        xs=cols[keep].ravel().astype(np.float64) + 100.0,
+    )
+    kind, hooks = rests_module._classify(glyph, lines, DEG)
+    assert (kind, hooks) == ("rect_hangs", None)
+
+
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -227,8 +258,9 @@ def test_rest_mark_has_no_duration_semantics() -> None:
         ("_REST_LINE_SNAP_DEG", 0.30),
         ("_REST_RECT_W_DEG", (0.8, 1.6)),
         ("_REST_RECT_H_DEG", (0.18, 0.60)),
-        ("_REST_RECT_FILL_MIN", 0.85),
-        ("_REST_RECT_ASPECT_MIN", 2.0),
+        ("_REST_RECT_FILL_MIN", 0.82),
+        ("_REST_RECT_ASPECT_MIN", 1.8),
+        ("_REST_UNKNOWN_MIN_W_DEG", 0.60),
         ("_REST_SQUIGGLE_H_DEG", 2.0),
         ("_REST_QUARTER_ASPECT_MIN", 1.30),
         ("_REST_HOOK_PROTRUDE", 0.30),
