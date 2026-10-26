@@ -1,0 +1,91 @@
+"""节奏读数的数据结构与原因字面量（规格 §2.11 SP-09..SP-11）。
+
+abstain 原因与拍和原因是公开契约，测试与报告按字面量比较。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+from ..locate.staff.beams import Beam
+from ..locate.staff.flags import FlagMark
+from ..locate.staff.heads import NoteHead
+from ..locate.staff.rests import RestMark
+from ..locate.staff.stems import Stem
+
+# abstain 原因（SP-11；字符串是公开契约，测试与报告都按字面量对）。
+HEAD_FILL_UNKNOWN = "head_fill_unknown"
+STEM_MISSING = "stem_missing"
+FLAG_UNKNOWN = "flag_unknown"
+BEAM_FLAG_CONFLICT = "beam_flag_conflict"
+LEVELS_GT_3 = "levels_gt_3"
+REST_UNKNOWN = "rest_unknown"
+MULTI_REST = "multi_rest"
+NO_SYMBOLS = "no_symbols"
+
+# 拍和判定原因（SP-11；只记录、不判错、不补）。
+SUM_COMPLETE = "complete"
+SUM_UNDERFILLED = "underfilled"
+SUM_OVERFILLED = "overfilled"
+SUM_MULTI_REST = "multi_rest"
+SUM_NO_SYMBOLS = "no_symbols"
+SUM_NO_TIME_SIGNATURE = "no_time_signature"
+SUM_SYMBOLS_UNKNOWN = "symbols_unknown"
+
+
+@dataclass(frozen=True)
+class RhythmNote:
+    """一个符头的节奏读数：时值名（`None` = 判不出）、附点数、横梁层数、符尾钩数、证据。"""
+
+    x: float
+    duration: str | None
+    dots: int
+    beams: int
+    flags: int
+    evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MeasureNoteSet:
+    """一个小节的音符级节奏：按 x 升序的 `RhythmNote` + 第一个 abstain 原因。"""
+
+    measure: int
+    notes: tuple[RhythmNote, ...]
+    abstain: str | None
+
+
+@dataclass(frozen=True)
+class RhythmBeat:
+    """一个小节里的一拍（音符或休止）：x 位置、时值、附点、是否休止、证据。"""
+
+    x: float
+    duration: str | None
+    dots: int
+    rest: bool
+    evidence: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MeasureRhythm:
+    """一个小节的逐拍节奏 + 符号判定/拍和判定（两件事分开，SP-11）。"""
+
+    measure: int
+    beats: tuple[RhythmBeat, ...]
+    status: Literal["ok", "partial", "unknown"]   # 只表示符号判定，不表示小节是否完整
+    abstain: str | None                            # 符号判定的 abstain 原因
+    sumMatches: bool | None                        # 判出的拍和 == 生效拍号；None = 无法判
+    sumReason: str
+
+
+@dataclass
+class Symbols:
+    """一个系统里读到的几何候选（音符层/节奏层共用，避免重复跑 CV）。"""
+
+    heads: list[NoteHead]
+    rests: list[RestMark]
+    stems: list[Stem]
+    beams: list[Beam]
+    incidents: list[int]
+    flags: list[FlagMark]
+    flag_hooks: dict[int, int | None]

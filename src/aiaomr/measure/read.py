@@ -19,9 +19,11 @@ from pathlib import Path
 from ..kernel.config import Config
 from ..kernel.contracts import MeasureRead, MeasureResult, MeasureTask
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import Beat, Digit, Evidence, Note
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
-from .schema import ModelResponse, SchemaError, validate
+from . import align as _align
+from .align import geometry_strings, pair_blocks_to_notes
+from .convert import convert_measures
+from .schema import SchemaError, validate
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 _MAX_REPAIR_CHARS = 500
@@ -98,220 +100,12 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
     return "\n".join(lines)
 
 
-def _has_digit(note) -> bool:
-    return bool(note.digit if hasattr(note, "digit") else note.get("digit"))
-
-
-def _is_tied(note) -> bool:
-    return bool(
-        note.tieFromPrevious
-        if hasattr(note, "tieFromPrevious")
-        else note.get("tieFromPrevious")
-    )
-
-
-def _match_score(block: dict, note) -> float:
-    """几何块与模型音的匹配分：非括号块对新的弹响，括号块对连音后半。"""
-    tied_block = bool(block.get("tied"))
-    tied_note = _is_tied(note)
-    has_digit = _has_digit(note)
-    if tied_block:
-        if tied_note:
-            return 1.2
-        return 0.5 if has_digit else 0.2
-    if tied_note:
-        return 0.1
-    return 1.0 if has_digit else 0.1
-
-
-def pair_blocks_to_notes(notes, blocks: list) -> list[tuple[int, int]]:
-    """块↔音的单调对齐（与 _geometry_strings 同一套 DP 打分）。
-
-    返回 (block_index, note_index) 升序对；非括号块对新的弹响、括号块对连音后半，
-    允许一侧缺项（连音后半没有新块、扫描多/少一个块）。A8 对账用它建立
-    "模型音 ↔ 几何字形块"的对应，因此这里只做配对，不写弦号。
-    """
-    n_blocks, n_notes = len(blocks), len(notes)
-    if n_blocks == 0:
-        return []
-    neg = -1e9
-    dp = [[neg] * (n_notes + 1) for _ in range(n_blocks + 1)]
-    move = [[None] * (n_notes + 1) for _ in range(n_blocks + 1)]
-    dp[0][0] = 0.0
-    for i in range(1, n_blocks + 1):
-        dp[i][0] = dp[i - 1][0] - 0.3
-        move[i][0] = "up"
-    for j in range(1, n_notes + 1):
-        penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
-        dp[0][j] = dp[0][j - 1] + penalty
-        move[0][j] = "left"
-    for i in range(1, n_blocks + 1):
-        for j in range(1, n_notes + 1):
-            diagonal = dp[i - 1][j - 1] + _match_score(blocks[i - 1], notes[j - 1])
-            up = dp[i - 1][j] - 0.3
-            penalty = -0.4 if _is_tied(notes[j - 1]) else -1.0
-            left = dp[i][j - 1] + penalty
-            best, direction = diagonal, "diag"
-            if up > best:
-                best, direction = up, "up"
-            if left > best:
-                best, direction = left, "left"
-            dp[i][j] = best
-            move[i][j] = direction
-    pairs: list[tuple[int, int]] = []
-    i, j = n_blocks, n_notes
-    while i > 0 or j > 0:
-        direction = move[i][j]
-        if direction == "diag":
-            pairs.append((i - 1, j - 1))
-            i, j = i - 1, j - 1
-        elif direction == "up":
-            i -= 1
-        else:
-            j -= 1
-    pairs.reverse()
-    return pairs
-
-
-def _geometry_strings(notes, blocks: list, string_count: int) -> list[int | None]:
-    """按几何扫描出的 TAB 数字块给每个音定弦号。
-
-    模型不再报弦号（几何定坐标，模型读符号）。块按 x 从左到右、音按 beat 顺序，
-    用单调对齐配对：非括号块对新弹响，括号块对连音后半；允许一侧缺项（连音后半
-    没有新块、或扫描多/少一个块），缺块的音继承相邻音的弦号。完全不硬配。
-    """
-    count = len(notes)
-    if not blocks:
-        return [None] * count
-    if len(blocks) == count and not any(block.get("tied") for block in blocks):
-        return [int(block["string"]) for block in blocks]
-
-    pairs = pair_blocks_to_notes(notes, blocks)
-
-    strings: list[int | None] = [None] * count
-    for block_index, note_index in pairs:
-        strings[note_index] = int(blocks[block_index]["string"])
-    last: int | None = None
-    for index in range(count):
-        if strings[index] is not None:
-            last = strings[index]
-        elif last is not None:
-            strings[index] = last
-    first = next((value for value in strings if value is not None), None)
-    return [first if value is None else value for value in strings]
-
-
-def _convert(
-    parsed: ModelResponse,
-    task: MeasureTask,
-    hints: dict,
-    multirest: dict[int, int] | None = None,
-) -> list[MeasureRead]:
-    expected = [box.index for box in task.measures]
-    got = [measure.index for measure in parsed.measures]
-    if got != expected:
-        raise SchemaError(f"小节号不匹配：请求 {expected}，返回 {got}")
-
-    string_count = int(hints.get("stringCount", 4))
-    tuning = hints.get("tuning") or []
-    geometry = hints.get("digits") or {}
-    evidence = Evidence(
-        system=task.system,
-        crop=[float(value) for value in task.crop.box],
-        call=task.callId,
-    )
-
-    reads: list[MeasureRead] = []
-    for measure in parsed.measures:
-        if measure.unreadable:
-            reads.append(
-                MeasureRead(
-                    index=measure.index,
-                    beats=[],
-                    unreadable=True,
-                    printed=measure.printed,
-                    multiRest=measure.multiRest,
-                )
-            )
-            continue
-        beats: list[Beat] = []
-        blocks = geometry.get(measure.index) or geometry.get(str(measure.index)) or []
-        all_notes = [note for beat in measure.beats for note in beat.notes]
-        geom_strings = _geometry_strings(all_notes, blocks, string_count)
-        if all_notes and any(value is None for value in geom_strings):
-            # 有几何块但对不上，或者根本没有几何块、模型又没给 string：不猜弦号，
-            # 只把这一个小节标 unreadable，不拖垮同一张裁片里其它能读的小节。
-            has_fallback = not blocks and all(note.string is not None for note in all_notes)
-            if not has_fallback:
-                reads.append(MeasureRead(index=measure.index, beats=[], unreadable=True))
-                continue
-        note_cursor = 0
-        for beat in measure.beats:
-            notes: list[Note] = []
-            for note in beat.notes:
-                assigned = geom_strings[note_cursor]
-                note_cursor += 1
-                if assigned is not None:
-                    ir_string = assigned
-                elif note.string is not None:
-                    ir_string = string_count - note.string + 1
-                else:
-                    raise SchemaError("既没有几何弦号，模型也没有给 string")
-                if not 1 <= ir_string <= string_count:
-                    raise SchemaError(f"弦号越界：几何/模型给 {ir_string}，弦数 {string_count}")
-                if len(tuning) == string_count:
-                    # 权威音高由调弦 + 品数算（F-01）；模型的 pitch 只作为对账用。
-                    pitch = tuning[ir_string - 1] + note.fret
-                elif note.pitch is not None:
-                    pitch = note.pitch
-                else:
-                    raise SchemaError("既没有调弦可算音高，模型也没有给 pitch")
-                digit = (
-                    Digit(value=note.digit, glyphs=len(note.digit), bound=True)
-                    if note.digit
-                    else None
-                )
-                notes.append(
-                    Note(
-                        string=ir_string,
-                        fret=note.fret,
-                        tie=note.tie,
-                        tieFromPrevious=note.tieFromPrevious,
-                        digit=digit,
-                        techniques=[],
-                        pitch=pitch,
-                        pitchClaim=note.pitch,
-                    )
-                )
-            beats.append(
-                Beat(
-                    duration=beat.duration,
-                    dots=beat.dots,
-                    rest=beat.rest,
-                    notes=notes,
-                    prov="read",
-                    evidence=evidence,
-                )
-            )
-        reads.append(
-            MeasureRead(
-                index=measure.index,
-                beats=beats,
-                unreadable=False,
-                printed=measure.printed,
-                multiRest=measure.multiRest,
-            )
-        )
-    # 多小节休止的计数由 measure.multirest 单独读出来，这里覆盖模型在裁片里（看不到数字时）
-    # 给的默认值；系统裁片本身仍是 RD-11 的 2 格外拓。
-    if multirest:
-        reads = [
-            read.model_copy(update={"multiRest": multirest[read.index]})
-            if read.index in multirest
-            else read
-            for read in reads
-        ]
-    return reads
+# 旧私有名兼容：弦号换算与配对实现搬到 `align.py`，逐小节换算搬到 `convert.py`。
+_geometry_strings = geometry_strings
+_has_digit = _align._has_digit
+_is_tied = _align._is_tied
+_match_score = _align._match_score
+_convert = convert_measures
 
 
 def _read_one(
@@ -348,7 +142,7 @@ def _read_one(
             )
         try:
             parsed = validate(response.content)
-            reads = _convert(parsed, task, task.hints or {}, multirest=multirest)
+            reads = convert_measures(parsed, task, task.hints or {}, multirest=multirest)
         except SchemaError as exc:
             last_error = exc
             suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:_MAX_REPAIR_CHARS]

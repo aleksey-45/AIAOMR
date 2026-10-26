@@ -246,6 +246,106 @@ def supplementary_onsets(
     return onsets_of_glyphs(lost, deg)
 
 
+def _unsorted_recovery(
+    heads: Sequence[NoteHead], missing: tuple[MissingOnset, ...], offset: float
+) -> Recovery:
+    """没有可补扫空间时的收尾：已检出头 + 缺口清单原样返回（不造音符）。"""
+    return Recovery(
+        heads=sorted(heads, key=lambda head: head.x),
+        recovered=[],
+        still_missing=missing,
+        offset=offset,
+    )
+
+
+def _scan_bounds(system: System, deg: float, height: int) -> tuple[float, float] | None:
+    """窄窗的 y 范围：谱线上下各 `_ONSET_SCAN_PAD_Y_DEG` 格，TAB 带顶前截断、按页边裁剪。"""
+    staff_lines = [float(line) for line in system.staffLines]
+    if len(staff_lines) < 2:
+        return None
+    y_top = staff_lines[0] - _ONSET_SCAN_PAD_Y_DEG * deg
+    y_bottom = staff_lines[-1] + _ONSET_SCAN_PAD_Y_DEG * deg
+    if system.tabLines:
+        # 不把 TAB 数字/弦线当符头扫进来。
+        y_bottom = min(y_bottom, float(system.tabY0))
+    y_top = max(0.0, y_top)
+    y_bottom = min(float(height), y_bottom)
+    if y_bottom <= y_top:
+        return None
+    return y_top, y_bottom
+
+
+def _scan_window(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    centre: float,
+    x_pad: float,
+    y_top: float,
+    y_bottom: float,
+    exclude: Sequence[tuple[float, float, float, float]],
+    merged: list[NoteHead],
+    merged_aware: bool,
+) -> list[NoteHead]:
+    """窄窗补扫：新头与 `merged` 按 (x,y) `_DEDUP_EPS_DEG` 容差去重后并入，返回新增头。"""
+    fresh = find_noteheads_in_window(
+        arr,
+        system,
+        deg,
+        centre - x_pad,
+        centre + x_pad,
+        y_top,
+        y_bottom,
+        exclude=exclude,
+        stack_aware=True,
+        merged_aware=merged_aware,
+    )
+    added: list[NoteHead] = []
+    for head in fresh:
+        duplicate = any(
+            abs(existing.x - head.x) <= _DEDUP_EPS_DEG * deg
+            and abs(existing.y - head.y) <= _DEDUP_EPS_DEG * deg
+            for existing in merged
+        )
+        if duplicate:
+            continue
+        merged.append(head)
+        added.append(head)
+    return added
+
+
+def _scan_anchors(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    gaps: Reconciliation,
+    supplementary: Sequence[TabOnset],
+    x_pad: float,
+    y_top: float,
+    y_bottom: float,
+    exclude: Sequence[tuple[float, float, float, float]],
+    merged: list[NoteHead],
+) -> list[NoteHead]:
+    """主 anchor 缺口用普通窗口；R-20 补充 anchor 只当搜索提示、允许邻头贴连量宽例外。"""
+    recovered: list[NoteHead] = []
+    for gap in gaps.missing:
+        recovered.extend(_scan_window(
+            arr, system, deg, gap.onset.x + gaps.offset, x_pad,
+            y_top, y_bottom, exclude, merged, merged_aware=False,
+        ))
+    match_limit = _ONSET_MATCH_DX_DEG * deg
+    for onset in supplementary:
+        target = onset.x + gaps.offset
+        found = sum(1 for head in merged if abs(head.x - target) <= match_limit)
+        if found >= len(onset.strings):
+            continue
+        recovered.extend(_scan_window(
+            arr, system, deg, target, x_pad,
+            y_top, y_bottom, exclude, merged, merged_aware=True,
+        ))
+    return recovered
+
+
 def recover_missing_heads(
     arr: np.ndarray,
     system: System,
@@ -271,83 +371,16 @@ def recover_missing_heads(
     supplementary = tuple(supplementary)
     gaps = reconcile(onsets, [head.x for head in heads_list], deg)
     if not gaps.missing and not supplementary:
-        return Recovery(
-            heads=sorted(heads_list, key=lambda head: head.x),
-            recovered=[],
-            still_missing=(),
-            offset=gaps.offset,
-        )
-    staff_lines = [float(line) for line in system.staffLines]
-    if len(staff_lines) < 2:
-        return Recovery(
-            heads=sorted(heads_list, key=lambda head: head.x),
-            recovered=[],
-            still_missing=gaps.missing,
-            offset=gaps.offset,
-        )
-    height = int(arr.shape[0])
-    y_top = staff_lines[0] - _ONSET_SCAN_PAD_Y_DEG * deg
-    y_bottom = staff_lines[-1] + _ONSET_SCAN_PAD_Y_DEG * deg
-    if system.tabLines:
-        # 下方在 TAB 带顶前截断：不把 TAB 数字/弦线当符头扫进来。
-        y_bottom = min(y_bottom, float(system.tabY0))
-    y_top = max(0.0, y_top)
-    y_bottom = min(float(height), y_bottom)
-    if y_bottom <= y_top:
-        return Recovery(
-            heads=sorted(heads_list, key=lambda head: head.x),
-            recovered=[],
-            still_missing=gaps.missing,
-            offset=gaps.offset,
-        )
-
+        return _unsorted_recovery(heads_list, (), gaps.offset)
+    bounds = _scan_bounds(system, deg, int(arr.shape[0]))
+    if bounds is None:
+        return _unsorted_recovery(heads_list, gaps.missing, gaps.offset)
+    y_top, y_bottom = bounds
     merged = list(heads_list)
-    recovered: list[NoteHead] = []
-    x_pad = _ONSET_SCAN_PAD_X_DEG * deg
-
-    def scan_window(centre: float, merged_aware: bool) -> list[NoteHead]:
-        fresh = find_noteheads_in_window(
-            arr,
-            system,
-            deg,
-            centre - x_pad,
-            centre + x_pad,
-            y_top,
-            y_bottom,
-            exclude=exclude,
-            stack_aware=True,
-            merged_aware=merged_aware,
-        )
-        added: list[NoteHead] = []
-        for head in fresh:
-            duplicate = next(
-                (
-                    existing
-                    for existing in merged
-                    if abs(existing.x - head.x) <= _DEDUP_EPS_DEG * deg
-                    and abs(existing.y - head.y) <= _DEDUP_EPS_DEG * deg
-                ),
-                None,
-            )
-            if duplicate is not None:
-                continue
-            merged.append(head)
-            added.append(head)
-        return added
-
-    # 主 anchor（task-7 口径）：普通窗口。
-    for gap in gaps.missing:
-        recovered.extend(scan_window(gap.onset.x + gaps.offset, merged_aware=False))
-    # R-20 补充 anchor：逐字形 x 只当搜索提示；这类窗口允许邻头贴连的量宽例外。
-    if supplementary:
-        match_limit = _ONSET_MATCH_DX_DEG * deg
-        for onset in supplementary:
-            target = onset.x + gaps.offset
-            found = sum(1 for head in merged if abs(head.x - target) <= match_limit)
-            if found >= len(onset.strings):
-                continue
-            recovered.extend(scan_window(target, merged_aware=True))
-
+    recovered = _scan_anchors(
+        arr, system, deg, gaps, supplementary,
+        _ONSET_SCAN_PAD_X_DEG * deg, y_top, y_bottom, exclude, merged,
+    )
     merged.sort(key=lambda head: head.x)
     recovered.sort(key=lambda head: head.x)
     still_missing = reconcile(onsets, [head.x for head in merged], deg).missing
