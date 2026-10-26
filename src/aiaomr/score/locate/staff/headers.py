@@ -1,16 +1,10 @@
 """谱号区右界（headerX1）：谱号 + 调号 + 首系统拍号 的字形串右缘（R-04 / R-12）。
 
-`headerX1` 同时被三处消费：`find_noteheads`/`find_rests`/`find_stems` 的搜索带左界
-（R-12）、`measure/crop_plan.py` 的参考条裁片、`measure/structure.py` 的页裁片行首
-（RD-04 要求 header 条包含完整谱号区）。所以它必须是**整组** header 字形的右缘，不能
-取"系统边线"（旧公式 `headerX0 + clamp(4×deg, 40, 100)` 在 gallery 上取到的是系统
-起始竖线，导致谱号上半被实心符头模板命中，每个系统第一小节多 1 个假符头）。
-
-做法：在第一个真实小节盒左端开一个 x 窗口，抹掉已知谱线行后按连通域拿墨块，从最靠近
-系统边线的墨块（系统边线本身/谱号）开始，只要与下一个墨块的水平间隙 ≤ 1.1 格就继续
-并入，直到间隙变大（遇到第一个内容字形）为止；右缘再加 0.4 格 pad。谱表上方的印刷
-小节号/段落文字由 y 带（谱线上下各 0.5 格）挡掉。找不到任何墨块时返回 `None`，由
-`page.py` 回退旧公式（不抛异常）。
+`headerX1` 同时被三处消费：`find_noteheads`/`find_rests`/`find_stems` 的搜索带左界、`measure/crop_plan.py` 的参考条裁片、`measure/structure.py` 的页裁片行首。所以它必须是
+**整组** header 字形的右缘：取系统边线的旧公式在 gallery 上取到的是起始竖线，谱号上半会被
+实心符头模板命中，每个系统第一小节多 1 个假符头。做法：在第一个真实小节盒左端开一个
+x 窗口，抹掉已知谱线行后按连通域拿墨块，从离系统边线 ≤2.0 格的字形开始，与下一个墨块水平
+间隙 ≤1.1 格就继续并入，右缘再加 0.4 格 pad；找不到墨块返回 `None`，由 `page.py` 回退旧公式。
 """
 
 from __future__ import annotations
@@ -28,9 +22,8 @@ _HEADER_BAND_PAD_DEG = 0.5
 _HEADER_MAX_DEG = 10.5
 # 第一个字形离系统边线的最大间隙：谱号与系统起始竖线之间有空隙（真图约 0.4–1.2 格）。
 _HEADER_START_GAP_DEG = 2.0
-# 同一组 header 字形内部的水平间隙：谱号↔调号↔拍号最大约 1.0 格。
+# 同一组 header 字形内部的水平间隙 ≤1.1 格（谱号↔调号↔拍号）；串右缘再加 0.4 格 pad 盖住描边。
 _HEADER_JOIN_GAP_DEG = 1.1
-# 串右缘的小 pad：盖住字形右侧的抗锯齿/描边。
 _HEADER_END_PAD_DEG = 0.4
 # 墨块面积下限：deg=35.5 时约 25 px²（挡住谱线行抹除后留下的 1–2 px 碎屑）。
 _HEADER_MIN_AREA_DEG2 = 0.02

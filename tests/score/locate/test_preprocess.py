@@ -25,7 +25,7 @@ def test_thick_black_band_is_not_a_line() -> None:
 
     runs = line_runs(arr)
 
-    assert len(runs) == 18  # 2 个系统 × (5 + 4) 条线，黑边被丢掉
+    assert len(runs) == 18
     assert all(run.bottom - run.top < 40 for run in runs)
 
 
@@ -35,7 +35,7 @@ def test_max_thickness_argument_can_keep_thick_runs() -> None:
 
     runs = line_runs(arr, max_thickness=1000)
 
-    assert len(runs) == 19  # 18 条线 + 上面那条黑边
+    assert len(runs) == 19
     assert runs[0].bottom - runs[0].top == 39
 
 
@@ -46,7 +46,7 @@ def test_short_last_system_keeps_its_own_extent() -> None:
 
     runs = line_runs(arr)
 
-    assert len(runs) == 27  # 覆盖率按自己的墨迹跨度算，短末行不会因为不够宽被丢掉
+    assert len(runs) == 27
     full_extent = width - 2 * 60  # 上面两个系统画到 margin..width-margin
     short_extent = int(round(width * 0.34))
     assert [run.extent for run in runs[:18]] == [full_extent] * 18

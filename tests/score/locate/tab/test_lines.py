@@ -43,11 +43,8 @@ def test_four_line_group_is_found() -> None:
 
 @pytest.mark.parametrize("count", [5, 6])
 def test_five_and_six_line_groups_are_also_found(count: int) -> None:
-    """5/6 条等距线也是合法 TAB（R-07）。
-
-    候选线数是按 4 → 5 → 6 的顺序试的：等距线组的前四条本身就已经满足条件，
-    所以拿到的是 4 线组，多出来的线由配对循环的下一个游标接着处理。
-    """
+    """5/6 条等距线也是合法 TAB（R-07）。实现按 4 → 5 → 6 的顺序试，等距线组的前四条
+    已经满足条件，所以拿到 4 线组，多出来的线由配对循环的下一个游标接着处理。"""
     runs = _runs([200 + 18 * k for k in range(count)])
 
     group = _find(runs)

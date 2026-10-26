@@ -1,8 +1,4 @@
-"""`score/staff/duration.py`：符号类别 → 时值名（规格 §2.11 SP-09/SP-10）。
-
-纯映射表：实心/空心 + 有无符干 + 横梁层数 + 符尾钩数 → 时值名 / `None`。判不出返回 `None`
-（abstain），**禁止猜**。
-"""
+"""`score/staff/duration.py`：符号类别 → 时值名（规格 §2.11 SP-09/SP-10）；判不出返回 `None`，禁止猜。"""
 
 from __future__ import annotations
 
@@ -32,8 +28,8 @@ def test_beams_and_flags_are_the_same_level_signal() -> None:
 
 
 def test_unknown_inputs_abstain() -> None:
-    assert note_duration(None, True, 1, 0) is None       # 实心/空心判不出
-    assert note_duration(True, False, 1, 0) is None      # 实心音符却没有符干
-    assert note_duration(True, True, 1, 1) is None       # beam_flag_conflict
-    assert note_duration(True, True, 4, 0) is None       # levels_gt_3
-    assert note_duration(True, True, 4, 1) is None       # 冲突且超层级
+    assert note_duration(None, True, 1, 0) is None
+    assert note_duration(True, False, 1, 0) is None
+    assert note_duration(True, True, 1, 1) is None  # beam_flag_conflict
+    assert note_duration(True, True, 4, 0) is None  # levels_gt_3
+    assert note_duration(True, True, 4, 1) is None

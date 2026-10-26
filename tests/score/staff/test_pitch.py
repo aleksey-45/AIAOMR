@@ -96,21 +96,21 @@ def test_step_of_tolerates_a_quarter_half_step_but_not_more() -> None:
     """偏差 ≤ 0.25 半格（2.5 px）可以取整；超过就 abstain，不猜（SP-02）。"""
     assert step_of(177.6, LINES) == 0  # 偏 2.4 px
     assert step_of(182.4, LINES) == 0
-    assert step_of(177.4, LINES) is None  # 偏 2.6 px
+    assert step_of(177.4, LINES) is None
     assert step_of(182.6, LINES) is None
 
 
 def test_written_pitch_in_c_major() -> None:
     """C 大调：最下线 G2 = 43，向上跨 C 时八度进位（SP-03）。"""
-    assert written_of_step(0, {}) == 43  # G2
-    assert written_of_step(1, {}) == 45  # A2
-    assert written_of_step(2, {}) == 47  # B2
-    assert written_of_step(3, {}) == 48  # C3：跨过 B→C 要进八度
-    assert written_of_step(7, {}) == 55  # G3
-    assert written_of_step(10, {}) == 60  # C4
-    assert written_of_step(-1, {}) == 41  # F2
-    assert written_of_step(-4, {}) == 36  # C2
-    assert written_of_step(-7, {}) == 31  # G1
+    assert written_of_step(0, {}) == 43
+    assert written_of_step(1, {}) == 45
+    assert written_of_step(2, {}) == 47
+    assert written_of_step(3, {}) == 48
+    assert written_of_step(7, {}) == 55
+    assert written_of_step(10, {}) == 60
+    assert written_of_step(-1, {}) == 41
+    assert written_of_step(-4, {}) == 36
+    assert written_of_step(-7, {}) == 31
 
 
 def test_written_pitch_applies_key_alterations_by_letter_name() -> None:
@@ -118,13 +118,13 @@ def test_written_pitch_applies_key_alterations_by_letter_name() -> None:
     b_major = key_alterations("BMajor")
     assert b_major is not None
     assert written_of_step(0, b_major) == 44  # 最下线是 G2，B 大调里 G 也带升号 → G#2
-    assert written_of_step(1, b_major) == 46  # A2 → A#2（调号 A#）
-    assert written_of_step(2, b_major) == 47  # B2 不动
-    assert written_of_step(3, b_major) == 49  # C3 → C#3
-    assert written_of_step(4, b_major) == 51  # D3 → D#3
-    assert written_of_step(6, b_major) == 54  # F3 → F#3
-    assert written_of_step(7, b_major) == 56  # G3 → G#3
-    assert written_of_step(8, b_major) == 58  # A3 → A#3
+    assert written_of_step(1, b_major) == 46
+    assert written_of_step(2, b_major) == 47
+    assert written_of_step(3, b_major) == 49
+    assert written_of_step(4, b_major) == 51
+    assert written_of_step(6, b_major) == 54
+    assert written_of_step(7, b_major) == 56
+    assert written_of_step(8, b_major) == 58
 
 
 def test_written_pitch_applies_flat_keys() -> None:
@@ -132,17 +132,17 @@ def test_written_pitch_applies_flat_keys() -> None:
     f_major = key_alterations("FMajor")
     assert f_major is not None
     assert written_of_step(2, f_major) == 46  # B2 → Bb2
-    assert written_of_step(5, f_major) == 52  # E3 不动
-    assert written_of_step(-2, f_major) == 40  # E2 不动
-    assert written_of_step(-5, f_major) == 34  # B1 → Bb1
+    assert written_of_step(5, f_major) == 52
+    assert written_of_step(-2, f_major) == 40
+    assert written_of_step(-5, f_major) == 34
 
 
 def test_sounding_is_written_plus_clef_transpose() -> None:
     """发声音高 = 书写音高 + clefTranspose（贝斯 −12，SP-03）。"""
-    assert sounding_of_step(0, {}, -12) == 31  # G2 书写 → G1 发声
+    assert sounding_of_step(0, {}, -12) == 31
     assert sounding_of_step(2, {}, -12) == 35  # B2 → B1（打上花火 m17 第一个音）
     assert sounding_of_step(0, {}, 0) == 43
-    assert sounding_of_step(10, {}, -12) == 48  # C4 → C3
+    assert sounding_of_step(10, {}, -12) == 48
 
 
 def test_letter_octave_of_step_walks_the_staff_degrees() -> None:

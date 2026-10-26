@@ -1,8 +1,6 @@
 """定位层共用的像素预处理：二值化、谱线行 run、墨迹跨度（规格 §2.1 R-02/R-03）。
 
-这里**不带任何带语义**：不知道哪个是五线谱、哪个是 TAB，只回答"这张灰度图里
-哪些行是贯穿的墨线、每行的墨迹从哪到哪"。把两个带配成系统是 `system.py` 的事。
-"""
+这里**不带任何带语义**：不知道哪个是五线谱、哪个是 TAB，只回答"哪些行是贯穿的墨线、每行的墨迹从哪到哪"；把两个带配成系统是 `system.py` 的事。"""
 
 from __future__ import annotations
 
@@ -18,9 +16,8 @@ _ROW_MERGE_GAP = 2
 class LineRun:
     """一条横向墨线：`center` 是中心行（浮点），`top`/`bottom` 是它覆盖的行范围。
 
-    `extent` 是中心行上墨迹的跨度（first..last），短末行靠它认出来：覆盖率是拿
-    墨迹数除以**这一行自己的跨度**，所以只画了页面三成宽的末行也不会被判成噪声。
-    """
+    `extent` 是中心行上墨迹的跨度（first..last）；覆盖率拿墨迹数除以**这一行自己的跨度**，
+    只画了页面三成宽的短末行也不会被判成噪声。"""
 
     center: float
     top: int
@@ -29,20 +26,14 @@ class LineRun:
 
     @property
     def row(self) -> int:
-        """取整后的中心行。
-
-        定位层的纵向比较（线距、带间隔）历史上一律用整数像素，这里保持同一口径，
-        免得同一个几何判断因为浮点舍入变了结果。
-        """
+        """取整后的中心行；定位层的纵向比较历史上一律用整数像素，这里保持同一口径。"""
         return int(round(self.center))
 
 
 def adaptive_cut(arr: np.ndarray) -> float:
     """行分割的灰度阈值取页面自己亮度的低分位，不用固定 128。
 
-    旧项目的教训：视频截图里的谱线可能只有 150 左右，而播放器界面比它还黑；
-    拿 128 去切，切掉的是界面，留下的是噪声。
-    """
+    旧教训：视频截图里的谱线可能只有 150 左右，而播放器界面比它还黑，拿 128 去切会切掉界面、留下噪声。"""
     return float(max(60.0, min(200.0, np.percentile(arr, 80) - 60.0)))
 
 
@@ -55,10 +46,7 @@ def _ink_spans(dark: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 
 def ink_extents(arr: np.ndarray) -> list[int]:
-    """每行墨迹跨度（last - first + 1）的列表，下标就是行号。
-
-    系统配对时用它过滤短末行：五线组与 TAB 组各自的首线行都要够宽，才配成系统。
-    """
+    """每行墨迹跨度（last - first + 1）的列表，下标就是行号；系统配对用它过滤短末行。"""
     first, last = _ink_spans(arr < adaptive_cut(arr))
     return (last - first + 1).tolist()
 
@@ -70,9 +58,8 @@ def line_runs(
 ) -> list[LineRun]:
     """页面上所有横向墨线（五线谱线与 TAB 线混在一起，按 y 升序）。
 
-    覆盖率用"墨迹像素 / 该行墨迹跨度"，所以短末行（只画到页面三成宽）也能算进来；
-    厚度按"中位线距的倍数"过滤，多小节休止条、黑边、播放器进度条都会被丢掉。
-    """
+    覆盖率用"墨迹像素 / 该行墨迹跨度"，短末行也能算进来；厚度按"中位线距的倍数"过滤，
+    多小节休止条、黑边、播放器进度条都会被丢掉。"""
     dark = arr < adaptive_cut(arr)
     height, width = dark.shape
     counts = dark.sum(axis=1)

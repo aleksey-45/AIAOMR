@@ -1,7 +1,6 @@
 """输出格式层（L4）的公共接口（规格 §2.8 E-01..E-07）。
 
-writer 只吃 IR，不许读 `out/` 里的中间产物（E-07）。写出必须经过
-`validate → build → verify` 三步，任一步失败都不产出文件。
+writer 只吃 IR、不读 `out/` 中间产物（E-07）；写出必须过 `validate → build → verify`，任一步失败都不产出文件。
 """
 
 from __future__ import annotations

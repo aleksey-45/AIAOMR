@@ -1,10 +1,7 @@
 """五条谱线 → 书写音高 → 发声音高（规格 §2.11 SP-01..SP-04）。
 
-纯换算，不看图：输入是 y 坐标（或步数）与生效调号，输出 MIDI 音高。口径见 SP-03：
-
-- 低音谱号（F 谱号）最下线 = 书写音高 G2（MIDI 43）；
-- 线/间的一步 = 谱线间距的一半（`deg / 2`），从最下线向上数；
-- 谱面书写音高比发声音高高一个八度，`sounding = written + clefTranspose`（GP 贝斯惯例 −12）。
+纯换算不看图：低音谱号最下线 = 书写音高 G2（MIDI 43），线/间一步 = deg/2 向上数；
+谱面书写音高比发声音高高一个八度，`sounding = written + clefTranspose`（GP 贝斯惯例 −12）。
 """
 
 from __future__ import annotations
@@ -75,8 +72,8 @@ def key_alterations(key: str) -> dict[str, int] | None:
     """Guitar Pro 调名 → 音名到升降的映射（§2.11 SP-04）。
 
     认 15 大调 + 15 小调的 Guitar Pro 写法（`BMajor` / `F#Minor` / `BbMajor`…）。
-    `CMajor` 是空表；小调一律走关系大调（`CMinor` = E♭大调 = 3 个降号）。
-    未知调名返回 `None`，调用方必须 abstain，不许猜。
+    `CMajor` 是空表；小调走关系大调（`CMinor` = E♭大调 = 3 个降号）。未知调名返回
+    `None`，调用方必须 abstain，不许猜。
     """
     if not isinstance(key, str):
         return None
@@ -111,10 +108,7 @@ def _half_step(staff_lines: list[float]) -> float | None:
 
 
 def step_of(y: float, staff_lines: list[float]) -> int | None:
-    """符头中心 y → 步数（最下线为 0，向上递增；SP-02）。
-
-    按最近的线/间位置取整；偏差 > 0.25 半格返回 `None`（abstain，不猜）。
-    """
+    """符头中心 y → 步数（SP-02：最下线 0、向上递增；偏差 >0.25 半格返回 `None`，不猜）。"""
     half = _half_step(staff_lines)
     if half is None:
         return None
@@ -129,8 +123,7 @@ def step_of(y: float, staff_lines: list[float]) -> int | None:
 def letter_octave_of_step(step: int) -> tuple[str, int]:
     """步数 → (音名, 八度)：低音谱号最下线是 G2，向上跨 C 时八度进位（SP-03）。
 
-    临时记号的"同小节延续"要按"同音名 + 同八度"找目标音，所以单独把这个映射交出来；
-    `written_of_step` 也用它，避免同一套音阶逻辑写两遍。
+    临时记号的"同小节延续"按"同音名 + 同八度"找目标音，`written_of_step` 也用它。
     """
     total = _BOTTOM_LETTER_INDEX + int(step)
     letter_index = total % len(_LETTERS)
