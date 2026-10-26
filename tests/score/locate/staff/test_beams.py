@@ -13,7 +13,9 @@ import numpy as np
 import pytest
 
 from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.score.locate.staff import beam_layers
 from aiaomr.score.locate.staff import beams as beams_module
+from aiaomr.score.locate.staff.beam_geometry import Segment
 from aiaomr.score.locate.staff.beams import Beam, find_beams, incident_counts
 from aiaomr.score.locate.staff.stems import Stem
 
@@ -102,12 +104,11 @@ def test_double_beam_counts_two_layers() -> None:
 
 
 def test_touching_layers_are_not_guessed_from_thickness() -> None:
-    """已知限制（2026-10-26 删代码后）：紧贴/1 行间隙的叠层不再按厚度倍数猜层。
+    """已知限制：紧贴/1 行间隙的叠层没有白缝证据，不猜层（2026-10-26 删厚度均分后）。
 
     旧的 `_split_touching_layers` 按"整块厚度 / 期望梁厚"均分，会把单梁拆成两层
-    （bar40 的单梁被拆成两层假 16 分）；现改为只信列方向纵向笔画段数：列方向只有一段
-    就是单层（不再用厚度猜）。真正紧贴的 16 分双梁因此会少算一层——记在这里，防止
-    以后又悄悄变回"按厚度猜"。
+    （bar40 的单梁被拆成两层假 16 分）；现在只认列方向"黑-白-黑"证据：没有白缝就
+    是单层。真正紧贴的 16 分双梁因此会少算一层——记在这里，防止以后又悄悄变回"按厚度猜"。
     """
     arr = _page()
     for x in (100, 160):
@@ -118,6 +119,58 @@ def test_touching_layers_are_not_guessed_from_thickness() -> None:
     beams = find_beams(arr, _system(), DEG, stems)
     assert len(beams) == 1, [(beam.top, beam.bottom, beam.layer) for beam in beams]
     assert incident_counts(stems, beams) == [1, 1]
+
+
+def test_sparse_white_holes_do_not_add_layers() -> None:
+    """白缝证据不足（只有 5/61 列有缝）不能算第二层：旧"最大黑带数"会数成 2 层。"""
+    arr = _page()
+    for x in (100, 160):
+        _stem(arr, x)
+    _beam(arr, 100, 161, y=50, thickness=14)  # 厚单梁
+    for x in range(120, 125):  # 只在 5 列打穿 4 行白洞（> gap_limit，但支撑 8%）
+        arr[56:60, x] = 255
+    stems = _stems_at(100, 160)
+    beams = find_beams(arr, _system(), DEG, stems)
+    assert len(beams) == 1, [(beam.top, beam.bottom, beam.layer) for beam in beams]
+    assert incident_counts(stems, beams) == [1, 1]
+
+
+def test_legal_layer_count_requires_white_support() -> None:
+    """30% 的列有白缝才承认双层；29% 不够（阈值 = `BEAM_WHITE_SUPPORT`）。"""
+    two = [[[0, 1], [10, 11]]] * 30 + [[[0, 1]]] * 70
+    assert beam_layers.legal_layer_count(two) == 2
+    below = [[[0, 1], [10, 11]]] * 29 + [[[0, 1]]] * 71
+    assert beam_layers.legal_layer_count(below) == 1
+
+
+def test_line_erased_gap_is_bridged_not_white_band() -> None:
+    """缝里的行全在已知谱线行集合 → 被擦线切开的同一根梁，桥接回 1 层。"""
+    cols = np.repeat(np.arange(20, dtype=np.float64), 10)
+    upper = np.tile(np.arange(10, 20, dtype=np.float64), 20)
+    lower = np.tile(np.arange(30, 40, dtype=np.float64), 20)
+    segment = Segment(
+        ys=np.concatenate([upper, lower]),
+        xs=np.concatenate([cols, cols]),
+        slope=0.0,
+    )
+    line_set = set(range(20, 30))
+    layers = beam_layers.column_stroke_layers(segment, DEG, line_set, 4.0, 20.0)
+    assert layers == []
+
+
+def test_parallel_white_band_gives_two_layers() -> None:
+    """黑-白-黑：两条平行黑带 + 真实白缝 → 2 层，每层厚度各自在带内。"""
+    cols = np.repeat(np.arange(20, dtype=np.float64), 10)
+    upper = np.tile(np.arange(10, 20, dtype=np.float64), 20)
+    lower = np.tile(np.arange(30, 40, dtype=np.float64), 20)
+    segment = Segment(
+        ys=np.concatenate([upper, lower]),
+        xs=np.concatenate([cols, cols]),
+        slope=0.0,
+    )
+    layers = beam_layers.column_stroke_layers(segment, DEG, set(), 4.0, 20.0)
+    assert len(layers) == 2
+    assert [round(layer[2], 1) for layer in layers] == [10.0, 10.0]
 
 
 def test_partial_beam_hook_counts_one_stem() -> None:
@@ -292,6 +345,7 @@ def test_same_layer_fragments_counted_once() -> None:
         ("_BEAM_MERGE_GAP_DEG", 0.40),
         ("_BEAM_MERGE_OVERLAP", 0.50),
         ("_BEAM_SAME_LAYER_RATIO", 0.6),
+        ("_BEAM_WHITE_SUPPORT", 0.30),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:

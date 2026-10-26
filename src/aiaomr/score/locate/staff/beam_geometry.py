@@ -34,6 +34,8 @@ BEAM_MERGE_OVERLAP = 0.50
 # 同一层守卫容差 = 该比例 × 期望梁厚（= `BEAM_EXPECTED_THICKNESS_RATIO` × 页中位符干厚）。
 # task-13 标定：同层重复的中心线差 9.1–9.5px（≈0.52–0.54 个），真叠层差 23–33px（≈1.3–1.9 个）。
 BEAM_SAME_LAYER_RATIO = 0.6
+# 白缝证据：恰好 N 条黑带的列占比 ≥ 该比例，才承认 N 层（R-16 白缝判据）。
+BEAM_WHITE_SUPPORT = 0.30
 
 
 @dataclass(frozen=True)

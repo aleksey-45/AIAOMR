@@ -1,7 +1,6 @@
-"""横梁候选（R-16）：`beam_geometry.py` 管常量/数据模型/碎段合并，`beam_detect.py` 管检测流程。
-
-这里保留原来的模块路径与全部公开/私有名字（含 `spec-v3.md` §5.2 的 `beams.py::_BEAM_*`
-与 `_column_stroke_layers`/`_guard_same_layer` 引用），外部 import 不用改。
+"""横梁候选（R-16）：常量/数据模型/碎段合并在 `beam_geometry.py`，白缝分层在
+`beam_layers.py`，检测流程在 `beam_detect.py`。这里保留原来的模块路径与全部公开/私有
+名字（含 `spec-v3.md` §5.2 的 `beams.py::_BEAM_*` 引用），外部 import 不用改。
 """
 
 from __future__ import annotations
@@ -21,6 +20,7 @@ from .beam_geometry import (
     BEAM_SMOOTH_KERNEL_PX as _BEAM_SMOOTH_KERNEL_PX,
     BEAM_STEM_ERASE_DEG as _BEAM_STEM_ERASE_DEG,
     BEAM_THICKNESS_RATIO as _BEAM_THICKNESS_RATIO,
+    BEAM_WHITE_SUPPORT as _BEAM_WHITE_SUPPORT,
     Beam,
     Segment as _Segment,
     center_line as _center_line,
@@ -30,15 +30,19 @@ from .beam_geometry import (
     overlap_reference as _overlap_reference,
     segment_slope as _segment_slope,
 )
+from .beam_layers import (
+    column_bands as _column_bands,
+    column_stroke_layers as _column_stroke_layers,
+    layer_candidates as _layer_candidates,
+    legal_layer_count as _legal_layer_count,
+)
 from .beam_detect import (
     attach_segment as _attach_segment,
     candidate_mask as _candidate_mask,
-    column_stroke_layers as _column_stroke_layers,
     components_to_segments as _components_to_segments,
     find_beams,
     guard_same_layer as _guard_same_layer,
     incident_counts,
-    layer_candidates as _layer_candidates,
     layer_numbers as _layer_numbers,
     mean_free_distance as _mean_free_distance,
     median_stem_thickness as _median_stem_thickness,

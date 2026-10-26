@@ -15,7 +15,6 @@ from .beam_geometry import (
     BEAM_MAX_LAYERS,
     BEAM_MERGE_GAP_DEG,
     BEAM_MERGE_OVERLAP,
-    BEAM_ROW_GAP_DEG,
     BEAM_SAME_LAYER_RATIO,
     BEAM_SLOPE_MAX,
     BEAM_SMOOTH_KERNEL_PX,
@@ -29,6 +28,7 @@ from .beam_geometry import (
     merge_similar,
     segment_slope,
 )
+from .beam_layers import layer_candidates
 from .raster import band, line_rows, runs
 from .stem_detect import STEM_BAND_PAD_DEG, STEM_TAB_PAD_DEG
 from .stem_model import Stem
@@ -142,107 +142,6 @@ def layer_numbers(beams_raw: list[dict]) -> list[int]:
         layers.append(1 + lower)
     return layers
 
-
-def column_stroke_layers(
-    segment: Segment,
-    deg: float,
-    line_rows_set: set[int],
-    min_thickness: float,
-    max_thickness: float,
-) -> list[tuple[np.ndarray, np.ndarray, float]]:
-    """逐列数纵向笔画段：收敛的 N 层梁在列方向是 N 段（R-16 补充，列方向判据）。
-
-    与"按行剪切分层"互补：GP8 的 16 分双梁是两条不平行、向右收敛的斜梁，剪切后行投影会
-    连成一片；但逐列看，两条梁在竖直方向被白缝分成 2 段。段间白缝上限复用
-    `BEAM_ROW_GAP_DEG`（格）；被谱线行擦掉的缝按**已知谱线行集合**桥接（`line_rows` 的
-    输出，不是像素阈值；R-03）。返回空表示列方向只有一段。
-    """
-    if segment.ys.size == 0:
-        return []
-    gap_limit = BEAM_ROW_GAP_DEG * deg
-    order = np.argsort(segment.xs, kind="stable")
-    xs = segment.xs[order]
-    ys = segment.ys[order].astype(int)
-    column_x: list[float] = []
-    column_runs: list[list[list[int]]] = []
-    start = 0
-    while start < len(xs):
-        end = start
-        while end + 1 < len(xs) and xs[end + 1] == xs[start]:
-            end += 1
-        column = np.sort(ys[start:end + 1])
-        stroke_runs: list[list[int]] = [[int(column[0])]]
-        for value in column[1:]:
-            current = int(value)
-            gap = current - stroke_runs[-1][-1]
-            bridged = gap <= 1 or gap <= gap_limit
-            if not bridged and gap > 1:
-                gap_rows = set(range(stroke_runs[-1][-1] + 1, current))
-                bridged = gap_rows <= line_rows_set
-            if bridged:
-                stroke_runs[-1].append(current)
-            else:
-                stroke_runs.append([current])
-        column_x.append(float(xs[start]))
-        column_runs.append(stroke_runs)
-        start = end + 1
-    if not column_runs:
-        return []
-    layer_count = max(len(stroke_runs) for stroke_runs in column_runs)
-    if layer_count < 2 or layer_count > BEAM_MAX_LAYERS:
-        return []
-    layer_y: list[list[float]] = [[] for _ in range(layer_count)]
-    layer_x: list[list[float]] = [[] for _ in range(layer_count)]
-    for x_value, stroke_runs in zip(column_x, column_runs):
-        if len(stroke_runs) != layer_count:
-            continue
-        for index, run in enumerate(stroke_runs):
-            layer_y[index].extend(float(value) for value in run)
-            layer_x[index].extend([x_value] * len(run))
-    layers: list[tuple[np.ndarray, np.ndarray, float]] = []
-    for index in range(layer_count):
-        if not layer_y[index]:
-            return []
-        ys_array = np.asarray(layer_y[index], dtype=np.float64)
-        xs_array = np.asarray(layer_x[index], dtype=np.float64)
-        columns_used = len(np.unique(xs_array))
-        thickness = len(xs_array) / max(1, columns_used)
-        if not (min_thickness <= thickness <= max_thickness):
-            return []
-        layers.append((ys_array, xs_array, float(thickness)))
-    return layers
-
-
-def layer_candidates(
-    segment: Segment,
-    deg: float,
-    min_thickness: float,
-    max_thickness: float,
-    expected_thickness: float,
-    line_rows_set: set[int] | None = None,
-) -> list[tuple[np.ndarray, np.ndarray, float]]:
-    """一个候选段拆成 1-N 层，返回每层 (ys, xs, 厚度 px)。
-
-    只信**列方向纵向笔画段数**（R-16）：N 段 = N 层；只有一段 = 单层。不再用整段厚度
-    倍数猜叠层——本刻印实测单梁 0.513 格、紧贴双梁 0.55 格，厚度差 <1.5 px，猜不成立
-    （2026-10-26 实测：bar40 的单梁因此曾被拆成两层假 16 分）。厚度带只用于校验多层
-    的每层厚度；单层由 `attach_segment` 的结构校验兜底。
-    """
-    del expected_thickness  # 合并碎段时用，分层不需要
-    if line_rows_set is not None:
-        column_layers = column_stroke_layers(
-            segment, deg, line_rows_set, min_thickness, max_thickness
-        )
-        if column_layers:
-            return column_layers
-    thickness = len(segment.xs) / segment.width
-    if min_thickness <= thickness <= max_thickness:
-        return [(segment.ys, segment.xs, thickness)]
-    if line_rows_set is not None:
-        # 列方向只有一段 → 单层。单梁可能略超"中位符干厚 × 4.5"（ND 实测 4.55×），
-        # 不在这里猜叠层；非梁候选交给 `attach_segment` 挡掉。
-        return [(segment.ys, segment.xs, thickness)]
-    return []
 
 
 def mean_free_distance(segment: Segment, stems: list[Stem], indexes: tuple[int, ...]) -> float:
