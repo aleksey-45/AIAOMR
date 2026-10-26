@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import cv2
 import numpy as np
 
@@ -106,6 +108,7 @@ def ellipse_template(
     return canvas
 
 
+@lru_cache(maxsize=8)
 def templates(deg: float) -> list[tuple[bool, np.ndarray, float]]:
     """全部模板：`(实心?, 模板, 该模板的 NCC 下限)`。
 

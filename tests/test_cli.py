@@ -203,7 +203,7 @@ def test_verify_runs_a8_when_glyph_facts_disagree(tmp_path: Path, monkeypatch) -
     assert a8[0]["claimed"] == "3" and a8[0]["expected"] == "6"
 
 
-def test_rhythm_second_opinion_skips_when_geometry_has_no_symbols(tmp_path: Path) -> None:
+def test_rhythm_second_opinion_skips_and_caches(tmp_path: Path, monkeypatch) -> None:
     """A1 失败时 CLI 会跑几何第二意见；合成页上没有符头 → 记为跳过、读数不动、报警照报。"""
     page = make_page(tmp_path)
     out_dir = tmp_path / "out"
@@ -226,3 +226,21 @@ def test_rhythm_second_opinion_skips_when_geometry_has_no_symbols(tmp_path: Path
     assert info["skipped"][0]["reason"] == "geometry_not_confident"
     a1 = [alarm["measure"] for alarm in judgements["alarms"] if alarm["rule"] == "A1"]
     assert a1 == [1]
+
+    # 几何读数缓存：第一次跑完落盘；第二次 --resume 命中缓存，不再跑几何 CV
+    cache_path = out_dir / "rhythm-geometry.json"
+    cache = json.loads(cache_path.read_text(encoding="utf-8"))
+    assert cache["inputSha256"] and "1" in cache["measures"]
+
+    import aiaomr.score.rhythm_second_opinion as second_opinion
+
+    def boom(arr, system, time_signatures):
+        raise AssertionError("缓存命中时不该再跑几何读数")
+
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", boom)
+    code, out_dir = run_cli(tmp_path, page, "--resume")
+    assert code == 0
+    cached_info = json.loads(
+        (out_dir / "judgements.json").read_text(encoding="utf-8"))["rhythmSecondOpinion"]
+    assert cached_info["cached"] == 1
+    assert cached_info["adopted"] == []

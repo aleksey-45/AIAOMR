@@ -426,7 +426,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | AD-06 | **节奏复审（实验，只审节奏）**：送出的裁片必须是 **staff-only**——把 TAB 带（TAB 顶线上方 `_RHYTHM_REVIEW_TAB_MASK_PAD_DEG` 格起）整片抹白，谱号区、五线谱带、谱表下方的加线/低音音符头保留（**不能**从五线谱末线开始抹，否则会丢拍）；没有 TAB 带的系统整片保留；提示词与输出 schema **禁止**出现任何音高信息（`pitch`/`string`/`fret`/`digit`/`notes`/音名/调弦）；复审是盲读，**禁止**携带第一遍模型读数 |
 | AD-07 | **几何参考节奏**：复审提示词可以且必须给出"几何层读出的逐拍节奏（参考）+ 拍号"；参考与五线谱不符时以图为准；参考错、复审改对是允许的，参考对、复审改错要记入误伤 |
 | AD-08 | **实验阶段只报告不采纳**：复审结果一律不写 IR、不改 CLI、不发产品事件；"复审 vs 几何/第一遍读数"的差异只进 `out/review/rhythm-review-*.md`，是否接线由后续计划决定 |
-| AD-09 | **A1 节奏第二意见（几何兜底）**：在 verify 阶段复读之后执行。模型读数 A1 失败的小节，若几何节奏读数 `status="ok"`、`sumMatches=True`、`abstain=None`，且**模型音符拍数 == 几何非休止拍数**，则采纳几何的逐拍时值/附点/休止结构（模型音符按顺序挂回，**音符集合不动**；拍记 `prov="derived"`）。采纳/跳过逐小节写入 `judgements.rhythmSecondOpinion`（`adopted` 含 claimed/expected/after/mode，`skipped` 含原因），采纳后重算报警（被兜底的 A1 离开报警清单，但留痕满足 AD-05）。几何不自信、音符拍数对不上、和仍不符时保留模型读数，报警不阻断。这是图像证据的第二意见，不是补音符、补休止或猜时值。判据在 `score/rhythm_second_opinion.py` |
+| AD-09 | **A1 节奏第二意见（几何兜底）**：在 verify 阶段复读之后执行。模型读数 A1 失败的小节，若几何节奏读数 `status="ok"`、`sumMatches=True`、`abstain=None`，且**模型音符拍数 == 几何非休止拍数**，则采纳几何的逐拍时值/附点/休止结构（模型音符按顺序挂回，**音符集合不动**；拍记 `prov="derived"`）。采纳/跳过逐小节写入 `judgements.rhythmSecondOpinion`（`adopted` 含 claimed/expected/after/mode，`skipped` 含原因），采纳后重算报警（被兜底的 A1 离开报警清单，但留痕满足 AD-05）。几何不自信、音符拍数对不上、和仍不符时保留模型读数，报警不阻断。这是图像证据的第二意见，不是补音符、补休止或猜时值。读数按系统把页图裁到谱线带（上下各 8 格、TAB 前截断）后按系统分进程并行；结果按输入 SHA + 拍号缓存到 `out/<song>/rhythm-geometry.json`（重跑/`--resume` 不重复跑 CV）。判据在 `score/rhythm_second_opinion.py` |
 
 **为什么盲读**：复读提示里若带上第一次读出的音符，模型很容易顺着自己的答案点头，一致率会虚高，报警等于没查。报警规则本身（哪一小节、哪条规则、claim 与 expected 各是多少）已经足够让模型知道该看什么，不需要把上一次的完整读数再给它一遍。
 
@@ -828,6 +828,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 临时记号模板扫描 | 字形画布：锚点（字形右边缘、音高 y）左 1.55 / 右 0.20 / 上 1.95 / 下 1.60 格；谱线行忽略带 0.06 格 + 1 px；模板 3× 超采样、墨迹阈值 0.5；尺度 0.82–1.16、平移 ±0.2/±0.1/0 格 | `score/locate/staff/accidentals.py::_GLYPH_*`（R-13） |
 | 临时记号结构判据 | 字形高 2.0–3.4 格、宽 ≤1.35 格；竖笔列：高墨占比 ≥0.72、列合并 2 px、宽 0.06–0.40 格、列位置 −1.15～−0.05 格；两根竖笔对齐容差 0.30 格、错位判定 ≥0.40 格（1 根竖笔=降号、2 根齐平=升号、2 根上下错位=还原号）；NCC 下限 flat 0.42 / sharp 0.55 / natural 0.55 | `score/locate/staff/accidentals.py::_STROKE_*`、`_TALL_STROKE_RATIO`、`_*_NCC_MIN`（R-13） |
 | 临时记号模板几何 | flat 高 2.42 格、sharp 高 2.79 格、natural 高 2.70 格；竖笔/横笔/弧肚的相对坐标见模块常量（单位格） | `score/locate/staff/accidentals.py::_FLAT_SHAPE`、`_SHARP_SHAPE`、`_NATURAL_SHAPE`（R-13） |
+| A1 节奏第二意见读数带 | 几何节奏读数按系统把页图裁到谱线上下各 8 格（有 TAB 带时下界截到 `tabY0` 前一行）；任务数 >2 时按系统分进程并行（进程数 = min(系统数, CPU 数)），≤2 时本进程串行 | `score/rhythm_second_opinion.py::_SECOND_OPINION_BAND_DEG`/`_SECOND_OPINION_SERIAL_TASKS`（AD-09） |
 | 临时记号配符头 | 字形中心与符头中心 dy ≤0.45 格、横向在符头左 0.05–1.55 格内、一个字形只配一个符头（取最近） | `score/staff/read.py::_ACCIDENTAL_MATCH_*`（SP-05） |
 | 低音谱号最下线 | 书写音高 G2（MIDI 43）、`clefTranspose = −12` | `score/staff/pitch.py::_BASS_CLEF_BOTTOM_STEP`（SP-03） |
 | TAB 线数 | {4,5,6} | `score/locate/tab/lines.py::TAB_COUNTS` |

@@ -9,7 +9,9 @@ import pytest
 
 from aiaomr.kernel.contracts import Skeleton, SkeletonProvenance
 from aiaomr.kernel.ir import Beat, Evidence, Note, TimeSignature
-from aiaomr.score.rhythm_second_opinion import merge_reads
+from aiaomr.score import rhythm_second_opinion as second_opinion
+from aiaomr.score.rhythm_second_opinion import (
+    from_cache, geometry_by_measure, merge_reads, to_cache)
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 from aiaomr.kernel.contracts import MeasureRead
 
@@ -122,3 +124,69 @@ def test_merge_rebuilds_beat_list_and_reports_sums() -> None:
     assert [beat.rest for beat in beats] == [False, True, False, True]
     assert [beat.duration for beat in beats] == ["quarter"] * 4
     assert sum(1 for beat in beats if beat.notes) == 2
+
+
+def test_second_opinion_band_constant_is_locked() -> None:
+    """AD-09 的读数带高与串行阈值是 §5.2 登记值；改它们先改规格。"""
+    assert second_opinion._SECOND_OPINION_BAND_DEG == 8.0
+    assert second_opinion._SECOND_OPINION_SERIAL_TASKS == 2
+
+
+def test_geometry_by_measure_reads_only_systems_with_wanted_measures(monkeypatch) -> None:
+    """只对含目标小节的系统跑几何读数；多页都处理；并行路径结果与系统顺序无关。"""
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from aiaomr.kernel.contracts import MeasureBox
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+
+    def _system(system_id: int, indices: list[int]) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=system_id,
+            page=0,
+            staffLines=[30.0, 66.0, 102.0, 136.0, 172.0],
+            tabY0=0.0,
+            tabY1=0.0,
+            tabLines=[],
+            headerX0=0.0,
+            headerX1=0.0,
+            measures=[MeasureBox(index=i, printed=None, x0=0.0, x1=100.0, width=100.0)
+                      for i in indices],
+        )
+
+    pageset = SimpleNamespace(pages=[
+        SimpleNamespace(deg=36.0, systems=[_system(1, [1, 2]), _system(2, [3, 4])]),
+        SimpleNamespace(deg=36.0, systems=[_system(3, [5, 6])]),
+    ])
+    images = [Image.new("L", (10, 10)), Image.new("L", (10, 10))]
+    read_systems: list[int] = []
+
+    def fake_read(arr, system, time_signatures):
+        read_systems.append(system.id)
+        return [
+            MeasureRhythm(
+                measure=box.index,
+                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
+                                 evidence=("fake",)),),
+                status="ok", abstain=None, sumMatches=True, sumReason="complete",
+            )
+            for box in system.measures
+        ]
+
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", fake_read)
+    found = geometry_by_measure(pageset, images, [], {2, 6})
+
+    assert sorted(read_systems) == [1, 3]  # 不含目标小节的系统 2 不读
+    assert sorted(found) == [2, 6]
+    assert found[2].measure == 2 and found[6].measure == 6
+
+
+def test_geometry_cache_roundtrip() -> None:
+    """几何读数缓存：序列化再还原要逐拍一致；版本/读数带不符时整份作废。"""
+    geo = {2: _geo(2, [("quarter", 0, False), ("quarter", 0, True)])}
+    raw = to_cache(geo)
+    back = from_cache(raw)
+    assert back == geo
+    assert from_cache({"version": 2, "bandDeg": 8.0, "measures": {}}) == {}
+    assert from_cache({"version": 1, "bandDeg": 1.0, "measures": {}}) == {}

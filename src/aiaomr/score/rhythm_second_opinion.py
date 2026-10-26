@@ -8,13 +8,23 @@
 
 from __future__ import annotations
 
+import multiprocessing
+import os
+from concurrent.futures import ProcessPoolExecutor
+
+import cv2
 import numpy as np
 
-from ..kernel.contracts import MeasureRead, Skeleton
-from ..kernel.ir import Beat
+from ..kernel.contracts import MeasureRead, Skeleton, System
+from ..kernel.ir import Beat, TimeSignature
 from .staff.rhythm import read_system_rhythm
-from .staff.rhythm_types import MeasureRhythm
+from .staff.rhythm_types import MeasureRhythm, RhythmBeat
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
+
+#: 几何节奏读数只裁到谱线上下各 8 格（检测带最大 pad 6 格 + 符尾窗 1.8 格，留余量）。
+_SECOND_OPINION_BAND_DEG = 8.0
+#: 任务数不超过它就在本进程读：小页/测试不值得起进程池。
+_SECOND_OPINION_SERIAL_TASKS = 2
 
 
 def a1_suspect_measures(reads: list[MeasureRead], skeleton: Skeleton) -> list[int]:
@@ -22,14 +32,49 @@ def a1_suspect_measures(reads: list[MeasureRead], skeleton: Skeleton) -> list[in
     return sorted({alarm.measure for alarm in check_bar_duration(reads, skeleton)})
 
 
+def _gray(image) -> np.ndarray:
+    """页图 → 8 位灰度（每页只转一次，多个系统共用）。"""
+    return np.asarray(image.convert("L"), dtype=np.uint8)
+
+
+def _system_band(arr: np.ndarray, system: System, deg: float) -> tuple[np.ndarray, System]:
+    """灰度页图裁到该系统的谱线带：上下各 `_SECOND_OPINION_BAND_DEG` 格，有 TAB 带时截在 TAB 前。"""
+    staff = [float(line) for line in system.staffLines]
+    y_top = max(0, int(np.floor(staff[0] - _SECOND_OPINION_BAND_DEG * deg)))
+    y_bottom = min(
+        arr.shape[0], int(np.ceil(staff[-1] + _SECOND_OPINION_BAND_DEG * deg)) + 1)
+    if system.tabLines:
+        y_bottom = min(y_bottom, int(np.floor(system.tabY0)) - 1)
+    band = arr[y_top:y_bottom, :]
+    shifted = [line - y_top for line in staff]
+    sub_system = System(
+        id=system.id, page=system.page, y0=shifted[0], y1=shifted[-1],
+        staffLines=shifted, tabY0=float(band.shape[0]), tabY1=float(band.shape[0]),
+        tabLines=[], measures=list(system.measures),
+        headerX0=system.headerX0, headerX1=system.headerX1,
+    )
+    return band, sub_system
+
+
+def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
+    """子进程入口：谱线带 PNG + 系统 JSON + 拍号 → 该系统的逐小节几何节奏。"""
+    png, system_json, signatures = payload
+    band = cv2.imdecode(
+        np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_GRAYSCALE).astype(np.float32)
+    system = System.model_validate_json(system_json)
+    time_signatures = [TimeSignature.model_validate(item) for item in signatures]
+    return list(read_system_rhythm(band, system, time_signatures))
+
+
 def geometry_by_measure(
     pageset, images: list, time_signatures, measures
 ) -> dict[int, MeasureRhythm]:
-    """只对含目标小节的系统跑几何节奏读数；与目标无关的系统不算 CV。"""
+    """只对含目标小节的系统跑几何节奏读数（按系统裁带、分进程并行）。"""
     wanted = set(measures)
     found: dict[int, MeasureRhythm] = {}
     if not wanted or pageset is None or not images:
         return found
+    bands: list[tuple[np.ndarray, System]] = []
     for page, image in zip(pageset.pages, images):
         systems = [
             system for system in page.systems
@@ -37,11 +82,27 @@ def geometry_by_measure(
         ]
         if not systems:
             continue
-        arr = np.asarray(image.convert("L"), dtype=np.float32)
+        gray = _gray(image)
         for system in systems:
-            for measure in read_system_rhythm(arr, system, time_signatures):
-                if measure.measure in wanted:
-                    found[measure.measure] = measure
+            bands.append(_system_band(gray, system, page.deg))
+    if not bands:
+        return found
+    if len(bands) <= _SECOND_OPINION_SERIAL_TASKS:
+        jobs = [read_system_rhythm(band, system, time_signatures) for band, system in bands]
+    else:
+        signatures = [signature.model_dump() for signature in time_signatures]
+        payloads = [
+            (cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
+            for band, system in bands
+        ]
+        workers = min(len(payloads), os.cpu_count() or 1)
+        context = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+            jobs = list(pool.map(_read_task, payloads))
+    for job in jobs:
+        for measure in job:
+            if measure.measure in wanted:
+                found[measure.measure] = measure
     return found
 
 
@@ -77,6 +138,42 @@ def _rebuild(read: MeasureRead, geometry: MeasureRhythm) -> list[Beat] | None:
                 evidence=model_beat.evidence,
             ))
     return rebuilt
+
+
+def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
+    """几何节奏读数 → 可落盘的 JSON 结构（按系统裁带版的缓存，跨运行复用）。"""
+    measures = {}
+    for index, measure in sorted(geometry.items()):
+        measures[str(index)] = {
+            "status": measure.status,
+            "abstain": measure.abstain,
+            "sumMatches": measure.sumMatches,
+            "sumReason": measure.sumReason,
+            "beats": [[beat.x, beat.duration, beat.dots, beat.rest, list(beat.evidence)]
+                      for beat in measure.beats],
+        }
+    return {"version": 1, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
+
+
+def from_cache(data: dict) -> dict[int, MeasureRhythm]:
+    """缓存 JSON → 逐小节读数；版本/读数带不符时返回空（当作没缓存）。"""
+    if data.get("version") != 1 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
+        return {}
+    found: dict[int, MeasureRhythm] = {}
+    for key, item in data.get("measures", {}).items():
+        beats = tuple(
+            RhythmBeat(
+                x=float(beat[0]), duration=beat[1], dots=int(beat[2]),
+                rest=bool(beat[3]), evidence=tuple(beat[4]),
+            )
+            for beat in item["beats"]
+        )
+        found[int(key)] = MeasureRhythm(
+            measure=int(key), beats=beats, status=item["status"],
+            abstain=item["abstain"], sumMatches=item["sumMatches"],
+            sumReason=item["sumReason"],
+        )
+    return found
 
 
 def merge_reads(
