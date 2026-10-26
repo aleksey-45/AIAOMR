@@ -8,7 +8,6 @@ from __future__ import annotations
 from .beam_geometry import (
     BEAM_ATTACH_TOL_DEG as _BEAM_ATTACH_TOL_DEG,
     BEAM_BAND_DEG as _BEAM_BAND_DEG,
-    BEAM_COVERAGE as _BEAM_COVERAGE,
     BEAM_EXPECTED_THICKNESS_RATIO as _BEAM_EXPECTED_THICKNESS_RATIO,
     BEAM_GAP_DEG as _BEAM_GAP_DEG,
     BEAM_MAX_LAYERS as _BEAM_MAX_LAYERS,
@@ -31,10 +30,8 @@ from .beam_geometry import (
     segment_slope as _segment_slope,
 )
 from .beam_layers import (
-    column_bands as _column_bands,
     column_stroke_layers as _column_stroke_layers,
     layer_candidates as _layer_candidates,
-    legal_layer_count as _legal_layer_count,
 )
 from .beam_detect import (
     attach_segment as _attach_segment,

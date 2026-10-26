@@ -8,8 +8,6 @@
 from __future__ import annotations
 
 from .raster import LINE_ROW_COVERAGE as _LINE_ROW_COVERAGE
-from .raster import line_rows as _line_rows
-from .raster import runs as _runs
 from .stem_detect import (
     BARLINE_EDGE_DEG as _BARLINE_EDGE_DEG,
     BARLINE_LENGTH_RATIO as _BARLINE_LENGTH_RATIO,

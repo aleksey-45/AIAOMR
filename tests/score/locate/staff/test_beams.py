@@ -178,7 +178,7 @@ def test_too_thin_segment_is_not_a_beam() -> None:
     cols = np.repeat(np.arange(40, dtype=np.float64), 6)
     ys = np.tile(np.arange(10, 16, dtype=np.float64), 40)
     segment = Segment(ys=ys, xs=cols, slope=0.0)
-    layers = beam_layers.layer_candidates(segment, DEG, 8.0, 20.0, 14.0, set())
+    layers = beam_layers.layer_candidates(segment, DEG, 8.0, 20.0, set())
     assert layers == []
 
 
@@ -357,7 +357,6 @@ def test_same_layer_fragments_counted_once() -> None:
     ("name", "value"),
     [
         ("_BEAM_GAP_DEG", (0.8, 12.0)),
-        ("_BEAM_COVERAGE", 0.80),
         ("_BEAM_ROW_GAP_DEG", 0.12),
         ("_BEAM_THICKNESS_RATIO", (2.0, 4.5)),
         ("_BEAM_EXPECTED_THICKNESS_RATIO", 3.5),

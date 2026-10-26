@@ -179,7 +179,6 @@ def test_flag_mark_has_no_duration_semantics() -> None:
         ("_FLAG_MIN_HEIGHT_DEG", 0.30),
         ("_FLAG_ROW_MERGE_DEG", 0.15),
         ("_FLAG_MAX_HOOKS", 3),
-        ("_FLAG_LINE_COVERAGE", 0.70),
         ("_FLAG_STEM_MARGIN_DEG", 0.30),
         ("_FLAG_FLAG_SIDE_RATIO", 0.90),
         ("_FLAG_STROKE_MIN_ROWS_DEG", 0.056),

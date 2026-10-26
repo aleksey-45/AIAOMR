@@ -18,8 +18,6 @@ from .head_candidates import (
     find_noteheads_in_window,
     heads_from_accepted as _heads_from_accepted,
 )
-from .head_measure import longest_run as _longest_run
-from .head_measure import measure_head as _measure_head
 from .head_scan import (
     Accepted as _Accepted,
     Band as _Band,
@@ -71,4 +69,3 @@ from .head_templates import (
     ellipse_template as _ellipse_template,
     templates as _templates,
 )
-from .raster import ink as _ink

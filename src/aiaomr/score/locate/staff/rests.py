@@ -76,11 +76,6 @@ _REST_INSIDE_PAD_DEG = 0.30
 _REST_LINE_ROW_PAD_PX = 1
 
 
-def _band(system: System, deg: float, shape: tuple[int, int]) -> tuple[int, int, int, int] | None:
-    """休止检测带（紧带：五线上下各 0.5 格；有 TAB 时下界让开 TAB 带）。"""
-    return band(system, deg, shape, _REST_BAND_PAD_DEG, _REST_TAB_PAD_DEG)
-
-
 def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
     """已知谱线行（只忽略这 1-3 行，不用"整行覆盖"判据——多小节休止条本身就能横跨大半个带）。"""
     height = shape[0]
@@ -245,7 +240,7 @@ def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:
     休止候选先于符头生成（rest-first）。认不准的给 `unknown`（不猜）——上层据此
     abstain，不得当成"没有休止"。
     """
-    detect_band = _band(system, deg, arr.shape)
+    detect_band = band(system, deg, arr.shape, _REST_BAND_PAD_DEG, _REST_TAB_PAD_DEG)
     if detect_band is None:
         return []
     y0, y1, x0, x1 = detect_band

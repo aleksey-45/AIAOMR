@@ -6,14 +6,13 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal
 
 import numpy as np
 
 from ...kernel.contracts import System
 from ...kernel.ir import TimeSignature
-from ..locate.staff.beams import Beam, find_beams, incident_counts
-from ..locate.staff.dots import DotMark, find_dots
+from ..locate.staff.beams import find_beams, incident_counts
+from ..locate.staff.dots import find_dots
 from ..locate.staff.flags import (
     FlagMark,
     count_flag_hooks,

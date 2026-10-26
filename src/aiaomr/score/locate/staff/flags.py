@@ -23,6 +23,7 @@ import numpy as np
 from ....kernel.contracts import System
 from ..preprocess import adaptive_cut
 from .beams import Beam, incident_counts
+from .raster import LINE_ROW_COVERAGE
 from .stems import Stem
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
@@ -40,8 +41,6 @@ _FLAG_MIN_HEIGHT_DEG = 0.30
 _FLAG_ROW_MERGE_DEG = 0.15
 # 钩数上限 3（R-17）。
 _FLAG_MAX_HOOKS = 3
-# 窗口内一行墨迹覆盖 ≥70% 宽 → 谱线行，先整行忽略（R-17 的"谱线整行置 False"）。
-_FLAG_LINE_COVERAGE = 0.70
 # 旗区朝符干一侧（钩卷向符干那一侧）的长度 = 该符干自身长度的 0.90（R-17 补充）。
 # 依据：GP8 实测旗长 / 符干长 = 66%-89%（S02 bar7 的 32 分钩最长 137/157 px = 87%），
 # NIGHT DANCER 单钩更短；这条只把窗口开到够长，不参与钩数判定，余量 3%。
@@ -96,7 +95,7 @@ def _flag_region(
     ink = window < adaptive_cut(window)
     if not ink.any():
         return None
-    staff = ink.mean(axis=1) >= _FLAG_LINE_COVERAGE
+    staff = ink.mean(axis=1) >= LINE_ROW_COVERAGE
     ink = ink.copy()
     # 先抹谱线行再找符干自由端：窗口朝符干一侧按符干长度开，可能跨过好几条谱线，
     # 谱线在符干列上的墨迹会把"自由端"拉到线上（R-17 补充）。

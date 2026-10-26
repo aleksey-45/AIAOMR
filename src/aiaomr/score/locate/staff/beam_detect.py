@@ -231,7 +231,7 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
     raw_beams: list[dict] = []
     for segment in segments:
         for layer_ys, layer_xs, _thickness in layer_candidates(
-            segment, deg, min_thickness, max_thickness, expected_thickness, line_rows_set
+            segment, deg, min_thickness, max_thickness, line_rows_set
         ):
             layer_segment = Segment(
                 ys=layer_ys, xs=layer_xs, slope=segment_slope(layer_ys, layer_xs)
@@ -247,8 +247,6 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
     if not raw_beams:
         return []
     raw_beams = guard_same_layer(raw_beams, stems, expected_thickness)
-    if not raw_beams:
-        return []
     numbers = layer_numbers(raw_beams)
     beams = [
         Beam(

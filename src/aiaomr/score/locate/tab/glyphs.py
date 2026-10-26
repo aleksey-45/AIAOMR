@@ -37,7 +37,6 @@ _ACCEPT_MARGIN = 0.02
 
 # 自举库清理：按类 medoid 去掉离群样本（模型第一遍读错值 = 错标签种子）。
 _CLEAN_MEDOID_SIMILARITY = 0.55
-_CLEAN_ROUNDS = 3
 
 # 字形切分的尺寸范围（单位：弦距）。与 `digits.py` 的 `_GLYPH_*` 对齐。
 _GLYPH_MIN_WIDTH_DEG = 0.12

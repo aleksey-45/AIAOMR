@@ -45,8 +45,8 @@ def column_bands(
         for value in column[1:]:
             current = int(value)
             gap = current - bands[-1][-1]
-            bridged = gap <= 1 or gap <= gap_limit
-            if not bridged and gap > 1:
+            bridged = gap <= max(1.0, gap_limit)
+            if not bridged:
                 bridged = set(range(bands[-1][-1] + 1, current)) <= line_rows_set
             if bridged:
                 bands[-1].append(current)
@@ -121,26 +121,20 @@ def layer_candidates(
     deg: float,
     min_thickness: float,
     max_thickness: float,
-    expected_thickness: float,
-    line_rows_set: set[int] | None = None,
+    line_rows_set: set[int],
 ) -> list[tuple[np.ndarray, np.ndarray, float]]:
     """一个候选段拆成 1-N 层，返回每层 (ys, xs, 厚度 px)。
 
-    只认白缝证据（见 `column_stroke_layers`）：没有 ≥2 层的合法证据就是单层，
-    不再用整段厚度倍数猜叠层（单梁与紧贴双梁厚度差 <1.5 px，猜不成立）。
-    厚度带只用于校验多层；单层兜底要求厚度 ≥ 梁厚下限——过薄的碎片（文字/杂线）
-    不是梁；上限不卡，扫描件单梁可略超带（bar40 实测 4.55×符干厚）。
+    只认白缝证据（见 `column_stroke_layers`）；没有 ≥2 层的合法证据时，厚度够
+    梁厚下限就按单层，过薄的碎片（文字/杂线）丢弃。上限不卡，扫描件单梁可略超带
+    （bar40 实测 4.55×符干厚）。
     """
-    del expected_thickness  # 合并碎段时用，分层不需要
-    if line_rows_set is not None:
-        column_layers = column_stroke_layers(
-            segment, deg, line_rows_set, min_thickness, max_thickness
-        )
-        if column_layers:
-            return column_layers
+    column_layers = column_stroke_layers(
+        segment, deg, line_rows_set, min_thickness, max_thickness
+    )
+    if column_layers:
+        return column_layers
     thickness = len(segment.xs) / segment.width
-    if min_thickness <= thickness <= max_thickness:
-        return [(segment.ys, segment.xs, thickness)]
-    if line_rows_set is not None and thickness >= min_thickness:
-        return [(segment.ys, segment.xs, thickness)]
-    return []
+    if thickness < min_thickness:
+        return []
+    return [(segment.ys, segment.xs, thickness)]
