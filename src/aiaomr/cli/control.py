@@ -1,0 +1,77 @@
+"""配置、provider 构造与阻断出口：所有阶段共用的控制流小工具。"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+from ..kernel.config import Config, load_config
+from ..kernel.errors import ErrorCode
+from ..providers.registry import get_provider
+from .reporter import Reporter
+
+
+class Blocked(Exception):
+    """阶段里触发阻断时抛出，`run_command` 统一转成退出码（§7.1）。
+
+    阻断事件（`block` + `run.finished`）由 `block()` 先发完再抛，所以这里只带退出码。
+    """
+
+    def __init__(self, exit_code: int) -> None:
+        super().__init__(f"blocked with exit code {exit_code}")
+        self.exit_code = exit_code
+
+
+def load_config_for(args) -> Config:
+    """`--provider stub` 用 deepseek_flash 的配置（离线回放只是换了调用端）。"""
+    name = "deepseek_flash" if args.provider == "stub" else args.provider
+    return load_config(name)
+
+
+def make_provider(args, out_dir: Path):
+    """按 provider 名建调用端：stub 读 `calls/` 回放，真实 provider 写 `calls/`。"""
+    replay = out_dir / "calls"
+    return get_provider(
+        args.provider,
+        api_key=args.api_key,
+        offline_dir=replay if args.provider == "stub" else None,
+        record_dir=None if args.provider == "stub" else replay,
+    )
+
+
+def block(reporter: Reporter, out_dir: Path, stage: str, code: ErrorCode, message: str) -> int:
+    """阻断：留下阻断信息、run.log、events、产物，返回退出码（§7.1）。"""
+    exit_code = 2
+    if code is ErrorCode.E_INPUT_UNREADABLE or code is ErrorCode.E_NO_SYSTEM:
+        exit_code = 1
+    if code is ErrorCode.E_BUDGET_EXCEEDED:
+        exit_code = 3
+    (out_dir / "run.log").write_text(
+        f"{datetime.now(timezone.utc).isoformat()} BLOCKED at {stage}: {code.value} {message}\n",
+        encoding="utf-8",
+    )
+    reporter.emit(
+        stage,
+        "block",
+        level="error",
+        code=code.value,
+        message=message,
+        artifacts=[str(out_dir / "ir.json"), str(out_dir / "events.ndjson")],
+        resumable=True,
+    )
+    reporter.emit(
+        "run",
+        "run.finished",
+        level="error",
+        status="blocked",
+        stage=stage,
+        exitCode=exit_code,
+        code=code.value,
+        message=message,
+        outDir=str(out_dir),
+    )
+    return exit_code
+
+
+def budget_block(reporter: Reporter, out_dir: Path, message: str, stage: str = "read") -> int:
+    return block(reporter, out_dir, stage, ErrorCode.E_BUDGET_EXCEEDED, message)

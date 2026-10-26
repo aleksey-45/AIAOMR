@@ -100,8 +100,10 @@ def violations(root: Path = SRC_ROOT):
             if target == PKG or target.startswith(PKG + "."):
                 target_layer = target.split(".")[1]
                 is_entrypoint = rel.endswith("aiaomr/__main__.py")
-                if target_layer in ("eval", "cli") and not is_entrypoint:
-                    # LAY-06：任何层都不许回头依赖编排与评测；__main__ 是入口本身，例外。
+                same_package = target_layer == layer
+                if target_layer in ("eval", "cli") and not is_entrypoint and not same_package:
+                    # LAY-06：任何层都不许回头依赖编排与评测；`__main__` 是入口本身，例外。
+                    # 包内模块互相 import（如 cli/ 自己的子模块）不是跨层依赖，也不算违规。
                     problems.append(
                         f"{rel}:{lineno}: LAY-06 {layer}/ 禁止 import "
                         f"{target_layer}/（{target}）"
@@ -219,3 +221,16 @@ def test_layers_may_not_import_eval_or_cli(tmp_path):
     assert any("LAY-06" in problem for problem in problems)
     problems = _violations_of(tmp_path, "aiaomr/kernel/ir.py", "from aiaomr.cli import run\n")
     assert any("LAY-01" in problem for problem in problems)
+
+
+def test_entrypoint_package_may_import_its_own_modules(tmp_path):
+    """`cli/` 拆成包之后，包内模块互相 import 不算 LAY-06 的跨层依赖。"""
+    src = tmp_path / "src"
+    _write_source(src, "aiaomr/cli/run.py", "from .context import RunContext\n")
+    _write_source(src, "aiaomr/cli/__init__.py", "from .run import main\n")
+    _write_source(src, "aiaomr/cli/context.py", "VALUE = 1\n")
+    assert violations(src / PKG) == []
+    # 其它层 import cli 仍然算违规。
+    _write_source(src, "aiaomr/score/x.py", "from aiaomr.cli import run\n")
+    problems = violations(src / PKG)
+    assert any("LAY-06" in problem for problem in problems)

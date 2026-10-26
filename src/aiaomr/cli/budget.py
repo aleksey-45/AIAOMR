@@ -1,0 +1,61 @@
+"""成本闸：预算单位只有一个（元 / 8 小节，闲时价，四位小数），比较一律换算成闲时价（§7）。"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+from pathlib import Path
+
+from .control import budget_block
+from .reporter import Reporter
+
+
+def budget_measure_count(tasks, skeleton) -> int:
+    """预算分母（规范 V-09）：IR 小节数 = 显示小节 + 多小节休止展开后的条数。
+
+    多小节休止的显示小节被 skip 出 tasks，只数 `task.measures` 会把分母算小、
+    让宽谱面 + 多休止的曲子提前撞预算闸。
+    """
+    expanded_rest = sum(int(section.count) for section in skeleton.multiRest)
+    return sum(len(task.measures) for task in tasks) + expanded_rest
+
+
+@dataclass
+class CostGuard:
+    """累计成本与单次/累计两道闸；`cumulative` 跨阶段累加（骨架 → 读小节 → 复读）。"""
+
+    budget: Decimal
+    total_measures: int = 0
+    cumulative: Decimal = field(default_factory=lambda: Decimal("0.0000"))
+
+    def charge(
+        self,
+        reporter: Reporter,
+        out_dir: Path,
+        provider,
+        usage,
+        *,
+        label: str,
+        stage: str = "read",
+        cumulative_check: bool = True,
+    ) -> int | None:
+        """记一次调用的成本；超预算返回阻断退出码（消息文案与原实现逐字一致）。"""
+        call_cost = provider.cost_cny(usage)
+        if call_cost > self.budget:
+            return budget_block(
+                reporter,
+                out_dir,
+                f"{label}成本 {call_cost} 超过每 8 小节预算 {self.budget}",
+                stage=stage,
+            )
+        self.cumulative += call_cost
+        if cumulative_check:
+            allowed = self.budget * Decimal(max(1, (self.total_measures + 7) // 8))
+            if self.cumulative > allowed:
+                return budget_block(
+                    reporter,
+                    out_dir,
+                    f"累计成本 {self.cumulative} 超过派生上限 {allowed}",
+                    stage=stage,
+                )
+        return None
