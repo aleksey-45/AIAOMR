@@ -18,10 +18,13 @@ SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "review" / "compare_tab
 MEASURES = Path("out/nd-check/measures")
 TRUTH = Path("out/p1/NIGHT DANCER/truth.json")
 
-pytestmark = pytest.mark.skipif(
-    not (MEASURES.exists() and TRUTH.exists()),
-    reason="需要 out/nd-check/measures 与 out/p1/NIGHT DANCER/truth.json（真实读数录制）",
-)
+pytestmark = [
+    pytest.mark.slow,   # 真图/语料验收：日常开发用 `-m "not slow"` 跳过
+    pytest.mark.skipif(
+        not (MEASURES.exists() and TRUTH.exists()),
+        reason="需要 out/nd-check/measures 与 out/p1/NIGHT DANCER/truth.json（真实读数录制）",
+    ),
+]
 
 
 def _report() -> dict:

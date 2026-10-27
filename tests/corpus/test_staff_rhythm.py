@@ -15,6 +15,9 @@ REQUIRES_TRUTH_EXPORT = pytest.mark.skipif(
     reason="需要 AIAOMR_STAFF_TRUTH 指向 tools/dump.mjs 导出的真值 JSON",
 )
 
+#: 真图验收：跑一次要几十秒，日常开发用 `-m "not slow"` 跳过。
+pytestmark = pytest.mark.slow
+
 
 def _cases():
     from tests.fixtures.staff import load_cases
@@ -100,16 +103,13 @@ def _truth_rhythm() -> dict:
 
 
 @pytest.fixture(scope="module")
-def stem_report():
-    from aiaomr.score.locate.staff.heads import find_noteheads
-    from aiaomr.score.locate.staff.stems import find_stems
-
+def stem_report(nd_cases, nd_symbols_plain):
     total_expected = total_attached = 0
     boxes_clean = multi_rest_stems = 0
     heads_covered = 0
-    for case in _cases():
-        heads = find_noteheads(case.arr, case.system, case.deg)
-        stems = find_stems(case.arr, case.system, case.deg, heads)
+    for case in nd_cases:
+        heads = nd_symbols_plain[case.name]["heads"]
+        stems = nd_symbols_plain[case.name]["stems"]
         attached = [s for s in stems if s.head_indices]
         heads_covered += len({h for s in attached for h in s.head_indices})
         head_measure = {}
@@ -144,18 +144,13 @@ def test_stems_cover_every_stemmed_note(stem_report):
 
 
 @pytest.fixture(scope="module")
-def beam_report():
-    from aiaomr.score.locate.staff.beams import find_beams, incident_counts
-    from aiaomr.score.locate.staff.heads import find_noteheads
-    from aiaomr.score.locate.staff.stems import find_stems
-
+def beam_report(nd_cases, nd_symbols_plain):
     total = exact = 0
     mismatches = []
-    for case in _cases():
-        heads = find_noteheads(case.arr, case.system, case.deg)
-        stems = find_stems(case.arr, case.system, case.deg, heads)
-        beams = find_beams(case.arr, case.system, case.deg, stems)
-        counts = incident_counts(stems, beams)
+    for case in nd_cases:
+        cached = nd_symbols_plain[case.name]
+        heads, stems = cached["heads"], cached["stems"]
+        counts = cached["incidents"]
         stem_of_head = {h: i for i, s in enumerate(stems) for h in s.head_indices}
         expected_by_box = {measure.index: measure for measure in case.measures}
         for sys_box in case.system.measures:
@@ -186,21 +181,15 @@ def test_beam_incidence_matches_annotation(beam_report):
 
 
 @pytest.fixture(scope="module")
-def flag_report():
-    from aiaomr.score.locate.staff.beams import find_beams, incident_counts
-    from aiaomr.score.locate.staff.flags import find_flags
-    from aiaomr.score.locate.staff.heads import find_noteheads
-    from aiaomr.score.locate.staff.stems import find_stems
-
+def flag_report(nd_cases, nd_symbols_plain):
     total = exact = 0
     flag_marks = 0
     mismatches, conflicts = [], []
-    for case in _cases():
-        heads = find_noteheads(case.arr, case.system, case.deg)
-        stems = find_stems(case.arr, case.system, case.deg, heads)
-        beams = find_beams(case.arr, case.system, case.deg, stems)
-        incident = incident_counts(stems, beams)
-        marks = find_flags(case.arr, case.system, case.deg, stems, beams)
+    for case in nd_cases:
+        cached = nd_symbols_plain[case.name]
+        heads, stems = cached["heads"], cached["stems"]
+        incident = cached["incidents"]
+        marks = cached["flags"]
         flag_marks += len(marks)
         flags = {mark.stem: mark.hooks for mark in marks}
         stem_of_head = {h: i for i, s in enumerate(stems) for h in s.head_indices}
@@ -251,15 +240,13 @@ def test_flag_hooks_match_annotation(flag_report):
 
 
 @pytest.fixture(scope="module")
-def dot_report():
-    from aiaomr.score.locate.staff.dots import find_dots
-    from aiaomr.score.locate.staff.heads import find_noteheads
-
+def dot_report(nd_cases, nd_symbols_plain):
     exact = total = 0
     mismatches = []
-    for case in _cases():
-        heads = find_noteheads(case.arr, case.system, case.deg)
-        marks = {m.anchor_index: m.count for m in find_dots(case.arr, case.system, case.deg, heads)}
+    for case in nd_cases:
+        cached = nd_symbols_plain[case.name]
+        heads = cached["heads"]
+        marks = {m.anchor_index: m.count for m in cached["dots"]}
         by_measure = {}
         for head_index, head in enumerate(heads):
             box = next(b for b in case.system.measures if b.x0 <= head.x < b.x1)
@@ -290,11 +277,12 @@ SCRIPT = ROOT / "tools" / "review" / "check_staff_rhythm.py"
 
 
 @pytest.fixture(scope="module")
-def note_report() -> dict:
+def note_report(nd_cases, patch_rhythm_symbols) -> dict:
     spec = importlib.util.spec_from_file_location("check_staff_rhythm_corpus", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.evaluate_cases(_cases())
+    with patch_rhythm_symbols():
+        return module.evaluate_cases(nd_cases)
 
 
 def test_note_gate_milestone_a(note_report: dict) -> None:
@@ -310,15 +298,14 @@ def test_note_gate_milestone_a(note_report: dict) -> None:
     assert note_report["overall"]["extraNotes"] == 0
 
 
-def test_all_heads_have_definite_fill():
+def test_all_heads_have_definite_fill(nd_cases, nd_symbols_plain):
     """本页 51 个音都是实心音符（四分/八分/十六分）；filled 的判定不能有 None。
 
     音高层之前只验位置/音高，没验 filled；时值层依赖它，所以这里补一道独立门。
     """
-    from aiaomr.score.locate.staff.heads import find_noteheads
     total = 0
-    for case in _cases():
-        for head in find_noteheads(case.arr, case.system, case.deg):
+    for case in nd_cases:
+        for head in nd_symbols_plain[case.name]["heads"]:
             assert head.filled is True
             total += 1
     assert total == 51
@@ -328,23 +315,13 @@ def test_all_heads_have_definite_fill():
 
 
 @pytest.fixture(scope="module")
-def rest_report():
-    from aiaomr.score.locate.staff.beams import find_beams
-    from aiaomr.score.locate.staff.heads import find_noteheads
-    from aiaomr.score.locate.staff.rests import exclusion_boxes, find_rests, settle_rests
-    from aiaomr.score.locate.staff.stems import find_stems
-
+def rest_report(nd_cases, nd_symbols_rest_first):
     per_box = {}
     bars = 0
     total = 0
-    for case in _cases():
-        # 与 rhythm.py::_read_symbols 同序：休止先出，bar/rect 类休止框屏蔽符头搜索。
-        candidates = find_rests(case.arr, case.system, case.deg)
-        heads = find_noteheads(
-            case.arr, case.system, case.deg, exclude=exclusion_boxes(candidates))
-        stems = find_stems(case.arr, case.system, case.deg, heads)
-        beams = find_beams(case.arr, case.system, case.deg, stems)
-        marks = settle_rests(candidates, heads, stems, beams, case.deg)
+    for case in nd_cases:
+        # 与 rhythm.py::_read_symbols 同序（休止先出）：缓存里就是那条生产链的结果。
+        marks = nd_symbols_rest_first[case.name].rests
         for mark in marks:
             box = next((b for b in case.system.measures if b.x0 <= mark.x < b.x1), None)
             if box is None:
@@ -390,11 +367,12 @@ def test_rest_candidates_match_boxes(rest_report):
 
 
 @pytest.fixture(scope="module")
-def measure_report() -> dict:
+def measure_report(nd_cases, patch_rhythm_symbols) -> dict:
     spec = importlib.util.spec_from_file_location("check_staff_rhythm_full", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.evaluate_cases_full(_cases())
+    with patch_rhythm_symbols():
+        return module.evaluate_cases_full(nd_cases)
 
 
 def test_measure_gate_milestone_b(measure_report: dict) -> None:

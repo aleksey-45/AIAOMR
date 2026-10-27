@@ -54,9 +54,17 @@ def load_run(run_dir: Path) -> dict:
             "skip": set(sections), "sections": sections}
 
 
-def build_inputs(run: dict, cfg) -> tuple[list, dict, dict]:
-    """裁片规划 → (tasks, systems, crop_images)。"""
-    out_dir = ROOT / "out" / "tmp" / "check-glyphs" / run["dir"].name
+def build_inputs(
+    run: dict, cfg, out_dir: Path | None = None
+) -> tuple[list, dict, dict]:
+    """裁片规划 → (tasks, systems, crop_images)。
+
+    `out_dir` 是裁片输出根目录；不传时沿用旧行为（`out/tmp/check-glyphs/<run>`）。
+    测试传自己的临时目录，避免写共享 `out/` 造成并发冲突。
+    """
+    base_dir = Path(out_dir) if out_dir is not None else (
+        ROOT / "out" / "tmp" / "check-glyphs" / run["dir"].name
+    )
     tasks = []
     for page_index, page in enumerate(run["pageset"].pages):
         path = Path(page.path)
@@ -64,7 +72,7 @@ def build_inputs(run: dict, cfg) -> tuple[list, dict, dict]:
             continue
         image = Image.open(path).convert("RGB")
         tasks.extend(
-            plan(image, page.systems, out_dir / f"page{page_index + 1:02d}", cfg,
+            plan(image, page.systems, base_dir / f"page{page_index + 1:02d}", cfg,
                  page_index=page_index, skip_measures=run["skip"])
         )
     systems = {
@@ -80,11 +88,14 @@ def build_inputs(run: dict, cfg) -> tuple[list, dict, dict]:
     return tasks, systems, images
 
 
-def collect_tab_facts(run_dir: Path):
-    """构建一次 run 的 TabFacts（工具入口，供测试复用）。"""
+def collect_tab_facts(run_dir: Path, out_dir: Path | None = None):
+    """构建一次 run 的 TabFacts（工具入口，供测试复用）。
+
+    `out_dir` 透传给 `build_inputs`；测试传临时目录时不会写共享 `out/tmp/check-glyphs`。
+    """
     cfg = load_config("deepseek_flash")
     run = load_run(run_dir)
-    tasks, systems, images = build_inputs(run, cfg)
+    tasks, systems, images = build_inputs(run, cfg, out_dir)
     return read_tab_facts(tasks, systems, images, run["reads"])
 
 

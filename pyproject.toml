@@ -29,3 +29,6 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+markers = [
+    "slow: 真图/语料验收（`pytest -m \"not slow\"` 跳过，日常开发循环用）",
+]

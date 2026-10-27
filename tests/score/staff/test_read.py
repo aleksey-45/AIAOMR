@@ -21,7 +21,9 @@ from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.staff import read
 from aiaomr.score.staff.read import MeasurePitchSet, StaffNote, read_system
 from tests.fixtures.pages import draw_notehead
-from tests.fixtures.staff import load_cases
+
+#: 本模块含真图验收（几十秒），日常开发用 `-m "not slow"` 跳过。
+pytestmark = pytest.mark.slow
 
 DEG = 20.0
 LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
@@ -496,7 +498,7 @@ def test_synthetic_adjacent_sharp_glyph_is_recognized_and_applied() -> None:
     assert notes[0].evidence == "accidental_sharp"
 
 
-def test_real_page_pitch_acceptance() -> None:
+def test_real_page_pitch_acceptance(nd_cases, read_system_results) -> None:
     """真图验收（硬指标）：NIGHT DANCER 第 1 页系统 1-5，26 个真值小节 → 15 盒 / 51 个发声音高。
 
     分母全部从 manifest 数出来，不写死某一首歌。验收口径：
@@ -505,7 +507,7 @@ def test_real_page_pitch_acceptance() -> None:
     - 误检 0、abstain 0；
     - 纯休止盒判出的 pitch 数 = 0（不许把印刷数字/休止条当符头）。
     """
-    cases = load_cases()
+    cases = nd_cases
     if not cases:
         pytest.skip("缺少真图样本 tests/fixtures/staff/")
 
@@ -515,13 +517,7 @@ def test_real_page_pitch_acceptance() -> None:
     abstains: Counter = Counter()
     rest_violations: list[tuple[str, int, tuple[int, ...]]] = []
     for case in cases:
-        result = read_system(
-            case.arr,
-            case.system,
-            case.key_signatures,
-            case.clef_transpose,
-            case.deg,
-        )
+        result = read_system_results[case.name]
         by_measure = {entry.measure: entry for entry in result}
         for expectation in case.measures:
             got = by_measure[expectation.index]
@@ -551,16 +547,14 @@ def test_real_page_pitch_acceptance() -> None:
     assert abstains == Counter(), f"abstain {dict(abstains)}"
 
 
-def test_real_page_m13_flat_is_applied() -> None:
+def test_real_page_m13_flat_is_applied(nd_cases, read_system_results) -> None:
     """真图 m13（sys3 盒9）：降号 G♭2 → 发声音高 30，其余三个音不变。"""
-    cases = {case.name: case for case in load_cases()}
+    cases = {case.name: case for case in nd_cases}
     if "nd_p1_sys3" not in cases:
         pytest.skip("缺少真图样本 tests/fixtures/staff/")
     case = cases["nd_p1_sys3"]
 
-    result = read_system(
-        case.arr, case.system, case.key_signatures, case.clef_transpose, case.deg
-    )
+    result = read_system_results["nd_p1_sys3"]
 
     by_measure = {entry.measure: entry for entry in result}
     assert by_measure[9].pitches == (29, 30, 31, 34)

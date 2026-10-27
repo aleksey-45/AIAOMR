@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from aiaomr.score.locate.page import locate
 from aiaomr.score.locate.tab import glyphs as glyphs_module
@@ -17,6 +18,9 @@ from aiaomr.score.locate.tab.digits import _scan_candidates, ink_mask, scan_digi
 from aiaomr.score.locate.tab.glyphs import GlyphLibrary, glyphs_of, normalize
 
 GALLERY = Path(__file__).resolve().parents[1] / "fixtures" / "staff" / "gallery" / "export"
+
+#: 真图验收（4960×7015 整页定位），日常开发用 `-m "not slow"` 跳过。
+pytestmark = pytest.mark.slow
 
 
 def _page1_sys1_glyphs():
@@ -43,9 +47,15 @@ def _page1_sys1_glyphs():
     return arr, blocks, boxes, spacing, line_rows
 
 
-def test_gallery_page1_glyph_blocks_keep_labels() -> None:
+@pytest.fixture(scope="module")
+def page1_sys1_glyphs():
+    """整页定位 + 字形切分只跑一次（两个测试共用同一份结果）。"""
+    return _page1_sys1_glyphs()
+
+
+def test_gallery_page1_glyph_blocks_keep_labels(page1_sys1_glyphs) -> None:
     """page1 sys1 的 4 个块切出的字形标签与旧实现 4/4 一致（不回归）。"""
-    arr, blocks, boxes, _spacing, _line_rows = _page1_sys1_glyphs()
+    arr, blocks, boxes, _spacing, _line_rows = page1_sys1_glyphs
     library = GlyphLibrary()
     library.add_priors()
     by_block: dict[int, list] = {}
@@ -60,9 +70,9 @@ def test_gallery_page1_glyph_blocks_keep_labels() -> None:
     assert len(boxes) == 5
 
 
-def test_gallery_glyph_masks_have_no_synthetic_ink() -> None:
+def test_gallery_glyph_masks_have_no_synthetic_ink(page1_sys1_glyphs) -> None:
     """字形掩码必须全部来自原图墨迹：投票擦线不做闭运算，合成像素 = 0。"""
-    arr, _blocks, boxes, _spacing, _line_rows = _page1_sys1_glyphs()
+    arr, _blocks, boxes, _spacing, _line_rows = page1_sys1_glyphs
     ink = ink_mask(arr)
     synthetic = 0
     for box in boxes:

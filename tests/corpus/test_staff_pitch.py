@@ -65,6 +65,10 @@ REQUIRES_TRUTH_EXPORT = pytest.mark.skipif(
     reason="需要环境变量 AIAOMR_STAFF_TRUTH 指向 tools/dump.mjs 导出的真值 JSON",
 )
 
+#: 真图验收：跑一次要几十秒，日常开发用 `-m "not slow"` 跳过。
+pytestmark = pytest.mark.slow
+
+
 
 # ---------------------------------------------------------------- A 段：样本与真值
 
@@ -166,13 +170,18 @@ def test_manifest_pitches_match_truth_export() -> None:
 
 
 @pytest.fixture(scope="module")
-def report() -> dict:
-    """直接复用审核工具的打分逻辑（只有一份口径），不在这里再算一遍。"""
+def report(nd_cases, patch_read_system) -> dict:
+    """直接复用审核工具的打分逻辑（只有一份口径），不在这里再算一遍。
+
+    `read_system` 改成 session 缓存：同一批真图只检测一次，打分逻辑本身照常跑。
+    """
     spec = importlib.util.spec_from_file_location("check_staff_pitch_corpus", SCRIPT)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    cases = _cases()
-    return module.evaluate_cases(cases, total_boxes=sum(len(case.measures) for case in cases))
+    with patch_read_system():
+        return module.evaluate_cases(
+            nd_cases, total_boxes=sum(len(case.measures) for case in nd_cases)
+        )
 
 
 @REQUIRES_READER
@@ -308,16 +317,17 @@ def test_evidence_statistics_are_consistent(report: dict) -> None:
 
 
 @REQUIRES_READER
-def test_reading_is_deterministic() -> None:
-    """同一份输入重复调用结果必须一致（不许有随机采样/未固定种子）。"""
+def test_reading_is_deterministic(nd_cases, read_system_results) -> None:
+    """同一份输入重复调用结果必须一致（不许有随机采样/未固定种子）。
+
+    基准用 session 缓存算出的那次结果，第二次在这里独立重算——两次仍是独立计算。
+    """
     from aiaomr.score.staff.read import read_system
 
-    for case in _cases():
+    for case in nd_cases:
         first = [
             [int(pitch) for pitch in pitch_set.pitches]
-            for pitch_set in read_system(
-                case.arr, case.system, case.key_signatures, case.clef_transpose, case.deg
-            )
+            for pitch_set in read_system_results[case.name]
         ]
         second = [
             [int(pitch) for pitch in pitch_set.pitches]

@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 
 import pytest
 
-from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import MeasureResult, Skeleton
 from aiaomr.score.locate.tab.glyphs import value_of_digits
 from aiaomr.score.tab.read import apply_machine_values, read_tab_facts
@@ -21,20 +19,13 @@ TRUTH = ROOT / "out" / "tmp" / "nd_truth_rerun.json"
 LIUZHAO = ROOT / "out" / "p1" / "六兆年"
 LIUZHAO_TRUTH = LIUZHAO / "truth.json"
 
-
-def _tool():
-    spec = importlib.util.spec_from_file_location(
-        "check_glyphs", ROOT / "tools" / "review" / "check_glyphs.py"
-    )
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+#: 真图/语料验收：日常开发用 `-m "not slow"` 跳过。
+pytestmark = pytest.mark.slow
 
 
-def _machine(run_dir: Path):
-    tool = _tool()
-    run = tool.load_run(run_dir)
-    tasks, systems, images = tool.build_inputs(run, load_config("deepseek_flash"))
+def _machine(run_dir: Path, parts):
+    """裁片与系统缓存来自 conftest（同一个 run 全 session 只建一次，写临时目录）。"""
+    tool, run, tasks, systems, images = parts
     return tool, run, read_tab_facts(tasks, systems, images)  # 不传 reads：纯机器读
 
 
@@ -85,17 +76,19 @@ def _compare(tool, run, tab, truth_order) -> tuple[int, int, int, int]:
 
 
 @pytest.fixture(scope="module")
-def nd_machine():
+def nd_machine(check_glyphs_parts):
     if not (RUN / "pageset.json").exists():
         pytest.skip("需要 out/nd-rerun-v2（真实 run 产物）")
-    return _machine(RUN)
+    parts = check_glyphs_parts(RUN)
+    return _machine(RUN, parts)
 
 
 @pytest.fixture(scope="module")
-def liuzhao_machine():
+def liuzhao_machine(check_glyphs_parts):
     if not (LIUZHAO / "pageset.json").exists():
         pytest.skip("需要 out/p1/六兆年（真实 run 产物）")
-    return _machine(LIUZHAO)
+    parts = check_glyphs_parts(LIUZHAO)
+    return _machine(LIUZHAO, parts)
 
 
 def test_machine_tab_reads_nd_without_model(nd_machine) -> None:
@@ -184,7 +177,7 @@ def test_machine_values_on_liuzhao_with_ties_and_mute(liuzhao_machine) -> None:
     assert wrong == [147]
 
 
-def test_reread_only_suspects_and_fixes_them(nd_machine) -> None:
+def test_reread_only_suspects_and_fixes_them(nd_machine, check_glyphs_parts) -> None:
     """复读候选 = A8b 报警 + 模板 abstain + unreadable；盲读结果音数对上机器块数才采纳。"""
     tool, run, tab = nd_machine
     reread_dir = RUN / "measures-reread-all"
@@ -193,7 +186,7 @@ def test_reread_only_suspects_and_fixes_them(nd_machine) -> None:
     skeleton = Skeleton.model_validate(
         json.loads((RUN / "skeleton.json").read_text(encoding="utf-8"))
     )
-    tasks, systems, images = tool.build_inputs(run, load_config("deepseek_flash"))
+    _tool_cached, _run_cached, tasks, systems, images = check_glyphs_parts(RUN)
     tab_reads = read_tab_facts(tasks, systems, images, run["reads"])
     alarms = check_all(run["reads"], skeleton, glyph_facts=tab_reads.facts,
                        digit_counts=tab_reads.counts)

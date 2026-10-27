@@ -17,10 +17,13 @@ LIUZHAO = Path("out/p1/六兆年")
 TRUTH = Path("out/tmp/nd_truth_rerun.json")
 SCRIPT = Path(__file__).resolve().parents[2] / "tools" / "review" / "check_glyphs.py"
 
-pytestmark = pytest.mark.skipif(
-    not (RUN / "pageset.json").exists() or not TRUTH.exists(),
-    reason="需要 out/nd-rerun-v2 与 out/tmp/nd_truth_rerun.json（真实 run 产物，不入库）",
-)
+pytestmark = [
+    pytest.mark.slow,   # 真图/语料验收：日常开发用 `-m "not slow"` 跳过
+    pytest.mark.skipif(
+        not (RUN / "pageset.json").exists() or not TRUTH.exists(),
+        reason="需要 out/nd-rerun-v2 与 out/tmp/nd_truth_rerun.json（真实 run 产物，不入库）",
+    ),
+]
 
 
 def _tool():
@@ -31,8 +34,13 @@ def _tool():
 
 
 @pytest.fixture(scope="module")
-def tab():
-    return _tool().collect_tab_facts(RUN)
+def tab(check_glyphs_parts):
+    """ND 的 TabFacts：裁片经 conftest 的 session 缓存写临时目录（不写共享 out/）。"""
+    parts = check_glyphs_parts(RUN)
+    if parts is None:
+        pytest.skip("需要 out/nd-rerun-v2（真实 run 产物）")
+    tool, run, tasks, systems, images = parts
+    return tool.read_tab_facts(tasks, systems, images, run["reads"])
 
 
 @pytest.fixture(scope="module")
@@ -113,10 +121,13 @@ def test_m71_is_a_model_abstain_not_a_misread(truth_eval) -> None:
     assert truth_eval["unreadable"] == [71]
 
 @pytest.fixture(scope="module")
-def liuzhao_tab():
+def liuzhao_tab(check_glyphs_parts):
+    """六兆年的 TabFacts：与 test_tab_machine 共用同一份 session 级裁片缓存。"""
     if not (LIUZHAO / "pageset.json").exists():
         pytest.skip("需要 out/p1/六兆年（真实 run 产物）")
-    return _tool().collect_tab_facts(LIUZHAO)
+    parts = check_glyphs_parts(LIUZHAO)
+    tool, run, tasks, systems, images = parts
+    return tool.read_tab_facts(tasks, systems, images, run["reads"])
 
 
 def test_mute_x_is_detected_as_glyph_x(liuzhao_tab) -> None:
