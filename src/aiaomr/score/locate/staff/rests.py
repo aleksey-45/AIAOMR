@@ -11,6 +11,8 @@ re-export 全部公开/私有名字，规格 §5.2 的 `rests.py::_REST_*` 引�
 
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
+
 import cv2
 import numpy as np
 
@@ -96,39 +98,65 @@ def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
 
 
 def _components(mask: np.ndarray, y0: int, x0: int) -> list[_Glyph]:
-    count, labels = cv2.connectedComponents(mask, connectivity=8)
+    """连通域 → 碎片；只扫每个连通域自己的 bbox（旧实现对整张 mask 逐层 nonzero）。"""
+    count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
+        mask, connectivity=8)
     glyphs: list[_Glyph] = []
     for index in range(1, count):
-        ys, xs = np.nonzero(labels == index)
-        glyphs.append(_Glyph(ys=ys.astype(np.float64) + y0, xs=xs.astype(np.float64) + x0))
+        left = int(stats[index, cv2.CC_STAT_LEFT])
+        top = int(stats[index, cv2.CC_STAT_TOP])
+        width = int(stats[index, cv2.CC_STAT_WIDTH])
+        height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        ys, xs = np.nonzero(labels[top:top + height, left:left + width] == index)
+        glyphs.append(_Glyph(
+            ys=ys.astype(np.float64) + (y0 + top),
+            xs=xs.astype(np.float64) + (x0 + left),
+        ))
     return glyphs
 
 
+def _first_mergeable(glyphs: list[_Glyph], gap_limit: float) -> tuple[int, int] | None:
+    """按原贪心口径（i 升序、j 升序）找第一对可合并碎片；x 不相邻的成对直接剪掉。"""
+    count = len(glyphs)
+    if count < 2:
+        return None
+    by_x0 = sorted(range(count), key=lambda index: glyphs[index].x0)
+    x0_sorted = [glyphs[index].x0 for index in by_x0]
+    by_x1 = sorted(range(count), key=lambda index: glyphs[index].x1)
+    x1_sorted = [glyphs[index].x1 for index in by_x1]
+    for i in range(count):
+        first = glyphs[i]
+        candidates = set(by_x0[:bisect_right(x0_sorted, first.x1)])
+        candidates &= set(by_x1[bisect_left(x1_sorted, first.x0):])
+        for j in sorted(candidates):
+            if j <= i:
+                continue
+            second = glyphs[j]
+            overlap = min(first.x1, second.x1) - max(first.x0, second.x0) + 1.0
+            if overlap < _REST_MERGE_OVERLAP * min(first.width, second.width):
+                continue
+            gap = max(first.top, second.top) - min(first.bottom, second.bottom) - 1.0
+            if gap > gap_limit:
+                continue
+            return i, j
+    return None
+
+
 def _merge_fragments(glyphs: list[_Glyph], deg: float) -> list[_Glyph]:
-    """合并被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格。"""
+    """合并被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格。保持原贪心顺序。"""
     merged = list(glyphs)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(merged)):
-            for j in range(i + 1, len(merged)):
-                first, second = merged[i], merged[j]
-                overlap = min(first.x1, second.x1) - max(first.x0, second.x0) + 1.0
-                if overlap < _REST_MERGE_OVERLAP * min(first.width, second.width):
-                    continue
-                gap = max(first.top, second.top) - min(first.bottom, second.bottom) - 1.0
-                if gap > _REST_MERGE_GAP_DEG * deg:
-                    continue
-                merged[i] = _Glyph(
-                    ys=np.concatenate([first.ys, second.ys]),
-                    xs=np.concatenate([first.xs, second.xs]),
-                )
-                merged.pop(j)
-                changed = True
-                break
-            if changed:
-                break
-    return merged
+    gap_limit = _REST_MERGE_GAP_DEG * deg
+    while True:
+        pair = _first_mergeable(merged, gap_limit)
+        if pair is None:
+            return merged
+        i, j = pair
+        first, second = merged[i], merged[j]
+        merged[i] = _Glyph(
+            ys=np.concatenate([first.ys, second.ys]),
+            xs=np.concatenate([first.xs, second.xs]),
+        )
+        merged.pop(j)
 
 
 def _nearest_line_distance(edge: float, lines: list[float]) -> float:

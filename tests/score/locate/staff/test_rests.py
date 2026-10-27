@@ -14,6 +14,7 @@ import inspect
 import json
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from PIL import Image
@@ -279,3 +280,115 @@ def test_whole_rest_lower_fill_classifies() -> None:
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(rests_module, name) == value
+
+
+def _reference_components(mask: np.ndarray, y0: int, x0: int) -> list:
+    """重构前口径：逐 label 全图 nonzero（性能参考实现，只用在测试里）。"""
+    count, labels = cv2.connectedComponents(mask, connectivity=8)
+    glyphs = []
+    for index in range(1, count):
+        ys, xs = np.nonzero(labels == index)
+        glyphs.append(rests_module._Glyph(
+            ys=ys.astype(np.float64) + y0, xs=xs.astype(np.float64) + x0))
+    return glyphs
+
+
+def _reference_merge_fragments(glyphs: list, deg: float) -> list:
+    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。"""
+    merged = list(glyphs)
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(merged)):
+            for j in range(i + 1, len(merged)):
+                first, second = merged[i], merged[j]
+                overlap = min(first.x1, second.x1) - max(first.x0, second.x0) + 1.0
+                if overlap < rests_module._REST_MERGE_OVERLAP * min(first.width, second.width):
+                    continue
+                gap = max(first.top, second.top) - min(first.bottom, second.bottom) - 1.0
+                if gap > rests_module._REST_MERGE_GAP_DEG * deg:
+                    continue
+                merged[i] = rests_module._Glyph(
+                    ys=np.concatenate([first.ys, second.ys]),
+                    xs=np.concatenate([first.xs, second.xs]))
+                merged.pop(j)
+                changed = True
+                break
+            if changed:
+                break
+    return merged
+
+
+def _random_glyphs(seed: int, clusters: int = 8) -> list:
+    """成簇的碎片（同簇 x 接近、纵向小间隙），保证既有合并链也有孤立字形。"""
+    rng = np.random.default_rng(seed)
+    glyphs = []
+    x = 10.0
+    for _ in range(clusters):
+        base_y = float(rng.integers(20, 60))
+        for _ in range(int(rng.integers(1, 4))):
+            width = int(rng.integers(2, 9))
+            height = int(rng.integers(2, 8))
+            xs, ys = np.meshgrid(np.arange(width), np.arange(height))
+            keep = rng.random(xs.shape) < 0.9
+            keep.flat[0] = True
+            glyphs.append(rests_module._Glyph(
+                ys=ys[keep].astype(np.float64) + base_y,
+                xs=xs[keep].astype(np.float64) + x))
+            base_y += height + float(rng.integers(-1, 4))
+        x += float(rng.integers(6, 18))
+    return [glyphs[index] for index in rng.permutation(len(glyphs))]
+
+
+def test_glyph_caches_bbox_scalars_at_construction() -> None:
+    """Glyph 构造时缓存 bbox 标量（旧属性每次访问重跑 min/max，是 find_rests 的热点）。"""
+    glyph = _glyph(4.0, 6.0, 3.0, 5.0)
+    expected = {"x0": 4.0, "x1": 6.0, "top": 6.0, "bottom": 10.0,
+                "width": 3.0, "height": 5.0, "area": 15}
+    fields = rests_module._Glyph.__dataclass_fields__
+    for name, value in expected.items():
+        assert name in fields, name
+        assert getattr(glyph, name) == value, name
+
+
+def test_components_match_full_mask_scan() -> None:
+    """`_components` 与逐 label 全图 nonzero 参考逐像素/逐 bbox 相等（含空图/单点/对角连通）。"""
+    rng = np.random.default_rng(20261027)
+    cases = [
+        np.zeros((40, 60), dtype=np.uint8),
+        np.ones((1, 1), dtype=np.uint8),
+        np.array([[1, 0, 1], [0, 1, 0], [1, 0, 1]], dtype=np.uint8),
+        (rng.random((64, 64)) < 0.22).astype(np.uint8),
+        (rng.random((9, 7)) < 0.5).astype(np.uint8),
+    ]
+    for mask in cases:
+        expected = _reference_components(mask, 3, 5)
+        actual = rests_module._components(mask, 3, 5)
+        assert len(actual) == len(expected)
+        for reference, glyph in zip(expected, actual):
+            for name in ("x0", "x1", "top", "bottom", "width", "height", "area"):
+                assert getattr(glyph, name) == getattr(reference, name), name
+            np.testing.assert_array_equal(glyph.ys, reference.ys)
+            np.testing.assert_array_equal(glyph.xs, reference.xs)
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 7, 11])
+def test_merge_fragments_matches_bruteforce(seed: int) -> None:
+    """合并结果（顺序、bbox、像素集合）与重构前的 O(n²) 贪心逐项相等。"""
+    glyphs = _random_glyphs(seed)
+    expected = _reference_merge_fragments(glyphs, DEG)
+    actual = rests_module._merge_fragments(glyphs, DEG)
+    assert len(actual) == len(expected)
+    for reference, glyph in zip(expected, actual):
+        assert (glyph.x0, glyph.x1, glyph.top, glyph.bottom) == (
+            reference.x0, reference.x1, reference.top, reference.bottom)
+        np.testing.assert_array_equal(glyph.ys, reference.ys)
+        np.testing.assert_array_equal(glyph.xs, reference.xs)
+
+
+def test_merge_fragments_keeps_order_without_merges() -> None:
+    """互不重叠的字形不许重排（下游按 x 升序取候选）。"""
+    glyphs = [_glyph(float(x), 30.0, 2.0, 3.0) for x in (0, 20, 40, 60, 80)]
+    actual = rests_module._merge_fragments(glyphs, DEG)
+    assert [glyph.x0 for glyph in actual] == [glyph.x0 for glyph in glyphs]
+    assert all(got is expected for got, expected in zip(actual, glyphs))

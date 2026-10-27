@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
@@ -33,38 +33,27 @@ class RestMark:
 
 @dataclass
 class Glyph:
-    """合并后的一个墨迹块（裁片坐标）。"""
+    """合并后的一个墨迹块（裁片坐标）；bbox/面积构造时算一次（合并热路径反复用）。"""
 
     ys: np.ndarray
     xs: np.ndarray
+    x0: float = field(init=False)
+    x1: float = field(init=False)
+    top: float = field(init=False)
+    bottom: float = field(init=False)
+    width: float = field(init=False)
+    height: float = field(init=False)
+    area: int = field(init=False)
 
-    @property
-    def x0(self) -> float:
-        return float(self.xs.min())
+    def __post_init__(self) -> None:
+        self.x0 = float(self.xs.min())
+        self.x1 = float(self.xs.max())
+        self.top = float(self.ys.min())
+        self.bottom = float(self.ys.max())
+        self.width = self.x1 - self.x0 + 1.0
+        self.height = self.bottom - self.top + 1.0
+        self.area = int(len(self.xs))
 
-    @property
-    def x1(self) -> float:
-        return float(self.xs.max())
-
-    @property
-    def top(self) -> float:
-        return float(self.ys.min())
-
-    @property
-    def bottom(self) -> float:
-        return float(self.ys.max())
-
-    @property
-    def width(self) -> float:
-        return self.x1 - self.x0 + 1.0
-
-    @property
-    def height(self) -> float:
-        return self.bottom - self.top + 1.0
-
-    @property
-    def area(self) -> int:
-        return int(len(self.xs))
 
 
 def rest_box(mark: RestMark) -> tuple[float, float, float, float]:

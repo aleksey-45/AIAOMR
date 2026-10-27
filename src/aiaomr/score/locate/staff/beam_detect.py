@@ -75,17 +75,22 @@ def candidate_mask(
 def components_to_segments(
     mask: np.ndarray, y0: int, x0: int, deg: float
 ) -> list[Segment]:
-    """连通域 → 候选段（只保留宽度够、斜率够直的）。"""
-    count, labels = cv2.connectedComponents(mask, connectivity=8)
+    """连通域 → 候选段（只保留宽度够、斜率够直的；只扫每个连通域自己的 bbox）。"""
+    count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
+        mask, connectivity=8)
     min_width = BEAM_GAP_DEG[0] * deg
     segments: list[Segment] = []
     for index in range(1, count):
-        ys, xs = np.nonzero(labels == index)
-        if len(xs) < 3 or xs.max() - xs.min() + 1 < min_width:
+        width = int(stats[index, cv2.CC_STAT_WIDTH])
+        if int(stats[index, cv2.CC_STAT_AREA]) < 3 or width < min_width:
             continue
+        left = int(stats[index, cv2.CC_STAT_LEFT])
+        top = int(stats[index, cv2.CC_STAT_TOP])
+        height = int(stats[index, cv2.CC_STAT_HEIGHT])
+        ys, xs = np.nonzero(labels[top:top + height, left:left + width] == index)
         segments.append(Segment(
-            ys=ys.astype(np.float64) + y0,
-            xs=xs.astype(np.float64) + x0,
+            ys=ys.astype(np.float64) + (y0 + top),
+            xs=xs.astype(np.float64) + (x0 + left),
             slope=segment_slope(ys, xs),
         ))
     return segments

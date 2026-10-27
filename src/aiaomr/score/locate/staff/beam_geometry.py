@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from bisect import bisect_left, bisect_right
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -59,49 +60,56 @@ class Beam:
 
 @dataclass
 class Segment:
-    """候选梁线的一段（裁片坐标）：像素集合 + 上沿斜率。"""
+    """候选梁线的一段（裁片坐标）：像素集合 + 上沿斜率。
+
+    bbox 在构造时算一次：`merge_similar` 的贪心比较每对都要用，旧属性每次重跑 min/max。
+    """
 
     ys: np.ndarray
     xs: np.ndarray
     slope: float
+    x0: float = field(init=False)
+    x1: float = field(init=False)
+    top: float = field(init=False)
+    bottom: float = field(init=False)
+    width: float = field(init=False)
 
-    @property
-    def x0(self) -> float:
-        return float(self.xs.min())
+    def __post_init__(self) -> None:
+        self.x0 = float(self.xs.min())
+        self.x1 = float(self.xs.max())
+        self.top = float(self.ys.min())
+        self.bottom = float(self.ys.max())
+        self.width = self.x1 - self.x0 + 1
 
-    @property
-    def x1(self) -> float:
-        return float(self.xs.max())
 
-    @property
-    def top(self) -> float:
-        return float(self.ys.min())
-
-    @property
-    def bottom(self) -> float:
-        return float(self.ys.max())
-
-    @property
-    def width(self) -> float:
-        return self.x1 - self.x0 + 1
+def _column_order(xs: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """按列号升序的像素顺序与每列起点（列内保持原像素顺序，保证均值可复现）。"""
+    order = np.argsort(xs, kind="stable")
+    sorted_xs = xs[order]
+    if sorted_xs.size == 0:
+        return order, np.empty(0, dtype=np.intp)
+    starts = np.concatenate(([0], np.flatnonzero(np.diff(sorted_xs) != 0) + 1))
+    return order, starts
 
 
 def segment_slope(ys: np.ndarray, xs: np.ndarray) -> float:
-    """候选段上沿的斜率：每列最上行做最小二乘。"""
-    columns = np.unique(xs)
-    if len(columns) < 2:
+    """候选段上沿的斜率：每列最上行做最小二乘（一次排序 + reduceat 取每列上沿）。"""
+    order, starts = _column_order(xs)
+    if starts.size < 2:
         return 0.0
-    tops = np.array([ys[xs == column].min() for column in columns], dtype=np.float64)
-    return float(np.polyfit(columns.astype(np.float64), tops, 1)[0])
+    tops = np.minimum.reduceat(ys[order], starts).astype(np.float64)
+    columns = xs[order][starts].astype(np.float64)
+    return float(np.polyfit(columns, tops, 1)[0])
 
 
 def center_line(segment: Segment) -> tuple[float, float]:
-    """段中心线 y = a·x + b：每列中心做最小二乘。"""
-    columns = np.unique(segment.xs)
-    centers = np.array(
-        [segment.ys[segment.xs == column].mean() for column in columns], dtype=np.float64
-    )
-    a, b = np.polyfit(columns.astype(np.float64), centers, 1)
+    """段中心线 y = a·x + b：每列中心做最小二乘（一次排序 + reduceat 取每列中心）。"""
+    order, starts = _column_order(segment.xs)
+    sorted_ys = segment.ys[order]
+    sums = np.add.reduceat(sorted_ys, starts)
+    counts = np.diff(np.append(starts, sorted_ys.size))
+    columns = segment.xs[order][starts].astype(np.float64)
+    a, b = np.polyfit(columns, sums / counts, 1)
     return float(a), float(b)
 
 
@@ -121,6 +129,30 @@ def overlap_reference(first: Segment, second: Segment) -> tuple[np.ndarray, np.n
     )
 
 
+def _first_mergeable(
+    segments: list[Segment], deg: float, expected_thickness: float, max_thickness: float
+) -> tuple[int, int] | None:
+    """按原贪心口径（i 升序、j 升序）找第一对可合并碎段；x 相距超过缺口上限的直接剪掉。"""
+    count = len(segments)
+    if count < 2:
+        return None
+    reach = BEAM_MERGE_GAP_DEG * deg + 1.0
+    by_x0 = sorted(range(count), key=lambda index: segments[index].x0)
+    x0_sorted = [segments[index].x0 for index in by_x0]
+    by_x1 = sorted(range(count), key=lambda index: segments[index].x1)
+    x1_sorted = [segments[index].x1 for index in by_x1]
+    for i in range(count):
+        first = segments[i]
+        candidates = set(by_x0[:bisect_right(x0_sorted, first.x1 + reach)])
+        candidates &= set(by_x1[bisect_left(x1_sorted, first.x0 - reach):])
+        for j in sorted(candidates):
+            if j <= i:
+                continue
+            if collinear(first, segments[j], deg, expected_thickness, max_thickness):
+                return i, j
+    return None
+
+
 def merge_similar(
     segments: list[Segment], deg: float, expected_thickness: float, max_thickness: float
 ) -> list[Segment]:
@@ -128,22 +160,13 @@ def merge_similar(
     每列中心高度差 ≤一个期望梁厚、且合起来的像素厚度不超过单层梁厚上限（叠层不许粘成一块）。
     """
     merged = list(segments)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(merged)):
-            for j in range(i + 1, len(merged)):
-                if not collinear(
-                    merged[i], merged[j], deg, expected_thickness, max_thickness
-                ):
-                    continue
-                merged[i] = concat(merged[i], merged[j])
-                merged.pop(j)
-                changed = True
-                break
-            if changed:
-                break
-    return merged
+    while True:
+        pair = _first_mergeable(merged, deg, expected_thickness, max_thickness)
+        if pair is None:
+            return merged
+        i, j = pair
+        merged[i] = concat(merged[i], merged[j])
+        merged.pop(j)
 
 
 def collinear(
@@ -191,21 +214,13 @@ def concat(first: Segment, second: Segment) -> Segment:
 
 def edge_slope_span(segment: Segment) -> float:
     """逐列取上/下沿做最小二乘，返回两条边的斜率差（梁是平行带，符尾是弯钩）。"""
-    if segment.xs.size == 0:
+    order, starts = _column_order(segment.xs)
+    if starts.size < 3:
         return 0.0
-    order = np.argsort(segment.xs, kind="stable")
-    xs = segment.xs[order]
     ys = segment.ys[order]
-    columns = np.unique(xs)
-    if columns.size < 3:
-        return 0.0
-    tops: list[float] = []
-    bottoms: list[float] = []
-    for column in columns:
-        rows = ys[xs == column]
-        tops.append(float(rows.min()))
-        bottoms.append(float(rows.max()))
-    x = columns.astype(np.float64)
-    top_slope = float(np.polyfit(x, np.asarray(tops), 1)[0])
-    bottom_slope = float(np.polyfit(x, np.asarray(bottoms), 1)[0])
+    tops = np.minimum.reduceat(ys, starts).astype(np.float64)
+    bottoms = np.maximum.reduceat(ys, starts).astype(np.float64)
+    x = segment.xs[order][starts].astype(np.float64)
+    top_slope = float(np.polyfit(x, tops, 1)[0])
+    bottom_slope = float(np.polyfit(x, bottoms, 1)[0])
     return abs(top_slope - bottom_slope)
