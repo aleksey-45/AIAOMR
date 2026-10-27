@@ -65,68 +65,76 @@
 AIAOMR/
 ├── pyproject.toml
 ├── src/aiaomr/
-│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排，不含业务逻辑（run.py 编排、stage_*.py 分阶段）
-│   ├── events/                # 事件对象 / NDJSON 输出 / human 渲染（无业务逻辑；model/emitter/render 分模块）
-│   ├── config.py              # 参数加载（defaults + providers/<name> + --config）
+│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排（run.py + stage_*.py + bridges/context/budget/control/helpers/reporter/reread/crops/geometry_cache）
+│   ├── events/                # 事件对象 / NDJSON 输出 / human 渲染（model / emitter / render）
 │   │
-│   ├── kernel/                # 共享内核：纯数据 + 错误码 + 协议定义（无 IO、无逻辑）
+│   ├── kernel/                # 共享内核：纯数据 + 错误码 + 配置（无 IO、无逻辑）
 │   │   ├── ir.py              # IR 数据类（唯一 schema 来源）
-│   │   ├── contracts.py       # MeasureTask / MeasureResult / Crop / Judgement
+│   │   ├── contracts.py       # PageSet / Crop / MeasureTask / MeasureResult / Skeleton
 │   │   ├── errors.py
-│   │   └── config.py
+│   │   └── config.py          # configs/*.toml 三层合并与校验（原目录图里的 src/aiaomr/config.py 已并入这里）
 │   │
 │   ├── providers/             # 【L1 模型接入层】唯一允许发 HTTP 的目录
 │   │   ├── base.py            # VisionProvider Protocol + ProviderCapabilities
 │   │   ├── registry.py        # name -> factory；未注册启动即报错
-│   │   └── deepseek_flash/    # 当前唯一实现（DeepSeek-V4.1-Flash-1017）
+│   │   └── deepseek_flash/    # 当前唯一实现
 │   │       ├── client.py      # 请求构造、重试分类、错误映射、usage 归一化
 │   │       ├── caps.py        # 能力声明（§2.3.2）
-│   │       ├── prompts/       # 覆盖层内 prompt 的差异（只写差异）
 │   │       └── README.md      # 接入说明、已知坑、计费口径（必须维护）
 │   │
-│   ├── measure/               # 【L2 读谱层】模型调用：全局事实 + 逐小节事实
-│   │   ├── crop_plan.py       # 裁切规划（读 caps 取上限）
+│   ├── measure/               # 【L2 读谱层】模型调用：骨架事实 + 可疑小节复核
+│   │   ├── crop_plan.py       # 裁切规划（1.6 MP；`--resume` 用 crops.json 指纹复用已生成裁片）
 │   │   ├── global_facts.py    # 全局事实（拍号/调号/调弦/速度/曲名）的 prompt、请求、严格解析
+│   │   ├── structure.py       # 多小节休止结构读（每页 contact sheet，RD-12）
+│   │   ├── rhythm_review.py   # 节奏复审请求（AD-06..08 实验线，产品主链不调）
 │   │   ├── schema.py          # 小节输出 Pydantic（由 kernel 类型派生）
 │   │   ├── read.py            # 编排：取裁片 → 调 L1 → L2/L3/L4 校验 → MeasureResult[]
-│   │   └── prompts/           # 全局事实与小节读取 prompt（与 provider 无关的公共部分）
+│   │   ├── align.py           # 几何数字块 ↔ 模型音配对（纯函数）
+│   │   ├── convert.py         # 模型输出 → 逐小节事实（弦号换算只在这里做一次）
+│   │   └── prompts/           # 全局事实 / 结构 / 骨架 / 小节读取 prompt（与 provider 无关的公共部分）
 │   │
 │   ├── score/                 # 【L3 读谱框架层】页 → 系统 → 小节 → IR
-│   │   ├── locate/            # 定位：系统/小节网格/裁片/帧对齐
+│   │   ├── geometry_measures.py     # 几何逐小节读数（R-22/RD-14）与可疑清单
+│   │   ├── rhythm_second_opinion.py # 几何节奏读数 + A1 第二意见 + 几何缓存序列化（AD-09）
+│   │   ├── locate/            # 定位：系统/小节网格/裁片坐标
 │   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
 │   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
-│   │   │   ├── staff/         # 五线谱侧：lines.py（5 条等距线）、heads.py（音符头几何候选）
-│   │   │   └── tab/           # TAB 侧：lines.py（4/5/6 线）、bars.py（小节线/反复记号）、digits.py（扫描数字）
-│   │   ├── staff/             # 五线谱音高：pitch.py（线位置→音高）、read.py（逐小节候选）
+│   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers
+│   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
+│   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types）
 │   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
-│   │   ├── schedule.py        # 系统级并行、预算、重试编排
-│   │   ├── verify/            # 不变量 A1–A10（原 fuse）
-│   │   ├── adjudicate/        # 复读与终裁
-│   │   ├── assemble/          # 反复展开、编号链、IR 组装
-│   │   └── prompts/           # 复读 / 终裁 prompt（骨架的 prompt 在 measure/prompts/）
+│   │   ├── verify/            # 不变量 A1–A12 + TAB onset 对账（R-20）
+│   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade，facts/apply 放实现）
+│   │   └── assemble/          # 反复展开、编号链、IR 组装
 │   │
 │   ├── writers/               # 【L4 输出格式层】IR → 字节，只依赖 kernel
 │   │   ├── base.py            # Writer Protocol: write(ir, path) -> Report
-│   │   ├── registry.py        # gp5 / musicxml / ascii_tab 可插拔
+│   │   ├── registry.py        # 可插拔注册
 │   │   ├── gp5/               # PyGuitarPro 写出 + validate + roundtrip
-│   │   ├── musicxml/          # 预留（class 1/5/6 以外的交换格式）
-│   │   └── ascii_tab/         # 人眼复核用（内部）
+│   │   └── audit.py           # alphaTab 审计的外部结果解析
 │   │
-│   └── eval/                  # 非层：评测、语料门、selftest
+│   └── eval/                  # 非层：评测、语料门、selftest（尚未接 CLI，见 §2.10）
 │
-├── tools/audit.mjs            # alphaTab 独立审计（L4 的外部第二意见）
+├── tools/                     # 开发工具：audit.mjs（alphaTab 审计）、dump.mjs、code_health.py、review/、corpus/
 ├── configs/
 │   ├── default.toml           # 与 provider 无关的参数
-│   ├── thresholds.toml        # 验收阈值（§9.2）
+│   ├── thresholds.toml        # 验收阈值（§9.2；尚未接线，见 §2.9 EV-01）
 │   └── providers/
 │       └── deepseek-flash.toml  # provider 专属参数
-├── corpus/                    # 语料与真值（§9.3）
-├── fixtures/                  # 录制的请求/响应（§9.4），可离线回放
-├── scripts/                   # 一次性探针（P0 等），不属产品路径
-├── tests/                     # 单元/契约/端到端 + test_layers.py（LAY-01..08）
+├── assets/glyphs/             # TAB 字形 SVG 模板资产（R-14）
+├── corpus/                    # 语料真值 .gp5（§9.3）
+├── legacy/                    # 已废弃几何读谱层的归档（只作历史参考，不参与构建/测试）
+├── scripts/                   # 一次性探针（P0/标定），不属产品路径
+├── tests/                     # 单元/契约/端到端 + test_layers.py（LAY-01..08）+ fixtures/
 ├── out/                       # 运行产物（不入库）
 └── docs/
+
+**P2 预留、当前未实现**（原目录图把它们画成了已存在；实现前不要按图找）：
+`score/schedule.py`（系统级并行/预算/重试编排）、`score/adjudicate/`（复读与终裁）、
+`score/prompts/`（复读/终裁 prompt）、`writers/musicxml/`、`writers/ascii_tab/`、
+`providers/deepseek_flash/prompts/`（覆盖层 prompt 差异）、顶层 `fixtures/`（录制响应，实际在
+`out/<song>/calls/`）。新增目录仍必须登记到这里（§1.6）。
 ```
 
 ### 1.6 目录说明（每个目录的职责边界）

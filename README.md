@@ -2,10 +2,10 @@
 
 把电脑导出的贝斯谱图片认成 Guitar Pro 5（`.gp5`）文件。命令行工具，Python 3.10+，不用 GPU；识别要联网调用视觉模型，按量付费。
 
-> **当前状态（2026-10-18，代码基线 `ab01d32`）：P1 验收未通过，真实曲谱还没有产出过 `.gp5`。**
-> P1 用 4 首第 3 类真谱验收，**0/4 通过**：四首全部停在写出闸门 `E_BUILD_VALIDATE`（小节时值合计对不上拍号），退出码 2。之后 P2 任务 1 调整了闸门边界，但用 P1 录制的模型响应在 HEAD 上离线重放（不联网、不花钱），打上花火仍停在写出闸门（`小节 18 拍 4: 既没有音符也没有标休止`）。
-> 已经能跑通的是：定位、骨架、读小节、验算、GP5 写出与往返核对、成本口径，以及"该停下来时干净地停下"。复读与终裁、A6–A12、语料门尚未实现；P2 正在进行。几何五线谱层已重新引入两块证据（音高 `docs/staff-pitch.md`、小节内节奏 `docs/staff-rhythm.md`），均未接线。
-> 证据：[`docs/p1-report.md`](docs/p1-report.md)、[`docs/p0-results.md`](docs/p0-results.md)。
+> **当前状态（2026-10-27，代码基线 `a466460`）：几何主判据已接线，NIGHT DANCER 已跑通到写出 `.gp5`（往返核对 OK）。**
+> 2026-10-26 起 `read` 阶段改成**几何读谱为主链**（RD-14/AD-10）：逐拍节奏（R-15..R-19、R-21 连音线）+ TAB 机器读数（R-14 字形模板）产出逐小节读数，模型只复核可疑小节。2026-10-18 的 P1 结论"0/4 通过、全部停在写出闸门"是旧模型逐小节读路线下的历史结果，不再代表当前能力（历史见 [`docs/p1-report.md`](docs/p1-report.md)）。
+> NIGHT DANCER 全曲（102 小节）实测：小节时值自洽 **102/102**、逐音弦+品 **352/352 = 100%**、报警 32（非阻断）；六兆年（162 小节）：逐拍 142/162、音符小节 154/162、逐音弦品 803/816、报警 245。TAB 机器读、盲读复读、几何读数缓存、预算闸均已接线；非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门仍未实现。
+> 证据：[`docs/current-state.md`](docs/current-state.md)（当前口径）、[`docs/p1-report.md`](docs/p1-report.md)（历史 P1）、[`docs/p0-results.md`](docs/p0-results.md)。
 
 ## 它要解决什么问题
 
@@ -26,9 +26,9 @@
 - **几何定坐标**：纯 OpenCV/numpy 找系统、小节网格、TAB 弦线、谱线间距。定位层只输出坐标与几何量，不下任何音乐结论。
 - **VLM 定符号**：把一个系统（≤8 小节）裁成 1.6 百万像素的横条送给视觉模型，只读这一条里的弦号、品数、时值。**不把整页图发模型。**
 - **TAB 定音**：音高 = 调弦 + 品数，由程序算；模型给的音高只用于比对，不进权威字段。
-- **记谱定时**：曾尝试用几何判据读符头、符干、横梁、附点与休止，真页面只做到 2/7 小节逐拍正确，**该层已整体废弃**（代码在 [`legacy/geometry/`](legacy/geometry/)，说明见 [`legacy/README.md`](legacy/README.md)）。现在由模型读时值，几何只保留定位（系统/小节/裁片坐标）。
-- **程序验算**：不变量逐小节检查（当前 A1–A5），只报警、不阻断、不补写。
-- **模型终裁**：报警项盲读复读，两次独立读数一致才采纳，不一致送终裁（尚未实现）。
+- **记谱定时**：曾整体废弃旧几何读时值层（2026-10-19，旧版真页面只做到 2/7；代码在 [`legacy/geometry/`](legacy/geometry/)，说明见 [`legacy/README.md`](legacy/README.md)）。2026-10-23 起重写为窄版符号证据（符干/横梁/符尾/附点/休止，R-15..R-19），2026-10-26 起作为**逐拍时值的主判据**（RD-14）：几何节奏 + TAB 机器读产出读数，模型只复核可疑小节。
+- **程序验算**：不变量逐小节检查（A1–A5、A4b、A8/A8b 与 R-20 对账），只报警、不阻断、不补写。
+- **模型终裁**：报警项盲读复读，两次独立读数一致才采纳，不一致送终裁（TAB 子集复读已接；完整终裁尚未实现）。
 
 ## 流水线
 
@@ -73,7 +73,7 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
-# 2026-10-18：143 passed, 2 skipped（跳过的是 alphaTab 审计，需要 Node + alphaTab）
+# 全量 923 个用例；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
 ```
 
 非 Windows 把 `.venv/Scripts/python.exe` 换成 `.venv/bin/python`。不想安装也可以临时用源码跑：`PYTHONPATH=src .venv/Scripts/python.exe -m aiaomr --help`。
@@ -82,7 +82,7 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 
 ```bash
 .venv/Scripts/python.exe -m aiaomr run --input "打上花火/" --class 3 --song 打上花火
-# 成功时（当前真实曲谱还到不了这一步）：out/打上花火/打上花火.gp5
+# 成功时：out/<song>/<song>.gp5（NIGHT DANCER 已跑通；打上花火走 model 模式也能写出）
 # 失败时：产物保留在 out/打上花火/，退出码非 0，可 --resume
 ```
 
@@ -100,7 +100,7 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 | `--resume` | 复用已有中间产物；已付过钱的调用不重复付 |
 | `--force` | 强制重跑 `skeleton` 与 `read` |
 
-### 现在跑一次会看到什么
+### 历史：P1 失败时看到什么
 
 2026-10-18 的 P1 验收中，四首歌都在写出阶段停下，退出码 2。下面这段是同期一次真实运行留下的**阻断事件**（取自 `out/p1/ab/events.ndjson`；`out/` 是运行产物，不入库。字段有删减）：
 
@@ -109,7 +109,7 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 {"v":1,"seq":29,"stage":"run","event":"run.finished","data":{"status":"blocked","stage":"write","exitCode":2,"code":"E_BUILD_VALIDATE"}}
 ```
 
-在代码基线 `ab01d32` 上把 P1 录制的模型响应离线重放（`--provider stub`，不联网、不花钱），打上花火仍在同一道闸门停下，报警 322 条。所以这一节暂时没有"成功输出"可以展示 —— 等 P2 跑通再换。
+在代码基线 `ab01d32` 上把 P1 录制的模型响应离线重放（`--provider stub`，不联网、不花钱），打上花火仍在同一道闸门停下，报警 322 条。所以这一节暂时没有"成功输出"可以展示 —— 当前 NIGHT DANCER 已能写出 `.gp5` 且往返核对 OK，成功事件与产物见 [`docs/current-state.md`](docs/current-state.md)。
 
 ## 命令行契约
 
@@ -160,8 +160,8 @@ providers (L1) → measure (L2) → score (L3) → writers (L4)
 
 ```
 src/aiaomr/
-├── cli.py                    唯一入口：参数解析、9 阶段编排、阻断与退出码
-├── events.py                 事件对象、NDJSON 写出、human 渲染；无业务判断
+├── cli/                      唯一入口：参数解析、8 阶段编排、阻断与退出码（run.py + stage_*.py）
+├── events/                   事件对象 / NDJSON 写出 / human 渲染；无业务判断（model/emitter/render）
 ├── kernel/                   四层共用的纯数据，只依赖标准库与 pydantic
 │   ├── ir.py                 IR v3.0，唯一 schema 来源
 │   ├── contracts.py          PageSet / Crop / MeasureTask / MeasureResult / Skeleton
@@ -174,15 +174,19 @@ src/aiaomr/
 ├── measure/                  L2 裁片规划、模型调用（全局事实 + 小节）、严格校验
 │   ├── crop_plan.py          系统 → 1..k 张裁片（统一 1.6 MP，拆分带谱号条）
 │   ├── global_facts.py       拍号/调号/调弦/速度/曲名的 prompt、请求、严格解析
-│   ├── read.py               一次模型调用 → MeasureResult[]；弦号换算在这里
+│   ├── structure.py          多小节休止计数 contact sheet（RD-12）
+│   ├── read.py               一次模型调用 → MeasureResult[]；模型路径的弦号换算在 convert.py
 │   ├── schema.py             G2 严格 json.loads + G3 pydantic 校验
 │   └── prompts/              全局事实与读小节的稳定前缀提示词
-├── score/                    L3 定位、骨架策略、验算、装配
-│   ├── locate/               页 → 系统 → 小节网格；staff/ 五线组、tab/ TAB 组/小节线/数字、system.py 配对
+├── score/                    L3 定位、几何主判据、骨架策略、验算、装配
+│   ├── locate/               页 → 系统 → 小节网格；staff/ 五线组与符号证据、tab/ TAB 组/小节线/数字/斜线、system.py 配对
+│   ├── staff/                逐拍节奏证据（R-15..R-21，RD-14 主判据的时值来源）与小节归属
+│   ├── geometry_measures.py  几何主判据：逐拍节奏 + TAB 机器读 → MeasureRead（RD-14）
+│   ├── rhythm_second_opinion.py  A1 节奏第二意见（AD-09）
 │   ├── skeleton/             分级、兜底、变化事件（模型访问在 L2，不 import providers）
-│   ├── verify/               不变量 A1–A5，只报警不阻断
-│   ├── assemble/             多小节休止展开、印刷号优先、IR 组装
-│   └── prompts/              复读/终裁提示词（骨架提示词已移到 measure/prompts/）
+│   ├── verify/               不变量 A1–A5、A4b、A8/A8b、R-20，只报警不阻断
+│   ├── tab/                  TAB 字形事实与机器值覆盖（R-14）
+│   └── assemble/             多小节休止展开、印刷号优先、IR 组装
 ├── writers/                  L4 只吃 IR 写出
 │   ├── base.py               Writer 协议与 Report
 │   └── gp5/writer.py         validate → build → 原子写 → 往返核对；弦号换算在这里
@@ -194,7 +198,7 @@ src/aiaomr/
 | 路径 | 职责 |
 |---|---|
 | `configs/` | `default.toml`（与 provider 无关的参数）、`providers/<name>.toml`（provider 专属）、`thresholds.toml`（验收阈值） |
-| `tests/` | 326 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
+| `tests/` | 923 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
 | `tools/` | `audit.mjs`（alphaTab 审计）、`dump.mjs`（真值导出与评测）、`truth_to_gp5.py`（真值 → gp5 副本） |
 | `scripts/` | `p0_probe.py`：P0 一次性探针，不属于产品路径 |
 | `docs/` | 规范、方案、实施计划、P0/P1 报告 |
@@ -233,13 +237,13 @@ src/aiaomr/
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | P0 | 花两分钱实测，标定裁片、清晰度、单次读几个小节 | 已完成 |
-| P1 | class 3 端到端：4 首真谱 → `.gp5` | **未通过 0/4**：全部停在写出闸门 |
-| P2 | 几何节奏、连音、多小节休止、复读终裁、A6–A12、并发、缓存、语料门 | 进行中：任务 1 完成；任务 2（几何符头）原型阶段，真页面对照 0/7 |
-| staff | 几何读五线谱层（`score/staff/`）：音高 + 小节内节奏证据 | **已重新引入（只做证据，不接线）**：音高 NIGHT DANCER p1 **51/51 音 / 15/15 盒 / 0 abstain**（R-12/R-13）；小节内节奏（符干/横梁/符尾/附点/休止 + 逐拍时值）p1 系统 1-5 **逐拍 73/73 全对、13/13 单小节盒 complete**（R-15..R-19、SP-09..SP-13）。均未写 IR、不进报警、不改 CLI。见 `docs/staff-pitch.md`、`docs/staff-rhythm.md` |
+| P1 | class 3 端到端：4 首真谱 → `.gp5` | 历史：0/4（旧模型逐小节读路线）；几何主判据落地后 NIGHT DANCER 已跑通，打上花火走 model 模式可写出（`docs/current-state.md`） |
+| P2 | 几何节奏、连音、多小节休止、复读终裁、A6–A12、并发、缓存、语料门 | 大部分已落地：几何主判据（RD-14/AD-10）、连音线（R-21）、TAB 机器读/盲读复读、几何读数缓存、预算闸；剩余非 TAB 复读/终裁、A6/A7/A9–A12、eval 语料门 |
+| staff | 几何读五线谱层（`score/locate/staff/` + `score/staff/`）：音高 + 小节内节奏证据 | 节奏证据**已接线**（AD-09 第二意见 + RD-14 逐拍时值来源 + R-21 连音线）：p1 系统 1-5 逐拍 73/73、ND 全曲时值自洽 102/102；音高证据已实测（ND p1 51/51 音 / 15/15 盒 / 0 abstain，R-12/R-13）但**仍未接线**。见 `docs/staff-pitch.md`、`docs/staff-rhythm.md` |
 | P3–P5 | class 5 视频截图、class 6 演奏视频长条、class 1 手机照片 | 未开始 |
 | P6 | GUI 薄壳：只消费事件流，不重写业务 | 未开始 |
 
-验收阈值：弦号 + 品数一致率 ≥ 0.90，小节时值自洽率 ≥ 0.95，报警解决率 1.00，alphaTab 审计 0/0。P1 没写出 `.gp5`，这些分数**一次都还没量过**。
+验收阈值：弦号 + 品数一致率 ≥ 0.90，小节时值自洽率 ≥ 0.95，报警解决率 1.00，alphaTab 审计 0/0。NIGHT DANCER 几何主判据实测：弦+品 **352/352**、小节时值自洽 **102/102**；`eval` 语料门尚未接 CLI，报警解决率与审计分数线还没有正式跑。
 
 ## 约束与不做的事
 

@@ -130,10 +130,10 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 
 核心分工（多轮讨论后定的）：
 
-- **几何**：保留定位（系统、小节网格、TAB 带、裁片坐标），外加两块**未接线的窄版证据**——五线谱音高（R-12/R-13）
-  与五线谱小节内节奏（R-15..R-19）；旧的符号识别层已废弃，见 `legacy/`；
+- **几何**：定位（系统、小节网格、TAB 带、裁片坐标）+ 逐拍节奏证据（R-15..R-21，RD-14 主判据的时值来源）
+  + 五线谱音高证据（R-12/R-13，已实测、**仍未接线**）；旧的符号识别层已废弃，见 `legacy/`；
 - **骨架层**：谱号/调号/拍号/调弦/速度/曲名这些全局事实，**先读好**，绝不进读小节的窗口；
-- **模型**：读小节的弦号、品位、时值（当前 P1 路径），未来做争议小节的复读与终裁；
+- **模型**：读全局事实与**可疑小节复核**；TAB 弦号/品数由几何定（R-14/RD-13），逐拍时值主来源是几何节奏（RD-14）；
 - **程序**：音高由调弦+品数算，不变量验算，报警不阻断。
 
 ## 2. 现在能跑什么、不能跑什么
@@ -142,12 +142,13 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 |---|---|---|
 | 图片登记、定位（系统/小节网格） | 能 | `locate` 阶段；打上花火 4 页 15 个系统 79 小节 |
 | 骨架读取（拍号/调号/调弦/速度/曲名） | 能（模型） | `skeleton` 阶段；打上花火调号读成 B major |
-| 读小节（模型，含弦号/品位/时值） | 能 | P1 四首跑通，代价约 ¥0.08–0.13/首 |
-| 验算（A1–A5、A4b） | 能 | `verify` 阶段，报警不阻断 |
-| 装配 + 写 `.gp5` + 往返核对 | 能（结构上） | P1 四首都能写出文件，但都因小节和报警被阻断 |
-| 读五线谱**音高**（几何，R-12/R-13） | 能（只验过 1 页） | NIGHT DANCER p1：51/51 音、15/15 盒、0 误检、0 abstain；临时记号已识别。未接线、不进 IR | `docs/staff-pitch.md` |
-| 读五线谱**时值/节奏**（几何，R-15..R-19 / SP-09..SP-13） | 只验过 p1 系统 1-5；**全曲覆盖不足** | 标定段：逐拍 73/73 全对、13/13 盒 complete、abstain 0；分部件 51/51 × 4 + 22/22。**全曲实测（2026-10-26 重测，当前代码 + 当前 `locate` 产出的 pageset）**：76 个可比显示小节里 **50 个（65.8%）** 同时满足 status=ok、拍和相符、音数=真值音数；分页 p1 16/18、p2 18/24、p3 13/23、p4 3/11。之前记的 30/76（39.5%）是 2026-10-24 拿**过期 pageset**（headerX1=336）测的，已作废；30→48 的差主要来自 `find_header_x1` 修复（+15 节，全在系统首盒），48→50 来自 2026-10-26 删掉 R-16 厚度分层后的 bar40/41/42 修复（+3，m58 回退 −1）。**仍不能替代 AI 基准读**；且未接线（不写 IR）。 | `docs/staff-rhythm.md`、`out/review/staff-coverage-diagnosis.md`、`out/tmp/staff_rhythm_coverage_after_delete.json` |
-| 复读、终裁、A6–A12、缓存/预算并发、语料门 | **未做** | 见 P2 计划 |
+| 读小节（几何主判据；模型只复核可疑小节） | 能 | NIGHT DANCER 全曲：逐音弦+品 352/352、时值自洽 102/102；ND 上可疑 0、读小节模型调用 0 次；打上花火走 model 模式 78 小节 |
+| 验算（A1–A5、A4b、A8/A8b、R-20 对账） | 能 | `verify` 阶段，报警不阻断 |
+| 装配 + 写 `.gp5` + 往返核对 | 能 | NIGHT DANCER 写出 `.gp5`（6760 B）且 roundtrip OK；打上花火 model 模式 78 小节也写出且 roundtrip OK（与 corpus 真值编配不同，不计分） |
+| 读五线谱**音高**（几何，R-12/R-13） | 能（只验过 1 页） | NIGHT DANCER p1：51/51 音、15/15 盒、0 误检、0 abstain；临时记号已识别。**仍未接线**：不写 IR、不进报警（src 无调用方，测试与 `tools/review/` 消费） | `docs/staff-pitch.md` |
+| 读五线谱**时值/节奏**（几何，R-15..R-19 / SP-09..SP-13） | p1 门全对；独立对账口径全曲 50/76 | 标定段：逐拍 73/73 全对、13/13 盒 complete、abstain 0；分部件 51/51 × 4 + 22/22。**全曲实测（2026-10-26 重测，当前代码 + 当前 `locate` 产出的 pageset）**：76 个可比显示小节里 **50 个（65.8%）** 同时满足 status=ok、拍和相符、音数=真值音数；分页 p1 16/18、p2 18/24、p3 13/23、p4 3/11。之前记的 30/76（39.5%）是 2026-10-24 拿**过期 pageset**（headerX1=336）测的，已作废；30→48 的差主要来自 `find_header_x1` 修复（+15 节，全在系统首盒），48→50 来自 2026-10-26 删掉 R-16 厚度分层后的 bar40/41/42 修复（+3，m58 回退 −1）。**已接线**（AD-09 第二意见 / RD-14 逐拍时值主来源）；接线后的整链指标（ND 时值自洽 102/102）见 §2 读小节行。 | `docs/staff-rhythm.md`、`out/review/staff-coverage-diagnosis.md`、`out/tmp/staff_rhythm_coverage_after_delete.json` |
+| TAB 子集盲读复读、几何读数缓存、预算闸 | 能 | `reread.*`/`read.duplicates` 事件（AD-01 子集）；`rhythm-geometry.json` 缓存（按输入 SHA + 版面指纹）；`E_BUDGET_EXCEEDED` 预算闸 |
+| 非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门 | **未做** | 见 P2 计划 |
 
 ## 3. 端到端流程与产物
 
@@ -170,31 +171,36 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 ## 4. 代码结构
 
 依赖四层：`kernel`（纯数据）← `providers`(L1) ← `measure`(L2) ← `score`(L3) ← `writers`(L4)，`eval`/`cli` 在最上面；
-由 `tests/test_layers.py` 用 AST 扫描强制（LAY-01..08；LAY-09 随 `score/staff/` 一并移除）。
+由 `tests/test_layers.py` 用 AST 扫描强制（LAY-01..06 + HTTP 收口；规范 §2.0 的 LAY-07（厂商字面量）与 LAY-08（机械检查）尚未在测试里落地）。
 
-| 包 | 行数 | 职责 |
+| 包/模块 | 行数（约） | 职责 |
 |---|---|---|
 | `kernel/` | 814 | IR、契约、错误码、配置 |
 | `providers/` | 424 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 1352 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止计数（单独 contact sheet）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排 |
-| `score/locate/` | 6021 | 纯 CV，按带拆开：`staff/` 五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止字形（R-12..R-19）、`tab/` TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处。长文件一律「facade 保留旧名字 + 实现拆同目录模块」，§5.2 的 `模块.py::常量名` 引用仍成立 |
-| `score/staff/` | 914 | 五线谱音高 + 节奏证据（R-12/R-13、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装；不写 IR、不发报警、不改 CLI |
+| `measure/` | 1408 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止 contact sheet（`structure.py`）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排，`rhythm_review.py` 节奏复审（实验，AD-06..08） |
+| `score/locate/` | 6395 | 纯 CV，按带拆开：`staff/`（25 文件）五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止/连音线字形（R-12..R-21）、`tab/`（9 文件）TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处。长文件一律「facade 保留旧名字 + 实现拆同目录模块」，§5.2 的 `模块.py::常量名` 引用仍成立 |
+| `score/staff/` | 915 | 五线谱音高 + 逐拍节奏证据（R-12/R-13、R-15..R-21、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装。节奏证据已接线（AD-09/RD-14/R-21），音高证据仍未接线 |
+| `score/geometry_measures.py` | 368 | 几何主判据：逐拍节奏 + TAB 机器读 → `MeasureRead`（RD-14/RD-15） |
+| `score/rhythm_second_opinion.py` | 227 | A1 节奏第二意见与几何读数缓存编排（AD-09） |
 | `score/skeleton/` | 219 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
-| `score/verify/` | 775 | 不变量 A1–A5、A4b + TAB onset 对账（R-20） |
+| `score/verify/` | 775 | 不变量 A1–A5、A4b、A8/A8b + TAB onset 对账（R-20）；`digit_check.py` 放字形对账 |
 | `score/assemble/` | 103 | 多小节休止展开、小节号链、IR 组装 |
-| `score/tab/` | 600 | TAB 字形事实与机器值覆盖（`read.py` 是 facade，`facts.py`/`apply.py` 放实现） |
-| `writers/` | 424 | GP5 validate/build/往返核对、alphaTab 审计 |
-| `eval/` | 208 | 打分器与真值校验 |
-| `cli/` + `events/` + `__main__.py` | 1663 | 编排（`run.py` + `stage_*.py` 分阶段）、事件流（`model`/`emitter`/`render` 分模块）、人读渲染 |
+| `score/tab/` | 631 | TAB 字形事实与机器值覆盖（`read.py` 是 facade，`facts.py`/`apply.py` 放实现） |
+| `writers/` | 440 | GP5 validate/build/往返核对、alphaTab 审计 |
+| `eval/` | 208 | 打分器与真值校验（尚未接 CLI） |
+| `cli/` + `events/` + `__main__.py` | 1945 | 编排（`run.py` + `stage_*.py` 分阶段，`bridges`/`reread`/`geometry_cache`/`budget` 辅助）、事件流（`model`/`emitter`/`render` 分模块）、人读渲染 |
+
+行数是 2026-10-27 工作树的物理行（含空行，与 `tools/code_health.py` 同口径；并行改动中会小幅浮动）。
 
 代码预算（源文件 ≤400 行、单函数 ≤100 行、注释+docstring ≤非空行 25%、源码不许跨模块
 import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.py` 机械强制；
 规格 §5.2 的 `模块.py::名字` 引用由 `tests/test_spec_refs.py` 强制。
 
-读五线谱**时值/节奏**层（原 `src/aiaomr/score/staff/`，13 个文件约 1776 行）已移入 `legacy/geometry/`；
-它的文件清单与职责见 `legacy/geometry/spec-staff.md` §12。那套判据**没有**复活：现在源码树里的 `score/staff/`
-是 2026-10-23 重新引入的两块**窄版证据**——音高（R-12/R-13、SP-01..SP-08）与新的小节内节奏
-（R-15..R-19、SP-09..SP-13，按真图门重写）；两块都不写 IR、不发报警、不改 CLI。
+旧的几何读谱层（原 `src/aiaomr/score/staff/`，13 个文件约 1776 行）已移入 `legacy/geometry/`，
+其文件清单与职责见 `legacy/geometry/spec-staff.md` §12。那套判据**没有**复活：现在源码树里的
+`score/locate/staff/` + `score/staff/` 是 2026-10-23 起重写的**窄版符号证据**（R-12..R-21、SP-01..SP-13）：
+节奏证据已接线（AD-09 第二意见、RD-14 逐拍时值主来源、R-21 连音线）；音高证据仍只作独立对账
+（不写 IR、不进报警；src 无调用方，测试与 `tools/review/` 消费）。
 
 ## 5. 规范与文档地图
 
@@ -204,13 +210,13 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 | `docs/spec-v3.md` | **规范，唯一权威**：接口、错误码、参数表、事件、失败语义 | 与代码同步；staff 章节（R-12..R-19、SP-01..SP-13）已恢复并登记 |
 | `legacy/geometry/spec-staff.md`（429 行） | **已废弃**的读五线谱配套规范，随代码一起存档 | 只作历史参考 |
 | `docs/plan-v3.md`（557 行） | 方案与取舍（为什么这么设计、放弃了什么） | 有效 |
-| `docs/superpowers/plans/` | 四个计划：控制台版（P0+P1，任务 0–15）、P2（11 任务）、读谱小计划（6 任务）、五线谱小节内节奏（任务 0–8，已执行） | 勾选框状态过期，进度看 git log |
-| `docs/staff-pitch.md` | 五线谱音高层实测（R-12/R-13、SP-01..SP-08） | 已实测，未接线 |
-| `docs/staff-rhythm.md` | 五线谱小节内节奏层实测（R-15..R-19、SP-09..SP-13） | 已实测，未接线 |
+| `docs/superpowers/plans/` | 五个计划：控制台版（P0+P1，任务 0–15）、P2（11 任务）、读谱小计划（可疑节奏盲复审，6 任务）、五线谱小节内节奏（任务 0–8，已执行）、几何节奏小计划（2026-10-19 已废弃，仅历史） | 勾选框状态过期，进度看 git log |
+| `docs/staff-pitch.md` | 五线谱音高层实测（R-12/R-13、SP-01..SP-08） | 已实测；音高仍未接线 |
+| `docs/staff-rhythm.md` | 五线谱小节内节奏层实测（R-15..R-19、SP-09..SP-13） | 已实测；节奏证据已按 AD-09/RD-14 接线 |
 | `docs/p0-results.md` | P0 实测：1.6 MP、thinking 关、单系统整图 | 已冻结 |
 | `docs/p1-report.md` | P1 验收：0/4 通过、卡在哪、成本 | 已冻结 |
 | `docs/plan-measure-score.md` | **设计稿**：小节打分 → 直接通过/AI 复审/判错 三档 | 未实现 |
-| `README.md` | 给使用者的入口文档 | 已按废弃决定更新 |
+| `README.md` | 给使用者的入口文档 | 已按 2026-10-27 当前状态更新 |
 
 ## 6. 关键设计决策（审核重点）
 
@@ -243,7 +249,8 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 ## 8. 测试现状
 
-- `pytest -q`：**613 通过、4 跳过、1 xfailed**（2026-10-23 节奏层 + review 修复后；跳过的是需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核）。
+- 全量 **923 个用例**（口径：Lead 2026-10-27 全量基线；`out/` 可写时 918 passed / 4 skipped / 1 xfailed）。
+  `out/` 不可写时相关用例会 skip 或失败（跳过的是需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核），以可写环境为准。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**、
   **五线谱小节内节奏（符干/横梁/符尾/附点/休止 + 逐拍时值 + 里程碑 A/B 真图门）**。
@@ -276,7 +283,8 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 - 结论：现在不能保证"所有小节几弦几品全对"。下一步应把弦号从"模型猜"改成"程序定"：
   让模型报每个品数数字的纵向位置，程序按 TAB 弦线坐标把位置映射成弦号（这属于定位层的
   最小几何，不是被废弃的符号识别）。2026-10-19 已把这条几何实现成
-  `score/locate/tab/digits.py` 的扫描法（不抹弦线、只用线的位置定弦），但还没接线。
+  `score/locate/tab/digits.py` 的扫描法（不抹弦线、只用线的位置定弦）；2026-10 已接线（RD-13：
+  CLI 把逐小节数字块的线位置挂进 hints，弦号由几何定）。
 - 回归测试：`tests/corpus/test_night_dancer_tab.py`（品数门 90%，弦+品目标 100% 记为 xfail）
   与 `tests/tools/test_compare_tab.py`（对齐算法单测）。
 
@@ -291,7 +299,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 - 真图字形分类混淆表（18 个真图样本，来源 NIGHT DANCER / Клетка / 六兆年）：
   flat 8/8、sharp 5/5、natural 2/2、other（滑音斜线/印刷数字/认不出的块）3/3 判 `unknown`，零错分。
 - 缺口（与主路径的差距）：只验 1 页；加线穿过临时记号、同小节延续、连音弧/附点等负样本、双重升降号、
-  手机照片均未验；单系统 `read_system` 约 2.3–2.5 s（模板扫描），未加速；**未接线**（SP-07）。
+  手机照片均未验；单系统 `read_system` 约 2.3–2.5 s（模板扫描），未加速；**仍未接线**（SP-07：src 无调用方，测试与 `tools/review/` 消费）。
 - 复现：`pytest tests/corpus/test_staff_pitch.py -v`（带 `AIAOMR_STAFF_TRUTH`）与
   `tools/review/check_staff_pitch.py --json --baseline ...`；报告见 [`staff-pitch.md`](staff-pitch.md)。
 
@@ -338,23 +346,25 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 1. **旧的几何读谱层（时值/节奏）已废弃**（2026-10-19 执行）：一层 40 个参数、一批绝对像素偏移、补丁式过滤，
    真页面只做到 2/7；代码与规范已移入 `legacy/geometry/`，CLI/契约/参数表已摘除。
-   替代路线回到“模型读时值、程序验算、几何只定位”。
-   **2026-10-23 的更新**：`score/staff/` 重新引入了两块**窄版证据**——音高（51/51 单页验证）与
-   **全新的**小节内节奏层（R-15..R-19/SP-09..SP-13，p1 系统 1-5 逐拍 73/73 全对、13/13 盒 complete）。
-   两者都**未接线**（不写 IR、不报警、不改 CLI），不是“旧层复活”；时值主路径仍走模型，几何节奏只作独立对账证据。
-2. **时值主路径回到模型之后，精度上限由模型决定**：P1 的 A1 报警（时值和）仍然存在，
-   复读/终裁与 A6–A12 尚未实现；这是 P2 的主要缺口。
-3. **无真页面 golden 门**：现状无法自动防止回归。
-4. **定位层遗留**：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog）。
+   **2026-10-23 起重写为窄版符号证据**：音高（R-12/R-13，51/51 单页验证）与全新的小节内节奏层
+   （R-15..R-21、SP-09..SP-13）。**2026-10-26/27 接线状态**：节奏证据已是逐拍时值主来源（RD-14）并在 verify
+   作 A1 第二意见（AD-09），连音线 R-21 已接；音高证据**仍未接线**（不写 IR、不进报警）。判据与接口都是重写的，
+   不是“旧层复活”。
+2. **精度上限由几何 CV + 模型复核共同决定**：几何主判据（RD-14）落地后 ND 时值自洽 102/102，
+   但低分辨率输入仍大量弃权（打上花火 41/78 可疑 → mode=model）；非 TAB 报警的复读/终裁与
+   A6/A7/A9–A12 尚未实现，这是 P2 的主要缺口。
+3. **无端到端真页面 golden 门**：几何两块证据有真图语料门，但模型读数/写出的端到端仍无法自动防回归。
+4. **定位层遗留**：page1 第 4 系统漏检、跨页重叠（backlog）；“播放光标竖线被当小节线”已由 a466460
+   （只认无彩墨迹 + 版面指纹）修复（打上花火 m26 恢复）。
 
 **P1（流程层的遗留）**
 
-5. 定位层三处：播放光标竖线被当小节线、page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）。
+5. 定位层剩余：page1 第 4 系统漏检、跨页重叠（backlog 任务已登记）；彩色播放器进度条误当小节线已修（a466460）。
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数已改由**骨架阶段**单独读取（RD-12，`measure/structure.py::read_structure`，每页一张 contact sheet），写回 `Skeleton.multiRest`；读小节时直接跳过这些显示小节。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
-8. `tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）**已接线**：CLI 的 `_attach_digit_geometry` 把每小节数字块的线位置挂进 hints，弦号由几何定（RD-13）。**`tab/slides.py`（滑入/滑出斜线）仍未接线**，尚无调用方。
+8. `tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）**已接线**：CLI 的 `_attach_digit_geometry` 把每小节数字块的线位置挂进 hints，弦号由几何定（RD-13）。`tab/slides.py`（滑入/滑出斜线）**已接线**（RD-15：`score/geometry_measures.py` 调 `detect_slides`，写进 `Note.techniques` → GP5 note effect）。
 9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。
-10. P2 计划剩余：复读/终裁、A6–A12、并发与预算、prompt 版本化缓存、语料门、prompt 注册表。
+10. P2 计划剩余：非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门、prompt 版本化缓存与 prompt 注册表（并发、预算闸、几何读数缓存已落地）。
 
 **P2（文档与一致性）**
 
@@ -387,7 +397,8 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 
 ## 14. 需要你决定的三个点
 
-1. ~~几何是否继续全符号主读~~ **已决定：不做**，几何只保留定位层；剩余决策是模型侧怎么补（复读/终裁）以及要不要用 TAB 数字做独立对账。
+1. ~~几何是否继续全符号主读~~ **已决定：不做全符号识别**；现在走“定位 + TAB 机器读 + 逐拍节奏证据”的几何主判据
+   （RD-14/AD-10，2026-10-26 落地），模型只复核可疑小节。剩余决策：音高证据要不要接 A2 对账，以及模型侧复读/终裁。
 2. **真页面门的范围**：只要求打上花火第一页，还是四首各取一页？后者需要先修定位层的三处遗留。
 3. **下一步优先级**：先补定位层三处遗留（影响裁片质量），还是先做 P2 的复读/终裁（影响读数质量）？
 
