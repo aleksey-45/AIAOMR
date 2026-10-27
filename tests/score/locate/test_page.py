@@ -157,3 +157,50 @@ def test_locate_page_falls_back_to_old_strip_formula(
 def test_header_constants_are_locked(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(headers, name) == value
+
+
+def test_detection_gray_ignores_colored_overlays() -> None:
+    """视频进度条/高亮底色是有彩度的覆盖物，不能当墨迹；黑色谱线保留。"""
+    from PIL import Image
+
+    from aiaomr.score.locate.page import detection_gray
+
+    image = Image.new("RGB", (60, 40), (255, 255, 255))
+    pixels = image.load()
+    for x in range(60):
+        pixels[x, 20] = (0, 0, 0)          # 黑谱线
+    for y in range(40):
+        pixels[10, y] = (146, 184, 196)    # 蓝色进度条（彩度 50）
+    for x in range(30, 50):
+        for y in range(0, 15):
+            pixels[x, y] = (238, 238, 190)  # 黄色高亮底色（彩度 48）
+
+    gray = detection_gray(image)
+
+    assert gray[20, 0] < 60          # 黑线仍是墨
+    assert gray[5, 10] == 255        # 蓝线不是墨
+    assert gray[5, 35] == 255        # 高亮底色不是墨
+
+
+def test_locate_page_ignores_colored_vertical_line_in_tab_band(tmp_path) -> None:
+    """穿过 TAB 带的彩色竖线（播放器进度条）不能把小节切错。"""
+    from PIL import Image
+
+    from aiaomr.kernel.contracts import System
+    from aiaomr.score.locate.page import locate_page
+    from tests.fixtures.pages import one_system_page, system_of
+
+    arr, bands = one_system_page(bars=(60, 500, 940, 1380))
+    system = system_of(bands, tab_spacing=18)
+    rgb = np.stack([arr, arr, arr], axis=2).copy()
+    for y in range(int(bands[1]), int(bands[3])):
+        rgb[y, 300] = (146, 184, 196)  # 彩色竖线，不是黑墨
+    path = tmp_path / "colored_cursor.png"
+    Image.fromarray(rgb).save(path)
+
+    page, _image = locate_page(str(path))
+
+    assert len(page.systems) == 1
+    boxes = page.systems[0].measures
+    assert len(boxes) == 3
+    assert [round(box.x0) for box in boxes] == [60, 500, 940]

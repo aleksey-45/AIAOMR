@@ -22,13 +22,14 @@ def _apply_rhythm_second_opinion(ctx: RunContext) -> dict:
     if not suspects:
         return {"suspects": [], "adopted": [], "skipped": [], "cached": 0}
     geometry = load_geometry_cache(
-        ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures)
+        ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     missing = [measure for measure in suspects if measure not in geometry]
     if missing:
         geometry.update(geometry_by_measure(
             ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing))
         save_geometry_cache(
-            ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures, geometry)
+            ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures,
+            ctx.pageset, geometry)
     reads, info = merge_reads(ctx.reads, ctx.skeleton, geometry, suspects=suspects)
     ctx.reads = reads
     info["cached"] = len(suspects) - len(missing)

@@ -12,10 +12,24 @@ from .staff.headers import find_header_x1
 from .tab.bars import find_bars
 
 
+#: 彩度上限（RGB 最大-最小通道差，0–255）：印刷墨迹近无色；视频进度条/高亮底色/
+#: 水印有彩度，不能当成墨迹参与定位（R-04 补充）。
+_CHROMA_MAX = 40
+
+
+def detection_gray(image: Image.Image) -> np.ndarray:
+    """检测用灰度：彩色像素当白底，只有无彩墨迹参与系统/小节线检测。"""
+    rgb = np.asarray(image.convert("RGB")).astype(np.int16)
+    chroma = rgb.max(axis=2) - rgb.min(axis=2)
+    gray = np.asarray(image.convert("L")).copy()
+    gray[chroma > _CHROMA_MAX] = 255
+    return gray
+
+
 def load_page(path: str) -> tuple[Image.Image, np.ndarray]:
-    """读图：EXIF 先转正（R-01），再给灰度数组。"""
+    """读图：EXIF 先转正（R-01），检测用灰度去掉彩色覆盖物。"""
     image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
-    return image, np.asarray(image.convert("L"))
+    return image, detection_gray(image)
 
 
 def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:

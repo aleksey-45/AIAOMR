@@ -190,3 +190,21 @@ def test_geometry_cache_roundtrip() -> None:
     assert back == geo
     assert from_cache({"version": 5, "bandDeg": 8.0, "measures": {}}) == {}
     assert from_cache({"version": 6, "bandDeg": 1.0, "measures": {}}) == {}
+
+
+def test_geometry_cache_invalidates_when_layout_changes(tmp_path) -> None:
+    """定位结果（版面）变了，旧几何读数必须作废，不能按小节号错配。"""
+    from aiaomr.cli.geometry_cache import load_geometry_cache, save_geometry_cache
+    from aiaomr.kernel.contracts import PageSet
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm
+
+    geometry = {1: MeasureRhythm(measure=1, beats=(), status="unknown",
+                                 abstain="no_symbols", sumMatches=False,
+                                 sumReason="no_symbols")}
+    pageset = PageSet(pages=[], degGlobal=17.0, **{"class": 3})
+    path = tmp_path / "geometry.json"
+    save_geometry_cache(path, "sha", [], pageset, geometry)
+    assert load_geometry_cache(path, "sha", [], pageset) == geometry
+
+    moved = pageset.model_copy(update={"degGlobal": 18.0})
+    assert load_geometry_cache(path, "sha", [], moved) == {}

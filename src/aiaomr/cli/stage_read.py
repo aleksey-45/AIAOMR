@@ -118,13 +118,13 @@ def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
     """几何节奏读数：缓存命中不算 CV，缺的小节按系统并行补算。"""
     measures = sorted({int(box.index) for task in tasks for box in task.measures})
     path = ctx.out_dir / GEOMETRY_CACHE
-    cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures)
+    cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     missing = [measure for measure in measures if measure not in cached]
     computed = dict(cached)
     if missing:
         computed.update(geometry_by_measure(
             ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing))
-        save_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, computed)
+        save_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset, computed)
     return {measure: computed[measure] for measure in measures if measure in computed}
 
 
