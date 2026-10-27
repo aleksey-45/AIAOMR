@@ -5,6 +5,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+import pytest
+
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import Stem
@@ -80,3 +82,50 @@ def test_arc_on_wrong_stem_side_is_not_tie() -> None:
     _arc(arr, 150.0, 200.0, 140.0, -0.5 * DEG)  # 画在下方
     heads = [_head(150.0), _head(200.0)]
     assert find_ties(arr, _system(), DEG, heads, _stems(0, 1, direction="down")) == set()
+
+
+def _scaled_page(deg: float, x1: float, x2: float, y: float,
+                 curvature_deg: float, side: str = "below") -> np.ndarray:
+    """不同 deg 的合成页：五条谱线 + 两个同高符头 + 一条二次弧线。"""
+    height = int(round(y + 4.0 * deg))
+    width = int(round(x2 + 4.0 * deg))
+    arr = np.full((height, width), 255, dtype=np.uint8)
+    for index in range(5):
+        row = int(round(y - 2.0 * deg + index * deg))
+        arr[row:row + 2, :] = 0
+    for cx in (x1, x2):
+        arr[int(round(y - 0.4 * deg)):int(round(y + 0.4 * deg)),
+            int(round(cx - 0.45 * deg)):int(round(cx + 0.45 * deg))] = 0
+    sign = 1.0 if side == "below" else -1.0
+    points = []
+    for step in range(41):
+        ratio = step / 40.0
+        px = x1 + (x2 - x1) * ratio
+        py = y + sign * (0.45 * deg + 4.0 * ratio * (1.0 - ratio) * curvature_deg * deg)
+        points.append((int(round(px)), int(round(py))))
+    cv2.polylines(arr, [np.array(points, np.int32)], False, 0, 2)
+    return arr
+
+
+def _scaled_system(deg: float, width: float, y: float) -> System:
+    lines = [y - 2.0 * deg + index * deg for index in range(5)]
+    return System(
+        id=1, page=0, y0=lines[0], y1=lines[-1], staffLines=lines,
+        tabY0=0.0, tabY1=0.0, tabLines=[],
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=width + 10.0, width=width + 10.0)],
+        headerX0=0.0, headerX1=0.0,
+    )
+
+
+@pytest.mark.parametrize("deg", [17.0, 28.0, 35.5, 42.0])
+@pytest.mark.parametrize("curvature", [0.3, 0.5, 0.8])
+@pytest.mark.parametrize("gap", [2.0, 5.0, 10.0])
+def test_tie_geometry_is_scale_invariant(deg: float, curvature: float, gap: float) -> None:
+    """连音判据必须是几何口径：不同分辨率（deg 17–42）、弧高、间距都成立。"""
+    x1, y = 6.0 * deg, 200.0
+    x2 = x1 + gap * deg
+    arr = _scaled_page(deg, x1, x2, y, curvature)
+    heads = [_head(x1, y), _head(x2, y)]
+    system = _scaled_system(deg, x2, y)
+    assert find_ties(arr, system, deg, heads, _stems(0, 1, direction="up")) == {1}
+
