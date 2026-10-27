@@ -304,10 +304,11 @@ def _resolve_silent_ties(
                 if not previous_notes:
                     result.suspicious.setdefault(read.index, []).append("tie_without_source")
                     continue
+                # 连音后半不重新弹响，不继承滑弦等"起音"技巧（避免重复写 effect）。
                 beat.notes = [
                     note.model_copy(update={
                         "tieFromPrevious": True, "tie": False, "digit": None,
-                        "techniques": list(note.techniques),
+                        "techniques": [],
                     })
                     for note in previous_notes
                 ]

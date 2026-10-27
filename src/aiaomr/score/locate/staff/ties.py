@@ -20,15 +20,14 @@ _TIE_DY_DEG = 0.30
 #: 一对连音符头的横向间距范围（格，按中心距）。
 _TIE_MIN_GAP_DEG = 0.80
 _TIE_MAX_GAP_DEG = 12.00
-#: 弧线搜索带：符头中心上方/下方 0.30–2.00 格。
-_TIE_SIDE_MIN_DEG = 0.30
-_TIE_SIDE_MAX_DEG = 2.00
+#: 弧线基线相对符头中心的偏移（格）：弧线端点常贴在符头上/下沿。
+_TIE_BASE_OFFSETS_DEG = (0.20, 0.30, 0.40, 0.50, 0.60, 0.70)
 #: 候选弧高（格）：太矮像直线，太高不像 tie。
-_TIE_CURVATURE_DEG = (0.20, 0.35, 0.50, 0.70, 0.95)
+_TIE_CURVATURE_DEG = tuple(round(0.15 + 0.05 * index, 2) for index in range(18))
 #: 二次曲线采样命中率下限（曲线中心 ±1 px 内有墨算命中）。
-_TIE_MIN_HIT = 0.72
+_TIE_MIN_HIT = 0.65
 #: 曲线采样点数。
-_TIE_SAMPLES = 24
+_TIE_SAMPLES = 30
 #: 二值化墨迹阈值（0=白，1=黑）。
 _INK_LEVEL = 0.5
 
@@ -49,20 +48,31 @@ def _curve_hit(
     curvature_deg: float,
     deg: float,
 ) -> float:
-    """二次弧线采样命中率；点落在符头中心带之外才算（避免端点被符头自身撑满）。"""
+    """二次弧线采样命中率（基线可在符头上/下沿附近取多个偏移）。"""
     height, width = dark.shape
-    hits = 0
-    for step in range(_TIE_SAMPLES):
-        t = (step + 0.5) / _TIE_SAMPLES
-        x = x_start + (x_end - x_start) * t
-        arc = 4.0 * t * (1.0 - t) * curvature_deg * deg
-        y = y_base - arc if side == "above" else y_base + arc
-        column = int(round(x))
-        row = int(round(y))
-        if column < 0 or row < 0 or column >= width or row >= height:
-            return 0.0
-        hits += int(dark[row - 1:row + 2, column - 1:column + 2].any())
-    return hits / _TIE_SAMPLES
+    best = 0.0
+    sign = -1.0 if side == "above" else 1.0
+    for offset in _TIE_BASE_OFFSETS_DEG:
+        base = y_base + sign * offset * deg
+        hits = 0
+        total = 0
+        for step in range(_TIE_SAMPLES):
+            t = (step + 0.5) / _TIE_SAMPLES
+            # 两端各留 15%：符头本身和谱线擦除带都在两端，中段弧线才可判。
+            if t < 0.20 or t > 0.80:
+                continue
+            total += 1
+            x = x_start + (x_end - x_start) * t
+            arc = 4.0 * t * (1.0 - t) * curvature_deg * deg
+            y = base + sign * arc
+            column = int(round(x))
+            row = int(round(y))
+            if column < 0 or row < 0 or column >= width or row >= height:
+                break
+            hits += int(dark[row - 2:row + 3, column - 2:column + 3].any())
+        if total:
+            best = max(best, hits / total)
+    return best
 
 
 def find_ties(
@@ -92,8 +102,6 @@ def find_ties(
     dy_limit = _TIE_DY_DEG * deg
     min_gap = _TIE_MIN_GAP_DEG * deg
     max_gap = _TIE_MAX_GAP_DEG * deg
-    side_min = _TIE_SIDE_MIN_DEG * deg
-    side_max = _TIE_SIDE_MAX_DEG * deg
     for pos in range(len(ordered)):
         x1, y1, index1 = ordered[pos]
         if index1 in tied:

@@ -153,12 +153,12 @@ def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
                        list(beat.evidence)]
                       for beat in measure.beats],
         }
-    return {"version": 2, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
+    return {"version": 4, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
 
 
 def from_cache(data: dict) -> dict[int, MeasureRhythm]:
     """缓存 JSON → 逐小节读数；版本/读数带不符时返回空（当作没缓存）。"""
-    if data.get("version") != 2 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
+    if data.get("version") != 4 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
         return {}
     found: dict[int, MeasureRhythm] = {}
     for key, item in data.get("measures", {}).items():
