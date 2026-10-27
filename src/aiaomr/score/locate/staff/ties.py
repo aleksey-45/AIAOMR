@@ -24,8 +24,10 @@ _TIE_MAX_GAP_DEG = 12.00
 _TIE_BASE_OFFSETS_DEG = (0.20, 0.30, 0.40, 0.50, 0.60, 0.70)
 #: 候选弧高（格）：太矮像直线，太高不像 tie。
 _TIE_CURVATURE_DEG = tuple(round(0.15 + 0.05 * index, 2) for index in range(18))
-#: 二次曲线采样命中率下限（曲线中心 ±1 px 内有墨算命中）。
+#: 二次曲线采样命中率下限。
 _TIE_MIN_HIT = 0.65
+#: 采样点邻域半径（格）：按 deg 换算像素，避免固定 5×5 像素窗口（R-03）。
+_TIE_WINDOW_DEG = 0.10
 #: 曲线采样点数。
 _TIE_SAMPLES = 30
 #: 二值化墨迹阈值（0=白，1=黑）。
@@ -51,6 +53,7 @@ def _curve_hit(
     """二次弧线采样命中率（基线可在符头上/下沿附近取多个偏移）。"""
     height, width = dark.shape
     best = 0.0
+    radius = max(1, int(round(_TIE_WINDOW_DEG * deg)))
     sign = -1.0 if side == "above" else 1.0
     for offset in _TIE_BASE_OFFSETS_DEG:
         base = y_base + sign * offset * deg
@@ -69,7 +72,8 @@ def _curve_hit(
             row = int(round(y))
             if column < 0 or row < 0 or column >= width or row >= height:
                 break
-            hits += int(dark[row - 2:row + 3, column - 2:column + 3].any())
+            hits += int(dark[row - radius:row + radius + 1,
+                            column - radius:column + radius + 1].any())
         if total:
             best = max(best, hits / total)
     return best
