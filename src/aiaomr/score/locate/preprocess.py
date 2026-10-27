@@ -45,9 +45,11 @@ def _ink_spans(dark: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return first, last
 
 
-def ink_extents(arr: np.ndarray) -> list[int]:
-    """每行墨迹跨度（last - first + 1）的列表，下标就是行号；系统配对用它过滤短末行。"""
-    first, last = _ink_spans(arr < adaptive_cut(arr))
+def ink_extents(arr: np.ndarray, *, cut: float | None = None) -> list[int]:
+    """每行墨迹跨度（last - first + 1）的列表，下标就是行号；`cut` 给了就复用（每页一次），缺省自算。"""
+    if cut is None:
+        cut = adaptive_cut(arr)
+    first, last = _ink_spans(arr < cut)
     return (last - first + 1).tolist()
 
 
@@ -55,12 +57,16 @@ def line_runs(
     arr: np.ndarray,
     frac: float = 0.60,
     max_thickness: int | None = None,
+    *,
+    cut: float | None = None,
 ) -> list[LineRun]:
-    """页面上所有横向墨线（五线谱线与 TAB 线混在一起，按 y 升序）。
+    """页面上所有横向墨线（五线谱线与 TAB 线混在一起，按 y 升序）；`cut` 给了就复用（每页一次）。
 
     覆盖率用"墨迹像素 / 该行墨迹跨度"，短末行也能算进来；厚度按"中位线距的倍数"过滤，
     多小节休止条、黑边、播放器进度条都会被丢掉。"""
-    dark = arr < adaptive_cut(arr)
+    if cut is None:
+        cut = adaptive_cut(arr)
+    dark = arr < cut
     height, width = dark.shape
     counts = dark.sum(axis=1)
 

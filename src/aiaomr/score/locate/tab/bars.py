@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import MeasureBox, System
-from ..preprocess import adaptive_cut
+from .. import preprocess
 
 # 一条竖线要在 TAB 带里覆盖这么多行，才算小节线。
 _BAR_COVERAGE = 0.75
@@ -37,13 +37,22 @@ _REPEAT_DOT_ROW_TOL_DEG = 0.35
 _HEADER_REGION_RATIO = 0.45
 
 
-def bar_columns(arr: np.ndarray, system: System, deg: float) -> list[int]:
-    """返回系统内小节线的 x 坐标（升序，含系统首尾两条）。"""
+def bar_columns(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    *,
+    cut: float | None = None,
+) -> list[int]:
+    """返回系统内小节线的 x 坐标（升序，含系统首尾两条）。
+
+    `cut` 是给了就复用的行分割阈值（定位层每页只算一次）；缺省时按旧逻辑自己算。"""
     top = max(0, int(round(system.tabY0)) - 2)
     bottom = min(arr.shape[0], int(round(system.tabY1)) + 3)
     if bottom - top < 4:
         return []
-    cut = adaptive_cut(arr)
+    if cut is None:
+        cut = preprocess.adaptive_cut(arr)
     band = arr[top:bottom] < cut
     coverage = band.mean(axis=0)
     columns = np.flatnonzero(coverage > _BAR_COVERAGE)
@@ -217,13 +226,20 @@ def _drop_multirest_ticks(centers: list[int]) -> list[int]:
     return kept
 
 
-def find_bars(arr: np.ndarray, system: System, deg: float) -> list[MeasureBox]:
+def find_bars(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    *,
+    cut: float | None = None,
+) -> list[MeasureBox]:
     """系统 → 小节框列表。
 
+    `cut` 是给了就透传的行分割阈值（定位层每页只算一次）；缺省时按旧逻辑自己算。
     第一个小节从系统首条竖线之后的谱号区开始，所以"谱号区"并进第一小节，
     不会凭空多出一个小节（评审重点之一，R-04）。
     """
-    columns = bar_columns(arr, system, deg)
+    columns = bar_columns(arr, system, deg, cut=cut)
     boxes: list[MeasureBox] = []
     for index, (left, right) in enumerate(zip(columns, columns[1:]), start=1):
         boxes.append(

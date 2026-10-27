@@ -91,19 +91,23 @@ def find_systems(
     page_index: int = 0,
     min_w: int | None = None,
     frac: float = 0.60,
+    *,
+    cut: float | None = None,
 ) -> list[System]:
-    """整页 → `System` 列表。`min_w` 默认取页宽的 10%。"""
+    """整页 → `System` 列表。`min_w` 默认取页宽的 10%。
+
+    `cut` 是页面行分割阈值：给了就透传、整页只算一次（`page.py::locate_page`）；缺省时按旧逻辑自己算。"""
     if arr.ndim != 2:
         raise ValueError("find_systems 需要二维灰度数组")
     if min_w is None:
         min_w = max(20, int(page_width * 0.10))
 
-    runs = line_runs(arr, frac=frac)
+    runs = line_runs(arr, frac=frac, cut=cut)
     if not runs:
         return []
 
     # 线上每一行的墨迹跨度；配对时拿五线组首线与 TAB 组首线两行去比短末行。
-    extents = ink_extents(arr)
+    extents = ink_extents(arr, cut=cut)
     centers = [run.row for run in runs]
 
     systems: list[System] = []

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 from PIL import Image, ImageOps
 
 from ...kernel.contracts import Page, PageSet
 from ...kernel.config import Config
+from . import preprocess
 from .system import find_systems
 from .staff.headers import find_header_x1
 from .tab.bars import find_bars
@@ -16,11 +20,16 @@ from .tab.bars import find_bars
 #: 水印有彩度，不能当成墨迹参与定位（R-04 补充）。
 _CHROMA_MAX = 40
 
+#: 多页并行的最少页数：单页线程池没有收益，直接走串行。
+_PARALLEL_MIN_PAGES = 2
+
 
 def detection_gray(image: Image.Image) -> np.ndarray:
-    """检测用灰度：彩色像素当白底，只有无彩墨迹参与系统/小节线检测。"""
-    rgb = np.asarray(image.convert("RGB")).astype(np.int16)
-    chroma = rgb.max(axis=2) - rgb.min(axis=2)
+    """检测用灰度：彩色像素当白底，只有无彩墨迹参与系统/小节线检测。
+
+    彩度用 `np.ptp` 在 uint8 上算（等价于旧的 int16 `max - min`，但峰值内存少一半）。"""
+    rgb = np.asarray(image.convert("RGB"))
+    chroma = np.ptp(rgb, axis=2)
     gray = np.asarray(image.convert("L")).copy()
     gray[chroma > _CHROMA_MAX] = 255
     return gray
@@ -35,15 +44,17 @@ def load_page(path: str) -> tuple[Image.Image, np.ndarray]:
 def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:
     """定位一页：系统、小节框、谱号区范围。"""
     image, arr = load_page(path)
-    systems = find_systems(arr, arr.shape[1], page_index=page_index)
+    # 行分割阈值每页只算一次：系统配对、小节线、谱号区三步共用，不再每系统重算分位数。
+    cut = preprocess.adaptive_cut(arr)
+    systems = find_systems(arr, arr.shape[1], page_index=page_index, cut=cut)
     for system in systems:
         deg = (system.y1 - system.y0) / 4.0
-        system.measures = find_bars(arr, system, deg)
+        system.measures = find_bars(arr, system, deg, cut=cut)
         if system.measures:
             # 谱号区右界取整组 header 字形（谱号 + 调号 + 首系统拍号）的右缘（R-12）：
             # 旧公式取到的是系统起始竖线，谱号上半会被符头模板误检。
             system.headerX0 = float(system.measures[0].x0)
-            detected = find_header_x1(arr, system, deg)
+            detected = find_header_x1(arr, system, deg, cut=cut)
             if detected is None:
                 strip = min(100.0, max(40.0, 4.0 * deg))
                 detected = system.headerX0 + strip
@@ -63,15 +74,10 @@ def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:
     return page, image
 
 
-def locate(pages: list[str], class_: int) -> tuple[PageSet, list[Image.Image]]:
-    """多页定位，返回 `PageSet` 和与页面同序的 PIL 图（裁片时要用原图）。"""
-    located: list[Page] = []
-    images: list[Image.Image] = []
-    for index, path in enumerate(pages):
-        page, image = locate_page(path, page_index=index)
-        located.append(page)
-        images.append(image)
-    # 跨页统一编号：读谱层按这个号请求，装配层按这个号对齐（AS-03）。
+def _assemble_pageset(
+    located: list[Page], images: list[Image.Image], class_: int
+) -> tuple[PageSet, list[Image.Image]]:
+    """列表 → 跨页统一编号（AS-03）→ `PageSet`；并行与串行共用同一收尾。"""
     counter = 0
     for page in located:
         for system in page.systems:
@@ -80,3 +86,50 @@ def locate(pages: list[str], class_: int) -> tuple[PageSet, list[Image.Image]]:
                 box.index = counter
     deg = float(np.median([p.deg for p in located])) if located else 0.0
     return PageSet(pages=located, **{"class": class_}, degGlobal=deg), images
+
+
+def _locate_pages_serial(pages: list[str]) -> tuple[list[Page], list[Image.Image]]:
+    """逐页串行定位，返回顺序与输入一致。"""
+    located: list[Page] = []
+    images: list[Image.Image] = []
+    for index, path in enumerate(pages):
+        page, image = locate_page(path, page_index=index)
+        located.append(page)
+        images.append(image)
+    return located, images
+
+
+def _locate_serial(pages: list[str], class_: int = 3) -> tuple[PageSet, list[Image.Image]]:
+    """纯串行实现：`locate` 的回退路径，也是并行结果的对比基准。"""
+    located, images = _locate_pages_serial(pages)
+    return _assemble_pageset(located, images, class_)
+
+
+def _locate_parallel(pages: list[str]) -> tuple[list[Page], list[Image.Image]]:
+    """按页并行定位（线程池）：页间没有依赖，cv2/numpy 在 C 层释放 GIL。
+
+    返回顺序与输入一致；任何异常向上抛，由 `locate` 回退串行。"""
+    workers = min(len(pages), os.cpu_count() or 1)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        results = list(
+            pool.map(
+                lambda item: locate_page(item[1], page_index=item[0]),
+                enumerate(pages),
+            )
+        )
+    return [page for page, _image in results], [image for _page, image in results]
+
+
+def locate(pages: list[str], class_: int) -> tuple[PageSet, list[Image.Image]]:
+    """多页定位，返回 `PageSet` 和与页面同序的 PIL 图（裁片时要用原图）。
+
+    ≥2 页时按页并行（线程池；cv2/numpy 在 C 层释放 GIL）。并行启动或运行中的任何异常
+    都回退串行重算——结果与串行完全一致（页顺序、page_index、跨页小节编号相同），
+    不半途失败。"""
+    if len(pages) >= _PARALLEL_MIN_PAGES:
+        try:
+            located, images = _locate_parallel(pages)
+            return _assemble_pageset(located, images, class_)
+        except Exception:  # noqa: BLE001 - 并行只是加速，失败必须回退串行
+            pass
+    return _locate_serial(pages, class_)

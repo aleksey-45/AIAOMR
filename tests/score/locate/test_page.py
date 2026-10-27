@@ -13,7 +13,7 @@ import pytest
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, System
-from aiaomr.score.locate import page
+from aiaomr.score.locate import page, preprocess
 from aiaomr.score.locate.staff import headers
 
 DEG = 20.0
@@ -110,8 +110,9 @@ def test_locate_page_sets_header_x1_from_detected_glyphs(
     monkeypatch.setattr(page, "find_systems", lambda *args, **kwargs: [system])
     monkeypatch.setattr(
         page, "find_bars",
-        lambda arr, system, deg: [MeasureBox(index=1, printed=None,
-                                             x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
+        lambda arr, system, deg, **kwargs: [MeasureBox(index=1, printed=None,
+                                                       x0=BOX_X0, x1=BOX_X1,
+                                                       width=BOX_X1 - BOX_X0)],
     )
 
     located, _image = page.locate_page("synthetic.png")
@@ -131,8 +132,9 @@ def test_locate_page_falls_back_to_old_strip_formula(
     monkeypatch.setattr(page, "find_systems", lambda *args, **kwargs: [system])
     monkeypatch.setattr(
         page, "find_bars",
-        lambda arr, system, deg: [MeasureBox(index=1, printed=None,
-                                             x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
+        lambda arr, system, deg, **kwargs: [MeasureBox(index=1, printed=None,
+                                                       x0=BOX_X0, x1=BOX_X1,
+                                                       width=BOX_X1 - BOX_X0)],
     )
 
     located, _image = page.locate_page("synthetic.png")
@@ -204,3 +206,139 @@ def test_locate_page_ignores_colored_vertical_line_in_tab_band(tmp_path) -> None
     boxes = page.systems[0].measures
     assert len(boxes) == 3
     assert [round(box.x0) for box in boxes] == [60, 500, 940]
+
+
+def _legacy_detection_gray(image: Image.Image) -> np.ndarray:
+    """旧实现：彩度用 int16 的 max−min 算（detection_gray 降内存前的公式）。"""
+    rgb = np.asarray(image.convert("RGB")).astype(np.int16)
+    chroma = rgb.max(axis=2) - rgb.min(axis=2)
+    gray = np.asarray(image.convert("L")).copy()
+    gray[chroma > page._CHROMA_MAX] = 255
+    return gray
+
+
+def test_detection_gray_matches_legacy_formula() -> None:
+    """`np.ptp` 的 uint8 版本必须与旧 int16 max−min 公式逐像素相等（只降内存，不改语义）。"""
+    rng = np.random.default_rng(20261027)
+    rgb = rng.integers(0, 256, size=(40, 30, 3), dtype=np.uint8)
+    # 下半页改成无彩像素（r=g=b）：覆盖"彩度 0、保留灰度"的路径。
+    rgb[20:] = np.repeat(rgb[20:, :, :1], 3, axis=2)
+    image = Image.fromarray(rgb, mode="RGB")
+
+    modern = page.detection_gray(image)
+    legacy = _legacy_detection_gray(image)
+
+    assert modern.dtype == np.uint8
+    assert np.array_equal(modern, legacy)
+
+
+def test_locate_page_computes_adaptive_cut_once(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """一页只算一次行分割阈值：locate 把它传给系统/小节/谱号区三步（不许每系统重算）。"""
+    from tests.fixtures.pages import one_system_page
+
+    arr, _bands = one_system_page(bars=(60, 500, 940, 1380))
+    path = tmp_path / "one_system.png"
+    Image.fromarray(arr).save(path)
+    calls: list[tuple[int, ...]] = []
+    real_cut = preprocess.adaptive_cut
+
+    def counting_cut(image: np.ndarray) -> float:
+        calls.append(image.shape)
+        return real_cut(image)
+
+    monkeypatch.setattr(preprocess, "adaptive_cut", counting_cut)
+    located, _image = page.locate_page(str(path))
+
+    assert located.systems, "合成页必须定位出系统，否则计数没有意义"
+    assert len(calls) == 1, f"locate_page 一页应只算一次 adaptive_cut，实际 {len(calls)} 次"
+
+
+def test_cut_parameter_is_equivalent_to_internal_default() -> None:
+    """传 `cut` 与不传（函数内部自算）必须得到同一结果：缓存阈值不改变定位语义。"""
+    from aiaomr.score.locate.system import find_systems
+    from aiaomr.score.locate.tab.bars import find_bars
+    from tests.fixtures.pages import one_system_page, system_of
+
+    arr, bands = one_system_page(bars=(60, 500, 940, 1380))
+    cut = preprocess.adaptive_cut(arr)
+
+    assert preprocess.line_runs(arr, cut=cut) == preprocess.line_runs(arr)
+    assert preprocess.ink_extents(arr, cut=cut) == preprocess.ink_extents(arr)
+    assert find_systems(arr, arr.shape[1], cut=cut) == find_systems(arr, arr.shape[1])
+
+    system = system_of(bands, tab_spacing=18)
+    assert find_bars(arr, system, deg=12.0, cut=cut) == find_bars(arr, system, deg=12.0)
+
+    system.measures = find_bars(arr, system, deg=12.0)
+    assert headers.find_header_x1(
+        arr, system, 12.0, cut=cut
+    ) == headers.find_header_x1(arr, system, 12.0)
+
+
+def _write_synthetic_pages(tmp_path, count: int = 3) -> list[str]:
+    """写 count 张同构的合成单系统页（每页 3 个小节），供多页 locate 对比。"""
+    from tests.fixtures.pages import one_system_page
+
+    paths: list[str] = []
+    for index in range(count):
+        arr, _bands = one_system_page(bars=(60, 500, 940, 1380))
+        path = tmp_path / f"synthetic_{index}.png"
+        Image.fromarray(arr).save(path)
+        paths.append(str(path))
+    return paths
+
+
+def test_parallel_locate_matches_serial(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """多页并行与串行必须逐字段一致：页顺序、page_index、跨页小节编号都不许变。"""
+    paths = _write_synthetic_pages(tmp_path)
+    serial_pageset, serial_images = page._locate_serial(paths, 3)
+
+    used: list[object] = []
+    real_pool = page.ThreadPoolExecutor
+
+    class RecordingPool(real_pool):  # type: ignore[misc, valid-type]
+        def __init__(self, *args, **kwargs):
+            used.append(args)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(page, "ThreadPoolExecutor", RecordingPool)
+    parallel_pageset, parallel_images = page.locate(paths, 3)
+
+    assert used, "多页时必须走并行路径，而不是静默回退串行"
+    assert parallel_pageset.model_dump() == serial_pageset.model_dump()
+    assert len(parallel_images) == len(serial_images) == len(paths)
+
+
+def test_locate_falls_back_when_parallel_fails(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """线程池启动失败时回退串行：结果仍正确，不抛异常、不半途失败。"""
+    paths = _write_synthetic_pages(tmp_path)
+    expected, expected_images = page._locate_serial(paths, 3)
+
+    def broken_pool(*args, **kwargs):
+        raise RuntimeError("线程池不可用")
+
+    monkeypatch.setattr(page, "ThreadPoolExecutor", broken_pool)
+    actual, actual_images = page.locate(paths, 3)
+
+    assert actual.model_dump() == expected.model_dump()
+    assert len(actual_images) == len(expected_images) == len(paths)
+
+
+def test_locate_single_page_skips_thread_pool(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """只有一页时线程池没有收益，直接走串行（不创建线程池）。"""
+    paths = _write_synthetic_pages(tmp_path, count=1)
+    expected, _images = page._locate_serial(paths, 3)
+
+    def broken_pool(*args, **kwargs):
+        raise AssertionError("单页不该创建线程池")
+
+    monkeypatch.setattr(page, "ThreadPoolExecutor", broken_pool)
+    actual, _actual_images = page.locate(paths, 3)
+
+    assert actual.model_dump() == expected.model_dump()

@@ -13,7 +13,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from .. import preprocess
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
 # y 带：五线谱首末线上下各 0.5 格（只取谱线带内，挡掉谱表上方的印刷小节号/文字）。
@@ -50,11 +50,20 @@ def _band(
 
 
 def _glyph_blocks(
-    arr: np.ndarray, system: System, deg: float, band: tuple[int, int, int, int]
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    band: tuple[int, int, int, int],
+    *,
+    cut: float | None = None,
 ) -> list[tuple[float, float]]:
-    """窗口里的墨块 `(x0, x1)`：抹掉已知谱线行后取连通域，按 x 升序。"""
+    """窗口里的墨块 `(x0, x1)`：抹掉已知谱线行后取连通域，按 x 升序。
+
+    `cut` 是给了就复用的行分割阈值（定位层每页只算一次）；缺省时按旧逻辑自己算。"""
     y0, y1, x0, x1 = band
-    mask = (arr[y0:y1, x0:x1] < adaptive_cut(arr)).copy()
+    if cut is None:
+        cut = preprocess.adaptive_cut(arr)
+    mask = (arr[y0:y1, x0:x1] < cut).copy()
     for line in system.staffLines:
         center = int(round(float(line)))
         for row in range(
@@ -75,11 +84,18 @@ def _glyph_blocks(
     return blocks
 
 
-def find_header_x1(arr: np.ndarray, system: System, deg: float) -> float | None:
+def find_header_x1(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    *,
+    cut: float | None = None,
+) -> float | None:
     """谱号区右界（图像坐标）；找不到 header 字形时返回 `None`（调用方回退旧公式）。
 
     `arr` 是灰度图，`system.measures[0]` 必须是第一个**真实**小节盒（`find_bars` 按
-    R-04 去掉系统左框装饰后就是）。返回的是整组 header 字形（谱号 + 调号 + 首系统拍号）
+    R-04 去掉系统左框装饰后就是）。`cut` 是给了就透传的行分割阈值（定位层每页只算一次）；
+    缺省时按旧逻辑自己算。返回的是整组 header 字形（谱号 + 调号 + 首系统拍号）
     右缘 + 0.4 格 pad，保证不越过第一个内容字形。
     """
     band = _band(system, deg, arr.shape)
@@ -87,7 +103,7 @@ def find_header_x1(arr: np.ndarray, system: System, deg: float) -> float | None:
         return None
     _y0, _y1, _x0, _x1 = band
     window_left = float(system.measures[0].x0)
-    blocks = _glyph_blocks(arr, system, deg, band)
+    blocks = _glyph_blocks(arr, system, deg, band, cut=cut)
     if not blocks:
         return None
     start = next(
