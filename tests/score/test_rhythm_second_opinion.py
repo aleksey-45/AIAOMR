@@ -188,5 +188,5 @@ def test_geometry_cache_roundtrip() -> None:
     raw = to_cache(geo)
     back = from_cache(raw)
     assert back == geo
-    assert from_cache({"version": 2, "bandDeg": 8.0, "measures": {}}) == {}
-    assert from_cache({"version": 1, "bandDeg": 1.0, "measures": {}}) == {}
+    assert from_cache({"version": 1, "bandDeg": 8.0, "measures": {}}) == {}
+    assert from_cache({"version": 2, "bandDeg": 1.0, "measures": {}}) == {}

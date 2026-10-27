@@ -300,3 +300,42 @@ def test_dedupe_beat_notes_drops_same_string_in_one_beat() -> None:
     fixed, dropped = dedupe_beat_notes([read])
     assert dropped == 1
     assert [note.string for note in fixed[0].beats[0].notes] == [1, 2]
+
+
+def test_silent_tie_beat_copies_previous_note() -> None:
+    """五线谱连音后半在 TAB 上没印数字：不记可疑，复制上一拍音符并标 tieFromPrevious。"""
+    from aiaomr.kernel.ir import Evidence
+    from aiaomr.score.geometry_measures import build_reads
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+
+    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
+    rhythm = {1: MeasureRhythm(
+        measure=1, status="ok", abstain=None, sumMatches=True, sumReason="complete",
+        beats=(RhythmBeat(x=100.0, duration="quarter", dots=0, rest=False, evidence=(), tie=False),
+               RhythmBeat(x=200.0, duration="eighth", dots=0, rest=False, evidence=(), tie=True)),
+    )}
+    blocks = {1: [_block(1, 100.0)]}
+    labels = {1: [_label(3)]}
+    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING)
+
+    assert result.suspicious == {}
+    second = result.reads[0].beats[1].notes[0]
+    assert second.string == 1 and second.fret == 3
+    assert second.tieFromPrevious is True and second.digit is None
+
+
+def test_tie_without_previous_note_is_suspicious() -> None:
+    """连音后半找不到上一拍（跨页/跨行断开）时如实记可疑，不猜音符。"""
+    from aiaomr.kernel.ir import Evidence
+    from aiaomr.score.geometry_measures import build_reads
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+
+    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
+    rhythm = {1: MeasureRhythm(
+        measure=1, status="ok", abstain=None, sumMatches=True, sumReason="complete",
+        beats=(RhythmBeat(x=100.0, duration="quarter", dots=0, rest=False, evidence=(), tie=True),),
+    )}
+    blocks = {1: []}
+    labels = {1: []}
+    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING)
+    assert "tie_without_source" in result.suspicious[1]

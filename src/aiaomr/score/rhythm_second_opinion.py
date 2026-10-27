@@ -149,22 +149,23 @@ def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
             "abstain": measure.abstain,
             "sumMatches": measure.sumMatches,
             "sumReason": measure.sumReason,
-            "beats": [[beat.x, beat.duration, beat.dots, beat.rest, list(beat.evidence)]
+            "beats": [[beat.x, beat.duration, beat.dots, beat.rest, bool(beat.tie),
+                       list(beat.evidence)]
                       for beat in measure.beats],
         }
-    return {"version": 1, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
+    return {"version": 2, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
 
 
 def from_cache(data: dict) -> dict[int, MeasureRhythm]:
     """缓存 JSON → 逐小节读数；版本/读数带不符时返回空（当作没缓存）。"""
-    if data.get("version") != 1 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
+    if data.get("version") != 2 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
         return {}
     found: dict[int, MeasureRhythm] = {}
     for key, item in data.get("measures", {}).items():
         beats = tuple(
             RhythmBeat(
                 x=float(beat[0]), duration=beat[1], dots=int(beat[2]),
-                rest=bool(beat[3]), evidence=tuple(beat[4]),
+                rest=bool(beat[3]), tie=bool(beat[4]), evidence=tuple(beat[5]),
             )
             for beat in item["beats"]
         )

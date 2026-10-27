@@ -64,6 +64,8 @@ class RhythmBeat:
     dots: int
     rest: bool
     evidence: tuple[str, ...]
+    #: 五线谱上这条音有连音线连自前一个同音高音符（TAB 上通常不印数字）。
+    tie: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,3 +91,5 @@ class Symbols:
     incidents: list[int]
     flags: list[FlagMark]
     flag_hooks: dict[int, int | None]
+    #: 连音后半的符头下标（R-21 `find_ties`）。
+    tied_heads: frozenset[int] = frozenset()

@@ -197,7 +197,7 @@ def _build_notes(
 
 def _suspicion_reasons(
     rhythm: MeasureRhythm | None, blocks: list[dict], labels: list[BlockValue | None],
-    beat_count: int, onset_count: int,
+    unmatched: int,
 ) -> list[str]:
     reasons: list[str] = []
     if rhythm is None:
@@ -211,7 +211,7 @@ def _suspicion_reasons(
             reasons.append("sum_mismatch")
     if any(label is None for label in labels):
         reasons.append("block_abstain")
-    if onset_count != beat_count:
+    if unmatched:
         reasons.append("onset_beat_mismatch")
     return reasons
 
@@ -237,6 +237,7 @@ def build_reads(
             evidence_of[int(box.index)] = Evidence(
                 system=int(task.system), crop=list(task.crop.box), call=task.callId)
 
+    silent_slots: list[tuple[int, int]] = []
     for task in tasks:
         for box in task.measures:
             index = int(box.index)
@@ -249,59 +250,104 @@ def build_reads(
             onset_count = len(onsets)
             sounding = [beat for beat in beats if not beat.rest]
             evidence = evidence_of[index]
+            if any(beat.duration is None and not beat.rest for beat in beats):
+                # 时值认不出的拍不能进 IR（Beat.duration 是枚举）：整小节如实记 unreadable。
+                result.suspicious.setdefault(index, []).append("rhythm_unknown")
+                result.reads.append(MeasureRead(index=index, beats=[], unreadable=True))
+                continue
 
             paired = _pair_onsets_to_beats(onsets, sounding, float(task.crop.deg))
+            ordered_beats = sorted(sounding, key=lambda beat: float(beat.x))
+            position_of = {id(beat): pos for pos, beat in enumerate(ordered_beats)}
+            matched = paired["matched"]
+            silent = paired["silent"]
             built: list[Beat] = []
-            sounding_pos = 0
             for beat in beats:
                 if beat.rest:
                     built.append(Beat(duration=beat.duration, dots=beat.dots, rest=True,
                                       notes=[], prov="derived", evidence=evidence))
                     continue
-                onset = paired.get(sounding_pos)
-                sounding_pos += 1
+                position = position_of[id(beat)]
+                onset = matched.get(position)
+                if onset is None and position in silent:
+                    silent_slots.append((index, len(built)))
                 note_list = (
                     _build_notes(onset, strings, tuning,
                                  tuple(slides.get(index, ())), float(task.crop.deg))
                     if onset is not None else []
                 )
+                if onset is not None and beat.tie:
+                    for note in note_list:
+                        note.tieFromPrevious = True
                 built.append(Beat(duration=beat.duration, dots=beat.dots, rest=False,
                                   notes=note_list, prov="derived", evidence=evidence))
 
-            reasons = _suspicion_reasons(
-                rhythm, blocks, labels, len(sounding), onset_count)
-            if paired.get("unmatched", 0):
-                reasons.append("onset_unmatched")
+            reasons = _suspicion_reasons(rhythm, blocks, labels, paired["unmatched"])
             if reasons:
                 result.suspicious[index] = reasons
             result.reads.append(MeasureRead(index=index, beats=built))
     result.reads.sort(key=lambda read: read.index)
+    _resolve_silent_ties(result, silent_slots)
     _link_ties(result.reads)
     return result
 
 
-def _pair_onsets_to_beats(onsets, sounding, deg: float) -> dict:
-    """按 x 顺序对齐 onset↔发声拍（刻印上 TAB 数字与符头有系统偏置，用中位差校验）。
+def _resolve_silent_ties(
+    result: GeometryReads, slots: list[tuple[int, int]]
+) -> None:
+    """TAB 没印数字的连音后半：复制上一拍的音（同弦同品）并标 tieFromPrevious。"""
+    wanted = set(slots)
+    previous_notes: list[Note] = []
+    for read in result.reads:
+        for beat_position, beat in enumerate(read.beats):
+            if (read.index, beat_position) in wanted:
+                if not previous_notes:
+                    result.suspicious.setdefault(read.index, []).append("tie_without_source")
+                    continue
+                beat.notes = [
+                    note.model_copy(update={
+                        "tieFromPrevious": True, "tie": False, "digit": None,
+                        "techniques": list(note.techniques),
+                    })
+                    for note in previous_notes
+                ]
+                continue
+            if beat.notes:
+                previous_notes = list(beat.notes)
 
-    数量不一致 → 全部记未配；数量一致时按序号配对，个别拍偏离中位偏置超过
-    `BLOCK_BEAT_DX_DEG` 记未配（不猜时值/音符）。
+
+def _pair_onsets_to_beats(onsets, sounding, deg: float) -> dict:
+    """按 x 顺序对齐 onset ↔ 发声拍；连音后半在 TAB 上可能没有数字，允许跳过。
+
+    先用每个非连音拍的最近 onset 估系统偏置（中位数），再顺序配对：非连音拍缺
+    onset、或 onset 有剩，都记未配，不猜音符。返回
+    `{"matched": {拍序号: onset}, "silent": {拍序号}, "unmatched": n}`。
     """
-    paired: dict = {}
-    if len(onsets) != len(sounding):
-        paired["unmatched"] = abs(len(onsets) - len(sounding)) or 1
-        return paired
     ordered_onsets = sorted(onsets, key=lambda onset: float(onset.x))
     ordered_beats = sorted(sounding, key=lambda beat: float(beat.x))
-    deltas = [float(onset.x) - float(beat.x)
-              for onset, beat in zip(ordered_onsets, ordered_beats)]
-    offset = float(np.median(deltas)) if deltas else 0.0
+    paired: dict = {"matched": {}, "silent": set(), "unmatched": 0}
     tolerance = BLOCK_BEAT_DX_DEG * deg
-    unmatched = 0
-    for pos, (onset, beat, delta) in enumerate(zip(ordered_onsets, ordered_beats, deltas)):
-        if abs(delta - offset) > tolerance:
-            unmatched += 1
+    deltas: list[float] = []
+    for beat in ordered_beats:
+        if beat.tie or not ordered_onsets:
             continue
-        paired[pos] = onset
+        nearest = min(ordered_onsets, key=lambda onset: abs(float(onset.x) - float(beat.x)))
+        deltas.append(float(nearest.x) - float(beat.x))
+    offset = float(np.median(deltas)) if deltas else 0.0
+    onset_position = 0
+    unmatched = 0
+    for position, beat in enumerate(ordered_beats):
+        if onset_position < len(ordered_onsets):
+            delta = float(ordered_onsets[onset_position].x) - float(beat.x) - offset
+            if abs(delta) <= tolerance:
+                paired["matched"][position] = ordered_onsets[onset_position]
+                onset_position += 1
+                continue
+        if beat.tie:
+            paired["silent"].add(position)
+        else:
+            unmatched += 1
+    unmatched += len(ordered_onsets) - onset_position
     paired["unmatched"] = unmatched
     return paired
 

@@ -22,6 +22,7 @@ from ..locate.staff.flags import (
 from ..locate.staff.heads import NoteHead, find_noteheads
 from ..locate.staff.rests import RestMark, exclusion_boxes, find_rests, settle_rests
 from ..locate.staff.stems import Stem, find_stems
+from ..locate.staff.ties import find_ties
 from ..verify.invariants import effective_ts, expected_ticks, ticks_of_duration
 from ..verify.onset_anchor import TabOnset, recover_missing_heads
 from .duration import note_duration
@@ -106,6 +107,7 @@ def _read_symbols(
         incidents=incidents,
         flags=flags,
         flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg),
+        tied_heads=frozenset(find_ties(arr, system, deg, heads, stems)),
     )
 
 
@@ -338,7 +340,8 @@ def read_system_rhythm(
         entries[measure].append((
             float(head.x),
             RhythmBeat(x=float(head.x), duration=duration, dots=dots,
-                       rest=False, evidence=evidence),
+                       rest=False, evidence=evidence,
+                       tie=head_index in symbols.tied_heads),
             reason,
         ))
     bars: set[int] = set()
