@@ -255,3 +255,155 @@ def test_choose_read_mode_routing() -> None:
     assert choose_read_mode(3, 73, 78) == READ_MODE_MODEL
     assert choose_read_mode(3, 0, 78) == READ_MODE_GEOMETRY
     assert choose_read_mode(3, 34, 162) == READ_MODE_HYBRID
+
+
+def test_tab_facts_for_verify_reuses_read_pass(monkeypatch) -> None:
+    """verify 复用 read pass2 的 TabFacts：任务覆盖小节的读数没变就不重跑字形链。"""
+    from types import SimpleNamespace
+
+    from aiaomr.cli import stage_verify
+    from aiaomr.kernel.contracts import MeasureRead
+
+    read = MeasureRead(index=1, beats=[])
+    cached = object()
+    task = SimpleNamespace(measures=[SimpleNamespace(index=1)])
+    ctx = SimpleNamespace(
+        tasks=[task],
+        reads=[read, MeasureRead(index=99, beats=[])],
+        tab_facts=cached,
+        tab_facts_reads=[read],
+        pageset=None,
+        crop_images={},
+    )
+    # 多小节休止补出来的读数（index=99）不在任务里，不影响复用。
+    assert stage_verify.tab_facts_for_verify(ctx) is cached
+
+    def fresh(*args, **kwargs):
+        return "fresh"
+
+    monkeypatch.setattr(stage_verify, "collect_tab_facts", fresh)
+    ctx.reads = [MeasureRead(index=1, beats=[], unreadable=True)]
+    assert stage_verify.tab_facts_for_verify(ctx) == "fresh"
+
+
+def test_second_run_skips_tab_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """TAB 两遍字形事实 + 滑弦落盘缓存：第二次 `--resume` 不再跑字形链与滑弦检测。
+
+    第一次跑把 `tab-geometry.json` 落盘；第二次命中缓存，即使把字形链与滑弦检测都换成
+    抛异常也必须成功（说明两遍 pass 与 slides 都被缓存跳过）。
+    """
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    assert run_cli(tmp_path, page)[0] == 0
+    cache_path = out_dir / "tab-geometry.json"
+    assert cache_path.exists()
+
+    def boom(*args, **kwargs):
+        raise AssertionError("TAB 缓存命中时不该再跑字形链/滑弦检测")
+
+    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", boom)
+    monkeypatch.setattr("aiaomr.cli.stage_read._geometry_slides", boom)
+    code, out_dir = run_cli(tmp_path, page, "--resume")
+
+    assert code == 0
+    assert cache_path.exists()
+
+
+def _force_geometry_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    """强制走几何模式：不伪造模型复核结果，只把"选模式 + 复核"两步跳过。"""
+    from aiaomr.cli import stage_read
+
+    def no_model_check(ctx, tasks, geometry, provider):
+        ctx.reads = list(geometry.reads)
+        return 0, 0, 0
+
+    monkeypatch.setattr(
+        stage_read, "choose_read_mode",
+        lambda *args, **kwargs: stage_read.READ_MODE_GEOMETRY)
+    monkeypatch.setattr(stage_read, "_check_suspicious", no_model_check)
+
+
+def test_geometry_mode_writes_no_crop_png(tmp_path: Path, monkeypatch) -> None:
+    """几何模式（A3.1）：read 后 `pageNN/crops` 下 0 张 png；TAB 缓存命中后连渲染都不做。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    _force_geometry_mode(monkeypatch)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "read")
+    assert code == 0
+    assert list(out_dir.glob("page*/crops/*.png")) == []
+    assert (out_dir / "tab-geometry.json").exists()
+
+    from aiaomr.measure import crop_plan
+
+    def boom(*args, **kwargs):
+        raise AssertionError("TAB 缓存命中时 geometry 模式不该再渲染裁片")
+
+    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", boom)
+    monkeypatch.setattr(crop_plan, "_render_spec_image", boom)
+    code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")
+
+    assert code == 0
+    assert list(out_dir.glob("page*/crops/*.png")) == []
+
+
+def test_warm_read_with_tab_cache_does_not_render(tmp_path: Path, monkeypatch) -> None:
+    """warm 读（TAB 缓存命中）只产任务元数据：不渲染、不写裁片 PNG。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    _force_geometry_mode(monkeypatch)
+    assert run_cli(tmp_path, page, "--until", "read")[0] == 0
+
+    from aiaomr.measure import crop_plan
+
+    calls: list[str] = []
+
+    def tracked(*args, **kwargs):
+        calls.append("render")
+        raise AssertionError("warm 读不该渲染裁片")
+
+    monkeypatch.setattr(crop_plan, "_render_spec_image", tracked)
+    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", tracked)
+    code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")
+
+    assert code == 0
+    assert calls == []
+    assert list(out_dir.glob("page*/crops/*.png")) == []
+
+
+def test_non_geometry_mode_materializes_crop_png(tmp_path: Path) -> None:
+    """非几何模式（model/hybrid）：确定 mode 后把内存裁片物化成 PNG，模型回放照旧能读。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "read")
+
+    assert code == 0
+    pngs = sorted(out_dir.glob("page*/crops/*.png"))
+    assert len(pngs) == 2, [path.name for path in pngs]
+    assert all(path.stat().st_size > 0 for path in pngs)
+    read_done = [event for event in read_events(out_dir) if event["event"] == "read.done"][-1]
+    assert read_done["data"]["calls"] == 2
+
+
+def test_class_not_3_keeps_disk_crop_plan(tmp_path: Path, monkeypatch) -> None:
+    """class≠3（彩色输入/视频截图保底）继续走旧的 `plan()` 写盘路径，不进内存裁片。"""
+    from aiaomr.measure import crop_plan
+
+    def boom(*args, **kwargs):
+        raise AssertionError("class≠3 不该走内存裁片规划")
+
+    monkeypatch.setattr(crop_plan, "plan_in_memory", boom)
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--class", "1", "--until", "read")
+
+    assert code == 0
+    assert list(out_dir.glob("page*/crops/*.png")) != []

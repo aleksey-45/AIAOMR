@@ -15,11 +15,41 @@ from PIL import Image
 from ..kernel.contracts import PageSet
 
 
-def attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) -> None:
+def materialize_crops(tasks, rendered, reuse: bool = True) -> int:
+    """把内存里渲染好的 RGB 裁片写成 PNG（非几何模式才需要）；返回写出张数。
+
+    `rendered` 是 `plan_in_memory()`/`render_crop_images()` 留下的 `{callId: PIL.Image}`；
+    按 `crops.json` 指纹复用，命中 `reuse` 就不重复写盘。实现下沉在 `measure/crop_plan.py`。
+    """
+    from ..measure.crop_plan import write_crop_pngs
+
+    return write_crop_pngs(tasks, rendered, reuse=reuse)
+
+
+def load_crop_images(tasks, cache: dict[str, Any] | None = None) -> dict[str, Any]:
+    """裁片 → 灰度浮点数组；同一 run 的多处消费共用，不再重复解 PNG。
+
+    `cache` 传进来就直接复用（已加载的 callId 跳过），便于阶段之间共享同一份数组。
+    """
+    images: dict[str, Any] = {} if cache is None else cache
+    for task in tasks:
+        if task.callId in images:
+            continue
+        path = Path(task.crop.path)
+        if not path.exists():
+            continue
+        images[task.callId] = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
+    return images
+
+
+def attach_digit_geometry(
+    tasks, pageset: PageSet, crop_images: dict[str, Any] | None = None
+) -> None:
     """把每个裁片里 TAB 数字的弦号（几何线位置）挂到 hints 上，交给 L2 定弦。
 
     弦号是几何坐标，不是模型判的：模型只报数字原文与节奏（RD-13）。
     裁片 → 块坐标的换算下沉在 `score/locate/tab/digits.py`，字形链与这里共用同一份。
+    `crop_images`：read 阶段已加载的裁片数组（callId → 灰度）；没传时按需打开文件。
     """
     from ..score.locate.tab.digits import crop_layout, scan_blocks_in_crop
     from ..score.tab.facts import page_x_to_crop_in_task
@@ -35,8 +65,12 @@ def attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) ->
         if key not in systems:
             continue
         page, system = systems[key]
-        array = np.asarray(Image.open(task.crop.path).convert("L"), dtype=np.float32)
-        left, top, right, bottom = task.crop.box
+        array = None if crop_images is None else crop_images.get(task.callId)
+        if array is None:
+            path = Path(task.crop.path)
+            if not path.exists():
+                continue
+            array = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
         width = array.shape[1]
         try:
             layout = crop_layout(
@@ -65,10 +99,11 @@ def attach_digit_geometry(tasks, pageset: PageSet, images: list[Image.Image]) ->
         }
 
 
-def collect_tab_facts(tasks, pageset: PageSet, reads):
+def collect_tab_facts(tasks, pageset: PageSet, reads, images: dict[str, Any] | None = None):
     """TAB 字形事实：中间流程在 `score/tab/read.py`，这里只负责打开裁片。
 
     返回 `TabFacts | None`；没有裁片/任务时返回 None（A8/A8b 不跑，行为与之前一致）。
+    `images`：已加载的裁片数组（callId → 灰度），传了就不再重复解 PNG。
     """
     if not tasks:
         return None
@@ -79,12 +114,7 @@ def collect_tab_facts(tasks, pageset: PageSet, reads):
         for page_number, page in enumerate(pageset.pages, start=1)
         for system in page.systems
     }
-    images: dict[str, Any] = {}
-    for task in tasks:
-        path = Path(task.crop.path)
-        if not path.exists():
-            continue
-        images[task.callId] = np.asarray(Image.open(path).convert("L"), dtype=np.float32)
-    if not images:
+    arrays = load_crop_images(tasks) if images is None else images
+    if not arrays:
         return None
-    return read_tab_facts(tasks, systems, images, reads)
+    return read_tab_facts(tasks, systems, arrays, reads)

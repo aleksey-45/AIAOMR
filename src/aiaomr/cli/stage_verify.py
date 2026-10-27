@@ -43,9 +43,31 @@ def _apply_rhythm_second_opinion(ctx: RunContext) -> dict:
     return info
 
 
+def _task_indexes(tasks) -> set[int]:
+    """裁片任务覆盖的小节号（多小节休止的显示小节不在任务里）。"""
+    return {int(box.index) for task in tasks for box in task.measures}
+
+
+def tab_facts_for_verify(ctx: RunContext):
+    """优先复用 read 阶段 pass2 的 TabFacts；读数被复读/模型改过时重算。
+
+    机器标签（A8/A8b 的几何侧）不吃模型种子，所以任务覆盖小节的读数不变时，
+    pass2 的结果对 verify 完全等价；多小节休止补出来的读数不在任务里，不参与比较。
+    """
+    cached = ctx.tab_facts
+    if cached is not None:
+        indexes = _task_indexes(ctx.tasks)
+        used = sorted(
+            (read for read in ctx.reads if read.index in indexes), key=lambda read: read.index
+        )
+        if used == ctx.tab_facts_reads:
+            return cached
+    return collect_tab_facts(ctx.tasks, ctx.pageset, ctx.reads, images=ctx.crop_images or None)
+
+
 def stage_verify(ctx: RunContext) -> None:
     start = ctx.stage_begin("verify")
-    tab = collect_tab_facts(ctx.tasks, ctx.pageset, ctx.reads)
+    tab = tab_facts_for_verify(ctx)
     alarms = check_all(
         ctx.reads,
         ctx.skeleton,

@@ -4,23 +4,33 @@
 它覆盖的小节和几何提示，交给读谱小节层去调模型。两条硬规则：裁片统一缩放到
 `crop.target_mp_min`（P0 实测：不缩放会读错）；一个系统超过 `crop.target_mp_max` 时
 按小节边界拆开，第二张起左边拼一条谱号/调号条，并在提示里说明（RD-03）。
+
+`--resume` 时裁片若与 `crops.json` 指纹（box、target_mp、引用条、缩放后尺寸）一致就
+不重裁/不重写盘。几何模式的读谱链只用裁片像素、不调模型，所以另有 `plan_in_memory()`：
+同一套裁切参数只在内存里渲染，不写 PNG；需要模型读的路径再由 `write_crop_pngs()` 物化
+（同一张 RGB 图存盘，与 `plan()` 写的字节同源）。
 """
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from ..kernel.config import Config
 from ..kernel.contracts import Crop, MeasureBox, MeasureTask, System
 
-# RD-11 规定的固定外拓：五线谱上下各 2 格、TAB 上下各 1 格，单位是 deg。
-# 这是排版规范而不是部署参数，所以写死在代码里；要改必须改规范（RD-11）。
+# RD-11 规定的固定外拓：五线谱上下各 2 格、TAB 上下各 1 格，单位是 deg（排版规范，写死）。
 _STAFF_PAD_DEG = 2.0
 _TAB_PAD_DEG = 1.0
+
+#: 裁片复用清单：每个 callId 一条裁切指纹（内部产物，随 `--resume` 一起用）。
+_MANIFEST_NAME = "crops.json"
+_MANIFEST_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -30,6 +40,24 @@ class _CropContext:
     out_path: Path
     target_mp: float
     page_index: int
+
+
+@dataclass(frozen=True)
+class _CropSpec:
+    """一张裁片：任务 + 渲染所需几何（不含像素）。"""
+
+    task: MeasureTask
+    left: int
+    right: int
+    top: int
+    bottom: int
+    page_deg: float
+    has_strip: bool
+    strip_width: int
+    scaled_width: int
+    scaled_height: int
+    scale: float
+    fingerprint: dict
 
 
 def _split_groups(
@@ -55,22 +83,24 @@ def _split_groups(
     return groups
 
 
-def _resize_to_mp(image: Image.Image, target_mp: float) -> tuple[Image.Image, float]:
-    """把图缩放到目标像素数，返回新图和缩放比例。"""
-    pixels = image.width * image.height
+def _scaled_size(width: int, height: int, target_mp: float) -> tuple[int, int, float]:
+    """原图尺寸 → 缩放后尺寸与比例（不真正缩放，供复用判断与元数据）。"""
+    pixels = width * height
     if pixels <= 0:
-        return image, 1.0
+        return width, height, 1.0
     scale = math.sqrt(target_mp * 1e6 / pixels)
     if abs(scale - 1.0) < 0.01:
-        return image, 1.0
-    size = (max(1, int(round(image.width * scale))), max(1, int(round(image.height * scale))))
-    return image.resize(size, Image.LANCZOS), size[0] * size[1] / pixels
+        return width, height, 1.0
+    return (
+        max(1, int(round(width * scale))),
+        max(1, int(round(height * scale))),
+        scale,
+    )
 
 
 def _band_of(page_image: Image.Image, system: System) -> tuple[int, int, float] | None:
     """五线谱上沿外 2 格到 TAB 下沿外 1 格的裁切带：`(top, bottom, deg)`；带高非正返回 None。"""
     deg = (system.y1 - system.y0) / 4.0
-    # RD-11：符头和数字可能画在谱表外；外拓值是排版规范，单位是 deg（R-03）。
     pad_top = int(round(_STAFF_PAD_DEG * deg))
     pad_bottom = int(round(_TAB_PAD_DEG * deg))
     top = max(0, int(round(system.y0)) - pad_top)
@@ -118,8 +148,34 @@ def _strip_of(
     return strip_image, strip_width
 
 
-def _task_of(
-    page_image: Image.Image,
+def _manifest_path(out_path: Path) -> Path:
+    """一页的裁片指纹清单路径。"""
+    return out_path / _MANIFEST_NAME
+
+
+def _read_manifest(path: Path) -> dict[str, dict]:
+    """读指纹清单；不存在/损坏/版本不符都当空（下次重建，不猜）。"""
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(raw, dict) or raw.get("version") != _MANIFEST_VERSION:
+        return {}
+    crops = raw.get("crops")
+    return crops if isinstance(crops, dict) else {}
+
+
+def _write_manifest(path: Path, crops: dict[str, dict]) -> None:
+    """原子写指纹清单（先写临时文件再改名）。"""
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(
+        json.dumps({"version": _MANIFEST_VERSION, "crops": crops}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+    temporary.replace(path)
+
+
+def _task_spec(
     system: System,
     group: list[MeasureBox],
     part_index: int,
@@ -129,80 +185,93 @@ def _task_of(
     deg: float,
     strip: tuple[Image.Image | None, int],
     ctx: _CropContext,
-) -> MeasureTask | None:
-    """一组小节 → 一张裁片任务；裁片太窄返回 None（不送模型）。"""
+) -> _CropSpec | None:
+    """一组小节 → 一张裁片（任务 + 渲染参数）；裁片太窄返回 None（不送模型）。"""
     left = int(round(group[0].x0))
     right = int(round(group[-1].x1))
     if right - left < 8:
         return None
-    main = page_image.crop((left, top, right, bottom))
     strip_image, strip_width = strip
-    if part_index > 1 and strip_image is not None:
-        canvas = Image.new("RGB", (strip_width + main.width, main.height), "white")
-        canvas.paste(strip_image.convert("RGB"), (0, 0))
-        canvas.paste(main.convert("RGB"), (strip_width, 0))
-        main = canvas
-        has_strip = True
-    else:
-        has_strip = False
-
-    scaled, area_ratio = _resize_to_mp(main, ctx.target_mp)
-    scale = math.sqrt(area_ratio)
+    has_strip = part_index > 1 and strip_image is not None
+    width = right - left + (strip_width if has_strip else 0)
+    height = bottom - top
+    scaled_width, scaled_height, scale = _scaled_size(width, height, ctx.target_mp)
     call_id = f"{ctx.page_index + 1:02d}s{system.id:02d}p{part_index:02d}"
-    crop_path = ctx.out_path / f"{call_id}.png"
-    scaled.save(crop_path)
-
+    fingerprint = {
+        "box": [float(left), float(top), float(right), float(bottom)],
+        "targetMp": float(ctx.target_mp),
+        "hasStrip": bool(has_strip),
+        "stripPx": int(round(strip_width * scale)) if has_strip else 0,
+        "width": int(scaled_width),
+        "height": int(scaled_height),
+    }
     crop = Crop(
-        path=str(crop_path),
-        box=[float(left), float(top), float(right), float(bottom)],
+        path=str(ctx.out_path / f"{call_id}.png"),
+        box=list(fingerprint["box"]),
         kind="system",
-        px=int(scaled.width * scaled.height),
+        px=int(scaled_width * scaled_height),
         deg=float(deg * scale),
         has_clef=True,
     )
-    hints = {
-        "page": ctx.page_index + 1,
-        "system": system.id,
-        "measures": [box.index for box in group],
-        "stringCount": len(system.tabLines),
-        "tabLines": [float(value) for value in system.tabLines],
-        "deg": float(deg * scale),
-        "hasStrip": has_strip,
-        "stripPx": int(round(strip_width * scale)) if has_strip else 0,
-        "part": part_index,
-        "parts": parts,
-    }
-    return MeasureTask(
+    task = MeasureTask(
         system=system.id,
         measures=list(group),
         crop=crop,
-        hints=hints,
+        hints={
+            "page": ctx.page_index + 1,
+            "system": system.id,
+            "measures": [box.index for box in group],
+            "stringCount": len(system.tabLines),
+            "tabLines": [float(value) for value in system.tabLines],
+            "deg": float(deg * scale),
+            "hasStrip": has_strip,
+            "stripPx": fingerprint["stripPx"],
+            "part": part_index,
+            "parts": parts,
+        },
         callId=call_id,
     )
+    return _CropSpec(
+        task=task,
+        left=left,
+        right=right,
+        top=top,
+        bottom=bottom,
+        page_deg=float(deg),
+        has_strip=has_strip,
+        strip_width=int(strip_width),
+        scaled_width=int(scaled_width),
+        scaled_height=int(scaled_height),
+        scale=float(scale),
+        fingerprint=fingerprint,
+    )
 
 
-def plan(
+def _render_spec_image(
+    page_image: Image.Image, spec: _CropSpec, strip_image: Image.Image | None
+) -> Image.Image:
+    """按裁片参数渲染 RGB 图（与 `plan()` 写盘用的是同一份像素）。"""
+    main = page_image.crop((spec.left, spec.top, spec.right, spec.bottom))
+    if spec.has_strip:
+        canvas = Image.new("RGB", (spec.strip_width + main.width, main.height), "white")
+        canvas.paste(strip_image.convert("RGB"), (0, 0))
+        canvas.paste(main.convert("RGB"), (spec.strip_width, 0))
+        main = canvas
+    if spec.scale == 1.0:
+        return main
+    return main.resize((spec.scaled_width, spec.scaled_height), Image.LANCZOS)
+
+
+def _specs_of(
     page_image: Image.Image,
     systems: list[System],
-    out_dir: str | Path,
+    ctx: _CropContext,
     cfg: Config,
-    page_index: int = 0,
-    skip_measures: set[int] | None = None,
-) -> list[MeasureTask]:
-    """`System` 列表 → `MeasureTask` 列表（每个任务一张裁片）。
-
-    `skip_measures`：骨架阶段判出的多小节休止显示小节；这些小节不送模型读，
-    按连续段切开，避免一张裁片跨过被跳过的小节（RD-12）。
-    """
-    ctx = _CropContext(
-        out_path=Path(out_dir) / "crops",
-        target_mp=cfg.crop.target_mp_min,
-        page_index=page_index,
-    )
-    ctx.out_path.mkdir(parents=True, exist_ok=True)
+    skip_measures: set[int] | None,
+) -> list[tuple[_CropSpec, tuple[Image.Image | None, int]]]:
+    """一页系统 → 全部裁片参数（不渲染像素）。"""
     max_px = int(round(cfg.crop.target_mp_max * 1e6))
-    tasks: list[MeasureTask] = []
-
+    specs: list[tuple[_CropSpec, tuple[Image.Image | None, int]]] = []
     for system in systems:
         measures = [
             box for box in system.measures
@@ -217,10 +286,115 @@ def plan(
         groups = _groups_of(measures, bottom - top, max_px, cfg.crop.max_measures_per_call)
         strip = _strip_of(page_image, system, top, bottom)
         for part_index, group in enumerate(groups, start=1):
-            task = _task_of(
-                page_image, system, group, part_index, len(groups),
-                top, bottom, deg, strip, ctx,
-            )
-            if task is not None:
-                tasks.append(task)
+            spec = _task_spec(
+                system, group, part_index, len(groups), top, bottom, deg, strip, ctx)
+            if spec is not None:
+                specs.append((spec, strip))
+    return specs
+
+
+def plan(
+    page_image: Image.Image,
+    systems: list[System],
+    out_dir: str | Path,
+    cfg: Config,
+    page_index: int = 0,
+    skip_measures: set[int] | None = None,
+    reuse: bool = False,
+) -> list[MeasureTask]:
+    """`System` 列表 → `MeasureTask` 列表（每个任务一张裁片；像素写到 PNG）。
+
+    `skip_measures`：多小节休止的显示小节不送模型读，按连续段切开（RD-12）。
+    `reuse`：`--resume` 时按 `crops.json` 指纹跳过已生成的裁片（不重裁/不重缩放/不写盘）。
+    """
+    ctx = _CropContext(
+        out_path=Path(out_dir) / "crops",
+        target_mp=cfg.crop.target_mp_min,
+        page_index=page_index,
+    )
+    ctx.out_path.mkdir(parents=True, exist_ok=True)
+    manifest_path = _manifest_path(ctx.out_path)
+    manifest = _read_manifest(manifest_path) if reuse else {}
+    tasks: list[MeasureTask] = []
+    for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures):
+        task = spec.task
+        if not (reuse and Path(task.crop.path).exists()
+                and manifest.get(task.callId) == spec.fingerprint):
+            _render_spec_image(page_image, spec, strip[0]).save(task.crop.path)
+        manifest[task.callId] = spec.fingerprint
+        tasks.append(task)
+    _write_manifest(manifest_path, {task.callId: manifest[task.callId] for task in tasks})
     return tasks
+
+
+def plan_in_memory(
+    page_image: Image.Image,
+    systems: list[System],
+    out_dir: str | Path,
+    cfg: Config,
+    page_index: int = 0,
+    skip_measures: set[int] | None = None,
+    render: bool = True,
+) -> tuple[list[MeasureTask], dict[str, np.ndarray], dict[str, Image.Image]]:
+    """`plan()` 的内存版：同一套裁片参数，只渲染、不写 PNG。
+
+    返回 `(tasks, {callId: 灰度 float32 数组}, {callId: 缩放后的 RGB PIL 图})`；
+    第三个返回值只给 `write_crop_pngs()` 物化模型裁片用（PNG 与 `plan()` 的字节同源）。
+    `render=False`（TAB 证据命中缓存时用）：不渲染、不产数组，只给任务元数据。
+    """
+    ctx = _CropContext(
+        out_path=Path(out_dir) / "crops",
+        target_mp=cfg.crop.target_mp_min,
+        page_index=page_index,
+    )
+    ctx.out_path.mkdir(parents=True, exist_ok=True)
+    manifest_path = _manifest_path(ctx.out_path)
+    manifest = _read_manifest(manifest_path)
+    tasks: list[MeasureTask] = []
+    images: dict[str, np.ndarray] = {}
+    rendered: dict[str, Image.Image] = {}
+    for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures):
+        task = spec.task
+        reuse_hit = (Path(task.crop.path).exists()
+                     and manifest.get(task.callId) == spec.fingerprint)
+        if render and reuse_hit:
+            images[task.callId] = np.asarray(
+                Image.open(task.crop.path).convert("L"), dtype=np.float32)
+        elif render:
+            if Path(task.crop.path).exists():
+                Path(task.crop.path).unlink()  # 过期裁片：指纹已变，防止后续误复用
+            image = _render_spec_image(page_image, spec, strip[0])
+            rendered[task.callId] = image
+            images[task.callId] = np.asarray(image.convert("L"), dtype=np.float32)
+        elif Path(task.crop.path).exists() and not reuse_hit:
+            Path(task.crop.path).unlink()  # 不渲染也不许留过期像素给下次 `--resume`
+        manifest[task.callId] = spec.fingerprint
+        tasks.append(task)
+    _write_manifest(manifest_path, {task.callId: manifest[task.callId] for task in tasks})
+    return tasks, images, rendered
+
+
+def write_crop_pngs(
+    tasks: list[MeasureTask], rendered: dict[str, Image.Image], reuse: bool = True
+) -> int:
+    """把内存里渲染好的 RGB 裁片按 `crops.json` 指纹写成 PNG；返回写出张数。
+
+    前提：同一 run 内 `plan_in_memory()` 刚写过指纹清单；`reuse` 且文件在、条目在则跳过。
+    """
+    by_dir: dict[Path, list[MeasureTask]] = {}
+    for task in tasks:
+        by_dir.setdefault(Path(task.crop.path).parent, []).append(task)
+    written = 0
+    for directory, group in by_dir.items():
+        manifest = _read_manifest(_manifest_path(directory))
+        for task in group:
+            path = Path(task.crop.path)
+            if reuse and path.exists() and task.callId in manifest:
+                continue
+            image = rendered.get(task.callId)
+            if image is None:
+                continue
+            directory.mkdir(parents=True, exist_ok=True)
+            image.save(path)
+            written += 1
+    return written

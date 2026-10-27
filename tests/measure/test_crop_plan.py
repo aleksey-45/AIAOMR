@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
+from aiaomr.cli.bridges import materialize_crops
 from aiaomr.kernel.config import load_config
-from aiaomr.measure.crop_plan import _STAFF_PAD_DEG, _TAB_PAD_DEG, plan
+from aiaomr.measure.crop_plan import (
+    _STAFF_PAD_DEG, _TAB_PAD_DEG, plan, plan_in_memory)
 from aiaomr.score.locate.tab.bars import find_bars
 from tests.fixtures.pages import one_system_page, system_of
 
@@ -88,3 +91,115 @@ def test_skip_measures_are_not_sent_and_runs_stay_contiguous(tmp_path: Path) -> 
     for task in tasks:
         indices = [box.index for box in task.measures]
         assert indices == list(range(indices[0], indices[0] + len(indices)))
+
+
+def _system_for_reuse(tmp_path: Path):
+    """复用测试的固定输入：一个系统、4 个 4/4 小节，按默认 1 小节/裁片。"""
+    arr, bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
+    system = system_of(bands, tab_spacing=max(12, int(12 * 1.5)), page_width=1600)
+    system.measures = find_bars(arr, system, deg=12.0)
+    return system, Image.fromarray(arr).convert("RGB")
+
+
+def test_resume_reuses_crops_without_rewriting(tmp_path: Path, monkeypatch) -> None:
+    """`--resume`：指纹一致时不再裁切/缩放/写盘（save 调用 0 次），任务参数不变。"""
+    system, image = _system_for_reuse(tmp_path)
+    cfg = load_config("deepseek_flash")
+    first = plan(image, [system], tmp_path, cfg)
+    assert (tmp_path / "crops" / "crops.json").exists()
+
+    saves: list[str] = []
+    monkeypatch.setattr(
+        Image.Image, "save", lambda self, fp, *args, **kwargs: saves.append(str(fp)))
+    second = plan(image, [system], tmp_path, cfg, reuse=True)
+
+    assert saves == []
+    assert [task.callId for task in second] == [task.callId for task in first]
+    assert [task.crop.box for task in second] == [task.crop.box for task in first]
+
+
+def test_resume_rebuilds_when_fingerprint_changes(tmp_path: Path, monkeypatch) -> None:
+    """指纹对不上（例如 box/尺寸变了）必须重建，不能复用旧图。"""
+    system, image = _system_for_reuse(tmp_path)
+    cfg = load_config("deepseek_flash")
+    first = plan(image, [system], tmp_path, cfg)
+    manifest = tmp_path / "crops" / "crops.json"
+    payload = json.loads(manifest.read_text(encoding="utf-8"))
+    payload["crops"][first[0].callId]["width"] += 10
+    manifest.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+    saves: list[str] = []
+    monkeypatch.setattr(
+        Image.Image, "save", lambda self, fp, *args, **kwargs: saves.append(str(fp)))
+    plan(image, [system], tmp_path, cfg, reuse=True)
+
+    assert saves == [first[0].crop.path]
+
+
+def _plan_pair(tmp_path: Path):
+    """同一系统分别走"写 PNG"与"内存裁片"两条路，供逐像素对比。"""
+    arr, bands = one_system_page(
+        width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
+    system = system_of(bands, tab_spacing=max(12, int(12 * 1.5)), page_width=1600)
+    system.measures = find_bars(arr, system, deg=12.0)
+    image = Image.fromarray(arr).convert("RGB")
+    cfg = load_config("deepseek_flash")
+    disk_tasks = plan(image, [system], tmp_path / "disk", cfg)
+    mem_tasks, arrays, rendered = plan_in_memory(image, [system], tmp_path / "mem", cfg)
+    return disk_tasks, mem_tasks, arrays, rendered
+
+
+def test_plan_in_memory_matches_plan_pixels(tmp_path: Path) -> None:
+    """内存裁片：任务字段与 `plan()` 一致、像素与磁盘 PNG 解码逐像素相等、不写 PNG。"""
+    disk_tasks, mem_tasks, arrays, rendered = _plan_pair(tmp_path)
+
+    assert [task.callId for task in mem_tasks] == [task.callId for task in disk_tasks]
+    assert list((tmp_path / "mem" / "crops").glob("*.png")) == []
+    for disk, mem in zip(disk_tasks, mem_tasks):
+        assert mem.callId == disk.callId
+        assert (mem.crop.kind, mem.crop.px, mem.crop.deg, mem.crop.has_clef) == (
+            disk.crop.kind, disk.crop.px, disk.crop.deg, disk.crop.has_clef)
+        assert list(mem.crop.box) == list(disk.crop.box)
+        assert mem.hints == disk.hints
+        expected = np.asarray(Image.open(disk.crop.path).convert("L"), dtype=np.float32)
+        np.testing.assert_array_equal(arrays[mem.callId], expected)
+        assert mem.callId in rendered
+
+    written = materialize_crops(mem_tasks, rendered, reuse=True)
+    assert written == len(mem_tasks)
+    for disk, mem in zip(disk_tasks, mem_tasks):
+        # 同一渲染源存的 PNG：与 `plan()` 写出的文件逐字节相同（hybrid 模型输入不变）。
+        assert Path(mem.crop.path).read_bytes() == Path(disk.crop.path).read_bytes()
+
+
+def test_plan_in_memory_render_false_returns_no_pixels(tmp_path: Path) -> None:
+    """`render=False`：只产任务元数据（不渲染、不产数组）、不写 PNG，但指纹要落盘。"""
+    arr, bands = one_system_page(
+        width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
+    system = system_of(bands, tab_spacing=max(12, int(12 * 1.5)), page_width=1600)
+    system.measures = find_bars(arr, system, deg=12.0)
+    image = Image.fromarray(arr).convert("RGB")
+    cfg = load_config("deepseek_flash")
+
+    tasks, arrays, rendered = plan_in_memory(
+        image, [system], tmp_path / "mem", cfg, render=False)
+    disk_tasks = plan(image, [system], tmp_path / "disk", cfg)
+
+    assert [task.callId for task in tasks] == [task.callId for task in disk_tasks]
+    assert [list(task.crop.box) for task in tasks] == [
+        list(task.crop.box) for task in disk_tasks]
+    assert arrays == {} and rendered == {}
+    assert list((tmp_path / "mem" / "crops").glob("*.png")) == []
+    assert (tmp_path / "mem" / "crops" / "crops.json").exists()
+
+
+def test_materialize_crops_reuses_existing_png(tmp_path: Path) -> None:
+    """`reuse=True` 时已写出的裁片不重复写；文件缺了才补写。"""
+    _, mem_tasks, _arrays, rendered = _plan_pair(tmp_path)
+
+    assert materialize_crops(mem_tasks, rendered, reuse=True) == len(mem_tasks)
+    assert materialize_crops(mem_tasks, rendered, reuse=True) == 0
+
+    Path(mem_tasks[0].crop.path).unlink()
+    assert materialize_crops(mem_tasks, rendered, reuse=True) == 1
+    assert Path(mem_tasks[0].crop.path).exists()

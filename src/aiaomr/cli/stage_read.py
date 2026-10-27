@@ -6,40 +6,78 @@
 
 from __future__ import annotations
 
-import numpy as np
-from PIL import Image
-
 from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
-from ..measure.crop_plan import plan
+from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
     GeometryReads, build_reads, dedupe_beat_notes, merge_suspicious, quarantine_unreadable,
     slides_of_measure, unstable_measures)
 from ..score.rhythm_second_opinion import geometry_by_measure
-from .geometry_cache import load_geometry_cache, save_geometry_cache
+from .geometry_cache import (
+    TAB_GEOMETRY,
+    load_geometry_cache,
+    load_tab_geometry,
+    save_geometry_cache,
+    save_tab_geometry,
+)
 from .budget import budget_measure_count
-from .bridges import attach_digit_geometry, collect_tab_facts
+from .bridges import (
+    attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops)
 from .context import RunContext
 from .control import Blocked, block, make_provider
 
+#: 只有 class-3（电脑导出图）用内存裁片；class≠3 的模型模式保持旧写盘路径不变。
+_MEMORY_CROP_CLASS = 3
 
-def _plan_tasks(ctx: RunContext) -> list:
-    """按页规划裁片任务；多小节休止的显示小节不进任务。"""
+
+def _tab_cache_hit(ctx: RunContext) -> bool:
+    """TAB 证据缓存是否命中：命中时裁片只用于产任务元数据，不渲染像素。"""
+    if "read" in ctx.args.force:
+        return False
+    return load_tab_geometry(
+        ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset) is not None
+
+
+def _plan_tasks(ctx: RunContext, render: bool = True) -> tuple[list, dict, dict]:
+    """按页规划裁片任务；class-3 走内存裁片，其余走旧写盘路径。
+
+    返回 `(tasks, {callId: 灰度数组}, {callId: 本次新渲染的 RGB 图})`。
+    `render=False`：TAB 证据全部命中缓存时只产任务元数据（不渲染、不产数组）。
+    """
     tasks: list = []
+    images: dict = {}
+    rendered: dict = {}
     skip_measures = {section.measure for section in ctx.skeleton.multiRest}
+    memory = ctx.args.input_class == _MEMORY_CROP_CLASS
     for index, (page, image) in enumerate(zip(ctx.pageset.pages, ctx.images)):
-        tasks.extend(
-            plan(
-                image,
-                page.systems,
-                ctx.out_dir / f"page{index + 1:02d}",
-                ctx.cfg,
-                page_index=index,
-                skip_measures=skip_measures,
+        page_dir = ctx.out_dir / f"page{index + 1:02d}"
+        if not memory:
+            tasks.extend(
+                plan(
+                    image,
+                    page.systems,
+                    page_dir,
+                    ctx.cfg,
+                    page_index=index,
+                    skip_measures=skip_measures,
+                    reuse=bool(ctx.args.resume),
+                )
             )
+            continue
+        page_tasks, page_images, page_rendered = plan_in_memory(
+            image,
+            page.systems,
+            page_dir,
+            ctx.cfg,
+            page_index=index,
+            skip_measures=skip_measures,
+            render=render,
         )
-    return tasks
+        tasks.extend(page_tasks)
+        images.update(page_images)
+        rendered.update(page_rendered)
+    return tasks, images, rendered
 
 
 def _fill_hints(ctx: RunContext, tasks: list) -> None:
@@ -141,10 +179,41 @@ def _geometry_slides(ctx: RunContext, tasks: list) -> dict:
         system = systems.get((page_number, int(task.hints.get("system", task.system))))
         if system is None:
             continue
-        image = np.asarray(Image.open(task.crop.path).convert("L"), dtype=np.float32)
+        image = ctx.crop_images.get(task.callId)
+        if image is None:
+            continue
         for measure, items in slides_of_measure(image, task, system).items():
             slides.setdefault(measure, []).extend(items)
     return slides
+
+
+def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list) -> tuple:
+    """两遍 TAB 字形事实 + 滑弦结果：缓存命中整条链都跳过，未命中算完 pass2 再落盘。
+
+    第二次自举读依赖第一遍几何读数，所以未命中时先按第一遍算一次（只为取 seeds），
+    再跑第二遍；命中时两遍结果与滑弦都是之前算好的，直接返回。
+    """
+    path = ctx.out_dir / TAB_GEOMETRY
+    if "read" not in ctx.args.force:
+        cached = load_tab_geometry(path, ctx.sha, ctx.pageset)
+        if cached is not None:
+            return cached
+    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images)
+    slides = _geometry_slides(ctx, tasks)
+    if tab1 is None:
+        return None, None, slides
+    seeded = build_reads(
+        rhythms,
+        tab1.blocks_by_measure,
+        tab1.machine_labels_by_measure,
+        tasks,
+        ctx.skeleton.tuning,
+        slides,
+    )
+    tab2 = collect_tab_facts(tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images)
+    if tab2 is not None:
+        save_tab_geometry(path, ctx.sha, ctx.pageset, tab1, tab2, slides)
+    return tab1, tab2, slides
 
 
 def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
@@ -170,7 +239,7 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
         return 0, 0, 0
     ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
     ctx.guard.total_measures = ctx.total_measures
-    attach_digit_geometry(suspicious_tasks, ctx.pageset, ctx.images)
+    attach_digit_geometry(suspicious_tasks, ctx.pageset, ctx.crop_images)
     cached, pending = _split_cached(ctx, suspicious_tasks)
     _read_pending(ctx, provider, pending)
     checks = {read.index: read for result in ctx.results for read in result.reads}
@@ -192,7 +261,7 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
     """整首退回模型逐小节读（坏输入保底）：读全任务，结果覆盖几何读数。"""
     ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
     ctx.guard.total_measures = ctx.total_measures
-    attach_digit_geometry(tasks, ctx.pageset, ctx.images)
+    attach_digit_geometry(tasks, ctx.pageset, ctx.crop_images)
     cached, pending = _split_cached(ctx, tasks)
     _read_pending(ctx, provider, pending)
     checks = {read.index: read for result in ctx.results for read in result.reads}
@@ -211,45 +280,62 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
 
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
-    tasks = _plan_tasks(ctx)
+    memory = ctx.args.input_class == _MEMORY_CROP_CLASS
+    cache_hit = memory and _tab_cache_hit(ctx)
+    tasks, images, rendered = _plan_tasks(ctx, render=not cache_hit)
     if not tasks:
         raise Blocked(
             block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM, "裁切规划没有产出任务")
         )
     _fill_hints(ctx, tasks)
     ctx.tasks = tasks
-    tab = collect_tab_facts(tasks, ctx.pageset, None)
+    # class-3 用内存裁片数组（TAB 缓存命中时为空）；class≠3 保持旧的"从 PNG 读"路径。
+    ctx.crop_images = images if memory else load_crop_images(tasks)
     rhythms = _geometry_rhythms(ctx, tasks)
-    slides = _geometry_slides(ctx, tasks)
-    geometry = build_reads(
-        rhythms,
-        tab.blocks_by_measure if tab is not None else {},
-        tab.machine_labels_by_measure if tab is not None else {},
-        tasks,
-        ctx.skeleton.tuning,
-        slides,
-    )
-    # 自举第二遍：用第一遍几何读数当弱种子重新分类字形（机器读为准），并把
-    # 两遍不一致的小节记 warning（不覆盖读数、留给复核/报告）。
-    if tab is not None:
-        seeded = collect_tab_facts(tasks, ctx.pageset, list(geometry.reads))
-        if seeded is not None:
-            geometry = build_reads(
-                rhythms,
-                seeded.blocks_by_measure,
-                seeded.machine_labels_by_measure,
-                tasks,
-                ctx.skeleton.tuning,
-                slides,
-            )
-            geometry.warnings = unstable_measures(
-                tab.machine_labels_by_measure, seeded.machine_labels_by_measure)
+    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks)
+    # 两遍字形事实与滑弦证据已落盘缓存（命中时上面整条链被跳过）；后续只用 pass2 出读数。
+    if tab2 is not None:
+        geometry = build_reads(
+            rhythms,
+            tab2.blocks_by_measure,
+            tab2.machine_labels_by_measure,
+            tasks,
+            ctx.skeleton.tuning,
+            slides,
+        )
+        # 两遍不一致的小节记 warning（不覆盖读数、留给复核/报告）。
+        geometry.warnings = unstable_measures(
+            tab1.machine_labels_by_measure, tab2.machine_labels_by_measure)
+        # verify 阶段读数没变就直接复用这份 TabFacts（机器标签不吃种子，三遍变两遍）。
+        ctx.tab_facts = tab2
+        ctx.tab_facts_reads = sorted(geometry.reads, key=lambda read: read.index)
+    else:
+        geometry = build_reads(
+            rhythms,
+            tab1.blocks_by_measure if tab1 is not None else {},
+            tab1.machine_labels_by_measure if tab1 is not None else {},
+            tasks,
+            ctx.skeleton.tuning,
+            slides,
+        )
     ctx.geometry_read = geometry
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
     mode = choose_read_mode(ctx.args.input_class, len(geometry.suspicious),
                             len(geometry.reads))
     ctx.read_mode = mode
+    if memory:
+        # 模型复核/reread 要真实裁片 PNG：确定 mode 后一次物化；geometry 模式全程不写。
+        need_crops = (mode != READ_MODE_GEOMETRY or tab2 is None
+                      or bool(tab2.suspects) or bool(tab2.abstained_blocks))
+        if need_crops:
+            if not ctx.crop_images:
+                # 缓存命中时按 render=False 跳过渲染；这里退回 render=True 重算一次。
+                tasks, ctx.crop_images, rendered = _plan_tasks(ctx, render=True)
+                _fill_hints(ctx, tasks)
+                ctx.tasks = tasks
+            materialize_crops(tasks, rendered)
+        rendered = None
     if mode == READ_MODE_MODEL:
         calls, cached = _read_all_with_model(ctx, tasks, provider)
     else:

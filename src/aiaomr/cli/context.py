@@ -36,10 +36,13 @@ class RunContext:
     images: list[Any] = field(default_factory=list)
     skeleton: Any = None
     tasks: list[Any] = field(default_factory=list)
+    crop_images: dict[str, Any] = field(default_factory=dict)
     results: list[Any] = field(default_factory=list)
     reads: list[Any] = field(default_factory=list)
     alarms: list[Any] = field(default_factory=list)
     tab: Any = None
+    tab_facts: Any = None
+    tab_facts_reads: list[Any] = field(default_factory=list)
     geometry_read: Any = None
     read_mode: Any = None
     ir: Any = None

@@ -129,7 +129,7 @@ def reread_suspects(ctx: RunContext, tab, alarms):
     base_call_by_measure = {task.measures[0].index: task.callId for task in ctx.tasks}
     _emit_finished(ctx, candidates, adopted, base_call_by_measure)
     if adopted:
-        tab = collect_tab_facts(ctx.tasks, ctx.pageset, reads)
+        tab = collect_tab_facts(ctx.tasks, ctx.pageset, reads, images=ctx.crop_images or None)
         alarms = check_all(
             reads,
             ctx.skeleton,
