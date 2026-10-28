@@ -123,6 +123,7 @@
 > **2026-10-27 tie 判据过拟合审计**：① 留出页消融（同一批符头/拍值，仅开关 tie 标志）：可疑 57→43/78；调参用的页1 15→12、页2 19→12，未参与调参的页3 13→11、页4 10→8——留出页也有收益但幅度较小，说明参数部分贴合调参页。② 独立语料：ND 完全不变（0 可疑、gp5 6760 B）、六兆年可疑 −3/报警 −13/逐拍 +1/逐音 +3，干净 class-3 未回归。③ 判据全部用 deg 归一（偏移/弧高/间距），新增 36 个跨分辨率（deg 17/28/35.5/42）×弧高（0.3/0.5/0.8）×间距（2/5/10）合成用例。已知限制：同侧水平直线在浅弧下可能误判（横梁在符干同侧，靠 A1/A2 报警兜底），后续调参必须同时跑 ND/六兆年回归，不能只看打上花火。
 > **2026-10-28 提示词工程修复**：① `calls/*.req.json` 的 `promptVersion` 不再写死 `"p0"`——`VisionRequest` 新增 `prompt_version`/`schema_version` 字段，L2 各调用点显式传真实版本，`resp` 补 `durationMs`/`retryCount`（V-08 口径同步：`validation` 归 L2 事件与 judgements，不在 provider 文件重复）；② 新增 `measure/prompt_registry.py`（模板→版本号唯一真相，`prompts/` 下 5 个模板全部登记），`system` prompt 升 **p1**；③ 修 `system.md`/`build_suffix` 的音高口径：低音谱号"书写音高比发声音高高一个八度、pitch 报发声音高（书写 −12）"，与 SP-03 一致（旧"没有八度移调"已删）；④ 新增 `tests/measure/test_prompts.py`（前缀逐字节稳定、json+示例、禁真值、注册表覆盖）并给 provider 调用记录加测试；⑤ 骨架头部/调号/结构的 max_tokens 由裸字面量改成具名常量登记 §5.2；⑥ spec §4.2 同步到实现（骨架 prompt 归 L2、登记 keysig、复读复用 system.md、删掉 RD-13 后失效的注入项）。
 > **2026-10-28 结构审计收尾**：① CLI 契约与实现对齐——spec §2.10/§11 改成单命令 `aiaomr run`（`[project.scripts]` 已加并实测 `aiaomr --help`），不再列 10 个子命令；② EV-01 接线：新增 `kernel/config.py::load_thresholds()` 读 `configs/thresholds.toml`，删掉 `eval/score.py` 里无人使用的内联 `DEFAULT_THRESHOLDS`；③ 清死别名/死常量（`measure/read.py` 兼容块、`tab/read.py::_seed_digit`、`rhythm.py::_Symbols`、`geometry_measures.py::_TICKS`、`flags.py::_window_bounds`、`cli/context.py::ZERO_COST`），`pair_blocks_to_notes` 的 L3 引用改指 `measure/align.py`；④ 机械检查补两条：跨模块私有属性访问（`tools/code_health.py`；仅 §5.2 facade 用 `code-health: facade-reexports` 标记豁免）与 LAY-07（`tests/test_layers.py` 扫 `deepseek`/`8192`/`api.deepseek`），`--provider` 默认值收进 `providers/registry.py::DEFAULT_PROVIDER`；⑤ `measure/crop_plan.py` 400→369 行（crops.json 清单读写拆到 `measure/crop_manifest.py`）；⑥ 文档：新增 `docs/README.md` 索引与 `docs/superpowers/plans/README.md` 计划状态表，`.gitignore` 补 `*.prof/.coverage/htmlcov/node_modules/*.log`。
+> **2026-10-28 四曲端到端基准**（`tools/bench_songs.py`，离线 replay、无 API key）：ND 102 小节 **26.2s**（geometry，0 调用，四指标 100%、审计 0/0）；Клетка 65 小节 **17.1s**（弦+品 478/480、小节自洽 63/65、审计 bar=2；keysig/结构 4 条 replay 缺失、模型读数未采纳，结果来自几何+TAB 机器读）；六兆年 162 小节 **60.9s**（hybrid 31 次回放，808/816、自洽 150/162、审计 bar=12）；老人与海 58 小节 **26.4s**（真值只验证 m25–38：111/111 全对、审计 0/0；IR 多出 20 小节未验证）。复跑 ND 42.3s，墙钟随机器负载波动；测量时审计门降级（不设 `ALPHATAB_PATH`）保证 `ir.json` 落盘，生产模式下 Клетка/六兆年 会因 `E_AUDIT`（退出码 2）阻断。
 
 
 ## 1. 一句话与边界
@@ -405,6 +406,9 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe tools/bench_songs.py            # 四曲基准：墙钟 + 四指标 + 审计
+#   结果在 out/bench/results.md；子进程不带 ALPHATAB_PATH（审计门降级）保证 ir.json 落盘，
+#   真实审计由工具单独跑；需要本机 out/p1 输入副本与 out/tmp/*/calls 历史回放。
 .venv/Scripts/python.exe -m aiaomr run --input "E:/Bass Guitar/AIAOMR/打上花火/1.png" \
     --until locate --format ndjson
 .venv/Scripts/python.exe tools/truth_to_gp5.py --truth out/tmp/x.json --out corpus/truth/x.gp5
