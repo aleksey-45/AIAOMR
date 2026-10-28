@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 from ...kernel.contracts import MeasureRead
-from ...measure.read import pair_blocks_to_notes
+from ...measure.align import pair_blocks_to_notes
 from .read import TabFacts
 
 

@@ -39,7 +39,7 @@ def build_glyph_facts(
     `blocks_by_measure`：`{measure: [{"string", "tied"}, ...]}`（x 升序，与扫描一致）。
     `labels_by_measure`：`{measure: [BlockValue | None, ...]}`（与块一一对应；abstain 为 None）。
     """
-    from ...measure.read import pair_blocks_to_notes
+    from ...measure.align import pair_blocks_to_notes
 
     facts: list[GlyphFact] = []
     for read in reads:
@@ -119,7 +119,7 @@ def build_count_facts(
     blocks_by_measure: dict[int, list[dict]],
 ) -> list[DigitCountFact]:
     """按小节算"块数 vs 音数"，A8b 用它抓漏读；连音后半没有块不算漏读。"""
-    from ...measure.read import pair_blocks_to_notes
+    from ...measure.align import pair_blocks_to_notes
 
     facts: list[DigitCountFact] = []
     for read in reads:

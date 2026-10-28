@@ -391,7 +391,3 @@ def find_flags(
         ))
     marks.sort(key=lambda mark: stems[mark.stem].x)
     return marks
-
-
-# 兼容旧 import：`score/staff/rhythm.py` 曾跨模块借用私有名，公共名是 `window_bounds`。
-_window_bounds = window_bounds

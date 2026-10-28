@@ -37,8 +37,6 @@ SLIDE_TECHNIQUES = {
     ("right", "up"): "slide_out_up",
 }
 
-_TICKS = {"whole": 32, "half": 16, "quarter": 8, "eighth": 4, "16th": 2, "32nd": 1}
-
 
 @dataclass
 class GeometryReads:

@@ -34,6 +34,12 @@ KERNEL_ALLOWED_EXTERNAL = {"pydantic", "tomli", "tomllib"}
 # LAY-03/LAY-04：只有 providers/ 允许直接发 HTTP。
 HTTP_CLIENTS = ("requests", "urllib3", "httpx", "aiohttp", "http.client", "urllib.request")
 
+# LAY-07：厂商字面量（模型名 / endpoint / prompt 覆盖标记）只允许出现在 providers/ 与
+# configs/providers/。这里只扫源码树；`deepseek` 这个词本身也算（规格 §2.0 LAY-07 的举例），
+# 凭据环境变量名由 provider 自己读，CLI 帮助里不许出现。
+VENDOR_LITERALS = ("deepseek", "8192", "api.deepseek")
+
+
 
 def _module_name(path: Path, root: Path) -> str:
     parts = list(path.relative_to(root.parent).with_suffix("").parts)
@@ -234,3 +240,27 @@ def test_entrypoint_package_may_import_its_own_modules(tmp_path):
     _write_source(src, "aiaomr/score/x.py", "from aiaomr.cli import run\n")
     problems = violations(src / PKG)
     assert any("LAY-06" in problem for problem in problems)
+
+
+def _vendor_literal_problems(root: Path) -> list[str]:
+    """LAY-07：providers/ 以外的源码里不许出现厂商字面量。"""
+    problems: list[str] = []
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root.parent).as_posix()
+        if rel.startswith("aiaomr/providers/"):
+            continue
+        text = path.read_text(encoding="utf-8").lower()
+        for literal in VENDOR_LITERALS:
+            if literal in text:
+                problems.append(f"{rel}: 出现厂商字面量 {literal}（LAY-07 只允许 providers/）")
+    return problems
+
+
+def test_vendor_literals_only_in_providers():
+    assert _vendor_literal_problems(SRC_ROOT) == []
+
+
+def test_vendor_literal_outside_providers_is_reported(tmp_path):
+    src = tmp_path / "src"
+    _write_source(src, "aiaomr/cli/run.py", 'DEFAULT = "deepseek_flash"\n')
+    assert any("LAY-07" in problem for problem in _vendor_literal_problems(src / PKG))

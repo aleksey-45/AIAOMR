@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from aiaomr.kernel.config import ConfigError, load_config
+from aiaomr.kernel.config import ConfigError, load_config, load_thresholds
 
 # 清理时删掉的键：它们或被写死成代码常量，或由 caps/各层自己承担。
 # 这些名字再出现必须是"未知参数"错误，不能静默通过。
@@ -155,3 +155,19 @@ def test_budget_rounded_half_up_to_four_places():
     cfg = load_config("deepseek_flash")
     assert str(cfg.budget.cny_per_8measures) == "0.0150"
     assert cfg.budget.cny_per_8measures.as_tuple().exponent == -4
+
+
+def test_thresholds_are_loaded_from_configs_not_inlined():
+    """EV-01：验收阈值只从 `configs/thresholds.toml` 读，代码里不许内联阈值。"""
+    thresholds = load_thresholds()
+
+    assert thresholds["corpus_gate.string_fret"] == 0.90
+    assert thresholds["corpus_gate.bars_add_up"] == 0.95
+    assert thresholds["corpus_gate.alarm_resolved"] == 1.00
+    assert thresholds["audit.pitch_mismatch"] == 0
+    assert thresholds["build.roundtrip_ok"] is True
+
+
+def test_load_thresholds_reports_missing_file(tmp_path):
+    with pytest.raises(ConfigError):
+        load_thresholds(tmp_path / "missing.toml")

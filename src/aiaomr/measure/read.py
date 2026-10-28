@@ -21,9 +21,7 @@ from ..kernel.contracts import MeasureRead, MeasureResult, MeasureTask
 from ..kernel.errors import ErrorCode
 from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
-from . import align as _align
 from . import prompt_registry
-from .align import geometry_strings, pair_blocks_to_notes
 from .convert import convert_measures
 from .schema import SchemaError, validate
 
@@ -106,13 +104,6 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
         lines.append("- 左边那条窄条是谱号/调号引用，不属于本段内容")
     return "\n".join(lines)
 
-
-# 旧私有名兼容：弦号换算与配对实现搬到 `align.py`，逐小节换算搬到 `convert.py`。
-_geometry_strings = geometry_strings
-_has_digit = _align._has_digit
-_is_tied = _align._is_tied
-_match_score = _align._match_score
-_convert = convert_measures
 
 
 def _read_one(

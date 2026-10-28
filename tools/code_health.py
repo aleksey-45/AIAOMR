@@ -32,6 +32,9 @@ MAX_COMMENT_RATIO = 0.25
 #: 非空行少于这个数的文件不查注释比例：几行的 `__init__` 全是 docstring 也算 100%，
 #: 拿比例卡它没有意义；这类文件只查行长。
 MIN_NONBLANK_FOR_RATIO = 20
+#: 规格 §5.2 的固化入口（facade）标记：这些模块只做 re-export，允许出现 `_X = impl._X`
+#: 这种跨模块私有访问（spec 的路径锚点钉在 facade 上）。标记必须写进文件源码。
+FACADE_MARKER = "code-health: facade-reexports"
 
 #: 只对源码树查行长、函数长与私有 import（产品代码的边界要求）。
 SOURCE_ROOT = "src/aiaomr"
@@ -55,6 +58,7 @@ class FileStats:
     docstring_lines: int
     functions: list[tuple[str, int, int]] = field(default_factory=list)
     private_imports: list[tuple[int, str, str]] = field(default_factory=list)
+    private_attributes: list[tuple[int, str, str]] = field(default_factory=list)
 
     @property
     def annotation_lines(self) -> int:
@@ -143,6 +147,43 @@ def _private_imports(tree: ast.AST, path: Path, root: Path) -> list[tuple[int, s
     return found
 
 
+def _private_attributes(
+    tree: ast.AST, path: Path, root: Path
+) -> list[tuple[int, str, str]]:
+    """跨模块读私有属性（`mod._name`）的位置：属性访问绕过 ImportFrom 检查，同样算违规。"""
+    module = _module_name(path, root)
+    if module is None or not module.startswith("aiaomr"):
+        return []
+    package = module if path.name == "__init__.py" else module.rsplit(".", 1)[0]
+    modules: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                bound = alias.asname or alias.name.split(".")[0]
+                modules[bound] = alias.name if alias.asname else alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.level and node.module is None:
+            # `from . import align as _align`：绑定的是子模块。
+            base = package.split(".")
+            base = base[: len(base) - (node.level - 1)]
+            for alias in node.names:
+                if alias.name != "*":
+                    modules[alias.asname or alias.name] = ".".join(base + [alias.name])
+    found: list[tuple[int, str, str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Attribute):
+            continue
+        attr = node.attr
+        if not attr.startswith("_") or attr.startswith("__"):
+            continue
+        if not isinstance(node.value, ast.Name):
+            continue
+        target = modules.get(node.value.id)
+        if target is None or target == module:
+            continue
+        found.append((node.lineno, target, attr))
+    return found
+
+
 def file_stats(path: Path, root: Path | None = None) -> FileStats:
     source = path.read_text(encoding="utf-8")
     lines = source.splitlines()
@@ -170,6 +211,8 @@ def file_stats(path: Path, root: Path | None = None) -> FileStats:
     )
     if root is not None:
         stats.private_imports = _private_imports(tree, path, root)
+        if FACADE_MARKER not in source:
+            stats.private_attributes = _private_attributes(tree, path, root)
     return stats
 
 
@@ -201,6 +244,11 @@ def violations(root: Path = REPO_ROOT) -> list[str]:
         for lineno, target, name in stats.private_imports:
             problems.append(
                 f"{rel}:{lineno}: 跨模块 import 私有名 {name}（来自 {target}）；"
+                "抽成公共模块或改成公共名"
+            )
+        for lineno, target, name in stats.private_attributes:
+            problems.append(
+                f"{rel}:{lineno}: 跨模块访问私有名 {name}（来自 {target}）；"
                 "抽成公共模块或改成公共名"
             )
 

@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-from . import facts as _facts
 from .apply import apply_machine_values
 from .facts import (
     GlyphSample,
@@ -17,5 +16,3 @@ from .facts import (
     page_x_to_crop_in_task,
     read_tab_facts,
 )
-
-_seed_digit = _facts._seed_digit

@@ -15,12 +15,8 @@ from ..kernel.contracts import Skeleton
 from ..kernel.ir import IR, TimeSignature
 from ..score.verify.invariants import effective_ts, expected_ticks, ticks_of
 
-DEFAULT_THRESHOLDS = {
-    "alignment": 0.98,
-    "string_fret": 0.90,
-    "pitch_exact": 0.85,
-    "bars_add_up": 0.95,
-}
+# 验收阈值只在 `configs/thresholds.toml` 定稿（EV-01）；语料门实现时用 `kernel.config.load_thresholds()` 读，
+# 这里不再内联任何阈值。
 
 # 真值 JSON 里的 ticks 是 alphaTab 的 beat.playbackDuration，走 MIDI 时间轴：四分音符 = 960。
 # 本项目不变量（score.verify.invariants）用另一种 tick：四分音符 = 8（spec-v3 §1）。

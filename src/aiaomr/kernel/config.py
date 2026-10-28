@@ -205,6 +205,16 @@ def load_config(provider: str, overrides: Mapping[str, Any] | None = None) -> Co
     return _build(values)
 
 
+def load_thresholds(path: str | Path | None = None) -> dict[str, Any]:
+    """读 `configs/thresholds.toml`：验收阈值的唯一来源（§2.9 EV-01）。
+
+    返回扁平键（`corpus_gate.string_fret`、`audit.bar_errors` 等）。语料门/审计实现时
+    只许从这里取值；代码里的内联阈值视为违规。
+    """
+    target = Path(path) if path is not None else repo_root() / "configs" / "thresholds.toml"
+    return _flatten(_read_toml(target))
+
+
 def _provider_file(configs_dir: Path, provider: str) -> Path:
     """定位 `configs/providers/<provider>.toml`；不存在即启动报错（§5）。
 

@@ -76,6 +76,15 @@ def test_cross_module_private_import_is_reported(tmp_path: Path) -> None:
     assert any("跨模块 import 私有名 _helper" in problem for problem in problems)
 
 
+def test_cross_module_private_attribute_access_is_reported(tmp_path: Path) -> None:
+    """属性访问 `mod._name` 也要报：它和 `from mod import _name` 是同一类边界破坏。"""
+    _write(tmp_path, "src/aiaomr/a.py", "from . import b as _b\n\n_ALIAS = _b._helper\n")
+    _write(tmp_path, "src/aiaomr/b.py", "def _helper():\n    return 1\n")
+    problems = _health().violations(tmp_path)
+    assert any("跨模块访问私有名 _helper" in problem for problem in problems)
+
+
+
 def test_relative_private_import_is_reported_under_absolute_root(tmp_path: Path) -> None:
     """回归：`violations()` 常被传绝对 root，相对 import 的私有名过去会漏报。"""
     _write(tmp_path, "src/aiaomr/a.py", "from .b import _helper\n")

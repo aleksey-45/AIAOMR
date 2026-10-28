@@ -23,6 +23,10 @@ dev = [
     "pytest==9.1.1",
 ]
 
+[project.scripts]
+# 安装后即可直接跑 `aiaomr`（规格 §2.10：命令行工具叫 aiaomr）。
+aiaomr = "aiaomr.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

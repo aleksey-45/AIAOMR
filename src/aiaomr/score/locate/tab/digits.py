@@ -2,6 +2,9 @@
 
 这里保留规格 §5.2 与既有 import 引用的名字（含 `_scan_candidates`、`_TEMPLATE_*` 等
 私有名），名字的含义与实现模块里的一致。
+
+code-health: facade-reexports —— 本文件是 §5.2 的路径锚点，只做 re-export；实现与判据在
+`digit_scan.py` / `digit_read.py`，请到那里改逻辑。
 """
 
 from __future__ import annotations

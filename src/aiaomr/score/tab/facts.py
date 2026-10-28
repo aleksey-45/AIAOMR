@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ...kernel.contracts import MeasureRead, MeasureTask, System
-from ...measure.read import pair_blocks_to_notes
+from ...measure.align import pair_blocks_to_notes
 from ..locate.tab.digits import crop_layout, scan_blocks_in_crop
 from ..locate.tab.glyphs import MUTE_LABEL, BlockValue, GlyphLibrary, glyphs_of, normalize
 from ..verify.digit_check import (

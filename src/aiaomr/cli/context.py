@@ -14,9 +14,6 @@ from typing import Any
 
 from ..kernel.config import Config
 
-#: 成本预算的初始单位（元 / 8 小节，闲时价），由配置读入后灌进 `budget`。
-ZERO_COST = Decimal("0.0000")
-
 
 @dataclass
 class RunContext:

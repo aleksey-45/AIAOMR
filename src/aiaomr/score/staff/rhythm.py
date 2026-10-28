@@ -49,9 +49,6 @@ from .rhythm_types import (
     Symbols,
 )
 
-# 旧私有名兼容：数据结构已搬到 `rhythm_types.py`。
-_Symbols = Symbols
-
 # 休止字形类别 → 时值名（R-19；bar 在拍序列里不产拍，单独处理）。
 _REST_DURATIONS = {"rect_sits": "half", "rect_hangs": "whole", "squiggle": "quarter"}
 _HOOK_DURATIONS = {1: "eighth", 2: "16th", 3: "32nd"}

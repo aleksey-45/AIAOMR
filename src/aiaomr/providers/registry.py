@@ -8,6 +8,9 @@ from ..kernel.config import ConfigError
 from .base import VisionProvider
 from .deepseek_flash import CAPS, DeepSeekClient, StubClient
 
+#: CLI `--provider` 的默认值。厂商字面量只允许出现在 providers/（LAY-07）。
+DEFAULT_PROVIDER = "deepseek_flash"
+
 
 def get_provider(
     name: str,

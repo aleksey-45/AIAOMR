@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from ...kernel.contracts import Beat, MeasureRead
 from ...kernel.ir import Digit, Note
-from ...measure.read import pair_blocks_to_notes
+from ...measure.align import pair_blocks_to_notes
 from ..locate.tab.glyphs import BlockValue, MUTE_LABEL
 from .facts import TabFacts
 

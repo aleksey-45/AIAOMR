@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ..kernel.config import Config, load_config
 from ..kernel.errors import ErrorCode
-from ..providers.registry import get_provider
+from ..providers.registry import DEFAULT_PROVIDER, get_provider
 from .reporter import Reporter
 
 
@@ -23,8 +23,8 @@ class Blocked(Exception):
 
 
 def load_config_for(args) -> Config:
-    """`--provider stub` 用 deepseek_flash 的配置（离线回放只是换了调用端）。"""
-    name = "deepseek_flash" if args.provider == "stub" else args.provider
+    """`--provider stub` 用默认 provider 的配置（离线回放只是换了调用端）。"""
+    name = DEFAULT_PROVIDER if args.provider == "stub" else args.provider
     return load_config(name)
 
 

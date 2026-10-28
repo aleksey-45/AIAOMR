@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,14 +22,11 @@ from PIL import Image
 
 from ..kernel.config import Config
 from ..kernel.contracts import Crop, MeasureBox, MeasureTask, System
+from .crop_manifest import manifest_path, read_manifest, write_manifest
 
 # RD-11 规定的固定外拓：五线谱上下各 2 格、TAB 上下各 1 格，单位是 deg（排版规范，写死）。
 _STAFF_PAD_DEG = 2.0
 _TAB_PAD_DEG = 1.0
-
-#: 裁片复用清单：每个 callId 一条裁切指纹（内部产物，随 `--resume` 一起用）。
-_MANIFEST_NAME = "crops.json"
-_MANIFEST_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -146,33 +142,6 @@ def _strip_of(
     strip_width = max(1, strip_box[2] - strip_box[0])
     strip_image = page_image.crop(strip_box) if strip_width > 1 else None
     return strip_image, strip_width
-
-
-def _manifest_path(out_path: Path) -> Path:
-    """一页的裁片指纹清单路径。"""
-    return out_path / _MANIFEST_NAME
-
-
-def _read_manifest(path: Path) -> dict[str, dict]:
-    """读指纹清单；不存在/损坏/版本不符都当空（下次重建，不猜）。"""
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if not isinstance(raw, dict) or raw.get("version") != _MANIFEST_VERSION:
-        return {}
-    crops = raw.get("crops")
-    return crops if isinstance(crops, dict) else {}
-
-
-def _write_manifest(path: Path, crops: dict[str, dict]) -> None:
-    """原子写指纹清单（先写临时文件再改名）。"""
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps({"version": _MANIFEST_VERSION, "crops": crops}, ensure_ascii=False, indent=1),
-        encoding="utf-8",
-    )
-    temporary.replace(path)
 
 
 def _task_spec(
@@ -313,8 +282,8 @@ def plan(
         page_index=page_index,
     )
     ctx.out_path.mkdir(parents=True, exist_ok=True)
-    manifest_path = _manifest_path(ctx.out_path)
-    manifest = _read_manifest(manifest_path) if reuse else {}
+    manifest_file = manifest_path(ctx.out_path)
+    manifest = read_manifest(manifest_file) if reuse else {}
     tasks: list[MeasureTask] = []
     for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures):
         task = spec.task
@@ -323,7 +292,7 @@ def plan(
             _render_spec_image(page_image, spec, strip[0]).save(task.crop.path)
         manifest[task.callId] = spec.fingerprint
         tasks.append(task)
-    _write_manifest(manifest_path, {task.callId: manifest[task.callId] for task in tasks})
+    write_manifest(manifest_file, {task.callId: manifest[task.callId] for task in tasks})
     return tasks
 
 
@@ -348,8 +317,8 @@ def plan_in_memory(
         page_index=page_index,
     )
     ctx.out_path.mkdir(parents=True, exist_ok=True)
-    manifest_path = _manifest_path(ctx.out_path)
-    manifest = _read_manifest(manifest_path)
+    manifest_file = manifest_path(ctx.out_path)
+    manifest = read_manifest(manifest_file)
     tasks: list[MeasureTask] = []
     images: dict[str, np.ndarray] = {}
     rendered: dict[str, Image.Image] = {}
@@ -370,7 +339,7 @@ def plan_in_memory(
             Path(task.crop.path).unlink()  # 不渲染也不许留过期像素给下次 `--resume`
         manifest[task.callId] = spec.fingerprint
         tasks.append(task)
-    _write_manifest(manifest_path, {task.callId: manifest[task.callId] for task in tasks})
+    write_manifest(manifest_file, {task.callId: manifest[task.callId] for task in tasks})
     return tasks, images, rendered
 
 
@@ -386,7 +355,7 @@ def write_crop_pngs(
         by_dir.setdefault(Path(task.crop.path).parent, []).append(task)
     written = 0
     for directory, group in by_dir.items():
-        manifest = _read_manifest(_manifest_path(directory))
+        manifest = read_manifest(manifest_path(directory))
         for task in group:
             path = Path(task.crop.path)
             if reuse and path.exists() and task.callId in manifest:

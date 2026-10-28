@@ -15,6 +15,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..kernel.config import ConfigError
+from ..providers.registry import DEFAULT_PROVIDER
 from .budget import CostGuard
 from .context import RunContext
 from .control import Blocked, load_config_for
@@ -106,8 +107,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--class", dest="input_class", type=int, default=3, choices=(1, 3, 5, 6))
     run.add_argument("--song", default=None, help="曲名（默认取文件名）")
     run.add_argument("--out", default=None, help="输出目录（默认 out/<song>）")
-    run.add_argument("--provider", default="deepseek_flash")
-    run.add_argument("--api-key", default=None, help="仅测试用；正常从 DEEPSEEK_API_KEY 读")
+    run.add_argument("--provider", default=DEFAULT_PROVIDER)
+    run.add_argument("--api-key", default=None, help="仅测试用；正常从环境变量读（见 provider README）")
     run.add_argument("--format", default="auto", choices=("auto", "human", "ndjson"))
     run.add_argument("--until", default="audit", choices=STAGES)
     run.add_argument("--resume", action="store_true", help="复用已有中间产物，已付钱的调用不重复付")
