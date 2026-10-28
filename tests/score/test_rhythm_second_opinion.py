@@ -208,3 +208,118 @@ def test_geometry_cache_invalidates_when_layout_changes(tmp_path) -> None:
 
     moved = pageset.model_copy(update={"degGlobal": 18.0})
     assert load_geometry_cache(path, "sha", [], moved) == {}
+
+
+def _three_system_pageset():
+    """3 个系统（3 条谱带 > 串行阈值）的合成 pageset，用来走进程池分支。"""
+    from types import SimpleNamespace
+
+    from PIL import Image
+
+    from aiaomr.kernel.contracts import MeasureBox
+
+    def _system(system_id: int, indices: list[int]) -> SimpleNamespace:
+        return SimpleNamespace(
+            id=system_id,
+            page=0,
+            staffLines=[30.0, 66.0, 102.0, 136.0, 172.0],
+            tabY0=0.0,
+            tabY1=0.0,
+            tabLines=[],
+            headerX0=0.0,
+            headerX1=0.0,
+            measures=[MeasureBox(index=i, printed=None, x0=0.0, x1=100.0, width=100.0)
+                      for i in indices],
+        )
+
+    pageset = SimpleNamespace(pages=[
+        SimpleNamespace(deg=36.0, systems=[
+            _system(1, [1, 2]), _system(2, [3, 4]), _system(3, [5, 6])]),
+    ])
+    images = [Image.new("L", (10, 10))]
+    return pageset, images, [1, 2, 3, 4, 5, 6]
+
+
+def _fake_rhythm_read(record: list[int]):
+    def fake_read(arr, system, time_signatures):
+        record.append(system.id)
+        return [
+            MeasureRhythm(
+                measure=box.index,
+                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
+                                  evidence=("fake",)),),
+                status="ok", abstain=None, sumMatches=True, sumReason="complete",
+            )
+            for box in system.measures
+        ]
+
+    return fake_read
+
+
+@pytest.mark.parametrize("error", [PermissionError, OSError])
+def test_geometry_by_measure_falls_back_to_serial_when_pool_unavailable(
+    monkeypatch, error
+) -> None:
+    """受限环境（容器/CI/沙箱）进程池起不来时必须降级串行，不能 traceback。"""
+    pageset, images, wanted = _three_system_pageset()
+    record: list[int] = []
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read(record))
+
+    class BrokenPool:
+        def __init__(self, *args, **kwargs):
+            raise error("named pipe / spawn denied")
+
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", BrokenPool)
+    found = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
+
+    assert sorted(record) == [1, 2, 3]
+    assert sorted(found) == wanted
+    assert all(found[index].status == "ok" for index in wanted)
+
+
+def test_geometry_by_measure_pool_path_matches_serial_results(monkeypatch) -> None:
+    """进程池分支（mock 成进程内执行）与串行结果逐字段一致，且 worker 初始化钉住
+    OpenCV 内部线程数为 1（防止 20 worker × N 线程过度订阅）。"""
+    pageset, images, wanted = _three_system_pageset()
+    record: list[int] = []
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read(record))
+
+    pools: list = []
+
+    class InlinePool:
+        def __init__(self, max_workers=None, mp_context=None, initializer=None):
+            self.initializer = initializer
+            pools.append(self)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return False
+
+        def map(self, func, iterable, chunksize=1):
+            return [func(item) for item in iterable]
+
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", InlinePool)
+    parallel = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
+
+    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 100)
+    record.clear()
+    serial = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
+
+    assert len(pools) == 1
+    assert pools[0].initializer is second_opinion._init_worker
+    assert parallel == serial
+    assert sorted(record) == [1, 2, 3]
+
+
+def test_init_worker_pins_opencv_threads() -> None:
+    """worker 初始化把 OpenCV 内部线程收到 1（外层已按谱带分进程）。"""
+    import cv2
+
+    previous = cv2.getNumThreads()
+    try:
+        second_opinion._init_worker()
+        assert cv2.getNumThreads() == 1
+    finally:
+        cv2.setNumThreads(previous)

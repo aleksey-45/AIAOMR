@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -155,55 +156,89 @@ def parse_structure(raw: str) -> StructureFacts:
         raise ValueError(f"结构不符：{exc.errors()[0].get('msg', '')}") from exc
 
 
+def read_structure_page(
+    pageset: PageSet,
+    crop: Crop,
+    page_index: int,
+    provider: VisionProvider,
+) -> tuple[list[StructureBar], list[dict], str | None]:
+    """读一页结构（含一次修复重试）：返回该页 bars、每次调用的 usage、最后错误。
+
+    错误语义与原逐页串行循环一致：provider 错误立即收手；解析失败重试一次；重试成功后
+    这次失败原因仍留在 `error` 里（上层按页顺序取最后一个非空错误）。"""
+    page_number = page_index + 1
+    path = Path(crop.path)
+    if not path.exists():
+        return [], [], f"结构裁片不存在：{path}"
+    image = ImageInput(path.read_bytes(), "image/png")
+    suffix = _layout_suffix(pageset, page_index)
+    usages: list[dict] = []
+    last_error: str | None = None
+    attempt = 0
+    while attempt < _MAX_ATTEMPTS:
+        attempt += 1
+        request = VisionRequest(
+            call_id=f"structure{page_number:02d}",
+            prompt_prefix=load_prompt(),
+            prompt_suffix=suffix,
+            images=(image,),
+            max_tokens=800,
+            thinking=False,
+        )
+        try:
+            response = provider.read(request)
+        except ProviderError as exc:
+            return [], usages, str(exc)
+        usages.append(response.usage)
+        try:
+            facts = parse_structure(response.content)
+        except ValueError as exc:
+            last_error = str(exc)[:_MAX_REPAIR_CHARS]
+            suffix = _layout_suffix(pageset, page_index) + (
+                " The previous reply failed validation: " + last_error
+            )
+            continue
+        return list(facts.bars), usages, last_error
+    return [], usages, last_error
+
+
 def read_structure(
     pageset: PageSet,
     crops: list[Crop],
     provider: VisionProvider,
     emit=None,
+    workers: int = 1,
 ) -> tuple[list[tuple[int, StructureBar]], list[dict], str | None]:
-    """逐页读结构；返回 `[(页号 1 基, bar)]`、每次调用的 usage、最后错误。"""
+    """逐页读结构（`workers > 1` 时按页并行）；返回 `[(页号 1 基, bar)]`、每次调用 usage、最后错误。
+
+    页与页之间没有依赖；并行只改变等待方式，结果与事件顺序按页号固定合并（与串行逐字段一致）。
+    每个请求仍由 `read_structure_page` 用同一份代码逐字节构造（prompt/图片/max_tokens 不变）。"""
+    indexed = list(enumerate(crops))
+    if workers > 1 and len(indexed) > 1:
+        with ThreadPoolExecutor(max_workers=min(workers, len(indexed))) as pool:
+            page_results = list(
+                pool.map(
+                    lambda item: read_structure_page(pageset, item[1], item[0], provider),
+                    indexed,
+                )
+            )
+    else:
+        page_results = [
+            read_structure_page(pageset, crop, page_index, provider)
+            for page_index, crop in indexed
+        ]
+
     found: list[tuple[int, StructureBar]] = []
     usages: list[dict] = []
     last_error: str | None = None
-    for page_index, crop in enumerate(crops):
-        path = Path(crop.path)
-        if not path.exists():
-            last_error = f"结构裁片不存在：{path}"
-            continue
-        image = ImageInput(path.read_bytes(), "image/png")
-        suffix = _layout_suffix(pageset, page_index)
-        attempt = 0
-        while attempt < _MAX_ATTEMPTS:
-            attempt += 1
-            request = VisionRequest(
-                call_id=f"structure{page_index + 1:02d}",
-                prompt_prefix=load_prompt(),
-                prompt_suffix=suffix,
-                images=(image,),
-                max_tokens=800,
-                thinking=False,
-            )
-            try:
-                response = provider.read(request)
-            except ProviderError as exc:
-                last_error = str(exc)
-                break
-            usages.append(response.usage)
-            try:
-                facts = parse_structure(response.content)
-            except ValueError as exc:
-                last_error = str(exc)[:_MAX_REPAIR_CHARS]
-                suffix = _layout_suffix(pageset, page_index) + (
-                    " The previous reply failed validation: " + last_error
-                )
-                continue
-            for bar in facts.bars:
-                found.append((page_index + 1, bar))
-            break
+    for page_index, (bars, page_usages, page_error) in enumerate(page_results):
+        found.extend((page_index + 1, bar) for bar in bars)
+        usages.extend(page_usages)
+        if page_error is not None:
+            last_error = page_error
         if emit is not None:
             emit(
                 "skeleton", "skeleton.structure.page_done",
-                page=page_index + 1, bars=len([item for item in found if item[0] == page_index + 1]),
-                error=last_error,
+                page=page_index + 1, bars=len(bars), error=last_error,
             )
     return found, usages, last_error

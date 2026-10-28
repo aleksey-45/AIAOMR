@@ -27,6 +27,15 @@ _SECOND_OPINION_BAND_DEG = 8.0
 _SECOND_OPINION_SERIAL_TASKS = 2
 
 
+def _init_worker() -> None:
+    """进程池 worker 初始化：worker 内 OpenCV 内部线程收到 1。
+
+    外层已经按谱带分进程并行；worker 里再让 OpenCV 每个进程开满 CPU 线程会过度订阅
+    （20 worker × 20 线程 = 400 线程），单个模型的 NCC 扫描反而变慢。
+    """
+    cv2.setNumThreads(1)
+
+
 def a1_suspect_measures(reads: list[MeasureRead], skeleton: Skeleton) -> list[int]:
     """A1 会报的小节号（复用验算层口径，不另写时值和逻辑）。"""
     return sorted({alarm.measure for alarm in check_bar_duration(reads, skeleton)})
@@ -66,6 +75,23 @@ def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
     return list(read_system_rhythm(band, system, time_signatures))
 
 
+def _run_parallel(
+    bands: list[tuple[np.ndarray, System]], time_signatures
+) -> list[list[MeasureRhythm]]:
+    """按谱带分进程读数（顺序与 `bands` 一致）：worker 内 OpenCV 单线程。"""
+    signatures = [signature.model_dump() for signature in time_signatures]
+    payloads = [
+        (cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
+        for band, system in bands
+    ]
+    workers = min(len(payloads), os.cpu_count() or 1)
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(
+        max_workers=workers, mp_context=context, initializer=_init_worker
+    ) as pool:
+        return list(pool.map(_read_task, payloads))
+
+
 def geometry_by_measure(
     pageset, images: list, time_signatures, measures
 ) -> dict[int, MeasureRhythm]:
@@ -90,15 +116,15 @@ def geometry_by_measure(
     if len(bands) <= _SECOND_OPINION_SERIAL_TASKS:
         jobs = [read_system_rhythm(band, system, time_signatures) for band, system in bands]
     else:
-        signatures = [signature.model_dump() for signature in time_signatures]
-        payloads = [
-            (cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
-            for band, system in bands
-        ]
-        workers = min(len(payloads), os.cpu_count() or 1)
-        context = multiprocessing.get_context("spawn")
-        with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
-            jobs = list(pool.map(_read_task, payloads))
+        try:
+            jobs = _run_parallel(bands, time_signatures)
+        except (OSError, PermissionError):
+            # 受限环境（容器/CI/沙箱）起不了进程池或通道不可用：降级串行，不 traceback。
+            # 只兜启动/通道异常；worker 里业务异常照旧抛出，不静默吞。
+            jobs = [
+                read_system_rhythm(band, system, time_signatures)
+                for band, system in bands
+            ]
     for job in jobs:
         for measure in job:
             if measure.measure in wanted:

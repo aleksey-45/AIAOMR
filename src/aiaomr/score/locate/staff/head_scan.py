@@ -31,6 +31,9 @@ from .head_templates import (
 from .lines import find_ledger_lines
 from .raster import ink
 
+#: 响应图像素数低于它的（加线带的小 ROI）走整图 dilate：稀疏路径的固定开销划不来。
+_LOCAL_MAXIMA_SPARSE_MIN_PIXELS = 200_000
+
 
 @dataclass
 class Band:
@@ -88,7 +91,21 @@ def band_index(system: System, deg: float, shape: tuple[int, int]) -> tuple[int,
 
 
 def local_maxima(response: np.ndarray, window: int, floor: float) -> np.ndarray:
-    """响应图里高于下限的局部极大（返回 (x, y, score) 三列，x/y 是模板左上角）。"""
+    """响应图里高于下限的局部极大（返回 (x, y, score) 三列，x/y 是模板左上角）。
+
+    两条路径逐元素等价（窗口偏移同 cv2.dilate 默认锚点 `window // 2`；越界按 -inf，
+    同 morphology 默认边界）：大响应图（基带）只对高于下限的少数像素求窗口最大值，
+    小响应图（加线带）仍用整图 dilate——稀疏路径的固定开销在小图上划不来。
+    """
+    if response.size < _LOCAL_MAXIMA_SPARSE_MIN_PIXELS:
+        return _local_maxima_dense(response, window, floor)
+    return _local_maxima_sparse(response, window, floor)
+
+
+def _local_maxima_dense(
+    response: np.ndarray, window: int, floor: float
+) -> np.ndarray:
+    """整图 dilate + 全图 mask（旧实现；小 ROI 上更快）。"""
     kernel = np.ones((window, window), np.float32)
     dilated = cv2.dilate(response, kernel)
     mask = (response >= dilated - 1e-6) & (response >= floor)
@@ -96,6 +113,48 @@ def local_maxima(response: np.ndarray, window: int, floor: float) -> np.ndarray:
     if len(xs) == 0:
         return np.empty((0, 3), np.float32)
     return np.column_stack((xs, ys, response[ys, xs])).astype(np.float32)
+
+
+def _local_maxima_sparse(
+    response: np.ndarray, window: int, floor: float
+) -> np.ndarray:
+    """只对高于下限的像素求窗口最大值（真实基带响应图里这类像素约 200/模板）。"""
+    mask = cv2.threshold(response, floor, 255, cv2.THRESH_BINARY)[1]
+    points = cv2.findNonZero(mask)
+    if points is None:
+        return np.empty((0, 3), np.float32)
+    points = points.reshape(-1, 2)
+    xs = points[:, 0].astype(np.intp)
+    ys = points[:, 1].astype(np.intp)
+    low = window // 2
+    high = window - 1 - low
+    height, width = response.shape
+    values = response[ys, xs].astype(np.float32)
+    best = np.empty(values.shape, np.float32)
+    interior = (ys >= low) & (ys + high < height) & (xs >= low) & (xs + high < width)
+    if interior.any():
+        rows = ys[interior]
+        cols = xs[interior]
+        patch = np.empty((rows.size, window, window), np.float32)
+        for dy in range(window):
+            for dx in range(window):
+                patch[:, dy, dx] = response[rows + dy - low, cols + dx - low]
+        best[interior] = patch.max(axis=(1, 2))
+    if (~interior).any():
+        padded = np.pad(response, ((low, high), (low, high)),
+                        mode="constant", constant_values=-np.inf)
+        edge_rows = ys[~interior]
+        edge_cols = xs[~interior]
+        edge_best = np.full(edge_rows.shape, -np.inf, np.float32)
+        for dy in range(window):
+            for dx in range(window):
+                np.maximum(edge_best, padded[edge_rows + dy, edge_cols + dx],
+                           out=edge_best)
+        best[~interior] = edge_best
+    keep = values >= best - 1e-6
+    if not keep.any():
+        return np.empty((0, 3), np.float32)
+    return np.column_stack((xs[keep], ys[keep], values[keep])).astype(np.float32)
 
 
 def scan_band(

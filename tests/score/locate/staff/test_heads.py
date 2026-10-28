@@ -461,3 +461,37 @@ def test_merged_aware_requires_explicit_opt_in() -> None:
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(heads, name) == value
+
+
+def _reference_local_maxima(response: np.ndarray, window: int, floor: float):
+    """旧实现（整图 dilate + 全图 mask）作等价参考。"""
+    import cv2
+
+    kernel = np.ones((window, window), np.float32)
+    dilated = cv2.dilate(response, kernel)
+    mask = (response >= dilated - 1e-6) & (response >= floor)
+    ys, xs = np.nonzero(mask)
+    if len(xs) == 0:
+        return np.empty((0, 3), np.float32)
+    return np.column_stack((xs, ys, response[ys, xs])).astype(np.float32)
+
+
+@pytest.mark.parametrize("window", [1, 2, 4, 12, 13])
+def test_local_maxima_matches_dilate_reference(window: int) -> None:
+    """局部极大抽取与"整图 dilate"口径逐元素相等（含越界、空结果、平台与两条实现路径）。"""
+    from aiaomr.score.locate.staff import head_scan
+
+    rng = np.random.default_rng(20261027)
+    # (512, 512) 走稀疏路径（≥ _LOCAL_MAXIMA_SPARSE_MIN_PIXELS），其余走整图 dilate 路径。
+    assert 512 * 512 >= head_scan._LOCAL_MAXIMA_SPARSE_MIN_PIXELS
+    for shape in ((1, 1), (3, 5), (17, 23), (40, 61), (512, 512)):
+        response = (rng.random(shape, dtype=np.float32) * 2 - 1).astype(np.float32)
+        for floor in (-0.5, 0.0, 0.3, 0.7):
+            np.testing.assert_array_equal(
+                head_scan.local_maxima(response, window, floor),
+                _reference_local_maxima(response, window, floor))
+    plateau = np.zeros((9, 9), np.float32)
+    plateau[3:6, 3:6] = 1.0
+    np.testing.assert_array_equal(
+        head_scan.local_maxima(plateau, 4, 0.5),
+        _reference_local_maxima(plateau, 4, 0.5))

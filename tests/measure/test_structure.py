@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 
 from PIL import Image
@@ -79,3 +80,73 @@ def test_apply_structure_filters_out_of_range() -> None:
     apply_structure(skel, [(1, StructureBar(row=9, measure=2, count=9))], pageset)
 
     assert skel.multiRest == []
+
+
+class _SleepProvider:
+    """每次 read 睡 delay 秒，并按 call_id（structureNN）返回对应条数。"""
+
+    def __init__(self, delay: float = 0.0) -> None:
+        self.delay = delay
+        self.call_ids: list[str] = []
+
+    def read(self, request):
+        if self.delay:
+            time.sleep(self.delay)
+        self.call_ids.append(request.call_id)
+        page = int(request.call_id[-2:])
+        return VisionResponse(
+            content=json.dumps({"bars": [{"row": 1, "measure": 2, "count": page}]}),
+            usage={"prompt_tokens": 10, "completion_tokens": 5, "prompt_cache_miss_tokens": 10},
+            duration_ms=int(self.delay * 1000),
+        )
+
+
+def _multi_pageset(count: int) -> tuple[PageSet, list[Image.Image]]:
+    """count 页同构合成页，供逐页 structure 调用做串行/并行对比。"""
+    deg = 12
+    pages: list[Page] = []
+    images: list[Image.Image] = []
+    for index in range(count):
+        arr, bands = one_system_page(
+            width=1200, height=600, deg=deg, margin=160, bars=(60, 400, 740, 1140))
+        system = system_of(bands, tab_spacing=18, page_width=1200)
+        system.measures = find_bars(arr, system, deg=float(deg))
+        system.headerX1 = system.measures[0].x0 + 60
+        pages.append(Page(path=f"page{index + 1}.png", width=1200, height=600,
+                          deg=float(deg), systems=[system]))
+        images.append(Image.fromarray(arr).convert("RGB"))
+    return PageSet(pages=pages, class_=3, degGlobal=float(deg)), images
+
+
+def _collect_events(events: list[dict]):
+    def emit(stage_name: str, event_name: str, **data) -> None:
+        events.append({"stage": stage_name, "event": event_name, **data})
+
+    return emit
+
+
+def test_read_structure_parallel_matches_serial(tmp_path: Path) -> None:
+    """逐页并行读结构：bars/usage/error 与串行逐字段一致，事件顺序固定，墙钟显著更短。"""
+    pageset, images = _multi_pageset(4)
+    crops = build_page_crops(pageset, images, tmp_path)
+
+    serial_events: list[dict] = []
+    serial_provider = _SleepProvider(delay=0.12)
+    started = time.perf_counter()
+    serial = read_structure(pageset, crops, serial_provider,
+                            emit=_collect_events(serial_events), workers=1)
+    serial_elapsed = time.perf_counter() - started
+
+    parallel_events: list[dict] = []
+    parallel_provider = _SleepProvider(delay=0.12)
+    started = time.perf_counter()
+    parallel = read_structure(pageset, crops, parallel_provider,
+                              emit=_collect_events(parallel_events), workers=4)
+    parallel_elapsed = time.perf_counter() - started
+
+    assert parallel == serial
+    assert serial_provider.call_ids == [f"structure{index:02d}" for index in range(1, 5)]
+    assert sorted(parallel_provider.call_ids) == sorted(serial_provider.call_ids)
+    assert parallel_events == serial_events
+    assert parallel_elapsed < 0.6 * serial_elapsed, (
+        f"并行 {parallel_elapsed:.2f}s 未显著快于串行 {serial_elapsed:.2f}s")

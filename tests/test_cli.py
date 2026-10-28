@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,7 @@ import pytest
 from PIL import Image
 
 from aiaomr.cli import main
+from aiaomr.providers.base import VisionResponse
 from tests.fixtures.pages import one_system_page
 
 
@@ -407,3 +410,137 @@ def test_class_not_3_keeps_disk_crop_plan(tmp_path: Path, monkeypatch) -> None:
 
     assert code == 0
     assert list(out_dir.glob("page*/crops/*.png")) != []
+
+
+def make_page_dir(tmp_path: Path, count: int = 4) -> Path:
+    """写 count 张合成页到一个输入目录（多页才会出现每页一次 structure 调用）。"""
+    input_dir = tmp_path / "pages"
+    input_dir.mkdir(exist_ok=True)
+    for index in range(count):
+        arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
+        Image.fromarray(arr).convert("RGB").save(input_dir / f"p{index + 1}.png")
+    return input_dir
+
+
+class _TimedFakeProvider:
+    """假 provider：每次 read 睡 delay 秒并记录调用起止时间（用于验证骨架阶段并行）。"""
+
+    def __init__(self, delay: float = 0.15, title: str = "并行曲") -> None:
+        self.delay = delay
+        self.title = title
+        self._lock = threading.Lock()
+        self.spans: list[tuple[float, float, str]] = []
+
+    def read(self, request):
+        started = time.perf_counter()
+        time.sleep(self.delay)
+        finished = time.perf_counter()
+        with self._lock:
+            self.spans.append((started, finished, request.call_id))
+        if request.call_id == "skeleton":
+            payload = {
+                "timeSignature": {"beats": 4, "beatType": 4},
+                "keySignature": "CMajor",
+                "tempo": 96,
+                "tuning": [28, 33, 38, 43],
+                "stringCount": 4,
+                "title": self.title,
+                "artist": "并行作者",
+            }
+        elif request.call_id == "keysig":
+            payload = {"keySignature": "CMajor"}
+        else:
+            payload = {"bars": []}
+        return VisionResponse(
+            content=json.dumps(payload, ensure_ascii=False), usage={},
+            duration_ms=int(self.delay * 1000),
+        )
+
+
+class _InlineExecutor:
+    """同步版线程池：每次 submit 立即执行，用来得到"串行参考"结果。"""
+
+    def __init__(self, *args, **kwargs) -> None:
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info) -> bool:
+        return False
+
+    def submit(self, fn, *args, **kwargs):
+        class _Done:
+            def __init__(self, value) -> None:
+                self._value = value
+
+            def result(self):
+                return self._value
+
+        try:
+            return _Done(fn(*args, **kwargs))
+        except BaseException as exc:  # noqa: BLE001 - 把异常留到 result() 再抛
+            class _Failed:
+                def result(self):
+                    raise exc
+
+            return _Failed()
+
+
+def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
+    """骨架阶段 6 次调用（header + keysig + 4 页 structure）并行：墙钟 < 串行总和 0.5×。"""
+    input_dir = make_page_dir(tmp_path, count=4)
+    out_dir = tmp_path / "out"
+    fake = _TimedFakeProvider(delay=0.15)
+    monkeypatch.setattr("aiaomr.cli.stage_skeleton.make_provider", lambda args, out: fake)
+
+    code = main(["run", "--input", str(input_dir), "--provider", "stub",
+                 "--out", str(out_dir), "--format", "ndjson", "--song", "并行曲",
+                 "--until", "skeleton"])
+
+    assert code == 0
+    call_ids = sorted(span[2] for span in fake.spans)
+    assert call_ids == [
+        "keysig", "skeleton", "structure01", "structure02", "structure03", "structure04",
+    ]
+    wall = max(end for _start, end, _call_id in fake.spans) - min(
+        start for start, _end, _call_id in fake.spans)
+    serial_total = len(fake.spans) * fake.delay  # 串行下界：每次调用至少 delay 秒
+    assert wall < 0.5 * serial_total, f"并行墙钟 {wall:.2f}s 未达串行 {serial_total:.2f}s 的 0.5×"
+    assert (out_dir / "skeleton.json").exists()
+
+
+def test_parallel_skeleton_json_matches_serial(tmp_path: Path, monkeypatch) -> None:
+    """同一份 stub 回放下，并行与串行的 skeleton.json 必须逐字段相等。"""
+    page = make_page(tmp_path)
+    parallel_out = tmp_path / "out_parallel"
+    write_fixtures(parallel_out)
+    args = ["run", "--input", str(page), "--provider", "stub", "--format", "ndjson",
+            "--song", "测试曲", "--until", "skeleton"]
+    assert main([*args, "--out", str(parallel_out)]) == 0
+
+    monkeypatch.setattr("aiaomr.cli.stage_skeleton.ThreadPoolExecutor", _InlineExecutor)
+    serial_out = tmp_path / "out_serial"
+    write_fixtures(serial_out)
+    assert main([*args, "--out", str(serial_out)]) == 0
+
+    parallel = json.loads((parallel_out / "skeleton.json").read_text(encoding="utf-8"))
+    serial = json.loads((serial_out / "skeleton.json").read_text(encoding="utf-8"))
+    assert parallel == serial
+
+
+def test_until_skeleton_stops_and_finishes_once(tmp_path: Path) -> None:
+    """`--until skeleton` 在骨架后停下；事件 seq 连续、run.finished 恰好一次。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "skeleton")
+
+    assert code == 0
+    events = read_events(out_dir)
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    finished = [event for event in events if event["event"] == "run.finished"]
+    assert len(finished) == 1 and finished[0]["data"]["status"] == "stopped"
+    assert (out_dir / "skeleton.json").exists()
+    assert not (out_dir / "judgements.json").exists()  # read/verify 没有跑
