@@ -73,8 +73,23 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
-# 全量 923 个用例；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
+# 全量 978 个用例；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
 ```
+
+日常开发循环只跑快测（不需要真图语料，~25s）：`.venv/Scripts/python.exe -m pytest -q -m "not slow"`。
+
+性能（2026-10-27，NIGHT DANCER 4 页 / 27 系统 / 81 显示小节，20 逻辑核空载机）：
+cold 整跑 **27.1s**（其中 locate 2.33s、read 23.45s）、warm 整跑 **2.0s**（read 0.08s，
+几何读数与 TAB 字形证据缓存命中）、locate 冷跑 7.88s → **2.33s**；
+geometry 模式不写裁片 PNG（**0 张/次**，裁片全在内存）。`measure/crop_plan.py` 现在正好 400 行，
+已到代码预算上限（`code_health` 仍 0 违规），下一次再动它要先拆。
+
+P0c（2026-10-27 晚）：`find_noteheads` 串行 87.0 → **75.6s**（`local_maxima` 21.5 → 9.6s，-55%，
+结果与 P0b 逐字段一致）；CV 进程池 worker 内 `cv2.setNumThreads(1)` 消除线程过度订阅，且进程池
+在受限环境启动失败时自动降级串行；骨架 header/keysig/structure 6 次模型调用并行（假 provider
+6×0.15s 调用跨度 0.93 → 0.16s，真机预计省 12–20s）。注意：当天傍晚机器有外部 WSL 进程占用
+4–74% CPU，生产 wall 数字受污染；同负载 A/B（c5acd50 工作树 vs 当前树）read 中位 33.5 → 29.1s（-13%），
+空载绝对数待机器空闲复测。
 
 非 Windows 把 `.venv/Scripts/python.exe` 换成 `.venv/bin/python`。不想安装也可以临时用源码跑：`PYTHONPATH=src .venv/Scripts/python.exe -m aiaomr --help`。
 
@@ -198,7 +213,7 @@ src/aiaomr/
 | 路径 | 职责 |
 |---|---|
 | `configs/` | `default.toml`（与 provider 无关的参数）、`providers/<name>.toml`（provider 专属）、`thresholds.toml`（验收阈值） |
-| `tests/` | 923 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
+| `tests/` | 978 个测试，默认离线；`test_layers.py` 用 AST 扫描 import，强制四层依赖 |
 | `tools/` | `audit.mjs`（alphaTab 审计）、`dump.mjs`（真值导出与评测）、`truth_to_gp5.py`（真值 → gp5 副本） |
 | `scripts/` | `p0_probe.py`：P0 一次性探针，不属于产品路径 |
 | `docs/` | 规范、方案、实施计划、P0/P1 报告 |
@@ -219,15 +234,17 @@ src/aiaomr/
 
 | 文档 | 什么时候读 |
 |---|---|
+| [`docs/README.md`](docs/README.md) | **文档索引**：所有文档的分类与状态，先从这里找 |
 | [`docs/spec-v3.md`](docs/spec-v3.md) | **规范，唯一权威。** 字段名、错误码、参数值、事件名、不变量都在这里；与其它文档冲突时以它为准 |
 | [`docs/plan-v3.md`](docs/plan-v3.md) | 想知道"为什么要这么设计"、哪些方案被放弃了 |
 | [`legacy/README.md`](legacy/README.md) | **已废弃的几何读谱层**：为什么废弃、里面有什么、要复活怎么做 |
-| [`docs/superpowers/plans/`](docs/superpowers/plans/) | 实施计划（每个任务先写会失败的测试）。注意：勾选框状态过期，进度以 `git log`、代码和阶段报告为准 |
+| [`docs/superpowers/plans/`](docs/superpowers/plans/) | 实施计划（状态表见 [`plans/README.md`](docs/superpowers/plans/README.md)）；勾选框是历史状态，进度以 `git log`、代码和阶段报告为准 |
 | [`docs/p0-results.md`](docs/p0-results.md) | 两分钱实测：1.6 MP、thinking 关、单次读整系统这些参数是怎么定下来的 |
 | [`docs/p1-report.md`](docs/p1-report.md) | P1 验收报告：为什么 0/4、卡在哪、哪些项已通过 |
 | [`docs/plan-measure-score.md`](docs/plan-measure-score.md) | **设计稿**：小节从「通过/不通过」改成打分，按分数分「直接通过 / AI 复审 / 判错」三档（未实现） |
 | [`docs/current-state.md`](docs/current-state.md) | **现状总览（人工审核用）**：能力/缺口、代码结构、真页面实测、已知问题分级、待决事项 |
 | [`docs/threshold-audit.md`](docs/threshold-audit.md) | **阈值审计（改造建议，非规范）**：像素/deg/比例的划分、magic 清单、死参数与规格缺口；含 2026-10-19 参数清理记录（30 键 → 11 键，固定值写死） |
+| [`docs/structure-review.md`](docs/structure-review.md) | **代码结构审计（报告，非规范）**：该拆/该并的文件、命名与目录、拆分优先级 |
 | [`AGENTS.md`](AGENTS.md) | 开工前必读：红线、依赖方向、开发命令、多 agent 分工 |
 
 规范与方案文档头部目前仍写"待审核"；它们已经按 v3 实施，但不要当成"已审核定稿"。

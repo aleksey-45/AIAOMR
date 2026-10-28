@@ -121,6 +121,9 @@
 > 打上花火实测：无音符小节 **57→5**、可疑 **43/78（55.1%）**；m3/m10/m11 等连音小节已读对（静默 tie 补音；16 分连音弧在符头下方 0.2–0.7 格处，弧高 0.15–1.0 格）。仍 >50% 阈值 → mode=model（剩余是视频截图低层检测：拍值 sum_mismatch 29、符头数 mismatch 17、数字块 abstain 11，属 class-1/5 范围）。每页可疑率页1 12/17、页2 12/21、页3 11/20、页4 8/20 → 高亮/播放器 UI 不是主因；2× 上采样反而更差（59/78），不做。
 > ND 不变（mode=geometry、0 可疑、gp5 6760 B）；六兆年可疑 34→31、报警 264→245，逐拍 141→142/162、逐音 800→803/816、slides 30（连音后半不继承起音技巧）。
 > **2026-10-27 tie 判据过拟合审计**：① 留出页消融（同一批符头/拍值，仅开关 tie 标志）：可疑 57→43/78；调参用的页1 15→12、页2 19→12，未参与调参的页3 13→11、页4 10→8——留出页也有收益但幅度较小，说明参数部分贴合调参页。② 独立语料：ND 完全不变（0 可疑、gp5 6760 B）、六兆年可疑 −3/报警 −13/逐拍 +1/逐音 +3，干净 class-3 未回归。③ 判据全部用 deg 归一（偏移/弧高/间距），新增 36 个跨分辨率（deg 17/28/35.5/42）×弧高（0.3/0.5/0.8）×间距（2/5/10）合成用例。已知限制：同侧水平直线在浅弧下可能误判（横梁在符干同侧，靠 A1/A2 报警兜底），后续调参必须同时跑 ND/六兆年回归，不能只看打上花火。
+> **2026-10-28 提示词工程修复**：① `calls/*.req.json` 的 `promptVersion` 不再写死 `"p0"`——`VisionRequest` 新增 `prompt_version`/`schema_version` 字段，L2 各调用点显式传真实版本，`resp` 补 `durationMs`/`retryCount`（V-08 口径同步：`validation` 归 L2 事件与 judgements，不在 provider 文件重复）；② 新增 `measure/prompt_registry.py`（模板→版本号唯一真相，`prompts/` 下 5 个模板全部登记），`system` prompt 升 **p1**；③ 修 `system.md`/`build_suffix` 的音高口径：低音谱号"书写音高比发声音高高一个八度、pitch 报发声音高（书写 −12）"，与 SP-03 一致（旧"没有八度移调"已删）；④ 新增 `tests/measure/test_prompts.py`（前缀逐字节稳定、json+示例、禁真值、注册表覆盖）并给 provider 调用记录加测试；⑤ 骨架头部/调号/结构的 max_tokens 由裸字面量改成具名常量登记 §5.2；⑥ spec §4.2 同步到实现（骨架 prompt 归 L2、登记 keysig、复读复用 system.md、删掉 RD-13 后失效的注入项）。
+> **2026-10-28 结构审计收尾**：① CLI 契约与实现对齐——spec §2.10/§11 改成单命令 `aiaomr run`（`[project.scripts]` 已加并实测 `aiaomr --help`），不再列 10 个子命令；② EV-01 接线：新增 `kernel/config.py::load_thresholds()` 读 `configs/thresholds.toml`，删掉 `eval/score.py` 里无人使用的内联 `DEFAULT_THRESHOLDS`；③ 清死别名/死常量（`measure/read.py` 兼容块、`tab/read.py::_seed_digit`、`rhythm.py::_Symbols`、`geometry_measures.py::_TICKS`、`flags.py::_window_bounds`、`cli/context.py::ZERO_COST`），`pair_blocks_to_notes` 的 L3 引用改指 `measure/align.py`；④ 机械检查补两条：跨模块私有属性访问（`tools/code_health.py`；仅 §5.2 facade 用 `code-health: facade-reexports` 标记豁免）与 LAY-07（`tests/test_layers.py` 扫 `deepseek`/`8192`/`api.deepseek`），`--provider` 默认值收进 `providers/registry.py::DEFAULT_PROVIDER`；⑤ `measure/crop_plan.py` 400→369 行（crops.json 清单读写拆到 `measure/crop_manifest.py`）；⑥ 文档：新增 `docs/README.md` 索引与 `docs/superpowers/plans/README.md` 计划状态表，`.gitignore` 补 `*.prof/.coverage/htmlcov/node_modules/*.log`。
+
 
 ## 1. 一句话与边界
 
@@ -171,16 +174,16 @@ homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek
 ## 4. 代码结构
 
 依赖四层：`kernel`（纯数据）← `providers`(L1) ← `measure`(L2) ← `score`(L3) ← `writers`(L4)，`eval`/`cli` 在最上面；
-由 `tests/test_layers.py` 用 AST 扫描强制（LAY-01..06 + HTTP 收口；规范 §2.0 的 LAY-07（厂商字面量）与 LAY-08（机械检查）尚未在测试里落地）。
+由 `tests/test_layers.py` 用 AST 扫描强制（LAY-01..08 + HTTP 收口；LAY-07 厂商字面量已落地）。
 
 | 包/模块 | 行数（约） | 职责 |
 |---|---|---|
-| `kernel/` | 814 | IR、契约、错误码、配置 |
-| `providers/` | 424 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放 |
-| `measure/` | 1408 | 裁片规划（1.6 MP）、全局事实与小节的模型访问、多小节休止 contact sheet（`structure.py`）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排，`rhythm_review.py` 节奏复审（实验，AD-06..08） |
+| `kernel/` | 827 | IR、契约、错误码、配置（含 `SCHEMA_VERSION` 与阈值加载） |
+| `providers/` | 467 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放、`DEFAULT_PROVIDER` |
+| `measure/` | 1606 | 裁片规划（1.6 MP；清单读写在 `crop_manifest.py`）、全局事实与小节的模型访问、多小节休止 contact sheet（`structure.py`）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排，`rhythm_review.py` 节奏复审（实验，AD-06..08），`prompt_registry.py` 管 prompt 版本 |
 | `score/locate/` | 6395 | 纯 CV，按带拆开：`staff/`（25 文件）五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止/连音线字形（R-12..R-21）、`tab/`（9 文件）TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处。长文件一律「facade 保留旧名字 + 实现拆同目录模块」，§5.2 的 `模块.py::常量名` 引用仍成立 |
 | `score/staff/` | 915 | 五线谱音高 + 逐拍节奏证据（R-12/R-13、R-15..R-21、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装。节奏证据已接线（AD-09/RD-14/R-21），音高证据仍未接线 |
-| `score/geometry_measures.py` | 368 | 几何主判据：逐拍节奏 + TAB 机器读 → `MeasureRead`（RD-14/RD-15） |
+| `score/geometry_measures.py` | 365 | 几何主判据：逐拍节奏 + TAB 机器读 → `MeasureRead`（RD-14/RD-15） |
 | `score/rhythm_second_opinion.py` | 227 | A1 节奏第二意见与几何读数缓存编排（AD-09） |
 | `score/skeleton/` | 219 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 775 | 不变量 A1–A5、A4b、A8/A8b + TAB onset 对账（R-20）；`digit_check.py` 放字形对账 |
@@ -210,7 +213,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 | `docs/spec-v3.md` | **规范，唯一权威**：接口、错误码、参数表、事件、失败语义 | 与代码同步；staff 章节（R-12..R-19、SP-01..SP-13）已恢复并登记 |
 | `legacy/geometry/spec-staff.md`（429 行） | **已废弃**的读五线谱配套规范，随代码一起存档 | 只作历史参考 |
 | `docs/plan-v3.md`（557 行） | 方案与取舍（为什么这么设计、放弃了什么） | 有效 |
-| `docs/superpowers/plans/` | 五个计划：控制台版（P0+P1，任务 0–15）、P2（11 任务）、读谱小计划（可疑节奏盲复审，6 任务）、五线谱小节内节奏（任务 0–8，已执行）、几何节奏小计划（2026-10-19 已废弃，仅历史） | 勾选框状态过期，进度看 git log |
+| `docs/superpowers/plans/` | 8 个计划（控制台版 P0+P1、P2、读谱小计划、五线谱节奏、几何节奏小计划，以及 2026-10-27 的三批性能计划）；状态表见 `docs/superpowers/plans/README.md` | 勾选框历史状态，进度看 git log |
 | `docs/staff-pitch.md` | 五线谱音高层实测（R-12/R-13、SP-01..SP-08） | 已实测；音高仍未接线 |
 | `docs/staff-rhythm.md` | 五线谱小节内节奏层实测（R-15..R-19、SP-09..SP-13） | 已实测；节奏证据已按 AD-09/RD-14 接线 |
 | `docs/p0-results.md` | P0 实测：1.6 MP、thinking 关、单系统整图 | 已冻结 |
@@ -249,8 +252,10 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 ## 8. 测试现状
 
-- 全量 **923 个用例**（口径：Lead 2026-10-27 全量基线；`out/` 可写时 918 passed / 4 skipped / 1 xfailed）。
-  `out/` 不可写时相关用例会 skip 或失败（跳过的是需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核），以可写环境为准。
+- 全量 **978 个用例**（2026-10-27 P0c 收口，空载机 **155.4s**）：**973 passed / 4 skipped / 1 xfailed，0 failed**。
+  快测 `pytest -q -m "not slow"` **25.3s**（真图/语料验收用例标了 `slow`，见 README「跑测试」）。
+  `out/` 不可写时依赖运行产物的 18 个用例会 skip；跳过项还包括需要 `ALPHATAB_PATH` 的审计用例与需要真值现导的交叉复核，
+  以可写环境为准。
 - 覆盖：kernel 契约/配置、providers 客户端、measure schema、locate 系统/小节、GP5 写出与往返、
   eval 校验、CLI 端到端（stub 回放）、**五线谱音高（符头/临时记号/调号/abstain，含真图 fixtures）**、
   **五线谱小节内节奏（符干/横梁/符尾/附点/休止 + 逐拍时值 + 里程碑 A/B 真图门）**。
@@ -364,7 +369,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
 8. `tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）**已接线**：CLI 的 `_attach_digit_geometry` 把每小节数字块的线位置挂进 hints，弦号由几何定（RD-13）。`tab/slides.py`（滑入/滑出斜线）**已接线**（RD-15：`score/geometry_measures.py` 调 `detect_slides`，写进 `Note.techniques` → GP5 note effect）。
 9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。
-10. P2 计划剩余：非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门、prompt 版本化缓存与 prompt 注册表（并发、预算闸、几何读数缓存已落地）。
+10. P2 计划剩余：非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门、prompt 版本化缓存（**注册表已落地**：`measure/prompt_registry.py`；按版本号的缓存未做）（并发、预算闸、几何读数缓存已落地）。
 
 **P2（文档与一致性）**
 
@@ -375,6 +380,26 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 - P0 实测：13 次调用 ¥0.0324（thinking 开多一次 ¥0.0642）；结论是 thinking 关、裁片统一 1.6 MP、单系统整图。
 - P1：四首共约 ¥0.42；单次调用 ¥0.0025–0.0035；预算口径 **人民币每 8 小节，谷价，四位小数，默认 0.0150**。
+- 性能（2026-10-27，NIGHT DANCER 4 页 / 27 系统 / 81 显示小节，20 逻辑核空载机；数字以
+  `docs/superpowers/plans/2026-10-27-aiaomr-v3-p0*-perf.md` 的「执行结果」与 `out/analysis/p0c-baseline.json` 为准）：
+
+  | 指标 | P2 首跑口径 / 早期 | 现在（P0c 后） |
+  |---|---|---|
+  | 首跑（cold 整跑，含 locate 全跑） | ≈75s（§4 的历史口径：locate 9 + read 57 + verify 7） | **27.1s**（其中 locate 2.33、read 23.45、verify 0.015、write/audit ≈0.14） |
+  | 缓存命中重跑（warm 整跑） | ≈26s（read 18s） | **2.0s**（read 0.08s） |
+  | locate 冷跑 | 7.88s | **2.33s** |
+  | find_rests（串行 CV，27 系统） | 27.3s | **0.76s** |
+  | find_beams（串行 CV，27 系统） | 16.9s | **2.89s** |
+  | find_noteheads（串行 CV，27 系统） | 87.0s | **75.6s**（P0c 只做了 `local_maxima` 21.5→9.6s；ND/六兆年 rhythm sha 不变） |
+  | geometry 模式裁片 PNG | 81 张/次 | **0 张/次**（裁片全在内存） |
+
+  行为等价门（ND）：`judgements.json` / `rhythm-geometry.json` / `nd-pages.gp5` 的 sha256 与 P0 基线完全相等，报警数 32 不变。
+  P0c 另有：CV 进程池 worker 内 `cv2.setNumThreads(1)`（消除 20 worker × OpenCV 线程过度订阅）+
+  受限环境启动失败自动降级串行；骨架 6 次模型调用并行（假 provider 6×0.15s 调用跨度 0.93→0.16s，
+  真机预计省 12–20s）。2026-10-27 傍晚机器有外部 WSL 负载（4–74%），生产 wall 数字受污染：
+  同负载 A/B（c5acd50 vs 当前树）read 中位 33.5→29.1s（-13%），空载绝对数待复测。
+  `measure/crop_plan.py` 400→**369 行**（`crops.json` 清单读写拆到 `measure/crop_manifest.py`）；
+  `score/staff/flags.py`(397)/`rhythm.py`(398) 仍在红线附近，按 `docs/structure-review.md` 的 P0 计划再拆。
 
 ## 12. 怎么跑
 
