@@ -84,6 +84,7 @@ AIAOMR/
 │   │
 │   ├── measure/               # 【L2 读谱层】模型调用：骨架事实 + 可疑小节复核
 │   │   ├── crop_plan.py       # 裁切规划（1.6 MP；`--resume` 用 crops.json 指纹复用已生成裁片）
+│   │   ├── crop_manifest.py   # 裁片指纹清单（crops.json）的读写，与裁切规划分离
 │   │   ├── global_facts.py    # 全局事实（拍号/调号/调弦/速度/曲名）的 prompt、请求、严格解析
 │   │   ├── structure.py       # 多小节休止结构读（每页 contact sheet，RD-12）
 │   │   ├── rhythm_review.py   # 节奏复审请求（AD-06..08 实验线，产品主链不调）
@@ -91,6 +92,7 @@ AIAOMR/
 │   │   ├── read.py            # 编排：取裁片 → 调 L1 → L2/L3/L4 校验 → MeasureResult[]
 │   │   ├── align.py           # 几何数字块 ↔ 模型音配对（纯函数）
 │   │   ├── convert.py         # 模型输出 → 逐小节事实（弦号换算只在这里做一次）
+│   │   ├── prompt_registry.py # prompt 模板 → 版本号注册表（§4.2 / §13，版本唯一真相）
 │   │   └── prompts/           # 全局事实 / 结构 / 骨架 / 小节读取 prompt（与 provider 无关的公共部分）
 │   │
 │   ├── score/                 # 【L3 读谱框架层】页 → 系统 → 小节 → IR
@@ -226,7 +228,7 @@ AIAOMR/
 | LAY-04 | `score/` **禁止** import `writers/`、`providers/`；**禁止**直接发 HTTP。模型访问只允许在 L2（`measure/`） |
 | LAY-05 | `writers/` **禁止** import `score/`、`measure/`、`providers/` |
 | LAY-06 | 任何层**禁止** import `eval/` 与 `cli/`（依赖只能向下） |
-| LAY-07 | 厂商字面量（`deepseek`、`8192`、`1024`、`0.30` 等）**只允许**出现在 `providers/<name>/`、`configs/providers/`，以及 `configs/default.toml` 的 `provider.name` 一处 |
+| LAY-07 | 厂商字面量（`deepseek`、`8192`、`1024`、`0.30` 等）**只允许**出现在 `providers/<name>/`、`configs/providers/`，以及 `configs/default.toml` 的 `provider.name` 一处。默认 provider 名注册在 `providers/registry.py::DEFAULT_PROVIDER`，CLI 只引用常量 |
 | LAY-08 | 上述规则由 `tests/test_layers.py` 用 `ast` 静态扫描强制；违反即 CI 失败 |
 
 #### 为什么把"读谱"独立成层
@@ -329,7 +331,7 @@ AIAOMR/
 | V-05b | 重试的修复提示**必须**只带**截断到 ≤500 字符**的错误摘要；**禁止**回传上一次完整响应 |
 | V-06 | 按错误类型分类重试：`429/5xx/超时` → 退避重试 ≤ `caps.retry_http`（默认 5，优先用 `Retry-After`）；`401/403` → **禁止重试**，立即 `E_VLM_HTTP`；其余 `4xx` → 不重试，`E_VLM_HTTP` |
 | V-07 | 并发数 = `min(config.vlm.max_concurrency, caps.max_concurrency)`；默认 16 |
-| V-08 | 每次调用**必须**落盘 `calls/<callId>.{req,resp}.json`，含 `callId`、`promptVersion`、`schemaVersion`、`model`、`usage`、`durationMs`、`retryCount`、`validation` |
+| V-08 | 每次调用**必须**落盘 `calls/<callId>.{req,resp}.json`：`req` 含 `callId`、`promptVersion`、`schemaVersion`、`model`、`payload`；`resp` 含 `usage`、`durationMs`、`retryCount`、`raw`。`promptVersion`/`schemaVersion` 由 L2 在 `VisionRequest` 里**显式传入真实值**（禁止 provider 写死）；`validation`（G2/G3 结果）由 L2 的 `read.call.finished` 事件与 `judgements` 承载，不在 provider 文件里重复 |
 | V-09 | 成本**按每 8 小节预算计**：任一次调用（≤8 小节；**含骨架/调号等全局事实调用**）记账后，若"该次调用成本（**人民币·谷价口径**）> `config.budget.cny_per_8measures`"或"累计 > `ceil(measureCount/8) × cny_per_8measures`"则中止并 `E_BUDGET_EXCEEDED` |
 | V-10 | `--provider stub` 时**必须**只读 `fixtures/` 或 `calls/`，**禁止**任何网络请求 |
 | V-11 | prompt **必须**拆成"稳定前缀 + 可变后缀"：公共约束与示例在前且逐字节稳定，几何/裁片相关在后。目的：命中 provider 的 prompt cache（DeepSeek cache-hit 价格是 cache-miss 的 1/50） |
@@ -467,25 +469,26 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 
 | ID | 规则 |
 |---|---|
-| EV-01 | 阈值**必须**在 `configs/thresholds.toml` 中先声明，代码不得内联 |
+| EV-01 | 阈值**必须**在 `configs/thresholds.toml` 中先声明，代码不得内联；读取入口 `kernel/config.py::load_thresholds` |
 | EV-02 | 每个指标**必须**带分母 |
 | EV-03 | `--selftest` **必须**先证明尺子能测出人为破坏，否则 `HARNESS UNVERIFIED` 并拒绝计分 |
 | EV-04 | 参数只从 spec 取，**禁止**从真值取 |
 
 ### 2.10 `cli` —— 唯一入口
 
-子命令：`ingest`、`locate`、`skeleton`、`read`、`verify`、`adjudicate`、`assemble`、`build`、`eval`、`run`。
+CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m aiaomr`），阶段用 `--until` 控制，
+不提供 `ingest`/`locate`/`eval` 等逐阶段子命令（阶段编排仍在 `cli/stage_*.py` 里，供内部与测试直接调用）。
+`eval` 是库（`aiaomr.eval.score`），语料门实现后再决定是否加子命令。
 
 | 全局参数 | 作用 |
 |---|---|
+| `--input <path>` | 图片或图片目录（必填） |
 | `--format human\|ndjson\|auto` | 见 §10.2 |
-| `--provider <name>` | 选择 provider（默认 `deepseek_flash`） |
+| `--provider <name>` | 选择 provider；默认取 `providers/registry.py::DEFAULT_PROVIDER` |
 | `--until <stage>` | 停在指定阶段之后 |
 | `--resume` | 从 `out/<song>/` 缓存继续；等价于直接重跑（幂等键命中即跳过） |
 | `--force <stage>` | 重跑该阶段及其下游 |
 | `-v` / `-vv` / `--quiet` | stderr 日志级别 |
-
-`run` 等价于按序执行上述全部。
 
 **禁止**：`cli/` 里出现任何业务判断（阈值、几何参数、厂商参数）；它只负责解析参数、按序调用各层、把结果转成 §10 的事件流。
 
@@ -504,7 +507,7 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 |---|---|
 | SP-01 | 音高**只许**由几何算：符头中心 y + 五条谱线 + 谱号 + 调号。**禁止**用 TAB 读数、模型读数或真值反推音高 |
 | SP-02 | 线/间的一步 = 谱线间距的一半（`deg/2`）。符头中心按最近的线/间位置取整，偏差 > 0.25 半格即 abstain（不猜）。五条谱线位置取 `System.staffLines` |
-| SP-03 | 低音谱号（F 谱号）固定：最下线 = 书写音高 G2（MIDI 43）。书写音高按调号的升降应用到音名，再 `sounding = written + clefTranspose`（GP 贝斯惯例 −12，见 §3.2）。**注意**：谱面书写音高比发声音高高一个八度，`measure/prompts/system.md` 里"书写音高 = 发声音高"的说法与本条冲突，待修（见 `docs/staff-pitch.md`） |
+| SP-03 | 低音谱号（F 谱号）固定：最下线 = 书写音高 G2（MIDI 43）。书写音高按调号的升降应用到音名，再 `sounding = written + clefTranspose`（GP 贝斯惯例 −12，见 §3.2）。提示词同口径（`system` prompt p1 起）：模型报 `pitch` 时按**发声音高**报（= 书写音高 − 12），`measure/read.py::build_suffix` 与 `measure/prompts/system.md` 必须一致，`tests/measure/test_read.py` 钉住 |
 | SP-04 | 调号取 `keySignatures` 事件列表中该小节生效的值（§3.1 不变量）；`CMajor`/`CMinor` 无升降；未知调名 → 该小节所有音 abstain 并记原因 |
 | SP-05 | 临时记号按 R-13 的字形识别结果应用：`sharp` → 该音取**自然音名 +1 半音**（覆盖调号）、`flat` → −1、`natural` → 0（抵消调号）；识别成功时 `evidence` 记 `accidental_sharp` / `accidental_flat` / `accidental_natural`（同小节延续的音加 `_carried` 后缀）。`unknown` 或"窗口里有字形但没识别出来" → 该音 abstain（`evidence=accidental_unrecognized`），**禁止**按调号硬算。临时记号在**本小节内**对其后同音名、同八度的音继续生效，换小节清空；跨小节与双声部不在本版范围。窗口：符头外接框左边缘向左 0.0–1.3 格、y±0.75 格；谱线整行按横线跳过 |
 | SP-06 | 音符头几何（R-12）只交候选；音高换算在 `score/staff/pitch.py`，小节归属在 `score/staff/read.py`。`locate/` 里**禁止**出现音高/时值/谱号语义；临时记号的类别（R-13）是字形类别，不是音高 |
@@ -720,29 +723,37 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 |---|---|---|
 | 小节读取 | L2 | `measure/prompts/system.md` |
 | 多小节休止结构 | L2 | `measure/prompts/structure.md` |
-| 骨架（分级） | L3 | `score/prompts/skeleton.md` |
+| 骨架（分级） | L2 | `measure/prompts/skeleton.md`（模型访问点在 L2 `measure/global_facts.py`，见 §2.2；L3 只消费 `HeaderFacts`/`KeyFacts`） |
+| 调号窄问题 | L2 | `measure/prompts/keysig.md` |
 | 节奏复审（实验） | L2 | `measure/prompts/rhythm_review.md` |
-| 复读 | L3 | `score/prompts/reread.md` |
-| 终裁 | L3 | `score/prompts/adjudicate.md` |
+| 复读 | L3 | `score/prompts/reread.md`（**P2 预留，未实现**；当前 `cli/reread.py` 复用 L2 `system.md`，盲读只带 claim/expected） |
+| 终裁 | L3 | `score/prompts/adjudicate.md`（P2 预留，未实现） |
 | 厂商差异 | L1 | `providers/<name>/prompts/*.md`（**只写差异**，按同名文件覆盖对应段落） |
 
 合并规则：`base（层内）` → `provider 覆盖` → 运行时变量注入。覆盖内容**必须**在 provider README 里列清楚（V-13）。
+
+版本号唯一登记处是 `measure/prompt_registry.py::PROMPT_VERSIONS`：各 `load_*` 从注册表取版本再替换
+`{{promptVersion}}`，调用落盘（V-08）与 IR `Meta.promptVersion` 也用同一注册表；`prompts/` 下新增模板
+必须登记，否则 `tests/measure/test_prompts.py` 会红。
 
 **所有模板必须包含**：
 
 1. 字面量 `json` 与一个输出示例；
 2. 输出 schema 的完整字段表；
-3. 明确"看不清就写 `unreadable: true`，**禁止**猜测或补全"；
+3. 明确"看不清就写 `unreadable: true`，**禁止**猜测或补全"（骨架/调号/结构这类全局事实模板没有逐小节
+   概念，用"没读到给 `null` / 不返回该条"的等价约定，且必须在前缀里写明）；
 4. 明确"**不要**输出音高之外的推理过程，不要输出 IR，不要写文件"；
 5. 版本号占位符 `{{promptVersion}}`，随请求落盘；
 6. **稳定前缀**：第 1–5 项与示例必须放在最前且逐字节稳定，运行时变量只允许出现在其后（V-11）。
 
-**`system.md` 必须额外注入**：
+**`system.md` 必须额外注入**（运行时可变量，全部放后缀，V-11）：
 
-- 系统 id、小节 x 范围、印刷小节号；
-- **TAB 弦线 y 坐标数组**（自上而下对应 string = stringCount..1）；
-- `tuning`、`stringCount`、拍号、调号；
-- 若为拆分裁片，注明"左侧 40–100 px 是引用条，不属于本系统内容"。
+- 要读的小节号（IR 连续小节号；多小节休止的显示小节不进读取窗口）；
+- 拍号、调号、调弦（每根弦的 MIDI 与音名）、`stringCount`；
+- 弦号由几何/程序决定，模型**不要输出** `string`（RD-13）；`pitch` 只作对账，口径见 SP-03
+  （低音谱号书写音高比发声音高高一个八度）；
+- 有几何证据时注入每个小节的数字块数 claim/expected（`expectedBlockCount`，复读也用它做盲读对账）；
+- 若为拆分裁片，注明"左边那条窄条是谱号/调号引用，不属于本段内容"（RD-03）。
 
 **`reread.md` 必须额外注入**：原报警规则、claim/expected。**禁止**携带上一次读出的音符列表或整段响应——复读必须是盲读，否则两次读数不独立，AD-02 的"两次一致就采纳"就没有意义。
 
@@ -873,7 +884,8 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 调号映射 | 骨架调号（`BbMajor`/`F#Minor`/`Bbm`）→ PyGuitarPro 属性名（`BMajorFlat`/`FMinorSharp`/`BMinorFlat`）；映射不了 → validate 报 `E_BUILD_VALIDATE` | `writers/gp5/writer.py::_gp_key_name`（§4.3） |
 | TAB 连音一致性 | 机器改值后，`tieFromPrevious` 必须接同弦同品的上一个音；否则断开 tie（不写非法延音） | `score/tab/read.py::apply_machine_values`（R-14） |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
-| 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP`（RD-12） |
+| 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数）；输出上限 800 tokens（`_STRUCTURE_MAX_TOKENS`） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP` / `_STRUCTURE_MAX_TOKENS`（RD-12） |
+| 骨架头部 / 调号窄图输出上限 | 1500 / 600 tokens（固定常量，不按小节数估） | `measure/global_facts.py::_SKELETON_MAX_TOKENS` / `_KEYSIG_MAX_TOKENS` |
 | TAB 数字墨迹包含 | 干净单字形当模板；模板墨迹被覆盖 ≥0.90 即认数字（多余墨迹不扣分）；尺寸上限 3.0×2.2 格、面积 0.80 格²；同域多数字 NMS 0.5 格 | `score/locate/tab/digits.py::_TEMPLATE_*` |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
@@ -1308,13 +1320,13 @@ build       ▸ ✗ E_BUILD_VALIDATE  m57 ticks 4020 ≠ 3840
 ## 11. 验收命令
 
 ```bash
-# 端到端 —— 人读模式（控制台版默认 TTY 下）
-python -m aiaomr.cli run --input "corpus/打上花火/1.png" --class 3 --song 打上花火
+# 端到端 —— 人读模式（控制台版默认 TTY 下；`aiaomr` 由 [project.scripts] 安装）
+aiaomr run --input "corpus/打上花火/1.png" --class 3 --song 打上花火
 #   → out/打上花火/打上花火.gp5
 #   → 阶段摘要 + 最终块（§10.6）
 
 # 端到端 —— 事件流模式（GUI / 管道）
-python -m aiaomr.cli run --input … --class 3 --song 打上花火 --format ndjson > out/打上花火/events.ndjson
+aiaomr run --input … --class 3 --song 打上花火 --format ndjson > out/打上花火/events.ndjson
 #   → 每行一个 JSON；最后一行 run.finished
 #   → `jq -e 'select(.event=="run.finished") | .data.exitCode == 0'`
 
@@ -1323,21 +1335,17 @@ python -m aiaomr.cli run --input … --class 3 --song 打上花火 --format ndjs
 python -c "import json,sys;[json.loads(l) for l in sys.stdin]" < out/打上花火/events.ndjson && echo EVENTS OK
 
 # 显式指定 provider（将来多模型时用）
-python -m aiaomr.cli run --input … --class 3 --provider deepseek_flash
+aiaomr run --input … --class 3 --provider deepseek_flash
 
 # 审计
 node tools/audit.mjs out/打上花火/打上花火.gp5
 #   → {"pitchMismatch":0,"barErrors":0}
 
-# 打分
-python -m aiaomr.cli eval --ir out/打上花火/ir.json --gp corpus/打上花火/truth.gp --max-measures 61
-#   → 先 eval.selftest verified=true，再逐条 eval.metric（带分母），最后 eval.verdict
+# 打分：eval 是库（当前无子命令）；语料门接入前先用尺子自测（EV-03）
+python -c "from aiaomr.eval.score import selftest; selftest()"
 
 # 离线回放（不联网）
-python -m aiaomr.cli run --input … --class 3 --provider stub
-
-# 多 provider 对照（新增 provider 时）
-python -m aiaomr.cli eval --provider deepseek_flash --report out/eval/deepseek.json
+aiaomr run --input … --class 3 --provider stub
 ```
 
 **通过标准**：
@@ -1366,7 +1374,7 @@ python -m aiaomr.cli eval --provider deepseek_flash --report out/eval/deepseek.j
 |---|---|
 | IR `version` | 结构性变更必须升次版本；`3.0` 起 |
 | `schemaVersion` | 跟随 `kernel/ir.py` 的 Pydantic 模型；任一字段变更即升 |
-| prompt `version` | 任何语义改动必须升版本；每次调用落盘 |
+| prompt `version` | 任何语义改动必须升版本；每次调用落盘（V-08）。版本号唯一登记处 = `measure/prompt_registry.py::PROMPT_VERSIONS`；`prompts/` 下每个模板都必须登记（`tests/measure/test_prompts.py` 机械核对） |
 | provider | 新增 provider **不**升 IR 版本（IR 与厂商无关），但必须升 `promptVersion` 并重跑语料门（V-14） |
 | 阈值 | 只能通过提交修改，且提交信息必须写"为什么这次改阈值不算作弊" |
 | 模型 | 更换模型必须重跑语料门并在报告里附对比 |
