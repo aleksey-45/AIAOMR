@@ -178,7 +178,10 @@ def collect(song: dict, out_dir: Path, row: dict | None = None) -> dict:
         row["calls"] = metrics.get("calls")
         row["alarms"] = metrics.get("alarms")
     row["mode"] = _read_mode(out_dir / "events.ndjson")
+    row.setdefault("wallS", _wall_seconds(out_dir / "events.ndjson"))
+    row.setdefault("exitCode", _exit_code(out_dir / "events.ndjson"))
     row["replayMisses"] = _count_replay_misses(out_dir / "events.ndjson")
+    row["readCalls"] = _read_call_stats(out_dir / "events.ndjson")
     gp5 = sorted(out_dir.glob("*.gp5"))
     if gp5:
         row["gp5"] = str(gp5[0].relative_to(REPO)) if gp5[0].is_relative_to(REPO) else str(gp5[0])
@@ -215,6 +218,62 @@ def _count_replay_misses(events: Path) -> int:
     return events.read_text(encoding="utf-8").count("回放文件不存在")
 
 
+def _run_bounds(events: Path) -> tuple[str | None, str | None, int | None]:
+    """从事件流取 run.started/run.finished 的时间戳与退出码（score-only 时没有 metrics.json）。"""
+    started = finished = None
+    exit_code = None
+    if not events.exists():
+        return started, finished, exit_code
+    for line in events.read_text(encoding="utf-8").splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("event") == "run.started":
+            started = event.get("ts")
+        elif event.get("event") == "run.finished":
+            finished = event.get("ts")
+            exit_code = event.get("data", {}).get("exitCode")
+    return started, finished, exit_code
+
+
+def _wall_seconds(events: Path) -> float | None:
+    from datetime import datetime
+
+    started, finished, _ = _run_bounds(events)
+    if not started or not finished:
+        return None
+    begin = datetime.fromisoformat(started.replace("Z", "+00:00"))
+    end = datetime.fromisoformat(finished.replace("Z", "+00:00"))
+    return round((end - begin).total_seconds(), 2)
+
+
+def _exit_code(events: Path) -> int | None:
+    return _run_bounds(events)[2]
+
+
+def _read_call_stats(events: Path) -> dict[str, int]:
+    """读调用统计：ok=采纳，schema=响应被校验拒收，http=回放缺文件/请求失败。"""
+    stats = {"ok": 0, "schema": 0, "http": 0}
+    if not events.exists():
+        return stats
+    for line in events.read_text(encoding="utf-8").splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("event") != "read.call.finished":
+            continue
+        code = event.get("data", {}).get("errorCode")
+        if code is None:
+            stats["ok"] += 1
+        elif code == "E_VLM_SCHEMA":
+            stats["schema"] += 1
+        else:
+            stats["http"] += 1
+    return stats
+
+
 def _audit(gp5: Path) -> dict:
     dumped = node_json("audit.mjs", str(gp5))
     if dumped is None or not dumped.get("available", False):
@@ -249,7 +308,7 @@ def _accuracy(ir_path: Path, truth_path: Path) -> dict:
 
 def summary_markdown(rows: list[dict]) -> str:
     lines = [
-        "| 曲目 | 小节 | mode | calls | replay缺 | 墙钟 s | locate/read/verify s | alignment | string_fret | pitch_exact | bars_add_up | audit |",
+        "| 曲目 | 小节 | mode | calls | 读调用(收/拒/缺) | 墙钟 s | locate/read/verify s | alignment | string_fret | pitch_exact | bars_add_up | audit |",
         "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in rows:
@@ -274,9 +333,14 @@ def summary_markdown(rows: list[dict]) -> str:
             if audit.get("available")
             else "不可用"
         )
+        call_stats = row.get("readCalls") or {}
+        call_text = (
+            f"{call_stats.get('ok', 0)}收/{call_stats.get('schema', 0)}拒/"
+            f"{call_stats.get('http', 0)}缺"
+        )
         lines.append(
             f"| {row['title']} | {row.get('measures')} | {row.get('mode')} | {row.get('calls')} "
-            f"| {row.get('replayMisses', 0)} | **{row.get('wallS')}** | {stage_s} | "
+            f"| {call_text} | **{row.get('wallS')}** | {stage_s} | "
             + " | ".join(cells) + f" | {audit_text} |"
         )
     return "\n".join(lines)
