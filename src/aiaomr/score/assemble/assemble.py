@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from ...kernel.contracts import MeasureRead, Skeleton
-from ...kernel.ir import Build, IR, Measure, Meta, Score, Source, Structure
+from ...kernel.ir import Build, IR, Measure, Meta, SCHEMA_VERSION, Score, Source, Structure
 
 
 def _default_meta() -> Meta:
@@ -21,7 +21,7 @@ def _default_meta() -> Meta:
         provider="stub",
         model="stub",
         promptVersion="p0",
-        schemaVersion="3.0",
+        schemaVersion=SCHEMA_VERSION,
         generatedAt=datetime.now(timezone.utc),
     )
 

@@ -136,7 +136,13 @@ class DeepSeekClient:
                         retry_count=retries,
                         raw=data,
                     )
-                    self._record(request, payload, data)
+                    self._record(
+                        request,
+                        payload,
+                        data,
+                        duration_ms=response_obj.duration_ms,
+                        retry_count=response_obj.retry_count,
+                    )
                     return response_obj
                 if retry_empty_left <= 0:
                     raise ProviderError(ErrorCode.E_VLM_EMPTY, "重试后仍然返回空内容（V-05）")
@@ -190,12 +196,41 @@ class DeepSeekClient:
         content.append({"type": "text", "text": note[:_MAX_REPAIR_CHARS]})
         return repaired
 
-    def _record(self, request: VisionRequest, payload: dict, data: dict) -> None:
+    def _record(
+        self,
+        request: VisionRequest,
+        payload: dict,
+        data: dict,
+        *,
+        duration_ms: int = 0,
+        retry_count: int = 0,
+    ) -> None:
+        """V-08：落盘请求与响应；版本字段取请求里的真实值，不再写死。"""
         if self._record_dir is None:
             return
         self._record_dir.mkdir(parents=True, exist_ok=True)
-        for suffix, body in (("req", {"promptVersion": "p0", "payload": payload}),
-                             ("resp", {"usage": data.get("usage", {}), "raw": data})):
+        bodies = (
+            (
+                "req",
+                {
+                    "callId": request.call_id,
+                    "promptVersion": request.prompt_version,
+                    "schemaVersion": request.schema_version,
+                    "model": self.caps.model,
+                    "payload": payload,
+                },
+            ),
+            (
+                "resp",
+                {
+                    "usage": data.get("usage", {}),
+                    "durationMs": int(duration_ms),
+                    "retryCount": int(retry_count),
+                    "raw": data,
+                },
+            ),
+        )
+        for suffix, body in bodies:
             target = self._record_dir / f"{request.call_id}.{suffix}.json"
             temporary = target.with_name(target.name + ".tmp")
             temporary.write_text(json.dumps(body, ensure_ascii=False, indent=1), encoding="utf-8")

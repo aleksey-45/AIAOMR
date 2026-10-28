@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import fields
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -64,6 +65,36 @@ def request(**kwargs) -> VisionRequest:
     )
     payload.update(kwargs)
     return VisionRequest(**payload)
+
+
+def test_call_record_carries_real_prompt_version_and_v08_fields(tmp_path: Path) -> None:
+    """V-08：calls 落盘必须记真实 promptVersion/schemaVersion/model 与耗时/重试次数。"""
+    session = FakeSession([ok()])
+    client = make_client(session, record_dir=tmp_path)
+    request_obj = request(prompt_version="rhythm-review-1", schema_version="3.0")
+
+    client.read(request_obj)
+
+    req = json.loads((tmp_path / "c0001.req.json").read_text(encoding="utf-8"))
+    resp = json.loads((tmp_path / "c0001.resp.json").read_text(encoding="utf-8"))
+    assert req["callId"] == "c0001"
+    assert req["promptVersion"] == "rhythm-review-1"
+    assert req["schemaVersion"] == "3.0"
+    assert req["model"] == CAPS.model
+    assert req["payload"]["response_format"] == {"type": "json_object"}
+    assert resp["retryCount"] == 0
+    assert isinstance(resp["durationMs"], int)
+    assert "usage" in resp and "raw" in resp
+
+
+def test_call_record_retry_count_follows_real_retries(tmp_path: Path) -> None:
+    session = FakeSession([FakeResponse(429, headers={"Retry-After": "0"}), ok()])
+    client = make_client(session, record_dir=tmp_path)
+
+    client.read(request())
+
+    resp = json.loads((tmp_path / "c0001.resp.json").read_text(encoding="utf-8"))
+    assert resp["retryCount"] == 1
 
 
 def test_images_only_in_user_messages() -> None:

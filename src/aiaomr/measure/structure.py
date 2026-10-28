@@ -23,12 +23,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..kernel.config import Config
 from ..kernel.contracts import Crop, PageSet
+from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionRequest, VisionProvider
+from . import prompt_registry
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "structure.md"
 _TOP_PAD_DEG = 9.0
 _BOTTOM_PAD_DEG = 1.0
 _TARGET_MP = 1.2
+#: 结构读取的输出上限（固定常量，规格 §5.2）：每页最多几条多小节休止。
+_STRUCTURE_MAX_TOKENS = 800
 _MAX_REPAIR_CHARS = 500
 _MAX_ATTEMPTS = 2
 
@@ -49,7 +53,8 @@ class StructureFacts(BaseModel):
     bars: list[StructureBar] = Field(default_factory=list)
 
 
-def load_prompt(version: str = "p0") -> str:
+def load_prompt(version: str | None = None) -> str:
+    version = version or prompt_registry.version_for("structure")
     return _PROMPT_PATH.read_text(encoding="utf-8").replace("{{promptVersion}}", version)
 
 
@@ -182,8 +187,10 @@ def read_structure_page(
             prompt_prefix=load_prompt(),
             prompt_suffix=suffix,
             images=(image,),
-            max_tokens=800,
+            max_tokens=_STRUCTURE_MAX_TOKENS,
             thinking=False,
+            prompt_version=prompt_registry.version_for("structure"),
+            schema_version=SCHEMA_VERSION,
         )
         try:
             response = provider.read(request)

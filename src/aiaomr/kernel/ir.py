@@ -22,6 +22,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serial
 # 时值取值照规格 §3.1。
 Duration = Literal["whole", "half", "quarter", "eighth", "16th", "32nd"]
 
+#: IR schema 版本（唯一真相；`Meta.schemaVersion` 与调用落盘都从这里取）。
+SCHEMA_VERSION = "3.0"
+
 
 class _Model(BaseModel):
     """内核数据类的共同约定：不许出现规格外的字段，别名字段也能按字段名构造。"""
@@ -33,7 +36,7 @@ class Meta(_Model):
     provider: str
     model: str
     promptVersion: str
-    schemaVersion: str = "3.0"
+    schemaVersion: str = SCHEMA_VERSION
     generatedAt: datetime
 
 

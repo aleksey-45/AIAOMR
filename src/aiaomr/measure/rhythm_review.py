@@ -21,13 +21,15 @@ from ..kernel.contracts import (
     RhythmReviewResult,
 )
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import Duration
+from ..kernel.ir import Duration, SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
+from . import prompt_registry
 from .read import max_tokens_for
 from .schema import SchemaError
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "rhythm_review.md"
-PROMPT_VERSION = "rhythm-review-1"
+#: 复审 prompt 版本（注册表是唯一真相；调用记录用它，V-08）。
+PROMPT_VERSION = prompt_registry.version_for("rhythm_review")
 _MAX_SCHEMA_ATTEMPTS = 2
 # TAB 带抹白起点：五线谱末线下方 0.50 格起整片置白（§5.2；谱号区与五线谱带保留）。
 _RHYTHM_REVIEW_TAB_MASK_PAD_DEG = 0.50
@@ -162,6 +164,8 @@ def _review_one(
             images=(image,),
             max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
             thinking=bool(cfg.provider.thinking),
+            prompt_version=PROMPT_VERSION,
+            schema_version=SCHEMA_VERSION,
         )
         try:
             response = provider.read(request)

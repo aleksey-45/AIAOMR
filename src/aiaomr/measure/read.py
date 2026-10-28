@@ -19,18 +19,22 @@ from pathlib import Path
 from ..kernel.config import Config
 from ..kernel.contracts import MeasureRead, MeasureResult, MeasureTask
 from ..kernel.errors import ErrorCode
+from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import align as _align
+from . import prompt_registry
 from .align import geometry_strings, pair_blocks_to_notes
 from .convert import convert_measures
 from .schema import SchemaError, validate
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
+#: 读小节 prompt 的版本（注册表是唯一真相；落盘调用记录用它，V-08）。
+PROMPT_VERSION = prompt_registry.version_for("system")
 _MAX_REPAIR_CHARS = 500
 _MAX_SCHEMA_ATTEMPTS = 2
 
 
-def load_prompt(version: str = "p0") -> str:
+def load_prompt(version: str = PROMPT_VERSION) -> str:
     """读稳定前缀（逐字节不变，为了命中缓存，V-11）。"""
     return _PROMPT_PATH.read_text(encoding="utf-8").replace("{{promptVersion}}", version)
 
@@ -73,7 +77,10 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
     lines = [f"请识别第 {numbers} 小节。", "参考信息（由骨架确定，直接采用，不要修改）："]
 
     if hints.get("clef"):
-        lines.append(f"- 谱号：{hints['clef']}；书写音高 = 发声音高，没有八度移调")
+        lines.append(
+            f"- 谱号：{hints['clef']}；低音谱号书写音高比发声音高高一个八度"
+            "（pitch 报发声音高 = 书写音高 − 12）"
+        )
     if hints.get("timeSignature"):
         lines.append(f"- 拍号：{hints['timeSignature']}")
     if hints.get("keySignature"):
@@ -133,6 +140,8 @@ def _read_one(
             images=(image,),
             max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
             thinking=bool(cfg.provider.thinking),
+            prompt_version=PROMPT_VERSION,
+            schema_version=SCHEMA_VERSION,
         )
         try:
             response = provider.read(request)

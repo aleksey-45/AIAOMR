@@ -5,7 +5,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import Audit, Build, Meta, Source
+from ..kernel.ir import Audit, Build, Meta, SCHEMA_VERSION, Source
+from ..measure.prompt_registry import version_for
 from ..score.assemble.assemble import assemble
 from ..writers.audit import audit, audit_passed
 from ..writers.base import WriterError
@@ -23,8 +24,8 @@ def stage_assemble(ctx: RunContext) -> None:
     meta = Meta(
         provider=ctx.cfg.provider.name,
         model=ctx.provider.caps.model,
-        promptVersion="p0",
-        schemaVersion="3.0",
+        promptVersion=version_for("system"),
+        schemaVersion=SCHEMA_VERSION,
         generatedAt=datetime.now(timezone.utc),
     )
     ir = assemble(

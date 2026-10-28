@@ -17,9 +17,14 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..kernel.contracts import Crop
+from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionRequest, VisionProvider
+from . import prompt_registry
 
 _PROMPT_DIR = Path(__file__).parent / "prompts"
+#: 骨架头部/调号窄图的输出上限（固定常量，规格 §5.2）：问题窄、回答短。
+_SKELETON_MAX_TOKENS = 1500
+_KEYSIG_MAX_TOKENS = 600
 
 
 class HeaderFacts(BaseModel):
@@ -46,13 +51,15 @@ class KeyFacts(BaseModel):
     reason: str | None = None
 
 
-def load_header_prompt(version: str = "p0") -> str:
+def load_header_prompt(version: str | None = None) -> str:
+    version = version or prompt_registry.version_for("skeleton")
     return (_PROMPT_DIR / "skeleton.md").read_text(encoding="utf-8").replace(
         "{{promptVersion}}", version
     )
 
 
-def load_keysig_prompt(version: str = "p0") -> str:
+def load_keysig_prompt(version: str | None = None) -> str:
+    version = version or prompt_registry.version_for("keysig")
     return (_PROMPT_DIR / "keysig.md").read_text(encoding="utf-8").replace(
         "{{promptVersion}}", version
     )
@@ -123,8 +130,10 @@ def read_header_facts(
         prompt_prefix=load_header_prompt(),
         prompt_suffix=f"这是第 {page} 页第一个系统的头部；TAB 有 {string_count} 条线。",
         images=(image,),
-        max_tokens=1500,
+        max_tokens=_SKELETON_MAX_TOKENS,
         thinking=False,
+        prompt_version=prompt_registry.version_for("skeleton"),
+        schema_version=SCHEMA_VERSION,
     )
     try:
         response = provider.read(request)
@@ -152,8 +161,10 @@ def read_key_facts(
         prompt_prefix=load_keysig_prompt(),
         prompt_suffix="这是第一个系统开头的谱号、调号、拍号区。",
         images=(ImageInput(path.read_bytes(), "image/png"),),
-        max_tokens=600,
+        max_tokens=_KEYSIG_MAX_TOKENS,
         thinking=False,
+        prompt_version=prompt_registry.version_for("keysig"),
+        schema_version=SCHEMA_VERSION,
     )
     try:
         response = provider.read(request)

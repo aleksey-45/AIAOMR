@@ -11,13 +11,8 @@ from PIL import Image
 from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
 from aiaomr.kernel.errors import ErrorCode
-from aiaomr.measure.read import (
-    _geometry_strings,
-    build_suffix,
-    max_tokens_for,
-    pair_blocks_to_notes,
-    read_systems,
-)
+from aiaomr.measure.align import geometry_strings, pair_blocks_to_notes
+from aiaomr.measure.read import build_suffix, max_tokens_for, read_systems
 from aiaomr.providers.base import VisionResponse
 
 VALID = {
@@ -210,6 +205,18 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     assert "弦号由程序按数字所在的 TAB 线位置计算" in suffix
 
 
+def test_suffix_pitch_octave_follows_sp03(tmp_path: Path) -> None:
+    """SP-03：低音谱号书写音高比发声音高高一个八度；后缀不许再写"没有八度移调"。"""
+    cfg = load_config("deepseek_flash")
+    task = make_task(tmp_path, measures=(1,))
+    task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "4/4"})
+
+    suffix = build_suffix(task, cfg)
+
+    assert "高一个八度" in suffix
+    assert "没有八度移调" not in suffix
+
+
 def test_pair_blocks_to_notes_matches_by_order() -> None:
     """块和音数量一致、没有括号时，按顺序一一对应（A8 用这份对应做对账）。"""
     notes = [{"digit": "3", "tieFromPrevious": False} for _ in range(3)]
@@ -264,11 +271,11 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
         {"string": 1, "tied": False},
         {"string": 2, "tied": False},
     ]
-    assert _geometry_strings(notes, blocks, 4) == [2, 1, 1, 2]
+    assert geometry_strings(notes, blocks, 4) == [2, 1, 1, 2]
 
     seven = [{"digit": "2", "tieFromPrevious": False} for _ in range(7)]
     six = [{"string": 2, "tied": False} for _ in range(6)]
-    assert _geometry_strings(seven, six, 4) == [2] * 7
+    assert geometry_strings(seven, six, 4) == [2] * 7
 
 
 def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:

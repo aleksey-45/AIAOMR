@@ -46,7 +46,10 @@ class ImageInput:
 
 @dataclass(frozen=True)
 class VisionRequest:
-    """一次视觉调用。`prompt_prefix` 必须逐字节稳定（为了命中缓存），变量放 `prompt_suffix`。"""
+    """一次视觉调用。`prompt_prefix` 必须逐字节稳定（为了命中缓存），变量放 `prompt_suffix`。
+
+    `prompt_version`/`schema_version` 只用于调用落盘（V-08）：由 L2 显式传入真实版本，
+    provider 不再自己写死。"""
 
     call_id: str
     prompt_prefix: str
@@ -54,6 +57,8 @@ class VisionRequest:
     images: tuple[ImageInput, ...] = field(default_factory=tuple)
     max_tokens: int = 4000
     thinking: bool = False
+    prompt_version: str = ""
+    schema_version: str = "3.0"
 
 
 @dataclass(frozen=True)
