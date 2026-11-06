@@ -486,6 +486,7 @@ CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m ai
 | `--format human\|ndjson\|auto` | 见 §10.2 |
 | `--provider <name>` | 选择 provider；默认取 `providers/registry.py::DEFAULT_PROVIDER` |
 | `--until <stage>` | 停在指定阶段之后 |
+| `--strict` | 审计未通过时按 `E_AUDIT` 阻断（默认写出并记报警，退出码 0；见 §4.4） |
 | `--resume` | 从 `out/<song>/` 缓存继续；等价于直接重跑（幂等键命中即跳过） |
 | `--force <stage>` | 重跑该阶段及其下游 |
 | `-v` / `-vv` / `--quiet` | stderr 日志级别 |
@@ -590,7 +591,8 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
     "reason": "…", "model": "deepseek-flash", "promptVersion": "p0",
     "crops": ["…"], "ts": "…"
   }],
-  "build": { "gp5": "…", "roundtrip": "OK", "audit": { "pitchMismatch": 0, "barErrors": 0 } }
+  "build": { "gp5": "…", "roundtrip": "OK",
+             "audit": { "pitchMismatch": 0, "barErrors": 0, "failed": false } }
 }
 ```
 
@@ -781,7 +783,11 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 ### 4.4 审计（`tools/audit.mjs`）
 
 输入 `.gp5`，输出 JSON：`{ pitchMismatch, barErrors, details[] }`。
-判定：`pitchMismatch == 0 && barErrors == 0` 才算通过；否则 `E_AUDIT`。
+
+判定：`pitchMismatch == 0 && barErrors == 0` 才算通过。**未通过默认不阻断**：
+`.gp5` 保留、`build.audit.failed=true`、发 `audit.failed`（level=warn）与
+`run.finished.data.warnings=["E_AUDIT"]`，退出码 0；只有 `--strict` 才按 `E_AUDIT`
+阻断（退出码 2）。这是 F-04"报警不阻断"在审计环节的落法：文件照写，错误照记。
 
 ---
 
@@ -819,7 +825,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | TAB 上下外拓 | 1 格 deg | `measure/crop_plan.py::_TAB_PAD_DEG`（RD-11） |
 | 拆分裁片引用条宽度（回退值） | 40–100 px（按 `4×deg` 取值后 clamp）；正常路径用谱号区字形串右缘，见下面两行 | `score/locate/page.py` |
 | 系统开头/结尾装饰判别 | 开头：首间隔 < 0.45×中位小节宽 → 最左侧是系统左框装饰，不产生小节盒，第一小节从系统边线开始；结尾：末间隔 < 0.45×中位小节宽 → 外侧是系统右框/终止线外框，去掉并取内线为最后一小节边界（终止双纵线合为一个边界）；中位宽用除候选间隔以外的间隔估；只作用于首/尾，中间窄间隔走多小节休止端头逻辑 | `score/locate/tab/bars.py::_HEADER_REGION_RATIO`/`_drop_system_start_decoration`/`_drop_system_end_decoration`（R-04） |
-| 谱号区右界（`headerX1`） | 第一个真实 `MeasureBox` 左端起：x 窗口 ≤10.5 格、y 带 = 五线谱首末线上下各 0.5 格；按 `staffLines` 中心 ±1 px 抹谱线行后做连通域，块面积 ≥0.02 格²；从离系统边线 ≤2.0 格的字形开始，与下一个字形水平间隙 ≤1.1 格就并入（谱号+调号+首系统拍号）；串右缘 + 0.4 格 pad；找不到字形时回退上一行公式（不抛异常） | `score/locate/staff/headers.py::_HEADER_*`（R-12） |
+| 谱号区右界（`headerX1`） | 第一个真实 `MeasureBox` 左端起：x 窗口 ≤10.5 格、y 带 = 五线谱首末线上下各 0.5 格；按 `staffLines` 中心 ±1 px 抹谱线行后做连通域，块面积 ≥0.02 格²；**右缘触及窗口右边界的块视为被截断的不完整字形，不参与字形串**（其右缘不可信，会把紧邻反复记号的首符头算进谱号区——Клетка m7/m19 回归）；从离系统边线 ≤2.0 格的字形开始，与下一个字形水平间隙 ≤1.1 格就并入（谱号+调号+首系统拍号）；串右缘 + 0.4 格 pad；找不到字形时回退上一行公式（不抛异常） | `score/locate/staff/headers.py::_HEADER_*`（R-12） |
 | 行分割灰度阈值 | `clamp(P80 − 60, 60, 200)` | `score/locate/preprocess.py::adaptive_cut` |
 | 谱线行合并间隔 | 2 px | `score/locate/preprocess.py::_ROW_MERGE_GAP` |
 | 谱线行覆盖率下限 | 0.60 | `score/locate/preprocess.py::line_runs` 默认参数（旧项目实测 0.72 会漏切） |
@@ -955,7 +961,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 |---|---|
 | 某系统读取失败 | **继续**其余系统；该系统相关报警全部记录，导出照常进行 |
 | 骨架某字段缺失 | 用 `config.skeleton.defaults` 兜底，报告标 `defaulted` |
-| 审计失败 | `.gp5` 已产出但标记 `build.audit.failed=true`，退出码 2 |
+| 审计失败 | `.gp5` 已产出并保留：默认 `build.audit.failed=true`、发 `audit.failed` 警告、退出码 0；`--strict` 时退出码 2 |
 
 **唯一硬停止条件**：输入不可用、成本超限、写出校验失败。其余一律"记录 + 继续"。
 
@@ -1003,7 +1009,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | `ir.json` | 只在 `assemble` **成功后**写入；之前不存在 |
 | `measures/` | 每小节一个文件，原子写；已写入的即视为有效缓存 |
 | `.gp5` | 只在 `validate → build → verify` **全部通过后**出现；失败时删除临时文件 |
-| **审计失败例外** | `.gp5` **保留**（已生成），但 `build.audit.failed=true`、`status=failed`、退出码 2——GUI 应提示"文件已生成但审计未过" |
+| **审计失败例外** | `.gp5` **保留**（已生成）；默认 `build.audit.failed=true`、`status=ok`、`warnings=["E_AUDIT"]`、退出码 0；`--strict` 时 `status=failed`、退出码 2——GUI 应提示"文件已生成但审计未过" |
 
 #### 7.1.3 在途请求怎么处理
 
@@ -1232,6 +1238,7 @@ out/<song>/
 | `build.written` | 写出后 | `path`、`bytes`、`roundtrip`（OK/FAIL） |
 | `build.failed` | 失败 | `error`、`detail` |
 | `audit.result` | 审计后 | `pitchMismatch`、`barErrors`、`skipped?` |
+| `audit.failed` | 审计未通过且未启用 `--strict` | `pitchMismatch`、`barErrors`、`message`（level=warn；文件已保留） |
 
 **通用**
 
@@ -1286,7 +1293,7 @@ build       ▸ ✗ E_BUILD_VALIDATE  m57 ticks 4020 ≠ 3840
 
 | 退出码 | 含义 |
 |---|---|
-| 0 | 成功（`.gp5` 已写出且审计通过） |
+| 0 | 成功（`.gp5` 已写出；审计未通过时默认也只记 `warnings=["E_AUDIT"]`，`--strict` 下才算失败） |
 | 1 | 输入不可用 / 阶段级失败（见 §3.3、§7） |
 | 2 | 工具故障（模型调用、写出、审计） |
 | 3 | 成本超限（`E_BUDGET_EXCEEDED`） |
