@@ -48,6 +48,7 @@ class RunContext:
     gp5_path: Path | None = None
     total_measures: int = 0
     stopped: bool = False
+    audit_failed: bool = False
 
     def stage_begin(self, name: str) -> float:
         """发 `stage.started` 事件并返回计时起点。"""

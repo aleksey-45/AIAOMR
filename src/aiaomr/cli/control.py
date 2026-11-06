@@ -63,7 +63,7 @@ def block(reporter: Reporter, out_dir: Path, stage: str, code: ErrorCode, messag
         "run",
         "run.finished",
         level="error",
-        status="blocked",
+        status="failed",
         stage=stage,
         exitCode=exit_code,
         code=code.value,

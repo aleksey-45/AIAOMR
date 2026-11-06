@@ -83,8 +83,12 @@ def run_command(args) -> int:
             _run_stages(ctx)
         except Blocked as blocked:
             return blocked.exit_code
+        warnings = ["E_AUDIT"] if ctx.audit_failed else []
         reporter.emit(
-            "run", "run.finished", status="stopped" if ctx.stopped else "ok", exitCode=0,
+            "run", "run.finished",
+            level="warn" if warnings else "info",
+            status="stopped" if ctx.stopped else "ok", exitCode=0,
+            warnings=warnings,
             durationMs=int((time.monotonic() - ctx.started) * 1000), outDir=str(ctx.out_dir),
         )
         return 0
@@ -111,6 +115,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--api-key", default=None, help="仅测试用；正常从环境变量读（见 provider README）")
     run.add_argument("--format", default="auto", choices=("auto", "human", "ndjson"))
     run.add_argument("--until", default="audit", choices=STAGES)
+    run.add_argument("--strict", action="store_true",
+                     help="审计未通过时按 E_AUDIT 阻断（默认写出并记报警，退出码 0）")
     run.add_argument("--resume", action="store_true", help="复用已有中间产物，已付钱的调用不重复付")
     run.add_argument("--force", nargs="*", default=[], help="强制重跑某几个阶段")
     run.add_argument("-v", "--verbose", action="count", default=0)

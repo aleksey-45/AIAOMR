@@ -119,7 +119,7 @@ def test_write_validation_failure_blocks_with_exit_2(tmp_path: Path) -> None:
     block = [event for event in events if event["event"] == "block"][-1]
     assert block["data"]["code"] == "E_BUILD_VALIDATE"
     finished = [event for event in events if event["event"] == "run.finished"][-1]
-    assert finished["data"]["status"] == "blocked" and finished["data"]["exitCode"] == 2
+    assert finished["data"]["status"] == "failed" and finished["data"]["exitCode"] == 2
     assert not (out_dir / "测试曲.gp5").exists()
     # 之前的中间产物必须保留
     assert (out_dir / "pageset.json").exists()
@@ -544,3 +544,57 @@ def test_until_skeleton_stops_and_finishes_once(tmp_path: Path) -> None:
     assert len(finished) == 1 and finished[0]["data"]["status"] == "stopped"
     assert (out_dir / "skeleton.json").exists()
     assert not (out_dir / "judgements.json").exists()  # read/verify 没有跑
+
+
+def _patch_audit_failure(monkeypatch) -> None:
+    """把 alphaTab 审计固定成"可用但不通过"：barErrors=1。"""
+    import aiaomr.cli.stage_output as stage_output
+
+    def fake_audit(path):
+        return {"available": True, "pitchMismatch": 0, "barErrors": 1, "details": []}
+
+    monkeypatch.setattr(stage_output, "audit", fake_audit)
+
+
+def test_audit_failure_writes_file_with_warning_by_default(tmp_path: Path, monkeypatch) -> None:
+    """审计未通过默认不再阻断：文件保留、build.audit.failed=true、退出码 0、报警进事件。"""
+    _patch_audit_failure(monkeypatch)
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    assert (out_dir / "测试曲.gp5").exists()
+    assert (out_dir / "ir.json").exists()
+    ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
+    assert ir["build"]["audit"]["barErrors"] == 1
+    assert ir["build"]["audit"]["failed"] is True
+    events = read_events(out_dir)
+    failed = [event for event in events if event["event"] == "audit.failed"]
+    assert failed and failed[-1]["level"] == "warn"
+    finished = [event for event in events if event["event"] == "run.finished"][-1]
+    assert finished["data"]["status"] == "ok"
+    assert finished["data"]["exitCode"] == 0
+    assert finished["data"]["warnings"] == ["E_AUDIT"]
+
+
+def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) -> None:
+    """`--strict` 保留旧阻断行为：文件已写出，但以 E_AUDIT 阻断、退出码 2。"""
+    _patch_audit_failure(monkeypatch)
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--strict")
+
+    assert code == 2
+    assert (out_dir / "测试曲.gp5").exists()
+    assert (out_dir / "ir.json").exists()
+    events = read_events(out_dir)
+    block = [event for event in events if event["event"] == "block"][-1]
+    assert block["data"]["code"] == "E_AUDIT"
+    finished = [event for event in events if event["event"] == "run.finished"][-1]
+    assert finished["data"]["status"] == "failed"
+    assert finished["data"]["exitCode"] == 2

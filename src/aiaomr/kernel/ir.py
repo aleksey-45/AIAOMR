@@ -167,6 +167,8 @@ class Judgement(_Model):
 class Audit(_Model):
     pitchMismatch: int
     barErrors: int
+    #: 审计是否判为不通过；默认写出策略下它只是标记，`--strict` 才据此阻断。
+    failed: bool = False
 
 
 class Build(_Model):

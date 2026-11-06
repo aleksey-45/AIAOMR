@@ -61,15 +61,12 @@ def stage_write(ctx: RunContext) -> None:
 
 
 def stage_audit(ctx: RunContext) -> None:
+    """审计结论分两档：默认「写出 + 标记 + 警告」，`--strict` 才按 E_AUDIT 阻断。"""
     start = ctx.stage_begin("audit")
     audit_result = audit(ctx.gp5_path)
     passed = audit_passed(audit_result)
+    failed = bool(audit_result.get("available")) and not passed
     ctx.reporter.emit("audit", "audit.result", **audit_result)
-    ctx.stage_end("audit", start)
-    if audit_result.get("available") and not passed:
-        raise Blocked(
-            block(ctx.reporter, ctx.out_dir, "audit", ErrorCode.E_AUDIT, f"审计未通过：{audit_result}")
-        )
     ir = ctx.ir.model_copy(update={
         "build": Build(
             gp5=str(ctx.gp5_path),
@@ -77,15 +74,32 @@ def stage_audit(ctx: RunContext) -> None:
             audit=Audit(
                 pitchMismatch=int(audit_result.get("pitchMismatch", 0)),
                 barErrors=int(audit_result.get("barErrors", 0)),
+                failed=failed,
             ),
         )
     })
+    # 无论是否阻断，产物与指标都必须先落盘（§7.1：阻断不丢弃产物）。
     ir.to_json(ctx.out_dir / "ir.json")
     write_json(ctx.out_dir / "metrics.json", {
         "stagesMs": ctx.stage_ms,
         "measures": len(ir.measures),
         "calls": sum(1 for result in ctx.results if result.errorCode is None),
         "alarms": len(ctx.alarms),
+        "auditFailed": failed,
         "audit": {key: audit_result.get(key) for key in ("available", "pitchMismatch", "barErrors")},
     })
     ctx.ir = ir
+    ctx.stage_end("audit", start)
+    if not failed:
+        return
+    if ctx.args.strict:
+        raise Blocked(
+            block(ctx.reporter, ctx.out_dir, "audit", ErrorCode.E_AUDIT, f"审计未通过：{audit_result}")
+        )
+    ctx.audit_failed = True
+    ctx.reporter.emit(
+        "audit", "audit.failed", level="warn",
+        pitchMismatch=int(audit_result.get("pitchMismatch", 0)),
+        barErrors=int(audit_result.get("barErrors", 0)),
+        message="文件已写出，但独立审计未通过；用 --strict 可改为阻断",
+    )
