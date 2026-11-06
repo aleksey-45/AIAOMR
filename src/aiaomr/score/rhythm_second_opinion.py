@@ -166,6 +166,39 @@ def _rebuild(read: MeasureRead, geometry: MeasureRhythm) -> list[Beat] | None:
     return rebuilt
 
 
+def _machine_rebuild(read: MeasureRead, geometry: MeasureRhythm, tab, tasks, tuning):
+    """模型音数与几何不一致时：用几何节奏 + TAB 机器值重建该小节（RD-14 的同一条路）。
+
+    只在几何完整、TAB 机器块数与几何非休止拍数一致、每块都判出值、重建无 suspicious
+    时返回 beats；否则返回 None（保留模型读数，不猜）。
+    """
+    if tab is None or not tasks or not tuning:
+        return None
+    found = next(
+        ((task, box) for task in tasks for box in task.measures
+         if int(box.index) == int(read.index)), None)
+    if found is None:
+        return None
+    task, box = found
+    blocks = tab.blocks_by_measure.get(int(read.index)) or []
+    labels = tab.machine_labels_by_measure.get(int(read.index)) or []
+    if not blocks or len(labels) != len(blocks) or any(label is None for label in labels):
+        return None
+    from .geometry_measures import build_reads
+
+    subset = task.model_copy(update={"measures": [box]})
+    built = build_reads(
+        {int(read.index): geometry}, {int(read.index): blocks},
+        {int(read.index): labels}, [subset], tuning,
+    )
+    if built.suspicious.get(int(read.index)):
+        return None
+    candidate = next((item for item in built.reads if int(item.index) == int(read.index)), None)
+    if candidate is None or candidate.unreadable or not candidate.beats:
+        return None
+    return candidate.beats
+
+
 def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
     """几何节奏读数 → 可落盘的 JSON 结构（按系统裁带版的缓存，跨运行复用）。"""
     measures = {}
@@ -208,8 +241,16 @@ def merge_reads(
     skeleton: Skeleton,
     geometry: dict[int, MeasureRhythm],
     suspects: list[int] | None = None,
+    *,
+    tab=None,
+    tasks=None,
+    tuning=None,
 ) -> tuple[list[MeasureRead], dict]:
-    """对 A1 失败的小节采纳几何节奏；返回 (新 reads, 追溯信息)。"""
+    """对 A1 失败的小节采纳几何节奏；返回 (新 reads, 追溯信息)。
+
+    `tab`/`tasks`/`tuning` 给出时，模型音数与几何不一致的小节再走一次
+    "几何节奏 + TAB 机器值"重建（`mode="machine"`）；重建失败仍原样保留。
+    """
     suspect_set = set(a1_suspect_measures(reads, skeleton) if suspects is None else suspects)
     info: dict = {"suspects": sorted(suspect_set), "adopted": [], "skipped": []}
     if not suspect_set:
@@ -226,6 +267,10 @@ def merge_reads(
             merged.append(read)
             continue
         rebuilt = _rebuild(read, geo)
+        machine = False
+        if rebuilt is None:
+            rebuilt = _machine_rebuild(read, geo, tab, tasks, tuning)
+            machine = rebuilt is not None
         if rebuilt is None:
             info["skipped"].append({"measure": read.index, "reason": "note_count_mismatch"})
             merged.append(read)
@@ -242,9 +287,12 @@ def merge_reads(
             info["skipped"].append({"measure": read.index, "reason": "sum_mismatch"})
             merged.append(read)
             continue
-        rest_pattern = [beat.rest for beat in read.beats]
-        mode = "copy" if (len(rebuilt) == len(rest_pattern)
-                          and [beat.rest for beat in rebuilt] == rest_pattern) else "rebuild"
+        if machine:
+            mode = "machine"
+        else:
+            rest_pattern = [beat.rest for beat in read.beats]
+            mode = "copy" if (len(rebuilt) == len(rest_pattern)
+                              and [beat.rest for beat in rebuilt] == rest_pattern) else "rebuild"
         info["adopted"].append({
             "measure": read.index, "claimed": before, "expected": expected,
             "after": after, "mode": mode,

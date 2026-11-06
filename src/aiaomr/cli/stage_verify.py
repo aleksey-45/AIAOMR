@@ -17,7 +17,7 @@ from .reread import reread_alarms, reread_suspects
 _GEOMETRY_CACHE = "rhythm-geometry.json"
 
 
-def _apply_rhythm_second_opinion(ctx: RunContext) -> dict:
+def _apply_rhythm_second_opinion(ctx: RunContext, tab) -> dict:
     """A1 失败的小节用几何节奏兜底（AD-09）；只对没缓存的 suspect 小节跑 CV。"""
     suspects = a1_suspect_measures(ctx.reads, ctx.skeleton)
     if not suspects:
@@ -31,7 +31,10 @@ def _apply_rhythm_second_opinion(ctx: RunContext) -> dict:
         save_geometry_cache(
             ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures,
             ctx.pageset, geometry)
-    reads, info = merge_reads(ctx.reads, ctx.skeleton, geometry, suspects=suspects)
+    reads, info = merge_reads(
+        ctx.reads, ctx.skeleton, geometry, suspects=suspects,
+        tab=tab, tasks=ctx.tasks, tuning=ctx.skeleton.tuning,
+    )
     ctx.reads = reads
     info["cached"] = len(suspects) - len(missing)
     if info["adopted"]:
@@ -80,7 +83,7 @@ def stage_verify(ctx: RunContext) -> None:
         ctx.reads, tab, alarms, reread_info = reread_suspects(ctx, tab, alarms)
     # 复读之后再做节奏第二意见（R-21/AD-09）：A1 失败的小节用几何节奏兜底；
     # 采纳过就重算报警，让被兜底的 A1 离开报警清单（记录在 rhythmSecondOpinion）。
-    rhythm_info = _apply_rhythm_second_opinion(ctx)
+    rhythm_info = _apply_rhythm_second_opinion(ctx, tab)
     if rhythm_info["adopted"]:
         alarms = check_all(
             ctx.reads,
