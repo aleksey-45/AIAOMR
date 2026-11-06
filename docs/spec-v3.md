@@ -794,7 +794,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 
 ## 5. 参数表
 
-参数只保留**真正驱动行为、且需要按部署调整**的键。固定值写死成代码常量，登记在 §5.2。
+参数只保留**真正驱动行为、且需要按部署调整**的键。固定值写死成代码常量，登记在 §5.2 索引与 docs/detectors.md 明细。
 2026-10-19 清理：参数从 30 个减到 11 个，删除 19 个未接线/重复/矛盾的键，原因与清单见
 `docs/threshold-audit.md` §12。
 
@@ -820,89 +820,29 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 
 ### 5.2 固定常量（写死在代码里，不是参数）
 
-| 常量 | 值 | 出处 |
+**登记规则**：可调参数进 §5.1；固定常量写死成代码常量，按检测器登记到
+[docs/detectors.md](detectors.md) 的明细表（判据 / 值 / 出处 / 来源 / 回归样本），本表只保留索引。
+**改判据的顺序**：先改 detectors.md（写清来源与回归样本）→ 再改代码常量 → 同步测试锁值。
+
+| 检测器 | 覆盖内容 | 明细 |
 |---|---|---|
-| 五线谱上下外拓 | 2 格 deg | `measure/crop_plan.py::_STAFF_PAD_DEG`（RD-11） |
-| TAB 上下外拓 | 1 格 deg | `measure/crop_plan.py::_TAB_PAD_DEG`（RD-11） |
-| 拆分裁片引用条宽度（回退值） | 40–100 px（按 `4×deg` 取值后 clamp）；正常路径用谱号区字形串右缘，见下面两行 | `score/locate/page.py` |
-| 系统开头/结尾装饰判别 | 开头：首间隔 < 0.45×中位小节宽 → 最左侧是系统左框装饰，不产生小节盒，第一小节从系统边线开始；结尾：末间隔 < 0.45×中位小节宽 → 外侧是系统右框/终止线外框，去掉并取内线为最后一小节边界（终止双纵线合为一个边界）；中位宽用除候选间隔以外的间隔估；只作用于首/尾，中间窄间隔走多小节休止端头逻辑 | `score/locate/tab/bars.py::_HEADER_REGION_RATIO`/`_drop_system_start_decoration`/`_drop_system_end_decoration`（R-04） |
-| 谱号区右界（`headerX1`） | 第一个真实 `MeasureBox` 左端起：x 窗口 ≤10.5 格、y 带 = 五线谱首末线上下各 0.5 格；按 `staffLines` 中心 ±1 px 抹谱线行后做连通域，块面积 ≥0.02 格²；**右缘触及窗口右边界的块视为被截断的不完整字形，不参与字形串**（其右缘不可信，会把紧邻反复记号的首符头算进谱号区——Клетка m7/m19 回归）；从离系统边线 ≤2.0 格的字形开始，与下一个字形水平间隙 ≤1.1 格就并入（谱号+调号+首系统拍号）；串右缘 + 0.4 格 pad；找不到字形时回退上一行公式（不抛异常） | `score/locate/staff/headers.py::_HEADER_*`（R-12） |
-| 行分割灰度阈值 | `clamp(P80 − 60, 60, 200)` | `score/locate/preprocess.py::adaptive_cut` |
-| 谱线行合并间隔 | 2 px | `score/locate/preprocess.py::_ROW_MERGE_GAP` |
-| 谱线行覆盖率下限 | 0.60 | `score/locate/preprocess.py::line_runs` 默认参数（旧项目实测 0.72 会漏切） |
-| 五线谱等距容差 | 0.25 | `score/locate/staff/lines.py::_SPACING_TOL` |
-| 符头模板扫描搜索带 | 基础带 = 五条谱线上下各 2.5 格（只限候选中心，模板窗口不裁剪）；带外由加线感知动态带补扫（见下面两行）；`find_noteheads` 支持 `exclude`（图像坐标 bbox 列表，候选中心落入即弃，供 R-19 rest-first 使用） | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） |
-| 符头模板尺寸范围 | 候选外接框宽 0.7–1.6 格、高 0.5–1.6 格；模板按 0.5/0.55/0.6 倍宽、0.4/0.45/0.5 倍高、4 个倾角（−25/−15/−5/0°）生成 | `score/locate/staff/heads.py::_HEAD_*`（R-12） |
-| 符头线/间位置容差 | 0.25 半格（半格 = deg/2） | `score/locate/staff/heads.py::_GRID_TOL_HALF`（SP-02） |
-| 符头模板分下限 | 0.70（低于即弃，不猜） | `score/locate/staff/heads.py::_NCC_MIN` |
-| 符头形状校验 | 模板窗口内墨量占比 0.30–0.88、墨迹外接框高/宽跨度 ≥0.60、墨迹强度阈值 0.5 | `score/locate/staff/heads.py::_PATCH_*`（R-12） |
-| 符头空心环宽 | 0.24 格 | `score/locate/staff/heads.py::_HEAD_RING_DEG` |
-| 空心符头模板（whole/minim） | whole：外 1.60/1.72×0.98/1.00 格、内孔 0.72×0.76 格、倾角 −4/0/4°；minim：外 1.26/1.32×0.88/0.92 格、内孔 1.02×0.46 格（透镜孔）、倾角 −32/−28/−24°；另有"线从中间穿过"的在线变体（线厚 0.06 格）；两族模板分下限 0.65（实心与原空心环仍 0.70）；空心候选测量窗 1.9 格、宽度验收上限 2.1 格（实心仍 0.7–1.6 格） | `score/locate/staff/heads.py::_HOLLOW_*`（R-12） |
-| 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` |
-| 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` |
-| 符头去重 | (x,y) 双条件：同 x 且纵向错开 ≤0.4 格才当重复（和弦/八度同 x 保留）；旧 0.8 格 x 去重仅作兼容口径 | `score/locate/staff/heads.py::_ONSET_STACK_DX_DEG`/`_ONSET_STACK_DY_DEG`/`_NMS_DX_DEG`（R-12） |
-| 谱线外短横加线检测 | 区域：谱线外 0.4–8.5 格（下方在 TAB 首线前截断）；单行连续暗段长 1.5–3.0 格；纵向厚度 0.06–0.17 格且 ≥2 行；相邻行 x 区间重叠 ≥60% | `score/locate/staff/lines.py::_LEDGER_REGION_DEG`/`_LEDGER_INNER_GAP_DEG`/`_LEDGER_MIN_LENGTH_DEG`/`_LEDGER_MAX_LENGTH_DEG`/`_LEDGER_MIN_THICKNESS_DEG`/`_LEDGER_MAX_THICKNESS_DEG`/`_LEDGER_MIN_ROWS`/`_LEDGER_ROW_OVERLAP`（R-12） |
-| 加线感知动态带二次扫描 | 每条加线的局部条带：x ±1.0 格、候选中心 y ±0.8 格；ROI 另加模板半高；与基础带结果按 (x,y) 0.05 格容差去重、取最高分；x 向 NMS 0.8 格口径不变 | `score/locate/staff/heads.py::_LEDGER_SCAN_PAD_X_DEG`/`_LEDGER_SCAN_PAD_Y_DEG`/`_DEDUP_EPS_DEG`（R-12） |
-| 符干检测带与按页厚度 | 检测带 = 五线谱上下各 6 格（有 TAB 时下界让开 `tabY0` 以上 1.0 格）；厚度直方图只在五线上下各 1 格内统计横向暗段长度，范围 0.05–0.40 格，无众数时用 0.14 格 | `score/locate/staff/stems.py::_STEM_BAND_PAD_DEG`/`_STEM_TAB_PAD_DEG`/`_THICKNESS_HIST_DEG`/`_THICKNESS_HIST_PAD_DEG`/`_STEM_PAGE_THICKNESS_FALLBACK_DEG`（R-15） |
-| 符干候选过滤与配对 | 厚度 0.08–0.30 格、长度 1.2–5.5 格、断口 ≤0.10 格、相邻列合并 ≤0.06 格、斜率 ≤0.15；符干两端连着的"宽行"（横向跨度 >2×符干宽：符头/横梁/加线）先剪掉再量长度；按页厚度众数找到时，候选厚度还要落在页中位厚度的 0.5–2.0 倍内；配符头 |dx| ≤0.85 格、自由端到符头中心 |dy| ≤0.70 格；谱线行按"检测带内横向覆盖 ≥70% 宽"忽略；小节线丢弃 = 长度 ≥90% 谱表高且距小节边界 <0.20 格 | `score/locate/staff/stems.py::_STEM_THICKNESS_DEG`/`_STEM_LENGTH_DEG`/`_STEM_GAP_DEG`/`_STEM_COL_MERGE_DEG`/`_STEM_SLOPE_MAX`/`_STEM_WIDE_ROW_FACTOR`/`_STEM_WIDTH_VS_PAGE`/`_STEM_ATTACH_DX_DEG`/`_STEM_ATTACH_DY_DEG`/`_LINE_ROW_COVERAGE`/`_BARLINE_LENGTH_RATIO`/`_BARLINE_EDGE_DEG`（R-15） ；**长干例外**：末端接着符头（|dx| ≤0.85、|dy| ≤0.70 格）的干允许超过 5.5 格上限、最多 12.0 格（`_STEM_HEADED_MAX_LENGTH_DEG`），无头连接的长竖线仍拒绝 |
-| 横梁候选生成 | 3×3 中值 + 3×3 高斯；宽度 ≥0.8 格；厚度 = 像素数/宽度，落在"中位符干厚 × 2.0–4.5"（本页两种梁厚 ≈2.4× 与 3.8×）；**不按斜率过滤**（大跳音程的梁实测斜率到 1.17，斜率不是梁的判据；细长斜笔画由厚度带/贴合挡掉）；只接 1 根符干的候选，整体斜率 >0.50 视为符尾（真梁连 ≥2 根干，单根干上的斜笔画是符尾）；候选必须是**平行带**（上/下沿最小二乘斜率差 ≤ `_BEAM_EDGE_SLOPE_TOL` = 0.30；真梁实测 ≤0.05、被谱线切碎的段 ≤0.17，符尾弯钩 0.44-0.94）；单层兜底要求候选宽 ≥2×厚（紧凑装饰是宽高相近的弯钩，不是梁）；去符干 = 抹掉横向段长度 ≤ 符干厚 + 0.12 格的笔画；**不做闭运算**（本页梁厚 0.5 格、叠层间隙 0.25 格，3×3 闭运算会把叠层粘成一块） | `score/locate/staff/beams.py::_BEAM_SMOOTH_KERNEL_PX`/`_BEAM_THICKNESS_RATIO`/`_BEAM_STEM_ERASE_DEG`/`_BEAM_MIN_ASPECT_RATIO`/`_BEAM_EDGE_SLOPE_TOL`/`_BEAM_SINGLE_SLOPE_MAX`（R-16） |
-| 横梁分层与合并 | **按列方向游程分层：黑带 = 梁层，白带 = 层间证据**（相邻黑带的缝 > `_BEAM_ROW_GAP_DEG` 格、扣除已知谱线行后仍为白；白带要出现在 ≥`_BEAM_WHITE_SUPPORT`（0.30）比例的列里才承认这条层边界，否则降为单层；被擦谱线行造成的缝桥接回同一层）；列方向没有白带证据就是单层，**不再按整段厚度倍数猜叠层**（普通单梁与紧贴双梁厚度差 <1.5 px；紧贴双梁按单层处理，属已知限制）；多层时每层厚度必须落在梁厚带内，最多 3 层；同一条梁线的碎段合并条件 = x 重叠 ≥50%（或缺口 ≤0.40 格）、每列中心高度差 ≤一个"期望梁厚"（=中位符干厚 × 3.5）、且合并厚度（像素数 / x 并集宽度）≤ 单层梁厚上限；符干间距 0.8–12 格；线方程归属容差 0.30 格、梁带 2.0 格（3 层叠梁的第三层实测离自由端 1.7 格，旧 1.2 格会漏） | `score/locate/staff/beams.py::_BEAM_ROW_GAP_DEG`/`_BEAM_WHITE_SUPPORT`/`_BEAM_MERGE_GAP_DEG`/`_BEAM_MERGE_OVERLAP`/`_BEAM_EXPECTED_THICKNESS_RATIO`/`_BEAM_MAX_LAYERS`/`_BEAM_GAP_DEG`/`_BEAM_ATTACH_TOL_DEG`/`_BEAM_BAND_DEG`（R-16） |
-| 横梁列方向分层与同层守卫 | 列方向按**白带证据**分层：`column_bands` 逐列切黑带（缝 > `_BEAM_ROW_GAP_DEG` 格才算新带；擦线行造成的缝桥接），`legal_layer_count` 从最高黑带数往下取第一条支撑 ≥ `_BEAM_WHITE_SUPPORT` 的层数（N=1 永远合法）；`column_stroke_layers` 只在该层数 ≥2 时输出层，证据不足返回空（单层）。跨谱线碎段合并厚度 = 两段像素数 / x 并集宽度；同 stem 中心线差 ≤ `_BEAM_SAME_LAYER_RATIO`（0.6）× 期望梁厚视为同一层、只记 x 更宽段 | `score/locate/staff/beam_layers.py::column_bands`/`legal_layer_count`/`column_stroke_layers`；`score/locate/staff/beams.py::_BEAM_WHITE_SUPPORT`/`_BEAM_SAME_LAYER_RATIO`；同层守卫 `beams.py::_guard_same_layer`（R-16） |
-| 符尾窗口与钩数 | 自由端右侧 0.05–1.40 格、上下各 1.80 格（窗口左边界再向符干外留 0.30 格，供函数在窗口里找到符干列）；谱线行（横向覆盖 ≥70% 宽，复用 `score/locate/staff/raster.py::LINE_ROW_COVERAGE`）整行忽略、符干自身列抹掉；一段钩：最小墨块 0.06 格²、最小宽 0.15 格、最小高 0.50 格（0.42 格小方点/圆点不是钩；真符尾钩高 1.0-1.3 格）、行合并 0.15 格；横向铺满窗口（>1.30 格宽）的扁平段是横梁/谱线残留，不算钩；最多 3 钩 | `score/locate/staff/flags.py::_FLAG_DX_DEG`/`_FLAG_WINDOW_DEG`/`_FLAG_DY_DEG`/`_FLAG_STEM_MARGIN_DEG`/`_FLAG_MIN_AREA_DEG2`/`_FLAG_MIN_WIDTH_DEG`/`_FLAG_MIN_HEIGHT_DEG`/`_FLAG_ROW_MERGE_DEG`/`_FLAG_MAX_HOOKS`（R-17） ；**跨刻印补充**：窗口朝符干一侧 = `_FLAG_FLAG_SIDE_RATIO` × 该符干长度；钩数在"贴自由端最大墨迹团"内用"行内横向段数 max / 纵向笔画层数 max"（谱线行桥接、每笔 ≥ `_FLAG_STROKE_MIN_ROWS_DEG=0.056` 格、笔画层数 ≥ `_FLAG_STROKE_SUPPORT_COLS_DEG=0.085` 格的支持；deg=35.5 时 =2 行/3 列）计数，单段=1、高<宽=横梁残片 0、认不出=None。常量：`_FLAG_FLAG_SIDE_RATIO=0.90`、`_FLAG_STROKE_MIN_ROWS=2`、`_FLAG_STROKE_SUPPORT_COLS=3` |
-| 附点候选与左邻校验 | 独立小连通域（只去谱线行、不做结构掩膜）；面积 0.005–0.30 格²、边长 0.25–0.50 格、长宽比 0.5–2.0、填充率 ≥0.50（细弧碎片填充约 0.21）；点中心到左邻右缘 0.08–1.30 格、dy ≤0.55 格（休止锚点改按字形外接框纵向范围）；左邻必须是符头/休止或该点所属音符自己的 stem/beam/flag（结构→符头映射），否则丢弃；与符尾墨迹 bbox 外扩 0.12 格相交**且**紧贴被擦谱线行 ±1 px 的候选是跨线切断的符尾端头，丢弃；一个点只配一个锚点；**第二点禁用**（语料无双附点样本，恢复条件见 R-18） | `score/locate/staff/dots.py::_DOT_DX_DEG`/`_DOT_DY_DEG`/`_DOT_MIN_AREA_DEG2`/`_DOT_MAX_AREA_DEG2`/`_DOT_MAX_SIDE_DEG`/`_DOT_MIN_SIDE_DEG`/`_DOT_ASPECT`/`_DOT_LEFT_PAD_DEG`/`_DOT_FLAG_CLEAR_DEG`/`_DOT_LINE_ROW_PAD_PX`/`_DOT_FILL_MIN`（R-18） |
-| 休止检测带与尺寸 | 检测带 = 五线上下各 0.5 格（有 TAB 时下界再让开 `tabY0` 以上 1.0 格）；**只忽略已知谱线行（`staffLines` 中心 ±1 px）**，不用"整行覆盖"判据（多小节休止条本身能横跨大半个带）；字形高 1.0–3.6 格、宽 0.35–1.7 格、面积 ≥0.02 格² | `score/locate/staff/rests.py::_REST_BAND_PAD_DEG`/`_REST_TAB_PAD_DEG`/`_REST_LINE_ROW_PAD_PX`/`_REST_H_DEG`/`_REST_W_DEG`/`_REST_MIN_AREA_DEG2`（R-19） |
-| 休止碎片合并与两阶段裁决 | x 重叠 ≥45%、纵向间隙 ≤0.60 格；贴线容差 0.30 格；**跨出五线之外**（外扩 0.30 格）的块不是休止；**符干/带干符号**：连续 ≥3 列、每列墨迹（≤0.60 格间隙合并后）占块高 ≥80%、相邻列行程首尾差 0 px → 排除（八分音符的干+尾会被连成一块）。上下文排除（与符头净空 0.70 格、与符干/横梁净空 0.30 格）改由 `settle_rests` 按类别执行：`bar` 豁免；`rect_sits`/`rect_hangs` 只做结构否决、且优先于符头（rest-first 屏蔽框 = 其外接框，`rests.py::exclusion_boxes`）；`squiggle`/`hook` 只做符头否决；`unknown` 两者都做 | `score/locate/staff/rests.py::_REST_MERGE_OVERLAP`/`_REST_MERGE_GAP_DEG`/`_REST_LINE_SNAP_DEG`/`_REST_HEAD_CLEAR_DEG`/`_REST_STRUCTURE_CLEAR_DEG`/`_REST_INSIDE_PAD_DEG`/`_REST_STEM_MIN_COLUMNS`/`_REST_STEM_COLUMN_FILL`/`_REST_STEM_ALIGN_PX`（R-19） |
-| 休止类别判据 | `rect`：宽 0.8–1.6 格、高 0.18–0.60 格、填充 ≥0.82（整小节休止实测 0.845，其 bbox 含被擦谱线行）、宽高比 ≥1.8（半休止 41/19=2.16、全休止 40/21≈1.9，旧 2.0 漏全休止）；下沿贴**中线** = `rect_sits`、上沿贴**第 4 线** = `rect_hangs`，没贴到该贴的线（多为梁片）丢掉（本页半休止 41×19 px）；`squiggle`：高 ≥2.0 格且高宽比 ≥1.30（本页四分/附点四分休止 ~107 px 高）；`hook`：按最左墨迹相对主体左缘凸出 0.30 格的连续行段数数钩 1–3，同一钩的行段间隔 ≤2 行（本页八分休止 60 px 高）；`bar`：贯穿 ≥50% 盒宽、高 ≤2.5 格（本页休止条 627×69 px，含两端竖衬线）；**细直斜线**（滑弦/连音斜标）不是休止：主轴与水平 30–75°、墨迹到主轴 ≤0.12 格、长度 ≥0.9 格（六兆年 m31 的斜标 42×43 px、53° 曾被数成 2 钩 16 分休止，使小节假 overfilled）；认不准且宽 ≥0.60 格的给 `unknown`（更窄的竖条/旗笔画不是休止字形，直接丢） | `score/locate/staff/rests.py::_REST_RECT_W_DEG`/`_REST_RECT_H_DEG`/`_REST_RECT_FILL_MIN`/`_REST_RECT_ASPECT_MIN`/`_REST_SQUIGGLE_H_DEG`/`_REST_QUARTER_ASPECT_MIN`/`_REST_HOOK_PROTRUDE`/`_REST_HOOK_ROW_GAP_PX`/`_REST_BAR_WIDTH_RATIO`/`_REST_BAR_H_DEG`/`_REST_UNKNOWN_MIN_W_DEG`/`_REST_SLASH_ANGLE_DEG`/`_REST_SLASH_STRAIGHT_DEG`/`_REST_SLASH_MIN_LEN_DEG`（R-19） |
-| 节奏复审裁片抹白 | TAB 带从"TAB 顶线上方 0.50 格"起整片抹白；谱号区/五线谱带/谱表下方加线不得抹；没有 TAB 带时整片保留 | `measure/rhythm_review.py::_RHYTHM_REVIEW_TAB_MASK_PAD_DEG`（AD-06） |
-| 临时记号定位窗口 | 符头外接框左边缘向左 0.0–1.3 格（近端 0.0：GP 导出的记号右缘贴符头；符头墨迹由"不与符头外接框重叠 + 不贴窗口边界"守卫排除）、y±0.75 格；块宽 0.15–1.2 格、高 0.35–1.6 格、面积 ≥0.03 格²、y 中心差 ≤0.45 格、与已检出符头间距 0.1 格；谱线行按横线跳过（左右各看 2 格）；窗口"背景亮度"取 90 分位（中位数会被紧贴的记号墨迹拉黑） | `score/locate/staff/accidentals.py::_ACCIDENTAL_*`（R-13、SP-05） |
-| 临时记号模板扫描 | 字形画布：锚点（字形右边缘、音高 y）左 1.55 / 右 0.20 / 上 1.95 / 下 1.60 格；谱线行忽略带 0.06 格 + 1 px；模板 3× 超采样、墨迹阈值 0.5；尺度 0.82–1.16、平移 ±0.2/±0.1/0 格 | `score/locate/staff/accidentals.py::_GLYPH_*`（R-13） |
-| 临时记号结构判据 | 字形高 2.0–3.4 格、宽 ≤1.35 格；竖笔列：高墨占比 ≥0.72、列合并 2 px、宽 0.06–0.40 格、列位置 −1.15～−0.05 格；两根竖笔对齐容差 0.30 格、错位判定 ≥0.40 格（1 根竖笔=降号、2 根齐平=升号、2 根上下错位=还原号）；NCC 下限 flat 0.42 / sharp 0.55 / natural 0.55 | `score/locate/staff/accidentals.py::_STROKE_*`、`_TALL_STROKE_RATIO`、`_*_NCC_MIN`（R-13） |
-| 临时记号模板几何 | flat 高 2.42 格、sharp 高 2.79 格、natural 高 2.70 格；竖笔/横笔/弧肚的相对坐标见模块常量（单位格） | `score/locate/staff/accidentals.py::_FLAT_SHAPE`、`_SHARP_SHAPE`、`_NATURAL_SHAPE`（R-13） |
-| A1 节奏第二意见读数带 | 几何节奏读数按系统把页图裁到谱线上下各 8 格（有 TAB 带时下界截到 `tabY0` 前一行）；任务数 >2 时按系统分进程并行（进程数 = min(系统数, CPU 数)），≤2 时本进程串行 | `score/rhythm_second_opinion.py::_SECOND_OPINION_BAND_DEG`/`_SECOND_OPINION_SERIAL_TASKS`（AD-09） |
-| 临时记号配符头 | 字形中心与符头中心 dy ≤0.45 格、横向在符头左 0.05–1.55 格内、一个字形只配一个符头（取最近） | `score/staff/read.py::_ACCIDENTAL_MATCH_*`（SP-05） |
-| 低音谱号最下线 | 书写音高 G2（MIDI 43）、`clefTranspose = −12` | `score/staff/pitch.py::_BASS_CLEF_BOTTOM_STEP`（SP-03） |
-| TAB 线数 | {4,5,6} | `score/locate/tab/lines.py::TAB_COUNTS` |
-| TAB 等距容差 | 0.25 | `score/locate/tab/lines.py::_TAB_SPACING_TOL` |
-| TAB 线距下限 | >1.2×五线距 | `score/locate/system.py::_TAB_SPACING_RATIO` |
-| 五线组与 TAB 组间隔 | 2–20 deg | `score/locate/system.py::_TAB_GAP_MIN_DEG` / `_TAB_GAP_MAX_DEG` |
-| 反复记号线距上限 | 2 deg | `score/locate/tab/bars.py::_REPEAT_GAP_DEG`（符号内部间距；Клетка 实测 0.77 deg，四首最小真小节 12.87 deg） |
-| 反复记号圆点 | 外接框 ≤0.8 deg、面积 ≥6 px、落在 1.5 / 2.5 deg 两行（行容差 0.35 deg） | `score/locate/tab/bars.py::_REPEAT_DOT_*` |
-| TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） |
-| TAB onset x-anchor | 同小节 onset = 数字块中心页面 x 单链聚类（相邻块 ≤0.35 格）；Δx 偏置 = 单弦 onset × ±1.5 格内唯一符头 1:1 配对中位数（样本 ≥3，否则 0）；命中半径 ±0.9 格；期望头数 = 不同弦数；`read_tab_facts` 的块字典带页面坐标 `x/xLeft/xRight`（`page_x = crop.left + crop_x / 裁片宽 × (crop.right − crop.left)`） | `score/verify/onset_anchor.py::_ONSET_*`、`score/tab/read.py::page_x_to_crop`/`crop_x_to_page`（R-20） |
-| 缺口窄窗二次扫描（R-20 补扫） | 每个缺口 onset 的窄窗：x = onset.x+Δx 偏置 ±0.6 格、y = 谱线上下各 8.5 格（下方在 `tabY0` 前截断）；ROI 按最大模板半宽/半高外扩但候选中心必须落在窗口内；窄窗去重 (x,y) 双条件 |Δx|、|Δy| ≤0.4 格（只用于窄窗，全局 x-NMS 0.8 格不变）；补回头与已检出头按 (x,y) 0.05 格合并，补不出仍进 `still_missing` | `heads.py::find_noteheads_in_window`/`_ONSET_STACK_DX_DEG`/`_ONSET_STACK_DY_DEG`、`onset_anchor.py::_ONSET_SCAN_PAD_X_DEG`/`_ONSET_SCAN_PAD_Y_DEG`/`_DEDUP_EPS_DEG`（R-20） |
-| 密集段补充 anchor（逐字形） | 某小节逐字形数 > 块覆盖字形数时，把 `scan_digit_glyphs` 的逐字形 x 当补充 anchor（仅作窗口搜索提示，不进主 anchor 证据；括号按 `_GLYPH_*` 数字字形范围过滤） | `score/locate/tab/digits.py::DigitGlyph`/`scan_digit_glyphs`、`score/verify/onset_anchor.py::onsets_of_glyphs`/`supplementary_onsets`（R-20） |
-| 补充 anchor 窗口宽度例外 | 邻头贴连污染时宽度上界 3.0 格、位置保留、宽度截回常规验收上界；高度/NCC/形状/线网格/实心空心不变；仅 merged_aware=True | `score/locate/staff/heads.py::_ONSET_MERGED_WIDTH_MAX_DEG`（R-12/R-20） |
-| TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` |
-| 字形切分尺寸 | 宽 0.12–0.90 弦距、高 0.45–1.05 弦距、面积 ≥0.025 弦距²；**局部投票擦线**：线厚=裁片线行暗列纵向行程 20 分位（实测参数；无墨退化 1 px），只在线行 ±1 行走廊擦「列向行程 < `_LINE_KEEP_RUN_RATIO`(3.0)×线厚」的像素，数字竖笔画保留，**不做闭运算**；每块 1–2 个字形 | `score/locate/tab/glyphs.py::_GLYPH_*`、`_LINE_KEEP_RUN_RATIO`（R-14） |
-| 字形归一化 | 等比 letterbox 到 16×24 画布、高斯 σ=0.8、余弦相似度 | `score/locate/tab/glyphs.py::_CANVAS_WIDTH`/`_CANVAS_HEIGHT`/`_BLUR_SIGMA`（R-14） |
-| 字形库投票 | kNN k=5（类内 top-k 相似度均值）、每类 ≥3 样本、accept score 0.80、accept margin 0.02；不足 → abstain | `score/locate/tab/glyphs.py::_KNN_K`/`_MIN_SAMPLES_PER_CLASS`/`_ACCEPT_SCORE`/`_ACCEPT_MARGIN`（R-14） |
-| 字形库清理 | 类 medoid 相似度 <0.55 的样本删除（一轮）；类样本 ≤3 不动 | `score/locate/tab/glyphs.py::_CLEAN_MEDOID_SIMILARITY`（R-14） |
-| 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 是闷音占位（只记品数槽位、没有音高，dead_note） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） |
-| 字形模板资产 | `assets/glyphs/*.svg`（GP 导出谱面共用的刻印字体；标签来自真值审计后的干净字形，X 来自真实闷音样本）；单套、不做字体判定 | `score/locate/tab/glyph_svg.py::DATA_DIR`（R-14） |
-| 字形模板渲染 | SVG 画布 `100×100`、渲染高 `64 px`；每类加 3 个笔画粗细先验（阈值 0.30/0.50/0.70） | `score/locate/tab/glyph_svg.py::SVG_CANVAS`/`RENDER_HEIGHT`、`glyphs.py::GlyphLibrary.add_priors`（R-14） |
-| 几何读数 onset↔拍配对 | 按 x 顺序对齐 onset 与发声拍；TAB 数字与符头的**系统 x 偏置**取各组差值中位数，个别拍偏离中位偏置超过 `BLOCK_BEAT_DX_DEG`=0.9 格即记未配（不猜） | `score/geometry_measures.py::BLOCK_BEAT_DX_DEG`（RD-14） |
-| 读数模式切换阈值 | 几何可疑比例 > `MODEL_FALLBACK_RATIO`=0.50 或输入类别 ≠3 时，整首退回模型逐小节读 | `cli/stage_read.py::MODEL_FALLBACK_RATIO`（RD-14） |
-| 定位墨迹判据 | 检测用灰度只认**无彩**墨迹：RGB 通道差 > `_CHROMA_MAX`=40 的像素当白底（视频进度条/高亮底色/水印不是墨迹） | `score/locate/page.py::_CHROMA_MAX`（R-04 补充） |
-| 连音线检测 | 同音高 \|Δy\|≤0.30 格、间距 0.8–12 格、符干反侧 0.20–0.70 格基线、弧高 0.15–1.00 格、二次弧采样（中间 60%，邻域半径 `_TIE_WINDOW_DEG`=0.10 格）命中≥0.65；命中后一符头标 tie | `score/locate/staff/ties.py::_TIE_*`（R-21） |
-| 几何读数滑弦挂接 | 斜线挂到哪个 onset 的 x 容差 `SLIDE_ATTACH_DX_DEG`=0.60 格；括号连音块上的斜线不算滑音 | `score/geometry_measures.py::SLIDE_ATTACH_DX_DEG`（RD-15） |
-| 几何读数 onset 聚类 | 同小节内 TAB 块按 x 单链聚类，相邻块间距 ≤ `ONSET_CLUSTER_DX_DEG`=0.35 格算同一 onset（同 R-20 口径） | `score/geometry_measures.py::ONSET_CLUSTER_DX_DEG`（RD-14） |
-| TAB 机器读 | `read_tab_facts(reads=None)`：SVG 模板 + 几何弦号直接出每块 `(弦号, 品数/X/tied)`；不做模型调用，也不做 medoid 清理；可疑块 = 模板 abstain / 字形数与块不符。装配前 `apply_machine_values` 用机器值覆盖模型 fret/digit/pitch（abstain 保留模型值，不猜；闷音 X → dead_note: fret=0、pitch=None；连音后半无块时继承前音） | `score/tab/read.py::read_tab_facts`/`apply_machine_values`（R-14） |
-| TAB 盲读复读 | 候选 = A8b 报警小节 + 机器模板 abstain 所在小节 + 模型 unreadable 小节；复读沿用原小节裁片（含谱号区、不再放大），提示词带拍号/调弦 + **几何块数（claim/expected）**，**不带上一次读数**（盲读）；采纳条件 = 复读音数与机器块数一致（连音后半可无块），否则保留原读。事件 `reread.started`/`reread.finished`（alarmId=`tab:<小节>`、`callId`、`changed`） | `score/tab/reread.py::candidate_measures`/`merge_reread`、`cli/reread.py` 与 `cli/stage_verify.py`（AD-01 的 TAB 子集） |
-| 调号映射 | 骨架调号（`BbMajor`/`F#Minor`/`Bbm`）→ PyGuitarPro 属性名（`BMajorFlat`/`FMinorSharp`/`BMinorFlat`）；映射不了 → validate 报 `E_BUILD_VALIDATE` | `writers/gp5/writer.py::_gp_key_name`（§4.3） |
-| TAB 连音一致性 | 机器改值后，`tieFromPrevious` 必须接同弦同品的上一个音；否则断开 tie（不写非法延音） | `score/tab/read.py::apply_machine_values`（R-14） |
-| 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） |
-| 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数）；输出上限 800 tokens（`_STRUCTURE_MAX_TOKENS`） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP` / `_STRUCTURE_MAX_TOKENS`（RD-12） |
-| 骨架头部 / 调号窄图输出上限 | 1500 / 600 tokens（固定常量，不按小节数估） | `measure/global_facts.py::_SKELETON_MAX_TOKENS` / `_KEYSIG_MAX_TOKENS` |
-| TAB 数字墨迹包含 | 干净单字形当模板；模板墨迹被覆盖 ≥0.90 即认数字（多余墨迹不扣分）；尺寸上限 3.0×2.2 格、面积 0.80 格²；同域多数字 NMS 0.5 格 | `score/locate/tab/digits.py::_TEMPLATE_*` |
-| GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` |
-| 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` |
-| 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` |
-| 谱线厚度上限 | 25 px | **待接线**：原 `locate.max_line_thickness_px` 键已删除；当前代码仍用 `2.5×P25` 动态代理，修复方案见 `docs/threshold-audit.md` X2 |
+| 行分割与谱线 | 灰度高限、谱线行合并、加线检测、TAB 线距 | [detectors.md#lines](detectors.md#lines) |
+| 页面/系统/小节线 | 裁片引用条、系统首尾装饰、反复记号线距/圆点、定位墨迹 | [detectors.md#page](detectors.md#page) |
+| 谱号区 | headerX1 窗口/合并/pad 与截断块判据 | [detectors.md#header](detectors.md#header) |
+| 符头 | 模板尺寸/验收带/加线带/去重 | [detectors.md#heads](detectors.md#heads) |
+| 符干 | 厚度直方图、行程/剪裁、配头 | [detectors.md#stems](detectors.md#stems) |
+| 横梁 | 候选形状/平行带/白缝分层/梁带 | [detectors.md#beams](detectors.md#beams) |
+| 符尾 | 窗口/钩数/墨迹 bbox | [detectors.md#flags](detectors.md#flags) |
+| 附点 | 尺寸/左邻/窗口/填充率/休止纵向范围 | [detectors.md#dots](detectors.md#dots) |
+| 休止 | 检测带/尺寸/合并/类别/斜标排除 | [detectors.md#rests](detectors.md#rests) |
+| 连音 | 同音高/间距/基线/弧采样 | [detectors.md#ties](detectors.md#ties) |
+| TAB 字形 | 数字块扫描/模板覆盖/字形库/kNN | [detectors.md#tab](detectors.md#tab) |
+| 滑弦与其他 | 滑线斜率/带、TAB facts 坐标换算 | [detectors.md#techniques](detectors.md#techniques) |
+| 其他（measure/score/kernel/writers） | 裁片外拓、cp936、记账精度、模型名/重试次数等 | [detectors.md#misc](detectors.md#misc) |
 
-**禁止**在代码中出现未列入 §5.1 或 §5.2 的魔数。新增**可调参数**必须先进 §5.1；
-新增**固定常量**必须登记 §5.2、写明出处，并补一条锁住该值的测试。
-
----
+**禁止**在代码中出现未列入 §5.1 或 detectors.md 的魔数。新增固定常量必须：① 先确认能否复用
+score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 写明判据/值/来源/回归样本；
+③ 补一条锁住该值的测试；④ 	ools/check_detector_docs.py 必须通过。
 
 ## 6. 不变量与禁止事项
 

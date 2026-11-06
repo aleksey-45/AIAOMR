@@ -17,7 +17,8 @@
 | [`plan-measure-score.md`](plan-measure-score.md) | 设计稿：小节从"通过/不通过"改成分档打分（未实现） |
 | [`superpowers/plans/`](superpowers/plans/) | 实施计划（状态表见 [plans/README.md](superpowers/plans/README.md)） |
 | [`structure-review.md`](structure-review.md) | 代码结构审计：该拆/该并/命名/二级目录（2026-10-28，报告非规范） |
-| [`threshold-audit.md`](threshold-audit.md) | 阈值与像素常量审计（R-03 口径） |
+| [`detectors.md`](detectors.md) | **检测器判据与调参值明细**（spec §5.2 的唯一明细表）：判据/值/出处/来源/回归样本 |
+| [`threshold-audit.md`](threshold-audit.md) | 阈值与像素常量审计（R-03 口径；调参明细已迁入 detectors.md） |
 
 ## 设计与实测专题
 
