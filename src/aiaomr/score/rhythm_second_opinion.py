@@ -18,7 +18,7 @@ import numpy as np
 from ..kernel.contracts import MeasureRead, Skeleton, System
 from ..kernel.ir import Beat, TimeSignature
 from .staff.rhythm import read_system_rhythm
-from .staff.rhythm_types import MeasureRhythm, RhythmBeat
+from .staff.rhythm_types import MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
 
 #: 几何节奏读数只裁到谱线上下各 8 格（检测带最大 pad 6 格 + 符尾窗 1.8 格，留余量）。
@@ -191,7 +191,7 @@ def _machine_rebuild(read: MeasureRead, geometry: MeasureRhythm, tab, tasks, tun
         {int(read.index): geometry}, {int(read.index): blocks},
         {int(read.index): labels}, [subset], tuning,
     )
-    if built.suspicious.get(int(read.index)):
+    if built.has_suspicious(int(read.index)):
         return None
     candidate = next((item for item in built.reads if int(item.index) == int(read.index)), None)
     if candidate is None or candidate.unreadable or not candidate.beats:
@@ -261,8 +261,7 @@ def merge_reads(
             merged.append(read)
             continue
         geo = geometry.get(read.index)
-        if (geo is None or geo.status != "ok" or geo.sumMatches is not True
-                or geo.abstain is not None):
+        if geo is None or not quality_of(geo).is_confident:
             info["skipped"].append({"measure": read.index, "reason": "geometry_not_confident"})
             merged.append(read)
             continue

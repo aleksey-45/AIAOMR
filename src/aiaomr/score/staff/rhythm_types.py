@@ -6,7 +6,7 @@ abstain 原因与拍和原因是公开契约，测试与报告按字面量比较
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, cast
 
 from ..locate.staff.beams import Beam
 from ..locate.staff.flags import FlagMark
@@ -32,6 +32,35 @@ SUM_MULTI_REST = "multi_rest"
 SUM_NO_SYMBOLS = "no_symbols"
 SUM_NO_TIME_SIGNATURE = "no_time_signature"
 SUM_SYMBOLS_UNKNOWN = "symbols_unknown"
+
+# 可疑原因（`GeometryReads.suspicious` 的公开字面量，测试与报告按字面量比较）。
+NO_RHYTHM = "no_rhythm"
+RHYTHM_PREFIX = "rhythm_"
+ABSTAIN_PREFIX = "abstain_"
+SUM_MISMATCH = "sum_mismatch"
+BLOCK_ABSTAIN = "block_abstain"
+ONSET_BEAT_MISMATCH = "onset_beat_mismatch"
+RHYTHM_UNKNOWN = RHYTHM_PREFIX + "unknown"
+
+SumState = Literal["complete", "underfilled", "overfilled", "multi_rest",
+                   "no_symbols", "no_time_signature", "symbols_unknown"]
+
+#: 规范组合下拍和状态 → 旧 `sumMatches` 布尔投影。
+_SUM_MATCHES_OF: dict[str, bool | None] = {
+    SUM_COMPLETE: True,
+    SUM_UNDERFILLED: False,
+    SUM_OVERFILLED: False,
+    SUM_MULTI_REST: False,
+    SUM_NO_SYMBOLS: False,
+    SUM_NO_TIME_SIGNATURE: None,
+    SUM_SYMBOLS_UNKNOWN: None,
+}
+#: `sumMatches is False` 对应的状态集合。
+_SUM_MISMATCH_STATES = frozenset(
+    {SUM_UNDERFILLED, SUM_OVERFILLED, SUM_MULTI_REST, SUM_NO_SYMBOLS})
+#: 阻断"可信"的节奏侧原因；TAB 侧附注（块 abstain / onset 不齐）不阻断。
+_BLOCKING_REASONS = frozenset({NO_RHYTHM, SUM_MISMATCH})
+_BLOCKING_PREFIXES = (RHYTHM_PREFIX, ABSTAIN_PREFIX)
 
 
 @dataclass(frozen=True)
@@ -78,6 +107,61 @@ class MeasureRhythm:
     abstain: str | None                            # 符号判定的 abstain 原因
     sumMatches: bool | None                        # 判出的拍和 == 生效拍号；None = 无法判
     sumReason: str
+
+
+def _sum_state(measure: MeasureRhythm) -> SumState | None:
+    """拍和状态：只认 `sumReason` 与 `sumMatches` 互相印证的规范组合，其余记 None。"""
+    state = measure.sumReason
+    if state not in _SUM_MATCHES_OF:
+        return None
+    if _SUM_MATCHES_OF[state] != measure.sumMatches:
+        return None
+    return cast("SumState", state)
+
+
+def _is_blocking(reason: str) -> bool:
+    return reason in _BLOCKING_REASONS or reason.startswith(_BLOCKING_PREFIXES)
+
+
+@dataclass(frozen=True)
+class MeasureQuality:
+    """一个小节的质量编码：符号判定 + 拍和 + abstain + 附注可疑原因（`quality_of` 派生）。"""
+
+    symbols: Literal["ok", "partial", "unknown"]
+    sum: SumState | None
+    abstain: str | None
+    reasons: tuple[str, ...] = ()
+
+    @property
+    def symbols_ok(self) -> bool:
+        """符号全部判出（旧 `status == "ok"`）。"""
+        return self.symbols == "ok"
+
+    @property
+    def sum_complete(self) -> bool:
+        """拍和完整（旧 `sumMatches is True`）。"""
+        return self.sum == SUM_COMPLETE
+
+    @property
+    def sum_mismatched(self) -> bool:
+        """拍和不符（旧 `sumMatches is False`）。"""
+        return self.sum in _SUM_MISMATCH_STATES
+
+    @property
+    def is_confident(self) -> bool:
+        """符号 ok、拍和完整、无 abstain、无阻断原因（第二意见采纳条件的唯一出处）。"""
+        return (self.symbols_ok and self.sum_complete and self.abstain is None
+                and not any(_is_blocking(reason) for reason in self.reasons))
+
+
+def quality_of(measure: MeasureRhythm) -> MeasureQuality:
+    """从 `MeasureRhythm` 现有字段派生质量对象；不新增字段、不改序列化。"""
+    return MeasureQuality(
+        symbols=measure.status,
+        sum=_sum_state(measure),
+        abstain=measure.abstain,
+        reasons=(),
+    )
 
 
 @dataclass

@@ -18,7 +18,17 @@ from ..kernel.ir import Digit, Evidence, Note
 from .locate.tab.digits import crop_layout, scan_blocks_in_crop
 from .locate.tab.glyphs import MUTE_LABEL, BlockValue
 from .locate.tab.slides import detect_slides
-from .staff.rhythm_types import MeasureRhythm
+from .staff.rhythm_types import (
+    ABSTAIN_PREFIX,
+    BLOCK_ABSTAIN,
+    NO_RHYTHM,
+    ONSET_BEAT_MISMATCH,
+    RHYTHM_PREFIX,
+    RHYTHM_UNKNOWN,
+    SUM_MISMATCH,
+    MeasureRhythm,
+    quality_of,
+)
 from .tab.facts import crop_x_to_page_in_task
 from .verify.onset_anchor import onsets_of_blocks
 
@@ -45,6 +55,21 @@ class GeometryReads:
     reads: list[MeasureRead] = field(default_factory=list)
     suspicious: dict[int, list[str]] = field(default_factory=dict)
     warnings: dict[int, list[str]] = field(default_factory=dict)
+
+    def has_suspicious(self, index: int) -> bool:
+        """该小节是否可疑（口径同旧 `.get()` 真值判断：空原因列表不算）。"""
+        return bool(self.suspicious.get(int(index)))
+
+    def task_suspicious(self, task: MeasureTask) -> bool:
+        """该任务覆盖的小节里是否有可疑。"""
+        return any(self.has_suspicious(box.index) for box in task.measures)
+
+    @property
+    def suspicious_count(self) -> int:
+        return len(self.suspicious)
+
+    def suspicious_indices(self) -> set[int]:
+        return set(self.suspicious)
 
 
 def dedupe_beat_notes(reads: list[MeasureRead]) -> tuple[list[MeasureRead], int]:
@@ -193,24 +218,30 @@ def _build_notes(
     return notes
 
 
+def _rhythm_suspicion_reasons(rhythm: MeasureRhythm | None) -> list[str]:
+    """节奏侧可疑原因：全部从质量对象派生，不在这里手写字段组合。"""
+    if rhythm is None:
+        return [NO_RHYTHM]
+    quality = quality_of(rhythm)
+    reasons: list[str] = []
+    if not quality.symbols_ok:
+        reasons.append(RHYTHM_PREFIX + quality.symbols)
+    if quality.abstain is not None:
+        reasons.append(ABSTAIN_PREFIX + quality.abstain)
+    if quality.sum_mismatched:
+        reasons.append(SUM_MISMATCH)
+    return reasons
+
+
 def _suspicion_reasons(
     rhythm: MeasureRhythm | None, blocks: list[dict], labels: list[BlockValue | None],
     unmatched: int,
 ) -> list[str]:
-    reasons: list[str] = []
-    if rhythm is None:
-        reasons.append("no_rhythm")
-    else:
-        if rhythm.status != "ok":
-            reasons.append(f"rhythm_{rhythm.status}")
-        if rhythm.abstain is not None:
-            reasons.append(f"abstain_{rhythm.abstain}")
-        if rhythm.sumMatches is False:
-            reasons.append("sum_mismatch")
+    reasons = _rhythm_suspicion_reasons(rhythm)
     if any(label is None for label in labels):
-        reasons.append("block_abstain")
+        reasons.append(BLOCK_ABSTAIN)
     if unmatched:
-        reasons.append("onset_beat_mismatch")
+        reasons.append(ONSET_BEAT_MISMATCH)
     return reasons
 
 
@@ -250,7 +281,7 @@ def build_reads(
             evidence = evidence_of[index]
             if any(beat.duration is None and not beat.rest for beat in beats):
                 # 时值认不出的拍不能进 IR（Beat.duration 是枚举）：整小节如实记 unreadable。
-                result.suspicious.setdefault(index, []).append("rhythm_unknown")
+                result.suspicious.setdefault(index, []).append(RHYTHM_UNKNOWN)
                 result.reads.append(MeasureRead(index=index, beats=[], unreadable=True))
                 continue
 

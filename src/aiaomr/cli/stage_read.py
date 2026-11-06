@@ -145,11 +145,16 @@ def choose_read_mode(input_class: int, suspicious: int, total: int) -> str:
     """按输入类别与几何可疑比例选读数模式：几何 / 混合 / 整首模型。"""
     if input_class != 3 or total <= 0:
         return READ_MODE_MODEL
-    if suspicious / total > MODEL_FALLBACK_RATIO:
+    if _too_many_suspicious(suspicious, total):
         return READ_MODE_MODEL
     if suspicious == 0:
         return READ_MODE_GEOMETRY
     return READ_MODE_HYBRID
+
+
+def _too_many_suspicious(suspicious: int, total: int) -> bool:
+    """可疑比例超过保底阈值：坏输入整首退回模型逐小节读。"""
+    return total > 0 and suspicious / total > MODEL_FALLBACK_RATIO
 
 
 def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
@@ -230,10 +235,7 @@ def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureR
 
 def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, provider) -> tuple[int, int, int]:
     """只对可疑小节调模型复核；返回 (模型调用数, 缓存数, 失败数)，失败不阻断。"""
-    suspicious_tasks = [
-        task for task in tasks
-        if any(int(box.index) in geometry.suspicious for box in task.measures)
-    ]
+    suspicious_tasks = [task for task in tasks if geometry.task_suspicious(task)]
     if not suspicious_tasks:
         ctx.reads = _with_multi_rest(ctx, list(geometry.reads))
         return 0, 0, 0
@@ -249,7 +251,7 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
     merged = merge_suspicious(geometry, checks)
-    missing = {index for index in geometry.suspicious if index not in checks}
+    missing = geometry.suspicious_indices() - set(checks)
     merged, dropped = dedupe_beat_notes(merged)
     if dropped:
         ctx.reporter.emit("read", "read.duplicates", dropped=dropped)
@@ -321,7 +323,7 @@ def stage_read(ctx: RunContext) -> None:
     ctx.geometry_read = geometry
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
-    mode = choose_read_mode(ctx.args.input_class, len(geometry.suspicious),
+    mode = choose_read_mode(ctx.args.input_class, geometry.suspicious_count,
                             len(geometry.reads))
     ctx.read_mode = mode
     if memory:
@@ -343,10 +345,10 @@ def stage_read(ctx: RunContext) -> None:
     ctx.reporter.emit(
         "read", "read.done", calls=calls, cached=cached, mode=mode,
         systems=len(ctx.pageset.pages), geometryMeasures=len(geometry.reads),
-        suspicious=len(geometry.suspicious),
+        suspicious=geometry.suspicious_count,
     )
     ctx.stage_end("read", start, calls=calls, cached=cached, mode=mode,
-                  suspicious=len(geometry.suspicious))
+                  suspicious=geometry.suspicious_count)
     if ctx.args.until == "read":
         ctx.stopped = True
 
