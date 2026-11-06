@@ -96,14 +96,19 @@ def find_header_x1(
     `arr` 是灰度图，`system.measures[0]` 必须是第一个**真实**小节盒（`find_bars` 按
     R-04 去掉系统左框装饰后就是）。`cut` 是给了就透传的行分割阈值（定位层每页只算一次）；
     缺省时按旧逻辑自己算。返回的是整组 header 字形（谱号 + 调号 + 首系统拍号）
-    右缘 + 0.4 格 pad，保证不越过第一个内容字形。
+    右缘 + 0.4 格 pad，保证不越过第一个内容字形（被窗口右缘截断的块不算完整字形）。
     """
     band = _band(system, deg, arr.shape)
     if band is None:
         return None
     _y0, _y1, _x0, _x1 = band
     window_left = float(system.measures[0].x0)
-    blocks = _glyph_blocks(arr, system, deg, band, cut=cut)
+    # 被窗口右缘截断的块右缘不可信：那是窗口后的内容字形（Клетка m7/m19 反复记号后的
+    # 首符头曾被当成 header 串右缘）。header 字形串只由完整落在窗口里的块组成。
+    blocks = [
+        block for block in _glyph_blocks(arr, system, deg, band, cut=cut)
+        if block[1] < _x1 - 1
+    ]
     if not blocks:
         return None
     start = next(
