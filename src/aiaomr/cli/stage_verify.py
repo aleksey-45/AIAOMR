@@ -6,6 +6,7 @@ from ..score.rhythm_second_opinion import (
     a1_suspect_measures, geometry_by_measure, merge_reads)
 from ..score.tab.read import apply_machine_values
 from ..score.verify.invariants import check_all
+from ..score.verify.pitch_evidence import staff_pitch_evidence
 from .bridges import collect_tab_facts
 from .context import RunContext
 from .geometry_cache import load_geometry_cache, save_geometry_cache
@@ -91,6 +92,9 @@ def stage_verify(ctx: RunContext) -> None:
     alarm_reread_info = {"candidates": 0, "adopted": 0, "rejected": 0,
                          "calls": 0, "cached": 0, "accepted": [], "skipped": []}
     ctx.reads, tab, alarms, alarm_reread_info = reread_alarms(ctx, tab, alarms)
+    # 五线谱几何音高只作 A2 的独立对账证据：不采纳、不写 IR、不进报警（SP-07）。
+    pitch_info = staff_pitch_evidence(
+        ctx.reads, ctx.skeleton, ctx.pageset, ctx.images, alarms)
     write_json(
         ctx.out_dir / "judgements.json",
         {
@@ -99,12 +103,14 @@ def stage_verify(ctx: RunContext) -> None:
             "reread": reread_info,
             "rhythmSecondOpinion": rhythm_info,
             "alarmReread": alarm_reread_info,
+            "staffPitch": pitch_info,
             "readMode": getattr(ctx, "read_mode", None),
         },
     )
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
                       rereadAdopted=reread_info["adopted"],
-                      alarmRereadAdopted=alarm_reread_info["adopted"])
+                      alarmRereadAdopted=alarm_reread_info["adopted"],
+                      staffPitchDisagree=pitch_info["disagree"])
     ctx.stage_end("verify", start, alarms=len(alarms))
     # TAB 值以机器读为准：装配前用机器模板值覆盖 fret/digit/pitch
     # （abstain/闷音/块数不符时保留模型值）。

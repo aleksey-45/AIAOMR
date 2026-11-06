@@ -598,3 +598,34 @@ def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) 
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "failed"
     assert finished["data"]["exitCode"] == 2
+
+
+def test_verify_records_staff_pitch_evidence(tmp_path: Path, monkeypatch) -> None:
+    """A2 报警时 verify 接五线谱音高对账证据（judgements.staffPitch）；只读证据，不改报警。"""
+    import aiaomr.score.verify.pitch_evidence as evidence
+    from aiaomr.score.staff.read import MeasurePitchSet
+
+    def fake_read_system(arr, system, key_signatures, clef_transpose, deg=None, onsets=None):
+        return [MeasurePitchSet(measure=1, notes=(), pitches=(46, 46, 46, 46))]
+
+    monkeypatch.setattr(evidence, "read_system", fake_read_system)
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    bad = read_content(1)
+    for beat in bad["measures"][0]["beats"]:
+        beat["notes"][0]["pitch"] = 40  # 模型报 40；按调弦+品数应为 46 → A2
+    (out_dir / "calls" / "01s01p01.resp.json").write_text(
+        json.dumps({"content": json.dumps(bad), "usage": {}, "raw": {}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    judgements = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))
+    staff_pitch = judgements["staffPitch"]
+    assert staff_pitch["checked"] >= 1
+    assert staff_pitch["agree"] >= 1
+    a2 = [alarm for alarm in judgements["alarms"] if alarm["rule"] == "A2"]
+    assert a2  # 证据不消报警：A2 照旧保留
