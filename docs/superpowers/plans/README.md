@@ -13,6 +13,6 @@
 | [p0-perf](2026-10-27-aiaomr-v3-p0-perf.md) | 2026-10-27 | 已执行（第一批性能） |
 | [p0b-perf](2026-10-27-aiaomr-v3-p0b-perf.md) | 2026-10-27 | 已执行（第二批性能） |
 | [p0c-perf](2026-10-27-aiaomr-v3-p0c-perf.md) | 2026-10-27 | 已执行（第三批；B1 未达串行目标，偏差见计划末尾） |
-| [simplify](2026-11-07-aiaomr-v3-simplify.md) | 2026-11-07 | 待执行（共享几何特征 / 字形模板化 / 质量编码收敛 / spec §5.2 瘦身） |
+| [simplify](2026-11-07-aiaomr-v3-simplify.md) | 2026-11-07 | 部分执行（T1/T3/T4 完成；T2 因 2/3 钩样本缺失回退未接线） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。

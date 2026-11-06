@@ -73,7 +73,7 @@
 
 **Files:** Create `src/aiaomr/score/locate/staff/glyph_templates.py`（≤300 行）、`tests/score/locate/staff/test_flag_templates.py`；Modify `flags.py`（钩数分类入口加模板分支，默认走模板、旧规则留作 fallback 且可开关）
 
-- 资产与切分：用 `tests/fixtures/staff/` 现有符尾窗（40 个真图窗，含 ND p1）做模板库；**按页/系统切分**：训练 = ND p1 系统 1–3，留出 = 系统 4–5 + gallery 符尾窗（未参与阈值调整）；每次改动同时报两份数字。
+- 资产与切分：**2026-11-07 执行时修正**——产品层不许依赖 `tests/`，模板归一化 PNG 入 `assets/glyphs/flags/`（含 manifest；生成脚本 `tools/build_flag_assets.py`），**训练**用 ND p1 系统 1–3 的符尾窗，**留出** = ND p1 系统 4–5 + `tests/fixtures/staff/flags/gp8/`（跨刻印）；留出样本不参与任何阈值调整，每次改动同时报两份数字。
 - 方法（不引依赖）：归一化到固定画布（16×24，与 TAB 字形同口径）→ 二值/灰度模板 kNN（k=1/3 可用，禁止用训练样本自评分）→ 输出 `(hooks, score, margin)`；`margin <` 阈值或候选形状不在符尾尺寸带时 abstain（交给旧规则或 abstain）。
 - 步骤：① 先写会失败的门测试：留出集 ≥ 训练集准确率 − 5 个百分点，且 40 个真图符尾钩数全对；② 建模板与分类器；③ 接进 `flags.py`（只改"钩数 0/1/2/3"这一决策，窗口/墨迹 bbox 不变）；④ 四曲基准 + ND p1 门 + 六兆年 bars ≥ 159。
 - 门：ND p1 符尾 40/40 不降；四曲 self-consistency 不降（六兆年 ≥159/162、audit bar ≤3；其余 100% 不变）；`pytest tests/corpus -q` 全绿；模板训练/留出两份数字入 `docs/detectors.md`。
@@ -82,12 +82,12 @@
 
 ### Task T3：置信度编码收敛（behavior-identical）
 
-**Files:** Modify `src/aiaomr/score/staff/rhythm_types.py`、`rhythm.py`；`score/geometry_measures.py`、`score/rhythm_second_opinion.py`；`cli/stage_read.py`、`cli/stage_verify.py`（只用新 helper）；缓存 `to_cache`/`from_cache` 版本 +1；`tests/score/staff/`、`tests/score/test_rhythm_second_opinion.py`、`tests/test_cli.py`
+**Files:** Modify `src/aiaomr/score/staff/rhythm_types.py`、`rhythm.py`；`score/geometry_measures.py`、`score/rhythm_second_opinion.py`；`cli/stage_read.py`（只用新 helper）；`tests/score/staff/test_quality.py`（新）
 
 - 现状五套并行：`MeasureRhythm.status`（ok/partial/unknown）、`abstain`（8 种原因）、`sumMatches/sumReason`（7 种）、`GeometryReads.suspicious`（6 种 reason）、报警规则；调用方到处手写组合条件。
-- 做法：新增 frozen dataclass `MeasureQuality(symbols: Literal["ok","partial","unknown"], sum: Literal["complete","underfilled","overfilled","multi_rest","no_symbols","no_time_signature","symbols_unknown"] | None, abstain: str | None, reasons: tuple[str, ...])`，提供派生谓词 `is_symbols_ok`/`is_sum_complete`/`is_confident`；`MeasureRhythm` 保留旧字段并在构造处同步填充（序列化仍写旧 JSON 形状 + `version+1`），`from_cache` 兼容旧版本；把 `read`/`verify`/second opinion 的条件改调谓词。
-- 步骤：① 先加"旧字段 ↔ 新对象"互相映射的测试（含 8×7 组合抽样 + 缓存往返）；② 红；③ 实现并迁移调用点；④ 四曲 sha 门 + 全量 pytest。
-- 门：四曲 sha 全等；缓存旧版 `rhythm-geometry.json` 仍可读（用 out/tmp/bench-run2 的旧文件做一次兼容测试）；`pytest -q` 全绿。
+- 做法（**2026-11-07 执行时按硬门修正**：缓存 JSON 本身在 sha 门内，所以不改 `MeasureRhythm` 字段、不改 `to_cache/from_cache` 版本，只做派生）：新增 frozen dataclass `MeasureQuality(symbols, sum, abstain, reasons)` + `quality_of(measure)` 派生函数 + 谓词 `symbols_ok`/`sum_complete`/`sum_mismatched`/`is_confident`；可疑原因 6 个字面量提成常量；把 `read`/`verify`/second opinion 的手写组合条件改调谓词（目标 ≥10 处）。
+- 步骤：① 先加"旧字段 ↔ 新对象"等价测试（status×abstain×sum 全组合 + 旧布尔参考实现的穷举对照 + 缓存往返形状锁定）；② 红；③ 实现并迁移调用点；④ 四曲 sha 门 + 全量 pytest。
+- 门：四曲冷基线 sha 全等（含 `rhythm-geometry.json`）；`pytest -q` 全绿；`code_health` 0。
 - 验收：`cli/stage_read.py`、`score/geometry_measures.py` 里手写组合条件减少 ≥10 处；行为不变。
 - Commit：`refactor(score): 收敛小节质量编码（status/abstain/sum/suspicious 统一）`
 
@@ -119,3 +119,16 @@
 ## Execution Handoff
 
 计划批准后按 T1 → T2 → T3 → T4 顺序执行（T1/T3 是等价重构，可并行由两人做；T2 依赖 T1 的 shapes 特征；T4 最后）。执行期间不 `git add`/`commit`，每任务完成后报告：改了哪些文件、门命令与输出、sha 对比表、偏差。若 T2 留出集不达标，按计划回退并在报告中保留结论。
+
+## 执行结果（2026-11-07）
+
+| 任务 | 状态 | 结果与门 |
+|---|---|---|
+| T1 共享几何特征 | **完成** | 新增 `shapes.py`（133 行：Frame/GlyphBox/principal_axis/is_diagonal_stroke/has_vertical_stem）；`rests.py` 非空行 317→280（−37，−11.7%）；`dots.py` 行数持平（GlyphBox 构造抵消，重复的填充率/宽高比手算已删除）。门：`tests/score/locate/staff`+page 451 passed；四曲 16/16 sha 与冷基线逐项相等；全量 1037 passed；code_health 0。偏差：初版基线目录的 rokunen/judgements 是 `--resume` 热缓存产物（计数器不同），已改用冷启动基线 `out/tmp/bench-base` 复测，16/16 相等。 |
+| T2 符尾模板化 | **回退（不接线）** | 数据切分冲突：训练=ND p1 系统 1–3 只有 1 钩真符尾 11 个，2 钩/3 钩为 0；gp8 的 2 钩 3 个、3 钩 4 个全在留出集。实测单类模板：留出 ND 1 钩相似度 0.985–1.000、跨刻印 gp8 ≤0.445；合成 2/3 钩模板不可分（真 1 钩对 2 钩模板 0.645，比真 2 钩的 0.47–0.49 还高）。按回退条款零代码改动、不接线。**重开条件**：非留出 2 钩 ≥3 + 3 钩 ≥3 真图窗，或改"多刻印训练 + 另一刻印留出"切分并重写口径。 |
+| T3 质量编码收敛 | **完成** | `rhythm_types.MeasureQuality` + `quality_of` + 谓词（symbols_ok、sum_complete、sum_mismatched、is_confident）；迁移 13 处手写组合（geometry_measures、second_opinion、stage_read）；可疑原因 6 个字面量常量化。门：四曲 16/16 sha 相等（含 `rhythm-geometry.json`，证明缓存字节不变）；全量 1093 passed；code_health 0。偏差：计划原写"缓存版本+1"，因 sha 门要求改为只派生、缓存格式不变（本计划 T3 条目已按执行时修正）。 |
+| T4 spec 瘦身 | **完成** | 新建 `docs/detectors.md`（316 行；`score/locate/**` 全部模块级常量入册，带判据/值/出处/来源/回归样本）；spec §5.2 由 77 行表缩为 13 行检测器索引（spec 1426→1366 行）；新增 `tools/check_detector_docs.py`（只读双向守卫）与 `tests/test_detector_docs.py`；AGENTS 登记措辞、docs/README 索引、threshold-audit 迁移注记同步。门：`test_spec_refs`、`test_code_budget`、`test_layers`、`test_detector_docs` 共 26 passed；code_health 0。 |
+
+简化收益：locate 层固定常量从"spec 只覆盖约半数"变为 **100% 入册**（机械检查）；新增判据的流程改为
+"先写 detectors.md（来源+回归样本）→ 再改代码 → 锁值测试"，抑制"一个 bug 加 2–4 个常量"的增量；
+`shapes.py` 成为字形几何量的唯一来源。**未完成**：T2（数据缺口，非实现问题）。
