@@ -801,6 +801,33 @@
     "y": 251
    },
    "label": "neg_tie"
+  },
+  {
+   "file": "rokunen_p2_s3_slash_x1000_y1800.png",
+   "source": "rokunen_p2_s3",
+   "kind": "unknown",
+   "hooks": null,
+   "deg": 35.5,
+   "cropBox": [
+    1000,
+    1800,
+    1200,
+    2010
+   ],
+   "staffLines": [
+    24.0,
+    60.0,
+    96.0,
+    132.0,
+    166.0
+   ],
+   "measurement": {
+    "box": [
+     236.0,
+     1740.0
+    ]
+   },
+   "label": "neg_slash_m31"
   }
  ]
 }

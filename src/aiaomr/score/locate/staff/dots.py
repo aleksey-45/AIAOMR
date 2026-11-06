@@ -49,6 +49,9 @@ _DOT_LEFT_PAD_DEG = 0.08
 # 符尾墨迹排除：附点候选与符尾**墨迹** bbox 外扩 0.12 格相交即丢——八分音符符尾端头
 # 是独立 9×10 px 小墨团、和符头同高，几何上完全像附点（ND p3 m48 的第一拍就是它）。
 _DOT_FLAG_CLEAR_DEG = 0.12
+# 附点必须是实心圆点：填充率下限 0.50。真点实测 0.80（m38 15×14 px、167 px²）；
+# 连音/滑音弧被擦线切断的端头是细弧片（m57 11×9 px、填充 0.21），尺寸骗得过旧规则。
+_DOT_FILL_MIN = 0.50
 # 被擦谱线行的相邻容差：真附点在间里、离谱线行 ≥几 px；紧贴被擦行的候选是被擦线切断的
 # 结构碎片（符尾端头就是跨线处被切断的，ND p3 m48）。
 _DOT_LINE_ROW_PAD_PX = 1
@@ -114,6 +117,13 @@ def _anchors(heads: list[NoteHead], rests) -> list[_Anchor]:
             centre_y=top + height / 2.0,
         ))
     return anchors
+
+
+def _y_in_anchor(anchor: _Anchor, dot_y: float, deg: float) -> bool:
+    """点的纵向归属：符头按中心 ±`_DOT_DY_DEG`；休止按字形外接框（点画在字形旁边，不居中）。"""
+    if anchor.kind == "head":
+        return abs(dot_y - anchor.centre_y) <= _DOT_DY_DEG * deg
+    return anchor.top <= dot_y <= anchor.bottom
 
 
 def _structures(stems, beams, flags, heads: list[NoteHead]) -> list[_Structure]:
@@ -192,6 +202,8 @@ def _candidate_dots(
         aspect = blob_width / blob_height if blob_height else 0.0
         if not (_DOT_ASPECT[0] <= aspect <= _DOT_ASPECT[1]):
             continue
+        if area / (blob_width * blob_height) < _DOT_FILL_MIN:
+            continue
         dots.append({
             "x": float(centroids[index][0]) + x0,
             "y": float(centroids[index][1]) + y0,
@@ -256,7 +268,7 @@ def _left_neighbour_owner(
         if anchor_index is None:
             return None
         anchor = anchors[anchor_index]
-        if abs(dot["y"] - anchor.centre_y) > _DOT_DY_DEG * deg:
+        if not _y_in_anchor(anchor, dot["y"], deg):
             return None
         return (anchor_index, ref_right) if in_window(ref_right) else None
 
@@ -267,7 +279,7 @@ def _left_neighbour_owner(
             if not (run_left <= anchor.right + pad and run_right >= anchor.left - pad
                     and anchor.top - pad <= dot["y"] <= anchor.bottom + pad):
                 continue
-            if abs(dot["y"] - anchor.centre_y) > _DOT_DY_DEG * deg:
+            if not _y_in_anchor(anchor, dot["y"], deg):
                 continue
             if not in_window(anchor.right):
                 continue
@@ -344,7 +356,6 @@ def find_dots(
         if not dots:
             return []
     dx_lo, dx_hi = _DOT_DX_DEG[0] * deg, _DOT_DX_DEG[1] * deg
-    dy_limit = _DOT_DY_DEG * deg
 
     pairs: list[tuple[float, int, int]] = []
     for dot_index, dot in enumerate(dots):
@@ -353,7 +364,7 @@ def find_dots(
             continue
         owner, ref_right = found
         anchor = anchors[owner]
-        if abs(dot["y"] - anchor.centre_y) > dy_limit:
+        if not _y_in_anchor(anchor, dot["y"], deg):
             continue
         dx = dot["x"] - ref_right
         # 与 _left_neighbour_owner 的窗口口径一致：中心卡下限、左缘卡上限（见 in_window）。

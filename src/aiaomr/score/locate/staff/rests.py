@@ -83,6 +83,12 @@ _REST_INSIDE_PAD_DEG = 0.30
 _REST_UNKNOWN_MIN_W_DEG = 0.60
 # 已知谱线行只忽略线中心上下各 1 px（R-19）。
 _REST_LINE_ROW_PAD_PX = 1
+# 细直斜线（滑弦/连音斜标）不是休止：主轴与水平夹角 30–75°（休止字形实测 85–86°）、
+# 墨迹贴主轴 ≤0.12 格、长度 ≥0.9 格。六兆年 m31 等小节的斜标 bbox 42×43 px、53°，
+# 曾被 `_hook_bands` 数成 2 钩的 16 分休止，使小节时值假 overfilled（R-19 负样本）。
+_REST_SLASH_ANGLE_DEG = (30.0, 75.0)
+_REST_SLASH_STRAIGHT_DEG = 0.12
+_REST_SLASH_MIN_LEN_DEG = 0.9
 
 
 def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
@@ -186,6 +192,23 @@ def _hook_bands(glyph: _Glyph, deg: float) -> int:
     return bands
 
 
+def _is_slash_stroke(glyph: _Glyph, deg: float) -> bool:
+    """细直斜线（滑弦/连音斜标）不是休止：主轴 30–75°、墨迹贴主轴、长度够（R-19）。"""
+    if len(glyph.xs) < 5:
+        return False
+    points = np.column_stack([glyph.xs, glyph.ys]).astype(np.float32)
+    vx, vy, x0, y0 = (
+        float(value) for value in cv2.fitLine(points, cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+    )
+    angle = float(np.degrees(np.arctan2(abs(vy), abs(vx))))
+    if not (_REST_SLASH_ANGLE_DEG[0] <= angle <= _REST_SLASH_ANGLE_DEG[1]):
+        return False
+    distance = np.abs((glyph.xs - x0) * (-vy) + (glyph.ys - y0) * vx)
+    length = float(np.hypot(glyph.x1 - glyph.x0, glyph.bottom - glyph.top))
+    return (float(distance.max()) <= _REST_SLASH_STRAIGHT_DEG * deg
+            and length >= _REST_SLASH_MIN_LEN_DEG * deg)
+
+
 def _has_stem_column(glyph: _Glyph, deg: float) -> bool:
     """块里有没有"符干"：连续 ≥3 列的墨迹行程都够长、且行区间几乎重合（竖直长笔画）。"""
     if glyph.height <= 0:
@@ -235,6 +258,9 @@ def _classify(
     """字形分类：`None` = 不像休止（直接丢），`"unknown"` = 像休止但认不准（上层 abstain）。"""
     width, height = glyph.width, glyph.height
     if glyph.area < _REST_MIN_AREA_DEG2 * deg * deg:
+        return None, None
+    if _is_slash_stroke(glyph, deg):
+        # 斜标（滑弦/连音）bbox 可以像钩形休止，但主体是直斜线：不是休止字形。
         return None, None
     fill = glyph.area / (width * height)
     aspect = width / height

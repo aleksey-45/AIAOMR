@@ -226,6 +226,37 @@ def test_dot_right_of_rest_anchor_is_detected() -> None:
     assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
 
 
+def test_dot_high_on_tall_rest_is_detected() -> None:
+    """高休止字形（八分休止 1.6 格高）的附点画在字形上端旁边，不居中：按休止外接框判纵向。
+
+    六兆年 m38 的附点八分休止：点 y 距休止中心 0.65 格 > 符头的 0.55 格窗口，
+    旧规则漏点 → 几何少 240 tick、小节 underfilled。
+    """
+    arr = _page()
+    rest = RestMark(x=100.0, y=140.0, width=30.0, height=60.0, kind="hook", hooks=1)
+    arr[140:200, 100:130] = 0
+    _dot(arr, 134, 147)  # 点中心 136.5、y=149.5：离休止中心（170）2.1 格
+    marks = find_dots(arr, _system(), DEG, [], rests=[rest])
+    assert len(marks) == 1
+    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
+
+
+def test_thin_arc_fragment_is_not_a_dot() -> None:
+    """细弧碎片（连音/滑音弧被擦线切断的端头）不是附点：填充率低。
+
+    六兆年 m57 的假附点来自 16 分音符右侧连音弧端头（11×9 px、填充 0.21），
+    被当成附点后 16 分变附点 16 分、小节 overfilled 120 tick。
+    """
+    arr = _page()
+    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
+    # 4×3 的低填充斜碎片（y 与符头同高）：填充 4/12≈0.33，尺寸仍在附点尺寸带内
+    arr[157, 210] = 0
+    arr[158, 211] = 0
+    arr[158, 212] = 0
+    arr[159, 213] = 0
+    assert find_dots(arr, _system(), DEG, [_head()]) == []
+
+
 def test_dot_dataclass_has_no_duration_semantics() -> None:
     """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
     assert set(DotMark.__dataclass_fields__) == {"anchor", "anchor_index", "count", "bbox"}
@@ -243,6 +274,7 @@ def test_dot_dataclass_has_no_duration_semantics() -> None:
         ("_DOT_ASPECT", (0.5, 2.0)),
         ("_DOT_FLAG_CLEAR_DEG", 0.12),
         ("_DOT_LINE_ROW_PAD_PX", 1),
+        ("_DOT_FILL_MIN", 0.50),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:

@@ -223,6 +223,37 @@ def test_narrow_flag_stroke_is_not_unknown_rest() -> None:
     assert (kind, hooks) == (None, None)
 
 
+def test_diagonal_slash_stroke_is_not_rest() -> None:
+    """滑弦/连音用的细直斜标（R-19 负样本）：bbox 像 16 分休止钩，但主体是 45° 直斜线。
+
+    六兆年多个小节把斜标误判成 16 分休止候选，造成小节时值假 overfilled
+    （如 m31 的 quarter.+quarter.+[假16r]+quarter = 4080 ≠ 3840）。
+    """
+    arr = _page()
+    cv2.line(arr, (100, 110), (113, 123), 0, 3)  # 3 px 粗、约 45° 的短斜线（1.1 格见方）
+    marks = find_rests(arr, _synthetic_system(), DEG)
+    assert marks == [], [(mark.kind, mark.x, mark.width, mark.height) for mark in marks]
+
+
+def _composite(*parts: tuple[float, float, float, float]):
+    """多个实心块拼成一个 `_Glyph`（块坐标 x0/y0/宽/高，单位 px）。"""
+    ys: list[np.ndarray] = []
+    xs: list[np.ndarray] = []
+    for x0, y0, width, height in parts:
+        yy, xx = np.mgrid[0:int(height), 0:int(width)]
+        ys.append(yy.ravel().astype(np.float64) + y0)
+        xs.append(xx.ravel().astype(np.float64) + x0)
+    return rests_module._Glyph(ys=np.concatenate(ys), xs=np.concatenate(xs))
+
+
+def test_slash_filter_keeps_vertical_hook_rest() -> None:
+    """竖直方向的钩形休止（八分休止形体）不受斜线判据影响。"""
+    lines = [float(v) for v in LINES]
+    glyph = _composite((104.0, 110.0, 8.0, 16.0), (98.0, 110.0, 6.0, 5.0))
+    kind, hooks = rests_module._classify(glyph, lines, DEG)
+    assert (kind, hooks) == ("hook", 1)
+
+
 def test_whole_rest_wider_rect_classifies() -> None:
     """全休止矩形实测宽高比 1.9（ND p3 全休止 40×21 px），旧阈值 2.0 会把整小节休止漏掉。"""
     lines = [float(v) for v in LINES]
@@ -275,6 +306,9 @@ def test_whole_rest_lower_fill_classifies() -> None:
         ("_REST_INSIDE_PAD_DEG", 0.30),
         ("_REST_HOOK_ROW_GAP_PX", 2),
         ("_REST_LINE_ROW_PAD_PX", 1),
+        ("_REST_SLASH_ANGLE_DEG", (30.0, 75.0)),
+        ("_REST_SLASH_STRAIGHT_DEG", 0.12),
+        ("_REST_SLASH_MIN_LEN_DEG", 0.9),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
