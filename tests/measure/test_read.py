@@ -288,3 +288,26 @@ def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -
 
     assert "共有 7 个数字块" in suffix
     assert "连音后半用 tieFromPrevious=true" in suffix
+
+
+def test_suffix_appends_alarm_reread_hints_at_the_end(tmp_path: Path) -> None:
+    """非 TAB 报警复读：只追加报警规则与 claim/expected；没有该键时后缀逐字节不变。"""
+    cfg = load_config("deepseek_flash")
+    plain = make_task(tmp_path, measures=(1,))
+    plain.hints["expectedBlockCount"] = 3
+    baseline = build_suffix(plain, cfg)
+
+    task = make_task(tmp_path, measures=(1,))
+    task.hints["expectedBlockCount"] = 3
+    task.hints["alarmReread"] = [
+        {"rule": "A1", "measure": 1, "claimed": 48, "expected": 32},
+        {"rule": "A4b", "measure": 1, "claimed": "notehead",
+         "expected": "digit or tieFromPrevious"},
+    ]
+    suffix = build_suffix(task, cfg)
+
+    assert suffix.startswith(baseline)
+    assert suffix.index("盲读复读报警 A1") > suffix.index("数字块")
+    assert "claimed=48" in suffix and "expected=32" in suffix
+    assert "A4b" in suffix and "expected=digit or tieFromPrevious" in suffix
+    assert '"notes"' not in suffix and '"measures"' not in suffix

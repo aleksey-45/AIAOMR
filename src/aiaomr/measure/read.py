@@ -102,6 +102,12 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
         )
     if hints.get("hasStrip"):
         lines.append("- 左边那条窄条是谱号/调号引用，不属于本段内容")
+    # 非 TAB 报警复读只追加报警本身（AD-01）：不带上一遍读出的任何音符或响应。
+    for alarm in hints.get("alarmReread") or []:
+        lines.append(
+            f"- 盲读复读报警 {alarm['rule']}（第 {int(alarm['measure'])} 小节）："
+            f"claimed={alarm['claimed']}，expected={alarm['expected']}"
+        )
     return "\n".join(lines)
 
 

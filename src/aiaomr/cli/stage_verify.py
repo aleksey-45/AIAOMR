@@ -10,7 +10,7 @@ from .bridges import collect_tab_facts
 from .context import RunContext
 from .geometry_cache import load_geometry_cache, save_geometry_cache
 from .helpers import write_json
-from .reread import reread_suspects
+from .reread import reread_alarms, reread_suspects
 
 #: 几何节奏读数缓存：按输入 SHA + 拍号复用，重跑/`--resume` 不再重复跑 CV。
 _GEOMETRY_CACHE = "rhythm-geometry.json"
@@ -87,6 +87,10 @@ def stage_verify(ctx: RunContext) -> None:
             glyph_facts=tab.facts if tab is not None else None,
             digit_counts=tab.counts if tab is not None else None,
         )
+    # 非 TAB 报警（A1/A4b）的盲读复读在几何兜底之后：兜底后仍报警的小节才再读一遍。
+    alarm_reread_info = {"candidates": 0, "adopted": 0, "rejected": 0,
+                         "calls": 0, "cached": 0, "accepted": [], "skipped": []}
+    ctx.reads, tab, alarms, alarm_reread_info = reread_alarms(ctx, tab, alarms)
     write_json(
         ctx.out_dir / "judgements.json",
         {
@@ -94,11 +98,13 @@ def stage_verify(ctx: RunContext) -> None:
             "tabSuspects": tab.suspects if tab is not None else [],
             "reread": reread_info,
             "rhythmSecondOpinion": rhythm_info,
+            "alarmReread": alarm_reread_info,
             "readMode": getattr(ctx, "read_mode", None),
         },
     )
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
-                      rereadAdopted=reread_info["adopted"])
+                      rereadAdopted=reread_info["adopted"],
+                      alarmRereadAdopted=alarm_reread_info["adopted"])
     ctx.stage_end("verify", start, alarms=len(alarms))
     # TAB 值以机器读为准：装配前用机器模板值覆盖 fret/digit/pitch
     # （abstain/闷音/块数不符时保留模型值）。
