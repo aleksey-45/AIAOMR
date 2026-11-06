@@ -34,6 +34,7 @@ from .rest_types import (
     exclusion_boxes,
     rest_box as _rest_box,
 )
+from .shapes import frame, has_vertical_stem, is_diagonal_stroke
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
 # 休止检测带：首线 −0.5 格 到 末线 +0.5 格（休止都在五线内；宽外拓会把谱表上方的
@@ -193,83 +194,45 @@ def _hook_bands(glyph: _Glyph, deg: float) -> int:
 
 
 def _is_slash_stroke(glyph: _Glyph, deg: float) -> bool:
-    """细直斜线（滑弦/连音斜标）不是休止：主轴 30–75°、墨迹贴主轴、长度够（R-19）。"""
-    if len(glyph.xs) < 5:
-        return False
-    points = np.column_stack([glyph.xs, glyph.ys]).astype(np.float32)
-    vx, vy, x0, y0 = (
-        float(value) for value in cv2.fitLine(points, cv2.DIST_L2, 0, 0.01, 0.01).ravel()
+    """细直斜线（滑弦/连音斜标）不是休止：判据在 `shapes.is_diagonal_stroke`（R-19）。"""
+    return is_diagonal_stroke(
+        glyph,
+        deg,
+        angle_deg=_REST_SLASH_ANGLE_DEG,
+        max_residual_deg=_REST_SLASH_STRAIGHT_DEG,
+        min_length_deg=_REST_SLASH_MIN_LEN_DEG,
     )
-    angle = float(np.degrees(np.arctan2(abs(vy), abs(vx))))
-    if not (_REST_SLASH_ANGLE_DEG[0] <= angle <= _REST_SLASH_ANGLE_DEG[1]):
-        return False
-    distance = np.abs((glyph.xs - x0) * (-vy) + (glyph.ys - y0) * vx)
-    length = float(np.hypot(glyph.x1 - glyph.x0, glyph.bottom - glyph.top))
-    return (float(distance.max()) <= _REST_SLASH_STRAIGHT_DEG * deg
-            and length >= _REST_SLASH_MIN_LEN_DEG * deg)
 
 
 def _has_stem_column(glyph: _Glyph, deg: float) -> bool:
-    """块里有没有"符干"：连续 ≥3 列的墨迹行程都够长、且行区间几乎重合（竖直长笔画）。"""
-    if glyph.height <= 0:
-        return False
-    gap = _REST_MERGE_GAP_DEG * deg
-    min_run = _REST_STEM_COLUMN_FILL * glyph.height
-    columns: list[tuple[float, float, float]] = []
-    for column in np.unique(glyph.xs):
-        rows = np.sort(glyph.ys[glyph.xs == column])
-        start = previous = float(rows[0])
-        longest_start, longest_end = start, previous
-        longest = 0.0
-        for row in rows[1:]:
-            row = float(row)
-            if row - previous - 1.0 <= gap:
-                previous = row
-            else:
-                if previous - start + 1.0 > longest:
-                    longest = previous - start + 1.0
-                    longest_start, longest_end = start, previous
-                start = previous = row
-        if previous - start + 1.0 > longest:
-            longest = previous - start + 1.0
-            longest_start, longest_end = start, previous
-        if longest >= min_run:
-            columns.append((float(column), longest_start, longest_end))
-    streak = 1
-    for index in range(1, len(columns)):
-        previous = columns[index - 1]
-        current = columns[index]
-        if current[0] - previous[0] > 1.0:
-            streak = 1
-            continue
-        aligned = (
-            abs(current[1] - previous[1]) <= _REST_STEM_ALIGN_PX
-            and abs(current[2] - previous[2]) <= _REST_STEM_ALIGN_PX
-        )
-        streak = streak + 1 if aligned else 1
-        if streak >= _REST_STEM_MIN_COLUMNS:
-            return True
-    return False
+    """块里有没有"符干"：算法在 `shapes.has_vertical_stem`（竖直长笔画）。"""
+    return has_vertical_stem(
+        glyph,
+        deg,
+        min_columns=_REST_STEM_MIN_COLUMNS,
+        column_fill=_REST_STEM_COLUMN_FILL,
+        align_px=_REST_STEM_ALIGN_PX,
+        merge_gap_deg=_REST_MERGE_GAP_DEG,
+    )
 
 
 def _classify(
     glyph: _Glyph, lines: list[float], deg: float
 ) -> tuple[RestKind | None, int | None]:
     """字形分类：`None` = 不像休止（直接丢），`"unknown"` = 像休止但认不准（上层 abstain）。"""
-    width, height = glyph.width, glyph.height
-    if glyph.area < _REST_MIN_AREA_DEG2 * deg * deg:
+    geometry = frame(glyph)
+    width, height = geometry.width, geometry.height
+    if geometry.area < _REST_MIN_AREA_DEG2 * deg * deg:
         return None, None
     if _is_slash_stroke(glyph, deg):
         # 斜标（滑弦/连音）bbox 可以像钩形休止，但主体是直斜线：不是休止字形。
         return None, None
-    fill = glyph.area / (width * height)
-    aspect = width / height
     # 矩形休止先判：半/全休止只有 0.5 格高，低于一般休止字形的 1.0 格下限。
     if (
         _REST_RECT_W_DEG[0] * deg <= width <= _REST_RECT_W_DEG[1] * deg
         and _REST_RECT_H_DEG[0] * deg <= height <= _REST_RECT_H_DEG[1] * deg
-        and fill >= _REST_RECT_FILL_MIN
-        and aspect >= _REST_RECT_ASPECT_MIN
+        and geometry.fill >= _REST_RECT_FILL_MIN
+        and geometry.aspect >= _REST_RECT_ASPECT_MIN
     ):
         # 半休止坐中线（第 3 线）、全休止挂第 4 线；矩形但没贴到该贴的线 = 梁片/碎块，丢掉。
         middle = len(lines) // 2

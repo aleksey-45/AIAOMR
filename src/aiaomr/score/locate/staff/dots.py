@@ -27,6 +27,7 @@ from ....kernel.contracts import System
 from ..preprocess import adaptive_cut
 from .heads import NoteHead
 from .raster import band, line_rows
+from .shapes import GlyphBox, frame
 from .stem_detect import STEM_BAND_PAD_DEG, STEM_TAB_PAD_DEG
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
@@ -188,28 +189,27 @@ def _candidate_dots(
     count, _labels, stats, centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
     dots: list[dict] = []
     for index in range(1, count):
-        left, top, blob_width, blob_height, area = (
-            int(stats[index][0]), int(stats[index][1]),
-            int(stats[index][2]), int(stats[index][3]),
-            int(stats[index][4]),
-        )
-        if not (min_area <= area <= max_area):
+        blob = frame(GlyphBox(
+            x0=float(stats[index][0]), y0=float(stats[index][1]),
+            width=float(stats[index][2]), height=float(stats[index][3]),
+            area=int(stats[index][4]),
+        ))
+        if not (min_area <= blob.area <= max_area):
             continue
-        if blob_width > max_side or blob_height > max_side:
+        if blob.width > max_side or blob.height > max_side:
             continue
-        if min(blob_width, blob_height) < min_side:
+        if min(blob.width, blob.height) < min_side:
             continue
-        aspect = blob_width / blob_height if blob_height else 0.0
-        if not (_DOT_ASPECT[0] <= aspect <= _DOT_ASPECT[1]):
+        if not (_DOT_ASPECT[0] <= blob.aspect <= _DOT_ASPECT[1]):
             continue
-        if area / (blob_width * blob_height) < _DOT_FILL_MIN:
+        if blob.fill < _DOT_FILL_MIN:
             continue
         dots.append({
             "x": float(centroids[index][0]) + x0,
             "y": float(centroids[index][1]) + y0,
             "bbox": (
-                float(left + x0), float(top + y0),
-                float(left + x0 + blob_width), float(top + y0 + blob_height),
+                blob.x0 + x0, blob.y0 + y0,
+                blob.x0 + blob.width + x0, blob.y0 + blob.height + y0,
             ),
         })
     return dots, dark, rows
