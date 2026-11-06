@@ -496,8 +496,9 @@ CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m ai
 ### 2.11 `staff` —— 五线谱音高与节奏证据（L3，本版只做"按线定音高"与"小节内节奏"）
 
 **职责**：把五线谱上的音符头变成"这个小节有哪些发声音高"的候选；把符头/符干/横梁/符尾/附点/休止字形变成"这个小节逐拍是什么时值"的候选。它**不是**主读路径：
-P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高与几何节奏都只作为独立对账证据，
-不写 IR、不改报警、不改变任何现有阶段的行为（SP-07、SP-12）。
+P1 的音高仍由 TAB（调弦 + 品数）算（F-01）。几何音高已接为 verify 的 A2 独立对账证据
+（`judgements.staffPitch`，只读：不写 IR、不发报警、不阻断）；几何节奏更早已接线为逐拍时值来源
+（RD-14/AD-09）。接线范围见 SP-07、SP-12。
 
 **输入**：页面灰度图 + `System`（含 `staffLines` 与 `MeasureBox`）+ 生效调号 + `clefTranspose`（音高用）；
 同一张灰度图 + `System` + 生效拍号列表（节奏只用来否决拍和，SP-11）。
@@ -512,12 +513,12 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01），本版的几何音高
 | SP-04 | 调号取 `keySignatures` 事件列表中该小节生效的值（§3.1 不变量）；`CMajor`/`CMinor` 无升降；未知调名 → 该小节所有音 abstain 并记原因 |
 | SP-05 | 临时记号按 R-13 的字形识别结果应用：`sharp` → 该音取**自然音名 +1 半音**（覆盖调号）、`flat` → −1、`natural` → 0（抵消调号）；识别成功时 `evidence` 记 `accidental_sharp` / `accidental_flat` / `accidental_natural`（同小节延续的音加 `_carried` 后缀）。`unknown` 或"窗口里有字形但没识别出来" → 该音 abstain（`evidence=accidental_unrecognized`），**禁止**按调号硬算。临时记号在**本小节内**对其后同音名、同八度的音继续生效，换小节清空；跨小节与双声部不在本版范围。窗口：符头外接框左边缘向左 0.0–1.3 格、y±0.75 格；谱线整行按横线跳过 |
 | SP-06 | 音符头几何（R-12）只交候选；音高换算在 `score/staff/pitch.py`，小节归属在 `score/staff/read.py`。`locate/` 里**禁止**出现音高/时值/谱号语义；临时记号的类别（R-13）是字形类别，不是音高 |
-| SP-07 | 本版不写 IR、不发报警、不改 CLI 阶段；接 A2 对账（几何音高 vs TAB 音高）另行立项，验收数字见 `docs/staff-pitch.md` |
+| SP-07 | 音高已接线为 verify 的 A2 独立对账证据：只对 A2 报警小节的系统跑几何音高，比较"五线谱发声音高集合"与"调弦+品数反推集合"，结果写 `judgements.staffPitch`（`{checked, agree, disagree, details[]}`）；**不写 IR、不发报警、不阻断**（几何 CV 异常只记 `error`）。验收数字仍只有单页（见 `docs/staff-pitch.md`），多页样本扩验前不得用它采纳/消警 |
 | SP-08 | abstain **必须**带原因；漏检的符头不补、不猜。真图样本放 `tests/fixtures/staff/`（NIGHT DANCER 第 1 页系统 1-5：5 系统 / 15 盒 / 51 音，真值来自 `corpus/truth/NIGHT DANCER.gp5`），测试离线回放 |
 | SP-09 | 时值**只许**由几何符号判：符头实心/空心、符干有无、入射横梁层数、符尾钩数、附点个数、休止字形类别。**禁止**用横向间距/拍格反推时值或 onset，**禁止**用模型读数或真值反推 |
 | SP-10 | 每根符干的横梁条数 = **入射横梁段条数**，不是"两根符干之间的行数"；有梁入射的符干不数符尾；横梁与符尾同时非零判 `beam_flag_conflict`。**横梁层数与符尾钩数是同一个"短音符层级信号"，时值映射按两者相加**（主流实现 oemer 在 rhythm 步也把 beams/flags 合并计数）。**共享符干**：每个头取同一 `stem_index` 的横梁/符尾证据；多头符干的符尾窗口必须裁剪到"自由端 → 最近的自带头"之间再数钩（长窗口跨过和弦中间的头会把头团误当符尾） |
 | SP-11 | 判不准就 abstain，必须带原因（`head_fill_unknown` / `stem_missing` / `beam_flag_conflict` / `levels_gt_3` / `flag_unknown` / `rest_unknown` / `multi_rest` / `no_symbols`）；附点检测不产生"不确定"状态（墨点要么配上唯一锚点、要么丢掉），因此没有 `dot_unknown`；**`status` 只表示符号判定**（ok/partial/unknown），**小节和的判定单独用 `sumMatches` + `sumReason`**（complete / underfilled / overfilled / multi_rest / no_symbols / no_time_signature / symbols_unknown）。`sumMatches=false` 只记录、不判错、**不调整时值、不补休止**：弱起、与弱起互补的末小节、跨系统切分的小节、漏读/排版错在图形上可能同形，本层不猜是哪一种 |
-| SP-12 | 本版输出 `list[MeasureNoteSet]` 与 `list[MeasureRhythm]`，都是本地 frozen dataclass，不进 `kernel/`；不写 IR、不发报警、不改 CLI/事件（与 SP-07 同口径），只被测试与审核工具消费 |
+| SP-12 | 本版输出 `list[MeasureNoteSet]` 与 `list[MeasureRhythm]`，都是本地 frozen dataclass，不进 `kernel/`；不写 IR、不发报警、不改 CLI/事件，只被测试与审核工具消费（节奏作为逐拍时值来源经 RD-14/AD-09 在 `score/` 内消费；音高对账接线口径见 SP-07） |
 | SP-13 | 验收：NIGHT DANCER p1 系统 1-5、15 盒（13 单小节 + 2 多小节休止）、73 拍（51 音符拍 + 22 休止拍）；门见计划 Task 6/8；真值必须 `tools/dump.mjs` 现导并校验每小节 tick 和 == 拍号；fixtures 冻结样本，测试离线回放 |
 
 ---
