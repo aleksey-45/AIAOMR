@@ -264,8 +264,9 @@
 | 干净页短路（route 0 调用） | class==3；1.6 MP ≤ 像素 ≤ 200 MP；\\|skew\\| ≤ 1.0°；彩色比例 ≤ 0.003；噪声 ≤ 0.05；staff/tab 线组置信度 ≥ 0.5 | `score/ai_router.py::CLEAN_MP_MIN`/`CLEAN_MP_MAX`/`CLEAN_SKEW_MAX_DEG`/`CLEAN_COLOR_MAX`/`CLEAN_NOISE_MAX`/`CLEAN_LINE_CONFIDENCE_MIN`（AI-03） | T5 实测（干净页 color≤0.0016、线组≥0.95；退化页 color_bars 0.0205、player_ui 0.0044、scan_noise 0.18、tilt/low_res 线组 0） |
 | 路由闭集 | `OperationRegistry` 11 个 opId：`normalize.*`/`locate.*`/`read.*`/`reject.*`（见 `default_ops`） | `score/route.py::OperationRegistry`（AI-07） | T1 登记 |
 | 路由请求重试/缓存 | 重试 ≤1（共 2 次）；缓存键 = 输入 SHA + `route-2`；`images=()`；输出上限 600 tokens | `measure/route.py::_MAX_ATTEMPTS`/`_ROUTE_MAX_TOKENS`（RD-16） | 规格 §2.12 |
-| 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious}`；重试 ≤1；缓存 `correction-1`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`_FIELDS`（RD-16） | 规格 §2.12 |
-| correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |
+| 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious,mute}`（mute 为 correction-2）；重试 ≤1；缓存 `correction-2`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`_FIELDS`（RD-16） | 规格 §2.12 |
+| correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对（证据按 onset+原始读）、`rest=True ⇒ notes 为空`、mute 需配对块 mute/X 证据、string/fret 范围；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |
+| correction 与机器值覆盖顺序 | `string/fret/mute` 在 `apply_machine_values` 之前生效；机器值存在时以机器值为准，correction 只在机器弃权块真正进入 IR（TAB 定音） | `cli/stage_verify.py` 顺序 + `score/tab/read.py::apply_machine_values`（F-01/RD-14） | I2 实测 |
 
 <a id="prelocate"></a>
 
@@ -293,6 +294,7 @@
 | confidence 公式 | `clamp01(0.50*audit + 0.30*(1 − 可疑/小节数) + 0.20*(1 − min(报警数,20)/20))`，四位小数；未交付 = 0；不设阻断阈值 | `cli/delivery.py::_DELIVERY_*`（spec §7/§10.7） | T8 实测：ND 0.55、Клетка 0.72、六兆年 0.5426（审计不可用口径）/0.2926（真 alphaTab、bar=1）、老人与海 0.67 |
 | 审计因子 | 通过 = 1.0；不可用 = 0.5（中性）；未通过 = 0.0 | `cli/delivery.py::audit_factor` | T8 |
 | 交付口径 | `status=ok` 且 `.gp5` 存在 → delivered=true（审计失败只加 `E_AUDIT` warning、降置信度）；`--strict` 审计失败与阻断/中断 → delivered=false | `cli/run.py`/`cli/control.py`/`cli/stage_output.py`（spec §7 交付策略） | T8 |
+| 复检阈值 | `delivery.review_threshold` 默认 0.50（`configs/default.toml`，0–1）；`needsReview = 未交付 或 confidence < 阈值`，只作建议、不阻断/不改退出码；兜底常量 `_DEFAULT_REVIEW_THRESHOLD=0.50` | `cli/delivery.py::_DEFAULT_REVIEW_THRESHOLD`（spec §5.1/§7/§10.7） | I4 实测（六兆年真审计 0.2926 → needsReview=true） |
 
 <a id="misc"></a>
 

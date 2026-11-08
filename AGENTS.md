@@ -62,12 +62,15 @@
 
 ### AI 权限边界（2026-11-08 起，配套 spec §2.12）
 
-- AI 只允许两类输出：`route`（闭集 opId + 参数 + 置信度 + 理由）与 `correction`（`{measure, beat, field, value, reason}`，字段闭集）；**禁止**输出音符表、拍序列、坐标、整段读数。两类 prompt/schema 与读谱 prompt 物理隔离、版本独立（`route-2`、`correction-1`），登记 `measure/prompt_registry.py`。
+- AI 只允许两类输出：`route`（闭集 opId + 参数 + 置信度 + 理由）与 `correction`（`{measure, beat, field, value, reason}`，字段闭集）；**禁止**输出音符表、拍序列、坐标、整段读数。两类 prompt/schema 与读谱 prompt 物理隔离、版本独立（`route-2`、`correction-2`），登记 `measure/prompt_registry.py`。
 - 不把整页图发给 AI，也不为看清一个数字单发小图（缩略图例外未批准）。路由只吃零成本画像特征，纠错只吃机器事实、`images=()`。
 - 失败即默认：无 key/超时/schema 非法/低置信 → 回落默认管线 + warning，不阻断（预算超限除外）。
 - correction 必须过机器不变量才采纳；route 的 opId 必须在 `OperationRegistry` 闭集内。
 - 坏输入（class 1/5/6）：有限机械尝试 → 整首模型读兜底（标低置信 + warning、计预算、仍受裁片/审计约束）；仅预算耗尽或无 key 才拒收。
 - 交付：能写出、自检可解析就交付成品；报警/可疑小节/审计告警只记录、不扣成品；`--strict` 才阻断。不交付仅图片不可用、预算耗尽、写文件失败。
+- correction 的 `string/fret/mute` 在机器值覆盖（`apply_machine_values`）之前生效，**机器值存在时以机器值为准**；AI 只在机器弃权块处真正补齐。`correction` 字段闭集含 `mute`（correction-2）。
+- pre-locate 机械操作（`normalize.deskew`/`normalize.lowres`）由 `PreProfile` 条件触发，**不进入**读管线闭集、不交给 route AI 选择；干净页必须 no-op（四曲 16 artifact sha 不变）；`--until preprocess`。
+- `delivery.review_threshold` 只产出 `needsReview` 建议位，**不阻断交付、不改退出码**。
 
 ## 开发环境
 

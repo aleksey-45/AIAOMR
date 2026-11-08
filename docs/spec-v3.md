@@ -65,7 +65,7 @@
 AIAOMR/
 ├── pyproject.toml
 ├── src/aiaomr/
-│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排（run.py + stage_*.py + route.py + bridges/context/budget/control/helpers/reporter/reread/crops/geometry_cache）
+│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排（run.py + stage_*.py + route.py + preprocess.py + bridges/context/budget/control/helpers/reporter/reread/crops/geometry_cache）
 │   ├── events/                # 事件对象 / NDJSON 输出 / human 渲染（model / emitter / render）
 │   │
 │   ├── kernel/                # 共享内核：纯数据 + 错误码 + 配置（无 IO、无逻辑）
@@ -99,6 +99,7 @@ AIAOMR/
 │   │
 │   ├── score/                 # 【L3 读谱框架层】页 → 系统 → 小节 → IR
 │   │   ├── route.py           # 程序路由：操作注册表/零成本页面画像/三态选择（T1，行为等价）
+│   │   ├── preprofile.py      # pre-locate 画像与 deskew/lowres 机械操作（I3，§2.13）
 │   │   ├── ai_router.py       # AI 路由决策：干净短路、失败回落默认（T5，§2.12）
 │   │   ├── finalize_notes.py  # 音符最终化：去重/隔离/全曲 tie 链/双向校验（T2，只跑一次）
 │   │   ├── geometry_measures.py     # 几何逐小节读数（R-22/RD-14）与可疑清单
@@ -435,7 +436,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | F-02 | **禁止**任何"差额补齐"式写入：不允许程序自己生成 beat 或休止 |
 | F-03 | 每条报警**必须**记录 `{rule, measure, claimed, expected, evidence}` |
 | F-04 | 报警**不得**阻止导出（与旧项目 `REFUSING TO BUILD` 的关键差异） |
-| F-05 | **整合纠错（AI 决策层）**：候选 = TAB suspects ∪ A8b ∪ A1/A4b ∪ unreadable；AI 只返回 `corrections[]`（六字段闭集，§2.12），采纳前**必须**通过机器不变量（tick 和、TAB 块数+同弦、tie 配对、rest↔notes 互斥、tie 证据与相邻源、string/fret 范围），不通过整组拒绝并保留原读数；结果写 `judgements.correction = {candidates, adopted, rejected, calls, cached, accepted[], skipped[], error}`；失败只记 warning，**不阻断交付**。拒绝原因码：`invalid_beat`/`unknown_measure`/`chord_ambiguous`/`invalid_target`/`tick_sum_mismatch`/`no_tab_evidence`/`pair_mismatch`/`rest_with_notes`/`rest_without_notes`/`tie_no_evidence`/`tie_no_adjacent_source`/`tie_clear_unsupported`/`string_out_of_range`/`fret_out_of_range` |
+| F-05 | **整合纠错（AI 决策层）**：候选 = TAB suspects ∪ A8b ∪ A1/A4b ∪ unreadable；AI 只返回 `corrections[]`（七字段闭集，§2.12），采纳前**必须**通过机器不变量（tick 和、TAB 块数+同弦、tie 配对与证据、rest↔notes 互斥、mute 证据、string/fret 范围），不通过整组拒绝并保留原读数；结果写 `judgements.correction = {candidates, adopted, rejected, calls, cached, accepted[], skipped[], error}`；失败只记 warning，**不阻断交付**。`string/fret/mute` 在 `apply_machine_values` 之前生效，**机器值存在时以机器值为准**（TAB 定音），correction 只对机器弃权块真正进入 IR。拒绝原因码：`invalid_beat`/`unknown_measure`/`chord_ambiguous`/`invalid_target`/`tick_sum_mismatch`/`no_tab_evidence`/`pair_mismatch`/`rest_with_notes`/`rest_without_notes`/`tie_no_evidence`/`tie_no_adjacent_source`/`tie_clear_unsupported`/`string_out_of_range`/`fret_out_of_range`/`mute_no_evidence`/`mute_clear_unsupported` |
 | F-06 | **诊断顺序**：`check_all` 验算 → AD-09 机器节奏兜底 → 整合纠错 → staff pitch 证据 → 写 `judgements`/`verify.done` → `apply_machine_values` 机器值覆盖 → `finalize_notes`（全曲只一次）→ 装配。顺序变化需成对更新本规范与 `tests/score/verify` |
 
 ### 2.6 `adjudicate` —— 终裁（L3）
@@ -491,7 +492,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 
 CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m aiaomr`），阶段用 `--until` 控制，
 不提供 `ingest`/`locate`/`eval` 等逐阶段子命令（阶段编排仍在 `cli/stage_*.py` 里，供内部与测试直接调用）。
-阶段顺序：input → locate → **route（AI 决策层，§2.12；干净页短路）** → skeleton → read → verify → assemble → write → audit。
+阶段顺序：input → **preprocess（pre-locate 画像/deskew/lowres，§2.13）** → locate → **route（AI 决策层，§2.12；干净页短路）** → skeleton → read → verify → assemble → write → audit。
 `eval` 是库（`aiaomr.eval.score`），语料门实现后再决定是否加子命令。
 
 | 全局参数 | 作用 |
@@ -541,8 +542,8 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01）。几何音高已接为
 
 | ID | 规则 |
 |---|---|
-| AI-01 | AI 调用只允许两类输出：`route`（闭集操作 ID + 参数 + 置信度 + 理由，schema 见 `measure/route.py`）与 `correction`（`{measure, beat, field, value, reason}`，`field ∈ {duration, dots, rest, string, fret, tieFromPrevious}`，schema 见 `measure/correction.py`）。**禁止**输出音符表、拍序列、坐标、整段读数 |
-| AI-02 | 两类 prompt 与"读谱"prompt（`system.md` 等）**物理隔离**、版本独立（`route-2`、`correction-1`），登记在 `measure/prompt_registry.py`；`route.md`/`correction.md` 里不得混入读谱任务 |
+| AI-01 | AI 调用只允许两类输出：`route`（闭集操作 ID + 参数 + 置信度 + 理由，schema 见 `measure/route.py`）与 `correction`（`{measure, beat, field, value, reason}`，`field ∈ {duration, dots, rest, string, fret, tieFromPrevious, mute}`，schema 见 `measure/correction.py`）。**禁止**输出音符表、拍序列、坐标、整段读数 |
+| AI-02 | 两类 prompt 与"读谱"prompt（`system.md` 等）**物理隔离**、版本独立（`route-2`、`correction-2`），登记在 `measure/prompt_registry.py`；`route.md`/`correction.md` 里不得混入读谱任务 |
 | AI-03 | 路由输入只给**零成本页面画像特征**（`PageProfile`：分辨率/倾斜/彩色比例/噪点/模糊/线组置信度）与全局约束；干净页（阈值见 `docs/detectors.md`「路由与 AI 决策层判据」）**短路 0 调用**。**不把整页图发给模型；缩略图例外未批准** |
 | AI-04 | 纠错输入只给机器事实（逐拍几何节奏、TAB 块候选/分数/abstain、tie、A1/A4b claim/expected、全局约束），**禁止**携带第一次读数（盲读独立性）；`images=()`，不读图 |
 | AI-05 | **失败即默认**：无 key、超时、schema 非法、低置信 → 回落保守默认管线并记 warning，不阻断（预算超限除外）。结果是"更笨但可复现的机械管线"，不是"没有结果" |
@@ -550,6 +551,20 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01）。几何音高已接为
 | AI-07 | **采纳必须有机器依据**：correction 必须通过 F-05 的机器不变量；route 的 opId 必须是 `OperationRegistry` 闭集成员，非法 opId 一律回落默认路由 |
 | AI-08 | **文本字段例外**：曲名/艺术家允许 AI 读（非空间读谱）或文件名兜底；除此之外 AI 不产出任何读谱结果 |
 | AI-09 | **交付**：AI 决策与纠错只影响"怎么走/改哪个符号"，不阻断成品交付（§7 交付策略）；事件 `route.skipped`/`route.proposed`/`route.decided`/`reread.*` 记录全部决策供审计 |
+
+---
+
+### 2.13 pre-locate 预处理与机械操作（deskew / lowres，2026-11-08）
+
+**职责**：在 `locate` 之前用**零成本画像**判断"这张图是否先要摆正/放大"，只做两个机械变换；脏输入不阻断，干净页必须 no-op。它**不是**读谱、不调模型、不新增识别能力。
+
+| ID | 规则 |
+|---|---|
+| PP-01 | `PreProfile` 在长边 ≤1600 的缩略图上量（分辨率/倾斜/彩色比例/噪点/模糊，约 0.36s/页），不依赖 `PageSet`；blur/noise 为缩略图口径，事件里注明 |
+| PP-02 | `normalize.deskew`：`\|skew\| > 1.0°` 才旋转（`rotate(−skew, BICUBIC, expand=True, 白底)`）；角度用"连通域碎片 fitLine 中位 + line_runs 质量精化（±0.12°/0.01°）"估计，确定性可复现；干净页估计严格 0 → 不触发 |
+| PP-03 | `normalize.lowres`：整页级图（高度 ≥800px）且 `MP < 1.6` 时 LANCZOS 上采样到 1.6MP；**上采样不能恢复 20% 下采样糊掉的谱线**（实测可定位下限 ≥3.1MP、≤2.2MP 不可），仅作为接口与尽力补救 |
+| PP-04 | 预处理在 `input` 之后、`locate` 之前（`cli/preprocess.py::stage_preprocess`，`--until` 阶段名 `preprocess`）；只对触发页写 `<out>/preprocess/pageNN_preprocessed.png` 并改 `ctx.pages` 路径，`pageset` 坐标天然是处理后图像；`preprocess.json` 记版本/源 sha/逐页 op/角度/尺寸，`--resume` 跳过 |
+| PP-05 | 失败只发 `preprocess.failed`（warn）、保留原图继续，不阻断；干净页**不发事件、不改像素、不产生新文件**（四曲 16 artifact sha 必须全等）。两个 opId 登记在 `OperationRegistry.preprocess_ops()`，**不属于**读管线闭集（AI 路由不能选它们） |
 
 ---
 
@@ -760,7 +775,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 调号窄问题 | L2 | `measure/prompts/keysig.md`（CV abstain 时的兜底） |
 | 节奏复审（实验） | L2 | `measure/prompts/rhythm_review.md` |
 | 路由（AI 决策层） | L2 | `measure/prompts/route.md`（route-2：特征版输入、闭集 opId、置信度/理由；与读谱 prompt 物理隔离，§2.12） |
-| 整合/纠错（AI 决策层） | L2 | `measure/prompts/correction.md`（correction-1：只给机器事实、受限 `corrections[]`、不送图，§2.12） |
+| 整合/纠错（AI 决策层） | L2 | `measure/prompts/correction.md`（correction-2：只给机器事实、受限 `corrections[]`（含 `mute`）、不送图，§2.12） |
 | 复读（旧逐小节读图，已停用） | L3 | `score/prompts/reread.md`（P2 预留；`cli/reread.py` 旧盲读函数保留未接线，复读职责由整合/纠错替代） |
 | 终裁 | L3 | `score/prompts/adjudicate.md`（P2 预留，未实现） |
 | 厂商差异 | L1 | `providers/<name>/prompts/*.md`（**只写差异**，按同名文件覆盖对应段落） |
@@ -851,6 +866,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | `skeleton.default_tempo` | 120 | 速度读不出时的默认值 |
 | `skeleton.default_key` | `CMajor` | 调号读不出时的默认值（不影响音高，只影响 A2 与显示） |
 | `skeleton.title_from_filename` | true | 曲名读不出时用文件名 stem |
+| `delivery.review_threshold` | 0.50 | 交付摘要的"建议复检"阈值（0–1）；`delivery.needsReview = confidence < 该值 或未交付`，只作建议、**不阻断交付/不改退出码**（§7 交付策略） |
 
 ### 5.2 固定常量（写死在代码里，不是参数）
 
@@ -871,6 +887,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 休止 | 检测带/尺寸/合并/类别/斜标排除 | [detectors.md#rests](detectors.md#rests) |
 | 骨架机器读取 | 谱号/调号/拍号/多小节休止/印刷号/休止计数数字的 CV 判据 | [detectors.md](detectors.md)（「骨架机器读取」节） |
 | 路由与 AI 决策层 | 干净短路阈值、重试/缓存/版本、correction 机器不变量 | [detectors.md](detectors.md)（「路由与 AI 决策层判据」节） |
+| pre-locate 预处理 | 缩略图口径、倾斜估计/精化、deskew/lowres 触发与边界 | [detectors.md](detectors.md)（「pre-locate 画像与机械操作」节） |
 | 连音 | 同音高/间距/基线/弧采样 | [detectors.md#ties](detectors.md#ties) |
 | TAB 字形 | 数字块扫描/模板覆盖/字形库/kNN | [detectors.md#tab](detectors.md#tab) |
 | 滑弦与其他 | 滑线斜率/带、TAB facts 坐标换算 | [detectors.md#techniques](detectors.md#techniques) |
@@ -924,6 +941,7 @@ score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 
 12. 禁止 AI 输出音符表、拍序列、坐标或整段读数；AI 只允许 `route` / `correction` 两类 schema（§2.12）。
 13. 禁止把整页图或"为看清一个数字"的小图发给 AI；缩略图例外未批准（§2.12）。
 14. 禁止在 `route.md` / `correction.md` 里混入读谱任务、上一次读数或任何图片。
+15. 禁止把 `normalize.deskew` / `normalize.lowres` 混入读管线闭集或交给 route AI 选择；它们只由 `PreProfile` 条件触发，干净页必须 no-op（§2.13）。
 
 ---
 
@@ -946,7 +964,7 @@ score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 
 
 **唯一硬停止条件**：输入不可用、成本超限、写出校验失败。其余一律"记录 + 继续"。
 
-**交付策略（2026-11-08 用户定）**：默认交付成品——只要 `locate` 成功、`.gp5` 写出且自检可解析就交付；报警、可疑小节、审计告警只记录、**不扣成品**；`--strict` 才按 §4.4 阻断。**不交付**仅三种：图片根本不可用、预算耗尽、写文件失败。`run.finished.data.delivery = {delivered, confidence, warnings[], suspicious}`，`confidence` 由审计结果 + 可疑小节比例 + 报警计数汇总；先报实测值再定"建议复检"阈值，阈值不作为阻断条件。
+**交付策略（2026-11-08 用户定）**：默认交付成品——只要 `locate` 成功、`.gp5` 写出且自检可解析就交付；报警、可疑小节、审计告警只记录、**不扣成品**；`--strict` 才按 §4.4 阻断。**不交付**仅三种：图片根本不可用、预算耗尽、写文件失败。`run.finished.data.delivery = {delivered, confidence, warnings[], suspicious, reviewThreshold, needsReview}`，`confidence` 由审计结果 + 可疑小节比例 + 报警计数汇总；`reviewThreshold` 来自 `configs/default.toml::delivery.review_threshold`（默认 0.50），`needsReview = confidence < reviewThreshold 或未交付`，只作"建议复检"**不阻断交付、不改退出码**。
 
 ### 7.1 阻断之后会发生什么
 
@@ -1166,7 +1184,7 @@ out/<song>/
 | event | 何时 | `data` 关键字段 |
 |---|---|---|
 | `run.started` | 启动 | `input`、`class`、`song`、`outDir`、`provider`、`configSha` |
-| `run.finished` | 任何结束（含阻断） | `status`（ok/failed/aborted）、`exitCode`、`gp5`、`seconds`、`cny`、`artifacts[]`、`delivery{delivered,confidence,warnings[],suspicious}`；失败时另有 `block{stage,error,reason,location,suggestions[]}`、`spentCny`、`spentCnyPer8`、`resumable`（见 §7.1.1） |
+| `run.finished` | 任何结束（含阻断） | `status`（ok/failed/aborted）、`exitCode`、`gp5`、`seconds`、`cny`、`artifacts[]`、`delivery{delivered,confidence,warnings[],suspicious,reviewThreshold,needsReview}`；失败时另有 `block{stage,error,reason,location,suggestions[]}`、`spentCny`、`spentCnyPer8`、`resumable`（见 §7.1.1） |
 | `run.aborted` | 收到 SIGINT/SIGTERM | `signal`、`stage`、`partialArtifacts[]` |
 
 **ingest 级**
@@ -1175,6 +1193,14 @@ out/<song>/
 |---|---|---|
 | `input.registered` | 每个输入文件 | `file`、`sha256`、`width`、`height`、`mp` |
 | `input.rejected` | 不可用 | `file`、`error`、`reason` |
+
+**preprocess 级（pre-locate，§2.13）**
+
+| event | 何时 | `data` |
+|---|---|---|
+| `preprocess.applied` | 每页触发机械操作 | `page`、`op`（normalize.deskew/normalize.lowres）、`angleDeg`、`width`/`height`、`sourceMp`/`targetMp` |
+| `preprocess.done` | 阶段结束 | `pages`、`applied`、`skipped`、`preprocessVersion`、`durationMs` |
+| `preprocess.failed` | 预处理失败（level=warn） | `page`、`error`、`message`（保留原图继续） |
 
 **locate 级**
 
@@ -1295,7 +1321,7 @@ build       ▸ ✗ E_BUILD_VALIDATE  m57 ticks 4020 ≠ 3840
 | 3 | 成本超限（`E_BUDGET_EXCEEDED`） |
 | 130 | 被 SIGINT 中断 |
 
-`run.finished.data.delivery`（§7）给出 `{delivered, confidence, warnings[], suspicious}`；`--strict` 且审计失败时 `delivered=false`、退出码 2。中断时**必须**先打印 `run.finished`（`status=aborted`）或 `run.aborted`，已写出的产物保留（GUI 可提示"部分完成"）。
+`run.finished.data.delivery`（§7）给出 `{delivered, confidence, warnings[], suspicious, reviewThreshold, needsReview}`；`needsReview` 只作建议、不改退出码；`--strict` 且审计失败时 `delivered=false`、退出码 2。中断时**必须**先打印 `run.finished`（`status=aborted`）或 `run.aborted`，已写出的产物保留（GUI 可提示"部分完成"）。
 
 **所有非零退出码的共同约定**（细节见 §7.1）：
 
