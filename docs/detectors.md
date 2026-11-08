@@ -322,6 +322,7 @@
 | 骨架头部 / 调号窄图输出上限 | 1500 / 600 tokens（固定常量，不按小节数估） | `measure/global_facts.py::_SKELETON_MAX_TOKENS` / `_KEYSIG_MAX_TOKENS` | 历史标定（来源待补） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` | 历史标定（来源待补） |
 | 记账精度 | 0.0001 | `kernel/config.py::_MONEY_QUANT` | 历史标定（来源待补） |
+| 成本账本精度（E） | 四位小数字符串；`cnyPer8 = cny×8/IR 小节数`；`_CNY_QUANT`=0.0001、`_ZERO_CNY`=0.0000；谷价/峰价双账本 | `cli/budget.py::_CNY_QUANT`/`_ZERO_CNY`/`money_text`/`per8_text`（spec §8.2） | 推导 |
 | 模型名 / 重试次数 | `deepseek-flash` / 2 / 5 | `providers/deepseek_flash/caps.py` | 历史标定（来源待补） |
 | 谱线厚度上限 | 25 px | **待接线**：原 `locate.max_line_thickness_px` 键已删除；当前代码仍用 `2.5×P25` 动态代理，修复方案见 `docs/threshold-audit.md` X2 | 标定 |
 | `_BAR_COVERAGE`（代码内常量，判据说明待补） | 0.75 | `bars.py::_BAR_COVERAGE` | 历史标定（来源待补） |

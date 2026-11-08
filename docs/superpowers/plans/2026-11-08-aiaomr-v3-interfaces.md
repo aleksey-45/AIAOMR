@@ -127,5 +127,6 @@
 | B mute 证据接通 | `731098a` | `cli/reread.py::_blocks_with_mute_evidence` 按块序合入 `machine_labels_by_measure` 的 mute/X 标签；四曲离线 16 artifact sha 全等 |
 | C mute 离线端到端 | `4ff6d2f` | `i2_mute_evidence`/`i2_mute_no_evidence` fixture 入库；六兆年 m12 `adopted=1`、A4b 23→22、零计费；全量 1339 passed |
 | D 真实 key 四曲 | （验证，无代码提交） | 四曲 exit 0、`delivered=true`；route 0 调用；骨架 1 调用/曲；六兆年 read 4、correction candidates=3/calls=1/adopted=0（真实模型返回空 corrections）；指标 ND 352/352、Клетка 480/480、六兆年 813/816 + bars 161/162 + audit bar=1、老人与海 111/111；delivery 0.80/0.97/0.2926（needsReview）/0.92；真实成本按 usage 复算 **¥0.0184**；`calls/`/日志无 key 泄漏；A2×7、A5×1 为非阻断新报警 |
+| E 成本账本 | `e8b5739` | `CostGuard` 双账本（谷价/峰价）、`run.finished`/`metrics.json`/`metrics.summary` 上报 cny/cnyPer8/cnyActual（四位小数字符串）、block 路径 spentCny*；真实 ND 复跑 cny 0.0004 / cnyActual 0.0008 / cnyPer8 0.0000（舍入），stub 零计费 0.0000；全量 1343 passed、code_health 0 |
 
-**D 实测发现（待补接口）**：`run.finished`/`metrics.json` 未暴露 `cny`/`cnyPer8`（spec §10.4/§7.1.1 要求），真实成本目前只能从 `calls/*.resp.json` 的 usage 复算；建议下一步单独补"成本账本"字段（成功路径 + 阻断路径），不改预算闸语义。
+**D 实测发现（已由 E 补齐）**：`run.finished`/`metrics.json` 原先未暴露 `cny`/`cnyPer8`；E（`e8b5739`）已补成本账本（成功/中断/阻断路径 + `metrics.summary`），真实 ND 复跑验证 cny/cnyPer8/cnyActual 上报正常。
