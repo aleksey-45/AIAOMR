@@ -348,6 +348,98 @@ def test_rejects_fret_out_of_range() -> None:
     assert "fret_out_of_range" in {entry["reason"] for entry in report.rejected}
 
 
+# --- R2 残留：tie 证据按 onset、对原始读计算 ---------------------------------
+
+def test_rejects_tied_evidence_from_another_beat() -> None:
+    """同小节别的拍的 tied 块不能给本拍带数字音加 tie（证据要精确到该音配对块）。"""
+    blocks = {2: [{"string": 2, "tied": True}, {"string": 2, "tied": False}]}
+    digit = Digit(value="9", glyphs=1, bound=True)
+    first = read(1, [beat(note=note(fret=9, digit=digit))])
+    second = read(2, [
+        beat(note=note(fret=9, digit=digit)),
+        beat(note=note(fret=9, digit=digit)),
+    ])
+
+    _, report = apply_corrections(
+        [first, second],
+        [correction(measure=2, beat=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(), tab_blocks=blocks,
+    )
+
+    assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+def test_rejects_tie_source_that_only_exists_after_group_edit() -> None:
+    """本组先改前一拍 fret 再给目标加 tie：相邻源必须对原始读，副本不能自证。"""
+    blocks = {2: [{"string": 2, "tied": False}, {"string": 2, "tied": False}]}
+    digit7 = Digit(value="7", glyphs=1, bound=True)
+    first = read(1, [beat(note=note(fret=7, digit=digit7))])
+    second = read(2, [
+        beat(note=note(fret=7, digit=digit7)),
+        beat(note=note(fret=9)),  # digit=None，A4b 合法解本可作证据
+    ])
+    corrections = [
+        correction(measure=2, beat=1, field="fret", value=9),
+        correction(measure=2, beat=2, field="tieFromPrevious", value=True),
+    ]
+
+    _, report = apply_corrections(
+        [first, second], corrections, skeleton=skeleton(), tab_blocks=blocks)
+
+    assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+def test_accepts_tie_from_previous_beat_in_same_measure() -> None:
+    """同小节上一拍同弦同品 + 该音配对块 tied=True：正例。"""
+    blocks = {2: [{"string": 2, "tied": False}, {"string": 2, "tied": True}]}
+    digit = Digit(value="9", glyphs=1, bound=True)
+    reads = [read(2, [
+        beat(note=note(fret=9, digit=digit)),
+        beat(note=note(fret=9, digit=digit)),
+    ])]
+
+    _, report = apply_corrections(
+        reads, [correction(measure=2, beat=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(), tab_blocks=blocks,
+    )
+
+    assert report.adopted == (2,)
+
+
+def test_accepts_string_and_fret_at_upper_boundary() -> None:
+    """string=stringCount、fret=fretCount 是合法边界（R3 不该误拒）。"""
+    blocks_string = {1: [{"string": 4, "tied": False}]}
+    _, string_report = apply_corrections(
+        [read(1, [beat(note=note(string=2))])],
+        [correction(field="string", value=4)],
+        skeleton=skeleton(), tab_blocks=blocks_string,
+    )
+    blocks_fret = {1: [{"string": 2, "tied": False}]}
+    _, fret_report = apply_corrections(
+        [read(1, [beat(note=note(fret=9))])],
+        [correction(field="fret", value=24)],
+        skeleton=skeleton(), tab_blocks=blocks_fret,
+    )
+
+    assert string_report.adopted == (1,)
+    assert fret_report.adopted == (1,)
+
+
+def test_redundant_tie_false_is_recorded_as_applied_noop() -> None:
+    """清除只允许 no-op：原本 False 再置 False 按现状记录为采纳且无变化。"""
+    reads = [read(1, [beat(note=note(tieFromPrevious=False))])]
+
+    merged, report = apply_corrections(
+        reads, [correction(field="tieFromPrevious", value=False)], skeleton=skeleton())
+
+    assert report.adopted == (1,)
+    assert report.applied[0]["field"] == "tieFromPrevious"
+    assert report.applied[0]["value"] is False
+    assert merged[0].beats[0].notes[0].tieFromPrevious is False
+
+
 # --- 报告形状 ---------------------------------------------------------------
 
 def test_report_is_json_serializable() -> None:

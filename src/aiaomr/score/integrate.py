@@ -171,13 +171,30 @@ def _adjacent_tie_source(
                for candidate in previous_beat.notes)
 
 
-def _tied_block_evidence(
-    tab_blocks: Mapping[int, list[dict]] | None, measure: int, note: Note,
-) -> bool:
-    """机器证据：该音所在 TAB 块标了 tied（括号连音/不重新弹）。"""
-    blocks = (tab_blocks or {}).get(measure) or []
-    return any(bool(block.get("tied")) and int(block.get("string", 0)) == note.string
-               for block in blocks)
+def _note_block_pairs(
+    original: MeasureRead, tab_blocks: Mapping[int, list[dict]] | None,
+) -> dict[tuple[int, int], dict]:
+    """该小节每个 note（beat, note 位置）→ 配对的 TAB 块；没块/未配对的不在表里。"""
+    blocks = (tab_blocks or {}).get(original.index) or []
+    if not blocks:
+        return {}
+    flat: list[Note] = []
+    flat_to_key: dict[int, tuple[int, int]] = {}
+    for beat_index, beat in enumerate(original.beats):
+        for note_position, note in enumerate(beat.notes):
+            flat_to_key[len(flat)] = (beat_index, note_position)
+            flat.append(note)
+    pairs = pair_blocks_to_notes(
+        flat,
+        [{"string": int(block.get("string", 0)), "tied": bool(block.get("tied"))}
+         for block in blocks],
+    )
+    paired: dict[tuple[int, int], dict] = {}
+    for block_position, note_position in pairs:
+        key = flat_to_key.get(note_position)
+        if key is not None:
+            paired[key] = blocks[block_position]
+    return paired
 
 
 def _a4b_solution_evidence(note: Note, was_tied: bool) -> bool:
@@ -192,8 +209,14 @@ def _apply_group(
     tab_blocks: Mapping[int, list[dict]] | None,
     working_before: Sequence[MeasureRead],
 ) -> tuple[MeasureRead | None, str | None]:
-    """把一组修正应用到一个小节的副本上；返回 (新读数, 拒绝原因)。"""
+    """把一组修正应用到一个小节的副本上；返回 (新读数, 拒绝原因)。
+
+    tie 的证据与相邻源一律对**原始读**计算：本组自己的字段修改不能给 tie 提供证据。
+    """
     copy = original.model_copy(deep=True)
+    original_notes = [[note.model_copy(deep=True) for note in beat.notes]
+                      for beat in original.beats]
+    paired_blocks = _note_block_pairs(original, tab_blocks)
     touched: set[str] = set()
     rest_touched: set[int] = set()
     original_rest = [beat.rest for beat in original.beats]
@@ -233,15 +256,22 @@ def _apply_group(
             touched.add("tabs")
         else:
             for note_position, note in enumerate(beat.notes):
-                was_tied = bool(note.tieFromPrevious)
+                if note_position >= len(original_notes[beat_index]):
+                    return None, "invalid_target"
+                original_note = original_notes[beat_index][note_position]
+                was_tied = bool(original_note.tieFromPrevious)
                 if not bool(item.value):
                     if was_tied:
                         return None, "tie_clear_unsupported"  # 只允许 no-op 清除
                     continue
-                if not _tied_block_evidence(tab_blocks, original.index, note) \
-                        and not _a4b_solution_evidence(note, was_tied):
+                block = paired_blocks.get((beat_index, note_position))
+                tied_evidence = bool(
+                    block is not None and block.get("tied")
+                    and int(block.get("string", 0)) == original_note.string
+                )
+                if not tied_evidence and not _a4b_solution_evidence(original_note, was_tied):
                     return None, "tie_no_evidence"
-                if not _adjacent_tie_source(copy, working_before, beat_index, note):
+                if not _adjacent_tie_source(original, working_before, beat_index, original_note):
                     return None, "tie_no_adjacent_source"
                 note.tieFromPrevious = True
             touched.add("tie")
