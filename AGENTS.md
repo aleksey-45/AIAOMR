@@ -13,7 +13,7 @@
 ## 开工前先读这些
 
 1. `docs/spec-v3.md` —— 规范，唯一权威。计划、代码、本文档与它冲突时，以它为准。
-2. `docs/superpowers/plans/2026-10-18-aiaomr-v3-console.md` —— 当前这一轮的实施计划，任务 0 到任务 15。每个任务的第一步都是先写一个会失败的测试。
+2. `docs/superpowers/plans/2026-11-08-aiaomr-v3-machine-first.md` —— 当前这一轮的实施计划（机器主判 + AI 决策层，T0–T8）。每个任务的第一步都是先写一个会失败的测试。更早的 `2026-10-18-aiaomr-v3-console.md` 是上一轮。
 3. `docs/plan-v3.md` —— 方案，讲背景与取舍。想知道"为什么要这么设计"再读。
 4. 真要调模型之前，读 `src/aiaomr/providers/deepseek_flash/README.md`。
 
@@ -36,7 +36,7 @@
 
 - 弦号换算只允许两处：TAB/模型 → IR 在 `measure/`，IR → GP 在 `writers/gp5/`。所有 TAB 都是"顶线 = 第 1 弦 = 最高音弦"，这是排版约定，不是"倒置"。
 - 厂商字面量（模型名、endpoint、`detail` 取值）只允许出现在 `providers/` 和 `configs/providers/` 里。
-- 业务层不许自己发请求，要用模型只能走 `providers`；**模型调用点只允许在 `measure/`（L2）**，`score/` 禁止 import `providers/`。
+- 业务层不许自己发请求，要用模型只能走 `providers`；**模型调用点只允许在 `measure/`（L2）**，`score/` 禁止 import `providers/`。AI 决策层只有两个 L2 入口：`measure/route.py`、`measure/correction.py`。
 - `score/locate/` 里 `staff/` 只认五线谱线组、`tab/` 只认 TAB 线组/小节线/数字；把两者配成系统**只允许**在 `system.py`；`tab/digits.py` 扫描数字时不许抹弦线，只用线的大致位置定带范围和弦号。
 
 ## 红线
@@ -59,6 +59,15 @@
 - 中文标题必须能按 cp936 编出去，编不进去就报错退出，不许写出乱码。
 - 不许硬编码厂商限制，运行时一律取 `min(配置值, caps 值)`。
 - 日志、fixture、`calls/*.json` 里不许出现 `DEEPSEEK_API_KEY`。
+
+### AI 权限边界（2026-11-08 起，配套 spec §2.12）
+
+- AI 只允许两类输出：`route`（闭集 opId + 参数 + 置信度 + 理由）与 `correction`（`{measure, beat, field, value, reason}`，字段闭集）；**禁止**输出音符表、拍序列、坐标、整段读数。两类 prompt/schema 与读谱 prompt 物理隔离、版本独立（`route-2`、`correction-1`），登记 `measure/prompt_registry.py`。
+- 不把整页图发给 AI，也不为看清一个数字单发小图（缩略图例外未批准）。路由只吃零成本画像特征，纠错只吃机器事实、`images=()`。
+- 失败即默认：无 key/超时/schema 非法/低置信 → 回落默认管线 + warning，不阻断（预算超限除外）。
+- correction 必须过机器不变量才采纳；route 的 opId 必须在 `OperationRegistry` 闭集内。
+- 坏输入（class 1/5/6）：有限机械尝试 → 整首模型读兜底（标低置信 + warning、计预算、仍受裁片/审计约束）；仅预算耗尽或无 key 才拒收。
+- 交付：能写出、自检可解析就交付成品；报警/可疑小节/审计告警只记录、不扣成品；`--strict` 才阻断。不交付仅图片不可用、预算耗尽、写文件失败。
 
 ## 开发环境
 

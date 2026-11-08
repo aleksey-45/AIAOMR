@@ -253,6 +253,20 @@
 | `_SLIDE_MIN_LENGTH_DEG`（代码内常量，判据说明待补） | 0.50 | `slides.py::_SLIDE_MIN_LENGTH_DEG` | 历史标定（来源待补） |
 | `_SLIDE_SELF_OVERLAP`（代码内常量，判据说明待补） | 0.50 | `slides.py::_SLIDE_SELF_OVERLAP` | 历史标定（来源待补） |
 
+<a id="route"></a>
+
+## 路由与 AI 决策层判据（T5/T6）
+
+**回归样本**：`tests/score/test_ai_router.py`、`tests/measure/test_route_prompt.py`、`tests/score/test_integrate.py`、`tests/measure/test_correction_prompt.py`；退化集 A/B 产物 `out/tmp/t5-ab/`（12 页默认 vs 路由逐页一致）
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| 干净页短路（route 0 调用） | class==3；1.6 MP ≤ 像素 ≤ 200 MP；\\|skew\\| ≤ 1.0°；彩色比例 ≤ 0.003；噪声 ≤ 0.05；staff/tab 线组置信度 ≥ 0.5 | `score/ai_router.py::CLEAN_MP_MIN`/`CLEAN_MP_MAX`/`CLEAN_SKEW_MAX_DEG`/`CLEAN_COLOR_MAX`/`CLEAN_NOISE_MAX`/`CLEAN_LINE_CONFIDENCE_MIN`（AI-03） | T5 实测（干净页 color≤0.0016、线组≥0.95；退化页 color_bars 0.0205、player_ui 0.0044、scan_noise 0.18、tilt/low_res 线组 0） |
+| 路由闭集 | `OperationRegistry` 11 个 opId：`normalize.*`/`locate.*`/`read.*`/`reject.*`（见 `default_ops`） | `score/route.py::OperationRegistry`（AI-07） | T1 登记 |
+| 路由请求重试/缓存 | 重试 ≤1（共 2 次）；缓存键 = 输入 SHA + `route-2`；`images=()`；输出上限 600 tokens | `measure/route.py::_MAX_ATTEMPTS`/`_ROUTE_MAX_TOKENS`（RD-16） | 规格 §2.12 |
+| 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious}`；重试 ≤1；缓存 `correction-1`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`_FIELDS`（RD-16） | 规格 §2.12 |
+| correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |
+
 <a id="misc"></a>
 
 ## 其他（measure/score/kernel/writers 等）
@@ -266,13 +280,14 @@
 | 临时记号配符头 | 字形中心与符头中心 dy ≤0.45 格、横向在符头左 0.05–1.55 格内、一个字形只配一个符头（取最近） | `score/staff/read.py::_ACCIDENTAL_MATCH_*`（SP-05） | 历史标定（来源待补） |
 | 低音谱号最下线 | 书写音高 G2（MIDI 43）、`clefTranspose = −12` | `score/staff/pitch.py::_BASS_CLEF_BOTTOM_STEP`（SP-03） | 历史标定（来源待补） |
 | 几何读数 onset↔拍配对 | 按 x 顺序对齐 onset 与发声拍；TAB 数字与符头的**系统 x 偏置**取各组差值中位数，个别拍偏离中位偏置超过 `BLOCK_BEAT_DX_DEG`=0.9 格即记未配（不猜） | `score/geometry_measures.py::BLOCK_BEAT_DX_DEG`（RD-14） | 历史标定（来源待补） |
-| 读数模式切换阈值 | 几何可疑比例 > `MODEL_FALLBACK_RATIO`=0.50 或输入类别 ≠3 时，整首退回模型逐小节读 | `cli/stage_read.py::MODEL_FALLBACK_RATIO`（RD-14） | 历史标定（来源待补） |
+| 读数模式切换阈值 | 几何可疑比例 > `MODEL_FALLBACK_RATIO`=0.50 或输入类别 ≠3 时，整首退回模型逐小节读（坏输入兜底口径见 spec §7） | `score/route.py::MODEL_FALLBACK_RATIO`（RD-14；`cli/stage_read.py` re-export） | 历史标定（来源待补） |
 | 几何读数滑弦挂接 | 斜线挂到哪个 onset 的 x 容差 `SLIDE_ATTACH_DX_DEG`=0.60 格；括号连音块上的斜线不算滑音 | `score/geometry_measures.py::SLIDE_ATTACH_DX_DEG`（RD-15） | 历史标定（来源待补） |
 | 几何读数 onset 聚类 | 同小节内 TAB 块按 x 单链聚类，相邻块间距 ≤ `ONSET_CLUSTER_DX_DEG`=0.35 格算同一 onset（同 R-20 口径） | `score/geometry_measures.py::ONSET_CLUSTER_DX_DEG`（RD-14） | 历史标定（来源待补） |
 | TAB 机器读 | `read_tab_facts(reads=None)`：SVG 模板 + 几何弦号直接出每块 `(弦号, 品数/X/tied)`；不做模型调用，也不做 medoid 清理；可疑块 = 模板 abstain / 字形数与块不符。装配前 `apply_machine_values` 用机器值覆盖模型 fret/digit/pitch（abstain 保留模型值，不猜；闷音 X → dead_note: fret=0、pitch=None；连音后半无块时继承前音） | `score/tab/read.py::read_tab_facts`/`apply_machine_values`（R-14） | 历史标定（来源待补） |
-| TAB 盲读复读 | 候选 = A8b 报警小节 + 机器模板 abstain 所在小节 + 模型 unreadable 小节；复读沿用原小节裁片（含谱号区、不再放大），提示词带拍号/调弦 + **几何块数（claim/expected）**，**不带上一次读数**（盲读）；采纳条件 = 复读音数与机器块数一致（连音后半可无块），否则保留原读。事件 `reread.started`/`reread.finished`（alarmId=`tab:<小节>`、`callId`、`changed`） | `score/tab/reread.py::candidate_measures`/`merge_reread`、`cli/reread.py` 与 `cli/stage_verify.py`（AD-01 的 TAB 子集） | 历史标定（来源待补） |
+| TAB 盲读复读（旧逐小节读图，已停用） | 旧路径：候选 = A8b 报警小节 + 机器模板 abstain 所在小节 + 模型 unreadable 小节；沿用原小节裁片（含谱号区、不再放大），提示词带拍号/调弦 + **几何块数（claim/expected）**，**不带上一次读数**（盲读）；采纳条件 = 复读音数与机器块数一致。**2026-11-08（T6）起生产路径改为单曲一次文本"整合/纠错"**（`measure/prompts/correction.md`，只给机器候选与证据），旧函数保留未接线 | `score/tab/reread.py`、`cli/reread.py`（旧）、`cli/reread.py::integrate_corrections`（新） | 历史标定（来源待补） |
 | 调号映射 | 骨架调号（`BbMajor`/`F#Minor`/`Bbm`）→ PyGuitarPro 属性名（`BMajorFlat`/`FMinorSharp`/`BMinorFlat`）；映射不了 → validate 报 `E_BUILD_VALIDATE` | `writers/gp5/writer.py::_gp_key_name`（§4.3） | 历史标定（来源待补） |
-| TAB 连音一致性 | 机器改值后，`tieFromPrevious` 必须接同弦同品的上一个音；否则断开 tie（不写非法延音） | `score/tab/read.py::apply_machine_values`（R-14） | 历史标定（来源待补） |
+| 音符最终化（T2） | 去重 → unreadable 隔离 → 全曲 tie 链接（跨 read）→ tie 双向校验；纯函数无事件，cli 从报告发 `read.duplicates` / `finalize.tieBroken`（warn） | `score/finalize_notes.py::finalize_notes`（RD-17） | 推导 |
+| TAB 连音一致性（T2 起） | 机器改值**不再**自行断 tie（只保留标记）；断链/重链与双向校验统一交 `finalize_notes`，配不上则清掉并记 `finalize.tieBroken` | `score/finalize_notes.py::finalize_notes`（RD-17）；`score/tab/apply.py` 只改值 | 推导 |
 | 多小节休止结构读 | 每页 contact sheet 目标 1.2 MP；每行上沿 9 deg、下沿 1 deg；行=系统，模型返回（行，行内显示小节，条数）；输出上限 800 tokens（`_STRUCTURE_MAX_TOKENS`） | `measure/structure.py::_TOP_PAD_DEG` / `_BOTTOM_PAD_DEG` / `_TARGET_MP` / `_STRUCTURE_MAX_TOKENS`（RD-12） | 历史标定（来源待补） |
 | 骨架头部 / 调号窄图输出上限 | 1500 / 600 tokens（固定常量，不按小节数估） | `measure/global_facts.py::_SKELETON_MAX_TOKENS` / `_KEYSIG_MAX_TOKENS` | 历史标定（来源待补） |
 | GP5 文本编码 | `cp936` | `writers/gp5/writer.py::ENCODING` | 历史标定（来源待补） |

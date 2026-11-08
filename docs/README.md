@@ -14,6 +14,7 @@
 | 文档 | 用途 |
 |---|---|
 | [`plan-v3.md`](plan-v3.md) | 方案与取舍（为什么这么设计、放弃了什么） |
+| [`superpowers/plans/2026-11-08-aiaomr-v3-machine-first.md`](superpowers/plans/2026-11-08-aiaomr-v3-machine-first.md) | **当前轮次计划**：机器主判（路由/最终化/骨架/符号族）+ AI 决策层（整合/纠错/路由），T0–T8 |
 | [`plan-measure-score.md`](plan-measure-score.md) | 设计稿：小节从"通过/不通过"改成分档打分（未实现） |
 | [`superpowers/plans/`](superpowers/plans/) | 实施计划（状态表见 [plans/README.md](superpowers/plans/README.md)） |
 | [`structure-review.md`](structure-review.md) | 代码结构审计：该拆/该并/命名/二级目录（2026-10-28，报告非规范） |
