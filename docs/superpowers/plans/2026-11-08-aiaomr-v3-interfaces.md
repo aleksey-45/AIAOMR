@@ -71,7 +71,7 @@
 - [ ] opId：`normalize.deskew`（按画像 skew 旋转图，角度 = −skew，重算用 `principal_axis`/投影方差）、`normalize.lowres`（MP<1.6 时 LANCZOS 上采样到 1.6MP）；注册到 `OperationRegistry`，干净页不触发。
 - [ ] `cli/preprocess.py`：在 locate 前跑，只对需要纠正的页做变换，发 `preprocess.applied` 事件（page/op/角度/尺寸）；零成本、失败降级不阻断。
 - [ ] TDD：合成 tilt 2.5°/低分辨率页 → 预处理后 locate 能切出系统；干净四曲 → 不触发、像素不变。
-- 门：四曲 16 artifact sha 全等（干净 no-op）；退化集 tilt_2.5°/low_res_20pct 由 `E_NO_SYSTEM` 变可定位（至少 systems>0），下游不劣；全量 pytest + `code_health` 0。
+- 门：四曲 16 artifact sha 全等（干净 no-op）；**tilt_2.5° 退化页 deskew 后 locate systems=7/21 小节（硬门）**；low_res_20％ 只要求 PreProfile 正确判 MP<1.6 并触发 `normalize.lowres`+`preprocess.applied`（20% 下采样已糊掉谱线，locate 仍 0 记为已知信息损失，不要求 systems>0；实测可定位下限 ≥3.1MP / ≤2.2MP 不可）；下游不劣；全量 pytest + `code_health` 0。
 - Commit：`feat(route): pre-locate 画像与 deskew/lowres 机械操作`
 
 ### Task I4：delivery 置信度阈值接口（mech-read）
