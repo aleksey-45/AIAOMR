@@ -64,3 +64,32 @@ def test_unreadable_measure_becomes_rest() -> None:
 
     assert ir.measures[0].rest is True
     assert ir.measures[0].beats == []
+
+
+def test_numbering_conflict_kept_in_ir_judgements_with_dual_track() -> None:
+    """AS-03：index 与 printed 双轨都在；号链冲突记 A7 进 IR.judgements，不阻断。"""
+    ir = assemble([read(1, printed=10), read(2, printed=12)], skeleton())
+
+    assert [measure.index for measure in ir.measures] == [1, 2]
+    assert [measure.printed for measure in ir.measures] == [10, 12]
+    assert len(ir.judgements) == 1
+    entry = ir.judgements[0]
+    assert (entry.rule, entry.measure, entry.claimed, entry.expected, entry.reason) == (
+        "A7", 2, 12, 11, "number_gap")
+
+
+def test_gp5_measure_count_matches_ir(tmp_path) -> None:
+    """总数 = 实际读到条数：装配出的 IR 小节数与写出的 .gp5 小节数一致。"""
+    import guitarpro as gp
+
+    from aiaomr.writers.gp5.writer import GP5Writer
+
+    reads = [read(1, multi_rest=3), read(2, printed=10), read(3, printed=11)]
+    ir = assemble(reads, skeleton())
+
+    assert len(ir.measures) == 5
+    path = tmp_path / "count.gp5"
+    GP5Writer().write(ir, str(path))
+
+    song = gp.parse(str(path), encoding="cp936")
+    assert len(song.tracks[0].measures) == len(ir.measures) == 5
