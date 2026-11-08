@@ -4,7 +4,7 @@
 - 本模块只做"机器事实表 → 一次文本模型调用 → 受限 schema 校验"。**不**采纳、**不**改读数、
   **不**发事件：采纳规则（机器不变量）在 L3 `score/integrate.py`，事件与编排在 `cli/reread.py`。
 - 盲读独立性：请求只带机器候选与证据（后缀），**不带第一次读出的音符**；不送任何图片。
-- 输出只允许 `{corrections:[{measure,beat,field,value,reason}]}`；字段与取值是闭集，
+- 输出只允许 `{corrections:[{measure,beat,field,value,reason}]}`；字段与取值是闭集（correction-2 起含 `mute`），
   越界一律按 schema 失败处理（重试 ≤1 后抛 `CorrectionError`）。
 
 确定性口径（规格 §1.7）：缓存 + 幂等；同一 `inputSha256` + `correctionVersion` 命中磁盘缓存
@@ -33,7 +33,7 @@ _MAX_REPAIR_CHARS = 500
 _MAX_ATTEMPTS = 2
 CACHE_DIR = "correction"
 _DURATIONS = frozenset(get_args(Duration))
-_FIELDS = ("duration", "dots", "rest", "string", "fret", "tieFromPrevious")
+_FIELDS = ("duration", "dots", "rest", "string", "fret", "tieFromPrevious", "mute")
 
 
 class _Model(BaseModel):
@@ -45,7 +45,7 @@ class Correction(_Model):
 
     measure: int = Field(ge=1)
     beat: int = Field(ge=1)
-    field: Literal["duration", "dots", "rest", "string", "fret", "tieFromPrevious"]
+    field: Literal["duration", "dots", "rest", "string", "fret", "tieFromPrevious", "mute"]
     value: Any
     reason: str = ""
 
@@ -61,6 +61,8 @@ class Correction(_Model):
             raise ValueError(f"string 取值非法：{self.value!r}")
         if self.field == "fret" and (type(self.value) is not int or self.value < 0):
             raise ValueError(f"fret 取值非法：{self.value!r}")
+        if self.field == "mute" and type(self.value) is not bool:
+            raise ValueError(f"mute 必须是布尔：{self.value!r}")
         return self
 
 

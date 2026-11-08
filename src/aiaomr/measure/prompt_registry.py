@@ -9,7 +9,7 @@ PROMPT_VERSIONS: dict[str, str] = {
     "structure": "p0",
     "rhythm_review": "rhythm-review-1",
     "route": "route-2",  # route-2 = opId 闭集改由权威 OperationRegistry 从后缀传入
-    "correction": "correction-1",  # T6 受限 correction schema（L2 整合/纠错）
+    "correction": "correction-2",  # correction-2 = mute 受限字段（I2）
 }
 
 

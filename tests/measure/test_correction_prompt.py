@@ -81,7 +81,7 @@ def _call(provider, tmp_path: Path, *, sha: str = "a", force: bool = False):
 
 def test_correction_prompt_file_is_registered() -> None:
     assert (PROMPT_DIR / "correction.md").is_file()
-    assert prompt_registry.version_for("correction") == "correction-1"
+    assert prompt_registry.version_for("correction") == "correction-2"
 
 
 def test_correction_prompt_prefix_is_byte_stable_and_versioned() -> None:
@@ -110,7 +110,7 @@ def test_correction_prompt_forbids_note_tables_ir_and_files() -> None:
 
 def test_correction_prompt_lists_restricted_fields() -> None:
     text = load_prompt()
-    for field in ("duration", "dots", "rest", "string", "fret", "tieFromPrevious"):
+    for field in ("duration", "dots", "rest", "string", "fret", "tieFromPrevious", "mute"):
         assert field in text
     assert "不得" in text and "第一次" in text
 
@@ -193,17 +193,17 @@ def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
     assert outcome.cached is False
     assert outcome.attempts == 1
     assert len(outcome.corrections) == 1
-    cache = _out(tmp_path) / "correction" / _sha() / "correction-1.json"
+    cache = _out(tmp_path) / "correction" / _sha() / "correction-2.json"
     assert cache.is_file()
     saved = json.loads(cache.read_text(encoding="utf-8"))
     assert saved["inputSha256"] == _sha()
-    assert saved["correctionVersion"] == "correction-1"
+    assert saved["correctionVersion"] == "correction-2"
     assert saved["corrections"][0]["field"] == "duration"
     request = provider.requests[0]
     assert request.call_id == "correction"
     assert request.images == ()  # 文本整合请求：不送任何图片、不重读整段
     assert request.prompt_prefix == load_prompt()
-    assert request.prompt_version == "correction-1"
+    assert request.prompt_version == "correction-2"
     assert "expectedTicks" in request.prompt_suffix
 
 
@@ -251,7 +251,7 @@ def test_request_corrections_raises_structured_error_after_retry(tmp_path: Path)
     assert excinfo.value.code is ErrorCode.E_VLM_SCHEMA
     assert excinfo.value.attempts == 2
     assert len(excinfo.value.usage) == 2
-    assert not (_out(tmp_path) / "correction" / _sha() / "correction-1.json").exists()
+    assert not (_out(tmp_path) / "correction" / _sha() / "correction-2.json").exists()
 
 
 def test_request_corrections_maps_empty_to_vlm_empty(tmp_path: Path) -> None:
@@ -269,3 +269,41 @@ def test_request_corrections_propagates_provider_error(tmp_path: Path) -> None:
     assert excinfo.value.code is ErrorCode.E_VLM_HTTP
     assert excinfo.value.attempts == 1
     assert provider.calls == 1
+
+
+# --- correction-2：mute 字段与版本升级 ---------------------------------------
+
+def test_parse_corrections_accepts_mute_field() -> None:
+    payload = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
+                                "value": True, "reason": "机器 X 标签"}]}
+
+    corrections = parse_corrections(json.dumps(payload))
+
+    assert corrections[0].field == "mute"
+    assert corrections[0].value is True
+
+
+@pytest.mark.parametrize("value", ["yes", 1, 0, None])
+def test_parse_corrections_rejects_non_bool_mute(value) -> None:
+    payload = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
+                                "value": value, "reason": ""}]}
+    with pytest.raises(CorrectionSchemaError):
+        parse_corrections(json.dumps(payload))
+
+
+def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> None:
+    """correction-1 的旧缓存文件名/版本不兼容：必须重新调用并写 correction-2 缓存。"""
+    sha = _sha()
+    legacy = _out(tmp_path) / "correction" / sha / "correction-1.json"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text(json.dumps({
+        "version": 1, "inputSha256": sha, "correctionVersion": "correction-1",
+        "corrections": [], "attempts": 1, "usage": [],
+    }), encoding="utf-8")
+    provider = RecordingProvider([json.dumps(_payload())])
+
+    outcome = _call(provider, tmp_path)
+
+    assert outcome.cached is False
+    assert provider.calls == 1
+    assert (_out(tmp_path) / "correction" / sha / "correction-2.json").is_file()

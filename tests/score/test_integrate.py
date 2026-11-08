@@ -16,7 +16,10 @@ from aiaomr.kernel.ir import (
 )
 from aiaomr.measure.correction import Correction
 from aiaomr.score.integrate import apply_corrections, build_correction_facts
+from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+from aiaomr.score.tab.apply import apply_machine_values
+from aiaomr.score.tab.facts import TabFacts
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c01s01p01")
 
@@ -469,6 +472,97 @@ def test_accepts_tie_from_previous_measure_when_original_adjacent() -> None:
     )
 
     assert report.adopted == (3,)
+
+
+# --- I2：mute 字段与机器 overlay 覆盖顺序 ------------------------------------
+
+def _tab_facts(blocks: list[dict], labels: list) -> TabFacts:
+    return TabFacts(
+        blocks_by_measure={1: blocks}, labels_by_measure={1: labels},
+        facts=[], counts=[], samples=[], classes={}, removed=0, abstained_blocks=0,
+        machine_labels_by_measure={1: labels},
+    )
+
+
+def _digit_label(value: int) -> BlockValue:
+    return BlockValue(labels=(str(value),), value=value, mute=False, score=0.9, margin=0.1)
+
+
+def _mute_label() -> BlockValue:
+    return BlockValue(labels=("X",), value=None, mute=True, score=0.9, margin=0.1)
+
+
+def test_mute_requires_paired_block_evidence() -> None:
+    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1}]}
+    reads = [read(1, [beat(note=note(string=2))])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="mute", value=True)], skeleton=skeleton(),
+        tab_blocks=blocks)
+
+    assert "mute_no_evidence" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+def test_mute_adopted_with_machine_x_label_evidence() -> None:
+    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1, "mute": True, "label": "X"}]}
+    reads = [read(1, [beat(note=note(string=2))])]
+
+    merged, report = apply_corrections(
+        reads, [correction(field="mute", value=True)], skeleton=skeleton(),
+        tab_blocks=blocks)
+
+    assert report.adopted == (1,)
+    note_after = merged[0].beats[0].notes[0]
+    assert note_after.fret == 0 and note_after.pitch is None
+    assert "dead_note" in note_after.techniques
+
+
+def test_mute_clear_only_noop_on_already_muted_note() -> None:
+    muted = note(string=2, fret=0, pitch=None,
+                 techniques=["dead_note"], digit=Digit(value="X", glyphs=1, bound=True))
+    reads = [read(1, [beat(note=muted)])]
+    _, noop = apply_corrections(
+        reads, [correction(field="mute", value=False)], skeleton=skeleton())
+    assert noop.adopted == (1,)
+
+    plain = [read(1, [beat(note=note(string=2))])]
+    _, rejected = apply_corrections(
+        plain, [correction(field="mute", value=False)], skeleton=skeleton())
+    assert "mute_clear_unsupported" in {entry["reason"] for entry in rejected.rejected}
+
+
+def test_non_abstain_block_fret_correction_keeps_machine_value_in_ir() -> None:
+    """非弃权机器块：correction 的 fret 采纳只进报告/报警，IR 保持机器值（TAB 定音）。"""
+    blocks = [{"string": 2, "tied": False, "glyphs": 1}]
+    labels = [_digit_label(9)]
+    reads = [read(1, [beat(note=note(string=2, fret=3,
+                                     digit=Digit(value="3", glyphs=1, bound=True)))])]
+    merged, report = apply_corrections(
+        reads, [correction(field="fret", value=8)], skeleton=skeleton(),
+        tab_blocks={1: blocks})
+    assert report.adopted == (1,)
+
+    final = apply_machine_values(merged, _tab_facts(blocks, labels), skeleton().tuning)
+
+    assert final[0].beats[0].notes[0].fret == 9  # 机器值优先
+    assert final[0].beats[0].notes[0].pitch == skeleton().tuning[1] + 9
+
+
+def test_abstain_block_fret_correction_survives_machine_overlay() -> None:
+    """机器弃权块：apply_machine_values 不动该音，correction 的 fret 进入 IR。"""
+    blocks = [{"string": 2, "tied": False, "glyphs": 1}]
+    labels: list = [None]
+    reads = [read(1, [beat(note=note(string=2, fret=3,
+                                     digit=Digit(value="3", glyphs=1, bound=True)))])]
+    merged, report = apply_corrections(
+        reads, [correction(field="fret", value=8)], skeleton=skeleton(),
+        tab_blocks={1: blocks})
+    assert report.adopted == (1,)
+
+    final = apply_machine_values(merged, _tab_facts(blocks, labels), skeleton().tuning)
+
+    assert final[0].beats[0].notes[0].fret == 8
 
 
 # --- 报告形状 ---------------------------------------------------------------

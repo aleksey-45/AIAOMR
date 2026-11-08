@@ -6,10 +6,12 @@
 
 规则：
 - 只输出 `corrections` 数组；没有要改的就输出空数组 `[]`。
-- 每条修正只能改一个字段：`field` ∈ {duration, dots, rest, string, fret, tieFromPrevious}。
+- 每条修正只能改一个字段：`field` ∈ {duration, dots, rest, string, fret, tieFromPrevious, mute}。
 - `beat` 是小节内第几拍（1 起，按 x 从左到右，含休止拍）。`string/fret` 修正只对单音拍生效。
 - `value` 的取值：duration ∈ {whole, half, quarter, eighth, 16th, 32nd}；dots ∈ {0,1,2}；
-  rest/tieFromPrevious 是布尔；string 是弦号（1 = 最低音弦）；fret 是品数。
+  rest/tieFromPrevious/mute 是布尔；string 是弦号（1 = 最低音弦）；fret 是品数。
+- `mute` 只在该音对应的机器 TAB 块本身就是闷音（X 标签）时才允许：`mute=True` 表示该音是
+  dead note（品数占位 0、无音高）；`mute=False` 只用于原本已闷音的 no-op，不能把普通音改成非闷音。
 - 只在机器证据明确矛盾时才改；证据不足宁可不改。禁止补写图上看不到的音符，禁止猜。
 - 不得输出音符表、整段读数、IR、坐标或解释过程；不要写文件；不要用 markdown 代码块。
 

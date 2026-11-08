@@ -156,6 +156,46 @@ def test_fixture_r3_out_of_range_rejected(case: str, reason: str, tmp_path: Path
     assert reason in {entry["reason"] for entry in report.rejected}
 
 
+def _write_tmp_replay(tmp_path: Path, name: str, items: list[dict]):
+    """I2 的 mute 回放：task-17 scope 不含 tests/fixtures，故在 tmp 内生成响应。"""
+    case_dir = tmp_path / "replay" / name
+    case_dir.mkdir(parents=True)
+    body = {"content": json.dumps({"corrections": items}, ensure_ascii=False),
+            "usage": {}, "durationMs": 0, "raw": {}}
+    (case_dir / "correction.resp.json").write_text(
+        json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    return get_provider("stub", offline_dir=str(case_dir))
+
+
+def _apply_with(provider, reads, tmp_path: Path, *, tab_blocks=None):
+    corrections = request_corrections({}, provider, tmp_path, "e" * 64).corrections
+    return apply_corrections(reads, corrections, skeleton=skeleton(), tab_blocks=tab_blocks)
+
+
+def test_replay_mute_adopted_with_paired_x_label_evidence(tmp_path: Path) -> None:
+    provider = _write_tmp_replay(tmp_path, "mute_ok", [
+        {"measure": 1, "beat": 1, "field": "mute", "value": True, "reason": "机器 X 标签"}])
+    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1, "mute": True, "label": "X"}]}
+
+    merged, report = _apply_with(
+        provider, [read(1, [beat(note=note(string=2))])], tmp_path, tab_blocks=blocks)
+
+    assert report.adopted == (1,)
+    assert merged[0].beats[0].notes[0].fret == 0
+    assert merged[0].beats[0].notes[0].pitch is None
+
+
+def test_replay_mute_rejected_without_block_evidence(tmp_path: Path) -> None:
+    provider = _write_tmp_replay(tmp_path, "mute_no_evidence", [
+        {"measure": 1, "beat": 1, "field": "mute", "value": True, "reason": "猜测"}])
+    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1}]}
+
+    _, report = _apply_with(
+        provider, [read(1, [beat(note=note(string=2))])], tmp_path, tab_blocks=blocks)
+
+    assert "mute_no_evidence" in {entry["reason"] for entry in report.rejected}
+
+
 # --- 端到端：清警 + judgements.correction + 零计费 ----------------------------
 
 def _make_page(tmp_path: Path) -> Path:
@@ -172,7 +212,7 @@ def _content(durations: list[str], *, dots: int = 0, index: int = 1) -> dict:
     return {"measures": [{"index": index, "beats": beats}]}
 
 
-def _write_calls(out_dir: Path, first: dict) -> None:
+def _write_calls(out_dir: Path, first: dict, correction_items: list[dict] | None = None) -> None:
     calls = out_dir / "calls"
     calls.mkdir(parents=True, exist_ok=True)
     skeleton_payload = {
@@ -186,8 +226,12 @@ def _write_calls(out_dir: Path, first: dict) -> None:
         (calls / f"{call_id}.resp.json").write_text(
             json.dumps({"content": json.dumps(payload, ensure_ascii=False), "usage": {}, "raw": {}},
                        ensure_ascii=False), encoding="utf-8")
-    body = json.loads((CORRECTION / "e2e_dots_fix" / "correction.resp.json").read_text(
-        encoding="utf-8"))
+    if correction_items is None:
+        body = json.loads((CORRECTION / "e2e_dots_fix" / "correction.resp.json").read_text(
+            encoding="utf-8"))
+    else:
+        body = {"content": json.dumps({"corrections": correction_items}, ensure_ascii=False),
+                "usage": {}, "durationMs": 0, "raw": {}}
     (calls / "correction.resp.json").write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
 
 
@@ -212,3 +256,23 @@ def test_end_to_end_adopts_clears_alarm_and_never_charges(tmp_path: Path, monkey
     assert [alarm for alarm in judgements["alarms"] if alarm["rule"] == "A1"] == []
     ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
     assert all(beat["dots"] == 0 for beat in ir["measures"][0]["beats"])
+
+
+def test_end_to_end_mute_without_evidence_is_rejected(tmp_path: Path) -> None:
+    """CLI 当前不把机器 X 标签的 mute 证据传给 integrate：mute 修正应被拒绝、不写 dead note。"""
+    page = _make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    mute_items = [{"measure": 1, "beat": 1, "field": "mute", "value": True,
+                   "reason": "接口测试：无证据应拒绝"}]
+    _write_calls(out_dir, _content(["quarter"] * 4, dots=1), correction_items=mute_items)
+
+    code = main(["run", "--input", str(page), "--provider", "stub", "--out", str(out_dir),
+                 "--format", "ndjson", "--song", "回放曲"])
+
+    assert code == 0
+    info = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))["correction"]
+    assert info["adopted"] == 0 and info["rejected"] == 1
+    assert info["skipped"][0]["reason"] == "mute_no_evidence"
+    ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
+    note_ir = ir["measures"][0]["beats"][0]["notes"][0]
+    assert note_ir["fret"] == 3 and "dead_note" not in note_ir.get("techniques", [])

@@ -1,11 +1,8 @@
-"""纠错采纳层（L3，计划 T6）：机器事实表构造 + 机器不变量采纳/拒绝。
+"""纠错采纳层（L3，计划 T6/I2）：机器事实表构造 + 机器不变量采纳/拒绝。
 
-职责：
-- `build_correction_facts`：把机器证据（逐拍几何节奏、TAB 数字块候选、报警 claim/expected、
-  全局约束）整理成给 L2 的文本事实表。**不含第一次读出的音符**（盲读独立性）。
-- `apply_corrections`：受限 correction 的采纳规则。改完的读数必须通过机器不变量
-  （tick 和、TAB 块数/同弦、tie 配对）才替换原读；否则整组拒绝、原读保留并给出原因
-  （报警由调用方重算，本模块纯函数、不改入参、不发事件）。
+`build_correction_facts` 只放机器证据（不含第一次读出的音符，盲读独立性）；
+`apply_corrections` 要求改后读数过机器不变量（tick 和、TAB 块数/同弦、tie/mute 证据），
+否则整组拒绝、原读保留；纯函数，不改入参、不发事件。
 """
 
 from __future__ import annotations
@@ -15,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..kernel.contracts import MeasureRead, Skeleton
-from ..kernel.ir import Note
+from ..kernel.ir import Digit, Note
 from ..measure.align import pair_blocks_to_notes
 from ..measure.correction import Correction
 from .verify.invariants import effective_ts, expected_ticks, ticks_of
@@ -148,11 +145,6 @@ def _reject(item: Correction, reason: str) -> dict:
             "value": item.value, "reason": reason}
 
 
-def _expected_ticks(skeleton: Skeleton, measure: int) -> int | None:
-    signature = effective_ts(skeleton.timeSignatures, measure)
-    return None if signature is None else expected_ticks(signature)
-
-
 def _adjacent_tie_source(
     measure_read: MeasureRead, working_before: Sequence[MeasureRead],
     beat_position: int, note: Note,
@@ -197,9 +189,134 @@ def _note_block_pairs(
     return paired
 
 
-def _a4b_solution_evidence(note: Note, was_tied: bool) -> bool:
-    """A4b 的合法解：该音位置本来就没有数字块、也不是连音后半（无数字音头）。"""
-    return note.digit is None and not was_tied
+def _mute_block_evidence(block: dict | None, note: Note) -> bool:
+    """机器证据：该音配对的 TAB 块标了 mute/X 标签。"""
+    if block is None or int(block.get("string", 0)) != note.string:
+        return False
+    return bool(block.get("mute")) or str(block.get("label") or "").upper() == "X"
+
+
+def _apply_rhythm(
+    item: Correction, beat, beat_index: int, rest_touched: set[int],
+) -> str | None:
+    """duration/dots/rest 字段；返回拒绝原因（None = 通过）。"""
+    if item.field == "duration":
+        beat.duration = item.value
+    elif item.field == "dots":
+        beat.dots = int(item.value)
+    else:
+        value = bool(item.value)
+        if value and beat.notes:
+            return "rest_with_notes"
+        if not value and not beat.notes:
+            return "rest_without_notes"
+        beat.rest = value
+        rest_touched.add(beat_index)
+    return None
+
+
+def _apply_tabs(item: Correction, beat, skeleton: Skeleton) -> str | None:
+    """string/fret 字段（只允许单音拍，越界拒绝）。"""
+    if len(beat.notes) != 1:
+        return "chord_ambiguous" if beat.notes else "invalid_target"
+    note = beat.notes[0]
+    if item.field == "string":
+        value = int(item.value)
+        if not 1 <= value <= int(skeleton.stringCount):
+            return "string_out_of_range"
+        note.string = value
+    else:
+        value = int(item.value)
+        if not 0 <= value <= int(skeleton.fretCount):
+            return "fret_out_of_range"
+        note.fret = value
+    return None
+
+
+def _apply_mute(
+    item: Correction, beat, beat_index: int,
+    original_notes: list[list[Note]], paired_blocks: dict[tuple[int, int], dict],
+) -> str | None:
+    """mute 字段：只认该音配对 TAB 块的 mute/X 证据；清除只允许原本已闷音的 no-op。"""
+    for note_position, note in enumerate(beat.notes):
+        if note_position >= len(original_notes[beat_index]):
+            return "invalid_target"
+        original_note = original_notes[beat_index][note_position]
+        if not bool(item.value):
+            already_muted = ("dead_note" in original_note.techniques
+                             or (original_note.pitch is None and original_note.digit is not None
+                                 and str(original_note.digit.value).upper() == "X"))
+            if not already_muted:
+                return "mute_clear_unsupported"
+            continue
+        block = paired_blocks.get((beat_index, note_position))
+        if not _mute_block_evidence(block, original_note):
+            return "mute_no_evidence"
+        note.fret = 0
+        note.pitch = None
+        note.pitchClaim = None
+        note.digit = Digit(value="X", glyphs=int(block.get("glyphs", 1)), bound=True)
+        note.techniques = list(dict.fromkeys([*note.techniques, "dead_note"]))
+    return None
+
+
+def _apply_tie(
+    item: Correction, beat, beat_index: int, original_notes: list[list[Note]],
+    paired_blocks: dict[tuple[int, int], dict], original: MeasureRead,
+    working_before: Sequence[MeasureRead],
+) -> str | None:
+    """tieFromPrevious：证据/相邻源对原始读；清除只允许原本非 tie 的 no-op。"""
+    for note_position, note in enumerate(beat.notes):
+        if note_position >= len(original_notes[beat_index]):
+            return "invalid_target"
+        original_note = original_notes[beat_index][note_position]
+        was_tied = bool(original_note.tieFromPrevious)
+        if not bool(item.value):
+            if was_tied:
+                return "tie_clear_unsupported"
+            continue
+        block = paired_blocks.get((beat_index, note_position))
+        tied_evidence = bool(
+            block is not None and block.get("tied")
+            and int(block.get("string", 0)) == original_note.string)
+        a4b_solution = original_note.digit is None and not was_tied  # 无数字音头是 A4b 的合法解
+        if not tied_evidence and not a4b_solution:
+            return "tie_no_evidence"
+        if not _adjacent_tie_source(original, working_before, beat_index, original_note):
+            return "tie_no_adjacent_source"
+        note.tieFromPrevious = True
+    return None
+
+
+def _post_invariants(
+    copy: MeasureRead, touched: set[str], original: MeasureRead,
+    skeleton: Skeleton, tab_blocks: Mapping[int, list[dict]] | None,
+    rest_touched: set[int],
+) -> str | None:
+    """组应用后的机器不变量（rest/tick 和/TAB 块配对）。"""
+    for index, beat in enumerate(copy.beats):
+        if beat.rest and beat.notes:
+            return "rest_with_notes"
+        if not beat.rest and not beat.notes and index in rest_touched:
+            return "rest_without_notes"
+    signature = effective_ts(skeleton.timeSignatures, original.index)
+    if "rhythm" in touched and signature is not None:
+        if sum(ticks_of(beat) for beat in copy.beats) != expected_ticks(signature):
+            return "tick_sum_mismatch"
+    if "tabs" in touched:
+        blocks = (tab_blocks or {}).get(original.index) or []
+        if not blocks:
+            return "no_tab_evidence"
+        notes = [note for beat in copy.beats for note in beat.notes]
+        block_dicts = [{"string": int(block.get("string", 0)),
+                        "tied": bool(block.get("tied"))} for block in blocks]
+        pairs = pair_blocks_to_notes(notes, block_dicts)
+        if len(pairs) != len(notes) or len({block for block, _note in pairs}) != len(blocks):
+            return "pair_mismatch"
+        for block_position, note_position in pairs:
+            if notes[note_position].string != int(blocks[block_position].get("string", 0)):
+                return "pair_mismatch"
+    return None
 
 
 def _apply_group(
@@ -211,7 +328,7 @@ def _apply_group(
 ) -> tuple[MeasureRead | None, str | None]:
     """把一组修正应用到一个小节的副本上；返回 (新读数, 拒绝原因)。
 
-    tie 的证据与相邻源一律对**原始读**计算：本组自己的字段修改不能给 tie 提供证据。
+    tie/mute 的证据与相邻源一律对**原始读**计算：本组自己的字段修改不能提供证据。
     """
     copy = original.model_copy(deep=True)
     original_notes = [[note.model_copy(deep=True) for note in beat.notes]
@@ -219,84 +336,30 @@ def _apply_group(
     paired_blocks = _note_block_pairs(original, tab_blocks)
     touched: set[str] = set()
     rest_touched: set[int] = set()
-    original_rest = [beat.rest for beat in original.beats]
     for item in items:
         if not 1 <= int(item.beat) <= len(copy.beats):
             return None, "invalid_beat"
         beat_index = int(item.beat) - 1
         beat = copy.beats[beat_index]
         if item.field in ("duration", "dots", "rest"):
-            if item.field == "duration":
-                beat.duration = item.value
-            elif item.field == "dots":
-                beat.dots = int(item.value)
-            else:
-                value = bool(item.value)
-                if value and beat.notes:
-                    return None, "rest_with_notes"
-                if not value and not beat.notes:
-                    return None, "rest_without_notes"
-                beat.rest = value
-                rest_touched.add(beat_index)
+            reason = _apply_rhythm(item, beat, beat_index, rest_touched)
             touched.add("rhythm")
         elif item.field in ("string", "fret"):
-            if len(beat.notes) != 1:
-                return None, "chord_ambiguous" if beat.notes else "invalid_target"
-            note = beat.notes[0]
-            if item.field == "string":
-                value = int(item.value)
-                if not 1 <= value <= int(skeleton.stringCount):
-                    return None, "string_out_of_range"
-                note.string = value
-            else:
-                value = int(item.value)
-                if not 0 <= value <= int(skeleton.fretCount):
-                    return None, "fret_out_of_range"
-                note.fret = value
+            reason = _apply_tabs(item, beat, skeleton)
             touched.add("tabs")
+        elif item.field == "mute":
+            reason = _apply_mute(item, beat, beat_index, original_notes, paired_blocks)
+            touched.add("mute")
         else:
-            for note_position, note in enumerate(beat.notes):
-                if note_position >= len(original_notes[beat_index]):
-                    return None, "invalid_target"
-                original_note = original_notes[beat_index][note_position]
-                was_tied = bool(original_note.tieFromPrevious)
-                if not bool(item.value):
-                    if was_tied:
-                        return None, "tie_clear_unsupported"  # 只允许 no-op 清除
-                    continue
-                block = paired_blocks.get((beat_index, note_position))
-                tied_evidence = bool(
-                    block is not None and block.get("tied")
-                    and int(block.get("string", 0)) == original_note.string
-                )
-                if not tied_evidence and not _a4b_solution_evidence(original_note, was_tied):
-                    return None, "tie_no_evidence"
-                if not _adjacent_tie_source(original, working_before, beat_index, original_note):
-                    return None, "tie_no_adjacent_source"
-                note.tieFromPrevious = True
+            reason = _apply_tie(
+                item, beat, beat_index, original_notes, paired_blocks, original, working_before)
             touched.add("tie")
-    for index, beat in enumerate(copy.beats):
-        if beat.rest and beat.notes:
-            return None, "rest_with_notes"
-        if not beat.rest and not beat.notes and index in rest_touched:
-            return None, "rest_without_notes"
-    expected = _expected_ticks(skeleton, original.index)
-    if "rhythm" in touched and expected is not None:
-        if sum(ticks_of(beat) for beat in copy.beats) != expected:
-            return None, "tick_sum_mismatch"
-    if "tabs" in touched:
-        blocks = (tab_blocks or {}).get(original.index) or []
-        if not blocks:
-            return None, "no_tab_evidence"
-        notes = [note for beat in copy.beats for note in beat.notes]
-        block_dicts = [{"string": int(block.get("string", 0)),
-                        "tied": bool(block.get("tied"))} for block in blocks]
-        pairs = pair_blocks_to_notes(notes, block_dicts)
-        if len(pairs) != len(notes) or len({block for block, _note in pairs}) != len(blocks):
-            return None, "pair_mismatch"
-        for block_position, note_position in pairs:
-            if notes[note_position].string != int(blocks[block_position].get("string", 0)):
-                return None, "pair_mismatch"
+        if reason is not None:
+            return None, reason
+    reason = _post_invariants(
+        copy, touched, original, skeleton, tab_blocks, rest_touched)
+    if reason is not None:
+        return None, reason
     return copy, None
 
 
