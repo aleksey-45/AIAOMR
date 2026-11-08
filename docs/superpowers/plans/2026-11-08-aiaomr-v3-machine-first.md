@@ -212,3 +212,12 @@
 - 干净阈值（草案，T7 登记）：class=3、MP∈[1.6,200]、|skew|≤1.0、colorRatio≤0.003、noise≤0.05、staff/tab 线组置信度≥0.5；实测干净页 color≤0.0016/线组≥0.95，退化页 color_bars 0.0205、player_ui 0.0044、scan_noise 0.18。
 - 边界：tilt/低分辨率在 locate 阶段就 `E_NO_SYSTEM`，route 在 locate 之后触发不了 → 默认与路由同样失败，记已知边界；pre-locate 路由/deskew 是新的机械能力，另立计划。jpeg_q15 特征与干净页无差（有意短路）。
 - 偏差：共享工作区 `code_health` 的 2 条违规来自 T4 WIP（`glyphs.py` 413 行、`test_t4_symbols.py` 注释 26.6%），T5 文件自身合规；T4 收口后全量复核。真实 AI 决策质量与集成 sha 门留 T8（有 key 时复测）。
+
+### T4 符号族补齐（`502b975`，完成；T4a/T4d 按样本门槛不接线）
+
+- T4b 括号块：`digit_scan.py` 括号判据加高度（0.85–1.60 弦距，`_PAREN_MIN_HEIGHT_DEG`），左右括号各自剥离、剥到任一即 `tied`；六兆年 m34 `(9) 9 (9) 14` 4 块全可读、`tied`=[T,F,T,F]；样本 9 个非留出 tied 块 ≥3。
+- T4c legato/长连音：`glyphs.py` 分类比对加 ±1px 平移变体（9 个，取最大相似度）＋先验阈值 0.30/0.50/0.70→0.25/0.35/0.50；`ties.py::_TIE_MAX_GAP_DEG` 12→26（六兆年 m69 跨 3 拍长连音实测约 24 格）。m146 第 5 个 9 可读、m69 tie 认出、onset 失配消除。
+- T4a X 符头：非留出真图样本 2<3 → 不接线（m12/m45 仍走模型复核）；T4d tuplet/多声部非留出 0 → 不接线，证据表进 `docs/detectors.md`。
+- 门（Lead 复核）：四曲指标不降且六兆年提升（810→812/816、159→161/162、audit bar 3→1）；逐小节模型读数调用 7→4（剩 m1 整小节休止缺符号、m12/m45 X 头、m147 两位数+弧线合并）；A4b 最终 IR 口径 3→0；全量 pytest 1246 passed / 4 skipped / 1 xfailed（含 T6 WIP）；`code_health` 0。
+- tie 复核（`out/tmp/tie_metric.py`）：ND IR tie 端点 0→12（真值 12）、老人与海 2→0（真值 0）、Клетка 2/2 不变、六兆年 10→18（真值 16，多 2 个来自 m32/m140 跨小节同音高长弧，已记录）；tie 匹配音数 801→810。
+- 偏差：m147 第 5 块（`10` 被弧线连成超宽连通域）仍 abstain，样本 1<3 且需要 R-12 几何音高补齐接入读小节层（不在 T4 locate 写作用域），按回退条款保留模型读数并留证据。
