@@ -35,6 +35,8 @@
 | `correction/r2_tie_cross_measure_self` | 同批先改 m2 末拍 fret 再给 m3 首拍加 tie → m3 `tie_no_adjacent_source` |
 | `correction/r2_tie_paired_evidence` | 配对 tied 块 + 紧邻源 → 采纳 |
 | `correction/r3_string_out_of_range` / `r3_fret_out_of_range` | 越界 → `string_out_of_range` / `fret_out_of_range` |
+| `correction/i2_mute_evidence` | mute=True + 该音配对块 X 证据 → 采纳、dead note（I2/C） |
+| `correction/i2_mute_no_evidence` | mute=True 但无 X 证据 → `mute_no_evidence` 拒绝 |
 | `correction/e2e_dots_fix` | 4 拍 dots=1 → 0，端到端清 A1 |
 | `correction/raw_fallback` | content 只在 raw 里 → 仍可解析（空 corrections） |
 | `correction/empty_content` | 空 content → `E_VLM_EMPTY` |

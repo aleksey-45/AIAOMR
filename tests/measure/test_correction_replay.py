@@ -156,42 +156,27 @@ def test_fixture_r3_out_of_range_rejected(case: str, reason: str, tmp_path: Path
     assert reason in {entry["reason"] for entry in report.rejected}
 
 
-def _write_tmp_replay(tmp_path: Path, name: str, items: list[dict]):
-    """I2 的 mute 回放：task-17 scope 不含 tests/fixtures，故在 tmp 内生成响应。"""
-    case_dir = tmp_path / "replay" / name
-    case_dir.mkdir(parents=True)
-    body = {"content": json.dumps({"corrections": items}, ensure_ascii=False),
-            "usage": {}, "durationMs": 0, "raw": {}}
-    (case_dir / "correction.resp.json").write_text(
-        json.dumps(body, ensure_ascii=False), encoding="utf-8")
-    return get_provider("stub", offline_dir=str(case_dir))
-
-
-def _apply_with(provider, reads, tmp_path: Path, *, tab_blocks=None):
-    corrections = request_corrections({}, provider, tmp_path, "e" * 64).corrections
-    return apply_corrections(reads, corrections, skeleton=skeleton(), tab_blocks=tab_blocks)
-
-
-def test_replay_mute_adopted_with_paired_x_label_evidence(tmp_path: Path) -> None:
-    provider = _write_tmp_replay(tmp_path, "mute_ok", [
-        {"measure": 1, "beat": 1, "field": "mute", "value": True, "reason": "机器 X 标签"}])
+def test_fixture_mute_adopted_with_paired_x_label_evidence(tmp_path: Path) -> None:
+    corrections = _corrections("i2_mute_evidence", tmp_path)
     blocks = {1: [{"string": 2, "tied": False, "glyphs": 1, "mute": True, "label": "X"}]}
 
-    merged, report = _apply_with(
-        provider, [read(1, [beat(note=note(string=2))])], tmp_path, tab_blocks=blocks)
+    merged, report = apply_corrections(
+        [read(1, [beat(note=note(string=2))])], corrections,
+        skeleton=skeleton(), tab_blocks=blocks)
 
     assert report.adopted == (1,)
-    assert merged[0].beats[0].notes[0].fret == 0
-    assert merged[0].beats[0].notes[0].pitch is None
+    note_after = merged[0].beats[0].notes[0]
+    assert note_after.fret == 0 and note_after.pitch is None
+    assert "dead_note" in note_after.techniques
 
 
-def test_replay_mute_rejected_without_block_evidence(tmp_path: Path) -> None:
-    provider = _write_tmp_replay(tmp_path, "mute_no_evidence", [
-        {"measure": 1, "beat": 1, "field": "mute", "value": True, "reason": "猜测"}])
+def test_fixture_mute_rejected_without_block_evidence(tmp_path: Path) -> None:
+    corrections = _corrections("i2_mute_no_evidence", tmp_path)
     blocks = {1: [{"string": 2, "tied": False, "glyphs": 1}]}
 
-    _, report = _apply_with(
-        provider, [read(1, [beat(note=note(string=2))])], tmp_path, tab_blocks=blocks)
+    _, report = apply_corrections(
+        [read(1, [beat(note=note(string=2))])], corrections,
+        skeleton=skeleton(), tab_blocks=blocks)
 
     assert "mute_no_evidence" in {entry["reason"] for entry in report.rejected}
 
