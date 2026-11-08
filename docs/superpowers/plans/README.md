@@ -16,6 +16,6 @@
 | [simplify](2026-11-07-aiaomr-v3-simplify.md) | 2026-11-07 | 部分执行（T1/T3/T4 完成；T2 因 2/3 钩样本缺失回退未接线） |
 | [machine-first](2026-11-08-aiaomr-v3-machine-first.md) | 2026-11-08 | 已执行（T0–T8；真实 key 的 correction 端到端与 pre-locate 路由/deskew 为后续项） |
 | [interfaces](2026-11-08-aiaomr-v3-interfaces.md) | 2026-11-08 | 已执行（回放 fixture / correction-2 / pre-locate 路由 / delivery 阈值） |
-| [measure-numbers](2026-11-08-aiaomr-v3-measure-numbers.md) | 2026-11-08 | 执行中（印刷小节号链：检测/定位对账/装配编号） |
+| [measure-numbers](2026-11-08-aiaomr-v3-measure-numbers.md) | 2026-11-08 | 已执行（M1–M5；四曲 16 sha 全等、打上花火页1 IR 36→51、真实 key 验收；m26/m28 节奏问题与 class-5 视频为后续） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。

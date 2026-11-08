@@ -280,7 +280,7 @@ AIAOMR/
 
 ### 2.2 `skeleton` —— 骨架（分级，**不是"六项"**）
 
-**职责**：读全局参数与**中途变化点**。**不读总小节数**（由小节网格推导）。
+**职责**：读全局参数与**中途变化点**。**不读全局总小节数**（总数由小节网格与实际读数推导）；允许用五线谱上方的**印刷小节号链**做局部对账（S-06）。
 
 **输入**：首页裁片 + 每个系统的左侧头部裁片（用于发现中途变化），config
 **输出**：`Skeleton`（§3.2）
@@ -297,7 +297,7 @@ AIAOMR/
 | **P2** | **多小节休止**（RD-12） | CV 休止条+计数数字+印刷号跳变推导（T3）；CV abstain 回退 contact sheet 结构模型读 | 决定小节展开（AS-01）与读数跳过；错会整体错位 |
 | **P3** | 曲名 / 作者 | 头部模型调用取；读不出用文件名 stem / 空 | 人改代价最小 |
 | **—** | **谱号** | 固定低音谱号（`clefTranspose=-12`），不读 | 本产品只支持贝斯谱 |
-| **—** | ~~总小节数~~ | **不读**：`measureCount = len(measures)`，由定位层推导 | 没有验证机制（旧项目纯声明）、极易读错、且**没有任何用途**——A7 用印刷小节号链就够了 |
+| **—** | ~~总小节数~~ | **不读全局总数**：`measureCount = len(measures)`，由定位层与实际读数推导；印刷号链只作局部对账（S-06） | 没有验证机制（旧项目纯声明）、极易读错、且**没有任何用途**——A7 用印刷小节号链就够了 |
 
 #### 2.2.2 规则
 
@@ -308,7 +308,7 @@ AIAOMR/
 | S-03 | 调号**不参与**音高计算，只用于 A2 比对与导出显示 |
 | S-04 | 拍号/调号是**事件列表**（`{measure, value}`），不是单值；续行系统不印时**继承**上一值 |
 | S-05 | **续行系统不印拍号/调号**（旧项目实测：老人与海、打上花火的中段系统都不印）——"没印"**不等于**"变化"，禁止把缺印当变化 |
-| S-06 | 总小节数**禁止**读取；一切"总小节数不符"的检查取消 |
+| S-06 | **禁止把全局总小节数当独立读数**；总数 = 实际读到条数。允许并优先使用**印刷小节号链**（逐系统/逐页读到的号）作为分段、编号与跨页/跨帧对齐的**局部证据**；号链缺失回退"累加兜底"，冲突只报警不阻断（A7/A9） |
 | S-07 | 机器读取覆盖 `timeSignatures`/`keySignatures`/`multiRest`/`printed`/`clef` 后，`skeleton.source` 事件逐字段标 `cv`/`model`；骨架模型调用目标 **6→1**（仅文本/数字字段：曲名/艺术家/速度/调弦）。新增判据登记 `docs/detectors.md`「骨架机器读取」 |
 
 #### 2.2.3 中途换拍号 / 换调号的检测（两道，先读后聚类）
@@ -462,10 +462,11 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 
 | ID | 规则 |
 |---|---|
-| AS-01 | 多小节休止**必须**展开为 N 个空小节，N 来自 A9 的读数；N ≤ 0 必须报警 |
+| AS-01 | 多小节休止**必须**展开为 N 个空小节，N 来自 A9 的读数（或号链反推，见 AS-05）；N ≤ 0 必须报警 |
 | AS-02 | 反复/房子/D.S./Coda **必须**生成演奏顺序表；音符只写一次，禁止物理重复展开 |
-| AS-03 | 小节编号以印刷号优先、累加兜底；冲突报警 A7 |
+| AS-03 | 小节编号以印刷号优先、累加兜底；多小节休止展开 N 用前后号差校验；冲突报警 **A7**（编号链）与 **A9**（休止条数），只记录不阻断；IR 保留 `index`（连续 1..N）与 `printed` 双轨 |
 | AS-04 | 只支持单声部；多声部**必须**只保留主声部并在报告中记录丢弃 |
+| AS-05 | **印刷号链只作局部证据**：每个号必须过五道闸（位置带/小节线锚定/字形字号/链校验/结构对账，判据见 `docs/detectors.md`「印刷小节号链」）；号链缺失回退累加；`gridUncertain`/原因码写 `printed-chain.json` 与 `printed.chain` 事件，**不写 judgements**（避免干净基线被非语义差异污染） |
 
 ### 2.8 `writers` —— 输出格式层（L4）
 
@@ -886,6 +887,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 附点 | 尺寸/左邻/窗口/填充率/休止纵向范围 | [detectors.md#dots](detectors.md#dots) |
 | 休止 | 检测带/尺寸/合并/类别/斜标排除 | [detectors.md#rests](detectors.md#rests) |
 | 骨架机器读取 | 谱号/调号/拍号/多小节休止/印刷号/休止计数数字的 CV 判据 | [detectors.md](detectors.md)（「骨架机器读取」节） |
+| 印刷小节号链 | 五道闸（位置带/小节线锚定/字号/多位数/链校验）、负样本清单、原因码 | [detectors.md](detectors.md)（「印刷小节号链」节） |
 | 路由与 AI 决策层 | 干净短路阈值、重试/缓存/版本、correction 机器不变量 | [detectors.md](detectors.md)（「路由与 AI 决策层判据」节） |
 | pre-locate 预处理 | 缩略图口径、倾斜估计/精化、deskew/lowres 触发与边界 | [detectors.md](detectors.md)（「pre-locate 画像与机械操作」节） |
 | 连音 | 同音高/间距/基线/弧采样 | [detectors.md#ties](detectors.md#ties) |
@@ -910,10 +912,10 @@ score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 
 | **A4b** | **每个数字必须绑定恰好一个音头**（保序单射）；`H > D` 时，每个未绑定的音头**必须**标 `tieFromPrevious=true`，否则报警（"数字没印"或"音头多检"） | 报警 |
 | A5 | `音高 − 品位` 的众数 == 声明调弦 | 报警 |
 | A6 | 连音两端音高相同 | 报警 |
-| A7 | 印刷小节号严格递增且与累加一致 | 报警 |
+| A7 | 印刷小节号链与累加编号一致（跳变/重复/倒退报警），并与小节框数对账 | 报警 |
 | A8 | 字形模板标签 == 模型 `fret`（标签来自 R-14 的自举字形库；`X` 与数字同样按标签相等对账；标签长度与 `digit` 字符数不一致时不比较，交给计数检查） | 报警 |
 | A8b | 几何字形块数 == 模型音数（按"块↔音单调配对"判：还有未配对的块、或有未配对且不是连音后半的音 → 报警；连音后半没有新块不算漏读）。用来抓 A8 抓不到的"整音漏读/多读" | 报警 |
-| A9 | 多小节休止条数 > 0 | 报警 |
+| A9 | 多小节休止条数 > 0，且与前后印刷号差一致 | 报警 |
 | A10 | 模型未标 `unreadable` | 报警 |
 | **A11** | 连续 ≥3 个非休止小节时值 = X 且 X ≠ 当前有效拍号 → 提出**换拍号**候选 | 报警 → 终裁（§2.2.3） |
 | **A12** | 从某小节起 A2 连续 ≥3 小节失配且失配半音数恒定 → 提出**换调号**候选 | 报警 → 终裁（§2.2.3） |
@@ -1057,6 +1059,7 @@ out/<song>/
 ├── measures/<n>.json   # 每小节读取结果（含 call 引用）
 ├── ir.json
 ├── judgements.json
+├── printed-chain.json   # 印刷号链报告：values/reasons/gridUncertain/conflicts（M1/M2；信息产物，不是强制输入）
 ├── metrics.json        # 每阶段指标（§8.2）
 ├── events.ndjson       # 本次运行完整事件流（与 stdout 同格式，GUI 可回放）
 ├── run.log             # stderr 全文（GUI 日志面板）
@@ -1209,6 +1212,8 @@ out/<song>/
 | `locate.page` | 每页 | `file`、`systems`、`deg` |
 | `locate.system` | 每个系统 | `system`、`page`、`measures`、`y0/y1`、`tabLines[]`、`deg`、`warn?` |
 | `locate.done` | 阶段结束 | `systems`、`measures`、`durationMs` |
+| `printed.chain` | 印刷号链计算完成（信息事件） | `trusted`、`values`（系统→号）、`reasons`、`gridUncertain`、`conflicts`、`pages` |
+| `printed.chain.failed` | 号链计算异常（level=warn，不阻断） | `code`、`message` |
 
 **skeleton 级**
 
@@ -1216,6 +1221,8 @@ out/<song>/
 |---|---|---|
 | `skeleton.cv.done` | CV 骨架读数后 | `timeSignature`、`keySignature`、`clef`、`printed`、`multiRest`（T3） |
 | `skeleton.source` | CV 读数后 | 逐字段来源 `cv`/`model`（`timeSignatures`/`keySignatures`/`multiRest`/`printedMeasureNumbers`/`clef`/`tempo`/`tuning`/`title`/`artist`） |
+| `skeleton.printed_multirest` | 用号链反推补上多小节休止段 | `added[]`、`sections` |
+| `skeleton.multirest_conflict` | 号链反推与既有 multiRest 冲突（level=warn，不阻断） | `conflicts[]` |
 | `skeleton.done` | 一次调用后 | `title`、`artist`、`tempo`、`tuning[]`、`stringCount`、`timeSignature`、`measureCount`、`defaulted[]` |
 
 **route 级（AI 决策层，§2.12）**

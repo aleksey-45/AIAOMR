@@ -259,6 +259,14 @@
 
 **负样本清单（M1 实测，≥3/类除页码外）**：速度/排练大号数字（ND 首页 5、老人与海 3 个系统级大号）；TAB 品数（四曲所有 TAB 带，位置带外）；多小节休止大号计数（花火 `16/2/12` 三处，字号带外）；连音/技巧数字（六兆年 `(9)` 等，TAB 带内）；页码/UI——class-3 非留出语料**没有样本（0<3）**，按样本门槛只记录、不为其调参。
 
+**多小节休止反推（M2，`numbers.py::multirest_from_chain`/`merge_multirest`）**：
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| 反推成立条件 | 相邻两个**可信**号（前者小节上方有休止计数大号字形证据）+ 中间仅一条休止条 → `count = 号差`；页首/页末单边号不反推 | `score/locate/staff/numbers.py::multirest_from_chain`（RD-12/AS-05） | 打上花火页1：1→17 反推 16、23→25 反推 2、33→45 反推 12 |
+| 合并策略 | **只补既有 multiRest 的缺段**（从零不建，避免改四曲行为）；同段条数冲突保留旧值、发 `skeleton.multirest_conflict` warn | `merge_multirest` | M2；冲突只报警不阻断 |
+| 证据落点 | 链报告/`gridUncertain` 写 `printed-chain.json` 与 `printed.chain` 事件，不进 judgements（保护干净基线）；装配端 A7/A9 对账在 `IR.judgements` | `cli/stage_locate.py`/`cli/stage_skeleton.py`/`score/assemble.py` | M2/M3 |
+
 <a id="techniques"></a>
 
 ## 滑弦与其他
