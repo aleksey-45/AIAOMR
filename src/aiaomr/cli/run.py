@@ -24,6 +24,7 @@ from .delivery import from_context, undelivered
 from .preprocess import stage_preprocess
 from .reporter import Reporter
 from .route import stage_route
+from .stage_input import stage_class5_align
 from .stage_locate import stage_input, stage_locate
 from .stage_output import stage_assemble, stage_audit, stage_write
 from .stage_read import collect_reads, stage_read
@@ -58,6 +59,8 @@ def _new_context(args) -> RunContext:
 def _run_stages(ctx: RunContext) -> None:
     """按序跑阶段；被 `--until` 截停时后续阶段不再执行。"""
     stage_input(ctx)
+    # class-5 帧对齐/去重只在 `--class 5` 生效；其它 class no-op（见 stage_input.py）。
+    stage_class5_align(ctx)
     if not ctx.stopped:
         stage_preprocess(ctx)
     if not ctx.stopped:
