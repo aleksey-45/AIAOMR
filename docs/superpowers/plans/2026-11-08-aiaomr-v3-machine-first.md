@@ -1,0 +1,157 @@
+# AIAOMR v3 机器主判 + AI 决策层计划（2026-11-08）
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use subagent-driven-development or executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 按"AI 空间感差"这一判断重划职责：**读谱（定位、节奏、弦品、音高、骨架符号）尽量由机器决定**；AI 收缩为两层决策——① 干净输入下的**信息整合与符号改正**（只给候选/修正，不给音符与坐标）；② 干扰大/复杂输入下的**路由器**（选机械管线/变体，必要时拒收）。最终干净 class-3 语料做到：骨架模型调用 0、逐小节模型读数调用 0、复读只作为机器内部冲突的仲裁。
+
+**Architecture:** 新增路由层（操作注册表 + 程序画像 + 可选 AI 路由）与统一的"音符最终化"（去重/隔离/tie 全曲链接），把现在散在 read/verify 的覆盖逻辑收成一次；骨架读取从模型改为字形模板（谱号/调号/拍号/调弦/速度/多小节休止/印刷号）；AI 的 prompt 与 schema 与"读谱"物理隔离（只允许 route / correction 两类输出）。
+
+**Tech Stack:** Python 3.10、numpy、opencv-python-headless、pydantic、PyGuitarPro、pytest（**不新增依赖**；模板/分类只用 numpy/cv2）。
+
+**Spec:** `docs/spec-v3.md`；当前现状与缺口 `docs/current-state.md`；上一轮简化计划 `docs/superpowers/plans/2026-11-07-aiaomr-v3-simplify.md`；检测器调参明细 `docs/detectors.md`。
+
+## 基线（提交 `c54806b` 之后，四曲冷基线 `out/tmp/bench-base`）
+
+| 曲目 | 模式 | 几何弃权小节 | 逐小节模型读数调用 | 指标 | 审计 |
+|---|---|---|---|---|---|
+| NIGHT DANCER | geometry | 0/102 | **0** | 102/102、弦+品 352/352 | 0/0 |
+| Клетка | geometry | 0/65 | **0** | 65/65、480/480 | 0/0 |
+| 六兆年 | hybrid | 7/162 | **7** | 159/162、810/816 | bar=3 |
+| 老人与海 | hybrid | 12/58 | 3（回放口径） | 已验 38 节 100% | 0/0 |
+
+固定 AI 开销：**骨架 6 次/首**（谱号/调号/拍号/调弦/速度/曲名/结构）+ 复读（A1/A4b/A8b 候选时）。
+六兆年报警分布：A1×3、A4b×38、A8×66、A8b×2；弃权/可疑小节 7 个。
+行为等价门沿用 `out/tmp/bench-base` 的 16 个 artifact sha（4 曲 × rhythm-geometry/tab-geometry/judgements/.gp5）。
+
+## Global Constraints
+
+- **AI 的输出边界**：任何 AI 调用只允许两类 schema——`route`（闭集操作 ID + 参数 + 置信度 + 理由）与 `correction`（`{measure, beat, field, value, reason}`）；**禁止**输出音符表、拍序列、坐标、整段读数。两类 schema 与"读谱"prompt 物理隔离，版本号独立。
+- **确定性**：路由/修正必须可复现（temperature 0；按输入 SHA + routeVersion/correctionVersion 缓存）；同一输入两次运行的事件与产物一致。
+- **失败即默认**：无 key、超时、schema 非法、置信度低 → 回落保守默认管线并记 warning，不阻断（报警不阻断的延伸）；路由/修正调用计入预算闸。
+- **不新增依赖/GPU**；模板化遵循 `docs/detectors.md` 的来源与回归样本要求；新判据先写 `detectors.md` 再改代码。
+- **AI 不算"读"**：不把整页图发给模型（若批准缩略图例外，只用于路由、≤0.2 MP、单独 prompt 版本）；不"为看清一个数字单独发小图"除非规格明确开例外。
+- 行为等价任务：四曲 16 sha 全等 + 全量 pytest + `code_health` 0；行为改变任务：四曲指标不降 + 真图/合成门 + 单独记录差异。
+- 并行阶段不 `git add`/`commit`，由 Lead 统一提交。
+
+## Review Focus
+
+- **识别质量优先**：任何"机器化"都要先证明在四曲上不劣于现状，再谈调用数下降；不允许"模型调用变少、指标变差"。
+- **路由的失败模式**：坏输入不能被路由成"更差的机械管线"还不报警；低置信必须回落默认 + warning，且 `route.decided` 可审计。
+- **符号族样本门槛**：每类字形/符号 ≥3 个**非留出**真图样本才允许上模板（T2 符尾模板的教训）；训练/留出按页/曲/字体切分，两份数字都报。
+- **tie/音符最终化**：跨小节 tie 是跨 read 状态（`_link_ties` 全曲链），最终化必须在所有覆盖之后**只跑一次**；否则单边 tie 会静默进 GP5（审计不查 tie）。
+- **规格红线**：缩略图例外、坏输入拒收、`model` 整首兜底退出，都是**产品行为变化**，必须进 spec/AGENTS 并单独批准。
+
+## 待定决策（默认值已给，执行时若无人反对按默认走）
+
+| 决策 | 默认 | 影响 |
+|---|---|---|
+| 路由能否看缩略图 | **否**（先用零成本画像特征） | 精度 vs AGENTS"不整页发图"红线 |
+| 坏输入（class 1/5/6） | 有限机械尝试后**拒收**（退出码 1），不再整首模型读 | 产品行为变化，需 spec 修订 |
+| 路由调用预算 | 只在画像判"干扰/复杂"时调用，每页 ≤1 次，按 SHA 缓存 | 干净语料 0 路由调用 |
+| 曲名/艺术家文本 | 允许 AI 读文本（非空间读谱）或文件名兜底 | 需要 spec 明确"文本字段例外" |
+
+---
+
+### Task T0：弃权普查与画像指标（只读，无代码产品行为）
+
+**Files:** `out/tmp/` 临时脚本（不入库）；产出写进本计划执行记录或 `docs/current-state.md`（Lead 统一改）
+
+- [ ] 统计四曲 + gallery/held-out 页：每个 `suspicious` 小节的 reason（no_rhythm / abstain_x / block_abstain / onset_beat_mismatch / rhythm_*）、每类报警的可疑小节数、每类符号族的真图样本数（X 头、括号块、legato、tuplet、跨行 tie、多声部）。
+- [ ] 统计骨架每个字段（谱号/调号/拍号/调弦/速度/多小节休止/印刷号/曲名）在四曲上的模型读数与"可模板化"难度（是否有现成形状/数字资源）。
+- [ ] 产出排序表：**哪些符号族必须先补机器检测**、哪些骨架字段可以直接模板化、哪些必须保留 AI（文本）。
+- 门：只读脚本，不写产品代码；数字可复现（命令写进回答）。
+
+### Task T1：机械操作注册表 + 程序路由（行为等价）
+
+**Files:** Create `src/aiaomr/score/route.py`（注册表 + 画像 + `choose_route`）；Modify `cli/stage_locate.py`（input 阶段调用）、`cli/stage_read.py`（`choose_read_mode` 改为读路由结果）、`cli/run.py`（`--class auto`? 可选）；`tests/score/test_route.py`、`tests/test_cli.py`
+
+- [ ] `OperationRegistry`：为现有与规划中的机械操作登记 `opId`、参数 schema、前置条件、回退值（`normalize.*` / `locate.*` / `read.*` / `reject.*`）；未知 opId 一律非法。
+- [ ] `PageProfile`：零成本画像（分辨率、模糊/噪点、倾斜、彩色覆盖比例、投影谱线置信度、TAB 线组置信度——均用现有 CV 指标，不调模型）。
+- [ ] `choose_route(profile, class_hint)`：等价复刻现有 `choose_read_mode` 行为（geometry/hybrid/model 三态映射为 op 组合），默认路由 = 当前默认管线；发 `route.decided` 事件（`ops`、`confidence`、`reasons`、`profile` 摘要）。
+- [ ] TDD：先写"干净 class-3 → 默认路由"与"未知 opId → 非法回落默认"的测试；再实现。
+- 门：四曲 16 sha 全等（行为等价）；`judgements.readMode` 不变；全量 pytest；`code_health` 0；事件 seq/`run.finished` 不变。
+- Commit：`refactor(score): 机械操作注册表与程序路由（行为等价）`
+
+### Task T2：音符最终化（去重/隔离/tie 一次过）——含跨小节 tie 修复
+
+**Files:** Create `src/aiaomr/score/finalize_notes.py`；Modify `cli/stage_read.py`（去掉局部 dedupe/quarantine）、`cli/stage_verify.py`（所有覆盖之后调用一次）、`score/tab/apply.py`（tie 逻辑迁出/复用）、`score/geometry_measures.py`（`_link_ties` 迁出为公共全曲函数）；`tests/score/test_finalize_notes.py`
+
+- [ ] 先写失败测试：① 最小复现——两条相邻 read，`_link_ties` 后两端成立，`apply_machine_values` 后目标端被断（现行为）；② 同拍同弦重复音在复读替换后必须被最终化丢弃并计数；③ tie 两端配对校验（`tie` ↔ `tieFromPrevious` 同弦同品同音高，配不上清掉并记 warning）；④ 空/unreadable/多小节休止 read 原样透传。
+- [ ] 实现 `finalize_notes(reads, skeleton) -> (reads, report)`：dedupe → unreadable 隔离 → 全曲 tie 链接（跨 read `previous`）→ tie 双向校验；纯函数、无事件；事件由 cli 从 `report` 发（`read.duplicates`、`finalize.tieBroken` warning）。
+- [ ] `apply_machine_values` 不再自己维护 `previous` 断 tie；机器值改写后由 `finalize_notes` 统一重链。
+- [ ] 单独行为门：跨小节 tie 修复**会改 `.gp5` 字节**（六兆年存在跨小节 tie）。门改为：四曲 string_fret/pitch_exact/bars_add_up/audit **不降**；新增"IR tie 与真值 tie 一致数"（真值 JSON 有 `tie`/`tieFromPrevious`）上升；全量 pytest。
+- Commit：`fix(score): 音符最终化统一（去重/隔离/跨小节 tie 一次过）`
+
+### Task T3：机器读骨架（谱号/调号/拍号/调弦/速度/多小节休止/印刷号）
+
+**Files:** Create `src/aiaomr/score/skeleton_cv.py`（或 `score/locate/skeleton.py`）；Modify `cli/stage_skeleton.py`、`measure/global_facts.py`（模型路径保留为文本兜底）；`tests/score/test_skeleton_cv.py`、`tests/corpus/`（真图页眉门）
+
+- [ ] 复用现有形状/模板资源：低音谱号模板（head/形状框架）、调号升降号计数（`accidental_shapes.py`）、拍号数字（TAB 数字模板）、多小节休止条+数字（R-19 + 数字模板）、印刷小节号（数字模板）；速度数字（数字模板）；调弦字母（小字符集模板，需样本门槛）。
+- [ ] 先写测试：四曲页眉逐字段与当前 `skeleton.json` 对照（调号/拍号/调弦/速度/多小节休止）；差异逐条列出并人工判是否机器更对；`skeleton.json` 行为改变需单独基线。
+- [ ] AI 只保留文本字段：曲名/艺术家（或文件名兜底）；若决定连文本也不给 AI，则用文件名+元数据并在 spec 里写明。
+- 门：四曲 `skeleton` 字段正确（与真值/现模型读数对照）；骨架模型调用 **6→0（文本字段除外）**；四曲读数指标不降；全量 pytest。
+- Commit：`feat(skeleton): 谱号/调号/拍号/调弦/速度/休止改机器模板读取`
+
+### Task T4：符号族补齐（机器接管剩余弃权）
+
+**Files:** `score/locate/staff/`（X 头模板、括号块解析、slur/legato、tuplet）、`score/tab/glyphs.py`/`digit_scan.py`（括号剥离）、`score/staff/pitch.py`（legato 推 fret 用 R-12 音高）；对应测试与 fixtures
+
+- [ ] T4a **X 符头**：模板分类（无样本不接线，参照 T2 教训）；门：语料 X 头全对、四曲指标不降。
+- [ ] T4b **括号块 `(9)`**：机器字形分类前剥离括号字形、分类内层数字，块标 `tied`；门：六兆年 m34 一类块由 abstain 变可用，模型调用数下降。
+- [ ] T4c **legato/勾弦（TAB 不印数字）**：用五线谱音高（R-12）+ 同弦延续 + slur 弧判定推 fret/弦，替代"模型读"；配 A4b 报警收敛；门：六兆年这类小节 bars_add_up 不降、A4b 数下降。
+- [ ] T4d **tuplet/多声部**：先普查样本量；样本不足按 T2 回退条款**不接线**，只留证据。
+- 门（逐字族）：每类 ≥3 非留出真图样本；四曲指标不降；**逐小节模型读数调用目标 7→0**（达不到就报告差在哪类）。
+- Commit：按子任务分提交（`feat(locate): X 符头模板`、`feat(tab): 括号连音块解析`、`feat(score): legato 无数字音用几何音高补全`）
+
+### Task T5：AI 路由层（干扰大/复杂输入）
+
+**Files:** Create `src/aiaomr/score/ai_router.py`、`src/aiaomr/measure/prompts/route.md`、`measure/route.py`（L2 调用）；`cli/route.py` 编排；`tests/measure/test_route_prompt.py`、`tests/score/test_ai_router.py`、`tools/make_degraded_corpus.py`（合成退化测试集）
+
+- [ ] 路由输入：特征版（`PageProfile`）优先；只有决策点"低置信 + 高干扰"才允许缩略图版（**默认关闭**，等规格批准）。
+- [ ] schema：`{inputClass, pages:[{page, ops[], params, confidence, reasons}]}`；闭集 opId；未知/非法 → 默认路由 + warning；重试 ≤1；缓存 `route/<inputSha>/<routeVersion>.json`；temperature 0。
+- [ ] 干净语料短路：画像判"干净" → 不调用 AI 路由（0 调用），直接默认管线（门：四曲 16 sha 全等）。
+- [ ] 合成退化集：从干净页生成 JPEG 压缩/倾斜/彩色条/低分辨率/扫描噪点/播放器 UI 覆盖；A/B：默认管线 vs 路由结果，指标看**下游** bars/string_fret/pitch/audit + 调用成本。
+- [ ] 事件：`route.decided`（含 `ops/params/confidence/reasons/profile`）、`route.skipped`（干净短路）；预算闸；失败回落默认。
+- 门：干净语料 0 路由调用 + sha 全等；退化集路由后下游指标不劣于默认；全量 pytest。
+- Commit：`feat(route): AI 决策层路由到机械操作（特征优先，失败回落默认）`
+
+### Task T6：AI 整合/纠错层（受限 schema，替代逐小节读图）
+
+**Files:** Create `measure/prompts/correction.md`、`measure/correction.py`（L2）、`score/integrate.py`（L3 采纳规则）；Modify `cli/reread.py`/`stage_verify.py`（复读改为"整合请求"）；prompt registry 升版本
+
+- [ ] 输入：机器事实表（逐拍时值、TAB 块值+候选标签+分数、tie、音高、弃权清单、全局约束）；输出：`corrections[]`（只允许 `{measure, beat, field ∈ {duration,dots,rest,string,fret,tieFromPrevious}, value, reason}`）。
+- [ ] 采纳规则：修正必须通过机器不变量（tick 和、块数、同弦同品、tie 配对）才生效；否则记拒绝；原读数保留并报警。
+- [ ] 复读（A1/A4b/A8b）重写为"整合请求"：不再让模型重读整段，只要求它对机器给出的候选/冲突做选择；盲读约束改为"只给机器候选与证据，不给第一次读数"。
+- [ ] 测试：候选二选一、tie 修正、拒绝路径、盲读独立性（请求不含原读数）、`--resume` 缓存。
+- 门：四曲指标不降；AI 调用数（读数类）目标 0（若 T4 完成后）；全量 pytest。
+- Commit：`feat(measure): AI 只做候选整合与符号改正（受限 correction schema）`
+
+### Task T7：规格与红线修订
+
+**Files:** `docs/spec-v3.md`（§2 职责、§2.10 阶段、§2.11 AI 边界、§4.2 prompt 表、§7/§8 事件、§5.1 开关）、`AGENTS.md`、`docs/README.md`
+
+- [ ] 新增"AI 权限边界"：只允许 route/correction 两类输出；prompt/schema 与读谱物理隔离；版本号独立。
+- [ ] 路由层：`route.decided` 事件、操作注册表、干净短路、失败回落；`--class auto`（如实现）。
+- [ ] 坏输入策略：删除"整首退回模型"作为默认兜底，改为"有限机械尝试 → 拒收（退出码 1）/ 路由到更鲁棒管线"。
+- [ ] 缩略图例外（若批准）：≤0.2 MP、仅路由 prompt、禁止用于读数、单独 prompt 版本与审计字段；不批准则明文禁止。
+- [ ] 文本字段例外：曲名/艺术家等文本允许 AI 读（非空间读谱）或文件名兜底。
+- 门：`test_spec_refs`、`test_layers`、`test_detector_docs` 全绿；`detectors.md` 与代码常量一致。
+- Commit：`docs(spec): AI 权限边界、路由层与坏输入策略修订`
+
+### Task T8：验证与收口（Lead）
+
+- [ ] 四曲干净基线（指标 + sha）与 held-out（gallery/退化集合成）复测；AI 足迹表：骨架调用、读数调用、复读调用、路由调用、成本。
+- [ ] 确定性：同输入跑两次，路由/修正/产物一致；`--resume` 不重复计费。
+- [ ] 回退开关：`hybrid` 旧路径保留到机器版稳定（配置或 `--read-mode`）；记录切换条件。
+- [ ] 更新 `docs/current-state.md` 时间线、`docs/superpowers/plans/README.md` 状态与 `docs/detectors.md` 新判据；由 Lead 统一提交。
+
+## 本计划不做的事
+
+- 不做手机照片/视频截图/长条谱的**识别能力本身**（只做路由与拒收策略；能力另立计划）。
+- 不引 OCR/深度学习/GPU/新依赖；不把整页图或小图发给模型（除规格批准的缩略图例外）。
+- 不改验收阈值（0.90/0.95 仍只在任务 15 例外流程里动）；不按小节打补丁、不查真值纠错。
+- 不一次性删除 `model` 模式：先加路由与拒收，指标稳定后再删旧兜底。
+
+## Execution Handoff
+
+建议顺序：T0 普查 → T1（等价路由骨架）→ T2（音符最终化，tie 修复单独门）→ T3（机器骨架）→ T4（符号族，逐字族回退）→ T5（AI 路由）→ T6（AI 整合/纠错）→ T7（规格）→ T8（收口）。T1/T2 是后续一切的前置；T5/T6 依赖 T3/T4 把"机器能判"的部分先做实。执行期间不 `git add`/`commit`；每任务报告文件、门命令输出、指标/调用数对照与偏差；行为改变任务必须单独列差异与回退方案。
