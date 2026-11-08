@@ -267,6 +267,21 @@
 | 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious}`；重试 ≤1；缓存 `correction-1`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`_FIELDS`（RD-16） | 规格 §2.12 |
 | correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |
 
+<a id="prelocate"></a>
+
+## pre-locate 画像与机械操作（I3）
+
+**回归样本**：`tests/score/test_preprocess.py`（含真实退化页 `out/tmp/degraded/input_1/tilt_2_5deg.png` → 7 系统/21 小节）；干净四曲 16 产物 sha 对照 `out/tmp/bench-final/run`
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| 画像缩略图口径 | 长边 ≤1600 px 缩略图上量 skew/color/blur/noise（全分辨率 detection_gray 在 34MP 页要 4–7s）；`blur/noise` 是**缩略图口径**，只用于相对比较 | `score/preprofile.py::PREPROFILE_MAX_EDGE` | I3 实测（缩略图 <0.3s/页） |
+| 倾斜估计（带符号） | 长条连通域碎片逐条 `cv2.fitLine` 取带符号角、中位；过滤：宽 ≥0.02×页宽、高 ≤0.35×宽、面积 ≥0.30×宽、≥30 像素、\\|角\\| ≤10°；<0.2° 当 0 | `score/preprofile.py::_LINE_*`、`_SKEW_MAX_DEG`、`_SKEW_DEADBAND_DEG` | I3 实测：真实退化页估计 2.51°（真值 2.50°）；`line_runs` 倾斜页 0 条、`principal_axis` 无方向，均不可复用 |
+| 倾斜精化 | 粗估角 ±0.12°、步长 0.01°，按"旋转后 `line_runs` 条数/总跨度"取最大（实测峰值 −2.50°） | `score/preprofile.py::_REFINE_SPAN_DEG`/`_REFINE_STEP_DEG`、`_refine_skew_deg` | I3 实测：角误差 >0.04° 时 locate 掉到 0–1 系统；精化后 7 系统 |
+| deskew 触发 | `1.0° < |skew| ≤ 5.0°` 才旋转，角度 = −skew，`PIL rotate(BICUBIC, expand=True, 白底)`；干净页严格 no-op（不触发不写文件/不发事件） | `score/preprofile.py::DESKEW_TRIGGER_DEG`/`DESKEW_MAX_ANGLE_DEG`、`_deskew` | I3 实测 |
+| lowres 触发 | `MP < 1.6` 且**整页高度 ≥800 px**（横条/单谱表裁片不放大：裁片自带 `crop.target_mp_min` 上采样）→ LANCZOS 升到 1.6MP（宽高取 ceil 保证 ≥1.6MP） | `score/preprofile.py::LOWRES_TRIGGER_MP`/`LOWRES_TARGET_MP`/`_LOWRES_MIN_PAGE_HEIGHT`、`_upscale` | 计划默认；**已知能力边界**：20% 下采样页（1.39MP）上采样后 locate 仍 0（五条谱线已糊），实测可定位下限约 ≥3.1MP、≤2.2MP 不可 |
+| 预处理指纹 | 版本 `preprocess.json` 记 `PREPROCESS_VERSION`、源 sha、逐页 op/角度/尺寸；`--resume` 且 `pageset.json` 存在时跳过 | `score/preprofile.py::PREPROCESS_VERSION`、`cli/preprocess.py::MANIFEST` | I3 |
+
 <a id="delivery"></a>
 
 ## 交付品质判据（T8）

@@ -20,6 +20,7 @@ from .budget import CostGuard
 from .context import RunContext
 from .control import Blocked, load_config_for
 from .delivery import from_context, undelivered
+from .preprocess import stage_preprocess
 from .reporter import Reporter
 from .route import stage_route
 from .stage_locate import stage_input, stage_locate
@@ -29,7 +30,8 @@ from .stage_skeleton import stage_skeleton
 from .stage_verify import stage_verify
 
 #: 命令行的阶段名；`--until` 只认这些。
-STAGES = ["input", "locate", "skeleton", "read", "verify", "assemble", "write", "audit"]
+STAGES = ["input", "preprocess", "locate", "skeleton", "read", "verify", "assemble",
+          "write", "audit"]
 
 
 def _new_context(args) -> RunContext:
@@ -55,6 +57,8 @@ def _new_context(args) -> RunContext:
 def _run_stages(ctx: RunContext) -> None:
     """按序跑阶段；被 `--until` 截停时后续阶段不再执行。"""
     stage_input(ctx)
+    if not ctx.stopped:
+        stage_preprocess(ctx)
     if not ctx.stopped:
         stage_locate(ctx)
     if not ctx.stopped:

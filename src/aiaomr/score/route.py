@@ -16,6 +16,21 @@ import numpy as np
 from .locate.page import detection_gray
 from .locate.preprocess import adaptive_cut, ink_extents, line_runs
 from .locate.staff.shapes import principal_axis
+from .preprofile import (
+    DESKEW_MAX_ANGLE_DEG,
+    DESKEW_TRIGGER_DEG,
+    LOWRES_TARGET_MP,
+    LOWRES_TRIGGER_MP,
+    OP_DESKEW,
+    OP_LOWRES,
+    PREPROCESS_VERSION,
+    PreOp,
+    PrePage,
+    PreProfile,
+    apply_plan,
+    measure_preprofile,
+    plan_preprocess,
+)
 
 #: 读数模式取值；与 `cli/stage_read.py` 的同名常量共用（score/ 不能 import cli/）。
 MODE_GEOMETRY = "geometry"
@@ -50,6 +65,13 @@ _CORE_OPS: tuple[OpSpec, ...] = (
     OpSpec("reject.budget", {}),
 )
 
+#: I3 pre-locate 机械操作：**不属于**读管线 opId 闭集（route AI 不能选它们），
+#: 由 `cli/preprocess.py` 按 PreProfile 条件触发；单独登记便于审计/扩展。
+_PREPROCESS_OPS: tuple[OpSpec, ...] = (
+    OpSpec(OP_DESKEW, {"angleDeg": float}),
+    OpSpec(OP_LOWRES, {"targetMp": float}),
+)
+
 _GEOMETRY_OPS = tuple(spec.op_id for spec in _CORE_OPS[:7])
 _DEFAULT_OPS: dict[str, tuple[str, ...]] = {
     MODE_GEOMETRY: _GEOMETRY_OPS,
@@ -67,9 +89,14 @@ class OperationRegistry:
         return _CORE_OPS
 
     @classmethod
+    def preprocess_ops(cls) -> tuple[OpSpec, ...]:
+        """pre-locate 机械操作（deskew/lowres）；不是读管线闭集的一部分。"""
+        return _PREPROCESS_OPS
+
+    @classmethod
     def resolve(cls, op_id: str) -> OpSpec:
         """按 opId 取登记项；未登记直接抛 `ValueError`（非法 opId）。"""
-        for spec in _CORE_OPS:
+        for spec in (*_CORE_OPS, *_PREPROCESS_OPS):
             if spec.op_id == op_id:
                 return spec
         raise ValueError(f"未登记的机械操作 opId：{op_id!r}")

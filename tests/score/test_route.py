@@ -19,10 +19,14 @@ from aiaomr.score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
     MODE_MODEL,
+    PREPROCESS_VERSION,
     OperationRegistry,
     PageProfile,
+    PreProfile,
     choose_route,
     default_ops,
+    measure_preprofile,
+    plan_preprocess,
 )
 from tests.fixtures.pages import one_system_page
 
@@ -184,3 +188,22 @@ def test_decision_payload_is_flat_and_json_serializable():
 def test_mode_constants_are_shared_with_stage_read():
     assert (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL) == (
         READ_MODE_GEOMETRY, READ_MODE_HYBRID, READ_MODE_MODEL)
+
+
+def test_preprofile_is_reexported_from_route():
+    """I3：pre-locate 画像从 `score/route.py` 转出（spec 引用 route.py 不破）。"""
+    from aiaomr.score import preprofile
+
+    assert PreProfile is preprofile.PreProfile
+    assert measure_preprofile is preprofile.measure_preprofile
+    assert plan_preprocess is preprofile.plan_preprocess
+
+
+def test_preprocess_op_ids_are_registered_but_not_in_default_route():
+    pre_ops = {spec.op_id for spec in OperationRegistry.preprocess_ops()}
+    assert pre_ops == {"normalize.deskew", "normalize.lowres"}
+    assert not pre_ops & {spec.op_id for spec in OperationRegistry.all()}
+    for mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL):
+        assert "normalize.deskew" not in default_ops(mode)
+        assert "normalize.lowres" not in default_ops(mode)
+    assert PREPROCESS_VERSION == "1"
