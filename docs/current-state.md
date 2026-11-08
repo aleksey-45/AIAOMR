@@ -245,6 +245,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 | 报警不阻断；低分小节标 unknown 继续跑完、报告统一列出 | 不让一个小节毁掉整首（已定，2026-10-19） | 报告会变长，需按分数排序 |
 | 像素阈值全部以 deg 为单位、进参数表 | 换分辨率不崩 | 2026-10-19 清理后参数只剩 11 个；固定值写死成代码常量（见 §7 与 `docs/threshold-audit.md` §12） |
 | 真值以“谱面那份”为准：`打上花火` 用 GPX 重转的 `.gp5` | 同目录那份 `.gp5` 是另一份转写，107 小节有 10 小节不同 | 旧 `out/p1/*/truth.json` 已过期 |
+| **真值同一性核对（2026-11-08）**：`打上花火/truth.gp` 是 GPX（zip，`Content/score.gpif`），与 `打上花火/打上花火.gp` 同 SHA（F693…）；`corpus/truth/打上花火.gp5` 与 `truth.gp` **107 小节逐小节音符/拍数/tick 完全一致（0 差异）**，即评测用的 corpus 真值就是这份 truth 的等价转换；同目录 `打上花火.gp5`/`read/t/tab.gp5` 是另一份转写（306 vs 305 音，m19/20/26/30/32 等不同） | alphaTab dump：`node out/tmp/dump_score.mjs ...`；对比脚本输出 `out/tmp/truth_compare.json`（0 差异） | 2026-11-08 复分析；第一页全真成立（clean page1 51/51 小节、88/88 音对；视频帧预览页1 仅 43/51、78/88） |
 | 写法：先写失败测试、按规范编号实现、一处判据一个文件 | 可回溯 | 单元测试多，真页面门缺失 |
 
 ## 7. 参数与阈值
@@ -381,7 +382,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 6. m16 这类整小节休止的识别：`rest_bar` 覆盖率阈值在真页面不够。多小节休止的计数已改由**骨架阶段**单独读取（RD-12，`measure/structure.py::read_structure`，每页一张 contact sheet），写回 `Skeleton.multiRest`；读小节时直接跳过这些显示小节。
 7. **5/6 弦 TAB 只会认出 4 条线**：`tab/lines.py` 的 `find_tab_group` 按 4→5→6 顺序试，前 4 条总是先满足 4 线条件，`TabGroup.count` 恒为 4（旧行为保留；当前语料包括六兆年都是 4 弦，没暴露）。修它会改定位输出，要单独立项。
 8. `tab/digits.py`（不抹弦线、按线位置定弦、括号品数标 `tied`）**已接线**：CLI 的 `_attach_digit_geometry` 把每小节数字块的线位置挂进 hints，弦号由几何定（RD-13）。`tab/slides.py`（滑入/滑出斜线）**已接线**（RD-15：`score/geometry_measures.py` 调 `detect_slides`，写进 `Note.techniques` → GP5 note effect）。
-9. 真值现状：`打上花火` 已移出测试集（同目录旧 `.gp5` 是另一份转写，谱面版 `corpus/truth/打上花火.gp5` 需要 alphaTab 才能重导）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。**2026-11-08 用户确认**：`打上花火#1.png` 是干净导出第 1 页（印刷 1–51），其真值可用；其余小节未写/未验证，单页评测只允许该页范围。
+9. 真值现状：`打上花火` 已移出测试集（同目录 `打上花火.gp5` 是另一份转写，**真值为 `打上花火/truth.gp`（GPX）**，其第一页已确认全真；`corpus/truth/打上花火.gp5` 经逐小节核对与该 truth 全 107 小节音符/拍数/tick 完全一致（0 差异，2026-11-08），可作为等价转换使用）；`Клетка` 的 `out/p1` 仍是旧 79 框编号；`六兆年` 的 truth.json 已从 `.gp` 导出（162 小节），可用。**2026-11-08 用户确认**：`打上花火#1.png` 是干净导出第 1 页（印刷 1–51），其真值可用；其余小节未写/未验证，单页评测只允许该页范围。
 10. P2 计划剩余：非 TAB 报警的复读/终裁、A6/A7/A9–A12、eval 语料门、prompt 版本化缓存（**注册表已落地**：`measure/prompt_registry.py`；按版本号的缓存未做）（并发、预算闸、几何读数缓存已落地）。
 
 **P2（文档与一致性）**
