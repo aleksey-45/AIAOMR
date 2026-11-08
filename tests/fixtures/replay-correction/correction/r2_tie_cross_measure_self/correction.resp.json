@@ -1,0 +1,6 @@
+{
+ "content": "{\"corrections\": [{\"measure\": 2, \"beat\": 1, \"field\": \"fret\", \"value\": 9, \"reason\": \"fixture: group edits previous measure last beat\"}, {\"measure\": 3, \"beat\": 1, \"field\": \"tieFromPrevious\", \"value\": true, \"reason\": \"fixture: cross-measure tie relying on group edit\"}]}",
+ "usage": {},
+ "durationMs": 0,
+ "raw": {}
+}

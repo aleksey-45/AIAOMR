@@ -1,0 +1,6 @@
+{
+ "content": "{\"inputClass\": 3, \"pages\": [{\"page\": 1, \"ops\": [\"read.rhythm_geometry\", \"read.tab_geometry\"], \"params\": {}, \"confidence\": 0.9, \"reasons\": [\"fixture: clean geometry\"]}]}",
+ "usage": {},
+ "durationMs": 0,
+ "raw": {}
+}

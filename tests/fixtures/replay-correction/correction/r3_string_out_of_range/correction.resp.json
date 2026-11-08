@@ -1,0 +1,6 @@
+{
+ "content": "{\"corrections\": [{\"measure\": 1, \"beat\": 1, \"field\": \"string\", \"value\": 9, \"reason\": \"fixture: string > stringCount\"}]}",
+ "usage": {},
+ "durationMs": 0,
+ "raw": {}
+}
