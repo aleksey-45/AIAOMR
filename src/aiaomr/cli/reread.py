@@ -27,6 +27,34 @@ from .geometry_cache import load_geometry_cache
 _GEOMETRY_CACHE = "rhythm-geometry.json"
 
 
+def _blocks_with_mute_evidence(tab) -> dict | None:
+    """把 machine_labels 的 mute/X 标签合进 TAB 块，供 mute 采纳按 onset 配对取证。
+
+    `apply_corrections` 的 mute 证据入口读块上的 `mute`/`label` 字段；`blocks_by_measure`
+    本身只有 string/tied/glyphs，所以这里按块序与 `machine_labels_by_measure` 对齐补上。
+    """
+    blocks_by_measure = getattr(tab, "blocks_by_measure", None)
+    if not blocks_by_measure:
+        return None
+    labels_by_measure = getattr(tab, "machine_labels_by_measure", None) or {}
+    merged: dict[int, list[dict]] = {}
+    for measure, blocks in blocks_by_measure.items():
+        labels = labels_by_measure.get(measure) or []
+        enriched: list[dict] = []
+        for index, block in enumerate(blocks):
+            item = dict(block)
+            label = labels[index] if index < len(labels) else None
+            if label is not None:
+                item["mute"] = bool(getattr(label, "mute", False))
+                if item["mute"]:
+                    item["label"] = "X"
+                elif getattr(label, "value", None) is not None:
+                    item["label"] = str(label.value)
+            enriched.append(item)
+        merged[measure] = enriched
+    return merged
+
+
 def _correction_candidates(ctx: RunContext, tab, alarms) -> list[int]:
     """整合请求的候选小节：TAB 可疑块 + A8b + A1/A4b + unreadable。"""
     from ..score.tab.reread import candidate_measures
@@ -102,7 +130,7 @@ def integrate_corrections(ctx: RunContext, tab, alarms):
     try:
         reads, report = apply_corrections(
             ctx.reads, outcome.corrections, skeleton=ctx.skeleton,
-            tab_blocks=getattr(tab, "blocks_by_measure", None))
+            tab_blocks=_blocks_with_mute_evidence(tab))
     except Blocked:
         raise
     except Exception as exc:  # noqa: BLE001 - 采纳失败只回退原读数，不阻断交付

@@ -818,3 +818,72 @@ def test_verify_records_staff_pitch_evidence(tmp_path: Path, monkeypatch) -> Non
     assert staff_pitch["agree"] >= 1
     a2 = [alarm for alarm in judgements["alarms"] if alarm["rule"] == "A2"]
     assert a2  # 证据不消报警：A2 照旧保留
+
+
+@pytest.mark.parametrize(("mute_evidence", "adopted", "reason"), [
+    (True, 1, None),
+    (False, 0, "mute_no_evidence"),
+])
+def test_reread_integrate_carries_machine_mute_evidence(
+    tmp_path: Path, mute_evidence: bool, adopted: int, reason: str | None,
+) -> None:
+    """生产路径：cli/reread 把 machine_labels 的 mute/X 证据合进 blocks，mute 修正才可采纳。"""
+    from types import SimpleNamespace
+
+    from aiaomr.cli.reread import integrate_corrections
+    from aiaomr.kernel.contracts import MeasureRead, PageSet
+    from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
+    from aiaomr.providers.registry import get_provider
+    from aiaomr.score.locate.tab.glyphs import BlockValue
+    from aiaomr.score.skeleton.read import default_skeleton
+    from aiaomr.score.tab.facts import TabFacts
+    from aiaomr.score.verify.invariants import Alarm
+
+    replay = tmp_path / "replay"
+    replay.mkdir()
+    correction = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
+                                   "value": True, "reason": "机器 X 标签"}]}
+    (replay / "correction.resp.json").write_text(json.dumps({
+        "content": json.dumps(correction, ensure_ascii=False), "usage": {},
+        "durationMs": 0, "raw": {}}, ensure_ascii=False), encoding="utf-8")
+    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
+    read = MeasureRead(index=1, beats=[Beat(
+        duration="quarter", dots=0, rest=False,
+        notes=[Note(string=2, fret=3, pitch=33, digit=Digit(value="3", glyphs=1, bound=True))],
+        evidence=evidence)])
+    label = (BlockValue(labels=("X",), value=None, mute=True, score=0.9, margin=0.1)
+             if mute_evidence else
+             BlockValue(labels=("9",), value=9, mute=False, score=0.9, margin=0.1))
+    tab = TabFacts(
+        blocks_by_measure={1: [{"string": 2, "tied": False, "glyphs": 1}]},
+        labels_by_measure={1: [label]}, facts=[], counts=[], samples=[], classes={},
+        removed=0, abstained_blocks=0, machine_labels_by_measure={1: [label]}, suspects=[])
+
+    class _Reporter:
+        def __init__(self) -> None:
+            self.events: list = []
+
+        def emit(self, stage: str, event: str, **data) -> None:
+            self.events.append((stage, event, data))
+
+    ctx = SimpleNamespace(
+        reads=[read], skeleton=default_skeleton("t"), out_dir=tmp_path / "out",
+        sha=("a" * 64) if mute_evidence else ("b" * 64),
+        args=SimpleNamespace(force=[]),
+        provider=get_provider("stub", offline_dir=str(replay)),
+        reporter=_Reporter(), guard=None,
+        pageset=PageSet(pages=[], class_=3, degGlobal=0.0),
+        tasks=[], crop_images={},
+    )
+
+    reads, _tab, _alarms, info = integrate_corrections(
+        ctx, tab, [Alarm("A4b", 1, "notehead", "digit or tieFromPrevious")])
+
+    assert info["adopted"] == adopted
+    note = reads[0].beats[0].notes[0]
+    if adopted:
+        assert note.fret == 0 and note.pitch is None
+        assert "dead_note" in note.techniques
+    else:
+        assert info["skipped"][0]["reason"] == reason
+        assert note.fret == 3 and note.pitch == 33
