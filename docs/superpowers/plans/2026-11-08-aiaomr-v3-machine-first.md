@@ -194,3 +194,10 @@
 - 新增 `score/locate/skeleton.py`（398 行）+ `score/skeleton_cv.py`（97 行）：印刷小节号/拍号/调号/谱号/休止计数数字的字形定位与模板匹配，多小节休止推导；`cli/stage_skeleton.py` 改为 CV 覆盖 + 1 次头部模型调用只取文本/数字字段（`skeleton.source` 事件逐字段标 cv/model）。
 - 门（Lead 复核）：骨架模型调用 **6→1**（非文本 0）；四曲指标不降（ND/Клетка/六兆年 与基线逐项相同）；三曲 `skeleton.json` 与基线语义相等；老人与海 `multiRest` 空→12 段、IR 58→137 小节、T0 的 12/12 可疑消除；corpus+targeted 55 passed；`code_health` 0；`check_detector_docs` 一致。
 - 偏差/缺口：调弦与速度仍由同一次头部调用取（非留出样本不足，等补样本）；拍号数字只接线 4/2 两类（其余 abstain→模型兜底）；调号只映射大调；老人与海 IR 小节数 58→137 是基线变更（真值 38 节仍 100%，音符落点由错的 4–22 变为正确的 25–38）；`skeleton.json` 不加字段，来源走事件。
+
+### T2 音符最终化（`1c3bc4c`，完成）
+
+- 新增 `score/finalize_notes.py`（140 行，纯函数：dedupe → unreadable 隔离 → 全曲 tie 链接 → tie 双向校验）；`geometry_measures.py` 迁出 `dedupe_beat_notes`/`quarantine_unreadable`/`_link_ties`（re-export 不破旧 import）；`cli/stage_read.py` 去掉局部 dedupe/quarantine；`cli/stage_verify.py` 在复读/二次意见/机器值**全部覆盖之后只调一次**；`score/tab/apply.py` 不再自己断 tie。
+- 关键修正：读数阶段的 `link_ties` 不再按未修正的机器值提前清目标端（断 tie 全交最终化），恢复 ND 6 处、六兆年 2 处跨小节真值 tie。
+- 门：四曲指标与 T3 基线逐项相同；IR tie 与真值一致数聚合 1732→1744（+12）；GP5 层 `tieFromPrevious` ND +6、六兆年 +2，无减少；主工作区全量 pytest 1195 passed / 4 skipped / 1 xfailed；隔离 clean tree（HEAD+T2 only）pytest 1113 passed 0 failed、四曲指标逐项相等；`code_health` 0。
+- 偏差：六兆年 m146/m147 括号块单边 tie 被最终化双边化，按真值口径多 4 个 spurious 端点（GP5 层 `tieFromPrevious` 未变），待 T4b 修括号块后消失；cli 用 `ctx.unreadable_measures` 动态属性；`read.duplicates` 改由 verify 阶段发、`finalize.tieBroken` 新增 warning（四曲 0 条）；spec §10.4 待 T7 补 `finalize.tieBroken`。提交拆分：`cli/stage_read.py` 与 T5 的 `requested_ops` 共用文件，T2 提交只含 T2 改动，T5 的 3 行留在工作区随 T5 提交。
