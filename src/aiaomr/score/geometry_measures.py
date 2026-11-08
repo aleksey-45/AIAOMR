@@ -15,6 +15,7 @@ import numpy as np
 
 from ..kernel.contracts import Beat, MeasureRead, MeasureTask
 from ..kernel.ir import Digit, Evidence, Note
+from .finalize_notes import dedupe_beat_notes, link_ties, quarantine_unreadable
 from .locate.tab.digits import crop_layout, scan_blocks_in_crop
 from .locate.tab.glyphs import MUTE_LABEL, BlockValue
 from .locate.tab.slides import detect_slides
@@ -70,41 +71,6 @@ class GeometryReads:
 
     def suspicious_indices(self) -> set[int]:
         return set(self.suspicious)
-
-
-def dedupe_beat_notes(reads: list[MeasureRead]) -> tuple[list[MeasureRead], int]:
-    """同一拍内同一弦只能一个音（GP5 写不进去）；后来的重复音丢弃并计数，由调用方记录。"""
-    dropped = 0
-    fixed: list[MeasureRead] = []
-    for read in reads:
-        beats = []
-        for beat in read.beats:
-            seen: set[int] = set()
-            notes = []
-            for note in beat.notes:
-                if note.string in seen:
-                    dropped += 1
-                    continue
-                seen.add(note.string)
-                notes.append(note)
-            beats.append(beat.model_copy(update={"notes": notes}))
-        fixed.append(read.model_copy(update={"beats": beats}))
-    return fixed, dropped
-
-
-def quarantine_unreadable(
-    reads: list[MeasureRead], failed: set[int]
-) -> list[MeasureRead]:
-    """模型复核失败、几何又缺音符的小节：如实记成 unreadable（装配时写成休止小节）。"""
-    fixed: list[MeasureRead] = []
-    for read in reads:
-        gap = any(not beat.rest and not beat.notes for beat in read.beats)
-        if read.index in failed and gap:
-            fixed.append(MeasureRead(index=read.index, printed=read.printed, beats=[],
-                                     unreadable=True, multiRest=read.multiRest))
-        else:
-            fixed.append(read)
-    return fixed
 
 
 def merge_suspicious(
@@ -317,7 +283,7 @@ def build_reads(
             result.reads.append(MeasureRead(index=index, beats=built))
     result.reads.sort(key=lambda read: read.index)
     _resolve_silent_ties(result, silent_slots)
-    _link_ties(result.reads)
+    link_ties(result.reads)
     return result
 
 
@@ -380,18 +346,3 @@ def _pair_onsets_to_beats(onsets, sounding, deg: float) -> dict:
     unmatched += len(ordered_onsets) - onset_position
     paired["unmatched"] = unmatched
     return paired
-
-
-def _link_ties(reads: list[MeasureRead]) -> None:
-    """跨小节 tie：找同弦同品的上一个音，把它的 `tie` 置 True；找不到就断开。"""
-    previous: dict[int, Note] = {}
-    for read in reads:
-        for beat in read.beats:
-            for note in beat.notes:
-                if note.tieFromPrevious:
-                    prior = previous.get(note.string)
-                    if prior is not None and (prior.fret, prior.pitch) == (note.fret, note.pitch):
-                        prior.tie = True
-                    else:
-                        note.tieFromPrevious = False
-                previous[note.string] = note

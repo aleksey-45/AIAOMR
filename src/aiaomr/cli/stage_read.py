@@ -11,8 +11,7 @@ from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
-    GeometryReads, build_reads, dedupe_beat_notes, merge_suspicious, quarantine_unreadable,
-    slides_of_measure, unstable_measures)
+    GeometryReads, build_reads, merge_suspicious, slides_of_measure, unstable_measures)
 from ..score.rhythm_second_opinion import geometry_by_measure
 from ..score.route import (
     MODE_GEOMETRY,
@@ -265,11 +264,8 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
     merged = merge_suspicious(geometry, checks)
-    missing = geometry.suspicious_indices() - set(checks)
-    merged, dropped = dedupe_beat_notes(merged)
-    if dropped:
-        ctx.reporter.emit("read", "read.duplicates", dropped=dropped)
-    ctx.reads = _with_multi_rest(ctx, quarantine_unreadable(merged, missing))
+    ctx.unreadable_measures = geometry.suspicious_indices() - set(checks)
+    ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached, len(failed)
 
 
@@ -286,11 +282,8 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
         code = ctx.results[0].errorCode or ErrorCode.E_VLM_SCHEMA
         raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "模型读数全部失败"))
     merged = [checks.get(read.index, read) for read in ctx.geometry_read.reads]
-    failed = {read.index for read in missing}
-    merged, dropped = dedupe_beat_notes(merged)
-    if dropped:
-        ctx.reporter.emit("read", "read.duplicates", dropped=dropped)
-    ctx.reads = _with_multi_rest(ctx, quarantine_unreadable(merged, failed))
+    ctx.unreadable_measures = {read.index for read in missing}
+    ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached
 
 

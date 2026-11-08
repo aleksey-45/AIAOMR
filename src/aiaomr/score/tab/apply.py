@@ -1,8 +1,8 @@
 """装配前用机器读的 TAB 值覆盖模型 fret/digit/pitch（R-14、§5.2 TAB 机器读）。
 
 规则：块值优先，abstain 保留模型值（不猜）；闷音 `X` → `dead_note`（只有品数占位
-`fret=0`、无音高）；块数比音数少时连音后半继承前一个音；机器改值后 `tieFromPrevious`
-必须接同弦同品的上一个音，否则断开 tie（不写非法延音）。
+`fret=0`、无音高）；块数比音数少时连音后半继承前一个音。tie 的配对与断开不在这里做：
+值改写只保留 `tieFromPrevious` 标记，全曲重链与双向校验由 `score/finalize_notes.py` 一次完成。
 """
 
 from __future__ import annotations
@@ -91,16 +91,6 @@ def _tied_after_previous(note: Note, previous: Note | None) -> Note:
     })
 
 
-def _with_broken_tie(note: Note, previous: Note | None) -> Note:
-    """连音必须接同弦同品的上一个音；机器改值后不同高就断开 tie。"""
-    if note.tieFromPrevious and (
-        previous is None
-        or (previous.string, previous.fret) != (note.string, note.fret)
-    ):
-        return note.model_copy(update={"tieFromPrevious": False})
-    return note
-
-
 def _rewrite_note(
     note: Note,
     match: tuple[int, int | None, bool] | None,
@@ -108,14 +98,12 @@ def _rewrite_note(
     previous: Note | None,
     tuning: list[int] | None,
 ) -> Note:
-    """按机器匹配改写一个音，并做 tie 一致性收尾。"""
+    """按机器匹配改写一个音；tie 标记原样保留，交给最终化统一重链/校验。"""
     if match is None:
-        new_note = _tied_after_previous(note, previous)
-    else:
-        block_pos, value, dead = match
-        block = blocks[block_pos]
-        new_note = _dead_note(note, block) if dead else _valued_note(note, int(value), block, tuning)
-    return _with_broken_tie(new_note, previous)
+        return _tied_after_previous(note, previous)
+    block_pos, value, dead = match
+    block = blocks[block_pos]
+    return _dead_note(note, block) if dead else _valued_note(note, int(value), block, tuning)
 
 
 def _rewrite_read(

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..score.finalize_notes import finalize_notes
 from ..score.rhythm_second_opinion import (
     a1_suspect_measures, geometry_by_measure, merge_reads)
 from ..score.tab.read import apply_machine_values
@@ -119,5 +120,16 @@ def stage_verify(ctx: RunContext) -> None:
     # （abstain/闷音/块数不符时保留模型值）。
     if tab is not None:
         ctx.reads = apply_machine_values(ctx.reads, tab, ctx.skeleton.tuning)
+    # 所有覆盖（复读/二次意见/机器值）之后全曲只做一次最终化：去重、unreadable 隔离、
+    # 跨小节 tie 重链与双向校验；报告由这里变成事件，score 层保持纯函数。
+    ctx.reads, report = finalize_notes(
+        ctx.reads, ctx.skeleton,
+        unreadable=getattr(ctx, "unreadable_measures", frozenset()),
+    )
+    if report.duplicates:
+        ctx.reporter.emit("verify", "read.duplicates", dropped=report.duplicates)
+    if report.tieBroken:
+        ctx.reporter.emit("verify", "finalize.tieBroken", level="warn",
+                          count=len(report.tieBroken), broken=list(report.tieBroken))
     ctx.tab = tab
     ctx.alarms = alarms

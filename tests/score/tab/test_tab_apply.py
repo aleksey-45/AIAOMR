@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
+from aiaomr.score.finalize_notes import finalize_notes
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.tab.read import TabFacts, apply_machine_values
 
@@ -89,8 +90,8 @@ def test_tie_continuation_inherits_block_value() -> None:
     assert second.tieFromPrevious is True
 
 
-def test_invalid_tie_is_broken_after_value_override() -> None:
-    """机器改值后连音可能接到不同音高；这种 tie 必须断开，不能写进 .gp5。"""
+def test_invalid_tie_is_left_for_finalize_to_break() -> None:
+    """机器改值不再自己断 tie：值改写只保留标记，全曲最终化校验后断开并计数。"""
     first = Note(string=2, fret=6, tie=False, tieFromPrevious=False,
                  digit=Digit(value="6", glyphs=1, bound=True), techniques=[], pitch=40)
     second = Note(string=2, fret=6, tie=True, tieFromPrevious=True,
@@ -108,7 +109,11 @@ def test_invalid_tie_is_broken_after_value_override() -> None:
     )
 
     out = apply_machine_values([read], tab, TUNING)
-
     notes = [note for beat in out[0].beats for note in beat.notes]
     assert [note.fret for note in notes] == [3, 5]
-    assert notes[1].tieFromPrevious is False
+    assert notes[1].tieFromPrevious is True
+
+    finalized, report = finalize_notes(out, None)
+    finalized_notes = [note for beat in finalized[0].beats for note in beat.notes]
+    assert finalized_notes[1].tieFromPrevious is False
+    assert [item["reason"] for item in report.tieBroken] == ["mismatch", "no_destination"]
