@@ -8,6 +8,7 @@ PROMPT_VERSIONS: dict[str, str] = {
     "keysig": "p0",
     "structure": "p0",
     "rhythm_review": "rhythm-review-1",
+    "route": "route-2",  # route-2 = opId 闭集改由权威 OperationRegistry 从后缀传入
 }
 
 

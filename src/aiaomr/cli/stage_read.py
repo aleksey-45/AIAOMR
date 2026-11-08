@@ -153,10 +153,12 @@ def choose_read_mode(
     total: int,
     profile: PageProfile | None = None,
     reporter=None,
+    requested_ops=None,
 ) -> str:
     """按输入类别与几何可疑比例选读数模式：判据在 `score.route.choose_route`。
 
-    `profile` 是定位阶段量的页面画像（可缺省）；给了 `reporter` 时顺带发
+    `profile` 是定位阶段量的页面画像（可缺省）；`requested_ops` 是 route 阶段的 AI
+    op 提案（`None` = 用默认管线，行为与 T1 等价）；给了 `reporter` 时顺带发
     `route.decided` 事件，把 op 组合/参数/置信度/理由/画像摘要写进事件流。
     """
     measured = (
@@ -164,7 +166,7 @@ def choose_read_mode(
         if profile is not None
         else PageProfile.from_counts(suspicious, total)
     )
-    decision = choose_route(measured, input_class)
+    decision = choose_route(measured, input_class, requested_ops=requested_ops)
     if reporter is not None:
         reporter.emit("read", "route.decided", **decision.payload(measured))
     return decision.mode
@@ -336,6 +338,7 @@ def stage_read(ctx: RunContext) -> None:
         len(geometry.reads),
         profile=getattr(ctx, "profile", None),
         reporter=ctx.reporter,
+        requested_ops=getattr(ctx, "requested_ops", None),
     )
     ctx.read_mode = mode
     if memory:

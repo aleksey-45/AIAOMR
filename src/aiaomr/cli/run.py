@@ -20,6 +20,7 @@ from .budget import CostGuard
 from .context import RunContext
 from .control import Blocked, load_config_for
 from .reporter import Reporter
+from .route import stage_route
 from .stage_locate import stage_input, stage_locate
 from .stage_output import stage_assemble, stage_audit, stage_write
 from .stage_read import collect_reads, stage_read
@@ -52,6 +53,8 @@ def _run_stages(ctx: RunContext) -> None:
     stage_input(ctx)
     if not ctx.stopped:
         stage_locate(ctx)
+    if not ctx.stopped:
+        stage_route(ctx)
     if not ctx.stopped:
         stage_skeleton(ctx)
     if not ctx.stopped:
