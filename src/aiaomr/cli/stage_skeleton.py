@@ -12,10 +12,13 @@ from __future__ import annotations
 import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from ..kernel.contracts import KeySignature, MultiRestSection, Skeleton
 from ..kernel.ir import TimeSignature
 from ..measure.structure import build_page_crops, read_structure
+from ..score.locate.skeleton import gray, page_cut, read_count_glyph
+from ..score.locate.staff.numbers import merge_multirest, multirest_from_chain
 from ..score.skeleton.read import apply_structure, read_skeleton
 from ..score.skeleton_cv import printed_coverage_ok, read_skeleton_cv
 from .context import RunContext
@@ -76,6 +79,56 @@ def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
     sources["title"] = skeleton.provenance.title
     sources["artist"] = skeleton.provenance.artist
     return sources
+
+
+def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton) -> None:
+    """M2：用印刷号链反推多小节休止，补既有 CV 段（冲突保留旧值+报警，不阻断）。
+
+    只在既有 multiRest 非空时补段（从零建立多小节休止属新识别能力，会改四曲行为）；
+    页首/页末单边号不反推；条数 = 前后号差，且要求前一小节上方确有休止计数大号字形。
+    """
+    chain = getattr(ctx, "printed_chain", None)
+    if chain is None or not skeleton.multiRest:
+        return
+    located: dict[int, tuple[int, Any, Any]] = {}
+    for page_number, page in enumerate(ctx.pageset.pages, start=1):
+        for system in page.systems:
+            for box in system.measures:
+                located[box.index] = (page_number, system, box)
+    cache: dict[int, tuple[str, float, Any]] = {}
+
+    def _region(page_number: int):
+        if page_number not in cache:
+            image = ctx.images[page_number - 1]
+            arr = gray(image)
+            cache[page_number] = (arr, page_cut(arr), image)
+        return cache[page_number]
+
+    def has_count_glyph(measure_index: int) -> bool:
+        item = located.get(int(measure_index))
+        if item is None:
+            return False
+        page_number, system, box = item
+        arr, cut, _image = _region(page_number)
+        deg = (system.y1 - system.y0) / 4.0
+        _value, present = read_count_glyph(arr, system, deg, cut, box)
+        return bool(present)
+
+    proposals = multirest_from_chain(chain, has_count_glyph)
+    existing = [(section.measure, section.count) for section in skeleton.multiRest]
+    merged, added, conflicts, from_zero = merge_multirest(existing, proposals)
+    if conflicts:
+        ctx.numbering_conflicts = list(getattr(ctx, "numbering_conflicts", [])) + [
+            {"measure": measure, "kept": kept, "proposed": proposed}
+            for measure, kept, proposed in conflicts
+        ]
+        ctx.reporter.emit("skeleton", "skeleton.multirest_conflict", level="warn",
+                          conflicts=ctx.numbering_conflicts[-len(conflicts):])
+    if from_zero or not added:
+        return
+    skeleton.multiRest = _multi_rest(ctx.pageset, list(merged))
+    ctx.reporter.emit("skeleton", "skeleton.printed_multirest", added=list(added),
+                      sections=len(skeleton.multiRest))
 
 
 def _charge_skeleton(ctx: RunContext, provider, usage: list) -> None:
@@ -149,6 +202,7 @@ def stage_skeleton(ctx: RunContext) -> None:
         ctx.reporter.emit("skeleton", "skeleton.cached", file=str(skeleton_path))
     else:
         skeleton, sources = _read_all(ctx, usage)
+        _apply_printed_multirest(ctx, skeleton)
         write_json(skeleton_path, json.loads(skeleton.model_dump_json()))
         ctx.reporter.emit("skeleton", "skeleton.source", **sources)
     ctx.reporter.emit(

@@ -236,6 +236,19 @@ def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list) -> tuple:
     return tab1, tab2, slides
 
 
+def _apply_printed_chain(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
+    """M2：用印刷号链给显示小节填 `MeasureRead.printed`（只在读没有号时填，不覆盖模型号）。"""
+    chain = getattr(ctx, "printed_chain", None)
+    if chain is None:
+        return reads
+    values = {int(entry.anchor_bar): int(entry.value) for entry in chain.entries
+              if entry.value is not None and entry.anchor_bar is not None}
+    for read in reads:
+        if read.printed is None and int(read.index) in values:
+            read.printed = values[int(read.index)]
+    return reads
+
+
 def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
     """多小节休止的显示小节没进任务，补成"休止 + 条数"的读数。"""
     filled = list(reads)
@@ -245,7 +258,7 @@ def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureR
             filled.append(MeasureRead(index=section.measure, beats=[], unreadable=False,
                                       multiRest=section.count))
     filled.sort(key=lambda read: read.index)
-    return filled
+    return _apply_printed_chain(ctx, filled)
 
 
 def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, provider) -> tuple[int, int, int]:

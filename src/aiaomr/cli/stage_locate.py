@@ -11,10 +11,56 @@ from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score.locate.page import locate as locate_pages
+from ..score.locate.staff.numbers import read_printed_chain
 from ..score.route import PageProfile
 from .context import RunContext
 from .control import Blocked, block
 from .helpers import collect_pages, file_sha256, write_json
+
+#: 印刷号链报告（M2；不参与严格 sha 的 4 个产物，只供审计/GUI）。
+PRINTED_CHAIN = "printed-chain.json"
+
+
+def _printed_chain(ctx: RunContext) -> None:
+    """locate 后算印刷号链（M2）：只挂 ctx + 写报告，不改 judgements/缓存等严格产物。"""
+    try:
+        chain = read_printed_chain(ctx.pageset, ctx.images)
+    except Exception as exc:  # noqa: BLE001 - 号链只是证据增强，失败不阻断定位
+        ctx.reporter.emit("locate", "printed.chain.failed", level="warn",
+                          code=type(exc).__name__, message=str(exc)[:300])
+        return
+    grid: list[dict] = []
+    first: dict[tuple[int, int], object] = {}
+    for entry in chain.entries:
+        if entry.value is not None:
+            # chain 的 page 是 0 基页下标；报告/对照统一用 1 基页号。
+            first.setdefault((entry.page + 1, entry.system), entry)
+    order: list[tuple[int, int, object]] = []
+    for page_number, page in enumerate(ctx.pageset.pages, start=1):
+        for system in page.systems:
+            order.append((page_number, system.id, system))
+    for position, (page_number, system_id, system) in enumerate(order[:-1]):
+        current = first.get((page_number, system_id))
+        next_page, next_system, _ = order[position + 1]
+        following = first.get((next_page, next_system))
+        if current is None or following is None:
+            continue
+        expected = int(current.value) + len(system.measures)
+        if int(following.value) != expected:
+            grid.append({"page": page_number, "system": system_id,
+                         "claimed": int(following.value), "expected": expected,
+                         "reason": "number_vs_count_mismatch"})
+    report = chain.report()
+    write_json(ctx.out_dir / PRINTED_CHAIN, {
+        "version": 1, "chain": report, "gridUncertain": grid,
+    })
+    ctx.printed_chain = chain
+    ctx.numbering_grid = grid
+    ctx.reporter.emit(
+        "locate", "printed.chain", trusted=report["trusted"],
+        values=report["values"], reasons=report["reasons"],
+        gridUncertain=len(grid),
+    )
 
 
 def stage_input(ctx: RunContext) -> None:
@@ -67,6 +113,7 @@ def stage_locate(ctx: RunContext) -> None:
     ctx.pageset = pageset
     ctx.images = images
     _measure_profile(ctx)
+    _printed_chain(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
                       deg=pageset.degGlobal)
     ctx.stage_end("locate", start, systems=systems)

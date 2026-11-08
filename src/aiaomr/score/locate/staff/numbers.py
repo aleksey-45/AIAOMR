@@ -332,3 +332,44 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any]) -> PrintedChain:
         page_entries = _structure_checked(page_entries, page.systems)
         entries.extend(page_entries)
     return PrintedChain(entries=tuple(entries))
+
+
+def multirest_from_chain(chain: PrintedChain, has_count_glyph) -> tuple[tuple[int, int], ...]:
+    """多小节休止反推（M2）：相邻两个可信号 + 前者小节上方有休止计数 → `(段首显示小节, 条数)`。
+
+    条数 = 号差（计划口径）；只有"前有号、后有号"的成对证据才反推，页首/页末单边号不猜。
+    `has_count_glyph(display_measure_index) -> bool` 由调用方提供（休止条上方大号字形存在）。
+    """
+    trusted = {entry.anchor_bar: entry.value for entry in chain.entries
+               if entry.value is not None and entry.anchor_bar is not None}
+    measures = sorted(int(measure) for measure in trusted)
+    sections: list[tuple[int, int]] = []
+    for first, second in zip(measures, measures[1:]):
+        delta = int(trusted[second]) - int(trusted[first])
+        if delta > 1 and has_count_glyph(first):
+            sections.append((int(first), int(delta)))
+    return tuple(sections)
+
+
+def merge_multirest(
+    existing: Sequence[tuple[int, int]], proposals: Sequence[tuple[int, int]],
+) -> tuple[tuple[tuple[int, int], ...], tuple[int, ...], tuple[tuple[int, int, int], ...], bool]:
+    """把反推段并入既有段：返回 `(合并结果, 新增段首, 冲突(段首, 旧, 新), 是否从零建立)`。
+
+    规则（M2）：只补既有页上缺的段；同一段条数与既有冲突时**保留旧值**并报冲突；
+    既有为空时不在本版从零建立多小节休止（那属于新的识别能力，会改四曲行为）。
+    """
+    existing_sorted = tuple((int(measure), int(count)) for measure, count in existing)
+    if not existing_sorted:
+        return existing_sorted, (), (), True
+    merged = dict(existing_sorted)
+    added: list[int] = []
+    conflicts: list[tuple[int, int, int]] = []
+    for measure, count in proposals:
+        current = merged.get(int(measure))
+        if current is None:
+            merged[int(measure)] = int(count)
+            added.append(int(measure))
+        elif current != int(count):
+            conflicts.append((int(measure), int(current), int(count)))
+    return tuple(sorted(merged.items())), tuple(sorted(added)), tuple(conflicts), False
