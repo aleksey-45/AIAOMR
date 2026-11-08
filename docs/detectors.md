@@ -238,6 +238,27 @@
 | tuplet（三/五/六连音） | 0（四曲逐拍 tick 无异常；gallery 的 107 拍是留出页） | **不接线**，只留证据 |
 | 多声部 | 0（四曲 + gallery 的 alphaTab maxVoices 全为 1） | **不接线**（无需求） |
 
+<a id="printed-numbers"></a>
+
+## 印刷小节号链（`score/locate/staff/numbers.py`，M1）
+
+**回归样本**：`tests/score/locate/staff/test_numbers.py`（合成图五道闸 + 负样本）；
+`tests/corpus/test_measure_numbers.py`（ND/Клетка/六兆年/老人与海 + 打上花火页 1，只报告/轻断言）。
+真图实测（M1）：打上花火页 1 号链 `1,17..23,25..33,45..51`（16/2/12 休止计数全部排除）；
+四曲首页各自读出印刷号链，ND 首页 `1,6,7,8,...`（见报告）。
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| 位置带 | 号**底边**在五线谱最上线以上 **0.35–3.0 格**（计划写 0.5，但四曲/花火实测 0.45–0.51 会卡边界，下界放到 0.35）；宽搜带 0.2–3.6 用于记录 `number_off_staff` | `score/locate/staff/numbers.py::_NUMBER_BAND_*`、`_NUMBER_SEARCH_*`、`_LINE_ROW_PAD_PX` | M1 真图实测 |
+| 小节线锚定 | 号中心距锚点：非首小节 `abs(x−box.x0) ≤0.5 格`；每系统首小节印在谱号区右侧，给 `[headerX1−0.5, headerX1+4.0]` 格窗口；一条线只配一个号 | `_NUMBER_ANCHOR_TOL_DEG`、`_NUMBER_FIRST_WINDOW_DEG` | M1（花火首号 x=headerX1+3.3 格；ND/Клетка +0.6 格） |
+| 字形/字号 | 0–9 模板（复用 `skeleton.TEXT_DIGITS`，accept 0.75）；单字高 **0.6–1.0 格**、宽高比 0.12–0.90、面积 ≥0.008 格²；多位数字同底边 y（≤0.15 格）、同高（≤10%）、字距 ≤0.6 格、1–4 位、非 0 开头 | `_NUMBER_GLYPH_*`、`_NUMBER_MERGE_*`、`_NUMBER_MAX_DIGITS`、`_NUMBER_DIGIT_ACCEPT` | M1；负样本：花火 `16/2/12`（高 2.3–2.6 格大号休止计数）、速度/排练大号数字 |
+| 链校验 | 页码序严格递增；相邻差 >1 只记**待解释跳变**（M2 用休止条证据确认），不级联丢后续号；遇到回退时丢"孤立大跳变"而不是丢后面的正常号（如误收 96 不毁 1/17/18）；重复/倒序记 `number_chain_broken` | `score/locate/staff/numbers.py::_chain_checked` | M1 + Lead 风险 #3 |
+| 结构对账 | `后系统首号 − 前系统首号 == 前系统小节框数`（有休止条时交给 M2 加 count）；不等记 `number_vs_count_mismatch`（保留号不猜） | `_structure_checked` | M1 |
+| 原因码 | `number_off_staff`/`number_no_barline`/`number_size_out_of_band`/`number_chain_broken`/`number_vs_count_mismatch` | `REASON_*` | 计划 M1 |
+| 判据常量总表 | 上表所有数值常量（位置带/锚定/字号/分组/链校验） | `score/locate/staff/numbers.py::_*` | M1 |
+
+**负样本清单（M1 实测，≥3/类除页码外）**：速度/排练大号数字（ND 首页 5、老人与海 3 个系统级大号）；TAB 品数（四曲所有 TAB 带，位置带外）；多小节休止大号计数（花火 `16/2/12` 三处，字号带外）；连音/技巧数字（六兆年 `(9)` 等，TAB 带内）；页码/UI——class-3 非留出语料**没有样本（0<3）**，按样本门槛只记录、不为其调参。
+
 <a id="techniques"></a>
 
 ## 滑弦与其他
