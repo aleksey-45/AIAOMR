@@ -16,7 +16,10 @@ from .beam_geometry import (
     BEAM_GAP_DEG,
     BEAM_HOOK_MAX_ROW_GAP_DEG,
     BEAM_HOOK_MAX_WIDTH_DEG,
+    BEAM_HOOK_MAX_WIDTH_RATIO,
     BEAM_HOOK_MIN_ASPECT_RATIO,
+    BEAM_HOOK_VIDEO_DEG_MAX,
+    BEAM_HOOK_VIDEO_GAP_MIN_PX,
     BEAM_MAX_LAYERS,
     BEAM_MERGE_GAP_DEG,
     BEAM_MERGE_OVERLAP,
@@ -240,14 +243,19 @@ def hook_beams(
     """
     if not segments or not raw_beams:
         return []
-    width_limit = BEAM_HOOK_MAX_WIDTH_DEG * deg
     gap_limit = BEAM_HOOK_MAX_ROW_GAP_DEG * deg
+    if deg <= BEAM_HOOK_VIDEO_DEG_MAX:
+        gap_limit = max(gap_limit, BEAM_HOOK_VIDEO_GAP_MIN_PX)
     hooks: list[dict] = []
     for segment in segments:
         width = segment.width
-        if width <= 0 or width > width_limit:
+        if width <= 0:
             continue
         thickness = len(segment.xs) / width
+        width_limit = max(BEAM_HOOK_MAX_WIDTH_DEG * deg,
+                          BEAM_HOOK_MAX_WIDTH_RATIO * thickness)
+        if width > width_limit:
+            continue
         if not (min_thickness <= thickness <= max_thickness):
             continue
         if width / thickness < BEAM_HOOK_MIN_ASPECT_RATIO:

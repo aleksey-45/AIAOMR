@@ -269,6 +269,25 @@
 | 合并策略 | **只补既有 multiRest 的缺段**（从零不建，避免改四曲行为）；同段条数冲突保留旧值、发 `skeleton.multirest_conflict` warn | `merge_multirest` | M2；冲突只报警不阻断 |
 | 证据落点 | 链报告/`gridUncertain` 写 `printed-chain.json` 与 `printed.chain` 事件，不进 judgements（保护干净基线）；装配端 A7/A9 对账在 `IR.judgements` | `cli/stage_locate.py`/`cli/stage_skeleton.py`/`score/assemble.py` | M2/M3 |
 
+<a id="class5-input"></a>
+
+## class-5 播放器截图输入净化（`score/locate/class5.py`，C1）
+
+只由 `--class 5` 的 locate 路径调用（`stage_locate.py`）；class-3 路径不 import、不运行，四曲 16 sha 以此为准。
+**样本限制**：class-5 只有打上花火第 1 页（sys01–04，帧 1/2 的 4 条 guidance 带）有真值；其余帧同页但不算独立样本。
+按计划门槛，本组判据只对第 1 页接线，回退条件见行内。
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| UI 画像/掩码 | 彩色覆盖：通道极差 ≥ `_UI_COLOR_SPREAD_MIN`=28 且亮度 ≥ `_UI_COLOR_VALUE_MIN`=110；深色条：整行灰度均值 < `_UI_DARK_ROW_MAX`=70 且行覆盖 ≥ `_UI_DARK_ROW_RATIO`=0.85；播放头：整列近白占比 ≥ `_UI_PLAYHEAD_MIN_COVER`=0.45 且列宽 ≤ `_UI_PLAYHEAD_MAX_WIDTH_PX`=6 px。掩码只记"无证据"，**不改谱面像素、不参与音符/时值** | `score/locate/class5.py::_UI_*`、`ui_profile` | C1 帧 1/4 实测（黄高亮彩色占比 p1=0.158；播放头/水印/标题条覆盖） |
+| 小节线闭合 | 谱表段竖线墨迹覆盖 ≥ `_BARLINE_MIN_STAFF_COVER`=0.75、线宽 ≤ `_BARLINE_MAX_THICKNESS_DEG`=0.40 格；TAB 段可见覆盖 ≤ `_BARLINE_TAB_VISIBLE_MAX`=0.30 且 UI 掩码在 TAB 段占比 ≥ `_BARLINE_MASK_COVER_MIN`=0.45 时，允许用谱表段竖线闭合一条小节线；**一条竖线只闭合一次**，只写证据（`class5.json`、`class5.ui` 事件），不猜音符 | `class5.py::_BARLINE_*`、`barline_closures` | C1 合成帧（UI 白块压 TAB）；真实第 1 页 4 带当前 0 条需闭合（TAB 未被不透明控件压住），证据字段留 C2/C4 消费 |
+| 视频尺度印刷号 | 仅 `read_printed_chain(video_scale=True)`（class 5）：字号带 0.95–1.45 格（实测数字高 1.12–1.24 格）、位置带下界 0.30 格、多位数字合并 0.80 格/高差 25%/底边差 0.25 格、数字 accept 0.62、锚点容差 0.65 格。**不收 TAB 品数/速度数字**：搜索带仍只在五线谱最上线以上，且位置带/字号带排除休止计数大号（2.5 格） | `score/locate/staff/numbers.py::_NUMBER_VIDEO_*`、`_NUMBER_VIDEO_*` 系列 | C1 第 1 页 sys01–04 真图门：印刷号链 24/24 = `1,17,18,19,20,21,22,23,25,26,27,28,29,30,31,32,33,45,46,47,48,49,50,51` |
+| 视频尺度短梁像素下限 | 低 deg（≤ `_BEAM_HOOK_VIDEO_DEG_MAX`=24）：短梁宽度上限用 `max(1.25 格, `_BEAM_HOOK_MAX_WIDTH_RATIO`=2.2×厚度)`，层间白缝上限用 `max(0.30 格, `_BEAM_HOOK_VIDEO_GAP_MIN_PX`=14 px)`；class-3（deg≈35.5）不走该分支 | `score/locate/staff/beams.py::_BEAM_HOOK_MAX_WIDTH_RATIO`/`_BEAM_HOOK_VIDEO_*`；`beam_detect.py::hook_beams` | C1：打上花火页 1 视频 d13 的第 2 个 16 分从 eighth 修正为 16th（仍余 1 处短梁未回收）；C4 评测前只算诊断级改进 |
+
+**回退条件**：class-3 四曲 16 sha 出现任何变化、或 class-5 第 1 页 UI 掩码误盖谱面/小节线闭合产生假闭合、或后续非留出 class-5 页面证伪 → 移除 `stage_locate` 的 class5 分支（`_class5_evidence`/`video_scale`）即可完全回退。
+
+
+
 <a id="techniques"></a>
 
 ## 滑弦与其他

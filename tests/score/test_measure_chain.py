@@ -116,7 +116,7 @@ def test_stage_locate_writes_printed_chain_artifact(tmp_path, monkeypatch) -> No
     pageset, images = _fake_page()
     ctx = _fake_ctx(tmp_path, pageset, images)
 
-    def fake_chain(_pageset, _images):
+    def fake_chain(_pageset, _images, video_scale=False):
         return ctx.printed_chain
 
     monkeypatch.setattr("aiaomr.cli.stage_locate.read_printed_chain", fake_chain)
@@ -134,7 +134,7 @@ def test_stage_locate_failure_is_warn_only(tmp_path, monkeypatch) -> None:
     pageset, images = _fake_page()
     ctx = _fake_ctx(tmp_path, pageset, images)
 
-    def boom(_pageset, _images):
+    def boom(_pageset, _images, video_scale=False):
         raise RuntimeError("boom")
 
     monkeypatch.setattr("aiaomr.cli.stage_locate.read_printed_chain", boom)

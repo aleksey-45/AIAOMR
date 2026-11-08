@@ -119,3 +119,28 @@ def test_hook_requires_exactly_one_primary_stem_match(stems_count: int) -> None:
     primary = {"segment": _rect(100, 201, 50, 68), "stems": list(range(stems_count))[1:]}
 
     assert hook_beams([short], [primary], stems, DEG, MIN_T, MAX_T) == []
+
+
+def test_video_scale_hook_uses_pixel_floor() -> None:
+    """deg≈17 时短梁 22 px 会被 1.25 格宽限（21.25 px）误杀；像素下限要能回收。"""
+    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(0,)),
+             Stem(x=190.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(1,))]
+    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
+    short = _rect(165, 187, 75, 87)  # w=22, 厚 12, 与主梁白缝 13 px
+
+    hooks = hook_beams([short], [primary], stems, 17.0, 6.0, 13.5)
+
+    assert len(hooks) == 1 and hooks[0]["stems"] == (1,)
+
+
+def test_video_scale_hook_far_gap_is_still_rejected() -> None:
+    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(0,)),
+             Stem(x=190.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(1,))]
+    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
+    short = _rect(165, 187, 78, 90)  # 白缝 16 px > 14 px 像素下限
+
+    assert hook_beams([short], [primary], stems, 17.0, 6.0, 13.5) == []

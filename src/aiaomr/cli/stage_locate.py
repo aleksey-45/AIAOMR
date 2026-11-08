@@ -10,6 +10,7 @@ from PIL import Image
 from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
+from ..score.locate.class5 import barline_closures, ui_profile
 from ..score.locate.page import locate as locate_pages
 from ..score.locate.staff.numbers import read_printed_chain
 from ..score.route import PageProfile
@@ -19,12 +20,49 @@ from .helpers import collect_pages, file_sha256, write_json
 
 #: 印刷号链报告（M2；不参与严格 sha 的 4 个产物，只供审计/GUI）。
 PRINTED_CHAIN = "printed-chain.json"
+#: class-5 输入净化报告（UI 掩码 + 小节线闭合证据；C1）。
+CLASS5_REPORT = "class5.json"
+
+
+def _input_class(ctx: RunContext) -> int:
+    """输入类别（class-5 才走 UI 掩码/视频尺度号链）；测试用假 ctx 无 args 时按 3。"""
+    args = getattr(ctx, "args", None)
+    return int(getattr(args, "input_class", 3) or 3) if args is not None else 3
+
+
+def _class5_evidence(ctx: RunContext) -> None:
+    """class-5：UI 掩码只作无证据；TAB 被遮时用谱表段竖线闭合小节并留证据。"""
+    pages = []
+    for page_number, (page, image) in enumerate(zip(ctx.pageset.pages, ctx.images), start=1):
+        profile = ui_profile(image)
+        closures = []
+        for system in page.systems:
+            for closure in barline_closures(image, system, profile.mask):
+                closure = dict(closure)
+                closure.update({"page": page_number, "system": system.id})
+                closures.append(closure)
+        pages.append({
+            "page": page_number,
+            "coloredRatio": round(profile.colored_ratio, 4),
+            "darkRowRatio": round(profile.dark_row_ratio, 4),
+            "playheadXs": list(profile.playhead_xs),
+            "overlays": list(profile.overlays),
+            "closedBarlines": closures,
+        })
+    write_json(ctx.out_dir / CLASS5_REPORT, {"version": 1, "pages": pages})
+    ctx.class5_profile = pages
+    ctx.reporter.emit(
+        "locate", "class5.ui", pages=len(pages),
+        overlays=[len(page["overlays"]) for page in pages],
+        closed=[len(page["closedBarlines"]) for page in pages],
+    )
 
 
 def _printed_chain(ctx: RunContext) -> None:
     """locate 后算印刷号链（M2）：只挂 ctx + 写报告，不改 judgements/缓存等严格产物。"""
+    video_scale = _input_class(ctx) == 5
     try:
-        chain = read_printed_chain(ctx.pageset, ctx.images)
+        chain = read_printed_chain(ctx.pageset, ctx.images, video_scale=video_scale)
     except Exception as exc:  # noqa: BLE001 - 号链只是证据增强，失败不阻断定位
         ctx.reporter.emit("locate", "printed.chain.failed", level="warn",
                           code=type(exc).__name__, message=str(exc)[:300])
@@ -114,6 +152,8 @@ def stage_locate(ctx: RunContext) -> None:
     ctx.images = images
     _measure_profile(ctx)
     _printed_chain(ctx)
+    if _input_class(ctx) == 5:
+        _class5_evidence(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
                       deg=pageset.degGlobal)
     ctx.stage_end("locate", start, systems=systems)

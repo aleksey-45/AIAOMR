@@ -1,19 +1,9 @@
 """印刷小节号链（M1）：五道闸把"谱线上方的小数字"变成可信号链。
 
-为什么单独做：印刷号是**局部**证据（不读全局总数），可用来给定位做结构对账、给多小节
-休止反推计数、给装配编号；但版面上同时存在速度、TAB 品数、休止条大号计数、连音数字、
-页码/UI 等干扰数字，所以判据必须逐闸收紧，拿不准只记原因不猜。
-
-五道闸：
-1. 位置带：数字**底边**在五线谱最上线以上 0.5–3.0 格（谱线带内/TAB 带/页脚标题都排除）；
-2. 小节线锚定：号中心距该小节线锚点 ≤0.5 格；一条线只配一个号（第一个小节的号可能印在
-   谱号区右侧而非小节线上，单独给 4 格窗口）；
-3. 字号/字形：0–9 模板（复用 `skeleton.TEXT_DIGITS`），单字高 0.6–1.0 格；多位数必须
-   同 y（≤0.15 格）、同高（≤10%）、字距 ≤0.6 格、1–4 位且非 0 开头；
-4. 链校验：同系统内严格递增、相邻差 1；断链/重复/倒序只记 `number_chain_broken`；
-   跨系统允许跳变（多小节休止/分段排版），跳变只进报告不进原因；
-5. 结构对账：`后一系统首号 − 前一系统首号` 应等于前一系统小节框数；不等记
-   `number_vs_count_mismatch`（保留号，交给 M2 用休止条证据复核，不在这里猜）。
+印刷号是**局部**证据（不读全局总数），用于定位结构对账、多小节休止反推与装配编号；
+版面上还有速度/TAB 品数/休止计数/连音/页码等干扰数字，判据逐闸收紧，拿不准只记原因。
+五道闸（位置带、小节线锚定、字号/字形、链校验、结构对账）的现行值与来源见
+`docs/detectors.md` 的"印刷小节号链"表；class-5 视频尺度参数见 `_NUMBER_VIDEO_*`。
 """
 
 from __future__ import annotations
@@ -49,6 +39,18 @@ _NUMBER_MERGE_GAP_DEG = 0.60
 _NUMBER_MAX_DIGITS = 4
 _NUMBER_DIGIT_ACCEPT = 0.75
 _LINE_ROW_PAD_PX = 1
+#: 视频尺度（class 5）：播放器截图 deg≈17，印刷号数字高 1.12–1.24 格（clean 导出 ≈0.93），
+#: 仅由 `read_printed_chain(video_scale=True)` 启用；位置带放宽到 0.30，避免 0.35 的边界。
+_NUMBER_VIDEO_GLYPH_MIN_H_DEG = 0.95
+_NUMBER_VIDEO_GLYPH_MAX_H_DEG = 1.45
+_NUMBER_VIDEO_BAND_MIN_GAP_DEG = 0.30
+#: 视频尺度的多位数字/锚点容差：17 px/格时同号两字高度可差 3 px、中心离小节线可到 9 px，
+#: 用 clean 的 10%/0.15 格/0.5 格会整号丢掉（打上花火页 1 的 22/50 实测）。
+_NUMBER_VIDEO_DIGIT_ACCEPT = 0.62
+_NUMBER_VIDEO_MERGE_GAP_DEG = 0.80
+_NUMBER_VIDEO_MERGE_DY_DEG = 0.25
+_NUMBER_VIDEO_MERGE_DH_RATIO = 0.25
+_NUMBER_VIDEO_ANCHOR_TOL_DEG = 0.65
 
 REASON_OFF_STAFF = "number_off_staff"
 REASON_NO_BARLINE = "number_no_barline"
@@ -155,34 +157,37 @@ def _glyphs(arr: np.ndarray, system: Any, deg: float, cut: float) -> list[dict]:
     return out
 
 
-def _digit(glyph: dict) -> tuple[str | None, float]:
+def _digit(glyph: dict, accept: float = _NUMBER_DIGIT_ACCEPT) -> tuple[str | None, float]:
     scores = template_score(glyph["mask"], TEXT_DIGITS)
     if not scores:
         return None, 0.0
     best_score, label = scores[0]
-    return (label if best_score >= _NUMBER_DIGIT_ACCEPT else None), float(best_score)
+    return (label if best_score >= accept else None), float(best_score)
 
 
-def _tokens(glyphs: list[dict], deg: float) -> list[list[dict]]:
+def _tokens(glyphs: list[dict], deg: float,
+            merge_gap_deg: float = _NUMBER_MERGE_GAP_DEG) -> list[list[dict]]:
     """按 x 间距做多位数分组；分组后仍要求同 y/同高（不合格的组整组不算）。"""
     groups: list[list[dict]] = []
     for glyph in glyphs:
-        if groups and glyph["x"] - (groups[-1][-1]["x"] + groups[-1][-1]["w"]) <= _NUMBER_MERGE_GAP_DEG * deg:
+        if groups and glyph["x"] - (groups[-1][-1]["x"] + groups[-1][-1]["w"]) <= merge_gap_deg * deg:
             groups[-1].append(glyph)
         else:
             groups.append([glyph])
     return groups
 
 
-def _token_ok(token: list[dict], deg: float) -> bool:
+def _token_ok(token: list[dict], deg: float,
+              dh_ratio: float = _NUMBER_MERGE_DH_RATIO,
+              dy_deg: float = _NUMBER_MERGE_DY_DEG) -> bool:
     if not 1 <= len(token) <= _NUMBER_MAX_DIGITS:
         return False
     top = int(token[0]["y"]) + int(token[0]["h"])
     for glyph in token[1:]:
         bottom = int(glyph["y"]) + int(glyph["h"])
-        if abs(bottom - top) > _NUMBER_MERGE_DY_DEG * deg:
+        if abs(bottom - top) > dy_deg * deg:
             return False
-        if abs(int(glyph["h"]) - int(token[0]["h"])) > _NUMBER_MERGE_DH_RATIO * int(token[0]["h"]):
+        if abs(int(glyph["h"]) - int(token[0]["h"])) > dh_ratio * int(token[0]["h"]):
             return False
     return True
 
@@ -193,7 +198,8 @@ def _center(token: list[dict]) -> float:
     return (left + right) / 2.0
 
 
-def _anchor_of(center: float, system: Any, deg: float) -> int | None:
+def _anchor_of(center: float, system: Any, deg: float,
+               anchor_tol_deg: float = _NUMBER_ANCHOR_TOL_DEG) -> int | None:
     """号中心配到哪个小节：返回小节框下标；第一小节给谱号区右侧的宽窗。"""
     if not system.measures:
         return None
@@ -206,7 +212,7 @@ def _anchor_of(center: float, system: Any, deg: float) -> int | None:
         distance = abs(center - float(box.x0))
         if best_distance is None or distance < best_distance:
             best_index, best_distance = position, distance
-    if best_distance is not None and best_distance <= _NUMBER_ANCHOR_TOL_DEG * deg:
+    if best_distance is not None and best_distance <= anchor_tol_deg * deg:
         return best_index
     return None
 
@@ -217,33 +223,46 @@ def _reject(page: int, system_id: int, x: float, reason: str) -> PrintedNumber:
 
 
 def _system_candidates(page: int, system: Any, arr: np.ndarray, cut: float,
-                       deg: float) -> list[PrintedNumber]:
+                       deg: float, video_scale: bool = False) -> list[PrintedNumber]:
     """单个系统的候选号（已过闸①②③），未做链/结构校验。"""
     staff_top = min(system.staffLines) if system.staffLines else float(system.y0)
+    band_min = _NUMBER_VIDEO_BAND_MIN_GAP_DEG if video_scale else _NUMBER_BAND_MIN_GAP_DEG
+    band_hi = (_NUMBER_VIDEO_GLYPH_MAX_H_DEG if video_scale
+               else _NUMBER_GLYPH_MAX_H_DEG)
+    band_lo = (_NUMBER_VIDEO_GLYPH_MIN_H_DEG if video_scale
+               else _NUMBER_GLYPH_MIN_H_DEG)
+    digit_accept = _NUMBER_VIDEO_DIGIT_ACCEPT if video_scale else _NUMBER_DIGIT_ACCEPT
+    merge_gap = (_NUMBER_VIDEO_MERGE_GAP_DEG if video_scale
+                 else _NUMBER_MERGE_GAP_DEG)
+    dh_ratio = (_NUMBER_VIDEO_MERGE_DH_RATIO if video_scale
+                else _NUMBER_MERGE_DH_RATIO)
+    dy_deg = _NUMBER_VIDEO_MERGE_DY_DEG if video_scale else _NUMBER_MERGE_DY_DEG
+    anchor_tol = (_NUMBER_VIDEO_ANCHOR_TOL_DEG if video_scale
+                  else _NUMBER_ANCHOR_TOL_DEG)
     out: list[PrintedNumber] = []
-    for token in _tokens(_glyphs(arr, system, deg, cut), deg):
+    for token in _tokens(_glyphs(arr, system, deg, cut), deg, merge_gap):
         center = _center(token)
         bottom = max(int(glyph["y"]) + int(glyph["h"]) for glyph in token)
         gap = (staff_top - bottom) / deg
-        if not (_NUMBER_BAND_MIN_GAP_DEG <= gap <= _NUMBER_BAND_MAX_GAP_DEG):
+        if not (band_min <= gap <= _NUMBER_BAND_MAX_GAP_DEG):
             out.append(_reject(page, system.id, center, REASON_OFF_STAFF))
             continue
-        if any(not (_NUMBER_GLYPH_MIN_H_DEG <= glyph["h"] / deg <= _NUMBER_GLYPH_MAX_H_DEG)
-               for glyph in token) or not _token_ok(token, deg):
+        if any(not (band_lo <= glyph["h"] / deg <= band_hi)
+               for glyph in token) or not _token_ok(token, deg, dh_ratio, dy_deg):
             out.append(_reject(page, system.id, center, REASON_SIZE_OUT_OF_BAND))
             continue
-        labels = [_digit(glyph)[0] for glyph in token]
+        labels = [_digit(glyph, digit_accept)[0] for glyph in token]
         if any(label is None for label in labels):
             continue
         value = int("".join(label for label in labels if label is not None))
         if str(value) != "".join(label for label in labels if label is not None):
             out.append(_reject(page, system.id, center, REASON_CHAIN_BROKEN))
             continue
-        anchor = _anchor_of(center, system, deg)
+        anchor = _anchor_of(center, system, deg, anchor_tol)
         if anchor is None:
             out.append(_reject(page, system.id, center, REASON_NO_BARLINE))
             continue
-        confidence = min(_digit(glyph)[1] for glyph in token)
+        confidence = min(_digit(glyph, digit_accept)[1] for glyph in token)
         out.append(PrintedNumber(page=page, system=system.id, value=value, x=round(center, 2),
                                  anchor_bar=int(system.measures[anchor].index),
                                  confidence=round(confidence, 3)))
@@ -316,8 +335,13 @@ def _structure_checked(entries: list[PrintedNumber], systems: Sequence[Any]) -> 
     return result
 
 
-def read_printed_chain(pageset: PageSet, images: Sequence[Any]) -> PrintedChain:
-    """读整页/整叠的印刷号链（确定性纯几何；读不出的只记原因）。"""
+def read_printed_chain(pageset: PageSet, images: Sequence[Any],
+                       video_scale: bool = False) -> PrintedChain:
+    """读整页/整叠的印刷号链（确定性纯几何；读不出的只记原因）。
+
+    `video_scale=True` 只给 class-5 播放器截图用：字号带放宽到 0.95–1.45 格（视频实测
+    1.12–1.24），位置带下界 0.30；TAB 品数/速度数字仍由"五线谱上方"位置带排除。
+    """
     entries: list[PrintedNumber] = []
     for page_index, (page, image) in enumerate(zip(pageset.pages, images)):
         arr = gray(image)
@@ -327,7 +351,8 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any]) -> PrintedChain:
             deg = (system.y1 - system.y0) / 4.0
             if deg <= 0:
                 continue
-            page_entries.extend(_system_candidates(page_index, system, arr, cut, deg))
+            page_entries.extend(_system_candidates(
+                page_index, system, arr, cut, deg, video_scale=video_scale))
         page_entries = _chain_checked(page_entries)
         page_entries = _structure_checked(page_entries, page.systems)
         entries.extend(page_entries)
