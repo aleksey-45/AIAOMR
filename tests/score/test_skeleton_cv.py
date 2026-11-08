@@ -1,0 +1,133 @@
+"""骨架机器读取的单元测试：模板、孔洞/竖笔判据、印刷号跳变推休止段。
+
+真图回归在 `tests/corpus/test_skeleton_cv.py`（gallery 非留出 + 四曲留出）；
+这里锁的是纯函数与文档登记值，跑得快、离线。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from PIL import Image
+
+from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
+from aiaomr.score.locate import skeleton as locate_skeleton
+from aiaomr.score.skeleton_cv import MULTIREST_MIN_COVERAGE, detect_multirest
+
+
+def _blank_image(width: int = 1400, height: int = 600) -> Image.Image:
+    return Image.fromarray(np.full((height, width), 255, np.uint8))
+
+
+def _with_count_glyph(image: Image.Image, x: int = 220, top: int = 100) -> Image.Image:
+    """在休止条上方画一个大号方块（尺寸落在计数数字判据内），表示"这条是休止条"。"""
+    arr = np.asarray(image).copy()
+    arr[top: top + 70, x: x + 50] = 0
+    return Image.fromarray(arr)
+
+
+def _fake_pageset(boxes: int = 4, deg: float = 35.5) -> PageSet:
+    measures = [
+        MeasureBox(index=index + 1, printed=None, x0=100.0 + 300.0 * index,
+                   x1=400.0 + 300.0 * index, width=300.0)
+        for index in range(boxes)
+    ]
+    system = System(
+        id=1, page=1, y0=200.0, y1=float(200.0 + 4 * deg),
+        staffLines=[200.0, 200.0 + deg, 200.0 + 2 * deg, 200.0 + 3 * deg, 200.0 + 4 * deg],
+        tabY0=400.0, tabY1=560.0, tabLines=[400.0, 453.0, 506.0, 560.0],
+        measures=measures, headerX0=100.0, headerX1=280.0,
+    )
+    page = Page(path="", width=1400, height=600, deg=deg, systems=[system])
+    return PageSet(pages=[page], **{"class": 3}, degGlobal=deg)
+
+
+def test_text_templates_cover_all_digits_with_enough_samples() -> None:
+    """每类字形模板必须有 ≥3 个非留出真图样本才接线（T2 教训）。"""
+    assert set(locate_skeleton.TEXT_DIGITS) == set("0123456789")
+    assert all(template.shape == (24, 16) for template in locate_skeleton.TEXT_DIGITS.values())
+
+
+def test_timesig_templates_only_include_wired_classes() -> None:
+    """拍号数字只接线非留出样本 ≥3 的类：4（12 个）与 2（3 个）。"""
+    assert set(locate_skeleton.TIMESIG_DIGITS) == {"2", "4"}
+
+
+def test_template_matches_itself_with_high_score() -> None:
+    for label, template in locate_skeleton.TEXT_DIGITS.items():
+        scores = locate_skeleton.score(template, locate_skeleton.TEXT_DIGITS)
+        assert scores[0][1] == label and scores[0][0] > 0.95
+
+
+def test_count_glyph_abstains_on_blank_area() -> None:
+    """休止条上方没有字形时不许猜：`(None, False)`。"""
+    from aiaomr.score.locate.skeleton import gray, page_cut, read_count_glyph
+
+    pageset = _fake_pageset(boxes=1)
+    system = pageset.pages[0].systems[0]
+    arr = gray(_blank_image())
+    assert read_count_glyph(arr, system, 35.5, page_cut(arr), system.measures[0]) == (None, False)
+
+
+def test_count_glyph_presence_is_detected_without_value() -> None:
+    """大号方块落在尺寸判据内 → 判"有计数数字"（值可以是 None，不起跳变条件）。"""
+    from aiaomr.score.locate.skeleton import gray, page_cut, read_count_glyph
+
+    pageset = _fake_pageset(boxes=1)
+    system = pageset.pages[0].systems[0]
+    arr = gray(_with_count_glyph(_blank_image()))
+    _value, present = read_count_glyph(arr, system, 35.5, page_cut(arr), system.measures[0])
+    assert present is True
+
+
+def test_hole_features_disambiguate_0_6_9_and_8() -> None:
+    holes = locate_skeleton.TEMPLATE_HOLES
+    assert holes["2"] == 0 and holes["3"] == 0 and holes["5"] == 0
+    assert holes["8"] == 2
+    for label in ("0", "6", "9"):
+        assert holes[label] == 1
+    centroids = locate_skeleton.TEMPLATE_HOLE_CENTROIDS
+    assert centroids["9"] < centroids["0"] < centroids["6"]
+
+
+def test_stroke_kinds_single_pair_aligned_pair_offset_pair() -> None:
+    """单竖笔=降号、双竖笔齐平=升号、双竖笔错位=还原号（判据见 docs/detectors.md）。"""
+    deg = 35.5
+    flat = [{"x": 0.0, "top": 0, "bottom": 100}]
+    sharp = [{"x": 0.0, "top": 10, "bottom": 100}, {"x": 17.0, "top": 16, "bottom": 106}]
+    natural = [{"x": 0.0, "top": 10, "bottom": 90}, {"x": 18.0, "top": 40, "bottom": 120}]
+    assert locate_skeleton.stroke_kinds(flat, deg) == ["flat"]
+    assert locate_skeleton.stroke_kinds(sharp, deg) == ["sharp"]
+    assert locate_skeleton.stroke_kinds(natural, deg) == ["natural"]
+
+
+def test_key_names_map_accidental_counts() -> None:
+    assert locate_skeleton.KEY_NAMES_FLAT[0] == "CMajor"
+    assert locate_skeleton.KEY_NAMES_FLAT[2] == "BbMajor"
+    assert locate_skeleton.KEY_NAMES_FLAT[1] == "FMajor"
+    assert locate_skeleton.KEY_NAMES_SHARP[2] == "DMajor"
+
+
+def test_multirest_count_from_confirmed_printed_jumps() -> None:
+    pageset = _fake_pageset(boxes=4)
+    blank = [_blank_image()]
+    assert detect_multirest(pageset, blank, {1: 1, 2: 2, 3: 3, 4: 4}) == []
+
+    confirmed = [_with_count_glyph(_blank_image(), x=220)]
+    assert detect_multirest(pageset, confirmed, {1: 1, 2: 6, 3: 7, 4: 8}) == [(1, 5)]
+
+
+def test_multirest_rejects_jump_without_count_glyph() -> None:
+    """印刷号跳变必须有大号计数字形确认，否则可能是误读的印刷号（gallery m23 反例）。"""
+    pageset = _fake_pageset(boxes=4)
+    images = [_blank_image()]
+    assert detect_multirest(pageset, images, {1: 1, 2: 6, 3: 7, 4: 8}) == []
+
+
+def test_multirest_abstains_when_printed_numbers_too_sparse() -> None:
+    pageset = _fake_pageset(boxes=4)
+    images = [_with_count_glyph(_blank_image(), x=220)]
+    assert detect_multirest(pageset, images, {1: 1, 2: 6}) == []
+
+
+def test_multirest_coverage_threshold_is_registered_value() -> None:
+    assert MULTIREST_MIN_COVERAGE == 0.75

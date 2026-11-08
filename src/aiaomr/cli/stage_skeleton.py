@@ -1,9 +1,10 @@
-"""skeleton 阶段：并发读出全局事实（头部 / 调号 / 多小节休止），结果按固定顺序合并。
+"""skeleton 阶段：机器读骨架 + 一次头部模型调用只取文本字段。
 
-三路模型调用彼此没有依赖：首页头部 1 次、调号窄图 1 次、每页结构 1 次（RD-12）。用线程池
-并发发出（与 `measure/read.py` 同一模型：每个请求的 prompt/图片/max_tokens 与串行逐字节一致，
-结果按 header → keysig → structure（页序）固定顺序合并）。usage 先收集、再统一过预算闸（§7），
-所以记账顺序与串行一致；失败语义（缺项兜底、报警不阻断、预算阻断）不变。
+机器读数（`score/skeleton_cv.py`）：拍号、调号、多小节休止、谱号、印刷小节号。
+AI 只保留一次首页头部调用，取曲名 / 艺术家 / 速度 / 调弦（调弦字形模板的非留出样本
+不足 3，按样本门槛暂不机器化）；其余骨架字段以机器读数为准。印刷小节号覆盖率不足
+（没有印号 / 坏版式）时，多小节休止回退到原来的结构模型读（每页一次），其它字段不变。
+每字段来源（cv / model / defaulted）在 `skeleton.source` 事件里逐项可审计。
 """
 
 from __future__ import annotations
@@ -12,34 +13,69 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from ..kernel.contracts import KeySignature, Skeleton
-from ..measure.global_facts import read_key_facts
+from ..kernel.contracts import KeySignature, MultiRestSection, Skeleton
+from ..kernel.ir import TimeSignature
 from ..measure.structure import build_page_crops, read_structure
 from ..score.skeleton.read import apply_structure, read_skeleton
+from ..score.skeleton_cv import printed_coverage_ok, read_skeleton_cv
 from .context import RunContext
 from .control import Blocked, make_provider
-from .crops import header_crop, keysig_crop
+from .crops import header_crop
 from .helpers import write_json
 
 
-def _apply_key(ctx: RunContext, skeleton: Skeleton, key: str | None) -> None:
-    """调号窄图结果覆盖整页读出来的值（调号必须定死）。"""
-    if not key:
-        return
-    skeleton.keySignatures = [KeySignature(measure=1, key=key)]
-    skeleton.provenance.keySignatures = "read"
-    ctx.reporter.emit("skeleton", "skeleton.key_fixed", key=key)
+def _located(pageset) -> dict[int, tuple[int, int]]:
+    """显示小节 index → (页号 1 基, 系统号)。"""
+    return {
+        box.index: (page_number, system.id)
+        for page_number, page in enumerate(pageset.pages, start=1)
+        for system in page.systems
+        for box in system.measures
+    }
 
 
-def _apply_multirest(
-    ctx: RunContext, skeleton: Skeleton, bars: list, error: str | None
-) -> None:
-    """把多小节休止映射进骨架（RD-12）；读取失败只记事件，不阻断。"""
-    apply_structure(skeleton, bars, ctx.pageset)
-    ctx.reporter.emit(
-        "skeleton", "skeleton.structure.done",
-        bars=len(skeleton.multiRest), error=error,
-    )
+def _multi_rest(pageset, sections: list[tuple[int, int]]) -> list[MultiRestSection]:
+    located = _located(pageset)
+    out = []
+    for index, count in sections:
+        if index not in located:
+            continue
+        page_number, system_id = located[index]
+        out.append(MultiRestSection(page=page_number, system=system_id, measure=index, count=count))
+    return out
+
+
+def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
+    """机器读数覆盖模型读数；返回每字段来源（cv / model / defaulted 等）。"""
+    sources: dict[str, str] = {}
+    if facts.timeSignature is not None:
+        beats, beat_type = facts.timeSignature
+        skeleton.timeSignatures = [TimeSignature(measure=1, beats=beats, beatType=beat_type)]
+        skeleton.provenance.timeSignatures = "read"
+        sources["timeSignatures"] = "cv"
+    else:
+        sources["timeSignatures"] = (
+            "model" if skeleton.provenance.timeSignatures == "read" else "defaulted"
+        )
+    if facts.keySignature is not None:
+        key, _count = facts.keySignature
+        skeleton.keySignatures = [KeySignature(measure=1, key=key)]
+        skeleton.provenance.keySignatures = "read"
+        sources["keySignatures"] = "cv"
+    else:
+        sources["keySignatures"] = (
+            "model" if skeleton.provenance.keySignatures == "read" else "defaulted"
+        )
+    readable = printed_coverage_ok(ctx.pageset, facts.printed)
+    skeleton.multiRest = _multi_rest(ctx.pageset, facts.multiRest)
+    sources["multiRest"] = "cv" if readable else "pending"
+    sources["printedMeasureNumbers"] = "cv" if facts.printed else "unread"
+    sources["clef"] = "cv" if facts.clef else "constant"
+    sources["tuning"] = "model" if skeleton.provenance.tuning == "read" else skeleton.provenance.tuning
+    sources["tempos"] = "model" if skeleton.provenance.tempos == "read" else skeleton.provenance.tempos
+    sources["title"] = skeleton.provenance.title
+    sources["artist"] = skeleton.provenance.artist
+    return sources
 
 
 def _charge_skeleton(ctx: RunContext, provider, usage: list) -> None:
@@ -55,12 +91,15 @@ def _charge_skeleton(ctx: RunContext, provider, usage: list) -> None:
             raise Blocked(code)
 
 
-def _read_parallel(ctx: RunContext, usage: list) -> Skeleton:
-    """并行读三路事实并合并；usage 按串行发出顺序写进 `usage`。"""
+def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str]]:
+    """头部模型调用（文本/数字字段）+ 机器骨架读数；印刷号不足才补结构模型调用。"""
     provider = make_provider(ctx.args, ctx.out_dir)
     header = header_crop(ctx.images[0], ctx.pageset, ctx.out_dir)
-    key_crop = keysig_crop(ctx.images[0], ctx.pageset, ctx.out_dir)
-    structure_crops = build_page_crops(ctx.pageset, ctx.images, ctx.out_dir)
+    facts = read_skeleton_cv(ctx.pageset, ctx.images)
+    structure_crops = (
+        [] if printed_coverage_ok(ctx.pageset, facts.printed)
+        else build_page_crops(ctx.pageset, ctx.images, ctx.out_dir)
+    )
     first_system = ctx.pageset.pages[0].systems[0]
     hints = {
         "page": 1,
@@ -69,50 +108,35 @@ def _read_parallel(ctx: RunContext, usage: list) -> Skeleton:
         "title": ctx.song,
     }
     cap = max(1, int(ctx.cfg.provider.max_concurrency))
-    has_key = Path(key_crop.path).exists()
-    if has_key:
-        ctx.reporter.emit("skeleton", "keysig.started", callId="keysig")
+    structure_workers = max(1, min(len(structure_crops), cap - 2)) if structure_crops else 1
     if structure_crops:
         ctx.reporter.emit("skeleton", "skeleton.structure.started", pages=len(structure_crops))
-    # structure 页并发与 header/keysig 同时跑：给另两路各留一个并发名额。
-    structure_workers = max(1, min(len(structure_crops), cap - 2)) if structure_crops else 1
-    task_count = 1 + (1 if has_key else 0) + (1 if structure_crops else 0)
-    header_usage: list = []
-    key_usage: list = []
-    with ThreadPoolExecutor(max_workers=min(task_count, cap)) as pool:
+    with ThreadPoolExecutor(max_workers=min(1 + bool(structure_crops), cap)) as pool:
         header_future = pool.submit(
             read_skeleton, header, provider, ctx.cfg,
-            emit=ctx.reporter.emit, hints=hints, on_usage=header_usage.append,
+            emit=ctx.reporter.emit, hints=hints, on_usage=usage.append,
         )
-        key_future = pool.submit(read_key_facts, key_crop, provider) if has_key else None
         structure_future = pool.submit(
             read_structure, ctx.pageset, structure_crops, provider,
             emit=ctx.reporter.emit, workers=structure_workers,
         ) if structure_crops else None
-
         skeleton = header_future.result()
-        key = None
-        if key_future is not None:
-            key, _error, one_usage = key_future.result()
-            if one_usage:
-                key_usage.append(one_usage)
-        bars: list = []
-        structure_usages: list = []
-        structure_error: str | None = None
         if structure_future is not None:
-            bars, structure_usages, structure_error = structure_future.result()
-
-    # 合并顺序固定：header → keysig → structure（页序）；与串行的记账顺序一致。
-    usage.extend(header_usage)
-    usage.extend(key_usage)
-    usage.extend(structure_usages)
-    if key_future is not None:
-        ctx.reporter.emit("skeleton", "keysig.done", key=key)
-    _apply_key(ctx, skeleton, key)
+            bars, usages, error = structure_future.result()
+            usage.extend(usages)
+            apply_structure(skeleton, bars, ctx.pageset)
+            ctx.reporter.emit("skeleton", "skeleton.structure.done",
+                              bars=len(skeleton.multiRest), error=error)
+    sources = _apply_cv(ctx, skeleton, facts)
     if structure_crops:
-        _apply_multirest(ctx, skeleton, bars, structure_error)
+        sources["multiRest"] = "model"
+    ctx.reporter.emit(
+        "skeleton", "skeleton.cv.done",
+        timeSignature=facts.timeSignature, keySignature=facts.keySignature,
+        clef=facts.clef, printed=len(facts.printed), multiRest=len(skeleton.multiRest),
+    )
     _charge_skeleton(ctx, provider, usage)
-    return skeleton
+    return skeleton, sources
 
 
 def stage_skeleton(ctx: RunContext) -> None:
@@ -121,10 +145,12 @@ def stage_skeleton(ctx: RunContext) -> None:
     usage: list = []
     if ctx.args.resume and skeleton_path.exists() and "skeleton" not in ctx.args.force:
         skeleton = Skeleton.model_validate_json(skeleton_path.read_text(encoding="utf-8"))
+        sources = {"cached": "file"}
         ctx.reporter.emit("skeleton", "skeleton.cached", file=str(skeleton_path))
     else:
-        skeleton = _read_parallel(ctx, usage)
+        skeleton, sources = _read_all(ctx, usage)
         write_json(skeleton_path, json.loads(skeleton.model_dump_json()))
+        ctx.reporter.emit("skeleton", "skeleton.source", **sources)
     ctx.reporter.emit(
         "skeleton", "skeleton.done", title=skeleton.title,
         timeSignature=(skeleton.timeSignatures[0].beats if skeleton.timeSignatures else None),

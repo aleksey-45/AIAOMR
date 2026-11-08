@@ -1,0 +1,97 @@
+"""骨架的机器读数汇总（L3）：拍号 / 调号 / 多小节休止 / 谱号。
+
+字形定位与模板匹配在 `score/locate/skeleton.py`；这里做条数推导与骨架级汇总。
+多小节休止条数用**相邻显示小节的印刷小节号之差**推（ND：1→6=5 条、14→22=8 条…），
+跳变必须由该小节上方的大号计数字形确认（普通小节上方没有大字形，防止把误读的印刷号
+当成多小节休止）。末个显示小节没有下一个号，直接用计数数字的值（ND 2 / 老人与海 6）。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .locate.skeleton import (
+    detect_clef, gray, page_cut, read_count_glyph, read_key_signature,
+    read_printed_measures, read_time_signature,
+)
+
+#: 印刷号覆盖率下限：低于此值视为"这页没有印小节号"，不推多小节休止（防止合成页误判）。
+MULTIREST_MIN_COVERAGE = 0.75
+
+
+@dataclass
+class CvFacts:
+    """骨架的机器读数；`None`/空表示机器没读出来（调用方走兜底）。"""
+
+    timeSignature: tuple[int, int] | None = None
+    keySignature: tuple[str, int] | None = None
+    clef: str | None = None
+    printed: dict[int, int] = field(default_factory=dict)
+    multiRest: list[tuple[int, int]] = field(default_factory=list)
+    sources: dict[str, str] = field(default_factory=dict)
+
+
+def printed_coverage_ok(pageset, printed: dict[int, int]) -> bool:
+    """印刷号覆盖率是否够推多小节休止（不足时骨架阶段回退到结构模型读）。"""
+    total = sum(len(system.measures) for page in pageset.pages for system in page.systems)
+    return total > 0 and len(printed) >= MULTIREST_MIN_COVERAGE * total
+
+
+def _count_glyph(image, system, box) -> tuple[int | None, bool]:
+    arr = gray(image)
+    return read_count_glyph(arr, system, (system.y1 - system.y0) / 4.0, page_cut(arr), box)
+
+
+def detect_multirest(pageset, images, printed: dict[int, int]) -> list[tuple[int, int]]:
+    """多小节休止段：`(显示小节 index, 条数)`；条数来自印刷号跳变，末段用计数数字。"""
+    if not printed_coverage_ok(pageset, printed):
+        return []
+    order = [(page_number, system, box) for page_number, page in enumerate(pageset.pages, start=1)
+             for system in page.systems for box in system.measures]
+    sections: list[tuple[int, int]] = []
+    for position in range(len(order) - 1):
+        page_number, system, first_box = order[position]
+        second_box = order[position + 1][2]
+        first, second = printed.get(first_box.index), printed.get(second_box.index)
+        if first is None or second is None or second - first <= 1:
+            continue
+        _value, present = _count_glyph(images[page_number - 1], system, first_box)
+        if present:
+            sections.append((first_box.index, second - first))
+    page_number, system, last_box = order[-1]
+    value, _present = _count_glyph(images[page_number - 1], system, last_box)
+    if value is not None:
+        sections.append((last_box.index, value))
+    return sections
+
+
+def _header_fields(arr, system, deg, cut, facts: CvFacts) -> None:
+    signature = read_time_signature(arr, system, deg, cut)
+    if signature is not None:
+        facts.timeSignature = signature
+        facts.sources["timeSignatures"] = "cv"
+    key = read_key_signature(arr, system, deg, cut)
+    if key is not None:
+        facts.keySignature = key
+        facts.sources["keySignatures"] = "cv"
+    clef = detect_clef(arr, system, deg, cut)
+    if clef is not None:
+        facts.clef = clef
+        facts.sources["clef"] = "cv"
+
+
+def read_skeleton_cv(pageset, images) -> CvFacts:
+    """骨架机器读数（调弦/速度/曲名等文本字段仍走模型那一次调用）。"""
+    facts = CvFacts()
+    if pageset.pages and pageset.pages[0].systems and images:
+        arr = gray(images[0])
+        system = pageset.pages[0].systems[0]
+        _header_fields(arr, system, (system.y1 - system.y0) / 4.0, page_cut(arr), facts)
+    facts.printed = read_printed_measures(pageset, images)
+    if facts.printed:
+        facts.sources["printed"] = "cv"
+    facts.multiRest = detect_multirest(pageset, images, facts.printed)
+    if facts.multiRest:
+        facts.sources["multiRest"] = "cv"
+    return facts

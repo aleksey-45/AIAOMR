@@ -531,7 +531,11 @@ class _InlineExecutor:
 
 
 def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
-    """骨架阶段 6 次调用（header + keysig + 4 页 structure）并行：墙钟 < 串行总和 0.5×。"""
+    """骨架阶段：1 次头部调用 +（印刷号缺失时）4 页 structure 兜底并行；墙钟 < 串行 0.5×。
+
+    T3 之后干净谱面的调号/拍号/多小节休止由 CV 读（0 次模型调用），只剩一次头部调用取
+    文本字段；这份合成页没有印刷小节号，多小节休止回退到结构模型读，因此仍是 5 次调用。
+    """
     input_dir = make_page_dir(tmp_path, count=4)
     out_dir = tmp_path / "out"
     fake = _TimedFakeProvider(delay=0.15)
@@ -544,7 +548,7 @@ def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
     assert code == 0
     call_ids = sorted(span[2] for span in fake.spans)
     assert call_ids == [
-        "keysig", "skeleton", "structure01", "structure02", "structure03", "structure04",
+        "skeleton", "structure01", "structure02", "structure03", "structure04",
     ]
     wall = max(end for _start, end, _call_id in fake.spans) - min(
         start for start, _end, _call_id in fake.spans)
