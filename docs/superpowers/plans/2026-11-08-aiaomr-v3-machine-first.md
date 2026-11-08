@@ -135,6 +135,7 @@
 - [ ] 坏输入策略（2026-11-08 用户定：采用兜底）：保留"整首退回模型"作为最后手段（标低置信 + warning、计入预算、仍受裁片/审计约束），仅在预算耗尽或无 key 时拒收（退出码 1）。
 - [ ] 缩略图例外（若批准）：≤0.2 MP、仅路由 prompt、禁止用于读数、单独 prompt 版本与审计字段；不批准则明文禁止。
 - [ ] 文本字段例外：曲名/艺术家等文本允许 AI 读（非空间读谱）或文件名兜底。
+- [ ] 交付策略（2026-11-08 用户要求：置信度达标就交付成品）：默认交付——只要 locate 成功、`.gp5` 写出且自检可解析就交付，报警/可疑小节/审计告警只记录不扣成品；`--strict` 才阻断。不交付仅三种：图片根本不可用、预算耗尽、写文件失败。`run.finished` 增加交付摘要 `{delivered, confidence, warnings[], suspicious}`，置信度由审计结果+可疑比例+报警计数汇总，先报四曲实测再定"建议复检"阈值，不作为阻断条件。
 - 门：`test_spec_refs`、`test_layers`、`test_detector_docs` 全绿；`detectors.md` 与代码常量一致。
 - Commit：`docs(spec): AI 权限边界、路由层与坏输入策略修订`
 
@@ -143,6 +144,7 @@
 - [ ] 四曲干净基线（指标 + sha）与 held-out（gallery/退化集合成）复测；AI 足迹表：骨架调用、读数调用、复读调用、路由调用、成本。
 - [ ] 确定性：同输入跑两次，路由/修正/产物一致；`--resume` 不重复计费。
 - [ ] 回退开关：`hybrid` 旧路径保留到机器版稳定（配置或 `--read-mode`）；记录切换条件。
+- [ ] 交付验证：四曲（含六兆年 audit bar=3、老人与海多小节休止）默认交付成品；`run.finished.delivery` 带 delivered/confidence/warnings/suspicious；`--strict` 才阻断。
 - [ ] 更新 `docs/current-state.md` 时间线、`docs/superpowers/plans/README.md` 状态与 `docs/detectors.md` 新判据；由 Lead 统一提交。
 
 ## 本计划不做的事
@@ -201,3 +203,12 @@
 - 关键修正：读数阶段的 `link_ties` 不再按未修正的机器值提前清目标端（断 tie 全交最终化），恢复 ND 6 处、六兆年 2 处跨小节真值 tie。
 - 门：四曲指标与 T3 基线逐项相同；IR tie 与真值一致数聚合 1732→1744（+12）；GP5 层 `tieFromPrevious` ND +6、六兆年 +2，无减少；主工作区全量 pytest 1195 passed / 4 skipped / 1 xfailed；隔离 clean tree（HEAD+T2 only）pytest 1113 passed 0 failed、四曲指标逐项相等；`code_health` 0。
 - 偏差：六兆年 m146/m147 括号块单边 tie 被最终化双边化，按真值口径多 4 个 spurious 端点（GP5 层 `tieFromPrevious` 未变），待 T4b 修括号块后消失；cli 用 `ctx.unreadable_measures` 动态属性；`read.duplicates` 改由 verify 阶段发、`finalize.tieBroken` 新增 warning（四曲 0 条）；spec §10.4 待 T7 补 `finalize.tieBroken`。提交拆分：`cli/stage_read.py` 与 T5 的 `requested_ops` 共用文件，T2 提交只含 T2 改动，T5 的 3 行留在工作区随 T5 提交。
+
+### T5 AI 路由层（`382ea3c`，完成）
+
+- 新增 `measure/route.py`（L2：`allowed_ops` 必传、权威闭集进可变后缀、越界算 schema 失败→重试 1 次后 `E_VLM_SCHEMA`、缓存 `<out>/route/<sha>/route-2.json`、`RouteError(code, attempts, usage)`）；`measure/prompts/route.md`（route-2）；`score/ai_router.py`（L3 干净判据短路 + 权威闭集调用 + 失败回落默认）；`cli/route.py`（`stage_route`：class≠3/no_profile 直接 skipped、catch-all 只有预算 Blocked 例外、CostGuard 单次计费）；`cli/run.py` 在 locate 与 skeleton 间插 route 阶段（不进 `--until` STAGES）；`tools/make_degraded_corpus.py`。
+- 事件：`route.skipped`（clean_short_circuit / input_class_not_3 / no_profile）、`route.proposed`（AI 提案，source∈ai|fallback）；`route.decided` 仍是 read 阶段最终决定，同名两义已消除。
+- 门（干净树 f0d9792+T5，独立 out-root）：四曲 16/16 artifact sha 与 `bench-base` 相等；四曲各 1 条 `route.skipped(clean_short_circuit)`、0 条 `route.proposed`（0 路由调用）；退化集 A/B 12/12 页产物 sha 与 exit/mode/calls 与默认管线完全一致（不劣）；targeted 141 passed。
+- 干净阈值（草案，T7 登记）：class=3、MP∈[1.6,200]、|skew|≤1.0、colorRatio≤0.003、noise≤0.05、staff/tab 线组置信度≥0.5；实测干净页 color≤0.0016/线组≥0.95，退化页 color_bars 0.0205、player_ui 0.0044、scan_noise 0.18。
+- 边界：tilt/低分辨率在 locate 阶段就 `E_NO_SYSTEM`，route 在 locate 之后触发不了 → 默认与路由同样失败，记已知边界；pre-locate 路由/deskew 是新的机械能力，另立计划。jpeg_q15 特征与干净页无差（有意短路）。
+- 偏差：共享工作区 `code_health` 的 2 条违规来自 T4 WIP（`glyphs.py` 413 行、`test_t4_symbols.py` 注释 26.6%），T5 文件自身合规；T4 收口后全量复核。真实 AI 决策质量与集成 sha 门留 T8（有 key 时复测）。
