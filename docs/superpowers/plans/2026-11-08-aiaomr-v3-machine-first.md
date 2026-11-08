@@ -188,3 +188,9 @@
 - 新增 `score/route.py`（290 行：OperationRegistry/OpSpec/PageProfile/RouteDecision/choose_route/default_ops）；`cli/stage_locate.py` 在 locate 后量零成本画像（失败降级空画像不阻断）；`cli/stage_read.py` 的 `choose_read_mode` 改为调路由并发 `route.decided`；`tests/score/test_route.py` 22 条、`tests/test_cli.py` +2。
 - 门（Lead 独立复跑）：四曲 16 artifact sha `TOTAL_DIFF=0`；事件 seq 连续、`route.decided` 恰好 1 条、`run.finished` 恰好一次；四曲 readMode 不变（geometry/geometry/hybrid/hybrid）；全量 pytest 1139 passed / 4 skipped / 1 xfailed；`code_health` 0。
 - 偏差：画像必须在 locate 之后量（行组置信度要定位结果），ND locate 2.3→5.3s、六兆年 2.75→7.1s；已试降采样到 1.6MP（0.2s）但线组置信度失真，未采用。无新增常量、无新增可调参数。spec §10.4 事件表需补 `route.decided`、`docs/detectors.md` 的 `MODEL_FALLBACK_RATIO` 引用改指 `score/route.py`，均在 T7 统一处理。
+
+### T3 机器读骨架（`f2ae058`，完成）
+
+- 新增 `score/locate/skeleton.py`（398 行）+ `score/skeleton_cv.py`（97 行）：印刷小节号/拍号/调号/谱号/休止计数数字的字形定位与模板匹配，多小节休止推导；`cli/stage_skeleton.py` 改为 CV 覆盖 + 1 次头部模型调用只取文本/数字字段（`skeleton.source` 事件逐字段标 cv/model）。
+- 门（Lead 复核）：骨架模型调用 **6→1**（非文本 0）；四曲指标不降（ND/Клетка/六兆年 与基线逐项相同）；三曲 `skeleton.json` 与基线语义相等；老人与海 `multiRest` 空→12 段、IR 58→137 小节、T0 的 12/12 可疑消除；corpus+targeted 55 passed；`code_health` 0；`check_detector_docs` 一致。
+- 偏差/缺口：调弦与速度仍由同一次头部调用取（非留出样本不足，等补样本）；拍号数字只接线 4/2 两类（其余 abstain→模型兜底）；调号只映射大调；老人与海 IR 小节数 58→137 是基线变更（真值 38 节仍 100%，音符落点由错的 4–22 变为正确的 25–38）；`skeleton.json` 不加字段，来源走事件。
