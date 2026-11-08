@@ -440,6 +440,37 @@ def test_redundant_tie_false_is_recorded_as_applied_noop() -> None:
     assert merged[0].beats[0].notes[0].tieFromPrevious is False
 
 
+def test_rejects_cross_measure_source_created_by_earlier_group() -> None:
+    """同批先改 m2 末拍 fret、再给 m3 首拍加 tie 不能自证（跨小节相邻源对原始读）。"""
+    blocks = {2: [{"string": 2, "tied": False}]}
+    measure2 = read(2, [beat(note=note(fret=7, digit=Digit(value="7", glyphs=1, bound=True)))])
+    measure3 = read(3, [beat(note=note(fret=9))])  # digit=None，A4b 合法解本可作证据
+    corrections = [
+        correction(measure=2, beat=1, field="fret", value=9),
+        correction(measure=3, beat=1, field="tieFromPrevious", value=True),
+    ]
+
+    _, report = apply_corrections(
+        [measure2, measure3], corrections, skeleton=skeleton(), tab_blocks=blocks)
+
+    assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == (2,)  # m2 的 fret 修正本身合法，只有 m3 的 tie 被拒
+
+
+def test_accepts_tie_from_previous_measure_when_original_adjacent() -> None:
+    """原始读里 m2 末拍与 m3 首拍同弦同品 + m3 是无数字音（A4b）：跨小节正例仍采纳。"""
+    measure2 = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+    measure3 = read(3, [beat(note=note(fret=9))])
+
+    _, report = apply_corrections(
+        [measure2, measure3],
+        [correction(measure=3, beat=1, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(),
+    )
+
+    assert report.adopted == (3,)
+
+
 # --- 报告形状 ---------------------------------------------------------------
 
 def test_report_is_json_serializable() -> None:

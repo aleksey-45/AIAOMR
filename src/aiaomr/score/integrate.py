@@ -309,6 +309,8 @@ def apply_corrections(
 ) -> tuple[list[MeasureRead], IntegrationReport]:
     """受限修正 → 机器不变量校验 → 采纳或整组拒绝（不改入参）。"""
     working = [read.model_copy(deep=True) for read in reads]
+    # tie 的跨小节相邻源必须对"本批开始前的原始读"：同批先采纳的修正不能给后面的 tie 当证据。
+    original_working = [read.model_copy(deep=True) for read in working]
     positions = {read.index: position for position, read in enumerate(working)}
     groups: dict[int, list[Correction]] = {}
     rejected: list[dict] = []
@@ -323,7 +325,7 @@ def apply_corrections(
         items = groups[measure]
         position = positions[measure]
         new_read, reason = _apply_group(
-            working[position], items, skeleton, tab_blocks, working[:position])
+            working[position], items, skeleton, tab_blocks, original_working[:position])
         if new_read is None:
             rejected.extend(_reject(item, reason or "rejected") for item in items)
             continue
