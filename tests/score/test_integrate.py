@@ -8,6 +8,7 @@ from types import SimpleNamespace
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import (
     Beat,
+    Digit,
     Evidence,
     Note,
     SkeletonProvenance,
@@ -208,7 +209,143 @@ def test_rejects_tie_correction_without_source() -> None:
     reads = [read(1, [beat(note=note(fret=9)), beat(note=note(fret=9))])]
     _, report = apply_corrections(
         reads, [correction(field="tieFromPrevious", value=True)], skeleton=skeleton())
-    assert "tie_no_source" in {entry["reason"] for entry in report.rejected}
+    assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
+
+
+# --- R1：rest 与音符共存 ----------------------------------------------------
+
+def test_rejects_rest_true_on_beat_with_notes() -> None:
+    reads = [read(1, [beat(note=note()), beat(note=note())])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="rest", value=True)], skeleton=skeleton())
+
+    assert "rest_with_notes" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+def test_rejects_rest_false_on_empty_beat() -> None:
+    silent = beat(duration="quarter", rest=True)
+    reads = [read(1, [silent, beat(note=note())])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="rest", value=False)], skeleton=skeleton())
+
+    assert "rest_without_notes" in {entry["reason"] for entry in report.rejected}
+
+
+def test_defensive_rest_note_validation_rejects_whole_group() -> None:
+    # 原读里就存在 rest=True 又带音符的坏拍：任何整组修正在采纳前都要拒绝。
+    invalid = beat(duration="half", rest=True, note=note())
+    reads = [read(1, [invalid, beat(note=note())])]
+    corrections = [
+        correction(beat=1, field="duration", value="half"),
+        correction(beat=2, field="duration", value="half"),
+    ]
+
+    _, report = apply_corrections(reads, corrections, skeleton=skeleton())
+
+    assert "rest_with_notes" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+# --- R2：tieFromPrevious 需要机器证据 + 紧邻源 --------------------------------
+
+def test_accepts_tie_with_adjacent_source_and_tied_block() -> None:
+    blocks = {2: [{"string": 2, "tied": True}]}
+    first = read(1, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+    second = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+
+    _, report = apply_corrections(
+        [first, second],
+        [correction(measure=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(), tab_blocks=blocks,
+    )
+
+    assert report.adopted == (2,)
+
+
+def test_rejects_tie_without_tied_block_evidence() -> None:
+    blocks = {2: [{"string": 2, "tied": False}]}
+    first = read(1, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+    second = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+
+    _, report = apply_corrections(
+        [first, second],
+        [correction(measure=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(), tab_blocks=blocks,
+    )
+
+    assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
+    assert report.adopted == ()
+
+
+def test_rejects_tie_when_source_is_not_adjacent() -> None:
+    blocks = {2: [{"string": 2, "tied": True}]}
+    first = read(1, [
+        beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True))),
+        beat(note=note(fret=7, digit=Digit(value="7", glyphs=1, bound=True))),
+    ])
+    second = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
+
+    _, report = apply_corrections(
+        [first, second],
+        [correction(measure=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(), tab_blocks=blocks,
+    )
+
+    assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
+
+
+def test_accepts_a4b_tie_solution_for_unbound_head() -> None:
+    first = read(1, [beat(note=note(fret=9))])
+    second = read(2, [beat(note=note(fret=9))])  # digit=None = A4b 的无数字音
+
+    _, report = apply_corrections(
+        [first, second],
+        [correction(measure=2, field="tieFromPrevious", value=True)],
+        skeleton=skeleton(),
+    )
+
+    assert report.adopted == (2,)
+
+
+def test_rejects_tie_clear_on_existing_tie() -> None:
+    reads = [read(1, [beat(note=note(tieFromPrevious=True))])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="tieFromPrevious", value=False)], skeleton=skeleton())
+
+    assert "tie_clear_unsupported" in {entry["reason"] for entry in report.rejected}
+
+
+def test_accepts_tie_clear_noop_when_not_tied() -> None:
+    reads = [read(1, [beat(note=note(tieFromPrevious=False))])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="tieFromPrevious", value=False)], skeleton=skeleton())
+
+    assert report.adopted == (1,)
+
+
+# --- R3：string/fret 越界 ---------------------------------------------------
+
+def test_rejects_string_out_of_range() -> None:
+    reads = [read(1, [beat(note=note()), beat(note=note())])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="string", value=9)], skeleton=skeleton())
+
+    assert "string_out_of_range" in {entry["reason"] for entry in report.rejected}
+
+
+def test_rejects_fret_out_of_range() -> None:
+    reads = [read(1, [beat(note=note()), beat(note=note())])]
+
+    _, report = apply_corrections(
+        reads, [correction(field="fret", value=99)], skeleton=skeleton())
+
+    assert "fret_out_of_range" in {entry["reason"] for entry in report.rejected}
 
 
 # --- 报告形状 ---------------------------------------------------------------

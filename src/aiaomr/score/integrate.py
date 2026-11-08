@@ -153,28 +153,36 @@ def _expected_ticks(skeleton: Skeleton, measure: int) -> int | None:
     return None if signature is None else expected_ticks(signature)
 
 
-def _tie_source_exists(
-    working: Sequence[MeasureRead], measure: int, beat_position: int,
-    note_position: int, note: Note, tuning: Sequence[int],
+def _adjacent_tie_source(
+    measure_read: MeasureRead, working_before: Sequence[MeasureRead],
+    beat_position: int, note: Note,
 ) -> bool:
-    """在目标音之前（更早小节、同小节更早拍）找同弦同音高的源音。"""
-    pitch = tuning[note.string - 1] + note.fret if 1 <= note.string <= len(tuning) else None
-    for read in working:
-        for beat_index, beat in enumerate(read.beats):
-            for index, candidate in enumerate(beat.notes):
-                if read.index == measure and beat_index == beat_position and index >= note_position:
-                    return False
-                if candidate.string != note.string:
-                    continue
-                if candidate.fret != note.fret:
-                    continue
-                candidate_pitch = (
-                    tuning[candidate.string - 1] + candidate.fret
-                    if 1 <= candidate.string <= len(tuning) else None
-                )
-                if pitch is None or candidate_pitch == pitch:
-                    return True
-    return False
+    """紧邻前一拍（同小节上一拍，或上一小节最后一拍）是否有同弦同品的源音。"""
+    previous_beat = None
+    if beat_position > 0:
+        previous_beat = measure_read.beats[beat_position - 1]
+    elif working_before:
+        previous = working_before[-1]
+        if previous.beats:
+            previous_beat = previous.beats[-1]
+    if previous_beat is None:
+        return False
+    return any(candidate.string == note.string and candidate.fret == note.fret
+               for candidate in previous_beat.notes)
+
+
+def _tied_block_evidence(
+    tab_blocks: Mapping[int, list[dict]] | None, measure: int, note: Note,
+) -> bool:
+    """机器证据：该音所在 TAB 块标了 tied（括号连音/不重新弹）。"""
+    blocks = (tab_blocks or {}).get(measure) or []
+    return any(bool(block.get("tied")) and int(block.get("string", 0)) == note.string
+               for block in blocks)
+
+
+def _a4b_solution_evidence(note: Note, was_tied: bool) -> bool:
+    """A4b 的合法解：该音位置本来就没有数字块、也不是连音后半（无数字音头）。"""
+    return note.digit is None and not was_tied
 
 
 def _apply_group(
@@ -187,34 +195,61 @@ def _apply_group(
     """把一组修正应用到一个小节的副本上；返回 (新读数, 拒绝原因)。"""
     copy = original.model_copy(deep=True)
     touched: set[str] = set()
-    tie_targets: list[tuple[int, int, Note]] = []
+    rest_touched: set[int] = set()
+    original_rest = [beat.rest for beat in original.beats]
     for item in items:
         if not 1 <= int(item.beat) <= len(copy.beats):
             return None, "invalid_beat"
-        beat = copy.beats[int(item.beat) - 1]
+        beat_index = int(item.beat) - 1
+        beat = copy.beats[beat_index]
         if item.field in ("duration", "dots", "rest"):
             if item.field == "duration":
                 beat.duration = item.value
             elif item.field == "dots":
                 beat.dots = int(item.value)
             else:
-                beat.rest = bool(item.value)
+                value = bool(item.value)
+                if value and beat.notes:
+                    return None, "rest_with_notes"
+                if not value and not beat.notes:
+                    return None, "rest_without_notes"
+                beat.rest = value
+                rest_touched.add(beat_index)
             touched.add("rhythm")
         elif item.field in ("string", "fret"):
             if len(beat.notes) != 1:
                 return None, "chord_ambiguous" if beat.notes else "invalid_target"
             note = beat.notes[0]
             if item.field == "string":
-                note.string = int(item.value)
+                value = int(item.value)
+                if not 1 <= value <= int(skeleton.stringCount):
+                    return None, "string_out_of_range"
+                note.string = value
             else:
-                note.fret = int(item.value)
+                value = int(item.value)
+                if not 0 <= value <= int(skeleton.fretCount):
+                    return None, "fret_out_of_range"
+                note.fret = value
             touched.add("tabs")
         else:
             for note_position, note in enumerate(beat.notes):
-                note.tieFromPrevious = bool(item.value)
-                if item.value:
-                    tie_targets.append((int(item.beat) - 1, note_position, note))
+                was_tied = bool(note.tieFromPrevious)
+                if not bool(item.value):
+                    if was_tied:
+                        return None, "tie_clear_unsupported"  # 只允许 no-op 清除
+                    continue
+                if not _tied_block_evidence(tab_blocks, original.index, note) \
+                        and not _a4b_solution_evidence(note, was_tied):
+                    return None, "tie_no_evidence"
+                if not _adjacent_tie_source(copy, working_before, beat_index, note):
+                    return None, "tie_no_adjacent_source"
+                note.tieFromPrevious = True
             touched.add("tie")
+    for index, beat in enumerate(copy.beats):
+        if beat.rest and beat.notes:
+            return None, "rest_with_notes"
+        if not beat.rest and not beat.notes and index in rest_touched:
+            return None, "rest_without_notes"
     expected = _expected_ticks(skeleton, original.index)
     if "rhythm" in touched and expected is not None:
         if sum(ticks_of(beat) for beat in copy.beats) != expected:
@@ -232,10 +267,6 @@ def _apply_group(
         for block_position, note_position in pairs:
             if notes[note_position].string != int(blocks[block_position].get("string", 0)):
                 return None, "pair_mismatch"
-    for beat_position, note_position, note in tie_targets:
-        if not _tie_source_exists(working_before, original.index, beat_position,
-                                  note_position, note, skeleton.tuning):
-            return None, "tie_no_source"
     return copy, None
 
 
