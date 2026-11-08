@@ -81,6 +81,13 @@ class SkeletonConfig:
 
 
 @dataclass(frozen=True)
+class DeliveryConfig:
+    """§5 delivery 组：交付摘要的复检建议阈值（只建议、不阻断交付）。"""
+
+    review_threshold: float
+
+
+@dataclass(frozen=True)
 class Config:
     """合并后的不可变配置。按 §5 的分组用属性访问，例如 `cfg.crop.target_mp_max`。"""
 
@@ -88,6 +95,7 @@ class Config:
     crop: CropConfig
     budget: BudgetConfig
     skeleton: SkeletonConfig
+    delivery: DeliveryConfig
 
 
 # 值的形状标签。只描述类型，不带默认值：默认值只在 TOML 里写一份。
@@ -112,6 +120,12 @@ _SCHEMA: dict[str, str] = {
     "skeleton.default_tempo": _INT,
     "skeleton.default_key": _STR,
     "skeleton.title_from_filename": _BOOL,
+    "delivery.review_threshold": _FLOAT,
+}
+
+#: 有取值范围要求的参数：闭区间 `[下限, 上限]`，越界即启动报错。
+_RANGES: dict[str, tuple[float, float]] = {
+    "delivery.review_threshold": (0.0, 1.0),
 }
 
 _GROUPS: tuple[tuple[str, type], ...] = (
@@ -119,6 +133,7 @@ _GROUPS: tuple[tuple[str, type], ...] = (
     ("crop", CropConfig),
     ("budget", BudgetConfig),
     ("skeleton", SkeletonConfig),
+    ("delivery", DeliveryConfig),
 )
 
 
@@ -202,6 +217,13 @@ def load_config(provider: str, overrides: Mapping[str, Any] | None = None) -> Co
         key: _coerce(kind, merged[key], f"{key}（来自 {origin[key]}）")
         for key, kind in _SCHEMA.items()
     }
+    for key, (low, high) in _RANGES.items():
+        value = values[key]
+        if not low <= value <= high:
+            raise ConfigError(
+                f"{key}（来自 {origin[key]}）必须在 [{low:g}, {high:g}] 范围内，"
+                f"拿到 {value!r}（规格 §5）"
+            )
     return _build(values)
 
 
@@ -300,6 +322,7 @@ __all__ = [
     "Config",
     "ConfigError",
     "CropConfig",
+    "DeliveryConfig",
     "ProviderConfig",
     "SkeletonConfig",
     "load_config",

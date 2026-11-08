@@ -18,6 +18,9 @@ _DELIVERY_ALARM_WEIGHT = 0.20
 _DELIVERY_ALARM_FULL_COUNT = 20
 #: 独立审计不可用（没装 node/alphaTab）时的中性分，不当作失败。
 _DELIVERY_AUDIT_UNAVAILABLE = 0.50
+#: 复检建议阈值的兜底默认；必须与 `configs/default.toml::delivery.review_threshold` 一致。
+#: 只在配置不可得时用（例如 `control.block()` 拿不到 cfg 的早退路径）。
+_DEFAULT_REVIEW_THRESHOLD = 0.50
 
 
 def audit_factor(audit: dict[str, Any] | None) -> float:
@@ -35,8 +38,13 @@ def build_delivery(
     measures: int = 0,
     alarms: int = 0,
     warnings: list[str] | tuple[str, ...] = (),
+    review_threshold: float = _DEFAULT_REVIEW_THRESHOLD,
 ) -> dict[str, Any]:
-    """按 spec §7 汇总交付摘要；未交付时置信度记 0（没有成品可谈置信度）。"""
+    """按 spec §7 汇总交付摘要；未交付时置信度记 0（没有成品可谈置信度）。
+
+    `needsReview` 只是"建议复检"位：confidence < reviewThreshold 或未交付时为 true，
+    不阻断交付、不影响退出码（阈值来自 `configs/default.toml`，可调）。
+    """
     confidence = 0.0
     if delivered:
         suspicious_factor = 1.0 - min(1.0, suspicious / measures) if measures > 0 else 0.0
@@ -52,12 +60,19 @@ def build_delivery(
         "confidence": round(confidence, 4),
         "warnings": list(warnings),
         "suspicious": int(suspicious),
+        "reviewThreshold": float(review_threshold),
+        "needsReview": (not delivered) or confidence < review_threshold,
     }
 
 
-def undelivered(warnings: list[str] | tuple[str, ...] = ()) -> dict[str, Any]:
-    """阻断/中断路径的保守摘要：没有成品、置信度 0。"""
-    return build_delivery(delivered=False, warnings=warnings)
+def undelivered(
+    warnings: list[str] | tuple[str, ...] = (),
+    *,
+    review_threshold: float | None = None,
+) -> dict[str, Any]:
+    """阻断/中断路径的保守摘要：没有成品、置信度 0；阈值缺省用兜底常量。"""
+    threshold = _DEFAULT_REVIEW_THRESHOLD if review_threshold is None else review_threshold
+    return build_delivery(delivered=False, warnings=warnings, review_threshold=threshold)
 
 
 def _context_audit(ctx: Any) -> dict[str, Any] | None:
@@ -78,6 +93,8 @@ def from_context(
     """从 `RunContext` 取审计/可疑/报警数据并汇总；调用时机（跑完哪些阶段）由调用方决定。"""
     ir = getattr(ctx, "ir", None)
     geometry = getattr(ctx, "geometry_read", None)
+    delivery_cfg = getattr(getattr(ctx, "cfg", None), "delivery", None)
+    threshold = getattr(delivery_cfg, "review_threshold", _DEFAULT_REVIEW_THRESHOLD)
     return build_delivery(
         delivered=delivered,
         audit=_context_audit(ctx),
@@ -85,4 +102,5 @@ def from_context(
         measures=len(ir.measures) if ir is not None else 0,
         alarms=len(getattr(ctx, "alarms", ()) or ()),
         warnings=warnings,
+        review_threshold=threshold,
     )

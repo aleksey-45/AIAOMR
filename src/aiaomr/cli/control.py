@@ -79,7 +79,11 @@ def block(
         exitCode=exit_code,
         code=code.value,
         message=message,
-        delivery=delivery if delivery is not None else undelivered(),
+        delivery=(
+            delivery
+            if delivery is not None
+            else undelivered(review_threshold=getattr(reporter, "review_threshold", None))
+        ),
         outDir=str(out_dir),
     )
     return exit_code

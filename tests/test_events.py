@@ -74,6 +74,8 @@ def test_run_finished_ok_line_includes_delivery():
                     "confidence": 0.93,
                     "warnings": [],
                     "suspicious": 7,
+                    "reviewThreshold": 0.50,
+                    "needsReview": False,
                 },
             },
         )
@@ -81,6 +83,35 @@ def test_run_finished_ok_line_includes_delivery():
 
     assert isinstance(line, str)
     assert "0.93" in line and "可疑 7" in line
+    assert "建议复检" not in line
+    assert "\n" not in line
+
+
+def test_run_finished_ok_line_flags_needs_review():
+    """needsReview=true 时成功行追加 `· 建议复检`，但仍然带 ✓ 与产物路径。"""
+    line = HumanRenderer().render(
+        _event(
+            "run",
+            "run.finished",
+            {
+                "status": "ok",
+                "exitCode": 0,
+                "gp5": "out/六兆年.gp5",
+                "delivery": {
+                    "delivered": True,
+                    "confidence": 0.2926,
+                    "warnings": ["E_AUDIT"],
+                    "suspicious": 4,
+                    "reviewThreshold": 0.50,
+                    "needsReview": True,
+                },
+            },
+        )
+    )
+
+    assert isinstance(line, str)
+    assert line.startswith("✓ out/六兆年.gp5")
+    assert "建议复检" in line
     assert "\n" not in line
 
 

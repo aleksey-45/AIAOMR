@@ -87,11 +87,14 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     finished = [event for event in events if event["event"] == "run.finished"]
     assert len(finished) == 1 and finished[0]["data"]["status"] == "ok"
     delivery = finished[0]["data"]["delivery"]
-    assert set(delivery) == {"delivered", "confidence", "warnings", "suspicious"}
+    assert set(delivery) == {"delivered", "confidence", "warnings", "suspicious",
+                             "reviewThreshold", "needsReview"}
     assert delivery["delivered"] is True
     assert delivery["warnings"] == []
     assert delivery["suspicious"] >= 0
+    assert delivery["reviewThreshold"] == 0.50
     assert 0.0 < delivery["confidence"] <= 1.0
+    assert delivery["needsReview"] == (delivery["confidence"] < 0.50)
     assert (out_dir / "测试曲.gp5").exists()
     assert (out_dir / "ir.json").exists()
     payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
@@ -636,6 +639,8 @@ def test_audit_failure_writes_file_with_warning_by_default(tmp_path: Path, monke
     assert delivery["delivered"] is True  # 审计告警不扣成品
     assert delivery["warnings"] == ["E_AUDIT"]
     assert 0.0 <= delivery["confidence"] < 1.0
+    assert delivery["reviewThreshold"] == 0.50
+    assert delivery["needsReview"] == (delivery["confidence"] < 0.50)
 
 
 def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) -> None:
@@ -660,6 +665,8 @@ def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) 
     assert delivery["delivered"] is False
     assert delivery["warnings"] == ["E_AUDIT"]
     assert delivery["confidence"] == 0.0
+    assert delivery["reviewThreshold"] == 0.50
+    assert delivery["needsReview"] is True
 
 
 def test_delivery_confidence_is_exact_weighted_sum() -> None:
@@ -667,15 +674,16 @@ def test_delivery_confidence_is_exact_weighted_sum() -> None:
     from aiaomr.cli.delivery import build_delivery
 
     clean = build_delivery(delivered=True, audit={"available": True, "failed": False},
-                           suspicious=0, measures=100, alarms=0)
+                           suspicious=0, measures=100, alarms=0, review_threshold=0.5)
     noisy = build_delivery(delivered=True, audit={"available": True, "failed": False},
-                           suspicious=7, measures=162, alarms=109)
+                           suspicious=7, measures=162, alarms=109, review_threshold=0.5)
     missing_audit = build_delivery(delivered=True, audit=None,
-                                   suspicious=0, measures=10, alarms=0)
+                                   suspicious=0, measures=10, alarms=0, review_threshold=0.5)
     failed_audit = build_delivery(delivered=True, audit={"available": True, "failed": True},
-                                  suspicious=0, measures=10, alarms=0)
+                                  suspicious=0, measures=10, alarms=0, review_threshold=0.5)
     not_delivered = build_delivery(delivered=False, audit={"available": True, "failed": False},
-                                   suspicious=0, measures=10, alarms=0, warnings=["E_AUDIT"])
+                                   suspicious=0, measures=10, alarms=0, warnings=["E_AUDIT"],
+                                   review_threshold=0.5)
 
     assert clean["confidence"] == 1.0
     assert noisy["confidence"] == round(0.5 + 0.3 * (1 - 7 / 162), 4)
@@ -683,6 +691,67 @@ def test_delivery_confidence_is_exact_weighted_sum() -> None:
     assert failed_audit["confidence"] == 0.5
     assert not_delivered["confidence"] == 0.0
     assert not_delivered["warnings"] == ["E_AUDIT"]
+    assert clean["needsReview"] is False
+    assert noisy["needsReview"] is False
+    # 严格小于：conf 恰好等于阈值不算需要复检
+    assert failed_audit["needsReview"] is False
+    # 未交付一律 needsReview=true
+    assert not_delivered["needsReview"] is True
+
+
+def test_delivery_needs_review_follows_review_threshold() -> None:
+    """needsReview = confidence < reviewThreshold；阈值可调、只建议不阻断。"""
+    from aiaomr.cli.delivery import build_delivery
+
+    strict = build_delivery(delivered=True, audit=None,
+                            suspicious=0, measures=10, alarms=0, review_threshold=0.90)
+    loose = build_delivery(delivered=True, audit=None,
+                           suspicious=0, measures=10, alarms=0, review_threshold=0.70)
+
+    assert strict["confidence"] == 0.75 and strict["reviewThreshold"] == 0.9
+    assert strict["needsReview"] is True
+    assert loose["confidence"] == 0.75 and loose["reviewThreshold"] == 0.7
+    assert loose["needsReview"] is False
+
+
+def test_block_delivery_uses_reporter_review_threshold(tmp_path: Path) -> None:
+    """阻断路径：Reporter 上有阈值就用它（run.py 从 cfg 挂上去）。"""
+    from aiaomr.cli.control import block
+    from aiaomr.cli.reporter import Reporter
+    from aiaomr.kernel.errors import ErrorCode
+
+    reporter = Reporter(tmp_path / "out", "ndjson")
+    reporter.review_threshold = 0.8
+    try:
+        code = block(reporter, tmp_path / "out", "audit", ErrorCode.E_AUDIT, "审计未通过")
+    finally:
+        reporter.close()
+
+    assert code == 2
+    delivery = [event for event in read_events(tmp_path / "out")
+                if event["event"] == "run.finished"][-1]["data"]["delivery"]
+    assert delivery == {
+        "delivered": False, "confidence": 0.0, "warnings": [],
+        "suspicious": 0, "reviewThreshold": 0.8, "needsReview": True,
+    }
+
+
+def test_block_delivery_falls_back_to_default_review_threshold(tmp_path: Path) -> None:
+    """阻断路径：Reporter 上没有阈值时用 delivery.py 的默认常量（与 configs 默认一致）。"""
+    from aiaomr.cli.control import block
+    from aiaomr.cli.reporter import Reporter
+    from aiaomr.kernel.errors import ErrorCode
+
+    reporter = Reporter(tmp_path / "out", "ndjson")
+    try:
+        block(reporter, tmp_path / "out", "read", ErrorCode.E_VLM_SCHEMA, "模型读数全部失败")
+    finally:
+        reporter.close()
+
+    delivery = [event for event in read_events(tmp_path / "out")
+                if event["event"] == "run.finished"][-1]["data"]["delivery"]
+    assert delivery["reviewThreshold"] == 0.50
+    assert delivery["delivered"] is False and delivery["needsReview"] is True
 
 
 def test_delivery_not_delivered_when_stopped_before_write(tmp_path: Path) -> None:
@@ -700,6 +769,8 @@ def test_delivery_not_delivered_when_stopped_before_write(tmp_path: Path) -> Non
     delivery = finished["data"]["delivery"]
     assert delivery["delivered"] is False
     assert delivery["confidence"] == 0.0
+    assert delivery["reviewThreshold"] == 0.50
+    assert delivery["needsReview"] is True
 
 
 def test_delivery_not_delivered_when_stopped_after_write(tmp_path: Path) -> None:

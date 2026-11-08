@@ -29,3 +29,8 @@ default_tempo = 120
 default_key = "CMajor"
 # 曲名读不出时用文件名 stem。
 title_from_filename = true
+
+[delivery]
+# 交付摘要的复检建议阈值（0–1）：confidence 低于该值时
+# `run.finished.delivery.needsReview=true`，只建议、不阻断交付（§7、§5.1）。
+review_threshold = 0.50

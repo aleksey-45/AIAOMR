@@ -108,10 +108,12 @@ def _with_trailing_slash(path: Any) -> str:
 
 
 def _delivery_note(delivery: Any) -> str:
-    """`run.finished.data.delivery` → 一行交付摘要（置信度 / 可疑数 / warnings / 未交付）。"""
+    """`run.finished.data.delivery` → 一行交付摘要（置信度 / 建议复检 / 可疑数 / warnings）。"""
     if not isinstance(delivery, Mapping):
         return ""
     parts = [f"置信度 {_float(delivery.get('confidence')):.2f}"]
+    if delivery.get("needsReview"):
+        parts.append("建议复检")
     suspicious = _int(delivery.get("suspicious"))
     if suspicious:
         parts.append(f"可疑 {suspicious}")

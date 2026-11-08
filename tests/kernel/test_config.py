@@ -58,6 +58,9 @@ def test_default_values_from_toml():
     assert cfg.skeleton.default_key == "CMajor"
     assert cfg.skeleton.title_from_filename is True
 
+    # delivery 组（I4）：复检建议阈值默认 0.50，只建议不阻断（§5.1、§7）
+    assert cfg.delivery.review_threshold == 0.50
+
     # 预算字段必须是 Decimal，不能是 float（规格 §5、§12）
     assert isinstance(cfg.budget.cny_per_8measures, Decimal)
 
@@ -139,6 +142,28 @@ def test_provider_specific_keys_may_not_live_in_default_toml():
             load_config("deepseek_flash")
     finally:
         config_module._read_toml = original
+
+
+def test_delivery_review_threshold_is_configurable_and_ranged():
+    """I4：`delivery.review_threshold` 可被覆盖，且必须是 0–1 的数字（§5.1）。"""
+    overridden = load_config("deepseek_flash",
+                             overrides={"delivery.review_threshold": 0.75})
+    assert overridden.delivery.review_threshold == 0.75
+
+    nested = load_config("deepseek_flash", overrides={"delivery": {"review_threshold": 1}})
+    assert nested.delivery.review_threshold == 1.0
+
+    for bad in (1.5, -0.1):
+        with pytest.raises(ConfigError) as excinfo:
+            load_config("deepseek_flash",
+                        overrides={"delivery.review_threshold": bad})
+        assert "delivery.review_threshold" in str(excinfo.value)
+
+    with pytest.raises(ConfigError):
+        load_config("deepseek_flash", overrides={"delivery.review_threshold": "0.5"})
+
+    with pytest.raises(ConfigError):
+        load_config("deepseek_flash", overrides={"delivery.review_treshold": 0.5})
 
 
 def test_budget_rounded_half_up_to_four_places():
