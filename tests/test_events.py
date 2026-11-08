@@ -59,6 +59,56 @@ def _event(stage: str, name: str, data: dict | None = None) -> Event:
     )
 
 
+def test_run_finished_ok_line_includes_delivery():
+    """human 模式成功行带交付摘要：置信度 + 可疑小节数（一句话，不换行）。"""
+    line = HumanRenderer().render(
+        _event(
+            "run",
+            "run.finished",
+            {
+                "status": "ok",
+                "exitCode": 0,
+                "gp5": "out/打上花火/打上花火.gp5",
+                "delivery": {
+                    "delivered": True,
+                    "confidence": 0.93,
+                    "warnings": [],
+                    "suspicious": 7,
+                },
+            },
+        )
+    )
+
+    assert isinstance(line, str)
+    assert "0.93" in line and "可疑 7" in line
+    assert "\n" not in line
+
+
+def test_run_finished_failure_line_includes_delivery():
+    """失败行也带交付摘要：delivered=false、置信度 0.00。"""
+    line = HumanRenderer().render(
+        _event(
+            "run",
+            "run.finished",
+            {
+                "status": "failed",
+                "exitCode": 2,
+                "block": {"stage": "audit", "error": "E_AUDIT", "reason": "barErrors=3"},
+                "delivery": {
+                    "delivered": False,
+                    "confidence": 0.0,
+                    "warnings": ["E_AUDIT"],
+                    "suspicious": 7,
+                },
+            },
+        )
+    )
+
+    assert isinstance(line, str)
+    assert "阻断于 audit" in line
+    assert "置信度 0.00" in line
+
+
 def test_seq_starts_at_one_and_increments():
     stream = io.StringIO()
     emitter = Emitter(stream)
@@ -218,6 +268,12 @@ def test_concurrent_emits_keep_seq_contiguous():
                 "seconds": 14.2,
                 "cny": 0.112,
                 "artifacts": ["out/打上花火/打上花火.gp5"],
+                "delivery": {
+                    "delivered": True,
+                    "confidence": 0.93,
+                    "warnings": [],
+                    "suspicious": 7,
+                },
             },
         ),
         (

@@ -107,6 +107,22 @@ def _with_trailing_slash(path: Any) -> str:
     return text.rstrip("/\\") + "/"
 
 
+def _delivery_note(delivery: Any) -> str:
+    """`run.finished.data.delivery` → 一行交付摘要（置信度 / 可疑数 / warnings / 未交付）。"""
+    if not isinstance(delivery, Mapping):
+        return ""
+    parts = [f"置信度 {_float(delivery.get('confidence')):.2f}"]
+    suspicious = _int(delivery.get("suspicious"))
+    if suspicious:
+        parts.append(f"可疑 {suspicious}")
+    warnings = delivery.get("warnings")
+    if isinstance(warnings, (list, tuple)) and warnings:
+        parts.append(" ".join(str(item) for item in warnings))
+    if delivery.get("delivered") is False:
+        parts.append("未交付")
+    return " · ".join(parts)
+
+
 class HumanRenderer:
     """把事件渲染成终端上的一行文字（§10.6）。
 
@@ -159,7 +175,10 @@ class HumanRenderer:
         status = data.get("status")
         if status == "ok":
             gp5 = data.get("gp5")
-            return f"✓ {gp5}" if gp5 else None
+            if not gp5:
+                return None
+            note = _delivery_note(data.get("delivery"))
+            return f"✓ {gp5} · {note}" if note else f"✓ {gp5}"
 
         block = data.get("block")
         block = block if isinstance(block, Mapping) else None
@@ -181,6 +200,9 @@ class HumanRenderer:
             parts.append(f"产物保留在 {_with_trailing_slash(out_dir)}")
         if data.get("resumable", True):
             parts.append("可 --resume")
+        note = _delivery_note(data.get("delivery"))
+        if note:
+            parts.append(note)
         return " · ".join(parts)
 
     # -- 阶段摘要 -------------------------------------------------------

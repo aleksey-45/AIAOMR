@@ -19,6 +19,7 @@ from ..providers.registry import DEFAULT_PROVIDER
 from .budget import CostGuard
 from .context import RunContext
 from .control import Blocked, load_config_for
+from .delivery import from_context, undelivered
 from .reporter import Reporter
 from .route import stage_route
 from .stage_locate import stage_input, stage_locate
@@ -87,11 +88,16 @@ def run_command(args) -> int:
         except Blocked as blocked:
             return blocked.exit_code
         warnings = ["E_AUDIT"] if ctx.audit_failed else []
+        # spec §7：delivered 只看 status=ok 且 .gp5 已写出；--until 提前停下算未交付。
+        delivered = (
+            not ctx.stopped and ctx.gp5_path is not None and ctx.gp5_path.exists()
+        )
         reporter.emit(
             "run", "run.finished",
             level="warn" if warnings else "info",
             status="stopped" if ctx.stopped else "ok", exitCode=0,
             warnings=warnings,
+            delivery=from_context(ctx, delivered=delivered, warnings=warnings),
             durationMs=int((time.monotonic() - ctx.started) * 1000), outDir=str(ctx.out_dir),
         )
         return 0
@@ -99,6 +105,7 @@ def run_command(args) -> int:
         (ctx.out_dir / "run.log").write_text("interrupted by user\n", encoding="utf-8")
         reporter.emit(
             "run", "run.finished", level="warn", status="interrupted", exitCode=130,
+            delivery=undelivered(),
             durationMs=int((time.monotonic() - ctx.started) * 1000),
         )
         return 130

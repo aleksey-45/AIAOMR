@@ -8,6 +8,7 @@ from pathlib import Path
 from ..kernel.config import Config, load_config
 from ..kernel.errors import ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER, get_provider
+from .delivery import undelivered
 from .reporter import Reporter
 
 
@@ -39,8 +40,18 @@ def make_provider(args, out_dir: Path):
     )
 
 
-def block(reporter: Reporter, out_dir: Path, stage: str, code: ErrorCode, message: str) -> int:
-    """阻断：留下阻断信息、run.log、events、产物，返回退出码（§7.1）。"""
+def block(
+    reporter: Reporter,
+    out_dir: Path,
+    stage: str,
+    code: ErrorCode,
+    message: str,
+    delivery: dict | None = None,
+) -> int:
+    """阻断：留下阻断信息、run.log、events、产物，返回退出码（§7.1）。
+
+    `delivery` 是阻断前的交付摘要；不传时按"未交付、置信度 0"保守记（§7 交付策略）。
+    """
     exit_code = 2
     if code is ErrorCode.E_INPUT_UNREADABLE or code is ErrorCode.E_NO_SYSTEM:
         exit_code = 1
@@ -68,6 +79,7 @@ def block(reporter: Reporter, out_dir: Path, stage: str, code: ErrorCode, messag
         exitCode=exit_code,
         code=code.value,
         message=message,
+        delivery=delivery if delivery is not None else undelivered(),
         outDir=str(out_dir),
     )
     return exit_code

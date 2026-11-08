@@ -13,6 +13,7 @@ from ..writers.base import WriterError
 from ..writers.registry import get_writer
 from .context import RunContext
 from .control import Blocked, block
+from .delivery import from_context
 from .helpers import write_json
 
 
@@ -50,6 +51,7 @@ def stage_write(ctx: RunContext) -> None:
             block(
                 ctx.reporter, ctx.out_dir, "write", exc.code,
                 f"{exc}: {'; '.join(exc.details[:5])}",
+                delivery=from_context(ctx, delivered=False),
             )
         )
     ctx.reporter.emit("write", "build.written", path=str(gp5_path), bytes=report.bytes,
@@ -89,12 +91,17 @@ def stage_audit(ctx: RunContext) -> None:
         "audit": {key: audit_result.get(key) for key in ("available", "pitchMismatch", "barErrors")},
     })
     ctx.ir = ir
+    ctx.audit_available = bool(audit_result.get("available"))
     ctx.stage_end("audit", start)
     if not failed:
         return
     if ctx.args.strict:
         raise Blocked(
-            block(ctx.reporter, ctx.out_dir, "audit", ErrorCode.E_AUDIT, f"审计未通过：{audit_result}")
+            block(
+                ctx.reporter, ctx.out_dir, "audit", ErrorCode.E_AUDIT,
+                f"审计未通过：{audit_result}",
+                delivery=from_context(ctx, delivered=False, warnings=["E_AUDIT"]),
+            )
         )
     ctx.audit_failed = True
     ctx.reporter.emit(

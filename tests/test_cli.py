@@ -86,6 +86,12 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
     finished = [event for event in events if event["event"] == "run.finished"]
     assert len(finished) == 1 and finished[0]["data"]["status"] == "ok"
+    delivery = finished[0]["data"]["delivery"]
+    assert set(delivery) == {"delivered", "confidence", "warnings", "suspicious"}
+    assert delivery["delivered"] is True
+    assert delivery["warnings"] == []
+    assert delivery["suspicious"] >= 0
+    assert 0.0 < delivery["confidence"] <= 1.0
     assert (out_dir / "测试曲.gp5").exists()
     assert (out_dir / "ir.json").exists()
     payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
@@ -138,6 +144,7 @@ def test_interrupt_returns_130(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     events = read_events(out_dir)
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "interrupted"
+    assert finished["data"]["delivery"]["delivered"] is False
 
 
 def test_until_stage_stops_early(tmp_path: Path) -> None:
@@ -625,10 +632,14 @@ def test_audit_failure_writes_file_with_warning_by_default(tmp_path: Path, monke
     assert finished["data"]["status"] == "ok"
     assert finished["data"]["exitCode"] == 0
     assert finished["data"]["warnings"] == ["E_AUDIT"]
+    delivery = finished["data"]["delivery"]
+    assert delivery["delivered"] is True  # 审计告警不扣成品
+    assert delivery["warnings"] == ["E_AUDIT"]
+    assert 0.0 <= delivery["confidence"] < 1.0
 
 
 def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) -> None:
-    """`--strict` 保留旧阻断行为：文件已写出，但以 E_AUDIT 阻断、退出码 2。"""
+    """`--strict` 保留旧阻断行为：文件已写出，但以 E_AUDIT 阻断、退出码 2、不交付。"""
     _patch_audit_failure(monkeypatch)
     page = make_page(tmp_path)
     out_dir = tmp_path / "out"
@@ -645,6 +656,66 @@ def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) 
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "failed"
     assert finished["data"]["exitCode"] == 2
+    delivery = finished["data"]["delivery"]
+    assert delivery["delivered"] is False
+    assert delivery["warnings"] == ["E_AUDIT"]
+    assert delivery["confidence"] == 0.0
+
+
+def test_delivery_confidence_is_exact_weighted_sum() -> None:
+    """confidence = 0.50*审计 + 0.30*(1-可疑比例) + 0.20*(1-报警/20)，四位小数。"""
+    from aiaomr.cli.delivery import build_delivery
+
+    clean = build_delivery(delivered=True, audit={"available": True, "failed": False},
+                           suspicious=0, measures=100, alarms=0)
+    noisy = build_delivery(delivered=True, audit={"available": True, "failed": False},
+                           suspicious=7, measures=162, alarms=109)
+    missing_audit = build_delivery(delivered=True, audit=None,
+                                   suspicious=0, measures=10, alarms=0)
+    failed_audit = build_delivery(delivered=True, audit={"available": True, "failed": True},
+                                  suspicious=0, measures=10, alarms=0)
+    not_delivered = build_delivery(delivered=False, audit={"available": True, "failed": False},
+                                   suspicious=0, measures=10, alarms=0, warnings=["E_AUDIT"])
+
+    assert clean["confidence"] == 1.0
+    assert noisy["confidence"] == round(0.5 + 0.3 * (1 - 7 / 162), 4)
+    assert missing_audit["confidence"] == 0.75  # 审计不可用取中性 0.5
+    assert failed_audit["confidence"] == 0.5
+    assert not_delivered["confidence"] == 0.0
+    assert not_delivered["warnings"] == ["E_AUDIT"]
+
+
+def test_delivery_not_delivered_when_stopped_before_write(tmp_path: Path) -> None:
+    """`--until assemble` 停下：没有 .gp5，run.finished.delivery.delivered=false。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "assemble")
+
+    assert code == 0
+    finished = [event for event in read_events(out_dir)
+                if event["event"] == "run.finished"][-1]
+    assert finished["data"]["status"] == "stopped"
+    delivery = finished["data"]["delivery"]
+    assert delivery["delivered"] is False
+    assert delivery["confidence"] == 0.0
+
+
+def test_delivery_not_delivered_when_stopped_after_write(tmp_path: Path) -> None:
+    """`--until write` 虽已写出 .gp5，但 status=stopped（未完成）→ delivered=false。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "write")
+
+    assert code == 0
+    assert (out_dir / "测试曲.gp5").exists()
+    finished = [event for event in read_events(out_dir)
+                if event["event"] == "run.finished"][-1]
+    assert finished["data"]["status"] == "stopped"
+    assert finished["data"]["delivery"]["delivered"] is False
 
 
 def test_verify_records_staff_pitch_evidence(tmp_path: Path, monkeypatch) -> None:
