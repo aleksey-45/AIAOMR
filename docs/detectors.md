@@ -267,6 +267,18 @@
 | 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious}`；重试 ≤1；缓存 `correction-1`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`_FIELDS`（RD-16） | 规格 §2.12 |
 | correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |
 
+<a id="delivery"></a>
+
+## 交付品质判据（T8）
+
+**回归样本**：`tests/test_events.py`、`tests/test_cli.py` 的 delivery 断言；四曲 bench `out/tmp/bench-t8a/run` 实测 confidence
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| confidence 公式 | `clamp01(0.50*audit + 0.30*(1 − 可疑/小节数) + 0.20*(1 − min(报警数,20)/20))`，四位小数；未交付 = 0；不设阻断阈值 | `cli/delivery.py::_DELIVERY_*`（spec §7/§10.7） | T8 实测：ND 0.55、Клетка 0.72、六兆年 0.5426（审计不可用口径）/0.2926（真 alphaTab、bar=1）、老人与海 0.67 |
+| 审计因子 | 通过 = 1.0；不可用 = 0.5（中性）；未通过 = 0.0 | `cli/delivery.py::audit_factor` | T8 |
+| 交付口径 | `status=ok` 且 `.gp5` 存在 → delivered=true（审计失败只加 `E_AUDIT` warning、降置信度）；`--strict` 审计失败与阻断/中断 → delivered=false | `cli/run.py`/`cli/control.py`/`cli/stage_output.py`（spec §7 交付策略） | T8 |
+
 <a id="misc"></a>
 
 ## 其他（measure/score/kernel/writers 等）

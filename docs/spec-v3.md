@@ -435,7 +435,7 @@ TAB 数字的**几何扫描**（`locate/tab/digits.py`）属于 L3 的定位/验
 | F-02 | **禁止**任何"差额补齐"式写入：不允许程序自己生成 beat 或休止 |
 | F-03 | 每条报警**必须**记录 `{rule, measure, claimed, expected, evidence}` |
 | F-04 | 报警**不得**阻止导出（与旧项目 `REFUSING TO BUILD` 的关键差异） |
-| F-05 | **整合纠错（AI 决策层）**：候选 = TAB suspects ∪ A8b ∪ A1/A4b ∪ unreadable；AI 只返回 `corrections[]`（六字段闭集，§2.12），采纳前**必须**通过机器不变量（tick 和、TAB 块数+同弦、tie 配对），不通过整组拒绝并保留原读数；结果写 `judgements.correction = {candidates, adopted, rejected, calls, cached, accepted[], skipped[], error}`；失败只记 warning，**不阻断交付** |
+| F-05 | **整合纠错（AI 决策层）**：候选 = TAB suspects ∪ A8b ∪ A1/A4b ∪ unreadable；AI 只返回 `corrections[]`（六字段闭集，§2.12），采纳前**必须**通过机器不变量（tick 和、TAB 块数+同弦、tie 配对、rest↔notes 互斥、tie 证据与相邻源、string/fret 范围），不通过整组拒绝并保留原读数；结果写 `judgements.correction = {candidates, adopted, rejected, calls, cached, accepted[], skipped[], error}`；失败只记 warning，**不阻断交付**。拒绝原因码：`invalid_beat`/`unknown_measure`/`chord_ambiguous`/`invalid_target`/`tick_sum_mismatch`/`no_tab_evidence`/`pair_mismatch`/`rest_with_notes`/`rest_without_notes`/`tie_no_evidence`/`tie_no_adjacent_source`/`tie_clear_unsupported`/`string_out_of_range`/`fret_out_of_range` |
 | F-06 | **诊断顺序**：`check_all` 验算 → AD-09 机器节奏兜底 → 整合纠错 → staff pitch 证据 → 写 `judgements`/`verify.done` → `apply_machine_values` 机器值覆盖 → `finalize_notes`（全曲只一次）→ 装配。顺序变化需成对更新本规范与 `tests/score/verify` |
 
 ### 2.6 `adjudicate` —— 终裁（L3）
