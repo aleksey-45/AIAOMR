@@ -17,6 +17,6 @@
 | [machine-first](2026-11-08-aiaomr-v3-machine-first.md) | 2026-11-08 | 已执行（T0–T8；真实 key 的 correction 端到端与 pre-locate 路由/deskew 为后续项） |
 | [interfaces](2026-11-08-aiaomr-v3-interfaces.md) | 2026-11-08 | 已执行（回放 fixture / correction-2 / pre-locate 路由 / delivery 阈值） |
 | [measure-numbers](2026-11-08-aiaomr-v3-measure-numbers.md) | 2026-11-08 | 已执行（M1–M5；四曲 16 sha 全等、打上花火页1 IR 36→51、真实 key 验收；m26/m28 节奏问题与 class-5 视频为后续） |
-| [hanabi-page1-rhythm](2026-11-08-aiaomr-v3-hanabi-page1-rhythm.md) | 2026-11-08 | 执行中（打上花火页1 m26/m28 附点八分+16分/tie 链节奏修复） |
+| [hanabi-page1-rhythm](2026-11-08-aiaomr-v3-hanabi-page1-rhythm.md) | 2026-11-08 | 已执行（短第二梁回收修复；花火页1 离线/真实 key 全绿：alignment 51/51、string_fret 88/88、audit bar=0；四曲 16 sha 全等） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。
