@@ -10,9 +10,13 @@ from ..preprocess import adaptive_cut
 from .beam_geometry import (
     BEAM_ATTACH_TOL_DEG,
     BEAM_BAND_DEG,
+    BEAM_EDGE_SLOPE_TOL,
     BEAM_EXPECTED_THICKNESS_RATIO,
     BEAM_SINGLE_SLOPE_MAX,
     BEAM_GAP_DEG,
+    BEAM_HOOK_MAX_ROW_GAP_DEG,
+    BEAM_HOOK_MAX_WIDTH_DEG,
+    BEAM_HOOK_MIN_ASPECT_RATIO,
     BEAM_MAX_LAYERS,
     BEAM_MERGE_GAP_DEG,
     BEAM_MERGE_OVERLAP,
@@ -25,6 +29,7 @@ from .beam_geometry import (
     center_line,
     collinear,
     concat,
+    edge_slope_span,
     merge_similar,
     segment_slope,
 )
@@ -207,6 +212,70 @@ def guard_same_layer(
     return result
 
 
+def _row_gap(short: Segment, primary: Segment) -> float | None:
+    """短层在既有主梁上方/下方时的层间白缝（px）；纵向重叠返回 None。"""
+    if short.top >= primary.bottom:
+        return short.top - primary.bottom
+    if primary.top >= short.bottom:
+        return primary.top - short.bottom
+    return None
+
+
+def hook_beams(
+    segments: list[Segment],
+    raw_beams: list[dict],
+    stems: list[Stem],
+    deg: float,
+    min_thickness: float,
+    max_thickness: float,
+) -> list[dict]:
+    """R-16 补充：把"紧邻同一符干既有主梁"的短第二层回收成 layer 候选。
+
+    `layer_candidates` 的单层兜底要求宽 ≥2×厚（紧凑装饰是弯钩）；16 分的第二道梁在
+    `dotted-eighth + 16th` 梁组里只覆盖一个符干、宽/厚约 1.9，会被这条全局规则挡掉。
+    本函数只收窄条件：宽度 ≤`BEAM_HOOK_MAX_WIDTH_DEG` 格、宽/厚 ≥
+    `BEAM_HOOK_MIN_ASPECT_RATIO`、厚度在梁厚带、边缘斜率 ≤`BEAM_EDGE_SLOPE_TOL`、
+    只接 1 根符干，且该符干上已有一条主梁、层间白缝 ≤`BEAM_HOOK_MAX_ROW_GAP_DEG` 格。
+    孤立短块（没有主梁可依附）仍按旧规则丢弃。
+    """
+    if not segments or not raw_beams:
+        return []
+    width_limit = BEAM_HOOK_MAX_WIDTH_DEG * deg
+    gap_limit = BEAM_HOOK_MAX_ROW_GAP_DEG * deg
+    hooks: list[dict] = []
+    for segment in segments:
+        width = segment.width
+        if width <= 0 or width > width_limit:
+            continue
+        thickness = len(segment.xs) / width
+        if not (min_thickness <= thickness <= max_thickness):
+            continue
+        if width / thickness < BEAM_HOOK_MIN_ASPECT_RATIO:
+            continue
+        if edge_slope_span(segment) > BEAM_EDGE_SLOPE_TOL:
+            continue
+        attached = attach_segment(segment, stems, deg)
+        if attached is None or len(attached[0]) != 1:
+            continue
+        stem_index = attached[0][0]
+        stem_x = stems[stem_index].x
+        for beam in raw_beams:
+            if stem_index not in beam["stems"]:
+                continue
+            primary = beam["segment"]
+            if not (min(primary.x0, primary.x1) <= stem_x <= max(primary.x0, primary.x1)):
+                continue
+            gap = _row_gap(segment, primary)
+            if gap is not None and gap <= gap_limit:
+                hooks.append({
+                    "segment": segment,
+                    "stems": (stem_index,),
+                    "mean_distance": mean_free_distance(segment, stems, (stem_index,)),
+                })
+                break
+    return hooks
+
+
 def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -> list[Beam]:
     """在五线谱带里找横梁段/层，按 x 升序返回（R-16）。
 
@@ -231,10 +300,15 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
     segments = merge_similar(segments, deg, expected_thickness, max_thickness)
 
     raw_beams: list[dict] = []
+    short_segments: list[Segment] = []
     for segment in segments:
-        for layer_ys, layer_xs, _thickness in layer_candidates(
+        candidates = layer_candidates(
             segment, deg, min_thickness, max_thickness, line_rows_set
-        ):
+        )
+        if not candidates:
+            short_segments.append(segment)
+            continue
+        for layer_ys, layer_xs, _thickness in candidates:
             layer_segment = Segment(
                 ys=layer_ys, xs=layer_xs, slope=segment_slope(layer_ys, layer_xs)
             )
@@ -251,6 +325,9 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
     if not raw_beams:
         return []
     raw_beams = guard_same_layer(raw_beams, stems, expected_thickness)
+    raw_beams.extend(hook_beams(
+        short_segments, raw_beams, stems, deg, min_thickness, max_thickness,
+    ))
     numbers = layer_numbers(raw_beams)
     beams = [
         Beam(

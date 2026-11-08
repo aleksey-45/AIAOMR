@@ -35,6 +35,11 @@ BEAM_SAME_LAYER_RATIO = 0.6
 BEAM_WHITE_SUPPORT = 0.30
 # 单层兜底的宽/厚比下限：厚度超梁厚带上限的候选还要横向够长，紧凑弯钩（符尾）不是梁。
 BEAM_MIN_ASPECT_RATIO = 2.0
+#: R-16 补充（N2）：短第二梁回收。值来自打上花火页 1 display m10/m12（短梁 36×18 px、
+#: 宽/厚 1.91、层间白缝 9 px≈0.25 格；`BEAM_ROW_GAP_DEG=0.12` 是段内桥接口径，不能直接复用）。
+BEAM_HOOK_MIN_ASPECT_RATIO = 1.50
+BEAM_HOOK_MAX_WIDTH_DEG = 1.25
+BEAM_HOOK_MAX_ROW_GAP_DEG = 0.30
 # 平行带判据：上/下沿最小二乘斜率差 ≤ 该值才是梁（真梁实测 ≤0.05，线切碎段 ≤0.17；符尾弯钩 0.44-0.94）。
 BEAM_EDGE_SLOPE_TOL = 0.30
 # 只接 1 根符干的候选再卡斜率：真梁连 ≥2 根干；单根干上的斜笔画 0.50 以上是符尾
