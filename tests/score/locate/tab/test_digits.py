@@ -183,6 +183,54 @@ def test_plain_digit_is_not_tied() -> None:
     assert blocks[0].tied is False
 
 
+def _one_sided_paren_page(digit_left: int, line_index: int) -> np.ndarray:
+    """只有左括号的 `(3)`：裁片边界/合并可能吃掉右括号（六兆年 m34 真图情况）。"""
+    rows = [int(round(row)) for row in _line_rows()]
+    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
+    for row in rows:
+        image[row : row + LINE_THICKNESS, :] = 0
+    row = rows[line_index]
+    paren_width = max(3, int(round(0.12 * SPACING)))
+    paren_height = int(round(1.20 * SPACING))
+    gap = max(4, int(round(0.10 * SPACING)))
+    left_paren = digit_left - gap - paren_width
+    image[max(0, row - 1) : row + LINE_THICKNESS + 1,
+          left_paren - 3 : digit_left + GLYPH_WIDTH + 3] = 255
+    image[row - paren_height // 2 : row + paren_height // 2,
+          left_paren : left_paren + paren_width] = 0
+    top = row - GLYPH_HEIGHT // 2
+    image[top : top + GLYPH_HEIGHT, digit_left : digit_left + GLYPH_WIDTH] = 0
+    return image
+
+
+def test_one_sided_paren_is_still_tied_and_counts_one_glyph() -> None:
+    """只剩一个括号时也要剥掉并标 tied：括号不一定成对落在同一块里。"""
+    image = _one_sided_paren_page(120, 1)
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].tied is True
+    assert blocks[0].glyphs == 1
+
+
+def test_narrow_digit_one_is_not_stripped_as_paren() -> None:
+    """品数 `1` 又窄又矮：不能因为"窄"被当括号剥掉（括号判据还要求够高）。"""
+    image = _page()
+    row = int(round(_line_rows()[1]))
+    narrow_w = max(int(round(0.15 * SPACING)) + 1, 14)
+    narrow_h = int(round(0.46 * SPACING))
+    top = row - narrow_h // 2
+    image[max(0, row - 1) : row + LINE_THICKNESS + 1, 97 : 100 + narrow_w + 3] = 255
+    image[top : top + narrow_h, 100 : 100 + narrow_w] = 0
+
+    blocks = _scan(image)
+
+    assert len(blocks) == 1
+    assert blocks[0].tied is False
+    assert blocks[0].glyphs == 1
+
+
 def test_muted_x_is_a_normal_glyph_block() -> None:
     """闷音写作 X：它和数字一样是一个普通字形块（glyphs=1、不是括号、定得到弦号）。"""
     image = _page([])

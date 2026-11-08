@@ -23,7 +23,9 @@ _GLYPH_MAX_WIDTH_DEG = 0.80
 _GLYPH_MIN_HEIGHT_DEG = 0.45
 _GLYPH_MAX_HEIGHT_DEG = 1.00
 _GLYPH_MIN_AREA_DEG2 = 0.03
-# 括号字形：`(3)` 的括号实测高 1.04 弦距、宽 0.26 弦距，比品数数字细而高。
+# 括号字形：`(3)` 的括号实测高 0.89–1.20 弦距、宽 0.26 弦距，比品数数字细而高。
+# 判括号除了"窄"还要求"够高"：品数 `1` 也很窄（约 0.28 弦距宽）但只有约 0.75–0.79 弦距高。
+_PAREN_MIN_HEIGHT_DEG = 0.85
 _PAREN_MAX_WIDTH_DEG = 0.35
 _PAREN_MAX_HEIGHT_DEG = 1.60
 # 块内字形数上限：GP5 品数最多两位，再多当装饰扔掉。
@@ -261,10 +263,14 @@ def assemble_blocks(
     blocks: list[tuple[int, int, int, int, int, int, bool]] = []
     for group in groups:
         tied = False
-        # `(3)` / `(12)`：一对细窄括号夹住数字；括号不是品数字形。
-        if len(group) >= 3 and _is_paren(group[0], spacing) and _is_paren(group[-1], spacing):
+        # `(3)` / `(12)`：一对细窄括号夹住数字；括号不是品数字形。裁片边界/合并可能只留下
+        # 一个括号（六兆年 m34 的 `(9)`），所以左右各自剥离，剥到任一个就标 tied。
+        while len(group) >= 2 and _is_paren(group[0], spacing):
             tied = True
-            group = group[1:-1]
+            group = group[1:]
+        while len(group) >= 2 and _is_paren(group[-1], spacing):
+            tied = True
+            group = group[:-1]
         if not group or len(group) > _MAX_GLYPHS:
             continue
         left = min(item[0] for item in group)
@@ -276,7 +282,12 @@ def assemble_blocks(
 
 
 def _is_paren(candidate: tuple[int, int, int, int, int, int], spacing: float) -> bool:
-    return candidate[5] <= _PAREN_MAX_WIDTH_DEG * spacing
+    _, _, top, bottom, _, width = candidate
+    height = bottom - top + 1
+    return (
+        width <= _PAREN_MAX_WIDTH_DEG * spacing
+        and height >= _PAREN_MIN_HEIGHT_DEG * spacing
+    )
 
 
 def is_glyph_shaped(candidate: tuple[int, int, int, int, int, int], spacing: float) -> bool:

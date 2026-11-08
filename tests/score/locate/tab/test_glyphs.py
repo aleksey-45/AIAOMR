@@ -340,3 +340,37 @@ def test_mute_label_is_a_reserved_class() -> None:
 
     assert label == MUTE_LABEL
     assert value_of_digits((label,)) is None
+
+
+def test_translation_variants_cover_3x3_neighbourhood() -> None:
+    """归一化画布的 ±1 px 平移容忍：9 个变体（含原位），抗 1 px 分割抖动。"""
+    canvas = np.zeros((24, 16), np.float32)
+    canvas[10, 8] = 1.0
+
+    variants = glyphs_module._translation_variants(canvas)
+
+    assert len(variants) == 9
+    assert sum(1 for variant in variants if np.array_equal(variant, canvas)) == 1
+    assert all(variant.shape == canvas.shape for variant in variants)
+    # 平移变体的墨迹位置各不相同（不是 9 份拷贝）
+    assert len({variant.tobytes() for variant in variants}) == 9
+
+
+def test_classify_tolerates_one_pixel_segmentation_jitter() -> None:
+    """同一字形因分割差 1 px（bbox 多一行白边）时，平移容忍要能读回来。
+
+    对应六兆年 m34 的普通 `9`：mask 比邻居宽 1 px 时旧分类分数正好压线 0.800 → abstain。
+    """
+    from aiaomr.score.locate.tab.glyphs import template_priors
+
+    prior = (template_priors()["1"] > 0.3).astype(np.uint8)
+    base = cv2.resize(prior, (28, 44), interpolation=cv2.INTER_NEAREST)
+    jittered = np.zeros((45, 28), np.uint8)
+    jittered[0:44, 0:28] = base
+
+    library = GlyphLibrary()
+    library.add_priors()
+    label, score, _margin = library.classify(normalize(jittered))
+
+    assert label == "1"
+    assert score >= 0.80

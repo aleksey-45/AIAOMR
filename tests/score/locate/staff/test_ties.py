@@ -129,3 +129,27 @@ def test_tie_geometry_is_scale_invariant(deg: float, curvature: float, gap: floa
     system = _scaled_system(deg, x2, y)
     assert find_ties(arr, system, deg, heads, _stems(0, 1, direction="up")) == {1}
 
+
+def test_long_tie_arc_is_detected() -> None:
+    """跨 3 拍的长连音弧（六兆年 m69 真图约 24 格）也要认出；旧上限 12 格会漏。"""
+    deg = 20.0
+    x1, y = 6.0 * deg, 200.0
+    x2 = x1 + 22.0 * deg
+    arr = _scaled_page(deg, x1, x2, y, 0.5)
+    heads = [_head(x1, y), _head(x2, y)]
+    system = _scaled_system(deg, x2, y)
+
+    assert find_ties(arr, system, deg, heads, _stems(0, 1, direction="up")) == {1}
+
+
+def test_tie_beyond_max_gap_is_not_tie() -> None:
+    """超过上限（26 格）的同高符头之间即使有弧也不算 tie（不让远处装饰弧线误连）。"""
+    deg = 20.0
+    x1, y = 6.0 * deg, 200.0
+    x2 = x1 + 30.0 * deg
+    arr = _scaled_page(deg, x1, x2, y, 0.5)
+    heads = [_head(x1, y), _head(x2, y)]
+    system = _scaled_system(deg, x2, y)
+
+    assert find_ties(arr, system, deg, heads, _stems(0, 1, direction="up")) == set()
+

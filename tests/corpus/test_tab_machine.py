@@ -111,9 +111,12 @@ def test_machine_tab_reads_liuzhao_without_model(liuzhao_machine) -> None:
 
     compared, exact, mismatch, _empty = _compare(tool, run, tab, _truth_order(LIUZHAO_TRUTH))
 
-    assert compared == 127
-    assert exact == 127  # 所有看得到的 TAB 数字都读对
-    assert mismatch == 4  # 4 个连音/同音重复小节：块数比真值音数少，留给 AI 复核
+    # T4b/T4c 后机器读覆盖 127→128：六兆年 m34 的 `(9)` 括号块（左括号被切/普通 9 压线）
+    # 与 m146 被连音弧污染的 9 都读对，只剩 m147 块 4 仍 abstain；
+    # mismatch 4 是块数比真值音数少的小节（长连音/勾弦不印数字，留给模型复核）。
+    assert compared == 128
+    assert exact == 128  # 所有看得到的 TAB 数字都读对
+    assert mismatch == 4
     assert len(tab.suspects) <= 3
 
 

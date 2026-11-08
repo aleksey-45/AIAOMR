@@ -241,6 +241,20 @@ def _similarity(first: np.ndarray, second: np.ndarray) -> float:
     return float(np.dot(first.ravel(), second.ravel()) / denominator)
 
 
+def _translation_variants(norm: np.ndarray, radius: int = 1) -> list[np.ndarray]:
+    """归一化画布的 ±radius px 平移变体（共 9 个）：抗 1 px 分割抖动（m34 的 9 压线 0.800）。"""
+    height, width = norm.shape
+    variants: list[np.ndarray] = []
+    for dy in range(-radius, radius + 1):
+        for dx in range(-radius, radius + 1):
+            shifted = np.zeros_like(norm)
+            xs0, xs1 = max(0, dx), min(width, width + dx)
+            ys0, ys1 = max(0, dy), min(height, height + dy)
+            shifted[ys0:ys1, xs0:xs1] = norm[ys0 - dy:ys1 - dy, xs0 - dx:xs1 - dx]
+            variants.append(shifted)
+    return variants
+
+
 def template_priors() -> dict[str, np.ndarray]:
     """仓库内 SVG 字形数据 → 归一化模板（R-14 的冷启动先验，不依赖 TTF/系统字体）。
 
@@ -281,13 +295,13 @@ class GlyphLibrary:
         self.samples: list[tuple[np.ndarray, str, str]] = []
 
     def add_priors(self) -> None:
-        """把 SVG 字形模板作为冷启动先验加进库（origin="svg:<label>:<variant>"）。
+        """SVG 字形模板 → 冷启动先验：每类 3 个笔画粗细变体（阈值 0.25/0.35/0.50）。
 
-        每个类加 3 个笔画粗细变体：模板本身 + 两次阈值二值化。这样既满足"每类 ≥3 样本"的
-        投票门槛（否则 X 这种语料里原本没有的类永远 abstain），也对实际刻印的笔画粗细更稳。
+        0.70 这类硬阈值会把细笔画蚀掉，三变体类内相似度低，会把 kNN 类均值拖到 accept
+        边界（六兆年 m34/m146 的 9 实测 0.800 压线）；三个阈值都收在笔画内部纹理的范围。
         """
         for label, mask in template_priors().items():
-            for variant, threshold in enumerate((0.30, 0.50, 0.70)):
+            for variant, threshold in enumerate((0.25, 0.35, 0.50)):
                 binary = (mask > threshold).astype(np.float32)
                 self.add(binary, label, origin=f"svg:{label}:{variant}")
 
@@ -331,17 +345,19 @@ class GlyphLibrary:
         accept_score: float = _ACCEPT_SCORE,
         accept_margin: float = _ACCEPT_MARGIN,
     ) -> tuple[str | None, float, float]:
-        """返回 (标签 | None, 分数, margin)。样本不足/分数或 margin 不够 → None（不猜）。"""
-        scored = [
-            (_similarity(mask, other), label)
-            for index, (other, label, _origin) in enumerate(self.samples)
-            if exclude is None or index not in exclude
-        ]
-        if not scored:
+        """返回 (标签 | None, 分数, margin)；样本不足/分数或 margin 不够 → None（不猜）。"""
+        indices = [index for index in range(len(self.samples))
+                   if exclude is None or index not in exclude]
+        if not indices:
             return None, 0.0, 0.0
+        variants = _translation_variants(mask)
+        patches = np.stack([variant.ravel() for variant in variants])
+        samples = np.stack([self.samples[index][0].ravel() for index in indices])
+        similarities = (patches @ samples.T) / np.outer(
+            np.linalg.norm(patches, axis=1) + 1e-9, np.linalg.norm(samples, axis=1) + 1e-9)
         per_class: dict[str, list[float]] = defaultdict(list)
-        for score, label in scored:
-            per_class[label].append(score)
+        for column, index in enumerate(indices):
+            per_class[self.samples[index][1]].append(float(similarities[:, column].max()))
         best_label, best_score, second_score = None, -2.0, -2.0
         for label, scores in per_class.items():
             if len(scores) < min_samples:

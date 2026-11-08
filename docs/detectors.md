@@ -200,7 +200,7 @@
 | `_TIE_BASE_OFFSETS_DEG`（代码内常量，判据说明待补） | (0.20, 0.30, 0.40, 0.50, 0.60, 0.70) | `ties.py::_TIE_BASE_OFFSETS_DEG` | 历史标定（来源待补） |
 | `_TIE_CURVATURE_DEG`（代码内常量，判据说明待补） | tuple(round(0.15 + 0.05 * index, 2) for index in range(18)) | `ties.py::_TIE_CURVATURE_DEG` | 历史标定（来源待补） |
 | `_TIE_DY_DEG`（代码内常量，判据说明待补） | 0.30 | `ties.py::_TIE_DY_DEG` | 历史标定（来源待补） |
-| `_TIE_MAX_GAP_DEG`（代码内常量，判据说明待补） | 12.00 | `ties.py::_TIE_MAX_GAP_DEG` | 历史标定（来源待补） |
+| `_TIE_MAX_GAP_DEG`（代码内常量，判据说明待补） | 26.00 | `ties.py::_TIE_MAX_GAP_DEG` | 标定（六兆年 m69 跨 3 拍长连音实测约 24 格；再长不认，防远处装饰弧误连） |
 | `_TIE_MIN_GAP_DEG`（代码内常量，判据说明待补） | 0.80 | `ties.py::_TIE_MIN_GAP_DEG` | 历史标定（来源待补） |
 | `_TIE_MIN_HIT`（代码内常量，判据说明待补） | 0.65 | `ties.py::_TIE_MIN_HIT` | 历史标定（来源待补） |
 | `_TIE_SAMPLES`（代码内常量，判据说明待补） | 30 | `ties.py::_TIE_SAMPLES` | 历史标定（来源待补） |
@@ -210,23 +210,33 @@
 
 ## TAB 字形
 
-**回归样本**：`tests/score/locate/tab/test_glyphs.py`；六兆年 127/127 块（`tests/corpus/test_tab_machine.py`）
+**回归样本**：`tests/score/locate/tab/test_glyphs.py`；六兆年 128/128 块（`tests/corpus/test_tab_machine.py`）、m34/m146 括号与连音弧块（`tests/corpus/test_t4_symbols.py`）
 
 | 判据 | 值 | 出处 | 来源 |
 |---|---|---|---|
 | TAB 线数 | {4,5,6} | `score/locate/tab/lines.py::TAB_COUNTS` | 历史标定（来源待补） |
 | TAB 等距容差 | 0.25 | `score/locate/tab/lines.py::_TAB_SPACING_TOL` | 历史标定（来源待补） |
 | TAB 数字扫描 | 灰度跨度 ≥8；带外扩 0.5 弦距；字形宽 0.15–0.80、高 0.45–1.00、面积 ≥0.03 弦距²；两位合并间隙 0.35；定弦容差 0.5 弦距；单块字形数 ≤2 | `score/locate/tab/digits.py::_*`（不抹弦线，只用线位置定弦） | 历史标定（来源待补） |
-| TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 ≤1.60 弦距；左右各一个括号夹住的数字块标 `tied`，括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*` | 历史标定（来源待补） |
+| TAB 括号品数 | 细窄字形宽 ≤0.35 弦距、高 0.85–1.60 弦距（高度把矮窄的品数 `1` 排除）；左右括号**各自**剥离：剥到任一个就标 `tied`，另一个被裁片边界/合并吃掉也不影响（六兆年 m34 左括号被 headerX1 派生边界切掉）；括号不计字形数 | `score/locate/tab/digits.py::_PAREN_*`、`score/locate/tab/digit_scan.py::_PAREN_*` | 标定（六兆年 m34 `(9)`；ND m72 `(3)` 右括号高 0.89 弦距） |
 | 字形切分尺寸 | 宽 0.12–0.90 弦距、高 0.45–1.05 弦距、面积 ≥0.025 弦距²；**局部投票擦线**：线厚=裁片线行暗列纵向行程 20 分位（实测参数；无墨退化 1 px），只在线行 ±1 行走廊擦「列向行程 < `_LINE_KEEP_RUN_RATIO`(3.0)×线厚」的像素，数字竖笔画保留，**不做闭运算**；每块 1–2 个字形 | `score/locate/tab/glyphs.py::_GLYPH_*`、`_LINE_KEEP_RUN_RATIO`（R-14） | 标定 |
 | 字形归一化 | 等比 letterbox 到 16×24 画布、高斯 σ=0.8、余弦相似度 | `score/locate/tab/glyphs.py::_CANVAS_WIDTH`/`_CANVAS_HEIGHT`/`_BLUR_SIGMA`（R-14） | 推导 |
-| 字形库投票 | kNN k=5（类内 top-k 相似度均值）、每类 ≥3 样本、accept score 0.80、accept margin 0.02；不足 → abstain | `score/locate/tab/glyphs.py::_KNN_K`/`_MIN_SAMPLES_PER_CLASS`/`_ACCEPT_SCORE`/`_ACCEPT_MARGIN`（R-14） | 历史标定（来源待补） |
+| 字形库投票 | kNN k=5（类内 top-k 相似度均值）、每类 ≥3 样本、accept score 0.80、accept margin 0.02；不足 → abstain。比对前对归一化画布做 **±1 px 平移变体（9 个）**，每个样本取变体间最大相似度再入类均值：抗 1 px 分割抖动（m34 普通 `9` 的 bbox 宽 33 vs 邻居 32，归一分母 16/32→16/33，旧口径 0.800 压线 abstain） | `score/locate/tab/glyphs.py::_KNN_K`/`_MIN_SAMPLES_PER_CLASS`/`_ACCEPT_SCORE`/`_ACCEPT_MARGIN`/`_translation_variants`（R-14） | 标定（六兆年 m34/m146） |
 | 字形库清理 | 类 medoid 相似度 <0.55 的样本删除（一轮）；类样本 ≤3 不动 | `score/locate/tab/glyphs.py::_CLEAN_MEDOID_SIMILARITY`（R-14） | 历史标定（来源待补） |
 | 字形标签集 | `0`–`9` 与 `X`（闷音/哑音）：同一分类链；X 是闷音占位（只记品数槽位、没有音高，dead_note） | `score/locate/tab/glyphs.py::DIGIT_LABELS`/`MUTE_LABEL`（R-14） | 历史标定（来源待补） |
 | 字形模板资产 | `assets/glyphs/*.svg`（GP 导出谱面共用的刻印字体；标签来自真值审计后的干净字形，X 来自真实闷音样本）；单套、不做字体判定 | `score/locate/tab/glyph_svg.py::DATA_DIR`（R-14） | 历史标定（来源待补） |
-| 字形模板渲染 | SVG 画布 `100×100`、渲染高 `64 px`；每类加 3 个笔画粗细先验（阈值 0.30/0.50/0.70） | `score/locate/tab/glyph_svg.py::SVG_CANVAS`/`RENDER_HEIGHT`、`glyphs.py::GlyphLibrary.add_priors`（R-14） | 标定 |
+| 字形模板渲染 | SVG 画布 `100×100`、渲染高 `64 px`；每类加 3 个笔画粗细先验（阈值 0.25/0.35/0.50：0.70 会把细笔画蚀掉、类内相似度低，把 kNN 类均值拖到 accept 边界） | `score/locate/tab/glyph_svg.py::SVG_CANVAS`/`RENDER_HEIGHT`、`glyphs.py::GlyphLibrary.add_priors`（R-14） | 标定（六兆年 m34/m146） |
 | 数字周围斜线 | 角度 20°–75°、长度 ≥0.5 弦距、到数字横向间隙 ≤1.2 弦距；线段与数字块重叠 >50% 不算 | `score/locate/tab/slides.py::_SLIDE_*`（R-11） | 历史标定（来源待补） |
 | TAB 数字墨迹包含 | 干净单字形当模板；模板墨迹被覆盖 ≥0.90 即认数字（多余墨迹不扣分）；尺寸上限 3.0×2.2 格、面积 0.80 格²；同域多数字 NMS 0.5 格 | `score/locate/tab/digits.py::_TEMPLATE_*` | 推导 |
+
+### 未接线的符号族（样本门槛未达标，T4a/T4d）
+
+样本数口径见 `out/tmp/t0/table2_symbols.md`（T0 普查）：**留出页（gallery）的样本不算非留出**。
+
+| 符号族 | 非留出真图样本 | 决定 |
+|---|---|---|
+| X 符头（五线谱上的闷音符头） | 2（六兆年 m12/m45；TAB 块机器标签 2 个 mute 与真值一致） | **不接线**（2 < 3）；读小节仍按可疑小节走模型复核 |
+| tuplet（三/五/六连音） | 0（四曲逐拍 tick 无异常；gallery 的 107 拍是留出页） | **不接线**，只留证据 |
+| 多声部 | 0（四曲 + gallery 的 alphaTab maxVoices 全为 1） | **不接线**（无需求） |
 
 <a id="techniques"></a>
 
