@@ -155,3 +155,30 @@
 ## Execution Handoff
 
 建议顺序：T0 普查 → T1（等价路由骨架）→ T2（音符最终化，tie 修复单独门）→ T3（机器骨架）→ T4（符号族，逐字族回退）→ T5（AI 路由）→ T6（AI 整合/纠错）→ T7（规格）→ T8（收口）。T1/T2 是后续一切的前置；T5/T6 依赖 T3/T4 把"机器能判"的部分先做实。执行期间不 `git add`/`commit`；每任务报告文件、门命令输出、指标/调用数对照与偏差；行为改变任务必须单独列差异与回退方案。
+
+## 执行记录（2026-11-08 开始）
+
+### 基线复核（`--score-only` 对 `out/tmp/bench-base`，alphaTab 可用后首次拿到四指标）
+
+| 曲目 | alignment | string_fret | pitch_exact | bars_add_up | audit |
+|---|---|---|---|---|---|
+| NIGHT DANCER | 102/102 | 352/352 | 352/352 | 102/102 | bar=0 |
+| Клетка | 65/65 | 480/480 | 480/480 | 65/65 | bar=0 |
+| 六兆年 | 162/162 | 810/816 | 810/816 | 159/162 | bar=3 |
+| 老人与海 | 38/38（已验） | 111/111 | 111/111 | 58/58 | bar=0 |
+
+16 sha 以 `out/tmp/bench-base` 实际文件为准（rokunen/judgements = `2E1D75E1BC6D`；简化计划冻结表该项是旧热缓存，不作数）。
+
+### T0 弃权普查（ai-layer，只读；报告 `out/tmp/t0/REPORT.md`）
+
+四曲 suspicious：ND 0、Клетка 0、六兆年 7、老人与海 12（与 `read.done.suspicious` 逐一对账）。
+
+- 老人与海 12/12 = 几何判出多小节休止条但 `skeleton.multiRest` 为空（structure 回放缺失）→ 归 T3。
+- 六兆年 7：m1 整小节休止缺符号；m12/m45 onset+sum mismatch（TAB mute 与真值一致）；m69 legato 无数字勾弦；m34/m146/m147 括号/连音块 abstain → 归 T2/T4b/T4c。
+- 符号族真图样本（非留出/留出）：X 头 2/0（<3，T4a 不接线）、括号块 tied 9 + abstain 4（够，T4b）、legato 6+2（够，T4c）、tuplet 0/107（不接线）、跨小节 tie ND6 + 六兆年3/1（T2）、多声部 0/0（不接线）。
+- 骨架字段：调号/拍号/调弦/速度/多小节休止模型读数四曲全对；可直接模板化 = 调号/拍号/多小节休止；谱号 = clefTranspose -12 常量、印刷小节号全 None（按 AS-03 累加兜底，建议不读）；速度/调弦受样本门槛限制，暂用 1 次 header 模型调用（偏差记录）。
+- 排序：① 多小节休止机器化（T3）② 括号块剥离（T4b）③ legato（T4c）④ 跨小节 tie 全链（T2）⑤ X 头暂缓 ⑥ tuplet/多声部不接线。
+
+### 执行分工
+
+- `mech-read`：T1 → T2；`symbol-read`：T3 → T4；`ai-layer`：T0 → T5 → T6；Lead：T7/T8、每任务门复核与提交。
