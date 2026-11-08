@@ -182,3 +182,9 @@
 ### 执行分工
 
 - `mech-read`：T1 → T2；`symbol-read`：T3 → T4；`ai-layer`：T0 → T5 → T6；Lead：T7/T8、每任务门复核与提交。
+
+### T1 机械操作注册表 + 程序路由（`f0d9792`，完成）
+
+- 新增 `score/route.py`（290 行：OperationRegistry/OpSpec/PageProfile/RouteDecision/choose_route/default_ops）；`cli/stage_locate.py` 在 locate 后量零成本画像（失败降级空画像不阻断）；`cli/stage_read.py` 的 `choose_read_mode` 改为调路由并发 `route.decided`；`tests/score/test_route.py` 22 条、`tests/test_cli.py` +2。
+- 门（Lead 独立复跑）：四曲 16 artifact sha `TOTAL_DIFF=0`；事件 seq 连续、`route.decided` 恰好 1 条、`run.finished` 恰好一次；四曲 readMode 不变（geometry/geometry/hybrid/hybrid）；全量 pytest 1139 passed / 4 skipped / 1 xfailed；`code_health` 0。
+- 偏差：画像必须在 locate 之后量（行组置信度要定位结果），ND locate 2.3→5.3s、六兆年 2.75→7.1s；已试降采样到 1.6MP（0.2s）但线组置信度失真，未采用。无新增常量、无新增可调参数。spec §10.4 事件表需补 `route.decided`、`docs/detectors.md` 的 `MODEL_FALLBACK_RATIO` 引用改指 `score/route.py`，均在 T7 统一处理。
