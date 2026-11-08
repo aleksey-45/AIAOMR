@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from aiaomr.measure import prompt_registry
+from aiaomr.measure.correction import load_prompt as load_correction_prompt
 from aiaomr.measure.global_facts import load_header_prompt, load_keysig_prompt
 from aiaomr.measure.read import load_prompt as load_system_prompt
 from aiaomr.measure.rhythm_review import load_review_prompt
@@ -20,6 +21,7 @@ LOADERS = {
     "structure": load_structure_prompt,
     "rhythm_review": load_review_prompt,
     "route": load_route_prompt,
+    "correction": load_correction_prompt,
 }
 
 FORBIDDEN = ("真值", "truth", "accuracy", "评测")

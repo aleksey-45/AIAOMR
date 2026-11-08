@@ -1,4 +1,4 @@
-"""verify 阶段：验算 + 盲读复读 + 机器模板值覆盖；结果是 judgments.json 与报警清单。"""
+"""verify 阶段：验算 + 机器节奏兜底 + 整合纠错 + 机器模板值覆盖；结果是 judgments.json 与报警清单。"""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .bridges import collect_tab_facts
 from .context import RunContext
 from .geometry_cache import load_geometry_cache, save_geometry_cache
 from .helpers import write_json
-from .reread import reread_alarms, reread_suspects
+from .reread import integrate_corrections
 
 #: 几何节奏读数缓存：按输入 SHA + 拍号复用，重跑/`--resume` 不再重复跑 CV。
 _GEOMETRY_CACHE = "rhythm-geometry.json"
@@ -79,11 +79,10 @@ def stage_verify(ctx: RunContext) -> None:
         glyph_facts=tab.facts if tab is not None else None,
         digit_counts=tab.counts if tab is not None else None,
     )
-    reread_info = {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0, "cached": 0}
-    if tab is not None:
-        ctx.reads, tab, alarms, reread_info = reread_suspects(ctx, tab, alarms)
-    # 复读之后再做节奏第二意见（R-21/AD-09）：A1 失败的小节用几何节奏兜底；
-    # 采纳过就重算报警，让被兜底的 A1 离开报警清单（记录在 rhythmSecondOpinion）。
+    correction_info = {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0,
+                       "cached": 0, "accepted": [], "skipped": [], "error": None}
+    # A1 失败的小节先用机器节奏兜底（R-21/AD-09）；采纳过就重算报警，
+    # 让被兜底的 A1 离开报警清单（记录在 rhythmSecondOpinion）。
     rhythm_info = _apply_rhythm_second_opinion(ctx, tab)
     if rhythm_info["adopted"]:
         alarms = check_all(
@@ -92,10 +91,9 @@ def stage_verify(ctx: RunContext) -> None:
             glyph_facts=tab.facts if tab is not None else None,
             digit_counts=tab.counts if tab is not None else None,
         )
-    # 非 TAB 报警（A1/A4b）的盲读复读在几何兜底之后：兜底后仍报警的小节才再读一遍。
-    alarm_reread_info = {"candidates": 0, "adopted": 0, "rejected": 0,
-                         "calls": 0, "cached": 0, "accepted": [], "skipped": []}
-    ctx.reads, tab, alarms, alarm_reread_info = reread_alarms(ctx, tab, alarms)
+    # 整合纠错（T6）：只把机器候选与证据发给模型，收到受限 corrections[]；
+    # 采纳前过机器不变量（tick 和 / 块数同弦 / tie 配对），不通过就整组拒绝、原读保留。
+    ctx.reads, tab, alarms, correction_info = integrate_corrections(ctx, tab, alarms)
     # 五线谱几何音高只作 A2 的独立对账证据：不采纳、不写 IR、不进报警（SP-07）。
     pitch_info = staff_pitch_evidence(
         ctx.reads, ctx.skeleton, ctx.pageset, ctx.images, alarms)
@@ -104,16 +102,20 @@ def stage_verify(ctx: RunContext) -> None:
         {
             "alarms": [alarm.as_dict() for alarm in alarms],
             "tabSuspects": tab.suspects if tab is not None else [],
-            "reread": reread_info,
+            "reread": {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0, "cached": 0},
             "rhythmSecondOpinion": rhythm_info,
-            "alarmReread": alarm_reread_info,
+            "alarmReread": {"candidates": 0, "adopted": 0, "rejected": 0,
+                            "calls": 0, "cached": 0, "accepted": [], "skipped": []},
+            "correction": correction_info,
             "staffPitch": pitch_info,
             "readMode": getattr(ctx, "read_mode", None),
         },
     )
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
-                      rereadAdopted=reread_info["adopted"],
-                      alarmRereadAdopted=alarm_reread_info["adopted"],
+                      rereadAdopted=0,
+                      alarmRereadAdopted=0,
+                      correctionAdopted=correction_info["adopted"],
+                      correctionRejected=correction_info["rejected"],
                       staffPitchDisagree=pitch_info["disagree"])
     ctx.stage_end("verify", start, alarms=len(alarms))
     # TAB 值以机器读为准：装配前用机器模板值覆盖 fret/digit/pitch

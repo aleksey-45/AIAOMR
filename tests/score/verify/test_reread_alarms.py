@@ -1,4 +1,8 @@
-"""非 TAB 报警（A1/A4b）盲读复读：候选、采纳判据、CLI 编排、缓存与预算闸。"""
+"""非 TAB 报警（A1/A4b）的整合纠错：候选、采纳判据、CLI 编排、缓存与预算闸。
+
+T6 起 CLI 链路从"盲读复读"改为"整合请求"：请求只带机器候选与证据，模型只输出受限
+`corrections[]`，采纳前过机器不变量（judgements.correction）。旧的纯函数单测保留。
+"""
 
 from __future__ import annotations
 
@@ -13,9 +17,13 @@ from PIL import Image
 from aiaomr.cli import main
 from aiaomr.cli.budget import CostGuard
 from aiaomr.cli.control import Blocked
-from aiaomr.kernel.contracts import MeasureRead, MeasureResult, MeasureTask, Crop, MeasureBox
+from aiaomr.kernel.contracts import (
+    Crop, MeasureBox, MeasureRead, MeasureResult, MeasureTask, Page, PageSet,
+)
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
+from aiaomr.providers.base import VisionResponse
 from aiaomr.providers.deepseek_flash.client import StubClient
+from aiaomr.score.skeleton.read import default_skeleton
 from aiaomr.score.tab.read import TabFacts
 from aiaomr.score.verify.invariants import Alarm
 from aiaomr.score.verify.reread_candidates import candidate_alarms, judge_candidate
@@ -194,6 +202,20 @@ def _write_replay(out_dir: Path, call_id: str, content: dict) -> None:
     )
 
 
+def _write_correction(out_dir: Path, corrections: list[dict]) -> None:
+    """写 `correction.resp.json`（L2 整合请求的回放响应）。"""
+    payload = json.dumps({"corrections": corrections}, ensure_ascii=False)
+    (out_dir / "calls" / "correction.resp.json").write_text(
+        json.dumps({"content": payload, "usage": {}, "raw": {}}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+
+
+def _dots_fix(measure: int, value: int = 0, beats: int = 4) -> list[dict]:
+    return [{"measure": measure, "beat": beat, "field": "dots", "value": value,
+             "reason": "机器节奏证据为无附点"} for beat in range(1, beats + 1)]
+
+
 def _run(tmp_path: Path, page: Path, *extra: str) -> tuple[int, Path]:
     out_dir = tmp_path / "out"
     code = main(["run", "--input", str(page), "--provider", "stub", "--out", str(out_dir),
@@ -217,21 +239,21 @@ def _capture_requests(monkeypatch) -> list:
     return captured
 
 
-def test_cli_a1_reread_adopts_and_clears_alarm(tmp_path: Path, monkeypatch) -> None:
+def test_cli_a1_integration_adopts_and_clears_alarm(tmp_path: Path, monkeypatch) -> None:
     page = _make_page(tmp_path)
     out_dir = tmp_path / "out"
     bad = _content(["quarter"] * 4, dots=1)  # 4 个附点四分 = 48，4/4 应为 32
     _write_fixtures(out_dir, bad)
-    _write_replay(out_dir, "reread-alarm-01s01p01-m1", _content(["quarter"] * 4))
+    _write_correction(out_dir, _dots_fix(1, 0))
     captured = _capture_requests(monkeypatch)
 
     code, out_dir = _run(tmp_path, page)
 
     assert code == 0
-    info = _judgements(out_dir)["alarmReread"]
+    info = _judgements(out_dir)["correction"]
     assert info["candidates"] == 1 and info["adopted"] == 1 and info["rejected"] == 0
     assert info["calls"] == 1 and info["cached"] == 0
-    assert info["accepted"][0]["measure"] == 1
+    assert info["accepted"][0]["measure"] == 1 and info["accepted"][0]["field"] == "dots"
     alarms = _judgements(out_dir)["alarms"]
     assert [alarm for alarm in alarms if alarm["rule"] == "A1"] == []
     ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
@@ -241,75 +263,87 @@ def test_cli_a1_reread_adopts_and_clears_alarm(tmp_path: Path, monkeypatch) -> N
     events = [json.loads(line) for line in (out_dir / "events.ndjson").read_text(
         encoding="utf-8").splitlines() if line.strip()]
     started = [event for event in events
-               if event["event"] == "reread.started" and event["data"]["alarmId"] == "A1:1"]
+               if event["event"] == "reread.started" and event["data"]["alarmId"] == "correction"]
     finished = [event for event in events
-                if event["event"] == "reread.finished" and event["data"]["alarmId"] == "A1:1"]
+                if event["event"] == "reread.finished"
+                and event["data"]["alarmId"] == "correction:1"]
     assert started and finished and finished[0]["data"]["changed"] is True
 
-    request = next(item for item in captured if item.call_id.startswith("reread-alarm"))
+    request = next(item for item in captured if item.call_id == "correction")
     suffix = request.prompt_suffix
-    assert '"notes"' not in suffix and '"measures"' not in suffix
-    assert "盲读复读报警 A1" in suffix and "claimed=48" in suffix and "expected=32" in suffix
-    assert suffix.rstrip().endswith("expected=32")
+    assert '"notes"' not in suffix and '"pitchClaim"' not in suffix and '"digit"' not in suffix
+    assert "expectedTicks" in suffix and '"rule": "A1"' in suffix
+    assert request.images == ()  # 文本整合请求：不送图、不重读整段
 
 
-def test_cli_a1_reread_rejects_inconsistent_reading(tmp_path: Path) -> None:
+def test_cli_a1_integration_rejects_inconsistent_correction(tmp_path: Path) -> None:
     page = _make_page(tmp_path)
     out_dir = tmp_path / "out"
     _write_fixtures(out_dir, _content(["quarter"] * 4, dots=1))
-    _write_replay(out_dir, "reread-alarm-01s01p01-m1", _content(["quarter"] * 4, dots=1))
+    _write_correction(out_dir, _dots_fix(1, 1))  # 改成仍是附点，tick 和仍不符
 
     code, out_dir = _run(tmp_path, page)
 
     assert code == 0
-    info = _judgements(out_dir)["alarmReread"]
+    info = _judgements(out_dir)["correction"]
     assert info["candidates"] == 1 and info["adopted"] == 0 and info["rejected"] == 1
     assert info["accepted"] == []
-    assert info["skipped"][0]["reason"] == "a1_sum_mismatch"
+    assert info["skipped"][0]["reason"] == "tick_sum_mismatch"
     a1 = [alarm for alarm in _judgements(out_dir)["alarms"] if alarm["rule"] == "A1"]
     assert [alarm["measure"] for alarm in a1] == [1]
     ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
     assert all(beat["dots"] == 1 for beat in ir["measures"][0]["beats"])
 
 
-def test_cli_a4b_reread_adopts(tmp_path: Path) -> None:
+def test_cli_a4b_integration_adopts(tmp_path: Path) -> None:
     page = _make_page(tmp_path)
     out_dir = tmp_path / "out"
-    _write_fixtures(out_dir, _content(["quarter"] * 4, digits=False))
-    _write_replay(out_dir, "reread-alarm-01s01p01-m1", _content(["quarter"] * 4))
+    good = _content(["quarter"] * 4)
+    unbound = _content(["quarter"] * 4, digits=False, index=2)
+    _write_fixtures(out_dir, good, unbound)
+    corrections = [{"measure": 2, "beat": beat, "field": "tieFromPrevious",
+                    "value": True, "reason": "同弦同品音接上 m1 的连音"} for beat in range(1, 5)]
+    _write_correction(out_dir, corrections)
 
     code, out_dir = _run(tmp_path, page)
 
     assert code == 0
-    info = _judgements(out_dir)["alarmReread"]
-    assert info["candidates"] == 1 and info["adopted"] == 1 and info["calls"] == 1
-    assert info["accepted"][0]["rules"] == ["A4b"]
+    info = _judgements(out_dir)["correction"]
+    assert info["candidates"] >= 1 and info["adopted"] == 1 and info["calls"] == 1
+    assert info["accepted"][0]["field"] == "tieFromPrevious"
     assert [alarm for alarm in _judgements(out_dir)["alarms"] if alarm["rule"] == "A4b"] == []
+    ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
+    assert all(note["tieFromPrevious"] is True
+               for beat in ir["measures"][1]["beats"] for note in beat["notes"])
 
 
-def test_cli_resume_reuses_paid_reread(tmp_path: Path, monkeypatch) -> None:
+def test_cli_resume_reuses_paid_integration(tmp_path: Path, monkeypatch) -> None:
     page = _make_page(tmp_path)
     out_dir = tmp_path / "out"
     _write_fixtures(out_dir, _content(["quarter"] * 4, dots=1))
-    _write_replay(out_dir, "reread-alarm-01s01p01-m1", _content(["quarter"] * 4))
+    _write_correction(out_dir, _dots_fix(1, 0))
     captured = _capture_requests(monkeypatch)
     assert _run(tmp_path, page)[0] == 0
-    assert any(item.call_id.startswith("reread-alarm") for item in captured)
+    assert any(item.call_id == "correction" for item in captured)
 
     captured.clear()
     code, out_dir = _run(tmp_path, page, "--resume")
 
     assert code == 0
-    assert not any(item.call_id.startswith("reread-alarm") for item in captured)
-    info = _judgements(out_dir)["alarmReread"]
+    assert not any(item.call_id == "correction" for item in captured)
+    info = _judgements(out_dir)["correction"]
     assert info["cached"] == 1 and info["calls"] == 0 and info["adopted"] == 1
 
 
 class _SpendingProvider:
-    """只有 cost_cny、没有真实调用的 provider：单次费用高到必撞预算闸。"""
+    """只有 cost_cny（费用高到必撞预算闸）+ 返回一条合法 correction 的 provider。"""
 
     def cost_cny(self, usage) -> Decimal:
         return Decimal("9.9999")
+
+    def read(self, request):
+        content = json.dumps({"corrections": []}, ensure_ascii=False)
+        return VisionResponse(content=content, usage={"completion_tokens": 1}, duration_ms=1)
 
 
 class _Reporter:
@@ -320,39 +354,37 @@ class _Reporter:
         self.events.append((stage_name, event_name, data))
 
 
-def _budget_ctx(tmp_path: Path, monkeypatch) -> SimpleNamespace:
-    crop = Crop(path=str(tmp_path / "crop.png"), box=[0.0, 0.0, 80.0, 40.0],
-                kind="system", px=3200, deg=17.0, has_clef=True)
+def _budget_ctx(tmp_path: Path) -> SimpleNamespace:
     task = MeasureTask(
         system=1,
         measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=80.0, width=80.0)],
-        crop=crop, hints={"stringCount": 4, "tuning": [28, 33, 38, 43]},
+        crop=Crop(path=str(tmp_path / "crop.png"), box=[0.0, 0.0, 80.0, 40.0],
+                  kind="system", px=3200, deg=17.0, has_clef=True),
+        hints={"stringCount": 4, "tuning": [28, 33, 38, 43]},
         callId="01s01p01",
     )
-    reread = _read(1, ["quarter"] * 4)
-
-    def fake_read_systems(tasks, provider, cfg, emit=None, multirest=None):
-        return [MeasureResult(callId=task.callId, reads=[reread],
-                              usage={"completion_tokens": 1}) for task in tasks]
-
-    monkeypatch.setattr("aiaomr.cli.reread.read_systems", fake_read_systems)
+    pageset = PageSet(
+        pages=[Page(path=str(tmp_path / "crop.png"), width=80, height=40, deg=17.0,
+                    systems=[])],
+        class_=3, degGlobal=17.0,
+    )
     return SimpleNamespace(
-        out_dir=tmp_path, args=SimpleNamespace(resume=False), cfg=None,
+        out_dir=tmp_path, sha="", args=SimpleNamespace(force=[]),
         provider=_SpendingProvider(), reporter=_Reporter(),
         guard=CostGuard(Decimal("0.0001")), reads=[_read(1, ["quarter"] * 4)],
-        tasks=[task], tab=None, pageset=None, crop_images={}, skeleton=None,
+        tasks=[task], pageset=pageset, crop_images={}, skeleton=default_skeleton("t"),
     )
 
 
-def test_alarm_reread_charges_single_call_budget(tmp_path: Path, monkeypatch) -> None:
-    from aiaomr.cli.reread import reread_alarms
+def test_integration_charges_single_call_budget(tmp_path: Path) -> None:
+    from aiaomr.cli.reread import integrate_corrections
 
-    ctx = _budget_ctx(tmp_path, monkeypatch)
+    ctx = _budget_ctx(tmp_path)
 
     with pytest.raises(Blocked) as blocked:
-        reread_alarms(ctx, None, [Alarm("A1", 1, 48, 32)])
+        integrate_corrections(ctx, None, [Alarm("A1", 1, 48, 32)])
 
     assert blocked.value.exit_code == 3
     blocks = [event for event in ctx.reporter.events if event[1] == "block"]
     assert blocks and blocks[0][2]["code"] == "E_BUDGET_EXCEEDED"
-    assert "单次复读成本 9.9999" in blocks[0][2]["message"]
+    assert "整合纠错成本 9.9999" in blocks[0][2]["message"]
