@@ -221,3 +221,16 @@
 - 门（Lead 复核）：四曲指标不降且六兆年提升（810→812/816、159→161/162、audit bar 3→1）；逐小节模型读数调用 7→4（剩 m1 整小节休止缺符号、m12/m45 X 头、m147 两位数+弧线合并）；A4b 最终 IR 口径 3→0；全量 pytest 1246 passed / 4 skipped / 1 xfailed（含 T6 WIP）；`code_health` 0。
 - tie 复核（`out/tmp/tie_metric.py`）：ND IR tie 端点 0→12（真值 12）、老人与海 2→0（真值 0）、Клетка 2/2 不变、六兆年 10→18（真值 16，多 2 个来自 m32/m140 跨小节同音高长弧，已记录）；tie 匹配音数 801→810。
 - 偏差：m147 第 5 块（`10` 被弧线连成超宽连通域）仍 abstain，样本 1<3 且需要 R-12 几何音高补齐接入读小节层（不在 T4 locate 写作用域），按回退条款保留模型读数并留证据。
+
+### T6 AI 整合/纠错层（`af41149`，完成）
+
+- 新增 `measure/correction.py`（L2：受限 schema、`images=()` 文本请求、重试 ≤1、缓存 `correction-1`、结构化错误）、`measure/prompts/correction.md`、`score/integrate.py`（机器事实表 + 按小节原子分组过机器不变量：tick 和/TAB 块数同弦/tie 配对；整组拒绝保留原读）、`tests/measure/test_correction_prompt.py`、`tests/score/test_integrate.py`。
+- `cli/reread.py` 新增 `integrate_corrections`（候选 = TAB suspects ∪ A8b ∪ A1/A4b ∪ unreadable 的超集；单曲一次文本整合请求；预算闸；失败 warning 回落不阻断；事件 `reread.started/finished/failed`）；`cli/stage_verify.py` 改为 验算 → AD-09 → 整合纠错 → staff pitch → judgements → 机器值 → finalize；`judgements.correction` 与 `verify.done` 计数；旧 `reread`/`alarmReread` 零值兼容键保留。
+- 门（Lead 复核）：全量 pytest 1246 passed / 4 skipped / 1 xfailed；冷启动 bench 与 T4 基线逐项一致（六兆年 812/816、161/162、bar=1、calls=4）；16 artifact 中 12 个 sha 相同，仅 4 个 `judgements.json` 因新增 `correction` 段变化，`.gp5` 逐字节相同；读数调用 0/0/4/0 不变；旧六兆年 5 次送图复读 → 新 1 次文本整合请求；离线无 replay 时 `E_VLM_HTTP` 回落 warning、不阻断。`code_health` 0。
+- 偏差：离线四曲 correction adopted=0（无 replay），清警能力由 A1/A4b 集成测试证明；真实 key 的清警/成本对照留 T8。
+
+### T7 规格与红线修订（`1208d08`，完成）
+
+- spec 新增 §2.12「AI 权限边界」（AI-01..09：只允许 route/correction、prompt 物理隔离、不送图/缩略图例外未批准、失败即默认、缓存确定性、采纳需机器依据、文本字段例外、不阻断交付）；§2.2 骨架改 CV 主读 + 单次文本兜底（S-01/S-07、P0–P3 表、2.2.3(a)）；§2.4 新增 RD-16/17/18（AI 两个 L2 入口、finalize 只跑一次、route 阶段位置）；§2.5 新增 F-05/F-06（整合纠错采纳与诊断顺序）；§4.2 prompt 表加 route-2/correction-1、旧复读标停用；§5.2 索引加骨架机器读取/路由行；§6.2 加 AI 禁止事项 12–14；§7 加坏输入兜底与交付策略（默认交付、`--strict` 才阻断、仅图片不可用/预算耗尽/写失败不交付）；§10.4 加 route 级事件、skeleton.cv.done/source、read.duplicates、finalize.tieBroken、reread.failed、verify.done 计数、run.finished.delivery；§10.7 退出码 0 与交付摘要。
+- AGENTS.md：当前计划指向 machine-first；新增「AI 权限边界」一节、L2 两个 AI 入口、坏输入兜底与交付策略；docs/README.md 加当前轮次计划入口。
+- 门：`test_spec_refs`/`test_layers`/`test_detector_docs`/`test_code_budget` 26 passed；`check_detector_docs` 一致；`code_health` 0。
