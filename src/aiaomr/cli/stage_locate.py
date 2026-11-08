@@ -11,6 +11,7 @@ from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score.locate.page import locate as locate_pages
+from ..score.route import PageProfile
 from .context import RunContext
 from .control import Blocked, block
 from .helpers import collect_pages, file_sha256, write_json
@@ -38,6 +39,14 @@ def stage_input(ctx: RunContext) -> None:
         ctx.stopped = True
 
 
+def _measure_profile(ctx: RunContext) -> None:
+    """input 阶段零成本画像：复用定位层已有 CV 指标，量不出只降级不阻断。"""
+    try:
+        ctx.profile = PageProfile.measure(ctx.pageset, ctx.images)
+    except Exception:  # noqa: BLE001 - 画像只供路由审计，不能影响主链路
+        ctx.profile = PageProfile()
+
+
 def stage_locate(ctx: RunContext) -> None:
     """定位：`--resume` 时优先复用 `pageset.json`，否则重跑几何定位。"""
     start = ctx.stage_begin("locate")
@@ -55,10 +64,11 @@ def stage_locate(ctx: RunContext) -> None:
         )
     systems = sum(len(page.systems) for page in pageset.pages)
     measures = sum(len(system.measures) for page in pageset.pages for system in page.systems)
+    ctx.pageset = pageset
+    ctx.images = images
+    _measure_profile(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
                       deg=pageset.degGlobal)
     ctx.stage_end("locate", start, systems=systems)
-    ctx.pageset = pageset
-    ctx.images = images
     if ctx.args.until == "locate":
         ctx.stopped = True

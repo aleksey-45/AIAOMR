@@ -260,6 +260,49 @@ def test_choose_read_mode_routing() -> None:
     assert choose_read_mode(3, 34, 162) == READ_MODE_HYBRID
 
 
+def test_run_emits_one_route_decided_event(tmp_path: Path) -> None:
+    """读模式决定由 score.route 路由层给出并落一条 `route.decided` 事件。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    events = read_events(out_dir)
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    decisions = [event for event in events if event["event"] == "route.decided"]
+    assert len(decisions) == 1
+    data = decisions[0]["data"]
+    assert decisions[0]["stage"] == "read"
+    assert set(data) == {"mode", "ops", "params", "confidence", "reasons",
+                         "warnings", "profile"}
+    read_done = [event for event in events if event["event"] == "read.done"][-1]
+    assert data["mode"] == read_done["data"]["mode"]
+    assert data["ops"] and data["confidence"] == 1.0
+    assert data["profile"]["pages"] == 1
+    assert data["profile"]["width"] == 1600 and data["profile"]["height"] == 420
+    assert data["profile"]["total"] > 0
+    assert len([event for event in events if event["event"] == "run.finished"]) == 1
+
+
+def test_route_decided_class_not_3_selects_model_pipeline(tmp_path: Path) -> None:
+    """class≠3（坏输入保底）→ 路由结果是整首模型读，op 组合里没有可疑复核。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--class", "1", "--until", "read")
+
+    assert code == 0
+    data = [event for event in read_events(out_dir)
+            if event["event"] == "route.decided"][-1]["data"]
+    assert data["mode"] == "model"
+    assert "read.model_all" in data["ops"]
+    assert "read.model_review" not in data["ops"]
+    assert "input_class_not_3" in data["reasons"]
+
+
 def test_tab_facts_for_verify_reuses_read_pass(monkeypatch) -> None:
     """verify 复用 read pass2 的 TabFacts：任务覆盖小节的读数没变就不重跑字形链。"""
     from types import SimpleNamespace

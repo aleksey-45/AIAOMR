@@ -14,6 +14,14 @@ from ..score.geometry_measures import (
     GeometryReads, build_reads, dedupe_beat_notes, merge_suspicious, quarantine_unreadable,
     slides_of_measure, unstable_measures)
 from ..score.rhythm_second_opinion import geometry_by_measure
+from ..score.route import (
+    MODE_GEOMETRY,
+    MODE_HYBRID,
+    MODE_MODEL,
+    MODEL_FALLBACK_RATIO,
+    PageProfile,
+    choose_route,
+)
 from .geometry_cache import (
     TAB_GEOMETRY,
     load_geometry_cache,
@@ -133,28 +141,34 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
 
 
 GEOMETRY_CACHE = "rhythm-geometry.json"
-#: 几何可疑比例超过该值时整首退回模型逐小节读（坏输入/非 class-3 的保底）。
-MODEL_FALLBACK_RATIO = 0.50
 
-READ_MODE_GEOMETRY = "geometry"
-READ_MODE_HYBRID = "hybrid"
-READ_MODE_MODEL = "model"
-
-
-def choose_read_mode(input_class: int, suspicious: int, total: int) -> str:
-    """按输入类别与几何可疑比例选读数模式：几何 / 混合 / 整首模型。"""
-    if input_class != 3 or total <= 0:
-        return READ_MODE_MODEL
-    if _too_many_suspicious(suspicious, total):
-        return READ_MODE_MODEL
-    if suspicious == 0:
-        return READ_MODE_GEOMETRY
-    return READ_MODE_HYBRID
+#: 读数模式与阈值都由路由层给出；这里 re-export 维持 `docs/detectors.md` 的引用锚点。
+READ_MODE_GEOMETRY = MODE_GEOMETRY
+READ_MODE_HYBRID = MODE_HYBRID
+READ_MODE_MODEL = MODE_MODEL
 
 
-def _too_many_suspicious(suspicious: int, total: int) -> bool:
-    """可疑比例超过保底阈值：坏输入整首退回模型逐小节读。"""
-    return total > 0 and suspicious / total > MODEL_FALLBACK_RATIO
+def choose_read_mode(
+    input_class: int,
+    suspicious: int,
+    total: int,
+    profile: PageProfile | None = None,
+    reporter=None,
+) -> str:
+    """按输入类别与几何可疑比例选读数模式：判据在 `score.route.choose_route`。
+
+    `profile` 是定位阶段量的页面画像（可缺省）；给了 `reporter` 时顺带发
+    `route.decided` 事件，把 op 组合/参数/置信度/理由/画像摘要写进事件流。
+    """
+    measured = (
+        profile.with_read_stats(suspicious, total)
+        if profile is not None
+        else PageProfile.from_counts(suspicious, total)
+    )
+    decision = choose_route(measured, input_class)
+    if reporter is not None:
+        reporter.emit("read", "route.decided", **decision.payload(measured))
+    return decision.mode
 
 
 def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
@@ -323,8 +337,13 @@ def stage_read(ctx: RunContext) -> None:
     ctx.geometry_read = geometry
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
-    mode = choose_read_mode(ctx.args.input_class, geometry.suspicious_count,
-                            len(geometry.reads))
+    mode = choose_read_mode(
+        ctx.args.input_class,
+        geometry.suspicious_count,
+        len(geometry.reads),
+        profile=getattr(ctx, "profile", None),
+        reporter=ctx.reporter,
+    )
     ctx.read_mode = mode
     if memory:
         # 模型复核/reread 要真实裁片 PNG：确定 mode 后一次物化；geometry 模式全程不写。
