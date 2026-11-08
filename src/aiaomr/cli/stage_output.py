@@ -11,6 +11,7 @@ from ..score.assemble.assemble import assemble
 from ..writers.audit import audit, audit_passed
 from ..writers.base import WriterError
 from ..writers.registry import get_writer
+from .budget import cost_ledger
 from .context import RunContext
 from .control import Blocked, block
 from .delivery import from_context
@@ -82,12 +83,16 @@ def stage_audit(ctx: RunContext) -> None:
     })
     # 无论是否阻断，产物与指标都必须先落盘（§7.1：阻断不丢弃产物）。
     ir.to_json(ctx.out_dir / "ir.json")
+    ledger = cost_ledger(ctx.guard, len(ir.measures))
     write_json(ctx.out_dir / "metrics.json", {
         "stagesMs": ctx.stage_ms,
         "measures": len(ir.measures),
         "calls": sum(1 for result in ctx.results if result.errorCode is None),
         "alarms": len(ctx.alarms),
         "auditFailed": failed,
+        "cny": ledger["cny"],
+        "cnyPer8": ledger["cnyPer8"],
+        "cnyActual": ledger["cnyActual"],
         "audit": {key: audit_result.get(key) for key in ("available", "pitchMismatch", "barErrors")},
     })
     ctx.ir = ir

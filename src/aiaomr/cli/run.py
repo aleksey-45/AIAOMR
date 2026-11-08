@@ -15,8 +15,9 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..kernel.config import ConfigError
+from ..kernel.errors import ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER
-from .budget import CostGuard
+from .budget import CostGuard, cost_ledger
 from .context import RunContext
 from .control import Blocked, load_config_for
 from .delivery import from_context, undelivered
@@ -77,6 +78,29 @@ def _run_stages(ctx: RunContext) -> None:
         stage_audit(ctx)
 
 
+def _ledger(ctx: RunContext) -> dict:
+    """本次运行的成本账本；`cnyPer8` 的分母取 IR 小节数（没装配时是 null）。"""
+    measures = len(ctx.ir.measures) if ctx.ir is not None else 0
+    return cost_ledger(ctx.guard, measures)
+
+
+def _summary_data(ctx: RunContext, ledger: dict) -> dict:
+    """`metrics.summary` 事件的 data（spec §10.4）：规模 + 成本账本 + 时长 + 报警数。"""
+    pageset = getattr(ctx, "pageset", None)
+    ir = getattr(ctx, "ir", None)
+    results = getattr(ctx, "results", []) or []
+    return {
+        "systems": sum(len(page.systems) for page in pageset.pages) if pageset else 0,
+        "measures": len(ir.measures) if ir is not None else 0,
+        "calls": sum(1 for result in results if result.errorCode is None),
+        "emptyReturns": sum(
+            1 for result in results if result.errorCode is ErrorCode.E_VLM_EMPTY),
+        "alarms": len(getattr(ctx, "alarms", []) or []),
+        "seconds": round(time.monotonic() - ctx.started, 1),
+        **ledger,
+    }
+
+
 def run_command(args) -> int:
     """执行 `run` 子命令；返回进程退出码。"""
     try:
@@ -85,6 +109,10 @@ def run_command(args) -> int:
         print(f"配置错误：{exc}", file=sys.stderr)
         return 2
     reporter = ctx.reporter
+    # 阻断路径的成本账本由 control.block() 发（它拿不到 ctx）：把 guard 与"当前小节数"
+    # 取数器挂到 Reporter 上（动态属性，不改公共接口；见 control.block 的延迟导入）。
+    reporter.guard = ctx.guard
+    reporter.cost_measures = lambda: len(ctx.ir.measures) if ctx.ir is not None else 0
     try:
         reporter.emit(
             "run", "run.started", input=args.input, class_=args.input_class, song=ctx.song,
@@ -99,12 +127,19 @@ def run_command(args) -> int:
         delivered = (
             not ctx.stopped and ctx.gp5_path is not None and ctx.gp5_path.exists()
         )
+        status = "stopped" if ctx.stopped else "ok"
+        cost = {}
+        if status == "ok":
+            ledger = _ledger(ctx)
+            reporter.emit("run", "metrics.summary", **_summary_data(ctx, ledger))
+            cost = ledger
         reporter.emit(
             "run", "run.finished",
             level="warn" if warnings else "info",
-            status="stopped" if ctx.stopped else "ok", exitCode=0,
+            status=status, exitCode=0,
             warnings=warnings,
             delivery=from_context(ctx, delivered=delivered, warnings=warnings),
+            **cost,
             durationMs=int((time.monotonic() - ctx.started) * 1000), outDir=str(ctx.out_dir),
         )
         return 0
@@ -113,6 +148,7 @@ def run_command(args) -> int:
         reporter.emit(
             "run", "run.finished", level="warn", status="interrupted", exitCode=130,
             delivery=undelivered(),
+            **_ledger(ctx),
             durationMs=int((time.monotonic() - ctx.started) * 1000),
         )
         return 130

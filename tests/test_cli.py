@@ -95,6 +95,9 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert delivery["reviewThreshold"] == 0.50
     assert 0.0 < delivery["confidence"] <= 1.0
     assert delivery["needsReview"] == (delivery["confidence"] < 0.50)
+    assert finished[0]["data"]["cny"] == "0.0000"  # stub 无 cost_cny：零计费
+    assert finished[0]["data"]["cnyActual"] == "0.0000"
+    assert finished[0]["data"]["cnyPer8"] == "0.0000"
     assert (out_dir / "测试曲.gp5").exists()
     assert (out_dir / "ir.json").exists()
     payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
@@ -148,6 +151,9 @@ def test_interrupt_returns_130(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "interrupted"
     assert finished["data"]["delivery"]["delivered"] is False
+    assert finished["data"]["cny"] == "0.0000"
+    assert finished["data"]["cnyActual"] == "0.0000"
+    assert finished["data"]["cnyPer8"] is None  # 还没装配 IR，没有小节分母
 
 
 def test_until_stage_stops_early(tmp_path: Path) -> None:
@@ -887,3 +893,182 @@ def test_reread_integrate_carries_machine_mute_evidence(
     else:
         assert info["skipped"][0]["reason"] == reason
         assert note.fret == 3 and note.pitch == 33
+
+
+# ---- E：成本账本上报（cny / cnyPer8 / cnyActual、metrics.summary、block spent*） ----
+
+
+def _install_cost_provider(monkeypatch, valley: str = "0.0010", peak: str = "0.0014"):
+    """把 route/skeleton/read 的 make_provider 换成"包一层成本"的 stub。
+
+    包装器给每个响应补非空 usage（否则 stub 的回放 usage={} 不会触发记账），并返回固定
+    谷价/峰价单价；`charged` 记 charge 次数（每次 charge 调一次 peak=True）。
+    """
+    from dataclasses import replace
+    from decimal import Decimal
+
+    from aiaomr.cli import control, route, stage_read, stage_skeleton
+
+    valley_cost, peak_cost = Decimal(valley), Decimal(peak)
+
+    class CostProvider:
+        def __init__(self, inner) -> None:
+            self.caps = inner.caps
+            self.inner = inner
+            self.charged = 0
+
+        def read(self, request):
+            response = self.inner.read(request)
+            usage = dict(response.usage or {})
+            usage.setdefault("prompt_tokens", 10)
+            return replace(response, usage=usage)
+
+        def cost_cny(self, usage, peak: bool = False):
+            if peak:
+                self.charged += 1
+                return peak_cost
+            return valley_cost
+
+    holder: dict = {}
+
+    def factory(args, out_dir):
+        if "provider" not in holder:
+            holder["provider"] = CostProvider(control.make_provider(args, out_dir))
+        return holder["provider"]
+
+    for module in (route, stage_read, stage_skeleton):
+        monkeypatch.setattr(module, "make_provider", factory)
+    return holder
+
+
+def _money_text(value) -> str:
+    return f"{value:.4f}"
+
+
+def _per8_text(value, measures: int) -> str:
+    from decimal import Decimal, ROUND_HALF_UP
+
+    per8 = Decimal(value) * 8 / Decimal(measures)
+    return f"{per8.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP):.4f}"
+
+
+def test_cost_guard_tracks_valley_and_actual(tmp_path: Path) -> None:
+    """CostGuard：valley、actual 双账本；provider 不支持 peak 参数时 actual 回退 valley。"""
+    from decimal import Decimal
+
+    from aiaomr.cli.budget import CostGuard
+    from aiaomr.cli.reporter import Reporter
+
+    class PeakAware:
+        def cost_cny(self, usage, peak: bool = False):
+            return Decimal("0.0014") if peak else Decimal("0.0010")
+
+    class ValleyOnly:
+        def cost_cny(self, usage):
+            return Decimal("0.0010")
+
+    reporter = Reporter(tmp_path / "out", "ndjson")
+    try:
+        guard = CostGuard(Decimal("1.0000"))
+        for _ in range(2):
+            assert guard.charge(reporter, tmp_path / "out", PeakAware(), {}, label="调用") is None
+        assert guard.cumulative == Decimal("0.0020")
+        assert guard.cumulative_actual == Decimal("0.0028")
+
+        fallback = CostGuard(Decimal("1.0000"))
+        assert fallback.charge(
+            reporter, tmp_path / "out", ValleyOnly(), {}, label="调用") is None
+        assert fallback.cumulative == Decimal("0.0010")
+        assert fallback.cumulative_actual == Decimal("0.0010")
+    finally:
+        reporter.close()
+
+
+def test_run_finished_and_metrics_report_cost_ledger(tmp_path: Path, monkeypatch) -> None:
+    """成功收尾：run.finished / metrics.json / metrics.summary 带同一份成本账本。"""
+    from decimal import Decimal
+
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    holder = _install_cost_provider(monkeypatch)
+
+    code, out_dir = run_cli(tmp_path, page)
+
+    assert code == 0
+    fake = holder["provider"]
+    assert fake.charged >= 1
+    cny = Decimal("0.0010") * fake.charged
+    actual = Decimal("0.0014") * fake.charged
+    ir_payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
+    measures = len(ir_payload["measures"])
+
+    events = read_events(out_dir)
+    finished = [event for event in events if event["event"] == "run.finished"][-1]["data"]
+    assert finished["cny"] == _money_text(cny)
+    assert finished["cnyActual"] == _money_text(actual)
+    assert finished["cnyPer8"] == _per8_text(cny, measures)
+
+    metrics = json.loads((out_dir / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["cny"] == _money_text(cny)
+    assert metrics["cnyActual"] == _money_text(actual)
+    assert metrics["cnyPer8"] == _per8_text(cny, measures)
+
+    summaries = [event for event in events if event["event"] == "metrics.summary"]
+    assert len(summaries) == 1
+    summary = summaries[0]["data"]
+    assert summary["cny"] == _money_text(cny)
+    assert summary["cnyActual"] == _money_text(actual)
+    assert summary["cnyPer8"] == _per8_text(cny, measures)
+    assert summary["measures"] == measures
+    assert summary["systems"] == 1
+    assert summary["calls"] == 2
+    assert summary["emptyReturns"] == 0
+    alarms = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))["alarms"]
+    assert summary["alarms"] == len(alarms)
+    assert isinstance(summary["seconds"], float)
+
+
+def test_strict_audit_block_reports_spent_cost(tmp_path: Path, monkeypatch) -> None:
+    """阻断路径：run.finished 带 spentCny/spentCnyPer8/spentCnyActual，口径与成功路径相同。"""
+    from decimal import Decimal
+
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    holder = _install_cost_provider(monkeypatch)
+    _patch_audit_failure(monkeypatch)
+
+    code, out_dir = run_cli(tmp_path, page, "--strict")
+
+    assert code == 2
+    fake = holder["provider"]
+    cny = Decimal("0.0010") * fake.charged
+    actual = Decimal("0.0014") * fake.charged
+    measures = len(json.loads(
+        (out_dir / "ir.json").read_text(encoding="utf-8"))["measures"])
+    finished = [event for event in read_events(out_dir)
+                if event["event"] == "run.finished"][-1]["data"]
+
+    assert finished["status"] == "failed"
+    assert finished["spentCny"] == _money_text(cny)
+    assert finished["spentCnyActual"] == _money_text(actual)
+    assert finished["spentCnyPer8"] == _per8_text(cny, measures)
+
+
+def test_stopped_run_has_no_cost_ledger(tmp_path: Path) -> None:
+    """`--until write` 是调试性截停（status=stopped）：run.finished 不带成本字段、不发 summary。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "write")
+
+    assert code == 0
+    events = read_events(out_dir)
+    finished = [event for event in events if event["event"] == "run.finished"][-1]["data"]
+    assert finished["status"] == "stopped"
+    assert "cny" not in finished
+    assert "cnyPer8" not in finished
+    assert "cnyActual" not in finished
+    assert [event for event in events if event["event"] == "metrics.summary"] == []

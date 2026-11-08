@@ -61,6 +61,13 @@ def block(
         f"{datetime.now(timezone.utc).isoformat()} BLOCKED at {stage}: {code.value} {message}\n",
         encoding="utf-8",
     )
+    # 成本账本：run.py 在 ctx 建好后把 guard 与小节数取数器挂到 Reporter 上（动态属性，
+    # 不改 Reporter 公共接口）；没挂时按"零花费、无小节"上报。延迟导入避免 budget↔control 循环。
+    from .budget import cost_ledger
+
+    measure_of = getattr(reporter, "cost_measures", None)
+    measures = int(measure_of()) if callable(measure_of) else 0
+    ledger = cost_ledger(getattr(reporter, "guard", None), measures)
     reporter.emit(
         stage,
         "block",
@@ -84,6 +91,9 @@ def block(
             if delivery is not None
             else undelivered(review_threshold=getattr(reporter, "review_threshold", None))
         ),
+        spentCny=ledger["cny"],
+        spentCnyPer8=ledger["cnyPer8"],
+        spentCnyActual=ledger["cnyActual"],
         outDir=str(out_dir),
     )
     return exit_code
