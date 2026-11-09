@@ -43,7 +43,7 @@
 
 下面这些踩了就是错，不是"风格问题"。
 
-- **GPU 默认开启、无 GPU 静默回落 CPU**（2026-11-09 用户定，spec §1.3/§1.8）：加速只作用于现有纯几何 CV，必须与 CPU 路径产物等价（IR/`.gp5`/中间 JSON 逐字段或 sha 相等），不得改变任何业务判据、阈值与成本口径。GPU 依赖只允许放进可选 `gpu` extra，**必须懒加载、不得进入 CLI 启动链**，缺包/缺驱动时回落 CPU；许可证限 MIT/BSD/Apache-2.0。不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层，**不许借 GPU 引入深度模型或本地模型推理**。第三方依赖：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest、imagecodecs（BSD-3，快速 PNG 解码），以及可选的 `perf` extra：numba（BSD-2）、scipy（BSD-3）——后者只做性能实验，**必须懒加载、不得进入 CLI 启动链，缺包时回落纯 Python**。只在 Python 3.10 上用来读 TOML 的 `tomli` 保留。不许引入 AGPL 授权的依赖。新增依赖必须同时登记 `pyproject.toml`、`docs/spec-v3.md` §1.4 与本条。
+- **GPU 默认开启、无 GPU 静默回落 CPU**（2026-11-09 用户定，spec §1.3/§1.8）：加速只作用于现有纯几何 CV，必须与 CPU 路径产物等价（IR/`.gp5`/中间 JSON 逐字段或 sha 相等），不得改变任何业务判据、阈值与成本口径。GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT）；无 CUDA Toolkit 的机器用 `gpu-ctk` 变体（带 NVRTC/头文件，约 2.4 GB），默认安装不得包含 gpu extra。不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层，**不许借 GPU 引入深度模型或本地模型推理**。第三方依赖：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest、imagecodecs（BSD-3，快速 PNG 解码），以及可选的 `perf` extra：numba（BSD-2）、scipy（BSD-3）——后者只做性能实验，**必须懒加载、不得进入 CLI 启动链，缺包时回落纯 Python**。只在 Python 3.10 上用来读 TOML 的 `tomli` 保留。不许引入 AGPL 授权的依赖。新增依赖必须同时登记 `pyproject.toml`、`docs/spec-v3.md` §1.4 与本条。
 - 不把整页图发给模型；不为看清一个数字单独发一张小图；裁片必须包含完整的谱号区，不包含就不许送出去。
 - 不把**全局总小节数**当独立读数，小节总数取实际读到的条数；允许并优先用五线谱上方的**印刷小节号链**（逐系统读到的号）做局部定位分段、装配编号与跨页/跨帧对账，号链冲突只报警不阻断（A7/A9）。
 - 模型不许输出 IR、不许写文件；提示词里不许出现真值、`truth.gp` 的内容、任何评测指标。

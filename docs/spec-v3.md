@@ -58,7 +58,7 @@
 
 `pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
-GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。
+GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT）；无 CUDA Toolkit 的机器用 `gpu-ctk` 变体（`cupy-cuda12x[ctk]`，带 NVRTC/头文件；安装体积约 2.4 GB），`gpu` extra **不得**被默认安装命令包含。
 
 **禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）；**禁止**借 GPU 加速引入任何深度模型、模型推理运行时或本地 OMR 引擎——GPU 只用于纯几何 CV（§1.8）。
 
@@ -1212,8 +1212,8 @@ out/<song>/
 | event | 何时 | `data` 关键字段 |
 |---|---|---|
 | `run.started` | 启动 | `input`、`class`、`song`、`outDir`、`provider`、`configSha` |
-| `gpu.detected` | 每次 run 探测到可用 GPU 后端（在 `run.started` 之后恰一条） | `backend`、`device`（=`cuda`）、`version`、`name`；level=info |
-| `gpu.fallback` | 每次 run 未使用 GPU：无设备/无后端/初始化失败/OOM/显式关闭（与上一条互斥） | `reason`（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`）、`requested`（`auto`/`cuda`）、`device`（=`cpu`）；level=warn，不改退出码/产物、不并入 `run.finished.warnings` |
+| `gpu.detected` | 每次 run **真实 GPU 后端初始化成功后**（至多一条；廉价探测不算） | `backend`、`device`（=`cuda`）、`version`、`name`；level=info |
+| `gpu.fallback` | 本次 run 未使用 GPU（至多一条）：启动时廉价探测即可判定的 `disabled`/`no_device`/`no_backend`，或中途初始化/首次使用失败的 `init_failed`/`oom`/`bad_payload` | `reason`（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`/`bad_payload`）、`requested`（`auto`/`cuda`）、`device`（=`cpu`）；level=warn，不改退出码/产物、不并入 `run.finished.warnings` |
 | `run.finished` | 任何结束（含阻断） | `status`（ok/failed/aborted）、`exitCode`、`gp5`、`seconds`、`cny`、`artifacts[]`、`delivery{delivered,confidence,warnings[],suspicious,reviewThreshold,needsReview}`；失败时另有 `block{stage,error,reason,location,suggestions[]}`、`spentCny`、`spentCnyPer8`、`resumable`（见 §7.1.1） |
 | `run.aborted` | 收到 SIGINT/SIGTERM | `signal`、`stage`、`partialArtifacts[]` |
 
