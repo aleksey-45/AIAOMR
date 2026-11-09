@@ -471,13 +471,17 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 
 | 项 | 数据 |
 |---|---|
-| worker 启动 | base 2.80 s → import numba **5.87 s（+3.07）** → 预 JIT **9.61 s（+6.81）** |
-| worker 内存 | 每个 +77 MB（14 个 ≈ +1.17 GB） |
-| read A/B | head min **22.0 s**；staff_cold 36.0 / staff_warm 34.7 / focal 30.5 / tab_warm 23.9 s（+1.8）——全部更差或持平 |
-| 等价性 | staff/tab arm 全等，focal arm rhythm/tab sha 不等价 |
+| 可 JIT 的 Python 循环（真实 ND 27 系统） | 合计约 **12% 串行 CPU**；最大单点 `_local_maxima_sparse` 9.6%（2430 次/run），`column_candidates` 1.0%、`candidate_mask` 1.1%、`page_thickness` 0.2%；matchTemplate 72% 是 cv2 C 代码 |
+| 微基准（逐元素全等） | `_local_maxima_sparse` 3.0×、`column_candidates` 13.3×、`page_thickness` 9.7×、`candidate_mask` 1.4× → **wall 节省上限 1.25 s**（低负载折算 ~0.97 s） |
+| worker 启动（14 worker，cache 预暖） | base 2.80 s → import numba **5.87 s（+3.07）** → JIT 首次调用 **9.61 s（+6.81）**；单进程 import 798 ms |
+| worker 内存 | 每个 29 → 55 → **106 MB（+77 MB）**，15 worker ≈ **+1.17 GB**；A/B 期间 2 次 run 因内存不足 exit=1 |
+| read A/B | head min **22.05 s**；staff_cold 36.0 / staff_warm 34.7 / focal 30.5 / tab_warm 23.9 s——全部更差或持平；配对轮 staff +5.64、focal +7.36/+3.21 s，方向一致 |
+| 等价性 | **成功 run 与 head 的 pageset/skeleton/rhythm-geometry/tab-geometry 逐字段全等**（此前记录的 focal "不等" 是比较脚本取了 OOM exit=1 的未完成产物，已更正） |
 
-**结论：numba 在「Windows spawn + 14 进程池」架构下不产品化**（import/JIT/内存成本 > 循环加速收益）。
-条件性备注：若将来改成线程池（numba 释放 GIL），可重新评估——属 T14 独立 R&D，不在本轮。
+**结论：numba 在「Windows spawn + 14 进程池」架构下不产品化**——可 JIT 部分只占 12% CPU、上限 1.25 s，
+而 worker 启动 +6.81 s、内存 +1.17 GB、且 A/B 造成 OOM；行为等价没问题，否决纯因成本。
+`perf` extra 保留给 R&D；几何 CV 继续走 cv2/C 层（模板裁剪、两级扫描）。
+仅当 T14 线程池/常驻 worker 使 numba 只 import 一次时再重评。
 
 ### 仍待办
 
@@ -485,3 +489,4 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 - T17（task-14，crop-owner）：TAB 两遍链共享 `_prepare_task`，cold read −0.5~1.2 s
 - T18（Lead）：`calls/` 响应复用 + 普通重跑幂等（spec §8.1/§7.1.4）
 - T14/T15 R&D 暂缓；冷跑总账待空载复测
+
