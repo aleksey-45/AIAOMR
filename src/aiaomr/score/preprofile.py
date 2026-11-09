@@ -291,17 +291,22 @@ def measure_preprofile(images: Sequence[Image.Image]) -> PreProfile:
     for index, image in enumerate(images):
         width, height = image.size
         scale = min(1.0, PREPROFILE_MAX_EDGE / float(max(width, height)))
+        # 已是 RGB 就不做整页 convert("RGB") 拷贝（34.8MP ≈ 40ms/页）；非 RGB 仍统一转换，
+        # 像素与旧路径逐字节相同（convert("RGB") 对 RGB 图只是拷贝）。
+        source = image if image.mode == "RGB" else image.convert("RGB")
         if scale < 1.0:
-            small_image = image.convert("RGB").resize(
+            small_image = source.resize(
                 (max(1, round(width * scale)), max(1, round(height * scale))),
                 Image.BILINEAR)
         else:
-            small_image = image.convert("RGB")
+            small_image = source
         gray = detection_gray(small_image)
         cut = adaptive_cut(gray)
         dark = gray < cut
         rgb = np.asarray(small_image)
-        chroma = np.ptp(rgb, axis=2)
+        # uint8 上 max-min 与 ptp 逐元素等价（差值 ≤255 不会溢出），但比 np.ptp 快得多；
+        # 布尔结果与浮点均值都与旧写法逐位相同（T23b，等价门用 ND golden 钉住）。
+        chroma_gt = (rgb.max(axis=2) - rgb.min(axis=2)) > 40
         run_skew = _run_skew_deg(gray, cut)
         skew = run_skew if run_skew is not None else _fragment_skew_deg(gray)
         if DESKEW_TRIGGER_DEG < abs(skew) <= DESKEW_MAX_ANGLE_DEG:
@@ -313,7 +318,7 @@ def measure_preprofile(images: Sequence[Image.Image]) -> PreProfile:
             height=int(height),
             megapixels=width * height / 1e6,
             skew_deg=skew,
-            color_ratio=float(((chroma > 40) & (gray != 255)).mean()),
+            color_ratio=float((chroma_gt & (gray != 255)).mean()),
             blur=float(cv2.Laplacian(gray.astype(np.float32), cv2.CV_32F).var()),
             noise=_isolated_ratio(dark),
         ))
