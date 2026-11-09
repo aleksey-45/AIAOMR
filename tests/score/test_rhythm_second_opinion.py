@@ -351,6 +351,8 @@ def test_geometry_by_measure_pool_path_matches_serial_results(monkeypatch) -> No
     class InlinePool:
         def __init__(self, max_workers=None, mp_context=None, initializer=None):
             self.initializer = initializer
+            self.max_workers = max_workers
+            self.shutdown_calls = 0
             pools.append(self)
 
         def __enter__(self):
@@ -362,6 +364,9 @@ def test_geometry_by_measure_pool_path_matches_serial_results(monkeypatch) -> No
         def map(self, func, iterable, chunksize=1):
             return [func(item) for item in iterable]
 
+        def shutdown(self, wait=True, cancel_futures=False):
+            self.shutdown_calls += 1
+
     monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", InlinePool)
     parallel = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
 
@@ -371,6 +376,7 @@ def test_geometry_by_measure_pool_path_matches_serial_results(monkeypatch) -> No
 
     assert len(pools) == 1
     assert pools[0].initializer is second_opinion._init_worker
+    assert pools[0].shutdown_calls == 1
     assert parallel == serial
     assert sorted(record) == [1, 2, 3]
 
@@ -385,3 +391,91 @@ def test_init_worker_pins_opencv_threads() -> None:
         assert cv2.getNumThreads() == 1
     finally:
         cv2.setNumThreads(previous)
+
+
+def _threaded_pool(stamps: list[str], delay: float):
+    """模拟进程池：`map` 立刻返回迭代器，后台线程 delay 秒后才真正产结果。"""
+    import threading
+    import time
+
+    class ThreadedPool:
+        instances: list = []
+
+        def __init__(self, max_workers=None, mp_context=None, initializer=None):
+            self.max_workers = max_workers
+            self.initializer = initializer
+            self.shutdown_calls = 0
+            ThreadedPool.instances.append(self)
+
+        def map(self, func, iterable, chunksize=1):
+            items = list(iterable)
+            self._results: list = []
+            self._thread = threading.Thread(target=self._run, args=(func, items))
+            self._thread.start()
+            return self._iter()
+
+        def _run(self, func, items):
+            time.sleep(delay)
+            stamps.append("pool_results")
+            self._results = [func(item) for item in items]
+            stamps.append("pool_done")
+
+        def _iter(self):
+            self._thread.join()
+            yield from self._results
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            self.shutdown_calls += 1
+
+    return ThreadedPool
+
+
+def test_submit_geometry_defers_pool_wait_until_collect(monkeypatch) -> None:
+    """`submit_geometry` 只提交、不等 worker；`collect_geometry` 才等结果（父进程可先做 plan/TAB）。
+
+    worker 数按 3/4 逻辑核（20 核 → 14，实测比 20 个 worker 快 1.5–2 s），worker 初始化仍钉
+    OpenCV 线程数。
+    """
+    import os
+
+    pageset, images, wanted = _three_system_pageset()
+    stamps: list[str] = []
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read([]))
+    pool = _threaded_pool(stamps, delay=0.15)
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", pool)
+
+    job = second_opinion.submit_geometry(pageset, images, [], set(wanted))
+    assert "pool_results" not in stamps  # 提交没有等 worker
+    assert pool.instances[0].max_workers == min(
+        3, max(2, (os.cpu_count() or 1) * 3 // 4))
+    assert pool.instances[0].initializer is second_opinion._init_worker
+
+    found = second_opinion.collect_geometry(job)
+    assert sorted(found) == wanted
+    assert stamps.count("pool_results") == 1
+    assert pool.instances[0].shutdown_calls == 1
+
+
+def test_collect_geometry_propagates_worker_error(monkeypatch) -> None:
+    """worker 业务异常不在提交时抛，收集时照原样抛出（不静默吞）。"""
+    pageset, images, wanted = _three_system_pageset()
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read([]))
+
+    class ErroringPool:
+        def __init__(self, **_kwargs) -> None:
+            pass
+
+        def map(self, func, iterable, chunksize=1):
+            def results():
+                raise ValueError("worker boom")
+                yield  # pragma: no cover
+
+            return results()
+
+        def shutdown(self, wait=True, cancel_futures=False) -> None:
+            pass
+
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ErroringPool)
+    job = second_opinion.submit_geometry(pageset, images, [], set(wanted))
+    with pytest.raises(ValueError, match="worker boom"):
+        second_opinion.collect_geometry(job)

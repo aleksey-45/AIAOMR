@@ -7,10 +7,11 @@ from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
-    GeometryReads, build_reads, merge_suspicious, slides_of_measure, unstable_measures)
+    GeometryReads, build_reads, merge_suspicious, unstable_measures)
 from ..score.locate.class5 import fix_task_deg
 from ..score.read_merge import merge_class5_stage
-from ..score.rhythm_second_opinion import geometry_by_measure, refine_rhythms_with_tab_onsets
+from ..score.rhythm_second_opinion import (
+    abort_geometry, collect_geometry, refine_rhythms_with_tab_onsets, submit_geometry)
 from ..score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -28,7 +29,8 @@ from .geometry_cache import (
 )
 from .budget import budget_measure_count
 from .bridges import (
-    attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops)
+    attach_digit_geometry, collect_tab_facts, detect_slides as _geometry_slides,
+    fill_read_hints as _fill_hints, load_crop_images, materialize_crops)
 from .context import RunContext
 from .control import Blocked, block, make_provider
 
@@ -85,22 +87,6 @@ def _plan_tasks(ctx: RunContext, render: bool = True) -> tuple[list, dict, dict]
     return tasks, images, rendered
 
 
-def _fill_hints(ctx: RunContext, tasks: list) -> None:
-    """把骨架里读到的拍号/调弦/调号塞进每个任务的提示（可疑小节复核用）。"""
-    from ..score.verify.invariants import effective_ts
-
-    for task in tasks:
-        signature = effective_ts(ctx.skeleton.timeSignatures, task.measures[0].index)
-        if signature is not None:
-            task.hints["timeSignature"] = f"{signature.beats}/{signature.beatType}"
-        key = None
-        for event in ctx.skeleton.keySignatures:
-            if event.measure <= task.measures[0].index:
-                key = event.key
-        if key:
-            task.hints["keySignature"] = key
-        task.hints["tuning"] = list(ctx.skeleton.tuning)
-        task.hints["stringCount"] = len(ctx.skeleton.tuning)
 
 
 def _split_cached(ctx: RunContext, tasks: list) -> tuple[int, list]:
@@ -169,54 +155,64 @@ def choose_read_mode(
     return decision.mode
 
 
-def _geometry_rhythms(ctx: RunContext, tasks: list) -> dict:
-    """几何节奏读数：缓存命中不算 CV，缺的小节按系统并行补算。"""
-    measures = sorted({int(box.index) for task in tasks for box in task.measures})
+def _submit_geometry(ctx: RunContext) -> tuple[dict, object]:
+    """读几何缓存并在 plan 之前提交几何 CV 池：父进程之后的 plan/TAB 准备与池重叠（T9）。
+
+    返回 `(缓存读数, 池句柄)`。提交口径是"所有系统小节 - 多小节休止"（任务覆盖集的超集），
+    收集时再按任务实际覆盖的小节过滤，因此缓存内容与旧串行路径同口径。
+    """
     path = ctx.out_dir / GEOMETRY_CACHE
     cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
-    missing = [measure for measure in measures if measure not in cached]
+    skip = {section.measure for section in ctx.skeleton.multiRest}
+    wanted = sorted({
+        int(box.index)
+        for page in ctx.pageset.pages
+        for system in page.systems
+        for box in system.measures
+        if int(box.index) not in skip
+    })
+    missing = [measure for measure in wanted if measure not in cached]
+    job = submit_geometry(ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing)
+    return cached, job
+
+
+def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
+    """收几何池结果并落盘：只保留任务覆盖的小节，缓存内容与旧路径一致。"""
+    measures = sorted({int(box.index) for task in tasks for box in task.measures})
+    results = collect_geometry(job)
     computed = dict(cached)
-    if missing:
-        computed.update(geometry_by_measure(
-            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing))
-        save_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset, computed)
+    computed.update(
+        {measure: results[measure] for measure in measures if measure in results})
+    if [measure for measure in measures if measure not in cached]:
+        save_geometry_cache(ctx.out_dir / GEOMETRY_CACHE, ctx.sha,
+                            ctx.skeleton.timeSignatures, ctx.pageset, computed)
     return {measure: computed[measure] for measure in measures if measure in computed}
 
 
-def _geometry_slides(ctx: RunContext, tasks: list) -> dict:
-    """逐裁片检测 TAB 滑弦斜线（R-11），按小节汇总。"""
-    systems = {
-        (page_number, system.id): system
-        for page_number, page in enumerate(ctx.pageset.pages, start=1)
-        for system in page.systems
-    }
-    slides: dict = {}
-    for task in tasks:
-        page_number = int(task.hints.get("page", 1))
-        system = systems.get((page_number, int(task.hints.get("system", task.system))))
-        if system is None:
-            continue
-        image = ctx.crop_images.get(task.callId)
-        if image is None:
-            continue
-        for measure, items in slides_of_measure(image, task, system).items():
-            slides.setdefault(measure, []).extend(items)
-    return slides
 
 
-def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list) -> tuple:
-    """两遍 TAB 字形事实 + 滑弦结果：缓存命中整条链都跳过，未命中算完 pass2 再落盘。
-
-    第二次自举读依赖第一遍几何读数，所以未命中时先按第一遍算一次（只为取 seeds），
-    再跑第二遍；命中时两遍结果与滑弦都是之前算好的，直接返回。
-    """
+def _tab_first_pass(ctx: RunContext, tasks: list) -> tuple[str, object]:
+    """TAB 字形链第一遍 + 滑弦检测（不依赖几何节奏）；返回缓存命中标记或两遍的输入。"""
     path = ctx.out_dir / TAB_GEOMETRY
     if "read" not in ctx.args.force:
         cached = load_tab_geometry(path, ctx.sha, ctx.pageset)
         if cached is not None:
-            return cached
+            return "cached", cached
     tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images)
-    slides = _geometry_slides(ctx, tasks)
+    slides = _geometry_slides(ctx.pageset, ctx.crop_images, tasks)
+    return "fresh", (tab1, slides)
+
+
+def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple) -> tuple:
+    """第二遍自举读（依赖第一遍几何读数做 seeds）并落盘；缓存命中时整条链直接返回。
+
+    第二次自举读依赖第一遍几何读数，所以未命中时先按第一遍算一次（只为取 seeds），
+    再跑第二遍；命中时两遍结果与滑弦都是之前算好的，直接返回。
+    """
+    kind, payload = first
+    if kind == "cached":
+        return payload
+    tab1, slides = payload
     if tab1 is None:
         return None, None, slides
     seeded = build_reads(
@@ -229,7 +225,7 @@ def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list) -> tuple:
     )
     tab2 = collect_tab_facts(tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images)
     if tab2 is not None:
-        save_tab_geometry(path, ctx.sha, ctx.pageset, tab1, tab2, slides)
+        save_tab_geometry(ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset, tab1, tab2, slides)
     return tab1, tab2, slides
 
 
@@ -315,17 +311,25 @@ def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
     memory = ctx.args.input_class == _MEMORY_CROP_CLASS
     cache_hit = memory and _tab_cache_hit(ctx)
-    tasks, images, rendered = _plan_tasks(ctx, render=not cache_hit)
-    if not tasks:
-        raise Blocked(
-            block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM, "裁切规划没有产出任务")
-        )
-    _fill_hints(ctx, tasks)
-    if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
-    ctx.tasks = tasks
-    ctx.crop_images = images if memory else load_crop_images(tasks)
-    rhythms = _geometry_rhythms(ctx, tasks)
-    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks)
+    cached, job = _submit_geometry(ctx)
+    try:
+        tasks, images, rendered = _plan_tasks(ctx, render=not cache_hit)
+        if not tasks:
+            raise Blocked(
+                block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM,
+                      "裁切规划没有产出任务")
+            )
+        _fill_hints(ctx.skeleton, tasks)
+        if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
+        ctx.tasks = tasks
+        ctx.crop_images = images if memory else load_crop_images(tasks)
+        first_pass = _tab_first_pass(ctx, tasks)
+        rhythms = _collect_geometry(ctx, cached, tasks, job)
+        job = None
+    finally:
+        if job is not None:
+            abort_geometry(job)
+    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass)
     if ctx.args.input_class == 5:
         blocks = (tab2.blocks_by_measure if tab2 is not None
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
@@ -333,28 +337,20 @@ def stage_read(ctx: RunContext) -> None:
             ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms, blocks)
         save_geometry_cache(ctx.out_dir / GEOMETRY_CACHE, ctx.sha,
                             ctx.skeleton.timeSignatures, ctx.pageset, rhythms)
+    tab = tab2 if tab2 is not None else tab1
+    geometry = build_reads(
+        rhythms,
+        tab.blocks_by_measure if tab is not None else {},
+        tab.machine_labels_by_measure if tab is not None else {},
+        tasks,
+        ctx.skeleton.tuning,
+        slides,
+    )
     if tab2 is not None:
-        geometry = build_reads(
-            rhythms,
-            tab2.blocks_by_measure,
-            tab2.machine_labels_by_measure,
-            tasks,
-            ctx.skeleton.tuning,
-            slides,
-        )
         geometry.warnings = unstable_measures(
             tab1.machine_labels_by_measure, tab2.machine_labels_by_measure)
         ctx.tab_facts = tab2
         ctx.tab_facts_reads = sorted(geometry.reads, key=lambda read: read.index)
-    else:
-        geometry = build_reads(
-            rhythms,
-            tab1.blocks_by_measure if tab1 is not None else {},
-            tab1.machine_labels_by_measure if tab1 is not None else {},
-            tasks,
-            ctx.skeleton.tuning,
-            slides,
-        )
     ctx.geometry_read = geometry
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
@@ -373,7 +369,7 @@ def stage_read(ctx: RunContext) -> None:
         if need_crops:
             if not ctx.crop_images:
                 tasks, ctx.crop_images, rendered = _plan_tasks(ctx, render=True)
-                _fill_hints(ctx, tasks)
+                _fill_hints(ctx.skeleton, tasks)
                 ctx.tasks = tasks
             materialize_crops(tasks, rendered)
         rendered = None

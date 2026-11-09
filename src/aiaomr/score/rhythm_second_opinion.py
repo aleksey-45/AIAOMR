@@ -11,6 +11,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -80,61 +81,85 @@ def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
     return list(read_system_rhythm(band, system, time_signatures))
 
 
-def _run_parallel(
-    bands: list[tuple[np.ndarray, System]], time_signatures
-) -> list[list[MeasureRhythm]]:
-    """按谱带分进程读数（顺序与 `bands` 一致）：worker 内 OpenCV 单线程。"""
+@dataclass
+class _GeometryJob:
+    """`submit_geometry()` 的句柄：提交不阻塞，`collect_geometry()` 才等 worker 结果。"""
+    wanted: set[int]
+    bands: list[tuple[np.ndarray, System]]
+    time_signatures: list
+    serial: bool = False
+    pool: ProcessPoolExecutor | None = None
+    results: object = None
+
+
+def submit_geometry(pageset, images: list, time_signatures, measures) -> _GeometryJob:
+    """提交几何读数（不等结果）；父进程可在 collect 前做 plan/TAB 准备（T9 重叠）。"""
+    wanted = set(measures)
+    job = _GeometryJob(wanted, [], time_signatures)
+    if not wanted or pageset is None or not images:
+        return job
+    for page, image in zip(pageset.pages, images):
+        systems = [system for system in page.systems
+                   if any(box.index in wanted for box in system.measures)]
+        if systems:
+            gray = _gray(image)
+            job.bands.extend(_system_band(gray, system, page.deg) for system in systems)
+    if not job.bands or len(job.bands) <= _SECOND_OPINION_SERIAL_TASKS:
+        job.serial = True
+        return job
     signatures = [signature.model_dump() for signature in time_signatures]
     payloads = [
         (cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
-        for band, system in bands
+        for band, system in job.bands
     ]
-    workers = min(len(payloads), os.cpu_count() or 1)
-    context = multiprocessing.get_context("spawn")
-    with ProcessPoolExecutor(
-        max_workers=workers, mp_context=context, initializer=_init_worker
-    ) as pool:
-        return list(pool.map(_read_task, payloads))
+    pool = None
+    try:
+        pool = ProcessPoolExecutor(
+            max_workers=min(len(payloads), max(2, (os.cpu_count() or 1) * 3 // 4)),
+            mp_context=multiprocessing.get_context("spawn"), initializer=_init_worker)
+        job.pool = pool
+        job.results = pool.map(_read_task, payloads)
+    except (OSError, PermissionError):
+        # 受限环境（容器/CI/沙箱）起不了进程池/通道：降级串行；worker 业务异常仍在 collect 时抛。
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
+        job.pool = None
+        job.serial = True
+    return job
 
 
-def geometry_by_measure(
-    pageset, images: list, time_signatures, measures
-) -> dict[int, MeasureRhythm]:
-    """只对含目标小节的系统跑几何节奏读数（按系统裁带、分进程并行）。"""
-    wanted = set(measures)
-    found: dict[int, MeasureRhythm] = {}
-    if not wanted or pageset is None or not images:
-        return found
-    bands: list[tuple[np.ndarray, System]] = []
-    for page, image in zip(pageset.pages, images):
-        systems = [
-            system for system in page.systems
-            if any(box.index in wanted for box in system.measures)
-        ]
-        if not systems:
-            continue
-        gray = _gray(image)
-        for system in systems:
-            bands.append(_system_band(gray, system, page.deg))
-    if not bands:
-        return found
-    if len(bands) <= _SECOND_OPINION_SERIAL_TASKS:
-        jobs = [read_system_rhythm(band, system, time_signatures) for band, system in bands]
+def collect_geometry(job: _GeometryJob) -> dict[int, MeasureRhythm]:
+    """等几何读数并汇总（只保留 `wanted` 小节；结果顺序与 band 顺序无关）。"""
+    if not job.bands:
+        return {}
+    if job.serial:
+        jobs = [read_system_rhythm(band, system, job.time_signatures)
+                for band, system in job.bands]
     else:
         try:
-            jobs = _run_parallel(bands, time_signatures)
+            jobs = list(job.results)
         except (OSError, PermissionError):
-            # 受限环境（容器/CI/沙箱）起不了进程池或通道不可用：降级串行，不 traceback。
-            # 只兜启动/通道异常；worker 里业务异常照旧抛出，不静默吞。
-            jobs = [
-                read_system_rhythm(band, system, time_signatures)
-                for band, system in bands
-            ]
-    for job in jobs:
-        for measure in job:
-            if measure.measure in wanted:
-                found[measure.measure] = measure
-    return found
+            jobs = None
+        finally:
+            job.pool.shutdown(wait=True)
+            job.pool = None
+        if jobs is None:
+            jobs = [read_system_rhythm(band, system, job.time_signatures)
+                    for band, system in job.bands]
+    return {measure.measure: measure for system_jobs in jobs
+            for measure in system_jobs if measure.measure in job.wanted}
+
+
+def abort_geometry(job: _GeometryJob) -> None:
+    """放弃未收集的几何任务（异常路径）：不等 worker，避免进程退出时挂住。"""
+    if job.pool is not None:
+        job.pool.shutdown(wait=False, cancel_futures=True)
+        job.pool = None
+
+
+def geometry_by_measure(pageset, images, time_signatures, measures) -> dict[int, MeasureRhythm]:
+    """只对含目标小节的系统跑几何节奏读数（同步包装；verify 与测试用）。"""
+    return collect_geometry(submit_geometry(pageset, images, time_signatures, measures))
 
 
 def _note_beats(beats: list[Beat]) -> list[Beat]:

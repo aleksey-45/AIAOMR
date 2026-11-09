@@ -118,3 +118,42 @@ def collect_tab_facts(tasks, pageset: PageSet, reads, images: dict[str, Any] | N
     if not arrays:
         return None
     return read_tab_facts(tasks, systems, arrays, reads)
+
+
+def fill_read_hints(skeleton, tasks) -> None:
+    """把骨架里读到的拍号/调弦/调号塞进每个任务的提示（可疑小节复核用）。"""
+    from ..score.verify.invariants import effective_ts
+
+    for task in tasks:
+        signature = effective_ts(skeleton.timeSignatures, task.measures[0].index)
+        if signature is not None:
+            task.hints["timeSignature"] = f"{signature.beats}/{signature.beatType}"
+        key = None
+        for event in skeleton.keySignatures:
+            if event.measure <= task.measures[0].index:
+                key = event.key
+        if key:
+            task.hints["keySignature"] = key
+        task.hints["tuning"] = list(skeleton.tuning)
+        task.hints["stringCount"] = len(skeleton.tuning)
+
+
+def detect_slides(pageset: PageSet, crop_images, tasks) -> dict:
+    """逐裁片检测 TAB 滑弦斜线（R-11），按小节汇总。"""
+    from ..score.geometry_measures import slides_of_measure
+
+    systems = {
+        (page_number, system.id): system
+        for page_number, page in enumerate(pageset.pages, start=1)
+        for system in page.systems
+    }
+    slides: dict = {}
+    for task in tasks:
+        page_number = int(task.hints.get("page", 1))
+        system = systems.get((page_number, int(task.hints.get("system", task.system))))
+        image = crop_images.get(task.callId)
+        if system is None or image is None:
+            continue
+        for measure, items in slides_of_measure(image, task, system).items():
+            slides.setdefault(measure, []).extend(items)
+    return slides

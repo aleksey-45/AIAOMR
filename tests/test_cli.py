@@ -1072,3 +1072,143 @@ def test_stopped_run_has_no_cost_ledger(tmp_path: Path) -> None:
     assert "cnyPer8" not in finished
     assert "cnyActual" not in finished
     assert [event for event in events if event["event"] == "metrics.summary"] == []
+
+
+def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
+    """几何 CV 池先提交，父进程 plan/TAB 第一遍与池重叠，最后才收 future（T9）。
+
+    顺序证据：submit → plan → TAB 第一遍 → collect → TAB 第二遍（第二遍依赖几何节奏做 seeds）；
+    池慢于父进程准备，所以 plan/TAB 结束时池还没算完（真重叠，不是串行相加）。
+    """
+    from aiaomr.cli import stage_read
+    from aiaomr.score import rhythm_second_opinion as second_opinion
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    _force_geometry_mode(monkeypatch)
+
+    stamps: list[str] = []
+
+    def fake_read(arr, system, time_signatures):
+        return [
+            MeasureRhythm(
+                measure=box.index,
+                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
+                                  evidence=("fake",)),),
+                status="ok", abstain=None, sumMatches=True, sumReason="complete",
+            )
+            for box in system.measures
+        ]
+
+    monkeypatch.setattr(second_opinion, "read_system_rhythm", fake_read)
+    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 0)
+
+    class ThreadedPool:
+        """假进程池：map 立刻返回迭代器，0.5 s 后才产结果（模拟慢 CV）。"""
+
+        def __init__(self, max_workers=None, mp_context=None, initializer=None):
+            stamps.append("pool_submit")
+
+        def map(self, func, iterable, chunksize=1):
+            items = list(iterable)
+            self._results: list = []
+            self._thread = threading.Thread(target=self._run, args=(func, items))
+            self._thread.start()
+            return self._iter()
+
+        def _run(self, func, items):
+            time.sleep(0.5)
+            self._results = [func(item) for item in items]
+            stamps.append("pool_done")
+
+        def _iter(self):
+            self._thread.join()
+            yield from self._results
+
+        def shutdown(self, wait=True, cancel_futures=False):
+            stamps.append("pool_shutdown")
+
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ThreadedPool)
+
+    original_plan = stage_read._plan_tasks
+
+    def plan(*args, **kwargs):
+        stamps.append("plan_start")
+        result = original_plan(*args, **kwargs)
+        stamps.append("plan_end")
+        return result
+
+    monkeypatch.setattr(stage_read, "_plan_tasks", plan)
+
+    original_tab = stage_read.collect_tab_facts
+
+    def tab(*args, **kwargs):
+        stamps.append("tab_start")
+        result = original_tab(*args, **kwargs)
+        stamps.append("tab_end")
+        return result
+
+    monkeypatch.setattr(stage_read, "collect_tab_facts", tab)
+    original_collect = stage_read.collect_geometry
+
+    def collect(*args, **kwargs):
+        stamps.append("collect_start")
+        result = original_collect(*args, **kwargs)
+        stamps.append("collect_end")
+        return result
+
+    monkeypatch.setattr(stage_read, "collect_geometry", collect)
+
+    code, out_dir = run_cli(tmp_path, page, "--until", "read")
+
+    assert code == 0
+    assert stamps.index("pool_submit") < stamps.index("plan_start")
+    assert stamps.index("plan_end") < stamps.index("pool_done")  # plan 与池重叠
+    tab_starts = [index for index, name in enumerate(stamps) if name == "tab_start"]
+    assert len(tab_starts) == 2
+    assert tab_starts[0] < stamps.index("collect_start") < tab_starts[1]
+    events = read_events(out_dir)
+    assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    assert len([event for event in events if event["event"] == "run.finished"]) == 1
+    assert [event["event"] for event in events][-3:] == [
+        "read.done", "stage.finished", "run.finished"]
+
+
+def test_pool_error_propagates_before_build(tmp_path: Path, monkeypatch) -> None:
+    """池 worker 业务异常仍在 build 之前抛出：不静默吞、不写 read.done。"""
+    from aiaomr.cli import stage_read
+    from aiaomr.score import rhythm_second_opinion as second_opinion
+
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+    _force_geometry_mode(monkeypatch)
+    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 0)
+
+    class ErroringPool:
+        def __init__(self, **_kwargs) -> None:
+            pass
+
+        def map(self, func, iterable, chunksize=1):
+            def results():
+                raise ValueError("worker boom")
+                yield  # pragma: no cover
+
+            return results()
+
+        def shutdown(self, wait=True, cancel_futures=False) -> None:
+            pass
+
+    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ErroringPool)
+    built: list[int] = []
+    monkeypatch.setattr(
+        stage_read, "build_reads", lambda *args, **kwargs: built.append(1))
+
+    with pytest.raises(ValueError, match="worker boom"):
+        run_cli(tmp_path, page, "--until", "read")
+
+    assert built == []
+    events = read_events(out_dir)
+    assert [event for event in events if event["event"] == "read.done"] == []
