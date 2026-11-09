@@ -34,9 +34,3 @@ title_from_filename = true
 # 交付摘要的复检建议阈值（0–1）：confidence 低于该值时
 # `run.finished.delivery.needsReview=true`，只建议、不阻断交付（§7、§5.1）。
 review_threshold = 0.50
-
-[compute]
-# GPU 加速默认开启：有可用 GPU 与加速后端时，纯几何 CV 走 GPU；无 GPU/驱动/后端、初始化
-# 失败或显存不足时静默回落 CPU（规格 §1.8）。回落只记 warning 事件，不改退出码与产物。
-# 取值：auto | cuda | cpu；命令行 `--no-gpu` 或环境变量 AIAOMR_GPU=0 可临时强制 CPU。
-device = "auto"

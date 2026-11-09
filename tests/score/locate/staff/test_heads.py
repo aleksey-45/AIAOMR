@@ -20,33 +20,6 @@ LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
 BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
-def test_find_noteheads_uses_precomputed_base_candidates(monkeypatch) -> None:
-    """G3b：给了 base_candidates 就跳过基础带 NCC；heads 与默认路径逐字段一致。"""
-    from aiaomr.score.locate.staff import head_candidates
-
-    arr = _page()
-    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)
-    system = _system()
-    real = head_candidates.scan_band
-    calls: list[list] = []
-
-    def wrapper(region, tpls, window, band):
-        candidates = real(region, tpls, window, band)
-        calls.append(candidates)
-        return candidates
-
-    monkeypatch.setattr(head_candidates, "scan_band", wrapper)
-    default = find_noteheads(arr, system, DEG)
-    assert len(calls) == 1  # 默认路径扫且只扫基础带（合成页没有加线条带）
-    captured = calls[0]
-
-    calls.clear()
-    hooked = find_noteheads(arr, system, DEG, base_candidates=captured)
-
-    assert hooked == default
-    assert len(calls) == 0  # 基础带 NCC 不再执行，其余闸门原样
-
-
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
     """白底 + 五条谱线（真图里谱线是 1–2 px 粗）。"""
     arr = np.full((height, width), 255, dtype=np.uint8)

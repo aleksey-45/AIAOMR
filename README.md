@@ -1,6 +1,6 @@
 # aiaomr
 
-把电脑导出的贝斯谱图片认成 Guitar Pro 5（`.gp5`）文件。命令行工具，Python 3.10+；GPU 加速默认开启、没有可用 GPU 时自动回落 CPU（识别结果不依赖 GPU）；识别要联网调用视觉模型，按量付费。
+把电脑导出的贝斯谱图片认成 Guitar Pro 5（`.gp5`）文件。命令行工具，Python 3.10+，不用 GPU；识别要联网调用视觉模型，按量付费。
 
 > **当前状态（2026-10-27，代码基线 `a466460`）：几何主判据已接线，NIGHT DANCER 已跑通到写出 `.gp5`（往返核对 OK）。**
 > 2026-10-26 起 `read` 阶段改成**几何读谱为主链**（RD-14/AD-10）：逐拍节奏（R-15..R-19、R-21 连音线）+ TAB 机器读数（R-14 字形模板）产出逐小节读数，模型只复核可疑小节。2026-10-18 的 P1 结论"0/4 通过、全部停在写出闸门"是旧模型逐小节读路线下的历史结果，不再代表当前能力（历史见 [`docs/p1-report.md`](docs/p1-report.md)）。
@@ -49,7 +49,7 @@
 
 ## 快速开始
 
-需要 Python 3.10+；不需要 GPU：有可用 GPU 时自动启用加速，没有时静默回落 CPU。GPU 加速**实施中**：当前版本仍全程 CPU（策略与验收门见 spec §1.8 与 [`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md`](docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md)）。跑真实识别要联网，并准备 `DEEPSEEK_API_KEY`（只在环境变量里，不写进文件）。
+需要 Python 3.10+；不需要 GPU。跑真实识别要联网，并准备 `DEEPSEEK_API_KEY`（只在环境变量里，不写进文件）。
 
 Windows（Git bash）下先让 Python 用 UTF-8 输出，否则中文帮助会乱码：
 
@@ -69,26 +69,20 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 .venv/Scripts/python.exe -m aiaomr --help
 ```
 
-**默认安装不含 GPU 依赖**（Linux/Windows 的 wheel 与 sdist 都不带 CUDA）。可选 GPU 加速是
-进阶项：机器需自备 **CUDA Toolkit 12.x**，再装 `pip install -e ".[gpu]"`（cupy-cuda12x，约 100 MB
-wheel）；无 GPU/未装 Toolkit 时自动静默回落 CPU，产物等价。**不提供** `[ctk]` 变体（GB 级 CUDA 组件，
-不适合分发）。
-
 跑测试（默认全离线，不出网、不花钱）：
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
-# 全量 1492 个用例（2026-11-09）；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
+# 全量 978 个用例；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
 ```
 
 日常开发循环只跑快测（不需要真图语料，~25s）：`.venv/Scripts/python.exe -m pytest -q -m "not slow"`。
 
-性能（2026-11-09，NIGHT DANCER 4 页 / 27 系统 / 102 小节，20 逻辑核；测量时机器有 ~44% 外部负载，
-绝对数待空载复测）：冷跑 **27.5s**（locate 2.19、skeleton 0.69、read 20.83、audit 0.06；2026-10-27 基线 37.2s）；
-普通重跑（不带 `--resume`）**1.5s**、`--resume` **1.49s**（spec §2.10 幂等键命中），`--force locate/skeleton`
-仍强制重算；geometry 模式不写裁片 PNG（**0 张/次**）。等价门：ND golden 的 pageset/judgements/skeleton/
-printed-chain/rhythm-geometry/tab-geometry/`.gp5` 全等、alarms 32。本轮改动与门见
-`docs/superpowers/plans/2026-11-09-aiaomr-v3-perf-fix.md`。
+性能（2026-10-27，NIGHT DANCER 4 页 / 27 系统 / 81 显示小节，20 逻辑核空载机）：
+cold 整跑 **27.1s**（其中 locate 2.33s、read 23.45s）、warm 整跑 **2.0s**（read 0.08s，
+几何读数与 TAB 字形证据缓存命中）、locate 冷跑 7.88s → **2.33s**；
+geometry 模式不写裁片 PNG（**0 张/次**，裁片全在内存）。`measure/crop_plan.py` 现在正好 400 行，
+已到代码预算上限（`code_health` 仍 0 违规），下一次再动它要先拆。
 
 P0c（2026-10-27 晚）：`find_noteheads` 串行 87.0 → **75.6s**（`local_maxima` 21.5 → 9.6s，-55%，
 结果与 P0b 逐字段一致）；CV 进程池 worker 内 `cv2.setNumThreads(1)` 消除线程过度订阅，且进程池
@@ -276,7 +270,7 @@ src/aiaomr/
 - 视频截图、滚动谱拼接
 - 简谱、手写谱、无 TAB 的纯五线谱
 - 音频扒谱、多轨/多乐器、和弦图
-- 深度神经网络 OMR 推理，以及 `homr`、`oemer`、`Audiveris`、`litellm` 这类现成 OMR 或统一网关（GPU 只用于纯几何 CV 加速，不用于模型推理，见 spec §1.8）
+- GPU 推理，以及 `homr`、`oemer`、`Audiveris`、`litellm` 这类现成 OMR 或统一网关
 - 图形界面（当前）；以后 GUI 只读事件流
 
 几条会影响使用者的红线：
@@ -309,4 +303,3 @@ src/aiaomr/
 本仓库目前**没有**开源许可证文件。按默认版权法，作者保留所有权利：他人不得复制、分发或创作衍生作品；若要引用或合作，请先联系作者。
 
 如果将来决定开源，会在这里换成 SPDX 标识符并补上 `LICENSE` 文件。
-

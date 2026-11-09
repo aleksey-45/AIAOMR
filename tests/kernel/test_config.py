@@ -196,30 +196,3 @@ def test_thresholds_are_loaded_from_configs_not_inlined():
 def test_load_thresholds_reports_missing_file(tmp_path):
     with pytest.raises(ConfigError):
         load_thresholds(tmp_path / "missing.toml")
-
-
-# --- G2：compute.device（GPU 默认 auto，spec §1.8/§5.1） ---------------------
-
-
-def test_compute_device_defaults_to_auto():
-    """默认设备策略是 `auto`（有 GPU 用 GPU、没有静默回落 CPU）。"""
-    cfg = load_config("deepseek_flash")
-
-    assert cfg.compute.device == "auto"
-    with pytest.raises(FrozenInstanceError):
-        cfg.compute.device = "cpu"
-
-
-def test_compute_device_accepts_known_values_and_rejects_unknown():
-    """`compute.device` 只接受 auto/cuda/cpu；未知取值启动即报配置错误。"""
-    for value in ("auto", "cuda", "cpu"):
-        cfg = load_config("deepseek_flash", overrides={"compute.device": value})
-        assert cfg.compute.device == value
-
-    nested = load_config("deepseek_flash", overrides={"compute": {"device": "cpu"}})
-    assert nested.compute.device == "cpu"
-
-    for bad in ("gpu", "AUTO", "", "cuda:0", 1, True):
-        with pytest.raises(ConfigError) as excinfo:
-            load_config("deepseek_flash", overrides={"compute.device": bad})
-        assert "compute.device" in str(excinfo.value)

@@ -595,92 +595,10 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 
 **仍未做**：空载冷跑终测（负载一直 40–65%）、matchTemplate 模板裁剪/两级扫描重设计（`perf-cv` P0-3，
 需四曲语料门）、降分辨率检测（最大杠杆，高风险）、T14 线程池 R&D、四曲 16 artifact 全门（只跑了 ND golden）。
-
-### 政策变更（2026-11-09 晚，用户定）
-
-GPU 由「禁用」改为**默认开启**（有可用 GPU 时加速纯几何 CV，无 GPU 静默回落 CPU，产物必须等价）：
-spec §1.3/§1.4/§1.8、`AGENTS.md` 红线、`docs/plan-v3.md` §20-C 已同步更新；本计划 §Phase D 开头
-「约束保留：GPU 禁用」自本日起作废（其余约束——AGPL/litellm/懒加载/缺包回落——不变）。
-实施调查与任务见 [`2026-11-09-aiaomr-v3-gpu-accel.md`](2026-11-09-aiaomr-v3-gpu-accel.md)。
 ---
 
-## Phase F：GPU 加速（spec §1.8，2026-11-09 用户定）
+## GPU 章节已移除（2026-11-09 晚）
 
-政策：GPU 默认开启、无 GPU 静默回落；只加速现有纯几何 CV；两条路径产物等价（四曲 16 artifact sha 硬门）；
-依赖只进可选 `gpu` extra（MIT/BSD/Apache，懒加载、不进 CLI 启动链）；**GPU 上下文不得每个 spawn worker 各建一份**；
-必须有显式关闭途径与设备可观测字段；无 GPU 的 CI 必须全绿。
-
-### 可行性现状（Lead 探针，out/tmp/gpu-proto/）
-
-- 硬件 RTX 3060 6GB（驱动 572.83）；CuPy 14.2.0（MIT）在 Windows 需要 `cupy-cuda12x[ctk]` 才有 NVRTC 头文件。
-- 负面结论：**逐模板搬 GPU 的 FFT NCC 没有收益**（2.01s vs CPU 2.27–4.16s/90 模板）；
-  `cupyx.scipy.signal.correlate2d` 更慢（76s）。瓶颈是"每个模板一次全尺寸 FFT"的算法结构，不是设备。
-
-### G0（Lead）依赖与开关登记（探针通过后再做）
-
-- `pyproject.toml` 加 `gpu` extra（候选 cupy-cuda12x==14.2.0，MIT；Windows 安装写 README）；
-  spec §1.4/§1.3/§1.8 与 AGENTS 红线同步；`--no-gpu`/配置项登记 §2.10/§5.1；运行事件/metrics 记录设备与后端版本。
-
-### G1（完成，正结论）批量/直接 NCC R&D 探针
-
-- **结论：值得产品化。** ND system#0 base band（321×4152、90 模板）：GPU 全流程 **235ms**
-  （H2D + fp64 积分图 + 单次 90 通道 conv + GPU local maxima + 稀疏 peak D2H）vs CPU 单线程
-  `matchTemplate` 2054ms → **8.7×**（相对 matchTemplate+maxima ~12×），显存 peak 772MiB/记录 982MiB。
-  端到端 `find_noteheads` 3 系统：2.62/3.00/2.64 → **0.44/0.52/0.46s（5.7–5.9×）**。
-- **算法正解**：一个桶 (40,64) 零填充 + 一次 90 通道 `conv2d`（torch 探针，系统 Python torch 2.0.1+cu117）；
-  cuDNN 对小通道多次调用有 80–150ms 固定成本，分组/逐模板都被否决。
-- **关键口径**：cv2 `TM_CCOEFF_NORMED` 在零方差窗口（本 band 28.4% 位置）返回 DFT 噪声
-  （CPU 5359 peaks 中 97.9% 是假峰）；等价门必须落在 **heads / 四曲 16 artifact sha**，
-  不能要求响应图逐点相等。定义域内 maxdiff 7.4e-5、argmax/peak 全匹配；heads 逐字段全等。
-- 风险：torch 2.0.1+cu117 与 venv numpy 2.2.6 ABI 不兼容（探针借系统 Python）；产品化需
-  torch≥2.3+CUDA12（~2.5GB）或 CuPy 手写 kernel；deg≈17/六兆年/gallery 未复测。
-
-### G2（gated on G1）产品化：GPU 批量符头相关
-
-- 形态：**主进程/固定 1 个 GPU 进程**批量算 matchTemplate 响应 → 峰值候选回 CPU 池继续 stems/beams/rests 等
-  （不改每 worker 建上下文的进程模型）；CPU 池 worker 数相应调整。
-- 门：ND/四曲 16 artifact sha + alarms 32/130 不变；GPU/CPU 两条路径逐字段等价；`--no-gpu` 可复现 CPU 路径；
-  无 GPU 机器全绿；显存与回退路径有测试。
-
-### G3（可选）其它 GPU 热点
-
-`page_cut`/`detection_gray`/裁片 resize/class-5 帧互相关——逐项按"传输 vs 计算"评估，不达标就不做。
-
-### G4 CI/文档
-
-GPU 测试 `skipif`；CI 无 GPU 全绿；README 安装/关闭说明；`docs/current-state.md` 记录设备与收益。
-### G2a（cv-rhythm-auditor，task-19）CuPy-only 后端探针（避免 2.5GB torch）
-
-- 目标：不装 torch，只用已装的 CuPy（MIT）在 ND base band 上达到 **≤683ms/band**（CPU/3），
-  候选实现：`cupy.RawKernel` 分块直接卷积（一个 kernel 循环 90 通道桶）、或 `cupyx.scipy.ndimage.correlate`
-  按通道分桶；分母 fp64 积分图；GPU local maxima 复刻 `_local_maxima_sparse`；稀疏 peak D2H。
-- 正确性：定义域响应 maxdiff ≤1e-3、peak 与 CPU 非退化峰全匹配；heads 逐字段全等。
-- **多尺度**：必须复测 deg≈35.5（class-3）与 deg≈17（class-5 video）两档，gallery/六兆年各取 1–2 band。
-- 产出 report.md + 结论：CuPy 版本是否 ≥3× 且正确；若达不到，给"torch 2.5GB 是否可接受"的判断依据。
-- 若 CuPy 路线 1 天内不可行，就明确回退 torch 方案（G0 里登记），不要无限拖。
-
-### G2b（gated on G2a 选型后）产品化：GPU 批量符头相关
-
-- 形态：单 GPU context 只在主进程/1 个专职 GPU 进程；主进程按系统算 base band peaks
-  （~百条/系统、几 KB）塞进 `_read_task` payload；worker 跳过 base band scan、继续 accept/heads/ledger/stems 等；
-  GPU 段（27×235ms≈6.3s）与进程池流水重叠；预计 read 几何段 18.6s→6.5–7.5s。
-- 回退：无 GPU/`AIAOMR_GPU=0`/`--no-gpu` 静默走 CPU；gpu extra 懒加载、不进 CLI 启动链；
-  GPU 上下文不得每 worker 建。
-- 门：四曲 16 artifact sha + rhythm/tab/judgements/.gp5 sha + corpus 测试 + GPU skipif 测试 +
-  无 GPU CI 全绿；确定性用两跑 sha 钉住。
----
-
-## Phase F 状态修正（2026-11-09 晚）
-
-用户同日发布权威计划 **`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md`**（G1–G4），
-GPU 任务编号、验收门槛与进程模型以该计划为准；本文件 Phase F 只保留 perf-fix 侧的探针结论：
-
-- G1 探针（task-18，cv-rhythm-auditor）：**正结论**——ND base band 90 模板批量 NCC 235ms vs CPU 单线程
-  `matchTemplate` 2054ms（8.7×），端到端 `find_noteheads` 3 系统 2.62/3.00/2.64 → 0.44/0.52/0.46s；
-  显存 peak 772MiB；heads 逐字段全等。关键口径：cv2 在零方差窗口返回 DFT 噪声（28.4% 位置），
-  等价门看 heads/四曲 sha 而非响应图逐点。
-- 后端选型：G1 用 CuPy（MIT）先验证（task-19：CuPy-only 批量卷积探针，避免 2.5GB torch）；
-  torch≥2.3+CUDA12 作为回退方案。
-- G2 骨架（task-20，page-owner）：`score/locate/compute.py` 设备探测/静默回落 + `compute.device` 配置 +
-  `--no-gpu` + `gpu.detected/gpu.fallback` 事件；无 GPU 行为 no-op。
-- G3 产品化（gated on G1）：单 GPU 上下文批量 base-band 峰 → worker 跳过 base band；e2e ≥20% 才收。
+用户包体约束：发布包 ≤500MB，GPU 后端（cuPy 安装 ~150MB，且需系统 CUDA Toolkit）不满足分发要求，
+GPU 代码与依赖已整体回滚（见 `revert(gpu)` 提交）；本文件中 Phase F / G1–G4 / G3a/G3b 相关章节随之作废。
+CPU-only 的 10 s 路线见 `2026-11-09-aiaomr-v3-10s.md`（T21→T22→T27→T26→T28）。

@@ -17,7 +17,6 @@ from pathlib import Path
 from ..kernel.config import ConfigError
 from ..kernel.errors import ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER
-from ..score.locate.compute import probe_device
 from .budget import CostGuard, cost_ledger
 from .context import RunContext
 from .control import Blocked, load_config_for
@@ -105,21 +104,6 @@ def _summary_data(ctx: RunContext, ledger: dict) -> dict:
     }
 
 
-def _report_compute(ctx: RunContext, no_gpu: bool) -> None:
-    """启动期廉价探测（G3b ①）：只判"是否可能用 GPU"，**不 import/初始化后端**。
-
-    启动时不发 `gpu.detected`（它只在 read 阶段真实 init 成功后发，spec §10.4）；启动期能
-    判定的回落（disabled/no_device/no_backend）发一条 `gpu.fallback`。任何情况都不改退出码。
-    """
-    info = probe_device(ctx.cfg, no_gpu=no_gpu)
-    ctx.compute = info
-    ctx.compute_backend = None
-    if info.reason is None:
-        return
-    ctx.reporter.emit("run", "gpu.fallback", level="warn", reason=info.reason,
-                      requested=info.requested, device=info.device)
-
-
 def run_command(args) -> int:
     """执行 `run` 子命令；返回进程退出码。"""
     try:
@@ -137,7 +121,6 @@ def run_command(args) -> int:
             "run", "run.started", input=args.input, class_=args.input_class, song=ctx.song,
             provider=ctx.cfg.provider.name, outDir=str(ctx.out_dir),
         )
-        _report_compute(ctx, no_gpu=bool(getattr(args, "no_gpu", False)))
         try:
             _run_stages(ctx)
         except Blocked as blocked:
@@ -192,8 +175,6 @@ def build_parser() -> argparse.ArgumentParser:
                      help="审计未通过时按 E_AUDIT 阻断（默认写出并记报警，退出码 0）")
     run.add_argument("--resume", action="store_true", help="复用已有中间产物，已付钱的调用不重复付")
     run.add_argument("--force", nargs="*", default=[], help="强制重跑某几个阶段")
-    run.add_argument("--no-gpu", action="store_true",
-                     help="本次运行强制 CPU（无 GPU 时本就静默回落；等价 AIAOMR_GPU=0）")
     run.add_argument("-v", "--verbose", action="count", default=0)
     run.add_argument("--quiet", action="store_true")
     return parser

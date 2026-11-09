@@ -43,7 +43,7 @@
 
 下面这些踩了就是错，不是"风格问题"。
 
-- **GPU 默认开启、无 GPU 静默回落 CPU**（2026-11-09 用户定，spec §1.3/§1.8）：加速只作用于现有纯几何 CV，必须与 CPU 路径产物等价（IR/`.gp5`/中间 JSON 逐字段或 sha 相等），不得改变任何业务判据、阈值与成本口径。GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT，约 100 MB wheel），**要求用户自备 CUDA Toolkit 12.x**；**不得附带 `[ctk]` 变体**（GB 级 CUDA 组件），默认安装与发布包不得包含 GPU 依赖。不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层，**不许借 GPU 引入深度模型或本地模型推理**。第三方依赖：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest、imagecodecs（BSD-3，快速 PNG 解码），以及可选的 `perf` extra：numba（BSD-2）、scipy（BSD-3）——后者只做性能实验，**必须懒加载、不得进入 CLI 启动链，缺包时回落纯 Python**。只在 Python 3.10 上用来读 TOML 的 `tomli` 保留。不许引入 AGPL 授权的依赖。新增依赖必须同时登记 `pyproject.toml`、`docs/spec-v3.md` §1.4 与本条。
+- 不用 GPU，不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层。第三方依赖：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest、imagecodecs（BSD-3，快速 PNG 解码），以及可选的 `perf` extra：numba（BSD-2）、scipy（BSD-3）——后者只做性能实验，**必须懒加载、不得进入 CLI 启动链，缺包时回落纯 Python**。只在 Python 3.10 上用来读 TOML 的 `tomli` 保留。不许引入 AGPL 授权的依赖；GPU 仍然禁用。新增依赖必须同时登记 `pyproject.toml`、`docs/spec-v3.md` §1.4 与本条。
 - 不把整页图发给模型；不为看清一个数字单独发一张小图；裁片必须包含完整的谱号区，不包含就不许送出去。
 - 不把**全局总小节数**当独立读数，小节总数取实际读到的条数；允许并优先用五线谱上方的**印刷小节号链**（逐系统读到的号）做局部定位分段、装配编号与跨页/跨帧对账，号链冲突只报警不阻断（A7/A9）。
 - 模型不许输出 IR、不许写文件；提示词里不许出现真值、`truth.gp` 的内容、任何评测指标。
@@ -79,7 +79,6 @@
 - 装依赖：`.venv/Scripts/python.exe -m pip install -e ".[dev]"`（`pyproject.toml` 建好之后）。第一次搭环境可以直接装包名。
 - 测试：`.venv/Scripts/python.exe -m pytest -q`。跑单个文件：`.venv/Scripts/python.exe -m pytest tests/kernel/test_ir.py -v`。
 - Node 只用来跑 alphaTab 审计：`node tools/audit.mjs <文件.gp5>`。没装 Node 时相关测试跳过，不算失败。
-- GPU 加速默认自动探测；**没有 GPU 的机器上测试与 CI 必须全绿**，GPU 专项测试一律 `skipif`（`AIAOMR_GPU=0` 可强制走 CPU 路径复现回落）。
 - 测试默认离线：`--provider stub` 只读 `fixtures/` 或 `out/<song>/calls/`，不许发网络请求。真实调用只发生在任务 0 和任务 15，而且要先确认 `DEEPSEEK_API_KEY` 在环境里。
 
 ## 写代码的规矩

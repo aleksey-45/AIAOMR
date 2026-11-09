@@ -76,7 +76,7 @@
 | 符头形状校验 | 模板窗口内墨量占比 0.30–0.88、墨迹外接框高/宽跨度 ≥0.60、墨迹强度阈值 0.5 | `score/locate/staff/heads.py::_PATCH_*`（R-12） | 历史标定（来源待补） |
 | 符头空心环宽 | 0.24 格 | `score/locate/staff/heads.py::_HEAD_RING_DEG` | 历史标定（来源待补） |
 | 空心符头模板（whole/minim） | whole：外 1.60/1.72×0.98/1.00 格、内孔 0.72×0.76 格、倾角 −4/0/4°；minim：外 1.26/1.32×0.88/0.92 格、内孔 1.02×0.46 格（透镜孔）、倾角 −32/−28/−24°；另有"线从中间穿过"的在线变体（线厚 0.06 格）；两族模板分下限 0.65（实心与原空心环仍 0.70）；空心候选测量窗 1.9 格、宽度验收上限 2.1 格（实心仍 0.7–1.6 格） | `score/locate/staff/heads.py::_HOLLOW_*`（R-12） | 推导 |
-| 符头候选条件数下限（GPU 路径） | 模板窗口 std < `_COND_STD`=0.02 视为退化窗口、不产生候选；与 cv2 `TM_CCOEFF_NORMED` 在零方差窗口的 DFT 噪声同源（CPU 路径由 patch_shape_ok 等价过滤）。**全局生效**，不按输入类别分支 | `score/locate/staff/gpu_backend.py::_COND_STD`（R-12） | G1/G3a 实测：ND/六兆年/gallery 13 band heads 不变；class-5 近零方差负样本 GPU 0 peak、CPU 对照组有峰 || 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` | 历史标定（来源待补） |
+| 符头峰值窗口 | 0.35 格（局部极大） | `score/locate/staff/heads.py::_HEAD_PEAK_WIN_DEG` | 历史标定（来源待补） |
 | 实心/空心分差 | 两类最高分差 < 2% 判不准（`filled=None`） | `score/locate/staff/heads.py::_HEAD_FILL_MARGIN` | 历史标定（来源待补） |
 | 符头去重 | (x,y) 双条件：同 x 且纵向错开 ≤0.4 格才当重复（和弦/八度同 x 保留）；旧 0.8 格 x 去重仅作兼容口径 | `score/locate/staff/heads.py::_ONSET_STACK_DX_DEG`/`_ONSET_STACK_DY_DEG`/`_NMS_DX_DEG`（R-12） | 历史标定（来源待补） |
 | 加线感知动态带二次扫描 | 每条加线的局部条带：x ±1.0 格、候选中心 y ±0.8 格；ROI 另加模板半高；与基础带结果按 (x,y) 0.05 格容差去重、取最高分；x 向 NMS 0.8 格口径不变 | `score/locate/staff/heads.py::_LEDGER_SCAN_PAD_X_DEG`/`_LEDGER_SCAN_PAD_Y_DEG`/`_DEDUP_EPS_DEG`（R-12） | 历史标定（来源待补） |
@@ -455,4 +455,3 @@
 | `_PARALLEL_MIN_PAGES`（代码内常量，判据说明待补） | 2 | `page.py::_PARALLEL_MIN_PAGES` | 历史标定（来源待补） |
 | `_PAGE_FACTS_ATTR`（Page 上挂 PageFacts 的私有属性名，T6 页级事实复用） | `"_page_facts"` | `page.py::_PAGE_FACTS_ATTR` | T6（2026-11-09） |
 | `_TAB_GAP_MAX_DEG`（代码内常量，判据说明待补） | 20.0 | `system.py::_TAB_GAP_MAX_DEG` | 历史标定（来源待补） |
-

@@ -88,13 +88,6 @@ class DeliveryConfig:
 
 
 @dataclass(frozen=True)
-class ComputeConfig:
-    """§5 compute 组：设备策略 `auto|cuda|cpu`（GPU 默认开启、无 GPU 静默回落，§1.8）。"""
-
-    device: str
-
-
-@dataclass(frozen=True)
 class Config:
     """合并后的不可变配置。按 §5 的分组用属性访问，例如 `cfg.crop.target_mp_max`。"""
 
@@ -103,7 +96,6 @@ class Config:
     budget: BudgetConfig
     skeleton: SkeletonConfig
     delivery: DeliveryConfig
-    compute: ComputeConfig
 
 
 # 值的形状标签。只描述类型，不带默认值：默认值只在 TOML 里写一份。
@@ -129,12 +121,6 @@ _SCHEMA: dict[str, str] = {
     "skeleton.default_key": _STR,
     "skeleton.title_from_filename": _BOOL,
     "delivery.review_threshold": _FLOAT,
-    "compute.device": _STR,
-}
-
-#: 枚举型参数：取值必须在闭集里（规格 §5.1）。
-_CHOICES: dict[str, frozenset[str]] = {
-    "compute.device": frozenset({"auto", "cuda", "cpu"}),
 }
 
 #: 有取值范围要求的参数：闭区间 `[下限, 上限]`，越界即启动报错。
@@ -148,7 +134,6 @@ _GROUPS: tuple[tuple[str, type], ...] = (
     ("budget", BudgetConfig),
     ("skeleton", SkeletonConfig),
     ("delivery", DeliveryConfig),
-    ("compute", ComputeConfig),
 )
 
 
@@ -238,12 +223,6 @@ def load_config(provider: str, overrides: Mapping[str, Any] | None = None) -> Co
             raise ConfigError(
                 f"{key}（来自 {origin[key]}）必须在 [{low:g}, {high:g}] 范围内，"
                 f"拿到 {value!r}（规格 §5）"
-            )
-    for key, choices in _CHOICES.items():
-        if values[key] not in choices:
-            raise ConfigError(
-                f"{key}（来自 {origin[key]}）只允许 {', '.join(sorted(choices))}，"
-                f"拿到 {values[key]!r}（规格 §5.1）"
             )
     return _build(values)
 
@@ -340,7 +319,6 @@ def _build(values: Mapping[str, Any]) -> Config:
 
 __all__ = [
     "BudgetConfig",
-    "ComputeConfig",
     "Config",
     "ConfigError",
     "CropConfig",

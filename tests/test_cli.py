@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 import threading
 import time
 from pathlib import Path
@@ -15,8 +14,6 @@ from PIL import Image
 from aiaomr.cli import main
 from aiaomr.providers.base import VisionResponse
 from tests.fixtures.pages import one_system_page
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def make_page(tmp_path: Path) -> Path:
@@ -1215,121 +1212,3 @@ def test_pool_error_propagates_before_build(tmp_path: Path, monkeypatch) -> None
     assert built == []
     events = read_events(out_dir)
     assert [event for event in events if event["event"] == "read.done"] == []
-
-
-# --- G2：GPU 探测事件与回落（spec §1.8） -------------------------------------
-
-_GPU_EVENTS = {"gpu.detected", "gpu.fallback"}
-_GPU_REASONS = {"disabled", "no_device", "no_backend", "init_failed", "oom", "bad_payload"}
-
-
-def _gpu_events(out_dir: Path) -> list[dict]:
-    return [event for event in read_events(out_dir) if event["event"] in _GPU_EVENTS]
-
-
-def _run_into(out_dir: Path, page: Path, *extra: str) -> int:
-    return main(["run", "--input", str(page), "--provider", "stub",
-                 "--out", str(out_dir), "--format", "ndjson", "--song", "测试曲", *extra])
-
-
-def test_full_run_emits_at_most_one_gpu_event(tmp_path: Path) -> None:
-    """每次 run 至多一条 GPU 事件；`gpu.detected` 只许在真实初始化后（read 阶段）出现。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page)
-
-    assert code == 0
-    gpu_events = _gpu_events(out_dir)
-    assert len(gpu_events) <= 1
-    events = read_events(out_dir)
-    if gpu_events and gpu_events[0]["event"] == "gpu.detected":
-        event = gpu_events[0]
-        assert event["level"] == "info"
-        assert {"backend", "device", "version"} <= set(event["data"])
-        assert event["data"]["device"] == "cuda"
-        started = [item for item in events if item["event"] == "stage.started"
-                   and item["data"].get("stage") == "read"]
-        if started:  # 真实 init 发生在 read 阶段，detected 不得早于 stage.started(read)
-            assert event["seq"] > started[0]["seq"]
-    else:
-        for event in gpu_events:
-            assert event["event"] == "gpu.fallback"
-            assert event["level"] == "warn"
-            assert event["data"]["reason"] in _GPU_REASONS
-            assert event["data"]["device"] == "cpu"
-    assert [item["seq"] for item in events] == list(range(1, len(events) + 1))
-    assert sum(1 for item in events if item["event"] == "run.finished") == 1
-
-
-def test_import_cli_and_until_input_keep_cupy_out_of_startup(tmp_path: Path) -> None:
-    """G3b ①：run 启动只做廉价探测；`import cli.run` 与 `--until input` 都不 import cupy。"""
-    import subprocess
-    import sys
-
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    code = (
-        "import sys\n"
-        "import aiaomr.cli.run as run_module\n"
-        "from aiaomr.cli.run import main\n"
-        "before = 'cupy' in sys.modules\n"
-        "rc = main(['run', '--input', sys.argv[1], '--provider', 'stub', '--out', sys.argv[2],"
-        " '--format', 'ndjson', '--song', '测试曲', '--until', 'input'])\n"
-        "print('startup', before, 'cupy' in sys.modules, rc)\n"
-    )
-    env = dict(os.environ)
-    env.pop("AIAOMR_GPU", None)
-    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    result = subprocess.run([sys.executable, "-c", code, str(page), str(out_dir)],
-                            cwd=str(ROOT), capture_output=True, text=True, timeout=180, env=env)
-
-    assert result.returncode == 0, result.stderr[-800:]
-    assert result.stdout.split()[-4:] == ["startup", "False", "False", "0"]
-
-
-def test_no_gpu_flag_forces_cpu_fallback(tmp_path: Path) -> None:
-    """`--no-gpu` 优先级最高：即使有 GPU/后端也用 CPU，回落原因是 disabled。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--no-gpu")
-
-    assert code == 0
-    gpu_events = _gpu_events(out_dir)
-    assert len(gpu_events) == 1
-    assert gpu_events[0]["event"] == "gpu.fallback"
-    assert gpu_events[0]["data"]["reason"] == "disabled"
-
-
-def test_env_gpu_zero_forces_cpu_fallback(tmp_path: Path, monkeypatch) -> None:
-    """环境变量逃生口 `AIAOMR_GPU=0` 在没有 CLI flag 时同样强制 CPU。"""
-    monkeypatch.setenv("AIAOMR_GPU", "0")
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--until", "input")
-
-    assert code == 0
-    gpu_events = _gpu_events(out_dir)
-    assert len(gpu_events) == 1
-    assert gpu_events[0]["data"]["reason"] == "disabled"
-
-
-def test_no_gpu_run_artifacts_identical_to_auto(tmp_path: Path) -> None:
-    """CPU 路径必须 no-op：显式 --no-gpu 与 auto 的 judgements/.gp5 逐字节相同。"""
-    page = make_page(tmp_path)
-    auto_dir = tmp_path / "auto"
-    cpu_dir = tmp_path / "cpu"
-    write_fixtures(auto_dir)
-    write_fixtures(cpu_dir)
-
-    assert _run_into(auto_dir, page) == 0
-    assert _run_into(cpu_dir, page, "--no-gpu") == 0
-
-    assert (auto_dir / "judgements.json").read_bytes() == (cpu_dir / "judgements.json").read_bytes()
-    assert (auto_dir / "测试曲.gp5").read_bytes() == (cpu_dir / "测试曲.gp5").read_bytes()

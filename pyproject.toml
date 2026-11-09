@@ -30,13 +30,6 @@ perf = [
     "numba==0.68.1",
     "scipy==1.15.3",
 ]
-# GPU 加速（spec §1.8，MIT）：只加速纯几何 CV，默认自动探测、无 GPU/缺包静默回落 CPU。
-# **不得进入 CLI 启动链**（懒加载）。默认安装与发布包**不含**任何 GPU 依赖。
-# 该 extra 只有 ~100MB wheel（cupy-cuda12x），但要求机器**自备 CUDA Toolkit 12.x**；
-# 不附带 `[ctk]` 变体（NVRTC/头文件随 CUDA 组件走，GB 级，不入发布策略）。
-gpu = [
-    "cupy-cuda12x==14.2.0",
-]
 
 [project.scripts]
 # 安装后即可直接跑 `aiaomr`（规格 §2.10：命令行工具叫 aiaomr）。

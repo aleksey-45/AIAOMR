@@ -50,7 +50,7 @@
 | 项 | 约束 |
 |---|---|
 | Python | 3.10+ |
-| GPU | **默认使用、自动回落**：有可用 GPU 与加速后端时，纯几何 CV 阶段默认走 GPU；无 GPU/驱动/后端、或显式关闭时静默回落 CPU。两条路径的产物（IR、`.gp5`、中间 JSON）必须一致，业务判据、阈值与成本口径不因设备改变（§1.8） |
+| GPU | **不使用**。禁止依赖 CUDA/onnxruntime-gpu |
 | 网络 | 必需（DeepSeek API）；离线时仅 `--provider stub` 可运行 |
 | Node.js | 仅用于 alphaTab 审计（`tools/audit.mjs`）；缺失时审计降级为 `skipped` 并在报告里标红 |
 
@@ -58,9 +58,7 @@
 
 `pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
-GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT，约 100 MB wheel）；**要求用户自备 CUDA Toolkit 12.x**，**不得附带 `[ctk]` 变体**（GB 级 CUDA 组件不入发布策略）；默认安装与发布包**不含** GPU 依赖。
-
-**禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）；**禁止**借 GPU 加速引入任何深度模型、模型推理运行时或本地 OMR 引擎——GPU 只用于纯几何 CV（§1.8）。
+**禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）。
 
 ### 1.5 目录布局（按四层依赖组织）
 
@@ -111,7 +109,6 @@ AIAOMR/
 │   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
 │   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
-│   │   │   ├── compute.py     # GPU 设备探测/静默回落（可选后端懒加载；§1.8）
 │   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers
 │   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
 │   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types）
@@ -157,7 +154,7 @@ AIAOMR/
 | `providers/base.py` + `registry.py` | L1 | Protocol、能力声明、注册表、异常类型 | 具体厂商代码、业务逻辑 |
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
 | `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema、节奏复审（实验，AD-06..AD-08） | 页/系统级结构、IR 组装、文件写出 |
-| `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`）、GPU/CPU 设备探测与回落（`compute.py`，纯基础设施） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语、任何业务判据/算子实现 |
+| `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语 |
 | `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg）、音符头几何候选（位置/尺寸/实心空心/模板分）、符干/横梁/符尾/附点/休止的几何与字形类别候选（R-15..R-19） | 认 TAB 线、任何音高/时值/谱号语义（时值只在 `score/staff/duration.py` 换算） |
 | `score/staff/` | L3 | 五线谱音高：符头中心 + 谱线 + 谱号 + 调号 → 发声音高候选；逐小节归属；节奏证据：符号类别 → 时值名、逐小节逐拍组装（本地 frozen dataclass，不写 IR、不进报警） | 任何 provider/模型调用、IR 组装、报警判定、CLI/事件 |
 | `score/locate/tab/` | L3 | TAB 带的线组检测（4/5/6 线）、小节线与反复记号（R-10）、数字块扫描（不抹弦线，只用线的位置定弦） | 认五线谱符号、任何 provider/模型调用 |
@@ -186,20 +183,6 @@ AIAOMR/
 | `temperature=0` 不保证可复现；要靠 fixture 与幂等，不靠采样参数 | 同上 | §9.4、§8.1 |
 | 抽象层的价值在统一路由与预算，代价是掩盖厂商差异、增加调试难度 | [LiteLLM in Production, PyData Berlin 2025](https://berlin.pydata.org/conferences/2025/NUNXEV.html) | §2.3.2 能力显式声明，不做假统一 |
 | 确定性预处理 + 专用组件 + **受控**使用生成式模型 + 证据保留 + 可观测 | [Beyond "Everything with a Vision LLM"](https://zenodo.org/records/22706024) | §2.1–§2.3 的分层与 §8 的 calls/crops 留证 |
-
-### 1.8 GPU 加速（默认开启、无 GPU 回落，2026-11-09 用户定）
-
-GPU 只用于**纯几何 CV**（定位、符号几何、TAB 字形扫描等）的加速，**不是**引入深度模型或本地模型推理的入口。
-
-- **默认开启**：启动时自动探测 GPU 与加速后端；可用则默认走 GPU，用户不必加开关。
-- **自动回落**：无 GPU、驱动不兼容、后端缺包或初始化失败、显存不足时**静默回落 CPU**；回落只记 warning 与事件，不改退出码、不阻断（硬停止条件仍见 §7）。
-- **显式关闭**：必须提供关闭途径（CLI 开关或配置项；实现时登记 §2.10 / §5.1），优先级高于自动探测。
-- **产物等价**：同一输入在 GPU 与 CPU 两条路径上的 IR、`.gp5`、中间 JSON 与缓存必须一致（逐字段或 sha 相等）。阈值、排序、并列裁决（argmax/tie）必须确定性；GPU 浮点误差不得改变任何业务判定。四曲 16 artifact sha 是硬门。
-- **依赖约束**：见 §1.4 的可选 `gpu` extra；缺包回落 CPU；安装方式必须写进 README。
-- **进程模型**：GPU 上下文**不得**在每个 spawn worker 各建一份；加速集中在固定数量的 GPU 进程/单上下文，由实施计划定。
-- **实现入口**：设备探测/静默回落 = `score/locate/compute.py::select_device`；GPU 后端适配器只在 `_backend_candidates()` 登记（G3 定案前为空表 → 恒走 CPU，行为与 §1.8 前逐字节一致）。
-- **可观测**：实际使用的设备与后端版本必须可查（日志 + 事件/指标；具体字段实现时登记 §8.2 / §10.4）。
-- **测试**：默认测试与 CI 必须全程 CPU 跑通（无 GPU 机器全绿）；GPU 路径用 `skipif` 门；有 GPU 时另跑等价门（四曲 16 artifact sha + 全量 pytest）。
 
 ---
 
@@ -523,7 +506,6 @@ CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m ai
 | `--strict` | 审计未通过时按 `E_AUDIT` 阻断（默认写出并记报警，退出码 0；见 §4.4） |
 | `--resume` | 从 `out/<song>/` 缓存继续；等价于直接重跑（幂等键命中即跳过） |
 | `--force <stage>` | 重跑该阶段及其下游 |
-| `--no-gpu` | 本次运行强制 CPU（优先级最高；等价 `AIAOMR_GPU=0`；无 GPU 时本就静默回落，§1.8） |
 | `-v` / `-vv` / `--quiet` | stderr 日志级别 |
 
 **禁止**：`cli/` 里出现任何业务判断（阈值、几何参数、厂商参数）；它只负责解析参数、按序调用各层、把结果转成 §10 的事件流。
@@ -887,7 +869,6 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | `skeleton.default_key` | `CMajor` | 调号读不出时的默认值（不影响音高，只影响 A2 与显示） |
 | `skeleton.title_from_filename` | true | 曲名读不出时用文件名 stem |
 | `delivery.review_threshold` | 0.50 | 交付摘要的"建议复检"阈值（0–1）；`delivery.needsReview = confidence < 该值 或未交付`，只作建议、**不阻断交付/不改退出码**（§7 交付策略） |
-| `compute.device` | `auto` | 设备策略 `auto\|cuda\|cpu`：`auto` = 有可用 GPU 后端就走、否则静默回落 CPU（§1.8）；优先级 `--no-gpu` > env `AIAOMR_GPU=0` > 本参数 |
 
 ### 5.2 固定常量（写死在代码里，不是参数）
 
@@ -965,7 +946,6 @@ score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 
 13. 禁止把整页图或"为看清一个数字"的小图发给 AI；缩略图例外未批准（§2.12）。
 14. 禁止在 `route.md` / `correction.md` 里混入读谱任务、上一次读数或任何图片。
 15. 禁止把 `normalize.deskew` / `normalize.lowres` 混入读管线闭集或交给 route AI 选择；它们只由 `PreProfile` 条件触发，干净页必须 no-op（§2.13）。
-16. 禁止因 GPU/CPU 设备不同改变任何业务判据、阈值、排序或产物；GPU 只允许加速纯几何 CV，不得接入模型调用或 prompt（§1.8）。
 
 ---
 
@@ -1117,7 +1097,6 @@ out/<song>/
 | `cny` / `cnyPer8` | 按 `caps.pricing` **谷价**归一化计算，**四位小数**；`cnyPer8 = 该次调用成本 × 8 / 该次调用的小节数`；另记 `cnyActual`（按实际时段计价，供对账参考） |
 | `systems` / `measures` / `alarms` / `alarmsResolved` | 规模与报警闭环 |
 | `degradations[]` | 每个降级点的原因（如"拆小裁片""接受终裁结果""审计跳过"） |
-| `device` / `computeBackend` / `backendVersion` / `gpuFallbackReason` | 实际设备（`cpu`/`cuda`）、后端名与版本、未用 GPU 的原因枚举（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`）；无 GPU 时 `device="cpu"`（G2 骨架已产生设备结论，G3/G4 接 metrics） |
 
 **禁止**把原始用户图片内容写进 `metrics.json`；只允许哈希与尺寸。
 
@@ -1212,8 +1191,6 @@ out/<song>/
 | event | 何时 | `data` 关键字段 |
 |---|---|---|
 | `run.started` | 启动 | `input`、`class`、`song`、`outDir`、`provider`、`configSha` |
-| `gpu.detected` | 每次 run **真实 GPU 后端初始化成功后**（至多一条；廉价探测不算） | `backend`、`device`（=`cuda`）、`version`、`name`；level=info |
-| `gpu.fallback` | 本次 run 未使用 GPU（至多一条）：启动时廉价探测即可判定的 `disabled`/`no_device`/`no_backend`，或中途初始化/首次使用失败的 `init_failed`/`oom`/`bad_payload` | `reason`（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`/`bad_payload`）、`requested`（`auto`/`cuda`）、`device`（=`cpu`）；level=warn，不改退出码/产物、不并入 `run.finished.warnings` |
 | `run.finished` | 任何结束（含阻断） | `status`（ok/failed/aborted）、`exitCode`、`gp5`、`seconds`、`cny`、`artifacts[]`、`delivery{delivered,confidence,warnings[],suspicious,reviewThreshold,needsReview}`；失败时另有 `block{stage,error,reason,location,suggestions[]}`、`spentCny`、`spentCnyPer8`、`resumable`（见 §7.1.1） |
 | `run.aborted` | 收到 SIGINT/SIGTERM | `signal`、`stage`、`partialArtifacts[]` |
 
@@ -1433,8 +1410,6 @@ aiaomr run --input … --class 3 --provider stub
 | 成本 | **每 8 小节 ≤ ¥0.0150**（硬上限，**谷价**口径）。P0 实测（thinking 关、1.6 MP 裁片）：一次调用约 ¥0.0035，折合每 8 小节约 ¥0.004；thinking 开在整系统读数上会失控（16k reasoning token 仍无输出），当前默认关 | 单次调用超限或累计超派生上限即 `E_BUDGET_EXCEEDED` |
 | 峰值内存 | ≤ 1.5 GB | 报告 WARN |
 
-GPU 加速只影响墙钟，不改变成本/调用次数口径；报告墙钟时必须注明设备（CPU/GPU）与是否发生回落（§1.8）。
-
 ---
 
 ## 13. 版本与变更
@@ -1457,8 +1432,7 @@ GPU 加速只影响墙钟，不改变成本/调用次数口径；报告墙钟时
 - 四道闸（输出校验的 G1–G4）与 schema-as-code；
 - 调用留证（`calls/` + `crops/` + `metrics.json`）；
 - prompt 归属各层、稳定前缀以命中 cache；
-- **控制台输出契约**（§10）：stdout = NDJSON 事件流、stderr = 日志、`events.ndjson` / `run.log` 落盘；**GUI 只做 spawn + 解析**，不重写逻辑；
-- **GPU 加速默认开启**（2026-11-09 用户定，§1.3/§1.8）：有可用 GPU 时加速纯几何 CV，无 GPU 静默回落 CPU；两条路径产物等价，不改变任何业务判据。
+- **控制台输出契约**（§10）：stdout = NDJSON 事件流、stderr = 日志、`events.ndjson` / `run.log` 落盘；**GUI 只做 spawn + 解析**，不重写逻辑。
 
 ### 13.2 GUI 演进（先控制台，后 GUI）
 
@@ -1486,5 +1460,4 @@ GPU 加速只影响墙钟，不改变成本/调用次数口径；报告墙钟时
 | 6 | **总小节数** | **已删除（用户 2026-10-18）** | 不读；`measureCount = len(measures)`；相关检查取消（S-06） |
 | 7 | **中途换拍号 / 换调号** | **已支持（用户 2026-10-18）** | 拍号/调号改为事件列表；A11/A12 聚类检测兜底（§2.2.3） |
 | 8 | **骨架分级** | **已改（用户 2026-10-18）** | P0 拍号+调弦/弦数、P1 调号、P2 速度、P3 曲名/作者；**任何一项读不出都不失败**，按表兜底并记 `skeletonProvenance` |
-| 9 | **GPU 加速** | **改为默认开启（用户 2026-11-09）** | 原决策「不上 GPU」（`docs/plan-v3.md` §20-C）作废：有可用 GPU 时默认加速、无 GPU 静默回落 CPU，只用于纯几何 CV（§1.3/§1.8）。实施计划：`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md` |
 

@@ -124,7 +124,7 @@ AIAOMR_STAFF_TRUTH=out/tmp/nd_truth.json .venv/Scripts/python.exe -m pytest \
 
 - **Audiveris（规则/结构法，开源最强基线之一）**：本计划照它的思路做——符干厚度按页统计、横梁 = 填充平行四边形 + 形态学候选 + 结构线、STEM_SEEDS→STEMS 的"种子再拼完整"思路。差异：我们第一版就用 heads 直接拼完整符干、没有独立种子步；横梁不做闭运算（见 §8）。
 - **oemer（分割 + 规则）**：它明确说 "beams/flags 在 rhythm extraction 里是同一个层级信号"、dots 单独先扫；本计划的 `note_duration` 把横梁层数与符尾钩数相加，并有"先抹已检出符号再找点"的做法，和它一致。
-- **SMT / SMT++ / homr（端到端 transformer）**：不采用——仓库红线禁深度模型/AGPL/新依赖，且端到端黑箱没有可信 abstain 与证据链（GPU 只用于既有纯几何 CV 加速，spec §1.8）。只作趋势核对。
+- **SMT / SMT++ / homr（端到端 transformer）**：不采用——仓库红线禁深度模型/GPU/AGPL/新依赖，且端到端黑箱没有可信 abstain 与证据链。只作趋势核对。
 - **不采用的具体做法**：oemer 的 Beat Adjustment 会给小节补休止配平（与"禁止程序补写休止"红线冲突）；本计划遇到拍和不符只记 `sumMatches=false / underfilled`，不补、不判错。
 - **定位**：本层是"独立对账证据"（几何时值 vs 模型/TAB 读数），不是主读路径；是否接线由后续计划决定。
 
