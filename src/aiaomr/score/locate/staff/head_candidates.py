@@ -118,6 +118,8 @@ def find_noteheads(
     system: System,
     deg: float,
     exclude: Sequence[tuple[float, float, float, float]] = (),
+    *,
+    base_candidates: Sequence[Candidate] | None = None,
 ) -> list[NoteHead]:
     """在五线谱带里找符头候选，按 x 升序返回（R-12）。
 
@@ -126,6 +128,9 @@ def find_noteheads(
     任一 bbox 内就丢弃——rest-first 下高置信休止区域（bar/rect_sits/rect_hangs）不再产出
     符头（默认空，保持兼容）。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）
     直接丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
+
+    `base_candidates` 给了就跳过基础带的 `scan_band`（NCC+local maxima），直接用这批候选
+    走同一套 accept/NMS/heads 闸门（G3b：GPU 只替换这一段）；`None` = 原 CPU 路径，行为不变。
 
     基础带仍是谱线上下各 2.5 格；带外音符靠加线感知动态带补。没有加线的系统只跑基础带，
     结果与旧实现逐字节一致。
@@ -162,10 +167,11 @@ def find_noteheads(
     # 基础带照旧走三步闸门（形状 → 网格 → x 方向去重）；加线条带是另一批候选，也走同一套
     # 闸门，最后与基础带结果按 (x, y) 合并。没有加线时加线批为空，结果与旧实现完全一致。
     # 和弦音同 x 不同 y：全局 NMS 也用 (x,y) 双条件（同 x 但纵向错开 >0.4 格不算重复）。
-    accepted = accept_candidates(
-        scan_band(base_band, all_templates, window, 0), bands, bottom, deg,
-        stack_aware=True,
-    )
+    if base_candidates is None:
+        scanned = scan_band(base_band, all_templates, window, 0)
+    else:
+        scanned = list(base_candidates)  # G3b：GPU 只替换基础带 NCC+local maxima
+    accepted = accept_candidates(scanned, bands, bottom, deg, stack_aware=True)
     if ledger:
         ledger_candidates: list[Candidate] = []
         for band_number in range(1, len(bands)):

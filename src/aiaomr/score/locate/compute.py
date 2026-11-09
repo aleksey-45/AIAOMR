@@ -100,12 +100,30 @@ def _cpu_info(requested: str, reason: str) -> tuple[None, DeviceInfo]:
     return None, DeviceInfo(requested=requested, device=DEVICE_CPU, reason=reason)
 
 
-def select_device(config: Any, no_gpu: bool = False) -> tuple[Any | None, DeviceInfo]:
-    """选设备：返回 `(backend, DeviceInfo)`；任何失败都只回落 CPU，绝不抛异常（§1.8）。
+def probe_device(config: Any, no_gpu: bool = False) -> DeviceInfo:
+    """启动期廉价探测：只判"是否可能用 GPU"，不 import 后端、不建 context。
 
-    `backend` 是后端工厂产出的句柄（G3 的算子调度用）；CPU 路径为 None。`config` 只用来
-    读 `compute.device`，缺字段/None 都按 `auto` 处理（调用方不必先做防御）。
+    `reason=None` 表示"有可能"（真实 init 在 read 阶段）；否则给出启动期可判定的回落原因
+    （disabled/no_device/no_backend）。任何异常按 init_failed 处理、不抛。
     """
+    requested = DEVICE_AUTO
+    try:
+        requested = _requested_device(config, no_gpu)
+        if requested == DEVICE_CPU:
+            return DeviceInfo(requested=requested, device=DEVICE_CPU, reason=REASON_DISABLED)
+        if not _cuda_device_visible():
+            return DeviceInfo(requested=requested, device=DEVICE_CPU, reason=REASON_NO_DEVICE)
+        for module_name, _factory in _backend_candidates():
+            if _module_available(module_name):
+                return DeviceInfo(requested=requested, device=DEVICE_CUDA,
+                                  backend=module_name, reason=None)
+        return DeviceInfo(requested=requested, device=DEVICE_CPU, reason=REASON_NO_BACKEND)
+    except Exception:  # noqa: BLE001 - 探测只回落，不许把主链路带崩
+        return DeviceInfo(requested=requested, device=DEVICE_CPU, reason=REASON_INIT_FAILED)
+
+
+def select_device(config: Any, no_gpu: bool = False) -> tuple[Any | None, DeviceInfo]:
+    """探测并立即初始化后端（run 启动走 `probe_device`）；失败只回落 CPU，绝不抛异常（§1.8）。"""
     requested = DEVICE_AUTO
     try:
         requested = _requested_device(config, no_gpu)
@@ -154,5 +172,6 @@ __all__ = [
     "REASON_OOM",
     "REASONS",
     "gpu_available",
+    "probe_device",
     "select_device",
 ]

@@ -77,15 +77,18 @@ def _read_symbols(
     deg: float,
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
+    base_candidates: Sequence[object] | None = None,
 ) -> Symbols:
     """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。
 
     `onsets`/`supplementary` 与 `read_system` 同口径（R-20，可选）：非空时先用
     `recover_missing_heads` 补回 TAB anchor 缺口，再走同一套符号链；默认不进入该路径。
+    `base_candidates` 非空时跳过基础带 NCC 扫描（G3b：GPU 只替换这一段），其余闸门原样。
     """
     rests = find_rests(arr, system, deg)
     exclude = exclusion_boxes(rests)
-    heads = find_noteheads(arr, system, deg, exclude=exclude)
+    heads = find_noteheads(arr, system, deg, exclude=exclude,
+                           base_candidates=base_candidates)
     if onsets:
         heads = recover_missing_heads(
             arr, system, deg, onsets, heads, exclude=exclude,
@@ -300,12 +303,10 @@ def read_system_rhythm(
     deg: float | None = None,
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
+    base_candidates: Sequence[object] | None = None,
 ) -> list[MeasureRhythm]:
-    """把五线谱读成逐小节逐拍节奏（SP-09..SP-11）；判不准就 abstain，不补、不猜。
-
-    音符走 `note_duration`、休止走 `RestMark.kind`；`status` 只记符号判没判出，小节拍和
-    另用 `sumMatches`/`sumReason` 记录（SP-11）。
-    """
+    """逐小节逐拍节奏（SP-09..SP-11）：判不准就 abstain，不补、不猜；`base_candidates` 见
+    `_read_symbols`（G3b：GPU 只替换基础带 NCC 扫描）。"""
     if deg is None:
         inferred = _infer_deg(system)
         if inferred is None:
@@ -316,7 +317,7 @@ def read_system_rhythm(
                 for box in system.measures
             ]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg, onsets, supplementary)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary, base_candidates)
     rests = symbols.rests
     all_dots = find_dots(
         arr, system, deg, symbols.heads, rests=rests,

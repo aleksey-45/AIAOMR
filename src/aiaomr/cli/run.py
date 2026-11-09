@@ -17,7 +17,7 @@ from pathlib import Path
 from ..kernel.config import ConfigError
 from ..kernel.errors import ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER
-from ..score.locate.compute import DEVICE_CUDA, select_device
+from ..score.locate.compute import probe_device
 from .budget import CostGuard, cost_ledger
 from .context import RunContext
 from .control import Blocked, load_config_for
@@ -106,19 +106,18 @@ def _summary_data(ctx: RunContext, ledger: dict) -> dict:
 
 
 def _report_compute(ctx: RunContext, no_gpu: bool) -> None:
-    """探测 GPU 后端并记事件（G2）：命中 info、回落 warn；两者都不影响退出码与产物。
+    """启动期廉价探测（G3b ①）：只判"是否可能用 GPU"，**不 import/初始化后端**。
 
-    结论挂到 `ctx.compute`（`DeviceInfo`）与 `ctx.compute_backend`（GPU 句柄，CPU 为 None），
-    供后续 G3 的算子调度读取；探测本身由 `score/locate/compute.py` 保证不抛异常。"""
-    backend, info = select_device(ctx.cfg, no_gpu=no_gpu)
+    启动时不发 `gpu.detected`（它只在 read 阶段真实 init 成功后发，spec §10.4）；启动期能
+    判定的回落（disabled/no_device/no_backend）发一条 `gpu.fallback`。任何情况都不改退出码。
+    """
+    info = probe_device(ctx.cfg, no_gpu=no_gpu)
     ctx.compute = info
-    ctx.compute_backend = backend
-    if info.device == DEVICE_CUDA:
-        ctx.reporter.emit("run", "gpu.detected", backend=info.backend,
-                          device=info.device, version=info.version, name=info.name)
-    else:
-        ctx.reporter.emit("run", "gpu.fallback", level="warn", reason=info.reason,
-                          requested=info.requested, device=info.device)
+    ctx.compute_backend = None
+    if info.reason is None:
+        return
+    ctx.reporter.emit("run", "gpu.fallback", level="warn", reason=info.reason,
+                      requested=info.requested, device=info.device)
 
 
 def run_command(args) -> int:
