@@ -14,8 +14,9 @@ from __future__ import annotations
 import atexit
 import multiprocessing
 import os
+import time
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 _pool: ProcessPoolExecutor | None = None
 _workers: int = 0
@@ -101,41 +102,59 @@ class GeometryJob:
     pool: ProcessPoolExecutor | None = None
     results: object = None
     owns_pool: bool = True  # 自建池 collect 后关闭；预热共享池交给本模块生命周期管
+    futures: list = field(default_factory=list)
+    submit_first: float | None = None
+    submit_last: float | None = None
+    first_done: float | None = None
+    all_done: float | None = None
+    collect_start: float | None = None
+    collect_end: float | None = None
+
+    def timings_ms(self, origin: float) -> dict[str, int]:
+        """C5 时间线（相对 read 起点，毫秒）：submit 首/末、池首/末完成、collect 首/末。"""
+        marks = {"submitFirst": self.submit_first, "submitLast": self.submit_last,
+                 "poolFirstDone": self.first_done, "poolAllDone": self.all_done,
+                 "collectStart": self.collect_start, "collectEnd": self.collect_end}
+        return {name: int(round((value - origin) * 1000))
+                for name, value in marks.items() if value is not None}
 
 
 def submit_geometry(
     measures,
-    bands: list,
+    bands_factory,
+    expected_bands: int,
     time_signatures,
-    payloads_of,
+    payload_of,
     read_task,
     *,
     executor_factory=ProcessPoolExecutor,
     initializer=None,
     serial_tasks: int = 2,
 ) -> GeometryJob:
-    """通用提交逻辑：bands 由调用方准备，`payloads_of(bands, signatures)` 产 payload。"""
+    """提交几何任务。共享预热池走**流式提交**（band 算完一个 submit 一个，C4）；
+    自建池保持 map（测试/受限环境可替换 `executor_factory`）；bands 数量少时串行。"""
     wanted = set(measures)
-    job = GeometryJob(wanted, list(bands), time_signatures, read_task=read_task)
-    if not job.bands or len(job.bands) <= serial_tasks:
+    job = GeometryJob(wanted, [], time_signatures, read_task=read_task)
+    if expected_bands <= 0:
+        return job
+    if expected_bands <= serial_tasks:
+        job.bands = list(bands_factory())
         job.serial = True
         return job
     signatures = [signature.model_dump() for signature in time_signatures]
-    payloads = payloads_of(job.bands, signatures)
     executor = claim_pool()
-    owned = executor is None
+    if executor is not None:
+        return _submit_streamed(job, executor, bands_factory, payload_of, read_task, signatures)
+    job.bands = list(bands_factory())
     pool = None
     try:
-        if executor is None:
-            pool = executor_factory(
-                max_workers=worker_count(len(payloads)),
-                mp_context=multiprocessing.get_context("spawn"),
-                initializer=initializer,
-            )
-            executor = pool
-        job.pool = executor
-        job.owns_pool = owned
-        job.results = executor.map(read_task, payloads)
+        pool = executor_factory(
+            max_workers=worker_count(len(job.bands)),
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=initializer,
+        )
+        job.pool = pool
+        job.results = pool.map(read_task, [payload_of(band, signatures) for band in job.bands])
     except (OSError, PermissionError):
         # 受限环境起不了进程池/通道：降级串行；worker 业务异常仍在 collect 时抛。
         if pool is not None:
@@ -146,15 +165,48 @@ def submit_geometry(
     return job
 
 
+def _submit_streamed(job, executor, bands_factory, payload_of, read_task, signatures) -> GeometryJob:
+    """预热池流式提交：产出一个 band 立刻 submit，父进程的后续准备与首波并行。"""
+    job.pool = executor
+    job.owns_pool = False
+    for band in bands_factory():
+        at = time.perf_counter()
+        try:
+            future = executor.submit(read_task, payload_of(band, signatures))
+        except (OSError, PermissionError):
+            job.pool = None
+            job.serial = True
+            job.bands = list(bands_factory())  # 罕见回退：重新产 band 走串行
+            return job
+        future.add_done_callback(_done_recorder(job))
+        job.futures.append(future)
+        if job.submit_first is None:
+            job.submit_first = at
+        job.submit_last = at
+    return job
+
+
+def _done_recorder(job: GeometryJob):
+    def record(_future):
+        at = time.perf_counter()
+        if job.first_done is None:
+            job.first_done = at
+        job.all_done = at
+    return record
+
+
 def collect_geometry(job: GeometryJob, serial_read) -> dict:
     """等结果并汇总（只保留 wanted 小节）；共享预热池不在 collect 里关闭。"""
-    if not job.bands:
+    if not job.bands and not job.futures:
         return {}
     if job.serial:
         jobs = [serial_read(band, system) for band, system in job.bands]
     else:
         try:
-            jobs = list(job.results)
+            if job.futures:
+                jobs = [future.result() for future in job.futures]
+            else:
+                jobs = list(job.results)
         except (OSError, PermissionError):
             jobs = None
         finally:

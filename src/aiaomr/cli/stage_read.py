@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
 from ..measure.crop_plan import plan, plan_in_memory
@@ -47,11 +49,7 @@ def _tab_cache_hit(ctx: RunContext) -> bool:
 
 
 def _plan_tasks(ctx: RunContext, render: bool = True) -> tuple[list, dict, dict]:
-    """按页规划裁片任务；class-3 走内存裁片，其余走旧写盘路径。
-
-    返回 `(tasks, {callId: 灰度数组}, {callId: 本次新渲染的 RGB 图})`。
-    `render=False`：TAB 证据全部命中缓存时只产任务元数据（不渲染、不产数组）。
-    """
+    """按页规划裁片任务（class-3 内存、其余写盘）；返回 `(tasks, 灰度数组, 新渲染 RGB)`。"""
     tasks: list = []
     images: dict = {}
     rendered: dict = {}
@@ -156,11 +154,7 @@ def choose_read_mode(
 
 
 def _submit_geometry(ctx: RunContext) -> tuple[dict, object]:
-    """读几何缓存并在 plan 之前提交几何 CV 池：父进程之后的 plan/TAB 准备与池重叠（T9）。
-
-    返回 `(缓存读数, 池句柄)`。提交口径是"所有系统小节 - 多小节休止"（任务覆盖集的超集），
-    收集时再按任务实际覆盖的小节过滤，因此缓存内容与旧串行路径同口径。
-    """
+    """读几何缓存并在 plan 前提交几何池；提交口径是任务覆盖集的超集，collect 时按任务过滤。"""
     path = ctx.out_dir / GEOMETRY_CACHE
     cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     skip = {section.measure for section in ctx.skeleton.multiRest}
@@ -179,7 +173,9 @@ def _submit_geometry(ctx: RunContext) -> tuple[dict, object]:
 def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
     """收几何池结果并落盘：只保留任务覆盖的小节，缓存内容与旧路径一致。"""
     measures = sorted({int(box.index) for task in tasks for box in task.measures})
+    job.collect_start = time.perf_counter()
     results = collect_geometry(job)
+    job.collect_end = time.perf_counter()
     computed = dict(cached)
     computed.update(
         {measure: results[measure] for measure in measures if measure in results})
@@ -203,10 +199,7 @@ def _tab_first_pass(ctx: RunContext, tasks: list, prepared: dict) -> tuple[str, 
 
 def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple,
                   prepared: dict) -> tuple:
-    """第二遍自举读（依赖第一遍几何读数做 seeds）并落盘；缓存命中时整条链直接返回。
-
-    两遍共用 `prepared`（同一批裁片只扫描一次）；缓存命中时两遍结果与滑弦都是之前算好的。
-    """
+    """第二遍自举读（依赖几何读数做 seeds）并落盘；两遍共用 `prepared`，缓存命中直接返回。"""
     kind, payload = first
     if kind == "cached":
         return payload
@@ -308,11 +301,16 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
 
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
+    read_t0 = time.perf_counter()
+    timings: dict[str, int] = {}
     memory = ctx.args.input_class == _MEMORY_CROP_CLASS
     cache_hit = memory and _tab_cache_hit(ctx)
     cached, job = _submit_geometry(ctx)
     try:
+        plan_at = time.perf_counter()
         tasks, images, rendered = _plan_tasks(ctx, render=not cache_hit)
+        timings["planStart"] = int((plan_at - read_t0) * 1000)
+        timings["planEnd"] = int((time.perf_counter() - read_t0) * 1000)
         if not tasks:
             raise Blocked(
                 block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM,
@@ -325,11 +323,15 @@ def stage_read(ctx: RunContext) -> None:
         prepared: dict = {}  # TAB 两遍链共用的裁片预处理（run 内存，不落盘）
         first_pass = _tab_first_pass(ctx, tasks, prepared)
         rhythms = _collect_geometry(ctx, cached, tasks, job)
+        timings.update(job.timings_ms(read_t0))
         job = None
     finally:
         if job is not None:
             abort_geometry(job)
+    pass2_at = time.perf_counter()
     tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass, prepared)
+    timings["pass2Start"] = int((pass2_at - read_t0) * 1000)
+    timings["pass2End"] = int((time.perf_counter() - read_t0) * 1000)
     if ctx.args.input_class == 5:
         blocks = (tab2.blocks_by_measure if tab2 is not None
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
@@ -372,15 +374,15 @@ def stage_read(ctx: RunContext) -> None:
                 _fill_hints(ctx.skeleton, tasks)
                 ctx.tasks = tasks
             materialize_crops(tasks, rendered)
-        rendered = None
     if mode == READ_MODE_MODEL:
         calls, cached = _read_all_with_model(ctx, tasks, provider)
     else:
         calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider)
+    timings["readWall"] = int((time.perf_counter() - read_t0) * 1000)
     ctx.reporter.emit(
         "read", "read.done", calls=calls, cached=cached, mode=mode,
         systems=len(ctx.pageset.pages), geometryMeasures=len(geometry.reads),
-        suspicious=geometry.suspicious_count,
+        suspicious=geometry.suspicious_count, timings=timings,
     )
     ctx.stage_end("read", start, calls=calls, cached=cached, mode=mode,
                   suspicious=geometry.suspicious_count)

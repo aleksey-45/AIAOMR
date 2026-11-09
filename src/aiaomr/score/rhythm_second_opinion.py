@@ -73,33 +73,37 @@ def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
     return list(read_system_rhythm(band, system, time_signatures))
 
 
-def _collect_bands(
-    pageset, images: list, wanted: set[int]
-) -> list[tuple[np.ndarray, System]]:
-    """目标小节 → 每页一次灰度 + 逐系统谱带（父进程准备，与池计算无关）。"""
-    bands: list[tuple[np.ndarray, System]] = []
+def _bands_iter(pageset, images: list, wanted: set[int]):
+    """惰性产目标小节的谱带：每页只转一次灰度，供流式提交（C4：算完一个 band 就提交）。"""
     for page, image in zip(pageset.pages, images):
         systems = [system for system in page.systems
                    if any(box.index in wanted for box in system.measures)]
         if systems:
             gray = _gray(image)
-            bands.extend(_system_band(gray, system, page.deg) for system in systems)
-    return bands
+            for system in systems:
+                yield _system_band(gray, system, page.deg)
 
 
-def _payloads_of(bands, signatures) -> list[tuple[bytes, str, list[dict]]]:
-    """谱带 + 系统 + 拍号 → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
-    return [(cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
-            for band, system in bands]
+def _expected_bands(pageset, wanted: set[int]) -> int:
+    """与 `_bands_iter` 同口径的系统带数量（提交前决定串行/池/worker 数，不做像素工作）。"""
+    return sum(1 for page in pageset.pages for system in page.systems
+               if any(box.index in wanted for box in system.measures))
+
+
+def _payload_of(band: tuple[np.ndarray, System], signatures) -> tuple[bytes, str, list[dict]]:
+    """一个谱带 + 系统 + 拍号 → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
+    data, system = band
+    return cv2.imencode(".png", data)[1].tobytes(), system.model_dump_json(), signatures
 
 
 def submit_geometry(pageset, images: list, time_signatures, measures) -> geometry_jobs.GeometryJob:
-    """提交几何读数（不等结果）；优先复用 locate 阶段预热好的池（T22b）。"""
+    """提交几何读数（不等结果）；优先复用 locate 阶段预热好的池并流式提交（T22b/T22c）。"""
     wanted = set(measures)
-    bands = ([] if not wanted or pageset is None or not images
-             else _collect_bands(pageset, images, wanted))
+    expected = (0 if not wanted or pageset is None or not images
+                else _expected_bands(pageset, wanted))
+    factory = (lambda: _bands_iter(pageset, images, wanted)) if expected else (lambda: iter(()))
     return geometry_jobs.submit_geometry(
-        measures, bands, time_signatures, _payloads_of, _read_task,
+        measures, factory, expected, time_signatures, _payload_of, _read_task,
         executor_factory=ProcessPoolExecutor, initializer=_init_worker,
         serial_tasks=_SECOND_OPINION_SERIAL_TASKS)
 

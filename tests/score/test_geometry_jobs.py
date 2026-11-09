@@ -26,13 +26,26 @@ def _fake_executor(instances: list, fail: bool = False):
             self.max_workers = max_workers
             self.initializer = initializer
             self.submits = []
+            self.submit_calls = []
             self.map_calls = []
             self.shutdown_calls = 0
             instances.append(self)
 
         def submit(self, fn, *args, **kwargs):
             self.submits.append(fn)
-            return SimpleNamespace(result=lambda timeout=None: None)
+
+            class FakeFuture:
+                def __init__(self, value):
+                    self._value = value
+
+                def result(self, timeout=None):
+                    return self._value
+
+                def add_done_callback(self, callback):
+                    callback(self)
+
+            self.submit_calls.append(fn)
+            return FakeFuture(fn(*args, **kwargs))
 
         def map(self, fn, items, chunksize=1):
             self.map_calls.append(list(items))
@@ -89,8 +102,8 @@ def _three_system_pageset():
     return pageset, images, [1, 2, 3, 4, 5, 6]
 
 
-def test_read_reuses_prewarmed_pool_without_shutdown(monkeypatch) -> None:
-    """read 的 submit_geometry 复用预热池；collect 不关共享池（由 geometry_jobs 生命周期管）。"""
+def test_read_reuses_prewarmed_pool_streaming(monkeypatch) -> None:
+    """read 复用预热池并按 C4 流式提交（submit 而非 map）；collect 不关共享池。"""
     from aiaomr.score import rhythm_second_opinion as rso
 
     instances: list = []
@@ -104,10 +117,48 @@ def test_read_reuses_prewarmed_pool_without_shutdown(monkeypatch) -> None:
     job = rso.submit_geometry(pageset, images, [], set(wanted))
     assert job.serial is False
     assert job.owns_pool is False
-    assert instances[0].map_calls, "应把任务提交到预热池"
+    assert len(job.futures) == 3  # 3 个系统带 → 3 次流式提交
+    assert instances[0].map_calls == []  # 共享池不走 map（流式 submit）
+    assert job.submit_first is not None and job.submit_last is not None
+    assert job.first_done is not None and job.all_done is not None
+    timings = job.timings_ms(job.submit_first or 0.0)
+    assert {"submitFirst", "submitLast", "poolFirstDone", "poolAllDone"} <= set(timings)
     found = rso.collect_geometry(job)
     assert found == {}
     assert instances[0].shutdown_calls == 0  # 共享池不在 collect 里关闭
+
+
+def test_streaming_submit_interleaves_band_production(monkeypatch) -> None:
+    """流式提交：首个 band submit 发生在全部 band 产出之前（C4 不"先全算后提交"）。"""
+    order: list[tuple[str, int]] = []
+
+    class FakeFuture:
+        def result(self, timeout=None):
+            return []
+
+        def add_done_callback(self, callback):
+            callback(self)
+
+    class Pool:
+        def submit(self, fn, payload):
+            order.append(("submit", payload))
+            fn(payload)
+            return FakeFuture()
+
+    monkeypatch.setattr(geometry_jobs, "claim_pool", lambda: Pool())
+
+    def bands():
+        for index in range(3):
+            order.append(("band", index))
+            yield index
+
+    job = geometry_jobs.submit_geometry(
+        {1}, bands, 3, [], lambda band, signatures: band, lambda payload: [])
+    assert job.serial is False
+    assert [item for item in order if item[0] == "submit"] == [
+        ("submit", 0), ("submit", 1), ("submit", 2)]
+    assert order.index(("submit", 0)) < order.index(("band", 2))  # 首提交早于末 band
+    assert job.submit_first is not None and job.all_done is not None
 
 
 def test_owned_pool_still_shutdown(monkeypatch) -> None:
