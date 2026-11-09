@@ -1,6 +1,6 @@
 # aiaomr
 
-把电脑导出的贝斯谱图片认成 Guitar Pro 5（`.gp5`）文件。命令行工具，Python 3.10+，不用 GPU；识别要联网调用视觉模型，按量付费。
+把电脑导出的贝斯谱图片认成 Guitar Pro 5（`.gp5`）文件。命令行工具，Python 3.10+；GPU 加速默认开启、没有可用 GPU 时自动回落 CPU（识别结果不依赖 GPU）；识别要联网调用视觉模型，按量付费。
 
 > **当前状态（2026-10-27，代码基线 `a466460`）：几何主判据已接线，NIGHT DANCER 已跑通到写出 `.gp5`（往返核对 OK）。**
 > 2026-10-26 起 `read` 阶段改成**几何读谱为主链**（RD-14/AD-10）：逐拍节奏（R-15..R-19、R-21 连音线）+ TAB 机器读数（R-14 字形模板）产出逐小节读数，模型只复核可疑小节。2026-10-18 的 P1 结论"0/4 通过、全部停在写出闸门"是旧模型逐小节读路线下的历史结果，不再代表当前能力（历史见 [`docs/p1-report.md`](docs/p1-report.md)）。
@@ -49,7 +49,7 @@
 
 ## 快速开始
 
-需要 Python 3.10+；不需要 GPU。跑真实识别要联网，并准备 `DEEPSEEK_API_KEY`（只在环境变量里，不写进文件）。
+需要 Python 3.10+；不需要 GPU：有可用 GPU 时自动启用加速，没有时静默回落 CPU。GPU 加速**实施中**：当前版本仍全程 CPU（策略与验收门见 spec §1.8 与 [`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md`](docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md)）。跑真实识别要联网，并准备 `DEEPSEEK_API_KEY`（只在环境变量里，不写进文件）。
 
 Windows（Git bash）下先让 Python 用 UTF-8 输出，否则中文帮助会乱码：
 
@@ -73,7 +73,7 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 
 ```bash
 .venv/Scripts/python.exe -m pytest -q
-# 全量 1488 个用例（2026-11-09）；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
+# 全量 1492 个用例（2026-11-09）；跳过的是需要 Node + alphaTab 的审计与需要真值现导的交叉复核
 ```
 
 日常开发循环只跑快测（不需要真图语料，~25s）：`.venv/Scripts/python.exe -m pytest -q -m "not slow"`。
@@ -271,7 +271,7 @@ src/aiaomr/
 - 视频截图、滚动谱拼接
 - 简谱、手写谱、无 TAB 的纯五线谱
 - 音频扒谱、多轨/多乐器、和弦图
-- GPU 推理，以及 `homr`、`oemer`、`Audiveris`、`litellm` 这类现成 OMR 或统一网关
+- 深度神经网络 OMR 推理，以及 `homr`、`oemer`、`Audiveris`、`litellm` 这类现成 OMR 或统一网关（GPU 只用于纯几何 CV 加速，不用于模型推理，见 spec §1.8）
 - 图形界面（当前）；以后 GUI 只读事件流
 
 几条会影响使用者的红线：
@@ -304,3 +304,4 @@ src/aiaomr/
 本仓库目前**没有**开源许可证文件。按默认版权法，作者保留所有权利：他人不得复制、分发或创作衍生作品；若要引用或合作，请先联系作者。
 
 如果将来决定开源，会在这里换成 SPDX 标识符并补上 `LICENSE` 文件。
+

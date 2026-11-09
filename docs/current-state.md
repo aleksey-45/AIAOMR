@@ -143,8 +143,10 @@
 ## 1. 一句话与边界
 
 把电脑导出的贝斯谱图片（五线谱 + 4/5 弦 TAB）认成 Guitar Pro 5 文件（`.gp5`）。
-当前只做第 3 类输入（清晰导出图/截图），不做手机照片、视频、长条谱；不引入 GPU、不引入
+当前只做第 3 类输入（清晰导出图/截图），不做手机照片、视频、长条谱；不引入
 homr/oemer/Audiveris、不引入 litellm 之类中间层；模型只用 DeepSeek V4.1-Flash。
+GPU 只用于纯几何 CV 加速：默认开启、无 GPU 静默回落 CPU（spec §1.3/§1.8，2026-11-09 用户定）；
+**当前尚未接线**，现网行为仍全程 CPU，实施计划见 `docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md`。
 
 核心分工（多轮讨论后定的）：
 
@@ -406,7 +408,7 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
   | `--resume` warm | 6.3s（P0c 后 2.0s） | **1.49s** |
   | class-5 帧对齐（4 帧 input 阶段） | 2.31s | **1.44s**（缓存复用） |
   | geometry 模式裁片 PNG | 0 张 | 0 张 |
-  | 全量 pytest | 155s / 978 用例 | **345.8s / 1488 用例**（1488 passed / 5 skipped / 1 xfailed） |
+  | 全量 pytest | 155s / 978 用例 | **345.8s / 1492 用例**（1492 passed / 5 skipped / 1 xfailed） |
 
   行为等价门（本轮）：ND golden 的 pageset/judgements/skeleton/printed-chain/rhythm-geometry/tab-geometry/
   `.gp5` 全等、alarms 32；冷跑与重跑产物 sha 全等。已知未做：matchTemplate 模板裁剪/两级扫描重设计、
@@ -449,3 +451,4 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 - fixtures 混了两种分辨率（打上花火截图 deg≈17、NIGHT DANCER 大图 deg≈35.5），跨分辨率行为只做过定性检查。
 - 旧项目的对比结论（旧 AIAOMR 几何节奏、AllegScore 用 homr）来自读代码与旧文档，没有端到端复跑。
 - 计划文件里的历史勾选与本文档的数字若冲突，以本文档和 `git log` 为准。
+

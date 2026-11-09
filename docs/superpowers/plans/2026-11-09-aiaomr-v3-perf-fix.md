@@ -588,10 +588,18 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 | 普通重跑（无 `--resume`） | 重算 ~25 s | **1.5 s** |
 | `--resume` warm | 6.3 s | **1.49 s** |
 | class-5 帧对齐 input | 2.31 s | 1.44 s |
-| 全量 pytest | 978 用例 / 155 s | **1488 用例 / 345.8 s（0 failed）** |
+| 全量 pytest | 978 用例 / 155 s | **1492 用例 / 345.8 s（0 failed）** |
 | code_health | 0 | 0 |
 
 已提交：`8a188a3…82f7194` 共 20+ 条（每条任务一条）；README / current-state §11 性能数字已同步。
 
 **仍未做**：空载冷跑终测（负载一直 40–65%）、matchTemplate 模板裁剪/两级扫描重设计（`perf-cv` P0-3，
 需四曲语料门）、降分辨率检测（最大杠杆，高风险）、T14 线程池 R&D、四曲 16 artifact 全门（只跑了 ND golden）。
+
+### 政策变更（2026-11-09 晚，用户定）
+
+GPU 由「禁用」改为**默认开启**（有可用 GPU 时加速纯几何 CV，无 GPU 静默回落 CPU，产物必须等价）：
+spec §1.3/§1.4/§1.8、`AGENTS.md` 红线、`docs/plan-v3.md` §20-C 已同步更新；本计划 §Phase D 开头
+「约束保留：GPU 禁用」自本日起作废（其余约束——AGPL/litellm/懒加载/缺包回落——不变）。
+实施调查与任务见 [`2026-11-09-aiaomr-v3-gpu-accel.md`](2026-11-09-aiaomr-v3-gpu-accel.md)。
+
