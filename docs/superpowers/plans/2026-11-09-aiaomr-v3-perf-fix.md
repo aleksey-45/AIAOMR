@@ -344,3 +344,70 @@ A 批三个任务同时改不同文件，但**共享的 ND/六兆年 sha 门只�
   裁片 PNG；events seq 连续、`run.finished` 恰好一次；code_health 0、layers/spec_refs 15 passed。
 - 提交：`67123da perf(read): 几何 CV 池与父进程准备重叠`；并用独立 worktree 对提交快照复验
   `tests/test_cli.py + test_rhythm_second_opinion.py + layers + spec_refs` → 69 passed。
+---
+
+## Phase B 结果（2026-11-09 下午）
+
+### T7 + T8（完成，提交 5eecf24）
+
+- 实现：`page-profile.json` / `printed-chain.json`（含 entries）按 `inputSha256+layoutKey+version` 落盘；
+  `--resume` 双命中不重算、页图懒解码；`preprocess` 解码结果挂 `ctx.preloaded_images` 供 locate 复用；
+  干净页 preprocess 耗时只进 `metrics.stagesMs.preprocess`，不发事件（PP-05，实测事件流 0 条）。
+- **warm：6.30 → 2.44 / 2.67 s**（两次），stages locate 16ms / read 516–593ms / write 32ms / audit 78ms；
+  两次 warm 产物 sha 相同；冷跑 `compare.py` 对 golden **PASS**（judgements/rhythm/tab/pageset/skeleton/
+  printed-chain 语义全等、gp5 逐字节、alarms 32；printed-chain 新增缓存信封已加入比较器忽略集）。
+- 残差：read 里 ~0.47 s 是 F17（`crop_plan._strip_of` 在 render=False 时仍把 4 页解码拉回）→ 修掉后
+  warm ≈1.9–2.0 s；另 ~1.8 s 是 import/启动（P1-8 未做）。
+- 提交快照用独立 worktree 复验：`test_cli + test_locate_resume + test_preprocess + test_crop_plan +
+  layers + spec_refs + code_budget` → 91 passed / 2 skipped。
+
+### T6/T9 已在前面提交（3bf7d1b / 67123da）
+
+- T6：PageFacts 复用，PageProfile.measure 1.64→0.72 s，**净 −0.5 s**（facts 增量 0.41 s wall）。
+- T9：池/父重叠 + worker 14，read min **27.66→23.75 s（−3.9 s，同负载对 −5.6 s）**。
+
+### 冷跑计时状态
+
+Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用；T9 A/B（负载 27–28%）是可信口径
+（read 23.75 s）。**待空载复测冷跑总账**（预期 37.2 → ~25–27 s）；本项不阻塞后续任务。
+
+---
+
+## Phase D：依赖放开后的优化（2026-11-09 用户授权）
+
+用户授权放开依赖白名单。三条登记位已同步：`pyproject.toml`、`AGENTS.md` 红线、`docs/spec-v3.md` §1.4
+（提交 e20a961）。约束保留：GPU 禁用、AGPL 禁用、litellm 类网关禁用；重依赖**必须懒加载**、缺包回落。
+
+可行性实测（`out/tmp/perf-fix/numba_probe.py`、scipy FFT 探针）：
+
+| 依赖 | 许可证 | 实测 | 结论 |
+|---|---|---|---|
+| **imagecodecs** | BSD-3 | 34.8MP PNG 解码 **246→119 ms（2×）**；import 306 ms（必须懒加载） | **T12 直接做**：冷跑省 0.3–0.6 s |
+| **numba** | BSD-2 | `runs` 逐行 15.2→1.8 ms（8.4×）、纵向行程 49.5→6.3 ms（7.9×）；首次编译 1.45 s、缓存后首次调用约 2.0 s（含 import 1.2 s/进程） | **T13 先做原型**：只在 worker 内懒加载 + `cache=True`，必须 e2e A/B 证明净收益；成功后可考虑 T14 |
+| **scipy** | BSD-3 | `ndimage.label` 10.9→7.4 ms；`distance_transform_edt` 110 ms；`scipy.fft` 单模板 ~81 ms vs cv2 27 ms；import 0.46–1.3 s | **T15 只做 R&D**：Chamfer/距离表替代 matchTemplate 的可行性；短期不进产品 |
+| psutil | BSD-3 | import 88 ms | **不引入**：内存 WARN 用 stdlib（ctypes/resource）实现更划算 |
+
+### T12（page-owner）imagecodecs 懒加载解码
+
+- Files：`src/aiaomr/score/locate/page.py`、`src/aiaomr/cli/preprocess.py`、测试。
+- 做法：`load_page`/`load_page_image` 优先 `imagecodecs.png_decode`（懒 import，失败回落 PIL）；
+  输出必须与 PIL 路径**逐像素相等**（RGBA→RGB→L 全链路），否则停手。
+- 门：四曲 16 artifact sha；ND/六兆年三/四 sha；冷跑同负载 A/B；warm 不触发 import。
+
+### T13（skeleton-owner）numba JIT 原型（R&D，可放弃）
+
+- 不改产品代码：写 `out/tmp/numba-proto/` 探针，把 2–3 个热点 Python 循环（逐行 runs、纵向行程、
+  glyph 扫描）换成 `@njit(cache=True)`，monkeypatch 后跑 ND `--until read` 同负载 A/B。
+- 判据：端到端 wall 净收益 ≥0.8 s 且逐字段输出相等才进入产品化；否则记录负结论。
+- 产品化前置：惰性导入、缺包回落、每 worker 编译/缓存成本测量、代码预算。
+
+### T14（R&D，gated on T13）线程池替代进程池
+
+- numba `njit` 释放 GIL、cv2/numpy 大操作也释放 GIL；若 T13 证明 Python 级循环不再是瓶颈，
+  可以评估线程池：省掉 spawn 启动（1.5–2.2 s）与 PNG payload（编解码 ~0.4 s），页面数组可共享。
+- 高风险：需要全量等价门；仅作探索，不承诺。
+
+### T15（R&D）scipy 距离表 / Chamfer 匹配
+
+- 用 `scipy.ndimage.distance_transform_edt` 做 weighted Chamfer 模板打分（Audiveris HEADS 思路，
+  AGPL 代码不可用、只借思路），对比 `matchTemplate` 的 630 次/系统开销；必须过四曲 + 画廊门。
