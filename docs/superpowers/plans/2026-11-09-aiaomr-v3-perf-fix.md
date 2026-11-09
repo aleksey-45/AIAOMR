@@ -454,3 +454,34 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
   先做页级、整曲不承诺。
 
 **不建议**：自举字形库跨曲共享、`rhythm-geometry` 跨曲复用、给 prompt 前缀加字段（缓存已 84% 命中）。
+---
+
+## Phase D/E 执行状态（2026-11-09 傍晚）
+
+### T12（完成，提交 4e7234d）
+
+- `load_page`/`load_page_image` 优先 `imagecodecs.png_decode`（函数内 lazy import，缺包/失败回落 PIL）；
+  真图 RGB 与 L 全链路逐像素相等；启动链不 import imagecodecs（测试守住）。
+- 提交快照独立 worktree 复验：`test_page + test_preprocess + test_cli + layers + code_budget`
+  → 104 passed / 2 skipped。冷跑 A/B 待空载补测（预期 −0.3~0.6 s）。
+
+### T13（完成，**负结论**，不改产品代码）
+
+`out/tmp/numba-proto/` 证据（14 worker、ND `--until read` A/B）：
+
+| 项 | 数据 |
+|---|---|
+| worker 启动 | base 2.80 s → import numba **5.87 s（+3.07）** → 预 JIT **9.61 s（+6.81）** |
+| worker 内存 | 每个 +77 MB（14 个 ≈ +1.17 GB） |
+| read A/B | head min **22.0 s**；staff_cold 36.0 / staff_warm 34.7 / focal 30.5 / tab_warm 23.9 s（+1.8）——全部更差或持平 |
+| 等价性 | staff/tab arm 全等，focal arm rhythm/tab sha 不等价 |
+
+**结论：numba 在「Windows spawn + 14 进程池」架构下不产品化**（import/JIT/内存成本 > 循环加速收益）。
+条件性备注：若将来改成线程池（numba 释放 GIL），可重新评估——属 T14 独立 R&D，不在本轮。
+
+### 仍待办
+
+- T16（task-15，page-owner）：印刷号链接 facts，locate 冷跑 −0.6~0.83 s
+- T17（task-14，crop-owner）：TAB 两遍链共享 `_prepare_task`，cold read −0.5~1.2 s
+- T18（Lead）：`calls/` 响应复用 + 普通重跑幂等（spec §8.1/§7.1.4）
+- T14/T15 R&D 暂缓；冷跑总账待空载复测
