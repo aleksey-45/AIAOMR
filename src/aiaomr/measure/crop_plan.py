@@ -130,9 +130,13 @@ def _groups_of(
 
 
 def _strip_of(
-    page_image: Image.Image, system: System, top: int, bottom: int
+    page_image: Image.Image, system: System, top: int, bottom: int, render: bool = True
 ) -> tuple[Image.Image | None, int]:
-    """谱号/调号引用条：`(图, 宽)`；宽 ≤1 时没有引用条。"""
+    """谱号/调号引用条：`(图, 宽)`；宽 ≤1 时没有引用条。
+
+    `render=False` 时只按几何算宽度、不裁图：引用条像素只在渲染时要，而 PIL 的 crop 会
+    先把整页 `load()`——warm/几何链的懒打开页图会被拉回整页解码（F17）。
+    """
     strip_box = (
         int(round(system.headerX0)),
         top,
@@ -140,7 +144,7 @@ def _strip_of(
         bottom,
     )
     strip_width = max(1, strip_box[2] - strip_box[0])
-    strip_image = page_image.crop(strip_box) if strip_width > 1 else None
+    strip_image = page_image.crop(strip_box) if render and strip_width > 1 else None
     return strip_image, strip_width
 
 
@@ -160,8 +164,8 @@ def _task_spec(
     right = int(round(group[-1].x1))
     if right - left < 8:
         return None
-    strip_image, strip_width = strip
-    has_strip = part_index > 1 and strip_image is not None
+    _strip_image, strip_width = strip
+    has_strip = part_index > 1 and strip_width > 1
     width = right - left + (strip_width if has_strip else 0)
     height = bottom - top
     scaled_width, scaled_height, scale = _scaled_size(width, height, ctx.target_mp)
@@ -241,8 +245,9 @@ def _specs_of(
     ctx: _CropContext,
     cfg: Config,
     skip_measures: set[int] | None,
+    render: bool = True,
 ) -> list[tuple[_CropSpec, tuple[Image.Image | None, int]]]:
-    """一页系统 → 全部裁片参数（不渲染像素）。"""
+    """一页系统 → 全部裁片参数（不渲染像素）；`render=False` 时连引用条也不裁（F17）。"""
     max_px = int(round(cfg.crop.target_mp_max * 1e6))
     specs: list[tuple[_CropSpec, tuple[Image.Image | None, int]]] = []
     for system in systems:
@@ -257,7 +262,7 @@ def _specs_of(
             continue
         top, bottom, deg = band
         groups = _groups_of(measures, bottom - top, max_px, cfg.crop.max_measures_per_call)
-        strip = _strip_of(page_image, system, top, bottom)
+        strip = _strip_of(page_image, system, top, bottom, render)
         for part_index, group in enumerate(groups, start=1):
             spec = _task_spec(
                 system, group, part_index, len(groups), top, bottom, deg, strip, ctx)
@@ -313,7 +318,8 @@ def plan_in_memory(
 
     返回 `(tasks, {callId: 灰度 float32 数组}, {callId: 缩放后的 RGB PIL 图})`；
     第三个返回值只给 `write_crop_pngs()` 物化模型裁片用（PNG 与 `plan()` 的字节同源）。
-    `render=False`（TAB 证据命中缓存时用）：不渲染、不产数组，只给任务元数据。
+    `render=False`（TAB 证据命中缓存时用）：不渲染、不产数组，只给任务元数据；
+    此时也不裁引用条，避免把懒打开的整页图拉回解码（F17）。
     """
     ctx = _CropContext(
         out_path=Path(out_dir) / "crops",
@@ -326,7 +332,7 @@ def plan_in_memory(
     tasks: list[MeasureTask] = []
     images: dict[str, np.ndarray] = {}
     rendered: dict[str, Image.Image] = {}
-    for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures):
+    for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures, render):
         task = spec.task
         reuse_hit = (Path(task.crop.path).exists()
                      and manifest.get(task.callId) == spec.fingerprint)

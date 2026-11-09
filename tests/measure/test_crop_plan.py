@@ -195,10 +195,55 @@ def test_plan_in_memory_render_false_returns_no_pixels(tmp_path: Path) -> None:
     assert (tmp_path / "mem" / "crops" / "crops.json").exists()
 
 
+def _lazy_page(tmp_path: Path):
+    """合成页写成 PNG 再懒打开（模拟 T7 缓存命中后的页图：只有文件头，未解码）。"""
+    arr, bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
+    system = system_of(bands, tab_spacing=max(12, int(12 * 1.5)), page_width=1600)
+    system.measures = find_bars(arr, system, deg=12.0)
+    path = tmp_path / "page.png"
+    Image.fromarray(arr).convert("RGB").save(path)
+    return path, system
+
+
+def test_geometry_plan_does_not_decode_pages(tmp_path: Path, monkeypatch) -> None:
+    """F17：`render=False`（几何链、TAB 缓存命中）只算任务元数据，不裁引用条 → 不触发整页解码。
+
+    旧实现 `_specs_of` 无条件 `_strip_of(...).crop(...)`，PIL 的 crop 会先 load 整页；T7 把
+    warm 页图改成懒打开后，这会把 4 页解码拉回来。render=True（真模型路径）仍照常解码。
+    """
+    path, system = _lazy_page(tmp_path)
+    cfg = load_config("deepseek_flash")
+
+    eager = Image.open(path).convert("RGB")
+    reference, _ref_images, _ref_rendered = plan_in_memory(
+        eager, [system], tmp_path / "mem", cfg, render=True)
+    reference_manifest = (tmp_path / "mem" / "crops" / "crops.json").read_bytes()
+    assert reference, "参考路径必须产出裁片，否则下面的等价断言是空跑"
+
+    loads: list[Image.Image] = []
+    original_load = Image.Image.load
+
+    def counting_load(self, *args, **kwargs):
+        loads.append(self)
+        return original_load(self, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "load", counting_load)
+    lazy = Image.open(path)
+    tasks, images, rendered = plan_in_memory(lazy, [system], tmp_path / "mem", cfg, render=False)
+
+    assert loads == []  # 旧实现：引用条 crop 触发整页解码
+    assert images == {} and rendered == {}
+    assert [task.model_dump() for task in tasks] == [
+        task.model_dump() for task in reference]
+    assert (tmp_path / "mem" / "crops" / "crops.json").read_bytes() == reference_manifest
+
+    plan_in_memory(Image.open(path), [system], tmp_path / "mem2", cfg, render=True)
+    assert loads  # 计数有效：render=True 仍按需解码整页
+
+
 def test_materialize_crops_reuses_existing_png(tmp_path: Path) -> None:
     """`reuse=True` 时已写出的裁片不重复写；文件缺了才补写。"""
     _, mem_tasks, _arrays, rendered = _plan_pair(tmp_path)
-
     assert materialize_crops(mem_tasks, rendered, reuse=True) == len(mem_tasks)
     assert materialize_crops(mem_tasks, rendered, reuse=True) == 0
 
