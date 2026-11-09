@@ -31,6 +31,7 @@
 - 单个目录或文件列表，扩展名 `png/jpg/jpeg/webp`。
 - 必须声明 `--class`（1/3/5/6 之一）；不声明时按 3 处理并在报告里记录该默认。
 - 接收的图片可为任意尺寸。**单图解码后 >64 000 000 像素者必须先切片**（见 §2.1 R-06）。
+- **class-5/6 为有限支持**：class-5 视频帧先走机械归一化（UI 掩码/小节线闭合、帧对齐去重、拼页），再按页走 class-3 管线；当前只验收打上花火**第 1 页**（判据与样本见 `docs/detectors.md`「class-5 播放器截图输入净化」），整曲与其它 class-5 页面尚未承诺。
 
 ### 1.2 输出
 
@@ -888,6 +889,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 休止 | 检测带/尺寸/合并/类别/斜标排除 | [detectors.md#rests](detectors.md#rests) |
 | 骨架机器读取 | 谱号/调号/拍号/多小节休止/印刷号/休止计数数字的 CV 判据 | [detectors.md](detectors.md)（「骨架机器读取」节） |
 | 印刷小节号链 | 五道闸（位置带/小节线锚定/字号/多位数/链校验）、负样本清单、原因码 | [detectors.md](detectors.md)（「印刷小节号链」节） |
+| class-5 视频截图 | UI 掩码/小节线闭合、视频尺度印刷号/节奏、帧对齐去重判据 | [detectors.md](detectors.md)（「class-5 播放器截图输入净化」节） |
 | 路由与 AI 决策层 | 干净短路阈值、重试/缓存/版本、correction 机器不变量 | [detectors.md](detectors.md)（「路由与 AI 决策层判据」节） |
 | pre-locate 预处理 | 缩略图口径、倾斜估计/精化、deskew/lowres 触发与边界 | [detectors.md](detectors.md)（「pre-locate 画像与机械操作」节） |
 | 连音 | 同音高/间距/基线/弧采样 | [detectors.md#ties](detectors.md#ties) |
@@ -1060,6 +1062,8 @@ out/<song>/
 ├── ir.json
 ├── judgements.json
 ├── printed-chain.json   # 印刷号链报告：values/reasons/gridUncertain/conflicts（M1/M2；信息产物，不是强制输入）
+├── class5.json          # class-5 页级证据：UI mask/小节线闭合（C1；仅 --class 5）
+├── class5-align.json    # class-5 帧对齐/去重：pages/dedupe/frameOrder/orderSource/warnings（C2；仅 --class 5）
 ├── metrics.json        # 每阶段指标（§8.2）
 ├── events.ndjson       # 本次运行完整事件流（与 stdout 同格式，GUI 可回放）
 ├── run.log             # stderr 全文（GUI 日志面板）
@@ -1196,6 +1200,8 @@ out/<song>/
 |---|---|---|
 | `input.registered` | 每个输入文件 | `file`、`sha256`、`width`、`height`、`mp` |
 | `input.rejected` | 不可用 | `file`、`error`、`reason` |
+| `class5.align.done` | class-5 帧对齐/去重完成 | `pages`、`dedupe`、`frameOrder`、`orderSource`、`warnings` |
+| `class5.align.failed` | 帧对齐异常（level=warn，不阻断） | `code`、`message` |
 
 **preprocess 级（pre-locate，§2.13）**
 
@@ -1214,6 +1220,7 @@ out/<song>/
 | `locate.done` | 阶段结束 | `systems`、`measures`、`durationMs` |
 | `printed.chain` | 印刷号链计算完成（信息事件） | `trusted`、`values`（系统→号）、`reasons`、`gridUncertain`、`conflicts`、`pages` |
 | `printed.chain.failed` | 号链计算异常（level=warn，不阻断） | `code`、`message` |
+| `class5.ui` | class-5 UI 画像/小节线闭合证据（仅 --class 5） | `pages[]`（`overlays`/`colorFrac`/`closures[]`） |
 
 **skeleton 级**
 
@@ -1246,6 +1253,7 @@ out/<song>/
 | `skeleton.structure.done` | 结构读结束 | `bars`、`error` |
 | `read.duplicates` | 同拍同弦重复音被最终化丢弃 | `dropped` |
 | `read.done` | 阶段结束 | `systems`、`measures`、`calls`、`emptyReturns`、`cny`、`durationMs` |
+| `read.class5.merge` | class-5 几何/模型合并（仅 --class 5） | `kept[]`、`filled[]`、`fallback[]`、`no_model[]`、`path`（hybrid/model） |
 
 **verify / adjudicate 级**
 

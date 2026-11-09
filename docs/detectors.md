@@ -292,6 +292,18 @@
 
 **回退条件**：class-3 四曲 16 sha 出现任何变化、或 class-5 第 1 页 UI 掩码误盖谱面/小节线闭合产生假闭合、或后续非留出 class-5 页面证伪 → 移除 `stage_locate` 的 class5 分支（`_class5_evidence`/`video_scale`）即可完全回退。
 
+**帧对齐/去重判据（C2，`score/class5/align.py`）**：
+
+| 判据 | 值 | 出处 | 来源 |
+|---|---|---|---|
+| 印刷号优先 | 帧按每帧最小可信号排序（`_order_frames`）；同号系统按 keep 打分去重（`_keeper_score`） | `align.py::_order_frames`/`_keeper_score` | C2；号缺失时按输入顺序兜底 |
+| 谱线匹配容差 | 系统谱线顶/底行位置差 ≤ `_SYSTEM_MATCH_TOL_DEG`=0.6 格，且至少 `_MIN_SYSTEM_MATCHES`=2 条匹配 | `_SYSTEM_MATCH_TOL_DEG`、`_MIN_SYSTEM_MATCHES` | C2 合成+真实 4 帧 |
+| 重叠位移下限 | 帧边界系统位移绝对值 ≥ `_MIN_OVERLAP_SHIFT_DEG`=3.0 格，防止"同版式不同页"0 位移误合并 | `_MIN_OVERLAP_SHIFT_DEG` | C2 |
+| 系统墨迹块 IoU | 去重前同系统墨迹块 IoU ≥ `_PATCH_MIN_IOU`=0.65 | `_PATCH_MIN_IOU` | C2 |
+| 系统带外扩 | 系统带上下各扩 `_BAND_MARGIN_DEG`=4.0 格，保证裁片含印刷号/休止计数 | `_BAND_MARGIN_DEG` | C2 |
+| 产物/事件 | `class5-align.json`（pages/dedupe/frameOrder/orderSource/warnings）；`class5.align.done`/`class5.align.failed` | `cli/stage_input.py::stage_class5_align` | C2；仅 `--class 5` 生效，失败只 warning |
+
+
 
 
 <a id="techniques"></a>
