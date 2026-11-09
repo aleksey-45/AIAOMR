@@ -528,3 +528,21 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
   `rhythm-geometry.json` 补 detector 版本
 - **T19**：class-5 `class5-align.json` 读回
 - 冷跑绝对总账空载复测 + 全量 pytest/code_health/golden 终门
+### 集成门（2026-11-09 傍晚，提交 ecd06c3）
+
+- 提交快照独立 worktree 复验：`test_cli + test_locate_resume + measure + providers + locate/tab +
+  layers + spec_refs + code_budget` → **311 passed**（numbers.py docstring 曾把文件顶到 401 行，
+  已压回 400，见 ecd06c3）。
+- ND 冷跑（`out/tmp/perf-fix/afterE/`，load ~48% 外部负载，**绝对值不可用作终值**）：
+  wall 36.4 s，stages locate **2.98** / skeleton 0.92 / read 27.52（CV 池受负载抬高）/ preprocess 2.73。
+- warm（`--resume` 二次，同负载）：**2.28 s**（低负载口径 1.48–1.53 s）。
+- **golden 等价门 PASS**：pageset/judgements/skeleton/printed-chain/rhythm-geometry/tab-geometry/`.gp5`
+  全等、alarms 32。
+- 结论：功能与等价性收口；冷跑绝对数待机器空载再测一次。
+
+### 仍待办（优先级）
+
+1. **T18b**（Lead）：去掉 `--resume` 门槛的幂等命中 + 给 `rhythm-geometry.json` 补 detector 版本
+   （普通重跑 ~25 s → ~2 s，spec §2.10/§7.1.4）
+2. **T19**：class-5 `class5-align.json` 读回（class-5 warm −1.2~1.5 s）
+3. 冷跑空载终测 + 全量 pytest 收尾
