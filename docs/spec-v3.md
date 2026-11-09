@@ -58,7 +58,7 @@
 
 `pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
-GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT）；无 CUDA Toolkit 的机器用 `gpu-ctk` 变体（`cupy-cuda12x[ctk]`，带 NVRTC/头文件；安装体积约 2.4 GB），`gpu` extra **不得**被默认安装命令包含。
+GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。当前登记：`gpu = cupy-cuda12x==14.2.0`（MIT，约 100 MB wheel）；**要求用户自备 CUDA Toolkit 12.x**，**不得附带 `[ctk]` 变体**（GB 级 CUDA 组件不入发布策略）；默认安装与发布包**不含** GPU 依赖。
 
 **禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）；**禁止**借 GPU 加速引入任何深度模型、模型推理运行时或本地 OMR 引擎——GPU 只用于纯几何 CV（§1.8）。
 

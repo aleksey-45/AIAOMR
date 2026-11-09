@@ -69,6 +69,11 @@ export PYTHONUTF8=1     # PowerShell: $env:PYTHONUTF8=1
 .venv/Scripts/python.exe -m aiaomr --help
 ```
 
+**默认安装不含 GPU 依赖**（Linux/Windows 的 wheel 与 sdist 都不带 CUDA）。可选 GPU 加速是
+进阶项：机器需自备 **CUDA Toolkit 12.x**，再装 `pip install -e ".[gpu]"`（cupy-cuda12x，约 100 MB
+wheel）；无 GPU/未装 Toolkit 时自动静默回落 CPU，产物等价。**不提供** `[ctk]` 变体（GB 级 CUDA 组件，
+不适合分发）。
+
 跑测试（默认全离线，不出网、不花钱）：
 
 ```bash

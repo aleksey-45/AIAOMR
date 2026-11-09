@@ -177,3 +177,11 @@ stems/beams/flags/dots/ties 全留 CPU；Candidate 由共享 `candidates_from_pe
   只做后端与纯函数，**不接线管线**。
 - **G3b（page-owner，gated on G3a）**：`rhythm_second_opinion.py`/`stage_read.py` 的 A′ 调度、
   peaks blob payload、worker 跳 base scan、e2e A/B ≥20%、四曲 16 sha。
+---
+
+## 附：发布约束（2026-11-09 追加）
+
+GPU **不进默认发布包**：默认 wheel/sdist 无 CUDA 依赖；`gpu` extra = `cupy-cuda12x`（≈100 MB wheel）+
+用户自备 CUDA Toolkit 12.x；**不发布 `[ctk]` 变体**（2.4 GB，已从 pyproject 移除）。
+因此 G3b/G4 的验收与发布承诺以 **CPU 路径**为基线（见 `2026-11-09-aiaomr-v3-10s.md` §6）；
+GPU 路径只在"用户已装可选 extra"时生效，自动探测、静默回落、产物等价。
