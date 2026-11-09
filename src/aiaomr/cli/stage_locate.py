@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -12,6 +14,7 @@ from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score.locate.class5 import barline_closures, ui_profile
 from ..score.locate.page import clear_page_facts, locate as locate_pages, page_facts_of
+from ..score.locate.skeleton import page_region
 from ..score.locate.staff.numbers import read_printed_chain
 from ..score.route import PageProfile
 from .context import RunContext
@@ -92,6 +95,26 @@ def _numbering_grid(chain, pageset) -> list[dict]:
     return grid
 
 
+def _chain_facts(ctx: RunContext, pageset) -> dict[int, tuple] | None:
+    """并行算好每页 `page_region`（plain L + page_cut），供号链复用；缺图/失败返回 None。
+
+    不能用 `PageFacts.arr`：它是彩度白化后的检测灰度，而号链的 `page_region` 是未白化的
+    plain L——彩页上两者差上万像素（gallery 实测 24111/34.8M），链条目/置信度会变、等价门
+    不过。这里在 4 线程小池里算，把原本串行在号链内部的 `page_region` 挪进并行段；
+    缺图（旧调用/假 ctx）时回落号链旧路。"""
+    images = list(getattr(ctx, "images", None) or [])
+    if len(images) < len(pageset.pages):
+        return None
+    jobs = list(zip(pageset.pages, images))[: len(pageset.pages)]
+    workers = min(len(jobs), os.cpu_count() or 1)
+    try:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            regions = list(pool.map(lambda job: page_region(job[1]), jobs))
+    except Exception:  # noqa: BLE001 - 算不出就回落旧路（号链只是证据增强）
+        return None
+    return {index: region for index, region in enumerate(regions, start=1)}
+
+
 def _printed_chain(ctx: RunContext, cached=None) -> None:
     """locate 后算印刷号链（M2）：`--resume` 命中缓存就不重算，只挂 ctx + 写报告。"""
     video_scale = _input_class(ctx) == 5
@@ -105,7 +128,11 @@ def _printed_chain(ctx: RunContext, cached=None) -> None:
         chain, grid = cached
     else:
         try:
-            chain = read_printed_chain(ctx.pageset, ctx.images, video_scale=video_scale)
+            # 复用并行算好的 plain-L 页级事实（T16）；缺图/失败只传原参数，回落旧路。
+            facts = _chain_facts(ctx, ctx.pageset)
+            extra = {} if facts is None else {"facts": facts}
+            chain = read_printed_chain(ctx.pageset, ctx.images,
+                                       video_scale=video_scale, **extra)
         except Exception as exc:  # noqa: BLE001 - 号链只是证据增强，失败不阻断定位
             ctx.reporter.emit("locate", "printed.chain.failed", level="warn",
                               code=type(exc).__name__, message=str(exc)[:300])
@@ -164,10 +191,6 @@ def _measure_profile(ctx: RunContext, cached=None) -> None:
                 save_page_profile(out_dir / PAGE_PROFILE, sha, ctx.pageset, ctx.profile)
     except Exception:  # noqa: BLE001 - 画像只供路由审计，不能影响主链路
         ctx.profile = PageProfile()
-    finally:
-        # 画像用完即丢：整页灰度/二值数组不常驻到 read 阶段（§12 峰值内存）。
-        for page in getattr(getattr(ctx, "pageset", None), "pages", []):
-            clear_page_facts(page)
 
 
 def _resume_images(pageset: PageSet, lazy: bool) -> list:
@@ -210,6 +233,10 @@ def stage_locate(ctx: RunContext) -> None:
     ctx.pageset = pageset
     ctx.images = images
     _measure_profile(ctx, cached=profile_cache)
+    # 画像用完即丢：号链用自己并行算的 plain-L 事实（见 `_chain_facts`），不再需要 PageFacts；
+    # 先释放检测灰度/二值数组，避免与号链的 plain-L 数组同时驻留（§12 峰值内存）。
+    for page in pageset.pages:
+        clear_page_facts(page)
     _printed_chain(ctx, cached=chain_cache)
     if _input_class(ctx) == 5:
         _class5_evidence(ctx)

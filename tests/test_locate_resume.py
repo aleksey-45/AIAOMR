@@ -15,12 +15,14 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from PIL import Image
 
 from aiaomr.cli import preprocess as cli_preprocess
 from aiaomr.cli import stage_locate
 from aiaomr.score.locate import page
+from aiaomr.score.locate.skeleton import page_region
 from aiaomr.score.locate.staff.numbers import read_printed_chain
 from aiaomr.score.route import PageProfile
 from tests.fixtures.pages import one_system_page
@@ -212,3 +214,81 @@ def test_metrics_has_preprocess_stage_ms(tmp_path) -> None:
     assert isinstance(ctx.stage_ms.get("preprocess"), int)
     assert ctx.stage_ms["preprocess"] > 0
     assert ctx.reporter.events == [], "干净页 preprocess 不许发事件（PP-05）"
+
+
+# --- T16：印刷号链复用 plain-L 页级事实 ---------------------------------------
+
+# 口径提醒：`read_printed_chain(facts=)` 要的是 skeleton `page_region` 的
+# (plain L, page_cut)，**不是** PageFacts 的检测灰度（彩度白化）——彩页上两者不等。
+
+
+@pytest.mark.slow
+def test_printed_chain_uses_page_facts(tmp_path, monkeypatch) -> None:
+    """冷跑想链时并行算 plain-L 事实传给 read_printed_chain；无 facts 旧路逐字段相等。"""
+    captured: list = []
+    real = stage_locate.read_printed_chain
+
+    def spy(pageset, images, video_scale=False, facts=None):
+        if facts is not None:
+            assert set(facts) == set(range(1, len(pageset.pages) + 1))
+            for index, image in enumerate(images, start=1):
+                luma, cut = page_region(image)
+                assert np.array_equal(facts[index][0], luma)
+                assert facts[index][1] == cut
+        captured.append(facts)
+        return real(pageset, images, video_scale=video_scale, facts=facts)
+
+    monkeypatch.setattr(stage_locate, "read_printed_chain", spy)
+    ctx = _cold_run(tmp_path, [REAL_PAGE])
+
+    assert captured and captured[0] is not None
+    fresh = read_printed_chain(ctx.pageset, ctx.images)
+    assert _entries(ctx.printed_chain) == _entries(fresh)
+    assert ctx.printed_chain.report() == fresh.report()
+    assert ctx.numbering_grid == stage_locate._numbering_grid(fresh, ctx.pageset)
+    assert all(page.page_facts_of(item) is None for item in ctx.pageset.pages)
+
+
+def test_printed_chain_video_scale_also_uses_facts(tmp_path, monkeypatch) -> None:
+    """class-5（video_scale=True）号链同样复用 plain-L 事实，结果与无 facts 旧路一致。"""
+    source = _write_page(tmp_path)
+    pageset, images = page.locate([str(source)], 3)
+    ctx = _Ctx(tmp_path / "out", [source], input_class=5)
+    ctx.pageset, ctx.images = pageset, images
+    seen: list[tuple[bool, object]] = []
+    real = read_printed_chain
+
+    def spy(ps, imgs, video_scale=False, facts=None):
+        seen.append((video_scale, facts))
+        return real(ps, imgs, video_scale=video_scale, facts=facts)
+
+    monkeypatch.setattr(stage_locate, "read_printed_chain", spy)
+    stage_locate._printed_chain(ctx)
+
+    assert seen and seen[0][0] is True and seen[0][1] is not None
+    fresh = read_printed_chain(pageset, images, video_scale=True)
+    assert ctx.printed_chain.report() == fresh.report()
+
+
+def test_printed_chain_without_facts_falls_back(tmp_path, monkeypatch) -> None:
+    """plain-L 事实算不出时回落旧路：不传 facts、不崩、结果不变。"""
+    source = _write_page(tmp_path)
+    pageset, images = page.locate([str(source)], 3)
+    ctx = _Ctx(tmp_path / "out", [source])
+    ctx.pageset, ctx.images = pageset, images
+    seen: list[object] = []
+    real = read_printed_chain
+
+    def spy(ps, imgs, video_scale=False, facts=None):
+        seen.append(facts)
+        return real(ps, imgs, video_scale=video_scale)
+
+    def boom(image):
+        raise RuntimeError("page_region 失败")
+
+    monkeypatch.setattr(stage_locate, "read_printed_chain", spy)
+    monkeypatch.setattr(stage_locate, "page_region", boom)
+    stage_locate._printed_chain(ctx)
+
+    assert seen == [None]
+    assert ctx.printed_chain.report() == read_printed_chain(pageset, images).report()
