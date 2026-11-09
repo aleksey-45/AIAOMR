@@ -1,6 +1,6 @@
-"""几何类中间产物的磁盘缓存（读/写）：节奏读数与 TAB 字形/滑弦证据。
+"""几何类中间产物的磁盘缓存（读/写）：节奏读数、TAB 字形/滑弦证据、画像与印刷号链。
 
-键 = 输入 SHA + 版面指纹（`layout_key`）；TAB 证据额外带缓存版本号，字形链口径一变就作废。
+键 = 输入 SHA + 版面指纹（`layout_key`）；每类缓存额外带版本号，序列化/判据口径一变就作废。
 所有写入先写临时文件再改名。
 """
 
@@ -8,20 +8,45 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import asdict
 from pathlib import Path
 
+from ..score.locate.staff.numbers import PrintedChain, PrintedNumber
 from ..score.rhythm_second_opinion import from_cache, to_cache
+from ..score.route import PageProfile
 from ..score.tab.cache import pack_evidence, unpack_evidence
 from .helpers import write_json
 
 #: TAB 字形事实 + 滑弦结果的缓存文件名（`out/<song>/tab-geometry.json`）。
 TAB_GEOMETRY = "tab-geometry.json"
 
+#: 画像/印刷号链缓存格式版本：字段或序列化口径变了就 +1（旧文件自然当没缓存）。
+PAGE_PROFILE_CACHE_VERSION = 1
+PRINTED_CHAIN_CACHE_VERSION = 1
+
 
 def layout_key(pageset) -> str:
     """版面指纹（定位结果序列化后哈希）：裁片方案变了，旧几何读数必须作废。"""
     payload = pageset.model_dump_json()
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+def _read_json(path: Path) -> dict | None:
+    """读缓存 JSON；文件不存在或损坏/不是对象时返回 None（损坏当没有）。"""
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _keys_match(raw: dict, input_sha: str, pageset, version: int) -> bool:
+    """缓存键 = inputSha256 + layoutKey + 版本号；任一不符即当没缓存。"""
+    return (raw.get("version") == version and raw.get("inputSha256") == input_sha
+            and raw.get("layoutKey") == layout_key(pageset))
+
 
 
 def load_geometry_cache(
@@ -70,3 +95,61 @@ def save_tab_geometry(path: Path, input_sha: str, pageset, tab1, tab2, slides) -
     """写 TAB 证据缓存（原子替换）；`samples` 由 `pack_tab_facts` 丢弃，不落盘。"""
     write_json(path, {"inputSha256": input_sha, "layoutKey": layout_key(pageset),
                       **pack_evidence(tab1, tab2, slides)})
+
+
+def load_page_profile(path: Path, input_sha: str, pageset) -> PageProfile | None:
+    """读页面画像缓存；键/版本不符或字段损坏时返回 None（回落现算）。"""
+    raw = _read_json(path)
+    if raw is None or not _keys_match(raw, input_sha, pageset, PAGE_PROFILE_CACHE_VERSION):
+        return None
+    try:
+        return PageProfile(**raw["profile"])
+    except (KeyError, TypeError):
+        return None
+
+
+def save_page_profile(path: Path, input_sha: str, pageset, profile: PageProfile) -> None:
+    """写页面画像缓存（原子替换）；键与几何缓存同口径。"""
+    write_json(path, {"version": PAGE_PROFILE_CACHE_VERSION, "inputSha256": input_sha,
+                      "layoutKey": layout_key(pageset), "profile": asdict(profile)})
+
+
+def load_printed_chain(
+    path: Path, input_sha: str, pageset, video_scale: bool
+) -> tuple[PrintedChain, list] | None:
+    """读印刷号链缓存 → `(chain, gridUncertain)`；键/版本/尺度不符或损坏时返回 None。"""
+    raw = _read_json(path)
+    if raw is None or not _keys_match(raw, input_sha, pageset, PRINTED_CHAIN_CACHE_VERSION):
+        return None
+    if bool(raw.get("videoScale")) != bool(video_scale):
+        return None
+    try:
+        entries = tuple(
+            PrintedNumber(
+                page=int(entry["page"]),
+                system=int(entry["system"]),
+                value=None if entry["value"] is None else int(entry["value"]),
+                x=float(entry["x"]),
+                anchor_bar=None if entry["anchor_bar"] is None else int(entry["anchor_bar"]),
+                confidence=float(entry["confidence"]),
+                reasons=tuple(entry.get("reasons", ())),
+            )
+            for entry in raw["entries"]
+        )
+        grid = [dict(item) for item in raw.get("gridUncertain", [])]
+    except (KeyError, TypeError, ValueError):
+        return None
+    return PrintedChain(entries=entries), grid
+
+
+def save_printed_chain(
+    path: Path, input_sha: str, pageset, video_scale: bool,
+    chain: PrintedChain, grid: list,
+) -> None:
+    """写印刷号链缓存（原子替换）：完整 entries 供读回，`chain` 报告继续供审计/GUI。"""
+    write_json(path, {"version": PRINTED_CHAIN_CACHE_VERSION, "inputSha256": input_sha,
+                      "layoutKey": layout_key(pageset), "videoScale": bool(video_scale),
+                      "chain": chain.report(),
+                      "entries": [asdict(entry) for entry in chain.entries],
+                      "gridUncertain": grid})
+

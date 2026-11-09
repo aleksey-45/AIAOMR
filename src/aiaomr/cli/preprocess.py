@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 from PIL import Image, ImageOps
@@ -68,9 +69,13 @@ def _manifest_entry(page: int, ops: list[PreOp], before: Image.Image,
 
 
 def stage_preprocess(ctx: RunContext) -> None:
-    """按画像执行 deskew/lowres；干净页 no-op，失败只降级不阻断。"""
+    """按画像执行 deskew/lowres；干净页 no-op，失败只降级不阻断。
+
+    解码结果挂 `ctx.preloaded_images` 供 locate 复用（每页只解码一次，T8）；干净页不发
+    阶段事件（spec PP-05），耗时只记到 `ctx.stage_ms["preprocess"]`（写进 metrics.json）。"""
     if ctx.args.resume and (ctx.out_dir / "pageset.json").exists():
         return
+    started = time.monotonic()
     try:
         images = [load_page_image(str(path)) for path in ctx.pages]
         profile = measure_preprofile(images)
@@ -78,8 +83,11 @@ def stage_preprocess(ctx: RunContext) -> None:
     except Exception as exc:  # noqa: BLE001 - 预处理只是增强，任何失败都回落原图
         ctx.reporter.emit(STAGE, "preprocess.failed", level="warn",
                           code=type(exc).__name__, message=str(exc)[:300])
+        _record_duration(ctx, started)
         return
     ctx.preprofile = profile
+    ctx.preloaded_images = list(images)
+    _record_duration(ctx, started)
     if not ops:
         return
     try:
@@ -113,9 +121,18 @@ def stage_preprocess(ctx: RunContext) -> None:
             "inputSha256": getattr(ctx, "sha", ""),
             "pages": entries,
         })
+        # 处理后的像素与新的 `ctx.pages` 路径同源，locate 直接复用。
+        ctx.preloaded_images = list(processed)
         ctx.pages = new_pages
         ctx.reporter.emit(STAGE, "preprocess.done", pages=len(entries))
     except Exception as exc:  # noqa: BLE001 - 写盘/变换失败也只回原始图
         ctx.reporter.emit(STAGE, "preprocess.failed", level="warn",
                           code=type(exc).__name__, message=str(exc)[:300])
         return
+
+
+def _record_duration(ctx: RunContext, started: float) -> None:
+    """只记耗时、不发事件（干净页 PP-05）；metrics 写盘处直接读 `ctx.stage_ms`。"""
+    stage_ms = getattr(ctx, "stage_ms", None)
+    if stage_ms is not None:
+        stage_ms[STAGE] = int((time.monotonic() - started) * 1000)

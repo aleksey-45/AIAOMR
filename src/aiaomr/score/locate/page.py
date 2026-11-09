@@ -57,9 +57,17 @@ def load_page(path: str) -> tuple[Image.Image, np.ndarray]:
     return image, detection_gray(image)
 
 
-def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:
-    """定位一页：系统、小节框、谱号区范围。"""
-    image, arr = load_page(path)
+def locate_page(
+    path: str, page_index: int = 0, image: Image.Image | None = None
+) -> tuple[Page, Image.Image]:
+    """定位一页：系统、小节框、谱号区范围。
+
+    `image` 是调用方已解码的页图（preprocess 阶段产物）；给了就跳过 `load_page` 的
+    按路径解码，检测灰度仍在本地算一次。"""
+    if image is None:
+        image, arr = load_page(path)
+    else:
+        arr = detection_gray(image)
     # 行分割阈值每页只算一次：系统配对、小节线、谱号区三步共用，不再每系统重算分位数。
     cut = preprocess.adaptive_cut(arr)
     systems = find_systems(arr, arr.shape[1], page_index=page_index, cut=cut)
@@ -107,48 +115,59 @@ def _assemble_pageset(
     return PageSet(pages=located, **{"class": class_}, degGlobal=deg), images
 
 
-def _locate_pages_serial(pages: list[str]) -> tuple[list[Page], list[Image.Image]]:
-    """逐页串行定位，返回顺序与输入一致。"""
+def _locate_pages_serial(
+    pages: list[str], images: list[Image.Image] | None = None
+) -> tuple[list[Page], list[Image.Image]]:
+    """逐页串行定位，返回顺序与输入一致；`images` 给了就复用（不按路径重新解码）。"""
     located: list[Page] = []
-    images: list[Image.Image] = []
+    decoded: list[Image.Image] = []
     for index, path in enumerate(pages):
-        page, image = locate_page(path, page_index=index)
+        preloaded = images[index] if images is not None and index < len(images) else None
+        page, image = locate_page(path, page_index=index, image=preloaded)
         located.append(page)
-        images.append(image)
-    return located, images
+        decoded.append(image)
+    return located, decoded
 
 
-def _locate_serial(pages: list[str], class_: int = 3) -> tuple[PageSet, list[Image.Image]]:
+def _locate_serial(
+    pages: list[str], class_: int = 3, images: list[Image.Image] | None = None
+) -> tuple[PageSet, list[Image.Image]]:
     """纯串行实现：`locate` 的回退路径，也是并行结果的对比基准。"""
-    located, images = _locate_pages_serial(pages)
-    return _assemble_pageset(located, images, class_)
+    located, decoded = _locate_pages_serial(pages, images)
+    return _assemble_pageset(located, decoded, class_)
 
 
-def _locate_parallel(pages: list[str]) -> tuple[list[Page], list[Image.Image]]:
+def _locate_parallel(
+    pages: list[str], images: list[Image.Image] | None = None
+) -> tuple[list[Page], list[Image.Image]]:
     """按页并行定位（线程池）：页间没有依赖，cv2/numpy 在 C 层释放 GIL。
 
     返回顺序与输入一致；任何异常向上抛，由 `locate` 回退串行。"""
     workers = min(len(pages), os.cpu_count() or 1)
+
+    def locate_one(item: tuple[int, str]) -> tuple[Page, Image.Image]:
+        index, path = item
+        preloaded = images[index] if images is not None and index < len(images) else None
+        return locate_page(path, page_index=index, image=preloaded)
+
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        results = list(
-            pool.map(
-                lambda item: locate_page(item[1], page_index=item[0]),
-                enumerate(pages),
-            )
-        )
+        results = list(pool.map(locate_one, enumerate(pages)))
     return [page for page, _image in results], [image for _page, image in results]
 
 
-def locate(pages: list[str], class_: int) -> tuple[PageSet, list[Image.Image]]:
+def locate(
+    pages: list[str], class_: int, images: list[Image.Image] | None = None
+) -> tuple[PageSet, list[Image.Image]]:
     """多页定位，返回 `PageSet` 和与页面同序的 PIL 图（裁片时要用原图）。
 
-    ≥2 页时按页并行（线程池；cv2/numpy 在 C 层释放 GIL）。并行启动或运行中的任何异常
-    都回退串行重算——结果与串行完全一致（页顺序、page_index、跨页小节编号相同），
-    不半途失败。"""
+    `images` 是调用方已经解码好的同序页图（如 preprocess 阶段），给了就直接复用、不再
+    按路径解码第二次。≥2 页时按页并行（线程池；cv2/numpy 在 C 层释放 GIL）。并行启动或
+    运行中的任何异常都回退串行重算——结果与串行完全一致（页顺序、page_index、跨页小节
+    编号相同），不半途失败。"""
     if len(pages) >= _PARALLEL_MIN_PAGES:
         try:
-            located, images = _locate_parallel(pages)
-            return _assemble_pageset(located, images, class_)
+            located, decoded = _locate_parallel(pages, images)
+            return _assemble_pageset(located, decoded, class_)
         except Exception:  # noqa: BLE001 - 并行只是加速，失败必须回退串行
             pass
-    return _locate_serial(pages, class_)
+    return _locate_serial(pages, class_, images)

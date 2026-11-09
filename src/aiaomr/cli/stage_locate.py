@@ -11,15 +11,23 @@ from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score.locate.class5 import barline_closures, ui_profile
-from ..score.locate.page import locate as locate_pages
+from ..score.locate.page import clear_page_facts, locate as locate_pages, page_facts_of
 from ..score.locate.staff.numbers import read_printed_chain
 from ..score.route import PageProfile
 from .context import RunContext
 from .control import Blocked, block
+from .geometry_cache import (
+    load_page_profile,
+    load_printed_chain,
+    save_page_profile,
+    save_printed_chain,
+)
 from .helpers import collect_pages, file_sha256, write_json
 
-#: 印刷号链报告（M2；不参与严格 sha 的 4 个产物，只供审计/GUI）。
+#: 印刷号链报告（M2；不参与严格 sha 的 4 个产物，只供审计/GUI；`--resume` 命中即读回）。
 PRINTED_CHAIN = "printed-chain.json"
+#: 页面画像缓存（T7；`--resume` 命中即不重算 `PageProfile.measure`）。
+PAGE_PROFILE = "page-profile.json"
 #: class-5 输入净化报告（UI 掩码 + 小节线闭合证据；C1）。
 CLASS5_REPORT = "class5.json"
 
@@ -58,25 +66,18 @@ def _class5_evidence(ctx: RunContext) -> None:
     )
 
 
-def _printed_chain(ctx: RunContext) -> None:
-    """locate 后算印刷号链（M2）：只挂 ctx + 写报告，不改 judgements/缓存等严格产物。"""
-    video_scale = _input_class(ctx) == 5
-    try:
-        chain = read_printed_chain(ctx.pageset, ctx.images, video_scale=video_scale)
-    except Exception as exc:  # noqa: BLE001 - 号链只是证据增强，失败不阻断定位
-        ctx.reporter.emit("locate", "printed.chain.failed", level="warn",
-                          code=type(exc).__name__, message=str(exc)[:300])
-        return
-    grid: list[dict] = []
+def _numbering_grid(chain, pageset) -> list[dict]:
+    """逐系统印刷号 vs 小节数对账（`number_vs_count_mismatch`）；冲突只记录不阻断。"""
     first: dict[tuple[int, int], object] = {}
     for entry in chain.entries:
         if entry.value is not None:
             # chain 的 page 是 0 基页下标；报告/对照统一用 1 基页号。
             first.setdefault((entry.page + 1, entry.system), entry)
     order: list[tuple[int, int, object]] = []
-    for page_number, page in enumerate(ctx.pageset.pages, start=1):
+    for page_number, page in enumerate(pageset.pages, start=1):
         for system in page.systems:
             order.append((page_number, system.id, system))
+    grid: list[dict] = []
     for position, (page_number, system_id, system) in enumerate(order[:-1]):
         current = first.get((page_number, system_id))
         next_page, next_system, _ = order[position + 1]
@@ -88,10 +89,32 @@ def _printed_chain(ctx: RunContext) -> None:
             grid.append({"page": page_number, "system": system_id,
                          "claimed": int(following.value), "expected": expected,
                          "reason": "number_vs_count_mismatch"})
+    return grid
+
+
+def _printed_chain(ctx: RunContext, cached=None) -> None:
+    """locate 后算印刷号链（M2）：`--resume` 命中缓存就不重算，只挂 ctx + 写报告。"""
+    video_scale = _input_class(ctx) == 5
+    out_dir = getattr(ctx, "out_dir", None)
+    if cached is None and out_dir is not None and getattr(
+        getattr(ctx, "args", None), "resume", False
+    ):
+        cached = load_printed_chain(out_dir / PRINTED_CHAIN, getattr(ctx, "sha", ""),
+                                    ctx.pageset, video_scale)
+    if cached is not None:
+        chain, grid = cached
+    else:
+        try:
+            chain = read_printed_chain(ctx.pageset, ctx.images, video_scale=video_scale)
+        except Exception as exc:  # noqa: BLE001 - 号链只是证据增强，失败不阻断定位
+            ctx.reporter.emit("locate", "printed.chain.failed", level="warn",
+                              code=type(exc).__name__, message=str(exc)[:300])
+            return
+        grid = _numbering_grid(chain, ctx.pageset)
+        if out_dir is not None:
+            save_printed_chain(out_dir / PRINTED_CHAIN, getattr(ctx, "sha", ""),
+                               ctx.pageset, video_scale, chain, grid)
     report = chain.report()
-    write_json(ctx.out_dir / PRINTED_CHAIN, {
-        "version": 1, "chain": report, "gridUncertain": grid,
-    })
     ctx.printed_chain = chain
     ctx.numbering_grid = grid
     ctx.reporter.emit(
@@ -123,24 +146,60 @@ def stage_input(ctx: RunContext) -> None:
         ctx.stopped = True
 
 
-def _measure_profile(ctx: RunContext) -> None:
-    """input 阶段零成本画像：复用定位层已有 CV 指标，量不出只降级不阻断。"""
+def _measure_profile(ctx: RunContext, cached=None) -> None:
+    """input 阶段零成本画像：优先读回缓存，否则复用定位阶段页级事实；量不出只降级不阻断。"""
     try:
-        ctx.profile = PageProfile.measure(ctx.pageset, ctx.images)
+        out_dir = getattr(ctx, "out_dir", None)
+        sha = getattr(ctx, "sha", "")
+        if cached is None and out_dir is not None and getattr(
+            getattr(ctx, "args", None), "resume", False
+        ):
+            cached = load_page_profile(out_dir / PAGE_PROFILE, sha, ctx.pageset)
+        if cached is not None:
+            ctx.profile = cached
+        else:
+            facts = [page_facts_of(page) for page in ctx.pageset.pages]
+            ctx.profile = PageProfile.measure(ctx.pageset, ctx.images, facts=facts)
+            if out_dir is not None:
+                save_page_profile(out_dir / PAGE_PROFILE, sha, ctx.pageset, ctx.profile)
     except Exception:  # noqa: BLE001 - 画像只供路由审计，不能影响主链路
         ctx.profile = PageProfile()
+    finally:
+        # 画像用完即丢：整页灰度/二值数组不常驻到 read 阶段（§12 峰值内存）。
+        for page in getattr(getattr(ctx, "pageset", None), "pages", []):
+            clear_page_facts(page)
+
+
+def _resume_images(pageset: PageSet, lazy: bool) -> list:
+    """`--resume` 读回 pageset 后的页图。
+
+    画像与号链双缓存命中时只 `Image.open` 拿尺寸，像素留到 read 阶段真正需要时再解码
+    （T7；页图模式可能与 locate 的 RGB 不同，但所有像素消费者都先 `convert("L")`，
+    实测逐位相等）。注意 F17：read 的 `crop_plan._strip_of` 会 crop 引用条，可能把整页
+    解码拉回；那份解码由 PIL 缓存保留，不重复解码。"""
+    if not lazy:
+        return [Image.open(page.path).convert("RGB") for page in pageset.pages]
+    return [Image.open(page.path) for page in pageset.pages]
 
 
 def stage_locate(ctx: RunContext) -> None:
-    """定位：`--resume` 时优先复用 `pageset.json`，否则重跑几何定位。"""
+    """定位：`--resume` 时优先复用 `pageset.json`/画像/号链缓存，否则重跑几何定位。"""
     start = ctx.stage_begin("locate")
     pageset_path = ctx.out_dir / "pageset.json"
+    profile_cache = None
+    chain_cache = None
     if ctx.args.resume and pageset_path.exists():
         pageset = PageSet.model_validate_json(pageset_path.read_text(encoding="utf-8"))
-        images = [Image.open(page.path).convert("RGB") for page in pageset.pages]
+        sha = getattr(ctx, "sha", "")
+        video_scale = _input_class(ctx) == 5
+        profile_cache = load_page_profile(ctx.out_dir / PAGE_PROFILE, sha, pageset)
+        chain_cache = load_printed_chain(ctx.out_dir / PRINTED_CHAIN, sha, pageset, video_scale)
+        lazy = profile_cache is not None and chain_cache is not None and not video_scale
+        images = _resume_images(pageset, lazy)
         ctx.reporter.emit("locate", "locate.cached", file=str(pageset_path))
     else:
-        pageset, images = locate_pages(ctx.pages, ctx.args.input_class)
+        preloaded = getattr(ctx, "preloaded_images", None) or None
+        pageset, images = locate_pages(ctx.pages, ctx.args.input_class, images=preloaded)
         write_json(pageset_path, json.loads(pageset.model_dump_json()))
     if not pageset.pages or not any(page.systems for page in pageset.pages):
         raise Blocked(
@@ -150,8 +209,8 @@ def stage_locate(ctx: RunContext) -> None:
     measures = sum(len(system.measures) for page in pageset.pages for system in page.systems)
     ctx.pageset = pageset
     ctx.images = images
-    _measure_profile(ctx)
-    _printed_chain(ctx)
+    _measure_profile(ctx, cached=profile_cache)
+    _printed_chain(ctx, cached=chain_cache)
     if _input_class(ctx) == 5:
         _class5_evidence(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
