@@ -1,8 +1,4 @@
-"""read 阶段：几何读谱为主链，模型只复核可疑小节（R-22 / AD-10）。
-
-流程：裁切规划 → 几何证据（逐拍节奏 + TAB 机器读数）→ 几何逐小节读数；判不准的
-小节才调模型复核。模型不再逐小节读全谱，读小节的成本只剩可疑小节。
-"""
+"""read 阶段：几何读谱为主链，模型只复核可疑小节（R-22 / AD-10）；class-5 走几何完整优先合并。"""
 
 from __future__ import annotations
 
@@ -12,6 +8,7 @@ from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
     GeometryReads, build_reads, merge_suspicious, slides_of_measure, unstable_measures)
+from ..score.read_merge import merge_class5_stage
 from ..score.rhythm_second_opinion import geometry_by_measure
 from ..score.route import (
     MODE_GEOMETRY,
@@ -278,7 +275,14 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
         ctx.reporter.emit("read", "read.check.failed", failed=len(failed),
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
-    merged = merge_suspicious(geometry, checks)
+    class5_reads, class5_info = merge_class5_stage(
+        ctx.args.input_class, geometry.reads, geometry.suspicious, checks)
+    if class5_info is None:
+        merged = merge_suspicious(geometry, checks)
+    else:
+        merged = class5_reads
+        ctx.reporter.emit("read", "read.class5.merge", path="hybrid", **class5_info)
+        ctx.class5_merge_info = class5_info
     ctx.unreadable_measures = geometry.suspicious_indices() - set(checks)
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached, len(failed)
@@ -297,6 +301,12 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
         code = ctx.results[0].errorCode or ErrorCode.E_VLM_SCHEMA
         raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "模型读数全部失败"))
     merged = [checks.get(read.index, read) for read in ctx.geometry_read.reads]
+    class5_reads, class5_info = merge_class5_stage(
+        ctx.args.input_class, ctx.geometry_read.reads, ctx.geometry_read.suspicious, checks)
+    if class5_info is not None:
+        merged = class5_reads
+        ctx.reporter.emit("read", "read.class5.merge", path="model", **class5_info)
+        ctx.class5_merge_info = class5_info
     ctx.unreadable_measures = {read.index for read in missing}
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached
