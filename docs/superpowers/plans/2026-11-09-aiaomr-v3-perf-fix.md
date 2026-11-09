@@ -411,3 +411,14 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 
 - 用 `scipy.ndimage.distance_transform_edt` 做 weighted Chamfer 模板打分（Audiveris HEADS 思路，
   AGPL 代码不可用、只借思路），对比 `matchTemplate` 的 630 次/系统开销；必须过四曲 + 画廊门。
+### F17（完成，提交 86858e1）
+
+- 方案（比计划更简单，已确认）：`_strip_of(render=False)` 只按几何算
+  `strip_width=max(1, round(headerX1)-round(headerX0))`，不做 PIL `crop()`（crop 会先 `load()` 整页）；
+  `_task_spec` 的 `has_strip` 改成 `part_index>1 and strip_width>1`（与旧 `strip_image is not None` 等价）。
+  **没有**读 `crops.json` manifest：strip 宽度是纯几何量，manifest 里的 stripPx 是缩放后值，反推 scale
+  反而有循环依赖；等价性用「tasks `model_dump()` 逐字段 + `crops.json` 逐字节相等」证明，比读回更强。
+- 实测（ND `--resume`，干净配对）：read 阶段中位 **515 → 78 ms（−437 ms，−85%）**；进程墙钟
+  **2.05/1.96 → 1.48/1.53 s，两次都 ≤2.0 s 目标**；warm 产物全 sha 相等（ir.json 仅 outDir/generatedAt）。
+- 提交快照独立 worktree 复验：`test_crop_plan + test_cli + test_locate_resume + layers/spec_refs/code_budget`
+  → 80 passed。
