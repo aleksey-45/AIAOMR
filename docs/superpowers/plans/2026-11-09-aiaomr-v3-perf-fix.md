@@ -422,3 +422,35 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
   **2.05/1.96 → 1.48/1.53 s，两次都 ≤2.0 s 目标**；warm 产物全 sha 相等（ir.json 仅 outDir/generatedAt）。
 - 提交快照独立 worktree 复验：`test_crop_plan + test_cli + test_locate_resume + layers/spec_refs/code_budget`
   → 80 passed。
+---
+
+## Phase E：数据与缓存优化（2026-11-09，审计 §13.12）
+
+数据结论（15,974 条已录调用）：prompt 前缀缓存**中位命中 84.2%**（98.5% 调用有命中），
+不要再动 prompt 结构。新机会按收益排序：
+
+### T16（page-owner，task-15）印刷号链接 PageFacts
+
+- `read_printed_chain(..., facts=)` 已在 T3 留好（传 facts 0.924→0.091 s），`stage_locate._printed_chain`
+  仍走旧路；接线后 locate 冷跑 **−0.6~0.83 s**。逐字段等价门。
+
+### T17（crop-owner，task-14）TAB 两遍链共享 `_prepare_task`
+
+- pass1/pass2 对同一裁片重复 `scan_blocks/glyphs/normalize`；上一轮实测去重 **−1.20 s wall**。
+  run 内存记忆化（不落盘、不加缓存版本），`tab-geometry.json` 逐字段相等。
+
+### T18（Lead）`calls/` 响应复用 + 普通重跑幂等（spec §8.1/§7.1.4）
+
+- **真 provider 从不读 `calls/<callId>.resp.json`**：普通重跑/`--force read` 会重新付费。实现：请求前
+  查 `calls/` 命中即复用 content/usage、计 0 成本、发事件；这是 spec 明文要求，也是唯一同时省钱和
+  2–5 s/次网络等待的缓存项。模型模式一次 31–54 次调用，收益按曲目算。
+- **`--resume` 门槛**：`pageset/skeleton/page-profile/printed-chain` 只在 flag 下命中；spec §2.10/§7.1.4 说
+  "直接重跑同名命令 = --resume"。改成幂等键命中（`inputSha256+layoutKey+版本`）后普通重跑 ~25 s → ~2 s。
+  **前置**：给 `rhythm-geometry.json` 补 detector 版本（现在只有 sha+拍号+layout，改检测器不会失效）。
+
+### T19（后续）class-5 `class5-align.json` 读回
+
+- `stage_input` 只写不读；`--resume` 命中时跳过 `align_frames`（4 帧 1.21–1.53 s）。只有第 1 页样本，
+  先做页级、整曲不承诺。
+
+**不建议**：自举字形库跨曲共享、`rhythm-geometry` 跨曲复用、给 prompt 前缀加字段（缓存已 84% 命中）。
