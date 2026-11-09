@@ -489,4 +489,42 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 - T17（task-14，crop-owner）：TAB 两遍链共享 `_prepare_task`，cold read −0.5~1.2 s
 - T18（Lead）：`calls/` 响应复用 + 普通重跑幂等（spec §8.1/§7.1.4）
 - T14/T15 R&D 暂缓；冷跑总账待空载复测
+---
 
+## Phase E 执行结果（2026-11-09 傍晚）
+
+### T16（完成，8b74e21）印刷号链接 plain-L 页级事实
+
+- 关键口径修正：`read_printed_chain(facts=)` 的契约是 `skeleton.page_region` 的 **(plain L, page_cut)**，
+  **不是** `PageFacts.arr`（detection_gray）；实测 gallery 页两者差 24,111/34.8M 像素、ND 链条目不等，
+  按字面接会破等价门。实现改为 `stage_locate._chain_facts` 用 `page_region` 在 4 线程小池并行构建。
+- 实测：号链段 0.623→0.314 s（另一组干净测量 1.203→0.562 s），**net −0.3~−0.6 s**；完整 locate
+  2.507→2.385 s（几何 CV 段噪声大）。
+- 等价：gallery 真图 entries/report/grid 与旧路逐字段相等；ND `printed-chain.json` 的 chain/gridUncertain
+  对 golden 逐字段相等（trusted/values 81/81、grid 4、entries 118）。
+- 顺带在 `numbers.read_printed_chain` docstring 注明口径（99a1a42）。
+
+### T17（完成，6b2d5c6）TAB 两遍链共享 `_prepare_task`
+
+- `read_tab_facts(..., prepared)` run 内记忆化（callId→prepare 结果，含 None；不落盘/不加版本）；
+  `stage_read` pass1/pass2 共用；bridges 只在目标函数签名支持时透传（避免改 test_cli 的 4 参替身）。
+- 实测：pass2 `collect_tab_facts` **1447–1572 → 463–502 ms（−1.0~1.1 s CPU）**；
+  **冷跑 `--until read` 墙钟无可测收益（20.5/22.3→20.9/21.3 s）**——T9 重叠把父进程 TAB 藏在池关键路径后，
+  省下的时间变成更长的 collect 等待。收益只在 TAB 链处于关键路径时体现：几何缓存命中 + 强制 TAB miss 的
+  隔离口径 read 中位 **11.36→7.65 s**（model/hybrid 读、warm TAB miss 场景）。
+- 等价：两口径 sha 全等 + labels/suspects 逐字段相等。
+
+### T18a（完成，d2d45f5）`calls/` 响应回放（spec §8.1）
+
+- `DeepSeekClient.read` 先构请求体，再查 `calls/<callId>.{req,resp}.json`：仅当 **payload + promptVersion +
+  schemaVersion + model 全等**才回放（repair 重试 suffix 变化自然 miss，不会把旧回复当新答案）。
+- 回放返回 `cached=True`、`usage={}` → `CostGuard` 不计费；**没有 API key 也能复跑已录曲目**。
+- 测试：providers 15 passed（新增 4 条：命中回放、payload 变化 miss、无 key 回放、空内容不复活）；
+  相关回归 `tests/test_locate_resume + locate/staff + measure + providers` 642 passed。
+
+### Phase E 仍待办
+
+- **T18b**（Lead）：去掉 `--resume` 门槛的幂等命中（pageset/skeleton/profile/chain），前置：给
+  `rhythm-geometry.json` 补 detector 版本
+- **T19**：class-5 `class5-align.json` 读回
+- 冷跑绝对总账空载复测 + 全量 pytest/code_health/golden 终门
