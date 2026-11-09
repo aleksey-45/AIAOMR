@@ -340,6 +340,8 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any], video_scale: boo
     `video_scale=True` 只给 class-5 播放器截图用：字号带放宽到 0.95–1.45 格（视频实测
     1.12–1.24），位置带下界 0.30；TAB 品数/速度数字仍由"五线谱上方"位置带排除。
     `facts` 是 `{页序号(1 基): (灰度, cut)}` 每页缓存；缺省时按旧路每页现算。
+    **口径**：这里的灰度必须是 `page_region()` 的 plain-L（+`page_cut`），不是 `detection_gray()`
+    的去彩灰度——两者在彩边像素上可差上万像素、会改链条目（T16 实测）。
     """
     entries: list[PrintedNumber] = []
     for page_index, (page, image) in enumerate(zip(pageset.pages, images)):
