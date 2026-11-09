@@ -185,21 +185,22 @@ def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
     return {measure: computed[measure] for measure in measures if measure in computed}
 
 
-def _tab_first_pass(ctx: RunContext, tasks: list, prepared: dict) -> tuple[str, object]:
+def _tab_first_pass(ctx: RunContext, tasks: list, prepared: dict, derived: dict) -> tuple:
     """TAB 字形链第一遍 + 滑弦检测（不依赖几何节奏）；返回缓存命中标记或两遍的输入。"""
     path = ctx.out_dir / TAB_GEOMETRY
     if "read" not in ctx.args.force:
         cached = load_tab_geometry(path, ctx.sha, ctx.pageset)
         if cached is not None:
             return "cached", cached
-    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images, prepared=prepared)
+    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images,
+                             prepared=prepared, derived=derived)
     slides = _geometry_slides(ctx.pageset, ctx.crop_images, tasks)
     return "fresh", (tab1, slides)
 
 
 def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple,
-                  prepared: dict) -> tuple:
-    """第二遍自举读（依赖几何读数做 seeds）并落盘；两遍共用 `prepared`，缓存命中直接返回。"""
+                  prepared: dict, derived: dict) -> tuple:  # noqa: E501 - 参数多
+    """第二遍自举读：两遍共用 `prepared`/`derived`，并复用第一遍机器标签（T22d）。"""
     kind, payload = first
     if kind == "cached":
         return payload
@@ -215,7 +216,9 @@ def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple,
         slides,
     )
     tab2 = collect_tab_facts(
-        tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images, prepared=prepared)
+        tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images,
+        prepared=prepared, derived=derived,
+        machine_labels=tab1.machine_labels_by_measure)
     if tab2 is not None:
         save_tab_geometry(ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset, tab1, tab2, slides)
     return tab1, tab2, slides
@@ -301,8 +304,7 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
 
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
-    read_t0 = time.perf_counter()
-    timings: dict[str, int] = {}
+    read_t0 = time.perf_counter(); timings: dict[str, int] = {}
     memory = ctx.args.input_class == _MEMORY_CROP_CLASS
     cache_hit = memory and _tab_cache_hit(ctx)
     cached, job = _submit_geometry(ctx)
@@ -320,8 +322,8 @@ def stage_read(ctx: RunContext) -> None:
         if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
         ctx.tasks = tasks
         ctx.crop_images = images if memory else load_crop_images(tasks)
-        prepared: dict = {}  # TAB 两遍链共用的裁片预处理（run 内存，不落盘）
-        first_pass = _tab_first_pass(ctx, tasks, prepared)
+        prepared, derived = {}, {}  # 两遍链共用：裁片预处理 / pass1 归一化字形
+        first_pass = _tab_first_pass(ctx, tasks, prepared, derived)
         rhythms = _collect_geometry(ctx, cached, tasks, job)
         timings.update(job.timings_ms(read_t0))
         job = None
@@ -329,7 +331,7 @@ def stage_read(ctx: RunContext) -> None:
         if job is not None:
             abort_geometry(job)
     pass2_at = time.perf_counter()
-    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass, prepared)
+    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass, prepared, derived)
     timings["pass2Start"] = int((pass2_at - read_t0) * 1000)
     timings["pass2End"] = int((time.perf_counter() - read_t0) * 1000)
     if ctx.args.input_class == 5:

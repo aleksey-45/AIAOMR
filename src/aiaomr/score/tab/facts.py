@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -218,6 +219,19 @@ def _add_seeds(
             tags_by_block[(measure_index, block_index)].append(tag)
 
 
+#: 字形分类线程数（T22d：纯读-only kNN，numpy/cv2 释放 GIL；结果与串行逐字段相同）。
+_CLASSIFY_THREADS = 8
+
+
+def _classify_measures(worker, measure_indices: list[int]) -> dict:
+    """按小节并行跑 `worker`（每小节独立、只读库），按输入顺序返回 dict（确定性/序列化顺序不变）。"""
+    workers = min(_CLASSIFY_THREADS, len(measure_indices))
+    if workers <= 1:
+        return {index: worker(index) for index in measure_indices}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return dict(pool.map(lambda index: (index, worker(index)), measure_indices))
+
+
 def _classify_labels(
     library: GlyphLibrary,
     blocks_by_measure: dict[int, list[dict]],
@@ -226,8 +240,10 @@ def _classify_labels(
     tag_indices: dict[str, list[int]],
 ) -> dict[int, list[BlockValue | None]]:
     """每块的字形库分类结果；分类时排除该块自己的种子（对账模式），读不出给 None。"""
-    labels_by_measure: dict[int, list[BlockValue | None]] = {}
-    for measure_index, block_dicts in blocks_by_measure.items():
+
+    def classify_measure(measure_index: int) -> list[BlockValue | None]:
+        block_dicts = blocks_by_measure[measure_index]
+        glyphs = glyphs_by_measure[measure_index]
         labels: list[BlockValue | None] = []
         for block_pos, block_dict in enumerate(block_dicts):
             exclude = {
@@ -235,13 +251,14 @@ def _classify_labels(
                 for tag in tags_by_block.get((measure_index, block_pos), [])
                 for sample_index in tag_indices.get(tag, [])
             }
-            masks = glyphs_by_measure[measure_index][block_pos]
+            masks = glyphs[block_pos]
             if not masks or len(masks) != block_dict["glyphs"]:
                 labels.append(None)
                 continue
             labels.append(library.classify_block(masks, exclude=exclude or None))
-        labels_by_measure[measure_index] = labels
-    return labels_by_measure
+        return labels
+
+    return _classify_measures(classify_measure, list(blocks_by_measure))
 
 
 def _machine_labels(
@@ -251,16 +268,19 @@ def _machine_labels(
     """纯机器读（只用模板先验、不含模型种子）的分类结果。"""
     machine_library = GlyphLibrary()
     machine_library.add_priors()
-    machine_labels: dict[int, list[BlockValue | None]] = {}
-    for measure_index, block_dicts in blocks_by_measure.items():
-        machine_labels[measure_index] = [
-            machine_library.classify_block(glyphs_by_measure[measure_index][block_pos])
-            if glyphs_by_measure[measure_index][block_pos]
-            and len(glyphs_by_measure[measure_index][block_pos]) == block_dict["glyphs"]
-            else None
-            for block_pos, block_dict in enumerate(block_dicts)
-        ]
-    return machine_labels
+
+    def classify_measure(measure_index: int) -> list[BlockValue | None]:
+        glyphs = glyphs_by_measure[measure_index]
+        labels: list[BlockValue | None] = []
+        for block_pos, block_dict in enumerate(blocks_by_measure[measure_index]):
+            masks = glyphs[block_pos]
+            if not masks or len(masks) != block_dict["glyphs"]:
+                labels.append(None)
+            else:
+                labels.append(machine_library.classify_block(masks))
+        return labels
+
+    return _classify_measures(classify_measure, list(blocks_by_measure))
 
 
 def _collect_suspects(
@@ -289,6 +309,8 @@ def read_tab_facts(
     images: dict[str, np.ndarray],
     reads: list[MeasureRead] | None = None,
     prepared: dict[str, object] | None = None,
+    derived: dict | None = None,
+    machine_labels: dict[int, list[BlockValue | None]] | None = None,
 ) -> TabFacts:
     """裁片数组（+ 可选的模型读数）→ 每小节 TAB 字形标签与事实。
 
@@ -296,13 +318,16 @@ def read_tab_facts(
     **对账模式（传 `reads`）**：模型 digit 当弱种子入库，并产出 A8/A8b 事实（回归用）。
     `systems`：`{(page, system_id): System}`；`images`：`{callId: 灰度数组}`。
     `prepared`：run 内的 `_prepare_task` 记忆化（callId → 结果或 None），TAB 两遍链共用；
-    结果只读复用（下游会新建字典/掩码副本），不落盘、不带缓存版本。不传时每遍重算（旧行为）。
+    `derived`：run 内复用缓存（第一遍填 `"glyphs"` 归一化字形，第二遍直接取）；
+    `machine_labels`：第二遍复用第一遍的机器标签（纯先验分类，逐字段相同），省一次全量分类。
     """
     reads_by_index = {read.index: read for read in (reads or [])}
     library = GlyphLibrary()
     library.add_priors()
     blocks_by_measure: dict[int, list[dict]] = {}
     glyphs_by_measure: dict[int, list[list[np.ndarray]]] = {}
+    cached_glyphs: dict[int, list[list[np.ndarray]]] = (
+        {} if derived is None else derived.setdefault("glyphs", {}))
     samples: list[GlyphSample] = []
     tags_by_block: dict[tuple[int, int], list[str]] = defaultdict(list)
 
@@ -321,10 +346,15 @@ def read_tab_facts(
             read = reads_by_index.get(measure_index)
             if reads is not None and (read is None or read.unreadable or not read.beats):
                 continue
+            if measure_index not in glyphs_by_measure:
+                glyphs = cached_glyphs.get(measure_index)
+                if glyphs is None:
+                    glyphs = _normalized_glyphs(items, masks_by_block)
+                    cached_glyphs[measure_index] = glyphs
+                glyphs_by_measure[measure_index] = glyphs
             block_dicts = [{"string": int(block.string), "tied": bool(block.tied)}
                            for _index, block, _x, _left, _right in items]
             blocks_by_measure[measure_index] = _stored_blocks(items)
-            glyphs_by_measure[measure_index] = _normalized_glyphs(items, masks_by_block)
             if read is None:
                 continue
             _add_seeds(
@@ -343,7 +373,8 @@ def read_tab_facts(
         library, blocks_by_measure, glyphs_by_measure, tags_by_block, tag_indices)
     machine_labels = (
         labels_by_measure if reads is None
-        else _machine_labels(glyphs_by_measure, blocks_by_measure)
+        else (machine_labels if machine_labels is not None
+              else _machine_labels(glyphs_by_measure, blocks_by_measure))
     )
     suspects, abstained = _collect_suspects(
         blocks_by_measure, glyphs_by_measure, machine_labels)
