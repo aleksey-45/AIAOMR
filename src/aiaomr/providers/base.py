@@ -70,6 +70,8 @@ class VisionResponse:
     duration_ms: int
     retry_count: int = 0
     raw: dict | None = None
+    #: True = 本次没有发请求，内容来自 `calls/` 回放（spec §8.1）；调用方不应再计费。
+    cached: bool = False
 
 
 class ProviderError(RuntimeError):

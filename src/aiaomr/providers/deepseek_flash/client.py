@@ -96,10 +96,13 @@ class DeepSeekClient:
 
     # ---- 调用与重试 ---------------------------------------------------
     def read(self, request: VisionRequest) -> VisionResponse:
+        payload = self.build_request(request)
+        replay = self._replay_recorded(request, payload)
+        if replay is not None:
+            return replay
         key = self._api_key or os.environ.get("DEEPSEEK_API_KEY", "")
         if not key:
             raise ProviderError(ErrorCode.E_VLM_HTTP, "缺少 DEEPSEEK_API_KEY")
-        payload = self.build_request(request)
         retry_empty_left = self.caps.retry_empty
         retry_http_left = self.caps.retry_http
         retries = 0
@@ -195,6 +198,40 @@ class DeepSeekClient:
         content = repaired["messages"][0]["content"]
         content.append({"type": "text", "text": note[:_MAX_REPAIR_CHARS]})
         return repaired
+
+    def _replay_recorded(
+        self, request: VisionRequest, payload: dict
+    ) -> VisionResponse | None:
+        """spec §8.1：同一 callId + 同一请求体命中原样回放，不再发请求、不重复计费。
+
+        只认「请求体逐字段相同」的缓存：repair 重试的 suffix 变了、prompt/schema 版本变了都会
+        自然 miss 并重发，避免把旧回复当成新请求的答案。回放的 usage 置空，调用方据此不计费。
+        """
+        if self._record_dir is None:
+            return None
+        request_path = self._record_dir / f"{request.call_id}.req.json"
+        response_path = self._record_dir / f"{request.call_id}.resp.json"
+        if not (request_path.exists() and response_path.exists()):
+            return None
+        try:
+            recorded = json.loads(request_path.read_text(encoding="utf-8"))
+            stored = json.loads(response_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+        if (
+            recorded.get("payload") != payload
+            or recorded.get("promptVersion") != request.prompt_version
+            or recorded.get("schemaVersion") != request.schema_version
+            or recorded.get("model") != self.caps.model
+        ):
+            return None
+        raw = stored.get("raw")
+        content = _content_of(raw) if isinstance(raw, dict) else ""
+        if not content.strip():
+            return None
+        return VisionResponse(
+            content=content, usage={}, duration_ms=0, retry_count=0, raw=raw, cached=True
+        )
 
     def _record(
         self,

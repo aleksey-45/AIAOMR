@@ -195,3 +195,59 @@ def test_stub_replays_recorded_response(tmp_path: Path) -> None:
 
     with pytest.raises(ProviderError):
         stub.read(request(call_id="missing"))
+
+def test_recorded_call_is_replayed_without_network(tmp_path: Path) -> None:
+    """spec §8.1：同一 callId 命中 calls/ 即复用，不再发请求、不重复计费。"""
+    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
+    request_obj = request()
+    first.read(request_obj)
+
+    session = FakeSession([])
+    second = make_client(session, record_dir=tmp_path)
+    replay = second.read(request_obj)
+
+    assert replay.cached is True
+    assert replay.content == '{"measures": []}'
+    assert replay.usage == {}
+    assert session.calls == []
+
+
+def test_cache_miss_when_payload_changes(tmp_path: Path) -> None:
+    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
+    first.read(request())
+
+    session = FakeSession([ok('{"measures": [{"index": 1}]}')])
+    second = make_client(session, record_dir=tmp_path)
+    response = second.read(request(prompt_suffix="Measures: 2-5."))
+
+    assert response.cached is False
+    assert len(session.calls) == 1
+
+
+def test_replay_needs_no_api_key(tmp_path: Path) -> None:
+    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
+    first.read(request())
+
+    session = FakeSession([])
+    second = DeepSeekClient(CAPS, api_key="", session=session, record_dir=tmp_path,
+                            sleep=lambda _s: None)
+    response = second.read(request())
+
+    assert response.cached is True
+    assert session.calls == []
+
+
+def test_empty_recorded_content_is_not_replayed(tmp_path: Path) -> None:
+    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
+    first.read(request())
+    resp_path = tmp_path / "c0001.resp.json"
+    data = json.loads(resp_path.read_text(encoding="utf-8"))
+    data["raw"]["choices"][0]["message"]["content"] = ""
+    resp_path.write_text(json.dumps(data), encoding="utf-8")
+
+    session = FakeSession([ok()])
+    second = make_client(session, record_dir=tmp_path)
+    response = second.read(request())
+
+    assert response.cached is False
+    assert len(session.calls) == 1
