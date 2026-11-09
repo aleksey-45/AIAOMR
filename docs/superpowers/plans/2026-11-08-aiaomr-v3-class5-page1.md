@@ -64,7 +64,8 @@
 | C1c 视频尺度节奏 | `03daba5` | 符头补回/tie 符尾守卫；page1 82/88、bar=2 |
 | C1d 裁片 deg/薄梁 | `3549354` | `fix_task_deg`（59.79→17）+ 3px 薄梁回收；page1 **87/88、bars 51/51、audit bar=0** |
 | C4 验收 | （验证，无代码） | 真实 key 一次：alignment 51/51、string/pitch 87/88、barErrors=0、calls 22、cny 0.0213；四曲 16/16 sha、全量 1402 passed（干净树）、code_health 0 |
+| C1e m19 修复 | `ccb8a9e` | 滑弦斜线剔除（`digit_scan.drop_slide_marks`）；第 1 页 note **88/88**、bars 51/51、audit=0；四曲 16/16 sha、全量 1436 passed |
 | C5 收口 | 本文档提交 | spec §1.1/§5.2/§8/§10.4、AGENTS class-5 口径、detectors 对齐判据、current-state 时间线 |
 
-**已知缺口/后续**：m19 单音值差（tie 链块值，1/88，不猜）；C2 alignment 的 `printed_first` 仍空（号链无可信号）；整曲（帧 2/3/4 合并）与其它 class-5 页面未做。**回退条件**见 detectors class-5 节。
+**已知缺口/后续**：m19 已由 C1e 修复（斜线候选并入 `11` 导致整组丢块，现 88/88）；C2 alignment 的 `printed_first` 仍空（号链无可信号）；整曲（帧 2/3/4 合并）与其它 class-5 页面未做。**回退条件**见 detectors class-5 节。
 
