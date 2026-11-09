@@ -546,3 +546,29 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
    （普通重跑 ~25 s → ~2 s，spec §2.10/§7.1.4）
 2. **T19**：class-5 `class5-align.json` 读回（class-5 warm −1.2~1.5 s）
 3. 冷跑空载终测 + 全量 pytest 收尾
+### T18b（完成，22424ee）普通重跑 = `--resume`（幂等键命中）
+
+- `pageset.json`/`skeleton.json` 正文格式不变，顶层加 `_cache` 信封：
+  pageset = `version + inputSha256 + preprocessKey`；skeleton = `version + inputSha256 + layoutKey + preprocessKey`；
+  `preprocessKey` = `PREPROCESS_VERSION + 逐页 ops/尺寸 sha`（无 manifest 记 "none"）。
+- `stage_locate`/`stage_skeleton` 去掉 `--resume` 门；`--force locate/skeleton` 仍强制重算；
+  `stage_input` 幂等命中时置 `ctx.args.resume=True`（spec §2.10「重跑=resume」）→ preprocess 不解码、
+  read 复用已付 measures（未改 preprocess.py）。
+- 缺信封/版本不符/键不符/JSON 坏/正文校验失败 → 当没有缓存（旧格式自然重建）。
+- **e2e（ND 真实 4 页，外部负载 ~44%）**：冷跑 **27.5 s** → 普通重跑 **1.5 s** → `--resume` **1.49 s**；
+  事件流：重跑只有 `locate.cached` + `skeleton.cached`、无 preprocess 事件；`--force locate/skeleton`
+  语义正常（page-owner 实测 6.68/2.95 s）。
+- **golden 等价门 PASS**（pageset/skeleton 比较器已忽略 `_cache` 信封；judgements/rhythm/tab/
+  printed-chain/`.gp5` 全等、alarms 32）；冷跑与重跑产物 sha 全等。
+- 提交快照独立 worktree 复验：`test_cli + test_locate_resume + test_idempotent_rerun + test_preprocess +
+  measure + layers/spec_refs/code_budget` → 238 passed / 2 skipped。
+
+### 当前冷跑口径
+
+- 基线 37.16 s → **27.5 s（负载 44%）**；空载终测待补（低负载预计 ~24–26 s）。
+- warm / 普通重跑都到 1.5 s 量级。
+
+### 剩余
+
+- T19（crop-owner 在跑）：class-5 帧对齐缓存复用
+- 全量 pytest 收尾（T18b 后）、空载冷跑终测、README/current-state 性能数字同步
