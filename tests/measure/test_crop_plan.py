@@ -317,3 +317,24 @@ def test_rendered_crops_match_legacy_rgb_render(tmp_path: Path) -> None:
         legacy_png = io.BytesIO()
         _legacy_render_spec(image, spec, strip[0]).save(legacy_png, format="PNG")
         assert Path(task.crop.path).read_bytes() == legacy_png.getvalue()
+
+def test_plan_in_memory_parallel_render_matches_serial(tmp_path) -> None:
+    """T27：并行裁片渲染与单线程逐字段/逐像素一致（只并行化，不改像素）。"""
+    from aiaomr.measure import crop_plan
+
+    arr, bands = one_system_page(width=3000, height=900, deg=60, bars=(100, 800, 1500, 2200, 2900))
+    system = system_of(bands, tab_spacing=90, page_width=3000)
+    system.measures = find_bars(arr, system, deg=60.0)
+    image = Image.fromarray(arr).convert("RGB")
+    cfg = load_config("deepseek_flash")
+    crop_plan.CROP_RENDER_WORKERS = 1
+    serial = crop_plan.plan_in_memory(image, [system], tmp_path / "s", cfg)
+    crop_plan.CROP_RENDER_WORKERS = 4
+    parallel = crop_plan.plan_in_memory(image, [system], tmp_path / "p", cfg)
+
+    assert [task.callId for task in serial[0]] == [task.callId for task in parallel[0]]
+    assert set(serial[1]) == set(parallel[1])
+    for key in serial[1]:
+        assert np.array_equal(serial[1][key], parallel[1][key]), key
+    for key in serial[2]:
+        assert serial[2][key].tobytes() == parallel[2][key].tobytes(), key

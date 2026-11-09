@@ -63,17 +63,26 @@ def _run_stages(ctx: RunContext) -> None:
     stage_class5_align(ctx)
     if not ctx.stopped:
         stage_preprocess(ctx)
+    if ctx.args.until == "preprocess":
+        ctx.stopped = True
     if not ctx.stopped:
         stage_locate(ctx)
     if not ctx.stopped:
         stage_route(ctx)
+    if ctx.args.until == "route":
+        ctx.stopped = True
     if not ctx.stopped:
         stage_skeleton(ctx)
+    if ctx.args.until == "skeleton":
+        ctx.stopped = True
     if not ctx.stopped:
         stage_read(ctx)
     collect_reads(ctx)
     if not ctx.stopped:
         stage_verify(ctx)
+    if ctx.args.until == "verify":
+        ctx.stopped = True
+    if not ctx.stopped:
         stage_assemble(ctx)
     if not ctx.stopped:
         stage_write(ctx)

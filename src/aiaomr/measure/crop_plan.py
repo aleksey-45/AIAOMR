@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import math
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,10 +25,12 @@ from ..kernel.config import Config
 from ..kernel.contracts import Crop, MeasureBox, MeasureTask, System
 from .crop_manifest import manifest_path, read_manifest, write_manifest
 
+#: 裁片渲染线程数：PIL 像素操作在 C 层释放 GIL，顺序/判据仍在主线程（产物不变，T27）。
+CROP_RENDER_WORKERS = 4
+
 # RD-11 规定的固定外拓：五线谱上下各 2 格、TAB 上下各 1 格，单位是 deg（排版规范，写死）。
 _STAFF_PAD_DEG = 2.0
 _TAB_PAD_DEG = 1.0
-
 
 @dataclass(frozen=True)
 class _CropContext:
@@ -36,7 +39,6 @@ class _CropContext:
     out_path: Path
     target_mp: float
     page_index: int
-
 
 @dataclass(frozen=True)
 class _CropSpec:
@@ -305,6 +307,11 @@ def plan(
     return tasks
 
 
+def _render_one(page_image: Image.Image, spec: _CropSpec, strip: Image.Image | None):
+    image = _render_spec_image(page_image, spec, strip)
+    return image, np.asarray(image.convert("L"), dtype=np.float32)
+
+
 def plan_in_memory(
     page_image: Image.Image,
     systems: list[System],
@@ -320,6 +327,9 @@ def plan_in_memory(
     第三个返回值只给 `write_crop_pngs()` 物化模型裁片用（PNG 与 `plan()` 的字节同源）。
     `render=False`（TAB 证据命中缓存时用）：不渲染、不产数组，只给任务元数据；
     此时也不裁引用条，避免把懒打开的整页图拉回解码（F17）。
+
+    渲染阶段按 `CROP_RENDER_WORKERS` 并行（T27）：只并行纯像素操作，spec 顺序/坐标/缩放
+    参数与串行路径一致，产物逐字节不变。
     """
     ctx = _CropContext(
         out_path=Path(out_dir) / "crops",
@@ -332,6 +342,7 @@ def plan_in_memory(
     tasks: list[MeasureTask] = []
     images: dict[str, np.ndarray] = {}
     rendered: dict[str, Image.Image] = {}
+    pending: list[tuple[_CropSpec, tuple[Image.Image | None, int]]] = []
     for spec, strip in _specs_of(page_image, systems, ctx, cfg, skip_measures, render):
         task = spec.task
         reuse_hit = (Path(task.crop.path).exists()
@@ -342,13 +353,23 @@ def plan_in_memory(
         elif render:
             if Path(task.crop.path).exists():
                 Path(task.crop.path).unlink()  # 过期裁片：指纹已变，防止后续误复用
-            image = _render_spec_image(page_image, spec, strip[0])
-            rendered[task.callId] = image
-            images[task.callId] = np.asarray(image.convert("L"), dtype=np.float32)
+            pending.append((spec, strip))
         elif Path(task.crop.path).exists() and not reuse_hit:
             Path(task.crop.path).unlink()  # 不渲染也不许留过期像素给下次 `--resume`
         manifest[task.callId] = spec.fingerprint
         tasks.append(task)
+    if pending:
+        page_image.load()  # 线程共享只读像素，先一次性解码，避免懒加载竞争
+        workers = min(CROP_RENDER_WORKERS, len(pending))
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                results = list(pool.map(
+                    lambda item: _render_one(page_image, item[0], item[1][0]), pending))
+        else:
+            results = [_render_one(page_image, spec, strip[0]) for spec, strip in pending]
+        for (spec, _strip), (image, array) in zip(pending, results):
+            rendered[spec.task.callId] = image
+            images[spec.task.callId] = array
     write_manifest(manifest_file, {task.callId: manifest[task.callId] for task in tasks})
     return tasks, images, rendered
 
