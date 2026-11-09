@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -52,9 +53,39 @@ def detection_gray(image: Image.Image) -> np.ndarray:
 
 
 def load_page(path: str) -> tuple[Image.Image, np.ndarray]:
-    """读图：EXIF 先转正（R-01），检测用灰度去掉彩色覆盖物。"""
-    image = ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    """读图：EXIF 先转正（R-01），检测用灰度去掉彩色覆盖物（PNG 走 imagecodecs 快解）。"""
+    image = load_rgb_image(path)
     return image, detection_gray(image)
+
+
+def _fast_png_image(path: str) -> Image.Image | None:
+    """PNG 快速解码（imagecodecs，函数内懒 import）；不适用/缺包/失败返回 None。
+
+    只在"8 位 RGB/RGBA/L 且无 EXIF"时启用：PNG 带 EXIF 方向或其它格式仍走 PIL，
+    方向与像素语义一律以 PIL 路径为准（脚本内解码结果与 PIL 逐像素相等）。"""
+    probe = Image.open(path)
+    try:
+        if (probe.format != "PNG" or len(probe.getexif()) > 0
+                or probe.mode not in {"RGB", "RGBA", "L"}):
+            return None
+    finally:
+        probe.close()
+    try:
+        import imagecodecs
+    except ImportError:
+        return None
+    try:
+        return Image.fromarray(imagecodecs.png_decode(Path(path).read_bytes()))
+    except Exception:  # noqa: BLE001 - 解码失败一律回落 PIL
+        return None
+
+
+def load_rgb_image(path: str) -> Image.Image:
+    """读图（EXIF 转正 + RGB）：PNG 先走 imagecodecs 快解，其余/失败回落 PIL。"""
+    image = _fast_png_image(path)
+    if image is None:
+        image = Image.open(path)
+    return ImageOps.exif_transpose(image).convert("RGB")
 
 
 def locate_page(

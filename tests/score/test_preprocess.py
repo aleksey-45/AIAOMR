@@ -13,7 +13,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from aiaomr.score.locate.page import locate
 from aiaomr.score.preprofile import (
@@ -259,3 +259,21 @@ def test_real_lowres_page_triggers_lowres_but_is_known_info_loss(tmp_path) -> No
         assert image.size[0] * image.size[1] / 1e6 >= LOWRES_TARGET_MP - 1e-6
     pageset, _images = locate([ctx.pages[0]], 3)
     assert not any(page.systems for page in pageset.pages)  # 已知信息损失
+
+
+# --- T12：cli 读图也走 PNG 快解（像素与 PIL 路径一致） -----------------------
+
+
+@pytest.mark.slow
+def test_load_page_image_matches_pil_pixels() -> None:
+    """cli 读图（preprocess 解码）走 imagecodecs 快解且与 PIL 路径逐像素相等。"""
+    from aiaomr.cli.preprocess import load_page_image
+    from aiaomr.score.locate import page as locate_page
+
+    real = ROOT_PAGES / "tests/fixtures/staff/gallery/export/page01.png"
+    assert locate_page._fast_png_image(str(real)) is not None
+
+    image = load_page_image(str(real))
+    reference = ImageOps.exif_transpose(Image.open(real)).convert("RGB")
+    assert np.array_equal(np.asarray(image), np.asarray(reference))
+    assert np.array_equal(np.asarray(image.convert("L")), np.asarray(reference.convert("L")))

@@ -8,11 +8,14 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-from PIL import Image
+from PIL import Image, ImageOps
 
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate import page, preprocess
@@ -391,3 +394,89 @@ def test_locate_single_page_skips_thread_pool(
     actual, _actual_images = page.locate(paths, 3)
 
     assert actual.model_dump() == expected.model_dump()
+
+
+# --- T12：PNG 快解（imagecodecs 懒加载，像素以 PIL 为准） --------------------
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def _pil_rgb(path: Path) -> Image.Image:
+    return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+
+
+@pytest.mark.slow
+def test_png_decode_matches_pil_pixels() -> None:
+    """真图：imagecodecs 快解与 PIL 路径逐像素相等（RGB 与 L 全链路）。"""
+    fast = page._fast_png_image(str(REAL_PAGE))
+    assert fast is not None, "PNG 快解路径没生效（缺包/回落会掩盖等价性）"
+
+    image, gray = page.load_page(str(REAL_PAGE))
+    reference = _pil_rgb(REAL_PAGE)
+
+    assert np.array_equal(np.asarray(image), np.asarray(reference))
+    assert np.array_equal(gray, page.detection_gray(reference))
+    assert np.array_equal(np.asarray(image.convert("L")), np.asarray(reference.convert("L")))
+
+
+@pytest.mark.parametrize("mode", ["RGB", "RGBA", "L"])
+def test_fast_png_decode_matches_pil_for_modes(tmp_path, mode: str) -> None:
+    """8 位 RGB/RGBA/L PNG：快解数组与 PIL 解码逐像素相等，转 RGB 后也相等。"""
+    shape = (37, 29) if mode == "L" else (37, 29, len(mode))
+    array = np.random.default_rng(20261109).integers(0, 256, size=shape, dtype=np.uint8)
+    path = tmp_path / f"page_{mode}.png"
+    Image.fromarray(array).save(path)
+
+    fast = page._fast_png_image(str(path))
+    assert fast is not None
+    assert np.array_equal(np.asarray(fast), np.asarray(Image.open(path)))
+    assert np.array_equal(
+        np.asarray(page.load_rgb_image(str(path))), np.asarray(_pil_rgb(path)))
+
+
+def test_png_decode_falls_back_to_pil_without_imagecodecs(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """缺包（import 失败）回落 PIL：不抛异常、像素与 PIL 路径一致。"""
+    monkeypatch.setitem(sys.modules, "imagecodecs", None)
+    array = np.random.default_rng(1).integers(0, 256, size=(25, 19, 3), dtype=np.uint8)
+    path = tmp_path / "page.png"
+    Image.fromarray(array).save(path)
+
+    assert page._fast_png_image(str(path)) is None
+    assert np.array_equal(
+        np.asarray(page.load_rgb_image(str(path))), np.asarray(_pil_rgb(path)))
+
+
+def test_png_with_exif_uses_pil_path(tmp_path) -> None:
+    """PNG 带 EXIF 方向时不用快解（方向语义以 PIL 的 `exif_transpose` 为准）。"""
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    path = tmp_path / "exif.png"
+    Image.new("RGB", (30, 20), "white").save(path, exif=exif)
+
+    assert page._fast_png_image(str(path)) is None
+    assert np.array_equal(
+        np.asarray(page.load_rgb_image(str(path))), np.asarray(_pil_rgb(path)))
+
+
+def test_imagecodecs_import_is_lazy() -> None:
+    """启动链（cli.run/stage_locate）不 import imagecodecs；第一次 PNG 解码才 import。"""
+    code = (
+        "import sys\n"
+        "import aiaomr.cli.run\n"
+        "import aiaomr.cli.stage_locate\n"
+        "before = 'imagecodecs' in sys.modules\n"
+        "from aiaomr.score.locate.page import load_page\n"
+        "after_import = 'imagecodecs' in sys.modules\n"
+        "load_page(sys.argv[1])\n"
+        "print(before, after_import, 'imagecodecs' in sys.modules)\n"
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(REAL_PAGE)],
+        cwd=str(ROOT), capture_output=True, text=True, timeout=180, env=env)
+
+    assert result.returncode == 0, result.stderr[-800:]
+    assert result.stdout.split() == ["False", "False", "True"], result.stdout

@@ -15,8 +15,9 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from PIL import Image, ImageOps
+from PIL import Image
 
+from ..score.locate.page import load_rgb_image
 from ..score.preprofile import (
     OP_DESKEW,
     OP_LOWRES,
@@ -36,8 +37,8 @@ MANIFEST = "preprocess.json"
 
 
 def load_page_image(path: str) -> Image.Image:
-    """读图（先按 EXIF 转正、统一 RGB）；预处理只在彩色原图上做。"""
-    return ImageOps.exif_transpose(Image.open(path)).convert("RGB")
+    """读图（先按 EXIF 转正、统一 RGB）；PNG 走 imagecodecs 快解（懒 import，失败回落 PIL）。"""
+    return load_rgb_image(path)
 
 
 def _save_atomic(image: Image.Image, path: Path) -> None:
