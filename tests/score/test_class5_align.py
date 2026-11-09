@@ -178,3 +178,166 @@ def test_real_hanabi_four_frames_align_to_thirteen_systems() -> None:
         assert printed == [1, 23, 29, 45]
     deduped_pairs = {frozenset((record.kept, *record.dropped)) for record in assembly.dedupe}
     assert deduped_pairs == {frozenset(("p3s3", "p4s1")), frozenset(("p3s4", "p4s2"))}
+
+
+def _two_band_assembly() -> PageAssembly:
+    """带完整 SystemBand 字段 + 多段 dedupe/warnings 的装配结果（缓存往返要逐字段）。"""
+    bands = (
+        SystemBand(page=1, system=1, printed_first=1, source_frame=1, local_id="p1s1",
+                   staff_top=100.5, staff_bottom=148.25, tab_bottom=250.75,
+                   x0=50.0, x1=1200.0, units=7, tab_lines=4, band_top=60, band_bottom=290),
+        SystemBand(page=1, system=2, printed_first=None, source_frame=2, local_id="p2s1",
+                   staff_top=410.0, staff_bottom=458.0, tab_bottom=560.0,
+                   x0=48.5, x1=1198.0, units=6, tab_lines=4, band_top=370, band_bottom=600),
+    )
+    return PageAssembly(
+        bands=bands,
+        dedupe=(DedupeRecord(kept="p1s2", dropped=("p2s2", "p3s1"), reason="跨帧重复"),),
+        frame_order=(1, 2), order_source="printed_chain", warnings=("测试告警",),
+    )
+
+
+def _frame_files(tmp_path: Path, count: int = 2) -> list[str]:
+    """真实存在的小文件（缓存键要算逐帧 sha；帧内容本身由 align_frames 替身消费）。"""
+    paths: list[str] = []
+    for index in range(count):
+        path = tmp_path / f"frame{index}.png"
+        path.write_bytes(b"frame-%d" % index)
+        paths.append(str(path))
+    return paths
+
+
+def _align_calls(monkeypatch: pytest.MonkeyPatch, assembly: PageAssembly) -> list[list[str]]:
+    calls: list[list[str]] = []
+
+    def fake_align(paths):
+        calls.append(list(paths))
+        return assembly
+
+    monkeypatch.setattr("aiaomr.cli.stage_input.align_frames", fake_align)
+    return calls
+
+
+def test_class5_align_resume_skips_frames(tmp_path: Path, monkeypatch) -> None:
+    """`--resume` 命中 `class5-align.json` 时不再跑帧对齐，读回装配结果逐字段等于现算。"""
+    import json
+
+    frames = _frame_files(tmp_path)
+    assembly = _two_band_assembly()
+    calls = _align_calls(monkeypatch, assembly)
+    out_dir = tmp_path / "out"
+
+    first = _ctx(5, out_dir, frames)
+    first.sha = "sha-A"
+    assert stage_class5_align(first) is True
+    assert len(calls) == 1
+
+    payload = json.loads((out_dir / ALIGN_ARTIFACT).read_text(encoding="utf-8"))
+    meta = payload["_cache"]
+    assert meta["version"] == 1 and meta["inputSha256"] == "sha-A"
+    assert len(meta["frameShas"]) == len(frames)
+    assert payload["systems"] == 2 and payload["frameOrder"] == [1, 2]  # 摘要正文保持原字段
+
+    second = _ctx(5, out_dir, frames)
+    second.sha = "sha-A"
+    second.args.resume = True
+    second.args.force = []
+    assert stage_class5_align(second) is True
+
+    assert len(calls) == 1  # 命中：没有再调用 align_frames
+    assert second.class5_alignment == assembly  # bands/dedupe/frame_order/order_source/warnings 全等
+    event = [item for item in second.reporter.events if item[1] == "class5.align.done"]
+    assert len(event) == 1
+    assert event[0][2]["cached"] is True
+    assert event[0][2]["systems"] == 2 and event[0][2]["orderSource"] == "printed_chain"
+
+
+def test_class5_align_cache_invalidates_on_input_change(tmp_path: Path, monkeypatch) -> None:
+    """逐帧 sha 或 inputSha256 不符 → 缓存作废、重算并重写（不允许错配旧拼页结果）。"""
+    frames = _frame_files(tmp_path)
+    assembly = _two_band_assembly()
+    calls = _align_calls(monkeypatch, assembly)
+    out_dir = tmp_path / "out"
+
+    first = _ctx(5, out_dir, frames)
+    first.sha = "sha-A"
+    stage_class5_align(first)
+    assert len(calls) == 1
+
+    (tmp_path / "frame0.png").write_bytes(b"changed")  # 帧内容变了（inputSha 不变也要 miss）
+    second = _ctx(5, out_dir, frames)
+    second.sha = "sha-A"
+    second.args.resume = True
+    second.args.force = []
+    stage_class5_align(second)
+    assert len(calls) == 2
+    assert second.class5_alignment == assembly
+
+    third = _ctx(5, out_dir, frames)  # 同一批帧但输入 sha 不同
+    third.sha = "sha-B"
+    third.args.resume = True
+    third.args.force = []
+    stage_class5_align(third)
+    assert len(calls) == 3
+
+
+def test_class5_align_corrupt_or_old_cache_rebuilds(tmp_path: Path, monkeypatch) -> None:
+    """损坏 JSON / 旧格式（无 `_cache` 信封）都当没有缓存：重算并重写成新信封。"""
+    import json
+
+    frames = _frame_files(tmp_path)
+    assembly = _two_band_assembly()
+    calls = _align_calls(monkeypatch, assembly)
+    out_dir = tmp_path / "out"
+
+    first = _ctx(5, out_dir, frames)
+    first.sha = "sha-A"
+    stage_class5_align(first)
+    assert len(calls) == 1
+    payload = json.loads((out_dir / ALIGN_ARTIFACT).read_text(encoding="utf-8"))
+
+    artifact = out_dir / ALIGN_ARTIFACT
+    artifact.write_text("{not json", encoding="utf-8")  # 损坏
+    second = _ctx(5, out_dir, frames)
+    second.sha = "sha-A"
+    second.args.resume = True
+    second.args.force = []
+    stage_class5_align(second)
+    assert len(calls) == 2
+    assert json.loads(artifact.read_text(encoding="utf-8"))["_cache"]["inputSha256"] == "sha-A"
+
+    old = {key: value for key, value in payload.items() if key not in ("_cache", "assembly")}
+    artifact.write_text(json.dumps(old, ensure_ascii=False), encoding="utf-8")  # 旧格式
+    third = _ctx(5, out_dir, frames)
+    third.sha = "sha-A"
+    third.args.resume = True
+    third.args.force = []
+    stage_class5_align(third)
+    assert len(calls) == 3
+    assert third.class5_alignment == assembly
+
+
+@pytest.mark.slow
+def test_real_hanabi_frames_cache_roundtrip_matches_recompute(tmp_path: Path) -> None:
+    """真实 4 帧：第二次 `--resume` 读回的装配结果与第一次现算逐字段相等（缓存不改变语义）。"""
+    if not all((REAL_FRAMES / f"{index}.png").exists() for index in (1, 2, 3, 4)):
+        pytest.skip(f"缺少真实帧：{REAL_FRAMES}")
+    paths = [str(REAL_FRAMES / f"{index}.png") for index in (1, 2, 3, 4)]
+    out_dir = tmp_path / "out"
+
+    first = _ctx(5, out_dir, paths)
+    first.sha = "sha-real"
+    assert stage_class5_align(first) is True
+    computed = first.class5_alignment
+    assert computed is not None and len(computed.bands) == 13
+
+    second = _ctx(5, out_dir, paths)
+    second.sha = "sha-real"
+    second.args.resume = True
+    second.args.force = []
+    assert stage_class5_align(second) is True
+
+    assert second.class5_alignment == computed  # bands/dedupe/frame_order/order_source/warnings
+    event = [item for item in second.reporter.events if item[1] == "class5.align.done"]
+    assert len(event) == 1 and event[0][2]["cached"] is True
+    assert event[0][2]["systems"] == 13
