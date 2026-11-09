@@ -453,4 +453,5 @@
 | `_HEADER_MIN_AREA_DEG2`（代码内常量，判据说明待补） | 0.02 | `headers.py::_HEADER_MIN_AREA_DEG2` | 历史标定（来源待补） |
 | `_HEADER_START_GAP_DEG`（代码内常量，判据说明待补） | 2.0 | `headers.py::_HEADER_START_GAP_DEG` | 历史标定（来源待补） |
 | `_PARALLEL_MIN_PAGES`（代码内常量，判据说明待补） | 2 | `page.py::_PARALLEL_MIN_PAGES` | 历史标定（来源待补） |
+| `_PAGE_FACTS_ATTR`（Page 上挂 PageFacts 的私有属性名，T6 页级事实复用） | `"_page_facts"` | `page.py::_PAGE_FACTS_ATTR` | T6（2026-11-09） |
 | `_TAB_GAP_MAX_DEG`（代码内常量，判据说明待补） | 20.0 | `system.py::_TAB_GAP_MAX_DEG` | 历史标定（来源待补） |
