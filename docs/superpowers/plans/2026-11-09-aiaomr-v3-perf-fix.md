@@ -602,4 +602,43 @@ GPU 由「禁用」改为**默认开启**（有可用 GPU 时加速纯几何 CV�
 spec §1.3/§1.4/§1.8、`AGENTS.md` 红线、`docs/plan-v3.md` §20-C 已同步更新；本计划 §Phase D 开头
 「约束保留：GPU 禁用」自本日起作废（其余约束——AGPL/litellm/懒加载/缺包回落——不变）。
 实施调查与任务见 [`2026-11-09-aiaomr-v3-gpu-accel.md`](2026-11-09-aiaomr-v3-gpu-accel.md)。
+---
 
+## Phase F：GPU 加速（spec §1.8，2026-11-09 用户定）
+
+政策：GPU 默认开启、无 GPU 静默回落；只加速现有纯几何 CV；两条路径产物等价（四曲 16 artifact sha 硬门）；
+依赖只进可选 `gpu` extra（MIT/BSD/Apache，懒加载、不进 CLI 启动链）；**GPU 上下文不得每个 spawn worker 各建一份**；
+必须有显式关闭途径与设备可观测字段；无 GPU 的 CI 必须全绿。
+
+### 可行性现状（Lead 探针，out/tmp/gpu-proto/）
+
+- 硬件 RTX 3060 6GB（驱动 572.83）；CuPy 14.2.0（MIT）在 Windows 需要 `cupy-cuda12x[ctk]` 才有 NVRTC 头文件。
+- 负面结论：**逐模板搬 GPU 的 FFT NCC 没有收益**（2.01s vs CPU 2.27–4.16s/90 模板）；
+  `cupyx.scipy.signal.correlate2d` 更慢（76s）。瓶颈是"每个模板一次全尺寸 FFT"的算法结构，不是设备。
+
+### G0（Lead）依赖与开关登记（探针通过后再做）
+
+- `pyproject.toml` 加 `gpu` extra（候选 cupy-cuda12x==14.2.0，MIT；Windows 安装写 README）；
+  spec §1.4/§1.3/§1.8 与 AGENTS 红线同步；`--no-gpu`/配置项登记 §2.10/§5.1；运行事件/metrics 记录设备与后端版本。
+
+### G1（cv-rhythm-auditor，task-18）批量/直接 NCC R&D 探针
+
+- 目标：90 模板 NCC 响应与 cv2 一致（maxdiff ≤1e-3、argmax 一致）且 **≤ CPU 1/3 用时**（理想 0.1–0.3s）；
+  分母 GPU 积分图；argmax/tie 确定性；显存 <2 GB。
+- 路径：cupy RawKernel 按模板/位置批量算 NCC，或 torch conv2d 按 shape 分组（R&D 专用、不进产品依赖）。
+- 产出 `out/tmp/gpu-proto/report.md` + 结论（是否值得产品化）。
+
+### G2（gated on G1）产品化：GPU 批量符头相关
+
+- 形态：**主进程/固定 1 个 GPU 进程**批量算 matchTemplate 响应 → 峰值候选回 CPU 池继续 stems/beams/rests 等
+  （不改每 worker 建上下文的进程模型）；CPU 池 worker 数相应调整。
+- 门：ND/四曲 16 artifact sha + alarms 32/130 不变；GPU/CPU 两条路径逐字段等价；`--no-gpu` 可复现 CPU 路径；
+  无 GPU 机器全绿；显存与回退路径有测试。
+
+### G3（可选）其它 GPU 热点
+
+`page_cut`/`detection_gray`/裁片 resize/class-5 帧互相关——逐项按"传输 vs 计算"评估，不达标就不做。
+
+### G4 CI/文档
+
+GPU 测试 `skipif`；CI 无 GPU 全绿；README 安装/关闭说明；`docs/current-state.md` 记录设备与收益。
