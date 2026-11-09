@@ -1,0 +1,322 @@
+# AIAOMR v3 性能修复（P0 冷跑 + warm 缓存）Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: 按任务逐个执行：先写会失败的测试、跑红、再实现、跑绿、过门。
+> 勾选框由 Lead 维护。
+
+**Goal:** 落地 `out/analysis/2026-11-09-性能优化审计.md` 的 P0 批：**冷跑 37.2 s → 20–22 s**、
+**warm 6.3 s → 1.5–2.0 s**，全部改动行为等价（逐字节/逐字段 + 四曲 sha 门），不改检测判据、
+不新增依赖。
+
+**非目标（本轮明确不做）：** matchTemplate 模板裁剪与两级扫描重设计、降检测分辨率（30 s 那档另立项，
+需四曲 + 真机门）、class-5 整曲、FFT（已实测负收益）。
+
+**基线（2026-11-09，HEAD `5283a1d`，ND 4 页 4960×7015 / 27 系统 / 102 小节 / 81 裁片）**
+
+| 指标 | 值 | 来源 |
+|---|---|---|
+| 冷跑（`tools/bench_songs.py --only night-dancer`） | **37.16 s** | Lead（复测 33.45–35.64 s，负载差） |
+| 冷跑分阶段 | locate 6.56 / skeleton 3.05 / read 23.64 / verify 0 / write 0.03 / audit 0.17 | metrics.json |
+| 未入账 | preprocess 2.16、import 1.04、python 启动 0.2 | cold.prof / importtime |
+| warm（`--resume`） | **6.30 s**（locate 4.33 = 页解码 0.58 + 画像 2.82 + 号链 1.01；read 0.062；audit 0.45） | 事件流 |
+| 全量 pytest | 412.65 s / 1442 用例（1436 passed / 5 skipped / 1 xfailed） | devloop 审计 |
+| 峰值工作集 | 父进程 1.66 GB（§12 上限 1.5 GB，无 WARN） | pipeline 审计 |
+| 本轮 golden sha（`out/bench/night-dancer`，同目录重跑必须全等） | judgements `e7fca1d0…d7f38a`、rhythm-geometry `d084b86f…9e1df1`、`NIGHT DANCER.gp5` `b337a65d…9b8a68`、alarms 32 | Lead |
+
+**Spec:** `docs/spec-v3.md` §2.10/§7.1.4（resume/幂等）、§8（状态布局/缓存键）、§10（事件契约）、
+§12（墙钟/内存预算）；审计报告 `out/analysis/2026-11-09-性能优化审计.md` §4/§13。
+
+## 全局约束
+
+- 不新增依赖；不改 `pyproject.toml` 运行时依赖；不改 `configs/*.toml`（除非任务明确要求）。
+- 源文件 ≤400 行、单函数 ≤100 行、注释+docstring ≤非空行 25%、不许跨模块 import 私有名；
+  `tools/code_health.py` 必须 0 违规；`tests/test_layers.py`、`tests/test_spec_refs.py` 必须绿。
+- 每个"行为等价"改动必须先写**等价性测试**（旧实现作参考实现，逐元素/逐字段相等），再改实现。
+- 缓存键一律 `inputSha256 + layoutKey + 版本号`（沿用 `cli/geometry_cache.py` 的 `layout_key`）；
+  新增缓存文件必须先读后写、缓存命中即跳过、损坏当没有。
+- 事件契约：`run.finished` 恰好一次、`seq` 连续、stdout 只放事件；**干净页 preprocess 不发事件**
+  （spec PP-05），观测信息只进 `metrics.json`。
+- 不动 `docs/spec-v3.md` 的判据/常量节（Lead 只在必要时补 §1.5 目录与 §5.1 参数登记）；
+  不动判据常量本身。
+- 并行阶段**不 `git add`/`git commit`**；每任务完成后报告改了哪些文件 + 测试命令输出；
+  Lead 在集成门全绿后按任务分别提交（conventional commits）。
+
+## Review Focus（最容易被破坏的语义）
+
+1. **串行 vs 并行路径等价**：几何 CV 的串行回退（≤2 band / 沙箱）与进程池路径必须给出同一份
+   `MeasureRhythm`（本轮 T2/T3 会动灰度输入，注意 uint8/float32 的 `ink()` 归一化口径）。
+2. **PageProfile 复用**：`PageProfile.summary()` 逐字段必须与重新计算一致；`stage_locate` 的
+   `try/except` 降级（异常→空画像）必须保留。
+3. **缓存陈旧**：`rhythm-geometry.json` 键没有 detector 版本（已知缺陷）；本轮新增的
+   `page-profile.json` / `printed-chain.json` 读回必须带 `layoutKey`，否则改定位后会用错缓存。
+4. **事件顺序**：父/池重叠（T9）只改等待方式，`read.done` 仍在最后、`seq` 连续、异常语义不变。
+5. **TAB/`print` 无关**：本轮不碰字形判据，但 T3 改 `gray()` dtype 会牵到 skeleton 链与号链，
+   必须落 `skeleton.json`/`printed-chain.json` 逐字段门。
+
+---
+
+## 任务
+
+### Task 0（Lead）基线固化为 golden
+
+- [x] 用 HEAD 跑一次 ND 冷跑 + warm，产物放 `out/tmp/perf-fix/golden/`；记录
+      `judgements.json` / `rhythm-geometry.json` / `tab-geometry.json` / `.gp5` 的 sha 与 alarms（32）。
+- [x] 同命令再跑一次，确认上述 sha **确定性**（若 judge 文件含时间戳字段，改用"去掉
+      `meta.generatedAt`/`outDir` 后逐字段比较"作为门，并写进本计划）。
+- [x] 记录 warm 事件分阶段、`import aiaomr.cli.run` 墙钟。
+- [x] `--resume` 与直接重跑的行为差异（带/不带 flag 的 phases/付费）写进计划附录。
+
+### Task 1（Lead）`python -m aiaomr` 的 spawn 重导入修复
+
+- **Files**：`src/aiaomr/__main__.py`、`tests/test_entrypoint.py`（新建）。
+- **现状**：`from .cli import main` 在模块顶层 → 每个 spawn 子进程重执行 `__main__` 时把整个 CLI
+  重导入一遍（heavy 启动 7.4 s/20 worker vs light 1.5 s）。
+- [x] **Step 1 写失败测试** `test_import_does_not_load_cli`：子进程
+      `python -c "import aiaomr.__main__; import sys; print('aiaomr.cli' in sys.modules)"` 断言 `False`；
+      再 `test_module_runs`：`python -m aiaomr --help` 退出码 0 且 stdout 有 `usage`。
+- [x] **Step 2 跑测试确认失败**（当前 `test_import_does_not_load_cli` 红）。
+- [x] **Step 3 实现**：import 移进 `if __name__ == "__main__":`；`aiaomr/__init__.py` 不动。
+- [x] **Step 4 回归**：`pytest tests/test_entrypoint.py tests/test_cli.py -q`；ND 冷跑 pool 前后 wall
+      （`out/tmp/lead-prof/heavy_pool.py` 复跑，期望 heavy 形态 −3.8~4.5 s）。
+- [x] **Step 5 报告**：`tests/test_entrypoint.py` 2 passed；`tests/test_cli.py tests/test_layers.py tests/test_packaging.py` 50 passed。**实测无性能收益**（CPython 对 `.__main__` 结尾的 spawn main 直接 return，子进程本来就不重导入 CLI；A/B read 23.08/23.09 vs 23.58/23.19 s），保留为防御性清理，建议 commit `chore(cli): 入口 import 移进 __main__ 守卫（防御性，无性能收益）`。
+
+### Task 2（owner: page-owner）`detection_gray` 的 `np.ptp` 慢归约
+
+- **Files**：`src/aiaomr/score/locate/page.py`、`tests/score/locate/test_page.py`。
+- [x] **Step 1 写失败测试** `test_detection_gray_matches_legacy_formula`：随机 RGB + 真图 fixture，
+      旧 `np.ptp(rgb, axis=2)` 结果 == 新通道式 `maximum/minimum` 结果（`np.array_equal`）；
+      `test_detection_gray_mode_rgb_no_copy`：RGB 输入不再多做一次 `convert("RGB")` 拷贝
+      （用输出等价断言，不测拷贝次数）。
+- [ ] **Step 2 跑红**。
+- [ ] **Step 3 实现**：
+      ```python
+      rgb = np.asarray(image) if image.mode == "RGB" else np.asarray(image.convert("RGB"))
+      chroma = (np.maximum(np.maximum(rgb[..., 0], rgb[..., 1]), rgb[..., 2])
+                - np.minimum(np.minimum(rgb[..., 0], rgb[..., 1]), rgb[..., 2]))
+      ```
+      `gray` 的 PIL `convert("L")` 保留不动。
+- [x] **Step 4 回归**：`pytest tests/score/locate -q` → 582 passed（真图用例标 slow）；微基准 detection_gray 1.547→0.281 s、仅彩度 1.312→0.109 s（12×，逐位相等）。
+- [x] **Step 5 报告** + commit 建议 `perf(locate): detection_gray 彩度改通道式归约（逐位等价）`（已报 Lead，待 sha 门）。
+
+### Task 3（owner: skeleton-owner）skeleton 链 uint8 灰度 + 每页 (arr, cut) 缓存
+
+- **Files**：`src/aiaomr/score/locate/skeleton.py`、`src/aiaomr/score/skeleton_cv.py`、
+  `src/aiaomr/score/locate/staff/numbers.py`、`src/aiaomr/cli/stage_skeleton.py`、
+  `tests/score/test_skeleton_cv.py`、`tests/corpus/test_skeleton_cv.py`（只加等价测试，不改断言）。
+- **现状**：`gray()` float32（139 MB/页）+ 每次 `_count_glyph` 重算 `page_cut`；一次 run 整页转换 14 次。
+- [ ] **Step 1 写失败测试**：`test_gray_uint8_matches_float32`（同一真图：uint8/float32 两种
+      `gray` 下 `page_cut` 相等、`read_printed_measures`/`detect_multirest`/`read_printed_chain`
+      逐字段相等）；`test_page_facts_cache_single_conversion`（monkeypatch `gray` 计数：一页在一次
+      skeleton 阶段只转 1 次）。
+- [ ] **Step 2 跑红**。
+- [ ] **Step 3 实现**：`gray()` 改 `dtype=np.uint8`；在 `read_skeleton_cv` 内建每页
+      `dict[page_number] -> (arr, cut)`，`detect_multirest`/`read_printed_measures`/
+      `_apply_printed_multirest`/`read_printed_chain` 消费同一份；`numbers.read_printed_chain`
+      加可选 `facts=` 参数（默认 None 时保持旧行为）。注意 `numbers.py` 已 353 行，改动
+      ≤400 行预算；超了就先拆 facade。
+- [ ] **Step 4 回归**：`pytest tests/score/test_skeleton_cv.py tests/score/locate/staff -q`；
+      `skeleton.json` / `printed-chain.json` 逐字段 + 花火页 1 `printed` 24/24 + golden sha。
+- [ ] **Step 5 报告** + commit 建议 `perf(locate): skeleton 链整页灰度改 uint8 并每页只算一次`。
+
+### Task 4（owner: read-pipeline-owner）裁片渲染：先做精确等价微改（灰度优先降级为 T4b）
+
+- **Files**：`src/aiaomr/measure/crop_plan.py`、`tests/measure/test_crop_plan.py`。
+- **实测修正（2026-11-09）**：grayscale-first 与现状**不是** ±1 灰度级差——真实页是 RGBA 且带抗锯齿彩边，
+  81/81 裁片有差（0.2207% 像素、max 25 级），会让 `tab-geometry.json` sha 变（1 个 block x 偏 0.38px）。
+  故本轮只做**删两次同 mode `convert("RGB")`**（81/81 逐像素/逐字节等价，−99ms）；
+  grayscale-first（−1490ms/81 张）单独立 **T4b**，走行为门。
+- [x] **Step 1 写失败测试** `test_geometry_crops_are_grayscale_first`：geometry 链内存裁片
+      与现状"RGB 渲染后转 L"逐像素相等（容差 0）；`test_model_crops_still_rgb`：`plan()`
+      （模型路径）输出 PNG 仍是 RGB 且像素不变。
+- [ ] **Step 2 跑红**。
+- [ ] **Step 3 实现**：`plan_in_memory` 用 `page_image.convert("L").crop(...).resize(...)` 生成灰度数组；
+      `_render_spec_image` 保留给模型路径；删同 mode 的 `convert("RGB")`。
+- [x] **Step 4 回归**：`pytest tests/measure/test_crop_plan.py tests/test_cli.py -q` → 46 passed；81/81 裁片逐像素/逐 PNG 字节相等，渲染 −145 ms；
+      geometry 模式裁片 PNG 仍 0 张；golden sha（rhythm/tab/judgements/gp5）。
+- [x] **Step 5 报告** + commit `perf(measure): 去掉 geometry 裁片同 mode 的 RGB 拷贝（像素等价）`。
+
+### Task 5（owner: Lead）audit 先查 alphaTab 可用性
+
+- **Files**：`src/aiaomr/writers/audit.py`、`src/aiaomr/cli/stage_output.py`、`tests/writers/test_audit.py`。
+- [x] Step 1 写失败测试：alphaTab 不可用时 `audit()` 不启动 node 子进程（mock `subprocess.run`
+      断言未调用）且返回"不可用"语义不变；可用时仍正常调用。
+- [x] Step 2 跑红；Step 3 实现（spawn 前检查 `ALPHATAB_PATH` 候选文件存在性）；
+- [x] Step 4 回归 `pytest tests/writers tests/test_cli.py -q`（15 passed / 2 skipped）；Step 5 报告 + commit
+      `perf(writers): audit 先检查 alphaTab 再起 node`。
+
+### Task 6（owner: page-owner，blocked_by Task 2）PageProfile 复用 locate 页级事实
+
+- **Files**：`src/aiaomr/score/locate/preprocess.py`（新增 `PageFacts` + `page_facts()`）、
+  `src/aiaomr/score/locate/page.py`（`locate_page` 产出 facts）、`src/aiaomr/score/route.py`
+  （`PageProfile.measure(..., facts=None)` / `_measure_page` 消费）、`src/aiaomr/cli/stage_locate.py`、
+  `tests/score/locate/test_pagefacts.py`（新建）、`tests/score/test_route.py`。
+- [ ] Step 1 写失败测试：`test_profile_with_facts_matches_recompute`（同一页：`summary()` 逐字段相等）；
+      `test_page_facts_reuse_line_runs_and_extents`（monkeypatch 计数，profile 不再重算）。
+- [ ] Step 2 跑红。
+- [ ] Step 3 实现：`PageFacts(arr, cut, dark, line_runs_result, ink_extents_result, color)`；
+      `locate_page` 构造并随 `locate()` 返回（或存 `page.__dict__`——二选一并写注释）；
+      `PageProfile.measure` 接受 `facts_by_page`，缺失时回落重算（降级语义不变）。
+- [ ] Step 4 回归：`pytest tests/score/locate tests/score/test_route.py -q`；route 事件 profile 逐字段；
+      golden sha + alarms。
+- [ ] Step 5 报告 + commit `perf(locate): PageProfile 复用定位阶段的页级事实`。
+
+### Task 7（owner: page-owner，blocked_by Task 6）warm 路径缓存画像与号链
+
+- **Files**：`src/aiaomr/cli/stage_locate.py`、`src/aiaomr/cli/geometry_cache.py`（或新增
+  `cli/locate_cache.py`，优先复用 geometry_cache）、`tests/test_cli.py`（`test_resume_reads_back_*`）。
+- [ ] Step 1 写失败测试：`test_resume_reads_printed_chain`（第二次 `--resume` 不再调用
+      `read_printed_chain`，monkeypatch 计数；读回值与计算结果逐字段相等）；
+      `test_resume_reads_page_profile`（同上，`PageProfile.summary()` 逐字段）；
+      `test_cache_key_invalidates_on_layout_change`（改 pageset 后不复用）。
+- [ ] Step 2 跑红。
+- [ ] Step 3 实现：`printed-chain.json` 增加 `inputSha256/layoutKey/version` 字段（读旧文件无字段→当没有）；
+      `page-profile.json` 同键；命中时不解码页图（懒 `Image.open` 尺寸）；配套修正 F17
+      `_strip_of` 不得把整页解码拉回（若拉回则记录 warning 并保留解码）。
+- [ ] Step 4 回归：`pytest tests/test_cli.py -q`；warm 墙钟（`--resume` 二次）目标 ≤2.0 s；
+      两次 warm 的 judgements/rhythm/gp5 sha 全等。
+- [ ] Step 5 报告 + commit `perf(cli): warm 复用画像与印刷号链缓存`。
+
+### Task 8（owner: page-owner，blocked_by Task 7）preprocess 解码复用
+
+- **Files**：`src/aiaomr/cli/preprocess.py`、`src/aiaomr/cli/stage_locate.py`、
+  `tests/test_cli.py`（或 `tests/score/test_preprocess.py`）。
+- [ ] Step 1 写失败测试：干净页 preprocess 解码后的图被 locate 复用（monkeypatch `load_page`
+      计数：一次 run 每页只解码一次）；`preprocess` 耗时写入 `metrics.json`（不发事件，符合 PP-05）。
+- [ ] Step 2 跑红。
+- [ ] Step 3 实现：`ctx.preloaded_images`（失败/不适用时回落按路径解码）；`stage_locate` 优先用；
+      计时挂到 metrics（见 Task 10 的计时接口）。
+- [ ] Step 4 回归：四曲干净页 16 artifact sha 不变；golden sha + alarms。
+- [ ] Step 5 报告 + commit `perf(cli): preprocess 解码结果供 locate 复用`。
+
+### Task 9（owner: read-pipeline-owner）父进程 plan/TAB 与几何池重叠
+
+- **Files**：`src/aiaomr/cli/stage_read.py`、`src/aiaomr/score/rhythm_second_opinion.py`、
+  `tests/test_cli.py`、`tests/score/test_rhythm_second_opinion.py`。
+- [ ] Step 1 写失败测试：`test_geometry_pool_overlaps_parent_work`（假 payload：父进程 plan/TAB
+      与池并发，总墙钟 < 串行之和且结果逐字段相等）；`test_pool_error_still_raises_before_build`。
+- [ ] Step 2 跑红。
+- [ ] Step 3 实现：`_geometry_rhythms` 拆出 `submit`→future，父进程依次做 `_plan_tasks`/
+      `_geometry_slides`/`_tab_evidence`，最后 `future.result()`；worker 数随 P0-1 后改
+      `min(len(payloads), max(2, cpu*3//4))`；事件顺序/异常语义不变。
+- [ ] Step 4 回归：`pytest tests/test_cli.py tests/score/test_rhythm_second_opinion.py -q`；
+      events seq 连续 + `run.finished` 一次；golden sha；冷跑 A/B（同负载）。
+- [ ] Step 5 报告 + commit `perf(read): 几何 CV 池与父进程准备重叠`。
+
+### Task 10（Lead）§12 预算观测：墙钟/峰值内存 + stages 补全
+
+- **Files**：`src/aiaomr/cli/stage_output.py`（metrics 写入处）、`src/aiaomr/cli/run.py`
+  （`run.finished` 增字段）、`tests/test_events.py`、`tests/test_cli.py`。
+- **约束**：spec §12 的 20 s / 1.5 GB 是 **WARN 不阻断**；不新增事件类型（字段加在
+  `run.finished` / `metrics.json`）；干净页 preprocess 仍不发事件（PP-05）。
+- [ ] Step 1 写失败测试：`metrics.json` 含 `wallMs`/`peakMemoryMb`/`stagesMs.preprocess`；
+      `run.finished` 含 `wallBudget: {limitMs: 20000, exceeded: bool}`；超预算不改退出码。
+- [ ] Step 2 跑红；Step 3 实现（`tracemalloc` 峰值或平台 RSS 采样，二选一，注释写清口径）；
+- [ ] Step 4 回归 `pytest tests/test_events.py tests/test_cli.py -q`；Step 5 报告 + commit
+      `feat(cli): 记录墙钟/峰值内存与 preprocess 阶段耗时（只 WARN）`。
+
+### Task 11（Lead）集成验证与收口
+
+- [ ] 全量 `pytest -q`（0 failed；`-m "not slow"` 记录）+ `tools/code_health.py`（0 违规）+
+      `tests/test_layers.py` / `tests/test_spec_refs.py`。
+- [ ] ND golden sha（judgements/rhythm-geometry/tab-geometry/gp5）+ alarms 32；六兆年离线回放四 sha
+      + alarms 130（若 replay 可用）。
+- [ ] 计时（空载或标注负载）：ND cold 整跑/read/locate/skeleton、warm 整跑；`out/tmp/lead-prof/heavy_pool.py`
+      复跑记录池启动；目标 cold ≤22 s、warm ≤2.0 s。
+- [ ] 更新本计划勾选框 + 执行结果；给用户报告：改动文件、测试输出、前后数字、与计划偏差；
+      **不擅自 commit**（列出建议的单任务 commit message，由用户决定）。
+
+---
+
+## 预期收益（逐任务累加，均为同负载 A/B 口径）
+
+| 任务 | 期望 wall 收益 | 作用面 |
+|---|---|---|
+| T1 入口 import 守卫 | **0（撤回，见审计 §13.9）** | 防御性清理 |
+| T2 detection_gray | cold **−2.2~2.6 s** | locate + PageProfile + 号链 |
+| T3 skeleton uint8+缓存 | cold **−1.9~2.3 s** | skeleton + 号链 |
+| T6 PageProfile 复用 | cold **−1.6~1.8 s** | locate |
+| T7 warm 缓存 | warm **−4.0~4.1 s**（cold 0） | warm locate |
+| T8 preprocess 复用 | cold **−0.76 s** | preprocess→locate |
+| T4 裁片灰度 | cold **−1.2 s** | read 父进程 |
+| T9 父/池重叠 | cold **−3~5 s** | read |
+| T5 audit 检查 | cold/warm **−0.1~0.45 s** | audit |
+| **合计** | **cold 37.2 → ~24–26 s（T4b 过行为门可到 ~23 s）；warm 6.3 → ~1.5–2.0 s** | — |
+
+## 并行与写作用域
+
+| 批次 | 任务 | owner | 允许写 |
+|---|---|---|---|
+| A（并行） | T1 | Lead | `src/aiaomr/__main__.py`、`tests/test_entrypoint.py` |
+| A | T2 | page-owner | `score/locate/page.py`、`tests/score/locate/test_page.py` |
+| A | T3 | skeleton-owner | `score/locate/skeleton.py`、`score/skeleton_cv.py`、`score/locate/staff/numbers.py`、`cli/stage_skeleton.py`、skeleton 相关测试 |
+| A | T4 | read-pipeline-owner | `measure/crop_plan.py`、`tests/measure/test_crop_plan.py` |
+| A | T5 | Lead | `writers/audit.py`、`cli/stage_output.py`、`tests/writers/test_audit.py` |
+| B（顺序） | T6→T7→T8 | page-owner | 见任务 Files |
+| B | T9 | read-pipeline-owner | `cli/stage_read.py`、`score/rhythm_second_opinion.py`、相关测试 |
+| C | T10、T11 | Lead | 见任务 Files |
+
+**并行纪律**：不要碰别人的文件、不跑全仓库格式化、不 `git add/commit`；每个任务先写红测试；
+A 批三个任务同时改不同文件，但**共享的 ND/六兆年 sha 门只在 Lead 的集成分支上跑**（避免并行跑
+写 `out/` 的端到端测试）。
+
+## 验证门（每次合入前）
+
+- ND golden sha 全等（本轮以 Task 0 固化的 `out/tmp/perf-fix/golden/` 为准）+ alarms 32；
+- 四曲干净页 16 artifact sha 不变（T3/T4/T6/T7/T8 必查）；
+- 六兆年离线回放四 sha + alarms 130（replay 可用时）；
+- `pytest -q` 全绿、`code_health` 0 违规、layers/spec_refs 绿；
+- `events.ndjson`：`seq` 连续、`run.finished` 恰好一次、stdout 只有事件；
+- 同负载 A/B 计时（本机有并发时用 min-of-3）。
+---
+
+## 执行结果（2026-11-09，进行中）
+
+### Task 0 已固化的门（可直接复用）
+
+- golden 目录：`out/tmp/perf-fix/golden/`（`out/bench/night-dancer` 的冷跑拷贝，`5283a1d`）。
+- **确定性已验证**：同命令第二次冷跑 `out/tmp/perf-fix/det/`，`judgements.json`/`skeleton.json`/
+  `printed-chain.json`/`.gp5` 逐字节相等；`pageset`（仅 `page.path` 因相对/绝对路径不同）、`rhythm-geometry`
+  与 `tab-geometry`（仅 `layoutKey`，由 pageset 路径派生）去掉这些键后逐字段相等。
+- 比较器：`.venv/Scripts/python.exe out/tmp/perf-fix/compare.py <golden> <new>`（忽略 `page.path` /
+  `layoutKey`，其余含 `.gp5` 逐字节 + alarms 32）。**后续所有任务用它做 ND 门。**
+- 注意：一次冷跑曾因 OpenCV worker `Insufficient memory`（10.9MB 分配失败）退出，重跑即过；
+  说明 20 worker 的峰值内存/提交额度确实吃紧（对应 §12 内存 WARN 未实现那条）。
+- `--resume` 与直接重跑：`--resume` 复用 pageset/skeleton/measures；**不带 flag 直接重跑会重算
+  phases 且在模型模式下重新计费**（spec §2.10/§7.1.4 说两者等价，实现不符——本轮不改，单独立项）。
+
+### Task 1（完成）
+
+- 改动：`src/aiaomr/__main__.py`（import 进守卫）；新增 `tests/test_entrypoint.py`。
+- 测试：`pytest tests/test_entrypoint.py -q` → 2 passed；`test_cli/test_layers/test_packaging` → 50 passed。
+- 待集成时用 `out/tmp/lead-prof/heavy_pool.py` 同负载 A/B 复核池启动收益。
+
+### Task 5（完成）
+
+- 改动：`src/aiaomr/writers/audit.py`（新增 `DEFAULT_ALPHATAB` + `_alphatab_available()`，不可用时不 spawn node）；
+  新增 `tests/writers/test_audit_precheck.py`。
+- 测试：precheck 2 passed；`pytest tests/writers -q` → 15 passed / 2 skipped。
+- 预期：无 alphaTab 的机器上每次 run/audit 省 0.1–0.4 s；`tests/` 里约 26 次 node 调用相应减少。
+### Task 4b（后续，行为门）裁片灰度优先渲染
+
+- **Files**：`src/aiaomr/measure/crop_plan.py`、`tests/measure/test_crop_plan.py`、必要时 `docs/detectors.md`。
+- **证据（crop-owner 2026-11-09）**：灰度优先 81 张 2655→1165 ms（−1490 ms）；但 81/81 裁片像素有差
+  （285999/129.6M = 0.2207%，max 25 级；把裁片先去色成 R=G=B 后 0 差异 → 差异全来自彩色抗锯齿边）。
+  下游（ND 81 真实裁片）：TAB 机器标签 352/352、suspects/abstained/classes 相等；1 个 block x 偏 0.38px；
+  `tab-geometry.json` sha 必然变；ink_mask 阈值不变、504/129.6M 掩码像素翻转（≤0.0031%）。
+- **门（比等价批更严）**：四曲 e2e 的 `judgements.json`/`.gp5`/`rhythm-geometry.json` 逐字段或 sha 全等；
+  `tab-geometry.json` 允许坐标级 diff 但必须证明"读数不变"（labels/suspects/块值逐项相等）；
+  class-5 页 1 指标不变（string_fret 88/88、bars 51/51、barErrors 0）；真实 key 门不在本轮。
+- **收益**：cold read −1.2~1.5 s；同时砍掉 81×4.8 MB≈389 MB RGB 驻留。
+### Task 2/3/4A（完成，Phase A）
+
+- T2（page-owner）：`detection_gray` 彩度改通道式；`pytest tests/score/locate` 582 passed；
+  微基准 detection_gray 1.547→0.281 s、仅彩度 1.312→0.109 s（逐位相等）。
+- T3（skeleton-owner）：`gray()`→uint8 + 每页 `(arr,cut)` 缓存（skeleton/numbers/stage_skeleton）；
+  491 passed 28.10 s；`read_skeleton_cv` 2.265→0.559 s、`read_printed_chain` 0.924→0.606 s
+  （传 facts 0.091 s）；逐字段等价；code_health 0 违规。
+- T4A（crop-owner）：只删 `_render_spec_image` 两处同 mode `convert("RGB")`；46 passed；
+  81/81 裁片逐像素/逐 PNG 字节相等，渲染 −145 ms。灰度优先（−1490 ms）降级为 T4b（行为门）。
+- **Phase A 集成门（Lead，ND 冷跑 `out/tmp/perf-fix/afterA/`）**：
+  - 墙钟 **31.63 s**（基线 37.16 s；其中 locate 6.56→3.47、skeleton 3.05→0.70，read 仍 ~24.0）；
+  - `compare.py golden afterA` → **PASS**（pageset/judgements/skeleton/printed-chain/rhythm-geometry/
+    tab-geometry/`.gp5` 全等，alarms 32）；
+  - 结论：T2+T3 合计 −5.5 s，符合预期；T1 无收益已撤回（审计 §13.9）。
