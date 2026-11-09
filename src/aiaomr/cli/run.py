@@ -17,6 +17,7 @@ from pathlib import Path
 from ..kernel.config import ConfigError
 from ..kernel.errors import ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER
+from ..score.locate.compute import DEVICE_CUDA, select_device
 from .budget import CostGuard, cost_ledger
 from .context import RunContext
 from .control import Blocked, load_config_for
@@ -104,6 +105,22 @@ def _summary_data(ctx: RunContext, ledger: dict) -> dict:
     }
 
 
+def _report_compute(ctx: RunContext, no_gpu: bool) -> None:
+    """探测 GPU 后端并记事件（G2）：命中 info、回落 warn；两者都不影响退出码与产物。
+
+    结论挂到 `ctx.compute`（`DeviceInfo`）与 `ctx.compute_backend`（GPU 句柄，CPU 为 None），
+    供后续 G3 的算子调度读取；探测本身由 `score/locate/compute.py` 保证不抛异常。"""
+    backend, info = select_device(ctx.cfg, no_gpu=no_gpu)
+    ctx.compute = info
+    ctx.compute_backend = backend
+    if info.device == DEVICE_CUDA:
+        ctx.reporter.emit("run", "gpu.detected", backend=info.backend,
+                          device=info.device, version=info.version, name=info.name)
+    else:
+        ctx.reporter.emit("run", "gpu.fallback", level="warn", reason=info.reason,
+                          requested=info.requested, device=info.device)
+
+
 def run_command(args) -> int:
     """执行 `run` 子命令；返回进程退出码。"""
     try:
@@ -121,6 +138,7 @@ def run_command(args) -> int:
             "run", "run.started", input=args.input, class_=args.input_class, song=ctx.song,
             provider=ctx.cfg.provider.name, outDir=str(ctx.out_dir),
         )
+        _report_compute(ctx, no_gpu=bool(getattr(args, "no_gpu", False)))
         try:
             _run_stages(ctx)
         except Blocked as blocked:
@@ -175,6 +193,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="审计未通过时按 E_AUDIT 阻断（默认写出并记报警，退出码 0）")
     run.add_argument("--resume", action="store_true", help="复用已有中间产物，已付钱的调用不重复付")
     run.add_argument("--force", nargs="*", default=[], help="强制重跑某几个阶段")
+    run.add_argument("--no-gpu", action="store_true",
+                     help="本次运行强制 CPU（无 GPU 时本就静默回落；等价 AIAOMR_GPU=0）")
     run.add_argument("-v", "--verbose", action="count", default=0)
     run.add_argument("--quiet", action="store_true")
     return parser
