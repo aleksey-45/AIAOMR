@@ -668,3 +668,19 @@ GPU 测试 `skipif`；CI 无 GPU 全绿；README 安装/关闭说明；`docs/cur
   GPU 上下文不得每 worker 建。
 - 门：四曲 16 artifact sha + rhythm/tab/judgements/.gp5 sha + corpus 测试 + GPU skipif 测试 +
   无 GPU CI 全绿；确定性用两跑 sha 钉住。
+---
+
+## Phase F 状态修正（2026-11-09 晚）
+
+用户同日发布权威计划 **`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md`**（G1–G4），
+GPU 任务编号、验收门槛与进程模型以该计划为准；本文件 Phase F 只保留 perf-fix 侧的探针结论：
+
+- G1 探针（task-18，cv-rhythm-auditor）：**正结论**——ND base band 90 模板批量 NCC 235ms vs CPU 单线程
+  `matchTemplate` 2054ms（8.7×），端到端 `find_noteheads` 3 系统 2.62/3.00/2.64 → 0.44/0.52/0.46s；
+  显存 peak 772MiB；heads 逐字段全等。关键口径：cv2 在零方差窗口返回 DFT 噪声（28.4% 位置），
+  等价门看 heads/四曲 sha 而非响应图逐点。
+- 后端选型：G1 用 CuPy（MIT）先验证（task-19：CuPy-only 批量卷积探针，避免 2.5GB torch）；
+  torch≥2.3+CUDA12 作为回退方案。
+- G2 骨架（task-20，page-owner）：`score/locate/compute.py` 设备探测/静默回落 + `compute.device` 配置 +
+  `--no-gpu` + `gpu.detected/gpu.fallback` 事件；无 GPU 行为 no-op。
+- G3 产品化（gated on G1）：单 GPU 上下文批量 base-band 峰 → worker 跳过 base band；e2e ≥20% 才收。
