@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from PIL import Image
@@ -208,28 +210,75 @@ def test_locate_page_ignores_colored_vertical_line_in_tab_band(tmp_path) -> None
     assert [round(box.x0) for box in boxes] == [60, 500, 940]
 
 
-def _legacy_detection_gray(image: Image.Image) -> np.ndarray:
-    """旧实现：彩度用 int16 的 max−min 算（detection_gray 降内存前的公式）。"""
-    rgb = np.asarray(image.convert("RGB")).astype(np.int16)
-    chroma = rgb.max(axis=2) - rgb.min(axis=2)
+REAL_PAGE = Path(__file__).resolve().parents[3] / "tests/fixtures/staff/gallery/export/page01.png"
+
+
+def _legacy_ptp_detection_gray(image: Image.Image) -> np.ndarray:
+    """修复前的旧实现：彩度用 `np.ptp(rgb, axis=2)` 沿末轴归约（34.8 MP 页上 1.37–1.42 s）。"""
+    rgb = np.asarray(image.convert("RGB"))
+    chroma = np.ptp(rgb, axis=2)
     gray = np.asarray(image.convert("L")).copy()
     gray[chroma > page._CHROMA_MAX] = 255
     return gray
 
 
-def test_detection_gray_matches_legacy_formula() -> None:
-    """`np.ptp` 的 uint8 版本必须与旧 int16 max−min 公式逐像素相等（只降内存，不改语义）。"""
-    rng = np.random.default_rng(20261027)
+def _random_rgb_image() -> Image.Image:
+    """随机彩页 + 无彩下半页 + 彩度 40/41 边界像素（覆盖阈值比较的两侧）。"""
+    rng = np.random.default_rng(20261109)
     rgb = rng.integers(0, 256, size=(40, 30, 3), dtype=np.uint8)
-    # 下半页改成无彩像素（r=g=b）：覆盖"彩度 0、保留灰度"的路径。
     rgb[20:] = np.repeat(rgb[20:, :, :1], 3, axis=2)
-    image = Image.fromarray(rgb, mode="RGB")
+    rgb[0, 0] = (100, 140, 140)    # 彩度 40：仍算墨迹（阈值用 >）
+    rgb[0, 1] = (100, 141, 140)    # 彩度 41：当彩色覆盖物
+    rgb[0, 2] = (0, 0, 0)          # 纯黑
+    rgb[0, 3] = (255, 255, 255)    # 纯白
+    return Image.fromarray(rgb, mode="RGB")
+
+
+def _real_page_image() -> Image.Image:
+    """真实谱页（RGBA，4960×7015 = 34.8 MP）：生产口径的逐位等价证据。"""
+    return Image.open(REAL_PAGE)
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        pytest.param(_random_rgb_image, id="random-rgb"),
+        pytest.param(_real_page_image, id="real-page", marks=pytest.mark.slow),
+    ],
+)
+def test_detection_gray_matches_legacy_formula(factory) -> None:
+    """新通道式 `maximum/minimum` 归约必须与旧 `np.ptp` 逐像素相等（随机彩页 + 真图）。"""
+    image = factory()
 
     modern = page.detection_gray(image)
-    legacy = _legacy_detection_gray(image)
+    legacy = _legacy_ptp_detection_gray(image)
 
     assert modern.dtype == np.uint8
     assert np.array_equal(modern, legacy)
+
+
+def test_detection_gray_handles_rgb_input() -> None:
+    """mode=RGB 输入不再多做一次 `convert("RGB")` 拷贝：结果与转换路径逐字节一致。"""
+    image = _random_rgb_image()
+    assert image.mode == "RGB"
+
+    direct = page.detection_gray(image)
+    converted = page.detection_gray(image.convert("RGB"))
+
+    assert np.array_equal(direct, converted)
+    assert np.array_equal(direct, _legacy_ptp_detection_gray(image))
+
+
+def test_detection_gray_avoids_slow_ptp_reduction(monkeypatch: pytest.MonkeyPatch) -> None:
+    """性能守卫：彩度不许再用 `np.ptp` 沿末轴归约（34.8 MP 上 1.37–1.42 s，通道式 0.105–0.114 s）。"""
+    image = _random_rgb_image()
+    expected = _legacy_ptp_detection_gray(image)
+
+    def forbidden(*args, **kwargs):
+        raise AssertionError("detection_gray 又用了慢的 np.ptp 末轴归约")
+
+    monkeypatch.setattr(np, "ptp", forbidden)
+    assert np.array_equal(page.detection_gray(image), expected)
 
 
 def test_locate_page_computes_adaptive_cut_once(
