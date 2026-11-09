@@ -111,6 +111,7 @@ AIAOMR/
 │   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
 │   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
+│   │   │   ├── compute.py     # GPU 设备探测/静默回落（可选后端懒加载；§1.8）
 │   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers
 │   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
 │   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types）
@@ -156,7 +157,7 @@ AIAOMR/
 | `providers/base.py` + `registry.py` | L1 | Protocol、能力声明、注册表、异常类型 | 具体厂商代码、业务逻辑 |
 | `providers/deepseek_flash/` | L1 | 请求构造、能力值、计费、prompt 差异、README | 裁切策略、验算、装配、导出 |
 | `measure/` | L2 | 裁切规划、全局事实与小节的**模型访问**（prompt、请求、严格解析）、小节 schema、节奏复审（实验，AD-06..AD-08） | 页/系统级结构、IR 组装、文件写出 |
-| `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语 |
+| `score/locate/` | L3 | 编排（`page.py`）、两带共用的 CV 原语（`preprocess.py`）、配对（`system.py`）、GPU/CPU 设备探测与回落（`compute.py`，纯基础设施） | 任何语义判定、任何 HTTP、把带内部判据写进共用原语、任何业务判据/算子实现 |
 | `score/locate/staff/` | L3 | 五线谱带的线组检测（5 条等距线、deg）、音符头几何候选（位置/尺寸/实心空心/模板分）、符干/横梁/符尾/附点/休止的几何与字形类别候选（R-15..R-19） | 认 TAB 线、任何音高/时值/谱号语义（时值只在 `score/staff/duration.py` 换算） |
 | `score/staff/` | L3 | 五线谱音高：符头中心 + 谱线 + 谱号 + 调号 → 发声音高候选；逐小节归属；节奏证据：符号类别 → 时值名、逐小节逐拍组装（本地 frozen dataclass，不写 IR、不进报警） | 任何 provider/模型调用、IR 组装、报警判定、CLI/事件 |
 | `score/locate/tab/` | L3 | TAB 带的线组检测（4/5/6 线）、小节线与反复记号（R-10）、数字块扫描（不抹弦线，只用线的位置定弦） | 认五线谱符号、任何 provider/模型调用 |
@@ -196,6 +197,7 @@ GPU 只用于**纯几何 CV**（定位、符号几何、TAB 字形扫描等）�
 - **产物等价**：同一输入在 GPU 与 CPU 两条路径上的 IR、`.gp5`、中间 JSON 与缓存必须一致（逐字段或 sha 相等）。阈值、排序、并列裁决（argmax/tie）必须确定性；GPU 浮点误差不得改变任何业务判定。四曲 16 artifact sha 是硬门。
 - **依赖约束**：见 §1.4 的可选 `gpu` extra；缺包回落 CPU；安装方式必须写进 README。
 - **进程模型**：GPU 上下文**不得**在每个 spawn worker 各建一份；加速集中在固定数量的 GPU 进程/单上下文，由实施计划定。
+- **实现入口**：设备探测/静默回落 = `score/locate/compute.py::select_device`；GPU 后端适配器只在 `_backend_candidates()` 登记（G3 定案前为空表 → 恒走 CPU，行为与 §1.8 前逐字节一致）。
 - **可观测**：实际使用的设备与后端版本必须可查（日志 + 事件/指标；具体字段实现时登记 §8.2 / §10.4）。
 - **测试**：默认测试与 CI 必须全程 CPU 跑通（无 GPU 机器全绿）；GPU 路径用 `skipif` 门；有 GPU 时另跑等价门（四曲 16 artifact sha + 全量 pytest）。
 
@@ -521,6 +523,7 @@ CLI 是**单命令**契约：安装后执行 `aiaomr run`（等价 `python -m ai
 | `--strict` | 审计未通过时按 `E_AUDIT` 阻断（默认写出并记报警，退出码 0；见 §4.4） |
 | `--resume` | 从 `out/<song>/` 缓存继续；等价于直接重跑（幂等键命中即跳过） |
 | `--force <stage>` | 重跑该阶段及其下游 |
+| `--no-gpu` | 本次运行强制 CPU（优先级最高；等价 `AIAOMR_GPU=0`；无 GPU 时本就静默回落，§1.8） |
 | `-v` / `-vv` / `--quiet` | stderr 日志级别 |
 
 **禁止**：`cli/` 里出现任何业务判断（阈值、几何参数、厂商参数）；它只负责解析参数、按序调用各层、把结果转成 §10 的事件流。
@@ -884,6 +887,7 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | `skeleton.default_key` | `CMajor` | 调号读不出时的默认值（不影响音高，只影响 A2 与显示） |
 | `skeleton.title_from_filename` | true | 曲名读不出时用文件名 stem |
 | `delivery.review_threshold` | 0.50 | 交付摘要的"建议复检"阈值（0–1）；`delivery.needsReview = confidence < 该值 或未交付`，只作建议、**不阻断交付/不改退出码**（§7 交付策略） |
+| `compute.device` | `auto` | 设备策略 `auto\|cuda\|cpu`：`auto` = 有可用 GPU 后端就走、否则静默回落 CPU（§1.8）；优先级 `--no-gpu` > env `AIAOMR_GPU=0` > 本参数 |
 
 ### 5.2 固定常量（写死在代码里，不是参数）
 
@@ -1113,6 +1117,7 @@ out/<song>/
 | `cny` / `cnyPer8` | 按 `caps.pricing` **谷价**归一化计算，**四位小数**；`cnyPer8 = 该次调用成本 × 8 / 该次调用的小节数`；另记 `cnyActual`（按实际时段计价，供对账参考） |
 | `systems` / `measures` / `alarms` / `alarmsResolved` | 规模与报警闭环 |
 | `degradations[]` | 每个降级点的原因（如"拆小裁片""接受终裁结果""审计跳过"） |
+| `device` / `computeBackend` / `backendVersion` / `gpuFallbackReason` | 实际设备（`cpu`/`cuda`）、后端名与版本、未用 GPU 的原因枚举（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`）；无 GPU 时 `device="cpu"`（G2 骨架已产生设备结论，G3/G4 接 metrics） |
 
 **禁止**把原始用户图片内容写进 `metrics.json`；只允许哈希与尺寸。
 
@@ -1207,6 +1212,8 @@ out/<song>/
 | event | 何时 | `data` 关键字段 |
 |---|---|---|
 | `run.started` | 启动 | `input`、`class`、`song`、`outDir`、`provider`、`configSha` |
+| `gpu.detected` | 每次 run 探测到可用 GPU 后端（在 `run.started` 之后恰一条） | `backend`、`device`（=`cuda`）、`version`、`name`；level=info |
+| `gpu.fallback` | 每次 run 未使用 GPU：无设备/无后端/初始化失败/OOM/显式关闭（与上一条互斥） | `reason`（`disabled`/`no_device`/`no_backend`/`init_failed`/`oom`）、`requested`（`auto`/`cuda`）、`device`（=`cpu`）；level=warn，不改退出码/产物、不并入 `run.finished.warnings` |
 | `run.finished` | 任何结束（含阻断） | `status`（ok/failed/aborted）、`exitCode`、`gp5`、`seconds`、`cny`、`artifacts[]`、`delivery{delivered,confidence,warnings[],suspicious,reviewThreshold,needsReview}`；失败时另有 `block{stage,error,reason,location,suggestions[]}`、`spentCny`、`spentCnyPer8`、`resumable`（见 §7.1.1） |
 | `run.aborted` | 收到 SIGINT/SIGTERM | `signal`、`stage`、`partialArtifacts[]` |
 
