@@ -10,6 +10,7 @@ from .digit_scan import (
     DigitBlock,
     DigitGlyph,
     assemble_blocks,
+    drop_slide_marks,
     is_glyph_shaped,
     scan_candidates,
 )
@@ -38,6 +39,9 @@ def scan_digits(
         return []
     candidates, _line_rows, spacing, _band_top, _band_bottom, start_col = scanned
     width = image.shape[1]
+
+    # 2b) 滑弦斜线不是品数；在并块前剔除，避免与 `11` 这类两位数连成 >2 字形组被整组丢弃。
+    candidates = drop_slide_marks(list(candidates), spacing)
 
     # 3) 同一条弦上挨得近的候选合并成块；左右各一个括号的块标 tied。
     blocks = assemble_blocks(candidates, spacing)
@@ -88,7 +92,7 @@ def scan_digit_glyphs(
         return []
     candidates, _line_rows, spacing, _band_top, _band_bottom, _start_col = scanned
     out: list[DigitGlyph] = []
-    for left, right, top, bottom, line_index, width in candidates:
+    for left, right, top, bottom, line_index, width in drop_slide_marks(list(candidates), spacing):
         if not is_glyph_shaped((left, right, top, bottom, line_index, width), spacing):
             # 括号不是 onset（`(3)` 的连音标记），不许变成 anchor；品数 `1` 仍是数字字形。
             continue

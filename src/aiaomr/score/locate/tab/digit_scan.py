@@ -40,6 +40,11 @@ _TEMPLATE_MIN_COVERAGE = 0.90
 _TEMPLATE_MAX_WIDTH_DEG = 3.00
 _TEMPLATE_MAX_HEIGHT_DEG = 2.20
 _TEMPLATE_MAX_AREA_DEG2 = 0.80
+# 滑弦斜线（`/`、`\`）也会落进 TAB 带且形状像数字：视频帧里斜线常与相邻两位数
+# （如 `11`）连成一个 >2 字形的组，整组被 `_MAX_GLYPHS` 丢弃。滑弦斜线的高明显低于
+# 同弦数字（实测 0.78 vs 0.92 弦距），按"同弦中位高"的相对高度 + 宽高比剔除。
+_SLIDE_MAX_HEIGHT_RATIO = 0.82
+_SLIDE_MIN_WIDTH_RATIO = 0.90
 # 同一个大连通域里的两个模板匹配相距超过这个值才算两个数字。
 _TEMPLATE_NMS_DEG = 0.50
 
@@ -241,6 +246,33 @@ def _candidates(
         )
     )
     return candidates
+
+
+def drop_slide_marks(
+    candidates: list[tuple[int, int, int, int, int, int]],
+    spacing: float,
+) -> list[tuple[int, int, int, int, int, int]]:
+    """剔除滑弦斜线候选：同弦中位高明显偏低且宽不小于高 → 是 `/`/`\\`，不是品数。
+
+    只在**同一条弦线**内比中位高；数字高度基本一致，斜线明显更矮。返回保持 x 序的候选。
+    """
+    if not candidates:
+        return []
+    by_line: dict[int, list[tuple[int, int, int, int, int, int]]] = {}
+    for item in candidates:
+        by_line.setdefault(item[4], []).append(item)
+    keep: list[tuple[int, int, int, int, int, int]] = []
+    for items in by_line.values():
+        heights = sorted(item[3] - item[2] for item in items)
+        median = heights[len(heights) // 2]
+        for item in items:
+            height = item[3] - item[2]
+            width = item[1] - item[0]
+            if (median > 0 and height < _SLIDE_MAX_HEIGHT_RATIO * median
+                    and width >= _SLIDE_MIN_WIDTH_RATIO * max(1, height)):
+                continue
+            keep.append(item)
+    return sorted(keep, key=lambda item: (item[4], item[0]))
 
 
 def assemble_blocks(
