@@ -43,7 +43,7 @@
 
 下面这些踩了就是错，不是"风格问题"。
 
-- 不用 GPU，不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层。第三方依赖只有：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest，外加一个只在 Python 3.10 上用来读 TOML 的 `tomli`。不许引入 AGPL 授权的依赖。
+- 不用 GPU，不引入 homr、oemer、Audiveris，也不引入 litellm 这类假装所有模型接口一样的中间层。第三方依赖：pillow、numpy、opencv-python-headless、requests、pydantic、PyGuitarPro、pytest、imagecodecs（BSD-3，快速 PNG 解码），以及可选的 `perf` extra：numba（BSD-2）、scipy（BSD-3）——后者只做性能实验，**必须懒加载、不得进入 CLI 启动链，缺包时回落纯 Python**。只在 Python 3.10 上用来读 TOML 的 `tomli` 保留。不许引入 AGPL 授权的依赖；GPU 仍然禁用。新增依赖必须同时登记 `pyproject.toml`、`docs/spec-v3.md` §1.4 与本条。
 - 不把整页图发给模型；不为看清一个数字单独发一张小图；裁片必须包含完整的谱号区，不包含就不许送出去。
 - 不把**全局总小节数**当独立读数，小节总数取实际读到的条数；允许并优先用五线谱上方的**印刷小节号链**（逐系统读到的号）做局部定位分段、装配编号与跨页/跨帧对账，号链冲突只报警不阻断（A7/A9）。
 - 模型不许输出 IR、不许写文件；提示词里不许出现真值、`truth.gp` 的内容、任何评测指标。
@@ -142,3 +142,4 @@
 - 计划与规格冲突：以规格为准，并在回答里指出冲突在哪。
 - 规格自己没说清楚：停下来问 Lead，不要猜着写。
 - 不要为了让测试变绿去改阈值、放宽断言、删测试。验收阈值只有任务 15 能按规格第 16 节的例外流程调整。
+

@@ -56,7 +56,7 @@
 
 ### 1.4 依赖（版本必须在 `pyproject.toml` 锁定）
 
-`pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。
+`pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
 **禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）。
 
@@ -1460,3 +1460,4 @@ aiaomr run --input … --class 3 --provider stub
 | 6 | **总小节数** | **已删除（用户 2026-10-18）** | 不读；`measureCount = len(measures)`；相关检查取消（S-06） |
 | 7 | **中途换拍号 / 换调号** | **已支持（用户 2026-10-18）** | 拍号/调号改为事件列表；A11/A12 聚类检测兜底（§2.2.3） |
 | 8 | **骨架分级** | **已改（用户 2026-10-18）** | P0 拍号+调弦/弦数、P1 调号、P2 速度、P3 曲名/作者；**任何一项读不出都不失败**，按表兜底并记 `skeletonProvenance` |
+

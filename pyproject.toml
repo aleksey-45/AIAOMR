@@ -14,6 +14,8 @@ dependencies = [
     "requests==2.34.2",
     "pydantic==2.14.1",
     "PyGuitarPro==0.11",
+    # 快速 PNG 解码（BSD-3）：34.8MP 页解码 246→119 ms；只能懒加载（import 306 ms）。
+    "imagecodecs==2025.3.30",
     # Python 3.10 没有标准库 tomllib，用 tomli 顶替；3.11 起不再安装。
     "tomli==2.5.0; python_version < '3.11'",
 ]
@@ -21,6 +23,12 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest==9.1.1",
+]
+# 性能实验用（BSD-2/BSD-3）：numba 把 Python 级检测循环 JIT 到机器码、scipy.ndimage 做
+# 连通域/距离变换实验。**不得进入 CLI 启动链**，只能在需要时懒加载；缺包时回落纯 Python。
+perf = [
+    "numba==0.68.1",
+    "scipy==1.15.3",
 ]
 
 [project.scripts]
@@ -36,3 +44,4 @@ testpaths = ["tests"]
 markers = [
     "slow: 真图/语料验收（`pytest -m \"not slow\"` 跳过，日常开发循环用）",
 ]
+
