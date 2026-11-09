@@ -148,3 +148,12 @@ def templates(deg: float) -> list[tuple[bool, np.ndarray, float]]:
             on_line[max(0, centre_row - half) : centre_row - half + line_rows, :] = 1.0
             result.append((False, on_line, HOLLOW_NCC_MIN))
     return result
+
+#: T29 裁剪表：54=全实心(0–35)+全空心(72–89)；ND golden 等价（22/19 子集会改 Candidate 中心）。
+SCAN_TEMPLATE_INDICES = tuple(range(0, 36)) + tuple(range(72, 90))
+
+
+def templates_for_scan(deg: float) -> list[tuple[bool, np.ndarray, float]]:
+    """base band 扫描用的确定性子集（54 个，表见 `SCAN_TEMPLATE_INDICES`）；全表仍 90 个。"""
+    all_templates = templates(deg)
+    return [all_templates[index] for index in SCAN_TEMPLATE_INDICES]

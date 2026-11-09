@@ -34,6 +34,7 @@ from .head_templates import (
     HOLLOW_MAX_WIDTH_DEG,
     ONSET_MERGED_WIDTH_MAX_DEG,
     templates,
+    templates_for_scan,
 )
 from .raster import ink
 
@@ -162,8 +163,10 @@ def find_noteheads(
     # 基础带照旧走三步闸门（形状 → 网格 → x 方向去重）；加线条带是另一批候选，也走同一套
     # 闸门，最后与基础带结果按 (x, y) 合并。没有加线时加线批为空，结果与旧实现完全一致。
     # 和弦音同 x 不同 y：全局 NMS 也用 (x,y) 双条件（同 x 但纵向错开 >0.4 格不算重复）。
+    # 基础带用确定性裁剪表（T29，22/90）：只换扫描模板集合，accept/NMS/heads 闸门原样；
+    # 加线条带仍用全部模板（低频加线字形不赌裁剪表），R-20 窄窗补扫同理。
     accepted = accept_candidates(
-        scan_band(base_band, all_templates, window, 0), bands, bottom, deg,
+        scan_band(base_band, templates_for_scan(deg), window, 0), bands, bottom, deg,
         stack_aware=True,
     )
     if ledger:

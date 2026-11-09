@@ -71,7 +71,7 @@
 |---|---|---|---|
 | 符头模板扫描搜索带 | 基础带 = 五条谱线上下各 2.5 格（只限候选中心，模板窗口不裁剪）；带外由加线感知动态带补扫（见下面两行）；`find_noteheads` 支持 `exclude`（图像坐标 bbox 列表，候选中心落入即弃，供 R-19 rest-first 使用） | `score/locate/staff/heads.py::_BAND_PAD_DEG`（R-12） | 历史标定（来源待补） |
 | 符头模板尺寸范围 | 候选外接框宽 0.7–1.6 格、高 0.5–1.6 格；模板按 0.5/0.55/0.6 倍宽、0.4/0.45/0.5 倍高、4 个倾角（−25/−15/−5/0°）生成 | `score/locate/staff/heads.py::_HEAD_*`（R-12） | 历史标定（来源待补） |
-| 符头线/间位置容差 | 0.25 半格（半格 = deg/2） | `score/locate/staff/heads.py::_GRID_TOL_HALF`（SP-02） | 历史标定（来源待补） |
+| 符头扫描模板集（base band） | 仅 **base band NCC 扫描**用 54/90：全部实心（索引 0–35）+ 全部空心（72–89，whole 6 + minim 12）；ledger 带/R-20 补扫、pitch、accept/NMS、heads/measure 均不变；`templates(deg)` 仍返回 90 | `score/locate/staff/head_templates.py::SCAN_TEMPLATE_INDICES`（R-12） | T29 实测：ND golden 逐字节等价、单 band 1.5–2.0×；22/19 激进裁剪因 Candidate 中心半像素变化改 `rhythm-geometry` sha，被等价门否决 || 符头线/间位置容差 | 0.25 半格（半格 = deg/2） | `score/locate/staff/heads.py::_GRID_TOL_HALF`（SP-02） | 历史标定（来源待补） |
 | 符头模板分下限 | 0.70（低于即弃，不猜） | `score/locate/staff/heads.py::_NCC_MIN` | 历史标定（来源待补） |
 | 符头形状校验 | 模板窗口内墨量占比 0.30–0.88、墨迹外接框高/宽跨度 ≥0.60、墨迹强度阈值 0.5 | `score/locate/staff/heads.py::_PATCH_*`（R-12） | 历史标定（来源待补） |
 | 符头空心环宽 | 0.24 格 | `score/locate/staff/heads.py::_HEAD_RING_DEG` | 历史标定（来源待补） |
@@ -455,3 +455,4 @@
 | `_PARALLEL_MIN_PAGES`（代码内常量，判据说明待补） | 2 | `page.py::_PARALLEL_MIN_PAGES` | 历史标定（来源待补） |
 | `_PAGE_FACTS_ATTR`（Page 上挂 PageFacts 的私有属性名，T6 页级事实复用） | `"_page_facts"` | `page.py::_PAGE_FACTS_ATTR` | T6（2026-11-09） |
 | `_TAB_GAP_MAX_DEG`（代码内常量，判据说明待补） | 20.0 | `system.py::_TAB_GAP_MAX_DEG` | 历史标定（来源待补） |
+
