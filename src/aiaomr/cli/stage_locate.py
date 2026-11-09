@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import json
 import os
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from PIL import Image
 
@@ -20,9 +18,14 @@ from ..score.route import PageProfile
 from .context import RunContext
 from .control import Blocked, block
 from .geometry_cache import (
+    PAGESET,
     load_page_profile,
+    load_pageset,
     load_printed_chain,
+    pageset_cache_fresh,
+    preprocess_cache_key,
     save_page_profile,
+    save_pageset,
     save_printed_chain,
 )
 from .helpers import collect_pages, file_sha256, write_json
@@ -116,14 +119,9 @@ def _chain_facts(ctx: RunContext, pageset) -> dict[int, tuple] | None:
 
 
 def _printed_chain(ctx: RunContext, cached=None) -> None:
-    """locate 后算印刷号链（M2）：`--resume` 命中缓存就不重算，只挂 ctx + 写报告。"""
+    """locate 后算印刷号链（M2）：命中缓存就不重算，只挂 ctx + 写报告。"""
     video_scale = _input_class(ctx) == 5
     out_dir = getattr(ctx, "out_dir", None)
-    if cached is None and out_dir is not None and getattr(
-        getattr(ctx, "args", None), "resume", False
-    ):
-        cached = load_printed_chain(out_dir / PRINTED_CHAIN, getattr(ctx, "sha", ""),
-                                    ctx.pageset, video_scale)
     if cached is not None:
         chain, grid = cached
     else:
@@ -151,6 +149,16 @@ def _printed_chain(ctx: RunContext, cached=None) -> None:
     )
 
 
+def _idempotent_reuse(ctx: RunContext) -> bool:
+    """pageset 幂等键命中 → 本次重跑按 `--resume` 语义复用已缓存阶段（spec §2.10/§7.1.4）。
+
+    `--force locate` / `--force preprocess` 时不算命中：要重算定位就必须重新解码/预处理。"""
+    force = set(getattr(ctx.args, "force", None) or ())
+    if force & {"locate", "preprocess"}:
+        return False
+    return pageset_cache_fresh(ctx.out_dir, getattr(ctx, "sha", ""))
+
+
 def stage_input(ctx: RunContext) -> None:
     """登记输入：页列表、类别、SHA-256。"""
     try:
@@ -168,27 +176,27 @@ def stage_input(ctx: RunContext) -> None:
             "inputSha256": ctx.sha,
         },
     )
+    if _idempotent_reuse(ctx):
+        # 直接重跑同名命令 = 等价于 --resume：后续阶段的 `resume` 语义（preprocess 不再解码、
+        # 已付过钱的读结果不重跑）全部按幂等命中生效；各阶段自己的缓存键仍逐项校验。
+        ctx.args.resume = True
     ctx.stage_end("input", start, files=len(ctx.pages))
     if ctx.args.until == "input":
         ctx.stopped = True
 
 
 def _measure_profile(ctx: RunContext, cached=None) -> None:
-    """input 阶段零成本画像：优先读回缓存，否则复用定位阶段页级事实；量不出只降级不阻断。"""
+    """input 阶段零成本画像：命中缓存直接用，否则复用定位阶段页级事实；量不出只降级不阻断。"""
     try:
-        out_dir = getattr(ctx, "out_dir", None)
-        sha = getattr(ctx, "sha", "")
-        if cached is None and out_dir is not None and getattr(
-            getattr(ctx, "args", None), "resume", False
-        ):
-            cached = load_page_profile(out_dir / PAGE_PROFILE, sha, ctx.pageset)
         if cached is not None:
             ctx.profile = cached
-        else:
-            facts = [page_facts_of(page) for page in ctx.pageset.pages]
-            ctx.profile = PageProfile.measure(ctx.pageset, ctx.images, facts=facts)
-            if out_dir is not None:
-                save_page_profile(out_dir / PAGE_PROFILE, sha, ctx.pageset, ctx.profile)
+            return
+        facts = [page_facts_of(page) for page in ctx.pageset.pages]
+        ctx.profile = PageProfile.measure(ctx.pageset, ctx.images, facts=facts)
+        out_dir = getattr(ctx, "out_dir", None)
+        if out_dir is not None:
+            save_page_profile(out_dir / PAGE_PROFILE, getattr(ctx, "sha", ""),
+                              ctx.pageset, ctx.profile)
     except Exception:  # noqa: BLE001 - 画像只供路由审计，不能影响主链路
         ctx.profile = PageProfile()
 
@@ -206,15 +214,15 @@ def _resume_images(pageset: PageSet, lazy: bool) -> list:
 
 
 def stage_locate(ctx: RunContext) -> None:
-    """定位：`--resume` 时优先复用 `pageset.json`/画像/号链缓存，否则重跑几何定位。"""
+    """定位：幂等键命中即复用 `pageset.json`/画像/号链缓存（不依赖 `--resume`），否则重跑。"""
     start = ctx.stage_begin("locate")
-    pageset_path = ctx.out_dir / "pageset.json"
-    profile_cache = None
-    chain_cache = None
-    if ctx.args.resume and pageset_path.exists():
-        pageset = PageSet.model_validate_json(pageset_path.read_text(encoding="utf-8"))
-        sha = getattr(ctx, "sha", "")
-        video_scale = _input_class(ctx) == 5
+    pageset_path = ctx.out_dir / PAGESET
+    sha = getattr(ctx, "sha", "")
+    force_locate = "locate" in (getattr(ctx.args, "force", None) or ())
+    video_scale = _input_class(ctx) == 5
+    preprocess_key = preprocess_cache_key(ctx.out_dir)
+    pageset = None if force_locate else load_pageset(pageset_path, sha, preprocess_key)
+    if pageset is not None:
         profile_cache = load_page_profile(ctx.out_dir / PAGE_PROFILE, sha, pageset)
         chain_cache = load_printed_chain(ctx.out_dir / PRINTED_CHAIN, sha, pageset, video_scale)
         lazy = profile_cache is not None and chain_cache is not None and not video_scale
@@ -223,7 +231,11 @@ def stage_locate(ctx: RunContext) -> None:
     else:
         preloaded = getattr(ctx, "preloaded_images", None) or None
         pageset, images = locate_pages(ctx.pages, ctx.args.input_class, images=preloaded)
-        write_json(pageset_path, json.loads(pageset.model_dump_json()))
+        save_pageset(pageset_path, sha, preprocess_key, pageset)
+        profile_cache = None if force_locate else load_page_profile(
+            ctx.out_dir / PAGE_PROFILE, sha, pageset)
+        chain_cache = None if force_locate else load_printed_chain(
+            ctx.out_dir / PRINTED_CHAIN, sha, pageset, video_scale)
     if not pageset.pages or not any(page.systems for page in pageset.pages):
         raise Blocked(
             block(ctx.reporter, ctx.out_dir, "locate", ErrorCode.E_NO_SYSTEM, "没有找到任何合格系统")

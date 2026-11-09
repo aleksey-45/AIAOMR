@@ -9,9 +9,7 @@ AI 只保留一次首页头部调用，取曲名 / 艺术家 / 速度 / 调弦�
 
 from __future__ import annotations
 
-import json
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from typing import Any
 
 from ..kernel.contracts import KeySignature, MultiRestSection, Skeleton
@@ -24,7 +22,7 @@ from ..score.skeleton_cv import printed_coverage_ok, read_skeleton_cv
 from .context import RunContext
 from .control import Blocked, make_provider
 from .crops import header_crop
-from .helpers import write_json
+from .geometry_cache import SKELETON, load_skeleton, preprocess_cache_key, save_skeleton
 
 
 def _located(pageset) -> dict[int, tuple[int, int]]:
@@ -195,16 +193,19 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
 
 def stage_skeleton(ctx: RunContext) -> None:
     start = ctx.stage_begin("skeleton")
-    skeleton_path = ctx.out_dir / "skeleton.json"
+    skeleton_path = ctx.out_dir / SKELETON
     usage: list = []
-    if ctx.args.resume and skeleton_path.exists() and "skeleton" not in ctx.args.force:
-        skeleton = Skeleton.model_validate_json(skeleton_path.read_text(encoding="utf-8"))
-        sources = {"cached": "file"}
+    force = "skeleton" in (getattr(ctx.args, "force", None) or ())
+    preprocess_key = preprocess_cache_key(ctx.out_dir)
+    skeleton = None if force else load_skeleton(
+        skeleton_path, getattr(ctx, "sha", ""), ctx.pageset, preprocess_key)
+    if skeleton is not None:
         ctx.reporter.emit("skeleton", "skeleton.cached", file=str(skeleton_path))
     else:
         skeleton, sources, facts = _read_all(ctx, usage)
         _apply_printed_multirest(ctx, skeleton, facts.page_regions)
-        write_json(skeleton_path, json.loads(skeleton.model_dump_json()))
+        save_skeleton(skeleton_path, getattr(ctx, "sha", ""), ctx.pageset,
+                      preprocess_key, skeleton)
         ctx.reporter.emit("skeleton", "skeleton.source", **sources)
     ctx.reporter.emit(
         "skeleton", "skeleton.done", title=skeleton.title,

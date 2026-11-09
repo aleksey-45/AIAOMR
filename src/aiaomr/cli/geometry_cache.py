@@ -11,7 +11,11 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from ..kernel.contracts import PageSet, Skeleton
 from ..score.locate.staff.numbers import PrintedChain, PrintedNumber
+from ..score.preprofile import PREPROCESS_VERSION
 from ..score.rhythm_second_opinion import from_cache, to_cache
 from ..score.route import PageProfile
 from ..score.tab.cache import pack_evidence, unpack_evidence
@@ -19,10 +23,20 @@ from .helpers import write_json
 
 #: TAB 字形事实 + 滑弦结果的缓存文件名（`out/<song>/tab-geometry.json`）。
 TAB_GEOMETRY = "tab-geometry.json"
+#: 定位/骨架主产物（正文保持原格式，额外带 `_cache` 信封元数据）。
+PAGESET = "pageset.json"
+SKELETON = "skeleton.json"
+#: preprocess 产物清单文件名（`cli/preprocess.py` 写；不存在 = 干净页 no-op）。
+PREPROCESS_MANIFEST = "preprocess.json"
 
 #: 画像/印刷号链缓存格式版本：字段或序列化口径变了就 +1（旧文件自然当没缓存）。
 PAGE_PROFILE_CACHE_VERSION = 1
 PRINTED_CHAIN_CACHE_VERSION = 1
+#: pageset/skeleton 信封版本：序列化格式或复用条件变了就 +1（旧文件自然 miss）。
+PAGESET_CACHE_VERSION = 1
+SKELETON_CACHE_VERSION = 1
+#: 信封元数据的键名：正文之外只放复用键，读方比较语义时忽略它。
+CACHE_META = "_cache"
 
 
 def layout_key(pageset) -> str:
@@ -46,6 +60,89 @@ def _keys_match(raw: dict, input_sha: str, pageset, version: int) -> bool:
     """缓存键 = inputSha256 + layoutKey + 版本号；任一不符即当没缓存。"""
     return (raw.get("version") == version and raw.get("inputSha256") == input_sha
             and raw.get("layoutKey") == layout_key(pageset))
+
+
+def preprocess_cache_key(out_dir: Path) -> str:
+    """preprocess 结果指纹 = preprocess 版本 + 逐页 ops/尺寸 sha；没有清单记 "none"。
+
+    deskew/lowres 改过像素时 pageset/skeleton 缓存必须失效；清单不存在说明本页干净
+    （preprocess 严格 no-op）。版本号始终参与，所以 preprocess 逻辑一改也会整体失效。"""
+    raw = _read_json(out_dir / PREPROCESS_MANIFEST)
+    ops_sha = "none"
+    if raw is not None:
+        pages = [
+            {key: entry.get(key) for key in
+             ("page", "ops", "angleDeg", "targetMp", "sizeBefore", "sizeAfter")}
+            for entry in (raw.get("pages") or []) if isinstance(entry, dict)
+        ]
+        payload = json.dumps({"version": raw.get("version"), "pages": pages},
+                             sort_keys=True, ensure_ascii=False)
+        ops_sha = hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+    return f"{PREPROCESS_VERSION}:{ops_sha}"
+
+
+def _cache_body(path: Path, version: int, keys: dict[str, str]) -> dict | None:
+    """读"信封 + 正文"缓存并校验键；损坏/缺字段/旧格式一律 None（当没缓存）。"""
+    raw = _read_json(path)
+    if raw is None:
+        return None
+    meta = raw.get(CACHE_META)
+    if not isinstance(meta, dict) or meta.get("version") != version:
+        return None
+    if any(meta.get(key) != value for key, value in keys.items()):
+        return None
+    return {key: value for key, value in raw.items() if key != CACHE_META}
+
+
+def _save_cache(path: Path, version: int, keys: dict[str, str], body: dict) -> None:
+    """写"正文 + 信封元数据"缓存（原子替换）；正文保持原格式，只多一个 `_cache` 键。"""
+    write_json(path, {CACHE_META: {"version": version, **keys}, **body})
+
+
+def pageset_cache_fresh(out_dir: Path, input_sha: str) -> bool:
+    """pageset 信封键是否命中（不解析正文）：给 preprocess 判断要不要重新解码。"""
+    keys = {"inputSha256": input_sha, "preprocessKey": preprocess_cache_key(out_dir)}
+    return _cache_body(out_dir / PAGESET, PAGESET_CACHE_VERSION, keys) is not None
+
+
+def load_pageset(path: Path, input_sha: str, preprocess_key: str) -> PageSet | None:
+    """读定位结果缓存；输入 sha / preprocess 结果 / 信封版本不符或损坏时返回 None。"""
+    body = _cache_body(path, PAGESET_CACHE_VERSION,
+                       {"inputSha256": input_sha, "preprocessKey": preprocess_key})
+    if body is None:
+        return None
+    try:
+        return PageSet.model_validate(body)
+    except ValidationError:
+        return None
+
+
+def save_pageset(path: Path, input_sha: str, preprocess_key: str, pageset) -> None:
+    """写定位结果缓存（原子替换）；正文是原 PageSet JSON，`_cache` 只放复用键。"""
+    _save_cache(path, PAGESET_CACHE_VERSION,
+                {"inputSha256": input_sha, "preprocessKey": preprocess_key},
+                json.loads(pageset.model_dump_json()))
+
+
+def load_skeleton(path: Path, input_sha: str, pageset, preprocess_key: str) -> Skeleton | None:
+    """读骨架缓存；输入 sha / 版面指纹 / preprocess 结果 / 版本不符或损坏时返回 None。"""
+    body = _cache_body(path, SKELETON_CACHE_VERSION,
+                       {"inputSha256": input_sha, "layoutKey": layout_key(pageset),
+                        "preprocessKey": preprocess_key})
+    if body is None:
+        return None
+    try:
+        return Skeleton.model_validate(body)
+    except ValidationError:
+        return None
+
+
+def save_skeleton(path: Path, input_sha: str, pageset, preprocess_key: str, skeleton) -> None:
+    """写骨架缓存（原子替换）；正文是原 Skeleton JSON，`_cache` 只放复用键。"""
+    _save_cache(path, SKELETON_CACHE_VERSION,
+                {"inputSha256": input_sha, "layoutKey": layout_key(pageset),
+                 "preprocessKey": preprocess_key},
+                json.loads(skeleton.model_dump_json()))
 
 
 
