@@ -10,8 +10,12 @@ import numpy as np
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
+from aiaomr.score import skeleton_cv as skeleton_cv_mod
 from aiaomr.score.locate import skeleton as locate_skeleton
-from aiaomr.score.skeleton_cv import MULTIREST_MIN_COVERAGE, detect_multirest
+from aiaomr.score.locate.staff import numbers as numbers_mod
+from aiaomr.score.skeleton_cv import (
+    MULTIREST_MIN_COVERAGE, detect_multirest, read_skeleton_cv,
+)
 
 
 def _blank_image(width: int = 1400, height: int = 600) -> Image.Image:
@@ -131,3 +135,34 @@ def test_multirest_abstains_when_printed_numbers_too_sparse() -> None:
 
 def test_multirest_coverage_threshold_is_registered_value() -> None:
     assert MULTIREST_MIN_COVERAGE == 0.75
+
+
+def _fake_pageset_with_pages(count: int = 2, boxes: int = 4, deg: float = 35.5) -> PageSet:
+    """同一版面重复 count 页（只给每页缓存计数用；小节 index 重复不影响本测试）。"""
+    base = _fake_pageset(boxes=boxes, deg=deg)
+    pages = [base.pages[0].model_copy(deep=True) for _ in range(count)]
+    return PageSet(pages=pages, **{"class": 3}, degGlobal=deg)
+
+
+def test_gray_and_page_cut_once_per_page(monkeypatch) -> None:
+    """一次 read_skeleton_cv 里每页只转 1 次灰度、只算 1 次分位阈值（共用 (arr, cut) 缓存）。"""
+    pageset = _fake_pageset_with_pages(count=2)
+    images = [_blank_image(), _blank_image()]
+    counts = {"gray": 0, "page_cut": 0}
+    real_gray, real_cut = locate_skeleton.gray, locate_skeleton.page_cut
+
+    def counting_gray(image):
+        counts["gray"] += 1
+        return real_gray(image)
+
+    def counting_cut(arr):
+        counts["page_cut"] += 1
+        return real_cut(arr)
+
+    for module in (locate_skeleton, skeleton_cv_mod, numbers_mod):
+        if hasattr(module, "gray"):
+            monkeypatch.setattr(module, "gray", counting_gray)
+        if hasattr(module, "page_cut"):
+            monkeypatch.setattr(module, "page_cut", counting_cut)
+    read_skeleton_cv(pageset, images)
+    assert counts == {"gray": len(images), "page_cut": len(images)}

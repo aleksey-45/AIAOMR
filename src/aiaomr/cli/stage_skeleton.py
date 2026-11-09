@@ -17,7 +17,7 @@ from typing import Any
 from ..kernel.contracts import KeySignature, MultiRestSection, Skeleton
 from ..kernel.ir import TimeSignature
 from ..measure.structure import build_page_crops, read_structure
-from ..score.locate.skeleton import gray, page_cut, read_count_glyph
+from ..score.locate.skeleton import page_region, read_count_glyph
 from ..score.locate.staff.numbers import merge_multirest, multirest_from_chain
 from ..score.skeleton.read import apply_structure, read_skeleton
 from ..score.skeleton_cv import printed_coverage_ok, read_skeleton_cv
@@ -81,11 +81,12 @@ def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
     return sources
 
 
-def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton) -> None:
+def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton, regions=None) -> None:
     """M2：用印刷号链反推多小节休止，补既有 CV 段（冲突保留旧值+报警，不阻断）。
 
     只在既有 multiRest 非空时补段（从零建立多小节休止属新识别能力，会改四曲行为）；
     页首/页末单边号不反推；条数 = 前后号差，且要求前一小节上方确有休止计数大号字形。
+    `regions` 是骨架阶段已算好的每页 `(灰度, cut)` 缓存；缺省时按旧路现算。
     """
     chain = getattr(ctx, "printed_chain", None)
     if chain is None or not skeleton.multiRest:
@@ -95,21 +96,21 @@ def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton) -> None:
         for system in page.systems:
             for box in system.measures:
                 located[box.index] = (page_number, system, box)
-    cache: dict[int, tuple[str, float, Any]] = {}
+    cache: dict[int, tuple[Any, float]] = dict(regions) if regions else {}
 
-    def _region(page_number: int):
-        if page_number not in cache:
-            image = ctx.images[page_number - 1]
-            arr = gray(image)
-            cache[page_number] = (arr, page_cut(arr), image)
-        return cache[page_number]
+    def _region(page_number: int) -> tuple[Any, float]:
+        region = cache.get(page_number)
+        if region is None:
+            region = page_region(ctx.images[page_number - 1])
+            cache[page_number] = region
+        return region
 
     def has_count_glyph(measure_index: int) -> bool:
         item = located.get(int(measure_index))
         if item is None:
             return False
         page_number, system, box = item
-        arr, cut, _image = _region(page_number)
+        arr, cut = _region(page_number)
         deg = (system.y1 - system.y0) / 4.0
         _value, present = read_count_glyph(arr, system, deg, cut, box)
         return bool(present)
@@ -144,7 +145,7 @@ def _charge_skeleton(ctx: RunContext, provider, usage: list) -> None:
             raise Blocked(code)
 
 
-def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str]]:
+def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], Any]:
     """头部模型调用（文本/数字字段）+ 机器骨架读数；印刷号不足才补结构模型调用。"""
     provider = make_provider(ctx.args, ctx.out_dir)
     header = header_crop(ctx.images[0], ctx.pageset, ctx.out_dir)
@@ -189,7 +190,7 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str]]:
         clef=facts.clef, printed=len(facts.printed), multiRest=len(skeleton.multiRest),
     )
     _charge_skeleton(ctx, provider, usage)
-    return skeleton, sources
+    return skeleton, sources, facts
 
 
 def stage_skeleton(ctx: RunContext) -> None:
@@ -201,8 +202,8 @@ def stage_skeleton(ctx: RunContext) -> None:
         sources = {"cached": "file"}
         ctx.reporter.emit("skeleton", "skeleton.cached", file=str(skeleton_path))
     else:
-        skeleton, sources = _read_all(ctx, usage)
-        _apply_printed_multirest(ctx, skeleton)
+        skeleton, sources, facts = _read_all(ctx, usage)
+        _apply_printed_multirest(ctx, skeleton, facts.page_regions)
         write_json(skeleton_path, json.loads(skeleton.model_dump_json()))
         ctx.reporter.emit("skeleton", "skeleton.source", **sources)
     ctx.reporter.emit(

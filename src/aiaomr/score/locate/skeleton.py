@@ -72,11 +72,17 @@ KEY_NAMES_FLAT = ("CMajor", "FMajor", "BbMajor", "EbMajor", "AbMajor", "DbMajor"
 
 
 def gray(image: Any) -> np.ndarray:
-    return np.asarray(image.convert("L"), dtype=np.float32)
+    return np.asarray(image.convert("L"), dtype=np.uint8)
 
 
 def page_cut(arr: np.ndarray) -> float:
     return max(60.0, min(200.0, float(np.percentile(arr, 80)) - 60.0))
+
+
+def page_region(image: Any) -> tuple[np.ndarray, float]:
+    """一页只转一次：整页灰度 + 分位阈值，skeleton / 号链 / 休止计数共用。"""
+    arr = gray(image)
+    return arr, page_cut(arr)
 
 
 def _band(arr, top, bottom, left, right, cut, staff_lines=None):
@@ -113,8 +119,7 @@ def _trim(sub: np.ndarray) -> np.ndarray | None:
 
 def _holes(mask: np.ndarray) -> int:
     _contours, hierarchy = cv2.findContours(
-        (mask > 0).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE
-    )
+        (mask > 0).astype(np.uint8), cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
     return 0 if hierarchy is None else int(sum(1 for row in hierarchy[0] if row[3] >= 0))
 
 
@@ -149,9 +154,8 @@ def score(piece: np.ndarray, templates: dict[str, np.ndarray]) -> list[tuple[flo
 
 
 TEMPLATE_HOLES = {label: _holes((t > 0).astype(np.uint8)) for label, t in TEXT_DIGITS.items()}
-TEMPLATE_HOLE_CENTROIDS = {
-    label: _hole_centroid((t > 0).astype(np.uint8)) for label, t in TEXT_DIGITS.items()
-}
+TEMPLATE_HOLE_CENTROIDS = {label: _hole_centroid((t > 0).astype(np.uint8))
+                           for label, t in TEXT_DIGITS.items()}
 
 
 def _digit(piece: np.ndarray, templates: dict[str, np.ndarray], accept: float) -> str | None:
@@ -162,8 +166,7 @@ def _digit(piece: np.ndarray, templates: dict[str, np.ndarray], accept: float) -
 def _text_glyphs(arr, system, deg, cut) -> list[dict]:
     mask, _y0, x0 = _band(
         arr, system.y0 - TEXT_BAND_UP_DEG * deg, system.y0 - TEXT_BAND_GAP_DEG * deg,
-        system.measures[0].x0 - 1.5 * deg, system.measures[-1].x1 + 1, cut,
-    )
+        system.measures[0].x0 - 1.5 * deg, system.measures[-1].x1 + 1, cut)
     count, labels, stats, _centroids = cv2.connectedComponentsWithStats(mask, connectivity=8)
     out = []
     for index in range(1, count):
@@ -190,12 +193,12 @@ def _tokens(glyphs: list[dict], deg: float) -> list[list[dict]]:
     return groups
 
 
-def read_printed_measures(pageset, images) -> dict[int, int]:
-    """每个显示小节的印刷小节号（`index → 号`）；读不出的不放进表。"""
+def read_printed_measures(pageset, images, facts=None) -> dict[int, int]:
+    """每个显示小节的印刷小节号（`index → 号`）；`facts` 为每页缓存，缺省现算。"""
     printed: dict[int, int] = {}
-    for page, image in zip(pageset.pages, images):
-        arr = gray(image)
-        cut = page_cut(arr)
+    for page_number, (page, image) in enumerate(zip(pageset.pages, images), start=1):
+        region = facts.get(page_number) if facts else None
+        arr, cut = region if region is not None else page_region(image)
         for system in page.systems:
             deg = (system.y1 - system.y0) / 4.0
             tokens = _tokens(_text_glyphs(arr, system, deg, cut), deg)
@@ -260,8 +263,7 @@ def read_count_glyph(arr, system, deg, cut, box) -> tuple[int | None, bool]:
 def _header_items(arr, system, deg, cut):
     mask, y0, x0 = _band(
         arr, system.y0 - 0.7 * deg, system.y1 + 0.7 * deg,
-        system.headerX0, system.headerX1 + 3, cut, system.staffLines,
-    )
+        system.headerX0, system.headerX1 + 3, cut, system.staffLines)
     middle = int(round(float(system.staffLines[2]))) - y0
     out = []
     for run in _runs(mask):

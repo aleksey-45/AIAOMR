@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import PageSet
-from ..skeleton import TEXT_DIGITS, gray, page_cut, score as template_score
+from ..skeleton import TEXT_DIGITS, page_region, score as template_score
 
 # ---- 判据常量（docs/detectors.md 登记；改动先改判据表） ----------------------
 #: 位置带：计划给 0.5–3.0 格，但 GP 导出实测号底边离谱线 0.45–0.51 格（四曲 + 花火），
@@ -149,10 +149,8 @@ def _glyphs(arr: np.ndarray, system: Any, deg: float, cut: float) -> list[dict]:
             continue
         if area < _NUMBER_GLYPH_MIN_AREA_DEG2 * deg * deg:
             continue
-        out.append({
-            "x": int(x) + x0, "y": int(y) + y0, "w": int(w), "h": int(h),
-            "mask": (labels[y: y + h, x: x + w] == index).astype(np.uint8),
-        })
+        out.append({"x": int(x) + x0, "y": int(y) + y0, "w": int(w), "h": int(h),
+                    "mask": (labels[y: y + h, x: x + w] == index).astype(np.uint8)})
     out.sort(key=lambda glyph: glyph["x"])
     return out
 
@@ -335,17 +333,18 @@ def _structure_checked(entries: list[PrintedNumber], systems: Sequence[Any]) -> 
     return result
 
 
-def read_printed_chain(pageset: PageSet, images: Sequence[Any],
-                       video_scale: bool = False) -> PrintedChain:
+def read_printed_chain(pageset: PageSet, images: Sequence[Any], video_scale: bool = False,
+                       facts: dict[int, tuple[np.ndarray, float]] | None = None) -> PrintedChain:
     """读整页/整叠的印刷号链（确定性纯几何；读不出的只记原因）。
 
     `video_scale=True` 只给 class-5 播放器截图用：字号带放宽到 0.95–1.45 格（视频实测
     1.12–1.24），位置带下界 0.30；TAB 品数/速度数字仍由"五线谱上方"位置带排除。
+    `facts` 是 `{页序号(1 基): (灰度, cut)}` 每页缓存；缺省时按旧路每页现算。
     """
     entries: list[PrintedNumber] = []
     for page_index, (page, image) in enumerate(zip(pageset.pages, images)):
-        arr = gray(image)
-        cut = page_cut(arr)
+        region = facts.get(page_index + 1) if facts else None
+        arr, cut = region if region is not None else page_region(image)
         page_entries: list[PrintedNumber] = []
         for system in page.systems:
             deg = (system.y1 - system.y0) / 4.0

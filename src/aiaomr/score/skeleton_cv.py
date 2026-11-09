@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+import numpy as np
+
 from .locate.skeleton import (
-    detect_clef, gray, page_cut, read_count_glyph, read_key_signature,
+    detect_clef, page_region, read_count_glyph, read_key_signature,
     read_printed_measures, read_time_signature,
 )
 
@@ -30,6 +32,8 @@ class CvFacts:
     printed: dict[int, int] = field(default_factory=dict)
     multiRest: list[tuple[int, int]] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
+    page_regions: dict[int, tuple[np.ndarray, float]] = field(
+        default_factory=dict, repr=False, compare=False)
 
 
 def printed_coverage_ok(pageset, printed: dict[int, int]) -> bool:
@@ -38,15 +42,21 @@ def printed_coverage_ok(pageset, printed: dict[int, int]) -> bool:
     return total > 0 and len(printed) >= MULTIREST_MIN_COVERAGE * total
 
 
-def _count_glyph(image, system, box) -> tuple[int | None, bool]:
-    arr = gray(image)
-    return read_count_glyph(arr, system, (system.y1 - system.y0) / 4.0, page_cut(arr), box)
+def _count_glyph(region: tuple[np.ndarray, float], system, box) -> tuple[int | None, bool]:
+    arr, cut = region
+    return read_count_glyph(arr, system, (system.y1 - system.y0) / 4.0, cut, box)
 
 
-def detect_multirest(pageset, images, printed: dict[int, int]) -> list[tuple[int, int]]:
+def detect_multirest(pageset, images, printed: dict[int, int],
+                     facts=None) -> list[tuple[int, int]]:
     """多小节休止段：`(显示小节 index, 条数)`；条数来自印刷号跳变，末段用计数数字。"""
     if not printed_coverage_ok(pageset, printed):
         return []
+
+    def region_of(page_number: int) -> tuple[np.ndarray, float]:
+        cached = facts.get(page_number) if facts else None
+        return cached if cached is not None else page_region(images[page_number - 1])
+
     order = [(page_number, system, box) for page_number, page in enumerate(pageset.pages, start=1)
              for system in page.systems for box in system.measures]
     sections: list[tuple[int, int]] = []
@@ -56,11 +66,11 @@ def detect_multirest(pageset, images, printed: dict[int, int]) -> list[tuple[int
         first, second = printed.get(first_box.index), printed.get(second_box.index)
         if first is None or second is None or second - first <= 1:
             continue
-        _value, present = _count_glyph(images[page_number - 1], system, first_box)
+        _value, present = _count_glyph(region_of(page_number), system, first_box)
         if present:
             sections.append((first_box.index, second - first))
     page_number, system, last_box = order[-1]
-    value, _present = _count_glyph(images[page_number - 1], system, last_box)
+    value, _present = _count_glyph(region_of(page_number), system, last_box)
     if value is not None:
         sections.append((last_box.index, value))
     return sections
@@ -82,16 +92,21 @@ def _header_fields(arr, system, deg, cut, facts: CvFacts) -> None:
 
 
 def read_skeleton_cv(pageset, images) -> CvFacts:
-    """骨架机器读数（调弦/速度/曲名等文本字段仍走模型那一次调用）。"""
+    """骨架机器读数（调弦/速度/曲名等文本字段仍走模型那一次调用）。
+
+    每页 `(灰度, cut)` 只算一次（键 = 页序号 1 基），页头/印刷号/休止计数共用这份缓存。"""
     facts = CvFacts()
+    if pageset.pages and images:
+        facts.page_regions = {index: page_region(image)
+                              for index, image in enumerate(images, start=1)}
     if pageset.pages and pageset.pages[0].systems and images:
-        arr = gray(images[0])
+        arr, cut = facts.page_regions[1]
         system = pageset.pages[0].systems[0]
-        _header_fields(arr, system, (system.y1 - system.y0) / 4.0, page_cut(arr), facts)
-    facts.printed = read_printed_measures(pageset, images)
+        _header_fields(arr, system, (system.y1 - system.y0) / 4.0, cut, facts)
+    facts.printed = read_printed_measures(pageset, images, facts=facts.page_regions)
     if facts.printed:
         facts.sources["printed"] = "cv"
-    facts.multiRest = detect_multirest(pageset, images, facts.printed)
+    facts.multiRest = detect_multirest(pageset, images, facts.printed, facts=facts.page_regions)
     if facts.multiRest:
         facts.sources["multiRest"] = "cv"
     return facts

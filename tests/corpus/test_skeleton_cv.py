@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
@@ -98,3 +99,44 @@ def test_old_man_multirest_includes_trailing_section() -> None:
     facts = read_skeleton_cv(pageset, _images(pageset))
     assert len(facts.multiRest) == 12
     assert facts.multiRest[-1] == (58, 6)
+
+
+def _skeleton_chain_fields(pageset, images) -> dict:
+    """整条 skeleton 链的逐字段读数（同一页图、同一份灰度的输出快照）。"""
+    from aiaomr.score.locate import skeleton as sk_mod
+    from aiaomr.score.locate.staff.numbers import read_printed_chain
+    from aiaomr.score.skeleton_cv import detect_multirest
+
+    printed = sk_mod.read_printed_measures(pageset, images)
+    chain = read_printed_chain(pageset, images)
+    return {
+        "cuts": [sk_mod.page_cut(sk_mod.gray(image)) for image in images],
+        "printed": printed,
+        "multirest": detect_multirest(pageset, images, printed),
+        "chain_report": chain.report(),
+        "chain_entries": [
+            (entry.page, entry.system, entry.value, entry.x, entry.anchor_bar,
+             entry.confidence, entry.reasons)
+            for entry in chain.entries
+        ],
+    }
+
+
+def test_gray_uint8_matches_float32(gallery_facts, monkeypatch) -> None:
+    """uint8 灰度与旧 float32 灰度逐字段等价（skeleton 链的验收门）。
+
+    同一批真图（复用 gallery fixture，不再解一遍 34MP 图）：`page_cut`、
+    `read_printed_measures`、`detect_multirest`、`read_printed_chain` 必须逐字段相等。"""
+    from aiaomr.score.locate import skeleton as sk_mod
+
+    pageset, images, _facts = gallery_facts
+    current = _skeleton_chain_fields(pageset, images)
+    assert sk_mod.gray(images[0]).dtype == np.uint8
+
+    def legacy_float32_gray(image):
+        return np.asarray(image.convert("L"), dtype=np.float32)
+
+    monkeypatch.setattr(sk_mod, "gray", legacy_float32_gray)
+    reference = _skeleton_chain_fields(pageset, images)
+    for field in current:
+        assert current[field] == reference[field], field
