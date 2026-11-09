@@ -1,23 +1,19 @@
 """A1 节奏第二意见：模型时值和错的小节用几何五线谱节奏兜底（规格 R-21）。
 
-只兜底、不改音符：只有几何读数 `status="ok"`、`sumMatches=True`、无 `abstain`，且
-"模型音符拍数 == 几何非休止拍数"时才采纳。音符按顺序挂到几何骨架的非休止拍上；
-拍列表/附点/休止结构来自几何证据，拍标记 `prov="derived"`。任一条不满足就原样保留，
-并写进 `skipped` 供追溯（报警不阻断）。
+只兜底、不改音符：只有几何读数 ok、`sumMatches`、无 `abstain` 且"模型音符拍数 == 几何
+非休止拍数"才采纳；任一条不满足就原样保留并写进 `skipped`（报警不阻断）。
 """
 
 from __future__ import annotations
 
-import multiprocessing
-import os
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from ..kernel.contracts import MeasureRead, Skeleton, System
 from ..kernel.ir import Beat, TimeSignature
+from . import geometry_jobs
 from .staff.rhythm import read_system_rhythm
 from .staff.rhythm_types import MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
@@ -34,11 +30,7 @@ _VIDEO_TIE_FLAG_HOOKS = 3
 
 
 def _init_worker() -> None:
-    """进程池 worker 初始化：worker 内 OpenCV 内部线程收到 1。
-
-    外层已经按谱带分进程并行；worker 里再让 OpenCV 每个进程开满 CPU 线程会过度订阅
-    （20 worker × 20 线程 = 400 线程），单个模型的 NCC 扫描反而变慢。
-    """
+    """worker 初始化：OpenCV 内部线程收到 1（外层已按谱带分进程，避免过度订阅）。"""
     cv2.setNumThreads(1)
 
 
@@ -81,85 +73,55 @@ def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
     return list(read_system_rhythm(band, system, time_signatures))
 
 
-@dataclass
-class _GeometryJob:
-    """`submit_geometry()` 的句柄：提交不阻塞，`collect_geometry()` 才等 worker 结果。"""
-    wanted: set[int]
-    bands: list[tuple[np.ndarray, System]]
-    time_signatures: list
-    serial: bool = False
-    pool: ProcessPoolExecutor | None = None
-    results: object = None
-
-
-def submit_geometry(pageset, images: list, time_signatures, measures) -> _GeometryJob:
-    """提交几何读数（不等结果）；父进程可在 collect 前做 plan/TAB 准备（T9 重叠）。"""
-    wanted = set(measures)
-    job = _GeometryJob(wanted, [], time_signatures)
-    if not wanted or pageset is None or not images:
-        return job
+def _collect_bands(
+    pageset, images: list, wanted: set[int]
+) -> list[tuple[np.ndarray, System]]:
+    """目标小节 → 每页一次灰度 + 逐系统谱带（父进程准备，与池计算无关）。"""
+    bands: list[tuple[np.ndarray, System]] = []
     for page, image in zip(pageset.pages, images):
         systems = [system for system in page.systems
                    if any(box.index in wanted for box in system.measures)]
         if systems:
             gray = _gray(image)
-            job.bands.extend(_system_band(gray, system, page.deg) for system in systems)
-    if not job.bands or len(job.bands) <= _SECOND_OPINION_SERIAL_TASKS:
-        job.serial = True
-        return job
-    signatures = [signature.model_dump() for signature in time_signatures]
-    payloads = [
-        (cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
-        for band, system in job.bands
-    ]
-    pool = None
-    try:
-        pool = ProcessPoolExecutor(
-            max_workers=min(len(payloads), max(2, (os.cpu_count() or 1) * 3 // 4)),
-            mp_context=multiprocessing.get_context("spawn"), initializer=_init_worker)
-        job.pool = pool
-        job.results = pool.map(_read_task, payloads)
-    except (OSError, PermissionError):
-        # 受限环境（容器/CI/沙箱）起不了进程池/通道：降级串行；worker 业务异常仍在 collect 时抛。
-        if pool is not None:
-            pool.shutdown(wait=False, cancel_futures=True)
-        job.pool = None
-        job.serial = True
-    return job
+            bands.extend(_system_band(gray, system, page.deg) for system in systems)
+    return bands
 
 
-def collect_geometry(job: _GeometryJob) -> dict[int, MeasureRhythm]:
-    """等几何读数并汇总（只保留 `wanted` 小节；结果顺序与 band 顺序无关）。"""
-    if not job.bands:
-        return {}
-    if job.serial:
-        jobs = [read_system_rhythm(band, system, job.time_signatures)
-                for band, system in job.bands]
-    else:
-        try:
-            jobs = list(job.results)
-        except (OSError, PermissionError):
-            jobs = None
-        finally:
-            job.pool.shutdown(wait=True)
-            job.pool = None
-        if jobs is None:
-            jobs = [read_system_rhythm(band, system, job.time_signatures)
-                    for band, system in job.bands]
-    return {measure.measure: measure for system_jobs in jobs
-            for measure in system_jobs if measure.measure in job.wanted}
+def _payloads_of(bands, signatures) -> list[tuple[bytes, str, list[dict]]]:
+    """谱带 + 系统 + 拍号 → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
+    return [(cv2.imencode(".png", band)[1].tobytes(), system.model_dump_json(), signatures)
+            for band, system in bands]
 
 
-def abort_geometry(job: _GeometryJob) -> None:
-    """放弃未收集的几何任务（异常路径）：不等 worker，避免进程退出时挂住。"""
-    if job.pool is not None:
-        job.pool.shutdown(wait=False, cancel_futures=True)
-        job.pool = None
+def submit_geometry(pageset, images: list, time_signatures, measures) -> geometry_jobs.GeometryJob:
+    """提交几何读数（不等结果）；优先复用 locate 阶段预热好的池（T22b）。"""
+    wanted = set(measures)
+    bands = ([] if not wanted or pageset is None or not images
+             else _collect_bands(pageset, images, wanted))
+    return geometry_jobs.submit_geometry(
+        measures, bands, time_signatures, _payloads_of, _read_task,
+        executor_factory=ProcessPoolExecutor, initializer=_init_worker,
+        serial_tasks=_SECOND_OPINION_SERIAL_TASKS)
+
+
+def collect_geometry(job: geometry_jobs.GeometryJob) -> dict[int, MeasureRhythm]:
+    """等几何读数并汇总（只保留 `wanted` 小节）；共享预热池不在 collect 里关闭。"""
+    return geometry_jobs.collect_geometry(
+        job, lambda band, system: read_system_rhythm(band, system, job.time_signatures))
+
+
+def abort_geometry(job: geometry_jobs.GeometryJob) -> None:
+    """放弃未收集的几何任务（异常路径）：共享预热池只丢句柄、不关。"""
+    geometry_jobs.abort_geometry(job)
 
 
 def geometry_by_measure(pageset, images, time_signatures, measures) -> dict[int, MeasureRhythm]:
     """只对含目标小节的系统跑几何节奏读数（同步包装；verify 与测试用）。"""
     return collect_geometry(submit_geometry(pageset, images, time_signatures, measures))
+
+
+#: 兼容：旧 import 名（测试/外部按 `_GeometryJob` 引用）。
+_GeometryJob = geometry_jobs.GeometryJob
 
 
 def _note_beats(beats: list[Beat]) -> list[Beat]:
@@ -197,10 +159,9 @@ def _rebuild(read: MeasureRead, geometry: MeasureRhythm) -> list[Beat] | None:
 
 
 def _machine_rebuild(read: MeasureRead, geometry: MeasureRhythm, tab, tasks, tuning):
-    """模型音数与几何不一致时：用几何节奏 + TAB 机器值重建该小节（RD-14 的同一条路）。
+    """模型音数与几何不一致时，用几何节奏 + TAB 机器值重建该小节（RD-14 同一条路）。
 
-    只在几何完整、TAB 机器块数与几何非休止拍数一致、每块都判出值、重建无 suspicious
-    时返回 beats；否则返回 None（保留模型读数，不猜）。
+    任一前提不满足返回 None（保留模型读数，不猜）。
     """
     if tab is None or not tasks or not tuning:
         return None
@@ -268,9 +229,7 @@ def refine_rhythms_with_tab_onsets(
 ) -> dict[int, MeasureRhythm]:
     """class-5 视频尺度节奏修复：用 TAB anchor 补回漏检符头（R-20 补充窗口）。
 
-    只在 `deg<=24`（播放器截图，实测 17）启用；class-3（deg≈35.5）不进入，行为不变。
-    视频帧里"符头+附点"会粘成一个宽块被基础带弃用，补充 anchor 的 merged-aware 窗口能
-    补回（打上花火页 1 d6 的附点四分音符实测）。TAB 块缺失的拍仍不猜，只留可疑。
+    只在 `deg<=24`（播放器截图）启用，class-3 不进入；TAB 块缺失的拍仍不猜，只留可疑。
     """
     from .verify.onset_anchor import onsets_of_blocks
 

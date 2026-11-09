@@ -10,6 +10,7 @@ from PIL import Image
 from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
+from ..score import geometry_jobs
 from ..score.locate.class5 import barline_closures, ui_profile
 from ..score.locate.page import clear_page_facts, locate as locate_pages, page_facts_of
 from ..score.locate.skeleton import page_region
@@ -36,6 +37,31 @@ PRINTED_CHAIN = "printed-chain.json"
 PAGE_PROFILE = "page-profile.json"
 #: class-5 输入净化报告（UI 掩码 + 小节线闭合证据；C1）。
 CLASS5_REPORT = "class5.json"
+#: 这些 `--until` 早停点用不到几何池：不提前 spawn，避免白起 15 个进程。
+_PREWARM_SKIP_UNTIL = {"input", "preprocess", "locate", "skeleton"}
+
+
+def _geometry_prewarm_active(ctx: RunContext) -> bool:
+    """预热门控：只有「多页 class-3 冷跑」才提前起池（早停/单页/其它 class/warm 都不起）。"""
+    args = getattr(ctx, "args", None)
+    if args is None or getattr(args, "resume", False):
+        return False
+    if getattr(args, "until", "audit") in _PREWARM_SKIP_UNTIL:
+        return False
+    pages = getattr(ctx, "pages", None) or []
+    return len(pages) >= 2 and int(getattr(args, "input_class", 3) or 3) == 3
+
+
+def _prewarm_geometry_pool(ctx: RunContext) -> None:
+    """T22b：在 locate 阶段提前 spawn+预热几何池，把池启动/首波藏进 locate+skeleton。"""
+    if _geometry_prewarm_active(ctx):
+        geometry_jobs.prewarm()
+
+
+def _wait_geometry_pool(ctx: RunContext) -> None:
+    """locate 结束前 join 预热任务：启动/import 的 CPU 记在 locate 阶段内（不污染 route）。"""
+    if _geometry_prewarm_active(ctx):
+        geometry_jobs.wait_ready()
 
 
 def _input_class(ctx: RunContext) -> int:
@@ -180,6 +206,9 @@ def stage_input(ctx: RunContext) -> None:
         # 直接重跑同名命令 = 等价于 --resume：后续阶段的 `resume` 语义（preprocess 不再解码、
         # 已付过钱的读结果不重跑）全部按幂等命中生效；各阶段自己的缓存键仍逐项校验。
         ctx.args.resume = True
+    # T22b：几何池在 input 结束就提前 spawn/预热，让 worker 启动/import 与 preprocess+locate
+    # 重叠（locate 结束前只 join，主导成本不落在 locate 上）。
+    _prewarm_geometry_pool(ctx)
     ctx.stage_end("input", start, files=len(ctx.pages))
     if ctx.args.until == "input":
         ctx.stopped = True
@@ -254,6 +283,8 @@ def stage_locate(ctx: RunContext) -> None:
         _class5_evidence(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
                       deg=pageset.degGlobal)
+    # T22b：join 预热任务后再结束 locate，保证池启动成本记在 locate 阶段（route 不受污染）。
+    _wait_geometry_pool(ctx)
     ctx.stage_end("locate", start, systems=systems)
     if ctx.args.until == "locate":
         ctx.stopped = True
