@@ -99,14 +99,18 @@ def attach_digit_geometry(
         }
 
 
-def collect_tab_facts(tasks, pageset: PageSet, reads, images: dict[str, Any] | None = None):
+def collect_tab_facts(tasks, pageset: PageSet, reads, images: dict[str, Any] | None = None,
+                      prepared: dict[str, Any] | None = None):
     """TAB 字形事实：中间流程在 `score/tab/read.py`，这里只负责打开裁片。
 
     返回 `TabFacts | None`；没有裁片/任务时返回 None（A8/A8b 不跑，行为与之前一致）。
     `images`：已加载的裁片数组（callId → 灰度），传了就不再重复解 PNG。
+    `prepared`：run 内 `_prepare_task` 记忆化，TAB 两遍链共用（不落盘、不带缓存版本）。
     """
     if not tasks:
         return None
+    from inspect import signature
+
     from ..score.tab.read import read_tab_facts
 
     systems = {
@@ -117,6 +121,8 @@ def collect_tab_facts(tasks, pageset: PageSet, reads, images: dict[str, Any] | N
     arrays = load_crop_images(tasks) if images is None else images
     if not arrays:
         return None
+    if prepared is not None and "prepared" in signature(read_tab_facts).parameters:
+        return read_tab_facts(tasks, systems, arrays, reads, prepared=prepared)
     return read_tab_facts(tasks, systems, arrays, reads)
 
 

@@ -288,12 +288,15 @@ def read_tab_facts(
     systems: dict[tuple[int, int], System],
     images: dict[str, np.ndarray],
     reads: list[MeasureRead] | None = None,
+    prepared: dict[str, object] | None = None,
 ) -> TabFacts:
     """裁片数组（+ 可选的模型读数）→ 每小节 TAB 字形标签与事实。
 
     **机器读（`reads=None`）**：只用仓库内 SVG 模板先验分类，这是 TAB 的默认读法；
     **对账模式（传 `reads`）**：模型 digit 当弱种子入库，并产出 A8/A8b 事实（回归用）。
     `systems`：`{(page, system_id): System}`；`images`：`{callId: 灰度数组}`。
+    `prepared`：run 内的 `_prepare_task` 记忆化（callId → 结果或 None），TAB 两遍链共用；
+    结果只读复用（下游会新建字典/掩码副本），不落盘、不带缓存版本。不传时每遍重算（旧行为）。
     """
     reads_by_index = {read.index: read for read in (reads or [])}
     library = GlyphLibrary()
@@ -304,10 +307,16 @@ def read_tab_facts(
     tags_by_block: dict[tuple[int, int], list[str]] = defaultdict(list)
 
     for task in tasks:
-        prepared = _prepare_task(task, systems, images)
         if prepared is None:
+            task_prepared = _prepare_task(task, systems, images)
+        elif task.callId in prepared:
+            task_prepared = prepared[task.callId]
+        else:
+            task_prepared = _prepare_task(task, systems, images)
+            prepared[task.callId] = task_prepared
+        if task_prepared is None:
             continue
-        blocks, masks_by_block, _layout, _spacing, width = prepared
+        blocks, masks_by_block, _layout, _spacing, width = task_prepared
         for measure_index, items in _blocks_per_measure(blocks, task, width).items():
             read = reads_by_index.get(measure_index)
             if reads is not None and (read is None or read.unreadable or not read.beats):

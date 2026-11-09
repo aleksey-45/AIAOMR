@@ -189,25 +189,23 @@ def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
     return {measure: computed[measure] for measure in measures if measure in computed}
 
 
-
-
-def _tab_first_pass(ctx: RunContext, tasks: list) -> tuple[str, object]:
+def _tab_first_pass(ctx: RunContext, tasks: list, prepared: dict) -> tuple[str, object]:
     """TAB 字形链第一遍 + 滑弦检测（不依赖几何节奏）；返回缓存命中标记或两遍的输入。"""
     path = ctx.out_dir / TAB_GEOMETRY
     if "read" not in ctx.args.force:
         cached = load_tab_geometry(path, ctx.sha, ctx.pageset)
         if cached is not None:
             return "cached", cached
-    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images)
+    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images, prepared=prepared)
     slides = _geometry_slides(ctx.pageset, ctx.crop_images, tasks)
     return "fresh", (tab1, slides)
 
 
-def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple) -> tuple:
+def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple,
+                  prepared: dict) -> tuple:
     """第二遍自举读（依赖第一遍几何读数做 seeds）并落盘；缓存命中时整条链直接返回。
 
-    第二次自举读依赖第一遍几何读数，所以未命中时先按第一遍算一次（只为取 seeds），
-    再跑第二遍；命中时两遍结果与滑弦都是之前算好的，直接返回。
+    两遍共用 `prepared`（同一批裁片只扫描一次）；缓存命中时两遍结果与滑弦都是之前算好的。
     """
     kind, payload = first
     if kind == "cached":
@@ -223,7 +221,8 @@ def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple) -> 
         ctx.skeleton.tuning,
         slides,
     )
-    tab2 = collect_tab_facts(tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images)
+    tab2 = collect_tab_facts(
+        tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images, prepared=prepared)
     if tab2 is not None:
         save_tab_geometry(ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset, tab1, tab2, slides)
     return tab1, tab2, slides
@@ -323,13 +322,14 @@ def stage_read(ctx: RunContext) -> None:
         if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
         ctx.tasks = tasks
         ctx.crop_images = images if memory else load_crop_images(tasks)
-        first_pass = _tab_first_pass(ctx, tasks)
+        prepared: dict = {}  # TAB 两遍链共用的裁片预处理（run 内存，不落盘）
+        first_pass = _tab_first_pass(ctx, tasks, prepared)
         rhythms = _collect_geometry(ctx, cached, tasks, job)
         job = None
     finally:
         if job is not None:
             abort_geometry(job)
-    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass)
+    tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass, prepared)
     if ctx.args.input_class == 5:
         blocks = (tab2.blocks_by_measure if tab2 is not None
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
