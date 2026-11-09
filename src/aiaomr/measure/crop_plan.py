@@ -219,12 +219,16 @@ def _task_spec(
 def _render_spec_image(
     page_image: Image.Image, spec: _CropSpec, strip_image: Image.Image | None
 ) -> Image.Image:
-    """按裁片参数渲染 RGB 图（与 `plan()` 写盘用的是同一份像素）。"""
+    """按裁片参数渲染 RGB 图（与 `plan()` 写盘用的是同一份像素）。
+
+    页面图与引用条都取自同一张页面图（生产链上都是 RGB），所以拼条时不再做同 mode
+    的 `convert("RGB")`——那是整块拷贝，且不改变任何像素。
+    """
     main = page_image.crop((spec.left, spec.top, spec.right, spec.bottom))
     if spec.has_strip:
         canvas = Image.new("RGB", (spec.strip_width + main.width, main.height), "white")
-        canvas.paste(strip_image.convert("RGB"), (0, 0))
-        canvas.paste(main.convert("RGB"), (spec.strip_width, 0))
+        canvas.paste(strip_image, (0, 0))
+        canvas.paste(main, (spec.strip_width, 0))
         main = canvas
     if spec.scale == 1.0:
         return main

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
@@ -11,7 +12,8 @@ from PIL import Image
 from aiaomr.cli.bridges import materialize_crops
 from aiaomr.kernel.config import load_config
 from aiaomr.measure.crop_plan import (
-    _STAFF_PAD_DEG, _TAB_PAD_DEG, plan, plan_in_memory)
+    _STAFF_PAD_DEG, _TAB_PAD_DEG, _CropContext, _render_spec_image, _specs_of, plan,
+    plan_in_memory)
 from aiaomr.score.locate.tab.bars import find_bars
 from tests.fixtures.pages import one_system_page, system_of
 
@@ -203,3 +205,70 @@ def test_materialize_crops_reuses_existing_png(tmp_path: Path) -> None:
     Path(mem_tasks[0].crop.path).unlink()
     assert materialize_crops(mem_tasks, rendered, reuse=True) == 1
     assert Path(mem_tasks[0].crop.path).exists()
+
+
+def _legacy_render_spec(page_image: Image.Image, spec, strip_image: Image.Image | None):
+    """改动前的 `_render_spec_image`：保留两处同 mode 的 `convert("RGB")`，作等价参考实现。"""
+    main = page_image.crop((spec.left, spec.top, spec.right, spec.bottom))
+    if spec.has_strip:
+        canvas = Image.new("RGB", (spec.strip_width + main.width, main.height), "white")
+        canvas.paste(strip_image.convert("RGB"), (0, 0))
+        canvas.paste(main.convert("RGB"), (spec.strip_width, 0))
+        main = canvas
+    if spec.scale == 1.0:
+        return main
+    return main.resize((spec.scaled_width, spec.scaled_height), Image.LANCZOS)
+
+
+def _wide_page(tmp_path: Path):
+    """一个 4 小节宽系统：第 2 张起带谱号引用条，覆盖两条渲染分支。"""
+    arr, bands = one_system_page(width=3000, height=900, deg=60, bars=(100, 800, 1500, 2200, 2900))
+    system = system_of(bands, tab_spacing=max(12, int(60 * 1.5)), page_width=3000)
+    system.measures = find_bars(arr, system, deg=60.0)
+    image = Image.fromarray(arr).convert("RGB")
+    cfg = load_config("deepseek_flash")
+    ctx = _CropContext(
+        out_path=tmp_path / "crops", target_mp=cfg.crop.target_mp_min, page_index=0)
+    return image, system, cfg, _specs_of(image, [system], ctx, cfg, None)
+
+
+def test_geometry_crop_render_does_not_copy_rgb(tmp_path: Path, monkeypatch) -> None:
+    """geometry 链渲染 RGB 中间图时不再做同 mode `convert("RGB")`（旧实现每张条裁片两次拷贝）。"""
+    image, system, cfg, specs = _wide_page(tmp_path)
+    assert any(spec.has_strip for spec, _strip in specs)
+
+    calls: list[tuple[str, str | None]] = []
+    original = Image.Image.convert
+
+    def counting(self, mode=None, *args, **kwargs):
+        calls.append((self.mode, mode))
+        return original(self, mode, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "convert", counting)
+    plan_in_memory(image, [system], tmp_path / "mem", cfg)
+
+    assert ("RGB", "L") in calls  # 确认真的走了裁片渲染（不是空跑）
+    assert [call for call in calls if call == ("RGB", "RGB")] == []
+
+
+def test_rendered_crops_match_legacy_rgb_render(tmp_path: Path) -> None:
+    """删同 mode convert 后：RGB 裁片（含引用条）逐像素、逐 PNG 字节与改动前一致。"""
+    image, system, cfg, specs = _wide_page(tmp_path)
+    assert any(spec.has_strip for spec, _strip in specs)
+    assert any(not spec.has_strip for spec, _strip in specs)
+    for spec, strip in specs:
+        current = _render_spec_image(image, spec, strip[0])
+        legacy = _legacy_render_spec(image, spec, strip[0])
+        assert current.mode == legacy.mode == "RGB"
+        assert current.tobytes() == legacy.tobytes()
+        current_png, legacy_png = io.BytesIO(), io.BytesIO()
+        current.save(current_png, format="PNG")
+        legacy.save(legacy_png, format="PNG")
+        assert current_png.getvalue() == legacy_png.getvalue()
+
+    tasks = plan(image, [system], tmp_path / "disk", cfg)
+    assert [task.callId for task in tasks] == [spec.task.callId for spec, _strip in specs]
+    for task, (spec, strip) in zip(tasks, specs):
+        legacy_png = io.BytesIO()
+        _legacy_render_spec(image, spec, strip[0]).save(legacy_png, format="PNG")
+        assert Path(task.crop.path).read_bytes() == legacy_png.getvalue()
