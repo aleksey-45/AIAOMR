@@ -1212,3 +1212,79 @@ def test_pool_error_propagates_before_build(tmp_path: Path, monkeypatch) -> None
     assert built == []
     events = read_events(out_dir)
     assert [event for event in events if event["event"] == "read.done"] == []
+
+
+def _clean_profile():
+    """干净页画像（阈值见 score.ai_router CLEAN_*）：供 route 短路测试用。"""
+    from aiaomr.score.route import PageProfile
+
+    return PageProfile(
+        pages=1, width=1600, height=420, megapixels=2.0, skew_deg=0.2,
+        color_ratio=0.0, blur=120.0, noise=0.01, staff_line_confidence=0.98,
+        tab_line_confidence=0.98,
+    )
+
+
+def test_clean_route_does_not_create_provider(monkeypatch) -> None:
+    """T23c：干净页 route 短路必须在 make_provider 之前（惰性 import 不许回填到 route）。"""
+    from types import SimpleNamespace
+
+    from aiaomr.cli import route as route_stage
+
+    calls: list[int] = []
+    events: list[tuple[str, dict]] = []
+
+    def forbidden(*_args, **_kwargs):
+        calls.append(1)
+        raise AssertionError("干净页不该创建 provider")
+
+    class Reporter:
+        def emit(self, stage, event, level="info", **data):
+            events.append((event, data))
+
+    monkeypatch.setattr(route_stage, "make_provider", forbidden)
+    ctx = SimpleNamespace(
+        args=SimpleNamespace(input_class=3), profile=_clean_profile(), reporter=Reporter(),
+        out_dir=Path("."), sha="", stage_begin=lambda _stage: 0.0,
+        stage_end=lambda *_args, **_kwargs: None,
+    )
+
+    route_stage.stage_route(ctx)
+
+    assert calls == []
+    assert events[-1][0] == "route.skipped"
+    assert events[-1][1]["reasons"] == ["clean_short_circuit"]
+
+
+def test_clean_route_imports_no_http_stack_on_real_page(tmp_path: Path) -> None:
+    """真实干净页 `--until route`：子进程不 import requests/urllib3，route durationMs < 50。"""
+    import os
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    page = root / "out/p1/NIGHT DANCER/input/1.png"
+    if not page.exists():
+        pytest.skip("需要 out/p1/NIGHT DANCER/input/1.png")
+    out_dir = tmp_path / "out"
+    out_dir.mkdir(parents=True)
+    code = (
+        "import sys\n"
+        "from aiaomr.cli import main\n"
+        "rc = main(['run', '--input', sys.argv[1], '--provider', 'stub', '--out', sys.argv[2],"
+        " '--format', 'ndjson', '--song', 'clean-route', '--until', 'route'])\n"
+        "print('result', rc, 'requests' in sys.modules, 'urllib3' in sys.modules)\n"
+    )
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(root / "src") + os.pathsep + env.get("PYTHONPATH", "")
+    done = subprocess.run([sys.executable, "-c", code, str(page), str(out_dir)],
+                          cwd=str(root), capture_output=True, text=True, timeout=300, env=env)
+
+    assert done.returncode == 0, done.stderr[-800:]
+    assert done.stdout.strip().splitlines()[-1] == "result 0 False False", done.stdout[-500:]
+    events = read_events(out_dir)
+    skipped = [event for event in events if event["event"] == "route.skipped"]
+    assert skipped and skipped[-1]["data"]["reasons"] == ["clean_short_circuit"]
+    finished = [event for event in events if event["event"] == "stage.finished"
+                and event["data"].get("stage") == "route"]
+    assert finished and finished[-1]["data"]["durationMs"] < 50

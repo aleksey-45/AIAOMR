@@ -32,7 +32,7 @@ from .stage_skeleton import stage_skeleton
 from .stage_verify import stage_verify
 
 #: 命令行的阶段名；`--until` 只认这些。
-STAGES = ["input", "preprocess", "locate", "skeleton", "read", "verify", "assemble",
+STAGES = ["input", "preprocess", "locate", "route", "skeleton", "read", "verify", "assemble",
           "write", "audit"]
 
 

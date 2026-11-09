@@ -19,6 +19,7 @@ from ..score.ai_router import (
     SOURCE_PROGRAM,
     RouterResult,
     choose_ai_route,
+    profile_is_clean,
 )
 from ..score.route import PageProfile, choose_route
 from .control import Blocked, make_provider
@@ -82,6 +83,10 @@ def _run_route(ctx: Any, provider: Any) -> None:
     profile = _profile_of(ctx)
     if profile is None or profile.pages <= 0:
         _skip(ctx, ["no_profile"])
+        return
+    # T23c：干净页必须在 make_provider 之前短路，否则惰性 import 的 HTTP 栈会回填到 route。
+    if profile_is_clean(profile, ctx.args.input_class)[0]:
+        _skip(ctx, ["clean_short_circuit"])
         return
     if provider is None:
         provider = make_provider(ctx.args, ctx.out_dir)
