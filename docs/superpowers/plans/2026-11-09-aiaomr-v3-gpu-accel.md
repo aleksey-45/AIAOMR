@@ -114,3 +114,35 @@
 2. CUDA 供给方式：`gpu` extra 带 `[ctk]`（一键但数 GB）vs README 要求前置 CUDA Toolkit 12.x；
 3. 进程模型 A（线程池共享上下文）vs B（单 GPU 进程批队列）；
 4. `gpu` extra 是否写进 README 默认安装命令（默认安装必须仍能在无 GPU 机器跑通）。
+---
+
+## 附：G1 结果与选型决策（2026-11-09 晚，task-18 + task-19）
+
+### 结论：CuPy-only 达标，选 CuPy 作默认 GPU 后端
+
+| 项 | 数值 |
+|---|---|
+| 实现 | im2col + cuBLAS GEMM（不用 RawKernel，也不用 cupyx.scipy.signal）：H2D → 按 8 行 im2col → 一次 GEMM 算 90 模板分子 → fp64 积分图逐 shape 分母 → 阈值 + 稀疏邻域最大值 → 只 D2H 稀疏 peak |
+| ND band（321×4152，90 模板，warm 中位 5 次） | **367–490 ms** vs CPU 单线程 2054–2505 ms → **4.2–6.6×**（门槛 ≤683 ms，余量 1.4–1.9×） |
+| 组件 | numerator 254–348 ms + peaks 116–150 ms |
+| 显存 | pool peak **469 MiB used / 1275 MiB pooled**（<2 GB） |
+| 正确性 | 定义域响应 maxdiff 7.41e-5；GPU 111 peak 与 CPU 非退化 peak **111/111**；**13/13 band 的 heads 逐字段全等**（ND×3、六兆年×6、gallery×2、class-5×2；score 差 ≤1.7e-6）；两跑 peak 逐元素相同 |
+| class-5 deg17（155×2212） | **69–150 ms，7.5–8.2×**，heads 相等；需 `COND_STD=0.02`（窗口 std 下限）过滤视频近零方差噪声峰（未过滤 1.44M peaks → 过滤后 346/554，heads 不变） |
+| 跳过/回落 | `CUDA_VISIBLE_DEVICES=-1` → 打印 SKIP、exit 0；无 GPU 走 CPU |
+
+### 重要更正：CuPy 并不省安装体积
+
+本机 venv 实测 `cupy 149 MiB + nvidia 运行时 2,265 MiB = 2,416 MiB`，与 torch 2.5 GB 同量级。
+选 CuPy 的理由是**单一后端、无 DL 框架、后续可用 RawKernel 继续压 0.40→0.25 s**，不是体积。
+且 CuPy 在无 CUDA toolkit 的机器上仍需 `[ctk]`（NVRTC/头文件；Lead 首次探针在未装 ctk 时连
+`cumsum` kernel 都编译失败），所以 **gpu extra 的安装说明必须写清这一点**。
+
+### 决策
+
+1. **后端**：CuPy（MIT）为默认/唯一产品后端（G3 用）；torch 仅作评估用第二后端，不进产品依赖。
+2. **进程模型**：单 GPU 上下文只在主进程/专职 GPU 进程；peaks 塞进 `_read_task` payload；
+   GPU 阶段与进程池流水重叠（G3 实测 A/B 定）。
+3. **收益预期（G3 门槛）**：ND `--until read` 同负载收益 ≥20%（CuPy 每 band 0.40 s ×27 ≈ 10.8 s，
+   与池重叠后目标 read 20.83 → ~11–13 s）；若要把 read 再压 4–5 s，可再评估 torch 第二后端。
+4. **待登记**：`COND_STD` 进 `docs/detectors.md`（class-5/近零方差窗口过滤，需四曲 sha 钉住）；
+   gpu extra 版本/安装方式在 G2/G3 后与 pyproject/spec §1.4/AGENTS 同时登记。
