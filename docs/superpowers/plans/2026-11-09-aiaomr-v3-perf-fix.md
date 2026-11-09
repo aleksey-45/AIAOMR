@@ -621,12 +621,19 @@ spec §1.3/§1.4/§1.8、`AGENTS.md` 红线、`docs/plan-v3.md` §20-C 已同步
 - `pyproject.toml` 加 `gpu` extra（候选 cupy-cuda12x==14.2.0，MIT；Windows 安装写 README）；
   spec §1.4/§1.3/§1.8 与 AGENTS 红线同步；`--no-gpu`/配置项登记 §2.10/§5.1；运行事件/metrics 记录设备与后端版本。
 
-### G1（cv-rhythm-auditor，task-18）批量/直接 NCC R&D 探针
+### G1（完成，正结论）批量/直接 NCC R&D 探针
 
-- 目标：90 模板 NCC 响应与 cv2 一致（maxdiff ≤1e-3、argmax 一致）且 **≤ CPU 1/3 用时**（理想 0.1–0.3s）；
-  分母 GPU 积分图；argmax/tie 确定性；显存 <2 GB。
-- 路径：cupy RawKernel 按模板/位置批量算 NCC，或 torch conv2d 按 shape 分组（R&D 专用、不进产品依赖）。
-- 产出 `out/tmp/gpu-proto/report.md` + 结论（是否值得产品化）。
+- **结论：值得产品化。** ND system#0 base band（321×4152、90 模板）：GPU 全流程 **235ms**
+  （H2D + fp64 积分图 + 单次 90 通道 conv + GPU local maxima + 稀疏 peak D2H）vs CPU 单线程
+  `matchTemplate` 2054ms → **8.7×**（相对 matchTemplate+maxima ~12×），显存 peak 772MiB/记录 982MiB。
+  端到端 `find_noteheads` 3 系统：2.62/3.00/2.64 → **0.44/0.52/0.46s（5.7–5.9×）**。
+- **算法正解**：一个桶 (40,64) 零填充 + 一次 90 通道 `conv2d`（torch 探针，系统 Python torch 2.0.1+cu117）；
+  cuDNN 对小通道多次调用有 80–150ms 固定成本，分组/逐模板都被否决。
+- **关键口径**：cv2 `TM_CCOEFF_NORMED` 在零方差窗口（本 band 28.4% 位置）返回 DFT 噪声
+  （CPU 5359 peaks 中 97.9% 是假峰）；等价门必须落在 **heads / 四曲 16 artifact sha**，
+  不能要求响应图逐点相等。定义域内 maxdiff 7.4e-5、argmax/peak 全匹配；heads 逐字段全等。
+- 风险：torch 2.0.1+cu117 与 venv numpy 2.2.6 ABI 不兼容（探针借系统 Python）；产品化需
+  torch≥2.3+CUDA12（~2.5GB）或 CuPy 手写 kernel；deg≈17/六兆年/gallery 未复测。
 
 ### G2（gated on G1）产品化：GPU 批量符头相关
 
@@ -642,3 +649,22 @@ spec §1.3/§1.4/§1.8、`AGENTS.md` 红线、`docs/plan-v3.md` §20-C 已同步
 ### G4 CI/文档
 
 GPU 测试 `skipif`；CI 无 GPU 全绿；README 安装/关闭说明；`docs/current-state.md` 记录设备与收益。
+### G2a（cv-rhythm-auditor，task-19）CuPy-only 后端探针（避免 2.5GB torch）
+
+- 目标：不装 torch，只用已装的 CuPy（MIT）在 ND base band 上达到 **≤683ms/band**（CPU/3），
+  候选实现：`cupy.RawKernel` 分块直接卷积（一个 kernel 循环 90 通道桶）、或 `cupyx.scipy.ndimage.correlate`
+  按通道分桶；分母 fp64 积分图；GPU local maxima 复刻 `_local_maxima_sparse`；稀疏 peak D2H。
+- 正确性：定义域响应 maxdiff ≤1e-3、peak 与 CPU 非退化峰全匹配；heads 逐字段全等。
+- **多尺度**：必须复测 deg≈35.5（class-3）与 deg≈17（class-5 video）两档，gallery/六兆年各取 1–2 band。
+- 产出 report.md + 结论：CuPy 版本是否 ≥3× 且正确；若达不到，给"torch 2.5GB 是否可接受"的判断依据。
+- 若 CuPy 路线 1 天内不可行，就明确回退 torch 方案（G0 里登记），不要无限拖。
+
+### G2b（gated on G2a 选型后）产品化：GPU 批量符头相关
+
+- 形态：单 GPU context 只在主进程/1 个专职 GPU 进程；主进程按系统算 base band peaks
+  （~百条/系统、几 KB）塞进 `_read_task` payload；worker 跳过 base band scan、继续 accept/heads/ledger/stems 等；
+  GPU 段（27×235ms≈6.3s）与进程池流水重叠；预计 read 几何段 18.6s→6.5–7.5s。
+- 回退：无 GPU/`AIAOMR_GPU=0`/`--no-gpu` 静默走 CPU；gpu extra 懒加载、不进 CLI 启动链；
+  GPU 上下文不得每 worker 建。
+- 门：四曲 16 artifact sha + rhythm/tab/judgements/.gp5 sha + corpus 测试 + GPU skipif 测试 +
+  无 GPU CI 全绿；确定性用两跑 sha 钉住。
