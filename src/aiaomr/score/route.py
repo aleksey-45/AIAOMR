@@ -14,7 +14,7 @@ import cv2
 import numpy as np
 
 from .locate.page import detection_gray
-from .locate.preprocess import adaptive_cut, ink_extents, line_runs
+from .locate.preprocess import adaptive_cut, color_ratio, ink_extents, line_runs
 from .locate.staff.shapes import principal_axis
 from .preprofile import (
     DESKEW_MAX_ANGLE_DEG,
@@ -162,17 +162,24 @@ class PageProfile:
         }
 
     @classmethod
-    def measure(cls, pageset: Any, images: Sequence[Any]) -> "PageProfile":
+    def measure(cls, pageset: Any, images: Sequence[Any],
+                facts: Sequence[Any] | None = None) -> "PageProfile":
         """从 `PageSet` + 已解码的 PIL 图量画像；缺页/缺图时返回空画像。
 
+        `facts` 是定位阶段已算好的整页事实（按页序）；某页没有事实（`--resume` 读回、
+        旧调用、长度不足）就按旧路径重算，结果与全重算逐字段一致。
         逐页指标互相独立，按页并行（与定位层同口径）；聚合顺序与页序一致，结果可复现。
         """
         pairs = list(zip(pageset.pages, images))
         if not pairs:
             return cls()
+        provided = list(facts) if facts is not None else []
+        provided.extend([None] * (len(pairs) - len(provided)))
         workers = min(len(pairs), os.cpu_count() or 1)
         with ThreadPoolExecutor(max_workers=workers) as pool:
-            per_page = list(pool.map(lambda pair: _measure_page(*pair), pairs))
+            per_page = list(pool.map(
+                lambda job: _measure_page(*job[0], facts=job[1]), zip(pairs, provided)
+            ))
         return cls(
             pages=len(per_page),
             width=max(item["width"] for item in per_page),
@@ -242,14 +249,19 @@ def choose_route(
     return RouteDecision(mode, default_ops(mode), {}, 1.0, reasons)
 
 
-def _measure_page(page: Any, image: Any) -> dict[str, Any]:
-    """单页画像：分辨率、倾斜、彩色覆盖比例、模糊/噪点、两组线组置信度。"""
-    arr = detection_gray(image)
-    cut = adaptive_cut(arr)
-    dark = arr < cut
+def _measure_page(page: Any, image: Any, facts: Any = None) -> dict[str, Any]:
+    """单页画像：有定位阶段事实时只读复用，缺省按旧路径重算整页扫描。"""
+    if facts is None:
+        arr = detection_gray(image)
+        cut = adaptive_cut(arr)
+        dark = arr < cut
+        runs = line_runs(arr, cut=cut)
+        extents = ink_extents(arr, cut=cut)
+        color = color_ratio(image, arr)
+    else:
+        arr, dark, runs, extents = facts.arr, facts.dark, facts.runs, facts.extents
+        color = facts.color
     counts = dark.sum(axis=1)
-    extents = ink_extents(arr, cut=cut)
-    runs = line_runs(arr, cut=cut)
     by_row = {run.row: run for run in runs}
     staff_rows = [int(round(y)) for system in page.systems for y in system.staffLines]
     tab_rows = [int(round(y)) for system in page.systems for y in system.tabLines]
@@ -258,7 +270,7 @@ def _measure_page(page: Any, image: Any) -> dict[str, Any]:
         "height": int(page.height),
         "megapixels": page.width * page.height / 1e6,
         "skew": _skew_deg(dark, runs),
-        "color": _color_ratio(image, arr),
+        "color": color,
         "blur": float(cv2.Laplacian(arr, cv2.CV_64F).var()),
         "noise": _isolated_ratio(dark),
         "staff": _line_confidence(by_row, counts, extents, staff_rows),
@@ -279,13 +291,6 @@ def _skew_deg(dark: np.ndarray, runs: Sequence[Any]) -> float:
         angle, _residual, _length = principal_axis(xs, ys + top)
         angles.append(angle)
     return float(np.median(angles)) if angles else 0.0
-
-
-def _color_ratio(image: Any, detection: np.ndarray) -> float:
-    """彩色覆盖比例：复用 detection_gray 的彩度判据，统计被当作白底的彩色像素。"""
-    gray = np.asarray(image.convert("L"))
-    colored = (detection == 255) & (gray != 255)
-    return float(colored.mean())
 
 
 def _isolated_ratio(dark: np.ndarray) -> float:

@@ -23,6 +23,20 @@ _CHROMA_MAX = 40
 #: 多页并行的最少页数：单页线程池没有收益，直接走串行。
 _PARALLEL_MIN_PAGES = 2
 
+#: 定位阶段整页事实的私有属性名：不进 `pageset.json`，`--resume` 读回时自然没有。
+_PAGE_FACTS_ATTR = "_page_facts"
+
+
+def page_facts_of(page: Page) -> preprocess.PageFacts | None:
+    """取 `locate_page` 产出的整页事实；页从 JSON 读回（`--resume`）或旧调用时返回 None。"""
+    return getattr(page, _PAGE_FACTS_ATTR, None)
+
+
+def clear_page_facts(page: Page) -> None:
+    """释放整页事实：画像用完即丢，整页数组不常驻到 read 阶段（§12 峰值内存）。"""
+    if getattr(page, _PAGE_FACTS_ATTR, None) is not None:
+        object.__setattr__(page, _PAGE_FACTS_ATTR, None)
+
 
 def detection_gray(image: Image.Image) -> np.ndarray:
     """检测用灰度：彩色像素当白底，只有无彩墨迹参与系统/小节线检测。
@@ -73,6 +87,9 @@ def locate_page(path: str, page_index: int = 0) -> tuple[Page, Image.Image]:
         deg=float(np.median([(s.y1 - s.y0) / 4.0 for s in systems])) if systems else 0.0,
         systems=systems,
     )
+    # 整页事实挂在私有属性上（object.__setattr__ 绕开 pydantic 字段校验，model_dump/JSON 不含它）：
+    # `locate()` 的返回签名保持不变，画像阶段直接复用这里的灰度/线扫描结果。
+    object.__setattr__(page, _PAGE_FACTS_ATTR, preprocess.page_facts(image, arr, cut))
     return page, image
 
 

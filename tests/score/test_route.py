@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -14,7 +16,8 @@ from aiaomr.cli.stage_read import (
     READ_MODE_MODEL,
     choose_read_mode,
 )
-from aiaomr.score.locate.page import locate
+from aiaomr.score import route
+from aiaomr.score.locate.page import locate, page_facts_of
 from aiaomr.score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -207,3 +210,58 @@ def test_preprocess_op_ids_are_registered_but_not_in_default_route():
         assert "normalize.deskew" not in default_ops(mode)
         assert "normalize.lowres" not in default_ops(mode)
     assert PREPROCESS_VERSION == "1"
+
+
+REAL_PAGE = Path(__file__).resolve().parents[2] / "tests/fixtures/staff/gallery/export/page01.png"
+
+
+def test_profile_with_facts_matches_recompute_synthetic(tmp_path):
+    """带 facts 与重算的画像逐字段相等：复用只省时间，不改任何读数。"""
+    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
+    pageset, images = locate([write_page(tmp_path, arr)], 3)
+    facts = [page_facts_of(item) for item in pageset.pages]
+    assert all(fact is not None for fact in facts)
+
+    reused = PageProfile.measure(pageset, images, facts=facts)
+    recomputed = PageProfile.measure(pageset, images)
+
+    assert reused.summary() == recomputed.summary()
+
+
+@pytest.mark.slow
+def test_profile_with_facts_matches_recompute_on_real_page():
+    """真图门（4960×7015 gallery 导出页）：`PageProfile.summary()` 逐字段相等。"""
+    pageset, images = locate([str(REAL_PAGE)], 3)
+    facts = [page_facts_of(item) for item in pageset.pages]
+    assert all(fact is not None for fact in facts)
+
+    reused = PageProfile.measure(pageset, images, facts=facts)
+    recomputed = PageProfile.measure(pageset, images)
+
+    assert reused.summary() == recomputed.summary()
+    assert reused.pages == 1 and reused.total == 0
+
+
+def test_page_facts_skip_expensive_scans(tmp_path, monkeypatch):
+    """带 facts 时画像不再重算 detection_gray/adaptive_cut/line_runs/ink_extents；缺 facts 才回落。"""
+    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
+    pageset, images = locate([write_page(tmp_path, arr)], 3)
+    facts = [page_facts_of(item) for item in pageset.pages]
+    calls: Counter = Counter()
+    scanners = ("detection_gray", "adaptive_cut", "line_runs", "ink_extents")
+
+    for name in scanners:
+        real = getattr(route, name)
+
+        def counting(*args, _real=real, _name=name, **kwargs):
+            calls[_name] += 1
+            return _real(*args, **kwargs)
+
+        monkeypatch.setattr(route, name, counting)
+
+    PageProfile.measure(pageset, images, facts=facts)
+    assert calls == Counter()
+
+    PageProfile.measure(pageset, images)
+    assert calls == Counter({name: 1 for name in scanners})
+

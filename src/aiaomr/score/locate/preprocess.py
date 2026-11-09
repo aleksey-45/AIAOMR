@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 
@@ -102,3 +103,33 @@ def line_runs(
             )
         )
     return runs
+
+
+@dataclass(frozen=True)
+class PageFacts:
+    """定位阶段已算过的整页像素事实：画像/后续判据只读复用，不再重算整页扫描。"""
+
+    arr: np.ndarray
+    cut: float
+    dark: np.ndarray
+    runs: list[LineRun]
+    extents: list[int]
+    color: float
+
+
+def color_ratio(image: Any, detection: np.ndarray) -> float:
+    """彩色覆盖比例：被 `detection_gray` 当白底、但原图不是纯白的像素占比。"""
+    gray = np.asarray(image.convert("L"))
+    return float(((detection == 255) & (gray != 255)).mean())
+
+
+def page_facts(image: Any, arr: np.ndarray, cut: float) -> PageFacts:
+    """从定位阶段已算好的检测灰度与行分割阈值提取整页事实（每页一次）。"""
+    return PageFacts(
+        arr=arr,
+        cut=cut,
+        dark=arr < cut,
+        runs=line_runs(arr, cut=cut),
+        extents=ink_extents(arr, cut=cut),
+        color=color_ratio(image, arr),
+    )
