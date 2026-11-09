@@ -39,7 +39,7 @@
   再往上（0.70 起）召回立刻崩到 84% 以下。阈值不是这个问题的旋钮（§5.1 主表）。
 - ❌ 不要把"NCC 高分"当"是符头"：横梁（实心粗斜条）能打到 **1.000**，多小节休止条上也是 **1.000**（§5.3）。
 - ❌ 不要靠"抹谱线 + 形态学"整条重做（`legacy` 已证伪一次）。要忽略谱线，用**忽略掩码**而不是抹掉。
-- ❌ 不要引入 homr / oemer / Audiveris / 任何深度模型 / GPU（`AGENTS.md` 红线；Audiveris 还是 AGPL）。
+- ❌ 不要引入 homr / oemer / Audiveris / 任何深度模型（`AGENTS.md` 红线；Audiveris 还是 AGPL）；GPU 只用于纯几何 CV 加速，不是深度模型的入口（spec §1.8）。
 - ❌ 不要依赖 Bravura 之类的**外部字体文件**（R-12 明令禁止；实测也没有精度优势）。
 
 ---
@@ -77,7 +77,7 @@ TAB 那一侧之所以简单，是因为"数字"这个东西同时给出了三�
 | 约束 | 出处 | 对本议题的影响 |
 |---|---|---|
 | 音符头候选**用模板扫描（滑动归一化互相关）**，**禁止先分割再分类**；模板由解析几何生成或本页自举，**禁止依赖外部字体文件与绝对像素偏移**；候选必须过尺寸/形状/线间位置校验；只输出位置/尺寸/实心空心/模板分，不输出音高 | `docs/spec-v3.md` R-12 | 直接排掉字体合成模板与"先分割再分类"两条路 |
-| 第三方依赖只有 pillow / numpy / opencv-python-headless / requests / pydantic / PyGuitarPro / pytest / tomli；**不许 AGPL**、不用 GPU、不引入 homr / oemer / Audiveris / litellm | `AGENTS.md` 红线 | 排掉一切深度模型、排掉 Audiveris 代码复用 |
+| 第三方依赖只有 pillow / numpy / opencv-python-headless / requests / pydantic / PyGuitarPro / pytest / tomli；**不许 AGPL**、不引入 homr / oemer / Audiveris / litellm；GPU 只作可选加速（无 GPU 回落 CPU，spec §1.8） | `AGENTS.md` 红线 | 排掉一切深度模型、排掉 Audiveris 代码复用 |
 | 可调参数进 `configs/*.toml` 并登记规格 §5.1；固定值写死成常量登记 §5.2；**代码里不许出现两表之外的魔数** | `AGENTS.md` | 下面的所有数字最终都要落到参数表/常量表里 |
 | 判据以 deg 为单位，禁绝对像素 | R-03 | 本文所有尺寸/容差都写成 deg 的倍数 |
 
@@ -384,7 +384,7 @@ TAB 那一侧之所以简单，是因为"数字"这个东西同时给出了三�
 | ④ 连通域形状特征（填充率/环宽/长宽比/洞数） | 二值化 → 连通域 → 特征阈值 | 极便宜、可解释、不需要模板 | 谱线/符干粘连时连通域本身就不对；`legacy` 的空心符头支路就是这么死的；跨分辨率难 | 🟡 **只能当辅助判据**（本文的形状校验就是它的一个安全子集：墨量 + 外接框占比） |
 | ⑤ 形态学 + 按列擦线 | 按已知谱线位置擦线，再腐蚀/闭运算提连通域 | 图像"干净"，看起来像经典 OCR 流水线 | 实测召回 98%→63%；`legacy` 2/7 的根因；一改分辨率就得重调 | ❌ **不要再走**。要用"忽略掩码"（Audiveris 的路子）而不是"抹掉" |
 | ⑥ 距离表 + 加权模板 + 忽略掩码（Audiveris HEADS 的思路） | 抹掉谱线/符干/小节线后算 Chamfer 距离表，被抹像素记 −1（忽略），模板分前景/内背景/外背景三区加权打分 | 天然处理"符号被谱线穿过"；不吃 JPEG 毛边；不依赖像素灰度 | 要自己实现距离变换 + 加权打分（`cv2` 有 `distanceTransform`，但"按权重算分"要自己写）；逐位置计算比 `matchTemplate` 慢（没有 FFT 加速） | 🟡 **思路可用、代码不可用**（Audiveris 是 AGPL：其站点页脚写明 *Distributed under the Affero General Public License*）。作为 ⑦ 的改进方向 |
-| ⑦ homr / oemer / 深度模型 | 端到端神经网络识别 | 公开评测里端到端效果好 | GPU、大模型资产、不可解释、不可控成本；`AGENTS.md` 红线；oemer 需要 TensorFlow | ❌ **禁止**（依赖白名单 + 无 GPU）。oemer 的定位见[其仓库简介](https://github.com/BreezeWhite/oemer)（仅读搜索结果摘要，未细读代码） |
+| ⑦ homr / oemer / 深度模型 | 端到端神经网络识别 | 公开评测里端到端效果好 | 大模型资产、不可解释、不可控成本；`AGENTS.md` 红线；oemer 需要 TensorFlow；GPU 不是排除理由（spec §1.8 允许几何 CV 加速），深度模型本身仍禁 | ❌ **禁止**（依赖白名单 + 黑箱不可解释）。oemer 的定位见[其仓库简介](https://github.com/BreezeWhite/oemer)（仅读搜索结果摘要，未细读代码） |
 
 ---
 
@@ -437,7 +437,7 @@ TAB 那一侧之所以简单，是因为"数字"这个东西同时给出了三�
 ### 9.4 不建议做的
 
 - 继续在阈值/尺寸上手工调参（收益已经榨干，剩余误差不是这两维造成的）；
-- 引入任何深度模型、GPU、Audiveris 代码（AGPL）、流式字体（R-12）；
+- 引入任何深度模型、Audiveris 代码（AGPL）、流式字体（R-12）；GPU 只用于纯几何 CV 加速（spec §1.8）；
 - 把"抹谱线 + 形态学"这条已经证伪的路再走一遍；
 - 用"少检一个音"换"多检一个错音"（宁可 abstain，不许猜）。
 

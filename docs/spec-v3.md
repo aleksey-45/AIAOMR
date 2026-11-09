@@ -50,7 +50,7 @@
 | 项 | 约束 |
 |---|---|
 | Python | 3.10+ |
-| GPU | **不使用**。禁止依赖 CUDA/onnxruntime-gpu |
+| GPU | **默认使用、自动回落**：有可用 GPU 与加速后端时，纯几何 CV 阶段默认走 GPU；无 GPU/驱动/后端、或显式关闭时静默回落 CPU。两条路径的产物（IR、`.gp5`、中间 JSON）必须一致，业务判据、阈值与成本口径不因设备改变（§1.8） |
 | 网络 | 必需（DeepSeek API）；离线时仅 `--provider stub` 可运行 |
 | Node.js | 仅用于 alphaTab 审计（`tools/audit.mjs`）；缺失时审计降级为 `skipped` 并在报告里标红 |
 
@@ -58,7 +58,9 @@
 
 `pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
-**禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）。
+GPU 加速后端只允许放在可选 `gpu` extra（懒加载、不得进入 CLI 启动链、缺包/缺驱动时静默回落 CPU；许可证限 MIT/BSD/Apache-2.0）；具体库与版本在实施时与 `pyproject.toml`、本节和 `AGENTS.md` 红线同时登记（§1.8）。
+
+**禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）；**禁止**借 GPU 加速引入任何深度模型、模型推理运行时或本地 OMR 引擎——GPU 只用于纯几何 CV（§1.8）。
 
 ### 1.5 目录布局（按四层依赖组织）
 
@@ -183,6 +185,19 @@ AIAOMR/
 | `temperature=0` 不保证可复现；要靠 fixture 与幂等，不靠采样参数 | 同上 | §9.4、§8.1 |
 | 抽象层的价值在统一路由与预算，代价是掩盖厂商差异、增加调试难度 | [LiteLLM in Production, PyData Berlin 2025](https://berlin.pydata.org/conferences/2025/NUNXEV.html) | §2.3.2 能力显式声明，不做假统一 |
 | 确定性预处理 + 专用组件 + **受控**使用生成式模型 + 证据保留 + 可观测 | [Beyond "Everything with a Vision LLM"](https://zenodo.org/records/22706024) | §2.1–§2.3 的分层与 §8 的 calls/crops 留证 |
+
+### 1.8 GPU 加速（默认开启、无 GPU 回落，2026-11-09 用户定）
+
+GPU 只用于**纯几何 CV**（定位、符号几何、TAB 字形扫描等）的加速，**不是**引入深度模型或本地模型推理的入口。
+
+- **默认开启**：启动时自动探测 GPU 与加速后端；可用则默认走 GPU，用户不必加开关。
+- **自动回落**：无 GPU、驱动不兼容、后端缺包或初始化失败、显存不足时**静默回落 CPU**；回落只记 warning 与事件，不改退出码、不阻断（硬停止条件仍见 §7）。
+- **显式关闭**：必须提供关闭途径（CLI 开关或配置项；实现时登记 §2.10 / §5.1），优先级高于自动探测。
+- **产物等价**：同一输入在 GPU 与 CPU 两条路径上的 IR、`.gp5`、中间 JSON 与缓存必须一致（逐字段或 sha 相等）。阈值、排序、并列裁决（argmax/tie）必须确定性；GPU 浮点误差不得改变任何业务判定。四曲 16 artifact sha 是硬门。
+- **依赖约束**：见 §1.4 的可选 `gpu` extra；缺包回落 CPU；安装方式必须写进 README。
+- **进程模型**：GPU 上下文**不得**在每个 spawn worker 各建一份；加速集中在固定数量的 GPU 进程/单上下文，由实施计划定。
+- **可观测**：实际使用的设备与后端版本必须可查（日志 + 事件/指标；具体字段实现时登记 §8.2 / §10.4）。
+- **测试**：默认测试与 CI 必须全程 CPU 跑通（无 GPU 机器全绿）；GPU 路径用 `skipif` 门；有 GPU 时另跑等价门（四曲 16 artifact sha + 全量 pytest）。
 
 ---
 
@@ -946,6 +961,7 @@ score/locate/staff/shapes.py 的几何量或模板特征；② 在 detectors.md 
 13. 禁止把整页图或"为看清一个数字"的小图发给 AI；缩略图例外未批准（§2.12）。
 14. 禁止在 `route.md` / `correction.md` 里混入读谱任务、上一次读数或任何图片。
 15. 禁止把 `normalize.deskew` / `normalize.lowres` 混入读管线闭集或交给 route AI 选择；它们只由 `PreProfile` 条件触发，干净页必须 no-op（§2.13）。
+16. 禁止因 GPU/CPU 设备不同改变任何业务判据、阈值、排序或产物；GPU 只允许加速纯几何 CV，不得接入模型调用或 prompt（§1.8）。
 
 ---
 
@@ -1410,6 +1426,8 @@ aiaomr run --input … --class 3 --provider stub
 | 成本 | **每 8 小节 ≤ ¥0.0150**（硬上限，**谷价**口径）。P0 实测（thinking 关、1.6 MP 裁片）：一次调用约 ¥0.0035，折合每 8 小节约 ¥0.004；thinking 开在整系统读数上会失控（16k reasoning token 仍无输出），当前默认关 | 单次调用超限或累计超派生上限即 `E_BUDGET_EXCEEDED` |
 | 峰值内存 | ≤ 1.5 GB | 报告 WARN |
 
+GPU 加速只影响墙钟，不改变成本/调用次数口径；报告墙钟时必须注明设备（CPU/GPU）与是否发生回落（§1.8）。
+
 ---
 
 ## 13. 版本与变更
@@ -1432,7 +1450,8 @@ aiaomr run --input … --class 3 --provider stub
 - 四道闸（输出校验的 G1–G4）与 schema-as-code；
 - 调用留证（`calls/` + `crops/` + `metrics.json`）；
 - prompt 归属各层、稳定前缀以命中 cache；
-- **控制台输出契约**（§10）：stdout = NDJSON 事件流、stderr = 日志、`events.ndjson` / `run.log` 落盘；**GUI 只做 spawn + 解析**，不重写逻辑。
+- **控制台输出契约**（§10）：stdout = NDJSON 事件流、stderr = 日志、`events.ndjson` / `run.log` 落盘；**GUI 只做 spawn + 解析**，不重写逻辑；
+- **GPU 加速默认开启**（2026-11-09 用户定，§1.3/§1.8）：有可用 GPU 时加速纯几何 CV，无 GPU 静默回落 CPU；两条路径产物等价，不改变任何业务判据。
 
 ### 13.2 GUI 演进（先控制台，后 GUI）
 
@@ -1460,4 +1479,5 @@ aiaomr run --input … --class 3 --provider stub
 | 6 | **总小节数** | **已删除（用户 2026-10-18）** | 不读；`measureCount = len(measures)`；相关检查取消（S-06） |
 | 7 | **中途换拍号 / 换调号** | **已支持（用户 2026-10-18）** | 拍号/调号改为事件列表；A11/A12 聚类检测兜底（§2.2.3） |
 | 8 | **骨架分级** | **已改（用户 2026-10-18）** | P0 拍号+调弦/弦数、P1 调号、P2 速度、P3 曲名/作者；**任何一项读不出都不失败**，按表兜底并记 `skeletonProvenance` |
+| 9 | **GPU 加速** | **改为默认开启（用户 2026-11-09）** | 原决策「不上 GPU」（`docs/plan-v3.md` §20-C）作废：有可用 GPU 时默认加速、无 GPU 静默回落 CPU，只用于纯几何 CV（§1.3/§1.8）。实施计划：`docs/superpowers/plans/2026-11-09-aiaomr-v3-gpu-accel.md` |
 

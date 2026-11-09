@@ -222,7 +222,7 @@ def find_flags(arr, system, deg, stems: list[Stem], beams: list[Beam]) -> list[F
   休止符的窗口重叠。建议按 3.1→3.2→3.3→3.4 的顺序做，每一步都先出"候选数 vs 真值期望数"的离线数字。
 - **不做**：双声部/复调、跨小节连梁、装饰音、"拍格切图"、"用间距推 tick"——遇到就 abstain，交模型和
   复读（沿用 spec §2.11 SP-07 的边界）。
-- **不引**：Audiveris/homr/oemer、深度模型、GPU、外部字体（R-12/R-13 已定死）。
+- **不引**：Audiveris/homr/oemer、深度模型、外部字体（R-12/R-13 已定死）；GPU 只用于纯几何 CV 加速（spec §1.8）。
 - 阈值（厚度/长度/覆盖率/厚度倍数）**按页统计或 deg 化**，新增常量登记 spec §5.2；不要重演"40 个
   绝对像素参数"的旧账。
 
