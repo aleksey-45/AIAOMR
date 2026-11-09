@@ -149,7 +149,7 @@
   `src/aiaomr/score/locate/page.py`（`locate_page` 产出 facts）、`src/aiaomr/score/route.py`
   （`PageProfile.measure(..., facts=None)` / `_measure_page` 消费）、`src/aiaomr/cli/stage_locate.py`、
   `tests/score/locate/test_pagefacts.py`（新建）、`tests/score/test_route.py`。
-- [ ] Step 1 写失败测试：`test_profile_with_facts_matches_recompute`（同一页：`summary()` 逐字段相等）；
+- [x] Step 1 写失败测试：`test_profile_with_facts_matches_recompute`（同一页：`summary()` 逐字段相等）；
       `test_page_facts_reuse_line_runs_and_extents`（monkeypatch 计数，profile 不再重算）。
 - [ ] Step 2 跑红。
 - [ ] Step 3 实现：`PageFacts(arr, cut, dark, line_runs_result, ink_extents_result, color)`；
@@ -157,7 +157,7 @@
       `PageProfile.measure` 接受 `facts_by_page`，缺失时回落重算（降级语义不变）。
 - [ ] Step 4 回归：`pytest tests/score/locate tests/score/test_route.py -q`；route 事件 profile 逐字段；
       golden sha + alarms。
-- [ ] Step 5 报告 + commit `perf(locate): PageProfile 复用定位阶段的页级事实`。
+- [x] Step 5 报告 + commit `perf(locate): PageFacts 页级事实 + PageProfile 复用`（3bf7d1b；stage_locate 接线留给 T7/T8 一起提交）。
 
 ### Task 7（owner: page-owner，blocked_by Task 6）warm 路径缓存画像与号链
 
@@ -191,13 +191,13 @@
 
 - **Files**：`src/aiaomr/cli/stage_read.py`、`src/aiaomr/score/rhythm_second_opinion.py`、
   `tests/test_cli.py`、`tests/score/test_rhythm_second_opinion.py`。
-- [ ] Step 1 写失败测试：`test_geometry_pool_overlaps_parent_work`（假 payload：父进程 plan/TAB
+- [x] Step 1 写失败测试：`test_geometry_pool_overlaps_parent_work`（假 payload：父进程 plan/TAB
       与池并发，总墙钟 < 串行之和且结果逐字段相等）；`test_pool_error_still_raises_before_build`。
 - [ ] Step 2 跑红。
 - [ ] Step 3 实现：`_geometry_rhythms` 拆出 `submit`→future，父进程依次做 `_plan_tasks`/
       `_geometry_slides`/`_tab_evidence`，最后 `future.result()`；worker 数随 P0-1 后改
       `min(len(payloads), max(2, cpu*3//4))`；事件顺序/异常语义不变。
-- [ ] Step 4 回归：`pytest tests/test_cli.py tests/score/test_rhythm_second_opinion.py -q`；
+- [x] Step 4 回归：`pytest tests/test_cli.py tests/score/test_rhythm_second_opinion.py -q` → 54 passed（提交快照独立 worktree 复验 69 passed）；
       events seq 连续 + `run.finished` 一次；golden sha；冷跑 A/B（同负载）。
 - [ ] Step 5 报告 + commit `perf(read): 几何 CV 池与父进程准备重叠`。
 
@@ -320,3 +320,27 @@ A 批三个任务同时改不同文件，但**共享的 ND/六兆年 sha 门只�
   - `compare.py golden afterA` → **PASS**（pageset/judgements/skeleton/printed-chain/rhythm-geometry/
     tab-geometry/`.gp5` 全等，alarms 32）；
   - 结论：T2+T3 合计 −5.5 s，符合预期；T1 无收益已撤回（审计 §13.9）。
+### Task 6（完成，2026-11-09 下午）
+
+- 方案：`PageFacts`（arr/cut/dark/line_runs/ink_extents/color）放 `locate/preprocess.py`，`locate_page` 用
+  `object.__setattr__` 挂到 Page 私有属性（`locate()` 二元组签名不变、`pageset.json` 不含）；
+  `route.PageProfile.measure(..., facts)` 命中时不重算；`stage_locate` 传 facts 并在 finally 释放。
+- 实测：`PageProfile.measure` 1.640 → 0.724 s（−0.916 s）；facts 增量串行 1.111 s CPU、locate 池内
+  0.413 s wall → **净 −0.503 s/run**（比审计估的 −1.7 s 小：T2 之后 detection_gray 已便宜，facts 还新增
+  color_ratio 等计算）。`PageProfile.summary()` 12 字段逐一相等；`pageset` 逐字段、`pageset.json` 无
+  `_page_facts`。
+- 回归：628 passed（`tests/score/locate`+`test_route`+`test_preprocess`）；`code_health` 本任务文件 0 违规。
+- 提交：3bf7d1b（仅 core；`stage_locate.py` 接线随 T7/T8 提交）。
+### Task 9（完成，2026-11-09 下午）
+
+- 实现：`submit_geometry()->_GeometryJob` / `collect_geometry` / `abort_geometry`；`geometry_by_measure`
+  保留为同步包装（verify/corpus 用）；worker 改 `min(tasks, max(2, cpu*3//4))`=14；`_tab_evidence` 拆成
+  两段（pass1 与 plan/slides 一起与池重叠，collect 后再 pass2）；`_fill_hints`/`_geometry_slides` 下沉
+  `cli/bridges`（`fill_read_hints`/`detect_slides`，别名 re-export 保 monkeypatch 名），stage_read 回到 396 行。
+- A/B（ND `--until read`，stub 回放）：HEAD min **27.66 s** → 新 min **23.75 s（−3.9 s，−14%）**；
+  同负载插队对 **−5.6 s**；内部：submit 0.7–1.2 s、plan 3.9–4.0 + TAB pass1 5.4–6.2 与池重叠、
+  collect 只等 11.1–12.4 s（旧：plan 2.5 + 等池 21.3–22.1 + TAB 3.8–4.2 串行）。
+- 等价：rhythm-geometry/tab-geometry/pageset/skeleton/printed-chain/input sha 全等；geometry 模式 0 张
+  裁片 PNG；events seq 连续、`run.finished` 恰好一次；code_health 0、layers/spec_refs 15 passed。
+- 提交：`67123da perf(read): 几何 CV 池与父进程准备重叠`；并用独立 worktree 对提交快照复验
+  `tests/test_cli.py + test_rhythm_second_opinion.py + layers + spec_refs` → 69 passed。
