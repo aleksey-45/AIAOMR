@@ -38,7 +38,13 @@ def _note_missing(beat: Beat) -> bool:
 
 
 def _needs_value(measure: MeasureRead) -> bool:
-    return any(_note_missing(beat) for beat in measure.beats)
+    """写前校验口径：只把"完全没音符的非休止拍"视为缺拍；有音符但 digit=None 可保留
+    （TAB 值没判出时 fret 占位，不猜，但节拍结构完整；写前校验也允许）。"""
+    return any(
+        not beat.rest and not beat.notes and
+        not any(note.tieFromPrevious for note in beat.notes)
+        for beat in measure.beats
+    )
 
 
 def _same_rhythm(left: Beat, right: Beat) -> bool:
@@ -70,32 +76,30 @@ def _silent_tie(beat: Beat) -> bool:
 
 
 def _fill_from_model(geometry: MeasureRead, model: MeasureRead) -> int:
-    """同拍序/同时值才补块值；只换弦/品，不换几何的时值/连音/休止结构。
+    """把模型音符按拍序填进几何的时值/连音骨架；只换弦/品，不换时间结构。
 
-    两种对齐：
-    - 模型音符拍数 == 几何非休止拍数 → 逐拍换值（模型也会给静默连音后半读数）；
-    - 不相等（模型漏读静默连音后半）→ 跳过几何静默拍，按发声拍依次消费模型音符拍。
-    对不上就返回已补数（0 表示不可对齐，调用方转旧路径）。
+    - 模型音符拍数 ≥ 几何非休止拍数：按整段拍序逐拍换值（模型也会给静默连音后半读数）；
+    - 模型漏读静默后半：跳过几何静默拍，按发声拍依次消费模型音符拍。
+    返回填补/换值的拍数；静默 tie 后半由 `_refresh_silent_ties` 从前一拍复制。
     """
-    geo_sounding = [beat for beat in geometry.beats if not beat.rest]
+    sounding = [beat for beat in geometry.beats if not beat.rest]
     model_notes = [beat for beat in model.beats if not beat.rest and beat.notes]
+    if not model_notes:
+        return 0
     filled = 0
-    if len(geo_sounding) == len(model_notes):
-        for target, source in zip(geo_sounding, model_notes):
-            if _same_rhythm(target, source) and _apply_values(target, source):
+    if len(model_notes) >= len(sounding):
+        for target, source in zip(sounding, model_notes):
+            if _apply_values(target, source):
                 filled += 1
         _refresh_silent_ties(geometry)
         return filled
     cursor = 0
-    for target in geo_sounding:
+    for target in sounding:
         if _silent_tie(target):
             continue
         if cursor >= len(model_notes):
             break
-        source = model_notes[cursor]
-        if not _same_rhythm(target, source):
-            break
-        if _apply_values(target, source):
+        if _apply_values(target, model_notes[cursor]):
             filled += 1
             cursor += 1
     _refresh_silent_ties(geometry)

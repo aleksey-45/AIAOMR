@@ -9,7 +9,7 @@ from ..measure.read import read_systems
 from ..score.geometry_measures import (
     GeometryReads, build_reads, merge_suspicious, slides_of_measure, unstable_measures)
 from ..score.read_merge import merge_class5_stage
-from ..score.rhythm_second_opinion import geometry_by_measure
+from ..score.rhythm_second_opinion import geometry_by_measure, refine_rhythms_with_tab_onsets
 from ..score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -323,11 +323,16 @@ def stage_read(ctx: RunContext) -> None:
         )
     _fill_hints(ctx, tasks)
     ctx.tasks = tasks
-    # class-3 用内存裁片数组（TAB 缓存命中时为空）；class≠3 保持旧的"从 PNG 读"路径。
     ctx.crop_images = images if memory else load_crop_images(tasks)
     rhythms = _geometry_rhythms(ctx, tasks)
     tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks)
-    # 两遍字形事实与滑弦证据已落盘缓存（命中时上面整条链被跳过）；后续只用 pass2 出读数。
+    if ctx.args.input_class == 5:
+        blocks = (tab2.blocks_by_measure if tab2 is not None
+                  else (tab1.blocks_by_measure if tab1 is not None else {}))
+        rhythms = refine_rhythms_with_tab_onsets(
+            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms, blocks)
+        save_geometry_cache(ctx.out_dir / GEOMETRY_CACHE, ctx.sha,
+                            ctx.skeleton.timeSignatures, ctx.pageset, rhythms)
     if tab2 is not None:
         geometry = build_reads(
             rhythms,
@@ -337,10 +342,8 @@ def stage_read(ctx: RunContext) -> None:
             ctx.skeleton.tuning,
             slides,
         )
-        # 两遍不一致的小节记 warning（不覆盖读数、留给复核/报告）。
         geometry.warnings = unstable_measures(
             tab1.machine_labels_by_measure, tab2.machine_labels_by_measure)
-        # verify 阶段读数没变就直接复用这份 TabFacts（机器标签不吃种子，三遍变两遍）。
         ctx.tab_facts = tab2
         ctx.tab_facts_reads = sorted(geometry.reads, key=lambda read: read.index)
     else:
@@ -365,12 +368,10 @@ def stage_read(ctx: RunContext) -> None:
     )
     ctx.read_mode = mode
     if memory:
-        # 模型复核/reread 要真实裁片 PNG：确定 mode 后一次物化；geometry 模式全程不写。
         need_crops = (mode != READ_MODE_GEOMETRY or tab2 is None
                       or bool(tab2.suspects) or bool(tab2.abstained_blocks))
         if need_crops:
             if not ctx.crop_images:
-                # 缓存命中时按 render=False 跳过渲染；这里退回 render=True 重算一次。
                 tasks, ctx.crop_images, rendered = _plan_tasks(ctx, render=True)
                 _fill_hints(ctx, tasks)
                 ctx.tasks = tasks

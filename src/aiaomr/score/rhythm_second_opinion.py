@@ -25,6 +25,11 @@ from .verify.invariants import check_bar_duration, effective_ts, expected_ticks,
 _SECOND_OPINION_BAND_DEG = 8.0
 #: 任务数不超过它就在本进程读：小页/测试不值得起进程池。
 _SECOND_OPINION_SERIAL_TASKS = 2
+#: 视频尺度（class 5 播放器截图 deg≈17）才启用 TAB anchor 补回符头；class-3 deg≈35.5 不变。
+_VIDEO_RHYTHM_DEG_MAX = 24.0
+#: 视频尺度 tie 弧会穿过符干自由端，被符尾计数器当成额外钩（实测把八分读成 32 分）；
+#: 只在"tie 后半 + 无横梁 + 3 钩"时按八分处理，class-3 不进入。
+_VIDEO_TIE_FLAG_HOOKS = 3
 
 
 def _init_worker() -> None:
@@ -197,6 +202,74 @@ def _machine_rebuild(read: MeasureRead, geometry: MeasureRhythm, tab, tasks, tun
     if candidate is None or candidate.unreadable or not candidate.beats:
         return None
     return candidate.beats
+
+
+def _repair_video_tie_flags(measure: MeasureRhythm, time_signatures) -> MeasureRhythm:
+    """视频尺度 tie 后半的符尾误计数修复：tie 弧被当钩 → 32/16 分，按八分处理。"""
+    beats: list[RhythmBeat] = []
+    changed = False
+    for beat in measure.beats:
+        evidence = tuple(beat.evidence)
+        if (beat.tie and beat.duration in ("16th", "32nd")
+                and "beam_layers:0" in evidence
+                and f"flag_hooks:{_VIDEO_TIE_FLAG_HOOKS}" in evidence):
+            evidence = tuple("flag_hooks:1" if item == f"flag_hooks:{_VIDEO_TIE_FLAG_HOOKS}"
+                             else item for item in evidence)
+            beats.append(RhythmBeat(x=beat.x, duration="eighth", dots=0,
+                                    rest=beat.rest, tie=beat.tie, evidence=evidence))
+            changed = True
+            continue
+        beats.append(beat)
+    if not changed:
+        return measure
+    signature = effective_ts(time_signatures, measure.measure)
+    expected = expected_ticks(signature) if signature is not None else 0
+    ticks = sum(ticks_of(beat) for beat in beats)
+    if expected and ticks == expected:
+        matched, reason = True, "complete"
+    elif expected and ticks > expected:
+        matched, reason = False, "overfilled"
+    else:
+        matched, reason = False, "underfilled"
+    return MeasureRhythm(
+        measure=measure.measure, beats=tuple(beats), status=measure.status,
+        abstain=measure.abstain, sumMatches=matched, sumReason=reason,
+    )
+
+
+def refine_rhythms_with_tab_onsets(
+    pageset, images: list, time_signatures, rhythms: dict[int, MeasureRhythm],
+    blocks_by_measure: dict[int, list[dict]],
+) -> dict[int, MeasureRhythm]:
+    """class-5 视频尺度节奏修复：用 TAB anchor 补回漏检符头（R-20 补充窗口）。
+
+    只在 `deg<=24`（播放器截图，实测 17）启用；class-3（deg≈35.5）不进入，行为不变。
+    视频帧里"符头+附点"会粘成一个宽块被基础带弃用，补充 anchor 的 merged-aware 窗口能
+    补回（打上花火页 1 d6 的附点四分音符实测）。TAB 块缺失的拍仍不猜，只留可疑。
+    """
+    from .verify.onset_anchor import onsets_of_blocks
+
+    updated = dict(rhythms)
+    for page_number, page in enumerate(pageset.pages, start=1):
+        for system in page.systems:
+            deg = (system.y1 - system.y0) / 4.0
+            if deg <= 0 or deg > _VIDEO_RHYTHM_DEG_MAX:
+                continue
+            onsets = []
+            for box in system.measures:
+                blocks = blocks_by_measure.get(int(box.index)) or []
+                if blocks:
+                    onsets.extend(onsets_of_blocks({int(box.index): blocks}, deg))
+            if not onsets:
+                continue
+            band, sub_system = _system_band(
+                _gray(images[page_number - 1]), system, deg)
+            for measure in read_system_rhythm(
+                    band, sub_system, time_signatures,
+                    onsets=onsets, supplementary=onsets):
+                updated[int(measure.measure)] = _repair_video_tie_flags(
+                    measure, time_signatures)
+    return updated
 
 
 def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
