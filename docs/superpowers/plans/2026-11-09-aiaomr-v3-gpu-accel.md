@@ -146,3 +146,34 @@
    与池重叠后目标 read 20.83 → ~11–13 s）；若要把 read 再压 4–5 s，可再评估 torch 第二后端。
 4. **待登记**：`COND_STD` 进 `docs/detectors.md`（class-5/近零方差窗口过滤，需四曲 sha 钉住）；
    gpu extra 版本/安装方式在 G2/G3 后与 pyproject/spec §1.4/AGENTS 同时登记。
+---
+
+## 附：G3 集成设计结论与 Lead 决策（2026-11-09 晚）
+
+设计文档（453 行，含精确行号/实测）：`out/tmp/gpu-proto/G3-design.md`。要点：只替换
+`head_candidates.py` 的 base band `scan_band`（child CPU ~72%）；ledger 带、accept/NMS、heads/measure、
+stems/beams/flags/dots/ties 全留 CPU；Candidate 由共享 `candidates_from_peaks` 从稀疏 peak 重建
+（模板序×row-major、score 用 GPU 值、floor 边界 ±2e-3 → cv2 精确复核）；`_read_task` 加 peaks blob
+（ND ≤2.2KB、class-5 ≤6KB，不落盘）；调度 A′：专职 GPU 生产者线程逐系统算完即 `pool.submit`，
+与 T9 plan+TAB 重叠；回落矩阵覆盖无 GPU/无 cupy/显式关闭/visible=-1/init/OOM/payload 校验失败。
+
+**Lead 决策（2026-11-09）**：
+
+1. **事件契约**（已写入 spec §10.4）：`gpu.detected` 只在**真实后端初始化成功后**发（至多一条）；
+   启动时廉价探测可发 `gpu.fallback`（`disabled`/`no_device`/`no_backend`，不 import 后端）；
+   read 阶段初始化/使用失败发 `gpu.fallback`（`init_failed`/`oom`/`bad_payload`）。因此 G2 的
+   "run_command 里 select_device→注册 CuPy 工厂"不成立，改为：run 启动只做 cheap probe，
+   **CuPy import/init 放到 read 阶段**（warm 1.5 s 不被 2.55 s import 破坏）。
+2. **新增 reason** `bad_payload`（mid-run peaks 校验失败）→ 已进 §10.4/REASONS；回落只影响该 band。
+3. **borderline 复核默认开**（±2e-3 → 涉及模板 cv2 精确复核；可配置关闭，默认 on）。
+4. **gpu extra 登记**：`gpu = cupy-cuda12x==14.2.0`，`gpu-ctk = cupy-cuda12x[ctk]==14.2.0`；
+   默认安装不含；README 写清无 CUDA Toolkit 需 gpu-ctk（约 2.4 GB）。已同步 pyproject/
+   spec §1.4/AGENTS 红线。
+
+**任务拆分**：
+
+- **G3a（page-owner）**：`score/locate/staff/gpu_backend.py` + `compute.py` 后端工厂登记 +
+  `candidates_from_peaks` + GPU local maxima/`_COND_STD` + 单测（skipif、CPU 等价、回落）；
+  只做后端与纯函数，**不接线管线**。
+- **G3b（page-owner，gated on G3a）**：`rhythm_second_opinion.py`/`stage_read.py` 的 A′ 调度、
+  peaks blob payload、worker 跳 base scan、e2e A/B ≥20%、四曲 16 sha。
