@@ -1252,7 +1252,7 @@ out/<song>/
 | `skeleton.structure.page_done` | 每页结构读完成 | `page`、`bars`、`error` |
 | `skeleton.structure.done` | 结构读结束 | `bars`、`error` |
 | `read.duplicates` | 同拍同弦重复音被最终化丢弃 | `dropped` |
-| `read.done` | 阶段结束 | `systems`、`measures`、`calls`、`emptyReturns`、`cny`、`durationMs` |
+| `read.done` | 阶段结束 | `systems`、`measures`、`calls`、`emptyReturns`、`cny`、`durationMs`；`timings`（C5 读取时间线，debug：planStart/End、submitFirst/Last、poolFirstDone/AllDone、collectStart/End、pass2Start/End、readWall，毫秒） |
 | `read.class5.merge` | class-5 几何/模型合并（仅 --class 5） | `kept[]`、`filled[]`、`fallback[]`、`no_model[]`、`path`（hybrid/model） |
 
 **verify / adjudicate 级**
@@ -1460,4 +1460,5 @@ aiaomr run --input … --class 3 --provider stub
 | 6 | **总小节数** | **已删除（用户 2026-10-18）** | 不读；`measureCount = len(measures)`；相关检查取消（S-06） |
 | 7 | **中途换拍号 / 换调号** | **已支持（用户 2026-10-18）** | 拍号/调号改为事件列表；A11/A12 聚类检测兜底（§2.2.3） |
 | 8 | **骨架分级** | **已改（用户 2026-10-18）** | P0 拍号+调弦/弦数、P1 调号、P2 速度、P3 曲名/作者；**任何一项读不出都不失败**，按表兜底并记 `skeletonProvenance` |
+
 
