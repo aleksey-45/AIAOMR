@@ -60,6 +60,25 @@ def _boxes(mask: np.ndarray, label: str, why: str) -> list[dict[str, Any]]:
     return found
 
 
+def fix_task_deg(pageset, tasks) -> None:
+    """class-5 裁片页是单系统条带，crop_plan 会把 crop 高度当 4 格（实测 59.8 倍）；
+    用 pageset 的谱线间距校正裁片 deg，避免 onset 配对/贴梁容差被放大。"""
+    systems = {(page_number, system.id): system
+               for page_number, page in enumerate(pageset.pages, start=1)
+               for system in page.systems}
+    fallback = next(iter(systems.values()), None)
+    for task in tasks:
+        page = int(task.hints.get("page", 1))
+        system = systems.get((page, int(task.hints.get("system", task.system))), fallback)
+        if system is None:
+            continue
+        deg = (float(system.y1) - float(system.y0)) / 4.0
+        if system.staffLines:
+            deg = (float(system.staffLines[-1]) - float(system.staffLines[0])) / 4.0
+        if deg > 0:
+            task.crop.deg = deg
+
+
 def ui_profile(image) -> UiProfile:
     """从帧图检测 UI（色度/饱和度异常、深色条、播放头竖线、水印），产出只读掩码。"""
     arr = np.asarray(image.convert("RGB"), dtype=np.int16)

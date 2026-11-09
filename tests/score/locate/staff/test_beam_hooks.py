@@ -135,6 +135,31 @@ def test_video_scale_hook_uses_pixel_floor() -> None:
     assert len(hooks) == 1 and hooks[0]["stems"] == (1,)
 
 
+def test_video_scale_thin_second_beam_is_recovered() -> None:
+    """视频第二道短梁只有 3 px 厚（全局梁厚下限 6 px）——低 deg 分支要按像素下限收回。"""
+    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(0,)),
+             Stem(x=185.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(1,))]
+    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
+    short = _rect(165, 183, 75, 78)  # 18×3 px，与主梁白缝 13 px
+
+    hooks = hook_beams([short], [primary], stems, 17.0, 6.0, 13.5)
+
+    assert len(hooks) == 1 and hooks[0]["stems"] == (1,)
+
+
+def test_class3_thin_segment_is_still_rejected() -> None:
+    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(0,)),
+             Stem(x=185.0, top=50.0, bottom=110.0, thickness=3.0,
+                  direction="up", head_indices=(1,))]
+    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
+    short = _rect(165, 183, 75, 78)  # 3.4 厚 < class-3 下限 10 px
+
+    assert hook_beams([short], [primary], stems, 35.5, 10.0, 22.5) == []
+
+
 def test_video_scale_hook_far_gap_is_still_rejected() -> None:
     stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
                   direction="up", head_indices=(0,)),

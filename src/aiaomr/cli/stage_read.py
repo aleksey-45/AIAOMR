@@ -8,6 +8,7 @@ from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
     GeometryReads, build_reads, merge_suspicious, slides_of_measure, unstable_measures)
+from ..score.locate.class5 import fix_task_deg
 from ..score.read_merge import merge_class5_stage
 from ..score.rhythm_second_opinion import geometry_by_measure, refine_rhythms_with_tab_onsets
 from ..score.route import (
@@ -138,7 +139,6 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
 
 GEOMETRY_CACHE = "rhythm-geometry.json"
 
-#: 读数模式与阈值都由路由层给出；这里 re-export 维持 `docs/detectors.md` 的引用锚点。
 READ_MODE_GEOMETRY = MODE_GEOMETRY
 READ_MODE_HYBRID = MODE_HYBRID
 READ_MODE_MODEL = MODE_MODEL
@@ -311,7 +311,6 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached
 
-
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
     memory = ctx.args.input_class == _MEMORY_CROP_CLASS
@@ -322,6 +321,7 @@ def stage_read(ctx: RunContext) -> None:
             block(ctx.reporter, ctx.out_dir, "read", ErrorCode.E_NO_SYSTEM, "裁切规划没有产出任务")
         )
     _fill_hints(ctx, tasks)
+    if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
     ctx.tasks = tasks
     ctx.crop_images = images if memory else load_crop_images(tasks)
     rhythms = _geometry_rhythms(ctx, tasks)

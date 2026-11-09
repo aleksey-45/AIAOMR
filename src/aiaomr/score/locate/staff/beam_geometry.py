@@ -44,6 +44,8 @@ BEAM_HOOK_MAX_ROW_GAP_DEG = 0.30
 #: 视频尺度（deg≤24）：行间距 0.30 格只剩 5 px，实测白缝 13 px；给低 deg 像素下限（class-3 deg≈35.5 不走此分支）。
 BEAM_HOOK_VIDEO_DEG_MAX = 24.0
 BEAM_HOOK_VIDEO_GAP_MIN_PX = 14.0
+#: 视频第二道梁只有 3 px 厚（全局下限 6 px），低 deg 给厚度像素下限。
+BEAM_HOOK_VIDEO_MIN_THICKNESS_PX = 2.5
 # 平行带判据：上/下沿最小二乘斜率差 ≤ 该值才是梁（真梁实测 ≤0.05，线切碎段 ≤0.17；符尾弯钩 0.44-0.94）。
 BEAM_EDGE_SLOPE_TOL = 0.30
 # 只接 1 根符干的候选再卡斜率：真梁连 ≥2 根干；单根干上的斜笔画 0.50 以上是符尾
