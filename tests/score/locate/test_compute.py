@@ -165,7 +165,10 @@ def test_select_device_accepts_missing_config(monkeypatch) -> None:
 # --- gpu_available（供 G3） --------------------------------------------------
 
 
-def test_gpu_available_is_false_without_registered_backend() -> None:
+def test_gpu_available_is_false_without_registered_backend(monkeypatch) -> None:
+    """没有登记任何后端候选时恒 False（G2 语义；G3a 起默认登记 CuPy，故显式清空候选）。"""
+    monkeypatch.setattr(compute, "_backend_candidates", lambda: ())
+
     assert compute.gpu_available() is False
 
 

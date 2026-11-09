@@ -30,15 +30,24 @@ REASON_NO_DEVICE = "no_device"
 REASON_NO_BACKEND = "no_backend"
 REASON_INIT_FAILED = "init_failed"
 REASON_OOM = "oom"
+REASON_BAD_PAYLOAD = "bad_payload"
 REASONS = frozenset({REASON_DISABLED, REASON_NO_DEVICE, REASON_NO_BACKEND,
-                     REASON_INIT_FAILED, REASON_OOM})
+                     REASON_INIT_FAILED, REASON_OOM, REASON_BAD_PAYLOAD})
+
+def _cupy_factory() -> Any:
+    """CuPy 后端工厂：import cupy / 建单例 context / 小 NCC 自检都发生在调用时。"""
+    from .staff.gpu_backend import create_backend
+
+    return create_backend()
+
 
 def _backend_candidates() -> tuple[tuple[str, Callable[[], Any]], ...]:
-    """GPU 后端适配器候选；工厂内部才 import 后端并做小算子自检。
+    """GPU 后端适配器候选；工厂内部才 import 后端并做小算子自检（缺包 ImportError）。
 
-    G1 定案后在这里登记（当前为空 = 全 CPU）。缺包抛 ImportError，初始化失败/OOM 抛 RuntimeError。
+    G3a 在此登记 CuPy；G3b 按 Lead 决策把 `select_device` 改成廉价探测、真实 init 挪到 read
+    阶段（届时 `gpu.detected` 只在真实初始化成功后发）。
     """
-    return ()
+    return (("cupy", _cupy_factory),)
 
 
 @dataclass(frozen=True)
