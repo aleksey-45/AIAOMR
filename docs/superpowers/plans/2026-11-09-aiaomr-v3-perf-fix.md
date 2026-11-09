@@ -572,3 +572,26 @@ Phase B 集成时机器有 ~65% 外部负载，冷跑复测 35–39 s 不可用�
 
 - T19（crop-owner 在跑）：class-5 帧对齐缓存复用
 - 全量 pytest 收尾（T18b 后）、空载冷跑终测、README/current-state 性能数字同步
+### T19（完成，82f7194）class-5 帧对齐缓存复用
+
+- `class5-align.json` = 摘要正文（旧字段不变）+ `_cache` 信封（version/inputSha256/frameShas）+ `assembly`
+  完整载荷；`--resume`（含 T18b 幂等命中）且非 `--force input` → 读回 `PageAssembly`，不调 `align_frames`；
+  键不符/坏 JSON/旧格式 → miss 重建；命中照发 `class5.align.done`（既有字段不变，新增 cached=true）。
+- 真实打上花火 4 帧 `--resume --until input`：**2.31 → 1.44 s（中位 −0.87s）**；读回与现算逐字段相等；
+  回归 61 passed；class-3 行为不变。
+
+### 最终状态（2026-11-09 傍晚）
+
+| 指标 | 基线（10-27） | 本轮 |
+|---|---|---|
+| ND 冷跑 | 37.2 s | **27.5 s**（负载 44%；locate 2.19 / skeleton 0.69 / read 20.83） |
+| 普通重跑（无 `--resume`） | 重算 ~25 s | **1.5 s** |
+| `--resume` warm | 6.3 s | **1.49 s** |
+| class-5 帧对齐 input | 2.31 s | 1.44 s |
+| 全量 pytest | 978 用例 / 155 s | **1488 用例 / 345.8 s（0 failed）** |
+| code_health | 0 | 0 |
+
+已提交：`8a188a3…82f7194` 共 20+ 条（每条任务一条）；README / current-state §11 性能数字已同步。
+
+**仍未做**：空载冷跑终测（负载一直 40–65%）、matchTemplate 模板裁剪/两级扫描重设计（`perf-cv` P0-3，
+需四曲语料门）、降分辨率检测（最大杠杆，高风险）、T14 线程池 R&D、四曲 16 artifact 全门（只跑了 ND golden）。

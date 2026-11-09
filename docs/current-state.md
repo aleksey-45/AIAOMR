@@ -396,26 +396,22 @@ import 私有名）由 `tools/code_health.py` 口径、`tests/test_code_budget.p
 
 - P0 实测：13 次调用 ¥0.0324（thinking 开多一次 ¥0.0642）；结论是 thinking 关、裁片统一 1.6 MP、单系统整图。
 - P1：四首共约 ¥0.42；单次调用 ¥0.0025–0.0035；预算口径 **人民币每 8 小节，谷价，四位小数，默认 0.0150**。
-- 性能（2026-10-27，NIGHT DANCER 4 页 / 27 系统 / 81 显示小节，20 逻辑核空载机；数字以
-  `docs/superpowers/plans/2026-10-27-aiaomr-v3-p0*-perf.md` 的「执行结果」与 `out/analysis/p0c-baseline.json` 为准）：
+- 性能（2026-11-09 本轮，NIGHT DANCER 4 页 / 27 系统 / 102 小节，20 逻辑核；测量时机器 ~44% 外部负载，
+  绝对数待空载复测；明细见 `docs/superpowers/plans/2026-11-09-aiaomr-v3-perf-fix.md`）：
 
-  | 指标 | P2 首跑口径 / 早期 | 现在（P0c 后） |
+  | 指标 | 2026-10-27 基线 | 2026-11-09 本轮 |
   |---|---|---|
-  | 首跑（cold 整跑，含 locate 全跑） | ≈75s（§4 的历史口径：locate 9 + read 57 + verify 7） | **27.1s**（其中 locate 2.33、read 23.45、verify 0.015、write/audit ≈0.14） |
-  | 缓存命中重跑（warm 整跑） | ≈26s（read 18s） | **2.0s**（read 0.08s） |
-  | locate 冷跑 | 7.88s | **2.33s** |
-  | find_rests（串行 CV，27 系统） | 27.3s | **0.76s** |
-  | find_beams（串行 CV，27 系统） | 16.9s | **2.89s** |
-  | find_noteheads（串行 CV，27 系统） | 87.0s | **75.6s**（P0c 只做了 `local_maxima` 21.5→9.6s；ND/六兆年 rhythm sha 不变） |
-  | geometry 模式裁片 PNG | 81 张/次 | **0 张/次**（裁片全在内存） |
+  | 冷跑（含 locate） | 37.2s | **27.5s**（locate 2.19 / skeleton 0.69 / read 20.83） |
+  | 普通重跑（不带 `--resume`） | 重算 ~25s | **1.5s**（幂等键命中 locate/skeleton/画像/号链） |
+  | `--resume` warm | 6.3s（P0c 后 2.0s） | **1.49s** |
+  | class-5 帧对齐（4 帧 input 阶段） | 2.31s | **1.44s**（缓存复用） |
+  | geometry 模式裁片 PNG | 0 张 | 0 张 |
+  | 全量 pytest | 155s / 978 用例 | **345.8s / 1488 用例**（1488 passed / 5 skipped / 1 xfailed） |
 
-  行为等价门（ND）：`judgements.json` / `rhythm-geometry.json` / `nd-pages.gp5` 的 sha256 与 P0 基线完全相等，报警数 32 不变。
-  P0c 另有：CV 进程池 worker 内 `cv2.setNumThreads(1)`（消除 20 worker × OpenCV 线程过度订阅）+
-  受限环境启动失败自动降级串行；骨架 6 次模型调用并行（假 provider 6×0.15s 调用跨度 0.93→0.16s，
-  真机预计省 12–20s）。2026-10-27 傍晚机器有外部 WSL 负载（4–74%），生产 wall 数字受污染：
-  同负载 A/B（c5acd50 vs 当前树）read 中位 33.5→29.1s（-13%），空载绝对数待复测。
-  `measure/crop_plan.py` 400→**369 行**（`crops.json` 清单读写拆到 `measure/crop_manifest.py`）；
-  `score/staff/flags.py`(397)/`rhythm.py`(398) 仍在红线附近，按 `docs/structure-review.md` 的 P0 计划再拆。
+  行为等价门（本轮）：ND golden 的 pageset/judgements/skeleton/printed-chain/rhythm-geometry/tab-geometry/
+  `.gp5` 全等、alarms 32；冷跑与重跑产物 sha 全等。已知未做：matchTemplate 模板裁剪/两级扫描重设计、
+  降分辨率检测（`perf-cv` §P0-3）、T14 线程池 R&D。`measure/crop_plan.py` 373 行、
+  `score/locate/staff/numbers.py` 400 行（预算上限，再动先拆）。
 
 ## 12. 怎么跑
 
