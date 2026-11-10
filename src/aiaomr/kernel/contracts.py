@@ -39,7 +39,13 @@ __all__ = [
     "RhythmReviewResult",
     "Skeleton",
     "System",
+    "staff_deg",
 ]
+
+
+def staff_deg(top: float, bottom: float) -> float:
+    """五线谱带格距（deg）：五条谱线的首末距离 ÷ 4，全仓唯一口径。"""
+    return (float(bottom) - float(top)) / 4.0
 
 
 class _Model(BaseModel):
@@ -77,6 +83,11 @@ class System(_Model):
     measures: list[MeasureBox] = Field(default_factory=list)
     headerX0: float
     headerX1: float
+
+    @property
+    def deg(self) -> float:
+        """五线谱带格距：`(y1 - y0) / 4.0`，与 `staff_deg` 同一口径（纯计算）。"""
+        return staff_deg(self.y0, self.y1)
 
 
 class Page(_Model):

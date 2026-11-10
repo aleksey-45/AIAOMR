@@ -11,8 +11,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Sequence
 
 import numpy as np
 
@@ -182,7 +182,7 @@ def read_frame(image_path: str, input_frame: int) -> FrameProfile:
 
 
 def _system_of(system, input_frame: int, chain, arr: np.ndarray, cut: float) -> FrameSystem:
-    system_deg = max(1.0, (float(system.y1) - float(system.y0)) / 4.0)
+    system_deg = max(1.0, system.deg)
     printed = chain.system_start(system.id) if chain is not None else None
     measures = list(system.measures)
     x0 = min((float(box.x0) for box in measures), default=float(system.headerX0))

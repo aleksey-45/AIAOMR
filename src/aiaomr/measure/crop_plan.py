@@ -102,7 +102,7 @@ def _scaled_size(width: int, height: int, target_mp: float) -> tuple[int, int, f
 
 def _band_of(page_image: Image.Image, system: System) -> tuple[int, int, float] | None:
     """五线谱上沿外 2 格到 TAB 下沿外 1 格的裁切带：`(top, bottom, deg)`；带高非正返回 None。"""
-    deg = (system.y1 - system.y0) / 4.0
+    deg = system.deg
     pad_top = int(round(_STAFF_PAD_DEG * deg))
     pad_bottom = int(round(_TAB_PAD_DEG * deg))
     top = max(0, int(round(system.y0)) - pad_top)

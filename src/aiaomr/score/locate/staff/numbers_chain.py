@@ -7,15 +7,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from typing import Any, Sequence
+from typing import Any
 
 import cv2
 import numpy as np
 
 from ....kernel.contracts import PageSet
 from ..class5 import text_ui_mask
-from ..skeleton import TEXT_DIGITS, page_region, score as template_score
+from ..skeleton import TEXT_DIGITS, page_region
+from ..skeleton import score as template_score
 
 
 @dataclass(frozen=True)
@@ -290,9 +292,9 @@ def structure_checked(entries: list[PrintedNumber], systems: Sequence[Any],
     result: list[PrintedNumber] = []
     for entry in entries:
         expected = expected_next.get(entry.system)
-        if expected is not None and entry is first_by_system.get(entry.system) and entry.value is not None:
-            if entry.value != expected:
-                entry = replace(entry, reasons=entry.reasons + (const.REASON_VS_COUNT_MISMATCH,))
+        if (expected is not None and entry is first_by_system.get(entry.system)
+                and entry.value is not None and entry.value != expected):
+            entry = replace(entry, reasons=entry.reasons + (const.REASON_VS_COUNT_MISMATCH,))
         result.append(entry)
     return result
 
@@ -313,7 +315,7 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any], video_scale: boo
         ui_mask = text_ui_mask(image) if video_scale else None
         page_entries: list[PrintedNumber] = []
         for system in page.systems:
-            deg = (system.y1 - system.y0) / 4.0
+            deg = system.deg
             if deg <= 0:
                 continue
             page_entries.extend(system_candidates(

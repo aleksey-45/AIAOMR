@@ -23,7 +23,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..kernel.contracts import Crop, PageSet
 from ..kernel.ir import SCHEMA_VERSION
-from ..providers.base import ImageInput, ProviderError, VisionRequest, VisionProvider
+from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
 from .schema import MAX_REPAIR_CHARS
 
@@ -76,7 +76,7 @@ def build_page_crops(
         for system in page.systems:
             if not system.measures:
                 continue
-            deg = (system.y1 - system.y0) / 4.0
+            deg = system.deg
             top = max(0, int(round(system.y0 - _TOP_PAD_DEG * deg)))
             bottom = min(image.height, int(round(system.y1 + _BOTTOM_PAD_DEG * deg)))
             header_x0 = max(0, int(round(system.headerX0)))

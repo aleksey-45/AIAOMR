@@ -10,13 +10,16 @@ from __future__ import annotations
 
 import bisect
 from dataclasses import dataclass, field
-from typing import Any
 
 import numpy as np
 
 from .locate.skeleton import (
-    detect_clef, page_region, read_count_glyph, read_key_signature,
-    read_printed_measures, read_time_signature,
+    detect_clef,
+    page_region,
+    read_count_glyph,
+    read_key_signature,
+    read_printed_measures,
+    read_time_signature,
 )
 
 #: 印刷号覆盖率下限：低于此值视为"这页没有印小节号"，不推多小节休止（防止合成页误判）。
@@ -54,7 +57,7 @@ def chain_coverage_ok(pageset, trusted: dict[int, int]) -> bool:
 
 def _count_glyph(region: tuple[np.ndarray, float], system, box) -> tuple[int | None, bool]:
     arr, cut = region
-    return read_count_glyph(arr, system, (system.y1 - system.y0) / 4.0, cut, box)
+    return read_count_glyph(arr, system, system.deg, cut, box)
 
 
 def count_glyph_boxes(pageset, regions: dict[int, tuple[np.ndarray, float]]
@@ -166,7 +169,7 @@ def read_skeleton_cv(pageset, images) -> CvFacts:
     if pageset.pages and pageset.pages[0].systems and images:
         arr, cut = facts.page_regions[1]
         system = pageset.pages[0].systems[0]
-        _header_fields(arr, system, (system.y1 - system.y0) / 4.0, cut, facts)
+        _header_fields(arr, system, system.deg, cut, facts)
     facts.printed = read_printed_measures(pageset, images, facts=facts.page_regions)
     if facts.printed:
         facts.sources["printed"] = "cv"

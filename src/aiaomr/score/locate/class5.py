@@ -12,7 +12,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from ...kernel.contracts import MeasureBox
+from ...kernel.contracts import MeasureBox, staff_deg
 from .preprocess import adaptive_cut
 
 #: UI 彩色覆盖（黄高亮等）：通道极差与亮度下限；低于此的是谱面灰阶。
@@ -83,9 +83,9 @@ def fix_task_deg(pageset, tasks) -> None:
         system = systems.get((page, int(task.hints.get("system", task.system))), fallback)
         if system is None:
             continue
-        deg = (float(system.y1) - float(system.y0)) / 4.0
+        deg = system.deg
         if system.staffLines:
-            deg = (float(system.staffLines[-1]) - float(system.staffLines[0])) / 4.0
+            deg = staff_deg(system.staffLines[0], system.staffLines[-1])
         if deg > 0:
             task.crop.deg = deg
 
@@ -221,7 +221,7 @@ def barline_closures(image, system: Any, white_mask: np.ndarray | None = None,
     tab_rows = [row for row in range(int(system.tabLines[0]), int(system.tabLines[-1]) + 1)]
     if not staff_rows or not tab_rows:
         return ()
-    deg = max(1.0, (float(system.y1) - float(system.y0)) / 4.0)
+    deg = max(1.0, system.deg)
     right = _staff_ink_right(ink, system)
     x0 = max(0, int(round(float(system.measures[0].x0))))
     x1 = min(ink.shape[1], right + int(round(deg)))
@@ -263,7 +263,7 @@ def close_measure_boxes(page, image) -> list[dict[str, Any]]:
     for system in page.systems:
         if not system.measures or not system.staffLines or not system.tabLines:
             continue
-        deg = max(1.0, (float(system.y1) - float(system.y0)) / 4.0)
+        deg = max(1.0, system.deg)
         for closure in barline_closures(image, system, white, ink):
             left = float(system.measures[-1].x1)
             width = float(closure["x"]) - left

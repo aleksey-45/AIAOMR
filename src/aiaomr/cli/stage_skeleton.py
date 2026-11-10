@@ -20,8 +20,11 @@ from ..score.locate.skeleton import page_region, read_count_glyph
 from ..score.locate.staff.numbers import merge_multirest, multirest_from_chain
 from ..score.skeleton.read import apply_structure, read_skeleton
 from ..score.skeleton_cv import (
-    chain_coverage_ok, count_glyph_boxes, multirest_from_counts,
-    printed_coverage_ok, read_skeleton_cv,
+    chain_coverage_ok,
+    count_glyph_boxes,
+    multirest_from_counts,
+    printed_coverage_ok,
+    read_skeleton_cv,
 )
 from .context import RunContext
 from .control import Blocked, make_provider
@@ -178,7 +181,7 @@ def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton, regions=None) 
             return False
         page_number, system, box = item
         arr, cut = _region(page_number)
-        deg = (system.y1 - system.y0) / 4.0
+        deg = system.deg
         _value, present = read_count_glyph(arr, system, deg, cut, box)
         return bool(present)
 

@@ -241,7 +241,7 @@ def refine_rhythms_with_tab_onsets(
     updated = dict(rhythms)
     for page_number, page in enumerate(pageset.pages, start=1):
         for system in page.systems:
-            deg = (system.y1 - system.y0) / 4.0
+            deg = system.deg
             if deg <= 0 or deg > _VIDEO_RHYTHM_DEG_MAX:
                 continue
             onsets = []

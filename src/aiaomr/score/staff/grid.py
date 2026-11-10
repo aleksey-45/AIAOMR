@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from ...kernel.contracts import System
+from ...kernel.contracts import System, staff_deg
 
 
 def infer_deg(system: System) -> float | None:
@@ -14,7 +14,7 @@ def infer_deg(system: System) -> float | None:
     lines = list(system.staffLines)
     if len(lines) < 5:
         return None
-    deg = (float(lines[-1]) - float(lines[0])) / 4.0
+    deg = staff_deg(lines[0], lines[-1])
     return deg if deg > 0 else None
 
 

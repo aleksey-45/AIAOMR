@@ -10,13 +10,11 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from ...kernel.contracts import Page, PageSet
-from ...kernel.config import Config
 from . import preprocess
 from .class5 import close_measure_boxes
-from .system import find_systems
 from .staff.headers import find_header_x1
+from .system import find_systems
 from .tab.bars import find_bars
-
 
 #: 彩度上限（RGB 最大-最小通道差，0–255）：印刷墨迹近无色；视频进度条/高亮底色/
 #: 水印有彩度，不能当成墨迹参与定位（R-04 补充）。
@@ -104,7 +102,7 @@ def locate_page(
     cut = preprocess.adaptive_cut(arr)
     systems = find_systems(arr, arr.shape[1], page_index=page_index, cut=cut)
     for system in systems:
-        deg = (system.y1 - system.y0) / 4.0
+        deg = system.deg
         system.measures = find_bars(arr, system, deg, cut=cut)
         if system.measures:
             # 谱号区右界取整组 header 字形（谱号 + 调号 + 首系统拍号）的右缘（R-12）：
@@ -124,7 +122,7 @@ def locate_page(
         path=str(path),
         width=int(image.width),
         height=int(image.height),
-        deg=float(np.median([(s.y1 - s.y0) / 4.0 for s in systems])) if systems else 0.0,
+        deg=float(np.median([s.deg for s in systems])) if systems else 0.0,
         systems=systems,
     )
     # 整页事实挂在私有属性上（object.__setattr__ 绕开 pydantic 字段校验，model_dump/JSON 不含它）：
