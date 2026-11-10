@@ -1,9 +1,7 @@
-"""印刷小节号链（M1）：五道闸把"谱线上方的小数字"变成可信号链。
+"""印刷小节号链（M1）：五道闸找"谱线上方的小数字"，判据见 `docs/detectors.md`。
 
-印刷号是**局部**证据（不读全局总数），用于定位结构对账、多小节休止反推与装配编号；
-版面上还有速度/TAB 品数/休止计数/连音/页码等干扰数字，判据逐闸收紧，拿不准只记原因。
-五道闸（位置带、小节线锚定、字号/字形、链校验、结构对账）的现行值与来源见
-`docs/detectors.md` 的"印刷小节号链"表；class-5 视频尺度参数见 `_NUMBER_VIDEO_*`。
+印刷号是**局部**证据（不读全局总数）；干扰数字靠判据排除，拿不准只记原因（原因码见下）。
+class-5 视频尺度参数见 `_NUMBER_VIDEO_*`。
 """
 
 from __future__ import annotations
@@ -15,11 +13,10 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import PageSet
+from ..class5 import text_ui_mask
 from ..skeleton import TEXT_DIGITS, page_region, score as template_score
 
-# ---- 判据常量（docs/detectors.md 登记；改动先改判据表） ----------------------
-#: 位置带：计划给 0.5–3.0 格，但 GP 导出实测号底边离谱线 0.45–0.51 格（四曲 + 花火），
-#: 0.5 会卡边界；下界取 0.35 留扫描/抗锯齿余量，上界仍 3.0（再高是排练号/页眉区）。
+#: 位置带：GP 导出实测号底边离谱线 0.45–0.51 格（四曲 + 花火），下界取 0.35 留余量，上界 3.0。
 _NUMBER_BAND_MIN_GAP_DEG = 0.35
 _NUMBER_BAND_MAX_GAP_DEG = 3.00
 _NUMBER_SEARCH_MIN_GAP_DEG = 0.20
@@ -39,13 +36,11 @@ _NUMBER_MERGE_GAP_DEG = 0.60
 _NUMBER_MAX_DIGITS = 4
 _NUMBER_DIGIT_ACCEPT = 0.75
 _LINE_ROW_PAD_PX = 1
-#: 视频尺度（class 5）：播放器截图 deg≈17，印刷号数字高 1.12–1.24 格（clean 导出 ≈0.93），
-#: 仅由 `read_printed_chain(video_scale=True)` 启用；位置带放宽到 0.30，避免 0.35 的边界。
+#: 视频尺度（class 5）：deg≈17，印刷号数字高 1.12–1.24 格（clean 导出 ≈0.93）；位置带下界 0.30。
 _NUMBER_VIDEO_GLYPH_MIN_H_DEG = 0.95
 _NUMBER_VIDEO_GLYPH_MAX_H_DEG = 1.45
 _NUMBER_VIDEO_BAND_MIN_GAP_DEG = 0.30
-#: 视频尺度的多位数字/锚点容差：17 px/格时同号两字高度可差 3 px、中心离小节线可到 9 px，
-#: 用 clean 的 10%/0.15 格/0.5 格会整号丢掉（打上花火页 1 的 22/50 实测）。
+#: 视频尺度的多位合并/锚点容差：17 px/格时两字高度可差 3 px、中心离小节线可到 9 px。
 _NUMBER_VIDEO_DIGIT_ACCEPT = 0.62
 _NUMBER_VIDEO_MERGE_GAP_DEG = 0.80
 _NUMBER_VIDEO_MERGE_DY_DEG = 0.25
@@ -122,7 +117,8 @@ class PrintedChain:
         }
 
 
-def _glyphs(arr: np.ndarray, system: Any, deg: float, cut: float) -> list[dict]:
+def _glyphs(arr: np.ndarray, system: Any, deg: float, cut: float,
+            ui_mask: np.ndarray | None = None) -> list[dict]:
     """上沿带里的候选字形（宽搜带；位置带闸在后面判，便于记录 off_staff）。"""
     staff_top = min(system.staffLines) if system.staffLines else float(system.y0)
     left = max(0.0, float(system.headerX0) - 1.0 * deg)
@@ -133,7 +129,10 @@ def _glyphs(arr: np.ndarray, system: Any, deg: float, cut: float) -> list[dict]:
     y1 = min(arr.shape[0], int(bottom))
     x0 = max(0, int(left))
     x1 = min(arr.shape[1], int(right))
-    mask = (arr[y0:y1, x0:x1] < cut).astype(np.uint8)
+    mask = arr[y0:y1, x0:x1] < cut
+    if ui_mask is not None:  # 视频 UI（播放头等冷色覆盖）只当"无证据"，剔掉再连通
+        mask = mask & ~ui_mask[y0:y1, x0:x1]
+    mask = mask.astype(np.uint8)
     for line in system.staffLines or ():
         row = int(round(float(line))) - y0
         for delta in range(-_LINE_ROW_PAD_PX, _LINE_ROW_PAD_PX + 1):
@@ -165,7 +164,6 @@ def _digit(glyph: dict, accept: float = _NUMBER_DIGIT_ACCEPT) -> tuple[str | Non
 
 def _tokens(glyphs: list[dict], deg: float,
             merge_gap_deg: float = _NUMBER_MERGE_GAP_DEG) -> list[list[dict]]:
-    """按 x 间距做多位数分组；分组后仍要求同 y/同高（不合格的组整组不算）。"""
     groups: list[list[dict]] = []
     for glyph in glyphs:
         if groups and glyph["x"] - (groups[-1][-1]["x"] + groups[-1][-1]["w"]) <= merge_gap_deg * deg:
@@ -175,8 +173,7 @@ def _tokens(glyphs: list[dict], deg: float,
     return groups
 
 
-def _token_ok(token: list[dict], deg: float,
-              dh_ratio: float = _NUMBER_MERGE_DH_RATIO,
+def _token_ok(token: list[dict], deg: float, dh_ratio: float = _NUMBER_MERGE_DH_RATIO,
               dy_deg: float = _NUMBER_MERGE_DY_DEG) -> bool:
     if not 1 <= len(token) <= _NUMBER_MAX_DIGITS:
         return False
@@ -221,7 +218,8 @@ def _reject(page: int, system_id: int, x: float, reason: str) -> PrintedNumber:
 
 
 def _system_candidates(page: int, system: Any, arr: np.ndarray, cut: float,
-                       deg: float, video_scale: bool = False) -> list[PrintedNumber]:
+                       deg: float, video_scale: bool = False,
+                       ui_mask: np.ndarray | None = None) -> list[PrintedNumber]:
     """单个系统的候选号（已过闸①②③），未做链/结构校验。"""
     staff_top = min(system.staffLines) if system.staffLines else float(system.y0)
     band_min = _NUMBER_VIDEO_BAND_MIN_GAP_DEG if video_scale else _NUMBER_BAND_MIN_GAP_DEG
@@ -237,8 +235,11 @@ def _system_candidates(page: int, system: Any, arr: np.ndarray, cut: float,
     dy_deg = _NUMBER_VIDEO_MERGE_DY_DEG if video_scale else _NUMBER_MERGE_DY_DEG
     anchor_tol = (_NUMBER_VIDEO_ANCHOR_TOL_DEG if video_scale
                   else _NUMBER_ANCHOR_TOL_DEG)
+    glyphs = _glyphs(arr, system, deg, cut, ui_mask)
+    if video_scale:  # 先按字号带预滤（1×6 px 斑点并进 token 会毁掉整号：sys9 的 72）
+        glyphs = [glyph for glyph in glyphs if band_lo <= glyph["h"] / deg <= band_hi]
     out: list[PrintedNumber] = []
-    for token in _tokens(_glyphs(arr, system, deg, cut), deg, merge_gap):
+    for token in _tokens(glyphs, deg, merge_gap):
         center = _center(token)
         bottom = max(int(glyph["y"]) + int(glyph["h"]) for glyph in token)
         gap = (staff_top - bottom) / deg
@@ -287,9 +288,8 @@ def _system_candidates(page: int, system: Any, arr: np.ndarray, cut: float,
 def _chain_checked(entries: list[PrintedNumber]) -> list[PrintedNumber]:
     """同系统/跨系统都要求严格递增；相邻差 >1 只记为"待解释跳变"（M2 用休止证据确认）。
 
-    Lead 风险 #3：一个误收的大号数字不能毁掉整段链（如 `96` 插在 `1,17,18` 中间）：
-    遇到回退时优先把"上一个异常跳变"当离群点丢掉，保留前缀与后续正常号。重复/倒序
-    本身是硬错误，直接拒绝。
+    一个误收的大号数字（如 `96` 插在 `1,17,18` 中间）不能毁掉整段链：回退时优先把"上一个
+    异常跳变"当离群点丢掉；重复/倒序本身是硬错误，直接拒绝。
     """
     ordered = [entry for entry in entries if entry.value is not None]
     ordered.sort(key=lambda item: (item.page, item.system, item.anchor_bar or 0, item.x))
@@ -337,22 +337,23 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any], video_scale: boo
                        facts: dict[int, tuple[np.ndarray, float]] | None = None) -> PrintedChain:
     """读整页/整叠的印刷号链（确定性纯几何；读不出的只记原因）。
 
-    `video_scale=True` 只给 class-5 播放器截图用：字号带放宽到 0.95–1.45 格（视频实测
-    1.12–1.24），位置带下界 0.30；TAB 品数/速度数字仍由"五线谱上方"位置带排除。
-    `facts` 是 `{页序号(1 基): (灰度, cut)}` 每页缓存；缺省时按旧路每页现算。
-    **口径**：灰度必须是 `page_region()` 的 plain-L（+`page_cut`），不是 `detection_gray()` 的去彩灰度。
+    `video_scale=True` 只给 class-5 播放器截图用：字号带 0.95–1.45 格、位置带下界 0.30，并消费
+    UI 掩码（播放头等冷色覆盖当无证据）；`facts` 是 `{页序号(1 基): (灰度, cut)}` 缓存，灰度口径是
+    `page_region()` 的 plain-L，不是 `detection_gray()` 的去彩灰度。
     """
     entries: list[PrintedNumber] = []
     for page_index, (page, image) in enumerate(zip(pageset.pages, images)):
         region = facts.get(page_index + 1) if facts else None
         arr, cut = region if region is not None else page_region(image)
+        ui_mask = text_ui_mask(image) if video_scale else None
         page_entries: list[PrintedNumber] = []
         for system in page.systems:
             deg = (system.y1 - system.y0) / 4.0
             if deg <= 0:
                 continue
             page_entries.extend(_system_candidates(
-                page_index, system, arr, cut, deg, video_scale=video_scale))
+                page_index, system, arr, cut, deg, video_scale=video_scale,
+                ui_mask=ui_mask))
         page_entries = _chain_checked(page_entries)
         page_entries = _structure_checked(page_entries, page.systems)
         entries.extend(page_entries)
@@ -362,8 +363,8 @@ def read_printed_chain(pageset: PageSet, images: Sequence[Any], video_scale: boo
 def multirest_from_chain(chain: PrintedChain, has_count_glyph) -> tuple[tuple[int, int], ...]:
     """多小节休止反推（M2）：相邻两个可信号 + 前者小节上方有休止计数 → `(段首显示小节, 条数)`。
 
-    条数 = 号差（计划口径）；只有"前有号、后有号"的成对证据才反推，页首/页末单边号不猜。
-    `has_count_glyph(display_measure_index) -> bool` 由调用方提供（休止条上方大号字形存在）。
+    条数 = 号差；只反推成对证据，页首/页末单边号不猜。`has_count_glyph(display) -> bool` 由
+    调用方提供（休止条上方大号字形存在）。
     """
     trusted = {entry.anchor_bar: entry.value for entry in chain.entries
                if entry.value is not None and entry.anchor_bar is not None}
@@ -381,8 +382,7 @@ def merge_multirest(
 ) -> tuple[tuple[tuple[int, int], ...], tuple[int, ...], tuple[tuple[int, int, int], ...], bool]:
     """把反推段并入既有段：返回 `(合并结果, 新增段首, 冲突(段首, 旧, 新), 是否从零建立)`。
 
-    规则（M2）：只补既有页上缺的段；同一段条数与既有冲突时**保留旧值**并报冲突；
-    既有为空时不在本版从零建立多小节休止（那属于新的识别能力，会改四曲行为）。
+    规则（M2）：只补既有页上缺的段；条数冲突保留旧值并报冲突；既有为空时本版不从零建段。
     """
     existing_sorted = tuple((int(measure), int(count)) for measure, count in existing)
     if not existing_sorted:

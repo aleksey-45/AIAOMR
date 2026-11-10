@@ -12,6 +12,7 @@ from PIL import Image, ImageOps
 from ...kernel.contracts import Page, PageSet
 from ...kernel.config import Config
 from . import preprocess
+from .class5 import close_measure_boxes
 from .system import find_systems
 from .staff.headers import find_header_x1
 from .tab.bars import find_bars
@@ -186,19 +187,32 @@ def _locate_parallel(
     return [page for page, _image in results], [image for _page, image in results]
 
 
+def _locate_all(
+    pages: list[str], images: list[Image.Image] | None = None
+) -> tuple[list[Page], list[Image.Image]]:
+    """并行优先、任何异常回退串行定位；返回与输入同序的页与页图。"""
+    if len(pages) >= _PARALLEL_MIN_PAGES:
+        try:
+            return _locate_parallel(pages, images)
+        except Exception:  # noqa: BLE001 - 并行只是加速，失败必须回退串行
+            pass
+    return _locate_pages_serial(pages, images)
+
+
 def locate(
-    pages: list[str], class_: int, images: list[Image.Image] | None = None
+    pages: list[str], class_: int, images: list[Image.Image] | None = None,
+    class5_closures: bool = False,
 ) -> tuple[PageSet, list[Image.Image]]:
     """多页定位，返回 `PageSet` 和与页面同序的 PIL 图（裁片时要用原图）。
 
     `images` 是调用方已经解码好的同序页图（如 preprocess 阶段），给了就直接复用、不再
     按路径解码第二次。≥2 页时按页并行（线程池；cv2/numpy 在 C 层释放 GIL）。并行启动或
     运行中的任何异常都回退串行重算——结果与串行完全一致（页顺序、page_index、跨页小节
-    编号相同），不半途失败。"""
-    if len(pages) >= _PARALLEL_MIN_PAGES:
-        try:
-            located, decoded = _locate_parallel(pages, images)
-            return _assemble_pageset(located, decoded, class_)
-        except Exception:  # noqa: BLE001 - 并行只是加速，失败必须回退串行
-            pass
-    return _locate_serial(pages, class_, images)
+    编号相同），不半途失败。`class5_closures=True`（只给 `--class 5` 的 locate 阶段）在
+    统一编号前把右端被白控件遮挡的闭合小节线补成小节框；帧对齐的内部定位不传。
+    """
+    located, decoded = _locate_all(pages, images)
+    if class5_closures:
+        for page, image in zip(located, decoded):
+            close_measure_boxes(page, image)
+    return _assemble_pageset(located, decoded, class_)

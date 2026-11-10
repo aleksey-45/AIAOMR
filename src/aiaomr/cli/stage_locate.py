@@ -11,7 +11,7 @@ from ..kernel.config import ConfigError
 from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score import geometry_jobs
-from ..score.locate.class5 import barline_closures, ui_profile
+from ..score.locate.class5 import barline_closures, ui_profile, white_control_mask
 from ..score.locate.page import clear_page_facts, locate as locate_pages, page_facts_of
 from ..score.locate.skeleton import page_region
 from ..score.locate.staff.numbers import read_printed_chain
@@ -71,13 +71,16 @@ def _input_class(ctx: RunContext) -> int:
 
 
 def _class5_evidence(ctx: RunContext) -> None:
-    """class-5：UI 掩码只作无证据；TAB 被遮时用谱表段竖线闭合小节并留证据。"""
+    """class-5：UI 掩码只作无证据；TAB 被白控件遮时用谱表段竖线闭合小节并留证据。"""
     pages = []
     for page_number, (page, image) in enumerate(zip(ctx.pageset.pages, ctx.images), start=1):
         profile = ui_profile(image)
+        arr, cut = page_region(image)
+        ink = arr < cut
+        white = white_control_mask(image)
         closures = []
         for system in page.systems:
-            for closure in barline_closures(image, system, profile.mask):
+            for closure in barline_closures(image, system, white, ink):
                 closure = dict(closure)
                 closure.update({"page": page_number, "system": system.id})
                 closures.append(closure)
@@ -259,7 +262,8 @@ def stage_locate(ctx: RunContext) -> None:
         ctx.reporter.emit("locate", "locate.cached", file=str(pageset_path))
     else:
         preloaded = getattr(ctx, "preloaded_images", None) or None
-        pageset, images = locate_pages(ctx.pages, ctx.args.input_class, images=preloaded)
+        pageset, images = locate_pages(ctx.pages, ctx.args.input_class, images=preloaded,
+                                       class5_closures=_input_class(ctx) == 5)
         save_pageset(pageset_path, sha, preprocess_key, pageset)
         profile_cache = None if force_locate else load_page_profile(
             ctx.out_dir / PAGE_PROFILE, sha, pageset)

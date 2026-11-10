@@ -78,6 +78,15 @@ def _chain(systems: list[System], draw) -> PrintedChain:
     return read_printed_chain(pageset, [Image.fromarray(arr).convert("RGB")])
 
 
+def _video_chain(systems: list[System], draw) -> PrintedChain:
+    """视频尺度号链：画在彩色页图上（UI 掩码要 RGB），按 `video_scale=True` 读。"""
+    pageset, _images = _page(systems)
+    rgb = np.full((HEIGHT, WIDTH, 3), 255, dtype=np.uint8)
+    draw(rgb)
+    image = Image.fromarray(rgb).convert("RGB")
+    return read_printed_chain(pageset, [image], video_scale=True)
+
+
 def _numbers(system_id: int = 1, count: int = 3) -> list[tuple[int, int]]:
     xs = [(200, 700), (700, 1200), (1200, 1600)]
     return xs[:count] if system_id == 1 else xs[:count]
@@ -266,3 +275,30 @@ def test_empty_pageset_returns_empty_chain() -> None:
 
     assert chain.entries == ()
     assert chain.report()["trusted"] == 0
+
+
+def test_video_scale_prefilter_drops_off_band_spot_before_grouping() -> None:
+    """sys9 号 72：1x6 px 斑点被并进 token 后整号 size_out_of_band；先按字号带滤字形。"""
+    systems = [_system(1, [(200, 700)])]
+
+    def draw(rgb):
+        _add(rgb, "72", 580.0, gap_deg=0.8, height_px=24)
+        top = int(round(STAFF_TOP - 0.8 * DEG)) - 8
+        rgb[top:top + 8, 606:607] = 0  # 1x8 px 斑点，离「2」仍在一个视频合并带内
+
+    chain = _video_chain(systems, draw)
+
+    assert [entry.value for entry in chain.entries if entry.value is not None] == [72]
+
+
+def test_video_scale_ui_mask_breaks_playhead_gluing_digits() -> None:
+    """sys12 号 104：蓝色播放头把相邻数字粘成宽块（w/h>0.90）被丢；掩码只当无证据。"""
+    systems = [_system(1, [(200, 700)])]
+
+    def draw(rgb):
+        _add(rgb, "14", 580.0, gap_deg=0.8, height_px=24)
+        rgb[150:210, 575:584] = (100, 150, 160)  # 蓝播放头压在两字之间
+
+    chain = _video_chain(systems, draw)
+
+    assert [entry.value for entry in chain.entries if entry.value is not None] == [14]

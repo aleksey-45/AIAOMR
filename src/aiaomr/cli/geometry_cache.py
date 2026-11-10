@@ -31,9 +31,9 @@ PREPROCESS_MANIFEST = "preprocess.json"
 
 #: 画像/印刷号链缓存格式版本：字段或序列化口径变了就 +1（旧文件自然当没缓存）。
 PAGE_PROFILE_CACHE_VERSION = 1
-PRINTED_CHAIN_CACHE_VERSION = 1
+PRINTED_CHAIN_CACHE_VERSION = 2
 #: pageset/skeleton 信封版本：序列化格式或复用条件变了就 +1（旧文件自然 miss）。
-PAGESET_CACHE_VERSION = 1
+PAGESET_CACHE_VERSION = 2
 SKELETON_CACHE_VERSION = 1
 #: 信封元数据的键名：正文之外只放复用键，读方比较语义时忽略它。
 CACHE_META = "_cache"
