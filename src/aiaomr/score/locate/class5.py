@@ -57,7 +57,7 @@ class UiProfile:
 
 
 def _boxes(mask: np.ndarray, label: str, why: str) -> list[dict[str, Any]]:
-    count, labels, stats, _centroids = cv2.connectedComponentsWithStats(
+    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
         mask.astype(np.uint8), connectivity=8)
     found: list[dict[str, Any]] = []
     for index in range(1, count):
@@ -93,7 +93,6 @@ def fix_task_deg(pageset, tasks) -> None:
 def ui_profile(image) -> UiProfile:
     """从帧图检测 UI（色度/饱和度异常、深色条、播放头竖线、水印），产出只读掩码。"""
     arr = np.asarray(image.convert("RGB"), dtype=np.int16)
-    height, width, _channels = arr.shape
     spread = arr.max(axis=2) - arr.min(axis=2)
     value = arr.max(axis=2)
     colored = (spread >= _UI_COLOR_SPREAD_MIN) & (value >= _UI_COLOR_VALUE_MIN)

@@ -110,7 +110,7 @@ def _local_maxima_dense(
     dilated = cv2.dilate(response, kernel)
     mask = (response >= dilated - 1e-6) & (response >= floor)
     ys, xs = np.nonzero(mask)
-    if len(xs) == 0:
+    if xs.size == 0:
         return np.empty((0, 3), np.float32)
     return np.column_stack((xs, ys, response[ys, xs])).astype(np.float32)
 
@@ -175,11 +175,11 @@ def scan_band(
             continue
         response = cv2.matchTemplate(scan_region.ink, template, cv2.TM_CCOEFF_NORMED)
         peaks = local_maxima(response, window, floor)
-        if len(peaks) == 0:
+        if peaks.size == 0:
             continue
         centres_x = peaks[:, 0] + (template_width - 1) / 2.0 + scan_region.x0
         centres_y = peaks[:, 1] + (template_height - 1) / 2.0 + scan_region.y0
-        for index in range(len(peaks)):
+        for index, peak in enumerate(peaks):
             centre_y = float(centres_y[index])
             if (
                 scan_region.centre_y is not None
@@ -193,7 +193,7 @@ def scan_band(
                     template_width=template_width,
                     template_height=template_height,
                     filled=filled,
-                    score=float(peaks[index, 2]),
+                    score=float(peak[2]),
                     band=band,
                 )
             )

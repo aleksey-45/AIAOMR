@@ -280,24 +280,24 @@ def _flatten(data: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
 
 def _coerce(kind: str, value: Any, where: str) -> Any:
     """把 TOML 读出来的值校验成目标形状；类型不对一律报错，不做隐式转换。"""
-    if kind is _STR:
+    if kind == _STR:
         if type(value) is not str:
             raise ConfigError(f"{where} 必须是字符串，拿到 {value!r}")
         return value
-    if kind is _INT:
+    if kind == _INT:
         # bool 是 int 的子类，必须显式挡掉。
         if type(value) is not int:
             raise ConfigError(f"{where} 必须是整数，拿到 {value!r}")
         return value
-    if kind is _FLOAT:
+    if kind == _FLOAT:
         if type(value) not in (int, float):
             raise ConfigError(f"{where} 必须是数字，拿到 {value!r}")
         return float(value)
-    if kind is _BOOL:
+    if kind == _BOOL:
         if type(value) is not bool:
             raise ConfigError(f"{where} 必须是布尔值，拿到 {value!r}")
         return value
-    if kind is _DECIMAL:
+    if kind == _DECIMAL:
         if type(value) not in (int, float, str, Decimal):
             raise ConfigError(f"{where} 必须是十进制数，拿到 {value!r}")
         try:

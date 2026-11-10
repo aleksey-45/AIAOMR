@@ -315,7 +315,7 @@ def read_system_rhythm(
         measure = measure_of(head.x, system)
         if measure is None:
             continue
-        duration, dots, beams, flags, evidence, reason = _duration_of(
+        duration, dots, _beams, _flags, evidence, reason = _duration_of(
             head, symbols, stem_of_head.get(head_index), dots_by_head.get(head_index, 0)
         )
         entries[measure].append((

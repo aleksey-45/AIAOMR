@@ -90,7 +90,7 @@ def _line_thickness(ink: np.ndarray, line_rows: list[float]) -> float:
     必须整页估：块内只有数字墨迹时，列行程全是数字高度，会把线厚估成 20 px+。
     找不到任何线墨时退化为 1.0（此时也没有线可擦，不影响结果）。
     """
-    height, width = ink.shape
+    height, _width = ink.shape
     runs: list[int] = []
     for row in line_rows:
         line_row = int(round(row))
@@ -346,7 +346,7 @@ class GlyphLibrary:
         accept_margin: float = _ACCEPT_MARGIN,
     ) -> tuple[str | None, float, float]:
         """返回 (标签 | None, 分数, margin)；样本不足/分数或 margin 不够 → None（不猜）。"""
-        indices = [index for index in range(len(self.samples))
+        indices = [index for index, _sample in enumerate(self.samples)
                    if exclude is None or index not in exclude]
         if not indices:
             return None, 0.0, 0.0

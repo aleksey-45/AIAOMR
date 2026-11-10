@@ -83,7 +83,7 @@ def _stem_free_row(ink: np.ndarray, stem_x: int, deg: float, direction: str) -> 
     half = max(1, int(round(_FLAG_DX_DEG * deg)))
     columns = ink[:, max(0, stem_x - half) : stem_x + half + 1]
     rows = np.flatnonzero(columns.any(axis=1))
-    if len(rows) == 0:
+    if rows.size == 0:
         return None
     return int(rows.min()) if direction == "up" else int(rows.max())
 
@@ -171,7 +171,7 @@ def _largest_flag_blob(
                     break
                 continue
             gap_rows = staff_region[last["bottom"] + 1 : blob["top"]]
-            if (len(gap_rows) == 0 or bool(gap_rows.all())) and mostly_overlapping(last, blob):
+            if (gap_rows.size == 0 or bool(gap_rows.all())) and mostly_overlapping(last, blob):
                 group.append(blob)
                 merged = True
                 break
@@ -228,7 +228,7 @@ def _column_layers(flag: np.ndarray, staff_region: np.ndarray, deg: float) -> in
     min_rows = _stroke_min_rows(deg)
     for column in flag.T:
         rows = np.flatnonzero(column)
-        if len(rows) == 0:
+        if rows.size == 0:
             continue
         strokes = [[int(rows[0])]]
         for previous, current in zip(rows, rows[1:]):
@@ -259,7 +259,7 @@ def _structural_hooks(
         return 0
     rows = np.flatnonzero(flag.any(axis=1))
     columns = np.flatnonzero(flag.any(axis=0))
-    if len(rows) == 0 or len(columns) == 0:
+    if rows.size == 0 or columns.size == 0:
         return 0
     height = float(rows.max() - rows.min() + 1)
     width = float(columns.max() - columns.min() + 1)

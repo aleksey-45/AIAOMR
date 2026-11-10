@@ -94,7 +94,7 @@ def apply_ts_inference(skel: Skeleton, bar_durations: list[int], min_measures: i
     durations = [value for value in bar_durations if value > 0]
     if len(durations) < min_measures:
         return skel
-    values, counts = _mode(durations)
+    values, _counts = _mode(durations)
     if values is None:
         return skel
     if values not in (2, 3, 4, 5, 6, 7, 8, 9, 12):

@@ -154,7 +154,6 @@ def _review_one(
     suffix = build_review_suffix(hints)
     attempts = 0
     usage_total: dict = {}
-    last_error: SchemaError | None = None
     while attempts < _MAX_SCHEMA_ATTEMPTS:
         attempts += 1
         request = VisionRequest(
@@ -179,13 +178,14 @@ def _review_one(
             parsed = validate_review(response.content)
             reviews = _convert(parsed, task)
         except SchemaError as exc:
-            last_error = exc
-            suffix = build_review_suffix(hints) + \
-                " The previous reply failed validation: " + str(exc)[:MAX_REPAIR_CHARS]
+            suffix = (
+                build_review_suffix(hints)
+                + " The previous reply failed validation: "
+                + str(exc)[:MAX_REPAIR_CHARS]
+            )
             continue
         return RhythmReviewResult(callId=task.callId, reviews=reviews,
                                   usage=usage_total, errorCode=None, attempts=attempts)
-    del last_error  # 具体原因已随修复重问发回模型；这里只报统一错误码
     return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
                               errorCode=ErrorCode.E_VLM_SCHEMA, attempts=attempts)
 

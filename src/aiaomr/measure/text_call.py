@@ -25,6 +25,24 @@ T = TypeVar("T")
 MakeError = Callable[[ErrorCode, str, int, tuple[dict, ...]], Exception]
 
 
+class TextCallError(RuntimeError):
+    """文本调用失败的结构化错误：带内核错误码、尝试次数与已发生的 usage（计费口径）。"""
+
+    def __init__(
+        self,
+        code: ErrorCode,
+        message: str,
+        *,
+        attempts: int = 1,
+        usage: tuple[dict, ...] = (),
+    ) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.attempts = attempts
+        self.usage = usage
+
+
 @dataclass(frozen=True)
 class TextCallOutcome(Generic[T]):
     """一次文本调用的结果：已校验的值、尝试次数、每次 usage。"""

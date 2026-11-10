@@ -87,7 +87,7 @@ def _all_runs(region: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     padded = np.zeros((region.shape[0], region.shape[1] + 2), dtype=bool)
     padded[:, 1:-1] = region
     start_rows, starts = np.nonzero(padded[:, 1:] & ~padded[:, :-1])
-    end_rows, ends = np.nonzero(~padded[:, 1:] & padded[:, :-1])
+    _end_rows, ends = np.nonzero(~padded[:, 1:] & padded[:, :-1])
     return start_rows, starts, ends
 
 

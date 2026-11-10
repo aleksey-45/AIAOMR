@@ -76,7 +76,7 @@ def _glyph_blocks(
     min_area = _HEADER_MIN_AREA_DEG2 * deg * deg
     blocks: list[tuple[float, float]] = []
     for index in range(1, count):
-        ys, xs = np.nonzero(labels == index)
+        _ys, xs = np.nonzero(labels == index)
         if len(xs) < min_area:
             continue
         blocks.append((float(xs.min()) + x0, float(xs.max()) + x0))

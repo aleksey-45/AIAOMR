@@ -206,7 +206,7 @@ def collinear(
         if overlap < BEAM_MERGE_OVERLAP * min(first.width, second.width):
             return False
         first_y, second_y = overlap_reference(first, second)
-        if len(first_y) == 0:
+        if first_y.size == 0:
             return False
         return float(np.median(np.abs(first_y - second_y))) <= expected_thickness
     left, right = (first, second) if first.x0 <= second.x0 else (second, first)

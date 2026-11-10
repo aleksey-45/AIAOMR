@@ -291,7 +291,7 @@ def vertical_strokes(
     返回 (竖笔列表, 字形高, 字形宽)；竖笔每项是 {"x", "width", "top", "bottom"}（相对锚点）。
     """
     ink = (patch > INK_LEVEL) & (weights > 0)
-    rows, cols = ink.shape
+    _rows, cols = ink.shape
     if not ink.any():
         return [], 0.0, 0.0
     column_counts = ink.sum(axis=0)

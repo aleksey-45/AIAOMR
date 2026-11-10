@@ -35,7 +35,7 @@ from pydantic import (
 from ..kernel.errors import ErrorCode
 from ..providers.base import VisionProvider
 from . import prompt_registry
-from .text_call import cache_path, call_with_retry, read_cache, write_cache
+from .text_call import TextCallError, cache_path, call_with_retry, read_cache, write_cache
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "route.md"
 #: 路由回答很短（每页一组 opId），输出上限固定（固定常量，规格 §5.2 待登记）。
@@ -87,22 +87,8 @@ class RouteSchemaError(ValueError):
     """模型回答不符合路由 schema（严格 `json.loads` + 形状校验）。"""
 
 
-class RouteError(RuntimeError):
+class RouteError(TextCallError):
     """路由调用失败的结构化错误：带内核错误码、尝试次数与已发生的 usage（计费口径）。"""
-
-    def __init__(
-        self,
-        code: ErrorCode,
-        message: str,
-        *,
-        attempts: int = 1,
-        usage: tuple[dict, ...] = (),
-    ) -> None:
-        super().__init__(message)
-        self.code = code
-        self.message = message
-        self.attempts = attempts
-        self.usage = usage
 
 
 @dataclass(frozen=True)

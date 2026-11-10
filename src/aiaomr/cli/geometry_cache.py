@@ -50,7 +50,7 @@ def _read_json(path: Path) -> dict | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+    except (OSError, json.JSONDecodeError):
         return None
     return raw if isinstance(raw, dict) else None
 

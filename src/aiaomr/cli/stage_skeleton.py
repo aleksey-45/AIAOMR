@@ -27,6 +27,7 @@ from .context import RunContext
 from .control import Blocked, make_provider
 from .crops import header_crop
 from .geometry_cache import SKELETON, load_skeleton, preprocess_cache_key, save_skeleton
+from .stage_input import CLASS5
 
 
 def _located(pageset) -> dict[int, tuple[int, int]]:
@@ -135,7 +136,7 @@ def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
     readable = printed_coverage_ok(ctx.pageset, facts.printed)
     # class-5 的 CV 印刷号在视频尺度上必错（字号带不同），覆盖不足时保留模型/计数字形
     # 路径刚写入的段；class-3 照旧用 CV 事实覆盖（四曲 sha 口径）。
-    if _input_class(ctx) != 5 or readable:
+    if _input_class(ctx) != CLASS5 or readable:
         skeleton.multiRest = _multi_rest(ctx.pageset, facts.multiRest)
     sources["multiRest"] = "cv" if readable else "pending"
     sources["printedMeasureNumbers"] = "cv" if facts.printed else "unread"
@@ -214,7 +215,7 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
     provider = make_provider(ctx.args, ctx.out_dir)
     header = header_crop(ctx.images[0], ctx.pageset, ctx.out_dir)
     facts = read_skeleton_cv(ctx.pageset, ctx.images)
-    class5 = _input_class(ctx) == 5
+    class5 = _input_class(ctx) == CLASS5
     trusted = _trusted_printed(getattr(ctx, "printed_chain", None))
     if class5:
         # 视频尺度 CV 印刷号不可信：号链覆盖足够时走确定性计数字形路径，省一次结构调用，
@@ -261,10 +262,12 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
         # 覆盖不足时保留模型/计数字形路径结果；来源如实写实际提供者（不写不存在的值）。
         if not readable:
             counted = _apply_count_multirest(ctx, skeleton, facts)
-            sources["multiRest"] = (
-                "count_glyph" if counted and skeleton.multiRest
-                else "model" if skeleton.multiRest else "pending"
-            )
+            if counted and skeleton.multiRest:
+                sources["multiRest"] = "count_glyph"
+            elif skeleton.multiRest:
+                sources["multiRest"] = "model"
+            else:
+                sources["multiRest"] = "pending"
     elif structure_crops:
         sources["multiRest"] = "model"
     ctx.reporter.emit(

@@ -11,7 +11,6 @@ G3 pydantic 结构校验；第四道 G4 业务不变量在验算层。
 
 from __future__ import annotations
 
-import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -135,7 +134,6 @@ def _read_one(
     suffix = build_suffix(task, cfg)
     attempts = 0
     usage_total: dict[str, int] = {}
-    last_error: SchemaError | None = None
     while attempts < _MAX_SCHEMA_ATTEMPTS:
         attempts += 1
         request = VisionRequest(
@@ -162,7 +160,6 @@ def _read_one(
             parsed = validate(response.content)
             reads = convert_measures(parsed, task, task.hints or {}, multirest=multirest)
         except SchemaError as exc:
-            last_error = exc
             suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:MAX_REPAIR_CHARS]
             continue
         return MeasureResult(

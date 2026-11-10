@@ -107,8 +107,7 @@ def find_ties(
     dy_limit = _TIE_DY_DEG * deg
     min_gap = _TIE_MIN_GAP_DEG * deg
     max_gap = _TIE_MAX_GAP_DEG * deg
-    for pos in range(len(ordered)):
-        x1, y1, index1 = ordered[pos]
+    for pos, (x1, y1, index1) in enumerate(ordered):
         if index1 in tied:
             continue
         for later in range(pos + 1, len(ordered)):

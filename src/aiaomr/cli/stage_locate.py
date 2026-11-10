@@ -30,6 +30,7 @@ from .geometry_cache import (
     save_printed_chain,
 )
 from .helpers import collect_pages, file_sha256, write_json
+from .stage_input import CLASS5
 
 #: 印刷号链报告（M2；不参与严格 sha 的 4 个产物，只供审计/GUI；`--resume` 命中即读回）。
 PRINTED_CHAIN = "printed-chain.json"
@@ -148,7 +149,7 @@ def _chain_facts(ctx: RunContext, pageset) -> dict[int, tuple] | None:
 
 def _printed_chain(ctx: RunContext, cached=None) -> None:
     """locate 后算印刷号链（M2）：命中缓存就不重算，只挂 ctx + 写报告。"""
-    video_scale = _input_class(ctx) == 5
+    video_scale = _input_class(ctx) == CLASS5
     out_dir = getattr(ctx, "out_dir", None)
     if cached is not None:
         chain, grid = cached
@@ -250,7 +251,7 @@ def stage_locate(ctx: RunContext) -> None:
     pageset_path = ctx.out_dir / PAGESET
     sha = getattr(ctx, "sha", "")
     force_locate = "locate" in (getattr(ctx.args, "force", None) or ())
-    video_scale = _input_class(ctx) == 5
+    video_scale = _input_class(ctx) == CLASS5
     preprocess_key = preprocess_cache_key(ctx.out_dir)
     pageset = None if force_locate else load_pageset(pageset_path, sha, preprocess_key)
     if pageset is not None:
@@ -262,7 +263,7 @@ def stage_locate(ctx: RunContext) -> None:
     else:
         preloaded = getattr(ctx, "preloaded_images", None) or None
         pageset, images = locate_pages(ctx.pages, ctx.args.input_class, images=preloaded,
-                                       class5_closures=_input_class(ctx) == 5)
+                                       class5_closures=_input_class(ctx) == CLASS5)
         save_pageset(pageset_path, sha, preprocess_key, pageset)
         profile_cache = None if force_locate else load_page_profile(
             ctx.out_dir / PAGE_PROFILE, sha, pageset)
@@ -282,7 +283,7 @@ def stage_locate(ctx: RunContext) -> None:
     for page in pageset.pages:
         clear_page_facts(page)
     _printed_chain(ctx, cached=chain_cache)
-    if _input_class(ctx) == 5:
+    if _input_class(ctx) == CLASS5:
         _class5_evidence(ctx)
     ctx.reporter.emit("locate", "locate.done", systems=systems, measures=measures,
                       deg=pageset.degGlobal)

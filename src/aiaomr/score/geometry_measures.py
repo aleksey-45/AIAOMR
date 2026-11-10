@@ -97,7 +97,7 @@ def slides_of_measure(
     """裁片图 → `{小节: [(弦号, 页面 x, side, direction)]}`（R-11 斜线检测，纯几何）。"""
     if not getattr(system, "tabLines", None):
         return {}
-    height, width = image.shape
+    _height, width = image.shape
     layout = crop_layout(
         system, task.crop.box, image_width=width,
         has_strip=bool(task.hints.get("hasStrip")),
@@ -240,7 +240,6 @@ def build_reads(
             labels = labels_by_measure.get(index, [])
             onsets = onsets_of_blocks({index: blocks}, float(task.crop.deg)) if blocks else []
             strings = _labels_by_string(blocks, labels)
-            onset_count = len(onsets)
             sounding = [beat for beat in beats if not beat.rest]
             evidence = evidence_of[index]
             if any(beat.duration is None for beat in beats):
