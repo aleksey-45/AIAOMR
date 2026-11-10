@@ -52,7 +52,6 @@ def _find_tab(runs: list[LineRun], note: StaffGroup) -> TabGroup | None:
 
 def pair_systems(
     runs: list[LineRun],
-    page_width: int,
     min_w: int,
     extents: list[int] | None = None,
 ) -> list[tuple[int, int, int, int, int]]:
@@ -112,7 +111,7 @@ def find_systems(
 
     systems: list[System] = []
     for system_id, (note_top, note_bottom, tab_top, tab_bottom, tab_count) in enumerate(
-        pair_systems(runs, page_width, min_w, extents=extents), start=1
+        pair_systems(runs, min_w, extents=extents), start=1
     ):
         # 五条谱线与 TAB 各弦的 y 坐标，顺序自上而下：五线谱的线位置是"按线定音高"的
         # 唯一依据，TAB 线（对应 stringCount..1）是提示词与数字扫描用的。

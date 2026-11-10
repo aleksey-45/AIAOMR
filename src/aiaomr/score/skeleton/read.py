@@ -47,7 +47,7 @@ def default_skeleton(
     )
 
 
-def _fill_initial(skel: Skeleton, facts: HeaderFacts, cfg: Config) -> Skeleton:
+def _fill_initial(skel: Skeleton, facts: HeaderFacts) -> Skeleton:
     """把首页读到的东西填进骨架；缺项按 §2.2.1 兜底。"""
     tuning = facts.tuning
     if tuning and 4 <= len(tuning) <= 6 and all(
@@ -217,7 +217,7 @@ def read_skeleton(
             emit("skeleton", "skeleton.failed", error=(error or "")[:300])
         return skeleton
 
-    skeleton = _fill_initial(skeleton, facts, cfg)
+    skeleton = _fill_initial(skeleton, facts)
     if emit is not None:
         emit("skeleton", "skeleton.done", title=skeleton.title)
     return skeleton

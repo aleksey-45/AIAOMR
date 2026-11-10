@@ -250,7 +250,6 @@ def _candidates(
 
 def drop_slide_marks(
     candidates: list[tuple[int, int, int, int, int, int]],
-    spacing: float,
 ) -> list[tuple[int, int, int, int, int, int]]:
     """剔除滑弦斜线候选：同弦中位高明显偏低且宽不小于高 → 是 `/`/`\\`，不是品数。
 

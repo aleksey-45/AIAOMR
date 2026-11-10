@@ -198,8 +198,7 @@ def _rhythm_suspicion_reasons(rhythm: MeasureRhythm | None) -> list[str]:
 
 
 def _suspicion_reasons(
-    rhythm: MeasureRhythm | None, blocks: list[dict], labels: list[BlockValue | None],
-    unmatched: int,
+    rhythm: MeasureRhythm | None, labels: list[BlockValue | None], unmatched: int,
 ) -> list[str]:
     reasons = _rhythm_suspicion_reasons(rhythm)
     if any(label is None for label in labels):
@@ -274,7 +273,7 @@ def build_reads(
                 built.append(Beat(duration=beat.duration, dots=beat.dots, rest=False,
                                   notes=note_list, prov="derived", evidence=evidence))
 
-            reasons = _suspicion_reasons(rhythm, blocks, labels, paired["unmatched"])
+            reasons = _suspicion_reasons(rhythm, labels, paired["unmatched"])
             if reasons:
                 result.suspicious[index] = reasons
             result.reads.append(MeasureRead(index=index, beats=built))

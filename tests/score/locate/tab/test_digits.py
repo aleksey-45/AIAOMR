@@ -131,22 +131,20 @@ def _paren_page(digit_left: int, line_index: int, digits: int = 1) -> np.ndarray
 
 def test_slide_mark_is_dropped_before_block_grouping() -> None:
     """滑弦斜线更矮、更宽；不剔除会与 `11` 连成 >2 字形组，整组被丢（m19）。"""
-    spacing = 25.0
     candidates = [
         (1278, 1296, 230, 248, 1, 19),  # `/` 滑弦：高 18、宽 19
         (1302, 1311, 227, 250, 1, 10),  # 1
         (1318, 1326, 227, 250, 1, 9),   # 1
         (1360, 1375, 227, 250, 1, 16),  # 9
     ]
-    kept = drop_slide_marks(candidates, spacing)
+    kept = drop_slide_marks(candidates)
     assert [item[0] for item in kept] == [1302, 1318, 1360]
 
 
 def test_narrow_digit_is_not_mistaken_for_slide_mark() -> None:
     """`1` 很窄但高度与同弦数字一致，不能被当斜线剔除。"""
-    spacing = 25.0
     candidates = [(100, 110, 227, 250, 1, 10), (120, 136, 227, 250, 1, 16)]
-    assert len(drop_slide_marks(candidates, spacing)) == 2
+    assert len(drop_slide_marks(candidates)) == 2
 
 
 def test_parenthesized_digit_is_tied_and_counts_one_glyph() -> None:
