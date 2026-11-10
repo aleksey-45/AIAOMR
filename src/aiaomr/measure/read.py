@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..kernel.config import Config
-from ..kernel.contracts import MeasureRead, MeasureResult, MeasureTask
+from ..kernel.contracts import MeasureResult, MeasureTask
 from ..kernel.errors import ErrorCode
 from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
@@ -112,6 +112,14 @@ def build_suffix(task: MeasureTask, cfg: Config) -> str:
 
 
 
+def concurrency_limit(cfg: Config, provider: VisionProvider) -> int:
+    """并发上限 = min(配置值, 厂商 caps)：不许硬编码或绕过厂商限制（V-07、V-12）。"""
+    caps = getattr(provider, "caps", None)
+    caps_value = getattr(caps, "max_concurrency", None)
+    limit = int(caps_value) if caps_value else int(cfg.provider.max_concurrency)
+    return max(1, min(int(cfg.provider.max_concurrency), limit))
+
+
 def _read_one(
     task: MeasureTask,
     provider: VisionProvider,
@@ -127,6 +135,7 @@ def _read_one(
 
     suffix = build_suffix(task, cfg)
     attempts = 0
+    usage_total: dict[str, int] = {}
     last_error: SchemaError | None = None
     while attempts < _MAX_SCHEMA_ATTEMPTS:
         attempts += 1
@@ -144,8 +153,12 @@ def _read_one(
             response = provider.read(request)
         except ProviderError as exc:
             return MeasureResult(
-                callId=task.callId, reads=[], usage=None, errorCode=exc.code
+                callId=task.callId, reads=[], usage=usage_total or None, errorCode=exc.code
             )
+        # 已付费的调用都要进账本：失败重试同样累加 usage（口径同 rhythm_review）。
+        for key, value in (response.usage or {}).items():
+            if isinstance(value, int):
+                usage_total[key] = usage_total.get(key, 0) + value
         try:
             parsed = validate(response.content)
             reads = convert_measures(parsed, task, task.hints or {}, multirest=multirest)
@@ -156,10 +169,13 @@ def _read_one(
         return MeasureResult(
             callId=task.callId,
             reads=reads,
-            usage=response.usage,
+            usage=usage_total or None,
             errorCode=None,
         )
-    return MeasureResult(callId=task.callId, reads=[], usage=None, errorCode=ErrorCode.E_VLM_SCHEMA)
+    return MeasureResult(
+        callId=task.callId, reads=[], usage=usage_total or None,
+        errorCode=ErrorCode.E_VLM_SCHEMA,
+    )
 
 
 def read_systems(
@@ -176,7 +192,7 @@ def read_systems(
     """
     if not tasks:
         return []
-    workers = max(1, min(cfg.provider.max_concurrency, len(tasks)))
+    workers = max(1, min(concurrency_limit(cfg, provider), len(tasks)))
 
     def run(task: MeasureTask) -> MeasureResult:
         if emit is not None:

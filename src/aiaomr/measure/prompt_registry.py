@@ -6,10 +6,10 @@ PROMPT_VERSIONS: dict[str, str] = {
     "system": "p1",  # p1 = SP-03 音高口径修正
     "skeleton": "p0",
     "keysig": "p0",
-    "structure": "p0",
+    "structure": "p1",  # p1 = 计数上限对齐 StructureBar.count（1–64）
     "rhythm_review": "rhythm-review-1",
     "route": "route-2",  # route-2 = opId 闭集改由权威 OperationRegistry 从后缀传入
-    "correction": "correction-2",  # correction-2 = mute 受限字段（I2）
+    "correction": "correction-3",  # correction-3 = 输出形状/字段数文案修正（mute 自 correction-2 起）
 }
 
 

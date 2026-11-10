@@ -98,10 +98,31 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert finished[0]["data"]["cny"] == "0.0000"  # stub 无 cost_cny：零计费
     assert finished[0]["data"]["cnyActual"] == "0.0000"
     assert finished[0]["data"]["cnyPer8"] == "0.0000"
+    # 规范 §10.4：成功路径必须带 gp5 / seconds / artifacts（human 渲染靠 gp5）。
+    assert finished[0]["data"]["gp5"] == str(out_dir / "测试曲.gp5")
+    assert finished[0]["data"]["seconds"] >= 0.0
+    artifacts = finished[0]["data"]["artifacts"]
+    assert str(out_dir / "测试曲.gp5") in artifacts
+    assert str(out_dir / "ir.json") in artifacts
     assert (out_dir / "测试曲.gp5").exists()
     assert (out_dir / "ir.json").exists()
     payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
     assert payload["score"]["measureCount"] == 2
+
+
+def test_human_format_prints_final_artifact_line(tmp_path: Path, capsys) -> None:
+    """规范 §10.4/§10.6：human 模式成功时必须打印 `✓ <gp5>`（生产端要带 gp5 字段）。"""
+    page = make_page(tmp_path)
+    out_dir = tmp_path / "out"
+    write_fixtures(out_dir)
+
+    code = main(["run", "--input", str(page), "--provider", "stub", "--out", str(out_dir),
+                 "--format", "human", "--song", "测试曲"])
+
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "✓" in output
+    assert "测试曲.gp5" in output
 
 
 def test_resume_does_not_repeat_paid_calls(tmp_path: Path) -> None:
@@ -132,6 +153,12 @@ def test_write_validation_failure_blocks_with_exit_2(tmp_path: Path) -> None:
     assert block["data"]["code"] == "E_BUILD_VALIDATE"
     finished = [event for event in events if event["event"] == "run.finished"][-1]
     assert finished["data"]["status"] == "failed" and finished["data"]["exitCode"] == 2
+    # 规范 §10.4 / §7.1.1：失败路径的 run.finished 必须带 block{stage,error,reason,...}。
+    assert finished["data"]["block"]["stage"] == "write"
+    assert finished["data"]["block"]["error"] == "E_BUILD_VALIDATE"
+    assert finished["data"]["block"]["reason"]
+    assert finished["data"]["gp5"] is None
+    assert str(out_dir / "events.ndjson") in finished["data"]["artifacts"]
     assert not (out_dir / "测试曲.gp5").exists()
     # 之前的中间产物必须保留
     assert (out_dir / "pageset.json").exists()
@@ -149,7 +176,8 @@ def test_interrupt_returns_130(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert code == 130
     events = read_events(out_dir)
     finished = [event for event in events if event["event"] == "run.finished"][-1]
-    assert finished["data"]["status"] == "interrupted"
+    assert finished["data"]["status"] == "aborted"  # 规范 §10.4：中断记 aborted
+    assert finished["data"]["gp5"] is None
     assert finished["data"]["delivery"]["delivered"] is False
     assert finished["data"]["cny"] == "0.0000"
     assert finished["data"]["cnyActual"] == "0.0000"

@@ -126,6 +126,10 @@ def test_measure_index_mismatch_is_schema_error(tmp_path: Path) -> None:
 
     assert results[0].errorCode is ErrorCode.E_VLM_SCHEMA
     assert any("小节号不匹配" in (call.prompt_suffix or "") for call in provider.calls[1:])
+    # 两次 schema 失败都是已付费调用：usage 必须累加进结果，供账本计费（R-06 顺带项）。
+    assert results[0].usage == {
+        "prompt_tokens": 200, "completion_tokens": 20, "prompt_cache_miss_tokens": 200,
+    }
 
 
 def test_crop_without_clef_is_refused_before_calling_model(tmp_path: Path) -> None:
@@ -155,6 +159,20 @@ def test_two_character_digit_is_one_digit_with_two_glyphs(tmp_path: Path) -> Non
 def test_max_tokens_follows_rule() -> None:
     assert max_tokens_for("400*measures+800", 8) == 4000
     assert max_tokens_for("400*measures+800", 0) == 1200
+
+
+def test_concurrency_limit_takes_min_of_config_and_caps() -> None:
+    """并发上限必须是 min(配置值, caps)：不许绕过厂商限制（AGENTS 红线、V-07/V-12）。"""
+    from types import SimpleNamespace
+
+    from aiaomr.measure.read import concurrency_limit
+
+    cfg = SimpleNamespace(provider=SimpleNamespace(max_concurrency=16))
+    low_caps = SimpleNamespace(caps=SimpleNamespace(max_concurrency=3))
+    high_caps = SimpleNamespace(caps=SimpleNamespace(max_concurrency=2500))
+
+    assert concurrency_limit(cfg, low_caps) == 3
+    assert concurrency_limit(cfg, high_caps) == 16
 
 
 def test_geometry_strings_override_model_string(tmp_path: Path) -> None:

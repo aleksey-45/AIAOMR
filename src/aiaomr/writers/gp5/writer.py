@@ -39,11 +39,6 @@ _TECHNIQUE_SLIDES = {
 }
 
 
-def _ticks(duration: str, dots: int) -> int:
-    base = int(gp.Duration.quarterTime * 4 // _DURATIONS[duration])
-    return int(round(base * (1.5 if dots == 1 else 1.75 if dots == 2 else 1.0)))
-
-
 def _bar_ticks(signature: TimeSignature) -> int:
     return int(round(signature.beats * (4 * gp.Duration.quarterTime) / signature.beatType))
 

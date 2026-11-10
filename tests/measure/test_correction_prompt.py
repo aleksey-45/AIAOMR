@@ -81,7 +81,7 @@ def _call(provider, tmp_path: Path, *, sha: str = "a", force: bool = False):
 
 def test_correction_prompt_file_is_registered() -> None:
     assert (PROMPT_DIR / "correction.md").is_file()
-    assert prompt_registry.version_for("correction") == "correction-2"
+    assert prompt_registry.version_for("correction") == "correction-3"
 
 
 def test_correction_prompt_prefix_is_byte_stable_and_versioned() -> None:
@@ -193,17 +193,17 @@ def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
     assert outcome.cached is False
     assert outcome.attempts == 1
     assert len(outcome.corrections) == 1
-    cache = _out(tmp_path) / "correction" / _sha() / "correction-2.json"
+    cache = _out(tmp_path) / "correction" / _sha() / "correction-3.json"
     assert cache.is_file()
     saved = json.loads(cache.read_text(encoding="utf-8"))
     assert saved["inputSha256"] == _sha()
-    assert saved["correctionVersion"] == "correction-2"
+    assert saved["correctionVersion"] == "correction-3"
     assert saved["corrections"][0]["field"] == "duration"
     request = provider.requests[0]
     assert request.call_id == "correction"
     assert request.images == ()  # 文本整合请求：不送任何图片、不重读整段
     assert request.prompt_prefix == load_prompt()
-    assert request.prompt_version == "correction-2"
+    assert request.prompt_version == "correction-3"
     assert "expectedTicks" in request.prompt_suffix
 
 
@@ -251,7 +251,7 @@ def test_request_corrections_raises_structured_error_after_retry(tmp_path: Path)
     assert excinfo.value.code is ErrorCode.E_VLM_SCHEMA
     assert excinfo.value.attempts == 2
     assert len(excinfo.value.usage) == 2
-    assert not (_out(tmp_path) / "correction" / _sha() / "correction-2.json").exists()
+    assert not (_out(tmp_path) / "correction" / _sha() / "correction-3.json").exists()
 
 
 def test_request_corrections_maps_empty_to_vlm_empty(tmp_path: Path) -> None:
@@ -271,7 +271,7 @@ def test_request_corrections_propagates_provider_error(tmp_path: Path) -> None:
     assert provider.calls == 1
 
 
-# --- correction-2：mute 字段与版本升级 ---------------------------------------
+# --- correction-2 的 mute 字段与版本演进（当前 correction-3） -----------------
 
 def test_parse_corrections_accepts_mute_field() -> None:
     payload = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
@@ -292,7 +292,7 @@ def test_parse_corrections_rejects_non_bool_mute(value) -> None:
 
 
 def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> None:
-    """correction-1 的旧缓存文件名/版本不兼容：必须重新调用并写 correction-2 缓存。"""
+    """旧版本（correction-1）的缓存文件名/版本不兼容：必须重新调用并写 correction-3 缓存。"""
     sha = _sha()
     legacy = _out(tmp_path) / "correction" / sha / "correction-1.json"
     legacy.parent.mkdir(parents=True)
@@ -306,4 +306,4 @@ def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> N
 
     assert outcome.cached is False
     assert provider.calls == 1
-    assert (_out(tmp_path) / "correction" / sha / "correction-2.json").is_file()
+    assert (_out(tmp_path) / "correction" / sha / "correction-3.json").is_file()

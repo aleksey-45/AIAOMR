@@ -32,6 +32,8 @@ pytestmark = pytest.mark.slow
 
 def _pageset(name: str) -> PageSet:
     path = BENCH / name / "pageset.json"
+    if not path.exists():
+        pytest.skip(f"缺少 {path}（bench 真图产物，不入库）")
     return PageSet.model_validate_json(path.read_text(encoding="utf-8"))
 
 
@@ -87,7 +89,10 @@ def test_song_skeleton_cv_matches_baseline(song: str) -> None:
     signature, key = SONGS[song]
     assert facts.timeSignature == signature
     assert facts.keySignature[0] == key
-    baseline = json.loads((BENCH / song / "skeleton.json").read_text(encoding="utf-8"))
+    baseline_path = BENCH / song / "skeleton.json"
+    if not baseline_path.exists():
+        pytest.skip(f"缺少 {baseline_path}（bench 基线，不入库）")
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     if baseline["multiRest"]:
         assert facts.multiRest == [(section["measure"], section["count"])
                                    for section in baseline["multiRest"]]

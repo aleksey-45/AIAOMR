@@ -24,7 +24,7 @@ from ..kernel.errors import ErrorCode
 from ..kernel.ir import Duration, SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
-from .read import max_tokens_for
+from .read import concurrency_limit, max_tokens_for
 from .schema import SchemaError
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "rhythm_review.md"
@@ -199,7 +199,7 @@ def review_systems(
     """按裁片复审节奏；每个任务一次调用（裁片已经保证 ≤8 小节、≤1.6 MP）。"""
     if not tasks:
         return []
-    workers = max(1, min(cfg.provider.max_concurrency, len(tasks)))
+    workers = max(1, min(concurrency_limit(cfg, provider), len(tasks)))
 
     def run(task: MeasureTask) -> RhythmReviewResult:
         if emit is not None:

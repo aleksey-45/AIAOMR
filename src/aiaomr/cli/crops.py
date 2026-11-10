@@ -38,28 +38,3 @@ def header_crop(page_image: Image.Image, pageset: PageSet, out_dir: Path) -> Cro
         deg=float(page.deg),
         has_clef=True,
     )
-
-
-def keysig_crop(page_image: Image.Image, pageset: PageSet, out_dir: Path) -> Crop:
-    """第一个系统开头那一小块：谱号、调号、拍号。调号的窄问题只喂这张图。"""
-    page = pageset.pages[0]
-    system = page.systems[0]
-    deg = max(1.0, (system.y1 - system.y0) / 4.0)
-    left = int(round(system.measures[0].x0)) if system.measures else 0
-    width = int(round(max(150.0, 14.0 * deg)))
-    right = min(page_image.size[0], left + width)
-    top = max(0, int(round(system.y0 - 1.5 * deg)))
-    bottom = min(page_image.size[1], int(round(system.y1 + 1.5 * deg)))
-    box = (left, top, right, bottom)
-    crop_dir = out_dir / "crops"
-    crop_dir.mkdir(parents=True, exist_ok=True)
-    path = crop_dir / "keysig.png"
-    page_image.crop(box).save(path)
-    return Crop(
-        path=str(path),
-        box=[float(value) for value in box],
-        kind="sheet",
-        px=(box[2] - box[0]) * (box[3] - box[1]),
-        deg=float(deg),
-        has_clef=True,
-    )

@@ -545,7 +545,7 @@ P1 的音高仍由 TAB（调弦 + 品数）算（F-01）。几何音高已接为
 | ID | 规则 |
 |---|---|
 | AI-01 | AI 调用只允许两类输出：`route`（闭集操作 ID + 参数 + 置信度 + 理由，schema 见 `measure/route.py`）与 `correction`（`{measure, beat, field, value, reason}`，`field ∈ {duration, dots, rest, string, fret, tieFromPrevious, mute}`，schema 见 `measure/correction.py`）。**禁止**输出音符表、拍序列、坐标、整段读数 |
-| AI-02 | 两类 prompt 与"读谱"prompt（`system.md` 等）**物理隔离**、版本独立（`route-2`、`correction-2`），登记在 `measure/prompt_registry.py`；`route.md`/`correction.md` 里不得混入读谱任务 |
+| AI-02 | 两类 prompt 与"读谱"prompt（`system.md` 等）**物理隔离**、版本独立（`route-2`、`correction-3`），登记在 `measure/prompt_registry.py`；`route.md`/`correction.md` 里不得混入读谱任务 |
 | AI-03 | 路由输入只给**零成本页面画像特征**（`PageProfile`：分辨率/倾斜/彩色比例/噪点/模糊/线组置信度）与全局约束；干净页（阈值见 `docs/detectors.md`「路由与 AI 决策层判据」）**短路 0 调用**。**不把整页图发给模型；缩略图例外未批准** |
 | AI-04 | 纠错输入只给机器事实（逐拍几何节奏、TAB 块候选/分数/abstain、tie、A1/A4b claim/expected、全局约束），**禁止**携带第一次读数（盲读独立性）；`images=()`，不读图 |
 | AI-05 | **失败即默认**：无 key、超时、schema 非法、低置信 → 回落保守默认管线并记 warning，不阻断（预算超限除外）。结果是"更笨但可复现的机械管线"，不是"没有结果" |
@@ -777,8 +777,8 @@ GP5 的"技巧"分四类能力，**不是一堆平级标签**：音符效果（n
 | 调号窄问题 | L2 | `measure/prompts/keysig.md`（CV abstain 时的兜底） |
 | 节奏复审（实验） | L2 | `measure/prompts/rhythm_review.md` |
 | 路由（AI 决策层） | L2 | `measure/prompts/route.md`（route-2：特征版输入、闭集 opId、置信度/理由；与读谱 prompt 物理隔离，§2.12） |
-| 整合/纠错（AI 决策层） | L2 | `measure/prompts/correction.md`（correction-2：只给机器事实、受限 `corrections[]`（含 `mute`）、不送图，§2.12） |
-| 复读（旧逐小节读图，已停用） | L3 | `score/prompts/reread.md`（P2 预留；`cli/reread.py` 旧盲读函数保留未接线，复读职责由整合/纠错替代） |
+| 整合/纠错（AI 决策层） | L2 | `measure/prompts/correction.md`（correction-3：只给机器事实、受限 `corrections[]`（含 `mute`）、不送图，§2.12；correction-3 修正输出形状与字段数文案） |
+| 复读（旧逐小节读图，已停用） | L3 | `score/prompts/reread.md`（P2 预留；`cli/reread.py` 的旧盲读链路已于 2026-11-10 删除，复读职责由整合/纠错替代） |
 | 终裁 | L3 | `score/prompts/adjudicate.md`（P2 预留，未实现） |
 | 厂商差异 | L1 | `providers/<name>/prompts/*.md`（**只写差异**，按同名文件覆盖对应段落） |
 

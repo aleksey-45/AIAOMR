@@ -14,6 +14,7 @@ from typing import Any
 
 from ..kernel.contracts import KeySignature, MultiRestSection, Skeleton
 from ..kernel.ir import TimeSignature
+from ..measure.read import concurrency_limit
 from ..measure.structure import build_page_crops, read_structure
 from ..score.locate.skeleton import page_region, read_count_glyph
 from ..score.locate.staff.numbers import merge_multirest, multirest_from_chain
@@ -236,7 +237,7 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
         "callId": "skeleton",
         "title": ctx.song,
     }
-    cap = max(1, int(ctx.cfg.provider.max_concurrency))
+    cap = concurrency_limit(ctx.cfg, provider)
     structure_workers = max(1, min(len(structure_crops), cap - 2)) if structure_crops else 1
     if structure_crops:
         ctx.reporter.emit("skeleton", "skeleton.structure.started", pages=len(structure_crops))

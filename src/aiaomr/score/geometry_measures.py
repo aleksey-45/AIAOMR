@@ -35,8 +35,6 @@ from .verify.onset_anchor import onsets_of_blocks
 
 #: TAB onset 中心与五线谱音符拍中心的配对容差（格）。R-20 的命中半径同量级。
 BLOCK_BEAT_DX_DEG = 0.9
-#: 同 onset 的 TAB 块 x 聚类间距（格）。与 R-20 `_ONSET_CLUSTER_DX_DEG` 同口径。
-ONSET_CLUSTER_DX_DEG = 0.35
 #: 滑弦斜线挂到哪个 onset 的 x 容差（格）：斜线就在数字旁，块中心离 onset 中心很近。
 SLIDE_ATTACH_DX_DEG = 0.60
 

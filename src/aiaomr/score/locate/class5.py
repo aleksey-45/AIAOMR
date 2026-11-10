@@ -18,8 +18,7 @@ from .preprocess import adaptive_cut
 #: UI 彩色覆盖（黄高亮等）：通道极差与亮度下限；低于此的是谱面灰阶。
 _UI_COLOR_SPREAD_MIN = 28
 _UI_COLOR_VALUE_MIN = 110
-#: 播放器标题条/状态条的连续深色行：整行深色占比与灰度上限。
-_UI_DARK_ROW_RATIO = 0.85
+#: 播放器标题条/状态条的深色行：整行灰度均值上限（深色行 = 均值 < 阈值）。
 _UI_DARK_ROW_MAX = 70
 #: 播放头：整列近白占比 ≥0.45、列宽 ≤6 px（竖线；宽块不算）。
 _UI_PLAYHEAD_MIN_COVER = 0.45
@@ -121,7 +120,7 @@ def ui_profile(image) -> UiProfile:
     mask = colored | dark_row_mask | playhead_mask
     overlays: list[dict[str, Any]] = []
     overlays.extend(_boxes(colored, "colored_overlay", "通道极差≥阈值的彩色高亮/水印"))
-    overlays.extend(_boxes(dark_row_mask, "dark_bar", "整行深色占比≥阈值的标题/状态条"))
+    overlays.extend(_boxes(dark_row_mask, "dark_bar", "整行灰度均值<阈值的标题/状态条"))
     overlays.extend(_boxes(playhead_mask, "playhead", "整列近白竖线"))
     return UiProfile(
         mask=mask, overlays=tuple(overlays),

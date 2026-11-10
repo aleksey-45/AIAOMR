@@ -124,10 +124,6 @@ def geometry_by_measure(pageset, images, time_signatures, measures) -> dict[int,
     return collect_geometry(submit_geometry(pageset, images, time_signatures, measures))
 
 
-#: 兼容：旧 import 名（测试/外部按 `_GeometryJob` 引用）。
-_GeometryJob = geometry_jobs.GeometryJob
-
-
 def _note_beats(beats: list[Beat]) -> list[Beat]:
     return [beat for beat in beats if beat.notes]
 

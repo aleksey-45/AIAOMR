@@ -11,7 +11,6 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..kernel.contracts import Skeleton
 from ..kernel.ir import IR, TimeSignature
 from ..score.verify.invariants import effective_ts, expected_ticks, ticks_of
 
@@ -34,9 +33,6 @@ class Metric:
     value: float
     matched: int
     total: int
-
-    def as_dict(self) -> dict:
-        return {"value": round(self.value, 4), "matched": self.matched, "total": self.total}
 
 
 def _expected_truth_ticks(signature: TimeSignature) -> int:

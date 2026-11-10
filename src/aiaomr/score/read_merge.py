@@ -23,33 +23,13 @@ def enabled(input_class: int) -> bool:
     return int(input_class) == 5
 
 
-def _note_missing(beat: Beat) -> bool:
-    """该拍是否"应发声但没判出值"：没音符，或所有音符都没 digit（弃权）。
-
-    静默连音后半（`tieFromPrevious`）是几何复制出来的合法占位，不算缺。
-    """
-    if beat.rest:
-        return False
-    if any(note.tieFromPrevious for note in beat.notes):
-        return False
-    if not beat.notes:
-        return True
-    return all(note.digit is None for note in beat.notes)
-
-
 def _needs_value(measure: MeasureRead) -> bool:
     """写前校验口径：只把"完全没音符的非休止拍"视为缺拍；有音符但 digit=None 可保留
     （TAB 值没判出时 fret 占位，不猜，但节拍结构完整；写前校验也允许）。"""
     return any(
-        not beat.rest and not beat.notes and
-        not any(note.tieFromPrevious for note in beat.notes)
+        not beat.rest and not beat.notes
         for beat in measure.beats
     )
-
-
-def _same_rhythm(left: Beat, right: Beat) -> bool:
-    return (left.duration == right.duration and int(left.dots) == int(right.dots)
-            and bool(left.rest) == bool(right.rest))
 
 
 def _apply_values(target: Beat, source: Beat) -> bool:

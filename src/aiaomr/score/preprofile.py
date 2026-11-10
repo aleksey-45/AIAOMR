@@ -267,11 +267,6 @@ def _fragment_skew(gray: np.ndarray) -> tuple[float, int, float]:
     return round(skew, 3), len(angles), mad
 
 
-def _fragment_skew_deg(gray: np.ndarray) -> float:
-    """兼容旧签名：只返回碎片估计的倾斜角。"""
-    return _fragment_skew(gray)[0]
-
-
 def _isolated_ratio(dark: np.ndarray) -> float:
     """噪点：四周都没有墨迹的孤立墨点占全部墨迹比例（与 PageProfile 同口径）。"""
     total = int(dark.sum())
@@ -308,7 +303,7 @@ def measure_preprofile(images: Sequence[Image.Image]) -> PreProfile:
         # 布尔结果与浮点均值都与旧写法逐位相同（T23b，等价门用 ND golden 钉住）。
         chroma_gt = (rgb.max(axis=2) - rgb.min(axis=2)) > 40
         run_skew = _run_skew_deg(gray, cut)
-        skew = run_skew if run_skew is not None else _fragment_skew_deg(gray)
+        skew = run_skew if run_skew is not None else _fragment_skew(gray)[0]
         if DESKEW_TRIGGER_DEG < abs(skew) <= DESKEW_MAX_ANGLE_DEG:
             # 只有确实要旋转的页才付精化成本；干净页保持纯碎片估计（严格 0 → no-op）。
             skew = _refine_skew_deg(gray, skew)

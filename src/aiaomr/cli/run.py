@@ -27,7 +27,7 @@ from .route import stage_route
 from .stage_input import stage_class5_align, stage_class5_stitch
 from .stage_locate import stage_input, stage_locate
 from .stage_output import stage_assemble, stage_audit, stage_write
-from .stage_read import collect_reads, stage_read
+from .stage_read import stage_read
 from .stage_skeleton import stage_skeleton
 from .stage_verify import stage_verify
 
@@ -79,7 +79,6 @@ def _run_stages(ctx: RunContext) -> None:
         ctx.stopped = True
     if not ctx.stopped:
         stage_read(ctx)
-    collect_reads(ctx)
     if not ctx.stopped:
         stage_verify(ctx)
     if ctx.args.until == "verify":
@@ -96,6 +95,15 @@ def _ledger(ctx: RunContext) -> dict:
     """本次运行的成本账本；`cnyPer8` 的分母取 IR 小节数（没装配时是 null）。"""
     measures = len(ctx.ir.measures) if ctx.ir is not None else 0
     return cost_ledger(ctx.guard, measures)
+
+
+def _artifacts(ctx: RunContext) -> list[str]:
+    """`run.finished` 的产物清单：只列实际落盘的公开产物（规范 §10.4）。"""
+    candidates = [ctx.out_dir / "ir.json", ctx.out_dir / "metrics.json",
+                  ctx.out_dir / "events.ndjson"]
+    if ctx.gp5_path is not None:
+        candidates.append(ctx.gp5_path)
+    return [str(path) for path in candidates if path.exists()]
 
 
 def _summary_data(ctx: RunContext, ledger: dict) -> dict:
@@ -127,6 +135,9 @@ def run_command(args) -> int:
     # 取数器挂到 Reporter 上（动态属性，不改公共接口；见 control.block 的延迟导入）。
     reporter.guard = ctx.guard
     reporter.cost_measures = lambda: len(ctx.ir.measures) if ctx.ir is not None else 0
+    # 阻断路径的 run.finished 由 control.block() 发，它拿不到 ctx 的开始时刻：同样挂在
+    # Reporter 上（动态属性，避免改 Reporter 公共接口）。
+    reporter.started = ctx.started
     try:
         reporter.emit(
             "run", "run.started", input=args.input, class_=args.input_class, song=ctx.song,
@@ -147,10 +158,14 @@ def run_command(args) -> int:
             ledger = _ledger(ctx)
             reporter.emit("run", "metrics.summary", **_summary_data(ctx, ledger))
             cost = ledger
+        gp5 = str(ctx.gp5_path) if ctx.gp5_path is not None and ctx.gp5_path.exists() else None
         reporter.emit(
             "run", "run.finished",
             level="warn" if warnings else "info",
             status=status, exitCode=0,
+            gp5=gp5,
+            seconds=round(time.monotonic() - ctx.started, 1),
+            artifacts=_artifacts(ctx),
             warnings=warnings,
             delivery=from_context(ctx, delivered=delivered, warnings=warnings),
             **cost,
@@ -160,7 +175,10 @@ def run_command(args) -> int:
     except KeyboardInterrupt:
         (ctx.out_dir / "run.log").write_text("interrupted by user\n", encoding="utf-8")
         reporter.emit(
-            "run", "run.finished", level="warn", status="interrupted", exitCode=130,
+            "run", "run.finished", level="warn", status="aborted", exitCode=130,
+            gp5=None,
+            seconds=round(time.monotonic() - ctx.started, 1),
+            artifacts=_artifacts(ctx),
             delivery=undelivered(),
             **_ledger(ctx),
             durationMs=int((time.monotonic() - ctx.started) * 1000),

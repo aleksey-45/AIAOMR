@@ -390,11 +390,3 @@ def stage_read(ctx: RunContext) -> None:
                   suspicious=geometry.suspicious_count)
     if ctx.args.until == "read":
         ctx.stopped = True
-
-
-def collect_reads(ctx: RunContext) -> None:
-    """读数已在 `stage_read` 里汇总好（几何主链）；旧调用点保留为空操作防重复覆盖。"""
-    if ctx.reads or ctx.skeleton is None:
-        return
-    reads = [read for result in ctx.results for read in result.reads]
-    ctx.reads = _with_multi_rest(ctx, reads)

@@ -183,11 +183,6 @@ def _read_cache(path: Path) -> RouteDecision | None:
         return None
 
 
-def load_cached_route(out_dir: str | Path, input_sha256: str) -> RouteDecision | None:
-    """读缓存（给 L3 短路用）：缺失/损坏/版本不符都返回 None，不抛异常。"""
-    return _read_cache(cache_path(out_dir, input_sha256))
-
-
 def _write_cache(
     path: Path,
     input_sha256: str,

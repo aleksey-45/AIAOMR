@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from pathlib import Path
+import time
 
 from ..kernel.config import Config, load_config
-from ..kernel.errors import ErrorCode
+from ..kernel.errors import ERROR_EXIT_CODE, ErrorCode
 from ..providers.registry import DEFAULT_PROVIDER, get_provider
 from .delivery import undelivered
 from .reporter import Reporter
@@ -52,11 +53,8 @@ def block(
 
     `delivery` 是阻断前的交付摘要；不传时按"未交付、置信度 0"保守记（§7 交付策略）。
     """
-    exit_code = 2
-    if code is ErrorCode.E_INPUT_UNREADABLE or code is ErrorCode.E_NO_SYSTEM:
-        exit_code = 1
-    if code is ErrorCode.E_BUDGET_EXCEEDED:
-        exit_code = 3
+    # 退出码只有一个来源：kernel/errors.py 的 ERROR_EXIT_CODE（系统级错误不登记，按 2 兜底）。
+    exit_code = ERROR_EXIT_CODE.get(code, 2)
     (out_dir / "run.log").write_text(
         f"{datetime.now(timezone.utc).isoformat()} BLOCKED at {stage}: {code.value} {message}\n",
         encoding="utf-8",
@@ -68,13 +66,18 @@ def block(
     measure_of = getattr(reporter, "cost_measures", None)
     measures = int(measure_of()) if callable(measure_of) else 0
     ledger = cost_ledger(getattr(reporter, "guard", None), measures)
+    artifacts = [str(path) for path in (
+        out_dir / "ir.json", out_dir / "metrics.json", out_dir / "events.ndjson")
+        if path.exists()]
+    started = getattr(reporter, "started", None)
+    elapsed = {} if started is None else {"seconds": round(time.monotonic() - started, 1)}
     reporter.emit(
         stage,
         "block",
         level="error",
         code=code.value,
         message=message,
-        artifacts=[str(out_dir / "ir.json"), str(out_dir / "events.ndjson")],
+        artifacts=artifacts,
         resumable=True,
     )
     reporter.emit(
@@ -86,6 +89,10 @@ def block(
         exitCode=exit_code,
         code=code.value,
         message=message,
+        gp5=None,
+        artifacts=artifacts,
+        block={"stage": stage, "error": code.value, "reason": message,
+               "location": str(out_dir), "suggestions": []},
         delivery=(
             delivery
             if delivery is not None
@@ -95,6 +102,7 @@ def block(
         spentCnyPer8=ledger["cnyPer8"],
         spentCnyActual=ledger["cnyActual"],
         outDir=str(out_dir),
+        **elapsed,
     )
     return exit_code
 
