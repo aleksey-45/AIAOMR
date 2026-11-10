@@ -321,7 +321,6 @@
 
 | 判据 | 值 | 出处 | 来源 |
 |---|---|---|---|
-| `_BAND_PAD_DEG`（代码内常量，判据说明待补） | 0.50 | `slides.py::_BAND_PAD_DEG` | 历史标定（来源待补） |
 | `_SLIDE_LINK_GAP_DEG`（代码内常量，判据说明待补） | 1.20 | `slides.py::_SLIDE_LINK_GAP_DEG` | 历史标定（来源待补） |
 | `_SLIDE_MAX_ANGLE_DEG`（代码内常量，判据说明待补） | 75.0 | `slides.py::_SLIDE_MAX_ANGLE_DEG` | 历史标定（来源待补） |
 | `_SLIDE_MIN_ANGLE_DEG`（代码内常量，判据说明待补） | 20.0 | `slides.py::_SLIDE_MIN_ANGLE_DEG` | 历史标定（来源待补） |
@@ -357,7 +356,7 @@
 | deskew 触发 | `1.0° < |skew| ≤ 5.0°` 才旋转，角度 = −skew，`PIL rotate(BICUBIC, expand=True, 白底)`；干净页严格 no-op（不触发不写文件/不发事件） | `score/preprofile.py::DESKEW_TRIGGER_DEG`=1.0、`score/preprofile.py::DESKEW_MAX_ANGLE_DEG`=5.0、`score/preprofile.py::_deskew` | I3 实测 |
 | lowres 触发 | `MP < 1.6` 且**整页高度 ≥800 px**（横条/单谱表裁片不放大：裁片自带 `crop.target_mp_min` 上采样）→ LANCZOS 升到 1.6MP（宽高取 ceil 保证 ≥1.6MP） | `score/preprofile.py::LOWRES_TRIGGER_MP`=1.6、`score/preprofile.py::LOWRES_TARGET_MP`=1.6、`score/preprofile.py::_LOWRES_MIN_PAGE_HEIGHT`=800、`score/preprofile.py::_upscale` | 计划默认；**已知能力边界**：20% 下采样页（1.39MP）上采样后 locate 仍 0（五条谱线已糊），实测可定位下限约 ≥3.1MP、≤2.2MP 不可 |
 | 机械操作 opId | `normalize.deskew`、`normalize.lowres`（pre-locate 条件触发，不进 route AI 闭集） | `score/preprofile.py::OP_DESKEW`="normalize.deskew"、`score/preprofile.py::OP_LOWRES`="normalize.lowres" | I3 登记（规格 §2.12） |
-| 预处理指纹 | 版本 `preprocess.json` 记 `PREPROCESS_VERSION`、源 sha、逐页 op/角度/尺寸；`--resume` 且 `pageset.json` 存在时跳过 | `score/preprofile.py::PREPROCESS_VERSION`="1"、`cli/preprocess.py::MANIFEST` | I3 |
+| 预处理指纹 | 版本 `preprocess.json` 记 `PREPROCESS_VERSION`、源 sha、逐页 op/角度/尺寸；`--resume` 且 `pageset.json` 存在时跳过 | `score/preprofile.py::PREPROCESS_VERSION`="1"、`cli/helpers.py::PREPROCESS_MANIFEST` | I3 |
 
 <a id="delivery"></a>
 

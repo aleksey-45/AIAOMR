@@ -335,6 +335,37 @@ def is_glyph_shaped(candidate: tuple[int, int, int, int, int, int], spacing: flo
     )
 
 
+def band_geometry(
+    image: np.ndarray,
+    tab_fracs: list[float],
+    top_frac: float,
+    bottom_frac: float,
+    strip_frac: float,
+) -> tuple[list[float], float, int, int, int] | None:
+    """TAB 带几何：`(line_rows, spacing, band_top, band_bottom, start_col)`。
+
+    由弦线比例算线行、弦距、带上下界（±`_BAND_PAD_DEG` 弦距）与起始列；数字扫描
+    与斜线检测共用同一份口径。输入不可用（空图/弦线不足/带太窄）时返回 `None`。
+    """
+    image = np.asarray(image, dtype=np.float32)
+    if image.ndim != 2 or len(tab_fracs) < 2:
+        return None
+    height, width = image.shape
+    span = bottom_frac - top_frac
+    if height <= 2 or width <= 2 or span <= 0.05:
+        return None
+    line_rows = [(top_frac + frac * span) * height for frac in tab_fracs]
+    spacing = float(np.median(np.diff(line_rows)))
+    if spacing <= 1.0:
+        return None
+    band_top = max(0, int(round(line_rows[0] - _BAND_PAD_DEG * spacing)))
+    band_bottom = min(height, int(round(line_rows[-1] + _BAND_PAD_DEG * spacing)) + 1)
+    start_col = max(0, int(round(strip_frac * width)))
+    if band_bottom - band_top < 3 or width - start_col < 3:
+        return None
+    return line_rows, spacing, band_top, band_bottom, start_col
+
+
 def scan_candidates(
     image: np.ndarray,
     tab_fracs: list[float],
@@ -350,25 +381,14 @@ def scan_candidates(
     输入不可用（空图/弦线不足/带太窄）时返回 `None`，调用方自己决定要不要并块。
     """
     image = np.asarray(image, dtype=np.float32)
-    if image.ndim != 2 or len(tab_fracs) < 2 or string_count < 1:
+    if string_count < 1:
         return None
-    height, width = image.shape
-    span = bottom_frac - top_frac
-    if height <= 2 or width <= 2 or span <= 0.05:
+    band = band_geometry(image, tab_fracs, top_frac, bottom_frac, strip_frac)
+    if band is None:
         return None
+    line_rows, spacing, band_top, band_bottom, start_col = band
 
-    # 1) 弦线的大致位置（比例 → 行像素），据此定 TAB 带的范围。
-    line_rows = [(top_frac + frac * span) * height for frac in tab_fracs]
-    spacing = float(np.median(np.diff(line_rows)))
-    if spacing <= 1.0:
-        return None
-    band_top = max(0, int(round(line_rows[0] - _BAND_PAD_DEG * spacing)))
-    band_bottom = min(height, int(round(line_rows[-1] + _BAND_PAD_DEG * spacing)) + 1)
-    start_col = max(0, int(round(strip_frac * width)))
-    if band_bottom - band_top < 3 or width - start_col < 3:
-        return None
-
-    # 2) 带内连通域扫描。整个过程中不改动任何墨迹：没有掩码、没有擦线。
+    # 1) 带内连通域扫描。整个过程中不改动任何墨迹：没有掩码、没有擦线。
     ink = ink_mask(image)
     region = ink[band_top:band_bottom, start_col:].astype(np.uint8)
     count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)

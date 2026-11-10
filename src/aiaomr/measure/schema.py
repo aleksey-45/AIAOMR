@@ -12,7 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from ..kernel.ir import Duration
 
-__all__ = ["ModelBeat", "ModelMeasure", "ModelNote", "ModelResponse", "SchemaError", "validate"]
+#: 重试时回传给模型的错误摘要上限（字符）：不许把上一次完整回复贴回去（AGENTS 红线）。
+MAX_REPAIR_CHARS = 500
+#: 文本调用重试的可变后缀分隔句（route/correction 共用同一句，避免两处各写一份）。
+REPAIR_SUFFIX = "\n上一次回复未通过校验，请只输出规定形状的 json："
+
+__all__ = ["MAX_REPAIR_CHARS", "REPAIR_SUFFIX", "ModelBeat", "ModelMeasure", "ModelNote",
+           "ModelResponse", "SchemaError", "validate"]
 
 
 class SchemaError(ValueError):
@@ -75,4 +81,4 @@ def validate(raw: str) -> ModelResponse:
     except ValidationError as exc:
         first = exc.errors()[0]
         location = ".".join(str(part) for part in first.get("loc", ()))
-        raise SchemaError(f"结构不符：{location}: {first.get('msg', '')}"[:500]) from exc
+        raise SchemaError(f"结构不符：{location}: {first.get('msg', '')}"[:MAX_REPAIR_CHARS]) from exc

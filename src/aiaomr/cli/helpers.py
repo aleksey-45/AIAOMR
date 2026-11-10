@@ -10,6 +10,10 @@ from ..kernel.config import ConfigError
 
 #: 认得的图片后缀（大小写不敏感）。
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+#: 几何节奏读数缓存（read/verify/reread 共用同一文件，命中时不重跑 CV）。
+RHYTHM_GEOMETRY = "rhythm-geometry.json"
+#: preprocess 产物清单（`cli/preprocess.py` 写；不存在 = 干净页 no-op）。
+PREPROCESS_MANIFEST = "preprocess.json"
 
 
 def file_sha256(paths: list[str]) -> str:

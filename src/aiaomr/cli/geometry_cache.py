@@ -19,15 +19,13 @@ from ..score.preprofile import PREPROCESS_VERSION
 from ..score.rhythm_second_opinion import from_cache, to_cache
 from ..score.route import PageProfile
 from ..score.tab.cache import pack_evidence, unpack_evidence
-from .helpers import write_json
+from .helpers import PREPROCESS_MANIFEST, write_json
 
 #: TAB 字形事实 + 滑弦结果的缓存文件名（`out/<song>/tab-geometry.json`）。
 TAB_GEOMETRY = "tab-geometry.json"
 #: 定位/骨架主产物（正文保持原格式，额外带 `_cache` 信封元数据）。
 PAGESET = "pageset.json"
 SKELETON = "skeleton.json"
-#: preprocess 产物清单文件名（`cli/preprocess.py` 写；不存在 = 干净页 no-op）。
-PREPROCESS_MANIFEST = "preprocess.json"
 
 #: 画像/印刷号链缓存格式版本：字段或序列化口径变了就 +1（旧文件自然当没缓存）。
 PAGE_PROFILE_CACHE_VERSION = 1

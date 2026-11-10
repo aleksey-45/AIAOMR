@@ -7,7 +7,6 @@ import threading
 import time
 from pathlib import Path
 
-import numpy as np
 import pytest
 from PIL import Image
 
@@ -84,6 +83,8 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert code == 0
     events = read_events(out_dir)
     assert [event["seq"] for event in events] == list(range(1, len(events) + 1))
+    from aiaomr.events.model import STAGES as EVENT_STAGES
+    assert {event["stage"] for event in events} <= EVENT_STAGES
     finished = [event for event in events if event["event"] == "run.finished"]
     assert len(finished) == 1 and finished[0]["data"]["status"] == "ok"
     delivery = finished[0]["data"]["delivery"]

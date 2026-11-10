@@ -17,17 +17,11 @@ from .locate.page import detection_gray
 from .locate.preprocess import adaptive_cut, color_ratio, ink_extents, line_runs
 from .locate.staff.shapes import principal_axis
 from .preprofile import (
-    DESKEW_MAX_ANGLE_DEG,
-    DESKEW_TRIGGER_DEG,
-    LOWRES_TARGET_MP,
-    LOWRES_TRIGGER_MP,
     OP_DESKEW,
     OP_LOWRES,
     PREPROCESS_VERSION,
-    PreOp,
-    PrePage,
     PreProfile,
-    apply_plan,
+    isolated_ratio,
     measure_preprofile,
     plan_preprocess,
 )
@@ -272,7 +266,7 @@ def _measure_page(page: Any, image: Any, facts: Any = None) -> dict[str, Any]:
         "skew": _skew_deg(dark, runs),
         "color": color,
         "blur": float(cv2.Laplacian(arr, cv2.CV_64F).var()),
-        "noise": _isolated_ratio(dark),
+        "noise": isolated_ratio(dark),
         "staff": _line_confidence(by_row, counts, extents, staff_rows),
         "tab": _line_confidence(by_row, counts, extents, tab_rows),
     }
@@ -291,19 +285,6 @@ def _skew_deg(dark: np.ndarray, runs: Sequence[Any]) -> float:
         angle, _residual, _length = principal_axis(xs, ys + top)
         angles.append(angle)
     return float(np.median(angles)) if angles else 0.0
-
-
-def _isolated_ratio(dark: np.ndarray) -> float:
-    """噪点：四周都没有墨迹的孤立墨点占全部墨迹的比例。"""
-    total = int(dark.sum())
-    if total == 0:
-        return 0.0
-    near = np.zeros_like(dark)
-    near[1:, :] |= dark[:-1, :]
-    near[:-1, :] |= dark[1:, :]
-    near[:, 1:] |= dark[:, :-1]
-    near[:, :-1] |= dark[:, 1:]
-    return float((dark & ~near).sum()) / total
 
 
 def _line_confidence(

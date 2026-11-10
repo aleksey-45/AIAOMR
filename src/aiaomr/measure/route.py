@@ -29,17 +29,15 @@ from ..kernel.errors import ErrorCode
 from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
+from .schema import MAX_REPAIR_CHARS, REPAIR_SUFFIX
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "route.md"
 #: 路由回答很短（每页一组 opId），输出上限固定（固定常量，规格 §5.2 待登记）。
 _ROUTE_MAX_TOKENS = 600
-#: 重试时只回传截断到 500 字以内的错误摘要（AGENTS 红线）。
-_MAX_REPAIR_CHARS = 500
 _MAX_ATTEMPTS = 2
 #: 缓存布局：`<out>/route/<inputSha256>/<routeVersion>.json`（计划 T5）。
 CACHE_DIR = "route"
 _OP_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
-_REPAIR_SUFFIX = "\n上一次回复未通过校验，请只输出规定形状的 json："
 
 
 class _Model(BaseModel):
@@ -265,9 +263,9 @@ def route(
             if problems:
                 raise RouteSchemaError(f"opId 不在闭集：{problems}")
         except RouteSchemaError as exc:
-            last_error = str(exc)[:_MAX_REPAIR_CHARS]
+            last_error = str(exc)[:MAX_REPAIR_CHARS]
             empty = not (response.content or "").strip()
-            suffix = base_suffix + _REPAIR_SUFFIX + last_error
+            suffix = base_suffix + REPAIR_SUFFIX + last_error
             continue
         outcome = RouteOutcome(
             decision=decision, cached=False, attempts=attempts, usage=tuple(usages)

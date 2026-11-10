@@ -457,3 +457,13 @@ def test_stdout_sink_is_not_closed(monkeypatch):
 def test_unknown_format_is_rejected(tmp_path):
     with pytest.raises(ValueError):
         open_sink(tmp_path / "events.ndjson", "xml")
+
+
+def test_stage_names_match_cli_pipeline() -> None:
+    """§10.3 的阶段名只有一份真相：CLI 的 `--until` 阶段必须是事件 `stage` 的子集。"""
+    from aiaomr.cli.run import STAGES as CLI_STAGES
+    from aiaomr.events.model import STAGES as EVENT_STAGES
+
+    assert set(CLI_STAGES) <= EVENT_STAGES
+    assert {"run", "reread"} <= EVENT_STAGES
+    assert "adjudicate" not in EVENT_STAGES  # 从未发出过的旧名不再登记

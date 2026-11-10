@@ -127,4 +127,13 @@
   - 提示词：correction 升 `correction-3`（输出形状/字段数文案）、structure 升 `p1`（count 1–64），spec §2.12/§4.2、AGENTS、detectors 同步；
   - 死代码：删 `cli/reread.py` 旧盲读链（约 230 行）、`keysig_crop`、`load_cached_route`、`collect_reads`、`_note_missing/_same_rhythm`、`writer._ticks`、`_GeometryJob`/`_fragment_skew_deg`；`_UI_DARK_ROW_RATIO`/`ONSET_CLUSTER_DX_DEG`/`_FIELDS` 删除并同步 `docs/detectors.md`；
   - 测试：corpus 四曲基线缺产物改 skip；门禁 `code_health` 0、`check_detector_docs` 一致、`pytest -m "not slow"` 1441 passed / 3 skipped。
-- **仍未修（按第 8 节排期）**：R-02 的 caps 其余未消费字段、`_UI_DARK_ROW_RATIO` 若将来要恢复"行覆盖率"判据；第 3 节重复实现合并；阶段名统一；`Sink`/反射/`OpSpec` 空约束；400 行文件拆分；第 5 节其余注释批量对齐。
+- **2026-11-10（第二批：第 3 节重复实现 + 阶段名）**：
+  - `_uniform_spacing` 抽到 `score/locate/preprocess.py::uniform_spacing`（五线谱/TAB 共用）；
+  - `_infer_deg`/`_measure_of` 抽到 `score/staff/grid.py`（read/rhythm 共用）；
+  - `_isolated_ratio` 收进 `score/preprofile.py::isolated_ratio`，`score/route.py` 复用；
+  - TAB 带几何抽到 `score/locate/tab/digit_scan.py::band_geometry`，`slides.py` 复用并删掉自己的 `_BAND_PAD_DEG`；
+  - 500 字重试截断与重试分隔句收进 `measure/schema.py::MAX_REPAIR_CHARS`/`REPAIR_SUFFIX`（read/correction/route/structure/rhythm_review 共用）；
+  - `rhythm-geometry.json`/`preprocess.json` 文件名收进 `cli/helpers.py`（read/verify/reread/preprocess 共用）；
+  - 阶段名收敛：`events/model.py::STAGES` 改成实际发出值，spec §8.2/§10.3 同步，加"CLI `--until` ⊆ 事件 stage"断言；
+  - `score/route.py` 的 `preprofile` 转出面精简（删 8 个无消费方 import，保留测试/契约仍引用的 4 个名字），顺带清掉 `measure/structure.py` 未用 `Config`。
+- **仍未修（按第 8 节排期）**：R-02 的 caps 其余未消费字段；correction/route 的"缓存+重试"整段骨架抽取；`Sink`/反射/`OpSpec` 空约束；`RunContext` 只写字段；400 行文件拆分；第 5 节其余注释批量对齐。

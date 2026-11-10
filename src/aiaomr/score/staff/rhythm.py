@@ -26,6 +26,7 @@ from ..locate.staff.ties import find_ties
 from ..verify.invariants import effective_ts, expected_ticks, ticks_of_duration
 from ..verify.onset_anchor import TabOnset, recover_missing_heads
 from .duration import note_duration
+from .grid import infer_deg, measure_of
 from .rhythm_types import (
     BEAM_FLAG_CONFLICT,
     FLAG_UNKNOWN,
@@ -52,23 +53,6 @@ from .rhythm_types import (
 # 休止字形类别 → 时值名（R-19；bar 在拍序列里不产拍，单独处理）。
 _REST_DURATIONS = {"rect_sits": "half", "rect_hangs": "whole", "squiggle": "quarter"}
 _HOOK_DURATIONS = {1: "eighth", 2: "16th", 3: "32nd"}
-
-
-def _infer_deg(system: System) -> float | None:
-    """不传 deg 时由五条谱线反算：deg = (last - first) / 4。"""
-    lines = list(system.staffLines)
-    if len(lines) < 5:
-        return None
-    deg = (float(lines[-1]) - float(lines[0])) / 4.0
-    return deg if deg > 0 else None
-
-
-def _measure_of(x: float, system: System) -> int | None:
-    """半开区间归属：`x0 <= x < x1`；落在所有小节框外面的候选丢掉。"""
-    for box in system.measures:
-        if box.x0 <= x < box.x1:
-            return box.index
-    return None
 
 
 def _read_symbols(
@@ -222,7 +206,7 @@ def read_system_notes(
     （R-20）非空时先补回缺口符头，再逐头配干/横梁/符尾。
     """
     if deg is None:
-        inferred = _infer_deg(system)
+        inferred = infer_deg(system)
         if inferred is None:
             return [MeasureNoteSet(measure=box.index, notes=(), abstain=None)
                     for box in system.measures]
@@ -237,7 +221,7 @@ def read_system_notes(
         box.index: [] for box in system.measures
     }
     for head_index, head in enumerate(symbols.heads):
-        measure = _measure_of(head.x, system)
+        measure = measure_of(head.x, system)
         if measure is None:
             continue
         duration, dots, beams, flags, evidence, reason = _duration_of(
@@ -307,7 +291,7 @@ def read_system_rhythm(
     另用 `sumMatches`/`sumReason` 记录（SP-11）。
     """
     if deg is None:
-        inferred = _infer_deg(system)
+        inferred = infer_deg(system)
         if inferred is None:
             return [
                 MeasureRhythm(measure=box.index, beats=(), status="unknown",
@@ -328,7 +312,7 @@ def read_system_rhythm(
         box.index: [] for box in system.measures
     }
     for head_index, head in enumerate(symbols.heads):
-        measure = _measure_of(head.x, system)
+        measure = measure_of(head.x, system)
         if measure is None:
             continue
         duration, dots, beams, flags, evidence, reason = _duration_of(
@@ -344,7 +328,7 @@ def read_system_rhythm(
     bars: set[int] = set()
     for rest_index, rest in enumerate(rests):
         centre_x = rest.x + rest.width / 2.0
-        measure = _measure_of(centre_x, system)
+        measure = measure_of(centre_x, system)
         if measure is None:
             continue
         dots = dots_by_rest.get(rest_index, 0)

@@ -21,11 +21,11 @@ import numpy as np
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ..kernel.config import Config
 from ..kernel.contracts import Crop, PageSet
 from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionRequest, VisionProvider
 from . import prompt_registry
+from .schema import MAX_REPAIR_CHARS
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "structure.md"
 _TOP_PAD_DEG = 9.0
@@ -33,7 +33,6 @@ _BOTTOM_PAD_DEG = 1.0
 _TARGET_MP = 1.2
 #: 结构读取的输出上限（固定常量，规格 §5.2）：每页最多几条多小节休止。
 _STRUCTURE_MAX_TOKENS = 800
-_MAX_REPAIR_CHARS = 500
 _MAX_ATTEMPTS = 2
 
 
@@ -200,7 +199,7 @@ def read_structure_page(
         try:
             facts = parse_structure(response.content)
         except ValueError as exc:
-            last_error = str(exc)[:_MAX_REPAIR_CHARS]
+            last_error = str(exc)[:MAX_REPAIR_CHARS]
             suffix = _layout_suffix(pageset, page_index) + (
                 " The previous reply failed validation: " + last_error
             )

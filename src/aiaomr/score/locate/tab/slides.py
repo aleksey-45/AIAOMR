@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .digit_scan import DigitBlock, ink_mask
+from .digit_scan import DigitBlock, band_geometry, ink_mask
 
 # 斜线角度范围（度）：太小是弦线，太大是小节线/符干。
 _SLIDE_MIN_ANGLE_DEG = 20.0
@@ -24,8 +24,6 @@ _SLIDE_MIN_LENGTH_DEG = 0.50
 _SLIDE_LINK_GAP_DEG = 1.20
 # 斜线大部分落在某个数字块内部时是数字自己的笔画，不是滑音。
 _SLIDE_SELF_OVERLAP = 0.50
-# TAB 带上下边界：首线以上、末线以下各半个弦距（与数字扫描一致）。
-_BAND_PAD_DEG = 0.50
 
 
 @dataclass(frozen=True)
@@ -40,35 +38,6 @@ class SlideMark:
     top: int
     bottom: int
     length_deg: float
-
-
-def _band_geometry(
-    image: np.ndarray,
-    tab_fracs: list[float],
-    top_frac: float,
-    bottom_frac: float,
-    strip_frac: float,
-) -> tuple[int, int, float, int] | None:
-    """TAB 带在裁片里的范围与弦距：`(band_top, band_bottom, spacing, start_col)`。
-
-    输入不可用（空图/弦线不足/带太窄）时返回 `None`。
-    """
-    if image.ndim != 2 or len(tab_fracs) < 2:
-        return None
-    height, width = image.shape
-    span = bottom_frac - top_frac
-    if height <= 2 or width <= 2 or span <= 0.05:
-        return None
-    line_rows = [(top_frac + frac * span) * height for frac in tab_fracs]
-    spacing = float(np.median(np.diff(line_rows)))
-    if spacing <= 1.0:
-        return None
-    band_top = max(0, int(round(line_rows[0] - _BAND_PAD_DEG * spacing)))
-    band_bottom = min(height, int(round(line_rows[-1] + _BAND_PAD_DEG * spacing)) + 1)
-    start_col = max(0, int(round(strip_frac * width)))
-    if band_bottom - band_top < 3 or width - start_col < 3:
-        return None
-    return band_top, band_bottom, spacing, start_col
 
 
 def _hough_segments(ink: np.ndarray, spacing: float) -> np.ndarray | None:
@@ -193,10 +162,10 @@ def detect_slides(
     image = np.asarray(image, dtype=np.float32)
     if not blocks:
         return []
-    band = _band_geometry(image, tab_fracs, top_frac, bottom_frac, strip_frac)
+    band = band_geometry(image, tab_fracs, top_frac, bottom_frac, strip_frac)
     if band is None:
         return []
-    band_top, band_bottom, spacing, start_col = band
+    _line_rows, spacing, band_top, band_bottom, start_col = band
     ink = ink_mask(image)[band_top:band_bottom, start_col:].astype(np.uint8) * 255
     segments = _hough_segments(ink, spacing)
     if segments is None:

@@ -23,12 +23,11 @@ from ..kernel.ir import SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
 from .convert import convert_measures
-from .schema import SchemaError, validate
+from .schema import MAX_REPAIR_CHARS, SchemaError, validate
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 #: 读小节 prompt 的版本（注册表是唯一真相；落盘调用记录用它，V-08）。
 PROMPT_VERSION = prompt_registry.version_for("system")
-_MAX_REPAIR_CHARS = 500
 _MAX_SCHEMA_ATTEMPTS = 2
 
 
@@ -164,7 +163,7 @@ def _read_one(
             reads = convert_measures(parsed, task, task.hints or {}, multirest=multirest)
         except SchemaError as exc:
             last_error = exc
-            suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:_MAX_REPAIR_CHARS]
+            suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:MAX_REPAIR_CHARS]
             continue
         return MeasureResult(
             callId=task.callId,

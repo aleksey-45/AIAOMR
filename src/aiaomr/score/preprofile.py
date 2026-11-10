@@ -267,7 +267,7 @@ def _fragment_skew(gray: np.ndarray) -> tuple[float, int, float]:
     return round(skew, 3), len(angles), mad
 
 
-def _isolated_ratio(dark: np.ndarray) -> float:
+def isolated_ratio(dark: np.ndarray) -> float:
     """噪点：四周都没有墨迹的孤立墨点占全部墨迹比例（与 PageProfile 同口径）。"""
     total = int(dark.sum())
     if total == 0:
@@ -315,7 +315,7 @@ def measure_preprofile(images: Sequence[Image.Image]) -> PreProfile:
             skew_deg=skew,
             color_ratio=float((chroma_gt & (gray != 255)).mean()),
             blur=float(cv2.Laplacian(gray.astype(np.float32), cv2.CV_32F).var()),
-            noise=_isolated_ratio(dark),
+            noise=isolated_ratio(dark),
         ))
     return PreProfile(pages=tuple(pages))
 

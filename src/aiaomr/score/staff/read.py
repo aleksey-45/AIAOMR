@@ -31,6 +31,7 @@ from ..locate.staff.accidentals import (
 from ..locate.staff.heads import NoteHead, find_noteheads
 from ..locate.staff.rests import exclusion_boxes, find_rests
 from ..verify.onset_anchor import TabOnset, recover_missing_heads
+from .grid import infer_deg, measure_of
 from .pitch import (
     key_alterations,
     letter_octave_of_step,
@@ -81,23 +82,6 @@ class MeasurePitchSet:
     measure: int
     notes: tuple[StaffNote, ...]
     pitches: tuple[int, ...]
-
-
-def _infer_deg(system: System) -> float | None:
-    """不传 deg 时由五条谱线反算：deg = (last - first) / 4。"""
-    lines = list(system.staffLines)
-    if len(lines) < 5:
-        return None
-    deg = (float(lines[-1]) - float(lines[0])) / 4.0
-    return deg if deg > 0 else None
-
-
-def _measure_of(x: float, system: System) -> int | None:
-    """半开区间归属：`x0 <= x < x1`；落在所有小节框外面的候选丢掉。"""
-    for box in system.measures:
-        if box.x0 <= x < box.x1:
-            return box.index
-    return None
 
 
 def _effective_key(key_signatures: list[KeySignature], measure: int) -> str | None:
@@ -166,7 +150,7 @@ def read_system(
     时不进入该路径，行为与不传时逐字节一致（现有测试签名兼容）。
     """
     if deg is None:
-        inferred = _infer_deg(system)
+        inferred = infer_deg(system)
         if inferred is None:
             return [MeasurePitchSet(measure=box.index, notes=(), pitches=()) for box in system.measures]
         deg = inferred
@@ -186,7 +170,7 @@ def read_system(
     # 同小节延续：{(小节, 音名, 八度): (kind, ±半音)}；换小节自然查不到旧键，等价于清空。
     carry: dict[tuple[int, str, int], tuple[str, int]] = {}
     for index, head in enumerate(heads):
-        measure = _measure_of(head.x, system)
+        measure = measure_of(head.x, system)
         if measure is None:
             continue
         step = step_of(head.y, staff_lines)

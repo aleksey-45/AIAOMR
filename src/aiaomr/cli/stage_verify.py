@@ -11,11 +11,8 @@ from ..score.verify.pitch_evidence import staff_pitch_evidence
 from .bridges import collect_tab_facts
 from .context import RunContext
 from .geometry_cache import load_geometry_cache, save_geometry_cache
-from .helpers import write_json
+from .helpers import RHYTHM_GEOMETRY, write_json
 from .reread import integrate_corrections
-
-#: 几何节奏读数缓存：按输入 SHA + 拍号复用，重跑/`--resume` 不再重复跑 CV。
-_GEOMETRY_CACHE = "rhythm-geometry.json"
 
 
 def _apply_rhythm_second_opinion(ctx: RunContext, tab) -> dict:
@@ -24,13 +21,13 @@ def _apply_rhythm_second_opinion(ctx: RunContext, tab) -> dict:
     if not suspects:
         return {"suspects": [], "adopted": [], "skipped": [], "cached": 0}
     geometry = load_geometry_cache(
-        ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
+        ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     missing = [measure for measure in suspects if measure not in geometry]
     if missing:
         geometry.update(geometry_by_measure(
             ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing))
         save_geometry_cache(
-            ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures,
+            ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha, ctx.skeleton.timeSignatures,
             ctx.pageset, geometry)
     reads, info = merge_reads(
         ctx.reads, ctx.skeleton, geometry, suspects=suspects,

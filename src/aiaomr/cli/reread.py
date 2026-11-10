@@ -20,9 +20,7 @@ from .bridges import collect_tab_facts
 from .context import RunContext
 from .control import Blocked
 from .geometry_cache import load_geometry_cache
-
-#: 几何节奏缓存（与 verify/read 共用同一文件，命中时不重跑 CV）。
-_GEOMETRY_CACHE = "rhythm-geometry.json"
+from .helpers import RHYTHM_GEOMETRY
 
 
 def _blocks_with_mute_evidence(tab) -> dict | None:
@@ -99,7 +97,7 @@ def integrate_corrections(ctx: RunContext, tab, alarms):
     if not candidates:
         return ctx.reads, tab, alarms, info
     geometry = load_geometry_cache(
-        ctx.out_dir / _GEOMETRY_CACHE, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
+        ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     try:
         facts = build_correction_facts(
             ctx.reads, ctx.skeleton, geometry, tab, alarms, candidates)

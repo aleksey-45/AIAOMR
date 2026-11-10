@@ -117,6 +117,23 @@ class PageFacts:
     color: float
 
 
+def uniform_spacing(runs: list[LineRun], start: int, count: int, tol: float) -> float | None:
+    """`runs[start:start+count]` 是否等距；是则返回线距（中位数），否则 None。
+
+    五线谱与 TAB 带共用：两边只差"组内线数"与"等距容差"，几何判据完全相同。
+    """
+    if start + count > len(runs):
+        return None
+    centers = [runs[start + offset].row for offset in range(count)]
+    gaps = [centers[offset + 1] - centers[offset] for offset in range(count - 1)]
+    median = float(np.median(gaps))
+    if median <= 0:
+        return None
+    if all(abs(gap - median) <= tol * median for gap in gaps):
+        return median
+    return None
+
+
 def color_ratio(image: Any, detection: np.ndarray) -> float:
     """彩色覆盖比例：被 `detection_gray` 当白底、但原图不是纯白的像素占比。"""
     gray = np.asarray(image.convert("L"))

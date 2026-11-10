@@ -144,6 +144,8 @@
 
 > **2026-11-10 代码审查 P0 清理（报告 `docs/code-review-2026-11-10.md`）**：按审查报告先修契约与死代码。① **事件契约**：`run.finished` 补 `gp5`/`seconds`/`artifacts[]`，失败路径补 `block{stage,error,reason,location,suggestions[]}`，中断状态改用规范值 `aborted`（human 渲染恢复"✓ 产物 / ✗ 阻断于阶段"）；② **红线**：并发上限统一 `min(配置值, provider.caps.max_concurrency)`（`measure/read.py::concurrency_limit`，read / rhythm_review / skeleton 共用）；③ **计费**：schema 重试失败时把已发生 usage 累加回 `MeasureResult.usage`，已付费调用不再漏账；④ **提示词**：correction 输出形状与字段数文案修正（升 `correction-3`，spec §2.12/§4.2、AGENTS、detectors 同步），structure 计数上限收窄到 1–64（升 `p1`）；⑤ **死代码**：删掉盲读旧链（`cli/reread.py` 约 230 行）、`keysig_crop`、`load_cached_route`、`collect_reads` 空壳、`_note_missing/_same_rhythm`、`writer._ticks`、`_GeometryJob`/`_fragment_skew_deg` 兼容壳；`_UI_DARK_ROW_RATIO`/`ONSET_CLUSTER_DX_DEG`/`_FIELDS` 与 `docs/detectors.md` 对齐（深色条判据改为"整行灰度均值 < 70"）；⑥ **测试**：corpus 四曲基线缺产物时 skip，不再 FileNotFoundError。门禁：`code_health` 0 违规、`check_detector_docs` 一致、`pytest -m "not slow"` 全绿。
 
+> **2026-11-10 第二批（重复实现合并 + 阶段名收敛）**：按审查报告第 2 批。① `_uniform_spacing` 抽到 `score/locate/preprocess.py::uniform_spacing`（五线谱/TAB 共用，两边只传线数与容差）；② `_infer_deg`/`_measure_of` 抽到新模块 `score/staff/grid.py`（`read.py`/`rhythm.py` 共用同一网格口径）；③ `_isolated_ratio` 收进 `score/preprofile.py::isolated_ratio`，`score/route.py` 复用（删本地副本）；④ TAB 带几何抽到 `score/locate/tab/digit_scan.py::band_geometry`，`slides.py` 复用并删掉自己的 `_BAND_PAD_DEG`（`docs/detectors.md` 相应行同步）；⑤ 500 字重试截断与重试分隔句收进 `measure/schema.py::MAX_REPAIR_CHARS`/`REPAIR_SUFFIX`（read/correction/route/structure/rhythm_review 共用）；⑥ `rhythm-geometry.json`/`preprocess.json` 文件名收进 `cli/helpers.py`（stage_read/stage_verify/reread/preprocess 共用）；⑦ 阶段名收敛：`events/model.py::STAGES` 改为实际发出值（input/preprocess/locate/route/skeleton/read/verify/reread/assemble/write/audit/run），spec §8.2/§10.3 同步，新增"CLI `--until` 阶段 ⊆ 事件 `stage`"断言；⑧ `score/route.py` 的 `preprofile` 转出面精简到仍被契约需要的名字（`PreProfile`/`measure_preprofile`/`plan_preprocess`/`PREPROCESS_VERSION` 与两个 opId），删 8 个无消费方的 import；`measure/structure.py` 未用 `Config`、`tests/test_cli.py` 未用 numpy 一并清掉。门禁：`code_health` 0、`check_detector_docs` 一致、`pytest -m "not slow"` 全绿。
+
 ## 1. 一句话与边界
 
 把电脑导出的贝斯谱图片（五线谱 + 4/5 弦 TAB）认成 Guitar Pro 5 文件（`.gp5`）。
@@ -203,7 +205,7 @@ GPU 只用于纯几何 CV 加速：默认开启、无 GPU 静默回落 CPU（spe
 | `providers/` | 467 | DeepSeek 接入（唯一发 HTTP 的目录）、stub 回放、`DEFAULT_PROVIDER` |
 | `measure/` | 1606 | 裁片规划（1.6 MP；清单读写在 `crop_manifest.py`）、全局事实与小节的模型访问、多小节休止 contact sheet（`structure.py`）、小节 schema；`convert.py`/`align.py` 放纯数据转换，`read.py` 只留编排，`rhythm_review.py` 节奏复审（实验，AD-06..08），`prompt_registry.py` 管 prompt 版本 |
 | `score/locate/` | 6395 | 纯 CV，按带拆开：`staff/`（25 文件）五线组 + 符头/临时记号/符干/横梁/符尾/附点/休止/连音线字形（R-12..R-21）、`tab/`（9 文件）TAB 线组/小节线/反复记号/数字扫描/斜线检测；`system.py` 唯一配对处。长文件一律「facade 保留旧名字 + 实现拆同目录模块」，§5.2 的 `模块.py::常量名` 引用仍成立 |
-| `score/staff/` | 915 | 五线谱音高 + 逐拍节奏证据（R-12/R-13、R-15..R-21、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装。节奏证据已接线（AD-09/RD-14/R-21），音高证据仍未接线 |
+| `score/staff/` | 864 | 五线谱音高 + 逐拍节奏证据（R-12/R-13、R-15..R-21、SP-01..SP-13）：`pitch.py` 线→书写音高→发声音高、`read.py` 小节归属/调号/临时记号应用、`grid.py` 谱线→deg/小节半开区间（read/rhythm 共用）、`duration.py` 符号类别→时值名、`rhythm.py` 音符级/逐拍组装。节奏证据已接线（AD-09/RD-14/R-21），音高证据仍未接线 |
 | `score/geometry_measures.py` | 365 | 几何主判据：逐拍节奏 + TAB 机器读 → `MeasureRead`（RD-14/RD-15） |
 | `score/rhythm_second_opinion.py` | 227 | A1 节奏第二意见与几何读数缓存编排（AD-09） |
 | `score/skeleton/` | 219 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |

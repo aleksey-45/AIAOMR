@@ -12,20 +12,21 @@ from typing import Any
 #: 事件 schema 版本（§10.3）。破坏性变更必须升这个数。
 EVENT_VERSION = 1
 
-#: ``stage`` 的合法取值（§10.3）。这里只登记，不在写出时强制校验，
-#: 免得 GUI 回放旧事件时崩溃。
+#: ``stage`` 的合法取值（§10.3；与 `cli/run.py::STAGES` 的阶段名一致）。
+#: 这里只登记，不在写出时强制校验，免得 GUI 回放旧事件时崩溃。
 STAGES = frozenset(
     {
-        "ingest",
+        "input",
+        "preprocess",
         "locate",
+        "route",
         "skeleton",
         "read",
         "verify",
-        "adjudicate",
+        "reread",  # 整合纠错的事件子阶段（由 cli/reread.py 发出）
         "assemble",
-        "build",
+        "write",
         "audit",
-        "eval",
         "run",
     }
 )

@@ -111,7 +111,7 @@ AIAOMR/
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
 │   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers
 │   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
-│   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types）
+│   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types/grid）
 │   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
 │   │   ├── verify/            # 不变量 A1–A12 + TAB onset 对账（R-20）
 │   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade，facts/apply 放实现）
@@ -1092,7 +1092,7 @@ out/<song>/
 
 | 字段 | 说明 |
 |---|---|
-| `stage` | `locate / skeleton / read / fuse / adjudicate / assemble / build` |
+| `stage` | `input / preprocess / locate / route / skeleton / read / verify / assemble / write / audit`（阶段名见 §10.3） |
 | `durationMs` / `p95Ms` | 阶段耗时（按系统统计，取 p95） |
 | `calls` / `retries` / `emptyReturns` | 调用数、重试数、空返回数 |
 | `inputTokens` / `outputTokens` / `cachedTokens` | 来自 `usage` |
@@ -1181,7 +1181,7 @@ out/<song>/
 |---|---|
 | `v` | 事件 schema 版本；破坏性变更必须升 |
 | `seq` | 从 1 单调递增，用于丢行检测与排序 |
-| `stage` | ∈ `ingest / locate / skeleton / read / verify / adjudicate / assemble / build / audit / eval / run` |
+| `stage` | ∈ `input / preprocess / locate / route / skeleton / read / verify / reread / assemble / write / audit / run`（与 `cli/run.py::STAGES`、`events/model.py::STAGES` 同步） |
 | `level` | ∈ `debug / info / warn / error` |
 | `event` | 点分命名 `域.动作`；**GUI 遇到未知事件名必须忽略，不得崩溃** |
 | `data` | 事件专属字段；遵循"小、平、可增量渲染" |

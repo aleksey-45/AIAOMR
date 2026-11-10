@@ -28,12 +28,11 @@ from ..score.preprofile import (
     plan_preprocess,
 )
 from .context import RunContext
-from .helpers import write_json
+from .helpers import PREPROCESS_MANIFEST, write_json
 
 STAGE = "preprocess"
 #: 逐页处理产物目录名；只在真的触发操作时创建。
 OUTPUT_DIR = "preprocess"
-MANIFEST = "preprocess.json"
 
 
 def load_page_image(path: str) -> Image.Image:
@@ -117,7 +116,7 @@ def stage_preprocess(ctx: RunContext) -> None:
                     "colorRatio": round(profile.pages[page].color_ratio, 4),
                 },
             )
-        write_json(ctx.out_dir / MANIFEST, {
+        write_json(ctx.out_dir / PREPROCESS_MANIFEST, {
             "version": PREPROCESS_VERSION,
             "inputSha256": getattr(ctx, "sha", ""),
             "pages": entries,

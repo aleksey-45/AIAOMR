@@ -25,7 +25,7 @@ from ..kernel.ir import Duration, SCHEMA_VERSION
 from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
 from .read import concurrency_limit, max_tokens_for
-from .schema import SchemaError
+from .schema import MAX_REPAIR_CHARS, SchemaError
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "rhythm_review.md"
 #: 复审 prompt 版本（注册表是唯一真相；调用记录用它，V-08）。
@@ -100,7 +100,7 @@ def validate_review(raw: str) -> ReviewResponse:
     except ValidationError as exc:
         first = exc.errors()[0]
         location = ".".join(str(part) for part in first.get("loc", ()))
-        raise SchemaError(f"结构不符：{location}: {first.get('msg', '')}"[:500]) from exc
+        raise SchemaError(f"结构不符：{location}: {first.get('msg', '')}"[:MAX_REPAIR_CHARS]) from exc
 
 
 def build_review_suffix(hints: dict) -> str:
@@ -181,7 +181,7 @@ def _review_one(
         except SchemaError as exc:
             last_error = exc
             suffix = build_review_suffix(hints) + \
-                " The previous reply failed validation: " + str(exc)[:500]
+                " The previous reply failed validation: " + str(exc)[:MAX_REPAIR_CHARS]
             continue
         return RhythmReviewResult(callId=task.callId, reviews=reviews,
                                   usage=usage_total, errorCode=None, attempts=attempts)

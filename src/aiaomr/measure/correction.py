@@ -25,11 +25,11 @@ from ..kernel.errors import ErrorCode
 from ..kernel.ir import SCHEMA_VERSION, Duration
 from ..providers.base import ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
+from .schema import MAX_REPAIR_CHARS, REPAIR_SUFFIX
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "correction.md"
 #: 整合回答很短（字段级修正，通常 0–个位数条），输出上限固定（§5.2 待登记）。
 _CORRECTION_MAX_TOKENS = 800
-_MAX_REPAIR_CHARS = 500
 _MAX_ATTEMPTS = 2
 CACHE_DIR = "correction"
 _DURATIONS = frozenset(get_args(Duration))
@@ -217,9 +217,9 @@ def request_corrections(
         try:
             corrections = parse_corrections(response.content)
         except CorrectionSchemaError as exc:
-            last_error = str(exc)[:_MAX_REPAIR_CHARS]
+            last_error = str(exc)[:MAX_REPAIR_CHARS]
             empty = not (response.content or "").strip()
-            suffix = base_suffix + "\n上一次回复未通过校验，请只输出规定形状的 json：" + last_error
+            suffix = base_suffix + REPAIR_SUFFIX + last_error
             continue
         outcome = CorrectionOutcome(corrections=corrections, cached=False,
                                     attempts=attempts, usage=tuple(usages))

@@ -33,6 +33,7 @@ from .budget import budget_measure_count
 from .bridges import (
     attach_digit_geometry, collect_tab_facts, detect_slides as _geometry_slides,
     fill_read_hints as _fill_hints, load_crop_images, materialize_crops)
+from .helpers import RHYTHM_GEOMETRY
 from .context import RunContext
 from .control import Blocked, block, make_provider
 
@@ -121,8 +122,6 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
         ctx.results.append(result)
 
 
-GEOMETRY_CACHE = "rhythm-geometry.json"
-
 READ_MODE_GEOMETRY = MODE_GEOMETRY
 READ_MODE_HYBRID = MODE_HYBRID
 READ_MODE_MODEL = MODE_MODEL
@@ -155,7 +154,7 @@ def choose_read_mode(
 
 def _submit_geometry(ctx: RunContext) -> tuple[dict, object]:
     """读几何缓存并在 plan 前提交几何池；提交口径是任务覆盖集的超集，collect 时按任务过滤。"""
-    path = ctx.out_dir / GEOMETRY_CACHE
+    path = ctx.out_dir / RHYTHM_GEOMETRY
     cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
     skip = {section.measure for section in ctx.skeleton.multiRest}
     wanted = sorted({
@@ -180,7 +179,7 @@ def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
     computed.update(
         {measure: results[measure] for measure in measures if measure in results})
     if [measure for measure in measures if measure not in cached]:
-        save_geometry_cache(ctx.out_dir / GEOMETRY_CACHE, ctx.sha,
+        save_geometry_cache(ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha,
                             ctx.skeleton.timeSignatures, ctx.pageset, computed)
     return {measure: computed[measure] for measure in measures if measure in computed}
 
@@ -339,7 +338,7 @@ def stage_read(ctx: RunContext) -> None:
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
         rhythms = refine_rhythms_with_tab_onsets(
             ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms, blocks)
-        save_geometry_cache(ctx.out_dir / GEOMETRY_CACHE, ctx.sha,
+        save_geometry_cache(ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha,
                             ctx.skeleton.timeSignatures, ctx.pageset, rhythms)
     tab = tab2 if tab2 is not None else tab1
     geometry = build_reads(
