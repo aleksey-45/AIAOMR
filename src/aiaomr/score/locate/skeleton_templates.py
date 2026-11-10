@@ -1,7 +1,7 @@
-"""骨架字形的基础工具：模板解码/打分、谱带掩码、孔洞特征（L3 locate 内部实现）。
+"""骨架字形的基础工具：模板构建/打分、谱带掩码、孔洞特征（L3 locate 内部实现）。
 
-§5.2 的路径锚点与全部固定常量留在 `skeleton.py`（`detectors.md` 按文件名校验），
-这里只放纯函数，尺寸/阈值都由调用方传入，所以本模块不 import facade。
+固定常量在 `skeleton_const.py`（S-10）；本模块直接 import 常量模块，构建模板数据后供
+`skeleton_printed.py` 与 facade `skeleton.py` 使用，不 import facade、不接收 `const` 形参。
 """
 
 from __future__ import annotations
@@ -9,13 +9,20 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from .skeleton_const import (
+    CANVAS_HEIGHT,
+    CANVAS_WIDTH,
+    LINE_ROW_PAD_PX,
+    TEXT_DIGITS_HEX,
+    TIMESIG_DIGITS_HEX,
+)
 from .tab.glyphs import normalize
 
 
-def decode(hex_text: str, height: int, width: int) -> np.ndarray:
+def decode(hex_text: str) -> np.ndarray:
     """hex 模板 → 归一化画布的 float32 二值掩码。"""
     bits = np.unpackbits(np.frombuffer(bytes.fromhex(hex_text), dtype=np.uint8))
-    return (bits.reshape(height, width) > 0.30).astype(np.float32)
+    return (bits.reshape(CANVAS_HEIGHT, CANVAS_WIDTH) > 0.30).astype(np.float32)
 
 
 def score(piece: np.ndarray, templates: dict[str, np.ndarray]) -> list[tuple[float, str]]:
@@ -28,14 +35,14 @@ def score(piece: np.ndarray, templates: dict[str, np.ndarray]) -> list[tuple[flo
     )
 
 
-def band(arr, top, bottom, left, right, cut, row_pad, staff_lines=None):
-    """一条带（墨迹掩码 0/1）；给了 `staff_lines` 就抹掉这些行 ±`row_pad` px。"""
+def band(arr, top, bottom, left, right, cut, staff_lines=None):
+    """一条带（墨迹掩码 0/1）；给了 `staff_lines` 就抹掉这些行 ±`LINE_ROW_PAD_PX` px。"""
     y0, y1 = max(0, int(top)), min(arr.shape[0], int(bottom))
     x0, x1 = max(0, int(left)), min(arr.shape[1], int(right))
     mask = (arr[y0:y1, x0:x1] < cut).astype(np.uint8)
     for line in staff_lines or ():
         row = int(round(float(line))) - y0
-        for delta in range(-row_pad, row_pad + 1):
+        for delta in range(-LINE_ROW_PAD_PX, LINE_ROW_PAD_PX + 1):
             if 0 <= row + delta < mask.shape[0]:
                 mask[row + delta, :] = 0
     return mask, y0, x0
@@ -89,3 +96,10 @@ def hole_centroid(mask: np.ndarray) -> float | None:
 def digit(piece: np.ndarray, templates: dict[str, np.ndarray], accept: float) -> str | None:
     scores = score(piece, templates)
     return scores[0][1] if scores and scores[0][0] >= accept else None
+
+
+TEXT_DIGITS = {label: decode(text) for label, text in TEXT_DIGITS_HEX.items()}
+TIMESIG_DIGITS = {label: decode(text) for label, text in TIMESIG_DIGITS_HEX.items()}
+TEMPLATE_HOLES = {label: holes((t > 0).astype(np.uint8)) for label, t in TEXT_DIGITS.items()}
+TEMPLATE_HOLE_CENTROIDS = {label: hole_centroid((t > 0).astype(np.uint8))
+                           for label, t in TEXT_DIGITS.items()}
