@@ -16,6 +16,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from ..score.class5.align import DedupeRecord, PageAssembly, SystemBand, align_frames
+from ..score.class5.stitch import stitch_pages
 from .helpers import file_sha256, write_json
 
 #: class-5 输入类别（规格 §1.1：视频截图/播放器画面）。
@@ -23,6 +24,9 @@ CLASS5 = 5
 ALIGN_ARTIFACT = "class5-align.json"
 #: 缓存信封版本：装配字段或序列化口径变了就 +1（旧文件自然当没有缓存）。
 ALIGN_CACHE_VERSION = 1
+#: 整曲拼页产物与缓存信封版本（拼页字段/裁切口径变了就 +1；v2 = 首带保留帧顶）。
+STITCH_ARTIFACT = "class5-stitch.json"
+STITCH_CACHE_VERSION = 2
 #: 信封元数据的键名：正文之外只放复用键，读方比较语义时忽略它。
 CACHE_META = "_cache"
 
@@ -129,5 +133,99 @@ def stage_class5_align(ctx) -> bool:
     return True
 
 
+def _read_stitch_cache(
+    artifact: Path, out_dir: Path, input_sha: str, frame_shas: list[str]
+) -> dict | None:
+    """校验 `_cache` 信封与拼页文件 sha；命中返回 (正文, 页面绝对路径)，否则 None。"""
+    if not artifact.exists():
+        return None
+    try:
+        raw = json.loads(artifact.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    meta = raw.get(CACHE_META) if isinstance(raw, dict) else None
+    if not isinstance(meta, dict) or meta.get("version") != STITCH_CACHE_VERSION:
+        return None
+    if meta.get("inputSha256") != input_sha or meta.get("frameShas") != frame_shas:
+        return None
+    pages, page_shas = raw.get("pages"), meta.get("pageShas")
+    if not isinstance(pages, list) or not pages or not isinstance(page_shas, list):
+        return None
+    if len(pages) != len(page_shas):
+        return None
+    try:
+        paths = [str(out_dir / str(item["path"])) for item in pages]
+        current = [file_sha256([path]) for path in paths]
+    except (KeyError, TypeError, OSError):
+        return None
+    if current != page_shas:
+        return None
+    return {"payload": raw, "paths": paths}
+
+
+def _save_stitch_cache(
+    artifact: Path, input_sha: str, frame_shas: list[str],
+    payload: dict, page_shas: list[str],
+) -> None:
+    """写 `_cache` 信封 + 拼页正文（原子替换；正文含 pages/bands/frameOrder）。"""
+    write_json(artifact, {
+        CACHE_META: {"version": STITCH_CACHE_VERSION, "inputSha256": input_sha,
+                     "frameShas": frame_shas, "pageShas": page_shas},
+        **payload,
+    })
+
+
+def _emit_stitch(ctx, payload: dict, cached: bool) -> None:
+    """发 `class5.stitch.done`：输入帧数、拼页数、系统数、是否命中缓存。"""
+    ctx.reporter.emit(
+        "input", "class5.stitch.done", cached=cached,
+        frames=int(payload.get("frames", 0)),
+        pages=len(payload.get("pages") or ()),
+        systems=int(payload.get("systems", 0)),
+    )
+
+
+def _use_stitched_pages(ctx, paths: list[str]) -> None:
+    """定位输入从帧图换成拼页：同步 `ctx.pages`/`ctx.sha`（原帧登记留在 input.json）。"""
+    ctx.pages = paths
+    ctx.sha = file_sha256(paths)
+
+
+def stage_class5_stitch(ctx) -> bool:
+    """class-5：多帧输入按装配顺序机械拼成一页，后续阶段改吃拼页；单图/其它 class no-op。"""
+    if int(ctx.args.input_class) != CLASS5 or len(ctx.pages) <= 1:
+        return False
+    out_dir = Path(ctx.out_dir)
+    artifact = out_dir / STITCH_ARTIFACT
+    force = set(getattr(ctx.args, "force", None) or ())
+    resume = bool(getattr(ctx.args, "resume", False))
+    input_sha = str(getattr(ctx, "sha", "") or "")
+    frame_shas = _frame_shas(list(ctx.pages))
+    if resume and "input" not in force and frame_shas is not None:
+        cached = _read_stitch_cache(artifact, out_dir, input_sha, frame_shas)
+        if cached is not None:
+            _use_stitched_pages(ctx, cached["paths"])
+            _emit_stitch(ctx, cached["payload"], cached=True)
+            return True
+    assembly = getattr(ctx, "class5_alignment", None)
+    if assembly is None:
+        return False
+    try:
+        payload = stitch_pages(assembly, list(ctx.pages), out_dir)
+    except Exception as exc:  # noqa: BLE001 - 拼页失败只降级，不能阻断输入阶段
+        ctx.reporter.emit(
+            "input", "class5.stitch.failed", level="warn",
+            error=type(exc).__name__, message=str(exc)[:300],
+        )
+        return False
+    paths = [str(out_dir / str(item["path"])) for item in payload["pages"]]
+    page_shas = [file_sha256([path]) for path in paths]
+    _save_stitch_cache(artifact, input_sha, frame_shas or [], payload, page_shas)
+    _use_stitched_pages(ctx, paths)
+    _emit_stitch(ctx, payload, cached=False)
+    return True
+
+
 __all__ = ["ALIGN_ARTIFACT", "ALIGN_CACHE_VERSION", "CLASS5", "PageAssembly",
-           "stage_class5_align"]
+           "STITCH_ARTIFACT", "STITCH_CACHE_VERSION", "stage_class5_align",
+           "stage_class5_stitch"]
