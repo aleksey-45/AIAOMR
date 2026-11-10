@@ -11,11 +11,14 @@
 
 ## 0. 结论摘要
 
-- **没有发现"同一行为被两三份完全相同的测试重复覆盖"**：测试函数体完全相同的组为 **0**；
-  跨文件近重复（token 相似度 ≥0.92）只有 **1 对**。测试套件整体不冗余。
-- 真正的冗余在**测试脚手架**：`_system` 在 17 个文件各写一份（合计 239 行）、`_page` 15 份
-  （119 行）、`_read`/`_block`/`_beat`/`_note`/`_run` 各 5–8 份，七类共约 **538 行**可上提
-  `tests/fixtures/` 工厂。
+- **测试按行为看基本不冗余，但"常量归一"后仍能找出重复用例**：函数体逐字节相同的组为 **0**；
+  把字面量替换成占位符后有 **20 组 44 例**（其中同文件 15 组），主要是分层守卫/阈值锁的
+  "同一段逻辑换参数"；跨文件重复集中在 route/correction 两个 prompt 文件与 corpus/单测各一份
+  的字形常量锁。测试套件没有"同一行为被测三遍"的问题，**重复的是脚手架与样板**。
+- 真正的冗余在**测试脚手架**：`_system` 在 17–18 个文件各写一份（合计 239 行）、`_page` 15 份
+  （119 行）、`_read`/`_block`/`_beat`/`_note`/`_run` 各 5–8 份，七类共约 **538 行**；另有
+  **11 份手写假 Reporter + ≥10 份假 Ctx**（可再省 300–400 行），`skeleton()`/tab 夹具/idempotent
+  与 locate-resume 的假上下文也各复制多份。
 - **源码唯一的红线级问题**：`cli/stage_read.py` 的 measures 缓存 JSON 不是原子写，读侧也不
   容忍损坏文件——违反 AGENTS"所有 JSON 先写临时文件再改名"，`--resume` 遇到半截文件会直接
   崩（详见 §2 第 1 条）。
@@ -74,6 +77,21 @@
 `test_cli.py` 1317 行，`test_beams.py` 603、`test_integrate.py` 573、`test_read.py` 564、
 `test_events.py` 513。建议按"被测模块/阶段"再拆（不影响覆盖率，只提升导航性）。
 
+### 1.5 补充：专项复审（常量归一/假件/oracle）
+
+| # | 位置/规模 | 事实 | 建议 |
+|---|---|---|---|
+| T-06（阻断） | `tests/test_events.py:395-399` | "空 data 不崩"用例的唯一断言是 `assert line is None or isinstance(line, str)`——renderer 返回任何字符串/None 都通过，等于没测内容；同文件另有 6 处 `assert isinstance(line, str)` 作首断言（84/112/138/332/362/391），紧随其后的 `in`/`startswith` 已蕴含其为 str | 删恒真断言；改成对渲染结果的具体断言（或显式断言 `is None`），6 处 `isinstance` 一并删 |
+| T-07 | `tests/measure/test_prompts.py:20-59` vs `test_route_prompt.py:108-124`、`test_correction_prompt.py:82-124` | `LOADERS` 已覆盖全部 7 个 prompt 的"前缀逐字节稳定 + 版本串注入 + json 字面量 + 禁用词"；route/correction 专文件里 4 组用例是逐句复制；`correction.md` 的 `is_file()` 也被 `test_registry_covers_every_prompt_file` 的 glob 集合相等覆盖 | 专文件只保留各自专有契约（字段闭集、suffix 内容、failed-default），通用前缀/禁令归 `test_prompts.py` |
+| T-08 | 常量归一后 **20 组 44 例**（同文件 15 组） | 例：`test_layers.py:147/186/195/205`（只差路径/import 串/LAY 码）、`test_code_budget.py:72/79/88`、`test_beam_hooks.py:70/94/108`、`test_dots.py:218/229`、`test_flags.py:112/124`、`test_lines.py:57/64`、`staff/test_read.py:202/214` | 每组并成一条 `pytest.mark.parametrize`（全库仅 56 处 parametrize/1128 测试，密度偏低） |
+| T-09 | `tests/score/locate/tab/test_glyphs.py:162` ↔ `tests/corpus/test_staff_glyph_library.py:84` | 同一模块的 3 条常量断言逐字相同，corpus 那份还是 `slow` | 删 corpus 那份；负向 `hasattr` 断言最好换成行为断言（掩码无合成墨迹） |
+| T-10 | `tests/score/locate/staff/test_accidentals.py:334-373` | 一个测试平铺 **38 条** `assert _XXX == 值`；同目录 beams/dots/flags/heads/rests/stems/lines 都用 `test_constants_are_locked_to_spec_5_2(name, value)` 参数化；`check_detector_docs.py` 只查名字、不查值，等于阈值有第三份副本 | 改参数化表，或把值锁纳入 `check_detector_docs` 的 `VALUE_SCOPES` |
+| T-11 | 11 个文件写假 Reporter（`test_ai_router.py:71/90`、`test_class5_align.py:113/121`、`test_class5_stitch.py:113/121`、`test_measure_chain.py:96/104`、`test_preprocess.py:50/58`、`test_skeleton.py:215/226`、`test_reread_alarms.py:349/357`、`test_cli.py:895/1268`、`test_idempotent_rerun.py:27/35`、`test_locate_resume.py:34/42` 等）；`test_idempotent_rerun.py:57-63` 与 `test_locate_resume.py:61-67` 的 `stage_begin/stage_end` 逐字节相同 | `conftest.py` 加 `fake_reporter` fixture 与 `make_ctx(**fields)` 工厂；两套 CLI 假上下文合成一个 |
+| T-12 | `tests/score/test_ai_router.py:181-183`、`tests/measure/test_prompts.py:73`、`test_geometry_jobs.py:122-123,161` | 同一条 `ops == choose_route(...).ops` 断言连写两遍；`assert "pitch" in text` 自称"只作为禁止词出现"却未断言位置；时间戳只断言 `is not None`（时序已由 `timings_ms` 覆盖） | 删重复断言 / 改成禁止句式 / 并进时序比较 |
+| T-13 | `test_shapes.py:152-182`、`test_beams.py:455-561`、`test_rests.py:335-347`、`test_heads.py:466`、`test_page.py:219`、`test_crop_plan.py:255` | 测试里重写实现当 oracle（`_reference_segment_slope`/`_reference_merge_similar` 等约 200 行），且从被测模块取阈值常量回用——oracle 与 SUT 共用阈值，等价门可能"一起错" | 保留真图 golden 作等价门；`_reference_*` 加到期日或删除，避免同一改动要改两处 |
+| T-14 | `tests/conftest.py:77-128` | `patch_rhythm_symbols` 与 `patch_read_system` 是两份 25 行同构上下文管理器，后者全库仅 1 个消费者 | 合成 `patch_cached(module_name, attr)` 工厂；单消费者的 session fixture 放回使用文件 |
+| T-15 | `test_accidentals.py:331`、`test_crop_plan.py:70`、`test_packaging.py:21` | 行为测试夹带私有常量断言/`callable(cli.main)` 这类 import 副产品 | 常量断言集中到参数化 constants 测试，行为测试只断言行为 |
+
 ## 2. 源码冗余语法结构与非地道写法
 
 | # | 位置 | 事实 | 建议 |
@@ -130,9 +148,12 @@
 ## 5. 修复优先级
 
 1. **P0（红线，建议立刻修）**：S-01 measures 缓存原子写 + 损坏容忍（含 `--resume` 回归测试）。
-2. **P1（测试可维护性）**：T-01 上提 `_page/_system` 等工厂（约 −350 行重复）；T-05 删 2 处
-   debug `print`；4 处 sleep 改 Event/假时钟；46 个裸 `raises` 中凡是 `ErrorCode` 的补
-   `code` 断言；T-04 的 10 处重复断言逐条确认。
+2. **P1（测试可维护性）**：T-06 删恒真断言与 6 处多余 `isinstance`；T-07 把 prompt 通用用例
+   归并到 `test_prompts.py`；T-08 把 20 组 44 例并成 parametrize；T-09 删 corpus 重复常量锁；
+   T-11/T-14 上提假 Reporter/假 Ctx 与 patch 工厂（约 −400 行）；T-01 上提 `_page/_system`
+   等工厂（约 −350 行）；T-05 删 2 处 debug `print`；4 处 sleep 改 Event/假时钟；46 个裸
+   `raises` 中凡是 `ErrorCode` 的补 `code` 断言；T-04 的 10 处重复断言逐条确认；T-13 的
+   `_reference_*` oracle 加到期日或删除。
 3. **P2（源码整洁）**：S-02/S-03 抽公共错误基类与调用骨架；S-04/S-05/S-06 清死变量/未用
    import/参数；S-07/S-08/S-09 口径统一；S-11 deg 公共函数；S-13 样例行；S-15 可选的
    ruff/black 配置（dev-only，需按 AGENTS 登记）；给 33 个公开函数补 docstring。
