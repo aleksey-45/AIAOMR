@@ -213,7 +213,7 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     task = make_task(tmp_path, measures=(1,))
     task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "6/8"})
 
-    suffix = build_suffix(task, cfg)
+    suffix = build_suffix(task)
 
     assert "第 1 小节" in suffix
     assert "拍号：6/8" in suffix
@@ -229,7 +229,7 @@ def test_suffix_pitch_octave_follows_sp03(tmp_path: Path) -> None:
     task = make_task(tmp_path, measures=(1,))
     task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "4/4"})
 
-    suffix = build_suffix(task, cfg)
+    suffix = build_suffix(task)
 
     assert "高一个八度" in suffix
     assert "没有八度移调" not in suffix
@@ -299,10 +299,10 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
 def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:
     cfg = load_config("deepseek_flash")
     task = make_task(tmp_path, measures=(1,))
-    assert "数字块" not in build_suffix(task, cfg)
+    assert "数字块" not in build_suffix(task)
 
     task.hints["expectedBlockCount"] = 7
-    suffix = build_suffix(task, cfg)
+    suffix = build_suffix(task)
 
     assert "共有 7 个数字块" in suffix
     assert "连音后半用 tieFromPrevious=true" in suffix
@@ -313,7 +313,7 @@ def test_suffix_appends_alarm_reread_hints_at_the_end(tmp_path: Path) -> None:
     cfg = load_config("deepseek_flash")
     plain = make_task(tmp_path, measures=(1,))
     plain.hints["expectedBlockCount"] = 3
-    baseline = build_suffix(plain, cfg)
+    baseline = build_suffix(plain)
 
     task = make_task(tmp_path, measures=(1,))
     task.hints["expectedBlockCount"] = 3
@@ -322,7 +322,7 @@ def test_suffix_appends_alarm_reread_hints_at_the_end(tmp_path: Path) -> None:
         {"rule": "A4b", "measure": 1, "claimed": "notehead",
          "expected": "digit or tieFromPrevious"},
     ]
-    suffix = build_suffix(task, cfg)
+    suffix = build_suffix(task)
 
     assert suffix.startswith(baseline)
     assert suffix.index("盲读复读报警 A1") > suffix.index("数字块")

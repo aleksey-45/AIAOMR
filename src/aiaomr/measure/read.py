@@ -16,13 +16,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from ..kernel.config import Config
-from ..kernel.contracts import MeasureResult, MeasureTask
-from ..kernel.errors import ErrorCode
-from ..kernel.ir import SCHEMA_VERSION
-from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
+from ..kernel.contracts import MeasureRead, MeasureResult, MeasureTask
+from ..providers.base import VisionProvider
 from . import prompt_registry
 from .convert import convert_measures
-from .schema import MAX_REPAIR_CHARS, SchemaError, validate
+from .schema import validate
+from .vision_retry import call_with_schema_retry, load_crop_image, require_crop
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
 #: 读小节 prompt 的版本（注册表是唯一真相；落盘调用记录用它，V-08）。
@@ -59,7 +58,7 @@ def key_display(key: str) -> str:
     return key
 
 
-def build_suffix(task: MeasureTask, cfg: Config) -> str:
+def build_suffix(task: MeasureTask) -> str:
     """可变后缀：先说要读哪几个小节，再把骨架定死的参考参数写在后面。
 
     参考信息（拍号、调号、谱号、调弦、弦号）一律由骨架给出，读小节的模型只负责
@@ -118,59 +117,38 @@ def concurrency_limit(cfg: Config, provider: VisionProvider) -> int:
     return max(1, min(int(cfg.provider.max_concurrency), limit))
 
 
+def _parse_read(
+    raw: str, task: MeasureTask, multirest: dict[int, int] | None
+) -> list[MeasureRead]:
+    """严格校验 + 转 IR：形状/编号/弦号任一不符都按 schema 失败重试（G2/G3）。"""
+    return convert_measures(validate(raw), task, task.hints or {}, multirest=multirest)
+
+
 def _read_one(
     task: MeasureTask,
     provider: VisionProvider,
     cfg: Config,
     multirest: dict[int, int] | None = None,
 ) -> MeasureResult:
-    if not task.crop.has_clef:
-        raise ValueError(f"裁片不含谱号区，禁止送出（RD-04）：{task.callId}")
-    image_path = Path(task.crop.path)
-    if not image_path.exists():
-        raise ValueError(f"裁片文件不存在：{image_path}")
-    image = ImageInput(image_path.read_bytes(), "image/png")
-
-    suffix = build_suffix(task, cfg)
-    attempts = 0
-    usage_total: dict[str, int] = {}
-    while attempts < _MAX_SCHEMA_ATTEMPTS:
-        attempts += 1
-        request = VisionRequest(
-            call_id=task.callId,
-            prompt_prefix=load_prompt(),
-            prompt_suffix=suffix,
-            images=(image,),
-            max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
-            thinking=bool(cfg.provider.thinking),
-            prompt_version=PROMPT_VERSION,
-            schema_version=SCHEMA_VERSION,
-        )
-        try:
-            response = provider.read(request)
-        except ProviderError as exc:
-            return MeasureResult(
-                callId=task.callId, reads=[], usage=usage_total or None, errorCode=exc.code
-            )
-        # 已付费的调用都要进账本：失败重试同样累加 usage（口径同 rhythm_review）。
-        for key, value in (response.usage or {}).items():
-            if isinstance(value, int):
-                usage_total[key] = usage_total.get(key, 0) + value
-        try:
-            parsed = validate(response.content)
-            reads = convert_measures(parsed, task, task.hints or {}, multirest=multirest)
-        except SchemaError as exc:
-            suffix = build_suffix(task, cfg) + " The previous reply failed validation: " + str(exc)[:MAX_REPAIR_CHARS]
-            continue
-        return MeasureResult(
-            callId=task.callId,
-            reads=reads,
-            usage=usage_total or None,
-            errorCode=None,
-        )
+    require_crop(task, "RD-04")
+    image = load_crop_image(task)
+    outcome = call_with_schema_retry(
+        provider,
+        task=task,
+        prompt_prefix=load_prompt(),
+        prompt_version=PROMPT_VERSION,
+        build_suffix=lambda: build_suffix(task),
+        parse=lambda raw: _parse_read(raw, task, multirest),
+        max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
+        thinking=bool(cfg.provider.thinking),
+        image=image,
+        max_attempts=_MAX_SCHEMA_ATTEMPTS,
+    )
     return MeasureResult(
-        callId=task.callId, reads=[], usage=usage_total or None,
-        errorCode=ErrorCode.E_VLM_SCHEMA,
+        callId=task.callId,
+        reads=outcome.value or [],
+        usage=outcome.usage or None,
+        errorCode=outcome.error_code,
     )
 
 

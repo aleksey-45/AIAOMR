@@ -20,12 +20,12 @@ from ..kernel.contracts import (
     RhythmReviewMeasure,
     RhythmReviewResult,
 )
-from ..kernel.errors import ErrorCode
-from ..kernel.ir import Duration, SCHEMA_VERSION
-from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
+from ..kernel.ir import Duration
+from ..providers.base import VisionProvider
 from . import prompt_registry
 from .read import concurrency_limit, max_tokens_for
 from .schema import MAX_REPAIR_CHARS, SchemaError
+from .vision_retry import call_with_schema_retry, load_crop_image, require_crop
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "rhythm_review.md"
 #: 复审 prompt 版本（注册表是唯一真相；调用记录用它，V-08）。
@@ -144,50 +144,37 @@ def _convert(parsed: ReviewResponse, task: MeasureTask) -> list[RhythmReviewMeas
 def _review_one(
     task: MeasureTask, provider: VisionProvider, cfg: Config
 ) -> RhythmReviewResult:
-    if not task.crop.has_clef:
-        raise ValueError(f"裁片不含谱号区，禁止送出（RD-04/AD-06）：{task.callId}")
-    image_path = Path(task.crop.path)
-    if not image_path.exists():
-        raise ValueError(f"裁片文件不存在：{image_path}")
-    image = ImageInput(image_path.read_bytes(), "image/png")
+    require_crop(task, "RD-04/AD-06")
+    image = load_crop_image(task)
     hints = task.hints or {}
-    suffix = build_review_suffix(hints)
-    attempts = 0
-    usage_total: dict = {}
-    while attempts < _MAX_SCHEMA_ATTEMPTS:
-        attempts += 1
-        request = VisionRequest(
-            call_id=task.callId,
-            prompt_prefix=load_review_prompt(),
-            prompt_suffix=suffix,
-            images=(image,),
-            max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
-            thinking=bool(cfg.provider.thinking),
-            prompt_version=PROMPT_VERSION,
-            schema_version=SCHEMA_VERSION,
+    outcome = call_with_schema_retry(
+        provider,
+        task=task,
+        prompt_prefix=load_review_prompt(),
+        prompt_version=PROMPT_VERSION,
+        build_suffix=lambda: build_review_suffix(hints),
+        parse=lambda raw: _convert(validate_review(raw), task),
+        max_tokens=max_tokens_for(cfg.provider.max_tokens_rule, len(task.measures)),
+        thinking=bool(cfg.provider.thinking),
+        image=image,
+        max_attempts=_MAX_SCHEMA_ATTEMPTS,
+    )
+    if outcome.error_code is not None:
+        # 复审的历史口径：失败不返回 usage，只记尝试次数（与读链记账差异保持原样）。
+        return RhythmReviewResult(
+            callId=task.callId,
+            reviews=[],
+            usage=None,
+            errorCode=outcome.error_code,
+            attempts=outcome.attempts,
         )
-        try:
-            response = provider.read(request)
-        except ProviderError as exc:
-            return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
-                                      errorCode=exc.code, attempts=attempts)
-        for key, value in (response.usage or {}).items():
-            if isinstance(value, int):
-                usage_total[key] = usage_total.get(key, 0) + value
-        try:
-            parsed = validate_review(response.content)
-            reviews = _convert(parsed, task)
-        except SchemaError as exc:
-            suffix = (
-                build_review_suffix(hints)
-                + " The previous reply failed validation: "
-                + str(exc)[:MAX_REPAIR_CHARS]
-            )
-            continue
-        return RhythmReviewResult(callId=task.callId, reviews=reviews,
-                                  usage=usage_total, errorCode=None, attempts=attempts)
-    return RhythmReviewResult(callId=task.callId, reviews=[], usage=None,
-                              errorCode=ErrorCode.E_VLM_SCHEMA, attempts=attempts)
+    return RhythmReviewResult(
+        callId=task.callId,
+        reviews=outcome.value or [],
+        usage=outcome.usage,
+        errorCode=None,
+        attempts=outcome.attempts,
+    )
 
 
 def review_systems(
