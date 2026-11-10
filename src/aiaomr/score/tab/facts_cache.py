@@ -2,7 +2,7 @@
 
 `reads=None` 为机器读：只用仓库内 SVG 模板先验分类，不需要模型调用；传 `reads` 为对账
 模式：模型 digit 当弱种子入库，分类时排除该块自己的种子，并产出 A8/A8b 事实。
-纯函数：不调模型、不写文件。裁片扫描与坐标换算在 `facts_scan.py`。
+纯函数：不调模型、不写文件。裁片扫描与坐标换算在 `facts.py`。
 闷音 `X` 与数字走同一条分类链，语义由 `value_of_digits` 处理。
 """
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,14 +22,9 @@ from ..verify.digit_check import (
     build_count_facts,
     build_glyph_facts,
 )
-from .facts_scan import (
-    GlyphSample,
-    TabFacts,
-    add_seeds,
-    blocks_per_measure,
-    prepare_task,
-    stored_blocks,
-)
+
+if TYPE_CHECKING:  # 只给注解用；运行期在 read_tab_facts 里延迟 import，避免循环。
+    from .facts import GlyphSample, TabFacts
 
 
 def _normalized_glyphs(
@@ -144,6 +140,8 @@ def read_tab_facts(
     `derived`：run 内复用缓存（第一遍填 `"glyphs"` 归一化字形，第二遍直接取）；
     `machine_labels`：第二遍复用第一遍的机器标签（纯先验分类，逐字段相同），省一次全量分类。
     """
+    from . import facts  # 延迟 import：facts 是本公开入口，反向 import 本模块做 re-export。
+
     reads_by_index = {read.index: read for read in (reads or [])}
     library = GlyphLibrary()
     library.add_priors()
@@ -156,16 +154,16 @@ def read_tab_facts(
 
     for task in tasks:
         if prepared is None:
-            task_prepared = prepare_task(task, systems, images)
+            task_prepared = facts.prepare_task(task, systems, images)
         elif task.callId in prepared:
             task_prepared = prepared[task.callId]
         else:
-            task_prepared = prepare_task(task, systems, images)
+            task_prepared = facts.prepare_task(task, systems, images)
             prepared[task.callId] = task_prepared
         if task_prepared is None:
             continue
         blocks, masks_by_block, _layout, _spacing, width = task_prepared
-        for measure_index, items in blocks_per_measure(blocks, task, width).items():
+        for measure_index, items in facts.blocks_per_measure(blocks, task, width).items():
             read = reads_by_index.get(measure_index)
             if reads is not None and (read is None or read.unreadable or not read.beats):
                 continue
@@ -177,10 +175,10 @@ def read_tab_facts(
                 glyphs_by_measure[measure_index] = glyphs
             block_dicts = [{"string": int(block.string), "tied": bool(block.tied)}
                            for _index, block, _x, _left, _right in items]
-            blocks_by_measure[measure_index] = stored_blocks(items)
+            blocks_by_measure[measure_index] = facts.stored_blocks(items)
             if read is None:
                 continue
-            add_seeds(
+            facts.add_seeds(
                 library, samples, tags_by_block, task, measure_index, read,
                 items, block_dicts, glyphs_by_measure[measure_index], masks_by_block,
             )
@@ -203,16 +201,16 @@ def read_tab_facts(
         blocks_by_measure, glyphs_by_measure, machine_labels)
 
     if reads is None:
-        facts: list[GlyphFact] = []
+        glyph_facts: list[GlyphFact] = []
         counts: list[DigitCountFact] = []
     else:
         ordered_reads = [reads_by_index[index] for index in blocks_by_measure]
-        facts = build_glyph_facts(ordered_reads, blocks_by_measure, labels_by_measure)
+        glyph_facts = build_glyph_facts(ordered_reads, blocks_by_measure, labels_by_measure)
         counts = build_count_facts(ordered_reads, blocks_by_measure)
-    return TabFacts(
+    return facts.TabFacts(
         blocks_by_measure=blocks_by_measure,
         labels_by_measure=labels_by_measure,
-        facts=facts,
+        facts=glyph_facts,
         counts=counts,
         samples=samples,
         classes=library.counts(),

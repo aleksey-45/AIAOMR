@@ -13,7 +13,7 @@ import numpy as np
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
 from aiaomr.kernel.ir import Beat, Evidence
 from aiaomr.score.locate.tab.bars import find_bars
-from aiaomr.score.tab import facts_scan as tab_impl
+from aiaomr.score.tab import facts as tab_impl
 from aiaomr.score.tab.read import read_tab_facts
 from tests.fixtures.ir import note
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
