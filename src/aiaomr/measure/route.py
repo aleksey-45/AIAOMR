@@ -11,7 +11,7 @@
 
 确定性口径（规格 §1.7）：采样参数不保证可复现，靠**缓存 + 幂等**——同一
 `inputSha256` + `routeVersion` 命中磁盘缓存不重复付费；重试只回传截断到 500 字以内的
-错误摘要；同输入两次运行返回同一份已校验决定。
+错误摘要；同输入两次运行返回同一份已校验决定。缓存信封与重试循环在 `text_call`。
 """
 
 from __future__ import annotations
@@ -23,13 +23,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import SCHEMA_VERSION
-from ..providers.base import ProviderError, VisionProvider, VisionRequest
+from ..providers.base import VisionProvider
 from . import prompt_registry
-from .schema import MAX_REPAIR_CHARS, REPAIR_SUFFIX
+from .text_call import cache_path, call_with_retry, read_cache, write_cache
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "route.md"
 #: 路由回答很短（每页一组 opId），输出上限固定（固定常量，规格 §5.2 待登记）。
@@ -37,6 +43,7 @@ _ROUTE_MAX_TOKENS = 600
 _MAX_ATTEMPTS = 2
 #: 缓存布局：`<out>/route/<inputSha256>/<routeVersion>.json`（计划 T5）。
 CACHE_DIR = "route"
+_VERSION_KEY = "routeVersion"
 _OP_PATTERN = re.compile(r"^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$")
 
 
@@ -162,47 +169,31 @@ def unknown_ops(decision: RouteDecision, allowed: Collection[str]) -> list[str]:
     return sorted({op for page in decision.pages for op in page.ops if op not in known})
 
 
-def cache_path(out_dir: str | Path, input_sha256: str, version: str | None = None) -> Path:
-    """缓存路径：`<out>/route/<inputSha256>/<routeVersion>.json`。"""
-    version = version or prompt_registry.version_for("route")
-    return Path(out_dir) / CACHE_DIR / input_sha256 / f"{version}.json"
+def _decode_cache(raw: dict[str, Any]) -> RouteDecision:
+    """缓存载荷 → 路由决定；形状不符抛 `ValidationError`（由 `read_cache` 当未命中）。"""
+    return RouteDecision.model_validate(raw.get("decision"))
 
 
-def _read_cache(path: Path) -> RouteDecision | None:
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(raw, dict) or raw.get("routeVersion") != prompt_registry.version_for("route"):
-        return None
-    try:
-        return RouteDecision.model_validate(raw.get("decision"))
-    except ValidationError:
-        return None
+def _parse_closed(raw: str, allowed: tuple[str, ...]) -> RouteDecision:
+    """严格 schema + opId 闭集校验；越界按 schema 失败处理（重试语义与入口一致）。"""
+    decision = parse_route(raw)
+    problems = unknown_ops(decision, allowed)
+    if problems:
+        raise RouteSchemaError(f"opId 不在闭集：{problems}")
+    return decision
 
 
-def _write_cache(
-    path: Path,
-    input_sha256: str,
-    decision: RouteDecision,
-    attempts: int,
-    usages: tuple[dict, ...],
-) -> None:
-    """原子写缓存（先写同目录 `.tmp` 再改名）；格式给审计留输入 SHA 与版本。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "version": 1,
-        "inputSha256": input_sha256,
-        "routeVersion": prompt_registry.version_for("route"),
-        "decision": decision.model_dump(mode="json"),
-        "attempts": attempts,
-        "usage": list(usages),
-    }
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8"
-    )
-    temporary.replace(path)
+def _make_error(
+    code: ErrorCode, message: str, attempts: int, usage: tuple[dict, ...]
+) -> RouteError:
+    return RouteError(code, message, attempts=attempts, usage=usage)
+
+
+def _make_failure(
+    code: ErrorCode, message: str, attempts: int, _usage: tuple[dict, ...]
+) -> RouteError:
+    """重试用尽的错误：沿用历史口径，不带 usage（只保 code/message/attempts）。"""
+    return RouteError(code, message, attempts=attempts)
 
 
 def route(
@@ -228,49 +219,34 @@ def route(
     if not allowed:
         raise ValueError("allowed_ops 不能为空：opId 闭集必须由 L3 从 OperationRegistry 传入")
     version = prompt_registry.version_for("route")
-    cache_file = cache_path(out_dir, input_sha256, version)
+    cache_file = cache_path(out_dir, CACHE_DIR, input_sha256, version)
     if not force:
-        cached = _read_cache(cache_file)
+        cached = read_cache(cache_file, _VERSION_KEY, version, _decode_cache)
         if cached is not None:
             return RouteOutcome(decision=cached, cached=True, attempts=0)
-    base_suffix = build_suffix(profile, input_class=input_class, allowed_ops=allowed)
-    suffix = base_suffix
-    usages: list[dict] = []
-    last_error = ""
-    empty = False
-    attempts = 0
-    while attempts < _MAX_ATTEMPTS:
-        attempts += 1
-        request = VisionRequest(
-            call_id="route",
-            prompt_prefix=load_prompt(version),
-            prompt_suffix=suffix,
-            images=(),
-            max_tokens=_ROUTE_MAX_TOKENS,
-            thinking=False,
-            prompt_version=version,
-            schema_version=SCHEMA_VERSION,
-        )
-        try:
-            response = provider.read(request)
-        except ProviderError as exc:
-            raise RouteError(exc.code, str(exc), attempts=attempts,
-                             usage=tuple(usages)) from exc
-        usages.append(dict(response.usage or {}))
-        try:
-            decision = parse_route(response.content)
-            problems = unknown_ops(decision, allowed)
-            if problems:
-                raise RouteSchemaError(f"opId 不在闭集：{problems}")
-        except RouteSchemaError as exc:
-            last_error = str(exc)[:MAX_REPAIR_CHARS]
-            empty = not (response.content or "").strip()
-            suffix = base_suffix + REPAIR_SUFFIX + last_error
-            continue
-        outcome = RouteOutcome(
-            decision=decision, cached=False, attempts=attempts, usage=tuple(usages)
-        )
-        _write_cache(cache_file, input_sha256, decision, attempts, outcome.usage)
-        return outcome
-    code = ErrorCode.E_VLM_EMPTY if empty else ErrorCode.E_VLM_SCHEMA
-    raise RouteError(code, last_error or "路由调用失败", attempts=attempts)
+    result = call_with_retry(
+        provider,
+        call_id="route",
+        prompt_prefix=load_prompt(version),
+        base_suffix=build_suffix(profile, input_class=input_class, allowed_ops=allowed),
+        max_tokens=_ROUTE_MAX_TOKENS,
+        prompt_version=version,
+        parse=lambda raw: _parse_closed(raw, allowed),
+        make_error=_make_error,
+        default_message="路由调用失败",
+        max_attempts=_MAX_ATTEMPTS,
+        make_failure=_make_failure,
+    )
+    write_cache(
+        cache_file,
+        input_sha256=input_sha256,
+        version_key=_VERSION_KEY,
+        version=version,
+        payload_key="decision",
+        payload=result.value.model_dump(mode="json"),
+        attempts=result.attempts,
+        usage=result.usage,
+    )
+    return RouteOutcome(
+        decision=result.value, cached=False, attempts=result.attempts, usage=result.usage
+    )

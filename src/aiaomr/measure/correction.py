@@ -2,13 +2,14 @@
 
 职责边界（规格 §2.0、§4.2、§2.11）：
 - 本模块只做"机器事实表 → 一次文本模型调用 → 受限 schema 校验"。**不**采纳、**不**改读数、
-  **不**发事件：采纳规则（机器不变量）在 L3 `score/integrate.py`，事件与编排在 `cli/reread.py`。
+  **不**发事件：采纳规则在 L3 `score/integrate.py`，事件与编排在 `cli/reread.py`。
 - 盲读独立性：请求只带机器候选与证据（后缀），**不带第一次读出的音符**；不送任何图片。
 - 输出只允许 `{corrections:[{measure,beat,field,value,reason}]}`；字段与取值是闭集（版本见
-  `prompt_registry`；`mute` 自 correction-2 起），越界一律按 schema 失败处理（重试 ≤1 后抛 `CorrectionError`）。
+  `prompt_registry`；`mute` 自 correction-2 起），越界按 schema 失败处理（重试 ≤1 后抛
+  `CorrectionError`）。
 
 确定性口径（规格 §1.7）：缓存 + 幂等；同一 `inputSha256` + `correctionVersion` 命中磁盘缓存
-不重复付费；重试只回传截断到 500 字以内的错误摘要。
+不重复付费；重试只回传截断到 500 字以内的错误摘要。缓存信封与重试循环在 `text_call`。
 """
 
 from __future__ import annotations
@@ -22,16 +23,17 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import SCHEMA_VERSION, Duration
-from ..providers.base import ProviderError, VisionProvider, VisionRequest
+from ..kernel.ir import Duration
+from ..providers.base import VisionProvider
 from . import prompt_registry
-from .schema import MAX_REPAIR_CHARS, REPAIR_SUFFIX
+from .text_call import cache_path, call_with_retry, read_cache, write_cache
 
 _PROMPT_PATH = Path(__file__).parent / "prompts" / "correction.md"
 #: 整合回答很短（字段级修正，通常 0–个位数条），输出上限固定（§5.2 待登记）。
 _CORRECTION_MAX_TOKENS = 800
 _MAX_ATTEMPTS = 2
 CACHE_DIR = "correction"
+_VERSION_KEY = "correctionVersion"
 _DURATIONS = frozenset(get_args(Duration))
 
 
@@ -133,42 +135,16 @@ def parse_corrections(raw: str) -> tuple[Correction, ...]:
         raise CorrectionSchemaError(f"结构不符：{exc.errors()[0].get('msg', '')}") from exc
 
 
-def cache_path(out_dir: str | Path, input_sha256: str, version: str | None = None) -> Path:
-    """缓存路径：`<out>/correction/<inputSha256>/<correctionVersion>.json`。"""
-    version = version or prompt_registry.version_for("correction")
-    return Path(out_dir) / CACHE_DIR / input_sha256 / f"{version}.json"
+def _decode_cache(raw: dict[str, Any]) -> tuple[Correction, ...]:
+    """缓存载荷 → 修正元组；形状不符抛 `ValidationError`（由 `read_cache` 当未命中）。"""
+    corrections = CorrectionSet.model_validate({"corrections": raw.get("corrections")})
+    return tuple(corrections.corrections)
 
 
-def _read_cache(path: Path) -> tuple[Correction, ...] | None:
-    try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(raw, dict) or raw.get("correctionVersion") != prompt_registry.version_for("correction"):
-        return None
-    try:
-        return tuple(CorrectionSet.model_validate({"corrections": raw.get("corrections")}).corrections)
-    except ValidationError:
-        return None
-
-
-def _write_cache(
-    path: Path, input_sha256: str, corrections: tuple[Correction, ...],
-    attempts: int, usages: tuple[dict, ...],
-) -> None:
-    """原子写缓存（先写同目录 `.tmp` 再改名）。"""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "version": 1,
-        "inputSha256": input_sha256,
-        "correctionVersion": prompt_registry.version_for("correction"),
-        "corrections": [item.model_dump(mode="json") for item in corrections],
-        "attempts": attempts,
-        "usage": list(usages),
-    }
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding="utf-8")
-    temporary.replace(path)
+def _make_error(
+    code: ErrorCode, message: str, attempts: int, usage: tuple[dict, ...]
+) -> CorrectionError:
+    return CorrectionError(code, message, attempts=attempts, usage=usage)
 
 
 def request_corrections(
@@ -185,46 +161,33 @@ def request_corrections(
     失败 → `E_VLM_SCHEMA`；两次都是空返回 → `E_VLM_EMPTY`。缓存命中时 `attempts=0`。
     """
     version = prompt_registry.version_for("correction")
-    cache = cache_path(out_dir, input_sha256, version)
+    cache = cache_path(out_dir, CACHE_DIR, input_sha256, version)
     if not force:
-        cached = _read_cache(cache)
+        cached = read_cache(cache, _VERSION_KEY, version, _decode_cache)
         if cached is not None:
             return CorrectionOutcome(corrections=cached, cached=True, attempts=0)
-    base_suffix = build_suffix(facts)
-    suffix = base_suffix
-    usages: list[dict] = []
-    last_error = ""
-    empty = False
-    attempts = 0
-    while attempts < _MAX_ATTEMPTS:
-        attempts += 1
-        request = VisionRequest(
-            call_id="correction",
-            prompt_prefix=load_prompt(version),
-            prompt_suffix=suffix,
-            images=(),
-            max_tokens=_CORRECTION_MAX_TOKENS,
-            thinking=False,
-            prompt_version=version,
-            schema_version=SCHEMA_VERSION,
-        )
-        try:
-            response = provider.read(request)
-        except ProviderError as exc:
-            raise CorrectionError(exc.code, str(exc), attempts=attempts,
-                                  usage=tuple(usages)) from exc
-        usages.append(dict(response.usage or {}))
-        try:
-            corrections = parse_corrections(response.content)
-        except CorrectionSchemaError as exc:
-            last_error = str(exc)[:MAX_REPAIR_CHARS]
-            empty = not (response.content or "").strip()
-            suffix = base_suffix + REPAIR_SUFFIX + last_error
-            continue
-        outcome = CorrectionOutcome(corrections=corrections, cached=False,
-                                    attempts=attempts, usage=tuple(usages))
-        _write_cache(cache, input_sha256, corrections, attempts, outcome.usage)
-        return outcome
-    code = ErrorCode.E_VLM_EMPTY if empty else ErrorCode.E_VLM_SCHEMA
-    raise CorrectionError(code, last_error or "纠错调用失败", attempts=attempts,
-                          usage=tuple(usages))
+    result = call_with_retry(
+        provider,
+        call_id="correction",
+        prompt_prefix=load_prompt(version),
+        base_suffix=build_suffix(facts),
+        max_tokens=_CORRECTION_MAX_TOKENS,
+        prompt_version=version,
+        parse=parse_corrections,
+        make_error=_make_error,
+        default_message="纠错调用失败",
+        max_attempts=_MAX_ATTEMPTS,
+    )
+    write_cache(
+        cache,
+        input_sha256=input_sha256,
+        version_key=_VERSION_KEY,
+        version=version,
+        payload_key="corrections",
+        payload=[item.model_dump(mode="json") for item in result.value],
+        attempts=result.attempts,
+        usage=result.usage,
+    )
+    return CorrectionOutcome(
+        corrections=result.value, cached=False, attempts=result.attempts, usage=result.usage
+    )

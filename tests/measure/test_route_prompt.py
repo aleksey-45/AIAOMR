@@ -334,3 +334,20 @@ def test_route_call_propagates_provider_error_code(tmp_path: Path) -> None:
     assert excinfo.value.code is ErrorCode.E_VLM_HTTP
     assert excinfo.value.attempts == 1
     assert provider.calls == 1
+
+
+def test_route_cache_envelope_is_byte_stable(tmp_path: Path) -> None:
+    """缓存文件（键顺序、缩进、中文原样）逐字节锁死：text_call 抽出后不得漂移。"""
+    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
+    cache = _out(tmp_path) / "route" / _sha() / "route-2.json"
+    expected = json.dumps({
+        "version": 1,
+        "inputSha256": _sha(),
+        "routeVersion": "route-2",
+        "decision": _payload(),
+        "attempts": 1,
+        "usage": [{"prompt_tokens": 11, "completion_tokens": 7,
+                   "prompt_cache_miss_tokens": 11}],
+    }, ensure_ascii=False, indent=1)
+
+    assert cache.read_text(encoding="utf-8") == expected

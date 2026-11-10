@@ -307,3 +307,19 @@ def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> N
     assert outcome.cached is False
     assert provider.calls == 1
     assert (_out(tmp_path) / "correction" / sha / "correction-3.json").is_file()
+
+
+def test_correction_cache_envelope_is_byte_stable(tmp_path: Path) -> None:
+    """缓存文件（键顺序、缩进、中文原样）逐字节锁死：text_call 抽出后不得漂移。"""
+    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
+    cache = _out(tmp_path) / "correction" / _sha() / "correction-3.json"
+    expected = json.dumps({
+        "version": 1,
+        "inputSha256": _sha(),
+        "correctionVersion": "correction-3",
+        "corrections": _payload()["corrections"],
+        "attempts": 1,
+        "usage": [{"prompt_tokens": 13, "completion_tokens": 6}],
+    }, ensure_ascii=False, indent=1)
+
+    assert cache.read_text(encoding="utf-8") == expected
