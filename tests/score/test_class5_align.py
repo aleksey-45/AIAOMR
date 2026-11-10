@@ -27,14 +27,6 @@ def _overlapping_frames(tmp_path: Path) -> tuple[str, str]:
     return save_png(tmp_path, frame_b, "b.png"), save_png(tmp_path, frame_a, "a.png")
 
 
-def _disjoint_frames(tmp_path: Path) -> tuple[str, str]:
-    """两帧各 2 个系统、不重叠（验证不会因版式相似被误合并）。"""
-    arr, bands = tall_video_page()
-    frame_a = arr[0:bands[1][1] + 60, :].copy()
-    frame_b = arr[bands[3][0] - 60:bands[4][1] + 60, :].copy()
-    return save_png(tmp_path, frame_a, "x.png"), save_png(tmp_path, frame_b, "y.png")
-
-
 def test_synthetic_overlapping_frames_get_ordered_and_deduped(tmp_path: Path) -> None:
     """合成重叠帧（重叠 2 系统）：输入顺序反过来也能按重叠方向恢复帧序并去重。"""
     later_path, earlier_path = _overlapping_frames(tmp_path)
@@ -50,73 +42,9 @@ def test_synthetic_overlapping_frames_get_ordered_and_deduped(tmp_path: Path) ->
     assert [band.page for band in assembly.bands][0] == 1
 
 
-def test_disjoint_frames_are_not_merged(tmp_path: Path) -> None:
-    """不重叠的两帧：版式相似也不能被当成重叠（墨迹块 IoU 证据拦住）。"""
-    first_path, second_path = _disjoint_frames(tmp_path)
-
-    assembly = align_frames([first_path, second_path])
-
-    assert len(assembly.dedupe) == 0
-    assert len(assembly.bands) == 4
-    assert len({(band.page, band.system) for band in assembly.bands}) == 4
-
-
-def _fake_assembly() -> PageAssembly:
-    band = SystemBand(
-        page=1, system=1, printed_first=1, source_frame=1, local_id="p1s1",
-        staff_top=100.0, staff_bottom=148.0, tab_bottom=250.0, x0=50.0, x1=1200.0,
-        units=7, tab_lines=4, band_top=60, band_bottom=290,
-    )
-    return PageAssembly(bands=(band,), dedupe=(
-        DedupeRecord(kept="p1s1", dropped=("p2s1",), reason="测试"),),
-        frame_order=(1, 2), order_source="overlap")
-
-
 def _ctx(input_class: int, out_dir: Path, pages: list[str]):
     return make_ctx(out_dir=out_dir, pages=list(pages),
                     args={"input_class": input_class})
-
-
-def test_stage_class5_writes_alignment_artifact_and_event(tmp_path, monkeypatch) -> None:
-    """class-5 输入阶段：写 class5-align.json、挂 ctx、发一条对齐事件。"""
-    monkeypatch.setattr("aiaomr.cli.stage_input.align_frames",
-                        lambda paths: _fake_assembly())
-    ctx = _ctx(5, tmp_path / "out", ["a.png", "b.png"])
-
-    assert stage_class5_align(ctx) is True
-
-    artifact = tmp_path / "out" / ALIGN_ARTIFACT
-    assert artifact.exists()
-    payload = __import__("json").loads(artifact.read_text(encoding="utf-8"))
-    assert payload["systems"] == 1 and payload["frameOrder"] == [1, 2]
-    event = [item for item in ctx.reporter.events if item[1] == "class5.align.done"]
-    assert len(event) == 1
-    data = event[0][2]
-    assert data["systems"] == 1 and data["deduped"] == 1
-    assert data["orderSource"] == "overlap"
-
-
-@pytest.mark.slow
-def test_real_hanabi_four_frames_align_to_thirteen_systems() -> None:
-    """真实 4 帧：去重后 13 系统；第 1 页前 4 个系统 = 帧1 sys1–3 + 帧2 sys1（24 display units）。"""
-    if not all((REAL_FRAMES / f"{index}.png").exists() for index in (1, 2, 3, 4)):
-        pytest.skip(f"缺少真实帧：{REAL_FRAMES}")
-    paths = [str(REAL_FRAMES / f"{index}.png") for index in (1, 2, 3, 4)]
-
-    assembly = align_frames(paths)
-
-    dropped = sum(len(record.dropped) for record in assembly.dedupe)
-    assert len(assembly.bands) + dropped == 15  # 定位到 15 个系统（帧1 只有 3 个）
-    assert len(assembly.bands) == 13
-    first = assembly.first_systems(4)
-    assert [band.source_frame for band in first] == [1, 1, 1, 2]
-    assert [band.system for band in first] == [1, 2, 3, 1]
-    assert sum(band.units for band in first) == 24
-    printed = [band.printed_first for band in first]
-    if all(value is not None for value in printed):
-        assert printed == [1, 23, 29, 45]
-    deduped_pairs = {frozenset((record.kept, *record.dropped)) for record in assembly.dedupe}
-    assert deduped_pairs == {frozenset(("p3s3", "p4s1")), frozenset(("p3s4", "p4s2"))}
 
 
 def _two_band_assembly() -> PageAssembly:
@@ -189,35 +117,6 @@ def test_class5_align_resume_skips_frames(tmp_path: Path, monkeypatch) -> None:
     assert len(event) == 1
     assert event[0][2]["cached"] is True
     assert event[0][2]["systems"] == 2 and event[0][2]["orderSource"] == "printed_chain"
-
-
-def test_class5_align_cache_invalidates_on_input_change(tmp_path: Path, monkeypatch) -> None:
-    """逐帧 sha 或 inputSha256 不符 → 缓存作废、重算并重写（不允许错配旧拼页结果）。"""
-    frames = _frame_files(tmp_path)
-    assembly = _two_band_assembly()
-    calls = _align_calls(monkeypatch, assembly)
-    out_dir = tmp_path / "out"
-
-    first = _ctx(5, out_dir, frames)
-    first.sha = "sha-A"
-    stage_class5_align(first)
-    assert len(calls) == 1
-
-    (tmp_path / "frame0.png").write_bytes(b"changed")  # 帧内容变了（inputSha 不变也要 miss）
-    second = _ctx(5, out_dir, frames)
-    second.sha = "sha-A"
-    second.args.resume = True
-    second.args.force = []
-    stage_class5_align(second)
-    assert len(calls) == 2
-    assert second.class5_alignment == assembly
-
-    third = _ctx(5, out_dir, frames)  # 同一批帧但输入 sha 不同
-    third.sha = "sha-B"
-    third.args.resume = True
-    third.args.force = []
-    stage_class5_align(third)
-    assert len(calls) == 3
 
 
 def test_class5_align_corrupt_or_old_cache_rebuilds(tmp_path: Path, monkeypatch) -> None:

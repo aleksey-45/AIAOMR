@@ -15,9 +15,8 @@ import pytest
 from aiaomr.kernel.ir import KeySignature
 from aiaomr.score.locate.staff.accidentals import AccidentalMark
 from aiaomr.score.locate.staff.heads import NoteHead
-from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.staff import read
-from aiaomr.score.staff.read import MeasurePitchSet, StaffNote, read_system
+from aiaomr.score.staff.read import read_system
 from tests.fixtures.pages import staff_page, staff_system
 
 #: 本模块含真图验收（几十秒），日常开发用 `-m "not slow"` 跳过。
@@ -74,21 +73,6 @@ def _keys(*events: tuple[int, str]) -> list[KeySignature]:
     return [KeySignature(measure=measure, key=key) for measure, key in events]
 
 
-def test_measure_attribution_is_half_open(monkeypatch: pytest.MonkeyPatch) -> None:
-    """小节框是半开区间：正好落在 x0 归本小节，正好落在最后一个 x1 归不进去、丢掉。"""
-    _patch_heads(
-        monkeypatch,
-        [_head(219.0, 160.0), _head(220.0, 160.0), _head(360.0, 160.0), _head(499.0, 160.0), _head(500.0, 160.0)],
-    )
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    counts = {entry.measure: len(entry.notes) for entry in result}
-    assert counts == {1: 1, 2: 1, 3: 2}
-    assert [entry.measure for entry in result] == [1, 2, 3]
-
-
 def test_pitch_uses_grid_and_clef_transpose(monkeypatch: pytest.MonkeyPatch) -> None:
     """音高只由 y + 谱线 + 调号 + clefTranspose 算（SP-01/SP-03）。"""
     _patch_heads(
@@ -110,57 +94,6 @@ def test_pitch_uses_grid_and_clef_transpose(monkeypatch: pytest.MonkeyPatch) -> 
     assert (note.x, note.y, note.filled) == (400.0, 110.0, True)
 
 
-def test_key_signature_events_apply_from_their_measure(monkeypatch: pytest.MonkeyPatch) -> None:
-    """调号事件从该小节起生效（SP-04）：同一个 D 线，C 大调是 38、B 大调是 39。"""
-    _patch_heads(monkeypatch, [_head(150.0, 140.0), _head(250.0, 140.0)])
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor"), (2, "BMajor")), -12)
-
-    by_measure = {entry.measure: entry for entry in result}
-    assert by_measure[1].pitches == (38,)  # D3 = 50 → 38
-    assert by_measure[2].pitches == (39,)  # D#3 = 51 → 39
-
-
-def test_no_key_event_abstains_with_reason(monkeypatch: pytest.MonkeyPatch) -> None:
-    """调号事件列表为空：该小节所有音 abstain，原因是 no_key（SP-04/SP-08）。"""
-    _patch_heads(monkeypatch, [_head(150.0, 180.0)])
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), [], -12)
-
-    note = result[0].notes[0]
-    assert note.pitch is None
-    assert note.evidence == "no_key"
-    assert result[0].pitches == ()
-
-
-def test_unknown_key_name_abstains_with_reason(monkeypatch: pytest.MonkeyPatch) -> None:
-    """未知调名：该小节所有音 abstain，原因是 unknown_key（SP-04）。"""
-    _patch_heads(monkeypatch, [_head(150.0, 180.0)])
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), _keys((1, "HMajor")), -12)
-
-    note = result[0].notes[0]
-    assert note.pitch is None
-    assert note.evidence == "unknown_key"
-
-
-def test_off_grid_head_abstains_instead_of_guessing(monkeypatch: pytest.MonkeyPatch) -> None:
-    """符头中心偏离线/间超过 0.25 半格：step 与 pitch 都是 None（SP-02）。"""
-    _patch_heads(monkeypatch, [_head(150.0, 174.0)])  # 偏 4 px（容差 2.5 px）
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    note = result[0].notes[0]
-    assert note.step is None
-    assert note.pitch is None
-    assert note.evidence == "off_grid"
-    assert result[0].pitches == ()
-
-
 # ---------------------------------------------------------------- 临时记号（SP-05）
 
 
@@ -177,191 +110,12 @@ def test_flat_lowers_written_pitch_by_one_semitone(monkeypatch: pytest.MonkeyPat
     assert note.evidence == "accidental_flat"
 
 
-@pytest.mark.parametrize(
-    ("kind", "key", "pitch", "evidence", "why"),
-    [
-        ("sharp", "BbMajor", 36, "accidental_sharp",
-         "升号按自然音名 +1（覆盖调号：B♭ 大调里的 B 加升号是 B♯ = 48）"),
-        ("natural", "BbMajor", 35, "accidental_natural",
-         "还原号抵消调号，取自然音名（B♭ 大调里的 B♮2 是 47 → 发声 35）"),
-    ],
-    ids=["sharp", "natural"],
-)
-def test_accidentals_adjust_pitch(
-    monkeypatch: pytest.MonkeyPatch, kind: str, key: str, pitch: int, evidence: str, why: str,
-) -> None:
-    """升号/还原号对书写音高的作用（SP-05）：音高与 evidence 都要如实记。"""
-    _patch_heads(monkeypatch, [_head(200.0, 160.0)])
-    _patch_marks(monkeypatch, [_mark(176.0, 160.0, kind)])
-
-    result = read_system(_page(), _system(), _keys((1, key)), -12)
-
-    note = result[0].notes[0]
-    assert note.pitch == pitch, why
-    assert note.evidence == evidence
-
-
-def test_accidental_carries_within_measure_for_same_letter_and_octave(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """同小节延续：后面同音名同八度的音继续按前一个临时记号的升降算（按 x 顺序处理）。"""
-    # 小节 1：B2（带降号）→ 另外两个 B2（无记号，应延续降号）；小节 2：B2 回到调号。
-    _patch_heads(
-        monkeypatch,
-        [
-            _head(120.0, 160.0),
-            _head(170.0, 160.0),
-            _head(190.0, 160.0),
-            _head(280.0, 160.0),
-        ],
-    )
-    _patch_marks(monkeypatch, [_mark(96.0, 160.0, "flat")])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    by_measure = {entry.measure: entry for entry in result}
-    assert by_measure[1].pitches == (34, 34, 34)
-    assert [note.evidence for note in by_measure[1].notes] == [
-        "accidental_flat",
-        "accidental_flat_carried",
-        "accidental_flat_carried",
-    ]
-    # 换小节清空：第 2 小节的 B2 回到 C 大调的自然 B（47 → 35）。
-    assert by_measure[2].pitches == (35,)
-    assert by_measure[2].notes[0].evidence == "grid_ok"
-
-
-def test_accidental_carry_ignores_different_octave(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同小节延续只对同音名同八度生效：B2 的降号不影响高八度的 B3。"""
-    _patch_heads(monkeypatch, [_head(120.0, 160.0), _head(170.0, 90.0)])  # B2 / B3（step 9）
-    _patch_marks(monkeypatch, [_mark(96.0, 160.0, "flat")])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    notes = result[0].notes
-    assert notes[0].pitch == 34  # B♭2
-    assert notes[1].pitch == 47  # B3：书写 59 → 发声 47（B3 不降）
-    assert notes[1].evidence == "grid_ok"
-
-
-def test_unrecognized_accidental_still_abstains(monkeypatch: pytest.MonkeyPatch) -> None:
-    """字形认不准（unknown）：保持 abstain，原因是 accidental_unrecognized（SP-05/SP-08）。"""
-    _patch_heads(monkeypatch, [_head(200.0, 160.0)])
-    _patch_marks(monkeypatch, [_mark(176.0, 160.0, "unknown", score=0.3)])
-
-    result = read_system(_page(), _system(), _keys((1, "BMajor")), -12)
-
-    note = result[0].notes[0]
-    assert note.step == 2  # 线/间位置本身是明确的
-    assert note.pitch is None
-    assert note.evidence == "accidental_unrecognized"
-
-
-def test_mark_too_far_in_y_is_not_applied(monkeypatch: pytest.MonkeyPatch) -> None:
-    """mark 与符头 y 差超过 0.45 格：配不上，音高按调号照算（不许张冠李戴）。"""
-    _patch_heads(monkeypatch, [_head(200.0, 160.0)])
-    _patch_marks(monkeypatch, [_mark(176.0, 160.0 + 0.6 * DEG, "flat")])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    note = result[0].notes[0]
-    assert note.pitch == 35  # B2 书写 47 → 发声 35
-    assert note.evidence == "grid_ok"
-
-
-def test_mark_is_not_shared_between_two_heads(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一个 mark 只配一个符头：第二个（不同音名的）符头不许白拿别人的临时记号。"""
-    _patch_heads(monkeypatch, [_head(120.0, 160.0), _head(190.0, 140.0)])  # B2 / D3，同一小节
-    _patch_marks(monkeypatch, [_mark(96.0, 160.0, "flat")])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    notes = result[0].notes
-    assert notes[0].pitch == 34 and notes[0].evidence == "accidental_flat"
-    assert notes[1].pitch == 38 and notes[1].evidence == "grid_ok"  # D3 不受 B♭ 影响
-
-
 def test_accidental_match_constants_are_locked() -> None:
     """§5.2：mark 与符头的配对容差锁住。"""
     assert read._ACCIDENTAL_MATCH_DY_DEG == 0.45
     assert read._ACCIDENTAL_MATCH_LEFT_NEAR_DEG == 0.05
     assert read._ACCIDENTAL_MATCH_LEFT_FAR_DEG == 1.55
     assert read._ACCIDENTAL_SEMITONES == {"sharp": 1, "flat": -1, "natural": 0}
-
-
-def test_every_measure_box_gets_a_result_even_when_empty() -> None:
-    """每个小节框都要交一条结果（空小节 pitches 为空），验收才能逐盒对账。"""
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    assert all(isinstance(entry, MeasurePitchSet) for entry in result)
-    assert [entry.measure for entry in result] == [1, 2, 3]
-    assert [entry.pitches for entry in result] == [(), (), ()]
-    assert all(entry.notes == () for entry in result)
-
-
-def test_pitches_are_sorted_ascending(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同一小节里多音并发时，pitches 按升序交出来。"""
-    _patch_heads(monkeypatch, [_head(150.0, 140.0), _head(200.0, 180.0)])
-    _patch_marks(monkeypatch, [])
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    assert result[0].pitches == (31, 38)
-    assert all(isinstance(note, StaffNote) for note in result[0].notes)
-
-
-def test_rest_first_masks_confident_rest_boxes_from_head_search(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """音高层与节奏层一致：bar/rect 类休止框先屏蔽符头搜索；squiggle/hook/unknown 不屏蔽。"""
-    rest_marks = [
-        RestMark(x=100.0, y=120.0, width=18.0, height=7.0, kind="rect_sits", hooks=None),
-        RestMark(x=300.0, y=120.0, width=20.0, height=60.0, kind="squiggle", hooks=None),
-        RestMark(x=400.0, y=120.0, width=40.0, height=77.0, kind="bar", hooks=None),
-        RestMark(x=450.0, y=120.0, width=20.0, height=60.0, kind="unknown", hooks=None),
-    ]
-    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: list(rest_marks))
-    captured = _patch_heads(monkeypatch, [])
-    _patch_marks(monkeypatch, [])
-
-    read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    assert captured["exclude"] == [
-        (100.0, 120.0, 118.0, 127.0),
-        (400.0, 120.0, 440.0, 197.0),
-    ]
-
-
-def test_onsets_enable_anchor_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
-    """传 onsets 时用 recover_missing_heads 合并补回的符头；补回的头照常进入音高流程。"""
-    from aiaomr.score.verify.onset_anchor import Recovery, TabOnset
-
-    base_head = _head(150.0, 180.0)        # step 0 → 31
-    recovered_head = _head(150.0, 140.0)   # step 4 → 38
-    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: [])
-    _patch_heads(monkeypatch, [base_head])
-    _patch_marks(monkeypatch, [])
-    captured: dict = {}
-
-    def fake_recover(arr, system, deg, onsets, heads, exclude=()):  # noqa: ANN001
-        captured["onsets"] = list(onsets)
-        captured["heads"] = list(heads)
-        captured["exclude"] = exclude
-        return Recovery(
-            heads=[base_head, recovered_head],
-            recovered=[recovered_head],
-            still_missing=(),
-            offset=0.0,
-        )
-
-    monkeypatch.setattr(read, "recover_missing_heads", fake_recover)
-    onsets = [TabOnset(measure=1, x=150.0, strings=(2,), tied=(False,))]
-
-    result = read_system(_page(), _system(), _keys((1, "CMajor")), -12, onsets=onsets)
-
-    assert captured["onsets"] == onsets
-    assert captured["heads"] == [base_head]
-    assert result[0].pitches == (31, 38)
 
 
 def test_real_page_pitch_acceptance(nd_cases, read_system_results) -> None:

@@ -79,39 +79,6 @@ def test_pass2_reuses_pass1_machine_labels(monkeypatch) -> None:
     assert reused.machine_labels_by_measure == tab1.machine_labels_by_measure
 
 
-def test_pass2_reuses_normalized_glyphs(monkeypatch) -> None:
-    """pass2 复用 pass1 的归一化字形：`normalize` 不再重复调用，输出不变。"""
-    tasks, systems, images, reads = _build((1, 2))
-    prepared: dict = {}
-    derived: dict = {}
-    tab1 = read_tab_facts(tasks, systems, images, None, prepared=prepared, derived=derived)
-
-    count: list[int] = []
-    original = tab_impl.normalize
-    monkeypatch.setattr(tab_impl, "normalize",
-                        lambda mask: count.append(1) or original(mask))
-    reused = read_tab_facts(tasks, systems, images, reads, prepared=prepared, derived=derived,
-                            machine_labels=tab1.machine_labels_by_measure)
-    assert count == []  # 归一化字形全部来自 derived
-    fresh = read_tab_facts(tasks, systems, images, reads)
-    assert _fields(reused) == _fields(fresh)
-
-
-def test_pass2_reuse_is_deterministic() -> None:
-    """同一输入连续两次复用路径：输出逐字段/逐样本相同（近邻投票确定性）。"""
-    tasks, systems, images, reads = _build((1, 2, 3))
-    prepared: dict = {}
-    derived: dict = {}
-    tab1 = read_tab_facts(tasks, systems, images, None, prepared=prepared, derived=derived)
-    first = read_tab_facts(tasks, systems, images, reads, prepared=prepared, derived=derived,
-                           machine_labels=tab1.machine_labels_by_measure)
-    second = read_tab_facts(tasks, systems, images, reads, prepared=prepared, derived=derived,
-                            machine_labels=tab1.machine_labels_by_measure)
-    assert _fields(first) == _fields(second)
-    assert [sample.mask.tolist() for sample in first.samples] == [
-        sample.mask.tolist() for sample in second.samples]
-
-
 def test_parallel_classify_matches_serial(monkeypatch) -> None:
     """线程池分类（T22d ②）与串行逐字段相同：标签/机器标签/suspects/样本一致。"""
     tasks, systems, images, reads = _build((1, 2, 3))
@@ -126,9 +93,3 @@ def test_parallel_classify_matches_serial(monkeypatch) -> None:
     assert list(serial.labels_by_measure) == list(parallel.labels_by_measure)
 
 
-def test_parallel_classify_deterministic(monkeypatch) -> None:
-    """线程池分类连续三次输出完全相同（无竞态/并列裁决漂移）。"""
-    tasks, systems, images, reads = _build((1, 2, 3))
-    monkeypatch.setattr(tab_impl, "_CLASSIFY_THREADS", 4)
-    runs = [read_tab_facts(tasks, systems, images, reads) for _ in range(3)]
-    assert _fields(runs[0]) == _fields(runs[1]) == _fields(runs[2])

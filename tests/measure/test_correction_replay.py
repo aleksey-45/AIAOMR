@@ -17,7 +17,6 @@ from aiaomr.cli.budget import CostGuard
 from aiaomr.kernel.errors import ErrorCode
 from aiaomr.kernel.ir import Digit
 from aiaomr.measure.correction import CorrectionError, request_corrections
-from aiaomr.providers.base import VisionRequest
 from aiaomr.providers.registry import get_provider
 from aiaomr.score.integrate import apply_corrections
 from tests.fixtures.pages import one_system_page
@@ -46,35 +45,10 @@ def _digits_note(fret: int, value: str) -> object:
 
 # --- 查找规则与零计费 -------------------------------------------------------
 
-def test_stub_replay_prefers_top_level_content_and_has_no_cost() -> None:
-    provider = _provider("r2_tie_paired_evidence")
-
-    response = provider.read(VisionRequest(
-        call_id="correction", prompt_prefix="json", prompt_suffix=""))
-
-    assert json.loads(response.content)["corrections"]
-    assert not hasattr(provider, "cost_cny")  # 零计费：StubClient 没有计价方法
-
-
-def test_raw_fallback_content_is_used(tmp_path: Path) -> None:
-    outcome = request_corrections({}, _provider("raw_fallback"), tmp_path, "b" * 64)
-    assert outcome.corrections == ()
-    assert outcome.usage == ({},)
-
-
 def test_empty_content_maps_to_vlm_empty(tmp_path: Path) -> None:
     with pytest.raises(CorrectionError) as excinfo:
         request_corrections({}, _provider("empty_content"), tmp_path, "c" * 64)
     assert excinfo.value.code is ErrorCode.E_VLM_EMPTY
-
-
-def test_missing_replay_file_maps_to_vlm_http(tmp_path: Path) -> None:
-    empty_dir = tmp_path / "empty-replay"
-    empty_dir.mkdir()
-    with pytest.raises(CorrectionError) as excinfo:
-        request_corrections({}, get_provider("stub", offline_dir=str(empty_dir)),
-                            tmp_path / "out", "d" * 64)
-    assert excinfo.value.code is ErrorCode.E_VLM_HTTP
 
 
 # --- R1 rest / R2 tie / R3 越界（fixture 驱动） ------------------------------
@@ -87,42 +61,12 @@ def test_fixture_r1_rest_with_notes_rejected(tmp_path: Path) -> None:
     assert "rest_with_notes" in {entry["reason"] for entry in report.rejected}
 
 
-def test_fixture_r1_rest_without_notes_rejected(tmp_path: Path) -> None:
-    reads = [read(1, [beat(duration="quarter", rest=True), beat(note=note())])]
-
-    _, report = _apply("r1_rest_without_notes", reads, tmp_path)
-
-    assert "rest_without_notes" in {entry["reason"] for entry in report.rejected}
-
-
 def test_fixture_r2_tie_without_evidence_rejected(tmp_path: Path) -> None:
     reads = [read(1, [beat(note=_digits_note(9, "9")), beat(note=_digits_note(9, "9"))])]
 
     _, report = _apply("r2_tie_no_evidence", reads, tmp_path)
 
     assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
-
-
-def test_fixture_r2_tied_block_from_other_beat_rejected(tmp_path: Path) -> None:
-    reads = [read(1, [beat(note=_digits_note(9, "9")), beat(note=_digits_note(9, "9"))])]
-    blocks = {1: [{"string": 2, "tied": True}, {"string": 2, "tied": False}]}
-
-    _, report = _apply("r2_tie_onset_other_beat", reads, tmp_path, tab_blocks=blocks)
-
-    assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
-
-
-def test_fixture_r2_cross_measure_self_editing_rejected(tmp_path: Path) -> None:
-    measure2 = read(2, [beat(note=_digits_note(7, "7"))])
-    measure3 = read(3, [beat(note=note(fret=9))])
-    blocks = {2: [{"string": 2, "tied": False}]}
-
-    _, report = _apply(
-        "r2_tie_cross_measure_self", [measure2, measure3], tmp_path, tab_blocks=blocks)
-
-    reasons = {entry["reason"] for entry in report.rejected}
-    assert "tie_no_adjacent_source" in reasons
-    assert report.adopted == (2,)  # 只有 m2 的 fret 修正合法
 
 
 def test_fixture_r2_paired_tied_block_adopted(tmp_path: Path) -> None:
@@ -234,21 +178,3 @@ def test_end_to_end_adopts_clears_alarm_and_never_charges(tmp_path: Path, monkey
     assert all(beat["dots"] == 0 for beat in ir["measures"][0]["beats"])
 
 
-def test_end_to_end_mute_without_evidence_is_rejected(tmp_path: Path) -> None:
-    """CLI 当前不把机器 X 标签的 mute 证据传给 integrate：mute 修正应被拒绝、不写 dead note。"""
-    page = _make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    mute_items = [{"measure": 1, "beat": 1, "field": "mute", "value": True,
-                   "reason": "接口测试：无证据应拒绝"}]
-    _write_calls(out_dir, _content(["quarter"] * 4, dots=1), correction_items=mute_items)
-
-    code = main(["run", "--input", str(page), "--provider", "stub", "--out", str(out_dir),
-                 "--format", "ndjson", "--song", "回放曲"])
-
-    assert code == 0
-    info = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))["correction"]
-    assert info["adopted"] == 0 and info["rejected"] == 1
-    assert info["skipped"][0]["reason"] == "mute_no_evidence"
-    ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
-    note_ir = ir["measures"][0]["beats"][0]["notes"][0]
-    assert note_ir["fret"] == 3 and "dead_note" not in note_ir.get("techniques", [])

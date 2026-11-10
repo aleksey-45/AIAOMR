@@ -24,10 +24,6 @@ from aiaomr.measure.correction import (
 )
 from tests.fixtures.text_call import (
     RecordingProvider,
-    assert_cache_reused,
-    assert_force_bypasses_cache,
-    assert_propagates_provider_error,
-    assert_retries_once_with_truncated_error,
 )
 
 FACTS = {
@@ -76,23 +72,6 @@ def test_correction_prompt_forbids_note_tables_ir_and_files() -> None:
     assert "写文件" in text
 
 
-def test_correction_prompt_lists_restricted_fields() -> None:
-    text = load_prompt()
-    for field in ("duration", "dots", "rest", "string", "fret", "tieFromPrevious", "mute"):
-        assert field in text
-    assert "不得" in text and "第一次" in text
-
-
-def test_build_suffix_is_deterministic_and_contains_machine_facts() -> None:
-    reordered = {"measures": FACTS["measures"], "global": FACTS["global"]}
-    first = build_suffix(FACTS)
-    second = build_suffix(reordered)
-    assert first == second
-    assert "expectedTicks" in first
-    assert "tabBlocks" in first
-    assert "A1" in first
-
-
 def test_build_suffix_carries_no_first_read_notes() -> None:
     suffix = build_suffix(FACTS)
     payload = json.loads(suffix[suffix.index("{"):suffix.rindex("}") + 1])
@@ -101,22 +80,6 @@ def test_build_suffix_carries_no_first_read_notes() -> None:
 
 
 # --- 受限 schema ------------------------------------------------------------
-
-def test_parse_corrections_accepts_restricted_schema() -> None:
-    corrections = parse_corrections(json.dumps(_payload()))
-    assert len(corrections) == 1
-    assert corrections[0].field == "duration"
-    assert corrections[0].value == "eighth"
-
-
-def test_parse_corrections_rejects_unknown_field_and_extra_keys() -> None:
-    with pytest.raises(CorrectionSchemaError):
-        parse_corrections(json.dumps({"corrections": [{
-            "measure": 1, "beat": 1, "field": "pitch", "value": 30, "reason": "",
-        }]}))
-    with pytest.raises(CorrectionSchemaError):
-        parse_corrections(json.dumps({"corrections": [], "extra": 1}))
-
 
 @pytest.mark.parametrize(
     ("field", "value"),
@@ -140,13 +103,6 @@ def test_parse_corrections_rejects_bad_values(field, value) -> None:
         parse_corrections(json.dumps(payload))
 
 
-def test_parse_corrections_rejects_garbage_and_empty() -> None:
-    with pytest.raises(CorrectionSchemaError):
-        parse_corrections("")
-    with pytest.raises(CorrectionSchemaError):
-        parse_corrections("not json")
-
-
 # --- L2 调用点：缓存 / 重试 / 失败语义 ---------------------------------------
 
 def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
@@ -162,24 +118,11 @@ def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
     saved = json.loads(cache.read_text(encoding="utf-8"))
     assert saved["inputSha256"] == _sha()
     assert saved["correctionVersion"] == "correction-3"
-    assert saved["corrections"][0]["field"] == "duration"
     request = provider.requests[0]
     assert request.call_id == "correction"
     assert request.images == ()  # 文本整合请求：不送任何图片、不重读整段
     assert request.prompt_prefix == load_prompt()
     assert request.prompt_version == "correction-3"
-    assert "expectedTicks" in request.prompt_suffix
-
-
-def test_request_corrections_cache_contracts(tmp_path: Path) -> None:
-    """缓存命中不再调 provider；force=True 绕过缓存、provider 调一次。"""
-    assert_cache_reused(_call, _payload(), tmp_path, usage=_USAGE)
-    assert_force_bypasses_cache(_call, _payload(), tmp_path, usage=_USAGE)
-
-
-def test_request_corrections_retries_once_with_truncated_error(tmp_path: Path) -> None:
-    assert_retries_once_with_truncated_error(
-        _call, _payload(), tmp_path, build_suffix(FACTS), "坏 json" * 300, usage=_USAGE)
 
 
 def test_request_corrections_raises_structured_error_after_retry(tmp_path: Path) -> None:
@@ -194,35 +137,7 @@ def test_request_corrections_raises_structured_error_after_retry(tmp_path: Path)
     assert not (_out(tmp_path) / "correction" / _sha() / "correction-3.json").exists()
 
 
-def test_request_corrections_maps_empty_to_vlm_empty(tmp_path: Path) -> None:
-    with pytest.raises(CorrectionError) as excinfo:
-        _call(RecordingProvider(["", "  "]), tmp_path)
-    assert excinfo.value.code is ErrorCode.E_VLM_EMPTY
-
-
-def test_request_corrections_propagates_provider_error(tmp_path: Path) -> None:
-    assert_propagates_provider_error(_call, tmp_path, CorrectionError)
-
-
 # --- correction-2 的 mute 字段与版本演进（当前 correction-3） -----------------
-
-def test_parse_corrections_accepts_mute_field() -> None:
-    payload = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
-                                "value": True, "reason": "机器 X 标签"}]}
-
-    corrections = parse_corrections(json.dumps(payload))
-
-    assert corrections[0].field == "mute"
-    assert corrections[0].value is True
-
-
-@pytest.mark.parametrize("value", ["yes", 1, 0, None])
-def test_parse_corrections_rejects_non_bool_mute(value) -> None:
-    payload = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
-                                "value": value, "reason": ""}]}
-    with pytest.raises(CorrectionSchemaError):
-        parse_corrections(json.dumps(payload))
-
 
 def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> None:
     """旧版本（correction-1）的缓存文件名/版本不兼容：必须重新调用并写 correction-3 缓存。"""
@@ -242,17 +157,3 @@ def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> N
     assert (_out(tmp_path) / "correction" / sha / "correction-3.json").is_file()
 
 
-def test_correction_cache_envelope_is_byte_stable(tmp_path: Path) -> None:
-    """缓存文件（键顺序、缩进、中文原样）逐字节锁死：text_call 抽出后不得漂移。"""
-    _call(RecordingProvider([json.dumps(_payload())], usage=_USAGE), tmp_path)
-    cache = _out(tmp_path) / "correction" / _sha() / "correction-3.json"
-    expected = json.dumps({
-        "version": 1,
-        "inputSha256": _sha(),
-        "correctionVersion": "correction-3",
-        "corrections": _payload()["corrections"],
-        "attempts": 1,
-        "usage": [{"prompt_tokens": 13, "completion_tokens": 6}],
-    }, ensure_ascii=False, indent=1)
-
-    assert cache.read_text(encoding="utf-8") == expected

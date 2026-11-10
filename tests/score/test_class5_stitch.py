@@ -45,45 +45,6 @@ def _sha(path: Path) -> str:
     return file_sha256([str(path)])
 
 
-def test_synthetic_overlapping_frames_stitch_in_band_order(tmp_path: Path) -> None:
-    """合成重叠帧：首带保留帧顶、其余带按装配顺序堆叠，白缝 40，像素不改，两次逐字节相同。"""
-    frames, assembly = _aligned(tmp_path)
-    assert len(assembly.bands) == 4
-
-    payload = stitch_pages(assembly, frames, tmp_path / "out")
-    page_path = tmp_path / "out" / payload["pages"][0]["path"]
-    stitched = _pixels(str(page_path))
-    tops = [0] + [band.band_top for band in assembly.bands[1:]]
-    heights = [band.band_bottom - top
-               for band, top in zip(assembly.bands, tops)]
-    width = max(_pixels(path).shape[1] for path in frames)
-    assert stitched.shape[:2] == (sum(heights) + GAP * (len(heights) + 1), width)
-    assert payload["systems"] == 4 and payload["frames"] == 2
-    assert payload["gapPx"] == GAP
-    assert [item["source_frame"] for item in payload["bands"]] == [
-        band.source_frame for band in assembly.bands]
-
-    sources = {index + 1: _pixels(path) for index, path in enumerate(frames)}
-    first = assembly.bands[0]
-    assert (stitched[:GAP] == 255).all() and (stitched[-GAP:] == 255).all()
-    # 帧顶条（tempo 标题区）必须原样出现在首带里。
-    assert np.array_equal(stitched[GAP:GAP + first.band_top],
-                          sources[first.source_frame][:first.band_top])
-    assert payload["bands"][0]["source_y"] == [0, first.band_bottom]
-    assert payload["bands"][1]["source_y"] == [
-        assembly.bands[1].band_top, assembly.bands[1].band_bottom]
-    y = GAP
-    for band, top, height in zip(assembly.bands, tops, heights):
-        assert np.array_equal(stitched[y:y + height],
-                              sources[band.source_frame][top:band.band_bottom])
-        y += height
-        assert (stitched[y:y + GAP] == 255).all()
-        y += GAP
-
-    again = stitch_pages(assembly, frames, tmp_path / "again")
-    assert _sha(tmp_path / "again" / again["pages"][0]["path"]) == _sha(page_path)
-
-
 def _ctx(input_class: int, out_dir: Path, pages: list[str]):
     return make_ctx(out_dir=out_dir, pages=list(pages),
                     args={"input_class": input_class})

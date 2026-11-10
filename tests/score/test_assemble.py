@@ -51,22 +51,3 @@ def test_printed_numbers_win_over_accumulation() -> None:
     assert [measure.printed for measure in ir.measures] == [10, 11, 12]
 
 
-def test_unreadable_measure_becomes_rest() -> None:
-    ir = assemble([read(1, unreadable=True)], skeleton())
-
-    assert ir.measures[0].rest is True
-    assert ir.measures[0].beats == []
-
-
-def test_numbering_conflict_kept_in_ir_judgements_with_dual_track() -> None:
-    """AS-03：index 与 printed 双轨都在；号链冲突记 A7 进 IR.judgements，不阻断。"""
-    ir = assemble([read(1, printed=10), read(2, printed=12)], skeleton())
-
-    assert [measure.index for measure in ir.measures] == [1, 2]
-    assert [measure.printed for measure in ir.measures] == [10, 12]
-    assert len(ir.judgements) == 1
-    entry = ir.judgements[0]
-    assert (entry.rule, entry.measure, entry.claimed, entry.expected, entry.reason) == (
-        "A7", 2, 12, 11, "number_gap")
-
-

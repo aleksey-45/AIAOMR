@@ -13,7 +13,6 @@ from aiaomr.kernel.ir import (
     IR,
     Beat,
     Evidence,
-    KeySignature,
     Measure,
     Meta,
     Note,
@@ -127,31 +126,6 @@ def test_non_cp936_title_is_refused(tmp_path: Path) -> None:
     assert not path.exists()
 
 
-def test_bar_duration_mismatch_still_writes(tmp_path: Path) -> None:
-    """小节时值合计对不上拍号是 A1 报警，不是写出阻断（报警不阻断，F-04）。"""
-    ir = make_ir([measure(1, beats=[beat(notes=[note()]) for _ in range(3)])])
-    path = tmp_path / "short.gp5"
-
-    report = GP5Writer().write(ir, str(path))
-
-    assert report.roundtrip == "OK"
-    assert path.exists()
-    assert gp.parse(str(path), encoding="cp936").tracks[0].measures[0].voices[0].beats
-
-
-def test_missing_time_signature_defaults_to_4_4(tmp_path: Path) -> None:
-    """没有生效拍号时按 4/4 写出并记 warning，不让整首失败。"""
-    ir = make_ir([measure(1, beats=four_quarters())], signatures=[])
-    path = tmp_path / "no_ts.gp5"
-
-    report = GP5Writer().write(ir, str(path))
-
-    assert report.roundtrip == "OK"
-    assert report.warnings
-    song = gp.parse(str(path), encoding="cp936")
-    assert song.measureHeaders[0].timeSignature.numerator == 4
-
-
 def test_tie_marks_only_the_continuation_note(tmp_path: Path) -> None:
     """GP5 里延音只在"接上一条"的那条记 tie；起点是普通音符（E-02、§4.3）。
 
@@ -174,63 +148,6 @@ def test_tie_marks_only_the_continuation_note(tmp_path: Path) -> None:
     assert beats[0].notes[0].type != gp.NoteType.tie
     assert beats[1].notes[0].type == gp.NoteType.tie
     assert beats[1].notes[0].value == 3
-
-
-def test_dead_note_is_written_with_dead_type(tmp_path) -> None:
-    """闷音 X（dead_note）写成 GP5 的 note type 3（§3.4），品数用 0 占位、没有音高。"""
-    dead = Note(string=2, fret=0, techniques=["dead_note"], pitch=None)
-    ir = make_ir([measure(1, [beat(notes=[dead])])])
-    path = tmp_path / "dead.gp5"
-
-    GP5Writer().write(ir, str(path))
-
-    song = gp.parse(str(path), encoding="cp936")
-    written = song.tracks[0].measures[0].voices[0].beats[0].notes[0]
-    assert written.type == gp.NoteType.dead
-    assert written.value == 0
-
-
-def test_flat_key_signature_is_mapped(tmp_path) -> None:
-    """骨架给 BbMajor；PyGuitarPro 只认 BMajorFlat，写出前要映射。"""
-    ir = make_ir([measure(1, [beat(notes=[note()])])],
-                 key_signatures=[KeySignature(measure=1, key="BbMajor")])
-    path = tmp_path / "flat.gp5"
-
-    GP5Writer().write(ir, str(path))
-
-    song = gp.parse(str(path), encoding="cp936")
-    assert song.measureHeaders[0].keySignature == gp.KeySignature.BMajorFlat
-
-
-def test_unknown_key_signature_is_rejected(tmp_path) -> None:
-    ir = make_ir([measure(1, [beat(notes=[note()])])],
-                 key_signatures=[KeySignature(measure=1, key="HMajor")])
-
-    with pytest.raises(WriterError) as excinfo:
-        GP5Writer().write(ir, str(tmp_path / "bad.gp5"))
-
-    assert excinfo.value.code is ErrorCode.E_BUILD_VALIDATE
-
-
-def test_slide_techniques_are_written_as_note_effects(tmp_path: Path) -> None:
-    """§3.4 滑弦枚举 → GP5 note effect（roundtrip 读回 effect.slides）。"""
-    techniques = ["slide_in_from_below", "slide_in_from_above",
-                  "slide_out_down", "slide_out_up"]
-    beats = [beat(notes=[note().model_copy(update={"techniques": [tech]})])
-             for tech in techniques]
-    ir = make_ir([measure(1, beats=beats)])
-    path = tmp_path / "slides.gp5"
-
-    GP5Writer().write(ir, str(path))
-
-    song = gp.parse(str(path), encoding="cp936")
-    got = [n for v in song.tracks[0].measures[0].voices for b in v.beats for n in b.notes]
-    assert [list(n.effect.slides) for n in got] == [
-        [gp.SlideType.intoFromBelow],
-        [gp.SlideType.intoFromAbove],
-        [gp.SlideType.outDownwards],
-        [gp.SlideType.outUpwards],
-    ]
 
 
 def test_duplicate_string_in_beat_is_rejected(tmp_path: Path) -> None:

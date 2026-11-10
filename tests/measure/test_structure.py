@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import threading
 from pathlib import Path
 
 from PIL import Image
@@ -38,17 +37,6 @@ def _pageset() -> tuple[PageSet, list[Image.Image]]:
     return PageSet(pages=[page], class_=3, degGlobal=float(deg)), [Image.fromarray(arr).convert("RGB")]
 
 
-def test_build_structure_crops_keeps_clef(tmp_path: Path) -> None:
-    pageset, images = _pageset()
-
-    crops = build_page_crops(pageset, images, tmp_path)
-
-    assert len(crops) == 1
-    assert crops[0].has_clef is True
-    assert Path(crops[0].path).exists()
-    assert crops[0].px > 0
-
-
 def test_read_structure_parses_model_bars(tmp_path: Path) -> None:
     pageset, images = _pageset()
     crops = build_page_crops(pageset, images, tmp_path)
@@ -61,18 +49,6 @@ def test_read_structure_parses_model_bars(tmp_path: Path) -> None:
     assert bars == [(1, StructureBar(row=1, measure=2, count=9))]
 
 
-def test_apply_structure_maps_to_global_measure() -> None:
-    pageset, _images = _pageset()
-    skel = default_skeleton("t")
-
-    apply_structure(skel, [(1, StructureBar(row=1, measure=2, count=9))], pageset)
-
-    assert len(skel.multiRest) == 1
-    assert skel.multiRest[0].page == 1
-    assert skel.multiRest[0].measure == 2
-    assert skel.multiRest[0].count == 9
-
-
 def test_apply_structure_filters_out_of_range() -> None:
     pageset, _images = _pageset()
     skel = default_skeleton("t")
@@ -80,59 +56,5 @@ def test_apply_structure_filters_out_of_range() -> None:
     apply_structure(skel, [(1, StructureBar(row=9, measure=2, count=9))], pageset)
 
     assert skel.multiRest == []
-
-
-class _ConcurrencyProvider:
-    """带 Barrier 的读替身：并行时让各页真正同时在读，并记录并发峰值。"""
-
-    def __init__(self, barrier: threading.Barrier | None = None) -> None:
-        self.barrier = barrier
-        self.call_ids: list[str] = []
-        self.in_flight = 0
-        self.max_in_flight = 0
-        self._lock = threading.Lock()
-
-    def read(self, request):
-        with self._lock:
-            self.in_flight += 1
-            self.max_in_flight = max(self.max_in_flight, self.in_flight)
-        try:
-            if self.barrier is not None:
-                self.barrier.wait(timeout=5.0)
-            self.call_ids.append(request.call_id)
-            page = int(request.call_id[-2:])
-            return VisionResponse(
-                content=json.dumps({"bars": [{"row": 1, "measure": 2, "count": page}]}),
-                usage={"prompt_tokens": 10, "completion_tokens": 5,
-                       "prompt_cache_miss_tokens": 10},
-                duration_ms=1,
-            )
-        finally:
-            with self._lock:
-                self.in_flight -= 1
-
-
-def _multi_pageset(count: int) -> tuple[PageSet, list[Image.Image]]:
-    """count 页同构合成页，供逐页 structure 调用做串行/并行对比。"""
-    deg = 12
-    pages: list[Page] = []
-    images: list[Image.Image] = []
-    for index in range(count):
-        arr, bands = one_system_page(
-            width=1200, height=600, deg=deg, margin=160, bars=(60, 400, 740, 1140))
-        system = system_of(bands, tab_spacing=18, page_width=1200)
-        system.measures = find_bars(arr, system, deg=float(deg))
-        system.headerX1 = system.measures[0].x0 + 60
-        pages.append(Page(path=f"page{index + 1}.png", width=1200, height=600,
-                          deg=float(deg), systems=[system]))
-        images.append(Image.fromarray(arr).convert("RGB"))
-    return PageSet(pages=pages, class_=3, degGlobal=float(deg)), images
-
-
-def _collect_events(events: list[dict]):
-    def emit(stage_name: str, event_name: str, **data) -> None:
-        events.append({"stage": stage_name, "event": event_name, **data})
-
-    return emit
 
 

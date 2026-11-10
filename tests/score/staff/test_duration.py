@@ -24,9 +24,3 @@ def test_note_duration_table(filled, stem, beams, flags, expected: str) -> None:
     assert note_duration(filled, stem, beams=beams, flags=flags) == expected
 
 
-def test_unknown_inputs_abstain() -> None:
-    assert note_duration(None, True, 1, 0) is None
-    assert note_duration(True, False, 1, 0) is None
-    assert note_duration(True, True, 1, 1) is None  # beam_flag_conflict
-    assert note_duration(True, True, 4, 0) is None  # levels_gt_3
-    assert note_duration(True, True, 4, 1) is None

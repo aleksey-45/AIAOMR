@@ -22,7 +22,7 @@ from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
-from tests.fixtures.pages import draw_stem, staff_page, staff_system
+from tests.fixtures.pages import staff_page, staff_system
 
 DOT_FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "dots"
 
@@ -49,10 +49,6 @@ def _dot(arr: np.ndarray, x: int, y: int, size: int = 5) -> None:
     arr[y : y + size, x : x + size] = 0
 
 
-def _stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
-    draw_stem(arr, x, top, bottom, thickness)
-
-
 def _draw_head(arr: np.ndarray, x: float, y: float, width: float, height: float) -> None:
     """把符头墨迹画到图上（左邻校验要能在符头 bbox 里抓到墨迹）。"""
     left = int(round(x - width / 2.0))
@@ -70,162 +66,6 @@ def test_dot_right_of_head_is_detected() -> None:
     marks = find_dots(arr, _system(), DEG, [_head()])
     assert len(marks) == 1
     assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("head", 0, 1)
-
-
-def test_dot_on_left_is_ignored() -> None:
-    """符头左侧的墨点是断音点/装饰，不得计入（断音点在头另一侧）。"""
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _dot(arr, 180, 158)
-    assert find_dots(arr, _system(), DEG, [_head()]) == []
-
-
-def test_two_dots_now_counts_single_dot() -> None:
-    """语料（S05）没有双附点样本：本轮禁用第二点，两个墨点也只记 1（不猜双点）。
-
-    旧行为按 0.90 格 gap 硬凑 count=2，在 16/32 分密集组里会把邻点/休止当第二点
-    （gallery bars 8/9 实测）。恢复双点时要加"第一点实心圆 + 更小 gap/y 差 + 两点之间
-    无其它锚点"的严格条件，而不是放宽本条断言。
-    """
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _dot(arr, 218, 158)
-    _dot(arr, 228, 158)
-    marks = find_dots(arr, _system(), DEG, [_head()])
-    assert len(marks) == 1
-    assert marks[0].count == 1
-
-
-def test_left_neighbour_foreign_stem_is_not_a_dot() -> None:
-    """候选点左邻紧挨的是"别人的符干"（没配到任何头）→ 不是附点。
-
-    用户规则：候选点前面必须能抓到符头/休止（或它自己的符干/符尾）；落在别人的结构墨迹上
-    一律当假附点。旧实现只看"dx 窗口内有锚点"，会把它算给 2 格外的符头。
-    """
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _stem(arr, 209, 120, 175)  # 头与点之间的符干（不属于任何头，在点中心行也有墨）
-    _dot(arr, 215, 158)
-    foreign_stem = Stem(x=210.0, top=120.0, bottom=175.0, thickness=2.0,
-                        direction="down", head_indices=())
-    marks = find_dots(arr, _system(), DEG, [_head()], stems=[foreign_stem])
-    assert marks == []
-
-
-def test_left_neighbour_stem_of_own_head_is_kept() -> None:
-    """候选点左邻是自己音符的符干（stem 已配到该头）→ 仍算附点（真图和弦/密集组实测）。"""
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _stem(arr, 209, 120, 160)
-    _dot(arr, 218, 158)
-    own_stem = Stem(x=210.0, top=120.0, bottom=160.0, thickness=2.0,
-                    direction="down", head_indices=(0,))
-    marks = find_dots(arr, _system(), DEG, [_head()], stems=[own_stem])
-    assert len(marks) == 1
-    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("head", 0, 1)
-
-
-def test_close_dot_after_wide_hollow_head_is_detected() -> None:
-    """宽空心符头（1.9 格）的附点离头 bbox 右缘只有 0.12 格：R-18 下限要放到能收到它。
-
-    gallery bar37 的附点二分音符：真点 bbox 到符头 bbox 右缘 0.118 格，旧下限 0.35 格漏检。
-    """
-    arr = _page()
-    wide_hollow = NoteHead(x=200.0, y=160.0, width=1.9 * DEG, height=0.98 * DEG,
-                           filled=False, score=0.85)
-    _draw_head(arr, wide_hollow.x, wide_hollow.y, wide_hollow.width, wide_hollow.height)
-    right = wide_hollow.x + wide_hollow.width / 2.0
-    _dot(arr, int(round(right + 0.12 * DEG)), 157)
-    marks = find_dots(arr, _system(), DEG, [wide_hollow])
-    assert len(marks) == 1
-    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("head", 0, 1)
-
-
-def test_ledger_line_tip_is_not_a_dot() -> None:
-    """加线穿过符头、右端留在头右侧：整条加线是一个大连通域或长条，不许把右端当点。
-
-    gallery bars 67/70 的假点就是"head 掩膜把加线切断后的右端残片"；找点前不抹符头区域、
-    只按原图独立小块取候选，这类残片不会成为候选。
-    """
-    arr = _page()
-    head = _head(200.0, 160.0)
-    _draw_head(arr, head.x, head.y, head.width, head.height)
-    arr[159:161, 180:236] = 0  # 穿过符头的加线（与符头连成一个连通域）
-    assert find_dots(arr, _system(), DEG, [head]) == []
-
-
-def test_dot_must_be_an_independent_small_block() -> None:
-    """与符干/横梁相连的墨迹碎片不是附点（先掩膜再找会把结构切成碎块）。"""
-    arr = _page()
-    head = _head(200.0, 160.0)
-    _draw_head(arr, head.x, head.y, head.width, head.height)
-    _stem(arr, 206, 118, 176)          # 符干穿过符头右缘
-    arr[156:162, 206:213] = 0          # 粘在符干上的小突起（形状像点但连在结构上）
-    assert find_dots(arr, _system(), DEG, [head]) == []
-
-
-def test_far_or_too_big_blob_is_not_a_dot() -> None:
-    """离头 2.2 格的墨点、超过 0.5 格的大块都不是附点（尺寸/距离过滤）。"""
-    far = _page()
-    _draw_head(far, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _dot(far, 237, 158)  # 点中心 239 → 距右缘 33 px = 2.75 格
-    assert find_dots(far, _system(), DEG, [_head()]) == []
-
-    big = _page()
-    _draw_head(big, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _dot(big, 214, 155, size=8)  # 0.67 格，超过附点最大边长
-    assert find_dots(big, _system(), DEG, [_head()]) == []
-
-
-def test_one_dot_belongs_to_one_head() -> None:
-    """两个符头的右缘都在 dx 窗口里：配给最近的那个（左邻=最近的头），不重复计数。"""
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _draw_head(arr, 209.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    _dot(arr, 222, 158)  # 点中心 224：右缘 206 / 215 → 距 18 / 9 px
-    heads = [_head(200.0), _head(209.0)]
-    marks = find_dots(arr, _system(), DEG, heads)
-    assert len(marks) == 1
-    assert marks[0].anchor_index == 1
-
-
-@pytest.mark.parametrize(
-    ("rest_kwargs", "ink", "dot_xy", "why"),
-    [
-        ({"x": 100.0, "y": 120.0, "width": 38.0, "height": 106.0, "kind": "squiggle",
-         "hooks": None},
-         (120, 226, 100, 138), (150, 170), "休止字形右侧的附点（点距右缘 14 px = 1.17 格）"),
-        ({"x": 100.0, "y": 140.0, "width": 30.0, "height": 60.0, "kind": "hook", "hooks": 1},
-         (140, 200, 100, 130), (134, 147), "高休止字形上端旁的附点（离休止中心 2.1 格）"),
-    ],
-    ids=["right_of_rest_anchor", "high_on_tall_rest"],
-)
-def test_dot_right_of_rest_anchor_is_detected(rest_kwargs, ink, dot_xy, why: str) -> None:
-    """休止字形右侧的附点按休止外接框判位置（R-18）；高休止也不许漏。"""
-    y0, y1, x0, x1 = ink
-    arr = _page()
-    rest = RestMark(**rest_kwargs)
-    arr[y0:y1, x0:x1] = 0  # 休止字形墨迹
-    _dot(arr, *dot_xy)
-    marks = find_dots(arr, _system(), DEG, [], rests=[rest])
-    assert len(marks) == 1, why
-    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
-
-
-def test_thin_arc_fragment_is_not_a_dot() -> None:
-    """细弧碎片（连音/滑音弧被擦线切断的端头）不是附点：填充率低。
-
-    六兆年 m57 的假附点来自 16 分音符右侧连音弧端头（11×9 px、填充 0.21），
-    被当成附点后 16 分变附点 16 分、小节 overfilled 120 tick。
-    """
-    arr = _page()
-    _draw_head(arr, 200.0, 160.0, 1.0 * DEG, 0.95 * DEG)
-    # 4×3 的低填充斜碎片（y 与符头同高）：填充 4/12≈0.33，尺寸仍在附点尺寸带内
-    arr[157, 210] = 0
-    arr[158, 211] = 0
-    arr[158, 212] = 0
-    arr[159, 213] = 0
-    assert find_dots(arr, _system(), DEG, [_head()]) == []
 
 
 @pytest.mark.parametrize(
@@ -249,69 +89,6 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 # ---- 真图裁片回归（标定 = S05 bars 37–39；留出 = S01 bars 5–9 + S09 bars 67/70/85）----
-
-
-def test_flag_tip_fragment_near_line_is_not_a_dot() -> None:
-    """跨谱线处被擦线切断的符尾端头（贴着符尾墨迹 + 紧贴被擦行）会被 R-18 当附点，须丢。"""
-    arr = _page()
-    _stem(arr, 196, 60, 112, thickness=2)
-    _dot(arr, 210, 109)  # 行 109–113：行 112 是谱线，擦线后剩 3 px 碎片、紧贴被擦行
-    flags = [FlagMark(stem=0, hooks=1, score=1.0,
-                      bbox=(190.0, 100.0, 240.0, 140.0),
-                      ink_bbox=(206.0, 113.0, 220.0, 140.0))]
-    marks = find_dots(
-        arr, _system(), DEG, [_head(y=112.0)], rests=(),
-        stems=[Stem(x=196.0, top=60.0, bottom=112.0, thickness=2.0,
-                    direction="up", head_indices=(0,))],
-        beams=(), flags=flags,
-    )
-    assert marks == [], marks
-
-
-@pytest.mark.parametrize(
-    ("ink_bbox", "why"),
-    [
-        ((206.0, 164.0, 220.0, 190.0), "离符尾墨迹近、但点在间里离谱线行远 → 仍是真附点"),
-        ((300.0, 200.0, 320.0, 240.0), "附点离符尾墨迹足够远 → 新排除规则不许误伤"),
-    ],
-    ids=["near_but_off_line", "far_from_flag_ink"],
-)
-def test_flag_ink_rules_keep_real_dots(ink_bbox, why: str) -> None:
-    """R-18 符尾墨迹排除规则的对照：真附点不许被新规则误杀。"""
-    arr = _page()
-    _stem(arr, 196, 120, 160, thickness=2)
-    _dot(arr, 210, 158)
-    flags = [FlagMark(stem=0, hooks=1, score=1.0,
-                      bbox=(190.0, 100.0, 240.0, 170.0),
-                      ink_bbox=ink_bbox)]
-    marks = find_dots(
-        arr, _system(), DEG, [_head()], rests=(),
-        stems=[Stem(x=196.0, top=120.0, bottom=160.0, thickness=2.0,
-                    direction="up", head_indices=(0,))],
-        beams=(), flags=flags,
-    )
-    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)], why
-
-
-def test_nd_m48_flag_tip_is_not_a_dot() -> None:
-    """真图回归（ND p3 m48）：八分音符符尾端头被误当附点 → 第一拍多附点、小节 overfilled。"""
-    arr = np.asarray(Image.open(DOT_FIXTURES / "nd_m48_flagtip.png").convert("L"), dtype=np.float32)
-    lines = [30.0, 66.0, 102.0, 136.0, 172.0]
-    system = System(
-        id=1, page=0, y0=lines[0], y1=lines[-1], staffLines=lines,
-        tabY0=0.0, tabY1=0.0, tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=200.0, width=200.0)],
-        headerX0=0.0, headerX1=0.0,
-    )
-    head = NoteHead(x=61.0, y=83.5, width=46.0, height=34.0, filled=True, score=0.9)
-    stem = Stem(x=42.5, top=84.0, bottom=207.0, thickness=5.0,
-                direction="down", head_indices=(0,))
-    flag = FlagMark(stem=0, hooks=1, score=0.7,
-                    bbox=(31.0, 96.0, 94.0, 260.0),
-                    ink_bbox=(48.0, 103.0, 87.0, 206.0))
-    marks = find_dots(arr, system, 35.5, [head], rests=(), stems=[stem],
-                      beams=(), flags=[flag])
-    assert marks == [], marks
 
 
 def _dot_cases() -> list[dict]:

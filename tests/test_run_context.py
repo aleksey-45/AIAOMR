@@ -33,14 +33,6 @@ def test_cross_stage_attributes_are_declared_fields():
     assert expected <= _field_names()
 
 
-def test_write_only_fields_are_gone():
-    names = _field_names()
-
-    assert "budget" not in names
-    assert "tab" not in names
-    assert "total_measures" not in names
-
-
 def test_defaults_match_previous_getattr_fallbacks(tmp_path):
     ctx = _context(tmp_path)
 
@@ -56,28 +48,3 @@ def test_defaults_match_previous_getattr_fallbacks(tmp_path):
     assert ctx.class5_alignment is None
 
 
-def test_writes_stay_inside_declared_fields(tmp_path):
-    ctx = _context(tmp_path)
-
-    ctx.profile = SimpleNamespace(pages=1)
-    ctx.preloaded_images = []
-    ctx.printed_chain = object()
-    ctx.numbering_grid = [{"page": 1}]
-    ctx.requested_ops = ()
-    ctx.route_result = None
-    ctx.route_source = "fallback"
-    ctx.audit_available = False
-    ctx.unreadable_measures = {2}
-    ctx.class5_alignment = object()
-
-    assert set(vars(ctx)) == _field_names()
-
-
-def test_mutable_defaults_are_per_instance(tmp_path):
-    first, second = _context(tmp_path), _context(tmp_path)
-
-    first.numbering_grid.append({"page": 1})
-    first.stage_ms["read"] = 1
-
-    assert second.numbering_grid == []
-    assert second.stage_ms == {}

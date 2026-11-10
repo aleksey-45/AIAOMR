@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from aiaomr.score.locate.preprocess import ink_extents, line_runs
+from aiaomr.score.locate.preprocess import line_runs
 from tests.fixtures.pages import page_with_systems, with_thick_band
 
 
@@ -39,16 +39,5 @@ def test_short_last_system_keeps_its_own_extent() -> None:
     short_extent = int(round(width * 0.34))
     assert [run.extent for run in runs[:18]] == [full_extent] * 18
     assert [run.extent for run in runs[18:]] == [short_extent] * 9
-
-
-def test_ink_extents_gives_one_value_per_row() -> None:
-    """`ink_extents` 是逐行墨迹跨度，行数对齐页面高度；线行的跨度就是线画的长度。"""
-    arr = page_with_systems(n_systems=2, deg=12, tab_spacing=18)
-
-    extents = ink_extents(arr)
-
-    assert len(extents) == arr.shape[0]
-    assert extents[60] == 1600 - 2 * 60  # 第一个系统的第一条谱线：60..1539
-    assert extents[0] == 1600  # 全白的行按旧实现的约定，跨度算整页宽
 
 

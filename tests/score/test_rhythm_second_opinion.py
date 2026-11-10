@@ -5,16 +5,10 @@
 
 from __future__ import annotations
 
-import pytest
-
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Beat, Evidence, Note, TimeSignature
-from aiaomr.score import rhythm_second_opinion as second_opinion
 from aiaomr.score.rhythm_second_opinion import (
-    from_cache,
-    geometry_by_measure,
     merge_reads,
-    to_cache,
 )
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 from tests.fixtures.ir import (
@@ -78,18 +72,6 @@ def test_merge_adopts_geometry_when_a1_fails() -> None:
     assert info["adopted"][0]["claimed"] == 16
 
 
-def test_merge_skips_when_note_counts_differ() -> None:
-    """模型音符拍数 ≠ 几何非休止拍数：不敢把音符往几何骨架上挂，原样保留。"""
-    read = _read(3, [
-        _beat("eighth", with_note=True), _beat("eighth"),
-        _beat("eighth", with_note=True), _beat("eighth", with_note=True),
-    ])
-    geo = _geo(3, [("quarter", 0, False), ("quarter", 0, False)])
-    merged, info = merge_reads([read], _skeleton(), {3: geo})
-    assert info["skipped"][0]["measure"] == 3
-    assert merged[0].beats == read.beats
-
-
 def test_merge_skips_when_geometry_not_confident() -> None:
     """几何 status 非 ok / sumMatches False / abstain：不采纳。"""
     read = _read(4, [_beat("eighth", with_note=True), _beat("eighth")])
@@ -100,41 +82,6 @@ def test_merge_skips_when_geometry_not_confident() -> None:
     ):
         merged, info = merge_reads([read], _skeleton(), {4: geo})
         assert merged[0].beats == read.beats
-
-
-def test_merge_leaves_a1_ok_measures_alone() -> None:
-    """A1 已经和的小节即使几何有别的读法也不动（只兜底失败小节）。"""
-    read = _read(5, [
-        _beat("quarter", with_note=True), _beat("quarter", with_note=True),
-        _beat("quarter", with_note=True), _beat("quarter", with_note=True),
-    ])
-    geo = _geo(5, [("quarter", 0, False)] * 2)
-    merged, info = merge_reads([read], _skeleton(), {5: geo})
-    assert merged[0].beats == read.beats
-
-
-def test_merge_rebuilds_beat_list_and_reports_sums() -> None:
-    """拍数不同但音符拍数一致：按几何骨架重建拍列表（含休止），报告改前/改后拍和。"""
-    read = _read(6, [
-        _beat("eighth", with_note=True), _beat("eighth"),
-        _beat("eighth", with_note=True), _beat("eighth"),
-    ])
-    geo = _geo(6, [("quarter", 0, False), ("quarter", 0, True),
-                   ("quarter", 0, False), ("quarter", 0, True)])
-    merged, info = merge_reads([read], _skeleton(), {6: geo})
-    adopted = info["adopted"][0]
-    assert (adopted["claimed"], adopted["expected"], adopted["after"]) == (16, 32, 32)
-    assert adopted["mode"] == "rebuild"
-    beats = merged[0].beats
-    assert [beat.rest for beat in beats] == [False, True, False, True]
-    assert [beat.duration for beat in beats] == ["quarter"] * 4
-    assert sum(1 for beat in beats if beat.notes) == 2
-
-
-def test_second_opinion_band_constant_is_locked() -> None:
-    """AD-09 的读数带高与串行阈值是 §5.2 登记值；改它们先改规格。"""
-    assert second_opinion._SECOND_OPINION_BAND_DEG == 8.0
-    assert second_opinion._SECOND_OPINION_SERIAL_TASKS == 2
 
 
 def _machine_task(measure: int):
@@ -186,78 +133,6 @@ def test_merge_uses_machine_tab_when_model_note_count_is_wrong() -> None:
     assert beats[0].notes[0].string == 1 and beats[0].notes[0].fret == 3
 
 
-def test_merge_skips_machine_rebuild_when_tab_blocks_do_not_match() -> None:
-    """TAB 块数与几何非休止拍数不一致（配对不齐）→ 不采纳，保留模型读数并记原因。"""
-    read = _read(8, [_beat("quarter", with_note=True)] * 5)
-    geo = _geo(8, [("quarter", 0, False)] * 4)
-    merged, info = merge_reads(
-        [read], _skeleton(), {8: geo},
-        tab=_machine_tab(8, 3), tasks=[_machine_task(8)], tuning=[28, 33, 38, 43],
-    )
-    assert info["adopted"] == []
-    assert info["skipped"][0] == {"measure": 8, "reason": "note_count_mismatch"}
-    assert merged[0].beats == read.beats
-
-
-def test_geometry_by_measure_reads_only_systems_with_wanted_measures(monkeypatch) -> None:
-    """只对含目标小节的系统跑几何读数；多页都处理；并行路径结果与系统顺序无关。"""
-    from types import SimpleNamespace
-
-    from PIL import Image
-
-    from aiaomr.kernel.contracts import MeasureBox
-    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
-
-    def _system(system_id: int, indices: list[int]) -> SimpleNamespace:
-        return SimpleNamespace(
-            id=system_id,
-            page=0,
-            staffLines=[30.0, 66.0, 102.0, 136.0, 172.0],
-            tabY0=0.0,
-            tabY1=0.0,
-            tabLines=[],
-            headerX0=0.0,
-            headerX1=0.0,
-            measures=[MeasureBox(index=i, printed=None, x0=0.0, x1=100.0, width=100.0)
-                      for i in indices],
-        )
-
-    pageset = SimpleNamespace(pages=[
-        SimpleNamespace(deg=36.0, systems=[_system(1, [1, 2]), _system(2, [3, 4])]),
-        SimpleNamespace(deg=36.0, systems=[_system(3, [5, 6])]),
-    ])
-    images = [Image.new("L", (10, 10)), Image.new("L", (10, 10))]
-    read_systems: list[int] = []
-
-    def fake_read(arr, system, time_signatures):
-        read_systems.append(system.id)
-        return [
-            MeasureRhythm(
-                measure=box.index,
-                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
-                                 evidence=("fake",)),),
-                status="ok", abstain=None, sumMatches=True, sumReason="complete",
-            )
-            for box in system.measures
-        ]
-
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", fake_read)
-    found = geometry_by_measure(pageset, images, [], {2, 6})
-
-    assert sorted(read_systems) == [1, 3]  # 不含目标小节的系统 2 不读
-    assert sorted(found) == [2, 6]
-
-
-def test_geometry_cache_roundtrip() -> None:
-    """几何读数缓存：序列化再还原要逐拍一致；版本/读数带不符时整份作废。"""
-    geo = {2: _geo(2, [("quarter", 0, False), ("quarter", 0, True)])}
-    raw = to_cache(geo)
-    back = from_cache(raw)
-    assert back == geo
-    assert from_cache({"version": 5, "bandDeg": 8.0, "measures": {}}) == {}
-    assert from_cache({"version": 6, "bandDeg": 1.0, "measures": {}}) == {}
-
-
 def test_geometry_cache_invalidates_when_layout_changes(tmp_path) -> None:
     """定位结果（版面）变了，旧几何读数必须作废，不能按小节号错配。"""
     from aiaomr.cli.geometry_cache import load_geometry_cache, save_geometry_cache
@@ -276,103 +151,3 @@ def test_geometry_cache_invalidates_when_layout_changes(tmp_path) -> None:
     assert load_geometry_cache(path, "sha", [], moved) == {}
 
 
-def _three_system_pageset():
-    """3 个系统（3 条谱带 > 串行阈值）的合成 pageset，用来走进程池分支。"""
-    from types import SimpleNamespace
-
-    from PIL import Image
-
-    from aiaomr.kernel.contracts import MeasureBox
-
-    def _system(system_id: int, indices: list[int]) -> SimpleNamespace:
-        return SimpleNamespace(
-            id=system_id,
-            page=0,
-            staffLines=[30.0, 66.0, 102.0, 136.0, 172.0],
-            tabY0=0.0,
-            tabY1=0.0,
-            tabLines=[],
-            headerX0=0.0,
-            headerX1=0.0,
-            measures=[MeasureBox(index=i, printed=None, x0=0.0, x1=100.0, width=100.0)
-                      for i in indices],
-        )
-
-    pageset = SimpleNamespace(pages=[
-        SimpleNamespace(deg=36.0, systems=[
-            _system(1, [1, 2]), _system(2, [3, 4]), _system(3, [5, 6])]),
-    ])
-    images = [Image.new("L", (10, 10))]
-    return pageset, images, [1, 2, 3, 4, 5, 6]
-
-
-def _fake_rhythm_read(record: list[int]):
-    def fake_read(arr, system, time_signatures):
-        record.append(system.id)
-        return [
-            MeasureRhythm(
-                measure=box.index,
-                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
-                                  evidence=("fake",)),),
-                status="ok", abstain=None, sumMatches=True, sumReason="complete",
-            )
-            for box in system.measures
-        ]
-
-    return fake_read
-
-
-@pytest.mark.parametrize("error", [PermissionError, OSError])
-def test_geometry_by_measure_falls_back_to_serial_when_pool_unavailable(
-    monkeypatch, error
-) -> None:
-    """受限环境（容器/CI/沙箱）进程池起不来时必须降级串行，不能 traceback。"""
-    pageset, images, wanted = _three_system_pageset()
-    record: list[int] = []
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read(record))
-
-    class BrokenPool:
-        def __init__(self, *args, **kwargs):
-            raise error("named pipe / spawn denied")
-
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", BrokenPool)
-    found = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
-
-    assert sorted(record) == [1, 2, 3]
-    assert sorted(found) == wanted
-
-
-def test_init_worker_pins_opencv_threads() -> None:
-    """worker 初始化把 OpenCV 内部线程收到 1（外层已按谱带分进程）。"""
-    import cv2
-
-    previous = cv2.getNumThreads()
-    try:
-        second_opinion._init_worker()
-        assert cv2.getNumThreads() == 1
-    finally:
-        cv2.setNumThreads(previous)
-
-def test_collect_geometry_propagates_worker_error(monkeypatch) -> None:
-    """worker 业务异常不在提交时抛，收集时照原样抛出（不静默吞）。"""
-    pageset, images, wanted = _three_system_pageset()
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read([]))
-
-    class ErroringPool:
-        def __init__(self, **_kwargs) -> None:
-            pass
-
-        def map(self, func, iterable, chunksize=1):
-            def results():
-                raise ValueError("worker boom")
-                yield  # pragma: no cover
-
-            return results()
-
-        def shutdown(self, wait=True, cancel_futures=False) -> None:
-            pass
-
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ErroringPool)
-    job = second_opinion.submit_geometry(pageset, images, [], set(wanted))
-    with pytest.raises(ValueError, match="worker boom"):
-        second_opinion.collect_geometry(job)

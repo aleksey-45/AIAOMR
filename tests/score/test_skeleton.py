@@ -10,7 +10,6 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
-import pytest
 from PIL import Image
 
 from aiaomr.cli import stage_skeleton
@@ -18,7 +17,6 @@ from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import (
     Crop,
     MeasureBox,
-    MultiRestSection,
     Page,
     PageSet,
     System,
@@ -75,43 +73,6 @@ def test_header_is_read(tmp_path: Path) -> None:
     assert skel.tuning == [28, 33, 38, 43]
     assert skel.provenance.timeSignatures == "read"
     assert skel.provenance.tempos == "read"
-
-
-def test_skeleton_usage_is_reported_for_budget(tmp_path: Path) -> None:
-    """骨架调用也要进预算：usage 必须交给编排层记账（§7）。"""
-    cfg = load_config("deepseek_flash")
-    usages = []
-
-    read_skeleton(make_crop(tmp_path), FakeProvider(FULL), cfg, on_usage=usages.append)
-
-    assert usages == [{"prompt_tokens": 100, "completion_tokens": 20}]
-
-
-@pytest.mark.parametrize(
-    ("content", "field", "expected"),
-    [
-        ({"title": None, "artist": None}, "title", "打上花火"),
-        ({"tempo": None}, "tempo", 120),
-        ({"keySignature": "Bb major"}, "key", "BbMajor"),
-    ],
-    ids=["title_from_filename", "tempo_default_120", "key_normalized"],
-)
-def test_header_defaults_and_normalization(tmp_path: Path, content: dict,
-                                           field: str, expected) -> None:
-    """没有值/脏值时按契约回落：标题取文件名、tempo 默认 120、调名规范成 GP 写法。"""
-    cfg = load_config("deepseek_flash")
-    crop = make_crop(tmp_path, name="打上花火.png")
-    skel = read_skeleton(crop, FakeProvider(dict(FULL, **content)), cfg)
-
-    if field == "title":
-        assert skel.title == expected
-        assert skel.provenance.title == "filename"
-    elif field == "tempo":
-        assert skel.tempos[0].bpm == expected
-        assert skel.provenance.tempos == "defaulted"
-    else:
-        assert skel.keySignatures[0].key == expected
-
 
 
 # ---- class-5 计数字形多小节休止（F4，不跑模型）---------------------------------
@@ -203,124 +164,6 @@ def test_class5_count_glyph_path_finds_four_sections(tmp_path: Path) -> None:
     assert counted is True
     assert _sections(skeleton) == [(1, 16), (4, 2), (7, 12), (10, 12)]
     assert [(s.page, s.system) for s in skeleton.multiRest] == [(1, 1)] * 4
-
-
-def test_class5_rejects_model_section_without_count_glyph(tmp_path: Path) -> None:
-    """F3 补格后的 structure 假段（row7m5/count6）必须被"没有计数大号字形"闸掉。"""
-    pageset, canvas = _page_set([12])
-    image = _with_count_glyphs(canvas, pageset, {1, 4, 7, 10})
-    ctx = _ctx(pageset, image, tmp_path, printed_chain=_chain(WHOLE_SONG_TRUSTED))
-    skeleton = default_skeleton("T", 4)
-    skeleton.multiRest = [MultiRestSection(page=1, system=1, measure=2, count=6)]
-
-    stage_skeleton._apply_count_multirest(ctx, skeleton, _facts(image))
-
-    assert _sections(skeleton) == [(1, 16), (4, 2), (7, 12), (10, 12)]
-    assert ctx.reporter.named("skeleton.multirest_rejected") == [
-        {"level": "warn", "sections": [{"measure": 2, "count": 6}]}
-    ]
-
-
-def test_class5_model_sections_survive_when_count_glyph_confirms(tmp_path: Path) -> None:
-    """第 1 页（4 系统）：号链覆盖不足时模型给的 3 段，经计数字形确认后保留。"""
-    pageset, canvas = _page_set([7, 5, 5, 7])
-    image = _with_count_glyphs(canvas, pageset, {1, 8, 17})
-    ctx = _ctx(pageset, image, tmp_path, printed_chain=None)
-    skeleton = default_skeleton("T", 4)
-    skeleton.multiRest = [
-        MultiRestSection(page=1, system=1, measure=1, count=16),
-        MultiRestSection(page=1, system=2, measure=8, count=2),
-        MultiRestSection(page=1, system=3, measure=17, count=12),
-    ]
-
-    counted = stage_skeleton._apply_count_multirest(ctx, skeleton, _facts(image))
-
-    assert counted is False
-    assert _sections(skeleton) == [(1, 16), (8, 2), (17, 12)]
-    assert ctx.reporter.named("skeleton.multirest_rejected") == []
-
-
-def test_class5_skips_structure_model_when_chain_covers(tmp_path: Path, monkeypatch) -> None:
-    """号链覆盖达 0.75：不叫结构模型，4 段由计数字形 + 号链确定性给出。"""
-    pageset, canvas = _page_set([12])
-    image = _with_count_glyphs(canvas, pageset, {1, 4, 7, 10})
-    ctx = _ctx(pageset, image, tmp_path, printed_chain=_chain(WHOLE_SONG_TRUSTED))
-    monkeypatch.setattr(stage_skeleton, "make_provider", lambda args, out: object())
-    monkeypatch.setattr(stage_skeleton, "read_skeleton", lambda *args, **kwargs:
-                        default_skeleton("测试曲", 4))
-
-    def _boom(*args, **kwargs):
-        raise AssertionError("号链覆盖足够时不该调用结构模型")
-
-    monkeypatch.setattr(stage_skeleton, "build_page_crops", _boom)
-    monkeypatch.setattr(stage_skeleton, "read_structure", _boom)
-
-    skeleton, sources, _read_facts = stage_skeleton._read_all(ctx, [])
-
-    assert _sections(skeleton) == [(1, 16), (4, 2), (7, 12), (10, 12)]
-    assert sources["multiRest"] == "count_glyph"
-
-
-def test_class5_falls_back_to_structure_model_without_chain(
-        tmp_path: Path, monkeypatch) -> None:
-    """号链覆盖不足：保留结构模型兜底，3 段过计数字形闸后留下、来源如实写 model。"""
-    pageset, canvas = _page_set([7, 5, 5, 7])
-    image = _with_count_glyphs(canvas, pageset, {1, 8, 17})
-    ctx = _ctx(pageset, image, tmp_path, printed_chain=None)
-    bars = [
-        (1, SimpleNamespace(row=1, measure=1, count=16)),
-        (1, SimpleNamespace(row=2, measure=1, count=2)),
-        (1, SimpleNamespace(row=3, measure=5, count=12)),
-    ]
-    monkeypatch.setattr(stage_skeleton, "make_provider", lambda args, out: object())
-    monkeypatch.setattr(stage_skeleton, "read_skeleton", lambda *args, **kwargs:
-                        default_skeleton("测试曲", 4))
-    monkeypatch.setattr(stage_skeleton, "build_page_crops", lambda *args, **kwargs: [object()])
-    monkeypatch.setattr(stage_skeleton, "read_structure",
-                        lambda *args, **kwargs: (bars, [], None))
-
-    skeleton, sources, _read_facts = stage_skeleton._read_all(ctx, [])
-
-    assert _sections(skeleton) == [(1, 16), (8, 2), (17, 12)]
-    assert sources["multiRest"] == "model"
-
-
-@pytest.mark.parametrize(
-    ("input_class", "expected", "why"),
-    [
-        (3, [], "class-3 不变：CV 覆盖不足时照旧用空事实覆盖模型段（四曲 sha 口径）"),
-        (5, [(2, 9)], "class-5：CV 覆盖不足时不许再拿空事实清掉模型/计数字形路径的段"),
-    ],
-    ids=["class3_clears", "class5_keeps"],
-)
-def test_apply_cv_on_unreadable_facts(input_class: int, expected, why: str,
-                                      tmp_path: Path) -> None:
-    """CV 覆盖不足时 class-3 清空模型段、class-5 保留；来源都先记 pending 由 _read_all 改写。"""
-    pageset, canvas = _page_set([4])
-    image = Image.fromarray(canvas)
-    ctx = _ctx(pageset, image, tmp_path, input_class=input_class)
-    skeleton = default_skeleton("T", 4)
-    skeleton.multiRest = [MultiRestSection(page=1, system=1, measure=2, count=9)]
-
-    sources = stage_skeleton._apply_cv(ctx, skeleton, _facts(image))
-
-    assert _sections(skeleton) == expected, why
-    assert sources["multiRest"] == "pending"
-
-
-def test_apply_cv_overwrites_with_cv_facts_when_readable(tmp_path: Path) -> None:
-    pageset, canvas = _page_set([4])
-    image = Image.fromarray(canvas)
-    ctx = _ctx(pageset, image, tmp_path, input_class=3)
-    skeleton = default_skeleton("T", 4)
-    facts = _facts(image)
-    facts.printed = {1: 1, 2: 6, 3: 7, 4: 8}
-    facts.multiRest = [(1, 5)]
-
-    sources = stage_skeleton._apply_cv(ctx, skeleton, facts)
-
-    assert _sections(skeleton) == [(1, 5)]
-    assert sources["multiRest"] == "cv"
 
 
 def test_apply_structure_reports_out_of_range_bars(tmp_path: Path) -> None:

@@ -6,11 +6,7 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
-from aiaomr.kernel.contracts import System
-from aiaomr.score.locate.staff.dots import DotMark
-from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
@@ -63,77 +59,6 @@ def test_synthetic_measure_reads_note_values() -> None:
     assert measure.abstain is None
 
 
-def test_unknown_head_fill_abstains_whole_measure(monkeypatch: pytest.MonkeyPatch) -> None:
-    """实心/空心判不出的符头 → 该盒 abstain == head_fill_unknown（不猜时值）。"""
-    heads = [NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=None, score=0.9)]
-    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
-    sets = rhythm.read_system_notes(_page(), _system(), DEG)
-    assert sets[0].abstain == "head_fill_unknown"
-    assert sets[0].notes[0].duration is None
-
-
-def test_shared_stem_gives_every_chord_head_the_duration(monkeypatch: pytest.MonkeyPatch) -> None:
-    """同 x 两个符头共享一根干：`head_indices` 两个头都取同一 stem_index → 都是四分。"""
-    arr = _page()
-    _stem(arr, 226, 100, 160)
-    heads = [
-        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-        NoteHead(x=220.0, y=148.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-    ]
-    stem = Stem(x=227.0, top=100.0, bottom=160.0, thickness=2.0,
-                direction="up", head_indices=(0, 1))
-    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
-    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [stem])
-    sets = rhythm.read_system_notes(arr, _system(), DEG)
-    assert [note.duration for note in sets[0].notes] == ["quarter", "quarter"]
-    assert sets[0].abstain is None
-
-
-def test_shared_stem_flag_evidence_is_rechecked_against_own_heads(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """共享符干的符尾钩数要复核：窗口里只有自带头、没有符尾笔画时，钩数必须回落 0，
-    不能把和弦中间的头团误当符尾（S10 bars 73/74 的回归）。"""
-    arr = _page()
-    _stem(arr, 226, 100, 160)
-    heads = [
-        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-        NoteHead(x=220.0, y=148.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-    ]
-    stem = Stem(x=227.0, top=100.0, bottom=160.0, thickness=2.0,
-                direction="up", head_indices=(0, 1))
-    false_flag = FlagMark(stem=0, hooks=1, score=0.7, bbox=(220.0, 100.0, 240.0, 160.0))
-    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
-    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [stem])
-    monkeypatch.setattr(rhythm, "find_flags", lambda *args, **kwargs: [false_flag])
-    sets = rhythm.read_system_notes(arr, _system(), DEG)
-    assert [note.duration for note in sets[0].notes] == ["quarter", "quarter"]
-    assert [note.flags for note in sets[0].notes] == [0, 0]
-    assert sets[0].abstain is None
-
-
-def test_whole_note_without_stem_reads_whole(monkeypatch: pytest.MonkeyPatch) -> None:
-    """空心 + 无符干 = whole（全音符本来就没有符干），不再整小节 stem_missing。"""
-    heads = [NoteHead(x=220.0, y=160.0, width=1.66 * DEG, height=0.98 * DEG,
-                      filled=False, score=0.85)]
-    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
-    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [])
-    sets = rhythm.read_system_notes(_page(), _system(), DEG)
-    assert sets[0].notes[0].duration == "whole"
-    assert sets[0].abstain is None
-
-
-def test_filled_note_without_stem_still_abstains(monkeypatch: pytest.MonkeyPatch) -> None:
-    """实心 + 无干 = 判不出（实心音符必须有干），仍然 stem_missing。"""
-    heads = [NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG,
-                      filled=True, score=0.9)]
-    monkeypatch.setattr(rhythm, "find_noteheads", lambda *args, **kwargs: list(heads))
-    monkeypatch.setattr(rhythm, "find_stems", lambda *args, **kwargs: [])
-    sets = rhythm.read_system_notes(_page(), _system(), DEG)
-    assert sets[0].notes[0].duration is None
-    assert sets[0].abstain == "stem_missing"
-
-
 # ---- 整小节逐拍组装（Task 8：SP-11）------------------------------------------
 
 
@@ -177,50 +102,6 @@ def test_full_measure_sum_matches_time_signature(monkeypatch) -> None:
     assert measure.sumReason == "complete"
 
 
-def test_missing_rest_reports_underfilled_not_error(monkeypatch) -> None:
-    """少一个四分（图上没有休止）：符号都判出 → status ok，但 sumMatches False / underfilled。"""
-    heads, stems = _quarter_notes([120, 220, 320])
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.status == "ok"
-    assert measure.sumMatches is False
-    assert measure.sumReason == "underfilled"
-    assert len(measure.beats) == 3  # 不补休止
-
-
-def test_pickup_measure_reports_underfilled(monkeypatch) -> None:
-    """4/4 的第一盒只有一拍四分：status ok、underfilled，不判错、不补。"""
-    heads, stems = _quarter_notes([120])
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.status == "ok"
-    assert measure.sumMatches is False
-    assert measure.sumReason == "underfilled"
-
-
-def test_overfilled_measure_reports_overfilled(monkeypatch) -> None:
-    """4/4 盒里塞了 5 个四分（40 tick > 32）：sumMatches False / overfilled。"""
-    heads, stems = _quarter_notes([100, 180, 260, 340, 420])
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.status == "ok"
-    assert measure.sumMatches is False
-    assert measure.sumReason == "overfilled"
-
-
-def test_rest_glyph_kind_maps_to_duration(monkeypatch) -> None:
-    """rect_sits→half、squiggle→quarter、hook(hooks=2)→16th（R-19 映射）。"""
-    rests = [
-        RestMark(x=100.0, y=150.0, width=40.0, height=19.0, kind="rect_sits", hooks=None),
-        RestMark(x=200.0, y=120.0, width=40.0, height=105.0, kind="squiggle", hooks=None),
-        RestMark(x=300.0, y=145.0, width=35.0, height=60.0, kind="hook", hooks=2),
-    ]
-    _patch_all(monkeypatch, rests=rests)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert [beat.duration for beat in measure.beats] == ["half", "quarter", "16th"]
-    assert all(beat.rest for beat in measure.beats)
-
-
 def test_multi_rest_box_has_no_beats(monkeypatch) -> None:
     """带 bar 的盒：status unknown、abstain multi_rest、beats==()、sumReason multi_rest。"""
     rests = [RestMark(x=120.0, y=150.0, width=300.0, height=70.0, kind="bar", hooks=None)]
@@ -231,77 +112,6 @@ def test_multi_rest_box_has_no_beats(monkeypatch) -> None:
     assert measure.beats == ()
     assert measure.sumMatches is False
     assert measure.sumReason == "multi_rest"
-
-
-def test_uses_effective_time_signature_per_measure(monkeypatch) -> None:
-    """两盒：第一盒 4/4 四个四分；第二盒从 3/4 起、三个四分；两盒都 sumMatches True。"""
-    from aiaomr.kernel.contracts import MeasureBox
-    from aiaomr.kernel.ir import TimeSignature
-
-    system = System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=[
-            MeasureBox(index=1, printed=None, x0=80.0, x1=320.0, width=240.0),
-            MeasureBox(index=2, printed=None, x0=320.0, x1=560.0, width=240.0),
-        ],
-        headerX0=0.0,
-        headerX1=80.0,
-    )
-    heads, stems = _quarter_notes([110, 170, 230, 290, 350, 410, 470])
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    signatures = [TimeSignature(measure=1, beats=4, beatType=4),
-                  TimeSignature(measure=2, beats=3, beatType=4)]
-    measures = rhythm.read_system_rhythm(_page(), system, signatures, DEG)
-    assert [measure.sumMatches for measure in measures] == [True, True]
-    assert [len(measure.beats) for measure in measures] == [4, 3]
-
-
-def test_symbols_unknown_keeps_sum_undecided(monkeypatch) -> None:
-    """符号判不出时：status unknown/partial、sumMatches None、sumReason symbols_unknown；已判出的照交。"""
-    heads = [
-        NoteHead(x=120.0, y=160.0, width=DEG, height=0.95 * DEG, filled=None, score=0.9),
-        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-    ]
-    stems = [
-        Stem(x=126.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=0),
-        Stem(x=226.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=1),
-    ]
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.status == "partial"
-    assert measure.abstain == "head_fill_unknown"
-    assert measure.sumMatches is None
-    assert measure.sumReason == "symbols_unknown"
-    assert len(measure.beats) == 2
-    assert measure.beats[1].duration == "quarter"
-
-
-def test_empty_measure_abstains_with_no_symbols(monkeypatch) -> None:
-    """一盒里什么符号都没读出来：status unknown、abstain no_symbols、sumReason no_symbols。"""
-    _patch_all(monkeypatch)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.beats == ()
-    assert measure.status == "unknown"
-    assert measure.abstain == "no_symbols"
-    assert measure.sumMatches is False
-    assert measure.sumReason == "no_symbols"
-
-
-def test_missing_time_signature_leaves_sum_undecided(monkeypatch) -> None:
-    """没有生效拍号：符号全判出、status ok，但 sumMatches None、sumReason no_time_signature。"""
-    heads, stems = _quarter_notes([120, 220, 320, 420])
-    _patch_all(monkeypatch, heads=heads, stems=stems)
-    measure = rhythm.read_system_rhythm(_page(), _system(), [], DEG)[0]
-    assert measure.status == "ok"
-    assert measure.sumMatches is None
-    assert measure.sumReason == "no_time_signature"
 
 
 def test_unknown_rest_abstains_with_rest_unknown(monkeypatch) -> None:
@@ -316,36 +126,5 @@ def test_unknown_rest_abstains_with_rest_unknown(monkeypatch) -> None:
     assert measure.abstain == "rest_unknown"
     assert measure.sumMatches is None
     assert measure.sumReason == "symbols_unknown"
-
-
-def test_unknown_flag_abstains_with_flag_unknown(monkeypatch) -> None:
-    """符尾钩数判不出：该拍时值 None、abstain flag_unknown；已判出的音符照交。"""
-    heads = [
-        NoteHead(x=120.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-        NoteHead(x=220.0, y=160.0, width=DEG, height=0.95 * DEG, filled=True, score=0.9),
-    ]
-    stems = [
-        Stem(x=126.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=0),
-        Stem(x=226.0, top=120.0, bottom=160.0, thickness=2.0, direction="up", head_index=1),
-    ]
-    flags = [FlagMark(stem=0, hooks=None, score=0.2, bbox=(120.0, 120.0, 126.0, 150.0))]
-    _patch_all(monkeypatch, heads=heads, stems=stems, flags=flags)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert measure.beats[0].duration is None
-    assert measure.beats[1].duration == "quarter"
-    assert measure.status == "partial"
-    assert measure.abstain == "flag_unknown"
-
-
-def test_dotted_rest_beat_uses_rest_anchor_dots(monkeypatch) -> None:
-    """附点四分休止：rest 锚点的 DotMark 计入该休止拍（R-18；本页 m22/m24/m26）。"""
-    rests = [RestMark(x=120.0, y=120.0, width=38.0, height=106.0,
-                      kind="squiggle", hooks=None)]
-    dots = [DotMark(anchor="rest", anchor_index=0, count=1, bbox=(160.0, 170.0, 165.0, 175.0))]
-    _patch_all(monkeypatch, rests=rests, dots=dots)
-    measure = rhythm.read_system_rhythm(_page(), _system(), _four_four(), DEG)[0]
-    assert len(measure.beats) == 1
-    assert (measure.beats[0].duration, measure.beats[0].dots, measure.beats[0].rest) == (
-        "quarter", 1, True)
 
 

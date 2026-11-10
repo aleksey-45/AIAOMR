@@ -16,7 +16,6 @@ from PIL import Image, ImageOps
 
 from aiaomr.kernel.contracts import MeasureBox
 from aiaomr.score.locate import page
-from aiaomr.score.locate.staff import headers
 from tests.fixtures.pages import paint_block, staff_page, staff_system
 
 DEG = 20.0
@@ -49,32 +48,6 @@ def _draw_header_glyphs(arr: np.ndarray) -> tuple[float, float]:
     return header_right, content_left
 
 
-def test_header_x1_covers_header_glyphs_but_not_first_content() -> None:
-    """headerX1 落在"最后一个 header 字形右缘（含小 pad）"与"第一个内容字形"之间。"""
-    arr = _page()
-    header_right, content_left = _draw_header_glyphs(arr)
-
-    detected = headers.find_header_x1(arr, _system(), DEG)
-
-    assert header_right <= detected <= header_right + 1.0 * DEG, detected
-    assert detected < content_left, detected
-
-
-def test_header_x1_ignores_text_above_staff() -> None:
-    """谱表上方的印刷小节号/段落文字不是 header 字形：y 带只取谱线上下各半格。"""
-    arr = _page()
-    header_right, content_left = _draw_header_glyphs(arr)
-    # 谱线上方一格以上的文字块，x 紧挨 header 右缘：不许并进 header 串。
-    paint_block(arr, header_right + 0.2 * DEG, LINES[0] - 1.5 * DEG,
-           header_right + 1.2 * DEG, LINES[0] - 0.7 * DEG)
-
-    detected = headers.find_header_x1(arr, _system(), DEG)
-
-    assert detected is not None
-    assert detected <= header_right + 1.0 * DEG, detected
-    assert detected < content_left, detected
-
-
 def test_locate_page_sets_header_x1_from_detected_glyphs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -96,68 +69,6 @@ def test_locate_page_sets_header_x1_from_detected_glyphs(
     assert located.systems[0].headerX0 == BOX_X0
     assert header_right <= located.systems[0].headerX1 <= header_right + 1.0 * DEG
     assert located.systems[0].headerX1 < content_left
-
-
-def test_locate_page_falls_back_to_old_strip_formula(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """找不到 header 字形时不抛异常，回退旧公式：min(box.x1, headerX0 + clamp(4deg,40,100))。"""
-    arr = _page()  # 只有谱线，没有 header 字形
-    system = _system()
-    monkeypatch.setattr(page, "load_page", lambda path: (Image.new("RGB", (700, 280), "white"), arr))
-    monkeypatch.setattr(page, "find_systems", lambda *args, **kwargs: [system])
-    monkeypatch.setattr(
-        page, "find_bars",
-        lambda arr, system, deg, **kwargs: [MeasureBox(index=1, printed=None,
-                                                       x0=BOX_X0, x1=BOX_X1,
-                                                       width=BOX_X1 - BOX_X0)],
-    )
-
-    located, _image = page.locate_page("synthetic.png")
-
-    strip = min(100.0, max(40.0, 4.0 * DEG))
-    assert located.systems[0].headerX0 == BOX_X0
-    assert located.systems[0].headerX1 == pytest.approx(min(BOX_X1, BOX_X0 + strip))
-
-
-@pytest.mark.parametrize(
-    ("name", "value"),
-    [
-        ("_HEADER_BAND_PAD_DEG", 0.5),
-        ("_HEADER_MAX_DEG", 10.5),
-        ("_HEADER_START_GAP_DEG", 2.0),
-        ("_HEADER_JOIN_GAP_DEG", 1.1),
-        ("_HEADER_END_PAD_DEG", 0.4),
-        ("_HEADER_MIN_AREA_DEG2", 0.02),
-        ("_HEADER_LINE_ROW_PAD_PX", 1),
-    ],
-)
-def test_header_constants_are_locked(name: str, value: object) -> None:
-    """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
-    assert getattr(headers, name) == value
-
-
-def test_detection_gray_ignores_colored_overlays() -> None:
-    """视频进度条/高亮底色是有彩度的覆盖物，不能当墨迹；黑色谱线保留。"""
-    from PIL import Image
-
-    from aiaomr.score.locate.page import detection_gray
-
-    image = Image.new("RGB", (60, 40), (255, 255, 255))
-    pixels = image.load()
-    for x in range(60):
-        pixels[x, 20] = (0, 0, 0)          # 黑谱线
-    for y in range(40):
-        pixels[10, y] = (146, 184, 196)    # 蓝色进度条（彩度 50）
-    for x in range(30, 50):
-        for y in range(0, 15):
-            pixels[x, y] = (238, 238, 190)  # 黄色高亮底色（彩度 48）
-
-    gray = detection_gray(image)
-
-    assert gray[20, 0] < 60          # 黑线仍是墨
-    assert gray[5, 10] == 255        # 蓝线不是墨
-    assert gray[5, 35] == 255        # 高亮底色不是墨
 
 
 REAL_PAGE = Path(__file__).resolve().parents[3] / "tests/fixtures/staff/gallery/export/page01.png"

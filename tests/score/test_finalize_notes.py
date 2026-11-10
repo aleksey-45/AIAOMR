@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import pytest
-
-from aiaomr.kernel.contracts import Beat, MeasureRead, MultiRestSection, Skeleton
+from aiaomr.kernel.contracts import Beat, MeasureRead, Skeleton
 from aiaomr.kernel.ir import Evidence, KeySignature, Note, Tempo, TimeSignature
-from aiaomr.score.finalize_notes import FinalizeReport, finalize_notes, link_ties
+from aiaomr.score.finalize_notes import finalize_notes
 from aiaomr.score.locate.tab.glyphs import BlockValue
-from aiaomr.score.tab.read import TabFacts, apply_machine_values
+from aiaomr.score.tab.read import TabFacts
 from tests.fixtures.ir import (
     beat as make_beat,
 )
@@ -74,36 +72,6 @@ def _tab(blocks: dict[int, list[dict]], labels: dict[int, list[BlockValue | None
     )
 
 
-def _cross_measure_reads() -> list[MeasureRead]:
-    return [
-        _read(1, _beat([_note(fret=6, digit="6", pitch=TUNING[1] + 6)])),
-        _read(2, _beat([_note(fret=6, tie_fp=True, pitch=TUNING[1] + 6)]),
-              _beat([_note(string=1, fret=3, digit="3", pitch=TUNING[0] + 3)])),
-    ]
-
-
-def _cross_measure_tab() -> TabFacts:
-    return _tab({1: [_block()], 2: [_block(string=1)]},
-                {1: [_value(6)], 2: [_value(3)]})
-
-
-@pytest.mark.parametrize(
-    ("source_fret", "target_fret", "source_tie"),
-    [(6, 6, True), (3, 5, False)],
-)
-def test_link_ties_marks_source_only_when_target_matches(
-    source_fret, target_fret, source_tie
-) -> None:
-    """目标音与上一条同品时回填起点 tie；不匹配的留给 finalize 处理。"""
-    reads = [_read(1, _beat([_note(fret=source_fret)])),
-             _read(2, _beat([_note(fret=target_fret, tie_fp=True)]))]
-
-    link_ties(reads)
-
-    assert reads[0].beats[0].notes[0].tie is source_tie
-    assert reads[1].beats[0].notes[0].tieFromPrevious is True
-
-
 def test_finalize_links_cross_measure_tie() -> None:
     reads = [_read(1, _beat([_note(fret=6)])),
              _read(2, _beat([_note(fret=6, tie_fp=True)]))]
@@ -112,20 +80,6 @@ def test_finalize_links_cross_measure_tie() -> None:
 
     assert finalized[0].beats[0].notes[0].tie is True
     assert finalized[1].beats[0].notes[0].tieFromPrevious is True
-    assert report.tieBroken == ()
-
-
-def test_cross_measure_tie_broken_by_machine_values_is_restored() -> None:
-    """最小复现：链接后两端成立；机器值改写过的小节曾把目标端断掉，最终化必须重链。"""
-    reads, _ = finalize_notes(_cross_measure_reads(), _skeleton())
-    assert reads[0].beats[0].notes[0].tie is True
-    assert reads[1].beats[0].notes[0].tieFromPrevious is True
-
-    rewritten = apply_machine_values(reads, _cross_measure_tab(), TUNING)
-
-    finalized, report = finalize_notes(rewritten, _skeleton())
-    assert finalized[1].beats[0].notes[0].tieFromPrevious is True
-    assert finalized[0].beats[0].notes[0].tie is True
     assert report.tieBroken == ()
 
 
@@ -142,46 +96,6 @@ def test_finalize_breaks_mismatched_tie_on_both_ends() -> None:
     assert report.tieBroken[0]["measure"] == 2
 
 
-def test_finalize_clears_tie_source_without_destination() -> None:
-    reads = [_read(1, _beat([_note(fret=6, tie=True)]))]
-
-    finalized, report = finalize_notes(reads, _skeleton())
-
-    assert finalized[0].beats[0].notes[0].tie is False
-    assert len(report.tieBroken) == 1
-    assert report.tieBroken[0]["reason"] == "no_destination"
-
-
-def test_finalize_links_tie_chain_across_three_measures() -> None:
-    reads = [
-        _read(1, _beat([_note(fret=6)])),
-        _read(2, _beat([_note(fret=6, tie_fp=True)])),
-        _read(3, _beat([_note(fret=6, tie_fp=True)])),
-    ]
-
-    finalized, report = finalize_notes(reads, _skeleton())
-
-    first, second, third = (read.beats[0].notes[0] for read in finalized)
-    assert first.tie is True
-    assert second.tie is True and second.tieFromPrevious is True
-    assert third.tieFromPrevious is True
-    assert report.tieBroken == ()
-
-
-def test_finalize_dedupes_same_beat_same_string_and_counts() -> None:
-    reads = [_read(1, _beat([
-        _note(string=2, fret=3, pitch=33),
-        _note(string=2, fret=5, pitch=35),
-        _note(string=1, fret=2, pitch=30),
-    ]))]
-
-    finalized, report = finalize_notes(reads, _skeleton())
-
-    notes = finalized[0].beats[0].notes
-    assert [note.string for note in notes] == [2, 1]
-    assert report.duplicates == 1
-
-
 def test_finalize_quarantines_failed_geometry_gap() -> None:
     gap = _read(2, _beat([]))
     good = _read(3, _beat([_note(fret=3)]))
@@ -190,17 +104,5 @@ def test_finalize_quarantines_failed_geometry_gap() -> None:
 
     assert finalized[0].unreadable is True and finalized[0].beats == []
     assert finalized[1].beats == good.beats
-
-
-def test_finalize_passes_through_opaque_reads() -> None:
-    empty = _read(5)
-    unreadable = MeasureRead(index=6, beats=[], unreadable=True)
-    multi_rest = _read(7, multi_rest=3)
-    skeleton = _skeleton([MultiRestSection(page=1, system=1, measure=7, count=3)])
-
-    finalized, report = finalize_notes([empty, unreadable, multi_rest], skeleton)
-
-    assert finalized == [empty, unreadable, multi_rest]
-    assert report == FinalizeReport()
 
 

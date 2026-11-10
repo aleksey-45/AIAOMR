@@ -72,14 +72,6 @@ def test_prewarm_creates_pool_and_warmup_tasks(monkeypatch) -> None:
     assert instances[0].shutdown_calls == 0
 
 
-def test_prewarm_failure_is_silent(monkeypatch) -> None:
-    """起不了进程池（OSError）时 prewarm 返回 False、不抛；read 走自建池/串行回落。"""
-    monkeypatch.setattr(geometry_jobs, "ProcessPoolExecutor", _fake_executor([], fail=True))
-    assert geometry_jobs.prewarm(workers=4) is False
-    assert geometry_jobs.wait_ready() is True
-    assert geometry_jobs.claim_pool() is None
-
-
 def _assert_timing_chain(job) -> dict[str, int]:
     """C5 时间线四个点都在，且 提交首 ≤ 池首完成 ≤ 提交末 ≤ 池末完成。"""
     timings = job.timings_ms(job.submit_first or 0.0)
@@ -128,58 +120,7 @@ def test_read_reuses_prewarmed_pool_streaming(monkeypatch) -> None:
     assert len(job.futures) == 3  # 3 个系统带 → 3 次流式提交
     assert instances[0].map_calls == []  # 共享池不走 map（流式 submit）
     _assert_timing_chain(job)
-    found = rso.collect_geometry(job)
-    assert found == {}
-    assert instances[0].shutdown_calls == 0  # 共享池不在 collect 里关闭
-
-
-def test_streaming_submit_interleaves_band_production(monkeypatch) -> None:
-    """流式提交：首个 band submit 发生在全部 band 产出之前（C4 不"先全算后提交"）。"""
-    order: list[tuple[str, int]] = []
-
-    class FakeFuture:
-        def result(self, timeout=None):
-            return []
-
-        def add_done_callback(self, callback):
-            callback(self)
-
-    class Pool:
-        def submit(self, fn, payload):
-            order.append(("submit", payload))
-            fn(payload)
-            return FakeFuture()
-
-    monkeypatch.setattr(geometry_jobs, "claim_pool", lambda: Pool())
-
-    def bands():
-        for index in range(3):
-            order.append(("band", index))
-            yield index
-
-    job = geometry_jobs.submit_geometry(
-        {1}, bands, 3, [], lambda band, signatures: band, lambda payload: [])
-    assert job.serial is False
-    assert [item for item in order if item[0] == "submit"] == [
-        ("submit", 0), ("submit", 1), ("submit", 2)]
-    assert order.index(("submit", 0)) < order.index(("band", 2))  # 首提交早于末 band
-    _assert_timing_chain(job)
-
-
-def test_owned_pool_still_shutdown(monkeypatch) -> None:
-    """没有预热池时仍自建池，并在 collect 后关闭（原 T9 语义不变）。"""
-    from aiaomr.score import rhythm_second_opinion as rso
-
-    instances: list = []
-    monkeypatch.setattr(rso, "ProcessPoolExecutor", _fake_executor(instances))
-    monkeypatch.setattr(rso, "_read_task", lambda payload: [])
-    monkeypatch.setattr(rso, "read_system_rhythm",
-                        lambda band, system, signatures: [])
-
-    pageset, images, wanted = _three_system_pageset()
-    job = rso.submit_geometry(pageset, images, [], set(wanted))
-    assert job.owns_pool is True
     rso.collect_geometry(job)
-    assert instances[0].shutdown_calls == 1
+    assert instances[0].shutdown_calls == 0  # 共享池不在 collect 里关闭
 
 

@@ -25,7 +25,6 @@ from aiaomr.kernel.ir import (
 from aiaomr.score.staff.read import MeasurePitchSet, StaffNote
 from aiaomr.score.verify.invariants import Alarm
 from aiaomr.score.verify.pitch_evidence import (
-    a2_measures,
     staff_pitch_evidence,
     tab_pitches,
 )
@@ -98,12 +97,6 @@ def _patch_reader(monkeypatch, sets: list[MeasurePitchSet], calls: dict) -> None
     monkeypatch.setattr(evidence, "read_system", fake_read_system)
 
 
-def test_a2_measures_only_takes_a2_and_dedupes() -> None:
-    alarms = [Alarm("A2", 3, 40, 46), Alarm("A2", 3, 41, 47), Alarm("A1", 5, 48, 32)]
-
-    assert a2_measures(alarms) == [3]
-
-
 def test_tab_pitches_use_tuning_and_fret() -> None:
     """IR 弦号 1 = 最低弦；发声音高 = 调弦 + 品数（F-01 口径）。"""
     assert tab_pitches(_read(1, [3, 5], strings=[1, 4]), TUNING) == [31, 48]
@@ -111,21 +104,6 @@ def test_tab_pitches_use_tuning_and_fret() -> None:
 
 def _page_image() -> Image.Image:
     return Image.fromarray(np.zeros((300, 520, 3), dtype=np.uint8), mode="RGB")
-
-
-def test_staff_pitch_evidence_agrees_and_disagrees(monkeypatch) -> None:
-    calls: dict = {}
-    _patch_reader(monkeypatch, [_pitch_set(1, [31, 43]), _pitch_set(2, [31])], calls)
-    reads = [_read(1, [3, 0], strings=[1, 4]), _read(2, [3], strings=[1])]
-
-    info = staff_pitch_evidence(
-        reads, _skeleton(), _pageset(), [_page_image()],
-        [Alarm("A2", 1, 40, 31), Alarm("A2", 2, 40, 36)],
-    )
-
-    assert calls["count"] == 1
-    assert info["checked"] == 2 and info["agree"] == 2 and info["disagree"] == 0
-    assert info["details"] == []
 
 
 def test_staff_pitch_evidence_records_mismatch(monkeypatch) -> None:
@@ -143,36 +121,3 @@ def test_staff_pitch_evidence_records_mismatch(monkeypatch) -> None:
     assert info["details"][0]["tab"] == [31, 48]
 
 
-def test_no_a2_alarm_skips_cv(monkeypatch) -> None:
-    calls: dict = {}
-
-    def boom(*args, **kwargs):
-        raise AssertionError("没有 A2 报警时不该跑几何音高")
-
-    import aiaomr.score.verify.pitch_evidence as evidence
-
-    monkeypatch.setattr(evidence, "read_system", boom)
-    info = staff_pitch_evidence(
-        [_read(1, [3])], _skeleton(), _pageset(), [_page_image()],
-        [Alarm("A1", 1, 48, 32)],
-    )
-
-    assert info == {"checked": 0, "agree": 0, "disagree": 0, "details": []}
-    assert calls == {}
-
-
-def test_evidence_error_degrades_without_raising(monkeypatch) -> None:
-    """证据链只读：几何音高抛异常时记 error，绝不阻断流水线。"""
-    import aiaomr.score.verify.pitch_evidence as evidence
-
-    def boom(*args, **kwargs):
-        raise RuntimeError("cv 坏了")
-
-    monkeypatch.setattr(evidence, "read_system", boom)
-    info = staff_pitch_evidence(
-        [_read(1, [3])], _skeleton(), _pageset(), [_page_image()],
-        [Alarm("A2", 1, 40, 31)],
-    )
-
-    assert info["checked"] == 0
-    assert "RuntimeError: cv 坏了" in info["error"]

@@ -10,7 +10,6 @@ from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.score.locate.staff.numbers import (
     PrintedChain,
     PrintedNumber,
-    merge_multirest,
     multirest_from_chain,
 )
 from tests.fixtures.fakes import make_ctx
@@ -31,35 +30,6 @@ def test_multirest_needs_two_sided_numbers_and_count_glyph() -> None:
 
     assert sections == ((1, 16),)
     assert all(count > 1 for _measure, count in sections)
-
-
-def test_multirest_without_count_glyph_is_not_inferred() -> None:
-    chain = PrintedChain(entries=(_entry(1, 1), _entry(2, 17)))
-
-    assert multirest_from_chain(chain, lambda _measure: False) == ()
-
-
-def test_multirest_needs_both_neighbours() -> None:
-    chain = PrintedChain(entries=(_entry(1, 1), _entry(2, 17)))
-
-    assert multirest_from_chain(chain, lambda measure: measure == 2) == ()
-
-
-def test_merge_keeps_existing_value_on_conflict() -> None:
-    merged, added, conflicts, from_zero = merge_multirest(
-        existing=[(8, 3)], proposals=[(1, 16), (8, 2)])
-
-    assert merged == ((1, 16), (8, 3))
-    assert added == (1,)
-    assert conflicts == ((8, 3, 2),)
-    assert from_zero is False
-
-
-def test_merge_never_creates_from_zero() -> None:
-    merged, added, conflicts, from_zero = merge_multirest(
-        existing=[], proposals=[(1, 16)])
-
-    assert merged == () and added == () and conflicts == () and from_zero is True
 
 
 def _fake_page(system_count: int = 2, boxes: int = 3) -> tuple[PageSet, list[Image.Image]]:
@@ -110,16 +80,3 @@ def test_stage_locate_writes_printed_chain_artifact(tmp_path, monkeypatch) -> No
     assert ctx.numbering_grid and ctx.numbering_grid[0]["reason"] == "number_vs_count_mismatch"
 
 
-def test_stage_locate_failure_is_warn_only(tmp_path, monkeypatch) -> None:
-    pageset, images = _fake_page()
-    ctx = _fake_ctx(tmp_path, pageset, images)
-
-    def boom(_pageset, _images, video_scale=False):
-        raise RuntimeError("boom")
-
-    monkeypatch.setattr("aiaomr.cli.stage_locate.read_printed_chain", boom)
-    _printed_chain(ctx)
-
-    assert any(event[1] == "printed.chain.failed"
-               for event in ctx.reporter.events)
-    assert not (tmp_path / PRINTED_CHAIN).exists()

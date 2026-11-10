@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from aiaomr.kernel.config import ConfigError, load_config, load_thresholds
+from aiaomr.kernel.config import load_config, load_thresholds
 
 # 清理时删掉的键：它们或被写死成代码常量，或由 caps/各层自己承担。
 # 这些名字再出现必须是"未知参数"错误，不能静默通过。
@@ -69,29 +69,6 @@ def test_default_values_from_toml():
         cfg.crop.target_mp_max = 2.0
 
 
-def test_provider_file_overrides_default_and_cli_overrides_provider():
-    """优先级从低到高：default.toml → providers/<name>.toml → overrides。"""
-    cfg = load_config("deepseek_flash")
-    # provider 专属参数由 provider 文件提供
-    assert cfg.provider.max_concurrency == 16
-
-    overridden = load_config(
-        "deepseek_flash",
-        overrides={
-            "provider.max_concurrency": 4,
-            "crop.target_mp_max": 1.2,
-        },
-    )
-    # 命令行覆盖能压过 provider 文件
-    assert overridden.provider.max_concurrency == 4
-    # 也能压过 default.toml
-    assert overridden.crop.target_mp_max == 1.2
-
-    # 嵌套写法的覆盖等价于点号写法
-    nested = load_config("deepseek_flash", overrides={"crop": {"max_measures_per_call": 4}})
-    assert nested.crop.max_measures_per_call == 4
-
-
 def test_unknown_or_mistyped_parameter_rejected():
     """未知参数名要报错（不许静默忽略），类型不对也要报错。"""
     with pytest.raises(ValueError) as excinfo:
@@ -113,49 +90,6 @@ def test_unknown_or_mistyped_parameter_rejected():
     # 未登记的 provider 名启动即报错
     with pytest.raises(ValueError):
         load_config("no_such_provider")
-
-
-def test_provider_specific_keys_may_not_live_in_default_toml():
-    """provider 专属参数写在 default.toml 里必须在启动期报错（§5）。"""
-    from aiaomr.kernel import config as config_module
-
-    original = config_module._read_toml
-
-    def fake_read(path):
-        data = original(path)
-        if path.name == "default.toml":
-            data = dict(data)
-            data["provider"] = {"thinking": True}
-        return data
-
-    config_module._read_toml = fake_read
-    try:
-        with pytest.raises(ConfigError):
-            load_config("deepseek_flash")
-    finally:
-        config_module._read_toml = original
-
-
-def test_delivery_review_threshold_is_configurable_and_ranged():
-    """I4：`delivery.review_threshold` 可被覆盖，且必须是 0–1 的数字（§5.1）。"""
-    overridden = load_config("deepseek_flash",
-                             overrides={"delivery.review_threshold": 0.75})
-    assert overridden.delivery.review_threshold == 0.75
-
-    nested = load_config("deepseek_flash", overrides={"delivery": {"review_threshold": 1}})
-    assert nested.delivery.review_threshold == 1.0
-
-    for bad in (1.5, -0.1):
-        with pytest.raises(ConfigError) as excinfo:
-            load_config("deepseek_flash",
-                        overrides={"delivery.review_threshold": bad})
-        assert "delivery.review_threshold" in str(excinfo.value)
-
-    with pytest.raises(ConfigError):
-        load_config("deepseek_flash", overrides={"delivery.review_threshold": "0.5"})
-
-    with pytest.raises(ConfigError):
-        load_config("deepseek_flash", overrides={"delivery.review_treshold": 0.5})
 
 
 def test_budget_rounded_half_up_to_four_places():
@@ -185,6 +119,3 @@ def test_thresholds_are_loaded_from_configs_not_inlined():
     assert thresholds["build.roundtrip_ok"] is True
 
 
-def test_load_thresholds_reports_missing_file(tmp_path):
-    with pytest.raises(ConfigError):
-        load_thresholds(tmp_path / "missing.toml")

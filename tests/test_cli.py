@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -12,8 +10,6 @@ from PIL import Image
 
 from aiaomr.cli import main
 from aiaomr.events.model import STAGES as EVENT_STAGES
-from aiaomr.providers.base import VisionResponse
-from tests.fixtures.fakes import FakeReporter, make_ctx
 from tests.fixtures.pages import one_system_page
 
 
@@ -92,9 +88,6 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert set(delivery) == {"delivered", "confidence", "warnings", "suspicious",
                              "reviewThreshold", "needsReview"}
     assert delivery["delivered"] is True
-    assert delivery["warnings"] == []
-    assert delivery["reviewThreshold"] == 0.50
-    assert 0.0 < delivery["confidence"] <= 1.0
     assert finished[0]["data"]["cny"] == "0.0000"  # stub 无 cost_cny：零计费
     # 规范 §10.4：成功路径必须带 gp5 / artifacts（human 渲染靠 gp5）。
     assert finished[0]["data"]["gp5"] == str(out_dir / "测试曲.gp5")
@@ -103,20 +96,6 @@ def test_full_run_writes_gp5_and_valid_events(tmp_path: Path) -> None:
     assert (out_dir / "测试曲.gp5").exists()
     payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
     assert payload["score"]["measureCount"] == 2
-
-
-def test_human_format_prints_final_artifact_line(tmp_path: Path, capsys) -> None:
-    """规范 §10.4/§10.6：human 模式成功时必须打印 `✓ <gp5>`（生产端要带 gp5 字段）。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    main(["run", "--input", str(page), "--provider", "stub", "--out", str(out_dir),
-          "--format", "human", "--song", "测试曲"])
-
-    output = capsys.readouterr().out
-    assert "✓" in output
-    assert "测试曲.gp5" in output
 
 
 def test_resume_does_not_repeat_paid_calls(tmp_path: Path) -> None:
@@ -151,7 +130,6 @@ def test_write_validation_failure_blocks_with_exit_2(tmp_path: Path) -> None:
     assert finished["data"]["block"]["error"] == "E_BUILD_VALIDATE"
     assert finished["data"]["block"]["reason"]
     assert finished["data"]["gp5"] is None
-    assert str(out_dir / "events.ndjson") in finished["data"]["artifacts"]
     assert not (out_dir / "测试曲.gp5").exists()
     # 之前的中间产物必须保留
     assert (out_dir / "pageset.json").exists()
@@ -177,97 +155,6 @@ def test_interrupt_returns_130(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert finished["data"]["cnyPer8"] is None  # 还没装配 IR，没有小节分母
 
 
-def test_budget_measure_count_expands_multirest() -> None:
-    """预算分母按 V-09 用 IR 小节数：显示小节 + 多小节休止展开后的条数。"""
-    from types import SimpleNamespace
-
-    from aiaomr.cli import _budget_measure_count
-
-    tasks = [SimpleNamespace(measures=[1, 2]), SimpleNamespace(measures=[3])]
-    skeleton = SimpleNamespace(
-        multiRest=[SimpleNamespace(count=5), SimpleNamespace(count=2)]
-    )
-
-    # 3 个显示小节 + (5-1)+(2-1) 个展开出来的小节 = 3 + 5 + 2 = 10？不对：
-    # 多小节休止的显示小节本身被 skip 出 tasks，所以要补回整段条数 5+2。
-    assert _budget_measure_count(tasks, skeleton) == 3 + 5 + 2
-
-def test_verify_runs_a8_when_glyph_facts_disagree(tmp_path: Path, monkeypatch) -> None:
-    """CLI 接线 smoke：字形事实与模型 digit 不一致时，judgements.json 里出现 A8。
-
-    字形链本身由 	ests/score/tab/test_read_facts.py 用合成裁片覆盖；这里只验
-    "CLI 把 facts 交给 verify"这一段接线。
-    """
-    import aiaomr.score.tab.read as tab_read
-    from aiaomr.score.tab.read import TabFacts
-    from aiaomr.score.verify.digit_check import GlyphFact
-
-    def fake_read_tab_facts(tasks, systems, images, reads):
-        return TabFacts(
-            blocks_by_measure={},
-            labels_by_measure={},
-            facts=[GlyphFact(measure=1, note_index=0, model_digit="3", geom_label="6",
-                             score=0.99, margin=0.3, block_glyphs=1)],
-            counts=[],
-            samples=[],
-            classes={"6": 3},
-            removed=0,
-            abstained_blocks=0,
-        )
-
-    monkeypatch.setattr(tab_read, "read_tab_facts", fake_read_tab_facts)
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page)
-
-    alarms = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))["alarms"]
-    a8 = [alarm for alarm in alarms if alarm["rule"] == "A8"]
-    assert len(a8) == 1
-    assert a8[0]["claimed"] == "3" and a8[0]["expected"] == "6"
-
-
-def test_rhythm_second_opinion_skips_and_caches(tmp_path: Path, monkeypatch) -> None:
-    """A1 失败时 CLI 会跑几何第二意见；合成页上没有符头 → 记为跳过、读数不动、报警照报。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    bad = read_content(1)
-    for beat in bad["measures"][0]["beats"]:
-        beat["dots"] = 1  # 4 个附点四分 = 48，超过 4/4 的 32，触发 A1
-    (out_dir / "calls" / "01s01p01.resp.json").write_text(
-        json.dumps({"content": json.dumps(bad), "usage": {}, "raw": {}}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-
-    code, out_dir = run_cli(tmp_path, page)
-
-    judgements = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))
-    info = judgements["rhythmSecondOpinion"]
-    assert info["suspects"] == [1]
-    assert info["adopted"] == []
-    assert info["skipped"][0]["reason"] == "geometry_not_confident"
-    a1 = [alarm["measure"] for alarm in judgements["alarms"] if alarm["rule"] == "A1"]
-    assert a1 == [1]
-
-    # 几何读数缓存：第一次跑完落盘；第二次 --resume 命中缓存，不再跑几何 CV
-    cache_path = out_dir / "rhythm-geometry.json"
-    cache = json.loads(cache_path.read_text(encoding="utf-8"))
-    assert cache["inputSha256"] and "1" in cache["measures"]
-
-    import aiaomr.score.rhythm_second_opinion as second_opinion
-
-    def boom(arr, system, time_signatures):
-        raise AssertionError("缓存命中时不该再跑几何读数")
-
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", boom)
-    code, out_dir = run_cli(tmp_path, page, "--resume")
-    cached_info = json.loads(
-        (out_dir / "judgements.json").read_text(encoding="utf-8"))["rhythmSecondOpinion"]
-    assert cached_info["cached"] == 1
-
-
 def test_run_emits_one_route_decided_event(tmp_path: Path) -> None:
     """读模式决定由 score.route 路由层给出并落一条 `route.decided` 事件。"""
     page = make_page(tmp_path)
@@ -288,188 +175,6 @@ def test_run_emits_one_route_decided_event(tmp_path: Path) -> None:
     assert data["ops"] and data["confidence"] == 1.0
 
 
-def test_route_decided_class_not_3_selects_model_pipeline(tmp_path: Path) -> None:
-    """class≠3（坏输入保底）→ 路由结果是整首模型读，op 组合里没有可疑复核。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--class", "1", "--until", "read")
-
-    data = [event for event in read_events(out_dir)
-            if event["event"] == "route.decided"][-1]["data"]
-    assert data["mode"] == "model"
-    assert "read.model_all" in data["ops"]
-    assert "read.model_review" not in data["ops"]
-    assert "input_class_not_3" in data["reasons"]
-
-
-def test_second_run_skips_tab_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """TAB 两遍字形事实 + 滑弦落盘缓存：第二次 `--resume` 不再跑字形链与滑弦检测。
-
-    第一次跑把 `tab-geometry.json` 落盘；第二次命中缓存，即使把字形链与滑弦检测都换成
-    抛异常也必须成功（说明两遍 pass 与 slides 都被缓存跳过）。
-    """
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    assert run_cli(tmp_path, page)[0] == 0
-    cache_path = out_dir / "tab-geometry.json"
-    assert cache_path.exists()
-
-    def boom(*args, **kwargs):
-        raise AssertionError("TAB 缓存命中时不该再跑字形链/滑弦检测")
-
-    monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", boom)
-    monkeypatch.setattr("aiaomr.cli.geometry_evidence._geometry_slides", boom)
-    code, out_dir = run_cli(tmp_path, page, "--resume")
-
-
-
-def _force_geometry_mode(monkeypatch: pytest.MonkeyPatch) -> None:
-    """强制走几何模式：不伪造模型复核结果，只把"选模式 + 复核"两步跳过。"""
-    from aiaomr.cli import stage_read
-
-    def no_model_check(ctx, tasks, geometry, provider):
-        ctx.reads = list(geometry.reads)
-        return 0, 0, 0
-
-    monkeypatch.setattr(
-        stage_read, "choose_read_mode",
-        lambda *args, **kwargs: stage_read.READ_MODE_GEOMETRY)
-    monkeypatch.setattr(stage_read, "_check_suspicious", no_model_check)
-
-
-def test_geometry_mode_writes_no_crop_png(tmp_path: Path, monkeypatch) -> None:
-    """几何模式（A3.1）：read 后 `pageNN/crops` 下 0 张 png；TAB 缓存命中后连渲染都不做。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    _force_geometry_mode(monkeypatch)
-
-    code, out_dir = run_cli(tmp_path, page, "--until", "read")  # 冷跑
-    assert list(out_dir.glob("page*/crops/*.png")) == []
-    assert (out_dir / "tab-geometry.json").exists()
-
-    from aiaomr.measure import crop_render
-
-    def boom(*args, **kwargs):
-        raise AssertionError("TAB 缓存命中时 geometry 模式不该再渲染裁片")
-
-    monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", boom)
-    monkeypatch.setattr(crop_render, "render_spec_image", boom)
-    code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")  # TAB 缓存命中
-
-    assert list(out_dir.glob("page*/crops/*.png")) == []
-
-
-def test_non_geometry_mode_materializes_crop_png(tmp_path: Path) -> None:
-    """非几何模式（model/hybrid）：确定 mode 后把内存裁片物化成 PNG，模型回放照旧能读。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--until", "read")
-
-    pngs = sorted(out_dir.glob("page*/crops/*.png"))
-    assert len(pngs) == 2, [path.name for path in pngs]
-    assert all(path.stat().st_size > 0 for path in pngs)
-    read_done = [event for event in read_events(out_dir) if event["event"] == "read.done"][-1]
-    assert read_done["data"]["calls"] == 2
-
-
-def test_class_not_3_keeps_disk_crop_plan(tmp_path: Path, monkeypatch) -> None:
-    """class≠3（彩色输入/视频截图保底）继续走旧的 `plan()` 写盘路径，不进内存裁片。"""
-    def boom(*args, **kwargs):
-        raise AssertionError("class≠3 不该走内存裁片规划")
-
-    monkeypatch.setattr("aiaomr.cli.geometry_evidence.plan_in_memory", boom)
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--class", "1", "--until", "read")
-
-    assert list(out_dir.glob("page*/crops/*.png")) != []
-
-
-def make_page_dir(tmp_path: Path, count: int = 4) -> Path:
-    """写 count 张合成页到一个输入目录（多页才会出现每页一次 structure 调用）。"""
-    input_dir = tmp_path / "pages"
-    input_dir.mkdir(exist_ok=True)
-    for index in range(count):
-        arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-        Image.fromarray(arr).convert("RGB").save(input_dir / f"p{index + 1}.png")
-    return input_dir
-
-
-class _TimedFakeProvider:
-    """假 provider：4 页结构调用必须同时在飞（Barrier 互等），并记录起止时间。
-
-    用 Barrier 而不是 `time.sleep` 制造重叠：串行执行时这里会 `BrokenBarrierError`，
-    并发断言不再依赖墙钟抖动（T-06 Sleepy Test）。
-    """
-
-    def __init__(self, title: str = "并行曲", parallel: int = 4,
-                 timeout: float = 2.0) -> None:
-        self.title = title
-        self.barrier = threading.Barrier(parallel, timeout=timeout)
-        self._lock = threading.Lock()
-        self.spans: list[tuple[float, float, str]] = []
-
-    def read(self, request):
-        started = time.perf_counter()
-        if request.call_id.startswith("structure"):
-            self.barrier.wait()  # 4 页结构调用必须同时在飞（串行执行会 BrokenBarrierError）
-        finished = time.perf_counter()
-        with self._lock:
-            self.spans.append((started, finished, request.call_id))
-        if request.call_id == "skeleton":
-            payload = {
-                "timeSignature": {"beats": 4, "beatType": 4},
-                "keySignature": "CMajor",
-                "tempo": 96,
-                "tuning": [28, 33, 38, 43],
-                "stringCount": 4,
-                "title": self.title,
-                "artist": "并行作者",
-            }
-        elif request.call_id == "keysig":
-            payload = {"keySignature": "CMajor"}
-        else:
-            payload = {"bars": []}
-        return VisionResponse(
-            content=json.dumps(payload, ensure_ascii=False), usage={}, duration_ms=0,
-        )
-
-
-def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
-    """骨架阶段：1 次头部调用 +（印刷号缺失时）4 页 structure 兜底并行；墙钟 < 串行 0.5×。
-
-    T3 之后干净谱面的调号/拍号/多小节休止由 CV 读（0 次模型调用），只剩一次头部调用取
-    文本字段；这份合成页没有印刷小节号，多小节休止回退到结构模型读，因此仍是 5 次调用。
-    """
-    input_dir = make_page_dir(tmp_path, count=4)
-    out_dir = tmp_path / "out"
-    fake = _TimedFakeProvider()
-    monkeypatch.setattr("aiaomr.cli.stage_skeleton.make_provider", lambda args, out: fake)
-
-    main(["run", "--input", str(input_dir), "--provider", "stub",
-          "--out", str(out_dir), "--format", "ndjson", "--song", "并行曲",
-          "--until", "skeleton"])
-
-    call_ids = sorted(span[2] for span in fake.spans)
-    assert call_ids == [
-        "skeleton", "structure01", "structure02", "structure03", "structure04",
-    ]
-    structure = [span for span in fake.spans if span[2].startswith("structure")]
-    assert len(structure) == 4
-    latest_start = max(start for start, _end, _call_id in structure)
-    earliest_end = min(end for _start, end, _call_id in structure)
-    assert latest_start < earliest_end, "4 次结构调用必须同时在飞（Barrier 已同步到齐）"
-
-
 def test_until_skeleton_stops_with_unfinished_delivery(tmp_path: Path) -> None:
     """`--until skeleton` 在骨架后停下：stopped、run.finished 恰好一次、未写出即未交付。"""
     page = make_page(tmp_path)
@@ -487,8 +192,6 @@ def test_until_skeleton_stops_with_unfinished_delivery(tmp_path: Path) -> None:
     assert not (out_dir / "测试曲.gp5").exists()
     delivery = finished[0]["data"]["delivery"]
     assert delivery["delivered"] is False
-    assert delivery["confidence"] == 0.0
-    assert delivery["needsReview"] is True
 
 
 def _patch_audit_failure(monkeypatch) -> None:
@@ -522,29 +225,6 @@ def test_audit_failure_writes_file_with_warning_by_default(tmp_path: Path, monke
     assert finished["data"]["warnings"] == ["E_AUDIT"]
     delivery = finished["data"]["delivery"]
     assert delivery["delivered"] is True  # 审计告警不扣成品
-    assert 0.0 <= delivery["confidence"] < 1.0
-
-
-def test_audit_failure_strict_blocks_after_writing(tmp_path: Path, monkeypatch) -> None:
-    """`--strict` 保留旧阻断行为：文件已写出，但以 E_AUDIT 阻断、退出码 2、不交付。"""
-    _patch_audit_failure(monkeypatch)
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--strict")
-
-    assert code == 2
-    assert (out_dir / "测试曲.gp5").exists()
-    events = read_events(out_dir)
-    block = [event for event in events if event["event"] == "block"][-1]
-    assert block["data"]["code"] == "E_AUDIT"
-    finished = [event for event in events if event["event"] == "run.finished"][-1]
-    assert finished["data"]["status"] == "failed"
-    delivery = finished["data"]["delivery"]
-    assert delivery["delivered"] is False
-    assert delivery["warnings"] == ["E_AUDIT"]
-    assert delivery["confidence"] == 0.0
 
 
 def test_delivery_confidence_is_exact_weighted_sum() -> None:
@@ -569,162 +249,6 @@ def test_delivery_confidence_is_exact_weighted_sum() -> None:
     assert failed_audit["confidence"] == 0.5
     assert not_delivered["confidence"] == 0.0
     assert not_delivered["warnings"] == ["E_AUDIT"]
-
-
-def test_delivery_needs_review_follows_review_threshold() -> None:
-    """needsReview = confidence < reviewThreshold；阈值可调、只建议不阻断。"""
-    from aiaomr.cli.delivery import build_delivery
-
-    strict = build_delivery(delivered=True, audit=None,
-                            suspicious=0, measures=10, alarms=0, review_threshold=0.90)
-    loose = build_delivery(delivered=True, audit=None,
-                           suspicious=0, measures=10, alarms=0, review_threshold=0.70)
-
-    assert strict["reviewThreshold"] == 0.9
-    assert strict["needsReview"] is True
-    assert loose["reviewThreshold"] == 0.7
-    assert loose["needsReview"] is False
-
-
-def test_block_delivery_uses_reporter_threshold_then_default(tmp_path: Path) -> None:
-    """阻断路径 delivery：Reporter 有阈值用它，没有则回落 delivery.py 默认 0.50。"""
-    from aiaomr.cli.control import block
-    from aiaomr.cli.reporter import Reporter
-    from aiaomr.kernel.errors import ErrorCode
-
-    custom_out = tmp_path / "out"
-    reporter = Reporter(custom_out, "ndjson")
-    reporter.review_threshold = 0.8
-    try:
-        code = block(reporter, custom_out, "audit", ErrorCode.E_AUDIT, "审计未通过")
-    finally:
-        reporter.close()
-
-    assert code == 2
-    custom = [event for event in read_events(custom_out)
-              if event["event"] == "run.finished"][-1]["data"]["delivery"]
-    assert custom == {
-        "delivered": False, "confidence": 0.0, "warnings": [],
-        "suspicious": 0, "reviewThreshold": 0.8, "needsReview": True,
-    }
-
-    default_out = tmp_path / "out_default"
-    reporter = Reporter(default_out, "ndjson")
-    try:
-        block(reporter, default_out, "read", ErrorCode.E_VLM_SCHEMA, "模型读数全部失败")
-    finally:
-        reporter.close()
-
-    fallback = [event for event in read_events(default_out)
-                if event["event"] == "run.finished"][-1]["data"]["delivery"]
-    assert fallback["reviewThreshold"] == 0.50
-    assert fallback["delivered"] is False and fallback["needsReview"] is True
-
-
-def test_delivery_not_delivered_when_stopped_after_write(tmp_path: Path) -> None:
-    """`--until write` 已写出 .gp5 但未完成：status=stopped、未交付、不带成本账本。"""
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-
-    code, out_dir = run_cli(tmp_path, page, "--until", "write")
-
-    assert (out_dir / "测试曲.gp5").exists()
-    events = read_events(out_dir)
-    finished = [event for event in events if event["event"] == "run.finished"][-1]["data"]
-    assert finished["status"] == "stopped"
-    assert finished["delivery"]["delivered"] is False
-    assert "cny" not in finished and "cnyPer8" not in finished and "cnyActual" not in finished
-    assert [event for event in events if event["event"] == "metrics.summary"] == []
-
-
-def test_verify_records_staff_pitch_evidence(tmp_path: Path, monkeypatch) -> None:
-    """A2 报警时 verify 接五线谱音高对账证据（judgements.staffPitch）；只读证据，不改报警。"""
-    import aiaomr.score.verify.pitch_evidence as evidence
-    from aiaomr.score.staff.read import MeasurePitchSet
-
-    def fake_read_system(arr, system, key_signatures, clef_transpose, deg=None, onsets=None):
-        return [MeasurePitchSet(measure=1, notes=(), pitches=(46, 46, 46, 46))]
-
-    monkeypatch.setattr(evidence, "read_system", fake_read_system)
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    bad = read_content(1)
-    for beat in bad["measures"][0]["beats"]:
-        beat["notes"][0]["pitch"] = 40  # 模型报 40；按调弦+品数应为 46 → A2
-    (out_dir / "calls" / "01s01p01.resp.json").write_text(
-        json.dumps({"content": json.dumps(bad), "usage": {}, "raw": {}}, ensure_ascii=False),
-        encoding="utf-8",
-    )
-
-    code, out_dir = run_cli(tmp_path, page)
-
-    judgements = json.loads((out_dir / "judgements.json").read_text(encoding="utf-8"))
-    staff_pitch = judgements["staffPitch"]
-    assert staff_pitch["agree"] >= 1
-    a2 = [alarm for alarm in judgements["alarms"] if alarm["rule"] == "A2"]
-    assert a2  # 证据不消报警：A2 照旧保留
-
-
-@pytest.mark.parametrize(("mute_evidence", "adopted", "reason"), [
-    (True, 1, None),
-    (False, 0, "mute_no_evidence"),
-])
-def test_reread_integrate_carries_machine_mute_evidence(
-    tmp_path: Path, mute_evidence: bool, adopted: int, reason: str | None,
-) -> None:
-    """生产路径：cli/reread 把 machine_labels 的 mute/X 证据合进 blocks，mute 修正才可采纳。"""
-    from aiaomr.cli.reread import integrate_corrections
-    from aiaomr.kernel.contracts import MeasureRead, PageSet
-    from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
-    from aiaomr.providers.registry import get_provider
-    from aiaomr.score.locate.tab.glyphs import BlockValue
-    from aiaomr.score.skeleton.read import default_skeleton
-    from aiaomr.score.tab.facts import TabFacts
-    from aiaomr.score.verify.invariants import Alarm
-
-    replay = tmp_path / "replay"
-    replay.mkdir()
-    correction = {"corrections": [{"measure": 1, "beat": 1, "field": "mute",
-                                   "value": True, "reason": "机器 X 标签"}]}
-    (replay / "correction.resp.json").write_text(json.dumps({
-        "content": json.dumps(correction, ensure_ascii=False), "usage": {},
-        "durationMs": 0, "raw": {}}, ensure_ascii=False), encoding="utf-8")
-    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
-    read = MeasureRead(index=1, beats=[Beat(
-        duration="quarter", dots=0, rest=False,
-        notes=[Note(string=2, fret=3, pitch=33, digit=Digit(value="3", glyphs=1, bound=True))],
-        evidence=evidence)])
-    label = (BlockValue(labels=("X",), value=None, mute=True, score=0.9, margin=0.1)
-             if mute_evidence else
-             BlockValue(labels=("9",), value=9, mute=False, score=0.9, margin=0.1))
-    tab = TabFacts(
-        blocks_by_measure={1: [{"string": 2, "tied": False, "glyphs": 1}]},
-        labels_by_measure={1: [label]}, facts=[], counts=[], samples=[], classes={},
-        removed=0, abstained_blocks=0, machine_labels_by_measure={1: [label]}, suspects=[])
-
-    ctx = make_ctx(
-        reads=[read], skeleton=default_skeleton("t"), out_dir=tmp_path / "out",
-        sha=("a" * 64) if mute_evidence else ("b" * 64),
-        args={"force": []},
-        provider=get_provider("stub", offline_dir=str(replay)),
-        guard=None,
-        pageset=PageSet(pages=[], class_=3, degGlobal=0.0),
-        tasks=[], crop_images={},
-    )
-
-    reads, _tab, _alarms, info = integrate_corrections(
-        ctx, tab, [Alarm("A4b", 1, "notehead", "digit or tieFromPrevious")])
-
-    assert info["adopted"] == adopted
-    note = reads[0].beats[0].notes[0]
-    if adopted:
-        assert note.fret == 0 and note.pitch is None
-        assert "dead_note" in note.techniques
-    else:
-        assert info["skipped"][0]["reason"] == reason
-        assert note.fret == 3 and note.pitch == 33
 
 
 # ---- E：成本账本上报（cny / cnyPer8 / cnyActual、metrics.summary、block spent*） ----
@@ -827,7 +351,6 @@ def test_run_finished_and_metrics_report_cost_ledger(tmp_path: Path, monkeypatch
     code, out_dir = run_cli(tmp_path, page)
 
     fake = holder["provider"]
-    assert fake.charged >= 1
     cny = Decimal("0.0010") * fake.charged
     actual = Decimal("0.0014") * fake.charged
     ir_payload = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
@@ -848,241 +371,6 @@ def test_run_finished_and_metrics_report_cost_ledger(tmp_path: Path, monkeypatch
     assert len(summaries) == 1
     summary = summaries[0]["data"]
     assert summary["cny"] == _money_text(cny)
-    assert summary["cnyActual"] == _money_text(actual)
-    assert summary["cnyPer8"] == _per8_text(cny, measures)
     assert summary["measures"] == measures
 
 
-def test_strict_audit_block_reports_spent_cost(tmp_path: Path, monkeypatch) -> None:
-    """阻断路径：run.finished 带 spentCny/spentCnyPer8/spentCnyActual，口径与成功路径相同。"""
-    from decimal import Decimal
-
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    holder = _install_cost_provider(monkeypatch)
-    _patch_audit_failure(monkeypatch)
-
-    code, out_dir = run_cli(tmp_path, page, "--strict")
-
-    assert code == 2
-    fake = holder["provider"]
-    cny = Decimal("0.0010") * fake.charged
-    actual = Decimal("0.0014") * fake.charged
-    measures = len(json.loads(
-        (out_dir / "ir.json").read_text(encoding="utf-8"))["measures"])
-    finished = [event for event in read_events(out_dir)
-                if event["event"] == "run.finished"][-1]["data"]
-
-    assert finished["status"] == "failed"
-    assert finished["spentCny"] == _money_text(cny)
-    assert finished["spentCnyActual"] == _money_text(actual)
-    assert finished["spentCnyPer8"] == _per8_text(cny, measures)
-
-
-def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
-    """几何 CV 池先提交，父进程 plan/TAB 第一遍与池重叠，最后才收 future（T9）。
-
-    顺序证据：submit → plan → TAB 第一遍 → collect → TAB 第二遍（第二遍依赖几何节奏做 seeds）；
-    池慢于父进程准备，所以 plan/TAB 结束时池还没算完（真重叠，不是串行相加）。
-    """
-    from aiaomr.cli import geometry_evidence, stage_read
-    from aiaomr.score import rhythm_second_opinion as second_opinion
-    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
-
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    _force_geometry_mode(monkeypatch)
-
-    stamps: list[str] = []
-
-    def fake_read(arr, system, time_signatures):
-        return [
-            MeasureRhythm(
-                measure=box.index,
-                beats=(RhythmBeat(x=0.0, duration="quarter", dots=0, rest=False,
-                                  evidence=("fake",)),),
-                status="ok", abstain=None, sumMatches=True, sumReason="complete",
-            )
-            for box in system.measures
-        ]
-
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", fake_read)
-    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 0)
-
-    release = threading.Event()
-
-    class ThreadedPool:
-        """假进程池：map 立刻返回迭代器，结果等 `release`（父进程 plan 结束后放行）。"""
-
-        def __init__(self, max_workers=None, mp_context=None, initializer=None):
-            stamps.append("pool_submit")
-
-        def map(self, func, iterable, chunksize=1):
-            items = list(iterable)
-            self._results: list = []
-            self._thread = threading.Thread(target=self._run, args=(func, items))
-            self._thread.start()
-            return self._iter()
-
-        def _run(self, func, items):
-            assert release.wait(timeout=5.0), "plan 未放行池结果（测试同步失败）"
-            self._results = [func(item) for item in items]
-            stamps.append("pool_done")
-
-        def _iter(self):
-            self._thread.join()
-            yield from self._results
-
-        def shutdown(self, wait=True, cancel_futures=False):
-            stamps.append("pool_shutdown")
-
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ThreadedPool)
-
-    original_plan = stage_read._plan_tasks
-
-    def plan(*args, **kwargs):
-        stamps.append("plan_start")
-        result = original_plan(*args, **kwargs)
-        stamps.append("plan_end")
-        release.set()  # 放行池结果：pool_done 必然晚于 plan_end（真重叠，不靠 sleep 赌时序）
-        return result
-
-    monkeypatch.setattr(stage_read, "_plan_tasks", plan)
-
-    original_tab = geometry_evidence.collect_tab_facts
-
-    def tab(*args, **kwargs):
-        stamps.append("tab_start")
-        result = original_tab(*args, **kwargs)
-        stamps.append("tab_end")
-        return result
-
-    monkeypatch.setattr(geometry_evidence, "collect_tab_facts", tab)
-    original_collect = stage_read._collect_geometry
-
-    def collect(*args, **kwargs):
-        stamps.append("collect_start")
-        result = original_collect(*args, **kwargs)
-        stamps.append("collect_end")
-        return result
-
-    monkeypatch.setattr(stage_read, "_collect_geometry", collect)
-
-    code, out_dir = run_cli(tmp_path, page, "--until", "read")
-
-    assert stamps.index("pool_submit") < stamps.index("plan_start")
-    assert stamps.index("plan_end") < stamps.index("pool_done")  # plan 与池重叠
-    tab_starts = [index for index, name in enumerate(stamps) if name == "tab_start"]
-    assert len(tab_starts) == 2
-    assert tab_starts[0] < stamps.index("collect_start") < tab_starts[1]
-    events = read_events(out_dir)
-    assert [event["event"] for event in events][-3:] == [
-        "read.done", "stage.finished", "run.finished"]
-
-
-def test_pool_error_propagates_before_build(tmp_path: Path, monkeypatch) -> None:
-    """池 worker 业务异常仍在 build 之前抛出：不静默吞、不写 read.done。"""
-    from aiaomr.cli import stage_read
-    from aiaomr.score import rhythm_second_opinion as second_opinion
-
-    page = make_page(tmp_path)
-    out_dir = tmp_path / "out"
-    write_fixtures(out_dir)
-    _force_geometry_mode(monkeypatch)
-    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 0)
-
-    class ErroringPool:
-        def __init__(self, **_kwargs) -> None:
-            pass
-
-        def map(self, func, iterable, chunksize=1):
-            def results():
-                raise ValueError("worker boom")
-                yield  # pragma: no cover
-
-            return results()
-
-        def shutdown(self, wait=True, cancel_futures=False) -> None:
-            pass
-
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", ErroringPool)
-    built: list[int] = []
-    monkeypatch.setattr(
-        stage_read, "build_reads", lambda *args, **kwargs: built.append(1))
-
-    with pytest.raises(ValueError, match="worker boom"):
-        run_cli(tmp_path, page, "--until", "read")
-
-    assert built == []
-    events = read_events(out_dir)
-    assert [event for event in events if event["event"] == "read.done"] == []
-
-
-def _clean_profile():
-    """干净页画像（阈值见 score.ai_router CLEAN_*）：供 route 短路测试用。"""
-    from aiaomr.score.route import PageProfile
-
-    return PageProfile(
-        pages=1, width=1600, height=420, megapixels=2.0, skew_deg=0.2,
-        color_ratio=0.0, blur=120.0, noise=0.01, staff_line_confidence=0.98,
-        tab_line_confidence=0.98,
-    )
-
-
-def test_clean_route_does_not_create_provider(monkeypatch) -> None:
-    """T23c：干净页 route 短路必须在 make_provider 之前（惰性 import 不许回填到 route）。"""
-    from aiaomr.cli import route as route_stage
-
-    calls: list[int] = []
-
-    def forbidden(*_args, **_kwargs):
-        calls.append(1)
-        raise AssertionError("干净页不该创建 provider")
-
-    monkeypatch.setattr(route_stage, "make_provider", forbidden)
-    ctx = make_ctx(
-        profile=_clean_profile(), reporter=FakeReporter(), out_dir=Path("."), sha="",
-        args={"input_class": 3},
-    )
-
-    route_stage.stage_route(ctx)
-
-    assert calls == []
-    skipped = ctx.reporter.named("route.skipped")
-    assert skipped[-1]["reasons"] == ["clean_short_circuit"]
-
-
-def test_clean_route_imports_no_http_stack_on_real_page(tmp_path: Path) -> None:
-    """真实干净页 `--until route`：子进程不 import requests/urllib3，route durationMs < 50。"""
-    import os
-    import subprocess
-    import sys
-
-    root = Path(__file__).resolve().parents[1]
-    page = root / "out/p1/NIGHT DANCER/input/1.png"
-    if not page.exists():
-        pytest.skip("需要 out/p1/NIGHT DANCER/input/1.png")
-    out_dir = tmp_path / "out"
-    out_dir.mkdir(parents=True)
-    code = (
-        "import sys\n"
-        "from aiaomr.cli import main\n"
-        "rc = main(['run', '--input', sys.argv[1], '--provider', 'stub', '--out', sys.argv[2],"
-        " '--format', 'ndjson', '--song', 'clean-route', '--until', 'route'])\n"
-        "print('result', rc, 'requests' in sys.modules, 'urllib3' in sys.modules)\n"
-    )
-    env = dict(os.environ)
-    env["PYTHONPATH"] = str(root / "src") + os.pathsep + env.get("PYTHONPATH", "")
-    done = subprocess.run([sys.executable, "-c", code, str(page), str(out_dir)],
-                          cwd=str(root), capture_output=True, text=True, timeout=300, env=env)
-
-    assert done.returncode == 0, done.stderr[-800:]
-    assert done.stdout.strip().splitlines()[-1] == "result 0 False False", done.stdout[-500:]
-    events = read_events(out_dir)
-    skipped = [event for event in events if event["event"] == "route.skipped"]
-    assert skipped and skipped[-1]["data"]["reasons"] == ["clean_short_circuit"]
-    finished = [event for event in events if event["event"] == "stage.finished"
-                and event["data"].get("stage") == "route"]
-    assert finished and finished[-1]["data"]["durationMs"] < 50

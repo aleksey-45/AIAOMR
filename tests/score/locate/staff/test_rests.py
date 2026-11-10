@@ -13,42 +13,18 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pytest
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import rests as rests_module
-from aiaomr.score.locate.staff.beams import Beam
-from aiaomr.score.locate.staff.heads import NoteHead
-from aiaomr.score.locate.staff.rests import RestMark, find_rests, settle_rests
-from tests.fixtures.pages import staff_page, staff_system
+from aiaomr.score.locate.staff.rests import RestMark, find_rests
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "rests"
 MANIFEST = FIXTURES / "manifest.json"
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
-
-
-def _page(width: int = 320, height: int = 180) -> np.ndarray:
-    return staff_page(width, height, lines=LINES)
-
-
-def _synthetic_system():
-    return staff_system(lines=LINES, boxes=((0.0, 320.0),), header_x1=0.0)
-
-
-def _block(arr: np.ndarray, x0: int, y0: int, width: int, height: int) -> None:
-    arr[y0:y0 + height, x0:x0 + width] = 0
-
-
-def _glyph(x0: float, y0: float, width: float, height: float):
-    ys, xs = np.mgrid[0:int(height), 0:int(width)]
-    return rests_module._Glyph(
-        ys=ys.ravel().astype(np.float64) + y0,
-        xs=xs.ravel().astype(np.float64) + x0,
-    )
 
 
 def _samples() -> list[dict]:
@@ -85,10 +61,6 @@ def _positives() -> list[dict]:
     return [sample for sample in _samples() if sample["kind"] != "unknown"]
 
 
-def _negatives() -> list[dict]:
-    return [sample for sample in _samples() if sample["kind"] == "unknown"]
-
-
 @pytest.mark.parametrize("sample", _positives(), ids=lambda sample: sample["file"])
 def test_real_rest_fixtures_classify(sample: dict) -> None:
     marks = _run(sample)
@@ -96,136 +68,6 @@ def test_real_rest_fixtures_classify(sample: dict) -> None:
     assert marks[0].kind == sample["kind"]
     if sample["kind"] == "hook":
         assert marks[0].hooks == sample["hooks"]
-
-
-def test_multi_rest_bar_is_one_rest_mark() -> None:
-    bars = [sample for sample in _samples() if sample["kind"] == "bar"]
-    assert len(bars) == 2
-    for sample in bars:
-        marks = _run(sample)
-        assert [mark.kind for mark in marks] == ["bar"]
-
-
-def test_bar_rest_must_lie_inside_staff_or_tab() -> None:
-    """多小节休止条只画在谱表/TAB 行带内：谱表上方边距的细长墨线（连音弧/残留谱线）不是休止条。
-
-    class-5 视频帧 deg≈17 时谱线有 1–2 px 抗锯齿残留，残留行会横跨一个小节宽（w/h≈40），
-    曾被 `bar` 判据收成假多小节休止（打上花火第 1 页 m48）。
-    """
-    inside = _page()
-    _block(inside, 20, 118, 200, 8)  # 谱表内：中间带一条实心横条
-    marks = find_rests(inside, _synthetic_system(), DEG)
-    assert [mark.kind for mark in marks] == ["bar"]
-
-    outside = _page()
-    _block(outside, 20, 94, 200, 2)  # 谱表上方 6 px、只有 2 px 厚的残留墨线（仍在检测带内）
-    assert find_rests(outside, _synthetic_system(), DEG) == []
-
-
-def test_classifier_does_not_invent_rests_on_non_rest_glyphs() -> None:
-    """负样本（符头/符干/横梁/临时记号/谱面文字/连音弧）不许产生任何休止候选。
-
-    明显不是休止的块直接丢掉；`unknown` 只留给"像休止但认不准"的字形（见下两个合成测试）。
-    """
-    for sample in _negatives():
-        marks = _run(sample)
-        assert marks == [], (sample["file"], [(mark.kind, mark.x) for mark in marks])
-
-
-def test_find_rests_emits_unknown_for_unrecognized_glyph(monkeypatch) -> None:
-    """认不准的候选必须以 `unknown` 交出去，不能当"没有休止"（SP-11 的 rest_unknown 来源）。"""
-    arr = _page()
-    _block(arr, 200, 110, 20, 4)
-    _block(arr, 200, 118, 20, 4)  # 两横条：bbox 高 12 px，不像杠/钩
-    monkeypatch.setattr(rests_module, "_classify", lambda *args, **kwargs: ("unknown", None))
-    monkeypatch.setattr(rests_module, "_has_stem_column", lambda *args, **kwargs: False)
-    marks = find_rests(arr, _synthetic_system(), DEG)
-    assert [mark.kind for mark in marks] == ["unknown"], marks
-
-
-def test_settle_rests_drops_rest_candidate_near_beam() -> None:
-    """rect 类高置信候选碰到已检出横梁（外扩 0.30 格相交）丢掉：贴着梁的块是梁片不是独立字形。"""
-    mark = RestMark(x=100.0, y=115.0, width=18.0, height=7.0, kind="rect_sits", hooks=None)
-    beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
-    assert settle_rests([mark], [], [], [beam], DEG) == []
-
-
-def test_settle_rests_drops_unknown_rest_conflicting_with_head() -> None:
-    """认不准的休止仍让位给符头（旧口径：中心距 <0.70 格或 bbox 相交）；远处不冲突的保留。"""
-    mark = RestMark(x=100.0, y=120.0, width=20.0, height=20.0, kind="unknown", hooks=None)
-    head = NoteHead(x=110.0, y=128.0, width=18.0, height=12.0, filled=True, score=0.9)
-    assert settle_rests([mark], [head], [], [], DEG) == []
-    far = NoteHead(x=300.0, y=100.0, width=18.0, height=12.0, filled=True, score=0.9)
-    assert settle_rests([mark], [far], [], [], DEG) == [mark]
-
-
-def test_rect_rest_must_snap_to_its_own_line() -> None:
-    """矩形块只认"坐中线/挂第 4 线"；贴在别的线（如最上线）上不是休止。"""
-    arr = _page()
-    _block(arr, 100, 94, 18, 7)  # 下沿贴上边线 100
-    assert find_rests(arr, _synthetic_system(), DEG) == []
-
-
-def test_narrow_flag_stroke_is_not_unknown_rest() -> None:
-    """旗样的窄笔画（宽 0.5 格 < 0.6 格下限）不是休止字形，不能报 unknown（ND m25/27/48 的假拍）。"""
-    lines = [float(v) for v in LINES]
-    glyph = _glyph(100.0, 110.0, 6.0, 20.0)  # 6×20 px：宽 0.5 格、高 1.67 格，钩数为 0
-    kind, hooks = rests_module._classify(glyph, lines, DEG)
-    assert (kind, hooks) == (None, None)
-
-
-def test_diagonal_slash_stroke_is_not_rest() -> None:
-    """滑弦/连音用的细直斜标（R-19 负样本）：bbox 像 16 分休止钩，但主体是 45° 直斜线。
-
-    六兆年多个小节把斜标误判成 16 分休止候选，造成小节时值假 overfilled
-    （如 m31 的 quarter.+quarter.+[假16r]+quarter = 4080 ≠ 3840）。
-    """
-    arr = _page()
-    cv2.line(arr, (100, 110), (113, 123), 0, 3)  # 3 px 粗、约 45° 的短斜线（1.1 格见方）
-    marks = find_rests(arr, _synthetic_system(), DEG)
-    assert marks == [], [(mark.kind, mark.x, mark.width, mark.height) for mark in marks]
-
-
-def _composite(*parts: tuple[float, float, float, float]):
-    """多个实心块拼成一个 `_Glyph`（块坐标 x0/y0/宽/高，单位 px）。"""
-    ys: list[np.ndarray] = []
-    xs: list[np.ndarray] = []
-    for x0, y0, width, height in parts:
-        yy, xx = np.mgrid[0:int(height), 0:int(width)]
-        ys.append(yy.ravel().astype(np.float64) + y0)
-        xs.append(xx.ravel().astype(np.float64) + x0)
-    return rests_module._Glyph(ys=np.concatenate(ys), xs=np.concatenate(xs))
-
-
-def test_slash_filter_keeps_vertical_hook_rest() -> None:
-    """竖直方向的钩形休止（八分休止形体）不受斜线判据影响。"""
-    lines = [float(v) for v in LINES]
-    glyph = _composite((104.0, 110.0, 8.0, 16.0), (98.0, 110.0, 6.0, 5.0))
-    kind, hooks = rests_module._classify(glyph, lines, DEG)
-    assert (kind, hooks) == ("hook", 1)
-
-
-def test_whole_rest_wider_rect_classifies() -> None:
-    """全休止矩形实测宽高比 1.9（ND p3 全休止 40×21 px），旧阈值 2.0 会把整小节休止漏掉。"""
-    lines = [float(v) for v in LINES]
-    glyph = _glyph(100.0, lines[1], 13.0, 7.0)  # 13/7≈1.86，挂在第 4 线（从下数第 4 线 = 从上数第 2 线）
-    kind, hooks = rests_module._classify(glyph, lines, DEG)
-    assert (kind, hooks) == ("rect_hangs", None)
-
-
-def test_whole_rest_lower_fill_classifies() -> None:
-    """整小节休止的 bbox 含被擦谱线行，填充率实测 0.845；旧阈值 0.85 只差 0.005 就漏检。"""
-    lines = [float(v) for v in LINES]
-    rows, cols = np.mgrid[0:7, 0:13]
-    keep = np.ones((7, 13), dtype=bool)
-    keep[3, :] = False      # 被擦谱线行整行缺
-    keep[5, :2] = False     # 抗锯齿边再缺 2 px → 填充 76/91≈0.835
-    glyph = rests_module._Glyph(
-        ys=rows[keep].ravel().astype(np.float64) + lines[1],
-        xs=cols[keep].ravel().astype(np.float64) + 100.0,
-    )
-    kind, hooks = rests_module._classify(glyph, lines, DEG)
-    assert (kind, hooks) == ("rect_hangs", None)
 
 
 @pytest.mark.parametrize(

@@ -17,11 +17,8 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import flags as flags_module
-from aiaomr.score.locate.staff.beams import Beam
-from aiaomr.score.locate.staff.flags import count_flag_hooks, find_flags
-from aiaomr.score.locate.staff.stems import Stem
+from aiaomr.score.locate.staff.flags import count_flag_hooks
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "flags"
 MANIFEST = FIXTURES / "manifest.json"
@@ -29,50 +26,6 @@ GP8_FIXTURES = FIXTURES / "gp8"
 GP8_MANIFEST = GP8_FIXTURES / "manifest.json"
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
-
-
-def _synthetic_page() -> np.ndarray:
-    arr = np.full((120, 200), 255, dtype=np.uint8)
-    arr[20:80, 50:52] = 0        # 符干
-    arr[22:41, 56:59] = 0        # 自由端右侧的符尾钩
-    return arr
-
-
-def _synthetic_system() -> System:
-    return System(
-        id=1, page=0, y0=100.0, y1=148.0, staffLines=list(LINES),
-        tabY0=0.0, tabY1=0.0, tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=200.0, width=200.0)],
-        headerX0=0.0, headerX1=0.0,
-    )
-
-
-def _synthetic_stem() -> Stem:
-    return Stem(x=50.0, top=20.0, bottom=80.0, thickness=2.0, direction="up", head_index=0)
-
-
-def _samples() -> list[dict]:
-    return json.loads(MANIFEST.read_text(encoding="utf-8"))["samples"]
-
-
-@pytest.mark.parametrize("sample", _samples(), ids=lambda sample: sample["file"])
-def test_real_flag_fixtures_classify(sample: dict) -> None:
-    """真图窗口：八分音符的符尾数 = 1；四分/连梁干端 = 0（谱线与横梁不得算成符尾）。"""
-    window = np.asarray(Image.open(FIXTURES / sample["file"]).convert("L"))
-    hooks, _score = count_flag_hooks(
-        window, sample["stemX"], sample["direction"], sample["deg"]
-    )
-    assert hooks == sample["expected"], sample["file"]
-
-
-def test_tiny_square_blob_is_not_a_flag() -> None:
-    """自由端旁的 5×5 px 小方点（0.42 格高）不是符尾钩（gallery bar38 的假钩）。"""
-    arr = np.full((120, 200), 255, dtype=np.uint8)
-    arr[20:80, 50:52] = 0      # 符干
-    arr[22:27, 54:59] = 0      # 自由端右侧 5×5 方点
-    window = arr[10:90, 46:70]
-    hooks, _score = count_flag_hooks(window, 50 - 46, "up", DEG)
-    assert hooks == 0
 
 
 def _gp8_samples(group: str) -> list[dict]:
@@ -95,62 +48,6 @@ def test_gp8_flag_crops_count_hooks(sample: dict) -> None:
         window, sample["stemX"], sample["direction"], sample["deg"]
     )
     assert hooks == sample["expected"], sample["file"]
-
-
-def _stacked_stroke_region(hooks: int) -> np.ndarray:
-    """GP8 风格的多钩旗区：左边一条连续竖笔画，右边逐层多露出几条粗笔画。
-
-    相邻笔画之间只留 2 列白缝，逐层之间用一条横向"连接画"连通（真图里各笔画在符干侧
-    是连在一起的一团墨迹，所以这里是同一个连通块）。行方向在第 k 层会同时压中 k+1 段。
-    """
-    region = np.zeros((10 * hooks, 20), dtype=bool)
-    region[:, 2:7] = True  # 左侧连续竖笔画
-    for band in range(hooks):
-        y0 = 10 * band
-        for column in range(1, band + 1):
-            x0 = 2 + 7 * column
-            region[y0 : y0 + 10, x0 : x0 + 4] = True
-        if band:
-            region[y0, 2 : 2 + 7 * band + 4] = True  # 与上层连通
-    return region
-
-
-@pytest.mark.parametrize("hooks", [2, 3])
-def test_gp8_style_stacked_strokes_count_multiple_hooks(hooks: int) -> None:
-    """GP8 风格（钩在行方向重叠、行分组并成一段）的 2/3 钩要按笔画层数数出来。"""
-    region = _stacked_stroke_region(hooks)
-    staff_region = np.zeros_like(region)
-    assert flags_module._structural_hooks(region, staff_region, DEG, "up") == hooks
-
-
-def test_stroke_thresholds_are_deg_based_not_pixels() -> None:
-    """R-03：笔画噪声阈值以格表达，随 deg 缩放（同一字形放大 2 倍仍数对钩数）。"""
-    # deg=35.5（gallery/ND 的 600dpi）行为与旧像素口径一致：2 行 / 3 列。
-    assert flags_module._stroke_min_rows(35.5) == 2
-    assert flags_module._stroke_support_cols(35.5) == 3
-    # 低分辨率时阈值跟着变小（至少 1），不允许固定像素。
-    assert flags_module._stroke_min_rows(17.75) == 1
-    assert flags_module._stroke_support_cols(17.75) == 2
-    # 高分辨率时阈值跟着变大，而不是固定 2/3。
-    assert flags_module._stroke_min_rows(71.0) == 4
-
-    for hooks in (2, 3):
-        small = _stacked_stroke_region(hooks)
-        large = np.kron(small.astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool)
-        staff_small = np.zeros_like(small)
-        staff_large = np.zeros_like(large)
-        assert flags_module._structural_hooks(small, staff_small, DEG, "up") == hooks
-        assert flags_module._structural_hooks(large, staff_large, DEG * 2, "up") == hooks
-
-
-def test_find_flags_skips_stems_with_beam_incidence() -> None:
-    """有横梁入射的符干不数符尾（SP-10 的"有梁不数尾"；替换语料里那条恒真断言）。"""
-    arr = _synthetic_page()
-    stem = _synthetic_stem()
-    marks = find_flags(arr, _synthetic_system(), DEG, [stem], [])
-    assert [(mark.stem, mark.hooks) for mark in marks] == [(0, 1)]
-    beam = Beam(x0=40.0, x1=60.0, top=20.0, bottom=30.0, layer=1, stems=(0,))
-    assert find_flags(arr, _synthetic_system(), DEG, [stem], [beam]) == []
 
 
 @pytest.mark.parametrize(

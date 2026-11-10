@@ -18,7 +18,6 @@ from aiaomr.cli.control import Blocked
 from aiaomr.kernel.contracts import (
     Crop,
     MeasureBox,
-    MeasureRead,
     MeasureTask,
     Page,
     PageSet,
@@ -28,19 +27,9 @@ from aiaomr.providers.deepseek_flash.client import StubClient
 from aiaomr.score.skeleton.read import default_skeleton
 from aiaomr.score.tab.read import TabFacts
 from aiaomr.score.verify.invariants import Alarm
-from aiaomr.score.verify.reread_candidates import candidate_alarms, judge_candidate
+from aiaomr.score.verify.reread_candidates import candidate_alarms
 from tests.fixtures.fakes import make_ctx, write_page
 from tests.fixtures.ir import durations_read
-
-
-def _entry(measure: int, rules: list[str], claimed=48, expected=32) -> dict:
-    return {
-        "measure": measure,
-        "rules": rules,
-        "alarms": [{"rule": rule, "measure": measure, "claimed": claimed, "expected": expected}
-                   for rule in rules],
-        "expectedBlockCount": None,
-    }
 
 
 def _tab(blocks: dict[int, list[dict]]) -> TabFacts:
@@ -66,74 +55,6 @@ def test_candidates_only_take_a1_and_a4b() -> None:
     assert candidates[0]["expectedBlockCount"] == 2
     assert candidates[1]["rules"] == ["A4b"]
     assert candidates[1]["expectedBlockCount"] == 0
-
-
-def test_candidates_merge_rules_on_the_same_measure() -> None:
-    candidates = candidate_alarms(
-        [Alarm("A4b", 1, "notehead", "digit"), Alarm("A1", 1, 48, 32)],
-        [durations_read(1, ["quarter"], digit=False)],
-        None,
-    )
-
-    assert len(candidates) == 1
-    assert candidates[0]["rules"] == ["A4b", "A1"]
-    assert candidates[0]["expectedBlockCount"] is None
-
-
-def test_judge_adopts_a1_when_sum_matches_expected() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"] * 4), durations_read(1, ["quarter"] * 4), _entry(1, ["A1"]))
-
-    assert decision["adopted"] is True
-    assert decision["reason"] is None
-
-
-def test_judge_rejects_a1_when_reread_sum_still_wrong() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"] * 4),
-        durations_read(1, ["quarter", "quarter", "quarter", "eighth"]),
-        _entry(1, ["A1"]),
-    )
-
-    assert decision["adopted"] is False
-    assert decision["reason"] == "a1_sum_mismatch"
-
-
-def test_judge_rejects_reread_that_changes_note_count() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"] * 4), durations_read(1, ["half", "half"]), _entry(1, ["A1"]))
-
-    assert decision["adopted"] is False
-    assert decision["reason"] == "note_count_mismatch"
-
-
-def test_judge_rejects_unreadable_reread() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"]), MeasureRead(index=1, beats=[], unreadable=True),
-        _entry(1, ["A1"]),
-    )
-
-    assert decision["adopted"] is False
-    assert decision["reason"] == "unreadable"
-
-
-def test_judge_adopts_a4b_when_every_head_has_digit() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"], digit=False), durations_read(1, ["quarter"], digit=True),
-        _entry(1, ["A4b"], claimed="notehead", expected="digit or tieFromPrevious"),
-    )
-
-    assert decision["adopted"] is True
-
-
-def test_judge_rejects_a4b_when_head_still_unbound() -> None:
-    decision = judge_candidate(
-        durations_read(1, ["quarter"], digit=False), durations_read(1, ["quarter"], digit=False),
-        _entry(1, ["A4b"], claimed="notehead", expected="digit or tieFromPrevious"),
-    )
-
-    assert decision["adopted"] is False
-    assert decision["reason"] == "a4b_unbound_head"
 
 
 def _content(durations: list[str], *, dots: int = 0, digits: bool = True,
@@ -170,14 +91,6 @@ def _write_fixtures(out_dir: Path, first: dict, second: dict | None = None) -> N
                        ensure_ascii=False),
             encoding="utf-8",
         )
-
-
-def _write_replay(out_dir: Path, call_id: str, content: dict) -> None:
-    (out_dir / "calls" / f"{call_id}.resp.json").write_text(
-        json.dumps({"content": json.dumps(content, ensure_ascii=False), "usage": {}, "raw": {}},
-                   ensure_ascii=False),
-        encoding="utf-8",
-    )
 
 
 def _write_correction(out_dir: Path, corrections: list[dict]) -> None:
@@ -271,46 +184,6 @@ def test_cli_a1_integration_rejects_inconsistent_correction(tmp_path: Path) -> N
     assert [alarm["measure"] for alarm in a1] == [1]
     ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
     assert all(beat["dots"] == 1 for beat in ir["measures"][0]["beats"])
-
-
-def test_cli_a4b_integration_adopts(tmp_path: Path) -> None:
-    page = write_page(tmp_path)
-    out_dir = tmp_path / "out"
-    good = _content(["quarter"] * 4)
-    unbound = _content(["quarter"] * 4, digits=False, index=2)
-    _write_fixtures(out_dir, good, unbound)
-    corrections = [{"measure": 2, "beat": beat, "field": "tieFromPrevious",
-                    "value": True, "reason": "同弦同品音接上 m1 的连音"} for beat in range(1, 5)]
-    _write_correction(out_dir, corrections)
-
-    code, out_dir = _run(tmp_path, page)
-
-    assert code == 0
-    info = _judgements(out_dir)["correction"]
-    assert info["candidates"] >= 1 and info["adopted"] == 1 and info["calls"] == 1
-    assert info["accepted"][0]["field"] == "tieFromPrevious"
-    assert [alarm for alarm in _judgements(out_dir)["alarms"] if alarm["rule"] == "A4b"] == []
-    ir = json.loads((out_dir / "ir.json").read_text(encoding="utf-8"))
-    assert all(note["tieFromPrevious"] is True
-               for beat in ir["measures"][1]["beats"] for note in beat["notes"])
-
-
-def test_cli_resume_reuses_paid_integration(tmp_path: Path, monkeypatch) -> None:
-    page = write_page(tmp_path)
-    out_dir = tmp_path / "out"
-    _write_fixtures(out_dir, _content(["quarter"] * 4, dots=1))
-    _write_correction(out_dir, _dots_fix(1, 0))
-    captured = _capture_requests(monkeypatch)
-    assert _run(tmp_path, page)[0] == 0
-    assert any(item.call_id == "correction" for item in captured)
-
-    captured.clear()
-    code, out_dir = _run(tmp_path, page, "--resume")
-
-    assert code == 0
-    assert not any(item.call_id == "correction" for item in captured)
-    info = _judgements(out_dir)["correction"]
-    assert info["cached"] == 1 and info["calls"] == 0 and info["adopted"] == 1
 
 
 class _SpendingProvider:

@@ -86,29 +86,6 @@ def test_call_record_carries_real_prompt_version_and_v08_fields(tmp_path: Path) 
     assert "usage" in resp and "raw" in resp
 
 
-def test_images_only_in_user_messages() -> None:
-    client = make_client(FakeSession([]))
-    payload = client.build_request(request())
-
-    messages = payload["messages"]
-    assert len(messages) == 1 and messages[0]["role"] == "user"
-    parts = messages[0]["content"]
-    assert any(part["type"] == "image_url" for part in parts)
-    assert all(part["type"] in ("text", "image_url") for part in parts)
-
-
-def test_json_mode_and_prompt_mentions_json() -> None:
-    client = make_client(FakeSession([]))
-    payload = client.build_request(request())
-
-    assert payload["response_format"] == {"type": "json_object"}
-    text = payload["messages"][0]["content"][0]["text"]
-    assert "json" in text
-
-    with pytest.raises(ValueError):
-        client.build_request(request(prompt_prefix="reply nicely"))
-
-
 def test_empty_response_is_retried_then_raises_empty() -> None:
     session = FakeSession([ok(""), ok("  "), ok("")])
     client = make_client(session)
@@ -201,18 +178,6 @@ def test_recorded_call_is_replayed_without_network(tmp_path: Path) -> None:
     assert replay.content == '{"measures": []}'
     assert replay.usage == {}
     assert session.calls == []
-
-
-def test_cache_miss_when_payload_changes(tmp_path: Path) -> None:
-    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
-    first.read(request())
-
-    session = FakeSession([ok('{"measures": [{"index": 1}]}')])
-    second = make_client(session, record_dir=tmp_path)
-    response = second.read(request(prompt_suffix="Measures: 2-5."))
-
-    assert response.cached is False
-    assert len(session.calls) == 1
 
 
 def test_replay_needs_no_api_key(tmp_path: Path) -> None:

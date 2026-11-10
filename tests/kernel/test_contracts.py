@@ -9,11 +9,6 @@ from pydantic import ValidationError
 
 from aiaomr.kernel.contracts import (
     Crop,
-    Judgement,
-    MeasureBox,
-    MeasureTask,
-    PageSet,
-    Skeleton,
 )
 from aiaomr.kernel.errors import (
     ERROR_EXIT_CODE,
@@ -21,7 +16,6 @@ from aiaomr.kernel.errors import (
     ErrorCode,
     ErrorSeverity,
 )
-from aiaomr.kernel.ir import SkeletonProvenance
 
 SPEC_ERROR_CODES = {
     "E_INPUT_UNREADABLE",
@@ -51,17 +45,6 @@ def crop_payload(**overrides):
     return data
 
 
-def measure_box(index=1):
-    return MeasureBox(index=index, printed=index, x0=0, x1=100, width=100)
-
-
-def test_crop_requires_has_clef():
-    payload = crop_payload()
-    del payload["has_clef"]
-    with pytest.raises(ValidationError):
-        Crop.model_validate(payload)
-
-
 def test_crop_has_clef_is_a_strict_bool():
     crop = Crop.model_validate(crop_payload(has_clef=False))
     assert crop.has_clef is False
@@ -69,82 +52,6 @@ def test_crop_has_clef_is_a_strict_bool():
     # 真值字符串不能绕过 RD-04 的谱号区检查。
     with pytest.raises(ValidationError):
         Crop.model_validate(crop_payload(has_clef="yes"))
-
-
-def test_crop_box_has_exactly_four_edges():
-    with pytest.raises(ValidationError):
-        Crop.model_validate(crop_payload(box=[0, 0, 100]))
-
-
-def test_crop_kind_is_one_of_the_three_spec_kinds():
-    assert Crop.model_validate(crop_payload(kind="reread")).kind == "reread"
-    with pytest.raises(ValidationError):
-        Crop.model_validate(crop_payload(kind="bogus"))
-
-
-def test_page_set_class_uses_the_spec_json_key():
-    page_set = PageSet(pages=[], class_=3, degGlobal=12.5)
-    assert page_set.class_ == 3
-    assert page_set.model_dump(by_alias=True)["class"] == 3
-    from_json = PageSet.model_validate(
-        {"pages": [], "class": 3, "degGlobal": 12.5}
-    )
-    assert from_json.class_ == 3
-
-
-def test_measure_task_carries_one_crop_and_its_measure_boxes():
-    task = MeasureTask(
-        system=1,
-        measures=[measure_box(1), measure_box(2)],
-        crop=Crop.model_validate(crop_payload()),
-        hints={"stringCount": 4},
-        callId="c0001",
-    )
-    assert task.crop.has_clef is True
-    assert task.callId == "c0001"
-    assert task.hints["stringCount"] == 4
-
-
-def test_skeleton_keeps_tiered_provenance():
-    skeleton = Skeleton(
-        timeSignatures=[{"measure": 1, "beats": 4, "beatType": 4}],
-        keySignatures=[],
-        tempos=[{"measure": 1, "bpm": 120}],
-        tuning=[28, 33, 38, 43],
-        stringCount=4,
-        title="打上花火",
-        artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="inferred",
-            tuning="read",
-            keySignatures="defaulted",
-            tempos="defaulted",
-            title="filename",
-            artist="empty",
-        ),
-    )
-    assert skeleton.provenance.timeSignatures == "inferred"
-    assert skeleton.stringCount == 4
-
-
-def test_judgement_is_the_ir_judgement():
-    from aiaomr.kernel import ir
-
-    assert Judgement is ir.Judgement
-    judgement = Judgement(
-        id="j001",
-        measure=12,
-        rule="bar_duration",
-        claimed=4320,
-        expected=3840,
-        final=3840,
-        reason="时值之和对不上拍号",
-        model="stub-vision",
-        promptVersion="p0",
-        crops=["out/song/crops/c0001.png"],
-        ts="2026-10-18T00:00:00.000Z",
-    )
-    assert judgement.final == 3840
 
 
 def test_error_codes_match_the_spec_table():

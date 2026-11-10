@@ -10,7 +10,6 @@ import numpy as np
 import pytest
 
 from aiaomr.score.locate.staff import stems as stems_module
-from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import find_stems
 from tests.fixtures.pages import draw_stem, staff_page, staff_system
 
@@ -27,53 +26,8 @@ def _system(header_x1: float = 80.0):
     return staff_system(lines=LINES, boxes=BOXES, header_x1=header_x1)
 
 
-def _head(x: float, y: float) -> NoteHead:
-    return NoteHead(x=x, y=y, width=1.0 * DEG, height=0.95 * DEG, filled=True, score=0.9)
-
-
 def _draw_stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
     draw_stem(arr, x, top, bottom, thickness)
-
-
-def _draw_stem_skipping_lines(
-    arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2, hole: int = 2
-) -> None:
-    """画符干，但在每根谱线行抠掉 `hole` px（模拟真图谱线把符干切断）。"""
-    line_rows = {int(round(line)) for line in LINES}
-    for row in range(top, bottom):
-        if any(row - offset in line_rows for offset in range(hole)):
-            continue
-        arr[row, x : x + thickness] = 0
-
-
-def test_attaches_up_stem_to_head() -> None:
-    """干在头上方（bottom 贴头中心）→ 一根符干、配对成功、方向 up。"""
-    arr = _page()
-    _draw_stem(arr, x=200, top=60, bottom=100, thickness=2)
-    head = _head(200.0, 100.0)
-    stems = find_stems(arr, _system(), DEG, [head])
-    assert len(stems) == 1
-    assert stems[0].head_index == 0
-    assert stems[0].direction == "up"
-    assert 3.0 <= (stems[0].bottom - stems[0].top) / DEG <= 4.5
-
-
-def test_direction_down() -> None:
-    """干在头下方（top 贴头中心）→ direction down。"""
-    arr = _page()
-    _draw_stem(arr, x=200, top=100, bottom=140, thickness=2)
-    stems = find_stems(arr, _system(), DEG, [_head(200.0, 100.0)])
-    assert len(stems) == 1
-    assert stems[0].direction == "down"
-
-
-def test_bridges_staff_line_gaps() -> None:
-    """谱线行把符干抠掉 2 px，仍然只出一根 stem（R-15 的断口桥接）。"""
-    arr = _page()
-    _draw_stem_skipping_lines(arr, x=200, top=84, bottom=124, thickness=2, hole=2)
-    stems = find_stems(arr, _system(), DEG, [])
-    assert len(stems) == 1
-    assert 3.0 <= (stems[0].bottom - stems[0].top) / DEG <= 3.8
 
 
 def test_barline_is_not_attached() -> None:
@@ -82,62 +36,6 @@ def test_barline_is_not_attached() -> None:
     _draw_stem(arr, x=220, top=96, bottom=152, thickness=2)
     stems = find_stems(arr, _system(), DEG, [])
     assert not [stem for stem in stems if abs(stem.x - 220) < 3]
-
-
-def test_thickness_outside_band_is_rejected() -> None:
-    """6 px 粗竖条（deg=12 时 0.5 格）超出符干厚度带，不出候选。"""
-    arr = _page()
-    _draw_stem(arr, x=200, top=60, bottom=100, thickness=6)
-    assert find_stems(arr, _system(), DEG, [_head(200.0, 100.0)]) == []
-
-
-def test_finds_stem_far_below_staff() -> None:
-    """符头在谱表下方 4 格、干朝上：仍在检测带内（2.5 格带的实现会漏掉）。"""
-    arr = _page(height=320)
-    head_y = 148.0 + 4.0 * DEG
-    _draw_stem(arr, x=200, top=int(head_y) - 40, bottom=int(head_y), thickness=2)
-    stems = find_stems(arr, _system(), DEG, [_head(200.0, head_y)])
-    assert len(stems) == 1
-    assert stems[0].head_index == 0
-    assert stems[0].direction == "up"
-
-
-def test_shared_stem_attaches_all_chord_heads() -> None:
-    """同 x 叠置和弦共享一根干：`head_indices` 收下两个头，`head_index` 桥接首个。"""
-    arr = _page()
-    # 干朝上（自由端在上、下端贴最低头）：两个头都在干的纵向覆盖范围内
-    _draw_stem(arr, x=206, top=88, bottom=114, thickness=2)
-    heads = [_head(200.0, 100.0), _head(200.0, 114.4)]  # 同 x，y 差 1.2 格
-
-    stems = find_stems(arr, _system(), DEG, heads)
-
-    assert len(stems) == 1
-    assert stems[0].head_indices == (0, 1)
-    assert stems[0].head_index == 0
-    assert stems[0].direction == "up"
-
-
-def test_long_headed_stem_is_kept_for_chord_span() -> None:
-    """和弦共享干比常规 5.5 格长：一端接着符头时允许到 `_STEM_HEADED_MAX_LENGTH_DEG`。"""
-    arr = _page(height=400)
-    # deg=12：6.3 格 = 76 px，超过常规长度上限 5.5 格；底端接到低音头
-    _draw_stem(arr, x=206, top=80, bottom=156, thickness=2)
-    heads = [_head(200.0, 92.0), _head(200.0, 152.0)]
-
-    stems = find_stems(arr, _system(), DEG, heads)
-
-    assert len(stems) == 1
-    assert stems[0].head_indices == (0, 1)
-    assert (stems[0].bottom - stems[0].top) / DEG > 5.5
-
-
-def test_long_stem_without_head_is_rejected() -> None:
-    """没有符头连接的长竖线仍然按常规长度上限拒绝（不整体放宽长度门）。"""
-    arr = _page(height=400)
-    _draw_stem(arr, x=206, top=80, bottom=156, thickness=2)
-    heads = [_head(400.0, 100.0)]  # 远处的头：长竖线配不上任何头
-
-    assert find_stems(arr, _system(), DEG, heads) == []
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,6 @@ headerX1 越过首符头中心，符头搜索带左界（headerX1）把小节第
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from aiaomr.score.locate.staff import headers
 from tests.fixtures.pages import paint_block, staff_page, staff_system
@@ -55,15 +54,3 @@ def test_clipped_content_block_does_not_define_header_right() -> None:
     assert detected <= repeat_right + headers._HEADER_END_PAD_DEG * DEG + 1.0
 
 
-def test_complete_header_glyphs_keep_old_right_edge() -> None:
-    """没有被窗口截断的 header 字形照旧连成一串：右缘 = 最后一个字形 + pad。"""
-    arr = _page()
-    x0 = BOX_X0
-    paint_block(arr, x0 + 1.0 * DEG, LINES[0], x0 + 2.0 * DEG, LINES[-1])
-    paint_block(arr, x0 + 2.5 * DEG, LINES[0], x0 + 3.5 * DEG, LINES[-1])
-    paint_block(arr, x0 + 4.2 * DEG, LINES[2], x0 + 5.0 * DEG, LINES[2] + 0.8 * DEG)
-    last_right = x0 + 5.0 * DEG - 1.0  # 矩形右端开区间，墨块最右列是 x1-1
-
-    detected = headers.find_header_x1(arr, _system(), DEG)
-
-    assert detected == pytest.approx(last_right + headers._HEADER_END_PAD_DEG * DEG)

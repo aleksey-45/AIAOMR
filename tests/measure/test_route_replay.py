@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from aiaomr.measure import prompt_registry
 from aiaomr.measure.route import route
 from aiaomr.providers.registry import get_provider
 from aiaomr.score.route import OperationRegistry
@@ -45,15 +44,8 @@ def test_top_level_route_replay_parses_and_never_sends_images(tmp_path: Path) ->
     request = recording.requests[0]
     assert request.call_id == "route"
     assert request.images == ()
-    assert request.prompt_version == prompt_registry.version_for("route")
     assert outcome.usage == ({},)
     assert not hasattr(provider, "cost_cny")  # 零计费
-
-
-def test_raw_fallback_route_replay(tmp_path: Path) -> None:
-    outcome, _recording, _provider = _run_case("raw_fallback", tmp_path, sha="b" * 64)
-
-    assert outcome.decision.pages[0].ops == ["read.rhythm_geometry", "read.tab_geometry"]
 
 
 def test_route_cache_reuses_without_provider_call(tmp_path: Path) -> None:

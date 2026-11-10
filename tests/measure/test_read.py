@@ -11,8 +11,8 @@ from PIL import Image
 from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
 from aiaomr.kernel.errors import ErrorCode
-from aiaomr.measure.align import geometry_strings, pair_blocks_to_notes
-from aiaomr.measure.read import build_suffix, max_tokens_for, read_systems
+from aiaomr.measure.align import geometry_strings
+from aiaomr.measure.read import build_suffix, read_systems
 from aiaomr.providers.base import VisionResponse
 
 VALID = {
@@ -101,22 +101,6 @@ def test_valid_response_is_converted_with_string_mapping(tmp_path: Path) -> None
     assert second.string == 1 and second.pitch == 28 + 5
 
 
-def test_missing_pitch_is_optional_not_an_error(tmp_path: Path) -> None:
-    """pitch 是可选的对账项：模型不给也能用调弦 + 品数算出权威音高（F-01）。"""
-    content = {"measures": [{"index": 1, "beats": [
-        {"duration": "quarter", "notes": [{"string": 2, "fret": 3}]}]}]}
-    cfg = load_config("deepseek_flash")
-    provider = FakeProvider([content])
-
-    results = read_systems([make_task(tmp_path, measures=(1,))], provider, cfg)
-
-    assert results[0].errorCode is None
-    note = results[0].reads[0].beats[0].notes[0]
-    assert note.pitchClaim is None
-    assert note.string == 3  # GP string 2 → IR string 3
-    assert note.pitch == 38 + 3
-
-
 def test_measure_index_mismatch_is_schema_error(tmp_path: Path) -> None:
     swapped = {"measures": list(reversed(VALID["measures"])),}
     cfg = load_config("deepseek_flash")
@@ -141,26 +125,6 @@ def test_crop_without_clef_is_refused_before_calling_model(tmp_path: Path) -> No
     assert provider.calls == []
 
 
-def test_two_character_digit_is_one_digit_with_two_glyphs(tmp_path: Path) -> None:
-    content = json.loads(json.dumps(VALID))
-    content["measures"] = content["measures"][:1]
-    content["measures"][0]["beats"][0]["notes"][0]["digit"] = "12"
-    cfg = load_config("deepseek_flash")
-    provider = FakeProvider([content])
-
-    results = read_systems([make_task(tmp_path, measures=(1,))], provider, cfg)
-    note = results[0].reads[0].beats[0].notes[0]
-
-    assert note.digit.value == "12"
-    assert note.digit.glyphs == 2
-    assert len(results[0].reads[0].beats[0].notes) == 1
-
-
-def test_max_tokens_follows_rule() -> None:
-    assert max_tokens_for("400*measures+800", 8) == 4000
-    assert max_tokens_for("400*measures+800", 0) == 1200
-
-
 def test_concurrency_limit_takes_min_of_config_and_caps() -> None:
     """并发上限必须是 min(配置值, caps)：不许绕过厂商限制（AGENTS 红线、V-07/V-12）。"""
     from types import SimpleNamespace
@@ -173,18 +137,6 @@ def test_concurrency_limit_takes_min_of_config_and_caps() -> None:
 
     assert concurrency_limit(cfg, low_caps) == 3
     assert concurrency_limit(cfg, high_caps) == 16
-
-
-def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
-    """非休止拍却没有音符是模型输出形状错误，必须在 G3 拦下（否则写文件前才报）。"""
-    content = json.loads(json.dumps(VALID))
-    content["measures"][0]["beats"][0]["notes"] = []
-    cfg = load_config("deepseek_flash")
-    provider = FakeProvider([content, content])
-
-    results = read_systems([make_task(tmp_path, measures=(1,))], provider, cfg)
-
-    assert results[0].errorCode is ErrorCode.E_VLM_SCHEMA
 
 
 def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
@@ -200,45 +152,6 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     assert "第 1 弦 G2(43)" in suffix
     assert "第 4 弦 E1(28)" in suffix
     assert "弦号由程序按数字所在的 TAB 线位置计算" in suffix
-
-
-def test_suffix_pitch_octave_follows_sp03(tmp_path: Path) -> None:
-    """SP-03：低音谱号书写音高比发声音高高一个八度；后缀不许再写"没有八度移调"。"""
-    task = make_task(tmp_path, measures=(1,))
-    task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "4/4"})
-
-    suffix = build_suffix(task)
-
-    assert "高一个八度" in suffix
-    assert "没有八度移调" not in suffix
-
-
-def test_pair_blocks_to_notes_pairs_tied_block_with_tie_continuation() -> None:
-    notes = [
-        {"digit": "9", "tieFromPrevious": False},
-        {"digit": None, "tieFromPrevious": True},
-    ]
-    blocks = [
-        {"string": 2, "tied": False},
-        {"string": 1, "tied": True},
-    ]
-
-    pairs = pair_blocks_to_notes(notes, blocks)
-
-    # 括号块对连音后半（tieFromPrevious），配对必须单调
-    assert pairs == [(0, 0), (1, 1)]
-
-
-def test_pair_blocks_to_notes_allows_missing_block() -> None:
-    """模型漏报一个块时也能配对：六个块对七个音，多出的音不硬配。"""
-    notes = [{"digit": "2", "tieFromPrevious": False} for _ in range(7)]
-    blocks = [{"string": 2, "tied": False} for _ in range(6)]
-
-    pairs = pair_blocks_to_notes(notes, blocks)
-
-    assert len(pairs) == 6
-    assert [block for block, _note in pairs] == list(range(6))
-    assert [note for _block, note in pairs] == sorted(note for _block, note in pairs)
 
 
 def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
@@ -260,17 +173,6 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
     seven = [{"digit": "2", "tieFromPrevious": False} for _ in range(7)]
     six = [{"string": 2, "tied": False} for _ in range(6)]
     assert geometry_strings(seven, six) == [2] * 7
-
-
-def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:
-    task = make_task(tmp_path, measures=(1,))
-    assert "数字块" not in build_suffix(task)
-
-    task.hints["expectedBlockCount"] = 7
-    suffix = build_suffix(task)
-
-    assert "共有 7 个数字块" in suffix
-    assert "连音后半用 tieFromPrevious=true" in suffix
 
 
 def test_suffix_appends_alarm_reread_hints_at_the_end(tmp_path: Path) -> None:

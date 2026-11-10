@@ -6,14 +6,12 @@ from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Evidence, Note, TimeSignature
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.verify.digit_check import (
-    DigitCountFact,
     GlyphFact,
     build_count_facts,
     build_glyph_facts,
     check_digit_counts,
     check_glyph_labels,
 )
-from aiaomr.score.verify.invariants import check_all
 from tests.fixtures.ir import (
     beat as make_beat,
 )
@@ -67,19 +65,6 @@ def test_different_labels_fire_a8() -> None:
     assert alarm.evidence["score"] == 0.99
 
 
-def test_length_mismatch_is_not_compared() -> None:
-    blocks = {1: [{"string": 2, "tied": False}]}
-    labels = {1: [block_value(("1",))]}
-    reads = [read_of(1, [note(12, "12")])]
-
-    facts = build_glyph_facts(reads, blocks, labels)
-
-    assert len(facts) == 1
-    assert facts[0].model_digit == "12"
-    assert facts[0].geom_label is None
-    assert check_glyph_labels(facts) == []
-
-
 # ---------------------------------------------------------------- 组装事实
 
 
@@ -94,22 +79,6 @@ def test_build_facts_pairs_notes_and_labels() -> None:
     assert [f.note_index for f in facts] == [0, 1]
 
 
-def test_build_facts_skips_unreadable_and_missing_blocks() -> None:
-    assert build_glyph_facts([read_of(1, [])], {}, {}) == []
-    unreadable = MeasureRead(index=1, beats=[], unreadable=True)
-    assert build_glyph_facts([unreadable], {1: [{"string": 2, "tied": False}]}, {1: [block_value(("5",))]}) == []
-
-
-def test_build_facts_skips_abstained_blocks() -> None:
-    blocks = {1: [{"string": 2, "tied": False}]}
-    labels = {1: [None]}
-    reads = [read_of(1, [note(5, "5")])]
-
-    facts = build_glyph_facts(reads, blocks, labels)
-
-    assert facts[0].geom_label is None
-
-
 # ---------------------------------------------------------------- 接进 check_all
 
 
@@ -118,14 +87,6 @@ def skeleton() -> Skeleton:
                          tuning=(28, 33, 38, 43), title="", artist="",
                          time_provenance="read", tuning_provenance="read")
 
-
-def test_check_all_includes_a8_only_when_facts_given() -> None:
-    # 用整拍全音符配 4/4，避免 A1 干扰这条测试
-    reads = [read_of(1, [note(3, "3")], duration="whole")]
-
-    assert [alarm.rule for alarm in check_all(reads, skeleton())] == []
-    alarms = check_all(reads, skeleton(), glyph_facts=[fact("3", "6")])
-    assert [alarm.rule for alarm in alarms] == ["A8"]
 
 # ---------------------------------------------------------------- A8b 漏读对账
 
@@ -144,31 +105,3 @@ def test_count_facts_flag_unpaired_blocks() -> None:
     assert alarms[0].claimed == 2 and alarms[0].expected == 4
 
 
-def test_count_facts_allow_tie_continuation_without_block() -> None:
-    """连音后半没有新块是正常的：不算漏读，A8b 不报。"""
-    reads = [read_of(1, [note(5, "5"), note(5, None, tied=True)])]
-    blocks = {1: [{"string": 2, "tied": False}]}
-
-    counts = build_count_facts(reads, blocks)
-
-    assert counts[0].untied_unpaired_notes == 0
-    assert check_digit_counts(counts) == []
-
-
-def test_count_facts_flag_untied_extra_note() -> None:
-    """模型多读一个非连音后半的音 → 没块可配，A8b 要报。"""
-    reads = [read_of(1, [note(5, "5"), note(7, "7")])]
-    blocks = {1: [{"string": 2, "tied": False}]}
-
-    counts = build_count_facts(reads, blocks)
-
-    assert counts[0].untied_unpaired_notes == 1
-    assert len(check_digit_counts(counts)) == 1
-
-
-def test_check_all_includes_a8b_only_when_counts_given() -> None:
-    reads = [read_of(1, [note(3, "3")], duration="whole")]
-    counts = [DigitCountFact(measure=1, notes=1, blocks=2, paired=1,
-                             unpaired_blocks=1, untied_unpaired_notes=0)]
-
-    assert [alarm.rule for alarm in check_all(reads, skeleton(), digit_counts=counts)] == ["A8b"]

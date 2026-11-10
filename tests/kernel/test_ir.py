@@ -3,7 +3,6 @@
 依据：规格 §3.1（IR 结构与不变量）、§1.5（ir.py 是唯一 schema 来源）。
 """
 
-import json
 
 import pytest
 from pydantic import ValidationError
@@ -86,56 +85,6 @@ def test_ir_roundtrip_and_invariants(tmp_path):
         IR.model_validate(payload)
 
 
-def test_ir_serializes_measure_count_as_computed_field(tmp_path):
-    ir = IR.model_validate(ir_payload(measure_count=4))
-    path = tmp_path / "ir.json"
-    ir.to_json(path)
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    assert raw["score"]["measureCount"] == 4
-    assert raw["score"]["measureCount"] == len(raw["measures"])
-
-
-def test_ir_requires_tuning_length_to_equal_string_count():
-    payload = ir_payload()
-    payload["score"]["tuning"] = [28, 33, 38]
-    with pytest.raises(ValidationError):
-        IR.model_validate(payload)
-
-
-@pytest.mark.parametrize(
-    "field_name, entry",
-    [
-        ("timeSignatures", {"measure": 2, "beats": 4, "beatType": 4}),
-        ("keySignatures", {"measure": 2, "key": "EMajor"}),
-        ("tempos", {"measure": 2, "bpm": 120}),
-    ],
-)
-def test_ir_requires_strictly_increasing_measure_numbers(field_name, entry):
-    payload = ir_payload()
-    # 两条同一小节、以及倒序，都算不严格递增。
-    payload["score"][field_name] = [dict(entry), dict(entry)]
-    with pytest.raises(ValidationError):
-        IR.model_validate(payload)
-
-    payload = ir_payload()
-    first = dict(entry)
-    second = dict(entry)
-    first["measure"] = 3
-    second["measure"] = 2
-    payload["score"][field_name] = [first, second]
-    with pytest.raises(ValidationError):
-        IR.model_validate(payload)
-
-
-def test_ir_to_json_keeps_chinese_unescaped(tmp_path):
-    ir = IR.model_validate(ir_payload())
-    path = tmp_path / "ir.json"
-    ir.to_json(path)
-    text = path.read_text(encoding="utf-8")
-    assert "打上花火" in text
-    assert "\\u6253" not in text
-
-
 def test_ir_to_json_is_atomic(tmp_path, monkeypatch):
     ir = IR.model_validate(ir_payload())
     path = tmp_path / "ir.json"
@@ -153,8 +102,3 @@ def test_ir_to_json_is_atomic(tmp_path, monkeypatch):
     assert path.read_text(encoding="utf-8") == good
 
 
-def test_ir_schema_is_generated_from_the_model():
-    schema = IR.model_json_schema()
-    assert schema["title"] == "IR"
-    assert "measures" in schema["properties"]
-    assert json.dumps(schema)

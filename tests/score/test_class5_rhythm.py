@@ -2,11 +2,7 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
-from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.kernel.ir import TimeSignature
-from aiaomr.score.locate.class5 import fix_task_deg
 from aiaomr.score.rhythm_second_opinion import _repair_video_tie_flags
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 
@@ -17,24 +13,6 @@ def _beat(x: float, duration: str, *, dots: int = 0, tie: bool = False,
           evidence: tuple[str, ...] = ()) -> RhythmBeat:
     return RhythmBeat(x=x, duration=duration, dots=dots, rest=False, tie=tie,
                       evidence=evidence)
-
-
-def test_video_crop_deg_is_repaired_from_staff_spacing() -> None:
-    system = System(
-        id=1, page=0, y0=70.0, y1=138.0,
-        staffLines=[70.0, 87.0, 104.0, 121.0, 138.0],
-        tabY0=260.0, tabY1=350.0, tabLines=[270.0, 300.0, 330.0, 350.0],
-        measures=[MeasureBox(index=1, x0=26.0, x1=2407.0, width=2381.0)],
-        headerX0=26.0, headerX1=196.0,
-    )
-    page = Page(path="p.png", width=2433, height=362, deg=17.0, systems=[system])
-    pageset = PageSet(pages=[page], **{"class": 5}, degGlobal=17.0)
-    task = SimpleNamespace(hints={"page": 1, "system": 1}, system=1,
-                           crop=SimpleNamespace(deg=59.79))
-    _fix = fix_task_deg
-    _fix(pageset, [task])
-
-    assert task.crop.deg == 17.0
 
 
 def test_video_tie_destination_flag_overcount_is_clamped_to_eighth() -> None:

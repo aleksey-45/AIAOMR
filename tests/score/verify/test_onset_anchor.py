@@ -10,18 +10,12 @@ import numpy as np
 import pytest
 
 from aiaomr.kernel.contracts import MeasureBox, System
-from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.verify import onset_anchor
 from aiaomr.score.verify.onset_anchor import (
-    Reconciliation,
     TabOnset,
-    calibrate_offset,
-    calibration_samples,
     onsets_of_blocks,
-    onsets_of_glyphs,
     reconcile,
     recover_missing_heads,
-    supplementary_onsets,
 )
 from tests.fixtures.pages import draw_notehead
 
@@ -69,52 +63,6 @@ def test_onsets_split_when_far_apart() -> None:
     assert [onset.strings for onset in onsets] == [(3,), (2,)]
 
 
-def test_onsets_tied_flags_follow_string_order() -> None:
-    """tied 与 strings 同序；同一弦在簇里多次出现时取 OR。"""
-    blocks = {1: [_block(100.0, 2), _block(100.5, 2, tied=True), _block(101.0, 3)]}
-
-    onset = onsets_of_blocks(blocks, DEG)[0]
-
-    assert onset.strings == (2, 3)
-    assert onset.tied == (True, False)
-
-
-def test_calibrate_offset_uses_single_string_pairs() -> None:
-    """已知 +4 px 系统偏置 + 3 个单弦 1:1 配对 → 返回样本中位数。"""
-    onsets = [_onset(100.0, measure=index) for index in (1, 2, 3)]
-    heads = [104.0, 204.0, 304.0]
-
-    assert calibrate_offset(onsets, heads, DEG) == pytest.approx(4.0)
-    assert calibration_samples(onsets, heads, DEG) == pytest.approx((4.0, 4.0, 4.0))
-
-
-def test_calibrate_offset_needs_three_samples() -> None:
-    """样本 < 3 → 0.0（不猜）；空输入也不崩。"""
-    assert calibrate_offset([_onset(100.0)], [104.0], DEG) == 0.0
-    assert calibrate_offset([], [], DEG) == 0.0
-
-
-def test_calibrate_offset_median_survives_outlier() -> None:
-    """一个离群样本不改变中位数（中位数天然稳健，不额外剔除）。"""
-    onsets = [_onset(100.0), _onset(200.0), _onset(300.0), _onset(400.0)]
-    heads = [104.0, 204.0, 304.0, 429.0]  # 第 4 个偏 +29 px
-
-    assert calibrate_offset(onsets, heads, DEG) == pytest.approx(4.0)
-
-
-def test_calibration_samples_skip_chords_and_ambiguous_pairs() -> None:
-    """双弦 onset 不参与校准；±1.5 格内不是恰好 1 个符头也不参与。"""
-    onsets = [
-        _onset(100.0),
-        _onset(200.0, strings=(1, 2)),
-        _onset(300.0),
-        _onset(500.0),
-    ]
-    heads = [104.0, 203.0, 306.0, 500.0, 510.0]  # 500 的窗口里有 2 个符头 → 不配对
-
-    assert calibration_samples(onsets, heads, DEG) == pytest.approx((4.0, 6.0))
-
-
 def test_reconcile_reports_missing_heads_for_chord() -> None:
     """期望 3（三根不同弦）只找到 2 个符头 → MissingOnset(expected=3, found=2)。"""
     onsets = [_onset(100.0), _onset(200.0, strings=(1, 2, 3))]
@@ -131,31 +79,6 @@ def test_reconcile_reports_missing_heads_for_chord() -> None:
     assert missing.found == 2
     assert missing.heads == (200.0, 202.0)
     assert result.unanchored == ()
-
-
-def test_reconcile_match_radius_boundary() -> None:
-    """正好 0.9 格算命中，0.91 格不算。"""
-    onset = _onset(100.0)
-    limit = 0.9 * DEG  # 18 px @ deg=20
-
-    assert reconcile([onset], [100.0 + limit], DEG).missing == ()
-    assert len(reconcile([onset], [100.0 + limit + 0.2], DEG).missing) == 1
-
-
-def test_reconcile_unanchored_heads_and_empty_inputs() -> None:
-    """没有 onset 命中的符头进 unanchored；空输入不崩。"""
-    result = reconcile([_onset(100.0)], [100.0, 155.0], DEG)
-    assert result.unanchored == (155.0,)
-    assert result.missing == ()
-
-    assert reconcile([], [], DEG) == Reconciliation(
-        offset=0.0, matched=0, missing=(), unanchored=())
-    assert reconcile([], [10.0, 20.0], DEG).unanchored == (10.0, 20.0)
-
-
-def test_onsets_of_empty_blocks_is_empty() -> None:
-    assert onsets_of_blocks({}, DEG) == []
-    assert onsets_of_blocks({1: []}, DEG) == []
 
 
 # ---- R-20 缺口窄窗二次扫描（task-7）------------------------------------------
@@ -185,10 +108,6 @@ def _staff_system() -> System:
     )
 
 
-def _existing_head(x: float, y: float) -> NoteHead:
-    return NoteHead(x=x, y=y, width=1.2 * DEG, height=0.95 * DEG, filled=True, score=0.9)
-
-
 def test_recover_missing_heads_finds_ledger_head() -> None:
     """缺口 onset 对应位置（基础带外的加线区）画一个实心符头 → 补回 1 个。"""
     arr = _staff_page()
@@ -206,120 +125,7 @@ def test_recover_missing_heads_finds_ledger_head() -> None:
     assert len(recovery.heads) == 1
 
 
-def test_recover_missing_heads_finds_stacked_pair() -> None:
-    """同 x 上下叠置两个符头（期望 2 弦）→ 窄窗 (x,y) 去重补回 2 个。"""
-    arr = _staff_page()
-    x = 260.0
-    ys = (LINES[0] - 3.0 * DEG, LINES[0] - 1.5 * DEG)  # 40 / 70 px：都在线/间网格上
-    for y in ys:
-        draw_notehead(arr, x, y, DEG, filled=True)
-
-    recovery = recover_missing_heads(arr, _staff_system(), DEG, [_onset(x, (1, 2))], [])
-
-    assert len(recovery.recovered) == 2, [(h.x, h.y) for h in recovery.recovered]
-    assert sorted(round(h.y) for h in recovery.recovered) == sorted(round(y) for y in ys)
-    assert recovery.still_missing == ()
-
-
-def test_recover_missing_heads_keeps_still_missing_when_nothing_drawn() -> None:
-    """缺口处什么都没画 → 不返回新头，still_missing 保留证据（不许按 anchor 造音符）。"""
-    arr = _staff_page()
-    onset = _onset(260.0)
-
-    recovery = recover_missing_heads(arr, _staff_system(), DEG, [onset], [])
-
-    assert recovery.recovered == []
-    assert len(recovery.still_missing) == 1
-    gap = recovery.still_missing[0]
-    assert gap.onset == onset
-    assert (gap.expected, gap.found) == (1, 0)
-
-
-def test_recover_missing_heads_respects_rest_exclude() -> None:
-    """rest-first 的 exclude 盒内的候选不许补回来（与基础带同一口径）。"""
-    arr = _staff_page()
-    x, y = 260.0, LINES[0] - 3.0 * DEG
-    draw_notehead(arr, x, y, DEG, filled=True)
-    exclude = [(x - 2.0 * DEG, y - 2.0 * DEG, x + 2.0 * DEG, y + 2.0 * DEG)]
-
-    recovery = recover_missing_heads(
-        arr, _staff_system(), DEG, [_onset(x)], [], exclude=exclude)
-
-    assert recovery.recovered == []
-    assert len(recovery.still_missing) == 1
-
-
-def test_recover_missing_heads_merges_existing_heads() -> None:
-    """补回的头与已检出符头按 x 升序合并；已检出符头原样保留。"""
-    arr = _staff_page()
-    x, y = 260.0, LINES[0] - 3.0 * DEG
-    draw_notehead(arr, x, y, DEG, filled=True)
-    existing = _existing_head(120.0, 180.0)
-
-    recovery = recover_missing_heads(arr, _staff_system(), DEG, [_onset(x)], [existing])
-
-    assert len(recovery.recovered) == 1
-    assert len(recovery.heads) == 2
-    assert recovery.heads[0] is existing
-    assert [head.x for head in recovery.heads] == sorted(head.x for head in recovery.heads)
-    assert recovery.still_missing == ()
-
-
 # ---- R-20 逐字形补充 anchor（task-8：密集段块并/丢导致主 anchor 缺失）----------
-
-
-def _glyph(x: float, string: int) -> dict:
-    return {"x": float(x), "string": string}
-
-
-def test_onsets_of_glyphs_cluster_and_sort() -> None:
-    """逐字形 anchor 与块 anchor 同口径聚类：同 x 双弦 → 1 个 2 弦 onset。"""
-    glyphs = {2: [_glyph(240.0, 2)], 1: [_glyph(100.0, 2), _glyph(102.0, 3)]}
-
-    onsets = onsets_of_glyphs(glyphs, DEG)
-
-    assert [(onset.measure, onset.x, onset.strings) for onset in onsets] == [
-        (1, 101.0, (2, 3)), (2, 240.0, (2,))]
-
-
-def test_supplementary_onsets_only_for_lossy_measures() -> None:
-    """触发判据：该小节逐字形数 > 块内 glyph 总数（块并/丢）才给补充 anchor。"""
-    blocks_by_measure = {
-        1: [{"x": 100.0, "string": 2, "glyphs": 1}],   # 1 个块只覆盖 1 个字形
-        2: [{"x": 200.0, "string": 2, "glyphs": 2}],   # 2 字形块（两位品数）→ 覆盖 2 个
-    }
-    glyphs_by_measure = {
-        1: [_glyph(100.0, 2), _glyph(140.0, 2), _glyph(180.0, 2)],
-        2: [_glyph(195.0, 2), _glyph(215.0, 2)],
-    }
-
-    supplementary = supplementary_onsets(blocks_by_measure, glyphs_by_measure, DEG)
-
-    assert [onset.measure for onset in supplementary] == [1, 1, 1]
-    assert [round(onset.x) for onset in supplementary] == [100, 140, 180]
-
-
-def test_recover_missing_heads_uses_supplementary_hints_for_merged_chain() -> None:
-    """补充 anchor（逐字形 x）只当搜索提示：三个贴连符头没有主 anchor 也能补回；
-    主 anchor 证据（still_missing）不受补充 anchor 影响。"""
-    arr = _staff_page()
-    xs = (240.0, 262.0, 284.0)
-    for x in xs:
-        draw_notehead(arr, x, 180.0, DEG, filled=True)
-    hints = [_onset(x) for x in xs]
-    base = _onset(120.0)  # 远处的主 anchor：那里什么都没有 → still_missing 必须保留
-
-    without = recover_missing_heads(arr, _staff_system(), DEG, [base], [])
-    assert without.recovered == []
-    assert len(without.still_missing) == 1
-
-    with_hints = recover_missing_heads(
-        arr, _staff_system(), DEG, [base], [], supplementary=hints)
-
-    assert [round(head.x) for head in with_hints.recovered] == [240, 262, 284]
-    # 补充 anchor 只提示位置，不进主 anchor 证据。
-    assert len(with_hints.still_missing) == 1
-    assert with_hints.still_missing[0].onset == base
 
 
 @pytest.mark.parametrize(

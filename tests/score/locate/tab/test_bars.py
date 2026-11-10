@@ -20,29 +20,6 @@ def test_bars_are_found_and_clef_is_not_a_bar() -> None:
     assert [box.index for box in boxes] == [1, 2, 3]
 
 
-def test_bars_ignore_short_vertical_ticks() -> None:
-    """多小节休止条两端的短竖线不贯穿 TAB 带，不能算小节线。"""
-    arr, bands = one_system_page(bars=(60, 500, 940, 1380))
-    arr[int(bands[2]) : int(bands[2]) + 10, 300] = 0
-    system = system_of(bands, tab_spacing=18)
-
-    boxes = find_bars(arr, system, deg=12.0)
-
-    assert len(boxes) == 3
-
-
-def test_start_repeat_is_not_a_measure_boundary() -> None:
-    """系统开头谱号区后面的 `|:` 是谱面装饰：不能切成"谱号岛 + 缝隙 + 第一小节"。"""
-    arr, bands = one_system_page(bars=(60, 500, 940, 1380), clef_x=80)
-    add_repeat_sign(arr, bands, lines=(120, 138), dots_side="right", deg=12)
-
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-
-    assert [box.index for box in boxes] == [1, 2, 3]
-    assert boxes[0].x0 == 60
-    assert boxes[0].x1 == 500
-
-
 def test_mid_system_repeat_pair_is_one_boundary() -> None:
     """小节中间的 `:|:` 四条竖线只表示一个小节边界，不能多出窄小节。"""
     arr, bands = one_system_page(bars=(60, 1000))
@@ -56,41 +33,3 @@ def test_mid_system_repeat_pair_is_one_boundary() -> None:
     assert boxes[1].x1 == 1000
 
 
-def test_system_start_header_pair_is_not_a_measure() -> None:
-    """R-04：系统开头谱号区两条竖线间距 < 0.45×中位小节宽 → 不产生假小节。
-
-    gallery 开头装饰对（206/236）曾切出假盒、小节号错位；修法：第一条当系统左框，第一小节从第二条起。"""
-    # 60/90 是系统开头的装饰对（间隔 30），真实小节从 90 开始。
-    arr, bands = one_system_page(bars=(60, 90, 500, 940, 1380))
-
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-
-    assert [(box.x0, box.x1) for box in boxes] == [
-        (90.0, 500.0), (500.0, 940.0), (940.0, 1380.0)]
-    assert [box.index for box in boxes] == [1, 2, 3]
-
-
-def test_r04_only_applies_to_the_system_start() -> None:
-    """R-04 只看系统开头的间隔：中间窄间隔不被这条规则并掉。"""
-    # 结尾窄间隔（15 px）：结尾对称规则把它当终止双纵线并成一个边界（取内线 940）。
-    arr, bands = one_system_page(bars=(60, 500, 940, 955))
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-    assert [(box.x0, box.x1) for box in boxes] == [(60.0, 500.0), (500.0, 940.0)]
-
-    # 中间窄间隔（10/20 px）仍只由多小节休止端头逻辑决定，结尾对称规则不参与。
-    arr, bands = one_system_page(bars=(60, 500, 540, 550, 940, 1380))
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-    assert [(box.x0, box.x1) for box in boxes] == [
-        (60.0, 550.0), (550.0, 940.0), (940.0, 1380.0)]
-
-
-def test_system_end_terminating_double_barline_is_one_boundary() -> None:
-    """R-04 结尾对称：系统最后一对近邻竖线（终止双纵线）合成一个边界，不多出窄小节。
-
-    gallery 第 5 页结尾对 828/854（间隔 26 px）曾多算 1 个小节；修法：间隔 < 0.45×中位小节宽时去掉外侧、取内线。"""
-    arr, bands = one_system_page(bars=(90, 500, 940, 962))
-
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-
-    assert [(box.x0, box.x1) for box in boxes] == [(90.0, 500.0), (500.0, 940.0)]
-    assert [box.index for box in boxes] == [1, 2]

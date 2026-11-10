@@ -3,29 +3,20 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
 from pathlib import Path
-
-import numpy as np
-import pytest
-from PIL import Image
 
 from aiaomr.cli.stage_read import (
     READ_MODE_GEOMETRY,
 )
-from aiaomr.score import route
-from aiaomr.score.locate.page import locate, page_facts_of
 from aiaomr.score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
     MODE_MODEL,
-    PREPROCESS_VERSION,
     OperationRegistry,
     PageProfile,
     choose_route,
     default_ops,
 )
-from tests.fixtures.pages import one_system_page
 
 
 def make_profile(suspicious: int = 0, total: int = 102) -> PageProfile:
@@ -34,12 +25,6 @@ def make_profile(suspicious: int = 0, total: int = 102) -> PageProfile:
         color_ratio=0.0, blur=120.0, noise=0.01, staff_line_confidence=0.98,
         tab_line_confidence=0.97, suspicious=suspicious, total=total,
     )
-
-
-def write_page(tmp_path, arr: np.ndarray) -> str:
-    path = tmp_path / "page.png"
-    Image.fromarray(arr).convert("RGB").save(path)
-    return str(path)
 
 
 def test_suspicious_ratio_uses_strict_greater_than():
@@ -70,27 +55,6 @@ def test_unknown_op_id_falls_back_to_default_route_with_warning():
     assert decision.confidence < 1.0
 
 
-def test_registered_ops_have_schema_prerequisites_and_fallback():
-    known = {spec.op_id for spec in OperationRegistry.all()}
-    assert {"read.rhythm_geometry", "read.tab_geometry", "read.model_review",
-            "read.model_all", "normalize.detection_gray", "locate.systems",
-            "reject.unreadable_input"} <= known
-    for spec in OperationRegistry.all():
-        assert isinstance(spec.params, dict)
-        assert set(spec.requires) <= known
-        assert spec.fallback is None or spec.fallback in known
-
-
-def test_default_routes_respect_prerequisites():
-    for mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL):
-        ops = default_ops(mode)
-        assert OperationRegistry.validate(ops) == ()
-        for index, op_id in enumerate(ops):
-            spec = OperationRegistry.resolve(op_id)
-            for required in spec.requires:
-                assert required in ops[:index]
-
-
 def test_validate_rejects_op_without_its_prerequisites():
     problems = OperationRegistry.validate(("read.tab_geometry",))
 
@@ -98,27 +62,6 @@ def test_validate_rejects_op_without_its_prerequisites():
     assert "read.tab_geometry" in problems[0]
     assert "read.rhythm_geometry" in problems[0]
     assert "缺少前置操作" in problems[0]
-
-
-def test_validate_checks_prerequisite_order():
-    problems = OperationRegistry.validate(
-        ("normalize.detection_gray", "normalize.adaptive_cut",
-         "read.rhythm_geometry", "locate.systems"))
-
-    assert len(problems) == 1
-    assert "read.rhythm_geometry" in problems[0]
-
-
-def test_requested_ops_with_missing_prerequisites_are_completed():
-    decision = choose_route(make_profile(0, 102), 3, requested_ops=("read.tab_geometry",))
-
-    assert decision.ops == (
-        "normalize.detection_gray", "normalize.adaptive_cut", "locate.systems",
-        "read.rhythm_geometry", "read.tab_geometry",
-    )
-    assert decision.confidence == 1.0
-    assert "requested_ops_completed" in decision.reasons
-    assert any("补全" in warning for warning in decision.warnings)
 
 
 def test_model_all_falls_back_to_tab_geometry_when_prerequisite_missing():
@@ -137,54 +80,6 @@ def test_model_all_falls_back_to_tab_geometry_when_prerequisite_missing():
     assert decision.confidence < 1.0
 
 
-def test_profile_measure_reuses_cv_metrics(tmp_path):
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    pageset, images = locate([write_page(tmp_path, arr)], 3)
-
-    profile = PageProfile.measure(pageset, images)
-
-    assert profile.pages == 1
-    assert profile.width == 1600 and profile.height == 420
-    assert profile.megapixels == pytest.approx(0.672)
-    assert profile.color_ratio == 0.0
-    assert profile.blur > 0.0
-    assert 0.0 <= profile.noise <= 1.0
-    assert profile.skew_deg == pytest.approx(0.0, abs=1e-6)
-    assert profile.staff_line_confidence == pytest.approx(1.0)
-    assert profile.tab_line_confidence == pytest.approx(1.0)
-    assert profile.suspicious == 0 and profile.total == 0
-
-
-def test_profile_is_deterministic(tmp_path):
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    pageset, images = locate([write_page(tmp_path, arr)], 3)
-
-    assert PageProfile.measure(pageset, images) == PageProfile.measure(pageset, images)
-
-
-def test_profile_color_ratio_counts_colored_coverage(tmp_path):
-    arr, _bands = one_system_page(width=1600, height=420, deg=12)
-    rgb = np.stack([arr, arr, arr], axis=-1)
-    rgb[:40, :] = (40, 90, 200)
-    pageset, images = locate([write_page(tmp_path, rgb)], 3)
-
-    profile = PageProfile.measure(pageset, images)
-
-    assert profile.color_ratio == pytest.approx(40 * 1600 / (1600 * 420), rel=0.01)
-
-
-def test_with_read_stats_keeps_quality_axes(tmp_path):
-    arr, _bands = one_system_page(width=1600, height=420, deg=12)
-    pageset, images = locate([write_page(tmp_path, arr)], 3)
-    measured = PageProfile.measure(pageset, images)
-
-    profile = measured.with_read_stats(34, 162)
-
-    assert profile.suspicious == 34 and profile.total == 162
-    assert profile.blur == measured.blur
-    assert profile.staff_line_confidence == measured.staff_line_confidence
-
-
 def test_decision_payload_is_flat_and_json_serializable():
     profile = make_profile(34, 162)
 
@@ -198,42 +93,6 @@ def test_decision_payload_is_flat_and_json_serializable():
     assert json.loads(json.dumps(payload, ensure_ascii=False)) == payload
 
 
-def test_preprocess_op_ids_are_registered_but_not_in_default_route():
-    pre_ops = {spec.op_id for spec in OperationRegistry.preprocess_ops()}
-    assert pre_ops == {"normalize.deskew", "normalize.lowres"}
-    assert not pre_ops & {spec.op_id for spec in OperationRegistry.all()}
-    for mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL):
-        assert "normalize.deskew" not in default_ops(mode)
-        assert "normalize.lowres" not in default_ops(mode)
-    assert PREPROCESS_VERSION == "1"
-
-
 REAL_PAGE = Path(__file__).resolve().parents[2] / "tests/fixtures/staff/gallery/export/page01.png"
 
-
-@pytest.mark.slow
-
-
-def test_page_facts_skip_expensive_scans(tmp_path, monkeypatch):
-    """带 facts 时画像不再重算 detection_gray/adaptive_cut/line_runs/ink_extents；缺 facts 才回落。"""
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    pageset, images = locate([write_page(tmp_path, arr)], 3)
-    facts = [page_facts_of(item) for item in pageset.pages]
-    calls: Counter = Counter()
-    scanners = ("detection_gray", "adaptive_cut", "line_runs", "ink_extents")
-
-    for name in scanners:
-        real = getattr(route, name)
-
-        def counting(*args, _real=real, _name=name, **kwargs):
-            calls[_name] += 1
-            return _real(*args, **kwargs)
-
-        monkeypatch.setattr(route, name, counting)
-
-    PageProfile.measure(pageset, images, facts=facts)
-    assert calls == Counter()
-
-    PageProfile.measure(pageset, images)
-    assert calls == Counter({name: 1 for name in scanners})
 

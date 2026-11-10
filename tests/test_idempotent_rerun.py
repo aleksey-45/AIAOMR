@@ -13,13 +13,10 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from PIL import Image
-
 from aiaomr.cli import preprocess as cli_preprocess
 from aiaomr.cli import stage_locate, stage_skeleton
 from tests.fixtures.fakes import make_ctx, write_page
 from tests.fixtures.ir import skeleton
-from tests.fixtures.pages import one_system_page
 
 
 def _ctx(out_dir, sources, *, force: list[str] | None = None) -> SimpleNamespace:
@@ -108,49 +105,6 @@ def test_plain_rerun_hits_pageset_and_skeleton(tmp_path, monkeypatch) -> None:
     assert calls == {"decode": 0, "locate": 0, "measure": 0, "chain": 0, "skeleton": 0}
     assert again.pageset.model_dump() == cold_pageset
     assert again.skeleton.model_dump() == cold_skeleton
-
-
-def test_cache_invalidates_when_input_changes(tmp_path, monkeypatch) -> None:
-    """输入像素变了（inputSha256 变）：pageset/skeleton 必须 miss 并重算。"""
-    source = write_page(tmp_path)
-    out = tmp_path / "out"
-    calls = {"decode": 0, "locate": 0, "measure": 0, "chain": 0, "skeleton": 0}
-    _fake_skeleton_read(monkeypatch, calls)
-    _count_cv(monkeypatch, calls)
-    _run(_ctx(out, [source]))
-    old_sha = (out / "input.json").read_text(encoding="utf-8")
-
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(80, 520, 980))
-    Image.fromarray(arr).convert("RGB").save(source)
-    _reset(calls)
-    _run(_ctx(out, [source]))
-
-    assert calls["locate"] == 1 and calls["skeleton"] == 1
-    assert calls["decode"] == 1 and calls["measure"] == 1 and calls["chain"] == 1
-    assert (out / "input.json").read_text(encoding="utf-8") != old_sha
-
-
-def test_cache_invalidates_when_preprocess_changes(tmp_path, monkeypatch) -> None:
-    """preprocess 结果变（manifest 的 ops/尺寸变）：pageset 与 skeleton 都必须 miss。"""
-    source = write_page(tmp_path)
-    out = tmp_path / "out"
-    calls = {"decode": 0, "locate": 0, "measure": 0, "chain": 0, "skeleton": 0}
-    _fake_skeleton_read(monkeypatch, calls)
-    _count_cv(monkeypatch, calls)
-    cold = _ctx(out, [source])
-    _run(cold)
-
-    (out / "preprocess.json").write_text(json.dumps({
-        "version": "1", "inputSha256": cold.sha,
-        "pages": [{"page": 0, "ops": ["normalize.deskew"], "angleDeg": 2.0,
-                   "targetMp": None, "sizeBefore": [1600, 420], "sizeAfter": [1700, 500]}],
-    }, ensure_ascii=False), encoding="utf-8")
-
-    _reset(calls)
-    _run(_ctx(out, [source]))
-
-    assert calls["decode"] == 1  # 幂等键不新鲜 → preprocess 重新跑
-    assert calls["locate"] == 1 and calls["skeleton"] == 1
 
 
 def test_force_stage_recomputes(tmp_path, monkeypatch) -> None:

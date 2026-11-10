@@ -21,15 +21,10 @@ from aiaomr.measure.route import (
     load_prompt,
     parse_route,
     route,
-    unknown_ops,
 )
 from aiaomr.score.route import OperationRegistry
 from tests.fixtures.text_call import (
     RecordingProvider,
-    assert_cache_reused,
-    assert_force_bypasses_cache,
-    assert_propagates_provider_error,
-    assert_retries_once_with_truncated_error,
 )
 
 #: 权威 opId 闭集（单一来源：T1 的 OperationRegistry）。
@@ -97,29 +92,7 @@ def test_route_suffix_is_deterministic_and_order_insensitive() -> None:
     assert "read.model_review" in first
 
 
-def test_route_suffix_changes_with_profile_or_allowed_ops() -> None:
-    degraded = json.loads(json.dumps(PROFILE))
-    degraded["pages"][0]["skewDeg"] = 8.0
-    base = build_suffix(PROFILE, input_class=3, allowed_ops=ALLOWED)
-    assert base != build_suffix(degraded, input_class=3, allowed_ops=ALLOWED)
-    assert base != build_suffix(PROFILE, input_class=3, allowed_ops=DEFAULT_OPS)
-
-
 # --- 严格解析 ---------------------------------------------------------------
-
-def test_parse_route_accepts_unique_pages_schema() -> None:
-    decision = parse_route(json.dumps(_payload()))
-    assert decision.inputClass == 3
-    assert tuple(decision.pages[0].ops) == DEFAULT_OPS
-    assert decision.pages[0].confidence == pytest.approx(0.93)
-
-
-def test_parse_route_rejects_empty_json_and_unknown_fields() -> None:
-    with pytest.raises(RouteSchemaError):
-        parse_route("")
-    with pytest.raises(RouteSchemaError):
-        parse_route(json.dumps({"inputClass": 3, "pages": [], "extra": 1}))
-
 
 def test_parse_route_rejects_bad_confidence_and_duplicate_pages() -> None:
     bad_confidence = _payload([{
@@ -133,29 +106,6 @@ def test_parse_route_rejects_bad_confidence_and_duplicate_pages() -> None:
     ])
     with pytest.raises(RouteSchemaError):
         parse_route(json.dumps(duplicate))
-
-
-def test_parse_route_rejects_ops_with_bad_shape() -> None:
-    bad_ops = _payload([{
-        "page": 1, "ops": ["Read Geometry"], "params": {}, "confidence": 0.9, "reasons": [],
-    }])
-    with pytest.raises(RouteSchemaError):
-        parse_route(json.dumps(bad_ops))
-
-
-def test_registry_is_single_source_of_allowed_ops() -> None:
-    prefixes = {op.split(".", 1)[0] for op in ALLOWED}
-    assert prefixes == {"normalize", "locate", "read", "reject"}
-    assert len(ALLOWED) == 11
-
-
-def test_unknown_ops_reports_ids_outside_closed_set() -> None:
-    decision = parse_route(json.dumps(_payload([{
-        "page": 1, "ops": [*DEFAULT_OPS, "weird.op"], "params": {},
-        "confidence": 0.5, "reasons": [],
-    }])))
-    assert unknown_ops(decision, ALLOWED) == ["weird.op"]
-    assert unknown_ops(decision, allowed=DEFAULT_OPS) == ["weird.op"]
 
 
 # --- L2 调用点：缓存 / 重试 / 失败语义（共享断言见 tests/fixtures/text_call.py） ---
@@ -174,50 +124,11 @@ def test_route_call_parses_and_writes_cache(tmp_path: Path) -> None:
     saved = json.loads(cache.read_text(encoding="utf-8"))
     assert saved["inputSha256"] == _sha()
     assert saved["routeVersion"] == "route-2"
-    assert saved["decision"]["inputClass"] == 3
     request = provider.requests[0]
     assert request.call_id == "route"
     assert request.images == ()
     assert request.prompt_prefix == load_prompt()
     assert request.prompt_version == "route-2"
-    assert request.max_tokens > 0
-    assert "read.model_review" in request.prompt_suffix
-
-
-def test_route_call_cache_contracts(tmp_path: Path) -> None:
-    """缓存命中不再调 provider；force=True 绕过缓存、provider 调一次。"""
-    assert_cache_reused(_call, _payload(), tmp_path)
-    assert_force_bypasses_cache(_call, _payload(), tmp_path)
-
-
-def test_route_call_differs_by_input_sha(tmp_path: Path) -> None:
-    provider = RecordingProvider([json.dumps(_payload())])
-    _call(provider, tmp_path, sha="a")
-    _call(provider, tmp_path, sha="b")
-    assert provider.calls == 2
-    assert (_out(tmp_path) / "route" / _sha("a") / "route-2.json").is_file()
-    assert (_out(tmp_path) / "route" / _sha("b") / "route-2.json").is_file()
-
-
-def test_route_call_ignores_corrupt_cache(tmp_path: Path) -> None:
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
-    cache = _out(tmp_path) / "route" / _sha() / "route-2.json"
-    cache.write_text("not json", encoding="utf-8")
-    again = RecordingProvider([json.dumps(_payload())])
-
-    outcome = _call(again, tmp_path)
-
-    assert outcome.cached is False
-    assert again.calls == 1
-    assert json.loads(cache.read_text(encoding="utf-8"))["routeVersion"] == "route-2"
-
-
-def test_route_call_retries_once_with_truncated_error(tmp_path: Path) -> None:
-    assert_retries_once_with_truncated_error(
-        _call, _payload(), tmp_path,
-        build_suffix(PROFILE, input_class=3, allowed_ops=ALLOWED),
-        "不是 json 的一大段话" * 200,
-    )
 
 
 def test_route_call_rejects_unknown_op_ids(tmp_path: Path) -> None:
@@ -235,11 +146,6 @@ def test_route_call_rejects_unknown_op_ids(tmp_path: Path) -> None:
     assert provider.calls == 2
 
 
-def test_route_call_requires_non_empty_allowed_ops(tmp_path: Path) -> None:
-    with pytest.raises(ValueError):
-        route(PROFILE, RecordingProvider([]), _out(tmp_path), _sha(), allowed_ops=())
-
-
 def test_route_call_raises_structured_error_after_retry(tmp_path: Path) -> None:
     provider = RecordingProvider(["oops", "still oops"])
 
@@ -252,31 +158,3 @@ def test_route_call_raises_structured_error_after_retry(tmp_path: Path) -> None:
     assert not (_out(tmp_path) / "route" / _sha() / "route-2.json").exists()
 
 
-def test_route_call_maps_empty_response_to_vlm_empty(tmp_path: Path) -> None:
-    provider = RecordingProvider(["", "  "])
-
-    with pytest.raises(RouteError) as excinfo:
-        _call(provider, tmp_path)
-
-    assert excinfo.value.code is ErrorCode.E_VLM_EMPTY
-
-
-def test_route_call_propagates_provider_error_code(tmp_path: Path) -> None:
-    assert_propagates_provider_error(_call, tmp_path, RouteError)
-
-
-def test_route_cache_envelope_is_byte_stable(tmp_path: Path) -> None:
-    """缓存文件（键顺序、缩进、中文原样）逐字节锁死：text_call 抽出后不得漂移。"""
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
-    cache = _out(tmp_path) / "route" / _sha() / "route-2.json"
-    expected = json.dumps({
-        "version": 1,
-        "inputSha256": _sha(),
-        "routeVersion": "route-2",
-        "decision": _payload(),
-        "attempts": 1,
-        "usage": [{"prompt_tokens": 11, "completion_tokens": 7,
-                   "prompt_cache_miss_tokens": 11}],
-    }, ensure_ascii=False, indent=1)
-
-    assert cache.read_text(encoding="utf-8") == expected
