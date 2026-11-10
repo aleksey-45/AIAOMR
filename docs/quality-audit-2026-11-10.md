@@ -159,7 +159,46 @@
    ruff/black 配置（dev-only，需按 AGENTS 登记）；给 33 个公开函数补 docstring。
 4. **不建议动**：§2 末尾"有意为之"清单；Magic Number 测试；facade re-export；宽 except 隔离点。
 
-## 6. 复现方式
+## 6. 修复批次（2026-11-10 第 4 批，已批准开工）
+
+**范围**：P0 全部 + P1 全部 + P2 的低风险项（明确不做的见下）。
+
+| 批次 | 负责人 | 内容 | 验收 |
+|---|---|---|---|
+| P0 | Lead | `cli/stage_read.py` measures 缓存改 `write_json` 原子写；读侧损坏/OSError 当 cache miss；新增 `tests/test_measures_cache.py`（损坏缓存 + `--resume` 不崩且重算） | 定向测试 + 全量 `pytest -q` 绿 |
+| P1-a | tests-locate-fixtures | `tests/conftest.py` 增 `fake_reporter`/`make_ctx`/`patch_cached`；`tests/fixtures/` 增 `ir.py`、`tab.py`，`pages.py` 增 `staff_page/staff_system`；在 `tests/score/locate/**`、`tests/score/staff/**`、`tests/test_cli.py`、`tests/test_idempotent_rerun.py`、`tests/test_locate_resume.py` 与 11 份假 Reporter 文件里替换复制件；顺带做这些文件的 T-08 参数化、T-04/T-12/T-13 处理 | 相关测试全绿；重复 helper 明显下降；行为断言不删只合并 |
+| P1-b | tests-rest-cleanup | `test_events.py` 删恒真断言（T-06）；prompt 专文件去重（T-07）；corpus 重复常量锁删除（T-09）；`test_measures_numbers` 删 print（T-05）；`test_ai_router`/`test_prompts`/`test_geometry_jobs` 小项（T-12）；`test_structure.py`/`test_rhythm_second_opinion.py` 的 sleep 改 Event；域错误 `pytest.raises` 补 `code` 断言；其余文件的 T-08 参数化 | 相关测试全绿；用例数合理变化（合并类减少，断言增强类不变） |
+| P2 | src-cleanup | S-02 公共 `TextCallError` 基类；S-04 死赋值；S-05 未用 import；S-07 `_coerce` 身份比较；S-08 类别字面量收口（`stage_read.py` 由 Lead 同批处理）；S-09 缓存读 `OSError` 口径；S-13 分号/三元/反斜杠；顺带 S-14 触及文件的 numpy `len()`/`range(len)` | `code_health` 0、`test_layers` 绿、相关测试绿 |
+| 文档 | Lead | 本报告 §7 与 §5 进度、`docs/current-state.md` 更新日志；最终提交拆分 | 文档与代码一致 |
+
+**本批不做（记录理由，避免误伤）**：S-03（read/rhythm_review 调用骨架合并，触及主读链且 rhythm_review 是实验线，另批评估）；S-06（未用参数删除，会改公开签名与测试调用点，需要与测试批次同批做，放第 5 批）；S-10（skeleton `const` 模块传参，需抽常量模块并同步 detectors 锚点）；S-11（跨层 `staff_deg` 公共函数，涉及 kernel 纯数据边界，先设计再动）；S-15（ruff/black 依赖；AGENTS 要求先登记依赖与规范）；T-13 的 `_reference_*` oracle（保留作等价门，先加"到期日/替换计划"注释，不删）。
+
+**状态：已完成（2026-11-10）**。执行结果（每项都是实跑）：
+
+- **P0**：`cli/stage_read.py` measures 缓存改 `write_json`（temp+replace），读侧 `(OSError, ValueError)` 当 miss；
+  新增 `tests/test_measures_cache.py` 2 例（损坏缓存 `--resume` 不崩且写回合法 JSON；写入必须走原子 helper）。
+- **P1-a**：新增 `tests/fixtures/{fakes,ir,tab}.py`、`pages.staff_page/staff_system`；`conftest.py` 增
+  `fake_reporter`/`make_ctx`/`patch_cached`；9 个文件假 Reporter/假 Ctx 与 locate/staff/tab 15+ 文件的
+  `_page/_system/_block/_note` 换共享工厂（约 −252 行）；T-08 合并样板（用例数 895→895，断言不减）；
+  T-13 的 7 个 `_reference_*` 保留并加"临时 oracle/到期替换"docstring。定向 894 passed / 1 skipped（原 skip）。
+- **P1-b**：`test_events.py` 恒真断言改 5 例 parametrize + 删 6 处多余 `isinstance`；route/correction prompt
+  各删 3 个与 `test_prompts.py` 重复的通用用例；删 corpus 重复常量锁；删 2 处测试内 `print`；
+  `test_prompts` 的 pitch 断言改"只作禁止词"；4 处 `time.sleep` 改 Barrier/Event（同组 3 连跑 22 passed，
+  1.3–2.2s→0.5–0.6s）；域错误 raises 补 `code`（providers/writers 各 1 处）；5 组样板合并 parametrize，
+  净 −3 例（675→672）。
+- **P2**：新增 `measure/text_call.py::TextCallError` 基类（CorrectionError/RouteError 各删 13 行重复构造）；
+  清死赋值/未用解包约 10 处（read/rhythm_review 的 `last_error`、geometry_measures、class5、skeleton/read、
+  staff/rhythm、headers、lines、accidental_shapes、glyphs）；删未用 `import json`；`_coerce` 的 `is`→`==`；
+  cli 类别 5 收口 `CLASS5`（stage_locate 4 处 + stage_skeleton 2 处）；`geometry_cache` 读 catch
+  `(OSError, JSONDecodeError)`；`stage_skeleton` 嵌套三元/反斜杠/分号处理；numpy `.size`/`enumerate`
+  若干。定向 866 passed / 1 skipped（与改前基线一致）。
+- **门禁**：全量 `pytest -q` → **1534 passed, 35 skipped**（2:43；改前 1535/35、3:26）；`code_health` 0 违规；
+  `check_detector_docs` 一致；`git diff --check` 干净；import 环仍为 3 个既有延迟环（未新增）。
+- **留档未做**：T-02（跨文件 prompt/retry 用例共享套件）、T-04 其余成对断言（状态前后对照，已注释保留）、
+  T-13 参考 oracle 替换（已标到期）、`tests/score/test_preprocess.py` 的手写 `_Reporter`（唯一残留）、
+  T-08 中 4 组"机械合并会降可读性"的组；S-03/S-06/S-10/S-11/S-15 按 §6 计划留待第 5 批。
+
+## 7. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与
