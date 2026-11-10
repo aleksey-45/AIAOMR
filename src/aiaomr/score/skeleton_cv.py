@@ -143,12 +143,12 @@ def detect_multirest(pageset, images, printed: dict[int, int],
     return sections
 
 
-def _header_fields(arr, system, deg, cut, facts: CvFacts) -> None:
+def _header_fields(arr, system, deg, cut, facts: CvFacts, video_scale: bool = False) -> None:
     signature = read_time_signature(arr, system, deg, cut)
     if signature is not None:
         facts.timeSignature = signature
         facts.sources["timeSignatures"] = "cv"
-    key = read_key_signature(arr, system, deg, cut)
+    key = read_key_signature(arr, system, deg, cut, video_scale=video_scale)
     if key is not None:
         facts.keySignature = key
         facts.sources["keySignatures"] = "cv"
@@ -169,7 +169,8 @@ def read_skeleton_cv(pageset, images) -> CvFacts:
     if pageset.pages and pageset.pages[0].systems and images:
         arr, cut = facts.page_regions[1]
         system = pageset.pages[0].systems[0]
-        _header_fields(arr, system, system.deg, cut, facts)
+        _header_fields(arr, system, system.deg, cut, facts,
+                       video_scale=int(pageset.class_) == 5)
     facts.printed = read_printed_measures(pageset, images, facts=facts.page_regions)
     if facts.printed:
         facts.sources["printed"] = "cv"

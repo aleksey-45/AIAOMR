@@ -74,3 +74,66 @@ def test_chain_coverage_needs_three_quarters_of_boxes() -> None:
     assert chain_coverage_ok(pageset, {99: 1, 98: 2, 97: 3}) is False
 
 
+def _ink(mask, x: int, y: int, width: int = 3, height: int = 20) -> None:
+    mask[y: y + height, x: x + width] = 1
+
+
+def _clef_item() -> dict:
+    mask = np.zeros((70, 30), np.uint8)
+    _ink(mask, 5, 5, width=18, height=60)
+    return {"x0": 40, "x1": 69, "w": 30, "top": 0, "bottom": 69, "mask": mask, "split": False}
+
+
+def _timesig_item() -> dict:
+    mask = np.zeros((60, 20), np.uint8)
+    _ink(mask, 4, 2, width=12, height=22)
+    _ink(mask, 4, 32, width=12, height=24)
+    return {"x0": 300, "x1": 319, "w": 20, "top": 0, "bottom": 59, "mask": mask, "split": True}
+
+
+def _accidental_item(count: int, *, kind: str = "sharp") -> dict:
+    """一组合在一起的升降号（模拟视频帧抗锯齿把相邻字形粘成一个列 run）。"""
+    step = 18
+    mask = np.zeros((40, 4 + count * step), np.uint8)
+    for index in range(count):
+        x = 4 + index * step
+        top = 0 if index % 2 == 0 else 10
+        if kind == "flat":
+            _ink(mask, x, top)
+            continue
+        _ink(mask, x, top)
+        _ink(mask, x + 6, top + (8 if kind == "natural" else 0))
+    width = mask.shape[1]
+    return {"x0": 100, "x1": 100 + width - 1, "w": width, "top": 0, "bottom": 39,
+            "mask": mask, "split": False}
+
+
+def test_video_scale_merged_key_signature_group(monkeypatch) -> None:
+    """视频尺度抗锯齿把相邻升降号粘成超宽列 run：class-5 用竖笔配对计数，class-3 行为不变。"""
+    from types import SimpleNamespace
+
+    from aiaomr.score.locate import skeleton_printed
+
+    system = SimpleNamespace()
+    items = [_clef_item(), _accidental_item(5), _timesig_item()]
+    monkeypatch.setattr(skeleton_printed, "header_items", lambda *args, **kwargs: (items, 30))
+    assert locate_skeleton.read_key_signature(
+        None, system, 17.0, 200.0, video_scale=True) == ("BMajor", 5)
+
+    items[1] = _accidental_item(7)
+    assert locate_skeleton.read_key_signature(
+        None, system, 17.0, 200.0, video_scale=True) == ("C#Major", 7)
+
+    items[1] = _accidental_item(5, kind="flat")
+    assert locate_skeleton.read_key_signature(
+        None, system, 17.0, 200.0, video_scale=True) == ("DbMajor", 5)
+
+    items[1] = _accidental_item(5, kind="natural")
+    assert locate_skeleton.read_key_signature(
+        None, system, 17.0, 200.0, video_scale=True) is None
+
+    # 非 class-5：同宽度超宽块仍按旧上限拒收（class-3 行为不变）。
+    items[1] = _accidental_item(5)
+    assert locate_skeleton.read_key_signature(None, system, 17.0, 200.0) is None
+
+

@@ -253,19 +253,26 @@ def stroke_kinds(strokes: list[dict], deg: float) -> list[str]:
     return kinds
 
 
-def read_key_signature(arr, system, deg, cut) -> tuple[str, int] | None:
-    """系统头部的调号：谱号与拍号之间的升降号计数；有还原号/混类/未知即 abstain。"""
+def read_key_signature(arr, system, deg, cut, video_scale: bool = False
+                       ) -> tuple[str, int] | None:
+    """系统头部的调号：谱号与拍号之间的升降号计数；有还原号/混类/未知即 abstain。
+
+    `video_scale`（仅 class-5）放宽调号区段宽度上限：视频帧抗锯齿会把相邻升降号粘成
+    一个列 run，仍按竖笔配对计数（5♯ 整组实测宽 5.06 格），不猜。
+    """
     items, _middle = header_items(arr, system, deg, cut)
     clef, _dots = clef_item(items, deg)
     if clef is None:
         return None
     timesig = timesig_item(items, deg)
+    max_width = (skeleton_const.KEYSIG_VIDEO_RUN_MAX_W_DEG if video_scale
+                 else skeleton_const.KEYSIG_RUN_MAX_W_DEG)
     kinds: list[str] = []
     for item in items:
         if item is clef or item is timesig or item["x0"] <= clef["x1"]:
             continue
         if (item["w"] < skeleton_const.KEYSIG_RUN_MIN_W_DEG * deg
-                or item["w"] > skeleton_const.KEYSIG_RUN_MAX_W_DEG * deg):
+                or item["w"] > max_width * deg):
             continue
         if item["bottom"] - item["top"] + 1 <= skeleton_const.CLEF_DOT_MAX_HEIGHT_DEG * deg:
             continue
