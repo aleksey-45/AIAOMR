@@ -116,7 +116,7 @@
 
 1. **P0**：R-01..R-05；删除 `cli/reread.py` 旧盲读链、`keysig_crop`、`load_cached_route`、`_note_missing/_same_rhythm`、`_ticks`、`_GeometryJob`；`_UI_DARK_ROW_RATIO`/`ONSET_CLUSTER_DX_DEG`/`_FIELDS` 与 detectors.md 对齐；corpus 慢测 skip 守卫；`_read_one` 失败调用计费。
 2. **P1**：合并第 3 节重复实现；统一阶段名；补 `run.finished` 字段；删 `Sink`/反射/`OpSpec` 空约束；`RunContext` 字段清理。
-3. **P2**：400 行文件拆分收尾（`stage_read.collect_reads`、`skeleton.py`、`crop_plan.py`）；facade 锚点逐条核对；`test_cli.py` 拆分；第 5 节注释批量对齐。
+3. **P2（第三批已完成主体）**：400 行拆分全部收口（`integrate.py`/`tab/facts.py`/`locate/skeleton.py`/`staff/numbers.py`/`stage_read.py`/`crop_plan.py`，均 facade + 实现模块）；第 5 节注释基本对齐（eval/geometry_cache/staff/`__init__`/stage_locate/budget 已改，历史报告加时间标注）；仍剩：`tests/test_cli.py` 拆分（1013 行）、caps 6 个未消费字段、少量签名级冗余参数。
 
 ## 9. 修复进度
 
@@ -136,4 +136,11 @@
   - `rhythm-geometry.json`/`preprocess.json` 文件名收进 `cli/helpers.py`（read/verify/reread/preprocess 共用）；
   - 阶段名收敛：`events/model.py::STAGES` 改成实际发出值，spec §8.2/§10.3 同步，加"CLI `--until` ⊆ 事件 stage"断言；
   - `score/route.py` 的 `preprofile` 转出面精简（删 8 个无消费方 import，保留测试/契约仍引用的 4 个名字），顺带清掉 `measure/structure.py` 未用 `Config`。
-- **仍未修（按第 8 节排期）**：R-02 的 caps 其余未消费字段；correction/route 的"缓存+重试"整段骨架抽取；`Sink`/反射/`OpSpec` 空约束；`RunContext` 只写字段；400 行文件拆分；第 5 节其余注释批量对齐。
+- **2026-11-10（第三批：并行收口，6 个写作用域互不重叠的 agent 完成）**：
+  - L2 文本调用骨架 `measure/text_call.py`（缓存信封 + 重试 ≤1 + usage 累积），correction/route 各留 schema/后缀/错误类型，缓存 JSON 逐字节不变；
+  - 事件落点合一：`Reporter` 复用 `events.open_sink`/`TeeStream`/`resolve_format`，删掉 `_Tee` 与第二套格式判定；
+  - `OpSpec.requires/fallback` 真正执行（缺前置按注册表补齐、`read.model_all` 按 fallback 回落、pre-locate op 非法；补全/回退进 reasons/warnings，fallback 时 confidence 0.5）；
+  - `RunContext` 删只写字段 `budget/tab/total_measures` 与无用动态写（`preprofile/class5_profile/numbering_conflicts/class5_merge_info`），跨阶段属性登记为带默认值字段；`--format auto` 只在 `events.resolve_format` 一处解析；
+  - 400 行拆分全部收口：`score/integrate.py`(24) + `integrate_facts/apply`、`score/tab/facts.py`(28) + `facts_scan/cache`、`score/locate/skeleton.py`(161) + `skeleton_printed/templates`、`staff/numbers.py`(135) + `numbers_chain`、`cli/stage_read.py`(273) + `geometry_evidence`、`measure/crop_plan.py`(347) + `crop_render`；旧名 facade re-export、`_UPPER` 常量留原文件；
+  - 注释对齐：rests/flags/head_templates/dots/glyphs/rhythm_review 的阈值/返回值/抹白起点注释按实际代码修正；skeleton 模板生成路径注释不再引用不存在的 `out/tmp`。
+- **仍未修（低优先，非阻塞）**：R-02 的 caps 6 个未消费字段（`supports_vision/image_token_rule/max_side_px/supported_formats/supports_detail_param/peak_hours`）；`measure/align.py::geometry_strings` 的 `string_count`、`measure/read.py::build_suffix` 的 `cfg`、`assemble.alarms` 等签名级冗余参数；`threshold-audit.md`/`structure-review.md` 属历史报告，已加时间标注，不再逐行刷新。

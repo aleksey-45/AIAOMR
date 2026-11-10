@@ -66,7 +66,7 @@
 AIAOMR/
 ├── pyproject.toml
 ├── src/aiaomr/
-│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排（run.py + stage_*.py + route.py + preprocess.py + bridges/context/budget/control/helpers/reporter/reread/crops/geometry_cache）
+│   ├── cli/                   # 唯一入口：参数解析 + 阶段编排（run.py + stage_*.py + route.py + preprocess.py + bridges/context/budget/control/helpers/reporter/reread/crops/geometry_cache/geometry_evidence）
 │   ├── events/                # 事件对象 / NDJSON 输出 / human 渲染（model / emitter / render）
 │   │
 │   ├── kernel/                # 共享内核：纯数据 + 错误码 + 配置（无 IO、无逻辑）
@@ -86,10 +86,12 @@ AIAOMR/
 │   ├── measure/               # 【L2 读谱层】模型调用：骨架事实 + 可疑小节复核 + route/correction 决策层
 │   │   ├── crop_plan.py       # 裁切规划（1.6 MP；`--resume` 用 crops.json 指纹复用已生成裁片）
 │   │   ├── crop_manifest.py   # 裁片指纹清单（crops.json）的读写，与裁切规划分离
+│   │   ├── crop_render.py     # 裁片像素渲染（crop_plan 的实现拆出，纯像素、无清单逻辑）
 │   │   ├── global_facts.py    # 全局事实（拍号/调号/调弦/速度/曲名）的 prompt、请求、严格解析
 │   │   ├── structure.py       # 多小节休止结构读（每页 contact sheet，RD-12；CV 读不出时的兜底）
 │   │   ├── route.py           # AI 路由请求（特征版、闭集 opId、缓存；L2 唯一调用点之一，§2.12）
 │   │   ├── correction.py      # AI 整合/纠错请求（受限 corrections[] schema；L2 唯一调用点之一，§2.12）
+│   │   ├── text_call.py       # 文本调用公共骨架：缓存信封 + 重试 ≤1 + usage 累积（route/correction 共用）
 │   │   ├── rhythm_review.py   # 节奏复审请求（AD-06..08 实验线，产品主链不调）
 │   │   ├── schema.py          # 小节输出 Pydantic（由 kernel 类型派生）
 │   │   ├── read.py            # 编排：取裁片 → 调 L1 → L2/L3/L4 校验 → MeasureResult[]
@@ -103,18 +105,22 @@ AIAOMR/
 │   │   ├── preprofile.py      # pre-locate 画像与 deskew/lowres 机械操作（I3，§2.13）
 │   │   ├── ai_router.py       # AI 路由决策：干净短路、失败回落默认（T5，§2.12）
 │   │   ├── finalize_notes.py  # 音符最终化：去重/隔离/全曲 tie 链/双向校验（T2，只跑一次）
+│   │   ├── integrate.py       # 纠错采纳 facade（机器事实表 / 不变量采纳拆 integrate_facts.py / integrate_apply.py）
+│   │   ├── integrate_facts.py # 纠错请求的机器事实表（payload 构造）
+│   │   ├── integrate_apply.py # 纠错采纳：机器不变量、字段应用、原子采纳
 │   │   ├── geometry_measures.py     # 几何逐小节读数（R-22/RD-14）与可疑清单
 │   │   ├── rhythm_second_opinion.py # 几何节奏读数 + A1 第二意见 + 几何缓存序列化（AD-09）
 │   │   ├── locate/            # 定位：系统/小节网格/裁片坐标
 │   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
 │   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
-│   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers
+│   │   │   ├── skeleton.py    # 印刷号/休止计数/拍号调号模板定位 facade（实现拆 skeleton_printed.py / skeleton_templates.py）
+│   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers/numbers（numbers 实现拆 numbers_chain.py）
 │   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
 │   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types/grid）
 │   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
 │   │   ├── verify/            # 不变量 A1–A12 + TAB onset 对账（R-20）
-│   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade，facts/apply 放实现）
+│   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade；facts.py 是 facade，facts_scan/facts_cache 放实现）
 │   │   └── assemble/          # 反复展开、编号链、IR 组装
 │   │
 │   ├── writers/               # 【L4 输出格式层】IR → 字节，只依赖 kernel

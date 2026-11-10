@@ -337,6 +337,7 @@
 |---|---|---|---|
 | 干净页短路（route 0 调用） | class==3；1.6 MP ≤ 像素 ≤ 200 MP；\\|skew\\| ≤ 1.0°；彩色比例 ≤ 0.003；噪声 ≤ 0.05；staff/tab 线组置信度 ≥ 0.5 | `score/ai_router.py::CLEAN_MP_MIN`/`CLEAN_MP_MAX`/`CLEAN_SKEW_MAX_DEG`/`CLEAN_COLOR_MAX`/`CLEAN_NOISE_MAX`/`CLEAN_LINE_CONFIDENCE_MIN`（AI-03） | T5 实测（干净页 color≤0.0016、线组≥0.95；退化页 color_bars 0.0205、player_ui 0.0044、scan_noise 0.18、tilt/low_res 线组 0） |
 | 路由闭集 | `OperationRegistry` 11 个 opId：`normalize.*`/`locate.*`/`read.*`/`reject.*`（见 `default_ops`） | `score/route.py::OperationRegistry`（AI-07） | T1 登记 |
+| 路由请求 op 组合约束 | requested_ops 先过 `requires`（前置必须更早出现；未知 opId、pre-locate 操作非法）；缺前置的 `read.model_all` 按 `fallback` 换 `read.tab_geometry`；其余缺前置按注册表顺序递归补齐/重排；补全后仍非法回落默认路由（confidence 0.0）；发生 fallback 时 confidence=0.5，reasons/warnings 记 `requested_ops_completed`/`requested_ops_fallback` | `score/route.py::OperationRegistry`/`_REQUESTED_FALLBACK_CONFIDENCE`（AI-07） | 2026-11-10 审查第 3 批 |
 | 路由请求重试/缓存 | 重试 ≤1（共 2 次）；缓存键 = 输入 SHA + `route-2`；`images=()`；输出上限 600 tokens | `measure/route.py::_MAX_ATTEMPTS`/`_ROUTE_MAX_TOKENS`（RD-16） | 规格 §2.12 |
 | 整合/纠错请求 | `images=()` 文本请求；字段闭集 `{duration,dots,rest,string,fret,tieFromPrevious,mute}`（mute 自 correction-2 起）；重试 ≤1；缓存 `correction-3`；输出上限 800 tokens | `measure/correction.py::_MAX_ATTEMPTS`/`_CORRECTION_MAX_TOKENS`/`Correction`（RD-16） | 规格 §2.12 |
 | correction 采纳不变量 | 按小节原子分组：tick 和 == 有效拍号、TAB 块数+同弦一致、tie 双向配对（证据按 onset+原始读）、`rest=True ⇒ notes 为空`、mute 需配对块 mute/X 证据、string/fret 范围；不通过整组拒绝、原读保留 | `score/integrate.py::apply_corrections`（F-05） | 规格 §2.5 |

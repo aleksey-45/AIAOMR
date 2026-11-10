@@ -83,7 +83,7 @@ class CostGuard:
         stage: str = "read",
         cumulative_check: bool = True,
     ) -> int | None:
-        """记一次调用的成本；超预算返回阻断退出码（消息文案与原实现逐字一致）。"""
+        """记一次调用的成本；超预算返回阻断退出码（阻断消息文案固定，供事件/日志比对）。"""
         call_cost = provider.cost_cny(usage)
         call_actual = _actual_cost(provider, usage, call_cost)
         if call_cost > self.budget:

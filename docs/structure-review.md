@@ -1,6 +1,8 @@
 # 代码结构审计：拆分、合并、目录命名与二级目录
 
 > 这是**审计报告，不是规范**。与 `docs/spec-v3.md` 冲突时以规格为准。
+> **历史快照（2026-10-28，基线 `c5acd50`）**：结构与行数已被后续批次改变，现状见
+> [`current-state.md`](current-state.md) §4 与 [`code-review-2026-11-10.md`](code-review-2026-11-10.md)；本文件保留当时的判断依据，不再逐行刷新。
 > 审计对象：`master` @ `c5acd50` 工作树（含当时 10 个未提交改动）。只读审计，未改任何源码、测试、spec 与计划。
 > 行数口径与 `tools/code_health.py` 一致（物理行，含空行；`Measure-Object -Line` 那种"非空行"口径会少 10–25%）。
 > 分区底稿在 `out/structure-audit/`（已被 `.gitignore` 忽略，不入库）：`l1-l2-cli.md`、`locate.md`、`score-core.md`、`repo.md`。

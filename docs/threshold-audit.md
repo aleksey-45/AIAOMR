@@ -8,6 +8,8 @@
 >
 > **2026-10-19 后续变更**：`score/locate/` 已按带拆成 `staff/` 与 `tab/`；`measure/tab_digits.py` 迁到 `score/locate/tab/digits.py` 并改成扫描法（不抹弦线）。本文提到 `tab_digits.py` / `locate.systems.py` 的行号与原型行为只代表审计当时，现状见 `docs/spec-v3.md` §1.5 与 `docs/current-state.md` §4。
 >
+> **2026-11-10 注**：`cli.py` 已拆成 `cli/` 包（骨架裁图现在是 `cli/crops.py::header_crop`）；`keysig_crop` 已随死代码清理删除（I7 中"调号裁片"一条不再适用）。本文其余条目仍是历史记录，不逐行刷新。
+>
 > 本文没有改动任何代码与规范。
 
 ## 0. 为什么写这份文档
