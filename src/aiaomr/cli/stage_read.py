@@ -37,7 +37,8 @@ from .geometry_evidence import (
     tab_evidence as _tab_evidence,
     tab_first_pass as _tab_first_pass,
 )
-from .helpers import RHYTHM_GEOMETRY
+from .helpers import RHYTHM_GEOMETRY, write_json
+from .stage_input import CLASS5
 
 #: 兼容 re-export：几何证据链实现已搬到 `geometry_evidence.py`，旧私有名仍从本模块可取。
 _MEMORY_CROP_CLASS = MEMORY_CROP_CLASS
@@ -50,10 +51,15 @@ def _split_cached(ctx: RunContext, tasks: list) -> tuple[int, list]:
     for task in tasks:
         cache_path = ctx.out_dir / "measures" / f"{task.callId}.json"
         if ctx.args.resume and cache_path.exists() and "read" not in ctx.args.force:
-            ctx.results.append(
-                MeasureResult.model_validate_json(cache_path.read_text(encoding="utf-8"))
-            )
-            cached += 1
+            try:
+                ctx.results.append(
+                    MeasureResult.model_validate_json(cache_path.read_text(encoding="utf-8"))
+                )
+            except (OSError, ValueError):
+                # 半截/损坏的缓存当 miss：重读并由 write_json 原子覆盖。
+                pending.append(task)
+            else:
+                cached += 1
         else:
             pending.append(task)
     return cached, pending
@@ -65,8 +71,8 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
         pending, read_systems(pending, provider, ctx.cfg, emit=ctx.reporter.emit)
     ):
         (ctx.out_dir / "measures").mkdir(parents=True, exist_ok=True)
-        (ctx.out_dir / "measures" / f"{task.callId}.json").write_text(
-            result.model_dump_json(indent=1), encoding="utf-8"
+        write_json(
+            ctx.out_dir / "measures" / f"{task.callId}.json", result.model_dump(mode="json")
         )
         if hasattr(provider, "cost_cny") and result.usage:
             code = ctx.guard.charge(
@@ -181,9 +187,11 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached
 
+
 def stage_read(ctx: RunContext) -> None:
     start = ctx.stage_begin("read")
-    read_t0 = time.perf_counter(); timings: dict[str, int] = {}
+    read_t0 = time.perf_counter()
+    timings: dict[str, int] = {}
     memory = ctx.args.input_class == _MEMORY_CROP_CLASS
     cache_hit = memory and _tab_cache_hit(ctx)
     cached, job = _submit_geometry(ctx)
@@ -198,7 +206,7 @@ def stage_read(ctx: RunContext) -> None:
                       "裁切规划没有产出任务")
             )
         _fill_hints(ctx.skeleton, tasks)
-        if ctx.args.input_class == 5: fix_task_deg(ctx.pageset, tasks)
+        if ctx.args.input_class == CLASS5: fix_task_deg(ctx.pageset, tasks)
         ctx.tasks = tasks
         ctx.crop_images = images if memory else load_crop_images(tasks)
         prepared, derived = {}, {}  # 两遍链共用：裁片预处理 / pass1 归一化字形
@@ -213,7 +221,7 @@ def stage_read(ctx: RunContext) -> None:
     tab1, tab2, slides = _tab_evidence(ctx, rhythms, tasks, first_pass, prepared, derived)
     timings["pass2Start"] = int((pass2_at - read_t0) * 1000)
     timings["pass2End"] = int((time.perf_counter() - read_t0) * 1000)
-    if ctx.args.input_class == 5:
+    if ctx.args.input_class == CLASS5:
         blocks = (tab2.blocks_by_measure if tab2 is not None
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
         rhythms = refine_rhythms_with_tab_onsets(
