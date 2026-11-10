@@ -23,6 +23,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest==9.1.1",
+    # lint/format（dev-only，MIT）：只做静态检查，不 import、不进运行时/CLI 启动链。
+    "ruff==0.17.4",
 ]
 # 性能实验用（BSD-2/BSD-3）：numba 把 Python 级检测循环 JIT 到机器码、scipy.ndimage 做
 # 连通域/距离变换实验。**不得进入 CLI 启动链**，只能在需要时懒加载；缺包时回落纯 Python。
@@ -45,3 +47,30 @@ markers = [
     "slow: 真图/语料验收（`pytest -m \"not slow\"` 跳过，日常开发循环用）",
 ]
 
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = ["out", "tools", "scripts"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM"]
+ignore = [
+    "B905",  # zip(strict=) 在 3.10 全面铺开会改大量调用点，另批处理
+]
+
+[tool.ruff.lint.per-file-ignores]
+# facade / 兼容 re-export 模块：import 的名字被下游/测试/文档按模块属性使用，不是死代码。
+"src/aiaomr/cli/stage_read.py" = ["F401"]
+"src/aiaomr/measure/crop_plan.py" = ["F401"]
+"src/aiaomr/score/geometry_measures.py" = ["F401"]
+"src/aiaomr/score/route.py" = ["F401"]
+"src/aiaomr/score/locate/staff/accidentals.py" = ["F401"]
+"src/aiaomr/score/locate/staff/beam_detect.py" = ["F401"]
+"src/aiaomr/score/locate/staff/beams.py" = ["F401"]
+"src/aiaomr/score/locate/staff/heads.py" = ["F401"]
+"src/aiaomr/score/locate/staff/numbers.py" = ["F401"]
+"src/aiaomr/score/locate/staff/rests.py" = ["F401"]
+"src/aiaomr/score/locate/staff/stems.py" = ["F401"]
+"src/aiaomr/score/locate/tab/digits.py" = ["F401"]
+"src/aiaomr/score/tab/facts.py" = ["F401"]
+"src/aiaomr/score/tab/read.py" = ["F401"]

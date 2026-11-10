@@ -56,7 +56,7 @@
 
 ### 1.4 依赖（版本必须在 `pyproject.toml` 锁定）
 
-`pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
+`pillow`、`numpy`、`opencv-python-headless`、`requests`、`pydantic`（schema 以代码为准）、`PyGuitarPro`（LGPL，vendored）、`imagecodecs`（BSD-3，快速 PNG 解码；**必须懒加载**，不得进入 CLI 启动链）、`pytest`（dev）、`ruff`（dev-only，MIT，lint/format；只做静态检查，不 import、不进运行时/CLI 启动链）、`tomli`（仅 Python 3.10 读 TOML 用；3.11 起走标准库 `tomllib`）。可选 `perf` extra（只做性能实验，缺包时回落纯 Python，同样必须懒加载）：`numba`（BSD-2）、`scipy`（BSD-3）。
 
 **禁止**引入：`homr`、`oemer`、`Audiveris`、任何 AGPL 依赖；**禁止**引入 `litellm` 之类"假装所有 provider 一样"的通用网关（见 §1.7 的教训）。
 
@@ -92,6 +92,7 @@ AIAOMR/
 │   │   ├── route.py           # AI 路由请求（特征版、闭集 opId、缓存；L2 唯一调用点之一，§2.12）
 │   │   ├── correction.py      # AI 整合/纠错请求（受限 corrections[] schema；L2 唯一调用点之一，§2.12）
 │   │   ├── text_call.py       # 文本调用公共骨架：缓存信封 + 重试 ≤1 + usage 累积（route/correction 共用）
+│   │   ├── vision_retry.py    # 裁片调用公共骨架：取图/请求/provider 错误早退/usage 累加/schema 重试（read/rhythm_review 共用）
 │   │   ├── rhythm_review.py   # 节奏复审请求（AD-06..08 实验线，产品主链不调）
 │   │   ├── schema.py          # 小节输出 Pydantic（由 kernel 类型派生）
 │   │   ├── read.py            # 编排：取裁片 → 调 L1 → L2/L3/L4 校验 → MeasureResult[]
@@ -114,7 +115,8 @@ AIAOMR/
 │   │   │   ├── preprocess.py  # 两带共用：二值化、横向线 run、墨迹跨度
 │   │   │   ├── system.py      # 唯一配对处：五线组 + TAB 组 → System
 │   │   │   ├── page.py        # 一页 → PageSet（编排）
-│   │   │   ├── skeleton.py    # 印刷号/休止计数/拍号调号模板定位 facade（实现拆 skeleton_printed.py / skeleton_templates.py）
+│   │   │   ├── skeleton.py    # 印刷号/休止计数/拍号调号/谱号定位 facade（re-export 常量与实现名；实现拆 skeleton_printed.py / skeleton_templates.py）
+│   │   │   ├── skeleton_const.py # 骨架固定常量（模板尺寸/字形带/竖笔/谱号/计数）与数字 hex 表；detectors 锚点在此
 │   │   │   ├── staff/         # 五线谱侧：lines/heads/accidentals/stems/beams/flags/dots/rests/ties/headers/numbers（numbers 实现拆 numbers_chain.py）
 │   │   │   └── tab/           # TAB 侧：lines/bars/digits/glyphs/glyph_svg/slides
 │   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types/grid）
