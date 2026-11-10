@@ -3,7 +3,13 @@
 from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
-from aiaomr.kernel.ir import Beat, Digit, Evidence, Note, SkeletonProvenance, TimeSignature
+from aiaomr.kernel.ir import Evidence, Note, TimeSignature
+from tests.fixtures.ir import (
+    beat as make_beat,
+    note as make_note,
+    read_of as make_read_of,
+    skeleton as make_skeleton,
+)
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.verify.digit_check import (
     DigitCountFact,
@@ -19,21 +25,13 @@ EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 
 
 def note(fret: int, digit: str | None, *, tied: bool = False) -> Note:
-    return Note(
-        string=2,
-        fret=fret,
-        tie=False,
-        tieFromPrevious=tied,
-        digit=Digit(value=digit, glyphs=len(digit), bound=True) if digit else None,
-        techniques=[],
-        pitch=40,
-        pitchClaim=None,
-    )
+    return make_note(string=2, fret=fret, digit=digit,
+                     glyphs=len(digit) if digit else 1,
+                     tie_from_previous=tied, pitch=40)
 
 
 def read_of(measure: int, notes: list[Note], duration: str = "quarter") -> MeasureRead:
-    beat = Beat(duration=duration, dots=0, rest=False, notes=notes, prov="read", evidence=EVIDENCE)
-    return MeasureRead(index=measure, beats=[beat], unreadable=False)
+    return make_read_of(measure, make_beat(duration, notes=notes, evidence=EVIDENCE))
 
 
 def block_value(labels: tuple[str, ...], *, score: float = 0.99, margin: float = 0.3) -> BlockValue:
@@ -126,23 +124,9 @@ def test_build_facts_skips_abstained_blocks() -> None:
 
 
 def skeleton() -> Skeleton:
-    return Skeleton(
-        timeSignatures=[TimeSignature(measure=1, beats=4, beatType=4)],
-        keySignatures=[],
-        tempos=[],
-        tuning=[28, 33, 38, 43],
-        stringCount=4,
-        title="",
-        artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="read",
-            tuning="read",
-            keySignatures="defaulted",
-            tempos="defaulted",
-            title="filename",
-            artist="empty",
-        ),
-    )
+    return make_skeleton(TimeSignature(measure=1, beats=4, beatType=4),
+                         tuning=(28, 33, 38, 43), title="", artist="",
+                         time_provenance="read", tuning_provenance="read")
 
 
 def test_check_all_includes_a8_only_when_facts_given() -> None:

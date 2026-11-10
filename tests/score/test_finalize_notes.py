@@ -5,14 +5,12 @@ from __future__ import annotations
 import pytest
 
 from aiaomr.kernel.contracts import Beat, MeasureRead, MultiRestSection, Skeleton
-from aiaomr.kernel.ir import (
-    Digit,
-    Evidence,
-    KeySignature,
-    Note,
-    SkeletonProvenance,
-    Tempo,
-    TimeSignature,
+from aiaomr.kernel.ir import Evidence, KeySignature, Note, Tempo, TimeSignature
+from tests.fixtures.ir import (
+    beat as make_beat,
+    note as make_note,
+    read_of,
+    skeleton as make_skeleton,
 )
 from aiaomr.score.finalize_notes import FinalizeReport, finalize_notes, link_ties
 from aiaomr.score.locate.tab.glyphs import BlockValue
@@ -30,32 +28,27 @@ def _note(
     digit: str | None = None,
     pitch: int | None = 40,
 ) -> Note:
-    return Note(
-        string=string, fret=fret, pitch=pitch, tie=tie, tieFromPrevious=tie_fp,
-        digit=None if digit is None else Digit(value=digit, glyphs=1, bound=True),
-        techniques=[],
-    )
+    return make_note(string=string, fret=fret, tie=tie, tie_from_previous=tie_fp,
+                     digit=digit, pitch=pitch)
 
 
 def _beat(notes: list[Note], duration: str = "quarter", rest: bool = False) -> Beat:
-    return Beat(duration=duration, dots=0, rest=rest, notes=list(notes), prov="read",
-                evidence=EVIDENCE)
+    return make_beat(duration, notes=notes, rest=rest, evidence=EVIDENCE)
 
 
 def _read(index: int, *beats: Beat, multi_rest: int = 1) -> MeasureRead:
-    return MeasureRead(index=index, beats=list(beats), multiRest=multi_rest)
+    return read_of(index, *beats, multiRest=multi_rest)
 
 
 def _skeleton(multi_rest=()) -> Skeleton:
-    return Skeleton(
-        timeSignatures=[TimeSignature(measure=1, beats=4, beatType=4)],
-        keySignatures=[KeySignature(measure=1, key="CMajor")],
-        tempos=[Tempo(measure=1, bpm=96)],
-        tuning=TUNING, stringCount=4, title="测试曲", artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="read", tuning="read", keySignatures="read",
-            tempos="read", title="read", artist="empty"),
-        multiRest=list(multi_rest),
+    return make_skeleton(
+        TimeSignature(measure=1, beats=4, beatType=4),
+        key_signatures=(KeySignature(measure=1, key="CMajor"),),
+        tempos=(Tempo(measure=1, bpm=96),),
+        tuning=TUNING, title="测试曲", artist="",
+        time_provenance="read", tuning_provenance="read",
+        key_provenance="read", tempo_provenance="read",
+        title_provenance="read", multi_rest=multi_rest,
     )
 
 

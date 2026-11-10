@@ -22,7 +22,13 @@ from aiaomr.measure.correction import (
     parse_corrections,
     request_corrections,
 )
-from aiaomr.providers.base import ProviderError, VisionResponse
+from tests.fixtures.text_call import (
+    RecordingProvider,
+    assert_cache_reused,
+    assert_force_bypasses_cache,
+    assert_propagates_provider_error,
+    assert_retries_once_with_truncated_error,
+)
 
 FACTS = {
     "global": {"stringCount": 4, "tuning": [28, 33, 38, 43]},
@@ -44,22 +50,8 @@ def _payload(corrections: list[dict] | None = None) -> dict:
     }]}
 
 
-class RecordingProvider:
-    def __init__(self, contents: list[str] | None = None, error: ProviderError | None = None):
-        self.contents = list(contents or [])
-        self.error = error
-        self.calls = 0
-        self.requests: list = []
-
-    def read(self, request):
-        self.calls += 1
-        self.requests.append(request)
-        if self.error is not None:
-            raise self.error
-        index = min(self.calls - 1, len(self.contents) - 1) if self.contents else 0
-        content = self.contents[index] if self.contents else ""
-        return VisionResponse(content=content,
-                              usage={"prompt_tokens": 13, "completion_tokens": 6}, duration_ms=1)
+#: 本入口的回放 usage（缓存信封字节锁在这里；route 那份是 11/7/11）。
+_USAGE = {"prompt_tokens": 13, "completion_tokens": 6}
 
 
 def _out(tmp_path: Path) -> Path:
@@ -162,7 +154,7 @@ def test_parse_corrections_rejects_garbage_and_empty() -> None:
 # --- L2 调用点：缓存 / 重试 / 失败语义 ---------------------------------------
 
 def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
-    provider = RecordingProvider([json.dumps(_payload())])
+    provider = RecordingProvider([json.dumps(_payload())], usage=_USAGE)
 
     outcome = _call(provider, tmp_path)
 
@@ -184,38 +176,16 @@ def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
 
 
 def test_request_corrections_reuses_cache(tmp_path: Path) -> None:
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
-    second = RecordingProvider(error=ProviderError(ErrorCode.E_VLM_HTTP, "不应被调用"))
-
-    outcome = _call(second, tmp_path)
-
-    assert outcome.cached is True
-    assert outcome.attempts == 0
-    assert second.calls == 0
+    assert_cache_reused(_call, _payload(), tmp_path, usage=_USAGE)
 
 
 def test_request_corrections_force_bypasses_cache(tmp_path: Path) -> None:
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
-    second = RecordingProvider([json.dumps(_payload())])
-
-    outcome = _call(second, tmp_path, force=True)
-
-    assert outcome.cached is False
-    assert second.calls == 1
+    assert_force_bypasses_cache(_call, _payload(), tmp_path, usage=_USAGE)
 
 
 def test_request_corrections_retries_once_with_truncated_error(tmp_path: Path) -> None:
-    provider = RecordingProvider(["坏 json" * 300, json.dumps(_payload())])
-
-    outcome = _call(provider, tmp_path)
-
-    assert outcome.attempts == 2
-    assert provider.calls == 2
-    base = build_suffix(FACTS)
-    retry_suffix = provider.requests[1].prompt_suffix
-    assert retry_suffix.startswith(base)
-    assert "校验" in retry_suffix
-    assert len(retry_suffix) - len(base) <= 560
+    assert_retries_once_with_truncated_error(
+        _call, _payload(), tmp_path, build_suffix(FACTS), "坏 json" * 300, usage=_USAGE)
 
 
 def test_request_corrections_raises_structured_error_after_retry(tmp_path: Path) -> None:
@@ -237,14 +207,7 @@ def test_request_corrections_maps_empty_to_vlm_empty(tmp_path: Path) -> None:
 
 
 def test_request_corrections_propagates_provider_error(tmp_path: Path) -> None:
-    provider = RecordingProvider(error=ProviderError(ErrorCode.E_VLM_HTTP, "网络失败"))
-
-    with pytest.raises(CorrectionError) as excinfo:
-        _call(provider, tmp_path)
-
-    assert excinfo.value.code is ErrorCode.E_VLM_HTTP
-    assert excinfo.value.attempts == 1
-    assert provider.calls == 1
+    assert_propagates_provider_error(_call, tmp_path, CorrectionError)
 
 
 # --- correction-2 的 mute 字段与版本演进（当前 correction-3） -----------------
@@ -276,7 +239,7 @@ def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> N
         "version": 1, "inputSha256": sha, "correctionVersion": "correction-1",
         "corrections": [], "attempts": 1, "usage": [],
     }), encoding="utf-8")
-    provider = RecordingProvider([json.dumps(_payload())])
+    provider = RecordingProvider([json.dumps(_payload())], usage=_USAGE)
 
     outcome = _call(provider, tmp_path)
 
@@ -287,7 +250,7 @@ def test_correction1_cache_is_not_reused_after_version_bump(tmp_path: Path) -> N
 
 def test_correction_cache_envelope_is_byte_stable(tmp_path: Path) -> None:
     """缓存文件（键顺序、缩进、中文原样）逐字节锁死：text_call 抽出后不得漂移。"""
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
+    _call(RecordingProvider([json.dumps(_payload())], usage=_USAGE), tmp_path)
     cache = _out(tmp_path) / "correction" / _sha() / "correction-3.json"
     expected = json.dumps({
         "version": 1,

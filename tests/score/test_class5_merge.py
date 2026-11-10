@@ -5,27 +5,25 @@ from __future__ import annotations
 import pytest
 
 from aiaomr.kernel.contracts import MeasureRead
-from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
+from aiaomr.kernel.ir import Beat, Evidence, Note
+from tests.fixtures.ir import beat as make_beat, note as make_note, read_of
 from aiaomr.score.read_merge import enabled, merge_class5_reads
 
 _EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="test")
 
 
 def _note(string: int = 2, fret: int = 4, *, digit: bool = True) -> Note:
-    return Note(
-        string=string, fret=fret,
-        digit=Digit(value=str(fret), glyphs=1, bound=True) if digit else None,
-    )
+    return make_note(string=string, fret=fret, digit=str(fret) if digit else None,
+                     pitch=None)
 
 
 def _beat(duration: str = "quarter", dots: int = 0, *, rest: bool = False,
           notes: list[Note] | None = None) -> Beat:
-    return Beat(duration=duration, dots=dots, rest=rest, notes=notes or [],
-                evidence=_EVIDENCE)
+    return make_beat(duration, dots=dots, rest=rest, notes=notes, evidence=_EVIDENCE)
 
 
 def _read(index: int, beats: list[Beat]) -> MeasureRead:
-    return MeasureRead(index=index, beats=beats)
+    return read_of(index, *beats)
 
 
 def test_enabled_only_for_class5() -> None:

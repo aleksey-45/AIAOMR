@@ -26,6 +26,13 @@ from aiaomr.measure.route import (
 )
 from aiaomr.providers.base import ProviderError, VisionResponse
 from aiaomr.score.route import OperationRegistry
+from tests.fixtures.text_call import (
+    RecordingProvider,
+    assert_cache_reused,
+    assert_force_bypasses_cache,
+    assert_propagates_provider_error,
+    assert_retries_once_with_truncated_error,
+)
 
 #: 权威 opId 闭集（单一来源：T1 的 OperationRegistry）。
 ALLOWED = tuple(spec.op_id for spec in OperationRegistry.all())
@@ -57,29 +64,6 @@ def _payload(pages: list[dict] | None = None) -> dict:
             "reasons": ["profile clean"],
         }],
     }
-
-
-class RecordingProvider:
-    """按顺序返回预设内容；`error` 非空时每次调用都抛 provider 错误。"""
-
-    def __init__(self, contents: list[str] | None = None, error: ProviderError | None = None):
-        self.contents = list(contents or [])
-        self.error = error
-        self.calls = 0
-        self.requests: list = []
-
-    def read(self, request):
-        self.calls += 1
-        self.requests.append(request)
-        if self.error is not None:
-            raise self.error
-        index = min(self.calls - 1, len(self.contents) - 1) if self.contents else 0
-        content = self.contents[index] if self.contents else ""
-        return VisionResponse(
-            content=content,
-            usage={"prompt_tokens": 11, "completion_tokens": 7, "prompt_cache_miss_tokens": 11},
-            duration_ms=1,
-        )
 
 
 def _out(tmp_path: Path) -> Path:
@@ -177,7 +161,8 @@ def test_unknown_ops_reports_ids_outside_closed_set() -> None:
     assert unknown_ops(decision, allowed=DEFAULT_OPS) == ["weird.op"]
 
 
-# --- L2 调用点：缓存 / 重试 / 失败语义 ---------------------------------------
+# --- L2 调用点：缓存 / 重试 / 失败语义（共享断言见 tests/fixtures/text_call.py） ---
+
 
 def test_route_call_parses_and_writes_cache(tmp_path: Path) -> None:
     provider = RecordingProvider([json.dumps(_payload())])
@@ -203,25 +188,11 @@ def test_route_call_parses_and_writes_cache(tmp_path: Path) -> None:
 
 
 def test_route_call_reuses_cache_without_provider_call(tmp_path: Path) -> None:
-    first = RecordingProvider([json.dumps(_payload())])
-    _call(first, tmp_path)
-    second = RecordingProvider(error=ProviderError(ErrorCode.E_VLM_HTTP, "不应被调用"))
-
-    outcome = _call(second, tmp_path)
-
-    assert outcome.cached is True
-    assert outcome.attempts == 0
-    assert second.calls == 0
+    assert_cache_reused(_call, _payload(), tmp_path)
 
 
 def test_route_call_force_bypasses_cache(tmp_path: Path) -> None:
-    _call(RecordingProvider([json.dumps(_payload())]), tmp_path)
-    second = RecordingProvider([json.dumps(_payload())])
-
-    outcome = _call(second, tmp_path, force=True)
-
-    assert outcome.cached is False
-    assert second.calls == 1
+    assert_force_bypasses_cache(_call, _payload(), tmp_path)
 
 
 def test_route_call_differs_by_input_sha(tmp_path: Path) -> None:
@@ -247,17 +218,11 @@ def test_route_call_ignores_corrupt_cache(tmp_path: Path) -> None:
 
 
 def test_route_call_retries_once_with_truncated_error(tmp_path: Path) -> None:
-    provider = RecordingProvider(["不是 json 的一大段话" * 200, json.dumps(_payload())])
-
-    outcome = _call(provider, tmp_path)
-
-    assert outcome.attempts == 2
-    assert provider.calls == 2
-    base = build_suffix(PROFILE, input_class=3, allowed_ops=ALLOWED)
-    retry_suffix = provider.requests[1].prompt_suffix
-    assert retry_suffix.startswith(base)
-    assert "校验" in retry_suffix
-    assert len(retry_suffix) - len(base) <= 560
+    assert_retries_once_with_truncated_error(
+        _call, _payload(), tmp_path,
+        build_suffix(PROFILE, input_class=3, allowed_ops=ALLOWED),
+        "不是 json 的一大段话" * 200,
+    )
 
 
 def test_route_call_rejects_unknown_op_ids(tmp_path: Path) -> None:
@@ -302,14 +267,7 @@ def test_route_call_maps_empty_response_to_vlm_empty(tmp_path: Path) -> None:
 
 
 def test_route_call_propagates_provider_error_code(tmp_path: Path) -> None:
-    provider = RecordingProvider(error=ProviderError(ErrorCode.E_VLM_HTTP, "网络失败"))
-
-    with pytest.raises(RouteError) as excinfo:
-        _call(provider, tmp_path)
-
-    assert excinfo.value.code is ErrorCode.E_VLM_HTTP
-    assert excinfo.value.attempts == 1
-    assert provider.calls == 1
+    assert_propagates_provider_error(_call, tmp_path, RouteError)
 
 
 def test_route_cache_envelope_is_byte_stable(tmp_path: Path) -> None:

@@ -8,13 +8,12 @@ from types import SimpleNamespace
 import pytest
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
-from aiaomr.kernel.ir import (
-    Beat,
-    Digit,
-    Evidence,
-    Note,
-    SkeletonProvenance,
-    TimeSignature,
+from aiaomr.kernel.ir import Beat, Digit, Evidence, Note, TimeSignature
+from tests.fixtures.ir import (
+    beat as make_beat,
+    note as make_note,
+    read_of,
+    skeleton as make_skeleton,
 )
 from aiaomr.measure.correction import Correction
 from aiaomr.score.integrate import apply_corrections, build_correction_facts
@@ -27,32 +26,25 @@ EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c01s01p01")
 
 
 def skeleton() -> Skeleton:
-    return Skeleton(
-        timeSignatures=[TimeSignature(measure=1, beats=4, beatType=4)],
-        keySignatures=[], tempos=[], tuning=[28, 33, 38, 43], stringCount=4,
-        title="t", artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="read", tuning="read", keySignatures="read",
-            tempos="read", title="filename", artist="empty",
-        ),
-    )
+    return make_skeleton(TimeSignature(measure=1, beats=4, beatType=4),
+                         tuning=(28, 33, 38, 43), title="t", artist="",
+                         time_provenance="read", tuning_provenance="read",
+                         key_provenance="read", tempo_provenance="read")
 
 
 def beat(duration: str = "quarter", rest: bool = False, note: Note | None = None) -> Beat:
-    return Beat(duration=duration, dots=0, rest=rest,
-                notes=[] if note is None else [note], evidence=EVIDENCE)
+    return make_beat(duration, rest=rest, notes=[] if note is None else [note],
+                     evidence=EVIDENCE)
 
 
 def note(string: int = 2, fret: int = 9, **overrides) -> Note:
-    data = {"string": string, "fret": fret, "pitch": 28 + 0, "digit": None}
-    data.update(overrides)
-    return Note(**data)
+    return make_note(string=string, fret=fret, **{"pitch": 28, "digit": None, **overrides})
 
 
 def read(index: int = 1, beats: list[Beat] | None = None) -> MeasureRead:
-    return MeasureRead(index=index, beats=beats if beats is not None else [
+    return read_of(index, *(beats if beats is not None else [
         beat(note=note()), beat(note=note(fret=7)),
-    ])
+    ]))
 
 
 def rhythm(measure: int, values: list[tuple[str, int, bool]]) -> MeasureRhythm:

@@ -3,60 +3,37 @@
 from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
-from aiaomr.kernel.ir import Beat, Evidence, Note, SkeletonProvenance, TimeSignature
+from aiaomr.kernel.ir import Beat, Evidence, Note, TimeSignature
+from tests.fixtures.ir import (
+    beat as make_beat,
+    note as make_note,
+    read_of,
+    skeleton as make_skeleton,
+)
 from aiaomr.score.verify.invariants import check_all
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 
 
 def skeleton(*signatures: TimeSignature) -> Skeleton:
-    return Skeleton(
-        timeSignatures=list(signatures) or [TimeSignature(measure=1, beats=4, beatType=4)],
-        keySignatures=[],
-        tempos=[],
-        tuning=[28, 33, 38, 43],
-        stringCount=4,
-        title="",
-        artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="read",
-            tuning="read",
-            keySignatures="defaulted",
-            tempos="defaulted",
-            title="filename",
-            artist="empty",
-        ),
-    )
+    sigs = signatures or (TimeSignature(measure=1, beats=4, beatType=4),)
+    return make_skeleton(*sigs, tuning=(28, 33, 38, 43), title="", artist="",
+                         time_provenance="read", tuning_provenance="read")
 
 
 def note(string: int = 1, fret: int = 0, digit: str | None = "0",
          pitch_claim: int | None = None, tie_fp: bool = False) -> Note:
-    return Note(
-        string=string,
-        fret=fret,
-        tie=False,
-        tieFromPrevious=tie_fp,
-        digit=None if digit is None else {"value": digit, "glyphs": len(digit), "bound": True},
-        techniques=[],
-        pitch=28 + fret,
-        pitchClaim=pitch_claim,
-    )
+    return make_note(string=string, fret=fret, digit=digit, tie_from_previous=tie_fp,
+                     pitch=28 + fret, pitch_claim=pitch_claim)
 
 
 def beat(duration: str = "quarter", dots: int = 0, notes: list[Note] | None = None,
          rest: bool = False) -> Beat:
-    return Beat(
-        duration=duration,
-        dots=dots,
-        rest=rest,
-        notes=notes or [],
-        prov="read",
-        evidence=EVIDENCE,
-    )
+    return make_beat(duration, dots=dots, notes=notes, rest=rest, evidence=EVIDENCE)
 
 
 def read(index: int, beats: list[Beat]) -> MeasureRead:
-    return MeasureRead(index=index, beats=beats, unreadable=False)
+    return read_of(index, *beats)
 
 
 def bar(index: int, notes: list[Note]) -> MeasureRead:

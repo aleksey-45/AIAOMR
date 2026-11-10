@@ -9,8 +9,13 @@ import threading
 
 import pytest
 
-from aiaomr.kernel.contracts import Skeleton, SkeletonProvenance
+from aiaomr.kernel.contracts import Skeleton
 from aiaomr.kernel.ir import Beat, Evidence, Note, TimeSignature
+from tests.fixtures.ir import (
+    beat as make_beat,
+    read_of,
+    skeleton as make_skeleton,
+)
 from aiaomr.score import rhythm_second_opinion as second_opinion
 from aiaomr.score.rhythm_second_opinion import (
     from_cache, geometry_by_measure, merge_reads, to_cache)
@@ -25,22 +30,18 @@ def _note(beat: Beat) -> Beat:
 
 
 def _skeleton(beats: int = 4, beat_type: int = 4) -> Skeleton:
-    return Skeleton(
-        timeSignatures=[TimeSignature(measure=1, beats=beats, beatType=beat_type)],
-        keySignatures=[], tempos=[], tuning=[28, 33, 38, 43], stringCount=4,
-        title="t", artist="", provenance=SkeletonProvenance(
-            timeSignatures="read", tuning="derived", keySignatures="defaulted",
-            tempos="defaulted", title="filename", artist="empty"),
-    )
+    return make_skeleton(TimeSignature(measure=1, beats=beats, beatType=beat_type),
+                         tuning=(28, 33, 38, 43), title="t", artist="",
+                         time_provenance="read", tuning_provenance="derived")
 
 
 def _read(index: int, beats: list[Beat]) -> MeasureRead:
-    return MeasureRead(index=index, beats=beats)
+    return read_of(index, *beats)
 
 
 def _beat(duration: str, dots: int = 0, rest: bool = False, with_note: bool = False) -> Beat:
-    beat = Beat(duration=duration, dots=dots, rest=rest, evidence=EVIDENCE)
-    return _note(beat) if with_note else beat
+    result = make_beat(duration, dots=dots, rest=rest, evidence=EVIDENCE)
+    return _note(result) if with_note else result
 
 
 def _geo(index: int, beats: list[tuple[str, int, bool]], status: str = "ok",

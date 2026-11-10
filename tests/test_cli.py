@@ -510,17 +510,23 @@ def make_page_dir(tmp_path: Path, count: int = 4) -> Path:
 
 
 class _TimedFakeProvider:
-    """假 provider：每次 read 睡 delay 秒并记录调用起止时间（用于验证骨架阶段并行）。"""
+    """假 provider：4 页结构调用必须同时在飞（Barrier 互等），并记录起止时间。
 
-    def __init__(self, delay: float = 0.15, title: str = "并行曲") -> None:
-        self.delay = delay
+    用 Barrier 而不是 `time.sleep` 制造重叠：串行执行时这里会 `BrokenBarrierError`，
+    并发断言不再依赖墙钟抖动（T-06 Sleepy Test）。
+    """
+
+    def __init__(self, title: str = "并行曲", parallel: int = 4,
+                 timeout: float = 2.0) -> None:
         self.title = title
+        self.barrier = threading.Barrier(parallel, timeout=timeout)
         self._lock = threading.Lock()
         self.spans: list[tuple[float, float, str]] = []
 
     def read(self, request):
         started = time.perf_counter()
-        time.sleep(self.delay)
+        if request.call_id.startswith("structure"):
+            self.barrier.wait()  # 4 页结构调用必须同时在飞（串行执行会 BrokenBarrierError）
         finished = time.perf_counter()
         with self._lock:
             self.spans.append((started, finished, request.call_id))
@@ -539,8 +545,7 @@ class _TimedFakeProvider:
         else:
             payload = {"bars": []}
         return VisionResponse(
-            content=json.dumps(payload, ensure_ascii=False), usage={},
-            duration_ms=int(self.delay * 1000),
+            content=json.dumps(payload, ensure_ascii=False), usage={}, duration_ms=0,
         )
 
 
@@ -582,7 +587,7 @@ def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
     """
     input_dir = make_page_dir(tmp_path, count=4)
     out_dir = tmp_path / "out"
-    fake = _TimedFakeProvider(delay=0.15)
+    fake = _TimedFakeProvider()
     monkeypatch.setattr("aiaomr.cli.stage_skeleton.make_provider", lambda args, out: fake)
 
     code = main(["run", "--input", str(input_dir), "--provider", "stub",
@@ -594,10 +599,11 @@ def test_skeleton_calls_run_in_parallel(tmp_path: Path, monkeypatch) -> None:
     assert call_ids == [
         "skeleton", "structure01", "structure02", "structure03", "structure04",
     ]
-    wall = max(end for _start, end, _call_id in fake.spans) - min(
-        start for start, _end, _call_id in fake.spans)
-    serial_total = len(fake.spans) * fake.delay  # 串行下界：每次调用至少 delay 秒
-    assert wall < 0.5 * serial_total, f"并行墙钟 {wall:.2f}s 未达串行 {serial_total:.2f}s 的 0.5×"
+    structure = [span for span in fake.spans if span[2].startswith("structure")]
+    assert len(structure) == 4
+    latest_start = max(start for start, _end, _call_id in structure)
+    earliest_end = min(end for _start, end, _call_id in structure)
+    assert latest_start < earliest_end, "4 次结构调用必须同时在飞（Barrier 已同步到齐）"
     assert (out_dir / "skeleton.json").exists()
 
 
@@ -1124,8 +1130,10 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(second_opinion, "read_system_rhythm", fake_read)
     monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 0)
 
+    release = threading.Event()
+
     class ThreadedPool:
-        """假进程池：map 立刻返回迭代器，0.5 s 后才产结果（模拟慢 CV）。"""
+        """假进程池：map 立刻返回迭代器，结果等 `release`（父进程 plan 结束后放行）。"""
 
         def __init__(self, max_workers=None, mp_context=None, initializer=None):
             stamps.append("pool_submit")
@@ -1138,7 +1146,7 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
             return self._iter()
 
         def _run(self, func, items):
-            time.sleep(0.5)
+            assert release.wait(timeout=5.0), "plan 未放行池结果（测试同步失败）"
             self._results = [func(item) for item in items]
             stamps.append("pool_done")
 
@@ -1157,6 +1165,7 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
         stamps.append("plan_start")
         result = original_plan(*args, **kwargs)
         stamps.append("plan_end")
+        release.set()  # 放行池结果：pool_done 必然晚于 plan_end（真重叠，不靠 sleep 赌时序）
         return result
 
     monkeypatch.setattr(stage_read, "_plan_tasks", plan)

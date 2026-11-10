@@ -28,7 +28,7 @@ def note(
     string: int = 2,
     fret: int = 3,
     *,
-    digit: str | None = "3",
+    digit: str | Digit | None = "3",
     glyphs: int = 1,
     bound: bool = True,
     tie: bool = False,
@@ -36,19 +36,29 @@ def note(
     techniques: Sequence[str] = (),
     pitch: int | None = 36,
     pitch_claim: int | None = None,
+    **overrides,
 ) -> Note:
-    """造一个音；`digit=None` 表示谱面没有印数字（abstain 路径）。"""
-    digit_model = None if digit is None else Digit(value=digit, glyphs=glyphs, bound=bound)
-    return Note(
-        string=string,
-        fret=fret,
-        tie=tie,
-        tieFromPrevious=tie_from_previous,
-        digit=digit_model,
-        techniques=list(techniques),
-        pitch=pitch,
-        pitchClaim=pitch_claim,
-    )
+    """造一个音；`digit=None` 表示谱面没印数字（abstain 路径）。
+
+    `**overrides` 按 `Note` 字段名直传（如 `tieFromPrevious=`/`digit=Digit(...)`），
+    给"要求逐字段精确"的测试留口子；与上面具名参数同名时以后者为准。
+    """
+    if digit is None or isinstance(digit, Digit):
+        digit_model = digit
+    else:
+        digit_model = Digit(value=digit, glyphs=glyphs, bound=bound)
+    data = {
+        "string": string,
+        "fret": fret,
+        "tie": tie,
+        "tieFromPrevious": tie_from_previous,
+        "digit": digit_model,
+        "techniques": list(techniques),
+        "pitch": pitch,
+        "pitchClaim": pitch_claim,
+    }
+    data.update(overrides)
+    return Note(**data)
 
 
 def beat(

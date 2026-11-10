@@ -8,7 +8,6 @@ locate 要能切出系统；低分辨率页只要求画像判 MP<1.6 并触发 `
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from pathlib import Path
 
 import numpy as np
@@ -28,6 +27,7 @@ from aiaomr.score.preprofile import (
     measure_preprofile,
     plan_preprocess,
 )
+from tests.fixtures.fakes import make_ctx
 from tests.fixtures.pages import one_system_page
 
 ROOT_PAGES = Path(__file__).resolve().parents[2]
@@ -47,18 +47,10 @@ def _save(tmp_path, image: Image.Image, name: str = "page.png"):
     return path
 
 
-class _Reporter:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    def emit(self, stage: str, event: str, **data) -> None:
-        self.events.append((stage, event, data))
-
-
 def _ctx(tmp_path, pages: list[str], *, resume: bool = False):
-    return SimpleNamespace(
-        pages=list(pages), out_dir=tmp_path, reporter=_Reporter(), sha="sha-test",
-        args=SimpleNamespace(resume=resume, until=None), preprofile=None,
+    return make_ctx(
+        pages=list(pages), out_dir=tmp_path, sha="sha-test", preprofile=None,
+        args={"resume": resume, "until": None},
     )
 
 

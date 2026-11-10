@@ -3,35 +3,25 @@
 from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
-from aiaomr.kernel.ir import Beat, Evidence, Note, SkeletonProvenance, TimeSignature
+from aiaomr.kernel.ir import Evidence, TimeSignature
+from tests.fixtures.ir import beat as make_beat, read_of, skeleton as make_skeleton
 from aiaomr.score.assemble.assemble import assemble
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 
 
 def skeleton() -> Skeleton:
-    return Skeleton(
-        timeSignatures=[TimeSignature(measure=1, beats=4, beatType=4)],
-        keySignatures=[],
-        tempos=[],
-        tuning=[28, 33, 38, 43],
-        stringCount=4,
-        title="t",
-        artist="",
-        provenance=SkeletonProvenance(
-            timeSignatures="read", tuning="read", keySignatures="defaulted",
-            tempos="defaulted", title="filename", artist="empty",
-        ),
-    )
+    return make_skeleton(TimeSignature(measure=1, beats=4, beatType=4),
+                         tuning=(28, 33, 38, 43), title="t", artist="",
+                         time_provenance="read", tuning_provenance="read")
 
 
 def read(index: int, multi_rest: int = 1, printed: int | None = None,
          unreadable: bool = False) -> MeasureRead:
-    beats = [] if unreadable or multi_rest > 1 else [
-        Beat(duration="whole", dots=0, rest=True, notes=[], prov="read", evidence=EVIDENCE)
-    ]
-    return MeasureRead(index=index, beats=beats, unreadable=unreadable,
-                       printed=printed, multiRest=multi_rest)
+    beats = ([] if unreadable or multi_rest > 1
+             else [make_beat("whole", rest=True, evidence=EVIDENCE)])
+    return read_of(index, *beats, unreadable=unreadable, printed=printed,
+                   multiRest=multi_rest)
 
 
 def test_multi_rest_expands_to_n_empty_measures() -> None:
