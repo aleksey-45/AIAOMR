@@ -11,26 +11,18 @@ from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import Stem
 from aiaomr.score.locate.staff.ties import find_ties
+from tests.fixtures.pages import staff_page, staff_system
 
 DEG = 20.0
 LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
 
 
 def _page() -> np.ndarray:
-    arr = np.full((300, 420), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row:row + 1, :] = 0
-    return arr
+    return staff_page(420, 300, lines=LINES)
 
 
-def _system() -> System:
-    return System(
-        id=1, page=0, y0=LINES[0], y1=LINES[-1], staffLines=list(LINES),
-        tabY0=0.0, tabY1=0.0, tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=420.0, width=420.0)],
-        headerX0=0.0, headerX1=0.0,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=((0.0, 420.0),), header_x1=0.0)
 
 
 def _head(x: float, y: float = 140.0, filled: bool = True) -> NoteHead:

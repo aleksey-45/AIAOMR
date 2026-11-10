@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from aiaomr.kernel.contracts import Beat, MeasureRead, MultiRestSection, Skeleton
 from aiaomr.kernel.ir import (
     Digit,
@@ -86,23 +88,20 @@ def _cross_measure_tab() -> TabFacts:
                 {1: [_value(6)], 2: [_value(3)]})
 
 
-def test_link_ties_marks_source_when_target_matches() -> None:
-    reads = [_read(1, _beat([_note(fret=6)])),
-             _read(2, _beat([_note(fret=6, tie_fp=True)]))]
+@pytest.mark.parametrize(
+    ("source_fret", "target_fret", "source_tie"),
+    [(6, 6, True), (3, 5, False)],
+)
+def test_link_ties_marks_source_only_when_target_matches(
+    source_fret, target_fret, source_tie
+) -> None:
+    """目标音与上一条同品时回填起点 tie；不匹配的留给 finalize 处理。"""
+    reads = [_read(1, _beat([_note(fret=source_fret)])),
+             _read(2, _beat([_note(fret=target_fret, tie_fp=True)]))]
 
     link_ties(reads)
 
-    assert reads[0].beats[0].notes[0].tie is True
-    assert reads[1].beats[0].notes[0].tieFromPrevious is True
-
-
-def test_link_ties_leaves_unmatched_target_for_finalize() -> None:
-    reads = [_read(1, _beat([_note(fret=3)])),
-             _read(2, _beat([_note(fret=5, tie_fp=True)]))]
-
-    link_ties(reads)
-
-    assert reads[0].beats[0].notes[0].tie is False
+    assert reads[0].beats[0].notes[0].tie is source_tie
     assert reads[1].beats[0].notes[0].tieFromPrevious is True
 
 

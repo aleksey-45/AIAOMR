@@ -18,6 +18,7 @@ from aiaomr.score.locate.staff import beams as beams_module
 from aiaomr.score.locate.staff.beam_geometry import Segment
 from aiaomr.score.locate.staff.beams import Beam, find_beams, incident_counts
 from aiaomr.score.locate.staff.stems import Stem
+from tests.fixtures.pages import staff_page, staff_system
 
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
@@ -28,31 +29,11 @@ STEM_BOTTOM = 160
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system() -> System:
-    boxes = [
-        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
-        for index, (x0, x1) in enumerate(BOXES)
-    ]
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=boxes,
-        headerX0=0.0,
-        headerX1=80.0,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=BOXES)
 
 
 def _stem(arr: np.ndarray, x: int) -> None:
@@ -453,7 +434,9 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 def _reference_segment_slope(ys: np.ndarray, xs: np.ndarray) -> float:
-    """重构前口径：逐列 bool 索引取上沿再最小二乘（测试内性能参考）。"""
+    """重构前口径：逐列 bool 索引取上沿再最小二乘（测试内性能参考）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     columns = np.unique(xs)
     if len(columns) < 2:
         return 0.0
@@ -462,7 +445,9 @@ def _reference_segment_slope(ys: np.ndarray, xs: np.ndarray) -> float:
 
 
 def _reference_center_line(segment: Segment) -> tuple[float, float]:
-    """重构前口径：逐列 bool 索引取列中心再最小二乘（测试内性能参考）。"""
+    """重构前口径：逐列 bool 索引取列中心再最小二乘（测试内性能参考）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     columns = np.unique(segment.xs)
     centers = np.array(
         [segment.ys[segment.xs == column].mean() for column in columns], dtype=np.float64)
@@ -510,7 +495,9 @@ def _reference_collinear(
     first: Segment, second: Segment, deg: float,
     expected_thickness: float, max_thickness: float,
 ) -> bool:
-    """重构前的 `collinear`（用参考 center_line，避免引用被测实现）。"""
+    """重构前的 `collinear`（用参考 center_line，避免引用被测实现）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     union_width = max(1.0, max(first.x1, second.x1) - min(first.x0, second.x0) + 1)
     combined_thickness = (len(first.xs) + len(second.xs)) / union_width
     if combined_thickness > max_thickness:
@@ -541,7 +528,9 @@ def _reference_collinear(
 def _reference_merge_similar(
     segments: list[Segment], deg: float, expected_thickness: float, max_thickness: float,
 ) -> list[Segment]:
-    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。"""
+    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     merged = list(segments)
     changed = True
     while changed:

@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from aiaomr.kernel.errors import ErrorCode
-from aiaomr.measure import prompt_registry
 from aiaomr.measure.route import (
     RouteDecision,
     RouteError,
@@ -28,8 +27,6 @@ from aiaomr.measure.route import (
 from aiaomr.providers.base import ProviderError, VisionResponse
 from aiaomr.score.route import OperationRegistry
 
-PROMPT_DIR = Path(__file__).resolve().parents[2] / "src" / "aiaomr" / "measure" / "prompts"
-FORBIDDEN = ("真值", "truth", "accuracy", "评测")
 #: 权威 opId 闭集（单一来源：T1 的 OperationRegistry）。
 ALLOWED = tuple(spec.op_id for spec in OperationRegistry.all())
 DEFAULT_OPS = ("read.rhythm_geometry", "read.tab_geometry")
@@ -98,28 +95,7 @@ def _call(provider, tmp_path: Path, *, force: bool = False, sha: str = "a"):
                  input_class=3, force=force)
 
 
-# --- prompt 契约 -----------------------------------------------------------
-
-def test_route_prompt_file_is_registered() -> None:
-    assert (PROMPT_DIR / "route.md").is_file()
-    assert prompt_registry.version_for("route") == "route-2"
-
-
-def test_route_prompt_prefix_is_byte_stable_and_versioned() -> None:
-    first, second = load_prompt(), load_prompt()
-    assert first == second
-    assert "{{" not in first
-    assert prompt_registry.PROMPT_VERSIONS["route"] in first
-
-
-def test_route_prompt_has_json_literal_example_and_no_truth() -> None:
-    text = load_prompt()
-    assert "json" in text
-    assert '{"' in text
-    lowered = text.lower()
-    for token in FORBIDDEN:
-        assert token not in lowered, f"route prompt 含 {token}"
-
+# --- prompt 契约（通用前缀/禁令/版本注入由 test_prompts.py 的 LOADERS 覆盖） ---
 
 def test_route_prompt_forbids_ir_and_files_and_requires_conservative_default() -> None:
     text = load_prompt()

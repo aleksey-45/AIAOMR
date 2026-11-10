@@ -9,8 +9,9 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from aiaomr.score.locate.tab.digits import DigitBlock, ink_mask
+from aiaomr.score.locate.tab.digits import ink_mask
 from aiaomr.score.locate.tab import glyphs as glyphs_module
+from tests.fixtures.tab import digit_block
 from aiaomr.score.locate.tab.glyphs import (
     MUTE_LABEL,
     GlyphBox,
@@ -33,14 +34,6 @@ def _draw(image: np.ndarray, text: str, left: int, baseline: int, *, scale: floa
     return (left, left + width - 1, baseline - height, baseline - 1)
 
 
-def _block(bbox, *, glyphs: int = 1, tied: bool = False, string: int = 2) -> DigitBlock:
-    left, right, top, bottom = bbox
-    return DigitBlock(
-        x_frac=0.5, string=string, left=left, right=right, top=top, bottom=bottom,
-        glyphs=glyphs, tied=tied,
-    )
-
-
 def _blank(width: int = 600, height: int = 300) -> np.ndarray:
     return np.full((height, width), 255, dtype=np.uint8)
 
@@ -52,7 +45,7 @@ def test_single_glyph_is_cut_from_block() -> None:
     image = _blank()
     bbox = _draw(image, "6", 120, 200)
 
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
 
     assert len(glyphs) == 1
     glyph = glyphs[0]
@@ -66,7 +59,7 @@ def test_two_digit_block_is_split_in_x_order() -> None:
     image = _blank()
     bbox12 = _draw(image, "12", 100, 200)
 
-    glyphs = glyphs_of(image, [_block(bbox12, glyphs=2)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox12, glyphs=2)], SPACING, [])
 
     assert [glyph.glyph_index for glyph in glyphs] == [0, 1]
     assert glyphs[0].left < glyphs[1].left
@@ -83,7 +76,7 @@ def test_parentheses_are_not_glyphs() -> None:
     cv2.putText(image, ")", (190, 210), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 0, 2, cv2.LINE_AA)
     bbox = (100, 200, inner[2] + 20, inner[3] + 10)
 
-    glyphs = glyphs_of(image, [_block(bbox, tied=True)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox, tied=True)], SPACING, [])
 
     assert len(glyphs) == 1
 
@@ -95,7 +88,7 @@ def test_line_through_glyph_is_removed_and_glyph_kept() -> None:
     line_row = (bbox[2] + bbox[3]) // 2
     image[line_row : line_row + 3, :] = 0
 
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [float(line_row)])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [float(line_row)])
 
     assert len(glyphs) == 1
     removed = image < 128
@@ -116,7 +109,7 @@ def test_no_synthetic_ink_from_vertical_closing() -> None:
     line_row = (bbox[2] + bbox[3]) // 2
     image[line_row, :] = 0  # 1 px 线穿过数字
 
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [float(line_row)])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [float(line_row)])
 
     assert len(glyphs) == 1
     glyph = glyphs[0]
@@ -148,7 +141,7 @@ def test_vertical_stroke_through_line_is_one_glyph() -> None:
     image = _blank(width=200, height=200)
     image[70:100, 100:106] = 0  # 数字竖笔画（模拟"1"的干，高 30 px ≤ 1.05 弦距）
     image[84:86, :] = 0         # 2 px 弦线穿过笔画
-    block = _block((96, 110, 66, 104))
+    block = digit_block((96, 110, 66, 104))
     glyphs = glyphs_of(image, [block], SPACING, [84.0])
 
     assert len(glyphs) == 1
@@ -213,7 +206,7 @@ def _digit_samples(library: GlyphLibrary, digits: str, *, variants: int = 3) -> 
             image = _blank()
             bbox = _draw(image, char, 120 + 3 * variant, 200,
                          scale=1.15 + 0.03 * variant, thickness=2 + (variant % 2))
-            glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+            glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
             assert len(glyphs) == 1
             library.add(normalize(glyphs[0].mask), char, origin=f"{char}#{variant}")
             if variant == 0:
@@ -228,7 +221,7 @@ def test_library_classifies_puttext_digits() -> None:
     for char in "0123456789":
         image = _blank()
         bbox = _draw(image, char, 150, 220)
-        glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+        glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
         label, score, margin = library.classify(normalize(glyphs[0].mask))
         assert label == char, f"{char} 被分成 {label}（score {score:.3f}）"
 
@@ -238,7 +231,7 @@ def test_class_too_small_abstains() -> None:
     _digit_samples(library, "01", variants=1)  # 每个类只有 1 个样本
     image = _blank()
     bbox = _draw(image, "1", 150, 220)
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
 
     label, _score, _margin = library.classify(normalize(glyphs[0].mask))
 
@@ -266,13 +259,13 @@ def test_poisoned_seed_does_not_flip_the_vote() -> None:
     _digit_samples(library, "356", variants=4)
     image = _blank()
     bbox = _draw(image, "6", 300, 220)
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
     library.add(normalize(glyphs[0].mask), "3", origin="poison-6-as-3")
 
     fresh = _blank()
     fresh_bbox = _draw(fresh, "6", 150, 220)
     label, _score, _margin = library.classify(
-        normalize(glyphs_of(fresh, [_block(fresh_bbox)], SPACING, [])[0].mask)
+        normalize(glyphs_of(fresh, [digit_block(fresh_bbox)], SPACING, [])[0].mask)
     )
 
     assert label == "6"
@@ -283,7 +276,7 @@ def test_classify_can_exclude_a_sample() -> None:
     _digit_samples(library, "6")
     image = _blank()
     bbox = _draw(image, "6", 150, 220)
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
     mask = normalize(glyphs[0].mask)
 
     with_self = library.classify(mask)
@@ -309,12 +302,12 @@ def test_muted_x_goes_through_the_same_vote_as_digits() -> None:
     for variant in range(3):
         image = _blank()
         bbox = _draw(image, "X", 120 + 3 * variant, 200, scale=1.15 + 0.02 * variant)
-        glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+        glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
         library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin=f"x#{variant}")
 
     fresh = _blank()
     bbox = _draw(fresh, "X", 150, 220)
-    glyphs = glyphs_of(fresh, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(fresh, [digit_block(bbox)], SPACING, [])
     block = library.classify_block([normalize(glyphs[0].mask)])
 
     assert block is not None
@@ -331,7 +324,7 @@ def test_mute_label_is_a_reserved_class() -> None:
     _digit_samples(library, "35")
     image = _blank()
     bbox = _draw(image, "X", 150, 220)
-    glyphs = glyphs_of(image, [_block(bbox)], SPACING, [])
+    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
     library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#0")
     library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#1")
     library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#2")

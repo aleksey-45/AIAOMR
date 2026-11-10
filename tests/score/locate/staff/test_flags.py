@@ -107,22 +107,15 @@ def _gp8_samples(group: str) -> list[dict]:
 
 
 @pytest.mark.parametrize(
-    "sample", _gp8_samples("calibration"), ids=lambda sample: sample["file"]
+    "sample",
+    _gp8_samples("calibration") + _gp8_samples("holdout"),
+    ids=lambda sample: sample["file"],
 )
-def test_gp8_calibration_flag_crops_count_hooks(sample: dict) -> None:
-    """标定组（S02 bars 5-6）：GP8 的八分=1 钩、十六分=2 钩都要数对。"""
-    window = np.asarray(Image.open(GP8_FIXTURES / sample["file"]).convert("L"))
-    hooks, _score = count_flag_hooks(
-        window, sample["stemX"], sample["direction"], sample["deg"]
-    )
-    assert hooks == sample["expected"], sample["file"]
+def test_gp8_flag_crops_count_hooks(sample: dict) -> None:
+    """GP8 真图裁片：标定组 S02 bars 5-6（八分=1 钩、十六分=2 钩）+ 留出组 S02 bars 7-9。
 
-
-@pytest.mark.parametrize(
-    "sample", _gp8_samples("holdout"), ids=lambda sample: sample["file"]
-)
-def test_gp8_holdout_flag_crops_count_hooks(sample: dict) -> None:
-    """留出组（S02 bars 7-9，不参与阈值选择）：32 分=3 钩、附点八分=1、附点十六分=2。"""
+    留出组（32 分=3 钩、附点八分=1、附点十六分=2）不参与任何阈值选择。
+    """
     window = np.asarray(Image.open(GP8_FIXTURES / sample["file"]).convert("L"))
     hooks, _score = count_flag_hooks(
         window, sample["stemX"], sample["direction"], sample["deg"]

@@ -223,8 +223,10 @@ def test_unknown_key_signature_is_rejected(tmp_path) -> None:
     ir = make_ir([measure(1, [beat(notes=[note()])])],
                  key_signatures=[KeySignature(measure=1, key="HMajor")])
 
-    with pytest.raises(WriterError):
+    with pytest.raises(WriterError) as excinfo:
         GP5Writer().write(ir, str(tmp_path / "bad.gp5"))
+
+    assert excinfo.value.code is ErrorCode.E_BUILD_VALIDATE
 
 
 def test_slide_techniques_are_written_as_note_effects(tmp_path: Path) -> None:

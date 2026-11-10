@@ -12,6 +12,7 @@ from PIL import Image
 
 from aiaomr.cli import main
 from aiaomr.providers.base import VisionResponse
+from tests.fixtures.fakes import FakeReporter, make_ctx
 from tests.fixtures.pages import one_system_page
 
 
@@ -423,7 +424,7 @@ def test_geometry_mode_writes_no_crop_png(tmp_path: Path, monkeypatch) -> None:
     write_fixtures(out_dir)
     _force_geometry_mode(monkeypatch)
 
-    code, out_dir = run_cli(tmp_path, page, "--until", "read")
+    code, out_dir = run_cli(tmp_path, page, "--until", "read")  # 冷跑
     assert code == 0
     assert list(out_dir.glob("page*/crops/*.png")) == []
     assert (out_dir / "tab-geometry.json").exists()
@@ -435,7 +436,7 @@ def test_geometry_mode_writes_no_crop_png(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", boom)
     monkeypatch.setattr(crop_render, "render_spec_image", boom)
-    code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")
+    code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")  # TAB 缓存命中
 
     assert code == 0
     assert list(out_dir.glob("page*/crops/*.png")) == []
@@ -861,8 +862,6 @@ def test_reread_integrate_carries_machine_mute_evidence(
     tmp_path: Path, mute_evidence: bool, adopted: int, reason: str | None,
 ) -> None:
     """生产路径：cli/reread 把 machine_labels 的 mute/X 证据合进 blocks，mute 修正才可采纳。"""
-    from types import SimpleNamespace
-
     from aiaomr.cli.reread import integrate_corrections
     from aiaomr.kernel.contracts import MeasureRead, PageSet
     from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
@@ -892,19 +891,12 @@ def test_reread_integrate_carries_machine_mute_evidence(
         labels_by_measure={1: [label]}, facts=[], counts=[], samples=[], classes={},
         removed=0, abstained_blocks=0, machine_labels_by_measure={1: [label]}, suspects=[])
 
-    class _Reporter:
-        def __init__(self) -> None:
-            self.events: list = []
-
-        def emit(self, stage: str, event: str, **data) -> None:
-            self.events.append((stage, event, data))
-
-    ctx = SimpleNamespace(
+    ctx = make_ctx(
         reads=[read], skeleton=default_skeleton("t"), out_dir=tmp_path / "out",
         sha=("a" * 64) if mute_evidence else ("b" * 64),
-        args=SimpleNamespace(force=[]),
+        args={"force": []},
         provider=get_provider("stub", offline_dir=str(replay)),
-        reporter=_Reporter(), guard=None,
+        guard=None,
         pageset=PageSet(pages=[], class_=3, degGlobal=0.0),
         tasks=[], crop_images={},
     )
@@ -1254,33 +1246,25 @@ def _clean_profile():
 
 def test_clean_route_does_not_create_provider(monkeypatch) -> None:
     """T23c：干净页 route 短路必须在 make_provider 之前（惰性 import 不许回填到 route）。"""
-    from types import SimpleNamespace
-
     from aiaomr.cli import route as route_stage
 
     calls: list[int] = []
-    events: list[tuple[str, dict]] = []
 
     def forbidden(*_args, **_kwargs):
         calls.append(1)
         raise AssertionError("干净页不该创建 provider")
 
-    class Reporter:
-        def emit(self, stage, event, level="info", **data):
-            events.append((event, data))
-
     monkeypatch.setattr(route_stage, "make_provider", forbidden)
-    ctx = SimpleNamespace(
-        args=SimpleNamespace(input_class=3), profile=_clean_profile(), reporter=Reporter(),
-        out_dir=Path("."), sha="", stage_begin=lambda _stage: 0.0,
-        stage_end=lambda *_args, **_kwargs: None,
+    ctx = make_ctx(
+        profile=_clean_profile(), reporter=FakeReporter(), out_dir=Path("."), sha="",
+        args={"input_class": 3},
     )
 
     route_stage.stage_route(ctx)
 
     assert calls == []
-    assert events[-1][0] == "route.skipped"
-    assert events[-1][1]["reasons"] == ["clean_short_circuit"]
+    skipped = ctx.reporter.named("route.skipped")
+    assert skipped[-1]["reasons"] == ["clean_short_circuit"]
 
 
 def test_clean_route_imports_no_http_stack_on_real_page(tmp_path: Path) -> None:

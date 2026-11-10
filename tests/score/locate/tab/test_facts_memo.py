@@ -11,10 +11,11 @@ from collections import defaultdict
 import numpy as np
 
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
-from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
+from aiaomr.kernel.ir import Beat, Evidence
 from aiaomr.score.locate.tab.bars import find_bars
 from aiaomr.score.tab import facts_scan as tab_impl
 from aiaomr.score.tab.read import read_tab_facts
+from tests.fixtures.ir import note
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
 
 HEIGHT = 700
@@ -36,14 +37,6 @@ def _page_and_system():
 def _measure_center(system, index: int) -> float:
     box = next(box for box in system.measures if box.index == index)
     return (box.x0 + box.x1) / 2.0
-
-
-def _note(fret: int, digit: str) -> Note:
-    return Note(
-        string=2, fret=fret, tie=False, tieFromPrevious=False,
-        digit=Digit(value=digit, glyphs=len(digit), bound=True),
-        techniques=[], pitch=40, pitchClaim=None,
-    )
 
 
 def _build(indices: tuple[int, ...]):
@@ -71,7 +64,7 @@ def _build(indices: tuple[int, ...]):
         ))
         images[call_id] = arr.copy()  # 每片独立数组：用 id() 就能反查 callId
         reads.append(MeasureRead(index=measure_index, beats=[
-            Beat(duration="quarter", dots=0, rest=False, notes=[_note(6, "6")],
+            Beat(duration="quarter", dots=0, rest=False, notes=[note(6, "6")],
                  prov="read", evidence=EVIDENCE)]))
     return tasks, {(1, system.id): system}, images, reads
 

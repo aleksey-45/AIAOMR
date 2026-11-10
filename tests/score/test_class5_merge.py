@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from aiaomr.kernel.contracts import MeasureRead
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.read_merge import enabled, merge_class5_reads
@@ -158,20 +160,13 @@ def test_silent_tie_half_copies_filled_previous_value() -> None:
     assert info["filled"] == [{"measure": 19, "beats": 4}]
 
 
-def test_unfillable_geometry_without_model_stays_geometry() -> None:
-    geometry = _read(15, [_beat("quarter", notes=[])])
+@pytest.mark.parametrize("measure", [13, 15])
+def test_missing_model_keeps_geometry(measure) -> None:
+    geometry = _read(measure, [_beat("quarter", notes=[])])
 
-    merged, info = merge_class5_reads([geometry], {15: ["block_abstain"]}, {})
+    merged, info = merge_class5_reads([geometry], {measure: ["block_abstain"]}, {})
 
-    assert merged[0] is geometry and info["no_model"] == [15]
-
-
-def test_missing_model_keeps_geometry() -> None:
-    geometry = _read(13, [_beat("quarter", notes=[])])
-
-    merged, info = merge_class5_reads([geometry], {13: ["block_abstain"]}, {})
-
-    assert merged[0] is geometry and info["no_model"] == [13]
+    assert merged[0] is geometry and info["no_model"] == [measure]
 
 
 def test_unreadable_geometry_uses_model() -> None:

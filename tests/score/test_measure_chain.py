@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 from PIL import Image
 
 from aiaomr.cli.stage_locate import PRINTED_CHAIN, _printed_chain
+from tests.fixtures.fakes import make_ctx
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.score.locate.staff.numbers import (
     PrintedChain,
@@ -93,21 +92,13 @@ def _fake_page(system_count: int = 2, boxes: int = 3) -> tuple[PageSet, list[Ima
     return pageset, [Image.fromarray(np.full((900, 1600), 255, dtype=np.uint8)).convert("RGB")]
 
 
-class _Reporter:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    def emit(self, stage: str, event: str, **data) -> None:
-        self.events.append((stage, event, data))
-
-
-def _fake_ctx(tmp_path, pageset, images) -> SimpleNamespace:
+def _fake_ctx(tmp_path, pageset, images):
     chain = PrintedChain(entries=(
         _entry(1, 1), _entry(2, 17), _entry(3, 18),
         _entry(4, 19, system=2), _entry(5, 20, system=2),
     ))
-    return SimpleNamespace(
-        pageset=pageset, images=images, out_dir=tmp_path, reporter=_Reporter(),
+    return make_ctx(
+        pageset=pageset, images=images, out_dir=tmp_path,
         printed_chain=chain, numbering_grid=None,
     )
 

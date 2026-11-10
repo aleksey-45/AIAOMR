@@ -24,6 +24,7 @@ from aiaomr.score.locate.staff.beams import Beam
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff import rests as rests_module
 from aiaomr.score.locate.staff.rests import RestMark, find_rests, settle_rests
+from tests.fixtures.pages import staff_page, staff_system
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "rests"
 MANIFEST = FIXTURES / "manifest.json"
@@ -32,26 +33,11 @@ LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
 
 
 def _page(width: int = 320, height: int = 180) -> np.ndarray:
-    arr = np.full((height, width), 255, np.uint8)
-    for line in LINES:
-        arr[int(line), :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _synthetic_system() -> System:
-    return System(
-        id=1,
-        page=0,
-        y0=float(LINES[0]),
-        y1=float(LINES[-1]),
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=320.0, width=320.0)],
-        headerX0=0.0,
-        headerX1=0.0,
-    )
+def _synthetic_system():
+    return staff_system(lines=LINES, boxes=((0.0, 320.0),), header_x1=0.0)
 
 
 def _block(arr: np.ndarray, x0: int, y0: int, width: int, height: int) -> None:
@@ -333,7 +319,9 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 def _reference_components(mask: np.ndarray, y0: int, x0: int) -> list:
-    """重构前口径：逐 label 全图 nonzero（性能参考实现，只用在测试里）。"""
+    """重构前口径：逐 label 全图 nonzero（性能参考实现，只用在测试里）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     count, labels = cv2.connectedComponents(mask, connectivity=8)
     glyphs = []
     for index in range(1, count):
@@ -344,7 +332,9 @@ def _reference_components(mask: np.ndarray, y0: int, x0: int) -> list:
 
 
 def _reference_merge_fragments(glyphs: list, deg: float) -> list:
-    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。"""
+    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     merged = list(glyphs)
     changed = True
     while changed:

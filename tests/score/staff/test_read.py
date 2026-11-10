@@ -13,14 +13,13 @@ import cv2
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.kernel.ir import KeySignature
 from aiaomr.score.locate.staff.accidentals import AccidentalMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.staff import read
 from aiaomr.score.staff.read import MeasurePitchSet, StaffNote, read_system
-from tests.fixtures.pages import draw_notehead
+from tests.fixtures.pages import draw_notehead, staff_page, staff_system
 
 #: 本模块含真图验收（几十秒），日常开发用 `-m "not slow"` 跳过。
 pytestmark = pytest.mark.slow
@@ -31,31 +30,11 @@ BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system() -> System:
-    boxes = [
-        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
-        for index, (x0, x1) in enumerate(BOXES)
-    ]
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=boxes,
-        headerX0=0.0,
-        headerX1=80.0,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=BOXES)
 
 
 def _head(x: float, y: float, filled: bool = True) -> NoteHead:
@@ -199,28 +178,28 @@ def test_flat_lowers_written_pitch_by_one_semitone(monkeypatch: pytest.MonkeyPat
     assert note.evidence == "accidental_flat"
 
 
-def test_sharp_raises_written_pitch_by_one_semitone(monkeypatch: pytest.MonkeyPatch) -> None:
-    """升号：书写音高按自然音名 +1（覆盖调号：B♭ 大调里的 B 加升号是 B♯ = 48）。"""
+@pytest.mark.parametrize(
+    ("kind", "key", "pitch", "evidence", "why"),
+    [
+        ("sharp", "BbMajor", 36, "accidental_sharp",
+         "升号按自然音名 +1（覆盖调号：B♭ 大调里的 B 加升号是 B♯ = 48）"),
+        ("natural", "BbMajor", 35, "accidental_natural",
+         "还原号抵消调号，取自然音名（B♭ 大调里的 B♮2 是 47 → 发声 35）"),
+    ],
+    ids=["sharp", "natural"],
+)
+def test_accidentals_adjust_pitch(
+    monkeypatch: pytest.MonkeyPatch, kind: str, key: str, pitch: int, evidence: str, why: str,
+) -> None:
+    """升号/还原号对书写音高的作用（SP-05）：音高与 evidence 都要如实记。"""
     _patch_heads(monkeypatch, [_head(200.0, 160.0)])
-    _patch_marks(monkeypatch, [_mark(176.0, 160.0, "sharp")])
+    _patch_marks(monkeypatch, [_mark(176.0, 160.0, kind)])
 
-    result = read_system(_page(), _system(), _keys((1, "BbMajor")), -12)
+    result = read_system(_page(), _system(), _keys((1, key)), -12)
 
     note = result[0].notes[0]
-    assert note.pitch == 36  # B♯2 书写 48 → 发声 36
-    assert note.evidence == "accidental_sharp"
-
-
-def test_natural_cancels_key_signature(monkeypatch: pytest.MonkeyPatch) -> None:
-    """还原号：抵消调号，取自然音名（B♭ 大调里的 B♮2 是 47 → 发声 35）。"""
-    _patch_heads(monkeypatch, [_head(200.0, 160.0)])
-    _patch_marks(monkeypatch, [_mark(176.0, 160.0, "natural")])
-
-    result = read_system(_page(), _system(), _keys((1, "BbMajor")), -12)
-
-    note = result[0].notes[0]
-    assert note.pitch == 35
-    assert note.evidence == "accidental_natural"
+    assert note.pitch == pitch, why
+    assert note.evidence == evidence
 
 
 def test_accidental_carries_within_measure_for_same_letter_and_octave(

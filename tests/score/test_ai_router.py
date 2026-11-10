@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
-from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +17,8 @@ from aiaomr.score.ai_router import (
     choose_ai_route,
     profile_is_clean,
 )
+from tests.fixtures.fakes import make_ctx
+
 from aiaomr.score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -25,7 +26,6 @@ from aiaomr.score.route import (
     OperationRegistry,
     PageProfile,
     choose_route,
-    default_ops,
 )
 
 ALLOWED = tuple(spec.op_id for spec in OperationRegistry.all())
@@ -68,14 +68,6 @@ class FakeProvider:
                               duration_ms=1)
 
 
-class FakeReporter:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    def emit(self, stage: str, event: str, **data) -> None:
-        self.events.append((stage, event, data))
-
-
 class FakeGuard:
     def __init__(self) -> None:
         self.charges: list[dict] = []
@@ -86,26 +78,15 @@ class FakeGuard:
         return None
 
 
-class FakeCtx:
-    def __init__(self, profile, *, input_class: int = 3, out_dir=None):
-        self.args = SimpleNamespace(input_class=input_class, provider="stub", api_key=None)
-        self.profile = profile
-        self.sha = "a" * 64
-        self.out_dir = out_dir
-        self.reporter = FakeReporter()
-        self.guard = FakeGuard()
-        self.stage_events: list[tuple] = []
-
-    def stage_begin(self, name: str) -> float:
-        self.stage_events.append(("begin", name))
-        return 0.0
-
-    def stage_end(self, name: str, start: float, **data) -> None:
-        self.stage_events.append(("end", name, data))
-
-
-def _events(ctx: FakeCtx, name: str) -> list[dict]:
-    return [data for stage, event, data in ctx.reporter.events if event == name]
+def _ctx(profile, *, input_class: int = 3, out_dir=None):
+    """CLI `stage_route` 需要的最小上下文：profile + 假 Reporter/Guard。"""
+    return make_ctx(
+        profile=profile,
+        out_dir=out_dir,
+        sha="a" * 64,
+        args={"input_class": input_class, "provider": "stub", "api_key": None},
+        guard=FakeGuard(),
+    )
 
 
 # --- 干净判据 ---------------------------------------------------------------
@@ -178,7 +159,6 @@ def test_ai_route_falls_back_on_schema_error(tmp_path):
     assert result.calls == 2
     assert provider.calls == 2
     assert result.warnings and "E_VLM_SCHEMA" in result.warnings[0]
-    assert result.decision.ops == choose_route(profile, 3).ops
     default = choose_route(profile, 3)
     assert result.decision.ops == default.ops
 
@@ -225,47 +205,47 @@ def test_ai_route_unknown_ops_end_in_fallback(tmp_path):
 # --- cli/route.py 事件与兜底 ------------------------------------------------
 
 def test_stage_route_clean_emits_skipped_without_call(tmp_path):
-    ctx = FakeCtx(clean_profile(), out_dir=tmp_path)
+    ctx = _ctx(clean_profile(), out_dir=tmp_path)
 
     stage_route(ctx)
 
-    skipped = _events(ctx, "route.skipped")
+    skipped = ctx.reporter.named("route.skipped")
     assert len(skipped) == 1
     assert skipped[0]["reasons"] == ["clean_short_circuit"]
     assert skipped[0]["calls"] == 0
     assert ctx.requested_ops is None
-    assert _events(ctx, "route.proposed") == []
+    assert ctx.reporter.named("route.proposed") == []
     assert ("begin", "route") in ctx.stage_events
     assert any(kind == "end" and ctx.stage_events[index][1] == "route"
                for index, (kind, *_rest) in enumerate(ctx.stage_events))
 
 
 def test_stage_route_class_not_3_skips_without_profile_requirement(tmp_path):
-    ctx = FakeCtx(None, input_class=5, out_dir=tmp_path)
+    ctx = _ctx(None, input_class=5, out_dir=tmp_path)
 
     stage_route(ctx)
 
-    skipped = _events(ctx, "route.skipped")
+    skipped = ctx.reporter.named("route.skipped")
     assert len(skipped) == 1
     assert skipped[0]["reasons"] == ["input_class_not_3"]
     assert ctx.requested_ops is None
 
 
 def test_stage_route_missing_profile_skips(tmp_path):
-    ctx = FakeCtx(None, out_dir=tmp_path)
+    ctx = _ctx(None, out_dir=tmp_path)
 
     stage_route(ctx)
 
-    assert _events(ctx, "route.skipped")[0]["reasons"] == ["no_profile"]
+    assert ctx.reporter.named("route.skipped")[0]["reasons"] == ["no_profile"]
 
 
 def test_stage_route_ai_emits_proposed_and_sets_requested_ops(tmp_path):
-    ctx = FakeCtx(clean_profile(color_ratio=0.0208, suspicious=34, total=162), out_dir=tmp_path)
+    ctx = _ctx(clean_profile(color_ratio=0.0208, suspicious=34, total=162), out_dir=tmp_path)
     provider = FakeProvider([ai_payload()])
 
     stage_route(ctx, provider=provider)
 
-    proposed = _events(ctx, "route.proposed")
+    proposed = ctx.reporter.named("route.proposed")
     assert len(proposed) == 1
     event = proposed[0]
     assert event["source"] == SOURCE_AI
@@ -278,7 +258,7 @@ def test_stage_route_ai_emits_proposed_and_sets_requested_ops(tmp_path):
 
 
 def test_stage_route_catches_unexpected_exception_and_falls_back(tmp_path):
-    ctx = FakeCtx(clean_profile(color_ratio=0.0208), out_dir=tmp_path)
+    ctx = _ctx(clean_profile(color_ratio=0.0208), out_dir=tmp_path)
 
     class ExplodingProvider(FakeProvider):
         def read(self, request):
@@ -286,7 +266,7 @@ def test_stage_route_catches_unexpected_exception_and_falls_back(tmp_path):
 
     stage_route(ctx, provider=ExplodingProvider())
 
-    proposed = _events(ctx, "route.proposed")
+    proposed = ctx.reporter.named("route.proposed")
     assert len(proposed) == 1
     assert proposed[0]["source"] == SOURCE_FALLBACK
     assert proposed[0]["warnings"]
@@ -297,7 +277,7 @@ def test_stage_route_catches_unexpected_exception_and_falls_back(tmp_path):
 def test_stage_route_default_mode_is_programmatic_after_read_stats(tmp_path):
     profile = clean_profile(color_ratio=0.0208)
     with_stats = profile.with_read_stats(34, 162)
-    ctx = FakeCtx(profile, out_dir=tmp_path)
+    ctx = _ctx(profile, out_dir=tmp_path)
     stage_route(ctx, provider=FakeProvider([ai_payload()]))
     assert ctx.requested_ops is not None
     final = choose_route(with_stats, 3, requested_ops=ctx.requested_ops)

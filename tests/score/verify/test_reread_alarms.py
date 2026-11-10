@@ -9,43 +9,23 @@ from __future__ import annotations
 import json
 from decimal import Decimal
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
-from PIL import Image
 
 from aiaomr.cli import main
 from aiaomr.cli.budget import CostGuard
 from aiaomr.cli.control import Blocked
 from aiaomr.kernel.contracts import (
-    Crop, MeasureBox, MeasureRead, MeasureResult, MeasureTask, Page, PageSet,
+    Crop, MeasureBox, MeasureRead, MeasureTask, Page, PageSet,
 )
-from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.providers.base import VisionResponse
 from aiaomr.providers.deepseek_flash.client import StubClient
 from aiaomr.score.skeleton.read import default_skeleton
 from aiaomr.score.tab.read import TabFacts
 from aiaomr.score.verify.invariants import Alarm
 from aiaomr.score.verify.reread_candidates import candidate_alarms, judge_candidate
-from tests.fixtures.pages import one_system_page
-
-EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
-
-
-def _note(digit: bool = True) -> Note:
-    return Note(
-        string=2, fret=3, tie=False, tieFromPrevious=False,
-        digit=Digit(value="3", glyphs=1, bound=True) if digit else None,
-        techniques=[], pitch=36,
-    )
-
-
-def _read(index: int, durations: list[str], *, digit: bool = True) -> MeasureRead:
-    return MeasureRead(index=index, beats=[
-        Beat(duration=duration, dots=0, rest=False, notes=[_note(digit)],
-             prov="read", evidence=EVIDENCE)
-        for duration in durations
-    ])
+from tests.fixtures.fakes import make_ctx, write_page
+from tests.fixtures.ir import durations_read
 
 
 def _entry(measure: int, rules: list[str], claimed=48, expected=32) -> dict:
@@ -67,7 +47,7 @@ def _tab(blocks: dict[int, list[dict]]) -> TabFacts:
 
 
 def test_candidates_only_take_a1_and_a4b() -> None:
-    reads = [_read(1, ["quarter"]), _read(2, ["quarter"], digit=False)]
+    reads = [durations_read(1, ["quarter"]), durations_read(2, ["quarter"], digit=False)]
     alarms = [
         Alarm("A1", 1, 48, 32),
         Alarm("A4b", 2, "notehead", "digit or tieFromPrevious"),
@@ -86,7 +66,7 @@ def test_candidates_only_take_a1_and_a4b() -> None:
 def test_candidates_merge_rules_on_the_same_measure() -> None:
     candidates = candidate_alarms(
         [Alarm("A4b", 1, "notehead", "digit"), Alarm("A1", 1, 48, 32)],
-        [_read(1, ["quarter"], digit=False)],
+        [durations_read(1, ["quarter"], digit=False)],
         None,
     )
 
@@ -97,7 +77,7 @@ def test_candidates_merge_rules_on_the_same_measure() -> None:
 
 def test_judge_adopts_a1_when_sum_matches_expected() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"] * 4), _read(1, ["quarter"] * 4), _entry(1, ["A1"]))
+        durations_read(1, ["quarter"] * 4), durations_read(1, ["quarter"] * 4), _entry(1, ["A1"]))
 
     assert decision["adopted"] is True
     assert decision["reason"] is None
@@ -105,8 +85,8 @@ def test_judge_adopts_a1_when_sum_matches_expected() -> None:
 
 def test_judge_rejects_a1_when_reread_sum_still_wrong() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"] * 4),
-        _read(1, ["quarter", "quarter", "quarter", "eighth"]),
+        durations_read(1, ["quarter"] * 4),
+        durations_read(1, ["quarter", "quarter", "quarter", "eighth"]),
         _entry(1, ["A1"]),
     )
 
@@ -116,7 +96,7 @@ def test_judge_rejects_a1_when_reread_sum_still_wrong() -> None:
 
 def test_judge_rejects_reread_that_changes_note_count() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"] * 4), _read(1, ["half", "half"]), _entry(1, ["A1"]))
+        durations_read(1, ["quarter"] * 4), durations_read(1, ["half", "half"]), _entry(1, ["A1"]))
 
     assert decision["adopted"] is False
     assert decision["reason"] == "note_count_mismatch"
@@ -124,7 +104,7 @@ def test_judge_rejects_reread_that_changes_note_count() -> None:
 
 def test_judge_rejects_unreadable_reread() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"]), MeasureRead(index=1, beats=[], unreadable=True),
+        durations_read(1, ["quarter"]), MeasureRead(index=1, beats=[], unreadable=True),
         _entry(1, ["A1"]),
     )
 
@@ -134,7 +114,7 @@ def test_judge_rejects_unreadable_reread() -> None:
 
 def test_judge_adopts_a4b_when_every_head_has_digit() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"], digit=False), _read(1, ["quarter"], digit=True),
+        durations_read(1, ["quarter"], digit=False), durations_read(1, ["quarter"], digit=True),
         _entry(1, ["A4b"], claimed="notehead", expected="digit or tieFromPrevious"),
     )
 
@@ -143,19 +123,12 @@ def test_judge_adopts_a4b_when_every_head_has_digit() -> None:
 
 def test_judge_rejects_a4b_when_head_still_unbound() -> None:
     decision = judge_candidate(
-        _read(1, ["quarter"], digit=False), _read(1, ["quarter"], digit=False),
+        durations_read(1, ["quarter"], digit=False), durations_read(1, ["quarter"], digit=False),
         _entry(1, ["A4b"], claimed="notehead", expected="digit or tieFromPrevious"),
     )
 
     assert decision["adopted"] is False
     assert decision["reason"] == "a4b_unbound_head"
-
-
-def _make_page(tmp_path: Path) -> Path:
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    path = tmp_path / "page.png"
-    Image.fromarray(arr).convert("RGB").save(path)
-    return path
 
 
 def _content(durations: list[str], *, dots: int = 0, digits: bool = True,
@@ -240,7 +213,7 @@ def _capture_requests(monkeypatch) -> list:
 
 
 def test_cli_a1_integration_adopts_and_clears_alarm(tmp_path: Path, monkeypatch) -> None:
-    page = _make_page(tmp_path)
+    page = write_page(tmp_path)
     out_dir = tmp_path / "out"
     bad = _content(["quarter"] * 4, dots=1)  # 4 个附点四分 = 48，4/4 应为 32
     _write_fixtures(out_dir, bad)
@@ -277,7 +250,7 @@ def test_cli_a1_integration_adopts_and_clears_alarm(tmp_path: Path, monkeypatch)
 
 
 def test_cli_a1_integration_rejects_inconsistent_correction(tmp_path: Path) -> None:
-    page = _make_page(tmp_path)
+    page = write_page(tmp_path)
     out_dir = tmp_path / "out"
     _write_fixtures(out_dir, _content(["quarter"] * 4, dots=1))
     _write_correction(out_dir, _dots_fix(1, 1))  # 改成仍是附点，tick 和仍不符
@@ -296,7 +269,7 @@ def test_cli_a1_integration_rejects_inconsistent_correction(tmp_path: Path) -> N
 
 
 def test_cli_a4b_integration_adopts(tmp_path: Path) -> None:
-    page = _make_page(tmp_path)
+    page = write_page(tmp_path)
     out_dir = tmp_path / "out"
     good = _content(["quarter"] * 4)
     unbound = _content(["quarter"] * 4, digits=False, index=2)
@@ -318,7 +291,7 @@ def test_cli_a4b_integration_adopts(tmp_path: Path) -> None:
 
 
 def test_cli_resume_reuses_paid_integration(tmp_path: Path, monkeypatch) -> None:
-    page = _make_page(tmp_path)
+    page = write_page(tmp_path)
     out_dir = tmp_path / "out"
     _write_fixtures(out_dir, _content(["quarter"] * 4, dots=1))
     _write_correction(out_dir, _dots_fix(1, 0))
@@ -346,15 +319,7 @@ class _SpendingProvider:
         return VisionResponse(content=content, usage={"completion_tokens": 1}, duration_ms=1)
 
 
-class _Reporter:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    def emit(self, stage_name: str, event_name: str, **data) -> None:
-        self.events.append((stage_name, event_name, data))
-
-
-def _budget_ctx(tmp_path: Path) -> SimpleNamespace:
+def _budget_ctx(tmp_path: Path):
     task = MeasureTask(
         system=1,
         measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=80.0, width=80.0)],
@@ -368,10 +333,10 @@ def _budget_ctx(tmp_path: Path) -> SimpleNamespace:
                     systems=[])],
         class_=3, degGlobal=17.0,
     )
-    return SimpleNamespace(
-        out_dir=tmp_path, sha="", args=SimpleNamespace(force=[]),
-        provider=_SpendingProvider(), reporter=_Reporter(),
-        guard=CostGuard(Decimal("0.0001")), reads=[_read(1, ["quarter"] * 4)],
+    return make_ctx(
+        out_dir=tmp_path, sha="", args={"force": []},
+        provider=_SpendingProvider(), guard=CostGuard(Decimal("0.0001")),
+        reads=[durations_read(1, ["quarter"] * 4)],
         tasks=[task], pageset=pageset, crop_images={}, skeleton=default_skeleton("t"),
     )
 

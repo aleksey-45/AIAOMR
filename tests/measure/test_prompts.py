@@ -70,4 +70,7 @@ def test_rhythm_review_prefix_forbids_pitch_but_is_loaded() -> None:
     """AD-06：复审前缀必须写明禁止音高信息，并且自身读完仍稳定。"""
     text = load_review_prompt()
     assert "禁止输出任何音高信息" in text
-    assert "pitch" in text  # 只作为禁止词出现
+    # "pitch" 只许作为禁止词出现，不能出现在要求输出的字段里。
+    pitch_lines = [line for line in text.splitlines() if "pitch" in line]
+    assert pitch_lines
+    assert all("禁止输出任何音高信息" in line for line in pitch_lines), pitch_lines

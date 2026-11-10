@@ -15,10 +15,50 @@ from typing import Any, Callable
 
 import pytest
 
+from tests.fixtures.fakes import FakeReporter, make_ctx  # noqa: F401 - make_ctx 供测试直接 import
 from tests.fixtures.staff import StaffCase, load_cases
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECK_GLYPHS = ROOT / "tools" / "review" / "check_glyphs.py"
+
+
+def patch_cached(
+    module_name: str,
+    attr: str,
+    by_id: dict[int, Any],
+    *,
+    hit_when: Callable[..., bool],
+    replay: Callable[..., Any],
+) -> Callable[[], contextlib.AbstractContextManager[None]]:
+    """上下文管理器工厂：期间 `module_name.attr` 对 `id()` 命中的对象返回缓存结果。
+
+    `hit_when(*args, **kwargs)` 判断是否可用缓存；否则走 `replay(original, *args, **kwargs)`
+    调原实现。只替换"同一输入的确定性计算结果"，报告逻辑与断言仍跑生产代码。
+    """
+    module = importlib.import_module(module_name)
+    original = getattr(module, attr)
+
+    @contextlib.contextmanager
+    def patch():
+        def cached(*args, **kwargs):
+            hit = by_id.get(id(args[0])) if args else None
+            if hit is not None and hit_when(*args, **kwargs):
+                return hit
+            return replay(original, *args, **kwargs)
+
+        setattr(module, attr, cached)
+        try:
+            yield
+        finally:
+            setattr(module, attr, original)
+
+    return patch
+
+
+@pytest.fixture
+def fake_reporter() -> FakeReporter:
+    """假 Reporter：`events` 是 `(stage, event, data)` 三元组，`named()` 按事件名取 data。"""
+    return FakeReporter()
 
 
 @pytest.fixture(scope="session")
@@ -79,27 +119,20 @@ def patch_rhythm_symbols(
 ) -> Callable[[], contextlib.AbstractContextManager[None]]:
     """上下文管理器：期间 `rhythm._read_symbols` 对真图数组返回缓存结果，其它入参走原实现。
 
-    只替换"同一输入的确定性计算结果"，报告逻辑与断言仍跑生产代码；onsets 路径不缓存。
+    onsets 路径与 supplementary 补充信息不缓存（它们不是"同一输入"）。
     """
-    rhythm_module = importlib.import_module("aiaomr.score.staff.rhythm")
     by_id = {id(case.arr): nd_symbols_rest_first[case.name] for case in nd_cases}
-    original = rhythm_module._read_symbols
 
-    @contextlib.contextmanager
-    def patch():
-        def cached(arr, system, deg, onsets=None, supplementary=()):
-            hit = by_id.get(id(arr))
-            if hit is not None and onsets is None and not supplementary:
-                return hit
-            return original(arr, system, deg, onsets=onsets, supplementary=supplementary)
+    def hit_when(arr, system, deg, onsets=None, supplementary=()):
+        return onsets is None and not supplementary
 
-        rhythm_module._read_symbols = cached
-        try:
-            yield
-        finally:
-            rhythm_module._read_symbols = original
+    def replay(original, arr, system, deg, onsets=None, supplementary=()):
+        return original(arr, system, deg, onsets=onsets, supplementary=supplementary)
 
-    return patch
+    return patch_cached(
+        "aiaomr.score.staff.rhythm", "_read_symbols", by_id,
+        hit_when=hit_when, replay=replay,
+    )
 
 
 @pytest.fixture(scope="session")
@@ -107,25 +140,18 @@ def patch_read_system(
     nd_cases: list[StaffCase], read_system_results: dict[str, Any]
 ) -> Callable[[], contextlib.AbstractContextManager[None]]:
     """上下文管理器：期间 `read.read_system` 对真图数组返回缓存结果（报告打分用）。"""
-    read_module = importlib.import_module("aiaomr.score.staff.read")
     by_id = {id(case.arr): read_system_results[case.name] for case in nd_cases}
-    original = read_module.read_system
 
-    @contextlib.contextmanager
-    def patch():
-        def cached(arr, system, key_signatures, clef_transpose, deg=None, onsets=None):
-            hit = by_id.get(id(arr))
-            if hit is not None and onsets is None:
-                return hit
-            return original(arr, system, key_signatures, clef_transpose, deg, onsets)
+    def hit_when(arr, system, key_signatures, clef_transpose, deg=None, onsets=None):
+        return onsets is None
 
-        read_module.read_system = cached
-        try:
-            yield
-        finally:
-            read_module.read_system = original
+    def replay(original, arr, system, key_signatures, clef_transpose, deg=None, onsets=None):
+        return original(arr, system, key_signatures, clef_transpose, deg, onsets)
 
-    return patch
+    return patch_cached(
+        "aiaomr.score.staff.read", "read_system", by_id,
+        hit_when=hit_when, replay=replay,
+    )
 
 
 def _load_tool():

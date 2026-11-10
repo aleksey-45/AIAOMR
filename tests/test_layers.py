@@ -8,6 +8,8 @@ import ast
 import sys
 from pathlib import Path
 
+import pytest
+
 PKG = "aiaomr"
 SRC_ROOT = Path(__file__).resolve().parents[1] / "src" / PKG
 
@@ -144,20 +146,31 @@ def test_source_tree_respects_layer_rules():
     assert violations() == []
 
 
-def test_providers_may_not_import_measure(tmp_path):
-    problems = _violations_of(
-        tmp_path, "aiaomr/providers/x.py", "from aiaomr.measure import read\n"
-    )
-    assert any("LAY-02" in problem for problem in problems)
+@pytest.mark.parametrize(
+    ("rel", "source", "rule"),
+    [
+        ("aiaomr/providers/x.py", "from aiaomr.measure import read\n", "LAY-02"),
+        ("aiaomr/measure/read.py", "import requests\n", "HTTP 客户端"),
+        ("aiaomr/score/assemble/assemble.py", "from ...writers.gp5 import writer\n", "LAY-04"),
+        ("aiaomr/score/skeleton/read.py", "from ...providers import base\n", "LAY-04"),
+        ("aiaomr/writers/gp5/writer.py", "from aiaomr.score import assemble\n", "LAY-05"),
+    ],
+)
+def test_cross_layer_imports_are_reported(tmp_path, rel, source, rule):
+    """各层的越界 import 都要报：providers→measure、measure→HTTP、score→writers/providers、writers→score。"""
+    problems = _violations_of(tmp_path, rel, source)
+    assert any(rule in problem for problem in problems), problems
 
 
-def test_providers_may_import_http_clients(tmp_path):
-    problems = _violations_of(
-        tmp_path,
-        "aiaomr/providers/deepseek_flash/client.py",
-        "import requests\nimport urllib3\n",
-    )
-    assert problems == []
+@pytest.mark.parametrize(
+    ("rel", "source"),
+    [
+        ("aiaomr/providers/deepseek_flash/client.py", "import requests\nimport urllib3\n"),
+        ("aiaomr/measure/read.py", "from aiaomr.providers import base\n"),
+    ],
+)
+def test_allowed_imports_produce_no_problems(tmp_path, rel, source):
+    assert _violations_of(tmp_path, rel, source) == []
 
 
 def test_measure_may_not_import_score_or_writers(tmp_path):
@@ -169,44 +182,6 @@ def test_measure_may_not_import_score_or_writers(tmp_path):
         tmp_path, "aiaomr/measure/read.py", "import aiaomr.writers.gp5.writer\n"
     )
     assert any("LAY-03" in problem for problem in problems)
-
-
-def test_measure_may_not_import_requests(tmp_path):
-    problems = _violations_of(tmp_path, "aiaomr/measure/read.py", "import requests\n")
-    assert any("HTTP 客户端" in problem for problem in problems)
-
-
-def test_measure_may_import_providers(tmp_path):
-    problems = _violations_of(
-        tmp_path, "aiaomr/measure/read.py", "from aiaomr.providers import base\n"
-    )
-    assert problems == []
-
-
-def test_score_may_not_import_writers(tmp_path):
-    problems = _violations_of(
-        tmp_path,
-        "aiaomr/score/assemble/assemble.py",
-        "from ...writers.gp5 import writer\n",
-    )
-    assert any("LAY-04" in problem for problem in problems)
-
-
-def test_score_may_not_import_providers(tmp_path):
-    """LAY-04：模型访问只允许在 L2；score/ 不得直接 import providers/。"""
-    problems = _violations_of(
-        tmp_path,
-        "aiaomr/score/skeleton/read.py",
-        "from ...providers import base\n",
-    )
-    assert any("LAY-04" in problem for problem in problems)
-
-
-def test_writers_may_not_import_score(tmp_path):
-    problems = _violations_of(
-        tmp_path, "aiaomr/writers/gp5/writer.py", "from aiaomr.score import assemble\n"
-    )
-    assert any("LAY-05" in problem for problem in problems)
 
 
 def test_kernel_only_imports_stdlib_pydantic_and_tomli(tmp_path):

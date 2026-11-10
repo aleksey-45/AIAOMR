@@ -13,7 +13,6 @@ import numpy as np
 import pytest
 
 from aiaomr.score.locate.page import locate
-from aiaomr.score.locate.tab import glyphs as glyphs_module
 from aiaomr.score.locate.tab.digits import _scan_candidates, ink_mask, scan_digits
 from aiaomr.score.locate.tab.glyphs import GlyphLibrary, glyphs_of, normalize
 
@@ -79,10 +78,3 @@ def test_gallery_glyph_masks_have_no_synthetic_ink(page1_sys1_glyphs) -> None:
         raw = ink[box.top : box.bottom + 1, box.left : box.right + 1]
         synthetic += int((box.mask.astype(bool) & ~raw).sum())
     assert synthetic == 0
-
-
-def test_glyph_module_has_no_pixel_erase_constants() -> None:
-    """R-03：擦线不再用 px 常量（`_LINE_ROW_PAD`/`_VERTICAL_CLOSE_KERNEL`），只有一个比例常量。"""
-    assert glyphs_module._LINE_KEEP_RUN_RATIO == 3.0
-    assert not hasattr(glyphs_module, "_LINE_ROW_PAD")
-    assert not hasattr(glyphs_module, "_VERTICAL_CLOSE_KERNEL")

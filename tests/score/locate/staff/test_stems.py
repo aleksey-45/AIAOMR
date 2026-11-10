@@ -9,10 +9,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import stems as stems_module
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import Stem, find_stems
+from tests.fixtures.pages import draw_stem, staff_page, staff_system
 
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
@@ -20,32 +20,11 @@ BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    """白底 + 五条 1 px 谱线。"""
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system(header_x1: float = 80.0) -> System:
-    boxes = [
-        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
-        for index, (x0, x1) in enumerate(BOXES)
-    ]
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=boxes,
-        headerX0=0.0,
-        headerX1=header_x1,
-    )
+def _system(header_x1: float = 80.0):
+    return staff_system(lines=LINES, boxes=BOXES, header_x1=header_x1)
 
 
 def _head(x: float, y: float) -> NoteHead:
@@ -53,7 +32,7 @@ def _head(x: float, y: float) -> NoteHead:
 
 
 def _draw_stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
-    arr[top:bottom, x : x + thickness] = 0
+    draw_stem(arr, x, top, bottom, thickness)
 
 
 def _draw_stem_skipping_lines(

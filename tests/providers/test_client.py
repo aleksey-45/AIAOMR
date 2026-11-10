@@ -193,8 +193,10 @@ def test_stub_replays_recorded_response(tmp_path: Path) -> None:
     response = stub.read(request())
     assert response.content == '{"measures": []}'
 
-    with pytest.raises(ProviderError):
+    with pytest.raises(ProviderError) as excinfo:
         stub.read(request(call_id="missing"))
+
+    assert excinfo.value.code is ErrorCode.E_VLM_HTTP
 
 def test_recorded_call_is_replayed_without_network(tmp_path: Path) -> None:
     """spec §8.1：同一 callId 命中 calls/ 即复用，不再发请求、不重复计费。"""

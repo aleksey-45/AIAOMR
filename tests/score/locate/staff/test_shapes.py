@@ -168,15 +168,16 @@ def test_diagonal_stroke_rejects_two_hook_sixteenth_rest() -> None:
     assert _diagonal(rest, DEG) is False
 
 
-def test_vertical_stem_detects_long_stroke() -> None:
-    """连续 3 列、每列都是块高 80% 以上的行程 = 符干式竖直长笔画。"""
-    stroke = _block(((100.0, 100.0, 3.0, 40.0),))
-    assert _stem(stroke, DEG) is True
-    assert _stem(stroke, DEG) == rests_module._has_stem_column(stroke, DEG)
-
-
-def test_vertical_stem_on_solid_rect_matches_rests_wrapper() -> None:
-    """实心矩形块每列都是满行程，判据本身给 True；rect 休止在 `find_rests` 调用点跳过符干列检查。"""
-    block = _block(((100.0, 115.0, 18.0, 7.0),))
-    assert _stem(block, DEG) is True
-    assert _stem(block, DEG) == rests_module._has_stem_column(block, DEG)
+@pytest.mark.parametrize(
+    ("parts", "why"),
+    [
+        (((100.0, 100.0, 3.0, 40.0),), "连续 3 列、每列都是块高 80% 以上的行程"),
+        (((100.0, 115.0, 18.0, 7.0),), "实心矩形块每列都是满行程；rect 休止在调用点跳过符干列检查"),
+    ],
+    ids=["long_stroke", "solid_rect"],
+)
+def test_vertical_stem_matches_rests_wrapper(parts, why: str) -> None:
+    """竖直长笔画判据与 `find_rests` 的符干列包装逐例一致。"""
+    glyph = _block(parts)
+    assert _stem(glyph, DEG) is True, why
+    assert _stem(glyph, DEG) == rests_module._has_stem_column(glyph, DEG)

@@ -81,7 +81,6 @@ def test_run_finished_ok_line_includes_delivery():
         )
     )
 
-    assert isinstance(line, str)
     assert "0.93" in line and "可疑 7" in line
     assert "建议复检" not in line
     assert "\n" not in line
@@ -109,7 +108,6 @@ def test_run_finished_ok_line_flags_needs_review():
         )
     )
 
-    assert isinstance(line, str)
     assert line.startswith("✓ out/六兆年.gp5")
     assert "建议复检" in line
     assert "\n" not in line
@@ -135,7 +133,6 @@ def test_run_finished_failure_line_includes_delivery():
         )
     )
 
-    assert isinstance(line, str)
     assert "阻断于 audit" in line
     assert "置信度 0.00" in line
 
@@ -329,7 +326,6 @@ def test_concurrent_emits_keep_seq_contiguous():
 def test_known_events_render_one_line(stage, name, data):
     line = HumanRenderer().render(_event(stage, name, data))
 
-    assert isinstance(line, str)
     assert line
     assert "\n" not in line and "\r" not in line
 
@@ -359,7 +355,6 @@ def test_run_finished_failure_renders_block_summary():
         )
     )
 
-    assert isinstance(line, str)
     assert "\n" not in line
     assert "阻断于 build" in line
     assert "¥0.0721" in line
@@ -388,15 +383,28 @@ def test_renderer_accepts_replayed_dict():
 
     line = HumanRenderer().render(replayed)
 
-    assert isinstance(line, str)
     assert "18" in line and "107" in line
 
 
-def test_known_event_with_empty_data_does_not_crash():
-    renderer = HumanRenderer()
-    for name in ("locate.done", "skeleton.done", "read.done", "verify.done", "build.written"):
-        line = renderer.render(_event("x", name, {}))
-        assert line is None or isinstance(line, str)
+@pytest.mark.parametrize(
+    ("name", "rendered"),
+    [
+        ("locate.done", "0 systems, 0 measures"),
+        ("skeleton.done", None),
+        ("read.done", "0/0 systems, 0 calls, 0 empty returns"),
+        ("verify.done", "0 alarms"),
+        ("build.written", None),
+    ],
+)
+def test_known_event_with_empty_data_does_not_crash(name, rendered):
+    """缺字段（§10.3 回放旧事件）：能渲染的给零值摘要，读不出内容的返回 None、不抛。"""
+    line = HumanRenderer().render(_event("x", name, {}))
+
+    if rendered is None:
+        assert line is None
+    else:
+        assert line is not None and rendered in line
+        assert "\n" not in line
 
 
 def test_file_sink_writes_ndjson_even_when_human_is_requested(tmp_path):

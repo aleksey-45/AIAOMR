@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
+import pytest
+
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import (
     Beat,
@@ -333,22 +335,17 @@ def test_accepts_tie_clear_noop_when_not_tied() -> None:
 
 # --- R3：string/fret 越界 ---------------------------------------------------
 
-def test_rejects_string_out_of_range() -> None:
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [("string", 9, "string_out_of_range"), ("fret", 99, "fret_out_of_range")],
+)
+def test_rejects_field_out_of_range(field, value, reason) -> None:
     reads = [read(1, [beat(note=note()), beat(note=note())])]
 
     _, report = apply_corrections(
-        reads, [correction(field="string", value=9)], skeleton=skeleton())
+        reads, [correction(field=field, value=value)], skeleton=skeleton())
 
-    assert "string_out_of_range" in {entry["reason"] for entry in report.rejected}
-
-
-def test_rejects_fret_out_of_range() -> None:
-    reads = [read(1, [beat(note=note()), beat(note=note())])]
-
-    _, report = apply_corrections(
-        reads, [correction(field="fret", value=99)], skeleton=skeleton())
-
-    assert "fret_out_of_range" in {entry["reason"] for entry in report.rejected}
+    assert reason in {entry["reason"] for entry in report.rejected}
 
 
 # --- R2 残留：tie 证据按 onset、对原始读计算 ---------------------------------

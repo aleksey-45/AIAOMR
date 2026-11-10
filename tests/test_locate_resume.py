@@ -11,13 +11,10 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import time
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from PIL import Image
 
 from aiaomr.cli import preprocess as cli_preprocess
 from aiaomr.cli import stage_locate
@@ -25,58 +22,27 @@ from aiaomr.score.locate import page
 from aiaomr.score.locate.skeleton import page_region
 from aiaomr.score.locate.staff.numbers import read_printed_chain
 from aiaomr.score.route import PageProfile
-from tests.fixtures.pages import one_system_page
+from tests.fixtures.fakes import make_ctx, write_page
 
 ROOT = Path(__file__).resolve().parents[1]
 REAL_PAGE = ROOT / "tests/fixtures/staff/gallery/export/page01.png"
 
 
-class _Reporter:
-    def __init__(self) -> None:
-        self.events: list[tuple[tuple, dict]] = []
-
-    def emit(self, *args, **kwargs) -> None:
-        self.events.append((args, kwargs))
-
-
-class _Ctx:
+def _ctx(out_dir, pages, *, resume: bool = False, input_class: int = 3):
     """stage_locate / stage_preprocess 需要的最小上下文（不需要 Config/预算）。"""
-
-    def __init__(self, out_dir, pages, *, resume: bool = False, input_class: int = 3) -> None:
-        self.args = SimpleNamespace(resume=resume, input_class=input_class,
-                                    until="locate", force=[])
-        self.out_dir = Path(out_dir)
-        self.out_dir.mkdir(parents=True, exist_ok=True)
-        self.pages = [str(item) for item in pages]
-        self.reporter = _Reporter()
-        self.stage_ms: dict[str, int] = {}
-        self.profile = None
-        self.sha = "sha-test"
-        self.images: list = []
-        self.pageset = None
-        self.printed_chain = None
-        self.numbering_grid = None
-        self.stopped = False
-
-    def stage_begin(self, name: str) -> float:
-        self.reporter.emit("run", "stage.started", stage=name)
-        return time.monotonic()
-
-    def stage_end(self, name: str, start: float, **data) -> None:
-        self.stage_ms[name] = int((time.monotonic() - start) * 1000)
-        self.reporter.emit("run", "stage.finished", stage=name, **data)
-
-
-def _write_page(tmp_path, name: str = "page.png") -> Path:
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    path = tmp_path / name
-    Image.fromarray(arr).convert("RGB").save(path)
-    return path
+    ctx = make_ctx(
+        out_dir=Path(out_dir),
+        pages=[str(item) for item in pages],
+        sha="sha-test",
+        args={"resume": resume, "input_class": input_class, "until": "locate"},
+    )
+    ctx.out_dir.mkdir(parents=True, exist_ok=True)
+    return ctx
 
 
 def _cold_run(tmp_path, sources) -> _Ctx:
     """第一次（冷）locate：写 pageset/printed-chain/page-profile 三份缓存。"""
-    ctx = _Ctx(tmp_path / "out", sources)
+    ctx = _ctx(tmp_path / "out", sources)
     stage_locate.stage_locate(ctx)
     return ctx
 
@@ -90,7 +56,7 @@ def _entries(chain) -> list[dict]:
 
 def test_resume_reads_page_profile(tmp_path, monkeypatch) -> None:
     """第二次 --resume 不再 measure 画像；读回 summary() 与冷跑逐字段相等。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     cold = _cold_run(tmp_path, [source])
     calls: list[int] = []
     real = PageProfile.measure
@@ -100,7 +66,7 @@ def test_resume_reads_page_profile(tmp_path, monkeypatch) -> None:
         return real.__func__(cls, *args, **kwargs)
 
     monkeypatch.setattr(stage_locate.PageProfile, "measure", classmethod(counting))
-    resume = _Ctx(tmp_path / "out", [source], resume=True)
+    resume = _ctx(tmp_path / "out", [source], resume=True)
     stage_locate.stage_locate(resume)
 
     assert calls == []
@@ -110,10 +76,10 @@ def test_resume_reads_page_profile(tmp_path, monkeypatch) -> None:
 
 def test_resume_lazy_pages_are_not_decoded(tmp_path) -> None:
     """画像/号链双命中时页图只 `Image.open` 拿尺寸：stage_locate 内不解码像素。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     _cold_run(tmp_path, [source])
 
-    resume = _Ctx(tmp_path / "out", [source], resume=True)
+    resume = _ctx(tmp_path / "out", [source], resume=True)
     stage_locate.stage_locate(resume)
 
     assert resume.images and all(getattr(image, "_im", None) is None for image in resume.images)
@@ -134,7 +100,7 @@ def test_resume_reads_printed_chain(tmp_path, monkeypatch) -> None:
         return read_printed_chain(*args, **kwargs)
 
     monkeypatch.setattr(stage_locate, "read_printed_chain", counting)
-    resume = _Ctx(tmp_path / "out", [REAL_PAGE], resume=True)
+    resume = _ctx(tmp_path / "out", [REAL_PAGE], resume=True)
     stage_locate.stage_locate(resume)
 
     assert called == []
@@ -147,7 +113,7 @@ def test_resume_reads_printed_chain(tmp_path, monkeypatch) -> None:
 
 def test_cache_key_invalidates_on_layout_change(tmp_path, monkeypatch) -> None:
     """pageset 版面一改（layoutKey 变）：画像与号链都当没缓存，重新计算。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     _cold_run(tmp_path, [source])
     pageset_path = tmp_path / "out" / "pageset.json"
     raw = json.loads(pageset_path.read_text(encoding="utf-8"))
@@ -169,7 +135,7 @@ def test_cache_key_invalidates_on_layout_change(tmp_path, monkeypatch) -> None:
 
     monkeypatch.setattr(stage_locate.PageProfile, "measure", classmethod(counting_measure))
     monkeypatch.setattr(stage_locate, "read_printed_chain", counting_chain)
-    resume = _Ctx(tmp_path / "out", [source], resume=True)
+    resume = _ctx(tmp_path / "out", [source], resume=True)
     stage_locate.stage_locate(resume)
 
     assert profile_calls == [1]
@@ -181,7 +147,7 @@ def test_cache_key_invalidates_on_layout_change(tmp_path, monkeypatch) -> None:
 
 def test_preprocess_decoded_images_reused_by_locate(tmp_path, monkeypatch) -> None:
     """每页只解码一次：preprocess 解码后 locate 直接复用，不再调用 load_page。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     counts = {"preprocess": 0, "locate": 0}
     real_preprocess_load = cli_preprocess.load_page_image
     real_locate_load = page.load_page
@@ -196,7 +162,7 @@ def test_preprocess_decoded_images_reused_by_locate(tmp_path, monkeypatch) -> No
 
     monkeypatch.setattr(cli_preprocess, "load_page_image", counting_preprocess)
     monkeypatch.setattr(page, "load_page", counting_locate)
-    ctx = _Ctx(tmp_path / "out", [source])
+    ctx = _ctx(tmp_path / "out", [source])
     cli_preprocess.stage_preprocess(ctx)
     stage_locate.stage_locate(ctx)
 
@@ -206,8 +172,8 @@ def test_preprocess_decoded_images_reused_by_locate(tmp_path, monkeypatch) -> No
 
 def test_metrics_has_preprocess_stage_ms(tmp_path) -> None:
     """干净页 preprocess 耗时进 `ctx.stage_ms`（metrics.json 的 stagesMs.preprocess）且零事件。"""
-    source = _write_page(tmp_path)
-    ctx = _Ctx(tmp_path / "out", [source])
+    source = write_page(tmp_path)
+    ctx = _ctx(tmp_path / "out", [source])
 
     cli_preprocess.stage_preprocess(ctx)
 
@@ -251,9 +217,9 @@ def test_printed_chain_uses_page_facts(tmp_path, monkeypatch) -> None:
 
 def test_printed_chain_video_scale_also_uses_facts(tmp_path, monkeypatch) -> None:
     """class-5（video_scale=True）号链同样复用 plain-L 事实，结果与无 facts 旧路一致。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     pageset, images = page.locate([str(source)], 3)
-    ctx = _Ctx(tmp_path / "out", [source], input_class=5)
+    ctx = _ctx(tmp_path / "out", [source], input_class=5)
     ctx.pageset, ctx.images = pageset, images
     seen: list[tuple[bool, object]] = []
     real = read_printed_chain
@@ -272,9 +238,9 @@ def test_printed_chain_video_scale_also_uses_facts(tmp_path, monkeypatch) -> Non
 
 def test_printed_chain_without_facts_falls_back(tmp_path, monkeypatch) -> None:
     """plain-L 事实算不出时回落旧路：不传 facts、不崩、结果不变。"""
-    source = _write_page(tmp_path)
+    source = write_page(tmp_path)
     pageset, images = page.locate([str(source)], 3)
-    ctx = _Ctx(tmp_path / "out", [source])
+    ctx = _ctx(tmp_path / "out", [source])
     ctx.pageset, ctx.images = pageset, images
     seen: list[object] = []
     real = read_printed_chain

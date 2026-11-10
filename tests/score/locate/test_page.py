@@ -17,9 +17,10 @@ import numpy as np
 import pytest
 from PIL import Image, ImageOps
 
-from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.kernel.contracts import MeasureBox
 from aiaomr.score.locate import page, preprocess
 from aiaomr.score.locate.staff import headers
+from tests.fixtures.pages import paint_block, staff_page, staff_system
 
 DEG = 20.0
 LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
@@ -28,33 +29,12 @@ BOX_X1 = 680.0
 
 
 def _page(width: int = 700, height: int = 280) -> np.ndarray:
-    """白底 + 五条谱线（从系统边线 BOX_X0 开始画到盒右界附近）。"""
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, int(BOX_X0) : int(BOX_X1)] = 0
-    return arr
+    return staff_page(width, height, lines=LINES, x_range=(BOX_X0, BOX_X1))
 
 
-def _block(arr: np.ndarray, x0: float, y0: float, x1: float, y1: float) -> None:
-    """画一个实心矩形块当字形（用 deg 换算外围坐标，不写绝对像素魔数）。"""
-    arr[int(round(y0)) : int(round(y1)), int(round(x0)) : int(round(x1))] = 0
-
-
-def _system() -> System:
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=BOX_X0, x1=BOX_X1, width=BOX_X1 - BOX_X0)],
-        headerX0=BOX_X0,
-        headerX1=BOX_X1,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=((BOX_X0, BOX_X1),),
+                        header_x0=BOX_X0, header_x1=BOX_X1)
 
 
 def _draw_header_glyphs(arr: np.ndarray) -> tuple[float, float]:
@@ -63,12 +43,12 @@ def _draw_header_glyphs(arr: np.ndarray) -> tuple[float, float]:
     返回 (最后一个 header 字形的右缘, 第一个内容字形的左缘)，供断言用。
     """
     x0 = BOX_X0
-    _block(arr, x0 + 1.0 * DEG, LINES[0] - 0.3 * DEG, x0 + 2.0 * DEG, LINES[-1] + 0.3 * DEG)
-    _block(arr, x0 + 2.2 * DEG, LINES[0] + 0.5 * DEG, x0 + 2.9 * DEG, LINES[-1] - 0.5 * DEG)
-    _block(arr, x0 + 3.1 * DEG, LINES[0] - 0.3 * DEG, x0 + 4.5 * DEG, LINES[-1] + 0.3 * DEG)
+    paint_block(arr, x0 + 1.0 * DEG, LINES[0] - 0.3 * DEG, x0 + 2.0 * DEG, LINES[-1] + 0.3 * DEG)
+    paint_block(arr, x0 + 2.2 * DEG, LINES[0] + 0.5 * DEG, x0 + 2.9 * DEG, LINES[-1] - 0.5 * DEG)
+    paint_block(arr, x0 + 3.1 * DEG, LINES[0] - 0.3 * DEG, x0 + 4.5 * DEG, LINES[-1] + 0.3 * DEG)
     header_right = x0 + 4.5 * DEG
     content_left = x0 + 8.0 * DEG
-    _block(arr, content_left, LINES[0] + 0.5 * DEG, x0 + 9.0 * DEG, LINES[-1] - 0.5 * DEG)
+    paint_block(arr, content_left, LINES[0] + 0.5 * DEG, x0 + 9.0 * DEG, LINES[-1] - 0.5 * DEG)
     return header_right, content_left
 
 
@@ -89,7 +69,7 @@ def test_header_x1_ignores_text_above_staff() -> None:
     arr = _page()
     header_right, content_left = _draw_header_glyphs(arr)
     # 谱线上方一格以上的文字块，x 紧挨 header 右缘：不许并进 header 串。
-    _block(arr, header_right + 0.2 * DEG, LINES[0] - 1.5 * DEG,
+    paint_block(arr, header_right + 0.2 * DEG, LINES[0] - 1.5 * DEG,
            header_right + 1.2 * DEG, LINES[0] - 0.7 * DEG)
 
     detected = headers.find_header_x1(arr, _system(), DEG)
@@ -193,7 +173,6 @@ def test_locate_page_ignores_colored_vertical_line_in_tab_band(tmp_path) -> None
     """穿过 TAB 带的彩色竖线（播放器进度条）不能把小节切错。"""
     from PIL import Image
 
-    from aiaomr.kernel.contracts import System
     from aiaomr.score.locate.page import locate_page
     from tests.fixtures.pages import one_system_page, system_of
 

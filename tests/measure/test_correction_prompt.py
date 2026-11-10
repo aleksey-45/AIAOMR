@@ -14,7 +14,6 @@ from pathlib import Path
 import pytest
 
 from aiaomr.kernel.errors import ErrorCode
-from aiaomr.measure import prompt_registry
 from aiaomr.measure.correction import (
     CorrectionError,
     CorrectionSchemaError,
@@ -25,8 +24,6 @@ from aiaomr.measure.correction import (
 )
 from aiaomr.providers.base import ProviderError, VisionResponse
 
-PROMPT_DIR = Path(__file__).resolve().parents[2] / "src" / "aiaomr" / "measure" / "prompts"
-FORBIDDEN = ("真值", "truth", "accuracy", "评测")
 FACTS = {
     "global": {"stringCount": 4, "tuning": [28, 33, 38, 43]},
     "measures": [{
@@ -77,28 +74,7 @@ def _call(provider, tmp_path: Path, *, sha: str = "a", force: bool = False):
     return request_corrections(FACTS, provider, _out(tmp_path), _sha(sha), force=force)
 
 
-# --- prompt 契约 -----------------------------------------------------------
-
-def test_correction_prompt_file_is_registered() -> None:
-    assert (PROMPT_DIR / "correction.md").is_file()
-    assert prompt_registry.version_for("correction") == "correction-3"
-
-
-def test_correction_prompt_prefix_is_byte_stable_and_versioned() -> None:
-    first, second = load_prompt(), load_prompt()
-    assert first == second
-    assert "{{" not in first
-    assert prompt_registry.PROMPT_VERSIONS["correction"] in first
-
-
-def test_correction_prompt_has_json_literal_example_and_no_truth() -> None:
-    text = load_prompt()
-    assert "json" in text
-    assert '{"' in text
-    lowered = text.lower()
-    for token in FORBIDDEN:
-        assert token not in lowered, f"correction prompt 含 {token}"
-
+# --- prompt 契约（通用前缀/禁令/版本注入由 test_prompts.py 的 LOADERS 覆盖） ---
 
 def test_correction_prompt_forbids_note_tables_ir_and_files() -> None:
     text = load_prompt()

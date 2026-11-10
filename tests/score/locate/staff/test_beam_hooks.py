@@ -67,11 +67,21 @@ def test_hook_without_primary_is_rejected() -> None:
     assert hook_beams([_rect(165, 201, 77, 95)], [], stems, DEG, MIN_T, MAX_T) == []
 
 
-def test_hook_too_far_from_primary_is_rejected() -> None:
+@pytest.mark.parametrize(
+    ("short_box", "why"),
+    [
+        ((165, 201, 90, 108), "与主梁下沿间距 22px > 0.30×35.5=10.65"),
+        ((165, 201, 77, 102), "宽 36 / 厚 25 = 1.44 < 1.50"),
+        ((95, 201, 77, 95), "横跨两根符干"),
+    ],
+    ids=["too_far", "aspect_too_small", "attached_to_two_stems"],
+)
+def test_hook_rejections(short_box, why: str) -> None:
+    """间距/宽高比/跨两根符干三种反例：都只接在第二根干上、但都不满足回收条件。"""
     stems = _stems(100.0, 200.0)
-    short = _rect(165, 201, 90, 108)  # 与主梁下沿间距 22px > 0.30×35.5=10.65
+    short = _rect(*short_box)
 
-    assert hook_beams([short], [_primary()], stems, DEG, MIN_T, MAX_T) == []
+    assert hook_beams([short], [_primary()], stems, DEG, MIN_T, MAX_T) == [], why
 
 
 def test_hook_wrong_thickness_is_rejected() -> None:
@@ -91,23 +101,9 @@ def test_hook_too_wide_is_rejected() -> None:
                       stems, DEG, MIN_T, MAX_T) == []
 
 
-def test_hook_aspect_too_small_is_rejected() -> None:
-    stems = _stems(100.0, 200.0)
-    short = _rect(165, 201, 77, 102)  # 宽36/厚25 = 1.44 < 1.50
-
-    assert hook_beams([short], [_primary()], stems, DEG, MIN_T, MAX_T) == []
-
-
 def test_hook_wrong_slope_is_rejected() -> None:
     stems = _stems(100.0, 200.0)
     short = _tapered(165, 201, 77, 12, 0.35)  # 边缘斜率差 0.35 > 0.30
-
-    assert hook_beams([short], [_primary()], stems, DEG, MIN_T, MAX_T) == []
-
-
-def test_hook_attached_to_two_stems_is_rejected() -> None:
-    stems = _stems(100.0, 200.0)
-    short = _rect(95, 201, 77, 95)  # 横跨两根符干
 
     assert hook_beams([short], [_primary()], stems, DEG, MIN_T, MAX_T) == []
 
@@ -121,51 +117,43 @@ def test_hook_requires_exactly_one_primary_stem_match(stems_count: int) -> None:
     assert hook_beams([short], [primary], stems, DEG, MIN_T, MAX_T) == []
 
 
-def test_video_scale_hook_uses_pixel_floor() -> None:
-    """deg≈17 时短梁 22 px 会被 1.25 格宽限（21.25 px）误杀；像素下限要能回收。"""
+@pytest.mark.parametrize(
+    ("second_stem_x", "short_box", "why"),
+    [
+        (190.0, (165, 187, 75, 87), "deg≈17 时宽 22px 会被 1.25 格宽限（21.25px）误杀"),
+        (185.0, (165, 183, 75, 78), "视频第二道短梁只有 3px 厚（全局梁厚下限 6px）"),
+    ],
+    ids=["pixel_floor", "thin_second_beam"],
+)
+def test_video_scale_hook_is_recovered(second_stem_x, short_box, why: str) -> None:
+    """低 deg 视频分支：短梁按像素下限（而不是 class-3 的格值）回收。"""
     stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
                   direction="up", head_indices=(0,)),
-             Stem(x=190.0, top=50.0, bottom=110.0, thickness=3.0,
+             Stem(x=second_stem_x, top=50.0, bottom=110.0, thickness=3.0,
                   direction="up", head_indices=(1,))]
     primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
-    short = _rect(165, 187, 75, 87)  # w=22, 厚 12, 与主梁白缝 13 px
+    short = _rect(*short_box)
 
     hooks = hook_beams([short], [primary], stems, 17.0, 6.0, 13.5)
 
-    assert len(hooks) == 1 and hooks[0]["stems"] == (1,)
+    assert len(hooks) == 1 and hooks[0]["stems"] == (1,), why
 
 
-def test_video_scale_thin_second_beam_is_recovered() -> None:
-    """视频第二道短梁只有 3 px 厚（全局梁厚下限 6 px）——低 deg 分支要按像素下限收回。"""
+@pytest.mark.parametrize(
+    ("second_stem_x", "short_box", "deg", "min_t", "max_t", "why"),
+    [
+        (185.0, (165, 183, 75, 78), 35.5, 10.0, 22.5, "3.4 厚 < class-3 下限 10 px"),
+        (190.0, (165, 187, 78, 90), 17.0, 6.0, 13.5, "白缝 16 px > 14 px 像素下限"),
+    ],
+    ids=["class3_thin", "video_far_gap"],
+)
+def test_video_scale_hook_rejections(second_stem_x, short_box, deg, min_t, max_t, why: str) -> None:
+    """低 deg 回收不是无条件放宽：class-3 厚度下限与视频像素间距下限仍然拦。"""
     stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
                   direction="up", head_indices=(0,)),
-             Stem(x=185.0, top=50.0, bottom=110.0, thickness=3.0,
+             Stem(x=second_stem_x, top=50.0, bottom=110.0, thickness=3.0,
                   direction="up", head_indices=(1,))]
     primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
-    short = _rect(165, 183, 75, 78)  # 18×3 px，与主梁白缝 13 px
+    short = _rect(*short_box)
 
-    hooks = hook_beams([short], [primary], stems, 17.0, 6.0, 13.5)
-
-    assert len(hooks) == 1 and hooks[0]["stems"] == (1,)
-
-
-def test_class3_thin_segment_is_still_rejected() -> None:
-    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
-                  direction="up", head_indices=(0,)),
-             Stem(x=185.0, top=50.0, bottom=110.0, thickness=3.0,
-                  direction="up", head_indices=(1,))]
-    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
-    short = _rect(165, 183, 75, 78)  # 3.4 厚 < class-3 下限 10 px
-
-    assert hook_beams([short], [primary], stems, 35.5, 10.0, 22.5) == []
-
-
-def test_video_scale_hook_far_gap_is_still_rejected() -> None:
-    stems = [Stem(x=100.0, top=50.0, bottom=110.0, thickness=3.0,
-                  direction="up", head_indices=(0,)),
-             Stem(x=190.0, top=50.0, bottom=110.0, thickness=3.0,
-                  direction="up", head_indices=(1,))]
-    primary = {"segment": _rect(100, 201, 50, 62), "stems": [0, 1]}
-    short = _rect(165, 187, 78, 90)  # 白缝 16 px > 14 px 像素下限
-
-    assert hook_beams([short], [primary], stems, 17.0, 6.0, 13.5) == []
+    assert hook_beams([short], [primary], stems, deg, min_t, max_t) == [], why

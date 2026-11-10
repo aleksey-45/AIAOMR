@@ -12,6 +12,7 @@ from aiaomr.score.locate.tab.digits import (
     scan_digits,
 )
 from aiaomr.score.locate.tab.digit_scan import drop_slide_marks
+from tests.fixtures.tab import tab_line_rows, tab_page, tab_system
 
 HEIGHT = 400
 WIDTH = 800
@@ -28,35 +29,13 @@ GLYPH_HEIGHT = int(round(0.75 * SPACING))
 
 
 def _line_rows() -> list[float]:
-    span = BOTTOM_FRAC - TOP_FRAC
-    return [(TOP_FRAC + frac * span) * HEIGHT for frac in TAB_FRACS]
+    return tab_line_rows(HEIGHT, TOP_FRAC, BOTTOM_FRAC, TAB_FRACS)
 
 
-def _page(
-    glyphs: list[tuple[int, int]] = (),
-    *,
-    lines: bool = True,
-    barline_x: int | None = None,
-) -> np.ndarray:
-    """白底 + 4 条弦线（在数字处断开）+ 若干小方块当数字。
-
-    `glyphs` 是 `(left, 弦线下标)`，数字块的中心画在对应弦线的高度上；
-    线在数字两侧留 3 px 空白——实图就是断开的（这是扫描法的前提）。
-    """
-    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
-    rows = [int(round(row)) for row in _line_rows()]
-    if lines:
-        for row in rows:
-            image[row : row + LINE_THICKNESS, :] = 0
-    if barline_x is not None:
-        image[rows[0] : rows[-1] + 1, barline_x : barline_x + 2] = 0
-    for left, line_index in glyphs:
-        row = rows[line_index]
-        top = row - GLYPH_HEIGHT // 2
-        # 先断开弦线，再画数字，等价于"数字落在线的缺口里"
-        image[max(0, row - 1) : row + LINE_THICKNESS + 1, max(0, left - 3) : left + GLYPH_WIDTH + 3] = 255
-        image[top : top + GLYPH_HEIGHT, left : left + GLYPH_WIDTH] = 0
-    return image
+def _page(glyphs=(), *, lines: bool = True, barline_x: int | None = None) -> np.ndarray:
+    return tab_page(glyphs, height=HEIGHT, width=WIDTH, top_frac=TOP_FRAC,
+                    bottom_frac=BOTTOM_FRAC, fracs=TAB_FRACS, lines=lines,
+                    line_thickness=LINE_THICKNESS, barline_x=barline_x)
 
 
 def _scan(image: np.ndarray, *, strip_frac: float = 0.0):
@@ -296,14 +275,8 @@ def test_slur_attached_digit_kept_by_ink_containment() -> None:
     assert [block.string for block in blocks] == [1, 1]
 
 def _system():
-    from types import SimpleNamespace
-
-    return SimpleNamespace(
-        y0=TOP_FRAC * HEIGHT,
-        tabY1=BOTTOM_FRAC * HEIGHT,
-        tabLines=_line_rows(),
-        headerX1=0.0,
-    )
+    return tab_system(height=HEIGHT, top_frac=TOP_FRAC, bottom_frac=BOTTOM_FRAC,
+                      fracs=TAB_FRACS)
 
 
 def test_crop_layout_reproduces_direct_scan() -> None:

@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Sequence
+
 import numpy as np
+
+#: 通用五线谱坐标：deg = 12 时线距 12 px（各谱表测试文件原先各写一份）。
+STAFF_LINES = (100.0, 112.0, 124.0, 136.0, 148.0)
+#: 通用小节盒：每盒 140 px 宽。
+STAFF_BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
 def page_with_systems(
@@ -37,6 +44,31 @@ def page_with_systems(
             arr[top : top + line_thickness, x0 : x0 + ink_width] = 0
         y = tab_top + 3 * tab_spacing + system_gap
     return arr
+
+
+def tall_video_page(
+    n_systems: int = 5, width: int = 1400, deg: int = 12
+) -> tuple[np.ndarray, list[tuple[int, int]]]:
+    """高合成页（class-5 拼页用）：逐系统不同的小节线相位与音符块，补丁可区分。
+
+    返回 (灰度图, 每系统的 (上界, TAB 下界) 列表)。
+    """
+    height = 60 + n_systems * 320 + 200
+    arr = page_with_systems(n_systems, width=width, height=height, deg=deg)
+    bands: list[tuple[int, int]] = []
+    y = 60
+    for index in range(n_systems):
+        tab_top = y + 4 * deg + 54
+        tab_bottom = tab_top + 3 * 18
+        bands.append((y, tab_bottom))
+        for x in range(100 + (index * 23) % 80, width - 100, 200):
+            arr[y : tab_bottom + 1, x] = 0
+        for k in range(6):
+            left = 150 + 200 * k + (index * 13) % 40
+            top = y + int(1.2 * deg)
+            arr[top : top + 8, left : left + 26] = 0
+        y = tab_bottom + 160
+    return arr, bands
 
 
 def with_thick_band(arr: np.ndarray, y: int = 40, thickness: int = 40) -> np.ndarray:
@@ -134,6 +166,71 @@ def draw_notehead(
     inset = max(1, int(round(ring_deg * deg * scale)))
     inner = (max(1, axes[0] - inset), max(1, axes[1] - inset))
     cv2.ellipse(arr, center, inner, angle_deg, 0, 360, 255, -1, cv2.LINE_AA, shift)
+
+
+def staff_page(
+    width: int = 520,
+    height: int = 300,
+    *,
+    lines: Sequence[float] = STAFF_LINES,
+    thickness: int = 1,
+    x_range: tuple[int, int] | None = None,
+) -> np.ndarray:
+    """白底 + 若干条谱线；`x_range` 给定则只画这一段（默认整页）。"""
+    arr = np.full((height, width), 255, dtype=np.uint8)
+    x0, x1 = x_range if x_range is not None else (0, width)
+    left, right = int(round(x0)), int(round(x1))
+    for line in lines:
+        row = int(round(line))
+        arr[row : row + thickness, left:right] = 0
+    return arr
+
+
+def staff_system(
+    *,
+    lines: Sequence[float] = STAFF_LINES,
+    boxes: Sequence[tuple[float, float]] = STAFF_BOXES,
+    system_id: int = 1,
+    page: int = 0,
+    first_index: int = 1,
+    header_x0: float = 0.0,
+    header_x1: float = 80.0,
+    tab_y0: float = 0.0,
+    tab_y1: float = 0.0,
+    tab_lines: Sequence[float] = (),
+):
+    """按谱线/小节盒造一个 `System`；`y0`/`y1` 取首末两条谱线。"""
+    from aiaomr.kernel.contracts import MeasureBox, System
+
+    line_list = [float(line) for line in lines]
+    measure_boxes = [
+        MeasureBox(index=first_index + offset, printed=None, x0=float(x0), x1=float(x1),
+                   width=float(x1 - x0))
+        for offset, (x0, x1) in enumerate(boxes)
+    ]
+    return System(
+        id=system_id,
+        page=page,
+        y0=line_list[0],
+        y1=line_list[-1],
+        staffLines=line_list,
+        tabY0=tab_y0,
+        tabY1=tab_y1,
+        tabLines=[float(line) for line in tab_lines],
+        measures=measure_boxes,
+        headerX0=header_x0,
+        headerX1=header_x1,
+    )
+
+
+def paint_block(arr: np.ndarray, x0: float, y0: float, x1: float, y1: float) -> None:
+    """画一个实心矩形块当字形（坐标由调用方按 deg 换算，不写绝对像素魔数）。"""
+    arr[int(round(y0)) : int(round(y1)), int(round(x0)) : int(round(x1))] = 0
+
+
+def draw_stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
+    """画一根竖直符干：从 `top` 到 `bottom`、宽 `thickness` 像素。"""
+    arr[top:bottom, x : x + thickness] = 0
 
 
 def system_of(

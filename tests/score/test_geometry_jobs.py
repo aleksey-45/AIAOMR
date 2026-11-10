@@ -84,6 +84,18 @@ def test_prewarm_failure_is_silent(monkeypatch) -> None:
     assert geometry_jobs.claim_pool() is None
 
 
+def _assert_timing_chain(job) -> dict[str, int]:
+    """C5 时间线四个点都在，且 提交首 ≤ 池首完成 ≤ 提交末 ≤ 池末完成。"""
+    timings = job.timings_ms(job.submit_first or 0.0)
+    assert {"submitFirst", "submitLast", "poolFirstDone", "poolAllDone"} <= set(timings)
+    assert timings["submitFirst"] == 0
+    assert (
+        timings["submitFirst"] <= timings["poolFirstDone"]
+        <= timings["submitLast"] <= timings["poolAllDone"]
+    )
+    return timings
+
+
 def _three_system_pageset():
     def system(system_id: int, indices: list[int]) -> SimpleNamespace:
         return SimpleNamespace(
@@ -119,10 +131,7 @@ def test_read_reuses_prewarmed_pool_streaming(monkeypatch) -> None:
     assert job.owns_pool is False
     assert len(job.futures) == 3  # 3 个系统带 → 3 次流式提交
     assert instances[0].map_calls == []  # 共享池不走 map（流式 submit）
-    assert job.submit_first is not None and job.submit_last is not None
-    assert job.first_done is not None and job.all_done is not None
-    timings = job.timings_ms(job.submit_first or 0.0)
-    assert {"submitFirst", "submitLast", "poolFirstDone", "poolAllDone"} <= set(timings)
+    _assert_timing_chain(job)
     found = rso.collect_geometry(job)
     assert found == {}
     assert instances[0].shutdown_calls == 0  # 共享池不在 collect 里关闭
@@ -158,7 +167,7 @@ def test_streaming_submit_interleaves_band_production(monkeypatch) -> None:
     assert [item for item in order if item[0] == "submit"] == [
         ("submit", 0), ("submit", 1), ("submit", 2)]
     assert order.index(("submit", 0)) < order.index(("band", 2))  # 首提交早于末 band
-    assert job.submit_first is not None and job.all_done is not None
+    _assert_timing_chain(job)
 
 
 def test_owned_pool_still_shutdown(monkeypatch) -> None:

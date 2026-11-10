@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import threading
+
 import pytest
 
 from aiaomr.kernel.contracts import Skeleton, SkeletonProvenance
@@ -393,10 +395,8 @@ def test_init_worker_pins_opencv_threads() -> None:
         cv2.setNumThreads(previous)
 
 
-def _threaded_pool(stamps: list[str], delay: float):
-    """模拟进程池：`map` 立刻返回迭代器，后台线程 delay 秒后才真正产结果。"""
-    import threading
-    import time
+def _threaded_pool(stamps: list[str], release: threading.Event):
+    """模拟进程池：`map` 立刻返回迭代器，后台线程等 `release` 设位后才真正产结果。"""
 
     class ThreadedPool:
         instances: list = []
@@ -415,7 +415,7 @@ def _threaded_pool(stamps: list[str], delay: float):
             return self._iter()
 
         def _run(self, func, items):
-            time.sleep(delay)
+            release.wait(timeout=5.0)
             stamps.append("pool_results")
             self._results = [func(item) for item in items]
             stamps.append("pool_done")
@@ -440,8 +440,9 @@ def test_submit_geometry_defers_pool_wait_until_collect(monkeypatch) -> None:
 
     pageset, images, wanted = _three_system_pageset()
     stamps: list[str] = []
+    release = threading.Event()
     monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read([]))
-    pool = _threaded_pool(stamps, delay=0.15)
+    pool = _threaded_pool(stamps, release)
     monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", pool)
 
     job = second_opinion.submit_geometry(pageset, images, [], set(wanted))
@@ -450,6 +451,7 @@ def test_submit_geometry_defers_pool_wait_until_collect(monkeypatch) -> None:
         3, max(2, (os.cpu_count() or 1) * 3 // 4))
     assert pool.instances[0].initializer is second_opinion._init_worker
 
+    release.set()  # 放行 worker：collect 才开始等结果
     found = second_opinion.collect_geometry(job)
     assert sorted(found) == wanted
     assert stamps.count("pool_results") == 1

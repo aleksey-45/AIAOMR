@@ -7,6 +7,7 @@ import numpy as np
 
 from aiaomr.score.locate.tab.digits import scan_digits
 from aiaomr.score.locate.tab.slides import detect_slides
+from tests.fixtures.tab import tab_line_rows, tab_page
 
 HEIGHT = 400
 WIDTH = 800
@@ -21,24 +22,13 @@ GLYPH_HEIGHT = int(round(0.75 * SPACING))
 
 
 def _line_rows() -> list[float]:
-    span = BOTTOM_FRAC - TOP_FRAC
-    return [(TOP_FRAC + frac * span) * HEIGHT for frac in TAB_FRACS]
+    return tab_line_rows(HEIGHT, TOP_FRAC, BOTTOM_FRAC, TAB_FRACS)
 
 
-def _page(glyphs: list[tuple[int, int]], *, extra_lines: list[tuple[int, int, int, int]] = ()) -> np.ndarray:
-    """白底 + 4 条弦线（数字处断开）+ 数字方块 + 可选的额外线段。"""
-    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
-    rows = [int(round(row)) for row in _line_rows()]
-    for row in rows:
-        image[row : row + LINE_THICKNESS, :] = 0
-    for left, line_index in glyphs:
-        row = rows[line_index]
-        image[max(0, row - 1) : row + LINE_THICKNESS + 1, max(0, left - 3) : left + GLYPH_WIDTH + 3] = 255
-        top = row - GLYPH_HEIGHT // 2
-        image[top : top + GLYPH_HEIGHT, left : left + GLYPH_WIDTH] = 0
-    for x1, y1, x2, y2 in extra_lines:
-        cv2.line(image, (x1, y1), (x2, y2), 0, 2)
-    return image
+def _page(glyphs, *, extra_lines=()) -> np.ndarray:
+    return tab_page(glyphs, height=HEIGHT, width=WIDTH, top_frac=TOP_FRAC,
+                    bottom_frac=BOTTOM_FRAC, fracs=TAB_FRACS,
+                    line_thickness=LINE_THICKNESS, extra_lines=extra_lines)
 
 
 def _scan(image: np.ndarray):

@@ -10,6 +10,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "code_health.py"
 
@@ -69,28 +71,20 @@ def test_tiny_module_skips_comment_ratio(tmp_path: Path) -> None:
     assert _health().violations(tmp_path) == []
 
 
-def test_cross_module_private_import_is_reported(tmp_path: Path) -> None:
-    _write(tmp_path, "src/aiaomr/a.py", "from aiaomr.b import _helper\n")
+@pytest.mark.parametrize(
+    ("source_a", "problem_text"),
+    [
+        ("from aiaomr.b import _helper\n", "跨模块 import 私有名 _helper"),
+        ("from . import b as _b\n\n_ALIAS = _b._helper\n", "跨模块访问私有名 _helper"),
+        ("from .b import _helper\n", "跨模块 import 私有名 _helper"),
+    ],
+)
+def test_cross_module_private_access_is_reported(tmp_path: Path, source_a, problem_text) -> None:
+    """私有名边界：from import、属性访问、相对 import 都报（root 是绝对路径时也不漏报）。"""
+    _write(tmp_path, "src/aiaomr/a.py", source_a)
     _write(tmp_path, "src/aiaomr/b.py", "def _helper():\n    return 1\n")
     problems = _health().violations(tmp_path)
-    assert any("跨模块 import 私有名 _helper" in problem for problem in problems)
-
-
-def test_cross_module_private_attribute_access_is_reported(tmp_path: Path) -> None:
-    """属性访问 `mod._name` 也要报：它和 `from mod import _name` 是同一类边界破坏。"""
-    _write(tmp_path, "src/aiaomr/a.py", "from . import b as _b\n\n_ALIAS = _b._helper\n")
-    _write(tmp_path, "src/aiaomr/b.py", "def _helper():\n    return 1\n")
-    problems = _health().violations(tmp_path)
-    assert any("跨模块访问私有名 _helper" in problem for problem in problems)
-
-
-
-def test_relative_private_import_is_reported_under_absolute_root(tmp_path: Path) -> None:
-    """回归：`violations()` 常被传绝对 root，相对 import 的私有名过去会漏报。"""
-    _write(tmp_path, "src/aiaomr/a.py", "from .b import _helper\n")
-    _write(tmp_path, "src/aiaomr/b.py", "def _helper():\n    return 1\n")
-    problems = _health().violations(tmp_path)
-    assert any("跨模块 import 私有名 _helper" in problem for problem in problems)
+    assert any(problem_text in problem for problem in problems)
 
 
 def test_comment_ratio_counts_docstrings(tmp_path: Path) -> None:

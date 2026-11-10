@@ -22,6 +22,7 @@ from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
 from PIL import Image
+from tests.fixtures.pages import draw_stem, staff_page, staff_system
 
 DOT_FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "dots"
 
@@ -31,31 +32,11 @@ BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system() -> System:
-    boxes = [
-        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
-        for index, (x0, x1) in enumerate(BOXES)
-    ]
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=boxes,
-        headerX0=0.0,
-        headerX1=80.0,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=BOXES)
 
 
 def _head(x: float = 200.0, y: float = 160.0) -> NoteHead:
@@ -69,7 +50,7 @@ def _dot(arr: np.ndarray, x: int, y: int, size: int = 5) -> None:
 
 
 def _stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
-    arr[top:bottom, x : x + thickness] = 0
+    draw_stem(arr, x, top, bottom, thickness)
 
 
 def _at(marks: list[DotMark], anchor_index: int = 0) -> DotMark | None:
@@ -215,29 +196,26 @@ def test_one_dot_belongs_to_one_head() -> None:
     assert marks[0].anchor_index == 1
 
 
-def test_dot_right_of_rest_anchor_is_detected() -> None:
-    """休止字形右侧的附点：anchor="rest"，anchor_index 指向 rests 列表下标（R-18）。"""
+@pytest.mark.parametrize(
+    ("rest_kwargs", "ink", "dot_xy", "why"),
+    [
+        ({"x": 100.0, "y": 120.0, "width": 38.0, "height": 106.0, "kind": "squiggle",
+         "hooks": None},
+         (120, 226, 100, 138), (150, 170), "休止字形右侧的附点（点距右缘 14 px = 1.17 格）"),
+        ({"x": 100.0, "y": 140.0, "width": 30.0, "height": 60.0, "kind": "hook", "hooks": 1},
+         (140, 200, 100, 130), (134, 147), "高休止字形上端旁的附点（离休止中心 2.1 格）"),
+    ],
+    ids=["right_of_rest_anchor", "high_on_tall_rest"],
+)
+def test_dot_right_of_rest_anchor_is_detected(rest_kwargs, ink, dot_xy, why: str) -> None:
+    """休止字形右侧的附点按休止外接框判位置（R-18）；高休止也不许漏。"""
+    y0, y1, x0, x1 = ink
     arr = _page()
-    rest = RestMark(x=100.0, y=120.0, width=38.0, height=106.0, kind="squiggle", hooks=None)
-    arr[120:226, 100:138] = 0  # 休止字形墨迹
-    _dot(arr, 150, 170)  # 点中心 152：距休止右缘 138 为 14 px = 1.17 格
+    rest = RestMark(**rest_kwargs)
+    arr[y0:y1, x0:x1] = 0  # 休止字形墨迹
+    _dot(arr, *dot_xy)
     marks = find_dots(arr, _system(), DEG, [], rests=[rest])
-    assert len(marks) == 1
-    assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
-
-
-def test_dot_high_on_tall_rest_is_detected() -> None:
-    """高休止字形（八分休止 1.6 格高）的附点画在字形上端旁边，不居中：按休止外接框判纵向。
-
-    六兆年 m38 的附点八分休止：点 y 距休止中心 0.65 格 > 符头的 0.55 格窗口，
-    旧规则漏点 → 几何少 240 tick、小节 underfilled。
-    """
-    arr = _page()
-    rest = RestMark(x=100.0, y=140.0, width=30.0, height=60.0, kind="hook", hooks=1)
-    arr[140:200, 100:130] = 0
-    _dot(arr, 134, 147)  # 点中心 136.5、y=149.5：离休止中心（170）2.1 格
-    marks = find_dots(arr, _system(), DEG, [], rests=[rest])
-    assert len(marks) == 1
+    assert len(marks) == 1, why
     assert (marks[0].anchor, marks[0].anchor_index, marks[0].count) == ("rest", 0, 1)
 
 
@@ -302,38 +280,29 @@ def test_flag_tip_fragment_near_line_is_not_a_dot() -> None:
     assert marks == [], marks
 
 
-def test_flag_ink_near_but_off_line_keeps_dot() -> None:
-    """对照（gallery bar8 的附点八分）：离符尾墨迹近、但点在间里离谱线行远 → 仍是真附点。"""
+@pytest.mark.parametrize(
+    ("ink_bbox", "why"),
+    [
+        ((206.0, 164.0, 220.0, 190.0), "离符尾墨迹近、但点在间里离谱线行远 → 仍是真附点"),
+        ((300.0, 200.0, 320.0, 240.0), "附点离符尾墨迹足够远 → 新排除规则不许误伤"),
+    ],
+    ids=["near_but_off_line", "far_from_flag_ink"],
+)
+def test_flag_ink_rules_keep_real_dots(ink_bbox, why: str) -> None:
+    """R-18 符尾墨迹排除规则的对照：真附点不许被新规则误杀。"""
     arr = _page()
     _stem(arr, 196, 120, 160, thickness=2)
     _dot(arr, 210, 158)
     flags = [FlagMark(stem=0, hooks=1, score=1.0,
                       bbox=(190.0, 100.0, 240.0, 170.0),
-                      ink_bbox=(206.0, 164.0, 220.0, 190.0))]
+                      ink_bbox=ink_bbox)]
     marks = find_dots(
         arr, _system(), DEG, [_head()], rests=(),
         stems=[Stem(x=196.0, top=120.0, bottom=160.0, thickness=2.0,
                     direction="up", head_indices=(0,))],
         beams=(), flags=flags,
     )
-    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)]
-
-
-def test_dot_far_from_flag_ink_is_kept() -> None:
-    """对照：附点离符尾墨迹足够远时仍要判出来（新排除规则不许误伤真附点）。"""
-    arr = _page()
-    _stem(arr, 196, 120, 160, thickness=2)
-    _dot(arr, 210, 158)
-    flags = [FlagMark(stem=0, hooks=1, score=1.0,
-                      bbox=(190.0, 100.0, 240.0, 170.0),
-                      ink_bbox=(300.0, 200.0, 320.0, 240.0))]
-    marks = find_dots(
-        arr, _system(), DEG, [_head()], rests=(),
-        stems=[Stem(x=196.0, top=120.0, bottom=160.0, thickness=2.0,
-                    direction="up", head_indices=(0,))],
-        beams=(), flags=flags,
-    )
-    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)]
+    assert [(mark.anchor, mark.anchor_index, mark.count) for mark in marks] == [("head", 0, 1)], why
 
 
 def test_nd_m48_flag_tip_is_not_a_dot() -> None:

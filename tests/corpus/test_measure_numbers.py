@@ -48,10 +48,8 @@ def test_four_song_printed_chain_is_monotonic(song: str) -> None:
     result = _report(path)
     chain = result["chain"]
     values = [entry.value for entry in chain.entries if entry.value is not None]
-    print(f"{song}: pages={result['pages']} systems={result['systems']} values={values}")
-    print(f"{song} report: {chain.report()}")
-    assert all(isinstance(value, int) and value >= 1 for value in values)
-    assert values == sorted(values)
+    assert all(isinstance(value, int) and value >= 1 for value in values), chain.report()
+    assert values == sorted(values), chain.report()
 
 
 def test_hanabi_page1_chain_excludes_rest_counts() -> None:
@@ -60,12 +58,10 @@ def test_hanabi_page1_chain_excludes_rest_counts() -> None:
     result = _report(HANABI)
     chain = result["chain"]
     values = [entry.value for entry in chain.entries if entry.value is not None]
-    print(f"花火#1: systems={result['systems']} values={values}")
-    print(f"花火#1 report: {chain.report()}")
     # 页首印刷号 1 必须能读出；16/2/12 是休止条大号计数，不许混进号链。
-    assert 1 in values
-    assert not ({16, 2, 12} & set(values))
-    assert values == sorted(values)
+    assert 1 in values, chain.report()
+    assert not ({16, 2, 12} & set(values)), chain.report()
+    assert values == sorted(values), chain.report()
 
 
 def test_printed_chain_is_deterministic() -> None:

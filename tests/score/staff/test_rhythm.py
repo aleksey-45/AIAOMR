@@ -15,34 +15,18 @@ from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
 from aiaomr.score.staff import rhythm
-from tests.fixtures.pages import draw_notehead
+from tests.fixtures.pages import draw_notehead, staff_page, staff_system
 
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system() -> System:
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=80.0, x1=500.0, width=420.0)],
-        headerX0=0.0,
-        headerX1=80.0,
-    )
+def _system():
+    return staff_system(lines=LINES, boxes=((80.0, 500.0),))
 
 
 def _stem(arr: np.ndarray, x: int, top: int, bottom: int) -> None:

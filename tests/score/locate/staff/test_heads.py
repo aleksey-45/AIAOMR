@@ -10,10 +10,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import heads
 from aiaomr.score.locate.staff.heads import NoteHead, find_noteheads
-from tests.fixtures.pages import draw_notehead
+from tests.fixtures.pages import draw_notehead, staff_page, staff_system
 
 DEG = 20.0
 LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
@@ -21,32 +20,11 @@ BOXES = ((80.0, 220.0), (220.0, 360.0), (360.0, 500.0))
 
 
 def _page(width: int = 520, height: int = 300) -> np.ndarray:
-    """白底 + 五条谱线（真图里谱线是 1–2 px 粗）。"""
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 1, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES)
 
 
-def _system(header_x1: float = 80.0) -> System:
-    boxes = [
-        MeasureBox(index=index + 1, printed=None, x0=x0, x1=x1, width=x1 - x0)
-        for index, (x0, x1) in enumerate(BOXES)
-    ]
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=boxes,
-        headerX0=0.0,
-        headerX1=header_x1,
-    )
+def _system(header_x1: float = 80.0):
+    return staff_system(lines=LINES, boxes=BOXES, header_x1=header_x1)
 
 
 def _near(head_list: list[NoteHead], x: float, y: float, tol: float = 1.5) -> NoteHead | None:
@@ -464,7 +442,9 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 def _reference_local_maxima(response: np.ndarray, window: int, floor: float):
-    """旧实现（整图 dilate + 全图 mask）作等价参考。"""
+    """旧实现（整图 dilate + 全图 mask）作等价参考。
+    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """
     import cv2
 
     kernel = np.ones((window, window), np.float32)

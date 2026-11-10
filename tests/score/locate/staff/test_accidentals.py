@@ -20,14 +20,13 @@ import cv2
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import accidentals
 from aiaomr.score.locate.staff.accidentals import (
     AccidentalMark,
     classify_glyph,
     find_accidentals,
 )
-from tests.fixtures.pages import draw_notehead
+from tests.fixtures.pages import draw_notehead, staff_page, staff_system
 
 FIXTURE_DIR = Path(__file__).parent.parent.parent.parent / "fixtures" / "staff" / "accidentals"
 MANIFEST_PATH = FIXTURE_DIR / "manifest.json"
@@ -38,27 +37,11 @@ LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
 
 
 def _synthetic_page(width: int = 560, height: int = 300) -> np.ndarray:
-    arr = np.full((height, width), 255, dtype=np.uint8)
-    for line in LINES:
-        row = int(round(line))
-        arr[row : row + 2, :] = 0
-    return arr
+    return staff_page(width, height, lines=LINES, thickness=2)
 
 
-def _system(width: int = 560) -> System:
-    return System(
-        id=1,
-        page=0,
-        y0=LINES[0],
-        y1=LINES[-1],
-        staffLines=list(LINES),
-        tabY0=0.0,
-        tabY1=0.0,
-        tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=80.0, x1=float(width), width=width - 80.0)],
-        headerX0=0.0,
-        headerX1=80.0,
-    )
+def _system(width: int = 560):
+    return staff_system(lines=LINES, boxes=((80.0, float(width)),), header_x1=80.0)
 
 
 def _draw_flat(arr: np.ndarray, right_x: float, pitch_y: float, deg: float) -> None:
@@ -215,22 +198,19 @@ def test_synthetic_flat_is_recognized() -> None:
     assert right <= 200.0 - 1.2 * DEG / 2.0
 
 
-def test_synthetic_sharp_is_recognized() -> None:
-    arr = _page_with_accidental(_draw_sharp)
+@pytest.mark.parametrize(
+    ("draw", "kind"),
+    [(_draw_sharp, "sharp"), (_draw_natural, "natural")],
+    ids=["sharp", "natural"],
+)
+def test_synthetic_accidental_is_recognized(draw, kind: str) -> None:
+    """合成图上的升号/还原号：定位到一块字形且类别判对。"""
+    arr = _page_with_accidental(draw)
 
     marks = find_accidentals(arr, _system(), DEG)
 
     assert len(marks) == 1
-    assert marks[0].kind == "sharp"
-
-
-def test_synthetic_natural_is_recognized() -> None:
-    arr = _page_with_accidental(_draw_natural)
-
-    marks = find_accidentals(arr, _system(), DEG)
-
-    assert len(marks) == 1
-    assert marks[0].kind == "natural"
+    assert marks[0].kind == kind
 
 
 @pytest.mark.parametrize(

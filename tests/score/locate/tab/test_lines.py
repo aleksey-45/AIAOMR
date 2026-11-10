@@ -54,18 +54,17 @@ def test_five_and_six_line_groups_are_also_found(count: int) -> None:
     assert group.bottom == 200 + 18 * 3
 
 
-def test_line_spacing_at_or_below_1_2_times_note_spacing_is_rejected() -> None:
-    """线距 ≤1.2 倍谱线距时，两组线分不清是哪个带（R-02）。"""
-    runs = _runs([200, 214, 228, 242])  # 线距 14，小于 1.2 × 12 = 14.4
-
-    assert _find(runs) is None
-
-
-def test_non_uniform_spacing_is_rejected() -> None:
-    """线距不齐（18、18、64）就不是一组 TAB 线。"""
-    runs = _runs([200, 218, 236, 300])
-
-    assert _find(runs) is None
+@pytest.mark.parametrize(
+    ("centers", "why"),
+    [
+        ([200, 214, 228, 242], "线距 14，小于 1.2 × 12 = 14.4"),
+        ([200, 218, 236, 300], "线距不齐（18、18、64），不是一组 TAB 线"),
+    ],
+    ids=["spacing_too_small", "non_uniform_spacing"],
+)
+def test_invalid_line_groups_are_rejected(centers, why: str) -> None:
+    """线距 ≤1.2 倍谱线距或线距不齐时，都判不出 TAB 组（R-02）。"""
+    assert _find(_runs(centers)) is None, why
 
 
 def test_gap_to_the_staff_band_must_be_in_range() -> None:

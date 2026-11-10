@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 from PIL import Image
@@ -15,45 +13,20 @@ from aiaomr.cli.helpers import file_sha256
 from aiaomr.cli.stage_input import stage_class5_stitch
 from aiaomr.score.class5.align import PageAssembly, align_frames
 from aiaomr.score.class5.stitch import stitch_pages
-from tests.fixtures.pages import page_with_systems
+from tests.fixtures.fakes import make_ctx, save_png
+from tests.fixtures.pages import tall_video_page
 
 REAL_FRAMES = Path(r"E:\Bass Guitar\AIAOMR\打上花火")
 GAP = 40
 
 
-def _tall_page(n_systems: int = 5, width: int = 1400, deg: int = 12):
-    """一张高合成页：每系统 5+4 条线，逐系统不同的小节线相位与符头块（补丁可区分）。"""
-    height = 60 + n_systems * 320 + 200
-    arr = page_with_systems(n_systems, width=width, height=height, deg=deg)
-    bands: list[tuple[int, int]] = []
-    y = 60
-    for index in range(n_systems):
-        tab_top = y + 4 * deg + 54
-        tab_bottom = tab_top + 3 * 18
-        bands.append((y, tab_bottom))
-        for x in range(100 + (index * 23) % 80, width - 100, 200):
-            arr[y:tab_bottom + 1, x] = 0
-        for k in range(6):
-            left = 150 + 200 * k + (index * 13) % 40
-            top = y + int(1.2 * deg)
-            arr[top:top + 8, left:left + 26] = 0
-        y = tab_bottom + 160
-    return arr, bands
-
-
-def _save(tmp_path: Path, name: str, arr: np.ndarray) -> str:
-    path = tmp_path / name
-    Image.fromarray(arr).convert("RGB").save(path)
-    return str(path)
-
-
 def _overlapping_frames(tmp_path: Path) -> list[str]:
     """帧 A = 系统 1–3、帧 B = 系统 2–4（重叠 2 个系统）；输入顺序反过来。"""
-    arr, bands = _tall_page()
+    arr, bands = tall_video_page()
     frame_a = arr[0:bands[2][1] + 60, :].copy()
     frame_b = arr[bands[1][0] - 60:bands[3][1] + 60, :].copy()
-    later = _save(tmp_path, "b.png", frame_b)
-    earlier = _save(tmp_path, "a.png", frame_a)
+    later = save_png(tmp_path, frame_b, "b.png")
+    earlier = save_png(tmp_path, frame_a, "a.png")
     return [later, earlier]
 
 
@@ -110,17 +83,9 @@ def test_synthetic_overlapping_frames_stitch_in_band_order(tmp_path: Path) -> No
     assert _sha(tmp_path / "again" / again["pages"][0]["path"]) == _sha(page_path)
 
 
-class _Recorder:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, str, dict]] = []
-
-    def emit(self, stage_name: str, event_name: str, level: str = "info", **data) -> None:
-        self.events.append((stage_name, event_name, data))
-
-
-def _ctx(input_class: int, out_dir: Path, pages: list[str]) -> SimpleNamespace:
-    return SimpleNamespace(args=SimpleNamespace(input_class=input_class), pages=list(pages),
-                           out_dir=out_dir, reporter=_Recorder())
+def _ctx(input_class: int, out_dir: Path, pages: list[str]):
+    return make_ctx(out_dir=out_dir, pages=list(pages),
+                    args={"input_class": input_class})
 
 
 def _stitch_events(ctx) -> list[dict]:
