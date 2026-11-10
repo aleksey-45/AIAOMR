@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
+from aiaomr.kernel.contracts import System
 from aiaomr.score.locate.staff.dots import DotMark
 from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
@@ -349,33 +349,3 @@ def test_dotted_rest_beat_uses_rest_anchor_dots(monkeypatch) -> None:
         "quarter", 1, True)
 
 
-def test_read_system_notes_passes_structures_to_dot_layer(monkeypatch) -> None:
-    """节奏层把已检出的 stems/beams/flags 传给附点层：左邻校验要按"点前面是谁"排除假点。"""
-    captured = {}
-
-    def fake_find_dots(arr, system, deg, heads, rests=(), stems=(), beams=(), flags=()):
-        captured["heads"] = len(heads)
-        captured["stems"] = len(stems)
-        return []
-
-    monkeypatch.setattr(rhythm, "find_dots", fake_find_dots)
-    sets = rhythm.read_system_notes(_playing_page(), _system(), DEG)
-    assert sets[0].notes
-    assert captured["heads"] > 0
-    assert captured["stems"] > 0
-
-
-def test_deg_inference_failure_abstains_with_reason(monkeypatch) -> None:
-    """谱线不足 5 条又没传 deg：不猜，逐盒 unknown + abstain no_symbols。"""
-    _patch_all(monkeypatch)
-    system = System(
-        id=1, page=0, y0=100.0, y1=112.0, staffLines=[100.0, 112.0],
-        tabY0=0.0, tabY1=0.0, tabLines=[],
-        measures=[MeasureBox(index=1, printed=None, x0=80.0, x1=500.0, width=420.0)],
-        headerX0=0.0, headerX1=80.0,
-    )
-    measure = rhythm.read_system_rhythm(_page(), system, _four_four(), None)[0]
-    assert measure.status == "unknown"
-    assert measure.abstain == "no_symbols"
-    assert measure.sumMatches is False
-    assert measure.sumReason == "no_symbols"

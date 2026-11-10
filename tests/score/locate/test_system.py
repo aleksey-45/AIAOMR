@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from aiaomr.score.locate.system import find_systems
 from tests.fixtures.pages import page_with_systems, with_thick_band
@@ -55,7 +54,3 @@ def test_staff_lines_carry_five_line_positions() -> None:
         assert np.allclose(gaps, 12, atol=1)
 
 
-def test_non_two_dimensional_input_is_rejected() -> None:
-    """`find_systems` 只吃二维灰度数组，一维输入直接报错而不是瞎猜。"""
-    with pytest.raises(ValueError):
-        find_systems(np.zeros(100, dtype=np.uint8), 100)

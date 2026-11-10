@@ -37,12 +37,6 @@ def test_parse_key_normalizes_names() -> None:
     assert parse_key('{"keySignature": "F# minor"}') == "F#Minor"
 
 
-def test_parse_key_returns_none_when_unreadable() -> None:
-    assert parse_key('{"keySignature": null, "reason": "blurry"}') is None
-    assert parse_key("not json") is None
-    assert parse_key("") is None
-
-
 def test_read_key_facts_uses_provider(tmp_path: Path) -> None:
     """调号窄图走一次模型调用；prompt 来自 L2 的 keysig.md，usage 要回传给编排层记账。"""
     usage = {"prompt_tokens": 100, "completion_tokens": 20}

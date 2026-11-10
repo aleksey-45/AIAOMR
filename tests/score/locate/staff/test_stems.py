@@ -11,7 +11,7 @@ import pytest
 
 from aiaomr.score.locate.staff import stems as stems_module
 from aiaomr.score.locate.staff.heads import NoteHead
-from aiaomr.score.locate.staff.stems import Stem, find_stems
+from aiaomr.score.locate.staff.stems import find_stems
 from tests.fixtures.pages import draw_stem, staff_page, staff_system
 
 DEG = 12.0
@@ -91,15 +91,6 @@ def test_thickness_outside_band_is_rejected() -> None:
     assert find_stems(arr, _system(), DEG, [_head(200.0, 100.0)]) == []
 
 
-def test_stem_table_is_deterministic() -> None:
-    """同输入调两次，Stem 列表逐字段相等。"""
-    arr = _page()
-    _draw_stem(arr, x=200, top=60, bottom=100, thickness=2)
-    system = _system()
-    heads = [_head(200.0, 100.0)]
-    assert find_stems(arr, system, DEG, heads) == find_stems(arr, system, DEG, heads)
-
-
 def test_finds_stem_far_below_staff() -> None:
     """符头在谱表下方 4 格、干朝上：仍在检测带内（2.5 格带的实现会漏掉）。"""
     arr = _page(height=320)
@@ -147,20 +138,6 @@ def test_long_stem_without_head_is_rejected() -> None:
     heads = [_head(400.0, 100.0)]  # 远处的头：长竖线配不上任何头
 
     assert find_stems(arr, _system(), DEG, heads) == []
-
-
-def test_stem_dataclass_has_no_semantics() -> None:
-    """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
-    assert set(Stem.__dataclass_fields__) == {
-        "x", "top", "bottom", "thickness", "direction", "head_indices"
-    }
-    # 向后兼容：旧写法 `head_index=` 仍能构造，属性桥接首个头。
-    legacy = Stem(x=1.0, top=2.0, bottom=3.0, thickness=2.0,
-                  direction="up", head_index=4)
-    assert legacy.head_indices == (4,)
-    assert legacy.head_index == 4
-    assert Stem(x=1.0, top=2.0, bottom=3.0, thickness=2.0,
-                direction=None).head_index is None
 
 
 @pytest.mark.parametrize(

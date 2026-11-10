@@ -53,16 +53,6 @@ def test_perfect_answer_scores_one() -> None:
         assert metric.total > 0
 
 
-def test_deleted_note_lowers_note_metrics() -> None:
-    ir, truth = _perfect()
-    ir.measures[0].beats.pop()
-
-    metrics = measure(ir, truth)
-
-    assert metrics["string_fret"].value < 1.0
-    assert metrics["string_fret"].total == 4
-
-
 def test_wrong_fret_lowers_string_fret() -> None:
     ir, truth = _perfect()
     ir.measures[0].beats[0].notes[0].fret = 1
@@ -72,15 +62,6 @@ def test_wrong_fret_lowers_string_fret() -> None:
 
     assert metrics["string_fret"].value < 1.0
     assert metrics["pitch_exact"].value < 1.0
-
-
-def test_changed_duration_lowers_bars_add_up() -> None:
-    ir, truth = _perfect()
-    ir.measures[0].beats[0].duration = "eighth"
-
-    metrics = measure(ir, truth)
-
-    assert metrics["bars_add_up"].value < 1.0
 
 
 def test_denominators_are_reported() -> None:

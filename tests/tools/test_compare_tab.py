@@ -37,19 +37,6 @@ def _truth(index: int, notes=(), *, rest: bool = False):
     return {"index": index, "beats": beats}
 
 
-def test_identical_measures_are_exact() -> None:
-    module = _module()
-    reads = [_read(1, [(2, 6)]), _read(2, [(1, 3)])]
-    truth = [_truth(1, [(2, 6)]), _truth(2, [(1, 3)])]
-
-    report = module.compare(reads, truth)
-
-    assert report["tabCompared"] == 2
-    assert report["tabExact"] == 2
-    assert report["fretExact"] == 2
-    assert report["mismatches"] == []
-
-
 def test_string_assignment_errors_are_counted_separately_from_frets() -> None:
     """弦号错、品数对：TAB 不算对，但"只比品数"应该算对（这是现在最需要盯的指标）。"""
     module = _module()

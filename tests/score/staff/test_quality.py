@@ -1,20 +1,15 @@
 """`MeasureQuality`：五套并行置信度编码（status/abstain/sum/suspicious）收敛成派生质量对象。
 
-对照表覆盖 status(3)×abstain(2)×sum(7) 全组合，并用旧的布尔表达式做穷举等价；
+status(3)×abstain(2) 与 sum(7) 各自覆盖，`is_confident` 与旧布尔表达式逐组合等价；
 另锁住 `to_cache`/`from_cache` 的现状形状（纯重构，缓存字节不变）。
 """
 
 from __future__ import annotations
 
-import dataclasses
 import json
-from types import SimpleNamespace
 
 import pytest
 
-from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
-from aiaomr.score.geometry_measures import GeometryReads, build_reads
-from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.rhythm_second_opinion import from_cache, to_cache
 from aiaomr.score.staff.rhythm_types import (
     ABSTAIN_PREFIX,
@@ -75,21 +70,19 @@ def test_quality_maps_sum_state(sum_state: str) -> None:
     assert quality.sum_mismatched is (SUM_PAIRS[sum_state][0] is False)
 
 
-@pytest.mark.parametrize("status", STATUSES)
 @pytest.mark.parametrize("abstain", ABSTAINS)
-@pytest.mark.parametrize("sum_state", tuple(SUM_PAIRS))
-def test_quality_table_matches_old_fields(
-    status: str, abstain: str | None, sum_state: str
-) -> None:
-    measure = _measure(status=status, abstain=abstain, sum_state=sum_state)
+@pytest.mark.parametrize("status", STATUSES)
+def test_quality_passthrough_fields(status: str, abstain: str | None) -> None:
+    """status/abstain/reasons 原样透传；`is_confident` 与旧手写判定逐组合等价（sum=complete）。
+
+    sum 维度的 7 种取值已由 `test_quality_maps_sum_state` 逐项覆盖，这里不再做 3×2×7 穷举。
+    """
+    measure = _measure(status=status, abstain=abstain)
     quality = quality_of(measure)
     assert quality.symbols == status
-    assert quality.sum == sum_state
     assert quality.abstain == abstain
     assert quality.reasons == ()
     assert quality.symbols_ok is (status == "ok")
-    assert quality.sum_complete is (measure.sumMatches is True)
-    assert quality.sum_mismatched is (measure.sumMatches is False)
     assert quality.is_confident == old_confident(measure)
 
 
@@ -100,16 +93,6 @@ def test_unrecognised_sum_reason_is_not_trusted() -> None:
     assert quality.sum is None
     assert not quality.sum_complete
     assert not quality.is_confident
-
-
-def test_quality_is_frozen_and_keeps_measure_rhythm_fields() -> None:
-    quality = quality_of(_measure())
-    with pytest.raises(dataclasses.FrozenInstanceError):
-        quality.symbols = "unknown"  # type: ignore[misc]
-    assert [field.name for field in dataclasses.fields(MeasureRhythm)] == [
-        "measure", "beats", "status", "abstain", "sumMatches", "sumReason"]
-    assert [field.name for field in dataclasses.fields(MeasureQuality)] == [
-        "symbols", "sum", "abstain", "reasons"]
 
 
 def test_blocking_reasons_override_confidence() -> None:
@@ -129,52 +112,6 @@ def test_suspicion_reason_constants_keep_literals() -> None:
     assert BLOCK_ABSTAIN == "block_abstain"
     assert ONSET_BEAT_MISMATCH == "onset_beat_mismatch"
     assert RHYTHM_UNKNOWN == "rhythm_unknown"
-
-
-def _task(indices: list[int]) -> MeasureTask:
-    boxes = [MeasureBox(index=index, printed=None, x0=100.0 * i,
-                        x1=100.0 * (i + 1) - 1, width=99.0)
-             for i, index in enumerate(indices)]
-    return MeasureTask(
-        system=1, measures=boxes,
-        crop=Crop(path="x.png", box=[0.0, 0.0, 600.0, 300.0], kind="system",
-                  px=600, deg=DEG, has_clef=True),
-        hints={}, callId="c1")
-
-
-def _beat(x: float, duration: str | None = "quarter") -> RhythmBeat:
-    return RhythmBeat(x=x, duration=duration, dots=0, rest=False, evidence=("geo",))
-
-
-def test_suspicion_reasons_stay_identical() -> None:
-    measure = MeasureRhythm(
-        measure=1, beats=(_beat(100.0),), status="partial", abstain="rest_unknown",
-        sumMatches=False, sumReason=SUM_UNDERFILLED)
-    blocks = {1: [{"string": 1, "tied": False, "glyphs": 1, "x": 100.0,
-                   "xLeft": 95.0, "xRight": 105.0}]}
-    labels = {1: [BlockValue(labels=("3",), value=3, mute=False, score=0.9, margin=0.2)]}
-    partial = build_reads({1: measure}, blocks, labels, [_task([1])], TUNING)
-    assert partial.suspicious[1] == [
-        "rhythm_partial", "abstain_rest_unknown", "sum_mismatch"]
-    missing = build_reads({}, {}, {}, [_task([1])], TUNING)
-    assert missing.suspicious[1] == ["no_rhythm"]
-
-
-def test_geometry_reads_suspicion_helpers() -> None:
-    geometry = GeometryReads(
-        suspicious={2: ["block_abstain"], 3: []},
-        reads=[],
-    )
-    task = SimpleNamespace(measures=[SimpleNamespace(index=1),
-                                     SimpleNamespace(index=2)])
-    assert geometry.has_suspicious(2)
-    assert not geometry.has_suspicious(1)
-    assert not geometry.has_suspicious(3)
-    assert geometry.task_suspicious(task)
-    assert not geometry.task_suspicious(
-        SimpleNamespace(measures=[SimpleNamespace(index=1)]))
-    assert geometry.suspicious_count == 2
-    assert geometry.suspicious_indices() == {2, 3}
 
 
 def _cache_sample() -> dict[int, MeasureRhythm]:

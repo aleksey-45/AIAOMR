@@ -120,13 +120,3 @@ def test_prepare_task_memoized_across_passes(monkeypatch) -> None:
     assert pass2.classes == fresh2.classes
 
 
-def test_prepare_task_recomputes_without_prepared(monkeypatch) -> None:
-    """不传 `prepared`（默认 None）保持旧行为：每次调用都重新扫描。"""
-    tasks, systems, images, reads = _build((1,))
-    ids = {call_id: id(image) for call_id, image in images.items()}
-    scanned, _glyphs = _count_prepare_calls(monkeypatch)
-
-    read_tab_facts(tasks, systems, images, None)
-    read_tab_facts(tasks, systems, images, reads)
-
-    assert _counts_by_call(images, scanned, ids) == {call_id: 2 for call_id in images}

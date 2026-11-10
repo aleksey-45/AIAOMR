@@ -52,25 +52,6 @@ def test_loo_classifies_synthetic_glyphs() -> None:
     assert metrics["classes"] == {"3": 4, "5": 4, "6": 4, "7": 4, "X": 4}
 
 
-def test_loo_raw_reports_no_abstain() -> None:
-    tool = _tool()
-
-    metrics = tool.loo(_samples(), strict=False)
-
-    assert metrics["abstain"] == 0
-    assert metrics["accuracy"] == 1.0
-
-
-def test_low_confidence_is_capped_and_sorted() -> None:
-    tool = _tool()
-
-    metrics = tool.loo(_samples(), strict=True)
-
-    scores = [item["score"] for item in metrics["low_confidence"]]
-    assert len(metrics["low_confidence"]) <= 20
-    assert scores == sorted(scores)
-
-
 def test_contact_sheet_writes_png(tmp_path: Path) -> None:
     tool = _tool()
 

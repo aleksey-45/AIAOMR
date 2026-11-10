@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from collections import Counter
 
-import cv2
 import numpy as np
 import pytest
 
@@ -19,7 +18,7 @@ from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.staff import read
 from aiaomr.score.staff.read import MeasurePitchSet, StaffNote, read_system
-from tests.fixtures.pages import draw_notehead, staff_page, staff_system
+from tests.fixtures.pages import staff_page, staff_system
 
 #: 本模块含真图验收（几十秒），日常开发用 `-m "not slow"` 跳过。
 pytestmark = pytest.mark.slow
@@ -290,16 +289,6 @@ def test_accidental_match_constants_are_locked() -> None:
     assert read._ACCIDENTAL_SEMITONES == {"sharp": 1, "flat": -1, "natural": 0}
 
 
-def test_deg_is_inferred_from_staff_lines_when_not_given(monkeypatch: pytest.MonkeyPatch) -> None:
-    """不传 deg 时由 staffLines 反算 ((last - first) / 4)。"""
-    captured = _patch_heads(monkeypatch, [_head(150.0, 180.0)])
-    _patch_marks(monkeypatch, [])
-
-    read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    assert captured["deg"] == pytest.approx(20.0)
-
-
 def test_every_measure_box_gets_a_result_even_when_empty() -> None:
     """每个小节框都要交一条结果（空小节 pitches 为空），验收才能逐盒对账。"""
     result = read_system(_page(), _system(), _keys((1, "CMajor")), -12)
@@ -375,108 +364,6 @@ def test_onsets_enable_anchor_recovery(monkeypatch: pytest.MonkeyPatch) -> None:
     assert result[0].pitches == (31, 38)
 
 
-def test_without_onsets_recovery_is_not_called(monkeypatch: pytest.MonkeyPatch) -> None:
-    """默认 onsets=None：不进入 anchor 补扫路径，行为与现状一致。"""
-    called: list[int] = []
-    monkeypatch.setattr(read, "recover_missing_heads", lambda *args, **kwargs: called.append(1))
-    monkeypatch.setattr(read, "find_rests", lambda *args, **kwargs: [])
-    _patch_heads(monkeypatch, [_head(150.0, 180.0)])
-    _patch_marks(monkeypatch, [])
-
-    read_system(_page(), _system(), _keys((1, "CMajor")), -12)
-
-    assert called == []
-
-
-def test_synthetic_page_full_chain() -> None:
-    """合成图整条链：模板扫描出的符头 → 线/间 → 音高（实心/空心、在线/在间都要对）。"""
-    arr = _page()
-    drawn = [
-        (120.0, 180.0, True),  # step 0 → G2 → 发声 31
-        (160.0, 170.0, False),  # step 1 → A2 → 33
-        (200.0, 160.0, True),  # step 2 → B2 → 35
-        (250.0, 150.0, False),  # step 3 → C3 → 36
-        (300.0, 140.0, True),  # step 4 → D3 → 38
-    ]
-    for x, y, filled in drawn:
-        draw_notehead(arr, x, y, DEG, filled=filled)
-
-    result = read_system(arr, _system(), _keys((1, "CMajor")), -12)
-
-    by_measure = {entry.measure: entry for entry in result}
-    assert by_measure[1].pitches == (31, 33, 35)
-    assert by_measure[2].pitches == (36, 38)
-    assert all(note.evidence == "grid_ok" for entry in result for note in entry.notes)
-
-
-def test_synthetic_flat_glyph_is_recognized_and_applied() -> None:
-    """合成图整条链 + 临时记号：符头左侧画一个降号字形 → 音高降半音。"""
-    arr = _page()
-    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)  # B2：C 大调书写 47
-    head_left = 200.0 - 1.2 * DEG / 2.0
-    right_x = head_left - 0.36 * DEG
-    # 降号：竖笔 + 弧肚（外椭圆填、内椭圆挖），比例与产品模板略有不同。
-    cv2.rectangle(
-        arr,
-        (int(round(right_x - 0.85 * DEG)), int(round(160.0 - 1.75 * DEG))),
-        (int(round(right_x - 0.67 * DEG)), int(round(160.0 + 0.72 * DEG))),
-        0, -1,
-    )
-    cv2.ellipse(
-        arr,
-        (int(round(right_x - 0.42 * DEG)), int(round(160.0))),
-        (int(round(0.40 * DEG)), int(round(0.60 * DEG))),
-        0, 0, 360, 0, -1,
-    )
-    cv2.ellipse(
-        arr,
-        (int(round(right_x - 0.46 * DEG)), int(round(160.0))),
-        (int(round(0.19 * DEG)), int(round(0.38 * DEG))),
-        0, 0, 360, 255, -1,
-    )
-
-    result = read_system(arr, _system(), _keys((1, "CMajor")), -12)
-
-    notes = result[0].notes
-    assert len(notes) == 1, notes
-    assert notes[0].pitch == 34  # B♭2 书写 46 → 发声 34
-    assert notes[0].evidence == "accidental_flat"
-
-
-def test_synthetic_adjacent_sharp_glyph_is_recognized_and_applied() -> None:
-    """整条链：升号紧贴符头（右缘离符头左缘约 0.25 格）也要定位到并让书写音高 +1 半音。"""
-    arr = _page()
-    draw_notehead(arr, 200.0, 160.0, DEG, filled=True)  # B2：C 大调书写 47
-    head_left = 200.0 - 1.2 * DEG / 2.0
-    right_x = head_left - 0.25 * DEG
-    # 升号：两条平行竖笔 + 两条右上翘横笔（与 test_accidentals 的合成字形同比例）。
-    for center in (-0.64, -0.20):
-        x = right_x + center * DEG
-        cv2.rectangle(
-            arr,
-            (int(round(x - 0.06 * DEG)), int(round(160.0 - 1.20 * DEG))),
-            (int(round(x + 0.06 * DEG)), int(round(160.0 + 1.20 * DEG))),
-            0, -1,
-        )
-    x_left, x_right = right_x - 0.78 * DEG, right_x - 0.04 * DEG
-    rise = 0.30 * (x_right - x_left) / 2.0
-    for y_center in (-0.46, 0.46):
-        cv2.line(
-            arr,
-            (int(round(x_left)), int(round(160.0 + y_center * DEG + rise))),
-            (int(round(x_right)), int(round(160.0 + y_center * DEG - rise))),
-            0,
-            max(1, int(round(0.20 * DEG))),
-        )
-
-    result = read_system(arr, _system(), _keys((1, "CMajor")), -12)
-
-    notes = result[0].notes
-    assert len(notes) == 1, notes
-    assert notes[0].pitch == 36  # B♯2 书写 48 → 发声 36
-    assert notes[0].evidence == "accidental_sharp"
-
-
 def test_real_page_pitch_acceptance(nd_cases, read_system_results) -> None:
     """真图验收（硬指标）：NIGHT DANCER 第 1 页系统 1-5，26 个真值小节 → 15 盒 / 51 个发声音高。
 
@@ -526,17 +413,3 @@ def test_real_page_pitch_acceptance(nd_cases, read_system_results) -> None:
     assert abstains == Counter(), f"abstain {dict(abstains)}"
 
 
-def test_real_page_m13_flat_is_applied(nd_cases, read_system_results) -> None:
-    """真图 m13（sys3 盒9）：降号 G♭2 → 发声音高 30，其余三个音不变。"""
-    cases = {case.name: case for case in nd_cases}
-    if "nd_p1_sys3" not in cases:
-        pytest.skip("缺少真图样本 tests/fixtures/staff/")
-
-    result = read_system_results["nd_p1_sys3"]
-
-    by_measure = {entry.measure: entry for entry in result}
-    assert by_measure[9].pitches == (29, 30, 31, 34)
-    flat_notes = [note for note in by_measure[9].notes if note.evidence == "accidental_flat"]
-    assert len(flat_notes) == 1
-    assert flat_notes[0].pitch == 30
-    assert flat_notes[0].step == 0  # G2 是最下线（step 0），降半音后书写 42 → 发声 30

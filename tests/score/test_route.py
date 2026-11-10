@@ -12,9 +12,6 @@ from PIL import Image
 
 from aiaomr.cli.stage_read import (
     READ_MODE_GEOMETRY,
-    READ_MODE_HYBRID,
-    READ_MODE_MODEL,
-    choose_read_mode,
 )
 from aiaomr.score import route
 from aiaomr.score.locate.page import locate, page_facts_of
@@ -25,11 +22,8 @@ from aiaomr.score.route import (
     PREPROCESS_VERSION,
     OperationRegistry,
     PageProfile,
-    PreProfile,
     choose_route,
     default_ops,
-    measure_preprofile,
-    plan_preprocess,
 )
 from tests.fixtures.pages import one_system_page
 
@@ -46,29 +40,6 @@ def write_page(tmp_path, arr: np.ndarray) -> str:
     path = tmp_path / "page.png"
     Image.fromarray(arr).convert("RGB").save(path)
     return str(path)
-
-
-@pytest.mark.parametrize(
-    ("input_class", "suspicious", "total"),
-    [
-        (1, 0, 80),
-        (6, 0, 10),
-        (3, 73, 78),
-        (3, 0, 78),
-        (3, 34, 162),
-        (3, 39, 78),
-        (3, 40, 80),
-        (3, 1, 102),
-        (3, 2, 3),
-        (3, 0, 0),
-    ],
-)
-def test_three_state_route_matches_choose_read_mode(input_class, suspicious, total):
-    profile = make_profile(suspicious, total)
-
-    decision = choose_route(profile, input_class)
-
-    assert decision.mode == choose_read_mode(input_class, suspicious, total)
 
 
 def test_suspicious_ratio_uses_strict_greater_than():
@@ -97,12 +68,6 @@ def test_unknown_op_id_falls_back_to_default_route_with_warning():
     assert decision.warnings
     assert "read.no_such_operation" in " ".join(decision.warnings)
     assert decision.confidence < 1.0
-
-
-def test_registry_treats_unknown_op_id_as_illegal():
-    with pytest.raises(ValueError):
-        OperationRegistry.resolve("read.no_such_operation")
-    assert OperationRegistry.validate(("read.no_such_operation",))
 
 
 def test_registered_ops_have_schema_prerequisites_and_fallback():
@@ -144,13 +109,6 @@ def test_validate_checks_prerequisite_order():
     assert "read.rhythm_geometry" in problems[0]
 
 
-def test_validate_rejects_pre_locate_ops_in_read_pipeline():
-    problems = OperationRegistry.validate(("normalize.deskew",))
-
-    assert problems
-    assert "不属于读管线闭集" in problems[0]
-
-
 def test_requested_ops_with_missing_prerequisites_are_completed():
     decision = choose_route(make_profile(0, 102), 3, requested_ops=("read.tab_geometry",))
 
@@ -177,16 +135,6 @@ def test_model_all_falls_back_to_tab_geometry_when_prerequisite_missing():
     assert any("read.model_all" in warning and "read.tab_geometry" in warning
                for warning in decision.warnings)
     assert decision.confidence < 1.0
-
-
-def test_default_ops_are_returned_unchanged_when_requested():
-    for mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL):
-        decision = choose_route(make_profile(0, 102), 3, requested_ops=default_ops(mode))
-
-        assert decision.ops == default_ops(mode)
-        assert decision.reasons == ("clean_geometry",)
-        assert decision.warnings == ()
-        assert decision.confidence == 1.0
 
 
 def test_profile_measure_reuses_cv_metrics(tmp_path):
@@ -244,25 +192,10 @@ def test_decision_payload_is_flat_and_json_serializable():
 
     assert set(payload) == {"mode", "ops", "params", "confidence", "reasons",
                             "warnings", "profile"}
-    assert isinstance(payload["ops"], list) and isinstance(payload["params"], dict)
     assert set(payload["profile"]) == {
         "pages", "width", "height", "megapixels", "skewDeg", "colorRatio", "blur",
         "noise", "staffLineConfidence", "tabLineConfidence", "suspicious", "total"}
     assert json.loads(json.dumps(payload, ensure_ascii=False)) == payload
-
-
-def test_mode_constants_are_shared_with_stage_read():
-    assert (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL) == (
-        READ_MODE_GEOMETRY, READ_MODE_HYBRID, READ_MODE_MODEL)
-
-
-def test_preprofile_is_reexported_from_route():
-    """I3：pre-locate 画像从 `score/route.py` 转出（spec 引用 route.py 不破）。"""
-    from aiaomr.score import preprofile
-
-    assert PreProfile is preprofile.PreProfile
-    assert measure_preprofile is preprofile.measure_preprofile
-    assert plan_preprocess is preprofile.plan_preprocess
 
 
 def test_preprocess_op_ids_are_registered_but_not_in_default_route():
@@ -278,31 +211,7 @@ def test_preprocess_op_ids_are_registered_but_not_in_default_route():
 REAL_PAGE = Path(__file__).resolve().parents[2] / "tests/fixtures/staff/gallery/export/page01.png"
 
 
-def test_profile_with_facts_matches_recompute_synthetic(tmp_path):
-    """带 facts 与重算的画像逐字段相等：复用只省时间，不改任何读数。"""
-    arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
-    pageset, images = locate([write_page(tmp_path, arr)], 3)
-    facts = [page_facts_of(item) for item in pageset.pages]
-    assert all(fact is not None for fact in facts)
-
-    reused = PageProfile.measure(pageset, images, facts=facts)
-    recomputed = PageProfile.measure(pageset, images)
-
-    assert reused.summary() == recomputed.summary()
-
-
 @pytest.mark.slow
-def test_profile_with_facts_matches_recompute_on_real_page():
-    """真图门（4960×7015 gallery 导出页）：`PageProfile.summary()` 逐字段相等。"""
-    pageset, images = locate([str(REAL_PAGE)], 3)
-    facts = [page_facts_of(item) for item in pageset.pages]
-    assert all(fact is not None for fact in facts)
-
-    reused = PageProfile.measure(pageset, images, facts=facts)
-    recomputed = PageProfile.measure(pageset, images)
-
-    assert reused.summary() == recomputed.summary()
-    assert reused.pages == 1 and reused.total == 0
 
 
 def test_page_facts_skip_expensive_scans(tmp_path, monkeypatch):

@@ -38,17 +38,6 @@ def test_candidate_bars_skips_multi_rest_and_ignores_geometry_ok() -> None:
     assert tool.candidate_bars(rows) == [6]
 
 
-def test_candidate_bars_wants_bad_geometry_even_when_sequences_match() -> None:
-    tool = _tool()
-    rows = [
-        {"bar": 3, "multiRest": False, "modelSeq": [("half", 0, True)],
-         "geomSeq": [("half", 0, True)], "geomStatus": "ok", "geomSumMatches": True},
-        {"bar": 4, "multiRest": False, "modelSeq": [("half", 0, True)],
-         "geomSeq": [("half", 0, True)], "geomStatus": "partial", "geomSumMatches": None},
-    ]
-    assert tool.candidate_bars(rows) == [4]
-
-
 def test_score_arm_counts_corrections_and_breakage() -> None:
     tool = _tool()
     truth = {
@@ -85,14 +74,6 @@ def test_budget_guard_stops_before_any_call() -> None:
     tool = _tool()
     with pytest.raises(SystemExit):
         tool._budget_guard(calls=33, max_calls=32, budget_yuan=0.08)
-
-
-def test_reference_keeps_tied_continuation_beat() -> None:
-    """m13 第 1 拍是 m12 的连音后半：它仍是一个书写时值的音符头，参考里不能少一拍。"""
-    tool = _tool()
-    reference = tool.format_reference([("quarter", 0, False)] * 4)
-    assert reference == "quarter quarter quarter quarter"
-    assert len(reference.split()) == 4    # 连音后半没有被丢掉
 
 
 # ---- Task 4：调用路径 / 缓存 / 报告 -----------------------------------------

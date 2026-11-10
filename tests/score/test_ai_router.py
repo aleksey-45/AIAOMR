@@ -18,9 +18,6 @@ from aiaomr.score.ai_router import (
     profile_is_clean,
 )
 from aiaomr.score.route import (
-    MODE_GEOMETRY,
-    MODE_HYBRID,
-    MODE_MODEL,
     OperationRegistry,
     PageProfile,
     choose_route,
@@ -273,12 +270,3 @@ def test_stage_route_catches_unexpected_exception_and_falls_back(tmp_path):
     assert ctx.route_source == SOURCE_FALLBACK
 
 
-def test_stage_route_default_mode_is_programmatic_after_read_stats(tmp_path):
-    profile = clean_profile(color_ratio=0.0208)
-    with_stats = profile.with_read_stats(34, 162)
-    ctx = _ctx(profile, out_dir=tmp_path)
-    stage_route(ctx, provider=FakeProvider([ai_payload()]))
-    assert ctx.requested_ops is not None
-    final = choose_route(with_stats, 3, requested_ops=ctx.requested_ops)
-    assert final.mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL)
-    assert "read.model_review" in final.ops

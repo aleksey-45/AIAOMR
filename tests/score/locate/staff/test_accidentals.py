@@ -22,7 +22,6 @@ import pytest
 
 from aiaomr.score.locate.staff import accidentals
 from aiaomr.score.locate.staff.accidentals import (
-    AccidentalMark,
     classify_glyph,
     find_accidentals,
 )
@@ -145,23 +144,6 @@ def _load_patch(entry: dict) -> np.ndarray:
     return np.asarray(Image.open(FIXTURE_DIR / entry["patch"]).convert("L"))
 
 
-def test_real_glyph_fixtures_are_present() -> None:
-    """fixtures 必须真的在：三类真图字形各至少一个，降号 ≥3 个，还有负样本。"""
-    fixtures = _fixtures()
-    assert fixtures, "缺少 tests/fixtures/staff/accidentals/manifest.json"
-    by_label: dict[str, int] = {}
-    for entry in fixtures:
-        by_label[entry["label"]] = by_label.get(entry["label"], 0) + 1
-        assert (FIXTURE_DIR / entry["patch"]).exists(), entry["name"]
-        assert entry["deg"] > 0 and len(entry["staffLines"]) == 5
-        assert len(entry["anchor"]) == 2
-        assert entry["source"]["page"] >= 1
-    assert by_label.get("flat", 0) >= 3
-    assert by_label.get("sharp", 0) >= 1
-    assert by_label.get("natural", 0) >= 1
-    assert by_label.get("other", 0) >= 1
-
-
 @pytest.mark.parametrize("entry", _fixtures(), ids=lambda entry: entry["name"])
 def test_real_glyph_classification_matches_label(entry: dict) -> None:
     """真图字形逐样本锁分类：label=flat/sharp/natural 必须认出同类；other 必须 unknown。"""
@@ -188,7 +170,6 @@ def test_synthetic_flat_is_recognized() -> None:
 
     assert len(marks) == 1
     mark = marks[0]
-    assert isinstance(mark, AccidentalMark)
     assert mark.kind == "flat"
     assert mark.score > 0.0
     assert abs(mark.y - 160.0) <= 0.45 * DEG
@@ -279,15 +260,6 @@ def test_mark_is_not_reported_for_plain_page() -> None:
     assert find_accidentals(arr, _system(), DEG) == []
 
 
-def test_classify_glyph_returns_unknown_for_blank_canvas() -> None:
-    """什么都没有的画布：unknown，不许硬分一个类别。"""
-    arr = np.full((300, 560), 255, dtype=np.uint8)
-
-    kind, score = classify_glyph(arr, DEG, 200.0, 160.0, list(LINES))
-
-    assert kind == "unknown"
-
-
 def test_real_page_find_accidentals_reports_m13_flat() -> None:
     """真图整条定位链：NIGHT DANCER p1 系统 3 只有 1 个临时记号（m13 的降号）。
 
@@ -311,43 +283,50 @@ def test_real_page_find_accidentals_reports_m13_flat() -> None:
     assert mark.score >= accidentals._FLAT_NCC_MIN
 
 
+#: §5.2 登记的临时记号窗口/分类常量（全部 deg 化）；改阈值先改规格。
+_ACCIDENTAL_CONSTANTS = {
+    "_ACCIDENTAL_LEFT_NEAR_DEG": 0.0,
+    "_ACCIDENTAL_LEFT_FAR_DEG": 1.3,
+    "_ACCIDENTAL_DY_DEG": 0.75,
+    "_ACCIDENTAL_MIN_WIDTH_DEG": 0.15,
+    "_ACCIDENTAL_MAX_WIDTH_DEG": 1.2,
+    "_ACCIDENTAL_MIN_HEIGHT_DEG": 0.35,
+    "_ACCIDENTAL_MAX_HEIGHT_DEG": 1.6,
+    "_ACCIDENTAL_MIN_AREA_DEG2": 0.03,
+    "_ACCIDENTAL_CENTER_DY_DEG": 0.45,
+    "_ACCIDENTAL_HEAD_CLEARANCE_DEG": 0.1,
+    "_ACCIDENTAL_LINE_SPAN_DEG": 2.0,
+    "_ACCIDENTAL_CONTRAST": 0.5,
+    "_ACCIDENTAL_BACKGROUND_PERCENTILE": 90.0,
+    "_GLYPH_PATCH_LEFT_DEG": 1.55,
+    "_GLYPH_PATCH_RIGHT_DEG": 0.20,
+    "_GLYPH_PATCH_UP_DEG": 1.95,
+    "_GLYPH_PATCH_DOWN_DEG": 1.60,
+    "_STAFF_LINE_IGNORE_DEG": 0.06,
+    "_LINE_IGNORE_EXTRA_PX": 1,
+    "_TEMPLATE_SUPERSAMPLE": 3,
+    "_INK_LEVEL": 0.5,
+    "_GLYPH_SCALES": (0.82, 0.92, 1.0, 1.08, 1.16),
+    "_GLYPH_OFFSETS_DEG": (-0.20, -0.10, 0.0, 0.10, 0.20),
+    "_TALL_STROKE_RATIO": 0.72,
+    "_STROKE_COLUMN_MERGE_PX": 2,
+    "_GLYPH_MIN_HEIGHT_DEG": 2.0,
+    "_GLYPH_MAX_HEIGHT_DEG": 3.4,
+    "_GLYPH_MAX_WIDTH_DEG": 1.35,
+    "_SUBSTANTIAL_COLUMN_FRAC": 0.35,
+    "_STROKE_MIN_WIDTH_DEG": 0.06,
+    "_STROKE_MAX_WIDTH_DEG": 0.40,
+    "_STROKE_X_MIN_DEG": -1.15,
+    "_STROKE_X_MAX_DEG": -0.05,
+    "_STROKE_ALIGN_TOL_DEG": 0.30,
+    "_STROKE_OFFSET_MIN_DEG": 0.40,
+    "_FLAT_NCC_MIN": 0.42,
+    "_SHARP_NCC_MIN": 0.55,
+    "_NATURAL_NCC_MIN": 0.55,
+}
+
+
 def test_accidental_constants_are_locked() -> None:
     """§5.2：临时记号窗口（近端 0.0 格，GP8 紧贴符头）与分类常量锁住（全部 deg 化）。"""
-    assert accidentals._ACCIDENTAL_LEFT_NEAR_DEG == 0.0
-    assert accidentals._ACCIDENTAL_LEFT_FAR_DEG == 1.3
-    assert accidentals._ACCIDENTAL_DY_DEG == 0.75
-    assert accidentals._ACCIDENTAL_MIN_WIDTH_DEG == 0.15
-    assert accidentals._ACCIDENTAL_MAX_WIDTH_DEG == 1.2
-    assert accidentals._ACCIDENTAL_MIN_HEIGHT_DEG == 0.35
-    assert accidentals._ACCIDENTAL_MAX_HEIGHT_DEG == 1.6
-    assert accidentals._ACCIDENTAL_MIN_AREA_DEG2 == 0.03
-    assert accidentals._ACCIDENTAL_CENTER_DY_DEG == 0.45
-    assert accidentals._ACCIDENTAL_HEAD_CLEARANCE_DEG == 0.1
-    assert accidentals._ACCIDENTAL_LINE_SPAN_DEG == 2.0
-    assert accidentals._ACCIDENTAL_CONTRAST == 0.5
-    assert accidentals._ACCIDENTAL_BACKGROUND_PERCENTILE == 90.0
-    assert accidentals._GLYPH_PATCH_LEFT_DEG == 1.55
-    assert accidentals._GLYPH_PATCH_RIGHT_DEG == 0.20
-    assert accidentals._GLYPH_PATCH_UP_DEG == 1.95
-    assert accidentals._GLYPH_PATCH_DOWN_DEG == 1.60
-    assert accidentals._STAFF_LINE_IGNORE_DEG == 0.06
-    assert accidentals._LINE_IGNORE_EXTRA_PX == 1
-    assert accidentals._TEMPLATE_SUPERSAMPLE == 3
-    assert accidentals._INK_LEVEL == 0.5
-    assert accidentals._GLYPH_SCALES == (0.82, 0.92, 1.0, 1.08, 1.16)
-    assert accidentals._GLYPH_OFFSETS_DEG == (-0.20, -0.10, 0.0, 0.10, 0.20)
-    assert accidentals._TALL_STROKE_RATIO == 0.72
-    assert accidentals._STROKE_COLUMN_MERGE_PX == 2
-    assert accidentals._GLYPH_MIN_HEIGHT_DEG == 2.0
-    assert accidentals._GLYPH_MAX_HEIGHT_DEG == 3.4
-    assert accidentals._GLYPH_MAX_WIDTH_DEG == 1.35
-    assert accidentals._SUBSTANTIAL_COLUMN_FRAC == 0.35
-    assert accidentals._STROKE_MIN_WIDTH_DEG == 0.06
-    assert accidentals._STROKE_MAX_WIDTH_DEG == 0.40
-    assert accidentals._STROKE_X_MIN_DEG == -1.15
-    assert accidentals._STROKE_X_MAX_DEG == -0.05
-    assert accidentals._STROKE_ALIGN_TOL_DEG == 0.30
-    assert accidentals._STROKE_OFFSET_MIN_DEG == 0.40
-    assert accidentals._FLAT_NCC_MIN == 0.42
-    assert accidentals._SHARP_NCC_MIN == 0.55
-    assert accidentals._NATURAL_NCC_MIN == 0.55
+    actual = {name: getattr(accidentals, name) for name in _ACCIDENTAL_CONSTANTS}
+    assert actual == _ACCIDENTAL_CONSTANTS

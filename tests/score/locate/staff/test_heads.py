@@ -10,9 +10,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aiaomr.score.locate.staff import heads
+from aiaomr.score.locate.staff import head_candidates, heads
+from aiaomr.score.locate.staff.head_templates import templates
 from aiaomr.score.locate.staff.heads import NoteHead, find_noteheads
 from tests.fixtures.pages import draw_notehead, staff_page, staff_system
+from tests.fixtures.staff import load_cases
 
 DEG = 20.0
 LINES = [100.0, 120.0, 140.0, 160.0, 180.0]
@@ -324,42 +326,6 @@ def test_hollow_head_cut_by_ledger_line_is_detected() -> None:
     assert head.filled is False
 
 
-def test_window_scan_splits_stacked_heads_at_same_x() -> None:
-    """(x,y) 双条件去重：全局与窄窗都保留同 x 上下叠置（相距 1 格）的 2 个和弦头；旧 x-NMS 只出 1 个。"""
-    arr = _page()
-    x = 300.0
-    y_low, y_high = 180.0, 160.0  # 相邻两条线上的同 x 叠置（相距 1 格）
-    draw_notehead(arr, x, y_low, DEG, filled=True)
-    draw_notehead(arr, x, y_high, DEG, filled=True)
-
-    assert len(find_noteheads(arr, _system(), DEG)) == 2
-
-    window = dict(x0=x - 0.8 * DEG, x1=x + 0.8 * DEG, y0=y_high - 1.0 * DEG, y1=y_low + 1.0 * DEG)
-    stacked = heads.find_noteheads_in_window(arr, _system(), DEG, **window)
-    assert len(stacked) == 2, [(head.x, head.y) for head in stacked]
-    assert [head.x for head in stacked] == sorted(head.x for head in stacked)
-
-    legacy = heads.find_noteheads_in_window(
-        arr, _system(), DEG, stack_aware=False, **window)
-    assert len(legacy) == 1, [(head.x, head.y) for head in legacy]
-
-
-def test_window_scan_ignores_content_outside_window() -> None:
-    """窗口外的符头不许扫进来：ROI 只为让模板放得下而外扩，候选中心必须落在窗口内。"""
-    arr = _page()
-    draw_notehead(arr, 300.0, 180.0, DEG, filled=True)  # 窗口内
-    draw_notehead(arr, 250.0, 180.0, DEG, filled=True)  # 窗口外（x 差 2.5 格）
-
-    found = heads.find_noteheads_in_window(
-        arr, _system(), DEG,
-        x0=300.0 - 0.6 * DEG, x1=300.0 + 0.6 * DEG,
-        y0=180.0 - 2.0 * DEG, y1=180.0 + 2.0 * DEG,
-    )
-
-    assert len(found) == 1, [(head.x, head.y) for head in found]
-    assert abs(found[0].x - 300.0) <= 1.5
-
-
 def test_merged_aware_window_recovers_touching_head_chain() -> None:
     """R-20 补充 anchor 窗口：三个贴连的实心符头，默认量宽超验收（中间那个丢）；
     merged_aware=True 允许宽度到 3.0 格后三个都保留（宽度截到验收上界）。"""
@@ -390,18 +356,6 @@ def test_merged_aware_window_still_rejects_stem_and_beam_ink() -> None:
         x0=220.0, x1=340.0, y0=150.0, y1=210.0, merged_aware=True)
 
     assert found == [], [(head.x, head.y, head.score) for head in found]
-
-
-def test_merged_aware_requires_explicit_opt_in() -> None:
-    """默认 merged_aware=False：贴连头的量宽例外不启用，行为与 task-7 一致。"""
-    arr = _page()
-    for x in (240.0, 262.0, 284.0):
-        draw_notehead(arr, x, 180.0, DEG, filled=True)
-
-    default = heads.find_noteheads_in_window(
-        arr, _system(), DEG, x0=220.0, x1=305.0, y0=160.0, y1=200.0)
-
-    assert len(default) == 2
 
 
 @pytest.mark.parametrize(
@@ -478,3 +432,14 @@ def test_local_maxima_matches_dilate_reference(window: int) -> None:
     np.testing.assert_array_equal(
         head_scan.local_maxima(plateau, 4, 0.5),
         _reference_local_maxima(plateau, 4, 0.5))
+
+
+def test_find_noteheads_pruned_matches_full_scan_on_real_bands(monkeypatch) -> None:
+    """真实 ND 系统条带：裁剪表扫描与 90 模板全扫产出的 heads 逐字段相同。"""
+    for case in load_cases()[:3]:
+        pruned = head_candidates.find_noteheads(case.arr, case.system, case.deg)
+        with monkeypatch.context() as patch:
+            patch.setattr(head_candidates, "templates_for_scan", lambda deg: templates(deg))
+            full = head_candidates.find_noteheads(case.arr, case.system, case.deg)
+        assert pruned == full, case.name
+        assert len(full) > 0

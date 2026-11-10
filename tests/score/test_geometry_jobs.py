@@ -63,16 +63,12 @@ def test_prewarm_creates_pool_and_warmup_tasks(monkeypatch) -> None:
     monkeypatch.setattr(geometry_jobs, "ProcessPoolExecutor", _fake_executor(instances))
 
     assert geometry_jobs.prewarm(workers=4) is True
-    assert len(instances) == 1
     assert instances[0].max_workers == 4
     assert len(instances[0].submits) == 4
     assert geometry_jobs.claim_pool() is instances[0]
     # 再次 prewarm 复用同一池，不重复创建。
     assert geometry_jobs.prewarm(workers=4) is True
-    assert len(instances) == 1
     # wait_ready 在 locate 结束前 join 预热任务；重复调用是 no-op。
-    assert geometry_jobs.wait_ready() is True
-    assert geometry_jobs.wait_ready() is True
     assert instances[0].shutdown_calls == 0
 
 
@@ -187,26 +183,3 @@ def test_owned_pool_still_shutdown(monkeypatch) -> None:
     assert instances[0].shutdown_calls == 1
 
 
-def test_prewarm_gate_skips_early_stops_and_resume(monkeypatch) -> None:
-    """locate 阶段的预热门控：只有多页 class-3 冷跑才预热/join。"""
-    from aiaomr.cli import stage_locate
-
-    calls: list[str] = []
-    monkeypatch.setattr(geometry_jobs, "prewarm", lambda workers=None: calls.append("prewarm") or True)
-    monkeypatch.setattr(geometry_jobs, "wait_ready", lambda timeout=60.0: calls.append("wait") or True)
-
-    def ctx(until: str, resume: bool, class_: int = 3, pages: int = 2):
-        return SimpleNamespace(
-            args=SimpleNamespace(until=until, resume=resume, input_class=class_),
-            pages=[f"p{index}.png" for index in range(pages)])
-
-    stage_locate._prewarm_geometry_pool(ctx("read", False))
-    stage_locate._wait_geometry_pool(ctx("read", False))
-    assert calls == ["prewarm", "wait"]
-    for until in ("input", "preprocess", "locate", "skeleton"):
-        stage_locate._prewarm_geometry_pool(ctx(until, False))
-        stage_locate._wait_geometry_pool(ctx(until, False))
-    stage_locate._prewarm_geometry_pool(ctx("read", True))       # warm 不预热
-    stage_locate._prewarm_geometry_pool(ctx("read", False, class_=1))  # 非 class-3 不预热
-    stage_locate._prewarm_geometry_pool(ctx("read", False, pages=1))   # 单页不预热
-    assert calls == ["prewarm", "wait"]

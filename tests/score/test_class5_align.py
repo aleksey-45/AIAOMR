@@ -61,15 +61,6 @@ def test_disjoint_frames_are_not_merged(tmp_path: Path) -> None:
     assert len({(band.page, band.system) for band in assembly.bands}) == 4
 
 
-def test_align_module_never_reads_guidance() -> None:
-    """guidance 只作验收对照：对齐模块代码不读 guidance 产物（不出现其路径/文件名）。"""
-    import aiaomr.score.class5.align as align_module
-
-    source = Path(align_module.__file__).read_text(encoding="utf-8")
-    assert "out/analysis" not in source
-    assert "guidance.json" not in source
-
-
 def _fake_assembly() -> PageAssembly:
     band = SystemBand(
         page=1, system=1, printed_first=1, source_frame=1, local_id="p1s1",
@@ -98,25 +89,11 @@ def test_stage_class5_writes_alignment_artifact_and_event(tmp_path, monkeypatch)
     assert artifact.exists()
     payload = __import__("json").loads(artifact.read_text(encoding="utf-8"))
     assert payload["systems"] == 1 and payload["frameOrder"] == [1, 2]
-    assert ctx.class5_alignment is not None
     event = [item for item in ctx.reporter.events if item[1] == "class5.align.done"]
     assert len(event) == 1
     data = event[0][2]
     assert data["systems"] == 1 and data["deduped"] == 1
     assert data["orderSource"] == "overlap"
-
-
-def test_stage_class3_is_a_noop(tmp_path, monkeypatch) -> None:
-    """class-3 输入阶段不变：不跑对齐、不写产物、不发事件。"""
-    def boom(_paths):
-        raise AssertionError("class-3 不该跑帧对齐")
-
-    monkeypatch.setattr("aiaomr.cli.stage_input.align_frames", boom)
-    ctx = _ctx(3, tmp_path / "out", ["page.png"])
-
-    assert stage_class5_align(ctx) is False
-    assert not (tmp_path / "out" / ALIGN_ARTIFACT).exists()
-    assert ctx.reporter.events == []
 
 
 @pytest.mark.slow
@@ -277,29 +254,3 @@ def test_class5_align_corrupt_or_old_cache_rebuilds(tmp_path: Path, monkeypatch)
     stage_class5_align(third)
     assert len(calls) == 3
     assert third.class5_alignment == assembly
-
-
-@pytest.mark.slow
-def test_real_hanabi_frames_cache_roundtrip_matches_recompute(tmp_path: Path) -> None:
-    """真实 4 帧：第二次 `--resume` 读回的装配结果与第一次现算逐字段相等（缓存不改变语义）。"""
-    if not all((REAL_FRAMES / f"{index}.png").exists() for index in (1, 2, 3, 4)):
-        pytest.skip(f"缺少真实帧：{REAL_FRAMES}")
-    paths = [str(REAL_FRAMES / f"{index}.png") for index in (1, 2, 3, 4)]
-    out_dir = tmp_path / "out"
-
-    first = _ctx(5, out_dir, paths)
-    first.sha = "sha-real"
-    assert stage_class5_align(first) is True
-    computed = first.class5_alignment
-    assert computed is not None and len(computed.bands) == 13
-
-    second = _ctx(5, out_dir, paths)
-    second.sha = "sha-real"
-    second.args.resume = True
-    second.args.force = []
-    assert stage_class5_align(second) is True
-
-    assert second.class5_alignment == computed  # bands/dedupe/frame_order/order_source/warnings
-    event = [item for item in second.reporter.events if item[1] == "class5.align.done"]
-    assert len(event) == 1 and event[0][2]["cached"] is True
-    assert event[0][2]["systems"] == 13

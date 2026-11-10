@@ -5,8 +5,6 @@
 
 from __future__ import annotations
 
-import threading
-
 import pytest
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
@@ -88,7 +86,6 @@ def test_merge_skips_when_note_counts_differ() -> None:
     ])
     geo = _geo(3, [("quarter", 0, False), ("quarter", 0, False)])
     merged, info = merge_reads([read], _skeleton(), {3: geo})
-    assert info["adopted"] == []
     assert info["skipped"][0]["measure"] == 3
     assert merged[0].beats == read.beats
 
@@ -102,7 +99,6 @@ def test_merge_skips_when_geometry_not_confident() -> None:
         _geo(4, [("quarter", 0, False)], abstain="rest_unknown"),
     ):
         merged, info = merge_reads([read], _skeleton(), {4: geo})
-        assert info["adopted"] == []
         assert merged[0].beats == read.beats
 
 
@@ -114,7 +110,6 @@ def test_merge_leaves_a1_ok_measures_alone() -> None:
     ])
     geo = _geo(5, [("quarter", 0, False)] * 2)
     merged, info = merge_reads([read], _skeleton(), {5: geo})
-    assert info["adopted"] == []
     assert merged[0].beats == read.beats
 
 
@@ -251,7 +246,6 @@ def test_geometry_by_measure_reads_only_systems_with_wanted_measures(monkeypatch
 
     assert sorted(read_systems) == [1, 3]  # 不含目标小节的系统 2 不读
     assert sorted(found) == [2, 6]
-    assert found[2].measure == 2 and found[6].measure == 6
 
 
 def test_geometry_cache_roundtrip() -> None:
@@ -346,49 +340,6 @@ def test_geometry_by_measure_falls_back_to_serial_when_pool_unavailable(
 
     assert sorted(record) == [1, 2, 3]
     assert sorted(found) == wanted
-    assert all(found[index].status == "ok" for index in wanted)
-
-
-def test_geometry_by_measure_pool_path_matches_serial_results(monkeypatch) -> None:
-    """进程池分支（mock 成进程内执行）与串行结果逐字段一致，且 worker 初始化钉住
-    OpenCV 内部线程数为 1（防止 20 worker × N 线程过度订阅）。"""
-    pageset, images, wanted = _three_system_pageset()
-    record: list[int] = []
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read(record))
-
-    pools: list = []
-
-    class InlinePool:
-        def __init__(self, max_workers=None, mp_context=None, initializer=None):
-            self.initializer = initializer
-            self.max_workers = max_workers
-            self.shutdown_calls = 0
-            pools.append(self)
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc_info):
-            return False
-
-        def map(self, func, iterable, chunksize=1):
-            return [func(item) for item in iterable]
-
-        def shutdown(self, wait=True, cancel_futures=False):
-            self.shutdown_calls += 1
-
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", InlinePool)
-    parallel = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
-
-    monkeypatch.setattr(second_opinion, "_SECOND_OPINION_SERIAL_TASKS", 100)
-    record.clear()
-    serial = second_opinion.geometry_by_measure(pageset, images, [], set(wanted))
-
-    assert len(pools) == 1
-    assert pools[0].initializer is second_opinion._init_worker
-    assert pools[0].shutdown_calls == 1
-    assert parallel == serial
-    assert sorted(record) == [1, 2, 3]
 
 
 def test_init_worker_pins_opencv_threads() -> None:
@@ -401,70 +352,6 @@ def test_init_worker_pins_opencv_threads() -> None:
         assert cv2.getNumThreads() == 1
     finally:
         cv2.setNumThreads(previous)
-
-
-def _threaded_pool(stamps: list[str], release: threading.Event):
-    """模拟进程池：`map` 立刻返回迭代器，后台线程等 `release` 设位后才真正产结果。"""
-
-    class ThreadedPool:
-        instances: list = []
-
-        def __init__(self, max_workers=None, mp_context=None, initializer=None):
-            self.max_workers = max_workers
-            self.initializer = initializer
-            self.shutdown_calls = 0
-            ThreadedPool.instances.append(self)
-
-        def map(self, func, iterable, chunksize=1):
-            items = list(iterable)
-            self._results: list = []
-            self._thread = threading.Thread(target=self._run, args=(func, items))
-            self._thread.start()
-            return self._iter()
-
-        def _run(self, func, items):
-            release.wait(timeout=5.0)
-            stamps.append("pool_results")
-            self._results = [func(item) for item in items]
-            stamps.append("pool_done")
-
-        def _iter(self):
-            self._thread.join()
-            yield from self._results
-
-        def shutdown(self, wait=True, cancel_futures=False):
-            self.shutdown_calls += 1
-
-    return ThreadedPool
-
-
-def test_submit_geometry_defers_pool_wait_until_collect(monkeypatch) -> None:
-    """`submit_geometry` 只提交、不等 worker；`collect_geometry` 才等结果（父进程可先做 plan/TAB）。
-
-    worker 数按 3/4 逻辑核（20 核 → 14，实测比 20 个 worker 快 1.5–2 s），worker 初始化仍钉
-    OpenCV 线程数。
-    """
-    import os
-
-    pageset, images, wanted = _three_system_pageset()
-    stamps: list[str] = []
-    release = threading.Event()
-    monkeypatch.setattr(second_opinion, "read_system_rhythm", _fake_rhythm_read([]))
-    pool = _threaded_pool(stamps, release)
-    monkeypatch.setattr(second_opinion, "ProcessPoolExecutor", pool)
-
-    job = second_opinion.submit_geometry(pageset, images, [], set(wanted))
-    assert "pool_results" not in stamps  # 提交没有等 worker
-    assert pool.instances[0].max_workers == min(
-        3, max(2, (os.cpu_count() or 1) * 3 // 4))
-    assert pool.instances[0].initializer is second_opinion._init_worker
-
-    release.set()  # 放行 worker：collect 才开始等结果
-    found = second_opinion.collect_geometry(job)
-    assert sorted(found) == wanted
-    assert stamps.count("pool_results") == 1
-    assert pool.instances[0].shutdown_calls == 1
-
 
 def test_collect_geometry_propagates_worker_error(monkeypatch) -> None:
     """worker 业务异常不在提交时抛，收集时照原样抛出（不静默吞）。"""

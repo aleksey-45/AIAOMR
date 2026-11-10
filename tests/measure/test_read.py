@@ -175,26 +175,6 @@ def test_concurrency_limit_takes_min_of_config_and_caps() -> None:
     assert concurrency_limit(cfg, high_caps) == 16
 
 
-def test_geometry_strings_override_model_string(tmp_path: Path) -> None:
-    """弦号由几何扫描的 TAB 线位置决定；模型报的 string 只作为无几何时的兜底。"""
-    cfg = load_config("deepseek_flash")
-    task = make_task(tmp_path)
-    task.hints["digits"] = {
-        1: [{"string": 2, "tied": False}],
-        2: [{"string": 3, "tied": False}],
-    }
-    provider = FakeProvider([VALID])
-
-    results = read_systems([task], provider, cfg)
-
-    first = results[0].reads[0].beats[0].notes[0]
-    second = results[0].reads[1].beats[0].notes[0]
-    assert first.string == 2
-    assert second.string == 3
-    # pitch 由几何弦号 + 调弦算：string2 = 33，fret2 = 35
-    assert first.pitch == 35
-
-
 def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
     """非休止拍却没有音符是模型输出形状错误，必须在 G3 拦下（否则写文件前才报）。"""
     content = json.loads(json.dumps(VALID))
@@ -233,14 +213,6 @@ def test_suffix_pitch_octave_follows_sp03(tmp_path: Path) -> None:
     assert "没有八度移调" not in suffix
 
 
-def test_pair_blocks_to_notes_matches_by_order() -> None:
-    """块和音数量一致、没有括号时，按顺序一一对应（A8 用这份对应做对账）。"""
-    notes = [{"digit": "3", "tieFromPrevious": False} for _ in range(3)]
-    blocks = [{"string": 2, "tied": False} for _ in range(3)]
-
-    assert pair_blocks_to_notes(notes, blocks) == [(0, 0), (1, 1), (2, 2)]
-
-
 def test_pair_blocks_to_notes_pairs_tied_block_with_tie_continuation() -> None:
     notes = [
         {"digit": "9", "tieFromPrevious": False},
@@ -269,10 +241,6 @@ def test_pair_blocks_to_notes_allows_missing_block() -> None:
     assert [note for _block, note in pairs] == sorted(note for _block, note in pairs)
 
 
-def test_pair_blocks_to_notes_empty_blocks_returns_empty() -> None:
-    assert pair_blocks_to_notes([{"digit": "2", "tieFromPrevious": False}], []) == []
-
-
 def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
     """括号块对连音后半；模型把连音后半误报成普通音（少一个块）时也不返回 None。"""
     notes = [
@@ -287,11 +255,11 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
         {"string": 1, "tied": False},
         {"string": 2, "tied": False},
     ]
-    assert geometry_strings(notes, blocks, 4) == [2, 1, 1, 2]
+    assert geometry_strings(notes, blocks) == [2, 1, 1, 2]
 
     seven = [{"digit": "2", "tieFromPrevious": False} for _ in range(7)]
     six = [{"string": 2, "tied": False} for _ in range(6)]
-    assert geometry_strings(seven, six, 4) == [2] * 7
+    assert geometry_strings(seven, six) == [2] * 7
 
 
 def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:

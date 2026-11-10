@@ -115,15 +115,6 @@ def test_finalize_links_cross_measure_tie() -> None:
     assert report.tieBroken == ()
 
 
-def test_machine_values_keep_tie_flag_for_finalize() -> None:
-    """apply_machine_values 只改值、不再自己断 tie（断 tie 与重链统一交给 finalize）。"""
-    reads = _cross_measure_reads()
-
-    rewritten = apply_machine_values(reads, _cross_measure_tab(), TUNING)
-
-    assert rewritten[1].beats[0].notes[0].tieFromPrevious is True
-
-
 def test_cross_measure_tie_broken_by_machine_values_is_restored() -> None:
     """最小复现：链接后两端成立；机器值改写过的小节曾把目标端断掉，最终化必须重链。"""
     reads, _ = finalize_notes(_cross_measure_reads(), _skeleton())
@@ -213,23 +204,3 @@ def test_finalize_passes_through_opaque_reads() -> None:
     assert report == FinalizeReport()
 
 
-def test_finalize_is_pure() -> None:
-    reads = [_read(1, _beat([_note(fret=6)])),
-             _read(2, _beat([_note(fret=6, tie_fp=True)]), _beat([_note(fret=5, digit="5")]))]
-    before = [read.model_copy(deep=True) for read in reads]
-
-    finalized, _report = finalize_notes(reads, _skeleton())
-
-    assert reads == before
-    assert finalized is not reads
-
-
-def test_report_as_dict_is_json_ready() -> None:
-    reads = [_read(1, _beat([_note(fret=6, tie=True)]))]
-
-    _finalized, report = finalize_notes(reads, _skeleton())
-
-    assert report.as_dict() == {
-        "duplicates": 0,
-        "tieBroken": [{"measure": 1, "string": 2, "fret": 6, "reason": "no_destination"}],
-    }

@@ -15,7 +15,6 @@ import pytest
 
 from aiaomr.kernel.errors import ErrorCode
 from aiaomr.measure.route import (
-    RouteDecision,
     RouteError,
     RouteSchemaError,
     build_suffix,
@@ -110,7 +109,6 @@ def test_route_suffix_changes_with_profile_or_allowed_ops() -> None:
 
 def test_parse_route_accepts_unique_pages_schema() -> None:
     decision = parse_route(json.dumps(_payload()))
-    assert isinstance(decision, RouteDecision)
     assert decision.inputClass == 3
     assert tuple(decision.pages[0].ops) == DEFAULT_OPS
     assert decision.pages[0].confidence == pytest.approx(0.93)
@@ -186,11 +184,9 @@ def test_route_call_parses_and_writes_cache(tmp_path: Path) -> None:
     assert "read.model_review" in request.prompt_suffix
 
 
-def test_route_call_reuses_cache_without_provider_call(tmp_path: Path) -> None:
+def test_route_call_cache_contracts(tmp_path: Path) -> None:
+    """缓存命中不再调 provider；force=True 绕过缓存、provider 调一次。"""
     assert_cache_reused(_call, _payload(), tmp_path)
-
-
-def test_route_call_force_bypasses_cache(tmp_path: Path) -> None:
     assert_force_bypasses_cache(_call, _payload(), tmp_path)
 
 

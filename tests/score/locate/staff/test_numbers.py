@@ -226,17 +226,6 @@ def test_structure_mismatch_is_reported_on_next_system_first_number() -> None:
     assert flagged and REASON_VS_COUNT_MISMATCH in flagged[0].reasons
 
 
-def test_first_measure_accepts_number_right_of_clef_window() -> None:
-    systems = [_system(1, [(200, 700)])]
-
-    def draw(arr):
-        _add(arr, "1", 560.0 + 3.0 * DEG)
-
-    chain = _chain(systems, draw)
-
-    assert [entry.value for entry in chain.entries if entry.value is not None] == [1]
-
-
 def test_duplicate_anchor_keeps_only_nearest_number() -> None:
     systems = [_system(1, [(200, 700), (700, 1200)])]
 
@@ -261,7 +250,6 @@ def test_chain_helpers_and_report_are_json_friendly() -> None:
     chain = _chain(systems, draw)
     report = chain.report()
 
-    assert chain.system_start(1) is not None
     assert chain.deltas() == ((1, 1, 2), (1, 2, 3))
     assert report["trusted"] == 3
     assert report["values"] == [1, 2, 3]

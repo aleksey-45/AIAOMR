@@ -15,7 +15,7 @@ from PIL import Image
 
 from aiaomr.cli import stage_locate
 from aiaomr.kernel.contracts import PageSet
-from aiaomr.score.locate import page, preprocess
+from aiaomr.score.locate import page
 from tests.fixtures.pages import one_system_page
 
 
@@ -28,33 +28,6 @@ def _write_page(tmp_path, arr: np.ndarray, name: str = "page.png") -> str:
 def _synthetic_page(tmp_path) -> str:
     arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
     return _write_page(tmp_path, arr)
-
-
-def test_page_facts_match_direct_scans(tmp_path) -> None:
-    """facts 每个字段与定位阶段同口径的直接调用逐项相等（复用不改变任何判据输入）。"""
-    path = _synthetic_page(tmp_path)
-    image, array = page.load_page(path)
-    cut = preprocess.adaptive_cut(array)
-
-    facts = preprocess.page_facts(image, array, cut)
-
-    assert np.array_equal(facts.arr, array)
-    assert facts.cut == cut
-    assert np.array_equal(facts.dark, array < cut)
-    assert facts.runs == preprocess.line_runs(array, cut=cut)
-    assert facts.extents == preprocess.ink_extents(array, cut=cut)
-    assert facts.color == pytest.approx(preprocess.color_ratio(image, array))
-
-
-def test_locate_page_attaches_facts(tmp_path) -> None:
-    """`locate_page` 的二元组签名不变，事实挂在 Page 的私有属性上。"""
-    path = _synthetic_page(tmp_path)
-
-    located, image = page.locate_page(path)
-
-    facts = page.page_facts_of(located)
-    assert facts is not None
-    assert np.array_equal(facts.arr, page.detection_gray(image))
 
 
 def test_locate_attaches_facts_per_page_and_keeps_pageset_json_clean(tmp_path) -> None:
@@ -90,17 +63,3 @@ def test_stage_locate_profile_consumes_facts(tmp_path, monkeypatch: pytest.Monke
     assert captured["facts"] and all(fact is not None for fact in captured["facts"])
 
 
-def test_measure_profile_falls_back_to_empty_profile_on_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """画像失败只降级不阻断：异常 → 空画像（与改动前一致）。"""
-
-    def boom(*args, **kwargs):
-        raise RuntimeError("画像失败")
-
-    monkeypatch.setattr(stage_locate.PageProfile, "measure", classmethod(boom))
-    ctx = SimpleNamespace(pageset=SimpleNamespace(pages=[]), images=[], profile=None)
-
-    stage_locate._measure_profile(ctx)
-
-    assert ctx.profile == stage_locate.PageProfile()

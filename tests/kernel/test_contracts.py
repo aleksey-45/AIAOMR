@@ -11,10 +11,7 @@ from aiaomr.kernel.contracts import (
     Crop,
     Judgement,
     MeasureBox,
-    MeasureRead,
-    MeasureResult,
     MeasureTask,
-    Page,
     PageSet,
     Skeleton,
 )
@@ -93,9 +90,6 @@ def test_page_set_class_uses_the_spec_json_key():
         {"pages": [], "class": 3, "degGlobal": 12.5}
     )
     assert from_json.class_ == 3
-def test_page_owns_its_systems():
-    page = Page(path="pages/p1.png", width=2000, height=3000, deg=12.0, systems=[])
-    assert page.systems == []
 
 
 def test_measure_task_carries_one_crop_and_its_measure_boxes():
@@ -109,22 +103,6 @@ def test_measure_task_carries_one_crop_and_its_measure_boxes():
     assert task.crop.has_clef is True
     assert task.callId == "c0001"
     assert task.hints["stringCount"] == 4
-
-
-def test_measure_read_is_one_measure_of_facts():
-    read = MeasureRead(index=7, beats=[], unreadable=True)
-    assert read.index == 7
-    assert read.unreadable is True
-
-
-def test_measure_result_groups_reads_of_one_call():
-    result = MeasureResult(
-        callId="c0001",
-        reads=[MeasureRead(index=1, beats=[], unreadable=False)],
-    )
-    assert result.callId == "c0001"
-    assert len(result.reads) == 1
-    assert result.errorCode is None
 
 
 def test_skeleton_keeps_tiered_provenance():

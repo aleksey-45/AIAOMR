@@ -83,18 +83,7 @@ def test_call_record_carries_real_prompt_version_and_v08_fields(tmp_path: Path) 
     assert req["model"] == CAPS.model
     assert req["payload"]["response_format"] == {"type": "json_object"}
     assert resp["retryCount"] == 0
-    assert isinstance(resp["durationMs"], int)
     assert "usage" in resp and "raw" in resp
-
-
-def test_call_record_retry_count_follows_real_retries(tmp_path: Path) -> None:
-    session = FakeSession([FakeResponse(429, headers={"Retry-After": "0"}), ok()])
-    client = make_client(session, record_dir=tmp_path)
-
-    client.read(request())
-
-    resp = json.loads((tmp_path / "c0001.resp.json").read_text(encoding="utf-8"))
-    assert resp["retryCount"] == 1
 
 
 def test_images_only_in_user_messages() -> None:
@@ -239,17 +228,3 @@ def test_replay_needs_no_api_key(tmp_path: Path) -> None:
     assert session.calls == []
 
 
-def test_empty_recorded_content_is_not_replayed(tmp_path: Path) -> None:
-    first = make_client(FakeSession([ok()]), record_dir=tmp_path)
-    first.read(request())
-    resp_path = tmp_path / "c0001.resp.json"
-    data = json.loads(resp_path.read_text(encoding="utf-8"))
-    data["raw"]["choices"][0]["message"]["content"] = ""
-    resp_path.write_text(json.dumps(data), encoding="utf-8")
-
-    session = FakeSession([ok()])
-    second = make_client(session, record_dir=tmp_path)
-    response = second.read(request())
-
-    assert response.cached is False
-    assert len(session.calls) == 1

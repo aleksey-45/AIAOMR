@@ -70,16 +70,6 @@ def test_system_start_header_pair_is_not_a_measure() -> None:
     assert [box.index for box in boxes] == [1, 2, 3]
 
 
-def test_normal_first_measure_is_unchanged() -> None:
-    """R-04 不触发（首间隔正常）时行为与旧实现一致：第一小节从系统首条竖线开始。"""
-    arr, bands = one_system_page(bars=(60, 500, 940, 1380))
-
-    boxes = find_bars(arr, system_of(bands, tab_spacing=18), deg=12.0)
-
-    assert [(box.x0, box.x1) for box in boxes] == [
-        (60.0, 500.0), (500.0, 940.0), (940.0, 1380.0)]
-
-
 def test_r04_only_applies_to_the_system_start() -> None:
     """R-04 只看系统开头的间隔：中间窄间隔不被这条规则并掉。"""
     # 结尾窄间隔（15 px）：结尾对称规则把它当终止双纵线并成一个边界（取内线 940）。

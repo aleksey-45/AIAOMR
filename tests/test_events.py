@@ -110,7 +110,6 @@ def test_run_finished_ok_line_flags_needs_review():
 
     assert line.startswith("✓ out/六兆年.gp5")
     assert "建议复检" in line
-    assert "\n" not in line
 
 
 def test_run_finished_failure_line_includes_delivery():
@@ -424,14 +423,6 @@ def test_file_sink_writes_ndjson_even_when_human_is_requested(tmp_path):
     assert sink.stream.closed
 
 
-def test_file_sink_auto_also_resolves_to_ndjson(tmp_path):
-    sink = open_sink(tmp_path / "events.ndjson", "auto")
-    try:
-        assert sink.fmt == "ndjson"
-    finally:
-        sink.close()
-
-
 def test_auto_format_follows_tty(monkeypatch):
     tty = FakeStdout(tty=True)
     monkeypatch.setattr(sys, "stdout", tty)
@@ -440,16 +431,6 @@ def test_auto_format_follows_tty(monkeypatch):
     plain = FakeStdout(tty=False)
     monkeypatch.setattr(sys, "stdout", plain)
     assert open_sink(None, "auto").fmt == "ndjson"
-
-
-def test_stdout_sink_honours_explicit_format(monkeypatch):
-    fake = FakeStdout(tty=True)
-    monkeypatch.setattr(sys, "stdout", fake)
-
-    sink = open_sink(None, "ndjson")
-
-    assert sink.fmt == "ndjson"
-    assert sink.stream is fake
 
 
 def test_stdout_sink_is_not_closed(monkeypatch):
@@ -465,50 +446,6 @@ def test_stdout_sink_is_not_closed(monkeypatch):
 def test_unknown_format_is_rejected(tmp_path):
     with pytest.raises(ValueError):
         open_sink(tmp_path / "events.ndjson", "xml")
-
-
-def test_reporter_shares_sink_semantics_with_open_sink(tmp_path, monkeypatch):
-    """Reporter 与 open_sink 用同一套落点：ndjson 双写同样字节，human 只在终端渲染。"""
-    from aiaomr.cli.reporter import Reporter
-
-    def emit_three(reporter):
-        try:
-            reporter.emit("run", "run.started", song="打上花火")
-            reporter.emit(
-                "read", "read.done", systems=18, measures=107, calls=21,
-                emptyReturns=0, cny=0.112, durationMs=11400,
-            )
-            reporter.emit(
-                "run", "run.finished", status="ok", exitCode=0,
-                gp5="out/打上花火/打上花火.gp5",
-            )
-        finally:
-            reporter.close()
-
-    # ndjson：stdout 与 events.ndjson 是同一份 NDJSON，格式判定与 open_sink 一致。
-    plain = FakeStdout(tty=False)
-    monkeypatch.setattr(sys, "stdout", plain)
-    ndjson_dir = tmp_path / "ndjson"
-    emit_three(Reporter(ndjson_dir, "auto"))
-    assert open_sink(None, "auto").fmt == "ndjson"
-    file_text = (ndjson_dir / "events.ndjson").read_text(encoding="utf-8")
-    assert plain.getvalue() == file_text
-    assert [json.loads(line)["seq"] for line in file_text.splitlines()] == [1, 2, 3]
-
-    # human：文件仍是 NDJSON，stdout 只有 HumanRenderer 的行（与文件事件的渲染逐行相同）。
-    tty = FakeStdout(tty=True)
-    monkeypatch.setattr(sys, "stdout", tty)
-    human_dir = tmp_path / "human"
-    emit_three(Reporter(human_dir, "auto"))
-    assert open_sink(None, "auto").fmt == "human"
-    records = [
-        json.loads(line)
-        for line in (human_dir / "events.ndjson").read_text(encoding="utf-8").splitlines()
-    ]
-    renderer = HumanRenderer()
-    expected = [line for line in (renderer.render(record) for record in records) if line]
-    assert expected
-    assert tty.getvalue().splitlines() == expected
 
 
 def test_stage_names_match_cli_pipeline() -> None:

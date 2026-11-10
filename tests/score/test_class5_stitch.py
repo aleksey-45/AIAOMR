@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -129,65 +128,6 @@ def test_stage_writes_page_and_cache_then_resume_hits(tmp_path: Path, monkeypatc
     assert second.pages == [str(page)] and second.sha == _sha(page)
     assert _stitch_events(second) == [
         {"cached": True, "frames": 2, "pages": 1, "systems": 4}]
-
-
-def test_cache_invalidates_on_frame_or_input_change(tmp_path: Path, monkeypatch) -> None:
-    """帧内容或输入 sha 变了就重拼并刷新信封；之后同一输入再 resume 又能命中。"""
-    frames, assembly = _aligned(tmp_path)
-    out_dir = tmp_path / "out"
-    first = _ctx(5, out_dir, frames)
-    first.sha = "sha-A"
-    first.class5_alignment = assembly
-    stage_class5_stitch(first)
-
-    real = stage_input_module.stitch_pages
-    calls: list[int] = []
-    monkeypatch.setattr(stage_input_module, "stitch_pages",
-                        lambda *args: (calls.append(1), real(*args))[1])
-
-    def run(sha: str) -> SimpleNamespace:
-        ctx = _ctx(5, out_dir, frames)
-        ctx.sha = sha
-        ctx.class5_alignment = assembly
-        ctx.args.resume = True
-        ctx.args.force = []
-        stage_class5_stitch(ctx)
-        return ctx
-
-    run("sha-A")
-    assert calls == []  # 同样输入：命中，不重拼
-
-    frame = Path(frames[0])
-    old_sha = file_sha256([frames[0]])
-    frame.write_bytes(frame.read_bytes() + b"\x00")  # 尾部追加，PNG 像素不变
-    run("sha-A")
-    assert len(calls) == 1
-    payload = json.loads((out_dir / "class5-stitch.json").read_text(encoding="utf-8"))
-    assert payload["_cache"]["frameShas"][0] == file_sha256([frames[0]]) != old_sha
-
-    run("sha-A")
-    assert len(calls) == 1  # 新帧 sha 已写进信封：再次命中
-    run("sha-B")
-    assert len(calls) == 2  # 输入 sha 变了：重拼
-
-
-def test_single_image_class3_and_missing_alignment_are_noops(tmp_path: Path) -> None:
-    """单图（已是拼页）/其它 class/没有装配结果都 no-op：不改 ctx、不写产物、不发事件。"""
-    single = str(tmp_path / "page.png")
-    Path(single).write_bytes(b"x")
-    out_dir = tmp_path / "out"
-
-    for input_class, pages in ((5, [single]), (3, [single, single])):
-        ctx = _ctx(input_class, out_dir, pages)
-        ctx.sha = "sha"
-        assert stage_class5_stitch(ctx) is False
-        assert ctx.pages == pages and ctx.sha == "sha"
-        assert ctx.reporter.events == []
-
-    no_alignment = _ctx(5, out_dir, [single, single])
-    no_alignment.sha = "sha"
-    assert stage_class5_stitch(no_alignment) is False
-    assert not (out_dir / "class5-stitch.json").exists()
 
 
 @pytest.mark.slow

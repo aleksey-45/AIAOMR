@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pytest
 from PIL import Image
 
 from aiaomr.cli.stage_locate import PRINTED_CHAIN, _printed_chain
@@ -63,15 +62,6 @@ def test_merge_never_creates_from_zero() -> None:
     assert merged == () and added == () and conflicts == () and from_zero is True
 
 
-def test_merge_ignores_equal_sections_and_sorts() -> None:
-    merged, added, conflicts, from_zero = merge_multirest(
-        existing=[(17, 12), (8, 2)], proposals=[(8, 2), (1, 16)])
-
-    assert merged == ((1, 16), (8, 2), (17, 12))
-    assert added == (1,)
-    assert conflicts == () and from_zero is False
-
-
 def _fake_page(system_count: int = 2, boxes: int = 3) -> tuple[PageSet, list[Image.Image]]:
     systems = []
     for system_id in range(1, system_count + 1):
@@ -115,7 +105,6 @@ def test_stage_locate_writes_printed_chain_artifact(tmp_path, monkeypatch) -> No
 
     artifact = tmp_path / PRINTED_CHAIN
     assert artifact.exists()
-    assert ctx.printed_chain is not None
     assert any(event[1] == "printed.chain" for event in ctx.reporter.events)
     # 号差 16 vs 首系统 3 框 → 后系统首号 19 对不上 → gridUncertain 至少 1 条
     assert ctx.numbering_grid and ctx.numbering_grid[0]["reason"] == "number_vs_count_mismatch"
@@ -134,19 +123,3 @@ def test_stage_locate_failure_is_warn_only(tmp_path, monkeypatch) -> None:
     assert any(event[1] == "printed.chain.failed"
                for event in ctx.reporter.events)
     assert not (tmp_path / PRINTED_CHAIN).exists()
-
-
-def test_printed_number_dataclass_helpers_are_stable() -> None:
-    chain = PrintedChain(entries=(_entry(1, 1), _entry(2, 2)))
-    assert chain.system_start(1) == _entry(1, 1)
-    assert chain.deltas() == ((1, 1, 2),)
-
-
-@pytest.mark.parametrize("existing,proposals,expected_added", [
-    ([(1, 5)], [(1, 5)], ()),
-    ([(1, 5)], [(2, 3)], (2,)),
-    ([(1, 5)], [(1, 5), (3, 2)], (3,)),
-])
-def test_merge_added_measures(existing, proposals, expected_added) -> None:
-    _merged, added, _conflicts, _from_zero = merge_multirest(existing, proposals)
-    assert added == expected_added

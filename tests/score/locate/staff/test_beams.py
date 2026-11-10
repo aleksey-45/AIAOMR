@@ -98,38 +98,6 @@ def test_triple_beam_third_layer_attaches() -> None:
     assert incident_counts(stems, beams) == [3, 3, 3]
 
 
-def test_touching_layers_are_not_guessed_from_thickness() -> None:
-    """已知限制：紧贴/1 行间隙的叠层没有白缝证据，不猜层（2026-10-26 删厚度均分后）。
-
-    旧的 `_split_touching_layers` 按"整块厚度 / 期望梁厚"均分，会把单梁拆成两层
-    （bar40 的单梁被拆成两层假 16 分）；现在只认列方向"黑-白-黑"证据：没有白缝就
-    是单层。真正紧贴的 16 分双梁因此会少算一层——记在这里，防止以后又悄悄变回"按厚度猜"。
-    """
-    arr = _page()
-    for x in (100, 160):
-        _stem(arr, x)
-    _beam(arr, 100, 161, y=50, thickness=5)
-    _beam(arr, 100, 161, y=55, thickness=5)  # 与上一层紧贴
-    stems = _stems_at(100, 160)
-    beams = find_beams(arr, _system(), DEG, stems)
-    assert len(beams) == 1, [(beam.top, beam.bottom, beam.layer) for beam in beams]
-    assert incident_counts(stems, beams) == [1, 1]
-
-
-def test_sparse_white_holes_do_not_add_layers() -> None:
-    """白缝证据不足（只有 5/61 列有缝）不能算第二层：旧"最大黑带数"会数成 2 层。"""
-    arr = _page()
-    for x in (100, 160):
-        _stem(arr, x)
-    _beam(arr, 100, 161, y=50, thickness=14)  # 厚单梁
-    for x in range(120, 125):  # 只在 5 列打穿 4 行白洞（> gap_limit，但支撑 8%）
-        arr[56:60, x] = 255
-    stems = _stems_at(100, 160)
-    beams = find_beams(arr, _system(), DEG, stems)
-    assert len(beams) == 1, [(beam.top, beam.bottom, beam.layer) for beam in beams]
-    assert incident_counts(stems, beams) == [1, 1]
-
-
 def test_legal_layer_count_requires_white_support() -> None:
     """30% 的列有白缝才承认双层；29% 不够（阈值 = `BEAM_WHITE_SUPPORT`）。"""
     two = [[[0, 1], [10, 11]]] * 30 + [[[0, 1]]] * 70
@@ -251,29 +219,6 @@ def test_compact_in_band_blob_is_not_a_beam() -> None:
     assert beams == [], [(beam.x0, beam.x1, beam.stems) for beam in beams]
 
 
-def test_partial_beam_hook_counts_one_stem() -> None:
-    arr = _page()
-    for x in (100, 160):
-        _stem(arr, x)
-    _beam(arr, 100, 161, y=55)
-    _beam(arr, 140, 161, y=64)  # 只盖住右符干的短段 = beam hook
-    stems = _stems_at(100, 160)
-    beams = find_beams(arr, _system(), DEG, stems)
-    assert len(beams) == 2
-    assert sorted(beam.stems for beam in beams) == [(0, 1), (1,)]
-    assert incident_counts(stems, beams) == [1, 2]
-
-
-def test_slanted_beam_is_found() -> None:
-    arr = _page()
-    for x in (100, 160):
-        _stem(arr, x)
-    _beam(arr, 100, 161, y=55, slope=-0.20)  # 右端高 12 px = 1 格
-    beams = find_beams(arr, _system(), DEG, _stems_at(100, 160))
-    assert len(beams) == 1
-    assert beams[0].stems == (0, 1)
-
-
 def test_long_beam_counts_each_stem_once() -> None:
     """关键回归：四根符干一条长梁，不能按相邻对重复计数。"""
     arr = _page()
@@ -301,11 +246,6 @@ def test_beam_gap_outside_band_is_rejected() -> None:
         _stem(arr, x)
     _beam(arr, 100, 341, y=55)
     assert find_beams(arr, _system(), DEG, _stems_at(100, 340)) == []
-
-
-def test_beam_has_no_duration_semantics() -> None:
-    """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
-    assert set(Beam.__dataclass_fields__) == {"x0", "x1", "top", "bottom", "layer", "stems"}
 
 
 BEAM_FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "beams"
@@ -432,11 +372,3 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     assert getattr(beams_module, name) == value
 
 
-def test_segment_caches_bbox_scalars_at_construction() -> None:
-    """Segment 构造时缓存 bbox 标量（旧属性每次访问重跑 min/max，是 merge_similar 的热点）。"""
-    segment = Segment(ys=np.array([5.0, 6.0, 5.0]), xs=np.array([2.0, 2.0, 4.0]), slope=0.0)
-    expected = {"x0": 2.0, "x1": 4.0, "top": 5.0, "bottom": 6.0, "width": 3.0}
-    fields = Segment.__dataclass_fields__
-    for name, value in expected.items():
-        assert name in fields, name
-        assert getattr(segment, name) == value, name

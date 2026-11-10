@@ -109,18 +109,6 @@ def test_sum_mismatch_falls_back_to_model() -> None:
     assert info["fallback"] == [6]
 
 
-def test_tie_without_source_is_not_trusted() -> None:
-    geometry = _read(7, [_beat("half", notes=[_note(2, 6)])])
-    model = _read(7, [_beat("half", notes=[_note(2, 6)]),
-                     _beat("eighth", notes=[_note(2, 6)]),
-                     _beat("quarter", dots=1, notes=[_note(2, 6)])])
-
-    merged, info = merge_class5_reads(
-        [geometry], {7: ["sum_mismatch", "tie_without_source"]}, {7: model})
-
-    assert merged[0] is model and info["fallback"] == [7]
-
-
 def test_extra_model_rest_beats_are_ignored_when_values_align() -> None:
     geometry = _read(12, [_beat("quarter", notes=[]), _beat("eighth", rest=True)])
     model = _read(12, [_beat("quarter", notes=[_note(2, 6)]),

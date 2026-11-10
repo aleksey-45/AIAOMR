@@ -23,16 +23,9 @@ from aiaomr.kernel.contracts import (
     PageSet,
     System,
 )
-from aiaomr.measure.global_facts import HeaderFacts
 from aiaomr.providers.base import VisionResponse
 from aiaomr.score.locate.skeleton import page_region
-from aiaomr.score.skeleton.read import (
-    apply_header,
-    apply_structure,
-    apply_ts_inference,
-    default_skeleton,
-    read_skeleton,
-)
+from aiaomr.score.skeleton.read import apply_structure, default_skeleton, read_skeleton
 from tests.fixtures.fakes import make_ctx
 
 #: 合成页的几何：一格 300 px、一个系统 4 格高（与 count 判据的"格"一致）。
@@ -94,68 +87,31 @@ def test_skeleton_usage_is_reported_for_budget(tmp_path: Path) -> None:
     assert usages == [{"prompt_tokens": 100, "completion_tokens": 20}]
 
 
-def test_continuation_system_does_not_create_change_events(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("content", "field", "expected"),
+    [
+        ({"title": None, "artist": None}, "title", "打上花火"),
+        ({"tempo": None}, "tempo", 120),
+        ({"keySignature": "Bb major"}, "key", "BbMajor"),
+    ],
+    ids=["title_from_filename", "tempo_default_120", "key_normalized"],
+)
+def test_header_defaults_and_normalization(tmp_path: Path, content: dict,
+                                           field: str, expected) -> None:
+    """没有值/脏值时按契约回落：标题取文件名、tempo 默认 120、调名规范成 GP 写法。"""
     cfg = load_config("deepseek_flash")
-    skel = read_skeleton(make_crop(tmp_path), FakeProvider(FULL), cfg)
-    before = (len(skel.timeSignatures), len(skel.keySignatures), len(skel.tempos))
-
-    # 续行系统没印拍号/调号：模型返回 null，必须继承而不是产生变化事件
-    facts = HeaderFacts(timeSignature=None, keySignature=None, tempo=None)
-    apply_header(skel, facts, measure=17)
-
-    assert (len(skel.timeSignatures), len(skel.keySignatures), len(skel.tempos)) == before
-
-
-def test_changed_time_signature_is_recorded(tmp_path: Path) -> None:
-    cfg = load_config("deepseek_flash")
-    skel = read_skeleton(make_crop(tmp_path), FakeProvider(FULL), cfg)
-
-    apply_header(skel, HeaderFacts(timeSignature={"beats": 2, "beatType": 4}), measure=29)
-
-    assert skel.timeSignatures[-1].measure == 29
-    assert skel.timeSignatures[-1].beats == 2
-
-
-def test_title_falls_back_to_filename(tmp_path: Path) -> None:
-    cfg = load_config("deepseek_flash")
-    content = dict(FULL, title=None, artist=None, tempo=None)
     crop = make_crop(tmp_path, name="打上花火.png")
+    skel = read_skeleton(crop, FakeProvider(dict(FULL, **content)), cfg)
 
-    skel = read_skeleton(crop, FakeProvider(content), cfg)
+    if field == "title":
+        assert skel.title == expected
+        assert skel.provenance.title == "filename"
+    elif field == "tempo":
+        assert skel.tempos[0].bpm == expected
+        assert skel.provenance.tempos == "defaulted"
+    else:
+        assert skel.keySignatures[0].key == expected
 
-    assert skel.title == "打上花火"
-    assert skel.provenance.title == "filename"
-
-
-def test_tempo_defaults_to_120(tmp_path: Path) -> None:
-    cfg = load_config("deepseek_flash")
-    content = dict(FULL, tempo=None)
-
-    skel = read_skeleton(make_crop(tmp_path), FakeProvider(content), cfg)
-
-    assert skel.tempos[0].bpm == 120
-    assert skel.provenance.tempos == "defaulted"
-
-
-def test_ts_inference_from_bar_durations(tmp_path: Path) -> None:
-    cfg = load_config("deepseek_flash")
-    skel = read_skeleton(make_crop(tmp_path), FakeProvider(dict(FULL, timeSignature=None)), cfg)
-
-    # 拍号推断所需的最少小节数在 apply_ts_inference 里固定为 3（不再是配置参数）。
-    apply_ts_inference(skel, [3, 3, 3, 4], min_measures=3)
-
-    assert skel.timeSignatures[0].beats == 3
-    assert skel.provenance.timeSignatures == "inferred"
-
-
-def test_key_signature_is_normalized(tmp_path: Path) -> None:
-    """模型常写 "Bb major"，要规范成 Guitar Pro 的 "BbMajor"。"""
-    cfg = load_config("deepseek_flash")
-    content = dict(FULL, keySignature="Bb major")
-
-    skel = read_skeleton(make_crop(tmp_path), FakeProvider(content), cfg)
-
-    assert skel.keySignatures[0].key == "BbMajor"
 
 
 # ---- class-5 计数字形多小节休止（F4，不跑模型）---------------------------------

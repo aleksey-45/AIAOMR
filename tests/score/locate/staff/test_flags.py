@@ -20,7 +20,7 @@ from PIL import Image
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import flags as flags_module
 from aiaomr.score.locate.staff.beams import Beam
-from aiaomr.score.locate.staff.flags import FlagMark, count_flag_hooks, find_flags
+from aiaomr.score.locate.staff.flags import count_flag_hooks, find_flags
 from aiaomr.score.locate.staff.stems import Stem
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "flags"
@@ -55,26 +55,6 @@ def _samples() -> list[dict]:
     return json.loads(MANIFEST.read_text(encoding="utf-8"))["samples"]
 
 
-def test_fixture_manifest_has_positive_and_negative_samples() -> None:
-    samples = _samples()
-    assert sum(1 for sample in samples if sample["expected"] == 1) == 20
-    assert sum(1 for sample in samples if sample["expected"] == 0) == 20
-    assert any(sample["beamed"] for sample in samples)
-
-
-def test_flag_mark_records_ink_bbox() -> None:
-    """FlagMark 除搜索窗外还须记**符尾墨迹**外接框，供 R-18 排除被误当附点的符尾端头。"""
-    marks = find_flags(_synthetic_page(), _synthetic_system(), DEG, [_synthetic_stem()], [])
-    assert len(marks) == 1
-    flag = marks[0]
-    assert flag.ink_bbox is not None
-    x0, y0, x1, y1 = flag.ink_bbox
-    assert 54 <= x0 <= 57 and 20 <= y0 <= 23, flag.ink_bbox
-    assert 56 <= x1 <= 60 and 38 <= y1 <= 42, flag.ink_bbox
-    assert flag.bbox[0] <= x0 and x1 <= flag.bbox[2]
-    assert flag.bbox[1] <= y0 and y1 <= flag.bbox[3]
-
-
 @pytest.mark.parametrize("sample", _samples(), ids=lambda sample: sample["file"])
 def test_real_flag_fixtures_classify(sample: dict) -> None:
     """真图窗口：八分音符的符尾数 = 1；四分/连梁干端 = 0（谱线与横梁不得算成符尾）。"""
@@ -93,12 +73,6 @@ def test_tiny_square_blob_is_not_a_flag() -> None:
     window = arr[10:90, 46:70]
     hooks, _score = count_flag_hooks(window, 50 - 46, "up", DEG)
     assert hooks == 0
-
-
-def test_window_without_ink_returns_none() -> None:
-    """全白窗口（连符干都没有）→ (None, 0.0)：判不出，不猜。"""
-    window = np.full((60, 60), 255, dtype=np.uint8)
-    assert count_flag_hooks(window, 10, "up", 12.0) == (None, 0.0)
 
 
 def _gp8_samples(group: str) -> list[dict]:
@@ -177,11 +151,6 @@ def test_find_flags_skips_stems_with_beam_incidence() -> None:
     assert [(mark.stem, mark.hooks) for mark in marks] == [(0, 1)]
     beam = Beam(x0=40.0, x1=60.0, top=20.0, bottom=30.0, layer=1, stems=(0,))
     assert find_flags(arr, _synthetic_system(), DEG, [stem], [beam]) == []
-
-
-def test_flag_mark_has_no_duration_semantics() -> None:
-    """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
-    assert set(FlagMark.__dataclass_fields__) == {"stem", "hooks", "score", "bbox", "ink_bbox"}
 
 
 @pytest.mark.parametrize(

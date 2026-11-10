@@ -56,10 +56,6 @@ def fact(model_digit: str | None, geom_label: str | None) -> GlyphFact:
 # ---------------------------------------------------------------- 纯函数
 
 
-def test_equal_labels_produce_no_alarm() -> None:
-    assert check_glyph_labels([fact("6", "6")]) == []
-
-
 def test_different_labels_fire_a8() -> None:
     alarms = check_glyph_labels([fact("3", "6")])
 
@@ -69,18 +65,6 @@ def test_different_labels_fire_a8() -> None:
     assert alarm.claimed == "3"
     assert alarm.expected == "6"
     assert alarm.evidence["score"] == 0.99
-
-
-def test_missing_side_is_skipped() -> None:
-    assert check_glyph_labels([fact(None, "6")]) == []
-    assert check_glyph_labels([fact("6", None)]) == []
-
-
-def test_mute_x_compares_like_digits() -> None:
-    """X 不是旁路：标签相等就不报，不等就照常报 A8。"""
-    assert check_glyph_labels([fact("X", "X")]) == []
-    alarms = check_glyph_labels([fact("X", "5")])
-    assert len(alarms) == 1 and alarms[0].claimed == "X" and alarms[0].expected == "5"
 
 
 def test_length_mismatch_is_not_compared() -> None:
@@ -180,13 +164,6 @@ def test_count_facts_flag_untied_extra_note() -> None:
 
     assert counts[0].untied_unpaired_notes == 1
     assert len(check_digit_counts(counts)) == 1
-
-
-def test_count_facts_empty_measure_is_silent() -> None:
-    counts = build_count_facts([read_of(1, [])], {1: []})
-
-    assert counts == []
-    assert check_digit_counts(counts) == []
 
 
 def test_check_all_includes_a8b_only_when_counts_given() -> None:

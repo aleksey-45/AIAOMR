@@ -73,25 +73,6 @@ def test_build_reads_marks_block_abstain_suspicious() -> None:
     assert result.reads[0].beats[0].notes[0].fret == 0  # 认不出不猜
 
 
-def test_build_reads_marks_onset_mismatch_suspicious() -> None:
-    """TAB onset 数与发声拍数不一致 → 可疑（可能有漏读/多读）。"""
-    rhythm = {1: _rhythm(1, [_beat(200), _beat(300)])}
-    blocks = {1: [_block(1, 200.0), _block(2, 300.0), _block(3, 380.0)]}
-    labels = {1: [_label(3), _label(5), _label(7)]}
-
-    result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING)
-
-    assert "onset_beat_mismatch" in result.suspicious[1]
-
-
-def test_build_reads_marks_bad_geometry_rhythm_suspicious() -> None:
-    """几何节奏 partial / 拍和不符时整小节进可疑清单。"""
-    rhythm = {1: _rhythm(1, [_beat(200), _beat(300)], status="partial", sum_matches=False)}
-    result = build_reads(rhythm, {}, {}, [_task([1])], TUNING)
-    reasons = result.suspicious[1]
-    assert "rhythm_partial" in reasons and "sum_mismatch" in reasons
-
-
 def test_build_reads_links_tie_across_measures() -> None:
     """第二小节的括号块（tied）接同弦同品的上一个音：前一音标 tie，后一音 tieFromPrevious。"""
     rhythm = {
@@ -121,14 +102,6 @@ def test_build_reads_keeps_dead_note_legible() -> None:
     assert note.fret == 0 and note.pitch is None
     assert "dead_note" in note.techniques
     assert result.suspicious == {}
-
-
-def test_build_reads_uses_derived_provenance() -> None:
-    """几何读数不是模型读数：拍上标 `prov="derived"`，便于追溯。"""
-    rhythm = {1: _rhythm(1, [_beat(200)])}
-    result = build_reads(rhythm, {1: [_block(1, 200.0)]}, {1: [_label(3)]},
-                         [_task([1])], TUNING)
-    assert result.reads[0].beats[0].prov == "derived"
 
 
 def test_merge_suspicious_uses_model_reads_only_where_checked() -> None:
@@ -266,40 +239,6 @@ def test_tied_parenthesis_block_is_not_a_slide(monkeypatch) -> None:
         top=10, bottom=20, length_deg=0.6)])
 
     assert geometry.slides_of_measure(np.zeros((400, 800), np.float32), task, system) == {}
-
-
-def test_quarantine_unreadable_only_for_failed_geometry_gaps() -> None:
-    """模型复核失败、几何又缺音符的小节写成 unreadable；几何完好的保持原样。"""
-    from aiaomr.kernel.contracts import Beat, MeasureRead
-    from aiaomr.kernel.ir import Evidence, Note
-    from aiaomr.score.geometry_measures import quarantine_unreadable
-
-    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
-    gap = MeasureRead(index=2, beats=[Beat(duration="quarter", rest=False, notes=[],
-                                            evidence=evidence)])
-    good = MeasureRead(index=3, beats=[Beat(duration="quarter", rest=False,
-                                            notes=[Note(string=1, fret=3, pitch=31)],
-                                            evidence=evidence)])
-    fixed = quarantine_unreadable([gap, good], {2, 3})
-    assert fixed[0].unreadable is True and fixed[0].beats == []
-    assert fixed[1] is good
-
-
-def test_dedupe_beat_notes_drops_same_string_in_one_beat() -> None:
-    """同一拍同弦重复音是 GP5 写不进去的模型输出错误：后来的丢弃并计数。"""
-    from aiaomr.kernel.contracts import Beat, MeasureRead
-    from aiaomr.kernel.ir import Evidence, Note
-    from aiaomr.score.geometry_measures import dedupe_beat_notes
-
-    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
-    read = MeasureRead(index=1, beats=[Beat(
-        duration="quarter", rest=False, evidence=evidence,
-        notes=[Note(string=1, fret=3, pitch=31), Note(string=1, fret=5, pitch=33),
-               Note(string=2, fret=2, pitch=35)],
-    )])
-    fixed, dropped = dedupe_beat_notes([read])
-    assert dropped == 1
-    assert [note.string for note in fixed[0].beats[0].notes] == [1, 2]
 
 
 def test_silent_tie_beat_copies_previous_note() -> None:

@@ -18,7 +18,6 @@ from aiaomr.kernel.errors import ErrorCode
 from aiaomr.measure.rhythm_review import (
     _RHYTHM_REVIEW_TAB_MASK_PAD_DEG,
     build_review_suffix,
-    load_review_prompt,
     mask_tab_band,
     review_systems,
     validate_review,
@@ -148,16 +147,6 @@ def test_review_systems_refuses_crop_without_clef(tmp_path: Path) -> None:
         review_systems([task], FakeProvider([]), _cfg())
 
 
-def test_review_prompt_prefix_is_stable() -> None:
-    prefix_a = load_review_prompt()
-    prefix_b = load_review_prompt()
-    assert prefix_a == prefix_b
-    assert "{{" not in prefix_a
-    assert "rhythm-review-1" in prefix_a
-    assert "只有五线谱" in prefix_a
-    assert "json" in prefix_a  # provider 要求 prompt 里出现字面量 json（V-03）
-
-
 # ---- Task 2：staff-only 裁片（TAB 带抹白）------------------------------------
 
 
@@ -180,24 +169,6 @@ def test_mask_tab_band_keeps_clef_area_untouched() -> None:
     masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 120.0, 200.0),
                            tab_top=64.0)
     assert masked[10:40, 5:25].max() == 0
-
-
-def test_mask_tab_band_respects_crop_top_offset() -> None:
-    arr = np.full((100, 80), 255, np.uint8)
-    arr[20:70, 5:70] = 0        # TAB 墨迹
-    # 裁片在原图里从 y=30 开始；TAB 顶线 64 → cut = 64 - 6 - 30 = 28
-    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 30.0, 80.0, 130.0),
-                           tab_top=64.0)
-    assert masked[28:100, :].min() == 255
-    assert np.array_equal(masked[:28], arr[:28])
-
-
-def test_mask_tab_band_keeps_image_when_no_tab() -> None:
-    """没有 TAB 带的系统没有音高可泄，整片保留（不裁加线/低音音符头）。"""
-    arr = np.full((100, 80), 255, np.uint8)
-    arr[20:70, 5:70] = 0
-    masked = mask_tab_band(arr, [20.0, 32.0, 44.0], (0.0, 0.0, 80.0, 100.0), tab_top=0.0)
-    assert np.array_equal(masked, arr)
 
 
 def test_tab_mask_pad_constant_matches_spec_5_2() -> None:

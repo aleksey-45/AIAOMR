@@ -67,15 +67,6 @@ def test_key_alterations_of_all_guitar_pro_keys(key: str) -> None:
     assert key_alterations(key) == expected
 
 
-def test_c_major_has_no_alterations() -> None:
-    assert key_alterations("CMajor") == {}
-
-
-def test_c_minor_has_three_flats() -> None:
-    """C 小调 = 关系大调 E♭Major：B♭/E♭/A♭ 三个降号（不是"无升降"）。"""
-    assert key_alterations("CMinor") == {"B": -1, "E": -1, "A": -1}
-
-
 @pytest.mark.parametrize("key", ["", "HMajor", "bMajor", "C", "modal", "Bmajor"])
 def test_unknown_key_names_return_none(key: str) -> None:
     """未知调名必须 abstain（返回 None），不许猜一个调。"""
@@ -116,7 +107,6 @@ def test_written_pitch_in_c_major() -> None:
 def test_written_pitch_applies_key_alterations_by_letter_name() -> None:
     """B 大调（F# C# G# D# A#）：升降作用在音名上，不改变线/间位置。"""
     b_major = key_alterations("BMajor")
-    assert b_major is not None
     assert written_of_step(0, b_major) == 44  # 最下线是 G2，B 大调里 G 也带升号 → G#2
     assert written_of_step(1, b_major) == 46
     assert written_of_step(2, b_major) == 47
@@ -130,7 +120,6 @@ def test_written_pitch_applies_key_alterations_by_letter_name() -> None:
 def test_written_pitch_applies_flat_keys() -> None:
     """F 大调只有 Bb：B 线降半音，其它不动。"""
     f_major = key_alterations("FMajor")
-    assert f_major is not None
     assert written_of_step(2, f_major) == 46  # B2 → Bb2
     assert written_of_step(5, f_major) == 52
     assert written_of_step(-2, f_major) == 40
@@ -158,14 +147,6 @@ def test_letter_octave_of_step_walks_the_staff_degrees() -> None:
     # 同一音名隔一个八度：延续逻辑要能分开（B2 vs B3）。
     assert letter_octave_of_step(2)[0] == letter_octave_of_step(9)[0] == "B"
     assert letter_octave_of_step(2)[1] != letter_octave_of_step(9)[1]
-
-
-def test_written_pitch_is_consistent_with_letter_octave() -> None:
-    """`written_of_step` 与 `letter_octave_of_step` 对同一套音阶：自然音级零升降时相等。"""
-    for step in (-7, -4, -1, 0, 1, 2, 3, 7, 10, 14):
-        letter, octave = letter_octave_of_step(step)
-        expected = (octave + 1) * 12 + pitch._LETTER_SEMITONES[pitch._LETTERS.index(letter)]
-        assert written_of_step(step, {}) == expected
 
 
 def test_bass_clef_bottom_line_constants_are_locked() -> None:

@@ -109,10 +109,6 @@ def test_parse_corrections_accepts_restricted_schema() -> None:
     assert corrections[0].value == "eighth"
 
 
-def test_parse_corrections_accepts_empty_list() -> None:
-    assert parse_corrections(json.dumps({"corrections": []})) == ()
-
-
 def test_parse_corrections_rejects_unknown_field_and_extra_keys() -> None:
     with pytest.raises(CorrectionSchemaError):
         parse_corrections(json.dumps({"corrections": [{
@@ -175,11 +171,9 @@ def test_request_corrections_parses_and_writes_cache(tmp_path: Path) -> None:
     assert "expectedTicks" in request.prompt_suffix
 
 
-def test_request_corrections_reuses_cache(tmp_path: Path) -> None:
+def test_request_corrections_cache_contracts(tmp_path: Path) -> None:
+    """缓存命中不再调 provider；force=True 绕过缓存、provider 调一次。"""
     assert_cache_reused(_call, _payload(), tmp_path, usage=_USAGE)
-
-
-def test_request_corrections_force_bypasses_cache(tmp_path: Path) -> None:
     assert_force_bypasses_cache(_call, _payload(), tmp_path, usage=_USAGE)
 
 

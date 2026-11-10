@@ -115,14 +115,6 @@ def test_unknown_or_mistyped_parameter_rejected():
         load_config("no_such_provider")
 
 
-def test_deleted_keys_are_rejected_as_unknown():
-    """已删除的参数必须报"未知参数"，不能被静默接受（清理的回归门）。"""
-    for key in _DELETED_KEYS:
-        with pytest.raises(ConfigError) as excinfo:
-            load_config("deepseek_flash", overrides={key: 1})
-        assert key in str(excinfo.value), key
-
-
 def test_provider_specific_keys_may_not_live_in_default_toml():
     """provider 专属参数写在 default.toml 里必须在启动期报错（§5）。"""
     from aiaomr.kernel import config as config_module

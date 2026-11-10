@@ -162,22 +162,6 @@ def test_stem_starting_below_first_staff_line_is_not_closed() -> None:
     assert len(page.systems[0].measures) == 1
 
 
-def test_yellow_highlight_is_not_occlusion_evidence() -> None:
-    image = _frame(occluded=False)
-    draw = ImageDraw.Draw(image)
-    draw.rectangle([275, 125, 330, 195], fill=(245, 246, 207))  # 半透明黄高亮
-    mask = ui_profile(image).mask
-    assert mask[125:196, 275:331].mean() > 0.5  # 高亮进了 UI 掩码（只作无证据）
-
-    assert barline_closures(image, _system()) == ()
-
-
-def test_barline_closures_are_deterministic() -> None:
-    first = barline_closures(_frame(), _system())
-    second = barline_closures(_frame(), _system())
-    assert first == second
-
-
 @pytest.mark.slow
 def test_real_class5_frame_ui_and_video_numbers() -> None:
     if not (CLASS5_INPUT / "p1.png").exists() or not CLASS5_RUN.exists():

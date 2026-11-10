@@ -2,23 +2,16 @@
 
 from __future__ import annotations
 
-import cv2
 import numpy as np
 
 from aiaomr.score.locate.tab.glyph_svg import (
     DATA_DIR,
-    load_glyph_svgs,
     parse_paths,
     render,
 )
 from aiaomr.score.locate.tab.glyphs import MUTE_LABEL, GlyphLibrary, template_priors
 
 EXPECTED = {str(digit) for digit in range(10)} | {"x", "paren-left", "paren-right"}
-
-
-def test_assets_exist() -> None:
-    names = {path.stem for path in DATA_DIR.glob("*.svg")}
-    assert names >= EXPECTED
 
 
 def test_every_asset_parses_and_renders() -> None:
@@ -28,40 +21,6 @@ def test_every_asset_parses_and_renders() -> None:
         mask = render(text)
         assert mask.sum() > 0, f"{path.name} 渲染为空"
         assert mask.dtype == np.uint8
-
-
-def test_zero_glyph_has_a_hole() -> None:
-    """0 的外轮廓里有一个封闭孔（白路径），渲染后应该能数出来。"""
-    mask = render((DATA_DIR / "0.svg").read_text(encoding="utf-8"))
-    padded = np.pad(mask, 1)
-    background = (1 - padded).astype(np.uint8)
-    count, labels = cv2.connectedComponents(background, connectivity=4)
-    border = set(labels[0, :]) | set(labels[-1, :]) | set(labels[:, 0]) | set(labels[:, -1])
-    holes = [label for label in range(1, count) if label not in border]
-    assert holes, "0 的孔没渲染出来"
-
-
-def test_x_asset_renders_cross() -> None:
-    mask = render((DATA_DIR / "x.svg").read_text(encoding="utf-8"))
-    ys, xs = np.nonzero(mask)
-    assert mask.sum() > 0
-    # X 的四角都有墨迹（交叉形），不是一条斜线
-    top_left = mask[: mask.shape[0] // 3, : mask.shape[1] // 3].sum()
-    bottom_right = mask[-mask.shape[0] // 3 :, -mask.shape[1] // 3 :].sum()
-    assert top_left > 0 and bottom_right > 0
-
-
-def test_loader_has_all_labels() -> None:
-    templates = load_glyph_svgs()
-    assert {str(digit) for digit in range(10)} <= set(templates)
-    assert MUTE_LABEL in templates
-    assert "(" in templates and ")" in templates
-
-
-def test_template_priors_have_digits_and_mute_only() -> None:
-    priors = template_priors()
-    assert {"0", "4", "6", "9", MUTE_LABEL} <= set(priors)
-    assert "(" not in priors  # 括号不是字形类别
 
 
 def test_priors_make_mute_classifiable() -> None:

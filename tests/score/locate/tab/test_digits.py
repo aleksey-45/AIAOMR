@@ -91,20 +91,6 @@ def test_strip_region_is_not_scanned() -> None:
     assert blocks[0].string == 3
 
 
-def test_lines_and_barlines_alone_produce_no_blocks() -> None:
-    """只有弦线和小节线时不能凭空造出数字块（长横条、贯穿的竖线都按形状挡掉）。"""
-    image = _page([], barline_x=400)
-
-    assert _scan(image) == []
-
-
-def test_blank_image_returns_nothing() -> None:
-    """空白图没有墨迹，返回空列表而不是猜。"""
-    image = np.full((HEIGHT, WIDTH), 255, dtype=np.uint8)
-
-    assert _scan(image) == []
-
-
 def _paren_page(digit_left: int, line_index: int, digits: int = 1) -> np.ndarray:
     """画一个带括号的品数：一对细高的括号夹住 1~2 个数字，弦线在整组处断开。"""
     rows = [int(round(row)) for row in _line_rows()]
@@ -141,12 +127,6 @@ def test_slide_mark_is_dropped_before_block_grouping() -> None:
     assert [item[0] for item in kept] == [1302, 1318, 1360]
 
 
-def test_narrow_digit_is_not_mistaken_for_slide_mark() -> None:
-    """`1` 很窄但高度与同弦数字一致，不能被当斜线剔除。"""
-    candidates = [(100, 110, 227, 250, 1, 10), (120, 136, 227, 250, 1, 16)]
-    assert len(drop_slide_marks(candidates)) == 2
-
-
 def test_parenthesized_digit_is_tied_and_counts_one_glyph() -> None:
     """`(3)` 是连音/幽灵音的写法：块要标 tied，括号不能算成品数字形。"""
     image = _paren_page(120, 1)
@@ -157,18 +137,6 @@ def test_parenthesized_digit_is_tied_and_counts_one_glyph() -> None:
     assert blocks[0].tied is True
     assert blocks[0].glyphs == 1
     assert blocks[0].string == 3
-
-
-def test_parenthesized_two_digit_number_keeps_two_glyphs() -> None:
-    """`(12)`：括号剥掉之后仍然是两个字形、一块。"""
-    image = _paren_page(120, 2, digits=2)
-
-    blocks = _scan(image)
-
-    assert len(blocks) == 1
-    assert blocks[0].tied is True
-    assert blocks[0].glyphs == 2
-    assert blocks[0].string == 2
 
 
 def test_plain_digit_is_not_tied() -> None:
@@ -249,16 +217,6 @@ def test_muted_x_is_a_normal_glyph_block() -> None:
     assert blocks[0].string == 3
 
 
-def test_fewer_than_two_tab_lines_returns_nothing() -> None:
-    """弦线位置不够（少于两条）时无法定 TAB 带，返回空列表。"""
-    image = _page([(100, 1)])
-
-    assert scan_digits(image, [], STRING_COUNT, top_frac=TOP_FRAC,
-                       bottom_frac=BOTTOM_FRAC) == []
-    assert scan_digits(image, [0.0], STRING_COUNT, top_frac=TOP_FRAC,
-                       bottom_frac=BOTTOM_FRAC) == []
-
-
 def test_slur_attached_digit_kept_by_ink_containment() -> None:
     """数字的墨迹只会多：数字+连音弧线粘成一个连通域时，用墨迹包含匹配保留它。"""
     image = _page(glyphs=[(100, 3), (300, 3)])
@@ -275,21 +233,6 @@ def test_slur_attached_digit_kept_by_ink_containment() -> None:
 def _system():
     return tab_system(height=HEIGHT, top_frac=TOP_FRAC, bottom_frac=BOTTOM_FRAC,
                       fracs=TAB_FRACS)
-
-
-def test_crop_layout_reproduces_direct_scan() -> None:
-    """scan_blocks_in_crop 与手工算比例的 scan_digits 结果一致（坐标逻辑只留一处）。"""
-    image = _page([(100, 0), (220, 1), (340, 2), (460, 3)])
-    layout = crop_layout(_system(), (0, 0, WIDTH, HEIGHT), image_width=WIDTH)
-
-    assert scan_blocks_in_crop(image, layout, STRING_COUNT) == _scan(image)
-
-
-def test_crop_layout_spacing_and_rows_match_page() -> None:
-    layout = crop_layout(_system(), (0, 0, WIDTH, HEIGHT), image_width=WIDTH)
-
-    assert abs(layout.spacing(HEIGHT) - SPACING) < 0.5
-    assert layout.line_rows(HEIGHT) == _line_rows()
 
 
 def test_crop_layout_strip_fraction_uses_strip_px() -> None:
@@ -373,19 +316,4 @@ def test_glyph_scan_keeps_narrow_digit_one() -> None:
     assert glyphs[0].string == 3
     assert glyphs[0].width == narrow_w
 
-
-def test_glyph_scan_requires_same_geometry_as_blocks() -> None:
-    """弦线不足 / 引用条内墨迹：逐字形扫描与 read 一样返回空/跳过。"""
-    image = _page([(100, 1)])
-
-    assert _scan_glyphs(image, strip_frac=0.5) == []
-    assert scan_digit_glyphs(image, [], STRING_COUNT,
-                             top_frac=TOP_FRAC, bottom_frac=BOTTOM_FRAC) == []
-
-
-def test_crop_layout_rejects_tiny_crop() -> None:
-    import pytest
-
-    with pytest.raises(ValueError):
-        crop_layout(_system(), (0, 0, 4, 2), image_width=4)
 

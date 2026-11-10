@@ -17,7 +17,7 @@ from PIL import Image
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import dots as dots_module
 from aiaomr.score.locate.staff.beams import Beam
-from aiaomr.score.locate.staff.dots import DotMark, find_dots
+from aiaomr.score.locate.staff.dots import find_dots
 from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
@@ -51,13 +51,6 @@ def _dot(arr: np.ndarray, x: int, y: int, size: int = 5) -> None:
 
 def _stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
     draw_stem(arr, x, top, bottom, thickness)
-
-
-def _at(marks: list[DotMark], anchor_index: int = 0) -> DotMark | None:
-    for mark in marks:
-        if mark.anchor_index == anchor_index:
-            return mark
-    return None
 
 
 def _draw_head(arr: np.ndarray, x: float, y: float, width: float, height: float) -> None:
@@ -235,11 +228,6 @@ def test_thin_arc_fragment_is_not_a_dot() -> None:
     assert find_dots(arr, _system(), DEG, [_head()]) == []
 
 
-def test_dot_dataclass_has_no_duration_semantics() -> None:
-    """SP-09：`locate/` 只交几何候选，不许出现时值/音高语义。"""
-    assert set(DotMark.__dataclass_fields__) == {"anchor", "anchor_index", "count", "bbox"}
-
-
 @pytest.mark.parametrize(
     ("name", "value"),
     [
@@ -378,13 +366,4 @@ def test_real_dot_crops_count_expected_dots(case: dict) -> None:
     actual = _dot_count_map(case)
     assert actual == expected, (case["name"], case["group"], actual, expected)
 
-
-def test_real_dot_crops_groups_are_listed() -> None:
-    """裁片分组固定：3 张标定（S05 37–39）+ 7 张留出（S01 5–9、S09 67/70/85）。"""
-    cases = _dot_cases()
-    calibration = [case["name"] for case in cases if case["group"] == "calibration"]
-    holdout = [case["name"] for case in cases if case["group"] == "holdout"]
-    assert len(calibration) == 3
-    assert len(holdout) == 7
-    assert sum(len(case["heads"]) for case in cases) >= 60
 

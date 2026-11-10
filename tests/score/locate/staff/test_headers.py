@@ -44,14 +44,12 @@ def test_clipped_content_block_does_not_define_header_right() -> None:
 
     system = _system()
     band = headers._band(system, DEG, arr.shape)
-    assert band is not None
     clipped = [block for block in headers._glyph_blocks(arr, system, DEG, band)
                if block[1] >= band[3] - 1]
     assert clipped, "内容字形必须真的被窗口右缘截断，否则测不到本次回归"
 
     detected = headers.find_header_x1(arr, system, DEG)
 
-    assert detected is not None
     assert detected < content_left, detected
     assert detected >= repeat_right
     assert detected <= repeat_right + headers._HEADER_END_PAD_DEG * DEG + 1.0

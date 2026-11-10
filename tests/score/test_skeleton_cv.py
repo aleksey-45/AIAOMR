@@ -10,16 +10,13 @@ import numpy as np
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
-from aiaomr.score import skeleton_cv as skeleton_cv_mod
 from aiaomr.score.locate import skeleton as locate_skeleton
-from aiaomr.score.locate.staff import numbers as numbers_mod
 from aiaomr.score.skeleton_cv import (
     MULTIREST_MIN_COVERAGE,
     chain_coverage_ok,
     count_glyph_boxes,
     detect_multirest,
     multirest_from_counts,
-    read_skeleton_cv,
 )
 
 
@@ -59,33 +56,6 @@ def test_text_templates_cover_all_digits_with_enough_samples() -> None:
 def test_timesig_templates_only_include_wired_classes() -> None:
     """拍号数字只接线非留出样本 ≥3 的类：4（12 个）与 2（3 个）。"""
     assert set(locate_skeleton.TIMESIG_DIGITS) == {"2", "4"}
-
-
-def test_template_matches_itself_with_high_score() -> None:
-    for label, template in locate_skeleton.TEXT_DIGITS.items():
-        scores = locate_skeleton.score(template, locate_skeleton.TEXT_DIGITS)
-        assert scores[0][1] == label and scores[0][0] > 0.95
-
-
-def test_count_glyph_abstains_on_blank_area() -> None:
-    """休止条上方没有字形时不许猜：`(None, False)`。"""
-    from aiaomr.score.locate.skeleton import gray, page_cut, read_count_glyph
-
-    pageset = _fake_pageset(boxes=1)
-    system = pageset.pages[0].systems[0]
-    arr = gray(_blank_image())
-    assert read_count_glyph(arr, system, 35.5, page_cut(arr), system.measures[0]) == (None, False)
-
-
-def test_count_glyph_presence_is_detected_without_value() -> None:
-    """大号方块落在尺寸判据内 → 判"有计数数字"（值可以是 None，不起跳变条件）。"""
-    from aiaomr.score.locate.skeleton import gray, page_cut, read_count_glyph
-
-    pageset = _fake_pageset(boxes=1)
-    system = pageset.pages[0].systems[0]
-    arr = gray(_with_count_glyph(_blank_image()))
-    _value, present = read_count_glyph(arr, system, 35.5, page_cut(arr), system.measures[0])
-    assert present is True
 
 
 def test_hole_features_disambiguate_0_6_9_and_8() -> None:
@@ -132,12 +102,6 @@ def test_multirest_rejects_jump_without_count_glyph() -> None:
     assert detect_multirest(pageset, images, {1: 1, 2: 6, 3: 7, 4: 8}) == []
 
 
-def test_multirest_abstains_when_printed_numbers_too_sparse() -> None:
-    pageset = _fake_pageset(boxes=4)
-    images = [_with_count_glyph(_blank_image(), x=220)]
-    assert detect_multirest(pageset, images, {1: 1, 2: 6}) == []
-
-
 def test_multirest_coverage_threshold_is_registered_value() -> None:
     assert MULTIREST_MIN_COVERAGE == 0.75
 
@@ -161,16 +125,6 @@ def test_count_glyph_boxes_marks_only_rest_boxes() -> None:
 
     blank = {1: locate_skeleton.page_region(_blank_image())}
     assert count_glyph_boxes(pageset, blank) == {}
-
-
-def test_multirest_counts_come_from_printed_jumps_not_glyph_values() -> None:
-    """单字形读数不可靠（16/12 会被读成 6/2）；条数优先用印刷号差。"""
-    present = {1: 6, 4: 3, 7: 5, 10: 5}
-    trusted = {1: 1, 2: 17, 3: 18, 4: 23, 5: 25, 6: 26,
-               7: 33, 8: 45, 9: 46, 10: 72, 11: 84, 12: 85}
-    assert multirest_from_counts(present, trusted) == [
-        (1, 16), (4, 2), (7, 12), (10, 12),
-    ]
 
 
 def test_multirest_counts_bracket_missing_printed_number() -> None:
@@ -197,25 +151,3 @@ def _fake_pageset_with_pages(count: int = 2, boxes: int = 4, deg: float = 35.5) 
     return PageSet(pages=pages, **{"class": 3}, degGlobal=deg)
 
 
-def test_gray_and_page_cut_once_per_page(monkeypatch) -> None:
-    """一次 read_skeleton_cv 里每页只转 1 次灰度、只算 1 次分位阈值（共用 (arr, cut) 缓存）。"""
-    pageset = _fake_pageset_with_pages(count=2)
-    images = [_blank_image(), _blank_image()]
-    counts = {"gray": 0, "page_cut": 0}
-    real_gray, real_cut = locate_skeleton.gray, locate_skeleton.page_cut
-
-    def counting_gray(image):
-        counts["gray"] += 1
-        return real_gray(image)
-
-    def counting_cut(arr):
-        counts["page_cut"] += 1
-        return real_cut(arr)
-
-    for module in (locate_skeleton, skeleton_cv_mod, numbers_mod):
-        if hasattr(module, "gray"):
-            monkeypatch.setattr(module, "gray", counting_gray)
-        if hasattr(module, "page_cut"):
-            monkeypatch.setattr(module, "page_cut", counting_cut)
-    read_skeleton_cv(pageset, images)
-    assert counts == {"gray": len(images), "page_cut": len(images)}

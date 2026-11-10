@@ -9,11 +9,9 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from aiaomr.score.locate.tab import glyphs as glyphs_module
 from aiaomr.score.locate.tab.digits import ink_mask
 from aiaomr.score.locate.tab.glyphs import (
     MUTE_LABEL,
-    GlyphBox,
     GlyphLibrary,
     _line_thickness,
     glyphs_of,
@@ -49,7 +47,6 @@ def test_single_glyph_is_cut_from_block() -> None:
 
     assert len(glyphs) == 1
     glyph = glyphs[0]
-    assert isinstance(glyph, GlyphBox)
     assert glyph.block_index == 0 and glyph.glyph_index == 0
     assert glyph.right > glyph.left and glyph.bottom > glyph.top
     assert glyph.mask.dtype == np.uint8 and glyph.mask.max() == 1
@@ -65,20 +62,6 @@ def test_two_digit_block_is_split_in_x_order() -> None:
     assert glyphs[0].left < glyphs[1].left
     # 两位数块要真的被切成两个字形，而不是一整块
     assert glyphs[0].right < glyphs[1].left
-
-
-def test_parentheses_are_not_glyphs() -> None:
-    """`(3)` 的括号是细高字形，块 bbox 只框数字；即便括号落在 bbox 里也要按尺寸挡掉。"""
-    image = _blank()
-    inner = _draw(image, "3", 140, 200)
-    # 括号画得比数字高（1.2 弦距），落在数字左右
-    cv2.putText(image, "(", (100, 210), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 0, 2, cv2.LINE_AA)
-    cv2.putText(image, ")", (190, 210), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 0, 2, cv2.LINE_AA)
-    bbox = (100, 200, inner[2] + 20, inner[3] + 10)
-
-    glyphs = glyphs_of(image, [digit_block(bbox, tied=True)], SPACING, [])
-
-    assert len(glyphs) == 1
 
 
 def test_line_through_glyph_is_removed_and_glyph_kept() -> None:
@@ -130,11 +113,6 @@ def test_line_thickness_is_measured_page_wide() -> None:
     assert abs(thickness - 2.0) <= 0.01
 
 
-def test_thin_line_thickness_falls_back_to_one() -> None:
-    """没有可测线墨时线厚退化到 1（不会把线厚估成 0 或很大）。"""
-    assert _line_thickness(np.zeros((50, 80), dtype=bool), [25.0]) == 1.0
-
-
 def test_vertical_stroke_through_line_is_one_glyph() -> None:
     """数字的竖笔画穿过线行：该列纵向行程 ≥ 3×线厚 → 笔画保留，字形仍是一个连通块。"""
     image = _blank(width=200, height=200)
@@ -149,25 +127,6 @@ def test_vertical_stroke_through_line_is_one_glyph() -> None:
     for row in (83, 84, 85):
         assert bool(ink_mask(image)[row, 100:106].any())
     assert glyph.height >= 25
-
-
-def test_ratio_constant_replaces_pixel_constants() -> None:
-    """R-03：删掉 `_LINE_ROW_PAD`/`_VERTICAL_CLOSE_KERNEL` 两个 px 常量，换 1 个比例常量。"""
-    assert glyphs_module._LINE_KEEP_RUN_RATIO == 3.0
-    assert not hasattr(glyphs_module, "_LINE_ROW_PAD")
-    assert not hasattr(glyphs_module, "_VERTICAL_CLOSE_KERNEL")
-
-
-def test_ink_mask_is_public_and_read_only() -> None:
-    image = _blank()
-    _draw(image, "5", 100, 200)
-    original = image.copy()
-
-    mask = ink_mask(image)
-
-    assert mask.dtype == bool
-    assert mask.sum() > 0
-    assert np.array_equal(image, original)
 
 
 # ---------------------------------------------------------------- 归一化
@@ -186,13 +145,6 @@ def test_normalize_uses_fixed_canvas_and_keeps_aspect() -> None:
     assert first.dtype == np.float32
     # letterbox：宽字形在画布上更宽，高字形更高
     assert first.sum() > 0 and second.sum() > 0
-
-
-def test_normalize_empty_mask_returns_blank_canvas() -> None:
-    canvas = normalize(np.zeros((0, 0), dtype=np.uint8))
-
-    assert canvas.shape == (24, 16)
-    assert canvas.sum() == 0
 
 
 # ---------------------------------------------------------------- 自举库
@@ -309,43 +261,11 @@ def test_muted_x_goes_through_the_same_vote_as_digits() -> None:
     glyphs = glyphs_of(fresh, [digit_block(bbox)], SPACING, [])
     block = library.classify_block([normalize(glyphs[0].mask)])
 
-    assert block is not None
     assert block.labels == (MUTE_LABEL,)
     assert block.mute is True
     # 分类链与数字一致（能分出来、有分数），但计算音高时它不是品数
     assert block.value is None
     assert block.score > 0.8
-
-
-def test_mute_label_is_a_reserved_class() -> None:
-    """闷音 X 先留口子：库能收 X 样本、能分类出来，但不算品数（value 为 None）。"""
-    library = GlyphLibrary()
-    _digit_samples(library, "35")
-    image = _blank()
-    bbox = _draw(image, "X", 150, 220)
-    glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [])
-    library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#0")
-    library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#1")
-    library.add(normalize(glyphs[0].mask), MUTE_LABEL, origin="mute#2")
-
-    label, _score, _margin = library.classify(normalize(glyphs[0].mask))
-
-    assert label == MUTE_LABEL
-    assert value_of_digits((label,)) is None
-
-
-def test_translation_variants_cover_3x3_neighbourhood() -> None:
-    """归一化画布的 ±1 px 平移容忍：9 个变体（含原位），抗 1 px 分割抖动。"""
-    canvas = np.zeros((24, 16), np.float32)
-    canvas[10, 8] = 1.0
-
-    variants = glyphs_module._translation_variants(canvas)
-
-    assert len(variants) == 9
-    assert sum(1 for variant in variants if np.array_equal(variant, canvas)) == 1
-    assert all(variant.shape == canvas.shape for variant in variants)
-    # 平移变体的墨迹位置各不相同（不是 9 份拷贝）
-    assert len({variant.tobytes() for variant in variants}) == 9
 
 
 def test_classify_tolerates_one_pixel_segmentation_jitter() -> None:

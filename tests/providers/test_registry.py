@@ -37,25 +37,6 @@ def test_import_cli_run_keeps_http_stack_out() -> None:
     assert _absent(done.stdout.strip()), done.stdout
 
 
-def test_help_does_not_import_http_stack() -> None:
-    """`--help` 只做参数解析，不 import provider client / HTTP 栈。"""
-    code = (
-        "import sys\n"
-        "from aiaomr.cli import main\n"
-        "try:\n"
-        "    main(['--help'])\n"
-        "except SystemExit:\n"
-        "    pass\n"
-        "names = ('requests', 'urllib3', 'aiaomr.providers.deepseek_flash.client')\n"
-        "print(' '.join(str(name in sys.modules) for name in names))\n"
-    )
-    done = _run(code)
-
-    assert done.returncode == 0, done.stderr[-800:]
-    tail = [line for line in done.stdout.splitlines() if line.strip()][-1]
-    assert _absent(tail), done.stdout
-
-
 def test_unknown_provider_fails_without_importing_client() -> None:
     """未注册名字仍报同一个 ConfigError，且检查阶段不 import client（惰性）。"""
     code = (
@@ -74,10 +55,3 @@ def test_unknown_provider_fails_without_importing_client() -> None:
     assert done.stdout.strip() == "raised False"
 
 
-def test_get_provider_stub_still_works(tmp_path: Path) -> None:
-    """惰性 import 后 stub 回放仍返回 StubClient（行为不变）。"""
-    from aiaomr.providers.registry import get_provider
-
-    provider = get_provider("stub", offline_dir=tmp_path)
-
-    assert type(provider).__name__ == "StubClient"

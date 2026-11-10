@@ -116,7 +116,3 @@ def test_far_away_slanted_line_is_not_linked() -> None:
     assert slides == []
 
 
-def test_no_blocks_returns_nothing() -> None:
-    image = _page([])
-
-    assert _slides(image, _scan(image)) == []

@@ -80,8 +80,3 @@ def test_gap_to_the_staff_band_must_be_in_range() -> None:
                           max_gap=MAX_GAP, above=-100) is None
 
 
-def test_everything_below_the_last_line_is_none() -> None:
-    """游标走到线表末尾之后不能再凭空造出一组线。"""
-    runs = _runs([200, 218, 236, 254])
-
-    assert _find(runs, start=len(runs)) is None

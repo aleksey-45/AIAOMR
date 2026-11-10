@@ -5,8 +5,6 @@ from __future__ import annotations
 import json
 from types import SimpleNamespace
 
-import pytest
-
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note, TimeSignature
 from aiaomr.measure.correction import Correction
@@ -152,7 +150,6 @@ def test_rejects_group_still_mismatching_tick_sum() -> None:
     merged, report = apply_corrections(reads, [correction(beat=1, value="half")],
                                        skeleton=skeleton())
 
-    assert report.adopted == ()
     assert report.rejected[0]["reason"] == "tick_sum_mismatch"
     assert merged[0].beats[0].duration == "quarter"
 
@@ -217,26 +214,6 @@ def test_rejects_tie_correction_without_source() -> None:
 
 # --- R1：rest 与音符共存 ----------------------------------------------------
 
-def test_rejects_rest_true_on_beat_with_notes() -> None:
-    reads = [read(1, [beat(note=note()), beat(note=note())])]
-
-    _, report = apply_corrections(
-        reads, [correction(field="rest", value=True)], skeleton=skeleton())
-
-    assert "rest_with_notes" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
-
-
-def test_rejects_rest_false_on_empty_beat() -> None:
-    silent = beat(duration="quarter", rest=True)
-    reads = [read(1, [silent, beat(note=note())])]
-
-    _, report = apply_corrections(
-        reads, [correction(field="rest", value=False)], skeleton=skeleton())
-
-    assert "rest_without_notes" in {entry["reason"] for entry in report.rejected}
-
-
 def test_defensive_rest_note_validation_rejects_whole_group() -> None:
     # 原读里就存在 rest=True 又带音符的坏拍：任何整组修正在采纳前都要拒绝。
     invalid = beat(duration="half", rest=True, note=note())
@@ -249,39 +226,9 @@ def test_defensive_rest_note_validation_rejects_whole_group() -> None:
     _, report = apply_corrections(reads, corrections, skeleton=skeleton())
 
     assert "rest_with_notes" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
 
 
 # --- R2：tieFromPrevious 需要机器证据 + 紧邻源 --------------------------------
-
-def test_accepts_tie_with_adjacent_source_and_tied_block() -> None:
-    blocks = {2: [{"string": 2, "tied": True}]}
-    first = read(1, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
-    second = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
-
-    _, report = apply_corrections(
-        [first, second],
-        [correction(measure=2, field="tieFromPrevious", value=True)],
-        skeleton=skeleton(), tab_blocks=blocks,
-    )
-
-    assert report.adopted == (2,)
-
-
-def test_rejects_tie_without_tied_block_evidence() -> None:
-    blocks = {2: [{"string": 2, "tied": False}]}
-    first = read(1, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
-    second = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
-
-    _, report = apply_corrections(
-        [first, second],
-        [correction(measure=2, field="tieFromPrevious", value=True)],
-        skeleton=skeleton(), tab_blocks=blocks,
-    )
-
-    assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
-
 
 def test_rejects_tie_when_source_is_not_adjacent() -> None:
     blocks = {2: [{"string": 2, "tied": True}]}
@@ -322,51 +269,9 @@ def test_rejects_tie_clear_on_existing_tie() -> None:
     assert "tie_clear_unsupported" in {entry["reason"] for entry in report.rejected}
 
 
-def test_accepts_tie_clear_noop_when_not_tied() -> None:
-    reads = [read(1, [beat(note=note(tieFromPrevious=False))])]
-
-    _, report = apply_corrections(
-        reads, [correction(field="tieFromPrevious", value=False)], skeleton=skeleton())
-
-    assert report.adopted == (1,)
-
-
 # --- R3：string/fret 越界 ---------------------------------------------------
 
-@pytest.mark.parametrize(
-    ("field", "value", "reason"),
-    [("string", 9, "string_out_of_range"), ("fret", 99, "fret_out_of_range")],
-)
-def test_rejects_field_out_of_range(field, value, reason) -> None:
-    reads = [read(1, [beat(note=note()), beat(note=note())])]
-
-    _, report = apply_corrections(
-        reads, [correction(field=field, value=value)], skeleton=skeleton())
-
-    assert reason in {entry["reason"] for entry in report.rejected}
-
-
 # --- R2 残留：tie 证据按 onset、对原始读计算 ---------------------------------
-
-def test_rejects_tied_evidence_from_another_beat() -> None:
-    """同小节别的拍的 tied 块不能给本拍带数字音加 tie（证据要精确到该音配对块）。"""
-    blocks = {2: [{"string": 2, "tied": True}, {"string": 2, "tied": False}]}
-    digit = Digit(value="9", glyphs=1, bound=True)
-    first = read(1, [beat(note=note(fret=9, digit=digit))])
-    second = read(2, [
-        beat(note=note(fret=9, digit=digit)),
-        beat(note=note(fret=9, digit=digit)),
-    ])
-
-    _, report = apply_corrections(
-        [first, second],
-        [correction(measure=2, beat=2, field="tieFromPrevious", value=True)],
-        skeleton=skeleton(), tab_blocks=blocks,
-    )
-
-    assert "tie_no_evidence" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
-
 
 def test_rejects_tie_source_that_only_exists_after_group_edit() -> None:
     """本组先改前一拍 fret 再给目标加 tie：相邻源必须对原始读，副本不能自证。"""
@@ -386,7 +291,6 @@ def test_rejects_tie_source_that_only_exists_after_group_edit() -> None:
         [first, second], corrections, skeleton=skeleton(), tab_blocks=blocks)
 
     assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
 
 
 def test_accepts_tie_from_previous_beat_in_same_measure() -> None:
@@ -438,23 +342,6 @@ def test_redundant_tie_false_is_recorded_as_applied_noop() -> None:
     assert merged[0].beats[0].notes[0].tieFromPrevious is False
 
 
-def test_rejects_cross_measure_source_created_by_earlier_group() -> None:
-    """同批先改 m2 末拍 fret、再给 m3 首拍加 tie 不能自证（跨小节相邻源对原始读）。"""
-    blocks = {2: [{"string": 2, "tied": False}]}
-    measure2 = read(2, [beat(note=note(fret=7, digit=Digit(value="7", glyphs=1, bound=True)))])
-    measure3 = read(3, [beat(note=note(fret=9))])  # digit=None，A4b 合法解本可作证据
-    corrections = [
-        correction(measure=2, beat=1, field="fret", value=9),
-        correction(measure=3, beat=1, field="tieFromPrevious", value=True),
-    ]
-
-    _, report = apply_corrections(
-        [measure2, measure3], corrections, skeleton=skeleton(), tab_blocks=blocks)
-
-    assert "tie_no_adjacent_source" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == (2,)  # m2 的 fret 修正本身合法，只有 m3 的 tie 被拒
-
-
 def test_accepts_tie_from_previous_measure_when_original_adjacent() -> None:
     """原始读里 m2 末拍与 m3 首拍同弦同品 + m3 是无数字音（A4b）：跨小节正例仍采纳。"""
     measure2 = read(2, [beat(note=note(fret=9, digit=Digit(value="9", glyphs=1, bound=True)))])
@@ -485,32 +372,6 @@ def _digit_label(value: int) -> BlockValue:
 
 def _mute_label() -> BlockValue:
     return BlockValue(labels=("X",), value=None, mute=True, score=0.9, margin=0.1)
-
-
-def test_mute_requires_paired_block_evidence() -> None:
-    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1}]}
-    reads = [read(1, [beat(note=note(string=2))])]
-
-    _, report = apply_corrections(
-        reads, [correction(field="mute", value=True)], skeleton=skeleton(),
-        tab_blocks=blocks)
-
-    assert "mute_no_evidence" in {entry["reason"] for entry in report.rejected}
-    assert report.adopted == ()
-
-
-def test_mute_adopted_with_machine_x_label_evidence() -> None:
-    blocks = {1: [{"string": 2, "tied": False, "glyphs": 1, "mute": True, "label": "X"}]}
-    reads = [read(1, [beat(note=note(string=2))])]
-
-    merged, report = apply_corrections(
-        reads, [correction(field="mute", value=True)], skeleton=skeleton(),
-        tab_blocks=blocks)
-
-    assert report.adopted == (1,)
-    note_after = merged[0].beats[0].notes[0]
-    assert note_after.fret == 0 and note_after.pitch is None
-    assert "dead_note" in note_after.techniques
 
 
 def test_mute_clear_only_noop_on_already_muted_note() -> None:

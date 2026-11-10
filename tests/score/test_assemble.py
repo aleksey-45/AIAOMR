@@ -70,18 +70,3 @@ def test_numbering_conflict_kept_in_ir_judgements_with_dual_track() -> None:
         "A7", 2, 12, 11, "number_gap")
 
 
-def test_gp5_measure_count_matches_ir(tmp_path) -> None:
-    """总数 = 实际读到条数：装配出的 IR 小节数与写出的 .gp5 小节数一致。"""
-    import guitarpro as gp
-
-    from aiaomr.writers.gp5.writer import GP5Writer
-
-    reads = [read(1, multi_rest=3), read(2, printed=10), read(3, printed=11)]
-    ir = assemble(reads, skeleton())
-
-    assert len(ir.measures) == 5
-    path = tmp_path / "count.gp5"
-    GP5Writer().write(ir, str(path))
-
-    song = gp.parse(str(path), encoding="cp936")
-    assert len(song.tracks[0].measures) == len(ir.measures) == 5

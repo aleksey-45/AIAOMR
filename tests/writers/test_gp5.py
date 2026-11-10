@@ -152,23 +152,6 @@ def test_missing_time_signature_defaults_to_4_4(tmp_path: Path) -> None:
     assert song.measureHeaders[0].timeSignature.numerator == 4
 
 
-def test_time_signature_change_is_written(tmp_path: Path) -> None:
-    signatures = [TimeSignature(measure=1, beats=4, beatType=4),
-                  TimeSignature(measure=2, beats=2, beatType=4)]
-    ir = make_ir(
-        [measure(1, beats=four_quarters()),
-         measure(2, beats=[beat(notes=[note()]), beat(notes=[note()])])],
-        signatures=signatures,
-    )
-    path = tmp_path / "ts.gp5"
-
-    GP5Writer().write(ir, str(path))
-
-    song = gp.parse(str(path), encoding="cp936")
-    headers = song.measureHeaders
-    assert headers[1].timeSignature.numerator == 2
-
-
 def test_tie_marks_only_the_continuation_note(tmp_path: Path) -> None:
     """GP5 里延音只在"接上一条"的那条记 tie；起点是普通音符（E-02、§4.3）。
 

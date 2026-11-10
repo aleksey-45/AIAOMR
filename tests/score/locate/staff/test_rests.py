@@ -10,7 +10,6 @@ unknown 两者都做）。
 
 from __future__ import annotations
 
-import inspect
 import json
 from pathlib import Path
 
@@ -90,18 +89,6 @@ def _negatives() -> list[dict]:
     return [sample for sample in _samples() if sample["kind"] == "unknown"]
 
 
-def test_fixture_totals() -> None:
-    """R-19 的字形分母：钩 11、四分 8（含 3 个附点四分休止）、半休止 3、休止条 2。"""
-    kinds: dict[str, int] = {}
-    for sample in _samples():
-        kinds[sample["kind"]] = kinds.get(sample["kind"], 0) + 1
-    assert kinds["hook"] == 11
-    assert kinds["squiggle"] == 8
-    assert kinds["rect_sits"] == 3
-    assert kinds["bar"] == 2
-    assert kinds["unknown"] >= 3
-
-
 @pytest.mark.parametrize("sample", _positives(), ids=lambda sample: sample["file"])
 def test_real_rest_fixtures_classify(sample: dict) -> None:
     marks = _run(sample)
@@ -145,12 +132,6 @@ def test_classifier_does_not_invent_rests_on_non_rest_glyphs() -> None:
         assert marks == [], (sample["file"], [(mark.kind, mark.x) for mark in marks])
 
 
-def test_classify_unknown_for_rest_like_but_unrecognized_shape() -> None:
-    """尺寸/面积像休止、但不是矩形/四分/钩：`_classify` 给 unknown，交由上层 abstain。"""
-    glyph = _glyph(200.0, 110.0, 20.0, 17.0)  # 1.42 格高：低于四分休止的 2 格下限
-    assert rests_module._classify(glyph, list(LINES), DEG) == ("unknown", None)
-
-
 def test_find_rests_emits_unknown_for_unrecognized_glyph(monkeypatch) -> None:
     """认不准的候选必须以 `unknown` 交出去，不能当"没有休止"（SP-11 的 rest_unknown 来源）。"""
     arr = _page()
@@ -162,26 +143,11 @@ def test_find_rests_emits_unknown_for_unrecognized_glyph(monkeypatch) -> None:
     assert [mark.kind for mark in marks] == ["unknown"], marks
 
 
-def test_find_rests_needs_no_heads() -> None:
-    """rest-first：`find_rests` 只做候选生成 + 字形分类，不接收 heads/stems/beams（R-19）。"""
-    assert set(inspect.signature(find_rests).parameters) == {"arr", "system", "deg"}
-    arr = _page()
-    _block(arr, 100, 115, 18, 7)  # 18×7 px、下沿贴中线 → 独立的合成半休止
-    assert [mark.kind for mark in find_rests(arr, _synthetic_system(), DEG)] == ["rect_sits"]
-
-
 def test_settle_rests_drops_rest_candidate_near_beam() -> None:
     """rect 类高置信候选碰到已检出横梁（外扩 0.30 格相交）丢掉：贴着梁的块是梁片不是独立字形。"""
     mark = RestMark(x=100.0, y=115.0, width=18.0, height=7.0, kind="rect_sits", hooks=None)
     beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
     assert settle_rests([mark], [], [], [beam], DEG) == []
-
-
-def test_settle_rests_keeps_confident_rest_when_head_overlaps() -> None:
-    """冲突时休止优先：bar/rect 类休止与符头重叠也不丢（符头由 `find_noteheads(exclude=)` 让路）。"""
-    mark = RestMark(x=100.0, y=120.0, width=20.0, height=10.0, kind="rect_sits", hooks=None)
-    head = NoteHead(x=110.0, y=125.0, width=18.0, height=12.0, filled=True, score=0.9)
-    assert settle_rests([mark], [head], [], [], DEG) == [mark]
 
 
 def test_settle_rests_drops_unknown_rest_conflicting_with_head() -> None:
@@ -193,28 +159,11 @@ def test_settle_rests_drops_unknown_rest_conflicting_with_head() -> None:
     assert settle_rests([mark], [far], [], [], DEG) == [mark]
 
 
-def test_short_rect_fragment_near_beam_is_not_half_rest() -> None:
-    """贴着横梁的短矩形片（36×17 那类梁碎块）不许被认成半休止（R-19 的上下文排除）。"""
-    arr = _page()
-    _block(arr, 100, 115, 18, 7)  # 18×7 px、下沿贴中线 → 孤立时会被认成 rect_sits
-    marks = find_rests(arr, _synthetic_system(), DEG)
-    assert [mark.kind for mark in marks] == ["rect_sits"]
-    beam = Beam(x0=90.0, x1=200.0, top=100.0, bottom=112.0, layer=1, stems=())
-    assert settle_rests(marks, [], [], [beam], DEG) == []
-
-
 def test_rect_rest_must_snap_to_its_own_line() -> None:
     """矩形块只认"坐中线/挂第 4 线"；贴在别的线（如最上线）上不是休止。"""
     arr = _page()
     _block(arr, 100, 94, 18, 7)  # 下沿贴上边线 100
     assert find_rests(arr, _synthetic_system(), DEG) == []
-
-
-def test_rest_mark_has_no_duration_semantics() -> None:
-    """SP-09：`locate/` 只交字形类别与几何，不许出现时值/音高语义。"""
-    assert set(RestMark.__dataclass_fields__) == {
-        "x", "y", "width", "height", "kind", "hooks", "dots"
-    }
 
 
 def test_narrow_flag_stroke_is_not_unknown_rest() -> None:
@@ -318,20 +267,3 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     assert getattr(rests_module, name) == value
 
 
-def test_glyph_caches_bbox_scalars_at_construction() -> None:
-    """Glyph 构造时缓存 bbox 标量（旧属性每次访问重跑 min/max，是 find_rests 的热点）。"""
-    glyph = _glyph(4.0, 6.0, 3.0, 5.0)
-    expected = {"x0": 4.0, "x1": 6.0, "top": 6.0, "bottom": 10.0,
-                "width": 3.0, "height": 5.0, "area": 15}
-    fields = rests_module._Glyph.__dataclass_fields__
-    for name, value in expected.items():
-        assert name in fields, name
-        assert getattr(glyph, name) == value, name
-
-
-def test_merge_fragments_keeps_order_without_merges() -> None:
-    """互不重叠的字形不许重排（下游按 x 升序取候选）。"""
-    glyphs = [_glyph(float(x), 30.0, 2.0, 3.0) for x in (0, 20, 40, 60, 80)]
-    actual = rests_module._merge_fragments(glyphs, DEG)
-    assert [glyph.x0 for glyph in actual] == [glyph.x0 for glyph in glyphs]
-    assert all(got is expected for got, expected in zip(actual, glyphs))

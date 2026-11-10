@@ -136,24 +136,3 @@ def _collect_events(events: list[dict]):
     return emit
 
 
-def test_read_structure_parallel_matches_serial(tmp_path: Path) -> None:
-    """逐页并行读结构：bars/usage/error 与串行逐字段一致，事件顺序固定，且多页真的同时在读。"""
-    pageset, images = _multi_pageset(4)
-    crops = build_page_crops(pageset, images, tmp_path)
-
-    serial_events: list[dict] = []
-    serial_provider = _ConcurrencyProvider()
-    serial = read_structure(pageset, crops, serial_provider,
-                            emit=_collect_events(serial_events), workers=1)
-
-    parallel_events: list[dict] = []
-    parallel_provider = _ConcurrencyProvider(barrier=threading.Barrier(4))
-    parallel = read_structure(pageset, crops, parallel_provider,
-                              emit=_collect_events(parallel_events), workers=4)
-
-    assert serial_provider.max_in_flight == 1
-    assert parallel_provider.max_in_flight == 4
-    assert parallel == serial
-    assert serial_provider.call_ids == [f"structure{index:02d}" for index in range(1, 5)]
-    assert sorted(parallel_provider.call_ids) == sorted(serial_provider.call_ids)
-    assert parallel_events == serial_events

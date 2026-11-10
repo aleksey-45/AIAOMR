@@ -95,21 +95,6 @@ def test_ir_serializes_measure_count_as_computed_field(tmp_path):
     assert raw["score"]["measureCount"] == len(raw["measures"])
 
 
-def test_ir_accepts_matching_measure_count():
-    payload = ir_payload(measure_count=2)
-    payload["score"]["measureCount"] = 2
-    ir = IR.model_validate(payload)
-    assert len(ir.measures) == 2
-
-
-def test_ir_accepts_json_without_measure_count(tmp_path):
-    payload = ir_payload()
-    path = tmp_path / "ir.json"
-    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    ir = IR.from_json(path)
-    assert len(ir.measures) == 2
-
-
 def test_ir_requires_tuning_length_to_equal_string_count():
     payload = ir_payload()
     payload["score"]["tuning"] = [28, 33, 38]

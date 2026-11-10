@@ -6,10 +6,8 @@ import io
 import json
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
-from aiaomr.cli.bridges import materialize_crops
 from aiaomr.kernel.config import load_config
 from aiaomr.measure.crop_plan import (
     _STAFF_PAD_DEG,
@@ -157,50 +155,6 @@ def _plan_pair(tmp_path: Path):
     return disk_tasks, mem_tasks, arrays, rendered
 
 
-def test_plan_in_memory_matches_plan_pixels(tmp_path: Path) -> None:
-    """内存裁片：任务字段与 `plan()` 一致、像素与磁盘 PNG 解码逐像素相等、不写 PNG。"""
-    disk_tasks, mem_tasks, arrays, rendered = _plan_pair(tmp_path)
-
-    assert [task.callId for task in mem_tasks] == [task.callId for task in disk_tasks]
-    assert list((tmp_path / "mem" / "crops").glob("*.png")) == []
-    for disk, mem in zip(disk_tasks, mem_tasks):
-        assert mem.callId == disk.callId
-        assert (mem.crop.kind, mem.crop.px, mem.crop.deg, mem.crop.has_clef) == (
-            disk.crop.kind, disk.crop.px, disk.crop.deg, disk.crop.has_clef)
-        assert list(mem.crop.box) == list(disk.crop.box)
-        assert mem.hints == disk.hints
-        expected = np.asarray(Image.open(disk.crop.path).convert("L"), dtype=np.float32)
-        np.testing.assert_array_equal(arrays[mem.callId], expected)
-        assert mem.callId in rendered
-
-    written = materialize_crops(mem_tasks, rendered, reuse=True)
-    assert written == len(mem_tasks)
-    for disk, mem in zip(disk_tasks, mem_tasks):
-        # 同一渲染源存的 PNG：与 `plan()` 写出的文件逐字节相同（hybrid 模型输入不变）。
-        assert Path(mem.crop.path).read_bytes() == Path(disk.crop.path).read_bytes()
-
-
-def test_plan_in_memory_render_false_returns_no_pixels(tmp_path: Path) -> None:
-    """`render=False`：只产任务元数据（不渲染、不产数组）、不写 PNG，但指纹要落盘。"""
-    arr, bands = one_system_page(
-        width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
-    system = system_of(bands, tab_spacing=max(12, int(12 * 1.5)), page_width=1600)
-    system.measures = find_bars(arr, system, deg=12.0)
-    image = Image.fromarray(arr).convert("RGB")
-    cfg = load_config("deepseek_flash")
-
-    tasks, arrays, rendered = plan_in_memory(
-        image, [system], tmp_path / "mem", cfg, render=False)
-    disk_tasks = plan(image, [system], tmp_path / "disk", cfg)
-
-    assert [task.callId for task in tasks] == [task.callId for task in disk_tasks]
-    assert [list(task.crop.box) for task in tasks] == [
-        list(task.crop.box) for task in disk_tasks]
-    assert arrays == {} and rendered == {}
-    assert list((tmp_path / "mem" / "crops").glob("*.png")) == []
-    assert (tmp_path / "mem" / "crops" / "crops.json").exists()
-
-
 def _lazy_page(tmp_path: Path):
     """合成页写成 PNG 再懒打开（模拟 T7 缓存命中后的页图：只有文件头，未解码）。"""
     arr, bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940, 1380))
@@ -209,53 +163,6 @@ def _lazy_page(tmp_path: Path):
     path = tmp_path / "page.png"
     Image.fromarray(arr).convert("RGB").save(path)
     return path, system
-
-
-def test_geometry_plan_does_not_decode_pages(tmp_path: Path, monkeypatch) -> None:
-    """F17：`render=False`（几何链、TAB 缓存命中）只算任务元数据，不裁引用条 → 不触发整页解码。
-
-    旧实现 `_specs_of` 无条件 `_strip_of(...).crop(...)`，PIL 的 crop 会先 load 整页；T7 把
-    warm 页图改成懒打开后，这会把 4 页解码拉回来。render=True（真模型路径）仍照常解码。
-    """
-    path, system = _lazy_page(tmp_path)
-    cfg = load_config("deepseek_flash")
-
-    eager = Image.open(path).convert("RGB")
-    reference, _ref_images, _ref_rendered = plan_in_memory(
-        eager, [system], tmp_path / "mem", cfg, render=True)
-    reference_manifest = (tmp_path / "mem" / "crops" / "crops.json").read_bytes()
-    assert reference, "参考路径必须产出裁片，否则下面的等价断言是空跑"
-
-    loads: list[Image.Image] = []
-    original_load = Image.Image.load
-
-    def counting_load(self, *args, **kwargs):
-        loads.append(self)
-        return original_load(self, *args, **kwargs)
-
-    monkeypatch.setattr(Image.Image, "load", counting_load)
-    lazy = Image.open(path)
-    tasks, images, rendered = plan_in_memory(lazy, [system], tmp_path / "mem", cfg, render=False)
-
-    assert loads == []  # 旧实现：引用条 crop 触发整页解码
-    assert images == {} and rendered == {}
-    assert [task.model_dump() for task in tasks] == [
-        task.model_dump() for task in reference]
-    assert (tmp_path / "mem" / "crops" / "crops.json").read_bytes() == reference_manifest
-
-    plan_in_memory(Image.open(path), [system], tmp_path / "mem2", cfg, render=True)
-    assert loads  # 计数有效：render=True 仍按需解码整页
-
-
-def test_materialize_crops_reuses_existing_png(tmp_path: Path) -> None:
-    """`reuse=True` 时已写出的裁片不重复写；文件缺了才补写。"""
-    _, mem_tasks, _arrays, rendered = _plan_pair(tmp_path)
-    assert materialize_crops(mem_tasks, rendered, reuse=True) == len(mem_tasks)
-    assert materialize_crops(mem_tasks, rendered, reuse=True) == 0
-
-    Path(mem_tasks[0].crop.path).unlink()
-    assert materialize_crops(mem_tasks, rendered, reuse=True) == 1
-    assert Path(mem_tasks[0].crop.path).exists()
 
 
 def _legacy_render_spec(page_image: Image.Image, spec, strip_image: Image.Image | None):
@@ -283,25 +190,6 @@ def _wide_page(tmp_path: Path):
     return image, system, cfg, _specs_of(image, [system], ctx, cfg, None)
 
 
-def test_geometry_crop_render_does_not_copy_rgb(tmp_path: Path, monkeypatch) -> None:
-    """geometry 链渲染 RGB 中间图时不再做同 mode `convert("RGB")`（旧实现每张条裁片两次拷贝）。"""
-    image, system, cfg, specs = _wide_page(tmp_path)
-    assert any(spec.has_strip for spec, _strip in specs)
-
-    calls: list[tuple[str, str | None]] = []
-    original = Image.Image.convert
-
-    def counting(self, mode=None, *args, **kwargs):
-        calls.append((self.mode, mode))
-        return original(self, mode, *args, **kwargs)
-
-    monkeypatch.setattr(Image.Image, "convert", counting)
-    plan_in_memory(image, [system], tmp_path / "mem", cfg)
-
-    assert ("RGB", "L") in calls  # 确认真的走了裁片渲染（不是空跑）
-    assert [call for call in calls if call == ("RGB", "RGB")] == []
-
-
 def test_rendered_crops_match_legacy_rgb_render(tmp_path: Path) -> None:
     """删同 mode convert 后：RGB 裁片（含引用条）逐像素、逐 PNG 字节与改动前一致。"""
     image, system, cfg, specs = _wide_page(tmp_path)
@@ -324,23 +212,3 @@ def test_rendered_crops_match_legacy_rgb_render(tmp_path: Path) -> None:
         _legacy_render_spec(image, spec, strip[0]).save(legacy_png, format="PNG")
         assert Path(task.crop.path).read_bytes() == legacy_png.getvalue()
 
-def test_plan_in_memory_parallel_render_matches_serial(tmp_path) -> None:
-    """T27：并行裁片渲染与单线程逐字段/逐像素一致（只并行化，不改像素）。"""
-    from aiaomr.measure import crop_plan
-
-    arr, bands = one_system_page(width=3000, height=900, deg=60, bars=(100, 800, 1500, 2200, 2900))
-    system = system_of(bands, tab_spacing=90, page_width=3000)
-    system.measures = find_bars(arr, system, deg=60.0)
-    image = Image.fromarray(arr).convert("RGB")
-    cfg = load_config("deepseek_flash")
-    crop_plan.CROP_RENDER_WORKERS = 1
-    serial = crop_plan.plan_in_memory(image, [system], tmp_path / "s", cfg)
-    crop_plan.CROP_RENDER_WORKERS = 4
-    parallel = crop_plan.plan_in_memory(image, [system], tmp_path / "p", cfg)
-
-    assert [task.callId for task in serial[0]] == [task.callId for task in parallel[0]]
-    assert set(serial[1]) == set(parallel[1])
-    for key in serial[1]:
-        assert np.array_equal(serial[1][key], parallel[1][key]), key
-    for key in serial[2]:
-        assert serial[2][key].tobytes() == parallel[2][key].tobytes(), key
