@@ -229,7 +229,46 @@
 - **留第 6 批**：S-10（skeleton `const` 抽模块）、S-11（跨层 `staff_deg`）、S-15（ruff/black 依赖）、
   T-13 参考 oracle 替换。
 
-## 8. 复现方式
+## 8. 修复批次（2026-11-10 第 6 批，已批准全做）
+
+**范围**：S-10、S-11、S-15（含 ruff 依赖）、T-08 剩余参数化、T-13 参考 oracle。
+
+| 批次 | 负责人 | 内容 | 验收 |
+|---|---|---|---|
+| S-10 | locate-splits | skeleton 常量抽到 `score/locate/skeleton_const.py`，`skeleton.py` 继续 re-export；实现模块直接 import 常量模块，删除整排 `const` 形参；`detectors.md` 锚点同步到新文件 | `check_detector_docs` 一致；locate/骨架测试绿；facade 旧名仍可取 |
+| S-11 | score-splits | 在 kernel 层给"五线谱带格距 = 上下缘 / 4"一个公共入口（优先 `System.deg` 派生属性或 `kernel/contracts.py::staff_deg`），替换 12+ 处散落公式（含 cli/measure/score/class5/skeleton/rhythm 与 `skeleton_cv`），`staff/grid.infer_deg` 复用同一口径 | `test_layers` 绿；相关测试绿；无行为差异 |
+| T-08 | tests-rest-cleanup | 重扫"常量归一后函数体完全相同"的剩余组并合并为 parametrize（route/correction 的 force/retry、replay fixture 布局、corpus 真图门等），断言不减 | 定向测试绿；用例数合理减少 |
+| T-13 | tests-rest-cleanup（同人） | 逐条审计 7 个 `_reference_*`：有真图/golden 覆盖的删除等价测试，无替代的保留并写"到期/替换计划" | 不减覆盖；报告每条处置 |
+| S-15 | Lead | `pyproject.toml` dev extra 加 `ruff==0.17.4`；`[tool.ruff]` 规则 `select=["E4","E7","E9","F","I","UP","B","SIM"]`（不启 E501、不做全仓 format）；登记 `docs/spec-v3.md` §1.4 与 `AGENTS.md`；`ruff check` 修违规（facade re-export 用 per-file-ignore/`noqa: F401` 豁免），补 `tools/lint.py`/文档命令 | `ruff check` 0；全量 pytest 绿；依赖登记三处一致 |
+
+**状态：已完成（2026-11-10）**。执行结果（实跑）：
+
+- **S-10**：新建 [`skeleton_const.py`](src/aiaomr/score/locate/skeleton_const.py)（60 行，42 个常量 + 数字 hex 表），
+  `skeleton.py` 400→129 行纯 facade（旧名全 re-export），`skeleton_printed.py` 删除全部 12 个函数的
+  `const` 形参、直接 import 常量模块；`docs/detectors.md` 9 处锚点迁到 `skeleton_const.py::`。
+  验证：`pytest tests/score/locate tests/score/test_skeleton_cv.py tests/corpus/test_skeleton_cv.py` →
+  616 passed / 6 skipped；`check_detector_docs` 一致；gallery 5 页真图新旧实现逐位置相等（279 个位置）。
+- **S-11**：kernel 层新 `staff_deg(top, bottom)` + `System.deg` 派生属性（纯计算、不进 pydantic 序列化），
+  替换 16 处散落公式（cli/measure/score/class5/page/numbers_chain/rhythm/skeleton_cv/skeleton_printed/grid），
+  `max(1.0, ...)`、`/4.0`、`deg<=0` 语义保留；1000 组随机值新旧逐位相等。
+  验证：`pytest tests/score tests/test_layers.py tests/test_code_budget.py` → 1123 passed / 3 skipped。
+- **S-15**：`pyproject.toml` dev extra 加 `ruff==0.17.4`（MIT，dev-only，不 import、不进 CLI）；
+  `[tool.ruff]` target py310、line-length 100、select `E4/E7/E9/F/I/UP/B/SIM`、ignore `B905`、
+  14 个 facade 模块 per-file-ignore `F401`、`extend-exclude=[out,tools,scripts]`；登记 spec §1.4 与 AGENTS；
+  新增 [`tests/test_lint.py`](tests/test_lint.py)（装了 ruff 则必须 0 违规，未装 skip）。
+  `ruff check src tests` → **All checks passed**；全量 pytest 绿。
+- **T-08**：重扫后合并 2 组（replay fixture 布局 2→1 条 parametrize 共 15 例；corpus beam/dot 真图门 2→1 条
+  parametrize），6 组经判断不合并并留下理由（force-bypass/provider-error 已由共享 helper 单点维护、
+  corrupt-cache 无孪生、版本信封/专有 prompt/常量锁语义不同）；用例数不变。
+- **T-13**：7 个 `_reference_*` 逐条处置：有真图/golden 覆盖的 6 个（beams 4、rests 2）连同等价测试删除
+  （约 −242 行、−10 例），heads 的 `_reference_local_maxima` 保留并写明"临时 oracle/替换计划"（无真图覆盖）。
+- **门禁**：全量 `pytest -q` → **1521 passed, 35 skipped**（2:39；用例 −13 来自 T-13 删除的等价测试）；
+  `code_health` 0；`check_detector_docs` 一致；`git diff --check` 干净；`ruff check src tests` 0；
+  import 环仍 3 个既有。
+- **留档**：`tools/`/`scripts/` 的一次性脚本暂不纳入 ruff（配置里 exclude，后续可单批）；
+  其它无遗留。
+
+## 9. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与
