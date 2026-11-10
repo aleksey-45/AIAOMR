@@ -18,7 +18,10 @@ from ..measure.structure import build_page_crops, read_structure
 from ..score.locate.skeleton import page_region, read_count_glyph
 from ..score.locate.staff.numbers import merge_multirest, multirest_from_chain
 from ..score.skeleton.read import apply_structure, read_skeleton
-from ..score.skeleton_cv import printed_coverage_ok, read_skeleton_cv
+from ..score.skeleton_cv import (
+    chain_coverage_ok, count_glyph_boxes, multirest_from_counts,
+    printed_coverage_ok, read_skeleton_cv,
+)
 from .context import RunContext
 from .control import Blocked, make_provider
 from .crops import header_crop
@@ -35,6 +38,12 @@ def _located(pageset) -> dict[int, tuple[int, int]]:
     }
 
 
+def _input_class(ctx: RunContext) -> int:
+    """输入类别（class-5 走计数字形多小节休止路径）；测试用假 ctx 无 args 时按 3。"""
+    args = getattr(ctx, "args", None)
+    return int(getattr(args, "input_class", 3) or 3) if args is not None else 3
+
+
 def _multi_rest(pageset, sections: list[tuple[int, int]]) -> list[MultiRestSection]:
     located = _located(pageset)
     out = []
@@ -44,6 +53,61 @@ def _multi_rest(pageset, sections: list[tuple[int, int]]) -> list[MultiRestSecti
         page_number, system_id = located[index]
         out.append(MultiRestSection(page=page_number, system=system_id, measure=index, count=count))
     return out
+
+
+def _trusted_printed(chain) -> dict[int, int]:
+    """印刷号链里"有值且锚到显示格"的条目：`显示格 → 印刷号`。"""
+    if chain is None:
+        return {}
+    return {int(entry.anchor_bar): int(entry.value) for entry in chain.entries
+            if entry.value is not None and entry.anchor_bar is not None}
+
+
+def _page_regions(ctx: RunContext, facts) -> dict[int, tuple]:
+    """每页 (灰度, cut)：优先骨架阶段的缓存，缺页现算（假 ctx / 缺图时兜底）。"""
+    regions = dict(getattr(facts, "page_regions", None) or {})
+    for page_number, image in enumerate(getattr(ctx, "images", None) or [], start=1):
+        regions.setdefault(page_number, page_region(image))
+    return regions
+
+
+def _keep_confirmed(sections, present: dict[int, int | None]):
+    """class-5 假段闸：段首显示格上方没有计数大号字形的一律丢弃。"""
+    kept: list[tuple[int, int]] = []
+    rejected: list[tuple[int, int]] = []
+    for measure, count in sections:
+        target = kept if int(measure) in present else rejected
+        target.append((int(measure), int(count)))
+    return kept, rejected
+
+
+def _apply_count_multirest(ctx: RunContext, skeleton: Skeleton, facts) -> bool:
+    """class-5 确定性计数字形路径：计数字形给段首、印刷号差给条数（不猜）。
+
+    模型段里没有计数字形的假段（补格后 row7m5/count6 一类）在这里丢弃并记 warn；
+    返回是否由计数字形路径贡献了段（`skeleton.source.multiRest` 的审计依据）。
+    """
+    present = count_glyph_boxes(ctx.pageset, _page_regions(ctx, facts))
+    counted = multirest_from_counts(
+        present, _trusted_printed(getattr(ctx, "printed_chain", None)))
+    model = [(section.measure, section.count) for section in skeleton.multiRest]
+    merged = counted
+    if counted:
+        merged, _added, conflicts, _from_zero = merge_multirest(counted, model)
+        if conflicts:
+            ctx.reporter.emit("skeleton", "skeleton.multirest_conflict", level="warn",
+                              conflicts=[{"measure": measure, "kept": kept,
+                                          "proposed": proposed}
+                                         for measure, kept, proposed in conflicts])
+    elif model:
+        merged = model
+    kept, rejected = _keep_confirmed(merged, present)
+    if rejected:
+        ctx.reporter.emit("skeleton", "skeleton.multirest_rejected", level="warn",
+                          sections=[{"measure": measure, "count": count}
+                                    for measure, count in rejected])
+    skeleton.multiRest = _multi_rest(ctx.pageset, kept)
+    return bool(counted)
 
 
 def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
@@ -68,7 +132,10 @@ def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
             "model" if skeleton.provenance.keySignatures == "read" else "defaulted"
         )
     readable = printed_coverage_ok(ctx.pageset, facts.printed)
-    skeleton.multiRest = _multi_rest(ctx.pageset, facts.multiRest)
+    # class-5 的 CV 印刷号在视频尺度上必错（字号带不同），覆盖不足时保留模型/计数字形
+    # 路径刚写入的段；class-3 照旧用 CV 事实覆盖（四曲 sha 口径）。
+    if _input_class(ctx) != 5 or readable:
+        skeleton.multiRest = _multi_rest(ctx.pageset, facts.multiRest)
     sources["multiRest"] = "cv" if readable else "pending"
     sources["printedMeasureNumbers"] = "cv" if facts.printed else "unread"
     sources["clef"] = "cv" if facts.clef else "constant"
@@ -148,10 +215,20 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
     provider = make_provider(ctx.args, ctx.out_dir)
     header = header_crop(ctx.images[0], ctx.pageset, ctx.out_dir)
     facts = read_skeleton_cv(ctx.pageset, ctx.images)
-    structure_crops = (
-        [] if printed_coverage_ok(ctx.pageset, facts.printed)
-        else build_page_crops(ctx.pageset, ctx.images, ctx.out_dir)
-    )
+    class5 = _input_class(ctx) == 5
+    trusted = _trusted_printed(getattr(ctx, "printed_chain", None))
+    if class5:
+        # 视频尺度 CV 印刷号不可信：号链覆盖足够时走确定性计数字形路径，省一次结构调用，
+        # 也避免补格后模型把 row7m5/count6 判成假段。
+        structure_crops = (
+            [] if chain_coverage_ok(ctx.pageset, trusted)
+            else build_page_crops(ctx.pageset, ctx.images, ctx.out_dir)
+        )
+    else:
+        structure_crops = (
+            [] if printed_coverage_ok(ctx.pageset, facts.printed)
+            else build_page_crops(ctx.pageset, ctx.images, ctx.out_dir)
+        )
     first_system = ctx.pageset.pages[0].systems[0]
     hints = {
         "page": 1,
@@ -176,11 +253,20 @@ def _read_all(ctx: RunContext, usage: list) -> tuple[Skeleton, dict[str, str], A
         if structure_future is not None:
             bars, usages, error = structure_future.result()
             usage.extend(usages)
-            apply_structure(skeleton, bars, ctx.pageset)
+            apply_structure(skeleton, bars, ctx.pageset, emit=ctx.reporter.emit)
             ctx.reporter.emit("skeleton", "skeleton.structure.done",
                               bars=len(skeleton.multiRest), error=error)
+    readable = printed_coverage_ok(ctx.pageset, facts.printed)
     sources = _apply_cv(ctx, skeleton, facts)
-    if structure_crops:
+    if class5:
+        # 覆盖不足时保留模型/计数字形路径结果；来源如实写实际提供者（不写不存在的值）。
+        if not readable:
+            counted = _apply_count_multirest(ctx, skeleton, facts)
+            sources["multiRest"] = (
+                "count_glyph" if counted and skeleton.multiRest
+                else "model" if skeleton.multiRest else "pending"
+            )
+    elif structure_crops:
         sources["multiRest"] = "model"
     ctx.reporter.emit(
         "skeleton", "skeleton.cv.done",

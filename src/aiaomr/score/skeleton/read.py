@@ -104,26 +104,39 @@ def apply_ts_inference(skel: Skeleton, bar_durations: list[int], min_measures: i
     return skel
 
 
+def _bar_dropped(bar, reason: str, **extra) -> dict:
+    """越界结构条：记下模型给的行/小节/条数与被丢弃的原因（只做审计，不改结果）。"""
+    return {"row": bar.row, "measure": bar.measure, "count": bar.count,
+            "reason": reason, **extra}
+
+
 def apply_structure(
     skel: Skeleton,
     bars: list[tuple[int, object]],
     pageset,
+    emit=None,
 ) -> Skeleton:
     """把结构读到的（页号, 行号, 行内小节号, 条数）映射成全局显示小节。
 
     这里只做映射与越界过滤；"哪些小节是多小节休止"由骨架阶段的模型判定，
-    读小节时 score 直接跳过这些显示小节（RD-12）。
+    读小节时 score 直接跳过这些显示小节（RD-12）。越界条不再静默丢弃：有 `emit`
+    时记 `skeleton.structure.dropped` 警告（补格前后行内格数变化要看得到）。
     """
     sections: dict[int, MultiRestSection] = {}
+    dropped: list[dict] = []
     for page_number, bar in bars:
         if not 1 <= page_number <= len(pageset.pages):
+            dropped.append(_bar_dropped(bar, "page_out_of_range", pages=len(pageset.pages)))
             continue
         page = pageset.pages[page_number - 1]
         systems = [system for system in page.systems if system.measures]
         if not 1 <= bar.row <= len(systems):
+            dropped.append(_bar_dropped(bar, "row_out_of_range", rows=len(systems)))
             continue
         system = systems[bar.row - 1]
         if not 1 <= bar.measure <= len(system.measures):
+            dropped.append(_bar_dropped(
+                bar, "measure_out_of_range", measures=len(system.measures)))
             continue
         measure = system.measures[bar.measure - 1].index
         if measure not in sections:
@@ -133,6 +146,8 @@ def apply_structure(
                 measure=measure,
                 count=bar.count,
             )
+    if dropped and emit is not None:
+        emit("skeleton", "skeleton.structure.dropped", level="warn", bars=dropped)
     skel.multiRest = [sections[key] for key in sorted(sections)]
     return skel
 

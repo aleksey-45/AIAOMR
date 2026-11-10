@@ -14,7 +14,8 @@ from aiaomr.score import skeleton_cv as skeleton_cv_mod
 from aiaomr.score.locate import skeleton as locate_skeleton
 from aiaomr.score.locate.staff import numbers as numbers_mod
 from aiaomr.score.skeleton_cv import (
-    MULTIREST_MIN_COVERAGE, detect_multirest, read_skeleton_cv,
+    MULTIREST_MIN_COVERAGE, chain_coverage_ok, count_glyph_boxes, detect_multirest,
+    multirest_from_counts, read_skeleton_cv,
 )
 
 
@@ -135,6 +136,54 @@ def test_multirest_abstains_when_printed_numbers_too_sparse() -> None:
 
 def test_multirest_coverage_threshold_is_registered_value() -> None:
     assert MULTIREST_MIN_COVERAGE == 0.75
+
+
+def test_chain_coverage_needs_three_quarters_of_boxes() -> None:
+    """class-5 视频尺度用号链覆盖率（可信条目/显示格）决定是否还叫结构模型。"""
+    pageset = _fake_pageset(boxes=4)
+    assert chain_coverage_ok(pageset, {1: 1, 2: 2, 3: 3}) is True  # 3/4 = 0.75
+    assert chain_coverage_ok(pageset, {1: 1, 2: 2}) is False
+    assert chain_coverage_ok(pageset, {}) is False
+    # 号链里的 anchor 落在本页格之外（旧链）不算覆盖。
+    assert chain_coverage_ok(pageset, {99: 1, 98: 2, 97: 3}) is False
+
+
+def test_count_glyph_boxes_marks_only_rest_boxes() -> None:
+    """只有休止条上方的大号字形算计数字形；普通小节上方的小号印刷号不算。"""
+    pageset = _fake_pageset(boxes=4)
+    image = _with_count_glyph(_blank_image(), x=220)
+    regions = {1: locate_skeleton.page_region(image)}
+    assert set(count_glyph_boxes(pageset, regions)) == {1}
+
+    blank = {1: locate_skeleton.page_region(_blank_image())}
+    assert count_glyph_boxes(pageset, blank) == {}
+
+
+def test_multirest_counts_come_from_printed_jumps_not_glyph_values() -> None:
+    """单字形读数不可靠（16/12 会被读成 6/2）；条数优先用印刷号差。"""
+    present = {1: 6, 4: 3, 7: 5, 10: 5}
+    trusted = {1: 1, 2: 17, 3: 18, 4: 23, 5: 25, 6: 26,
+               7: 33, 8: 45, 9: 46, 10: 72, 11: 84, 12: 85}
+    assert multirest_from_counts(present, trusted) == [
+        (1, 16), (4, 2), (7, 12), (10, 12),
+    ]
+
+
+def test_multirest_counts_bracket_missing_printed_number() -> None:
+    """段首自己的印刷号缺失（sys9 的号 72）时，用前后两个可信号夹出条数。"""
+    assert multirest_from_counts({44: 5}, {43: 71, 45: 84}) == [(44, 12)]
+
+
+def test_multirest_counts_abstain_without_two_sided_chain() -> None:
+    """没有可信号链就不猜条数：单边号、无号、或夹着多个休止格都 abstain。"""
+    assert multirest_from_counts({1: 6}, {}) == []
+    assert multirest_from_counts({1: 6}, {2: 17}) == []
+    assert multirest_from_counts({44: 5, 45: 6}, {43: 71, 46: 90}) == []
+
+
+def test_multirest_counts_abstain_when_delta_exceeds_contract_limit() -> None:
+    """号差超出 `MultiRestSection.count` 上限（64）时不构造段，避免 pydantic 校验崩掉骨架。"""
+    assert multirest_from_counts({1: 6}, {1: 1, 2: 100}) == []
 
 
 def _fake_pageset_with_pages(count: int = 2, boxes: int = 4, deg: float = 35.5) -> PageSet:

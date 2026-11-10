@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import bisect
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -42,9 +43,72 @@ def printed_coverage_ok(pageset, printed: dict[int, int]) -> bool:
     return total > 0 and len(printed) >= MULTIREST_MIN_COVERAGE * total
 
 
+def chain_coverage_ok(pageset, trusted: dict[int, int]) -> bool:
+    """印刷号链可信条目对显示格的覆盖率（class-5 用视频尺度号链决定要不要叫结构模型）。"""
+    indexes = {box.index for page in pageset.pages for system in page.systems
+               for box in system.measures}
+    if not indexes:
+        return False
+    return len(indexes.intersection(trusted)) >= MULTIREST_MIN_COVERAGE * len(indexes)
+
+
 def _count_glyph(region: tuple[np.ndarray, float], system, box) -> tuple[int | None, bool]:
     arr, cut = region
     return read_count_glyph(arr, system, (system.y1 - system.y0) / 4.0, cut, box)
+
+
+def count_glyph_boxes(pageset, regions: dict[int, tuple[np.ndarray, float]]
+                      ) -> dict[int, int | None]:
+    """休止条上方有大号计数字形的显示格：`index → 字形读到的数字`（可能 None）。
+
+    只当"这里有休止条"的证据：多位数（16/12）的单个字形值不可靠，条数优先用印刷号差。
+    """
+    found: dict[int, int | None] = {}
+    for page_number, page in enumerate(pageset.pages, start=1):
+        region = regions.get(page_number)
+        if region is None:
+            continue
+        for system in page.systems:
+            for box in system.measures:
+                value, present = _count_glyph(region, system, box)
+                if present:
+                    found[box.index] = value
+    return found
+
+
+#: 多小节休止条数上限，与 `kernel.contracts.MultiRestSection.count`（GP 规格 1–64）一致。
+MAX_MULTIREST_COUNT = 64
+
+
+def _count_in_gap(index: int, trusted: dict[int, int], anchors: list[int],
+                  present: dict[int, int | None]) -> int | None:
+    """一个休止格代表的条数：优先"自己的号 → 下一个可信号"，自己的号缺了用两侧号夹。"""
+    position = bisect.bisect_left(anchors, index)
+    if position < len(anchors) and anchors[position] == index:
+        following = anchors[position + 1] if position + 1 < len(anchors) else None
+        if following is not None and not any(index < other < following for other in present):
+            delta = trusted[following] - trusted[index]
+            return delta if 2 <= delta <= MAX_MULTIREST_COUNT else None
+    before = anchors[position - 1] if position > 0 else None
+    after = anchors[position] if position < len(anchors) else None
+    if before is None or after is None:
+        return None
+    if sorted(other for other in present if before < other < after) != [index]:
+        return None
+    count = trusted[after] - trusted[before] - (after - before) + 1
+    return count if 2 <= count <= MAX_MULTIREST_COUNT else None
+
+
+def multirest_from_counts(present: dict[int, int | None], trusted: dict[int, int]
+                          ) -> list[tuple[int, int]]:
+    """计数字形存在 + 印刷号链 → `(段首显示小节, 条数)`；单边号/多段夹一起时不猜。"""
+    anchors = sorted(trusted)
+    sections: list[tuple[int, int]] = []
+    for index in sorted(present):
+        count = _count_in_gap(int(index), trusted, anchors, present)
+        if count is not None:
+            sections.append((int(index), int(count)))
+    return sections
 
 
 def detect_multirest(pageset, images, printed: dict[int, int],
