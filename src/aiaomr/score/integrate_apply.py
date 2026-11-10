@@ -1,7 +1,7 @@
 """纠错采纳层的机器不变量采纳/拒绝（L3，计划 T6/I2）。
 
 `apply_corrections` 要求改后读数过机器不变量（tick 和、TAB 块数/同弦、tie/mute 证据），
-否则整组拒绝、原读保留；纯函数，不改入参、不发事件。机器事实表在 `integrate_facts.py`。
+否则整组拒绝、原读保留；纯函数，不改入参、不发事件。机器事实表在 `integrate.py`。
 """
 
 from __future__ import annotations
