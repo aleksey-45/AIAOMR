@@ -12,9 +12,12 @@ from ..measure.crop_plan import plan, plan_in_memory
 from ..score.geometry_measures import build_reads
 from ..score.rhythm_second_opinion import (
     collect_geometry as collect_geometry_pool,
+)
+from ..score.rhythm_second_opinion import (
     submit_geometry as submit_geometry_pool,
 )
-from .bridges import collect_tab_facts, detect_slides as _geometry_slides
+from .bridges import collect_tab_facts
+from .bridges import detect_slides as _geometry_slides
 from .context import RunContext
 from .geometry_cache import (
     TAB_GEOMETRY,

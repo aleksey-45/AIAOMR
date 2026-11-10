@@ -9,18 +9,24 @@ import pytest
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note, TimeSignature
-from tests.fixtures.ir import (
-    beat as make_beat,
-    note as make_note,
-    read_of,
-    skeleton as make_skeleton,
-)
 from aiaomr.measure.correction import Correction
 from aiaomr.score.integrate import apply_corrections, build_correction_facts
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 from aiaomr.score.tab.apply import apply_machine_values
 from aiaomr.score.tab.facts import TabFacts
+from tests.fixtures.ir import (
+    beat as make_beat,
+)
+from tests.fixtures.ir import (
+    note as make_note,
+)
+from tests.fixtures.ir import (
+    read_of,
+)
+from tests.fixtures.ir import (
+    skeleton as make_skeleton,
+)
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c01s01p01")
 

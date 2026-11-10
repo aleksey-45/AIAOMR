@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+
 import pytest
 
 from aiaomr.cli.stage_input import ALIGN_ARTIFACT, stage_class5_align

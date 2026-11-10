@@ -10,9 +10,9 @@ import pytest
 
 from aiaomr.kernel.errors import ErrorCode
 from aiaomr.kernel.ir import (
+    IR,
     Beat,
     Evidence,
-    IR,
     KeySignature,
     Measure,
     Meta,

@@ -6,9 +6,10 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
-from typing import Any, Sequence
+from typing import Any
 
 import cv2
 import numpy as np
@@ -201,12 +202,12 @@ class PageProfile:
     suspicious: int = 0
     total: int = 0
 
-    def with_read_stats(self, suspicious: int, total: int) -> "PageProfile":
+    def with_read_stats(self, suspicious: int, total: int) -> PageProfile:
         """补上读阶段的决策计数（几何可疑小节数 / 几何读数条数）。"""
         return replace(self, suspicious=suspicious, total=total)
 
     @classmethod
-    def from_counts(cls, suspicious: int = 0, total: int = 0) -> "PageProfile":
+    def from_counts(cls, suspicious: int = 0, total: int = 0) -> PageProfile:
         """没有像素画像时只用决策计数（CLI 兼容层与单测用）。"""
         return cls(suspicious=suspicious, total=total)
 
@@ -229,7 +230,7 @@ class PageProfile:
 
     @classmethod
     def measure(cls, pageset: Any, images: Sequence[Any],
-                facts: Sequence[Any] | None = None) -> "PageProfile":
+                facts: Sequence[Any] | None = None) -> PageProfile:
         """从 `PageSet` + 已解码的 PIL 图量画像；缺页/缺图时返回空画像。
 
         `facts` 是定位阶段已算好的整页事实（按页序）；某页没有事实（`--resume` 读回、

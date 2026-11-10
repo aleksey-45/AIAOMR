@@ -17,7 +17,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 # 时值取值照规格 §3.1。
 Duration = Literal["whole", "half", "quarter", "eighth", "16th", "32nd"]
@@ -198,7 +205,7 @@ class Score(_Model):
         return value
 
     @model_validator(mode="after")
-    def _tuning_length_must_match_string_count(self) -> "Score":
+    def _tuning_length_must_match_string_count(self) -> Score:
         if len(self.tuning) != self.stringCount:
             raise ValueError(
                 f"tuning 长度 {len(self.tuning)} 必须等于 stringCount {self.stringCount}"
@@ -270,5 +277,5 @@ class IR(_Model):
         return target
 
     @classmethod
-    def from_json(cls, path: str | Path) -> "IR":
+    def from_json(cls, path: str | Path) -> IR:
         return cls.model_validate_json(Path(path).read_text(encoding="utf-8"))

@@ -6,8 +6,10 @@ import pytest
 
 from aiaomr.kernel.contracts import MeasureRead
 from aiaomr.kernel.ir import Beat, Evidence, Note
-from tests.fixtures.ir import beat as make_beat, note as make_note, read_of
 from aiaomr.score.read_merge import enabled, merge_class5_reads
+from tests.fixtures.ir import beat as make_beat
+from tests.fixtures.ir import note as make_note
+from tests.fixtures.ir import read_of
 
 _EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="test")
 

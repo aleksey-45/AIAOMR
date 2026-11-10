@@ -366,10 +366,7 @@ def read_system_rhythm(
             ))
             continue
         determined = [beat for beat in beats if beat.duration is not None]
-        if reasons:
-            status = "partial" if determined else "unknown"
-        else:
-            status = "ok"
+        status = ("partial" if determined else "unknown") if reasons else "ok"
         abstain = reasons[0] if reasons else None
         sum_matches, sum_reason = _measure_sum(beats, status, time_signatures, box.index)
         result.append(MeasureRhythm(

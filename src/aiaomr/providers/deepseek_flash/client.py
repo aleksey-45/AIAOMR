@@ -290,7 +290,7 @@ class StubClient:
             time.sleep(sleep_ms / 1000.0)
         _STUB_READS += 1
         interrupt_after = int(os.environ.get("AIAOMR_TEST_STUB_INTERRUPT_AFTER", "0") or 0)
-        if interrupt_after > 0 and _STUB_READS > interrupt_after:
+        if interrupt_after > 0 and interrupt_after < _STUB_READS:
             raise KeyboardInterrupt("stub interrupt")
         path = self._dir / f"{request.call_id}.resp.json"
         if not path.exists():

@@ -48,8 +48,8 @@ def _cases():
 
 def _module_available() -> bool:
     try:
-        import aiaomr.score.staff.read  # noqa: F401
         import aiaomr.score.locate.staff.heads  # noqa: F401
+        import aiaomr.score.staff.read  # noqa: F401
     except ImportError:
         return False
     return True

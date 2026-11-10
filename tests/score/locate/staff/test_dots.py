@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, System
 from aiaomr.score.locate.staff import dots as dots_module
@@ -21,7 +22,6 @@ from aiaomr.score.locate.staff.flags import FlagMark
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
-from PIL import Image
 from tests.fixtures.pages import draw_stem, staff_page, staff_system
 
 DOT_FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "staff" / "dots"

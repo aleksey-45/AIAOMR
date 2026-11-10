@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timezone
 from pathlib import Path
-import time
 
 from ..kernel.config import Config, load_config
 from ..kernel.errors import ERROR_EXIT_CODE, ErrorCode

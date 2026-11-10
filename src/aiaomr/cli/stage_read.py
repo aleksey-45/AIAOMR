@@ -8,11 +8,19 @@ from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
-    GeometryReads, build_reads, merge_suspicious, unstable_measures)
+    GeometryReads,
+    build_reads,
+    merge_suspicious,
+    unstable_measures,
+)
 from ..score.locate.class5 import fix_task_deg
 from ..score.read_merge import merge_class5_stage
 from ..score.rhythm_second_opinion import (
-    abort_geometry, collect_geometry, refine_rhythms_with_tab_onsets, submit_geometry)
+    abort_geometry,
+    collect_geometry,
+    refine_rhythms_with_tab_onsets,
+    submit_geometry,
+)
 from ..score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -21,20 +29,32 @@ from ..score.route import (
     PageProfile,
     choose_route,
 )
+from .bridges import attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops
+from .bridges import detect_slides as _geometry_slides
+from .bridges import fill_read_hints as _fill_hints
 from .budget import budget_measure_count
-from .bridges import (
-    attach_digit_geometry, collect_tab_facts, detect_slides as _geometry_slides,
-    fill_read_hints as _fill_hints, load_crop_images, materialize_crops)
 from .context import RunContext
 from .control import Blocked, block, make_provider
 from .geometry_cache import save_geometry_cache
 from .geometry_evidence import (
     MEMORY_CROP_CLASS,
+)
+from .geometry_evidence import (
     collect_geometry as _collect_geometry,
+)
+from .geometry_evidence import (
     plan_tasks as _plan_tasks,
+)
+from .geometry_evidence import (
     submit_geometry as _submit_geometry,
+)
+from .geometry_evidence import (
     tab_cache_hit as _tab_cache_hit,
+)
+from .geometry_evidence import (
     tab_evidence as _tab_evidence,
+)
+from .geometry_evidence import (
     tab_first_pass as _tab_first_pass,
 )
 from .helpers import RHYTHM_GEOMETRY, write_json
@@ -206,7 +226,8 @@ def stage_read(ctx: RunContext) -> None:
                       "裁切规划没有产出任务")
             )
         _fill_hints(ctx.skeleton, tasks)
-        if ctx.args.input_class == CLASS5: fix_task_deg(ctx.pageset, tasks)
+        if ctx.args.input_class == CLASS5:
+            fix_task_deg(ctx.pageset, tasks)
         ctx.tasks = tasks
         ctx.crop_images = images if memory else load_crop_images(tasks)
         prepared, derived = {}, {}  # 两遍链共用：裁片预处理 / pass1 归一化字形

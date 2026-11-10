@@ -12,7 +12,8 @@ from ..kernel.contracts import PageSet
 from ..kernel.errors import ErrorCode
 from ..score import geometry_jobs
 from ..score.locate.class5 import barline_closures, ui_profile, white_control_mask
-from ..score.locate.page import clear_page_facts, locate as locate_pages, page_facts_of
+from ..score.locate.page import clear_page_facts, page_facts_of
+from ..score.locate.page import locate as locate_pages
 from ..score.locate.skeleton import page_region
 from ..score.locate.staff.numbers import read_printed_chain
 from ..score.route import PageProfile
@@ -193,7 +194,9 @@ def stage_input(ctx: RunContext) -> None:
     try:
         ctx.pages = collect_pages(ctx.args.input)
     except ConfigError as exc:
-        raise Blocked(block(ctx.reporter, ctx.out_dir, "input", ErrorCode.E_INPUT_UNREADABLE, str(exc)))
+        raise Blocked(
+            block(ctx.reporter, ctx.out_dir, "input", ErrorCode.E_INPUT_UNREADABLE, str(exc))
+        ) from exc
     start = ctx.stage_begin("input")
     ctx.sha = file_sha256(ctx.pages)
     write_json(

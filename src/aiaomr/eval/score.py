@@ -149,7 +149,18 @@ def _perfect() -> tuple[IR, dict]:
     """一个完美答案：4/4、四拍、每拍一个音。"""
     from datetime import datetime, timezone
 
-    from ..kernel.ir import Beat, Evidence, Measure, Meta, Note, Score, SkeletonProvenance, Source, Structure, TimeSignature
+    from ..kernel.ir import (
+        Beat,
+        Evidence,
+        Measure,
+        Meta,
+        Note,
+        Score,
+        SkeletonProvenance,
+        Source,
+        Structure,
+        TimeSignature,
+    )
 
     evidence = Evidence(system=1, crop=[0, 0, 1, 1], call="selftest")
     beats = []

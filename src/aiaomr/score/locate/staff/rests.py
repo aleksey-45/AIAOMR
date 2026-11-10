@@ -21,17 +21,31 @@ from ..preprocess import adaptive_cut
 from .raster import band
 from .rest_settle import (
     REST_HEAD_CLEAR_DEG as _REST_HEAD_CLEAR_DEG,
+)
+from .rest_settle import (
     REST_STRUCTURE_CLEAR_DEG as _REST_STRUCTURE_CLEAR_DEG,
+)
+from .rest_settle import (
     head_overlap as _is_head_overlap,
+)
+from .rest_settle import (
     near_structure as _near_structure,
+)
+from .rest_settle import (
     settle_rests,
 )
 from .rest_types import (
     CONFIDENT_REST_KINDS as _CONFIDENT_REST_KINDS,
+)
+from .rest_types import (
     Glyph as _Glyph,
+)
+from .rest_types import (
     RestKind,
     RestMark,
     exclusion_boxes,
+)
+from .rest_types import (
     rest_box as _rest_box,
 )
 from .shapes import frame, has_vertical_stem, is_diagonal_stroke

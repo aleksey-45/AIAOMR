@@ -11,7 +11,7 @@ import pytest
 
 from aiaomr.writers.audit import audit, audit_passed
 from aiaomr.writers.gp5.writer import GP5Writer
-from tests.writers.test_gp5 import beat, four_quarters, make_ir, measure, note
+from tests.writers.test_gp5 import four_quarters, make_ir, measure
 
 ALPHATAB = os.environ.get("ALPHATAB_PATH", "")
 HAVE_NODE = shutil.which("node") is not None

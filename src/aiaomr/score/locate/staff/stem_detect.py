@@ -347,13 +347,11 @@ def find_stems(
         }
         # 常规长度带之外的**长干**只留给"一端接着符头"的候选（和弦共享干 / 横梁远端干）；
         # 没有符头连接的长竖线（小节线/括号/长横条）照旧按 `STEM_LENGTH_DEG` 拒绝。
-        if not (min_length <= length <= max_length):
-            if not (
-                length > max_length
-                and length <= STEM_HEADED_MAX_LENGTH_DEG * deg
-                and near_head_end(stem, heads, deg)
-            ):
-                continue
+        if (not (min_length <= length <= max_length)
+                and not (length > max_length
+                         and length <= STEM_HEADED_MAX_LENGTH_DEG * deg
+                         and near_head_end(stem, heads, deg))):
+            continue
         slope = centerline_slope(dark, group)
         if slope is None or abs(slope) > STEM_SLOPE_MAX:
             continue

@@ -11,19 +11,23 @@ code-health: facade-reexports —— 实现拆到 `numbers_chain.py`；本文件
 from __future__ import annotations
 
 import sys as _sys
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 
 from ....kernel.contracts import PageSet
-
 from . import numbers_chain as _impl
 from .numbers_chain import (
     PrintedChain,
     PrintedNumber,
-    center as _center,
     merge_multirest,
     multirest_from_chain,
+)
+from .numbers_chain import (
+    center as _center,
+)
+from .numbers_chain import (
     reject as _reject,
 )
 

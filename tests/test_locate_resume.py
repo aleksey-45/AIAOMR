@@ -40,7 +40,7 @@ def _ctx(out_dir, pages, *, resume: bool = False, input_class: int = 3):
     return ctx
 
 
-def _cold_run(tmp_path, sources) -> _Ctx:
+def _cold_run(tmp_path, sources):
     """第一次（冷）locate：写 pageset/printed-chain/page-profile 三份缓存。"""
     ctx = _ctx(tmp_path / "out", sources)
     stage_locate.stage_locate(ctx)

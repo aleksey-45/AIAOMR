@@ -7,8 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from aiaomr.eval.score import EvalError, load_truth, measure, selftest
-from aiaomr.eval.score import _perfect
+from aiaomr.eval.score import EvalError, _perfect, load_truth, measure, selftest
 
 # 真值 JSON 里的 ticks 是 alphaTab 的 playbackDuration：四分音符 = 960，一小节 4/4 = 3840。
 _BAR_4_4 = 3840

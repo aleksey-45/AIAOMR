@@ -6,6 +6,7 @@ from aiaomr.kernel.contracts import MeasureRead
 from aiaomr.kernel.ir import Beat, Evidence, Note
 from aiaomr.score.tab.read import TabFacts
 from aiaomr.score.tab.reread import candidate_measures, merge_reread, should_adopt
+from aiaomr.score.verify.digit_check import DigitCountFact
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 

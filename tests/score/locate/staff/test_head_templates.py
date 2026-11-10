@@ -13,8 +13,8 @@ from aiaomr.score.locate.staff.head_templates import (
     templates,
     templates_for_scan,
 )
-from tests.score.locate.staff.test_heads import DEG
 from tests.fixtures.staff import load_cases
+from tests.score.locate.staff.test_heads import DEG
 
 
 @pytest.mark.parametrize("deg", [17.0, 35.5])

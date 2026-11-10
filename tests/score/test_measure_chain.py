@@ -7,7 +7,6 @@ import pytest
 from PIL import Image
 
 from aiaomr.cli.stage_locate import PRINTED_CHAIN, _printed_chain
-from tests.fixtures.fakes import make_ctx
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.score.locate.staff.numbers import (
     PrintedChain,
@@ -15,6 +14,7 @@ from aiaomr.score.locate.staff.numbers import (
     merge_multirest,
     multirest_from_chain,
 )
+from tests.fixtures.fakes import make_ctx
 
 
 def _entry(measure: int, value: int | None, *, page: int = 0, system: int = 1) -> PrintedNumber:

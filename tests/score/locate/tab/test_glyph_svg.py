@@ -11,14 +11,14 @@ from aiaomr.score.locate.tab.glyph_svg import (
     parse_paths,
     render,
 )
-from aiaomr.score.locate.tab.glyphs import GlyphLibrary, MUTE_LABEL, template_priors
+from aiaomr.score.locate.tab.glyphs import MUTE_LABEL, GlyphLibrary, template_priors
 
 EXPECTED = {str(digit) for digit in range(10)} | {"x", "paren-left", "paren-right"}
 
 
 def test_assets_exist() -> None:
     names = {path.stem for path in DATA_DIR.glob("*.svg")}
-    assert EXPECTED <= names
+    assert names >= EXPECTED
 
 
 def test_every_asset_parses_and_renders() -> None:

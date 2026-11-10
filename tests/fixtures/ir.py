@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from typing import Sequence
+from collections.abc import Sequence
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import (

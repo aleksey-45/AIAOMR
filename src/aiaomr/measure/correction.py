@@ -51,7 +51,7 @@ class Correction(_Model):
     reason: str = ""
 
     @model_validator(mode="after")
-    def _value_shape(self) -> "Correction":
+    def _value_shape(self) -> Correction:
         if self.field == "duration" and self.value not in _DURATIONS:
             raise ValueError(f"duration 取值非法：{self.value!r}")
         if self.field == "dots" and (type(self.value) is not int or not 0 <= self.value <= 2):

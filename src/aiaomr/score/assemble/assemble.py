@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from ...kernel.contracts import MeasureRead, Skeleton
-from ...kernel.ir import Build, IR, Judgement, Measure, Meta, SCHEMA_VERSION, Score, Source, Structure
+from ...kernel.ir import IR, SCHEMA_VERSION, Judgement, Measure, Meta, Score, Source, Structure
 
 
 def _default_meta() -> Meta:

@@ -5,13 +5,13 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from aiaomr.score.locate.tab.digit_scan import drop_slide_marks
 from aiaomr.score.locate.tab.digits import (
     crop_layout,
     scan_blocks_in_crop,
     scan_digit_glyphs,
     scan_digits,
 )
-from aiaomr.score.locate.tab.digit_scan import drop_slide_marks
 from tests.fixtures.tab import tab_line_rows, tab_page, tab_system
 
 HEIGHT = 400

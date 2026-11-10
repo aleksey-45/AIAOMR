@@ -9,9 +9,8 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-from aiaomr.score.locate.tab.digits import ink_mask
 from aiaomr.score.locate.tab import glyphs as glyphs_module
-from tests.fixtures.tab import digit_block
+from aiaomr.score.locate.tab.digits import ink_mask
 from aiaomr.score.locate.tab.glyphs import (
     MUTE_LABEL,
     GlyphBox,
@@ -21,6 +20,7 @@ from aiaomr.score.locate.tab.glyphs import (
     normalize,
     value_of_digits,
 )
+from tests.fixtures.tab import digit_block
 
 SPACING = 40.0
 
@@ -91,7 +91,6 @@ def test_line_through_glyph_is_removed_and_glyph_kept() -> None:
     glyphs = glyphs_of(image, [digit_block(bbox)], SPACING, [float(line_row)])
 
     assert len(glyphs) == 1
-    removed = image < 128
     glyph = glyphs[0]
     assert glyph.mask.sum() > 0
     # 抹线后的字形仍应该覆盖原来的数字区域

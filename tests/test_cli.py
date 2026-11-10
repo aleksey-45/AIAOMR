@@ -298,7 +298,11 @@ def test_rhythm_second_opinion_skips_and_caches(tmp_path: Path, monkeypatch) -> 
 def test_choose_read_mode_routing() -> None:
     """读数模式：class≠3 或几何可疑比例 >50% → 整首模型；0 可疑 → 几何；其余混合。"""
     from aiaomr.cli.stage_read import (
-        READ_MODE_GEOMETRY, READ_MODE_HYBRID, READ_MODE_MODEL, choose_read_mode)
+        READ_MODE_GEOMETRY,
+        READ_MODE_HYBRID,
+        READ_MODE_MODEL,
+        choose_read_mode,
+    )
 
     assert choose_read_mode(1, 0, 80) == READ_MODE_MODEL
     assert choose_read_mode(3, 73, 78) == READ_MODE_MODEL
@@ -573,8 +577,10 @@ class _InlineExecutor:
             return _Done(fn(*args, **kwargs))
         except BaseException as exc:  # noqa: BLE001 - 把异常留到 result() 再抛
             class _Failed:
+                _error = exc
+
                 def result(self):
-                    raise exc
+                    raise self._error
 
             return _Failed()
 
@@ -971,7 +977,7 @@ def _money_text(value) -> str:
 
 
 def _per8_text(value, measures: int) -> str:
-    from decimal import Decimal, ROUND_HALF_UP
+    from decimal import ROUND_HALF_UP, Decimal
 
     per8 = Decimal(value) * 8 / Decimal(measures)
     return f"{per8.quantize(Decimal('0.0001'), rounding=ROUND_HALF_UP):.4f}"

@@ -17,8 +17,6 @@ from aiaomr.score.ai_router import (
     choose_ai_route,
     profile_is_clean,
 )
-from tests.fixtures.fakes import make_ctx
-
 from aiaomr.score.route import (
     MODE_GEOMETRY,
     MODE_HYBRID,
@@ -27,6 +25,7 @@ from aiaomr.score.route import (
     PageProfile,
     choose_route,
 )
+from tests.fixtures.fakes import make_ctx
 
 ALLOWED = tuple(spec.op_id for spec in OperationRegistry.all())
 DEFAULT_OPS = ("read.rhythm_geometry", "read.tab_geometry")

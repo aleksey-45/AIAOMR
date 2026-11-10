@@ -16,8 +16,7 @@ from types import SimpleNamespace
 from PIL import Image
 
 from aiaomr.cli import preprocess as cli_preprocess
-from aiaomr.cli import stage_locate
-from aiaomr.cli import stage_skeleton
+from aiaomr.cli import stage_locate, stage_skeleton
 from tests.fixtures.fakes import make_ctx, write_page
 from tests.fixtures.ir import skeleton
 from tests.fixtures.pages import one_system_page

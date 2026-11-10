@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 from ..score.finalize_notes import finalize_notes
-from ..score.rhythm_second_opinion import (
-    a1_suspect_measures, geometry_by_measure, merge_reads)
+from ..score.rhythm_second_opinion import a1_suspect_measures, geometry_by_measure, merge_reads
 from ..score.tab.read import apply_machine_values
 from ..score.verify.invariants import check_all
 from ..score.verify.pitch_evidence import staff_pitch_evidence

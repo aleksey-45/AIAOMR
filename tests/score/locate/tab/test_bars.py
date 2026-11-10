@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import numpy as np
-
 from aiaomr.score.locate.tab.bars import find_bars
 from tests.fixtures.pages import add_repeat_sign, one_system_page, system_of
 

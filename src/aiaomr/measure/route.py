@@ -76,7 +76,7 @@ class RouteDecision(_Model):
     pages: list[PageRoute] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def _unique_pages(self) -> "RouteDecision":
+    def _unique_pages(self) -> RouteDecision:
         numbers = [page.page for page in self.pages]
         if len(numbers) != len(set(numbers)):
             raise ValueError("pages 编号重复")

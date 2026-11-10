@@ -6,15 +6,21 @@ import pytest
 
 from aiaomr.kernel.contracts import Beat, MeasureRead, MultiRestSection, Skeleton
 from aiaomr.kernel.ir import Evidence, KeySignature, Note, Tempo, TimeSignature
-from tests.fixtures.ir import (
-    beat as make_beat,
-    note as make_note,
-    read_of,
-    skeleton as make_skeleton,
-)
 from aiaomr.score.finalize_notes import FinalizeReport, finalize_notes, link_ties
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.tab.read import TabFacts, apply_machine_values
+from tests.fixtures.ir import (
+    beat as make_beat,
+)
+from tests.fixtures.ir import (
+    note as make_note,
+)
+from tests.fixtures.ir import (
+    read_of,
+)
+from tests.fixtures.ir import (
+    skeleton as make_skeleton,
+)
 
 TUNING = [28, 33, 38, 43]
 EVIDENCE = Evidence(system=1, crop=[0, 0, 100, 100], call="c1")

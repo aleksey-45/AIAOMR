@@ -16,7 +16,12 @@ from aiaomr.cli import main
 from aiaomr.cli.budget import CostGuard
 from aiaomr.cli.control import Blocked
 from aiaomr.kernel.contracts import (
-    Crop, MeasureBox, MeasureRead, MeasureTask, Page, PageSet,
+    Crop,
+    MeasureBox,
+    MeasureRead,
+    MeasureTask,
+    Page,
+    PageSet,
 )
 from aiaomr.providers.base import VisionResponse
 from aiaomr.providers.deepseek_flash.client import StubClient

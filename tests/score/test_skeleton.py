@@ -16,12 +16,16 @@ from PIL import Image
 from aiaomr.cli import stage_skeleton
 from aiaomr.kernel.config import load_config
 from aiaomr.kernel.contracts import (
-    Crop, MeasureBox, MultiRestSection, Page, PageSet, System,
+    Crop,
+    MeasureBox,
+    MultiRestSection,
+    Page,
+    PageSet,
+    System,
 )
 from aiaomr.measure.global_facts import HeaderFacts
 from aiaomr.providers.base import VisionResponse
 from aiaomr.score.locate.skeleton import page_region
-from tests.fixtures.fakes import make_ctx
 from aiaomr.score.skeleton.read import (
     apply_header,
     apply_structure,
@@ -29,6 +33,7 @@ from aiaomr.score.skeleton.read import (
     default_skeleton,
     read_skeleton,
 )
+from tests.fixtures.fakes import make_ctx
 
 #: 合成页的几何：一格 300 px、一个系统 4 格高（与 count 判据的"格"一致）。
 DEG = 20.0

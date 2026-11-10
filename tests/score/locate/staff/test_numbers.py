@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
+from aiaomr.score.locate.skeleton import TEXT_DIGITS
 from aiaomr.score.locate.staff.numbers import (
     REASON_CHAIN_BROKEN,
     REASON_NO_BARLINE,
@@ -17,7 +18,6 @@ from aiaomr.score.locate.staff.numbers import (
     PrintedChain,
     read_printed_chain,
 )
-from aiaomr.score.locate.skeleton import TEXT_DIGITS
 
 DEG = 20.0
 WIDTH, HEIGHT = 1600, 600

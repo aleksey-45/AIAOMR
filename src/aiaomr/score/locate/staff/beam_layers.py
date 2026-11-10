@@ -13,12 +13,12 @@ import numpy as np
 
 from .beam_geometry import (
     BEAM_EDGE_SLOPE_TOL,
-    edge_slope_span,
     BEAM_MAX_LAYERS,
-    BEAM_ROW_GAP_DEG,
     BEAM_MIN_ASPECT_RATIO,
+    BEAM_ROW_GAP_DEG,
     BEAM_WHITE_SUPPORT,
     Segment,
+    edge_slope_span,
 )
 
 

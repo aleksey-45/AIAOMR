@@ -4,12 +4,6 @@ from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Evidence, Note, TimeSignature
-from tests.fixtures.ir import (
-    beat as make_beat,
-    note as make_note,
-    read_of as make_read_of,
-    skeleton as make_skeleton,
-)
 from aiaomr.score.locate.tab.glyphs import BlockValue
 from aiaomr.score.verify.digit_check import (
     DigitCountFact,
@@ -20,6 +14,18 @@ from aiaomr.score.verify.digit_check import (
     check_glyph_labels,
 )
 from aiaomr.score.verify.invariants import check_all
+from tests.fixtures.ir import (
+    beat as make_beat,
+)
+from tests.fixtures.ir import (
+    note as make_note,
+)
+from tests.fixtures.ir import (
+    read_of as make_read_of,
+)
+from tests.fixtures.ir import (
+    skeleton as make_skeleton,
+)
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 

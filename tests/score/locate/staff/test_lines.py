@@ -10,9 +10,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from aiaomr.score.locate.staff import lines as lines_module
 from aiaomr.score.locate.preprocess import LineRun
-from aiaomr.score.locate.staff.lines import LedgerLine, StaffGroup, find_ledger_lines, find_staff_group
+from aiaomr.score.locate.staff import lines as lines_module
+from aiaomr.score.locate.staff.lines import (
+    LedgerLine,
+    StaffGroup,
+    find_ledger_lines,
+    find_staff_group,
+)
 
 
 def _runs(centers: list[int], extent: int = 400) -> list[LineRun]:

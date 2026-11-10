@@ -24,7 +24,6 @@ from aiaomr.measure.route import (
     route,
     unknown_ops,
 )
-from aiaomr.providers.base import ProviderError, VisionResponse
 from aiaomr.score.route import OperationRegistry
 from tests.fixtures.text_call import (
     RecordingProvider,

@@ -9,18 +9,25 @@ import threading
 
 import pytest
 
-from aiaomr.kernel.contracts import Skeleton
+from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Beat, Evidence, Note, TimeSignature
-from tests.fixtures.ir import (
-    beat as make_beat,
-    read_of,
-    skeleton as make_skeleton,
-)
 from aiaomr.score import rhythm_second_opinion as second_opinion
 from aiaomr.score.rhythm_second_opinion import (
-    from_cache, geometry_by_measure, merge_reads, to_cache)
+    from_cache,
+    geometry_by_measure,
+    merge_reads,
+    to_cache,
+)
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
-from aiaomr.kernel.contracts import MeasureRead
+from tests.fixtures.ir import (
+    beat as make_beat,
+)
+from tests.fixtures.ir import (
+    read_of,
+)
+from tests.fixtures.ir import (
+    skeleton as make_skeleton,
+)
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 100, 100], call="test")
 

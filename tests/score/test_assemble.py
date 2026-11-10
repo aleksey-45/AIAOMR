@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from aiaomr.kernel.contracts import MeasureRead, Skeleton
 from aiaomr.kernel.ir import Evidence, TimeSignature
-from tests.fixtures.ir import beat as make_beat, read_of, skeleton as make_skeleton
 from aiaomr.score.assemble.assemble import assemble
+from tests.fixtures.ir import beat as make_beat
+from tests.fixtures.ir import read_of
+from tests.fixtures.ir import skeleton as make_skeleton
 
 EVIDENCE = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
 

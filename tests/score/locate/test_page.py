@@ -174,10 +174,9 @@ def test_locate_page_ignores_colored_vertical_line_in_tab_band(tmp_path) -> None
     from PIL import Image
 
     from aiaomr.score.locate.page import locate_page
-    from tests.fixtures.pages import one_system_page, system_of
+    from tests.fixtures.pages import one_system_page
 
     arr, bands = one_system_page(bars=(60, 500, 940, 1380))
-    system = system_of(bands, tab_spacing=18)
     rgb = np.stack([arr, arr, arr], axis=2).copy()
     for y in range(int(bands[1]), int(bands[3])):
         rgb[y, 300] = (146, 184, 196)  # 彩色竖线，不是黑墨

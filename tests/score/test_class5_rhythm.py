@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from aiaomr.score.locate.class5 import fix_task_deg
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.kernel.ir import TimeSignature
+from aiaomr.score.locate.class5 import fix_task_deg
 from aiaomr.score.rhythm_second_opinion import _repair_video_tie_flags
 from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 

@@ -17,7 +17,6 @@ from aiaomr.kernel.contracts import (
     Page,
     PageSet,
     Skeleton,
-    System,
 )
 from aiaomr.kernel.errors import (
     ERROR_EXIT_CODE,

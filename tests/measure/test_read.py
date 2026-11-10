@@ -209,7 +209,6 @@ def test_non_rest_beat_without_notes_is_schema_error(tmp_path: Path) -> None:
 
 def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
     """提示词必须给全：谱号在稳定前缀里，调号和每根弦的音名在后缀里。"""
-    cfg = load_config("deepseek_flash")
     task = make_task(tmp_path, measures=(1,))
     task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "6/8"})
 
@@ -225,7 +224,6 @@ def test_suffix_injects_clef_key_and_string_names(tmp_path: Path) -> None:
 
 def test_suffix_pitch_octave_follows_sp03(tmp_path: Path) -> None:
     """SP-03：低音谱号书写音高比发声音高高一个八度；后缀不许再写"没有八度移调"。"""
-    cfg = load_config("deepseek_flash")
     task = make_task(tmp_path, measures=(1,))
     task.hints.update({"keySignature": "BMajor", "clef": "bass", "timeSignature": "4/4"})
 
@@ -297,7 +295,6 @@ def test_geometry_pairing_handles_tied_blocks_and_missing_block() -> None:
 
 
 def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -> None:
-    cfg = load_config("deepseek_flash")
     task = make_task(tmp_path, measures=(1,))
     assert "数字块" not in build_suffix(task)
 
@@ -310,7 +307,6 @@ def test_suffix_injects_expected_block_count_only_when_present(tmp_path: Path) -
 
 def test_suffix_appends_alarm_reread_hints_at_the_end(tmp_path: Path) -> None:
     """非 TAB 报警复读：只追加报警规则与 claim/expected；没有该键时后缀逐字节不变。"""
-    cfg = load_config("deepseek_flash")
     plain = make_task(tmp_path, measures=(1,))
     plain.hints["expectedBlockCount"] = 3
     baseline = build_suffix(plain)

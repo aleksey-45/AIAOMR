@@ -16,6 +16,7 @@ import multiprocessing
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass, field
 
 _pool: ProcessPoolExecutor | None = None
@@ -203,10 +204,8 @@ def collect_geometry(job: GeometryJob, serial_read) -> dict:
         jobs = [serial_read(band, system) for band, system in job.bands]
     else:
         try:
-            if job.futures:
-                jobs = [future.result() for future in job.futures]
-            else:
-                jobs = list(job.results)
+            jobs = ([future.result() for future in job.futures]
+                    if job.futures else list(job.results))
         except (OSError, PermissionError):
             jobs = None
         finally:
@@ -232,10 +231,9 @@ def reset() -> None:
     pool, _pool = _pool, None
     _workers, _warmups, _prewarm_failed = 0, [], False
     if pool is not None:
-        try:
+        # 退出路径不因关闭失败而崩。
+        with suppress(Exception):
             pool.shutdown(wait=False, cancel_futures=True)
-        except Exception:  # noqa: BLE001 - 退出路径不因关闭失败而崩
-            pass
 
 
 atexit.register(reset)

@@ -133,8 +133,8 @@ def test_build_reads_uses_derived_provenance() -> None:
 
 def test_merge_suspicious_uses_model_reads_only_where_checked() -> None:
     """可疑小节的模型复核结果覆盖几何读数，其余保持几何读数。"""
-    from aiaomr.score.geometry_measures import GeometryReads, merge_suspicious
     from aiaomr.kernel.contracts import MeasureRead
+    from aiaomr.score.geometry_measures import GeometryReads, merge_suspicious
 
     geometry = GeometryReads(
         reads=[MeasureRead(index=1, beats=[]), MeasureRead(index=2, beats=[])],
@@ -304,11 +304,9 @@ def test_dedupe_beat_notes_drops_same_string_in_one_beat() -> None:
 
 def test_silent_tie_beat_copies_previous_note() -> None:
     """五线谱连音后半在 TAB 上没印数字：不记可疑，复制上一拍音符并标 tieFromPrevious。"""
-    from aiaomr.kernel.ir import Evidence
     from aiaomr.score.geometry_measures import build_reads
     from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 
-    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
     rhythm = {1: MeasureRhythm(
         measure=1, status="ok", abstain=None, sumMatches=True, sumReason="complete",
         beats=(RhythmBeat(x=100.0, duration="quarter", dots=0, rest=False, evidence=(), tie=False),
@@ -326,11 +324,9 @@ def test_silent_tie_beat_copies_previous_note() -> None:
 
 def test_tie_without_previous_note_is_suspicious() -> None:
     """连音后半找不到上一拍（跨页/跨行断开）时如实记可疑，不猜音符。"""
-    from aiaomr.kernel.ir import Evidence
     from aiaomr.score.geometry_measures import build_reads
     from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 
-    evidence = Evidence(system=1, crop=[0, 0, 10, 10], call="c1")
     rhythm = {1: MeasureRhythm(
         measure=1, status="ok", abstain=None, sumMatches=True, sumReason="complete",
         beats=(RhythmBeat(x=100.0, duration="quarter", dots=0, rest=False, evidence=(), tie=True),),

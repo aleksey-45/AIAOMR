@@ -10,8 +10,7 @@ from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.locate.tab.bars import find_bars
 from aiaomr.score.tab import read as tab_read
 from aiaomr.score.tab.read import read_tab_facts
-from aiaomr.score.verify.digit_check import check_digit_counts
-from aiaomr.score.verify.digit_check import check_glyph_labels
+from aiaomr.score.verify.digit_check import check_digit_counts, check_glyph_labels
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
 
 HEIGHT = 700

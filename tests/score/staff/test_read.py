@@ -531,7 +531,6 @@ def test_real_page_m13_flat_is_applied(nd_cases, read_system_results) -> None:
     cases = {case.name: case for case in nd_cases}
     if "nd_p1_sys3" not in cases:
         pytest.skip("缺少真图样本 tests/fixtures/staff/")
-    case = cases["nd_p1_sys3"]
 
     result = read_system_results["nd_p1_sys3"]
 

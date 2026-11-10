@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from ..kernel.errors import ErrorCode
-from ..kernel.ir import Audit, Build, Meta, SCHEMA_VERSION, Source
+from ..kernel.ir import SCHEMA_VERSION, Audit, Build, Meta, Source
 from ..measure.prompt_registry import version_for
 from ..score.assemble.assemble import assemble
 from ..writers.audit import audit, audit_passed
@@ -54,7 +54,7 @@ def stage_write(ctx: RunContext) -> None:
                 f"{exc}: {'; '.join(exc.details[:5])}",
                 delivery=from_context(ctx, delivered=False),
             )
-        )
+        ) from exc
     ctx.reporter.emit("write", "build.written", path=str(gp5_path), bytes=report.bytes,
                       roundtrip=report.roundtrip)
     ctx.stage_end("write", start, bytes=report.bytes)

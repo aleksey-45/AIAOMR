@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ..kernel.contracts import Crop
 from ..kernel.ir import SCHEMA_VERSION
-from ..providers.base import ImageInput, ProviderError, VisionRequest, VisionProvider
+from ..providers.base import ImageInput, ProviderError, VisionProvider, VisionRequest
 from . import prompt_registry
 
 _PROMPT_DIR = Path(__file__).parent / "prompts"

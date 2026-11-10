@@ -14,8 +14,12 @@ from aiaomr.score import skeleton_cv as skeleton_cv_mod
 from aiaomr.score.locate import skeleton as locate_skeleton
 from aiaomr.score.locate.staff import numbers as numbers_mod
 from aiaomr.score.skeleton_cv import (
-    MULTIREST_MIN_COVERAGE, chain_coverage_ok, count_glyph_boxes, detect_multirest,
-    multirest_from_counts, read_skeleton_cv,
+    MULTIREST_MIN_COVERAGE,
+    chain_coverage_ok,
+    count_glyph_boxes,
+    detect_multirest,
+    multirest_from_counts,
+    read_skeleton_cv,
 )
 
 

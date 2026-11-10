@@ -194,9 +194,9 @@ def _post_invariants(
         if not beat.rest and not beat.notes and index in rest_touched:
             return "rest_without_notes"
     signature = effective_ts(skeleton.timeSignatures, original.index)
-    if "rhythm" in touched and signature is not None:
-        if sum(ticks_of(beat) for beat in copy.beats) != expected_ticks(signature):
-            return "tick_sum_mismatch"
+    if ("rhythm" in touched and signature is not None
+            and sum(ticks_of(beat) for beat in copy.beats) != expected_ticks(signature)):
+        return "tick_sum_mismatch"
     if "tabs" in touched:
         blocks = (tab_blocks or {}).get(original.index) or []
         if not blocks:

@@ -76,7 +76,7 @@ class Sink:
         if self.owns_stream and not self.stream.closed:
             self.stream.close()
 
-    def __enter__(self) -> "Sink":
+    def __enter__(self) -> Sink:
         return self
 
     def __exit__(self, *exc_info: Any) -> None:
@@ -128,7 +128,7 @@ def open_sink(path: str | Path | None = None, fmt: str = "auto") -> Sink:
 
     resolved = resolve_format(fmt)
     if path is not None:
-        handle = open(path, "w", encoding="utf-8", newline="\n")
+        handle = open(path, "w", encoding="utf-8", newline="\n")  # noqa: SIM115 - Sink owns/close
         return Sink(stream=handle, fmt="ndjson", owns_stream=True)
 
     return Sink(stream=sys.stdout, fmt=resolved, owns_stream=False)
