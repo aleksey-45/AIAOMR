@@ -106,8 +106,7 @@ AIAOMR/
 │   │   ├── preprofile.py      # pre-locate 画像与 deskew/lowres 机械操作（I3，§2.13）
 │   │   ├── ai_router.py       # AI 路由决策：干净短路、失败回落默认（T5，§2.12）
 │   │   ├── finalize_notes.py  # 音符最终化：去重/隔离/全曲 tie 链/双向校验（T2，只跑一次）
-│   │   ├── integrate.py       # 纠错采纳 facade（机器事实表 / 不变量采纳拆 integrate_facts.py / integrate_apply.py）
-│   │   ├── integrate_facts.py # 纠错请求的机器事实表（payload 构造）
+│   │   ├── integrate.py       # 纠错采纳：机器事实表构造 + 不变量采纳/拒绝（采纳规则实现拆 integrate_apply.py）
 │   │   ├── integrate_apply.py # 纠错采纳：机器不变量、字段应用、原子采纳
 │   │   ├── geometry_measures.py     # 几何逐小节读数（R-22/RD-14）与可疑清单
 │   │   ├── rhythm_second_opinion.py # 几何节奏读数 + A1 第二意见 + 几何缓存序列化（AD-09）
@@ -122,7 +121,7 @@ AIAOMR/
 │   │   ├── staff/             # 五线谱音高与小节内节奏证据（pitch/read/duration/rhythm/rhythm_types/grid）
 │   │   ├── skeleton/          # 骨架策略（分级/兜底/变化事件；模型访问经 L2）
 │   │   ├── verify/            # 不变量 A1–A12 + TAB onset 对账（R-20）
-│   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade；facts.py 是 facade，facts_scan/facts_cache 放实现）
+│   │   ├── tab/               # TAB 字形事实与机器值覆盖（read.py 是 facade；facts.py 放扫描/坐标/事实实现，facts_cache 放分类/缓存）
 │   │   └── assemble/          # 反复展开、编号链、IR 组装
 │   │
 │   ├── writers/               # 【L4 输出格式层】IR → 字节，只依赖 kernel

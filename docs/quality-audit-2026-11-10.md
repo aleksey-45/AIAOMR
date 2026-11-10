@@ -420,7 +420,48 @@
 - **下一批（结构调整，非测试）**：合并 `integrate.py+integrate_facts.py`、`tab/facts.py+facts_scan.py`、
   `cli/crops.py+stage_input.py`（总行数 <400，可减 3 个模块）；清 `-v/--quiet`/caps 未消费字段/剩余 `del` 参数。
 
-## 11. 复现方式
+## 11. 修复批次（2026-11-10 第 9 批：结构简化 / 去死参数）
+
+**原则**：用户要求“项目结构简单 > 复杂、代码量能少就少”。本批只做**合并与删除**，不新增抽象：
+
+1. `score/integrate.py` 收回 `integrate_facts.py`（两文件合计 <400 行）；`integrate_apply.py` 保留。
+2. `score/tab/facts.py` 收回 `facts_scan.py`（合计 <400 行）；`facts_cache.py` 保留，只改 import。
+3. `cli/crops.py` 的 `header_crop` 并入 `cli/stage_input.py`，删 `crops.py`。
+4. 删两处 `del system` 形参（`locate/staff/beam_detect.py`、`flags.py`）及调用点/测试引用。
+5. 同步 spec §1.5 目录树、`docs/current-state.md` 结构行、facade import/测试 mock 目标；保留 `__all__`/旧导入名。
+
+**验收**：合并后文件均 <400 行；全量 `pytest -q` 绿；`ruff check src tests` 0；`code_health` 0；
+`check_detector_docs` 一致；无新增 import 环；`git diff` 只减不增（除必要 import 调整）。
+
+**不做（2026-11-10 决定，避免误删设计契约）**：
+
+- **caps 6 个未消费字段不删**：`ProviderCapabilities.supports_vision`/`image_token_rule`/`max_side_px`/
+  `supported_formats`/`supports_detail_param`/`peak_hours` 是 spec §2.3.2 的能力声明契约（“新增 provider
+  必须填满”），分别对应准入检查、成本预估、裁片尺寸、编码选择、裁片策略、峰谷价；当前实现走了简化路径
+  （client 只消费 `supports_json_mode`/`max_images_per_request`/`max_image_bytes`/`model`/pricing/retry/
+  `supports_thinking_toggle`），但它们不是“死代码”。删字段 = 改 spec + 打破 provider 接口契约；正确做法是
+  后续按规格接线（会增代码）或先改规格，不能在本批“减代码”里顺手删。
+- **两处 `del system` 不删**：`locate/staff/beam_detect.py::candidate_mask` 与 `flags.py::find_flags` 的
+  `system` 是为统一检测器入口签名/调用点保留的兼容缝，函数体确实不用（注释已说明谱线行/窗口由别的输入
+  决定）；删它只省 4 行但要改调用点与测试，收益不值。若未来要整洁，可改名 `_system` 并删 `del`（保留位置）。
+- `-v/--quiet` 是 spec §7.1 要求的 stderr 级别参数，当前只解析未消费；删它会违反规格，留“按规格接入”任务。
+
+**状态：已完成（2026-11-10）**。执行结果：
+
+- `score/integrate_facts.py`（118 行）并入 `score/integrate.py`（29→138 行）；`integrate_apply.py` 只改注释；
+  17 个旧名经 `integrate.py` 仍可取，AST 逐定义等价，`git grep integrate_facts -- '*.py'` 无残留。
+- `score/tab/facts_scan.py`（201 行）并入 `score/tab/facts.py`（33→230 行）；`facts_cache.py` 223→221 行，
+  改延迟 import 避免 re-export 循环；`test_facts_memo.py` 只改 1 行 import；`facts.read_tab_facts` 同一函数。
+- `cli/crops.py`（40 行）的 `header_crop` 并入 `cli/stage_input.py`（231→265 行），`stage_skeleton` 改 import，
+  删 `crops.py`；无循环 import、无残留引用。
+- 结果：减 **3 个模块**；`integrate`/`facts`/`stage_input` 均 <400 行；`pytest` 全绿、ruff 0、code_health 0、
+  detectors 一致、无新增 import 环。
+- **未做（决定保留）**：caps 6 个未消费字段（spec §2.3.2 契约）、2 处 `del system`（统一检测器签名兼容缝）、
+  `-v/--quiet`（spec §7.1 要求，当前未消费）；理由见本节前面。
+
+**状态**：完成（2026-11-10）。
+
+## 12. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与

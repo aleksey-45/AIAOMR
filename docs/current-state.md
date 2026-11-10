@@ -142,6 +142,8 @@
 > **2026-11-08 打上花火页 1 节奏修复（计划 `2026-11-08-aiaomr-v3-hanabi-page1-rhythm`，N1–N4）**：根因是 R-16 梁层判据把「附点八分+16 分」的**短第二梁**（实测宽/厚 1.91）按全局 `BEAM_MIN_ASPECT_RATIO=2.0` 拒掉，16 分读成八分 → 几何 overfilled → 模型复核更差。修复：`beam_detect.py::hook_beams` 两遍法窄例外（邻同一符干既有主梁、宽 ≤1.25 格、宽/厚 ≥1.50、厚度在梁厚带、白缝 ≤0.30 格、斜率 ≤0.30；孤立短块仍拒），**全局 2.0 不动**；新常量登 `docs/detectors.md` R-16，含**正向非留出样本 0（门户页仅 2 处，按页留出不算）**与回退条件。结果：打上花火页1 离线 **IR=51、printed 1..51、A7/A9=0、read geometry calls=0 suspicious=0、audit barErrors=0、bars 51/51、alignment 51/51、string_fret/pitch 88/88**（修前 86/88、49/51、audit bar=2）；**真实 key** 同样全绿、仅 1 次 skeleton 调用、**cny 0.0004 / cnyActual 0.0009**（修前 0.0057/0.0116）、confidence 0.82、needsReview=false，仅 A8×18 字形 warning（不阻断）。四曲 **16/16 sha 全等**、画廊 5 页零变化、全量 **1404 passed / 5 skipped / 1 xfailed**、code_health 0。**未改 AD-09**（几何修好后无需介入）；"machine rebuild 允许静默 tie 差额"列为后续项；页 2/3 与 class-5 视频不在本计划。
 
 
+> **2026-11-10 第九批（结构简化：合并 3 个模块）**：按 [`quality-audit-2026-11-10.md`](quality-audit-2026-11-10.md) §11 执行。`score/integrate_facts.py`（118 行）收回 `score/integrate.py`（29→138）；`score/tab/facts_scan.py`（201 行）收回 `score/tab/facts.py`（33→230，`facts_cache.py` 223→221，`test_facts_memo` 仅改 1 行 import）；`cli/crops.py` 的 `header_crop` 并入 `cli/stage_input.py`（231→265）并删 `crops.py`。旧导入名/re-export 全保留，spec §1.5 与结构行同步；全量 `pytest -q` **604 passed / 31 skipped**（2:21），ruff 0、code_health 0、detectors 一致、无新增 import 环。**保留决定**：caps 6 个未消费字段（spec §2.3.2 契约）、2 处 `del system`（统一检测器签名兼容缝）、`-v/--quiet`（spec §7.1）不删，理由见审计 §11。
+>
 > **2026-11-10 第八批（激进测试瘦身，用户要求）**：按 [`quality-audit-2026-11-10.md`](quality-audit-2026-11-10.md) §10 执行。测试函数 903→**358**（−60.4%）、assert 2528→**1171**（−53.7%）、测试行 20727→**12006**、收集 1318→**635**（−51.8%）、测试文件 121→117；每个 CV 检测器只留“真图 golden / 1 正例 + 1 负例 / 常量锁表”，保留门（错误码/预算/幂等-resume/原子写/run.finished/schema 严格/AI 边界/A1–A5/分层元测试/corpus golden）全部在位；整文件删 3 个 dev-only 审核工具测试与删空的 test_preprofile.py。门禁：全量 `pytest -q` **604 passed / 31 skipped**（2:24）；ruff 0；code_health 0；detectors 一致；scores.py check 0。明确接受覆盖率下降，争议删除可从 git 恢复。
 >
 > **2026-11-10 第七批（测试瘦身 / 死代码 / 乐谱工具 / AGENTS）**：按 [`quality-audit-2026-11-10.md`](quality-audit-2026-11-10.md) §9 执行。测试：函数 1096→903（−17.6%）、assert 3063→2504（−18.2%）、测试行 23384→20727、收集 1556→1318；删实现细节/不可达输入/被 replay/golden 覆盖的重复单测与隐含断言，合并 `test_head_templates`/`test_audit_precheck`、删 `test_bench_songs.py`；源码删 `apply_ts_inference`/`apply_header`（生产零调用）、`assemble(alarms)`、`geometry_strings(string_count)`；新增 `tools/scores.py`（dump/audit/truth/gallery/degrade/glyphs/check + `--list/--dry-run`）与 `tools/samples.py` 静态样例核对、12 个工具单测；`AGENTS.md` 补工具节、ruff、简单>复杂、测试价值规则，并把多 agent 写作用域改为“以任务板 write_scopes 为准”。门禁：全量 `pytest -q` **1285 passed / 33 skipped**（2:22）；`ruff check src tests` 0；`code_health` 0；detectors 一致。
@@ -223,7 +225,7 @@ GPU 只用于纯几何 CV 加速：默认开启、无 GPU 静默回落 CPU（spe
 | `score/skeleton/` | 234 | 骨架策略（分级、兜底、变化事件；模型访问在 L2） |
 | `score/verify/` | 934 | 不变量 A1–A5、A4b、A8/A8b + TAB onset 对账（R-20）；`digit_check.py` 放字形对账 |
 | `score/assemble/` | 185 | 多小节休止展开、小节号链、IR 组装 |
-| `score/tab/` | 875 | TAB 字形事实与机器值覆盖（`read.py` 是 facade；`facts.py` 是 facade，`facts_scan.py`/`facts_cache.py` 放实现，`apply.py` 放机器值覆盖） |
+| `score/tab/` | 875 | TAB 字形事实与机器值覆盖（`read.py` 是 facade；`facts.py` 放扫描/坐标/事实实现，`facts_cache.py` 放分类/缓存，`apply.py` 放机器值覆盖） |
 | `writers/` | 449 | GP5 validate/build/往返核对、alphaTab 审计 |
 | `eval/` | 200 | 打分器与真值校验（尚未接 CLI） |
 | `cli/` + `events/` + `__main__.py` | 1945 | 编排（`run.py` + `stage_*.py` 分阶段，`bridges`/`reread`/`geometry_cache`/`budget` 辅助）、事件流（`model`/`emitter`/`render` 分模块）、人读渲染 |
