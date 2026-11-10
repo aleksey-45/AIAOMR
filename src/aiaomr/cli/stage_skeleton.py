@@ -28,9 +28,8 @@ from ..score.skeleton_cv import (
 )
 from .context import RunContext
 from .control import Blocked, make_provider
-from .crops import header_crop
 from .geometry_cache import SKELETON, load_skeleton, preprocess_cache_key, save_skeleton
-from .stage_input import CLASS5
+from .stage_input import CLASS5, header_crop
 
 
 def _located(pageset) -> dict[int, tuple[int, int]]:

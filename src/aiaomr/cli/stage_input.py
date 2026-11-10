@@ -1,8 +1,11 @@
-"""input 阶段的 class-5 扩展（C2）：帧对齐/去重/拼页。
+"""input 阶段的 class-5 扩展（C2）：帧对齐/去重/拼页；另含骨架阶段头部裁片 helper。
 
 class-5 输入是同一滚动视频的多帧截图：定位前先把帧按内容顺序排好、把跨帧重复的系统带
 去重，产物落 `class5-align.json` 并挂到 `ctx.class5_alignment`，供后续阶段/C4 拼页使用。
 本模块只处理 class 5；class 1/3/6 的输入阶段行为不变（直接返回 False）。
+
+`header_crop()` 是骨架阶段的整页头部裁片（标题/速度/拍号/调弦）：裁片几何依赖定位结果与
+输出目录、不涉及模型，所以留在编排层。
 
 `class5-align.json` 带 `_cache` 信封（版本 + 输入 sha + 逐帧 sha）与完整装配载荷：
 `--resume` / 幂等重跑命中时直接读回 `PageAssembly`，不再跑帧对齐（4 帧约 1.2–1.5s）；
@@ -15,6 +18,9 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
+from PIL import Image
+
+from ..kernel.contracts import Crop, PageSet
 from ..score.class5.align import DedupeRecord, PageAssembly, SystemBand, align_frames
 from ..score.class5.stitch import stitch_pages
 from .helpers import file_sha256, write_json
@@ -226,6 +232,34 @@ def stage_class5_stitch(ctx) -> bool:
     return True
 
 
+def header_crop(page_image: Image.Image, pageset: PageSet, out_dir: Path) -> Crop:
+    """首页头部裁片：标题、速度在上方，拍号/调号/调弦印在第一个系统的谱号区里，
+
+    所以裁片要一直盖到第一个系统的 TAB 带下沿，否则拍号读不到（NIGHT DANCER 实测）。
+    """
+    page = pageset.pages[0]
+    height = page_image.size[1]
+    top = 0
+    bottom = height
+    if page.systems:
+        bottom = min(height, int(round(page.systems[0].tabY1)) + 12)
+    box = (0, top, int(page.width), bottom)
+    if box[3] - box[1] < 8:
+        box = (0, 0, int(page.width), min(height, 80))
+    crop_dir = out_dir / "crops"
+    crop_dir.mkdir(parents=True, exist_ok=True)
+    path = crop_dir / "header.png"
+    page_image.crop(box).save(path)
+    return Crop(
+        path=str(path),
+        box=[float(value) for value in box],
+        kind="sheet",
+        px=(box[2] - box[0]) * (box[3] - box[1]),
+        deg=float(page.deg),
+        has_clef=True,
+    )
+
+
 __all__ = ["ALIGN_ARTIFACT", "ALIGN_CACHE_VERSION", "CLASS5", "PageAssembly",
-           "STITCH_ARTIFACT", "STITCH_CACHE_VERSION", "stage_class5_align",
-           "stage_class5_stitch"]
+           "STITCH_ARTIFACT", "STITCH_CACHE_VERSION", "header_crop",
+           "stage_class5_align", "stage_class5_stitch"]
