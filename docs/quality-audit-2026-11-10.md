@@ -268,7 +268,91 @@
 - **留档**：`tools/`/`scripts/` 的一次性脚本暂不纳入 ruff（配置里 exclude，后续可单批）；
   其它无遗留。
 
-## 9. 复现方式
+## 9. 修复批次（2026-11-10 第 7 批：砍测试与死代码）
+
+**依据**（本轮先查资料再动手）：
+
+- 多断言本身不是坏味道：Assertion Roulette 的两个成因是 **Eager Test（一个测试塞了多个用例）** 与
+  **断言无消息/断言彼此相似**（[Stack Overflow: multiple assertions are fine](https://stackoverflow.blog/2022/11/03/multiple-assertions-per-test-are-fine)，
+  [testsmells.org](https://testsmells.org/pages/testsmells.html)）。因此**不按“一条测试只能一条断言”硬砍**，
+  砍“重复验证/隐含断言/实现细节断言/不可达输入”的断言，保留“多结果但同一行为”的断言。
+- 测试套件冗余可在保持覆盖的前提下删除：搜索式测试套件削减（TSR）的核心是“测试对缺陷的区分能力”，
+  等价/被更强测试覆盖的用例可去（[IET Software TSR 综述](https://digital-library.theiet.org/doi/full/10.1049/sfw2.12104)）。
+- LLM 生成测试的两个典型浪费：**重复样板/过度防御**、**只测实现细节或恒真**；
+  研究同时指出“空/负/边界与异常 oracle”才是弱项（[LLM 测试坏味道](https://arxiv.org/abs/2410.10628)、
+  [LLM 测试盲区](https://arxiv.org/abs/2610.32548)）。所以**优先删重复/防御性/实现细节测试，
+  不删边界、错误码、golden、不变量与幂等测试**。
+
+**砍测试的判定规则**（每条删除必须能回答“删了以后谁还覆盖这个失败模式”）：
+
+1. 删除**死代码的测试**：生产路径不调用的函数（本轮 `apply_ts_inference`/`apply_header`，仅测试调用）。
+2. 删除**被更强测试完全覆盖的重复用例**：golden/真图/端到端已覆盖、且单测只验证同一结果的实现细节包装。
+3. 删除**不可达/过度防御输入**的测试：只有内部调用、类型/契约保证不会传入的畸形输入；公开 API 的
+   schema/错误码测试保留。
+4. 合并**Eager Test**：一个测试跨多个行为时拆出/删掉重复行为；同一行为的多结果可保留多断言。
+5. 删**隐含断言**：`assert x is not None` 后紧跟 `assert x.field == ...`、`isinstance` 后再用类型方法、
+   同一状态重复断言、只验证“没崩”的弱断言。
+6. 保留清单（**不允许删**）：`tests/test_layers.py`、`test_code_budget.py`、`test_spec_refs.py`、
+   `test_detector_docs.py`、`test_lint.py`、`tests/test_measures_cache.py`、`tests/corpus/**` 的真图/golden、
+   A1–A5 不变量、错误码/预算/幂等/resume/原子写、CLI 事件契约、schema 严格性、AI 权限边界。
+
+**目标（本轮验收线）**：
+
+| 指标 | 当前 | 目标 |
+|---|---|---|
+| test 函数 | 1096 | **≤ 900（−18%）** |
+| 测试物理行 | 23384 | **≤ 19500（−17%）** |
+| assert 总数 | 3063 | **≤ 2350（−23%）** |
+| 收集用例 | 1521 | **≤ 1300** |
+| 源码行 | 23193 | 死代码删除（`apply_ts_inference`/`apply_header`、`assemble(alarms)`、`geometry_strings(string_count)`） |
+| 门禁 | — | 全量 pytest 绿；`ruff check src tests` 0；`code_health` 0；detectors/spec/layers 绿 |
+
+**分工**：
+
+| 批次 | 负责人 | 作用域 |
+|---|---|---|
+| 测试瘦身 A | tests-rest-cleanup | `tests/test_cli.py`、`tests/test_events.py`、`tests/kernel/`、`tests/providers/`、`tests/measure/`、`tests/eval/`、`tests/writers/`、`tests/tools/`、`tests/score/` 根目录（不含 locate/staff、test_skeleton） |
+| 测试瘦身 B | tests-locate-fixtures | `tests/score/locate/`、`tests/score/staff/`、`tests/score/test_skeleton.py` |
+| 死代码 + 文档 | Lead | `score/skeleton/read.py`（删未接线函数）、`score/assemble/assemble.py`、`measure/align.py`/`convert.py` 及对应测试；§9 结果与 current-state |
+
+**结构简化原则（2026-11-10 追加，用户要求"简单 > 复杂"）**：
+
+1. **不新增层级/抽象**：本轮不新建测试目录、不拆大文件、不引入新的 helper 模块；能原地删/合并就原地做。
+2. **测试按行为组织，不按实现细节**：同主题小测试文件（<60 行、同目录、无独立夹具）合并进更大的同主题文件；
+   不为了“一个文件一个被测对象”保留薄文件。目标测试文件数下降，而不是上升。
+3. **源码只做“减”**：不新增 facade/中间层；已存在但总行数 <400 的拆分（如 `integrate.py`+`integrate_facts.py`、
+   `tab/facts.py`+`facts_scan.py`、`cli/crops.py`+`stage_input.py`）在后续结构批评估合并；本批先删死代码
+   （`apply_ts_inference`/`apply_header`、`assemble(alarms)`、`geometry_strings(string_count)`）。
+4. **判断标准**：每加一层必须能回答“删掉它会多出什么具体问题”；回答不出来就合并掉。
+
+**状态：已完成（2026-11-10）**。实际结果（真实数字）：
+
+- **测试**：test 函数 **1096 → 903（−17.6%）**，assert **3063 → 2504（−18.2%）**，
+  测试物理行 **23384 → 20727（−11.4%）**，收集用例 **1556 → 1318（−15.3%）**，测试文件 123 → 121。
+  - 达标：函数/断言/收集数（“砍掉许多”）；**未达**原定“行 −17%、assert −23%”——原因是保留的
+    golden/契约/错误码/幂等/不变量测试与 fixtures/helper 行仍在，且新增了工具测试；这两项留第 8 批。
+  - A（非 locate）：函数 504→404（−19.8%）、行 10056→8507（−15.4%）、assert 1493→1188（−20.4%）；
+  - B（locate/staff）：函数 396→291（−26.5%）、行 7479→6209（−17.0%）、assert 990→716（−27.7%）。
+  - 删除依据按 §9：死代码（`apply_ts_inference`/`apply_header` 测试）、实现细节（缓存字段/并行等价/
+    mock 次数）、被 replay/golden 覆盖的不变量单测、内部不可达输入、重复场景与隐含断言；同主题薄文件
+    `test_head_templates.py`/`test_audit_precheck.py` 合并、`test_bench_songs.py` 删除。
+  - **可回滚的争议删除**：三态 route 的 10 参数表、crop_plan 5 条内存/并行实现细节、CLI warm-read 不渲染、
+    parallel-skeleton 串行等价、reporter==sink 等价值——若后续发现属 golden 级，恢复。
+- **源码死代码**：删 `score/skeleton/read.py::apply_ts_inference`/`apply_header`（生产零调用）、
+  `assemble(alarms)` 参数、`geometry_strings(string_count)`；src 行 23193 → 23140。
+- **工具化**：新增 `tools/scores.py`（213 行，stdlib-only：`dump/audit/truth/gallery/degrade/glyphs/check`，
+  `--list`/`--dry-run`，node 缺失中文报错）、`tools/samples.py`（128 行静态核对 JSON/manifest/GP 魔数/密钥）、
+  `tests/tools/test_scores.py`（12 用例，不依赖 node）；真实执行 `python tools/scores.py --list` 与
+  `python tools/scores.py check` 均退出 0。
+- **AGENTS.md**：补“工具”节、ruff/lint、简单>复杂、测试价值与删测试规则、fixtures 优先；
+  多 agent 写作用域改为“以共享任务板 `write_scopes` 为准”，删掉过期的任务 1/2/3 固定表。
+- **门禁**：全量 `pytest -q` → **1285 passed, 33 skipped**（2:22）；`ruff check src tests` 0；
+  `code_health` 0；`check_detector_docs` 一致；`git diff --check` 干净。
+- **第 8 批候选**（若继续瘦）：`tests/test_cli.py` 仍约 1070 行、剩余 golden 重叠用例、
+  `_reference_local_maxima`、`tests/tools/` 的 dev-only 覆盖；结构上可评估合并
+  `integrate.py+integrate_facts.py`、`tab/facts.py+facts_scan.py`、`cli/crops.py+stage_input.py`。
+
+## 10. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与

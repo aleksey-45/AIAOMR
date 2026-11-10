@@ -16,6 +16,7 @@
 2. `docs/superpowers/plans/2026-11-08-aiaomr-v3-machine-first.md` —— 当前这一轮的实施计划（机器主判 + AI 决策层，T0–T8）。每个任务的第一步都是先写一个会失败的测试。更早的 `2026-10-18-aiaomr-v3-console.md` 是上一轮。
 3. `docs/plan-v3.md` —— 方案，讲背景与取舍。想知道"为什么要这么设计"再读。
 4. 真要调模型之前，读 `src/aiaomr/providers/deepseek_flash/README.md`。
+5. 质量门禁与测试瘦身/删代码规则：`docs/quality-audit-2026-11-10.md`（§9 是删测试的判定规则：不删 golden/错误码/幂等/不变量；只删重复、隐含、实现细节、不可达输入）。
 
 不要凭记忆写代码。拿不准的字段名、错误码、参数值，都回规格里查对应的那一节；规格里没写的东西不要自己发明。
 
@@ -80,7 +81,21 @@
 - 测试：`.venv/Scripts/python.exe -m pytest -q`。跑单个文件：`.venv/Scripts/python.exe -m pytest tests/kernel/test_ir.py -v`。
 - Node 只用来跑 alphaTab 审计：`node tools/audit.mjs <文件.gp5>`。没装 Node 时相关测试跳过，不算失败。
 - lint：`.venv/Scripts/ruff.exe check src tests`（dev-only，配置在 `pyproject.toml` 的 `[tool.ruff]`；`tools/`/`scripts/` 一次性脚本暂不纳入）。
+- 乐谱/真值/样例操作统一走 `tools/scores.py`（见下面“工具”一节），不要手记各脚本的路径与参数。
 - 测试默认离线：`--provider stub` 只读 `fixtures/` 或 `out/<song>/calls/`，不许发网络请求。真实调用只发生在任务 0 和任务 15，而且要先确认 `DEEPSEEK_API_KEY` 在环境里。
+
+## 工具（dev-only，不参与产品路径）
+
+- `tools/scores.py`：乐谱文件/测试样例统一入口（stdlib-only）：
+  - `scores.py dump <file.gp|gp5> [-o out.json]`：alphaTab → 真值 JSON（包装 `tools/dump.mjs`）；
+  - `scores.py audit <file.gp5>`：alphaTab 独立审计（包装 `tools/audit.mjs`，不变量 A/B）；
+  - `scores.py truth <truth.json> --out <file.gp5> --song <名>`：真值 JSON → GP5 副本；
+  - `scores.py gallery build|check|gp5|verify`：五线谱画廊语料生成/校验（包装 `tools/corpus/*`）；
+  - `scores.py degrade [args]`：合成退化语料；`scores.py glyphs`：重建字形资产；
+  - `scores.py check`：静态核对测试样例（JSON 可解析、manifest 引用的文件存在、`.gp5` 魔数、无密钥字样）；
+  - `--list` / `--dry-run`：列子命令/只打印命令。Node 缺失时命令会给出明确错误并返回非 0。
+- `tools/review/*`：人工审核脚本，只写 `out/review/`；`tools/audit.mjs`/`dump.mjs` 是 alphaTab 依赖（Node 可选）。
+- `tools/scores.py check` 和 `.venv/Scripts/python.exe tools/code_health.py`、`tools/check_detector_docs.py` 都可以在改文档/样例前后跑；**会写 tracked fixture 的生成命令（gallery build/gp5、truth、glyphs）需 Lead 明确批准**，默认只写 `out/tmp/`。
 
 ## 写代码的规矩
 
@@ -89,6 +104,9 @@
 - 可调参数进 `configs/*.toml` 并登记到规格第 5.1 节；固定值写死成代码常量，按检测器登记到 `docs/detectors.md`（规格 §5.2 只留索引），两处必须一致，`tools/check_detector_docs.py` 会查。代码里不许出现两表之外的魔数。
 - 所有时间戳用 UTC，带毫秒；写 JSON 时关掉 ASCII 转义，保证中文原样输出，每写完一行要刷缓冲。
 - 命名用英文，注释和文档用中文。句子写通顺，不要电报体。
+- **简单 > 复杂**：不为拆而拆、不新增层级/抽象；每加一层要能回答“删掉它会多出什么具体问题”，回答不出来就合并。源码优先删死代码/未用参数，测试优先删重复/隐含断言，而不是继续加包装。
+- **测试只写能抓住真实缺陷的**：不测内部不可达输入、不测实现细节（缓存字段/签名/mock 调用次数）；同一行为只留一条测试；多结果可在同一测试里多断言（Assertion Roulette 的成因是 Eager Test/无消息，不是断言数量）。删测试必须能回答“删了以后谁还覆盖这个失败模式”；golden/错误码/幂等/不变量/CLI 事件契约/分层守卫不许删。
+- **测试样例优先用 `tests/fixtures/` 的工厂**（`pages/ir/tab/fakes/text_call`），不复制 helper；不新增测试目录层级；同主题的薄测试文件应合并。
 - 写完一个任务：测试全绿，然后在回答里说明改了哪些文件、测试输出是什么、对应规格哪几条。提交的约定见下面多 agent 一节。
 - 提交用约定式前缀（feat / fix / test / chore / docs / refactor），一次提交只做一件事。
 
@@ -109,32 +127,23 @@
 
 ## 多 agent 并行时的规矩
 
-同一个工作区，同一个文件同一时间只许一个 agent 写。并行时按下面的写作用域分工，不要越界：
+同一个工作区，同一个文件同一时间只许一个 agent 写。**写作用域由 Lead 在共享任务板上用 `write_scopes` 下发**（旧文档里的“任务 1/2/3”固定表已废弃；以 `team_task_get` 的当前任务为准）。并行时按下面执行：
 
-| 任务 | 允许写的文件 |
-|---|---|
-| 任务 1 | `pyproject.toml`、`src/aiaomr/__init__.py`、`src/aiaomr/kernel/{ir,contracts,errors}.py`、`tests/kernel/test_ir.py`、`tests/kernel/test_contracts.py`、`tests/test_layers.py` |
-| 任务 2 | `src/aiaomr/events.py`、`tests/test_events.py` |
-| 任务 3 | `src/aiaomr/kernel/config.py`、`configs/**`、`tests/kernel/test_config.py` |
-
-并行期间的额外规矩：
-
-- **并行阶段不要执行 `git add` / `git commit`。** 三个人共用同一个索引，先后 add 再 commit 会把对方的文件带进自己的提交。做完只报告改了哪些文件，由 Lead 统一提交。
-
-- 提交时只 `git add` 自己作用域内的文件。**禁止** `git add -A`、`git add .`、`git commit -a`，会把别人写了一半的文件带进提交。
-- 不要碰别人的文件，也不要跑全仓库格式化或批量替换。要跨作用域改动，先在回答里说明。
-- 不要改 `docs/spec-v3.md`、`docs/plan-v3.md` 和计划文件。规格与计划由 Lead 维护；发现写错了，停手报告，不要自己改。
-- 计划文件里的勾选框由 Lead 统一勾，agent 不要动。
-- 并行跑测试没问题，但不要并行跑会写 `out/` 的端到端测试。
-
-任务 1、2、3 做完之后，后面的任务按编号串行做，不再并行。
+- 开工先 `team_task_get(<task-id>)`，用当前 revision `claim`；只改该任务 `write_scopes` 里的文件，做完 `complete` 并 send_message 给 `lead`。
+- **并行阶段不要执行 `git add` / `git commit` / `git commit -a` / `git add -A`**。共用同一索引，Lead 统一提交。
+- 不要碰 `docs/spec-v3.md`、`docs/plan-v3.md`、`docs/current-state.md`、`AGENTS.md` 和计划文件；发现写错，停手报告。
+- 不跑全量 `pytest`（Lead 最后跑）；不写 `out/` 端到端产物；**不跑会写 tracked fixture 的生成命令**（`scores.py gallery build/gp5`、`truth`、`glyphs` 等），除非 Lead 明确批准。
+- 不要跑全仓库格式化或批量替换；要跨作用域改动，先在回答里说明。
+- 测试瘦身/删代码类任务必须报告：改前/改后 test 函数、行数、assert、收集用例数；每条删除/合并写“删什么/为什么/谁还覆盖”；不许删 golden/错误码/幂等/不变量/分层守卫。
+- 跨任务写作用域重叠时（任务板会标 warning），先只做不冲突部分，冲突部分在报告里列给 Lead 协调。
+- 完成后报告：改了哪些文件、跑过的命令与真实输出、未完成/风险。**没跑过的不要说跑过。**
 
 ## 一个任务算做完的标准
 
-- 计划里该任务的每一步都做了，测试从红变绿；
-- 没有越出写作用域，没有碰规格和计划文件；
-- 计划里给的 commit message 已经报给 Lead（并行阶段由 Lead 统一提交）；
-- 回答里给出了改了哪些文件、跑了什么命令、看到了什么输出——**没跑过的不要说跑过**；
+- 计划/任务描述里的每一步都做了，相关测试从红变绿；
+- 没有越出写作用域，没有碰规格/计划/AGENTS/current-state；
+- 机械门禁自检（按任务范围）：`.venv/Scripts/python.exe tools/code_health.py` 0 违规、`.venv/Scripts/ruff.exe check src tests`（改 src/tests 时）、`tools/check_detector_docs.py`（改检测器常量时）、`tests/test_layers.py`、`tests/test_code_budget.py` 绿；
+- 回答里给出改了哪些文件、跑了什么命令、看到了什么输出——**没跑过的不要说跑过**；
 - 如果实现过程中发现规格有问题，单独写一段说明，不要顺手改。
 
 ## 遇到不确定的时候
