@@ -18,7 +18,7 @@ def _assign_geometry(
 ) -> list[int | None] | None:
     """模型音 → IR 弦号（几何块优先、缺块时用模型 string）；对不上且无回退返回 None。"""
     all_notes = [note for beat in measure.beats for note in beat.notes]
-    geom_strings = geometry_strings(all_notes, blocks, string_count)
+    geom_strings = geometry_strings(all_notes, blocks)
     if all_notes and any(value is None for value in geom_strings):
         # 有几何块但对不上，或者根本没有几何块、模型又没给 string：不猜弦号，
         # 只把这一个小节标 unreadable，不拖垮同一张裁片里其它能读的小节。

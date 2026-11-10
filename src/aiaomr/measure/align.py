@@ -80,7 +80,7 @@ def pair_blocks_to_notes(notes, blocks: list) -> list[tuple[int, int]]:
     return pairs
 
 
-def geometry_strings(notes, blocks: list, string_count: int) -> list[int | None]:
+def geometry_strings(notes, blocks: list) -> list[int | None]:
     """按几何扫描出的 TAB 数字块给每个音定弦号；缺块的音继承相邻音的弦号。"""
     count = len(notes)
     if not blocks:

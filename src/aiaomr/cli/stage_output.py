@@ -31,7 +31,7 @@ def stage_assemble(ctx: RunContext) -> None:
         generatedAt=datetime.now(timezone.utc),
     )
     ir = assemble(
-        ctx.reads, ctx.skeleton, ctx.alarms,
+        ctx.reads, ctx.skeleton,
         source=source, meta=meta, class_=ctx.args.input_class,
     )
     ctx.reporter.emit("assemble", "assemble.done", measures=len(ir.measures))

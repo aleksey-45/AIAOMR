@@ -112,14 +112,12 @@ def _judgements(issues: tuple[NumberingIssue, ...], first_index: dict[int, int])
 def assemble(
     reads: list[MeasureRead],
     skeleton: Skeleton,
-    alarms: list | None = None,
     source: Source | None = None,
     meta: Meta | None = None,
     structure: Structure | None = None,
     class_: int = 3,
 ) -> IR:
-    """逐小节事实 + 骨架 + 报警 → IR。"""
-    del alarms  # 终裁记录由 verify 负责；这里只把编号对账（A7/A9）记进 IR.judgements
+    """逐小节事实 + 骨架 → IR。"""
     numbering = check_numbering(reads)
     measures: list[Measure] = []
     first_index: dict[int, int] = {}

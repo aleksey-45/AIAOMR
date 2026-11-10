@@ -87,23 +87,6 @@ def _fill_initial(skel: Skeleton, facts: HeaderFacts) -> Skeleton:
     return skel
 
 
-def apply_ts_inference(skel: Skeleton, bar_durations: list[int], min_measures: int = 3) -> Skeleton:
-    """拍号读不出来时，用各小节时值的众数回填，来源标 `inferred`（§2.2.1 P0）。"""
-    if skel.provenance.timeSignatures == "read":
-        return skel
-    durations = [value for value in bar_durations if value > 0]
-    if len(durations) < min_measures:
-        return skel
-    values, _counts = _mode(durations)
-    if values is None:
-        return skel
-    if values not in (2, 3, 4, 5, 6, 7, 8, 9, 12):
-        return skel
-    skel.timeSignatures = [TimeSignature(measure=1, beats=values, beatType=4)]
-    skel.provenance.timeSignatures = "inferred"
-    return skel
-
-
 def _bar_dropped(bar, reason: str, **extra) -> dict:
     """越界结构条：记下模型给的行/小节/条数与被丢弃的原因（只做审计，不改结果）。"""
     return {"row": bar.row, "measure": bar.measure, "count": bar.count,
@@ -152,30 +135,6 @@ def apply_structure(
     return skel
 
 
-def apply_header(skel: Skeleton, facts: HeaderFacts, measure: int) -> Skeleton:
-    """某个系统头部读到的变化点；没印的项是 null，继承上一值，不生成变化事件（S-05）。"""
-    signature = facts.timeSignature
-    if signature and isinstance(signature, dict):
-        beats = int(signature.get("beats", 0) or 0)
-        beat_type = int(signature.get("beatType", 0) or 0)
-        if beats > 0 and beat_type > 0:
-            last = skel.timeSignatures[-1] if skel.timeSignatures else None
-            if last is None or (last.beats, last.beatType) != (beats, beat_type):
-                skel.timeSignatures.append(
-                    TimeSignature(measure=measure, beats=beats, beatType=beat_type)
-                )
-    if facts.keySignature:
-        key = normalize_key(facts.keySignature)
-        last = skel.keySignatures[-1] if skel.keySignatures else None
-        if last is None or last.key != key:
-            skel.keySignatures.append(KeySignature(measure=measure, key=key))
-    if facts.tempo:
-        last = skel.tempos[-1] if skel.tempos else None
-        if last is None or last.bpm != facts.tempo:
-            skel.tempos.append(Tempo(measure=measure, bpm=int(facts.tempo)))
-    return skel
-
-
 def read_skeleton(
     header_crop: Crop,
     provider,
@@ -221,13 +180,3 @@ def read_skeleton(
     if emit is not None:
         emit("skeleton", "skeleton.done", title=skeleton.title)
     return skeleton
-
-
-def _mode(values: list[int]) -> tuple[int | None, int]:
-    counts: dict[int, int] = {}
-    for value in values:
-        counts[value] = counts.get(value, 0) + 1
-    if not counts:
-        return None, 0
-    best = max(counts.items(), key=lambda item: item[1])
-    return best[0], best[1]
