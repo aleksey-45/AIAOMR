@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
+
 from aiaomr.score.locate.class5 import fix_task_deg
 from aiaomr.kernel.contracts import MeasureBox, Page, PageSet, System
 from aiaomr.kernel.ir import TimeSignature
@@ -65,3 +67,38 @@ def test_non_tie_or_beamed_flags_are_untouched() -> None:
 
     assert repaired is measure
     assert [beat.duration for beat in repaired.beats] == ["32nd", "32nd"]
+
+
+def test_tab_supplement_does_not_overwrite_clean_reads(monkeypatch) -> None:
+    """class-5 的 TAB 补充窗口只补可疑小节：本来就 clean 的小节不许被重读结果覆盖。
+
+    打上花火第 1 页 m31：基础几何读把休止读成 eighth（干净），补充窗口重读时该休止
+    被判成 unknown，旧实现整系统覆盖 → 该小节整段进模型兜底（页 1 掉音符/拍和）。
+    """
+    from aiaomr.score import rhythm_second_opinion as opinion
+
+    clean = MeasureRhythm(measure=1, beats=(_beat(100.0, "quarter"),),
+                          status="ok", abstain=None, sumMatches=True, sumReason="complete")
+    corrupted = MeasureRhythm(
+        measure=1, beats=(RhythmBeat(x=100.0, duration=None, dots=0, rest=True,
+                                     evidence=("rest_kind:unknown",)),),
+        status="partial", abstain="rest_unknown", sumMatches=None,
+        sumReason="symbols_unknown")
+    system = System(
+        id=1, page=0, y0=70.0, y1=138.0,
+        staffLines=[70.0, 87.0, 104.0, 121.0, 138.0],
+        tabY0=260.0, tabY1=350.0, tabLines=[270.0, 300.0, 330.0, 350.0],
+        measures=[MeasureBox(index=1, x0=26.0, x1=2407.0, width=2381.0)],
+        headerX0=26.0, headerX1=196.0,
+    )
+    page = Page(path="p.png", width=2433, height=362, deg=17.0, systems=[system])
+    pageset = PageSet(pages=[page], **{"class": 5}, degGlobal=17.0)
+    monkeypatch.setattr(opinion, "read_system_rhythm", lambda *args, **kwargs: [corrupted])
+    monkeypatch.setattr(opinion, "_gray", lambda image: image)
+
+    updated = opinion.refine_rhythms_with_tab_onsets(
+        pageset, [np.ones((362, 2433), np.uint8)], _SIGNATURES,
+        {1: clean}, {1: [{"string": 1, "tied": False, "glyphs": 1, "x": 120.0,
+                          "xLeft": 110.0, "xRight": 130.0}]})
+
+    assert updated[1] is clean

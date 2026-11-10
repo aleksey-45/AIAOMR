@@ -339,3 +339,20 @@ def test_tie_without_previous_note_is_suspicious() -> None:
     labels = {1: []}
     result = build_reads(rhythm, blocks, labels, [_task([1])], TUNING)
     assert "tie_without_source" in result.suspicious[1]
+
+
+def test_build_reads_marks_unknown_rest_duration_unreadable() -> None:
+    """休止的时值认不出（duration=None）时整小节如实记 unreadable：不许猜时值，也不许崩。"""
+    from aiaomr.score.staff.rhythm_types import RHYTHM_UNKNOWN, MeasureRhythm, RhythmBeat
+
+    rhythm = {1: MeasureRhythm(
+        measure=1, status="partial", abstain="rest_unknown", sumMatches=None,
+        sumReason="symbols_unknown",
+        beats=(RhythmBeat(x=100.0, duration=None, dots=0, rest=True, evidence=()),
+               RhythmBeat(x=200.0, duration="quarter", dots=0, rest=False, evidence=())),
+    )}
+    result = build_reads(rhythm, {}, {}, [_task([1])], TUNING)
+
+    assert result.reads[0].unreadable is True
+    assert result.reads[0].beats == []
+    assert RHYTHM_UNKNOWN in result.suspicious[1]

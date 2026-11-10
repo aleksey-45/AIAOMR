@@ -258,6 +258,19 @@ def _classify(
     return None, None
 
 
+def _bar_vertical_ok(system: System, lines: list[float], glyph) -> bool:
+    """多小节休止条只画在谱表或 TAB 行带内。
+
+    视频截图的谱线有 1–2 px 抗锯齿残留，残留行会横跨小节宽（w/h 很大），落在谱表上方
+    边距时曾被 `bar` 判据误收（打上花火第 1 页 m48）。边距里的细长墨线不是休止条。
+    """
+    centre = (glyph.top + glyph.bottom) / 2.0
+    if lines[0] <= centre <= lines[-1]:
+        return True
+    tab = [float(line) for line in system.tabLines or ()]
+    return bool(tab) and tab[0] <= centre <= tab[-1]
+
+
 def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:
     """在五线谱带里找休止字形候选，按 x 升序返回（R-19）。
 
@@ -284,7 +297,8 @@ def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:
             None,
         )
         if box is not None and glyph.width >= _REST_BAR_WIDTH_RATIO * box.width \
-                and glyph.height <= _REST_BAR_H_DEG * deg:
+                and glyph.height <= _REST_BAR_H_DEG * deg \
+                and _bar_vertical_ok(system, lines, glyph):
             marks.append(RestMark(
                 x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
                 kind="bar", hooks=None,

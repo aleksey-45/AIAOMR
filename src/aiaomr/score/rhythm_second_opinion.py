@@ -227,6 +227,11 @@ def _repair_video_tie_flags(measure: MeasureRhythm, time_signatures) -> MeasureR
     )
 
 
+def _clean(rhythm: MeasureRhythm) -> bool:
+    """符号全判出且拍和自洽：补充窗口不再重读（重读只用于补漏检）。"""
+    return rhythm.status == "ok" and rhythm.sumMatches is True
+
+
 def refine_rhythms_with_tab_onsets(
     pageset, images: list, time_signatures, rhythms: dict[int, MeasureRhythm],
     blocks_by_measure: dict[int, list[dict]],
@@ -255,8 +260,13 @@ def refine_rhythms_with_tab_onsets(
             for measure in read_system_rhythm(
                     band, sub_system, time_signatures,
                     onsets=onsets, supplementary=onsets):
-                updated[int(measure.measure)] = _repair_video_tie_flags(
-                    measure, time_signatures)
+                index = int(measure.measure)
+                original = updated.get(index)
+                if original is not None and _clean(original):
+                    # 补充窗口只补"可疑/缺符号"的读数；干净小节不覆盖——否则重读时
+                    # 休止可能被判成 unknown，反而把干净小节推进模型兜底（m31 实测）。
+                    continue
+                updated[index] = _repair_video_tie_flags(measure, time_signatures)
     return updated
 
 

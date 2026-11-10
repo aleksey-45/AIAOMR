@@ -133,6 +133,22 @@ def test_multi_rest_bar_is_one_rest_mark() -> None:
         assert [mark.kind for mark in marks] == ["bar"]
 
 
+def test_bar_rest_must_lie_inside_staff_or_tab() -> None:
+    """多小节休止条只画在谱表/TAB 行带内：谱表上方边距的细长墨线（连音弧/残留谱线）不是休止条。
+
+    class-5 视频帧 deg≈17 时谱线有 1–2 px 抗锯齿残留，残留行会横跨一个小节宽（w/h≈40），
+    曾被 `bar` 判据收成假多小节休止（打上花火第 1 页 m48）。
+    """
+    inside = _page()
+    _block(inside, 20, 118, 200, 8)  # 谱表内：中间带一条实心横条
+    marks = find_rests(inside, _synthetic_system(), DEG)
+    assert [mark.kind for mark in marks] == ["bar"]
+
+    outside = _page()
+    _block(outside, 20, 94, 200, 2)  # 谱表上方 6 px、只有 2 px 厚的残留墨线（仍在检测带内）
+    assert find_rests(outside, _synthetic_system(), DEG) == []
+
+
 def test_classifier_does_not_invent_rests_on_non_rest_glyphs() -> None:
     """负样本（符头/符干/横梁/临时记号/谱面文字/连音弧）不许产生任何休止候选。
 

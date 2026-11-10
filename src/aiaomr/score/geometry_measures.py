@@ -245,8 +245,8 @@ def build_reads(
             onset_count = len(onsets)
             sounding = [beat for beat in beats if not beat.rest]
             evidence = evidence_of[index]
-            if any(beat.duration is None and not beat.rest for beat in beats):
-                # 时值认不出的拍不能进 IR（Beat.duration 是枚举）：整小节如实记 unreadable。
+            if any(beat.duration is None for beat in beats):
+                # 时值认不出的拍（含未知休止）不能进 IR（Beat.duration 是枚举）：整小节如实记 unreadable。
                 result.suspicious.setdefault(index, []).append(RHYTHM_UNKNOWN)
                 result.reads.append(MeasureRead(index=index, beats=[], unreadable=True))
                 continue
