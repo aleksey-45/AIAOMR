@@ -19,5 +19,6 @@
 | [measure-numbers](2026-11-08-aiaomr-v3-measure-numbers.md) | 2026-11-08 | 已执行（M1–M5；四曲 16 sha 全等、打上花火页1 IR 36→51、真实 key 验收；m26/m28 节奏问题与 class-5 视频为后续） |
 | [hanabi-page1-rhythm](2026-11-08-aiaomr-v3-hanabi-page1-rhythm.md) | 2026-11-08 | 已执行（短第二梁回收修复；花火页1 离线/真实 key 全绿：alignment 51/51、string_fret 88/88、audit bar=0；四曲 16 sha 全等） |
 | [class5-page1](2026-11-08-aiaomr-v3-class5-page1.md) | 2026-11-09 | 已执行（C1–C5；class-5 第1页 alignment 51/51、string_fret 88/88、audit bar=0；整曲未做） |
+| [class5-hanabi-full](2026-11-10-aiaomr-v3-class5-hanabi-full.md) | 2026-11-10 | 已执行（F1–F5；4 帧整曲拼页 107 小节草稿、页1 alignment 51/51 + string_fret 88/88、audit pitch=0/bar=4；truth 待用户手写） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。

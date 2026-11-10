@@ -31,7 +31,7 @@
 - 单个目录或文件列表，扩展名 `png/jpg/jpeg/webp`。
 - 必须声明 `--class`（1/3/5/6 之一）；不声明时按 3 处理并在报告里记录该默认。
 - 接收的图片可为任意尺寸。**单图解码后 >64 000 000 像素者必须先切片**（见 §2.1 R-06）。
-- **class-5/6 为有限支持**：class-5 视频帧先走机械归一化（UI 掩码/小节线闭合、帧对齐去重、拼页），再按页走 class-3 管线；当前只验收打上花火**第 1 页**（判据与样本见 `docs/detectors.md`「class-5 播放器截图输入净化」），整曲与其它 class-5 页面尚未承诺。
+- **class-5/6 为有限支持**：class-5 视频帧先走机械归一化（UI 掩码/小节线闭合、帧对齐去重、拼页），再按页走 class-3 管线；**页级实验能力**自 2026-11-09 起只验收打上花火**第 1 页**（判据与样本见 `docs/detectors.md`「class-5 播放器截图输入净化」）；**整曲 4 帧拼页**自 2026-11-10 起为实验能力（`stage_class5_stitch` 把去重后的系统带机械拼成一页，验收口径与交付边界见 `docs/current-state.md`），只覆盖打上花火这 4 帧，其它 class-5 页面与整曲承诺不在范围内。
 
 ### 1.2 输出
 
@@ -1064,6 +1064,8 @@ out/<song>/
 ├── printed-chain.json   # 印刷号链报告：values/reasons/gridUncertain/conflicts（M1/M2；信息产物，不是强制输入）
 ├── class5.json          # class-5 页级证据：UI mask/小节线闭合（C1；仅 --class 5）
 ├── class5-align.json    # class-5 帧对齐/去重：pages/dedupe/frameOrder/orderSource/warnings（C2；仅 --class 5）
+├── class5-stitch.json   # class-5 整曲拼页：pages/bands/frameOrder/gapPx + `_cache` 信封（F1；仅 --class 5）
+├── class5-pages/        # class-5 拼页图（page01.png；仅 --class 5 多帧输入）
 ├── metrics.json        # 每阶段指标（§8.2）
 ├── events.ndjson       # 本次运行完整事件流（与 stdout 同格式，GUI 可回放）
 ├── run.log             # stderr 全文（GUI 日志面板）
@@ -1200,8 +1202,10 @@ out/<song>/
 |---|---|---|
 | `input.registered` | 每个输入文件 | `file`、`sha256`、`width`、`height`、`mp` |
 | `input.rejected` | 不可用 | `file`、`error`、`reason` |
-| `class5.align.done` | class-5 帧对齐/去重完成 | `pages`、`dedupe`、`frameOrder`、`orderSource`、`warnings` |
+| `class5.align.done` | class-5 帧对齐/去重完成 | `pages`、`dedupe`、`frameOrder`、`orderSource`、`warnings`、`cached` |
 | `class5.align.failed` | 帧对齐异常（level=warn，不阻断） | `code`、`message` |
+| `class5.stitch.done` | class-5 多帧机械拼页完成（仅 --class 5 多帧输入） | `cached`、`frames`、`pages`、`systems` |
+| `class5.stitch.failed` | 拼页异常（level=warn，降级为原始帧输入，不阻断） | `error`、`message` |
 
 **preprocess 级（pre-locate，§2.13）**
 
@@ -1227,9 +1231,11 @@ out/<song>/
 | event | 何时 | `data` |
 |---|---|---|
 | `skeleton.cv.done` | CV 骨架读数后 | `timeSignature`、`keySignature`、`clef`、`printed`、`multiRest`（T3） |
-| `skeleton.source` | CV 读数后 | 逐字段来源 `cv`/`model`（`timeSignatures`/`keySignatures`/`multiRest`/`printedMeasureNumbers`/`clef`/`tempo`/`tuning`/`title`/`artist`） |
+| `skeleton.source` | CV 读数后 | 逐字段来源 `cv`/`model`/`count_glyph`（`timeSignatures`/`keySignatures`/`multiRest`/`printedMeasureNumbers`/`clef`/`tempo`/`tuning`/`title`/`artist`）；`multiRest=count_glyph` 表示 class-5 用计数字形+印刷号差确定性建段 |
 | `skeleton.printed_multirest` | 用号链反推补上多小节休止段 | `added[]`、`sections` |
 | `skeleton.multirest_conflict` | 号链反推与既有 multiRest 冲突（level=warn，不阻断） | `conflicts[]` |
+| `skeleton.multirest_rejected` | class-5 假段闸：段首没有计数字形证据的段被丢弃（level=warn） | `sections[]`（`measure`/`count`） |
+| `skeleton.structure.dropped` | 结构模型条越界被丢弃（level=warn，原本静默） | `bars[]`（`row`/`measure`/`count`/`reason`） |
 | `skeleton.done` | 一次调用后 | `title`、`artist`、`tempo`、`tuning[]`、`stringCount`、`timeSignature`、`measureCount`、`defaulted[]` |
 
 **route 级（AI 决策层，§2.12）**
