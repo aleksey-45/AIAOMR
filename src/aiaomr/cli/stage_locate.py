@@ -93,7 +93,6 @@ def _class5_evidence(ctx: RunContext) -> None:
             "closedBarlines": closures,
         })
     write_json(ctx.out_dir / CLASS5_REPORT, {"version": 1, "pages": pages})
-    ctx.class5_profile = pages
     ctx.reporter.emit(
         "locate", "class5.ui", pages=len(pages),
         overlays=[len(page["overlays"]) for page in pages],
@@ -218,7 +217,7 @@ def stage_input(ctx: RunContext) -> None:
 
 
 def _measure_profile(ctx: RunContext, cached=None) -> None:
-    """input 阶段零成本画像：命中缓存直接用，否则复用定位阶段页级事实；量不出只降级不阻断。"""
+    """locate 阶段零成本画像：命中缓存直接用，否则复用定位阶段页级事实；量不出只降级不阻断。"""
     try:
         if cached is not None:
             ctx.profile = cached

@@ -185,12 +185,10 @@ def _apply_printed_multirest(ctx: RunContext, skeleton: Skeleton, regions=None) 
     existing = [(section.measure, section.count) for section in skeleton.multiRest]
     merged, added, conflicts, from_zero = merge_multirest(existing, proposals)
     if conflicts:
-        ctx.numbering_conflicts = list(getattr(ctx, "numbering_conflicts", [])) + [
-            {"measure": measure, "kept": kept, "proposed": proposed}
-            for measure, kept, proposed in conflicts
-        ]
         ctx.reporter.emit("skeleton", "skeleton.multirest_conflict", level="warn",
-                          conflicts=ctx.numbering_conflicts[-len(conflicts):])
+                          conflicts=[{"measure": measure, "kept": kept,
+                                      "proposed": proposed}
+                                     for measure, kept, proposed in conflicts])
     if from_zero or not added:
         return
     skeleton.multiRest = _multi_rest(ctx.pageset, list(merged))

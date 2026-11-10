@@ -126,6 +126,69 @@ def test_default_routes_respect_prerequisites():
                 assert required in ops[:index]
 
 
+def test_validate_rejects_op_without_its_prerequisites():
+    problems = OperationRegistry.validate(("read.tab_geometry",))
+
+    assert len(problems) == 1
+    assert "read.tab_geometry" in problems[0]
+    assert "read.rhythm_geometry" in problems[0]
+    assert "缺少前置操作" in problems[0]
+
+
+def test_validate_checks_prerequisite_order():
+    problems = OperationRegistry.validate(
+        ("normalize.detection_gray", "normalize.adaptive_cut",
+         "read.rhythm_geometry", "locate.systems"))
+
+    assert len(problems) == 1
+    assert "read.rhythm_geometry" in problems[0]
+
+
+def test_validate_rejects_pre_locate_ops_in_read_pipeline():
+    problems = OperationRegistry.validate(("normalize.deskew",))
+
+    assert problems
+    assert "不属于读管线闭集" in problems[0]
+
+
+def test_requested_ops_with_missing_prerequisites_are_completed():
+    decision = choose_route(make_profile(0, 102), 3, requested_ops=("read.tab_geometry",))
+
+    assert decision.ops == (
+        "normalize.detection_gray", "normalize.adaptive_cut", "locate.systems",
+        "read.rhythm_geometry", "read.tab_geometry",
+    )
+    assert decision.confidence == 1.0
+    assert "requested_ops_completed" in decision.reasons
+    assert any("补全" in warning for warning in decision.warnings)
+
+
+def test_model_all_falls_back_to_tab_geometry_when_prerequisite_missing():
+    request = ("locate.systems", "read.rhythm_geometry", "read.model_all")
+
+    decision = choose_route(make_profile(0, 102), 3, requested_ops=request)
+
+    assert decision.ops == (
+        "normalize.detection_gray", "normalize.adaptive_cut", "locate.systems",
+        "read.rhythm_geometry", "read.tab_geometry",
+    )
+    assert "read.model_all" not in decision.ops
+    assert "requested_ops_fallback" in decision.reasons
+    assert any("read.model_all" in warning and "read.tab_geometry" in warning
+               for warning in decision.warnings)
+    assert decision.confidence < 1.0
+
+
+def test_default_ops_are_returned_unchanged_when_requested():
+    for mode in (MODE_GEOMETRY, MODE_HYBRID, MODE_MODEL):
+        decision = choose_route(make_profile(0, 102), 3, requested_ops=default_ops(mode))
+
+        assert decision.ops == default_ops(mode)
+        assert decision.reasons == ("clean_geometry",)
+        assert decision.warnings == ()
+        assert decision.confidence == 1.0
+
+
 def test_profile_measure_reuses_cv_metrics(tmp_path):
     arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
     pageset, images = locate([write_page(tmp_path, arr)], 3)

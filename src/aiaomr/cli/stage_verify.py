@@ -130,5 +130,4 @@ def stage_verify(ctx: RunContext) -> None:
     if report.tieBroken:
         ctx.reporter.emit("verify", "finalize.tieBroken", level="warn",
                           count=len(report.tieBroken), broken=list(report.tieBroken))
-    ctx.tab = tab
     ctx.alarms = alarms

@@ -1,14 +1,14 @@
 """一次运行的可变状态：阶段之间只通过这个上下文传数据。
 
 拆包前这些变量都是 `run_command` 里的局部变量；拆包后放进 dataclass，让每个阶段函数
-只依赖自己需要的字段，不再靠超长函数里的局部作用域互相耦合。
+只依赖自己需要的字段，不再靠超长函数里的局部作用域互相耦合。跨阶段传递的状态必须
+登记为字段；只写不读的字段已删除（预算分母由 `CostGuard` 自己持有）。
 """
 
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +24,6 @@ class RunContext:
     song: str
     out_dir: Path
     reporter: Any
-    budget: Decimal
     started: float
     stage_ms: dict[str, int] = field(default_factory=dict)
     pages: list[str] = field(default_factory=list)
@@ -37,7 +36,6 @@ class RunContext:
     results: list[Any] = field(default_factory=list)
     reads: list[Any] = field(default_factory=list)
     alarms: list[Any] = field(default_factory=list)
-    tab: Any = None
     tab_facts: Any = None
     tab_facts_reads: list[Any] = field(default_factory=list)
     geometry_read: Any = None
@@ -46,9 +44,19 @@ class RunContext:
     provider: Any = None
     guard: Any = None
     gp5_path: Path | None = None
-    total_measures: int = 0
     stopped: bool = False
     audit_failed: bool = False
+    # 跨阶段状态：原先靠动态属性传递，现登记为字段（默认值 = 旧 getattr 兜底）。
+    profile: Any = None
+    preloaded_images: list[Any] | None = None
+    printed_chain: Any = None
+    numbering_grid: list[dict[str, Any]] = field(default_factory=list)
+    requested_ops: tuple[str, ...] | None = None
+    route_result: Any = None
+    route_source: str = "skipped"
+    audit_available: bool | None = None
+    unreadable_measures: frozenset[int] | set[int] = frozenset()
+    class5_alignment: Any = None
 
     def stage_begin(self, name: str) -> float:
         """发 `stage.started` 事件并返回计时起点。"""

@@ -85,7 +85,6 @@ def stage_preprocess(ctx: RunContext) -> None:
                           code=type(exc).__name__, message=str(exc)[:300])
         _record_duration(ctx, started)
         return
-    ctx.preprofile = profile
     ctx.preloaded_images = list(images)
     _record_duration(ctx, started)
     if not ops:

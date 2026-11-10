@@ -41,18 +41,16 @@ def _new_context(args) -> RunContext:
     song = args.song or Path(args.input).stem
     out_dir = Path(args.out) if args.out else Path("out") / song
     out_dir = out_dir.resolve()
-    fmt = args.format
-    if fmt == "auto":
-        fmt = "human" if sys.stdout.isatty() else "ndjson"
     cfg = load_config_for(args)
-    reporter = Reporter(out_dir, fmt)
+    # `--format auto` 的 TTY 判定只在 events/ 里实现一套（open_sink），这里直接透传。
+    reporter = Reporter(out_dir, args.format)
     # 阻断路径的 run.finished 由 control.block() 发，它拿不到 cfg：把复检阈值挂在
     # Reporter 实例上供 block 读取。动态属性可避免改 Reporter 公共接口（见 delivery.py 兜底常量）。
     reporter.review_threshold = cfg.delivery.review_threshold
     budget = Decimal(cfg.budget.cny_per_8measures)
     return RunContext(
         args=args, cfg=cfg, song=song, out_dir=out_dir, reporter=reporter,
-        budget=budget, started=time.monotonic(), guard=CostGuard(budget),
+        started=time.monotonic(), guard=CostGuard(budget),
     )
 
 

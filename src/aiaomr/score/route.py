@@ -34,6 +34,9 @@ MODE_MODEL = "model"
 #: 几何可疑比例超过该值整首退回模型逐小节读（RD-14；`cli/stage_read.py::MODEL_FALLBACK_RATIO` re-export）。
 MODEL_FALLBACK_RATIO = 0.50
 
+#: 请求的 op 组合缺前置、按 `OpSpec.fallback` 降级后的路由置信度（合法请求 1.0，彻底回落 0.0）。
+_REQUESTED_FALLBACK_CONFIDENCE = 0.5
+
 
 @dataclass(frozen=True)
 class OpSpec:
@@ -67,6 +70,7 @@ _PREPROCESS_OPS: tuple[OpSpec, ...] = (
 )
 
 _GEOMETRY_OPS = tuple(spec.op_id for spec in _CORE_OPS[:7])
+_CORE_IDS = frozenset(spec.op_id for spec in _CORE_OPS)
 _DEFAULT_OPS: dict[str, tuple[str, ...]] = {
     MODE_GEOMETRY: _GEOMETRY_OPS,
     MODE_HYBRID: _GEOMETRY_OPS + ("read.model_review",),
@@ -97,14 +101,82 @@ class OperationRegistry:
 
     @classmethod
     def validate(cls, ops: Sequence[str]) -> tuple[str, ...]:
-        """校验一组 opId，返回问题列表；空元组 = 全部合法。"""
+        """校验一组读管线 opId（闭集 + 前置），返回问题列表；空元组 = 全部合法。
+
+        前置必须出现在依赖它的操作**之前**（顺序即执行顺序）；缺前置的 op 视为非法并给出
+        明确 reason。pre-locate 操作（deskew/lowres）不属于读管线闭集，同样非法。
+        """
         problems: list[str] = []
+        provided: set[str] = set()
         for op_id in ops:
             try:
-                cls.resolve(op_id)
+                spec = cls.resolve(op_id)
             except ValueError as exc:
                 problems.append(str(exc))
+                continue
+            if spec.op_id not in _CORE_IDS:
+                problems.append(f"机械操作 {op_id!r} 不属于读管线闭集")
+                continue
+            missing = [required for required in spec.requires if required not in provided]
+            if missing:
+                problems.append(
+                    f"机械操作 {op_id!r} 缺少前置操作（必须更早出现）：{'、'.join(missing)}")
+            provided.add(op_id)
         return tuple(problems)
+
+    @classmethod
+    def apply_fallbacks(cls, ops: Sequence[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """把前置完全不在组合里、且有 `OpSpec.fallback` 的 op 换成回退操作。
+
+        返回 (新组合, 回退说明)。回退优先于补前置：声明了 `fallback` 的操作说明它缺证据时
+        有明确的降级路径（例如 `read.model_all` → `read.tab_geometry`），不替它补前置。
+        前置只是顺序不对的 op 不替换，交给 `complete` 按注册表顺序补全。
+        """
+        provided = set(ops)
+        replaced: dict[str, str] = {}
+        for op_id in dict.fromkeys(ops):
+            try:
+                spec = cls.resolve(op_id)
+            except ValueError:
+                continue
+            if spec.op_id not in _CORE_IDS or spec.fallback is None:
+                continue
+            if all(required in provided for required in spec.requires):
+                continue
+            replaced[op_id] = spec.fallback
+        if not replaced:
+            return tuple(ops), ()
+        chosen = {op for op in ops if op not in replaced} | set(replaced.values())
+        ordered = tuple(spec.op_id for spec in _CORE_OPS if spec.op_id in chosen)
+        notes = tuple(f"{source} 缺少前置，按回退改用 {target}"
+                      for source, target in replaced.items())
+        return ordered, notes
+
+    @classmethod
+    def complete(cls, ops: Sequence[str]) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        """按注册表顺序补齐缺失前置；返回 (补全后的组合, 新加上的 opId)。
+
+        只补前置、不删请求里的任何 op；未登记或非读管线 op 原样返回（交给 `validate` 报）。
+        补全后按注册表顺序重排去重，保证前置总在依赖它的操作之前。
+        """
+        requested = set(ops)
+        chosen: set[str] = set()
+        pending = list(dict.fromkeys(ops))
+        while pending:
+            op_id = pending.pop(0)
+            if op_id in chosen:
+                continue
+            try:
+                spec = cls.resolve(op_id)
+            except ValueError:
+                return tuple(ops), ()
+            if spec.op_id not in _CORE_IDS:
+                return tuple(ops), ()
+            pending.extend(required for required in spec.requires if required not in chosen)
+            chosen.add(op_id)
+        ordered = tuple(spec.op_id for spec in _CORE_OPS if spec.op_id in chosen)
+        added = tuple(op_id for op_id in ordered if op_id not in requested)
+        return ordered, added
 
 
 def default_ops(mode: str) -> tuple[str, ...]:
@@ -231,16 +303,33 @@ def choose_route(
     class_hint: int,
     requested_ops: Sequence[str] | None = None,
 ) -> RouteDecision:
-    """按输入类别与可疑比例选模式；请求了非法 opId 时回落默认路由并记 warning。"""
+    """按输入类别与可疑比例选模式，并按 `requires/fallback` 执行 op 组合约束。
+
+    请求的 op 组合先按 `fallback` 替换缺前置、有回退的操作，再按注册表顺序补齐前置；
+    补全后仍非法（未知 opId、混入 pre-locate 操作）才回落默认路由并记 warning。
+    默认合法组合的输出保持不变。
+    """
     mode, reasons = _mode_for(profile, class_hint)
-    if requested_ops is not None:
-        problems = OperationRegistry.validate(requested_ops)
-        if problems:
-            warnings = tuple(f"机械操作请求非法，回落默认路由：{problem}" for problem in problems)
-            return RouteDecision(mode, default_ops(mode), {}, 0.0,
-                                 reasons + ("requested_ops_invalid",), warnings)
-        return RouteDecision(mode, tuple(requested_ops), {}, 1.0, reasons)
-    return RouteDecision(mode, default_ops(mode), {}, 1.0, reasons)
+    if requested_ops is None:
+        return RouteDecision(mode, default_ops(mode), {}, 1.0, reasons)
+    ops, fallbacks = OperationRegistry.apply_fallbacks(requested_ops)
+    ops, completed = OperationRegistry.complete(ops)
+    problems = OperationRegistry.validate(ops)
+    if problems:
+        warnings = tuple(f"机械操作请求非法，回落默认路由：{problem}" for problem in problems)
+        return RouteDecision(mode, default_ops(mode), {}, 0.0,
+                             reasons + ("requested_ops_invalid",), warnings)
+    notes = fallbacks
+    codes: list[str] = []
+    if fallbacks:
+        codes.append("requested_ops_fallback")
+    if completed:
+        notes += (f"缺前置操作，按注册表顺序补全：{'、'.join(completed)}",)
+        codes.append("requested_ops_completed")
+    if not notes:
+        return RouteDecision(mode, tuple(ops), {}, 1.0, reasons)
+    confidence = _REQUESTED_FALLBACK_CONFIDENCE if fallbacks else 1.0
+    return RouteDecision(mode, ops, {}, confidence, reasons + tuple(codes), notes)
 
 
 def _measure_page(page: Any, image: Any, facts: Any = None) -> dict[str, Any]:
