@@ -198,7 +198,38 @@
   T-13 参考 oracle 替换（已标到期）、`tests/score/test_preprocess.py` 的手写 `_Reporter`（唯一残留）、
   T-08 中 4 组"机械合并会降可读性"的组；S-03/S-06/S-10/S-11/S-15 按 §6 计划留待第 5 批。
 
-## 7. 复现方式
+## 7. 修复批次（2026-11-10 第 5 批，继续）
+
+**范围**：清第 4 批留档项里安全可做的部分；不碰需要改规范/依赖/跨层的 S-10/S-11/S-15。
+
+| 批次 | 负责人 | 内容 | 验收 |
+|---|---|---|---|
+| P1-c | tests-locate-fixtures | `test_cli.py` 剩余 2 处 `time.sleep` 改 Event/Barrier；`tests/score/test_preprocess.py` 的 `_Reporter` 换 `FakeReporter`；`tests/score` 根目录与 `tests/measure` 剩余 `skeleton()/beat()/note()/read()` 复制件换 `tests/fixtures/ir.py` 工厂；T-02 把 route/correction 的 cache/force/retry/provider-error 四组重复测试抽共享 helper 或 parametrize；T-08 中剩余安全组（force-bypass/provider-error）合并 | 定向测试绿；行为断言不减 |
+| P2-c | measure-textcall | S-03：`measure/read.py::_read_one` 与 `measure/rhythm_review.py::_review_one` 的"构造请求 → 调 provider → usage 累加 → schema 重试/截断错误"骨架抽公共 helper（差异：返回类型/校验函数/suffix/prompt 版本），行为与错误码、usage 记账不变 | `tests/measure` 全绿；`test_layers`/`code_health` 0 |
+| P2-d | Lead | S-06：删 5 个未用参数（`measure/read.py::build_suffix` 的 `cfg`、`score/locate/system.py::pair_systems` 的 `page_width`、`score/geometry_measures.py::_suspicion_reasons` 的 `blocks`、`score/skeleton/read.py::_fill_initial` 的 `cfg`、`score/locate/tab/digit_scan.py::drop_slide_marks` 的 `spacing`），同步调用方与测试 | 全量 `pytest -q` 绿；无调用方漏改 |
+| 留第 6 批 | — | S-10（skeleton `const` 抽模块，需同步 detectors 锚点）、S-11（跨层 `staff_deg`，涉及 kernel 纯数据边界）、S-15（ruff/black 需登记依赖）、T-13 参考 oracle 替换 | 设计后再动 |
+
+**状态：已完成（2026-11-10）**。执行结果（实跑）：
+
+- **P1-c**：`test_cli.py` 剩余 2 处 `time.sleep` 改 `Barrier`/`Event`（扫描 0 处真实 sleep）；`test_preprocess.py`
+  手写 `_Reporter` 换 `make_ctx`/`FakeReporter`；8 个 `tests/score` 文件 IR 构造换 `tests/fixtures/ir.py`
+  （扩展 `note(**overrides)`/`Digit` 直传）；T-02 共享断言抽到 `tests/fixtures/text_call.py`
+  （`RecordingProvider` + 4 个 helper），route/correction 四对重复用例改调共享 helper；
+  T-08 force-bypass/provider-error 组一并共享。目标 15 文件 260 passed / 2 skipped；
+  `tests/measure + tests/score` 1276 passed / 3 skipped。
+- **P2-c**：新建 `measure/vision_retry.py`（100 行：`require_crop`/`load_crop_image`/
+  `call_with_schema_retry`/`VisionCallOutcome`）；`read.py` 211→189、`rhythm_review.py` 218→205，
+  错误码/usage 记账/重试次数/RD-04 守卫/历史差异（read 失败回累加 usage、review 失败 usage=None）
+  全部原样；`pytest tests/measure ...` 207 passed，`code_health` 0。
+- **P2-d**：删 5 个未用参数（`build_suffix` 的 `cfg`、`pair_systems` 的 `page_width`、
+  `_suspicion_reasons` 的 `blocks`、`_fill_initial` 的 `cfg`、`drop_slide_marks` 的 `spacing`）
+  并同步 src 调用方与 `test_read.py`/`test_digits.py`；read 18 passed、digit 66 passed。
+- **门禁**：全量 `pytest -q` → **1534 passed, 35 skipped**（2:33；第 4 批 2:43）；
+  `code_health` 0；`check_detector_docs` 一致；`git diff --check` 干净；import 环仍 3 个既有。
+- **留第 6 批**：S-10（skeleton `const` 抽模块）、S-11（跨层 `staff_deg`）、S-15（ruff/black 依赖）、
+  T-13 参考 oracle 替换。
+
+## 8. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与
