@@ -15,7 +15,7 @@ from ..kernel.contracts import MeasureRead, Skeleton, System
 from ..kernel.ir import Beat, TimeSignature
 from . import geometry_jobs
 from .staff.rhythm import read_system_rhythm
-from .staff.rhythm_types import MeasureRhythm, RhythmBeat, quality_of
+from .staff.rhythm_types import REST_UNKNOWN, MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
 
 #: 几何节奏读数只裁到谱线上下各 8 格（检测带最大 pad 6 格 + 符尾窗 1.8 格，留余量）。
@@ -249,20 +249,31 @@ def refine_rhythms_with_tab_onsets(
                 blocks = blocks_by_measure.get(int(box.index)) or []
                 if blocks:
                     onsets.extend(onsets_of_blocks({int(box.index): blocks}, deg))
-            if not onsets:
-                continue
-            band, sub_system = _system_band(
-                _gray(images[page_number - 1]), system, deg)
-            for measure in read_system_rhythm(
-                    band, sub_system, time_signatures,
-                    onsets=onsets, supplementary=onsets):
-                index = int(measure.measure)
-                original = updated.get(index)
-                if original is not None and _clean(original):
-                    # 补充窗口只补"可疑/缺符号"的读数；干净小节不覆盖——否则重读时
-                    # 休止可能被判成 unknown，反而把干净小节推进模型兜底（m31 实测）。
-                    continue
-                updated[index] = _repair_video_tie_flags(measure, time_signatures)
+            if onsets:
+                band, sub_system = _system_band(
+                    _gray(images[page_number - 1]), system, deg)
+                for measure in read_system_rhythm(
+                        band, sub_system, time_signatures,
+                        onsets=onsets, supplementary=onsets):
+                    index = int(measure.measure)
+                    original = updated.get(index)
+                    if original is not None and _clean(original):
+                        # 补充窗口只补"可疑/缺符号"的读数；干净小节不覆盖——否则重读时
+                        # 休止可能被判成 unknown，反而把干净小节推进模型兜底（m31 实测）。
+                        continue
+                    updated[index] = _repair_video_tie_flags(measure, time_signatures)
+            retry = [int(box.index) for box in system.measures
+                     if updated.get(int(box.index)) is not None
+                     and updated[int(box.index)].abstain == REST_UNKNOWN]
+            if retry:
+                # 系统带裁切的 adaptive_cut 与整页可能差 1 个灰度级，把八分休止读成
+                # unknown（m31 实测）；只对这类小节用整页灰度重读同一系统，且只有
+                # 重读干净、拍和自洽才采纳——不猜时值。
+                for measure in read_system_rhythm(
+                        _gray(images[page_number - 1]), system, time_signatures):
+                    index = int(measure.measure)
+                    if index in retry and _clean(measure):
+                        updated[index] = _repair_video_tie_flags(measure, time_signatures)
     return updated
 
 
@@ -279,12 +290,12 @@ def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
                        list(beat.evidence)]
                       for beat in measure.beats],
         }
-    return {"version": 6, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
+    return {"version": 7, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
 
 
 def from_cache(data: dict) -> dict[int, MeasureRhythm]:
     """缓存 JSON → 逐小节读数；版本/读数带不符时返回空（当作没缓存）。"""
-    if data.get("version") != 6 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
+    if data.get("version") != 7 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
         return {}
     found: dict[int, MeasureRhythm] = {}
     for key, item in data.get("measures", {}).items():
