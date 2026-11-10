@@ -77,7 +77,7 @@ class GlyphBox:
 
 
 def _components(region: np.ndarray):
-    """返回 (stats, labels)：过滤掉非字形尺寸的连通域由调用方做。"""
+    """返回 (count, labels, stats)：过滤掉非字形尺寸的连通域由调用方做。"""
     count, labels, stats, _centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
     return count, labels, stats
 

@@ -6,7 +6,6 @@ import time
 
 from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
-from ..measure.crop_plan import plan, plan_in_memory
 from ..measure.read import read_systems
 from ..score.geometry_measures import (
     GeometryReads, build_reads, merge_suspicious, unstable_measures)
@@ -22,70 +21,26 @@ from ..score.route import (
     PageProfile,
     choose_route,
 )
-from .geometry_cache import (
-    TAB_GEOMETRY,
-    load_geometry_cache,
-    load_tab_geometry,
-    save_geometry_cache,
-    save_tab_geometry,
-)
 from .budget import budget_measure_count
 from .bridges import (
     attach_digit_geometry, collect_tab_facts, detect_slides as _geometry_slides,
     fill_read_hints as _fill_hints, load_crop_images, materialize_crops)
-from .helpers import RHYTHM_GEOMETRY
 from .context import RunContext
 from .control import Blocked, block, make_provider
+from .geometry_cache import save_geometry_cache
+from .geometry_evidence import (
+    MEMORY_CROP_CLASS,
+    collect_geometry as _collect_geometry,
+    plan_tasks as _plan_tasks,
+    submit_geometry as _submit_geometry,
+    tab_cache_hit as _tab_cache_hit,
+    tab_evidence as _tab_evidence,
+    tab_first_pass as _tab_first_pass,
+)
+from .helpers import RHYTHM_GEOMETRY
 
-#: 只有 class-3（电脑导出图）用内存裁片；class≠3 的模型模式保持旧写盘路径不变。
-_MEMORY_CROP_CLASS = 3
-
-
-def _tab_cache_hit(ctx: RunContext) -> bool:
-    """TAB 证据缓存是否命中：命中时裁片只用于产任务元数据，不渲染像素。"""
-    if "read" in ctx.args.force:
-        return False
-    return load_tab_geometry(
-        ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset) is not None
-
-
-def _plan_tasks(ctx: RunContext, render: bool = True) -> tuple[list, dict, dict]:
-    """按页规划裁片任务（class-3 内存、其余写盘）；返回 `(tasks, 灰度数组, 新渲染 RGB)`。"""
-    tasks: list = []
-    images: dict = {}
-    rendered: dict = {}
-    skip_measures = {section.measure for section in ctx.skeleton.multiRest}
-    memory = ctx.args.input_class == _MEMORY_CROP_CLASS
-    for index, (page, image) in enumerate(zip(ctx.pageset.pages, ctx.images)):
-        page_dir = ctx.out_dir / f"page{index + 1:02d}"
-        if not memory:
-            tasks.extend(
-                plan(
-                    image,
-                    page.systems,
-                    page_dir,
-                    ctx.cfg,
-                    page_index=index,
-                    skip_measures=skip_measures,
-                    reuse=bool(ctx.args.resume),
-                )
-            )
-            continue
-        page_tasks, page_images, page_rendered = plan_in_memory(
-            image,
-            page.systems,
-            page_dir,
-            ctx.cfg,
-            page_index=index,
-            skip_measures=skip_measures,
-            render=render,
-        )
-        tasks.extend(page_tasks)
-        images.update(page_images)
-        rendered.update(page_rendered)
-    return tasks, images, rendered
-
-
+#: 兼容 re-export：几何证据链实现已搬到 `geometry_evidence.py`，旧私有名仍从本模块可取。
+_MEMORY_CROP_CLASS = MEMORY_CROP_CLASS
 
 
 def _split_cached(ctx: RunContext, tasks: list) -> tuple[int, list]:
@@ -152,77 +107,6 @@ def choose_read_mode(
     return decision.mode
 
 
-def _submit_geometry(ctx: RunContext) -> tuple[dict, object]:
-    """读几何缓存并在 plan 前提交几何池；提交口径是任务覆盖集的超集，collect 时按任务过滤。"""
-    path = ctx.out_dir / RHYTHM_GEOMETRY
-    cached = load_geometry_cache(path, ctx.sha, ctx.skeleton.timeSignatures, ctx.pageset)
-    skip = {section.measure for section in ctx.skeleton.multiRest}
-    wanted = sorted({
-        int(box.index)
-        for page in ctx.pageset.pages
-        for system in page.systems
-        for box in system.measures
-        if int(box.index) not in skip
-    })
-    missing = [measure for measure in wanted if measure not in cached]
-    job = submit_geometry(ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, missing)
-    return cached, job
-
-
-def _collect_geometry(ctx: RunContext, cached: dict, tasks: list, job) -> dict:
-    """收几何池结果并落盘：只保留任务覆盖的小节，缓存内容与旧路径一致。"""
-    measures = sorted({int(box.index) for task in tasks for box in task.measures})
-    job.collect_start = time.perf_counter()
-    results = collect_geometry(job)
-    job.collect_end = time.perf_counter()
-    computed = dict(cached)
-    computed.update(
-        {measure: results[measure] for measure in measures if measure in results})
-    if [measure for measure in measures if measure not in cached]:
-        save_geometry_cache(ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha,
-                            ctx.skeleton.timeSignatures, ctx.pageset, computed)
-    return {measure: computed[measure] for measure in measures if measure in computed}
-
-
-def _tab_first_pass(ctx: RunContext, tasks: list, prepared: dict, derived: dict) -> tuple:
-    """TAB 字形链第一遍 + 滑弦检测（不依赖几何节奏）；返回缓存命中标记或两遍的输入。"""
-    path = ctx.out_dir / TAB_GEOMETRY
-    if "read" not in ctx.args.force:
-        cached = load_tab_geometry(path, ctx.sha, ctx.pageset)
-        if cached is not None:
-            return "cached", cached
-    tab1 = collect_tab_facts(tasks, ctx.pageset, None, images=ctx.crop_images,
-                             prepared=prepared, derived=derived)
-    slides = _geometry_slides(ctx.pageset, ctx.crop_images, tasks)
-    return "fresh", (tab1, slides)
-
-
-def _tab_evidence(ctx: RunContext, rhythms: dict, tasks: list, first: tuple,
-                  prepared: dict, derived: dict) -> tuple:  # noqa: E501 - 参数多
-    """第二遍自举读：两遍共用 `prepared`/`derived`，并复用第一遍机器标签（T22d）。"""
-    kind, payload = first
-    if kind == "cached":
-        return payload
-    tab1, slides = payload
-    if tab1 is None:
-        return None, None, slides
-    seeded = build_reads(
-        rhythms,
-        tab1.blocks_by_measure,
-        tab1.machine_labels_by_measure,
-        tasks,
-        ctx.skeleton.tuning,
-        slides,
-    )
-    tab2 = collect_tab_facts(
-        tasks, ctx.pageset, list(seeded.reads), images=ctx.crop_images,
-        prepared=prepared, derived=derived,
-        machine_labels=tab1.machine_labels_by_measure)
-    if tab2 is not None:
-        save_tab_geometry(ctx.out_dir / TAB_GEOMETRY, ctx.sha, ctx.pageset, tab1, tab2, slides)
-    return tab1, tab2, slides
-
-
 def _apply_printed_chain(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureRead]:
     """M2：用印刷号链给显示小节填 `MeasureRead.printed`（只在读没有号时填，不覆盖模型号）。"""
     chain = getattr(ctx, "printed_chain", None)
@@ -254,8 +138,7 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
     if not suspicious_tasks:
         ctx.reads = _with_multi_rest(ctx, list(geometry.reads))
         return 0, 0, 0
-    ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
-    ctx.guard.total_measures = ctx.total_measures
+    ctx.guard.total_measures = budget_measure_count(tasks, ctx.skeleton)
     attach_digit_geometry(suspicious_tasks, ctx.pageset, ctx.crop_images)
     cached, pending = _split_cached(ctx, suspicious_tasks)
     _read_pending(ctx, provider, pending)
@@ -272,7 +155,6 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
     else:
         merged = class5_reads
         ctx.reporter.emit("read", "read.class5.merge", path="hybrid", **class5_info)
-        ctx.class5_merge_info = class5_info
     ctx.unreadable_measures = geometry.suspicious_indices() - set(checks)
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached, len(failed)
@@ -280,8 +162,7 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
 
 def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, int]:
     """整首退回模型逐小节读（坏输入保底）：读全任务，结果覆盖几何读数。"""
-    ctx.total_measures = budget_measure_count(tasks, ctx.skeleton)
-    ctx.guard.total_measures = ctx.total_measures
+    ctx.guard.total_measures = budget_measure_count(tasks, ctx.skeleton)
     attach_digit_geometry(tasks, ctx.pageset, ctx.crop_images)
     cached, pending = _split_cached(ctx, tasks)
     _read_pending(ctx, provider, pending)
@@ -296,7 +177,6 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
     if class5_info is not None:
         merged = class5_reads
         ctx.reporter.emit("read", "read.class5.merge", path="model", **class5_info)
-        ctx.class5_merge_info = class5_info
     ctx.unreadable_measures = {read.index for read in missing}
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached

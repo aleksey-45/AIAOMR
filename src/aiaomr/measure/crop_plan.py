@@ -8,13 +8,13 @@
 `--resume` 时裁片若与 `crops.json` 指纹（box、target_mp、引用条、缩放后尺寸）一致就
 不重裁/不重写盘。几何模式的读谱链只用裁片像素、不调模型，所以另有 `plan_in_memory()`：
 同一套裁切参数只在内存里渲染，不写 PNG；需要模型读的路径再由 `write_crop_pngs()` 物化
-（同一张 RGB 图存盘，与 `plan()` 写的字节同源）。
+（同一张 RGB 图存盘，与 `plan()` 写的字节同源）。纯像素渲染在 `crop_render.py`，本模块
+只算参数并调度渲染，旧渲染名继续从这里 re-export。
 """
 
 from __future__ import annotations
 
 import math
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -24,6 +24,10 @@ from PIL import Image
 from ..kernel.config import Config
 from ..kernel.contracts import Crop, MeasureBox, MeasureTask, System
 from .crop_manifest import manifest_path, read_manifest, write_manifest
+from .crop_render import render_pending, render_spec_image, write_crop_pngs
+
+#: 兼容 re-export：渲染实现已搬到 `crop_render.py`，旧私有名仍是本模块的入口。
+_render_spec_image = render_spec_image
 
 #: 裁片渲染线程数：PIL 像素操作在 C 层释放 GIL，顺序/判据仍在主线程（产物不变，T27）。
 CROP_RENDER_WORKERS = 4
@@ -222,25 +226,6 @@ def _task_spec(
     )
 
 
-def _render_spec_image(
-    page_image: Image.Image, spec: _CropSpec, strip_image: Image.Image | None
-) -> Image.Image:
-    """按裁片参数渲染 RGB 图（与 `plan()` 写盘用的是同一份像素）。
-
-    页面图与引用条都取自同一张页面图（生产链上都是 RGB），所以拼条时不再做同 mode
-    的 `convert("RGB")`——那是整块拷贝，且不改变任何像素。
-    """
-    main = page_image.crop((spec.left, spec.top, spec.right, spec.bottom))
-    if spec.has_strip:
-        canvas = Image.new("RGB", (spec.strip_width + main.width, main.height), "white")
-        canvas.paste(strip_image, (0, 0))
-        canvas.paste(main, (spec.strip_width, 0))
-        main = canvas
-    if spec.scale == 1.0:
-        return main
-    return main.resize((spec.scaled_width, spec.scaled_height), Image.LANCZOS)
-
-
 def _specs_of(
     page_image: Image.Image,
     systems: list[System],
@@ -307,11 +292,6 @@ def plan(
     return tasks
 
 
-def _render_one(page_image: Image.Image, spec: _CropSpec, strip: Image.Image | None):
-    image = _render_spec_image(page_image, spec, strip)
-    return image, np.asarray(image.convert("L"), dtype=np.float32)
-
-
 def plan_in_memory(
     page_image: Image.Image,
     systems: list[System],
@@ -359,42 +339,9 @@ def plan_in_memory(
         manifest[task.callId] = spec.fingerprint
         tasks.append(task)
     if pending:
-        page_image.load()  # 线程共享只读像素，先一次性解码，避免懒加载竞争
-        workers = min(CROP_RENDER_WORKERS, len(pending))
-        if workers > 1:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                results = list(pool.map(
-                    lambda item: _render_one(page_image, item[0], item[1][0]), pending))
-        else:
-            results = [_render_one(page_image, spec, strip[0]) for spec, strip in pending]
+        results = render_pending(page_image, pending, CROP_RENDER_WORKERS)
         for (spec, _strip), (image, array) in zip(pending, results):
             rendered[spec.task.callId] = image
             images[spec.task.callId] = array
     write_manifest(manifest_file, {task.callId: manifest[task.callId] for task in tasks})
     return tasks, images, rendered
-
-
-def write_crop_pngs(
-    tasks: list[MeasureTask], rendered: dict[str, Image.Image], reuse: bool = True
-) -> int:
-    """把内存里渲染好的 RGB 裁片按 `crops.json` 指纹写成 PNG；返回写出张数。
-
-    前提：同一 run 内 `plan_in_memory()` 刚写过指纹清单；`reuse` 且文件在、条目在则跳过。
-    """
-    by_dir: dict[Path, list[MeasureTask]] = {}
-    for task in tasks:
-        by_dir.setdefault(Path(task.crop.path).parent, []).append(task)
-    written = 0
-    for directory, group in by_dir.items():
-        manifest = read_manifest(manifest_path(directory))
-        for task in group:
-            path = Path(task.crop.path)
-            if reuse and path.exists() and task.callId in manifest:
-                continue
-            image = rendered.get(task.callId)
-            if image is None:
-                continue
-            directory.mkdir(parents=True, exist_ok=True)
-            image.save(path)
-            written += 1
-    return written

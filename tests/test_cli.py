@@ -394,8 +394,8 @@ def test_second_run_skips_tab_chain(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     def boom(*args, **kwargs):
         raise AssertionError("TAB 缓存命中时不该再跑字形链/滑弦检测")
 
-    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", boom)
-    monkeypatch.setattr("aiaomr.cli.stage_read._geometry_slides", boom)
+    monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", boom)
+    monkeypatch.setattr("aiaomr.cli.geometry_evidence._geometry_slides", boom)
     code, out_dir = run_cli(tmp_path, page, "--resume")
 
     assert code == 0
@@ -428,13 +428,13 @@ def test_geometry_mode_writes_no_crop_png(tmp_path: Path, monkeypatch) -> None:
     assert list(out_dir.glob("page*/crops/*.png")) == []
     assert (out_dir / "tab-geometry.json").exists()
 
-    from aiaomr.measure import crop_plan
+    from aiaomr.measure import crop_render
 
     def boom(*args, **kwargs):
         raise AssertionError("TAB 缓存命中时 geometry 模式不该再渲染裁片")
 
-    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", boom)
-    monkeypatch.setattr(crop_plan, "_render_spec_image", boom)
+    monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", boom)
+    monkeypatch.setattr(crop_render, "render_spec_image", boom)
     code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")
 
     assert code == 0
@@ -449,7 +449,7 @@ def test_warm_read_with_tab_cache_does_not_render(tmp_path: Path, monkeypatch) -
     _force_geometry_mode(monkeypatch)
     assert run_cli(tmp_path, page, "--until", "read")[0] == 0
 
-    from aiaomr.measure import crop_plan
+    from aiaomr.measure import crop_render
 
     calls: list[str] = []
 
@@ -457,8 +457,8 @@ def test_warm_read_with_tab_cache_does_not_render(tmp_path: Path, monkeypatch) -
         calls.append("render")
         raise AssertionError("warm 读不该渲染裁片")
 
-    monkeypatch.setattr(crop_plan, "_render_spec_image", tracked)
-    monkeypatch.setattr("aiaomr.cli.stage_read.collect_tab_facts", tracked)
+    monkeypatch.setattr(crop_render, "render_spec_image", tracked)
+    monkeypatch.setattr("aiaomr.cli.geometry_evidence.collect_tab_facts", tracked)
     code, out_dir = run_cli(tmp_path, page, "--until", "read", "--resume")
 
     assert code == 0
@@ -484,12 +484,10 @@ def test_non_geometry_mode_materializes_crop_png(tmp_path: Path) -> None:
 
 def test_class_not_3_keeps_disk_crop_plan(tmp_path: Path, monkeypatch) -> None:
     """class≠3（彩色输入/视频截图保底）继续走旧的 `plan()` 写盘路径，不进内存裁片。"""
-    from aiaomr.measure import crop_plan
-
     def boom(*args, **kwargs):
         raise AssertionError("class≠3 不该走内存裁片规划")
 
-    monkeypatch.setattr(crop_plan, "plan_in_memory", boom)
+    monkeypatch.setattr("aiaomr.cli.geometry_evidence.plan_in_memory", boom)
     page = make_page(tmp_path)
     out_dir = tmp_path / "out"
     write_fixtures(out_dir)
@@ -1109,7 +1107,7 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
     顺序证据：submit → plan → TAB 第一遍 → collect → TAB 第二遍（第二遍依赖几何节奏做 seeds）；
     池慢于父进程准备，所以 plan/TAB 结束时池还没算完（真重叠，不是串行相加）。
     """
-    from aiaomr.cli import stage_read
+    from aiaomr.cli import geometry_evidence, stage_read
     from aiaomr.score import rhythm_second_opinion as second_opinion
     from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
 
@@ -1171,7 +1169,7 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
 
     monkeypatch.setattr(stage_read, "_plan_tasks", plan)
 
-    original_tab = stage_read.collect_tab_facts
+    original_tab = geometry_evidence.collect_tab_facts
 
     def tab(*args, **kwargs):
         stamps.append("tab_start")
@@ -1179,8 +1177,8 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
         stamps.append("tab_end")
         return result
 
-    monkeypatch.setattr(stage_read, "collect_tab_facts", tab)
-    original_collect = stage_read.collect_geometry
+    monkeypatch.setattr(geometry_evidence, "collect_tab_facts", tab)
+    original_collect = stage_read._collect_geometry
 
     def collect(*args, **kwargs):
         stamps.append("collect_start")
@@ -1188,7 +1186,7 @@ def test_pool_submitted_before_parent_work(tmp_path: Path, monkeypatch) -> None:
         stamps.append("collect_end")
         return result
 
-    monkeypatch.setattr(stage_read, "collect_geometry", collect)
+    monkeypatch.setattr(stage_read, "_collect_geometry", collect)
 
     code, out_dir = run_cli(tmp_path, page, "--until", "read")
 

@@ -174,8 +174,8 @@ def _candidate_dots(
     y1: int,
     x0: int,
     x1: int,
-) -> tuple[list[dict], np.ndarray]:
-    """原图独立小块候选（只去谱线行，不做符头/结构掩膜）+ 去线后的 dark（左邻校验共用）。"""
+) -> tuple[list[dict], np.ndarray, set[int]]:
+    """原图独立小块候选（只去谱线行，不做符头/结构掩膜）；另返回去线后的 dark 与谱线行集合。"""
     dark = (arr < adaptive_cut(arr)).copy()
     rows = {int(row) for row in line_rows(dark, y0, y1, x0, x1)}
     dark[sorted(rows)] = False

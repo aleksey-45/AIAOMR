@@ -33,7 +33,7 @@ _FLAG_DX_DEG = 0.05
 _FLAG_WINDOW_DEG = 1.40
 _FLAG_DY_DEG = 1.80
 _FLAG_STEM_MARGIN_DEG = 0.30
-# 一个钩的最小面积 0.06 格²、最小宽 0.15 格、最小高 0.30 格（扁平横段是横梁/谱线残留，
+# 一个钩的最小面积 0.06 格²、最小宽 0.15 格、最小高 0.50 格（扁平横段是横梁/谱线残留，
 # 真图符尾钩高 1.0-1.3 格）、按行分组的最大行间隙 0.15 格（R-17）。
 _FLAG_MIN_AREA_DEG2 = 0.06
 _FLAG_MIN_WIDTH_DEG = 0.15
@@ -90,10 +90,11 @@ def _stem_free_row(ink: np.ndarray, stem_x: int, deg: float, direction: str) -> 
 
 def _flag_region(
     window: np.ndarray, stem_x: int, direction: str, deg: float
-) -> tuple[np.ndarray, np.ndarray] | None:
+) -> tuple[np.ndarray, np.ndarray, int, int] | None:
     """清理后的旗区：抹谱线整行、抹符干列，只留符干右侧、自由端朝符干一侧的矩形。
 
-    返回 `(region, staff_region)`；`staff_region` 是"被抹掉的谱线行"掩码，供列方向桥接。
+    返回 `(region, staff_region, x_lo, y_lo)`；`staff_region` 是"被抹掉的谱线行"掩码，
+    供列方向桥接；`x_lo/y_lo` 是 `region` 在窗口里的左上角偏移。
     """
     ink = window < adaptive_cut(window)
     if not ink.any():
