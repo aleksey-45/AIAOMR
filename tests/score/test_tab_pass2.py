@@ -5,14 +5,10 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
-
-import numpy as np
-
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.locate.tab.bars import find_bars
-from aiaomr.score.tab import facts as tab_facts
+from aiaomr.score.tab import facts_cache as tab_impl
 from aiaomr.score.tab.read import read_tab_facts
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
 
@@ -70,8 +66,8 @@ def test_pass2_reuses_pass1_machine_labels(monkeypatch) -> None:
     tab1 = read_tab_facts(tasks, systems, images, None, prepared=prepared, derived=derived)
 
     calls: list[int] = []
-    original = tab_facts._machine_labels
-    monkeypatch.setattr(tab_facts, "_machine_labels",
+    original = tab_impl._machine_labels
+    monkeypatch.setattr(tab_impl, "_machine_labels",
                         lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
 
     reused = read_tab_facts(tasks, systems, images, reads, prepared=prepared, derived=derived,
@@ -91,8 +87,8 @@ def test_pass2_reuses_normalized_glyphs(monkeypatch) -> None:
     tab1 = read_tab_facts(tasks, systems, images, None, prepared=prepared, derived=derived)
 
     count: list[int] = []
-    original = tab_facts.normalize
-    monkeypatch.setattr(tab_facts, "normalize",
+    original = tab_impl.normalize
+    monkeypatch.setattr(tab_impl, "normalize",
                         lambda mask: count.append(1) or original(mask))
     reused = read_tab_facts(tasks, systems, images, reads, prepared=prepared, derived=derived,
                             machine_labels=tab1.machine_labels_by_measure)
@@ -119,10 +115,10 @@ def test_pass2_reuse_is_deterministic() -> None:
 def test_parallel_classify_matches_serial(monkeypatch) -> None:
     """线程池分类（T22d ②）与串行逐字段相同：标签/机器标签/suspects/样本一致。"""
     tasks, systems, images, reads = _build((1, 2, 3))
-    monkeypatch.setattr(tab_facts, "_CLASSIFY_THREADS", 1)
+    monkeypatch.setattr(tab_impl, "_CLASSIFY_THREADS", 1)
     serial = read_tab_facts(tasks, systems, images, None)
     serial2 = read_tab_facts(tasks, systems, images, reads)
-    monkeypatch.setattr(tab_facts, "_CLASSIFY_THREADS", 4)
+    monkeypatch.setattr(tab_impl, "_CLASSIFY_THREADS", 4)
     parallel = read_tab_facts(tasks, systems, images, None)
     parallel2 = read_tab_facts(tasks, systems, images, reads)
     assert _fields(serial) == _fields(parallel)
@@ -133,6 +129,6 @@ def test_parallel_classify_matches_serial(monkeypatch) -> None:
 def test_parallel_classify_deterministic(monkeypatch) -> None:
     """线程池分类连续三次输出完全相同（无竞态/并列裁决漂移）。"""
     tasks, systems, images, reads = _build((1, 2, 3))
-    monkeypatch.setattr(tab_facts, "_CLASSIFY_THREADS", 4)
+    monkeypatch.setattr(tab_impl, "_CLASSIFY_THREADS", 4)
     runs = [read_tab_facts(tasks, systems, images, reads) for _ in range(3)]
     assert _fields(runs[0]) == _fields(runs[1]) == _fields(runs[2])

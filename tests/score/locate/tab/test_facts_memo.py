@@ -13,7 +13,7 @@ import numpy as np
 from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureRead, MeasureTask
 from aiaomr.kernel.ir import Beat, Digit, Evidence, Note
 from aiaomr.score.locate.tab.bars import find_bars
-from aiaomr.score.tab import facts as tab_facts
+from aiaomr.score.tab import facts_scan as tab_impl
 from aiaomr.score.tab.read import read_tab_facts
 from tests.fixtures.pages import one_system_page, paint_tab_digit, system_of
 
@@ -89,10 +89,10 @@ def _count_prepare_calls(monkeypatch):
         glyphs[id(image)].append("glyphs")
         return original_glyph(image, blocks, spacing, line_rows)
 
-    original_scan = tab_facts.scan_blocks_in_crop
-    original_glyph = tab_facts.glyphs_of
-    monkeypatch.setattr(tab_facts, "scan_blocks_in_crop", scan)
-    monkeypatch.setattr(tab_facts, "glyphs_of", glyph)
+    original_scan = tab_impl.scan_blocks_in_crop
+    original_glyph = tab_impl.glyphs_of
+    monkeypatch.setattr(tab_impl, "scan_blocks_in_crop", scan)
+    monkeypatch.setattr(tab_impl, "glyphs_of", glyph)
     return scanned, glyphs
 
 
