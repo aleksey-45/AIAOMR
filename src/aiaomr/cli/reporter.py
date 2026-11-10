@@ -2,26 +2,9 @@
 
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from ..events import Emitter, HumanRenderer
-
-
-class _Tee:
-    """同一份事件同时写字幕流和文件；两边都 flush。"""
-
-    def __init__(self, *streams) -> None:
-        self._streams = streams
-
-    def write(self, text: str) -> int:
-        for stream in self._streams:
-            stream.write(text)
-        return len(text)
-
-    def flush(self) -> None:
-        for stream in self._streams:
-            stream.flush()
+from ..events import Emitter, HumanRenderer, TeeStream, open_sink
 
 
 class Reporter:
@@ -30,9 +13,13 @@ class Reporter:
     def __init__(self, out_dir: Path, fmt: str) -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         self.path = out_dir / "events.ndjson"
-        self._file = open(self.path, "w", encoding="utf-8", newline="\n")
-        self._human = fmt == "human"
-        stream = self._file if self._human else _Tee(sys.stdout, self._file)
+        # 落点与格式判定只在 events/ 里实现一套：文件永远 NDJSON，stdout 交给 Sink 解析。
+        self._out_sink = open_sink(None, fmt)  # 先解析格式：非法 fmt 不会留下打开的文件
+        self._human = self._out_sink.is_human
+        self._file_sink = open_sink(self.path, "ndjson")
+        stream = self._file_sink.stream
+        if not self._human:
+            stream = TeeStream(self._out_sink.stream, self._file_sink.stream)
         self.emitter = Emitter(stream)
         self.renderer = HumanRenderer() if self._human else None
 
@@ -41,9 +28,8 @@ class Reporter:
         if self.renderer is not None:
             line = self.renderer.render(record)
             if line:
-                print(line, flush=True)
+                self._out_sink.write_line(line)
         return record
 
     def close(self) -> None:
-        self._file.flush()
-        self._file.close()
+        self._file_sink.close()

@@ -83,6 +83,22 @@ class Sink:
         self.close()
 
 
+class TeeStream:
+    """把同一条事件流同时写到多个落点；每次 write/flush 都同步到全部落点。"""
+
+    def __init__(self, *streams: TextIO) -> None:
+        self._streams = streams
+
+    def write(self, text: str) -> int:
+        for stream in self._streams:
+            stream.write(text)
+        return len(text)
+
+    def flush(self) -> None:
+        for stream in self._streams:
+            stream.flush()
+
+
 def _is_tty(stream: TextIO) -> bool:
     try:
         return bool(stream.isatty())
@@ -90,21 +106,29 @@ def _is_tty(stream: TextIO) -> bool:
         return False
 
 
+def resolve_format(fmt: str) -> str:
+    """校验输出格式；``auto`` 按 stdout 是否 TTY 解析成 human/ndjson（§10.2）。"""
+
+    if fmt not in _FORMATS:
+        raise ValueError(f"未知的输出格式：{fmt!r}，只支持 {', '.join(_FORMATS)}")
+    if fmt == "auto":
+        return "human" if _is_tty(sys.stdout) else "ndjson"
+    return fmt
+
+
 def open_sink(path: str | Path | None = None, fmt: str = "auto") -> Sink:
     """按 §10.2 打开事件落点。
 
     - 给了 ``path``：写文件，格式一律是 ``ndjson``（文件里不许出现 human 行）；
     - 没给 ``path``：写 stdout，``auto`` 时 TTY 选 ``human``，否则选 ``ndjson``。
+
+    产品路径（``cli/reporter.py``）也走这里开文件、解析格式，再用 ``TeeStream``
+    把同一份事件同时写 stdout 与文件，避免第二套落点实现。
     """
 
-    if fmt not in _FORMATS:
-        raise ValueError(f"未知的输出格式：{fmt!r}，只支持 {', '.join(_FORMATS)}")
-
+    resolved = resolve_format(fmt)
     if path is not None:
         handle = open(path, "w", encoding="utf-8", newline="\n")
         return Sink(stream=handle, fmt="ndjson", owns_stream=True)
 
-    stream = sys.stdout
-    if fmt == "auto":
-        fmt = "human" if _is_tty(stream) else "ndjson"
-    return Sink(stream=stream, fmt=fmt, owns_stream=False)
+    return Sink(stream=sys.stdout, fmt=resolved, owns_stream=False)

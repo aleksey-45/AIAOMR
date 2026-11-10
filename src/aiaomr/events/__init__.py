@@ -2,8 +2,18 @@
 
 from __future__ import annotations
 
-from .emitter import Emitter, Sink, open_sink
+from .emitter import Emitter, Sink, TeeStream, open_sink
 from .model import EVENT_VERSION, LEVELS, STAGES, Event
 from .render import HumanRenderer
 
-__all__ = ["EVENT_VERSION", "STAGES", "LEVELS", "Event", "Emitter", "HumanRenderer", "Sink", "open_sink"]
+__all__ = [
+    "EVENT_VERSION",
+    "STAGES",
+    "LEVELS",
+    "Event",
+    "Emitter",
+    "HumanRenderer",
+    "Sink",
+    "TeeStream",
+    "open_sink",
+]
