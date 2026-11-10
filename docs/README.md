@@ -19,6 +19,7 @@
 | [`superpowers/plans/`](superpowers/plans/) | 实施计划（状态表见 [plans/README.md](superpowers/plans/README.md)） |
 | [`structure-review.md`](structure-review.md) | 代码结构审计：该拆/该并/命名/二级目录（2026-10-28，报告非规范） |
 | [`code-review-2026-11-10.md`](code-review-2026-11-10.md) | 代码审查：冗余代码/结构/错误注释（2026-11-10，报告非规范；含修复顺序） |
+| [`quality-audit-2026-11-10.md`](quality-audit-2026-11-10.md) | 测试与语法质量审计：冗余测试/测试坏味道/非地道语法/规范对照（2026-11-10，只读报告） |
 | [`detectors.md`](detectors.md) | **检测器判据与调参值明细**（spec §5.2 的唯一明细表）：判据/值/出处/来源/回归样本 |
 | [`threshold-audit.md`](threshold-audit.md) | 阈值与像素常量审计（R-03 口径；调参明细已迁入 detectors.md） |
 

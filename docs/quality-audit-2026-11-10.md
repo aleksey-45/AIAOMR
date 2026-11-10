@@ -1,0 +1,146 @@
+# 测试与语法质量审计（2026-11-10）
+
+> 这是**审计报告，不是规范**；与 `docs/spec-v3.md` 冲突时以规格为准。
+> 审计对象：`148af64` 工作树（第 3 批重构后）。**本轮只读，未改任何源码/测试**。
+> 方法：AST 全量扫描（测试函数归一化/断言序列/反模式、源码控制流/未用参数/死赋值）、
+> 手动抽查、以及公开规范/研究资料对照（PEP 8、Google Python Style Guide、pytest 文档、
+> 测试坏味道目录、LLM 生成测试/代码的实证研究）。
+> 基线：`pytest -q` → **1535 passed, 35 skipped**（`tests/` 116 文件、1128 个 test 函数、
+> 1570 个收集用例、约 3.5 分钟）；`tools/code_health.py` 0 违规；`test_layers/test_spec_refs/
+> test_code_budget/test_detector_docs` 28 passed。
+
+## 0. 结论摘要
+
+- **没有发现"同一行为被两三份完全相同的测试重复覆盖"**：测试函数体完全相同的组为 **0**；
+  跨文件近重复（token 相似度 ≥0.92）只有 **1 对**。测试套件整体不冗余。
+- 真正的冗余在**测试脚手架**：`_system` 在 17 个文件各写一份（合计 239 行）、`_page` 15 份
+  （119 行）、`_read`/`_block`/`_beat`/`_note`/`_run` 各 5–8 份，七类共约 **538 行**可上提
+  `tests/fixtures/` 工厂。
+- **源码唯一的红线级问题**：`cli/stage_read.py` 的 measures 缓存 JSON 不是原子写，读侧也不
+  容忍损坏文件——违反 AGENTS"所有 JSON 先写临时文件再改名"，`--resume` 遇到半截文件会直接
+  崩（详见 §2 第 1 条）。
+- 源码语法整体干净：无裸 `except:`、无 `import *`、无可变默认参数、无生产 `assert`、无
+  `time.time()`/`datetime.utcnow()`、无 TODO/FIXME；877 个函数 80.2% 参数+返回值全注解。
+  剩余问题集中在**复制粘贴的调用骨架、死赋值/未用参数、少量非地道写法**。
+- 测试反模式集中在研究里点名的那几类：**Assertion Roulette（705 个多断言无消息测试）**、
+  **条件逻辑（131 个，含 108 个非 corpus）**、**Sleepy Test（4 处 `time.sleep`）**、
+  **重复断言（10 个测试）**、**异常 oracle 偏弱（69 个 `pytest.raises` 里 46 个只断言异常
+  类型、不查 code/message）**。`Magic Number Test` 在本仓是 AGENTS 明文要求（规格数字写死），
+  不算坏味道。
+
+## 1. 冗余测试与测试反模式
+
+### 1.1 冗余（可合并/删除）
+
+| # | 位置/规模 | 事实 | 建议 |
+|---|---|---|---|
+| T-01 | 测试 helper：`_system` 17 份 239 行、`_page` 15 份 119 行、`_read` 8 份 56 行、`_note` 6 份 43 行、`_block` 8 份 37 行、`_beat` 7 份 20 行、`_run` 5 份 24 行 | 同名本地工厂函数在多个测试文件重复；各自有 2–4 个完全相同的最大组，其余只差参数。总计约 538 行测试脚手架 | 上提到 `tests/fixtures/pages.py`/`systems.py`（已有 fixture 目录）或 `conftest.py`，用参数化工厂；可先去重 `_page`/`_system` 两批（约 350 行） |
+| T-02 | `tests/measure/test_correction_prompt.py:263` ↔ `tests/measure/test_route_prompt.py:328` | 跨文件 token 相似度 **0.96**：cache 复用、retry 截断、provider 错误三个测试在 route/correction 两边各写一份（text_call 抽出后行为已同源） | 抽成共享 helper（构造 fake provider/断言函数），或 parametrize 两个入口；保留各自 schema 特异的用例 |
+| T-03 | 8 对同文件近重复（相似度 0.88–0.93），如 `test_beam_hooks.py:124/138`、`test_dots.py:305/322`、`test_ties.py:133/145`、`test_integrate.py:200/303`、`test_skeleton.py:340/369` | 多数是"正例/反例"共享同一段构造，断言不同——不是重复覆盖，是重复样板 | 把构造部分提成 helper；正反例用 `pytest.mark.parametrize` 两行数据表达，失败定位仍清楚 |
+| T-04 | `tests/score/test_geometry_jobs.py:60`、`test_layers.py:163` 等 10 个测试 | 同一测试内出现相同断言表达式（如 `assert instances[0].max_workers == 4` 前后各一次、`assert problems` 两次） | 多为"状态前/后对照"，需人工确认；若是重复校验可删一条，若是刻意可加注释说明 |
+| T-05 | `tests/measure/test_measure_numbers.py:44,57` | 测试体内残留 `print()`（调试输出） | 删除；需要排障信息用 `assert ..., 上下文` 或 pytest `-s` 日志 |
+
+### 1.2 测试坏味道（对照 [testsmells.org 目录](https://testsmells.org/pages/testsmells.html)）
+
+| 坏味道 | 本仓证据 | 判断/建议 |
+|---|---|---|
+| **Assertion Roulette** | 3129 条 `assert` 里仅 **177 条（5.7%）**带消息；**705 个测试**有 ≥2 条断言且全无消息；断言最多的是 `test_accidental_constants_are_locked`（38 条）、`test_full_run_writes_gp5_and_valid_events`（21 条） | pytest 断言重写会打印操作数，影响小于 Java；仍建议：e2e/多断言测试加一句 `assert cond, "阶段/输入上下文"`，或拆成多个测试 |
+| **Conditional Test Logic** | **131 个测试**含 `if/for/while`（非 corpus 就有 108 个），如 `test_crop_plan.py:79`、`test_config.py:118`、`eval/test_score.py:46` | 循环遍历固定样本可保留；**带分支改变断言的**应拆成 paramtrize（当前仅 56 处 parametrize / 1128 测试，比例偏低） |
+| **Duplicate Assert** | 10 个测试（见 T-04） | 逐条确认后去重或注释 |
+| **Eager Test** | 多断言大测试（38/21/18 条断言）+ `test_cli.py` 1317 行 | 断言数 top 的 e2e 测试按阶段拆（locate/read/verify 各一个断言组） |
+| **Sleepy Test** | 4 处 `time.sleep`：`measure/test_structure.py:94`、`score/test_rhythm_second_opinion.py:418`、`test_cli.py:522,1149`（0.5s 级） | 3 次重跑均稳定（22 passed/次，1.3–2.2s），但真机负载下仍有抖动风险；用 `threading.Event`/假时钟替换"睡一会儿再放行" |
+| **Unknown Test** | 1 个：`tests/eval/test_score.py:42:test_selftest_passes` 无 assert（靠 `selftest()` 内部抛错） | 可接受（selftest 的契约就是"不抛即通过"），但建议加注释说明或断言返回值为 None |
+| **Mystery Guest / Resource Optimism** | 26 个测试文件读固定路径（`out/` 产物、fixtures）；已有 9 处 `skipif` + 21 处 `pytest.skip` 守卫，corpus 四曲缺产物已改 skip；唯一未守卫的读取是**测试读自己的源码**（`test_class5_align.py:97`） | 基本可控；新增"读 out/ 的操作"继续沿用 skip 守卫 |
+| **Magic Number Test** | 测试里大量写死规格数字（1.6 MP、0.0150 元、0.35 格…） | **不是坏味道**：AGENTS 明文要求"测试直接写死规格里的数字"；这条与 LLM 生成测试的 Magic Number 风险相反，保持 |
+
+### 1.3 测试与实现耦合
+
+- 测试直接 import 私有名 **14 处**：`conftest.py` 的 `_read_symbols`（为提速缓存）、
+  `eval/score::_perfect`、`crop_plan::_CropContext/_render_spec_image/_specs_of`、
+  `rhythm_second_opinion::_repair_video_tie_flags`、`stage_locate::_printed_chain` 等。
+  其中部分是为性能/monkeypatch 缝，可保留；建议在文件头注明"为何必须碰私有名"。
+- `monkeypatch.setattr` **110 处**：分布 `second_opinion` 16、`stage_skeleton` 9、
+  `stage_locate` 8、`sys` 6、`geometry_jobs` 6。CV 检测器需要注入确定性输入可理解，
+  但"只验证替身被调用、不验证输出"的测试要避免（本次扫到 8 个疑似，如
+  `test_read.py:135`、`test_geometry_jobs.py:181`）。
+- 异常 oracle 偏弱：**69 个 `pytest.raises` 中 46 个只写异常类型、不捕获变量**；
+  只有约 20 个同时断言 `code/message/args`（如 `test_correction_prompt.py:251` 系列）。
+  这是 [LLM 生成测试实证研究](https://arxiv.org/abs/2610.32548) 点名的"oracle strength
+  不均"问题：对 `ErrorCode` 这类结构化错误，应断言 `excinfo.value.code is ErrorCode.X`
+  与关键消息片段。
+
+### 1.4 测试文件规模
+
+`test_cli.py` 1317 行，`test_beams.py` 603、`test_integrate.py` 573、`test_read.py` 564、
+`test_events.py` 513。建议按"被测模块/阶段"再拆（不影响覆盖率，只提升导航性）。
+
+## 2. 源码冗余语法结构与非地道写法
+
+| # | 位置 | 事实 | 建议 |
+|---|---|---|---|
+| S-01（阻断） | `cli/stage_read.py:68`、`:52-54` | measures 缓存写 `(...).write_text(result.model_dump_json(...))`，**未走临时文件+rename**；同仓 `cli/helpers.py::write_json` 已是原子写并被 8 处使用。读侧 `MeasureResult.model_validate_json(path.read_text(...))` 无 try：崩溃/中断留下半截 JSON 时，`--resume` 直接抛 pydantic 异常而不是 cache miss。违反 AGENTS 红线"所有 JSON 和 `.gp5` 都先写临时文件再改名" | 写用 `write_json`；读按 `geometry_cache._read_json` 口径处理损坏（`OSError/ValueError` → 当 miss 重读）；补一条"损坏 measures 缓存不阻断 resume"测试 |
+| S-02 | `measure/correction.py:83-97` ↔ `measure/route.py:93-107` | `CorrectionError.__init__` 与 `RouteError.__init__` 仍逐行相同（13 行：code/message/attempts/usage） | 在 `measure/text_call.py` 里抽公共基类 `TextCallError`，两个子类只留 docstring |
+| S-03 | `measure/read.py:115-170` ↔ `measure/rhythm_review.py:144-190` | 两个"一次裁片调用 + schema 重试 ≤2 + usage 累积 + ProviderError 早退"函数 56/47 行、逐段同构（`VisionRequest` 构造、suffix 重问、统一错误码） | 抽公共 helper（入参 prompt/schema/convert），`rhythm_review` 是实验线可直接复用；否则注释交叉引用 |
+| S-04 | `measure/read.py:138,165`；`score/geometry_measures.py:100,243`；`score/locate/class5.py:96`；`score/skeleton/read.py:97`；`score/staff/rhythm.py:318`；`staff/headers.py:79`、`lines.py:90`、`tab/glyphs.py:93` | 死赋值/未用解包：`last_error` 只写不读；`height, width = image.shape` 只用 width；`onset_count = len(onsets)` 未用；`_mode()` 返回 `values, counts` 只取 values；6 元组解包 3 项未用等 | 删除死变量；统一用 `_` 前缀标明"故意不用" |
+| S-05 | `measure/read.py:14` | `import json` 全文零使用（`json.loads` 在 `measure/schema.py`） | 删除 |
+| S-06 | `build_suffix(task, cfg)`、`pair_systems(..., page_width)`、`_suspicion_reasons(..., blocks)`、`_fill_initial(..., cfg)`、`drop_slide_marks(..., spacing)` | 形参在函数体从未使用（AST 扫描 5 处） | 删参或改名 `_page_width` 并在 docstring 说明保留原因 |
+| S-07 | `kernel/config.py:281-308` | `_coerce` 用 `if kind is _STR:` 做字符串身份比较（5 段 if/elif）。当前 `_SCHEMA` 恰好引用同一 `_STR` 对象所以能跑，但任何 `.upper()`/字面量赋值都会全部落空 | 改 `==` 或用 Enum + `{kind: coercer}` 分派；`type(v) is int` 保留（有意挡 bool） |
+| S-08 | `cli/stage_read.py:201,216`、`cli/stage_skeleton.py:217`、`cli/stage_locate.py:151,253,265,285` | 类别 5 字面量散落（`== 5`），而 `stage_input.py:23` 已有 `CLASS5 = 5` | 统一引用 `CLASS5`（或上提 `cli/helpers.py`） |
+| S-09 | `cli/geometry_cache.py:47-54` vs `measure/crop_manifest.py:18-24` | 两个"损坏当没有"读缓存口径不一致：前者只 catch `json.JSONDecodeError`，`exists()` 后 `read_text` 遇 `OSError` 会抛；后者 catch `(OSError, JSONDecodeError)` | 统一 catch `(OSError, json.JSONDecodeError)` |
+| S-10 | `score/locate/skeleton.py:68,161` + `skeleton_printed.py` 全文件 | `_this = sys.modules[__name__]` 把 facade 模块当 `const` 参数传入，实现里 `const.TEXT_*` 对 IDE/静态分析不可见（为保 detectors 锚点与防回环而设计） | 抽 `skeleton_const.py` 放常量，facade 继续 re-export（锚点不破），实现模块直接 import 常量模块，删掉整排 `const` 形参 |
+| S-11 | 6 处 `(system.y1 - system.y0) / 4.0`：`cli/stage_skeleton.py:180`、`measure/crop_plan.py:105`、`measure/structure.py:79`、`score/rhythm_second_opinion.py:244`、`score/skeleton_cv.py:57,169`；另有 `staffLines` 变体 | "格距 = 谱线上下缘 / 4"无公共入口；`score/staff/grid.py::infer_deg` 已封装同一算法但只有 staff 两个模块用 | 抽 `staff_deg(system)` 公共函数（放 kernel/ 或 locate 可直接 import 的模块，避免 locate→staff 反向依赖） |
+| S-12 | 4 处 `del` 参数（`assemble.py:122`、`beam_detect.py:62`、`flags.py:364`、`rhythm_review.py:188`） | 为保住统一签名/monkeypatch 缝，运行时 `del` 消未用告警 | 保留签名但改名 `_system`/在 docstring 标注"只收不发"；`del` 对读者是噪音 |
+| S-13 | 1 处反斜杠续行、1 处分号双语句、1 处嵌套三元（`stage_skeleton.py:265-266`） | `read_t0 = time.perf_counter(); timings: dict = {}`；`"count_glyph" if ... else "model" if ... else "pending"` | 拆行/改成显式 if；反斜杠换括号 |
+| S-14 | numpy 上的 `len(x) == 0` 7 处（`flags.py:86,174,231,262`、`head_scan.py:113,178`、`beam_geometry.py:209`）；`range(len())` 8 处；`list()/dict()/set()` 21 处 | 非地道但无 bug：numpy 建议 `x.size == 0`；`for index in range(len(peaks))` 后接 `peaks[index]` 可用 `enumerate`；空容器字面量优先 | 按 touched-file 顺手改，不单独开批 |
+| S-15 | 54 行 >100 字符（28 个 src 文件）；`test_cli.py` 等测试 35 行 >100 | 项目没有 line-length 门槛（PEP 8 建议 79，Google 80），最高是 `headers.py:3` 135 列、`eval/score.py:152` 124 列；`skeleton.py` 的 hex 模板表是**有意为之** | 若要立规矩：`pyproject.toml` 加 ruff/black（dev-only，按 AGENTS 登记依赖），先只对新文件生效 |
+| S-16 | 14 处函数内 lazy import（`cli/bridges.py` 6、`cli/reread.py`、`control.py`、`eval/score.py` 等），其中 5 处无注释 | PEP 8/Google 都要求 import 在顶部；项目为 CLI 启动性能/避免 HTTP 栈与循环 import 刻意延迟 | 保留设计，但给无注释的几处补一句"避免启动链 import/循环依赖"，否则后来者会搬回顶部 |
+
+**有意为之、不应"修"的项**（避免误伤）：`except Exception` + `# noqa: BLE001 - 原因`（18 处，
+全部带解释，属 AGENTS 允许的增强层韧性）；`events/emitter.py:131` 的 `open()` 不用 `with`
+（`Sink` 自己 owns/close 并有 `__enter__`）；3 处 `is True/is False`（区分 `None`/`False`
+的三态判断）；facade 的"未用 import"（re-export）；`providers/.../client.py` 的
+`global _STUB_READS`（stub 测试钩子，有注释）；`geometry_jobs` 的进程池单例 `global`
+（有 atexit/reset 设计与注释）；Magic Number 类测试（AGENTS 要求写死规格数字）。
+
+## 3. Python 规范对照（PEP 8、Google Style、pytest）
+
+| 规范来源 | 要求 | 本仓状态 |
+|---|---|---|
+| [PEP 8](https://peps.python.org/pep-0008/) | 行长 79、导入在顶部、避免 `is` 与字面量比较、避免复合语句 | 行长未采纳（54 行 >100）；lazy import 刻意（S-16）；`is False` 仅三态 1 处；复合语句 1 处（S-13）。命名/缩进/空行/import 分组抽查无违规 |
+| [Google Python Style Guide](https://google.github.io/styleguide/pyguide.html) | 避免可变全局状态、异常捕获要窄/有理由、默认参数不可变、类型注解、docstring | 全局状态 4 处均有注释与生命周期（进程池/ stub）；异常宽但 18 处 `# noqa` 全带理由；可变默认参数 0；877 函数 **80.2%** 参数+返回值全注解；33 个公开函数缺 docstring（多为 `stage_*` 薄入口） |
+| [pytest 文档](https://docs.pytest.org/en/stable/explanation/goodpractices.html) | src layout、`--import-mode`、strict mode、`flake8-pytest-style`、fixture 组织 | 已用 `src/` layout + `pythonpath=["src"]`；**未开 strict mode**（`--strict-markers/--strict-config`），未配 `flake8-pytest-style`；fixture session 缓存设计良好（`nd_cases` 31 次复用）；测试文件按层组织清晰 |
+| [测试坏味道目录](https://testsmells.org/pages/testsmells.html) | Assertion Roulette / Conditional / Duplicate Assert / Eager / Sleepy / Mystery Guest 等 | 见 §1.2：前四类存在，Sleepy 4 处，Mystery Guest 有 skip 守卫；Empty/Default/Redundant Assertion/Resource Optimism 基本没有 |
+
+## 4. AI 写这类项目/测试的常见错误 → 本仓对照
+
+研究结论（[LLM 单元测试坏味道 TOSEM 2026](https://arxiv.org/abs/2410.10628)、
+[LLM 测试盲区 2026](https://arxiv.org/abs/2610.32548)、
+[LLM 生成代码错误研究 ISSRE 2026](https://arxiv.org/abs/2608.00661)）归纳为六类，
+本仓对照如下（本仓主体是人/AI 混合开发，按"最容易犯"排序）：
+
+| AI 常见错误 | 研究依据 | 本仓现状 |
+|---|---|---|
+| 只测 happy path，空/负/边界值覆盖低 | 空/负/空串参数覆盖仅 34.8%/23.8%/38.8%，布尔值 >93%（arXiv:2610.32548） | 有 164 个名字含 empty/invalid/reject/... 的边界测试，且 schema/config 校验完整；但 e2e 与几何测试仍以正向为主 |
+| 异常只断言"抛了"不查 code/message（oracle 弱） | 对象返回值/异常的 oracle 明显弱于标量（同上）；错误断言占失败 15.6% | **69 个 raises、46 个只写异常类型**；建议对 `ErrorCode` 补 `code is ...` |
+| Assertion Roulette（多断言无消息）与 Eager Test | LLM 生成测试高频坏味道（arXiv:2410.10628） | 705 个多断言无消息测试（§1.2）；pytest 断言重写缓解，但大测试仍难定位 |
+| 复制粘贴样板 / 测试坏味道随规模扩散 | 同上：prompt/上下文越大坏味道越多 | 测试 helper 复制约 538 行（T-01）；源码调用骨架 2 处同构（S-02/S-03） |
+| 省略输入校验/静默吞错/资源与原子性遗漏 | "often omits basic input validation…"（arXiv:2608.00661） | 校验与错误码体系完整；但 measures 缓存**非原子写**（S-01）正是典型的"可靠性遗漏" |
+| 测试依赖真实时间/外部资源（flaky） | Sleepy/Mystery Guest 坏味道 | 4 处 `time.sleep`（3 次重跑稳定）、corpus 依赖 `out/` 但有 skip 守卫；建议去 sleep |
+
+## 5. 修复优先级
+
+1. **P0（红线，建议立刻修）**：S-01 measures 缓存原子写 + 损坏容忍（含 `--resume` 回归测试）。
+2. **P1（测试可维护性）**：T-01 上提 `_page/_system` 等工厂（约 −350 行重复）；T-05 删 2 处
+   debug `print`；4 处 sleep 改 Event/假时钟；46 个裸 `raises` 中凡是 `ErrorCode` 的补
+   `code` 断言；T-04 的 10 处重复断言逐条确认。
+3. **P2（源码整洁）**：S-02/S-03 抽公共错误基类与调用骨架；S-04/S-05/S-06 清死变量/未用
+   import/参数；S-07/S-08/S-09 口径统一；S-11 deg 公共函数；S-13 样例行；S-15 可选的
+   ruff/black 配置（dev-only，需按 AGENTS 登记）；给 33 个公开函数补 docstring。
+4. **不建议动**：§2 末尾"有意为之"清单；Magic Number 测试；facade re-export；宽 except 隔离点。
+
+## 6. 复现方式
+
+- 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
+- 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与
+  `tests/test_layers.py`、`tests/test_code_budget.py`。
+- 研究资料：PEP 8 / Google Style / pytest 文档 / testsmells.org / 三篇 arXiv 论文（链接见正文）。
