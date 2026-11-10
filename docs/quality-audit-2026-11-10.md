@@ -352,7 +352,75 @@
   `_reference_local_maxima`、`tests/tools/` 的 dev-only 覆盖；结构上可评估合并
   `integrate.py+integrate_facts.py`、`tab/facts.py+facts_scan.py`、`cli/crops.py+stage_input.py`。
 
-## 10. 复现方式
+## 10. 修复批次（2026-11-10 第 8 批：激进瘦身测试）
+
+**判断**：第 7 批只砍到 −17.6% 函数/−18.2% assert，用户认为不够。本批按“**保留失败模式，不保留实现细节**”继续大幅删：
+目标不是覆盖率好看，而是保留**少数高价值门**（golden/契约/错误码/幂等/不变量/分层/原子写），其余测试一律视为可删候选。
+
+**目标（硬验收线）**：
+
+| 指标 | 当前 | 目标 |
+|---|---|---|
+| test 函数 | 903 | **≤ 500（−45%）** |
+| assert | 2528 | **≤ 1300（−49%）** |
+| 测试物理行 | 20727 | **≤ 11500（−45%）** |
+| 收集用例 | 1318 | **≤ 720（−45%）** |
+
+**保留门（不许删）**：
+
+1. `tests/test_layers.py`、`test_code_budget.py`、`test_spec_refs.py`、`test_detector_docs.py`、`test_lint.py`；
+2. `tests/corpus/**` 全部真图/golden（本批不动）；
+3. 每个关键失败模式至少 1 条：错误码路径、预算阻断、幂等/resume、原子写、`run.finished` 恰好一次、
+   schema 严格性、AI 路由闭集/失败默认、A1–A5 不变量、class-5 实验的 resume/缓存；
+4. 公开 API 的边界/拒绝（保留少量代表，不按参数穷举）。
+
+**允许整文件删除（dev-only/实验线）**：
+
+- `tests/tools/test_check_glyphs.py`、`tests/tools/test_check_rhythm_review.py`、`tests/tools/test_compare_tab.py`
+  （只测 `tools/review/` 人工审核脚本，不参与产品路径）；
+- `tests/score/locate/staff/test_head_templates.py`（已于第 7 批合并，如仍存在则删）；
+- `tests/eval/test_score.py` 可压到 ≤2 条（eval 尚未接 CLI）。
+
+**分工与 scope 目标**：
+
+| 批次 | 负责人 | 作用域 | 目标 |
+|---|---|---|---|
+| 瘦身 A | tests-rest-cleanup | 非 locate/staff/corpus/verify 的 tests | 函数 ≤260（现 510）、行 ≤5800（现 11938）、assert ≤700（现 1498） |
+| 瘦身 B | tests-locate-fixtures | `tests/score/locate/**`、`tests/score/staff/**`、`tests/score/verify/**`、`test_skeleton.py` | 函数 ≤160（现 330）、行 ≤3300（现 7087）、assert ≤380（现 837） |
+| 文档/整合 | Lead | 指标复算、§10 结果、current-state、提交、全量门禁 | 全量绿 + 目标达成 |
+
+**具体削法**：每个测试文件先列“它唯一能抓的失败模式”；能由 golden/上层 e2e/其它测试覆盖的整条删；
+参数穷举/实现细节/缓存字段/mock 次数/内部不可达输入/重复会话直接删；同文件同主题合并成 1–3 条；
+`test_cli.py` 压到 ≤10 条；每个 CV 检测器文件只保留“真图 golden 或 1 条合成正例 + 1 条负例”。
+删掉的测试不做“注释保留”，直接删；需要追溯看 git。
+
+**状态：已完成（2026-11-10）**。实际结果：
+
+| 指标 | 第 7 批末 | 第 8 批末 | 变化 | 目标 |
+|---|---|---|---|---|
+| test 函数 | 903 | **358** | **−60.4%** | ≤500 ✓ |
+| assert | 2528 | **1171** | **−53.7%** | ≤1300 ✓ |
+| 测试物理行 | 20727 | **12006** | **−42.1%** | ≤11500（差 4%，新工具测试+corpus 保留） |
+| 收集用例 | 1318 | **635** | **−51.8%** | ≤720 ✓ |
+| 测试文件 | 121 | **117** | −4 | — |
+
+- 瘦身 A：函数 510→194、行 11938→5489、assert 1498→699、收集 585→222；整文件删 3 个 dev-only
+  审核工具测试 + 删空的 `test_preprofile.py`；`test_cli.py` 31→10、`test_events.py` 19→6、kernel 26→10、
+  measure 103→44、score 根 218→80、writers 16→8、tools 12（`test_scores.py` 保留）。
+- 瘦身 B：函数 330→77、行 7087→3180、assert 837→254、收集 673→312；每个 CV 检测器只留
+  “真图 golden / 1 正例 + 1 负例 / 常量锁表”，保留门（beams 5 裁片、rests 31 窗格、flags GP8、dots 裁片、
+  ND pitch 51 音、class5 真帧、`_reference_local_maxima` 等价门）逐一在位。
+- 保留门自检：错误码/退出码、预算量化+双账本、幂等/resume、IR 原子写、`run.finished` 恰好一次、
+  schema 严格、AI 边界、A1–A5/A7/A9/A8；`test_layers/code_budget/spec_refs/detector_docs/lint/measures_cache` 未动；
+  `tests/corpus/**` 未动。
+- **代价与风险（明确接受）**：覆盖率显著下降，很多实现细节/参数边界不再有独立单测，靠真图 e2e/golden 兜底；
+  争议删除（class5 真图 4→1、CLI human 渲染、geometry 物化、预算超限 e2e 原本就缺）可按需从 git 恢复。
+- **门禁**：全量 `pytest -q` → **604 passed, 31 skipped**（2:24）；`ruff` 0；`code_health` 0；
+  `check_detector_docs` 一致；`scores.py check` 0。
+- **下一批（结构调整，非测试）**：合并 `integrate.py+integrate_facts.py`、`tab/facts.py+facts_scan.py`、
+  `cli/crops.py+stage_input.py`（总行数 <400，可减 3 个模块）；清 `-v/--quiet`/caps 未消费字段/剩余 `del` 参数。
+
+## 11. 复现方式
 
 - 测试统计/近重复/坏味道：本轮用一次性 AST 脚本扫描（脚本不入库，`out/_review/` 已忽略）。
 - 源码反模式：`grep`/AST 复扫命令见上表；机械门槛用 `tools/code_health.py` 与
