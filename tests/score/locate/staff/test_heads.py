@@ -442,8 +442,11 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 def _reference_local_maxima(response: np.ndarray, window: int, floor: float):
-    """旧实现（整图 dilate + 全图 mask）作等价参考。
-    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
+    """旧实现（整图 dilate + 全图 mask）作等价 oracle。
+
+    临时 oracle：重构 `head_scan.local_maxima`（稀疏路径/整图 dilate 两条生产路径）时
+    必须同步改两处；替换计划：用 golden/真图断言替代，到期删除。保留原因：本文件与
+    tests/corpus 只有端到端真图 golden（pitch/rhythm），锁不住 plateau、越界与双路径等价。
     """
     import cv2
 
@@ -463,7 +466,7 @@ def test_local_maxima_matches_dilate_reference(window: int) -> None:
 
     rng = np.random.default_rng(20261027)
     # (512, 512) 走稀疏路径（≥ _LOCAL_MAXIMA_SPARSE_MIN_PIXELS），其余走整图 dilate 路径。
-    assert 512 * 512 >= head_scan._LOCAL_MAXIMA_SPARSE_MIN_PIXELS
+    assert head_scan._LOCAL_MAXIMA_SPARSE_MIN_PIXELS <= 512 * 512
     for shape in ((1, 1), (3, 5), (17, 23), (40, 61), (512, 512)):
         response = (rng.random(shape, dtype=np.float32) * 2 - 1).astype(np.float32)
         for floor in (-0.5, 0.0, 0.3, 0.7):

@@ -168,13 +168,7 @@ def beam_report(nd_cases, nd_symbols_plain):
             exact += sum(1 for g, e in zip(got, expected) if g == e)
             if got != expected:
                 mismatches.append((case.name, box.index, got, expected))
-    return {"total": total, "exact": exact, "mismatch": mismatches}
-
-
-def test_beam_incidence_matches_annotation(beam_report):
-    """R-16/SP-10：每根符干的入射横梁条数 == 人工读图标注。"""
-    assert beam_report["total"] == 51
-    assert beam_report["exact"] == beam_report["total"], beam_report["mismatch"]
+    return {"total": total, "exact": exact, "mismatches": mismatches}
 
 
 # ---- 任务 4：符尾真图门（R-17 / SP-10）----------------------------------------
@@ -265,10 +259,21 @@ def dot_report(nd_cases, nd_symbols_plain):
     return {"total": total, "exact": exact, "mismatches": mismatches}
 
 
-def test_note_dots_match_annotation(dot_report):
-    """R-18：4 个附点八分判出 1 个点，其余 47 个音符 0 个点。"""
-    assert dot_report["total"] == 51
-    assert dot_report["exact"] == dot_report["total"], dot_report["mismatches"]
+# ---- 横梁/附点真图门共用断言（R-16 / R-18）：逐盒全对计数必须等于总数 ----
+
+@pytest.mark.parametrize(
+    ("report_fixture", "gate"),
+    [
+        ("beam_report", "R-16/SP-10：每根符干的入射横梁条数 == 人工读图标注"),
+        ("dot_report", "R-18：4 个附点八分判出 1 个点，其余 47 个音符 0 个点"),
+    ],
+    ids=["beam-incidence", "note-dots"],
+)
+def test_annotation_report_matches_total(request, report_fixture, gate):
+    """横梁/附点真图门：逐盒全对计数必须等于 51 个音符的总数。"""
+    report = request.getfixturevalue(report_fixture)
+    assert report["total"] == 51
+    assert report["exact"] == report["total"], (gate, report["mismatches"])
 
 
 # ---- 任务 6：里程碑 A 门（音符时值）------------------------------------------

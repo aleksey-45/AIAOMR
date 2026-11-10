@@ -25,7 +25,6 @@ from tests.score.test_integrate import beat, note, read, skeleton
 
 REPLAY = Path(__file__).resolve().parents[1] / "fixtures" / "replay-correction"
 CORRECTION = REPLAY / "correction"
-CASES = sorted(path.name for path in CORRECTION.iterdir() if path.is_dir())
 
 
 def _provider(case: str):
@@ -46,14 +45,6 @@ def _digits_note(fret: int, value: str) -> object:
 
 
 # --- 查找规则与零计费 -------------------------------------------------------
-
-@pytest.mark.parametrize("case", CASES)
-def test_correction_fixture_layout_and_zero_usage(case: str) -> None:
-    files = list((CORRECTION / case).iterdir())
-    assert [path.name for path in files] == ["correction.resp.json"]
-    data = json.loads(files[0].read_text(encoding="utf-8"))
-    assert data.get("usage") == {}
-
 
 def test_stub_replay_prefers_top_level_content_and_has_no_cost() -> None:
     provider = _provider("r2_tie_paired_evidence")

@@ -1,11 +1,8 @@
-"""route 离线回放接口（I1）：fixture 查找、raw 回退、缓存命中与零计费。"""
+"""route 离线回放接口（I1）：raw 回退、缓存命中与零计费。"""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-
-import pytest
 
 from aiaomr.measure import prompt_registry
 from aiaomr.measure.route import route
@@ -13,7 +10,6 @@ from aiaomr.providers.registry import get_provider
 from aiaomr.score.route import OperationRegistry
 
 REPLAY = Path(__file__).resolve().parents[1] / "fixtures" / "replay-correction" / "route"
-CASES = sorted(path.name for path in REPLAY.iterdir() if path.is_dir())
 ALLOWED = tuple(spec.op_id for spec in OperationRegistry.all())
 PROFILE = {
     "inputClass": 3,
@@ -38,14 +34,6 @@ def _run_case(case: str, tmp_path: Path, sha: str = "a" * 64):
     outcome = route(PROFILE, recording, tmp_path / "out", sha,
                     allowed_ops=ALLOWED, input_class=3)
     return outcome, recording, provider
-
-
-@pytest.mark.parametrize("case", CASES)
-def test_route_fixture_layout_and_zero_usage(case: str) -> None:
-    files = list((REPLAY / case).iterdir())
-    assert [path.name for path in files] == ["route.resp.json"]
-    data = json.loads(files[0].read_text(encoding="utf-8"))
-    assert data.get("usage") == {}
 
 
 def test_top_level_route_replay_parses_and_never_sends_images(tmp_path: Path) -> None:

@@ -12,8 +12,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from aiaomr.kernel.contracts import MeasureBox, System
-from aiaomr.score.locate.staff import beam_geometry, beam_layers
+from aiaomr.score.locate.staff import beam_layers
 from aiaomr.score.locate.staff import beams as beams_module
 from aiaomr.score.locate.staff.beam_geometry import Segment
 from aiaomr.score.locate.staff.beams import Beam, find_beams, incident_counts
@@ -433,54 +432,6 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     assert getattr(beams_module, name) == value
 
 
-def _reference_segment_slope(ys: np.ndarray, xs: np.ndarray) -> float:
-    """重构前口径：逐列 bool 索引取上沿再最小二乘（测试内性能参考）。
-    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
-    """
-    columns = np.unique(xs)
-    if len(columns) < 2:
-        return 0.0
-    tops = np.array([ys[xs == column].min() for column in columns], dtype=np.float64)
-    return float(np.polyfit(columns.astype(np.float64), tops, 1)[0])
-
-
-def _reference_center_line(segment: Segment) -> tuple[float, float]:
-    """重构前口径：逐列 bool 索引取列中心再最小二乘（测试内性能参考）。
-    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
-    """
-    columns = np.unique(segment.xs)
-    centers = np.array(
-        [segment.ys[segment.xs == column].mean() for column in columns], dtype=np.float64)
-    a, b = np.polyfit(columns.astype(np.float64), centers, 1)
-    return float(a), float(b)
-
-
-def _slanted_beam_pixels(seed: int) -> tuple[np.ndarray, np.ndarray]:
-    """带斜率的、每列厚度随机的点集（模拟梁段像素）。"""
-    rng = np.random.default_rng(seed)
-    slope = float(rng.uniform(-0.25, 0.25))
-    ys: list[float] = []
-    xs: list[float] = []
-    for column in range(24):
-        top = int(round(30 + slope * column))
-        for row in range(int(rng.integers(1, 5))):
-            ys.append(float(top + row))
-            xs.append(float(column))
-    return np.asarray(ys, dtype=np.float64), np.asarray(xs, dtype=np.float64)
-
-
-@pytest.mark.parametrize("seed", [1, 2, 3, 5])
-def test_center_line_and_slope_match_per_column_reference(seed: int) -> None:
-    """`center_line`/`segment_slope` 与逐列 bool 索引参考相等（1e-9 容差）。"""
-    ys, xs = _slanted_beam_pixels(seed)
-    reference = _reference_center_line(Segment(ys=ys, xs=xs, slope=0.0))
-    got = beam_geometry.center_line(Segment(ys=ys, xs=xs, slope=0.0))
-    assert got[0] == pytest.approx(reference[0], abs=1e-9)
-    assert got[1] == pytest.approx(reference[1], abs=1e-9)
-    assert beam_geometry.segment_slope(ys, xs) == pytest.approx(
-        _reference_segment_slope(ys, xs), abs=1e-9)
-
-
 def test_segment_caches_bbox_scalars_at_construction() -> None:
     """Segment 构造时缓存 bbox 标量（旧属性每次访问重跑 min/max，是 merge_similar 的热点）。"""
     segment = Segment(ys=np.array([5.0, 6.0, 5.0]), xs=np.array([2.0, 2.0, 4.0]), slope=0.0)
@@ -489,104 +440,3 @@ def test_segment_caches_bbox_scalars_at_construction() -> None:
     for name, value in expected.items():
         assert name in fields, name
         assert getattr(segment, name) == value, name
-
-
-def _reference_collinear(
-    first: Segment, second: Segment, deg: float,
-    expected_thickness: float, max_thickness: float,
-) -> bool:
-    """重构前的 `collinear`（用参考 center_line，避免引用被测实现）。
-    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
-    """
-    union_width = max(1.0, max(first.x1, second.x1) - min(first.x0, second.x0) + 1)
-    combined_thickness = (len(first.xs) + len(second.xs)) / union_width
-    if combined_thickness > max_thickness:
-        return False
-    overlap_lo = max(first.x0, second.x0)
-    overlap_hi = min(first.x1, second.x1)
-    if overlap_hi >= overlap_lo:
-        overlap = overlap_hi - overlap_lo + 1
-        if overlap < beam_geometry.BEAM_MERGE_OVERLAP * min(first.width, second.width):
-            return False
-        columns = np.arange(int(np.ceil(overlap_lo)), int(np.floor(overlap_hi)) + 1,
-                            dtype=np.float64)
-        first_a, first_b = _reference_center_line(first)
-        second_a, second_b = _reference_center_line(second)
-        if columns.size == 0:
-            return False
-        return float(np.median(np.abs(
-            (first_a * columns + first_b) - (second_a * columns + second_b)))) <= expected_thickness
-    left, right = (first, second) if first.x0 <= second.x0 else (second, first)
-    gap = right.x0 - left.x1 - 1
-    if gap < 0 or gap > beam_geometry.BEAM_MERGE_GAP_DEG * deg:
-        return False
-    left_a, left_b = _reference_center_line(left)
-    right_a, right_b = _reference_center_line(right)
-    return abs(left_a * right.x0 + left_b - right_a * right.x0 - right_b) <= expected_thickness
-
-
-def _reference_merge_similar(
-    segments: list[Segment], deg: float, expected_thickness: float, max_thickness: float,
-) -> list[Segment]:
-    """重构前的 O(n²) 贪心合并（测试内保留作等价参考）。
-    临时 oracle：等价门用，重构时应替换为 golden/到期删除（2026-11-10 审计 T-13）。
-    """
-    merged = list(segments)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(merged)):
-            for j in range(i + 1, len(merged)):
-                if not _reference_collinear(
-                    merged[i], merged[j], deg, expected_thickness, max_thickness
-                ):
-                    continue
-                first, second = merged[i], merged[j]
-                ys = np.concatenate([first.ys, second.ys])
-                xs = np.concatenate([first.xs, second.xs])
-                merged[i] = Segment(ys=ys, xs=xs, slope=_reference_segment_slope(ys, xs))
-                merged.pop(j)
-                changed = True
-                break
-            if changed:
-                break
-    return merged
-
-
-def _random_beam_fragments(seed: int) -> list[Segment]:
-    """一条斜梁按列切成几段（部分相邻/部分重叠），另加一条远离的杂线。"""
-    rng = np.random.default_rng(seed)
-    slope = float(rng.uniform(-0.15, 0.15))
-    thickness = int(rng.integers(2, 6))
-    column_pixels: list[list[tuple[float, float]]] = []
-    for column in range(90):
-        top = int(round(40 + slope * column))
-        column_pixels.append([(float(column), float(top + row)) for row in range(thickness)])
-    cuts = sorted(int(value) for value in rng.choice(np.arange(8, 82), size=4, replace=False))
-    bounds = [0, *cuts, 90]
-    segments: list[Segment] = []
-    for index, (left, right) in enumerate(zip(bounds, bounds[1:])):
-        start = max(0, left - (2 if index % 2 else 0))
-        pixels = [pixel for group in column_pixels[start:right] for pixel in group]
-        xs = np.array([pixel[0] for pixel in pixels], dtype=np.float64)
-        ys = np.array([pixel[1] for pixel in pixels], dtype=np.float64)
-        segments.append(Segment(ys=ys, xs=xs, slope=_reference_segment_slope(ys, xs)))
-    stray_xs = np.repeat(np.arange(200.0, 205.0), 3)
-    stray_ys = np.tile(np.array([10.0, 11.0, 12.0]), 5)
-    segments.append(Segment(ys=stray_ys, xs=stray_xs, slope=0.0))
-    return [segments[index] for index in rng.permutation(len(segments))]
-
-
-@pytest.mark.parametrize("seed", [1, 2, 3, 7])
-def test_merge_similar_matches_bruteforce(seed: int) -> None:
-    """合并结果（顺序、bbox、像素集合）与重构前的 O(n²) 贪心逐项相等。"""
-    segments = _random_beam_fragments(seed)
-    expected = _reference_merge_similar(segments, DEG, 7.0, 20.0)
-    actual = beam_geometry.merge_similar(segments, DEG, 7.0, 20.0)
-    assert len(actual) == len(expected)
-    for reference, segment in zip(expected, actual):
-        assert (segment.x0, segment.x1, segment.top, segment.bottom) == (
-            reference.x0, reference.x1, reference.top, reference.bottom)
-        np.testing.assert_array_equal(segment.ys, reference.ys)
-        np.testing.assert_array_equal(segment.xs, reference.xs)
-
