@@ -13,6 +13,33 @@ from aiaomr.events.model import STAGES as EVENT_STAGES
 from tests.fixtures.pages import one_system_page
 
 
+def test_attach_digit_geometry_sorts_equal_left_blocks(monkeypatch, tmp_path: Path) -> None:
+    """同一裁片里 TAB 块 left 相同时，挂 hint 不许拿 dict 当排序键（雨爱暴露）。"""
+    import numpy as np
+
+    from aiaomr.cli import bridges
+    from aiaomr.score.locate.tab import digits as digit_geometry
+    from aiaomr.score.tab import facts as tab_facts
+
+    monkeypatch.setattr(digit_geometry, "crop_layout", lambda *args, **kwargs: object())
+    monkeypatch.setattr(digit_geometry, "scan_blocks_in_crop", lambda *args, **kwargs: [
+        type("Block", (), {"left": 1, "right": 5, "string": 1, "tied": False})(),
+        type("Block", (), {"left": 1, "right": 5, "string": 2, "tied": False})(),
+    ])
+    monkeypatch.setattr(tab_facts, "page_x_to_crop_in_task",
+                        lambda x, task, width: x)
+    pageset = type("PageSet", (), {"pages": [
+        type("Page", (), {"systems": [type("System", (), {"id": 1, "tabLines": [0, 10, 20, 30]})()]})()]})()
+    task = type("Task", (), {
+        "hints": {"page": 1, "system": 1}, "system": 1, "callId": "c",
+        "crop": type("Crop", (), {"path": "c.png", "box": [0, 0, 100, 100]})(),
+        "measures": [type("Box", (), {"index": 1, "x0": 0, "x1": 100})()],
+    })()
+    bridges.attach_digit_geometry([task], pageset, {"c": np.zeros((10, 10), np.uint8)})
+    assert task.hints["digits"][1] == [
+        {"string": 1, "tied": False}, {"string": 2, "tied": False}]
+
+
 def make_page(tmp_path: Path) -> Path:
     arr, _bands = one_system_page(width=1600, height=420, deg=12, bars=(60, 500, 940))
     path = tmp_path / "page.png"

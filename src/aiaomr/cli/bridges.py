@@ -95,7 +95,8 @@ def attach_digit_geometry(
                     )
                     break
         task.hints["digits"] = {
-            index: [item for _, item in sorted(items)] for index, items in per_measure.items()
+            index: [item for _, item in sorted(items, key=lambda item: item[0])]
+            for index, items in per_measure.items()
         }
 
 
