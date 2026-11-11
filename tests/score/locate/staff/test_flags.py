@@ -66,7 +66,7 @@ def test_gp8_flag_crops_count_hooks(sample: dict) -> None:
         ("_FLAG_STROKE_MIN_ROWS_DEG", 0.056),
         ("_FLAG_STROKE_SUPPORT_COLS_DEG", 0.085),
         ("_FLAG_VIDEO_DEG_MAX", 24.0),
-        ("_FLAG_MULTI_SUPPORT_MIN", 5),
+        ("_FLAG_MULTI_SUPPORT_RATIO", 0.18),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
@@ -75,7 +75,7 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
 
 
 def test_video_scale_ignores_low_support_multi_runs() -> None:
-    """视频尺度：单钩被抗锯齿切出少量双段行（支持 <5）不算多钩；多处双段才算。"""
+    """视频尺度：`row_runs` 返回双段行支持数，上层按它占旗高的比例区分单钩/多钩。"""
     from aiaomr.score.locate.staff.flag_hooks import row_runs
 
     one_row = np.zeros((20, 20), bool)

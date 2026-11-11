@@ -52,9 +52,9 @@ _FLAG_FLAG_SIDE_RATIO = 0.90
 # 纵向笔画层数至少要有 0.085 格（deg=35.5 时 3 列）的支持，少于它当噪声。
 _FLAG_STROKE_MIN_ROWS_DEG = 0.056
 _FLAG_STROKE_SUPPORT_COLS_DEG = 0.085
-# class-5 视频尺度：抗锯齿会在单钩上切出少量双段行（实测 ≤4），真正多钩的行支持远高。
+# class-5 视频尺度：抗锯齿会在单钩上切出少量双段行；真多钩的双段行占旗高比例远高。
 _FLAG_VIDEO_DEG_MAX = 24.0
-_FLAG_MULTI_SUPPORT_MIN = 5
+_FLAG_MULTI_SUPPORT_RATIO = 0.18
 
 
 def _stroke_min_rows(deg: float) -> int:
@@ -223,8 +223,9 @@ def _structural_hooks(
         return 0
     runs, row_support = row_runs(
         flag, min_run=max(1, int(round(_FLAG_MIN_WIDTH_DEG * deg))))
-    if deg <= _FLAG_VIDEO_DEG_MAX and runs > 1 and row_support < _FLAG_MULTI_SUPPORT_MIN:
-        # 视频尺度单钩常被抗锯齿/谱线切出 1-4 行双段；真正的多钩行支持远高于此（GP8 ≥22）。
+    if (deg <= _FLAG_VIDEO_DEG_MAX and runs > 1
+            and row_support < _FLAG_MULTI_SUPPORT_RATIO * height):
+        # 视频尺度单钩常被抗锯齿/谱线切出少量双段行；真多钩的双段行占比更高（GP8 16/32 分 ≥0.22）。
         runs = 1
     layers = column_layers(flag, staff_region,
                            min_rows=_stroke_min_rows(deg),
