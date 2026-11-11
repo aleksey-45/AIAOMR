@@ -23,6 +23,7 @@ import numpy as np
 from ....kernel.contracts import System
 from ..preprocess import cut_of
 from .beams import Beam, incident_counts
+from .flag_hooks import column_layers, row_runs
 from .raster import LINE_ROW_COVERAGE
 from .stems import Stem
 
@@ -51,6 +52,9 @@ _FLAG_FLAG_SIDE_RATIO = 0.90
 # 纵向笔画层数至少要有 0.085 格（deg=35.5 时 3 列）的支持，少于它当噪声。
 _FLAG_STROKE_MIN_ROWS_DEG = 0.056
 _FLAG_STROKE_SUPPORT_COLS_DEG = 0.085
+# class-5 视频尺度：抗锯齿会在单钩上切出少量双段行（实测 ≤4），真正多钩的行支持远高。
+_FLAG_VIDEO_DEG_MAX = 24.0
+_FLAG_MULTI_SUPPORT_MIN = 5
 
 
 def _stroke_min_rows(deg: float) -> int:
@@ -199,58 +203,6 @@ def _largest_flag_blob(
     return mask
 
 
-def _row_runs(flag: np.ndarray, deg: float) -> int:
-    """逐行数横向墨迹段数（段宽 ≥ `_FLAG_MIN_WIDTH_DEG` 才算一条笔画），取最大值。"""
-    min_run = max(1, int(round(_FLAG_MIN_WIDTH_DEG * deg)))
-    best = 0
-    for row in flag:
-        runs = 0
-        length = 0
-        for value in row:
-            if value:
-                length += 1
-            else:
-                if length >= min_run:
-                    runs += 1
-                length = 0
-        if length >= min_run:
-            runs += 1
-        best = max(best, runs)
-    return best
-
-
-def _column_layers(flag: np.ndarray, staff_region: np.ndarray, deg: float) -> int:
-    """逐列数纵向笔画层数，取"至少 `_stroke_support_cols(deg)` 列支持"的最大值。
-
-    笔画被抹掉的谱线行切断时桥接回去（那些行是 `staff_region=True`）；一条笔画至少占
-    `_stroke_min_rows(deg)` 行，否则是抗锯齿毛刺。
-    """
-    counts: list[int] = []
-    min_rows = _stroke_min_rows(deg)
-    for column in flag.T:
-        rows = np.flatnonzero(column)
-        if rows.size == 0:
-            continue
-        strokes = [[int(rows[0])]]
-        for previous, current in zip(rows, rows[1:]):
-            bridged = bool(staff_region[previous + 1 : current].all())
-            if current - previous == 1 or bridged:
-                strokes[-1].append(int(current))
-            else:
-                strokes.append([int(current)])
-        good = sum(1 for stroke in strokes if stroke[-1] - stroke[0] + 1 >= min_rows)
-        counts.append(good)
-    if not counts:
-        return 0
-    histogram: dict[int, int] = {}
-    for value in counts:
-        histogram[value] = histogram.get(value, 0) + 1
-    min_support = _stroke_support_cols(deg)
-    supported = [value for value, count in histogram.items()
-                 if count >= min_support]
-    return max(supported) if supported else 0
-
-
 def _structural_hooks(
     region: np.ndarray, staff_region: np.ndarray, deg: float, direction: str
 ) -> int | None:
@@ -269,8 +221,14 @@ def _structural_hooks(
     if height < width:
         # 旗是竖长的波浪带；宽 > 高 = 被窗口裁断的斜横梁残片。
         return 0
-    runs = _row_runs(flag, deg)
-    layers = _column_layers(flag, staff_region, deg)
+    runs, row_support = row_runs(
+        flag, min_run=max(1, int(round(_FLAG_MIN_WIDTH_DEG * deg))))
+    if deg <= _FLAG_VIDEO_DEG_MAX and runs > 1 and row_support < _FLAG_MULTI_SUPPORT_MIN:
+        # 视频尺度单钩常被抗锯齿/谱线切出 1-4 行双段；真正的多钩行支持远高于此（GP8 ≥22）。
+        runs = 1
+    layers = column_layers(flag, staff_region,
+                           min_rows=_stroke_min_rows(deg),
+                           min_support=_stroke_support_cols(deg))
     if runs == 1:
         return 1
     candidates = [
