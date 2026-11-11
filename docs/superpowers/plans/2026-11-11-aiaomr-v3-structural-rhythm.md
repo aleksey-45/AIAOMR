@@ -208,6 +208,19 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 6. **新机制证据入指标**：closure/whiteCover、consensus samples/score/fallback、ink pageQuality、双 cut disagreements、count-glyph reject 目前只进 JSON/事件，必须进 P0 metrics，否则"机制有、指标无"固化。
 7. **文档冲突裁决**：`docs/plan-measure-score.md` 的 0–100 总分/A6/A8/adjudicate 口径标 superseded 或重写；spec §1.1 的 tie 节点 vs §1.3 的 tie 边二义定稿。
 
+### P0.5 简化基线 B0（对照实验，不是回退路径）
+
+在开 P1/P2 前先做一个**最小 TAB-first 模型**，验证"更简单的模型是否更好"：
+
+- 输入：TAB block（x/string/fret/tie/技法）+ 小节/拍号；不建完整符号图、不调多类证据权重；
+- 每个小节：按 TAB onset 排序，用拍号、TAB attack 数、梁/符尾/休止的少量强证据枚举时值切分；
+- 唯一一致解 → 接受；多解/无解 → abstain；不做 bar-sum 猜；
+- 指标：barErrors、clean/abstain、coverage、TAB-note onset/pitch 一致率、关系指标；
+- 对照：雨爱 + 花火 + 2 页 held-out。若 B0 在 held-out 不差于复杂路径，就以 B0 为参考并砍掉不必要的模块；
+  若明显更差，说明复杂结构确实必要，再按 P1–P3 推进。
+
+B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能因为 B0 简单就跳过指标/留出验证。
+
 ### P2 详细（第一块可验证收益）
 
 1. 从现有 `beams` 输出取候选段（不做逐音符接受）；
