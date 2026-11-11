@@ -6,7 +6,9 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
+from aiaomr.score.locate import preprocess
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.rests import RestMark
 from aiaomr.score.locate.staff.stems import Stem
@@ -57,6 +59,26 @@ def test_synthetic_measure_reads_note_values() -> None:
     assert [note.duration for note in measure.notes] == ["quarter", "eighth", "16th", "16th"]
     assert [note.dots for note in measure.notes] == [0, 0, 0, 0]
     assert measure.abstain is None
+
+
+def test_pinned_cut_reads_without_adaptive_cut(monkeypatch) -> None:
+    """P0：显式 cut 贯穿整条符号链——传 cut 时任何检测器都不再估 `adaptive_cut`。"""
+    page, system = _playing_page(), _system()
+    baseline_notes = rhythm.read_system_notes(page, system, DEG)
+    baseline_rhythm = rhythm.read_system_rhythm(page, system, _four_four(), DEG)
+
+    def explode(_arr):
+        raise AssertionError("传了 cut 就不该再估 adaptive_cut")
+
+    monkeypatch.setattr(preprocess, "adaptive_cut", explode)
+
+    pinned_notes = rhythm.read_system_notes(page, system, DEG, cut=183.0)
+    pinned_rhythm = rhythm.read_system_rhythm(page, system, _four_four(), DEG, cut=183.0)
+
+    assert pinned_notes == baseline_notes
+    assert pinned_rhythm == baseline_rhythm
+    with pytest.raises(AssertionError, match="adaptive_cut"):
+        rhythm.read_system_rhythm(page, system, _four_four(), DEG)
 
 
 # ---- 整小节逐拍组装（Task 8：SP-11）------------------------------------------

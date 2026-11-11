@@ -24,7 +24,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .heads import NoteHead
 from .raster import band, line_rows
 from .shapes import GlyphBox, frame
@@ -174,9 +174,10 @@ def _candidate_dots(
     y1: int,
     x0: int,
     x1: int,
+    cut: float | None = None,
 ) -> tuple[list[dict], np.ndarray, set[int]]:
     """原图独立小块候选（只去谱线行，不做符头/结构掩膜）；另返回去线后的 dark 与谱线行集合。"""
-    dark = (arr < adaptive_cut(arr)).copy()
+    dark = (arr < cut_of(arr, cut)).copy()
     rows = {int(row) for row in line_rows(dark, y0, y1, x0, x1)}
     dark[sorted(rows)] = False
     region = dark[y0:y1, x0:x1].astype(np.uint8)
@@ -314,12 +315,14 @@ def find_dots(
     stems=(),
     beams=(),
     flags=(),
+    cut: float | None = None,
 ) -> list[DotMark]:
     """找符头/休止字形右侧的附点，按锚点顺序返回（R-18）。
 
     `rests` 接收 Task 7 的 `RestMark`（取 `x/y/width/height` 当锚点外接框）；`stems` /
     `beams` / `flags` 是已检出的结构墨迹（可选）：左邻校验用它区分"点前面是自己的符干/符尾"
     与"别人的结构碎片"。一个墨点只配一个锚点，配不上的点丢掉（不猜）。
+    `cut` 给了就按页复用二值化阈值（class-5 每页一次）。
 
     第二点逻辑本轮禁用：每个锚点最多 1 个点（语料无双附点样本，见模块 docstring）。
     """
@@ -331,7 +334,7 @@ def find_dots(
     y0, y1, x0, x1 = detect_band
     anchors = _anchors(heads, rests)
     structures = _structures(stems, beams, flags, heads)
-    dots, dark, line_rows_set = _candidate_dots(arr, system, deg, y0, y1, x0, x1)
+    dots, dark, line_rows_set = _candidate_dots(arr, system, deg, y0, y1, x0, x1, cut=cut)
     if not dots:
         return []
     flag_boxes = [flag.ink_bbox for flag in flags if flag.ink_bbox is not None]

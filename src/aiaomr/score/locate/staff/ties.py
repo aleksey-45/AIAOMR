@@ -86,14 +86,19 @@ def find_ties(
     deg: float,
     heads: list[NoteHead],
     stems: list[Stem],
+    cut: float | None = None,
 ) -> set[int]:
-    """返回"连音后半"符头的下标集合（同一个 system 内）。"""
+    """返回"连音后半"符头的下标集合（同一个 system 内）。
+
+    `cut` 给了就用它当二值化阈值（class-5 与其它检测器同一页 cut）；缺省沿用
+    `_INK_LEVEL` 的旧口径（class-3 路径逐字节不变）。
+    """
     if deg <= 0 or len(heads) < 2:
         return set()
     staff_lines = [float(line) for line in system.staffLines]
     if len(staff_lines) < 2:
         return set()
-    dark = ink(arr) > _INK_LEVEL
+    dark = ink(arr) > _INK_LEVEL if cut is None else arr < cut
     # 只抹掉五线谱行上的横线（弧线穿过谱线时会被切断，采样法不受影响，但横向
     # 长直线会在低弧高时误命中，先抹掉五行最稳）。
     for line in staff_lines:

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from aiaomr.score.locate.preprocess import line_runs
+import numpy as np
+
+from aiaomr.score.locate.preprocess import adaptive_cut, cut_of, line_runs
 from tests.fixtures.pages import page_with_systems, with_thick_band
 
 
@@ -39,5 +41,15 @@ def test_short_last_system_keeps_its_own_extent() -> None:
     short_extent = int(round(width * 0.34))
     assert [run.extent for run in runs[:18]] == [full_extent] * 18
     assert [run.extent for run in runs[18:]] == [short_extent] * 9
+
+
+def test_cut_of_reuses_pinned_cut_and_falls_back_to_adaptive() -> None:
+    """显式 cut 每页只估一次：给了直接复用，不给才按本图自适应（旧行为）。"""
+    arr = np.full((40, 40), 255, dtype=np.uint8)
+    arr[10:20, 10:20] = 0
+
+    assert cut_of(arr, 183.0) == 183.0
+    assert cut_of(arr) == adaptive_cut(arr)
+
 
 

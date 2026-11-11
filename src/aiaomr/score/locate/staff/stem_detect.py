@@ -13,7 +13,7 @@ from typing import Literal
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .heads import NoteHead
 from .raster import band, line_rows, runs
 from .stem_model import Stem
@@ -297,20 +297,24 @@ def attach(
 
 
 def find_stems(
-    arr: np.ndarray, system: System, deg: float, heads: list[NoteHead]
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    heads: list[NoteHead],
+    cut: float | None = None,
 ) -> list[Stem]:
     """在五线谱带里找符干候选并配符头，按 x 升序返回（R-15）。
 
     判不准的竖段直接丢弃；配不上符头的符干仍然输出（`head_indices=()`，不猜归属）。
     同 x 叠置和弦共享一根干：这根干的 `head_indices` 会收下它纵向覆盖的所有符头；
     "一端接着符头"的长干（和弦共享干/横梁远端干）允许超过常规长度上限，最多到
-    `STEM_HEADED_MAX_LENGTH_DEG` 格。
+    `STEM_HEADED_MAX_LENGTH_DEG` 格。`cut` 给了就按页复用二值化阈值（class-5 每页一次）。
     """
     detect_band = stem_band(system, deg, arr.shape)
     if detect_band is None:
         return []
     y0, y1, x0, x1 = detect_band
-    dark = arr < adaptive_cut(arr)
+    dark = arr < cut_of(arr, cut)
     rows = line_rows(dark, y0, y1, x0, x1)
     dark = dark.copy()
     dark[rows] = False

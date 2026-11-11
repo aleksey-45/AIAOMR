@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .beam_geometry import (
     BEAM_ATTACH_TOL_DEG,
     BEAM_BAND_DEG,
@@ -57,10 +57,11 @@ def candidate_mask(
     y1: int,
     x0: int,
     x1: int,
+    cut: float | None = None,
 ) -> np.ndarray | None:
-    """去谱线、去符干/细笔画后的墨迹掩码（裁片坐标）。"""
+    """去谱线、去符干/细笔画后的墨迹掩码（裁片坐标）；`cut` 给了就按页复用二值化阈值。"""
     del system  # 谱线行已经由 `line_rows` 的覆盖率口径从图上量出来
-    dark = (arr < adaptive_cut(arr)).copy()
+    dark = (arr < cut_of(arr, cut)).copy()
     rows = line_rows(dark, y0, y1, x0, x1)
     dark[rows] = False
     thickness = median_stem_thickness(stems, deg)
@@ -287,10 +288,17 @@ def hook_beams(
     return hooks
 
 
-def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -> list[Beam]:
+def find_beams(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    stems: list[Stem],
+    cut: float | None = None,
+) -> list[Beam]:
     """在五线谱带里找横梁段/层，按 x 升序返回（R-16）。
 
     没有符干就没有横梁（返回空）；认不准的候选直接丢弃，不猜。
+    `cut` 给了就按页复用二值化阈值（class-5 每页一次）。
     """
     if not stems or deg <= 0:
         return []
@@ -298,10 +306,10 @@ def find_beams(arr: np.ndarray, system: System, deg: float, stems: list[Stem]) -
     if detect_band is None:
         return []
     y0, y1, x0, x1 = detect_band
-    mask = candidate_mask(arr, system, deg, stems, y0, y1, x0, x1)
+    mask = candidate_mask(arr, system, deg, stems, y0, y1, x0, x1, cut=cut)
     if mask is None:
         return []
-    dark = arr < adaptive_cut(arr)
+    dark = arr < cut_of(arr, cut)
     line_rows_set = {int(row) for row in line_rows(dark, y0, y1, x0, x1)}
     median_thickness = median_stem_thickness(stems, deg)
     expected_thickness = BEAM_EXPECTED_THICKNESS_RATIO * median_thickness

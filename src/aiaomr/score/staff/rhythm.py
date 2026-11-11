@@ -61,24 +61,26 @@ def _read_symbols(
     deg: float,
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
+    cut: float | None = None,
 ) -> Symbols:
     """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。
 
     `onsets`/`supplementary` 与 `read_system` 同口径（R-20，可选）：非空时先用
     `recover_missing_heads` 补回 TAB anchor 缺口，再走同一套符号链；默认不进入该路径。
+    `cut` 给了就按页复用二值化阈值，透传给全部检测器（class-5 每页一次）。
     """
-    rests = find_rests(arr, system, deg)
+    rests = find_rests(arr, system, deg, cut=cut)
     exclude = exclusion_boxes(rests)
-    heads = find_noteheads(arr, system, deg, exclude=exclude)
+    heads = find_noteheads(arr, system, deg, exclude=exclude, cut=cut)
     if onsets:
         heads = recover_missing_heads(
             arr, system, deg, onsets, heads, exclude=exclude,
-            supplementary=supplementary,
+            supplementary=supplementary, cut=cut,
         ).heads
-    stems = find_stems(arr, system, deg, heads)
-    beams = find_beams(arr, system, deg, stems)
+    stems = find_stems(arr, system, deg, heads, cut=cut)
+    beams = find_beams(arr, system, deg, stems, cut=cut)
     incidents = incident_counts(stems, beams)
-    flags = find_flags(arr, system, deg, stems, beams)
+    flags = find_flags(arr, system, deg, stems, beams, cut=cut)
     rests = settle_rests(rests, heads, stems, beams, deg)
     return Symbols(
         heads=heads,
@@ -87,8 +89,8 @@ def _read_symbols(
         beams=beams,
         incidents=incidents,
         flags=flags,
-        flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg),
-        tied_heads=frozenset(find_ties(arr, system, deg, heads, stems)),
+        flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg, cut=cut),
+        tied_heads=frozenset(find_ties(arr, system, deg, heads, stems, cut=cut)),
     )
 
 
@@ -98,6 +100,7 @@ def _shared_stem_flag_hooks(
     heads: Sequence[NoteHead],
     flags: Sequence[FlagMark],
     deg: float,
+    cut: float | None = None,
 ) -> dict[int, int | None]:
     """符尾钩数表；共享符干的钩数在窗口跨过其它头时复核（S10 bars 73/74/77 实测）。
 
@@ -135,7 +138,7 @@ def _shared_stem_flag_hooks(
         x_left, y_top, x_right, y_bottom = bounds
         window = arr[y_top:y_bottom, x_left:x_right]
         stem_x = int(round(probe.x)) - x_left
-        clipped, _score = count_flag_hooks(window, stem_x, probe.direction, deg)
+        clipped, _score = count_flag_hooks(window, stem_x, probe.direction, deg, cut=cut)
         hooks[index] = clipped
     return hooks
 
@@ -199,11 +202,13 @@ def read_system_notes(
     deg: float | None = None,
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
+    cut: float | None = None,
 ) -> list[MeasureNoteSet]:
     """把五线谱上的符头读成逐小节音符时值（SP-09/SP-10）；不判休止、不校验小节和。
 
     每个 `MeasureBox` 都交一条 `MeasureNoteSet`（空盒也交）；`onsets`/`supplementary`
-    （R-20）非空时先补回缺口符头，再逐头配干/横梁/符尾。
+    （R-20）非空时先补回缺口符头，再逐头配干/横梁/符尾。`cut` 给了就按页复用二值化阈值
+    （class-5 每页一次）；不传保持旧的自适应阈值行为。
     """
     if deg is None:
         inferred = infer_deg(system)
@@ -211,10 +216,10 @@ def read_system_notes(
             return [MeasureNoteSet(measure=box.index, notes=(), abstain=None)
                     for box in system.measures]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg, onsets, supplementary)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut)
     dot_marks = find_dots(
         arr, system, deg, symbols.heads, rests=symbols.rests,
-        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags)
+        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags, cut=cut)
     dot_counts = {mark.anchor_index: mark.count for mark in dot_marks if mark.anchor == "head"}
     stem_of_head = _stem_index_of_head(symbols.stems)
     by_measure: dict[int, list[tuple[RhythmNote, str | None]]] = {
@@ -284,11 +289,13 @@ def read_system_rhythm(
     deg: float | None = None,
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
+    cut: float | None = None,
 ) -> list[MeasureRhythm]:
     """把五线谱读成逐小节逐拍节奏（SP-09..SP-11）；判不准就 abstain，不补、不猜。
 
     音符走 `note_duration`、休止走 `RestMark.kind`；`status` 只记符号判没判出，小节拍和
-    另用 `sumMatches`/`sumReason` 记录（SP-11）。
+    另用 `sumMatches`/`sumReason` 记录（SP-11）。`cut` 给了就按页复用二值化阈值并透传给
+    全部检测器（class-5 每页一次）；不传保持旧的自适应阈值行为。
     """
     if deg is None:
         inferred = infer_deg(system)
@@ -300,11 +307,11 @@ def read_system_rhythm(
                 for box in system.measures
             ]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg, onsets, supplementary)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut)
     rests = symbols.rests
     all_dots = find_dots(
         arr, system, deg, symbols.heads, rests=rests,
-        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags)
+        stems=symbols.stems, beams=symbols.beams, flags=symbols.flags, cut=cut)
     dots_by_head = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "head"}
     dots_by_rest = {mark.anchor_index: mark.count for mark in all_dots if mark.anchor == "rest"}
     stem_of_head = _stem_index_of_head(symbols.stems)

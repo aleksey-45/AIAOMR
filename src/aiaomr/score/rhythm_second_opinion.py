@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 
 import cv2
 import numpy as np
@@ -14,12 +15,18 @@ import numpy as np
 from ..kernel.contracts import MeasureRead, Skeleton, System
 from ..kernel.ir import Beat, TimeSignature
 from . import geometry_jobs
+from .locate.preprocess import adaptive_cut
+from .rhythm_second_opinion_cache import (
+    SECOND_OPINION_BAND_DEG as _SECOND_OPINION_BAND_DEG,
+)
+from .rhythm_second_opinion_cache import (  # noqa: F401 - to_cache/from_cache 兼容 re-export
+    from_cache,
+    to_cache,
+)
 from .staff.rhythm import read_system_rhythm
 from .staff.rhythm_types import REST_UNKNOWN, MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
 
-#: 几何节奏读数只裁到谱线上下各 8 格（检测带最大 pad 6 格 + 符尾窗 1.8 格，留余量）。
-_SECOND_OPINION_BAND_DEG = 8.0
 #: 任务数不超过它就在本进程读：小页/测试不值得起进程池。
 _SECOND_OPINION_SERIAL_TASKS = 2
 #: 视频尺度（class 5 播放器截图 deg≈17）才启用 TAB anchor 补回符头；class-3 deg≈35.5 不变。
@@ -63,25 +70,35 @@ def _system_band(arr: np.ndarray, system: System, deg: float) -> tuple[np.ndarra
     return band, sub_system
 
 
-def _read_task(payload: tuple[bytes, str, list[dict]]) -> list[MeasureRhythm]:
-    """子进程入口：谱线带 PNG + 系统 JSON + 拍号 → 该系统的逐小节几何节奏。"""
-    png, system_json, signatures = payload
-    band = cv2.imdecode(
-        np.frombuffer(png, dtype=np.uint8), cv2.IMREAD_GRAYSCALE).astype(np.float32)
+@dataclass(frozen=True)
+class _BandRead:
+    """一个系统带要读的系统几何 + 该页整页 cut；class-3 默认路径 `cut=None`（旧行为）。"""
+    system: System
+    cut: float | None
+
+
+def _read_task(payload: tuple[bytes, str, list[dict], float | None]) -> list[MeasureRhythm]:
+    """子进程入口：谱线带 PNG + 系统 JSON + 拍号 + 该页 cut → 该系统的逐小节几何节奏。"""
+    png, system_json, signatures, cut = payload
+    band = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE).astype(np.float32)
     system = System.model_validate_json(system_json)
     time_signatures = [TimeSignature.model_validate(item) for item in signatures]
-    return list(read_system_rhythm(band, system, time_signatures))
+    return list(read_system_rhythm(band, system, time_signatures, cut=cut))
 
 
 def _bands_iter(pageset, images: list, wanted: set[int]):
-    """惰性产目标小节的谱带：每页只转一次灰度，供流式提交（C4：算完一个 band 就提交）。"""
+    """惰性产目标小节的谱带：每页只转一次灰度、只算一次整页 cut，供流式提交（C4）。"""
     for page, image in zip(pageset.pages, images):
         systems = [system for system in page.systems
                    if any(box.index in wanted for box in system.measures)]
         if systems:
             gray = _gray(image)
+            # 该页只算一次整页 cut；class-3（deg>24）不传 cut，保持旧行为。
+            page_cut = (adaptive_cut(gray)
+                        if 0.0 < page.deg <= _VIDEO_RHYTHM_DEG_MAX else None)
             for system in systems:
-                yield _system_band(gray, system, page.deg)
+                band, sub_system = _system_band(gray, system, page.deg)
+                yield band, _BandRead(system=sub_system, cut=page_cut)
 
 
 def _expected_bands(pageset, wanted: set[int]) -> int:
@@ -90,10 +107,13 @@ def _expected_bands(pageset, wanted: set[int]) -> int:
                if any(box.index in wanted for box in system.measures))
 
 
-def _payload_of(band: tuple[np.ndarray, System], signatures) -> tuple[bytes, str, list[dict]]:
-    """一个谱带 + 系统 + 拍号 → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
-    data, system = band
-    return cv2.imencode(".png", data)[1].tobytes(), system.model_dump_json(), signatures
+def _payload_of(
+    band: tuple[np.ndarray, _BandRead], signatures
+) -> tuple[bytes, str, list[dict], float | None]:
+    """一个谱带 + 系统几何 + 拍号 + 该页 cut → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
+    data, read = band
+    return (cv2.imencode(".png", data)[1].tobytes(),
+            read.system.model_dump_json(), signatures, read.cut)
 
 
 def submit_geometry(pageset, images: list, time_signatures, measures) -> geometry_jobs.GeometryJob:
@@ -111,7 +131,8 @@ def submit_geometry(pageset, images: list, time_signatures, measures) -> geometr
 def collect_geometry(job: geometry_jobs.GeometryJob) -> dict[int, MeasureRhythm]:
     """等几何读数并汇总（只保留 `wanted` 小节）；共享预热池不在 collect 里关闭。"""
     return geometry_jobs.collect_geometry(
-        job, lambda band, system: read_system_rhythm(band, system, job.time_signatures))
+        job, lambda band, read: read_system_rhythm(
+            band, read.system, job.time_signatures, cut=read.cut))
 
 
 def abort_geometry(job: geometry_jobs.GeometryJob) -> None:
@@ -223,95 +244,95 @@ def _repair_video_tie_flags(measure: MeasureRhythm, time_signatures) -> MeasureR
     )
 
 
+#: 双 cut 共识 stats 出参的键（小结号列表）。
+_CONSENSUS_KEYS = ("page_clean", "band_clean", "band_adopted", "disagreements")
+
+
 def _clean(rhythm: MeasureRhythm) -> bool:
-    """符号全判出且拍和自洽：补充窗口不再重读（重读只用于补漏检）。"""
-    return rhythm.status == "ok" and rhythm.sumMatches is True
+    """符号全判出、小节和自洽且无 abstain：补充窗口不再重读（重读只用于补漏检）。"""
+    return rhythm.status == "ok" and rhythm.sumMatches is True and rhythm.abstain is None
+
+
+def _consensus_stats(stats: dict | None) -> dict:
+    """stats 出参骨架：调用方可传空 dict 收集，None 时内部丢掉（不改变返回类型）。"""
+    if stats is None:
+        return {key: [] for key in _CONSENSUS_KEYS}
+    for key in _CONSENSUS_KEYS:
+        stats.setdefault(key, [])
+    return stats
 
 
 def refine_rhythms_with_tab_onsets(
     pageset, images: list, time_signatures, rhythms: dict[int, MeasureRhythm],
-    blocks_by_measure: dict[int, list[dict]],
+    blocks_by_measure: dict[int, list[dict]], stats: dict | None = None,
 ) -> dict[int, MeasureRhythm]:
-    """class-5 视频尺度节奏修复：用 TAB anchor 补回漏检符头（R-20 补充窗口）。
+    """class-5 视频尺度节奏修复：TAB anchor 补漏 + page/band 双 cut 共识（P0b）。
 
-    只在 `deg<=24`（播放器截图）启用，class-3 不进入；TAB 块缺失的拍仍不猜，只留可疑。
+    每个系统带用两种阈值各读一次：整页 cut（P0）与旧 band 自适应 cut（`cut=None`）。
+    逐小节优先 page 版——page 不 clean 而 band clean 时采纳 band 版（消 P0 单值回归）；
+    两版都 clean 但读数不同只记 `stats["disagreements"]`，不静默替换。
+    `stats` 另记 `page_clean`/`band_clean`/`band_adopted` 小节号；只在 `deg<=24` 启用。
     """
     from .verify.onset_anchor import onsets_of_blocks
 
+    statistics = _consensus_stats(stats)
     updated = dict(rhythms)
     for page_number, page in enumerate(pageset.pages, start=1):
+        gray = None
+        page_cut = None
         for system in page.systems:
             deg = system.deg
             if deg <= 0 or deg > _VIDEO_RHYTHM_DEG_MAX:
                 continue
+            if gray is None:
+                # 该页只转一次灰度、只算一次整页 cut；带内两次读与整页二次读共用它。
+                gray = _gray(images[page_number - 1])
+                page_cut = adaptive_cut(gray)
             onsets = []
             for box in system.measures:
                 blocks = blocks_by_measure.get(int(box.index)) or []
                 if blocks:
                     onsets.extend(onsets_of_blocks({int(box.index): blocks}, deg))
             if onsets:
-                band, sub_system = _system_band(
-                    _gray(images[page_number - 1]), system, deg)
-                for measure in read_system_rhythm(
-                        band, sub_system, time_signatures,
-                        onsets=onsets, supplementary=onsets):
-                    index = int(measure.measure)
-                    original = updated.get(index)
-                    if original is not None and _clean(original):
-                        # 补充窗口只补"可疑/缺符号"的读数；干净小节不覆盖——否则重读时
-                        # 休止可能被判成 unknown，反而把干净小节推进模型兜底（m31 实测）。
+                band, sub_system = _system_band(gray, system, deg)
+                page_reads = read_system_rhythm(
+                    band, sub_system, time_signatures,
+                    onsets=onsets, supplementary=onsets, cut=page_cut)
+                band_reads = read_system_rhythm(
+                    band, sub_system, time_signatures,
+                    onsets=onsets, supplementary=onsets)
+                for page_measure, band_measure in zip(page_reads, band_reads):
+                    index = int(page_measure.measure)
+                    page_ok = _clean(page_measure)
+                    band_ok = _clean(band_measure)
+                    if page_ok:
+                        statistics["page_clean"].append(index)
+                    if band_ok:
+                        statistics["band_clean"].append(index)
+                    if page_ok and band_ok and page_measure != band_measure:
+                        statistics["disagreements"].append(index)
+                    current = updated.get(index)
+                    if current is not None and _clean(current):
+                        # 补充窗口只补"可疑"读数；干净小节不覆盖（m31 实测：重读可能更差）。
                         continue
-                    updated[index] = _repair_video_tie_flags(measure, time_signatures)
+                    if page_ok or not band_ok:
+                        updated[index] = _repair_video_tie_flags(page_measure, time_signatures)
+                    else:
+                        statistics["band_adopted"].append(index)
+                        updated[index] = _repair_video_tie_flags(band_measure, time_signatures)
             retry = [int(box.index) for box in system.measures
                      if updated.get(int(box.index)) is not None
-                     and updated[int(box.index)].abstain == REST_UNKNOWN]
+                     and updated[int(box.index)].abstain == REST_UNKNOWN
+                     and not _clean(updated[int(box.index)])]
             if retry:
-                # 系统带裁切的 adaptive_cut 与整页可能差 1 个灰度级，把八分休止读成
-                # unknown（m31 实测）；只对这类小节用整页灰度重读同一系统，且只有
-                # 重读干净、拍和自洽才采纳——不猜时值。
+                # 系统带裁切的阈值与整页 cut 可能差 1 个灰度级（m31 实测）；只对仍然
+                # rest_unknown 且不 clean 的小节用整页灰度重读，别覆盖已采纳的 band 版。
                 for measure in read_system_rhythm(
-                        _gray(images[page_number - 1]), system, time_signatures):
+                        gray, system, time_signatures, cut=page_cut):
                     index = int(measure.measure)
                     if index in retry and _clean(measure):
                         updated[index] = _repair_video_tie_flags(measure, time_signatures)
     return updated
-
-
-def to_cache(geometry: dict[int, MeasureRhythm]) -> dict:
-    """几何节奏读数 → 可落盘的 JSON 结构（按系统裁带版的缓存，跨运行复用）。"""
-    measures = {}
-    for index, measure in sorted(geometry.items()):
-        measures[str(index)] = {
-            "status": measure.status,
-            "abstain": measure.abstain,
-            "sumMatches": measure.sumMatches,
-            "sumReason": measure.sumReason,
-            "beats": [[beat.x, beat.duration, beat.dots, beat.rest, bool(beat.tie),
-                       list(beat.evidence)]
-                      for beat in measure.beats],
-        }
-    return {"version": 7, "bandDeg": _SECOND_OPINION_BAND_DEG, "measures": measures}
-
-
-def from_cache(data: dict) -> dict[int, MeasureRhythm]:
-    """缓存 JSON → 逐小节读数；版本/读数带不符时返回空（当作没缓存）。"""
-    if data.get("version") != 7 or data.get("bandDeg") != _SECOND_OPINION_BAND_DEG:
-        return {}
-    found: dict[int, MeasureRhythm] = {}
-    for key, item in data.get("measures", {}).items():
-        beats = tuple(
-            RhythmBeat(
-                x=float(beat[0]), duration=beat[1], dots=int(beat[2]),
-                rest=bool(beat[3]), tie=bool(beat[4]), evidence=tuple(beat[5]),
-            )
-            for beat in item["beats"]
-        )
-        found[int(key)] = MeasureRhythm(
-            measure=int(key), beats=beats, status=item["status"],
-            abstain=item["abstain"], sumMatches=item["sumMatches"],
-            sumReason=item["sumReason"],
-        )
-    return found
 
 
 def merge_reads(

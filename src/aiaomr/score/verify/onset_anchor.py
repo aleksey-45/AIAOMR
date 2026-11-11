@@ -286,6 +286,7 @@ def _scan_window(
     exclude: Sequence[tuple[float, float, float, float]],
     merged: list[NoteHead],
     merged_aware: bool,
+    cut: float | None = None,
 ) -> list[NoteHead]:
     """窄窗补扫：新头与 `merged` 按 (x,y) `_DEDUP_EPS_DEG` 容差去重后并入，返回新增头。"""
     fresh = find_noteheads_in_window(
@@ -299,6 +300,7 @@ def _scan_window(
         exclude=exclude,
         stack_aware=True,
         merged_aware=merged_aware,
+        cut=cut,
     )
     added: list[NoteHead] = []
     for head in fresh:
@@ -325,13 +327,14 @@ def _scan_anchors(
     y_bottom: float,
     exclude: Sequence[tuple[float, float, float, float]],
     merged: list[NoteHead],
+    cut: float | None = None,
 ) -> list[NoteHead]:
     """主 anchor 缺口用普通窗口；R-20 补充 anchor 只当搜索提示、允许邻头贴连量宽例外。"""
     recovered: list[NoteHead] = []
     for gap in gaps.missing:
         recovered.extend(_scan_window(
             arr, system, deg, gap.onset.x + gaps.offset, x_pad,
-            y_top, y_bottom, exclude, merged, merged_aware=False,
+            y_top, y_bottom, exclude, merged, merged_aware=False, cut=cut,
         ))
     match_limit = _ONSET_MATCH_DX_DEG * deg
     for onset in supplementary:
@@ -341,7 +344,7 @@ def _scan_anchors(
             continue
         recovered.extend(_scan_window(
             arr, system, deg, target, x_pad,
-            y_top, y_bottom, exclude, merged, merged_aware=True,
+            y_top, y_bottom, exclude, merged, merged_aware=True, cut=cut,
         ))
     return recovered
 
@@ -354,6 +357,7 @@ def recover_missing_heads(
     heads: Sequence[NoteHead],
     exclude: Sequence[tuple[float, float, float, float]] = (),
     supplementary: Sequence[TabOnset] = (),
+    cut: float | None = None,
 ) -> Recovery:
     """对 `reconcile` 报出的缺口做窄 x 窗口二次扫描，补回被基础带/全局 x-NMS 漏掉的符头。
 
@@ -366,6 +370,8 @@ def recover_missing_heads(
     `supplementary` 是 R-20 补充 anchor（`supplementary_onsets` 产出，逐字形 x）：**只做
     搜索提示**，不进入 `still_missing` 的主 anchor 口径；这类窗口允许 merged-aware 量宽例外
     （邻头贴连的密集和弦/32 分音符段），其余闸门与基础带完全相同。
+
+    `cut` 给了就透传给窄窗 `find_noteheads_in_window`（class-5 每页一次；与整页读同一阈值）。
     """
     heads_list = list(heads)
     supplementary = tuple(supplementary)
@@ -379,7 +385,7 @@ def recover_missing_heads(
     merged = list(heads_list)
     recovered = _scan_anchors(
         arr, system, deg, gaps, supplementary,
-        _ONSET_SCAN_PAD_X_DEG * deg, y_top, y_bottom, exclude, merged,
+        _ONSET_SCAN_PAD_X_DEG * deg, y_top, y_bottom, exclude, merged, cut=cut,
     )
     merged.sort(key=lambda head: head.x)
     recovered.sort(key=lambda head: head.x)

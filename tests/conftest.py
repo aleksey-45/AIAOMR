@@ -124,11 +124,12 @@ def patch_rhythm_symbols(
     """
     by_id = {id(case.arr): nd_symbols_rest_first[case.name] for case in nd_cases}
 
-    def hit_when(arr, system, deg, onsets=None, supplementary=()):
-        return onsets is None and not supplementary
+    def hit_when(arr, system, deg, onsets=None, supplementary=(), cut=None):
+        return cut is None and onsets is None and not supplementary
 
-    def replay(original, arr, system, deg, onsets=None, supplementary=()):
-        return original(arr, system, deg, onsets=onsets, supplementary=supplementary)
+    def replay(original, arr, system, deg, onsets=None, supplementary=(), cut=None):
+        return original(arr, system, deg, onsets=onsets, supplementary=supplementary,
+                        cut=cut)
 
     return patch_cached(
         "aiaomr.score.staff.rhythm", "_read_symbols", by_id,

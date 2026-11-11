@@ -38,6 +38,11 @@ def adaptive_cut(arr: np.ndarray) -> float:
     return float(max(60.0, min(200.0, np.percentile(arr, 80) - 60.0)))
 
 
+def cut_of(arr: np.ndarray, cut: float | None = None) -> float:
+    """行分割阈值：给了 `cut` 就按页复用（每页一次），缺省才按本图自适应（旧行为）。"""
+    return adaptive_cut(arr) if cut is None else cut
+
+
 def _ink_spans(dark: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """每行 first/last 墨迹列。空行按旧实现的约定得到 (0, width-1)。"""
     width = dark.shape[1]

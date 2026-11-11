@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .head_measure import measure_head
 from .head_scan import (
     Accepted,
@@ -119,13 +119,15 @@ def find_noteheads(
     system: System,
     deg: float,
     exclude: Sequence[tuple[float, float, float, float]] = (),
+    cut: float | None = None,
 ) -> list[NoteHead]:
     """在五线谱带里找符头候选，按 x 升序返回（R-12）。
 
     `arr` 是灰度图，`system` 的 `staffLines`/`headerX1`/`measures` 用来定搜索带与网格，
     `deg` 是谱线间距。`exclude` 是图像坐标的 bbox 列表 `(x0, y0, x1, y1)`：候选中心落在
     任一 bbox 内就丢弃——rest-first 下高置信休止区域（bar/rect_sits/rect_hangs）不再产出
-    符头（默认空，保持兼容）。判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）
+    符头（默认空，保持兼容）。`cut` 给了就按页复用二值化阈值（class-5 每页一次）。
+    判不准的候选（形状不像符头、落不进线/间网格、尺寸超范围）
     直接丢弃，不猜；实心/空心分不开时保留位置并标 `filled=None`。
 
     基础带仍是谱线上下各 2.5 格；带外音符靠加线感知动态带补。没有加线的系统只跑基础带，
@@ -141,7 +143,7 @@ def find_noteheads(
     y0, y1, x0, x1 = band_index(system, deg, arr.shape)
     if y1 <= y0 or x1 <= x0:
         return []
-    cut = adaptive_cut(arr)
+    cut = cut_of(arr, cut)
     all_templates = templates(deg)
     window = max(1, int(round(HEAD_PEAK_WIN_DEG * deg)))
 
@@ -194,6 +196,7 @@ def find_noteheads_in_window(
     exclude: Sequence[tuple[float, float, float, float]] = (),
     stack_aware: bool = True,
     merged_aware: bool = False,
+    cut: float | None = None,
 ) -> list[NoteHead]:
     """在给定窗口里二次扫描符头候选（R-20 缺口窄窗补扫），按 x 升序返回。
 
@@ -202,7 +205,8 @@ def find_noteheads_in_window(
     `stack_aware=True` 时去重改 (x,y) 双条件（同 x 上下叠置的和弦/八度不会被 x-NMS 吃掉）；
     `False` 时沿用全局 0.8 格 x 口径。`exclude` 与 `find_noteheads` 同义（rest-first 屏蔽）。
     `merged_aware=True` 只用于 R-20 补充 anchor 窗口：邻头贴连把量宽撑大时允许宽度到
-    3.0 格（位置保留、宽度截到验收上界），其余闸门不变。
+    3.0 格（位置保留、宽度截到验收上界），其余闸门不变。`cut` 给了就按页复用二值化阈值
+    （class-5 每页一次；与整页读同一口径）。
     只返回候选，不写回 `system`；模板/形状/线间网格/实心空心判定与基础带完全相同。
     """
     staff_lines = [float(line) for line in system.staffLines]
@@ -220,7 +224,7 @@ def find_noteheads_in_window(
     bottom_roi = min(height, int(np.ceil(wy1)) + max_template_h // 2 + 2)
     if right <= left or bottom_roi <= top:
         return []
-    cut = adaptive_cut(arr)
+    cut = cut_of(arr, cut)
     region = Band(
         x0=left,
         y0=top,

@@ -17,7 +17,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .raster import band
 from .rest_settle import (
     REST_HEAD_CLEAR_DEG as _REST_HEAD_CLEAR_DEG,
@@ -285,19 +285,21 @@ def _bar_vertical_ok(system: System, lines: list[float], glyph) -> bool:
     return bool(tab) and tab[0] <= centre <= tab[-1]
 
 
-def find_rests(arr: np.ndarray, system: System, deg: float) -> list[RestMark]:
+def find_rests(
+    arr: np.ndarray, system: System, deg: float, cut: float | None = None
+) -> list[RestMark]:
     """在五线谱带里找休止字形候选，按 x 升序返回（R-19）。
 
     只做候选生成 + 字形分类：多小节休止条先判（`bar`）；其余按连通域 + 碎片合并 +
     尺寸/形状/贴线分类。**不接收**符头/符干/横梁——冲突裁决在 `settle_rests`，这样
     休止候选先于符头生成（rest-first）。认不准的给 `unknown`（不猜）——上层据此
-    abstain，不得当成"没有休止"。
+    abstain，不得当成"没有休止"。`cut` 给了就按页复用二值化阈值（class-5 每页一次）。
     """
     detect_band = band(system, deg, arr.shape, _REST_BAND_PAD_DEG, _REST_TAB_PAD_DEG)
     if detect_band is None:
         return []
     y0, y1, x0, x1 = detect_band
-    dark = (arr < adaptive_cut(arr)).copy()
+    dark = (arr < cut_of(arr, cut)).copy()
     dark[_staff_line_rows(system, arr.shape)] = False
     mask = dark[y0:y1, x0:x1].astype(np.uint8)
     if not mask.any():

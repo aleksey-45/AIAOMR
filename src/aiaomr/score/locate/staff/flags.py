@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 
 from ....kernel.contracts import System
-from ..preprocess import adaptive_cut
+from ..preprocess import cut_of
 from .beams import Beam, incident_counts
 from .raster import LINE_ROW_COVERAGE
 from .stems import Stem
@@ -89,14 +89,15 @@ def _stem_free_row(ink: np.ndarray, stem_x: int, deg: float, direction: str) -> 
 
 
 def _flag_region(
-    window: np.ndarray, stem_x: int, direction: str, deg: float
+    window: np.ndarray, stem_x: int, direction: str, deg: float,
+    cut: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, int, int] | None:
     """清理后的旗区：抹谱线整行、抹符干列，只留符干右侧、自由端朝符干一侧的矩形。
 
     返回 `(region, staff_region, x_lo, y_lo)`；`staff_region` 是"被抹掉的谱线行"掩码，
-    供列方向桥接；`x_lo/y_lo` 是 `region` 在窗口里的左上角偏移。
+    供列方向桥接；`x_lo/y_lo` 是 `region` 在窗口里的左上角偏移。`cut` 给了就按页复用二值化阈值。
     """
-    ink = window < adaptive_cut(window)
+    ink = window < cut_of(window, cut)
     if not ink.any():
         return None
     staff = ink.mean(axis=1) >= LINE_ROW_COVERAGE
@@ -282,10 +283,11 @@ def _structural_hooks(
 
 
 def _flag_ink_bbox(
-    window: np.ndarray, stem_x: int, direction: str, deg: float
+    window: np.ndarray, stem_x: int, direction: str, deg: float,
+    cut: float | None = None,
 ) -> tuple[float, float, float, float] | None:
     """窗口里符尾墨迹（贴自由端的最大墨团）的外接框（窗口局部坐标）。"""
-    cleaned = _flag_region(window, stem_x, direction, deg)
+    cleaned = _flag_region(window, stem_x, direction, deg, cut=cut)
     if cleaned is None:
         return None
     region, staff_region, x_lo, y_lo = cleaned
@@ -303,16 +305,18 @@ def _flag_ink_bbox(
 
 
 def count_flag_hooks(
-    window: np.ndarray, stem_x: int, direction: str, deg: float
+    window: np.ndarray, stem_x: int, direction: str, deg: float,
+    cut: float | None = None,
 ) -> tuple[int | None, float]:
     """数窗口里的符尾钩数：返回 (钩数 1-3 / 0 / None, 分数 0-1)。
 
     全白窗口（连符干都没有）→ `(None, 0.0)`；窗口里只有符干末端（四分音符）或扁平的
-    横梁/谱线残片 → `0`；墨迹糊到数不出笔画 → `None`（abstain，不猜）。
+    横梁/谱线残片 → `0`；墨迹糊到数不出笔画 → `None`（abstain，不猜）。`cut` 给了就
+    按页复用二值化阈值（class-5 每页一次）。
     """
     if deg <= 0 or window.size == 0:
         return None, 0.0
-    cleaned = _flag_region(window, stem_x, direction, deg)
+    cleaned = _flag_region(window, stem_x, direction, deg, cut=cut)
     if cleaned is None:
         return None, 0.0
     region, staff_region, _x_lo, _y_lo = cleaned
@@ -355,11 +359,13 @@ def window_bounds(
 
 
 def find_flags(
-    arr: np.ndarray, system: System, deg: float, stems: list[Stem], beams: list[Beam]
+    arr: np.ndarray, system: System, deg: float, stems: list[Stem], beams: list[Beam],
+    cut: float | None = None,
 ) -> list[FlagMark]:
     """给没有横梁入射的符干找符尾，按 x 升序返回（R-17）。
 
     有梁入射的符干不产出 `FlagMark`（有梁就不数尾，SP-10）；认不准给 `hooks=None`。
+    `cut` 给了就按页复用二值化阈值（class-5 每页一次）。
     """
     del system  # 窗口完全由符干几何 + 裁片边界决定
     if not stems or deg <= 0:
@@ -375,10 +381,10 @@ def find_flags(
         x_left, y_top, x_right, y_bottom = bounds
         window = arr[y_top:y_bottom, x_left:x_right]
         stem_x = int(round(stem.x)) - x_left
-        hooks, score = count_flag_hooks(window, stem_x, stem.direction, deg)
+        hooks, score = count_flag_hooks(window, stem_x, stem.direction, deg, cut=cut)
         if hooks == 0:
             continue
-        ink = _flag_ink_bbox(window, stem_x, stem.direction, deg)
+        ink = _flag_ink_bbox(window, stem_x, stem.direction, deg, cut=cut)
         ink_bbox = None if ink is None else (
             float(x_left + ink[0]), float(y_top + ink[1]),
             float(x_left + ink[2]), float(y_top + ink[3]),
