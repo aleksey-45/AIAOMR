@@ -24,6 +24,50 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 文献里的机械 OMR 并不仅靠阈值：常见做法是 staff-relative 归一化 → primitive 候选 →
 符号关系图 → rhythm interpretation/节奏树 → 全局约束与验证。本计划把现有模块按这个结构重排。
 
+## 外部依据与当前审计（2026-11-11）
+
+外部调研见 `out/analysis/structural-scoring/EXTERNAL.md`，当前实现审计见
+`out/analysis/structural-scoring/CURRENT.md`。两条结论直接约束本计划：
+
+### 外部可借模式
+
+1. **两层分数 + 系统级符号图**（Audiveris）：intrinsic（局部字形）只排序，contextual（关系）
+   只消歧；边分 support/negative/neutral，接受前在系统/小节范围约简。**不把总分当概率。**
+2. **不标"音符"、只标 primitive + 关系**（MUSCIMA++）：关系类型是闭集（deprules），
+   音符由关系确定性重建；评测按 writer-independent 切分。
+3. **关系指标先匹配节点再评边**（Match+AUC）：检测不完美时不能拿 GT 边直接评；要报 PR/PR-AUC，
+   不能只报单阈值准确率。
+4. **abstain/coverage**（selective classification）：用 risk–coverage 选操作点，分层弃权；
+   外部 OMR 基本不报 coverage，我们应补。
+5. **校准只到分类器级**：温度缩放/ECE 在 OMR 已有先例，但小节/关系边概率没有现成基线；
+   四曲/两页样本只能当初始值。
+6. **TAB 是外部盲区**：Audiveris 识别到 TAB 后整块忽略；CWMN 数据集无 TAB；TabOMR/OTR 只到
+   符号级。我们计划里的 TAB 关系图/指标没有外部基线，必须自定义并在人工核对集上验证。
+
+### 当前审计关键数字（雨爱 / 花火 v6）
+
+- 关系层几乎全是硬门：head-stem 30/465 未附着头（6.5%）、58/493 无头符干（11.8%）；
+- 梁组无组级裁决：雨爱 32/143=22.4%、v6 36/63=57.1% 的组内入射梁数不一致，合法 8+16 与错连不可分；
+- 符尾 score 不参与决策：v6 35 个 flag score 0.213–0.768 全部接受，雨爱含 score 0.184 仍接受；
+- TAB-note 关系算完即丢：雨爱 11/396 onset 无头、80/465 头无 anchor（17.2%）；
+- 评测关系盲：v6 四项交付指标全 1.0，但 truth 小节仅 106/107（m92 拍型不同）；
+- `delivery.confidence` 是 0.5/0.3/0.2 启发式加权，未校准；head NCC 工作点贴阈值。
+
+**评分/关系契约以 `docs/spec-structural-scoring.md`（草案）为准**；本计划负责落地与验收。
+
+## 评分/关系规范条目（S-REL）
+
+| 条目 | 内容 | 落点 |
+|---|---|---|
+| S-REL-1 | 关系边契约：`{edge_type, status, score, margin, evidence}`，禁止 bool-only 边；边类型闭集 | P1 + spec |
+| S-REL-2 | P0 关系指标门：head-stem、beam-group、flag、TAB-note、tie、rest-TAB 的率/P-R | P0/P1/G1/G2 |
+| S-REL-3 | `onset_anchor.Reconciliation/Recovery` 的 offset/matched/missing/unanchored/still_missing 必须上报，不得丢弃 | P0 便宜项 |
+| S-REL-4 | 梁组层数由组内平行梁段投票，逐干层数只作投票输入；合法混合需标注判据 | P2 |
+| S-REL-5 | 符号/关系阈值迁到 `configs/thresholds.toml`（value/source/samples/accept_precision/coverage），禁止 truth 调参 | P1/P3 |
+| S-REL-6 | eval 增顺序/关系敏感指标（拍级 alignment、tie/chord/rest/beam、risk–coverage），m92 作回归 | P3/P4 |
+| S-REL-7 | 无人消费的分数（flag/accidental/printedNumber/head score）二选一：接入或删除；confidence 更名 | P4 |
+| S-REL-8 | 输入层已有分数/阈值/事件（scroll/consensus/ink/align/route）纳入指标口径，不重写 | P0/P4 |
+
 ## 边界与硬性约束
 
 - **class-3 字节不变**：新路径先只在 class-5 启用；class-3 四曲 16 artifact sha、页 1 验收保持不变。
@@ -124,12 +168,12 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 
 | 阶段 | 内容 | 主要写作用域 | 验收 |
 |---|---|---|---|
-| **P0 基线/语料** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；指标下沉到 primitive/小节级；不设生产双路径开关，结构阶段用测试/离线分支验证 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 基线完整；语料一键可跑；旧路径在验收前保持行为不变 |
-| **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数，不改变旧决策；图边：head-stem、stem-beam、beam-group、**tab-note（弦/品/onset/技法）**、rest 互斥、tie | 新 `score/structure/*`、`tests/score/test_structure_*` | 旧路径不变；候选召回不低于旧接受集；图构建/单测通过；TAB block 节点与 note/rest 的边可查询 |
-| **P2 梁组一致性** | 梁段按端点/斜率/间距聚组；组内层数由平行梁段数量/间距整体投票；组内共享时值；只替换 class-5 逐音符 `beam_layers` | `score/structure/beam_groups.py`、`score/staff/rhythm.py`（适配）、`score/beams/*` adapter、tests | 雨爱 m13/m15 overfilled 消失或明确 abstain；花火页1/4帧 barErrors 不回归；class-3 逐字节不变 |
-| **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、**TAB onset/空档**、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；TAB 与休止/音符冲突被明确处理；花火/class-3 不回归 |
+| **P0 基线/语料** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；指标下沉到 primitive/关系/小节级；关系指标基线（S-REL-2）；上报 onset Reconciliation/Recovery（S-REL-3）；固定 canonical v6 metrics artifact（解决 e2e audit bar=2 vs preview bar=0）；不设生产双路径开关 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 基线完整；语料一键可跑；关系指标有分母；旧路径在验收前保持基线行为 |
+| **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数+margin，不改变旧决策；按 `docs/spec-structural-scoring.md` 的边契约（S-REL-1）建 head-stem、stem-beam、beam-group、**tab-note（弦/品/onset/技法）**、rest 互斥、tie；同步建 relation metrics（S-REL-2） | 新 `score/structure/*`、`tests/score/test_structure_*` | 基线对照通过；候选召回不低于旧接受集；边契约/单测通过；TAB block 节点与 note/rest/tie 的边可查询；relation metric 有分母 |
+| **P2 梁组一致性** | 梁段按端点/斜率/间距聚组；组内层数由平行梁段数量/间距整体投票；逐干层数只作投票输入；组内共享时值；合法 8+16 混合需人工标注判据（S-REL-4） | `score/structure/beam_groups.py`、`score/staff/rhythm.py`（适配）、`score/beams/*` adapter、tests | 雨爱 m13/m15 overfilled 消失或明确 abstain；梁组一致率/组归属 P-R 可测；花火/class-3 不回归 |
+| **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、**TAB onset/空档**、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge`；阈值/操作点按 S-REL-5 登记 | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；TAB 与休止/音符冲突被明确处理；TAB onset/string-fret/pitch、tie 链、rest-TAB 指标可测；花火/class-3 不回归 |
 | **P3b 可选 DP/局部搜索（非必做）** | 仅当 P3a 统计显示“多候选歧义”是主要残差时才实现；状态=onset×已用 ticks×tie/梁组状态；只选已有候选、不生成新时值；默认关闭，held-out 验证通过才启用 | `score/structure/rhythm_search.py`（可选）、tests | 歧义小节有明确收益；无收益则删除该模块，保留 P3a |
-| **P4 迁移/退役** | class-5 切新路径；删除旧 class-5 逐符号决策函数/测试/缓存/文档；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者 |
+| **P4 迁移/退役** | class-5 切新路径；删除旧 class-5 逐符号决策函数/测试/缓存/文档；eval 增顺序/关系敏感指标与 risk–coverage（S-REL-6）；无人消费分数接入或删除（S-REL-7）；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者；v6/m92 回归用例通过 |
 
 ### P2 详细（第一块可验证收益）
 
@@ -170,16 +214,15 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
   `group_durations(...) -> dict[onset, duration_candidates]`。
 - `score/structure/rhythm_parse.py`：`parse_measure(...) -> RhythmParse | None`；
   `RhythmParse` 含 beats、abstain、evidence；不写 IR。
-- `cli/stage_read.py`：`_STRUCTURAL_READ = False`（先默认关）；打开时 class-5 走结构路径，
-  class-3 仍旧路径；事件 `read.structure.*` 记录覆盖/abstain。
-- 缓存版本：`RHYTHM_CACHE` / `READ` 相关 cache 在切换默认时 bump；旧路径命中旧版本。
+- `cli/stage_read.py`：结构路径**直接替换** class-5 逐符号决策；不设生产双路径开关；验收期只通过测试夹具/基线对照，切换后删除旧路径。
+- 缓存版本：切换时 bump；旧缓存不参与新路径。
 
 ## 验收门
 
 | 门 | 条件 |
 |---|---|
-| G0 | 旧路径行为/指标零变化；语料与基线记录完成 |
-| G1 | 候选/图接口单测通过；每个关系边有 score 和独立 metric；旧路径仍零变化 |
+| G0 | 基线冻结（含 canonical metrics artifact、v6 两份产物差异处理）；语料与关系指标口径记录完成 |
+| G1 | 候选/图接口单测通过；每个关系边有 score 和独立 metric；基线对照通过 |
 | G2 | 雨爱 m13/m15 结构修复；梁组层数一致率、头-干附着率、**符尾钩数 precision/recall**、TAB-note onset 匹配率可测；花火/class-3 不回归 |
 | G3 | 雨爱 barErrors 降至 ≤15（暂定）；TAB onset/string-fret/pitch 一致率、chord 弦集合一致率、休止-TAB 冲突率、tie 链指标、**符尾 score 校准**进验收；accept precision/coverage 可解释；不按 truth 调参；花火/class-3 不回归 |
 | G4 | class-5 默认切结构路径；旧 class-5 决策代码/测试/缓存/文档删除；全量门禁绿 |
@@ -192,6 +235,11 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 - 雨爱关系现状（2026-11-11 抽查）：465 个符头中 **30 个未接符干（6.5%）**；493 个符干中 **58 个无头（11.8%）**；
   75 条 tie 候选；只有 5 个 flag（其中 score=0.18 仍被接受）；`RestMark`/`Stem` 没有 score。
   这些关系目前**没有任何指标**，正是“分数/指标严重不足”的位置。
+- 梁组：雨爱 32/143=**22.4%**、花火 v6 36/63=**57.1%** 的组内入射梁数不一致；合法 8+16 与错连不可分。
+- TAB：雨爱 11/396 onset 无头、80/465 头无 anchor（17.2%）；v6 3/248、54/299；对账结果算完即丢。
+- 评测关系盲：v6 四项交付指标全 1.0（107/107、303/303、303/303、107/107），但 truth 小节仅
+  **106/107**（m92 拍型不同）——`_multiset_match` 不计顺序、bars 只看 tick 和。
+- 花火 v6 的 e2e 与 preview 两份产物不一致（audit bar=2 vs 0、gp5 大小不同）：P0 需固定 canonical metrics artifact。
 - class-3 四曲：ND 102/102、Клетка 65/65、老人与海 111/111、六兆年 alignment 162/162 /
   string 811/816 / bars 160/162 / audit bar=2；四曲基线不变是硬门。
 
@@ -204,8 +252,9 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
   - class-3 四曲（回归，逐字节）；
   - 至少 2 页 held-out：不同制谱字体/缩放/JPEG/扫描退化；
   - 合成渲染变体：不同 deg/缩放/压缩/高亮，用于参数标定与留出验证。
-- **指标**：primitive precision/recall、梁组层数准确率、小节 clean/abstain、barErrors、truth 指标
-  （truth 只评分）、耗时/成本。
+- **指标**：primitive precision/recall、relation edge P/R（head-stem/beam-group/flag/tab-note/tie/rest-tab）、
+  梁组层数准确率、小节 clean/abstain、barErrors、coverage/accept precision、truth 指标
+  （truth 只评分）、耗时/成本；至少一个 PR/risk–coverage 曲线点。
 - **回归命令**：全量 pytest、ruff、`code_health`、`check_detector_docs`、class-3 bench；
   class-5 端到端用受控回放 + 真实 key 各一份。
 
@@ -217,13 +266,17 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 | canonical deg 重采样模糊 | 先只做候选级验证；不行则保留原尺度 + 比例特征 |
 | 双路径长期共存 | P4 强制删除旧 class-5 决策；不保留 fallback 分支 |
 | 语料不足/再次过拟合 | 训练/留出分离；真实页只验收；参数由合成渲染标定 |
+| TAB 关系无外部基线 | 指标自定义；先在人工核对集测 precision；不引外部 TAB 数据/实现 |
+| 校准样本不足 | 四曲/两页只当初始值；样本不足只报排序分+coverage，不报“已校准” |
+| v6 产物不唯一 | P0 固定 canonical metrics artifact，current-state 记录版本 |
 | 短期 barErrors 不降 | 接受更多 abstain，以可解释错误换乱猜；不按单页硬开 |
 
 ## 第一步
 
-先执行 **P0 + P1**，随后立即做 **P2 梁组一致性 spike**；P2 不改大局，但足以验证“结构方法是否
-真的优于阈值”。P2 在雨爱 m13/m15 有效且花火/class-3 不回归后，再进 **P3a 候选约束选择**；
-P3b 的 DP 只有在 P3a 统计证明“多候选歧义”是主要残差时才做，不做默认。
+1. 评审 `docs/spec-structural-scoring.md` 草案（边契约/两层分数/阈值生命周期/关系指标）。
+2. 执行 **P0**：固定 canonical metrics artifact、关系指标基线、onset 对账上报、v6 两份产物归并。
+3. 执行 **P1**，随后立即做 **P2 梁组一致性 spike**；P2 在雨爱 m13/m15 有效且花火/class-3 不回归后，
+   再进 **P3a 候选约束选择**；P3b 的 DP 只有在 P3a 统计证明“多候选歧义”是主要残差时才做。
 
 ## 执行记录
 
