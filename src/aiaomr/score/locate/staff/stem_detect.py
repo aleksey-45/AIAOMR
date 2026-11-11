@@ -35,11 +35,6 @@ STEM_WIDTH_VS_PAGE = (0.5, 2.0)
 # 斜率 ≤0.15（R-15）。长度上限 5.5 格：真图最高的两个音（m6 型第 2 拍）符干实测
 # 176-178 px ≈ 5.0 格，5.0 的旧上限会被抗锯齿顶出去。
 STEM_THICKNESS_DEG = (0.08, 0.30)
-# class-5 视频小格距（deg≈13）：抗锯齿把 1 px 符干削薄、符干与斜梁粘连成 4-5 px 宽块；
-# 这两种在视频尺度都可能是真符干，class-3（deg≈35）仍用上面的窄带。
-STEM_VIDEO_DEG_MAX = 24.0
-STEM_THICKNESS_DEG_VIDEO = (0.05, 0.60)
-STEM_WIDTH_VS_PAGE_VIDEO = (0.5, 4.0)
 STEM_LENGTH_DEG = (1.2, 5.5)
 # 长干例外（R-15 补充）：和弦共享一根干时干要跨过整个和弦（S10 chords 实测 6.5-11.04 格），
 # 被横梁拉远的单音符干也到 5.5-7.5 格；这些干只允许在"一端真的接着符头"时超过
@@ -301,6 +296,24 @@ def attach(
     return result
 
 
+def stem_width(dark: np.ndarray, group: dict) -> float | None:
+    """符干宽度 = 裁剪后各行横向墨迹宽度的中位数。
+
+    符干与符头/斜梁粘连时，最大行宽会被污染成 5 px 甚至 39 px；中位数仍是符干本身
+    （实测候选：中位 1–2 px，最大 5 px）。中位行宽空缺（行程退化）返回 None。
+    """
+    columns = [run[0] for run in group["runs"]]
+    if not columns:
+        return None
+    center = columns[len(columns) // 2]
+    widths = [
+        row_span(dark, row, center, columns)
+        for row in range(group["top"], group["bottom"] + 1)
+    ]
+    widths = [width for width in widths if width > 0]
+    return float(np.median(widths)) if widths else None
+
+
 def find_stems(
     arr: np.ndarray,
     system: System,
@@ -326,11 +339,8 @@ def find_stems(
 
     lines = [float(line) for line in system.staffLines]
     thickness, thickness_found = page_thickness(dark, lines, deg)
-    video = 0.0 < deg <= STEM_VIDEO_DEG_MAX
-    thickness_range = STEM_THICKNESS_DEG_VIDEO if video else STEM_THICKNESS_DEG
-    width_range = STEM_WIDTH_VS_PAGE_VIDEO if video else STEM_WIDTH_VS_PAGE
-    min_thickness = thickness_range[0] * deg
-    max_thickness = thickness_range[1] * deg
+    min_thickness = max(1.0, float(round(STEM_THICKNESS_DEG[0] * deg)))
+    max_thickness = STEM_THICKNESS_DEG[1] * deg
     min_length = STEM_LENGTH_DEG[0] * deg
     max_length = STEM_LENGTH_DEG[1] * deg
     page_thickness_px = thickness * deg
@@ -339,14 +349,16 @@ def find_stems(
     kept: list[dict] = []
     for group in group_columns(candidates, deg):
         trim_wide_rows(dark, group)
-        width = group["x1"] - group["x0"] + 1
+        width = stem_width(dark, group)
+        if width is None:
+            continue
         length = group["bottom"] - group["top"] + 1
         if not (min_thickness <= width <= max_thickness):
             continue
         if thickness_found and not (
-            width_range[0] * page_thickness_px
+            STEM_WIDTH_VS_PAGE[0] * page_thickness_px
             <= width
-            <= width_range[1] * page_thickness_px
+            <= STEM_WIDTH_VS_PAGE[1] * page_thickness_px
         ):
             continue
         stem = {

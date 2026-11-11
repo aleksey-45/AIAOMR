@@ -66,12 +66,15 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     assert getattr(stems_module, name) == value
 
 
-def test_video_stem_width_limits_are_separate_from_class3() -> None:
-    """视频小格距允许 1 px 符干与斜梁粘连；class-3 的窄带常量不变。"""
-    from aiaomr.score.locate.staff import stem_detect
+def test_stem_width_uses_median_row_width() -> None:
+    """符干与横梁粘连时最大行宽会很大；宽度取行宽中位数，仍是符干本身。"""
+    import numpy as np
 
-    assert stem_detect.STEM_VIDEO_DEG_MAX == 24.0
-    assert stem_detect.STEM_THICKNESS_DEG_VIDEO == (0.05, 0.60)
-    assert stem_detect.STEM_WIDTH_VS_PAGE_VIDEO == (0.5, 4.0)
-    assert stem_detect.STEM_THICKNESS_DEG == (0.08, 0.30)
-    assert stem_detect.STEM_WIDTH_VS_PAGE == (0.5, 2.0)
+    from aiaomr.score.locate.staff.stem_detect import stem_width
+
+    dark = np.zeros((30, 40), dtype=bool)
+    dark[2:25, 5:7] = True
+    dark[11, 0:20] = True  # 横梁/符头把该行横向撑宽
+    group = {"x0": 5, "x1": 6, "top": 2, "bottom": 24,
+             "runs": [(5, 2, 24), (6, 2, 24)]}
+    assert stem_width(dark, group) == 2.0
