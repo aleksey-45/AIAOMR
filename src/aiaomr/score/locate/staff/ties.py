@@ -80,24 +80,25 @@ def _curve_hit(
     return best
 
 
-def find_ties(
+def find_ties_scored(
     arr: np.ndarray,
     system: System,
     deg: float,
     heads: list[NoteHead],
     stems: list[Stem],
     cut: float | None = None,
-) -> set[int]:
-    """返回"连音后半"符头的下标集合（同一个 system 内）。
+) -> dict[int, float]:
+    """返回"连音后半"符头下标 → 弧线采样命中分 best（0..1）的映射。
 
     `cut` 给了就用它当二值化阈值（class-5 与其它检测器同一页 cut）；缺省沿用
-    `_INK_LEVEL` 的旧口径（class-3 路径逐字节不变）。
+    `_INK_LEVEL` 的旧口径（class-3 路径逐字节不变）。命中分只作关系边的排序分，
+    不是概率；阈值仍是 `_TIE_MIN_HIT`。
     """
     if deg <= 0 or len(heads) < 2:
-        return set()
+        return {}
     staff_lines = [float(line) for line in system.staffLines]
     if len(staff_lines) < 2:
-        return set()
+        return {}
     dark = ink(arr) > _INK_LEVEL if cut is None else arr < cut
     # 只抹掉五线谱行上的横线（弧线穿过谱线时会被切断，采样法不受影响，但横向
     # 长直线会在低弧高时误命中，先抹掉五行最稳）。
@@ -108,7 +109,7 @@ def find_ties(
         ((float(head.x), float(head.y), index) for index, head in enumerate(heads)),
         key=lambda item: item[0],
     )
-    tied: set[int] = set()
+    tied: dict[int, float] = {}
     dy_limit = _TIE_DY_DEG * deg
     min_gap = _TIE_MIN_GAP_DEG * deg
     max_gap = _TIE_MAX_GAP_DEG * deg
@@ -139,7 +140,23 @@ def find_ties(
                         best = score
             if best < _TIE_MIN_HIT:
                 continue
-            tied.add(index2)
+            tied[index2] = best
             break
     return tied
+
+
+def find_ties(
+    arr: np.ndarray,
+    system: System,
+    deg: float,
+    heads: list[NoteHead],
+    stems: list[Stem],
+    cut: float | None = None,
+) -> set[int]:
+    """返回"连音后半"符头的下标集合（同一个 system 内）。
+
+    `cut` 给了就用它当二值化阈值（class-5 与其它检测器同一页 cut）；缺省沿用
+    `_INK_LEVEL` 的旧口径（class-3 路径逐字节不变）。命中分见 `find_ties_scored`。
+    """
+    return set(find_ties_scored(arr, system, deg, heads, stems, cut=cut))
 

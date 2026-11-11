@@ -475,4 +475,12 @@
 | `_PARALLEL_MIN_PAGES`（代码内常量，判据说明待补） | 2 | `page.py::_PARALLEL_MIN_PAGES` | 历史标定（来源待补） |
 | `_PAGE_FACTS_ATTR`（Page 上挂 PageFacts 的私有属性名，T6 页级事实复用） | `"_page_facts"` | `page.py::_PAGE_FACTS_ATTR` | T6（2026-11-09） |
 | `_TAB_GAP_MAX_DEG`（代码内常量，判据说明待补） | 20.0 | `system.py::_TAB_GAP_MAX_DEG` | 历史标定（来源待补） |
+| 关系节点匹配阈值（P0/S-REL-2） | `T_MATCH`=0.3；bbox 模式权重 = class-aware IoU × 检测分，IoU 低于此值不配对；最大权二分（纯 Python Hungarian） | `score/metrics/matching.py::T_MATCH`（spec-structural-scoring §5.1.1） | 初值：位置重叠 ≥30% 才考虑同一符号的保守下限；**无真实关系 GT 校准，待标定** |
+| 关系指标操作点（P0/S-REL-2） | `DEFAULT_THRESHOLD`=0.0（accept-all 主操作点，非检测阈值）；`PROBING_THRESHOLDS`=(0.0, 0.5, 1.0)（accept-all / 固定工作点 / accept-perfect 锚点，另加自动扫描点） | `score/metrics/relations.py::DEFAULT_THRESHOLD`/`PROBING_THRESHOLDS`（spec-structural-scoring §5.1.2/§5.1.3） | 指标口径（不是检测判据；阈值扫描必须报 ≥3 点） |
+| ECE 校准门槛（P0/S-REL-13） | `ECE_MIN_SAMPLES`=100（10 箱 × 每箱 ≥10）、`ECE_BINS`=10；样本不足 `ece=null`/`not_calibrated` | `score/metrics/artifact.py::ECE_MIN_SAMPLES`/`ECE_BINS`（spec-structural-scoring §4.2） | 初值：可靠性图常规分箱；四曲/两页样本不足，只报排序分 |
+| 关系 artifact 体积上限（P0） | `MATCHING_ITEM_LIMIT`=50：`unmatchedDetections[]`/`unmatchedTruth[]` 清单截断条数，截断时写 `*Truncated` 标志 | `score/metrics/artifact.py::MATCHING_ITEM_LIMIT`（spec-structural-scoring §5.1.3） | 工程常量（非检测阈值），防止单页 artifact 过大 |
+| 关系图 tie 重建（P1） | `TIE_RECONSTRUCT_DY_DEG`=0.30、`TIE_RECONSTRUCT_GAP_DEG`=(0.80, 26.00)：从 tie 后半符头重建 from 端的同高/间距判据，与 R-21 `ties.py::_TIE_DY_DEG`/`_TIE_MIN_GAP_DEG`/`_TIE_MAX_GAP_DEG` 同值；只有几何候选唯一才建边 | `score/structure/candidates.py::TIE_RECONSTRUCT_DY_DEG`/`TIE_RECONSTRUCT_GAP_DEG`（spec-structural-scoring §1.3 `tie` 边） | 沿用 R-21 历史标定（判据同值，非新阈值） |
+| 符号图运行时上限（P1） | `MAX_NODES_PER_SYSTEM`=800、`MAX_EDGES_PER_SYSTEM`=1600：单系统节点/边上限，超限截断并记 `truncated`/abstain | `score/structure/graph.py::MAX_NODES_PER_SYSTEM`/`MAX_EDGES_PER_SYSTEM`（spec-structural-scoring §8 图运行时边界） | 实测单系统最大 156 nodes/140 edges（雨爱）→ 5–11× 余量；无超限样本，按余量取整 |
+| 结构候选视频尺度上限（P1） | `VIDEO_SCALE_DEG_MAX`=24.0：class-5 视频尺度才传整页 cut（与读链 `_VIDEO_RHYTHM_DEG_MAX`、flags/beams 的 24.0 同值） | `score/structure/pages.py::VIDEO_SCALE_DEG_MAX`（spec-structural-scoring §7） | 沿用 R-17/C1d class-5 判据（同值，非新阈值） |
+| 结构 dump 版本（P1） | `DUMP_VERSION`=1：`structure-{corpus}.json` 的 nodes/edges 契约或截断口径变了就 +1 | `score/structure/dump.py::DUMP_VERSION` | 产物版本（非阈值） |
 

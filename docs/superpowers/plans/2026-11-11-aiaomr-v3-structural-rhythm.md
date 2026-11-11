@@ -333,4 +333,67 @@ B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能�
 
 ## 执行记录
 
-（待执行；结果写回本文件与 `docs/current-state.md`，不按 truth 调参。）
+### 第一轮（2026-11-11，P0 地基 + P1 骨架；Lead + 4 并行 agent）
+
+**已完成（对照 G0/G1）**
+
+- **G0 基线冻结**：`out/analysis/structural-scoring/` 下 `baseline-{v6,yuai}.json`、
+  `baseline-class3.json`、`BASELINE.md`（新工具 `tools/baseline_metrics.py`，含 `freeze/check/bench`）。
+  canonical v6 = HEAD `2bc0830` 冷回放：107 小节/303 音、页 1 51/51 + 88/88、四指标全 1.0、
+  拍级 106/107（m92）、audit pitch=0/bar=0、gp5 与 `preview/hanabi/class5-full-v6` 逐字节相同。
+  **v6 两套产物归并**：preview v6 ≡ v6c/v6b；旧 `out/tmp/e2e/v6`（bar=2/notes=304）是 m105 符尾修复前
+  旧代际，IR 差异实证只在 m22/m105，不再作可比基线。雨爱 canonical：85 小节/417 音/barErrors=38
+  （旧 `yuai/full` 是 `--resume` 热缓存旧代际，差异只在 m38，非 replay miss）。
+  class-3 四曲 16 artifact（4 曲 × {rhythm-geometry, tab-geometry, judgements, gp5}）与历史
+  `out/bench` **16/16 原始 sha 全等**、四曲指标逐项相等；第二遍 bench 16 artifact 逐字节相等。
+- **P0 第 2/7 项 标注协议 + 文档裁决**：`docs/annotation-protocol.md`（关系语法/key+bbox 双模式/
+  双标+裁决+IAA/locked split/truth 版本隔离）；`tools/relation_gt.py` + `gt-hanabi.json`
+  （606 节点/359 边：tab-note 303、tie 56）与 `gt-hanabi-page1.json`（176/111）；
+  `docs/plan-measure-score.md` 加 superseded 横幅 + 18 条映射表；spec 草案评审裁决
+  （`tie` 节点改 `tie_arc`、status/decision 分层、补 `chord`/`beam_group` 节点、§5.1 节点匹配协议、
+  artifact schema、beamGroup 内部分母口径）。
+- **P0 第 3/4 项 关系指标**：`src/aiaomr/score/metrics/`（matching/relations/artifact/internal，
+  纯 Python 最大权二分、bbox/key 双模式、T_MATCH=0.3、thresholds 多操作点、coverage/acceptPrecision、
+  ECE 门槛未达标只报排序分）+ `tools/relation_metrics.py`；手算 fixture/贪心反例/多对一/内部自洽测试。
+  三语料内部自洽率（`relations-*-internal.json`）：TAB onset 缺 3/248（花火）、11/396（雨爱）与
+  CURRENT 基线完全一致；雨爱未附着头 32/465（6.88%）、无头符干 59/492（11.99%）；梁组不一致
+  花火 36/74、雨爱 32/181、ND 4/15（CURRENT 分子 36/32 一致，分母口径差异已注明）。
+- **真实关系 P/R（key 模式）**：交付 IR vs truth GT：花火整曲 tab-note **303/303=1.0**、
+  tie **56/56=1.0**；页 1 88/88、23/23。同时实证 **指标盲区**：note 级关系满分但真值小节 106/107
+  （m92）——拍序/结构错误看不见，必须等 P3a/bbox GT。
+- **P0 第 5/6 项 关系落点 + 新机制入指标**：`src/aiaomr/score/structure/`（candidates/graph/relations/
+  beam_groups/convert/extract/adapters/pages/dump）+ `tools/structure_dump.py`；class-5 read 构建
+  符号图并发 `read.relations`（v1）、verify 写 `judgements.relations`（970 条、0 null score）；
+  class-3 首行短路不接线。接线回归：`ir.json` 稳定 sha 不变、gp5 逐字节相同（`f73974b8…`）、
+  audit notes=303/pitch=0/bar=0。fail-open（构建异常只 warn 不阻断）。
+  `baseline-{v6,yuai}.json` 的 `evidence` 段已纳入 closure/whiteCover、consensus（缺字段带 reason）、
+  ink pageQuality、双 cut disagreements、count-glyph reject/conflict。
+- **常量登记**：`docs/detectors.md`「其他」表登记 T_MATCH/ECE/操作点/MATCHING_ITEM_LIMIT/
+  TIE_RECONSTRUCT_*/MAX_NODES|EDGES_PER_SYSTEM/VIDEO_SCALE_DEG_MAX/DUMP_VERSION（含来源与样本限制）。
+- **门禁**：全量 pytest、ruff（src tests）、`code_health`、`check_detector_docs`、`test_layers`、
+  `test_code_budget` 全绿；class-3 四曲 16 sha 与历史基线全等（见 `BASELINE.md`）。
+
+**偏差/未完成（写入下一轮输入）**
+
+1. **关系 GT 还差人工标注**：本轮只交协议/worklist/template + truth 可派生 GT；bbox 人工关系 GT
+   （head-stem/stem-beam/beam-group/flag-stem/dot-attach/rest-tab）与双标/IAA 未做 → 原始符号图的
+   真实关系 P/R 仍无分母；key 模式对原始符号图要等 P3a 出 beat（P1 dump 不伪造 beat）。
+2. **P1 候选召回对照未做**（"候选召回不低于旧接受集"）：需要旧接受集导出与逐类对照，排 P2 前置。
+3. **性能**：class-5 read 新增串行候选提取约 14.6 s/页（花火 13 系统拼页）；P2/P4 若保留接线
+   需进几何池并行或按需跳过（未优化，未进指标门）。
+4. **梁组口径**：内部不一致率分子与 CURRENT 一致、分母因分组规则不同；P2 要做组级层数投票，
+   合法 8+16 混合仍需人工标注 30–50 组。
+5. **成本/校准**：T_MATCH/ECE 无真实关系 GT 校准（标"待标定"）；Hungarian 465 节点量级 11–16 s/类
+   （仅 GT 模式，`--internal` 不触发），后续可加稀疏剪枝。
+6. 雨爱 truth 待补；`chord-member` 四曲样本 0；TAB 技法（hammer/pull/bend/harmonic/dead）无 edge_type
+   承载，等 S-REL-16。
+
+**下一步（按计划顺序）**
+
+1. 用 `ANNOTATION-WORKLIST.md` 做 bbox 关系 GT（先花火页 1/整曲；双人+裁决+IAA）→ 跑 bbox 模式
+   真实关系 P/R，冻结 `relations-hanabi-bbox.json`。
+2. **P2 梁组一致性**：组级平行梁段投票 → 组内共享时值；用 `judgements.relations`/structure dump
+   做对照；雨爱 m13/m15 overfilled 消失或明确 abstain；花火/class-3 不回归。
+3. P3a 小节候选约束选择（TAB onset/拍号/tie/梁组；不用 bar-sum 猜）；P3b DP 仅在统计证明需要时做。
+4. P4 收口：class-5 切换、旧逐符号决策退役、评测加顺序/关系敏感指标与 risk–coverage。
+

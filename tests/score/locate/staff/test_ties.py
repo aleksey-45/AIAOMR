@@ -7,7 +7,7 @@ import numpy as np
 
 from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import Stem
-from aiaomr.score.locate.staff.ties import find_ties
+from aiaomr.score.locate.staff.ties import _TIE_MIN_HIT, find_ties, find_ties_scored
 from tests.fixtures.pages import staff_page, staff_system
 
 DEG = 20.0
@@ -55,5 +55,19 @@ def test_straight_line_is_not_tie() -> None:
     arr[141:143, 150:201] = 0
     heads = [_head(150.0), _head(200.0)]
     assert find_ties(arr, _system(), DEG, heads, _stems(0, 1, direction="down")) == set()
+
+
+def test_scored_ties_keep_hit_score_above_threshold() -> None:
+    """`find_ties_scored` 交出弧线命中分（0..1，接受的 pair 必须 ≥ `_TIE_MIN_HIT`）。"""
+    arr = _page()
+    _arc(arr, 150.0, 200.0, 140.0, 0.5 * DEG)
+    heads = [_head(150.0), _head(200.0)]
+    stems = _stems(0, 1, direction="down")
+
+    scored = find_ties_scored(arr, _system(), DEG, heads, stems)
+
+    assert set(scored) == {1}
+    assert _TIE_MIN_HIT <= scored[1] <= 1.0
+    assert find_ties(arr, _system(), DEG, heads, stems) == set(scored)
 
 

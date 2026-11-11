@@ -57,6 +57,8 @@ class RunContext:
     audit_available: bool | None = None
     unreadable_measures: frozenset[int] | set[int] = frozenset()
     class5_alignment: Any = None
+    # P1 结构关系图：只有 class-5 read 阶段接线时非 None；class-3 恒 None（不写新字段）。
+    structure_graphs: list[Any] | None = None
 
     def stage_begin(self, name: str) -> float:
         """发 `stage.started` 事件并返回计时起点。"""

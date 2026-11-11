@@ -1,7 +1,45 @@
-# 小节打分与分流（设计稿）
+# 小节打分与分流（设计稿，已 superseded）
 
-> 状态：**设计稿，还没实现，也没进 `spec-v3.md`。** 这份文档回答一个问题：把"这一小节通过 /
-> 不通过"的二值判断换成连续分数，再按分数分三档处理——直接通过、AI 复审、判为错误。
+> **状态：已 superseded（2026-11-11，P0 任务裁决）。** 本文件是旧设计稿，保留全文只作历史与术语
+> 对照，**不再作为实现依据**；现行口径以 `docs/spec-v3.md`、`docs/spec-structural-scoring.md`
+> 与 `docs/superpowers/plans/2026-11-11-aiaomr-v3-structural-rhythm.md` 为准。下表逐条给出旧概念
+> 现在的落点；标"不迁移"的条目表示现行没有对应物，不要照旧稿实现。
+>
+> 三个改变了结论的裁决：① **不合并"总分"**——分数只作排序/复审用，"0–100 加权总分"不能当接受判据
+> （`docs/spec-structural-scoring.md` §3）；② **分数不是概率**——未校准不得称 confidence/probability，
+> 且 `RhythmBeat.confidence` 字段已不存在；③ **报警不阻断**——"判为错误"档没有渠道，低分小节按
+> abstain/unknown 记录并进报告（`spec-v3` §6.1、AGENTS"报警不阻断"）。
+
+## 0. superseded 映射表（旧概念 → 现行落点）
+
+| # | 旧稿概念（旧稿位置） | 现行落点 | 裁决 |
+|---|---|---|---|
+| 1 | 0–100 加权总分 `score = 100 × Σ(w_i×e_i)/Σw_i`（§2.5） | `spec-structural-scoring` §0 结论第 1/4 条、§3 第 4 条：分数分层（intrinsic 排序 / contextual 消歧），**不接受加权总分**；若保留"总分"只能是复审排序分 | superseded；不得作接受/拒绝判据 |
+| 2 | 三档阈值 `T_pass=85`、`T_review=55`（§3） | `cli/delivery.py::build_delivery` 的 `review_threshold`：只产 `needsReview` 建议位，不阻断、不改退出码（AGENTS AI 权限边界 2026-11-08） | superseded；阈值只作复审建议 |
+| 3 | 结构证据 A6（连音两端音高，§2.1） | **无实现**：`score/verify/invariants.py` 只有 A1–A5，A7/A9 在 `score/assemble.py`；旧稿自己就标了"未实现" | A6 无落点，不得作分数项 |
+| 4 | A8（字形模板 vs 模型品数，旧稿标"未实现"，§2.1） | 已实现为 `score/verify/digit_check.py` 的 A8（字形对账）与 **A8b**（几何块数 vs 模型音数，抓漏读/多读）；仍是不变量报警证据 | 落点为 A8/A8b，不进分数 |
+| 5 | `adjudicate` 复审通道与 `adjudicate.max_rounds`（§3） | 不变量 A1–A9 + 复读候选（`score/tab/reread.py`、`cli/reread.py` 的 A8b/A4b/A1 候选，`adjudicate.done` 事件）+ AI correction-3（`measure/correction.py`，机器值覆盖 `apply_machine_values`） | superseded；现行没有"按分数驱动复审"的通道 |
+| 6 | `RhythmBeat.confidence` 拍级置信度（§2.3） | 字段已不存在（`score/staff/rhythm_types.py::RhythmBeat` 只有 x/duration/dots/rest/evidence/tie）；分数按 `spec-structural-scoring` §1.1/§3 只称 `score`/`margin` 且**未校准**；`delivery.confidence` 只用于 `needsReview` | superseded；禁止把任何分当概率 |
+| 7 | A1/A4/A4b/A5/A7 作为加权分数项（§2.1） | 现行不变量 A1–A5、A7–A9：只报警/记录、不阻断（`score/verify/invariants.py`、`score/assemble.py`） | 落点为报警证据，不进分数 |
+| 8 | 读数证据权重：schema 重试 0.7/0.4、空返回/`unreadable` 硬否决、复读逐拍扣分（§2.2） | 现行无复读编排、无权重：schema 失败/重试只走错误码与事件；`unreadable` 按弃权处理（`spec-structural-scoring` §6 分层弃权） | 不迁移 |
+| 9 | 几何证据权重：`MeasureRhythm.status`、几何/模型逐拍一致率、`AR-05/AR-02` 可疑度（§2.3） | 现行 `MeasureRhythm.status/sumMatches/sumReason` 只作判定与 abstain 原因；几何第二意见走 `score/rhythm_second_opinion.py`；judgements 记录，不合成总分 | 不迁移（分数项）；证据保留 |
+| 10 | 图像证据权重：有效 deg / 1.6 MP / 谱线厚度扣分（§2.4） | 现行输入层质量门与 `PreProfile`、裁片规格（`spec-v3` §5.1、§2.4）；阈值登记 `configs/*.toml`，不合成总分 | 不迁移（分数项）；质量门保留 |
+| 11 | `configs/thresholds.toml [route.weights]` 权重初值（§2.5） | `spec-structural-scoring` §4.1 阈值生命周期：`value / edge_type / source / samples / accept_precision / coverage / owner`，逐判据登记，不做加权平均 | superseded |
+| 12 | `measure.scored` / `route.done` 事件与 metrics 分数直方图（§5） | 未实现、不迁移；现行事件契约见 `spec-v3` §7/§9；关系指标产物为 `relations-{corpus}.json`（`spec-structural-scoring` §5.1.3） | 不迁移 |
+| 13 | 离线 ROC/PR 校准选 85/55（§6） | `spec-structural-scoring` §4.2 校准协议（校准对象、样本量门槛、ECE、按来源/曲/页切分）；样本不足只报排序分与 coverage，未实现前不报"已校准" | 落点为校准协议；样本量要求未变 |
+| 14 | 纯函数 `score_measure(...) -> MeasureScore`（§8 落地顺序） | 无对应实现；若未来保留只能作复审排序分（同 #1） | superseded |
+| 15 | 分数低 → 标 unknown 继续跑完、报告统一列低分小节（§4/§7） | 与现行一致：报警/低分只记录、标 unknown/abstain、不阻断（`spec-v3` §6.1、AGENTS） | 一致；保留口径 |
+| 16 | 三条铁律"判不准就 abstain、不用和校验反推时值、不按拍格切图"（§4） | 已进 `spec-structural-scoring` §2/§6 与 `spec-v3`；不变 | 一致；保留口径 |
+| 17 | "报警从结论降级为证据"（§4） | 已由现行"报警不阻断"取代（`spec-v3` §3.3/§6.1） | 一致；无需迁移 |
+| 18 | 按档最终正确率/复审改判率等 metrics（§5） | 未实现；现行评测保留四曲四指标（`eval/score.py`），关系/coverage 指标在 `spec-structural-scoring` §5 待补 | 不迁移（旧 schema）；指标清单以新 spec 为准 |
+
+> 本文以下内容（§1 起）保持 2026-10 前后原样，仅作历史记录；引用其中的字段名、阈值、事件名时
+> 必须先对照上表与现行 spec。
+
+---
+
+> 旧稿正文前言（历史原文）：**设计稿，还没实现，也没进 `spec-v3.md`。** 这份文档回答一个问题：把
+> "这一小节通过 / 不通过"的二值判断换成连续分数，再按分数分三档处理——直接通过、AI 复审、判为错误。
 > 实现前先按 §7 做离线校准，再写代码。
 
 ## 1. 为什么改

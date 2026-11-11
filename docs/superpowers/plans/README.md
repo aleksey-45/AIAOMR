@@ -22,7 +22,7 @@
 | [class5-hanabi-full](2026-11-10-aiaomr-v3-class5-hanabi-full.md) | 2026-11-10 | 已执行（F1–F5；4 帧整曲拼页 107 小节草稿、页1 alignment 51/51 + string_fret 88/88、audit pitch=0/bar=4；truth 待用户手写） |
 | [class5-accuracy](2026-11-10-aiaomr-v3-class5-accuracy.md) | 2026-11-10 | 已执行（调号 class-5 视频尺度 + m31 整页二次读；truth 只评分、不调参；剩余模型兜底/truth 疑点记录） |
 | [class5-ink-model](2026-11-11-aiaomr-v3-class5-ink-model.md) | 2026-11-11 | 已执行（P0/P0b cut 贯穿+双 cut 共识、P1a/P1b 灰度观测模型+二次读、P2 多帧一致性拼页但真实覆盖不足默认关闭；class-3 四曲基准不变、truth 只评分） |
-| [structural-rhythm](2026-11-11-aiaomr-v3-structural-rhythm.md) | 2026-11-11 | 待执行（候选+符号图+梁组一致性+小节候选约束+关系指标；TAB 弦/品/onset 进关系分；DP 仅在 P3a 统计证明需要时可选；class-3 字节不变、truth 只评分） |
-| [structural-scoring-spec](../../spec-structural-scoring.md) | 2026-11-11 | 草案（关系边契约/两层分数/阈值校准/关系指标/弃权；待评审后并入 spec-v3） |
+| [structural-rhythm](2026-11-11-aiaomr-v3-structural-rhythm.md) | 2026-11-11 | 部分执行（P0 地基 + P1 骨架：canonical v6/雨爱/class-3 基线重冻、关系 GT 协议+truth 派生 GT、关系指标 harness、`judgements.relations` 落点、`score/structure` 候选图；P2 梁组一致性/P3a 候选约束/P4 切换待做；class-3 16 sha 不变、truth 只评分） |
+| [structural-scoring-spec](../../spec-structural-scoring.md) | 2026-11-11 | 草案 v2 已评审（裁决 tie 节点/边、status/decision 分层、节点匹配协议与 artifact schema；待并入 spec-v3） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。

@@ -30,6 +30,8 @@ from ..score.route import (
     PageProfile,
     choose_route,
 )
+from ..score.structure.graph import graphs_counts
+from ..score.structure.pages import extract_page_graphs
 from .bridges import attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops
 from .bridges import detect_slides as _geometry_slides
 from .bridges import fill_read_hints as _fill_hints
@@ -107,6 +109,27 @@ def _read_pending(ctx: RunContext, provider, pending: list) -> None:
 READ_MODE_GEOMETRY = MODE_GEOMETRY
 READ_MODE_HYBRID = MODE_HYBRID
 READ_MODE_MODEL = MODE_MODEL
+
+
+def build_read_relations(ctx: RunContext, tab=None) -> list | None:
+    """class-5 才构建结构关系图并挂到 ctx；返回 None 表示不接线（class-3 路径）。
+
+    class-3 在这里立即返回：不构建、不发事件、不写 `judgements.relations`（字节不变）。
+    class-5 构建失败只发 warn 事件、返回 None，不阻断交付（结构层是实验接线）。
+    """
+    if int(ctx.args.input_class) != CLASS5:
+        return None
+    try:
+        graphs = extract_page_graphs(ctx.pageset, ctx.images, tab=tab)
+    except Exception as exc:  # noqa: BLE001 - 实验接线失败只报警，不阻断 read 交付
+        ctx.reporter.emit(
+            "read", "read.relations", level="warn", version=1, systems=0,
+            error=type(exc).__name__, message=str(exc)[:300],
+        )
+        return None
+    ctx.structure_graphs = graphs
+    ctx.reporter.emit("read", "read.relations", version=1, **graphs_counts(graphs))
+    return graphs
 
 
 def choose_read_mode(
@@ -260,6 +283,7 @@ def stage_read(ctx: RunContext) -> None:
         save_geometry_cache(ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha,
                             ctx.skeleton.timeSignatures, ctx.pageset, rhythms)
     tab = tab2 if tab2 is not None else tab1
+    build_read_relations(ctx, (tab1, tab2))  # class-5 才构建；class-3 立即返回（读链不变）
     geometry = build_reads(
         rhythms,
         tab.blocks_by_measure if tab is not None else {},

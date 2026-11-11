@@ -49,6 +49,20 @@ def _task_indexes(tasks) -> set[int]:
     return {int(box.index) for task in tasks for box in task.measures}
 
 
+def relations_for_judgements(ctx: RunContext) -> list[dict] | None:
+    """class-5 结构图的 `judgements.relations[]`；没接线（class-3）返回 None → 不写字段。
+
+    空的 relations（图建了但一条边都没有）也回 None：不给旧消费者加空字段的惊喜。
+    """
+    graphs = getattr(ctx, "structure_graphs", None)
+    if not graphs:
+        return None
+    rows: list[dict] = []
+    for graph in graphs:
+        rows.extend(graph.judgement_edges())
+    return rows or None
+
+
 def tab_facts_for_verify(ctx: RunContext):
     """优先复用 read 阶段 pass2 的 TabFacts；读数被复读/模型改过时重算。
 
@@ -93,20 +107,22 @@ def stage_verify(ctx: RunContext) -> None:
     # 五线谱几何音高只作 A2 的独立对账证据：不采纳、不写 IR、不进报警（SP-07）。
     pitch_info = staff_pitch_evidence(
         ctx.reads, ctx.skeleton, ctx.pageset, ctx.images, alarms)
-    write_json(
-        ctx.out_dir / "judgements.json",
-        {
-            "alarms": [alarm.as_dict() for alarm in alarms],
-            "tabSuspects": tab.suspects if tab is not None else [],
-            "reread": {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0, "cached": 0},
-            "rhythmSecondOpinion": rhythm_info,
-            "alarmReread": {"candidates": 0, "adopted": 0, "rejected": 0,
-                            "calls": 0, "cached": 0, "accepted": [], "skipped": []},
-            "correction": correction_info,
-            "staffPitch": pitch_info,
-            "readMode": getattr(ctx, "read_mode", None),
-        },
-    )
+    judgements = {
+        "alarms": [alarm.as_dict() for alarm in alarms],
+        "tabSuspects": tab.suspects if tab is not None else [],
+        "reread": {"candidates": 0, "adopted": 0, "rejected": 0, "calls": 0, "cached": 0},
+        "rhythmSecondOpinion": rhythm_info,
+        "alarmReread": {"candidates": 0, "adopted": 0, "rejected": 0,
+                        "calls": 0, "cached": 0, "accepted": [], "skipped": []},
+        "correction": correction_info,
+        "staffPitch": pitch_info,
+        "readMode": getattr(ctx, "read_mode", None),
+    }
+    # P1 关系证据落点：只有 class-5 接线时才有 relations（class-3 不写该字段）。
+    relations = relations_for_judgements(ctx)
+    if relations is not None:
+        judgements["relations"] = relations
+    write_json(ctx.out_dir / "judgements.json", judgements)
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
                       rereadAdopted=0,
                       alarmRereadAdopted=0,
