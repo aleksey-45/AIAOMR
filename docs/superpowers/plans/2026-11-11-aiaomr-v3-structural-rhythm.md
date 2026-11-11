@@ -39,12 +39,52 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 ```text
 页面归一化（canonical deg / 灰度和二值）
   → primitive 候选集（符头/符干/梁段/符尾/休止/附点/连音/小节线，带分数）
-  → 符号图（head-stem、stem-beam、beam-group、rest-head/stem 互斥、tie 链）
+  → TAB 图节点（4/6 弦、string/fret、x、tie/slide/技法标记）
+  → 符号图（head-stem、stem-beam、beam-group、tab-note、rest-head/stem 互斥、tie 链）
   → 梁组层数一致性（组内共享时值）
   → 小节节奏候选选择/约束校验（拍号 + TAB onset + tie + 梁组；DP 仅作可选兜底）
-  → 不变量校验（拍和 / TAB / onset）
+  → 不变量校验（拍和 / TAB / onset / pitch）
   → IR；无解则 abstain
 ```
+
+## TAB 关系证据（贝斯/吉他，不是可选）
+
+TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符号关系图必须包含 TAB 节点。
+
+### TAB 节点
+
+每个 TAB block 至少带：
+
+- `x`：横向 onset 位置；
+- `string`：由 TAB 线几何给出（贝斯 4 弦，吉他 6 弦；顶线=第 1 弦）；
+- `fret`：数字字形（"12" 是一个数字、两个字形）；
+- `tie/slide/hammer/pull/bend/harmonic/dead` 等技法标记（若有）；
+- `confidence`：数字/线位置/技法各自的置信度，不是单一 bool。
+
+### 必须进入关系分的边
+
+| 边 | 证据/约束 |
+|---|---|
+| TAB block ↔ 符头/符干 | 同一 onset：x 对齐（复用现有 onset 容差）；TAB 有 block 而图里没有音符 → 提示漏检 |
+| TAB string/fret → pitch | 弦号+品+调弦（贝斯 `[28,33,38,43]`）算发声音高；与谱面音高/符头位置互相验证 |
+| 同 x 多个 TAB block ↔ 和弦 | 弦集合 = 符头和弦的 membership；不能多弦/少弦 |
+| TAB block 空档 ↔ 休止 | TAB presence 否决该位置的休止候选；空档只作休止候选的**范围约束**，空 TAB 不能单独证明休止 |
+| TAB tie/slide/hammer ↔ 连音/滑音 | 技法标记与谱面 tie/slur/slide 互为证据；slide/legato 不重新 attack 的情况不能当新音 |
+| TAB onset/gap ↔ 梁组/时值 | TAB attack 数、相邻 onset 间距约束小节候选时值和休止切分 |
+
+### 贝斯/吉他特有注意
+
+- 弦数：贝斯 4、吉他 6（也可能 5 弦贝斯/7 弦吉他）；TAB 线数必须与调弦配置一致；
+- 空弦 0 品是有效音；不能把“0”当休止/占位；
+- 数字可能是多字形（`12`）、X（闷音）、泛音/击勾弦等；`fret` 只认闭集；
+- capo/降弦/变调夹会改变 pitch 映射，配置里必须显式给出；
+- TAB 可能省略休止、tie 后半可能没有新数字；**缺失不能当反向真值**，只能降权/abstain。
+
+### 打分方式
+
+- 弦/品/pitch 和 onset 对齐是**硬约束/高权重证据**；
+- 谱面图像负责“这个符号是什么/时值”，TAB 负责“这里必须有什么音、什么弦品、什么 onset”；
+- 两边冲突 → 该小节降级/abstain，不以任何一边单独硬判。
 
 ## 旧模块处置
 
@@ -65,9 +105,9 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 | 阶段 | 内容 | 主要写作用域 | 验收 |
 |---|---|---|---|
 | **P0 基线/语料/开关** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；新增 `structural_read` flag（默认 False），旧路径零变化；指标下沉到 primitive/小节级 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 旧路径所有指标与现在完全一致；语料一键可跑 |
-| **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数，不改变旧决策；图边：head-stem、stem-beam、beam-group、rest 互斥、tie | 新 `score/structure/*`、`tests/score/test_structure_*` | 旧路径不变；候选召回不低于旧接受集；图构建/单测通过 |
+| **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数，不改变旧决策；图边：head-stem、stem-beam、beam-group、**tab-note（弦/品/onset/技法）**、rest 互斥、tie | 新 `score/structure/*`、`tests/score/test_structure_*` | 旧路径不变；候选召回不低于旧接受集；图构建/单测通过；TAB block 节点与 note/rest 的边可查询 |
 | **P2 梁组一致性** | 梁段按端点/斜率/间距聚组；组内层数由平行梁段数量/间距整体投票；组内共享时值；只替换 class-5 逐音符 `beam_layers` | `score/structure/beam_groups.py`、`score/staff/rhythm.py`（适配）、`score/beams/*` adapter、tests | 雨爱 m13/m15 overfilled 消失或明确 abstain；花火页1/4帧 barErrors 不回归；class-3 逐字节不变 |
-| **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、TAB onset 数、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；歧义/无解明确 abstain；花火/class-3 不回归 |
+| **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、**TAB onset/空档**、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；TAB 与休止/音符冲突被明确处理；花火/class-3 不回归 |
 | **P3b 可选 DP/局部搜索（非必做）** | 仅当 P3a 统计显示“多候选歧义”是主要残差时才实现；状态=onset×已用 ticks×tie/梁组状态；只选已有候选、不生成新时值；默认关闭，held-out 验证通过才启用 | `score/structure/rhythm_search.py`（可选）、tests | 歧义小节有明确收益；无收益则删除该模块，保留 P3a |
 | **P4 迁移/退役** | class-5 默认切新路径；旧路径保留一版 fallback；删除旧 class-5 逐符号决策函数/测试/缓存/文档；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者 |
 
@@ -81,8 +121,9 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 
 ### P3a 详细（必做，先不写 DP）
 
-- 输入：每小节 onset 列表（TAB block x + 符头候选）、时值候选、tie 候选、梁组；
-- 先做**局部约束传播**：梁组层数固定该组时值；TAB onset 数固定发声音符数；tie 固定前后连接；
+- 输入：每小节 onset 列表（TAB block x/string/fret + 符头候选）、时值候选、tie/技法候选、梁组；
+- 先做**局部约束传播**：梁组层数固定该组时值；TAB onset 数固定发声音符数；TAB string/fret + 调弦固定 pitch；tie 固定前后连接；
+- TAB presence 否决同位置休止候选；TAB 空档只约束休止范围，不单独证明休止；
 - 再检查：候选时值 + 休止能否恰好凑成拍号；能且唯一 → 接受；多解 → abstain（不用 bar sum 猜）；
 - 不允许“为了凑满小节”合成音/休止；无解 → 该小节 abstain，交给模型/二次读；
 - 输出 `RhythmParse`（beats/abstain/evidence），不写 IR。
@@ -120,7 +161,7 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 | G0 | 旧路径行为/指标零变化；语料与基线记录完成 |
 | G1 | 候选/图接口单测通过；旧路径仍零变化 |
 | G2 | 雨爱 m13/m15 结构修复；花火页 1/4 帧不回归；class-3 四曲逐字节不变 |
-| G3 | 雨爱 barErrors 降至 ≤15（暂定）；解析覆盖率/abstain 可解释；花火/class-3 不回归；不按 truth 调参 |
+| G3 | 雨爱 barErrors 降至 ≤15（暂定）；解析覆盖率/abstain 可解释；TAB-note onset/string-fret/pitch 一致率可测；花火/class-3 不回归；不按 truth 调参 |
 | G4 | class-5 默认切结构路径；旧 class-5 决策代码/测试/缓存/文档删除；全量门禁绿 |
 
 **当前基线（2026-11-11）**：
@@ -133,7 +174,7 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 
 ## 测试与语料
 
-- **单测**：候选/图/梁组/DP 的合成用例；旧路径 parity；feature flag 关闭时零变化。
+- **单测**：候选/图/梁组/DP 的合成用例；TAB block↔note/rest、string/fret→pitch、TAB 空档/休止互斥；旧路径 parity；feature flag 关闭时零变化。
 - **机械语料**（不入库）：
   - 花火页 1、花火 4 帧（回归）；
   - 雨爱 7 帧（OOD）；
