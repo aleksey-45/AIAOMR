@@ -95,6 +95,7 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 |---|---|---|---|
 | 符头-符干附着 | `dx/dy` 硬门，无 score | 附着证据分；未附着头必须能被解释 | 未附着头率、无头符干率、attach precision/recall |
 | 梁组一致性 | 逐音符 `beam_layers` 硬判 | 组级层数一致性，组内共享时值 | 梁组层数一致率、组归属 precision/recall |
+| 符尾 ↔ 符干自由端 | 单窗口 blob + 行/列计数，`FlagMark.score`=墨密度但不参与决策 | 自由端附着、无梁、钩数候选；tie/slide 弧必须排除 | 钩数 precision/recall、flag-stem 附着率、flag-beam 冲突率、score 校准 |
 | TAB block ↔ 音符 | 只用于 string/pitch hint，无关系分 | onset/弦/品/技法强证据 | TAB-note onset 匹配率、chord 弦集合一致率、pitch 一致率 |
 | TAB 空档 ↔ 休止 | 无 TAB 约束，rest-first 局部判 | TAB presence 否决休止；空档约束切分 | 休止-TAB 冲突率、误休止率 |
 | tie/slide 链 | 单点 hit 分 + bool | 链级连续性与技法区分 | tie 链 precision/recall、slide/tie 混淆率 |
@@ -179,8 +180,8 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 |---|---|
 | G0 | 旧路径行为/指标零变化；语料与基线记录完成 |
 | G1 | 候选/图接口单测通过；每个关系边有 score 和独立 metric；旧路径仍零变化 |
-| G2 | 雨爱 m13/m15 结构修复；梁组层数一致率、头-干附着率、TAB-note onset 匹配率可测；花火/class-3 不回归 |
-| G3 | 雨爱 barErrors 降至 ≤15（暂定）；TAB onset/string-fret/pitch 一致率、chord 弦集合一致率、休止-TAB 冲突率、tie 链指标进验收；accept precision/coverage 可解释；不按 truth 调参；花火/class-3 不回归 |
+| G2 | 雨爱 m13/m15 结构修复；梁组层数一致率、头-干附着率、**符尾钩数 precision/recall**、TAB-note onset 匹配率可测；花火/class-3 不回归 |
+| G3 | 雨爱 barErrors 降至 ≤15（暂定）；TAB onset/string-fret/pitch 一致率、chord 弦集合一致率、休止-TAB 冲突率、tie 链指标、**符尾 score 校准**进验收；accept precision/coverage 可解释；不按 truth 调参；花火/class-3 不回归 |
 | G4 | class-5 默认切结构路径；旧 class-5 决策代码/测试/缓存/文档删除；全量门禁绿 |
 
 **当前基线（2026-11-11）**：
