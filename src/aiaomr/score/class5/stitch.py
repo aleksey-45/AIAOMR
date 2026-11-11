@@ -18,6 +18,7 @@ from PIL import Image
 
 from .align import PageAssembly, SystemBand
 from .consensus import build_consensus
+from .scroll import estimate_offsets, stitch_scroll
 
 #: 拼页白缝（px）：页首、带间、页尾各一条，宽度与帧图相同。
 _GAP_PX = 40
@@ -72,6 +73,20 @@ def stitch_pages(assembly: PageAssembly, frame_paths: Sequence[str],
                  out_dir: Path, *, consensus: bool = True) -> dict:
     """按 `assembly.bands` 顺序裁切堆叠成一页并原子写出，返回拼页正文载荷。"""
     frames = [str(path) for path in frame_paths]
+    offsets = estimate_offsets(frames)
+    if len(frames) >= 5 and offsets is not None:
+        page_path, width, height = stitch_scroll(frames, offsets, Path(out_dir))
+        return {
+            "frames": len(frames),
+            "systems": 0,
+            "frameOrder": list(assembly.frame_order),
+            "gapPx": 0,
+            "mode": "scroll",
+            "scrollOffsets": list(offsets),
+            "pages": [{"path": f"{_PAGES_DIR}/{_PAGE_NAME}",
+                       "width": width, "height": height}],
+            "bands": [],
+        }
     bands = list(assembly.bands)
     if not bands:
         raise ValueError("装配结果没有系统带，无法拼页")

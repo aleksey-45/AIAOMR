@@ -32,7 +32,7 @@ ALIGN_ARTIFACT = "class5-align.json"
 ALIGN_CACHE_VERSION = 1
 #: 整曲拼页产物与缓存信封版本（拼页字段/裁切口径变了就 +1；v2 = 首带保留帧顶，v3 = 多帧一致性拼页）。
 STITCH_ARTIFACT = "class5-stitch.json"
-STITCH_CACHE_VERSION = 3
+STITCH_CACHE_VERSION = 4
 #: 多帧一致性拼页默认关闭：真实 4 帧完整覆盖只有 3/13 带，且曲内重复段会误配
 #: （见 plan 2026-11-11）；机制/合成测试保留，测试可 monkeypatch 为 True。
 _CONSENSUS_ENABLED = False

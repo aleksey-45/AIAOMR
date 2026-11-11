@@ -265,7 +265,7 @@ def test_stage_writes_page_and_cache_then_resume_hits(tmp_path: Path, monkeypatc
     page = out_dir / "class5-pages" / "page01.png"
     payload = json.loads((out_dir / "class5-stitch.json").read_text(encoding="utf-8"))
     meta = payload["_cache"]
-    assert page.exists() and meta["version"] == 3
+    assert page.exists() and meta["version"] == 4
     assert meta["inputSha256"] == "sha-A" and len(meta["frameShas"]) == 2
     assert payload["systems"] == 4 and payload["frames"] == 2
     assert "consensus" in payload and payload["consensus"]["used"] is True
@@ -315,3 +315,31 @@ def test_real_hanabi_four_frames_stitch_to_one_page(tmp_path: Path) -> None:
     assert payload["bands"][0]["source_y"] == [0, first.band_bottom]
     assert np.array_equal(stitched[GAP:GAP + first.band_top],
                           _pixels(frames[first.source_frame - 1])[:first.band_top])
+
+
+def test_scroll_stitch_composes_five_shifted_frames(tmp_path: Path) -> None:
+    """5 帧以上优先用图像级滚动拼页：只靠行投影/白缝，不依赖系统带。"""
+    import numpy as np
+    from PIL import Image
+
+    from aiaomr.score.class5.align import PageAssembly
+    from aiaomr.score.class5.stitch import stitch_pages
+
+    rng = np.random.default_rng(7)
+    tall = np.full((1400, 900), 245, np.uint8)
+    for row in range(40, 1360, 37):
+        tall[row:row + 3, 80:820] = 30
+        tall[row + 8:row + 11, 150 + int(rng.integers(0, 300)):600] = 60
+    frames = []
+    for index in range(5):
+        path = tmp_path / f"frame{index}.png"
+        Image.fromarray(tall[index * 150:index * 150 + 600]).save(path)
+        frames.append(str(path))
+    assembly = PageAssembly(bands=(), dedupe=(), frame_order=(1, 2, 3, 4, 5),
+                            order_source="input")
+    payload = stitch_pages(assembly, frames, tmp_path / "out")
+    page = tmp_path / "out" / "class5-pages" / "page01.png"
+    assert page.exists()
+    assert payload["mode"] == "scroll"
+    assert payload["scrollOffsets"] == [0, 150, 300, 450, 600]
+    assert payload["pages"][0]["height"] > 600
