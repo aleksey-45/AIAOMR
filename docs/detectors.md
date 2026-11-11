@@ -124,6 +124,9 @@
 | 判据 | 值 | 出处 | 来源 |
 |---|---|---|---|
 | 符尾窗口与钩数 | 自由端右侧 0.05–1.40 格、上下各 1.80 格（窗口左边界再向符干外留 0.30 格，供函数在窗口里找到符干列）；谱线行（横向覆盖 ≥70% 宽，复用 `score/locate/staff/raster.py::LINE_ROW_COVERAGE`）整行忽略、符干自身列抹掉；一段钩：最小墨块 0.06 格²、最小宽 0.15 格、最小高 0.50 格（0.42 格小方点/圆点不是钩；真符尾钩高 1.0-1.3 格）、行合并 0.15 格；横向铺满窗口（>1.30 格宽）的扁平段是横梁/谱线残留，不算钩；最多 3 钩 | `score/locate/staff/flags.py::_FLAG_DX_DEG`/`_FLAG_WINDOW_DEG`/`_FLAG_DY_DEG`/`_FLAG_STEM_MARGIN_DEG`/`_FLAG_MIN_AREA_DEG2`/`_FLAG_MIN_WIDTH_DEG`/`_FLAG_MIN_HEIGHT_DEG`/`_FLAG_ROW_MERGE_DEG`/`_FLAG_MAX_HOOKS`（R-17） ；**跨刻印补充**：窗口朝符干一侧 = `_FLAG_FLAG_SIDE_RATIO` × 该符干长度；钩数在"贴自由端最大墨迹团"内用"行内横向段数 max / 纵向笔画层数 max"（谱线行桥接、每笔 ≥ `_FLAG_STROKE_MIN_ROWS_DEG=0.056` 格、笔画层数 ≥ `_FLAG_STROKE_SUPPORT_COLS_DEG=0.085` 格的支持；deg=35.5 时 =2 行/3 列）计数，单段=1、高<宽=横梁残片 0、认不出=None。常量：`_FLAG_FLAG_SIDE_RATIO=0.90`、`_FLAG_STROKE_MIN_ROWS=2`、`_FLAG_STROKE_SUPPORT_COLS=3` | 推导 |
+| 符尾多钩支持（class-5 视频尺度） | 仅 `deg≤` `_FLAG_VIDEO_DEG_MAX`=24：行内双段行的支持数 < `_FLAG_MULTI_SUPPORT_MIN`=5 时按单钩处理（视频抗锯齿会把单钩切出 ≤4 行双段；GP8 真多钩支持 ≥22）；class-3 不进入 | `flags.py::_FLAG_VIDEO_DEG_MAX` / `_FLAG_MULTI_SUPPORT_MIN`；`flag_hooks.py::row_runs` / `column_layers` | 打上花火 m105/m22 实测（单钩误判 2/3 钩）；GP8 16/32 分标定+留出组不变 |
+| `_FLAG_VIDEO_DEG_MAX` | 24.0 | `flags.py::_FLAG_VIDEO_DEG_MAX` | 视频尺度门控（与 `_VIDEO_RHYTHM_DEG_MAX` 同口径） |
+| `_FLAG_MULTI_SUPPORT_MIN` | 5 | `flags.py::_FLAG_MULTI_SUPPORT_MIN` | 打上花火 m105/m22 单钩双段支持 3–4 行、GP8 真多钩 ≥22 行，取 5 留余量 |
 | `_FLAG_DY_DEG`（代码内常量，判据说明待补） | 1.80 | `flags.py::_FLAG_DY_DEG` | 历史标定（来源待补） |
 | `_FLAG_FLAG_SIDE_RATIO`（代码内常量，判据说明待补） | 0.90 | `flags.py::_FLAG_FLAG_SIDE_RATIO` | 历史标定（来源待补） |
 | `_FLAG_MAX_HOOKS`（代码内常量，判据说明待补） | 3 | `flags.py::_FLAG_MAX_HOOKS` | 历史标定（来源待补） |

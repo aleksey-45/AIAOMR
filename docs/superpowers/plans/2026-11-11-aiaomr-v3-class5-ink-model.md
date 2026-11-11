@@ -63,6 +63,7 @@ P0–P2 的目标是把它升级为"每页一次标定 → 背景归一化 + 相
 | 门 | 全量 pytest 635 passed / 31 skipped；ruff、code_health、check_detector_docs 0；class-3 四曲离线基准与 `current-state` 基线一致（ND 102/102、Клетка 65/65、老人与海 111/111、六兆年 811/816、bars 160/162、bar=2） |
 | v4 再优化（2026-11-11） | class-5 视频尺度几何池/节奏补正统一用 `detection_gray`（彩色/UI 置白，数组输入退回 `_gray`；class-3 不变）；4 帧回放：string_fret 299→**300/300**、bars 105→**106/107**、audit barErrors 2→**1**、小节完全一致 101→**102/107**（m87 由 band cut 修复）；全量 pytest 636 passed / 31 skipped，class-3 四曲基准不变；交付 `out/preview/hanabi/class5-full-v4/` |
 | v5 truth 修正 + m55（2026-11-11） | truth 修正 m57/m58（303 音符）后 v4 复评 104/107；再修 class-5 视频尺度休止碎片合并（x 重叠 45%→30%，`_REST_MERGE_OVERLAP_VIDEO`=0.30，class-3 不变）：m55 恢复 truth 的 `half+eighth+eighth rest+quarter rest`，小节完全一致 **105/107**、弦品 **303/303**、bars **106/107**、audit barErrors **1**；残余仅 m92（水印盖符头）、m105（符尾钩数） |
+| v6 m105（2026-11-11） | class-5 视频尺度新增"多钩行支持"判据（`_FLAG_MULTI_SUPPORT_MIN`=5、`_FLAG_VIDEO_DEG_MAX`=24；`flag_hooks.py` 拆出 `row_runs`/`column_layers`，class-3 不变）：视频抗锯齿把单钩切出 3–4 行双段、GP8 真多钩行支持 ≥22；m105 恢复八分、m22 保持八分。对修正 truth：小节完全一致 **106/107**、弦品 **303/303**、bars **107/107**、audit **pitch=0/bar=0**；残余仅 **m92** |
 
 **偏差/未决**：P2 未启用（真实覆盖/重复段误配；需 align 侧跨帧系统映射或更强内容验证）；P1 参数未在真实 class-5
 多页上标定；m57/m58 属 truth 与画面不一致，未为 truth 改读法；P1b 未复用 TAB onsets 与 `_repair_video_tie_flags`
