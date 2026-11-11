@@ -61,6 +61,7 @@ P0–P2 的目标是把它升级为"每页一次标定 → 背景归一化 + 相
 | P2 多帧一致性拼页 | 新 `score/class5/consensus.py` + stitch/stage_input 接线、cache→3；合成 MSE 543→151、移动水印行 4558→33；**真实 4 帧仅 3/13 带完整覆盖、2 带为曲内重复段误配，开启后 107→84 小节** → `_CONSENSUS_ENABLED=False` 默认关闭，机制/测试保留 |
 | 端到端（受控回放 + 真实 key） | 页1 51/51 + string_fret/pitch 88/88；全曲 alignment 107/107、string_fret 299/300、**bars 105/107（v2 104）**、audit **barErrors 2（v2 3）**、调号 B major；小节完全一致 101/107（残差 55/57/58/87/92/105，其中 57/58 与 truth 冲突） |
 | 门 | 全量 pytest 635 passed / 31 skipped；ruff、code_health、check_detector_docs 0；class-3 四曲离线基准与 `current-state` 基线一致（ND 102/102、Клетка 65/65、老人与海 111/111、六兆年 811/816、bars 160/162、bar=2） |
+| v4 再优化（2026-11-11） | class-5 视频尺度几何池/节奏补正统一用 `detection_gray`（彩色/UI 置白，数组输入退回 `_gray`；class-3 不变）；4 帧回放：string_fret 299→**300/300**、bars 105→**106/107**、audit barErrors 2→**1**、小节完全一致 101→**102/107**（m87 由 band cut 修复）；全量 pytest 636 passed / 31 skipped，class-3 四曲基准不变；交付 `out/preview/hanabi/class5-full-v4/` |
 
 **偏差/未决**：P2 未启用（真实覆盖/重复段误配；需 align 侧跨帧系统映射或更强内容验证）；P1 参数未在真实 class-5
 多页上标定；m57/m58 属 truth 与画面不一致，未为 truth 改读法；P1b 未复用 TAB onsets 与 `_repair_video_tie_flags`
