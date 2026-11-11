@@ -66,6 +66,25 @@ P0–P2 的目标是把它升级为"每页一次标定 → 背景归一化 + 相
 多页上标定；m57/m58 属 truth 与画面不一致，未为 truth 改读法；P1b 未复用 TAB onsets 与 `_repair_video_tie_flags`
 （保守，后续可评估）。
 
+## 案例与外部文档（2026-11-11）
+
+详细报告（外部文档索引、两个真实内容实验、复现命令）在
+`out/analysis/2026-11-10-hanabi-truth-eval/CASES-AND-DOCS.md`。要点：
+
+- **方法对照**：OpenCV（全局/自适应/Otsu）、skimage（Niblack/Sauvola、hysteresis、rolling-ball）、
+  DIBCO 2019（benchmark+GT+官方评价工具）、Dalitz 2008（staff removal 的 3 类 error metric 与
+  缺陷鲁棒性）、CodeSCAN（screencast 的 color-to-BW benchmark）——P1 的"背景归一化+相对对比度+
+  强弱迟滞"与这些方法同族，参数量级（Sauvola window/k、hysteresis high/low）一致。
+- **真实页退化案例**（NIGHT DANCER 第1页缩到宽 2560，`tools/make_degraded_corpus.py`）：
+  JPEG q15/扫描噪点/彩色条下各方法稳定；observe weak 与旧干净 mask 的 F1≈0.99（Otsu 0.92、
+  Sauvola 0.965），支持弱墨口径兼容旧行为；**player_ui 下 legacy F1 0.44、observe weak 0.80** →
+  observe 前必须彩色/UI 置白（P1b 当前用 plain L，列为待修）；20% 低分辨率下所有方法与 locate 都失败。
+- **P2 真实内容模拟**（同一页模拟 4 帧 2560×1440、固定屏幕水印、JPEG q35）：
+  旧拼页 MSE 7.68 → consensus 56.16；假匹配 score 中位 0.994/agreement 0.930，
+  **19/37 假匹配通过默认阈值 0.90/0.85**；行投影被周期谱线/TAB 行主导、列投影因版式相似偏高，
+  盲滑窗匹配不可靠 → 维持 P2 默认关闭；下一步必须从 align 拿跨帧系统映射（印刷号/去重记录）
+  或改"同系统重复帧质量选择"，不在单曲上调阈值。
+
 ## 风险与回退
 
 - P0 改动面大：以"class-3 不传 cut"保证旧路径；逐检测器跑现有 staff/gallery/四曲测试。
