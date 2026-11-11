@@ -35,6 +35,11 @@ STEM_WIDTH_VS_PAGE = (0.5, 2.0)
 # 斜率 ≤0.15（R-15）。长度上限 5.5 格：真图最高的两个音（m6 型第 2 拍）符干实测
 # 176-178 px ≈ 5.0 格，5.0 的旧上限会被抗锯齿顶出去。
 STEM_THICKNESS_DEG = (0.08, 0.30)
+# class-5 视频小格距（deg≈13）：抗锯齿把 1 px 符干削薄、符干与斜梁粘连成 4-5 px 宽块；
+# 这两种在视频尺度都可能是真符干，class-3（deg≈35）仍用上面的窄带。
+STEM_VIDEO_DEG_MAX = 24.0
+STEM_THICKNESS_DEG_VIDEO = (0.05, 0.60)
+STEM_WIDTH_VS_PAGE_VIDEO = (0.5, 4.0)
 STEM_LENGTH_DEG = (1.2, 5.5)
 # 长干例外（R-15 补充）：和弦共享一根干时干要跨过整个和弦（S10 chords 实测 6.5-11.04 格），
 # 被横梁拉远的单音符干也到 5.5-7.5 格；这些干只允许在"一端真的接着符头"时超过
@@ -321,8 +326,11 @@ def find_stems(
 
     lines = [float(line) for line in system.staffLines]
     thickness, thickness_found = page_thickness(dark, lines, deg)
-    min_thickness = STEM_THICKNESS_DEG[0] * deg
-    max_thickness = STEM_THICKNESS_DEG[1] * deg
+    video = 0.0 < deg <= STEM_VIDEO_DEG_MAX
+    thickness_range = STEM_THICKNESS_DEG_VIDEO if video else STEM_THICKNESS_DEG
+    width_range = STEM_WIDTH_VS_PAGE_VIDEO if video else STEM_WIDTH_VS_PAGE
+    min_thickness = thickness_range[0] * deg
+    max_thickness = thickness_range[1] * deg
     min_length = STEM_LENGTH_DEG[0] * deg
     max_length = STEM_LENGTH_DEG[1] * deg
     page_thickness_px = thickness * deg
@@ -336,9 +344,9 @@ def find_stems(
         if not (min_thickness <= width <= max_thickness):
             continue
         if thickness_found and not (
-            STEM_WIDTH_VS_PAGE[0] * page_thickness_px
+            width_range[0] * page_thickness_px
             <= width
-            <= STEM_WIDTH_VS_PAGE[1] * page_thickness_px
+            <= width_range[1] * page_thickness_px
         ):
             continue
         stem = {

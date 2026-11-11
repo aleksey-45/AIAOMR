@@ -64,3 +64,14 @@ def test_barline_is_not_attached() -> None:
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     """§5.2 登记的固定常量必须逐字锁住，改阈值先改规格。"""
     assert getattr(stems_module, name) == value
+
+
+def test_video_stem_width_limits_are_separate_from_class3() -> None:
+    """视频小格距允许 1 px 符干与斜梁粘连；class-3 的窄带常量不变。"""
+    from aiaomr.score.locate.staff import stem_detect
+
+    assert stem_detect.STEM_VIDEO_DEG_MAX == 24.0
+    assert stem_detect.STEM_THICKNESS_DEG_VIDEO == (0.05, 0.60)
+    assert stem_detect.STEM_WIDTH_VS_PAGE_VIDEO == (0.5, 4.0)
+    assert stem_detect.STEM_THICKNESS_DEG == (0.08, 0.30)
+    assert stem_detect.STEM_WIDTH_VS_PAGE == (0.5, 2.0)
