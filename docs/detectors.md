@@ -97,6 +97,10 @@
 
 | 判据 | 值 | 出处 | 来源 |
 |---|---|---|---|
+| 视频尺度符干宽度容差 | class-5 视频 `deg≤` `STEM_VIDEO_DEG_MAX`=24：厚度带用 `STEM_THICKNESS_DEG_VIDEO`=(0.05, 0.60)、宽度/页厚比用 `STEM_WIDTH_VS_PAGE_VIDEO`=(0.5, 4.0)。抗锯齿把符干削到 1 px、斜梁与符干粘连成 4–5 px 块，两种在视频尺度都可能是真符干；class-3（deg≈35.5）仍用旧窄带 | `score/locate/staff/stem_detect.py::STEM_VIDEO_DEG_MAX` / `STEM_THICKNESS_DEG_VIDEO` / `STEM_WIDTH_VS_PAGE_VIDEO` | 雨爱（deg≈13.25）：m13/m14 的 stem_missing 恢复；全页几何 clean 17→33/84，barErrors 47→40；打上花火页几何不变 |
+| `STEM_VIDEO_DEG_MAX` | 24.0 | `stem_detect.py::STEM_VIDEO_DEG_MAX` | 视频尺度门控（与 `_VIDEO_RHYTHM_DEG_MAX` 同口径） |
+| `STEM_THICKNESS_DEG_VIDEO` | (0.05, 0.60) | `stem_detect.py::STEM_THICKNESS_DEG_VIDEO` | 雨爱 deg≈13.25 实测符干 1–5 px；class-3 仍 0.08–0.30 |
+| `STEM_WIDTH_VS_PAGE_VIDEO` | (0.5, 4.0) | `stem_detect.py::STEM_WIDTH_VS_PAGE_VIDEO` | 同上；允许符干与斜梁粘连 |
 | 符干检测带与按页厚度 | 检测带 = 五线谱上下各 6 格（有 TAB 时下界让开 `tabY0` 以上 1.0 格）；厚度直方图只在五线上下各 1 格内统计横向暗段长度，范围 0.05–0.40 格，无众数时用 0.14 格 | `score/locate/staff/stems.py::_STEM_BAND_PAD_DEG`/`_STEM_TAB_PAD_DEG`/`_THICKNESS_HIST_DEG`/`_THICKNESS_HIST_PAD_DEG`/`_STEM_PAGE_THICKNESS_FALLBACK_DEG`（R-15） | 历史标定（来源待补） |
 | TAB onset x-anchor | 同小节 onset = 数字块中心页面 x 单链聚类（相邻块 ≤0.35 格）；Δx 偏置 = 单弦 onset × ±1.5 格内唯一符头 1:1 配对中位数（样本 ≥3，否则 0）；命中半径 ±0.9 格；期望头数 = 不同弦数；`read_tab_facts` 的块字典带页面坐标 `x/xLeft/xRight`（`page_x = crop.left + crop_x / 裁片宽 × (crop.right − crop.left)`） | `score/verify/onset_anchor.py::_ONSET_*`、`score/tab/read.py::page_x_to_crop`/`crop_x_to_page`（R-20） | 推导 |
 | 密集段补充 anchor（逐字形） | 某小节逐字形数 > 块覆盖字形数时，把 `scan_digit_glyphs` 的逐字形 x 当补充 anchor（仅作窗口搜索提示，不进主 anchor 证据；括号按 `_GLYPH_*` 数字字形范围过滤） | `score/locate/tab/digits.py::DigitGlyph`/`scan_digit_glyphs`、`score/verify/onset_anchor.py::onsets_of_glyphs`/`supplementary_onsets`（R-20） | 历史标定（来源待补） |
