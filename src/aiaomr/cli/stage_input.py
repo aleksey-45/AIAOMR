@@ -30,9 +30,12 @@ CLASS5 = 5
 ALIGN_ARTIFACT = "class5-align.json"
 #: 缓存信封版本：装配字段或序列化口径变了就 +1（旧文件自然当没有缓存）。
 ALIGN_CACHE_VERSION = 1
-#: 整曲拼页产物与缓存信封版本（拼页字段/裁切口径变了就 +1；v2 = 首带保留帧顶）。
+#: 整曲拼页产物与缓存信封版本（拼页字段/裁切口径变了就 +1；v2 = 首带保留帧顶，v3 = 多帧一致性拼页）。
 STITCH_ARTIFACT = "class5-stitch.json"
-STITCH_CACHE_VERSION = 2
+STITCH_CACHE_VERSION = 3
+#: 多帧一致性拼页默认关闭：真实 4 帧完整覆盖只有 3/13 带，且曲内重复段会误配
+#: （见 plan 2026-11-11）；机制/合成测试保留，测试可 monkeypatch 为 True。
+_CONSENSUS_ENABLED = False
 #: 信封元数据的键名：正文之外只放复用键，读方比较语义时忽略它。
 CACHE_META = "_cache"
 
@@ -191,6 +194,18 @@ def _emit_stitch(ctx, payload: dict, cached: bool) -> None:
     )
 
 
+def _warn_consensus_degraded(ctx, payload: dict) -> None:
+    """多帧一致性失败/尺寸不符时发 warning（拼页已回退旧像素，不阻断）。"""
+    consensus = payload.get("consensus") or {}
+    if consensus.get("used") is not False:
+        return
+    ctx.reporter.emit(
+        "input", "class5.stitch.consensus.degraded", level="warn",
+        error=consensus.get("error"),
+        message=str(consensus.get("message", ""))[:300],
+    )
+
+
 def _use_stitched_pages(ctx, paths: list[str]) -> None:
     """定位输入从帧图换成拼页：同步 `ctx.pages`/`ctx.sha`（原帧登记留在 input.json）。"""
     ctx.pages = paths
@@ -211,13 +226,17 @@ def stage_class5_stitch(ctx) -> bool:
         cached = _read_stitch_cache(artifact, out_dir, input_sha, frame_shas)
         if cached is not None:
             _use_stitched_pages(ctx, cached["paths"])
+            _warn_consensus_degraded(ctx, cached["payload"])
             _emit_stitch(ctx, cached["payload"], cached=True)
             return True
     assembly = getattr(ctx, "class5_alignment", None)
     if assembly is None:
         return False
     try:
-        payload = stitch_pages(assembly, list(ctx.pages), out_dir)
+        # 多帧一致性拼页在真实 4 帧上覆盖不足且曲内重复段会误配（见 plan 2026-11-11），
+        # 生产默认关闭；机制与合成测试保留，待 align 侧提供跨帧系统映射后再评估开启。
+        payload = stitch_pages(assembly, list(ctx.pages), out_dir,
+                               consensus=_CONSENSUS_ENABLED)
     except Exception as exc:  # noqa: BLE001 - 拼页失败只降级，不能阻断输入阶段
         ctx.reporter.emit(
             "input", "class5.stitch.failed", level="warn",
@@ -228,6 +247,7 @@ def stage_class5_stitch(ctx) -> bool:
     page_shas = [file_sha256([path]) for path in paths]
     _save_stitch_cache(artifact, input_sha, frame_shas or [], payload, page_shas)
     _use_stitched_pages(ctx, paths)
+    _warn_consensus_degraded(ctx, payload)
     _emit_stitch(ctx, payload, cached=False)
     return True
 

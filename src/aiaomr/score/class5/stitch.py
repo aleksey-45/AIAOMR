@@ -2,7 +2,10 @@
 
 每带取来源帧全宽、y=`band_top..band_bottom`（半开区间）为主；**首带保留帧顶**（上界取 0），
 让页顶标题条/`♩=96` 这类 header 证据进入骨架裁片。页首/带间/页尾各留固定白缝；
-产物 `class5-pages/page01.png` 原子写。只做裁切与粘贴，不改谱面像素、不做生成式擦除。
+产物 `class5-pages/page01.png` 原子写。只做裁切与粘贴，不做生成式擦除。
+
+`consensus` 打开时（默认）在拼页后用多帧一致性结果替换 canvas 像素（抑制视频压缩噪声与
+随页面移动的屏固定水印）；多帧一致性失败或尺寸不符时回退旧拼接像素，只在载荷里记降级原因。
 """
 
 from __future__ import annotations
@@ -10,9 +13,11 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 from .align import PageAssembly, SystemBand
+from .consensus import build_consensus
 
 #: 拼页白缝（px）：页首、带间、页尾各一条，宽度与帧图相同。
 _GAP_PX = 40
@@ -45,8 +50,26 @@ def _open_frame(path: str) -> Image.Image:
     return Image.open(path).convert("RGB")
 
 
+def _consensus_pixels(assembly: PageAssembly, frames: list[str],
+                      sources: dict[int, Image.Image], page_bands: list[dict],
+                      size: tuple[int, int]) -> tuple[np.ndarray | None, dict]:
+    """多帧一致性页 + stats；失败/尺寸不符返回 (None, 降级原因)，由调用方保留旧像素。"""
+    try:
+        page, stats = build_consensus(
+            assembly, frames, page_bands,
+            images={index + 1: image for index, image in sources.items()},
+            page_size=size)
+    except Exception as exc:  # noqa: BLE001 - 一致性拼页失败只降级，不能阻断拼页
+        return None, {"used": False, "error": type(exc).__name__,
+                      "message": str(exc)[:300]}
+    if page.dtype != np.uint8 or page.shape != (size[1], size[0], 3):
+        return None, {"used": False, "error": "ShapeMismatch",
+                      "message": f"一致性页尺寸 {page.shape} 与拼页 {size} 不一致"}
+    return page, stats
+
+
 def stitch_pages(assembly: PageAssembly, frame_paths: Sequence[str],
-                 out_dir: Path) -> dict:
+                 out_dir: Path, *, consensus: bool = True) -> dict:
     """按 `assembly.bands` 顺序裁切堆叠成一页并原子写出，返回拼页正文载荷。"""
     frames = [str(path) for path in frame_paths]
     bands = list(assembly.bands)
@@ -55,6 +78,7 @@ def stitch_pages(assembly: PageAssembly, frame_paths: Sequence[str],
     sources: dict[int, Image.Image] = {}
     crops: list[Image.Image] = []
     canvas: Image.Image | None = None
+    consensus_payload: dict | None = None
     try:
         for band in bands:
             index = band.source_frame - 1
@@ -75,6 +99,12 @@ def stitch_pages(assembly: PageAssembly, frame_paths: Sequence[str],
             canvas.paste(piece, (0, y))
             page_bands.append(_band_meta(band, y, piece.height, top, bottom))
             y += piece.height + _GAP_PX
+        if consensus:
+            array, consensus_payload = _consensus_pixels(
+                assembly, frames, sources, page_bands, (width, height))
+            if array is not None:
+                canvas.close()
+                canvas = Image.fromarray(array)
         page_path = Path(out_dir) / _PAGES_DIR / _PAGE_NAME
         page_path.parent.mkdir(parents=True, exist_ok=True)
         temporary = page_path.with_name(page_path.name + ".tmp")
@@ -93,6 +123,7 @@ def stitch_pages(assembly: PageAssembly, frame_paths: Sequence[str],
         "pages": [{"path": f"{_PAGES_DIR}/{_PAGE_NAME}",
                    "width": width, "height": height}],
         "bands": page_bands,
+        **({"consensus": consensus_payload} if consensus_payload is not None else {}),
     }
 
 
