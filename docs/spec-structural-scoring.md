@@ -57,6 +57,12 @@ RelationEdge:
 | `tie` | 前后 head/note | tie 链 |
 | `chord-member` | head ↔ chord onset | 同 onset 弦集合 |
 
+### 1.4 关系语法与关系 GT
+
+- **关系语法**：`edge_type` 只是类型，还必须定义允许的 class-pair（如 stem↔head、beam_segment↔stem、flag↔stem 自由端）、方向、无环约束、alternative/exclusion（同一 glyph 的竞争解释）与系统级约简顺序；不能任意两点连边。
+- **状态分开**：图层的 `support/negative/neutral` 表示关系种类；决策层的 `accepted/abstained/conflict` 表示结果，两者不能混成一个 status。
+- **关系 GT**：关系 P/R 不能由 note-level truth 推导；需人工标注至少 1 页/关系 ≥30 组，双人标注 + 裁决 + IAA，并按 writer-independent/来源切分。没有关系 GT 时只能报内部自洽率（如未附着头率），不得冒充 P/R。
+
 ## 2. 关系规则
 
 ### 2.1 硬约束（不参与加权）
@@ -121,6 +127,7 @@ value / edge_type / source(synthetic|heldout_page) / samples
 
 先匹配节点（检测结果 vs truth，按 bbox/类别 IoU 最大权匹配），再在匹配后的边上算：
 
+- 匹配协议：类别映射表（head/stem/beam/rest/dot/tab_block ↔ truth 类）、最大权二分（权重=class-aware IoU×检测分）、`T_match`、未匹配检测记 FP、未匹配 truth 记 FN、多对一/一对多规则；匹配误差不能算到 assembly 头上。
 - edge precision/recall/F1；
 - relation-specific：head-stem 未附着头率/无头符干率、beam-group 一致率/组归属 P-R、flag 钩数 P/R、TAB-note onset 命中率/弦集合/pitch 一致率、rest-TAB 冲突率、tie 链 P/R；
 - 附点：宿主匹配后的 P/R、附点数 0/1/2 准确率、附着率、时长混淆矩阵；
@@ -145,6 +152,12 @@ value / edge_type / source(synthetic|heldout_page) / samples
 - TAB：雨爱 11/396 onset 无头、80/465 头无 anchor（17.2%）；v6 3/248、54/299。
 - 附点/休止：雨爱 41/20、v6 65/11；`DotMark`/`RestMark` 无 score、无 P/R；rest-TAB 冲突仅临时定义（0/20、0/11）。
 - 现有报告仍缺 accept precision/coverage/ECE/relation P-R。
+
+### 5.4 可复现与切分
+
+- **canonical metrics artifact**：固定 `baseline-{corpus}.json`，至少含 `{inputSha256, frameShas, artifactShas, cacheVersions, codeState(consensus/dual-cut/ink/count-glyph), metrics}`；同一指标对比必须同代际，否则先重冻。
+- **locked held-out split**：按曲/页/来源锁定，记录 sha；验收页不参与任何阈值/权重/校准选择；同页既调参又报指标一律无效。
+- **指标产物**：`relations-{corpus}.json` 至少含每边 `{matched,tp,fp,fn,precision,recall,denominators,thresholds}`，以及 coverage/accept precision/ECE；保存生成脚本与样本量。
 
 ## 6. 弃权层级
 
@@ -172,6 +185,10 @@ value / edge_type / source(synthetic|heldout_page) / samples
 4. TAB 关系无外部基线；指标必须自定并在人工核对集验证。
 5. A2（模型 pitchClaim vs TAB）与 staffPitchDisagree 口径不同；机器值覆盖会掩盖关系错误，需要独立指标。
 6. 校准样本量：四曲/两页只能当初始值，不能报"已校准"。
+7. 关系 GT 缺位：当前只有 note-level truth，关系 P/R 无分母；需按 §1.4 标注。
+8. 基线代际漂移：v6 的 stitch cache 版本与当前代码不一致；未重冻前不能跨代际比较。
+9. 合成 GT 与人工复核闭环缺失：合成退化只能做压力测试；review 队列/标注回写/provenance 未定。
+10. 文档冲突：`docs/plan-measure-score.md` 的 0–100 总分/A6/A8 口径需标 superseded；spec §1.1 tie 节点 vs §1.3 tie 边二义需定稿。
 
 ## 9. 验收与迁移
 

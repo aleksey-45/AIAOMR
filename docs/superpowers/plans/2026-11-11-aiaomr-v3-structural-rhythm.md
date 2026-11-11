@@ -67,6 +67,16 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 | S-REL-6 | eval 增顺序/关系敏感指标（拍级 alignment、tie/chord/rest/beam、risk–coverage），m92 作回归 | P3/P4 |
 | S-REL-7 | 无人消费的分数（flag/accidental/printedNumber/head score）二选一：接入或删除；confidence 更名 | P4 |
 | S-REL-8 | 输入层已有分数/阈值/事件（scroll/consensus/ink/align/route）纳入指标口径，不重写 | P0/P4 |
+| S-REL-0 | 关系 GT/标注协议：雨爱/花火各 1 页，每关系 ≥30 组、双人标+裁决+IAA；和弦/梁组合法混合/附点休止宿主/TAB 技法纳入标注 | P0 |
+| S-REL-9 | 关系语法：edge class 对闭集、方向/无环、support/negative/neutral 与 accepted/abstained/conflict 分开；定义系统级约简顺序 | P1 |
+| S-REL-10 | 关系评估匹配协议：类别映射 + 最大权二分 + T_match + 未匹配 FP/FN + 多对一规则；PR-AUC/edge P/R | P0/P1 |
+| S-REL-11 | contextual 分传播公式：support 计数/强度、negative 互斥、neutral 包含；防重复计证据；多解仍 abstain | P1 |
+| S-REL-12 | canonical metrics artifact + locked split：记录 input/frame/artifact sha、cache 版本、codeState、指标；按曲/页/来源锁定 | P0 |
+| S-REL-13 | 校准协议：校准对象（边存在/小节 clean）、样本量门槛、按来源切分、ECE/risk–coverage、样本不足只报排序分 | P3 |
+| S-REL-14 | 合成 GT（含 TAB）：渲染退化变体 + 精确标签，用于阈值压力测试/校准，不作为真实验收 | P0/P1 |
+| S-REL-15 | 人工复核闭环 + provenance：review 队列按关系风险排序，标注回写、版本/来源登记 | P2 |
+| S-REL-16 | 本体/长尾：SMuFL 命名、和弦/多调弦/技法（hammer/pull/bend/harmonic/dead）、无样本类先规则+单测 | P1/P2 |
+| S-REL-17 | 文档冲突裁决：`docs/plan-measure-score.md` 的 0–100 总分/A6/A8/adjudicate 口径标 superseded；spec §1.1 vs §1.3 的 tie 节点/边二义定稿 | P0 |
 
 ## 边界与硬性约束
 
@@ -186,6 +196,18 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 | **P3b 可选 DP/局部搜索（非必做）** | 仅当 P3a 统计显示“多候选歧义”是主要残差时才实现；状态=onset×已用 ticks×tie/梁组状态；只选已有候选、不生成新时值；默认关闭，held-out 验证通过才启用 | `score/structure/rhythm_search.py`（可选）、tests | 歧义小节有明确收益；无收益则删除该模块，保留 P3a |
 | **P4 迁移/退役** | class-5 切新路径；删除旧 class-5 逐符号决策函数/测试/缓存/文档；eval 增顺序/关系敏感指标与 risk–coverage（S-REL-6）；无人消费分数接入或删除（S-REL-7）；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者；v6/m92 回归用例通过 |
 
+### P0 详细（地基，先于 P1）
+
+外部缺口的结论是"不是缺更多字段，而是缺关系 GT、关系语法、传播/校准流程"。P0 必须先补这六件：
+
+1. **canonical metrics artifact**：固定 `baseline-{v6,yuai}.json`，记录 input/frame/stitch/pageset/skeleton/printed artifact sha、cache 版本（当前 `STITCH_CACHE_VERSION=4`、rhythm cache=8）、代码状态（consensus/dual-cut/ink/count-glyph）、指标；解决 e2e audit bar=2 vs preview bar=0 两套产物。
+2. **关系 GT/标注协议**：雨爱/花火各 1 页，每关系 ≥30 组，双人标注+裁决+IAA；覆盖和弦（当前 0 样本）、梁组合法 8+16、附点/休止宿主、TAB 技法（slide/hammer/pull/bend/harmonic/dead）。
+3. **relation metrics harness**：新 `score/metrics/relations.py` + `tools/relation_metrics.py`，产出 `relations-{corpus}.json`：先匹配节点，再算 edge TP/FP/FN、P/R、分母、阈值点；含 coverage/accept precision/ECE。
+4. **节点匹配协议**：类别映射（head/stem/beam/rest/dot/tab_block ↔ truth）、最大权二分、T_match、未匹配记 FP/FN、多对一规则；一个可手算 fixture。
+5. **关系证据落点**：`judgements.relations[] = {edge_type, system, measure, source_id, target_id, status, score, margin, evidence}` + `read.relations.*` 事件 schema；A1–A9 既有消费者兼容。
+6. **新机制证据入指标**：closure/whiteCover、consensus samples/score/fallback、ink pageQuality、双 cut disagreements、count-glyph reject 目前只进 JSON/事件，必须进 P0 metrics，否则"机制有、指标无"固化。
+7. **文档冲突裁决**：`docs/plan-measure-score.md` 的 0–100 总分/A6/A8/adjudicate 口径标 superseded 或重写；spec §1.1 的 tie 节点 vs §1.3 的 tie 边二义定稿。
+
 ### P2 详细（第一块可验证收益）
 
 1. 从现有 `beams` 输出取候选段（不做逐音符接受）；
@@ -282,13 +304,17 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 | 语料不足/再次过拟合 | 训练/留出分离；真实页只验收；参数由合成渲染标定 |
 | TAB 关系无外部基线 | 指标自定义；先在人工核对集测 precision；不引外部 TAB 数据/实现 |
 | 校准样本不足 | 四曲/两页只当初始值；样本不足只报排序分+coverage，不报“已校准” |
+| 关系 GT/标注成本 | 先各 1 页、每关系 ≥30 组、双标+IAA；不足则只报内部自洽率，不冒充 P/R |
+| 基线代际漂移 | P0 canonical artifact 记录 cache/代码状态/sha；现跑即漂移时不跨代际比较 |
+| 外部权重不可直接借 | 只借公式/操作点/图语义；校准自建，不引 AGPL/GPU/NC 数据 |
+| 文档冲突 | P0 裁决 `plan-measure-score.md` 与 spec tie 二义；旧字段标 superseded |
 | v6 产物不唯一 | P0 固定 canonical metrics artifact，current-state 记录版本 |
 | 短期 barErrors 不降 | 接受更多 abstain，以可解释错误换乱猜；不按单页硬开 |
 
 ## 第一步
 
 1. 评审 `docs/spec-structural-scoring.md` 草案（边契约/两层分数/阈值生命周期/关系指标）。
-2. 执行 **P0**：固定 canonical metrics artifact、关系指标基线、onset 对账上报、v6 两份产物归并。
+2. 执行 **P0**：固定 canonical metrics artifact、关系 GT/标注协议、relation metrics harness、节点匹配协议、`judgements.relations` schema、新机制证据入指标；解决 v6 两份产物与基线代际漂移。
 3. 执行 **P1**，随后立即做 **P2 梁组一致性 spike**；P2 在雨爱 m13/m15 有效且花火/class-3 不回归后，
    再进 **P3a 候选约束选择**；P3b 的 DP 只有在 P3a 统计证明“多候选歧义”是主要残差时才做。
 
