@@ -157,3 +157,32 @@ def test_low_contrast_page_is_skipped_by_quality_gate(monkeypatch) -> None:
     assert stats["adopted"] == []
     assert stats["skipped"] == [{"measure": 1, "reason": "page_not_bimodal"}]
     assert stats["pageQuality"][0]["bimodal"] is False
+
+
+def test_colored_overlay_is_blanked_before_observe(monkeypatch) -> None:
+    """观测模型吃的是"彩色/UI 置白"后的灰度：深色彩色覆盖块不能被当成墨。"""
+    canvas = Image.new("RGB", (400, 300), (255, 255, 255))
+    pixels = canvas.load()
+    for y in range(40, 120):
+        for x in range(30, 150):
+            pixels[x, y] = (30, 40, 160)  # 深蓝 UI 块：灰度暗但彩度高
+    for y in range(180, 220):
+        for x in range(180, 260):
+            pixels[x, y] = (0, 0, 0)  # 真墨
+    observed: list[np.ndarray] = []
+
+    def fake_observe(gray: np.ndarray) -> SimpleNamespace:
+        observed.append(gray)
+        return _observation()
+
+    monkeypatch.setattr(ink_read, "observe", fake_observe)
+    monkeypatch.setattr(
+        ink_read, "read_system_rhythm",
+        lambda arr, system, signatures, *, cut=None: [_clean(1)],
+    )
+
+    ink_read.refine_with_ink(_pageset(5), [canvas], _SIGNATURES, {1: _sum_mismatch(1)})
+
+    gray = observed[0]
+    assert int(gray[80, 80]) == 255  # 彩色 UI 块被置白
+    assert int(gray[200, 220]) == 0  # 无彩墨迹保留

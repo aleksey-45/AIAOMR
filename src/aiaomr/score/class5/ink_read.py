@@ -1,7 +1,7 @@
 """P1b：class-5 观测模型二次读——几何读数不可信的小节用归一化灰度重读同一系统。
 
 口径（只 class-5，class-3 字节不变）：
-- 每页只 `observe()` 一次，重读用 `normalized()`（旧灰度约定）与该页 `cut`；
+- 每页只 `observe()` 一次（灰度先做彩色/UI 置白：`detection_gray`），重读用 `normalized()`（旧灰度约定）与该页 `cut`；
 - 只重读"几何读数不可信"小节（`status != "ok"`、`sumMatches is not True` 或有 abstain）所在系统；
 - 只有重读 `status == "ok"`、`sumMatches is True`、无 abstain 才替换**目标小节**，同系统其它小节不动；
 - 质量门 `bimodal is False` 的页整页跳过；失败一律保留原读，不猜时值、不补音符。
@@ -14,7 +14,7 @@ from typing import Any
 from ...kernel.contracts import Page, PageSet, System
 from ...kernel.ir import TimeSignature
 from ..locate.ink import observe
-from ..locate.skeleton import gray
+from ..locate.page import detection_gray
 from ..staff.rhythm import read_system_rhythm
 from ..staff.rhythm_types import MeasureRhythm
 
@@ -89,7 +89,7 @@ def refine_with_ink(
                 stats["skipped"].extend(
                     {"measure": index, "reason": "no_page_image"} for index in indices)
             continue
-        observation = observe(gray(images[page_number - 1]))
+        observation = observe(detection_gray(images[page_number - 1]))
         stats["pages"] += 1
         stats["pageQuality"].append(_quality_entry(page_number, observation))
         if not observation.quality.get("bimodal"):
