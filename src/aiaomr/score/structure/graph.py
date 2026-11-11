@@ -72,6 +72,7 @@ class SymbolGraph:
     deg: float
     nodes: tuple[SymbolNode, ...]
     edges: tuple[RelationEdge, ...]
+    beam_group_classes: tuple[str, ...] = ()
     dropped_nodes: int = 0
     dropped_edges: int = 0
     warnings: tuple[str, ...] = ()
@@ -103,12 +104,19 @@ class SymbolGraph:
         return rows
 
     def counts(self) -> dict:
-        """事件/汇总用的计数：节点、边、按类型、按状态、abstain（neutral）、截断。"""
+        """事件/汇总用的计数：节点、边、按类型、按状态、abstain（neutral）、截断、
+        梁组分类（P2 组级投票口径）。"""
         by_type: dict[str, int] = {}
         by_status = {status: 0 for status in EDGE_STATUSES}
         for edge in self.edges:
             by_type[edge.edge_type] = by_type.get(edge.edge_type, 0) + 1
             by_status[edge.status] += 1
+        beam_groups = {
+            "groups": len(self.beam_group_classes),
+            "uniform": self.beam_group_classes.count("uniform"),
+            "legalMixture": self.beam_group_classes.count("legal_mixture"),
+            "conflict": self.beam_group_classes.count("conflict"),
+        }
         return {
             "systems": 1,
             "nodes": len(self.nodes),
@@ -117,6 +125,7 @@ class SymbolGraph:
             "byStatus": {key: value for key, value in by_status.items() if value},
             "abstain": by_status["neutral"],
             "truncated": self.dropped_nodes + self.dropped_edges,
+            "beamGroups": beam_groups,
         }
 
 
@@ -195,6 +204,7 @@ def build_system_graph(
     return SymbolGraph(
         system=system, page=page, deg=deg,
         nodes=tuple(nodes), edges=tuple(kept),
+        beam_group_classes=tuple(group.classification for group in groups),
         dropped_nodes=dropped_nodes, dropped_edges=dropped_edges,
         warnings=tuple(warnings), unavailable=tuple(getattr(candidates, "unavailable", ())),
     )
@@ -205,6 +215,7 @@ def graphs_counts(graphs: list[SymbolGraph]) -> dict:
     by_type: dict[str, int] = {}
     by_status = {status: 0 for status in EDGE_STATUSES}
     nodes = edges = abstain = truncated = 0
+    beam_groups = {"groups": 0, "uniform": 0, "legalMixture": 0, "conflict": 0}
     for graph in graphs:
         counts = graph.counts()
         nodes += counts["nodes"]
@@ -215,6 +226,8 @@ def graphs_counts(graphs: list[SymbolGraph]) -> dict:
             by_type[key] = by_type.get(key, 0) + value
         for key, value in counts["byStatus"].items():
             by_status[key] += value
+        for key, value in counts["beamGroups"].items():
+            beam_groups[key] += value
     return {
         "systems": len(graphs),
         "nodes": nodes,
@@ -223,4 +236,5 @@ def graphs_counts(graphs: list[SymbolGraph]) -> dict:
         "byStatus": {key: value for key, value in by_status.items() if value},
         "abstain": abstain,
         "truncated": truncated,
+        "beamGroups": beam_groups,
     }

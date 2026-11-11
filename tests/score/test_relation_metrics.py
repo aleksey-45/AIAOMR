@@ -26,9 +26,10 @@ def _node(node_id: str, kind: str, *, bbox=None, key=None, score=None) -> dict:
 
 
 def _edge(edge_type: str, source_id: str, target_id: str, *, status="support",
-          score=0.9, margin=None) -> dict:
+          score=0.9, margin=None, evidence=None) -> dict:
     return {"edge_type": edge_type, "source_id": source_id, "target_id": target_id,
-            "status": status, "score": score, "margin": margin, "evidence": {}}
+            "status": status, "score": score, "margin": margin,
+            "evidence": [] if evidence is None else list(evidence)}
 
 
 def _hand_graph():
@@ -365,6 +366,8 @@ def test_internal_self_consistency_report():
     assert internal["beamGroup"] == {
         "groups": 2, "evaluable": 2, "inconsistent": 1, "rate": 0.5,
         "byStatus": {"support": 1, "negative": 0, "neutral": 2}, "neutralEdges": 2,
+        "classification": {"uniform": 0, "legal_mixture": 0, "conflict": 0, "missing": 2},
+        "classified": 0, "conflictRate": None, "layerRate": None,
     }
     assert internal["flagStem"] == {"flags": 2, "attached": 1, "rate": 0.5}
     assert internal["tabNote"] == {"tabBlocks": 3, "onsetHit": 2, "rate": 2 / 3}
@@ -391,11 +394,61 @@ def test_beam_group_inconsistency_keeps_neutral_edges():
     assert inconsistent["internal"]["beamGroup"] == {
         "groups": 1, "evaluable": 1, "inconsistent": 1, "rate": 1.0,
         "byStatus": {"support": 0, "negative": 0, "neutral": 2}, "neutralEdges": 2,
+        "classification": {"uniform": 0, "legal_mixture": 0, "conflict": 0, "missing": 1},
+        "classified": 0, "conflictRate": None, "layerRate": None,
     }
     consistent = evaluate_relations(graph({"b1": ("s1",), "b2": ("s2",)}))
     assert consistent["internal"]["beamGroup"] == {
         "groups": 1, "evaluable": 1, "inconsistent": 0, "rate": 0.0,
         "byStatus": {"support": 0, "negative": 0, "neutral": 2}, "neutralEdges": 2,
+        "classification": {"uniform": 0, "legal_mixture": 0, "conflict": 0, "missing": 1},
+        "classified": 0, "conflictRate": None, "layerRate": None,
+    }
+
+
+def test_beam_group_classification_counts_and_rates():
+    """uniform/legal_mixture/conflict/missing 按组计数；rates 分母=非 missing 组数。"""
+    nodes = [
+        *[_node(f"s{index}", "stem") for index in (1, 2, 3)],
+        _node("a1", "beam_segment"), _node("a2", "beam_segment"),
+        _node("b1", "beam_segment"), _node("b2", "beam_segment"),
+        _node("b3", "beam_segment"),
+        _node("c1", "beam_segment"), _node("c2", "beam_segment"),
+        _node("d1", "beam_segment"),
+        _node("gA", "beam_group"), _node("gB", "beam_group"),
+        _node("gC", "beam_group"), _node("gD", "beam_group"),
+    ]
+    evidence = {
+        "uniform": ("group:gA", "classification:uniform", "incidents:1,1"),
+        "legal_mixture": ("group:gB", "classification:legal_mixture", "incidents:2,2,1"),
+        "conflict": ("group:gC", "classification:conflict", "incidents:2,1"),
+    }
+
+    def _group(group_id, segments, kind, status):
+        return [_edge("beam-group", segment, group_id, status=status,
+                      evidence=evidence[kind]) for segment in segments]
+
+    def _stems(stem_ids, segment_id):
+        return [_edge("stem-beam", stem_id, segment_id) for stem_id in stem_ids]
+
+    edges = [
+        *_group("gA", ("a1", "a2"), "uniform", "support"),
+        *_group("gB", ("b1", "b2", "b3"), "legal_mixture", "support"),
+        *_group("gC", ("c1", "c2"), "conflict", "neutral"),
+        _edge("beam-group", "d1", "gD", evidence=("group:gD",)),
+        *_stems(("s1",), "a1"), *_stems(("s2",), "a2"),
+        *_stems(("s1", "s2"), "b1"), *_stems(("s1", "s2"), "b2"),
+        *_stems(("s3",), "b3"),
+        *_stems(("s1", "s2"), "c1"), *_stems(("s1",), "c2"),
+        *_stems(("s3",), "d1"),
+    ]
+    internal = evaluate_relations({"nodes": nodes, "edges": edges})["internal"]
+
+    assert internal["beamGroup"] == {
+        "groups": 4, "evaluable": 4, "inconsistent": 2, "rate": 0.5,
+        "byStatus": {"support": 6, "negative": 0, "neutral": 2}, "neutralEdges": 2,
+        "classification": {"uniform": 1, "legal_mixture": 1, "conflict": 1, "missing": 1},
+        "classified": 3, "conflictRate": 1 / 3, "layerRate": 1 - 1 / 3,
     }
 
 

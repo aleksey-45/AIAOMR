@@ -30,6 +30,8 @@ EDGE_TYPES = (
 EDGE_STATUSES = ("support", "negative", "neutral")
 #: 决策层取值（P1 只留字段，系统级约简在 P2/P3）。
 DECISIONS = ("accepted", "abstained", "conflict")
+#: 梁组分类闭集（spec-structural-scoring §5.1.2「P2 组级层数投票口径」）。
+BEAM_GROUP_CLASSES = ("uniform", "legal_mixture", "conflict")
 
 #: tie 两端重建的几何门（与 ties.py 的 `_TIE_DY_DEG`/gap 窗口同值；那边是私有名，
 #: 结构层不跨模块 import 私有名，这里登记同值常量，来源 = R-21 已标定窗口）。
@@ -90,7 +92,8 @@ class StemCandidate(Candidate):
 
 @dataclass(frozen=True)
 class BeamSegmentCandidate(Candidate):
-    """一条横梁段候选：层号由旧检测器逐梁给出（P2 才改为组级投票）。"""
+    """一条横梁段候选：`layer` 是旧检测器逐梁层号；P2 起组级层数在
+    `beam_groups.group_beam_layers` 里投票，这里只作 rank 输入。"""
 
     layer: int = 0
     stem_ids: tuple[str, ...] = ()
@@ -99,12 +102,49 @@ class BeamSegmentCandidate(Candidate):
 
 @dataclass(frozen=True)
 class BeamGroupCandidate(Candidate):
-    """梁组候选（组级节点，不是字形）：共享符干的梁段连通块与组内层数投票。"""
+    """梁组候选（组级节点，不是字形）：共享符干的梁段连通块与组级层数投票。
+
+    `layers` 是组级覆盖补偿后每根符干的层数；`classification` 见
+    `BEAM_GROUP_CLASSES`，conflict 组每干层数在 `group_beam_layers` 的返回值里是 None。
+    """
 
     segment_ids: tuple[str, ...] = ()
     stem_ids: tuple[str, ...] = ()
     layers: tuple[int, ...] = ()
+    classification: str = "uniform"
     kind: ClassVar[str] = "beam_group"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.classification not in BEAM_GROUP_CLASSES:
+            raise ValueError(
+                f"未知梁组分类：{self.classification!r}（闭集见 BEAM_GROUP_CLASSES）")
+
+
+@dataclass(frozen=True)
+class BeamLayerVerdict:
+    """一组梁的组级层数裁决：每根符干层数 + 分类 + 证据（纯数据，不是 Candidate）。
+
+    `beam_ids` 是输入 `beams` 序列的下标（`beam_segment:<i>` 格式）；`layers` 与
+    `stem_indices` 一一对应，conflict 组的原始层数保留在 `layers`。
+    """
+
+    beam_ids: tuple[str, ...]
+    stem_indices: tuple[int, ...]
+    layers: tuple[int, ...]
+    classification: str
+    evidence: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.classification not in BEAM_GROUP_CLASSES:
+            raise ValueError(
+                f"未知梁组分类：{self.classification!r}（闭集见 BEAM_GROUP_CLASSES）")
+        if len(self.layers) != len(self.stem_indices):
+            raise ValueError("layers 与 stem_indices 必须等长")
+        object.__setattr__(self, "beam_ids", tuple(self.beam_ids))
+        object.__setattr__(self, "stem_indices", tuple(self.stem_indices))
+        object.__setattr__(self, "layers", tuple(self.layers))
+        object.__setattr__(self, "evidence", tuple(self.evidence))
 
 
 @dataclass(frozen=True)

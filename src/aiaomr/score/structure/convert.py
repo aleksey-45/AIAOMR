@@ -99,7 +99,8 @@ def stem_candidates(
 def beam_candidates(
     beams: list[Beam], system: System, *, y_offset: float = 0.0
 ) -> list[BeamSegmentCandidate]:
-    """横梁输出 → 梁段候选：层号仍是旧检测器的逐梁判据（P2 才改组级投票）。"""
+    """横梁输出 → 梁段候选：`layer` 仍是旧检测器逐梁判据，P2 组级层数投票在
+    `beam_groups` 另算（不改检测器）。"""
     return [
         BeamSegmentCandidate(
             id=make_id("beam_segment", index),

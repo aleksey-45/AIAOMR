@@ -333,6 +333,58 @@ B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能�
 
 ## 执行记录
 
+（倒序，最新在前。）
+
+### 第二轮（2026-11-11，P2 梁组一致性；Lead + 3 并行 agent）
+
+**已完成（对照 G2；详见 `out/analysis/structural-scoring/P2-EVAL.md`）**
+
+- **P2 组级层数投票**：`score/structure/beam_groups.py` 新纯函数 `group_beam_layers`
+  （共享符干初始组 → 平行兄弟组合并（x 重叠≥0.5、梁中心 y 差 0.5–2.0 格）→ 覆盖补偿
+  `BEAM_GROUP_END_TOL_DEG`=0.45 + **互补覆盖规则**（[1,1] 裁剪对两梁互为补齐层）→
+  uniform/legal_mixture/conflict 分类；conflict 符干层数 None）。`group_beams(candidates, deg)`
+  接入结构图与 dump `stats.beamGroups`；`beam-group` 边 legal_mixture 由 neutral 升 support。
+  根因实测：视频尺度斜梁端点被裁剪 ~4–7.5px，两层平行梁各只接一根符干 → 被拆成两个单梁组，
+  16 分读成八分（雨爱 m13/m15）。**不覆盖**：[2,1] 形态需补 4px、不可补 7.5px 的对照组
+  （m21/m49）保持原读数；0.60 容差方案会坏 m21/m49，已否决。
+- **class-5 读链接线**：`rhythm.py::_read_symbols(group_beam_layers=False)`；`video_scale`
+  贯通几何池 payload/串行读/双 cut/ink 二次读；conflict→`duration=None`+`beam_group_conflict`；
+  class-3 默认 False、几何池 `video_scale=False`、`refine_*` 只 class-5 执行 → 不接线。
+  另按 400 行预算把谱带 payload 拆到新 `score/rhythm_band_payload.py`（facade 保留旧私有名）。
+- **指标**：`internal.beamGroup` 保留旧字段 + 新增 `classification{uniform,legal_mixture,
+  conflict,missing}`/`conflictRate`/`layerRate`（旧 artifact 兼容，两率 null）。
+- **实测（独立评估 p2-eval，最终代码整树 sha `899a9b75…`）**：
+  - 雨爱：**m13 36/32→32/32 complete、m15 34/32→32/32 complete、m25 40/32→32/32**；
+    m72 组 conflict→3 拍 `beam_group_conflict` abstain；geometry complete 37→**38**、
+    overfilled 12→**9**、underfilled 10→**12**（新 underfilled m21/m49 = 16 分休止缺失，P3a）；
+    A1 38→**37**；audit barErrors 38→**37**；IR 417→**421 音**，差异小节 [13,15,21,25,50]
+    （21/50 新坏是可疑合并回退模型整读的连带，不是梁层误判）；replay miss 0。
+  - 花火：page1 51/51 + 88/88；full 303/303、bars 107/107、拍级 106/107；audit 0/0/notes303；
+    IR 相对 HEAD **0 小节变化**；check 只剩 judgements/events 的 P1+P2 增量（无 geometry/eval 差异）。
+  - class-3：四曲 16 artifact 原始 sha **16/16 全等**；ND 页1 梁层人工标注 51/51、24/24、无 conflict 误伤。
+  - 梁组分类：花火 74 组（38/36/0，layerRate 1.0）、雨爱 177 组（144/32/1，conflictRate 0.00565）；
+    旧 neutral 边 72→0、67→3。
+- **文档**：spec-structural-scoring §5.1.2 补 P2 口径；spec-v3 §2.11 SP-11 增
+  `beam_group_conflict`；detectors.md 登记三常量 + 样本窗口 + 回退条件。
+- **门禁**：全量 pytest **727 passed / 31 skipped**；ruff/code_health/check_detector_docs 0；
+  分层/预算守卫绿。
+
+**P2 偏差/未完成**
+
+1. 组归属 P/R、合法 8+16 混合人工 GT 仍需 bbox 标注（`ANNOTATION-WORKLIST.md`）；本轮只报分类率。
+2. m21/m49 的 16 分休止缺失、m21/m50 的合并回退问题归 P3a/合并策略，非 P2 缺陷。
+3. 常量 END_TOL=0.45 窗口来自单样本（[2,1] 需 4px、不可 7.5px）；[2,2] 型裁剪对未覆盖，按
+   detectors 回退条件再标定。
+4. legal_mixture 由 neutral 升 support 改变 `byStatus` 分布（下游已核对无回归）。
+
+**下一步**
+
+1. **P3a 小节候选约束选择**（TAB onset/拍号/tie/梁组；不用 bar-sum 猜）：先做雨爱 m21/m49
+   休止与 m21/m50 合并策略，再上候选约束；P3b DP 仅在统计证明需要时做。
+2. bbox 关系 GT 标注（人工）→ 真实关系 P/R；P4 收口（class-5 切换/旧决策退役/顺序敏感指标）。
+
+
+
 ### 第一轮（2026-11-11，P0 地基 + P1 骨架；Lead + 4 并行 agent）
 
 **已完成（对照 G0/G1）**

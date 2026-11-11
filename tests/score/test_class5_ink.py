@@ -87,7 +87,7 @@ def test_clean_ink_reread_replaces_only_target_measures(monkeypatch) -> None:
         observed.append(gray)
         return _observation()
 
-    def fake_read(arr, system, signatures, *, cut=None):
+    def fake_read(arr, system, signatures, *, cut=None, group_beam_layers=False):
         calls.append((tuple(arr.shape), cut))
         return [reread_1, reread_untouched, reread_3]
 
@@ -115,7 +115,8 @@ def test_unclean_reread_keeps_original_read(monkeypatch) -> None:
     monkeypatch.setattr(ink_read, "observe", lambda gray: _observation())
     monkeypatch.setattr(
         ink_read, "read_system_rhythm",
-        lambda arr, system, signatures, *, cut=None: [_sum_mismatch(1)],
+        lambda arr, system, signatures, *, cut=None, group_beam_layers=False: [
+            _sum_mismatch(1)],
     )
 
     updated, stats = ink_read.refine_with_ink(_pageset(5), [_image()], _SIGNATURES,
@@ -178,7 +179,7 @@ def test_colored_overlay_is_blanked_before_observe(monkeypatch) -> None:
     monkeypatch.setattr(ink_read, "observe", fake_observe)
     monkeypatch.setattr(
         ink_read, "read_system_rhythm",
-        lambda arr, system, signatures, *, cut=None: [_clean(1)],
+        lambda arr, system, signatures, *, cut=None, group_beam_layers=False: [_clean(1)],
     )
 
     ink_read.refine_with_ink(_pageset(5), [canvas], _SIGNATURES, {1: _sum_mismatch(1)})

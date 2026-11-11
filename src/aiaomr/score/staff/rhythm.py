@@ -29,6 +29,7 @@ from .duration import note_duration
 from .grid import infer_deg, measure_of
 from .rhythm_types import (
     BEAM_FLAG_CONFLICT,
+    BEAM_GROUP_CONFLICT,
     FLAG_UNKNOWN,
     HEAD_FILL_UNKNOWN,
     LEVELS_GT_3,
@@ -62,12 +63,12 @@ def _read_symbols(
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
     cut: float | None = None,
+    group_beam_layers: bool = False,
 ) -> Symbols:
     """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。
 
-    `onsets`/`supplementary` 与 `read_system` 同口径（R-20，可选）：非空时先用
-    `recover_missing_heads` 补回 TAB anchor 缺口，再走同一套符号链；默认不进入该路径。
-    `cut` 给了就按页复用二值化阈值，透传给全部检测器（class-5 每页一次）。
+    `onsets`/`supplementary` 与 `read_system` 同口径（R-20）；`cut` 按页复用二值化阈值。
+    `group_beam_layers=True` 时用组级梁层裁决（class-5）替代逐干入射计数，冲突干记 `None`。
     """
     rests = find_rests(arr, system, deg, cut=cut)
     exclude = exclusion_boxes(rests)
@@ -80,6 +81,11 @@ def _read_symbols(
     stems = find_stems(arr, system, deg, heads, cut=cut)
     beams = find_beams(arr, system, deg, stems, cut=cut)
     incidents = incident_counts(stems, beams)
+    group_layers: tuple[int | None, ...] | None = None
+    if group_beam_layers and beams:
+        from ..structure.beam_groups import group_beam_layers as _group_layers_of
+        _verdicts, layers = _group_layers_of(beams, [stem.x for stem in stems], deg)
+        group_layers = tuple(layers.get(index, 0) for index in range(len(stems)))
     flags = find_flags(arr, system, deg, stems, beams, cut=cut)
     rests = settle_rests(rests, heads, stems, beams, deg)
     return Symbols(
@@ -91,6 +97,7 @@ def _read_symbols(
         flags=flags,
         flag_hooks=_shared_stem_flag_hooks(arr, stems, heads, flags, deg, cut=cut),
         tied_heads=frozenset(find_ties(arr, system, deg, heads, stems, cut=cut)),
+        beam_group_layers=group_layers,
     )
 
 
@@ -104,8 +111,8 @@ def _shared_stem_flag_hooks(
 ) -> dict[int, int | None]:
     """符尾钩数表；共享符干的钩数在窗口跨过其它头时复核（S10 bars 73/74/77 实测）。
 
-    `find_flags` 的旗窗口按符干长度朝符干一侧开，共享符干会被和弦中间的头污染；这里只把
-    自由端到最近自带头那段交给 `count_flag_hooks` 重数：复核为 0 的丢掉，单符干用原值。
+    `find_flags` 的旗窗口会跨到共享干上的其它头：只把自由端到最近自带头那段交给
+    `count_flag_hooks` 重数，复核为 0 的丢掉，单符干用原值。
     """
     hooks: dict[int, int | None] = {mark.stem: mark.hooks for mark in flags}
     for index, stem in enumerate(stems):
@@ -176,6 +183,12 @@ def _duration_of(
         evidence = (fill_evidence, "stem_missing", f"dot:{dots}")
         return None, dots, 0, 0, evidence, STEM_MISSING
     beams = symbols.incidents[stem_index]
+    layers = symbols.beam_group_layers
+    if layers is not None:
+        beams = layers[stem_index]
+        if beams is None:
+            evidence = (fill_evidence, BEAM_GROUP_CONFLICT, f"dot:{dots}")
+            return None, dots, 0, 0, evidence, BEAM_GROUP_CONFLICT
     hooks = symbols.flag_hooks.get(stem_index, 0)
     if hooks is None:
         evidence = (fill_evidence, f"beam_layers:{beams}", "flag_unknown", f"dot:{dots}")
@@ -203,12 +216,12 @@ def read_system_notes(
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
     cut: float | None = None,
+    group_beam_layers: bool = False,
 ) -> list[MeasureNoteSet]:
     """把五线谱上的符头读成逐小节音符时值（SP-09/SP-10）；不判休止、不校验小节和。
 
     每个 `MeasureBox` 都交一条 `MeasureNoteSet`（空盒也交）；`onsets`/`supplementary`
-    （R-20）非空时先补回缺口符头，再逐头配干/横梁/符尾。`cut` 给了就按页复用二值化阈值
-    （class-5 每页一次）；不传保持旧的自适应阈值行为。
+    （R-20）非空时先补缺口符头；`group_beam_layers=True` 时用组级梁层裁决（class-5）。
     """
     if deg is None:
         inferred = infer_deg(system)
@@ -216,7 +229,8 @@ def read_system_notes(
             return [MeasureNoteSet(measure=box.index, notes=(), abstain=None)
                     for box in system.measures]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut,
+                            group_beam_layers=group_beam_layers)
     dot_marks = find_dots(
         arr, system, deg, symbols.heads, rests=symbols.rests,
         stems=symbols.stems, beams=symbols.beams, flags=symbols.flags, cut=cut)
@@ -290,24 +304,24 @@ def read_system_rhythm(
     onsets: Sequence[TabOnset] | None = None,
     supplementary: Sequence[TabOnset] = (),
     cut: float | None = None,
+    group_beam_layers: bool = False,
 ) -> list[MeasureRhythm]:
     """把五线谱读成逐小节逐拍节奏（SP-09..SP-11）；判不准就 abstain，不补、不猜。
 
     音符走 `note_duration`、休止走 `RestMark.kind`；`status` 只记符号判没判出，小节拍和
     另用 `sumMatches`/`sumReason` 记录（SP-11）。`cut` 给了就按页复用二值化阈值并透传给
-    全部检测器（class-5 每页一次）；不传保持旧的自适应阈值行为。
+    全部检测器（class-5 每页一次）；`group_beam_layers=True` 走组级梁层裁决。
     """
     if deg is None:
         inferred = infer_deg(system)
         if inferred is None:
-            return [
-                MeasureRhythm(measure=box.index, beats=(), status="unknown",
-                              abstain=NO_SYMBOLS, sumMatches=False,
-                              sumReason=SUM_NO_SYMBOLS)
-                for box in system.measures
-            ]
+            return [MeasureRhythm(measure=box.index, beats=(), status="unknown",
+                                  abstain=NO_SYMBOLS, sumMatches=False,
+                                  sumReason=SUM_NO_SYMBOLS)
+                    for box in system.measures]
         deg = inferred
-    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut)
+    symbols = _read_symbols(arr, system, deg, onsets, supplementary, cut=cut,
+                            group_beam_layers=group_beam_layers)
     rests = symbols.rests
     all_dots = find_dots(
         arr, system, deg, symbols.heads, rests=rests,
@@ -344,11 +358,9 @@ def read_system_rhythm(
             continue
         duration = _rest_duration(rest)
         reason = None if duration is not None else REST_UNKNOWN
-        evidence = (
-            f"rest_kind:{rest.kind}",
-            f"rest_hooks:{rest.hooks}" if rest.hooks is not None else "rest_hooks:0",
-            f"rest_dots:{dots}",
-        )
+        evidence = (f"rest_kind:{rest.kind}",
+                    f"rest_hooks:{rest.hooks}" if rest.hooks is not None else "rest_hooks:0",
+                    f"rest_dots:{dots}")
         entries[measure].append((
             centre_x,
             RhythmBeat(x=centre_x, duration=duration, dots=dots, rest=True, evidence=evidence),

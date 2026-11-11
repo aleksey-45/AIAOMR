@@ -87,7 +87,9 @@ def test_stem_beam_score_uses_attach_and_band_normalization() -> None:
     assert groups[0].bbox == (100.0, 200.0, 200.0, 205.0)
 
 
-def test_beam_group_consistent_is_support_inconsistent_is_neutral() -> None:
+def test_beam_group_uniform_support_legal_mixture_support_conflict_neutral() -> None:
+    """组级投票：各干层数相同 = uniform；合法部分梁 = legal_mixture（两者都 support/1.0）；
+    rank 覆盖不嵌套 = conflict（neutral/0.5，符干时值 abstain）。"""
     stems = [_stem(0, 100.0, 100.0, 200.0), _stem(1, 200.0, 100.0, 200.0)]
     consistent = [
         BeamSegmentCandidate(id="beam_segment:0", measure=1,
@@ -99,7 +101,7 @@ def test_beam_group_consistent_is_support_inconsistent_is_neutral() -> None:
                              margin=None, evidence=(), layer=2,
                              stem_ids=("stem:0", "stem:1")),
     ]
-    inconsistent = [
+    legal_mixture = [
         consistent[0],
         BeamSegmentCandidate(id="beam_segment:1", measure=1,
                              bbox=(90.0, 190.0, 110.0, 196.0), score=None,
@@ -111,12 +113,40 @@ def test_beam_group_consistent_is_support_inconsistent_is_neutral() -> None:
     assert all(edge.status == "support" for edge in _edges_of(edges, "beam-group"))
     assert _edges_of(edges, "beam-group")[0].score == pytest.approx(1.0)
     assert groups[0].layers == (2, 2)
+    assert groups[0].classification == "uniform"
+    assert "classification:uniform" in _edges_of(edges, "beam-group")[0].evidence
 
     edges, groups, _chords = build_edges(
-        SystemCandidates(stems=stems, beam_segments=inconsistent), _DEG)
+        SystemCandidates(stems=stems, beam_segments=legal_mixture), _DEG)
+    assert all(edge.status == "support" for edge in _edges_of(edges, "beam-group"))
+    assert _edges_of(edges, "beam-group")[0].score == pytest.approx(1.0)
+    assert groups[0].layers == (2, 1)
+    assert groups[0].classification == "legal_mixture"
+    assert "classification:legal_mixture" in _edges_of(edges, "beam-group")[0].evidence
+
+
+def test_beam_group_conflict_is_neutral_and_keeps_incidents_token() -> None:
+    """rank1 跨 {0,1}、rank2 跨 {1,2}：每干层数 (1,2,1) 但覆盖不嵌套 → conflict。"""
+    stems = [_stem(index, x, 100.0, 200.0) for index, x in
+             enumerate((100.0, 200.0, 300.0))]
+    conflicting = [
+        BeamSegmentCandidate(id="beam_segment:0", measure=1,
+                             bbox=(90.0, 200.0, 210.0, 206.0), score=None,
+                             margin=None, evidence=(), layer=1,
+                             stem_ids=("stem:0", "stem:1")),
+        BeamSegmentCandidate(id="beam_segment:1", measure=1,
+                             bbox=(190.0, 190.0, 310.0, 196.0), score=None,
+                             margin=None, evidence=(), layer=2,
+                             stem_ids=("stem:1", "stem:2")),
+    ]
+    edges, groups, _chords = build_edges(
+        SystemCandidates(stems=stems, beam_segments=conflicting), _DEG)
+
     assert all(edge.status == "neutral" for edge in _edges_of(edges, "beam-group"))
     assert _edges_of(edges, "beam-group")[0].score == pytest.approx(0.5)
+    assert groups[0].classification == "conflict"
     assert "inconsistent_incidents" in _edges_of(edges, "beam-group")[0].evidence
+    assert "classification:conflict" in _edges_of(edges, "beam-group")[0].evidence
 
 
 def test_flag_stem_support_and_neutral_when_hooks_unknown() -> None:

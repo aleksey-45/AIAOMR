@@ -7,16 +7,16 @@
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
 from ..kernel.contracts import MeasureRead, Skeleton, System
-from ..kernel.ir import Beat, TimeSignature
+from ..kernel.ir import Beat
 from . import geometry_jobs
 from .locate.page import detection_gray
 from .locate.preprocess import adaptive_cut
+from .rhythm_band_payload import BandRead, band_payload, read_band_task
 from .rhythm_second_opinion_cache import (
     SECOND_OPINION_BAND_DEG as _SECOND_OPINION_BAND_DEG,
 )
@@ -27,6 +27,17 @@ from .rhythm_second_opinion_cache import (  # noqa: F401 - to_cache/from_cache �
 from .staff.rhythm import read_system_rhythm
 from .staff.rhythm_types import REST_UNKNOWN, MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
+
+#: 谱带 payload 链路已搬到 `rhythm_band_payload.py`（facade 行数预算）；旧私有名保留给测试/调用方。
+_BandRead = BandRead
+_payload_of = band_payload
+
+
+def _read_task(
+        payload: tuple[bytes, str, list[dict], float | None, bool]) -> list[MeasureRhythm]:
+    """子进程入口（facade 包装）：把读数函数固定为本模块的 `read_system_rhythm`，保住既有测试缝。"""
+    return read_band_task(payload, read_system_rhythm)
+
 
 _SECOND_OPINION_SERIAL_TASKS = 2
 #: 视频尺度（class 5 播放器截图 deg≈17）才启用 TAB anchor 补回符头；class-3 deg≈35.5 不变。
@@ -70,22 +81,6 @@ def _system_band(arr: np.ndarray, system: System, deg: float) -> tuple[np.ndarra
     return band, sub_system
 
 
-@dataclass(frozen=True)
-class _BandRead:
-    """一个系统带要读的系统几何 + 该页整页 cut；class-3 默认路径 `cut=None`（旧行为）。"""
-    system: System
-    cut: float | None
-
-
-def _read_task(payload: tuple[bytes, str, list[dict], float | None]) -> list[MeasureRhythm]:
-    """子进程入口：谱线带 PNG + 系统 JSON + 拍号 + 该页 cut → 该系统的逐小节几何节奏。"""
-    png, system_json, signatures, cut = payload
-    band = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE).astype(np.float32)
-    system = System.model_validate_json(system_json)
-    time_signatures = [TimeSignature.model_validate(item) for item in signatures]
-    return list(read_system_rhythm(band, system, time_signatures, cut=cut))
-
-
 def _bands_iter(pageset, images: list, wanted: set[int]):
     """惰性产目标小节的谱带：每页只转一次灰度、只算一次整页 cut，供流式提交（C4）。"""
     for page, image in zip(pageset.pages, images):
@@ -99,22 +94,13 @@ def _bands_iter(pageset, images: list, wanted: set[int]):
             page_cut = adaptive_cut(gray) if video_scale else None
             for system in systems:
                 band, sub_system = _system_band(gray, system, page.deg)
-                yield band, _BandRead(system=sub_system, cut=page_cut)
+                yield band, _BandRead(system=sub_system, cut=page_cut, video_scale=video_scale)
 
 
 def _expected_bands(pageset, wanted: set[int]) -> int:
     """与 `_bands_iter` 同口径的系统带数量（提交前决定串行/池/worker 数，不做像素工作）。"""
     return sum(1 for page in pageset.pages for system in page.systems
                if any(box.index in wanted for box in system.measures))
-
-
-def _payload_of(
-    band: tuple[np.ndarray, _BandRead], signatures
-) -> tuple[bytes, str, list[dict], float | None]:
-    """一个谱带 + 系统几何 + 拍号 + 该页 cut → 子进程 payload（PNG 无损 8U，比 raw 小两个数量级）。"""
-    data, read = band
-    return (cv2.imencode(".png", data)[1].tobytes(),
-            read.system.model_dump_json(), signatures, read.cut)
 
 
 def submit_geometry(pageset, images: list, time_signatures, measures) -> geometry_jobs.GeometryJob:
@@ -133,7 +119,8 @@ def collect_geometry(job: geometry_jobs.GeometryJob) -> dict[int, MeasureRhythm]
     """等几何读数并汇总（只保留 `wanted` 小节）；共享预热池不在 collect 里关闭。"""
     return geometry_jobs.collect_geometry(
         job, lambda band, read: read_system_rhythm(
-            band, read.system, job.time_signatures, cut=read.cut))
+            band, read.system, job.time_signatures, cut=read.cut,
+            group_beam_layers=read.video_scale))
 
 
 def abort_geometry(job: geometry_jobs.GeometryJob) -> None:
@@ -299,10 +286,10 @@ def refine_rhythms_with_tab_onsets(
                 band, sub_system = _system_band(gray, system, deg)
                 page_reads = read_system_rhythm(
                     band, sub_system, time_signatures,
-                    onsets=onsets, supplementary=onsets, cut=page_cut)
+                    onsets=onsets, supplementary=onsets, cut=page_cut, group_beam_layers=True)
                 band_reads = read_system_rhythm(
                     band, sub_system, time_signatures,
-                    onsets=onsets, supplementary=onsets)
+                    onsets=onsets, supplementary=onsets, group_beam_layers=True)
                 for page_measure, band_measure in zip(page_reads, band_reads):
                     index = int(page_measure.measure)
                     page_ok = _clean(page_measure)
@@ -329,7 +316,7 @@ def refine_rhythms_with_tab_onsets(
             if retry:
                 # 系统带 cut 与整页 cut 可能差 1 级（m31）：只对仍 rest_unknown 且不 clean 的用整页重读。
                 for measure in read_system_rhythm(
-                        gray, system, time_signatures, cut=page_cut):
+                        gray, system, time_signatures, cut=page_cut, group_beam_layers=True):
                     index = int(measure.measure)
                     if index in retry and _clean(measure):
                         updated[index] = _repair_video_tie_flags(measure, time_signatures)

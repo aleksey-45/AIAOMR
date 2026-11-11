@@ -185,6 +185,21 @@ value / edge_type / source(synthetic|heldout_page) / samples
   `stem-beam` 入射计数只用 support 边；`inconsistent` = 组内各符干入射梁段数不唯一；
   `rate = inconsistent / evaluable`。分母必须报（组数/evaluable 组数），且与 P2 的组级
   层数投票口径分开记录，不得混算。
+- **P2 组级层数投票口径**（2026-11-11 补充，S-REL-4）：组 = 共享符干的梁段 + **平行兄弟组**
+  （x 重叠 ≥ `BEAM_GROUP_OVERLAP_RATIO`、梁中心 y 差在 `BEAM_GROUP_LAYER_GAP_DEG` 带内；
+  视频尺度端点裁剪会导致同一组的两层梁各只接一根符干，必须按组合并）。组内每根梁的覆盖
+  = 原接符干 ∪ 组内符干 x 落在 `[x0-END_TOL, x1+END_TOL]`（`BEAM_GROUP_END_TOL_DEG`）者
+  （补偿端点裁剪；合法部分梁的缺口是一整根符干间距，远大于该容差，不会被吞）；**互补覆盖
+  规则**：合并组恰由两个"各一根梁"的初始子组构成时（端点裁剪把同一梁组的两层各切到一根
+  符干的精确形态；单独一根梁成组 = 没有主梁的钩、不能独立成立），两根梁互为补齐层、覆盖
+  组内全部符干（每干层数 = 组内梁数）；`[2,1]` 等多层组合仍只走 `END_TOL` 容差。
+  每符干层数 = 覆盖它的梁数。分类：
+  `uniform`（各干层数相同）、`legal_mixture`（层数不同，但按"到自由端距离"排序后每干覆盖的
+  rank 是前缀、各 rank 覆盖符干集合连续且逐层嵌套——如合法 16+16+8）、
+  `conflict`（不满足上述条件，或梁覆盖符干不连续）；**conflict 组的符干时值必须 abstain
+  （`beam_group_conflict`），不得按入射计数猜**。指标：`classification.{uniform,legal_mixture,
+  conflict,missing}`、`conflictRate = conflict/evaluable`、`layerRate = 1 - conflict/evaluable`
+  （evaluable = 非 missing 组数；无 token 的旧 artifact 记 missing，两个率为 null）。
 
 #### 5.1.3 artifact 字段（`relations-{corpus}.json`）
 

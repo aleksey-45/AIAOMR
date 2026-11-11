@@ -294,7 +294,7 @@ def build_edges(candidates: SystemCandidates, deg: float) -> tuple[list, list, l
     edges: list[RelationEdge] = []
     edges += head_stem_edges(candidates, deg)
     edges += stem_beam_edges(candidates, deg)
-    groups, group_edges = group_beams(candidates)
+    groups, group_edges = group_beams(candidates, deg)
     edges += group_edges
     edges += flag_stem_edges(candidates)
     edges += tab_note_edges(candidates, deg)

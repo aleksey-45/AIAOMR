@@ -19,6 +19,7 @@ HEAD_FILL_UNKNOWN = "head_fill_unknown"
 STEM_MISSING = "stem_missing"
 FLAG_UNKNOWN = "flag_unknown"
 BEAM_FLAG_CONFLICT = "beam_flag_conflict"
+BEAM_GROUP_CONFLICT = "beam_group_conflict"
 LEVELS_GT_3 = "levels_gt_3"
 REST_UNKNOWN = "rest_unknown"
 MULTI_REST = "multi_rest"
@@ -177,3 +178,6 @@ class Symbols:
     flag_hooks: dict[int, int | None]
     #: 连音后半的符头下标（R-21 `find_ties`）。
     tied_heads: frozenset[int] = frozenset()
+    #: 组级梁层裁决（class-5 接线，`group_beam_layers=True` 才有）：每干层数（含端点裁剪补偿），
+    #: `None` 项 = 该干所在组 conflict/unknown；整体 `None` = 未启用（class-3 旧路径）。
+    beam_group_layers: tuple[int | None, ...] | None = None

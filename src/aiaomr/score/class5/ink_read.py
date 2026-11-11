@@ -103,7 +103,8 @@ def refine_with_ink(
             readings = {
                 int(item.measure): item
                 for item in read_system_rhythm(
-                    normalized, system, time_signatures, cut=observation.cut)
+                    normalized, system, time_signatures, cut=observation.cut,
+                    group_beam_layers=True)
             }
             for index in indices:
                 candidate = readings.get(index)
