@@ -61,6 +61,9 @@ _REST_W_DEG = (0.35, 1.7)
 _REST_MIN_AREA_DEG2 = 0.02
 # 被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格 就合并（R-19）。
 _REST_MERGE_OVERLAP = 0.45
+#: class-5 视频尺度：抗锯齿让"点+斜钩"只有 ~30% x 重叠，仍应视为同一休止字形。
+_REST_VIDEO_DEG_MAX = 24.0
+_REST_MERGE_OVERLAP_VIDEO = 0.30
 _REST_MERGE_GAP_DEG = 0.60
 # 贴线判定容差（半休止坐在线上、全休止挂在线上）（R-19）。
 _REST_LINE_SNAP_DEG = 0.30
@@ -136,7 +139,8 @@ def _components(mask: np.ndarray, y0: int, x0: int) -> list[_Glyph]:
     return glyphs
 
 
-def _first_mergeable(glyphs: list[_Glyph], gap_limit: float) -> tuple[int, int] | None:
+def _first_mergeable(glyphs: list[_Glyph], gap_limit: float,
+                     overlap_limit: float = _REST_MERGE_OVERLAP) -> tuple[int, int] | None:
     """按原贪心口径（i 升序、j 升序）找第一对可合并碎片；x 不相邻的成对直接剪掉。"""
     count = len(glyphs)
     if count < 2:
@@ -154,7 +158,7 @@ def _first_mergeable(glyphs: list[_Glyph], gap_limit: float) -> tuple[int, int] 
                 continue
             second = glyphs[j]
             overlap = min(first.x1, second.x1) - max(first.x0, second.x0) + 1.0
-            if overlap < _REST_MERGE_OVERLAP * min(first.width, second.width):
+            if overlap < overlap_limit * min(first.width, second.width):
                 continue
             gap = max(first.top, second.top) - min(first.bottom, second.bottom) - 1.0
             if gap > gap_limit:
@@ -164,11 +168,13 @@ def _first_mergeable(glyphs: list[_Glyph], gap_limit: float) -> tuple[int, int] 
 
 
 def _merge_fragments(glyphs: list[_Glyph], deg: float) -> list[_Glyph]:
-    """合并被谱线切断的碎片：x 重叠 ≥45%、纵向间隙 ≤0.60 格。保持原贪心顺序。"""
+    """合并被谱线/抗锯齿切断的碎片：x 重叠 ≥45%（视频尺度 ≥30%）、纵向间隙 ≤0.60 格。"""
     merged = list(glyphs)
     gap_limit = _REST_MERGE_GAP_DEG * deg
+    overlap_limit = (_REST_MERGE_OVERLAP_VIDEO
+                     if 0.0 < deg <= _REST_VIDEO_DEG_MAX else _REST_MERGE_OVERLAP)
     while True:
-        pair = _first_mergeable(merged, gap_limit)
+        pair = _first_mergeable(merged, gap_limit, overlap_limit)
         if pair is None:
             return merged
         i, j = pair

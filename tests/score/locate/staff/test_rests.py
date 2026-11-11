@@ -109,3 +109,18 @@ def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
     assert getattr(rests_module, name) == value
 
 
+def _glyph(x0: int, x1: int, y0: int, y1: int):
+    from aiaomr.score.locate.staff.rest_types import Glyph
+
+    xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+    return Glyph(ys=ys.ravel().astype(float), xs=xs.ravel().astype(float))
+
+
+def test_video_scale_merges_small_x_overlap_fragments() -> None:
+    """class-5 视频尺度：抗锯齿让"点+斜钩"只有 ~30% x 重叠，仍应合并；class-3 不改。"""
+    first = _glyph(10, 29, 10, 29)
+    second = _glyph(24, 43, 28, 47)
+    assert len(rests_module._merge_fragments([first, second], 17.0)) == 1
+    assert len(rests_module._merge_fragments([first, second], 35.5)) == 2
+
+
