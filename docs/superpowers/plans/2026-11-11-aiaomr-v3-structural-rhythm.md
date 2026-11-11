@@ -41,7 +41,7 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
   → primitive 候选集（符头/符干/梁段/符尾/休止/附点/连音/小节线，带分数）
   → 符号图（head-stem、stem-beam、beam-group、rest-head/stem 互斥、tie 链）
   → 梁组层数一致性（组内共享时值）
-  → 小节节奏解析（DP/约束：拍号 + TAB onset + tie + 梁组）
+  → 小节节奏候选选择/约束校验（拍号 + TAB onset + tie + 梁组；DP 仅作可选兜底）
   → 不变量校验（拍和 / TAB / onset）
   → IR；无解则 abstain
 ```
@@ -67,7 +67,8 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 | **P0 基线/语料/开关** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；新增 `structural_read` flag（默认 False），旧路径零变化；指标下沉到 primitive/小节级 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 旧路径所有指标与现在完全一致；语料一键可跑 |
 | **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数，不改变旧决策；图边：head-stem、stem-beam、beam-group、rest 互斥、tie | 新 `score/structure/*`、`tests/score/test_structure_*` | 旧路径不变；候选召回不低于旧接受集；图构建/单测通过 |
 | **P2 梁组一致性** | 梁段按端点/斜率/间距聚组；组内层数由平行梁段数量/间距整体投票；组内共享时值；只替换 class-5 逐音符 `beam_layers` | `score/structure/beam_groups.py`、`score/staff/rhythm.py`（适配）、`score/beams/*` adapter、tests | 雨爱 m13/m15 overfilled 消失或明确 abstain；花火页1/4帧 barErrors 不回归；class-3 逐字节不变 |
-| **P3 小节节奏 DP** | 每 onset 保留时值候选；约束：拍和=拍号、TAB onset 数、tie 连续、梁组层数；目标证据分数最大；无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱 barErrors 显著下降（暂定目标 ≤15，truth 到位后复核）；解析覆盖/abstain 可解释；花火/class-3 不回归 |
+| **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、TAB onset 数、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；歧义/无解明确 abstain；花火/class-3 不回归 |
+| **P3b 可选 DP/局部搜索（非必做）** | 仅当 P3a 统计显示“多候选歧义”是主要残差时才实现；状态=onset×已用 ticks×tie/梁组状态；只选已有候选、不生成新时值；默认关闭，held-out 验证通过才启用 | `score/structure/rhythm_search.py`（可选）、tests | 歧义小节有明确收益；无收益则删除该模块，保留 P3a |
 | **P4 迁移/退役** | class-5 默认切新路径；旧路径保留一版 fallback；删除旧 class-5 逐符号决策函数/测试/缓存/文档；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者 |
 
 ### P2 详细（第一块可验证收益）
@@ -78,13 +79,23 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 4. 与符干-符头附着结果结合，得到组内每个音符的时值候选；
 5. 失败（组内矛盾/梁段缺失）→ 该组 abstain，不猜。
 
-### P3 详细
+### P3a 详细（必做，先不写 DP）
 
 - 输入：每小节 onset 列表（TAB block x + 符头候选）、时值候选、tie 候选、梁组；
-- 状态：按 onset 顺序 + 已用 ticks；
-- 约束：总 ticks=拍号、TAB 数一致、tie 前后连续、梁组内层数一致；
-- 目标：候选证据分（梁组一致性/符干附着/休止互斥）最大；
-- 无可行解 → 该小节 abstain，交给模型/二次读，而不是用局部阈值补。
+- 先做**局部约束传播**：梁组层数固定该组时值；TAB onset 数固定发声音符数；tie 固定前后连接；
+- 再检查：候选时值 + 休止能否恰好凑成拍号；能且唯一 → 接受；多解 → abstain（不用 bar sum 猜）；
+- 不允许“为了凑满小节”合成音/休止；无解 → 该小节 abstain，交给模型/二次读；
+- 输出 `RhythmParse`（beats/abstain/evidence），不写 IR。
+
+### P3b 何时才需要 DP
+
+只有 P3a 的统计表明以下情况是主要残差时才做：
+
+- 同一小节存在多组**都有结构支持**的时值候选（例如梁层候选矛盾、tie 归属多解）；
+- 简单传播无法唯一化，而 DP 能用“全局拍和 + tie 连续”在候选中选出唯一解；
+- 且 held-out 页上 DP 比 P3a 的 clean/barErrors 明显更好。
+
+若 P3a 已把雨爱歧义率压到很低，P3b 直接不做；DP 不是目标，可解释的候选选择才是。
 
 ## 接口约定（暂定，名字可调）
 
@@ -147,7 +158,8 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 ## 第一步
 
 先执行 **P0 + P1**，随后立即做 **P2 梁组一致性 spike**；P2 不改大局，但足以验证“结构方法是否
-真的优于阈值”。P2 在雨爱 m13/m15 有效且花火/class-3 不回归后，再进 P3。
+真的优于阈值”。P2 在雨爱 m13/m15 有效且花火/class-3 不回归后，再进 **P3a 候选约束选择**；
+P3b 的 DP 只有在 P3a 统计证明“多候选歧义”是主要残差时才做，不做默认。
 
 ## 执行记录
 
