@@ -53,6 +53,7 @@ RelationEdge:
 | `flag-stem` | flag ↔ stem | 符尾贴符干自由端 |
 | `tab-note` | tab_block ↔ head/note | onset/弦/品/技法 |
 | `rest-tab` | rest ↔ tab_block/空档 | TAB 与休止互斥/范围 |
+| `dot-attach` | dot ↔ head/rest | 附点附着到宿主 |
 | `tie` | 前后 head/note | tie 链 |
 | `chord-member` | head ↔ chord onset | 同 onset 弦集合 |
 
@@ -72,6 +73,7 @@ RelationEdge:
 - 头-干附着分（dx/dy 归一化、端点覆盖、长干标记）；
 - 梁段/梁组一致度；
 - 符尾钩数候选分；
+- 附点字形分、附点-宿主附着分；
 - tie 命中分/margin；
 - 休止字形分与 TAB 冲突分。
 
@@ -121,6 +123,8 @@ value / edge_type / source(synthetic|heldout_page) / samples
 
 - edge precision/recall/F1；
 - relation-specific：head-stem 未附着头率/无头符干率、beam-group 一致率/组归属 P-R、flag 钩数 P/R、TAB-note onset 命中率/弦集合/pitch 一致率、rest-TAB 冲突率、tie 链 P/R；
+- 附点：宿主匹配后的 P/R、附点数 0/1/2 准确率、附着率、时长混淆矩阵；
+- 休止：类别 P/R（rect/hook/squiggle/bar/unknown）、误休止率、漏休止率、休止时值混淆、多小节休止段数/计数；
 - 至少报两个操作点 + PR 曲线或 risk–coverage，不只报单阈值。
 
 ### 5.2 系统级指标
@@ -139,6 +143,7 @@ value / edge_type / source(synthetic|heldout_page) / samples
 - 雨爱：465 heads / 493 stems / 30 未附着头（6.5%）/58 无头符干（11.8%）/75 tie/5 flag（含 score 0.184）。
 - 梁组“组内入射数不一致”：雨爱 32/143=22.4%，花火 v6 36/63=57.1%。
 - TAB：雨爱 11/396 onset 无头、80/465 头无 anchor（17.2%）；v6 3/248、54/299。
+- 附点/休止：雨爱 41/20、v6 65/11；`DotMark`/`RestMark` 无 score、无 P/R；rest-TAB 冲突仅临时定义（0/20、0/11）。
 - 现有报告仍缺 accept precision/coverage/ECE/relation P-R。
 
 ## 6. 弃权层级
