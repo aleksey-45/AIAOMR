@@ -15,6 +15,7 @@ import numpy as np
 from ..kernel.contracts import MeasureRead, Skeleton, System
 from ..kernel.ir import Beat, TimeSignature
 from . import geometry_jobs
+from .locate.page import detection_gray
 from .locate.preprocess import adaptive_cut
 from .rhythm_second_opinion_cache import (
     SECOND_OPINION_BAND_DEG as _SECOND_OPINION_BAND_DEG,
@@ -27,7 +28,6 @@ from .staff.rhythm import read_system_rhythm
 from .staff.rhythm_types import REST_UNKNOWN, MeasureRhythm, RhythmBeat, quality_of
 from .verify.invariants import check_bar_duration, effective_ts, expected_ticks, ticks_of
 
-#: 任务数不超过它就在本进程读：小页/测试不值得起进程池。
 _SECOND_OPINION_SERIAL_TASKS = 2
 #: 视频尺度（class 5 播放器截图 deg≈17）才启用 TAB anchor 补回符头；class-3 deg≈35.5 不变。
 _VIDEO_RHYTHM_DEG_MAX = 24.0
@@ -92,10 +92,11 @@ def _bands_iter(pageset, images: list, wanted: set[int]):
         systems = [system for system in page.systems
                    if any(box.index in wanted for box in system.measures)]
         if systems:
-            gray = _gray(image)
-            # 该页只算一次整页 cut；class-3（deg>24）不传 cut，保持旧行为。
-            page_cut = (adaptive_cut(gray)
-                        if 0.0 < page.deg <= _VIDEO_RHYTHM_DEG_MAX else None)
+            video_scale = 0.0 < page.deg <= _VIDEO_RHYTHM_DEG_MAX
+            # class-5 视频尺度：PIL 图先彩色/UI 置白；数组输入（测试/回放）走旧 _gray。
+            gray = (detection_gray(image)
+                    if video_scale and hasattr(image, "convert") else _gray(image))
+            page_cut = adaptive_cut(gray) if video_scale else None
             for system in systems:
                 band, sub_system = _system_band(gray, system, page.deg)
                 yield band, _BandRead(system=sub_system, cut=page_cut)
@@ -244,7 +245,6 @@ def _repair_video_tie_flags(measure: MeasureRhythm, time_signatures) -> MeasureR
     )
 
 
-#: 双 cut 共识 stats 出参的键（小结号列表）。
 _CONSENSUS_KEYS = ("page_clean", "band_clean", "band_adopted", "disagreements")
 
 
@@ -285,8 +285,10 @@ def refine_rhythms_with_tab_onsets(
             if deg <= 0 or deg > _VIDEO_RHYTHM_DEG_MAX:
                 continue
             if gray is None:
-                # 该页只转一次灰度、只算一次整页 cut；带内两次读与整页二次读共用它。
-                gray = _gray(images[page_number - 1])
+                # 该页灰度/cut 只算一次；PIL 图彩色置白，数组输入走旧 _gray。
+                image = images[page_number - 1]
+                gray = (detection_gray(image) if hasattr(image, "convert")
+                        else _gray(image))
                 page_cut = adaptive_cut(gray)
             onsets = []
             for box in system.measures:
@@ -325,8 +327,7 @@ def refine_rhythms_with_tab_onsets(
                      and updated[int(box.index)].abstain == REST_UNKNOWN
                      and not _clean(updated[int(box.index)])]
             if retry:
-                # 系统带裁切的阈值与整页 cut 可能差 1 个灰度级（m31 实测）；只对仍然
-                # rest_unknown 且不 clean 的小节用整页灰度重读，别覆盖已采纳的 band 版。
+                # 系统带 cut 与整页 cut 可能差 1 级（m31）：只对仍 rest_unknown 且不 clean 的用整页重读。
                 for measure in read_system_rhythm(
                         gray, system, time_signatures, cut=page_cut):
                     index = int(measure.measure)

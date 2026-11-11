@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+from PIL import Image
 
 from aiaomr.kernel.ir import TimeSignature
 from aiaomr.score.rhythm_second_opinion import _repair_video_tie_flags
@@ -273,6 +274,42 @@ def _geometry_cuts(monkeypatch, pageset, wanted: set[int]) -> list[float | None]
     opinion.geometry_by_measure(
         pageset, [np.zeros((400, 600), np.uint8)], _SIGNATURES, wanted)
     return seen
+
+
+def test_video_scale_reads_blank_colored_overlay(monkeypatch) -> None:
+    """class-5 视频路径：PIL 页先做彩色/UI 置白再读（深色彩色块不能当墨）。"""
+    from aiaomr.score import rhythm_second_opinion as opinion
+
+    canvas = np.full((400, 600, 3), 255, np.uint8)
+    canvas[40:80, 50:120] = (30, 40, 160)  # 深蓝 UI 块
+    canvas[180:220, 180:260] = 0           # 真墨
+    captured: list[np.ndarray] = []
+
+    def fake_read(arr, system, signatures, **kwargs):
+        captured.append(np.array(arr, copy=True))
+        return []
+
+    monkeypatch.setattr(opinion, "read_system_rhythm", fake_read)
+    monkeypatch.setattr(opinion, "_system_band", lambda arr, system, deg: (
+        np.zeros((8, 8), np.uint8), system))
+    monkeypatch.setattr("aiaomr.score.verify.onset_anchor.onsets_of_blocks",
+                        lambda *args, **kwargs: [object()])
+    unresolved = MeasureRhythm(
+        measure=1, beats=(RhythmBeat(x=100.0, duration=None, dots=0, rest=True,
+                                     evidence=("rest_kind:unknown",)),),
+        status="partial", abstain="rest_unknown", sumMatches=False,
+        sumReason="symbols_unknown")
+    blocks = {1: [{"string": 1, "tied": False, "glyphs": 1, "x": 100.0,
+                   "xLeft": 90.0, "xRight": 110.0}]}
+
+    opinion.refine_rhythms_with_tab_onsets(
+        _video_pageset(), [Image.fromarray(canvas)], _SIGNATURES,
+        {1: unresolved}, blocks)
+
+    full_page = [item for item in captured if item.shape == (400, 600)]
+    assert full_page
+    assert int(full_page[-1][60, 80]) == 255  # 彩色 UI 置白
+    assert int(full_page[-1][200, 220]) == 0  # 无彩墨迹保留
 
 
 def test_geometry_reads_share_one_page_cut(monkeypatch) -> None:
