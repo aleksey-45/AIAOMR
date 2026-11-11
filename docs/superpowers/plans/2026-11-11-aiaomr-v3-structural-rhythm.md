@@ -30,8 +30,8 @@ tie/滑音、黄色高亮）一进入分布外，阈值悬崖立即出现。继�
 - **truth 只评分**：不把 truth/评测指标带进管线；不按小节白名单/单曲阈值调参。
 - **不新增依赖、不用 GPU**；不重写 `score/locate` 全部，保留版面/候选提取。
 - **不新增 magic number**：新判据优先用比例/局部中位数/图一致性；确需常量时登记
-  `docs/detectors.md`，并说明训练/留出验证与回退条件。
-- **可回退**：新路径用 feature flag 默认关闭；不达标不合并/不切默认。
+  `docs/detectors.md`，并说明训练/留出验证与稳定性条件。
+- **替换而非并行**：结构路径验收通过后直接切换并删除旧 class-5 语义决策，不保留长期 feature flag / fallback 双路径。
 - 源码文件 ≤400 行、函数 ≤100 行、注释+docstring ≤25%；新增模块不得破坏 `tests/test_layers.py`。
 
 ## 目标架构
@@ -86,6 +86,25 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 - 谱面图像负责“这个符号是什么/时值”，TAB 负责“这里必须有什么音、什么弦品、什么 onset”；
 - 两边冲突 → 该小节降级/abstain，不以任何一边单独硬判。
 
+## 关系评分与指标（当前缺口）
+
+当前实现的"分数/指标"明显偏局部：符头模板分、符干几何门、符尾钩数、tie 命中分；
+但真正决定语义的**关系**大多没有分数，也没有指标，导致 bar 和/字符串指标看起来还行，关系却是错的。
+
+| 关系 | 当前实现 | 应有角色 | 必须有的指标 |
+|---|---|---|---|
+| 符头-符干附着 | `dx/dy` 硬门，无 score | 附着证据分；未附着头必须能被解释 | 未附着头率、无头符干率、attach precision/recall |
+| 梁组一致性 | 逐音符 `beam_layers` 硬判 | 组级层数一致性，组内共享时值 | 梁组层数一致率、组归属 precision/recall |
+| TAB block ↔ 音符 | 只用于 string/pitch hint，无关系分 | onset/弦/品/技法强证据 | TAB-note onset 匹配率、chord 弦集合一致率、pitch 一致率 |
+| TAB 空档 ↔ 休止 | 无 TAB 约束，rest-first 局部判 | TAB presence 否决休止；空档约束切分 | 休止-TAB 冲突率、误休止率 |
+| tie/slide 链 | 单点 hit 分 + bool | 链级连续性与技法区分 | tie 链 precision/recall、slide/tie 混淆率 |
+| 和弦 membership | 无显式关系 | 同 x 多弦集合必须与符头集合一致 | 弦集合一致率、和弦漏/多音率 |
+| 小节节奏约束 | 事后 audit（barErrors） | 解析时硬约束/abstain | clean/abstain 率、barErrors、可解析覆盖率 |
+| 分数校准 | 无 | 概率校准 + accept/margin 操作点 | ECE、accept precision、coverage |
+
+**这些关系不允许只作为低权重 bonus 或干脆没有指标。** 弦/品/pitch、onset、tie 连续、拍和是硬约束/高权重证据；
+其余软证据权重由合成数据拟合，但每个关系必须有独立指标，否则失败不可诊断。
+
 ## 旧模块处置
 
 | 模块 | 处置 |
@@ -104,12 +123,12 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 
 | 阶段 | 内容 | 主要写作用域 | 验收 |
 |---|---|---|---|
-| **P0 基线/语料/开关** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；新增 `structural_read` flag（默认 False），旧路径零变化；指标下沉到 primitive/小节级 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 旧路径所有指标与现在完全一致；语料一键可跑 |
+| **P0 基线/语料** | 记录当前基线（花火 v6、雨爱、class-3 四曲）；建机械验收集（花火页1、4帧、雨爱、≥2 页 held-out 干净/不同缩放）；指标下沉到 primitive/小节级；不设生产双路径开关，结构阶段用测试/离线分支验证 | `cli/stage_read.py`、`tests/`、`out/analysis/`（不入库） | 基线完整；语料一键可跑；旧路径在验收前保持行为不变 |
 | **P1 候选 API + 图骨架** | 新增候选 dataclass / 图结构 / 旧检测器 adapter；只暴露候选+分数，不改变旧决策；图边：head-stem、stem-beam、beam-group、**tab-note（弦/品/onset/技法）**、rest 互斥、tie | 新 `score/structure/*`、`tests/score/test_structure_*` | 旧路径不变；候选召回不低于旧接受集；图构建/单测通过；TAB block 节点与 note/rest 的边可查询 |
 | **P2 梁组一致性** | 梁段按端点/斜率/间距聚组；组内层数由平行梁段数量/间距整体投票；组内共享时值；只替换 class-5 逐音符 `beam_layers` | `score/structure/beam_groups.py`、`score/staff/rhythm.py`（适配）、`score/beams/*` adapter、tests | 雨爱 m13/m15 overfilled 消失或明确 abstain；花火页1/4帧 barErrors 不回归；class-3 逐字节不变 |
 | **P3a 小节候选选择（必做）** | 每 onset 保留时值候选；用拍和=拍号、**TAB onset/空档**、tie 连续、梁组层数做**约束校验与候选选择**；不合成、不补拍；唯一一致解才接受，歧义/无解 abstain；接入 `read_merge` | `score/structure/rhythm_parse.py`、`score/read_merge.py`、`cli/stage_read.py`、tests | 雨爱可解析小节 clean 提升、barErrors 下降；TAB 与休止/音符冲突被明确处理；花火/class-3 不回归 |
 | **P3b 可选 DP/局部搜索（非必做）** | 仅当 P3a 统计显示“多候选歧义”是主要残差时才实现；状态=onset×已用 ticks×tie/梁组状态；只选已有候选、不生成新时值；默认关闭，held-out 验证通过才启用 | `score/structure/rhythm_search.py`（可选）、tests | 歧义小节有明确收益；无收益则删除该模块，保留 P3a |
-| **P4 迁移/退役** | class-5 默认切新路径；旧路径保留一版 fallback；删除旧 class-5 逐符号决策函数/测试/缓存/文档；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者 |
+| **P4 迁移/退役** | class-5 切新路径；删除旧 class-5 逐符号决策函数/测试/缓存/文档；更新 detectors/current-state | 旧模块、`docs/*`、cache 版本 | 全量 pytest/ruff/health/detector docs/class-3 bench 全绿；旧决策无消费者 |
 
 ### P2 详细（第一块可验证收益）
 
@@ -159,9 +178,9 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 | 门 | 条件 |
 |---|---|
 | G0 | 旧路径行为/指标零变化；语料与基线记录完成 |
-| G1 | 候选/图接口单测通过；旧路径仍零变化 |
-| G2 | 雨爱 m13/m15 结构修复；花火页 1/4 帧不回归；class-3 四曲逐字节不变 |
-| G3 | 雨爱 barErrors 降至 ≤15（暂定）；解析覆盖率/abstain 可解释；TAB-note onset/string-fret/pitch 一致率可测；花火/class-3 不回归；不按 truth 调参 |
+| G1 | 候选/图接口单测通过；每个关系边有 score 和独立 metric；旧路径仍零变化 |
+| G2 | 雨爱 m13/m15 结构修复；梁组层数一致率、头-干附着率、TAB-note onset 匹配率可测；花火/class-3 不回归 |
+| G3 | 雨爱 barErrors 降至 ≤15（暂定）；TAB onset/string-fret/pitch 一致率、chord 弦集合一致率、休止-TAB 冲突率、tie 链指标进验收；accept precision/coverage 可解释；不按 truth 调参；花火/class-3 不回归 |
 | G4 | class-5 默认切结构路径；旧 class-5 决策代码/测试/缓存/文档删除；全量门禁绿 |
 
 **当前基线（2026-11-11）**：
@@ -169,12 +188,15 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 - 花火 v6（修正 truth）：小节完全一致 106/107、弦品 303/303、bars 107/107、audit pitch=0/bar=0；
   页 1 51/51 + 88/88。
 - 雨爱：85 小节/415 音符；几何 clean 34/84；audit pitch=0/**barErrors=39**；truth 待补。
+- 雨爱关系现状（2026-11-11 抽查）：465 个符头中 **30 个未接符干（6.5%）**；493 个符干中 **58 个无头（11.8%）**；
+  75 条 tie 候选；只有 5 个 flag（其中 score=0.18 仍被接受）；`RestMark`/`Stem` 没有 score。
+  这些关系目前**没有任何指标**，正是“分数/指标严重不足”的位置。
 - class-3 四曲：ND 102/102、Клетка 65/65、老人与海 111/111、六兆年 alignment 162/162 /
   string 811/816 / bars 160/162 / audit bar=2；四曲基线不变是硬门。
 
 ## 测试与语料
 
-- **单测**：候选/图/梁组/DP 的合成用例；TAB block↔note/rest、string/fret→pitch、TAB 空档/休止互斥；旧路径 parity；feature flag 关闭时零变化。
+- **单测**：候选/图/梁组/DP 的合成用例；TAB block↔note/rest、string/fret→pitch、TAB 空档/休止互斥；旧路径 parity。
 - **机械语料**（不入库）：
   - 花火页 1、花火 4 帧（回归）；
   - 雨爱 7 帧（OOD）；
@@ -192,7 +214,7 @@ TAB 不是“辅助参考”，而是**弦/品/onset/技法的强锚点**；符�
 |---|---|
 | 候选组合爆炸 | 图/DP 按系统裁剪；超限 abstain；先只做梁组 |
 | canonical deg 重采样模糊 | 先只做候选级验证；不行则保留原尺度 + 比例特征 |
-| 双路径长期共存 | P4 强制删除旧 class-5 决策；旧路径只留一版 fallback |
+| 双路径长期共存 | P4 强制删除旧 class-5 决策；不保留 fallback 分支 |
 | 语料不足/再次过拟合 | 训练/留出分离；真实页只验收；参数由合成渲染标定 |
 | 短期 barErrors 不降 | 接受更多 abstain，以可解释错误换乱猜；不按单页硬开 |
 
