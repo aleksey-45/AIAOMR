@@ -7,6 +7,7 @@ import time
 from ..kernel.contracts import MeasureRead, MeasureResult
 from ..kernel.errors import ErrorCode
 from ..measure.read import read_systems
+from ..score.class5.ink_read import refine_with_ink
 from ..score.geometry_measures import (
     GeometryReads,
     build_reads,
@@ -245,8 +246,17 @@ def stage_read(ctx: RunContext) -> None:
     if ctx.args.input_class == CLASS5:
         blocks = (tab2.blocks_by_measure if tab2 is not None
                   else (tab1.blocks_by_measure if tab1 is not None else {}))
+        cut_stats: dict = {}
         rhythms = refine_rhythms_with_tab_onsets(
-            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms, blocks)
+            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms, blocks,
+            stats=cut_stats)
+        if any(cut_stats.get(key) for key in
+               ("band_adopted", "disagreements")):
+            ctx.reporter.emit("read", "read.class5.cut_consensus", **cut_stats)
+        rhythms, ink_info = refine_with_ink(
+            ctx.pageset, ctx.images, ctx.skeleton.timeSignatures, rhythms)
+        if ink_info:
+            ctx.reporter.emit("read", "read.class5.ink", **ink_info)
         save_geometry_cache(ctx.out_dir / RHYTHM_GEOMETRY, ctx.sha,
                             ctx.skeleton.timeSignatures, ctx.pageset, rhythms)
     tab = tab2 if tab2 is not None else tab1
