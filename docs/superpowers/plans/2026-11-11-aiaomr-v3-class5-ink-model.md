@@ -78,7 +78,10 @@ P0–P2 的目标是把它升级为"每页一次标定 → 背景归一化 + 相
 - **真实页退化案例**（NIGHT DANCER 第1页缩到宽 2560，`tools/make_degraded_corpus.py`）：
   JPEG q15/扫描噪点/彩色条下各方法稳定；observe weak 与旧干净 mask 的 F1≈0.99（Otsu 0.92、
   Sauvola 0.965），支持弱墨口径兼容旧行为；**player_ui 下 legacy F1 0.44、observe weak 0.80** →
-  observe 前必须彩色/UI 置白（P1b 当前用 plain L，列为待修）；20% 低分辨率下所有方法与 locate 都失败。
+  observe 前必须彩色/UI 置白（P1b 已修为 `detection_gray`，加"深色彩色覆盖不参与墨"测试；
+  本曲受控回放 IR 与修复前逐小节一致，仅 quality inkFraction 轻微变化）。
+- 20% 低分辨率下所有方法与 locate 都失败（`E_NO_SYSTEM` 类）；class-5 deg≈17（≈50% 600dpi）
+  在稳定区，但分辨率下限必须由定位/质量门拦住。
 - **P2 真实内容模拟**（同一页模拟 4 帧 2560×1440、固定屏幕水印、JPEG q35）：
   旧拼页 MSE 7.68 → consensus 56.16；假匹配 score 中位 0.994/agreement 0.930，
   **19/37 假匹配通过默认阈值 0.90/0.85**；行投影被周期谱线/TAB 行主导、列投影因版式相似偏高，
