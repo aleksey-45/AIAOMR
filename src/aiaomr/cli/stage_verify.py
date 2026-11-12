@@ -12,6 +12,7 @@ from .context import RunContext
 from .geometry_cache import load_geometry_cache, save_geometry_cache
 from .helpers import RHYTHM_GEOMETRY, write_json
 from .reread import integrate_corrections
+from .stage_input import CLASS5
 
 
 def _apply_rhythm_second_opinion(ctx: RunContext, tab) -> dict:
@@ -61,6 +62,24 @@ def relations_for_judgements(ctx: RunContext) -> list[dict] | None:
     for graph in graphs:
         rows.extend(graph.judgement_edges())
     return rows or None
+
+
+def _read_parse_judgement(ctx: RunContext) -> dict | None:
+    """class-5 的 `judgements.readParse`：read 阶段合并决策统计 + abstain 小节原因。
+
+    class-3（或 class-5 没跑合并）返回 None → 不写字段。只追加判定证据，
+    不改 A1–A9 语义与排序（`ctx.reads` 已经在 read 阶段定稿）。
+    """
+    if int(ctx.args.input_class) != CLASS5:
+        return None
+    summary = getattr(ctx, "parse_summary", None)
+    if not summary:
+        return None
+    abstains = {
+        str(int(measure)): str(reason)
+        for measure, reason in getattr(ctx, "parse_abstains", {}).items()
+    }
+    return {**summary, "abstains": abstains}
 
 
 def tab_facts_for_verify(ctx: RunContext):
@@ -122,6 +141,10 @@ def stage_verify(ctx: RunContext) -> None:
     relations = relations_for_judgements(ctx)
     if relations is not None:
         judgements["relations"] = relations
+    # P3a 解析证据落点：class-5 才写 readParse（class-3 不写该字段）。
+    read_parse = _read_parse_judgement(ctx)
+    if read_parse is not None:
+        judgements["readParse"] = read_parse
     write_json(ctx.out_dir / "judgements.json", judgements)
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
                       rereadAdopted=0,

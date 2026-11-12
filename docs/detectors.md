@@ -485,3 +485,11 @@
 | 结构 dump 版本（P1） | `DUMP_VERSION`=1：`structure-{corpus}.json` 的 nodes/edges 契约或截断口径变了就 +1 | `score/structure/dump.py::DUMP_VERSION` | 产物版本（非阈值） |
 | 梁组级层数投票（P2/S-REL-4） | `BEAM_GROUP_OVERLAP_RATIO`=0.5（两梁 x 重叠 ≥ min(跨度)×该比例才算平行同组）；`BEAM_GROUP_LAYER_GAP_DEG`=(0.5, 2.0)（平行梁中心 y 差在该带内算同组相邻层，格）；`BEAM_GROUP_END_TOL_DEG`=0.45（梁段 x 端点离符干 ≤ 该值算覆盖，补偿视频尺度端点裁剪；合法部分梁缺口是整根符干间距 ~3 格，远大于容差）+ **互补覆盖规则**（合并组恰由两个"各一根梁"的初始子组构成时，两梁互为补齐层、覆盖组内全部符干——端点裁剪把同一梁组的两层各切到一根符干的精确形态） | `score/structure/beam_groups.py::BEAM_GROUP_OVERLAP_RATIO`/`BEAM_GROUP_LAYER_GAP_DEG`/`BEAM_GROUP_END_TOL_DEG`（spec-structural-scoring §5.1.2「P2 组级层数投票口径」） | **单样本初值，待更多页标定**：雨爱 class-5 真图（deg=13.25）端点裁剪有两种形态——① `[1,1]` 两单梁组（m13：需补 7.5px=0.57 格）走互补规则；② `[2,1]` 组（m15/m21/m49：主梁端点需补 4px=0.30 格，而另一梁左端距 stem 7.5px 不可补）走 0.45 容差（5.96px，落在 [4,7.5) px 中段）。全 dump 分类 uniform 144 / legal_mixture 32 / conflict 1；花火 dump 无合并组（38/36/0）。**回退条件**：花火 page1 指标下降或 ND 标注梁层准确率下降 → 退回逐干入射计数（本判据只在 class-5 接线） |
 
+
+| 视频尺度符干列组（P3a-R1） | STEM_VIDEO_DEG_MAX=24.0；STEM_ATTACH_RELAX_DX_DEG=1.10；STEM_CORE_LENGTH_RATIO=1.5；STEM_WIDE_ROW_FACTOR=2.0 | `score/locate/staff/stem_columns.py::STEM_VIDEO_DEG_MAX` 等（P3a-R1；stems.py re-export 旧名） | 雨爱 class-5 真图：短第二梁/斜梁残端并入符干列组曾把符干心拉偏 13px、整根拒（stem_missing 24→3）；二次配对覆盖 dx 0.87–1.02 格（m14/17/19/23/31/41/42/46/48/57/59/61/66/74/75）；class-3 deg35.5 不进门控。回退：花火 page1/audit 或 class-3 16 sha 不满足 |
+| 视频尺度 16 分休止（P3a-R2） | _REST_SIXTEENTH_H_DEG=(2.1,2.9)、_REST_SIXTEENTH_W_DEG=(0.85,1.55)、_REST_SIXTEENTH_FILL_MAX=0.45、_REST_BULB_MIN_AREA_PX=8、_REST_BULB_MAX_AREA_PX=90、_REST_BULB_ASPECT_MAX=1.8 | `score/locate/staff/rests.py::_REST_SIXTEENTH_H_DEG` 等（P3a-R2；class-5 deg≤24 门控） | 正样本：雨爱 m20/43/70 的"两圆点+斜干"16 分休止（m20/m43 修后 32/32 complete）；负样本：m20 x1899 符干碎片、m33 三处 y99 符干/弧线碎片不命中；class-3 同形状仍走 squiggle。回退条件同上 |
+| 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_SIXTEENTH_W_DEG`` | 同上一行 |
+| 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_SIXTEENTH_FILL_MAX`` | 同上一行 |
+| 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_MIN_AREA_PX`` | 同上一行 |
+| 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_MAX_AREA_PX`` | 同上一行 |
+| 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_ASPECT_MAX`` | 同上一行 |

@@ -107,6 +107,15 @@ _REST_LINE_ROW_PAD_PX = 1
 _REST_SLASH_ANGLE_DEG = (30.0, 75.0)
 _REST_SLASH_STRAIGHT_DEG = 0.12
 _REST_SLASH_MIN_LEN_DEG = 0.9
+# 视频尺度 16 分休止：两个符头状圆点 + 斜干（高 2.1-2.9 格、宽 0.85-1.55 格、填充 ≤0.45）。
+# 与四分休止（高 ≥3.2 格）和符干/符头碎片（腐蚀后只剩一个长条块）用"圆点数"分开。
+_REST_SIXTEENTH_H_DEG = (2.1, 2.9)
+_REST_SIXTEENTH_W_DEG = (0.85, 1.55)
+_REST_SIXTEENTH_FILL_MAX = 0.45
+# 圆点判据：3×3 腐蚀后存活的圆块（面积 8-90 px、长短边比 ≤1.8）；斜干/符干会腐蚀掉或呈长条。
+_REST_BULB_MIN_AREA_PX = 8
+_REST_BULB_MAX_AREA_PX = 90
+_REST_BULB_ASPECT_MAX = 1.8
 
 
 def _staff_line_rows(system: System, shape: tuple[int, int]) -> np.ndarray:
@@ -236,6 +245,32 @@ def _has_stem_column(glyph: _Glyph, deg: float) -> bool:
     )
 
 
+def _bulb_count(glyph: _Glyph) -> int:
+    """字形里"圆点状"小块的数量（腐蚀掉细笔画后仍存活、长短边比 ≤1.8 的圆块）。
+
+    视频尺度 16 分休止 = 两个符头状圆点 + 斜干；符干/符头碎片腐蚀后只剩一个长条块，
+    据此在分类前把真 16 分休止与碎片分开（`_classify` 的 `_REST_SIXTEENTH_*` 判据用）。
+    """
+    top, left = int(np.floor(glyph.top)), int(np.floor(glyph.x0))
+    height = int(np.ceil(glyph.bottom)) - top + 1
+    width = int(np.ceil(glyph.x1)) - left + 1
+    window = np.zeros((height, width), dtype=np.uint8)
+    window[(glyph.ys - top).astype(int), (glyph.xs - left).astype(int)] = 1
+    eroded = cv2.erode(window, np.ones((3, 3), np.uint8))
+    count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
+        eroded, connectivity=8)
+    bulbs = 0
+    for index in range(1, count):
+        area = int(stats[index, cv2.CC_STAT_AREA])
+        box_h = int(stats[index, cv2.CC_STAT_HEIGHT])
+        box_w = int(stats[index, cv2.CC_STAT_WIDTH])
+        if not (_REST_BULB_MIN_AREA_PX <= area <= _REST_BULB_MAX_AREA_PX):
+            continue
+        if max(box_h, box_w) <= _REST_BULB_ASPECT_MAX * min(box_h, box_w):
+            bulbs += 1
+    return bulbs
+
+
 def _classify(
     glyph: _Glyph, lines: list[float], deg: float
 ) -> tuple[RestKind | None, int | None]:
@@ -268,6 +303,14 @@ def _classify(
         and _REST_W_DEG[0] * deg <= width <= _REST_W_DEG[1] * deg
     ):
         return None, None
+    if 0.0 < deg <= _REST_VIDEO_DEG_MAX and (
+        _REST_SIXTEENTH_H_DEG[0] * deg <= height <= _REST_SIXTEENTH_H_DEG[1] * deg
+        and _REST_SIXTEENTH_W_DEG[0] * deg <= width <= _REST_SIXTEENTH_W_DEG[1] * deg
+        and geometry.fill <= _REST_SIXTEENTH_FILL_MAX
+        and _bulb_count(glyph) >= 2
+    ):
+        # 视频尺度 16 分休止：两个圆点 + 斜干；`hook` 的钩数 2 由 rhythm 层换算成 16th。
+        return "hook", 2
     if height >= _REST_SQUIGGLE_H_DEG * deg and height / width >= _REST_QUARTER_ASPECT_MIN:
         return "squiggle", None
     hooks = _hook_bands(glyph, deg)

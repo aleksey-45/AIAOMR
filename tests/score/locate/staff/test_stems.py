@@ -10,8 +10,9 @@ import numpy as np
 import pytest
 
 from aiaomr.score.locate.staff import stems as stems_module
+from aiaomr.score.locate.staff.heads import NoteHead
 from aiaomr.score.locate.staff.stems import find_stems
-from tests.fixtures.pages import draw_stem, staff_page, staff_system
+from tests.fixtures.pages import draw_notehead, draw_stem, staff_page, staff_system
 
 DEG = 12.0
 LINES = [100.0, 112.0, 124.0, 136.0, 148.0]
@@ -24,6 +25,10 @@ def _page(width: int = 520, height: int = 300) -> np.ndarray:
 
 def _system(header_x1: float = 80.0):
     return staff_system(lines=LINES, boxes=BOXES, header_x1=header_x1)
+
+
+def _head(x: float, y: float, filled: bool = True) -> NoteHead:
+    return NoteHead(x=x, y=y, width=DEG, height=0.95 * DEG, filled=filled, score=0.9)
 
 
 def _draw_stem(arr: np.ndarray, x: int, top: int, bottom: int, thickness: int = 2) -> None:
@@ -49,6 +54,8 @@ def test_barline_is_not_attached() -> None:
         ("_STEM_COL_MERGE_DEG", 0.06),
         ("_STEM_ATTACH_DX_DEG", 0.85),
         ("_STEM_ATTACH_DY_DEG", 0.70),
+        ("_STEM_ATTACH_RELAX_DX_DEG", 1.10),
+        ("_STEM_VIDEO_DEG_MAX", 24.0),
         ("_STEM_SLOPE_MAX", 0.15),
         ("_STEM_PAGE_THICKNESS_FALLBACK_DEG", 0.14),
         ("_STEM_WIDTH_VS_PAGE", (0.5, 2.0)),
@@ -78,3 +85,41 @@ def test_stem_width_uses_median_row_width() -> None:
     group = {"x0": 5, "x1": 6, "top": 2, "bottom": 24,
              "runs": [(5, 2, 24), (6, 2, 24)]}
     assert stem_width(dark, group) == 2.0
+
+
+def test_core_columns_ignore_short_beam_stubs() -> None:
+    """视频尺度核心列：行程明显长于中位数的列才是符干；横梁残端列不算。"""
+    from aiaomr.score.locate.staff.stem_columns import core_columns
+
+    runs = [(200, 60, 160), (201, 60, 159), (202, 66, 74), (203, 66, 73)]
+    assert core_columns(runs) == [200, 201]
+
+
+def test_video_short_beam_stub_does_not_detach_stem() -> None:
+    """视频尺度：短第二梁残端并进符干列组时，用核心列还原符干中心并配到符头。"""
+    from tests.fixtures.pages import paint_block
+
+    arr = _page()
+    draw_notehead(arr, 194.0, 160.0, DEG, filled=True)
+    draw_stem(arr, 200, 60, 161, thickness=2)
+    paint_block(arr, 200, 60, 281, 66)   # 主梁（向右延伸）
+    paint_block(arr, 202, 66, 215, 75)   # 短第二梁残端：只盖住 x=202..214
+
+    stems = find_stems(arr, _system(), DEG, [_head(194.0, 160.0)])
+
+    near = [stem for stem in stems if abs(stem.x - 200.5) < 4]
+    assert near
+    assert near[0].head_indices == (0,)
+
+
+def test_video_attach_relaxes_dx_for_shifted_stem() -> None:
+    """视频尺度：干心偏移 0.85–1.10 格时二次配对把符头配回。"""
+    arr = _page()
+    draw_notehead(arr, 194.0, 160.0, DEG, filled=True)
+    draw_stem(arr, 205, 120, 161, thickness=2)
+
+    stems = find_stems(arr, _system(), DEG, [_head(194.0, 160.0)])
+
+    near = [stem for stem in stems if abs(stem.x - 205.5) < 4]
+    assert near
+    assert near[0].head_indices == (0,)

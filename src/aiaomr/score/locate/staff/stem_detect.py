@@ -16,6 +16,13 @@ from ....kernel.contracts import System
 from ..preprocess import cut_of
 from .heads import NoteHead
 from .raster import band, line_rows, runs
+from .stem_columns import (
+    STEM_ATTACH_RELAX_DX_DEG,
+    STEM_VIDEO_DEG_MAX,
+    STEM_WIDE_ROW_FACTOR,
+    centerline_slope,
+    video_stem_geometry,
+)
 from .stem_model import Stem
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
@@ -47,9 +54,6 @@ STEM_SLOPE_MAX = 0.15
 # 符干配符头：|dx| ≤0.85 格、附着端到符头中心 |dy| ≤0.70 格（R-15）。
 STEM_ATTACH_DX_DEG = 0.85
 STEM_ATTACH_DY_DEG = 0.70
-# 符干两端连着"宽符号"（符头/横梁/小节线/加线）时，把这些行从符干行程里剪掉再量长度：
-# 一行在符干处的横向墨迹跨度 > 2×符干宽就算宽行（R-15 的"符干长度"只数干本身）。
-STEM_WIDE_ROW_FACTOR = 2.0
 # 小节线丢弃：长度 ≥90% 谱表高、且距小节边界 <0.2 格。
 BARLINE_LENGTH_RATIO = 0.90
 BARLINE_EDGE_DEG = 0.20
@@ -200,42 +204,6 @@ def is_barline(stem: dict, system: System, deg: float) -> bool:
     return any(abs(stem["x"] - edge) < BARLINE_EDGE_DEG * deg for edge in edges)
 
 
-def centerline_slope(dark: np.ndarray, group: dict) -> float | None:
-    """符干中心线的 dx/dy：只在"窄行"上取横向墨迹中心再拟合。
-
-    符头/横梁/加线所在的行横向跨度远大于符干宽，会把中心线带偏；这些行跳过。
-    窄行少于 3 行时返回 `None`（判不出竖直，不猜）。
-    """
-    group_width = group["x1"] - group["x0"] + 1
-    limit = STEM_WIDE_ROW_FACTOR * group_width
-    columns = [run[0] for run in group["runs"]]
-    center = columns[len(columns) // 2]
-    rows: list[int] = []
-    centers: list[float] = []
-    for row in range(group["top"], group["bottom"] + 1):
-        column = center
-        if not dark[row, column]:
-            inked = [x for x in columns if dark[row, x]]
-            if not inked:
-                continue
-            column = inked[len(inked) // 2]
-        left = column
-        while left > 0 and dark[row, left - 1]:
-            left -= 1
-        right = column
-        width = dark.shape[1]
-        while right + 1 < width and dark[row, right + 1]:
-            right += 1
-        if right - left + 1 > limit:
-            continue
-        rows.append(row)
-        centers.append((left + right) / 2.0)
-    if len(rows) < 3:
-        return None
-    return float(np.polyfit(np.array(rows, dtype=np.float64),
-                            np.array(centers, dtype=np.float64), 1)[0])
-
-
 def near_head_end(stem: dict, heads: list[NoteHead], deg: float) -> bool:
     """长干例外：干的一端（裁剪后行程的顶/底）真的接着一个符头。
 
@@ -253,7 +221,8 @@ def near_head_end(stem: dict, heads: list[NoteHead], deg: float) -> bool:
 
 
 def attach(
-    stems: list[dict], heads: list[NoteHead], deg: float
+    stems: list[dict], heads: list[NoteHead], deg: float,
+    *, relax_dx_deg: float | None = None,
 ) -> list[tuple[tuple[int, ...], Literal["up", "down"] | None]]:
     """符干 ↔ 符头配对：**一根干可以配多个头**（同 x 叠置和弦共享符干，R-15 补充）。
 
@@ -261,6 +230,8 @@ def attach(
     ±`STEM_ATTACH_DY_DEG` 内（行程端点本身由 `trim_wide_rows` 剪过符头/横梁行）；
     每个符头只配一根干（取归一化距离最小者），每根干可以收下多个头。
     方向按"离哪端更近"定：所有配到的头里 `min|bottom - y| <= min|top - y|` → `"up"`。
+    `relax_dx_deg` 给了就做 class-5 二次配对：首轮没配上的头在 |dx| ∈
+    (`STEM_ATTACH_DX_DEG`, `relax_dx_deg`] 且 dy 门内、最近干唯一时补配（视频尺度干心偏移）。
     返回 `[(head_indices, direction), ...]`，与 `stems` 一一对应。
     """
     attach_dx = STEM_ATTACH_DX_DEG * deg
@@ -284,6 +255,25 @@ def attach(
                 best_stem = stem_index
         if best_stem is not None:
             assigned.setdefault(best_stem, []).append(head_index)
+    if relax_dx_deg is not None:
+        relax_dx = relax_dx_deg * deg
+        taken = {index for indices in assigned.values() for index in indices}
+        for head_index, head in enumerate(heads):
+            if head_index in taken:
+                continue
+            best_dx: float | None = None
+            best_stem = None
+            for stem_index, stem in enumerate(stems):
+                dx = abs(stem["x"] - head.x)
+                if not (attach_dx < dx <= relax_dx):
+                    continue
+                if not (stem["trim_top"] - attach_dy <= head.y <= stem["trim_bottom"] + attach_dy):
+                    continue
+                if best_dx is None or dx < best_dx:
+                    best_dx = dx
+                    best_stem = stem_index
+            if best_stem is not None:
+                assigned.setdefault(best_stem, []).append(head_index)
     result: list[tuple[tuple[int, ...], Literal["up", "down"] | None]] = []
     for stem_index, stem in enumerate(stems):
         indices = tuple(sorted(assigned.get(stem_index, ())))
@@ -346,6 +336,7 @@ def find_stems(
     page_thickness_px = thickness * deg
 
     candidates = column_candidates(dark, y0, y1, x0, x1, deg)
+    video_scale = deg <= STEM_VIDEO_DEG_MAX
     kept: list[dict] = []
     for group in group_columns(candidates, deg):
         trim_wide_rows(dark, group)
@@ -353,6 +344,12 @@ def find_stems(
         if width is None:
             continue
         length = group["bottom"] - group["top"] + 1
+        x = (group["x0"] + group["x1"]) / 2.0
+        slope = centerline_slope(dark, group)
+        if video_scale:
+            # 视频尺度：横梁残端/斜梁会并进同一列组，用核心列还原符干中心与宽度。
+            x, core_width, slope = video_stem_geometry(dark, group)
+            width = min(width, core_width)
         if not (min_thickness <= width <= max_thickness):
             continue
         if thickness_found and not (
@@ -362,7 +359,7 @@ def find_stems(
         ):
             continue
         stem = {
-            "x": (group["x0"] + group["x1"]) / 2.0,
+            "x": x,
             "top": float(group["raw_top"]),
             "bottom": float(group["raw_bottom"]),
             "trim_top": float(group["top"]),
@@ -376,7 +373,6 @@ def find_stems(
                          and length <= STEM_HEADED_MAX_LENGTH_DEG * deg
                          and near_head_end(stem, heads, deg))):
             continue
-        slope = centerline_slope(dark, group)
         if slope is None or abs(slope) > STEM_SLOPE_MAX:
             continue
         if is_barline(stem, system, deg):
@@ -384,7 +380,8 @@ def find_stems(
         kept.append(stem)
 
     kept.sort(key=lambda stem: stem["x"])
-    pairs = attach(kept, heads, deg)
+    pairs = attach(kept, heads, deg,
+                   relax_dx_deg=STEM_ATTACH_RELAX_DX_DEG if video_scale else None)
     result: list[Stem] = []
     for stem, (head_indices, direction) in zip(kept, pairs):
         result.append(Stem(

@@ -102,6 +102,12 @@ def test_real_rest_fixtures_classify(sample: dict) -> None:
         ("_REST_SLASH_ANGLE_DEG", (30.0, 75.0)),
         ("_REST_SLASH_STRAIGHT_DEG", 0.12),
         ("_REST_SLASH_MIN_LEN_DEG", 0.9),
+        ("_REST_SIXTEENTH_H_DEG", (2.1, 2.9)),
+        ("_REST_SIXTEENTH_W_DEG", (0.85, 1.55)),
+        ("_REST_SIXTEENTH_FILL_MAX", 0.45),
+        ("_REST_BULB_MIN_AREA_PX", 8),
+        ("_REST_BULB_MAX_AREA_PX", 90),
+        ("_REST_BULB_ASPECT_MAX", 1.8),
     ],
 )
 def test_constants_are_locked_to_spec_5_2(name: str, value: object) -> None:
@@ -122,5 +128,41 @@ def test_video_scale_merges_small_x_overlap_fragments() -> None:
     second = _glyph(24, 43, 28, 47)
     assert len(rests_module._merge_fragments([first, second], 17.0)) == 1
     assert len(rests_module._merge_fragments([first, second], 35.5)) == 2
+
+
+def _sixteenth_glyph(scale: float):
+    """画一个"两个圆点 + 斜干"的 16 分休止字形（视频尺度 deg≈12，`scale` 用来放大到 class-3）。"""
+    from aiaomr.score.locate.staff.rest_types import Glyph
+
+    ys: list[int] = []
+    xs: list[int] = []
+    bulb = max(3, int(round(5 * scale)))
+    left = 2
+    for top in (int(round(4 * scale)), int(round(14 * scale))):
+        for y in range(top, top + bulb):
+            for x in range(left, left + bulb):
+                ys.append(y)
+                xs.append(x)
+    height = int(round(30 * scale))
+    x_start = int(round(12 * scale))
+    for y in range(int(round(2 * scale)), height - 2):
+        offset = (y - int(round(2 * scale))) // max(1, int(round(5 * scale)))
+        x = x_start - offset
+        for x_delta in (0, 1):
+            ys.append(y)
+            xs.append(x + x_delta)
+    return Glyph(ys=np.array(ys, dtype=float), xs=np.array(xs, dtype=float))
+
+
+def test_video_scale_sixteenth_rest_has_two_bulbs() -> None:
+    """视频尺度（deg≈12）：两个圆点 + 斜干 = 16 分休止（hook 2 → rhythm 读成 16th）。"""
+    kind, hooks = rests_module._classify(_sixteenth_glyph(1.0), LINES, 12.0)
+    assert (kind, hooks) == ("hook", 2)
+
+
+def test_class3_scale_sixteenth_shape_stays_quarter() -> None:
+    """class-3（deg≈35.5）不进入 16 分休止分支：同样形状仍按旧口径读 squiggle。"""
+    kind, hooks = rests_module._classify(_sixteenth_glyph(35.5 / 12.0), LINES, 35.5)
+    assert kind == "squiggle"
 
 

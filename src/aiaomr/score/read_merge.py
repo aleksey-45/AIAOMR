@@ -1,18 +1,26 @@
-"""class-5 读数合并（C1b）：几何完整时保留几何，模型只补弃权块的值。
+"""class-5 读数合并（C1b + P3a）：几何优先 + 硬约束校验 + 受约束模型兜底，无解 abstain。
 
 class-3 不走这里：调用方只在 `input_class == 5` 时使用；其它输入继续 `merge_suspicious`。
-口径（与 C1 诊断一致）：
-- 几何可疑原因只有 `block_abstain`/`onset_beat_mismatch` → 时值/连音骨架可信，保留几何，
-  用模型读数补"没判出值的块"（同拍序、同时值才补，不猜）；
-- 出现 `sum_mismatch`/`rhythm_unknown`/`no_rhythm`/`tie_without_source` 等 → 时值不可信，
-  退回旧的"整小节模型读数"（模型失败则保留几何，不补）；
-- 原因列表为空的几何读数原样保留，模型读数只作审计。
+口径（spec-structural-scoring §2.1/§3/§6，plan P3a）：
+- 几何可疑原因 ⊆ `block_abstain`/`onset_beat_mismatch` → 先用模型读数的弦/品值补几何骨架，
+  再校验几何候选（补值只换值，不动时值/tie 结构）；
+- 逐小节调用 `select_parse`：几何通过硬约束 → 几何（即使模型也自洽）；几何不通过/缺失而
+  模型通过 → 模型；两者都不通过 → 该小节 abstain（`unreadable=True`、空 beats，装配成
+  休止小节；不补音符/休止）；
+- info 保留旧键（kept/filled/fallback/no_model），新增 acceptedGeometry/acceptedModel/
+  abstained/reasons（abstain 原因分布，供 `read.parse` 事件与 `judgements.readParse`）。
 """
 
 from __future__ import annotations
 
 from ..kernel.contracts import MeasureRead
-from ..kernel.ir import Beat, Note
+from ..kernel.ir import Beat, Note, TimeSignature
+from .structure.rhythm_parse import (
+    ACCEPTED_GEOMETRY,
+    ACCEPTED_MODEL,
+    select_parse,
+)
+from .verify.invariants import effective_ts, expected_ticks
 
 #: 这些可疑原因只影响"块的弦/品值"，不动时值骨架，可保留几何并补块。
 _MERGEABLE_REASONS = frozenset({"block_abstain", "onset_beat_mismatch"})
@@ -23,13 +31,19 @@ def enabled(input_class: int) -> bool:
     return int(input_class) == 5
 
 
-def _needs_value(measure: MeasureRead) -> bool:
-    """写前校验口径：只把"完全没音符的非休止拍"视为缺拍；有音符但 digit=None 可保留
-    （TAB 值没判出时 fret 占位，不猜，但节拍结构完整；写前校验也允许）。"""
-    return any(
-        not beat.rest and not beat.notes
-        for beat in measure.beats
-    )
+def _expected_ticks_of(
+    time_signatures: list[TimeSignature] | None, measure: int,
+) -> int | None:
+    """该小节生效拍号的 tick 和；没有拍号信息时返回 None（跳过拍和校验）。"""
+    signature = effective_ts(list(time_signatures or ()), measure)
+    return None if signature is None else expected_ticks(signature)
+
+
+def _tab_blocks_of(tab_blocks: dict[int, int] | None, measure: int) -> int | None:
+    """该小节的 TAB 攻击 onset 数；None 表示整份 TAB 无信息。"""
+    if tab_blocks is None:
+        return None
+    return tab_blocks.get(int(measure))
 
 
 def _apply_values(target: Beat, source: Beat) -> bool:
@@ -104,19 +118,46 @@ def _refresh_silent_ties(geometry: MeasureRead) -> None:
         previous = beat.notes
 
 
+def _abstain_codes(evidence: tuple[str, ...]) -> list[str]:
+    """abstain evidence 里的违反码（`<source>:<code>`；missing/valid 不是违反码）。"""
+    codes = []
+    for item in evidence:
+        _source, _sep, code = item.partition(":")
+        if code and code not in ("missing", "valid") and code not in codes:
+            codes.append(code)
+    return codes
+
+
+def _record_reasons(info: dict, evidence: tuple[str, ...]) -> None:
+    for code in _abstain_codes(evidence):
+        info["reasons"][code] = int(info["reasons"].get(code, 0)) + 1
+
+
 def merge_class5_stage(
     input_class: int,
     reads: list[MeasureRead],
     suspicious: dict[int, list[str]],
     model_reads: dict[int, MeasureRead],
+    *,
+    time_signatures: list[TimeSignature] | None = None,
+    tab_blocks: dict[int, int] | None = None,
 ) -> tuple[list[MeasureRead] | None, dict | None]:
-    """stage_read 入口：class-3 返回 `(None, None)`（调用方继续旧 `merge_suspicious`）。"""
+    """stage_read 入口：class-3 返回 `(None, None)`（调用方继续旧 `merge_suspicious`）。
+
+    `time_signatures`：骨架拍号表（拍和硬约束）；`tab_blocks`：每小节 TAB 攻击 onset 数
+    （`tab_blocks=0/None` 视为无信息不校验）。
+    """
     if not enabled(input_class):
         return None, None
-    merged, info = merge_class5_reads(reads, suspicious, model_reads)
+    merged, info = merge_class5_reads(
+        reads, suspicious, model_reads,
+        time_signatures=time_signatures, tab_blocks=tab_blocks)
     payload = {
         "kept": len(info["kept"]), "filled": info["filled"],
         "fallback": info["fallback"], "no_model": info["no_model"],
+        "acceptedGeometry": info["acceptedGeometry"],
+        "acceptedModel": info["acceptedModel"],
+        "abstained": info["abstained"], "reasons": info["reasons"],
     }
     return merged, payload
 
@@ -125,35 +166,48 @@ def merge_class5_reads(
     reads: list[MeasureRead],
     suspicious: dict[int, list[str]],
     model_reads: dict[int, MeasureRead],
+    *,
+    time_signatures: list[TimeSignature] | None = None,
+    tab_blocks: dict[int, int] | None = None,
 ) -> tuple[list[MeasureRead], dict]:
-    """返回 `(合并后读数, 追溯信息)`；只给 class-5 调用。"""
+    """返回 `(合并后读数, 追溯信息)`；只给 class-5 调用（abstain 小节写成 unreadable）。"""
     merged: list[MeasureRead] = []
-    info: dict = {"kept": [], "filled": [], "fallback": [], "no_model": []}
+    info: dict = {
+        "kept": [], "filled": [], "fallback": [], "no_model": [],
+        "acceptedGeometry": [], "acceptedModel": [], "abstained": [], "reasons": {},
+    }
     for read in reads:
-        reasons = set(suspicious.get(int(read.index), []))
-        model = model_reads.get(int(read.index))
-        if not reasons:
-            merged.append(read)
-            info["kept"].append(int(read.index))
-            continue
+        index = int(read.index)
+        model = model_reads.get(index)
+        reasons = set(suspicious.get(index, []))
+        expected = _expected_ticks_of(time_signatures, index)
+        filled = 0
         if model is None:
-            merged.append(read)
-            info["no_model"].append(int(read.index))
-            continue
-        if reasons & _MERGEABLE_REASONS and reasons <= _MERGEABLE_REASONS:
+            info["no_model"].append(index)
+        elif reasons and reasons <= _MERGEABLE_REASONS:
             filled = _fill_from_model(read, model)
-            if _needs_value(read):
-                # 补不齐（模型拍序/时值对不上）就退回模型整读，避免写出"无音符无休止"的拍。
-                merged.append(model)
-                info["fallback"].append(int(read.index))
-                continue
+        parse = select_parse(
+            index, read, model, expected, tab_blocks=_tab_blocks_of(tab_blocks, index))
+        if parse.decision == ACCEPTED_GEOMETRY:
             merged.append(read)
+            info["acceptedGeometry"].append(index)
             if filled:
-                info["filled"].append({"measure": int(read.index), "beats": filled})
+                info["filled"].append({"measure": index, "beats": filled})
             else:
-                info["kept"].append(int(read.index))
+                info["kept"].append(index)
             continue
-        merged.append(model)
-        info["fallback"].append(int(read.index))
+        if parse.decision == ACCEPTED_MODEL:
+            merged.append(model)
+            info["fallback"].append(index)
+            info["acceptedModel"].append(index)
+            continue
+        # 无解：如实弃权。空读数 + unreadable 沿用既有装配语义（写成休止小节）。
+        merged.append(MeasureRead(index=index, beats=[], unreadable=True))
+        info["abstained"].append({
+            "measure": index,
+            "reason": parse.reason,
+            "evidence": list(parse.evidence),
+        })
+        _record_reasons(info, parse.evidence)
     merged.sort(key=lambda read: read.index)
     return merged, info

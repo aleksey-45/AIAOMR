@@ -32,6 +32,7 @@ from ..score.route import (
 )
 from ..score.structure.graph import graphs_counts
 from ..score.structure.pages import extract_page_graphs
+from ..score.verify.onset_anchor import onsets_of_blocks
 from .bridges import attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops
 from .bridges import detect_slides as _geometry_slides
 from .bridges import fill_read_hints as _fill_hints
@@ -182,7 +183,55 @@ def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureR
     return _apply_printed_chain(ctx, filled)
 
 
-def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, provider) -> tuple[int, int, int]:
+def _tab_attack_onsets(tab, tasks: list) -> dict[int, int] | None:
+    """TAB 攻击 onset 数：非 tied 块按 x 聚类（P3a 硬约束口径，不数 raw 块数）。
+
+    括号连音块（`tied=True`）是"不重新弹"，不算攻击；同一 x 的多弦块是和弦、算一个 onset。
+    花火 display 5（4 块/3 攻击）与雨爱 display 82/84（1 块/0 攻击）是必须排除 raw len 的
+    真实反例；`tab` 缺失返回 None（无信息，不校验）。
+    """
+    if tab is None or not getattr(tab, "blocks_by_measure", None):
+        return None
+    onsets: dict[int, int] = {}
+    for task in tasks:
+        deg = float(task.crop.deg)
+        for box in task.measures:
+            index = int(box.index)
+            blocks = [block for block in tab.blocks_by_measure.get(index, [])
+                      if not block.get("tied")]
+            onsets[index] = len(onsets_of_blocks({index: blocks}, deg)) if blocks else 0
+    return onsets
+
+
+def _parse_payload(class5_info: dict, total: int) -> dict:
+    """`read.parse` 事件的 data：决策计数 + abstain 原因分布 + coverage。"""
+    accepted = (len(class5_info["acceptedGeometry"])
+                + len(class5_info["acceptedModel"]))
+    return {
+        "version": 1,
+        "counts": {
+            "acceptedGeometry": len(class5_info["acceptedGeometry"]),
+            "acceptedModel": len(class5_info["acceptedModel"]),
+            "abstained": len(class5_info["abstained"]),
+        },
+        "reasons": dict(class5_info["reasons"]),
+        "coverage": round(accepted / total, 4) if total else 0.0,
+        "measures": total,
+    }
+
+
+def _apply_parse(ctx: RunContext, class5_info: dict, merged: list, path: str) -> None:
+    """发 `read.parse` 并把统计挂到 ctx，供 verify 写 `judgements.readParse`（class-5 only）。"""
+    ctx.parse_summary = _parse_payload(class5_info, len(merged))
+    ctx.parse_abstains = {
+        int(item["measure"]): str(item["reason"]) for item in class5_info["abstained"]
+    }
+    ctx.reporter.emit("read", "read.parse", path=path, **ctx.parse_summary)
+
+
+def _check_suspicious(
+    ctx: RunContext, tasks: list, geometry: GeometryReads, provider, tab=None,
+) -> tuple[int, int, int]:
     """只对可疑小节调模型复核；返回 (模型调用数, 缓存数, 失败数)，失败不阻断。"""
     suspicious_tasks = [task for task in tasks if geometry.task_suspicious(task)]
     if not suspicious_tasks:
@@ -199,18 +248,24 @@ def _check_suspicious(ctx: RunContext, tasks: list, geometry: GeometryReads, pro
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
     class5_reads, class5_info = merge_class5_stage(
-        ctx.args.input_class, geometry.reads, geometry.suspicious, checks)
+        ctx.args.input_class, geometry.reads, geometry.suspicious, checks,
+        time_signatures=ctx.skeleton.timeSignatures,
+        tab_blocks=_tab_attack_onsets(tab, tasks))
     if class5_info is None:
         merged = merge_suspicious(geometry, checks)
     else:
         merged = class5_reads
-        ctx.reporter.emit("read", "read.class5.merge", path="hybrid", **class5_info)
+        ctx.reporter.emit("read", "read.class5.merge", path="hybrid",
+                          kept=class5_info["kept"], filled=class5_info["filled"],
+                          fallback=class5_info["fallback"],
+                          no_model=class5_info["no_model"])
+        _apply_parse(ctx, class5_info, merged, "hybrid")
     ctx.unreadable_measures = geometry.suspicious_indices() - set(checks)
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached, len(failed)
 
 
-def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, int]:
+def _read_all_with_model(ctx: RunContext, tasks: list, provider, tab=None) -> tuple[int, int]:
     """整首退回模型逐小节读（坏输入保底）：读全任务，结果覆盖几何读数。"""
     ctx.guard.total_measures = budget_measure_count(tasks, ctx.skeleton)
     attach_digit_geometry(tasks, ctx.pageset, ctx.crop_images)
@@ -223,10 +278,16 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider) -> tuple[int, i
         raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "模型读数全部失败"))
     merged = [checks.get(read.index, read) for read in ctx.geometry_read.reads]
     class5_reads, class5_info = merge_class5_stage(
-        ctx.args.input_class, ctx.geometry_read.reads, ctx.geometry_read.suspicious, checks)
+        ctx.args.input_class, ctx.geometry_read.reads, ctx.geometry_read.suspicious, checks,
+        time_signatures=ctx.skeleton.timeSignatures,
+        tab_blocks=_tab_attack_onsets(tab, tasks))
     if class5_info is not None:
         merged = class5_reads
-        ctx.reporter.emit("read", "read.class5.merge", path="model", **class5_info)
+        ctx.reporter.emit("read", "read.class5.merge", path="model",
+                          kept=class5_info["kept"], filled=class5_info["filled"],
+                          fallback=class5_info["fallback"],
+                          no_model=class5_info["no_model"])
+        _apply_parse(ctx, class5_info, merged, "model")
     ctx.unreadable_measures = {read.index for read in missing}
     ctx.reads = _with_multi_rest(ctx, merged)
     return len(pending), cached
@@ -319,9 +380,9 @@ def stage_read(ctx: RunContext) -> None:
                 ctx.tasks = tasks
             materialize_crops(tasks, rendered)
     if mode == READ_MODE_MODEL:
-        calls, cached = _read_all_with_model(ctx, tasks, provider)
+        calls, cached = _read_all_with_model(ctx, tasks, provider, tab)
     else:
-        calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider)
+        calls, cached, _failed = _check_suspicious(ctx, tasks, geometry, provider, tab)
     timings["readWall"] = int((time.perf_counter() - read_t0) * 1000)
     ctx.reporter.emit(
         "read", "read.done", calls=calls, cached=cached, mode=mode,

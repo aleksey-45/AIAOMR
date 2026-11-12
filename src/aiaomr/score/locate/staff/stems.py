@@ -21,6 +21,9 @@ from .stem_detect import (
     STEM_ATTACH_DY_DEG as _STEM_ATTACH_DY_DEG,
 )
 from .stem_detect import (
+    STEM_ATTACH_RELAX_DX_DEG as _STEM_ATTACH_RELAX_DX_DEG,
+)
+from .stem_detect import (
     STEM_BAND_PAD_DEG as _STEM_BAND_PAD_DEG,
 )
 from .stem_detect import (
@@ -46,6 +49,9 @@ from .stem_detect import (
 )
 from .stem_detect import (
     STEM_THICKNESS_DEG as _STEM_THICKNESS_DEG,
+)
+from .stem_detect import (
+    STEM_VIDEO_DEG_MAX as _STEM_VIDEO_DEG_MAX,
 )
 from .stem_detect import (
     STEM_WIDE_ROW_FACTOR as _STEM_WIDE_ROW_FACTOR,
