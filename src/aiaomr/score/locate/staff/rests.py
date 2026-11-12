@@ -48,6 +48,7 @@ from .rest_types import (
 from .rest_types import (
     rest_box as _rest_box,
 )
+from .rest_video import marks_overlap, video_quarter_rest, video_sixteenth_rests
 from .shapes import frame, has_vertical_stem, is_diagonal_stroke
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
@@ -312,7 +313,10 @@ def _classify(
         # 视频尺度 16 分休止：两个圆点 + 斜干；`hook` 的钩数 2 由 rhythm 层换算成 16th。
         return "hook", 2
     if height >= _REST_SQUIGGLE_H_DEG * deg and height / width >= _REST_QUARTER_ASPECT_MIN:
-        return "squiggle", None
+        if deg > _REST_VIDEO_DEG_MAX or video_quarter_rest(width, height, geometry.fill, deg):
+            return "squiggle", None
+        # 视频尺度上"窄、矮、填充高"的同类字形是临时记号 ♮ 之类：明确不是休止，不能落 unknown。
+        return None, None
     hooks = _hook_bands(glyph, deg)
     if 1 <= hooks <= 3:
         return "hook", hooks
@@ -383,5 +387,10 @@ def find_rests(
             x=glyph.x0, y=glyph.top, width=glyph.width, height=glyph.height,
             kind=kind, hooks=hooks,
         ))
+    if 0.0 < deg <= _REST_VIDEO_DEG_MAX:
+        # 视频尺度：梁/符干把 16 分休止连进大连通块时，用"两个圆点"补检（不猜位置）。
+        for mark in video_sixteenth_rests(dark, mask, y0, x0, lines, deg):
+            if not any(marks_overlap(mark, other) for other in marks):
+                marks.append(mark)
     marks.sort(key=lambda mark: mark.x)
     return marks

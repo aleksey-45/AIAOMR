@@ -16,6 +16,8 @@ STEM_ATTACH_RELAX_DX_DEG = 1.10
 STEM_CORE_LENGTH_RATIO = 1.5
 #: 一行在符干处的横向墨迹跨度 > 该倍数×符干宽（列数）就算宽行，不参与算符干中心线。
 STEM_WIDE_ROW_FACTOR = 2.0
+#: 视频尺度列合并的第二道门槛：重叠还要超过**较长行程**的这个比例（防 TAB 数字碎片）。
+STEM_COL_LONG_RUN_OVERLAP = 0.5
 
 
 def core_columns(runs: list[tuple[int, int, int]]) -> list[int]:

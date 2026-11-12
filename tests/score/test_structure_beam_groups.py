@@ -103,6 +103,23 @@ def test_legal_mixture_partial_second_layer_is_not_conflict() -> None:
     assert layers == {0: 2, 1: 2, 2: 1}
 
 
+def test_legal_mixture_first_note_keeps_single_layer() -> None:
+    """m77/m79 型尾部梁组：主梁跨 3 干、第二层只跨后两干 → (1,2,2) = 8+16+16。"""
+    beams = [
+        _beam(497.0, 575.0, 393.0, 408.0, layer=1, stems=(0, 1, 2)),
+        _beam(543.0, 575.0, 411.0, 425.0, layer=2, stems=(1, 2)),
+    ]
+    stem_xs = [497.5, 542.5, 575.0]
+
+    verdicts, layers = group_beam_layers(beams, stem_xs, _DEG)
+
+    assert len(verdicts) == 1
+    assert verdicts[0].layers == (1, 2, 2)
+    assert verdicts[0].classification == "legal_mixture"
+    assert layers == {0: 1, 1: 2, 2: 2}
+    assert group_durations(verdicts) == {0: ("eighth",), 1: ("16th",), 2: ("16th",)}
+
+
 def test_conflict_when_rank_coverage_not_nested_abstains() -> None:
     """rank2 覆盖 {1,2} 不嵌套于 rank1 {0,1} → conflict，组内符干层数全 None。"""
     beams = [

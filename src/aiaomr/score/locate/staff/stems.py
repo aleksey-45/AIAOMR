@@ -27,6 +27,9 @@ from .stem_detect import (
     STEM_BAND_PAD_DEG as _STEM_BAND_PAD_DEG,
 )
 from .stem_detect import (
+    STEM_COL_LONG_RUN_OVERLAP as _STEM_COL_LONG_RUN_OVERLAP,
+)
+from .stem_detect import (
     STEM_COL_MERGE_DEG as _STEM_COL_MERGE_DEG,
 )
 from .stem_detect import (

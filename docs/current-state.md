@@ -480,3 +480,15 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 - 旧项目的对比结论（旧 AIAOMR 几何节奏、AllegScore 用 homr）来自读代码与旧文档，没有端到端复跑。
 - 计划文件里的历史勾选与本文档的数字若冲突，以本文档和 `git log` 为准。
 
+## 16. P3a-2：修几何与"几何正确率"（2026-11-12）
+
+**方法**：不再只盯 `barErrors`/拍和这类弱校验。先对雨爱 39 个非 complete display 小节做视觉人工 GT（`out/tmp/p3a2-gt/gt-39.json`，终稿 sha 983523aa；39 节 sumTicks=32、high 26/medium 6/low 7、tabConflict 仅 m52），再用**独立盲读**抽检 GT 本身：四轮 39/39 覆盖，发现并修正 **8 处 GT 内容错误**（m55/64/27/48/54/65/60/70）；验收口径 = `verify_geometry.py` 在 high/medium 上 `acceptedWrong` 必须为 0。
+
+**修了什么**（全部 class-5 deg≤24 门控，class-3 不接线）：`rest_video.py`（视频尺度粘连 16 分休止补检、♮/装饰假休止排除）、`dots.py` 视频附点上限、`stem_detect.py`/`stem_columns.py` 符干列合并长行程门槛、`beam_layers.py` 少带列并按参考直线归层、`beam_detect.py` 高位 slide 假梁过滤（m64）。
+
+**最终数字（本轮提交）**：雨爱 audit barErrors **0**、notes **380**（P2 421 → P3a 224 → 本轮 380）、`read.parse` acceptedGeometry **67**/acceptedModel 3/abstained **13**、coverage **0.8434**；GT verify **28/28/0（rate 1.0）**。花火 v6 page1 51/51+88/88、full 107/107+303/303、audit 0/0；**beatLevel 105/107（m55/m92）**，其中 m55 为并行梁判据下游 parse-merge 变化导致的**已知 canonical 回归**（页面级全对；P3a-3 在 relations/merge 域确认）。class-3 四曲 16 artifact raw+stable sha 全等。门：pytest **774 passed / 31 skipped**、ruff、code_health 0、check_detector_docs 全绿。
+
+**剩余（P3a-3）**：m54/m65 第二层梁丢失（梁判据）、m70 rests 误检、m68 stems `direction=None`、m60/m67 页面冲淡区 head 召回、m52/m9 拼缝/页面质量、m72 梁组冲突保持 abstain、m16/m24 低置信保持 abstain。
+
+**新开发语料（用户提供，2026-11-12 定为开发语料）**：Stay With Me 12 张 class-5 截图 → `out/tmp/stay-with-me/`（locate 1 拼页、30 systems、121 物理框、deg 14.75；117 张 4× 小节裁片、`gt-dev.json` display 1–11 GT 种子）。拼页两处已知缺陷留作回归样本：sys7 重复 4 框、display 112–114 被拼缝裁掉（用户可补拍 105–120 重叠更多帧）；UI 黄高亮/播放头对 locate 无可见影响，后续 ink/字形级检测建议把 overlay 区域当"无证据"。
+

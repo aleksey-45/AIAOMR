@@ -72,6 +72,9 @@ def _read_symbols(
     """
     rests = find_rests(arr, system, deg, cut=cut)
     exclude = exclusion_boxes(rests)
+    # 视频尺度 16 分休止（hook/2）的两个圆点会被符头检测当成音符：rest-first 一并屏蔽。
+    exclude = exclude + [(mark.x, mark.y, mark.x + mark.width, mark.y + mark.height)
+                         for mark in rests if mark.kind == "hook" and mark.hooks == 2]
     heads = find_noteheads(arr, system, deg, exclude=exclude, cut=cut)
     if onsets:
         heads = recover_missing_heads(

@@ -1,8 +1,7 @@
 """符干候选：按页厚度直方图 + 逐列最长暗行程 + 相邻列合并（R-15）。
 
 只交几何（`Stem`），不判时值；时值换算在 `score/staff/duration.py`（SP-09）。
-结构法照 Audiveris `STEM_SEEDS` 的"按页统计符干厚度、细长竖直段"做法，但第一版直接
-输出完整符干；断口只允许小间隙，真图符干与谱线/符头相接造成的 1–3 px 缺口靠间隙桥接。
+结构法照 Audiveris `STEM_SEEDS`：按页统计厚度 + 逐列最长暗行程；相接处 1–3 px 缺口靠间隙桥接。
 """
 
 from __future__ import annotations
@@ -18,6 +17,7 @@ from .heads import NoteHead
 from .raster import band, line_rows, runs
 from .stem_columns import (
     STEM_ATTACH_RELAX_DX_DEG,
+    STEM_COL_LONG_RUN_OVERLAP,
     STEM_VIDEO_DEG_MAX,
     STEM_WIDE_ROW_FACTOR,
     centerline_slope,
@@ -39,8 +39,7 @@ STEM_PAGE_THICKNESS_FALLBACK_DEG = 0.14
 # 过粗的连通段是横梁/小节线/两条干粘在一起）。
 STEM_WIDTH_VS_PAGE = (0.5, 2.0)
 # 符干候选过滤：厚度 0.08-0.30 格、长度 1.2-5.5 格、断口 ≤0.10 格、相邻列合并 ≤0.06 格、
-# 斜率 ≤0.15（R-15）。长度上限 5.5 格：真图最高的两个音（m6 型第 2 拍）符干实测
-# 176-178 px ≈ 5.0 格，5.0 的旧上限会被抗锯齿顶出去。
+# 斜率 ≤0.15（R-15）。长度上限 5.5 格：真图最高的两个音（m6 型第 2 拍）符干实测 5.0 格。
 STEM_THICKNESS_DEG = (0.08, 0.30)
 STEM_LENGTH_DEG = (1.2, 5.5)
 # 长干例外（R-15 补充）：和弦共享一根干时干要跨过整个和弦（S10 chords 实测 6.5-11.04 格），
@@ -128,9 +127,11 @@ def column_candidates(
 
 
 def group_columns(
-    candidates: list[tuple[int, int, int]], deg: float
+    candidates: list[tuple[int, int, int]], deg: float,
+    long_run_overlap: float | None = None,
 ) -> list[dict]:
-    """相邻列合并成符干：x 间距 ≤0.06 格、纵向重叠 >50%。"""
+    """相邻列合并成符干：x ≤0.06 格、重叠 >50%；`long_run_overlap` 再要求重叠超过较长
+    行程的比例（视频尺度防止 1 px 符干列被 TAB 数字碎片拉进同组）。"""
     merge_gap = max(1, int(np.ceil(STEM_COL_MERGE_DEG * deg)))
     groups: list[dict] = []
     for x, top, bottom in candidates:
@@ -138,7 +139,10 @@ def group_columns(
             last = groups[-1]
             overlap = min(last["bottom"], bottom) - max(last["top"], top) + 1
             shortest = min(last["bottom"] - last["top"], bottom - top) + 1
-            if x - last["x1"] <= merge_gap and overlap > 0.5 * shortest:
+            longest = max(last["bottom"] - last["top"], bottom - top) + 1
+            limit = 0.5 * shortest if long_run_overlap is None else max(
+                0.5 * shortest, long_run_overlap * longest)
+            if x - last["x1"] <= merge_gap and overlap > limit:
                 last["x1"] = x
                 last["top"] = min(last["top"], top)
                 last["bottom"] = max(last["bottom"], bottom)
@@ -338,7 +342,8 @@ def find_stems(
     candidates = column_candidates(dark, y0, y1, x0, x1, deg)
     video_scale = deg <= STEM_VIDEO_DEG_MAX
     kept: list[dict] = []
-    for group in group_columns(candidates, deg):
+    long_overlap = STEM_COL_LONG_RUN_OVERLAP if video_scale else None
+    for group in group_columns(candidates, deg, long_run_overlap=long_overlap):
         trim_wide_rows(dark, group)
         width = stem_width(dark, group)
         if width is None:

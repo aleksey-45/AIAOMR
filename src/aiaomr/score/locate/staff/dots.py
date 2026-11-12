@@ -43,6 +43,9 @@ _DOT_DY_DEG = 0.55
 _DOT_MIN_AREA_DEG2 = 0.005
 _DOT_MAX_AREA_DEG2 = 0.30
 _DOT_MAX_SIDE_DEG = 0.50
+#: 视频尺度附点实测 6–7 px = 0.45–0.53 格，旧 0.50 格上限会把 7 px 真点挡掉（class-3 仍 0.50）。
+_DOT_VIDEO_DEG_MAX = 24.0
+_DOT_MAX_SIDE_VIDEO_DEG = 0.60
 _DOT_MIN_SIDE_DEG = 0.25
 _DOT_ASPECT = (0.5, 2.0)
 # 左邻墨迹段与符头/休止 bbox 的取整/抗锯齿余量（R-03：以格表达）。
@@ -185,7 +188,8 @@ def _candidate_dots(
         return [], dark, rows
     min_area = _DOT_MIN_AREA_DEG2 * deg * deg
     max_area = _DOT_MAX_AREA_DEG2 * deg * deg
-    max_side = _DOT_MAX_SIDE_DEG * deg
+    max_side = (_DOT_MAX_SIDE_VIDEO_DEG if 0.0 < deg <= _DOT_VIDEO_DEG_MAX
+                else _DOT_MAX_SIDE_DEG) * deg
     min_side = _DOT_MIN_SIDE_DEG * deg
     count, _labels, stats, centroids = cv2.connectedComponentsWithStats(region, connectivity=8)
     dots: list[dict] = []

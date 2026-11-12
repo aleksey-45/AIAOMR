@@ -166,3 +166,67 @@ def test_class3_scale_sixteenth_shape_stays_quarter() -> None:
     assert kind == "squiggle"
 
 
+def _natural_sign(scale: float):
+    from aiaomr.score.locate.staff.rest_types import Glyph
+
+    ys: list[int] = []
+    xs: list[int] = []
+    width = int(round(9 * scale))
+    height = int(round(33 * scale))
+    stroke = max(1, int(round(2 * scale)))
+    for x in (int(round(2 * scale)), width - int(round(2 * scale)) - stroke + 1):
+        for y in range(int(round(2 * scale)), height - int(round(2 * scale))):
+            for delta in range(stroke):
+                ys.append(y)
+                xs.append(x + delta)
+    for y in (int(round(11 * scale)), int(round(20 * scale))):
+        for delta in range(stroke):
+            for x in range(int(round(2 * scale)), width - int(round(2 * scale))):
+                ys.append(y + delta)
+                xs.append(x)
+    return Glyph(ys=np.array(ys, dtype=float), xs=np.array(xs, dtype=float))
+
+
+def test_video_quarter_rest_excludes_natural_sign() -> None:
+    """视频尺度：♮ 形状（窄、矮、填充高）不再当四分休止；class-3 仍走旧口径。"""
+    assert rests_module._classify(_natural_sign(1.0), LINES, 12.0) == (None, None)
+    assert rests_module._classify(_natural_sign(35.5 / 12.0), LINES, 35.5)[0] == "squiggle"
+
+
+def _video_beam_rest_page() -> np.ndarray:
+    """视频尺度：16 分休止（两圆点+斜干）与横梁粘连成一块；圆点避开谱线行。"""
+    from tests.fixtures.pages import paint_block, staff_page
+
+    arr = staff_page(520, 300, lines=LINES)
+    paint_block(arr, 200, 96, 331, 103)    # 主梁（把休止并进同一连通块）
+    paint_block(arr, 234, 103, 237, 116)   # 抗锯齿连接（宽 3 px，腐蚀后断开）
+    paint_block(arr, 232, 116, 240, 123)   # 上圆点（7×8，腐蚀后 5×6 存活）
+    paint_block(arr, 228, 127, 236, 134)   # 下圆点（7×8，避开谱线 124/136）
+    for y in range(133, 146):              # 斜干（4 px 宽，腐蚀后消失）
+        x = 232 - (y - 133) // 4
+        arr[y, x:x + 4] = 0
+    return arr
+
+
+def test_video_bulb_pair_finds_rest_merged_with_beam() -> None:
+    """16 分休止与梁粘成大连通块时，靠"两个圆点"补检出来（hook/2 → rhythm 读 16th）。"""
+    from aiaomr.score.locate.staff.rests import find_rests
+    from tests.fixtures.pages import staff_system
+
+    marks = find_rests(_video_beam_rest_page(),
+                       staff_system(lines=LINES, boxes=((80.0, 500.0),)), DEG)
+    sixteenth = [mark for mark in marks if mark.kind == "hook" and mark.hooks == 2]
+    assert len(sixteenth) == 1
+    assert abs(sixteenth[0].x - 228) <= 3
+
+
+def test_video_bulb_pair_gated_off_for_class3() -> None:
+    """class-3（deg≈35.5）不进入圆点补检：同样合成图不产生 hook/2 候选。"""
+    from aiaomr.score.locate.staff.rests import find_rests
+    from tests.fixtures.pages import staff_system
+
+    marks = find_rests(_video_beam_rest_page(),
+                       staff_system(lines=LINES, boxes=((80.0, 500.0),)), 35.5)
+    assert not [mark for mark in marks if mark.kind == "hook" and mark.hooks == 2]
+
+

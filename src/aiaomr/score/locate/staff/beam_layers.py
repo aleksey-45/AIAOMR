@@ -15,11 +15,14 @@ from .beam_geometry import (
     BEAM_EDGE_SLOPE_TOL,
     BEAM_MAX_LAYERS,
     BEAM_MIN_ASPECT_RATIO,
+    BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX,
     BEAM_ROW_GAP_DEG,
     BEAM_WHITE_SUPPORT,
     Segment,
+    center_line,
     edge_slope_span,
 )
+from .stem_model import Stem
 
 
 def column_bands(
@@ -79,6 +82,24 @@ def legal_layer_count(
     return 1
 
 
+def _reference_lines(
+    full_columns: list[tuple[float, list[list[int]]]], layer_count: int
+) -> list[tuple[float, float]]:
+    """每个黑带层的参考直线 y = a*x + b：用层数齐全的列拟合，供单带列归属。"""
+    xs = np.asarray([column for column, _bands in full_columns], dtype=np.float64)
+    lines: list[tuple[float, float]] = []
+    for index in range(layer_count):
+        centers = np.asarray(
+            [float(np.mean(bands[index])) for _column, bands in full_columns],
+            dtype=np.float64)
+        if xs.size >= 2 and np.ptp(xs) > 0:
+            slope, intercept = np.polyfit(xs, centers, 1)
+        else:
+            slope, intercept = 0.0, float(centers[0])
+        lines.append((float(slope), float(intercept)))
+    return lines
+
+
 def column_stroke_layers(
     segment: Segment,
     deg: float,
@@ -89,7 +110,10 @@ def column_stroke_layers(
     """按列方向白缝证据分层；返回每层 (ys, xs, 厚度 px)，证据不足返回空。
 
     空 = 单层（由 `layer_candidates` 兜底）；只有 `legal_layer_count` 判出 ≥2 层
-    且每层厚度在梁厚带内才返回多层，否则不拆。
+    且每层厚度在梁厚带内才返回多层，否则不拆。视频尺度（deg≤
+    `BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX`）额外把少带列按最近参考线并回已有层：
+    短第二梁组里单带列是主梁被截短的一段，丢掉会让主梁 x 范围只到第二梁起点、
+    该组首音丢梁（class-3 尺度不走此分支，保持逐字节不变）。
     """
     column_x, column_runs = column_bands(segment, deg, line_rows_set)
     if not column_runs:
@@ -97,12 +121,27 @@ def column_stroke_layers(
     layer_count = legal_layer_count(column_runs)
     if layer_count < 2:
         return []
+    full_columns = [(column, bands) for column, bands in zip(column_x, column_runs)
+                    if len(bands) == layer_count]
+    recover = bool(full_columns) and deg <= BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX
+    lines = _reference_lines(full_columns, layer_count) if recover else []
     layer_y: list[list[float]] = [[] for _ in range(layer_count)]
     layer_x: list[list[float]] = [[] for _ in range(layer_count)]
     for x_value, bands in zip(column_x, column_runs):
-        if len(bands) != layer_count:
+        if len(bands) == layer_count:
+            for index, band in enumerate(bands):
+                layer_y[index].extend(float(value) for value in band)
+                layer_x[index].extend([x_value] * len(band))
             continue
-        for index, band in enumerate(bands):
+        if not recover or len(bands) > layer_count:
+            continue
+        for band in bands:
+            center = float(np.mean(band))
+            distances = [abs(slope * x_value + intercept - center)
+                         for slope, intercept in lines]
+            index = int(np.argmin(distances))
+            if distances[index] > max_thickness:
+                continue
             layer_y[index].extend(float(value) for value in band)
             layer_x[index].extend([x_value] * len(band))
     layers: list[tuple[np.ndarray, np.ndarray, float]] = []
@@ -117,6 +156,34 @@ def column_stroke_layers(
             return []
         layers.append((ys_array, xs_array, float(thickness)))
     return layers
+
+
+def drop_decorative_single_beams(
+    raw_beams: list[dict], stems: list[Stem], expected_thickness: float, deg: float
+) -> list[dict]:
+    """视频尺度：单端候选中心线在符干自由端背侧超一个期望梁厚、且与同 stem 其它梁中心距
+    超 3 倍梁厚 → 装饰线（slide 斜线，m64）；m63 真第二层中心距 ~10px 会保留。"""
+    if deg > BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX or expected_thickness <= 0:
+        return raw_beams
+    kept: list[dict] = []
+    for beam in raw_beams:
+        if len(beam["stems"]) != 1:
+            kept.append(beam)
+            continue
+        stem = stems[beam["stems"][0]]
+        slope, intercept = center_line(beam["segment"])
+        center = slope * stem.x + intercept
+        beyond = stem.top - center if stem.direction == "up" else center - stem.bottom
+        distances = [
+            abs(center - (center_line(other["segment"])[0] * stem.x +
+                          center_line(other["segment"])[1]))
+            for other in raw_beams
+            if other is not beam and beam["stems"][0] in other["stems"]]
+        if beyond > expected_thickness and (
+                not distances or min(distances) > 3.0 * expected_thickness):
+            continue
+        kept.append(beam)
+    return kept
 
 
 def layer_candidates(

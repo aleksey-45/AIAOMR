@@ -123,3 +123,13 @@ def test_video_attach_relaxes_dx_for_shifted_stem() -> None:
     near = [stem for stem in stems if abs(stem.x - 205.5) < 4]
     assert near
     assert near[0].head_indices == (0,)
+
+
+def test_video_column_merge_keeps_tab_fragment_out_of_one_px_stem() -> None:
+    """视频尺度：1 px 符干列不被下方 TAB 数字碎片（短行程 100% 重叠）拉进同组。"""
+    from aiaomr.score.locate.staff.stem_detect import group_columns
+
+    candidates = [(315, 172, 189), (316, 172, 188), (320, 169, 186),
+                  (321, 168, 185), (322, 99, 185)]
+    assert len(group_columns(candidates, 13.25, long_run_overlap=0.5)) == 3
+    assert len(group_columns(candidates, 35.5)) == 2

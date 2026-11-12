@@ -37,7 +37,7 @@ from .beam_geometry import (
     merge_similar,
     segment_slope,
 )
-from .beam_layers import layer_candidates
+from .beam_layers import drop_decorative_single_beams, layer_candidates
 from .raster import band, line_rows, runs
 from .stem_detect import STEM_BAND_PAD_DEG, STEM_TAB_PAD_DEG
 from .stem_model import Stem
@@ -343,6 +343,8 @@ def find_beams(
             })
     if not raw_beams:
         return []
+    raw_beams = drop_decorative_single_beams(
+        raw_beams, stems, expected_thickness, deg)
     raw_beams = guard_same_layer(raw_beams, stems, expected_thickness)
     raw_beams.extend(hook_beams(
         short_segments, raw_beams, stems, deg, min_thickness, max_thickness,

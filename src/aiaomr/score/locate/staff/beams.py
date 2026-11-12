@@ -79,6 +79,9 @@ from .beam_geometry import (
     BEAM_MIN_ASPECT_RATIO as _BEAM_MIN_ASPECT_RATIO,
 )
 from .beam_geometry import (
+    BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX as _BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX,
+)
+from .beam_geometry import (
     BEAM_ROW_GAP_DEG as _BEAM_ROW_GAP_DEG,
 )
 from .beam_geometry import (

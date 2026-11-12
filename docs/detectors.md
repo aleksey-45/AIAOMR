@@ -493,3 +493,10 @@
 | 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_MIN_AREA_PX`` | 同上一行 |
 | 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_MAX_AREA_PX`` | 同上一行 |
 | 视频尺度 16 分休止常量（P3a-R2 续） | 值见上表 | ``rests.py::_REST_BULB_ASPECT_MAX`` | 同上一行 |
+
+| 视频尺度部分分层回收（P3a2-beam） | BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX=24.0 | `score/locate/staff/beam_geometry.py::BEAM_PARTIAL_LAYER_VIDEO_DEG_MAX`（eams.py re-export） | 雨爱 deg13.25/花火 deg17 上短第二梁组主梁少带列被丢弃会把组首音读成 quarter（m77/m79/m35 overfilled→complete，P2 组级 (1,2,2) legal_mixture）；class-3 deg≈35.5 走旧分支保 16 sha。回退：花火 page1 88/88 或 class-3 16 sha 任一变化 |
+
+| 视频尺度附点（P3a2） | _DOT_VIDEO_DEG_MAX=24.0；_DOT_MAX_SIDE_VIDEO_DEG=0.60 | `score/locate/staff/dots.py::_DOT_VIDEO_DEG_MAX`、`score/locate/staff/dots.py::_DOT_MAX_SIDE_VIDEO_DEG` | 视频尺度符头/附点尺寸不同，沿用 deg≤24 门控（与 flags/beam/stem 同域）；class-3 不走该分支。回退：花火 page1 88/88 或 class-3 16 sha 任一变化 |
+
+| 视频尺度休止符/符干列（P3a2-fix） | REST_VIDEO_DEG_MAX=24.0、REST_BULB_AREA_PX=(6,140)、REST_BULB_SIZE_PX=(4,16)、REST_BULB_GAP_DY_DEG=(0.8,1.9)、REST_BULB_GAP_DX_DEG=0.6、REST_BULB_STEM_INK_MIN=35、REST_BULB_W_DEG=(1.1,1.9)、REST_BULB_H_DEG=(2.2,3.1)、REST_VIDEO_QUARTER_H_DEG=3.1、REST_VIDEO_QUARTER_W_DEG=0.95、REST_VIDEO_QUARTER_FILL_MAX=0.36；STEM_COL_LONG_RUN_OVERLAP=0.5 | `score/locate/staff/rest_video.py`、`score/locate/staff/stem_columns.py::STEM_COL_LONG_RUN_OVERLAP`（
+ests.py/stems.py 调用） | 视频尺度（雨爱 deg13.25/花火 deg17）粘连 16 分休止（两圆点+斜干）与符干列长行程合并的判据；class-3 deg≈35.5 不进门控。回退：花火 page1 88/88 或 class-3 16 sha 任一变化 |
