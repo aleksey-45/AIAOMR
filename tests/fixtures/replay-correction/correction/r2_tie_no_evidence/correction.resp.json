@@ -1,6 +1,0 @@
-{
- "content": "{\"corrections\": [{\"measure\": 1, \"beat\": 2, \"field\": \"tieFromPrevious\", \"value\": true, \"reason\": \"fixture: no machine tie evidence\"}]}",
- "usage": {},
- "durationMs": 0,
- "raw": {}
-}

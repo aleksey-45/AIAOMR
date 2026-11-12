@@ -1,6 +1,0 @@
-{
- "content": "{\"corrections\": [{\"measure\": 1, \"beat\": 1, \"field\": \"rest\", \"value\": false, \"reason\": \"fixture: empty beat -> non-rest\"}]}",
- "usage": {},
- "durationMs": 0,
- "raw": {}
-}

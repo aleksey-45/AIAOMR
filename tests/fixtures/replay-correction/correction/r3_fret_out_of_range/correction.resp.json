@@ -1,6 +1,0 @@
-{
- "content": "{\"corrections\": [{\"measure\": 1, \"beat\": 1, \"field\": \"fret\", \"value\": 99, \"reason\": \"fixture: fret > fretCount\"}]}",
- "usage": {},
- "durationMs": 0,
- "raw": {}
-}

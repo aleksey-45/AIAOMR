@@ -1,6 +1,0 @@
-{
- "content": "{\"corrections\": [{\"measure\": 1, \"beat\": 1, \"field\": \"dots\", \"value\": 0, \"reason\": \"fixture: clear dotted quarter to make 4/4 tick sum\"}, {\"measure\": 1, \"beat\": 2, \"field\": \"dots\", \"value\": 0, \"reason\": \"fixture: clear dotted quarter to make 4/4 tick sum\"}, {\"measure\": 1, \"beat\": 3, \"field\": \"dots\", \"value\": 0, \"reason\": \"fixture: clear dotted quarter to make 4/4 tick sum\"}, {\"measure\": 1, \"beat\": 4, \"field\": \"dots\", \"value\": 0, \"reason\": \"fixture: clear dotted quarter to make 4/4 tick sum\"}]}",
- "usage": {},
- "durationMs": 0,
- "raw": {}
-}
