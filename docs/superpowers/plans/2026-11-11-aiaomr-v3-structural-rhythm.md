@@ -449,3 +449,11 @@ B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能�
 3. P3a 小节候选约束选择（TAB onset/拍号/tie/梁组；不用 bar-sum 猜）；P3b DP 仅在统计证明需要时做。
 4. P4 收口：class-5 切换、旧逐符号决策退役、评测加顺序/关系敏感指标与 risk–coverage。
 
+### 第三轮（2026-11-12，P3a 修几何 + 几何优先受约束合并；Lead + 3 并行 agent）
+
+- **视觉读取**：按用户要求用视觉逐小节读雨爱 37 个坏 bar（`out/tmp/yuai-measure-read/VISUAL-READ.md` + 5 张带号 montage）；结构诊断 `out/tmp/p3a-diag/GEOMETRY-DIAG.md`（R1 stem 列组污染 / R2 16 分休止误分类 / R3 pass2 TAB 丢块 / R4/R5 未做）。
+- **修几何（class-5 deg≤24 门控）**：新 `score/locate/staff/stem_columns.py`（核心列还原符干心/斜率 + 二次配对 dx≤1.10 格）→ 雨爱 **stem_missing 24→3、symbols_unknown 24→3、geometry complete 38→45/84、37 坏 bar 中 5 个变 complete（m14/20/29/43/57）**；`rests.py` 视频尺度 16 分休止（两圆点+斜干）识别 → m20/m43 变 32/32、m70 48→42；class-3 不进门控、16 artifact sha 全等。
+- **P3a 约束合并**：新 `score/structure/rhythm_parse.py`（硬约束闭集）+ `read_merge.py`（几何优先 → 受约束模型兜底 → 无解 `unreadable` 明确 abstain）；`read.parse` 事件（version=1，counts/reasons/coverage）+ `judgements.readParse`（class-5 才写）。
+- **最终端到端（提交 `9947b2d`）**：雨爱 **audit barErrors 37→0**，acceptedGeometry 44 / acceptedModel 3 / abstained 36，coverage **0.566**（IR 音符 421→224，弃权代价必须与 coverage 同报）；花火 v6 page1 51/51 + 88/88、full 303/303、bars 107/107、audit 0/0 不回归（coverage 1.0）；class-3 四曲 16 artifact 原始 sha 全等。门：全量 pytest **763 passed / 31 skipped**、ruff/code_health/check_detector_docs 全绿。
+- **未完成（P3a-2）**：R2b 与梁粘连的 16 分休止需拆连通域（当前按红线 abstain）；R5 m24/m60/m67 head 召回打点；R4 m77/m79 升梁组首音；correction 候选膨胀（abstain 小节进候选）；`stage_read.py` 已 395/400 行，下一轮新增前先拆 helper。
+
