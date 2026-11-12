@@ -24,6 +24,7 @@ from .head_scan import (
     scan_band,
 )
 from .head_templates import (
+    DEDUP_EPS_DEG,
     HEAD_FILL_MARGIN,
     HEAD_MAX_HEIGHT_DEG,
     HEAD_MAX_WIDTH_DEG,
@@ -37,6 +38,82 @@ from .head_templates import (
     templates_for_scan,
 )
 from .raster import ink
+
+# ---- task-20：视频尺度（deg≤24）符头补扫；class-3（deg≈35.5）不进入，结果逐字节不变 ----
+#: 视频尺度门控。
+HEAD_RESCUE_DEG_MAX = 24.0
+#: 贴连对救援：宽度超出验收上界的候选，若同 y（±0.35 格）有已收符头、水平距 0.85–3.0 格，
+#: 按 merged_aware 口径收回（宽度截到上界）——干净导出版 16 分对相邻符头被量宽撑大 1–2 px。
+HEAD_RESCUE_NEIGHBOR_DY_DEG = 0.35
+HEAD_RESCUE_NEIGHBOR_DX_DEG = (0.85, 3.0)
+#: header 区 hollow 头补扫：`headerX1` 把紧跟谱号/调号的 half/whole 头挡在搜索窗左界外
+#: （SWM d10 低音 half 头中心 x≈208、headerX1=222.9）；只收 hollow 候选，避免谱号误检。
+
+
+def _same_head(first: NoteHead, second: NoteHead, deg: float) -> bool:
+    """两个候选是否同一符头（(x,y) 双条件，与 head_scan 的去重口径一致）。"""
+    return (abs(first.x - second.x) <= DEDUP_EPS_DEG * deg
+            and abs(first.y - second.y) <= DEDUP_EPS_DEG * deg)
+
+
+def _with_rescued_merged_heads(
+    accepted: Sequence[Accepted],
+    bands: Sequence[Band],
+    deg: float,
+    exclude: Sequence[tuple[float, float, float, float]],
+    heads: list[NoteHead],
+) -> list[NoteHead]:
+    """补收"贴连 16 分对"里被量宽撑大而丢的符头（只视频尺度；带 (x,y) 去重）。"""
+    merged = heads_from_accepted(accepted, bands, deg, exclude, merged_aware=True)
+    existing = list(heads)
+    for head in merged:
+        if any(_same_head(head, other, deg) for other in existing):
+            continue
+        neighbours = [other for other in existing
+                      if abs(other.y - head.y) <= HEAD_RESCUE_NEIGHBOR_DY_DEG * deg]
+        if not any(HEAD_RESCUE_NEIGHBOR_DX_DEG[0] * deg
+                   <= abs(other.x - head.x) <= HEAD_RESCUE_NEIGHBOR_DX_DEG[1] * deg
+                   for other in neighbours):
+            continue
+        existing.append(head)
+    existing.sort(key=lambda head: head.x)
+    return existing
+
+
+def _header_hollow_heads(
+    arr: np.ndarray, system: System, deg: float, cut: float,
+    y0: int, y1: int, all_templates: Sequence,
+) -> list[NoteHead]:
+    """header 区（首盒左端→headerX1）只收 hollow 符头：补回被 headerX1 挡住的高/低音 half/whole。"""
+    header_x1 = getattr(system, "headerX1", None)
+    if not header_x1 or not system.measures:
+        return []
+    left = int(np.floor(float(system.measures[0].x0)))
+    right = int(np.ceil(float(header_x1)))
+    if right - left < 3:
+        return []
+    sub = arr[y0:y1, left:right]
+    region = Band(x0=left, y0=y0, ink=ink(sub), dark=sub < cut)
+    window = max(1, int(round(HEAD_PEAK_WIN_DEG * deg)))
+    accepted = accept_candidates(
+        scan_band(region, all_templates, window, 0), [region],
+        float(system.staffLines[-1]), deg,
+    )
+    hollow = [entry for entry in accepted if entry.hollow_score > entry.filled_score]
+    return heads_from_accepted(hollow, [region], deg)
+
+
+def _merge_extra_heads(
+    heads: Sequence[NoteHead], extra: Sequence[NoteHead], deg: float
+) -> list[NoteHead]:
+    """把补扫候选并入已有符头（(x,y) 去重），按 x 升序。"""
+    merged = list(heads)
+    for head in extra:
+        if any(_same_head(head, other, deg) for other in merged):
+            continue
+        merged.append(head)
+    merged.sort(key=lambda head: head.x)
+    return merged
 
 
 @dataclass(frozen=True)
@@ -182,7 +259,13 @@ def find_noteheads(
                 accepted, accept_candidates(ledger_candidates, bands, bottom, deg), deg
             )
 
-    return heads_from_accepted(accepted, bands, deg, exclude)
+    heads = heads_from_accepted(accepted, bands, deg, exclude)
+    if 0.0 < deg <= HEAD_RESCUE_DEG_MAX:
+        # 视频尺度补扫（class-3 不进入）：贴连 16 分对宽度救援 + header 区 hollow 头。
+        heads = _with_rescued_merged_heads(accepted, bands, deg, exclude, heads)
+        extra = _header_hollow_heads(arr, system, deg, cut, y0, y1, all_templates)
+        heads = _merge_extra_heads(heads, extra, deg)
+    return heads
 
 
 def find_noteheads_in_window(

@@ -110,3 +110,75 @@ def test_find_noteheads_pruned_matches_full_scan_on_real_bands(monkeypatch) -> N
             full = head_candidates.find_noteheads(case.arr, case.system, case.deg)
         assert pruned == full, case.name
         assert len(full) > 0
+
+
+def test_video_header_hollow_head_rescued() -> None:
+    """视频尺度：被 `headerX1` 挡在搜索窗外的 hollow half/whole 头在 header 区补扫回来。"""
+    from tests.fixtures.pages import draw_notehead, paint_block, staff_page, staff_system
+
+    assert head_candidates.HEAD_RESCUE_DEG_MAX == 24.0
+    arr = staff_page(520, 300, lines=LINES)
+    draw_notehead(arr, 106.0, 160.0, DEG, filled=False)
+    system = staff_system(lines=LINES, boxes=((80.0, 300.0), (300.0, 500.0)),
+                          header_x1=120.0)
+    found = head_candidates.find_noteheads(arr, system, DEG, cut=128.0)
+    assert any(abs(head.x - 106.0) <= 3 and head.filled is False for head in found)
+
+    # 负例：header 区只有实心墨块（谱号/调号样）→ hollow-only 补扫不产假头
+    solid = staff_page(520, 300, lines=LINES)
+    paint_block(solid, 92, 130, 98, 176)
+    paint_block(solid, 100, 140, 112, 146)
+    found_solid = head_candidates.find_noteheads(solid, system, DEG, cut=128.0)
+    assert not [head for head in found_solid if head.x < 120.0]
+
+
+def test_header_hollow_scan_gated_off_for_class3() -> None:
+    """class-3（deg≈35.5）不进入 header 补扫：同样被 headerX1 挡住的 hollow 头不回收。"""
+    from tests.fixtures.pages import draw_notehead, staff_page, staff_system
+
+    lines = [100.0, 135.5, 171.0, 206.5, 242.0]
+    deg = 35.5
+    arr = staff_page(600, 400, lines=lines)
+    draw_notehead(arr, 120.0, 171.0, deg, filled=False)
+    system = staff_system(lines=lines, boxes=((100.0, 340.0), (340.0, 600.0)),
+                          header_x1=160.0)
+    found = head_candidates.find_noteheads(arr, system, deg, cut=128.0)
+    assert not [head for head in found if head.x < 160.0]
+
+
+def _rescue_fixture():
+    from aiaomr.score.locate.staff.head_scan import Accepted, Band
+    from aiaomr.score.locate.staff.raster import ink
+    from tests.fixtures.pages import paint_block, staff_page
+
+    arr = staff_page(520, 300, lines=LINES)
+    paint_block(arr, 194, 155, 208, 165)
+    paint_block(arr, 224, 155, 238, 165)
+    band = Band(x0=0, y0=0, ink=ink(arr), dark=arr < 128)
+    return band, Accepted
+
+
+def test_video_merged_pair_head_rescued_with_dedupe() -> None:
+    """视频尺度：贴连对里被量宽丢的第二个头按相邻头救援收回；(x,y) 去重不产重复头。"""
+    band, Accepted = _rescue_fixture()
+    first = head_candidates.NoteHead(x=200.0, y=160.0, width=1.2 * DEG,
+                                     height=0.95 * DEG, filled=True, score=0.9)
+    pair = [Accepted(x=200.0, y=160.0, step=0, score=0.9, filled_score=0.9,
+                     hollow_score=0.1, band=0),
+            Accepted(x=230.0, y=160.0, step=0, score=0.85, filled_score=0.85,
+                     hollow_score=0.1, band=0)]
+    rescued = head_candidates._with_rescued_merged_heads(pair, [band], DEG, (), [first])
+    assert len(rescued) == 2
+    assert any(abs(head.x - 230.0) <= 4 for head in rescued)
+
+    second = head_candidates.NoteHead(x=230.0, y=160.0, width=1.2 * DEG,
+                                      height=0.95 * DEG, filled=True, score=0.85)
+    assert len(head_candidates._with_rescued_merged_heads(
+        pair, [band], DEG, (), [first, second])) == 2
+
+    far = [Accepted(x=200.0, y=160.0, step=0, score=0.9, filled_score=0.9,
+                    hollow_score=0.1, band=0),
+           Accepted(x=300.0, y=160.0, step=0, score=0.8, filled_score=0.8,
+                    hollow_score=0.1, band=0)]
+    assert len(head_candidates._with_rescued_merged_heads(
+        far, [band], DEG, (), [first])) == 1

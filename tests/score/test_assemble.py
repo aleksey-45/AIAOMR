@@ -51,3 +51,17 @@ def test_printed_numbers_win_over_accumulation() -> None:
     assert [measure.printed for measure in ir.measures] == [10, 11, 12]
 
 
+def test_score_time_signatures_map_box_indices_to_ir() -> None:
+    """骨架拍号事件是 box 域；多小节休止展开后 Score 里要换成 IR 小节号（measure=1 恒等）。"""
+    skel = make_skeleton(TimeSignature(measure=1, beats=4, beatType=4),
+                         TimeSignature(measure=2, beats=2, beatType=4),
+                         TimeSignature(measure=3, beats=4, beatType=4),
+                         tuning=(28, 33, 38, 43), time_provenance="read")
+    ir = assemble([read(1, multi_rest=2), read(2), read(3)], skel)
+
+    assert [measure.index for measure in ir.measures] == [1, 2, 3, 4]
+    assert [(signature.measure, signature.beats, signature.beatType)
+            for signature in ir.score.timeSignatures] == [
+        (1, 4, 4), (3, 2, 4), (4, 4, 4)]
+
+

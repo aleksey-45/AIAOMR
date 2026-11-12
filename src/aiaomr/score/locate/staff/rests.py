@@ -18,6 +18,7 @@ import numpy as np
 
 from ....kernel.contracts import System
 from ..preprocess import cut_of
+from . import rest_video as _rest_video
 from .raster import band
 from .rest_settle import (
     REST_HEAD_CLEAR_DEG as _REST_HEAD_CLEAR_DEG,
@@ -48,12 +49,11 @@ from .rest_types import (
 from .rest_types import (
     rest_box as _rest_box,
 )
-from .rest_video import marks_overlap, video_quarter_rest, video_sixteenth_rests
+from .rest_video import marks_overlap, video_sixteenth_rests
 from .shapes import frame, has_vertical_stem, is_diagonal_stroke
 
 # ---- §5.2 登记的固定常量（改这些先改规格）-------------------------------------
-# 休止检测带：首线 −0.5 格 到 末线 +0.5 格（休止都在五线内；宽外拓会把谱表上方的
-# 印刷小节号/文字带进来）；有 TAB 时下界再让开 1.0 格（R-19）。
+# 休止检测带：首线 −0.5 格 到 末线 +0.5 格（休止都在五线内；宽外拓会把谱表上方的印刷号/文字带进来）；有 TAB 时下界再让开 1.0 格。
 _REST_BAND_PAD_DEG = 0.5
 _REST_TAB_PAD_DEG = 1.0
 # 字形尺寸：高 1.0-3.6 格、宽 0.35-1.7 格、面积 ≥0.02 格²（R-19）。
@@ -68,8 +68,7 @@ _REST_MERGE_OVERLAP_VIDEO = 0.30
 _REST_MERGE_GAP_DEG = 0.60
 # 贴线判定容差（半休止坐在线上、全休止挂在线上）（R-19）。
 _REST_LINE_SNAP_DEG = 0.30
-# 矩形休止：宽 0.8-1.6 格、高 0.18-0.60 格、填充 ≥0.82、宽高比 ≥1.8（R-19）。
-# 高上限 0.60 格：本页半休止实测 19 px（0.54 格）；半休止宽高比实测 41/19 = 2.16。
+# 矩形休止：宽 0.8-1.6 格、高 0.18-0.60 格、填充 ≥0.82、宽高比 ≥1.8（R-19）；高上限 0.60 格=本页半休止 19 px。
 _REST_RECT_W_DEG = (0.8, 1.6)
 _REST_RECT_H_DEG = (0.18, 0.60)
 # 填充下限 0.82：整小节休止的 bbox 含被擦谱线行，实测 40×21 px 块填充 0.845
@@ -78,8 +77,7 @@ _REST_RECT_FILL_MIN = 0.82
 # 宽高比下限 1.8：半休止实测 41/19=2.16，全休止 40/21≈1.9（ND p3 bar69 的整小节休止），
 # 旧 2.0 会把后者漏掉；矩形要同时过填充与贴线两道，放宽到 1.8 不会放进梁片。
 _REST_RECT_ASPECT_MIN = 1.8
-# 四分休止（squiggle）：高 ≥2.0 格且高宽比 ≥1.30（R-19 的"高宽比"口径；
-# 八分休止只有 1.6-1.8 格高，靠高度先分开）。
+# 四分休止（squiggle）：高 ≥2.0 格且高宽比 ≥1.30（R-19；八分休止只有 1.6-1.8 格高，靠高度先分开）。
 _REST_SQUIGGLE_H_DEG = 2.0
 _REST_QUARTER_ASPECT_MIN = 1.30
 # 钩数：最左墨迹相对主体左缘凸出 ≥0.30 格的连续行段数；同一钩的行段允许间隔 ≤2 行（R-19）。
@@ -313,10 +311,14 @@ def _classify(
         # 视频尺度 16 分休止：两个圆点 + 斜干；`hook` 的钩数 2 由 rhythm 层换算成 16th。
         return "hook", 2
     if height >= _REST_SQUIGGLE_H_DEG * deg and height / width >= _REST_QUARTER_ASPECT_MIN:
-        if deg > _REST_VIDEO_DEG_MAX or video_quarter_rest(width, height, geometry.fill, deg):
+        if deg > _REST_VIDEO_DEG_MAX or _rest_video.video_quarter_rest(glyph, deg):
             return "squiggle", None
         # 视频尺度上"窄、矮、填充高"的同类字形是临时记号 ♮ 之类：明确不是休止，不能落 unknown。
         return None, None
+    if 0.0 < deg <= _REST_VIDEO_DEG_MAX and _rest_video.video_eighth_rest(
+            width, height, geometry.fill, deg):
+        # 视频尺度第八休止：钩形左凸被抗锯齿压到刚好差 1 px 时按字形带回收。
+        return "hook", 1
     hooks = _hook_bands(glyph, deg)
     if 1 <= hooks <= 3:
         return "hook", hooks

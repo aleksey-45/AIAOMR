@@ -503,3 +503,18 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 **Stay With Me 现状**：拼页修好后页面 120 小节完整；**纯几何读**（`read_system_rhythm`，group_beam_layers=True，未接模型/parse）仍只有 **32/120 complete**（underfilled 40、overfilled 19、symbols_unknown 28（rest_unknown 17/beam_group_conflict 9/stem_missing 2）、multi_rest 1，bad 88/120）——说明这份 OOD 语料的瓶颈是视频尺度+UI 叠加下的几何判据，不是拼页；补 truth 后可算真实准确率。
 **已知风险**：雨爱旧 5→6 fallback 有 58px 误差，为守 canonical page sha 未修（如需修正会改 page sha，须重冻基线并重跑全部 y/u 指标）；SWM 的 offset 校验约 15s；112 号仅号链锚点未读出（页面已恢复）。
 
+## 18. P4：语义/证据/自适应与 SWM OOD（2026-11-12）
+
+**拼页**：class-5 滚动拼页 offset/seam 修复（6 对偏移错、seam 切穿）→ Stay With Me **30 systems/120 框**（112–114 恢复、system7 重复消除）；花火/雨爱 page sha 逐字节不变。
+
+**检测层（class-5 deg≤24 门控，class-3 字节不变）**：SWM 视频尺度四分/八分休止字形、header hollow 补扫（d10）、贴连 16 分补头（d6）→ complete **32→52**；拍号 2/4 检测（box25、box63）+ skeleton box 域表 + assemble box→IR 映射 → **complete 54/120（45%）**；`appearance_calibration.py` 宽分布自校准（median/MAD、样本<8 回落、class-3 不接线），stem 长度软验证接线（有头 median≈3.6 格 vs 无头≈2.0；SAFE=3.0/MIN=2.5）。
+
+**语义/结构裁决层**：`structural_score.py`（锚定硬约束：拍和/空拍/休止带音/TAB 攻击数/tie 连续/缺 head；结构分：TAB↔弦品、beam 层、onset 间距；`rank_key` 锚定→结构→外观→确定性 id；top-K=4、margin=0.10、同源近平局 abstain、跨源几何 tie-break、单候选锚定 veto）。雨爱 IR 逐字节不变、GT **28/28/0**、read.parse 67/3/13 coverage 0.8434；花火 page1 51/51+88/88、full 303/303、audit 0/0、**beatLevel 106/107（m55 回归消失）**；class-3 16 sha 不变。SWM attack 口径错读 2→1（d19 tie 无源 veto）；d18 证明在 onset 间距上不可分（符号误读）→ 检测线。
+
+**互相举证 pilot（未接产品）**：`symbol_evidence.py`（确定性定点迭代）：`missing_head` 候选雨爱 4/10 命中、非 GT 0/29 误报 → 最有价值的新增召回信号（计划 task-29 接 read 后处理）；无头 stem/低可信只作审核；无支撑梁不接。pilot 统计与报告：`out/tmp/p4-fix/evidence-graph/`。
+
+**已知回归/接受项**：SWM d18 同族 5 处（`beam_layers:0+flag_hooks≥2+dot:1`；单八分旗标被读成 3 钩 + 旗尾被当附点），按用户口径接受为已知回归，雨爱/花火同族 0、无新增；SWM 完整 e2e 缺 stub replay 夹具（离线装配证明 IR 拍号表）。
+
+**门禁**：全量 pytest **839 passed/31 skipped**（含 corpus 42/28）、ruff、code_health 0、check_detector_docs 绿；class-3 四曲 16 artifact raw+stable sha 全等。
+**下一步（P5）**：SWM 剩余 overfilled 27/underfilled 29/beam_conflict 9/stem_missing 2；head-anchored stem→flag/beam 顺序检出 pilot（task-28）；missing_head recall wiring（task-29）；SWM 扩 GT/truth；user truth 到位后报真实准确率。
+

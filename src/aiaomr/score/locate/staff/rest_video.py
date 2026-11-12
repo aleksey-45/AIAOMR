@@ -13,10 +13,16 @@ import cv2
 import numpy as np
 
 from .rest_types import RestMark
+from .shapes import frame
 
 #: 视频尺度门控：class-5 视频截图 deg≈13-17；class-3 deg≈35.5 不进入。
 REST_VIDEO_DEG_MAX = 24.0
-#: 16 分休止圆点：3×3 腐蚀后仍存活的小圆块（面积 px²、边长 px 带）。
+#: 视频尺度第八休止字形带：高度/宽度/填充（干净导出版实测 h≈1.56-1.69、w≈1.02-1.22、
+#: fill≈0.38-0.46）。高度下限 1.50 把同尺寸的旗/梁碎片（h≈1.36-1.49）挡在外面。
+REST_VIDEO_EIGHTH_H_DEG = (1.50, 1.75)
+REST_VIDEO_EIGHTH_W_DEG = (0.95, 1.30)
+REST_VIDEO_EIGHTH_FILL = (0.36, 0.50)
+#: 视频尺度 16 分休止圆点：3×3 腐蚀后仍存活的小圆块（面积 px²、边长 px 带）。
 REST_BULB_AREA_PX = (6, 140)
 REST_BULB_SIZE_PX = (4, 16)
 #: 两个圆点中心纵向距离（格）与横向偏移上限（格）。
@@ -30,13 +36,64 @@ REST_BULB_H_DEG = (2.2, 3.1)
 REST_VIDEO_QUARTER_H_DEG = 3.1
 REST_VIDEO_QUARTER_W_DEG = 0.95
 REST_VIDEO_QUARTER_FILL_MAX = 0.36
+#: 视频尺度 S 形四分休止（干净导出谱面）：尺寸落在 16 分休止带内，但右缘近竖直（|slope|≤0.12）
+#: 且曲率高（残差 ≥0.14 格）；16 分休止的斜干右缘 |slope|≈0.25。
+REST_VIDEO_S_DEG = (2.85, 3.20)
+REST_VIDEO_S_W_DEG = (1.00, 1.30)
+REST_VIDEO_S_FILL = (0.33, 0.43)
+REST_VIDEO_S_SLOPE_MAX = 0.12
+REST_VIDEO_S_RESID_MIN = 0.14
 
 
-def video_quarter_rest(width_px: float, height_px: float, fill: float, deg: float) -> bool:
-    """视频尺度四分休止复核：高度/宽度/填充三门槛（♮ 这类临时记号不满足）。"""
-    return (height_px >= REST_VIDEO_QUARTER_H_DEG * deg
-            and width_px >= REST_VIDEO_QUARTER_W_DEG * deg
-            and fill <= REST_VIDEO_QUARTER_FILL_MAX)
+def right_edge_fit(glyph, deg: float) -> tuple[float, float] | None:
+    """字形右缘逐行直线拟合 (斜率, 残差/格)；行数不足返回 None。"""
+    top, bottom = int(np.floor(glyph.top)), int(np.ceil(glyph.bottom))
+    left = int(np.floor(glyph.x0))
+    rows: list[int] = []
+    edges: list[float] = []
+    for row in range(top, bottom + 1):
+        row_xs = glyph.xs[glyph.ys == row]
+        if len(row_xs):
+            rows.append(row)
+            edges.append(float(row_xs.max()) - left)
+    if len(rows) < 5:
+        return None
+    ys = np.asarray(rows, dtype=np.float64)
+    edge = np.asarray(edges)
+    coeff = np.polyfit(ys, edge, 1)
+    residual = float(np.sqrt(np.mean((edge - np.polyval(coeff, ys)) ** 2)) / deg)
+    return float(coeff[0]), residual
+
+
+def video_s_quarter_rest(glyph, deg: float) -> bool:
+    """视频尺度 S 形四分休止：尺寸近 16 分休止带，但右缘近竖直且曲率高（不是直斜干）。"""
+    geometry = frame(glyph)
+    if not (REST_VIDEO_S_DEG[0] * deg <= geometry.height <= REST_VIDEO_S_DEG[1] * deg
+            and REST_VIDEO_S_W_DEG[0] * deg <= geometry.width <= REST_VIDEO_S_W_DEG[1] * deg
+            and REST_VIDEO_S_FILL[0] <= geometry.fill <= REST_VIDEO_S_FILL[1]):
+        return False
+    fit = right_edge_fit(glyph, deg)
+    if fit is None:
+        return False
+    slope, residual = fit
+    return abs(slope) <= REST_VIDEO_S_SLOPE_MAX and residual >= REST_VIDEO_S_RESID_MIN
+
+
+def video_quarter_rest(glyph, deg: float) -> bool:
+    """视频尺度四分休止复核：高度/宽度/填充三门槛（♮ 不满足），或 S 形签名（干净导出谱面）。"""
+    geometry = frame(glyph)
+    if (geometry.height >= REST_VIDEO_QUARTER_H_DEG * deg
+            and geometry.width >= REST_VIDEO_QUARTER_W_DEG * deg
+            and geometry.fill <= REST_VIDEO_QUARTER_FILL_MAX):
+        return True
+    return video_s_quarter_rest(glyph, deg)
+
+
+def video_eighth_rest(width_px: float, height_px: float, fill: float, deg: float) -> bool:
+    """视频尺度第八休止字形带：钩数判不出（左凸就差 1 px）时按尺寸/填充回收。"""
+    return (REST_VIDEO_EIGHTH_H_DEG[0] * deg <= height_px <= REST_VIDEO_EIGHTH_H_DEG[1] * deg
+            and REST_VIDEO_EIGHTH_W_DEG[0] * deg <= width_px <= REST_VIDEO_EIGHTH_W_DEG[1] * deg
+            and REST_VIDEO_EIGHTH_FILL[0] <= fill <= REST_VIDEO_EIGHTH_FILL[1])
 
 
 def _blobs(mask: np.ndarray, y0: int, x0: int) -> list[dict]:

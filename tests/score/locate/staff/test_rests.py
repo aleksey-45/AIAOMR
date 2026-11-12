@@ -230,3 +230,80 @@ def test_video_bulb_pair_gated_off_for_class3() -> None:
     assert not [mark for mark in marks if mark.kind == "hook" and mark.hooks == 2]
 
 
+_EIGHTH_REST_ROWS = [
+    (4, 4), (2, 14), (1, 14), (0, 14), (0, 14), (0, 14), (1, 13), (1, 13),
+    (3, 13), None, None, None,
+    (9, 12), (8, 11), (8, 11), (8, 11), (7, 11), (7, 10), (7, 10), (6, 10),
+    (6, 9), (6, 9), (5, 9), (5, 9),
+]
+
+
+def _swm_eighth_rest(scale: float):
+    """SWM 实测八分休止（24×15 px @deg14.75）逐行 left/right 剖面，按 scale 缩放。"""
+    from aiaomr.score.locate.staff.rest_types import Glyph
+
+    ys: list[int] = []
+    xs: list[int] = []
+    for row, edges in enumerate(_EIGHTH_REST_ROWS):
+        if edges is None:
+            continue
+        top = int(round(row * scale))
+        bottom = max(top + 1, int(round((row + 1) * scale)))
+        left = int(round(edges[0] * scale))
+        right = int(round(edges[1] * scale))
+        for y in range(top, bottom):
+            for x in range(left, right + 1):
+                ys.append(y)
+                xs.append(x)
+    return Glyph(ys=np.array(ys, dtype=float), xs=np.array(xs, dtype=float))
+
+
+def test_video_eighth_rest_recovers_by_shape() -> None:
+    """视频尺度：左凸被抗锯齿压到 0.28 格的八分休止按字形带回收成 hook/1；class-3 旧口径不变。"""
+    assert rests_module._classify(_swm_eighth_rest(1.0), LINES, 14.75) == ("hook", 1)
+    # class-3（deg≈35.5）不走字形带回收；同一比例字形靠旧钩数判据仍判 hook/1（与基线一致）。
+    assert rests_module._classify(
+        _swm_eighth_rest(35.5 / 14.75), LINES, 35.5) == ("hook", 1)
+
+
+_S_QUARTER_ROWS = [
+    (1, 3), (1, 4), (1, 5), (2, 6), (3, 6), (3, 7), None, None, None,
+    (5, 11), (5, 12), (5, 12), (4, 13), (4, 13), (4, 12), (3, 12), (2, 11),
+    (1, 11), (1, 10), (1, 10), None, None, None,
+    (3, 9), (4, 9), (5, 9), (6, 9), (6, 10), (6, 11), (2, 11), (1, 12),
+    (0, 13), (0, 14), (0, 14), (0, 15), None, None, None,
+    (1, 6), (2, 6), (3, 6), (4, 7), (5, 8), (6, 8),
+]
+
+
+def _s_quarter_rest(scale: float):
+    """SWM 实测 S 形四分休止（44×16 px @deg14.75）逐行 left/right 剖面，按 scale 缩放。"""
+    from aiaomr.score.locate.staff.rest_types import Glyph
+
+    ys: list[int] = []
+    xs: list[int] = []
+    for row, edges in enumerate(_S_QUARTER_ROWS):
+        if edges is None:
+            continue
+        top = int(round(row * scale))
+        bottom = max(top + 1, int(round((row + 1) * scale)))
+        left = int(round(edges[0] * scale))
+        right = int(round(edges[1] * scale))
+        for y in range(top, bottom):
+            for x in range(left, right + 1):
+                ys.append(y)
+                xs.append(x)
+    return Glyph(ys=np.array(ys, dtype=float), xs=np.array(xs, dtype=float))
+
+
+def test_video_s_shaped_quarter_rest() -> None:
+    """视频尺度：S 形（右缘近竖直 + 曲率高）在 16 分尺寸带里仍判四分休止（squiggle）。"""
+    assert rests_module._classify(_s_quarter_rest(1.0), LINES, 14.75) == ("squiggle", None)
+
+
+def test_s_shaped_quarter_rest_keeps_class3_behavior() -> None:
+    """class-3（deg≈35.5）不进入视频 S 形分支，仍按旧口径判 squiggle。"""
+    assert rests_module._classify(_s_quarter_rest(35.5 / 14.75), LINES, 35.5) == (
+        "squiggle", None)
+
+

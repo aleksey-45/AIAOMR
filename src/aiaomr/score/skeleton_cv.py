@@ -4,6 +4,8 @@
 多小节休止条数用**相邻显示小节的印刷小节号之差**推（ND：1→6=5 条、14→22=8 条…），
 跳变必须由该小节上方的大号计数字形确认（普通小节上方没有大字形，防止把误读的印刷号
 当成多小节休止）。末个显示小节没有下一个号，直接用计数数字的值（ND 2 / 老人与海 6）。
+class-5 视频尺度页还会有**页内印刷拍号变化**（拍号印刷在小节起点），检测器在
+`score/class5/time_signature.py`；存成 box 域事件表，assemble 时映射到 IR 小节号。
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from .class5.time_signature import detect_time_signatures
 from .locate.skeleton import (
     detect_clef,
     page_region,
@@ -35,6 +38,8 @@ class CvFacts:
     clef: str | None = None
     printed: dict[int, int] = field(default_factory=dict)
     multiRest: list[tuple[int, int]] = field(default_factory=list)
+    #: 页内印刷拍号变化（box 域）：`(box 序号, 分子, 分母)`；初始拍号仍在 `timeSignature`。
+    timeSignatures: list[tuple[int, int, int]] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)
     page_regions: dict[int, tuple[np.ndarray, float]] = field(
         default_factory=dict, repr=False, compare=False)
@@ -158,6 +163,16 @@ def _header_fields(arr, system, deg, cut, facts: CvFacts, video_scale: bool = Fa
         facts.sources["clef"] = "cv"
 
 
+def time_signature_events(facts: CvFacts) -> list[tuple[int, int, int]]:
+    """骨架拍号事件表（box 域）：初始拍号（measure=1）+ 页内检测到的印刷拍号变化。"""
+    events: list[tuple[int, int, int]] = []
+    if facts.timeSignature is not None:
+        beats, beat_type = facts.timeSignature
+        events.append((1, beats, beat_type))
+    events.extend(facts.timeSignatures)
+    return events
+
+
 def read_skeleton_cv(pageset, images) -> CvFacts:
     """骨架机器读数（调弦/速度/曲名等文本字段仍走模型那一次调用）。
 
@@ -174,6 +189,13 @@ def read_skeleton_cv(pageset, images) -> CvFacts:
     facts.printed = read_printed_measures(pageset, images, facts=facts.page_regions)
     if facts.printed:
         facts.sources["printed"] = "cv"
+    if int(getattr(pageset, "class_", 0) or 0) == 5:
+        # 初始拍号（头读失败时按读链默认 4/4 起步；只有确有变化才追加事件）。
+        initial = facts.timeSignature or (4, 4)
+        facts.timeSignatures = detect_time_signatures(
+            pageset, facts.page_regions, initial)
+        if facts.timeSignatures:
+            facts.sources["timeSignatures"] = "cv"
     facts.multiRest = detect_multirest(pageset, images, facts.printed, facts=facts.page_regions)
     if facts.multiRest:
         facts.sources["multiRest"] = "cv"

@@ -11,6 +11,7 @@ import numpy as np
 
 from ...kernel.contracts import System
 from ...kernel.ir import TimeSignature
+from ..locate.staff.appearance_calibration import log_page_appearance
 from ..locate.staff.beams import find_beams, incident_counts
 from ..locate.staff.dots import find_dots
 from ..locate.staff.flags import (
@@ -65,11 +66,9 @@ def _read_symbols(
     cut: float | None = None,
     group_beam_layers: bool = False,
 ) -> Symbols:
-    """休止先出（rest-first）：bar/rect 类休止框从符头搜索里屏蔽，最后用符干/横梁裁决。
-
-    `onsets`/`supplementary` 与 `read_system` 同口径（R-20）；`cut` 按页复用二值化阈值。
-    `group_beam_layers=True` 时用组级梁层裁决（class-5）替代逐干入射计数，冲突干记 `None`。
-    """
+    """休止先出（rest-first）：bar/rect 框先屏蔽、用符干/横梁裁决。
+    `onsets`/`supplementary` 同 `read_system` 口径（R-20）；`cut` 按页复用二值化阈值；
+    `group_beam_layers=True` 用组级梁层裁决（class-5），冲突干记 `None`。"""
     rests = find_rests(arr, system, deg, cut=cut)
     exclude = exclusion_boxes(rests)
     # 视频尺度 16 分休止（hook/2）的两个圆点会被符头检测当成音符：rest-first 一并屏蔽。
@@ -91,7 +90,7 @@ def _read_symbols(
         group_layers = tuple(layers.get(index, 0) for index in range(len(stems)))
     flags = find_flags(arr, system, deg, stems, beams, cut=cut)
     rests = settle_rests(rests, heads, stems, beams, deg)
-    return Symbols(
+    symbols = Symbols(
         heads=heads,
         rests=rests,
         stems=stems,
@@ -102,6 +101,8 @@ def _read_symbols(
         tied_heads=frozenset(find_ties(arr, system, deg, heads, stems, cut=cut)),
         beam_group_layers=group_layers,
     )
+    log_page_appearance(symbols, system, deg)
+    return symbols
 
 
 def _shared_stem_flag_hooks(

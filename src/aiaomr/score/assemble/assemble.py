@@ -158,13 +158,20 @@ def assemble(
             )
         )
 
+    # 骨架的拍号事件是 box 域（读链 MeasureRead.index）；Score/GP5/eval 消费 IR 小节号，
+    # 多小节休止展开后两者不等，这里用 first_index 映射（measure=1 恒等，class-3 不变）。
+    signatures = [
+        signature if signature.measure == 1 else signature.model_copy(
+            update={"measure": first_index.get(signature.measure, signature.measure)})
+        for signature in skeleton.timeSignatures
+    ]
     score = Score(
         title=skeleton.title,
         artist=skeleton.artist,
         tabber="",
         tuning=list(skeleton.tuning),
         stringCount=skeleton.stringCount,
-        timeSignatures=list(skeleton.timeSignatures),
+        timeSignatures=signatures,
         keySignatures=list(skeleton.keySignatures),
         tempos=list(skeleton.tempos),
         clefTranspose=skeleton.clefTranspose,

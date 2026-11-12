@@ -15,7 +15,12 @@ from ..score.geometry_measures import (
     unstable_measures,
 )
 from ..score.locate.class5 import fix_task_deg
-from ..score.read_merge import merge_class5_stage
+from ..score.read_merge import (
+    merge_class5_stage,
+    parse_contexts,
+    tab_attack_onset_xs,
+    tab_attack_onsets,
+)
 from ..score.rhythm_second_opinion import (
     abort_geometry,
     collect_geometry,
@@ -32,7 +37,6 @@ from ..score.route import (
 )
 from ..score.structure.graph import graphs_counts
 from ..score.structure.pages import extract_page_graphs
-from ..score.verify.onset_anchor import onsets_of_blocks
 from .bridges import attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops
 from .bridges import detect_slides as _geometry_slides
 from .bridges import fill_read_hints as _fill_hints
@@ -183,24 +187,10 @@ def _with_multi_rest(ctx: RunContext, reads: list[MeasureRead]) -> list[MeasureR
     return _apply_printed_chain(ctx, filled)
 
 
-def _tab_attack_onsets(tab, tasks: list) -> dict[int, int] | None:
-    """TAB 攻击 onset 数：非 tied 块按 x 聚类（P3a 硬约束口径，不数 raw 块数）。
-
-    括号连音块（`tied=True`）是"不重新弹"，不算攻击；同一 x 的多弦块是和弦、算一个 onset。
-    花火 display 5（4 块/3 攻击）与雨爱 display 82/84（1 块/0 攻击）是必须排除 raw len 的
-    真实反例；`tab` 缺失返回 None（无信息，不校验）。
-    """
-    if tab is None or not getattr(tab, "blocks_by_measure", None):
-        return None
-    onsets: dict[int, int] = {}
-    for task in tasks:
-        deg = float(task.crop.deg)
-        for box in task.measures:
-            index = int(box.index)
-            blocks = [block for block in tab.blocks_by_measure.get(index, [])
-                      if not block.get("tied")]
-            onsets[index] = len(onsets_of_blocks({index: blocks}, deg)) if blocks else 0
-    return onsets
+#: P3b-plumb 旁路 helper 的实现移到 `score/read_merge.py`；旧私有名继续从本模块可取。
+_tab_attack_onset_xs = tab_attack_onset_xs
+_tab_attack_onsets = tab_attack_onsets
+_parse_contexts = parse_contexts
 
 
 def _parse_payload(class5_info: dict, total: int) -> dict:
@@ -247,10 +237,16 @@ def _check_suspicious(
         ctx.reporter.emit("read", "read.check.failed", failed=len(failed),
                           measures=[read.index for result in failed for read in result.reads])
     ctx.provider = provider
+    class5 = int(ctx.args.input_class) == CLASS5
+    onset_xs = _tab_attack_onset_xs(tab, tasks) if class5 else None
+    tab_blocks = (None if onset_xs is None
+                  else {index: len(values) for index, values in onset_xs.items()})
     class5_reads, class5_info = merge_class5_stage(
         ctx.args.input_class, geometry.reads, geometry.suspicious, checks,
         time_signatures=ctx.skeleton.timeSignatures,
-        tab_blocks=_tab_attack_onsets(tab, tasks))
+        tab_blocks=tab_blocks,
+        geometry_evidence=(
+            _parse_contexts(geometry, tasks, onset_xs) if class5 else None))
     if class5_info is None:
         merged = merge_suspicious(geometry, checks)
     else:
@@ -277,10 +273,16 @@ def _read_all_with_model(ctx: RunContext, tasks: list, provider, tab=None) -> tu
         code = ctx.results[0].errorCode or ErrorCode.E_VLM_SCHEMA
         raise Blocked(block(ctx.reporter, ctx.out_dir, "read", code, "模型读数全部失败"))
     merged = [checks.get(read.index, read) for read in ctx.geometry_read.reads]
+    class5 = int(ctx.args.input_class) == CLASS5
+    onset_xs = _tab_attack_onset_xs(tab, tasks) if class5 else None
+    tab_blocks = (None if onset_xs is None
+                  else {index: len(values) for index, values in onset_xs.items()})
     class5_reads, class5_info = merge_class5_stage(
         ctx.args.input_class, ctx.geometry_read.reads, ctx.geometry_read.suspicious, checks,
         time_signatures=ctx.skeleton.timeSignatures,
-        tab_blocks=_tab_attack_onsets(tab, tasks))
+        tab_blocks=tab_blocks,
+        geometry_evidence=(
+            _parse_contexts(ctx.geometry_read, tasks, onset_xs) if class5 else None))
     if class5_info is not None:
         merged = class5_reads
         ctx.reporter.emit("read", "read.class5.merge", path="model",

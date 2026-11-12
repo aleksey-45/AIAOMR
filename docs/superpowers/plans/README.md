@@ -22,7 +22,7 @@
 | [class5-hanabi-full](2026-11-10-aiaomr-v3-class5-hanabi-full.md) | 2026-11-10 | 已执行（F1–F5；4 帧整曲拼页 107 小节草稿、页1 alignment 51/51 + string_fret 88/88、audit pitch=0/bar=4；truth 待用户手写） |
 | [class5-accuracy](2026-11-10-aiaomr-v3-class5-accuracy.md) | 2026-11-10 | 已执行（调号 class-5 视频尺度 + m31 整页二次读；truth 只评分、不调参；剩余模型兜底/truth 疑点记录） |
 | [class5-ink-model](2026-11-11-aiaomr-v3-class5-ink-model.md) | 2026-11-11 | 已执行（P0/P0b cut 贯穿+双 cut 共识、P1a/P1b 灰度观测模型+二次读、P2 多帧一致性拼页但真实覆盖不足默认关闭；class-3 四曲基准不变、truth 只评分） |
-| [structural-rhythm](2026-11-11-aiaomr-v3-structural-rhythm.md) | 2026-11-11 | 部分执行（P0/P1/P2 + P3a/P3a-2 修几何与几何正确率：雨爱 audit barErrors 37→0、notes 380、coverage 0.8434、GT verify 28/28/0；花火 page1/full/audit 不回归（beatLevel 105 已知回归 m55）、class-3 16 sha 不变）+ class-5 滚动拼页 offset/seam 修复（Stay With Me 30/120 含 112–114、无重复；花火/雨爱 page sha 不变）；P3a-3（m54/65/70/68/60/67、m72 冲突、SWM 几何适配）/P3b/P4 待做） |
+| [structural-rhythm](2026-11-11-aiaomr-v3-structural-rhythm.md) | 2026-11-11 | 部分执行（P0/P1/P2 + P3a/P3a-2 + P4：雨爱 audit barErrors 37→0、notes 380、coverage 0.8434、GT 28/28/0；花火 page1/full/audit 不回归、beatLevel 106/107（m55 回归消失）；class-3 16 sha 不变；class-5 拼页修复（Stay With Me 120 框含 112–114）；SWM complete 32→54（45%，含拍号修正）、语义/结构裁决层、符号互相举证 pilot、形态宽分布自校准；P5 待做：SWM 剩余/head-anchored 检出/missing_head recall wiring/扩 GT） |
 | [structural-scoring-spec](../../spec-structural-scoring.md) | 2026-11-11 | 草案 v2 已评审（裁决 tie 节点/边、status/decision 分层、节点匹配协议与 artifact schema；待并入 spec-v3） |
 
 > 结构/性能审计报告在 `out/analysis/`（不入库），结构审查另有 `docs/structure-review.md`。

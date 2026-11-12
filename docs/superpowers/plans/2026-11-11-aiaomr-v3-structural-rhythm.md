@@ -471,3 +471,15 @@ B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能�
 - **修法**（`src/aiaomr/score/class5/scroll.py`，398 行，事件/缓存 schema 不变）：行投影 top-6 候选 + 小重叠帧底/帧顶窄带 `cv2.matchTemplate` 候选 + 全重叠区 NCC（2× 粗搜 + 全分辨 ±2，阈值 0.80）整数微调；兼容闸：旧 legacy seam 未切穿墨迹（两侧暗像素≤4）就原样返回（花火/雨爱逐字节不变），只有切穿才用校验 offset；seam 仅在切墨时移到 ±160 行内最近"两侧全白行"。新增 `tests/score/test_class5_scroll.py`（6 用例，含周期性假峰/seam 切穿/SWM 真图）。
 - **验证（Lead 亲跑）**：Stay With Me 12 帧 → **30 systems / 120 物理框**（display 123−3 个 4 连休框=120，无重复块，112–114 恢复，号链 113/114 读出）；花火 v6 page sha `c457b1d3…`、雨爱 page sha `e109d579…` 均与 canonical **逐字节一致**（13/69、17/84）；全量 pytest **780 passed / 31 skipped**、ruff、code_health 0、detector docs 绿。
 - **已知/待定**：112 号仅缺号链锚点读出（`number_no_barline`，页面/系统已恢复；号链模块不在本次写作用域）；雨爱旧 5→6 fallback 58px 误差为守 page sha 未修（记录为已知风险，若允许改 page sha 可下一轮修正并重冻基线）；SWM locate 的 offset 校验约 15s（小重叠帧），yuai/v6 0.6–0.7s。
+
+### 第六轮（2026-11-12，P4 语义/证据/自适应；Lead + 4 并行 agent）
+
+- **拼页修复**（`7db6110`）：class-5 滚动拼页 offset/seam 修正 → Stay With Me 30 systems/120 框（display 1–23 完整、112–114 恢复、system7 重复消除）；花火/雨爱 page sha 逐字节不变。
+- **SWM OOD 几何第一批**（rhythmwire）：视频尺度 S 形四分休止 / 八分休止 1px 左凸 / header hollow 补扫（d10）/ 贴连 16 分补头（d6）→ SWM complete 32→52（43.3%）、seed expanded 10/11、reliable acceptedWrong 0（seed）；雨爱/花火 head 计数 delta 0（只 d10/d6 目标 +1）。
+- **拍号 2/4**（task-25）：class-5 印刷拍号检测（box25=2/4、box63=2/4）+ skeleton box 域表 + assemble box→IR 映射 → SWM complete 52→54（45%）且 d28 逐拍全等；雨爱 IR 逐字节不变、class-3 16 sha 不变。
+- **语义/结构裁决**（parse-core task-23/27）：新 `structural_score.py`（锚定硬约束 + 结构分 + `rank_key` + top-K + margin + 单候选锚定 veto），beat x/token L3 旁路透传；雨爱 read.parse 67/3/13 coverage 0.8434、**GT 28/28/0**；花火 page1 51/51+88/88、full 303/303、audit 0/0、**beatLevel 106/107（m55 回归消失，beatDiff 仅 m92=canonical）**；class-3 16 sha 不变。SWM attack 口径错读 2→1（d19 因 tie 无源被 veto）；d18 经证明在 onset 间距证据上不可分（符号级误读）→ 转检测线。
+- **符号互相举证 pilot**（structure task-26）：`symbol_evidence.py`（确定性定点迭代）——`missing_head` 候选在雨爱 GT stem/head 类 4/10 命中、非 GT 0/29 误报（新增召回价值最明确）；无头 stem/低可信只作审核；stem 长度实测有头 median≈3.6 格、无头≈2.0 → SAFE=3.0/MIN=2.5。
+- **形态宽分布自校准**（beamgroup task-24）：`appearance_calibration.py`（median/MAD → 宽支撑软分、样本<8 回落、class-3 不接线）+ stem 长度软验证接线；三语料分布实测（beam 厚 .47–.88 跨字体差异大）；行为只接 stem 长度，其余家族观测/软排序；SWM 读数与基线逐小节 0 diff（无新增误检）。
+- **已知回归/接受项**：SWM d18 同族 5 处（`beam_layers:0+flag_hooks≥2+dot:1`；根因单八分旗标被读成 3 钩 + 旗尾脱离墨点被当附点）——按用户口径记为已知/接受，雨爱/花火同族 0、无新增；SWM 完整 e2e 缺 stub replay 夹具（用离线装配证明 IR `[(1,4,4),(28,2,4),(29,4,4),(66,2,4),(67,4,4)]`）。
+- **最终门禁**：全量 pytest **839 passed / 31 skipped**（含 tests/corpus 42 passed/28 skipped）、ruff、code_health 0、check_detector_docs 绿；class-3 四曲 16 artifact raw+stable sha 全等。
+- **未完成（P5/后续）**：SWM 剩余 overfilled 27/underfilled 29/beam_group_conflict 9/stem_missing 2（部分结构层可处理）；missing_head recall wiring（task-29）；head-anchored stem→flag/beam 顺序检出 pilot（task-28）；SWM GT 只覆盖 1–30（后 90 小节需扩 GT 或 truth）。

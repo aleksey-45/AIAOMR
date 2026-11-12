@@ -25,6 +25,7 @@ from ..score.skeleton_cv import (
     multirest_from_counts,
     printed_coverage_ok,
     read_skeleton_cv,
+    time_signature_events,
 )
 from .context import RunContext
 from .control import Blocked, make_provider
@@ -117,9 +118,13 @@ def _apply_count_multirest(ctx: RunContext, skeleton: Skeleton, facts) -> bool:
 def _apply_cv(ctx: RunContext, skeleton: Skeleton, facts) -> dict[str, str]:
     """机器读数覆盖模型读数；返回每字段来源（cv / model / defaulted 等）。"""
     sources: dict[str, str] = {}
-    if facts.timeSignature is not None:
-        beats, beat_type = facts.timeSignature
-        skeleton.timeSignatures = [TimeSignature(measure=1, beats=beats, beatType=beat_type)]
+    events = time_signature_events(facts)
+    if events:
+        # box 域事件表（初始 measure=1 + 页内印刷拍号变化）；assemble 时再映射到 IR 小节号。
+        skeleton.timeSignatures = [
+            TimeSignature(measure=measure, beats=beats, beatType=beat_type)
+            for measure, beats, beat_type in events
+        ]
         skeleton.provenance.timeSignatures = "read"
         sources["timeSignatures"] = "cv"
     else:

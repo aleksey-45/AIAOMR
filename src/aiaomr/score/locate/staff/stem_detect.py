@@ -13,6 +13,7 @@ import numpy as np
 
 from ....kernel.contracts import System
 from ..preprocess import cut_of
+from .appearance_calibration import stem_length_calibration, stem_length_ok
 from .heads import NoteHead
 from .raster import band, line_rows, runs
 from .stem_columns import (
@@ -31,21 +32,16 @@ STEM_BAND_PAD_DEG = 6.0
 # 按页厚度直方图：只看五线谱上下各 1 格内的横向暗段，长度范围 0.05-0.40 格（R-15）。
 THICKNESS_HIST_DEG = (0.05, 0.40)
 THICKNESS_HIST_PAD_DEG = 1.0
-# 有 TAB 带时检测带下界让开 TAB 顶上 1.0 格（R-15）。
+# 有 TAB 带时检测带下界让开 TAB 顶上 1.0 格（R-15）；没有厚度众数时回退 0.14 格（实测 p50）。
 STEM_TAB_PAD_DEG = 1.0
-# 没有众数时的按页厚度回退值（格）；研究实测符干厚 p50 = 0.141 格。
 STEM_PAGE_THICKNESS_FALLBACK_DEG = 0.14
-# 按页众数找到时，候选厚度还要落在"页中位厚度"的这个倍数带里（同一页同一字体，
-# 过粗的连通段是横梁/小节线/两条干粘在一起）。
+# 按页众数找到时，候选厚度要落在"页中位厚度"的倍数带里（过粗段是横梁/小节线/两干粘连）。
 STEM_WIDTH_VS_PAGE = (0.5, 2.0)
-# 符干候选过滤：厚度 0.08-0.30 格、长度 1.2-5.5 格、断口 ≤0.10 格、相邻列合并 ≤0.06 格、
-# 斜率 ≤0.15（R-15）。长度上限 5.5 格：真图最高的两个音（m6 型第 2 拍）符干实测 5.0 格。
+# 符干候选过滤：厚度 0.08-0.30 格、长度 1.2-5.5 格、断口 ≤0.10 格、合并 ≤0.06 格、斜率 ≤0.15（R-15）。
 STEM_THICKNESS_DEG = (0.08, 0.30)
 STEM_LENGTH_DEG = (1.2, 5.5)
-# 长干例外（R-15 补充）：和弦共享一根干时干要跨过整个和弦（S10 chords 实测 6.5-11.04 格），
-# 被横梁拉远的单音符干也到 5.5-7.5 格；这些干只允许在"一端真的接着符头"时超过
-# `STEM_LENGTH_DEG` 上限，最多到 12.0 格。没有符头连接的长竖线（小节线/括号/长横条）
-# 仍按 `STEM_LENGTH_DEG` 拒绝，所以这不是把长度门整体放宽。
+# 长干例外（R-15）：和弦共享干跨整个和弦（S10 实测 6.5-11.04 格）、横梁拉远的单音符干到 5.5-7.5 格；
+# 只有"一端接着符头"才允许超过 `STEM_LENGTH_DEG`（最多 12.0 格），没有符头连接的长竖线照旧拒绝。
 STEM_HEADED_MAX_LENGTH_DEG = 12.0
 STEM_GAP_DEG = 0.10
 STEM_COL_MERGE_DEG = 0.06
@@ -326,6 +322,10 @@ def find_stems(
     if detect_band is None:
         return []
     y0, y1, x0, x1 = detect_band
+    header_left = float(system.headerX1 or 0.0) if deg <= STEM_VIDEO_DEG_MAX else 0.0
+    low_heads = [head.x for head in heads if head.x < header_left]
+    if low_heads:
+        x0 = max(0, min(x0, int(min(low_heads)) - 2 * int(deg)))
     dark = arr < cut_of(arr, cut)
     rows = line_rows(dark, y0, y1, x0, x1)
     dark = dark.copy()
@@ -335,14 +335,14 @@ def find_stems(
     thickness, thickness_found = page_thickness(dark, lines, deg)
     min_thickness = max(1.0, float(round(STEM_THICKNESS_DEG[0] * deg)))
     max_thickness = STEM_THICKNESS_DEG[1] * deg
-    min_length = STEM_LENGTH_DEG[0] * deg
-    max_length = STEM_LENGTH_DEG[1] * deg
     page_thickness_px = thickness * deg
 
     candidates = column_candidates(dark, y0, y1, x0, x1, deg)
     video_scale = deg <= STEM_VIDEO_DEG_MAX
     kept: list[dict] = []
     long_overlap = STEM_COL_LONG_RUN_OVERLAP if video_scale else None
+    length_cal = stem_length_calibration(
+        deg, list(group_columns(candidates, deg, long_run_overlap=long_overlap)), lines)
     for group in group_columns(candidates, deg, long_run_overlap=long_overlap):
         trim_wide_rows(dark, group)
         width = stem_width(dark, group)
@@ -358,10 +358,8 @@ def find_stems(
         if not (min_thickness <= width <= max_thickness):
             continue
         if thickness_found and not (
-            STEM_WIDTH_VS_PAGE[0] * page_thickness_px
-            <= width
-            <= STEM_WIDTH_VS_PAGE[1] * page_thickness_px
-        ):
+                STEM_WIDTH_VS_PAGE[0] * page_thickness_px <= width
+                <= STEM_WIDTH_VS_PAGE[1] * page_thickness_px):
             continue
         stem = {
             "x": x,
@@ -371,16 +369,15 @@ def find_stems(
             "trim_bottom": float(group["bottom"]),
             "thickness": float(width),
         }
-        # 常规长度带之外的**长干**只留给"一端接着符头"的候选（和弦共享干 / 横梁远端干）；
-        # 没有符头连接的长竖线（小节线/括号/长横条）照旧按 `STEM_LENGTH_DEG` 拒绝。
-        if (not (min_length <= length <= max_length)
-                and not (length > max_length
-                         and length <= STEM_HEADED_MAX_LENGTH_DEG * deg
-                         and near_head_end(stem, heads, deg))):
+        if not stem_length_ok(
+                length, lines, near_head_end(stem, heads, deg), length_cal, deg,
+                STEM_LENGTH_DEG[0], STEM_LENGTH_DEG[1], STEM_HEADED_MAX_LENGTH_DEG):
             continue
         if slope is None or abs(slope) > STEM_SLOPE_MAX:
             continue
         if is_barline(stem, system, deg):
+            continue
+        if stem["x"] < header_left and not near_head_end(stem, heads, deg):
             continue
         kept.append(stem)
 

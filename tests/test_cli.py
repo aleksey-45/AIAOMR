@@ -401,3 +401,39 @@ def test_run_finished_and_metrics_report_cost_ledger(tmp_path: Path, monkeypatch
     assert summary["measures"] == measures
 
 
+
+
+def test_stage_read_packs_geometry_side_evidence() -> None:
+    """stage_read 的旁路打包：TAB 攻击 onset x（非 tied 块聚类）→ ReadContext。"""
+    from types import SimpleNamespace
+
+    from aiaomr.cli.stage_read import _parse_contexts, _tab_attack_onset_xs
+
+    tab = SimpleNamespace(blocks_by_measure={
+        5: [{"string": 3, "tied": False, "x": 1567.4},
+            {"string": 2, "tied": False, "x": 1661.1},
+            {"string": 2, "tied": True, "x": 1715.4},
+            {"string": 1, "tied": False, "x": 1769.1}],
+        6: [{"string": 1, "tied": True, "x": 100.0}],
+    })
+    tasks = [SimpleNamespace(
+        crop=SimpleNamespace(deg=12.0),
+        measures=[SimpleNamespace(index=index, x0=0, x1=2000)
+                  for index in (5, 6)],
+    )]
+    xs = _tab_attack_onset_xs(tab, tasks)
+    assert xs is not None
+    assert len(xs[5]) == 3 and xs[6] == ()
+
+    geometry = SimpleNamespace(
+        beat_xs={5: (1567.0, 1661.0, 1769.0), 6: (100.0,)},
+        tokens={5: (("beam_layers:1",), ("beam_layers:1",), ("beam_layers:1",)),
+                6: (("rest_kind:hook",),)},
+    )
+    contexts = _parse_contexts(geometry, tasks, xs)
+    assert contexts is not None
+    assert contexts[5].beat_xs == (1567.0, 1661.0, 1769.0)
+    assert contexts[5].tab_onsets_x is not None and len(contexts[5].tab_onsets_x) == 3
+    assert contexts[5].deg == 12.0
+    assert contexts[5].tokens is not None
+    assert _parse_contexts(SimpleNamespace(beat_xs={}, tokens={}), tasks, xs) is None

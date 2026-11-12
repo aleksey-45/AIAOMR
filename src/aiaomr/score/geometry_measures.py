@@ -49,11 +49,17 @@ SLIDE_TECHNIQUES = {
 
 @dataclass
 class GeometryReads:
-    """几何读数的结果：逐小节读数 + 可疑小节清单（原因）。"""
+    """几何读数的结果：逐小节读数 + 可疑小节清单（原因）。
+
+    `beat_xs`/`tokens` 是给决策层的旁路证据（P3b-plumb）：逐拍页面 x 与 rhythm
+    evidence token 序列；只在本对象内传递，**不写 kernel/IR**。
+    """
 
     reads: list[MeasureRead] = field(default_factory=list)
     suspicious: dict[int, list[str]] = field(default_factory=dict)
     warnings: dict[int, list[str]] = field(default_factory=dict)
+    beat_xs: dict[int, tuple[float, ...]] = field(default_factory=dict)
+    tokens: dict[int, tuple[tuple[str, ...], ...]] = field(default_factory=dict)
 
     def has_suspicious(self, index: int) -> bool:
         """该小节是否可疑（口径同旧 `.get()` 真值判断：空原因列表不算）。"""
@@ -253,7 +259,11 @@ def build_reads(
             matched = paired["matched"]
             silent = paired["silent"]
             built: list[Beat] = []
+            beat_xs: list[float] = []
+            beat_tokens: list[tuple[str, ...]] = []
             for beat in beats:
+                beat_xs.append(float(beat.x))
+                beat_tokens.append(tuple(beat.evidence))
                 if beat.rest:
                     built.append(Beat(duration=beat.duration, dots=beat.dots, rest=True,
                                       notes=[], prov="derived", evidence=evidence))
@@ -277,6 +287,8 @@ def build_reads(
             if reasons:
                 result.suspicious[index] = reasons
             result.reads.append(MeasureRead(index=index, beats=built))
+            result.beat_xs[index] = tuple(beat_xs)
+            result.tokens[index] = tuple(beat_tokens)
     result.reads.sort(key=lambda read: read.index)
     _resolve_silent_ties(result, silent_slots)
     link_ties(result.reads)

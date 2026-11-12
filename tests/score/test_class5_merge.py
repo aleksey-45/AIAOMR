@@ -144,11 +144,55 @@ def test_both_candidates_invalid_abstains_as_unreadable() -> None:
 
     assert merged[0].index == 14
     assert merged[0].unreadable is True and merged[0].beats == []
-    assert info["abstained"] == [{"measure": 14, "reason": NO_VALID_CANDIDATE,
-                                  "evidence": ["geometry:sum_mismatch",
-                                               "model:sum_mismatch"]}]
+    entry = info["abstained"][0]
+    assert entry["measure"] == 14 and entry["reason"] == NO_VALID_CANDIDATE
+    assert "geometry:sum_mismatch" in entry["evidence"]
+    assert "model:sum_mismatch" in entry["evidence"]
+    assert entry["structuralScore"] is None and entry["margin"] is None
     assert info["reasons"] == {"sum_mismatch": 1}
     assert info["acceptedGeometry"] == [] and info["acceptedModel"] == []
+
+
+def test_model_wins_when_geometry_is_structurally_less_consistent() -> None:
+    """结构一致性分差 ≥ margin 时模型可以赢（不再无条件几何优先），外观分不参与。"""
+    mismatched = make_note(string=2, fret=4, digit="9", pitch=None)
+    geometry = _read(26, [_beat("half", notes=[mismatched]),
+                          _beat("half", notes=[_note(2, 4)])])
+    model = _read(26, [_beat("quarter", notes=[_note(2, 4)]) for _ in range(4)])
+
+    merged, info = _merge([geometry], {26: ["symbols_unknown"]}, {26: model})
+
+    assert merged[0] is model
+    assert info["acceptedModel"] == [26]
+    assert info["fallback"] == [26]
+
+
+def test_tie_broken_geometry_falls_back_to_model() -> None:
+    """锚定类硬约束（tie 无源）失败的几何候选不能被接受。"""
+    geometry = _read(27, [_beat("half", notes=[_note(2, 4)]),
+                          _beat("half", notes=[_note(2, 4)])])
+    geometry.beats[1].notes[0].tieFromPrevious = True
+    geometry.beats[1].notes[0].fret = 7
+    model = _read(27, [_beat("half", notes=[_note(2, 4)]),
+                       _beat("half", notes=[_note(2, 4)])])
+
+    merged, info = _merge([geometry], {27: ["symbols_unknown"]}, {27: model})
+
+    assert merged[0] is model
+    assert info["acceptedModel"] == [27]
+
+
+def test_unanchored_geometry_head_is_not_accepted_silently() -> None:
+    """发声拍没有 TAB 数字锚定 → veto（不静默写占位品）；无模型可用时 abstain。"""
+    geometry = _read(28, [_beat("half", notes=[_note(2, 4)]),
+                          _beat("half", notes=[_note(2, 4)])])
+    geometry.beats[0].notes[0].digit = None
+
+    merged, info = _merge([geometry], {}, {})
+
+    assert merged[0].unreadable is True and merged[0].beats == []
+    assert info["abstained"][0]["measure"] == 28
+    assert "unanchored_head" in info["reasons"]
 
 
 def test_unreadable_geometry_uses_valid_model() -> None:
@@ -270,3 +314,21 @@ def test_parsed_beat_attack_definition() -> None:
     assert ParsedBeat("quarter", notes=1).attacks is True
     assert ParsedBeat("quarter", notes=0).attacks is False
     assert ParsedBeat("quarter", notes=1, tie_from_previous=True).attacks is False
+
+
+def test_geometry_evidence_forwarding_can_flip_decision() -> None:
+    """stage_read 透传的 beat x / onset x 能让结构分裁决（不接线时保持 P3a 几何优先）。"""
+    from aiaomr.score.structure.structural_score import ReadContext
+
+    geometry = _read(29, [_beat("quarter", notes=[_note(2, 4)]) for _ in range(4)])
+    model = _read(29, [_beat("half", notes=[_note(2, 4)]),
+                       _beat("half", notes=[_note(2, 4)])])
+    evidence = {29: ReadContext(beat_xs=(0.0, 10.0, 1000.0, 1010.0),
+                                tab_onsets_x=(0.0, 10.0, 20.0, 30.0), deg=10.0)}
+
+    plain, plain_info = _merge([geometry], {29: ["symbols_unknown"]}, {29: model})
+    plumbed, plumbed_info = _merge([geometry], {29: ["symbols_unknown"]}, {29: model},
+                                   geometry_evidence=evidence)
+
+    assert plain[0] is geometry and plain_info["acceptedGeometry"] == [29]
+    assert plumbed[0] is model and plumbed_info["acceptedModel"] == [29]

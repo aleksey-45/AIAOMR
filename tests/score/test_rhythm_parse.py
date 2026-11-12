@@ -13,14 +13,37 @@ from aiaomr.score.structure.rhythm_parse import (
     ABSTAINED,
     ACCEPTED_GEOMETRY,
     ACCEPTED_MODEL,
+    AMBIGUOUS,
     DECISIONS,
     NO_VALID_CANDIDATE,
+    REASONS,
     VIOLATIONS,
     ParsedBeat,
     beats_of,
+    select_candidates,
     select_parse,
+    select_parse_ranked,
     ticks_of,
     validate_candidate,
+)
+from aiaomr.score.structure.structural_score import (
+    ANCHOR_FAILED,
+    ANCHOR_UNVERIFIED,
+    ANCHOR_VERIFIED,
+    MAX_CANDIDATES,
+    ONSET_SPACING_MISMATCH,
+    STRUCT_MARGIN,
+    W_ONSET_SPACING,
+    Candidate,
+    anchor_rank,
+    digit_fret_component,
+    notes_of,
+    onset_spacing_component,
+    rank_candidates,
+    riff_deviation,
+    structure_score,
+    tie_violations,
+    unanchored_heads,
 )
 from tests.fixtures.ir import beat as make_beat
 from tests.fixtures.ir import note as make_note
@@ -173,5 +196,253 @@ def test_decisions_and_violations_are_closed_sets() -> None:
     assert frozenset({ACCEPTED_GEOMETRY, ACCEPTED_MODEL, ABSTAINED}) == DECISIONS
     assert frozenset({
         "sum_mismatch", "duration_unknown", "empty_beat", "rest_with_notes",
-        "tab_onset_mismatch",
+        "tab_onset_mismatch", "tie_broken", "unanchored_head",
     }) == VIOLATIONS
+    assert frozenset({"no_valid_candidate", "ambiguous_candidates"}) == REASONS
+
+# ---- P3b-lite：显式排序 + 锚定优先 + margin ----
+
+def _candidate(source: str = "geometry", *, hard: bool = True, anchor: int = ANCHOR_VERIFIED,
+               score: float | None = 1.0, appearance: float = 0.0,
+               candidate_id: str | None = None) -> Candidate:
+    return Candidate(
+        source=source,
+        candidate_id=candidate_id or f"{source}:0",
+        read=None,
+        hard_ok=hard,
+        failures=() if hard else ("sum_mismatch",),
+        anchor=anchor,
+        structural_score=score,
+        appearance_score=appearance,
+    )
+
+
+def test_rank_key_orders_hard_then_anchor_then_structure() -> None:
+    """排序优先级固定：硬约束 → 锚定 → 结构分（外观分只在结构分相同时 tie-break）。"""
+    hard_fail = _candidate("model", hard=False, score=1.0)
+    unverified = _candidate("model", anchor=ANCHOR_UNVERIFIED, score=1.0)
+    low_structure = _candidate("model", score=0.4)
+    winner = _candidate("geometry", score=0.9)
+    ordered, truncated = rank_candidates(
+        [hard_fail, unverified, low_structure, winner])
+    assert truncated == ()
+    assert [item.candidate_id for item in ordered] == [
+        winner.candidate_id, low_structure.candidate_id,
+        unverified.candidate_id, hard_fail.candidate_id,
+    ]
+
+
+def test_appearance_only_breaks_structural_ties() -> None:
+    """外观/检测分只在结构分相同时 tie-break（削弱特征评比的落点）。"""
+    plain = _candidate("model", score=0.8, appearance=0.0, candidate_id="model:0")
+    pretty = _candidate("model", score=0.8, appearance=1.0, candidate_id="model:1")
+    ordered, _ = rank_candidates([plain, pretty])
+    assert [item.candidate_id for item in ordered] == ["model:1", "model:0"]
+
+
+def test_rank_candidates_is_deterministic_and_truncates_top_k() -> None:
+    candidates = [_candidate(candidate_id=f"m:source{cid}") for cid in range(MAX_CANDIDATES + 2)]
+    first, evidence = rank_candidates(candidates)
+    second, evidence_again = rank_candidates(list(reversed(candidates)))
+    assert first == second == tuple(first)
+    assert len(first) == MAX_CANDIDATES
+    assert evidence == evidence_again == (
+        f"truncated:{MAX_CANDIDATES + 2}>{MAX_CANDIDATES}",)
+
+
+def test_high_appearance_but_structurally_wrong_candidate_is_not_selected() -> None:
+    """外观/检测分再高也不能排在结构矛盾候选前面（削弱特征评比的落点）。"""
+    pretty = _candidate("model", score=0.2, appearance=1.0)
+    consistent = _candidate("geometry", score=1.0, appearance=0.0)
+    ordered, _ = rank_candidates([pretty, consistent])
+    assert ordered[0] is consistent
+
+
+def test_margin_abstains_for_same_source_near_ties() -> None:
+    """同源多候选结构分差低于 margin → abstain（不猜）；差够大 → 高分者胜。"""
+    near_a = _candidate("geometry", score=0.95, candidate_id="geometry:0")
+    near_b = _candidate("geometry", score=0.95 - STRUCT_MARGIN / 2, candidate_id="geometry:1")
+    ties = select_candidates(1, [near_a, near_b])
+    assert ties.decision == ABSTAINED
+    assert ties.reason == AMBIGUOUS
+    assert ties.margin is not None and ties.margin < STRUCT_MARGIN
+    clear_a = _candidate("geometry", score=0.95, candidate_id="geometry:0")
+    clear_b = _candidate("geometry", score=0.95 - STRUCT_MARGIN, candidate_id="geometry:1")
+    winner = select_candidates(1, [clear_a, clear_b])
+    assert winner.decision == ACCEPTED_GEOMETRY
+    assert winner.structural_score == 0.95
+
+
+def test_cross_source_tie_uses_geometry_prior() -> None:
+    """跨源（几何/模型）结构分同分：沿用 P3a 几何主判，不因排序 id 变化。"""
+    geometry = _read(30, *[_beat() for _ in range(4)])
+    model = _read(30, _beat("half"), _beat("half"))
+    parse = select_parse_ranked(30, geometry, model, _EXPECTED, tab_blocks=None)
+    assert parse.decision == ACCEPTED_GEOMETRY
+    assert parse.beats == beats_of(geometry)
+    assert "geometry_prior" in parse.evidence
+
+
+def test_tie_broken_is_a_hard_veto() -> None:
+    """tie 后半没有同弦同品源音 → 硬约束失败（不静默接受）。"""
+    broken = _read(31, _beat("half"), _beat("half", tie=True))
+    broken.beats[1].notes[0].fret = 7
+    assert tie_violations(broken) == 1
+    model = _read(31, _beat("half"), _beat("half"))
+    parse = select_parse_ranked(31, broken, model, _EXPECTED, tab_blocks=None)
+    assert parse.decision == ACCEPTED_MODEL
+    source = _read(40, _beat("half"), _beat("half"))
+    continuation = _read(41, _beat("half", tie=True), _beat("half"))
+    assert tie_violations(continuation, previous=source, previous_known=True) == 0
+    assert tie_violations(continuation, previous_known=False) == 1
+
+
+def test_unanchored_head_is_a_hard_veto_but_tie_continuation_is_legal() -> None:
+    """发声拍没有 TAB 数字锚定 → abstain/候选；tie 后半没有数字是合法写法。"""
+    unanchored = _read(32, _beat("half"), _beat("half"))
+    unanchored.beats[0].notes[0].digit = None
+    assert unanchored_heads(unanchored) == 1
+    parse = select_parse_ranked(32, unanchored, None, _EXPECTED, tab_blocks=None)
+    assert parse.decision == ABSTAINED
+    assert any("unanchored_head" in item for item in parse.evidence)
+    legal = _read(33, _beat("half"), _beat("half", tie=True))
+    legal.beats[1].notes[0].digit = None
+    assert unanchored_heads(legal) == 0
+
+
+def test_anchor_rank_prefers_verified_tab_attacks() -> None:
+    assert anchor_rank(4) == ANCHOR_VERIFIED
+    assert anchor_rank(None) == ANCHOR_UNVERIFIED
+    assert anchor_rank(0) == ANCHOR_UNVERIFIED
+    assert anchor_rank(4, failed=True) == ANCHOR_FAILED
+
+
+def test_structure_score_uses_digit_fret_and_beam_tokens_only() -> None:
+    """结构分只吃 TAB 数字↔弦品与 beam/flag token；无证据返回 None（不可比）。"""
+    read = _read(34, _beat("eighth"), _beat("eighth"))
+    read.beats[0].notes[0].fret = 9  # 数字 3 与品 9 不一致
+    component, _ = digit_fret_component(notes_of(read))
+    assert component == 0.5
+    tokens = (("beam_layers:1", "flag_hooks:0"),
+              ("beam_layers:2", "flag_hooks:0"))  # 第二拍八分却读成 2 层 → 矛盾
+    score, evidence = structure_score(read, tokens=tokens)
+    assert score is not None and score < 1.0
+    assert any("beamLayers:" in item for item in evidence)
+    no_tokens_score, no_tokens_evidence = structure_score(read)
+    assert no_tokens_score is not None
+    assert "beamLayers:no_tokens" in no_tokens_evidence
+    rests = _read(35, _beat("whole", rest=True, notes=0))
+    assert structure_score(rests)[0] is None
+
+
+def test_evidence_token_beam_layers_drive_structural_score_down() -> None:
+    """同一拍序列：beam token 与时值矛盾的候选结构分更低（结构评比而非外观评比）。"""
+    read = _read(36, _beat("16th"), _beat("16th"))
+    good = (("beam_layers:2",), ("beam_layers:2",))
+    bad = (("beam_layers:1",), ("beam_layers:1",))
+    good_score, _ = structure_score(read, tokens=good)
+    bad_score, _ = structure_score(read, tokens=bad)
+    assert good_score == 1.0
+    assert bad_score is not None and bad_score < good_score
+
+
+def test_riff_deviation_is_readonly_statistic() -> None:
+    """重复 riff 一致性只做只读统计（W_RIFF=0，不参与结构分决策）。"""
+    read = _read(37, _beat("quarter"), _beat("quarter"), _beat("quarter"), _beat("quarter"))
+    same = (("quarter", 0, False, False),) * 4
+    peers = [(same, 4), ((("half", 0, False, False),) * 2, 4), (same, 2)]
+    different, evidence = riff_deviation(read, peers)
+    assert different == 1
+    assert evidence == ("riff:1/3",)
+    assert riff_deviation(read, []) == (0, ())
+
+
+# ---- task-27：beat x / evidence token 透传 + onset 间距软分量 ----
+
+def test_onset_spacing_component_scores_consistent_and_jarring() -> None:
+    """attack 间 (px/tick) 比值稳定 → 1.0；比值忽大忽小 → 降分并带 mismatch 码。"""
+    read = _read(60, *[_beat("quarter") for _ in range(4)])
+    beat_xs = (100.0, 150.0, 200.0, 250.0)   # 每拍 50px → 比值恒定
+    onsets = (10.0, 60.0, 110.0, 160.0)      # 顺序 attack onset x（数量与 attack 一致）
+    score, evidence = onset_spacing_component(read, beat_xs, onsets, 10.0)
+    assert score == 1.0
+    assert "onsetSpacing:3/3" in evidence
+    assert ONSET_SPACING_MISMATCH not in evidence
+    jarring = (100.0, 120.0, 250.0, 260.0)
+    score, evidence = onset_spacing_component(read, jarring, onsets, 10.0)
+    assert score is not None and score < 1.0
+    assert ONSET_SPACING_MISMATCH in evidence
+
+
+def test_onset_spacing_component_needs_all_side_evidence() -> None:
+    read = _read(61, *[_beat("quarter") for _ in range(4)])
+    assert onset_spacing_component(read, None, None, None) == (
+        None, ("onsetSpacing:no_evidence",))
+    assert onset_spacing_component(read, (1.0, 2.0), (1.0, 2.0, 3.0), 10.0) == (
+        None, ("onsetSpacing:no_evidence",))
+    # attack 拍数与 TAB 攻击 onset 数对不上 → 交给硬约束 tab_onset_mismatch，不重复计分
+    assert onset_spacing_component(read, (1.0, 2.0, 3.0, 4.0), (1.0, 2.0), 10.0) == (
+        None, ("onsetSpacing:no_evidence",))
+
+
+def test_structure_score_includes_onset_spacing_component() -> None:
+    read = _read(62, *[_beat("quarter") for _ in range(2)])
+    full, _evidence = structure_score(read, onset_spacing=1.0)
+    assert full == 1.0
+    lowered, _evidence = structure_score(read, onset_spacing=0.0)
+    assert lowered is not None and lowered < full
+    expected = 1.0 / (1.0 + W_ONSET_SPACING)
+    assert abs(lowered - expected) < 1e-3
+
+
+def test_ranked_selection_uses_passed_beat_xs_and_tokens() -> None:
+    """ReadContext 透传后：几何候选的 evidence 带 onsetSpacing/beamLayers 结构证据。"""
+    from aiaomr.score.structure.structural_score import ReadContext
+
+    read = _read(63, *[_beat("quarter") for _ in range(4)])
+    context = ReadContext(
+        beat_xs=(0.0, 50.0, 100.0, 150.0),
+        tab_onsets_x=(1.0, 51.0, 101.0, 151.0),
+        deg=10.0,
+        tokens=(("beam_layers:0",), ("beam_layers:0",),
+                ("beam_layers:0",), ("beam_layers:0",)),
+    )
+    parse = select_parse_ranked(63, read, None, _EXPECTED, tab_blocks=4,
+                                geometry_context=context)
+    assert parse.decision == ACCEPTED_GEOMETRY
+    joined = " ".join(parse.evidence)
+    assert "onsetSpacing:" in joined
+    assert "beamLayers:" in joined
+    assert parse.structural_score is not None
+
+
+def test_build_reads_keeps_beat_xs_and_tokens_side_evidence() -> None:
+    """geometry_measures.build_reads 的旁路证据：逐拍 x/token，不写 kernel/IR。"""
+    from aiaomr.kernel.contracts import Crop, MeasureBox, MeasureTask
+    from aiaomr.score.geometry_measures import build_reads
+    from aiaomr.score.locate.tab.glyphs import BlockValue
+    from aiaomr.score.staff.rhythm_types import MeasureRhythm, RhythmBeat
+
+    task = MeasureTask(
+        system=1,
+        measures=[MeasureBox(index=1, printed=None, x0=0.0, x1=599.0, width=599.0)],
+        crop=Crop(path="x.png", box=[0.0, 0.0, 600.0, 300.0], kind="system", px=600,
+                  deg=36.0, has_clef=True),
+        hints={}, callId="01s01p01")
+    rhythm = {1: MeasureRhythm(
+        measure=1,
+        beats=(RhythmBeat(x=100.0, duration="quarter", dots=0, rest=False, tie=False,
+                          evidence=("head_filled", "beam_layers:0")),
+               RhythmBeat(x=250.0, duration="quarter", dots=0, rest=False, tie=False,
+                          evidence=("head_filled", "beam_layers:0"))),
+        status="ok", abstain=None, sumMatches=True, sumReason="complete")}
+    blocks = {1: [{"string": 1, "tied": False, "glyphs": 1, "x": 100.0},
+                  {"string": 1, "tied": False, "glyphs": 1, "x": 250.0}]}
+    labels = {1: [BlockValue(labels=("3",), value=3, mute=False, score=0.9, margin=0.2),
+                  BlockValue(labels=("5",), value=5, mute=False, score=0.9, margin=0.2)]}
+
+    result = build_reads(rhythm, blocks, labels, [task], [28, 33, 38, 43], {})
+
+    assert result.beat_xs[1] == (100.0, 250.0)
+    assert result.tokens[1][0] == ("head_filled", "beam_layers:0")
+    assert len(result.reads[0].beats) == 2

@@ -335,3 +335,23 @@ value / edge_type / source(synthetic|heldout_page) / samples
 - Smashcima/SMuFL（合成退化思想/字形命名；不引字体/依赖）：
   <https://pypi.org/project/smashcima/>、<https://www.smufl.org/>
 
+## 6A. P3b-lite 结构/语义裁决常量（2026-11-12）
+
+> 实现：`score/structure/structural_score.py` + `rhythm_parse.py` + `read_merge.py`（class-5 才接线；class-3 字节不变）。
+> 定位：外观分只作候选排序；接受/弃权由语义硬约束 + 结构一致性分决定；`rank_key=(硬约束全过, 锚定状态, -结构分, -外观分, 确定性 id)`。
+
+**权重/阈值常量**（集中模块顶部，便于 few-shot 校准）：
+- `W_DIGIT_FRET = 1.0`：TAB 数字 ↔ 弦/品一致性分量权重；
+- `W_BEAM_LAYERS = 1.0`：evidence token 梁层/符尾钩数 ↔ 时值分量权重；
+- `W_ONSET_SPACING = 0.5`：attack 间 (px/tick) 比值稳定性分量权重（软，不 veto）；
+- `W_RIFF = 0.0`：跨小节重复 riff 一致性（只读统计，暂不进决策）；
+- `STRUCT_MARGIN = 0.10`：同源 top1−top2 结构分差小于该值 → `ambiguous_candidates` abstain；
+- `MAX_CANDIDATES = 4`：候选 top-K 截断（超限以 `truncated:n>k` evidence 记录）；
+- `ONSET_SPACING_RATIO_TOL = 0.5`：相邻 attack 的 px/tick 比值偏离中位数的容忍比例。
+
+**硬约束 violations（闭集 7 码）**：`sum_mismatch`、`duration_unknown`、`empty_beat`、`rest_with_notes`、`tab_onset_mismatch`、`tie_broken`、`unanchored_head`。
+**软证据码（不参与 veto）**：`STRUCTURE_CODES = {onset_spacing_mismatch}`。
+**abstain reasons（闭集 2 码）**：`no_valid_candidate`、`ambiguous_candidates`。
+**锚定规则**：head↔TAB 攻击数一致；发声音无 TAB 数字且非 tie 延续/非闷音 X → `unanchored_head`（单候选也 veto）；tie 连续性含跨小节，邻居缺失不猜；同签名（拍序/附点/休止/tie 全等）两源=共识接受；跨源平局保留几何主判（tie-break），同源近平局 abstain。
+**证据 token**：`candidate:<source>:rank<k>:score<x>`、`detail:<source>:<token>`、`margin:<x>`、`onsetSpacing:k/n`。
+**注意**：`structural_score.py` 已达 400 行预算，下一次新增前需拆分（常量表抽独立模块 + facade re-export）。
