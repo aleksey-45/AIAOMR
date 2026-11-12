@@ -492,3 +492,14 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 
 **新开发语料（用户提供，2026-11-12 定为开发语料）**：Stay With Me 12 张 class-5 截图 → `out/tmp/stay-with-me/`（locate 1 拼页、30 systems、121 物理框、deg 14.75；117 张 4× 小节裁片、`gt-dev.json` display 1–11 GT 种子）。拼页两处已知缺陷留作回归样本：sys7 重复 4 框、display 112–114 被拼缝裁掉（用户可补拍 105–120 重叠更多帧）；UI 黄高亮/播放头对 locate 无可见影响，后续 ink/字形级检测建议把 overlay 区域当"无证据"。
 
+## 17. class-5 滚动拼页 offset/seam 修复（2026-11-12）
+
+**问题**：Stay With Me 的 display 112–114 在截图里存在，却被拼页吞掉；另 system7 在帧 2/3 拼缝处重复粘贴 4 框。Lead 复算 12 帧相邻行投影相关，确认旧 `estimate_offsets` 有 6 对偏移错（2→3 +245 造成重复系统；10→11 −164 接旧 seam 切穿 112–114 系统）；11→12 的 210 经 NCC/窄带模板复核为真峰。
+
+**修法**（`score/class5/scroll.py`）：行投影 top-6 候选 + 小重叠帧底/帧顶窄带 `cv2.matchTemplate` 候选 + 全重叠区 NCC 整数微调；兼容闸只对"旧 seam 未切穿墨迹"的语料原样返回 legacy（花火/雨爱 page sha 逐字节不变），仅切穿时启用校验 offset；seam 只在切墨时移到附近"两侧全白行"。
+
+**验证**：Stay With Me 12 帧 → **30 systems / 120 物理框**（display 123−3 连休=120；112–114 恢复、无重复系统、号链 113/114 读出）；花火 v6 page sha `c457b1d3…`、雨爱 `e109d579…` 均与 canonical 一致；全量 pytest 780 passed/31 skipped、ruff/code_health/detector-docs 绿。
+
+**Stay With Me 现状**：拼页修好后页面 120 小节完整；**纯几何读**（`read_system_rhythm`，group_beam_layers=True，未接模型/parse）仍只有 **32/120 complete**（underfilled 40、overfilled 19、symbols_unknown 28（rest_unknown 17/beam_group_conflict 9/stem_missing 2）、multi_rest 1，bad 88/120）——说明这份 OOD 语料的瓶颈是视频尺度+UI 叠加下的几何判据，不是拼页；补 truth 后可算真实准确率。
+**已知风险**：雨爱旧 5→6 fallback 有 58px 误差，为守 canonical page sha 未修（如需修正会改 page sha，须重冻基线并重跑全部 y/u 指标）；SWM 的 offset 校验约 15s；112 号仅号链锚点未读出（页面已恢复）。
+
