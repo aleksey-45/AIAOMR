@@ -8,6 +8,12 @@
 from __future__ import annotations
 
 from .raster import LINE_ROW_COVERAGE as _LINE_ROW_COVERAGE
+from .stem_columns import (
+    HEAD_ANCHOR_DEG_MAX as _head_anchor_deg_max,
+)
+from .stem_columns import (
+    head_anchored_stems as _head_anchored_stems,
+)
 from .stem_detect import (
     BARLINE_EDGE_DEG as _BARLINE_EDGE_DEG,
 )
@@ -78,7 +84,7 @@ from .stem_detect import (
     column_candidates as _column_candidates,
 )
 from .stem_detect import (
-    find_stems,
+    find_stems as _scan_find_stems,
 )
 from .stem_detect import (
     group_columns as _group_columns,
@@ -106,4 +112,16 @@ from .stem_detect import (
 )
 from .stem_model import Stem
 
-__all__ = ["Stem", "find_stems"]
+#: P5 class-5 开关（默认关）：关 = 现有全图列扫描（class-3 永远旧路径）；开 = head-anchored
+#: 候选（`stem_columns.head_anchored_stems`，class-3 由 deg 门控自动不进入）。
+HEAD_ANCHORED_STEMS = False
+
+
+def find_stems(arr, system, deg, heads, cut=None):
+    """符干候选入口：class-5 开关打开时用 head-anchored 候选，否则沿用全图列扫描。"""
+    if HEAD_ANCHORED_STEMS and 0 < deg <= _head_anchor_deg_max:
+        return _head_anchored_stems(arr, system, deg, heads, cut=cut)
+    return _scan_find_stems(arr, system, deg, heads, cut=cut)
+
+
+__all__ = ["HEAD_ANCHORED_STEMS", "Stem", "find_stems"]
