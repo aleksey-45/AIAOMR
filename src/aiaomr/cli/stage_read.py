@@ -18,6 +18,7 @@ from ..score.locate.class5 import fix_task_deg
 from ..score.read_merge import (
     merge_class5_stage,
     parse_contexts,
+    parse_payload,
     tab_attack_onset_xs,
     tab_attack_onsets,
 )
@@ -37,6 +38,7 @@ from ..score.route import (
 )
 from ..score.structure.graph import graphs_counts
 from ..score.structure.pages import extract_page_graphs
+from ..score.structure.symbol_evidence import collect_read_evidence, evidence_stats
 from .bridges import attach_digit_geometry, collect_tab_facts, load_crop_images, materialize_crops
 from .bridges import detect_slides as _geometry_slides
 from .bridges import fill_read_hints as _fill_hints
@@ -193,26 +195,27 @@ _tab_attack_onsets = tab_attack_onsets
 _parse_contexts = parse_contexts
 
 
-def _parse_payload(class5_info: dict, total: int) -> dict:
-    """`read.parse` 事件的 data：决策计数 + abstain 原因分布 + coverage。"""
-    accepted = (len(class5_info["acceptedGeometry"])
-                + len(class5_info["acceptedModel"]))
-    return {
-        "version": 1,
-        "counts": {
-            "acceptedGeometry": len(class5_info["acceptedGeometry"]),
-            "acceptedModel": len(class5_info["acceptedModel"]),
-            "abstained": len(class5_info["abstained"]),
-        },
-        "reasons": dict(class5_info["reasons"]),
-        "coverage": round(accepted / total, 4) if total else 0.0,
-        "measures": total,
-    }
+def _finish_read(ctx: RunContext) -> None:
+    """`--until read` 到此为止（其它阶段继续）。"""
+    ctx.stopped = ctx.args.until == "read"
+
+
+def _collect_read_evidence(ctx: RunContext) -> None:
+    """class-5 read 后处理：证据图 missing_head 审核位（只读，不改 IR/决策）。"""
+    if int(ctx.args.input_class) != CLASS5:
+        ctx.read_evidence = None
+        return
+    started = time.perf_counter()
+    ctx.read_evidence = collect_read_evidence(ctx.pageset, ctx.images)
+    payload = evidence_stats(ctx.read_evidence)
+    payload["path"] = "read"
+    payload["wallMs"] = int((time.perf_counter() - started) * 1000)
+    ctx.reporter.emit("read", "read.evidence", **payload)
 
 
 def _apply_parse(ctx: RunContext, class5_info: dict, merged: list, path: str) -> None:
     """发 `read.parse` 并把统计挂到 ctx，供 verify 写 `judgements.readParse`（class-5 only）。"""
-    ctx.parse_summary = _parse_payload(class5_info, len(merged))
+    ctx.parse_summary = parse_payload(class5_info, len(merged))
     ctx.parse_abstains = {
         int(item["measure"]): str(item["reason"]) for item in class5_info["abstained"]
     }
@@ -361,6 +364,7 @@ def stage_read(ctx: RunContext) -> None:
         ctx.tab_facts = tab2
         ctx.tab_facts_reads = sorted(geometry.reads, key=lambda read: read.index)
     ctx.geometry_read = geometry
+    _collect_read_evidence(ctx)
     provider = make_provider(ctx.args, ctx.out_dir)
     ctx.provider = provider
     mode = choose_read_mode(
@@ -393,5 +397,4 @@ def stage_read(ctx: RunContext) -> None:
     )
     ctx.stage_end("read", start, calls=calls, cached=cached, mode=mode,
                   suspicious=geometry.suspicious_count)
-    if ctx.args.until == "read":
-        ctx.stopped = True
+    _finish_read(ctx)

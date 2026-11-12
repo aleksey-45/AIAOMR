@@ -196,6 +196,23 @@ def parse_contexts(
     return contexts or None
 
 
+def parse_payload(class5_info: dict, total: int) -> dict:
+    """`read.parse` 事件的 data：决策计数 + abstain 原因分布 + coverage。"""
+    accepted = (len(class5_info["acceptedGeometry"])
+                + len(class5_info["acceptedModel"]))
+    return {
+        "version": 1,
+        "counts": {
+            "acceptedGeometry": len(class5_info["acceptedGeometry"]),
+            "acceptedModel": len(class5_info["acceptedModel"]),
+            "abstained": len(class5_info["abstained"]),
+        },
+        "reasons": dict(class5_info["reasons"]),
+        "coverage": round(accepted / total, 4) if total else 0.0,
+        "measures": total,
+    }
+
+
 def merge_class5_stage(
     input_class: int,
     reads: list[MeasureRead],

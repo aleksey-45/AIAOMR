@@ -518,3 +518,11 @@ ALPHATAB_PATH="E:/Bass Guitar/AIAOMR/tools/gpverify/node_modules/@coderline/alph
 **门禁**：全量 pytest **839 passed/31 skipped**（含 corpus 42/28）、ruff、code_health 0、check_detector_docs 绿；class-3 四曲 16 artifact raw+stable sha 全等。
 **下一步（P5）**：SWM 剩余 overfilled 27/underfilled 29/beam_conflict 9/stem_missing 2；head-anchored stem→flag/beam 顺序检出 pilot（task-28）；missing_head recall wiring（task-29）；SWM 扩 GT/truth；user truth 到位后报真实准确率。
 
+## 19. P4 收尾：head-anchored pilot（负结果）与 read 证据位（2026-11-12）
+
+- **head→stem→flag→beam 顺序检出 pilot（task-28）**：head-anchored stems 对现有全图扫描 precision 100%、pilot 独有 0，但**无新增召回**（headed 召回 85–91.5%），flag 孤立性先验单独重建过报 10×（雨爱）、梁组欠分割 38–51%、flag 扫描 11.6s/页 → **不替换现有全图列扫描**；仅保留 dev-only 报告（`out/tmp/p4-fix/head-anchor/`）。orphan 干证据化不做。
+- **d18 复核**：最终树 display18（system3/box15）仍 `32nd+dots=1` → 已知回归仍在（此前"已不存在"是 box 映射误用），维持"已知/接受"。
+- **read 证据位（task-29，已接）**：`read.evidence` 事件 + `judgements.readEvidence`（只加字段，class-5 only）——雨爱 IR 逐字节不变、GT 28/28/0、missingHeads=8（pilot 一致）；花火 page1/audit 不变；class-3 无字段/无事件、16 sha 不变。代价：read 阶段重复检测 ~11s/页，优化待定。
+- **最终门禁**：全量 pytest **845 passed / 31 skipped**、ruff、code_health 0、detector docs 绿；class-3 16/16 sha 全等。
+- 下一步（P5）：SWM 剩余 overfilled/underfilled/beam_conflict、SWM e2e replay 夹具/truth、missing_head 召回接线（需 IR 变更审计）、SWM 扩 GT。
+

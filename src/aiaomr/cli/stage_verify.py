@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from ..score.finalize_notes import finalize_notes
 from ..score.rhythm_second_opinion import a1_suspect_measures, geometry_by_measure, merge_reads
+from ..score.structure.symbol_evidence import evidence_payload
 from ..score.tab.read import apply_machine_values
 from ..score.verify.invariants import check_all
 from ..score.verify.pitch_evidence import staff_pitch_evidence
@@ -62,6 +63,13 @@ def relations_for_judgements(ctx: RunContext) -> list[dict] | None:
     for graph in graphs:
         rows.extend(graph.judgement_edges())
     return rows or None
+
+
+def _read_evidence_judgement(ctx: RunContext) -> dict | None:
+    """class-5 的 `judgements.readEvidence`（missing_head 审核位）；class-3/未接线不写。"""
+    if int(ctx.args.input_class) != CLASS5:
+        return None
+    return evidence_payload(getattr(ctx, "read_evidence", None))
 
 
 def _read_parse_judgement(ctx: RunContext) -> dict | None:
@@ -145,6 +153,10 @@ def stage_verify(ctx: RunContext) -> None:
     read_parse = _read_parse_judgement(ctx)
     if read_parse is not None:
         judgements["readParse"] = read_parse
+    # P4 证据图审核位落点：class-5 才写 readEvidence（class-3 不写该字段）。
+    read_evidence = _read_evidence_judgement(ctx)
+    if read_evidence is not None:
+        judgements["readEvidence"] = read_evidence
     write_json(ctx.out_dir / "judgements.json", judgements)
     ctx.reporter.emit("verify", "verify.done", alarms=len(alarms),
                       rereadAdopted=0,

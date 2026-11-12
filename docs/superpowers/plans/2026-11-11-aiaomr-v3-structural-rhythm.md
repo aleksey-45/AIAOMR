@@ -483,3 +483,10 @@ B0 是**实验对照**，不是并行 fallback；结论写回本计划，不能�
 - **已知回归/接受项**：SWM d18 同族 5 处（`beam_layers:0+flag_hooks≥2+dot:1`；根因单八分旗标被读成 3 钩 + 旗尾脱离墨点被当附点）——按用户口径记为已知/接受，雨爱/花火同族 0、无新增；SWM 完整 e2e 缺 stub replay 夹具（用离线装配证明 IR `[(1,4,4),(28,2,4),(29,4,4),(66,2,4),(67,4,4)]`）。
 - **最终门禁**：全量 pytest **839 passed / 31 skipped**（含 tests/corpus 42 passed/28 skipped）、ruff、code_health 0、check_detector_docs 绿；class-3 四曲 16 artifact raw+stable sha 全等。
 - **未完成（P5/后续）**：SWM 剩余 overfilled 27/underfilled 29/beam_group_conflict 9/stem_missing 2（部分结构层可处理）；missing_head recall wiring（task-29）；head-anchored stem→flag/beam 顺序检出 pilot（task-28）；SWM GT 只覆盖 1–30（后 90 小节需扩 GT 或 truth）。
+
+### 第七轮（2026-11-12，P4 收尾：head-anchored 检出 pilot + missing_head 证据接线）
+
+- **task-28（head→stem→flag→beam 顺序检出 pilot，负结果）**：head-anchored stems 相对现有全图扫描 **precision 100%、pilot 独有 0**，但**无新增召回**（headed 召回 SWM 85.6%/雨爱 91.5%/花火 85.2%，漏短干/偏移 >0.6 格）；flag 孤立性先验单独重建**过报严重**（雨爱 54 vs 5 ≈10×，梁组欠分割 38–51%）；近水平先验本身无合法反例（|dy/dx|≤tan30° 成立），瓶颈在梁分段/端点裁剪；pilot 代码已移出产品文件（`stem_columns.py` 恢复 HEAD），仅留 dev-only 报告/数据（`out/tmp/p4-fix/head-anchor/`）。**结论：不替换现有全图列扫描；orphan 干证据化也不做（收益低）。**
+- **d18 复核更正**：最终树 display18=system3/box15 仍读成 `32nd + dots=1`（evidence `beam_layers:0,flag_hooks:3,dot:1`），**已知回归仍在**（此前"已不存在"的说法是 box 映射错误），继续按用户口径记为已知/接受。
+- **task-29（missing_head 审核位接线，已接产品但只加字段）**：新 `score/structure/symbol_evidence.py` 适配层 + `read.evidence` 事件 + `judgements.readEvidence`（只加字段，不改 IR/决策）；雨爱 e2e **IR 逐字节不变**、GT 28/28/0、read.parse 67/3/13 coverage 0.8434、`missingHeads=8`（与 pilot 一致）；花火 page1 51/51+88/88+audit 0/0、beat 106/107；class-3 无字段/无事件、16/16 sha；SWM 离线 missing_head=16。**代价**：证据链重复跑一遍逐系统检测（~11s/页，class-5），优化方案（复用 read.relations 提取通道）待定。
+- **最终门禁（本轮）**：全量 pytest **845 passed / 31 skipped**、ruff、code_health 0、check_detector_docs 绿；class-3 四曲 16 artifact raw+stable sha 全等。

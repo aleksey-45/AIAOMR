@@ -355,3 +355,11 @@ value / edge_type / source(synthetic|heldout_page) / samples
 **锚定规则**：head↔TAB 攻击数一致；发声音无 TAB 数字且非 tie 延续/非闷音 X → `unanchored_head`（单候选也 veto）；tie 连续性含跨小节，邻居缺失不猜；同签名（拍序/附点/休止/tie 全等）两源=共识接受；跨源平局保留几何主判（tie-break），同源近平局 abstain。
 **证据 token**：`candidate:<source>:rank<k>:score<x>`、`detail:<source>:<token>`、`margin:<x>`、`onsetSpacing:k/n`。
 **注意**：`structural_score.py` 已达 400 行预算，下一次新增前需拆分（常量表抽独立模块 + facade re-export）。
+
+## 6B. read 证据审核位（P4-evidence-wire，2026-11-12）
+
+- 事件 `read.evidence`（version=1，class-5 only）：`systems`、`missingHeads`、`missingByReason`（当前 `tab_digit_without_head`）、`missingDigits`、`penalties`、`lowCredibility`、`convergedSystems`、`rounds`、`truncated`、`path`、`wallMs`。
+- `judgements.readEvidence`（version=1，class-5 only；只加字段）：上述计数 + `missingHeads[]`（system/page/measure/x/y/tabX/reason）+ `systemsDetail[]`。
+- 语义：missing_head 是**审核/召回位**，不静默补音、不改 IR accepted beats；credibility/无头 stem/长度边只作排序/审核；无支撑梁不接。
+- 常量（`score/structure/symbol_evidence.py`）：`MAX_MISSING_PER_SYSTEM=64`、`MAX_SYSTEMS_PER_PAGE=128`、`READ_EVIDENCE_VERSION=1`；节点/边 caps 沿用 `graph.py` 的 `NODE_CAP=800`/`EDGE_CAP=1600`；证据权重沿用 task-26（`SUPPORT_WEIGHT=0.6`、`PENALTY_*`、`TAB_MATCH_DX_DEG=0.9`、`ATTACH_DX_DEG=0.9`、`STEM_LENGTH_*`、`MAX_ROUNDS=3`、`LOW_CREDIBILITY=0.75`）。
+- class-3：不检测、不发事件、不写字段（实测 0 条）。
