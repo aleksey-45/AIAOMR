@@ -1,0 +1,9 @@
+{
+  "name": "gpverify",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "dependencies": {
+    "@coderline/alphatab": "^1.8.4"
+  }
+}
