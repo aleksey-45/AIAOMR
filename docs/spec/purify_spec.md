@@ -1,0 +1,242 @@
+# purify 实现规范（purify spec）
+
+> 状态：Draft v0.1（2026-11-13）。上级设计见 [architecture/purify.md](../architecture/purify.md)；
+> 审核图见 [architecture/manual_review.md](../architecture/manual_review.md) 与
+> [manual_review_spec.md](manual_review_spec.md)。本文件是编码依据，不是新架构。
+> 实现任务见 [plan/purify_plan.md](../plan/purify_plan.md)。
+
+## 0. 范围
+
+- 输入：一帧或一叠已解码图片（`common::Image`）+ `ImageProfile`。
+- `ImageProfile.string_count` 只作为元数据透传；净化不依赖弦数、不做字符串判断。
+- 输出：`PurifiedSet`：净化后的页面、内容区域、UI/无效区掩码、帧/拼接报告。
+- 只做机械图像处理；不读音符、不调用 AI、不生成 IR。
+- 失败保留原图并记 warning；只有完全无法产出页面时才报错。
+
+## 1. 数据契约
+
+```cpp
+enum class PurifyClass { P, V, S };
+
+struct Mask {
+    int width, height;
+    std::vector<uint8_t> bits;   // 0=可用，255=无证据/UI；按行存储
+    bool empty() const;
+};
+
+struct PurifiedPage {
+    Image image;                 // RGB 8-bit，净化后整页
+    Rect content;                // 页面内的有效乐谱区域
+    Mask mask;                   // 与 image 同尺寸；P 类可全 0
+    int index;                   // 从 0 开始
+    std::string source_id;       // 原文件名/帧号/段号
+};
+
+struct PurifyWarning {
+    std::string code;
+    std::string message;
+    std::optional<Rect> where;
+};
+
+struct PurifyReport {
+    PurifyClass cls;
+    std::vector<PurifiedPage> pages;   // 摘要镜像，便于序列化
+    std::vector<PurifyWarning> warnings;
+    int input_frames{0};
+    int dropped_frames{0};
+    int output_pages{0};
+    double duration_ms{0};
+};
+
+struct PurifiedSet {
+    std::vector<PurifiedPage> pages;
+    PurifyReport report;
+};
+```
+
+约束：
+
+- `content` 必须在 `image` 内，且不包含黑边/纯白边/UI。
+- `mask` 与 `image` 同宽高；`mask=255` 表示该区域无证据（UI/滚动条/遮挡），下游必须 abstain。
+- 掩码只标记，不修改像素；不做 inpaint/生成。
+- `source_id` 用原文件名或 `frame_003`/`segment_002`，便于追溯。
+- 输出页顺序稳定；V/S 拼页失败时输出多页而不是强拼。
+
+## 2. API
+
+```cpp
+struct PurifyOptions {
+    bool enable_deskew{true};
+    double min_deskew_deg{0.5};    // 小于此不转
+    double max_deskew_deg{5.0};    // 大于此记 warning，不强转
+    double min_overlap{0.05};      // V/S 拼接最小重叠
+    double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
+    double content_margin{0.01};   // 内容框外扩（页宽/高比例）
+    int max_side_px{4096};         // 输出页最长边；CLI 对 P 页提升到 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）；供 skeleton 读线/印刷号
+    int max_pages{64};
+    std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
+    bool stitch_gaps{false};              // V：无可信重叠时按输入顺序直接接上（默认仍多页）
+    bool clean_video_ui{false};           // V：拼页前裁/抹 UI 条并裁空白边（视频截图适配）
+    bool system_stitch{false};            // V：系统带级对齐/去重（优先于整帧拼接）
+};
+
+Result<PurifiedSet> purify(std::span<const Image> frames,
+                           const ImageProfile&, const PurifyOptions&);
+Result<PurifiedSet> purify(const Image&, const ImageProfile&, const PurifyOptions&);
+Result<PurifyOptions> load_options(const common::Json& config);  // 配置键→options
+common::Json to_json(const PurifiedSet&);                        // dump/report 与 CLI 共用
+void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
+```
+
+- 单帧重载等价于 `frames={image}`。
+- 输入顺序即候选帧序；V/S 内部可重排，但 `source_id` 保留原顺序。
+- 不修改输入 image；返回新对象。
+- 所有参数来自 `configs/purify.toml`，代码默认值仅用于测试。
+
+## 3. 三类流程
+
+### 3.1 P：纯净图片
+
+```
+orient → normalize → content_crop → deskew(可选) → page
+```
+
+- 每页独立；多页输入输出多页，不拼接。
+- `mask` 全 0；不做 UI 检测。
+- 内容框外扩 1%；只保留乐谱区域。
+- 倾斜仅在 `0.5° < |skew| ≤ 5°` 时旋转；>5° 记 `deskew_skipped`。
+
+### 3.2 V：视频截图/长图
+
+```
+for each frame: orient → normalize → ui_mask
+frames → order → dedupe → stitch → crop → page(s)
+```
+
+- UI 掩码：播放器控件/进度条/弹幕/水印/滚动条；覆盖率高则该帧降权并 warning。
+- 帧序：用行/列投影相关或内容重叠，不依赖时间戳；分数相同按原顺序。
+- 去重：相邻帧重叠 >0.98 丢弃后一帧。
+- 拼接：只拼重叠足够（≥`min_overlap`）的帧；接缝放在空白行（投影谷底）。
+- 系统带模式（`system_stitch=true`）：不按整帧边缘重叠，而是先检测每个系统（五线+TAB 带，含上方印刷号），再对相邻帧的系统带做 NCC（k=1..3，平均分 ≥0.45），丢弃重复带、保留新带；
+  匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
+  无重叠的帧边界直接接上并记 `stitched_without_overlap`；超过 `max_side` 按整页切页，避免整页缩小。
+- 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
+- V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
+- 一帧一页；拼接后一页。
+
+### 3.3 S：滚动条截图/长图
+
+```
+orient → normalize → detect_scroll_region → split_overlap
+segments → dedupe → stitch → crop → page
+```
+
+- 检测固定 UI/滚动条区域，只保留滚动内容。
+- 长图按重叠窗口切段（窗口高 ≤ `max_side_px`），相邻段 NCC 估计重叠。
+- 拼接失败/重叠不足时输出多页并 warning。
+- 滚动条遮挡区域进 mask，不参与下游检测。
+
+## 4. 模块与算法
+
+### 4.1 orient
+
+- 按 EXIF Orientation 转正；只支持 0/90/180/270 与镜像纠正。
+- 输出 RGB；不改变像素内容。
+- 失败：`E_IMAGE_INVALID`。
+
+### 4.2 normalize
+
+- 统一 RGB；彩色纸/阴影只做轻度去噪（中值 3×3，可配置关闭）。
+- 不做二值化、不做锐化、不改变谱线厚度。
+- 不缩放（缩放在裁切/输出页阶段统一处理）。
+
+### 4.3 content_crop
+
+- 用检测灰度（彩色→白）做行/列投影；去掉黑边/纯白边/装订阴影。
+- 阈值按页面尺寸自适应；边界外扩 `content_margin`。
+- 输出 `content`；页面本身保留整页，不裁掉（裁片由 skeleton 做）。
+- 找不到内容：`E_PURIFY_FAILED`。
+
+### 4.4 deskew
+
+- 估计：行 run 的中位斜率/Hough；角度分辨率 0.01°。
+- 触发：`0.5° < |skew| ≤ 5°`；`|skew| > 5°` 不转，`deskew_skipped`。
+- 旋转：双三次，白底扩展；输出尺寸取旋转后外接框。
+- 旋转后重新算 content；mask 按同一变换重采样（最近邻）。
+
+### 4.5 ui_mask
+
+- 判据：长暗行/列、固定颜色块、滚动条、播放器区域；按帧独立。
+- 输出 `Mask`：UI/遮挡=255，乐谱=0。
+- 不修改像素；只提供“无证据”区域。
+- 覆盖率 > `max_ui_cover`：warning `mask_high_coverage`，仍输出。
+- 对 P 类不启用。
+
+### 4.6 order / dedupe / stitch
+
+- 帧序：相邻帧重叠带 NCC（归一化互相关）；按重叠图求最大路径；分数相同按原顺序。
+- 去重：重叠 >0.98 保留先出现帧。
+- 拼接：重叠带 5%–40%；接缝选择重叠带内投影谷底（全白行）；左右/上下边界对齐。
+- 接缝不得切过墨迹行；找不到空白行时用最低投影行，并 warning `seam_no_gap`。
+- 拼接后重新算 content 与 mask（mask 取并集）。
+
+## 5. 参数（`configs/purify.toml`）
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `enable_deskew` | true | 是否去斜 |
+| `min_deskew_deg` | 0.5 | 小于不转 |
+| `max_deskew_deg` | 5.0 | 大于不转，记 warning |
+| `min_overlap` | 0.05 | V/S 最小拼接重叠 |
+| `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
+| `content_margin` | 0.01 | 内容框外扩 |
+| `max_side_px` | 4096 | 输出页最长边 |
+| `max_pages` | 64 | 单次输出页数上限 |
+
+## 6. 错误、警告与降级
+
+| 类型 | 行为 |
+|---|---|
+| `E_IMAGE_INVALID` | 空图/通道异常；跳过该帧，全空则报错 |
+| `E_PURIFY_FAILED` | 无法得到任何页；保留原图并报错 |
+| `mask_high_coverage` | warning；继续 |
+| `deskew_skipped` | warning；继续用原图 |
+| `low_overlap` | warning；输出多页 |
+| `seam_no_gap` | warning；接缝取最低投影行 |
+| `frame_order_ambiguous` | warning；按原顺序 |
+| `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
+| `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
+
+任何 warning 不改退出码；review 失败不影响主流程。
+
+## 7. Review / dump
+
+- `--dump`：原始净化图/JSON，路径 `out/<song>/dump/purify/`（不写 mask.png）。
+- `--review`：带标注图，路径 `assessment/review/<timestamp>/<class|single>/<song>/`（平铺，无 stage 子目录），
+  文件：`page_001.purified.png`、`stitch.png`（仅拼接页）、`annotations.json`。
+  **不输出 mask.png**；UI 掩码作为 `annotations.json` 的 mask 区域在 purified.png 上品红叠加。
+- 颜色/线型按 manual_review_spec；不复制输入/truth 到 review。
+
+## 8. 测试与验收
+
+- 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。
+- 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；mask 与图同尺寸。
+- 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。
+- 验收：
+  - P：内容框 IoU ≥0.95（人工框）；无黑边/白边；
+  - V/S：拼接后小节不重不漏；接缝不切音符；帧序正确；
+  - 确定性：同输入两跑 `image/content/mask` 逐字节一致（时间字段除外）。
+
+## 9. 性能与依赖
+
+- C++20 + OpenCV（core/imgproc/imgcodecs）；不依赖 AI/网络。
+- 固定插值/缩放/边界；不使用 SIFT/ORB 等版本敏感特征。
+- 单页 P ≤2 s（不含磁盘）；V/S 按帧数线性；内存峰值 ≤1 GB。
+- 不写入 `assessment/` 原始单元目录；review/dump 都写生成目录。
+
+## 10. 开放问题
+
+1. UI 掩码是否允许像素级去除（当前只标记，不修改）。
+2. V/S 的帧数上限与内存策略（全部载入 vs 流式）。
+3. 拼接是否做亮度/色彩均衡（当前只做几何）。
+4. S 的滚动条长图与 V 的视频长图边界需用样本校准。
