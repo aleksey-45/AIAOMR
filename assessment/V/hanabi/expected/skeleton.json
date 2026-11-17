@@ -412,11 +412,11 @@
   },
   "pending": [
     "V 图面 barlines / repeat_counts / endings / navigations：视频截图尚未逐项人工冻结，且 GP5 truth 不编码；structure_f1 只 gate truth 换算出的 4 个多小节休止格（16/2/12/12）",
-    "V warnings 4（tab_band_partial、key/time unknown、格 66 printed=0）：记录项，不进硬门",
+    "V warnings 5（clef_not_found/header_right_fallback 来自系统4 header 被帧UI遮挡、key/time unknown、格 66 printed=0；tab_band_partial 已随 purify 选帧修复消失）：记录项，不进硬门",
     "clef/key/time 对非 P class 只记录（V meta 未接线，key/time actual 为空），不进硬门",
     "printed_coverage 68/69（格 66 printed=0）：记录项，不进硬门"
   ],
-  "notes": "V/hanabi：4 帧视频截图；truth 107 小节→69 显示格/sum(multi_rest_count)=107（M2 硬门）。图面布局按 calibrator task-10 原型冻结并经 C++ 实测逐系统一致：13 系统，page0 9 系统 49 格、page1 4 系统 20 格；warnings 4 只记录。",
+  "notes": "V/hanabi：4 帧视频截图；truth 107 小节→69 显示格/sum(multi_rest_count)=107（M2 硬门）。图面布局按 calibrator task-10 原型冻结并经 C++ 实测逐系统一致：13 系统，page0 9 系统 49 格、page1 4 系统 20 格；warnings 5 只记录（purify 选帧修复后 tab_band_partial 消失，新增系统4 header 遮挡 warning）。",
   "marks_note": "truth/图面：GP5 truth 无 repeat/ending 标志；视频截图上的反复/ending 未逐项核对，本 expected 暂不冻结这些类别（null），structure_f1 只对 truth 换算出的多小节休止计数格做门。",
   "review": {
     "printed_source": "V 视频截图上印刷号可读；printed 与 GP5 小节序一致性待布局冻结时核对",

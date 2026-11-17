@@ -49,17 +49,34 @@
 | `api.cpp` | 编排、裁片、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；header 裁除 |
 | `review.cpp` | 人工审核图 | page systems/measures overlay、contact sheet、annotations、legend；颜色固定 |
 
-## 4. SkeletonOptions 与失败语义
+## 4. SkeletonOptions / 阈值配置与失败语义
 
 ```cpp
+struct SkeletonThresholds {          // 8 组、136 个阈值，默认值=层内实测常量
+    CommonThresholds common;         // deg 估计/线 run/墨迹
+    LinesThresholds lines;           // 五线/TAB 组配对
+    SplitThresholds split;           // 小节切分（run 合并/TAB 覆盖/装饰线）
+    CropThresholds crop;             // 裁片外扩/上限/header 裁除
+    HeaderThresholds header;         // 谱号/调号/拍号
+    MarksThresholds marks;           // 小节线/反复/xN/ending/navigation
+    PrintedThresholds printed;       // 印刷号五道闸
+    CountThresholds count;           // 多小节休止计数大字
+};
 struct SkeletonOptions {
-    bool enable_ai_review = false;  // M2 恒 false
-    bool video_scale = false;       // V 类（CLI 按 class 设置）：字形/位置带换视频尺度
+    bool enable_ai_review = false;   // M2 恒 false
+    bool video_scale = false;        // V 类（CLI 按 class 设置）：字形/位置带换视频尺度
     int max_pages = 64;
     int max_measures = 4096;
+    SkeletonThresholds thresholds;   // 默认=实测常量；CLI 从 configs/skeleton.toml 覆盖
 };
+Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton] 段
 ```
 
+- 配置：`configs/skeleton.toml` 与 `SkeletonThresholds` 一一对应（139 键 = 3 options + 136 阈值，
+  每个键有唯一消费者；单位 deg/px 写进键注释）。`load_options`：缺键/坏类型回退默认，
+  类型严格（bool/int/double 不隐式互转），未知键忽略；CLI 的合并配置包含该文件，
+  **不带 `--config` 也生效**；`video_scale` 在 load 后按 class 覆盖。
+- 默认配置下行为与 M2 冻结结果逐字节一致（P 三曲 skeleton.json 回归验证）。
 - 单系统失败：warning 后继续；整页无系统：`no_system` warning；**所有页都无系统/无裁片** →
   `E_SKELETON_FAILED`（`kSkeletonFailed`）。
 - 判不准不猜：谱号/调号/拍号读不出 → Unknown + `clef_unknown/key_unknown/time_unknown`；
@@ -102,8 +119,8 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 
 ## 7. 已知边界（M2）
 
-1. `configs/skeleton.toml` 尚未接线：参数目前在 `src/skeleton/*.cpp` 的层内常量里，
-   S9 再统一进 config（当前 config 文件是计划占位）。
+1. `configs/skeleton.toml` 已接线（S9，`src/skeleton/config.cpp`；CLI 合并该文件；
+   缺键回退默认、坏类型报错）。新增阈值必须同时加键与消费者。
 2. V/hanabi：显示格 69 / `sum=107` 已达标；仍有 1 格印刷号 104 因播放头粘连未读出
    （`printed=0` + 链 warning，不猜），V header（调号/拍号）不硬门。
 3. review 的 marks 像素位置是 M2 hook（barline=格右界、其他=格上方），等 S3 输出位置后替换。
