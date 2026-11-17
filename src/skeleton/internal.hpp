@@ -50,13 +50,16 @@ struct SystemCore {
     std::vector<float> tab_lines;
 };
 
+// thresholds 默认值 = 默认配置；生产路径由 api.cpp 从 SkeletonOptions 传入。
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
-                                     std::vector<SkeletonWarning>& warnings);
+                                     std::vector<SkeletonWarning>& warnings,
+                                     const SkeletonThresholds& thresholds = {});
 
 // 小节切分：只返回系统内的切分边界（不含 header 裁除/crop，那在 api 层做）。
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
                                              const common::Rect& content, double cut,
-                                             std::vector<SkeletonWarning>& warnings);
+                                             std::vector<SkeletonWarning>& warnings,
+                                             const SkeletonThresholds& thresholds = {});
 
 // --- S3 结构记号（每个系统的局部 box 索引 0 起；全局编号映射在 api 层） ---
 
@@ -92,7 +95,8 @@ struct StructureMarks {
 
 // 检出即记录；无把握只 warning，不硬猜。boxes 为本系统内显示格框（已按切分顺序）。
 StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system,
-                                      const std::vector<common::Rect>& boxes, double cut);
+                                      const std::vector<common::Rect>& boxes, double cut,
+                                      const SkeletonThresholds& thresholds = {});
 
 // --- S4 印刷号链 + 多小节休止计数（每个系统的局部 box 索引 0 起） ---
 
@@ -112,7 +116,8 @@ struct PrintedChain {
 // video_scale：V 类视频截图尺度（字形/位置带按旧 VIDEO_* 常量处理）。
 PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
                                   const std::vector<common::Rect>& boxes, double cut,
-                                  bool video_scale);
+                                  bool video_scale,
+                                  const SkeletonThresholds& thresholds = {});
 
 // --- S4b 系统 header（谱号/调号/拍号及 header 右缘） ---
 
@@ -129,7 +134,8 @@ struct SystemHeader {
     std::vector<SkeletonWarning> warnings;
 };
 
-SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut);
+SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
+                                  const SkeletonThresholds& thresholds = {});
 
 // --- S7 review 渲染（平铺文件，无 stage 子目录） ---
 

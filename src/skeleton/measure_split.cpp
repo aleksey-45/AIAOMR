@@ -10,26 +10,8 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-// TAB 带里的小节线贯穿整带；五线带的音符符干也能到 0.8，故阈值必须更高。
-constexpr double kTabCoverage = 0.75;
-constexpr double kStaffCoverage = 0.90;
-// 同一根小节线的多根竖线（复纵线/反复线/终止线粗细线）间距上限；单根小节线宽约 0.2deg。
-constexpr double kClusterGapDeg = 1.5;
-constexpr int kClusterGapPxMin = 3;
-constexpr int kMinBoxWidthPx = 3;
-// 反复圆点：五线带第 1.5/2.5 deg 行，簇左右 1.2deg 内；半径 0.8deg 以内。
-constexpr double kRepeatReachDeg = 1.2;
-constexpr double kRepeatDotMaxDeg = 0.8;
-constexpr int kRepeatDotMinArea = 6;
+// 反复圆点行的纵向位置：五线带第 1.5/2.5 deg 行（结构位置，不属于可调尺度）。
 constexpr double kRepeatDotRows[] = {1.5, 2.5};
-constexpr double kRepeatDotTolDeg = 0.4;
-constexpr double kInteriorMarginDeg = 0.25;
-// 不完整 TAB 带（拼接缝切断）判定：完整 4 弦带高度约 3*1.5deg+5px。
-constexpr double kTabBandTrustedDeg = 2.5;
-// 右缘终止线补线：所选带终点距右缘 >5deg 且另一带有贴右缘(3.5deg 内)竖线时补一条。
-constexpr double kEdgeGapDeg = 5.0;
-constexpr double kEdgeTakeDeg = 3.5;
-constexpr double kEdgeClearDeg = 2.0;
 
 struct Run {
     int first{0};
@@ -88,7 +70,7 @@ std::vector<Cluster> cluster_runs(const std::vector<Run>& runs, int gap) {
 
 // [x0,x1) 内是否存在 ≥2 个反复圆点。
 bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int x0, int x1,
-                     double deg) {
+                     double deg, const SkeletonThresholds& thresholds) {
     const int y0 = std::max(0, static_cast<int>(std::lround(system.staff_lines.front())));
     const int y1 = std::min(gray.height,
                             static_cast<int>(std::lround(system.staff_lines.back())) + 1);
@@ -107,19 +89,21 @@ bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int
     cv::Mat stats;
     cv::Mat centroids;
     const int count = cv::connectedComponentsWithStats(mat, labels, stats, centroids, 8, CV_32S);
-    const double max_side = kRepeatDotMaxDeg * deg;
+    const double max_side = thresholds.common.repeat_dot_max_deg * deg;
     int dots = 0;
     for (int index = 1; index < count; ++index) {
         const int width = stats.at<int>(index, cv::CC_STAT_WIDTH);
         const int height = stats.at<int>(index, cv::CC_STAT_HEIGHT);
         const int area = stats.at<int>(index, cv::CC_STAT_AREA);
-        if (width > max_side || height > max_side || area < kRepeatDotMinArea) {
+        if (width > max_side || height > max_side ||
+            area < thresholds.common.repeat_dot_min_area) {
             continue;
         }
         const double center_y = static_cast<double>(stats.at<int>(index, cv::CC_STAT_TOP)) +
                                 height / 2.0;
         for (const double row_deg : kRepeatDotRows) {
-            if (std::abs(center_y - row_deg * deg) <= kRepeatDotTolDeg * deg) {
+            if (std::abs(center_y - row_deg * deg) <=
+                thresholds.split.repeat_dot_row_tol_deg * deg) {
                 ++dots;
                 break;
             }
@@ -132,12 +116,14 @@ enum class RepeatSide { kNone, kLeft, kRight, kBoth };
 
 // 反复记号相对簇的位置：|: 圆点在右，:| 圆点在左，:|: 两侧都有。
 RepeatSide repeat_side(const Gray& gray, double cut, const SystemCore& system,
-                       const Cluster& cluster, double deg) {
-    const int reach = static_cast<int>(std::lround(kRepeatReachDeg * deg));
-    const bool left =
-        has_repeat_dots(gray, cut, system, cluster.first() - reach, cluster.first(), deg);
-    const bool right =
-        has_repeat_dots(gray, cut, system, cluster.last() + 1, cluster.last() + 1 + reach, deg);
+                       const Cluster& cluster, double deg,
+                       const SkeletonThresholds& thresholds) {
+    const int reach =
+        static_cast<int>(std::lround(thresholds.split.repeat_reach_deg * deg));
+    const bool left = has_repeat_dots(gray, cut, system, cluster.first() - reach,
+                                      cluster.first(), deg, thresholds);
+    const bool right = has_repeat_dots(gray, cut, system, cluster.last() + 1,
+                                       cluster.last() + 1 + reach, deg, thresholds);
     if (left && right) {
         return RepeatSide::kBoth;
     }
@@ -151,8 +137,10 @@ RepeatSide repeat_side(const Gray& gray, double cut, const SystemCore& system,
 }
 
 // 内部小节线个数：排除系统首尾贴边的竖线。
-int interior_count(const std::vector<Run>& runs, int x0, int x1, double deg) {
-    const int margin = static_cast<int>(std::lround(kInteriorMarginDeg * deg));
+int interior_count(const std::vector<Run>& runs, int x0, int x1, double deg,
+                   const SkeletonThresholds& thresholds) {
+    const int margin =
+        static_cast<int>(std::lround(thresholds.split.interior_margin_deg * deg));
     int count = 0;
     for (const Run& run : runs) {
         if (run.first > x0 + margin && run.last < x1 - margin) {
@@ -189,7 +177,8 @@ std::vector<Run> filter_thin_runs(const std::vector<Run>& runs) {
 
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
                                              const common::Rect& content, double cut,
-                                             std::vector<SkeletonWarning>& warnings) {
+                                             std::vector<SkeletonWarning>& warnings,
+                                             const SkeletonThresholds& thresholds) {
     std::vector<common::Rect> boxes;
     if (gray.empty() || system.staff_lines.empty()) {
         return boxes;
@@ -209,7 +198,7 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
     std::vector<Run> staff_runs =
         filter_thin_runs(column_runs(gray, cut, x0, x1, staff_top, staff_bottom,
-                                     kStaffCoverage));
+                                     thresholds.split.staff_bar_coverage));
     std::vector<Run> tab_runs;
     bool tab_band_trusted = false;
     if (!system.tab_lines.empty()) {
@@ -219,20 +208,21 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
             clamp_row(static_cast<int>(std::lround(system.tab_lines.back())) + 3);
         // 不完整 TAB 带（拼接缝把 4 弦切成 2–3 弦）太窄，按 TAB 带判小节线不可靠，
         // 这类系统回退五线带。完整 4 弦带的实际高度约 3*1.5deg。
-        tab_band_trusted =
-            (tab_bottom - tab_top) >= static_cast<int>(std::lround(kTabBandTrustedDeg * system.deg));
-        tab_runs = filter_thin_runs(
-            column_runs(gray, cut, x0, x1, tab_top, tab_bottom, kTabCoverage));
+        tab_band_trusted = (tab_bottom - tab_top) >=
+                           static_cast<int>(std::lround(thresholds.split.tab_band_trusted_deg *
+                                                        system.deg));
+        tab_runs = filter_thin_runs(column_runs(gray, cut, x0, x1, tab_top, tab_bottom,
+                                                thresholds.split.tab_bar_coverage));
     }
 
     // 按证据选带：TAB 带完整且能切出内部小节线就用 TAB 带；否则看五线带；
     // 两带都只有首尾竖线时退回竖线多的那一带（单格系统只剩 1 个框）。
     std::vector<Run> runs;
     bool using_tab = false;
-    if (tab_band_trusted && interior_count(tab_runs, x0, x1, system.deg) >= 1) {
+    if (tab_band_trusted && interior_count(tab_runs, x0, x1, system.deg, thresholds) >= 1) {
         runs = tab_runs;
         using_tab = true;
-    } else if (interior_count(staff_runs, x0, x1, system.deg) >= 1) {
+    } else if (interior_count(staff_runs, x0, x1, system.deg, thresholds) >= 1) {
         runs = staff_runs;
     } else if (tab_runs.size() >= 2) {
         runs = tab_runs;
@@ -249,11 +239,13 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     if (runs.size() >= 2) {
         const std::vector<Run>& other = using_tab ? staff_runs : tab_runs;
         const int last = runs.back().last;
-        if (last < x1 - static_cast<int>(std::lround(kEdgeGapDeg * system.deg))) {
-            const int near_right =
-                x1 - static_cast<int>(std::lround(kEdgeTakeDeg * system.deg));
-            const int clear_of_last =
-                last + static_cast<int>(std::lround(kEdgeClearDeg * system.deg));
+        if (last < x1 - static_cast<int>(std::lround(thresholds.split.edge_gap_deg *
+                                                     system.deg))) {
+            const int near_right = x1 - static_cast<int>(std::lround(
+                                            thresholds.split.edge_take_deg * system.deg));
+            const int clear_of_last = last + static_cast<int>(std::lround(
+                                                 thresholds.split.edge_clear_deg *
+                                                 system.deg));
             for (const Run& run : other) {
                 if (run.first > near_right && run.first > clear_of_last) {
                     runs.push_back(run);
@@ -270,8 +262,9 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         boxes.push_back(common::Rect{x0, system.top, x1 - x0, system.bottom - system.top});
         return boxes;
     }
-    const int cluster_gap =
-        std::max(kClusterGapPxMin, static_cast<int>(std::lround(kClusterGapDeg * system.deg)));
+    const int cluster_gap = std::max(
+        thresholds.split.bar_cluster_gap_px,
+        static_cast<int>(std::lround(thresholds.split.bar_cluster_gap_deg * system.deg)));
     const std::vector<Cluster> clusters = cluster_runs(runs, cluster_gap);
 
     std::vector<int> dividers;
@@ -281,7 +274,8 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         // 行首反复 |: 是 header 的一部分（第一格连 header 一起裁）；
         // 第二簇即行首竖线之后的第一个分界，此时出现反复起点就并入第一格。
         if (index == 1 && clusters.size() >= 3 && cluster.runs.size() >= 2 &&
-            repeat_side(gray, cut, system, cluster, system.deg) == RepeatSide::kRight) {
+            repeat_side(gray, cut, system, cluster, system.deg, thresholds) ==
+                RepeatSide::kRight) {
             continue;
         }
         dividers.push_back(cluster.center());
@@ -294,7 +288,7 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     for (std::size_t index = 1; index < dividers.size(); ++index) {
         const int left = dividers[index - 1];
         const int right = dividers[index];
-        if (right - left < kMinBoxWidthPx) {
+        if (right - left < thresholds.split.min_measure_width_px) {
             continue;
         }
         boxes.push_back(

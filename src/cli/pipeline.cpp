@@ -179,7 +179,12 @@ int run_command(const RunOptions& run) {
 
     if (run.until == "skeleton") {
         emit_event(run.json, "skeleton.started", Json{{"pages", purified.pages.size()}});
-        skeleton::SkeletonOptions skeleton_options;
+        auto skeleton_options_result = skeleton::load_options(config);
+        if (!skeleton_options_result) {
+            return fail(skeleton_options_result.error(), run.json);
+        }
+        skeleton::SkeletonOptions skeleton_options = skeleton_options_result.take();
+        // V 类按输入 class 覆盖配置里的 video_scale（字形/位置带换视频尺度）。
         skeleton_options.video_scale = profiles.front().cls == recognition::InputClass::kV;
         auto skeleton_result = skeleton::build_skeleton(purified, skeleton_options);
         if (!skeleton_result) {

@@ -89,12 +89,17 @@ struct DigitTemplates {
 const DigitTemplates& digit_templates();
 
 // 返回 (digit, score)；score 恒有值，digit 只在 score>=accept 时给出。
-std::pair<std::optional<int>, double> match_text_canvas(const GlyphCanvas& canvas);
-std::pair<std::optional<int>, double> match_beat_type_canvas(const GlyphCanvas& canvas);
-std::pair<std::optional<int>, double> match_text_digit(const InkBand& band,
-                                                       const GlyphComponent& component);
-std::pair<std::optional<int>, double> match_beat_type_digit(const InkBand& band,
-                                                            const GlyphComponent& component);
+// accept 来自 thresholds.marks.text_digit_accept / beat_type_digit_accept。
+std::pair<std::optional<int>, double> match_text_canvas(
+    const GlyphCanvas& canvas, const SkeletonThresholds& thresholds = {});
+std::pair<std::optional<int>, double> match_beat_type_canvas(
+    const GlyphCanvas& canvas, const SkeletonThresholds& thresholds = {});
+std::pair<std::optional<int>, double> match_text_digit(
+    const InkBand& band, const GlyphComponent& component,
+    const SkeletonThresholds& thresholds = {});
+std::pair<std::optional<int>, double> match_beat_type_digit(
+    const InkBand& band, const GlyphComponent& component,
+    const SkeletonThresholds& thresholds = {});
 
 // 字形列段里的竖笔（升降号/拍号的笔画），坐标是 InkBand 局部坐标。
 struct Stroke {
@@ -103,10 +108,12 @@ struct Stroke {
     int bottom{0};
     float width{0.0f};   // 竖笔宽度（px）
 };
-std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, double deg);
+std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, double deg,
+                                  const SkeletonThresholds& thresholds = {});
 
 enum class AccidentalKind { kFlat, kSharp, kNatural };
 // 竖笔序列 → 升降号类别，规则同旧 v0 skeleton_printed.py::stroke_kinds。
-std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, double deg);
+std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, double deg,
+                                         const SkeletonThresholds& thresholds = {});
 
 }  // namespace aiaomr::skeleton::detail

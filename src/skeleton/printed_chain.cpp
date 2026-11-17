@@ -27,70 +27,10 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-// ---- 印刷小节号判据（来源 numbers.py::_NUMBER_*；V 见下方 VideoNumberScale）------
-constexpr double kNumberBandMinGapDeg = 0.35;    // 位置带下界（号底边到谱线上线）
-constexpr double kNumberBandMaxGapDeg = 3.00;    // 位置带上界
-constexpr double kNumberSearchMinGapDeg = 0.20;  // 宽搜带：用于记录位置带外原因
-constexpr double kNumberSearchMaxGapDeg = 3.60;
-constexpr double kNumberAnchorTolDeg = 0.50;     // 号中心到小节线的最大水平距离
-constexpr double kNumberGlyphMinHDeg = 0.60;     // 印刷号字高带
-constexpr double kNumberGlyphMaxHDeg = 1.00;
-constexpr double kNumberGlyphSearchMinHDeg = 0.35;  // 宽搜字号带（记录字号带外原因）
-constexpr double kNumberGlyphSearchMaxHDeg = 2.60;
-constexpr double kNumberGlyphMinAspect = 0.12;      // 宽/高
-constexpr double kNumberGlyphMaxAspect = 0.90;
-constexpr double kNumberGlyphMinAreaDeg2 = 0.008;   // 墨迹面积下限（deg^2）
-constexpr double kNumberMergeGapDeg = 0.60;         // 多位数合并：水平间隙
-constexpr double kNumberMergeDyDeg = 0.15;          // 多位数合并：底边差
-constexpr double kNumberMergeDhRatio = 0.10;        // 多位数合并：字高差比例
-constexpr int kNumberMaxDigits = 4;
-constexpr double kNumberDigitAccept = 0.75;         // 模板分下限
-constexpr double kNumberDigitMargin = 0.05;         // 第一名与第二名分差下限（抗误读）
-constexpr double kNumberFirstCellInsetDeg = 0.50;   // 首格左界内缩，避免把格首线当候选
+// ---- 印刷小节号/计数大字判据（来源 numbers.py::_NUMBER_* / skeleton_const.py::COUNT_*）----
+// 原层内常量已统一进 SkeletonThresholds.printed / count（默认 = 旧常量，行为不变）。
+// 所有单位都是 deg=谱线间距；video_scale=true 时按 thresholds.printed.video_* 尺度（V 类）。
 
-// ---- V 类视频尺度（来源 numbers.py::_NUMBER_VIDEO_*；deg≈13–17px）---------------
-constexpr double kVideoBandMinGapDeg = 0.30;
-constexpr double kVideoGlyphMinHDeg = 0.95;   // 视频帧数字高 1.12–1.24deg（clean ≈0.93）
-constexpr double kVideoGlyphMaxHDeg = 1.45;
-constexpr double kVideoDigitAccept = 0.62;
-constexpr double kVideoMergeGapDeg = 0.80;
-constexpr double kVideoMergeDyDeg = 0.25;
-constexpr double kVideoMergeDhRatio = 0.25;
-constexpr double kVideoAnchorTolDeg = 0.65;
-
-// ---- 多小节休止计数大字判据（来源 skeleton_const.py::COUNT_*）-------------------
-constexpr double kCountBandUpDeg = 3.30;      // 计数带：谱线上线以上
-constexpr double kCountBandBottomDeg = 0.05;   // 计数带下界（贴谱线上线）
-constexpr double kCountDigitMinHDeg = 1.40;
-constexpr double kCountDigitMaxHDeg = 3.20;
-constexpr double kCountDigitMinAspect = 0.35;
-constexpr double kCountDigitMaxAspect = 1.05;
-constexpr double kCountDigitAccept = 0.45;     // 旧细模板对衬线粗体分偏低（旧口径 0.45）
-constexpr double kCountHoleCentroidTol = 0.18;  // 最大内孔纵向重心容差
-constexpr int kCountBottomClearPx = 2;          // 字形底边离搜索带底边的最小距离（px）
-constexpr double kCountMergeGapDeg = 0.60;      // 两位数计数（如 16/12）的合并间隙
-constexpr double kCountMergeDyDeg = 0.15;
-constexpr double kCountMergeDhRatio = 0.10;
-constexpr int kCountMaxDigits = 2;
-// V 视频尺度：帧内 UI/高亮边/播放头是冷色浅线（luma≈160–190），谱面正文墨迹≤130；
-// 计数字形分段用更严的阈值把浅色覆盖线当"无证据"，否则播放头会与数字粘连（花火「16」）。
-constexpr double kVideoCountCutRatio = 0.70;
-constexpr double kVideoCountMergeGapDeg = 0.80;
-constexpr double kVideoCountMergeDyDeg = 0.25;
-constexpr double kVideoCountMergeDhRatio = 0.25;
-
-// ---- 多小节休止粗条（实测：三曲计数格粗条覆盖率 0.61–0.87、厚 0.54–0.67deg）---
-constexpr double kBarMinCoverage = 0.50;      // 行墨迹覆盖率下限
-constexpr double kBarMinRunRatio = 0.50;      // 行内最长连续墨迹/格宽下限
-constexpr double kBarMinThicknessDeg = 0.20;  // 连续行数（粗条厚度）下限
-constexpr int kBarRowPadPx = 2;               // 谱线行 ±2px 不计入粗条
-// V 视频尺度：多小节休止条更短（格内含 header/播放头遮挡）且可能与谱线重叠被切成两段，
-// 实测覆盖率 0.40–0.79、单段厚 0.15–0.4deg，因此单独放宽三闸；P 页仍用上面的严判据。
-constexpr double kVideoBarMinCoverage = 0.40;
-constexpr double kVideoBarMinRunRatio = 0.40;
-constexpr double kVideoBarMinThicknessDeg = 0.15;
-
-constexpr int kLineRowPadPx = 1;              // 擦谱线行时上下各扩 1px
 constexpr int kCanvasWidth = 16;
 constexpr int kCanvasHeight = 24;
 constexpr int kCanvasPixels = kCanvasWidth * kCanvasHeight;
@@ -144,6 +84,7 @@ constexpr std::array<CountSoftHex, 1> kVideoCountSoftHex = {{
 
 struct NumberScale {
     double band_min_gap_deg{0.0};
+    double band_max_gap_deg{0.0};
     double glyph_min_h_deg{0.0};
     double glyph_max_h_deg{0.0};
     double digit_accept{0.0};
@@ -153,27 +94,30 @@ struct NumberScale {
     double anchor_tol_deg{0.0};
 };
 
-NumberScale number_scale(bool video_scale) {
+NumberScale number_scale(bool video_scale, const SkeletonThresholds& thresholds) {
+    const SkeletonThresholds::Printed& p = thresholds.printed;
     NumberScale scale;
     if (video_scale) {
-        scale.band_min_gap_deg = kVideoBandMinGapDeg;
-        scale.glyph_min_h_deg = kVideoGlyphMinHDeg;
-        scale.glyph_max_h_deg = kVideoGlyphMaxHDeg;
-        scale.digit_accept = kVideoDigitAccept;
-        scale.merge_gap_deg = kVideoMergeGapDeg;
-        scale.merge_dy_deg = kVideoMergeDyDeg;
-        scale.merge_dh_ratio = kVideoMergeDhRatio;
-        scale.anchor_tol_deg = kVideoAnchorTolDeg;
+        scale.band_min_gap_deg = p.video_band_min_deg;
+        scale.band_max_gap_deg = p.band_max_deg;
+        scale.glyph_min_h_deg = p.video_glyph_min_height_deg;
+        scale.glyph_max_h_deg = p.video_glyph_max_height_deg;
+        scale.digit_accept = p.video_digit_accept;
+        scale.merge_gap_deg = p.video_merge_gap_deg;
+        scale.merge_dy_deg = p.video_merge_dy_deg;
+        scale.merge_dh_ratio = p.video_merge_dh_ratio;
+        scale.anchor_tol_deg = p.video_anchor_tol_deg;
         return scale;
     }
-    scale.band_min_gap_deg = kNumberBandMinGapDeg;
-    scale.glyph_min_h_deg = kNumberGlyphMinHDeg;
-    scale.glyph_max_h_deg = kNumberGlyphMaxHDeg;
-    scale.digit_accept = kNumberDigitAccept;
-    scale.merge_gap_deg = kNumberMergeGapDeg;
-    scale.merge_dy_deg = kNumberMergeDyDeg;
-    scale.merge_dh_ratio = kNumberMergeDhRatio;
-    scale.anchor_tol_deg = kNumberAnchorTolDeg;
+    scale.band_min_gap_deg = p.band_min_deg;
+    scale.band_max_gap_deg = p.band_max_deg;
+    scale.glyph_min_h_deg = p.glyph_min_height_deg;
+    scale.glyph_max_h_deg = p.glyph_max_height_deg;
+    scale.digit_accept = p.digit_accept;
+    scale.merge_gap_deg = p.merge_gap_deg;
+    scale.merge_dy_deg = p.merge_dy_deg;
+    scale.merge_dh_ratio = p.merge_dh_ratio;
+    scale.anchor_tol_deg = p.anchor_tol_deg;
     return scale;
 }
 
@@ -493,9 +437,10 @@ struct Glyph {
     cv::Mat gray;       // CV_8U，同 rect 的原始灰度（计数软模板用）
 };
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±1px。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.count.line_row_pad_px。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
-                                    const std::vector<float>& staff_lines) {
+                                    const std::vector<float>& staff_lines,
+                                    const SkeletonThresholds& thresholds) {
     std::vector<Glyph> glyphs;
     y0 = std::clamp(y0, 0, gray.height);
     y1 = std::clamp(y1, 0, gray.height);
@@ -512,7 +457,8 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
     }
     for (const float line : staff_lines) {
         const int row = static_cast<int>(std::lround(line)) - y0;
-        for (int delta = -kLineRowPadPx; delta <= kLineRowPadPx; ++delta) {
+        for (int delta = -thresholds.count.line_row_pad_px;
+             delta <= thresholds.count.line_row_pad_px; ++delta) {
             const int target = row + delta;
             if (target >= 0 && target < mask.rows) {
                 mask.row(target).setTo(0);
@@ -563,21 +509,23 @@ struct Token {
 };
 
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
-                                 const std::vector<common::Rect>& boxes, bool video_scale) {
+                                 const std::vector<common::Rect>& boxes, bool video_scale,
+                                 const SkeletonThresholds& thresholds) {
     std::vector<Token> tokens;
     if (boxes.empty() || system.staff_lines.empty()) {
         return tokens;
     }
-    const NumberScale scale = number_scale(video_scale);
+    const SkeletonThresholds::Printed& p = thresholds.printed;
+    const NumberScale scale = number_scale(video_scale, thresholds);
     const double deg = system.deg;
     const double staff_top = system.staff_lines.front();
-    const int y0 = static_cast<int>(std::lround(staff_top - kNumberSearchMaxGapDeg * deg));
-    const int y1 = static_cast<int>(std::lround(staff_top - kNumberSearchMinGapDeg * deg));
+    const int y0 = static_cast<int>(std::lround(staff_top - p.search_max_deg * deg));
+    const int y1 = static_cast<int>(std::lround(staff_top - p.search_min_deg * deg));
     const int x0 =
         static_cast<int>(std::lround(static_cast<double>(boxes.front().x) - 1.0 * deg));
     const int x1 = boxes.back().x1() + 1;
-    std::vector<Glyph> candidates = component_glyphs(gray, cut, y0, y1, x0, x1,
-                                                     system.staff_lines);
+    std::vector<Glyph> candidates =
+        component_glyphs(gray, cut, y0, y1, x0, x1, system.staff_lines, thresholds);
     std::vector<Glyph> filtered;
     filtered.reserve(candidates.size());
     for (Glyph& glyph : candidates) {
@@ -585,13 +533,14 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
         const double aspect = static_cast<double>(glyph.rect.width) / glyph.rect.height;
         const double area_deg2 =
             static_cast<double>(glyph.rect.width) * glyph.rect.height / (deg * deg);
-        if (height_deg < kNumberGlyphSearchMinHDeg || height_deg > kNumberGlyphSearchMaxHDeg) {
+        if (height_deg < p.glyph_search_min_height_deg ||
+            height_deg > p.glyph_search_max_height_deg) {
             continue;
         }
-        if (aspect < kNumberGlyphMinAspect || aspect > kNumberGlyphMaxAspect) {
+        if (aspect < p.glyph_min_aspect || aspect > p.glyph_max_aspect) {
             continue;
         }
-        if (area_deg2 < kNumberGlyphMinAreaDeg2) {
+        if (area_deg2 < p.glyph_min_area_deg2) {
             continue;
         }
         // V 尺度旧实现先按字号带预滤：1×6px 斑点并进 token 会毁掉整号（花火 72）。
@@ -630,7 +579,7 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
         token.center_x = (first.rect.x + last.rect.x1()) / 2.0;
         const int bottom = first.rect.y + first.rect.height;
         token.gap_deg = (staff_top - bottom) / deg;
-        token.size_ok = static_cast<int>(token.glyphs.size()) <= kNumberMaxDigits;
+        token.size_ok = static_cast<int>(token.glyphs.size()) <= p.max_digits;
         bool all_read = true;
         std::string text;
         token.min_score = 1.0;
@@ -643,8 +592,7 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
             std::array<bool, 10> allowed{};
             allowed.fill(true);
             const DigitMatch match = match_digit(
-                normalized, allowed, scale.digit_accept,
-                video_scale ? 0.0 : kNumberDigitMargin);
+                normalized, allowed, scale.digit_accept, video_scale ? 0.0 : p.digit_margin);
             token.digits.push_back(match.accepted ? match.digit : -1);
             if (!match.accepted) {
                 all_read = false;
@@ -680,10 +628,12 @@ std::optional<int> anchor_box(const std::vector<common::Rect>& boxes, double cen
 
 // 多小节休止格：五线带内有一条连续粗横条（覆盖率/连续长度/厚度三闸）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box, bool video_scale) {
+                       const common::Rect& box, bool video_scale,
+                       const SkeletonThresholds& thresholds) {
     if (system.staff_lines.size() < 2 || system.deg <= 0.0) {
         return false;
     }
+    const SkeletonThresholds::Count& c = thresholds.count;
     const double deg = system.deg;
     const int top = static_cast<int>(std::lround(system.staff_lines.front()));
     const int bottom = static_cast<int>(std::lround(system.staff_lines.back()));
@@ -692,6 +642,10 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     if (x1 - x0 < 4 || bottom - top < 4) {
         return false;
     }
+    const double min_coverage = video_scale ? c.video_bar_min_coverage : c.bar_min_coverage;
+    const double min_run = video_scale ? c.video_bar_min_run_ratio : c.bar_min_run_ratio;
+    const double min_thickness =
+        video_scale ? c.video_bar_min_thickness_deg : c.bar_min_thickness_deg;
     const int width = x1 - x0;
     int run_start = -1;
     int run_rows = 0;
@@ -702,7 +656,7 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         }
         bool on_line = false;
         for (const float line : system.staff_lines) {
-            if (std::abs(y - static_cast<int>(std::lround(line))) <= kBarRowPadPx) {
+            if (std::abs(y - static_cast<int>(std::lround(line))) <= c.bar_row_pad_px) {
                 on_line = true;
                 break;
             }
@@ -723,8 +677,6 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
             }
             const double coverage = static_cast<double>(dark) / width;
             const double run_ratio = static_cast<double>(longest) / width;
-            const double min_coverage = video_scale ? kVideoBarMinCoverage : kBarMinCoverage;
-            const double min_run = video_scale ? kVideoBarMinRunRatio : kBarMinRunRatio;
             bar_row = coverage >= min_coverage && run_ratio >= min_run;
         }
         if (bar_row) {
@@ -737,8 +689,6 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         } else if (!light) {
             light = true;
             const double thickness_deg = static_cast<double>(run_rows) / deg;
-            const double min_thickness =
-                video_scale ? kVideoBarMinThicknessDeg : kBarMinThicknessDeg;
             if (run_rows >= 2 && thickness_deg >= min_thickness) {
                 return true;
             }
@@ -746,7 +696,6 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     }
     if (!light) {
         const double thickness_deg = static_cast<double>(run_rows) / deg;
-        const double min_thickness = video_scale ? kVideoBarMinThicknessDeg : kBarMinThicknessDeg;
         if (run_rows >= 2 && thickness_deg >= min_thickness) {
             return true;
         }
@@ -764,7 +713,9 @@ struct CountReading {
 
 // 单个计数大字字形的读数：先按孔洞数（旧模板或实测软模板）收窄候选，再用「旧细模板
 // 二值变体 + 实测粗体软模板」取最高分。
-DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale) {
+DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
+                             const SkeletonThresholds& thresholds) {
+    const SkeletonThresholds::Count& c = thresholds.count;
     const Canvas binary_canvas = normalize_glyph(glyph.mask);
     const Canvas soft_canvas = normalize_soft(glyph.gray);
     const int holes = mask_holes(glyph.mask);
@@ -782,7 +733,7 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale) {
             const float template_centroid =
                 kTemplateHoleCentroid[static_cast<std::size_t>(digit)];
             old_compatible = template_centroid >= 0.0f &&
-                             std::abs(template_centroid - centroid) <= kCountHoleCentroidTol;
+                             std::abs(template_centroid - centroid) <= c.hole_centroid_tol;
         }
         const CountSoftTemplate* soft = find_count_soft_template(digit, video_scale);
         if (soft != nullptr) {
@@ -791,7 +742,7 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale) {
         if (soft != nullptr && soft->holes == holes) {
             soft_compatible = centroid < 0.0f ||
                               (soft->hole_centroid >= 0.0f &&
-                               std::abs(soft->hole_centroid - centroid) <= kCountHoleCentroidTol);
+                               std::abs(soft->hole_centroid - centroid) <= c.hole_centroid_tol);
         }
         if (!old_compatible && !soft_compatible) {
             continue;
@@ -815,21 +766,23 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale) {
         }
     }
     match.accepted = (match.digit >= 2 || (video_scale && match.digit == 1)) &&
-                     match.score >= kCountDigitAccept;
+                     match.score >= c.digit_accept;
     return match;
 }
 
 CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& system,
-                              const common::Rect& box, bool video_scale) {
+                              const common::Rect& box, bool video_scale,
+                              const SkeletonThresholds& thresholds) {
     CountReading reading;
+    const SkeletonThresholds::Count& c = thresholds.count;
     const double deg = system.deg;
     const double staff_top = system.staff_lines.front();
-    const int y0 = static_cast<int>(std::lround(staff_top - kCountBandUpDeg * deg));
-    const int y1 = static_cast<int>(std::lround(staff_top - kCountBandBottomDeg * deg));
-    // V：用更严的分段阈值把浅色播放头/高亮边当"无证据"（见 kVideoCountCutRatio）。
-    const double segment_cut = video_scale ? cut * kVideoCountCutRatio : cut;
-    std::vector<Glyph> glyphs =
-        component_glyphs(gray, segment_cut, y0, y1, box.x, box.x1(), system.staff_lines);
+    const int y0 = static_cast<int>(std::lround(staff_top - c.band_up_deg * deg));
+    const int y1 = static_cast<int>(std::lround(staff_top - c.band_bottom_deg * deg));
+    // V：用更严的分段阈值把浅色播放头/高亮边当"无证据"（见 video_cut_ratio）。
+    const double segment_cut = video_scale ? cut * c.video_cut_ratio : cut;
+    std::vector<Glyph> glyphs = component_glyphs(gray, segment_cut, y0, y1, box.x, box.x1(),
+                                                 system.staff_lines, thresholds);
     if (glyphs.empty()) {
         return reading;
     }
@@ -842,19 +795,19 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     for (const Glyph& glyph : glyphs) {
         const double height_deg = glyph.rect.height / deg;
         const double aspect = static_cast<double>(glyph.rect.width) / glyph.rect.height;
-        if (height_deg < kCountDigitMinHDeg || height_deg > kCountDigitMaxHDeg) {
+        if (height_deg < c.digit_min_height_deg || height_deg > c.digit_max_height_deg) {
             continue;
         }
-        if (aspect < kCountDigitMinAspect || aspect > kCountDigitMaxAspect) {
+        if (aspect < c.digit_min_aspect || aspect > c.digit_max_aspect) {
             continue;
         }
         // 底边贴搜索带下边=字形连着谱线（高音/符干/加线），不是孤立计数大字。
-        if (glyph.rect.y + glyph.rect.height >= band_bottom - kCountBottomClearPx) {
+        if (glyph.rect.y + glyph.rect.height >= band_bottom - c.bottom_clear_px) {
             continue;
         }
         CountGlyph item;
         item.glyph = &glyph;
-        item.match = match_count_glyph(glyph, video_scale);
+        item.match = match_count_glyph(glyph, video_scale, thresholds);
         if (item.match.digit >= 0) {
             reading.shape_seen = true;
             reading.candidate_rects.push_back(glyph.rect);
@@ -862,10 +815,9 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         marked.push_back(item);
     }
     // 两位计数（如 16/12）按底边/字高一致合并；P 页计数都是单字，不受影响。
-    const double merge_gap_deg = video_scale ? kVideoCountMergeGapDeg : kCountMergeGapDeg;
-    const double merge_dy_deg = video_scale ? kVideoCountMergeDyDeg : kCountMergeDyDeg;
-    const double merge_dh_ratio =
-        video_scale ? kVideoCountMergeDhRatio : kCountMergeDhRatio;
+    const double merge_gap_deg = video_scale ? c.video_merge_gap_deg : c.merge_gap_deg;
+    const double merge_dy_deg = video_scale ? c.video_merge_dy_deg : c.merge_dy_deg;
+    const double merge_dh_ratio = video_scale ? c.video_merge_dh_ratio : c.merge_dh_ratio;
     std::vector<std::vector<const CountGlyph*>> tokens;
     for (const CountGlyph& item : marked) {
         if (!tokens.empty()) {
@@ -891,7 +843,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     int best_value = 0;
     float best_score = 0.0f;
     for (const auto& token : tokens) {
-        if (static_cast<int>(token.size()) > kCountMaxDigits) {
+        if (static_cast<int>(token.size()) > c.max_digits) {
             continue;
         }
         bool all_read = true;
@@ -914,7 +866,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
             best_score = min_score;
         }
     }
-    if (best_value > 0 && best_score >= static_cast<float>(kCountDigitAccept)) {
+    if (best_value > 0 && best_score >= static_cast<float>(c.digit_accept)) {
         reading.count = best_value;
         reading.score = best_score;
     }
@@ -922,7 +874,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
 }
 
 std::string describe_box_reason(const Token& token, const NumberScale& scale) {
-    if (token.gap_deg < scale.band_min_gap_deg || token.gap_deg > kNumberBandMaxGapDeg) {
+    if (token.gap_deg < scale.band_min_gap_deg || token.gap_deg > scale.band_max_gap_deg) {
         return "number_off_staff";
     }
     if (!token.size_ok) {
@@ -941,16 +893,17 @@ struct SystemAnalysis {
 
 SystemAnalysis analyze_system(const Gray& gray, const SystemCore& system,
                               const std::vector<common::Rect>& boxes, double cut,
-                              bool video_scale) {
+                              bool video_scale, const SkeletonThresholds& thresholds) {
     SystemAnalysis analysis;
     PrintedChain& chain = analysis.chain;
     chain.boxes.resize(boxes.size());
     if (gray.empty() || boxes.empty() || system.staff_lines.empty() || system.deg <= 0.0) {
         return analysis;
     }
-    const NumberScale scale = number_scale(video_scale);
+    const NumberScale scale = number_scale(video_scale, thresholds);
     const double deg = system.deg;
-    const std::vector<Token> tokens = number_tokens(gray, cut, system, boxes, video_scale);
+    const std::vector<Token> tokens =
+        number_tokens(gray, cut, system, boxes, video_scale, thresholds);
 
     // ① 小节线锚定：号中心落在某条切分线 ±tol deg 内。先按锚点分配，剩下的候选留给首格。
     std::vector<std::vector<const Token*>> anchored(boxes.size());
@@ -972,7 +925,7 @@ SystemAnalysis analyze_system(const Gray& gray, const SystemCore& system,
                 fallback = token;
             }
             if (token->gap_deg < scale.band_min_gap_deg ||
-                token->gap_deg > kNumberBandMaxGapDeg || !token->size_ok ||
+                token->gap_deg > scale.band_max_gap_deg || !token->size_ok ||
                 token->value <= 0) {
                 continue;
             }
@@ -997,12 +950,12 @@ SystemAnalysis analyze_system(const Gray& gray, const SystemCore& system,
                              : static_cast<double>(boxes[0].x1());
         const Token* chosen = nullptr;
         for (const Token* token : leftovers) {
-            if (token->center_x < boxes[0].x + kNumberFirstCellInsetDeg * deg ||
+            if (token->center_x < boxes[0].x + thresholds.printed.first_cell_inset_deg * deg ||
                 token->center_x >= cell_end) {
                 continue;
             }
             if (token->gap_deg < scale.band_min_gap_deg ||
-                token->gap_deg > kNumberBandMaxGapDeg || !token->size_ok ||
+                token->gap_deg > scale.band_max_gap_deg || !token->size_ok ||
                 token->value <= 0) {
                 continue;
             }
@@ -1021,12 +974,13 @@ SystemAnalysis analyze_system(const Gray& gray, const SystemCore& system,
     std::vector<CountReading> count_readings(boxes.size());
     std::vector<bool> has_bar(boxes.size(), false);
     for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
-        has_bar[box_index] = has_multirest_bar(gray, cut, system, boxes[box_index], video_scale);
+        has_bar[box_index] =
+            has_multirest_bar(gray, cut, system, boxes[box_index], video_scale, thresholds);
         if (!has_bar[box_index]) {
             continue;
         }
         count_readings[box_index] = read_count_digit(gray, cut, system, boxes[box_index],
-                                                     video_scale);
+                                                     video_scale, thresholds);
         const CountReading& reading = count_readings[box_index];
         BoxPrinted& printed = chain.boxes[box_index];
         if (reading.count > 1) {
@@ -1148,7 +1102,7 @@ SystemAnalysis analyze_system(const Gray& gray, const SystemCore& system,
             evidence.score = static_cast<float>(token.min_score);
             evidence.accepted =
                 token.gap_deg >= scale.band_min_gap_deg &&
-                token.gap_deg <= kNumberBandMaxGapDeg && token.size_ok && token.value > 0;
+                token.gap_deg <= scale.band_max_gap_deg && token.size_ok && token.value > 0;
             const std::optional<int> anchor =
                 anchor_box(boxes, token.center_x, deg, scale.anchor_tol_deg);
             if (!anchor) {
@@ -1181,14 +1135,14 @@ std::array<uint8_t, kCanvasPixels> text_digit_bitmap(int digit) { return digit_b
 
 PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
                                   const std::vector<common::Rect>& boxes, double cut,
-                                  bool video_scale) {
-    return analyze_system(gray, system, boxes, cut, video_scale).chain;
+                                  bool video_scale, const SkeletonThresholds& thresholds) {
+    return analyze_system(gray, system, boxes, cut, video_scale, thresholds).chain;
 }
 
 std::vector<PrintedGlyphEvidence> printed_glyph_evidence(
     const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
-    double cut, bool video_scale) {
-    return analyze_system(gray, system, boxes, cut, video_scale).evidence;
+    double cut, bool video_scale, const SkeletonThresholds& thresholds) {
+    return analyze_system(gray, system, boxes, cut, video_scale, thresholds).evidence;
 }
 
 }  // namespace aiaomr::skeleton::detail

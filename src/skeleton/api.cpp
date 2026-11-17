@@ -14,10 +14,6 @@
 namespace aiaomr::skeleton {
 namespace {
 
-// 裁片参数先放层内常量；S9 再统一进 configs/skeleton.toml（见计划 §4/§5.5）。
-constexpr double kCropMarginDeg = 0.5;   // 裁片相对谱线间距的外扩
-constexpr int kMaxCropPx = 4096;         // 裁片单边上限；超出时告警（M2 不做缩放）
-
 void add_warning(SkeletonResult& result, std::string code, std::string message,
                  std::optional<common::Rect> where = std::nullopt) {
     result.warnings.push_back({std::move(code), std::move(message), where});
@@ -165,6 +161,7 @@ void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options) {
     SkeletonResult result;
+    const SkeletonThresholds& thresholds = options.thresholds;
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kSkeletonFailed,
                                   "skeleton: purified set has no pages");
@@ -193,7 +190,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         }
         const double cut = detail::adaptive_cut(gray);
         std::vector<detail::SystemCore> systems =
-            detail::find_systems(gray, static_cast<int>(page_index), result.warnings);
+            detail::find_systems(gray, static_cast<int>(page_index), result.warnings,
+                                 thresholds);
         if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
             std::fprintf(stderr, "[skeleton] page %d: %zu systems\n", static_cast<int>(page_index),
                          systems.size());
@@ -213,7 +211,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 result.meta.string_count = static_cast<int>(system.tab_lines.size());
             }
             std::vector<common::Rect> boxes = detail::find_measure_boxes(
-                gray, system, content, cut, result.warnings);
+                gray, system, content, cut, result.warnings, thresholds);
             if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
                 std::fprintf(stderr, "[skeleton] sys %d boxes %zu\n", system_index, boxes.size());
             }
@@ -221,17 +219,18 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 continue;
             }
             // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
-            const detail::SystemHeader header = detail::detect_system_header(gray, system, cut);
+            const detail::SystemHeader header =
+                detail::detect_system_header(gray, system, cut, thresholds);
             if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
                 std::fprintf(stderr, "[skeleton] sys %d header done\n", system_index);
             }
             const detail::StructureMarks marks =
-                detail::detect_structure_marks(gray, system, boxes, cut);
+                detail::detect_structure_marks(gray, system, boxes, cut, thresholds);
             if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
                 std::fprintf(stderr, "[skeleton] sys %d marks done\n", system_index);
             }
-            const detail::PrintedChain printed =
-                detail::detect_printed_chain(gray, system, boxes, cut, options.video_scale);
+            const detail::PrintedChain printed = detail::detect_printed_chain(
+                gray, system, boxes, cut, options.video_scale, thresholds);
             if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
                 std::fprintf(stderr, "[skeleton] sys %d printed done\n", system_index);
             }
@@ -254,15 +253,16 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                 grid_box);
                     break;
                 }
-                const common::Rect box =
-                    expand_box(grid_box, kCropMarginDeg, system.deg, gray.width, gray.height);
+                const common::Rect box = expand_box(grid_box, thresholds.crop.crop_margin_deg,
+                                                    system.deg, gray.width, gray.height);
                 common::Image crop = detail::crop_image(page.image, box);
                 if (crop.empty()) {
                     add_warning(result, "measure_crop_empty", "measure crop is empty", box);
                     box_global.push_back(0);
                     continue;
                 }
-                if (crop.width > kMaxCropPx || crop.height > kMaxCropPx) {
+                if (crop.width > thresholds.crop.max_crop_px ||
+                    crop.height > thresholds.crop.max_crop_px) {
                     add_warning(result, "crop_scaled", "crop exceeds max_crop_px (not scaled in M2)",
                                 box);
                 }

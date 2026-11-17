@@ -28,6 +28,7 @@ struct PrintedGlyphEvidence {
 // 只读单系统局部证据；与 detect_printed_chain 同一套判据，供诊断导出。
 std::vector<PrintedGlyphEvidence> printed_glyph_evidence(
     const Gray& gray, const SystemCore& system,
-    const std::vector<common::Rect>& boxes, double cut, bool video_scale = false);
+    const std::vector<common::Rect>& boxes, double cut, bool video_scale = false,
+    const SkeletonThresholds& thresholds = {});
 
 }  // namespace aiaomr::skeleton::detail
