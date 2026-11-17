@@ -13,6 +13,17 @@
 - 五线谱只用于**节奏几何**（符头/符干/符尾/休止/附点/连音），不读五线谱音高（后续里程碑）。
 - 弃权显式：判不准返回 `Abstain{reason}`，不补音、不猜时值；整小节失败不阻塞全曲。
 
+## 0.1 方向调整（2026-11-17，用户决定）
+
+- **本阶段只做 TAB 读谱**：识别每个显示格的 TAB 列/弦号/品位/连音/闷音/列顺序，
+  不输出时值、Beat、小节拍号自洽；节奏层（M3c–M3e）**暂停，等待重新设计**（用户主导）。
+- 实现规范改为 [spec/measure_spec.md](../spec/measure_spec.md)（含归一化口径）；
+  原 §4.2 节奏、§4.3 对齐、§4.4 装配与 §6.3 的 `note_f1/bar_duration_ok` 指标暂不启用。
+- TAB 要**在所有谱面上尝试**：P 三曲（truth 门）、V/hanabi（record-only）、
+  V/yuai 与 V/stay_with_me（dev-only smoke，不比准确率）。
+- 代码要求：尽量短、单文件单职责、删债优先（M3c/M3d 已写的 rhythm/align/assemble 在本阶段移除，
+  git 历史可恢复）。
+
 ## 1. 输入/输出
 
 输入：`measure::MeasureCrop`（相对裁片坐标：`staff_lines/tab_lines/deg`）+ `MeasureContext`
@@ -183,12 +194,15 @@ src/measure/tests/{unit,api,fixtures}/
 |---|---|---|
 | M3a | API 契约 + config + dump/review 骨架 + 合成页工厂 | 编译；未实现处错误可读；dump 确定性 |
 | M3b | TAB 数字块扫描 + 0–9 分类 + 弦号/多位数/括号/滑线剔除 | 合成页 0–9/两位数/括号/负样本；P 页块召回/精度人工核对 |
-| M3c | staff 节奏几何（符头/符干/符尾/beam/休止/附点） | 合成页各时值；P 页事件与人工框误差 ≤1px（缩放坐标） |
-| M3d | TAB×staff 对齐 + 逐拍装配 + 自洽校验 | 对齐冲突/bar 自洽用例；P 页 bar_ok |
-| M3e | 连音/休止/多小节展开 + abstain 语义 | tie 用例；multi_rest 不复制裁片 |
-| M3f | dump/review + CLI `--until measure` + 事件 | review 平铺文件；人眼可复核 |
-| M3g | assessment truth/expected/指标/门 + 报告 | P 3/3 门达标（阈值 holdout 冻结）；hanabi 记录；yuai/stay smoke |
-| M3h | 文档/配置/性能/回归 + 代码健康 | ctest；spec/README；单曲耗时记录；新增文件 ≤500 行；M2 遗留大文件拆分（见 §11） |
+| **M3-TAB**（本阶段） | measure 收窄为纯 TAB：`TabColumn/TabNote`、x 归一列序、证据/overlay；删 rhythm/align/assemble | P 三曲 `tab_note_f1`/fabrication/coverage 门；V/hanabi 记录；yuai/stay smoke；归一化口径写进 spec |
+| ~~M3c~~（暂停） | staff 节奏几何（符头/符干/符尾/beam/休止/附点） | 等用户重新设计节奏层 |
+| ~~M3d~~（暂停） | TAB×staff 对齐 + 逐拍装配 + 自洽校验 | 同上（M3d 代码已从工作树移除，git 历史 `67061ca` 可恢复） |
+| ~~M3e~~（暂停） | 连音/休止/多小节展开 + 时值兜底 | 同上 |
+| M3f | dump/review + CLI `--until measure` + 事件 | review 平铺文件；人眼可复核（TAB 版） |
+| M3g | assessment TAB-only 指标 + 全单元报告 | P 3/3 门达标；hanabi 记录；yuai/stay smoke |
+| M3h | 文档/配置/性能/回归 + 代码健康 | ctest；spec/README；单曲耗时记录；单文件 ≤500 行；M2 遗留大文件拆分（见 §11） |
+
+> 节奏层重新设计后再恢复 M3c–M3e 的交付（Beat/时值/bar 自洽/跨小节 tie），并重跑当时的评估指标。
 
 ## 8. 测试
 
