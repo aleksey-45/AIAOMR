@@ -1,0 +1,19 @@
+# assessment 门槛。先声明后测量；改动必须说明原因。
+[recognition]
+class_accuracy = 1.00
+row_sequence_accuracy = 1.00
+
+[purify]
+content_iou = 0.95
+
+[skeleton]
+measure_count_exact = true
+
+[measure]
+note_f1 = 0.90
+measure_exact = 0.80
+
+[writers]
+roundtrip = true
+audit_pitch_mismatch = 0
+audit_bar_errors = 0

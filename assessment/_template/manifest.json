@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "example_song",
+  "display_name": "示例曲目",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "scan",
+    "origin_name": "示例曲目",
+    "license": "internal-only",
+    "notes": "复制本目录后替换为真实单元"
+  },
+  "images": ["images/page_001.png"],
+  "truth": null,
+  "page_scope": [1, 1],
+  "eval_scope": {
+    "layers": ["recognition", "purify", "skeleton", "measure", "writers"],
+    "metrics": ["class", "rows", "measure_count", "note_f1", "audit"]
+  },
+  "expected_version": 1,
+  "notes": "路径/目录名只用 ASCII；origin_name 用 UTF-8 真实名称"
+}

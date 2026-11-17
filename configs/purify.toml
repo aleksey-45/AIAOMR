@@ -1,0 +1,19 @@
+# 输入净化层参数；所有可调值集中在这里，代码内默认值只用于测试。
+# 规范见 docs/spec/purify_spec.md §5。长度单位 px，角度单位 deg。
+[purify]
+# P 流程：是否去斜；只有 min_deskew_deg < |skew| <= max_deskew_deg 才旋转
+enable_deskew = true
+min_deskew_deg = 0.5
+max_deskew_deg = 5.0
+# normalize：3x3 中值去噪（可关闭）
+enable_denoise = true
+# V/S：拼接最小重叠比例（相对较短帧高）
+min_overlap = 0.05
+# 单帧 UI/遮挡掩码覆盖率上限；超过记 mask_high_coverage warning
+max_ui_cover = 0.40
+# content 框外扩比例（相对页面最长边）
+content_margin = 0.01
+# 输出页最长边；超过则等比降采样（不放大）
+max_side_px = 4096
+# 单次输出页数上限；超过截断并记 warning
+max_pages = 64

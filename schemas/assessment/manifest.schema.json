@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aiaomr.local/schemas/assessment/manifest.schema.json",
+  "title": "AIAOMR assessment unit manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "display_name",
+    "class",
+    "instrument",
+    "source",
+    "images",
+    "truth"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+    "display_name": {"type": "string", "minLength": 1},
+    "class": {"enum": ["P", "V", "S"]},
+    "instrument": {"enum": ["bass", "guitar", "unknown"]},
+    "strings": {"type": "integer", "minimum": 4, "maximum": 12},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "origin_name", "license"],
+      "properties": {
+        "kind": {"enum": ["scan", "video_screenshot", "scroll_long_image"]},
+        "origin_name": {"type": "string", "minLength": 1},
+        "license": {"type": "string", "minLength": 1},
+        "notes": {"type": "string"}
+      }
+    },
+    "images": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "truth": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "path"],
+          "properties": {
+            "type": {"enum": ["gp5", "json"]},
+            "path": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
+    "page_scope": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {"type": "integer", "minimum": 1}
+    },
+    "eval_scope": {
+      "type": "object",
+      "properties": {
+        "layers": {"type": "array", "items": {"enum": ["recognition", "purify", "skeleton", "measure", "writers"]}},
+        "metrics": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "expected_version": {"type": "integer", "minimum": 1},
+    "notes": {"type": "string"}
+  }
+}

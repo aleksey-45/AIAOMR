@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "hanabi",
+  "display_name": "打上花火",
+  "class": "V",
+  "instrument": "bass",
+  "source": {
+    "kind": "video_screenshot",
+    "origin_name": "打上花火",
+    "license": "internal-only",
+    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png"
+  ],
+  "truth": {
+    "type": "gp5",
+    "path": "truth/hanabi.gp5"
+  },
+  "page_scope": [
+    1,
+    4
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。"
+}

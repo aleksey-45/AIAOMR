@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "stay_with_me",
+  "display_name": "Stay With Me",
+  "class": "V",
+  "instrument": "bass",
+  "source": {
+    "kind": "video_screenshot",
+    "origin_name": "Stay With Me",
+    "license": "internal-only",
+    "notes": "无 truth，仅 dev smoke；视频截图。"
+  },
+  "images": [
+    "images/page_001.jpg",
+    "images/page_002.jpg",
+    "images/page_003.jpg",
+    "images/page_004.jpg",
+    "images/page_005.jpg",
+    "images/page_006.jpg",
+    "images/page_007.jpg",
+    "images/page_008.jpg",
+    "images/page_009.jpg",
+    "images/page_010.jpg",
+    "images/page_011.jpg",
+    "images/page_012.jpg"
+  ],
+  "truth": null,
+  "page_scope": [
+    1,
+    12
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke；视频截图。"
+}

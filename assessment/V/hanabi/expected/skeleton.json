@@ -1,0 +1,427 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "hanabi",
+  "class": "V",
+  "expected_version": 1,
+  "frozen_at": "2026-11-17",
+  "layout_pending": false,
+  "layout_note": "系统/每系统格数由 calibrator task-10 的 V clean-page 分析给出（page0 9 系统 49 格、page1 4 系统 20 格，共 13 系统 69 格）；printed 序列由 GP5 truth 显示格换算，与视频印刷号 1,17..107 对齐（cell1=printed 1 计数格，86 页首以 17 起）。",
+  "truth": {
+    "path": "truth/hanabi.gp5",
+    "gp5_measures": 107,
+    "tempo": 96,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 16,
+        "count": 16
+      },
+      {
+        "first": 23,
+        "last": 24,
+        "count": 2
+      },
+      {
+        "first": 33,
+        "last": 44,
+        "count": 12
+      },
+      {
+        "first": 51,
+        "last": 51,
+        "count": 1
+      },
+      {
+        "first": 72,
+        "last": 83,
+        "count": 12
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": 5,
+        "major": true
+      }
+    ],
+    "repeats": [],
+    "endings": [],
+    "notes": [
+      "truth 无 repeat 起止",
+      "truth 无 alternate ending",
+      "GP5 truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
+    ]
+  },
+  "truth_scope": {
+    "kind": "full",
+    "printed_from": 1,
+    "printed_to": 107,
+    "display_cells": 69,
+    "sum_multi_rest": 107,
+    "note": "GP5 107 小节→69 显示格：空小节段 1–16(16)、23–24(2)、33–44(12)、51(1)、72–83(12) 压缩成 5 个显示格（sum=43），其余 64 个音乐格；sum(multi_rest_count)=107 是 M2 硬门。"
+  },
+  "display_model": {
+    "kind": "compressed_all",
+    "reason": "GP5 空小节段在视频里各画成 1 条多小节休止条，格上方印计数（16/2/12/1/12）",
+    "explicit_runs": []
+  },
+  "pages": [
+    {
+      "page": 1,
+      "systems": 9,
+      "display_cells": 49
+    },
+    {
+      "page": 2,
+      "systems": 4,
+      "display_cells": 20
+    }
+  ],
+  "systems": [
+    {
+      "index": 1,
+      "page": 1,
+      "display_cells": 7,
+      "printed": [
+        1,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22
+      ],
+      "multi_rest_counts": [
+        16,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 2,
+      "page": 1,
+      "display_cells": 5,
+      "printed": [
+        23,
+        25,
+        26,
+        27,
+        28
+      ],
+      "multi_rest_counts": [
+        2,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 3,
+      "page": 1,
+      "display_cells": 5,
+      "printed": [
+        29,
+        30,
+        31,
+        32,
+        33
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        12
+      ]
+    },
+    {
+      "index": 4,
+      "page": 1,
+      "display_cells": 7,
+      "printed": [
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 5,
+      "page": 1,
+      "display_cells": 6,
+      "printed": [
+        52,
+        53,
+        54,
+        55,
+        56,
+        57
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 6,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        58,
+        59,
+        60,
+        61
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 7,
+      "page": 1,
+      "display_cells": 5,
+      "printed": [
+        62,
+        63,
+        64,
+        65,
+        66
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 8,
+      "page": 1,
+      "display_cells": 5,
+      "printed": [
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 9,
+      "page": 1,
+      "display_cells": 5,
+      "printed": [
+        72,
+        84,
+        85,
+        86,
+        87
+      ],
+      "multi_rest_counts": [
+        12,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 10,
+      "page": 2,
+      "display_cells": 5,
+      "printed": [
+        88,
+        89,
+        90,
+        91,
+        92
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 11,
+      "page": 2,
+      "display_cells": 6,
+      "printed": [
+        93,
+        94,
+        95,
+        96,
+        97,
+        98
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 12,
+      "page": 2,
+      "display_cells": 6,
+      "printed": [
+        99,
+        100,
+        101,
+        102,
+        103,
+        104
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 13,
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        105,
+        106,
+        107
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "p0_marks": {
+    "barlines": null,
+    "repeat_counts": null,
+    "endings": null,
+    "multi_rests": [
+      {
+        "display_index": 1,
+        "printed": 1,
+        "count": 16,
+        "source_measures": [
+          1,
+          16
+        ]
+      },
+      {
+        "display_index": 8,
+        "printed": 23,
+        "count": 2,
+        "source_measures": [
+          23,
+          24
+        ]
+      },
+      {
+        "display_index": 17,
+        "printed": 33,
+        "count": 12,
+        "source_measures": [
+          33,
+          44
+        ]
+      },
+      {
+        "display_index": 45,
+        "printed": 72,
+        "count": 12,
+        "source_measures": [
+          72,
+          83
+        ]
+      }
+    ],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": 5,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [],
+    "string_count": 4
+  },
+  "pending": [
+    "V 图面 barlines / repeat_counts / endings / navigations：视频截图尚未逐项人工冻结，且 GP5 truth 不编码；structure_f1 只 gate truth 换算出的 4 个多小节休止格（16/2/12/12）",
+    "V warnings 4（tab_band_partial、key/time unknown、格 66 printed=0）：记录项，不进硬门",
+    "clef/key/time 对非 P class 只记录（V meta 未接线，key/time actual 为空），不进硬门",
+    "printed_coverage 68/69（格 66 printed=0）：记录项，不进硬门"
+  ],
+  "notes": "V/hanabi：4 帧视频截图；truth 107 小节→69 显示格/sum(multi_rest_count)=107（M2 硬门）。图面布局按 calibrator task-10 原型冻结并经 C++ 实测逐系统一致：13 系统，page0 9 系统 49 格、page1 4 系统 20 格；warnings 4 只记录。",
+  "marks_note": "truth/图面：GP5 truth 无 repeat/ending 标志；视频截图上的反复/ending 未逐项核对，本 expected 暂不冻结这些类别（null），structure_f1 只对 truth 换算出的多小节休止计数格做门。",
+  "review": {
+    "printed_source": "V 视频截图上印刷号可读；printed 与 GP5 小节序一致性待布局冻结时核对",
+    "artifacts": [
+      "assessment/V/hanabi/images/page_001..004.png"
+    ]
+  }
+}

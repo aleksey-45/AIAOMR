@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "yuai",
+  "display_name": "雨爱",
+  "class": "V",
+  "instrument": "bass",
+  "source": {
+    "kind": "video_screenshot",
+    "origin_name": "雨爱",
+    "license": "internal-only",
+    "notes": "无 truth，仅 dev smoke。"
+  },
+  "images": [
+    "images/page_001.jpg",
+    "images/page_002.jpg",
+    "images/page_003.jpg",
+    "images/page_004.jpg",
+    "images/page_005.jpg",
+    "images/page_006.jpg",
+    "images/page_007.jpg"
+  ],
+  "truth": null,
+  "page_scope": [
+    1,
+    7
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。"
+}

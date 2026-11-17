@@ -1,0 +1,423 @@
+#include "internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "marks.hpp"
+
+namespace aiaomr::skeleton::detail {
+namespace {
+
+// S3b 系统 header 判据。来源：旧 v0 score/locate/staff/headers.py（header 字形串右缘）、
+// score/locate/skeleton_printed.py::header_items/clef_item/timesig_item/read_key_signature、
+// score/locate/skeleton_const.py 的常量，以及本仓库 P 三曲实测（见 build/team/marks/report.md）。
+// 长度单位一律 deg（谱线间距 px），x 单位为页面像素。
+constexpr double kHeaderBandPadDeg = 0.7;   // 谱带上下各留 0.7deg（旧 header_items）
+constexpr double kHeaderWindowDeg = 10.5;   // header 字形搜索窗宽（旧 _HEADER_MAX_DEG）
+constexpr double kHeaderStartGapDeg = 2.0;  // 首个字形离系统左边线的最大间隙（旧）
+constexpr double kHeaderJoinGapDeg = 1.1;   // header 字形串内部水平间隙（旧）
+constexpr double kHeaderEndPadDeg = 0.4;    // 串右缘外扩 pad（旧）
+constexpr double kHeaderBlockMinAreaDeg2 = 0.02;  // 墨块面积下限（旧，挡 1–2px 碎屑）
+constexpr int kHeaderLineRowPadPx = 1;      // 抹谱线行时每侧多抹的像素（旧）
+constexpr double kClefMinWidthDeg = 1.2;    // 低音谱号宽/高下限（旧 CLEF_MIN_*）
+constexpr double kClefMaxWidthDeg = 3.2;    // 上限防把宽字形当谱号
+constexpr double kClefMinHeightDeg = 3.3;
+constexpr double kClefDotMaxDeg = 0.9;      // 谱号圆点外接框上限（旧 1.5deg 用于"非调号"过滤）
+constexpr double kClefDotMinHeightDeg = 0.20;
+constexpr int kClefDotMinArea = 6;          // 旧 _REPEAT_DOT_MIN_AREA 同量级
+constexpr double kClefDotReachDeg = 1.5;    // 圆点搜索窗：谱号右缘起 1.5deg
+constexpr double kKeyRunMinWidthDeg = 0.2;  // 调号字形列段宽（旧 KEYSIG_RUN_*）
+constexpr double kKeyRunMaxWidthDeg = 2.2;
+constexpr double kKeyMinHeightDeg = 1.8;    // 旧 1.5deg；提到 1.8deg 排除谱号圆点整列段
+constexpr double kKeyMaxHeightDeg = 3.0;    // 升降号实测 2.4–2.8deg；更高的竖笔画是音符
+constexpr double kKeyMaxAccidentals = 7.0;
+constexpr double kBarlineLikeWidthDeg = 0.5;   // 反复粗线/小节线形：终止 header 字形链
+constexpr double kBarlineLikeHeightDeg = 4.2;
+constexpr double kHeaderItemStaffTolDeg = 0.35;  // header 字形必须落在谱表带 ±0.35deg 内
+constexpr double kTimeSigRunMinWidthDeg = 0.55;  // 拍号列段宽/高（旧 TIMESIG_*）
+constexpr double kTimeSigRunMaxWidthDeg = 2.0;
+constexpr double kTimeSigMinHeightDeg = 3.2;
+constexpr double kTimeSigMaxHeightDeg = 4.2;  // 拍号数字对实测 3.79–3.85deg
+
+// 谱带内每一列（去掉谱线行后）的墨迹列段；header 字形按列段切分。
+struct HeaderItem {
+    ColumnRun run;
+    int abs_x0{0};
+    int abs_x1{0};
+    bool split{false};   // 谱表中线上方、下方都有墨 → 拍号候选特征
+};
+
+int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staff_lines) {
+    if (staff_lines.empty()) {
+        return 0;
+    }
+    const int row = std::clamp(static_cast<int>(std::lround(staff_lines.front())), 0,
+                               gray.height - 1);
+    for (int x = 0; x < gray.width; ++x) {
+        for (int delta = -1; delta <= 1; ++delta) {
+            const int y = std::clamp(row + delta, 0, gray.height - 1);
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                return x;
+            }
+        }
+    }
+    return 0;
+}
+
+// 旧 headers.py::find_header_x1 的墨块并串法：从系统左边线开始，块间水平间隙
+// <= kHeaderJoinGapDeg 就并进 header 字形串，返回串右缘 + pad。作为角色法的兜底。
+int fallback_header_right(const Gray& gray, double cut, int x_left, double staff_top,
+                          double staff_bottom, double deg,
+                          const std::vector<float>& staff_lines) {
+    if (deg <= 0.0) {
+        return -1;
+    }
+    const int y0 = static_cast<int>(std::lround(staff_top - kHeaderBandPadDeg * deg));
+    const int y1 = static_cast<int>(std::lround(staff_bottom + kHeaderBandPadDeg * deg)) + 1;
+    const int x1 = std::min(gray.width,
+                            x_left + static_cast<int>(std::lround(kHeaderWindowDeg * deg)));
+    const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines,
+                                  kHeaderLineRowPadPx, true);
+    if (band.empty()) {
+        return -1;
+    }
+    const double min_area = kHeaderBlockMinAreaDeg2 * deg * deg;
+    std::vector<GlyphComponent> blocks;
+    for (const GlyphComponent& component : glyph_components(band)) {
+        if (static_cast<double>(component.area) < min_area) {
+            continue;
+        }
+        // 被搜索窗右缘截断的块右缘不可信：它是窗口后的内容字形，不算 header 串。
+        if (component.x + component.width >= band.width - 1) {
+            continue;
+        }
+        blocks.push_back(component);
+    }
+    if (blocks.empty()) {
+        return -1;
+    }
+    std::sort(blocks.begin(), blocks.end(),
+              [](const GlyphComponent& a, const GlyphComponent& b) { return a.x < b.x; });
+    const double start_gap = kHeaderStartGapDeg * deg;
+    const GlyphComponent* start = nullptr;
+    for (const GlyphComponent& block : blocks) {
+        if (static_cast<double>(block.x) <= start_gap) {
+            start = &block;
+            break;
+        }
+    }
+    if (start == nullptr) {
+        return -1;
+    }
+    const double join_gap = kHeaderJoinGapDeg * deg;
+    int right = start->x + start->width;
+    for (const GlyphComponent& block : blocks) {
+        if (block.x <= right) {
+            right = std::max(right, block.x + block.width);
+            continue;
+        }
+        if (static_cast<double>(block.x - right) <= join_gap) {
+            right = std::max(right, block.x + block.width);
+            continue;
+        }
+        break;
+    }
+    return x_left + right + static_cast<int>(std::lround(kHeaderEndPadDeg * deg));
+}
+
+std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg) {
+    std::vector<HeaderItem> items;
+    const int middle = staff_middle_y - band.origin_y;
+    for (const ColumnRun& run : column_runs(band, 2)) {
+        HeaderItem item;
+        item.run = run;
+        item.abs_x0 = band.origin_x + run.x0;
+        item.abs_x1 = band.origin_x + run.x1;
+        bool above = false;
+        bool below = false;
+        for (int row = 0; row < band.height; ++row) {
+            bool any = false;
+            for (int column = run.x0; column <= run.x1; ++column) {
+                if (band.at(column, row) != 0) {
+                    any = true;
+                    break;
+                }
+            }
+            if (!any) {
+                continue;
+            }
+            if (row < middle) {
+                above = true;
+            } else if (row > middle) {
+                below = true;
+            }
+        }
+        item.split = above && below;
+        (void)deg;
+        items.push_back(item);
+    }
+    std::sort(items.begin(), items.end(),
+              [](const HeaderItem& a, const HeaderItem& b) { return a.abs_x0 < b.abs_x0; });
+    return items;
+}
+
+// 在谱带里截一块子矩形、去空白边后归一化成 16x24 画布；空区域返回 nullopt。
+std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int y0, int y1) {
+    const int left = std::clamp(x0, 0, band.width);
+    const int right = std::clamp(x1, 0, band.width);
+    const int top = std::clamp(y0, 0, band.height);
+    const int bottom = std::clamp(y1, 0, band.height);
+    if (right <= left || bottom <= top) {
+        return std::nullopt;
+    }
+    int ink_left = right;
+    int ink_right = left;
+    int ink_top = bottom;
+    int ink_bottom = top;
+    for (int row = top; row < bottom; ++row) {
+        for (int column = left; column < right; ++column) {
+            if (band.at(column, row) == 0) {
+                continue;
+            }
+            ink_left = std::min(ink_left, column);
+            ink_right = std::max(ink_right, column);
+            ink_top = std::min(ink_top, row);
+            ink_bottom = std::max(ink_bottom, row);
+        }
+    }
+    if (ink_right < ink_left || ink_bottom < ink_top) {
+        return std::nullopt;
+    }
+    const int width = ink_right - ink_left + 1;
+    const int height = ink_bottom - ink_top + 1;
+    std::vector<uint8_t> bits;
+    bits.reserve(static_cast<std::size_t>(width) * height);
+    for (int row = ink_top; row <= ink_bottom; ++row) {
+        for (int column = ink_left; column <= ink_right; ++column) {
+            bits.push_back(band.at(column, row));
+        }
+    }
+    return normalize_mask(bits, width, height);
+}
+
+}  // namespace
+
+SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut) {
+    SystemHeader header;
+    if (gray.empty() || system.staff_lines.size() < 2 || system.deg <= 0.0f) {
+        header.warnings.push_back(
+            {"header_invalid", "system has no decodable staff lines or deg", std::nullopt});
+        return header;
+    }
+    const double deg = system.deg;
+    const double staff_top = system.staff_lines.front();
+    const double staff_bottom = system.staff_lines.back();
+    const int staff_middle_y =
+        system.staff_lines.size() >= 3
+            ? static_cast<int>(std::lround(system.staff_lines[system.staff_lines.size() / 2]))
+            : static_cast<int>(std::lround((staff_top + staff_bottom) / 2.0));
+    const int x_left = staff_left_edge(gray, cut, system.staff_lines);
+    const int y0 = static_cast<int>(std::lround(staff_top - kHeaderBandPadDeg * deg));
+    const int y1 = static_cast<int>(std::lround(staff_bottom + kHeaderBandPadDeg * deg)) + 1;
+    const int fallback_right =
+        fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg,
+                              system.staff_lines);
+    const int item_x1 = std::min(
+        gray.width,
+        (fallback_right >= 0 ? fallback_right : x_left + static_cast<int>(kHeaderWindowDeg * deg)) +
+            3);
+    const InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, system.staff_lines,
+                                  kHeaderLineRowPadPx, true);
+    if (band.empty()) {
+        header.warnings.push_back(
+            {"header_invalid", "header band is empty after clipping", std::nullopt});
+        return header;
+    }
+    const std::vector<HeaderItem> items = header_items(band, staff_middle_y, deg);
+
+    // 1) 低音谱号：header 链第一个"宽 + 高"字形；右侧两个小圆点是 F 谱号特征。
+    int clef_index = -1;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        const double width_deg = static_cast<double>(items[index].run.width()) / deg;
+        const double height_deg =
+            static_cast<double>(items[index].run.bottom - items[index].run.top + 1) / deg;
+        if (width_deg >= kClefMinWidthDeg && width_deg <= kClefMaxWidthDeg &&
+            height_deg >= kClefMinHeightDeg) {
+            clef_index = static_cast<int>(index);
+            break;
+        }
+    }
+    if (clef_index < 0) {
+        header.warnings.push_back(
+            {"clef_not_found", "no clef-sized glyph at system header", std::nullopt});
+    } else {
+        const int clef_right = items[clef_index].abs_x1;
+        const int dot_x0 = clef_right + 1;
+        const int dot_x1 = std::min(
+            gray.width, clef_right + static_cast<int>(std::lround(kClefDotReachDeg * deg)));
+        const InkBand dots_band = ink_band(
+            gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)),
+            dot_x1, static_cast<int>(std::lround(staff_bottom)) + 1, system.staff_lines,
+            kHeaderLineRowPadPx, true);
+        int dots = 0;
+        for (const GlyphComponent& component : glyph_components(dots_band)) {
+            const double width_deg = static_cast<double>(component.width) / deg;
+            const double height_deg = static_cast<double>(component.height) / deg;
+            if (width_deg > kClefDotMaxDeg || height_deg > kClefDotMaxDeg ||
+                height_deg < kClefDotMinHeightDeg) {
+                continue;
+            }
+            if (component.area < kClefDotMinArea) {
+                continue;
+            }
+            ++dots;
+        }
+        if (dots >= 2) {
+            header.clef = Clef::kBass;
+            header.clef_explicit = true;
+        } else {
+            header.warnings.push_back(
+                {"clef_dots_missing",
+                 "clef-sized glyph found but F-clef dot pair missing; clef left Unknown",
+                 common::Rect{clef_right, static_cast<int>(std::lround(staff_top)),
+                              static_cast<int>(kClefDotReachDeg * deg),
+                              static_cast<int>(staff_bottom - staff_top)}});
+        }
+    }
+
+    // 2) header 字形链：谱号右侧的连续字形（调号升降号、首系统拍号）。链在下面任一条件截止：
+    //    - 与前一字形水平间隙 > 1.1deg（真 header 字形之间最多约 1.0deg）；
+    //    - 遇到小节线形（反复 |: 的粗线）；
+    //    - 字形纵向伸出谱表带 ±0.35deg（那是内容音符/休止，不是 header 字形）。
+    //    这样续行系统不会把首格内容误当调号/拍号（Lead 反馈的 time_uncertain 噪声）。
+    std::vector<AccidentalKind> kinds;
+    int key_right = -1;
+    int timesig_index = -1;
+    if (clef_index >= 0) {
+        int cursor = items[static_cast<std::size_t>(clef_index)].abs_x1;
+        for (std::size_t index = static_cast<std::size_t>(clef_index) + 1; index < items.size();
+             ++index) {
+            const HeaderItem& item = items[index];
+            const double width_deg = static_cast<double>(item.run.width()) / deg;
+            const double height_deg =
+                static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+            const double gap = static_cast<double>(item.abs_x0 - cursor);
+            if (gap > kHeaderJoinGapDeg * deg) {
+                break;
+            }
+            const double page_top = band.origin_y + item.run.top;
+            const double page_bottom = band.origin_y + item.run.bottom;
+            if (page_top < staff_top - kHeaderItemStaffTolDeg * deg ||
+                page_bottom > staff_bottom + kHeaderItemStaffTolDeg * deg) {
+                break;   // 伸出谱表带：内容字形，header 链结束
+            }
+            if (width_deg >= kBarlineLikeWidthDeg && height_deg >= kBarlineLikeHeightDeg) {
+                break;   // |: 的粗线：header 字形链到此为止
+            }
+            const bool is_timesig =
+                item.split && width_deg >= kTimeSigRunMinWidthDeg &&
+                width_deg <= kTimeSigRunMaxWidthDeg &&
+                height_deg >= kTimeSigMinHeightDeg && height_deg <= kTimeSigMaxHeightDeg;
+            if (is_timesig) {
+                timesig_index = static_cast<int>(index);
+                break;   // 拍号是 header 字形链的最后一项
+            }
+            if (width_deg < kKeyRunMinWidthDeg || width_deg > kKeyRunMaxWidthDeg ||
+                height_deg <= kKeyMinHeightDeg || height_deg > kKeyMaxHeightDeg) {
+                cursor = item.abs_x1;   // 谱号圆点等小字形：跳过但不断链
+                continue;
+            }
+            const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg);
+            const std::vector<AccidentalKind> item_kinds = stroke_kinds(strokes, deg);
+            if (!item_kinds.empty()) {
+                kinds.insert(kinds.end(), item_kinds.begin(), item_kinds.end());
+                key_right = item.abs_x1;
+            }
+            cursor = item.abs_x1;
+        }
+    }
+
+    // 3) 拍号数字：按谱表中线把拍号列段切上下两半，套旧 v0 的 2/4 数字模板。
+    if (timesig_index >= 0) {
+        const HeaderItem& item = items[static_cast<std::size_t>(timesig_index)];
+        const int middle = staff_middle_y - band.origin_y;
+        const auto top_canvas =
+            digit_canvas(band, item.run.x0, item.run.x1, item.run.top,
+                         std::min(item.run.bottom + 1, middle));
+        const auto bottom_canvas =
+            digit_canvas(band, item.run.x0, item.run.x1, std::max(item.run.top, middle + 1),
+                         item.run.bottom + 1);
+        const auto top_digit =
+            top_canvas ? match_beat_type_canvas(*top_canvas)
+                       : std::pair<std::optional<int>, double>(std::nullopt, 0.0);
+        const auto bottom_digit =
+            bottom_canvas ? match_beat_type_canvas(*bottom_canvas)
+                          : std::pair<std::optional<int>, double>(std::nullopt, 0.0);
+        if (top_digit.first.has_value() && bottom_digit.first.has_value()) {
+            header.beats = *top_digit.first;
+            header.beat_type = *bottom_digit.first;
+            header.time_explicit = true;
+        } else {
+            header.warnings.push_back(
+                {"time_uncertain", "time signature glyph found but digits unreadable",
+                 common::Rect{item.abs_x0, band.origin_y + item.run.top, item.run.width(),
+                              item.run.bottom - item.run.top + 1}});
+        }
+    }
+
+    // 4) 调号：竖笔配对 → 升降号类别 → fifths。
+    const bool has_flat =
+        std::any_of(kinds.begin(), kinds.end(),
+                    [](AccidentalKind kind) { return kind == AccidentalKind::kFlat; });
+    const bool has_sharp =
+        std::any_of(kinds.begin(), kinds.end(),
+                    [](AccidentalKind kind) { return kind == AccidentalKind::kSharp; });
+    const bool has_natural =
+        std::any_of(kinds.begin(), kinds.end(),
+                    [](AccidentalKind kind) { return kind == AccidentalKind::kNatural; });
+    const double accidental_count = static_cast<double>(kinds.size());
+    if (has_natural || (has_flat && has_sharp)) {
+        header.warnings.push_back(
+            {"key_uncertain", "natural or mixed accidental strokes at key signature",
+             std::nullopt});
+    } else if (accidental_count > kKeyMaxAccidentals) {
+        header.warnings.push_back(
+            {"key_uncertain", "too many accidentals at key signature", std::nullopt});
+    } else if (accidental_count > 0.0) {
+        header.key_fifths = static_cast<int>(has_sharp ? accidental_count : -accidental_count);
+        header.key_major = true;   // fifths 无法区分大小调；major 只是展示用默认值
+        header.key_explicit = true;
+    }
+
+    // 5) header_right：取已识别 header 字形（谱号/调号/拍号）的右缘 + 0.4deg pad。
+    //    角色法比"墨块并串"更不容易把 |:/第一个内容字形并进来；无角色证据时回退并串法。
+    int role_right = -1;
+    if (clef_index >= 0) {
+        role_right = std::max(role_right, items[static_cast<std::size_t>(clef_index)].abs_x1);
+    }
+    if (timesig_index >= 0) {
+        role_right =
+            std::max(role_right, items[static_cast<std::size_t>(timesig_index)].abs_x1);
+    }
+    role_right = std::max(role_right, key_right);
+    if (role_right >= 0) {
+        header.header_right =
+            std::min(gray.width,
+                     role_right + static_cast<int>(std::lround(kHeaderEndPadDeg * deg)));
+    } else if (fallback_right >= 0) {
+        header.header_right = fallback_right;
+        header.warnings.push_back(
+            {"header_right_fallback",
+             "no header glyph role resolved; header_right from glyph-string fallback",
+             std::nullopt});
+    } else {
+        header.warnings.push_back(
+            {"header_not_found", "no header glyph block found in search window", std::nullopt});
+    }
+    return header;
+}
+
+}  // namespace aiaomr::skeleton::detail

@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "id": "kletka",
+  "display_name": "Клетка",
+  "class": "P",
+  "instrument": "bass",
+  "source": {
+    "kind": "scan",
+    "origin_name": "Клетка",
+    "license": "internal-only",
+    "notes": ""
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png"
+  ],
+  "truth": {
+    "type": "gp5",
+    "path": "truth/kletka.gp5"
+  },
+  "page_scope": [
+    1,
+    3
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": ""
+}

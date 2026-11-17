@@ -1,0 +1,32 @@
+#pragma once
+
+// stitch/system：V 视频截图的“系统带级”拼接。
+// 先用水平长线找每个系统（五线+TAB + 上方印刷号），再按系统带做 NCC 对齐；
+// 相邻帧重复的系统带直接丢弃，不再依赖整帧边缘重叠。只服务 V，默认关闭。
+
+#include <span>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "../internal/image_ops.hpp"
+#include "overlap.hpp"
+
+namespace aiaomr::purify::detail {
+
+struct SystemBand {
+    int y0{0};        // 页面坐标，含上方印刷号/符干白边
+    int y1{0};        // 页面坐标，含 TAB 下方白边
+    int core_y0{0};   // 系统线块核心（仅五线+TAB），用于相邻帧 NCC 匹配
+    int core_y1{0};
+};
+
+// 从灰度图检测系统带；行方向找连续长横线，再按系统间距分组。
+std::vector<SystemBand> detect_system_bands(const GrayImage& gray);
+
+// 系统带级拼接：输入已按时间顺序的 V 帧（同宽），输出一页或多页。
+// 检测失败（<2 个系统）返回空 pages，调用方回退到 stitch_sequence。
+StitchOutput stitch_systems(std::span<const common::Image> images,
+                            std::span<const Mask> masks, const PurifyOptions& options);
+
+}  // namespace aiaomr::purify::detail

@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""静态检查 assessment 单元；不运行 C++ 流水线。"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSESSMENT = ROOT / "assessment"
+CLASSES = ("P", "V", "S")
+GP5_MAGIC = b"FICHIER GUITAR PRO"
+
+
+@dataclass
+class Result:
+    unit: str
+    status: str  # ready / dev-only / incomplete / invalid
+    detail: str = ""
+
+
+def ascii_rel(path: Path) -> bool:
+    rel = path.as_posix()
+    return all(ord(ch) < 128 for ch in rel)
+
+
+def check_unit(unit: Path) -> Result:
+    name = f"{unit.parent.name}/{unit.name}"
+    manifest_path = unit / "manifest.json"
+    if not manifest_path.is_file():
+        return Result(name, "invalid", "missing manifest.json")
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return Result(name, "invalid", f"bad manifest: {exc}")
+    required = ("schema_version", "id", "display_name", "class", "instrument", "source", "images", "truth")
+    for key in required:
+        if key not in data:
+            return Result(name, "invalid", f"missing {key}")
+    if data["id"] != unit.name:
+        return Result(name, "invalid", "id != directory name")
+    if data["class"] != unit.parent.name:
+        return Result(name, "invalid", "class != parent directory")
+    if data["class"] not in CLASSES:
+        return Result(name, "invalid", "bad class")
+    source = data.get("source", {})
+    if not isinstance(source, dict) or not source.get("origin_name") or not source.get("license"):
+        return Result(name, "invalid", "source.origin_name/license required")
+    images = data.get("images")
+    if not isinstance(images, list) or not images:
+        return Result(name, "incomplete", "no images")
+    for rel in images:
+        p = unit / rel
+        if not p.is_file():
+            return Result(name, "invalid", f"missing image {rel}")
+    truth = data.get("truth")
+    if truth is None:
+        return Result(name, "dev-only", "truth=null")
+    if not isinstance(truth, dict) or truth.get("type") not in {"gp5", "json"}:
+        return Result(name, "invalid", "bad truth")
+    truth_path = unit / truth.get("path", "")
+    if not truth_path.is_file():
+        return Result(name, "invalid", f"missing truth {truth_path}")
+    if truth["type"] == "gp5":
+        head = truth_path.read_bytes()[:64]
+        if GP5_MAGIC not in head:
+            return Result(name, "invalid", "truth is not a GP5")
+    else:
+        try:
+            json.loads(truth_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return Result(name, "invalid", f"bad truth JSON: {exc}")
+    if not ascii_rel(unit.relative_to(ASSESSMENT)):
+        return Result(name, "invalid", "non-ASCII path")
+    return Result(name, "ready")
+
+
+def iter_units() -> list[Path]:
+    units: list[Path] = []
+    for cls in CLASSES:
+        base = ASSESSMENT / cls
+        if base.is_dir():
+            units.extend(sorted(p for p in base.iterdir() if p.is_dir()))
+    return units
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--strict", action="store_true", help="incomplete 也返回非 0")
+    args = parser.parse_args()
+    results = [check_unit(u) for u in iter_units()]
+    for r in results:
+        print(f"{r.status:10} {r.unit}" + (f"  # {r.detail}" if r.detail else ""))
+    counts: dict[str, int] = {}
+    for r in results:
+        counts[r.status] = counts.get(r.status, 0) + 1
+    print("summary:", ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    if any(r.status == "invalid" for r in results):
+        return 1
+    if args.strict and any(r.status == "incomplete" for r in results):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

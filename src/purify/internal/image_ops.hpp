@@ -1,0 +1,57 @@
+#pragma once
+
+// purify 层内部图像算子（不属于 public API）。只依赖 common 与标准库。
+// 图像坐标一律“页面坐标”：x 向右、y 向下，矩形 [x0,y0,x1,y1)。
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+
+namespace aiaomr::purify::detail {
+
+// 8-bit 灰度图；内部分析统一用它，避免跨文件暴露 cv::Mat。
+struct GrayImage {
+    int width{0};
+    int height{0};
+    std::vector<uint8_t> pixels;
+
+    bool empty() const {
+        return width <= 0 || height <= 0 ||
+               pixels.size() != static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    }
+    std::size_t index(int x, int y) const {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(width) +
+               static_cast<std::size_t>(x);
+    }
+    uint8_t at(int x, int y) const { return pixels[index(x, y)]; }
+};
+
+// 统一为 RGB 8-bit（灰度输入复制为三通道）。调用方保证已通过 common::validate_image。
+common::Image to_rgb(const common::Image& image);
+
+// 3 通道按 BT.601 转灰度；1 通道直接复制。
+GrayImage to_gray(const common::Image& image);
+
+// 等比降采样到最长边 <= max_side_px（面积平均；不放大）。不缩放时返回拷贝。
+common::Image downscale_rgb(const common::Image& image, int max_side_px);
+GrayImage downscale_gray(const GrayImage& gray, int max_side_px);
+
+// 缩放到指定宽高（缩小用面积平均，放大用双线性；确定性）。
+common::Image resize_rgb(const common::Image& image, int width, int height);
+GrayImage resize_gray_to_width(const GrayImage& gray, int width);
+
+// Otsu 阈值（0..255）；空白/单色图返回 0，调用方按“无墨迹”处理。
+int otsu_threshold(const GrayImage& gray);
+
+common::Image crop_image(const common::Image& image, const common::Rect& rect);
+
+// 计算灰度图中每行/列低于 threshold 的像素数；roi 之外不统计。
+struct InkCounts {
+    std::vector<int> rows;   // 长度 = roi.height
+    std::vector<int> cols;   // 长度 = roi.width
+};
+InkCounts count_ink(const GrayImage& gray, int threshold, const common::Rect& roi);
+
+}  // namespace aiaomr::purify::detail
