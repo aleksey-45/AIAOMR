@@ -86,7 +86,6 @@ TEST_CASE("measure synthetic: 多格工厂 index 递增，read_all 全 abstain",
     CHECK(context.ticks_per_beat == 480);
     CHECK(context.beats_per_measure == 4);
     CHECK_FALSE(context.video_scale);
-    CHECK(context.deg > 0.0f);
 }
 
 TEST_CASE("measure internal: check_line_geometry 分类", "[measure][unit]") {

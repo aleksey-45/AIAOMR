@@ -10,7 +10,6 @@
 #include <vector>
 
 #include "../internal.hpp"
-#include "../tab_digits.hpp"
 
 // 中间导出：measure.json + measure_XXX.overlay.png。
 // M3a 的 overlay 是无标注底图；M3b 起在底图上画 TAB 数字块框 + 读数字符（颜色/线宽按
@@ -162,23 +161,6 @@ void draw_label(common::Image& image, const common::Rect& box, std::string_view 
     }
 }
 
-std::string block_text(const detail::TabBlock& block) {
-    if (!block.readable) {
-        return "?";
-    }
-    std::string text = std::to_string(block.value);
-    if (block.tied) {
-        text = "(" + text + ")";
-    }
-    return text;
-}
-
-// TAB 证据框与重扫块按外接框匹配（同源同输入，正常情况下逐块一致）。
-bool same_box(const common::Rect& left, const common::Rect& right) {
-    return left.x == right.x && left.y == right.y && left.width == right.width &&
-           left.height == right.height;
-}
-
 }  // namespace
 
 namespace detail {
@@ -221,30 +203,13 @@ std::string evidence_color(const std::string& kind) {
     return "#FFD400";  // 低置信 / 未知 kind
 }
 
-void overlay_tab_blocks(const MeasureFrame& frame, const MeasureData& data,
-                        common::Image& image) {
-    if (frame.image.empty() || frame.image.pixels.size() != image.pixels.size()) {
-        return;
-    }
-    MeasureContext context;
-    context.strings = static_cast<int>(frame.tab_lines.size());
-    context.ticks_per_beat = 1;
-    context.beats_per_measure = 1;
-    context.video_scale = false;
-    context.deg = frame.deg;
-    const TabScan scan = scan_tab_digits(frame.image, frame.tab_lines, context, ReadOptions{});
+void overlay_evidence(const MeasureData& data, common::Image& image) {
+    // 证据自带 label（识别时生成）：这里只画框和字，不再重跑识别。
     for (const Evidence& evidence : data.evidence) {
         const Rgb color = rgb_of(evidence_color(evidence.kind));
         draw_rect(image, evidence.box, color);
-        std::string text;
-        for (const TabBlock& block : scan.blocks) {
-            if (same_box(block.box, evidence.box)) {
-                text = block_text(block);
-                break;
-            }
-        }
-        if (!text.empty()) {
-            draw_label(image, evidence.box, text, color);
+        if (!evidence.label.empty()) {
+            draw_label(image, evidence.box, evidence.label, color);
         }
     }
 }
@@ -273,7 +238,7 @@ bool write_result_overlays(const MeasureResult& result, const fs::path& dir) {
             continue;
         }
         common::Image image = frame->image;  // 副本：底图 + 标注一起写出
-        overlay_tab_blocks(*frame, data, image);
+        overlay_evidence(data, image);
         const auto written = common::encode_png(image, dir / overlay_file_name(data.index));
         ok = ok && static_cast<bool>(written);
     }

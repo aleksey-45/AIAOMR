@@ -43,10 +43,9 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     if (const auto valid = common::validate_image(crop.image); !valid) {
         return measure_failed("invalid crop image: " + valid.error().message);
     }
-    // !(x > 0) 同时抓住 0、负数和 NaN。
-    if (!(crop.deg > 0.0f) || !(context.deg > 0.0f)) {
-        return measure_failed("invalid deg: crop=" + std::to_string(crop.deg) +
-                              " context=" + std::to_string(context.deg));
+    // !(x > 0) 同时抓住 0、负数和 NaN。deg 是裁片附加信息，context 不重复带。
+    if (!(crop.deg > 0.0f)) {
+        return measure_failed("invalid deg: " + std::to_string(crop.deg));
     }
     if (context.strings <= 0) {
         return measure_failed("invalid context: strings=" + std::to_string(context.strings));
@@ -86,12 +85,14 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
         detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
     data.evidence.reserve(scan.blocks.size());
     for (const detail::TabBlock& block : scan.blocks) {
+        // 证据自带可画标签：dump/review 不再重扫一遍（避免两份识别逻辑）。
         if (block.readable) {
+            std::string label = block.tied ? "tie " : "";
+            label += "s=" + std::to_string(block.string) + " f=" + std::to_string(block.value);
             data.evidence.push_back(
-                {block.tied ? "tab_tie" : "tab_digit", block.box, block.confidence});
+                {block.tied ? "tab_tie" : "tab_digit", block.box, block.confidence, std::move(label)});
         } else if (!block.reason.empty()) {
-            // 整块判不准：原因码直接进 kind（Evidence 没有独立 reason 字段）。
-            data.evidence.push_back({block.reason, block.box, 0.0});
+            data.evidence.push_back({block.reason, block.box, 0.0, "abstain " + block.reason});
         }
     }
     if (!scan.reason.empty()) {
@@ -131,6 +132,7 @@ common::Json to_json(const MeasureData& data) {
     for (const Evidence& item : data.evidence) {
         evidence.push_back(common::Json{{"kind", item.kind},
                                         {"box", rect_json(item.box)},
+                                        {"label", item.label},
                                         {"confidence", item.confidence}});
     }
     json["evidence"] = std::move(evidence);

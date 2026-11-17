@@ -36,7 +36,7 @@ struct SlideSpec {
 struct CropSpec {
     int width{320};            // 裁片宽（px）
     int height{200};           // 裁片高（px）
-    float deg{18.0f};          // 谱线间距（px），写进 crop.deg / context.deg
+    float deg{18.0f};          // 谱线间距（px），写进裁片附加信息 crop.deg
     int staff_lines{5};        // 五线谱线数
     int strings{4};            // TAB 弦数
     int staff_top{12};         // 首根五线 y（裁片坐标）
@@ -217,7 +217,6 @@ inline MeasureContext make_context(const CropSpec& spec) {
     context.ticks_per_beat = 480;   // GP5 标准 resolution
     context.beats_per_measure = 4;  // 4/4
     context.video_scale = false;
-    context.deg = spec.deg;
     return context;
 }
 
@@ -239,9 +238,6 @@ inline MeasureFrame make_frame(const skeleton::MeasureCrop& crop, int index) {
     MeasureFrame frame;
     frame.index = index;
     frame.image = crop.image;
-    frame.staff_lines = crop.staff_lines;
-    frame.tab_lines = crop.tab_lines;
-    frame.deg = crop.deg;
     return frame;
 }
 
@@ -256,7 +252,6 @@ inline MeasureResult read_all(const std::vector<skeleton::MeasureCrop>& crops,
         context.ticks_per_beat = 480;
         context.beats_per_measure = 4;
         context.video_scale = false;
-        context.deg = crop.deg;
         const auto data = read_measure(crop, context, options);
         if (data.ok()) {
             result.frames.push_back(make_frame(crop, data.value().index));

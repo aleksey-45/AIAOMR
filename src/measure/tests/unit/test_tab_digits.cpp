@@ -55,7 +55,6 @@ detail::TabScan scan_of(const skeleton::MeasureCrop& crop,
     context.ticks_per_beat = 480;
     context.beats_per_measure = 4;
     context.video_scale = false;
-    context.deg = crop.deg;
     return detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
 }
 
@@ -409,7 +408,6 @@ TEST_CASE("tab_digits: assessment P 三曲真实裁片块统计（env 保护）"
             context.ticks_per_beat = 480;
             context.beats_per_measure = 4;
             context.video_scale = false;
-            context.deg = crop.deg;
             const auto data = measure::read_measure(crop, context, measure::ReadOptions{});
             REQUIRE(data.ok());
             ++cells;

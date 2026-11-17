@@ -36,9 +36,10 @@ struct Beat {
 
 // 可解释性证据：检测到的字形/符头等原始框，供 dump/review 复核，不参与评分。
 struct Evidence {
-    std::string kind;
-    common::Rect box;
+    std::string kind;      // tab_digit / tab_tie / 原因码
+    common::Rect box;      // 裁片像素坐标
     double confidence{0.0};
+    std::string label;     // 可直接画在图上的短标签（"s=2 f=5" / "abstain reason"）
 };
 
 // 弃权原因：判不准时给原因码，不补音、不猜时值（不是错误）。
@@ -67,10 +68,7 @@ struct MeasureData {
 // measure 层不接收整页图、页面坐标或全局结构（skeleton::SkeletonResult）。
 struct MeasureFrame {
     int index{0};
-    common::Image image;            // 小节裁片（已裁 header）
-    std::vector<float> staff_lines; // 相对裁片左上角
-    std::vector<float> tab_lines;
-    float deg{0.0f};                // 谱线间距（裁片像素）
+    common::Image image;  // 小节裁片（已裁 header）；导出只需底图与编号
 };
 
 // 逐格读取上下文：由 CLI 从 skeleton meta 构造。M3 只支持 x/4 拍；
@@ -80,7 +78,7 @@ struct MeasureContext {
     int ticks_per_beat{0};     // 每四分音符 tick（GP5 标准 480）
     int beats_per_measure{0};  // 每小节拍数（4/4 -> 4）
     bool video_scale{false};   // V 类视频尺度：阈值按 deg 归一化
-    float deg{0.0f};           // 谱线间距（裁片像素）
+    // 谱线间距 deg 不属于 context：它已经是裁片附加信息（skeleton::MeasureCrop.deg）。
 };
 
 // 算法阈值：分组对应计划 §5 的模块，configs/measure.toml 的键与字段一一映射。

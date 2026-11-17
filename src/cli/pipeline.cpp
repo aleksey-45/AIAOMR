@@ -302,7 +302,6 @@ int run_command(const RunOptions& run) {
             context.ticks_per_beat = kGp5TicksPerBeat;
             context.beats_per_measure = beats_per_measure_at(skeleton, crop.index);
             context.video_scale = profiles.front().cls == recognition::InputClass::kV;
-            context.deg = crop.deg;
             auto measure_data = measure::read_measure(crop, context, measure_options);
             if (!measure_data) {
                 // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
@@ -315,13 +314,7 @@ int run_command(const RunOptions& run) {
             measure_result.measures.push_back(measure_data.take());
             if (want_frames) {
                 // 导出只接收小节级信息（图 + 相对线位）；不把 skeleton 结构传给 measure 层。
-                measure::MeasureFrame frame;
-                frame.index = crop.index;
-                frame.image = crop.image;
-                frame.staff_lines = crop.staff_lines;
-                frame.tab_lines = crop.tab_lines;
-                frame.deg = crop.deg;
-                measure_result.frames.push_back(std::move(frame));
+                measure_result.frames.push_back(measure::MeasureFrame{crop.index, crop.image});
             }
         }
         if (measure_result.measures.empty()) {
