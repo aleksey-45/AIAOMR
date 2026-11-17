@@ -7,6 +7,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "aiaomr/measure/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "config.hpp"
 #include "events.hpp"
@@ -20,6 +21,49 @@ using common::DumpOptions;
 using common::ErrorCode;
 using common::Image;
 using common::Json;
+
+namespace {
+
+// GP5 内部 resolution：每四分音符 480 tick（M3 计划 §4.2 只支持 x/4 拍，拍号分母非 4 时
+// 本映射会偏，M3 不承诺；P 三曲实测全为 4/4）。
+constexpr int kGp5TicksPerBeat = 480;
+constexpr int kDefaultBeatsPerMeasure = 4;
+
+// 显示格 index 处的拍号分子：取 <= 该格的最新 TimeSignature（M2 用显示格编号），
+// 无拍号时按 M3 基线 4/4（计划 §4.2）；不改变 skeleton 输出，只影响 M3 的小节自洽校验。
+int beats_per_measure_at(const skeleton::SkeletonResult& skeleton, int measure_index) {
+    int beats = kDefaultBeatsPerMeasure;
+    for (const skeleton::TimeSignature& signature : skeleton.meta.time_signatures) {
+        if (signature.measure > 0 && signature.measure <= measure_index &&
+            signature.beats > 0) {
+            beats = signature.beats;
+        }
+    }
+    return beats;
+}
+
+// measure 层逐格结果的汇总计数；口径与 measure.json 的 summary 一致（事件/退出码用）。
+struct MeasureCounts {
+    int beats{0};
+    int notes{0};
+    int abstained{0};
+};
+
+MeasureCounts count_measures(const measure::MeasureResult& result) {
+    MeasureCounts counts;
+    for (const measure::MeasureData& data : result.measures) {
+        counts.beats += static_cast<int>(data.beats.size());
+        for (const measure::Beat& beat : data.beats) {
+            counts.notes += static_cast<int>(beat.notes.size());
+        }
+        if (data.abstain.has_value()) {
+            ++counts.abstained;
+        }
+    }
+    return counts;
+}
+
+}  // namespace
 
 int run_command(const RunOptions& run) {
     const Json config = load_merged_config(run.config);
@@ -177,7 +221,7 @@ int run_command(const RunOptions& run) {
         update_review_index(review_root, run, song, {"recognition", "purify"});
     }
 
-    if (run.until == "skeleton") {
+    if (run.until == "skeleton" || run.until == "measure") {
         emit_event(run.json, "skeleton.started", Json{{"pages", purified.pages.size()}});
         auto skeleton_options_result = skeleton::load_options(config);
         if (!skeleton_options_result) {
@@ -201,7 +245,10 @@ int run_command(const RunOptions& run) {
             const fs::path stage = fs::path(review_root) / run.review_group / song;
             skeleton::dump(skeleton, DumpOptions{stage, false, true});
             skeleton::review_dump(purified, skeleton, DumpOptions{stage, true, true});
-            update_review_index(review_root, run, song, {"recognition", "purify", "skeleton"});
+            if (run.until == "skeleton") {
+                update_review_index(review_root, run, song,
+                                    {"recognition", "purify", "skeleton"});
+            }
         }
         int expanded_measures = 0;
         int printed_read = 0;
@@ -217,22 +264,92 @@ int run_command(const RunOptions& run) {
                         {"expanded_measures", expanded_measures},
                         {"printed_read", printed_read},
                         {"warnings", skeleton.warnings.size()}});
+        if (run.until == "skeleton") {
+            emit_event(run.json, "run.finished",
+                       Json{{"song", song}, {"until", "skeleton"},
+                            {"systems", skeleton.meta.systems.size()},
+                            {"cells", skeleton.measures.size()},
+                            {"expanded_measures", expanded_measures}});
+            if (!run.json) {
+                std::cout << "skeleton: systems=" << skeleton.meta.systems.size()
+                          << " cells=" << skeleton.measures.size()
+                          << " expanded=" << expanded_measures
+                          << " warnings=" << skeleton.warnings.size() << "\n";
+            }
+            return 0;
+        }
+
+        // ---- measure：逐显示格读 TAB 小节（M3a 全部 abstain，不造假 beats）----
+        auto measure_options_result = measure::load_options(config);
+        if (!measure_options_result) {
+            return fail(measure_options_result.error(), run.json);
+        }
+        measure::ReadOptions measure_options = measure_options_result.take();
+        // AI 审核不在 M3 接线（计划 §0/§3）：配置写 true 也只记 warning，不调 AI。
+        measure_options.enable_ai_review = false;
+        emit_event(run.json, "measure.started", Json{{"cells", skeleton.measures.size()}});
+        measure::MeasureResult measure_result;
+        measure_result.measures.reserve(skeleton.measures.size());
+        std::vector<int> failed_cells;
+        failed_cells.reserve(skeleton.measures.size());
+        for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+            measure::MeasureContext context;
+            context.strings = skeleton.meta.string_count;
+            context.ticks_per_beat = kGp5TicksPerBeat;
+            context.beats_per_measure = beats_per_measure_at(skeleton, crop.index);
+            context.video_scale = profiles.front().cls == recognition::InputClass::kV;
+            context.deg = crop.deg;
+            auto measure_data = measure::read_measure(crop, context, measure_options);
+            if (!measure_data) {
+                // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
+                failed_cells.push_back(crop.index);
+                std::cerr << "aiaomr: measure: cell " << crop.index << ": "
+                          << common::error_code_name(measure_data.error().code) << ": "
+                          << measure_data.error().message << "\n";
+                continue;
+            }
+            measure_result.measures.push_back(measure_data.take());
+        }
+        if (measure_result.measures.empty()) {
+            return fail(common::make_error(ErrorCode::kMeasureFailed,
+                                           "measure: no measure could be read"),
+                        run.json);
+        }
+        const MeasureCounts counts = count_measures(measure_result);
+        if (run.dump) {
+            const fs::path stage = dump_root / "measure";
+            measure::dump(skeleton, measure_result, DumpOptions{stage, true, true});
+        }
+        if (run.review) {
+            const fs::path stage = fs::path(review_root) / run.review_group / song;
+            measure::review_dump(skeleton, measure_result, DumpOptions{stage, true, true});
+            update_review_index(review_root, run, song,
+                                {"recognition", "purify", "skeleton", "measure"});
+        }
+        emit_event(run.json, "measure.done",
+                   Json{{"cells", measure_result.measures.size()},
+                        {"beats", counts.beats},
+                        {"notes", counts.notes},
+                        {"abstained", counts.abstained},
+                        {"failures", failed_cells.size()}});
         emit_event(run.json, "run.finished",
-                   Json{{"song", song}, {"until", "skeleton"},
-                        {"systems", skeleton.meta.systems.size()},
-                        {"cells", skeleton.measures.size()},
-                        {"expanded_measures", expanded_measures}});
+                   Json{{"song", song}, {"until", "measure"},
+                        {"cells", measure_result.measures.size()},
+                        {"beats", counts.beats},
+                        {"notes", counts.notes},
+                        {"abstained", counts.abstained},
+                        {"failures", failed_cells.size()}});
         if (!run.json) {
-            std::cout << "skeleton: systems=" << skeleton.meta.systems.size()
-                      << " cells=" << skeleton.measures.size()
-                      << " expanded=" << expanded_measures
-                      << " warnings=" << skeleton.warnings.size() << "\n";
+            std::cout << "measure: cells=" << measure_result.measures.size()
+                      << " beats=" << counts.beats << " notes=" << counts.notes
+                      << " abstained=" << counts.abstained
+                      << " failures=" << failed_cells.size() << "\n";
         }
         return 0;
     }
     if (run.until != "purify") {
         return fail(common::make_error(ErrorCode::kNotImplemented,
-                                       "later layers are not implemented yet (M3+)"),
+                                       "later layers are not implemented yet (M4)"),
                     run.json);
     }
 
