@@ -1,4 +1,4 @@
-#include "tab_glyphs.hpp"
+#include "tab_glyphs.hpp"\n\n#include <cstdio>\n#include <cstdlib>
 
 #include <algorithm>
 #include <array>
@@ -11,11 +11,22 @@
 
 #include "internal/tab_glyph_templates.hpp"
 
-// M3b：TAB 品数 0-9 字形分类（判据与分类逻辑；模板数据在 internal/tab_glyph_templates.cpp）。
+// M3-TAB：品数 0-9 字形分类（判据与分类逻辑；模板数据在 internal/tab_glyph_templates.cpp）。
+//
+// 归一化口径（与 api.hpp 文件头一致，用户重点确认）：
+//   1) 输入是数字块 bbox 内的二值墨迹 mask（裁片灰度按墨/纸中点切分，1=墨、0=纸）；
+//   2) 保持长宽比 area-average 缩放到 16x24 画布（letterbox），非字形区域 padding 为 0；
+//   3) 字形在画布内居中；
+//   4) 对整张 16x24 做 5 抽头可分离高斯（σ≈0.8，系数 1/16-4/16-6/16-4/16-1/16，边缘复制）；
+//   5) 画布做 L2 归一，与模板做 cosine；accept_min/margin_min 双闸（第一名分下限 +
+//      第一名与第二名分差下限）都过才接受，否则不猜。
+//
 // 模板有两套：
-//   1) 旧印刷号 16x24 二值模板（低分辨率兜底；P 页粗字上单用约 28% 可读率）；
-//   2) P 三曲实测软模板（每数字 3 个 k-means 变体；归一化口径与 C++ 一致，P 语料 100% 可读）。
-// 判据：cosine(归一化掩码, 模板) 按类取变体最大值，双闸 accept_min / margin_min（config 可调）。
+//   1) 旧印刷号 16x24 二值模板（旧项目 hex 字面量；原模板曾做 dilate×2，这里在分类器构造时
+//      生成原图/膨胀 1 次/膨胀 2 次共 3 个粗细变体，兼容 P 页更粗的印刷体）；
+//   2) P 三曲实测软模板：从 truth 反推的 k-means 变体（每数字最多 3 个），归一化口径与上面
+//      完全一致，16x24 行优先、每像素 2 个 hex 字符 6bit（0x00–0x3f）。P 语料实测软模板
+//      覆盖明显优于单用旧二值模板。
 // 括号不是品数字形，由 tab_digits 按形状剥离，不进本分类器。
 
 namespace aiaomr::measure::detail {

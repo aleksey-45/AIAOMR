@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -12,9 +13,10 @@
 #include "../internal.hpp"
 
 // 中间导出：measure.json + measure_XXX.overlay.png。
-// M3a 的 overlay 是无标注底图；M3b 起在底图上画 TAB 数字块框 + 读数字符（颜色/线宽按
-// docs/spec/manual_review_spec.md §1.5/§2），保证人工审核能直接对照裁片。
-// 所有绘制只用整数坐标与固定颜色，输出可复现（两跑逐字节一致）。
+// overlay 在底图上画：① 列中心线（每条 TabColumn 一条，浅蓝 #40A9FF，画在 TAB 弦带内）；
+// ② 数字块外接框 + 证据 label（tab_digit 橙 #F28C28 / tab_tie 青 #00ACC1 / 原因码黄）。
+// 颜色/线宽按 docs/spec/manual_review_spec.md §1.5/§2；所有绘制只用整数坐标与固定颜色，
+// 输出可复现（两跑逐字节一致）。
 
 namespace aiaomr::measure {
 namespace {
@@ -180,28 +182,40 @@ std::string evidence_color(const std::string& kind) {
         return "#F28C28";  // TAB 数字块：橙
     }
     if (kind == "tab_tie" || kind == "tie") {
-        return "#00ACC1";  // 连音：青
+        return "#00ACC1";  // 连音括号：青
     }
-    if (kind == "head") {
-        return "#FF0000";
-    }
-    if (kind == "stem") {
-        return "#1E88E5";
-    }
-    if (kind == "beam") {
-        return "#8E24AA";
-    }
-    if (kind == "flag") {
-        return "#D81B60";
-    }
-    if (kind == "dot") {
-        return "#FDD835";
-    }
-    if (kind == "rest") {
-        return "#43A047";
-    }
-    return "#FFD400";  // 低置信 / 未知 kind
+    return "#FFD400";  // 原因码 / 低置信：黄
 }
+
+namespace {
+
+// 列中心线颜色：manual_review_spec 没有列定义，沿用 measure 层蓝色（与 skeleton 小节框同色系）。
+constexpr const char* kColumnColor = "#40A9FF";
+
+void draw_vertical_line(common::Image& image, int x, int y0, int y1, const Rgb& color) {
+    if (x < 0 || x >= image.width) {
+        return;
+    }
+    for (int y = std::max(0, y0); y <= std::min(image.height - 1, y1); ++y) {
+        set_pixel(image, x, y, color);
+    }
+}
+
+// 列中心线只画在 TAB 弦带内：y 范围 = 首根到末根 TAB 弦线（线位来自 MeasureFrame）。
+void overlay_columns(const MeasureData& data, const MeasureFrame& frame, common::Image& image) {
+    if (frame.tab_lines.size() < 2 || image.width <= 0) {
+        return;
+    }
+    const int top = static_cast<int>(std::lround(frame.tab_lines.front()));
+    const int bottom = static_cast<int>(std::lround(frame.tab_lines.back()));
+    const Rgb color = rgb_of(kColumnColor);
+    for (const TabColumn& column : data.columns) {
+        const int x = static_cast<int>(std::lround(static_cast<double>(column.x_ratio) * image.width));
+        draw_vertical_line(image, std::clamp(x, 0, image.width - 1), top, bottom, color);
+    }
+}
+
+}  // namespace
 
 void overlay_evidence(const MeasureData& data, common::Image& image) {
     // 证据自带 label（识别时生成）：这里只画框和字，不再重跑识别。
@@ -238,6 +252,7 @@ bool write_result_overlays(const MeasureResult& result, const fs::path& dir) {
             continue;
         }
         common::Image image = frame->image;  // 副本：底图 + 标注一起写出
+        overlay_columns(data, *frame, image);
         overlay_evidence(data, image);
         const auto written = common::encode_png(image, dir / overlay_file_name(data.index));
         ok = ok && static_cast<bool>(written);

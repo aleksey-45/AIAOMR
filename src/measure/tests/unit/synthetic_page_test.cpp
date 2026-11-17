@@ -1,6 +1,8 @@
-// M3a：合成裁片工厂 + measure 内部工具（几何校验/命名/统计）单元测试。
+// M3-TAB：合成裁片工厂 + measure 内部工具（TAB 线位校验/命名/统计）单元测试。
 #include <cmath>
+#include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
@@ -26,95 +28,97 @@ TEST_CASE("measure synthetic: 工厂画白底 + 五线 + TAB 弦线", "[measure]
     CHECK(crop.image.height == spec.height);
     CHECK(crop.image.channels == 3);
     CHECK(common::validate_image(crop.image).ok());
-    CHECK(crop.multi_rest_count == 1);
-    CHECK(crop.box.width == spec.width);
-    CHECK(crop.box.height == spec.height);
-
     REQUIRE(crop.staff_lines.size() == 5);
     REQUIRE(crop.tab_lines.size() == 4);
-    for (int line = 0; line < 5; ++line) {
-        CHECK(crop.staff_lines[static_cast<std::size_t>(line)] ==
-              static_cast<float>(spec.staff_top + line * spec.staff_gap_px));
-    }
     const int tab_top = spec.staff_top + 4 * spec.staff_gap_px + spec.tab_top_gap_px;
     for (int string = 0; string < 4; ++string) {
         CHECK(crop.tab_lines[static_cast<std::size_t>(string)] ==
               static_cast<float>(tab_top + string * spec.tab_gap_px));
     }
-    // 背景白、弦线黑；线位都落在裁片内。
+    // 背景白、弦线黑；TAB 线位都落在裁片内。
     CHECK(crop.image.pixel(1, 1)[0] == 255);
-    const int staff_y = static_cast<int>(crop.staff_lines[2]);
-    CHECK(crop.image.pixel(spec.width / 2, staff_y)[0] == 0);
-    for (const float y : crop.staff_lines) {
-        CHECK(y >= 0.0f);
-        CHECK(y <= static_cast<float>(crop.image.height));
-    }
+    const int tab_y = static_cast<int>(crop.tab_lines[1]);
+    CHECK(crop.image.pixel(spec.width / 2, tab_y)[0] == 0);
     for (const float y : crop.tab_lines) {
         CHECK(y >= 0.0f);
         CHECK(y <= static_cast<float>(crop.image.height));
     }
+    CHECK_FALSE(crop.tab_lines.empty());
+    // 工厂的 context 契约：只有 strings/video_scale（TAB-only，不含拍号/ticks）。
+    const measure::MeasureContext context = test::make_context(spec);
+    CHECK(context.strings == 4);
+    CHECK_FALSE(context.video_scale);
 }
 
-TEST_CASE("measure synthetic: 数字/符头占位在 M3a 是空实现，不改变像素", "[measure][synthetic]") {
-    test::CropSpec plain;
-    test::CropSpec with_placeholder;
-    with_placeholder.draw_placeholder_glyphs = true;
-    const skeleton::MeasureCrop first = test::make_measure_crop(plain);
-    const skeleton::MeasureCrop second = test::make_measure_crop(with_placeholder);
-    CHECK(first.image.pixels == second.image.pixels);
-    CHECK(first.staff_lines == second.staff_lines);
-    CHECK(first.tab_lines == second.tab_lines);
+TEST_CASE("measure synthetic: 品数/括号/滑弦画到裁片，数字是独立墨迹", "[measure][synthetic]") {
+    test::CropSpec spec;
+    spec.frets = {test::FretSpec{1, 120, 5, false}, test::FretSpec{2, 240, 3, true}};
+    spec.slides = {test::SlideSpec{3, 360}};
+    const skeleton::MeasureCrop crop = test::make_measure_crop(spec);
+    // 品数数字是画在弦位上的实心墨迹（弦线在数字处被擦断，数字本身独立可扫）。
+    const int line_y = test::tab_line_of(spec, 1);
+    int dark = 0;
+    for (int y = line_y - test::digit_height_px(spec) / 2;
+         y <= line_y + test::digit_height_px(spec) / 2; ++y) {
+        for (int x = 120 - 6; x <= 120 + 6; ++x) {
+            if (x >= 0 && y >= 0 && x < crop.image.width && y < crop.image.height &&
+                crop.image.pixel(x, y)[0] < 128) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(dark > 0);
 }
 
-TEST_CASE("measure synthetic: 多格工厂 index 递增，空白裁片 abstain", "[measure][synthetic]") {
-    const std::vector<skeleton::MeasureCrop> crops =
-        test::make_measure_crops(3, test::CropSpec{});
+TEST_CASE("measure synthetic: 多格工厂 index 递增，read_all 输出 TAB 列", "[measure][synthetic]") {
+    test::CropSpec spec;
+    spec.frets = {test::FretSpec{1, 160, 4, false}};
+    const std::vector<skeleton::MeasureCrop> crops = test::make_measure_crops(3, spec);
     REQUIRE(crops.size() == 3);
     for (std::size_t index = 0; index < crops.size(); ++index) {
         CHECK(crops[index].index == static_cast<int>(index) + 1);
     }
     const measure::MeasureResult result = test::read_all(crops);
     REQUIRE(result.measures.size() == 3);
+    REQUIRE(result.frames.size() == 3);
     for (const measure::MeasureData& data : result.measures) {
-        REQUIRE(data.abstain.has_value());
-        CHECK(data.abstain->reason == "no_rhythm_events");
-        CHECK(data.beats.empty());
+        REQUIRE(data.columns.size() == 1);
+        CHECK(data.columns.front().notes.front().fret == 4);
+        CHECK_FALSE(data.abstain.has_value());
     }
-    // 工厂的 context 契约：4 弦、4/4、480 tick/拍。
-    const measure::MeasureContext context = test::make_context(test::CropSpec{});
-    CHECK(context.strings == 4);
-    CHECK(context.ticks_per_beat == 480);
-    CHECK(context.beats_per_measure == 4);
-    CHECK_FALSE(context.video_scale);
+    CHECK(result.frames.front().tab_lines.size() == 4);
 }
 
-TEST_CASE("measure internal: check_line_geometry 分类", "[measure][unit]") {
+TEST_CASE("measure internal: check_line_geometry 只校验 TAB 线位", "[measure][unit]") {
     const test::CropSpec spec;
     const skeleton::MeasureCrop crop = test::make_measure_crop(spec);
     const measure::MeasureContext context = test::make_context(spec);
 
-    CHECK(detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, context).status == detail::LineCheck::kOk);
+    CHECK(detail::check_line_geometry(crop.image, crop.tab_lines, context).status ==
+          detail::LineCheck::kOk);
 
-    skeleton::MeasureCrop no_staff = crop;
-    no_staff.staff_lines.clear();
-    CHECK(detail::check_line_geometry(no_staff.image, no_staff.staff_lines, no_staff.tab_lines, context).status == detail::LineCheck::kFatal);
-
-    skeleton::MeasureCrop no_tab = crop;
-    no_tab.tab_lines.clear();
-    CHECK(detail::check_line_geometry(no_tab.image, no_tab.staff_lines, no_tab.tab_lines, context).status == detail::LineCheck::kFatal);
-
-    skeleton::MeasureCrop non_monotonic = crop;
-    std::swap(non_monotonic.tab_lines[0], non_monotonic.tab_lines[2]);
-    CHECK(detail::check_line_geometry(non_monotonic.image, non_monotonic.staff_lines, non_monotonic.tab_lines, context).status ==
+    CHECK(detail::check_line_geometry(crop.image, {}, context).status ==
           detail::LineCheck::kFatal);
 
-    skeleton::MeasureCrop outside = crop;
-    outside.tab_lines.back() = static_cast<float>(outside.image.height + 100);
-    CHECK(detail::check_line_geometry(outside.image, outside.staff_lines, outside.tab_lines, context).status == detail::LineCheck::kFatal);
+    std::vector<float> non_monotonic = crop.tab_lines;
+    std::swap(non_monotonic[0], non_monotonic[2]);
+    CHECK(detail::check_line_geometry(crop.image, non_monotonic, context).status ==
+          detail::LineCheck::kFatal);
+
+    std::vector<float> outside = crop.tab_lines;
+    outside.back() = static_cast<float>(crop.image.height + 100);
+    CHECK(detail::check_line_geometry(crop.image, outside, context).status ==
+          detail::LineCheck::kFatal);
+
+    std::vector<float> non_finite = crop.tab_lines;
+    non_finite.front() = std::numeric_limits<float>::quiet_NaN();
+    CHECK(detail::check_line_geometry(crop.image, non_finite, context).status ==
+          detail::LineCheck::kFatal);
 
     measure::MeasureContext fewer_strings = context;
     fewer_strings.strings = 6;
-    const detail::LineGeometry mismatch = detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, fewer_strings);
+    const detail::LineGeometry mismatch =
+        detail::check_line_geometry(crop.image, crop.tab_lines, fewer_strings);
     CHECK(mismatch.status == detail::LineCheck::kAbstain);
     CHECK(mismatch.reason == "tab_strings_mismatch");
 }
@@ -125,31 +129,29 @@ TEST_CASE("measure internal: overlay_file_name 格式", "[measure][unit]") {
     CHECK(detail::overlay_file_name(123) == "measure_123.overlay.png");
 }
 
-TEST_CASE("measure internal: summarize 计数 beats/notes/abstained", "[measure][unit]") {
+TEST_CASE("measure internal: summarize 计数 cells/columns/notes/abstained", "[measure][unit]") {
     measure::MeasureResult result;
     measure::MeasureData first;
     first.index = 1;
-    measure::Beat chord;
-    chord.tick = 0;
-    chord.duration_ticks = 480;
-    chord.notes.push_back(measure::Note{0, 480, 1, 0, false, false});
-    chord.notes.push_back(measure::Note{0, 480, 2, 3, false, false});
-    first.beats.push_back(chord);
-    measure::Beat rest;
-    rest.tick = 480;
-    rest.duration_ticks = 480;
-    rest.rest = true;
-    first.beats.push_back(rest);
+    measure::TabColumn chord;
+    chord.x_ratio = 0.25f;
+    chord.notes.push_back(measure::TabNote{1, 0, false, false});
+    chord.notes.push_back(measure::TabNote{2, 3, true, false});
+    first.columns.push_back(chord);
+    measure::TabColumn single;
+    single.x_ratio = 0.75f;
+    single.notes.push_back(measure::TabNote{3, 7, false, true});
+    first.columns.push_back(single);
     result.measures.push_back(first);
 
     measure::MeasureData second;
     second.index = 2;
-    second.abstain = measure::Abstain{"not_implemented"};
+    second.abstain = measure::Abstain{"tab_scan_unavailable"};
     result.measures.push_back(second);
 
     const detail::ResultSummary summary = detail::summarize(result);
-    CHECK(summary.measures == 2);
-    CHECK(summary.beats == 2);
-    CHECK(summary.notes == 2);
+    CHECK(summary.cells == 2);
+    CHECK(summary.columns == 2);
+    CHECK(summary.notes == 3);
     CHECK(summary.abstained == 1);
 }

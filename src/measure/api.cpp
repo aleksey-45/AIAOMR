@@ -4,17 +4,17 @@
 #include <utility>
 #include <vector>
 
-#include "align.hpp"
-#include "assemble.hpp"
 #include "internal.hpp"
-#include "rhythm.hpp"
 #include "tab_digits.hpp"
 
-// M3d：几何校验 → TAB 数字块 → 五线谱节奏 → TAB×节奏对齐 → 逐拍装配。
-// 任一步判不准就整格 abstain（原因码透传/align_conflict/自洽失败），不补音、不猜时值。
+// M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + tab_glyphs）→ 按 x 分组为 TabColumn
+// → 证据。节奏/时值/对齐不在本层；判不准给 Abstain/原因码，不猜品位。
 
 namespace aiaomr::measure {
 namespace {
+
+// 同一列内同弦出现两个品数：不猜哪个是弹响，丢弃后出现者并留原因码。
+constexpr const char* kDuplicateString = "duplicate_string";
 
 common::Error measure_failed(std::string message) {
     return common::make_error(common::ErrorCode::kMeasureFailed, "measure: " + std::move(message));
@@ -36,6 +36,87 @@ common::Json warning_json(const Warning& warning) {
     return item;
 }
 
+int block_center_x2(const detail::TabBlock& block) {
+    return block.box.x * 2 + block.box.width;
+}
+
+// 可读块 → TabColumn 分组：按块中心 x 升序，中心差 <= columns.chord_gap_deg x 弦距视为同列；
+// 列内按弦号升序（GP5 和弦顺序）；同列同弦重复丢后出现者并进 evidence（原因码，不猜）。
+// x_ratio = 列中心 x / 裁片宽（0..1，见 api.hpp 归一化口径）。
+std::vector<TabColumn> group_columns(const std::vector<detail::TabBlock>& blocks, double spacing,
+                                     int image_width, const MeasureThresholds& thresholds,
+                                     std::vector<Evidence>& evidence) {
+    std::vector<const detail::TabBlock*> readable;
+    readable.reserve(blocks.size());
+    for (const detail::TabBlock& block : blocks) {
+        if (block.readable) {
+            readable.push_back(&block);
+        }
+    }
+    std::sort(readable.begin(), readable.end(),
+              [](const detail::TabBlock* left, const detail::TabBlock* right) {
+                  if (block_center_x2(*left) != block_center_x2(*right)) {
+                      return block_center_x2(*left) < block_center_x2(*right);
+                  }
+                  return left->string < right->string;
+              });
+
+    struct Group {
+        double center_sum{0.0};
+        int count{0};
+        std::vector<TabNote> notes;
+        double confidence{1.0};
+    };
+    const double max_gap = std::max(0.0, thresholds.columns.chord_gap_deg) * spacing;
+    std::vector<Group> groups;
+    for (const detail::TabBlock* block : readable) {
+        const double center_x = block->box.x + block->box.width / 2.0;
+        const bool same_column =
+            !groups.empty() && center_x - groups.back().center_sum / groups.back().count <= max_gap;
+        if (!same_column) {
+            groups.push_back(Group{});
+        }
+        Group& group = groups.back();
+        const bool duplicate = std::any_of(
+            group.notes.begin(), group.notes.end(),
+            [block](const TabNote& note) { return note.string == block->string; });
+        if (duplicate) {
+            evidence.push_back({kDuplicateString, block->box, 0.0,
+                                "abstain " + std::string(kDuplicateString)});
+            continue;
+        }
+        group.notes.push_back(TabNote{block->string, block->value, block->tied, block->mute});
+        group.center_sum += center_x;
+        ++group.count;
+        group.confidence = std::min(group.confidence, block->confidence);
+    }
+
+    std::vector<TabColumn> columns;
+    columns.reserve(groups.size());
+    for (Group& group : groups) {
+        if (group.notes.empty()) {
+            continue;
+        }
+        std::sort(group.notes.begin(), group.notes.end(),
+                  [](const TabNote& left, const TabNote& right) {
+                      return left.string < right.string;
+                  });
+        TabColumn column;
+        const double center_x = group.center_sum / group.count;
+        column.x_ratio = image_width > 0
+                             ? static_cast<float>(std::clamp(center_x / image_width, 0.0, 1.0))
+                             : 0.0f;
+        column.notes = std::move(group.notes);
+        column.confidence = group.confidence;
+        columns.push_back(std::move(column));
+    }
+    std::stable_sort(columns.begin(), columns.end(),
+                     [](const TabColumn& left, const TabColumn& right) {
+                         return left.x_ratio < right.x_ratio;
+                     });
+    return columns;
+}
+
 }  // namespace
 
 Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
@@ -53,19 +134,9 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     if (context.strings <= 0) {
         return measure_failed("invalid context: strings=" + std::to_string(context.strings));
     }
-    if (context.ticks_per_beat <= 0) {
-        return measure_failed(
-            "invalid context: ticks_per_beat=" + std::to_string(context.ticks_per_beat));
-    }
-    if (context.beats_per_measure <= 0) {
-        return measure_failed(
-            "invalid context: beats_per_measure=" + std::to_string(context.beats_per_measure));
-    }
 
     MeasureData data;
     data.index = crop.index;
-    // M3 不做多小节休止展开，expanded_index 与显示格 index 相同（展开归 M4）。
-    data.expanded_index = crop.index;
     if (options.enable_ai_review) {
         // AI 审核不在 measure 层接线（M3 恒 false）；显式记录而不是静默忽略。
         data.warnings.push_back(
@@ -73,7 +144,7 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     }
 
     const detail::LineGeometry geometry =
-        detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, context);
+        detail::check_line_geometry(crop.image, crop.tab_lines, context);
     if (geometry.status == detail::LineCheck::kFatal) {
         return measure_failed(geometry.reason);
     }
@@ -82,12 +153,20 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
         return data;
     }
 
-    // TAB 数字块扫描 + 0-9 分类。证据自带可画标签，dump/review 不再重扫（避免两份识别逻辑）。
+    // TAB 数字块扫描 + 0-9 分类（tab_digits 内部调用 tab_glyphs）。
     const detail::TabScan scan =
         detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
+    if (!scan.reason.empty()) {
+        // 整格不可扫（空白/弦距非法/带太小等）-> abstain，原因码透传。
+        data.abstain = Abstain{scan.reason};
+        data.warnings.push_back(
+            {"tab_scan_unavailable", "tab_digits: " + scan.reason, std::nullopt});
+        return data;
+    }
+
+    // 证据：每个数字块都留框（可读的带弦号/品数标签，不可读的带原因码），dump/review 直接复用。
     data.evidence.reserve(scan.blocks.size());
     for (const detail::TabBlock& block : scan.blocks) {
-        // 证据自带可画标签：dump/review 不再重扫一遍（避免两份识别逻辑）。
         if (block.readable) {
             std::string label = block.tied ? "tie " : "";
             label += "s=" + std::to_string(block.string) + " f=" + std::to_string(block.value);
@@ -97,69 +176,32 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
             data.evidence.push_back({block.reason, block.box, 0.0, "abstain " + block.reason});
         }
     }
-    if (!scan.reason.empty()) {
-        data.warnings.push_back(
-            {"tab_scan_unavailable", "tab_digits: " + scan.reason, std::nullopt});
-    }
 
-    // 节奏几何（M3c）：非 ok 直接透传原因码（判不准/不支持都不硬读）。
-    auto rhythm = detect_rhythm(crop.image, crop.staff_lines, crop.deg, context, options);
-    if (!rhythm) {
-        return rhythm.error();
-    }
-    const RhythmReport& report = rhythm.value();
-    if (report.status != RhythmStatus::kOk) {
-        data.abstain = Abstain{report.reason};
-        return data;
-    }
-
-    // 对齐（计划 §4.3）：冲突整格弃权；孤立装饰块只进 evidence，不产 Note。
-    const detail::AlignResult alignment =
-        detail::align_onsets(report.events, scan.blocks, crop.deg, options.thresholds);
-    data.evidence.insert(data.evidence.end(), alignment.evidence.begin(),
-                         alignment.evidence.end());
-    if (!alignment.conflict.empty()) {
-        data.warnings.push_back({"align_conflict", alignment.conflict, std::nullopt});
-        data.abstain = Abstain{"align_conflict"};
-        return data;
-    }
-
-    // 装配（计划 §4.4）：小节时值自洽/同弦重复/品位越界判不准 → 弃权原因码，不猜。
-    detail::AssembleResult assembled =
-        detail::assemble_measure(alignment.onsets, report.evidence, context, options.thresholds);
-    data.evidence.insert(data.evidence.end(), assembled.evidence.begin(),
-                         assembled.evidence.end());
-    data.beats = std::move(assembled.beats);
-    if (!assembled.abstain.empty()) {
-        data.warnings.push_back({assembled.abstain, assembled.detail, std::nullopt});
-        data.abstain = Abstain{assembled.abstain};
-    }
+    // 空列（休止/多小节格）不是弃权：扫描可用但本格没有数字时 columns 为空、abstain 为空。
+    data.columns = group_columns(scan.blocks, scan.spacing, crop.image.width, options.thresholds,
+                                 data.evidence);
     return data;
 }
 
 common::Json to_json(const MeasureData& data) {
     common::Json json;
     json["index"] = data.index;
-    json["expanded_index"] = data.expanded_index;
-    common::Json beats = common::Json::array();
-    for (const Beat& beat : data.beats) {
-        common::Json beat_json;
-        beat_json["tick"] = beat.tick;
-        beat_json["duration_ticks"] = beat.duration_ticks;
-        beat_json["rest"] = beat.rest;
+    common::Json columns = common::Json::array();
+    for (const TabColumn& column : data.columns) {
+        common::Json column_json;
+        column_json["x_ratio"] = column.x_ratio;
+        column_json["confidence"] = column.confidence;
         common::Json notes = common::Json::array();
-        for (const Note& note : beat.notes) {
-            notes.push_back(common::Json{{"tick", note.tick},
-                                         {"duration_ticks", note.duration_ticks},
-                                         {"string", note.string},
+        for (const TabNote& note : column.notes) {
+            notes.push_back(common::Json{{"string", note.string},
                                          {"fret", note.fret},
-                                         {"tie_in", note.tie_in},
-                                         {"tie_out", note.tie_out}});
+                                         {"tied", note.tied},
+                                         {"mute", note.mute}});
         }
-        beat_json["notes"] = std::move(notes);
-        beats.push_back(std::move(beat_json));
+        column_json["notes"] = std::move(notes);
+        columns.push_back(std::move(column_json));
     }
-    json["beats"] = std::move(beats);
+    json["columns"] = std::move(columns);
     common::Json evidence = common::Json::array();
     for (const Evidence& item : data.evidence) {
         evidence.push_back(common::Json{{"kind", item.kind},
@@ -186,8 +228,8 @@ common::Json to_json(const MeasureResult& result) {
     json["schema_version"] = 1;
     json["layer"] = "measure";
     const detail::ResultSummary summary = detail::summarize(result);
-    json["summary"] = common::Json{{"measures", summary.measures},
-                                   {"beats", summary.beats},
+    json["summary"] = common::Json{{"cells", summary.cells},
+                                   {"columns", summary.columns},
                                    {"notes", summary.notes},
                                    {"abstained", summary.abstained}};
     // 按显示格 index 排序：聚合顺序与输入顺序无关，保证 JSON 可排序、两跑一致。
@@ -198,10 +240,7 @@ common::Json to_json(const MeasureResult& result) {
     }
     std::stable_sort(sorted.begin(), sorted.end(),
                      [](const MeasureData* left, const MeasureData* right) {
-                         if (left->index != right->index) {
-                             return left->index < right->index;
-                         }
-                         return left->expanded_index < right->expanded_index;
+                         return left->index < right->index;
                      });
     common::Json measures = common::Json::array();
     for (const MeasureData* data : sorted) {

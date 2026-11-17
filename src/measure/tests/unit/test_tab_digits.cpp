@@ -1,11 +1,8 @@
-// M3b：TAB 数字块扫描 + 0-9 分类 + 弦号/两位数/括号/滑线 + dump overlay + config 消费。
+// M3-TAB：TAB 数字块扫描 + 0-9 分类 + 弦号/两位数/括号/滑线 + dump overlay + config 消费。
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,15 +17,11 @@
 #include "../test_helpers.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
-#include "aiaomr/purify/api.hpp"
-#include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
 namespace common = aiaomr::common;
 namespace detail = aiaomr::measure::detail;
 namespace measure = aiaomr::measure;
-namespace purify = aiaomr::purify;
-namespace recognition = aiaomr::recognition;
 namespace skeleton = aiaomr::skeleton;
 namespace test = aiaomr::measure::test;
 namespace fs = std::filesystem;
@@ -52,8 +45,6 @@ detail::TabScan scan_of(const skeleton::MeasureCrop& crop,
                         const measure::ReadOptions& options = measure::ReadOptions{}) {
     measure::MeasureContext context;
     context.strings = static_cast<int>(crop.tab_lines.size());
-    context.ticks_per_beat = 480;
-    context.beats_per_measure = 4;
     context.video_scale = false;
     return detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
 }
@@ -66,14 +57,6 @@ std::vector<const detail::TabBlock*> readable_blocks(const detail::TabScan& scan
         }
     }
     return blocks;
-}
-
-std::optional<std::string> env_path(const char* name) {
-    const char* value = std::getenv(name);
-    if (value == nullptr || *value == '\0') {
-        return std::nullopt;
-    }
-    return std::string(value);
 }
 
 // 合成一个纯数字裁片：所有数字画在同一条弦上，x 递增。
@@ -262,7 +245,7 @@ TEST_CASE("tab_digits: 同弦超过 max_glyphs 个字形 -> too_many_glyphs 原�
     CHECK(scan.blocks.front().glyph_boxes.size() == 3);
 }
 
-TEST_CASE("tab_digits: read_measure 接线 evidence（tab_digit/tab_tie）且无节奏时弃权",
+TEST_CASE("tab_digits: read_measure 接线 columns（和弦/列序）与 evidence（tab_digit/tab_tie）",
           "[measure][tab_digits][api]") {
     test::CropSpec spec = digits_spec();
     spec.frets = {
@@ -274,9 +257,14 @@ TEST_CASE("tab_digits: read_measure 接线 evidence（tab_digit/tab_tie）且无
                                               measure::ReadOptions{});
     REQUIRE(result.ok());
     const measure::MeasureData& data = result.value();
-    CHECK(data.beats.empty());
-    REQUIRE(data.abstain.has_value());
-    CHECK(data.abstain->reason == "no_rhythm_events");
+    CHECK_FALSE(data.abstain.has_value());
+    REQUIRE(data.columns.size() == 2);
+    CHECK(data.columns[0].x_ratio < data.columns[1].x_ratio);
+    REQUIRE(data.columns[0].notes.size() == 1);
+    CHECK(data.columns[0].notes[0].string == 1);
+    CHECK(data.columns[0].notes[0].fret == 5);
+    REQUIRE(data.columns[1].notes.size() == 1);
+    CHECK(data.columns[1].notes[0].tied);
     REQUIRE(data.evidence.size() == 2);
     bool saw_tied = false;
     for (const measure::Evidence& evidence : data.evidence) {
@@ -347,121 +335,5 @@ TEST_CASE("tab_digits: config 阈值确有消费者（尺寸带/分类双闸改�
     REQUIRE(split.blocks.size() == 2);
     CHECK(split.blocks[0].value == 1);
     CHECK(split.blocks[1].value == 2);
-}
-
-// 真实 assessment 诊断：env 未设时跳过（测试默认离线、不依赖 assessment 图片）。
-TEST_CASE("tab_digits: assessment P 三曲真实裁片块统计（env 保护）",
-          "[measure][tab_digits][diagnostic]") {
-    const auto assessment = env_path("AIAOMR_ASSESSMENT_DIR");
-    if (!assessment) {
-        SUCCEED("AIAOMR_ASSESSMENT_DIR 未设置，跳过真实页诊断");
-        return;
-    }
-    const fs::path root(*assessment);
-    const fs::path out = test::make_temp_dir("tab_digits_assessment");
-    common::Json summary;
-    summary["schema_version"] = 1;
-    summary["layer"] = "measure";
-    common::Json units = common::Json::array();
-    for (const std::string unit : {"kletka", "night_dancer", "old_man_and_sea"}) {
-        const fs::path images_dir = root / "P" / unit / "images";
-        REQUIRE(fs::is_directory(images_dir));
-        std::vector<fs::path> files;
-        for (const auto& entry : fs::directory_iterator(images_dir)) {
-            if (entry.is_regular_file()) {
-                files.push_back(entry.path());
-            }
-        }
-        std::sort(files.begin(), files.end());
-        std::vector<common::Image> images;
-        for (const fs::path& file : files) {
-            auto decoded = common::decode_image(file);
-            REQUIRE(decoded.ok());
-            images.push_back(decoded.take());
-        }
-        recognition::ImageProfile profile;
-        profile.cls = recognition::InputClass::kP;
-        purify::PurifyOptions purify_options;
-        purify_options.max_side_px = 8192;
-        purify_options.enable_denoise = false;
-        purify_options.min_deskew_deg = 2.0;
-        for (const fs::path& file : files) {
-            purify_options.source_ids.push_back(file.filename().string());
-        }
-        const auto purified = purify::purify(
-            std::span<const common::Image>(images.data(), images.size()), profile, purify_options);
-        REQUIRE(purified.ok());
-        skeleton::SkeletonOptions skeleton_options;
-        const auto skeleton_result = skeleton::build_skeleton(purified.value(), skeleton_options);
-        REQUIRE(skeleton_result.ok());
-        const skeleton::SkeletonResult& skeleton = skeleton_result.value();
-
-        int cells = 0;
-        int readable_blocks = 0;
-        int total_blocks = 0;
-        std::map<std::string, int> reasons;
-        int tied_blocks = 0;
-        common::Json cells_json = common::Json::array();
-        for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-            measure::MeasureContext context;
-            context.strings = skeleton.meta.string_count;
-            context.ticks_per_beat = 480;
-            context.beats_per_measure = 4;
-            context.video_scale = false;
-            const auto data = measure::read_measure(crop, context, measure::ReadOptions{});
-            REQUIRE(data.ok());
-            ++cells;
-            common::Json cell;
-            cell["index"] = crop.index;
-            cell["blocks"] = 0;
-            cell["readable"] = 0;
-            cell["tied"] = 0;
-            common::Json cell_reasons = common::Json::array();
-            for (const measure::Evidence& evidence : data.value().evidence) {
-                ++total_blocks;
-                if (evidence.kind == "tab_digit" || evidence.kind == "tab_tie") {
-                    ++readable_blocks;
-                    if (evidence.kind == "tab_tie") {
-                        ++tied_blocks;
-                    }
-                } else {
-                    ++reasons[evidence.kind];
-                    cell_reasons.push_back(evidence.kind);
-                }
-            }
-            cell["blocks"] = static_cast<int>(data.value().evidence.size());
-            cell["readable"] = static_cast<int>(std::count_if(
-                data.value().evidence.begin(), data.value().evidence.end(),
-                [](const measure::Evidence& evidence) {
-                    return evidence.kind == "tab_digit" || evidence.kind == "tab_tie";
-                }));
-            cell["tied"] = static_cast<int>(std::count_if(
-                data.value().evidence.begin(), data.value().evidence.end(),
-                [](const measure::Evidence& evidence) { return evidence.kind == "tab_tie"; }));
-            cell["reasons"] = std::move(cell_reasons);
-            cells_json.push_back(std::move(cell));
-        }
-        common::Json reasons_json = common::Json::object();
-        for (const auto& [reason, count] : reasons) {
-            reasons_json[reason] = count;
-        }
-        common::Json unit_json;
-        unit_json["unit"] = unit;
-        unit_json["pages"] = static_cast<int>(files.size());
-        unit_json["cells"] = cells;
-        unit_json["total_blocks"] = total_blocks;
-        unit_json["readable_blocks"] = readable_blocks;
-        unit_json["tied_blocks"] = tied_blocks;
-        unit_json["reasons"] = std::move(reasons_json);
-        unit_json["cells_per_measure"] = std::move(cells_json);
-        units.push_back(std::move(unit_json));
-        CHECK(total_blocks >= readable_blocks);
-    }
-    summary["units"] = std::move(units);
-    std::ofstream stream(out / "tab_digits_assessment.json", std::ios::binary);
-    REQUIRE(stream.good());
-    stream << common::write_json_string(summary) << "\n";
-    stream.close();
-    CHECK(fs::is_regular_file(out / "tab_digits_assessment.json"));
 }
 

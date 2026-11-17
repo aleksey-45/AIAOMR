@@ -10,8 +10,9 @@
 #include "internal.hpp"
 
 // 人工审核导出：平铺写 measure.json、measure_XXX.overlay.png 与 annotations.measure.json。
-// M3b 起 annotations 里的 TAB 证据项带弦号/品数标签（"s=2 f=5" / "tie s=1 f=3"），
-// 颜色按 manual_review_spec §1.5；不可读块保留原因码，不猜。
+// TAB-only：annotations 里的证据项带弦号/品数标签（"s=2 f=5" / "tie s=1 f=3"），
+// 颜色按 manual_review_spec §1.5；不可读块保留原因码，不猜。根节点带 summary 计数，
+// 供人工快速对照 measure.json（不含时值/beat 字段）。
 
 namespace aiaomr::measure {
 namespace {
@@ -94,6 +95,11 @@ void review_dump(const MeasureResult& result, const common::DumpOptions& options
     annotations["layer"] = "measure";
     annotations["images_written"] = options.images;
     annotations["scale"] = 1.0;   // overlay 与裁片 1:1，不缩小存储
+    const detail::ResultSummary summary = detail::summarize(result);
+    annotations["summary"] = common::Json{{"cells", summary.cells},
+                                          {"columns", summary.columns},
+                                          {"notes", summary.notes},
+                                          {"abstained", summary.abstained}};
     annotations["items"] = std::move(items);
     std::ofstream stream(options.dir / "annotations.measure.json", std::ios::binary);
     if (stream) {

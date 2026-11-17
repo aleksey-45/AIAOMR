@@ -1,35 +1,30 @@
-# measure 层参数（M3a 接线；每个键在 src/measure/config.cpp::load_options 有唯一映射字段）。
-# 映射：[measure] 段；缺键/坏类型回退默认值（默认值 = 计划 docs/plan/20261117measure_plan.md §4 口径）。
-# 单位：deg = 谱线间距（裁片像素）；px = 裁片像素；ratio/accept/margin 无量纲。
-# 消费方：M3a 只把键映射进 ReadOptions.thresholds（契约）；M3b–M3e 的检测模块读取对应分组。
+# measure 层参数（M3-TAB；每个键在 src/measure/config.cpp::load_options 有唯一映射字段）。
+# 映射：[measure] 段；缺键/坏类型回退默认值。
+# 单位：弦距 = TAB 相邻弦线中位间距（裁片像素）。本层所有 *_deg 长度阈值都以**弦距**为单位，
+# 不是 px、也不是五线谱 deg；ratio/accept/margin 无量纲。
 
 [measure]
 enable_ai_review = false              # M3 恒 false；true 时 read_measure 记 warning，不调 AI
 
-# ---- tab_digits.cpp（M3b）：TAB 数字块扫描 + 弦号分配 ----
-tab_band_pad_deg = 0.5                # tab_lines 带上下各放宽（deg）
-tab_block_width_min_deg = 0.15        # 数字块宽带下限（deg）
-tab_block_width_max_deg = 0.80        # 数字块宽带上限（deg）
-tab_block_height_min_deg = 0.45       # 数字块高带下限（deg）
-tab_block_height_max_deg = 1.00       # 数字块高带上限（deg）
-tab_block_min_area_deg2 = 0.03        # 数字块面积下限（deg^2）
-tab_glyph_gap_deg = 0.35              # 同块多字形合并的最大间隙（deg）
+# ---- tab_digits.cpp（M3b）：TAB 数字块扫描 + 弦号分配（长度单位=弦距）----
+tab_band_pad_deg = 0.5                # tab_lines 带上下各放宽（弦距）
+tab_block_width_min_deg = 0.15        # 数字块宽带下限（弦距）
+tab_block_width_max_deg = 0.80        # 数字块宽带上限（弦距）
+tab_block_height_min_deg = 0.45       # 数字块高带下限（弦距）
+tab_block_height_max_deg = 1.00       # 数字块高带上限（弦距）
+tab_block_min_area_deg2 = 0.03        # 数字块面积下限（弦距^2）
+tab_glyph_gap_deg = 0.35              # 同块多字形合并的最大间隙（弦距）
 tab_max_glyphs = 2                    # 一个数字块最多字形数（两位品味数）
-tab_string_center_max_deg = 0.5       # 块中心离最近弦线超过该值不判弦号（deg）
+tab_string_center_max_deg = 0.5       # 块中心离最近弦线超过该值不判弦号（弦距）
 tab_slide_height_ratio = 0.82         # 滑弦斜线剔除：高 < 同弦中位高 x 该比例
 tab_slide_width_ratio = 0.90          # 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例
 
-# ---- tab_glyphs.cpp（M3b）：0-9 模板分类双闸 ----
+# ---- tab_glyphs.cpp（M3b）：0-9 模板分类双闸；归一化画布 16x24 ----
 glyph_template_width = 16             # 归一化模板宽（px）
 glyph_template_height = 24            # 归一化模板高（px）
-glyph_accept_min = 0.75               # 模板分下限（0..1）；沿用 M2 印刷号模板闸
-glyph_margin_min = 0.05               # 第一名与第二名分差下限（0..1）；同上
+glyph_accept_min = 0.75               # 模板分下限（0..1）
+glyph_margin_min = 0.05               # 第一名与第二名分差下限（0..1）
 
-# ---- rhythm.cpp（M3c）：五线谱带节奏几何 ----
-rhythm_staff_band_pad_deg = 0.5       # staff_lines 带上下各放宽（deg）
+# ---- columns（api.cpp 分组）：同 x 数字块合成一列/和弦 ----
+column_chord_gap_deg = 0.5            # 相邻块中心 x 差 <= 该值（弦距）视为同一列
 
-# ---- align.cpp（M3c）：TAB 数字块 x 对齐五线谱事件 ----
-align_tolerance_deg = 0.6             # 块中心到事件 x 的最大容差（deg）
-
-# ---- assemble.cpp（M3d）：逐拍装配与自洽校验 ----
-assemble_max_fret = 24                # 品位上限；越界音 abstain（不猜）

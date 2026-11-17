@@ -1,9 +1,14 @@
 #pragma once
 
-// TAB 数字块扫描（M3b）：在裁片的 TAB 弦带内找数字连通域，合并两位数、剥离括号 tie、
+// TAB 数字块扫描（M3-TAB）：在裁片的 TAB 弦带内找数字连通域，合并两位数、剥离括号 tie、
 // 剔除滑弦斜线，按块中心 y 分配弦号，并调用 tab_glyphs 读 0-9。
-// 判据全部以 TAB 弦距为单位（TAB 弦线中位间距 px；本模块注释里简称 deg/tab-deg），
-// 阈值从 MeasureThresholds.tab_digits / .glyphs 读取。
+//
+// 坐标/单位归一化（与 api.hpp 文件头一致，用户重点确认）：
+// - 进入本模块前裁片已由 skeleton 换算到裁片左上角坐标（px）；
+// - 本模块所有几何长度阈值都以 TAB 弦距 tab_spacing 为单位（相邻 TAB 弦线中位间距，px），
+//   不用 px、不用五线谱 deg；阈值从 MeasureThresholds.tab_digits / .glyphs 读取；
+// - 输出 TabBlock.box 是裁片像素坐标（证据框/dump 用）；块中心 x 由 api 层换算成
+//   x_ratio = 列中心 / 裁片宽 后分组为 TabColumn。
 // 内部头，只允许 src/measure/ 内 include。
 
 #include <string>
