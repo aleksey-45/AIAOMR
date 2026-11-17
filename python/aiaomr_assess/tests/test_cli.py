@@ -38,5 +38,11 @@ def test_default_until_is_purify_compatible() -> None:
     assert args.no_deterministic is False
 
 
+def test_until_measure_is_accepted() -> None:
+    parser = cli.build_parser()
+    args = parser.parse_args(["--until", "measure", "--set", "assessment/P"])
+    assert args.until == "measure"
+
+
 def test_module_entrypoint_importable() -> None:
     assert "aiaomr_assess.cli" in sys.modules
