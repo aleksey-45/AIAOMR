@@ -71,6 +71,30 @@ def _truth_line(unit: dict[str, Any]) -> str:
             f"truth_scope_sum={info.get('scope_measure_sum')}")
 
 
+def _measure_metric(unit: dict[str, Any], name: str) -> str:
+    measure = unit.get("measure") or {}
+    metric = (measure.get("metrics") or {}).get(name) or {}
+    status = metric.get("status", "—")
+    value = metric.get("value")
+    if name in ("note_f1", "onset_f1", "bar_duration_ok", "measure_coverage", "abstain_rate"):
+        return f"{value} {status}" if value is not None else status
+    if name == "fabrication":
+        return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
+    if name == "multi_rest_expansion":
+        return status
+    if name == "crop_ok":
+        return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
+    return status
+
+
+def _measure_counters(unit: dict[str, Any]) -> tuple[str, str]:
+    measure = unit.get("measure") or {}
+    metrics = measure.get("metrics") or {}
+    coverage = metrics.get("measure_coverage") or {}
+    return (f"{_fmt(coverage.get('actual'))}/{_fmt(coverage.get('expected'))}",
+            f"{_fmt(measure.get('actual_notes'))}/{_fmt(measure.get('expected_notes'))}")
+
+
 def write_report(report: dict[str, Any], report_path: Path) -> None:
     report_path = Path(report_path)
     report_path.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +145,25 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_metric_cell(unit, 'multirest_exact')} | {_metric_cell(unit, 'crop_ok')} | "
                 f"{_metric_cell(unit, 'deterministic')} | "
                 f"{_metric_cell(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
+    elif report.get("until") == "measure":
+        lines.append("| class | id | status | cells covered/exp | notes act/exp | "
+                     "note_f1 | onset_f1 | bar_ok | coverage | abstain | fabrication | "
+                     "multi_rest | crop | deterministic | fatal_free | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            cells_cell, notes_cell = _measure_counters(unit)
+            lines.append(
+                f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                f"{cells_cell} | {notes_cell} | "
+                f"{_measure_metric(unit, 'note_f1')} | {_measure_metric(unit, 'onset_f1')} | "
+                f"{_measure_metric(unit, 'bar_duration_ok')} | "
+                f"{_measure_metric(unit, 'measure_coverage')} | "
+                f"{_measure_metric(unit, 'abstain_rate')} | "
+                f"{_measure_metric(unit, 'fabrication')} | "
+                f"{_measure_metric(unit, 'multi_rest_expansion')} | "
+                f"{_measure_metric(unit, 'crop_ok')} | "
+                f"{_measure_metric(unit, 'deterministic')} | "
+                f"{_measure_metric(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
     else:
         lines.append("| class | id | status | pages | warnings | review |")
         lines.append("|---|---|---|---|---|---|")
@@ -256,6 +299,106 @@ def render_markdown(report: dict[str, Any]) -> str:
                              (" …" if len(cells) > 20 else ""))
         else:
             lines.append("- 无")
+        lines.append("")
+    elif report.get("until") == "measure":
+        lines.append("## expected 计数（measure truth）")
+        lines.append("")
+        lines.append("| unit | gp5 小节 | truth 显示格 | 展开小节 | truth 音数 | "
+                     "ticks_per_beat | record_only | truth_scope |")
+        lines.append("|---|---|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            truth_info = unit.get("truth") or {}
+            lines.append(
+                f"| {unit.get('id')} | {_fmt(truth_info.get('gp5_measures'))} | "
+                f"{_fmt(truth_info.get('scope_display_cells'))} | "
+                f"{_fmt(truth_info.get('scope_measure_sum'))} | "
+                f"{_fmt(truth_info.get('scope_notes'))} | "
+                f"{_fmt(truth_info.get('ticks_per_beat'))} | "
+                f"{bool(truth_info.get('record_only'))} | "
+                f"{_fmt(truth_info.get('scope_kind'))} "
+                f"{_fmt(truth_info.get('scope_printed_from'))}–"
+                f"{_fmt(truth_info.get('scope_printed_to'))} |")
+        lines.append("")
+
+        failures = [(unit, line) for unit in report.get("units", [])
+                    for line in unit.get("failures") or []]
+        errors = [(unit, unit.get("error")) for unit in report.get("units", [])
+                  if unit.get("status") == "error" and unit.get("error")]
+        lines.append("## 失败项（unit + metric + actual/expected）")
+        lines.append("")
+        if failures:
+            for unit, line in failures:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+                diff_cells = (unit.get("measure") or {}).get("diff_cells") or []
+                if diff_cells:
+                    lines.append(f"  - 前 5 个差异显示格：{diff_cells}")
+        elif not errors:
+            lines.append("- 无（当前全部硬门通过）")
+        else:
+            lines.append("- 无硬门失败（error 单元见下）")
+        lines.append("")
+        if errors:
+            lines.append("## 错误（工具/数据，退出码 2）")
+            lines.append("")
+            for unit, error in errors:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {error}")
+            lines.append("")
+
+        pending = [(unit, line) for unit in report.get("units", [])
+                   for line in unit.get("pending") or []]
+        lines.append("## pending（硬门待接线/待冻结，不算通过）")
+        lines.append("")
+        if pending:
+            for unit, line in pending:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无（硬门所需字段都已接线）")
+        lines.append("")
+
+        expected_notes = [(unit, line) for unit in report.get("units", [])
+                          for line in unit.get("expected_pending") or []]
+        lines.append("## expected 备注（口径/未冻结项，不参与硬门）")
+        lines.append("")
+        if expected_notes:
+            for unit, line in expected_notes:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
+        lines.append("")
+
+        record_diffs = []
+        for unit in report.get("units", []):
+            for name, metric in ((unit.get("measure") or {}).get("metrics") or {}).items():
+                if metric.get("gate") or metric.get("status") == "pass":
+                    continue
+                record_diffs.append((unit, name, metric))
+        lines.append("## 记录项差异（不进硬门，供 Lead 判断）")
+        lines.append("")
+        if record_diffs:
+            lines.append("| unit | metric | actual | expected | detail |")
+            lines.append("|---|---|---|---|---|")
+            for unit, name, metric in record_diffs:
+                lines.append(
+                    f"| {unit.get('class')}/{unit.get('id')} | {name} | "
+                    f"{_fmt(metric.get('actual', metric.get('value')))} | "
+                    f"{_fmt(metric.get('expected'))} | {metric.get('detail', '')} |")
+        else:
+            lines.append("- 无")
+        lines.append("")
+
+        lines.append("## 逐格 abstain/差异（前 10 格）")
+        lines.append("")
+        abstain_units = [unit for unit in report.get("units", [])
+                         if (unit.get("measure") or {}).get("abstain_reasons")]
+        if abstain_units:
+            for unit in abstain_units:
+                measure = unit.get("measure") or {}
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` "
+                             f"abstain={measure.get('abstained')}/{measure.get('expected_cells')}，"
+                             f"原因={measure.get('abstain_reasons')}；"
+                             f"diff cells={measure.get('diff_cells')}")
+        else:
+            lines.append("- 无 abstain")
         lines.append("")
     else:
         lines.append("## 说明")

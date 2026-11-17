@@ -1,0 +1,1768 @@
+{
+  "schema_version": 1,
+  "layer": "measure",
+  "unit": "old_man_and_sea",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-11-17",
+  "record_only": false,
+  "ticks_per_beat": 480,
+  "truth": {
+    "path": "truth/old_man_and_sea.gp5",
+    "gp5_measures": 38,
+    "string_count": 4,
+    "notes_total": 111,
+    "rest_beats": 24,
+    "tie_in_total": 0,
+    "duration_histogram": {
+      "4": 1,
+      "8": 110
+    },
+    "bar_mismatches": []
+  },
+  "truth_scope": {
+    "kind": "printed_range",
+    "printed_from": 1,
+    "printed_to": 38,
+    "display_cells": 17,
+    "sum_multi_rest": 38,
+    "note_count": 111
+  },
+  "display_model": {
+    "kind": "explicit",
+    "reason": "GP5 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
+    "explicit_runs": [
+      {
+        "first": 1,
+        "last": 24,
+        "chunks": [
+          8,
+          8,
+          8
+        ]
+      }
+    ]
+  },
+  "full_page": {
+    "display_cells": 58,
+    "sum_multi_rest": 137,
+    "note_count": 111,
+    "record_note": "整页超出 truth_scope 的部分不生成 expected cells；只记录 truth 覆盖面"
+  },
+  "cells": [
+    {
+      "index": 1,
+      "printed": 1,
+      "multi_rest_count": 8,
+      "source_measures": [
+        1,
+        8
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": []
+    },
+    {
+      "index": 2,
+      "printed": 9,
+      "multi_rest_count": 8,
+      "source_measures": [
+        9,
+        16
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": []
+    },
+    {
+      "index": 3,
+      "printed": 17,
+      "multi_rest_count": 8,
+      "source_measures": [
+        17,
+        24
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": []
+    },
+    {
+      "index": 4,
+      "printed": 25,
+      "multi_rest_count": 1,
+      "source_measures": [
+        25,
+        25
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "printed": 26,
+      "multi_rest_count": 1,
+      "source_measures": [
+        26,
+        26
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "printed": 27,
+      "multi_rest_count": 1,
+      "source_measures": [
+        27,
+        27
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "printed": 28,
+      "multi_rest_count": 1,
+      "source_measures": [
+        28,
+        28
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "printed": 29,
+      "multi_rest_count": 1,
+      "source_measures": [
+        29,
+        29
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "printed": 30,
+      "multi_rest_count": 1,
+      "source_measures": [
+        30,
+        30
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "printed": 31,
+      "multi_rest_count": 1,
+      "source_measures": [
+        31,
+        31
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "printed": 32,
+      "multi_rest_count": 1,
+      "source_measures": [
+        32,
+        32
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 12,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 12,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 12,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 10,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 10,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 10,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "printed": 33,
+      "multi_rest_count": 1,
+      "source_measures": [
+        33,
+        33
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "printed": 34,
+      "multi_rest_count": 1,
+      "source_measures": [
+        34,
+        34
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "printed": 35,
+      "multi_rest_count": 1,
+      "source_measures": [
+        35,
+        35
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "printed": 36,
+      "multi_rest_count": 1,
+      "source_measures": [
+        36,
+        36
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 5,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "printed": 37,
+      "multi_rest_count": 1,
+      "source_measures": [
+        37,
+        37
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 6,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "printed": 38,
+      "multi_rest_count": 1,
+      "source_measures": [
+        38,
+        38
+      ],
+      "time_signature": {
+        "beats": 4,
+        "beat_type": 4
+      },
+      "bar_ticks": 1920,
+      "beats": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 1,
+              "fret": 8,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "pending": [],
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 38 小节 / 111 音 / 24 个休止 beat；expected cells=17、展开小节=38、scope 内音数=111。"
+}

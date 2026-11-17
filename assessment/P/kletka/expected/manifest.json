@@ -2,6 +2,7 @@
   "schema_version": 1,
   "expected_version": 1,
   "files": {
-    "skeleton.json": "c1db2bd8703479248f1a05b8d750a34f14ad7ea6a7485e71edd695f751aab268"
+    "skeleton.json": "c1db2bd8703479248f1a05b8d750a34f14ad7ea6a7485e71edd695f751aab268",
+    "measure.json": "e853df29c013310e6f4403c9cf34a8781963c2a327db1745cfa94a7cf2f6e5b8"
   }
 }
