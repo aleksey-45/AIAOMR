@@ -232,7 +232,7 @@ inline std::vector<skeleton::MeasureCrop> make_measure_crops(int count, const Cr
     return crops;
 }
 
-// 把一组合法裁片读成 MeasureResult（M3b：evidence 记 TAB 数字块，beats 仍空）。
+// 把一组合法裁片读成 MeasureResult（M3d：真装配 beats；空白裁片按节奏原因弃权）。
 // 同时按输入契约只拷贝小节图/相对线位到 frames（导出用，不带页面/全局字段）。
 inline MeasureFrame make_frame(const skeleton::MeasureCrop& crop, int index) {
     MeasureFrame frame;

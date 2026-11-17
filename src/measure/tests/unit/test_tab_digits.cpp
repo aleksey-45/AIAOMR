@@ -262,7 +262,7 @@ TEST_CASE("tab_digits: 同弦超过 max_glyphs 个字形 -> too_many_glyphs 原�
     CHECK(scan.blocks.front().glyph_boxes.size() == 3);
 }
 
-TEST_CASE("tab_digits: read_measure 接线 evidence（tab_digit/tab_tie）且仍弃权节奏",
+TEST_CASE("tab_digits: read_measure 接线 evidence（tab_digit/tab_tie）且无节奏时弃权",
           "[measure][tab_digits][api]") {
     test::CropSpec spec = digits_spec();
     spec.frets = {
@@ -276,7 +276,7 @@ TEST_CASE("tab_digits: read_measure 接线 evidence（tab_digit/tab_tie）且仍
     const measure::MeasureData& data = result.value();
     CHECK(data.beats.empty());
     REQUIRE(data.abstain.has_value());
-    CHECK(data.abstain->reason == "rhythm_not_implemented");
+    CHECK(data.abstain->reason == "no_rhythm_events");
     REQUIRE(data.evidence.size() == 2);
     bool saw_tied = false;
     for (const measure::Evidence& evidence : data.evidence) {

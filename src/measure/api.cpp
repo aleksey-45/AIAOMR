@@ -4,11 +4,14 @@
 #include <utility>
 #include <vector>
 
+#include "align.hpp"
+#include "assemble.hpp"
 #include "internal.hpp"
+#include "rhythm.hpp"
 #include "tab_digits.hpp"
 
-// M3a：契约与兜底。合法裁片显式弃权（rhythm_not_implemented），不造假 beats；
-// M3b 起在弃权前先把 TAB 数字块写进 evidence（数字/弦号证据，装配归 M3d）。
+// M3d：几何校验 → TAB 数字块 → 五线谱节奏 → TAB×节奏对齐 → 逐拍装配。
+// 任一步判不准就整格 abstain（原因码透传/align_conflict/自洽失败），不补音、不猜时值。
 
 namespace aiaomr::measure {
 namespace {
@@ -79,8 +82,7 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
         return data;
     }
 
-    // M3b：TAB 数字块扫描 + 0-9 分类。块写进 evidence；可读块 kind=tab_digit、括号 tie 块
-    // kind=tab_tie、不可读块 kind=原因码（不猜）。弦号/品数级 Note 仍归 M3d 装配。
+    // TAB 数字块扫描 + 0-9 分类。证据自带可画标签，dump/review 不再重扫（避免两份识别逻辑）。
     const detail::TabScan scan =
         detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
     data.evidence.reserve(scan.blocks.size());
@@ -100,8 +102,38 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
             {"tab_scan_unavailable", "tab_digits: " + scan.reason, std::nullopt});
     }
 
-    // 节奏几何（M3c）与装配（M3d）未落地：仍显式弃权，beats 为空，不造假。
-    data.abstain = Abstain{"rhythm_not_implemented"};
+    // 节奏几何（M3c）：非 ok 直接透传原因码（判不准/不支持都不硬读）。
+    auto rhythm = detect_rhythm(crop.image, crop.staff_lines, crop.deg, context, options);
+    if (!rhythm) {
+        return rhythm.error();
+    }
+    const RhythmReport& report = rhythm.value();
+    if (report.status != RhythmStatus::kOk) {
+        data.abstain = Abstain{report.reason};
+        return data;
+    }
+
+    // 对齐（计划 §4.3）：冲突整格弃权；孤立装饰块只进 evidence，不产 Note。
+    const detail::AlignResult alignment =
+        detail::align_onsets(report.events, scan.blocks, crop.deg, options.thresholds);
+    data.evidence.insert(data.evidence.end(), alignment.evidence.begin(),
+                         alignment.evidence.end());
+    if (!alignment.conflict.empty()) {
+        data.warnings.push_back({"align_conflict", alignment.conflict, std::nullopt});
+        data.abstain = Abstain{"align_conflict"};
+        return data;
+    }
+
+    // 装配（计划 §4.4）：小节时值自洽/同弦重复/品位越界判不准 → 弃权原因码，不猜。
+    detail::AssembleResult assembled =
+        detail::assemble_measure(alignment.onsets, report.evidence, context, options.thresholds);
+    data.evidence.insert(data.evidence.end(), assembled.evidence.begin(),
+                         assembled.evidence.end());
+    data.beats = std::move(assembled.beats);
+    if (!assembled.abstain.empty()) {
+        data.warnings.push_back({assembled.abstain, assembled.detail, std::nullopt});
+        data.abstain = Abstain{assembled.abstain};
+    }
     return data;
 }
 

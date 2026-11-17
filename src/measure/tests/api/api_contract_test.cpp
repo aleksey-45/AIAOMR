@@ -28,7 +28,7 @@ void require_failed_with_measure_code(const common::Result<measure::MeasureData>
 
 }  // namespace
 
-TEST_CASE("measure api: 合法裁片 -> abstain rhythm_not_implemented，不造假 beats", "[measure][api]") {
+TEST_CASE("measure api: 合法裁片但无节奏事件 -> abstain，不造假 beats", "[measure][api]") {
     const skeleton::MeasureCrop crop = valid_crop();
     const measure::MeasureContext context = test::make_context(test::CropSpec{});
     const auto result = measure::read_measure(crop, context, measure::ReadOptions{});
@@ -39,7 +39,7 @@ TEST_CASE("measure api: 合法裁片 -> abstain rhythm_not_implemented，不造�
     CHECK(data.beats.empty());
     CHECK(data.evidence.empty());
     REQUIRE(data.abstain.has_value());
-    CHECK(data.abstain->reason == "rhythm_not_implemented");
+    CHECK(data.abstain->reason == "no_rhythm_events");
 }
 
 TEST_CASE("measure api: 空图 -> E_MEASURE_FAILED", "[measure][api]") {
@@ -141,7 +141,7 @@ TEST_CASE("measure api: enable_ai_review=true 记 warning 且仍 abstain", "[mea
         measure::read_measure(valid_crop(), test::make_context(test::CropSpec{}), options);
     REQUIRE(result.ok());
     REQUIRE(result.value().abstain.has_value());
-    CHECK(result.value().abstain->reason == "rhythm_not_implemented");
+    CHECK(result.value().abstain->reason == "no_rhythm_events");
     REQUIRE(result.value().warnings.size() == 1);
     CHECK(result.value().warnings.front().code == "ai_review_unsupported");
 }
