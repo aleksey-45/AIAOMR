@@ -1,4 +1,4 @@
-// M3a：measure 参数接线（configs/measure.toml -> ReadOptions/MeasureThresholds）。
+// M3-TAB：measure 参数接线（configs/measure.toml -> ReadOptions/MeasureThresholds）。
 #include <set>
 #include <string>
 
@@ -19,9 +19,9 @@ TEST_CASE("measure config: 无 [measure] 段 -> 全默认值", "[measure][config
     CHECK(options.value().thresholds == measure::MeasureThresholds{});
 }
 
-TEST_CASE("measure config: 默认值 = 计划 §4 口径", "[measure][config]") {
+TEST_CASE("measure config: 默认值（TAB-only：tab_digits/glyphs/columns）", "[measure][config]") {
     const measure::MeasureThresholds thresholds;
-    // tab_digits（计划 §4.1）
+    // tab_digits（长度单位 = TAB 弦距）
     CHECK(thresholds.tab_digits.band_pad_deg == 0.5);
     CHECK(thresholds.tab_digits.block_width_min_deg == 0.15);
     CHECK(thresholds.tab_digits.block_width_max_deg == 0.80);
@@ -33,26 +33,24 @@ TEST_CASE("measure config: 默认值 = 计划 §4 口径", "[measure][config]") 
     CHECK(thresholds.tab_digits.string_center_max_deg == 0.5);
     CHECK(thresholds.tab_digits.slide_height_ratio == 0.82);
     CHECK(thresholds.tab_digits.slide_width_ratio == 0.90);
-    // glyphs（16x24 归一化模板 + 双闸，沿用 M2 印刷号口径）
+    // glyphs（16x24 归一化画布 + 双闸）
     CHECK(thresholds.glyphs.template_width == 16);
     CHECK(thresholds.glyphs.template_height == 24);
     CHECK(thresholds.glyphs.accept_min == 0.75);
     CHECK(thresholds.glyphs.margin_min == 0.05);
-    // rhythm / align / assemble（计划 §4.2–§4.4）
-    CHECK(thresholds.rhythm.staff_band_pad_deg == 0.5);
-    CHECK(thresholds.align.tolerance_deg == 0.6);
-    CHECK(thresholds.assemble.max_fret == 24);
+    // columns（同列间隙）
+    CHECK(thresholds.columns.chord_gap_deg == 0.5);
 }
 
 TEST_CASE("measure config: 缺键回退默认值", "[measure][config]") {
-    const common::Json config = {{"measure", {{"align_tolerance_deg", 1.25}}}};
+    const common::Json config = {{"measure", {{"column_chord_gap_deg", 0.8}}}};
     const auto options = measure::load_options(config);
     REQUIRE(options.ok());
-    CHECK(options.value().thresholds.align.tolerance_deg == 1.25);
+    CHECK(options.value().thresholds.columns.chord_gap_deg == 0.8);
     CHECK(options.value().thresholds.tab_digits.band_pad_deg == 0.5);
     CHECK(options.value().thresholds == [&] {
         measure::MeasureThresholds expected;
-        expected.align.tolerance_deg = 1.25;
+        expected.columns.chord_gap_deg = 0.8;
         return expected;
     }());
 }
@@ -77,9 +75,7 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
              {"glyph_template_height", 20},
              {"glyph_accept_min", 0.7},
              {"glyph_margin_min", 0.1},
-             {"rhythm_staff_band_pad_deg", 0.6},
-             {"align_tolerance_deg", 0.5},
-             {"assemble_max_fret", 22},
+             {"column_chord_gap_deg", 0.6},
          }}};
     const auto options = measure::load_options(config);
     REQUIRE(options.ok());
@@ -100,9 +96,7 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
     CHECK(t.glyphs.template_height == 20);
     CHECK(t.glyphs.accept_min == 0.7);
     CHECK(t.glyphs.margin_min == 0.1);
-    CHECK(t.rhythm.staff_band_pad_deg == 0.6);
-    CHECK(t.align.tolerance_deg == 0.5);
-    CHECK(t.assemble.max_fret == 22);
+    CHECK(t.columns.chord_gap_deg == 0.6);
 }
 
 TEST_CASE("measure config: 坏类型回退默认值不崩溃", "[measure][config]") {
@@ -113,8 +107,7 @@ TEST_CASE("measure config: 坏类型回退默认值不崩溃", "[measure][config
              {"tab_band_pad_deg", "wide"},
              {"tab_max_glyphs", true},
              {"glyph_accept_min", "high"},
-             {"align_tolerance_deg", false},
-             {"assemble_max_fret", "24"},
+             {"column_chord_gap_deg", false},
          }}};
     const auto options = measure::load_options(config);
     REQUIRE(options.ok());
@@ -122,17 +115,16 @@ TEST_CASE("measure config: 坏类型回退默认值不崩溃", "[measure][config
     CHECK(options.value().thresholds.tab_digits.band_pad_deg == 0.5);
     CHECK(options.value().thresholds.tab_digits.max_glyphs == 2);
     CHECK(options.value().thresholds.glyphs.accept_min == 0.75);
-    CHECK(options.value().thresholds.align.tolerance_deg == 0.6);
-    CHECK(options.value().thresholds.assemble.max_fret == 24);
+    CHECK(options.value().thresholds.columns.chord_gap_deg == 0.5);
     CHECK(options.value().thresholds == measure::MeasureThresholds{});
 }
 
 TEST_CASE("measure config: 未知键忽略（与 skeleton/purify 一致）", "[measure][config]") {
     const common::Json config = {
-        {"measure", {{"made_up_threshold", 42}, {"align_tolerance_deg", 0.7}}}};
+        {"measure", {{"made_up_threshold", 42}, {"column_chord_gap_deg", 0.7}}}};
     const auto options = measure::load_options(config);
     REQUIRE(options.ok());
-    CHECK(options.value().thresholds.align.tolerance_deg == 0.7);
+    CHECK(options.value().thresholds.columns.chord_gap_deg == 0.7);
     CHECK(options.value().thresholds.tab_digits.block_min_area_deg2 == 0.03);
 }
 
@@ -160,9 +152,7 @@ TEST_CASE("measure config: configs/measure.toml 接线完整且等于默认值",
         "glyph_template_height",
         "glyph_accept_min",
         "glyph_margin_min",
-        "rhythm_staff_band_pad_deg",
-        "align_tolerance_deg",
-        "assemble_max_fret",
+        "column_chord_gap_deg",
     };
     std::set<std::string> actual;
     for (const auto& [key, value] : table.items()) {

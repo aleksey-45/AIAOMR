@@ -12,8 +12,10 @@
 
 #include "tab_glyphs.hpp"
 
-// M3b：TAB 数字块扫描。参考旧 v0 archive/.../locate/tab/{digit_scan,digit_read,slides}.py，
+// M3-TAB：TAB 数字块扫描。参考旧 v0 archive/.../locate/tab/{digit_scan,digit_read,slides}.py，
 // 判据按新页实测复核（P 页 TAB 弦距实测 30/35/53 px）。要点：
+//   - 坐标/单位归一化：输入是裁片像素坐标；所有长度阈值以 TAB 弦距为单位（见 api.hpp 文件头），
+//     不写死 P 页 px；输出证据框是裁片像素，列 x_ratio 由 api 层按 中心/裁片宽 换算；
 //   - 不抹弦线：这些谱的弦线在数字处断开，数字是独立连通域，只按形状剔除线/小节线/谱号碎块；
 //   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；
 //   - 滑弦斜线按"同弦中位高 × 0.82、宽 ≥ 高 × 0.90"剔除（config 的 slide_* 比值）；

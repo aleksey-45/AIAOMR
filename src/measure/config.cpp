@@ -17,7 +17,7 @@ const common::Json* section(const common::Json& config) {
 }
 
 // 严格类型：bool/int/double 之间不做隐式转换，类型不符即回退默认（配置写错时静默取错值
-// 比回退更危险）。兼容 TOML 整数赋给 double（如 align_tolerance_deg = 1）。
+// 比回退更危险）。兼容 TOML 整数赋给 double（如 column_chord_gap_deg = 1）。
 template <typename T>
 T value_of(const common::Json& table, const char* key, T fallback) {
     if (!table.contains(key)) {
@@ -88,17 +88,9 @@ Result<ReadOptions> load_options(const common::Json& config) {
     t.glyphs.accept_min = value_of<double>(*table, "glyph_accept_min", t.glyphs.accept_min);
     t.glyphs.margin_min = value_of<double>(*table, "glyph_margin_min", t.glyphs.margin_min);
 
-    // rhythm.cpp（M3c）
-    t.rhythm.staff_band_pad_deg = value_of<double>(
-        *table, "rhythm_staff_band_pad_deg", t.rhythm.staff_band_pad_deg);
-
-    // align.cpp（M3c）
-    t.align.tolerance_deg =
-        value_of<double>(*table, "align_tolerance_deg", t.align.tolerance_deg);
-
-    // assemble.cpp（M3d）
-    t.assemble.max_fret =
-        value_of<int>(*table, "assemble_max_fret", t.assemble.max_fret);
+    // columns（api.cpp 分组）：chord_gap_deg 单位 = TAB 弦距。
+    t.columns.chord_gap_deg =
+        value_of<double>(*table, "column_chord_gap_deg", t.columns.chord_gap_deg);
     return options;
 }
 

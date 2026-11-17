@@ -2,8 +2,9 @@
 
 // measure 测试用合成裁片工厂：直接构造 common::Image + skeleton::MeasureCrop，
 // 不引入外部图片 fixture（与 purify/skeleton 的 tests/synthetic 同思路）。
-// M3a 只画五线/TAB 弦线；M3b 起可画 TAB 品数数字、括号 tie、滑弦斜线（真实谱里弦线在
-// 数字/滑弦处断开，工厂也按同样方式断线，保证数字是独立连通域）。
+// 画五线/TAB 弦线与 TAB 品数数字、括号 tie、滑弦斜线（真实谱里弦线在数字/滑弦处断开，
+// 工厂也按同样方式断线，保证数字是独立连通域）。TAB-only 后 staff_lines 只作真实裁片字段保留，
+// measure 不读取它。
 
 #include <algorithm>
 #include <cmath>
@@ -44,9 +45,8 @@ struct CropSpec {
     int tab_top_gap_px{26};    // 五线末线到 TAB 首线的距离（px）
     int tab_gap_px{18};        // TAB 弦间距（px）
     int index{1};              // 显示格 index（1 起）
-    bool draw_placeholder_glyphs{false};  // 兼容 M3a 字段：true 时按 frets 画
-    std::vector<FretSpec> frets;   // M3b：品数记号（弦线会在记号处断开）
-    std::vector<SlideSpec> slides;  // M3b：滑弦斜线
+    std::vector<FretSpec> frets;   // 品数记号（弦线会在记号处断开）
+    std::vector<SlideSpec> slides;  // 滑弦斜线
 };
 
 inline common::Image make_rgb(int width, int height) {
@@ -214,8 +214,6 @@ inline skeleton::MeasureCrop make_measure_crop(const CropSpec& spec) {
 inline MeasureContext make_context(const CropSpec& spec) {
     MeasureContext context;
     context.strings = spec.strings;
-    context.ticks_per_beat = 480;   // GP5 标准 resolution
-    context.beats_per_measure = 4;  // 4/4
     context.video_scale = false;
     return context;
 }
@@ -232,12 +230,13 @@ inline std::vector<skeleton::MeasureCrop> make_measure_crops(int count, const Cr
     return crops;
 }
 
-// 把一组合法裁片读成 MeasureResult（M3d：真装配 beats；空白裁片按节奏原因弃权）。
-// 同时按输入契约只拷贝小节图/相对线位到 frames（导出用，不带页面/全局字段）。
+// 把一组合法裁片读成 MeasureResult（TAB-only：列/证据；空列不算弃权）。
+// 同时按输入契约只拷贝小节图/相对 TAB 弦位到 frames（导出用，不带页面/全局字段）。
 inline MeasureFrame make_frame(const skeleton::MeasureCrop& crop, int index) {
     MeasureFrame frame;
     frame.index = index;
     frame.image = crop.image;
+    frame.tab_lines = crop.tab_lines;
     return frame;
 }
 
@@ -249,8 +248,6 @@ inline MeasureResult read_all(const std::vector<skeleton::MeasureCrop>& crops,
     for (const skeleton::MeasureCrop& crop : crops) {
         MeasureContext context;
         context.strings = static_cast<int>(crop.tab_lines.size());
-        context.ticks_per_beat = 480;
-        context.beats_per_measure = 4;
         context.video_scale = false;
         const auto data = read_measure(crop, context, options);
         if (data.ok()) {

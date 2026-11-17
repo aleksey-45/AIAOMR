@@ -24,27 +24,9 @@ using common::Json;
 
 namespace {
 
-// GP5 内部 resolution：每四分音符 480 tick（M3 计划 §4.2 只支持 x/4 拍，拍号分母非 4 时
-// 本映射会偏，M3 不承诺；P 三曲实测全为 4/4）。
-constexpr int kGp5TicksPerBeat = 480;
-constexpr int kDefaultBeatsPerMeasure = 4;
-
-// 显示格 index 处的拍号分子：取 <= 该格的最新 TimeSignature（M2 用显示格编号），
-// 无拍号时按 M3 基线 4/4（计划 §4.2）；不改变 skeleton 输出，只影响 M3 的小节自洽校验。
-int beats_per_measure_at(const skeleton::SkeletonResult& skeleton, int measure_index) {
-    int beats = kDefaultBeatsPerMeasure;
-    for (const skeleton::TimeSignature& signature : skeleton.meta.time_signatures) {
-        if (signature.measure > 0 && signature.measure <= measure_index &&
-            signature.beats > 0) {
-            beats = signature.beats;
-        }
-    }
-    return beats;
-}
-
 // measure 层逐格结果的汇总计数；口径与 measure.json 的 summary 一致（事件/退出码用）。
 struct MeasureCounts {
-    int beats{0};
+    int columns{0};
     int notes{0};
     int abstained{0};
 };
@@ -52,9 +34,9 @@ struct MeasureCounts {
 MeasureCounts count_measures(const measure::MeasureResult& result) {
     MeasureCounts counts;
     for (const measure::MeasureData& data : result.measures) {
-        counts.beats += static_cast<int>(data.beats.size());
-        for (const measure::Beat& beat : data.beats) {
-            counts.notes += static_cast<int>(beat.notes.size());
+        counts.columns += static_cast<int>(data.columns.size());
+        for (const measure::TabColumn& column : data.columns) {
+            counts.notes += static_cast<int>(column.notes.size());
         }
         if (data.abstain.has_value()) {
             ++counts.abstained;
@@ -279,7 +261,7 @@ int run_command(const RunOptions& run) {
             return 0;
         }
 
-        // ---- measure：逐显示格读 TAB 小节（多小节休止格不调 read_measure，展开归 M4）----
+        // ---- measure：逐显示格读 TAB（多小节休止格产空 columns，展开归 M4）----
         auto measure_options_result = measure::load_options(config);
         if (!measure_options_result) {
             return fail(measure_options_result.error(), run.json);
@@ -299,14 +281,11 @@ int run_command(const RunOptions& run) {
         for (const skeleton::MeasureCrop& crop : skeleton.measures) {
             measure::MeasureData data;
             if (crop.multi_rest_count > 1) {
-                // 输入契约禁读多小节字段：M3 只给空 beats（不标 abstain、不复制裁片），展开归 M4。
+                // 输入契约禁读多小节字段：TAB-only 阶段只给空 columns（不标 abstain、不复制裁片）。
                 data.index = crop.index;
-                data.expanded_index = crop.index;
             } else {
                 measure::MeasureContext context;
                 context.strings = skeleton.meta.string_count;
-                context.ticks_per_beat = kGp5TicksPerBeat;
-                context.beats_per_measure = beats_per_measure_at(skeleton, crop.index);
                 context.video_scale = profiles.front().cls == recognition::InputClass::kV;
                 auto measure_data = measure::read_measure(crop, context, measure_options);
                 if (!measure_data) {
@@ -321,8 +300,9 @@ int run_command(const RunOptions& run) {
             }
             measure_result.measures.push_back(std::move(data));
             if (want_frames) {
-                // 导出只接收小节级信息（图 + 相对线位）；不把 skeleton 结构传给 measure 层。
-                measure_result.frames.push_back(measure::MeasureFrame{crop.index, crop.image});
+                // 导出只接收小节级信息（图 + 相对 TAB 弦位）；不把 skeleton 结构传给 measure 层。
+                measure_result.frames.push_back(
+                    measure::MeasureFrame{crop.index, crop.image, crop.tab_lines});
             }
         }
         if (measure_result.measures.empty()) {
@@ -343,20 +323,20 @@ int run_command(const RunOptions& run) {
         }
         emit_event(run.json, "measure.done",
                    Json{{"cells", measure_result.measures.size()},
-                        {"beats", counts.beats},
+                        {"columns", counts.columns},
                         {"notes", counts.notes},
                         {"abstained", counts.abstained},
                         {"failures", failed_cells.size()}});
         emit_event(run.json, "run.finished",
                    Json{{"song", song}, {"until", "measure"},
                         {"cells", measure_result.measures.size()},
-                        {"beats", counts.beats},
+                        {"columns", counts.columns},
                         {"notes", counts.notes},
                         {"abstained", counts.abstained},
                         {"failures", failed_cells.size()}});
         if (!run.json) {
             std::cout << "measure: cells=" << measure_result.measures.size()
-                      << " beats=" << counts.beats << " notes=" << counts.notes
+                      << " columns=" << counts.columns << " notes=" << counts.notes
                       << " abstained=" << counts.abstained
                       << " failures=" << failed_cells.size() << "\n";
         }
