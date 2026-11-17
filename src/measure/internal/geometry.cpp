@@ -27,35 +27,37 @@ bool all_finite(const std::vector<float>& lines) {
 
 }  // namespace
 
-LineGeometry check_line_geometry(const skeleton::MeasureCrop& crop,
+LineGeometry check_line_geometry(const common::Image& image,
+                                 const std::vector<float>& staff_lines,
+                                 const std::vector<float>& tab_lines,
                                  const MeasureContext& context) {
-    if (crop.staff_lines.empty()) {
+    if (staff_lines.empty()) {
         return {LineCheck::kFatal, "missing_staff_lines"};
     }
-    if (crop.tab_lines.empty()) {
+    if (tab_lines.empty()) {
         return {LineCheck::kFatal, "missing_tab_lines"};
     }
-    if (!all_finite(crop.staff_lines) || !all_finite(crop.tab_lines)) {
+    if (!all_finite(staff_lines) || !all_finite(tab_lines)) {
         return {LineCheck::kFatal, "non_finite_lines"};
     }
-    if (!strictly_increasing(crop.staff_lines) || !strictly_increasing(crop.tab_lines)) {
+    if (!strictly_increasing(staff_lines) || !strictly_increasing(tab_lines)) {
         return {LineCheck::kFatal, "non_monotonic_lines"};
     }
     const double top = -kLineEdgeTolerancePx;
-    const double bottom = static_cast<double>(crop.image.height) + kLineEdgeTolerancePx;
-    for (const float y : crop.staff_lines) {
+    const double bottom = static_cast<double>(image.height) + kLineEdgeTolerancePx;
+    for (const float y : staff_lines) {
         if (static_cast<double>(y) < top || static_cast<double>(y) > bottom) {
             return {LineCheck::kFatal, "staff_lines_outside_crop"};
         }
     }
-    for (const float y : crop.tab_lines) {
+    for (const float y : tab_lines) {
         if (static_cast<double>(y) < top || static_cast<double>(y) > bottom) {
             return {LineCheck::kFatal, "tab_lines_outside_crop"};
         }
     }
     // 弦数来自 skeleton meta，裁片 TAB 线数来自像素；两者不一致说明裁片被切/拼接缺弦，
     // 能读但不该硬判，交给 abstain 并在 review 里可见（V/hanabi 拼接缺陷即此类）。
-    if (static_cast<int>(crop.tab_lines.size()) != context.strings) {
+    if (static_cast<int>(tab_lines.size()) != context.strings) {
         return {LineCheck::kAbstain, "tab_strings_mismatch"};
     }
     return {LineCheck::kOk, {}};

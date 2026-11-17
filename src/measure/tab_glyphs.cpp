@@ -1,0 +1,356 @@
+#include "tab_glyphs.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+#include "internal/tab_glyph_templates.hpp"
+
+// M3b：TAB 品数 0-9 字形分类（判据与分类逻辑；模板数据在 internal/tab_glyph_templates.cpp）。
+// 模板有两套：
+//   1) 旧印刷号 16x24 二值模板（低分辨率兜底；P 页粗字上单用约 28% 可读率）；
+//   2) P 三曲实测软模板（每数字 3 个 k-means 变体；归一化口径与 C++ 一致，P 语料 100% 可读）。
+// 判据：cosine(归一化掩码, 模板) 按类取变体最大值，双闸 accept_min / margin_min（config 可调）。
+// 括号不是品数字形，由 tab_digits 按形状剥离，不进本分类器。
+
+namespace aiaomr::measure::detail {
+namespace {
+
+constexpr int kCanonicalWidth = 16;
+constexpr int kCanonicalHeight = 24;
+constexpr std::size_t kCanvasPixels =
+    static_cast<std::size_t>(kCanonicalWidth) * static_cast<std::size_t>(kCanonicalHeight);
+// 软模板量化位宽（每像素 2 个 hex 字符，0x00–0x3f）。
+constexpr double kSoftLevels = 63.0;
+
+int hex_nibble(char value) {
+    if (value >= '0' && value <= '9') {
+        return value - '0';
+    }
+    if (value >= 'a' && value <= 'f') {
+        return value - 'a' + 10;
+    }
+    if (value >= 'A' && value <= 'F') {
+        return value - 'A' + 10;
+    }
+    return 0;
+}
+
+// 打包位图：每字节 8 个像素、高位在前（旧 v0 np.unpackbits 口径）。
+std::array<uint8_t, kCanvasPixels> decode_old_bitmap(std::string_view hex) {
+    std::array<uint8_t, kCanvasPixels> bits{};
+    const std::size_t byte_count = hex.size() / 2;
+    for (std::size_t index = 0; index < bits.size(); ++index) {
+        const std::size_t byte_index = index / 8;
+        if (byte_index >= byte_count) {
+            break;
+        }
+        const int byte =
+            (hex_nibble(hex[byte_index * 2]) << 4) | hex_nibble(hex[byte_index * 2 + 1]);
+        bits[index] = static_cast<uint8_t>((byte >> (7 - static_cast<int>(index % 8))) & 1);
+    }
+    return bits;
+}
+
+// 软模板：每像素 2 个 hex 字符（6bit），行优先 16x24。
+std::vector<float> decode_soft_canvas(std::string_view hex) {
+    std::vector<float> canvas(kCanvasPixels, 0.0f);
+    for (std::size_t index = 0; index < canvas.size(); ++index) {
+        const std::size_t offset = index * 2;
+        if (offset + 1 >= hex.size()) {
+            break;
+        }
+        const int value = (hex_nibble(hex[offset]) << 4) | hex_nibble(hex[offset + 1]);
+        canvas[index] = static_cast<float>(static_cast<double>(value) / kSoftLevels);
+    }
+    return canvas;
+}
+
+const std::array<std::array<uint8_t, kCanvasPixels>, 10>& old_bitmaps() {
+    static const std::array<std::array<uint8_t, kCanvasPixels>, 10> bitmaps = [] {
+        std::array<std::array<uint8_t, kCanvasPixels>, 10> built{};
+        const auto& hexes = old_digit_hex();
+        for (std::size_t digit = 0; digit < built.size(); ++digit) {
+            built[digit] = decode_old_bitmap(hexes[digit]);
+        }
+        return built;
+    }();
+    return bitmaps;
+}
+
+// 面积加权重采样（letterbox 目标尺寸接近原尺寸，逐目标像素计算，代价很小）。
+std::vector<float> resize_canvas(const std::vector<float>& src, int src_width, int src_height,
+                                 int dst_width, int dst_height) {
+    std::vector<float> dst(
+        static_cast<std::size_t>(dst_width) * static_cast<std::size_t>(dst_height), 0.0f);
+    if (src_width <= 0 || src_height <= 0 || dst_width <= 0 || dst_height <= 0) {
+        return dst;
+    }
+    for (int y = 0; y < dst_height; ++y) {
+        const double sy0 = static_cast<double>(y) * src_height / dst_height;
+        const double sy1 = static_cast<double>(y + 1) * src_height / dst_height;
+        const int iy0 = static_cast<int>(std::floor(sy0));
+        const int iy1 = std::min(src_height, static_cast<int>(std::ceil(sy1)));
+        for (int x = 0; x < dst_width; ++x) {
+            const double sx0 = static_cast<double>(x) * src_width / dst_width;
+            const double sx1 = static_cast<double>(x + 1) * src_width / dst_width;
+            const int ix0 = static_cast<int>(std::floor(sx0));
+            const int ix1 = std::min(src_width, static_cast<int>(std::ceil(sx1)));
+            double sum = 0.0;
+            double weight = 0.0;
+            for (int iy = iy0; iy < iy1; ++iy) {
+                const double cy = std::min(static_cast<double>(iy + 1), sy1) -
+                                  std::max(static_cast<double>(iy), sy0);
+                if (cy <= 0.0) {
+                    continue;
+                }
+                for (int ix = ix0; ix < ix1; ++ix) {
+                    const double cx = std::min(static_cast<double>(ix + 1), sx1) -
+                                      std::max(static_cast<double>(ix), sx0);
+                    if (cx <= 0.0) {
+                        continue;
+                    }
+                    sum += static_cast<double>(src[static_cast<std::size_t>(iy) * src_width + ix]) *
+                           cy * cx;
+                    weight += cy * cx;
+                }
+            }
+            dst[static_cast<std::size_t>(y) * dst_width + x] =
+                weight > 0.0 ? static_cast<float>(sum / weight) : 0.0f;
+        }
+    }
+    return dst;
+}
+
+// 可分离 5 抽头高斯（σ≈0.8，系数 1/16-4/16-6/16-4/16-1/16），边缘复制。
+void blur5(std::vector<float>& canvas, int width, int height) {
+    constexpr std::array<float, 5> kKernel = {1.0f / 16.0f, 4.0f / 16.0f, 6.0f / 16.0f,
+                                              4.0f / 16.0f, 1.0f / 16.0f};
+    std::vector<float> temp(canvas.size(), 0.0f);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            float sum = 0.0f;
+            for (int delta = -2; delta <= 2; ++delta) {
+                const int source = std::clamp(x + delta, 0, width - 1);
+                sum += kKernel[static_cast<std::size_t>(delta + 2)] *
+                       canvas[static_cast<std::size_t>(y) * width + source];
+            }
+            temp[static_cast<std::size_t>(y) * width + x] = sum;
+        }
+    }
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            float sum = 0.0f;
+            for (int delta = -2; delta <= 2; ++delta) {
+                const int source = std::clamp(y + delta, 0, height - 1);
+                sum += kKernel[static_cast<std::size_t>(delta + 2)] *
+                       temp[static_cast<std::size_t>(source) * width + x];
+            }
+            canvas[static_cast<std::size_t>(y) * width + x] = sum;
+        }
+    }
+}
+
+std::vector<float> dilate_binary(const std::vector<float>& canvas, int width, int height) {
+    std::vector<float> out(canvas.size(), 0.0f);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            float ink = 0.0f;
+            for (int dy = -1; dy <= 1 && ink == 0.0f; ++dy) {
+                const int ny = y + dy;
+                if (ny < 0 || ny >= height) {
+                    continue;
+                }
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int nx = x + dx;
+                    if (nx < 0 || nx >= width) {
+                        continue;
+                    }
+                    if (canvas[static_cast<std::size_t>(ny) * width + nx] > 0.5f) {
+                        ink = 1.0f;
+                        break;
+                    }
+                }
+            }
+            out[static_cast<std::size_t>(y) * width + x] = ink;
+        }
+    }
+    return out;
+}
+
+std::vector<float> old_canvas_at(int digit, int canvas_width, int canvas_height) {
+    const auto& bits = old_bitmaps()[static_cast<std::size_t>(std::clamp(digit, 0, 9))];
+    std::vector<float> canonical(bits.begin(), bits.end());
+    if (canvas_width == kCanonicalWidth && canvas_height == kCanonicalHeight) {
+        return canonical;
+    }
+    std::vector<float> resized =
+        resize_canvas(canonical, kCanonicalWidth, kCanonicalHeight, canvas_width, canvas_height);
+    for (float& value : resized) {
+        value = value >= 0.5f ? 1.0f : 0.0f;
+    }
+    return resized;
+}
+
+double l2_norm(const std::vector<float>& values) {
+    double sum = 0.0;
+    for (const float value : values) {
+        sum += static_cast<double>(value) * value;
+    }
+    return std::sqrt(sum);
+}
+
+double cosine(const std::vector<float>& left, double left_norm, const std::vector<float>& right,
+              double right_norm) {
+    if (left_norm <= 0.0 || right_norm <= 0.0) {
+        return 0.0;
+    }
+    double dot = 0.0;
+    for (std::size_t index = 0; index < left.size() && index < right.size(); ++index) {
+        dot += static_cast<double>(left[index]) * right[index];
+    }
+    return dot / (left_norm * right_norm);
+}
+
+}  // namespace
+
+GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height)
+    : canvas_width_(std::max(1, canvas_width)), canvas_height_(std::max(1, canvas_height)) {
+    // 旧二值模板 3 个粗细变体：原图、膨胀 1、膨胀 2（兼容比旧模板更粗的印刷体）。
+    for (int digit = 0; digit < 10; ++digit) {
+        std::vector<Template>& templates = digits_[static_cast<std::size_t>(digit)];
+        std::vector<float> raw = old_canvas_at(digit, canvas_width_, canvas_height_);
+        std::vector<float> dilate1 = dilate_binary(raw, canvas_width_, canvas_height_);
+        std::vector<float> dilate2 = dilate_binary(dilate1, canvas_width_, canvas_height_);
+        templates.push_back({std::move(raw), 0.0});
+        templates.push_back({std::move(dilate1), 0.0});
+        templates.push_back({std::move(dilate2), 0.0});
+        for (Template& tmpl : templates) {
+            tmpl.norm = l2_norm(tmpl.canvas);
+        }
+    }
+    for (const SoftTemplateHex& item : soft_digit_hex()) {
+        std::vector<float> canvas = decode_soft_canvas(item.hex);
+        if (canvas_width_ != kCanonicalWidth || canvas_height_ != kCanonicalHeight) {
+            canvas = resize_canvas(canvas, kCanonicalWidth, kCanonicalHeight, canvas_width_,
+                                   canvas_height_);
+        }
+        Template tmpl;
+        tmpl.norm = l2_norm(canvas);
+        tmpl.canvas = std::move(canvas);
+        digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, 9))].push_back(std::move(tmpl));
+    }
+}
+
+GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_width,
+                                     int mask_height, double accept_min,
+                                     double margin_min) const {
+    GlyphMatch match;
+    const std::vector<float> normalized =
+        normalize_glyph_mask(mask, mask_width, mask_height, canvas_width_, canvas_height_);
+    const double normalized_norm = l2_norm(normalized);
+    if (normalized_norm <= 0.0) {
+        return match;
+    }
+    std::array<double, 10> scores{};
+    for (int digit = 0; digit < 10; ++digit) {
+        double best = 0.0;
+        for (const Template& tmpl : digits_[static_cast<std::size_t>(digit)]) {
+            best = std::max(best, cosine(normalized, normalized_norm, tmpl.canvas, tmpl.norm));
+        }
+        scores[static_cast<std::size_t>(digit)] = best;
+    }
+    double best_score = -1.0;
+    double second_score = -1.0;
+    for (int digit = 0; digit < 10; ++digit) {
+        const double score = scores[static_cast<std::size_t>(digit)];
+        if (score > best_score) {
+            second_score = best_score;
+            best_score = score;
+            match.digit = digit;
+        } else if (score > second_score) {
+            second_score = score;
+        }
+    }
+    match.score = best_score;
+    match.margin = best_score - second_score;
+    match.accepted = match.digit >= 0 && best_score >= accept_min && match.margin >= margin_min;
+    return match;
+}
+
+std::vector<float> normalize_glyph_mask(const std::vector<uint8_t>& mask, int mask_width,
+                                        int mask_height, int canvas_width, int canvas_height) {
+    std::vector<float> canvas(
+        static_cast<std::size_t>(std::max(0, canvas_width)) *
+            static_cast<std::size_t>(std::max(0, canvas_height)),
+        0.0f);
+    if (mask_width <= 0 || mask_height <= 0 || canvas_width <= 0 || canvas_height <= 0 ||
+        mask.size() <
+            static_cast<std::size_t>(mask_width) * static_cast<std::size_t>(mask_height)) {
+        return canvas;
+    }
+    std::vector<float> source(mask.begin(), mask.begin() + static_cast<std::ptrdiff_t>(mask_width) *
+                                                          mask_height);
+    for (float& value : source) {
+        value = value != 0 ? 1.0f : 0.0f;
+    }
+    const double scale = std::min(static_cast<double>(canvas_width) / mask_width,
+                                  static_cast<double>(canvas_height) / mask_height);
+    const int resized_width =
+        std::clamp(static_cast<int>(std::lround(mask_width * scale)), 1, canvas_width);
+    const int resized_height =
+        std::clamp(static_cast<int>(std::lround(mask_height * scale)), 1, canvas_height);
+    const std::vector<float> resized =
+        resize_canvas(source, mask_width, mask_height, resized_width, resized_height);
+    const int offset_x = (canvas_width - resized_width) / 2;
+    const int offset_y = (canvas_height - resized_height) / 2;
+    for (int y = 0; y < resized_height; ++y) {
+        for (int x = 0; x < resized_width; ++x) {
+            canvas[static_cast<std::size_t>(offset_y + y) * canvas_width + offset_x + x] =
+                resized[static_cast<std::size_t>(y) * resized_width + x];
+        }
+    }
+    blur5(canvas, canvas_width, canvas_height);
+    return canvas;
+}
+
+const std::array<uint8_t, 16 * 24>& old_digit_bitmap(int digit) {
+    return old_bitmaps()[static_cast<std::size_t>(std::clamp(digit, 0, 9))];
+}
+
+common::Rect draw_digit_glyph(common::Image& image, int x, int y, int height_px, int digit,
+                              uint8_t value) {
+    const auto& bits = old_digit_bitmap(digit);
+    const int height = std::max(1, height_px);
+    const int width =
+        std::max(1, (kCanonicalWidth * height + kCanonicalHeight / 2) / kCanonicalHeight);
+    for (int dy = 0; dy < height; ++dy) {
+        const int sy = std::min(kCanonicalHeight - 1, dy * kCanonicalHeight / height);
+        const int py = y + dy;
+        if (py < 0 || py >= image.height) {
+            continue;
+        }
+        for (int dx = 0; dx < width; ++dx) {
+            const int sx = std::min(kCanonicalWidth - 1, dx * kCanonicalWidth / width);
+            if (bits[static_cast<std::size_t>(sy) * kCanonicalWidth + sx] == 0) {
+                continue;
+            }
+            const int px = x + dx;
+            if (px < 0 || px >= image.width) {
+                continue;
+            }
+            uint8_t* pixel = image.pixel(px, py);
+            for (int channel = 0; channel < image.channels; ++channel) {
+                pixel[channel] = value;
+            }
+        }
+    }
+    return common::Rect{x, y, width, height};
+}
+
+}  // namespace aiaomr::measure::detail

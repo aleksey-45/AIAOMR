@@ -290,6 +290,10 @@ int run_command(const RunOptions& run) {
         emit_event(run.json, "measure.started", Json{{"cells", skeleton.measures.size()}});
         measure::MeasureResult measure_result;
         measure_result.measures.reserve(skeleton.measures.size());
+        const bool want_frames = run.dump || run.review;
+        if (want_frames) {
+            measure_result.frames.reserve(skeleton.measures.size());
+        }
         std::vector<int> failed_cells;
         failed_cells.reserve(skeleton.measures.size());
         for (const skeleton::MeasureCrop& crop : skeleton.measures) {
@@ -309,6 +313,16 @@ int run_command(const RunOptions& run) {
                 continue;
             }
             measure_result.measures.push_back(measure_data.take());
+            if (want_frames) {
+                // 导出只接收小节级信息（图 + 相对线位）；不把 skeleton 结构传给 measure 层。
+                measure::MeasureFrame frame;
+                frame.index = crop.index;
+                frame.image = crop.image;
+                frame.staff_lines = crop.staff_lines;
+                frame.tab_lines = crop.tab_lines;
+                frame.deg = crop.deg;
+                measure_result.frames.push_back(std::move(frame));
+            }
         }
         if (measure_result.measures.empty()) {
             return fail(common::make_error(ErrorCode::kMeasureFailed,
@@ -318,11 +332,11 @@ int run_command(const RunOptions& run) {
         const MeasureCounts counts = count_measures(measure_result);
         if (run.dump) {
             const fs::path stage = dump_root / "measure";
-            measure::dump(skeleton, measure_result, DumpOptions{stage, true, true});
+            measure::dump(measure_result, DumpOptions{stage, true, true});
         }
         if (run.review) {
             const fs::path stage = fs::path(review_root) / run.review_group / song;
-            measure::review_dump(skeleton, measure_result, DumpOptions{stage, true, true});
+            measure::review_dump(measure_result, DumpOptions{stage, true, true});
             update_review_index(review_root, run, song,
                                 {"recognition", "purify", "skeleton", "measure"});
         }

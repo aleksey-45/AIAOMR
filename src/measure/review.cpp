@@ -8,10 +8,11 @@
 #include <vector>
 
 #include "internal.hpp"
+#include "tab_digits.hpp"
 
-// 人工审核导出（M3a 骨架）：平铺写 measure.json、measure_XXX.overlay.png 与
-// annotations.measure.json。M3a 所有裁片都 abstain，所以 annotations 目前只记弃权；
-// M3b+ 产生的 evidence 会按 manual_review_spec §1.5 的颜色落进同一份 JSON。
+// 人工审核导出：平铺写 measure.json、measure_XXX.overlay.png 与 annotations.measure.json。
+// M3b 起 annotations 里的 TAB 证据项带弦号/品数标签（"s=2 f=5" / "tie s=1 f=3"），
+// 颜色按 manual_review_spec §1.5；不可读块保留原因码，不猜。
 
 namespace aiaomr::measure {
 namespace {
@@ -20,35 +21,6 @@ namespace fs = std::filesystem;
 
 common::Json rect_json(const common::Rect& rect) {
     return common::Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
-// 证据 kind -> 颜色（docs/spec/manual_review_spec.md §1.5）；未知 kind 用低置信黄。
-std::string evidence_color(const std::string& kind) {
-    if (kind == "tab_digit") {
-        return "#F28C28";
-    }
-    if (kind == "head") {
-        return "#FF0000";
-    }
-    if (kind == "stem") {
-        return "#1E88E5";
-    }
-    if (kind == "beam") {
-        return "#8E24AA";
-    }
-    if (kind == "flag") {
-        return "#D81B60";
-    }
-    if (kind == "dot") {
-        return "#FDD835";
-    }
-    if (kind == "rest") {
-        return "#43A047";
-    }
-    if (kind == "tie") {
-        return "#00ACC1";
-    }
-    return "#FFD400";
 }
 
 common::Json item_json(const std::string& image, const common::Rect& bbox,
@@ -68,14 +40,34 @@ common::Json item_json(const std::string& image, const common::Rect& bbox,
     return item;
 }
 
+bool same_box(const common::Rect& left, const common::Rect& right) {
+    return left.x == right.x && left.y == right.y && left.width == right.width &&
+           left.height == right.height;
+}
+
+// 证据项标签：可读块给弦号/品数（与 manual_review_spec §5 示例一致），不可读给原因码。
+std::string evidence_label(const Evidence& evidence, const detail::TabScan& scan) {
+    for (const detail::TabBlock& block : scan.blocks) {
+        if (!same_box(block.box, evidence.box)) {
+            continue;
+        }
+        if (block.readable) {
+            std::string label = block.tied ? "tie " : "";
+            label += "s=" + std::to_string(block.string) + " f=" + std::to_string(block.value);
+            return label;
+        }
+        return "abstain " + block.reason;
+    }
+    return evidence.kind;
+}
+
 }  // namespace
 
-void review_dump(const skeleton::SkeletonResult& skeleton, const MeasureResult& result,
-                 const common::DumpOptions& options) {
+void review_dump(const MeasureResult& result, const common::DumpOptions& options) {
     std::error_code ignored;
     fs::create_directories(options.dir, ignored);
     if (options.images) {
-        (void)detail::write_result_overlays(skeleton, result, options.dir);
+        (void)detail::write_result_overlays(result, options.dir);
     }
     if (!options.json) {
         return;
@@ -96,11 +88,21 @@ void review_dump(const skeleton::SkeletonResult& skeleton, const MeasureResult& 
     common::Json items = common::Json::array();
     for (const MeasureData* data : sorted) {
         const std::string image = detail::overlay_file_name(data->index);
-        const skeleton::MeasureCrop* crop = detail::find_crop(skeleton, data->index);
+        const MeasureFrame* frame = detail::find_frame(result, data->index);
         const common::Rect box =
-            (crop != nullptr && !crop->image.empty())
-                ? common::Rect{0, 0, crop->image.width, crop->image.height}
+            (frame != nullptr && !frame->image.empty())
+                ? common::Rect{0, 0, frame->image.width, frame->image.height}
                 : common::Rect{};
+        detail::TabScan scan;
+        if (frame != nullptr && !frame->image.empty()) {
+            MeasureContext context;
+            context.strings = static_cast<int>(frame->tab_lines.size());
+            context.ticks_per_beat = 1;
+            context.beats_per_measure = 1;
+            context.video_scale = false;
+            context.deg = frame->deg;
+            scan = detail::scan_tab_digits(frame->image, frame->tab_lines, context, ReadOptions{});
+        }
         if (data->abstain.has_value()) {
             items.push_back(item_json(image, box, "abstain", "#FF3B30",
                                       "abstain " + data->abstain->reason, data->index,
@@ -108,9 +110,9 @@ void review_dump(const skeleton::SkeletonResult& skeleton, const MeasureResult& 
         }
         for (const Evidence& evidence : data->evidence) {
             items.push_back(item_json(image, evidence.box, evidence.kind,
-                                      evidence_color(evidence.kind),
-                                      evidence.kind + " conf=" + std::to_string(evidence.confidence),
-                                      data->index, std::nullopt, evidence.confidence));
+                                      detail::evidence_color(evidence.kind),
+                                      evidence_label(evidence, scan), data->index,
+                                      std::nullopt, evidence.confidence));
         }
     }
 

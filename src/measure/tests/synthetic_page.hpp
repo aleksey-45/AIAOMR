@@ -2,17 +2,36 @@
 
 // measure 测试用合成裁片工厂：直接构造 common::Image + skeleton::MeasureCrop，
 // 不引入外部图片 fixture（与 purify/skeleton 的 tests/synthetic 同思路）。
-// M3a 只画五线/TAB 弦线；TAB 数字与符头字形留给 M3b 在 draw_placeholder_glyphs 里扩展。
+// M3a 只画五线/TAB 弦线；M3b 起可画 TAB 品数数字、括号 tie、滑弦斜线（真实谱里弦线在
+// 数字/滑弦处断开，工厂也按同样方式断线，保证数字是独立连通域）。
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../tab_glyphs.hpp"
+
 namespace aiaomr::measure::test {
+
+// 一个品数记号：string 用 GP5 弦号（1=最低音弦），x 为块中心（裁片坐标）。
+struct FretSpec {
+    int string{1};
+    int x{80};
+    int fret{0};
+    bool tied{false};  // 画成 `(fret)`（连音/幽灵音，不重新弹）
+};
+
+// 一条滑弦斜线（`/`），应被 tab_digits 按"同弦中位高"规则剔除。
+struct SlideSpec {
+    int string{1};
+    int x{140};
+};
 
 struct CropSpec {
     int width{320};            // 裁片宽（px）
@@ -25,7 +44,9 @@ struct CropSpec {
     int tab_top_gap_px{26};    // 五线末线到 TAB 首线的距离（px）
     int tab_gap_px{18};        // TAB 弦间距（px）
     int index{1};              // 显示格 index（1 起）
-    bool draw_placeholder_glyphs{false};  // M3b：画数字/符头；M3a 空实现
+    bool draw_placeholder_glyphs{false};  // 兼容 M3a 字段：true 时按 frets 画
+    std::vector<FretSpec> frets;   // M3b：品数记号（弦线会在记号处断开）
+    std::vector<SlideSpec> slides;  // M3b：滑弦斜线
 };
 
 inline common::Image make_rgb(int width, int height) {
@@ -49,11 +70,117 @@ inline void fill_rect(common::Image& image, int x, int y, int w, int h, uint8_t 
     }
 }
 
-// 数字/符头占位：M3b 在这里落真实字形（弦号/品位/时值输入）；M3a 保持空实现，
-// 不画任何会被误读成检测结果的东西。
-inline void draw_placeholder_glyphs(common::Image& /*image*/, const CropSpec& /*spec*/) {}
+// 单像素（不做抗锯齿：分类器判据本来就按二值中点切分）。
+inline void set_dark(common::Image& image, int x, int y, uint8_t value = 0) {
+    if (x < 0 || x >= image.width || y < 0 || y >= image.height) {
+        return;
+    }
+    uint8_t* pixel = image.pixel(x, y);
+    pixel[0] = value;
+    pixel[1] = value;
+    pixel[2] = value;
+}
 
-// 合成一个可读裁片：白底 + 五线 + TAB 弦线；线位与 image 一致（相对裁片左上角）。
+// TAB 弦线在 (left,right) 区间内断开的像素数（真实谱：数字/滑弦记号周围留白）。
+inline void erase_line_run(common::Image& image, int row, int left, int right) {
+    if (row < 0 || row >= image.height) {
+        return;
+    }
+    for (int x = std::max(0, left); x < std::min(image.width, right); ++x) {
+        set_dark(image, x, row, 255);
+    }
+}
+
+inline int tab_line_of(const CropSpec& spec, int string) {
+    const int tab_top = spec.staff_top + std::max(1, spec.staff_lines - 1) * spec.staff_gap_px +
+                        spec.tab_top_gap_px;
+    const int tab_index = spec.strings - std::clamp(string, 1, spec.strings);
+    return tab_top + tab_index * spec.tab_gap_px;
+}
+
+inline int digit_height_px(const CropSpec& spec) {
+    return std::max(4, static_cast<int>(std::lround(0.78 * spec.tab_gap_px)));
+}
+
+inline int digit_width_px(int height) {
+    return std::max(1, (16 * height + 12) / 24);
+}
+
+// 括号：窄而高的弧（宽约 0.22 弦距、高约 0.95 弦距），与真实 `(3)` 形状同量级。
+inline void draw_paren(common::Image& image, int center_x, int center_y, int height,
+                       bool opening) {
+    const int width = std::max(3, static_cast<int>(std::lround(height * 0.28)));
+    const int half = width / 2;
+    for (int y = 0; y < height; ++y) {
+        const double t = height <= 1 ? 0.0 : static_cast<double>(y) / (height - 1);
+        const int offset = static_cast<int>(
+            std::lround(half * (1.0 - std::sin(3.14159265358979323846 * t))));
+        const int x = opening ? center_x - half + offset : center_x + half - offset;
+        set_dark(image, x, center_y - height / 2 + y);
+        set_dark(image, x + (opening ? 1 : -1), center_y - height / 2 + y);
+    }
+}
+
+// 画 `fret` 数字串（最近邻放大旧模板）；返回总宽。
+inline int draw_digits(common::Image& image, int left, int top, int height, const std::string& text,
+                       int gap) {
+    int x = left;
+    for (const char ch : text) {
+        detail::draw_digit_glyph(image, x, top, height, ch - '0', 0);
+        x += digit_width_px(height) + gap;
+    }
+    return x - left - gap;
+}
+
+// 滑弦斜线：一条横跨弦线的短斜线（高约 0.5 弦距、宽约 0.55 弦距）。
+inline void draw_slide_mark(common::Image& image, int center_x, int center_y, int width,
+                            int height) {
+    const int steps = std::max(1, std::max(width, height));
+    for (int step = 0; step <= steps; ++step) {
+        const int x = center_x - width / 2 + step * width / steps;
+        const int y = center_y + height / 2 - step * height / steps;
+        set_dark(image, x, y);
+        set_dark(image, x, y + 1);
+    }
+}
+
+// 把 spec.frets / spec.slides 画到裁片上：先断弦线，再画字形/斜线。
+inline void draw_tab_marks(common::Image& image, const CropSpec& spec) {
+    const int height = digit_height_px(spec);
+    const int glyph_gap = std::max(1, static_cast<int>(std::lround(0.08 * spec.tab_gap_px)));
+    for (const FretSpec& fret : spec.frets) {
+        const int line_y = tab_line_of(spec, fret.string);
+        const std::string text = std::to_string(fret.fret);
+        int width = static_cast<int>(text.size()) * digit_width_px(height) +
+                    (static_cast<int>(text.size()) - 1) * glyph_gap;
+        int extra = 0;
+        if (fret.tied) {
+            extra = std::max(3, static_cast<int>(std::lround(height * 0.28))) + glyph_gap;
+        }
+        const int total = width + 2 * extra;
+        const int left = fret.x - total / 2;
+        erase_line_run(image, line_y, left - 2, left + total + 2);
+        int cursor = left;
+        if (fret.tied) {
+            draw_paren(image, cursor + extra / 2, line_y, std::max(10, (height * 6) / 5), true);
+            cursor += extra;
+        }
+        draw_digits(image, cursor, line_y - height / 2, height, text, glyph_gap);
+        cursor += width;
+        if (fret.tied) {
+            draw_paren(image, cursor + extra / 2, line_y, std::max(10, (height * 6) / 5), false);
+        }
+    }
+    for (const SlideSpec& slide : spec.slides) {
+        const int line_y = tab_line_of(spec, slide.string);
+        const int width = std::max(4, static_cast<int>(std::lround(0.55 * spec.tab_gap_px)));
+        const int slide_height = std::max(4, static_cast<int>(std::lround(0.50 * spec.tab_gap_px)));
+        erase_line_run(image, line_y, slide.x - width / 2 - 2, slide.x + width / 2 + 3);
+        draw_slide_mark(image, slide.x, line_y, width, slide_height);
+    }
+}
+
+// 合成一个可读裁片：白底 + 五线 + TAB 弦线（+ 可选品数/滑弦记号）；线位相对裁片左上角。
 inline skeleton::MeasureCrop make_measure_crop(const CropSpec& spec) {
     skeleton::MeasureCrop crop;
     crop.index = spec.index;
@@ -77,8 +204,8 @@ inline skeleton::MeasureCrop make_measure_crop(const CropSpec& spec) {
         fill_rect(crop.image, line_left, y, line_width, 1, 0);
         crop.tab_lines.push_back(static_cast<float>(y));
     }
-    if (spec.draw_placeholder_glyphs) {
-        draw_placeholder_glyphs(crop.image, spec);
+    if (!spec.frets.empty() || !spec.slides.empty()) {
+        draw_tab_marks(crop.image, spec);
     }
     crop.box = common::Rect{0, 0, spec.width, spec.height};
     return crop;
@@ -106,11 +233,23 @@ inline std::vector<skeleton::MeasureCrop> make_measure_crops(int count, const Cr
     return crops;
 }
 
-// 把一组合法裁片读成 MeasureResult（M3a 全部 abstain；dump/CLI 测试共用）。
+// 把一组合法裁片读成 MeasureResult（M3b：evidence 记 TAB 数字块，beats 仍空）。
+// 同时按输入契约只拷贝小节图/相对线位到 frames（导出用，不带页面/全局字段）。
+inline MeasureFrame make_frame(const skeleton::MeasureCrop& crop, int index) {
+    MeasureFrame frame;
+    frame.index = index;
+    frame.image = crop.image;
+    frame.staff_lines = crop.staff_lines;
+    frame.tab_lines = crop.tab_lines;
+    frame.deg = crop.deg;
+    return frame;
+}
+
 inline MeasureResult read_all(const std::vector<skeleton::MeasureCrop>& crops,
                               const ReadOptions& options = ReadOptions{}) {
     MeasureResult result;
     result.measures.reserve(crops.size());
+    result.frames.reserve(crops.size());
     for (const skeleton::MeasureCrop& crop : crops) {
         MeasureContext context;
         context.strings = static_cast<int>(crop.tab_lines.size());
@@ -120,6 +259,7 @@ inline MeasureResult read_all(const std::vector<skeleton::MeasureCrop>& crops,
         context.deg = crop.deg;
         const auto data = read_measure(crop, context, options);
         if (data.ok()) {
+            result.frames.push_back(make_frame(crop, data.value().index));
             result.measures.push_back(data.value());
         }
     }
