@@ -71,10 +71,13 @@ sha256 `A837079A…77A5D16C`；报告 `assessment/review/202611171157/`）：
 
 ## 5. 未解决 / 风险（按优先级）
 
-1. **purify 拼接缺陷（M3 前建议修）**：hanabi page0 的 sys4（45–51）取了 frame0 底部残缺版本
-   （只剩 2 根 TAB 弦），frame1 顶部有完整版；skeleton 已兜底到 7 格，但该 7 格裁片下 2 弦像素
-   不存在，M3 会读不到。建议 purify 的 system_stitch 在重叠系统优先选完整帧。证据
-   `build/team/calibrator/preview/hanabi_{f0_bottom,f1_top,p0_seam1}.png`。
+1. **purify 拼接选帧缺陷（已修，2026-11-17）**：hanabi page0 的 sys4（45–51）曾取 frame0 底部
+   残缺版本（只剩 2 根 TAB 弦）。已改为「系统带完整度优先」：重叠带按
+   `min(五线行数,5)+min(TAB 弦数,4)` 打分，后帧更完整则替换（内容仍只保留一份）；
+   7 个裁片由 `[5,2]` 线恢复为 `[5,4]` 线，page0 高 3776→3863，skeleton 仍 13 系统/69 格/107。
+   副作用：系统 4 的 header 谱号来自 UI 遮挡帧 → `clef_not_found`/`header_right_fallback` warning
+   （V 只记录，M3 读 TAB 不受影响）。实现与证据见 `build/team/stitch/report.md`、
+   `src/purify/stitch/system.cpp`；spec 见 purify_spec §3.2。
 2. **V/hanabi 格 66 印刷号 104 未读出**（播放头与竖线粘连）：`printed=0` + 链 warning，不猜；
    不影响 sum=107。V header（调号/拍号）未读出，assessment 对 V 只记录。
 3. `configs/skeleton.toml` **尚未接线**：阈值目前是各模块层内常量（单位 deg/px 已注释），
@@ -88,7 +91,9 @@ sha256 `A837079A…77A5D16C`；报告 `assessment/review/202611171157/`）：
 
 ## 6. 下一步（M3 前）
 
-- 修 purify system_stitch 重叠系统选帧（提升 hanabi 裁片可读性）。
-- S9：skeleton 阈值进 `configs/skeleton.toml`、README/spec 收尾、性能/回归。
-- M3 measure(TAB)：消费 `MeasureCrop`（box/image/deg/线位/multi_rest_count），先 P 三曲。
+- ~~修 purify system_stitch 重叠系统选帧~~（已完成，见 §5.1）。
+- S9：skeleton 阈值进 `configs/skeleton.toml`（已接线，见 `src/skeleton/config.cpp` 与
+  `configs/skeleton.toml`）、README/spec 收尾、性能/回归。
+- M3 measure(TAB)：消费 `MeasureCrop`（box/image/deg/线位/multi_rest_count），计划见
+  [plan/20261117measure_plan.md](../plan/20261117measure_plan.md)。
 

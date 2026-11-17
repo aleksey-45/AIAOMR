@@ -120,6 +120,11 @@ frames → order → dedupe → stitch → crop → page(s)
 - 系统带模式（`system_stitch=true`）：不按整帧边缘重叠，而是先检测每个系统（五线+TAB 带，含上方印刷号），再对相邻帧的系统带做 NCC（k=1..3，平均分 ≥0.45），丢弃重复带、保留新带；
   匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
   无重叠的帧边界直接接上并记 `stitched_without_overlap`；超过 `max_side` 按整页切页，避免整页缩小。
+  系统带完整度优先（2026-11-17）：重叠带的多个帧版本按 `min(五线行数,5)+min(TAB 弦数,4)` 打分，
+  下一帧版本得分更高时替换为更完整版本（得分相同保持先出现帧；内容仍只保留一份）。用于修复
+  视频帧底部被裁、TAB 只露 2 弦时拼接保留残片的问题；V 类 hanabi 系统 4（印刷 45–51）由
+  2 弦恢复为 4 弦。代价：更完整版本若来自 UI 遮挡帧，header 谱号可能缺失（记 warning，V 不进硬门）。
+  系统带 `SystemBand` 同时记录 `staff_lines/tab_lines` 供评分与下游复用。
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
 - 一帧一页；拼接后一页。
