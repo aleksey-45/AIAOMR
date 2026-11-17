@@ -19,6 +19,8 @@ struct SystemBand {
     int y1{0};        // 页面坐标，含 TAB 下方白边
     int core_y0{0};   // 系统线块核心（仅五线+TAB），用于相邻帧 NCC 匹配
     int core_y1{0};
+    int staff_lines{0};   // 五线块的行数（正常 5）
+    int tab_lines{0};     // TAB 块的行数（正常 4–6）；0 表示没检测到第二块
 };
 
 // 从灰度图检测系统带；行方向找连续长横线，再按系统间距分组。

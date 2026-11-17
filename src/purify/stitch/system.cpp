@@ -22,6 +22,10 @@ constexpr int kBandSampleWidth = 160;
 constexpr double kMinBandScore = 0.45;
 constexpr int kMaxOverlapBands = 3;
 constexpr int kBandGapPx = 12;
+// 完整度得分的饱和值：五线谱 5 线、低音 TAB 4 弦即视为“完整”，
+// 多出来的线（5/6 弦 TAB、UI 横线）不再加分，避免把带 UI 线的帧选进来。
+constexpr int kCompleteStaffLines = 5;
+constexpr int kCompleteTabStrings = 4;
 
 double band_ncc(const GrayImage& upper, const GrayImage& lower) {
     if (upper.empty() || lower.empty()) {
@@ -175,6 +179,20 @@ Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width) {
     return out;
 }
 
+// 重叠系统带的完整度：五线块 + TAB 块的行数按饱和值计分。
+// 视频帧底/顶被 UI 或画面裁掉时，同一系统在相邻帧里一残一全；旧实现总保留
+// 先出现（上一帧）的版本，导致残缺 TAB 带（只剩 2 根弦）进入拼接页，
+// 下游 M3 读不到被裁掉的弦。这里只在“下一帧版本确实更完整”时替换，
+// 完整度相同则保持原顺序（不改变既有 V 拼接行为）。
+int band_completeness_score(const SystemBand& band) {
+    return std::min(band.staff_lines, kCompleteStaffLines) +
+           std::min(band.tab_lines, kCompleteTabStrings);
+}
+
+bool lower_band_preferred(const SystemBand& upper, const SystemBand& lower) {
+    return band_completeness_score(lower) > band_completeness_score(upper);
+}
+
 }  // namespace
 
 std::vector<SystemBand> detect_system_bands(const GrayImage& gray) {
@@ -267,6 +285,8 @@ std::vector<SystemBand> detect_system_bands(const GrayImage& gray) {
         SystemBand band;
         band.y0 = std::max(0, blocks[index].begin - top_margin);
         band.y1 = std::min(gray.height, blocks[end_index].end + bottom_margin);
+        band.staff_lines = blocks[index].lines;
+        band.tab_lines = end_index == index ? 0 : blocks[end_index].lines;
         if (band.y1 - band.y0 >= 20) {
             bands.push_back(band);
         }
@@ -423,11 +443,23 @@ StitchOutput stitch_systems(std::span<const common::Image> images,
         }
     };
 
-    append_band(frames.front(), 0, 0);
-    for (std::size_t band_index = 1; band_index < frames.front().bands.size();
-         ++band_index) {
-        append_band(frames.front(), band_index, 0);
-    }
+    // 先把所有帧的系统带排成一条输出序列，再做重叠去重与选帧。
+    // 必须延迟输出：重叠带的完整版本可能在下一帧，要等两帧都检测完才能选；
+    // 序列里的条目在下一帧出现同内容版本且更完整时会被替换（内容只保留一份）。
+    struct BandRef {
+        std::size_t frame{0};
+        std::size_t band{0};
+    };
+    std::vector<BandRef> sequence;
+    const auto append_frame_bands = [&sequence, &frames](std::size_t frame,
+                                                         std::size_t first_band) {
+        for (std::size_t band_index = first_band; band_index < frames[frame].bands.size();
+             ++band_index) {
+            sequence.push_back(BandRef{frame, band_index});
+        }
+    };
+
+    append_frame_bands(0, 0);
     for (std::size_t frame_index = 1; frame_index < frames.size(); ++frame_index) {
         const int overlap = overlap_band_count(frames[frame_index - 1], frames[frame_index]);
         if (overlap == 0) {
@@ -439,11 +471,26 @@ StitchOutput stitch_systems(std::span<const common::Image> images,
             warning.where = std::nullopt;
             out.warnings.push_back(std::move(warning));
         }
-        const std::size_t start = static_cast<std::size_t>(overlap);
-        for (std::size_t band_index = start;
-             band_index < frames[frame_index].bands.size(); ++band_index) {
-            append_band(frames[frame_index], band_index, static_cast<int>(frame_index));
+        const std::size_t overlap_count = static_cast<std::size_t>(overlap);
+        const std::size_t previous_bands = frames[frame_index - 1].bands.size();
+        for (std::size_t pair = 0; pair < overlap_count; ++pair) {
+            const std::size_t upper_band = previous_bands - overlap_count + pair;
+            for (auto ref = sequence.rbegin(); ref != sequence.rend(); ++ref) {
+                if (ref->frame != frame_index - 1 || ref->band != upper_band) {
+                    continue;
+                }
+                if (lower_band_preferred(frames[frame_index - 1].bands[upper_band],
+                                         frames[frame_index].bands[pair])) {
+                    ref->frame = frame_index;
+                    ref->band = pair;
+                }
+                break;
+            }
         }
+        append_frame_bands(frame_index, overlap_count);
+    }
+    for (const BandRef& ref : sequence) {
+        append_band(frames[ref.frame], ref.band, static_cast<int>(ref.frame));
     }
     flush_page();
     if (out.pages.empty()) {
