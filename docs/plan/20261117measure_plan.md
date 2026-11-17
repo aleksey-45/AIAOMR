@@ -188,7 +188,7 @@ src/measure/tests/{unit,api,fixtures}/
 | M3e | 连音/休止/多小节展开 + abstain 语义 | tie 用例；multi_rest 不复制裁片 |
 | M3f | dump/review + CLI `--until measure` + 事件 | review 平铺文件；人眼可复核 |
 | M3g | assessment truth/expected/指标/门 + 报告 | P 3/3 门达标（阈值 holdout 冻结）；hanabi 记录；yuai/stay smoke |
-| M3h | 文档/配置/性能/回归 | ctest；spec/README；单曲耗时记录 |
+| M3h | 文档/配置/性能/回归 + 代码健康 | ctest；spec/README；单曲耗时记录；新增文件 ≤500 行；M2 遗留大文件拆分（见 §11） |
 
 ## 8. 测试
 
@@ -216,3 +216,17 @@ src/measure/tests/{unit,api,fixtures}/
 
 - 不读五线谱音高/调号推导（只做节奏几何）；不做简谱；不写 `.gp5`；不接 AI 审核；
   不做鼓谱/打击乐；不做跨页结构（M2 已有）；不做缓存（M3 首版不接，性能后议）。
+
+## 11. 代码健康（M3h 强制）
+
+2026-11-17 review 发现单文件过大，可读性/可审查性差，M3 起执行：
+
+- 新增 `.cpp` 单文件 **≤500 行**（模板 hex 等纯数据表可单独成文件、允许长行但需注释格式）；
+  一个文件只放一类职责（扫描/分类/几何/装配/序列化分开）。
+- 判据常量集中在 thresholds/内部头，不散落魔法数；单位（deg/px/tick）写进名字或注释。
+- `tools/check_code_health.py`：扫描 `src/**`，对超限文件/跨层 include/魔法数白名单失败；
+  接进 ctest（label `health`）。
+- M2 遗留超限文件（拆分任务，不阻塞 M3b–M3e 检测）：
+  `src/skeleton/review.cpp`（1430 行）、`src/skeleton/printed_chain.cpp`（1091 行）、
+  `src/skeleton/marks.cpp`（904 行）→ 按职责拆成 ≤500 行模块，行为与输出逐字节不变。
+- review 时按文件行数表核对；拆分必须带回归（assessment 4/4 + 骨架输出 hash 不变）。
