@@ -9,12 +9,6 @@
 namespace aiaomr::skeleton::detail {
 namespace {
 
-constexpr int kStaffLines = 5;
-constexpr double kSpacingTol = 0.25;
-constexpr double kTabSpacingRatio = 1.2;
-constexpr double kTabGapMinDeg = 2.0;
-constexpr double kTabGapMaxDeg = 20.0;
-
 std::optional<double> uniform_spacing(const std::vector<LineRun>& runs, std::size_t start,
                                       int count, double tol) {
     if (start + static_cast<std::size_t>(count) > runs.size()) {
@@ -57,22 +51,25 @@ struct TabGroup {
     double spacing{0.0};
 };
 
-std::optional<StaffGroup> find_staff(const std::vector<LineRun>& runs, std::size_t start) {
-    const auto spacing = uniform_spacing(runs, start, kStaffLines, kSpacingTol);
+std::optional<StaffGroup> find_staff(const std::vector<LineRun>& runs, std::size_t start,
+                                     const SkeletonThresholds& thresholds) {
+    const auto spacing = uniform_spacing(runs, start, thresholds.lines.staff_lines,
+                                         thresholds.lines.line_spacing_tol);
     if (!spacing) {
         return std::nullopt;
     }
     StaffGroup group;
     group.start = start;
     group.top = runs[start].row();
-    group.bottom = runs[start + kStaffLines - 1].row();
+    group.bottom = runs[start + static_cast<std::size_t>(thresholds.lines.staff_lines) - 1].row();
     group.spacing = *spacing;
     return group;
 }
 
 std::optional<TabGroup> find_tab(const std::vector<LineRun>& runs, std::size_t start,
                                  double min_spacing, double min_gap, double max_gap,
-                                 int above, std::initializer_list<int> counts) {
+                                 int above, std::initializer_list<int> counts,
+                                 const SkeletonThresholds& thresholds) {
     if (start >= runs.size()) {
         return std::nullopt;
     }
@@ -84,7 +81,8 @@ std::optional<TabGroup> find_tab(const std::vector<LineRun>& runs, std::size_t s
         if (start + static_cast<std::size_t>(count) > runs.size()) {
             continue;
         }
-        const auto spacing = uniform_spacing(runs, start, count, kSpacingTol);
+        const auto spacing =
+            uniform_spacing(runs, start, count, thresholds.lines.line_spacing_tol);
         if (!spacing || *spacing <= min_spacing) {
             continue;
         }
@@ -103,20 +101,21 @@ std::optional<TabGroup> find_tab(const std::vector<LineRun>& runs, std::size_t s
 // 视频拼接缝可能横切一条系统的 TAB 带，只剩 2–3 根可见弦；不找回就会丢整个系统。
 std::optional<TabGroup> find_tab_after(const std::vector<LineRun>& runs,
                                        std::size_t staff_start, const StaffGroup& staff,
-                                       bool& partial) {
+                                       bool& partial, const SkeletonThresholds& thresholds) {
     partial = false;
     const auto try_scan = [&](std::initializer_list<int> counts)
         -> std::optional<TabGroup> {
-        std::size_t cursor = staff_start + kStaffLines;
+        std::size_t cursor = staff_start + static_cast<std::size_t>(thresholds.lines.staff_lines);
         while (cursor < runs.size()) {
             const double gap = static_cast<double>(runs[cursor].row() - staff.bottom);
-            if (gap > kTabGapMaxDeg * staff.spacing) {
+            if (gap > thresholds.lines.tab_gap_max_deg * staff.spacing) {
                 break;
             }
             std::optional<TabGroup> tab =
-                find_tab(runs, cursor, kTabSpacingRatio * staff.spacing,
-                         kTabGapMinDeg * staff.spacing, kTabGapMaxDeg * staff.spacing,
-                         staff.bottom, counts);
+                find_tab(runs, cursor, thresholds.lines.tab_spacing_ratio * staff.spacing,
+                         thresholds.lines.tab_gap_min_deg * staff.spacing,
+                         thresholds.lines.tab_gap_max_deg * staff.spacing, staff.bottom, counts,
+                         thresholds);
             if (tab) {
                 return tab;
             }
@@ -137,14 +136,16 @@ std::optional<TabGroup> find_tab_after(const std::vector<LineRun>& runs,
 }  // namespace
 
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
-                                     std::vector<SkeletonWarning>& warnings) {
+                                     std::vector<SkeletonWarning>& warnings,
+                                     const SkeletonThresholds& thresholds) {
     std::vector<SystemCore> systems;
     if (gray.empty()) {
         return systems;
     }
+    const int staff_lines = std::max(1, thresholds.lines.staff_lines);
     const double cut = adaptive_cut(gray);
     const std::vector<LineRun> runs = line_runs(gray, cut);
-    if (runs.size() < 7) {
+    if (runs.size() < static_cast<std::size_t>(staff_lines + 2)) {
         // 单个系统最少 5 根五线 + 2 根可见 TAB 弦（拼接缝切断时可能只剩 2 弦）。
         warnings.push_back({"no_system", "not enough horizontal lines: " + std::to_string(runs.size()), std::nullopt});
         return systems;
@@ -152,15 +153,15 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
     const std::vector<int> extents = ink_extents(gray, cut);
     const int min_width = std::max(20, static_cast<int>(gray.width * 0.10));
     std::size_t index = 0;
-    while (index + kStaffLines < runs.size()) {
-        const auto staff = find_staff(runs, index);
+    while (index + static_cast<std::size_t>(staff_lines) < runs.size()) {
+        const auto staff = find_staff(runs, index, thresholds);
         if (!staff) {
             ++index;
             continue;
         }
         bool partial_tab = false;
         std::optional<TabGroup> tab =
-            find_tab_after(runs, index, *staff, partial_tab);
+            find_tab_after(runs, index, *staff, partial_tab, thresholds);
         if (!tab) {
             ++index;
             continue;
@@ -173,7 +174,7 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
         }
         SystemCore system;
         system.page = page_index;
-        for (int i = 0; i < kStaffLines; ++i) {
+        for (int i = 0; i < staff_lines; ++i) {
             system.staff_lines.push_back(static_cast<float>(runs[index + i].row()));
         }
         for (int i = 0; i < tab->count; ++i) {

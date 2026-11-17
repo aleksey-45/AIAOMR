@@ -35,9 +35,8 @@ constexpr std::array<std::string_view, 2> kBeatTypeDigitHex = {
     "00000000000038fcf87ffc7ffc3ffe3ffe7ffc7f7c7f00fe01f007c00f803fc37ffffffffffffffee3fc000000000000",
     "00000000000007e007e00fe00ff80ff81ff81ff81ff83cf879f8f9fcffffffffffff01f801f803fc07fe000000000000",
 };
-// 旧 v0 skeleton_const.py 的 TEXT_DIGIT_ACCEPT / TIMESIG_DIGIT_ACCEPT。
-constexpr double kTextDigitAccept = 0.75;
-constexpr double kBeatTypeDigitAccept = 0.75;
+// 旧 v0 skeleton_const.py 的 TEXT_DIGIT_ACCEPT / TIMESIG_DIGIT_ACCEPT 改为
+// thresholds.marks.text_digit_accept / beat_type_digit_accept（默认同旧值 0.75）。
 
 uint8_t hex_value(char character) {
     if (character >= '0' && character <= '9') {
@@ -309,7 +308,8 @@ const DigitTemplates& digit_templates() {
     return templates;
 }
 
-std::pair<std::optional<int>, double> match_text_canvas(const GlyphCanvas& canvas) {
+std::pair<std::optional<int>, double> match_text_canvas(
+    const GlyphCanvas& canvas, const SkeletonThresholds& thresholds) {
     const DigitTemplates& templates = digit_templates();
     double best = 0.0;
     int best_digit = 0;
@@ -320,13 +320,14 @@ std::pair<std::optional<int>, double> match_text_canvas(const GlyphCanvas& canva
             best_digit = static_cast<int>(index);
         }
     }
-    if (best >= kTextDigitAccept) {
+    if (best >= thresholds.marks.text_digit_accept) {
         return {std::optional<int>(best_digit), best};
     }
     return {std::nullopt, best};
 }
 
-std::pair<std::optional<int>, double> match_beat_type_canvas(const GlyphCanvas& canvas) {
+std::pair<std::optional<int>, double> match_beat_type_canvas(
+    const GlyphCanvas& canvas, const SkeletonThresholds& thresholds) {
     const DigitTemplates& templates = digit_templates();
     const int labels[2] = {2, 4};
     double best = 0.0;
@@ -338,33 +339,32 @@ std::pair<std::optional<int>, double> match_beat_type_canvas(const GlyphCanvas& 
             best_digit = labels[index];
         }
     }
-    if (best >= kBeatTypeDigitAccept) {
+    if (best >= thresholds.marks.beat_type_digit_accept) {
         return {std::optional<int>(best_digit), best};
     }
     return {std::nullopt, best};
 }
 
-std::pair<std::optional<int>, double> match_text_digit(const InkBand& band,
-                                                       const GlyphComponent& component) {
-    return match_text_canvas(normalize_component(band, component));
+std::pair<std::optional<int>, double> match_text_digit(
+    const InkBand& band, const GlyphComponent& component,
+    const SkeletonThresholds& thresholds) {
+    return match_text_canvas(normalize_component(band, component), thresholds);
 }
 
-std::pair<std::optional<int>, double> match_beat_type_digit(const InkBand& band,
-                                                            const GlyphComponent& component) {
-    return match_beat_type_canvas(normalize_component(band, component));
+std::pair<std::optional<int>, double> match_beat_type_digit(
+    const InkBand& band, const GlyphComponent& component,
+    const SkeletonThresholds& thresholds) {
+    return match_beat_type_canvas(normalize_component(band, component), thresholds);
 }
 
-std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, double deg) {
+std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, double deg,
+                                  const SkeletonThresholds& thresholds) {
     std::vector<Stroke> strokes;
     if (deg <= 0.0 || run.width() <= 0) {
         return strokes;
     }
-    // 旧 v0 skeleton_printed.py::strokes：列投影峰值 0.6 以上的列是竖笔候选，
-    // 相邻 <=2px 归为一笔，笔宽落在 [0.06,0.40] deg 才算数。
-    constexpr double kStrokePeakRatio = 0.60;
-    constexpr int kStrokeMergePx = 2;
-    constexpr double kStrokeMinWidthDeg = 0.06;
-    constexpr double kStrokeMaxWidthDeg = 0.40;
+    // 旧 v0 skeleton_printed.py::strokes：列投影峰值比例以上的列是竖笔候选，
+    // 相邻若干 px 归为一笔，笔宽落在 thresholds.marks.stroke_* 带内才算数。
     std::vector<int> columns(static_cast<std::size_t>(run.width()), 0);
     int peak = 0;
     for (int offset = 0; offset < run.width(); ++offset) {
@@ -386,13 +386,13 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
     int group_end = -1;
     for (int offset = 0; offset < run.width(); ++offset) {
         if (static_cast<double>(columns[static_cast<std::size_t>(offset)]) <
-            kStrokePeakRatio * peak) {
+            thresholds.marks.stroke_peak_ratio * peak) {
             continue;
         }
         if (group_start < 0) {
             group_start = offset;
             group_end = offset;
-        } else if (offset - group_end <= kStrokeMergePx) {
+        } else if (offset - group_end <= thresholds.marks.stroke_merge_px) {
             group_end = offset;
         } else {
             groups.emplace_back(group_start, group_end);
@@ -405,7 +405,8 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
     }
     for (const auto& [start, end] : groups) {
         const double width = static_cast<double>(end - start + 1);
-        if (width / deg < kStrokeMinWidthDeg || width / deg > kStrokeMaxWidthDeg) {
+        if (width / deg < thresholds.marks.stroke_min_width_deg ||
+            width / deg > thresholds.marks.stroke_max_width_deg) {
             continue;
         }
         int top = band.height;
@@ -432,31 +433,31 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
     return strokes;
 }
 
-std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, double deg) {
+std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, double deg,
+                                         const SkeletonThresholds& thresholds) {
     std::vector<AccidentalKind> kinds;
     if (deg <= 0.0) {
         return kinds;
     }
     // 旧 v0 skeleton_const.py 的 STROKE_* 判据：单笔=降号，双笔齐平=升号，双笔错位=还原号。
-    constexpr double kStrokePairMaxGapDeg = 0.9;
-    constexpr double kStrokeAlignTolDeg = 0.30;
-    constexpr double kStrokeOffsetMinDeg = 0.40;
     std::size_t index = 0;
     while (index < strokes.size()) {
         const Stroke& first = strokes[index];
         const Stroke* second = index + 1 < strokes.size() ? &strokes[index + 1] : nullptr;
         if (second != nullptr &&
-            (second->center_x - first.center_x) / deg <= kStrokePairMaxGapDeg) {
+            (second->center_x - first.center_x) / deg <= thresholds.marks.stroke_pair_gap_deg) {
             const double top_offset =
                 std::abs(static_cast<double>(first.top - second->top)) / deg;
             const double bottom_offset =
                 std::abs(static_cast<double>(first.bottom - second->bottom)) / deg;
-            if (top_offset <= kStrokeAlignTolDeg && bottom_offset <= kStrokeAlignTolDeg) {
+            if (top_offset <= thresholds.marks.stroke_align_tol_deg &&
+                bottom_offset <= thresholds.marks.stroke_align_tol_deg) {
                 kinds.push_back(AccidentalKind::kSharp);
                 index += 2;
                 continue;
             }
-            if (std::max(top_offset, bottom_offset) >= kStrokeOffsetMinDeg) {
+            if (std::max(top_offset, bottom_offset) >=
+                thresholds.marks.stroke_offset_min_deg) {
                 kinds.push_back(AccidentalKind::kNatural);
                 index += 2;
                 continue;
@@ -474,42 +475,10 @@ std::vector<AccidentalKind> stroke_kinds(const std::vector<Stroke>& strokes, dou
 
 namespace {
 
-// 小节线/反复判据来自旧 v0 tab/bars.py 与 skeleton_const.py，按新 deg 尺度沿用。
-constexpr double kBarCoverage = 0.85;   // 旧 0.75；结构记号要求贯穿全部五线，取更严
-constexpr int kBarColumnMergePx = 2;
-constexpr double kRepeatGapDeg = 2.0;
-constexpr double kRepeatDotMaxDeg = 0.8;
-constexpr int kRepeatDotMinArea = 6;
+// 小节线/反复/xN/ending/导航判据来自旧 v0 tab/bars.py 与 skeleton_const.py，按新 deg 尺度
+// 沿用；可调阈值由 SkeletonThresholds.marks 提供（默认 = 旧常量）。
+// 反复圆点行的纵向位置（第 1.5/2.5 五线间距行）是结构位置，不是可调尺度。
 constexpr std::array<double, 2> kRepeatDotRowsDeg = {1.5, 2.5};
-constexpr double kRepeatDotRowTolDeg = 0.35;
-constexpr double kRepeatDotReachDeg = 1.2;
-constexpr double kBoundaryTolDeg = 0.8;
-constexpr double kThickLineDeg = 0.35;   // 细线实测约 0.20deg，反复粗线约 0.54deg
-// 谱表上方文字带（xN 次数 / ending pass / 导航候选）：旧 v0 TEXT_BAND_UP_DEG=2.2、
-// 实测 kletka "4x" 在谱线顶上方 1.7–2.9deg，取 3.4deg 覆盖全字形。
-constexpr double kTextBandUpDeg = 3.4;
-constexpr double kTextBandGapDeg = 0.5;
-constexpr double kTextGlyphMinHeightDeg = 0.45;
-constexpr double kTextGlyphMaxHeightDeg = 1.80;  // kletka "4x" 实测 xN 数字高 1.58deg
-constexpr double kTextGlyphMinAspect = 0.10;
-constexpr double kTextGlyphMaxAspect = 1.50;     // 小写 x 实测宽/高 1.12（旧 0.85 会漏掉 x）
-constexpr double kTextGlyphMinAreaDeg2 = 0.005;
-constexpr double kTextTokenGapDeg = 0.35;
-constexpr double kXTimesBackDeg = 5.0;
-constexpr double kXTimesForwardDeg = 3.0;  // 实测"4x"中心在末条小节线右侧约 0.5deg
-// ending/volta：谱表上方水平括号（宽>=5deg、高<=1.2deg）+ 两端向下短钩 + 括号左上 pass 数字。
-// 三样证据缺一不产 EndingHit、也不打 warning（P 三曲无 volta，宁可不报）。
-constexpr double kEndingBracketMinWidthDeg = 5.0;
-constexpr double kEndingBracketMaxHeightDeg = 1.2;
-constexpr int kEndingBracketMinThinRatio = 4;
-constexpr double kEndingBracketMinLiftDeg = 1.2;   // 括号中心离谱线顶至少 1.2deg
-constexpr double kEndingHookMinDropDeg = 0.35;     // 端点钩向下的最短长度
-constexpr double kEndingHookMaxWidthDeg = 0.25;    // 端点钩横向容差
-constexpr double kEndingPassSearchDeg = 2.5;
-// 导航候选：只报 warning（形状/文字模板未覆盖，见 marks.cpp 文件头说明）。
-constexpr std::size_t kNavigationTokenMinGlyphs = 3;
-constexpr double kNavigationTokenMinWidthDeg = 2.5;
-constexpr double kPrintedAnchorExcludeDeg = 2.0;
 
 struct BarStroke {
     int x0{0};
@@ -527,7 +496,7 @@ struct BarCluster {
 };
 
 std::vector<BarStroke> bar_strokes(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
-                                   double min_coverage) {
+                                   double min_coverage, const SkeletonThresholds& thresholds) {
     std::vector<BarStroke> strokes;
     const int top = std::clamp(y0, 0, gray.height);
     const int bottom = std::clamp(y1, 0, gray.height);
@@ -554,7 +523,8 @@ std::vector<BarStroke> bar_strokes(const Gray& gray, double cut, int y0, int y1,
     while (index < columns.size()) {
         const int start = columns[index];
         int end = start;
-        while (index + 1 < columns.size() && columns[index + 1] - end <= kBarColumnMergePx) {
+        while (index + 1 < columns.size() &&
+               columns[index + 1] - end <= thresholds.marks.bar_column_merge_px) {
             ++index;
             end = columns[index];
         }
@@ -564,9 +534,10 @@ std::vector<BarStroke> bar_strokes(const Gray& gray, double cut, int y0, int y1,
     return strokes;
 }
 
-std::vector<BarCluster> bar_clusters(std::vector<BarStroke> strokes, double deg) {
+std::vector<BarCluster> bar_clusters(std::vector<BarStroke> strokes, double deg,
+                                     const SkeletonThresholds& thresholds) {
     std::vector<BarCluster> clusters;
-    const double gap = kRepeatGapDeg * deg;
+    const double gap = thresholds.marks.repeat_gap_deg * deg;
     for (const BarStroke& stroke : strokes) {
         if (!clusters.empty() &&
             static_cast<double>(stroke.x0 - clusters.back().right()) <= gap) {
@@ -581,7 +552,7 @@ std::vector<BarCluster> bar_clusters(std::vector<BarStroke> strokes, double deg)
 }
 
 int repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bottom, int x0,
-                int x1, double deg) {
+                int x1, double deg, const SkeletonThresholds& thresholds) {
     const int y0 = std::max(0, static_cast<int>(std::lround(staff_top)));
     const int y1 = std::min(gray.height, static_cast<int>(std::lround(staff_bottom)) + 1);
     const int left = std::max(0, x0);
@@ -591,12 +562,12 @@ int repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bot
     }
     const InkBand band = ink_band(gray, cut, left, y0, right, y1);
     const std::vector<GlyphComponent> components = glyph_components(band);
-    const double max_side = kRepeatDotMaxDeg * deg;
-    const double tolerance = kRepeatDotRowTolDeg * deg;
+    const double max_side = thresholds.common.repeat_dot_max_deg * deg;
+    const double tolerance = thresholds.marks.repeat_dot_row_tol_deg * deg;
     int dots = 0;
     for (const GlyphComponent& component : components) {
         if (component.width > max_side || component.height > max_side ||
-            component.area < kRepeatDotMinArea) {
+            component.area < thresholds.common.repeat_dot_min_area) {
             continue;
         }
         const double center_y =
@@ -613,7 +584,7 @@ int repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bot
 }
 
 BarlineKind classify_barline(const BarCluster& cluster, double deg, int dots_left,
-                             int dots_right) {
+                             int dots_right, const SkeletonThresholds& thresholds) {
     if (dots_left >= 2 && dots_right >= 2) {
         return BarlineKind::kRepeatBoth;
     }
@@ -626,7 +597,8 @@ BarlineKind classify_barline(const BarCluster& cluster, double deg, int dots_lef
     if (cluster.strokes.size() >= 2) {
         bool thick = false;
         for (const BarStroke& stroke : cluster.strokes) {
-            if (static_cast<double>(stroke.thickness()) / deg >= kThickLineDeg) {
+            if (static_cast<double>(stroke.thickness()) / deg >=
+                thresholds.marks.thick_line_deg) {
                 thick = true;
                 break;
             }
@@ -636,20 +608,23 @@ BarlineKind classify_barline(const BarCluster& cluster, double deg, int dots_lef
     return BarlineKind::kSingle;
 }
 
-std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg) {
+std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg,
+                                        const SkeletonThresholds& thresholds) {
     std::vector<GlyphComponent> glyphs;
     const std::vector<GlyphComponent> components = glyph_components(band);
     for (const GlyphComponent& component : components) {
         const double height = static_cast<double>(component.height) / deg;
-        if (height < kTextGlyphMinHeightDeg || height > kTextGlyphMaxHeightDeg) {
+        if (height < thresholds.marks.text_glyph_min_height_deg ||
+            height > thresholds.marks.text_glyph_max_height_deg) {
             continue;
         }
         const double width = static_cast<double>(component.width);
-        if (width < kTextGlyphMinAspect * component.height ||
-            width > kTextGlyphMaxAspect * component.height) {
+        if (width < thresholds.marks.text_glyph_min_aspect * component.height ||
+            width > thresholds.marks.text_glyph_max_aspect * component.height) {
             continue;
         }
-        if (static_cast<double>(component.area) < kTextGlyphMinAreaDeg2 * deg * deg) {
+        if (static_cast<double>(component.area) <
+            thresholds.marks.text_glyph_min_area_deg2 * deg * deg) {
             continue;
         }
         glyphs.push_back(component);
@@ -660,9 +635,10 @@ std::vector<GlyphComponent> text_glyphs(const InkBand& band, double deg) {
 }
 
 std::vector<std::vector<GlyphComponent>> tokenize(const std::vector<GlyphComponent>& glyphs,
-                                                  double deg) {
+                                                  double deg,
+                                                  const SkeletonThresholds& thresholds) {
     std::vector<std::vector<GlyphComponent>> tokens;
-    const double gap = kTextTokenGapDeg * deg;
+    const double gap = thresholds.marks.text_token_gap_deg * deg;
     for (const GlyphComponent& glyph : glyphs) {
         if (!tokens.empty()) {
             const GlyphComponent& last = tokens.back().back();
@@ -689,10 +665,11 @@ int box_containing(const std::vector<common::Rect>& boxes, int x) {
 }
 
 // volta 括号的两端要向下折一小段（"⎴" 形）；只满足"细长横条"的符梁没有对称的端点钩。
-bool bracket_end_hooks(const InkBand& band, const GlyphComponent& component, double deg) {
-    const double min_drop = kEndingHookMinDropDeg * deg;
+bool bracket_end_hooks(const InkBand& band, const GlyphComponent& component, double deg,
+                       const SkeletonThresholds& thresholds) {
+    const double min_drop = thresholds.marks.ending_hook_min_drop_deg * deg;
     const int width = std::max(
-        2, static_cast<int>(std::lround(kEndingHookMaxWidthDeg * deg)));
+        2, static_cast<int>(std::lround(thresholds.marks.ending_hook_max_width_deg * deg)));
     auto end_drop = [&](int start_column, int step) {
         int bottom = -1;
         for (int offset = 0; offset <= width; ++offset) {
@@ -713,7 +690,7 @@ bool bracket_end_hooks(const InkBand& band, const GlyphComponent& component, dou
 
 // 读 xN 记号：token 形如 digits + x（kletka "4x"）或 x + digits。
 bool read_times_token(const InkBand& band, const std::vector<GlyphComponent>& token,
-                      int* times) {
+                      int* times, const SkeletonThresholds& thresholds) {
     if (token.size() < 2) {
         return false;
     }
@@ -722,7 +699,7 @@ bool read_times_token(const InkBand& band, const std::vector<GlyphComponent>& to
         int value{0};
     };
     auto read_digit = [&](const GlyphComponent& glyph) {
-        const auto [digit, score] = match_text_digit(band, glyph);
+        const auto [digit, score] = match_text_digit(band, glyph, thresholds);
         DigitRead read;
         read.ok = digit.has_value();
         read.value = digit.value_or(0);
@@ -771,7 +748,8 @@ bool read_times_token(const InkBand& band, const std::vector<GlyphComponent>& to
 }  // namespace
 
 StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system,
-                                      const std::vector<common::Rect>& boxes, double cut) {
+                                      const std::vector<common::Rect>& boxes, double cut,
+                                      const SkeletonThresholds& thresholds) {
     StructureMarks marks;
     if (gray.empty() || system.staff_lines.size() < 2 || system.deg <= 0.0f || boxes.empty()) {
         marks.warnings.push_back(
@@ -788,8 +766,10 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
 
     // 1) 全系统竖线 → 线簇；每个簇按与 box 右缘的位置关系归类为边界或内部记号。
     const std::vector<BarStroke> strokes = bar_strokes(
-        gray, cut, band_y0, band_y1, scan_x0, scan_x1 + static_cast<int>(std::lround(deg)), kBarCoverage);
-    std::vector<BarCluster> clusters = bar_clusters(strokes, deg);
+        gray, cut, band_y0, band_y1, scan_x0,
+        scan_x1 + static_cast<int>(std::lround(deg)), thresholds.marks.bar_coverage,
+        thresholds);
+    std::vector<BarCluster> clusters = bar_clusters(strokes, deg, thresholds);
     std::vector<int> boundary_hit(boxes.size(), -1);
     std::vector<BarlineKind> boundary_kind(boxes.size(), BarlineKind::kSingle);
     for (const BarCluster& cluster : clusters) {
@@ -797,19 +777,23 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
         int boundary = -1;
         for (std::size_t index = 0; index < boxes.size(); ++index) {
             if (std::abs(center - static_cast<double>(boxes[index].x1())) <=
-                kBoundaryTolDeg * deg) {
+                thresholds.marks.boundary_tol_deg * deg) {
                 boundary = static_cast<int>(index);
                 break;
             }
         }
         const int dots_left = repeat_dots(
             gray, cut, staff_top, staff_bottom,
-            static_cast<int>(std::lround(cluster.left() - kRepeatDotReachDeg * deg)),
-            cluster.left() - 1, deg);
+            static_cast<int>(
+                std::lround(cluster.left() - thresholds.marks.repeat_dot_reach_deg * deg)),
+            cluster.left() - 1, deg, thresholds);
         const int dots_right = repeat_dots(
             gray, cut, staff_top, staff_bottom, cluster.right() + 1,
-            static_cast<int>(std::lround(cluster.right() + kRepeatDotReachDeg * deg)), deg);
-        const BarlineKind kind = classify_barline(cluster, deg, dots_left, dots_right);
+            static_cast<int>(
+                std::lround(cluster.right() + thresholds.marks.repeat_dot_reach_deg * deg)),
+            deg, thresholds);
+        const BarlineKind kind =
+            classify_barline(cluster, deg, dots_left, dots_right, thresholds);
         if (boundary >= 0) {
             boundary_hit[static_cast<std::size_t>(boundary)] = 1;
             boundary_kind[static_cast<std::size_t>(boundary)] = kind;
@@ -835,18 +819,20 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
 
     // 2) 谱表上方文字带：xN 次数 / ending 括号与 pass / 导航候选
     //    文字带右端要盖过系统末条小节线：kletka 的 xN "4x" 印在末条小节线右侧约 1.5deg。
-    const int text_y0 = static_cast<int>(std::lround(staff_top - kTextBandUpDeg * deg));
-    const int text_y1 = static_cast<int>(std::lround(staff_top - kTextBandGapDeg * deg));
+    const int text_y0 = static_cast<int>(
+        std::lround(staff_top - thresholds.marks.text_band_up_deg * deg));
+    const int text_y1 = static_cast<int>(
+        std::lround(staff_top - thresholds.marks.text_band_gap_deg * deg));
     const int text_x1 =
         std::min(gray.width, scan_x1 + static_cast<int>(std::lround(3.0 * deg)));
     const InkBand text_band = ink_band(gray, cut, scan_x0, text_y0, text_x1, text_y1);
-    const std::vector<GlyphComponent> glyphs = text_glyphs(text_band, deg);
-    const std::vector<std::vector<GlyphComponent>> tokens = tokenize(glyphs, deg);
+    const std::vector<GlyphComponent> glyphs = text_glyphs(text_band, deg, thresholds);
+    const std::vector<std::vector<GlyphComponent>> tokens = tokenize(glyphs, deg, thresholds);
     const int last_box = static_cast<int>(boxes.size()) - 1;
     const int x_times_x0 = static_cast<int>(std::lround(
-        static_cast<double>(boxes.back().x1()) - kXTimesBackDeg * deg));
+        static_cast<double>(boxes.back().x1()) - thresholds.marks.x_times_back_deg * deg));
     const int x_times_x1 = static_cast<int>(std::lround(
-        static_cast<double>(boxes.back().x1()) + kXTimesForwardDeg * deg));
+        static_cast<double>(boxes.back().x1()) + thresholds.marks.x_times_forward_deg * deg));
 
     // 先找反复终止格，xN 次数记在它上面（无终止格则记在系统末格）。
     int repeat_end_box = -1;
@@ -863,7 +849,7 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
             continue;
         }
         int times = 0;
-        if (!read_times_token(text_band, token, &times)) {
+        if (!read_times_token(text_band, token, &times, thresholds)) {
             // 读不出次数不产 warning：候选区（系统右端）可能只是印刷号/装饰，
             // P 语料上逐系统报会淹没真正的问题（Lead 2026-11-17 反馈）。
             continue;
@@ -880,14 +866,15 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
     for (const GlyphComponent& component : above_components) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
-        if (width_deg < kEndingBracketMinWidthDeg ||
-            height_deg > kEndingBracketMaxHeightDeg ||
-            component.width < kEndingBracketMinThinRatio * std::max(1, component.height)) {
+        if (width_deg < thresholds.marks.ending_bracket_min_width_deg ||
+            height_deg > thresholds.marks.ending_bracket_max_height_deg ||
+            component.width < thresholds.marks.ending_bracket_min_thin_ratio *
+                                  std::max(1, component.height)) {
             continue;
         }
         const double center_y =
             static_cast<double>(text_band.origin_y) + component.y + component.height / 2.0;
-        if (staff_top - center_y < kEndingBracketMinLiftDeg * deg) {
+        if (staff_top - center_y < thresholds.marks.ending_bracket_min_lift_deg * deg) {
             continue;   // 贴近谱线顶的细长横条是符梁，不是 volta 括号
         }
         const int left_x = text_band.origin_x + component.x;
@@ -897,13 +884,14 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
         if (from_box < 0 || to_box < 0 || to_box <= from_box) {
             continue;
         }
-        if (!bracket_end_hooks(text_band, component, deg)) {
+        if (!bracket_end_hooks(text_band, component, deg, thresholds)) {
             continue;
         }
         int pass = 0;
         const int pass_x0 = left_x;
-        const int pass_x1 =
-            left_x + static_cast<int>(std::lround(kEndingPassSearchDeg * deg));
+        const int pass_x1 = left_x + static_cast<int>(
+                                         std::lround(thresholds.marks.ending_pass_search_deg *
+                                                     deg));
         for (const GlyphComponent& glyph : glyphs) {
             const int glyph_x0 = text_band.origin_x + glyph.x;
             const int glyph_x1 = glyph_x0 + glyph.width;
@@ -913,7 +901,7 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
             if (static_cast<double>(glyph.height) / deg < 0.5) {
                 continue;
             }
-            const auto [digit, score] = match_text_digit(text_band, glyph);
+            const auto [digit, score] = match_text_digit(text_band, glyph, thresholds);
             (void)score;
             if (digit.has_value()) {
                 pass = digit.value();
@@ -930,17 +918,19 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
     //    Segno/Coda 形状模板与 Fine/D.C./D.S. 文字模板在本轮语料（P 三曲）里没有样本，
     //    为守住"零假阳性"，检测器只记录候选并给 warning；命中模板后才能升级为 NavigationHit。
     for (const std::vector<GlyphComponent>& token : tokens) {
-        if (token.size() < kNavigationTokenMinGlyphs) {
+        if (token.size() < static_cast<std::size_t>(thresholds.marks.navigation_min_glyphs)) {
             continue;
         }
         const int token_x0 = text_band.origin_x + token.front().x;
         const int token_x1 = text_band.origin_x + token.back().x + token.back().width;
-        if (static_cast<double>(token_x1 - token_x0) / deg < kNavigationTokenMinWidthDeg) {
+        if (static_cast<double>(token_x1 - token_x0) / deg <
+            thresholds.marks.navigation_min_width_deg) {
             continue;
         }
         bool near_box_anchor = false;
         for (const common::Rect& box : boxes) {
-            if (std::abs(token_x0 - box.x) <= kPrintedAnchorExcludeDeg * deg) {
+            if (std::abs(token_x0 - box.x) <=
+                thresholds.marks.printed_anchor_exclude_deg * deg) {
                 near_box_anchor = true;
                 break;
             }

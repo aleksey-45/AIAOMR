@@ -14,33 +14,17 @@ namespace {
 // S3b 系统 header 判据。来源：旧 v0 score/locate/staff/headers.py（header 字形串右缘）、
 // score/locate/skeleton_printed.py::header_items/clef_item/timesig_item/read_key_signature、
 // score/locate/skeleton_const.py 的常量，以及本仓库 P 三曲实测（见 build/team/marks/report.md）。
-// 长度单位一律 deg（谱线间距 px），x 单位为页面像素。
-constexpr double kHeaderBandPadDeg = 0.7;   // 谱带上下各留 0.7deg（旧 header_items）
-constexpr double kHeaderWindowDeg = 10.5;   // header 字形搜索窗宽（旧 _HEADER_MAX_DEG）
-constexpr double kHeaderStartGapDeg = 2.0;  // 首个字形离系统左边线的最大间隙（旧）
-constexpr double kHeaderJoinGapDeg = 1.1;   // header 字形串内部水平间隙（旧）
-constexpr double kHeaderEndPadDeg = 0.4;    // 串右缘外扩 pad（旧）
-constexpr double kHeaderBlockMinAreaDeg2 = 0.02;  // 墨块面积下限（旧，挡 1–2px 碎屑）
-constexpr int kHeaderLineRowPadPx = 1;      // 抹谱线行时每侧多抹的像素（旧）
-constexpr double kClefMinWidthDeg = 1.2;    // 低音谱号宽/高下限（旧 CLEF_MIN_*）
-constexpr double kClefMaxWidthDeg = 3.2;    // 上限防把宽字形当谱号
-constexpr double kClefMinHeightDeg = 3.3;
-constexpr double kClefDotMaxDeg = 0.9;      // 谱号圆点外接框上限（旧 1.5deg 用于"非调号"过滤）
-constexpr double kClefDotMinHeightDeg = 0.20;
-constexpr int kClefDotMinArea = 6;          // 旧 _REPEAT_DOT_MIN_AREA 同量级
-constexpr double kClefDotReachDeg = 1.5;    // 圆点搜索窗：谱号右缘起 1.5deg
-constexpr double kKeyRunMinWidthDeg = 0.2;  // 调号字形列段宽（旧 KEYSIG_RUN_*）
-constexpr double kKeyRunMaxWidthDeg = 2.2;
-constexpr double kKeyMinHeightDeg = 1.8;    // 旧 1.5deg；提到 1.8deg 排除谱号圆点整列段
-constexpr double kKeyMaxHeightDeg = 3.0;    // 升降号实测 2.4–2.8deg；更高的竖笔画是音符
-constexpr double kKeyMaxAccidentals = 7.0;
-constexpr double kBarlineLikeWidthDeg = 0.5;   // 反复粗线/小节线形：终止 header 字形链
-constexpr double kBarlineLikeHeightDeg = 4.2;
-constexpr double kHeaderItemStaffTolDeg = 0.35;  // header 字形必须落在谱表带 ±0.35deg 内
-constexpr double kTimeSigRunMinWidthDeg = 0.55;  // 拍号列段宽/高（旧 TIMESIG_*）
-constexpr double kTimeSigRunMaxWidthDeg = 2.0;
-constexpr double kTimeSigMinHeightDeg = 3.2;
-constexpr double kTimeSigMaxHeightDeg = 4.2;  // 拍号数字对实测 3.79–3.85deg
+// 长度单位一律 deg（谱线间距 px），x 单位为页面像素；阈值由 SkeletonThresholds.header 提供。
+
+// header 字形搜索窗宽：header_window_deg 与「页剩余宽度 × header_region_ratio」取小，
+// 防止窄系统把正文内容并进 header 搜索窗（默认 0.45 在现行页面尺度上不触发）。
+int header_window_px(const Gray& gray, int x_left, double deg,
+                     const SkeletonThresholds& thresholds) {
+    const double by_deg = thresholds.header.window_deg * deg;
+    const double by_region =
+        thresholds.header.region_ratio * static_cast<double>(std::max(0, gray.width - x_left));
+    return std::max(0, static_cast<int>(std::lround(std::min(by_deg, by_region))));
+}
 
 // 谱带内每一列（去掉谱线行后）的墨迹列段；header 字形按列段切分。
 struct HeaderItem {
@@ -68,23 +52,26 @@ int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staf
 }
 
 // 旧 headers.py::find_header_x1 的墨块并串法：从系统左边线开始，块间水平间隙
-// <= kHeaderJoinGapDeg 就并进 header 字形串，返回串右缘 + pad。作为角色法的兜底。
+// <= thresholds.header.join_gap_deg 就并进 header 字形串，返回串右缘 + pad。作为角色法的兜底。
 int fallback_header_right(const Gray& gray, double cut, int x_left, double staff_top,
                           double staff_bottom, double deg,
-                          const std::vector<float>& staff_lines) {
+                          const std::vector<float>& staff_lines,
+                          const SkeletonThresholds& thresholds) {
     if (deg <= 0.0) {
         return -1;
     }
-    const int y0 = static_cast<int>(std::lround(staff_top - kHeaderBandPadDeg * deg));
-    const int y1 = static_cast<int>(std::lround(staff_bottom + kHeaderBandPadDeg * deg)) + 1;
-    const int x1 = std::min(gray.width,
-                            x_left + static_cast<int>(std::lround(kHeaderWindowDeg * deg)));
+    const int y0 = static_cast<int>(
+        std::lround(staff_top - thresholds.header.band_pad_deg * deg));
+    const int y1 = static_cast<int>(
+        std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
+    const int x1 = std::min(gray.width, x_left + header_window_px(gray, x_left, deg, thresholds));
     const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines,
-                                  kHeaderLineRowPadPx, true);
+                                  thresholds.header.line_row_pad_px, true);
     if (band.empty()) {
         return -1;
     }
-    const double min_area = kHeaderBlockMinAreaDeg2 * deg * deg;
+    const double min_area =
+        thresholds.header.block_min_area_deg2 * deg * deg;
     std::vector<GlyphComponent> blocks;
     for (const GlyphComponent& component : glyph_components(band)) {
         if (static_cast<double>(component.area) < min_area) {
@@ -101,7 +88,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     }
     std::sort(blocks.begin(), blocks.end(),
               [](const GlyphComponent& a, const GlyphComponent& b) { return a.x < b.x; });
-    const double start_gap = kHeaderStartGapDeg * deg;
+    const double start_gap = thresholds.header.start_gap_deg * deg;
     const GlyphComponent* start = nullptr;
     for (const GlyphComponent& block : blocks) {
         if (static_cast<double>(block.x) <= start_gap) {
@@ -112,7 +99,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     if (start == nullptr) {
         return -1;
     }
-    const double join_gap = kHeaderJoinGapDeg * deg;
+    const double join_gap = thresholds.header.join_gap_deg * deg;
     int right = start->x + start->width;
     for (const GlyphComponent& block : blocks) {
         if (block.x <= right) {
@@ -125,7 +112,8 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
         }
         break;
     }
-    return x_left + right + static_cast<int>(std::lround(kHeaderEndPadDeg * deg));
+    return x_left + right +
+           static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
 }
 
 std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg) {
@@ -205,7 +193,8 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
 
 }  // namespace
 
-SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut) {
+SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
+                                  const SkeletonThresholds& thresholds) {
     SystemHeader header;
     if (gray.empty() || system.staff_lines.size() < 2 || system.deg <= 0.0f) {
         header.warnings.push_back(
@@ -220,17 +209,20 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             ? static_cast<int>(std::lround(system.staff_lines[system.staff_lines.size() / 2]))
             : static_cast<int>(std::lround((staff_top + staff_bottom) / 2.0));
     const int x_left = staff_left_edge(gray, cut, system.staff_lines);
-    const int y0 = static_cast<int>(std::lround(staff_top - kHeaderBandPadDeg * deg));
-    const int y1 = static_cast<int>(std::lround(staff_bottom + kHeaderBandPadDeg * deg)) + 1;
+    const int y0 = static_cast<int>(
+        std::lround(staff_top - thresholds.header.band_pad_deg * deg));
+    const int y1 = static_cast<int>(
+        std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
     const int fallback_right =
         fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg,
-                              system.staff_lines);
+                              system.staff_lines, thresholds);
     const int item_x1 = std::min(
         gray.width,
-        (fallback_right >= 0 ? fallback_right : x_left + static_cast<int>(kHeaderWindowDeg * deg)) +
+        (fallback_right >= 0 ? fallback_right
+                             : x_left + header_window_px(gray, x_left, deg, thresholds)) +
             3);
     const InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, system.staff_lines,
-                                  kHeaderLineRowPadPx, true);
+                                  thresholds.header.line_row_pad_px, true);
     if (band.empty()) {
         header.warnings.push_back(
             {"header_invalid", "header band is empty after clipping", std::nullopt});
@@ -244,8 +236,9 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         const double width_deg = static_cast<double>(items[index].run.width()) / deg;
         const double height_deg =
             static_cast<double>(items[index].run.bottom - items[index].run.top + 1) / deg;
-        if (width_deg >= kClefMinWidthDeg && width_deg <= kClefMaxWidthDeg &&
-            height_deg >= kClefMinHeightDeg) {
+        if (width_deg >= thresholds.header.clef_min_width_deg &&
+            width_deg <= thresholds.header.clef_max_width_deg &&
+            height_deg >= thresholds.header.clef_min_height_deg) {
             clef_index = static_cast<int>(index);
             break;
         }
@@ -257,20 +250,23 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         const int clef_right = items[clef_index].abs_x1;
         const int dot_x0 = clef_right + 1;
         const int dot_x1 = std::min(
-            gray.width, clef_right + static_cast<int>(std::lround(kClefDotReachDeg * deg)));
+            gray.width,
+            clef_right + static_cast<int>(std::lround(thresholds.header.clef_dot_reach_deg *
+                                                      deg)));
         const InkBand dots_band = ink_band(
             gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)),
             dot_x1, static_cast<int>(std::lround(staff_bottom)) + 1, system.staff_lines,
-            kHeaderLineRowPadPx, true);
+            thresholds.header.line_row_pad_px, true);
         int dots = 0;
         for (const GlyphComponent& component : glyph_components(dots_band)) {
             const double width_deg = static_cast<double>(component.width) / deg;
             const double height_deg = static_cast<double>(component.height) / deg;
-            if (width_deg > kClefDotMaxDeg || height_deg > kClefDotMaxDeg ||
-                height_deg < kClefDotMinHeightDeg) {
+            if (width_deg > thresholds.header.clef_dot_max_deg ||
+                height_deg > thresholds.header.clef_dot_max_deg ||
+                height_deg < thresholds.header.clef_dot_min_height_deg) {
                 continue;
             }
-            if (component.area < kClefDotMinArea) {
+            if (component.area < thresholds.header.clef_dot_min_area) {
                 continue;
             }
             ++dots;
@@ -283,7 +279,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
                 {"clef_dots_missing",
                  "clef-sized glyph found but F-clef dot pair missing; clef left Unknown",
                  common::Rect{clef_right, static_cast<int>(std::lround(staff_top)),
-                              static_cast<int>(kClefDotReachDeg * deg),
+                              static_cast<int>(thresholds.header.clef_dot_reach_deg * deg),
                               static_cast<int>(staff_bottom - staff_top)}});
         }
     }
@@ -305,33 +301,38 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             const double height_deg =
                 static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
             const double gap = static_cast<double>(item.abs_x0 - cursor);
-            if (gap > kHeaderJoinGapDeg * deg) {
+            if (gap > thresholds.header.join_gap_deg * deg) {
                 break;
             }
             const double page_top = band.origin_y + item.run.top;
             const double page_bottom = band.origin_y + item.run.bottom;
-            if (page_top < staff_top - kHeaderItemStaffTolDeg * deg ||
-                page_bottom > staff_bottom + kHeaderItemStaffTolDeg * deg) {
+            if (page_top < staff_top - thresholds.header.item_staff_tol_deg * deg ||
+                page_bottom > staff_bottom + thresholds.header.item_staff_tol_deg * deg) {
                 break;   // 伸出谱表带：内容字形，header 链结束
             }
-            if (width_deg >= kBarlineLikeWidthDeg && height_deg >= kBarlineLikeHeightDeg) {
+            if (width_deg >= thresholds.header.barline_like_width_deg &&
+                height_deg >= thresholds.header.barline_like_height_deg) {
                 break;   // |: 的粗线：header 字形链到此为止
             }
             const bool is_timesig =
-                item.split && width_deg >= kTimeSigRunMinWidthDeg &&
-                width_deg <= kTimeSigRunMaxWidthDeg &&
-                height_deg >= kTimeSigMinHeightDeg && height_deg <= kTimeSigMaxHeightDeg;
+                item.split && width_deg >= thresholds.header.timesig_run_min_width_deg &&
+                width_deg <= thresholds.header.timesig_run_max_width_deg &&
+                height_deg >= thresholds.header.timesig_min_height_deg &&
+                height_deg <= thresholds.header.timesig_max_height_deg;
             if (is_timesig) {
                 timesig_index = static_cast<int>(index);
                 break;   // 拍号是 header 字形链的最后一项
             }
-            if (width_deg < kKeyRunMinWidthDeg || width_deg > kKeyRunMaxWidthDeg ||
-                height_deg <= kKeyMinHeightDeg || height_deg > kKeyMaxHeightDeg) {
+            if (width_deg < thresholds.header.key_run_min_width_deg ||
+                width_deg > thresholds.header.key_run_max_width_deg ||
+                height_deg <= thresholds.header.key_min_height_deg ||
+                height_deg > thresholds.header.key_max_height_deg) {
                 cursor = item.abs_x1;   // 谱号圆点等小字形：跳过但不断链
                 continue;
             }
-            const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg);
-            const std::vector<AccidentalKind> item_kinds = stroke_kinds(strokes, deg);
+            const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg, thresholds);
+            const std::vector<AccidentalKind> item_kinds =
+                stroke_kinds(strokes, deg, thresholds);
             if (!item_kinds.empty()) {
                 kinds.insert(kinds.end(), item_kinds.begin(), item_kinds.end());
                 key_right = item.abs_x1;
@@ -351,10 +352,10 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             digit_canvas(band, item.run.x0, item.run.x1, std::max(item.run.top, middle + 1),
                          item.run.bottom + 1);
         const auto top_digit =
-            top_canvas ? match_beat_type_canvas(*top_canvas)
+            top_canvas ? match_beat_type_canvas(*top_canvas, thresholds)
                        : std::pair<std::optional<int>, double>(std::nullopt, 0.0);
         const auto bottom_digit =
-            bottom_canvas ? match_beat_type_canvas(*bottom_canvas)
+            bottom_canvas ? match_beat_type_canvas(*bottom_canvas, thresholds)
                           : std::pair<std::optional<int>, double>(std::nullopt, 0.0);
         if (top_digit.first.has_value() && bottom_digit.first.has_value()) {
             header.beats = *top_digit.first;
@@ -383,7 +384,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         header.warnings.push_back(
             {"key_uncertain", "natural or mixed accidental strokes at key signature",
              std::nullopt});
-    } else if (accidental_count > kKeyMaxAccidentals) {
+    } else if (accidental_count > thresholds.header.key_max_accidentals) {
         header.warnings.push_back(
             {"key_uncertain", "too many accidentals at key signature", std::nullopt});
     } else if (accidental_count > 0.0) {
@@ -406,7 +407,8 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
     if (role_right >= 0) {
         header.header_right =
             std::min(gray.width,
-                     role_right + static_cast<int>(std::lround(kHeaderEndPadDeg * deg)));
+                     role_right +
+                         static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg)));
     } else if (fallback_right >= 0) {
         header.header_right = fallback_right;
         header.warnings.push_back(
