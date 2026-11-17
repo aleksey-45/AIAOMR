@@ -21,12 +21,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-skeleton::SkeletonResult skeleton_of(std::vector<skeleton::MeasureCrop> crops) {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = std::move(crops);
-    return skeleton;
-}
-
 }  // namespace
 
 TEST_CASE("measure dump: 写 measure.json + overlay，schema 与 abstain 语义正确",
@@ -35,7 +29,7 @@ TEST_CASE("measure dump: 写 measure.json + overlay，schema 与 abstain 语义�
     const measure::MeasureResult result = test::read_all(crops);
     REQUIRE(result.measures.size() == 3);
     const fs::path dir = test::make_temp_dir("dump_basic");
-    measure::dump(skeleton_of(crops), result, common::DumpOptions{dir, true, true});
+    measure::dump(result, common::DumpOptions{dir, true, true});
 
     CHECK(test::file_exists(dir, "measure.json"));
     CHECK(test::file_exists(dir, "measure_001.overlay.png"));
@@ -64,7 +58,7 @@ TEST_CASE("measure dump: 写 measure.json + overlay，schema 与 abstain 语义�
         CHECK(item["beats"].empty());
         CHECK(item["evidence"].is_array());
         CHECK(item["evidence"].empty());
-        CHECK(item["abstain"]["reason"] == "not_implemented");
+        CHECK(item["abstain"]["reason"] == "rhythm_not_implemented");
     }
 
     const auto overlay = common::decode_image(dir / "measure_002.overlay.png");
@@ -79,15 +73,14 @@ TEST_CASE("measure dump: 写 measure.json + overlay，schema 与 abstain 语义�
 TEST_CASE("measure dump: 同输入两跑 JSON/overlay 逐字节一致", "[measure][dump]") {
     const std::vector<skeleton::MeasureCrop> crops = test::make_measure_crops(2, test::CropSpec{});
     const measure::MeasureResult result = test::read_all(crops);
-    const skeleton::SkeletonResult skeleton = skeleton_of(crops);
     const fs::path dir = test::make_temp_dir("dump_hash");
     const common::DumpOptions options{dir, true, true};
-    measure::dump(skeleton, result, options);
+    measure::dump(result, options);
     const auto first_json = test::read_file_bytes(dir / "measure.json");
     const auto first_overlay = test::read_file_bytes(dir / "measure_001.overlay.png");
     REQUIRE_FALSE(first_json.empty());
     REQUIRE_FALSE(first_overlay.empty());
-    measure::dump(skeleton, result, options);
+    measure::dump(result, options);
     CHECK(test::read_file_bytes(dir / "measure.json") == first_json);
     CHECK(test::read_file_bytes(dir / "measure_001.overlay.png") == first_overlay);
     std::error_code ignored;
@@ -97,10 +90,9 @@ TEST_CASE("measure dump: 同输入两跑 JSON/overlay 逐字节一致", "[measur
 TEST_CASE("measure dump: DumpOptions 控制 JSON/图像输出", "[measure][dump]") {
     const std::vector<skeleton::MeasureCrop> crops = test::make_measure_crops(1, test::CropSpec{});
     const measure::MeasureResult result = test::read_all(crops);
-    const skeleton::SkeletonResult skeleton = skeleton_of(crops);
     SECTION("只要 JSON") {
         const fs::path dir = test::make_temp_dir("dump_json_only");
-        measure::dump(skeleton, result, common::DumpOptions{dir, false, true});
+        measure::dump(result, common::DumpOptions{dir, false, true});
         CHECK(test::file_exists(dir, "measure.json"));
         CHECK_FALSE(test::file_exists(dir, "measure_001.overlay.png"));
         std::error_code ignored;
@@ -108,7 +100,7 @@ TEST_CASE("measure dump: DumpOptions 控制 JSON/图像输出", "[measure][dump]
     }
     SECTION("只要图像") {
         const fs::path dir = test::make_temp_dir("dump_images_only");
-        measure::dump(skeleton, result, common::DumpOptions{dir, true, false});
+        measure::dump(result, common::DumpOptions{dir, true, false});
         CHECK_FALSE(test::file_exists(dir, "measure.json"));
         CHECK(test::file_exists(dir, "measure_001.overlay.png"));
         std::error_code ignored;
@@ -120,9 +112,8 @@ TEST_CASE("measure review: 平铺写 overlay + annotations.measure.json（弃权
           "[measure][review]") {
     const std::vector<skeleton::MeasureCrop> crops = test::make_measure_crops(2, test::CropSpec{});
     const measure::MeasureResult result = test::read_all(crops);
-    const skeleton::SkeletonResult skeleton = skeleton_of(crops);
     const fs::path dir = test::make_temp_dir("review_basic");
-    measure::review_dump(skeleton, result, common::DumpOptions{dir, true, true});
+    measure::review_dump(result, common::DumpOptions{dir, true, true});
 
     CHECK(test::file_exists(dir, "measure.json"));
     CHECK(test::file_exists(dir, "measure_001.overlay.png"));
@@ -147,9 +138,9 @@ TEST_CASE("measure review: 平铺写 overlay + annotations.measure.json（弃权
         CHECK(item["image"] == expected_image);
         CHECK(item["kind"] == "abstain");
         CHECK(item["color"] == "#FF3B30");
-        CHECK(item["reason"] == "not_implemented");
+        CHECK(item["reason"] == "rhythm_not_implemented");
         CHECK(item["measure"] == expected_measure);
-        CHECK(item["label"] == "abstain not_implemented");
+        CHECK(item["label"] == "abstain rhythm_not_implemented");
         CHECK(item["bbox"].is_array());
         CHECK(item["bbox"].size() == 4);
         CHECK(item["confidence"].is_null());
@@ -162,7 +153,7 @@ TEST_CASE("measure review: 平铺写 overlay + annotations.measure.json（弃权
 
     // 审核材料必须可复现。
     const auto first_annotations = test::read_file_bytes(dir / "annotations.measure.json");
-    measure::review_dump(skeleton, result, common::DumpOptions{dir, true, true});
+    measure::review_dump(result, common::DumpOptions{dir, true, true});
     CHECK(test::read_file_bytes(dir / "annotations.measure.json") == first_annotations);
     std::error_code ignored;
     fs::remove_all(dir, ignored);

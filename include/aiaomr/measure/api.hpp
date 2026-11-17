@@ -46,14 +46,31 @@ struct Abstain {
     std::string reason;
 };
 
-// 单个显示格的识别结果；beats 为空 + abstain 有值 = 本格弃权。
+// 本层 warning（不依赖 skeleton 类型）：降级/无把握记录，不阻断。
+struct Warning {
+    std::string code;
+    std::string message;
+    std::optional<common::Rect> where;
+};
+
+// 单格读取结果；beats 为空 + abstain 有值 = 本格弃权。
 struct MeasureData {
     int index{0};           // 显示格 index（跨页连续，1 起）
     int expanded_index{0};  // 展开后小节序号；M3 与 index 相同，multi_rest 由 M4 展开
     std::vector<Beat> beats;
     std::vector<Evidence> evidence;
     std::optional<Abstain> abstain;
-    std::vector<skeleton::SkeletonWarning> warnings;
+    std::vector<Warning> warnings;
+};
+
+// 导出/复核用的单格输入：只含小节图与相对附加信息（与 read_measure 契约一致）。
+// measure 层不接收整页图、页面坐标或全局结构（skeleton::SkeletonResult）。
+struct MeasureFrame {
+    int index{0};
+    common::Image image;            // 小节裁片（已裁 header）
+    std::vector<float> staff_lines; // 相对裁片左上角
+    std::vector<float> tab_lines;
+    float deg{0.0f};                // 谱线间距（裁片像素）
 };
 
 // 逐格读取上下文：由 CLI 从 skeleton meta 构造。M3 只支持 x/4 拍；
@@ -127,13 +144,23 @@ Result<ReadOptions> load_options(const common::Json& config);
 
 // 读一个显示格。输入非法（空图/deg<=0/上下文非法/线位非法）-> E_MEASURE_FAILED；
 // 判不准（弦数与 tab_lines 不匹配等）-> MeasureData.abstain，不造假 beats。
+//
+// 层间输入契约（重要）：read_measure 只允许消费小节级信息——
+//   crop.image（小节裁片段，非整页/非带 mask 的图）、crop.staff_lines/tab_lines
+//   （相对裁片左上角）、crop.deg、crop.index（报告用），以及 MeasureContext；
+// 不得读取 crop.box / crop.page / crop.system / crop.printed / crop.multi_rest_count /
+// crop.header_clipped —— 页面坐标与全局语义归 skeleton（结构）与 M4（多小节展开）。
+// 该契约由 src/measure/tests/api/layer_contract_test.cpp（不可见字段不影响输出）
+// 与 tools/check_layers.py（静态扫描）双重强制。
 Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
                                  const MeasureContext& context,
                                  const ReadOptions& options);
 
 // 整曲结果容器：CLI 聚合逐格 read_measure；dump/review 共用。
+// frames 为逐格小节图+相对线位（与 measures 同 index），dump/review 只读它，不接触 skeleton。
 struct MeasureResult {
     std::vector<MeasureData> measures;
+    std::vector<MeasureFrame> frames;
 };
 
 // 序列化：measure.json 带 schema_version=1；字段稳定、可排序、同输入两跑逐字节一致。
@@ -142,13 +169,11 @@ common::Json to_json(const MeasureData& data);
 common::Json to_json(const MeasureResult& result);
 
 // 中间导出：<dir>/measure.json + <dir>/measure_XXX.overlay.png。
-// M3a 的 overlay 是无标注底图（检测项为 M3b+），但文件必须可 decode 且可复现。
-void dump(const skeleton::SkeletonResult& skeleton, const MeasureResult& result,
-          const common::DumpOptions& options);
+// 只消费 MeasureResult（含 frames）；文件必须可 decode 且可复现。
+void dump(const MeasureResult& result, const common::DumpOptions& options);
 
 // 人工审核导出（平铺）：overlay 图 + annotations.measure.json（弃权/证据记录；
 // 颜色与 kind 见 docs/spec/manual_review_spec.md §1.5/§5）。
-void review_dump(const skeleton::SkeletonResult& skeleton, const MeasureResult& result,
-                 const common::DumpOptions& options);
+void review_dump(const MeasureResult& result, const common::DumpOptions& options);
 
 }  // namespace aiaomr::measure

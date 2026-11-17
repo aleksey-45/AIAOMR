@@ -1,0 +1,24 @@
+#pragma once
+
+// TAB 品数字形模板数据（M3b）：纯数据表 + 访问器，判据/分类逻辑在 tab_glyphs.cpp。
+// 内部头，只允许 src/measure/ 内 include。
+
+#include <array>
+#include <string_view>
+#include <vector>
+
+namespace aiaomr::measure::detail {
+
+// 印刷号 0-9 的 16x24 二值模板：每 8 像素打包成 1 字节、高位在前（旧 v0 np.unpackbits 口径），
+// 共 96 字节 = 192 个 hex 字符/数字。
+const std::array<std::string_view, 10>& old_digit_hex();
+
+// 实测软模板：16x24 灰度、6bit 量化（每像素 2 个 hex 字符，0x00–0x3f），行优先 768 字符/张。
+// 每个数字最多 3 个 k-means 变体。
+struct SoftTemplateHex {
+    int digit{0};
+    std::string_view hex;
+};
+const std::vector<SoftTemplateHex>& soft_digit_hex();
+
+}  // namespace aiaomr::measure::detail

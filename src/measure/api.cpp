@@ -5,9 +5,10 @@
 #include <vector>
 
 #include "internal.hpp"
+#include "tab_digits.hpp"
 
-// M3a：契约与兜底。合法裁片显式弃权（not_implemented），不造假 beats；
-// 数字/节奏检测在 M3b–M3e 落地后替换这里的弃权分支。
+// M3a：契约与兜底。合法裁片显式弃权（rhythm_not_implemented），不造假 beats；
+// M3b 起在弃权前先把 TAB 数字块写进 evidence（数字/弦号证据，装配归 M3d）。
 
 namespace aiaomr::measure {
 namespace {
@@ -20,7 +21,7 @@ common::Json rect_json(const common::Rect& rect) {
     return common::Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
 }
 
-common::Json warning_json(const skeleton::SkeletonWarning& warning) {
+common::Json warning_json(const Warning& warning) {
     common::Json item;
     item["code"] = warning.code;
     item["message"] = warning.message;
@@ -69,7 +70,8 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
             {"ai_review_unsupported", "AI review is not wired in M3", std::nullopt});
     }
 
-    const detail::LineGeometry geometry = detail::check_line_geometry(crop, context);
+    const detail::LineGeometry geometry =
+        detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, context);
     if (geometry.status == detail::LineCheck::kFatal) {
         return measure_failed(geometry.reason);
     }
@@ -78,8 +80,27 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
         return data;
     }
 
-    // M3a：合法裁片但检测未实现 —— 显式弃权，不补音、不猜时值。
-    data.abstain = Abstain{"not_implemented"};
+    // M3b：TAB 数字块扫描 + 0-9 分类。块写进 evidence；可读块 kind=tab_digit、括号 tie 块
+    // kind=tab_tie、不可读块 kind=原因码（不猜）。弦号/品数级 Note 仍归 M3d 装配。
+    const detail::TabScan scan =
+        detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
+    data.evidence.reserve(scan.blocks.size());
+    for (const detail::TabBlock& block : scan.blocks) {
+        if (block.readable) {
+            data.evidence.push_back(
+                {block.tied ? "tab_tie" : "tab_digit", block.box, block.confidence});
+        } else if (!block.reason.empty()) {
+            // 整块判不准：原因码直接进 kind（Evidence 没有独立 reason 字段）。
+            data.evidence.push_back({block.reason, block.box, 0.0});
+        }
+    }
+    if (!scan.reason.empty()) {
+        data.warnings.push_back(
+            {"tab_scan_unavailable", "tab_digits: " + scan.reason, std::nullopt});
+    }
+
+    // 节奏几何（M3c）与装配（M3d）未落地：仍显式弃权，beats 为空，不造假。
+    data.abstain = Abstain{"rhythm_not_implemented"};
     return data;
 }
 
@@ -119,7 +140,7 @@ common::Json to_json(const MeasureData& data) {
         json["abstain"] = nullptr;
     }
     common::Json warnings = common::Json::array();
-    for (const skeleton::SkeletonWarning& warning : data.warnings) {
+    for (const Warning& warning : data.warnings) {
         warnings.push_back(warning_json(warning));
     }
     json["warnings"] = std::move(warnings);

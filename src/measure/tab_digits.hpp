@@ -1,0 +1,44 @@
+#pragma once
+
+// TAB 数字块扫描（M3b）：在裁片的 TAB 弦带内找数字连通域，合并两位数、剥离括号 tie、
+// 剔除滑弦斜线，按块中心 y 分配弦号，并调用 tab_glyphs 读 0-9。
+// 判据全部以 TAB 弦距为单位（TAB 弦线中位间距 px；本模块注释里简称 deg/tab-deg），
+// 阈值从 MeasureThresholds.tab_digits / .glyphs 读取。
+// 内部头，只允许 src/measure/ 内 include。
+
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+
+namespace aiaomr::measure::detail {
+
+// 一个数字块（"12" 这类两位数合成一块）。readable=false 时 value=-1、reason 给原因码，
+// 调用方按"不猜"处理：只记证据，不产 Note。
+struct TabBlock {
+    common::Rect box;                 // 块外接框（裁片像素；含被剥离的括号）
+    std::vector<common::Rect> glyph_boxes;  // 参与本块的品数字形框（不含括号）
+    int tab_line_index{-1};           // 0 = 最上面那根弦；-1 = 没落到任何弦上
+    int string{0};                    // GP5 弦号：strings - tab_line_index + 1（1=最低音弦）；0=未判
+    bool tied{false};                 // 被一对括号夹住（`(3)` / `(12)`，不算新弹响）
+    bool readable{false};
+    bool mute{false};                 // 闷音 x；M3b 无样本（P 语料无 x），恒 false
+    int value{-1};                    // 0..99；readable=false 时 -1
+    double confidence{0.0};           // 块内各字形模板分的最小值
+    std::string reason;               // readable=false 的原因码
+};
+
+// 一个显示格的扫描结果。reason 非空表示整格不可扫（api 层转 warning，不产块）。
+struct TabScan {
+    std::vector<TabBlock> blocks;  // 按 (块中心 x, string, reason) 升序，确定性
+    std::string reason;            // 整格不可扫原因码；空 = 可扫
+    double spacing{0.0};           // TAB 弦距（裁片像素）；0 = 不可用
+};
+
+// 扫描一个小节裁片的 TAB 数字块。输入只有小节图与相对弦线（measure 输入契约）；
+// 前置：image 已校验、tab_lines 非空。
+TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& tab_lines,
+                        const MeasureContext& context, const ReadOptions& options);
+
+}  // namespace aiaomr::measure::detail

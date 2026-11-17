@@ -77,7 +77,7 @@ TEST_CASE("measure synthetic: 多格工厂 index 递增，read_all 全 abstain",
     REQUIRE(result.measures.size() == 3);
     for (const measure::MeasureData& data : result.measures) {
         REQUIRE(data.abstain.has_value());
-        CHECK(data.abstain->reason == "not_implemented");
+        CHECK(data.abstain->reason == "rhythm_not_implemented");
         CHECK(data.beats.empty());
     }
     // 工厂的 context 契约：4 弦、4/4、480 tick/拍。
@@ -94,28 +94,28 @@ TEST_CASE("measure internal: check_line_geometry 分类", "[measure][unit]") {
     const skeleton::MeasureCrop crop = test::make_measure_crop(spec);
     const measure::MeasureContext context = test::make_context(spec);
 
-    CHECK(detail::check_line_geometry(crop, context).status == detail::LineCheck::kOk);
+    CHECK(detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, context).status == detail::LineCheck::kOk);
 
     skeleton::MeasureCrop no_staff = crop;
     no_staff.staff_lines.clear();
-    CHECK(detail::check_line_geometry(no_staff, context).status == detail::LineCheck::kFatal);
+    CHECK(detail::check_line_geometry(no_staff.image, no_staff.staff_lines, no_staff.tab_lines, context).status == detail::LineCheck::kFatal);
 
     skeleton::MeasureCrop no_tab = crop;
     no_tab.tab_lines.clear();
-    CHECK(detail::check_line_geometry(no_tab, context).status == detail::LineCheck::kFatal);
+    CHECK(detail::check_line_geometry(no_tab.image, no_tab.staff_lines, no_tab.tab_lines, context).status == detail::LineCheck::kFatal);
 
     skeleton::MeasureCrop non_monotonic = crop;
     std::swap(non_monotonic.tab_lines[0], non_monotonic.tab_lines[2]);
-    CHECK(detail::check_line_geometry(non_monotonic, context).status ==
+    CHECK(detail::check_line_geometry(non_monotonic.image, non_monotonic.staff_lines, non_monotonic.tab_lines, context).status ==
           detail::LineCheck::kFatal);
 
     skeleton::MeasureCrop outside = crop;
     outside.tab_lines.back() = static_cast<float>(outside.image.height + 100);
-    CHECK(detail::check_line_geometry(outside, context).status == detail::LineCheck::kFatal);
+    CHECK(detail::check_line_geometry(outside.image, outside.staff_lines, outside.tab_lines, context).status == detail::LineCheck::kFatal);
 
     measure::MeasureContext fewer_strings = context;
     fewer_strings.strings = 6;
-    const detail::LineGeometry mismatch = detail::check_line_geometry(crop, fewer_strings);
+    const detail::LineGeometry mismatch = detail::check_line_geometry(crop.image, crop.staff_lines, crop.tab_lines, fewer_strings);
     CHECK(mismatch.status == detail::LineCheck::kAbstain);
     CHECK(mismatch.reason == "tab_strings_mismatch");
 }
