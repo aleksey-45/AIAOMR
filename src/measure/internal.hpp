@@ -49,12 +49,6 @@ const MeasureFrame* find_frame(const MeasureResult& result, int index);
 // dump/review 共用同一份映射，避免两个导出文件颜色不一致。
 std::string evidence_color(const std::string& kind);
 
-// 在裁片副本上画 TAB 数字块框 + 读数字符（M3b overlay）。
-// 框直接取 MeasureData.evidence（与 measure.json 同源）；读数字符用默认阈值重扫 tab_digits
-// 得到（dump 不接收 ReadOptions；默认配置等于层内默认值，CLI 默认跑两者一致）。
-void overlay_tab_blocks(const MeasureFrame& frame, const MeasureData& data,
-                        common::Image& image);
-
 // 整曲汇总计数；dump 的 summary 与测试共用，避免 CLI/层内两份口径。
 struct ResultSummary {
     int measures{0};

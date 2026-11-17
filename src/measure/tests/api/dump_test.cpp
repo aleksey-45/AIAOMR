@@ -58,7 +58,7 @@ TEST_CASE("measure dump: 写 measure.json + overlay，schema 与 abstain 语义�
         CHECK(item["beats"].empty());
         CHECK(item["evidence"].is_array());
         CHECK(item["evidence"].empty());
-        CHECK(item["abstain"]["reason"] == "rhythm_not_implemented");
+        CHECK(item["abstain"]["reason"] == "no_rhythm_events");
     }
 
     const auto overlay = common::decode_image(dir / "measure_002.overlay.png");
@@ -138,9 +138,9 @@ TEST_CASE("measure review: 平铺写 overlay + annotations.measure.json（弃权
         CHECK(item["image"] == expected_image);
         CHECK(item["kind"] == "abstain");
         CHECK(item["color"] == "#FF3B30");
-        CHECK(item["reason"] == "rhythm_not_implemented");
+        CHECK(item["reason"] == "no_rhythm_events");
         CHECK(item["measure"] == expected_measure);
-        CHECK(item["label"] == "abstain rhythm_not_implemented");
+        CHECK(item["label"] == "abstain no_rhythm_events");
         CHECK(item["bbox"].is_array());
         CHECK(item["bbox"].size() == 4);
         CHECK(item["confidence"].is_null());

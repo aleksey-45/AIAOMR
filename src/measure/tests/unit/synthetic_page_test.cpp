@@ -66,7 +66,7 @@ TEST_CASE("measure synthetic: 数字/符头占位在 M3a 是空实现，不改�
     CHECK(first.tab_lines == second.tab_lines);
 }
 
-TEST_CASE("measure synthetic: 多格工厂 index 递增，read_all 全 abstain", "[measure][synthetic]") {
+TEST_CASE("measure synthetic: 多格工厂 index 递增，空白裁片 abstain", "[measure][synthetic]") {
     const std::vector<skeleton::MeasureCrop> crops =
         test::make_measure_crops(3, test::CropSpec{});
     REQUIRE(crops.size() == 3);
@@ -77,7 +77,7 @@ TEST_CASE("measure synthetic: 多格工厂 index 递增，read_all 全 abstain",
     REQUIRE(result.measures.size() == 3);
     for (const measure::MeasureData& data : result.measures) {
         REQUIRE(data.abstain.has_value());
-        CHECK(data.abstain->reason == "rhythm_not_implemented");
+        CHECK(data.abstain->reason == "no_rhythm_events");
         CHECK(data.beats.empty());
     }
     // 工厂的 context 契约：4 弦、4/4、480 tick/拍。

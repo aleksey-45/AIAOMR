@@ -279,7 +279,7 @@ int run_command(const RunOptions& run) {
             return 0;
         }
 
-        // ---- measure：逐显示格读 TAB 小节（M3a 全部 abstain，不造假 beats）----
+        // ---- measure：逐显示格读 TAB 小节（多小节休止格不调 read_measure，展开归 M4）----
         auto measure_options_result = measure::load_options(config);
         if (!measure_options_result) {
             return fail(measure_options_result.error(), run.json);
@@ -297,21 +297,29 @@ int run_command(const RunOptions& run) {
         std::vector<int> failed_cells;
         failed_cells.reserve(skeleton.measures.size());
         for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-            measure::MeasureContext context;
-            context.strings = skeleton.meta.string_count;
-            context.ticks_per_beat = kGp5TicksPerBeat;
-            context.beats_per_measure = beats_per_measure_at(skeleton, crop.index);
-            context.video_scale = profiles.front().cls == recognition::InputClass::kV;
-            auto measure_data = measure::read_measure(crop, context, measure_options);
-            if (!measure_data) {
-                // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
-                failed_cells.push_back(crop.index);
-                std::cerr << "aiaomr: measure: cell " << crop.index << ": "
-                          << common::error_code_name(measure_data.error().code) << ": "
-                          << measure_data.error().message << "\n";
-                continue;
+            measure::MeasureData data;
+            if (crop.multi_rest_count > 1) {
+                // 输入契约禁读多小节字段：M3 只给空 beats（不标 abstain、不复制裁片），展开归 M4。
+                data.index = crop.index;
+                data.expanded_index = crop.index;
+            } else {
+                measure::MeasureContext context;
+                context.strings = skeleton.meta.string_count;
+                context.ticks_per_beat = kGp5TicksPerBeat;
+                context.beats_per_measure = beats_per_measure_at(skeleton, crop.index);
+                context.video_scale = profiles.front().cls == recognition::InputClass::kV;
+                auto measure_data = measure::read_measure(crop, context, measure_options);
+                if (!measure_data) {
+                    // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
+                    failed_cells.push_back(crop.index);
+                    std::cerr << "aiaomr: measure: cell " << crop.index << ": "
+                              << common::error_code_name(measure_data.error().code) << ": "
+                              << measure_data.error().message << "\n";
+                    continue;
+                }
+                data = measure_data.take();
             }
-            measure_result.measures.push_back(measure_data.take());
+            measure_result.measures.push_back(std::move(data));
             if (want_frames) {
                 // 导出只接收小节级信息（图 + 相对线位）；不把 skeleton 结构传给 measure 层。
                 measure_result.frames.push_back(measure::MeasureFrame{crop.index, crop.image});
