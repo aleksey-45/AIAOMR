@@ -1,0 +1,276 @@
+"""assessment 报告：report.json + report.md（skeleton 列、失败项、pending、逐系统 diff）。"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+STATUS_ORDER = ("pass", "pending", "fail", "error")
+
+
+def _fmt(value: Any) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, list):
+        return "[" + ",".join(str(item) for item in value) + "]"
+    return str(value)
+
+
+def _metric_cell(unit: dict[str, Any], name: str) -> str:
+    metric = (unit.get("metrics") or {}).get(name)
+    if not metric:
+        return "—"
+    status = metric.get("status", "—")
+    if name == "measure_count":
+        return (f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}")
+    if name == "structure_f1":
+        value = metric.get("value")
+        return f"{value} {status}" if value is not None else status
+    if name == "crop_ok":
+        return f"{metric.get('crop_count', '—')}/{metric.get('measure_count', '—')} {status}"
+    if name == "deterministic":
+        return status
+    return status
+
+
+def _systems_metric(unit: dict[str, Any]) -> str:
+    metric = (unit.get("metrics") or {}).get("system_count") or {}
+    return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))}"
+
+
+def _cells_metric(unit: dict[str, Any]) -> str:
+    metric = (unit.get("metrics") or {}).get("system_cells") or {}
+    actual = metric.get("actual")
+    expected = metric.get("expected")
+    if isinstance(actual, list) and isinstance(expected, list):
+        return f"{sum(actual)}/{sum(expected)}"
+    if isinstance(actual, list):
+        scope_cells = (unit.get("truth") or {}).get("scope_display_cells")
+        return f"{sum(actual)}/{_fmt(scope_cells)}"
+    return "—"
+
+
+def _measure_sum_metric(unit: dict[str, Any]) -> str:
+    metric = (unit.get("metrics") or {}).get("measure_count") or {}
+    return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))}"
+
+
+def _full_metric(unit: dict[str, Any], name: str) -> str:
+    metric = (unit.get("metrics") or {}).get(name) or {}
+    actual = metric.get("actual")
+    expected = metric.get("expected")
+    if actual is None and expected is None:
+        return "—"
+    return f"{_fmt(actual)}/{_fmt(expected)}"
+
+
+def _truth_line(unit: dict[str, Any]) -> str:
+    info = unit.get("truth") or {}
+    return (f"gp5={info.get('gp5_measures')} empty_runs={len(info.get('empty_runs') or [])} "
+            f"truth_scope_cells={info.get('scope_display_cells')} "
+            f"truth_scope_sum={info.get('scope_measure_sum')}")
+
+
+def write_report(report: dict[str, Any], report_path: Path) -> None:
+    report_path = Path(report_path)
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+                           encoding="utf-8")
+    report_path.with_suffix(".md").write_text(render_markdown(report), encoding="utf-8")
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines: list[str] = []
+    summary = report.get("summary") or {}
+    exe = report.get("exe") or {}
+    lines.append("# assessment 报告")
+    lines.append("")
+    lines.append(f"- 生成时间：{report.get('generated_at')}")
+    lines.append(f"- 模式：`--until {report.get('until', report.get('mode'))}`")
+    lines.append(f"- 结论：pass={summary.get('pass', 0)} pending={summary.get('pending', 0)} "
+                 f"fail={summary.get('fail', 0)} error={summary.get('error', 0)}；"
+                 f"退出码={report.get('exit_code')}")
+    if exe:
+        lines.append(f"- CLI：`{exe.get('path', '')}` sha256={str(exe.get('sha256', ''))[:12]}… "
+                     f"mtime={exe.get('mtime', '')}")
+    lines.append(f"- dump 输出：`{report.get('out_root', '')}`")
+    lines.append(f"- review 目录：`{report.get('review_root', '')}`")
+    lines.append("")
+    notes = report.get("notes")
+    if notes:
+        lines.append(f"> {notes}")
+        lines.append("")
+
+    lines.append("## 单元结果")
+    lines.append("")
+    if report.get("until") == "skeleton":
+        lines.append("| class | id | status | systems act/exp | 显示格 act/exp | "
+                     "整页格 act/exp | truth区 sum act/exp | 整页 sum act/exp | "
+                     "structure_f1 | clef_key_time | multirest | crop | "
+                     "deterministic | fatal_free | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            lines.append(
+                f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                f"{_systems_metric(unit)} | {_cells_metric(unit)} | "
+                f"{_full_metric(unit, 'full_page_display_cells')} | "
+                f"{_measure_sum_metric(unit)} | "
+                f"{_full_metric(unit, 'full_page_measure_sum')} | "
+                f"{_metric_cell(unit, 'structure_f1')} | "
+                f"{_metric_cell(unit, 'clef_key_time_ok')} | "
+                f"{_metric_cell(unit, 'multirest_exact')} | {_metric_cell(unit, 'crop_ok')} | "
+                f"{_metric_cell(unit, 'deterministic')} | "
+                f"{_metric_cell(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
+    else:
+        lines.append("| class | id | status | pages | warnings | review |")
+        lines.append("|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            purify = unit.get("purify") or {}
+            lines.append(f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                         f"{len(purify.get('pages', []))} | "
+                         f"{len(purify.get('warnings', []))} | `{unit.get('review_dir', '')}` |")
+    lines.append("")
+
+    if report.get("until") == "skeleton":
+        lines.append("## expected 计数（truth 换算）")
+        lines.append("")
+        lines.append("| unit | gp5 小节 | 空小节段 | truth_scope 显示格 | "
+                     "truth_scope sum | 整页显示格（记录） | 整页 sum（记录） |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            truth_info = unit.get("truth") or {}
+            lines.append(
+                f"| {unit.get('id')} | {_fmt(truth_info.get('gp5_measures'))} | "
+                f"{len(truth_info.get('empty_runs') or [])} | "
+                f"{_fmt(truth_info.get('scope_display_cells'))} | "
+                f"{_fmt(truth_info.get('scope_measure_sum'))} | "
+                f"{_fmt(truth_info.get('full_page_cells'))} | "
+                f"{_fmt(truth_info.get('full_page_measure_sum'))} |")
+        lines.append("")
+
+        lines.append("## truth 口径 / 图面冲突记录")
+        lines.append("")
+        for unit in report.get("units", []):
+            truth_info = unit.get("truth") or {}
+            scope_note = truth_info.get("scope_note")
+            marks_note = truth_info.get("marks_note")
+            layout_note = truth_info.get("layout_note")
+            if not (scope_note or marks_note or layout_note):
+                continue
+            lines.append(f"### {unit.get('class')}/{unit.get('id')}")
+            lines.append("")
+            if scope_note:
+                lines.append(f"- truth_scope：{scope_note}")
+            if truth_info.get("layout_pending"):
+                lines.append(f"- 图面布局（systems/每系统格数）**未冻结**："
+                             f"{layout_note or '等人工逐系统表'}")
+            if marks_note:
+                lines.append(f"- {marks_note}")
+            lines.append("")
+
+        failures = [(unit, line) for unit in report.get("units", [])
+                    for line in unit.get("failures") or []]
+        lines.append("## 失败项（unit + metric + actual/expected）")
+        lines.append("")
+        if failures:
+            for unit, line in failures:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无（当前全部硬门通过）")
+        lines.append("")
+
+        pending = [(unit, line) for unit in report.get("units", [])
+                   for line in unit.get("pending") or []]
+        lines.append("## pending（硬门待接线/待冻结，不算通过）")
+        lines.append("")
+        if pending:
+            for unit, line in pending:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无（硬门所需字段都已接线）")
+        lines.append("")
+
+        expected_notes = [(unit, line) for unit in report.get("units", [])
+                          for line in unit.get("expected_pending") or []]
+        lines.append("## expected 备注（图面/truth 口径，不参与硬门）")
+        lines.append("")
+        if expected_notes:
+            for unit, line in expected_notes:
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {line}")
+        else:
+            lines.append("- 无")
+        lines.append("")
+
+        record_diffs = []
+        for unit in report.get("units", []):
+            for name, metric in (unit.get("metrics") or {}).items():
+                if metric.get("gate") or metric.get("status") == "pass":
+                    continue
+                if name in ("system_count", "system_cells"):
+                    continue
+                record_diffs.append((unit, name, metric))
+        lines.append("## 记录项差异（不进硬门，供 Lead 判断）")
+        lines.append("")
+        if record_diffs:
+            lines.append("| unit | metric | actual | expected | detail |")
+            lines.append("|---|---|---|---|---|")
+            for unit, name, metric in record_diffs:
+                lines.append(
+                    f"| {unit.get('class')}/{unit.get('id')} | {name} | "
+                    f"{_fmt(metric.get('actual', metric.get('value')))} | "
+                    f"{_fmt(metric.get('expected'))} | {metric.get('detail', '')} |")
+        else:
+            lines.append("- 无")
+        lines.append("")
+
+        mismatch_units = [unit for unit in report.get("units", [])
+                          if unit.get("system_cell_mismatches")]
+        lines.append("## 逐系统格数 diff（仅列不符的系统）")
+        lines.append("")
+        if mismatch_units:
+            lines.append("| unit | system | page | actual | expected | delta | "
+                         "假格候选（measure:width） |")
+            lines.append("|---|---|---|---|---|---|---|")
+            for unit in mismatch_units:
+                for mismatch in unit.get("system_cell_mismatches") or []:
+                    suspects = ", ".join(
+                        f"{cell['measure_index']}:{cell['width']}"
+                        for cell in mismatch.get("suspect_cells") or []) or "—"
+                    lines.append(
+                        f"| {unit.get('id')} | {mismatch['system']} | {mismatch['page']} | "
+                        f"{mismatch['actual']} | {mismatch['expected']} | "
+                        f"{mismatch['delta']:+d} | {suspects} |")
+        else:
+            lines.append("- 无（每系统格数与 expected 一致）")
+        lines.append("")
+
+        lines.append("## 假格候选汇总（宽度 < 3×deg）")
+        lines.append("")
+        false_units = [unit for unit in report.get("units", []) if unit.get("false_cells")]
+        if false_units:
+            for unit in false_units:
+                cells = unit.get("false_cells") or []
+                lines.append(f"- `{unit.get('class')}/{unit.get('id')}` {len(cells)} 个: " +
+                             ", ".join(f"sys{cell['system']}/m{cell['measure_index']}"
+                                       f"(w={cell['width']})" for cell in cells[:20]) +
+                             (" …" if len(cells) > 20 else ""))
+        else:
+            lines.append("- 无")
+        lines.append("")
+    else:
+        lines.append("## 说明")
+        lines.append("")
+        lines.append("- 当前为 purify smoke 模式（默认 `--until purify`）；"
+                     "skeleton 硬门需要 `--until skeleton`。")
+        lines.append("")
+
+    if report.get("notes_detail"):
+        lines.append("## 备注")
+        lines.append("")
+        for note in report["notes_detail"]:
+            lines.append(f"- {note}")
+        lines.append("")
+    return "\n".join(lines) + "\n"
+
+
+__all__ = ["render_markdown", "write_report"]

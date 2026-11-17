@@ -1,0 +1,15 @@
+# 测试与辅助函数。
+include_guard(GLOBAL)
+
+# 每层测试：aiaomr_add_test(<name> SOURCES ... [LABELS ...])
+function(aiaomr_add_test name)
+    cmake_parse_arguments(ARG "" "" "SOURCES;LABELS" ${ARGN})
+    add_executable(${name} ${ARG_SOURCES})
+    target_link_libraries(${name} PRIVATE aiaomr_catch2)
+    target_compile_definitions(${name} PRIVATE CATCH_AMALGAMATED_CUSTOM_MAIN)
+    aiaomr_copy_runtime_dlls(${name})
+    add_test(NAME ${name} COMMAND ${name} --allow-running-no-tests)
+    if(ARG_LABELS)
+        set_tests_properties(${name} PROPERTIES LABELS "${ARG_LABELS}")
+    endif()
+endfunction()

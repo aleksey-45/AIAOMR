@@ -1,0 +1,139 @@
+#include "estimate.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <numbers>
+#include <vector>
+
+#include "../internal/image_ops.hpp"
+#include "../internal/page_ops.hpp"
+
+namespace aiaomr::purify::detail {
+namespace {
+
+// 倾斜估计在缩略图上做：0.01° 分辨率够用，速度与内存可控。
+constexpr int kAnalysisMaxSide = 1600;
+// 墨迹像素占比过低的图（空白/纯色）不估角度。
+constexpr double kMinInkFraction = 0.0005;
+constexpr double kMaxInkFraction = 0.60;
+// 找正角后相对 0° 的投影提升下限；低于此认为没有可靠倾斜。
+constexpr double kMinScoreGain = 0.02;
+constexpr double kCoarseStep = 0.25;
+constexpr double kMidStep = 0.05;
+constexpr double kFineStep = 0.01;
+
+}  // namespace
+
+Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
+    if (auto valid = common::validate_image(image); !valid) {
+        return valid.error();
+    }
+    const double limit = std::clamp(std::fabs(max_deg), 0.1, 30.0);
+    const GrayImage gray = downscale_gray(to_gray(image), kAnalysisMaxSide);
+    if (gray.empty()) {
+        return 0.0;
+    }
+    const int threshold = otsu_threshold(gray);
+    if (threshold <= 0) {
+        return 0.0;
+    }
+    const double area = static_cast<double>(gray.width) * static_cast<double>(gray.height);
+    std::vector<int> xs;
+    std::vector<int> ys;
+    for (int y = 0; y < gray.height; ++y) {
+        const uint8_t* row = gray.pixels.data() + gray.index(0, y);
+        for (int x = 0; x < gray.width; ++x) {
+            if (row[x] < threshold) {
+                xs.push_back(x);
+                ys.push_back(y);
+            }
+        }
+    }
+    if (xs.empty()) {
+        return 0.0;
+    }
+    const double ink_fraction = static_cast<double>(xs.size()) / area;
+    if (ink_fraction < kMinInkFraction || ink_fraction > kMaxInkFraction) {
+        return 0.0;
+    }
+
+    const double center_x = static_cast<double>(gray.width - 1) / 2.0;
+    const double offset =
+        std::ceil(std::sin(limit * std::numbers::pi / 180.0) * center_x) + 2.0;
+    const int acc_size =
+        gray.height + static_cast<int>(offset) * 2;
+    std::vector<int> shifts(static_cast<std::size_t>(gray.width), 0);
+    std::vector<int32_t> accumulator;
+
+    const auto score = [&](double deg) -> int64_t {
+        const double radians = deg * std::numbers::pi / 180.0;
+        const double sine = std::sin(radians);
+        for (int x = 0; x < gray.width; ++x) {
+            shifts[static_cast<std::size_t>(x)] =
+                static_cast<int>(std::lround(-sine * (static_cast<double>(x) - center_x)));
+        }
+        accumulator.assign(static_cast<std::size_t>(acc_size), 0);
+        for (std::size_t index = 0; index < xs.size(); ++index) {
+            const int y = ys[index] + static_cast<int>(offset) +
+                          shifts[static_cast<std::size_t>(xs[index])];
+            ++accumulator[static_cast<std::size_t>(y)];
+        }
+        int64_t sum = 0;
+        for (const int32_t value : accumulator) {
+            sum += static_cast<int64_t>(value) * value;
+        }
+        return sum;
+    };
+
+    const int64_t score_zero = score(0.0);
+    if (score_zero <= 0) {
+        return 0.0;
+    }
+    double best_deg = 0.0;
+    int64_t best_score = score_zero;
+    const auto consider = [&](double deg) {
+        if (std::fabs(deg) > limit + 1e-9) {
+            return;
+        }
+        const int64_t value = score(deg);
+        if (value > best_score) {
+            best_score = value;
+            best_deg = deg;
+        }
+    };
+
+    const int coarse_steps = static_cast<int>(std::floor(limit / kCoarseStep));
+    for (int step = -coarse_steps; step <= coarse_steps; ++step) {
+        consider(static_cast<double>(step) * kCoarseStep);
+    }
+    const auto refine = [&](double span, double step) {
+        const double center = best_deg;
+        const int steps = std::max(1, static_cast<int>(std::lround(span / step)));
+        for (int index = -steps; index <= steps; ++index) {
+            consider(center + static_cast<double>(index) * step);
+        }
+    };
+    refine(kCoarseStep, kMidStep);
+    refine(kMidStep, kFineStep);
+
+    if (std::fabs(best_deg) < kFineStep / 2.0) {
+        return 0.0;
+    }
+    if (static_cast<double>(best_score) <
+        static_cast<double>(score_zero) * (1.0 + kMinScoreGain)) {
+        return 0.0;
+    }
+    if (std::getenv("AIAOMR_DEBUG_SKEW")) {
+        std::fprintf(stderr, "skew best=%.3f score0=%lld best_score=%lld gain=%.4f ink=%zu\\n",
+                     best_deg, static_cast<long long>(score_zero),
+                     static_cast<long long>(best_score),
+                     static_cast<double>(best_score) / static_cast<double>(score_zero) - 1.0,
+                     xs.size());
+    }
+    const double quantized = std::round(best_deg / kFineStep) * kFineStep;
+    return std::clamp(quantized, -limit, limit);
+}
+
+}  // namespace aiaomr::purify::detail

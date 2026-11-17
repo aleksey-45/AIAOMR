@@ -14,3 +14,15 @@ node_modules/
 htmlcov/
 
 pytest-of-*/
+
+# 人工审核图（只给人看，可随时删除）
+assessment/review/
+
+# 本地构建与第三方依赖（不提交）
+build/
+third_party/
+.tmp_probe/
+out/
+
+test_tmp/
+

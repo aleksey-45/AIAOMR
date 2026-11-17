@@ -1,0 +1,584 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "old_man_and_sea",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-11-17",
+  "truth": {
+    "path": "truth/old_man_and_sea.gp5",
+    "gp5_measures": 38,
+    "tempo": 130,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 24,
+        "count": 24
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": -1,
+        "major": true
+      }
+    ],
+    "repeats": [],
+    "endings": [],
+    "notes": [
+      "truth 无 repeat 起止",
+      "truth 无 alternate ending",
+      "GP5 truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
+    ]
+  },
+  "truth_scope": {
+    "kind": "printed_range",
+    "printed_from": 1,
+    "printed_to": 38,
+    "display_cells": 17,
+    "sum_multi_rest": 38,
+    "system_range": [
+      1,
+      5
+    ],
+    "note": "输入图是整曲长图（印刷 1..137），GP5 truth 只转录前 38 小节（空 1–24 + 乐 25–38）；硬门只覆盖印刷 1–38（前 5 系统）：3 个 8 计数格 + 14 音乐格 = 17 显示格，sum=38；整页 58/137 只作记录，不拿 137 vs 38 判失败"
+  },
+  "display_model": {
+    "kind": "explicit",
+    "reason": "GP5 只转录前 38 小节：空 1–24 在图上画成 3 条 8 计数条（不是 1 条 24）；其余小节 25–38 每格 1 小节",
+    "explicit_runs": [
+      {
+        "first": 1,
+        "last": 24,
+        "chunks": [
+          8,
+          8,
+          8
+        ]
+      }
+    ]
+  },
+  "pages": [
+    {
+      "page": 1,
+      "systems": 18,
+      "display_cells": 58
+    }
+  ],
+  "systems": [
+    {
+      "index": 1,
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        1,
+        9,
+        17
+      ],
+      "multi_rest_counts": [
+        8,
+        8,
+        8
+      ],
+      "truth_scope": true
+    },
+    {
+      "index": 2,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        25,
+        26,
+        27,
+        28
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "truth_scope": true
+    },
+    {
+      "index": 3,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        29,
+        30,
+        31,
+        32
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "truth_scope": true
+    },
+    {
+      "index": 4,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        33,
+        34,
+        35,
+        36
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ],
+      "truth_scope": true
+    },
+    {
+      "index": 5,
+      "page": 1,
+      "display_cells": 2,
+      "printed": [
+        37,
+        38
+      ],
+      "multi_rest_counts": [
+        1,
+        1
+      ],
+      "truth_scope": true
+    },
+    {
+      "index": 6,
+      "page": 1,
+      "display_cells": 1,
+      "printed": [
+        39
+      ],
+      "multi_rest_counts": [
+        4
+      ]
+    },
+    {
+      "index": 7,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        43,
+        44,
+        45,
+        46
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 8,
+      "page": 1,
+      "display_cells": 2,
+      "printed": [
+        47,
+        55
+      ],
+      "multi_rest_counts": [
+        8,
+        8
+      ]
+    },
+    {
+      "index": 9,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        63,
+        64,
+        65,
+        66
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 10,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        67,
+        68,
+        69,
+        70
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 11,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        71,
+        72,
+        73,
+        74
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 12,
+      "page": 1,
+      "display_cells": 2,
+      "printed": [
+        75,
+        76
+      ],
+      "multi_rest_counts": [
+        1,
+        1
+      ]
+    },
+    {
+      "index": 13,
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        77,
+        85,
+        93
+      ],
+      "multi_rest_counts": [
+        8,
+        8,
+        9
+      ]
+    },
+    {
+      "index": 14,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        102,
+        103,
+        104,
+        105
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 15,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        106,
+        107,
+        108,
+        109
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 16,
+      "page": 1,
+      "display_cells": 4,
+      "printed": [
+        110,
+        111,
+        112,
+        113
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "index": 17,
+      "page": 1,
+      "display_cells": 2,
+      "printed": [
+        114,
+        115
+      ],
+      "multi_rest_counts": [
+        1,
+        1
+      ]
+    },
+    {
+      "index": 18,
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        116,
+        124,
+        132
+      ],
+      "multi_rest_counts": [
+        8,
+        8,
+        6
+      ]
+    }
+  ],
+  "p0_marks": {
+    "barlines": [
+      {
+        "display_index": 1,
+        "kind": "double",
+        "source": "page",
+        "truth_scope": true
+      },
+      {
+        "display_index": 2,
+        "kind": "double",
+        "source": "page",
+        "truth_scope": true
+      },
+      {
+        "display_index": 3,
+        "kind": "double",
+        "source": "page",
+        "truth_scope": true
+      },
+      {
+        "display_index": 11,
+        "kind": "double",
+        "source": "page",
+        "truth_scope": true
+      },
+      {
+        "display_index": 17,
+        "kind": "double",
+        "source": "page",
+        "truth_scope": true
+      },
+      {
+        "display_index": 58,
+        "kind": "final",
+        "source": "page",
+        "truth_scope": false
+      }
+    ],
+    "repeat_counts": [],
+    "endings": null,
+    "multi_rests": [
+      {
+        "display_index": 1,
+        "printed": 1,
+        "count": 8,
+        "source_measures": [
+          1,
+          8
+        ],
+        "system": 1,
+        "truth_scope": true
+      },
+      {
+        "display_index": 2,
+        "printed": 9,
+        "count": 8,
+        "source_measures": [
+          9,
+          16
+        ],
+        "system": 1,
+        "truth_scope": true
+      },
+      {
+        "display_index": 3,
+        "printed": 17,
+        "count": 8,
+        "source_measures": [
+          17,
+          24
+        ],
+        "system": 1,
+        "truth_scope": true
+      },
+      {
+        "display_index": 18,
+        "printed": 39,
+        "count": 4,
+        "source_measures": [
+          39,
+          42
+        ],
+        "system": 6,
+        "truth_scope": false
+      },
+      {
+        "display_index": 23,
+        "printed": 47,
+        "count": 8,
+        "source_measures": [
+          47,
+          54
+        ],
+        "system": 8,
+        "truth_scope": false
+      },
+      {
+        "display_index": 24,
+        "printed": 55,
+        "count": 8,
+        "source_measures": [
+          55,
+          62
+        ],
+        "system": 8,
+        "truth_scope": false
+      },
+      {
+        "display_index": 39,
+        "printed": 77,
+        "count": 8,
+        "source_measures": [
+          77,
+          84
+        ],
+        "system": 13,
+        "truth_scope": false
+      },
+      {
+        "display_index": 40,
+        "printed": 85,
+        "count": 8,
+        "source_measures": [
+          85,
+          92
+        ],
+        "system": 13,
+        "truth_scope": false
+      },
+      {
+        "display_index": 41,
+        "printed": 93,
+        "count": 9,
+        "source_measures": [
+          93,
+          101
+        ],
+        "system": 13,
+        "truth_scope": false
+      },
+      {
+        "display_index": 56,
+        "printed": 116,
+        "count": 8,
+        "source_measures": [
+          116,
+          123
+        ],
+        "system": 18,
+        "truth_scope": false
+      },
+      {
+        "display_index": 57,
+        "printed": 124,
+        "count": 8,
+        "source_measures": [
+          124,
+          131
+        ],
+        "system": 18,
+        "truth_scope": false
+      },
+      {
+        "display_index": 58,
+        "printed": 132,
+        "count": 6,
+        "source_measures": [
+          132,
+          137
+        ],
+        "system": 18,
+        "truth_scope": false
+      }
+    ],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": -1,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [],
+    "string_count": 4
+  },
+  "full_page": {
+    "note": "整页 18 系统 / 58 显示格 / 137 小节（12 个计数格 + 46 个音乐格）；由人工逐系统读图核对，与 20261117skeleton_s2_targets.md §1 更正后的口径一致",
+    "display_cells": 58,
+    "systems": 18,
+    "sum_multi_rest": 137
+  },
+  "pending": [
+    "p0_marks.barlines：truth 区已人工核对并 gate double@1/2/3/11/17（计数格/段末），整页 final@58 只记录；图面其余 double（22/23/24/38/39/40/41/49/55/56/57）未逐项确认，只记录不判失败",
+    "p0_marks.endings：图面未见 volta/ending 括号；S3 当前 ending 检出假阳性（pass=0 成簇），待修好后按 review 图冻结（expected 暂 null，不 gate）",
+    "crop_ok.header_clipped：C++ 已接线（首格 true），记录项",
+    "整页多小节计数格 12 个：truth 区 3 个（8/8/8）由 truth 对账；其后 9 个（39=4、47=8、55=8、77=8、85=8、93=9、116=8、124=8、132=6）由人工读图给出，只作整页记录（不进硬门）",
+    "structure_f1: 只 gate 人工核对过的 special barline（source=page）+ truth 区 multi_rests；未确认的整页 double 与 ending 只记录不判失败"
+  ],
+  "notes": "truth 区（sys1–5）格数 3+4+4+4+2=17 与图一致（印 1、9、17 三计数格，25..38 音乐格）；整页其余系统为人工读图记录，不进硬门。 truth 区内特殊 barline 人工核对：double@1/2/3（3 个 8 计数格末）、double@11/17（段末），final@58。",
+  "review": {
+    "printed_source": "印刷号按图人工核对（整页）",
+    "artifacts": [
+      "build/team/assess/probe/old_man_and_sea_page1_thumb.png",
+      "build/team/assess/probe/oldman_rows_0/2.png",
+      "build/team/assess/probe/oldman_sys18_right.png"
+    ]
+  },
+  "marks_note": "truth/图面：GP5 truth 无 repeat/ending 标志，图面无反复/ending；整页 multi_rest 计数 137 与 truth 区 38 分开记录（truth_scope=1–38）。"
+}

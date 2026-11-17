@@ -1,0 +1,19 @@
+# skeleton 层参数（M2）。长度用 deg 相对单位；阈值在 assessment 上校准。
+[skeleton]
+max_pages = 64
+max_measures = 4096
+staff_lines = 5
+line_spacing_tol = 0.25
+tab_spacing_ratio = 1.2
+tab_gap_min_deg = 2.0
+tab_gap_max_deg = 20.0
+bar_coverage = 0.75
+repeat_gap_deg = 2.0
+header_region_ratio = 0.45
+crop_margin_deg = 0.5
+max_crop_px = 4096
+printed_band_min_deg = 0.35
+printed_band_max_deg = 3.0
+printed_anchor_tol_deg = 0.5
+printed_digit_accept = 0.75
+printed_max_digits = 4

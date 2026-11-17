@@ -1,0 +1,147 @@
+#pragma once
+
+// skeleton 内部：检测用灰度、横线 run、五线/TAB 组、小节框、结构记号、印刷号、review 渲染。
+// 坐标均为 purified page 坐标；不跨层暴露。
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+namespace aiaomr::skeleton::detail {
+
+struct Gray {
+    int width{0};
+    int height{0};
+    std::vector<uint8_t> pixels;
+    bool empty() const {
+        return width <= 0 || height <= 0 ||
+               pixels.size() != static_cast<std::size_t>(width) * height;
+    }
+    uint8_t at(int x, int y) const {
+        return pixels[static_cast<std::size_t>(y) * width + static_cast<std::size_t>(x)];
+    }
+};
+
+struct LineRun {
+    float center{0.0f};
+    int top{0};
+    int bottom{0};
+    int extent{0};
+    int row() const { return static_cast<int>(center + 0.5f); }
+};
+
+Gray to_gray(const common::Image& image);
+common::Image crop_image(const common::Image& image, const common::Rect& rect);
+double adaptive_cut(const Gray& gray);
+std::vector<LineRun> line_runs(const Gray& gray, double cut);
+std::vector<int> ink_extents(const Gray& gray, double cut);
+
+// 五线组与 TAB 组配对后的系统核心；白边/裁片在 api 层加。
+struct SystemCore {
+    int page{0};
+    int top{0};
+    int bottom{0};
+    float deg{0.0f};
+    std::vector<float> staff_lines;
+    std::vector<float> tab_lines;
+};
+
+std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
+                                     std::vector<SkeletonWarning>& warnings);
+
+// 小节切分：只返回系统内的切分边界（不含 header 裁除/crop，那在 api 层做）。
+std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
+                                             const common::Rect& content, double cut,
+                                             std::vector<SkeletonWarning>& warnings);
+
+// --- S3 结构记号（每个系统的局部 box 索引 0 起；全局编号映射在 api 层） ---
+
+struct BarlineHit {
+    int box{0};
+    BarlineKind kind{BarlineKind::kSingle};
+};
+
+// times=0：看到了 xN 记号但次数不可读。
+struct RepeatHit {
+    int box{0};
+    int times{0};
+};
+
+struct EndingHit {
+    int from_box{0};
+    int to_box{0};
+    int pass{0};
+};
+
+struct NavigationHit {
+    int box{0};
+    NavigationKind kind{NavigationKind::kSegno};
+};
+
+struct StructureMarks {
+    std::vector<BarlineHit> barlines;
+    std::vector<RepeatHit> repeats;
+    std::vector<EndingHit> endings;
+    std::vector<NavigationHit> navigations;
+    std::vector<SkeletonWarning> warnings;
+};
+
+// 检出即记录；无把握只 warning，不硬猜。boxes 为本系统内显示格框（已按切分顺序）。
+StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system,
+                                      const std::vector<common::Rect>& boxes, double cut);
+
+// --- S4 印刷号链 + 多小节休止计数（每个系统的局部 box 索引 0 起） ---
+
+struct BoxPrinted {
+    int printed{0};        // 印刷小节号；0=不可读/无
+    int count_digit{0};    // 该格上方多小节休止计数字形读数；0=没有/不可读
+    float confidence{0.0f};
+    std::string reason;    // 空=正常；否则原因码，如 printed_chain_broken
+};
+
+struct PrintedChain {
+    std::vector<BoxPrinted> boxes;
+    std::vector<SkeletonWarning> warnings;
+};
+
+// 只读单系统局部证据；跨系统号链与 multi_rest_count 拼装在 api 层。
+// video_scale：V 类视频截图尺度（字形/位置带按旧 VIDEO_* 常量处理）。
+PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
+                                  const std::vector<common::Rect>& boxes, double cut,
+                                  bool video_scale);
+
+// --- S4b 系统 header（谱号/调号/拍号及 header 右缘） ---
+
+struct SystemHeader {
+    Clef clef{Clef::kUnknown};
+    bool clef_explicit{false};      // 该系统起点重新印了谱号
+    int key_fifths{0};              // -7..7；key_explicit=false 时无意义
+    bool key_major{true};
+    bool key_explicit{false};
+    int beats{0};                   // 0=未检出
+    int beat_type{0};
+    bool time_explicit{false};
+    int header_right{0};            // 谱号/调号/拍号区右缘 x（页面坐标）；0=未定位
+    std::vector<SkeletonWarning> warnings;
+};
+
+SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut);
+
+// --- S7 review 渲染（平铺文件，无 stage 子目录） ---
+
+struct ReviewOptions {
+    std::filesystem::path dir;
+    bool images{true};
+    bool json{true};
+};
+
+// pages：purified 页图（与 result.meta.systems/measures 同坐标）；只写 review 图/annotations。
+// 直接读 PurifiedSet 避免整页 image 拷贝（P 长图单页 ~70MB）。
+void render_review(const purify::PurifiedSet& set, const SkeletonResult& result,
+                   const ReviewOptions& options);
+
+}  // namespace aiaomr::skeleton::detail

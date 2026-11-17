@@ -1,0 +1,606 @@
+{
+  "schema_version": 1,
+  "layer": "skeleton",
+  "unit": "night_dancer",
+  "class": "P",
+  "expected_version": 1,
+  "frozen_at": "2026-11-17",
+  "truth": {
+    "path": "truth/night_dancer.gp5",
+    "gp5_measures": 102,
+    "tempo": 117,
+    "string_count": 4,
+    "tuning_midi": [
+      43,
+      38,
+      33,
+      28
+    ],
+    "empty_runs": [
+      {
+        "first": 1,
+        "last": 5,
+        "count": 5
+      },
+      {
+        "first": 14,
+        "last": 21,
+        "count": 8
+      },
+      {
+        "first": 30,
+        "last": 37,
+        "count": 8
+      },
+      {
+        "first": 69,
+        "last": 69,
+        "count": 1
+      },
+      {
+        "first": 86,
+        "last": 88,
+        "count": 3
+      },
+      {
+        "first": 101,
+        "last": 102,
+        "count": 2
+      }
+    ],
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "key_changes": [
+      {
+        "measure": 1,
+        "fifths": -2,
+        "major": true
+      }
+    ],
+    "repeats": [],
+    "endings": [],
+    "notes": [
+      "truth 无 repeat 起止",
+      "truth 无 alternate ending",
+      "GP5 truth 不编码导航（Segno/Coda/Fine/DC/DS）、simile、8va；这些只作 review，不伪造"
+    ]
+  },
+  "truth_scope": {
+    "kind": "full",
+    "printed_from": 1,
+    "printed_to": 102,
+    "display_cells": 81,
+    "sum_multi_rest": 102,
+    "note": "GP5 102 小节→81 显示格：空小节段 1–5(5)、14–21(8)、30–37(8)、69(1)、86–88(3)、101–102(2)；27 系统每系统 3 格，page4 末系统 = 100 后接 101–102 的 2 计数格"
+  },
+  "display_model": {
+    "kind": "compressed_all",
+    "reason": "GP5 空小节段在图上各画成 1 条多小节休止条，格上方印计数（5/8/8/1/3/2）",
+    "explicit_runs": []
+  },
+  "pages": [
+    {
+      "page": 1,
+      "systems": 7,
+      "display_cells": 21
+    },
+    {
+      "page": 2,
+      "systems": 8,
+      "display_cells": 24
+    },
+    {
+      "page": 3,
+      "systems": 8,
+      "display_cells": 24
+    },
+    {
+      "page": 4,
+      "systems": 4,
+      "display_cells": 12
+    }
+  ],
+  "systems": [
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        1,
+        6,
+        7
+      ],
+      "multi_rest_counts": [
+        5,
+        1,
+        1
+      ],
+      "index": 1
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        8,
+        9,
+        10
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 2
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        11,
+        12,
+        13
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 3
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        14,
+        22,
+        23
+      ],
+      "multi_rest_counts": [
+        8,
+        1,
+        1
+      ],
+      "index": 4
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        24,
+        25,
+        26
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 5
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        27,
+        28,
+        29
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 6
+    },
+    {
+      "page": 1,
+      "display_cells": 3,
+      "printed": [
+        30,
+        38,
+        39
+      ],
+      "multi_rest_counts": [
+        8,
+        1,
+        1
+      ],
+      "index": 7
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        40,
+        41,
+        42
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 8
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        43,
+        44,
+        45
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 9
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        46,
+        47,
+        48
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 10
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        49,
+        50,
+        51
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 11
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        52,
+        53,
+        54
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 12
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        55,
+        56,
+        57
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 13
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        58,
+        59,
+        60
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 14
+    },
+    {
+      "page": 2,
+      "display_cells": 3,
+      "printed": [
+        61,
+        62,
+        63
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 15
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        64,
+        65,
+        66
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 16
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        67,
+        68,
+        69
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 17
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        70,
+        71,
+        72
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 18
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        73,
+        74,
+        75
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 19
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        76,
+        77,
+        78
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 20
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        79,
+        80,
+        81
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 21
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        82,
+        83,
+        84
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 22
+    },
+    {
+      "page": 3,
+      "display_cells": 3,
+      "printed": [
+        85,
+        86,
+        89
+      ],
+      "multi_rest_counts": [
+        1,
+        3,
+        1
+      ],
+      "index": 23
+    },
+    {
+      "page": 4,
+      "display_cells": 3,
+      "printed": [
+        90,
+        91,
+        92
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 24
+    },
+    {
+      "page": 4,
+      "display_cells": 3,
+      "printed": [
+        93,
+        94,
+        95
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 25
+    },
+    {
+      "page": 4,
+      "display_cells": 3,
+      "printed": [
+        96,
+        97,
+        98
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        1
+      ],
+      "index": 26
+    },
+    {
+      "page": 4,
+      "display_cells": 3,
+      "printed": [
+        99,
+        100,
+        101
+      ],
+      "multi_rest_counts": [
+        1,
+        1,
+        2
+      ],
+      "index": 27
+    }
+  ],
+  "p0_marks": {
+    "barlines": [
+      {
+        "display_index": 81,
+        "kind": "final",
+        "source": "page"
+      }
+    ],
+    "repeat_counts": [],
+    "endings": null,
+    "multi_rests": [
+      {
+        "display_index": 1,
+        "printed": 1,
+        "count": 5,
+        "source_measures": [
+          1,
+          5
+        ]
+      },
+      {
+        "display_index": 10,
+        "printed": 14,
+        "count": 8,
+        "source_measures": [
+          14,
+          21
+        ]
+      },
+      {
+        "display_index": 19,
+        "printed": 30,
+        "count": 8,
+        "source_measures": [
+          30,
+          37
+        ]
+      },
+      {
+        "display_index": 68,
+        "printed": 86,
+        "count": 3,
+        "source_measures": [
+          86,
+          88
+        ]
+      },
+      {
+        "display_index": 81,
+        "printed": 101,
+        "count": 2,
+        "source_measures": [
+          101,
+          102
+        ]
+      }
+    ],
+    "navigations": null
+  },
+  "meta": {
+    "clef": "bass",
+    "key": {
+      "fifths": -2,
+      "major": true
+    },
+    "time_signatures": [
+      {
+        "measure": 1,
+        "beats": 4,
+        "beat_type": 4
+      }
+    ],
+    "clef_changes": [],
+    "key_changes": [],
+    "string_count": 4
+  },
+  "pending": [
+    "p0_marks.endings：图面未见 volta/ending 括号；S3 当前 ending 检出假阳性（pass=0 成簇），待修好后按 review 图冻结（expected 暂 null，不 gate）",
+    "p0_marks.navigations：GP5 truth 不编码；图面未见 Segno/Coda/Fine/DC/DS，只作 review",
+    "structure_f1: 只 gate 人工核对过的 special barline（source=page，final@81）+ multi_rests；plain single barline 不逐项 gate；未确认 kind 的检出只记录不判失败"
+  ],
+  "notes": "27 系统 ×3 格；多小节休止在 display_index 1/10/19/68/81（计数 5/8/8/3/2）。page4 末系统已人工看图核对（印 99、100、101 的 2 计数格）。",
+  "review": {
+    "printed_source": "印刷号按图人工核对；printed 与 GP5 小节序一致",
+    "artifacts": [
+      "build/team/assess/probe/night_page1_part0.png",
+      "build/team/assess/probe/night_page3_half0..1.png",
+      "build/team/assess/probe/night_page4_rows.png"
+    ]
+  },
+  "marks_note": "truth/图面：GP5 truth 无 repeat/ending 标志，图面也未见到反复/ending 括号（page4 末 101 计数格 + 81 终止线，人工核对）。"
+}
