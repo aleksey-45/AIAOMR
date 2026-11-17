@@ -89,8 +89,13 @@ class Unit:
             return self.path / truth["path"]
         return None
 
+    @property
+    def is_dev_only(self) -> bool:
+        return self.manifest.get("truth") is None
 
-def discover(selected: set[str] | None = None) -> list[Unit]:
+
+def discover(selected: set[str] | None = None,
+             include_dev_only: bool = False) -> list[Unit]:
     units: list[Unit] = []
     for cls in CLASSES:
         base = ASSESSMENT / cls
@@ -101,7 +106,7 @@ def discover(selected: set[str] | None = None) -> list[Unit]:
             if not manifest_path.is_file():
                 continue
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            if manifest.get("truth") is None:
+            if manifest.get("truth") is None and not include_dev_only:
                 continue
             if selected and manifest.get("id") not in selected:
                 continue
@@ -459,20 +464,17 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     return result
 
 
-def _measure_truth_info(expected: dict[str, Any],
-                        measure_truth: measure_truth_loader.MeasureTruth) -> dict[str, Any]:
+def _measure_truth_info(expected: dict[str, Any]) -> dict[str, Any]:
+    """measure truth 概要（从 expected/measure.json 的 truth/truth_scope 读；真值已对账）。"""
     scope = expected.get("truth_scope") or {}
+    truth = expected.get("truth") or {}
     return {
-        "path": measure_truth.path,
-        "gp5_measures": len(measure_truth.measures),
-        "string_count": measure_truth.string_count,
-        "notes_total": measure_truth.notes_total,
-        "rest_beats": measure_truth.rest_beats,
-        "tie_in_total": measure_truth.tie_in_total,
-        "duration_histogram": measure_truth.duration_histogram,
-        "multi_voice_measures": measure_truth.multi_voice_measures,
-        "bar_mismatches": measure_truth.bar_mismatches,
-        "ticks_per_beat": measure_truth.ticks_per_beat,
+        "path": truth.get("path"),
+        "gp5_measures": truth.get("gp5_measures"),
+        "string_count": truth.get("string_count"),
+        "notes_total": truth.get("notes_total"),
+        "rest_beats": truth.get("rest_beats"),
+        "tie_in_total": truth.get("tie_in_total"),
         "scope_kind": scope.get("kind"),
         "scope_printed_from": scope.get("printed_from"),
         "scope_printed_to": scope.get("printed_to"),
@@ -480,30 +482,26 @@ def _measure_truth_info(expected: dict[str, Any],
         "scope_measure_sum": scope.get("sum_multi_rest"),
         "scope_notes": scope.get("note_count"),
         "record_only": bool(expected.get("record_only")),
-        "pending": list(measure_truth.warnings),
+        "pending": list(expected.get("pending") or []),
     }
 
 
 def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any],
                           truth_info: dict[str, Any], evaluation: dict[str, Any],
                           exit_code: int) -> Path:
-    """review 目录平铺的 measure_review.md（本单元计数/expected vs actual/失败小节/检查清单）。"""
+    """review 目录平铺的 measure_review.md（TAB-only：列/音/tie/顺序/覆盖）。"""
     metrics = evaluation["metrics"]
-    scope = expected.get("truth_scope") or {}
     lines = [
-        f"# measure review — {unit.cls}/{unit.unit_id}",
+        f"# measure review — {unit.cls}/{unit.unit_id}（TAB-only）",
         "",
-        f"- status：**{evaluation['status']}**（CLI exit={exit_code}）",
-        (f"- expected：cells={scope.get('display_cells')} "
-         f"展开小节={scope.get('sum_multi_rest')} "
-         f"音数={scope.get('note_count')} ticks_per_beat={expected.get('ticks_per_beat')} "
-         f"record_only={bool(expected.get('record_only'))}"),
-        (f"- truth：gp5 小节={truth_info.get('gp5_measures')} "
-         f"音数={truth_info.get('notes_total')} "
-         f"休止 beat={truth_info.get('rest_beats')} tie={truth_info.get('tie_in_total')}"),
-        (f"- actual：abstain={evaluation['abstained']}/{evaluation['expected_cells']} "
-         f"readable={evaluation['readable_cells']} notes={evaluation['actual_notes']} "
-         f"tick_ratio={evaluation['ticks_ratio']}"),
+        f"- status：**{evaluation['status']}**（CLI exit={exit_code}，schema={evaluation['schema']}）",
+        (f"- expected：cells={evaluation['expected_cells']} 新弹响={evaluation['expected_notes']} "
+         f"tie_in={evaluation['expected_ties']} record_only={evaluation['record_only']}"),
+        (f"- truth：gp5 小节={truth_info.get('gp5_measures')} 音数={truth_info.get('notes_total')} "
+         f"tie_in_total={truth_info.get('tie_in_total')}"),
+        (f"- actual：非 abstain={evaluation['readable_cells']}/{evaluation['expected_cells']} "
+         f"列={evaluation['actual_columns']} 新弹响={evaluation['actual_notes']} "
+         f"tied={evaluation['actual_ties']}"),
         "",
         "| metric | status | value | actual | expected | detail |",
         "|---|---|---|---|---|---|",
@@ -519,14 +517,33 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
         lines.append(f"- 前 5 个差异显示格：{evaluation['diff_cells']}")
     lines += [
         "",
-        "## 人工检查清单",
+        "## 人工检查清单（TAB-only）",
         "",
         "- [ ] measure.json 的 measure index 与 skeleton 显示格 index 对齐",
-        "- [ ] 每格 beats 的 tick/duration_ticks 与拍号自洽",
-        "- [ ] TAB × staff 对齐无冲突；和弦多弦同 onset",
-        "- [ ] tie_in/tie_out 成对、跨小节 tie 正确",
-        "- [ ] multi_rest 格 beats=[]（M3 不展开）",
-        "- [ ] 多小节 overlay 中数字块/弦号/符头框与裁片对齐",
+        "- [ ] columns 按 x_ratio 升序、和弦同列多音；x_ratio ∈ 0..1",
+        "- [ ] (string,fret) 与裁片 TAB 数字一致；string 1=最低音弦",
+        "- [ ] tied 括号块不重复计为新弹响；mute/不可读块有 evidence/label",
+        "- [ ] 空列（休止/多小节格）不是 abstain；abstain 有原因码",
+        "- [ ] overlay 中数字块框/列中心线与裁片对齐",
+    ]
+    path = review_dir / "measure_review.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_measure_smoke_review(review_dir: Path, unit: Unit, smoke: dict[str, Any],
+                                exit_code: int) -> Path:
+    lines = [
+        f"# measure review — {unit.cls}/{unit.unit_id}（dev-only smoke，无 truth）",
+        "",
+        (f"- status：smoke ok={smoke.get('ok')}"
+         f"（CLI exit={exit_code}，schema={smoke.get('schema')}）"),
+        (f"- cells={smoke.get('cells')} columns={smoke.get('columns')} "
+         f"notes={smoke.get('notes')} abstained={smoke.get('abstained')} "
+         f"overlays={smoke.get('overlays')}"),
+        f"- problems={smoke.get('problems')}",
+        "",
+        "本单元无 truth：不比较准确率，只验证 TAB-only schema/overlay/计数（dev-only）。",
     ]
     path = review_dir / "measure_review.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -534,7 +551,6 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
 
 
 def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
-                     measure_truth: measure_truth_loader.MeasureTruth,
                      out_root: Path, review_root: Path, timeout: int,
                      deterministic: bool, keep_run2: bool) -> dict[str, Any]:
     out_dir = out_root / unit.cls / unit.unit_id
@@ -548,11 +564,11 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     exit_code = first["exit_code"]
     base = {
         "id": unit.unit_id, "class": unit.cls, "display_name": unit.display_name,
-        "mode": "measure", "duration_ms": first["duration_ms"],
+        "mode": "measure", "dev_only": False, "duration_ms": first["duration_ms"],
         "exit_code": exit_code, "command": first["command"],
         "stderr_tail": first["stderr"].strip().splitlines()[-8:],
         "review_dir": display_path(review_dir), "out_dir": display_path(out_dir),
-        "truth": _measure_truth_info(expected, measure_truth),
+        "truth": _measure_truth_info(expected),
         "expected_path": display_path(measure_expected_loader.expected_measure_path(unit.path)),
         "expected_pending": list(expected.get("pending") or []),
     }
@@ -564,8 +580,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     if dump is None:
         return {
             **base, "status": "error", "events": events,
-            "error": (f"CLI 未产出 measure dump（exit={exit_code}；"
-                      f"M3a CLI 接线前的预期行为）"),
+            "error": f"CLI 未产出 measure dump（exit={exit_code}）",
         }
     skeleton_dump = skeleton_mod.load_dump(out_dir / "dump" / "skeleton")
 
@@ -589,7 +604,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     copied = copy_measure_review(out_dir, review_dir)
     thresholds = measure_mod.load_measure_thresholds(ROOT / "assessment")
     evaluation = measure_mod.evaluate_measure(
-        expected, measure_truth, dump=dump, skeleton_dump=skeleton_dump,
+        expected, dump=dump, skeleton_dump=skeleton_dump,
         second_dump_dir=second_dump_dir, deterministic_enabled=deterministic,
         exit_code=exit_code or 0, events=events, thresholds=thresholds)
     if second_out_dir is not None and not keep_run2:
@@ -597,7 +612,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     status = evaluation["status"]
     if exit_code == EXIT_TOOL_ERROR:
         status = "error"
-    truth_info = _measure_truth_info(expected, measure_truth)
+    truth_info = _measure_truth_info(expected)
     review_md = _write_measure_review(review_dir, unit, expected, truth_info,
                                       evaluation, exit_code or 0)
 
@@ -611,10 +626,11 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["exit_ok"] = exit_code == 0
     checks["events_ok"] = bool(events) and events[-1].get("event") == "run.finished"
     checks["measure_dump_present"] = True
+    checks["measure_schema_tab"] = dump.schema == measure_mod.SCHEMA_TAB
     checks["review_measure_json"] = (review_dir / "measure.json").is_file()
     checks["review_measure_overlays"] = bool(list(review_dir.glob("measure_*.overlay.png")))
     checks["review_measure_review_md"] = review_md.is_file()
-    checks["measure_review_copied"] = copied
+    checks["measure_review_copied"] = len(copied)
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
         not any(review_dir.glob("page_*.before.png"))
@@ -631,15 +647,17 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
         "cells": skeleton_cells,
         "measure": {
             "status": evaluation["status"],
+            "schema": evaluation["schema"],
             "metrics": evaluation["metrics"],
             "failures": evaluation["failures"],
             "pending": evaluation["pending"],
             "record_only": evaluation["record_only"],
-            "ticks_ratio": evaluation["ticks_ratio"],
-            "ticks_ratio_detail": evaluation["ticks_ratio_detail"],
             "expected_cells": evaluation["expected_cells"],
             "expected_notes": evaluation["expected_notes"],
+            "expected_ties": evaluation["expected_ties"],
             "actual_notes": evaluation["actual_notes"],
+            "actual_ties": evaluation["actual_ties"],
+            "actual_columns": evaluation["actual_columns"],
             "abstained": evaluation["abstained"],
             "abstain_reasons": evaluation["abstain_reasons"],
             "diff_cells": evaluation["diff_cells"],
@@ -652,7 +670,81 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
         "pending": evaluation["pending"],
         "expected_path": display_path(measure_expected_loader.expected_measure_path(unit.path)),
         "expected_pending": list(expected.get("pending") or []),
-        "truth": _measure_truth_info(expected, measure_truth),
+        "truth": truth_info,
+    }
+
+
+def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
+                           timeout: int) -> dict[str, Any]:
+    """dev-only smoke（无 truth）：只验证 CLI exit/schema/overlay/计数，不比较准确率。"""
+    out_dir = out_root / unit.cls / unit.unit_id
+    review_dir = review_root / unit.cls / unit.unit_id
+    _clean(out_dir)
+    _clean(review_dir)
+    review_dir.mkdir(parents=True, exist_ok=True)
+    base = {
+        "id": unit.unit_id, "class": unit.cls, "display_name": unit.display_name,
+        "mode": "measure", "dev_only": True,
+        "review_dir": display_path(review_dir), "out_dir": display_path(out_dir),
+        "truth": None,
+    }
+    missing_images = [str(image) for image in unit.images if not image.is_file()]
+    if missing_images:
+        return {**base, "status": "pass", "exit_code": None, "duration_ms": 0,
+                "command": [], "stderr_tail": [],
+                "smoke": {"ok": False, "problems": ["缺图（dev-only 不算失败）"],
+                          "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
+                          "overlays": 0, "schema": "missing"},
+                "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
+    events = parse_events(first["stdout"])
+    exit_code = first["exit_code"]
+    if first["status"] == "timeout":
+        return {**base, "status": "error", "error": "timeout", "exit_code": None,
+                "events": events, "duration_ms": first["duration_ms"]}
+    smoke = measure_mod.smoke_measure_dump(out_dir / "dump" / "measure")
+    copied = copy_measure_review(out_dir, review_dir)
+    review_md = _write_measure_smoke_review(review_dir, unit, smoke, exit_code or 0)
+    problems = list(smoke.get("problems") or [])
+    if exit_code != 0:
+        problems.append(f"CLI exit={exit_code}")
+    checks = {
+        "exit_ok": exit_code == 0,
+        "measure_dump_present": smoke.get("schema") != "missing",
+        "measure_schema_tab": smoke.get("schema") == measure_mod.SCHEMA_TAB,
+        "overlays_decodable": int(smoke.get("overlays") or 0) > 0,
+        "review_measure_json": (review_dir / "measure.json").is_file(),
+        "review_measure_review_md": review_md.is_file(),
+        "smoke_copied": copied,
+        "review_no_mask_png": not any(review_dir.glob("page_*.mask.png")),
+        "review_no_before_after": (
+            not any(review_dir.glob("page_*.before.png"))
+            and not any(review_dir.glob("page_*.after.png"))),
+    }
+    if exit_code == EXIT_TOOL_ERROR:
+        status = "error"
+    elif problems:
+        status = "fail"
+    else:
+        status = "pass"
+    return {
+        **base,
+        "status": status,
+        "duration_ms": first["duration_ms"],
+        "exit_code": exit_code,
+        "command": first["command"],
+        "stderr_tail": first["stderr"].strip().splitlines()[-8:],
+        "events": events,
+        "checks": checks,
+        "smoke": smoke,
+        "cells": smoke.get("cells"),
+        "columns": smoke.get("columns"),
+        "notes": smoke.get("notes"),
+        "abstained": smoke.get("abstained"),
+        "warnings": problems,
+        "metrics": {},
+        "failures": problems,
+        "pending": [],
     }
 
 
@@ -750,7 +842,7 @@ def _exit_code(results: list[dict[str, Any]]) -> int:
 
 def _select_units(args: argparse.Namespace) -> list[Unit]:
     selected = {args.case} if args.case else None
-    units = discover(selected)
+    units = discover(selected, include_dev_only=args.until == "measure")
     if args.set:
         set_name = Path(args.set).name
         units = [unit for unit in units if unit.path.parent.name == set_name]
@@ -869,10 +961,16 @@ def main(argv: list[str] | None = None) -> int:
 
     prepared_ids = {item[0].unit_id for item in prepared}
     active_units = {item[0].unit_id for item in prepared if item[1]}
+    dev_units = {unit.unit_id for unit in units if unit.is_dev_only}
     try:
         results: list[dict[str, Any]] = []
         for unit in units:
-            if args.until == "skeleton" and unit.unit_id in active_units:
+            if args.until == "measure" and unit.unit_id in dev_units:
+                print(f"[assess] {unit.cls}/{unit.unit_id} (measure dev-only smoke)",
+                      file=sys.stderr)
+                result = run_measure_smoke_unit(
+                    exe, unit, out_root, review_root, args.timeout)
+            elif args.until == "skeleton" and unit.unit_id in active_units:
                 expected = next(item[1] for item in prepared if item[0].unit_id == unit.unit_id)
                 truth_source = next(item[2] for item in prepared
                                     if item[0].unit_id == unit.unit_id)
@@ -882,11 +980,9 @@ def main(argv: list[str] | None = None) -> int:
                     args.timeout, not args.no_deterministic, args.keep_out)
             elif args.until == "measure" and unit.unit_id in active_units:
                 expected = next(item[1] for item in prepared if item[0].unit_id == unit.unit_id)
-                measure_truth = next(item[2] for item in prepared
-                                     if item[0].unit_id == unit.unit_id)
                 print(f"[assess] {unit.cls}/{unit.unit_id} (measure)", file=sys.stderr)
                 result = run_measure_unit(
-                    exe, unit, expected, measure_truth, out_root, review_root,
+                    exe, unit, expected, out_root, review_root,
                     args.timeout, not args.no_deterministic, args.keep_out)
             else:
                 print(f"[assess] {unit.cls}/{unit.unit_id} (purify smoke)", file=sys.stderr)
@@ -903,21 +999,30 @@ def main(argv: list[str] | None = None) -> int:
             "system_count/system_cells/printed_coverage/整页 sum 为记录项；"
             "pending = C++ 字段未接线或图面布局未冻结（pending 不算通过）。"
             if args.until == "skeleton" else
-            "measure 模式硬门：P note_f1>=0.95、bar_duration_ok>=0.98、measure_coverage=1.0、"
-            "fabrication=0、multi_rest_expansion=exact、crop_ok、deterministic、fatal_free；"
-            "V/hanabi record-only 只硬门 crop/deterministic/fatal_free；onset_f1/abstain_rate 记录。"
-            "M3a 桩（全 abstain）会如实标 FAIL/abstain，不造假。"
+            "measure 模式（M3-TAB，只评 TAB 读谱、不含节奏）：P 硬门 tab_note_f1>=0.95、"
+            "fabrication=0、measure_coverage=1.0、crop_ok、deterministic、fatal_free；"
+            "tab_tie_notes/tab_column_order_ok/abstain_rate 记录。V/hanabi record-only 只硬门 "
+            "crop/deterministic/fatal_free；V/yuai、V/stay_with_me 无 truth 走 dev-only smoke"
+            "（exit/schema/overlay/计数，不评准确率、不算失败）。"
             if args.until == "measure" else
             "recognition 以 --class 提示模式运行（无 DEEPSEEK_API_KEY，AI 路径未执行）；"
             "purify 只做结构 smoke（页数/内容框/掩码尺寸/审核图），没有像素或音符级 truth 门。")
         notes_detail: list[str] = []
         if args.until in ("skeleton", "measure"):
-            uncovered = [unit for unit in units if unit.unit_id not in prepared_ids]
+            uncovered = [unit for unit in units
+                         if unit.unit_id not in prepared_ids
+                         and not (args.until == "measure" and unit.is_dev_only)]
             if uncovered:
                 expected_name = "skeleton" if args.until == "skeleton" else "measure"
                 notes_detail.append(
                     f"以下单元没有 expected/{expected_name}.json，本次按 purify smoke 跑：" +
                     ", ".join(f"{unit.cls}/{unit.unit_id}" for unit in uncovered))
+            if args.until == "measure":
+                dev = [unit for unit in units if unit.is_dev_only]
+                if dev:
+                    notes_detail.append(
+                        "dev-only smoke（无 truth，不比较准确率、不算失败）：" +
+                        ", ".join(f"{unit.cls}/{unit.unit_id}" for unit in dev))
         if args.until == "skeleton":
             notes_detail.append(
                 "measure_count 比较 sum(multi_rest_count)（展开后小节数）；truth_scope=printed_range "
@@ -927,14 +1032,15 @@ def main(argv: list[str] | None = None) -> int:
                 "假格候选 = 系统内 box 宽度 < 3×deg 的碎格；逐系统 diff 见 report.md。")
         if args.until == "measure":
             notes_detail.extend([
-                ("note_f1/onset_f1 匹配键 (display_cell, onset_tick, string, fret)；"
-                 "string 按 GP5 TAB 语义 1=最低音弦；expected tick 基准 ticks_per_beat=480，"
-                 "C++ 不同分辨率按小节时值反推并归一化。"),
-                ("多小节休止格按计划 §4.4：M3 只返回空 beats、M4 展开；expected 里该格 beats=[]，"
-                 "measure_coverage 把「非 abstain 且该格期望为空 beats」记为已覆盖。"),
+                ("tab_note_f1 匹配键 (cell,string,fret) 多重集：expected=truth 新弹响"
+                 "（tie_in=false），actual=检测 tied=false 块；string 1=最低音弦（GP5 TAB）。"),
+                ("tab_column_order_ok 记录 expected 按 tick 分组的和弦（组内弦号排序）vs actual "
+                 "按 x_ratio 升序的列（组内弦号排序）完全一致的比例；tab_tie_notes 记录 actual "
+                 "tied 块 vs truth tie_in 数量。"),
+                "节奏/时值/bar 自洽已从本模块删除（待新节奏设计）；expected/measure.json 不变。",
                 "old_man_and_sea 只评测 truth_scope=印刷 1–38 的 17 个显示格；整页其余只记录。",
-                ("V/hanabi（record_only）note/bar/coverage/fabrication 只记录，只硬门 "
-                 "crop_ok/deterministic/fatal_free。"),
+                ("V/hanabi（record_only）只记录指标、只硬门 crop/deterministic/fatal_free；"
+                 "V/yuai、V/stay_with_me 无 truth → dev-only smoke，不算失败。"),
             ])
         report = {
             "schema_version": 1,
@@ -948,7 +1054,8 @@ def main(argv: list[str] | None = None) -> int:
             "notes": notes,
             "notes_detail": notes_detail,
             "units": results,
-            "summary": summary,
+            "summary": {**summary, "dev_only": len(dev_units)},
+            "dev_only_units": sorted(dev_units),
             "exit_code": exit_code,
         }
         report_writer.write_report(report, report_path)

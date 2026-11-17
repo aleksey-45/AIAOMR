@@ -74,25 +74,41 @@ def _truth_line(unit: dict[str, Any]) -> str:
 def _measure_metric(unit: dict[str, Any], name: str) -> str:
     measure = unit.get("measure") or {}
     metric = (measure.get("metrics") or {}).get(name) or {}
+    if not metric:
+        return "—"
     status = metric.get("status", "—")
     value = metric.get("value")
-    if name in ("note_f1", "onset_f1", "bar_duration_ok", "measure_coverage", "abstain_rate"):
+    if name in ("tab_note_f1", "measure_coverage", "abstain_rate",
+                "tab_column_order_ok"):
         return f"{value} {status}" if value is not None else status
     if name == "fabrication":
         return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
-    if name == "multi_rest_expansion":
-        return status
+    if name == "tab_tie_notes":
+        return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
     if name == "crop_ok":
         return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
     return status
 
 
-def _measure_counters(unit: dict[str, Any]) -> tuple[str, str]:
+def _measure_kind(unit: dict[str, Any]) -> str:
+    if unit.get("dev_only"):
+        return "dev-only"
     measure = unit.get("measure") or {}
-    metrics = measure.get("metrics") or {}
-    coverage = metrics.get("measure_coverage") or {}
-    return (f"{_fmt(coverage.get('actual'))}/{_fmt(coverage.get('expected'))}",
-            f"{_fmt(measure.get('actual_notes'))}/{_fmt(measure.get('expected_notes'))}")
+    return "record-only" if measure.get("record_only") else "truth"
+
+
+def _measure_cells_cell(unit: dict[str, Any]) -> str:
+    measure = unit.get("measure") or {}
+    if unit.get("dev_only"):
+        return f"{_fmt(unit.get('cells'))}"
+    return f"{_fmt(measure.get('readable_cells'))}/{_fmt(measure.get('expected_cells'))}"
+
+
+def _measure_notes_cell(unit: dict[str, Any]) -> str:
+    if unit.get("dev_only"):
+        return f"{_fmt(unit.get('notes'))}/{_fmt(unit.get('columns'))}"
+    measure = unit.get("measure") or {}
+    return (f"{_fmt(measure.get('actual_notes'))}/{_fmt(measure.get('expected_notes'))}")
 
 
 def write_report(report: dict[str, Any], report_path: Path) -> None:
@@ -146,21 +162,25 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_metric_cell(unit, 'deterministic')} | "
                 f"{_metric_cell(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
     elif report.get("until") == "measure":
-        lines.append("| class | id | status | cells covered/exp | notes act/exp | "
-                     "note_f1 | onset_f1 | bar_ok | coverage | abstain | fabrication | "
-                     "multi_rest | crop | deterministic | fatal_free | review |")
+        lines.append("| class | id | status | kind | cells covered/exp | "
+                     "notes/columns act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
+                     "fabrication | coverage | abstain | crop | deterministic | fatal_free | "
+                     "review |")
         lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
-            cells_cell, notes_cell = _measure_counters(unit)
+            measure = unit.get("measure") or {}
+            record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
             lines.append(
                 f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
-                f"{cells_cell} | {notes_cell} | "
-                f"{_measure_metric(unit, 'note_f1')} | {_measure_metric(unit, 'onset_f1')} | "
-                f"{_measure_metric(unit, 'bar_duration_ok')} | "
+                f"{_measure_kind(unit)} | {_measure_cells_cell(unit)} | "
+                f"{_measure_notes_cell(unit)} | "
+                f"{_measure_metric(unit, 'tab_note_f1')} | "
+                f"{_measure_metric(unit, 'tab_column_order_ok')} | "
+                f"{_fmt(record_tie.get('actual')) if record_tie else '—'}/"
+                f"{_fmt(record_tie.get('expected')) if record_tie else '—'} | "
+                f"{_measure_metric(unit, 'fabrication')} | "
                 f"{_measure_metric(unit, 'measure_coverage')} | "
                 f"{_measure_metric(unit, 'abstain_rate')} | "
-                f"{_measure_metric(unit, 'fabrication')} | "
-                f"{_measure_metric(unit, 'multi_rest_expansion')} | "
                 f"{_measure_metric(unit, 'crop_ok')} | "
                 f"{_measure_metric(unit, 'deterministic')} | "
                 f"{_measure_metric(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
@@ -301,24 +321,42 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("- 无")
         lines.append("")
     elif report.get("until") == "measure":
-        lines.append("## expected 计数（measure truth）")
+        lines.append("## expected 计数（measure truth；TAB-only）")
         lines.append("")
-        lines.append("| unit | gp5 小节 | truth 显示格 | 展开小节 | truth 音数 | "
-                     "ticks_per_beat | record_only | truth_scope |")
-        lines.append("|---|---|---|---|---|---|---|---|")
+        lines.append("| unit | kind | gp5 小节 | truth 显示格 | truth 新弹响 | truth tie_in | "
+                     "scope |")
+        lines.append("|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             truth_info = unit.get("truth") or {}
+            if unit.get("dev_only"):
+                lines.append(f"| {unit.get('id')} | dev-only | — | — | — | — | 无 truth |")
+                continue
             lines.append(
-                f"| {unit.get('id')} | {_fmt(truth_info.get('gp5_measures'))} | "
+                f"| {unit.get('id')} | {_measure_kind(unit)} | "
+                f"{_fmt(truth_info.get('gp5_measures'))} | "
                 f"{_fmt(truth_info.get('scope_display_cells'))} | "
-                f"{_fmt(truth_info.get('scope_measure_sum'))} | "
                 f"{_fmt(truth_info.get('scope_notes'))} | "
-                f"{_fmt(truth_info.get('ticks_per_beat'))} | "
-                f"{bool(truth_info.get('record_only'))} | "
+                f"{_fmt(truth_info.get('tie_in_total'))} | "
                 f"{_fmt(truth_info.get('scope_kind'))} "
                 f"{_fmt(truth_info.get('scope_printed_from'))}–"
                 f"{_fmt(truth_info.get('scope_printed_to'))} |")
         lines.append("")
+
+        dev_units = [unit for unit in report.get("units", []) if unit.get("dev_only")]
+        if dev_units:
+            lines.append("## dev-only smoke（无 truth：只验证 schema/overlay/计数，不算准确率）")
+            lines.append("")
+            lines.append("| unit | cells | columns | notes | abstained | overlays | schema | "
+                         "problems |")
+            lines.append("|---|---|---|---|---|---|---|---|")
+            for unit in dev_units:
+                smoke = unit.get("smoke") or {}
+                lines.append(
+                    f"| {unit.get('class')}/{unit.get('id')} | {_fmt(smoke.get('cells'))} | "
+                    f"{_fmt(smoke.get('columns'))} | {_fmt(smoke.get('notes'))} | "
+                    f"{_fmt(smoke.get('abstained'))} | {_fmt(smoke.get('overlays'))} | "
+                    f"{_fmt(smoke.get('schema'))} | {smoke.get('problems') or '—'} |")
+            lines.append("")
 
         failures = [(unit, line) for unit in report.get("units", [])
                     for line in unit.get("failures") or []]
@@ -386,7 +424,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("- 无")
         lines.append("")
 
-        lines.append("## 逐格 abstain/差异（前 10 格）")
+        lines.append("## 逐格 abstain/差异（TAB 维度）")
         lines.append("")
         abstain_units = [unit for unit in report.get("units", [])
                          if (unit.get("measure") or {}).get("abstain_reasons")]
