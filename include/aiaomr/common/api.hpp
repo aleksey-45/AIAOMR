@@ -31,6 +31,7 @@ enum class ErrorCode {
     kLowConfidence,
     kPurifyFailed,
     kSkeletonFailed,
+    kMeasureFailed,
     kConfigError,
 };
 
