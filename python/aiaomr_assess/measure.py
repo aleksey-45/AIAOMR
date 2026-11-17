@@ -293,10 +293,12 @@ def _scaled_tick(tick: int, ratio: float | None) -> int:
     return round(int(tick) / ratio)
 
 
-def _actual_note_set(dump: MeasureDump,
-                     ratio: float | None) -> set[tuple[int, int, int, int]]:
+def _actual_note_set(dump: MeasureDump, ratio: float | None,
+                     scope: set[int] | None = None) -> set[tuple[int, int, int, int]]:
     notes: set[tuple[int, int, int, int]] = set()
     for measure in dump.measures:
+        if scope is not None and int(measure["index"]) not in scope:
+            continue
         if measure["abstain"]:
             continue
         for beat in measure["beats"]:
@@ -307,9 +309,12 @@ def _actual_note_set(dump: MeasureDump,
     return notes
 
 
-def _actual_onset_set(dump: MeasureDump, ratio: float | None) -> set[tuple[int, int]]:
+def _actual_onset_set(dump: MeasureDump, ratio: float | None,
+                      scope: set[int] | None = None) -> set[tuple[int, int]]:
     onsets: set[tuple[int, int]] = set()
     for measure in dump.measures:
+        if scope is not None and int(measure["index"]) not in scope:
+            continue
         if measure["abstain"]:
             continue
         for beat in measure["beats"]:
@@ -426,13 +431,17 @@ def evaluate_measure(expected: dict[str, Any],
     record_only = measure_expected_loader.record_only(expected)
     cells = measure_expected_loader.expected_cells(expected)
     total_cells = len(cells)
-    actual = dump.by_index()
+    # truth_scope 单元（old_man 印刷 1–38）只比较 scope 内的显示格：
+    # dump 会包含整页 58 格，scope 外的音不能算进 note_f1/fabrication/abstain。
+    scope_indices = {int(cell["index"]) for cell in cells}
+    actual = {index: measure for index, measure in dump.by_index().items()
+              if index in scope_indices}
     expected_notes = measure_expected_loader.expected_note_set(expected)
     expected_onsets = measure_expected_loader.expected_onset_set(expected)
     expected_bars = measure_expected_loader.expected_bar_ticks(expected)
     ratio, ratio_detail = infer_tick_ratio(dump, expected)
-    actual_notes = _actual_note_set(dump, ratio)
-    actual_onsets = _actual_onset_set(dump, ratio)
+    actual_notes = _actual_note_set(dump, ratio, scope_indices)
+    actual_onsets = _actual_onset_set(dump, ratio, scope_indices)
 
     readable = {index: measure for index, measure in actual.items()
                 if not measure["abstain"]}
