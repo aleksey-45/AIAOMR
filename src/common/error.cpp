@@ -15,6 +15,7 @@ std::string_view error_code_name(ErrorCode code) {
         case ErrorCode::kLowConfidence: return "E_LOW_CONFIDENCE";
         case ErrorCode::kPurifyFailed: return "E_PURIFY_FAILED";
         case ErrorCode::kSkeletonFailed: return "E_SKELETON_FAILED";
+        case ErrorCode::kMeasureFailed: return "E_MEASURE_FAILED";
         case ErrorCode::kConfigError: return "E_CONFIG_ERROR";
     }
     return "E_UNKNOWN";
