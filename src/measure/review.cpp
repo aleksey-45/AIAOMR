@@ -8,7 +8,6 @@
 #include <vector>
 
 #include "internal.hpp"
-#include "tab_digits.hpp"
 
 // 人工审核导出：平铺写 measure.json、measure_XXX.overlay.png 与 annotations.measure.json。
 // M3b 起 annotations 里的 TAB 证据项带弦号/品数标签（"s=2 f=5" / "tie s=1 f=3"），
@@ -45,22 +44,6 @@ bool same_box(const common::Rect& left, const common::Rect& right) {
            left.height == right.height;
 }
 
-// 证据项标签：可读块给弦号/品数（与 manual_review_spec §5 示例一致），不可读给原因码。
-std::string evidence_label(const Evidence& evidence, const detail::TabScan& scan) {
-    for (const detail::TabBlock& block : scan.blocks) {
-        if (!same_box(block.box, evidence.box)) {
-            continue;
-        }
-        if (block.readable) {
-            std::string label = block.tied ? "tie " : "";
-            label += "s=" + std::to_string(block.string) + " f=" + std::to_string(block.value);
-            return label;
-        }
-        return "abstain " + block.reason;
-    }
-    return evidence.kind;
-}
-
 }  // namespace
 
 void review_dump(const MeasureResult& result, const common::DumpOptions& options) {
@@ -93,16 +76,6 @@ void review_dump(const MeasureResult& result, const common::DumpOptions& options
             (frame != nullptr && !frame->image.empty())
                 ? common::Rect{0, 0, frame->image.width, frame->image.height}
                 : common::Rect{};
-        detail::TabScan scan;
-        if (frame != nullptr && !frame->image.empty()) {
-            MeasureContext context;
-            context.strings = static_cast<int>(frame->tab_lines.size());
-            context.ticks_per_beat = 1;
-            context.beats_per_measure = 1;
-            context.video_scale = false;
-            context.deg = frame->deg;
-            scan = detail::scan_tab_digits(frame->image, frame->tab_lines, context, ReadOptions{});
-        }
         if (data->abstain.has_value()) {
             items.push_back(item_json(image, box, "abstain", "#FF3B30",
                                       "abstain " + data->abstain->reason, data->index,
@@ -111,7 +84,7 @@ void review_dump(const MeasureResult& result, const common::DumpOptions& options
         for (const Evidence& evidence : data->evidence) {
             items.push_back(item_json(image, evidence.box, evidence.kind,
                                       detail::evidence_color(evidence.kind),
-                                      evidence_label(evidence, scan), data->index,
+                                      evidence.label, data->index,
                                       std::nullopt, evidence.confidence));
         }
     }

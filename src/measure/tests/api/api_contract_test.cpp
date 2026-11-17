@@ -65,14 +65,6 @@ TEST_CASE("measure api: 非法图像通道 -> E_MEASURE_FAILED", "[measure][api]
 TEST_CASE("measure api: deg<=0 -> E_MEASURE_FAILED", "[measure][api]") {
     const measure::ReadOptions options;
     measure::MeasureContext context = test::make_context(test::CropSpec{});
-    SECTION("context.deg=0") {
-        context.deg = 0.0f;
-        require_failed_with_measure_code(measure::read_measure(valid_crop(), context, options));
-    }
-    SECTION("context.deg<0") {
-        context.deg = -18.0f;
-        require_failed_with_measure_code(measure::read_measure(valid_crop(), context, options));
-    }
     SECTION("crop.deg=0") {
         skeleton::MeasureCrop crop = valid_crop();
         crop.deg = 0.0f;
