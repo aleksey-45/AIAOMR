@@ -160,7 +160,7 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
         raw_onset = 0
         total_ticks = 0
         for beat in measure.get("beats") or []:
-            ticks = int(round(int(beat.get("ticks", 0) or 0) * scale))
+            ticks = round(int(beat.get("ticks", 0) or 0) * scale)
             duration = int(beat.get("duration", 0) or 0)
             dots = int(beat.get("dots", 0) or 0)
             is_rest = bool(beat.get("rest"))
@@ -182,7 +182,7 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                 duration_histogram[key] = duration_histogram.get(key, 0) + 1
             if is_rest:
                 rest_beats += 1
-            beats.append({"tick": int(round(raw_onset * scale)),
+            beats.append({"tick": round(raw_onset * scale),
                           "duration_ticks": ticks, "rest": is_rest,
                           "notes": notes_json})
             raw_onset += int(beat.get("ticks", 0) or 0)
@@ -201,8 +201,8 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                        "bar_ticks": bar_ticks,
                        "implicit_rest": False,
                        "beats": beats})
-    warnings = ["measure truth 来自用户手写 JSON（以视频谱面为准）；"
-                "同曲 gp5 是另一份转写，仅用于显示格结构"]
+    warnings = [("measure truth 来自用户手写 JSON（以视频谱面为准）；"
+                 "同曲 gp5 是另一份转写，仅用于显示格结构")]
     return MeasureTruth(path=_display_path(path),
                         ticks_per_beat=TICKS_PER_BEAT,
                         string_count=string_count,
@@ -465,7 +465,7 @@ def build_measure_expected(unit: str, unit_path: Path,
                 existing_expected.read_text(encoding="utf-8"))
             existing_gated = existing_payload.get("gated")
             existing_conflicts = existing_payload.get("truth_conflicts")
-        except Exception:  # 旧文件损坏时回退默认
+        except (OSError, ValueError, json.JSONDecodeError):  # 旧文件损坏时回退默认
             existing_gated = None
     gated_default = str(skeleton_expected.get("class", "P")) == "P"
     gated = bool(existing_gated) if existing_gated is not None else gated_default

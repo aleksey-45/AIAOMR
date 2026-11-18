@@ -488,33 +488,69 @@ def _measure_truth_info(expected: dict[str, Any]) -> dict[str, Any]:
 
 def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any],
                           truth_info: dict[str, Any], evaluation: dict[str, Any],
-                          exit_code: int) -> Path:
-    """review 目录平铺的 measure_review.md（TAB-only：列/音/tie/顺序/覆盖）。"""
+                          exit_code: int, conflicts_md: Path | None = None) -> Path:
+    """review 目录平铺的 measure_review.md（TAB-only：列/音/tie/顺序/覆盖/truth 冲突）。"""
     metrics = evaluation["metrics"]
+    conflicts = evaluation.get("truth_conflicts") or {}
+    conflict_cells = list(conflicts.get("cells") or [])
+    total_notes = evaluation.get("total_notes", 0)
+    total_ties = evaluation.get("total_ties", 0)
+    excluded_notes = evaluation.get("excluded_conflict_notes", 0)
+    excluded_ties = evaluation.get("excluded_conflict_ties", 0)
+    scored_new = evaluation.get("actual_notes", 0)
+    scored_ties = evaluation.get("actual_ties", 0)
     lines = [
         f"# measure review — {unit.cls}/{unit.unit_id}（TAB-only）",
         "",
         f"- status：**{evaluation['status']}**（CLI exit={exit_code}，schema={evaluation['schema']}）",
-        (f"- expected：cells={evaluation['expected_cells']} 新弹响={evaluation['expected_notes']} "
-         f"tie_in={evaluation['expected_ties']} record_only={evaluation['record_only']}"),
+        (f"- expected：cells={evaluation['expected_cells']} 参与评分新弹响="
+         f"{evaluation['expected_notes']} tie_in={evaluation['expected_ties']} "
+         f"record_only={evaluation['record_only']}"),
         (f"- truth：gp5 小节={truth_info.get('gp5_measures')} 音数={truth_info.get('notes_total')} "
          f"tie_in_total={truth_info.get('tie_in_total')}"),
-        (f"- actual：非 abstain={evaluation['readable_cells']}/{evaluation['expected_cells']} "
-         f"列={evaluation['actual_columns']} 新弹响={evaluation['actual_notes']} "
-         f"tied={evaluation['actual_ties']}"),
         "",
-        "| metric | status | value | actual | expected | detail |",
-        "|---|---|---|---|---|---|",
+        "### 计数口径（避免歧义）",
+        "",
+        (f"- total_notes（全部 expected 范围内实际新弹响）={total_notes}；"
+        f"total_tied={total_ties}；total_columns={evaluation.get('total_columns', 0)}"),
+        (f"- excluded_conflict_notes（truth_conflicts 格内实际音）={excluded_notes}；"
+        f"excluded_conflict_tied={excluded_ties}；"
+        f"excluded_conflict_columns={evaluation.get('excluded_conflict_columns', 0)}"),
+        (f"- scored_new（排除冲突后被评分的实际新弹响）={scored_new}；"
+        f"scored_tied={scored_ties}；scored_columns={evaluation.get('scored_columns', 0)}"),
+        (f"- 关系：total_notes = excluded_conflict_notes + scored_new = "
+         f"{excluded_notes} + {scored_new} = {total_notes}；"
+         f"non_abstain cells={evaluation['readable_cells']}/{evaluation['expected_cells']}"),
+        "",
+        "| metric | status | observed | value | actual | expected | detail |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name, metric in metrics.items():
         lines.append(
-            f"| {name} | {metric.get('status')} | {metric.get('value')} | "
-            f"{metric.get('actual')} | {metric.get('expected')} | {metric.get('detail', '')} |")
+            f"| {name} | {metric.get('status')} | {metric.get('observed', '—')} | "
+            f"{metric.get('value')} | {metric.get('actual')} | {metric.get('expected')} | "
+            f"{metric.get('detail', '')} |")
     lines.append("")
+    if conflicts.get("cells"):
+        lines += [
+            "## truth_conflicts（已在 expected 登记，排除出准确率）",
+            "",
+            (f"- cells={conflict_cells}；printed={conflicts.get('printed')}；"
+            f"kind={conflicts.get('kind')}"),
+            f"- reason：{conflicts.get('reason')}",
+            f"- excluded_from：{conflicts.get('excluded_from')}",
+            ("- 说明：这些格是 video/page 与 GP truth 的内容冲突（不是识别差异），已从 "
+            "tab_note_f1 / fabrication / tab_column_order_ok 中排除；measure_coverage 仍算。"),
+        ]
+        if conflicts_md is not None:
+            lines.append(f"- 逐格 expected vs actual 摘要：`{conflicts_md.name}`")
+        lines.append("")
+    else:
+        lines += ["## truth_conflicts", "", "- 无（本单元没有登记 page/truth 冲突格）", ""]
     if evaluation["abstain_reasons"]:
         lines.append(f"- abstain 原因：{evaluation['abstain_reasons']}")
-    if evaluation["diff_cells"]:
-        lines.append(f"- 前 5 个差异显示格：{evaluation['diff_cells']}")
+    lines.append(
+        f"- 真实差异格（已排除 truth_conflicts，前 5）：{evaluation['diff_cells'] or '无'}")
     lines += [
         "",
         "## 人工检查清单（TAB-only）",
@@ -525,8 +561,46 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
         "- [ ] tied 括号块不重复计为新弹响；mute/不可读块有 evidence/label",
         "- [ ] 空列（休止/多小节格）不是 abstain；abstain 有原因码",
         "- [ ] overlay 中数字块框/列中心线与裁片对齐",
+        "- [ ] 已被 truth_conflicts 排除的格已人工核对（见上表 + measure_conflicts.md）",
     ]
     path = review_dir / "measure_review.md"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _write_measure_conflicts(review_dir: Path, unit: Unit,
+                             evaluation: dict[str, Any]) -> Path | None:
+    """冲突格逐格复核清单 measure_conflicts.md（expected vs actual + overlay 文件名）。"""
+    conflicts = evaluation.get("truth_conflicts") or {}
+    details = evaluation.get("conflicts_detail") or []
+    if not conflicts.get("cells"):
+        return None
+    lines = [
+        f"# measure truth_conflicts — {unit.cls}/{unit.unit_id}",
+        "",
+        (f"- cells={conflicts.get('cells')}；printed={conflicts.get('printed')}；"
+        f"kind={conflicts.get('kind')}"),
+        f"- reason：{conflicts.get('reason')}",
+        f"- excluded_from：{conflicts.get('excluded_from')}",
+        ("- 处理：这些格不是识别差异，是从 tab_note_f1 / fabrication / "
+        "tab_column_order_ok 排除的 truth 冲突；measure_coverage 仍算。"),
+        "",
+        ("| cell | printed | expected_new | expected_ties | actual_new | actual_ties | "
+        "actual_columns | overlay |"),
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for item in details:
+        lines.append(
+            f"| {item['cell']} | {item['printed']} | {item['expected_new']} | "
+            f"{item['expected_ties']} | {item['actual_new']} | {item['actual_ties']} | "
+            f"{item['actual_columns']} | `{item['overlay']}` |")
+    lines += [
+        "",
+        ("人工核对方法：打开对应 `measure_XXX.overlay.png`（review 目录平铺）与 "
+        "`measure.json` 同 index 条目，确认图面 TAB 数字与上表 actual 一致；"
+        "若图面与 GP truth 冲突，保持登记并说明证据。"),
+    ]
+    path = review_dir / "measure_conflicts.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
@@ -613,8 +687,9 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     if exit_code == EXIT_TOOL_ERROR:
         status = "error"
     truth_info = _measure_truth_info(expected)
+    conflicts_md = _write_measure_conflicts(review_dir, unit, evaluation)
     review_md = _write_measure_review(review_dir, unit, expected, truth_info,
-                                      evaluation, exit_code or 0)
+                                      evaluation, exit_code or 0, conflicts_md)
 
     skeleton_cells = len(skeleton_dump.measures) if skeleton_dump is not None else 0
     pages = 0
@@ -630,6 +705,8 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["review_measure_json"] = (review_dir / "measure.json").is_file()
     checks["review_measure_overlays"] = bool(list(review_dir.glob("measure_*.overlay.png")))
     checks["review_measure_review_md"] = review_md.is_file()
+    checks["review_measure_conflicts_md"] = (
+        conflicts_md.is_file() if conflicts_md is not None else True)
     checks["measure_review_copied"] = len(copied)
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
@@ -663,6 +740,15 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
             "diff_cells": evaluation["diff_cells"],
             "summary": evaluation["summary"],
             "readable_cells": evaluation["readable_cells"],
+            "truth_conflicts": evaluation["truth_conflicts"],
+            "conflicts_detail": evaluation["conflicts_detail"],
+            "total_notes": evaluation["total_notes"],
+            "total_ties": evaluation["total_ties"],
+            "total_columns": evaluation["total_columns"],
+            "excluded_conflict_notes": evaluation["excluded_conflict_notes"],
+            "excluded_conflict_ties": evaluation["excluded_conflict_ties"],
+            "excluded_conflict_columns": evaluation["excluded_conflict_columns"],
+            "scored_columns": evaluation["scored_columns"],
             "thresholds": thresholds,
         },
         "metrics": evaluation["metrics"],
@@ -819,6 +905,92 @@ def build_parser() -> ArgumentParser:
     return parser
 
 
+def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
+    """index.json 每单元摘要：status + measure 关键指标（含 record 项 observed）。"""
+    measure = unit.get("measure") or {}
+    metrics = measure.get("metrics") or {}
+
+    def metric_summary(name: str) -> dict[str, Any] | None:
+        metric = metrics.get(name)
+        if not metric:
+            return None
+        return {
+            "status": metric.get("status"),
+            "observed": metric.get("observed"),
+            "gate": bool(metric.get("gate")),
+            "value": metric.get("value"),
+            "actual": metric.get("actual"),
+            "expected": metric.get("expected"),
+        }
+
+    summary: dict[str, Any] = {
+        "status": unit.get("status"),
+        "dev_only": bool(unit.get("dev_only")),
+        "mode": unit.get("mode"),
+        "review_dir": unit.get("review_dir"),
+    }
+    if measure:
+        summary["measure"] = {
+            "schema": measure.get("schema"),
+            "tab_note_f1": metric_summary("tab_note_f1"),
+            "fabrication": metric_summary("fabrication"),
+            "measure_coverage": metric_summary("measure_coverage"),
+            "tab_tie_notes": metric_summary("tab_tie_notes"),
+            "tab_column_order_ok": metric_summary("tab_column_order_ok"),
+            "abstain_rate": metric_summary("abstain_rate"),
+            "truth_conflicts": (measure.get("truth_conflicts") or {}).get("cells") or [],
+            "excluded_conflict_notes": measure.get("excluded_conflict_notes"),
+            "scored_new": measure.get("actual_notes"),
+            "scored_tied": measure.get("actual_ties"),
+        }
+    smoke = unit.get("smoke")
+    if smoke:
+        summary["smoke"] = {key: smoke.get(key) for key in
+                            ("ok", "cells", "columns", "notes", "abstained",
+                             "overlays", "schema")}
+    return summary
+
+
+def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> Path:
+    """把本跑 status/指标摘要并进 review_root/index.json（保留 C++ 写的 stages）。"""
+    path = Path(review_root) / "index.json"
+    index: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                index = loaded
+        except (OSError, json.JSONDecodeError):
+            index = {}
+    index.setdefault("schema_version", 1)
+    index["mode"] = "assessment"
+    index["run"] = Path(review_root).name
+    index["generated_at"] = report.get("generated_at")
+    index["summary"] = dict(report.get("summary") or {})
+    index["exit_code"] = report.get("exit_code")
+    index["report"] = {"json": "report.json", "md": "report.md"}
+    existing = index.get("units") if isinstance(index.get("units"), list) else []
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in existing:
+        if isinstance(item, dict) and item.get("id"):
+            by_key[(str(item.get("class")), str(item.get("id")))] = item
+    stages = (["recognition", "purify", "skeleton", "measure"]
+              if report.get("until") == "measure"
+              else ["recognition", "purify", "skeleton"])
+    for unit in report.get("units") or []:
+        key = (str(unit.get("class")), str(unit.get("id")))
+        item = by_key.get(key)
+        if item is None:
+            item = {"class": unit.get("class"), "id": unit.get("id")}
+            by_key[key] = item
+        item.setdefault("stages", stages)
+        item.update(_unit_metrics_summary(unit))
+        item["status"] = unit.get("status")
+    index["units"] = list(by_key.values())
+    path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
 def _summarize(results: list[dict[str, Any]]) -> dict[str, int]:
     summary = {"units": len(results), "pass": 0, "fail": 0, "pending": 0, "error": 0}
     for result in results:
@@ -942,7 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
             out_root = (ROOT / out_root).resolve()
         out_root.mkdir(parents=True, exist_ok=True)
     if args.report is None:
-        report_path = (review_root if out_is_temp else out_root) / "report.json"
+        report_path = review_root / "report.json"
     else:
         report_path = Path(args.report)
         if not report_path.is_absolute():
@@ -1059,8 +1231,26 @@ def main(argv: list[str] | None = None) -> int:
             "dev_only_units": sorted(dev_units),
             "exit_code": exit_code,
         }
-        report_writer.write_report(report, report_path)
-        print(f"[assess] report: {report_path}", file=sys.stderr)
+        review_report_path = review_root / "report.json"
+        targets = [report_path]
+        if review_report_path.resolve() != report_path.resolve():
+            targets.append(review_report_path)
+        if not out_is_temp:
+            out_report_path = out_root / "report.json"
+            if out_report_path.resolve() not in {target.resolve() for target in targets}:
+                targets.append(out_report_path)
+        report["report_paths"] = [display_path(target) for target in targets]
+        for target in targets:
+            report_writer.write_report(report, target)
+        try:
+            index_path = _update_review_index_summary(review_root, report)
+        except OSError as exc:  # review 写失败不影响主流程
+            index_path = None
+            print(f"[assess] review index summary failed: {exc}", file=sys.stderr)
+        print("[assess] report: " +
+              ", ".join(display_path(target) for target in targets) +
+              (f"; index: {display_path(index_path)}" if index_path else ""),
+              file=sys.stderr)
         if args.json:
             print(json.dumps(report, ensure_ascii=False))
         return exit_code
