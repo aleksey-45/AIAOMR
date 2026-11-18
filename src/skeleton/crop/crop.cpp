@@ -6,6 +6,40 @@
 
 namespace aiaomr::skeleton::detail {
 
+// 找 header 右缘左侧最近的一条"字形空白列"：跳过谱线/弦线本身（横线每列都有墨），
+// 只看字形/音符墨迹；最多回退到系统左缘。用于兜底并串略微过头时不切断第一个音符。
+int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
+                         const std::vector<float>& line_ys) {
+    if (gray.empty() || x <= 0) {
+        return x;
+    }
+    const int top = std::clamp(y0, 0, gray.height - 1);
+    const int bottom = std::clamp(y1, top + 1, gray.height);
+    std::vector<uint8_t> line_row(static_cast<std::size_t>(gray.height), 0);
+    for (const float line_y : line_ys) {
+        const int center = static_cast<int>(std::lround(line_y));
+        for (int y = center - 2; y <= center + 2; ++y) {
+            if (y >= 0 && y < gray.height) {
+                line_row[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    for (int candidate = std::min(x, gray.width - 1); candidate >= std::max(0, x_min);
+         --candidate) {
+        bool ink = false;
+        for (int y = top; y < bottom && !ink; ++y) {
+            if (line_row[static_cast<std::size_t>(y)] != 0) {
+                continue;
+            }
+            ink = gray.at(candidate, y) < cut;
+        }
+        if (!ink) {
+            return candidate;
+        }
+    }
+    return x;
+}
+
 // 超高音符/符梁会伸出五线带：在该小节 x 区间内、上下各 cap 范围内找暗行，
 // 把裁片纵向扩到能覆盖这些墨迹，避免符梁被切到框外。
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double max_extend_deg,
@@ -133,9 +167,9 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg) 
         return false;
     }
     common::Rect& first = boxes.front();
-    const int pad = std::max(2, static_cast<int>(std::lround(0.2 * deg)));
+    // header_right 已经过空白列吸附，不再额外加 pad（否则会切掉紧贴空白列的首个音符）。
     const int limit = first.x1() - std::max(4, static_cast<int>(first.width / 8));
-    const int x0 = std::min(header_right + pad, limit);
+    const int x0 = std::min(header_right, limit);
     if (x0 <= first.x) {
         return false;
     }

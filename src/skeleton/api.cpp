@@ -267,7 +267,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             }
             // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
             const detail::SystemHeader header =
-                detail::detect_system_header(gray, system, cut, thresholds);
+                detail::detect_system_header(gray, system, cut, thresholds, options.video_scale);
             const detail::StructureMarks marks =
                 detail::detect_structure_marks(gray, system, boxes, cut, thresholds);
             const detail::PrintedChain printed = detail::detect_printed_chain(
@@ -281,7 +281,19 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             for (const SkeletonWarning& warning : printed.warnings) {
                 result.warnings.push_back(warning);
             }
-            const bool header_clipped = detail::clip_header(boxes, header.header_right, system.deg);
+            int header_right = header.header_right;
+            if (header_right > 0 && !system.staff_lines.empty()) {
+                const int band_top = static_cast<int>(system.staff_lines.front());
+                const int band_bottom =
+                    system.tab_lines.empty()
+                        ? static_cast<int>(system.staff_lines.back()) + 1
+                        : static_cast<int>(system.tab_lines.back()) + 1;
+                std::vector<float> line_ys = system.staff_lines;
+                line_ys.insert(line_ys.end(), system.tab_lines.begin(), system.tab_lines.end());
+                header_right = detail::snap_to_blank_column(
+                    gray, header_right, content.x, band_top, band_bottom, cut, line_ys);
+            }
+            const bool header_clipped = detail::clip_header(boxes, header_right, system.deg);
             std::vector<int> box_global;
             box_global.reserve(boxes.size());
             for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {

@@ -56,6 +56,8 @@ struct SystemCore {
 // max_trim_deg 内的墨迹；只有"装饰墨迹 + 明显空白间隔"才返回需裁掉的像素数（含 2px 线宽余量），
 // 否则返回 0（内容紧贴边界，宁可不裁也不切内容）。
 // crop/crop.cpp：小节裁片框（横向裁边界装饰、纵向外扩）与 header 裁除。
+int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
+                         const std::vector<float>& line_ys);
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box,
                                double max_extend_deg, float deg, int page_height, double cut);
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
@@ -161,7 +163,8 @@ struct SystemHeader {
 };
 
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
-                                  const SkeletonThresholds& thresholds = {});
+                                  const SkeletonThresholds& thresholds = {},
+                                  bool video_scale = false);
 
 // --- S7 review 渲染（平铺文件，无 stage 子目录） ---
 
