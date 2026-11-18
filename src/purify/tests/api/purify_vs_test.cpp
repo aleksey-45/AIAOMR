@@ -224,3 +224,119 @@ TEST_CASE("purify V: max_pages 截断并记 max_pages_exceeded", "[purify][api][
     CHECK(result.value().pages.size() == 1);
     CHECK(has_warning(result.value(), "max_pages_exceeded"));
 }
+
+TEST_CASE("purify V: 黄色高亮/青蓝播放线/蓝色进度条被颜色抑制", "[purify][api][v]") {
+    common::Image frame = make_rgb(400, 260);
+    draw_music(frame, 40, 30, 320, 170, 12);
+    // 黄色当前小节高亮（覆盖乐谱区，模拟视频半透明叠加）
+    fill_rect(frame, common::Rect{200, 30, 80, 170}, 250, 246, 210);
+    // 青色播放头竖线（跨五线/TAB 带）
+    fill_rect(frame, common::Rect{240, 30, 2, 170}, 180, 235, 235);
+    // 蓝色进度条（底部）
+    fill_rect(frame, common::Rect{0, 228, 400, 22}, 30, 90, 200);
+
+    std::vector<common::Image> frames{frame};
+    purify::PurifyOptions options = options_with(4096);
+    options.clean_video_ui = true;
+    options.suppress_color_ui = true;
+    const auto result = purify::purify(
+        std::span<const common::Image>(frames.data(), frames.size()),
+        profile_of(recognition::InputClass::kV), options);
+    REQUIRE(result.ok());
+    REQUIRE_FALSE(result.value().pages.empty());
+    const common::Image& page = result.value().pages.front().image;
+    int colored = 0;
+    int dark = 0;
+    for (int y = 0; y < page.height; ++y) {
+        const uint8_t* row = page.row(y);
+        for (int x = 0; x < page.width; ++x) {
+            const uint8_t* pixel = row + static_cast<std::size_t>(x) * page.channels;
+            const int r = pixel[0];
+            const int g = pixel[1];
+            const int b = pixel[2];
+            if ((r - b > 16 && g - b > 12 && r > 170 && g > 170) ||
+                (b - r > 16 && g - r > 14 && b > 150 && g > 150) ||
+                (b - r > 55 && b > 80 && r < 140)) {
+                ++colored;
+            }
+            if (r < 90 && g < 90 && b < 90) {
+                ++dark;
+            }
+        }
+    }
+    CHECK(colored == 0);      // UI 叠色已全部抹白
+    CHECK(dark > 200);        // 谱面黑线/音符仍在
+}
+
+TEST_CASE("purify V: suppress_color_ui=false 时保留叠色（行为开关）", "[purify][api][v]") {
+    common::Image frame = make_rgb(240, 160);
+    draw_music(frame, 20, 20, 200, 100, 12);
+    fill_rect(frame, common::Rect{120, 20, 60, 100}, 250, 246, 210);
+    std::vector<common::Image> frames{frame};
+    purify::PurifyOptions options = options_with(4096);
+    options.clean_video_ui = true;
+    options.suppress_color_ui = false;
+    const auto result = purify::purify(
+        std::span<const common::Image>(frames.data(), frames.size()),
+        profile_of(recognition::InputClass::kV), options);
+    REQUIRE(result.ok());
+    REQUIRE_FALSE(result.value().pages.empty());
+    const common::Image& page = result.value().pages.front().image;
+    int colored = 0;
+    for (int y = 0; y < page.height; ++y) {
+        const uint8_t* row = page.row(y);
+        for (int x = 0; x < page.width; ++x) {
+            const uint8_t* pixel = row + static_cast<std::size_t>(x) * page.channels;
+            if (pixel[0] - pixel[2] > 16 && pixel[1] - pixel[2] > 12) {
+                ++colored;
+            }
+        }
+    }
+    CHECK(colored > 0);
+}
+TEST_CASE("purify V: 绿色播放线被抹掉、高亮下的深色墨迹去色保留", "[purify][api][v]") {
+    common::Image frame = make_rgb(420, 240);
+    draw_music(frame, 30, 30, 360, 150, 12);
+    // 绿色播放头竖线（V 视频实测淡青绿）
+    fill_rect(frame, common::Rect{220, 30, 3, 150}, 182, 194, 174);
+    // 半透明黄色高亮压在黑色墨迹上 -> 深黄褐色；应去色保留为中性暗灰
+    fill_rect(frame, common::Rect{300, 40, 45, 120}, 140, 140, 100);
+    // 黄色高亮底（亮）
+    fill_rect(frame, common::Rect{150, 30, 60, 150}, 247, 246, 214);
+
+    std::vector<common::Image> frames{frame};
+    purify::PurifyOptions options = options_with(4096);
+    options.clean_video_ui = true;
+    options.suppress_color_ui = true;
+    const auto result = purify::purify(
+        std::span<const common::Image>(frames.data(), frames.size()),
+        profile_of(recognition::InputClass::kV), options);
+    REQUIRE(result.ok());
+    REQUIRE_FALSE(result.value().pages.empty());
+    const common::Image& page = result.value().pages.front().image;
+    int green = 0;
+    int dark_colored = 0;
+    int dark_neutral = 0;
+    for (int y = 0; y < page.height; ++y) {
+        const uint8_t* row = page.row(y);
+        for (int x = 0; x < page.width; ++x) {
+            const uint8_t* pixel = row + static_cast<std::size_t>(x) * page.channels;
+            const int r = pixel[0];
+            const int g = pixel[1];
+            const int b = pixel[2];
+            if (g - r >= 5 && g - b >= 10 && g > 150) {
+                ++green;
+            }
+            const int chroma = std::max(r, std::max(g, b)) - std::min(r, std::min(g, b));
+            if (chroma >= 12 && (r + g + b) / 3 < 150) {
+                ++dark_colored;
+            }
+            if (chroma < 6 && (r + g + b) / 3 < 150) {
+                ++dark_neutral;
+            }
+        }
+    }
+    CHECK(green == 0);          // 播放线已抹白
+    CHECK(dark_colored == 0);   // 高亮下的深色墨迹不再带色
+    CHECK(dark_neutral > 100);  // 但仍然保留为深色内容（不是被整体抹白）
+}

@@ -15,7 +15,8 @@ TEST_CASE("load_options reads purify section", "[purify][config]") {
             "max_ui_cover": 0.5,
             "content_margin": 0.02,
             "max_side_px": 2048,
-            "max_pages": 8
+            "max_pages": 8,
+            "suppress_color_ui": false
         }
     })");
     auto options = aiaomr::purify::load_options(config);
@@ -29,6 +30,7 @@ TEST_CASE("load_options reads purify section", "[purify][config]") {
     REQUIRE(options.value().content_margin == Catch::Approx(0.02));
     REQUIRE(options.value().max_side_px == 2048);
     REQUIRE(options.value().max_pages == 8);
+    REQUIRE_FALSE(options.value().suppress_color_ui);
 }
 
 TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {

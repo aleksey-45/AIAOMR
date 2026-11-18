@@ -75,6 +75,7 @@ struct PurifyOptions {
     std::vector<std::string> source_ids;   // P 多页的来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};               // V：无可信重叠时按输入顺序直接接上（默认仍多页）
     bool clean_video_ui{false};           // V：拼页前裁/抹 UI 条并裁空白边（视频截图适配）
+    bool suppress_color_ui{true};         // V：按颜色抹掉视频 UI 叠色（黄色小节高亮/青蓝播放线/蓝色进度条）
     bool system_stitch{false};            // V：按系统带对齐/去重拼页（优先于整帧拼接）
 };
 
