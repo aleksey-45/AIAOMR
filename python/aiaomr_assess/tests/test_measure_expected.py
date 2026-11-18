@@ -47,10 +47,15 @@ def test_measure_expected_matches_truth(unit: str, cls: str, cells: int, expande
     assert measure_expected_loader.expected_ticks_per_beat(expected) == 480
 
 
-def test_hanabi_is_record_only() -> None:
+def test_hanabi_is_truth_gated_by_user_request() -> None:
     expected = measure_expected_loader.load_measure_expected(unit_path("hanabi", "V"))
     assert expected is not None
-    assert measure_expected_loader.record_only(expected) is True
+    assert expected.get("gated") is True
+    assert measure_expected_loader.record_only(expected) is False
+    conflicts = expected.get("truth_conflicts") or {}
+    assert conflicts.get("cells") == [47, 51, 55, 59, 63, 67]
+    assert conflicts.get("kind") == "page_vs_truth"
+    assert conflicts.get("reason")
     for unit, cls, *_ in UNITS[:3]:
         p_expected = measure_expected_loader.load_measure_expected(unit_path(unit, cls))
         assert p_expected is not None
