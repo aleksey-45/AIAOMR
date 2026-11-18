@@ -70,14 +70,19 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 5. **高斯模糊**：对整张 16×24 画布做可分离 5 抽头高斯
    （核 `[1,4,6,4,1]/16`，σ≈0.8，边缘复制）；padding 的 0 也参与卷积。
 6. **L2 归一**：`canvas / ||canvas||₂`；模板侧同样归一。
-7. **相似度**：cosine；每个数字取所有模板变体的最大值。双闸：`accept_min`（最高分下限）
+7. **相似度**：cosine；每个数字取所有模板变体的最大值。双闸：`accept_min`（最高分下限，
+   默认 0.75）与 `margin_min`（第一/第二名分差下限，默认 **0.02**，沿用旧 v0 口径）
    与 `margin_min`（第一名与第二名分差下限），两者都过才判该数字；否则原因码 + abstain 该块。
 
 模板数据格式（`src/measure/tab/tab_glyph_templates.*`）：
 
 - 规范化画布 **16×24、行优先**；旧项目二值模板 1 hex/像素，P 实测软模板 **2 hex/像素（6bit 灰度）**；
 - 旧模板来自 `archive/aiaomr-python-v0`（二值、`dilate×2`）；P 软模板由 truth 反推标签 +
-  k-means（每数字 3 个变体）标定，来源与限制写在模板文件头。
+  k-means（每数字 3 个变体）标定，来源与限制写在模板文件头；
+- **SVG 冷启动模板**：旧 v0 的 `assets/glyphs/*.svg`（本项目刻印样本矢量化，0–9，无第三方字体）
+  已迁入 `assets/glyphs/`，由 `tools/gen_tab_glyph_templates.py` 按同一 16×24 归一化流程生成
+  `src/measure/tab/tab_glyph_svg_templates.cpp`（0–9 各 1 个 soft 模板 + 1 个 thin 变体）；
+  P/V 分类都追加，V 额外用 thin 变体。补齐了 V 软模板缺的 0/5/7（V truth 集无这些品位）。
 
 ### 3.3 列归一
 

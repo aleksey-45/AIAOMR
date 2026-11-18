@@ -23,7 +23,7 @@ tab_slide_width_ratio = 0.90          # 滑弦斜线剔除：宽 < 同弦中位�
 glyph_template_width = 16             # 归一化模板宽（px）
 glyph_template_height = 24            # 归一化模板高（px）
 glyph_accept_min = 0.75               # 模板分下限（0..1）
-glyph_margin_min = 0.05               # 第一名与第二名分差下限（0..1）
+glyph_margin_min = 0.02               # 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02）
 
 # ---- columns（api.cpp 分组）：同 x 数字块合成一列/和弦 ----
 column_chord_gap_deg = 0.5            # 相邻块中心 x 差 <= 该值（弦距）视为同一列

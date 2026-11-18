@@ -37,7 +37,7 @@ TEST_CASE("measure config: 默认值（TAB-only：tab_digits/glyphs/columns）",
     CHECK(thresholds.glyphs.template_width == 16);
     CHECK(thresholds.glyphs.template_height == 24);
     CHECK(thresholds.glyphs.accept_min == 0.75);
-    CHECK(thresholds.glyphs.margin_min == 0.05);
+    CHECK(thresholds.glyphs.margin_min == 0.02);
     // columns（同列间隙）
     CHECK(thresholds.columns.chord_gap_deg == 0.5);
 }
