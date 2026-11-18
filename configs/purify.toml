@@ -17,3 +17,5 @@ content_margin = 0.01
 max_side_px = 4096
 # 单次输出页数上限；超过截断并记 warning
 max_pages = 64
+# V：按颜色抹掉视频 UI 叠色（黄色当前小节高亮、青/蓝播放头竖线、蓝色进度条）；谱面黑白不受影响
+suppress_color_ui = true

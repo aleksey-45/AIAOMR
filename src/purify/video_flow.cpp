@@ -42,6 +42,50 @@ common::Image whiten_masked(const common::Image& image, const Mask& mask) {
     return clean;
 }
 
+// 视频截图 UI 叠色（谱面本身是黑白）：黄色当前小节高亮、青/蓝播放头竖线、蓝色进度条。
+// 这些像素按颜色抹白；半透明覆盖下的黑线/音符仍是暗色，不会被误删（V 专用）。
+int suppress_video_color_ui(common::Image& image) {
+    if (image.channels < 3) {
+        return 0;
+    }
+    int removed = 0;
+    for (int y = 0; y < image.height; ++y) {
+        uint8_t* row = image.row(y);
+        for (int x = 0; x < image.width; ++x) {
+            uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
+            const int r = pixel[0];
+            const int g = pixel[1];
+            const int b = pixel[2];
+            // 阈值按视频实际叠色取（BGR 反推 RGB）：
+            // - 黄色高亮底 R≈247,G≈246,B≈214；黄色高亮压暗线后是深黄褐色墨迹（需去色保留）；
+            // - 播放线是淡青绿 R≈182,G≈194,B≈174；蓝色进度条 B 明显高。
+            // 谱面黑白（R≈G≈B）不命中；半透明高亮下的黑线按"暗色去色"保留，不整体抹白。
+            const int max_channel = std::max(r, std::max(g, b));
+            const int min_channel = std::min(r, std::min(g, b));
+            const int chroma = max_channel - min_channel;
+            const int luminance = (r * 299 + g * 587 + b * 114) / 1000;
+            const bool pale_yellow = r >= g - 2 && r - b >= 8 && g - b >= 6 && r > 170;
+            const bool cyan_line = g - r >= 5 && b - r >= 2 && g > 150;
+            const bool green_line = g - r >= 5 && g - b >= 10 && g > 150;
+            const bool blue_bar = b - r >= 25 && b > 100 && b >= g;
+            if (pale_yellow || cyan_line || green_line || blue_bar) {
+                pixel[0] = 255;
+                pixel[1] = 255;
+                pixel[2] = 255;
+                ++removed;
+            } else if (chroma >= 12 && luminance < 150) {
+                // 半透明黄色高亮覆盖谱面墨迹：深黄褐色（如 RGB 157,157,119）去色为中性灰，
+                // 保留音符/线内容，避免留下彩色竖线或抹掉墨迹。
+                pixel[0] = static_cast<uint8_t>(min_channel);
+                pixel[1] = static_cast<uint8_t>(min_channel);
+                pixel[2] = static_cast<uint8_t>(min_channel);
+                ++removed;
+            }
+        }
+    }
+    return removed;
+}
+
 // 找非空白墨迹边界（行/列暗像素数 > 2），外扩 margin；全白返回空矩形。
 common::Rect ink_bounds(const common::Image& image, int margin) {
     if (image.empty()) {
@@ -162,6 +206,11 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
         if (options.enable_denoise && !options.system_stitch) {
             median_denoise(frame);
         }
+        if (options.clean_video_ui && options.suppress_color_ui) {
+            // 黄色小节高亮/青蓝播放线/蓝色进度条不是谱面内容：先按颜色抹白，避免被当成
+            // 竖线参与小节切分（yuai 的播放头曾把高亮小节切成两段）。
+            suppress_video_color_ui(frame);
+        }
         UiMaskResult ui = detect_ui_mask(frame);
         if (ui.coverage > max_ui_cover) {
             add_warning(set.report.warnings, "mask_high_coverage",
@@ -208,6 +257,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
             }
         }
 
+
         normalized.push_back(std::move(clean));
         masks.push_back(std::move(clean_mask));
         source_map.push_back(static_cast<int>(index));
@@ -237,6 +287,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
     }
     append_warnings(set.report.warnings, stitched.warnings);
     append_stitched_pages(stitched, source_map, "frame_", options, set);
+
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");

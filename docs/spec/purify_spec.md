@@ -77,6 +77,7 @@ struct PurifyOptions {
     std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};              // V：无可信重叠时按输入顺序直接接上（默认仍多页）
     bool clean_video_ui{false};           // V：拼页前裁/抹 UI 条并裁空白边（视频截图适配）
+    bool suppress_color_ui{true};         // V：按颜色抹掉 UI 叠色（黄色高亮/青蓝播放线/蓝进度条）
     bool system_stitch{false};            // V：系统带级对齐/去重（优先于整帧拼接）
 };
 
@@ -114,6 +115,12 @@ frames → order → dedupe → stitch → crop → page(s)
 ```
 
 - UI 掩码：播放器控件/进度条/弹幕/水印/滚动条；覆盖率高则该帧降权并 warning。
+- **UI 叠色抑制**（`suppress_color_ui=true`，V 默认开）：谱面是黑白，视频截图会叠半透明色块与彩线：
+  - 黄色当前小节高亮底（R≈247,G≈246,B≈214）→ 抹白；
+  - 青/绿播放头竖线与蓝进度条（R≈182,G≈194,B≈174 / B 明显高）→ 抹白；
+  - 黄色高亮压在黑色墨迹上形成的深黄褐色（如 RGB 157,157,119）→ 去色为中性灰，**保留内容**；
+  - 谱面黑白（R≈G≈B）与浅色纸底不受影响。
+  这些叠色若留着，播放头竖线会被 skeleton 当小节线，把高亮小节切成两段（yuai 曾 86 格、3 个窄格）。
 - 帧序：用行/列投影相关或内容重叠，不依赖时间戳；分数相同按原顺序。
 - 去重：相邻帧重叠 >0.98 丢弃后一帧。
 - 拼接：只拼重叠足够（≥`min_overlap`）的帧；接缝放在空白行（投影谷底）。
