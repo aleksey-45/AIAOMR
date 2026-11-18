@@ -367,8 +367,8 @@ TEST_CASE("tab_digits: video_scale 真正生效（V 字号带收窄 + V 括号�
     CHECK_FALSE(scan_of(crop, measure::ReadOptions{}, false).blocks.empty());
     CHECK(scan_of(crop, measure::ReadOptions{}, true).blocks.empty());
 
-    // 2) 细高竖条（0.22x0.96 弦距）：P 括号带（高≥0.85、宽≤0.35）会把它当括号剥掉 -> tied；
-    //    V 括号带（高≥1.02）不把它当括号，竖条按"判不准"处理，块不标 tied。
+    // 2) 细高竖条（0.22x0.96 弦距）：P 括号带（高≥0.85、宽≤0.35）和 V 括号带
+    //    （高≥0.80、宽≤0.32）都会把它当括号剥掉 -> tied（V 原来 1.02 下界会漏掉 yuai/stay 的括号）。
     test::CropSpec tie_spec = digits_spec();
     tie_spec.frets = {test::FretSpec{2, 220, 6, false}};
     skeleton::MeasureCrop tie_crop = test::make_measure_crop(tie_spec);
@@ -385,7 +385,7 @@ TEST_CASE("tab_digits: video_scale 真正生效（V 字号带收窄 + V 括号�
     CHECK(p_scan.blocks.front().value == 6);
     const detail::TabScan v_scan = scan_of(tie_crop, measure::ReadOptions{}, true);
     REQUIRE(v_scan.blocks.size() == 1);
-    CHECK_FALSE(v_scan.blocks.front().tied);
+    CHECK(v_scan.blocks.front().tied);
     CHECK(v_scan.blocks.front().value == 6);
 }
 

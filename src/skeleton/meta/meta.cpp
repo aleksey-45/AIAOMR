@@ -56,7 +56,7 @@ int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staf
 int fallback_header_right(const Gray& gray, double cut, int x_left, double staff_top,
                           double staff_bottom, double deg,
                           const std::vector<float>& staff_lines,
-                          const SkeletonThresholds& thresholds) {
+                          const SkeletonThresholds& thresholds, bool loose_start) {
     if (deg <= 0.0) {
         return -1;
     }
@@ -97,7 +97,13 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
         }
     }
     if (start == nullptr) {
-        return -1;
+        // V 视频帧的左侧可能被 UI 水印/遮罩挡住，导致 x_left 附近没有墨迹块：
+        // 宽松模式直接以第一个墨迹块作为 header 串起点（随后 crop 会按空白列吸附，不会切内容）。
+        if (loose_start && !blocks.empty()) {
+            start = &blocks.front();
+        } else {
+            return -1;
+        }
     }
     const double join_gap = thresholds.header.join_gap_deg * deg;
     int right = start->x + start->width;
@@ -215,7 +221,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
     const int fallback_right =
         fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg,
-                              system.staff_lines, thresholds);
+                              system.staff_lines, thresholds, video_scale);
     const int item_x1 = std::min(
         gray.width,
         (fallback_right >= 0 ? fallback_right

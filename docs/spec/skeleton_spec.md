@@ -54,6 +54,10 @@
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
 | `review.cpp` | 人工审核图 | page systems/measures overlay、systems contact、annotations、legend；颜色固定；分格 contact 由 measure 层按原始裁片写 `measures_contact_N.png` |
 
+**V header 兜底（`meta.cpp`/`crop.cpp`）**：V 帧左侧可能被 UI 水印挡住、系统首格检出 `clef_not_found`；
+此时 header 并串法允许"第一个墨迹块"作为起点（仅 V），header 右缘再按五线+TAB 带内跳过横线的
+空白列吸附（最多回退 28px；起点已是空白列则不动），保证调号/拍号被裁掉又不切到首个音符。
+
 **灰度归一（`system/preprocess.cpp::to_gray`）**：谱线/小节线必须是黑色（低亮度且近中性）。转灰度时按 RGB
 色度归一：`max(R,G,B)-min(R,G,B) > 8` 的彩色像素按亮度二值化（亮→纸白、暗→墨黑），使彩色 UI 叠色
 （黄色小节高亮、青/蓝播放头、蓝进度条）不会参与"暗列/暗行"判定——播放头不会被当成小节线切分小节，

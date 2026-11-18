@@ -126,8 +126,8 @@ struct MeasureThresholds {
     struct VideoScale {
         double block_width_min_deg{0.25};   // V 数字宽下限（P 下界 0.15；同时剔除播放头细碎残片）
         double block_height_min_deg{0.68};  // V 数字高下限（P 下界 0.45）
-        double paren_min_height_deg{1.02};  // V 括号高下限（V 数字 "1" 高 <=0.92，不会误判）
-        double paren_max_width_deg{0.30};   // V 括号宽上限（V 数字 "1" 宽约 0.35）
+        double paren_min_height_deg{0.80};  // V 括号高下限（须低于 yuai/stay 的 0.90）
+        double paren_max_width_deg{0.32};   // V 括号宽上限（V 数字 "1" 宽约 0.35，仍排除）
         double paren_max_height_deg{1.45};  // V 括号高上限
         bool operator==(const VideoScale&) const = default;
     } video_scale;

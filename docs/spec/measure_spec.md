@@ -86,7 +86,13 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 - **SVG 冷启动模板**：旧 v0 的 `assets/glyphs/*.svg`（本项目刻印样本矢量化，0–9，无第三方字体）
   已迁入 `assets/glyphs/`，由 `tools/gen_tab_glyph_templates.py` 按同一 16×24 归一化流程生成
   `src/measure/tab/tab_glyph_svg_templates.cpp`（0–9 各 1 个 soft 模板 + 1 个 thin 变体）；
-  P/V 分类都追加，V 额外用 thin 变体。补齐了 V 软模板缺的 0/5/7（V truth 集无这些品位）。
+  P/V 分类都追加；模板按 48/64/80px 三种栅格化高度各生成 base + 腐蚀 thin 变体，V 追加 thin。
+  补齐了 V 软模板缺的 0/5/7（V truth 集无这些品位）。
+- **5/6 结构消歧**：V 视频里 5 与 6 的模板分常只差 0.001–0.03，普通双闸会拒；若 top1/top2 恰为
+  5/6 且分差小于 0.05，用结构特征判定：规范化画布前 40% 行内存在接近满行的墨迹（5 的顶横杠）
+  → 5，否则 → 6（仅在调用方 margin 闸 ≤0.05 时启用）。
+- **V 括号带**：`video_paren_min_height_deg=0.80`、`video_paren_max_width_deg=0.32`（yuai/stay 的
+  括号高约 0.90 弦距；V 数字 "1" 宽约 0.35 仍被排除）。
 
 ### 3.3 列归一
 

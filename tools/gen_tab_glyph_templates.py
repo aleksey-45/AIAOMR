@@ -45,10 +45,10 @@ def parse_svg(text: str):
     return paths
 
 
-def render(text: str) -> np.ndarray:
-    scale = RENDER_HEIGHT / 100.0
+def render(text: str, height: int = RENDER_HEIGHT) -> np.ndarray:
+    scale = height / 100.0
     width = max(1, int(round(100 * scale)))
-    canvas = np.full((RENDER_HEIGHT, width), 255, dtype=np.uint8)
+    canvas = np.full((height, width), 255, dtype=np.uint8)
     for polygon, fill in parse_svg(text):
         points = np.array([[int(round(x * scale)), int(round(y * scale))] for x, y in polygon],
                           dtype=np.int32)
@@ -131,22 +131,31 @@ def quantize(canvas: np.ndarray) -> str:
 
 
 def main() -> None:
+    heights = (48, 64, 80)
     text = (ASSETS / "x.svg").read_text(encoding="utf-8")
-    mute_mask = render(text)
-    if mute_mask.sum() == 0:
-        raise SystemExit("empty glyph: x")
-    mute_canvas = normalize(mute_mask)
-    mute_thin_mask = erode(mute_mask)
-    mute_thin_canvas = normalize(mute_thin_mask if mute_thin_mask.sum() > 0 else mute_mask)
+    mute_canvases = []
+    mute_thin_canvases = []
+    for height in heights:
+        mute_mask = render(text, height)
+        if mute_mask.sum() == 0:
+            raise SystemExit("empty glyph: x")
+        mute_canvases.append(normalize(mute_mask))
+        mute_thin_mask = erode(mute_mask)
+        mute_thin_canvases.append(
+            normalize(mute_thin_mask if mute_thin_mask.sum() > 0 else mute_mask))
+    # 同一 SVG 字形在多个栅格化高度/笔画粗细下生成变体：V 视频字形与印刷体在尺度/笔画上
+    # 有差异，多尺度变体比单张模板更稳（旧 v0 也有膨胀/平移变体）。
     base, thin = {}, {}
     for label in LABELS:
         svg = (ASSETS / f"{label}.svg").read_text(encoding="utf-8")
-        mask = render(svg)
-        if mask.sum() == 0:
-            raise SystemExit(f"empty glyph: {label}")
-        base[label] = normalize(mask)
-        thinned = erode(mask)
-        thin[label] = normalize(thinned if thinned.sum() > 0 else mask)
+        base[label], thin[label] = [], []
+        for height in heights:
+            mask = render(svg, height)
+            if mask.sum() == 0:
+                raise SystemExit(f"empty glyph: {label}")
+            base[label].append(normalize(mask))
+            thinned = erode(mask)
+            thin[label].append(normalize(thinned if thinned.sum() > 0 else mask))
     lines = [
         "// 生成文件：由 tools/gen_tab_glyph_templates.py 从 assets/glyphs/*.svg 生成，勿手改。",
         "// SVG 字形来自本项目旧版 Python v0 的刻印样本矢量化（assets/glyphs/README.md），",
@@ -161,28 +170,36 @@ def main() -> None:
         "namespace {",
         "",
         "// 与 C++ 分类器同口径的 TAB 字形软模板（0-9），几何来自本项目刻印 SVG 资产。",
-        "constexpr std::array<SoftTemplateHex, 10> kSvgSoftDigitHex = {{",
+        "constexpr std::array<SoftTemplateHex, 30> kSvgSoftDigitHex = {{",
     ]
     for digit, label in enumerate(LABELS):
-        lines.append(f'    {{{digit}, "{quantize(base[label])}"}},')
+        for canvas in base[label]:
+            lines.append(f'    {{{digit}, "{quantize(canvas)}"}},')
     lines += [
         "}};",
         "",
-        "// 细笔画变体（64px 腐蚀 1 次再归一化），供 V 视频尺度使用。",
-        "constexpr std::array<SoftTemplateHex, 10> kSvgThinDigitHex = {{",
+        "// 细笔画变体（多高度 + 64px 腐蚀），供 V 视频尺度使用。",
+        "constexpr std::array<SoftTemplateHex, 30> kSvgThinDigitHex = {{",
     ]
     for digit, label in enumerate(LABELS):
-        lines.append(f'    {{{digit}, "{quantize(thin[label])}"}},')
+        for canvas in thin[label]:
+            lines.append(f'    {{{digit}, "{quantize(canvas)}"}},')
     lines += [
         "}};",
         "",
         "// 闷音 X 字形（同一套 SVG 资产），标签 10 = muted。",
-        "constexpr std::array<SoftTemplateHex, 1> kSvgMuteHex = {{",
-        '    {10, "' + quantize(mute_canvas) + '"},',
+        "constexpr std::array<SoftTemplateHex, 3> kSvgMuteHex = {{",
+    ]
+    for canvas in mute_canvases:
+        lines.append(f'    {{10, "{quantize(canvas)}"}},')
+    lines += [
         "}};",
         "",
-        "constexpr std::array<SoftTemplateHex, 1> kSvgMuteThinHex = {{",
-        '    {10, "' + quantize(mute_thin_canvas) + '"},',
+        "constexpr std::array<SoftTemplateHex, 3> kSvgMuteThinHex = {{",
+    ]
+    for canvas in mute_thin_canvases:
+        lines.append(f'    {{10, "{quantize(canvas)}"}},')
+    lines += [
         "}};",
         "",
         "}  // namespace",
