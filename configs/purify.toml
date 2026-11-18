@@ -18,4 +18,3 @@ max_side_px = 4096
 # 单次输出页数上限；超过截断并记 warning
 max_pages = 64
 # V：按 HSV 的 S+V 抹掉明显非黑白的 UI 叠色（黄色小节高亮/青蓝播放头/蓝进度条），容错优先
-suppress_color_ui = true

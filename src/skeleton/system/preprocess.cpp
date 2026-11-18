@@ -8,6 +8,11 @@
 
 namespace aiaomr::skeleton::detail {
 
+namespace {
+constexpr int kChromaMax = 8;           // RGB max-min <= 它才算近中性（黑/白/灰）
+constexpr int kBrightLuminance = 170;   // 彩色像素：亮 -> 纸，暗 -> 墨
+}  // namespace
+
 Gray to_gray(const common::Image& image) {
     Gray gray;
     if (image.empty()) {
@@ -22,7 +27,16 @@ Gray to_gray(const common::Image& image) {
             const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
             int value = pixel[0];
             if (image.channels >= 3) {
-                value = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+                const int luminance =
+                    (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+                const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
+                const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
+                value = luminance;
+                // 谱线/小节线必须是黑色（低亮度且近中性）。彩色 UI 叠色（黄高亮/青蓝播放线）
+                // 色度明显偏高：亮色当纸、暗色当墨，避免彩色竖线被当成小节线。
+                if (max_channel - min_channel > kChromaMax) {
+                    value = luminance >= kBrightLuminance ? 255 : 0;
+                }
             }
             gray.pixels[static_cast<std::size_t>(y) * image.width + x] =
                 static_cast<uint8_t>(std::clamp(value, 0, 255));

@@ -97,10 +97,6 @@ std::pair<std::optional<int>, double> match_beat_type_canvas(
 std::pair<std::optional<int>, double> match_text_digit(
     const InkBand& band, const GlyphComponent& component,
     const SkeletonThresholds& thresholds = {});
-std::pair<std::optional<int>, double> match_beat_type_digit(
-    const InkBand& band, const GlyphComponent& component,
-    const SkeletonThresholds& thresholds = {});
-
 // 字形列段里的竖笔（升降号/拍号的笔画），坐标是 InkBand 局部坐标。
 struct Stroke {
     float center_x{0.0f};
