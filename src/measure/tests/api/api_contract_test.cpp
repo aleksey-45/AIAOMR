@@ -80,7 +80,7 @@ TEST_CASE("measure api: 括号 tie 标 tied 且仍进本列；mute 未知恒 fal
     const measure::TabNote& tied_note = result.value().columns[0].notes[0];
     CHECK(tied_note.tied);
     CHECK_FALSE(tied_note.mute);   // P/合成语料无 `x` 闷音样本：未知不猜，恒 false
-    // 证据里 tied 块 kind=tab_tie（label 以 "tie " 开头）、其余 tab_digit（label "s=.. f=.."）。
+    // 证据 label 用「弦字母:品」：G/D/A/E 对应 4/3/2/1 弦（如 "G:3"、"tie D:7"）。
     bool saw_tie = false;
     for (const measure::Evidence& evidence : result.value().evidence) {
         CHECK((evidence.kind == "tab_digit" || evidence.kind == "tab_tie"));
@@ -93,8 +93,14 @@ TEST_CASE("measure api: 括号 tie 标 tied 且仍进本列；mute 未知恒 fal
     bool saw_digit_label = false;
     for (const measure::Evidence& evidence : result.value().evidence) {
         if (evidence.kind == "tab_digit") {
-            CHECK(evidence.label.find("s=") == 0);
-            CHECK(evidence.label.find(" f=") != std::string::npos);
+            const std::size_t colon = evidence.label.find(':');
+            REQUIRE(colon != std::string::npos);
+            const std::string string_name = evidence.label.substr(0, colon);
+            CHECK((string_name == "G" || string_name == "D" || string_name == "A" ||
+                   string_name == "E"));
+            CHECK(std::all_of(evidence.label.begin() + static_cast<std::ptrdiff_t>(colon) + 1,
+                              evidence.label.end(),
+                              [](char value) { return value >= '0' && value <= '9'; }));
             saw_digit_label = true;
         }
     }

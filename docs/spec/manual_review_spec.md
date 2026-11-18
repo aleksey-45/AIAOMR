@@ -83,6 +83,7 @@
 | 附点 | 黄 | `#FDD835` | 小圆 2 px |
 | 休止 | 绿 | `#43A047` | 外接框 2 px |
 | TAB 数字块 | 橙 | `#F28C28` | 外接框 2 px |
+| 数字块 label | 橙 | `#F28C28` | `<弦字母>:<品>`，4/3/2/1 弦 = G/D/A/E（如 `G:4`、`D:11`）；tie 加前缀 `tie ` |
 | 弦线 | 灰 | `#9E9E9E` | 线 1 px |
 | 连音线 | 青 | `#00ACC1` | 线 2 px |
 | 弃权 | 红 | `#FF3B30` | 大 X + 原因标签 |
@@ -193,3 +194,6 @@
 - 审核图写到 `assessment/review/`，不写入 `assessment/P|V|S` 原始单元目录。
 - `assessment/review/` 已在 `.gitignore`；可随时删除，不影响评分。
 - `single/` 只用于 `run --review` 单曲测试；`assessment` 用 class 目录，两者不混用。
+- 小节 contact（measure 层写）：`measures_contact_N.png`。逐格用**原始裁片**（无损、不缩放），
+  单元格宽度=裁片实际宽度，按实际长度逐行排版（行宽上限约 2000 px、页高上限约 2400 px），
+  一张放不下就续写 `measures_contact_2.png`、`_3`…；每格标题为 `M<index>`。

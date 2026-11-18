@@ -52,7 +52,7 @@
 | `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg、字高 0.6–1.0deg、多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 视频尺度另一套（band 0.30、字高 0.95–1.45deg、accept 0.62） |
 | `crop/crop.cpp` | 小节裁片框、边界装饰裁切、header 裁除 | 横向裁边界（像素搜索 + BarlineMark 补足反复记号宽度），纵向外扩 `crop_margin_deg` |
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
-| `review.cpp` | 人工审核图 | page systems/measures overlay、contact sheet、annotations、legend；颜色固定 |
+| `review.cpp` | 人工审核图 | page systems/measures overlay、systems contact、annotations、legend；颜色固定；分格 contact 由 measure 层按原始裁片写 `measures_contact_N.png` |
 
 **灰度归一（`system/preprocess.cpp::to_gray`）**：谱线/小节线必须是黑色（低亮度且近中性）。转灰度时按 RGB
 色度归一：`max(R,G,B)-min(R,G,B) > 8` 的彩色像素按亮度二值化（亮→纸白、暗→墨黑），使彩色 UI 叠色
