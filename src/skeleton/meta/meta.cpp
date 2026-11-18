@@ -194,7 +194,7 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
 }  // namespace
 
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
-                                  const SkeletonThresholds& thresholds) {
+                                  const SkeletonThresholds& thresholds, bool video_scale) {
     SystemHeader header;
     if (gray.empty() || system.staff_lines.size() < 2 || system.deg <= 0.0f) {
         header.warnings.push_back(
@@ -336,6 +336,13 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             if (!item_kinds.empty()) {
                 kinds.insert(kinds.end(), item_kinds.begin(), item_kinds.end());
                 key_right = item.abs_x1;
+            } else if (video_scale && !strokes.empty()) {
+                // V 视频尺度下 sharp/flat 分类可能失败；只要字形落在调号几何范围内且有竖笔，
+                // 就先认作"调号区域"并记右缘，切 header 时把调号整段裁掉（不猜具体调性）。
+                key_right = item.abs_x1;
+                header.warnings.push_back(
+                    {"key_region_uncertain",
+                     "vertical-stroke glyph in key signature area; kind unresolved", std::nullopt});
             }
             cursor = item.abs_x1;
         }
@@ -412,7 +419,9 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             role_right +
             static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
     }
-    if (fallback_right > header_right) {
+    // V 视频尺度下角色可能漏检（调号/拍号模板对不上）：用墨块并串兜底右缘再补一次；
+    // 随后 crop 会按"不切内容"的空白列吸附，保证补右缘不会切到第一个音符。P 不启用。
+    if (video_scale && fallback_right > header_right) {
         header_right = fallback_right;
     }
     if (header_right >= 0) {
