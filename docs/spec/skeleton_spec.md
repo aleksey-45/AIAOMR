@@ -32,8 +32,12 @@
 
 - `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）。
 - `MeasureCrop.staff_lines/tab_lines`、`deg` 相对**裁片左上角**；M3 不回查 meta。
-- 裁片：切分框外扩 `crop_margin_deg=0.5`（层内常量）；系统首格 x0 提到 header 右缘
-  （`header_clipped=true`），其余格不动；裁片超 `max_crop_px` 只 warning（M2 不缩放）。
+- 裁片：切分框先**横向裁掉左右边界装饰**（小节线；反复记号按 `marks` 边界类型补足圆点宽度），
+  再**纵向**外扩 `crop_margin_deg=0.5`、横向不外扩；系统首格 x0 提到 header 右缘
+  （`header_clipped=true`）；裁片超 `max_crop_px` 只 warning（M2 不缩放）。
+  边界装饰裁切口径：像素法从边缘向内搜 `boundary_trim_search_deg=1.6` deg 内的墨迹，
+  只有"装饰墨迹 + ≥0.25deg 空白间隔"才裁（内容紧贴边界时宁可不裁）；反复记号（宽度超窗）
+  按 `BarlineMark` 类型把裁切量补到 `marks.repeat_dot_reach_deg + 0.8` deg。
 - 同一输入重复运行，`skeleton.json` 与 `measure_*.crop.png` 必须逐字节一致（已实测）。
 
 ## 3. 检测流水线（src/skeleton/）
