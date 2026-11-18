@@ -159,6 +159,23 @@ def validate_measure_expected(expected: dict[str, Any],
     pending = expected.get("pending")
     _check(isinstance(pending, list) and all(isinstance(item, str) for item in pending),
            "pending 必须是字符串列表", errors)
+    conflicts = expected.get("truth_conflicts")
+    if conflicts is not None:
+        _check(isinstance(conflicts, dict), "truth_conflicts 必须是对象", errors)
+        if isinstance(conflicts, dict):
+            cells_conf = conflicts.get("cells")
+            _check(isinstance(cells_conf, list) and
+                   all(isinstance(item, int) for item in cells_conf),
+                   "truth_conflicts.cells 必须是 int 列表", errors)
+            if isinstance(cells_conf, list):
+                cell_indexes = {int(cell.get("index", 0)) for cell in cells}
+                _check(all(int(item) in cell_indexes for item in cells_conf),
+                       "truth_conflicts.cells 必须都存在于 expected cells", errors)
+            _check(isinstance(conflicts.get("reason"), str) and bool(conflicts.get("reason")),
+                   "truth_conflicts.reason 不能为空（要说明 page/truth 冲突证据）", errors)
+            excluded = conflicts.get("excluded_from")
+            _check(isinstance(excluded, list) and all(isinstance(item, str) for item in excluded),
+                   "truth_conflicts.excluded_from 必须是字符串列表", errors)
     del structure  # display_model 已在 skeleton expected 校验；这里不重复像素/结构校验
     return errors
 

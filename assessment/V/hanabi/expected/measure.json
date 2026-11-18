@@ -7,21 +7,46 @@
   "frozen_at": "2026-11-17",
   "gated": true,
   "record_only": false,
+  "truth_conflicts": {
+    "cells": [
+      47,
+      51,
+      55,
+      59,
+      63,
+      67
+    ],
+    "printed": [
+      85,
+      89,
+      93,
+      97,
+      101,
+      105
+    ],
+    "kind": "page_vs_truth",
+    "reason": "视频帧 TAB 印 6 6 6 1 1 1（无括号），GP truth（用户手写原始 GP 的等价 gp5，2026-11-08 核对 0 差异）记 6 6 6 + tie(6)；同一副歌 riff 重复 6 处。按 archive 先例（页面≠真值）登记并在 tab_note_f1/fabrication/列顺序中排除这 6 格，coverage 仍计算。证据：measure_047/051/055/059/063/067.overlay.png。",
+    "excluded_from": [
+      "tab_note_f1",
+      "fabrication",
+      "tab_column_order_ok"
+    ]
+  },
   "ticks_per_beat": 480,
   "truth": {
-    "path": "truth/truth-user.json",
+    "path": "truth/hanabi.gp5",
     "gp5_measures": 107,
     "string_count": 4,
-    "notes_total": 303,
-    "rest_beats": 53,
-    "tie_in_total": 56,
+    "notes_total": 305,
+    "rest_beats": 50,
+    "tie_in_total": 69,
     "duration_histogram": {
-      "16": 38,
+      "16": 45,
       "2": 19,
-      "4": 80,
-      "4d": 29,
-      "8": 99,
-      "8d": 38
+      "4": 79,
+      "4d": 30,
+      "8": 89,
+      "8d": 43
     },
     "bar_mismatches": []
   },
@@ -31,7 +56,7 @@
     "printed_to": 107,
     "display_cells": 69,
     "sum_multi_rest": 107,
-    "note_count": 303
+    "note_count": 305
   },
   "display_model": {
     "kind": "compressed_all",
@@ -41,7 +66,7 @@
   "full_page": {
     "display_cells": null,
     "sum_multi_rest": null,
-    "note_count": 303,
+    "note_count": 305,
     "record_note": "整页超出 truth_scope 的部分不生成 expected cells；只记录 truth 覆盖面"
   },
   "cells": [
@@ -820,7 +845,7 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 360,
           "rest": false,
           "notes": [
             {
@@ -832,8 +857,8 @@
           ]
         },
         {
-          "tick": 1200,
-          "duration_ticks": 240,
+          "tick": 1320,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
@@ -1698,7 +1723,7 @@
         },
         {
           "tick": 1440,
-          "duration_ticks": 480,
+          "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
@@ -1708,6 +1733,12 @@
               "tie_out": false
             }
           ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": true,
+          "notes": []
         }
       ]
     },
@@ -1808,13 +1839,7 @@
         },
         {
           "tick": 1200,
-          "duration_ticks": 240,
-          "rest": true,
-          "notes": []
-        },
-        {
-          "tick": 1440,
-          "duration_ticks": 480,
+          "duration_ticks": 720,
           "rest": true,
           "notes": []
         }
@@ -2196,7 +2221,7 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 360,
           "rest": false,
           "notes": [
             {
@@ -2208,8 +2233,8 @@
           ]
         },
         {
-          "tick": 1200,
-          "duration_ticks": 240,
+          "tick": 1320,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
@@ -2492,12 +2517,6 @@
         {
           "tick": 960,
           "duration_ticks": 240,
-          "rest": true,
-          "notes": []
-        },
-        {
-          "tick": 1200,
-          "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
@@ -2509,8 +2528,8 @@
           ]
         },
         {
-          "tick": 1440,
-          "duration_ticks": 120,
+          "tick": 1200,
+          "duration_ticks": 360,
           "rest": false,
           "notes": [
             {
@@ -2585,15 +2604,22 @@
               "string": 2,
               "fret": 6,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
         {
           "tick": 1440,
           "duration_ticks": 480,
-          "rest": true,
-          "notes": []
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": false
+            }
+          ]
         }
       ]
     },
@@ -2788,7 +2814,7 @@
       "beats": [
         {
           "tick": 0,
-          "duration_ticks": 480,
+          "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
@@ -2800,7 +2826,7 @@
           ]
         },
         {
-          "tick": 480,
+          "tick": 240,
           "duration_ticks": 360,
           "rest": false,
           "notes": [
@@ -2813,7 +2839,7 @@
           ]
         },
         {
-          "tick": 840,
+          "tick": 600,
           "duration_ticks": 120,
           "rest": false,
           "notes": [
@@ -2826,8 +2852,21 @@
           ]
         },
         {
-          "tick": 960,
-          "duration_ticks": 240,
+          "tick": 720,
+          "duration_ticks": 360,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 4,
+              "tie_in": true,
+              "tie_out": true
+            }
+          ]
+        },
+        {
+          "tick": 1080,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
@@ -3096,12 +3135,6 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
-          "rest": true,
-          "notes": []
-        },
-        {
-          "tick": 1200,
           "duration_ticks": 720,
           "rest": false,
           "notes": [
@@ -3112,6 +3145,12 @@
               "tie_out": false
             }
           ]
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "rest": true,
+          "notes": []
         }
       ]
     },
@@ -3158,8 +3197,15 @@
         {
           "tick": 960,
           "duration_ticks": 240,
-          "rest": true,
-          "notes": []
+          "rest": false,
+          "notes": [
+            {
+              "string": 3,
+              "fret": 4,
+              "tie_in": false,
+              "tie_out": false
+            }
+          ]
         },
         {
           "tick": 1200,
@@ -3190,15 +3236,8 @@
         {
           "tick": 1680,
           "duration_ticks": 240,
-          "rest": false,
-          "notes": [
-            {
-              "string": 3,
-              "fret": 4,
-              "tie_in": false,
-              "tie_out": false
-            }
-          ]
+          "rest": true,
+          "notes": []
         }
       ]
     },
@@ -3270,7 +3309,7 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 480,
+          "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
@@ -3282,8 +3321,8 @@
           ]
         },
         {
-          "tick": 1440,
-          "duration_ticks": 480,
+          "tick": 1200,
+          "duration_ticks": 720,
           "rest": true,
           "notes": []
         }
@@ -3466,27 +3505,14 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 480,
           "rest": false,
           "notes": [
             {
               "string": 2,
               "fret": 6,
               "tie_in": true,
-              "tie_out": false
-            }
-          ]
-        },
-        {
-          "tick": 1200,
-          "duration_ticks": 240,
-          "rest": false,
-          "notes": [
-            {
-              "string": 2,
-              "fret": 1,
-              "tie_in": false,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
@@ -3497,21 +3523,34 @@
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
-              "tie_out": false
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": true
             }
           ]
         },
         {
           "tick": 1680,
-          "duration_ticks": 240,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": true
+            }
+          ]
+        },
+        {
+          "tick": 1800,
+          "duration_ticks": 120,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -3680,7 +3719,7 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 360,
           "rest": false,
           "notes": [
             {
@@ -3692,8 +3731,8 @@
           ]
         },
         {
-          "tick": 1200,
-          "duration_ticks": 240,
+          "tick": 1320,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
@@ -3894,39 +3933,39 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 720,
           "rest": false,
           "notes": [
             {
               "string": 2,
               "fret": 6,
               "tie_in": true,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
         {
-          "tick": 1200,
-          "duration_ticks": 240,
+          "tick": 1680,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
-              "tie_out": false
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": true
             }
           ]
         },
         {
-          "tick": 1440,
-          "duration_ticks": 480,
+          "tick": 1800,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -3976,12 +4015,6 @@
         {
           "tick": 960,
           "duration_ticks": 240,
-          "rest": true,
-          "notes": []
-        },
-        {
-          "tick": 1200,
-          "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
@@ -3993,8 +4026,8 @@
           ]
         },
         {
-          "tick": 1440,
-          "duration_ticks": 120,
+          "tick": 1200,
+          "duration_ticks": 360,
           "rest": false,
           "notes": [
             {
@@ -4185,25 +4218,12 @@
         },
         {
           "tick": 960,
-          "duration_ticks": 240,
+          "duration_ticks": 480,
           "rest": false,
           "notes": [
             {
               "string": 2,
               "fret": 6,
-              "tie_in": false,
-              "tie_out": false
-            }
-          ]
-        },
-        {
-          "tick": 1200,
-          "duration_ticks": 240,
-          "rest": false,
-          "notes": [
-            {
-              "string": 2,
-              "fret": 1,
               "tie_in": false,
               "tie_out": true
             }
@@ -4211,26 +4231,39 @@
         },
         {
           "tick": 1440,
+          "duration_ticks": 240,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": true
+            }
+          ]
+        },
+        {
+          "tick": 1680,
           "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
+              "fret": 6,
               "tie_in": true,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
         {
-          "tick": 1560,
-          "duration_ticks": 360,
+          "tick": 1800,
+          "duration_ticks": 120,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -4490,7 +4523,7 @@
               "string": 2,
               "fret": 6,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
@@ -4501,8 +4534,8 @@
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -4736,32 +4769,32 @@
               "string": 2,
               "fret": 6,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
         {
           "tick": 1200,
-          "duration_ticks": 480,
-          "rest": false,
-          "notes": [
-            {
-              "string": 2,
-              "fret": 1,
-              "tie_in": false,
-              "tie_out": false
-            }
-          ]
-        },
-        {
-          "tick": 1680,
           "duration_ticks": 240,
           "rest": false,
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
+              "tie_out": true
+            }
+          ]
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "rest": false,
+          "notes": [
+            {
+              "string": 2,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -5021,7 +5054,7 @@
               "string": 2,
               "fret": 6,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": true
             }
           ]
         },
@@ -5032,8 +5065,8 @@
           "notes": [
             {
               "string": 2,
-              "fret": 1,
-              "tie_in": false,
+              "fret": 6,
+              "tie_in": true,
               "tie_out": false
             }
           ]
@@ -5152,7 +5185,7 @@
     }
   ],
   "pending": [
-    "truth 有 56 个 tie 延续音：TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）"
+    "truth 有 69 个 tie 延续音：TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 107 小节 / 303 音 / 53 个休止 beat；expected cells=69、展开小节=107、scope 内音数=303。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 107 小节 / 305 音 / 50 个休止 beat；expected cells=69、展开小节=107、scope 内音数=305。"
 }

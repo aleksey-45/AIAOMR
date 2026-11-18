@@ -460,11 +460,17 @@ def evaluate_measure(expected: dict[str, Any], *,
     actual_cells = actual_tab_cells(dump)
     expected_indexes = set(expected_cells)
     total_cells = len(expected_cells)
+    # truth/page 冲突格：视频 TAB 与 GP truth 不一致时在 expected 里显式登记并排除出准确率；
+    # coverage 仍按全部 expected cells 计算（这些格仍被读取/审核）。
+    conflicts = (expected.get("truth_conflicts") or {}).get("cells") or []
+    excluded = {int(cell) for cell in conflicts}
     metrics: dict[str, dict[str, Any]] = {}
 
     expected_new: Counter = Counter()
     expected_ties: Counter = Counter()
     for cell_index, cell in expected_cells.items():
+        if cell_index in excluded:
+            continue
         for pair in cell["new_notes"]:
             expected_new[(cell_index, pair[0], pair[1])] += 1
         for pair in cell["tie_notes"]:
@@ -472,7 +478,7 @@ def evaluate_measure(expected: dict[str, Any], *,
     actual_new: Counter = Counter()
     actual_ties: Counter = Counter()
     for cell_index, cell in actual_cells.items():
-        if cell_index not in expected_indexes:
+        if cell_index not in expected_indexes or cell_index in excluded:
             continue
         for pair in cell["new_notes"]:
             actual_new[(cell_index, pair[0], pair[1])] += 1

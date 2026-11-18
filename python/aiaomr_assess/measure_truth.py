@@ -456,12 +456,15 @@ def build_measure_expected(unit: str, unit_path: Path,
     expanded = sum(int(cell["multi_rest_count"]) for cell in cells)
     existing_expected = unit_path / "expected" / "measure.json"
     existing_gated: bool | None = None
+    existing_conflicts: dict[str, Any] | None = None
     if existing_expected.is_file():
         try:
             import json
 
-            existing_gated = json.loads(
-                existing_expected.read_text(encoding="utf-8")).get("gated")
+            existing_payload = json.loads(
+                existing_expected.read_text(encoding="utf-8"))
+            existing_gated = existing_payload.get("gated")
+            existing_conflicts = existing_payload.get("truth_conflicts")
         except Exception:  # 旧文件损坏时回退默认
             existing_gated = None
     gated_default = str(skeleton_expected.get("class", "P")) == "P"
@@ -491,6 +494,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "frozen_at": "2026-11-17",
         "gated": gated,
         "record_only": record_only,
+        "truth_conflicts": existing_conflicts,
         "ticks_per_beat": measure_truth.ticks_per_beat,
         "truth": {
             "path": truth_path.relative_to(unit_path).as_posix(),

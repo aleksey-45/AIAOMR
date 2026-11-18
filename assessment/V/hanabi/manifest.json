@@ -8,7 +8,7 @@
     "kind": "video_screenshot",
     "origin_name": "打上花火",
     "license": "internal-only",
-    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。measure 音符以用户手写真值 truth/truth-user.json 为准（视频谱面；与同目录 gp5 转写在 6 个小节的上/下行不同）；gp5 仅用于显示格结构参考。"
+    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。truth/hanabi.gp5 是用户手写原始 GP 的等价转换（sha256=1d03217b…，2026-11-08 逐小节核对 0 差异）；truth-user.json 是另一版手写 JSON（18 小节不同），不作本单元 truth。视频帧在 printed 85/89/93/97/101/105 的 TAB 与 GP truth 不一致，已登记为 truth_conflicts（评测排除这些显示格，见 expected/measure.json）。"
   },
   "images": [
     "images/page_001.png",
@@ -17,8 +17,8 @@
     "images/page_004.png"
   ],
   "truth": {
-    "type": "json",
-    "path": "truth/truth-user.json"
+    "type": "gp5",
+    "path": "truth/hanabi.gp5"
   },
   "page_scope": [
     1,
@@ -41,5 +41,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。measure 音符以用户手写真值 truth/truth-user.json 为准（视频谱面；与同目录 gp5 转写在 6 个小节的上/下行不同）；gp5 仅用于显示格结构参考。"
+  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。truth/hanabi.gp5 是用户手写原始 GP 的等价转换（sha256=1d03217b…，2026-11-08 逐小节核对 0 差异）；truth-user.json 是另一版手写 JSON（18 小节不同），不作本单元 truth。视频帧在 printed 85/89/93/97/101/105 的 TAB 与 GP truth 不一致，已登记为 truth_conflicts（评测排除这些显示格，见 expected/measure.json）。"
 }
