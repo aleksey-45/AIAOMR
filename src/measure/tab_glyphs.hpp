@@ -2,7 +2,8 @@
 
 // TAB 数字字形分类（M3-TAB）：0-9 模板匹配 + 双闸（模板分下限 / 第一、第二名分差）。
 // 模板数据 = 16x24 旧印刷号二值模板（旧项目 hex；构造时额外生成膨胀 1/2 次变体）
-// + P 三曲实测软模板（truth 反推 k-means 变体）；只用 0-9。
+// + P 三曲实测软模板（truth 反推 k-means 变体）；video_scale=true 时再追加 V/hanabi 视频尺度
+// 实测软模板（V 字形更细，P 模板 gate 通过率不足）。只用 0-9。
 // 归一化：bbox 二值 mask → 保持长宽比 area-average 缩放到 16x24（letterbox/padding 0）
 // → 居中 → 整张 5 抽头高斯 σ≈0.8 → L2 → cosine；详细口径见 tab_glyphs.cpp 文件头。
 // 内部头，只允许 src/measure/ 内 include。
@@ -25,10 +26,12 @@ struct GlyphMatch {
 };
 
 // 0-9 模板分类器。画布尺寸取 thresholds.glyphs.template_width/height（默认 16x24）；
-// 构造成本低（几十个 16x24 画布），按裁片构造即可，不持有外部引用、无全局可变状态。
+// video_scale=true 时模板库在 P 软模板之外追加 V/hanabi 实测软模板（视频尺度字形更细；
+// P 路径不追加，保证 P 行为不变）。构造成本低（几十个 16x24 画布），按裁片构造即可，
+// 不持有外部引用、无全局可变状态。
 class GlyphClassifier {
 public:
-    GlyphClassifier(int canvas_width, int canvas_height);
+    GlyphClassifier(int canvas_width, int canvas_height, bool video_scale = false);
 
     // mask：字形墨迹掩码（0=纸、非 0=墨），mask_width/mask_height 为外接框像素。
     GlyphMatch classify(const std::vector<uint8_t>& mask, int mask_width, int mask_height,

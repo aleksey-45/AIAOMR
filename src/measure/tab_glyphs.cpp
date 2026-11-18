@@ -1,4 +1,4 @@
-#include "tab_glyphs.hpp"\n\n#include <cstdio>\n#include <cstdlib>
+#include "tab_glyphs.hpp"
 
 #include <algorithm>
 #include <array>
@@ -230,7 +230,7 @@ double cosine(const std::vector<float>& left, double left_norm, const std::vecto
 
 }  // namespace
 
-GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height)
+GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video_scale)
     : canvas_width_(std::max(1, canvas_width)), canvas_height_(std::max(1, canvas_height)) {
     // 旧二值模板 3 个粗细变体：原图、膨胀 1、膨胀 2（兼容比旧模板更粗的印刷体）。
     for (int digit = 0; digit < 10; ++digit) {
@@ -245,16 +245,24 @@ GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height)
             tmpl.norm = l2_norm(tmpl.canvas);
         }
     }
-    for (const SoftTemplateHex& item : soft_digit_hex()) {
-        std::vector<float> canvas = decode_soft_canvas(item.hex);
-        if (canvas_width_ != kCanonicalWidth || canvas_height_ != kCanonicalHeight) {
-            canvas = resize_canvas(canvas, kCanonicalWidth, kCanonicalHeight, canvas_width_,
-                                   canvas_height_);
+    // P 软模板恒定保留（V 语料只出现 1/2/3/4/6/8/9，其余数字靠 P 软模板 + 旧模板兜底）。
+    const auto append_soft = [this](const std::vector<SoftTemplateHex>& source) {
+        for (const SoftTemplateHex& item : source) {
+            std::vector<float> canvas = decode_soft_canvas(item.hex);
+            if (canvas_width_ != kCanonicalWidth || canvas_height_ != kCanonicalHeight) {
+                canvas = resize_canvas(canvas, kCanonicalWidth, kCanonicalHeight, canvas_width_,
+                                       canvas_height_);
+            }
+            Template tmpl;
+            tmpl.norm = l2_norm(canvas);
+            tmpl.canvas = std::move(canvas);
+            digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, 9))].push_back(
+                std::move(tmpl));
         }
-        Template tmpl;
-        tmpl.norm = l2_norm(canvas);
-        tmpl.canvas = std::move(canvas);
-        digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, 9))].push_back(std::move(tmpl));
+    };
+    append_soft(soft_digit_hex());
+    if (video_scale) {
+        append_soft(video_soft_digit_hex());
     }
 }
 

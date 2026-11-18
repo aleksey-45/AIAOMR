@@ -19,6 +19,9 @@ struct SoftTemplateHex {
     int digit{0};
     std::string_view hex;
 };
+// P 三曲实测软模板（P 尺度）。
 const std::vector<SoftTemplateHex>& soft_digit_hex();
+// V/hanabi 视频尺度实测软模板（V 尺度；标定集=评测集的限制见 .cpp 注释）。
+const std::vector<SoftTemplateHex>& video_soft_digit_hex();
 
 }  // namespace aiaomr::measure::detail
