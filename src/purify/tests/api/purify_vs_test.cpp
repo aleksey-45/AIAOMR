@@ -294,7 +294,7 @@ TEST_CASE("purify V: suppress_color_ui=false 时保留叠色（行为开关）",
     }
     CHECK(colored > 0);
 }
-TEST_CASE("purify V: 绿色播放线被抹掉、高亮下的深色墨迹去色保留", "[purify][api][v]") {
+TEST_CASE("purify V: 亮色彩线被抹白、暗色叠色保持不动（容错优先）", "[purify][api][v]") {
     common::Image frame = make_rgb(420, 240);
     draw_music(frame, 30, 30, 360, 150, 12);
     // 绿色播放头竖线（V 视频实测淡青绿）
@@ -336,7 +336,7 @@ TEST_CASE("purify V: 绿色播放线被抹掉、高亮下的深色墨迹去色�
             }
         }
     }
-    CHECK(green == 0);          // 播放线已抹白
-    CHECK(dark_colored == 0);   // 高亮下的深色墨迹不再带色
-    CHECK(dark_neutral > 100);  // 但仍然保留为深色内容（不是被整体抹白）
+    CHECK(green == 0);          // 亮色播放线已抹白
+    CHECK(dark_colored > 0);    // 暗色叠色（V<170）按容错优先保持不动
+    CHECK(dark_neutral > 100);  // 谱面深色内容仍在
 }

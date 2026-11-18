@@ -1,6 +1,7 @@
 #include "video_flow.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -42,10 +43,12 @@ common::Image whiten_masked(const common::Image& image, const Mask& mask) {
     return clean;
 }
 
-// 视频截图 UI 叠色（谱面本身是黑白）：黄色当前小节高亮、青/蓝播放头竖线、蓝色进度条。
-// 这些像素按颜色抹白；半透明覆盖下的黑线/音符仍是暗色，不会被误删（V 专用）。
+// 谱面只有黑白两色。视频 UI 叠色（黄色小节高亮、青/蓝播放头竖线、蓝色进度条）与普通黑白灰的
+// 差异体现在 HSV 的 S 和 V：这些像素 S 明显偏高且 V 很亮；按 S+V 双阈值抹白，容错优先。
 int suppress_video_color_ui(common::Image& image) {
-    if (image.channels < 3) {
+    constexpr int kSaturationMin = 20;  // S 阈值（0..255）：明显带色（容错放宽）
+    constexpr int kValueMin = 170;      // V 阈值：只涂亮色叠加，暗色/墨迹边缘不动
+    if (image.channels < 3 || image.empty()) {
         return 0;
     }
     int removed = 0;
@@ -53,34 +56,19 @@ int suppress_video_color_ui(common::Image& image) {
         uint8_t* row = image.row(y);
         for (int x = 0; x < image.width; ++x) {
             uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            const int r = pixel[0];
-            const int g = pixel[1];
-            const int b = pixel[2];
-            // 阈值按视频实际叠色取（BGR 反推 RGB）：
-            // - 黄色高亮底 R≈247,G≈246,B≈214；黄色高亮压暗线后是深黄褐色墨迹（需去色保留）；
-            // - 播放线是淡青绿 R≈182,G≈194,B≈174；蓝色进度条 B 明显高。
-            // 谱面黑白（R≈G≈B）不命中；半透明高亮下的黑线按"暗色去色"保留，不整体抹白。
-            const int max_channel = std::max(r, std::max(g, b));
-            const int min_channel = std::min(r, std::min(g, b));
-            const int chroma = max_channel - min_channel;
-            const int luminance = (r * 299 + g * 587 + b * 114) / 1000;
-            const bool pale_yellow = r >= g - 2 && r - b >= 8 && g - b >= 6 && r > 170;
-            const bool cyan_line = g - r >= 5 && b - r >= 2 && g > 150;
-            const bool green_line = g - r >= 5 && g - b >= 10 && g > 150;
-            const bool blue_bar = b - r >= 25 && b > 100 && b >= g;
-            if (pale_yellow || cyan_line || green_line || blue_bar) {
-                pixel[0] = 255;
-                pixel[1] = 255;
-                pixel[2] = 255;
-                ++removed;
-            } else if (chroma >= 12 && luminance < 150) {
-                // 半透明黄色高亮覆盖谱面墨迹：深黄褐色（如 RGB 157,157,119）去色为中性灰，
-                // 保留音符/线内容，避免留下彩色竖线或抹掉墨迹。
-                pixel[0] = static_cast<uint8_t>(min_channel);
-                pixel[1] = static_cast<uint8_t>(min_channel);
-                pixel[2] = static_cast<uint8_t>(min_channel);
-                ++removed;
+            const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
+            if (max_channel < kValueMin) {
+                continue;
             }
+            const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
+            const int saturation = (max_channel - min_channel) * 255 / max_channel;
+            if (saturation < kSaturationMin) {
+                continue;
+            }
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+            ++removed;
         }
     }
     return removed;
