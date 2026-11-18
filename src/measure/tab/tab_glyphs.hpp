@@ -55,6 +55,9 @@ private:
     int canvas_width_{16};
     int canvas_height_{24};
     std::array<std::vector<Template>, kGlyphClassCount> digits_;
+    // 5/6 防混淆（负向证据）：只对 5 与 6 统计相对对方的判别性像素。
+    std::vector<float> signature_5_;
+    std::vector<float> signature_6_;
 };
 
 // 等比 letterbox 到画布 + 5 抽头高斯模糊（σ≈0.8，与旧 v0 tab/glyphs.py::normalize 一致）。

@@ -271,6 +271,32 @@ GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video
         append_soft(svg_thin_digit_hex());
         append_soft(svg_mute_thin_digit_hex());
     }
+    // 5/6 防混淆（负向证据）：只对 5 与 6 统计"相对对方"的判别性像素——
+    // 5templates 有墨而 6templates 无墨的像素给 5 加分，反之给 6 加分。
+    const std::size_t pixel_count =
+        static_cast<std::size_t>(canvas_width_) * static_cast<std::size_t>(canvas_height_);
+    std::vector<float> max5(pixel_count, 0.0f);
+    std::vector<float> max6(pixel_count, 0.0f);
+    for (const Template& tmpl : digits_[5]) {
+        for (std::size_t px = 0; px < pixel_count; ++px) {
+            max5[px] = std::max(max5[px], tmpl.canvas[px]);
+        }
+    }
+    for (const Template& tmpl : digits_[6]) {
+        for (std::size_t px = 0; px < pixel_count; ++px) {
+            max6[px] = std::max(max6[px], tmpl.canvas[px]);
+        }
+    }
+    signature_5_.assign(pixel_count, 0.0f);
+    signature_6_.assign(pixel_count, 0.0f);
+    for (std::size_t px = 0; px < pixel_count; ++px) {
+        if (max5[px] >= 0.45f && max6[px] <= 0.10f) {
+            signature_5_[px] = 1.0f;
+        }
+        if (max6[px] >= 0.45f && max5[px] <= 0.10f) {
+            signature_6_[px] = 1.0f;
+        }
+    }
 }
 
 GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_width,
@@ -310,26 +336,55 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
     match.score = best_score;
     match.margin = best_score - second_score;
     match.accepted = match.digit >= 0 && best_score >= accept_min && match.margin >= margin_min;
-    // 5/6 消歧：V 视频字形里 5 与 6 相似度常只差 0.001~0.03；用结构特征补齐——
-    // 5 的顶部有横杠（规范化画布前 40% 行里出现接近满行的墨迹），6 顶部只有笔画。
+    // 5/6 防混淆：模板分接近时先用"相对对方的判别性像素覆盖率"做负向证据打分，
+    // 覆盖率高者加分；两边都弱才退回结构特征（5 有顶横杠），仍不明确则拒收。
     if (!match.accepted && best_score >= accept_min && margin_min <= 0.05 &&
         ((match.digit == 6 && second_digit == 5) ||
          (match.digit == 5 && second_digit == 6))) {
-        const int top_rows = std::max(1, canvas_height_ * 2 / 5);
-        int top_bar = 0;
-        for (int y = 0; y < top_rows; ++y) {
-            int run = 0;
-            for (int x = 0; x < canvas_width_; ++x) {
-                run += normalized[static_cast<std::size_t>(y) * canvas_width_ + x] > 0.1f ? 1 : 0;
+        const auto coverage = [this, &normalized](const std::vector<float>& signature) {
+            int total = 0;
+            int covered = 0;
+            for (std::size_t px = 0; px < signature.size(); ++px) {
+                if (signature[px] <= 0.0f) {
+                    continue;
+                }
+                ++total;
+                if (normalized[px] > 0.15f) {
+                    ++covered;
+                }
             }
-            top_bar = std::max(top_bar, run);
+            return total >= 8 ? static_cast<double>(covered) / total : -1.0;
+        };
+        const double coverage_5 = coverage(signature_5_);
+        const double coverage_6 = coverage(signature_6_);
+        bool decided = false;
+        int chosen = -1;
+        if (coverage_5 >= 0.0 && coverage_6 >= 0.0 &&
+            std::abs(coverage_5 - coverage_6) >= 0.10) {
+            chosen = coverage_5 > coverage_6 ? 5 : 6;
+            decided = true;
+        } else {
+            const int top_rows = std::max(1, canvas_height_ * 2 / 5);
+            int top_bar = 0;
+            for (int y = 0; y < top_rows; ++y) {
+                int run = 0;
+                for (int x = 0; x < canvas_width_; ++x) {
+                    run += normalized[static_cast<std::size_t>(y) * canvas_width_ + x] > 0.1f
+                               ? 1
+                               : 0;
+                }
+                top_bar = std::max(top_bar, run);
+            }
+            if (top_bar >= canvas_width_ * 3 / 4) {
+                chosen = 5;
+                decided = true;
+            } else if (top_bar <= canvas_width_ / 2) {
+                chosen = 6;
+                decided = true;
+            }
         }
-        if (top_bar >= canvas_width_ * 3 / 4) {
-            match.digit = 5;
-            match.accepted = true;
-            match.margin = std::max(match.margin, margin_min);
-        } else if (top_bar <= canvas_width_ / 2) {
-            match.digit = 6;
+        if (decided) {
+            match.digit = chosen;
             match.accepted = true;
             match.margin = std::max(match.margin, margin_min);
         }
