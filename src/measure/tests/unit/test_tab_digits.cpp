@@ -12,6 +12,7 @@
 
 #include "../../internal.hpp"
 #include "../../tab/tab_digits.hpp"
+#include "../../tab/tab_glyph_templates.hpp"
 #include "../../tab/tab_glyphs.hpp"
 #include "../synthetic_page.hpp"
 #include "../test_helpers.hpp"
@@ -388,3 +389,28 @@ TEST_CASE("tab_digits: video_scale 真正生效（V 字号带收窄 + V 括号�
     CHECK(v_scan.blocks.front().value == 6);
 }
 
+
+TEST_CASE("measure: SVG 冷启动字形模板覆盖 0-9 且格式合法", "[measure][tab][templates]") {
+    std::array<bool, 10> base_seen{};
+    for (const detail::SoftTemplateHex& item : detail::svg_soft_digit_hex()) {
+        REQUIRE(item.digit >= 0);
+        REQUIRE(item.digit <= 9);
+        base_seen[static_cast<std::size_t>(item.digit)] = true;
+        CHECK(item.hex.size() == 16u * 24u * 2u);
+    }
+    for (std::size_t digit = 0; digit < base_seen.size(); ++digit) {
+        CAPTURE(digit);
+        CHECK(base_seen[digit]);
+    }
+    std::array<bool, 10> thin_seen{};
+    for (const detail::SoftTemplateHex& item : detail::svg_thin_digit_hex()) {
+        REQUIRE(item.digit >= 0);
+        REQUIRE(item.digit <= 9);
+        thin_seen[static_cast<std::size_t>(item.digit)] = true;
+        CHECK(item.hex.size() == 16u * 24u * 2u);
+    }
+    for (std::size_t digit = 0; digit < thin_seen.size(); ++digit) {
+        CAPTURE(digit);
+        CHECK(thin_seen[digit]);
+    }
+}

@@ -261,8 +261,12 @@ GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video
         }
     };
     append_soft(soft_digit_hex());
+    // 本项目刻印 SVG 字形（0-9 全字符）：补 P/V 软模板都没覆盖到的数字（V 的 0/5/7）。
+    append_soft(svg_soft_digit_hex());
     if (video_scale) {
         append_soft(video_soft_digit_hex());
+        // V 视频字形笔画更细：再加一版 64px 腐蚀过的 thin 模板。
+        append_soft(svg_thin_digit_hex());
     }
 }
 

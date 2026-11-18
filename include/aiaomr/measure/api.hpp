@@ -111,7 +111,7 @@ struct MeasureThresholds {
         int template_width{16};   // 归一化模板宽（px）
         int template_height{24};  // 归一化模板高（px）
         double accept_min{0.75};  // 模板分下限（0..1）
-        double margin_min{0.05};  // 第一名与第二名分差下限（0..1）
+        double margin_min{0.02};  // 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02）
         bool operator==(const Glyphs&) const = default;
     } glyphs;
 
