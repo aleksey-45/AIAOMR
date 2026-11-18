@@ -73,7 +73,7 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 7. **相似度**：cosine；每个数字取所有模板变体的最大值。双闸：`accept_min`（最高分下限）
    与 `margin_min`（第一名与第二名分差下限），两者都过才判该数字；否则原因码 + abstain 该块。
 
-模板数据格式（`src/measure/internal/tab_glyph_templates.*`）：
+模板数据格式（`src/measure/tab/tab_glyph_templates.*`）：
 
 - 规范化画布 **16×24、行优先**；旧项目二值模板 1 hex/像素，P 实测软模板 **2 hex/像素（6bit 灰度）**；
 - 旧模板来自 `archive/aiaomr-python-v0`（二值、`dilate×2`）；P 软模板由 truth 反推标签 +

@@ -55,6 +55,10 @@ struct SystemCore {
 // 小节裁片左右边界装饰（小节线/反复圆点）宽度：从 edge_x 向 direction(+1=向右/-1=向左) 搜索
 // max_trim_deg 内的墨迹；只有"装饰墨迹 + 明显空白间隔"才返回需裁掉的像素数（含 2px 线宽余量），
 // 否则返回 0（内容紧贴边界，宁可不裁也不切内容）。
+// crop/crop.cpp：小节裁片框（横向裁边界装饰、纵向外扩）与 header 裁除。
+common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
+                                 int page_height);
+bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg);
 int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
                        int direction, double max_trim_deg);
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,

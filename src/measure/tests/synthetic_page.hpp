@@ -16,7 +16,7 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../tab_glyphs.hpp"
+#include "../tab/tab_glyphs.hpp"
 
 namespace aiaomr::measure::test {
 

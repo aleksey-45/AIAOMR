@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "internal.hpp"
+#include "../internal.hpp"
 
 namespace aiaomr::skeleton::detail {
 

@@ -11,7 +11,7 @@
 #include "aiaomr/common/api.hpp"
 
 #include "../../internal.hpp"
-#include "../../marks.hpp"
+#include "../../system/marks.hpp"
 
 namespace aiaomr::skeleton::test {
 

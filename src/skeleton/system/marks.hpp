@@ -18,7 +18,7 @@
 #include <string_view>
 #include <vector>
 
-#include "internal.hpp"
+#include "../internal.hpp"
 
 namespace aiaomr::skeleton::detail {
 

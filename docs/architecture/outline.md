@@ -39,7 +39,8 @@ aiaomr/
 │  ├─ recognition/{classify,layout}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,evidence}/
 │  ├─ skeleton/{meta,system,measure_split,crop}/
-│  ├─ measure/{tab,rhythm,evidence}/
+│  ├─ measure/{tab,evidence}/          # rhythm 待节奏重设计后再建
+
 │  ├─ writers/{score_doc,sidecar_client}/
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边
 │  └─ cli/

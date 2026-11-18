@@ -1,4 +1,4 @@
-#include "internal.hpp"
+#include "../internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "marks.hpp"
+#include "../system/marks.hpp"
 
 namespace aiaomr::skeleton::detail {
 namespace {
