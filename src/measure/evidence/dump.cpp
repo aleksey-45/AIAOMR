@@ -88,9 +88,9 @@ void draw_rect(common::Image& image, const common::Rect& box, const Rgb& color) 
 }
 
 // 5x7 点阵（行优先，bit4..bit0）。只覆盖 overlay 需要的字符。
-const std::array<std::array<uint8_t, 7>, 14>& glyph_font() {
-    // 下标顺序：0-9、(、)、?、x。
-    static const std::array<std::array<uint8_t, 7>, 14> font = {{
+const std::array<std::array<uint8_t, 7>, 24>& glyph_font() {
+    // 下标顺序：0-9、(、)、?、x、G、D、A、E、:、t、i、e、空格、M。
+    static const std::array<std::array<uint8_t, 7>, 24> font = {{
         {{0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}},  // 0
         {{0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},  // 1
         {{0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}},  // 2
@@ -105,6 +105,16 @@ const std::array<std::array<uint8_t, 7>, 14>& glyph_font() {
         {{0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},  // )
         {{0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04}},  // ?
         {{0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x00}},  // x
+        {{0x0E, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0E}},  // G
+        {{0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E}},  // D
+        {{0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},  // A
+        {{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},  // E
+        {{0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00}},  // :
+        {{0x04, 0x04, 0x1F, 0x04, 0x04, 0x04, 0x03}},  // t
+        {{0x04, 0x00, 0x04, 0x04, 0x04, 0x04, 0x04}},  // i
+        {{0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E, 0x00}},  // e
+        {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},  // 空格
+        {{0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}},  // M
     }};
     return font;
 }
@@ -122,7 +132,48 @@ int font_index(char character) {
     if (character == 'x') {
         return 13;
     }
-    return 12;  // '?'
+    switch (character) {
+        case 'G': return 14;
+        case 'D': return 15;
+        case 'A': return 16;
+        case 'E': return 17;
+        case ':': return 18;
+        case 't': return 19;
+        case 'i': return 20;
+        case 'e': return 21;
+        case ' ': return 22;
+        case 'M': return 23;
+        default: return 12;  // '?'
+    }
+}
+
+// 在指定左上角画定长字（5x7 位图，2x 放大），用于 contact 标题行。
+void draw_text_at(common::Image& image, int left, int top, std::string_view text,
+                  const Rgb& color) {
+    constexpr int kScale = 2;
+    const int char_width = 5 * kScale + kScale;
+    const int text_height = 7 * kScale;
+    if (left < 0 || top < 0 || top + text_height > image.height) {
+        return;
+    }
+    const auto& font = glyph_font();
+    for (std::size_t index = 0; index < text.size(); ++index) {
+        const auto& bitmap = font[static_cast<std::size_t>(font_index(text[index]))];
+        for (int row = 0; row < 7; ++row) {
+            for (int column = 0; column < 5; ++column) {
+                if (((bitmap[static_cast<std::size_t>(row)] >> (4 - column)) & 1) == 0) {
+                    continue;
+                }
+                for (int dy = 0; dy < kScale; ++dy) {
+                    for (int dx = 0; dx < kScale; ++dx) {
+                        set_pixel(image, left + static_cast<int>(index) * char_width +
+                                             column * kScale + dx,
+                                  top + row * kScale + dy, color);
+                    }
+                }
+            }
+        }
+    }
 }
 
 // 标签画在框左上角外侧；越界时下移/左移，保证不出画布。
@@ -258,6 +309,128 @@ bool write_result_overlays(const MeasureResult& result, const fs::path& dir) {
         ok = ok && static_cast<bool>(written);
     }
     return ok;
+}
+
+// 全曲小节 contact：按小节原始宽度无损拼接，每行按实际长度排；单张过高时续写
+// measures_contact_2.png、_3 ...。图上带每格标题（M<index>）。
+bool write_result_contacts(const MeasureResult& result, const fs::path& dir) {
+    constexpr int kMaxRowWidth = 2000;
+    constexpr int kMaxPageHeight = 2400;
+    constexpr int kGap = 6;
+    constexpr int kPad = 8;
+    constexpr int kCaptionHeight = 18;
+    std::error_code ignored;
+    fs::create_directories(dir, ignored);
+
+    std::vector<const MeasureData*> sorted;
+    sorted.reserve(result.measures.size());
+    for (const MeasureData& data : result.measures) {
+        sorted.push_back(&data);
+    }
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const MeasureData* left, const MeasureData* right) {
+                         return left->index < right->index;
+                     });
+
+    struct Cell {
+        int index{0};
+        common::Image image;
+    };
+    std::vector<Cell> cells;
+    for (const MeasureData* data : sorted) {
+        common::Image image;
+        const auto decoded = common::decode_image(dir / overlay_file_name(data->index));
+        if (decoded.ok() && !decoded.value().empty()) {
+            image = decoded.value();
+        } else {
+            const MeasureFrame* frame = find_frame(result, data->index);
+            if (frame == nullptr || frame->image.empty()) {
+                continue;
+            }
+            image = frame->image;
+        }
+        cells.push_back(Cell{data->index, std::move(image)});
+    }
+    if (cells.empty()) {
+        return false;
+    }
+
+    struct Row {
+        int width{0};
+        int height{0};
+        std::vector<std::size_t> cells;
+    };
+    std::vector<Row> rows;
+    Row row;
+    for (std::size_t index = 0; index < cells.size(); ++index) {
+        const int width = cells[index].image.width;
+        const int height = cells[index].image.height + kCaptionHeight;
+        if (row.width > 0 && row.width + kGap + width > kMaxRowWidth) {
+            rows.push_back(row);
+            row = Row{};
+        }
+        row.width += (row.width > 0 ? kGap : 0) + width;
+        row.height = std::max(row.height, height);
+        row.cells.push_back(index);
+    }
+    rows.push_back(row);
+
+    int page_index = 0;
+    int row_index = 0;
+    while (row_index < static_cast<int>(rows.size())) {
+        int page_height = kPad * 2;
+        int first_row = row_index;
+        while (row_index < static_cast<int>(rows.size())) {
+            const int next = rows[static_cast<std::size_t>(row_index)].height;
+            const int extra = (row_index > first_row ? kGap : 0) + next;
+            if (row_index > first_row && page_height + extra + kPad > kMaxPageHeight) {
+                break;
+            }
+            page_height += extra;
+            ++row_index;
+        }
+        int page_width = 0;
+        for (int r = first_row; r < row_index; ++r) {
+            page_width = std::max(page_width, rows[static_cast<std::size_t>(r)].width);
+        }
+        page_width += kPad * 2;
+        common::Image page;
+        page.width = page_width;
+        page.height = page_height;
+        page.channels = 3;
+        page.pixels.assign(static_cast<std::size_t>(page_width) * page_height * 3, 255);
+        int cursor_y = kPad;
+        for (int r = first_row; r < row_index; ++r) {
+            const Row& current = rows[static_cast<std::size_t>(r)];
+            int cursor_x = kPad;
+            for (const std::size_t cell_index : current.cells) {
+                const Cell& cell = cells[cell_index];
+                const std::string caption = "M" + std::to_string(cell.index);
+                draw_text_at(page, cursor_x, cursor_y, caption, Rgb{0x00, 0x00, 0x00});
+                for (int y = 0; y < cell.image.height; ++y) {
+                    for (int x = 0; x < cell.image.width; ++x) {
+                        const uint8_t* source =
+                            cell.image.row(y) +
+                            static_cast<std::size_t>(x) * cell.image.channels;
+                        uint8_t* target =
+                            page.pixel(cursor_x + x, cursor_y + kCaptionHeight + y);
+                        for (int channel = 0; channel < 3; ++channel) {
+                            target[channel] = source[std::min(channel, cell.image.channels - 1)];
+                        }
+                    }
+                }
+                cursor_x += cell.image.width + kGap;
+            }
+            cursor_y += current.height + kGap;
+        }
+        const std::string name =
+            "measures_contact_" + std::to_string(page_index + 1) + ".png";
+        if (!common::encode_png(page, dir / name)) {
+            return false;
+        }
+        ++page_index;
+    }
+    return page_index > 0;
 }
 
 }  // namespace detail

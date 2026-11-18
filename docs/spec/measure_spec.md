@@ -109,7 +109,7 @@ coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 8
    滑弦斜线剔除 → 0–9 分类（双闸）；
 3. 按 x 分列（§3.3），每列内按弦号排序；不可读块/越界块只进 evidence（原因码），不猜；
 4. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、原因码块 `kind=<reason>`，
-   均带 `label`（如 `s=2 f=5`、`tie s=1 f=3`、`abstain glyph_unreadable`）；
+   均带 `label`：`<弦字母>:<品>`（4/3/2/1 弦 = G/D/A/E，如 `G:4`、`D:11`），tie 前缀 `tie `，不可读块为 `abstain <reason>`；
 5. 整格不可扫 → `abstain{reason}`；否则返回 columns。
 
 原因码（稳定字符串）：`missing_tab_lines`、`tab_band_too_small`、`string_unknown`、
@@ -121,6 +121,7 @@ coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 8
   measures[{index, columns[{x_ratio, notes[{string,fret,tied,mute}], confidence}],
   evidence[{kind,box,label,confidence}], abstain, warnings}]}`。
 - `measure_XXX.overlay.png`：裁片底图 + 证据框/label + 列中心竖线（不重跑识别）。
+- `measures_contact_N.png`：全曲小节 contact（原始裁片无损、按实际宽度逐行排版，多张续写）。
 - `annotations.measure.json`：平铺 review 用（bbox/kind/label/color/measure）。
 - 同输入两跑：JSON/overlay 逐字节一致。
 

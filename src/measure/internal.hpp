@@ -39,6 +39,7 @@ std::string overlay_file_name(int index);
 // 导出内核：dump/review_dump 共用，保证中间产物与人工审核材料同源、可复现。
 bool write_result_json(const MeasureResult& result, const std::filesystem::path& path);
 bool write_result_overlays(const MeasureResult& result, const std::filesystem::path& dir);
+bool write_result_contacts(const MeasureResult& result, const std::filesystem::path& dir);
 
 // 按显示格 index 找本层单格输入（overlay 需要底图/弦位；只读 MeasureFrame，不接触 skeleton）。
 const MeasureFrame* find_frame(const MeasureResult& result, int index);

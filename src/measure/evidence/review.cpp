@@ -52,6 +52,7 @@ void review_dump(const MeasureResult& result, const common::DumpOptions& options
     fs::create_directories(options.dir, ignored);
     if (options.images) {
         (void)detail::write_result_overlays(result, options.dir);
+        (void)detail::write_result_contacts(result, options.dir);
     }
     if (!options.json) {
         return;

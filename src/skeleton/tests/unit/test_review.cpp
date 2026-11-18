@@ -199,7 +199,7 @@ TEST_CASE("review: 合成 2 系统 3 格 result 输出契约", "[skeleton][revie
     detail::render_review(set, result, detail::ReviewOptions{dir, true, true});
 
     for (const char* name : {"page_001.systems.png", "page_001.measures.png",
-                             "systems_contact.png", "measures_contact.png",
+                             "systems_contact.png",
                              "annotations.skeleton.json"}) {
         REQUIRE(exists(dir, name));
     }
@@ -212,7 +212,7 @@ TEST_CASE("review: 合成 2 系统 3 格 result 输出契约", "[skeleton][revie
     const auto measures_png = common::decode_image(dir / "page_001.measures.png");
     REQUIRE(measures_png.ok());
     CHECK(measures_png.value().width >= page.width);
-    for (const char* name : {"systems_contact.png", "measures_contact.png"}) {
+    for (const char* name : {"systems_contact.png"}) {
         const auto contact = common::decode_image(dir / name);
         REQUIRE(contact.ok());
         CHECK(contact.value().width > 0);
@@ -224,7 +224,7 @@ TEST_CASE("review: 合成 2 系统 3 格 result 输出契约", "[skeleton][revie
     CHECK(annotations["layer"] == "skeleton");
     CHECK(annotations["images_written"] == true);
     REQUIRE(annotations["files"].is_array());
-    CHECK(annotations["files"].size() == 4);   // 2 张页面图 + 2 张 contact
+    CHECK(annotations["files"].size() == 3);   // 2 张页面图 + 1 张 systems contact
     bool has_page_file = false;
     bool has_contact_file = false;
     for (const auto& file : annotations["files"]) {
@@ -290,7 +290,7 @@ TEST_CASE("review: 两次渲染逐字节一致（确定性）", "[skeleton][revi
     detail::render_review(set, result, detail::ReviewOptions{first, true, true});
     detail::render_review(set, result, detail::ReviewOptions{second, true, true});
     for (const char* name : {"page_001.systems.png", "page_001.measures.png",
-                             "systems_contact.png", "measures_contact.png",
+                             "systems_contact.png",
                              "annotations.skeleton.json"}) {
         const std::vector<uint8_t> a = read_bytes(first / name);
         const std::vector<uint8_t> b = read_bytes(second / name);
@@ -345,7 +345,6 @@ TEST_CASE("review: 真实 build_skeleton 结果可直接渲染", "[skeleton][rev
     CHECK(exists(dir, "page_001.systems.png"));
     CHECK(exists(dir, "page_001.measures.png"));
     CHECK(exists(dir, "systems_contact.png"));
-    CHECK(exists(dir, "measures_contact.png"));
     const common::Json annotations = load_annotations(dir);
     int measure_items = 0;
     for (const auto& item : annotations["items"]) {
@@ -420,7 +419,6 @@ TEST_CASE("review: P 三曲真实 skeleton 结果渲染", "[skeleton][review][co
             CHECK(exists(out_dir, measures_name));
         }
         CHECK(exists(out_dir, "systems_contact.png"));
-        CHECK(exists(out_dir, "measures_contact.png"));
         CHECK(exists(out_dir, "annotations.skeleton.json"));
 
         const common::Json annotations = load_annotations(out_dir);

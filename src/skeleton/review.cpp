@@ -1288,123 +1288,6 @@ void render_systems_contact(const purify::PurifiedSet& set, const SkeletonResult
     }
 }
 
-void render_measures_contact(const SkeletonResult& result, const fs::path& dir,
-                             AnnotationLog& log) {
-    std::vector<const MeasureCrop*> measures;
-    measures.reserve(result.measures.size());
-    for (const MeasureCrop& measure : result.measures) {
-        measures.push_back(&measure);
-    }
-    std::stable_sort(measures.begin(), measures.end(),
-                     [](const MeasureCrop* a, const MeasureCrop* b) {
-                         return a->index < b->index;
-                     });
-    if (measures.empty()) {
-        return;
-    }
-    const DrawStyle style = style_for(kMaxContactWidth, 1000);
-    const int caption_height = text_pixel_height(style.font_scale * 0.9, 1) + 6;
-    double ratio = 0.45;
-    for (const MeasureCrop* measure : measures) {
-        if (measure->image.empty() || measure->image.width <= 0) {
-            continue;
-        }
-        ratio = std::max(ratio, static_cast<double>(measure->image.height) /
-                                    static_cast<double>(measure->image.width));
-    }
-    ratio = std::clamp(ratio, 0.20, 1.00);
-    const int columns =
-        std::min(kContactColumns, static_cast<int>(measures.size()));
-    int cell_width = kContactCellWidth;
-    int image_height = 0;
-    int cell_height = 0;
-    int rows = 0;
-    int canvas_width = 0;
-    int canvas_height = 0;
-    for (int attempt = 0; attempt < 8; ++attempt) {
-        cell_width = std::clamp(cell_width, 80, kContactCellWidth);
-        image_height = std::max(40, static_cast<int>(std::lround(cell_width * ratio)));
-        cell_height = image_height + caption_height + 4;
-        rows = (static_cast<int>(measures.size()) + columns - 1) / columns;
-        canvas_width = kContactPad * 2 + columns * cell_width + (columns - 1) * kContactGap;
-        canvas_height = kContactPad * 2 + rows * cell_height + (rows - 1) * kContactGap;
-        if (canvas_height <= kMaxContactHeight && canvas_width <= kMaxContactWidth + 64) {
-            break;
-        }
-        cell_width = static_cast<int>(cell_width * 0.8);
-        if (cell_width <= 80) {
-            break;
-        }
-    }
-    cv::Mat canvas(canvas_height, canvas_width, CV_8UC3, cv::Scalar(255, 255, 255));
-    for (std::size_t index = 0; index < measures.size(); ++index) {
-        const MeasureCrop& measure = *measures[index];
-        const int column = static_cast<int>(index) % columns;
-        const int row = static_cast<int>(index) / columns;
-        const int cell_x = kContactPad + column * (cell_width + kContactGap);
-        const int cell_y = kContactPad + row * (cell_height + kContactGap);
-        std::string border_color = std::string(kColorMeasure);
-        if (measure.multi_rest_count > 1) {
-            border_color = std::string(kColorMultiRest);
-        } else if (measure.header_clipped) {
-            border_color = std::string(kColorHeader);
-        }
-        const cv::Rect cell(cell_x, cell_y, cell_width, cell_height);
-        cv::rectangle(canvas, cell, bgr_of(border_color), style.thickness, cv::LINE_AA);
-        if (!measure.image.empty()) {
-            const cv::Mat source = image_to_bgr(measure.image);
-            if (!source.empty()) {
-                const double fit_scale =
-                    std::min(static_cast<double>(cell_width - 4) / source.cols,
-                             static_cast<double>(image_height - 4) / source.rows);
-                const int target_w =
-                    std::max(1, static_cast<int>(std::lround(source.cols * fit_scale)));
-                const int target_h =
-                    std::max(1, static_cast<int>(std::lround(source.rows * fit_scale)));
-                cv::Mat thumbnail;
-                cv::resize(source, thumbnail, cv::Size(target_w, target_h), 0.0, 0.0,
-                           cv::INTER_AREA);
-                const int offset_x = cell_x + (cell_width - target_w) / 2;
-                const int offset_y = cell_y + (image_height - target_h) / 2;
-                if (offset_x >= 0 && offset_y >= 0 && offset_x + target_w <= canvas.cols &&
-                    offset_y + target_h <= canvas.rows) {
-                    thumbnail.copyTo(canvas(cv::Rect(offset_x, offset_y, target_w, target_h)));
-                }
-            }
-        }
-        std::string caption = "M" + std::to_string(measure.index) + "/";
-        caption += measure.printed > 0 ? "#" + std::to_string(measure.printed) : "-";
-        if (measure.multi_rest_count > 1) {
-            caption += " x" + std::to_string(measure.multi_rest_count);
-        }
-        if (measure.header_clipped) {
-            caption += " hdr";
-        }
-        const int caption_width =
-            text_pixel_width(caption, style.font_scale * 0.9, 1);
-        const int caption_x = std::max(cell_x + 2, cell_x + (cell_width - caption_width) / 2);
-        draw_plain_text(canvas, caption_x, cell_y + image_height + caption_height - 4, caption,
-                        "#000000", DrawStyle{1, style.font_scale * 0.9, 1, style.pad});
-        AnnotationItem item = make_annotation("measure", common::Rect{cell_x, cell_y, cell_width,
-                                                                     cell_height},
-                                              border_color, caption, OverlayDraw::kContactCell,
-                                              TagPlace::kAtAnchor);
-        item.image = "measures_contact.png";
-        item.space = "contact";
-        item.file_rank = 100001;
-        item.page = measure.page + 1;
-        item.system = measure.system;
-        item.measure = measure.index;
-        if (measure.multi_rest_count > 1) {
-            item.reason = std::string("multi_rest");
-        }
-        log.add(std::move(item));
-    }
-    if (write_png(canvas, dir / "measures_contact.png")) {
-        log.add_file(FileRecord{"measures_contact.png", "contact", std::nullopt});
-    }
-}
-
 // ---------------------------------------------------------------- 主入口辅助
 
 std::vector<int> classify_warnings(const purify::PurifiedSet& set,
@@ -1509,8 +1392,7 @@ void render_review(const purify::PurifiedSet& set, const SkeletonResult& result,
             (void)render_page_plan(image, plan, true, options.dir, log);
         }
         render_systems_contact(set, result, options.dir, log);
-        render_measures_contact(result, options.dir, log);
-    } else if (options.json) {
+        } else if (options.json) {
         // 只出 JSON 时仍然记录页面 overlay 的几何，不写 PNG（files 里 written=false）。
         for (const int page : drawable_pages) {
             const common::Image& image = set.pages[static_cast<std::size_t>(page)].image;

@@ -16,6 +16,17 @@ namespace {
 // 同一列内同弦出现两个品数：不猜哪个是弹响，丢弃后出现者并留原因码。
 constexpr const char* kDuplicateString = "duplicate_string";
 
+std::string string_letter(int number) {
+    // 4 弦贝斯按用户约定：4=G, 3=D, 2=A, 1=E。
+    switch (number) {
+        case 4: return "G";
+        case 3: return "D";
+        case 2: return "A";
+        case 1: return "E";
+        default: return "s" + std::to_string(number);
+    }
+}
+
 common::Error measure_failed(std::string message) {
     return common::make_error(common::ErrorCode::kMeasureFailed, "measure: " + std::move(message));
 }
@@ -169,7 +180,7 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     for (const detail::TabBlock& block : scan.blocks) {
         if (block.readable) {
             std::string label = block.tied ? "tie " : "";
-            label += "s=" + std::to_string(block.string) + " f=" + std::to_string(block.value);
+            label += string_letter(block.string) + ":" + std::to_string(block.value);
             data.evidence.push_back(
                 {block.tied ? "tab_tie" : "tab_digit", block.box, block.confidence, std::move(label)});
         } else if (!block.reason.empty()) {
