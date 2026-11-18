@@ -179,6 +179,10 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     data.evidence.reserve(scan.blocks.size());
     for (const detail::TabBlock& block : scan.blocks) {
         if (block.readable) {
+            if (block.mute) {
+                data.evidence.push_back({"tab_mute", block.box, block.confidence, "X"});
+                continue;
+            }
             std::string label = block.tied ? "tie " : "";
             label += string_letter(block.string) + ":" + std::to_string(block.value);
             data.evidence.push_back(

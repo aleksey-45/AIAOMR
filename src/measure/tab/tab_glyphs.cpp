@@ -256,23 +256,26 @@ GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video
             Template tmpl;
             tmpl.norm = l2_norm(canvas);
             tmpl.canvas = std::move(canvas);
-            digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, 9))].push_back(
+            digits_[static_cast<std::size_t>(std::clamp(item.digit, 0, kGlyphClassCount - 1))].push_back(
                 std::move(tmpl));
         }
     };
     append_soft(soft_digit_hex());
     // 本项目刻印 SVG 字形（0-9 全字符）：补 P/V 软模板都没覆盖到的数字（V 的 0/5/7）。
     append_soft(svg_soft_digit_hex());
+    // 闷音 X：和数字走同一条分类链，标签 10（旧 v0 口径）。
+    append_soft(svg_mute_digit_hex());
     if (video_scale) {
         append_soft(video_soft_digit_hex());
         // V 视频字形笔画更细：再加一版 64px 腐蚀过的 thin 模板。
         append_soft(svg_thin_digit_hex());
+        append_soft(svg_mute_thin_digit_hex());
     }
 }
 
 GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_width,
-                                     int mask_height, double accept_min,
-                                     double margin_min) const {
+                                     int mask_height, double accept_min, double margin_min,
+                                     bool allow_mute) const {
     GlyphMatch match;
     const std::vector<float> normalized =
         normalize_glyph_mask(mask, mask_width, mask_height, canvas_width_, canvas_height_);
@@ -280,8 +283,9 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
     if (normalized_norm <= 0.0) {
         return match;
     }
-    std::array<double, 10> scores{};
-    for (int digit = 0; digit < 10; ++digit) {
+    std::array<double, kGlyphClassCount> scores{};
+    const int class_count = allow_mute ? kGlyphClassCount : kGlyphClassCount - 1;
+    for (int digit = 0; digit < class_count; ++digit) {
         double best = 0.0;
         for (const Template& tmpl : digits_[static_cast<std::size_t>(digit)]) {
             best = std::max(best, cosine(normalized, normalized_norm, tmpl.canvas, tmpl.norm));
@@ -290,7 +294,7 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
     }
     double best_score = -1.0;
     double second_score = -1.0;
-    for (int digit = 0; digit < 10; ++digit) {
+    for (int digit = 0; digit < class_count; ++digit) {
         const double score = scores[static_cast<std::size_t>(digit)];
         if (score > best_score) {
             second_score = best_score;

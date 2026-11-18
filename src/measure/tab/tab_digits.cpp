@@ -9,7 +9,6 @@
 #include <string>
 #include <utility>
 #include <vector>
-
 #include "tab_glyphs.hpp"
 
 // M3-TAB：TAB 数字块扫描。参考旧 v0 archive/.../locate/tab/{digit_scan,digit_read,slides}.py，
@@ -26,19 +25,6 @@
 namespace aiaomr::measure::detail {
 namespace {
 
-// 括号判据（旧 v0 digit_scan.py::_PAREN_*）。品数 "1" 只有约 0.75–0.80 弦距高，不满足 -> 不会
-// 被误当括号；括号实测高 0.89–1.20 弦距、宽约 0.26 弦距。未进 MeasureThresholds：本任务写作用域
-// 不含公开头 api.hpp，且计划 §4.1 把括号判据归为固定几何常量；单位：TAB 弦距。
-constexpr double kParenMinHeightDeg = 0.85;
-constexpr double kParenMaxWidthDeg = 0.35;
-constexpr double kParenMaxHeightDeg = 1.60;
-
-// V/hanabi 视频尺度实测判据（单位 TAB 弦距；69 显示格实测：数字高 0.88–0.92、数字宽 0.35–0.68、
-// 括号高约 1.19–1.20）。视频帧里品数 "1" 高 0.88–0.92、宽约 0.35，会同时落进 P 的括号判据
-// （高≥0.85、宽≤0.35）而被剥掉；V 尺度的括号更高更窄，所以用更严的括号带 + 更低的字号/宽度下限，
-// 把"1"和括号分开。V 值从 MeasureThresholds.video_scale 读取（configs/measure.toml 的
-// video_* 键，默认值=此处实测值），video_scale=true 时覆盖 P 口径。
-// 灰度跨度小于该值就认为裁片没有墨迹（旧 v0 digit_scan.py::_MIN_GRAY_SPAN）。
 constexpr int kMinGraySpan = 8;
 
 // 块/整格原因码（报告、overlay、annotations 共用同一份字符串）。
@@ -197,21 +183,6 @@ double median_int(std::vector<int> values) {
     return static_cast<double>(values[middle]);
 }
 
-bool is_paren_shaped(int width, int height, double spacing, bool video_scale,
-                     const MeasureThresholds& thresholds) {
-    if (spacing <= 0.0) {
-        return false;
-    }
-    const double min_height = video_scale ? thresholds.video_scale.paren_min_height_deg
-                                          : kParenMinHeightDeg;
-    const double max_width = video_scale ? thresholds.video_scale.paren_max_width_deg
-                                        : kParenMaxWidthDeg;
-    const double max_height = video_scale ? thresholds.video_scale.paren_max_height_deg
-                                          : kParenMaxHeightDeg;
-    return static_cast<double>(width) <= max_width * spacing &&
-           static_cast<double>(height) >= min_height * spacing &&
-           static_cast<double>(height) <= max_height * spacing;
-}
 
 struct Candidate {
     int x{0};      // 裁片坐标
@@ -222,6 +193,7 @@ struct Candidate {
     int label{-1}; // 连通域编号（同一块内不会重复）
     bool paren{false};
     std::vector<uint8_t> mask;
+    bool x_like{false};  // 宽高超出数字带但可能是闷音 X（X 比数字更宽更高）
 };
 
 common::Rect union_rect(const common::Rect& left, const common::Rect& right) {
@@ -324,7 +296,13 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
                                   static_cast<double>(component.area) >= min_area;
         const bool paren = is_paren_shaped(component.width, component.height, spacing,
                                            video_scale, thresholds);
-        if (!glyph_shaped && !paren) {
+        // 闷音 X 比数字更宽更高（实测约 1.0x1.1 弦距），单独给一条候选带；
+        // 宽扁的波浪线/连音线仍被宽高比与上限挡掉。
+        const bool x_shaped =
+            !glyph_shaped && !paren &&
+            is_mute_candidate(component.width, component.height, component.area, spacing,
+                              min_area);
+        if (!glyph_shaped && !paren && !x_shaped) {
             continue;
         }
         Candidate candidate;
@@ -334,6 +312,7 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
         candidate.height = component.height;
         candidate.label = static_cast<int>(index);
         candidate.paren = paren;
+        candidate.x_like = x_shaped;
         const double center_y = static_cast<double>(candidate.y) + candidate.height / 2.0;
         candidate.line = nearest_line(tab_lines, center_y, max_line_distance);
         candidate.mask = component_mask(map, static_cast<int>(index), component.x, component.y,
@@ -394,7 +373,8 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
             const bool same_line = candidate->line >= 0 && candidate->line == previous->line;
             const double gap = static_cast<double>(candidate->x) -
                                static_cast<double>(previous->x + previous->width);
-            if (same_line && gap <= merge_gap) {
+            // X 候选（闷音/波浪线）不并进数字块：X 必须单独分类，波浪线也不应污染数字块。
+            if (same_line && gap <= merge_gap && !candidate->x_like && !previous->x_like) {
                 groups.back().push_back(candidate);
                 continue;
             }
@@ -439,6 +419,9 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
         if (block.tab_line_index >= 0) {
             block.string = context.strings - block.tab_line_index;
         }
+        const bool has_x_like =
+            std::any_of(items.begin(), items.end(),
+                        [](const Candidate* candidate) { return candidate->x_like; });
         if (static_cast<int>(items.size()) > digits.max_glyphs) {
             block.reason = kReasonTooManyGlyphs;
         } else if (block.tab_line_index < 0) {
@@ -449,19 +432,40 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
             std::string text;
             double min_score = 1.0;
             bool all_read = true;
+            bool mute_glyph = false;
             for (const Candidate* candidate : items) {
                 const GlyphMatch match = classifier.classify(
                     candidate->mask, candidate->width, candidate->height,
-                    options.thresholds.glyphs.accept_min, options.thresholds.glyphs.margin_min);
+                    options.thresholds.glyphs.accept_min, options.thresholds.glyphs.margin_min,
+                    candidate->x_like);
                 // 组内中部残留的括号不是品数字形：整块不猜（两端括号已在上面剥离）。
                 if (!match.accepted || candidate->paren) {
+                    all_read = false;
+                    break;
+                }
+                if (match.digit == kMuteLabel) {
+                    // 闷音 X 只能单独成块且必须来自 X 候选带；X 与品数混组不猜。
+                    if (items.size() != 1 || !text.empty() || !candidate->x_like) {
+                        all_read = false;
+                        break;
+                    }
+                    mute_glyph = true;
+                    min_score = std::min(min_score, match.score);
+                    continue;
+                }
+                if (mute_glyph) {
                     all_read = false;
                     break;
                 }
                 text.push_back(static_cast<char>('0' + match.digit));
                 min_score = std::min(min_score, match.score);
             }
-            if (!all_read || text.empty()) {
+            if (mute_glyph && all_read && text.empty()) {
+                block.readable = true;
+                block.mute = true;
+                block.value = 0;   // 闷音不是品数：mute=true + 0，不参与音高计算
+                block.confidence = min_score;
+            } else if (!all_read || text.empty()) {
                 block.reason = kReasonGlyphUnreadable;
             } else if (text.size() > 1 && text.front() == '0') {
                 block.reason = kReasonLeadingZero;
@@ -470,6 +474,9 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
                 block.value = std::stoi(text);
                 block.confidence = min_score;
             }
+        }
+        if (has_x_like && !block.readable) {
+            continue;  // X 候选带的误检（波浪线等）不入 evidence，避免噪声
         }
         scan.blocks.push_back(std::move(block));
     }
