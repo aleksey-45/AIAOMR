@@ -5,7 +5,7 @@
 #include <vector>
 
 #include "internal.hpp"
-#include "tab_digits.hpp"
+#include "tab/tab_digits.hpp"
 
 // M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + tab_glyphs）→ 按 x 分组为 TabColumn
 // → 证据。节奏/时值/对齐不在本层；判不准给 Abstain/原因码，不猜品位。

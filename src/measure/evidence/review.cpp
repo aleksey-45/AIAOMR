@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "internal.hpp"
+#include "../internal.hpp"
 
 // 人工审核导出：平铺写 measure.json、measure_XXX.overlay.png 与 annotations.measure.json。
 // TAB-only：annotations 里的证据项带弦号/品数标签（"s=2 f=5" / "tie s=1 f=3"），

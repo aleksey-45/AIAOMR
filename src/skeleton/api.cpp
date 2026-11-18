@@ -19,36 +19,10 @@ void add_warning(SkeletonResult& result, std::string code, std::string message,
     result.warnings.push_back({std::move(code), std::move(message), where});
 }
 
-// 裁片纵向（上下）外扩 margin_deg；横向不外扩（左右边界装饰在 crop_box 里裁掉）。
-common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
-                                 int page_height) {
-    const int margin = std::max(1, static_cast<int>(std::lround(margin_deg * deg)));
-    const int y0 = std::max(0, box.y - margin);
-    const int y1 = std::min(page_height, box.y1() + margin);
-    return common::Rect{box.x, y0, box.width, std::max(0, y1 - y0)};
-}
-
 }  // namespace
 
 namespace {
 
-// header 裁除：系统首格 x0 提到 header（谱号/调号/拍号）右缘，其余格不动。
-// 返回是否真的裁了。
-bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg) {
-    if (boxes.empty() || header_right <= 0) {
-        return false;
-    }
-    common::Rect& first = boxes.front();
-    const int pad = std::max(2, static_cast<int>(std::lround(0.2 * deg)));
-    const int limit = first.x1() - std::max(4, static_cast<int>(first.width / 8));
-    const int x0 = std::min(header_right + pad, limit);
-    if (x0 <= first.x) {
-        return false;
-    }
-    first.width = first.x1() - x0;
-    first.x = x0;
-    return true;
-}
 
 }  // namespace
 
@@ -330,7 +304,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             for (const SkeletonWarning& warning : printed.warnings) {
                 result.warnings.push_back(warning);
             }
-            const bool header_clipped = clip_header(boxes, header.header_right, system.deg);
+            const bool header_clipped = detail::clip_header(boxes, header.header_right, system.deg);
             std::vector<int> box_global;
             box_global.reserve(boxes.size());
             for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
@@ -385,7 +359,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                     content.x += trim_left;
                     content.width -= trim_left + trim_right;
                 }
-                const common::Rect box = expand_box_vertical(
+                const common::Rect box = detail::expand_box_vertical(
                     content, thresholds.crop.crop_margin_deg, system.deg, gray.height);
                 common::Image crop = detail::crop_image(page.image, box);
                 if (crop.empty()) {

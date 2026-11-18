@@ -37,8 +37,8 @@ ALLOWED_LAYER_INCLUDES = {
 # M2 遗留超限文件：拆分完成后从这里删除；不允许新增条目。
 LINE_EXEMPTIONS = {
     "src/skeleton/review.cpp",
-    "src/skeleton/printed_chain.cpp",
-    "src/skeleton/marks.cpp",
+    "src/skeleton/system/printed_chain.cpp",
+    "src/skeleton/system/marks.cpp",
     "src/skeleton/api.cpp",          # M2 编排 + 序列化，M3h 拆分
     "src/purify/stitch/system.cpp",  # M2 系统带拼接，M3h 拆分
 }

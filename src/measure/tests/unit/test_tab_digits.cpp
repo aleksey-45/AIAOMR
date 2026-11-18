@@ -11,8 +11,8 @@
 #include "catch_amalgamated.hpp"
 
 #include "../../internal.hpp"
-#include "../../tab_digits.hpp"
-#include "../../tab_glyphs.hpp"
+#include "../../tab/tab_digits.hpp"
+#include "../../tab/tab_glyphs.hpp"
 #include "../synthetic_page.hpp"
 #include "../test_helpers.hpp"
 #include "aiaomr/common/api.hpp"

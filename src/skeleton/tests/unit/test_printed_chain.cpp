@@ -16,7 +16,7 @@
 #include "aiaomr/recognition/api.hpp"
 
 #include "../../internal.hpp"
-#include "../../printed_chain.hpp"
+#include "../../system/printed_chain.hpp"
 
 namespace common = aiaomr::common;
 namespace detail = aiaomr::skeleton::detail;

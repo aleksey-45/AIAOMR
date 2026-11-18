@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "internal/tab_glyph_templates.hpp"
+#include "tab_glyph_templates.hpp"
 
 // M3-TAB：品数 0-9 字形分类（判据与分类逻辑；模板数据在 internal/tab_glyph_templates.cpp）。
 //
