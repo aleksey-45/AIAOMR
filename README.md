@@ -46,8 +46,9 @@ python tools/assessment/run_assessment.py --case hanabi
 - purify：P 流程完整（方向/归一/内容框/去斜/缩放），V/S 为多帧拼接尽力实现。
 - skeleton：P 全量结构（系统/小节切分、谱号/调号/拍号、P0 记号、印刷号/多小节计数、裁片/review）；
   V/hanabi 全曲结构门（69 显示格 / sum 107）。
-- measure（M3-TAB）：TAB 列/弦号/品位/连音/闷音 + 证据与 review；P 三曲 `tab_note_f1=1.000`、
-  fabrication=0、coverage=1.0；V 有 truth 时 record-only、无 truth 的 yuai/stay 为 dev smoke。
+- measure（M3-TAB）：TAB 列/弦号/品位/连音/闷音 + 证据与 review；P 三曲与 V/hanabi（truth 门，
+  6 处 page/truth 冲突格显式登记）均 `tab_note_f1=1.000`、fabrication=0、coverage=1.0；
+  V/yuai、V/stay_with_me 无 truth 为 dev smoke。
 - 详细 review 见 [docs/review/m1_review.md](docs/review/m1_review.md)、
   [docs/review/m2_skeleton_review.md](docs/review/m2_skeleton_review.md)、
   [docs/review/m3tab_review.md](docs/review/m3tab_review.md)。
