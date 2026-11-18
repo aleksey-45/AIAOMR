@@ -165,8 +165,9 @@ struct SkeletonThresholds {
 
     // api.cpp：裁片。
     struct Crop {
-        double crop_margin_deg{0.5};      // 裁片相对谱线间距的外扩（deg）
-        int max_crop_px{4096};            // 裁片单边上限（px）；超出只 warning 不缩放
+        double crop_margin_deg{0.5};          // 裁片纵向（上下）外扩，单位 deg；横向不外扩
+        double boundary_trim_search_deg{1.6}; // 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg
+        int max_crop_px{4096};                // 裁片单边上限（px）；超出只 warning 不缩放
         bool operator==(const Crop&) const = default;
     } crop;
 

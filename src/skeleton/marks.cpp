@@ -805,7 +805,7 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
             kind == BarlineKind::kRepeatEnd) {
             const int box = box_containing(boxes, static_cast<int>(std::lround(center)));
             if (box >= 0) {
-                marks.barlines.push_back({box, kind});
+                marks.barlines.push_back({box, kind, true});
             }
         }
     }

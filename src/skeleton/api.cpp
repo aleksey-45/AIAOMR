@@ -19,15 +19,13 @@ void add_warning(SkeletonResult& result, std::string code, std::string message,
     result.warnings.push_back({std::move(code), std::move(message), where});
 }
 
-// 裁片外扩：横向/纵向各 margin_deg，夹在页面内。
-common::Rect expand_box(const common::Rect& box, double margin_deg, float deg, int page_width,
-                        int page_height) {
+// 裁片纵向（上下）外扩 margin_deg；横向不外扩（左右边界装饰在 crop_box 里裁掉）。
+common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
+                                 int page_height) {
     const int margin = std::max(1, static_cast<int>(std::lround(margin_deg * deg)));
-    const int x0 = std::max(0, box.x - margin);
     const int y0 = std::max(0, box.y - margin);
-    const int x1 = std::min(page_width, box.x1() + margin);
     const int y1 = std::min(page_height, box.y1() + margin);
-    return common::Rect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
+    return common::Rect{box.x, y0, box.width, std::max(0, y1 - y0)};
 }
 
 }  // namespace
@@ -253,8 +251,53 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                 grid_box);
                     break;
                 }
-                const common::Rect box = expand_box(grid_box, thresholds.crop.crop_margin_deg,
-                                                    system.deg, gray.width, gray.height);
+                // 先裁掉左右边界装饰（小节线/反复记号圆点），再纵向外扩；横向不外扩，
+                // 避免把邻格的小节线/反复记号带进裁片（M3 读 TAB 只需要小节内容）。
+                common::Rect content = grid_box;
+                const double trim_search = thresholds.crop.boundary_trim_search_deg;
+                int trim_left = detail::decoration_trim_px(
+                    gray, cut, system, content.x, +1, trim_search);
+                int trim_right = detail::decoration_trim_px(
+                    gray, cut, system, content.x1() - 1, -1, trim_search);
+                // 反复记号 = 小节线 + 圆点，宽于普通小节线；像素法在"装饰宽到接近搜索窗"
+                // 时会保守放弃，所以按 marks 的边界类型补足：
+                // - left_edge=false 的 {box i, kind} 表示第 i 格右缘（与下一格共享边界）；
+                // - left_edge=true 表示记号在第 i 格左缘（系统首 |: 等）。
+                const auto bar_hit = [&marks](std::size_t box) -> const detail::BarlineHit* {
+                    for (const detail::BarlineHit& hit : marks.barlines) {
+                        if (hit.box == static_cast<int>(box)) {
+                            return &hit;
+                        }
+                    }
+                    return nullptr;
+                };
+                const int repeat_trim = static_cast<int>(std::lround(
+                    (thresholds.marks.repeat_dot_reach_deg + 0.8) * system.deg));
+                const detail::BarlineHit* own_hit = bar_hit(box_index);
+                if (own_hit != nullptr && own_hit->left_edge &&
+                    (own_hit->kind == BarlineKind::kRepeatStart ||
+                     own_hit->kind == BarlineKind::kRepeatBoth)) {
+                    trim_left = std::max(trim_left, repeat_trim);
+                }
+                if (box_index > 0) {
+                    const detail::BarlineHit* prev_hit = bar_hit(box_index - 1);
+                    if (prev_hit != nullptr && !prev_hit->left_edge &&
+                        (prev_hit->kind == BarlineKind::kRepeatStart ||
+                         prev_hit->kind == BarlineKind::kRepeatBoth)) {
+                        trim_left = std::max(trim_left, repeat_trim);
+                    }
+                }
+                if (own_hit != nullptr && !own_hit->left_edge &&
+                    (own_hit->kind == BarlineKind::kRepeatEnd ||
+                     own_hit->kind == BarlineKind::kRepeatBoth)) {
+                    trim_right = std::max(trim_right, repeat_trim);
+                }
+                if (trim_left + trim_right < content.width - 4) {
+                    content.x += trim_left;
+                    content.width -= trim_left + trim_right;
+                }
+                const common::Rect box = expand_box_vertical(
+                    content, thresholds.crop.crop_margin_deg, system.deg, gray.height);
                 common::Image crop = detail::crop_image(page.image, box);
                 if (crop.empty()) {
                     add_warning(result, "measure_crop_empty", "measure crop is empty", box);

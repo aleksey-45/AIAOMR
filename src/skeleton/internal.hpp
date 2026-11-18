@@ -40,6 +40,7 @@ double adaptive_cut(const Gray& gray);
 std::vector<LineRun> line_runs(const Gray& gray, double cut);
 std::vector<int> ink_extents(const Gray& gray, double cut);
 
+
 // 五线组与 TAB 组配对后的系统核心；白边/裁片在 api 层加。
 struct SystemCore {
     int page{0};
@@ -51,6 +52,11 @@ struct SystemCore {
 };
 
 // thresholds 默认值 = 默认配置；生产路径由 api.cpp 从 SkeletonOptions 传入。
+// 小节裁片左右边界装饰（小节线/反复圆点）宽度：从 edge_x 向 direction(+1=向右/-1=向左) 搜索
+// max_trim_deg 内的墨迹；只有"装饰墨迹 + 明显空白间隔"才返回需裁掉的像素数（含 2px 线宽余量），
+// 否则返回 0（内容紧贴边界，宁可不裁也不切内容）。
+int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
+                       int direction, double max_trim_deg);
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
                                      std::vector<SkeletonWarning>& warnings,
                                      const SkeletonThresholds& thresholds = {});
@@ -66,6 +72,7 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
 struct BarlineHit {
     int box{0};
     BarlineKind kind{BarlineKind::kSingle};
+    bool left_edge{false};  // true=记号在本格左缘（系统首 |: 等被 measure_split 当装饰丢掉的情形）
 };
 
 // times=0：看到了 xN 记号但次数不可读。
