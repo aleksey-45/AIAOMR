@@ -13,11 +13,12 @@
 #include "tab_glyphs.hpp"
 
 // M3-TAB：TAB 数字块扫描。参考旧 v0 archive/.../locate/tab/{digit_scan,digit_read,slides}.py，
-// 判据按新页实测复核（P 页 TAB 弦距实测 30/35/53 px）。要点：
+// 判据按新页实测复核（P 页 TAB 弦距实测 30/35/53 px，V/hanabi 视频帧实测 26 px）。要点：
 //   - 坐标/单位归一化：输入是裁片像素坐标；所有长度阈值以 TAB 弦距为单位（见 api.hpp 文件头），
 //     不写死 P 页 px；输出证据框是裁片像素，列 x_ratio 由 api 层按 中心/裁片宽 换算；
 //   - 不抹弦线：这些谱的弦线在数字处断开，数字是独立连通域，只按形状剔除线/小节线/谱号碎块；
-//   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；
+//   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；video_scale=true
+//     （V 视频截图）时用本文件顶部的 V 实测常量覆盖字号带/括号带，并在 tab_glyphs 追加 V 软模板；
 //   - 滑弦斜线按"同弦中位高 × 0.82、宽 ≥ 高 × 0.90"剔除（config 的 slide_* 比值）；
 //   - 同弦相邻字形（间隙 ≤ glyph_gap_deg）合并成块，最多 max_glyphs 个；括号 `(3)` 剥离并标 tied；
 //   - 块中心离最近弦线 > string_center_max_deg 或分类不可读 → 块带原因码，不猜。
@@ -31,6 +32,12 @@ namespace {
 constexpr double kParenMinHeightDeg = 0.85;
 constexpr double kParenMaxWidthDeg = 0.35;
 constexpr double kParenMaxHeightDeg = 1.60;
+
+// V/hanabi 视频尺度实测判据（单位 TAB 弦距；69 显示格实测：数字高 0.88–0.92、数字宽 0.35–0.68、
+// 括号高约 1.19–1.20）。视频帧里品数 "1" 高 0.88–0.92、宽约 0.35，会同时落进 P 的括号判据
+// （高≥0.85、宽≤0.35）而被剥掉；V 尺度的括号更高更窄，所以用更严的括号带 + 更低的字号/宽度下限，
+// 把"1"和括号分开。V 值从 MeasureThresholds.video_scale 读取（configs/measure.toml 的
+// video_* 键，默认值=此处实测值），video_scale=true 时覆盖 P 口径。
 // 灰度跨度小于该值就认为裁片没有墨迹（旧 v0 digit_scan.py::_MIN_GRAY_SPAN）。
 constexpr int kMinGraySpan = 8;
 
@@ -190,13 +197,20 @@ double median_int(std::vector<int> values) {
     return static_cast<double>(values[middle]);
 }
 
-bool is_paren_shaped(int width, int height, double spacing) {
+bool is_paren_shaped(int width, int height, double spacing, bool video_scale,
+                     const MeasureThresholds& thresholds) {
     if (spacing <= 0.0) {
         return false;
     }
-    return static_cast<double>(width) <= kParenMaxWidthDeg * spacing &&
-           static_cast<double>(height) >= kParenMinHeightDeg * spacing &&
-           static_cast<double>(height) <= kParenMaxHeightDeg * spacing;
+    const double min_height = video_scale ? thresholds.video_scale.paren_min_height_deg
+                                          : kParenMinHeightDeg;
+    const double max_width = video_scale ? thresholds.video_scale.paren_max_width_deg
+                                        : kParenMaxWidthDeg;
+    const double max_height = video_scale ? thresholds.video_scale.paren_max_height_deg
+                                          : kParenMaxHeightDeg;
+    return static_cast<double>(width) <= max_width * spacing &&
+           static_cast<double>(height) >= min_height * spacing &&
+           static_cast<double>(height) <= max_height * spacing;
 }
 
 struct Candidate {
@@ -250,6 +264,8 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     scan.spacing = spacing;
 
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
+    // video_scale 真正生效：V（视频截图）尺度换字号带/括号判据 + V 软模板（见 tab_glyphs）。
+    const bool video_scale = context.video_scale;
     const double band_pad = digits.band_pad_deg * spacing;
     const int band_top = std::max(
         0, static_cast<int>(std::lround(static_cast<double>(tab_lines.front()) - band_pad)));
@@ -287,9 +303,12 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     }
     const ComponentMap map = components_of(ink, width, band_height);
 
-    const double min_width = digits.block_width_min_deg * spacing;
+    const MeasureThresholds& thresholds = options.thresholds;
+    const double min_width = (video_scale ? thresholds.video_scale.block_width_min_deg
+                                          : digits.block_width_min_deg) * spacing;
     const double max_width = digits.block_width_max_deg * spacing;
-    const double min_height = digits.block_height_min_deg * spacing;
+    const double min_height = (video_scale ? thresholds.video_scale.block_height_min_deg
+                                           : digits.block_height_min_deg) * spacing;
     const double max_height = digits.block_height_max_deg * spacing;
     const double min_area = digits.block_min_area_deg2 * spacing * spacing;
     const double max_line_distance = digits.string_center_max_deg * spacing;
@@ -303,7 +322,8 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
                                   static_cast<double>(component.height) >= min_height &&
                                   static_cast<double>(component.height) <= max_height &&
                                   static_cast<double>(component.area) >= min_area;
-        const bool paren = is_paren_shaped(component.width, component.height, spacing);
+        const bool paren = is_paren_shaped(component.width, component.height, spacing,
+                                           video_scale, thresholds);
         if (!glyph_shaped && !paren) {
             continue;
         }
@@ -383,7 +403,7 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     }
 
     GlyphClassifier classifier(options.thresholds.glyphs.template_width,
-                               options.thresholds.glyphs.template_height);
+                               options.thresholds.glyphs.template_height, video_scale);
     scan.blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
         // 块外接框按整组算（含括号，review 时能看清 `(3)` 的范围）。

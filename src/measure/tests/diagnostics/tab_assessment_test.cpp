@@ -48,7 +48,9 @@ constexpr UnitSpec kUnits[] = {
 std::vector<fs::path> list_images(const fs::path& dir) {
     std::vector<fs::path> files;
     for (const auto& entry : fs::directory_iterator(dir)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".png") {
+        const std::string extension = entry.path().extension().string();
+        if (entry.is_regular_file() &&
+            (extension == ".png" || extension == ".jpg" || extension == ".jpeg")) {
             files.push_back(entry.path());
         }
     }

@@ -121,6 +121,17 @@ struct MeasureThresholds {
         bool operator==(const Columns&) const = default;
     } columns;
 
+    // video_scale（V 视频截图）：覆盖 P 口径的字号带/括号带（单位 TAB 弦距；实测来源见 tab_digits.cpp）。
+    // 只有 MeasureContext.video_scale=true 时才使用；P/S 保持上面的默认值。
+    struct VideoScale {
+        double block_width_min_deg{0.25};   // V 数字宽下限（P 下界 0.15；同时剔除播放头细碎残片）
+        double block_height_min_deg{0.68};  // V 数字高下限（P 下界 0.45）
+        double paren_min_height_deg{1.02};  // V 括号高下限（V 数字 "1" 高 <=0.92，不会误判）
+        double paren_max_width_deg{0.30};   // V 括号宽上限（V 数字 "1" 宽约 0.35）
+        double paren_max_height_deg{1.45};  // V 括号高上限
+        bool operator==(const VideoScale&) const = default;
+    } video_scale;
+
     bool operator==(const MeasureThresholds&) const = default;
 };
 

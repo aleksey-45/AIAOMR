@@ -42,10 +42,11 @@ test::CropSpec digits_spec() {
 }
 
 detail::TabScan scan_of(const skeleton::MeasureCrop& crop,
-                        const measure::ReadOptions& options = measure::ReadOptions{}) {
+                        const measure::ReadOptions& options = measure::ReadOptions{},
+                        bool video_scale = false) {
     measure::MeasureContext context;
     context.strings = static_cast<int>(crop.tab_lines.size());
-    context.video_scale = false;
+    context.video_scale = video_scale;
     return detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
 }
 
@@ -335,5 +336,55 @@ TEST_CASE("tab_digits: config 阈值确有消费者（尺寸带/分类双闸改�
     REQUIRE(split.blocks.size() == 2);
     CHECK(split.blocks[0].value == 1);
     CHECK(split.blocks[1].value == 2);
+}
+
+TEST_CASE("tab_glyphs: video_scale 模板库仍能读旧二值模板字形（P 路径不回归）",
+          "[measure][tab_glyphs][video]") {
+    detail::GlyphClassifier video(16, 24, true);
+    for (int digit = 0; digit <= 9; ++digit) {
+        const auto& bitmap = detail::old_digit_bitmap(digit);
+        const std::vector<uint8_t> mask(bitmap.begin(), bitmap.end());
+        const detail::GlyphMatch match = video.classify(mask, 16, 24, 0.75, 0.05);
+        CHECK(match.digit == digit);
+        CHECK(match.accepted);
+    }
+}
+
+TEST_CASE("tab_digits: video_scale 真正生效（V 字号带收窄 + V 括号带不把数字当括号）",
+          "[measure][tab_digits][video]") {
+    // 1) 0.19x0.48 弦距的细碎墨块：P 带内是候选（报 glyph_unreadable），V 带内直接不是候选。
+    test::CropSpec spec = digits_spec();
+    skeleton::MeasureCrop crop = test::make_measure_crop(spec);
+    const int line_y = static_cast<int>(std::lround(crop.tab_lines[2]));
+    const int fragment_width = 6;    // 0.22 x 27 弦距
+    const int fragment_height = 13;  // 0.48 x 27 弦距
+    const int fragment_left = 150;
+    test::erase_line_run(crop.image, line_y, fragment_left - 2,
+                         fragment_left + fragment_width + 2);
+    test::fill_rect(crop.image, fragment_left, line_y - fragment_height / 2, fragment_width,
+                    fragment_height, 0);
+    CHECK_FALSE(scan_of(crop, measure::ReadOptions{}, false).blocks.empty());
+    CHECK(scan_of(crop, measure::ReadOptions{}, true).blocks.empty());
+
+    // 2) 细高竖条（0.22x0.96 弦距）：P 括号带（高≥0.85、宽≤0.35）会把它当括号剥掉 -> tied；
+    //    V 括号带（高≥1.02）不把它当括号，竖条按"判不准"处理，块不标 tied。
+    test::CropSpec tie_spec = digits_spec();
+    tie_spec.frets = {test::FretSpec{2, 220, 6, false}};
+    skeleton::MeasureCrop tie_crop = test::make_measure_crop(tie_spec);
+    const int tie_line = static_cast<int>(std::lround(tie_crop.tab_lines[2]));
+    const int bar_width = 6;
+    const int bar_height = 26;  // 0.96 x 27 弦距
+    const int bar_left = 205;   // 与数字的间隙 ≤ glyph_gap（0.35 弦距）
+    test::erase_line_run(tie_crop.image, tie_line, bar_left - 2, bar_left + bar_width + 2);
+    test::fill_rect(tie_crop.image, bar_left, tie_line - bar_height / 2, bar_width, bar_height,
+                    0);
+    const detail::TabScan p_scan = scan_of(tie_crop, measure::ReadOptions{}, false);
+    REQUIRE(p_scan.blocks.size() == 1);
+    CHECK(p_scan.blocks.front().tied);
+    CHECK(p_scan.blocks.front().value == 6);
+    const detail::TabScan v_scan = scan_of(tie_crop, measure::ReadOptions{}, true);
+    REQUIRE(v_scan.blocks.size() == 1);
+    CHECK_FALSE(v_scan.blocks.front().tied);
+    CHECK(v_scan.blocks.front().value == 6);
 }
 
