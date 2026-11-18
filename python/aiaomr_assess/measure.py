@@ -43,6 +43,7 @@ from . import skeleton as skeleton_mod
 STATUS_PASS = "pass"
 STATUS_FAIL = "fail"
 STATUS_PENDING = "pending"
+STATUS_RECORD = "record"   # 非门指标（gate=false）：只记录，不进 pass/fail 汇总
 STATUS_ERROR = "error"
 
 GATE_METRICS = (
@@ -261,8 +262,11 @@ def canonical_digest(dump_dir: Path) -> dict[str, Any]:
 
 
 def _metric(status: str, *, gate: bool, actual: Any = None, expected: Any = None,
-            detail: str = "", value: Any = None) -> dict[str, Any]:
+            detail: str = "", value: Any = None,
+            observed: str | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {"status": status, "gate": gate, "detail": detail}
+    if observed is not None:
+        payload["observed"] = observed
     if actual is not None or expected is not None:
         payload["actual"] = actual
         payload["expected"] = expected
@@ -316,6 +320,7 @@ def expected_tab_cells(expected: dict[str, Any]) -> dict[int, dict[str, Any]]:
                     else:
                         new_notes.append(pair)
         cells[index] = {
+            "printed": int(cell.get("printed", 0) or 0),
             "multi_rest_count": int(cell.get("multi_rest_count", 1)),
             "new_notes": new_notes,
             "tie_notes": tie_notes,
@@ -485,6 +490,49 @@ def evaluate_measure(expected: dict[str, Any], *,
         for pair in cell["tie_notes"]:
             actual_ties[(cell_index, pair[0], pair[1])] += 1
 
+    # 冲突/总量计数（review 用）：所有 expected 范围内实际检测 vs 排除冲突后被评分的部分。
+    conflict_meta = expected.get("truth_conflicts") or {}
+    conflict_cells = sorted(excluded)
+    conflict_printed = [int(expected_cells[cell].get("printed", 0) or 0)
+                        for cell in conflict_cells if cell in expected_cells]
+    total_notes = 0
+    total_ties = 0
+    total_columns = 0
+    excluded_conflict_notes = 0
+    excluded_conflict_ties = 0
+    excluded_conflict_columns = 0
+    scored_columns = 0
+    conflict_details: list[dict[str, Any]] = []
+    for cell_index in sorted(expected_indexes):
+        cell = actual_cells.get(cell_index) or {}
+        cell_notes = len(cell.get("new_notes") or [])
+        cell_ties = len(cell.get("tie_notes") or [])
+        cell_columns = int(cell.get("columns", 0) or 0)
+        total_notes += cell_notes
+        total_ties += cell_ties
+        total_columns += cell_columns
+        if cell_index in excluded:
+            excluded_conflict_notes += cell_notes
+            excluded_conflict_ties += cell_ties
+            excluded_conflict_columns += cell_columns
+        else:
+            scored_columns += cell_columns
+    for cell_index in conflict_cells:
+        if cell_index not in expected_cells:
+            continue
+        expected_cell = expected_cells[cell_index]
+        actual_cell = actual_cells.get(cell_index) or {}
+        conflict_details.append({
+            "cell": cell_index,
+            "printed": int(expected_cell.get("printed", 0) or 0),
+            "expected_new": [list(pair) for pair in expected_cell["new_notes"]],
+            "expected_ties": [list(pair) for pair in expected_cell["tie_notes"]],
+            "actual_new": [list(pair) for pair in (actual_cell.get("new_notes") or [])],
+            "actual_ties": [list(pair) for pair in (actual_cell.get("tie_notes") or [])],
+            "actual_columns": int(actual_cell.get("columns", 0) or 0),
+            "overlay": f"measure_{cell_index:03d}.overlay.png",
+        })
+
     if not dump.wired["tab"]:
         for name in ("tab_note_f1", "fabrication", "measure_coverage"):
             metrics[name] = _metric(
@@ -522,28 +570,31 @@ def evaluate_measure(expected: dict[str, Any], *,
             detail=(f"非 abstain 显示格 {covered}/{total_cells}（空列/休止/多小节格也算 covered）"
                     f"{'（V record-only）' if record_only else ''}"))
 
-    # tie（记录）：actual tied 块 vs truth tie_in 数量
+    # tie（记录项）：actual tied 块 vs truth tie_in 数量；status=record，observed 给参考
     if not dump.wired["tab"]:
         metrics["tab_tie_notes"] = _metric(
-            STATUS_PENDING, gate=False,
-            detail=dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
+            STATUS_RECORD, gate=False, observed=STATUS_PENDING,
+            detail=(dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
+            + "（记录项）")
     else:
         matched_ties = sum(min(count, actual_ties[key]) for key, count in expected_ties.items())
-        tie_status = STATUS_PASS if (sum(actual_ties.values()) == sum(expected_ties.values())
-                                     and matched_ties == sum(expected_ties.values())) \
-            else STATUS_FAIL
+        tie_observed = STATUS_PASS if (
+            sum(actual_ties.values()) == sum(expected_ties.values())
+            and matched_ties == sum(expected_ties.values())) else STATUS_FAIL
         metrics["tab_tie_notes"] = _metric(
-            tie_status, gate=False, actual=sum(actual_ties.values()),
+            STATUS_RECORD, gate=False, observed=tie_observed,
+            actual=sum(actual_ties.values()),
             expected=sum(expected_ties.values()),
             detail=(f"tied 块 actual={sum(actual_ties.values())} "
                     f"truth tie_in={sum(expected_ties.values())} matched={matched_ties}"
                     "（记录项；V 视频尺度可能不读 tie）"))
 
-    # 列顺序（记录）：expected tick 分组弦号序列 vs actual x_ratio 升序列弦号序列
+    # 列顺序（记录项）：expected tick 分组弦号序列 vs actual x_ratio 升序列弦号序列
     if not dump.wired["tab"]:
         metrics["tab_column_order_ok"] = _metric(
-            STATUS_PENDING, gate=False,
-            detail=dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
+            STATUS_RECORD, gate=False, observed=STATUS_PENDING,
+            detail=(dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
+            + "（记录项）")
     else:
         order_ok = 0
         order_compared = 0
@@ -561,7 +612,8 @@ def evaluate_measure(expected: dict[str, Any], *,
                 order_bad.append(cell_index)
         value = (order_ok / order_compared) if order_compared else 0.0
         metrics["tab_column_order_ok"] = _metric(
-            STATUS_FAIL if order_bad else STATUS_PASS, gate=False,
+            STATUS_RECORD, gate=False,
+            observed=STATUS_FAIL if order_bad else STATUS_PASS,
             value=round(value, 4), actual=f"{order_ok}/{order_compared}",
             expected="1.0",
             detail=(f"列顺序一致 {order_ok}/{order_compared} 格（expected 按 tick 分组、actual 按 "
@@ -578,10 +630,12 @@ def evaluate_measure(expected: dict[str, Any], *,
         if cell.get("abstain"):
             reasons[str(cell["abstain"])] += 1
     abstain_rate = (abstained / total_cells) if total_cells else 0.0
-    metrics["abstain_rate"] = _metric(
+    abstain_observed = (
         STATUS_PENDING if reasons.get("not_implemented") and abstained == total_cells
-        else (STATUS_PASS if abstain_rate <= 0.05 else STATUS_FAIL),
-        gate=False, value=round(abstain_rate, 4), actual=abstained,
+        else (STATUS_PASS if abstain_rate <= 0.05 else STATUS_FAIL))
+    metrics["abstain_rate"] = _metric(
+        STATUS_RECORD, gate=False, observed=abstain_observed,
+        value=round(abstain_rate, 4), actual=abstained,
         expected=total_cells,
         detail=(f"abstain={abstained}/{total_cells}（{abstain_rate:.1%}）"
                 + (f"；原因 {dict(sorted(reasons.items()))}" if reasons else "")
@@ -594,13 +648,18 @@ def evaluate_measure(expected: dict[str, Any], *,
     actual_columns = sum(int(cell.get("columns", 0) or 0)
                          for index, cell in actual_cells.items() if index in expected_indexes)
     metrics["columns"] = _metric(
-        STATUS_PASS if dump.wired["tab"] else STATUS_PENDING, gate=False,
-        actual=actual_columns,
-        expected=None, detail="dump 检测列数（记录项）")
+        STATUS_RECORD, gate=False,
+        observed=STATUS_PASS if dump.wired["tab"] else STATUS_PENDING,
+        actual=actual_columns, expected=None,
+        detail=(f"dump 检测列数 {actual_columns}（其中冲突格 {excluded_conflict_columns}、"
+                f"参与评分 {scored_columns}；记录项）"))
     metrics["notes"] = _metric(
-        STATUS_PASS if dump.wired["tab"] else STATUS_PENDING, gate=False,
-        actual=sum(actual_new.values()) + sum(actual_ties.values()),
-        expected=None, detail="dump 检测音数（含 tied；记录项）")
+        STATUS_RECORD, gate=False,
+        observed=STATUS_PASS if dump.wired["tab"] else STATUS_PENDING,
+        actual=total_notes + total_ties, expected=None,
+        detail=(f"dump 检测音数 {total_notes + total_ties}（新弹响 {total_notes} + tied "
+                f"{total_ties}；其中冲突格 {excluded_conflict_notes + excluded_conflict_ties}；"
+                "记录项）"))
 
     failures: list[str] = []
     pending: list[str] = []
@@ -621,9 +680,11 @@ def evaluate_measure(expected: dict[str, Any], *,
     else:
         status = STATUS_PASS
 
-    # 差异格（TAB 音维度，前 5）
+    # 真实差异格（TAB 音维度，前 5；truth_conflicts 冲突格已排除）
     diff_cells: list[int] = []
     for cell_index in sorted(expected_indexes):
+        if cell_index in excluded:
+            continue
         expected_cell = expected_cells[cell_index]
         actual_cell = actual_cells.get(cell_index) or {}
         if Counter(expected_cell["new_notes"]) != Counter(actual_cell.get("new_notes") or []):
@@ -647,6 +708,21 @@ def evaluate_measure(expected: dict[str, Any], *,
         "actual_notes": sum(actual_new.values()),
         "actual_ties": sum(actual_ties.values()),
         "actual_columns": actual_columns,
+        "truth_conflicts": {
+            "cells": conflict_cells,
+            "printed": conflict_printed,
+            "kind": conflict_meta.get("kind"),
+            "reason": conflict_meta.get("reason"),
+            "excluded_from": list(conflict_meta.get("excluded_from") or []),
+        },
+        "conflicts_detail": conflict_details,
+        "total_notes": total_notes,
+        "total_ties": total_ties,
+        "total_columns": total_columns,
+        "excluded_conflict_notes": excluded_conflict_notes,
+        "excluded_conflict_ties": excluded_conflict_ties,
+        "excluded_conflict_columns": excluded_conflict_columns,
+        "scored_columns": scored_columns,
         "abstained": abstained,
         "abstain_reasons": dict(sorted(reasons.items())),
         "readable_cells": total_cells - abstained,

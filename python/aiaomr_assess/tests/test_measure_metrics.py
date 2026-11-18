@@ -156,7 +156,12 @@ def test_tab_all_pass(tmp_path: Path) -> None:
     assert metrics["fabrication"]["actual"] == 0
     assert metrics["measure_coverage"]["value"] == 1.0
     assert metrics["tab_column_order_ok"]["value"] == 1.0
-    assert metrics["tab_tie_notes"]["status"] == "pass"
+    # 非门指标统一 record 状态（observed 保留参考判定），不显示 pass/fail
+    assert metrics["tab_tie_notes"]["status"] == "record"
+    assert metrics["tab_tie_notes"]["observed"] == "pass"
+    assert metrics["tab_column_order_ok"]["status"] == "record"
+    assert metrics["tab_column_order_ok"]["observed"] == "pass"
+    assert metrics["abstain_rate"]["status"] == "record"
     assert metrics["crop_ok"]["status"] == "pass"
     assert metrics["deterministic"]["status"] == "pass"
     assert metrics["fatal_free"]["status"] == "pass"
@@ -189,7 +194,8 @@ def test_tab_column_order_mismatch_is_record_only(tmp_path: Path) -> None:
     measures[0]["columns"] = [column(0.2, [note(2, 5)]), column(0.5, [note(1, 3)])]
     evaluation = evaluate(tmp_path, measures)
     order = evaluation["metrics"]["tab_column_order_ok"]
-    assert order["status"] == "fail" and order["gate"] is False
+    assert order["status"] == "record" and order["observed"] == "fail"
+    assert order["gate"] is False
     assert evaluation["status"] == "pass", evaluation["failures"]
 
 

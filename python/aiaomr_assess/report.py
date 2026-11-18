@@ -77,7 +77,18 @@ def _measure_metric(unit: dict[str, Any], name: str) -> str:
     if not metric:
         return "—"
     status = metric.get("status", "—")
+    observed = metric.get("observed")
     value = metric.get("value")
+    if status == "record":
+        # 非门指标：不显示 pass/fail，只显示 record 与参考值（observed 见 review/JSON）
+        suffix = "record"
+        if name in ("tab_note_f1", "measure_coverage", "abstain_rate",
+                    "tab_column_order_ok"):
+            return f"{value} {suffix}" if value is not None else suffix
+        if name in ("tab_tie_notes", "fabrication", "crop_ok"):
+            return (f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} "
+                    f"{suffix}")
+        return suffix
     if name in ("tab_note_f1", "measure_coverage", "abstain_rate",
                 "tab_column_order_ok"):
         return f"{value} {status}" if value is not None else status
@@ -87,7 +98,17 @@ def _measure_metric(unit: dict[str, Any], name: str) -> str:
         return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
     if name == "crop_ok":
         return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {status}"
+    del observed
     return status
+
+
+def _measure_conflicts_cell(unit: dict[str, Any]) -> str:
+    measure = unit.get("measure") or {}
+    conflicts = (measure.get("truth_conflicts") or {}).get("cells") or []
+    if not conflicts:
+        return "—"
+    printed = (measure.get("truth_conflicts") or {}).get("printed") or []
+    return f"{len(conflicts)}格" + (f"（printed {printed}）" if printed else "")
 
 
 def _measure_kind(unit: dict[str, Any]) -> str:
@@ -106,7 +127,7 @@ def _measure_cells_cell(unit: dict[str, Any]) -> str:
 
 def _measure_notes_cell(unit: dict[str, Any]) -> str:
     if unit.get("dev_only"):
-        return f"{_fmt(unit.get('notes'))}/{_fmt(unit.get('columns'))}"
+        return "—"  # dev-only 的 columns/notes 计数见 dev-only smoke 表
     measure = unit.get("measure") or {}
     return (f"{_fmt(measure.get('actual_notes'))}/{_fmt(measure.get('expected_notes'))}")
 
@@ -162,17 +183,18 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_metric_cell(unit, 'deterministic')} | "
                 f"{_metric_cell(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
     elif report.get("until") == "measure":
-        lines.append("| class | id | status | kind | cells covered/exp | "
-                     "notes/columns act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
+        lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
+                     "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
                      "fabrication | coverage | abstain | crop | deterministic | fatal_free | "
                      "review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             measure = unit.get("measure") or {}
             record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
             lines.append(
                 f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
-                f"{_measure_kind(unit)} | {_measure_cells_cell(unit)} | "
+                f"{_measure_kind(unit)} | {_measure_conflicts_cell(unit)} | "
+                f"{_measure_cells_cell(unit)} | "
                 f"{_measure_notes_cell(unit)} | "
                 f"{_measure_metric(unit, 'tab_note_f1')} | "
                 f"{_measure_metric(unit, 'tab_column_order_ok')} | "
@@ -342,6 +364,28 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_fmt(truth_info.get('scope_printed_to'))} |")
         lines.append("")
 
+        conflict_units = [
+            unit for unit in report.get("units", [])
+            if ((unit.get("measure") or {}).get("truth_conflicts") or {}).get("cells")]
+        lines.append("## truth_conflicts（expected 登记；已排除出准确率，coverage 仍算）")
+        lines.append("")
+        if conflict_units:
+            lines.append("| unit | cells | printed | kind | excluded_from | reason |")
+            lines.append("|---|---|---|---|---|---|")
+            for unit in conflict_units:
+                meta = (unit.get("measure") or {}).get("truth_conflicts") or {}
+                lines.append(
+                    f"| {unit.get('class')}/{unit.get('id')} | {meta.get('cells')} | "
+                    f"{meta.get('printed')} | {_fmt(meta.get('kind'))} | "
+                    f"{meta.get('excluded_from')} | {_fmt(meta.get('reason'))} |")
+            lines.append("")
+            lines.append("- 说明：这些格是 video/page 与 GP truth 的内容冲突（不是识别差异），"
+                         "已从 tab_note_f1 / fabrication / tab_column_order_ok 排除；"
+                         "逐格复核见各单元 review 目录 `measure_conflicts.md`。")
+        else:
+            lines.append("- 无（没有登记 truth_conflicts 的单元）")
+        lines.append("")
+
         dev_units = [unit for unit in report.get("units", []) if unit.get("dev_only")]
         if dev_units:
             lines.append("## dev-only smoke（无 truth：只验证 schema/overlay/计数，不算准确率）")
@@ -404,20 +448,21 @@ def render_markdown(report: dict[str, Any]) -> str:
             lines.append("- 无")
         lines.append("")
 
-        record_diffs = []
+        record_metrics = []
         for unit in report.get("units", []):
             for name, metric in ((unit.get("measure") or {}).get("metrics") or {}).items():
-                if metric.get("gate") or metric.get("status") == "pass":
+                if metric.get("gate"):
                     continue
-                record_diffs.append((unit, name, metric))
-        lines.append("## 记录项差异（不进硬门，供 Lead 判断）")
+                record_metrics.append((unit, name, metric))
+        lines.append("## 记录项（record，不参与硬门；observed 仅供判断）")
         lines.append("")
-        if record_diffs:
-            lines.append("| unit | metric | actual | expected | detail |")
-            lines.append("|---|---|---|---|---|")
-            for unit, name, metric in record_diffs:
+        if record_metrics:
+            lines.append("| unit | metric | status | observed | actual | expected | detail |")
+            lines.append("|---|---|---|---|---|---|---|")
+            for unit, name, metric in record_metrics:
                 lines.append(
                     f"| {unit.get('class')}/{unit.get('id')} | {name} | "
+                    f"{metric.get('status')} | {_fmt(metric.get('observed'))} | "
                     f"{_fmt(metric.get('actual', metric.get('value')))} | "
                     f"{_fmt(metric.get('expected'))} | {metric.get('detail', '')} |")
         else:
