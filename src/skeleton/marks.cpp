@@ -772,6 +772,8 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
     std::vector<BarCluster> clusters = bar_clusters(strokes, deg, thresholds);
     std::vector<int> boundary_hit(boxes.size(), -1);
     std::vector<BarlineKind> boundary_kind(boxes.size(), BarlineKind::kSingle);
+    std::vector<int> left_hit(boxes.size(), 0);
+    std::vector<BarlineKind> left_kind(boxes.size(), BarlineKind::kSingle);
     for (const BarCluster& cluster : clusters) {
         const double center = cluster.center();
         int boundary = -1;
@@ -795,14 +797,28 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
         const BarlineKind kind =
             classify_barline(cluster, deg, dots_left, dots_right, thresholds);
         if (boundary >= 0) {
-            boundary_hit[static_cast<std::size_t>(boundary)] = 1;
-            boundary_kind[static_cast<std::size_t>(boundary)] = kind;
+            if (kind == BarlineKind::kRepeatStart &&
+                boundary + 1 < static_cast<int>(boxes.size())) {
+                // 分格边界上的 |: 是**右侧格**的左缘（反复段首格）。记在左缘槽，
+                // 不能与右格右边界共用槽位，否则会被同一格的普通小节线覆盖。
+                left_hit[static_cast<std::size_t>(boundary) + 1] = 1;
+                left_kind[static_cast<std::size_t>(boundary) + 1] = kind;
+            } else if (kind == BarlineKind::kRepeatStart) {
+                // 系统末边界上的 |: 属于下一系统首格；本系统没有该格，只 warning 不硬塞。
+                marks.warnings.push_back(
+                    {"repeat_start_at_system_end",
+                     "repeat start barline at system end; owning measure is on the next system",
+                     common::Rect{cluster.left(), band_y0, cluster.right() - cluster.left() + 1,
+                                  band_y1 - band_y0}});
+            } else {
+                boundary_hit[static_cast<std::size_t>(boundary)] = 1;
+                boundary_kind[static_cast<std::size_t>(boundary)] = kind;
+            }
             continue;
         }
-        // 不在任何 box 右缘：反复记号可能被 measure_split 当系统装饰丢掉（系统首个 |:），
-        // 记在它所在的那一格；没有圆点证据的孤立竖线是装饰，忽略。
-        if (kind == BarlineKind::kRepeatStart || kind == BarlineKind::kRepeatBoth ||
-            kind == BarlineKind::kRepeatEnd) {
+        // 不在任何 box 右缘：反复起始记号可能被 measure_split 当系统装饰丢掉（系统首个 |:），
+        // 记在它所在的那一格左缘；没有圆点证据的孤立竖线是装饰，忽略。
+        if (kind == BarlineKind::kRepeatStart || kind == BarlineKind::kRepeatBoth) {
             const int box = box_containing(boxes, static_cast<int>(std::lround(center)));
             if (box >= 0) {
                 marks.barlines.push_back({box, kind, true});
@@ -810,12 +826,24 @@ StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system
         }
     }
     for (std::size_t index = 0; index < boxes.size(); ++index) {
+        if (left_hit[index] > 0) {
+            marks.barlines.push_back({static_cast<int>(index), left_kind[index], true});
+        }
         if (boundary_hit[index] > 0) {
-            marks.barlines.push_back({static_cast<int>(index), boundary_kind[index]});
+            marks.barlines.push_back({static_cast<int>(index), boundary_kind[index], false});
         }
     }
+    // 同一格的左缘记号排在右缘前（确定顺序；api 层再按 measure/side/kind 全局稳定排序）。
     std::sort(marks.barlines.begin(), marks.barlines.end(),
-              [](const BarlineHit& a, const BarlineHit& b) { return a.box < b.box; });
+              [](const BarlineHit& a, const BarlineHit& b) {
+                  if (a.box != b.box) {
+                      return a.box < b.box;
+                  }
+                  if (a.left_edge != b.left_edge) {
+                      return a.left_edge;
+                  }
+                  return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+              });
 
     // 2) 谱表上方文字带：xN 次数 / ending 括号与 pass / 导航候选
     //    文字带右端要盖过系统末条小节线：kletka 的 xN "4x" 印在末条小节线右侧约 1.5deg。

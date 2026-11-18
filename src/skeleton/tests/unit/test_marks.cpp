@@ -1,10 +1,19 @@
 // S3b 结构记号（小节线/反复/xN/ending/导航候选）单测。
 #include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <tuple>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "aiaomr/recognition/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
 
 #include "../../internal.hpp"
 #include "marks_test_utils.hpp"
@@ -103,8 +112,12 @@ TEST_CASE("S3 marks: 反复记号 |: / :| / :|: 用线簇 + 圆点分类", "[ske
         draw_barline(page.image, 404);
         draw_repeat_dots(page.image, 410, kStaffTop, kSpacing);
         const StructureMarks marks = detect(page);
-        REQUIRE(find_barline(marks, 0) != nullptr);
-        CHECK(find_barline(marks, 0)->kind == BarlineKind::kRepeatStart);
+        // 分格边界上的 |: 归属右侧格（box1）的左缘：旧实现记在左格右缘，会与 box0 的
+        // 普通小节线落到同一个 display measure（Lead 2026-11-18 报的重复缺陷）。
+        REQUIRE(find_barline(marks, 1) != nullptr);
+        CHECK(find_barline(marks, 1)->kind == BarlineKind::kRepeatStart);
+        CHECK(find_barline(marks, 1)->left_edge);
+        CHECK(find_barline(marks, 0) == nullptr);
     }
     SECTION("repeatEnd") {
         MarksPage page = make_marks_page();
