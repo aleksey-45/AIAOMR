@@ -101,6 +101,8 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
     // api.cpp：裁片
     t.crop.crop_margin_deg =
         value_of<double>(*table, "crop_margin_deg", t.crop.crop_margin_deg);
+    t.crop.boundary_trim_search_deg = value_of<double>(
+        *table, "boundary_trim_search_deg", t.crop.boundary_trim_search_deg);
     t.crop.max_crop_px = value_of<int>(*table, "max_crop_px", t.crop.max_crop_px);
 
     // meta.cpp：系统 header

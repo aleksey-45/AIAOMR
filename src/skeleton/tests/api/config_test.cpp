@@ -50,6 +50,7 @@ TEST_CASE("skeleton config: 覆盖各模块代表键生效", "[skeleton][config]
              {"staff_bar_coverage", 0.80},
              {"tab_bar_coverage", 0.70},
              {"crop_margin_deg", 0.75},
+             {"boundary_trim_search_deg", 1.2},
              {"max_crop_px", 2048},
              {"header_region_ratio", 0.3},
              {"header_window_deg", 9.0},
@@ -76,6 +77,7 @@ TEST_CASE("skeleton config: 覆盖各模块代表键生效", "[skeleton][config]
     CHECK(t.split.staff_bar_coverage == 0.80);
     CHECK(t.split.tab_bar_coverage == 0.70);
     CHECK(t.crop.crop_margin_deg == 0.75);
+    CHECK(t.crop.boundary_trim_search_deg == 1.2);
     CHECK(t.crop.max_crop_px == 2048);
     CHECK(t.header.region_ratio == 0.3);
     CHECK(t.header.window_deg == 9.0);
@@ -130,10 +132,11 @@ TEST_CASE("skeleton config: crop_margin_deg 真的改变裁片", "[skeleton][con
     REQUIRE(enlarged_result.ok());
     REQUIRE_FALSE(default_result.value().measures.empty());
     REQUIRE_FALSE(enlarged_result.value().measures.empty());
-    CHECK(enlarged_result.value().measures.front().box.width >
-          default_result.value().measures.front().box.width);
-    CHECK(enlarged_result.value().measures.front().box.height >=
+    // crop_margin_deg 只做纵向（上下）外扩；横向由边界装饰裁切决定，不随 margin 变化。
+    CHECK(enlarged_result.value().measures.front().box.height >
           default_result.value().measures.front().box.height);
+    CHECK(enlarged_result.value().measures.front().box.width ==
+          default_result.value().measures.front().box.width);
 }
 
 TEST_CASE("skeleton config: max_crop_px 触发 crop_scaled warning", "[skeleton][config]") {

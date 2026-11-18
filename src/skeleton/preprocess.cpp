@@ -174,4 +174,61 @@ std::vector<int> ink_extents(const Gray& gray, double cut) {
     return extents;
 }
 
+int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
+                        int direction, double max_trim_deg) {
+    if (gray.empty() || system.deg <= 0.0f) {
+        return 0;
+    }
+    const double deg = system.deg;
+    const int y0 = std::max(0, static_cast<int>(std::lround(system.staff_lines.front() - 0.5 * deg)));
+    const int y1 = std::min(gray.height,
+                            static_cast<int>(std::lround(system.tab_lines.back() + 0.5 * deg)) + 1);
+    std::vector<int> line_rows;
+    for (const float line_y : system.staff_lines) {
+        line_rows.push_back(static_cast<int>(std::lround(line_y)));
+    }
+    for (const float line_y : system.tab_lines) {
+        line_rows.push_back(static_cast<int>(std::lround(line_y)));
+    }
+    const auto is_line_row = [&line_rows](int y) {
+        for (const int line : line_rows) {
+            if (std::abs(y - line) <= 1) {
+                return true;
+            }
+        }
+        return false;
+    };
+    const int window = std::max(2, static_cast<int>(std::lround(max_trim_deg * deg)));
+    const int gap = std::max(2, static_cast<int>(std::lround(0.25 * deg)));
+    if (y1 <= y0 || window < gap) {
+        return 0;
+    }
+    int last_ink = 0;  // 距边缘的墨迹列偏移（1 起）；0=窗口内无墨
+    for (int offset = 1; offset <= window; ++offset) {
+        const int x = edge_x + direction * offset;
+        if (x < 0 || x >= gray.width) {
+            break;
+        }
+        for (int y = y0; y < y1; ++y) {
+            // 跳过五线/TAB 弦线那几行：横线穿过所有列，会把边界窗口全部算成"有墨"。
+            if (is_line_row(y)) {
+                continue;
+            }
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                last_ink = offset;
+                break;
+            }
+        }
+    }
+    if (last_ink == 0) {
+        return 0;
+    }
+    // 只有当装饰墨迹之后仍有空白间隔（内容还在更里面）才裁；内容紧贴窗口末尾时不动，
+    // 宁可不裁也不切到内容。
+    if (last_ink + gap >= window) {
+        return 0;
+    }
+    return last_ink + 2;  // 再多吃 2px，去掉线宽残边/抗锯齿
+}
+
 }  // namespace aiaomr::skeleton::detail
