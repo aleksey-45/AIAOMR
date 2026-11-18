@@ -88,7 +88,7 @@ def _check_measure(unit: Path) -> int:
     expected = measure_expected_loader.load_measure_expected(unit)
     if expected is None:
         return 0
-    truth_path = truth_file(unit)
+    truth_path = measure_truth_loader.resolve_truth_path(unit)
     if not truth_path.is_file():
         print(f"FAIL measure/{unit.name}: truth 缺失 {truth_path}")
         return 1

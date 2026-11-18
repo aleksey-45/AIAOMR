@@ -125,8 +125,113 @@ def _internal_string(py_string: int, string_count: int) -> int:
     return max(1, value)
 
 
+def load_measure_truth_json(path: Path) -> MeasureTruth:
+    """解析用户手写 truth JSON（视频里那份谱面的真值；格式见 assessment/V/hanabi/truth/truth-user.json）。
+
+    口径：
+    - `beats[].ticks` 是**该拍时值**（用户 truth 用 960/quarter），本层统一缩放到 480/quarter；
+    - 拍序即时间顺序（没有绝对 onset 字段），逐拍累加得到小节内 tick；
+    - `notes[].string` 已是 1=最低音弦；`tie`=本音向后连（tie_out）、
+      `tieFromPrevious`=本音是延续音（tie_in）；
+    - 多小节休止格的压缩由 skeleton expected 的 display_model 决定（structure 仍用同目录 gp5）。
+    """
+    import json
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    raw_measures = data.get("measures") or []
+    if not raw_measures:
+        raise MeasureTruthError(f"user truth 没有 measures: {path}")
+    tuning = data.get("tuning") or []
+    string_count = len(tuning) if tuning else 4
+    scale = TICKS_PER_BEAT / 960
+    notes_total = 0
+    rest_beats = 0
+    tie_in_total = 0
+    duration_histogram: dict[str, int] = {}
+    bar_mismatches: list[dict[str, Any]] = []
+    parsed: list[dict[str, Any]] = []
+    for position, measure in enumerate(raw_measures):
+        measure_no = int(measure.get("index", position + 1))
+        signature = measure.get("timeSignature") or {}
+        time_signature = {"beats": int(signature.get("numerator", 4)),
+                          "beat_type": int(signature.get("denominator", 4))}
+        bar_ticks = _bar_ticks(time_signature, TICKS_PER_BEAT)
+        beats: list[dict[str, Any]] = []
+        raw_onset = 0
+        total_ticks = 0
+        for beat in measure.get("beats") or []:
+            ticks = int(round(int(beat.get("ticks", 0) or 0) * scale))
+            duration = int(beat.get("duration", 0) or 0)
+            dots = int(beat.get("dots", 0) or 0)
+            is_rest = bool(beat.get("rest"))
+            notes_json: list[dict[str, Any]] = []
+            for note in beat.get("notes") or []:
+                string = int(note.get("string", 0) or 0)
+                if string <= 0:
+                    raise MeasureTruthError(f"measure {measure_no}: note 无弦号")
+                tie_in = bool(note.get("tieFromPrevious"))
+                tie_out = bool(note.get("tie"))
+                notes_json.append({"string": string,
+                                   "fret": int(note.get("fret", 0) or 0),
+                                   "tie_in": tie_in, "tie_out": tie_out})
+                if tie_in:
+                    tie_in_total += 1
+                notes_total += 1
+            if notes_json:
+                key = str(duration) + ("d" * dots) if duration else "?"
+                duration_histogram[key] = duration_histogram.get(key, 0) + 1
+            if is_rest:
+                rest_beats += 1
+            beats.append({"tick": int(round(raw_onset * scale)),
+                          "duration_ticks": ticks, "rest": is_rest,
+                          "notes": notes_json})
+            raw_onset += int(beat.get("ticks", 0) or 0)
+            total_ticks += ticks
+        if not beats:
+            beats = [{"tick": 0, "duration_ticks": bar_ticks, "rest": True, "notes": []}]
+            rest_beats += 1
+        if total_ticks != bar_ticks:
+            bar_mismatches.append({"measure": measure_no,
+                                   "sum_duration_ticks": total_ticks,
+                                   "bar_ticks": bar_ticks,
+                                   "time_signature": dict(time_signature)})
+        parsed.append({"index": measure_no,
+                       "printed": measure_no,
+                       "time_signature": time_signature,
+                       "bar_ticks": bar_ticks,
+                       "implicit_rest": False,
+                       "beats": beats})
+    warnings = ["measure truth 来自用户手写 JSON（以视频谱面为准）；"
+                "同曲 gp5 是另一份转写，仅用于显示格结构"]
+    return MeasureTruth(path=_display_path(path),
+                        ticks_per_beat=TICKS_PER_BEAT,
+                        string_count=string_count,
+                        measures=parsed,
+                        notes_total=notes_total,
+                        rest_beats=rest_beats,
+                        tie_in_total=tie_in_total,
+                        duration_histogram=duration_histogram,
+                        multi_voice_measures=[],
+                        bar_mismatches=bar_mismatches,
+                        warnings=warnings)
+
+
+def resolve_truth_path(unit_path: Path) -> Path:
+    """按 manifest.truth 解析 measure truth 路径；缺 manifest 时回退 truth/<unit>.gp5。"""
+    import json
+
+    manifest = unit_path / "manifest.json"
+    if manifest.is_file():
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        truth = data.get("truth") or {}
+        rel = truth.get("path")
+        if rel:
+            return unit_path / rel
+    return unit_path / "truth" / f"{unit_path.name}.gp5"
+
+
 def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
-    """解析 GP5 truth 的逐小节 beats/notes；同一进程内按 (路径,size,mtime) 缓存。"""
+    """解析 measure truth（.gp5 或用户手写 .json）；同一进程内按 (路径,size,mtime) 缓存。"""
     path = Path(truth_path)
     try:
         stat = path.stat()
@@ -136,6 +241,11 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
     cached = _CACHE.get(cache_key)
     if cached is not None:
         return cached
+
+    if path.suffix.lower() == ".json":
+        truth_json = load_measure_truth_json(path)
+        _CACHE[cache_key] = truth_json
+        return truth_json
 
     try:
         import guitarpro
@@ -323,15 +433,39 @@ def build_expected_cells(measure_truth: MeasureTruth,
 
 def build_measure_expected(unit: str, unit_path: Path,
                            skeleton_expected: dict[str, Any]) -> dict[str, Any]:
-    """从 GP5 truth + skeleton expected 生成 expected/measure.json 内容（冻结用）。"""
-    truth_path = unit_path / "truth" / f"{unit}.gp5"
+    """从 measure truth（gp5 或用户 JSON）+ skeleton expected 生成 expected/measure.json（冻结用）。
+
+    - measure 音符/连音以 manifest.truth 声明的文件为准（hanabi 用手写 JSON：视频谱面真值）；
+    - 显示格结构（小节数/多小节压缩/印刷号）仍用同曲 gp5（两份转写的小节结构一致）。
+    """
+    truth_path = resolve_truth_path(unit_path)
+    if not truth_path.is_file():
+        raise MeasureTruthError(f"measure truth 缺失: {truth_path}")
     measure_truth = load_measure_truth(truth_path)
-    structure = structure_truth.load_gp5(truth_path)
+    structure_path = unit_path / "truth" / f"{unit}.gp5"
+    if not structure_path.is_file():
+        if truth_path.suffix.lower() == ".gp5":
+            structure_path = truth_path
+        else:
+            raise MeasureTruthError(
+                f"{unit}: 缺 gp5 结构参考 truth/{unit}.gp5（显示格结构需要）")
+    structure = structure_truth.load_gp5(structure_path)
     cells = build_expected_cells(measure_truth, skeleton_expected, structure)
     scope = skeleton_expected.get("truth_scope") or {}
     note_count = measure_truth.note_count_in_scope(cells)
     expanded = sum(int(cell["multi_rest_count"]) for cell in cells)
-    gated = bool(skeleton_expected.get("gated", str(skeleton_expected.get("class", "P")) == "P"))
+    existing_expected = unit_path / "expected" / "measure.json"
+    existing_gated: bool | None = None
+    if existing_expected.is_file():
+        try:
+            import json
+
+            existing_gated = json.loads(
+                existing_expected.read_text(encoding="utf-8")).get("gated")
+        except Exception:  # 旧文件损坏时回退默认
+            existing_gated = None
+    gated_default = str(skeleton_expected.get("class", "P")) == "P"
+    gated = bool(existing_gated) if existing_gated is not None else gated_default
     record_only = not gated
     pending: list[str] = []
     if record_only:
@@ -342,8 +476,8 @@ def build_measure_expected(unit: str, unit_path: Path,
             str(measure_truth.multi_voice_measures[:10]))
     if measure_truth.tie_in_total:
         pending.append(
-            f"truth 有 {measure_truth.tie_in_total} 个 tie 延续音：expected 标 tie_in/tie_out；"
-            "C++ M3 输出需拆成相邻 Beat 的 tie 标志（M3e）")
+            f"truth 有 {measure_truth.tie_in_total} 个 tie 延续音："
+            "TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）")
     if measure_truth.bar_mismatches:
         pending.append(f"truth 有 {len(measure_truth.bar_mismatches)} 个小节时值不自洽："
                        + str([item["measure"] for item in measure_truth.bar_mismatches[:8]]))
@@ -359,7 +493,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "record_only": record_only,
         "ticks_per_beat": measure_truth.ticks_per_beat,
         "truth": {
-            "path": f"truth/{unit}.gp5",
+            "path": truth_path.relative_to(unit_path).as_posix(),
             "gp5_measures": len(measure_truth.measures),
             "string_count": measure_truth.string_count,
             "notes_total": measure_truth.notes_total,
