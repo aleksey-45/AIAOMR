@@ -190,7 +190,15 @@ int band_completeness_score(const SystemBand& band) {
 }
 
 bool lower_band_preferred(const SystemBand& upper, const SystemBand& lower) {
-    return band_completeness_score(lower) > band_completeness_score(upper);
+    const int upper_score = band_completeness_score(upper);
+    const int lower_score = band_completeness_score(lower);
+    if (upper_score != lower_score) {
+        return lower_score > upper_score;
+    }
+    // 线数相同：带上下白边墨迹更多的一版更完整（另一帧可能把符梁/高音符截断）。
+    const long upper_ink = upper.top_ink + upper.bottom_ink;
+    const long lower_ink = lower.top_ink + lower.bottom_ink;
+    return lower_ink > upper_ink + 30;
 }
 
 }  // namespace
@@ -287,6 +295,21 @@ std::vector<SystemBand> detect_system_bands(const GrayImage& gray) {
         band.y1 = std::min(gray.height, blocks[end_index].end + bottom_margin);
         band.staff_lines = blocks[index].lines;
         band.tab_lines = end_index == index ? 0 : blocks[end_index].lines;
+        // 统计带上下白边里的墨迹：同一系统在两帧里可能一个完整、一个被截断，
+        // 完整版本的墨迹更多，拼接时优先选完整版本（完整覆盖截断）。
+        const int height = band.y1 - band.y0;
+        const int top_strip = std::max(8, height / 4);
+        const int bottom_strip = std::max(8, height / 8);
+        for (int y = band.y0; y < std::min(band.y1, band.y0 + top_strip); ++y) {
+            for (int x = 0; x < gray.width; ++x) {
+                band.top_ink += gray.at(x, y) < kDarkThreshold ? 1 : 0;
+            }
+        }
+        for (int y = std::max(band.y0, band.y1 - bottom_strip); y < band.y1; ++y) {
+            for (int x = 0; x < gray.width; ++x) {
+                band.bottom_ink += gray.at(x, y) < kDarkThreshold ? 1 : 0;
+            }
+        }
         if (band.y1 - band.y0 >= 20) {
             bands.push_back(band);
         }

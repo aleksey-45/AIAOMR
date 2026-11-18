@@ -404,11 +404,19 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             std::max(role_right, items[static_cast<std::size_t>(timesig_index)].abs_x1);
     }
     role_right = std::max(role_right, key_right);
+    // 角色法可能漏掉调号（V 视频尺度/调号变化时模板对不上）：用"墨块并串"的兜底右缘
+    // 再补一次，避免调号残留在第一格裁片左边；并串遇到大间隙会停，不会吞掉第一个内容字形。
+    int header_right = -1;
     if (role_right >= 0) {
-        header.header_right =
-            std::min(gray.width,
-                     role_right +
-                         static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg)));
+        header_right =
+            role_right +
+            static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
+    }
+    if (fallback_right > header_right) {
+        header_right = fallback_right;
+    }
+    if (header_right >= 0) {
+        header.header_right = std::min(gray.width, header_right);
     } else if (fallback_right >= 0) {
         header.header_right = fallback_right;
         header.warnings.push_back(

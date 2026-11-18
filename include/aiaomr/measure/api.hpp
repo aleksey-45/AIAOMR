@@ -161,6 +161,9 @@ struct MeasureFrame {
     int index{0};
     common::Image image;              // 小节裁片（已裁 header）
     std::vector<float> tab_lines;     // 相对裁片左上角，overlay 画列中心线用
+    int printed{0};                   // 印刷小节号（0=不可读/无），contact 标题用
+    int multi_rest_count{1};          // >1：该格代表 N 个实际小节
+    bool header_clipped{false};       // 裁片是否裁掉了系统 header 区
 };
 
 // 整曲结果容器：CLI 聚合逐格 read_measure；dump/review 共用。

@@ -6,6 +6,60 @@
 
 namespace aiaomr::skeleton::detail {
 
+// 超高音符/符梁会伸出五线带：在该小节 x 区间内、上下各 cap 范围内找暗行，
+// 把裁片纵向扩到能覆盖这些墨迹，避免符梁被切到框外。
+common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double max_extend_deg,
+                               float deg, int page_height, double cut) {
+    if (gray.empty() || deg <= 0.0f) {
+        return box;
+    }
+    const int x0 = std::clamp(box.x, 0, gray.width);
+    const int x1 = std::clamp(box.x1(), 0, gray.width);
+    if (x1 <= x0) {
+        return box;
+    }
+    const int extend = std::max(1, static_cast<int>(std::lround(max_extend_deg * deg)));
+    const int top_limit = std::max(0, box.y - extend);
+    const int bottom_limit = std::min(page_height, box.y1() + extend);
+    // 容错优先：斜符梁在单行内只有几个像素也算墨迹。
+    const int min_ink = std::max(2, (x1 - x0) / 80);
+    const auto row_ink = [&gray, x0, x1, cut](int y) {
+        int count = 0;
+        for (int x = x0; x < x1; ++x) {
+            count += gray.at(x, y) < cut ? 1 : 0;
+        }
+        return count;
+    };
+    // 从带边缘向外找同一团墨迹（符梁/符干可能连成一小片）：允许 <=4 行空白，
+    // 一直扩到墨迹团的最外沿；遇到较大空白就停，避免吞到相邻系统。
+    constexpr int kGapRows = 6;
+    int y0 = box.y;
+    int gap = 0;
+    for (int y = box.y - 1; y >= top_limit; --y) {
+        if (row_ink(y) >= min_ink) {
+            y0 = y;
+            gap = 0;
+        } else if (++gap > kGapRows) {
+            break;
+        }
+    }
+    y0 = std::max(top_limit, y0 - 2);
+    int y1 = box.y1();
+    gap = 0;
+    for (int y = box.y1(); y < bottom_limit; ++y) {
+        if (row_ink(y) >= min_ink) {
+            y1 = y + 1;
+            gap = 0;
+        } else if (++gap > kGapRows) {
+            break;
+        }
+    }
+    y1 = std::min(bottom_limit, y1 + 2);
+    const int top = std::max(top_limit, y0);
+    const int bottom = std::min(bottom_limit, std::max(y1, top + 1));
+    return common::Rect{box.x, top, box.width, std::max(0, bottom - top)};
+}
+
 // 裁片纵向（上下）外扩 margin_deg；横向不外扩（左右边界装饰在 crop_box 里裁掉）。
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height) {

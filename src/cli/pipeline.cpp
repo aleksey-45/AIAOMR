@@ -301,8 +301,9 @@ int run_command(const RunOptions& run) {
             measure_result.measures.push_back(std::move(data));
             if (want_frames) {
                 // 导出只接收小节级信息（图 + 相对 TAB 弦位）；不把 skeleton 结构传给 measure 层。
-                measure_result.frames.push_back(
-                    measure::MeasureFrame{crop.index, crop.image, crop.tab_lines});
+                measure_result.frames.push_back(measure::MeasureFrame{
+                    crop.index, crop.image, crop.tab_lines, crop.printed,
+                    crop.multi_rest_count, crop.header_clipped});
             }
         }
         if (measure_result.measures.empty()) {

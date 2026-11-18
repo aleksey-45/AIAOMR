@@ -100,7 +100,8 @@
 
 ## 2. 字体、字号与线宽
 
-- 字体优先级：`Noto Sans CJK SC` → `DejaVu Sans` → `Arial`；不能用系统默认字体（不可复现）。
+- 字体：review 图统一用 OpenCV Hershey 矢量字体（`FONT_HERSHEY_SIMPLEX`，字号 0.45、线宽 1）；
+  不用像素点阵字体，避免缺字被画成 `?`；同一输入两跑逐字节一致。
 - 字号：`font_px = clamp(12, round(0.012 * min(w, h)), 28)`；标签内边距 3 px。
 - 线宽：`line_px = clamp(1, round(min(w, h) / 1000 + 1), 3)`；轮廓/错误可 +1 px。
 - 标签：白字黑底（65% 不透明），单行；超长截断为 `前缀…`，完整内容进 `annotations.json`。
@@ -196,4 +197,5 @@
 - `single/` 只用于 `run --review` 单曲测试；`assessment` 用 class 目录，两者不混用。
 - 小节 contact（measure 层写）：`measures_contact_N.png`。逐格用**原始裁片**（无损、不缩放），
   单元格宽度=裁片实际宽度，按实际长度逐行排版（行宽上限约 2000 px、页高上限约 2400 px），
-  一张放不下就续写 `measures_contact_2.png`、`_3`…；每格标题为 `M<index>`。
+  一张放不下就续写 `measures_contact_2.png`、`_3`…；每格标题为 `M<index>`，多小节休止加 `xN`，
+  header 被裁的加 `hdr`；边框颜色：蓝=`#40A9FF` 普通格、橙=`#F28C28` header 被裁、黄=`#FFD400` 多小节休止。

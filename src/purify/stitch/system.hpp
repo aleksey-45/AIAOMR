@@ -21,6 +21,8 @@ struct SystemBand {
     int core_y1{0};
     int staff_lines{0};   // 五线块的行数（正常 5）
     int tab_lines{0};     // TAB 块的行数（正常 4–6）；0 表示没检测到第二块
+    long top_ink{0};      // 带上方白边里的墨迹量（超高音符/符梁；截断帧会偏少）
+    long bottom_ink{0};   // 带下方白边里的墨迹量
 };
 
 // 从灰度图检测系统带；行方向找连续长横线，再按系统间距分组。
