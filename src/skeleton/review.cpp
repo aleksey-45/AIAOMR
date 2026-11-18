@@ -105,6 +105,7 @@ struct AnnotationItem {
     std::string color;
     std::string label;      // 机器可读记录里的完整文字（进 annotations）
     std::string tag_text;   // 图上只画这段短文字（空=用 label）；避免长 message 盖住乐谱
+    std::string side;       // barline 专用："start"=本格左缘 / "end"=本格右缘；空=不适用
     bool draw_tag{true};
     std::optional<double> confidence;
     std::optional<std::string> reason;
@@ -290,7 +291,7 @@ std::vector<LegendEntry> systems_legend() {
         {std::string(kColorHeader), "header"},
         {std::string(kColorWarning), "warning"},
         {std::string(kColorMultiRest), "multirest"},
-        {std::string(kColorBarline), "barline/repeat"},
+        {std::string(kColorBarline), "barline/repeat (start=left,end=right)"},
         {std::string(kColorEnding), "ending"},
         {std::string(kColorNavigation), "navigation"},
         {std::string(kColorPrinted), "printed"},
@@ -304,7 +305,7 @@ std::vector<LegendEntry> measures_legend() {
         {std::string(kColorPrinted), "printed"},
         {std::string(kColorMultiRest), "multirest"},
         {std::string(kColorHeader), "header"},
-        {std::string(kColorBarline), "barline"},
+        {std::string(kColorBarline), "barline (start=left,end=right)"},
         {std::string(kColorWarning), "warning"},
     };
 }
@@ -523,6 +524,9 @@ common::Json AnnotationLog::to_json(bool images) const {
                          if (a->measure != b->measure) {
                              return a->measure < b->measure;
                          }
+                         if (a->side != b->side) {
+                             return a->side < b->side;
+                         }
                          if (a->bbox.y != b->bbox.y) {
                              return a->bbox.y < b->bbox.y;
                          }
@@ -547,6 +551,9 @@ common::Json AnnotationLog::to_json(bool images) const {
         entry["bbox"] = rect_to_json(item->bbox);
         entry["color"] = item->color;
         entry["label"] = item->label;
+        if (!item->side.empty()) {
+            entry["side"] = item->side;
+        }
         entry["confidence"] = item->confidence.has_value() ? common::Json(*item->confidence)
                                                            : common::Json(nullptr);
         entry["reason"] = item->reason.has_value() ? common::Json(*item->reason)
@@ -611,6 +618,10 @@ const MeasureCrop* find_measure(const SkeletonResult& result, int index) {
         }
     }
     return nullptr;
+}
+
+std::string barline_side_name(BarlineSide side) {
+    return side == BarlineSide::kStart ? "start" : "end";
 }
 
 std::string barline_label(BarlineKind kind) {
@@ -961,7 +972,8 @@ PagePlan plan_page(int page_index, int page_width, int page_height, int page_cou
         }
     }
 
-    // 小节线（红粗线）：画在记号所属显示格的小节框右边界。
+    // 小节线（红粗线）：side=end 画在所属显示格的小节框右边界，side=start 画左边界。
+    // 反复段起始 |: 属于该格左缘（M3 的 |:、hanabi M67 / yuai M66 的 |: 都靠 side 定位）。
     for (const BarlineMark& mark : result.meta.barlines) {
         const MeasureCrop* measure = find_measure(result, mark.measure);
         if (measure == nullptr || measure->page != page_index) {
@@ -979,9 +991,11 @@ PagePlan plan_page(int page_index, int page_width, int page_height, int page_cou
             bottom = static_cast<int>(std::lround(static_cast<double>(system->tab_lines.back())));
         }
         const int thickness = std::max(2, plan.style.thickness);
+        const bool at_start = mark.side == BarlineSide::kStart;
+        const int line_x = at_start ? box.x - thickness / 2 : box.x1() - thickness / 2;
         const common::Rect line =
-            clamp_rect(common::Rect{box.x1() - thickness / 2, top, thickness, bottom - top},
-                       page_width, page_height);
+            clamp_rect(common::Rect{line_x, top, thickness, bottom - top}, page_width,
+                       page_height);
         if (line.empty()) {
             continue;
         }
@@ -991,6 +1005,7 @@ PagePlan plan_page(int page_index, int page_width, int page_height, int page_cou
         // 单选小节线占绝大多数：只画线不画文字，避免每个小节边界都盖一条标签。
         item.draw_tag = mark.kind != BarlineKind::kSingle;
         item.tag_text = barline_short_tag(mark.kind);
+        item.side = barline_side_name(mark.side);
         item.system = measure->system;
         item.measure = mark.measure;
         add(std::move(item));

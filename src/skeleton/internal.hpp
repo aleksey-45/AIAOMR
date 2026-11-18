@@ -72,7 +72,9 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
 struct BarlineHit {
     int box{0};
     BarlineKind kind{BarlineKind::kSingle};
-    bool left_edge{false};  // true=记号在本格左缘（系统首 |: 等被 measure_split 当装饰丢掉的情形）
+    // true=记号在本格左缘（反复段起始 |:，含被 measure_split 当装饰丢掉的系统首 |:），
+    // false=本格右缘。api 层映射为 BarlineSide，并据此决定 review 画左边界还是右边界。
+    bool left_edge{false};
 };
 
 // times=0：看到了 xN 记号但次数不可读。
@@ -104,6 +106,17 @@ struct StructureMarks {
 StructureMarks detect_structure_marks(const Gray& gray, const SystemCore& system,
                                       const std::vector<common::Rect>& boxes, double cut,
                                       const SkeletonThresholds& thresholds = {});
+
+// --- api 层结构记号落表规则（声明在内部头，便于单测直接注入脏数据验证） ---
+
+// 系统局部 BarlineHit → 全曲 BarlineMark：left_edge=true→side=start、measure=该格；
+// false→side=end、measure=该格。repeat_counts/endings/navigations 映射保持旧语义。
+void map_system_marks(SkeletonResult& result, const StructureMarks& marks,
+                      const std::vector<int>& box_global);
+
+// 全曲 barline 收尾：按 (measure, side, kind) 稳定排序 + 去重；反复 start/end 配对（栈），
+// 不配对给 repeat_unclosed warning（只告警不失败；页面/视频范围截断时会剩 start）。
+void normalize_barlines(SkeletonResult& result);
 
 // --- S4 印刷号链 + 多小节休止计数（每个系统的局部 box 索引 0 起） ---
 

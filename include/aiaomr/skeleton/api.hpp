@@ -42,9 +42,14 @@ enum class BarlineKind {
     kRepeatBoth,
 };
 
+// 小节线属于显示格的哪一侧：start=该格左缘（反复段起始的 |:），end=该格右缘（绝大多数小节线）。
+// measure 的语义始终是"该 boundary 所属的显示格"：start 于是 = 反复段首格，end = 本格末尾。
+enum class BarlineSide { kStart, kEnd };
+
 struct BarlineMark {
     int measure{0};
     BarlineKind kind{BarlineKind::kSingle};
+    BarlineSide side{BarlineSide::kEnd};
 };
 
 // 反复次数 xN；times=0 表示看到了记号但次数不可读。

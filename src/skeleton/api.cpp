@@ -50,31 +50,51 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg) 
     return true;
 }
 
-int to_global(const std::vector<int>& box_global, int box) {
+}  // namespace
+
+namespace detail {
+namespace {
+
+int to_global_box(const std::vector<int>& box_global, int box) {
     if (box < 0 || static_cast<std::size_t>(box) >= box_global.size()) {
         return 0;
     }
     return box_global[static_cast<std::size_t>(box)];
 }
 
-// 系统局部记号 → 全曲显示格编号（SkeletonResult 只存全局编号）。
-void map_system_marks(SkeletonResult& result, const detail::StructureMarks& marks,
-                      const std::vector<int>& box_global) {
-    for (const detail::BarlineHit& hit : marks.barlines) {
-        const int measure = to_global(box_global, hit.box);
-        if (measure > 0) {
-            result.meta.barlines.push_back({measure, hit.kind});
+// warning 的 where：取该显示格裁片框（已裁 header/边界装饰，仅作定位参考）。
+std::optional<common::Rect> measure_where(const SkeletonResult& result, int measure) {
+    for (const MeasureCrop& crop : result.measures) {
+        if (crop.index == measure) {
+            return crop.box;
         }
     }
-    for (const detail::RepeatHit& hit : marks.repeats) {
-        const int measure = to_global(box_global, hit.box);
+    return std::nullopt;
+}
+
+}  // namespace
+
+// 系统局部记号 → 全曲显示格编号（SkeletonResult 只存全局编号）。
+void map_system_marks(SkeletonResult& result, const StructureMarks& marks,
+                      const std::vector<int>& box_global) {
+    for (const BarlineHit& hit : marks.barlines) {
+        const int measure = to_global_box(box_global, hit.box);
+        if (measure <= 0) {
+            continue;
+        }
+        // left_edge=true 是该格左缘（反复段起始 |:）→ side=start；否则右缘 → side=end。
+        result.meta.barlines.push_back(
+            {measure, hit.kind, hit.left_edge ? BarlineSide::kStart : BarlineSide::kEnd});
+    }
+    for (const RepeatHit& hit : marks.repeats) {
+        const int measure = to_global_box(box_global, hit.box);
         if (measure > 0) {
             result.meta.repeat_counts.push_back({measure, hit.times});
         }
     }
-    for (const detail::EndingHit& hit : marks.endings) {
-        const int from = to_global(box_global, hit.from_box);
-        int to = to_global(box_global, hit.to_box);
+    for (const EndingHit& hit : marks.endings) {
+        const int from = to_global_box(box_global, hit.from_box);
+        int to = to_global_box(box_global, hit.to_box);
         if (to <= 0) {
             to = from;
         }
@@ -82,13 +102,82 @@ void map_system_marks(SkeletonResult& result, const detail::StructureMarks& mark
             result.meta.endings.push_back({from, to, hit.pass});
         }
     }
-    for (const detail::NavigationHit& hit : marks.navigations) {
-        const int measure = to_global(box_global, hit.box);
+    for (const NavigationHit& hit : marks.navigations) {
+        const int measure = to_global_box(box_global, hit.box);
         if (measure > 0) {
             result.meta.navigations.push_back({measure, hit.kind});
         }
     }
 }
+
+void normalize_barlines(SkeletonResult& result) {
+    std::vector<BarlineMark>& barlines = result.meta.barlines;
+    // 确定顺序：measure → side（start 先）→ kind。旧实现只按系统内 box 顺序，跨系统/同格
+    // 两条记录的先后不稳定；排序后 JSON 可 diff。
+    std::stable_sort(barlines.begin(), barlines.end(),
+                     [](const BarlineMark& a, const BarlineMark& b) {
+                         if (a.measure != b.measure) {
+                             return a.measure < b.measure;
+                         }
+                         if (a.side != b.side) {
+                             return static_cast<int>(a.side) < static_cast<int>(b.side);
+                         }
+                         return static_cast<int>(a.kind) < static_cast<int>(b.kind);
+                     });
+    // 同一 (measure, side, kind) 只留一条（映射重复/多系统边界重叠时去重）。
+    barlines.erase(std::unique(barlines.begin(), barlines.end(),
+                               [](const BarlineMark& a, const BarlineMark& b) {
+                                   return a.measure == b.measure && a.side == b.side &&
+                                          a.kind == b.kind;
+                               }),
+                   barlines.end());
+
+    // 反复自洽检查（只告警不失败）：start 入栈、end 出栈；:|: 结账后在同一 measure 重新开账。
+    std::vector<int> open_starts;
+    for (const BarlineMark& mark : barlines) {
+        switch (mark.kind) {
+            case BarlineKind::kRepeatStart:
+                open_starts.push_back(mark.measure);
+                break;
+            case BarlineKind::kRepeatEnd:
+                if (!open_starts.empty()) {
+                    open_starts.pop_back();
+                } else {
+                    result.warnings.push_back(
+                        {"repeat_unclosed",
+                         "repeat_end at measure " + std::to_string(mark.measure) +
+                             " without matching repeat_start",
+                         measure_where(result, mark.measure)});
+                }
+                break;
+            case BarlineKind::kRepeatBoth:
+                if (!open_starts.empty()) {
+                    open_starts.pop_back();
+                } else {
+                    result.warnings.push_back(
+                        {"repeat_unclosed",
+                         "repeat_both at measure " + std::to_string(mark.measure) +
+                             " without matching repeat_start",
+                         measure_where(result, mark.measure)});
+                }
+                open_starts.push_back(mark.measure + 1);
+                break;
+            default:
+                break;
+        }
+    }
+    for (const int measure : open_starts) {
+        result.warnings.push_back(
+            {"repeat_unclosed",
+             "repeat_start at measure " + std::to_string(measure) +
+                 " has no matching repeat_end (page/video range may be truncated)",
+             measure_where(result, measure)});
+    }
+}
+
+}  // namespace detail
+
+namespace {
 
 struct HeaderRef {
     int measure{0};
@@ -344,7 +433,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 box_global.push_back(measure.index);
                 result.measures.push_back(std::move(measure));
             }
-            map_system_marks(result, marks, box_global);
+            detail::map_system_marks(result, marks, box_global);
             headers.push_back(
                 HeaderRef{box_global.empty() ? 0 : box_global.front(), header});
         }
@@ -360,6 +449,7 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         return common::make_error(common::ErrorCode::kSkeletonFailed,
                                   "skeleton: no measure crop produced");
     }
+    detail::normalize_barlines(result);
     finalize_meta(result, headers);
     return result;
 }
@@ -398,6 +488,16 @@ const char* barline_name(BarlineKind kind) {
             return "repeat_both";
     }
     return "single";
+}
+
+const char* barline_side_name(BarlineSide side) {
+    switch (side) {
+        case BarlineSide::kStart:
+            return "start";
+        case BarlineSide::kEnd:
+            return "end";
+    }
+    return "end";
 }
 
 const char* navigation_name(NavigationKind kind) {
@@ -455,8 +555,9 @@ common::Json to_json(const SkeletonResult& result) {
     meta["key_changes"] = std::move(keys);
     common::Json barlines = common::Json::array();
     for (const BarlineMark& mark : result.meta.barlines) {
-        barlines.push_back(
-            common::Json{{"measure", mark.measure}, {"kind", barline_name(mark.kind)}});
+        barlines.push_back(common::Json{{"measure", mark.measure},
+                                        {"kind", barline_name(mark.kind)},
+                                        {"side", barline_side_name(mark.side)}});
     }
     meta["barlines"] = std::move(barlines);
     common::Json repeats = common::Json::array();
