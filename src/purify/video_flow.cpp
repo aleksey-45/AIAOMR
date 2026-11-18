@@ -46,8 +46,8 @@ common::Image whiten_masked(const common::Image& image, const Mask& mask) {
 // 谱面只有黑白两色。视频 UI 叠色（黄色小节高亮、青/蓝播放头竖线、蓝色进度条）与普通黑白灰的
 // 差异体现在 HSV 的 S 和 V：这些像素 S 明显偏高且 V 很亮；按 S+V 双阈值抹白，容错优先。
 int suppress_video_color_ui(common::Image& image) {
-    constexpr int kSaturationMin = 20;  // S 阈值（0..255）：明显带色（容错放宽）
-    constexpr int kValueMin = 170;      // V 阈值：只涂亮色叠加，暗色/墨迹边缘不动
+    constexpr int kChromaMin = 8;       // RGB max-min 阈值：大于它 = 明显不是黑白
+    constexpr int kValueMin = 170;      // 亮度阈值：亮 -> 白，暗 -> 黑
     if (image.channels < 3 || image.empty()) {
         return 0;
     }
@@ -57,21 +57,78 @@ int suppress_video_color_ui(common::Image& image) {
         for (int x = 0; x < image.width; ++x) {
             uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
             const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
-            if (max_channel < kValueMin) {
-                continue;
-            }
             const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
-            const int saturation = (max_channel - min_channel) * 255 / max_channel;
-            if (saturation < kSaturationMin) {
+            if (max_channel - min_channel <= kChromaMin) {
                 continue;
             }
-            pixel[0] = 255;
-            pixel[1] = 255;
-            pixel[2] = 255;
+            // 亮色叠在纸上 -> 抹白；暗色叠在墨线上 -> 抹黑（恢复被盖住的线）。
+            const uint8_t value = max_channel >= kValueMin ? 255 : 0;
+            pixel[0] = value;
+            pixel[1] = value;
+            pixel[2] = value;
             ++removed;
         }
     }
     return removed;
+}
+
+// 修谱线：按"行内连续暗像素 run"识别五线/TAB 谱线行（run 长），只补相邻暗像素之间的小缺口，
+// 保证谱线连贯；文字/音符/符梁行 run 短，不受影响。
+int repair_horizontal_lines(common::Image& image) {
+    constexpr int kDarkLuminance = 120;
+    constexpr int kMinRunPercent = 50;
+    constexpr int kMaxGap = 60;
+    if (image.channels < 3 || image.empty()) {
+        return 0;
+    }
+    const int width = image.width;
+    const int min_run = std::max(1, width * kMinRunPercent / 100);
+    int repaired = 0;
+    for (int y = 0; y < image.height; ++y) {
+        uint8_t* row = image.row(y);
+        int run = 0;
+        int longest = 0;
+        int first = -1;
+        int last = -1;
+        for (int x = 0; x < width; ++x) {
+            const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
+            const int luminance =
+                (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+            if (luminance < kDarkLuminance) {
+                ++run;
+                longest = std::max(longest, run);
+                if (first < 0) {
+                    first = x;
+                }
+                last = x;
+            } else {
+                run = 0;
+            }
+        }
+        if (longest < min_run) {
+            continue;
+        }
+        int previous = -1;
+        for (int x = first; x <= last; ++x) {
+            const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
+            const int luminance =
+                (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+            if (luminance >= kDarkLuminance) {
+                continue;
+            }
+            if (previous >= 0 && x - previous - 1 <= kMaxGap) {
+                for (int fill = previous + 1; fill < x; ++fill) {
+                    uint8_t* target = row + static_cast<std::size_t>(fill) * image.channels;
+                    target[0] = 0;
+                    target[1] = 0;
+                    target[2] = 0;
+                    ++repaired;
+                }
+            }
+            previous = x;
+        }
+    }
+    return repaired;
 }
 
 // 找非空白墨迹边界（行/列暗像素数 > 2），外扩 margin；全白返回空矩形。
@@ -198,6 +255,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
             // 黄色小节高亮/青蓝播放线/蓝色进度条不是谱面内容：先按颜色抹白，避免被当成
             // 竖线参与小节切分（yuai 的播放头曾把高亮小节切成两段）。
             suppress_video_color_ui(frame);
+            repair_horizontal_lines(frame);
         }
         UiMaskResult ui = detect_ui_mask(frame);
         if (ui.coverage > max_ui_cover) {
@@ -275,6 +333,12 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
     }
     append_warnings(set.report.warnings, stitched.warnings);
     append_stitched_pages(stitched, source_map, "frame_", options, set);
+    if (options.clean_video_ui && options.suppress_color_ui) {
+        // 拼页后再修一次谱线，保证跨帧接缝处五线/TAB 线连续。
+        for (PurifiedPage& page : set.pages) {
+            repair_horizontal_lines(page.image);
+        }
+    }
 
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
