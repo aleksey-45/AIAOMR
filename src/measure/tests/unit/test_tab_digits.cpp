@@ -413,4 +413,33 @@ TEST_CASE("measure: SVG 冷启动字形模板覆盖 0-9 且格式合法", "[meas
         CAPTURE(digit);
         CHECK(thin_seen[digit]);
     }
+    for (const detail::SoftTemplateHex& item : detail::svg_mute_digit_hex()) {
+        CHECK(item.digit == detail::kMuteLabel);
+        CHECK(item.hex.size() == 16u * 24u * 2u);
+    }
+    for (const detail::SoftTemplateHex& item : detail::svg_mute_thin_digit_hex()) {
+        CHECK(item.digit == detail::kMuteLabel);
+        CHECK(item.hex.size() == 16u * 24u * 2u);
+    }
+}
+
+TEST_CASE("measure: 闷音 X 单块识别为 mute、不猜品位", "[measure][tab][mute]") {
+    test::CropSpec spec = digits_spec();
+    const int line_y = test::tab_line_of(spec, 1);
+    const int center_x = 260;
+    skeleton::MeasureCrop crop = test::make_measure_crop(spec);
+    // X：两条对角笔画（高/宽约 0.9 弦距，比品数字更宽更高）；谱线在 X 处断开。
+    const int half = 11;
+    test::erase_line_run(crop.image, line_y, center_x - half - 2, center_x + half + 2);
+    for (int step = -half; step <= half; ++step) {
+        test::fill_rect(crop.image, center_x + step, line_y + step, 2, 2, 0);
+        test::fill_rect(crop.image, center_x + step, line_y - step, 2, 2, 0);
+    }
+    const detail::TabScan scan = scan_of(crop);
+    const std::vector<const detail::TabBlock*> blocks = readable_blocks(scan);
+    REQUIRE(blocks.size() == 1);
+    CHECK(blocks.front()->mute);
+    CHECK(blocks.front()->value == 0);
+    CHECK(blocks.front()->string == 1);
+    CHECK_FALSE(blocks.front()->tied);
 }

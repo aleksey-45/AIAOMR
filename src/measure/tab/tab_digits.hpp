@@ -28,7 +28,7 @@ struct TabBlock {
     int string{0};                    // GP5 弦号：strings - tab_line_index + 1（1=最低音弦）；0=未判
     bool tied{false};                 // 被一对括号夹住（`(3)` / `(12)`，不算新弹响）
     bool readable{false};
-    bool mute{false};                 // 闷音 x；M3b 无样本（P 语料无 x），恒 false
+    bool mute{false};                 // 闷音 X（SVG x.svg 模板，单独成块；value=0）
     int value{-1};                    // 0..99；readable=false 时 -1
     double confidence{0.0};           // 块内各字形模板分的最小值
     std::string reason;               // readable=false 的原因码
@@ -43,6 +43,11 @@ struct TabScan {
 
 // 扫描一个小节裁片的 TAB 数字块。输入只有小节图与相对弦线（measure 输入契约）；
 // 前置：image 已校验、tab_lines 非空。
+// 括号 / 闷音 X 的形状候选判据（tab_shapes.cpp）。
+bool is_paren_shaped(int width, int height, double spacing, bool video_scale,
+                     const MeasureThresholds& thresholds);
+bool is_mute_candidate(int width, int height, int area, double spacing, double min_area);
+
 TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& tab_lines,
                         const MeasureContext& context, const ReadOptions& options);
 

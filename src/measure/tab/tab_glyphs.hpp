@@ -18,8 +18,12 @@
 namespace aiaomr::measure::detail {
 
 // 单个字形的分类结果；accepted=false 表示判不准（digit=-1，调用方不得猜）。
+// 模板类别数：0..9 = 品数，10 = 闷音 X。
+constexpr int kGlyphClassCount = 11;
+constexpr int kMuteLabel = 10;
+
 struct GlyphMatch {
-    int digit{-1};         // 0..9；-1 = 不可读
+    int digit{-1};         // 0..9 = 品数，10 = X（mute）；-1 = 不可读
     double score{0.0};     // 最佳类别的模板分（0..1，各类取变体最大值）
     double margin{0.0};    // 最佳与次佳类别的分差（0..1）
     bool accepted{false};  // score >= accept_min 且 margin >= margin_min
@@ -34,8 +38,10 @@ public:
     GlyphClassifier(int canvas_width, int canvas_height, bool video_scale = false);
 
     // mask：字形墨迹掩码（0=纸、非 0=墨），mask_width/mask_height 为外接框像素。
+    // allow_mute=true 时才把类别 10（X）纳入分类；普通数字字形不参与 X 类别，避免 X 模板
+    // 抢走本应读成数字的字形（只有 X 候选带才允许判 mute）。
     GlyphMatch classify(const std::vector<uint8_t>& mask, int mask_width, int mask_height,
-                        double accept_min, double margin_min) const;
+                        double accept_min, double margin_min, bool allow_mute = false) const;
 
     int canvas_width() const { return canvas_width_; }
     int canvas_height() const { return canvas_height_; }
@@ -48,7 +54,7 @@ private:
 
     int canvas_width_{16};
     int canvas_height_{24};
-    std::array<std::vector<Template>, 10> digits_;
+    std::array<std::vector<Template>, kGlyphClassCount> digits_;
 };
 
 // 等比 letterbox 到画布 + 5 抽头高斯模糊（σ≈0.8，与旧 v0 tab/glyphs.py::normalize 一致）。

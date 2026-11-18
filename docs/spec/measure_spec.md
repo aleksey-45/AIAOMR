@@ -79,6 +79,10 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 - 规范化画布 **16×24、行优先**；旧项目二值模板 1 hex/像素，P 实测软模板 **2 hex/像素（6bit 灰度）**；
 - 旧模板来自 `archive/aiaomr-python-v0`（二值、`dilate×2`）；P 软模板由 truth 反推标签 +
   k-means（每数字 3 个变体）标定，来源与限制写在模板文件头；
+- **闷音 X**：和品数走同一条分类链（模板标签 10，模板来自同一批 SVG 资产 `x.svg`）。X 比数字更宽
+  更高（约 0.85–1.0 × 0.9–1.2 弦距），单独一条候选带（0.55–1.45 / 0.65–1.55 弦距、宽高比 ≤1.8），
+  且**不并进数字块**（波浪线/连音线也不进）；分类为 X 时块 `mute=true`、`value=0`（不猜品位，
+  JSON `mute:true`，evidence kind=`tab_mute`、label=`X`）。X 与数字混组 → 不猜（glyph_unreadable）。
 - **SVG 冷启动模板**：旧 v0 的 `assets/glyphs/*.svg`（本项目刻印样本矢量化，0–9，无第三方字体）
   已迁入 `assets/glyphs/`，由 `tools/gen_tab_glyph_templates.py` 按同一 16×24 归一化流程生成
   `src/measure/tab/tab_glyph_svg_templates.cpp`（0–9 各 1 个 soft 模板 + 1 个 thin 变体）；

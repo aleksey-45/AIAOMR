@@ -42,7 +42,7 @@ struct TabNote {
     int string{0};
     int fret{0};
     bool tied{false};
-    bool mute{false};
+    bool mute{false};  // 闷音 X（M3b：SVG x.svg 模板识别，fret=0，不参与音高）
 };
 
 // 同一 x 位置的一组 TAB 数字（和弦/单音）；x_ratio 见文件头归一化口径。

@@ -178,6 +178,9 @@ std::string evidence_color(const std::string& kind) {
     if (kind == "tab_tie" || kind == "tie") {
         return "#00ACC1";  // 连音括号：青
     }
+    if (kind == "tab_mute") {
+        return "#8E24AA";  // 闷音 X：紫
+    }
     return "#FFD400";  // 原因码 / 低置信：黄
 }
 

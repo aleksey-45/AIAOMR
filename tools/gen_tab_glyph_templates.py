@@ -131,6 +131,13 @@ def quantize(canvas: np.ndarray) -> str:
 
 
 def main() -> None:
+    text = (ASSETS / "x.svg").read_text(encoding="utf-8")
+    mute_mask = render(text)
+    if mute_mask.sum() == 0:
+        raise SystemExit("empty glyph: x")
+    mute_canvas = normalize(mute_mask)
+    mute_thin_mask = erode(mute_mask)
+    mute_thin_canvas = normalize(mute_thin_mask if mute_thin_mask.sum() > 0 else mute_mask)
     base, thin = {}, {}
     for label in LABELS:
         svg = (ASSETS / f"{label}.svg").read_text(encoding="utf-8")
@@ -169,7 +176,28 @@ def main() -> None:
     lines += [
         "}};",
         "",
+        "// 闷音 X 字形（同一套 SVG 资产），标签 10 = muted。",
+        "constexpr std::array<SoftTemplateHex, 1> kSvgMuteHex = {{",
+        '    {10, "' + quantize(mute_canvas) + '"},',
+        "}};",
+        "",
+        "constexpr std::array<SoftTemplateHex, 1> kSvgMuteThinHex = {{",
+        '    {10, "' + quantize(mute_thin_canvas) + '"},',
+        "}};",
+        "",
         "}  // namespace",
+        "",
+        "const std::vector<SoftTemplateHex>& svg_mute_digit_hex() {",
+        "    static const std::vector<SoftTemplateHex> templates(kSvgMuteHex.begin(),",
+        "                                                        kSvgMuteHex.end());",
+        "    return templates;",
+        "}",
+        "",
+        "const std::vector<SoftTemplateHex>& svg_mute_thin_digit_hex() {",
+        "    static const std::vector<SoftTemplateHex> templates(kSvgMuteThinHex.begin(),",
+        "                                                            kSvgMuteThinHex.end());",
+        "    return templates;",
+        "}",
         "",
         "const std::vector<SoftTemplateHex>& svg_soft_digit_hex() {",
         "    static const std::vector<SoftTemplateHex> templates(kSvgSoftDigitHex.begin(),",

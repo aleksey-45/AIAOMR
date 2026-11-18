@@ -27,6 +27,9 @@ const std::vector<SoftTemplateHex>& video_soft_digit_hex();
 // thin 为细笔画变体（V 视频尺度用）。生成脚本：tools/gen_tab_glyph_templates.py。
 const std::vector<SoftTemplateHex>& svg_soft_digit_hex();
 const std::vector<SoftTemplateHex>& svg_thin_digit_hex();
+// 闷音 X 模板（标签 10）。
+const std::vector<SoftTemplateHex>& svg_mute_digit_hex();
+const std::vector<SoftTemplateHex>& svg_mute_thin_digit_hex();
 
 
 }  // namespace aiaomr::measure::detail
