@@ -8,7 +8,7 @@
     "kind": "video_screenshot",
     "origin_name": "打上花火",
     "license": "internal-only",
-    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。"
+    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。measure 音符以用户手写真值 truth/truth-user.json 为准（视频谱面；与同目录 gp5 转写在 6 个小节的上/下行不同）；gp5 仅用于显示格结构参考。"
   },
   "images": [
     "images/page_001.png",
@@ -17,8 +17,8 @@
     "images/page_004.png"
   ],
   "truth": {
-    "type": "gp5",
-    "path": "truth/hanabi.gp5"
+    "type": "json",
+    "path": "truth/truth-user.json"
   },
   "page_scope": [
     1,
@@ -41,5 +41,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。"
+  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。measure 音符以用户手写真值 truth/truth-user.json 为准（视频谱面；与同目录 gp5 转写在 6 个小节的上/下行不同）；gp5 仅用于显示格结构参考。"
 }
