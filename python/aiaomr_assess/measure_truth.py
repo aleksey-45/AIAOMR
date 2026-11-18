@@ -331,10 +331,11 @@ def build_measure_expected(unit: str, unit_path: Path,
     scope = skeleton_expected.get("truth_scope") or {}
     note_count = measure_truth.note_count_in_scope(cells)
     expanded = sum(int(cell["multi_rest_count"]) for cell in cells)
-    record_only = str(skeleton_expected.get("class", "P")) != "P"
+    gated = bool(skeleton_expected.get("gated", str(skeleton_expected.get("class", "P")) == "P"))
+    record_only = not gated
     pending: list[str] = []
     if record_only:
-        pending.append("非 P class：measure 指标只记录，不参与硬门（crop/deterministic/fatal_free 除外）")
+        pending.append("record-only：measure 指标只记录，不参与硬门（crop/deterministic/fatal_free 除外）")
     if measure_truth.multi_voice_measures:
         pending.append(
             "truth 有多声部小节（M3 计划要求三连音/多声部 abstain）：" +
@@ -354,6 +355,7 @@ def build_measure_expected(unit: str, unit_path: Path,
         "class": skeleton_expected.get("class", "P"),
         "expected_version": 1,
         "frozen_at": "2026-11-17",
+        "gated": gated,
         "record_only": record_only,
         "ticks_per_beat": measure_truth.ticks_per_beat,
         "truth": {

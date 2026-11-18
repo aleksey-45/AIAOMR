@@ -152,8 +152,10 @@ def validate_measure_expected(expected: dict[str, Any],
     _check(int(scope.get("note_count", -1)) == note_count,
            f"truth_scope.note_count={scope.get('note_count')} 与 cells 音数 {note_count} 不一致",
            errors)
-    _check(bool(expected.get("record_only")) == (str(expected.get("class")) != "P"),
-           "record_only 必须与 class 对应（非 P = record-only）", errors)
+    # gated=true 表示该单元参加 truth 硬门（默认仅 P；V/hanabi 经用户要求也可 gated）。
+    gated = bool(expected.get("gated", str(expected.get("class")) == "P"))
+    _check(bool(expected.get("record_only")) == (not gated),
+           "record_only 必须等于 not gated（gated 默认仅 P；V 单元可显式 gated=true）", errors)
     pending = expected.get("pending")
     _check(isinstance(pending, list) and all(isinstance(item, str) for item in pending),
            "pending 必须是字符串列表", errors)

@@ -4,8 +4,9 @@
   "unit": "hanabi",
   "class": "V",
   "expected_version": 1,
+  "gated": true,
   "frozen_at": "2026-11-17",
-  "record_only": true,
+  "record_only": false,
   "ticks_per_beat": 480,
   "truth": {
     "path": "truth/hanabi.gp5",
@@ -5159,8 +5160,8 @@
     }
   ],
   "pending": [
-    "非 P class：measure 指标只记录，不参与硬门（crop/deterministic/fatal_free 除外）",
+    "V/hanabi 参加 truth 硬门（用户要求，全流程验收）：tab 指标与 P 同门",
     "truth 有 69 个 tie 延续音：expected 标 tie_in/tie_out；C++ M3 输出需拆成相邻 Beat 的 tie 标志（M3e）"
   ],
-  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 107 小节 / 305 音 / 50 个休止 beat；expected cells=69、展开小节=107、scope 内音数=305。本单元 class!=P：只记录，不硬门（crop/deterministic/fatal_free 除外）。"
+  "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 107 小节 / 305 音 / 50 个休止 beat；expected cells=69、展开小节=107、scope 内音数=305。V 视频尺度按 truth 硬门（用户要求）：与 P 使用同一组 TAB 指标；V 字形模板按视频尺度校准，限制写进 review。"
 }
