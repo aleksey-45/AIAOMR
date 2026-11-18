@@ -5,6 +5,8 @@
 #include <fstream>
 #include <utility>
 #include <vector>
+#include <cstdio>
+#include <cstdlib>
 
 #include "internal.hpp"
 

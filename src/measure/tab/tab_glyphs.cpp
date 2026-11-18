@@ -294,19 +294,46 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
     }
     double best_score = -1.0;
     double second_score = -1.0;
+    int second_digit = -1;
     for (int digit = 0; digit < class_count; ++digit) {
         const double score = scores[static_cast<std::size_t>(digit)];
         if (score > best_score) {
             second_score = best_score;
+            second_digit = match.digit;
             best_score = score;
             match.digit = digit;
         } else if (score > second_score) {
             second_score = score;
+            second_digit = digit;
         }
     }
     match.score = best_score;
     match.margin = best_score - second_score;
     match.accepted = match.digit >= 0 && best_score >= accept_min && match.margin >= margin_min;
+    // 5/6 消歧：V 视频字形里 5 与 6 相似度常只差 0.001~0.03；用结构特征补齐——
+    // 5 的顶部有横杠（规范化画布前 40% 行里出现接近满行的墨迹），6 顶部只有笔画。
+    if (!match.accepted && best_score >= accept_min && margin_min <= 0.05 &&
+        ((match.digit == 6 && second_digit == 5) ||
+         (match.digit == 5 && second_digit == 6))) {
+        const int top_rows = std::max(1, canvas_height_ * 2 / 5);
+        int top_bar = 0;
+        for (int y = 0; y < top_rows; ++y) {
+            int run = 0;
+            for (int x = 0; x < canvas_width_; ++x) {
+                run += normalized[static_cast<std::size_t>(y) * canvas_width_ + x] > 0.1f ? 1 : 0;
+            }
+            top_bar = std::max(top_bar, run);
+        }
+        if (top_bar >= canvas_width_ * 3 / 4) {
+            match.digit = 5;
+            match.accepted = true;
+            match.margin = std::max(match.margin, margin_min);
+        } else if (top_bar <= canvas_width_ / 2) {
+            match.digit = 6;
+            match.accepted = true;
+            match.margin = std::max(match.margin, margin_min);
+        }
+    }
     return match;
 }
 

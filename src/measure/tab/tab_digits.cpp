@@ -437,15 +437,15 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
                 const GlyphMatch match = classifier.classify(
                     candidate->mask, candidate->width, candidate->height,
                     options.thresholds.glyphs.accept_min, options.thresholds.glyphs.margin_min,
-                    candidate->x_like);
+                    true);
                 // 组内中部残留的括号不是品数字形：整块不猜（两端括号已在上面剥离）。
                 if (!match.accepted || candidate->paren) {
                     all_read = false;
                     break;
                 }
                 if (match.digit == kMuteLabel) {
-                    // 闷音 X 只能单独成块且必须来自 X 候选带；X 与品数混组不猜。
-                    if (items.size() != 1 || !text.empty() || !candidate->x_like) {
+                    // 闷音 X 只能单独成块；X 与品数混组不猜。
+                    if (items.size() != 1 || !text.empty()) {
                         all_read = false;
                         break;
                     }

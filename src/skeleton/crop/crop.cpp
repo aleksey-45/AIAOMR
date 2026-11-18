@@ -6,8 +6,9 @@
 
 namespace aiaomr::skeleton::detail {
 
-// 找 header 右缘左侧最近的一条"字形空白列"：跳过谱线/弦线本身（横线每列都有墨），
-// 只看字形/音符墨迹；最多回退到系统左缘。用于兜底并串略微过头时不切断第一个音符。
+// 找 header 右缘附近的"字形空白列"（跳过谱线/弦线本身）：仅当右缘落进墨迹里时才
+// 向左回退一小段（<=28px），避免切到第一个内容字形；若右缘本身已是空白列则保持不变，
+// 防止退过 header 前面的空白/水印区导致 header 反而不裁。
 int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
                          const std::vector<float>& line_ys) {
     if (gray.empty() || x <= 0) {
@@ -24,16 +25,22 @@ int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, dou
             }
         }
     }
-    for (int candidate = std::min(x, gray.width - 1); candidate >= std::max(0, x_min);
-         --candidate) {
-        bool ink = false;
-        for (int y = top; y < bottom && !ink; ++y) {
-            if (line_row[static_cast<std::size_t>(y)] != 0) {
-                continue;
+    const auto column_has_ink = [&](int column) {
+        for (int y = top; y < bottom; ++y) {
+            if (line_row[static_cast<std::size_t>(y)] == 0 && gray.at(column, y) < cut) {
+                return true;
             }
-            ink = gray.at(candidate, y) < cut;
         }
-        if (!ink) {
+        return false;
+    };
+    const int start_x = std::min(x, gray.width - 1);
+    if (!column_has_ink(start_x)) {
+        return start_x;
+    }
+    constexpr int kMaxBackPx = 28;
+    const int floor_x = std::max(std::clamp(x_min, 0, x), start_x - kMaxBackPx);
+    for (int candidate = start_x; candidate >= floor_x; --candidate) {
+        if (!column_has_ink(candidate)) {
             return candidate;
         }
     }
