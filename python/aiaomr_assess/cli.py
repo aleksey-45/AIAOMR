@@ -1001,10 +1001,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.until == "skeleton" else
             "measure 模式（M3-TAB，只评 TAB 读谱、不含节奏）：P 硬门 tab_note_f1>=0.95、"
             "fabrication=0、measure_coverage=1.0、crop_ok、deterministic、fatal_free；"
-            "tab_tie_notes/tab_column_order_ok/abstain_rate 记录。V/hanabi record-only 只硬门 "
-            "crop/deterministic/fatal_free；V/yuai、V/stay_with_me 无 truth 走 dev-only smoke"
+            "tab_tie_notes/tab_column_order_ok/abstain_rate 记录。V/hanabi 也按 truth 硬门"
+            "（gated=true；expected.truth_conflicts 的 6 格视频/GP truth 内容冲突排除出准确率，"
+            "coverage 仍算）；V/yuai、V/stay_with_me 无 truth 走 dev-only smoke"
             "（exit/schema/overlay/计数，不评准确率、不算失败）。"
-            if args.until == "measure" else
             "recognition 以 --class 提示模式运行（无 DEEPSEEK_API_KEY，AI 路径未执行）；"
             "purify 只做结构 smoke（页数/内容框/掩码尺寸/审核图），没有像素或音符级 truth 门。")
         notes_detail: list[str] = []
@@ -1039,8 +1039,9 @@ def main(argv: list[str] | None = None) -> int:
                  "tied 块 vs truth tie_in 数量。"),
                 "节奏/时值/bar 自洽已从本模块删除（待新节奏设计）；expected/measure.json 不变。",
                 "old_man_and_sea 只评测 truth_scope=印刷 1–38 的 17 个显示格；整页其余只记录。",
-                ("V/hanabi（record_only）只记录指标、只硬门 crop/deterministic/fatal_free；"
-                 "V/yuai、V/stay_with_me 无 truth → dev-only smoke，不算失败。"),
+                ("V/hanabi 按 truth 硬门（gated）：expected.truth_conflicts 的 6 格 video/GP truth 冲突"
+                 "已登记并从 tab_note_f1/fabrication/列顺序中排除，coverage 仍算；V/yuai、V/stay_with_me"
+                 "无 truth → dev-only smoke，不算失败。"),
             ])
         report = {
             "schema_version": 1,

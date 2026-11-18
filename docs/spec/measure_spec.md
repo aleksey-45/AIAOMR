@@ -84,6 +84,24 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 - 同列判定：块中心 `|Δx| ≤ columns.chord_gap_deg × spacing`；否则新列。
 - 列顺序按中心 x 升序；`x_ratio` 由裁片宽归一（不随页面缩放变化）。
 
+### 3.4 V 视频尺度（video_scale=true）
+
+P/S 用上面的默认口径；V（视频截图）在 `MeasureContext.video_scale=true` 时：
+
+- **字号/括号带**改用 `MeasureThresholds.video_scale`（`configs/measure.toml` 的 `video_*` 键，
+  单位仍是 TAB 弦距）：数字宽 ≥0.25、高 ≥0.68；括号高 1.02–1.45、宽 ≤0.30。
+  原因：视频里品数 "1"（高 0.88–0.92、宽约 0.35）会落进 P 的括号带被误剥。
+- **V 软模板**：分类器在 P 模板之外追加 V 模板（hanabi truth 反推标签 + k-means，每数字 5 变体，
+  6bit/像素）；镜像 gate 217/217。模板数据与 P 模板同文件、同 16×24 归一化流程。
+- 限制：V 模板的标定集=当前唯一 V truth 单元（hanabi），**无独立 holdout**；新增 V 曲目需重标定。
+
+### 3.5 page/truth 冲突登记
+
+truth 与页面内容不一致时，不改 truth、不猜：在 `expected/measure.json` 写
+`truth_conflicts{cells, printed, kind, reason, excluded_from}`；评估在列出的指标中排除这些格，
+coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 85/89/93/97/101/105：
+视频 TAB `6 6 6 1 1 1` vs GP truth `6 6 6 + tie(6)`）。
+
 ## 4. 检测流程
 
 1. 校验 `crop.image` 非空/可解码、`crop.deg>0`、`tab_lines` 非空且严格递增且在裁片内；
@@ -115,13 +133,18 @@ struct MeasureContext { int strings; bool video_scale{false}; };
 - `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
 - `measure_coverage`（门=1.0）：非 abstain 显示格 / expected cells（空列休止格也算 covered）。
 - `abstain_rate`、`crop_ok`、`deterministic`、`fatal_free` 照旧。
-- 单元范围：P 三曲 truth 门；V/hanabi 有 truth 但 record-only；V/yuai、V/stay_with_me 无 truth，
-  dev-only smoke（跑通/不崩/schema/overlay 可 decode，记录 columns 数，不比准确率）。
+- 单元范围：P 三曲 truth 门；**V/hanabi 也按 truth 硬门**（`expected.gated=true`，truth 为用户
+  手写原始 GP 的等价 gp5），其中 `expected.truth_conflicts` 登记的 6 格 page/truth 冲突在
+  `tab_note_f1/fabrication/tab_column_order_ok` 中排除（coverage 仍算）；
+  V/yuai、V/stay_with_me 无 truth → dev-only smoke（跑通/不崩/schema/overlay 可 decode，
+  记录 columns 数，不比准确率）。
 
 ## 7. 已知限制
 
 1. 节奏（时值/Beat/拍号自洽/跨小节 tie）未做，等重新设计；M4 写出 GP5 前必须补。
 2. 闷音 `x` 无 P/V 样本，恒 false（走原因码，不猜）。
-3. V 视频尺度仅"能尝试"：字形模板按 P 标定，V 可能大量 `glyph_unreadable`，如实记录。
-4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较。
+3. V 视频尺度：V 阈值/软模板已落地（§3.4），但模板标定集=唯一 V truth 单元（hanabi），
+   无独立 V holdout；新增 V 曲目需重标定后再承诺准确率。
+4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较；
+   `tab_tie_notes/tab_column_order_ok` 为记录项（视频多数 tie 不印数字，天然偏低）。
 5. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
