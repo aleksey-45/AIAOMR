@@ -292,6 +292,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
     std::vector<AccidentalKind> kinds;
     int key_right = -1;
     int timesig_index = -1;
+    int timesig_right = -1;
     if (clef_index >= 0) {
         int cursor = items[static_cast<std::size_t>(clef_index)].abs_x1;
         for (std::size_t index = static_cast<std::size_t>(clef_index) + 1; index < items.size();
@@ -304,6 +305,15 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             if (gap > thresholds.header.join_gap_deg * deg) {
                 break;
             }
+            const bool is_timesig =
+                item.split && width_deg >= thresholds.header.timesig_run_min_width_deg &&
+                width_deg <= thresholds.header.timesig_run_max_width_deg &&
+                height_deg >= thresholds.header.timesig_min_height_deg &&
+                height_deg <= thresholds.header.timesig_max_height_deg;
+            if (is_timesig) {
+                timesig_index = static_cast<int>(index);
+                break;   // 拍号是 header 字形链的最后一项
+            }
             const double page_top = band.origin_y + item.run.top;
             const double page_bottom = band.origin_y + item.run.bottom;
             if (page_top < staff_top - thresholds.header.item_staff_tol_deg * deg ||
@@ -313,15 +323,6 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             if (width_deg >= thresholds.header.barline_like_width_deg &&
                 height_deg >= thresholds.header.barline_like_height_deg) {
                 break;   // |: 的粗线：header 字形链到此为止
-            }
-            const bool is_timesig =
-                item.split && width_deg >= thresholds.header.timesig_run_min_width_deg &&
-                width_deg <= thresholds.header.timesig_run_max_width_deg &&
-                height_deg >= thresholds.header.timesig_min_height_deg &&
-                height_deg <= thresholds.header.timesig_max_height_deg;
-            if (is_timesig) {
-                timesig_index = static_cast<int>(index);
-                break;   // 拍号是 header 字形链的最后一项
             }
             if (width_deg < thresholds.header.key_run_min_width_deg ||
                 width_deg > thresholds.header.key_run_max_width_deg ||
@@ -345,6 +346,18 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
                      "vertical-stroke glyph in key signature area; kind unresolved", std::nullopt});
             }
             cursor = item.abs_x1;
+        }
+    }
+
+    // 拍号区域：V 视频尺度下与调号粘连/被拆散，直接用"竖向穿过多条线间空隙的宽墨列"识别，
+    // 识别结果并入 header 右缘（在切 header 之前完成）。
+    if (video_scale && clef_index >= 0) {
+        const double window_px = thresholds.header.window_deg * deg;
+        const int ts_right = detect_timesig_region_right(
+            gray, cut, items[static_cast<std::size_t>(clef_index)].abs_x0, staff_top,
+            staff_bottom, system.staff_lines, window_px, deg);
+        if (ts_right > 0) {
+            timesig_right = std::max(timesig_right, ts_right);
         }
     }
 
@@ -411,6 +424,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             std::max(role_right, items[static_cast<std::size_t>(timesig_index)].abs_x1);
     }
     role_right = std::max(role_right, key_right);
+    role_right = std::max(role_right, timesig_right);
     // 角色法可能漏掉调号（V 视频尺度/调号变化时模板对不上）：用"墨块并串"的兜底右缘
     // 再补一次，避免调号残留在第一格裁片左边；并串遇到大间隙会停，不会吞掉第一个内容字形。
     int header_right = -1;

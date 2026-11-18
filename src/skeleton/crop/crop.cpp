@@ -43,7 +43,7 @@ int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, dou
 // 超高音符/符梁会伸出五线带：在该小节 x 区间内、上下各 cap 范围内找暗行，
 // 把裁片纵向扩到能覆盖这些墨迹，避免符梁被切到框外。
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double max_extend_deg,
-                               float deg, int page_height, double cut) {
+                               float deg, int page_height, double cut, int y_min, int y_max) {
     if (gray.empty() || deg <= 0.0f) {
         return box;
     }
@@ -53,8 +53,25 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
         return box;
     }
     const int extend = std::max(1, static_cast<int>(std::lround(max_extend_deg * deg)));
-    const int top_limit = std::max(0, box.y - extend);
-    const int bottom_limit = std::min(page_height, box.y1() + extend);
+    const int neighbor_gap = std::max(2, static_cast<int>(std::lround(0.5 * deg)));
+    // 上下扩到相邻系统之前为止：不能把上一系统底部/下一系统顶部的内容切进来。
+    // 相邻系统检测带可能部分重叠：轻微重叠时把扩边限制在邻居边界内（避免把上/下系统
+    // 内容切进来）；重叠过大（检测带本身重叠严重）时退回原框，保证裁片不被压没。
+    const int top_floor = y_min + neighbor_gap;
+    int top_limit = std::max(0, std::max(top_floor, box.y - extend));
+    if (top_floor < box.y1() - 1) {
+        top_limit = std::min(top_limit, std::max(0, box.y1() - 2));
+        top_limit = std::max(top_limit, top_floor);
+    } else {
+        top_limit = std::min(top_limit, box.y);
+    }
+    const int bottom_ceil = y_max - neighbor_gap;
+    int bottom_limit = std::min(page_height, std::min(bottom_ceil, box.y1() + extend));
+    if (bottom_ceil > box.y + 1) {
+        bottom_limit = std::min(bottom_limit, std::max(box.y + 2, bottom_ceil));
+    } else {
+        bottom_limit = std::max(bottom_limit, box.y1());
+    }
     // 容错优先：斜符梁在单行内只有几个像素也算墨迹。
     const int min_ink = std::max(2, (x1 - x0) / 80);
     const auto row_ink = [&gray, x0, x1, cut](int y) {

@@ -59,7 +59,8 @@ struct SystemCore {
 int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
                          const std::vector<float>& line_ys);
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box,
-                               double max_extend_deg, float deg, int page_height, double cut);
+                               double max_extend_deg, float deg, int page_height, double cut,
+                               int y_min, int y_max);
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height);
 bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg);
@@ -161,6 +162,11 @@ struct SystemHeader {
     int header_right{0};            // 谱号/调号/拍号区右缘 x（页面坐标）；0=未定位
     std::vector<SkeletonWarning> warnings;
 };
+
+// V 视频尺度：拍号区域右缘（header 搜索窗内，竖向穿过多条线间空隙的宽墨列）。
+int detect_timesig_region_right(const Gray& gray, double cut, int clef_x, double staff_top,
+                                double staff_bottom, const std::vector<float>& staff_lines,
+                                double window_px, double deg);
 
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
                                   const SkeletonThresholds& thresholds = {},

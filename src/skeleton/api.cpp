@@ -350,8 +350,18 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 }
                 // 超高音符/符梁可能伸出五线带：最多再上下各扩 4 deg 覆盖该小节 x 区间的暗墨迹。
                 constexpr double kMaxInkExtendDeg = 12.0;
+                // 相邻系统的边界作为上下扩的硬边界，避免把上/下一系统内容切进裁片。
+                // 用本页 systems 向量内的真实下标（system_index 是跨页全局计数，不能用它索引）。
+                const std::size_t current_pos =
+                    static_cast<std::size_t>(&system - systems.data());
+                const int neighbor_top =
+                    current_pos > 0 ? systems[current_pos - 1].bottom : 0;
+                const int neighbor_bottom =
+                    current_pos + 1 < systems.size() ? systems[current_pos + 1].top
+                                                     : gray.height;
                 const common::Rect with_ink = detail::expand_box_to_ink(
-                    gray, content, kMaxInkExtendDeg, system.deg, gray.height, cut);
+                    gray, content, kMaxInkExtendDeg, system.deg, gray.height, cut, neighbor_top,
+                    neighbor_bottom);
                 const common::Rect box = detail::expand_box_vertical(
                     with_ink, thresholds.crop.crop_margin_deg, system.deg, gray.height);
                 common::Image crop = detail::crop_image(page.image, box);
