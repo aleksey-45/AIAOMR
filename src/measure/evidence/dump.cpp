@@ -10,6 +10,9 @@
 #include <string_view>
 #include <vector>
 
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
+
 #include "../internal.hpp"
 
 // 中间导出：measure.json + measure_XXX.overlay.png。
@@ -87,131 +90,71 @@ void draw_rect(common::Image& image, const common::Rect& box, const Rgb& color) 
     }
 }
 
-// 5x7 点阵（行优先，bit4..bit0）。只覆盖 overlay 需要的字符。
-const std::array<std::array<uint8_t, 7>, 24>& glyph_font() {
-    // 下标顺序：0-9、(、)、?、x、G、D、A、E、:、t、i、e、空格、M。
-    static const std::array<std::array<uint8_t, 7>, 24> font = {{
-        {{0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}},  // 0
-        {{0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E}},  // 1
-        {{0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F}},  // 2
-        {{0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E}},  // 3
-        {{0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02}},  // 4
-        {{0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E}},  // 5
-        {{0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E}},  // 6
-        {{0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08}},  // 7
-        {{0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E}},  // 8
-        {{0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C}},  // 9
-        {{0x02, 0x04, 0x08, 0x08, 0x08, 0x04, 0x02}},  // (
-        {{0x08, 0x04, 0x02, 0x02, 0x02, 0x04, 0x08}},  // )
-        {{0x0E, 0x11, 0x01, 0x02, 0x04, 0x00, 0x04}},  // ?
-        {{0x00, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x00}},  // x
-        {{0x0E, 0x10, 0x10, 0x17, 0x11, 0x11, 0x0E}},  // G
-        {{0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E}},  // D
-        {{0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11}},  // A
-        {{0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F}},  // E
-        {{0x00, 0x04, 0x04, 0x00, 0x04, 0x04, 0x00}},  // :
-        {{0x04, 0x04, 0x1F, 0x04, 0x04, 0x04, 0x03}},  // t
-        {{0x04, 0x00, 0x04, 0x04, 0x04, 0x04, 0x04}},  // i
-        {{0x00, 0x0E, 0x11, 0x1F, 0x10, 0x0E, 0x00}},  // e
-        {{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},  // 空格
-        {{0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11}},  // M
-    }};
-    return font;
+// 真实矢量字体：统一用 OpenCV Hershey（避免点阵字体缺字变问号）。
+cv::Mat image_to_bgr(const common::Image& image) {
+    if (image.empty()) {
+        return {};
+    }
+    cv::Mat canvas(image.height, image.width, CV_8UC3);
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            const uint8_t* source = image.pixel(x, y);
+            uint8_t* target = canvas.ptr<uint8_t>(y) + static_cast<std::size_t>(x) * 3;
+            if (image.channels == 1) {
+                target[0] = source[0];
+                target[1] = source[0];
+                target[2] = source[0];
+            } else {
+                target[0] = source[0];
+                target[1] = source[1];
+                target[2] = source[2];
+            }
+        }
+    }
+    return canvas;
 }
 
-int font_index(char character) {
-    if (character >= '0' && character <= '9') {
-        return character - '0';
+common::Image bgr_to_image(const cv::Mat& canvas) {
+    common::Image image;
+    image.width = canvas.cols;
+    image.height = canvas.rows;
+    image.channels = 3;
+    image.pixels.resize(static_cast<std::size_t>(canvas.total()) * 3);
+    for (int y = 0; y < canvas.rows; ++y) {
+        const uint8_t* source = canvas.ptr<uint8_t>(y);
+        uint8_t* target = image.row(y);
+        std::copy(source, source + static_cast<std::size_t>(canvas.cols) * 3, target);
     }
-    if (character == '(') {
-        return 10;
-    }
-    if (character == ')') {
-        return 11;
-    }
-    if (character == 'x') {
-        return 13;
-    }
-    switch (character) {
-        case 'G': return 14;
-        case 'D': return 15;
-        case 'A': return 16;
-        case 'E': return 17;
-        case ':': return 18;
-        case 't': return 19;
-        case 'i': return 20;
-        case 'e': return 21;
-        case ' ': return 22;
-        case 'M': return 23;
-        default: return 12;  // '?'
-    }
+    return image;
 }
 
-// 在指定左上角画定长字（5x7 位图，2x 放大），用于 contact 标题行。
-void draw_text_at(common::Image& image, int left, int top, std::string_view text,
-                  const Rgb& color) {
-    constexpr int kScale = 2;
-    const int char_width = 5 * kScale + kScale;
-    const int text_height = 7 * kScale;
-    if (left < 0 || top < 0 || top + text_height > image.height) {
+// 在 (left, baseline) 处画文字；字号固定 0.45，线宽 1，保证两跑一致。
+void draw_text(cv::Mat& canvas, int left, int baseline, const std::string& text,
+               const Rgb& color) {
+    if (text.empty()) {
         return;
     }
-    const auto& font = glyph_font();
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        const auto& bitmap = font[static_cast<std::size_t>(font_index(text[index]))];
-        for (int row = 0; row < 7; ++row) {
-            for (int column = 0; column < 5; ++column) {
-                if (((bitmap[static_cast<std::size_t>(row)] >> (4 - column)) & 1) == 0) {
-                    continue;
-                }
-                for (int dy = 0; dy < kScale; ++dy) {
-                    for (int dx = 0; dx < kScale; ++dx) {
-                        set_pixel(image, left + static_cast<int>(index) * char_width +
-                                             column * kScale + dx,
-                                  top + row * kScale + dy, color);
-                    }
-                }
-            }
-        }
-    }
+    cv::putText(canvas, text, cv::Point(left, baseline), cv::FONT_HERSHEY_SIMPLEX, 0.45,
+                cv::Scalar(color.b, color.g, color.r), 1, cv::LINE_AA);
 }
 
-// 标签画在框左上角外侧；越界时下移/左移，保证不出画布。
-void draw_label(common::Image& image, const common::Rect& box, std::string_view text,
-                const Rgb& color) {
-    constexpr int kScale = 2;
-    const int char_width = 5 * kScale + kScale;
-    const int text_width = static_cast<int>(text.size()) * char_width;
-    const int text_height = 7 * kScale;
+// 标签画在框左上角外侧；越界时下移/左移，保证不出画布（基线坐标）。
+cv::Point label_origin(const cv::Size& canvas, const common::Rect& box,
+                       const std::string& text) {
+    int baseline = 0;
+    const cv::Size size = cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, 0.45, 1, &baseline);
     int left = box.x;
-    int top = box.y - text_height - 2;
-    if (top < 0) {
-        top = box.y1() + 2;
+    int bottom = box.y - 2;   // 文字基线在框上方 2px
+    if (bottom - size.height < 0) {
+        bottom = box.y1() + size.height + 2;
     }
-    if (top + text_height > image.height) {
-        top = std::max(0, image.height - text_height);
+    if (bottom > canvas.height) {
+        bottom = canvas.height;
     }
-    if (left + text_width > image.width) {
-        left = std::max(0, image.width - text_width);
+    if (left + size.width > canvas.width) {
+        left = std::max(0, canvas.width - size.width);
     }
-    const auto& font = glyph_font();
-    for (std::size_t index = 0; index < text.size(); ++index) {
-        const auto& bitmap = font[static_cast<std::size_t>(font_index(text[index]))];
-        for (int row = 0; row < 7; ++row) {
-            for (int column = 0; column < 5; ++column) {
-                if (((bitmap[static_cast<std::size_t>(row)] >> (4 - column)) & 1) == 0) {
-                    continue;
-                }
-                for (int dy = 0; dy < kScale; ++dy) {
-                    for (int dx = 0; dx < kScale; ++dx) {
-                        set_pixel(image, left + static_cast<int>(index) * char_width +
-                                             column * kScale + dx,
-                                  top + row * kScale + dy, color);
-                    }
-                }
-            }
-        }
-    }
+    return cv::Point(left, bottom);
 }
 
 }  // namespace
@@ -271,12 +214,21 @@ void overlay_columns(const MeasureData& data, const MeasureFrame& frame, common:
 void overlay_evidence(const MeasureData& data, common::Image& image) {
     // 证据自带 label（识别时生成）：这里只画框和字，不再重跑识别。
     for (const Evidence& evidence : data.evidence) {
-        const Rgb color = rgb_of(evidence_color(evidence.kind));
-        draw_rect(image, evidence.box, color);
-        if (!evidence.label.empty()) {
-            draw_label(image, evidence.box, evidence.label, color);
-        }
+        draw_rect(image, evidence.box, rgb_of(evidence_color(evidence.kind)));
     }
+    if (image.empty()) {
+        return;
+    }
+    cv::Mat canvas = image_to_bgr(image);
+    for (const Evidence& evidence : data.evidence) {
+        if (evidence.label.empty()) {
+            continue;
+        }
+        const Rgb color = rgb_of(evidence_color(evidence.kind));
+        const cv::Point origin = label_origin(canvas.size(), evidence.box, evidence.label);
+        draw_text(canvas, origin.x, origin.y, evidence.label, color);
+    }
+    image = bgr_to_image(canvas);
 }
 
 bool write_result_json(const MeasureResult& result, const fs::path& path) {
@@ -318,7 +270,7 @@ bool write_result_contacts(const MeasureResult& result, const fs::path& dir) {
     constexpr int kMaxPageHeight = 2400;
     constexpr int kGap = 6;
     constexpr int kPad = 8;
-    constexpr int kCaptionHeight = 18;
+    constexpr int kCaptionHeight = 22;
     std::error_code ignored;
     fs::create_directories(dir, ignored);
 
@@ -335,6 +287,8 @@ bool write_result_contacts(const MeasureResult& result, const fs::path& dir) {
     struct Cell {
         int index{0};
         common::Image image;
+        bool header_clipped{false};
+        int multi_rest{1};
     };
     std::vector<Cell> cells;
     for (const MeasureData* data : sorted) {
@@ -349,7 +303,15 @@ bool write_result_contacts(const MeasureResult& result, const fs::path& dir) {
             }
             image = frame->image;
         }
-        cells.push_back(Cell{data->index, std::move(image)});
+        Cell cell;
+        cell.index = data->index;
+        cell.image = std::move(image);
+        const MeasureFrame* frame = find_frame(result, data->index);
+        if (frame != nullptr) {
+            cell.header_clipped = frame->header_clipped;
+            cell.multi_rest = std::max(1, frame->multi_rest_count);
+        }
+        cells.push_back(std::move(cell));
     }
     if (cells.empty()) {
         return false;
@@ -394,38 +356,49 @@ bool write_result_contacts(const MeasureResult& result, const fs::path& dir) {
             page_width = std::max(page_width, rows[static_cast<std::size_t>(r)].width);
         }
         page_width += kPad * 2;
-        common::Image page;
-        page.width = page_width;
-        page.height = page_height;
-        page.channels = 3;
-        page.pixels.assign(static_cast<std::size_t>(page_width) * page_height * 3, 255);
+        cv::Mat page(page_height, page_width, CV_8UC3, cv::Scalar(255, 255, 255));
         int cursor_y = kPad;
         for (int r = first_row; r < row_index; ++r) {
             const Row& current = rows[static_cast<std::size_t>(r)];
             int cursor_x = kPad;
             for (const std::size_t cell_index : current.cells) {
                 const Cell& cell = cells[cell_index];
-                const std::string caption = "M" + std::to_string(cell.index);
-                draw_text_at(page, cursor_x, cursor_y, caption, Rgb{0x00, 0x00, 0x00});
-                for (int y = 0; y < cell.image.height; ++y) {
-                    for (int x = 0; x < cell.image.width; ++x) {
-                        const uint8_t* source =
-                            cell.image.row(y) +
-                            static_cast<std::size_t>(x) * cell.image.channels;
-                        uint8_t* target =
-                            page.pixel(cursor_x + x, cursor_y + kCaptionHeight + y);
-                        for (int channel = 0; channel < 3; ++channel) {
-                            target[channel] = source[std::min(channel, cell.image.channels - 1)];
-                        }
-                    }
+                const cv::Mat source = image_to_bgr(cell.image);
+                if (!source.empty() && cursor_x + source.cols <= page.cols &&
+                    cursor_y + kCaptionHeight + source.rows <= page.rows) {
+                    source.copyTo(page(cv::Rect(cursor_x, cursor_y + kCaptionHeight,
+                                                source.cols, source.rows)));
                 }
+                std::string caption = "M" + std::to_string(cell.index);
+                if (cell.multi_rest > 1) {
+                    caption += " x" + std::to_string(cell.multi_rest);
+                }
+                if (cell.header_clipped) {
+                    caption += " hdr";
+                }
+                // 边框颜色沿用 skeleton contact 的约定：蓝=普通格，橙=header 被裁，
+                // 黄=多小节休止；caption 里同时写 hdr 方便对照。
+                std::string border = "#40A9FF";
+                if (cell.multi_rest > 1) {
+                    border = "#FFD400";
+                } else if (cell.header_clipped) {
+                    border = "#F28C28";
+                }
+                const Rgb border_color = rgb_of(border);
+                cv::rectangle(
+                    page,
+                    cv::Rect(cursor_x - 1, cursor_y - 1, cell.image.width + 2,
+                             kCaptionHeight + cell.image.height + 2),
+                    cv::Scalar(border_color.b, border_color.g, border_color.r), 1);
+                draw_text(page, cursor_x + 2, cursor_y + 15, caption,
+                          Rgb{0x00, 0x00, 0x00});
                 cursor_x += cell.image.width + kGap;
             }
             cursor_y += current.height + kGap;
         }
         const std::string name =
             "measures_contact_" + std::to_string(page_index + 1) + ".png";
-        if (!common::encode_png(page, dir / name)) {
+        if (!common::encode_png(bgr_to_image(page), dir / name)) {
             return false;
         }
         ++page_index;

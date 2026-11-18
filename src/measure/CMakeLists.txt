@@ -3,7 +3,7 @@ file(GLOB_RECURSE AIAOMR_MEASURE_SOURCES CONFIGURE_DEPENDS
 list(FILTER AIAOMR_MEASURE_SOURCES EXCLUDE REGEX "/tests/")
 add_library(aiaomr_measure STATIC ${AIAOMR_MEASURE_SOURCES})
 target_include_directories(aiaomr_measure PUBLIC "${PROJECT_SOURCE_DIR}/include")
-target_link_libraries(aiaomr_measure PUBLIC aiaomr_skeleton)
+target_link_libraries(aiaomr_measure PUBLIC aiaomr_skeleton PRIVATE aiaomr_opencv)
 
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_MEASURE_TEST_SOURCES CONFIGURE_DEPENDS
