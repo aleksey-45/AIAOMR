@@ -67,6 +67,7 @@
 | 删除节奏/对齐/装配 | rhythm 15 文件、align 2、assemble 2、rhythm_raster 2、staff_synthetic、相关测试，共约 3500 行（git 历史 `ccaec49`/`67061ca` 可恢复） |
 | 保留并复用 | tab_digits（扫描/弦号/括号/滑线）、tab_glyphs（模板分类）、dump/review（证据 label 直画，不重扫）、config（19 键） |
 | 测试 | measure 43 cases/500 assertions；删除 rhythm/align 相关测试，新增 TAB-only 契约与真实页诊断（V 纸面 env 保护） |
+| 裁片边界装饰（S2 后修） | 小节裁片横向不再外扩，按像素 + `BarlineMark` 边界类型裁掉左右小节线与反复记号（`|:` / `:|` 的圆点）；`crop_margin_deg` 只保留纵向。修后 P 三曲/hanabi TAB 指标不变（479/352/111/218 新弹响全对），review 裁片不再带反复记号 |
 
 ## 5. 验证命令（真实输出）
 
