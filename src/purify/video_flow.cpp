@@ -76,14 +76,15 @@ int suppress_video_color_ui(common::Image& image) {
 // 保证谱线连贯；文字/音符/符梁行 run 短，不受影响。
 int repair_horizontal_lines(common::Image& image) {
     constexpr int kDarkLuminance = 120;
-    constexpr int kMinRunPercent = 50;
-    constexpr int kMaxGap = 60;
+    constexpr int kMinRunPercent = 50;  // 单段连续暗像素 >= 50% 页宽才算谱线行
     if (image.channels < 3 || image.empty()) {
         return 0;
     }
     const int width = image.width;
     const int min_run = std::max(1, width * kMinRunPercent / 100);
     int repaired = 0;
+    // 逐行处理：同一行内取该行自己的暗像素段，从第一段到最后一段之间补齐，
+    // 把被高亮/UI 打断的同一根谱线按原行引过来（不同行互不影响）。
     for (int y = 0; y < image.height; ++y) {
         uint8_t* row = image.row(y);
         int run = 0;
@@ -105,27 +106,20 @@ int repair_horizontal_lines(common::Image& image) {
                 run = 0;
             }
         }
-        if (longest < min_run) {
+        if (longest < min_run || first < 0) {
             continue;
         }
-        int previous = -1;
         for (int x = first; x <= last; ++x) {
-            const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
+            uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
             const int luminance =
                 (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
-            if (luminance >= kDarkLuminance) {
+            if (luminance < kDarkLuminance) {
                 continue;
             }
-            if (previous >= 0 && x - previous - 1 <= kMaxGap) {
-                for (int fill = previous + 1; fill < x; ++fill) {
-                    uint8_t* target = row + static_cast<std::size_t>(fill) * image.channels;
-                    target[0] = 0;
-                    target[1] = 0;
-                    target[2] = 0;
-                    ++repaired;
-                }
-            }
-            previous = x;
+            pixel[0] = 0;
+            pixel[1] = 0;
+            pixel[2] = 0;
+            ++repaired;
         }
     }
     return repaired;
