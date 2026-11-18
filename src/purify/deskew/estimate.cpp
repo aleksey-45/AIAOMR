@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <numbers>
 #include <vector>
 
@@ -124,13 +123,6 @@ Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
     if (static_cast<double>(best_score) <
         static_cast<double>(score_zero) * (1.0 + kMinScoreGain)) {
         return 0.0;
-    }
-    if (std::getenv("AIAOMR_DEBUG_SKEW")) {
-        std::fprintf(stderr, "skew best=%.3f score0=%lld best_score=%lld gain=%.4f ink=%zu\\n",
-                     best_deg, static_cast<long long>(score_zero),
-                     static_cast<long long>(best_score),
-                     static_cast<double>(best_score) / static_cast<double>(score_zero) - 1.0,
-                     xs.size());
     }
     const double quantized = std::round(best_deg / kFineStep) * kFineStep;
     return std::clamp(quantized, -limit, limit);

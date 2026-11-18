@@ -40,8 +40,6 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.content_margin = value_of<double>(*table, "content_margin", options.content_margin);
     options.max_side_px = value_of<int>(*table, "max_side_px", options.max_side_px);
     options.max_pages = value_of<int>(*table, "max_pages", options.max_pages);
-    options.suppress_color_ui =
-        value_of<bool>(*table, "suppress_color_ui", options.suppress_color_ui);
     return options;
 }
 

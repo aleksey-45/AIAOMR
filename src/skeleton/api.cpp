@@ -1,9 +1,6 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <utility>
@@ -21,10 +18,6 @@ void add_warning(SkeletonResult& result, std::string code, std::string message,
 
 }  // namespace
 
-namespace {
-
-
-}  // namespace
 
 namespace detail {
 namespace {
@@ -253,10 +246,6 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         std::vector<detail::SystemCore> systems =
             detail::find_systems(gray, static_cast<int>(page_index), result.warnings,
                                  thresholds);
-        if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
-            std::fprintf(stderr, "[skeleton] page %d: %zu systems\n", static_cast<int>(page_index),
-                         systems.size());
-        }
         for (const detail::SystemCore& system : systems) {
             ++system_index;
             SystemLayout layout;
@@ -273,28 +262,16 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             }
             std::vector<common::Rect> boxes = detail::find_measure_boxes(
                 gray, system, content, cut, result.warnings, thresholds);
-            if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
-                std::fprintf(stderr, "[skeleton] sys %d boxes %zu\n", system_index, boxes.size());
-            }
             if (boxes.empty()) {
                 continue;
             }
             // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
             const detail::SystemHeader header =
                 detail::detect_system_header(gray, system, cut, thresholds);
-            if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
-                std::fprintf(stderr, "[skeleton] sys %d header done\n", system_index);
-            }
             const detail::StructureMarks marks =
                 detail::detect_structure_marks(gray, system, boxes, cut, thresholds);
-            if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
-                std::fprintf(stderr, "[skeleton] sys %d marks done\n", system_index);
-            }
             const detail::PrintedChain printed = detail::detect_printed_chain(
                 gray, system, boxes, cut, options.video_scale, thresholds);
-            if (std::getenv("AIAOMR_SKELETON_DEBUG") != nullptr) {
-                std::fprintf(stderr, "[skeleton] sys %d printed done\n", system_index);
-            }
             for (const SkeletonWarning& warning : header.warnings) {
                 result.warnings.push_back(warning);
             }

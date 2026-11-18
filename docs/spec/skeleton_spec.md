@@ -54,6 +54,11 @@
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
 | `review.cpp` | 人工审核图 | page systems/measures overlay、contact sheet、annotations、legend；颜色固定 |
 
+**灰度归一（`system/preprocess.cpp::to_gray`）**：谱线/小节线必须是黑色（低亮度且近中性）。转灰度时按 RGB
+色度归一：`max(R,G,B)-min(R,G,B) > 8` 的彩色像素按亮度二值化（亮→纸白、暗→墨黑），使彩色 UI 叠色
+（黄色小节高亮、青/蓝播放头、蓝进度条）不会参与"暗列/暗行"判定——播放头不会被当成小节线切分小节，
+黄色高亮下的暗色谱线恢复为墨；近中性像素（纸/墨/灰线/抗锯齿）保持原灰度。
+
 ## 4. SkeletonOptions / 阈值配置与失败语义
 
 ```cpp

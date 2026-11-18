@@ -351,11 +351,6 @@ std::pair<std::optional<int>, double> match_text_digit(
     return match_text_canvas(normalize_component(band, component), thresholds);
 }
 
-std::pair<std::optional<int>, double> match_beat_type_digit(
-    const InkBand& band, const GlyphComponent& component,
-    const SkeletonThresholds& thresholds) {
-    return match_beat_type_canvas(normalize_component(band, component), thresholds);
-}
 
 std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, double deg,
                                   const SkeletonThresholds& thresholds) {
