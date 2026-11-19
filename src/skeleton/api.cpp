@@ -309,8 +309,11 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                 // 避免把邻格的小节线/反复记号带进裁片（M3 读 TAB 只需要小节内容）。
                 common::Rect content = grid_box;
                 const double trim_search = thresholds.crop.boundary_trim_search_deg;
-                int trim_left = detail::decoration_trim_px(
-                    gray, cut, system, content.x, +1, trim_search);
+                // header 已裁过的首格：左缘不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉。
+                int trim_left = (box_index == 0 && header_clipped)
+                                    ? 0
+                                    : detail::decoration_trim_px(gray, cut, system, content.x, +1,
+                                                                 trim_search);
                 int trim_right = detail::decoration_trim_px(
                     gray, cut, system, content.x1() - 1, -1, trim_search);
                 // 反复记号 = 小节线 + 圆点，宽于普通小节线；像素法在"装饰宽到接近搜索窗"

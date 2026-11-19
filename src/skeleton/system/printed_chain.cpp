@@ -654,15 +654,10 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         if (y < 0 || y >= gray.height) {
             continue;
         }
-        bool on_line = false;
-        for (const float line : system.staff_lines) {
-            if (std::abs(y - static_cast<int>(std::lround(line))) <= c.bar_row_pad_px) {
-                on_line = true;
-                break;
-            }
-        }
+        // 不跳过谱线行：多小节休止条可能正好压在某条五线谱线上；单根线只有 1 行，
+        // 会在厚度闸被挡掉，而"线 + 粗条"的连续行数足够，因此把线行也计入扫描。
         bool bar_row = false;
-        if (!on_line) {
+        {
             int dark = 0;
             int longest = 0;
             int current = 0;
