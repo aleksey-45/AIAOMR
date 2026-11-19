@@ -56,15 +56,15 @@ int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staf
 int fallback_header_right(const Gray& gray, double cut, int x_left, double staff_top,
                           double staff_bottom, double deg,
                           const std::vector<float>& staff_lines,
-                          const SkeletonThresholds& thresholds, bool loose_start) {
+                          const SkeletonThresholds& thresholds, bool loose_start,
+                          double band_pad_deg, double window_deg) {
     if (deg <= 0.0) {
         return -1;
     }
-    const int y0 = static_cast<int>(
-        std::lround(staff_top - thresholds.header.band_pad_deg * deg));
-    const int y1 = static_cast<int>(
-        std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
-    const int x1 = std::min(gray.width, x_left + header_window_px(gray, x_left, deg, thresholds));
+    const int y0 = static_cast<int>(std::lround(staff_top - band_pad_deg * deg));
+    const int y1 = static_cast<int>(std::lround(staff_bottom + band_pad_deg * deg)) + 1;
+    const int x1 =
+        std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
     const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines,
                                   thresholds.header.line_row_pad_px, true);
     if (band.empty()) {
@@ -219,9 +219,18 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         std::lround(staff_top - thresholds.header.band_pad_deg * deg));
     const int y1 = static_cast<int>(
         std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
+    // V 视频的拍号数字比谱表高（4/4 上下叠），band 抬高一点才能把拍号并入 header 串。
+    const double fallback_pad = video_scale
+                                    ? std::max(thresholds.header.band_pad_deg, 1.2)
+                                    : thresholds.header.band_pad_deg;
+    // V 视频的 header 从页面左边线起算，常比印刷谱宽（拍号更靠右），窗口单独放大。
+    const double fallback_window =
+        video_scale ? std::max(thresholds.header.window_deg, 13.0)
+                    : thresholds.header.window_deg;
     const int fallback_right =
         fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg,
-                              system.staff_lines, thresholds, video_scale);
+                              system.staff_lines, thresholds, video_scale, fallback_pad,
+                              fallback_window);
     const int item_x1 = std::min(
         gray.width,
         (fallback_right >= 0 ? fallback_right

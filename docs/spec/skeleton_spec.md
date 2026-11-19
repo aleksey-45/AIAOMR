@@ -38,6 +38,8 @@
   边界装饰裁切口径：像素法从边缘向内搜 `boundary_trim_search_deg=1.6` deg 内的墨迹，
   只有"装饰墨迹 + ≥0.25deg 空白间隔"才裁（内容紧贴边界时宁可不裁）；反复记号（宽度超窗）
   按 `BarlineMark` 类型把裁切量补到 `marks.repeat_dot_reach_deg + 0.8` deg。
+header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左缘装饰裁切**：左缘是 header 右缘、
+不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉（hanabi 视频帧实测）。
 - 同一输入重复运行，`skeleton.json` 与 `measure_*.crop.png` 必须逐字节一致（已实测）。
 
 ## 3. 检测流水线（src/skeleton/）
@@ -49,7 +51,7 @@
 | `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切 |
 | `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板；只在 explicit 且值变化时记变化（缺印≠变化） |
 | `system/marks.cpp` | P0 结构记号 | 小节线覆盖 ≥0.85 五线带、成对细线间距/粗细分类；反复 `|:`/`:|` 圆点在第 2/3 间；`xN` 文字模板（高 0.45–1.80deg）；ending 括号（宽 ≥5deg、离谱顶 ≥1.2deg、端点钩）；navigation 只记录、低置信只 warning。**边界归属**：`|:` 在分格边界时归**右侧格左缘**（`side=start`），`:|` 归**本格右缘**（`side=end`）；左缘与右缘用独立槽位，避免被同格普通单线覆盖 |
-| `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg、字高 0.6–1.0deg、多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 视频尺度另一套（band 0.30、字高 0.95–1.45deg、accept 0.62） |
+| `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg、字高 0.6–1.0deg、多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 视频尺度另一套（band 0.30、字高 0.95–1.45deg、accept 0.62）；休止粗条扫描**包含谱线行**（粗条常压在线上，单根线只有 1 行会被厚度闸挡掉） |
 | `crop/crop.cpp` | 小节裁片框、边界装饰裁切、header 裁除 | 横向裁边界（像素搜索 + BarlineMark 补足反复记号宽度）；纵向先按墨迹团把超高音符/符梁扩进框内（上下各 <=12 deg，允许 <=6 行空白），再外扩 `crop_margin_deg` |
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
 | `review.cpp` | 人工审核图 | page systems/measures overlay、systems contact、annotations、legend；颜色固定；分格 contact 由 measure 层按原始裁片写 `measures_contact_N.png` |
@@ -57,6 +59,8 @@
 **V header 兜底（`meta.cpp`/`crop.cpp`）**：V 帧左侧可能被 UI 水印挡住、系统首格检出 `clef_not_found`；
 此时 header 并串法允许"第一个墨迹块"作为起点（仅 V），header 右缘再按五线+TAB 带内跳过横线的
 空白列吸附（最多回退 28px；起点已是空白列则不动），保证调号/拍号被裁掉又不切到首个音符。
+V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上下叠、比谱表高，旧 10.5deg 窗口会把它
+截在 window 外）；实测 hanabi 系统首格的时间拍号被裁掉、首音完整。
 
 **灰度归一（`system/preprocess.cpp::to_gray`）**：谱线/小节线必须是黑色（低亮度且近中性）。转灰度时按 RGB
 色度归一：`max(R,G,B)-min(R,G,B) > 8` 的彩色像素按亮度二值化（亮→纸白、暗→墨黑），使彩色 UI 叠色
