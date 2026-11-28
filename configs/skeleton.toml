@@ -158,7 +158,8 @@ count_merge_dh_ratio = 0.10
 count_max_digits = 2                 # 计数最多位数
 count_bar_min_coverage = 0.50        # 多小节休止粗条：行覆盖率下限（0..1）
 count_bar_min_run_ratio = 0.50       # 粗条：行内最长连续墨迹/格宽下限（0..1）
-count_bar_min_thickness_deg = 0.20   # 粗条：厚度下限（deg）
+count_bar_min_thickness_deg = 0.20   # 粗条：厚度下限（deg）；须明显厚于谱线光栅
+count_bar_max_glyph_ratio = 0.02     # 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
 count_bar_row_pad_px = 2             # 谱线行 ±px 不计入粗条（px）
 count_line_row_pad_px = 1            # 擦谱线行时上下各扩的像素（px）
 
@@ -193,5 +194,5 @@ video_count_merge_gap_deg = 0.80     # 两位数计数合并间隙（deg）
 video_count_merge_dy_deg = 0.25
 video_count_merge_dh_ratio = 0.25
 video_count_bar_min_coverage = 0.40  # 粗条三闸放宽
-video_count_bar_min_run_ratio = 0.40
-video_count_bar_min_thickness_deg = 0.15
+video_count_bar_min_run_ratio = 0.30
+video_count_bar_min_thickness_deg = 0.35

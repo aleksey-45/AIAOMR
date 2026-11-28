@@ -44,6 +44,56 @@ DigitMatch match_digit(const Canvas& normalized, const std::array<bool, 10>& all
     return match;
 }
 
+// 视频粗体“1”的顶部帽旗 + 右列竖干会被旧 P 字体模板匹配成 4（实测 da_shi 行模式页
+// “21”读成“24”）。真 4 的横杠在字高中部、字形较宽；被判为 4 的字形如果很窄、右列竖干
+// 贯穿、且横向长墨迹只出现在顶部帽旗，就改判 1。只在 video_scale 生效且只改 4→1，
+// 不动其他数字（P 页细字 1 由模板正常读出）。
+bool video_bold_one_shape(const cv::Mat& mask) {
+    if (mask.empty() || mask.rows < 8 || mask.cols < 3) {
+        return false;
+    }
+    const double aspect = static_cast<double>(mask.cols) / mask.rows;
+    if (aspect > 0.55) {
+        return false;
+    }
+    int stem_rows = 0;
+    for (int y = 0; y < mask.rows; ++y) {
+        if (mask.at<uchar>(y, mask.cols - 1) != 0) {
+            ++stem_rows;
+        }
+    }
+    if (stem_rows * 100 < mask.rows * 85) {
+        return false;
+    }
+    const int long_run = std::max(3, mask.cols / 2);
+    for (int y = 0; y < mask.rows; ++y) {
+        int run = 0;
+        int longest = 0;
+        for (int x = 0; x < mask.cols; ++x) {
+            if (mask.at<uchar>(y, x) != 0) {
+                ++run;
+                longest = std::max(longest, run);
+            } else {
+                run = 0;
+            }
+        }
+        if (longest >= long_run && y > (mask.rows * 35) / 100) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void fix_video_four_as_one(const cv::Mat& mask, bool video_scale, DigitMatch& match) {
+    if (!video_scale || match.digit != 4) {
+        return;
+    }
+    if (!video_bold_one_shape(mask)) {
+        return;
+    }
+    match.digit = 1;
+}
+
 // 号行搜索带（页面坐标）：上方宽搜带 + 所有格子的横向范围。
 struct NumberBand {
     int y0{0};
@@ -125,8 +175,9 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
             const Canvas normalized = normalize_glyph(glyph.mask);
             std::array<bool, 10> allowed{};
             allowed.fill(true);
-            const DigitMatch match = match_digit(
+            DigitMatch match = match_digit(
                 normalized, allowed, scale.digit_accept, video_scale ? 0.0 : p.digit_margin);
+            fix_video_four_as_one(glyph.mask, video_scale, match);
             token.digits.push_back(match.accepted ? match.digit : -1);
             if (!match.accepted) {
                 all_read = false;
@@ -271,7 +322,7 @@ std::optional<std::pair<Glyph, Glyph>> split_glyph_at(const Glyph& glyph, int sp
 
 // 拆出的每块必须独立通过尺寸/长宽比/面积与数字模板门槛，否则整块放弃：
 // 宁可不 recover，也不能把噪声/头符凑成两个假数字。
-bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale,
+bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale, bool video_scale,
                      const SkeletonThresholds::Printed& p) {
     if (glyph.rect.height <= 0) {
         return false;
@@ -291,15 +342,15 @@ bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale,
     }
     std::array<bool, 10> allowed{};
     allowed.fill(true);
-    const DigitMatch match =
-        match_digit(normalize_glyph(glyph.mask), allowed, scale.digit_accept, 0.0);
+    DigitMatch match = match_digit(normalize_glyph(glyph.mask), allowed, scale.digit_accept, 0.0);
+    fix_video_four_as_one(glyph.mask, video_scale, match);
     return match.accepted;
 }
 
 // 两位数字在横杠处粘连时是一个宽连通域，长宽比门槛会整块拒收；这里按列墨谷拆成
 // 单字块，拆完逐块过数字门槛。拆不动/拆出非数字就保留原块（后续仍会被门槛拒收）。
 std::vector<Glyph> split_merged_digits(std::vector<Glyph> glyphs, double deg,
-                                       const NumberScale& scale,
+                                       const NumberScale& scale, bool video_scale,
                                        const SkeletonThresholds::Printed& p) {
     if (!scale.split_merged_digits || scale.merged_digit_max_digits < 2) {
         return glyphs;
@@ -355,7 +406,7 @@ std::vector<Glyph> split_merged_digits(std::vector<Glyph> glyphs, double deg,
                          static_cast<int>(pieces.size()) <= scale.merged_digit_max_digits;
         if (plausible) {
             for (const Glyph& piece : pieces) {
-                if (!plausible_digit(piece, deg, scale, p)) {
+                if (!plausible_digit(piece, deg, scale, video_scale, p)) {
                     plausible = false;
                     break;
                 }
@@ -422,7 +473,7 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
     const double relaxed_cut = relaxed_number_cut(gray, cut, band, scale);
     std::vector<Glyph> relaxed_glyphs =
         component_glyphs_in_band(gray, relaxed_cut, band, system, thresholds);
-    relaxed_glyphs = split_merged_digits(std::move(relaxed_glyphs), deg, scale, p);
+    relaxed_glyphs = split_merged_digits(std::move(relaxed_glyphs), deg, scale, video_scale, p);
     const std::vector<Token> relaxed_tokens = tokens_from_glyphs(
         std::move(relaxed_glyphs), deg, staff_top, video_scale, scale, p);
     const double center_gap = scale.recovered_center_gap_deg * deg;
