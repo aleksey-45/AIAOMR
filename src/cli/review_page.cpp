@@ -17,18 +17,19 @@ namespace {
 namespace fs = std::filesystem;
 
 std::string label_for_rest(const measure::StaffRest& rest) {
+    // review 标签用紧凑休止缩写：r1/r2/r4/r8/r16/r32/r64（分母=时值）。
     const char* name = "?";
     switch (rest.kind) {
-        case measure::RestKind::kWhole: name = "whole"; break;
-        case measure::RestKind::kHalf: name = "half"; break;
-        case measure::RestKind::kQuarter: name = "quarter"; break;
-        case measure::RestKind::kEighth: name = "8th"; break;
-        case measure::RestKind::kSixteenth: name = "16th"; break;
-        case measure::RestKind::kThirtySecond: name = "32nd"; break;
-        case measure::RestKind::kSixtyFourth: name = "64th"; break;
+        case measure::RestKind::kWhole: name = "1"; break;
+        case measure::RestKind::kHalf: name = "2"; break;
+        case measure::RestKind::kQuarter: name = "4"; break;
+        case measure::RestKind::kEighth: name = "8"; break;
+        case measure::RestKind::kSixteenth: name = "16"; break;
+        case measure::RestKind::kThirtySecond: name = "32"; break;
+        case measure::RestKind::kSixtyFourth: name = "64"; break;
         case measure::RestKind::kUnknown: name = "?"; break;
     }
-    std::string label = "rest " + std::string(name) + " @L";
+    std::string label = "r" + std::string(name) + " @L";
     label += rest.line_index >= 0 ? std::to_string(rest.line_index) : "?";
     if (rest.full_bar) {
         label += " full";
@@ -89,10 +90,6 @@ common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int d
     item.color = flag_color(flag.hook_index);
     item.polyline = flag.centerline;
     item.points = flag.ink;
-    float min_x = static_cast<float>(flag.box.x);
-    float max_x = static_cast<float>(flag.box.x + flag.box.width);
-    float min_y = static_cast<float>(flag.box.y);
-    float max_y = static_cast<float>(flag.box.y + flag.box.height);
     for (common::PointF& point : *item.polyline) {
         point.x += static_cast<float>(dx);
         point.y += static_cast<float>(dy);
@@ -102,34 +99,45 @@ common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int d
             point.x += static_cast<float>(dx);
             point.y += static_cast<float>(dy);
         }
-        if (!item.points->empty()) {
-            min_x = item.points->front().x;
-            max_x = min_x;
-            min_y = item.points->front().y;
-            max_y = min_y;
-            for (const common::PointF& point : *item.points) {
-                min_x = std::min(min_x, point.x);
-                max_x = std::max(max_x, point.x);
-                min_y = std::min(min_y, point.y);
-                max_y = std::max(max_y, point.y);
-            }
-        }
     }
-    item.bbox = common::Rect{static_cast<int>(std::lround(min_x)),
-                             static_cast<int>(std::lround(min_y)),
-                             std::max(1, static_cast<int>(std::lround(max_x - min_x))),
-                             std::max(1, static_cast<int>(std::lround(max_y - min_y)))};
+    // bbox 必须由平移后的几何算（flag.box 是 staff_image 坐标，不能直接当页面坐标）；
+    // 优先用墨迹点，其次中心线，最后才用平移后的 box 兜底。
+    std::vector<common::PointF> extents;
+    if (item.points.has_value() && !item.points->empty()) {
+        extents = *item.points;
+    } else if (!item.polyline->empty()) {
+        extents = *item.polyline;
+    }
+    common::Rect bbox = offset_rect(flag.box, common::Rect{dx, dy, 0, 0});
+    if (!extents.empty()) {
+        float min_x = extents.front().x;
+        float max_x = min_x;
+        float min_y = extents.front().y;
+        float max_y = min_y;
+        for (const common::PointF& point : extents) {
+            min_x = std::min(min_x, point.x);
+            max_x = std::max(max_x, point.x);
+            min_y = std::min(min_y, point.y);
+            max_y = std::max(max_y, point.y);
+        }
+        bbox = common::Rect{static_cast<int>(std::lround(min_x)),
+                            static_cast<int>(std::lround(min_y)),
+                            std::max(1, static_cast<int>(std::lround(max_x - min_x))),
+                            std::max(1, static_cast<int>(std::lround(max_y - min_y)))};
+    }
+    item.bbox = bbox;
     return item;
 }
 
-common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy) {    common::ReviewItem item;
+common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy) {
+    common::ReviewItem item;
     item.kind = "beam";
     item.color = "#C77DFF";
     item.quad = beam.quad;
-    float min_x = beam.quad[0].x;
-    float max_x = beam.quad[0].x;
-    float min_y = beam.quad[0].y;
-    float max_y = beam.quad[0].y;
+    float min_x = beam.quad[0].x + static_cast<float>(dx);
+    float max_x = min_x;
+    float min_y = beam.quad[0].y + static_cast<float>(dy);
+    float max_y = min_y;
     for (common::PointF& point : *item.quad) {
         point.x += static_cast<float>(dx);
         point.y += static_cast<float>(dy);
@@ -144,6 +152,7 @@ common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int d
                              std::max(1, static_cast<int>(std::lround(max_y - min_y)))};
     return item;
 }
+
 
 common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg) {
     const int pad = std::max(1, static_cast<int>(std::lround(0.1 * static_cast<double>(deg))));
@@ -197,10 +206,18 @@ common::ReviewItem connector_review_item(const measure::ConnectorMark& connector
 // V 行模式：purify 页内系统行顺序 = 拼接顺序（任意），skeleton 把 systems 按印刷小节号排好序；
 // review 也必须按同一顺序重新分页，否则看图时页序/行序与 measure 结果不一致。
 struct ReviewRow {
+    int system{0};        // skeleton meta.systems 的 index
     int source_page{0};   // purified.pages 下标
-    common::Rect band;    // 行矩形：band ∪ 本行 measure 框，已裁到页内
+    common::Rect rect;    // 行裁剪矩形（band ∪ 本行 measure/签名字形框，裁到页内）
     int dest_page{0};     // 重排后的 review 页下标（0 起）
     int dest_y0{0};       // 该行在重排页内的顶部 y
+};
+
+// 一个来源 purified 页的 review items 及其归属（item_systems[i] = 该 item 所属 skeleton
+// system index；-1 = 页级标注如 content/seam）。重排时按归属确定性映射，不看坐标重叠。
+struct SourceReview {
+    common::ReviewPage page;
+    std::vector<int> item_systems;
 };
 
 // 需要重排 = skeleton 的 systems 顺序与 (page, band.y) 自然顺序不一致（P/S 恒一致）。
@@ -248,20 +265,35 @@ int review_row_page_height(const purify::PurifiedSet& purified,
     return std::max(4000, heights[heights.size() / 2]);
 }
 
-// 按 skeleton 顺序把系统行分到 review 页；行矩形 = band ∪ 本行 measure 框（含印刷号行/裁片
-// 纵向余量，否则行首的号行会被切掉）；越界/空行时返回 false（调用方退回旧布局）。
+// 按 skeleton 顺序把系统行分到 review 页。行矩形只由 skeleton 自己的几何决定
+// （band ∪ 本行 measure 框 ∪ 本行签名字形/拍号事件框，覆盖印刷号行与裁片纵向余量），
+// 不依赖任何 item bbox；越界/空行时返回 false（调用方退回旧布局）。
 bool plan_review_rows(const purify::PurifiedSet& purified,
                       const skeleton::SkeletonResult& skeleton, int target_height,
                       std::vector<ReviewRow>* rows) {
     rows->clear();
     rows->reserve(skeleton.meta.systems.size());
-    std::map<int, common::Rect> measure_boxes;
+    std::map<int, common::Rect> system_rects;
+    for (const skeleton::SystemLayout& layout : skeleton.meta.systems) {
+        system_rects.emplace(layout.index, layout.band);
+    }
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-        const auto found = measure_boxes.find(crop.system);
-        if (found == measure_boxes.end()) {
-            measure_boxes.emplace(crop.system, crop.box);
-        } else {
-            found->second = common::unite(found->second, crop.box);
+        const auto found = system_rects.find(crop.system);
+        if (found == system_rects.end()) {
+            return false;
+        }
+        found->second = common::unite(found->second, crop.box);
+    }
+    for (const skeleton::SignatureGlyph& glyph : skeleton.meta.signature_glyphs) {
+        const auto found = system_rects.find(glyph.system);
+        if (found != system_rects.end()) {
+            found->second = common::unite(found->second, glyph.box);
+        }
+    }
+    for (const skeleton::TimeSigEvent& event : skeleton.meta.time_sig_events) {
+        const auto found = system_rects.find(event.system);
+        if (found != system_rects.end()) {
+            found->second = common::unite(found->second, event.box);
         }
     }
     int dest_page = 0;
@@ -275,13 +307,12 @@ bool plan_review_rows(const purify::PurifiedSet& purified,
         if (image.empty()) {
             return false;
         }
-        common::Rect row_rect = layout.band;
-        const auto box_it = measure_boxes.find(layout.index);
-        if (box_it != measure_boxes.end()) {
-            row_rect = common::unite(row_rect, box_it->second);
+        const auto rect_it = system_rects.find(layout.index);
+        if (rect_it == system_rects.end()) {
+            return false;
         }
-        row_rect = common::intersect(row_rect,
-                                     common::Rect{0, 0, image.width, image.height});
+        const common::Rect row_rect =
+            common::intersect(rect_it->second, common::Rect{0, 0, image.width, image.height});
         if (row_rect.empty()) {
             return false;
         }
@@ -291,8 +322,9 @@ bool plan_review_rows(const purify::PurifiedSet& purified,
             rows_in_page = 0;
         }
         ReviewRow row;
+        row.system = layout.index;
         row.source_page = layout.page;
-        row.band = row_rect;
+        row.rect = row_rect;
         row.dest_page = dest_page;
         row.dest_y0 = dest_y;
         rows->push_back(row);
@@ -317,9 +349,9 @@ std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purif
         } else if (source.channels != channels) {
             return {};
         }
-        widths[row.dest_page] = std::max(widths[row.dest_page], row.band.width);
+        widths[row.dest_page] = std::max(widths[row.dest_page], row.rect.width);
         heights[row.dest_page] = std::max(heights[row.dest_page],
-                                          row.dest_y0 + row.band.height);
+                                          row.dest_y0 + row.rect.height);
     }
     for (int page = 0; page < page_count; ++page) {
         common::Image& image = pages[static_cast<std::size_t>(page)];
@@ -333,9 +365,9 @@ std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purif
     }
     for (const ReviewRow& row : rows) {
         const common::Image& source = purified.pages[row.source_page].image;
-        const common::Image strip = common::crop_region(source, row.band);
-        if (strip.empty() || strip.channels != channels || strip.width != row.band.width ||
-            strip.height != row.band.height) {
+        const common::Image strip = common::crop_region(source, row.rect);
+        if (strip.empty() || strip.channels != channels || strip.width != row.rect.width ||
+            strip.height != row.rect.height) {
             return {};
         }
         common::Image& image = pages[static_cast<std::size_t>(row.dest_page)];
@@ -371,7 +403,7 @@ void translate_review_item(common::ReviewItem& item, int dx, int dy) {
     }
 }
 
-// 页级标注（整页 content / 接缝线）没有天然归属行：夹到选中行的 band 内再平移，
+// 页级标注（整页 content / 接缝线）夹到目标行的 band 内再平移，
 // 保证 item 数量 1:1 不变、又不会在图外画出巨大的框。
 void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band) {
     const int band_bottom = band.y + band.height;
@@ -384,11 +416,14 @@ void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band) {
     item.bbox.height = bottom - top;
 }
 
-// 按行顺序重排 review 页：每个源 item 只归到竖向重叠最大的一行（1:1），
-// 页级 content/seam 夹到该行 band 内；不走这条路径的层（P/S、purify 阶段）保持原输出。
+// 按 skeleton system 归属确定性重排（1:1）：每个 item 用创建时记录的 system 决定目标行，
+// 页级 content/seam 归到该来源页在输出顺序里的第一行并夹紧；任何归属缺失返回空（退回旧布局）。
 std::vector<common::ReviewPage> relayout_review_pages(
-    const std::vector<common::ReviewPage>& source_pages, const std::vector<ReviewRow>& rows,
+    const std::vector<SourceReview>& source_pages, const std::vector<ReviewRow>& rows,
     std::vector<common::Image> images, const char* stage_name) {
+    if (images.empty()) {
+        return {};
+    }
     const int page_count = static_cast<int>(images.size());
     std::vector<common::ReviewPage> pages(static_cast<std::size_t>(page_count));
     for (int page = 0; page < page_count; ++page) {
@@ -400,68 +435,65 @@ std::vector<common::ReviewPage> relayout_review_pages(
         review.draw_legend = false;
         review.footer.clear();
     }
-    std::map<int, std::vector<std::size_t>> rows_by_source;
+    std::map<int, std::size_t> row_by_system;
+    std::map<int, std::size_t> first_row_of_source;
     for (std::size_t index = 0; index < rows.size(); ++index) {
-        rows_by_source[rows[index].source_page].push_back(index);
+        row_by_system.emplace(rows[index].system, index);
+        if (first_row_of_source.find(rows[index].source_page) == first_row_of_source.end()) {
+            first_row_of_source.emplace(rows[index].source_page, index);
+        }
     }
-    const auto row_for_bbox = [&rows, &rows_by_source](int source_page,
-                                                       const common::Rect& bbox)
-        -> std::optional<std::size_t> {
-        const auto found = rows_by_source.find(source_page);
-        if (found == rows_by_source.end()) {
-            return std::nullopt;
+    std::size_t total_items = 0;
+    for (const SourceReview& source : source_pages) {
+        if (source.item_systems.size() != source.page.items.size()) {
+            return {};
         }
-        std::optional<std::size_t> best;
-        int best_overlap = 0;
-        for (const std::size_t index : found->second) {
-            const ReviewRow& row = rows[index];
-            const int top = std::max(bbox.y, row.band.y);
-            const int bottom = std::min(bbox.y + bbox.height, row.band.y + row.band.height);
-            const int overlap = bottom - top;
-            if (overlap > best_overlap) {
-                best_overlap = overlap;
-                best = index;
+        total_items += source.page.items.size();
+        for (const int system : source.item_systems) {
+            if (system >= 0 && row_by_system.find(system) == row_by_system.end()) {
+                return {};
             }
         }
-        if (!best.has_value()) {
-            // 完全落在行间隙里的页级 item：归到最近的上一行/下一行，保持 1:1。
-            int best_distance = 0;
-            for (const std::size_t index : found->second) {
-                const ReviewRow& row = rows[index];
-                const int distance =
-                    bbox.y >= row.band.y + row.band.height
-                        ? bbox.y - (row.band.y + row.band.height)
-                        : row.band.y - (bbox.y + bbox.height);
-                if (!best.has_value() || distance < best_distance) {
-                    best_distance = distance;
-                    best = index;
-                }
-            }
-        }
-        return best;
-    };
+    }
+    std::size_t placed = 0;
     for (std::size_t index = 0; index < rows.size(); ++index) {
         const ReviewRow& row = rows[index];
-        common::ReviewPage& review = pages[static_cast<std::size_t>(row.dest_page)];
-        const int dx = -row.band.x;
-        const int dy = row.dest_y0 - row.band.y;
         if (row.source_page < 0 ||
             row.source_page >= static_cast<int>(source_pages.size())) {
-            continue;
+            return {};
         }
-        for (const common::ReviewItem& source_item :
-             source_pages[static_cast<std::size_t>(row.source_page)].items) {
-            const auto target = row_for_bbox(row.source_page, source_item.bbox);
-            if (target != index) {
+        common::ReviewPage& review = pages[static_cast<std::size_t>(row.dest_page)];
+        const int dx = -row.rect.x;
+        const int dy = row.dest_y0 - row.rect.y;
+        const SourceReview& source = source_pages[static_cast<std::size_t>(row.source_page)];
+        for (std::size_t item_index = 0; item_index < source.page.items.size(); ++item_index) {
+            if (source.item_systems[item_index] != row.system) {
                 continue;
             }
-            common::ReviewItem item = source_item;
-            if (item.kind == "content" || item.kind == "seam") {
-                clamp_item_to_band(item, row.band);
-            }
+            common::ReviewItem item = source.page.items[item_index];
             translate_review_item(item, dx, dy);
             review.items.push_back(std::move(item));
+            ++placed;
         }
+        if (first_row_of_source[row.source_page] == index) {
+            // 页级标注没有系统归属：放在该来源页输出顺序的第一行。
+            for (std::size_t item_index = 0; item_index < source.page.items.size();
+                 ++item_index) {
+                if (source.item_systems[item_index] >= 0) {
+                    continue;
+                }
+                common::ReviewItem item = source.page.items[item_index];
+                if (item.kind == "content" || item.kind == "seam") {
+                    clamp_item_to_band(item, row.rect);
+                }
+                translate_review_item(item, dx, dy);
+                review.items.push_back(std::move(item));
+                ++placed;
+            }
+        }
+    }
+    if (placed != total_items) {
+        return {};
     }
     return pages;
 }
@@ -492,8 +524,9 @@ std::string signature_label(const skeleton::SignatureGlyph& glyph) {
 }
 
 // 调/谱/拍号字形按真实框画（header 与系统内变更同色系；拍号沿用浅蓝）。
+// item_systems 与 review.items 一一对应记录所属 skeleton system，供行重排确定性归行。
 void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
-                         int page_index) {
+                         int page_index, std::vector<int>* item_systems) {
     for (const skeleton::SignatureGlyph& glyph : skeleton.meta.signature_glyphs) {
         if (glyph.page != page_index + 1) {
             continue;
@@ -505,6 +538,7 @@ void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonRes
         review.items.push_back(common::ReviewItem{
             kind, glyph.box, is_time ? "#00B0FF" : "#00E5FF", signature_label(glyph),
             std::nullopt, std::nullopt});
+        item_systems->push_back(glyph.system);
     }
 }
 
@@ -600,7 +634,7 @@ void write_page_review(const purify::PurifiedSet& purified,
             : (stage == ReviewStage::kSkeleton
                    ? "skeleton"
                    : (stage == ReviewStage::kStaff ? "staff" : "measure"));
-    std::vector<common::ReviewPage> source_pages(purified.pages.size());
+    std::vector<SourceReview> source_pages(purified.pages.size());
     std::vector<bool> source_ready(purified.pages.size(), false);
     for (std::size_t page_index = 0; page_index < purified.pages.size(); ++page_index) {
         const purify::PurifiedPage& page = purified.pages[page_index];
@@ -608,6 +642,11 @@ void write_page_review(const purify::PurifiedSet& purified,
             continue;
         }
         common::ReviewPage review;
+        std::vector<int> item_systems;
+        const auto add_item = [&review, &item_systems](common::ReviewItem item, int system) {
+            review.items.push_back(std::move(item));
+            item_systems.push_back(system);
+        };
         char name[80];
         std::snprintf(name, sizeof(name), "page_%03d.%s.review.png", page.index + 1,
                       stage_name);
@@ -633,57 +672,69 @@ void write_page_review(const purify::PurifiedSet& purified,
                         crop->box.x + (multi_row ? 0 : crop->staff_local_box.x),
                         crop->box.y + (multi_row ? 0 : crop->staff_local_box.y), 0, 0};
                     for (const measure::NoteHead& head : symbol_it->second->noteheads) {
-                        review.items.push_back(
-                            head_review_item(head, crop->deg, staff_frame.x, staff_frame.y));
+                        add_item(head_review_item(head, crop->deg, staff_frame.x,
+                                                  staff_frame.y),
+                                 crop->system);
                     }
                     for (const measure::Stem& stem : symbol_it->second->stems) {
-                        review.items.push_back(common::ReviewItem{
-                            "staff_line", offset_rect(stem.box, staff_frame), "#FF00FF", "",
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "staff_line", offset_rect(stem.box, staff_frame),
+                                     "#FF00FF", "", std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                     for (const measure::BeamMark& beam : symbol_it->second->beams) {
-                        review.items.push_back(beam_review_item(beam, staff_frame.x, staff_frame.y));
+                        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y),
+                                 crop->system);
                     }
                     for (const measure::FlagMark& flag : symbol_it->second->flags) {
-                        review.items.push_back(flag_review_item(flag, staff_frame.x, staff_frame.y));
+                        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y),
+                                 crop->system);
                     }
                     for (const measure::Accidental& accidental : symbol_it->second->accidentals) {
-                        review.items.push_back(common::ReviewItem{
-                            "glyph", offset_rect(accidental.box, staff_frame), "#00FF00", "",
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "glyph", offset_rect(accidental.box, staff_frame),
+                                     "#00FF00", "", std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                     for (const measure::DotMark& dot : symbol_it->second->dots) {
-                        review.items.push_back(common::ReviewItem{
-                            "glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
+                                     std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                     for (const measure::ConnectorMark& connector :
                          symbol_it->second->connectors) {
-                        review.items.push_back(connector_review_item(
-                            connector, staff_frame.x, staff_frame.y));
+                        add_item(connector_review_item(connector, staff_frame.x,
+                                                       staff_frame.y),
+                                 crop->system);
                     }
                 }
             }
         }
         if (stage == ReviewStage::kStaff) {
-            source_pages[page_index] = std::move(review);
+            source_pages[page_index].page = std::move(review);
+            source_pages[page_index].item_systems = std::move(item_systems);
             source_ready[page_index] = true;
             continue;
         }
-        review.items.push_back(common::ReviewItem{
-            "content", page.content, "#00FF66", "C", std::nullopt, std::nullopt});
+        add_item(common::ReviewItem{"content", page.content, "#00FF66", "C", std::nullopt,
+                                    std::nullopt},
+                 -1);
         for (int seam_y : page.seams) {
-            review.items.push_back(common::ReviewItem{
-                "seam", common::Rect{0, seam_y, page.image.width, 1}, "#FFD400", "S",
-                std::nullopt, std::nullopt});
+            add_item(common::ReviewItem{"seam",
+                                        common::Rect{0, seam_y, page.image.width, 1},
+                                        "#FFD400", "S", std::nullopt, std::nullopt},
+                     -1);
         }
         if (skeleton != nullptr && stage != ReviewStage::kPurify) {
-            add_signature_items(review, *skeleton, page.index);
+            add_signature_items(review, *skeleton, page.index, &item_systems);
             if (found != crops_by_page.end()) {
                 for (const skeleton::MeasureCrop* crop : found->second) {
-                    review.items.push_back(common::ReviewItem{
-                        "measure", crop->box, "#40A9FF", "M" + std::to_string(crop->index),
-                        std::nullopt, std::nullopt});
+                    add_item(common::ReviewItem{
+                                 "measure", crop->box, "#40A9FF",
+                                 "M" + std::to_string(crop->index), std::nullopt,
+                                 std::nullopt},
+                             crop->system);
                 }
             }
             // 行末 courtesy 拍号（浅蓝框）；系统内换拍拍号由 signature_glyphs 画，避免双框。
@@ -696,9 +747,9 @@ void write_page_review(const purify::PurifiedSet& purified,
                     event.beats > 0 && event.beat_type > 0
                         ? std::to_string(event.beats) + "/" + std::to_string(event.beat_type)
                         : "time?";
-                review.items.push_back(common::ReviewItem{
-                    "time_signature", event.box, "#00B0FF", label, std::nullopt,
-                    std::nullopt});
+                add_item(common::ReviewItem{"time_signature", event.box, "#00B0FF", label,
+                                            std::nullopt, std::nullopt},
+                         event.system);
             }
         }
         if (stage == ReviewStage::kMeasure && found != crops_by_page.end()) {
@@ -710,7 +761,7 @@ void write_page_review(const purify::PurifiedSet& purified,
                     for (const measure::Evidence& evidence : data_it->second->evidence) {
                         if (evidence.kind == "tab_slide") {
                             // 滑音斜线：沿检测墨迹画橙色折线（有折线时不用 bbox 框）。
-                            review.items.push_back(slide_review_item(evidence, tab_frame));
+                            add_item(slide_review_item(evidence, tab_frame), crop->system);
                             continue;
                         }
                         const bool digit = evidence.kind == "tab_digit";
@@ -738,15 +789,17 @@ void write_page_review(const purify::PurifiedSet& purified,
                             kind = "abstain";
                             label = evidence.label.empty() ? evidence.kind : evidence.label;
                         }
-                        review.items.push_back(common::ReviewItem{
-                            kind, padded_rect(evidence.box, tab_frame, crop->deg), color, label,
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     kind, padded_rect(evidence.box, tab_frame, crop->deg),
+                                     color, label, std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                     if (data_it->second->abstain.has_value()) {
-                        review.items.push_back(common::ReviewItem{
-                            "abstain", crop->box, "#FF3B30",
-                            "abstain " + data_it->second->abstain->reason, std::nullopt,
-                            std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "abstain", crop->box, "#FF3B30",
+                                     "abstain " + data_it->second->abstain->reason,
+                                     std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                 }
                 const auto rest_it = rests_by_index.find(crop->index);
@@ -754,31 +807,38 @@ void write_page_review(const purify::PurifiedSet& purified,
                     continue;
                 }
                 if (rest_it->second->abstain.has_value()) {
-                    review.items.push_back(common::ReviewItem{
-                        "abstain", crop->box, "#FF3B30", "A", std::nullopt, std::nullopt});
+                    add_item(common::ReviewItem{"abstain", crop->box, "#FF3B30", "A",
+                                                std::nullopt, std::nullopt},
+                             crop->system);
                 }
                 const bool multi_row = count_staff_rows(*crop) > 1;
                 const common::Rect staff_frame{
                     crop->box.x + (multi_row ? 0 : crop->staff_local_box.x),
                     crop->box.y + (multi_row ? 0 : crop->staff_local_box.y), 0, 0};
                 for (const measure::StaffRest& rest : rest_it->second->rests) {
-                    review.items.push_back(common::ReviewItem{
-                        "rest", padded_rect(rest.box, staff_frame, crop->deg), "#00FFFF",
-                        label_for_rest(rest), rest.confidence, std::nullopt});
+                    add_item(common::ReviewItem{
+                                 "rest", padded_rect(rest.box, staff_frame, crop->deg),
+                                 "#00FFFF", label_for_rest(rest), rest.confidence,
+                                 std::nullopt},
+                             crop->system);
                     for (const common::Rect& hook : rest.hook_boxes) {
-                        review.items.push_back(common::ReviewItem{
-                            "rest_hook", padded_rect(hook, staff_frame, crop->deg), "#00C4D6", "",
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "rest_hook",
+                                     padded_rect(hook, staff_frame, crop->deg), "#00C4D6",
+                                     "", std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                     for (const common::Rect& dot : rest.dot_boxes) {
-                        review.items.push_back(common::ReviewItem{
-                            "glyph", padded_rect(dot, staff_frame, crop->deg), "#00FF00", "",
-                            std::nullopt, std::nullopt});
+                        add_item(common::ReviewItem{
+                                     "glyph", padded_rect(dot, staff_frame, crop->deg),
+                                     "#00FF00", "", std::nullopt, std::nullopt},
+                                 crop->system);
                     }
                 }
             }
         }
-        source_pages[page_index] = std::move(review);
+        source_pages[page_index].page = std::move(review);
+        source_pages[page_index].item_systems = std::move(item_systems);
         source_ready[page_index] = true;
     }
 
@@ -803,7 +863,7 @@ void write_page_review(const purify::PurifiedSet& purified,
     if (doc.pages.empty()) {
         for (std::size_t page_index = 0; page_index < source_pages.size(); ++page_index) {
             if (source_ready[page_index]) {
-                doc.pages.push_back(std::move(source_pages[page_index]));
+                doc.pages.push_back(std::move(source_pages[page_index].page));
             }
         }
     }

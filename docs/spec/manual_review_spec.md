@@ -111,7 +111,7 @@
 | 低置信 | 黄 | `#FFD400` | 虚线外框 |
 
 > 青色只用于休止：连音线仍用深青 `#00ACC1` 细线。休止本体 `#00FFFF`，钩 `#00C4D6`；
-> 先染本体，再在钩带行范围染钩。休止 label 形如 `rest half @L2`、`rest 8th @L2+0.5`，
+> 先染本体，再在钩带行范围染钩。休止 label 用紧凑缩写 `r2 @L2`、`r8 @L2+0.5`（r1/r2/r4/r8/r16/r32/r64），
 > 整小节休止加 ` full`；附点不在本期，不写 `d` 后缀；认不准的候选画青色虚线框 + 红 X + 原因。
 > staff 子阶段（`page_XXX.staff.review.png`）画符头 70% 椭圆填充、符干 1 px 细线、
 > 横梁 70% 填充 + 1 px 轮廓、符尾 70% 粗带、tie/slur 弧 2 px 折线、临时记号/附点/休止附点绿色墨迹染色；
@@ -135,17 +135,22 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 - 触发：skeleton 的 `meta.systems` 顺序与来源页自然顺序 `(page, band.y)` 不一致时。P/S 与本来
   就有序的 V 单元不触发，输出与旧版逐 item 一致（含 purify 阶段）。
 - 组页：按 skeleton systems 顺序，从每条 system 的来源 purified 页裁行图（行矩形 = system band
-  ∪ 本行 measure 框，含印刷号行与裁片纵向余量），纵向拼成新的 `page_XXX.<stage>.review.png`；
-  每页目标高度 = 带系统来源页高度的中位数（下限 4000 px），逐行累加超过即换页。`page_001` 是
-  排序后最前的小节行。
-- 坐标：每条 item 归到竖向重叠最大的一行（1:1，不增删 item），再按 `dx=-band.x`、
-  `dy=dest_y0-band.y` 平移 bbox 与 polyline/points/quad；整页 `content`/`seam` 先夹到该行 band
-  内再平移，避免画出跨页大框。
+  ∪ 本行 measure 框 ∪ 本行签名字形/拍号事件框，含印刷号行与裁片纵向余量），纵向拼成新的
+  `page_XXX.<stage>.review.png`；每页目标高度 = 带系统来源页高度的中位数（下限 4000 px），
+  逐行累加超过即换页。`page_001` 是排序后最前的小节行。
+- 坐标：item 在创建时就记录所属 skeleton system，重排时**按归属确定性映射**到目标行
+  （1:1，不增删 item），再按 `dx=-rect.x`、`dy=dest_y0-rect.y` 平移 bbox 与 polyline/points/quad；
+  不使用"竖向重叠最大"之类的坐标启发式。整页 `content`/`seam` 归到该来源页输出顺序的第一行并
+  夹进行矩形再平移，避免画出跨页大框。
+- item bbox 必须由平移后的几何计算（beam 的 quad、flag 的墨迹/中心线、tie/slur/滑音的折线）：
+  不能把未平移的裁片坐标和页面坐标混进 min/max，否则 bbox 会跨整页并导致归行/标签错位。
 - 阶段：skeleton/staff/measure 三个阶段的 review 都按上述重排、页编号一致；`--until purify`
   时还没有 skeleton，仍按来源 purified 页输出（拼接诊断视图）；`--until` 更靠后时 purify review
   推迟到 skeleton 阶段写，同样按行重排。
 - 页数/页高随行数变化（不再等于 purified 页数）；annotations JSON 里的 `image`/`bbox` 都是
   重排后页面的坐标。
+- 几何回归：`src/cli/tests/review_relayout_geometry.py` 用 dump 的 skeleton/staff 数据独立推导
+  measure/签名字形/beam 的期望位置，逐 item 断言与 annotations 一致（详见脚本 docstring）。
 
 ### 1.6 writers
 
@@ -206,7 +211,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
      "color": "#F28C28", "label": "s=2 f=5", "confidence": 0.93},
     {"id": "r1", "kind": "rest", "variant": "structure_only", "bbox": [300, 480, 345, 500],
      "hook_bboxes": [[300, 485, 315, 500]], "color": "#00FFFF",
-     "label": "rest 8th @L2+0.5", "confidence": 0.94},
+     "label": "r8 @L2+0.5", "confidence": 0.94},
     {"id": "a1", "kind": "abstain", "bbox": [600, 500, 640, 545],
      "color": "#FF3B30", "label": "beam_group_conflict"}
   ]
