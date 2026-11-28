@@ -165,7 +165,7 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
 ## 4. SkeletonOptions / 阈值配置与失败语义
 
 ```cpp
-struct SkeletonThresholds {          // 8 组、154 个阈值，默认值=层内实测常量
+struct SkeletonThresholds {          // 8 组、155 个阈值，默认值=层内实测常量
     CommonThresholds common;         // deg 估计/线 run/墨迹
     LinesThresholds lines;           // 五线/TAB 组配对
     SplitThresholds split;           // 小节切分（run 合并/TAB 覆盖/装饰线）
@@ -188,7 +188,7 @@ struct SkeletonOptions {
 Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton] 及嵌套子段
 ```
 
-- `keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines` 是**运行期选项，不是配置键**（不占 157 键），由调用方按需设置。
+- `keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines` 是**运行期选项，不是配置键**（不占 158 键），由调用方按需设置。
   默认 `true`（历史行为，`staff_image`/`tab_image`/`rows[].image` 全部预存）；`false` 时只填整格
   `image` 与 `staff_local_box`/`tab_local_box`/`rows[].local_box`，measure 层按局部框现裁，
   省掉每格一份子图拷贝。CLI 在 `--dump`/`--review` 时设 `true`，普通运行设 `false`。
@@ -198,7 +198,7 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   （`max_pages`/`max_measures`/`video_scale`），阈值按代码消费方分进
   `[skeleton.common]`/`.lines`/`.split`/`.crop`/`.header`/`.marks`/`.printed`/`.count`/`.video`
   子段（8 组阈值；`.common` 装 split/marks 共用判据，`.video` 单独装 V 尺度键；叶子键名不变）。
-  共 157 键 = 3 配置 options + 154 阈值，每个键有唯一消费者；单位 deg/px 写进键注释。
+  共 158 键 = 3 配置 options + 155 阈值，每个键有唯一消费者；单位 deg/px 写进键注释。
   `load_options`：嵌套子段优先，旧扁平 `[skeleton]` 同名键作 fallback（兼容旧配置）；
   缺键/坏类型回退默认，类型严格（bool/int/double 不隐式互转），未知键忽略；CLI 的合并配置包含该文件，
   **不带 `--config` 也生效**；`video_scale` 在 load 后按 class 覆盖。
@@ -222,9 +222,34 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   ≥ 页内 system core 中位高 × 0.7 的纵向空档里做容错行检测（staff 5 连 + TAB 4–6 连，允许
   窗口混入 1–2 条杂线）；补回时记 `system_row_recovered`，找不到记
   `system_row_recovery_failed`（不静默丢行）。P/S 与本来有序的 V（旧拼接路径无 origins）不跑。
+- TAB 线组恢复（`system/lines.cpp`）：line_runs 为丢横梁/厚黑带，对厚度 > 2 的行组只保留
+  coverage ≥ 0.85 的行；视频叠色/页缝会把真 TAB 弦变成 3–4 px 厚、coverage 0.66–0.81，整根被
+  丢掉后只剩 2–3 弦，measure 层会 `tab_strings_mismatch` 整格弃权（da_shi 10 格、71 个 TAB 音符）。
+  完整 4–6 弦在 runs 里找不到时，在 staff 下方 TAB 带按 coverage ≥ 0.55 重扫灰度行，找回丢线并
+  重试等距 4–6 连；补回时记 `tab_lines_recovered`；重扫仍凑不齐才退回旧的 2–3 弦 partial（记
+  `tab_band_partial`，measure 层按 staff band 降级切分）。
+- V 视频 UI 竖线伪小节（`api.cpp`）：播放进度线等饱和彩色竖线在 to_gray 里按“暗彩色→墨”映射
+  成黑竖线，会被 measure_split 当小节线切出 1.8–2.4 deg 的窄伪格（一侧是 UI 线、另一侧是真小节
+  线、格内除谱线外无字形墨）。三条同时满足（窄格 < 3 deg + 边界列在 system 纵向范围彩色暗像素
+  ≥ 0.5 + 格内近中性黑墨 < 1%）才把伪格并入相邻真小节（左边界是 UI 线并进前一小节，右边界
+  是 UI 线并进后一小节），记 `measure_ui_barline_merged`；判不准不合并，记
+  `measure_ui_barline_suspect`（不静默留空白格）。
+- 多小节休止判据收紧（`system/printed_count.cpp`）：`has_multirest_bar` 要求粗条厚度明显大于
+  谱线光栅（V 视频谱线常有 3–4px 光栅，旧 0.15deg 门槛会把 0.20deg 的谱线本身当粗条，da_shi
+  M18 因此被误判 `multi_rest_count=4` 且整格跳过），粗条列跨度取行内最长连续段并要求实心填充；
+  0.35–0.6deg 的窄粗条还要求跨度内除谱线/粗条外墨占比 ≤ `count_bar_max_glyph_ratio`
+  （音符/符干/beam 会落进跨度，直接否掉）。≥0.6deg 的实心粗条自带排他性（音符不可能形成
+  12px+ 实心横条），只看厚度/跨度/填充率。`printed_chain_check` ④b 的“号差补 count”只在上述
+  强粗条证据成立时才允许，号差本身不再能把格判成多小节休止（补出的 count 夹在 ≤99）。
+- V 粗体“1”误读 4（`system/printed_number.cpp`）：视频粗体 1 的顶部帽旗+右列竖干会被 P 细字体
+  模板匹配成 4（da_shi 行模式页 “21”读成“24”，又经号差放大成多小节休止）。若被判 4 的字形
+  很窄（宽/高 ≤0.55）、右列竖干贯穿 ≥85% 行、横向长墨迹只出现在顶部 35%，则改判 1；只
+  `video_scale` 生效、只改 4→1。
 - 常用 warning code：`no_system`、`no_barlines`、`printed_chain_broken`、`systems_reordered`、`systems_reorder_failed`、
   `printed_key_outlier`、`printed_key_duplicate`、`printed_key_chain_jump`、
   `system_row_recovered`、`system_row_recovery_failed`、
+  `tab_lines_recovered`、`tab_band_partial`、
+  `measure_ui_barline_merged`、`measure_ui_barline_suspect`、
   `printed_jump_unexplained`、`repeat_count_unreadable`、`ending_pass_unreadable`、
   `repeat_unclosed`（反复 start 没配上 end，例如 V 视频截断/页面范围不足，不失败）、
   `time_uncertain`、`signature_crop_unsafe`（检测到签名但签名右侧找不到可切的空白列）、
