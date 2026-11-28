@@ -32,6 +32,30 @@ FrameBands extract_bands_structured(const common::Image& image);
 // 内部先缩到固定宽度。任一方空白/过小返回 -1。
 double band_sample_ncc(const GrayImage& upper, const GrayImage& lower);
 
+// ---- 行模式与旧路径重复行去重共用的行级判据 ----
+
+// 带顶贴帧边（≤ 该行数）视为号行被切，号行判据不参与。
+inline constexpr int kRowTopGluePx = 6;
+
+// 匹配缩略图只压缩列、保留原始行数：谱线/音符是细横线，按宽高等比缩到 160 宽会让行数
+// 掉到 20 多行，横线占满画面，不同小节行也会虚高。
+GrayImage column_sample(const GrayImage& gray, int max_cols);
+
+// 行内容 NCC：从五线第一根线（first_line）往下对齐，按 24 行一段算 NCC 后取中位数
+// （视频截图有进度条/高亮污染，少数段被污染时中位数仍稳定；剔掉“整行都是谱线”的行）。
+double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
+                       const GrayImage& lower_sample, const SystemBand& lower_band);
+
+// 印刷号行的 NCC：同一行的号相同、不同行的号不同，用来排除“重复段落音乐几乎相同、
+// 只有号不同”的误判。号行被帧顶/页顶切掉的一侧由调用方通过 has_number_row 标记（切了传
+// false），任一侧不可用返回 -2。
+double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
+                      bool upper_has_number_row, const GrayImage& lower_sample,
+                      const SystemBand& lower_band, bool lower_has_number_row);
+
+// 同一行的行结构是否一致：staff 线数相等、TAB 弦数差 ≤1、五线线距接近、band 高接近。
+bool row_structure_compatible(const SystemBand& a, const SystemBand& b);
+
 // 取相邻帧的重叠系统带数：后帧前 k 个系统带与前帧最后 k 个一一对应。
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower);
 
