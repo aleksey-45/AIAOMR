@@ -189,6 +189,33 @@ TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍�
     CHECK(chain.boxes[1].printed == 45);
 }
 
+TEST_CASE("printed number: 视频粗体 1 的帽旗不被误读成 4（21 不读成 24）",
+          "[skeleton][printed]") {
+    detail::Gray gray = blank_page(900, 260);
+    draw_staff(gray);
+    // “2”用产品模板画；“1”用实测 V 粗体形状（顶部帽旗 + 右列竖干 + 底部衬线）——
+    // 旧 P 细字体模板会把这种 1 匹配成 4（da_shi 行模式页 21→24）。
+    draw_number(gray, "2", 400, kDarkInk);
+    const int top = kStaffTop - 3 * kDigitHeight / 2;
+    static const char* const kSerifOne[] = {
+        ".....#", "....##", "...###", "..####", "######", "##...#",
+        ".....#", ".....#", "....##", ".....#", ".....#", ".....#",
+        ".....#", ".....#", ".....#", ".....#", ".....#", "....##"};
+    for (int py = 0; py < 18; ++py) {
+        for (int px = 0; px < 6; ++px) {
+            if (kSerifOne[py][px] == '#') {
+                plot(gray, 413 + px, top + py, kDarkInk);
+            }
+        }
+    }
+    const detail::SystemCore system = make_system();
+    const std::vector<common::Rect> boxes = make_boxes();
+
+    const detail::PrintedChain chain = read(gray, system, boxes, fix_enabled());
+    REQUIRE(chain.boxes.size() == 2);
+    CHECK(chain.boxes[0].printed == 21);
+}
+
 TEST_CASE("printed number: 单个 8 不会被当成粘连数字拆开", "[skeleton][printed]") {
     detail::Gray gray = blank_page(900, 260);
     draw_staff(gray);

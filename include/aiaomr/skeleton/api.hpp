@@ -418,7 +418,8 @@ struct SkeletonThresholds {
         int max_digits{2};                    // 计数最多位数
         double bar_min_coverage{0.50};        // 多小节休止粗条：行覆盖率下限（0..1）
         double bar_min_run_ratio{0.50};       // 粗条：行内最长连续墨迹/格宽下限（0..1）
-        double bar_min_thickness_deg{0.20};   // 粗条：厚度下限（deg）
+        double bar_min_thickness_deg{0.20};   // 粗条：厚度下限（deg）；须明显厚于谱线光栅
+        double bar_max_glyph_ratio{0.02};     // 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
         int bar_row_pad_px{2};                // 谱线行 ±px 不计入粗条（px）
         int line_row_pad_px{1};               // 擦谱线行时上下各扩的像素（px）
         double video_cut_ratio{0.70};         // V：计数分段阈值 = cut * 该比例（0..1）
@@ -426,8 +427,8 @@ struct SkeletonThresholds {
         double video_merge_dy_deg{0.25};
         double video_merge_dh_ratio{0.25};
         double video_bar_min_coverage{0.40};  // V：粗条三闸放宽
-        double video_bar_min_run_ratio{0.40};
-        double video_bar_min_thickness_deg{0.15};
+        double video_bar_min_run_ratio{0.30};
+        double video_bar_min_thickness_deg{0.35};
         bool operator==(const Count&) const = default;
     } count;
     bool operator==(const SkeletonThresholds&) const = default;

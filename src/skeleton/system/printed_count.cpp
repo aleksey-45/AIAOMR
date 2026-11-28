@@ -201,7 +201,12 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
 
 }  // namespace
 
-// 多小节休止格：五线带内有一条连续粗横条（覆盖率/连续长度/厚度三闸）。
+// 多小节休止格：五线带内有一条连续粗横条。四道证据同时成立才认：
+// ① 行覆盖率/最长连续段 → 横向跨度像粗条；
+// ② 厚度明显大于谱线光栅（V 视频谱线常有 3–4px 光栅，旧的 0.15deg 门槛会把谱线本身当粗条，
+//    实测 da_shi M18 的 staff line 4 行 = 0.20deg 就骗过了旧闸）；
+// ③ 位置/跨度：粗条实心覆盖的列范围内；
+// ④ 跨度内除谱线行/粗条行外几乎没有其他墨迹（音符/符干/beam 会落在跨度里）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
                        const common::Rect& box, bool video_scale,
                        const SkeletonThresholds& thresholds) {
@@ -222,55 +227,138 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     const double min_thickness =
         video_scale ? c.video_bar_min_thickness_deg : c.bar_min_thickness_deg;
     const int width = x1 - x0;
-    int run_start = -1;
-    int run_rows = 0;
-    bool light = true;
+    struct RowInfo {
+        bool bar{false};
+        int run_first{0};   // 该行最长连续墨迹段的起止（粗条跨度用它，避免把左侧谱号/调号并进跨度）
+        int run_last{-1};
+        int dark{0};
+    };
+    std::vector<RowInfo> rows;
+    rows.reserve(static_cast<std::size_t>(bottom - top + 1));
     for (int y = top; y <= bottom; ++y) {
+        RowInfo info;
+        info.run_first = x1;
+        info.run_last = x0 - 1;
         if (y < 0 || y >= gray.height) {
+            rows.push_back(info);
             continue;
         }
-        // 不跳过谱线行：多小节休止条可能正好压在某条五线谱线上；单根线只有 1 行，
-        // 会在厚度闸被挡掉，而"线 + 粗条"的连续行数足够，因此把线行也计入扫描。
-        bool bar_row = false;
-        {
-            int dark = 0;
-            int longest = 0;
-            int current = 0;
-            for (int x = x0; x < x1; ++x) {
-                if (static_cast<double>(gray.at(x, y)) < cut) {
-                    ++dark;
-                    ++current;
-                    longest = std::max(longest, current);
-                } else {
-                    current = 0;
+        int longest = 0;
+        int current = 0;
+        int current_start = x0;
+        int best_start = x1;
+        for (int x = x0; x < x1; ++x) {
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                ++info.dark;
+                if (current == 0) {
+                    current_start = x;
                 }
+                ++current;
+                if (current > longest) {
+                    longest = current;
+                    best_start = current_start;
+                }
+            } else {
+                current = 0;
             }
-            const double coverage = static_cast<double>(dark) / width;
-            const double run_ratio = static_cast<double>(longest) / width;
-            bar_row = coverage >= min_coverage && run_ratio >= min_run;
         }
-        if (bar_row) {
-            if (light) {
-                light = false;
-                run_start = y;
-                run_rows = 0;
+        if (longest > 0) {
+            info.run_first = best_start;
+            info.run_last = best_start + longest - 1;
+        }
+        const double coverage = static_cast<double>(info.dark) / width;
+        const double run_ratio = static_cast<double>(longest) / width;
+        info.bar = coverage >= min_coverage && run_ratio >= min_run;
+        rows.push_back(info);
+    }
+    std::vector<std::pair<int, int>> groups;   // 行下标（含）
+    int run_start = -1;
+    for (int index = 0; index < static_cast<int>(rows.size()); ++index) {
+        if (rows[static_cast<std::size_t>(index)].bar) {
+            if (run_start < 0) {
+                run_start = index;
             }
-            ++run_rows;
-        } else if (!light) {
-            light = true;
-            const double thickness_deg = static_cast<double>(run_rows) / deg;
-            if (run_rows >= 2 && thickness_deg >= min_thickness) {
+        } else if (run_start >= 0) {
+            groups.emplace_back(run_start, index - 1);
+            run_start = -1;
+        }
+    }
+    if (run_start >= 0) {
+        groups.emplace_back(run_start, static_cast<int>(rows.size()) - 1);
+    }
+    const auto near_staff_line = [&system, &c](int y) {
+        for (const float line : system.staff_lines) {
+            if (std::abs(static_cast<double>(y) - line) <= c.bar_row_pad_px) {
                 return true;
             }
         }
-    }
-    if (!light) {
-        const double thickness_deg = static_cast<double>(run_rows) / deg;
-        if (run_rows >= 2 && thickness_deg >= min_thickness) {
+        return false;
+    };
+    const auto median = [](std::vector<int> values) {
+        std::sort(values.begin(), values.end());
+        return values[values.size() / 2];
+    };
+    for (const auto& [group_start, group_end] : groups) {
+        if (group_end - group_start + 1 < 2) {
+            continue;
+        }
+        const double thickness = static_cast<double>(group_end - group_start + 1) / deg;
+        if (thickness < min_thickness) {
+            continue;
+        }
+        // 很厚的实心粗条（≥0.6deg，约 12px）自带排他性：音符/符干/beam 不可能形成横跨整格、
+        // 实心 12px+ 的黑条，所以这类粗条只看跨度/填充率，不再做字形墨检查（真实多小节休止条
+        // 实测 0.65–0.85deg，落在这一档）。0.35–0.6deg 的窄粗条才需要“跨度内无字形墨”兜底，
+        // 防止视频 beam/音符簇冒充。
+        constexpr double kUnambiguousBarThicknessDeg = 0.60;
+        std::vector<int> firsts;
+        std::vector<int> lasts;
+        firsts.reserve(static_cast<std::size_t>(group_end - group_start + 1));
+        lasts.reserve(firsts.capacity());
+        for (int index = group_start; index <= group_end; ++index) {
+            firsts.push_back(rows[static_cast<std::size_t>(index)].run_first);
+            lasts.push_back(rows[static_cast<std::size_t>(index)].run_last);
+        }
+        const int span_first = median(firsts);
+        const int span_last = median(lasts);
+        const int span = span_last - span_first + 1;
+        if (span <= 0 || static_cast<double>(span) < min_run * width) {
+            continue;
+        }
+        // 粗条是实心黑条：行内墨迹应基本填满跨度（beam/音符行的连续段窄得多）。
+        long long filled = 0;
+        for (int index = group_start; index <= group_end; ++index) {
+            filled += rows[static_cast<std::size_t>(index)].dark;
+        }
+        const double fill_ratio =
+            static_cast<double>(filled) / (static_cast<double>(span) * (group_end - group_start + 1));
+        if (fill_ratio < 0.85) {
+            continue;
+        }
+        if (thickness >= kUnambiguousBarThicknessDeg) {
+            return true;
+        }
+        // 跨度内除谱线行/粗条行外的墨 = 音符/符干/beam 等字形证据；有就否定粗条。
+        long long extra_ink = 0;
+        long long total = 0;
+        for (int y = top; y <= bottom; ++y) {
+            if (y < 0 || y >= gray.height || near_staff_line(y) ||
+                (y - top >= group_start && y - top <= group_end)) {
+                continue;
+            }
+            for (int x = span_first; x <= span_last; ++x) {
+                ++total;
+                if (static_cast<double>(gray.at(x, y)) < cut) {
+                    ++extra_ink;
+                }
+            }
+        }
+        const double glyph_ratio =
+            total > 0 ? static_cast<double>(extra_ink) / static_cast<double>(total) : 0.0;
+        if (glyph_ratio <= c.bar_max_glyph_ratio) {
             return true;
         }
     }
-    (void)run_start;
     return false;
 }
 

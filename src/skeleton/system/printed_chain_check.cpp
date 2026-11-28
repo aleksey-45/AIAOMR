@@ -45,8 +45,12 @@ void validate_printed_chain(PrintedChain& chain, const std::vector<bool>& has_ba
         }
         kept.push_back(static_cast<int>(box_index));
     }
-    // ④b 计数字形 + 印刷号差对账（plan §5 S6）：只在有休止粗条证据时，用相邻格号差补全/纠正
+    // ④b 计数字形 + 印刷号差对账（plan §5 S6）：只在有“强粗条证据”时，用相邻格号差补全/纠正
     // 计数字形读数（V 视频里两位数常被播放头/高亮边破坏；号差是同格的独立证据）。
+    // 号差本身不是证据：has_bar 已收紧为厚度明显大于谱线光栅 + 粗条实心跨度 + 跨度内无字形墨，
+    // 谱线光栅/beam/音符簇再也不能冒充粗条（da_shi M18 的 4 行谱线光栅曾骗过旧闸）。
+    // 计数上限按两位数字（≤99）夹住，避免一串误读号差放大成荒唐的多小节休止。
+    constexpr int kMaxBackfilledCount = 99;
     for (std::size_t index = 1; index < kept.size(); ++index) {
         const int previous = kept[index - 1];
         const int current = kept[index];
@@ -55,7 +59,7 @@ void validate_printed_chain(PrintedChain& chain, const std::vector<bool>& has_ba
         }
         const int delta = chain.boxes[static_cast<std::size_t>(current)].printed -
                           chain.boxes[static_cast<std::size_t>(previous)].printed;
-        if (delta <= 1) {
+        if (delta <= 1 || delta > kMaxBackfilledCount) {
             continue;
         }
         BoxPrinted& box_printed = chain.boxes[static_cast<std::size_t>(previous)];

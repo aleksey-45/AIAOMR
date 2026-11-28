@@ -331,6 +331,8 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         count.get<double>("count_bar_min_run_ratio", t.count.bar_min_run_ratio);
     t.count.bar_min_thickness_deg =
         count.get<double>("count_bar_min_thickness_deg", t.count.bar_min_thickness_deg);
+    t.count.bar_max_glyph_ratio =
+        count.get<double>("count_bar_max_glyph_ratio", t.count.bar_max_glyph_ratio);
     t.count.bar_row_pad_px = count.get<int>("count_bar_row_pad_px", t.count.bar_row_pad_px);
     t.count.line_row_pad_px = count.get<int>("count_line_row_pad_px", t.count.line_row_pad_px);
 
