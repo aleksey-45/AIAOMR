@@ -149,8 +149,15 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
   推迟到 skeleton 阶段写，同样按行重排。
 - 页数/页高随行数变化（不再等于 purified 页数）；annotations JSON 里的 `image`/`bbox` 都是
   重排后页面的坐标。
-- 几何回归：`src/cli/tests/review_relayout_geometry.py` 用 dump 的 skeleton/staff 数据独立推导
-  measure/签名字形/beam 的期望位置，逐 item 断言与 annotations 一致（详见脚本 docstring）。
+- 几何回归：`src/cli/tests/review_relayout_geometry.py` 用 dump 的 skeleton/staff/measure 数据
+  独立推导期望位置，逐 item 断言与 annotations 一致：measure 框、签名字形、beam bbox、每页
+  measure index 递增，并按每个 skeleton system 核对 staff/TAB item 数量是否落在该 system 的
+  目标行（覆盖全部 systems；P/S 与不触发重排的 V 自动走"直接页"分支）。详见脚本 docstring。
+- 多小节休止显示格（`multi_rest_count > 1`）下游按契约不读 staff/TAB（CLI
+  `pipeline_measure_stages.cpp` / `staff_stage.cpp` 跳过），因此 review 里这类格只有 measure 框、
+  没有椭圆/符干/beam/TAB 数字；这是数据驱动而非重排丢 item，几何脚本对此只打 INFO。
+  若这类格底图实际是普通音符（skeleton 多小节休止误判），属检测层问题（printed 号链 /
+  `has_multirest_bar`），review 不能凭空补叠加。
 
 ### 1.6 writers
 

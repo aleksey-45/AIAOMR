@@ -15,7 +15,13 @@
 2. 每个 measure 的 review "measure" item bbox 必须等于 mapping：measure.box 平移到目标行
    （容差 1px）。这能抓住"行归错/平移错"的漂移。
 3. 每个签名字形 item 必须在 mapping 后的位置出现。
-4. 每页 measure index 范围跨页严格递增（review 页按排序后行序输出）。
+4. 每个 staff.json beam 的 bbox 必须等于 quad 经 staff_image 偏移 + 行 mapping 后的 bbox。
+5. 逐 system 归属：用 staff.json / measure.json dump 统计每个 system 应有多少
+   staff_ellipse/staff_line/beam/flag/glyph/staff_tie/tab_digit/tie/tab_mute/slide/measure item，
+   再统计 review 中"中心落在该 system 目标行（dest page + y 区间）"的同类 item 数并逐一比对；
+   任何 item 被映射到别的行/页都会使计数不一致而失败。另抽样校验 notehead 期望中心落在行内。
+6. 每页 measure index 范围跨页严格递增（review 页按排序后行序输出）。
+   多小节休止格（multi_rest_count>1）下游按契约不产出 staff/TAB item，脚本只打 INFO、不判失败。
 
 退出码 0 = 通过；非 0 = 有断言失败（打印前若干条失败明细）。
 """
@@ -36,7 +42,17 @@ def unite(a, b):
     return [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
 
 
-def build_rows(skeleton, page_sizes):
+def relayout_needed(skeleton):
+    """与 C++ review_needs_row_relayout 相同口径：skeleton 顺序 vs (page, band.y) 自然顺序。"""
+    systems = skeleton['systems']
+    if len(systems) < 2:
+        return False
+    natural = sorted(range(len(systems)),
+                     key=lambda i: (systems[i]['page'], systems[i]['band'][1]))
+    return natural != list(range(len(systems)))
+
+
+def build_rows(skeleton, page_sizes, relayout):
     systems = skeleton['systems']
     rects = {s['index']: list(s['band']) for s in systems}
     for measure in skeleton['measures']:
@@ -47,6 +63,19 @@ def build_rows(skeleton, page_sizes):
     for event in skeleton['meta'].get('time_sig_events', []):
         if event['system'] in rects:
             rects[event['system']] = unite(rects[event['system']], event['box'])
+    for system in systems:
+        image = page_sizes.get(system['page'])
+        if image is None:
+            continue
+        rect = rects[system['index']]
+        rect = [max(rect[0], 0), max(rect[1], 0), min(rect[2], image[1]),
+                min(rect[3], image[0])]
+        rects[system['index']] = rect
+    if not relayout:
+        # 不触发行重排（P/S、本来有序的 V）：review 页 = purified 来源页，坐标不平移。
+        return [{'system': system['index'], 'page': system['page'],
+                 'rect': rects[system['index']], 'dest_page': system['page'], 'y0': 0}
+                for system in systems if system['index'] in rects]
     pages_with_systems = sorted({s['page'] for s in systems})
     heights = sorted(page_sizes[p][0] for p in pages_with_systems if p in page_sizes)
     target = max(4000, heights[len(heights) // 2]) if heights else 4000
@@ -57,8 +86,6 @@ def build_rows(skeleton, page_sizes):
         if image is None:
             continue
         rect = rects[system['index']]
-        rect = [max(rect[0], 0), max(rect[1], 0), min(rect[2], image[1]),
-                min(rect[3], image[0])]
         height = rect[3] - rect[1]
         if rows_in_page > 0 and dest_y + height > target:
             dest_page += 1
@@ -69,6 +96,17 @@ def build_rows(skeleton, page_sizes):
         dest_y += height
         rows_in_page += 1
     return rows
+
+
+def map_point(x, y, row, relayout):
+    """把源页坐标映射到 review 页坐标；不重排时原样返回。"""
+    if not relayout:
+        return x, y
+    return x - row['rect'][0], y - row['rect'][1] + row['y0']
+
+
+def map_size(width, height):
+    return width, height
 
 
 def staff_local_offset(dump_dir, measure_index):
@@ -111,7 +149,8 @@ def main():
             index = int(name.split('_')[1].split('.')[0]) - 1
             image = cv2.imread(os.path.join(purify, name))
             page_sizes[index] = image.shape
-    rows = build_rows(skeleton, page_sizes)
+    relayout = relayout_needed(skeleton)
+    rows = build_rows(skeleton, page_sizes, relayout)
     if not rows:
         print('FAIL: empty row plan')
         return 1
@@ -134,8 +173,8 @@ def main():
             continue
         row = row_by_system[measure['system']]
         box = measure['box']
-        expected = (box[0] - row['rect'][0], box[1] - row['rect'][1] + row['y0'],
-                    box[2] - box[0], box[3] - box[1])
+        mapped_x, mapped_y = map_point(box[0], box[1], row, relayout)
+        expected = (mapped_x, mapped_y, box[2] - box[0], box[3] - box[1])
         x0, y0, x1, y1 = item['bbox']
         actual = (x0, y0, x1 - x0, y1 - y0)
         tol = args.tolerance
@@ -148,8 +187,8 @@ def main():
         row = row_by_system.get(glyph['system'])
         if row is None:
             continue
-        expected_x = glyph['box'][0] - row['rect'][0]
-        expected_y = glyph['box'][1] - row['rect'][1] + row['y0']
+        expected_x, expected_y = map_point(glyph['box'][0], glyph['box'][1], row,
+                                           relayout)
         kind = ('signature_clef' if glyph['kind'] == 'clef'
                 else ('signature_time' if glyph['kind'] == 'time' else 'signature_key'))
         found = any(
@@ -184,8 +223,8 @@ def main():
             continue
         row = row_by_system[measure['system']]
         box = measure['box']
-        shift_x = box[0] + offset[0] - row['rect'][0]
-        shift_y = box[1] + offset[1] - row['rect'][1] + row['y0']
+        shift_x, shift_y = map_point(box[0] + offset[0], box[1] + offset[1], row,
+                                     relayout)
         page_name = f'page_{row["dest_page"] + 1:03d}.measure.review.png'
         page_beams = beams_by_page.get(page_name, [])
         for beam in cell['beams']:
@@ -204,6 +243,121 @@ def main():
                                 f'{page_name}')
             beam_checked += 1
 
+    # 逐 system 归属回归（覆盖全部 systems）：用 dump 的 staff.json / measure.json 统计每个
+    # system 应有的 staff/TAB/measure item 数，再与 review 中"落在该 system 目标行（dest page +
+    # y 区间）"的同类 item 数比对。item 被映射到别的行/页 -> 该类计数对不上，本断言即失败。
+    # 另外：多小节休止格（multi_rest_count>1）下游按契约不产出 staff/TAB item，期望为 0，
+    # 脚本会把它列为 INFO（这是数据驱动，不是重排丢 item）。
+    placement_checked = 0
+    empty_rows = []
+    data_empty_multirest = []
+    measure_dump = {}
+    measure_dump_path = os.path.join(args.dump, 'measure', 'measure.json')
+    if os.path.exists(measure_dump_path):
+        measure_dump = {cell['index']: cell
+                        for cell in load_json(measure_dump_path)['measures']}
+    rests_dump = {}
+    rests_dump_path = os.path.join(args.dump, 'measure', 'rests.json')
+    if os.path.exists(rests_dump_path):
+        rests_dump = {cell['index']: cell
+                      for cell in load_json(rests_dump_path)['rests']}
+    rows_by_dest = {}
+    for row in rows:
+        rows_by_dest.setdefault(row['dest_page'], []).append(row)
+    page_of_item = lambda item: int(item['image'].split('_')[1].split('.')[0]) - 1
+    actual_per_system = {}
+    outside_row = 0
+    for item in annotations['items']:
+        if item['kind'] in ('content', 'seam'):
+            continue
+        center_y = (item['bbox'][1] + item['bbox'][3]) / 2.0
+        row = None
+        for candidate in rows_by_dest.get(page_of_item(item), []):
+            row_top = candidate['y0'] if relayout else candidate['rect'][1]
+            height = candidate['rect'][3] - candidate['rect'][1]
+            if row_top <= center_y < row_top + height:
+                row = candidate
+                break
+        if row is None:
+            outside_row += 1
+            continue
+        kinds = actual_per_system.setdefault(row['system'], {})
+        kinds[item['kind']] = kinds.get(item['kind'], 0) + 1
+    if outside_row:
+        failures.append(f'{outside_row} items outside any review row (wrong page/offset)')
+    evidence_kind_map = {'tab_digit': 'tab_digit', 'tab_tie': 'tie',
+                         'tab_mute': 'tab_mute', 'tab_slide': 'slide'}
+    for system in skeleton['systems']:
+        system_index = system['index']
+        system_measures = [m['index'] for m in skeleton['measures']
+                           if m['system'] == system_index]
+        if not system_measures:
+            continue
+        expected = {'measure': len(system_measures)}
+        for measure_index in system_measures:
+            cell = staff_cells.get(measure_index)
+            if cell is not None:
+                expected['staff_ellipse'] = expected.get('staff_ellipse', 0) + \
+                    len(cell.get('noteheads', []))
+                expected['staff_line'] = expected.get('staff_line', 0) + \
+                    len(cell.get('stems', []))
+                expected['beam'] = expected.get('beam', 0) + len(cell.get('beams', []))
+                expected['flag'] = expected.get('flag', 0) + len(cell.get('flags', []))
+                expected['glyph'] = expected.get('glyph', 0) + \
+                    len(cell.get('accidentals', [])) + len(cell.get('dots', []))
+                expected['staff_tie'] = expected.get('staff_tie', 0) + \
+                    len(cell.get('connectors', []))
+            cell_measure = measure_dump.get(measure_index)
+            if cell_measure is not None:
+                for evidence in cell_measure.get('evidence', []):
+                    review_kind = evidence_kind_map.get(evidence['kind'])
+                    if review_kind is None:
+                        continue
+                    expected[review_kind] = expected.get(review_kind, 0) + 1
+            cell_rests = rests_dump.get(measure_index)
+            if cell_rests is not None:
+                # 休止附点也是 review 的 glyph item（rest.dot_boxes）。
+                rest_dots = sum(len(rest.get('dot_boxes', []))
+                                for rest in cell_rests.get('rests', []))
+                if rest_dots:
+                    expected['glyph'] = expected.get('glyph', 0) + rest_dots
+        actual = actual_per_system.get(system_index, {})
+        if not any(count > 0 for count in expected.values()):
+            empty_rows.append(system_index)
+        for kind, count in expected.items():
+            got = actual.get(kind, 0)
+            if got != count:
+                failures.append(f'system {system_index}: {kind} count {got} != '
+                                f'expected {count} (row placement)')
+            placement_checked += 1
+        # 抽样几何：该 system 前 5 个 notehead 的期望椭圆中心必须落在目标行 y 区间内。
+        row = row_by_system[system_index]
+        row_height = row['rect'][3] - row['rect'][1]
+        for measure_index in system_measures:
+            cell = staff_cells.get(measure_index)
+            if cell is None or not cell.get('noteheads'):
+                continue
+            measure = measures[measure_index]
+            offset = staff_local_offset(args.dump, measure_index)
+            if offset is None:
+                continue
+            for head in cell['noteheads'][:5]:
+                # notehead box = [x, y, w, h]（staff.json 用 w/h 格式）
+                center_x = measure['box'][0] + offset[0] + head['box'][0] + head['box'][2] / 2.0
+                center_y = measure['box'][1] + offset[1] + head['box'][1] + head['box'][3] / 2.0
+                mapped_x, mapped_y = map_point(center_x, center_y, row, relayout)
+                row_top = row['y0'] if relayout else row['rect'][1]
+                if not (row_top <= mapped_y <= row_top + row_height):
+                    failures.append(f'system {system_index} measure {measure_index}: '
+                                    f'notehead mapped y {mapped_y:.1f} outside row '
+                                    f'[{row_top}, {row_top + row_height}]')
+            break
+    for measure in skeleton['measures']:
+        if measure.get('multi_rest_count', 1) > 1:
+            data_empty_multirest.append(
+                {'measure': measure['index'], 'printed': measure.get('printed', 0),
+                 'multi_rest_count': measure['multi_rest_count']})
+
     page_ranges = {}
     for index, item in measure_items.items():
         page = item['image']
@@ -218,7 +372,15 @@ def main():
         previous_max = high
 
     print(f'rows={len(rows)} measures={checked} pages={len(page_ranges)} '
-          f'beams={beam_checked} stage={args.stage} failures={len(failures)}')
+          f'beams={beam_checked} systems={len(skeleton["systems"])} '
+          f'placement_checks={placement_checked} stage={args.stage} '
+          f'failures={len(failures)}')
+    if empty_rows:
+        print(f'  INFO systems with no dump-derived items: {empty_rows}')
+    for info in data_empty_multirest:
+        # 契约：多小节休止显示格下游不读 staff/TAB，review 无叠加是数据驱动，不是重排问题。
+        print(f'  INFO multi_rest cell measure={info["measure"]} printed={info["printed"]} '
+              f'count={info["multi_rest_count"]}: expected no staff/TAB overlays')
     for message in failures[:10]:
         print('  FAIL', message)
     if failures:
