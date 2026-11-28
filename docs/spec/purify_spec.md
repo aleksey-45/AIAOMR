@@ -237,6 +237,7 @@ segments → dedupe → stitch → crop → page
 | `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |
 | `row_mode_fallback` | warning；行模式失败退回顺序 stitch |
 | `row_mode_skipped_ordered_input` | warning；相邻帧顺序可靠，row mode 自动回旧顺序 stitch |
+| `row_overlay_whitened` | warning；row mode 在行外留白带抹掉横跨页面的视频半透明浮层条 |
 
 任何 warning 不改退出码；review 失败不影响主流程。
 
