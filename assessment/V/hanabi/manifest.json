@@ -3,12 +3,13 @@
   "id": "hanabi",
   "display_name": "打上花火",
   "class": "V",
+  "frame_order": "top_to_bottom",
   "instrument": "bass",
   "source": {
     "kind": "video_screenshot",
     "origin_name": "打上花火",
     "license": "internal-only",
-    "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。truth/hanabi.gp5 是用户手写原始 GP 的等价转换（sha256=1d03217b…，2026-11-08 逐小节核对 0 差异）；truth-user.json 是另一版手写 JSON（18 小节不同），不作本单元 truth。视频帧在 printed 85/89/93/97/101/105 的 TAB 与 GP truth 不一致，已登记为 truth_conflicts（评测排除这些显示格，见 expected/measure.json）。"
+    "notes": "truth/hanabi.gp 为用户提供的真实 GP（sha256=6076566a…，2026-11-20 替换，原始文件保留在 truth/hanabi.gp）；truth/hanabi.gp5 由 alphaTab dump + truth_to_gp5 生成（sha256=3f1181f997d6dba60a323f6eae43147e7388262d9df314bb82f954845bcb2eab，2026-11-20 重冻）；measure truth 107 小节 / 303 音符 / 56 tie-in / 53 休止 beat。truth-user.json 为同一 .gp 的 alphaTab dump，仅作辅助核对。旧 2026-11-19 的 6 处 page/truth TAB 冲突已在新 truth 下全部消失（69 格新弹响逐格 0 差异），expected/measure.json 不再登记 truth_conflicts。"
   },
   "images": [
     "images/page_001.png",
@@ -41,5 +42,13 @@
     ]
   },
   "expected_version": 1,
-  "notes": "4 帧视频截图；truth 覆盖全曲 107 小节。truth/hanabi.gp5 是用户手写原始 GP 的等价转换（sha256=1d03217b…，2026-11-08 逐小节核对 0 差异）；truth-user.json 是另一版手写 JSON（18 小节不同），不作本单元 truth。视频帧在 printed 85/89/93/97/101/105 的 TAB 与 GP truth 不一致，已登记为 truth_conflicts（评测排除这些显示格，见 expected/measure.json）。"
+  "notes": "truth/hanabi.gp 为用户提供的真实 GP（sha256=6076566a…，2026-11-20 替换，原始文件保留在 truth/hanabi.gp）；truth/hanabi.gp5 由 alphaTab dump + truth_to_gp5 生成（sha256=3f1181f997d6dba60a323f6eae43147e7388262d9df314bb82f954845bcb2eab，2026-11-20 重冻）；measure truth 107 小节 / 303 音符 / 56 tie-in / 53 休止 beat。truth-user.json 为同一 .gp 的 alphaTab dump，仅作辅助核对。旧 2026-11-19 的 6 处 page/truth TAB 冲突已在新 truth 下全部消失（69 格新弹响逐格 0 差异），expected/measure.json 不再登记 truth_conflicts。",
+  "staff_truth": {
+    "truth": "truth/staff_symbols_truth.json",
+    "accidental_bars": [
+      1,
+      107
+    ],
+    "counts_gated": true
+  }
 }

@@ -7,18 +7,24 @@ dump 契约（是并行 C++ task-20 的目标 schema，见 include/aiaomr/measur
         summary: {cells, columns, notes, abstained},
         measures: [{
             index,
-            columns: [{x_ratio, notes: [{string, fret, tied, mute}], confidence}],
-            evidence: [{kind, box, label, confidence}],
+            columns: [{x_ratio, notes: [{string, fret, tied, mute,
+                                         slide_in?, slide_out?}], confidence}],
+            evidence: [{kind, box, label, confidence, points?}],
             abstain: null | {reason},
             warnings: [...]
         }]
     }
     x_ratio = 列中心相对裁片宽度（0..1）；string 1 = 最低音弦（GP5）。
+    slide_in/slide_out 为可选字符串（GP5 SlideType 名，如 intoFromBelow/outDownwards）；
+    检测端未判定时省略字段。expected/measure.json 的 note 用可选 slides 列表表达同一语义。
 
 方向变更：节奏不做（bar/onset/时值待重新设计），本模块只评 TAB：
 - `tab_note_f1`：expected=truth 每显示格新弹响（tie_in=false）的 (cell,string,fret) 多重集；
   actual=检测的 tied=false 块；多重集 P/R/F1。
 - `tab_tie_notes`（记录）：actual tied 块 vs truth tie_in 数量。
+- `tab_slide_notes`（门）：滑音 (cell,string,fret,slide) 多重集；actual 取 dump note 的
+  slide_in/slide_out，expected 取 expected note 的 slides 列表。expected>0 的单元要求完全
+  匹配（P=R=1）；expected=0 的单元要求 0 误报。仅 expected.gated 单元生效。
 - `tab_column_order_ok`（记录）：每格 expected 按 tick 分组的和弦（弦号序列）vs actual 按
   x_ratio 升序的列（组内弦号排序），完全相同的格数 / 总格数。
 - `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
@@ -38,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from . import measure_expected as measure_expected_loader
+from . import rests as rests_mod
 from . import skeleton as skeleton_mod
 
 STATUS_PASS = "pass"
@@ -48,13 +55,17 @@ STATUS_ERROR = "error"
 
 GATE_METRICS = (
     "tab_note_f1",
+    "tab_slide_notes",
     "fabrication",
     "measure_coverage",
     "crop_ok",
     "deterministic",
     "fatal_free",
 )
-RECORD_METRICS = ("tab_tie_notes", "tab_column_order_ok", "abstain_rate", "columns", "notes")
+RECORD_METRICS = ("tab_tie_notes", "tab_column_order_ok", "abstain_rate", "columns", "notes",
+                  "rest_glyph_f1", "rest_cell_exact", "rest_fabrication",
+                  "whole_half_confusion", "rest_tab_clear", "rest_coverage",
+                  "rest_abstain_rate", "rests")
 
 # M3-TAB 默认门；assessment/thresholds.toml [measure] 覆盖。
 DEFAULT_THRESHOLDS: dict[str, Any] = {
@@ -130,6 +141,11 @@ def _normalize_abstain(value: Any) -> str | None:
     return str(value)
 
 
+def _normalize_slide(value: Any) -> str | None:
+    """dump 的 slide_in/slide_out：可选字符串（GP5 SlideType 名）；非法/空值当未检测。"""
+    return value if isinstance(value, str) and value else None
+
+
 def _normalize_tab_note(raw: Any) -> dict[str, Any] | None:
     if isinstance(raw, dict):
         try:
@@ -142,11 +158,14 @@ def _normalize_tab_note(raw: Any) -> dict[str, Any] | None:
             "fret": fret,
             "tied": bool(raw.get("tied")),
             "mute": bool(raw.get("mute")),
+            "slide_in": _normalize_slide(raw.get("slide_in")),
+            "slide_out": _normalize_slide(raw.get("slide_out")),
         }
     if isinstance(raw, (list, tuple)) and len(raw) >= 2:
         try:
             return {"string": int(raw[0]), "fret": int(raw[1]),
-                    "tied": False, "mute": False}
+                    "tied": False, "mute": False,
+                    "slide_in": None, "slide_out": None}
         except (TypeError, ValueError):
             return None
     return None
@@ -240,7 +259,7 @@ def load_measure_dump(dump_dir: Path) -> MeasureDump | None:
 
 
 def canonical_digest(dump_dir: Path) -> dict[str, Any]:
-    """稳定 hash：measure.json 规范化 JSON + 全部 overlay PNG 字节。"""
+    """稳定 hash：measure.json 规范化 JSON（单格 overlay 已废弃，不参与 hash）。"""
     dump_dir = Path(dump_dir)
     path = dump_dir / "measure.json"
     if not path.is_file():
@@ -248,17 +267,7 @@ def canonical_digest(dump_dir: Path) -> dict[str, Any]:
     raw = _read_json(path)
     canonical = json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode()).hexdigest()
-    overlays: list[tuple[str, str]] = []
-    for overlay in sorted(dump_dir.glob("measure_*.overlay.png")):
-        overlays.append((overlay.name, hashlib.sha256(overlay.read_bytes()).hexdigest()))
-    overlay_digest = hashlib.sha256(
-        "\n".join(f"{name}:{value}" for name, value in overlays).encode()).hexdigest()
-    return {
-        "measure_json_sha256": digest,
-        "overlays_sha256": overlay_digest,
-        "overlay_count": len(overlays),
-        "combined_sha256": hashlib.sha256(f"{digest}\n{overlay_digest}".encode()).hexdigest(),
-    }
+    return {"measure_json_sha256": digest, "combined_sha256": digest}
 
 
 def _metric(status: str, *, gate: bool, actual: Any = None, expected: Any = None,
@@ -287,19 +296,30 @@ def _prf_multiset(expected: Counter, actual: Counter) -> tuple[float, int, int, 
     return f1, tp, fp, fn
 
 
+def _slide_entries(counter: Counter, limit: int = 4) -> str:
+    """滑音多重集差量的人类可读摘要：cell{index}/s{string}:{fret}:{slide}×count。"""
+    items = sorted(counter.items())
+    parts = [f"cell{key[0]}/s{key[1]}:{key[2]}:{key[3]}×{count}"
+             for key, count in items[:limit]]
+    if len(items) > limit:
+        parts.append("…")
+    return "[" + ", ".join(parts) + "]"
+
+
 # ---------------------------------------------------------------------------
 # expected 派生（expected/measure.json 保持 truth 语义 beats；这里派生 TAB 期望）
 # ---------------------------------------------------------------------------
 
 
 def expected_tab_cells(expected: dict[str, Any]) -> dict[int, dict[str, Any]]:
-    """从 expected/measure.json 派生每格 TAB 期望：新弹响多重集 / tie 音 / 列（弦号）序列。"""
+    """从 expected/measure.json 派生每格 TAB 期望：新弹响多重集 / tie 音 / 滑音 / 列（弦号）序列。"""
     cells: dict[int, dict[str, Any]] = {}
     for cell in measure_expected_loader.expected_cells(expected):
         index = int(cell.get("index", 0))
         multi_rest = int(cell.get("multi_rest_count", 1)) > 1
         new_notes: list[tuple[int, int]] = []
         tie_notes: list[tuple[int, int]] = []
+        slides: list[tuple[int, int, str]] = []
         column_sequence: list[tuple[int, ...]] = []
         if not multi_rest:
             ticks: dict[int, list[dict[str, Any]]] = {}
@@ -319,11 +339,15 @@ def expected_tab_cells(expected: dict[str, Any]) -> dict[int, dict[str, Any]]:
                         tie_notes.append(pair)
                     else:
                         new_notes.append(pair)
+                    for slide in _as_list(note.get("slides")):
+                        if isinstance(slide, str) and slide:
+                            slides.append((pair[0], pair[1], slide))
         cells[index] = {
             "printed": int(cell.get("printed", 0) or 0),
             "multi_rest_count": int(cell.get("multi_rest_count", 1)),
             "new_notes": new_notes,
             "tie_notes": tie_notes,
+            "slides": slides,
             "column_sequence": tuple(column_sequence),
             "empty": multi_rest or not column_sequence,
         }
@@ -341,10 +365,12 @@ def actual_tab_cells(dump: MeasureDump) -> dict[int, dict[str, Any]]:
         index = int(measure["index"])
         if measure["abstain"]:
             cells[index] = {"abstain": measure["abstain"], "new_notes": [],
-                            "tie_notes": [], "column_sequence": (), "columns": 0}
+                            "tie_notes": [], "slides": [], "column_sequence": (),
+                            "columns": 0}
             continue
         new_notes: list[tuple[int, int]] = []
         tie_notes: list[tuple[int, int]] = []
+        slides: list[tuple[int, int, str]] = []
         column_sequence: list[tuple[int, ...]] = []
         for column in measure["columns"]:
             strings = tuple(sorted(note["string"] for note in column["notes"]))
@@ -355,10 +381,15 @@ def actual_tab_cells(dump: MeasureDump) -> dict[int, dict[str, Any]]:
                     tie_notes.append(pair)
                 else:
                     new_notes.append(pair)
+                for side in ("slide_in", "slide_out"):
+                    slide = note.get(side)
+                    if slide:
+                        slides.append((pair[0], pair[1], slide))
         cells[index] = {
             "abstain": None,
             "new_notes": new_notes,
             "tie_notes": tie_notes,
+            "slides": slides,
             "column_sequence": tuple(column_sequence),
             "columns": len(measure["columns"]),
         }
@@ -457,10 +488,20 @@ def evaluate_measure(expected: dict[str, Any], *,
                      deterministic_enabled: bool,
                      exit_code: int,
                      events: list[dict[str, Any]],
-                     thresholds: dict[str, Any] | None = None) -> dict[str, Any]:
-    """计算 M3-TAB 指标与门（无节奏/时值）。"""
+                     thresholds: dict[str, Any] | None = None,
+                     rest_dump: rests_mod.RestDump | None = None,
+                     rest_annotations: dict[str, Any] | None = None) -> dict[str, Any]:
+    """计算 M3-TAB 指标与门（无节奏/时值）+ R5 休止指标（按 expected.gated）。
+
+    rest_dump/rest_annotations 缺省时自动从 `<dump>/measure/rests.json` 与
+    `annotations.rests.json` 读取；不存在则 rest 指标 pending，不影响 TAB 硬门。
+    """
     thresholds = thresholds or load_measure_thresholds()
     record_only = measure_expected_loader.record_only(expected)
+    unit_class = str(expected.get("class") or "")
+    # V 视频帧有真实印刷滑音，但 GP truth 转写缺 slide 记录（slide_notes_total=0）；
+    # 对 V 用“expected=0 → 0 误报”会把正确检测判失败，属 truth 缺口，故 slide 维度只记录。
+    slides_record_only = unit_class == "V"
     expected_cells = expected_tab_cells(expected)
     actual_cells = actual_tab_cells(dump)
     expected_indexes = set(expected_cells)
@@ -473,6 +514,7 @@ def evaluate_measure(expected: dict[str, Any], *,
 
     expected_new: Counter = Counter()
     expected_ties: Counter = Counter()
+    expected_slides: Counter = Counter()
     for cell_index, cell in expected_cells.items():
         if cell_index in excluded:
             continue
@@ -480,8 +522,11 @@ def evaluate_measure(expected: dict[str, Any], *,
             expected_new[(cell_index, pair[0], pair[1])] += 1
         for pair in cell["tie_notes"]:
             expected_ties[(cell_index, pair[0], pair[1])] += 1
+        for string, fret, slide in cell["slides"]:
+            expected_slides[(cell_index, string, fret, slide)] += 1
     actual_new: Counter = Counter()
     actual_ties: Counter = Counter()
+    actual_slides: Counter = Counter()
     for cell_index, cell in actual_cells.items():
         if cell_index not in expected_indexes or cell_index in excluded:
             continue
@@ -489,6 +534,8 @@ def evaluate_measure(expected: dict[str, Any], *,
             actual_new[(cell_index, pair[0], pair[1])] += 1
         for pair in cell["tie_notes"]:
             actual_ties[(cell_index, pair[0], pair[1])] += 1
+        for string, fret, slide in cell["slides"]:
+            actual_slides[(cell_index, string, fret, slide)] += 1
 
     # 冲突/总量计数（review 用）：所有 expected 范围内实际检测 vs 排除冲突后被评分的部分。
     conflict_meta = expected.get("truth_conflicts") or {}
@@ -530,13 +577,14 @@ def evaluate_measure(expected: dict[str, Any], *,
             "actual_new": [list(pair) for pair in (actual_cell.get("new_notes") or [])],
             "actual_ties": [list(pair) for pair in (actual_cell.get("tie_notes") or [])],
             "actual_columns": int(actual_cell.get("columns", 0) or 0),
-            "overlay": f"measure_{cell_index:03d}.overlay.png",
         })
 
+    actual_slides_total = 0
     if not dump.wired["tab"]:
-        for name in ("tab_note_f1", "fabrication", "measure_coverage"):
+        for name in ("tab_note_f1", "tab_slide_notes", "fabrication", "measure_coverage"):
+            slide_record = name == "tab_slide_notes" and slides_record_only
             metrics[name] = _metric(
-                STATUS_PENDING, gate=not record_only,
+                STATUS_PENDING, gate=(not record_only) and not slide_record,
                 detail=dump.pending[0] if dump.pending else "measure.json TAB 字段缺失")
     else:
         f1, tp, fp, fn = _prf_multiset(expected_new, actual_new)
@@ -547,7 +595,42 @@ def evaluate_measure(expected: dict[str, Any], *,
             detail=(f"tab_note_f1={f1:.3f} tp={tp} fp={fp} fn={fn}"
                     f"（新弹响 (cell,string,fret) 多重集；actual={sum(actual_new.values())} "
                     f"expected={sum(expected_new.values())}）"
-                    f"{'（V record-only）' if record_only else ''}"))
+                    f"{'（非 gated，仅记录）' if record_only else ''}"))
+        slide_f1, slide_tp, slide_fp, slide_fn = _prf_multiset(
+            expected_slides, actual_slides)
+        expected_slides_total = sum(expected_slides.values())
+        actual_slides_total = sum(actual_slides.values())
+        # 硬门口径：有 truth 的单元要求完全匹配（P=R=1），无 truth 的单元要求 0 误报；
+        # 中间地带（部分命中）一律 fail，避免漏检靠“精确率 1.0”混过。
+        if expected_slides_total > 0:
+            slides_ok = (slide_tp == expected_slides_total
+                         and actual_slides_total == expected_slides_total)
+        else:
+            slides_ok = actual_slides_total == 0
+        slide_precision = (slide_tp / (slide_tp + slide_fp)) if (slide_tp + slide_fp) else 1.0
+        slide_recall = (slide_tp / (slide_tp + slide_fn)) if (slide_tp + slide_fn) else 1.0
+        slide_detail = (
+            f"slide P/R/F1={slide_precision:.3f}/{slide_recall:.3f}/{slide_f1:.3f} "
+            f"matched={slide_tp} actual={actual_slides_total} "
+            f"expected={expected_slides_total}（(cell,string,fret,slide) 多重集；"
+            f"expected>0 须完全匹配、expected=0 须 0 误报）"
+            f"{'（非 gated，仅记录）' if record_only else ''}")
+        if not slides_ok:
+            slide_detail += (f"；缺 {_slide_entries(expected_slides - actual_slides)}"
+                             f" 多 {_slide_entries(actual_slides - expected_slides)}")
+        if slides_record_only:
+            slide_detail += ("；V truth 无 slide 记录（GP 转写缺），画面存在真实斜线；"
+                             "slide 门只记录，等 truth 补齐再开硬门")
+            metrics["tab_slide_notes"] = _metric(
+                STATUS_RECORD, gate=False,
+                observed=STATUS_PASS if slides_ok else STATUS_FAIL,
+                value=round(slide_f1, 4), actual=actual_slides_total,
+                expected=expected_slides_total, detail=slide_detail)
+        else:
+            metrics["tab_slide_notes"] = _metric(
+                STATUS_PASS if slides_ok else STATUS_FAIL, gate=not record_only,
+                value=round(slide_f1, 4), actual=actual_slides_total,
+                expected=expected_slides_total, detail=slide_detail)
         fabrication = sum((actual_new - expected_new).values())
         fabric_status = STATUS_PASS if fabrication <= int(thresholds["fabrication"]) \
             else STATUS_FAIL
@@ -555,7 +638,7 @@ def evaluate_measure(expected: dict[str, Any], *,
             fabric_status, gate=not record_only, actual=fabrication,
             expected=int(thresholds["fabrication"]),
             detail=(f"非 tied 假音数={fabrication}（actual 新弹响不在 expected 的个数）"
-                    f"{'（V record-only）' if record_only else ''}"))
+                    f"{'（非 gated，仅记录）' if record_only else ''}"))
         covered = 0
         for cell_index in expected_indexes:
             cell = actual_cells.get(cell_index)
@@ -568,7 +651,7 @@ def evaluate_measure(expected: dict[str, Any], *,
             coverage_status, gate=not record_only, value=round(coverage, 4),
             actual=covered, expected=total_cells,
             detail=(f"非 abstain 显示格 {covered}/{total_cells}（空列/休止/多小节格也算 covered）"
-                    f"{'（V record-only）' if record_only else ''}"))
+                    f"{'（非 gated，仅记录）' if record_only else ''}"))
 
     # tie（记录项）：actual tied 块 vs truth tie_in 数量；status=record，observed 给参考
     if not dump.wired["tab"]:
@@ -661,6 +744,30 @@ def evaluate_measure(expected: dict[str, Any], *,
                 f"{total_ties}；其中冲突格 {excluded_conflict_notes + excluded_conflict_ties}；"
                 "记录项）"))
 
+    # R5 休止：rests.json 缺省时自动从 dump 目录读；指标 gate 由 expected.gated 决定，
+    # 无 truth 单元不评；缺失只记 pending 详情。
+    if rest_dump is None:
+        try:
+            rest_dump = rests_mod.load_rest_dump(dump.dump_dir)
+        except rests_mod.RestDumpError as exc:
+            rest_dump = None
+            rest_load_error = str(exc)
+        else:
+            rest_load_error = ""
+    else:
+        rest_load_error = ""
+    if rest_annotations is None:
+        try:
+            rest_annotations = rests_mod.load_rest_annotations(dump.dump_dir)
+        except rests_mod.RestDumpError:
+            rest_annotations = None
+    rest_evaluation = rests_mod.evaluate_rests(
+        expected, rest_dump=rest_dump, rest_annotations=rest_annotations,
+        measure_dump=dump, skeleton_dump=skeleton_dump)
+    if rest_load_error:
+        rest_evaluation["warnings"].append(f"rests.json 不可解析：{rest_load_error}")
+    metrics.update(rest_evaluation["metrics"])
+
     failures: list[str] = []
     pending: list[str] = []
     for name, metric in metrics.items():
@@ -680,14 +787,18 @@ def evaluate_measure(expected: dict[str, Any], *,
     else:
         status = STATUS_PASS
 
-    # 真实差异格（TAB 音维度，前 5；truth_conflicts 冲突格已排除）
+    # 真实差异格（TAB 音维度 + 滑音维度，前 5；truth_conflicts 冲突格已排除）
     diff_cells: list[int] = []
     for cell_index in sorted(expected_indexes):
         if cell_index in excluded:
             continue
         expected_cell = expected_cells[cell_index]
         actual_cell = actual_cells.get(cell_index) or {}
-        if Counter(expected_cell["new_notes"]) != Counter(actual_cell.get("new_notes") or []):
+        notes_differ = (Counter(expected_cell["new_notes"])
+                        != Counter(actual_cell.get("new_notes") or []))
+        slides_differ = (Counter(expected_cell["slides"])
+                         != Counter(actual_cell.get("slides") or []))
+        if notes_differ or slides_differ:
             diff_cells.append(cell_index)
     diff_cells = diff_cells[:5]
 
@@ -695,6 +806,11 @@ def evaluate_measure(expected: dict[str, Any], *,
     for item in dump.pending:
         if item not in pending_all:
             pending_all.append(item)
+    if slides_record_only and actual_slides_total > 0:
+        pending_all.append(
+            "tab_slide_notes: V truth 无 slide 记录（GP 转写缺），画面存在真实斜线；"
+            f"检测到 {actual_slides_total} 条只记录、不参与 fail，等 truth 补齐再开硬门"
+            "（记录项，不影响 verdict）")
     return {
         "status": status,
         "metrics": metrics,
@@ -727,34 +843,37 @@ def evaluate_measure(expected: dict[str, Any], *,
         "abstain_reasons": dict(sorted(reasons.items())),
         "readable_cells": total_cells - abstained,
         "diff_cells": diff_cells,
+        "rests": rest_evaluation,
+        "rest_ablation": rest_evaluation.get("rest_ablation"),
         "summary": dict(dump.summary),
     }
 
 
 def smoke_measure_dump(dump_dir: Path, min_cells: int = 1) -> dict[str, Any]:
-    """dev-only smoke（无 truth）：只校验 schema/overlays 可 decode + 记录计数，不评准确率。"""
+    """dev-only smoke（无 truth）：只校验 schema + 记录计数，不评准确率。"""
     dump = load_measure_dump(dump_dir)
     problems: list[str] = []
     if dump is None:
         return {"ok": False, "problems": ["measure.json 缺失"], "schema": "missing",
-                "cells": 0, "columns": 0, "notes": 0, "abstained": 0, "overlays": 0}
+                "cells": 0, "columns": 0, "notes": 0, "abstained": 0}
     if dump.schema != SCHEMA_TAB:
         problems.append(f"measure.json schema={dump.schema}（期望 {SCHEMA_TAB}）")
     if len(dump.measures) < min_cells:
         problems.append(f"measures={len(dump.measures)} < {min_cells}")
-    overlay_count = 0
-    for overlay in sorted(dump.dump_dir.glob("measure_*.overlay.png")):
-        size = skeleton_mod._png_size(overlay)
-        if size is None or size[0] <= 0 or size[1] <= 0:
-            problems.append(f"{overlay.name} 不可 decode")
-        else:
-            overlay_count += 1
     columns = sum(len(measure.get("columns") or []) for measure in dump.measures)
     notes = sum(len(column["notes"]) for measure in dump.measures
                 for column in measure.get("columns") or [])
     abstained = sum(1 for measure in dump.measures if measure["abstain"])
     if not dump.measures:
         problems.append("measures=0")
+    rest_dump = None
+    try:
+        rest_dump = rests_mod.load_rest_dump(dump.dump_dir)
+    except rests_mod.RestDumpError as exc:
+        problems.append(f"rests.json 不可解析: {exc}")
+    rests = sum(len(cell["rests"]) for cell in rest_dump.cells) if rest_dump else 0
+    rest_abstained = (sum(1 for cell in rest_dump.cells if cell["abstain"])
+                      if rest_dump else 0)
     return {
         "ok": not problems,
         "problems": problems,
@@ -763,7 +882,10 @@ def smoke_measure_dump(dump_dir: Path, min_cells: int = 1) -> dict[str, Any]:
         "columns": columns,
         "notes": notes,
         "abstained": abstained,
-        "overlays": overlay_count,
+        "rests": rests,
+        "rest_abstained": rest_abstained,
+        "rest_dump_present": rest_dump is not None,
+        "rest_schema_version": rest_dump.schema_version if rest_dump else None,
     }
 
 

@@ -1,0 +1,5378 @@
+{
+ "bars": [
+  {
+   "index": 1,
+   "multi_rest_count": 16,
+   "source_measures": [
+    1,
+    16
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": []
+  },
+  {
+   "index": 17,
+   "multi_rest_count": 1,
+   "source_measures": [
+    17,
+    17
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 18,
+   "multi_rest_count": 1,
+   "source_measures": [
+    18,
+    18
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 19,
+   "multi_rest_count": 1,
+   "source_measures": [
+    19,
+    19
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 61,
+       "hollow": false,
+       "string": 3,
+       "fret": 11
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 59,
+       "hollow": false,
+       "string": 3,
+       "fret": 9
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 20,
+   "multi_rest_count": 1,
+   "source_measures": [
+    20,
+    20
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 58,
+       "hollow": false,
+       "string": 3,
+       "fret": 8
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 21,
+   "multi_rest_count": 1,
+   "source_measures": [
+    21,
+    21
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 22,
+   "multi_rest_count": 1,
+   "source_measures": [
+    22,
+    22
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 23,
+   "multi_rest_count": 2,
+   "source_measures": [
+    23,
+    24
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": []
+  },
+  {
+   "index": 25,
+   "multi_rest_count": 1,
+   "source_measures": [
+    25,
+    25
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 26,
+   "multi_rest_count": 1,
+   "source_measures": [
+    26,
+    26
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 58,
+       "hollow": false,
+       "string": 4,
+       "fret": 3
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 27,
+   "multi_rest_count": 1,
+   "source_measures": [
+    27,
+    27
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 28,
+   "multi_rest_count": 1,
+   "source_measures": [
+    28,
+    28
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 5
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 29,
+   "multi_rest_count": 1,
+   "source_measures": [
+    29,
+    29
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 4
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 30,
+   "multi_rest_count": 1,
+   "source_measures": [
+    30,
+    30
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 31,
+   "multi_rest_count": 1,
+   "source_measures": [
+    31,
+    31
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 32,
+   "multi_rest_count": 1,
+   "source_measures": [
+    32,
+    32
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    }
+   ]
+  },
+  {
+   "index": 33,
+   "multi_rest_count": 12,
+   "source_measures": [
+    33,
+    44
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": []
+  },
+  {
+   "index": 45,
+   "multi_rest_count": 1,
+   "source_measures": [
+    45,
+    45
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 46,
+   "multi_rest_count": 1,
+   "source_measures": [
+    46,
+    46
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 47,
+   "multi_rest_count": 1,
+   "source_measures": [
+    47,
+    47
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 48,
+   "multi_rest_count": 1,
+   "source_measures": [
+    48,
+    48
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 49,
+   "multi_rest_count": 1,
+   "source_measures": [
+    49,
+    49
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 50,
+   "multi_rest_count": 1,
+   "source_measures": [
+    50,
+    50
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 51,
+   "multi_rest_count": 1,
+   "source_measures": [
+    51,
+    51
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "whole",
+     "ticks": 3840,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    }
+   ]
+  },
+  {
+   "index": 52,
+   "multi_rest_count": 1,
+   "source_measures": [
+    52,
+    52
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 53,
+   "multi_rest_count": 1,
+   "source_measures": [
+    53,
+    53
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 54,
+   "multi_rest_count": 1,
+   "source_measures": [
+    54,
+    54
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": true,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 55,
+   "multi_rest_count": 1,
+   "source_measures": [
+    55,
+    55
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": true,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    }
+   ]
+  },
+  {
+   "index": 56,
+   "multi_rest_count": 1,
+   "source_measures": [
+    56,
+    56
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 57,
+   "multi_rest_count": 1,
+   "source_measures": [
+    57,
+    57
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 58,
+   "multi_rest_count": 1,
+   "source_measures": [
+    58,
+    58
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 59,
+   "multi_rest_count": 1,
+   "source_measures": [
+    59,
+    59
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 5
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 60,
+   "multi_rest_count": 1,
+   "source_measures": [
+    60,
+    60
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 61,
+   "multi_rest_count": 1,
+   "source_measures": [
+    61,
+    61
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 62,
+   "multi_rest_count": 1,
+   "source_measures": [
+    62,
+    62
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 63,
+   "multi_rest_count": 1,
+   "source_measures": [
+    63,
+    63
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    }
+   ]
+  },
+  {
+   "index": 64,
+   "multi_rest_count": 1,
+   "source_measures": [
+    64,
+    64
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 65,
+   "multi_rest_count": 1,
+   "source_measures": [
+    65,
+    65
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 66,
+   "multi_rest_count": 1,
+   "source_measures": [
+    66,
+    66
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 67,
+   "multi_rest_count": 1,
+   "source_measures": [
+    67,
+    67
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 53,
+       "hollow": false,
+       "string": 3,
+       "fret": 3
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 68,
+   "multi_rest_count": 1,
+   "source_measures": [
+    68,
+    68
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 69,
+   "multi_rest_count": 1,
+   "source_measures": [
+    69,
+    69
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 70,
+   "multi_rest_count": 1,
+   "source_measures": [
+    70,
+    70
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 54,
+       "hollow": false,
+       "string": 3,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 71,
+   "multi_rest_count": 1,
+   "source_measures": [
+    71,
+    71
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 44,
+       "hollow": false,
+       "string": 1,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 44,
+       "hollow": false,
+       "string": 1,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 44,
+       "hollow": false,
+       "string": 1,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 44,
+       "hollow": false,
+       "string": 1,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 44,
+       "hollow": false,
+       "string": 1,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    }
+   ]
+  },
+  {
+   "index": 72,
+   "multi_rest_count": 12,
+   "source_measures": [
+    72,
+    83
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": []
+  },
+  {
+   "index": 84,
+   "multi_rest_count": 1,
+   "source_measures": [
+    84,
+    84
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 85,
+   "multi_rest_count": 1,
+   "source_measures": [
+    85,
+    85
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 86,
+   "multi_rest_count": 1,
+   "source_measures": [
+    86,
+    86
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 87,
+   "multi_rest_count": 1,
+   "source_measures": [
+    87,
+    87
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 5
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 88,
+   "multi_rest_count": 1,
+   "source_measures": [
+    88,
+    88
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 4
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 89,
+   "multi_rest_count": 1,
+   "source_measures": [
+    89,
+    89
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ],
+   "counts": {
+    "beams": 2
+   },
+   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+  },
+  {
+   "index": 90,
+   "multi_rest_count": 1,
+   "source_measures": [
+    90,
+    90
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": true,
+     "tuplet": null,
+     "notes": []
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 91,
+   "multi_rest_count": 1,
+   "source_measures": [
+    91,
+    91
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 92,
+   "multi_rest_count": 1,
+   "source_measures": [
+    92,
+    92
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 93,
+   "multi_rest_count": 1,
+   "source_measures": [
+    93,
+    93
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "16th",
+     "ticks": 240,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 720,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 94,
+   "multi_rest_count": 1,
+   "source_measures": [
+    94,
+    94
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 95,
+   "multi_rest_count": 1,
+   "source_measures": [
+    95,
+    95
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 96,
+   "multi_rest_count": 1,
+   "source_measures": [
+    96,
+    96
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 97,
+   "multi_rest_count": 1,
+   "source_measures": [
+    97,
+    97
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 98,
+   "multi_rest_count": 1,
+   "source_measures": [
+    98,
+    98
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 99,
+   "multi_rest_count": 1,
+   "source_measures": [
+    99,
+    99
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 100,
+   "multi_rest_count": 1,
+   "source_measures": [
+    100,
+    100
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 101,
+   "multi_rest_count": 1,
+   "source_measures": [
+    101,
+    101
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 102,
+   "multi_rest_count": 1,
+   "source_measures": [
+    102,
+    102
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 103,
+   "multi_rest_count": 1,
+   "source_measures": [
+    103,
+    103
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 42,
+       "hollow": false,
+       "string": 1,
+       "fret": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 104,
+   "multi_rest_count": 1,
+   "source_measures": [
+    104,
+    104
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 105,
+   "multi_rest_count": 1,
+   "source_measures": [
+    105,
+    105
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": false,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 46,
+       "hollow": false,
+       "string": 2,
+       "fret": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 106,
+   "multi_rest_count": 1,
+   "source_measures": [
+    106,
+    106
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": true,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "eighth",
+     "ticks": 480,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 1440,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "index": 107,
+   "multi_rest_count": 1,
+   "source_measures": [
+    107,
+    107
+   ],
+   "timeSignature": [
+    4,
+    4
+   ],
+   "keySignature": 5,
+   "beats": [
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 47,
+       "hollow": false,
+       "string": 2,
+       "fret": 2
+      }
+     ]
+    },
+    {
+     "durationName": "quarter",
+     "ticks": 960,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 49,
+       "hollow": false,
+       "string": 2,
+       "fret": 4
+      }
+     ]
+    },
+    {
+     "durationName": "half",
+     "ticks": 1920,
+     "rest": false,
+     "tuplet": null,
+     "notes": [
+      {
+       "writtenPitch": 51,
+       "hollow": true,
+       "string": 2,
+       "fret": 6
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,501 @@
+"""Staff 子阶段 truth 门（gallery）：符头/空心/符干/横梁/符尾/临时记号。
+
+truth 来自单元目录 `truth/staff_symbols_truth.json`（逐小节 beats[].notes[] 的
+writtenPitch/hollow/duration/tuplet）。派生口径与 GP8 排版一致：
+
+- stem：非 rest 且非全音符的 beat（和弦共享 stem）；
+- 横梁按“拍单位”成组（复合拍 x/8 且 x%3==0 用附点四分，其余用整拍），休止不打断
+  同拍组（GP 会跨休止画梁），组内短音 >=2 记为梁、单音记为符尾；三连音/五连音等按
+  tuplet numerator 单独成组；
+- 每层梁在连续“层数够”的音上记 1 条 mark（断开的短段也算 1 条 partial beam）；
+- 符尾 mark 数 = 层数，hook index 之和 = L(L+1)/2。
+
+这些都是从 truth 推导、不读检测器输出；gallery 当前检测在全部 88 小节上逐小节精确匹配。
+
+另记录 `tie_arcs`（record-only，不参与 verdict）：expected=truth 每小节 intra-bar tie 弧
+（同 string 相邻，前音 tieOrigin + 当前音 tieFromPrevious；跨小节 tie 不计），
+actual=staff dump cell.connectors 的 kind=="tie" 数；旧 schema（无 connectors）记 pending。
+"""
+from __future__ import annotations
+
+import json
+import math
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+TICKS = {"whole": 3840, "half": 1920, "quarter": 960, "eighth": 480, "16th": 240,
+         "32nd": 120, "64th": 60}
+SHORT = ("eighth", "16th", "32nd", "64th")
+BASE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+LETTER_STEP = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
+COUNT_KEYS = ("heads", "hollow", "stems", "beams", "flags", "hooks")
+HEAD_TOLERANCE_PX = 2.5
+
+
+def key_letters(fifths: int) -> dict[str, int]:
+    order_sharps = ["F", "C", "G", "D", "A", "E", "B"]
+    order_flats = ["B", "E", "A", "D", "G", "C", "F"]
+    acc = {name: 0 for name in "ABCDEFG"}
+    if fifths > 0:
+        for name in order_sharps[:fifths]:
+            acc[name] = 1
+    else:
+        for name in order_flats[:-fifths]:
+            acc[name] = -1
+    return acc
+
+
+def spell(pc: int, fifths: int) -> tuple[str, int]:
+    candidates = []
+    for letter, base in BASE.items():
+        for delta in (-1, 0, 1):
+            if (base + delta) % 12 == pc:
+                candidates.append((letter, delta))
+    key = key_letters(fifths)
+    preference = -1 if fifths < 0 else 1
+
+    def rank(item: tuple[str, int]) -> tuple[int, int, int]:
+        letter, delta = item
+        return (abs(delta - key[letter]), 0 if delta == 0 else 1,
+                0 if delta == preference else 1)
+
+    candidates.sort(key=rank)
+    return candidates[0]
+
+
+def diatonic_step(written_pitch: int, fifths: int) -> int:
+    octave = written_pitch // 12 - 1
+    letter, _ = spell(written_pitch % 12, fifths)
+    return (octave - 2) * 7 + (LETTER_STEP[letter] - LETTER_STEP["G"])
+
+
+def expected_signs(bar: dict) -> Counter:
+    """按 GP8 记谱口径推每小节临时记号数。
+
+    记号状态按“谱面位置”（音名字母+八度）而非仅字母：A3 的升降不延续到 A4。
+    同一拍内同一位置出现多个音（同音簇）时 GP 只画一个记号，按先出现的音计。
+    """
+    fifths = bar["keySignature"]
+    key = key_letters(fifths)
+    state: dict[tuple[str, int], int] = {}
+    signs: Counter = Counter()
+    for beat in bar["beats"]:
+        seen: set[tuple[str, int]] = set()
+        for note in beat["notes"]:
+            pitch = int(note["writtenPitch"])
+            letter, delta = spell(pitch % 12, fifths)
+            position = (letter, pitch // 12 - 1)
+            if position in seen:
+                continue
+            seen.add(position)
+            was = state.get(position, key[letter])
+            if delta == was:
+                continue
+            if delta == 0 and was != 0:
+                signs["natural"] += 1
+            elif delta - was == 1:
+                signs["sharp"] += 1
+            elif was - delta == 1:
+                signs["flat"] += 1
+            state[position] = delta
+    return signs
+
+
+def cell_to_bar(skeleton: dict) -> dict[int, int]:
+    mapping: dict[int, int] = {}
+    previous = 0
+    for measure in sorted(skeleton["measures"], key=lambda item: item["index"]):
+        printed = measure.get("printed") or 0
+        bar = int(printed) if printed else previous + 1
+        mapping[measure["index"]] = bar
+        previous = bar
+    return mapping
+
+
+def _layer(name: str) -> int:
+    return max(1, round(math.log2(TICKS["quarter"] / TICKS[name])))
+
+
+def _beam_unit(beats: int, beat_type: int) -> int:
+    if beat_type == 8 and beats % 3 == 0:
+        return TICKS["eighth"] * 3
+    return TICKS["whole"] // beat_type
+
+
+def _add_group(row: dict[str, int], levels: list[int]) -> None:
+    if not levels:
+        return
+    if len(levels) == 1:
+        hooks = levels[0]
+        row["flags"] += hooks
+        row["hooks"] += hooks * (hooks + 1) // 2
+        return
+    for layer in range(1, max(levels) + 1):
+        segment = 0
+        for value in levels:
+            if value >= layer:
+                segment += 1
+            else:
+                if segment > 0:
+                    row["beams"] += 1
+                segment = 0
+        if segment > 0:
+            row["beams"] += 1
+
+
+def derive_counts(bar: dict) -> dict[str, int]:
+    beats, beat_type = bar["timeSignature"]
+    unit = _beam_unit(int(beats), int(beat_type))
+    row = {"index": bar["index"], **{key: 0 for key in COUNT_KEYS}}
+    start = 0
+    groups: dict[int, list[int]] = {}
+    tuplet_key: str | None = None
+    tuplet_levels: list[int] = []
+    tuplet_events = 0
+
+    def flush_tuplet() -> None:
+        nonlocal tuplet_key, tuplet_levels, tuplet_events
+        _add_group(row, tuplet_levels)
+        tuplet_key = None
+        tuplet_levels = []
+        tuplet_events = 0
+
+    for beat in bar["beats"]:
+        ticks = int(beat["ticks"])
+        is_rest = bool(beat["rest"])
+        tuplet = beat.get("tuplet")
+        name = beat.get("durationName", "")
+        level = _layer(name) if (not is_rest and name in SHORT) else 0
+        if tuplet is not None:
+            key = json.dumps(tuplet, sort_keys=True)
+            if tuplet_key is not None and tuplet_key != key:
+                flush_tuplet()
+            tuplet_key = key
+            tuplet_events += 1
+            if level > 0:
+                tuplet_levels.append(level)
+            if tuplet_events >= int(tuplet["numerator"]):
+                flush_tuplet()
+        else:
+            flush_tuplet()
+            if level > 0:
+                groups.setdefault(start // unit, []).append(level)
+        if not is_rest:
+            row["heads"] += len(beat["notes"])
+            if name in ("whole", "half"):
+                row["hollow"] += len(beat["notes"])
+            if name != "whole":
+                row["stems"] += 1
+        start += ticks
+    flush_tuplet()
+    for levels in groups.values():
+        _add_group(row, levels)
+    return row
+
+
+def expected_counts(truth: dict) -> dict[int, dict[str, int]]:
+    counts: dict[int, dict[str, int]] = {}
+    for bar in truth["bars"]:
+        row = derive_counts(bar)
+        override = bar.get("counts")
+        if isinstance(override, dict):
+            # truth 可按小节覆盖计数（换引擎/手动画梁/渲染约定不同）。
+            for key in COUNT_KEYS:
+                if key in override:
+                    row[key] = int(override[key])
+        counts[int(bar["index"])] = row
+    return counts
+
+
+def _match_heads(expected: list[tuple[float, bool]], detected: list[tuple[float, bool]]):
+    used = [False] * len(detected)
+    matched = 0
+    for y, hollow in expected:
+        for index, (dy, dfill) in enumerate(detected):
+            if used[index]:
+                continue
+            if abs(dy - y) <= HEAD_TOLERANCE_PX and dfill == hollow:
+                used[index] = True
+                matched += 1
+                break
+    return matched, len(detected) - sum(used)
+
+
+def _bar_positions(bar: dict, system_lines: list[float]) -> list[tuple[float, bool]]:
+    bottom = float(system_lines[4])
+    spacing = (float(system_lines[4]) - float(system_lines[0])) / 4.0
+    expected = []
+    for beat in bar["beats"]:
+        for note in beat["notes"]:
+            step = diatonic_step(int(note["writtenPitch"]), int(bar["keySignature"]))
+            expected.append((bottom - step * spacing / 2.0, bool(note["hollow"])))
+    return expected
+
+
+def _count_actual(staff_cell: dict) -> dict[str, int]:
+    heads = staff_cell.get("noteheads") or []
+    flags = staff_cell.get("flags") or []
+    return {
+        "heads": len(heads),
+        "hollow": sum(1 for head in heads if head.get("fill") == "hollow"),
+        "stems": len(staff_cell.get("stems") or []),
+        "beams": len(staff_cell.get("beams") or []),
+        "flags": len(flags),
+        "hooks": sum(int(flag.get("hook_index", 0)) for flag in flags),
+    }
+
+
+def expected_tie_arcs(truth: dict) -> dict[int, int]:
+    """每小节 intra-bar tie 弧数：同一 string 上相邻音，前音 tieOrigin、当前音 tieFromPrevious。
+
+    用 truth 的 bars/beats/notes 顺序推；跨小节 tie（前音在上一小节）不计。
+    """
+    arcs: dict[int, int] = {}
+    for bar in truth["bars"]:
+        last_by_string: dict[Any, dict[str, Any]] = {}
+        count = 0
+        for beat in bar["beats"]:
+            for note in beat["notes"]:
+                key = note.get("string")
+                previous = last_by_string.get(key)
+                if previous is not None and previous.get("tieOrigin") \
+                        and note.get("tieFromPrevious"):
+                    count += 1
+                last_by_string[key] = note
+        arcs[int(bar["index"])] = count
+    return arcs
+
+
+def actual_tie_arcs(staff_dump: dict, bar_to_cell: dict[int, int]) -> dict[int, int] | None:
+    """每小节 actual tie 弧数（dump connectors kind=="tie"）；旧 schema 无 connectors 返回 None。"""
+    cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
+    if not any("connectors" in cell for cell in cells.values()):
+        return None  # schema <4 / C++ 弧检测未接线：pending，不伪造 0
+    actual: dict[int, int] = {}
+    for bar, cell_index in bar_to_cell.items():
+        cell = cells.get(cell_index) or {}
+        actual[int(bar)] = sum(
+            1 for connector in (cell.get("connectors") or [])
+            if isinstance(connector, dict) and connector.get("kind") == "tie")
+    return actual
+
+
+def _tie_arcs_metric(truth: dict, staff_dump: dict,
+                     bar_to_cell: dict[int, int]) -> dict[str, Any]:
+    """tie 弧记录指标（record-only，不参与 verdict）：actual/expected/matched/diff_bars。"""
+    expected_by_bar = expected_tie_arcs(truth)
+    actual_by_bar = actual_tie_arcs(staff_dump, bar_to_cell)
+    expected_total = sum(expected_by_bar.values())
+    expected_nonzero = {bar: count for bar, count in expected_by_bar.items() if count}
+    if actual_by_bar is None:
+        return {
+            "status": "record",
+            "observed": "pending",
+            "actual": None,
+            "expected": expected_total,
+            "matched": None,
+            "expected_by_bar": expected_nonzero,
+            "actual_by_bar": {},
+            "diff_bars": [],
+            "detail": ("staff dump 无 connectors 字段（旧 schema / C++ 弧检测未接线）："
+                       "tie 弧记录 pending；expected 仅 intra-bar tie（跨小节 tie 不计）"),
+        }
+    bars = sorted(set(expected_by_bar) | set(actual_by_bar))
+    diff_bars = [
+        {"bar": bar, "expected": expected_by_bar.get(bar, 0),
+         "actual": actual_by_bar.get(bar, 0)}
+        for bar in bars
+        if expected_by_bar.get(bar, 0) != actual_by_bar.get(bar, 0)
+    ]
+    matched = sum(min(expected_by_bar.get(bar, 0), actual_by_bar.get(bar, 0))
+                  for bar in bars)
+    actual_total = sum(actual_by_bar.values())
+    observed = "pass" if not diff_bars else "fail"
+    detail = (f"tie 弧记录 actual={actual_total} expected={expected_total} "
+              f"matched={matched}；expected 仅 intra-bar tie（同 string 相邻，前音 tieOrigin + "
+              f"当前音 tieFromPrevious；跨小节 tie 不计）；弧检测先记录，稳定后再开硬门")
+    if diff_bars:
+        detail += "；diff bars=" + ", ".join(
+            f"{item['bar']}:{item['actual']}/{item['expected']}" for item in diff_bars[:12])
+    return {
+        "status": "record",
+        "observed": observed,
+        "actual": actual_total,
+        "expected": expected_total,
+        "matched": matched,
+        "expected_by_bar": expected_nonzero,
+        "actual_by_bar": {bar: count for bar, count in actual_by_bar.items() if count},
+        "diff_bars": diff_bars[:50],
+        "detail": detail,
+    }
+
+
+def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
+             accidental_bars: tuple[int, int] | None = (60, 66),
+             gated_counts: bool = True) -> dict[str, Any]:
+    if hasattr(skeleton_dump, "systems") and hasattr(skeleton_dump, "measures"):
+        skeleton = {"systems": skeleton_dump.systems, "measures": skeleton_dump.measures}
+    else:
+        skeleton = skeleton_dump
+    systems = {int(system["index"]): system for system in skeleton["systems"]}
+    measures = {int(measure["index"]): measure for measure in skeleton["measures"]}
+    cells = {int(cell["index"]): cell for cell in staff_dump["cells"]}
+    bars = cell_to_bar(skeleton)
+    bar_to_cell = {bar: cell for cell, bar in bars.items()}
+    expected_by_bar = expected_counts(truth)
+
+    failures: list[str] = []
+    head_recall_expected = 0
+    head_recall_matched = 0
+    head_extra = 0
+    hollow_expected = 0
+    hollow_matched = 0
+    count_mismatch: list[dict[str, Any]] = []
+    accidental_checks: list[dict[str, Any]] = []
+    missing_bars: list[int] = []
+    actual_totals = {key: 0 for key in COUNT_KEYS}
+
+    for bar in truth["bars"]:
+        number = int(bar["index"])
+        cell_index = bar_to_cell.get(number)
+        if cell_index is None:
+            missing_bars.append(number)
+            head_recall_expected += sum(len(beat["notes"]) for beat in bar["beats"])
+            continue
+        cell = cells.get(cell_index) or {}
+        measure = measures[cell_index]
+        system = systems[int(measure["system"])]
+        lines = system["rows"][0]["lines"]
+        expected_heads = _bar_positions(bar, lines)
+        detected_heads = [
+            (float(measure["box"][1]) + float(head["cy"]),
+             head.get("fill") == "hollow")
+            for head in (cell.get("noteheads") or [])
+        ]
+        matched, extra = _match_heads(expected_heads, detected_heads)
+        head_recall_expected += len(expected_heads)
+        head_recall_matched += matched
+        head_extra += extra
+        hollow_expected += sum(1 for _, hollow in expected_heads if hollow)
+        expected = expected_by_bar[number]
+        # truth 可显式覆盖某小节的符干/横梁/符尾计数（换引擎、手动画梁/断梁时用）。
+        override = bar.get("counts")
+        if isinstance(override, dict):
+            expected = {key: int(override.get(key, expected[key])) for key in COUNT_KEYS}
+        actual = _count_actual(cell)
+        for key in COUNT_KEYS:
+            actual_totals[key] += int(actual[key])
+        for key in COUNT_KEYS:
+            if int(expected[key]) != int(actual[key]):
+                count_mismatch.append({"bar": number, "key": key,
+                                       "expected": int(expected[key]),
+                                       "actual": int(actual[key])})
+        if accidental_bars is not None and accidental_bars[0] <= number <= accidental_bars[1]:
+            signs_expected = expected_signs(bar)
+            detected = Counter(accidental["kind"]
+                               for accidental in (cell.get("accidentals") or []))
+            ok = signs_expected == detected
+            accidental_checks.append({"bar": number, "expected": dict(signs_expected),
+                                      "detected": dict(detected), "ok": ok})
+            if not ok:
+                failures.append(f"bar {number}: accidental mismatch "
+                                f"expected={dict(signs_expected)} detected={dict(detected)}")
+
+    # hollow 正确匹配：用同一贪心对重新统计（hollow 匹配数 = 匹配上的空心符头）。
+    hollow_matched = 0
+    for bar in truth["bars"]:
+        number = int(bar["index"])
+        cell_index = bar_to_cell.get(number)
+        if cell_index is None:
+            continue
+        cell = cells.get(cell_index) or {}
+        measure = measures[cell_index]
+        system = systems[int(measure["system"])]
+        expected_heads = _bar_positions(bar, system["rows"][0]["lines"])
+        detected_heads = [
+            (float(measure["box"][1]) + float(head["cy"]),
+             head.get("fill") == "hollow")
+            for head in (cell.get("noteheads") or [])
+        ]
+        used = [False] * len(detected_heads)
+        for y, hollow in expected_heads:
+            for index, (dy, dfill) in enumerate(detected_heads):
+                if used[index] or abs(dy - y) > HEAD_TOLERANCE_PX or dfill != hollow:
+                    continue
+                used[index] = True
+                if hollow:
+                    hollow_matched += 1
+                break
+
+    missing = head_recall_expected - head_recall_matched
+    bars_expected = len(truth["bars"])
+    bars_present = len(bars)
+    checks = {
+        "exit_ok": True,
+        "staff_dump_present": True,
+        "review_page_review": True,
+        "staff_bars_present": bars_present >= bars_expected and not missing_bars,
+        "staff_heads_exact": missing == 0 and head_extra == 0,
+        "staff_hollow_exact": hollow_matched == hollow_expected,
+        "staff_counts_exact": (not count_mismatch) if gated_counts else None,
+        "staff_counts_recorded": not count_mismatch,
+        "staff_accidentals_scope_exact": (
+            all(item["ok"] for item in accidental_checks) if accidental_bars is not None
+            else None),
+    }
+    if missing_bars:
+        failures.append("missing bars: " + ", ".join(str(bar) for bar in missing_bars))
+    if missing or head_extra:
+        failures.append(f"heads missing={missing} extra={head_extra}")
+    if hollow_matched != hollow_expected:
+        failures.append(f"hollow matched={hollow_matched} expected={hollow_expected}")
+    if gated_counts:
+        for item in count_mismatch[:40]:
+            failures.append(f"bar {item['bar']}: {item['key']} expected={item['expected']} "
+                            f"actual={item['actual']}")
+    status = "pass" if not failures else "fail"
+    return {
+        "status": status,
+        "gated_counts": gated_counts,
+        "checks": checks,
+        "metrics": {
+            "head_recall": {"actual": head_recall_matched,
+                            "expected": head_recall_expected,
+                            "value": head_recall_matched / max(1, head_recall_expected),
+                            "status": "pass" if missing == 0 else "fail"},
+            "head_precision_extra": {"actual": head_extra, "status":
+                                     "pass" if head_extra == 0 else "fail"},
+            "hollow": {"actual": hollow_matched, "expected": hollow_expected,
+                       "status": "pass" if hollow_matched == hollow_expected else "fail"},
+            "counts_mismatch_bars": {"actual": len({item["bar"] for item in count_mismatch}),
+                                     "value": len(count_mismatch),
+                                     "status": ("pass" if not count_mismatch
+                                                else "fail" if gated_counts else "record")},
+            "accidentals": {"bars": len(accidental_checks),
+                            "failed": sum(1 for item in accidental_checks
+                                          if not item["ok"]),
+                            "status": ("record" if accidental_bars is None else
+                                       "pass" if all(item["ok"] for item in
+                                                     accidental_checks) else "fail")},
+            "tie_arcs": _tie_arcs_metric(truth, staff_dump, bar_to_cell),
+            "bars": {"expected": bars_expected, "present": bars_present},
+            "expected_totals": {
+                key: sum((bar.get("counts") or {}).get(key, bar[key])
+                         for bar in expected_by_bar.values())
+                for key in COUNT_KEYS},
+            "actual_totals": actual_totals,
+        },
+        "failures": failures,
+        "count_mismatch": count_mismatch[:100],
+        "accidental_checks": accidental_checks,
+    }
+
+
+def load_truth(unit_path: Path, manifest: dict) -> dict:
+    relative = (manifest.get("staff_truth") or {}).get("truth")
+    if not relative:
+        raise ValueError(f"manifest 缺 staff_truth.truth: {unit_path}")
+    path = unit_path / relative
+    return json.loads(path.read_text(encoding="utf-8"))
+

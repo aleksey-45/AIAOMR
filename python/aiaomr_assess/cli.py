@@ -6,7 +6,8 @@
 - `--until skeleton`：P 单元跑骨架层，按 `expected/skeleton.json` + GP5 truth 计算
   plan §6.3 指标/门、写 report.json/report.md，并把 skeleton dump 拷进 review 目录；
 - `--until measure`：再跑 measure 层（M3），按 `expected/measure.json` + GP5 truth 计算
-  note_f1/bar_duration_ok/coverage/fabrication/multi_rest_expansion 等；P 硬门、V/hanabi 只记录。
+  note_f1/bar_duration_ok/coverage/fabrication/multi_rest_expansion 等；P 与 V/hanabi 按 truth 门，
+  无 truth 单元只 smoke。休止符 R5 也按 expected.gated 进硬门。
 
 只做编排/校验/评分，不实现读谱业务；不新增 C++ truth 读取。
 退出码：0 全部门 pass；1 有失败或有 pending（未接线 ≠ 通过）；2 工具/数据错误；3 参数错误。
@@ -33,6 +34,7 @@ from . import measure_expected as measure_expected_loader
 from . import measure_truth as measure_truth_loader
 from . import report as report_writer
 from . import skeleton as skeleton_mod
+from . import staff as staff_mod
 from . import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,20 +42,20 @@ ASSESSMENT = ROOT / "assessment"
 DEFAULT_EXE = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
 CLASSES = ("P", "V", "S")
 UNTIL_CHOICES = ("purify", "skeleton", "measure")
+REVIEW_JSON_NAMES = ("skeleton.json",)
 REVIEW_RENDER_NAMES = (
-    "page_*.systems.png",
-    "page_*.measures.png",
-    "systems_contact.png",
-    "measures_contact.png",
-    "annotations.skeleton.json",
+    "page_*.review.png",
     "skeleton_review.md",
 )
+MEASURE_JSON_NAMES = (
+    "measure.json",
+    "rests.json",
+    "annotations.rests.json",
+    "annotations.*.review.json",
+)
 MEASURE_RENDER_NAMES = (
-    "measure_*.overlay.png",
-    "annotations.measure.json",
     "measure_review.md",
-    "page_*.measure.png",
-    "measure_contact.png",
+    "page_*.review.png",
 )
 
 EXIT_OK = 0
@@ -172,6 +174,9 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
     checks["profile_count_ok"] = len(profiles) == len(unit.images)
     checks["class_match"] = bool(profiles) and all(
         profile.get("class") == unit.cls for profile in profiles)
+    # V 的帧顺序是输入契约（manifest.images 自上而下），不是靠内容重排猜出来的。
+    if unit.cls == "V":
+        checks["frame_order_declared"] = unit.manifest.get("frame_order") == "top_to_bottom"
 
     render = read_json(out_dir / "dump" / "purify" / "report.json")
     pages = (render or {}).get("pages", [])
@@ -189,10 +194,11 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
             mask_ok = False
     checks["content_box_valid"] = content_ok
     checks["mask_size_matches"] = mask_ok
-    checks["review_recognition"] = any(review_dir.glob("page_*.profile.json"))
+    json_dir = review_dir / "json"
+    checks["review_recognition"] = any(json_dir.glob("page_*.profile.json"))
     checks["review_purify"] = (
-        (review_dir / "annotations.json").is_file()
-        and bool(list(review_dir.glob("page_*.purified.png")))
+        (json_dir / "annotations.purify.review.json").is_file()
+        and bool(list(review_dir.glob("page_*.purify.review.png")))
     )
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
@@ -209,10 +215,13 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
 
 def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: int,
             until: str) -> dict[str, Any]:
+    # manifest.images 的顺序就是帧顺序（V 自上而下）；逐个文件传给 CLI，
+    # 不用目录形式，避免“文件名自然序”与 manifest 顺序不一致时悄悄改变输入顺序。
+    frame_args = [str(image) for image in unit.images]
     command = [
         str(exe),
         "run",
-        "--input", str(unit.path / "images"),
+        "--input", *frame_args,
         "--out", str(out_dir),
         "--song", unit.unit_id,
         "--class", unit.cls,
@@ -224,6 +233,10 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         "--review-group", unit.cls,
         "--json",
     ]
+    # 可选：manifest 声明单个小节的垂直结构（如 dev-only 的 staff+staff），原样传给 CLI。
+    rows = unit.manifest.get("rows")
+    if isinstance(rows, list) and rows:
+        command += ["--rows", ",".join(str(row) for row in rows)]
     started = time.perf_counter()
     try:
         process = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
@@ -253,55 +266,48 @@ def _clean(path: Path) -> None:
         shutil.rmtree(path, ignore_errors=True)
 
 
-def copy_skeleton_review(out_dir: Path, review_dir: Path) -> list[str]:
-    """review 目录平铺保留 skeleton dump（skeleton.json + measure_*.crop.png）与 C++ review 图。
+def _copy_if_absent(source: Path, target: Path, copied: list[str]) -> None:
+    if target.exists():
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+    copied.append(target.relative_to(target.parents[1]).as_posix())
 
-    不建 stage 子目录；不写 mask/before-after/AI 建议（沿用 CLI 的 review 产物）。
-    """
+
+def copy_skeleton_review(out_dir: Path, review_dir: Path) -> list[str]:
+    """unit 根只放页级合成图/md；所有 JSON 复制到 json/ 子目录，避免平铺。"""
     copied: list[str] = []
     review_dir.mkdir(parents=True, exist_ok=True)
+    json_dir = review_dir / "json"
+    json_dir.mkdir(parents=True, exist_ok=True)
     skeleton_dump = out_dir / "dump" / "skeleton"
-    for name in ("skeleton.json",):
+    for name in REVIEW_JSON_NAMES:
         source = skeleton_dump / name
         if source.is_file():
-            shutil.copy2(source, review_dir / name)
-            copied.append(name)
-    for crop in sorted(skeleton_dump.glob("measure_*.crop.png")):
-        shutil.copy2(crop, review_dir / crop.name)
-        copied.append(crop.name)
+            _copy_if_absent(source, json_dir / name, copied)
     for pattern in REVIEW_RENDER_NAMES:
         for source in sorted(skeleton_dump.glob(pattern)):
-            target = review_dir / source.name
-            if not target.exists():
-                shutil.copy2(source, target)
-                copied.append(source.name)
+            _copy_if_absent(source, review_dir / source.name, copied)
         for source in sorted(out_dir.glob(pattern)):
-            target = review_dir / source.name
-            if not target.exists():
-                shutil.copy2(source, target)
-                copied.append(source.name)
+            _copy_if_absent(source, review_dir / source.name, copied)
     return copied
 
 
 def copy_measure_review(out_dir: Path, review_dir: Path) -> list[str]:
-    """review 目录平铺保留 measure dump（measure.json/overlay）+ skeleton 输入裁片与 C++ review 图。"""
+    """measure 阶段：JSON 进 json/，图/md 留在 unit 根。"""
     copied = copy_skeleton_review(out_dir, review_dir)
     review_dir.mkdir(parents=True, exist_ok=True)
+    json_dir = review_dir / "json"
+    json_dir.mkdir(parents=True, exist_ok=True)
     measure_dump = out_dir / "dump" / "measure"
-    if (measure_dump / "measure.json").is_file():
-        shutil.copy2(measure_dump / "measure.json", review_dir / "measure.json")
-        copied.append("measure.json")
+    for pattern in MEASURE_JSON_NAMES:
+        for source in sorted(measure_dump.glob(pattern)):
+            _copy_if_absent(source, json_dir / source.name, copied)
     for pattern in MEASURE_RENDER_NAMES:
         for source in sorted(measure_dump.glob(pattern)):
-            target = review_dir / source.name
-            if not target.exists():
-                shutil.copy2(source, target)
-                copied.append(source.name)
+            _copy_if_absent(source, review_dir / source.name, copied)
         for source in sorted(out_dir.glob(pattern)):
-            target = review_dir / source.name
-            if not target.exists():
-                shutil.copy2(source, target)
-                copied.append(source.name)
+            _copy_if_absent(source, review_dir / source.name, copied)
     return copied
 
 
@@ -422,8 +428,8 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["exit_ok"] = exit_code == 0
     checks["events_ok"] = bool(events) and events[-1].get("event") == "run.finished"
     checks["skeleton_dump_present"] = True
-    checks["review_skeleton_present"] = (review_dir / "skeleton.json").is_file()
-    checks["review_measure_crops"] = bool(list(review_dir.glob("measure_*.crop.png")))
+    checks["review_skeleton_present"] = (review_dir / "json" / "skeleton.json").is_file()
+    checks["review_skeleton_page_review"] = bool(list(review_dir.glob("page_*.skeleton.review.png")))
     checks["skeleton_review_copied"] = copied
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
@@ -531,6 +537,37 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
             f"{metric.get('value')} | {metric.get('actual')} | {metric.get('expected')} | "
             f"{metric.get('detail', '')} |")
     lines.append("")
+    rest_info = evaluation.get("rests") or {}
+    if rest_info:
+        tab_clear = rest_info.get("tab_clear") or {}
+        lines += [
+            "## 休止符（R5）",
+            "",
+            (f"- rests.json：{'present' if rest_info.get('dump_present') else 'missing'}；"
+             f"variant={rest_info.get('variant')}；"
+             f"rest_ablation={rest_info.get('rest_ablation')}"),
+            (f"- expected rest cells/glyphs="
+             f"{rest_info.get('expected_rest_cells')}/{rest_info.get('expected_rest_glyphs')}；"
+             f"actual glyphs={rest_info.get('actual_rest_glyphs')}；"
+             f"cell_exact={rest_info.get('cell_exact_ok')}/{rest_info.get('cell_exact_total')}；"
+             f"fabrication={rest_info.get('fabrication')}；"
+             f"whole_half_confusion={rest_info.get('whole_half_confusion')}"),
+            (f"- rest_tab_clear：violations={rest_info.get('tab_clear_violations')}；"
+             f"列检查={tab_clear.get('columns_checked')}、evidence 检查="
+             f"{tab_clear.get('evidence_checked')}、列未验证="
+             f"{tab_clear.get('unverified_columns')}、完全验证="
+             f"{tab_clear.get('fully_verified')}"),
+        ]
+        for note in rest_info.get("limitations") or []:
+            lines.append(f"- 限制：{note}")
+        for note in rest_info.get("warnings") or []:
+            lines.append(f"- warning：{note}")
+        cell_variants = rest_info.get("cell_variants") or {}
+        if cell_variants:
+            lines.append(f"- 逐格 variant（annotations.rests.json）：{cell_variants}")
+        if rest_info.get("unmapped_actual"):
+            lines.append(f"- 未识别 kind：{rest_info.get('unmapped_actual')}")
+        lines.append("")
     if conflicts.get("cells"):
         lines += [
             "## truth_conflicts（已在 expected 登记，排除出准确率）",
@@ -560,7 +597,7 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
         "- [ ] (string,fret) 与裁片 TAB 数字一致；string 1=最低音弦",
         "- [ ] tied 括号块不重复计为新弹响；mute/不可读块有 evidence/label",
         "- [ ] 空列（休止/多小节格）不是 abstain；abstain 有原因码",
-        "- [ ] overlay 中数字块框/列中心线与裁片对齐",
+        "- [ ] 页级 review 图中 TAB 数字位置与 measure.json 的列/序号一致",
         "- [ ] 已被 truth_conflicts 排除的格已人工核对（见上表 + measure_conflicts.md）",
     ]
     path = review_dir / "measure_review.md"
@@ -570,7 +607,7 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
 
 def _write_measure_conflicts(review_dir: Path, unit: Unit,
                              evaluation: dict[str, Any]) -> Path | None:
-    """冲突格逐格复核清单 measure_conflicts.md（expected vs actual + overlay 文件名）。"""
+    """冲突格逐格复核清单 measure_conflicts.md（expected vs actual；图见页级 review）。"""
     conflicts = evaluation.get("truth_conflicts") or {}
     details = evaluation.get("conflicts_detail") or []
     if not conflicts.get("cells"):
@@ -586,17 +623,17 @@ def _write_measure_conflicts(review_dir: Path, unit: Unit,
         "tab_column_order_ok 排除的 truth 冲突；measure_coverage 仍算。"),
         "",
         ("| cell | printed | expected_new | expected_ties | actual_new | actual_ties | "
-        "actual_columns | overlay |"),
-        "|---|---|---|---|---|---|---|---|",
+        "actual_columns |"),
+        "|---|---|---|---|---|---|---|",
     ]
     for item in details:
         lines.append(
             f"| {item['cell']} | {item['printed']} | {item['expected_new']} | "
             f"{item['expected_ties']} | {item['actual_new']} | {item['actual_ties']} | "
-            f"{item['actual_columns']} | `{item['overlay']}` |")
+            f"{item['actual_columns']} |")
     lines += [
         "",
-        ("人工核对方法：打开对应 `measure_XXX.overlay.png`（review 目录平铺）与 "
+        ("人工核对方法：打开该页 `page_XXX.measure.review.png`（review 目录平铺）与 "
         "`measure.json` 同 index 条目，确认图面 TAB 数字与上表 actual 一致；"
         "若图面与 GP truth 冲突，保持登记并说明证据。"),
     ]
@@ -613,15 +650,53 @@ def _write_measure_smoke_review(review_dir: Path, unit: Unit, smoke: dict[str, A
         (f"- status：smoke ok={smoke.get('ok')}"
          f"（CLI exit={exit_code}，schema={smoke.get('schema')}）"),
         (f"- cells={smoke.get('cells')} columns={smoke.get('columns')} "
-         f"notes={smoke.get('notes')} abstained={smoke.get('abstained')} "
-         f"overlays={smoke.get('overlays')}"),
+         f"notes={smoke.get('notes')} abstained={smoke.get('abstained')}"),
+        (f"- rest dump：present={smoke.get('rest_dump_present')} "
+         f"rests={smoke.get('rests')} rest_abstained={smoke.get('rest_abstained')} "
+         f"schema_version={smoke.get('rest_schema_version')}"),
         f"- problems={smoke.get('problems')}",
         "",
-        "本单元无 truth：不比较准确率，只验证 TAB-only schema/overlay/计数（dev-only）。",
+        "本单元无 truth：不比较准确率，只验证 TAB-only schema/计数（dev-only）。",
     ]
     path = review_dir / "measure_review.md"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def _measure_result_dict(evaluation: dict[str, Any],
+                         thresholds: dict[str, Any]) -> dict[str, Any]:
+    """measure 评估 -> 单元结果的口径段（run_measure_unit / run_staff_unit 共用）。"""
+    return {
+        "status": evaluation["status"],
+        "schema": evaluation["schema"],
+        "metrics": evaluation["metrics"],
+        "failures": evaluation["failures"],
+        "pending": evaluation["pending"],
+        "record_only": evaluation["record_only"],
+        "expected_cells": evaluation["expected_cells"],
+        "expected_notes": evaluation["expected_notes"],
+        "expected_ties": evaluation["expected_ties"],
+        "actual_notes": evaluation["actual_notes"],
+        "actual_ties": evaluation["actual_ties"],
+        "actual_columns": evaluation["actual_columns"],
+        "abstained": evaluation["abstained"],
+        "abstain_reasons": evaluation["abstain_reasons"],
+        "diff_cells": evaluation["diff_cells"],
+        "summary": evaluation["summary"],
+        "readable_cells": evaluation["readable_cells"],
+        "truth_conflicts": evaluation["truth_conflicts"],
+        "conflicts_detail": evaluation["conflicts_detail"],
+        "total_notes": evaluation["total_notes"],
+        "total_ties": evaluation["total_ties"],
+        "total_columns": evaluation["total_columns"],
+        "excluded_conflict_notes": evaluation["excluded_conflict_notes"],
+        "excluded_conflict_ties": evaluation["excluded_conflict_ties"],
+        "excluded_conflict_columns": evaluation["excluded_conflict_columns"],
+        "scored_columns": evaluation["scored_columns"],
+        "rests": evaluation["rests"],
+        "rest_ablation": evaluation["rest_ablation"],
+        "thresholds": thresholds,
+    }
 
 
 def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
@@ -702,11 +777,15 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["events_ok"] = bool(events) and events[-1].get("event") == "run.finished"
     checks["measure_dump_present"] = True
     checks["measure_schema_tab"] = dump.schema == measure_mod.SCHEMA_TAB
-    checks["review_measure_json"] = (review_dir / "measure.json").is_file()
-    checks["review_measure_overlays"] = bool(list(review_dir.glob("measure_*.overlay.png")))
+    checks["review_measure_json"] = (review_dir / "json" / "measure.json").is_file()
+    checks["review_page_review"] = bool(list(review_dir.glob("page_*.measure.review.png")))
     checks["review_measure_review_md"] = review_md.is_file()
     checks["review_measure_conflicts_md"] = (
         conflicts_md.is_file() if conflicts_md is not None else True)
+    checks["rest_dump_present"] = (measure_dump_dir / "rests.json").is_file()
+    checks["review_rests_json"] = (review_dir / "json" / "rests.json").is_file()
+    checks["review_rest_annotations"] = (
+        review_dir / "json" / "annotations.rests.json").is_file()
     checks["measure_review_copied"] = len(copied)
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
@@ -722,35 +801,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
         "pages": pages,
         "systems": systems,
         "cells": skeleton_cells,
-        "measure": {
-            "status": evaluation["status"],
-            "schema": evaluation["schema"],
-            "metrics": evaluation["metrics"],
-            "failures": evaluation["failures"],
-            "pending": evaluation["pending"],
-            "record_only": evaluation["record_only"],
-            "expected_cells": evaluation["expected_cells"],
-            "expected_notes": evaluation["expected_notes"],
-            "expected_ties": evaluation["expected_ties"],
-            "actual_notes": evaluation["actual_notes"],
-            "actual_ties": evaluation["actual_ties"],
-            "actual_columns": evaluation["actual_columns"],
-            "abstained": evaluation["abstained"],
-            "abstain_reasons": evaluation["abstain_reasons"],
-            "diff_cells": evaluation["diff_cells"],
-            "summary": evaluation["summary"],
-            "readable_cells": evaluation["readable_cells"],
-            "truth_conflicts": evaluation["truth_conflicts"],
-            "conflicts_detail": evaluation["conflicts_detail"],
-            "total_notes": evaluation["total_notes"],
-            "total_ties": evaluation["total_ties"],
-            "total_columns": evaluation["total_columns"],
-            "excluded_conflict_notes": evaluation["excluded_conflict_notes"],
-            "excluded_conflict_ties": evaluation["excluded_conflict_ties"],
-            "excluded_conflict_columns": evaluation["excluded_conflict_columns"],
-            "scored_columns": evaluation["scored_columns"],
-            "thresholds": thresholds,
-        },
+        "measure": _measure_result_dict(evaluation, thresholds),
         "metrics": evaluation["metrics"],
         "failures": evaluation["failures"],
         "pending": evaluation["pending"],
@@ -760,9 +811,180 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     }
 
 
+def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
+                   timeout: int, expected: dict[str, Any] | None = None,
+                   deterministic: bool = False,
+                   keep_out: bool = False) -> dict[str, Any]:
+    """staff truth 门；若单元还有 expected/measure.json，在同一次 CLI dump 上再跑 measure 门。
+
+    staff_truth 与 expected/measure.json 同时存在的单元（P/kletka、P/night_dancer、
+    P/old_man_and_sea、V/hanabi）此前只评 staff，measure 硬门（含 tab_slide_notes）从不执行；
+    这里复用第一次 run_cli 的 out_dir/dump，measure 指标与 run_measure_unit 同口径。
+    """
+    out_dir = out_root / unit.cls / unit.unit_id
+    review_dir = review_root / unit.cls / unit.unit_id
+    _clean(out_dir)
+    _clean(review_dir)
+    review_dir.mkdir(parents=True, exist_ok=True)
+    staff_truth = unit.manifest.get("staff_truth") or {}
+    base = {
+        "id": unit.unit_id, "class": unit.cls, "display_name": unit.display_name,
+        "mode": "staff", "dev_only": False,
+        "review_dir": display_path(review_dir), "out_dir": display_path(out_dir),
+        "truth": {"type": "staff_symbols",
+                  "path": display_path(unit.path / str(staff_truth.get("truth", "")))},
+    }
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
+    events = parse_events(first["stdout"])
+    exit_code = first["exit_code"]
+    if first["status"] == "timeout":
+        return {**base, "status": "error", "error": "timeout", "exit_code": None,
+                "events": events, "duration_ms": first["duration_ms"]}
+    skeleton_dump = skeleton_mod.load_dump(out_dir / "dump" / "skeleton")
+    staff_path = out_dir / "dump" / "staff" / "staff.json"
+    if skeleton_dump is None or not staff_path.is_file():
+        return {**base, "status": "error", "events": events, "exit_code": exit_code,
+                "error": "CLI 未产出 skeleton/staff dump",
+                "duration_ms": first["duration_ms"]}
+    staff_dump = json.loads(staff_path.read_text(encoding="utf-8"))
+    truth = staff_mod.load_truth(unit.path, unit.manifest)
+    accidental_bars = staff_truth.get("accidental_bars") or []
+    accidental_range = ((int(accidental_bars[0]), int(accidental_bars[1]))
+                        if len(accidental_bars) >= 2 else None)
+    gated_counts = bool(staff_truth.get("counts_gated", True))
+    evaluation = staff_mod.evaluate(truth, staff_dump, skeleton_dump,
+                                    accidental_range, gated_counts)
+
+    # 同一次 CLI dump 上追加 measure 门；deterministic 与 measure 模式一致，
+    # 默认再跑一遍 CLI 比对 hash（--no-deterministic 时该门 pending，不算通过）。
+    measure_result: dict[str, Any] | None = None
+    measure_evaluation: dict[str, Any] | None = None
+    measure_error: str | None = None
+    thresholds: dict[str, Any] | None = None
+    second_run: dict[str, Any] | None = None
+    if expected is not None:
+        thresholds = measure_mod.load_measure_thresholds(ROOT / "assessment")
+        measure_dump = measure_mod.load_measure_dump(out_dir / "dump" / "measure")
+        if measure_dump is None:
+            measure_error = f"CLI 未产出 measure dump（exit={exit_code}）"
+            measure_result = {
+                "status": "error", "schema": "missing", "metrics": {},
+                "failures": [measure_error], "pending": [], "error": measure_error,
+                "record_only": measure_expected_loader.record_only(expected),
+            }
+        else:
+            second_dump_dir: Path | None = None
+            if deterministic:
+                second_out_dir = out_dir.parent / f"{out_dir.name}.run2"
+                _clean(second_out_dir)
+                second = run_cli(exe, unit, second_out_dir, review_root, timeout,
+                                 "measure")
+                second_run = {
+                    "duration_ms": second["duration_ms"],
+                    "exit_code": second["exit_code"],
+                    "status": second["status"],
+                }
+                second_dump = measure_mod.load_measure_dump(
+                    second_out_dir / "dump" / "measure")
+                if second_dump is not None:
+                    second_dump_dir = second_dump.dump_dir
+            measure_evaluation = measure_mod.evaluate_measure(
+                expected, dump=measure_dump, skeleton_dump=skeleton_dump,
+                second_dump_dir=second_dump_dir, deterministic_enabled=deterministic,
+                exit_code=exit_code or 0, events=events, thresholds=thresholds)
+            if deterministic and not keep_out:
+                _clean(out_dir.parent / f"{out_dir.name}.run2")
+            measure_result = _measure_result_dict(measure_evaluation, thresholds)
+            measure_result["truth"] = _measure_truth_info(expected)
+            measure_result["expected_path"] = display_path(
+                measure_expected_loader.expected_measure_path(unit.path))
+            measure_result["expected_pending"] = list(expected.get("pending") or [])
+
+    purify = check_purify(unit, out_dir, review_dir)
+    copy_skeleton_review(out_dir, review_dir)
+    copy_measure_review(out_dir, review_dir)
+    json_dir = review_dir / "json"
+    json_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(staff_path, json_dir / "staff.json")
+    pages = len({int(system.get("page", 0)) for system in skeleton_dump.systems})
+    checks = dict(purify["checks"])
+    checks.update(evaluation["checks"])
+    checks.update({
+        "exit_ok": exit_code == 0,
+        "events_ok": bool(events) and events[-1].get("event") == "run.finished",
+        "staff_dump_present": True,
+        "review_staff_json": (json_dir / "staff.json").is_file(),
+        "review_page_review": bool(list(review_dir.glob("page_*.staff.review.png"))),
+        "review_no_mask_png": not any(review_dir.glob("page_*.mask.png")),
+        "review_no_before_after": (
+            not any(review_dir.glob("page_*.before.png"))
+            and not any(review_dir.glob("page_*.after.png"))),
+    })
+    if expected is not None:
+        checks["measure_evaluated"] = measure_evaluation is not None
+        checks["measure_dump_present"] = (measure_result or {}).get("schema") != "missing"
+        checks["measure_schema_tab"] = (
+            (measure_result or {}).get("schema") == measure_mod.SCHEMA_TAB)
+
+    # 单元 pass 需 staff 与 measure 组件都 pass；fail/pending/error 优先级沿用汇总口径。
+    component_statuses = [evaluation["status"]]
+    if measure_evaluation is not None:
+        component_statuses.append(measure_evaluation["status"])
+    if "error" in component_statuses:
+        status = "error"
+    elif "fail" in component_statuses:
+        status = "fail"
+    elif "pending" in component_statuses:
+        status = "pending"
+    else:
+        status = "pass"
+    if exit_code == EXIT_TOOL_ERROR:
+        status = "error"
+    elif not checks["exit_ok"] or not checks["events_ok"]:
+        status = "fail"
+    elif measure_error is not None:
+        status = "error"
+
+    failures = list(evaluation["failures"])
+    pending: list[str] = []
+    if measure_result is not None:
+        failures += [f"measure: {line}" for line in measure_result.get("failures") or []]
+        if measure_result.get("status") == "pending":
+            pending += [f"measure: {line}" for line in measure_result.get("pending") or []]
+    result = {
+        **base,
+        "status": status,
+        "second_run": second_run,
+        "duration_ms": first["duration_ms"],
+        "exit_code": exit_code,
+        "command": first["command"],
+        "stderr_tail": first["stderr"].strip().splitlines()[-8:],
+        "events": events,
+        "checks": checks,
+        "pages": pages,
+        "systems": len(skeleton_dump.systems),
+        "cells": len(skeleton_dump.measures),
+        "staff": {"status": evaluation["status"],
+                  "gated_counts": evaluation["gated_counts"],
+                  "metrics": evaluation["metrics"],
+                  "count_mismatch": evaluation["count_mismatch"],
+                  "accidental_checks": evaluation["accidental_checks"]},
+        "metrics": evaluation["metrics"],
+        "failures": failures,
+        "pending": pending,
+    }
+    if measure_result is not None:
+        result["measure"] = measure_result
+    if expected is not None:
+        result["expected_pending"] = list(expected.get("pending") or [])
+    if measure_error is not None:
+        result["error"] = measure_error
+    return result
+
+
 def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
                            timeout: int) -> dict[str, Any]:
-    """dev-only smoke（无 truth）：只验证 CLI exit/schema/overlay/计数，不比较准确率。"""
+    """dev-only smoke（无 truth）：只验证 CLI exit/schema/计数，不比较准确率。"""
     out_dir = out_root / unit.cls / unit.unit_id
     review_dir = review_root / unit.cls / unit.unit_id
     _clean(out_dir)
@@ -780,7 +1002,7 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
                 "command": [], "stderr_tail": [],
                 "smoke": {"ok": False, "problems": ["缺图（dev-only 不算失败）"],
                           "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
-                          "overlays": 0, "schema": "missing"},
+                          "schema": "missing"},
                 "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
     first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
     events = parse_events(first["stdout"])
@@ -798,8 +1020,7 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
         "exit_ok": exit_code == 0,
         "measure_dump_present": smoke.get("schema") != "missing",
         "measure_schema_tab": smoke.get("schema") == measure_mod.SCHEMA_TAB,
-        "overlays_decodable": int(smoke.get("overlays") or 0) > 0,
-        "review_measure_json": (review_dir / "measure.json").is_file(),
+        "review_measure_json": (review_dir / "json" / "measure.json").is_file(),
         "review_measure_review_md": review_md.is_file(),
         "smoke_copied": copied,
         "review_no_mask_png": not any(review_dir.glob("page_*.mask.png")),
@@ -933,6 +1154,7 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
         summary["measure"] = {
             "schema": measure.get("schema"),
             "tab_note_f1": metric_summary("tab_note_f1"),
+            "tab_slide_notes": metric_summary("tab_slide_notes"),
             "fabrication": metric_summary("fabrication"),
             "measure_coverage": metric_summary("measure_coverage"),
             "tab_tie_notes": metric_summary("tab_tie_notes"),
@@ -943,11 +1165,27 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
             "scored_new": measure.get("actual_notes"),
             "scored_tied": measure.get("actual_ties"),
         }
+        rest_info = measure.get("rests") or {}
+        if rest_info:
+            summary["measure"]["rests"] = {
+                "dump_present": bool(rest_info.get("dump_present")),
+                "variant": rest_info.get("variant"),
+                "rest_ablation": rest_info.get("rest_ablation"),
+                "expected_rest_cells": rest_info.get("expected_rest_cells"),
+                "expected_rest_glyphs": rest_info.get("expected_rest_glyphs"),
+                "actual_rest_glyphs": rest_info.get("actual_rest_glyphs"),
+                "rest_glyph_f1": metric_summary("rest_glyph_f1"),
+                "rest_cell_exact": metric_summary("rest_cell_exact"),
+                "rest_fabrication": metric_summary("rest_fabrication"),
+                "whole_half_confusion": metric_summary("whole_half_confusion"),
+                "rest_tab_clear": metric_summary("rest_tab_clear"),
+                "rest_coverage": metric_summary("rest_coverage"),
+                "rest_abstain_rate": metric_summary("rest_abstain_rate"),
+            }
     smoke = unit.get("smoke")
     if smoke:
         summary["smoke"] = {key: smoke.get(key) for key in
-                            ("ok", "cells", "columns", "notes", "abstained",
-                             "overlays", "schema")}
+                            ("ok", "cells", "columns", "notes", "abstained", "schema")}
     return summary
 
 
@@ -1142,6 +1380,17 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
                 result = run_measure_smoke_unit(
                     exe, unit, out_root, review_root, args.timeout)
+            elif args.until == "measure" and unit.manifest.get("staff_truth"):
+                expected = next((item[1] for item in prepared
+                                 if item[0].unit_id == unit.unit_id), None)
+                label = "staff truth+measure" if expected is not None else "staff truth"
+                print(f"[assess] {unit.cls}/{unit.unit_id} ({label})",
+                      file=sys.stderr)
+                result = run_staff_unit(
+                    exe, unit, out_root, review_root, args.timeout,
+                    expected=expected,
+                    deterministic=not args.no_deterministic,
+                    keep_out=args.keep_out)
             elif args.until == "skeleton" and unit.unit_id in active_units:
                 expected = next(item[1] for item in prepared if item[0].unit_id == unit.unit_id)
                 truth_source = next(item[2] for item in prepared
@@ -1174,16 +1423,29 @@ def main(argv: list[str] | None = None) -> int:
             "measure 模式（M3-TAB，只评 TAB 读谱、不含节奏）：P 硬门 tab_note_f1>=0.95、"
             "fabrication=0、measure_coverage=1.0、crop_ok、deterministic、fatal_free；"
             "tab_tie_notes/tab_column_order_ok/abstain_rate 记录。V/hanabi 也按 truth 硬门"
-            "（gated=true；expected.truth_conflicts 的 6 格视频/GP truth 内容冲突排除出准确率，"
-            "coverage 仍算）；V/yuai、V/stay_with_me 无 truth 走 dev-only smoke"
-            "（exit/schema/overlay/计数，不评准确率、不算失败）。"
+            "（gated=true；2026-11-20 换真实 GP 后 69 格新弹响 247/247，旧 6 格 "
+            "page/truth 冲突已清空，coverage 仍算）；V/yuai、V/stay_with_me 无 truth 走 dev-only smoke"
+            "（exit/schema/计数，不评准确率、不算失败）。"
+            "staff truth 模式（manifest.staff_truth）：P/staff_gallery、P/kletka、"
+            "P/night_dancer、P/old_man_and_sea、V/hanabi 逐小节硬门——符头位置/空心/多检漏检、"
+            "临时记号（全部 truth 小节）任何一条不等即 fail；符干/横梁/符尾 mark/hook 计数在"
+            "gallery + 三个 P 真扫描单元为硬门；V/hanabi 的 stems/beams/flags/hooks 也已转硬门"
+            "（bars 28/29/59/87/88/89 的渲染约定差异用 truth counts override 记录，见 "
+            "assessment/V/hanabi/truth/staff_symbols_truth.json）；truth 派生自 GP8 排版口径，"
+            "不读检测器输出。"
+            "staff truth 单元若同时有 expected/measure.json（kletka/night_dancer/"
+            "old_man_and_sea/hanabi），复用同一次 CLI dump 再跑 measure 门（含 tab_slide_notes），"
+            "unit status 需 staff 与 measure 都 pass；deterministic 默认跑第二遍，"
+            "--no-deterministic 时 measure deterministic 门 pending（pending 不算通过）。"
             "recognition 以 --class 提示模式运行（无 DEEPSEEK_API_KEY，AI 路径未执行）；"
             "purify 只做结构 smoke（页数/内容框/掩码尺寸/审核图），没有像素或音符级 truth 门。")
         notes_detail: list[str] = []
         if args.until in ("skeleton", "measure"):
             uncovered = [unit for unit in units
                          if unit.unit_id not in prepared_ids
-                         and not (args.until == "measure" and unit.is_dev_only)]
+                         and not (args.until == "measure" and unit.is_dev_only)
+                         and not (args.until == "measure"
+                                  and unit.manifest.get("staff_truth"))]
             if uncovered:
                 expected_name = "skeleton" if args.until == "skeleton" else "measure"
                 notes_detail.append(
@@ -1211,9 +1473,9 @@ def main(argv: list[str] | None = None) -> int:
                  "tied 块 vs truth tie_in 数量。"),
                 "节奏/时值/bar 自洽已从本模块删除（待新节奏设计）；expected/measure.json 不变。",
                 "old_man_and_sea 只评测 truth_scope=印刷 1–38 的 17 个显示格；整页其余只记录。",
-                ("V/hanabi 按 truth 硬门（gated）：expected.truth_conflicts 的 6 格 video/GP truth 冲突"
-                 "已登记并从 tab_note_f1/fabrication/列顺序中排除，coverage 仍算；V/yuai、V/stay_with_me"
-                 "无 truth → dev-only smoke，不算失败。"),
+                ("V/hanabi 按 truth 硬门（gated）：2026-11-20 换真实 GP 后旧 6 格 page/truth 冲突"
+                 "已消失，69 格新弹响逐格 0 差异；V/yuai、V/stay_with_me 无 truth → dev-only smoke，"
+                 "不算失败。"),
             ])
         report = {
             "schema_version": 1,

@@ -41,5 +41,12 @@
     ]
   },
   "expected_version": 1,
-  "notes": ""
+  "notes": "",
+  "staff_truth": {
+    "truth": "truth/staff_symbols_truth.json",
+    "accidental_bars": [
+      1,
+      102
+    ]
+  }
 }

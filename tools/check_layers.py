@@ -6,9 +6,8 @@
    禁止直接 include 其它层 src/ 内部头。
 2) measure 输入契约：measure 源码不得读 MeasureCrop 的页面/全局字段
    （box/page/system/printed/multi_rest_count/header_clipped），只允许
-   image/staff_lines/tab_lines/deg/index。
-3) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；M2 遗留超限文件在 EXEMPTIONS 里，
-   清理后必须从白名单删除（新增超限文件即失败）。
+   image/staff_lines/tab_lines/deg/index/glyph_exclusions。
+3) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；白名单为空（不允许新增超限文件）。
 
 用法：python tools/check_layers.py [--verbose]；失败 exit 1，成功 exit 0。
 """
@@ -30,18 +29,12 @@ ALLOWED_LAYER_INCLUDES = {
     "purify": {"common", "recognition", "purify"},
     "skeleton": {"common", "purify", "skeleton"},
     "measure": {"common", "skeleton", "measure"},
-    "writers": {"common", "measure", "writers"},
+    "writers": {"common", "measure", "skeleton", "writers"},
     "cli": {"common", "recognition", "purify", "skeleton", "measure", "writers"},
 }
 
-# M2 遗留超限文件：拆分完成后从这里删除；不允许新增条目。
-LINE_EXEMPTIONS = {
-    "src/skeleton/review.cpp",
-    "src/skeleton/system/printed_chain.cpp",
-    "src/skeleton/system/marks.cpp",
-    "src/skeleton/api.cpp",          # M2 编排 + 序列化，M3h 拆分
-    "src/purify/stitch/system.cpp",  # M2 系统带拼接，M3h 拆分
-}
+# 行数上限白名单：清理完成后必须为空；不允许新增条目。
+LINE_EXEMPTIONS: set[str] = set()
 
 # measure 不得访问的 MeasureCrop 字段（见 include/aiaomr/measure/api.hpp 契约注释）。
 MEASURE_FORBIDDEN_FIELDS = (
@@ -106,7 +99,7 @@ def check_measure_contract(path: Path) -> list[str]:
         line = text.count("\n", 0, match.start()) + 1
         errors.append(
             f"{path}:{line}: measure 读取了 MeasureCrop 页面/全局字段 "
-            f"'{match.group(1)}'（输入契约只允许 image/staff_lines/tab_lines/deg/index）"
+            f"'{match.group(1)}'（输入契约只允许 image/staff_lines/tab_lines/deg/index/glyph_exclusions）"
         )
     return errors
 
@@ -152,3 +145,4 @@ def main(argv: list[str]) -> int:
 
 if __name__ == "__main__":
     sys.exit(main(sys.argv[1:]))
+

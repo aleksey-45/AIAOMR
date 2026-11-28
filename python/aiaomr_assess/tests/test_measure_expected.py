@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 UNITS = [("kletka", "P", 65, 65, 480),
          ("night_dancer", "P", 81, 102, 352),
          ("old_man_and_sea", "P", 17, 38, 111),
-         ("hanabi", "V", 69, 107, 305)]
+         ("hanabi", "V", 69, 107, 303)]
 
 
 def unit_path(unit: str, cls: str) -> Path:
@@ -52,10 +52,8 @@ def test_hanabi_is_truth_gated_by_user_request() -> None:
     assert expected is not None
     assert expected.get("gated") is True
     assert measure_expected_loader.record_only(expected) is False
-    conflicts = expected.get("truth_conflicts") or {}
-    assert conflicts.get("cells") == [47, 51, 55, 59, 63, 67]
-    assert conflicts.get("kind") == "page_vs_truth"
-    assert conflicts.get("reason")
+    # 2026-11-20 换真实 GP 后，旧的 6 处 page/truth 冲突已消失；机制保留但当前为空。
+    assert not (expected.get("truth_conflicts") or {}).get("cells")
     for unit, cls, *_ in UNITS[:3]:
         p_expected = measure_expected_loader.load_measure_expected(unit_path(unit, cls))
         assert p_expected is not None
@@ -71,6 +69,35 @@ def test_old_man_only_truth_scope_cells() -> None:
     assert [cell["multi_rest_count"] for cell in cells[:4]] == [8, 8, 8, 1]
     assert cells[0]["beats"] == []
     assert cells[0]["source_measures"] == [1, 8]
+
+
+def test_old_man_expected_carries_slides() -> None:
+    expected = measure_expected_loader.load_measure_expected(
+        unit_path("old_man_and_sea", "P"))
+    assert expected is not None
+    assert expected["schema_version"] == 2
+    assert expected["truth"]["slide_notes_total"] == 2
+    assert expected["truth"]["hammer_notes_total"] == 0
+    cell = measure_expected_loader.expected_cells(expected)[10]
+    slided = [note for beat in cell["beats"] for note in beat["notes"]
+              if note.get("slides")]
+    assert [(note["string"], note["fret"], note["slides"]) for note in slided] == [
+        (2, 12, ["intoFromBelow"]),
+        (2, 8, ["outDownwards"]),
+    ]
+
+
+def test_measure_expected_rejects_slide_mismatch() -> None:
+    expected = measure_expected_loader.load_measure_expected(
+        unit_path("old_man_and_sea", "P"))
+    assert expected is not None
+    broken = copy.deepcopy(expected)
+    notes = [note for cell in broken["cells"] for beat in cell["beats"]
+             for note in beat["notes"] if note.get("slides")]
+    notes[0]["slides"] = ["outUpwards"]
+    errors = measure_expected_loader.validate_measure_expected(
+        broken, load_truth("old_man_and_sea"))
+    assert any("beats 与 truth 不一致" in error for error in errors)
 
 
 def test_measure_expected_rejects_broken_beats() -> None:

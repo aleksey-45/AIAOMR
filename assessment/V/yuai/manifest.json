@@ -3,6 +3,7 @@
   "id": "yuai",
   "display_name": "雨爱",
   "class": "V",
+  "frame_order": "top_to_bottom",
   "instrument": "bass",
   "source": {
     "kind": "video_screenshot",

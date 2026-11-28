@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "id": "da_shi_sui_xiong_kou",
+  "display_name": "大石碎胸口",
+  "class": "V",
+  "frame_order": "top_to_bottom",
+  "instrument": "bass",
+  "source": {
+    "kind": "video_screenshot",
+    "origin_name": "大石碎胸口",
+    "license": "internal-only",
+    "notes": "视频截图；无 truth，仅 dev smoke。purify 行模式 + skeleton 按印刷小节号排序。"
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png",
+    "images/page_004.png",
+    "images/page_005.png",
+    "images/page_006.png",
+    "images/page_007.png",
+    "images/page_008.png",
+    "images/page_009.png",
+    "images/page_010.png",
+    "images/page_011.png",
+    "images/page_012.png",
+    "images/page_013.png",
+    "images/page_014.png",
+    "images/page_015.png",
+    "images/page_016.png"
+  ],
+  "truth": null,
+  "page_scope": [
+    1,
+    16
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke；视频截图。新增原因：验证无序输入下 purify 行模式 + skeleton 按印刷小节号排序。"
+}

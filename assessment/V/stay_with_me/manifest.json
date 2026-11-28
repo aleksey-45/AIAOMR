@@ -3,6 +3,7 @@
   "id": "stay_with_me",
   "display_name": "Stay With Me",
   "class": "V",
+  "frame_order": "top_to_bottom",
   "instrument": "bass",
   "source": {
     "kind": "video_screenshot",

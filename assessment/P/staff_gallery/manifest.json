@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "id": "staff_gallery",
+  "display_name": "AIAOMR Staff Gallery",
+  "class": "P",
+  "instrument": "bass",
+  "strings": 4,
+  "source": {
+    "kind": "synthetic",
+    "origin_name": "AIAOMR Staff Gallery",
+    "license": "internal-only",
+    "notes": "Guitar Pro 8 PNG export, 4960x7015, 600dpi; source archive/aiaomr-python-v0/tests/fixtures/staff/gallery/gallery.gp5. Synthetic reference for mandatory P-class coverage; not a scan."
+  },
+  "images": [
+    "images/page_001.png",
+    "images/page_002.png",
+    "images/page_003.png"
+  ],
+  "truth": {
+    "type": "gp5",
+    "path": "truth/staff_gallery.gp5"
+  },
+  "page_scope": [
+    1,
+    3
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure",
+      "writers"
+    ],
+    "metrics": [
+      "class",
+      "rows",
+      "measure_count",
+      "note_f1",
+      "audit"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "Mandatory P unit: GP8 software engraving. Opening is C major with no key-signature b/# (correct); later measures may change key signature. Tests parser/skeleton/staff/measure on font-correct synthetic pages; real-scan robustness still assessed by night_dancer/kletka/hanabi.",
+  "staff_truth": {
+    "truth": "truth/staff_symbols_truth.json",
+    "accidental_bars": [
+      1,
+      88
+    ]
+  }
+}

@@ -1,0 +1,3584 @@
+{
+  "schema_version": 1,
+  "layer": "staff",
+  "unit": "night_dancer",
+  "source": "expected/measure.json#duration_ticks",
+  "rules": {
+    "eighth": 1,
+    "sixteenth": 2,
+    "thirty_second": 3,
+    "dotted": "duration * 1.5",
+    "group": "同一拍内连续短音且首尾相接",
+    "single_short_note": 0
+  },
+  "cells": [
+    {
+      "index": 1,
+      "notes": []
+    },
+    {
+      "index": 2,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "notes": [
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "notes": [
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "notes": [
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "notes": []
+    },
+    {
+      "index": 11,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "notes": []
+    },
+    {
+      "index": 20,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "notes": [
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "notes": [
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "notes": [
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 720,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 1920,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 720,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 960,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 960,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 41,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 960,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 720,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 43,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 960,
+          "voice": 0,
+          "beat": 0,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 44,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 45,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 46,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 47,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 48,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 49,
+      "notes": [
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 50,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 51,
+      "notes": []
+    },
+    {
+      "index": 52,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 53,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 54,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 55,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 2,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 3,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        }
+      ]
+    },
+    {
+      "index": 56,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 57,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 960,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 58,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 59,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 60,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 61,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 62,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 63,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 64,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 65,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 66,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 67,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 68,
+      "notes": []
+    },
+    {
+      "index": 69,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 70,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 71,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 72,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 73,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 74,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 1320,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": false,
+          "expected_layers": false
+        }
+      ]
+    },
+    {
+      "index": 75,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 76,
+      "notes": [
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 77,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 78,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 79,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 360,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 360,
+          "duration_ticks": 120,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 2
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 80,
+      "notes": [
+        {
+          "tick": 0,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 240,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 0,
+          "group": 1,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 480,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 1,
+          "group": 2,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 720,
+          "duration_ticks": 480,
+          "voice": 0,
+          "beat": 1,
+          "group": 0,
+          "beamed": false,
+          "expected_layers": 0
+        },
+        {
+          "tick": 1200,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 2,
+          "group": 3,
+          "beamed": false,
+          "expected_layers": false
+        },
+        {
+          "tick": 1440,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        },
+        {
+          "tick": 1680,
+          "duration_ticks": 240,
+          "voice": 0,
+          "beat": 3,
+          "group": 4,
+          "beamed": true,
+          "expected_layers": 1
+        }
+      ]
+    },
+    {
+      "index": 81,
+      "notes": []
+    }
+  ],
+  "warnings": []
+}

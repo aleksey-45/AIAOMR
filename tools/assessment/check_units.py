@@ -48,6 +48,12 @@ def check_unit(unit: Path) -> Result:
     source = data.get("source", {})
     if not isinstance(source, dict) or not source.get("origin_name") or not source.get("license"):
         return Result(name, "invalid", "source.origin_name/license required")
+    rows = data.get("rows")
+    if rows is not None:
+        if not isinstance(rows, list) or not rows or len(rows) > 8:
+            return Result(name, "invalid", "rows must be a non-empty list (<=8)")
+        if any(row not in {"staff", "tab", "number"} for row in rows):
+            return Result(name, "invalid", "rows entries must be staff|tab|number")
     images = data.get("images")
     if not isinstance(images, list) or not images:
         return Result(name, "incomplete", "no images")

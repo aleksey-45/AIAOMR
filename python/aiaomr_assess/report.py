@@ -79,6 +79,10 @@ def _measure_metric(unit: dict[str, Any], name: str) -> str:
     status = metric.get("status", "—")
     observed = metric.get("observed")
     value = metric.get("value")
+    if name == "tab_slide_notes":
+        # act/exp 计数 + 门状态；V 单元（truth 无滑音）与非 gated 单元只记录 → record
+        suffix = "record" if status == "record" or not metric.get("gate") else status
+        return f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))} {suffix}"
     if status == "record":
         # 非门指标：不显示 pass/fail，只显示 record 与参考值（observed 见 review/JSON）
         suffix = "record"
@@ -115,7 +119,7 @@ def _measure_kind(unit: dict[str, Any]) -> str:
     if unit.get("dev_only"):
         return "dev-only"
     measure = unit.get("measure") or {}
-    return "record-only" if measure.get("record_only") else "truth"
+    return "record" if measure.get("record_only") else "truth"
 
 
 def _measure_cells_cell(unit: dict[str, Any]) -> str:
@@ -130,6 +134,15 @@ def _measure_notes_cell(unit: dict[str, Any]) -> str:
         return "—"  # dev-only 的 columns/notes 计数见 dev-only smoke 表
     measure = unit.get("measure") or {}
     return (f"{_fmt(measure.get('actual_notes'))}/{_fmt(measure.get('expected_notes'))}")
+
+
+def _rest_metric_value(metrics: dict[str, Any], name: str,
+                       key: str = "observed") -> str:
+    metric = metrics.get(name) or {}
+    value = metric.get(key)
+    if key == "value" and value is None:
+        value = metric.get("actual", metric.get("expected"))
+    return _fmt(value)
 
 
 def write_report(report: dict[str, Any], report_path: Path) -> None:
@@ -185,9 +198,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     elif report.get("until") == "measure":
         lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
                      "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
-                     "fabrication | coverage | abstain | crop | deterministic | fatal_free | "
-                     "review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "tab_slide act/exp | fabrication | coverage | abstain | crop | "
+                     "deterministic | fatal_free | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             measure = unit.get("measure") or {}
             record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
@@ -200,12 +213,23 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_measure_metric(unit, 'tab_column_order_ok')} | "
                 f"{_fmt(record_tie.get('actual')) if record_tie else '—'}/"
                 f"{_fmt(record_tie.get('expected')) if record_tie else '—'} | "
+                f"{_measure_metric(unit, 'tab_slide_notes')} | "
                 f"{_measure_metric(unit, 'fabrication')} | "
                 f"{_measure_metric(unit, 'measure_coverage')} | "
                 f"{_measure_metric(unit, 'abstain_rate')} | "
                 f"{_measure_metric(unit, 'crop_ok')} | "
                 f"{_measure_metric(unit, 'deterministic')} | "
                 f"{_measure_metric(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
+        lines.append("")
+        lines.append("## tab_slide_notes（P 硬门；V 记录）")
+        lines.append("")
+        lines.append("- 口径：actual=dump note 的 slide_in/slide_out，expected=expected note 的 "
+                     "slides 列表；键 (cell,string,fret,slide) 多重集，act/exp 为条数。")
+        lines.append("- 门：P 单元（expected class=P）expected>0 要求完全匹配（P=R=1；"
+                     "old_man_and_sea 2/2），expected=0 要求 0 误报；V 单元只记录（truth 无滑音"
+                     "数据，等 truth 补齐再开硬门）；非 gated 单元只记录（record）。")
+        lines.append("- 该门只新增滑音维度，其它指标的分子/分母与判定不变；P 单元除 slide 失配外，"
+                     "旧 verdict 不变。")
     else:
         lines.append("| class | id | status | pages | warnings | review |")
         lines.append("|---|---|---|---|---|---|")
@@ -215,6 +239,47 @@ def render_markdown(report: dict[str, Any]) -> str:
                          f"{len(purify.get('pages', []))} | "
                          f"{len(purify.get('warnings', []))} | `{unit.get('review_dir', '')}` |")
     lines.append("")
+
+    staff_units = [unit for unit in report.get("units", [])
+                   if unit.get("mode") == "staff"]
+    if staff_units:
+        lines.append("## staff truth（符头/符干/横梁/符尾/临时记号）")
+        lines.append("")
+        lines.append("| unit | status | heads act/exp | extra | hollow act/exp | "
+                     "stems act/exp | beams act/exp | flags act/exp | hooks act/exp | "
+                     "tie_arcs act/exp record | counts | accidentals | bars |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        for unit in staff_units:
+            metrics = unit.get("metrics") or {}
+            totals_actual = metrics.get("actual_totals") or {}
+            totals_expected = metrics.get("expected_totals") or {}
+            head = metrics.get("head_recall") or {}
+            hollow = metrics.get("hollow") or {}
+            accidentals = metrics.get("accidentals") or {}
+            bars = metrics.get("bars") or {}
+            counts = metrics.get("counts_mismatch_bars") or {}
+            tie_arcs = metrics.get("tie_arcs") or {}
+            tie_suffix = "pending" if tie_arcs.get("observed") == "pending" else "record"
+            lines.append(
+                f"| {unit.get('class')}/{unit.get('id')} | {unit.get('status')} | "
+                f"{_fmt(head.get('actual'))}/{_fmt(head.get('expected'))} | "
+                f"{_fmt((metrics.get('head_precision_extra') or {}).get('actual'))} | "
+                f"{_fmt(hollow.get('actual'))}/{_fmt(hollow.get('expected'))} | "
+                f"{_fmt(totals_actual.get('stems'))}/{_fmt(totals_expected.get('stems'))} | "
+                f"{_fmt(totals_actual.get('beams'))}/{_fmt(totals_expected.get('beams'))} | "
+                f"{_fmt(totals_actual.get('flags'))}/{_fmt(totals_expected.get('flags'))} | "
+                f"{_fmt(totals_actual.get('hooks'))}/{_fmt(totals_expected.get('hooks'))} | "
+                f"{_fmt(tie_arcs.get('actual'))}/{_fmt(tie_arcs.get('expected'))} "
+                f"{tie_suffix} | "
+                f"{counts.get('status')}（{_fmt(counts.get('value'))} bars） | "
+                f"{_fmt(accidentals.get('bars'))} bars / "
+                f"{_fmt(accidentals.get('failed'))} fail（{accidentals.get('status')}） | "
+                f"{_fmt(bars.get('present'))}/{_fmt(bars.get('expected'))} |")
+        lines.append("")
+        lines.append("说明：tie 弧检测先 record（记录项，不设硬门、不影响 verdict）；expected 仅 "
+                     "intra-bar tie（同 string 相邻，前音 tieOrigin + 当前音 tieFromPrevious；"
+                     "跨小节 tie 不计；gallery 8 条）；旧 staff schema 无 connectors → pending。")
+        lines.append("")
 
     if report.get("until") == "skeleton":
         lines.append("## expected 计数（truth 换算）")
@@ -349,7 +414,9 @@ def render_markdown(report: dict[str, Any]) -> str:
                      "scope |")
         lines.append("|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
-            truth_info = unit.get("truth") or {}
+            measure = unit.get("measure") or {}
+            # staff truth 单元同时跑 measure 门时，measure truth 在 measure 段里；优先用它。
+            truth_info = measure.get("truth") or unit.get("truth") or {}
             if unit.get("dev_only"):
                 lines.append(f"| {unit.get('id')} | dev-only | — | — | — | — | 无 truth |")
                 continue
@@ -388,17 +455,17 @@ def render_markdown(report: dict[str, Any]) -> str:
 
         dev_units = [unit for unit in report.get("units", []) if unit.get("dev_only")]
         if dev_units:
-            lines.append("## dev-only smoke（无 truth：只验证 schema/overlay/计数，不算准确率）")
+            lines.append("## dev-only smoke（无 truth：只验证 schema/计数，不算准确率）")
             lines.append("")
-            lines.append("| unit | cells | columns | notes | abstained | overlays | schema | "
+            lines.append("| unit | cells | columns | notes | abstained | schema | "
                          "problems |")
-            lines.append("|---|---|---|---|---|---|---|---|")
+            lines.append("|---|---|---|---|---|---|---|")
             for unit in dev_units:
                 smoke = unit.get("smoke") or {}
                 lines.append(
                     f"| {unit.get('class')}/{unit.get('id')} | {_fmt(smoke.get('cells'))} | "
                     f"{_fmt(smoke.get('columns'))} | {_fmt(smoke.get('notes'))} | "
-                    f"{_fmt(smoke.get('abstained'))} | {_fmt(smoke.get('overlays'))} | "
+                    f"{_fmt(smoke.get('abstained'))} | "
                     f"{_fmt(smoke.get('schema'))} | {smoke.get('problems') or '—'} |")
             lines.append("")
 
@@ -467,6 +534,56 @@ def render_markdown(report: dict[str, Any]) -> str:
                     f"{_fmt(metric.get('expected'))} | {metric.get('detail', '')} |")
         else:
             lines.append("- 无")
+        lines.append("")
+
+        rest_units = [unit for unit in report.get("units", [])
+                      if (unit.get("measure") or {}).get("rests")]
+        lines.append("## 休止符（R5）")
+        lines.append("")
+        lines.append("门：expected.gated=true 的单元（P 与 V/hanabi）按阈值硬门；无 truth 单元不评。"
+                     "rest_ablation=unavailable（模板匹配 no-op）。")
+        lines.append("")
+        if rest_units:
+            lines.append("| unit | rests.json | variant | expected cells/glyphs | "
+                         "actual glyphs | rest_glyph_f1 | cell_exact | fabrication | "
+                         "whole/half | tab_clear | coverage | abstain |")
+            lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+            for unit in rest_units:
+                rest_info = (unit.get("measure") or {}).get("rests") or {}
+                metrics = (unit.get("measure") or {}).get("metrics") or {}
+                tab_clear = rest_info.get("tab_clear") or {}
+
+                lines.append(
+                    f"| {unit.get('class')}/{unit.get('id')} | "
+                    f"{'present' if rest_info.get('dump_present') else 'missing'} | "
+                    f"{_fmt(rest_info.get('variant'))} | "
+                    f"{_fmt(rest_info.get('expected_rest_cells'))}/"
+                    f"{_fmt(rest_info.get('expected_rest_glyphs'))} | "
+                    f"{_fmt(rest_info.get('actual_rest_glyphs'))} | "
+                    f"{_rest_metric_value(metrics, 'rest_glyph_f1', 'value')} "
+                    f"{_rest_metric_value(metrics, 'rest_glyph_f1')} | "
+                    f"{_fmt(rest_info.get('cell_exact_ok'))}/"
+                    f"{_fmt(rest_info.get('cell_exact_total'))} | "
+                    f"{_fmt(rest_info.get('fabrication'))} | "
+                    f"{_fmt(rest_info.get('whole_half_confusion'))} | "
+                    f"{_fmt(rest_info.get('tab_clear_violations'))} "
+                    f"（列检查 {_fmt(tab_clear.get('columns_checked'))}/"
+                    f"未验证 {_fmt(tab_clear.get('unverified_columns'))}） | "
+                    f"{_rest_metric_value(metrics, 'rest_coverage', 'value')} | "
+                    f"{_rest_metric_value(metrics, 'rest_abstain_rate', 'value')} |")
+            lines.append("")
+            for unit in rest_units:
+                rest_info = (unit.get("measure") or {}).get("rests") or {}
+                for note in rest_info.get("warnings") or []:
+                    lines.append(f"- `{unit.get('class')}/{unit.get('id')}` warning：{note}")
+            lines.append("")
+            lines.append("口径与限制：")
+            lines.append("")
+            for note in ((rest_units[0].get("measure") or {}).get("rests") or {}).get(
+                    "limitations") or []:
+                lines.append(f"- {note}")
+        else:
+            lines.append("- 无 rest 评估数据（C++ 未写 rests.json 或 rest 指标未接线）")
         lines.append("")
 
         lines.append("## 逐格 abstain/差异（TAB 维度）")
