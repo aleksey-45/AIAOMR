@@ -19,7 +19,7 @@
 - 实现规范改为 [spec/measure_spec.md](../spec/measure_spec.md)（含归一化口径）。
 - **五线谱音符识别（节奏几何、TAB×节奏对齐、逐拍装配/时值）不在本计划内**：这部分将
   单独讨论、单独成文；本计划只保留 TAB 读谱（数字块/字形/弦号/品位/连音/闷音）。
-- TAB 要**在所有谱面上尝试**：P 三曲（truth 门）、V/hanabi（record-only）、
+- TAB 要**在所有谱面上尝试**：P 三曲（truth 门）、V/hanabi（truth 门）、
   V/yuai 与 V/stay_with_me（dev-only smoke，不比准确率）。
 - 代码要求：尽量短、单文件单职责、删债优先（M3c/M3d 已写的 rhythm/align/assemble 在本阶段移除，
   git 历史可恢复）。
@@ -108,7 +108,7 @@ src/measure/tests/{unit,api,fixtures}/
 ### 6.1 运行方式
 
 - `run_assessment.py --until measure`：recognition→purify→skeleton→measure；P 跑 measure，
-  V/hanabi 跑 measure 但**只记录**（视频尺度未承诺）；输出 `report.{json,md}`、
+  V/hanabi 跑 measure 并按 truth 门；输出 `report.{json,md}`、
   `assessment/review/<ts>/`（平铺：measure.json、measure_XXX.overlay.png、page 级 overlay、
   annotations.measure.json、measure_review.md）。
 - 退出码沿用：0 全 pass / 1 失败 / 2 工具数据错误 / 3 参数错误。
@@ -123,7 +123,7 @@ src/measure/tests/{unit,api,fixtures}/
   `sum(multi_rest_count)` 展开后的对照关系、`truth_scope`（old_man 仍限印刷 1–38）；
   不存像素框。
 - `expected/measure_layout.json`（诊断，不进硬门）：数字块/证据框，供 review diff。
-- hanabi：107 小节全在图内；expected 用 truth 全量，但只记录（V 视频尺度不作为硬门）。
+- hanabi：107 小节全在图内；expected 用 truth 全量，按 truth 门（V 视频尺度不作为降门理由）。
 - 不伪造：truth 无的记号（如 simile/8va）不写进 expected。
 
 ### 6.3 指标与门
@@ -142,7 +142,8 @@ src/measure/tests/{unit,api,fixtures}/
 
 - P：night_dancer / kletka / old_man_and_sea 三单元；`tab_note_f1 ≥ 0.95`、
   `measure_coverage = 1.0`、`fabrication = 0`、deterministic/fatal_free；tie/列序/abstain 记录。
-- hanabi（V）：`tab_note_f1` 记录；硬门只要求 crop_ok/deterministic/fatal_free。
+- hanabi（V）：按 truth 硬门（`expected.gated=true`；2026-11-20 换真实 GP 后 69 格新弹响 247/247，
+  旧 6 格 page/truth 冲突已消失）。
 - yuai/stay_with_me：dev-only smoke。
 
 ### 6.4 检查与报告
@@ -160,7 +161,7 @@ src/measure/tests/{unit,api,fixtures}/
 |---|---|---|
 | M3a | API 契约 + config + dump/review 骨架 + 合成页工厂 | 编译；未实现处错误可读；dump 确定性 |
 | M3b | TAB 数字块扫描 + 0–9 分类 + 弦号/多位数/括号/滑线剔除 | 合成页 0–9/两位数/括号/负样本；P 页块召回/精度人工核对 |
-| **M3-TAB**（本阶段） | measure 收窄为纯 TAB：`TabColumn/TabNote`、x 归一列序、证据/overlay；删 rhythm/align/assemble | P 三曲 `tab_note_f1`/fabrication/coverage 门；V/hanabi 记录；yuai/stay smoke；归一化口径写进 spec |
+| **M3-TAB**（本阶段） | measure 收窄为纯 TAB：`TabColumn/TabNote`、x 归一列序、证据/overlay；删 rhythm/align/assemble | P 三曲 `tab_note_f1`/fabrication/coverage 门；V/hanabi truth 门；yuai/stay smoke；归一化口径写进 spec |
 | M3f | dump/review + CLI `--until measure` + 事件 | review 平铺文件；人眼可复核（TAB 版） |
 | M3g | assessment TAB-only 指标 + 全单元报告 | P 3/3 门达标；hanabi 记录；yuai/stay smoke |
 | M3h | 文档/配置/性能/回归 + 代码健康 | ctest；spec/README；单曲耗时记录；单文件 ≤500 行；M2 遗留大文件拆分（见 §11） |
@@ -183,7 +184,7 @@ src/measure/tests/{unit,api,fixtures}/
 |---|---|
 | TAB 数字贴弦线/连写 | 以弦距为单位的块判据 + 软模板；不可读即 abstain，不猜 |
 | 和弦/多弦同列 | 同列多 Note；同弦重复 abstain |
-| 视频尺度（hanabi） | 只记录、不硬门；阈值按 deg 归一化 |
+| 视频尺度（hanabi） | 按 truth 门；阈值按 deg 归一化 |
 | 旧精度数字不可比 | 新基线自冻：M3 首次评估记录 actual，作为后续回归基线；不抄旧值 |
 | 音高不读导致 GP5 语义缺 | M3 只保真 string/fret；M4 写 GP5 时标准调弦 + warning，音高后置 |
 | 裁片质量问题（hanabi 拼接） | purify 选帧已修（M2 backlog），M3 前验证裁片 TAB 完整 |

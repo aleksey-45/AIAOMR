@@ -22,13 +22,14 @@
 ```cpp
 enum class InputClass { P, V, S, Unknown };
 enum class Instrument { Bass, Guitar, Unknown };
-enum class RowKind { Staff, Tab, StaffTab, Jianpu, Text, Unknown };
+enum class RowKind { Staff, Tab, Number };
 
 struct ImageProfile {
     InputClass cls;
     Instrument instrument;
     int string_count;              // 0=unknown；4..12；来自 --strings，不是 AI
-    std::vector<RowKind> rows;     // 自上而下的行类型；顺序即语义
+    std::vector<RowKind> rows;     // 单个小节的垂直结构，自上而下；顺序即语义
+    int min_tab_band_px;           // 页面里最小一组 TAB 弦的粗估高度（原图 px，0=估不出）
     double confidence;             // 系统置信度：已知 class=1.0，Unknown=0
     std::string provider;
     std::string model;
@@ -39,10 +40,15 @@ struct ImageProfile {
 
 约束：
 
-- `rows` 是**有序 kind 列表**，不要求坐标；允许为空（版面无法判断）。
-- `rows` 顺序即自上而下；不得重复同一行段。
+- `rows` 是**单个小节的垂直结构**：只区分 staff / tab / number 三类，自上而下有序，不要求坐标；允许为空（版面无法判断）。
+- TAB 的弦数是 tab 行**内部属性**（`string_count`），不是行类型。
+- `rows` 相邻重复只记 warning，不自动去重。
 - `string_count` 允许 0 或 4..12；0 表示未知，不是“4 弦”。
 - `confidence` 不由 AI 提供；用于报告/门控提示，不用于自动猜类。
+- `min_tab_band_px` 也不由 AI 提供：用行投影在 ≤4096 长边的灰度图上找长横线，
+  先按“块内线距”切出五线块与 TAB 块，优先取最小 TAB 块的“间距 × 3”，
+  没有 TAB 时回退五线块的“间距 × 4”，再换回原图坐标。只求量级可靠，供下游定缩放下限；
+  估不出（倾斜过大/线太淡）返回 0，下游保持原缩放策略。
 - `Unknown` 只表示判不出；不能当 P 用。
 
 ## 2. API

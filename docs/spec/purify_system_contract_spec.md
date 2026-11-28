@@ -1,0 +1,245 @@
+# purify ↔ skeleton 系统行契约规范 v0.1
+
+状态：**P2/P2.5 已实现；P3 实现中**。本文件为两侧代码唯一契约；与 `purify_spec.md` /
+`skeleton_spec.md` 冲突时以本文件为准，并同步回那两份。
+
+## 0. 范围
+
+规定 purify 交付给 skeleton 的“乐谱行（系统）”数据及 skeleton 的消费方式：
+
+- purify：识别系统行、给出几何与行结构、可选地把系统重排成“只含乐谱行”的新页；
+- skeleton：只在这些行内部切小节、切 header，不再做整页行检测与系统配对。
+
+**行结构是识别层的输入**：`recognition::ImageProfile.rows`（来自 AI 或 `--rows`，
+如 `staff,tab`）声明“一个小节自上而下有哪些行”。purify 按它定位与校验，不自行决定顺序；
+skeleton 不再需要 `layout_rows`（只在旧路径复用）。
+
+不在本契约内：音符/TAB 数字读取（measure）、拼接策略本身（`purify_spec.md` §3.2）、
+多谱表合并。
+
+## 1. 类型
+
+```cpp
+// common/api.hpp：垂直行类型；purify 产出、skeleton/measure 消费。
+enum class RowKind { kStaff, kTab, kNumber };
+
+namespace purify {
+
+struct RowLine {                 // 系统内的一行
+    RowKind kind{RowKind::kStaff};
+    std::vector<float> lines;    // 页面坐标 y，自上而下
+};
+
+struct MergePart {               // 跨帧合并的一段来源
+    int frame{0};                // 输入帧/页下标（0 起）
+    int y0{0};                   // 该帧内被采用的像素行区间 [y0, y1)
+    int y1{0};
+};
+
+struct SystemOrigin {            // stitch 阶段的跨帧合并证据（P/S、单帧恒为空）
+    common::Rect band;           // 页坐标
+    std::vector<MergePart> merged_from;
+    double merge_confidence{1.0};
+};
+
+struct ScoreSystem {             // 一条乐谱行（系统）；与 purify 内部检测用的 detail::SystemBand 不是同一类型
+    int index{0};                // 1 起，跨页连续
+    int page{0};                 // 所在净化页下标（0 起）
+    common::Rect band;           // 页面坐标：含号行/和弦提示 + 上下冗余白边
+    common::Rect core;           // 页面坐标：只含线块（不含标记与冗余）
+    float deg{0.0f};             // 谱线间距（px）；见 §3
+    bool deg_estimated{false};   // true=由 TAB 弦距换算（无五线行）
+    std::vector<RowLine> rows;   // 行结构，自上而下，顺序与 profile.rows 一致
+    std::vector<RowKind> missing_rows;  // 声明了但没找到的行（顺序同 profile.rows）
+    bool layout_inferred{false}; // true=profile.rows 为空，按 staff+TAB 配对推断
+    std::vector<int> mark_rows;  // band 内属于“号行/和弦提示”的行号（诊断用）
+    bool clipped_top{false};     // 上边界贴页顶，标记可能被切
+    bool clipped_bottom{false};  // 下边界贴页底
+    int source_page{0};          // 重排前来自哪一页（-1=未知）
+    // 跨帧合并证据（§5.1）：空 = 单帧；非空 = 由这些 (帧, 行区间) 拼成一条。
+    std::vector<MergePart> merged_from;
+    double merge_confidence{1.0};  // 0..1；单帧恒为 1.0
+};
+
+}  // namespace purify
+```
+
+`PurifiedPage` 增补五个字段（其余不变）：
+
+```cpp
+struct PurifiedPage {
+    common::Image image;                 // restack=true 时是重排页；否则原页
+    std::vector<purify::ScoreSystem> systems;   // 空 = 本页未做系统识别
+    bool restacked{false};                      // image 是否为“只含乐谱行”的重排页
+    std::vector<common::RowKind> layout;        // 本页声明的行结构；空=按 staff+TAB 推断
+    std::vector<purify::SystemOrigin> system_origins;  // 跨帧合并证据；空=无
+    // content / mask / index / source_id / seams 语义不变
+};
+```
+
+后三个字段只给 dump/诊断与 apply 挂证据用，skeleton 不依赖。
+
+`PurifyOptions` 增补（默认值保证行为不变）：
+
+| 字段 | 默认 | 语义 |
+|---|---|---|
+| `detect_systems` | `false` | 关闭时 `systems` 为空，行为与现在完全一致 |
+| `restack` | `false` | 需要 `detect_systems`；见 §5 |
+| `system_margin_deg` | `1.2` | core 上下的冗余白边（deg 倍数） |
+| `mark_margin_deg` | `2.5` | core 上方为号行/和弦提示额外留的高度 |
+| `restack_gap_deg` | `2.0` | 重排时相邻 band 之间的空白 |
+| `original_png_dir` | `""` | 重排前原页落盘目录；空=不落盘（CLI 仅 dump/review 时填） |
+
+行结构不从 options 传：purify 直接读入口已有的 `recognition::ImageProfile.rows`
+（`purify(frames, profile, options)` 的第一个参数就带着它）。
+`profile.rows` 为空时退回“staff+TAB 配对”，并在每个 `ScoreSystem` 上置 `layout_inferred=true`。
+
+`skeleton::SkeletonOptions` 增补：
+
+| 字段 | 默认 | 语义 |
+|---|---|---|
+| `systems_from_purify` | `true` | 有 `systems` 时按本契约消费；为 false 走旧路径 |
+| `polish_system_lines` | `true` | 在 band 内 ±2 px 精修线位；不改 band |
+
+旧字段 `layout_rows` 保留，仅在 `systems_from_purify=false` 的旧路径使用。
+
+## 2. 坐标与不变量
+
+1. 所有 `Rect` / `lines` 都是**当前净化页**坐标（restack 时是重排页）。
+2. `systems` 按 `(page, band.y0)` 升序；`index` 1..N 跨页连续。
+3. `core` = 全部 `rows[].lines` 的最小/最大 y 外扩 2 px；`band.y0 = core.y0 −
+   (mark_margin_deg + system_margin_deg) × deg`（下限 0），`band.y1 = core.y1 +
+   system_margin_deg × deg`（上限页高）；x 口径 v1 固定整页宽 `[0, page.width)`（不做横向裁剪）。
+4. 同一页内相邻 band 不重叠；restack 时 `band[i].y1 + round(restack_gap_deg×deg[i+1]) ≤
+   band[i+1].y0`（间隙按后一条系统的 deg 计）。
+5. band 必须包含号行（若有）；`mark_rows` 列出行号，`clipped_top` 表示可能被页顶切掉。
+6. `rows` 的顺序必须等于 `profile.rows`（声明即契约）；**未声明的行一律丢弃**，
+   既不出现在 `rows`，也不进入 `core` / `band` 的纵向范围。
+   `kStaff` 行的 `lines.size()` 为 4–6，`kTab` 行为 3–6；找不到的声明行进 `missing_rows`。
+7. 声明为空时（`layout_inferred=true`）才推断（按块类型给 staff/tab，TAB-only 页得到
+   `rows=[tab]` 且 `deg_estimated=true`）。有声明时**禁止**推断：缺行记 `missing_rows`，全缺则
+   丢 band（`declared_rows_not_found`）。
+8. 确定性：同输入重复运行稳定；不依赖容器迭代序。
+
+## 3. `deg` 口径
+
+- 有 `kStaff` 行：取**第一条 staff 行**相邻线距的中位数（px，四舍五入 0.1）。
+- 只有 `kTab` 行：`deg = 弦距中位数 / 1.5`，`deg_estimated=true`。
+- `deg ≤ 0`：丢弃并记 warning。
+
+## 4. 检测口径
+
+消费方只依赖 §2 的几何/行结构不变量与 §3 的 `deg` 口径；参数集中在 `SystemDetectParams`
+（`src/purify/system/detect.hpp`），标定值见计划 §P2。两条路径：
+
+- **V 拼接**（`detect_system_bands`，stitch 用）：页高比例阈值（块 gap `max(30,4%H)`、配对
+  `max(60,12%H)`、带高 <20 px 丢、低带过滤）。已冻结，改动要重跑 V 拼页回归。
+- **系统行识别**（layout 用）：按页内 staff 线距 `s` 自适应：块分组 ≈2.2s，按块内线距比分类
+  staff/TAB（≈1.0s/≈1.5s），缺弦同类块合并后按结构组带；灰度阈值也按页自适应。拼接页高
+  3700–4000 px，页高比例阈值会并块/并带，不能与 V 拼接共用。
+
+**按声明严格配对**：检测出候选线块后，按 `profile.rows` 顺序与类型逐行匹配
+（`kStaff`→4–6 线，`kTab`→3–6 线）；匹配不上的声明行进 `missing_rows`；**未声明的线块丢弃**
+（`undeclared_row_dropped`），不计入 `core`/`band`；一行都没匹配上的 band 整条丢弃
+（`declared_rows_not_found`），**不回退推断**；行数不一致以声明为准并记 `declared_row_mismatch`。
+
+v1 一条 band 最多 2 个线块（staff+TAB）：>2 行的声明多出来的行进 `missing_rows`，真实样本再放宽
+（§10 未决 2）。`kNumber` 不占线块，只进 `mark_rows`，空间由 `mark_margin_deg` 预留（v1 不做号行识别）。
+
+## 5. restack 规则
+
+restack=true 时，purify 用 `band` 从原页裁每条系统，按 `systems` 顺序纵向堆叠：
+
+1. 行间空白 = `restack_gap_deg × deg`；页首/页尾各留 1 个 `system_margin_deg×deg`。
+2. 只保留 band 内像素；标题/BPM/作者/水印/空白一律丢弃。
+3. 页切分只在两条 band 之间进行，`max_side_px` 超限则换页；**不得**切断 band。
+4. 单带 > `max_side_px` 时整条保留、不缩放，记 `restack_band_overflow`。
+5. 重排后 `page` 为新页下标，`index` 跨页连续。
+6. `seams` 置空（重排页没有帧缝）；原页**不进内存**，只在 `--dump/--review` 时由 CLI 经
+   `PurifyOptions.original_png_dir` 交给 purify 写成 `page_XXX.original.png`。
+
+### 5.1 跨帧“同一条小节”的合并
+
+帧缝落在一条系统中间时（V 常见：上半在上一帧、号行被切在下半），purify 在排 `systems[]`
+前先合并（仅 `detect_systems=true` 时执行，关闭时页面像素不变）：
+
+1. 只考虑“上帧末带贴底 + 下帧首带贴帧顶”的相邻帧对。对齐用**谱线网格**：上帧末带下方的
+   staff 线与下帧首带剩余 staff 线按线号求帧偏移，残差 ≤2 px 且并集正好补成 5 根等距线才继续；
+   灰度 NCC 只在候选偏移间消歧（不作对齐搜索）。
+2. `merge_confidence` = 结构残差归一化（0.75）+ 拼接点灰度 NCC（0.25，<0.60 拒绝）；
+   `≥0.80` 才合并。
+3. 合并 = 上帧缺失带（号行 + 系统上部线块）+ 下帧首带下半，`merged_from` 记两段
+   (frame, y0, y1)，`merge_confidence` 记实际值。
+4. 两帧都是完整副本时保留更完整的一条，记 `system_duplicate_dropped`，不写 `merged_from`。
+5. 网格/结构/置信度任一不过时保留两条并记 `system_merge_uncertain`：**宁可重复，也不丢小节。**
+6. 只按输入顺序合并，不做跨帧重排。
+
+不变量：合并后 `systems` 按行序升序、`index` 连续；`merged_from` 非空时
+`merge_confidence < 1.0`；行结构必须等于 `profile.rows`，缺行进 `missing_rows`。
+stitch 的合并证据经 `PurifiedPage.system_origins` 按 band 重叠挂到对应 `ScoreSystem`；
+P/S 或单帧时 `system_origins` 为空、`merged_from` 为空、`merge_confidence=1.0`。
+
+## 6. skeleton 消费契约
+
+`systems` 非空且 `systems_from_purify=true` 时：不再做整页行检测/配对，`SystemLayout` 的
+band/page/deg 直接取本契约；`rows[].lines` 默认取 `rows[].lines`（`polish_system_lines` 时
+band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。`systems` 空时走旧路径：**整集都空**
+（默认未开检测）不记 warning；显式 `systems_from_purify=false`（整次一次）或部分页缺 systems
+（每空页一次）时记 `skeleton_legacy_system_detect`。页面级 `content`/`mask` 在新页上重给
+（mask 可全 0）；`layout_rows` 与声明不一致时记 `layout_conflict`，以 purify 为准。
+
+## 7. 错误、警告与降级
+
+除标了 skeleton 的两行外都在 purify 层。| code | 触发 | 行为 |
+|---|---|---|
+| `systems_not_found` | 检测到 0 条 band | `systems` 空，其余不变；skeleton 走旧路径 |
+| `declared_row_mismatch` | 声明行与线块不一致 | 按声明裁 band，缺的进 `missing_rows` |
+| `undeclared_row_dropped` | 未声明的线块 | 丢弃（info） |
+| `declared_rows_not_found` | band 的声明行全不匹配 | 整条 band 丢弃，不回退推断 |
+| `rows_inferred` | `profile.rows` 为空 | `layout_inferred=true` 并推断 |
+| `system_band_too_short` / `system_band_clipped` | 带过短 / 贴页边 | 丢弃 / 保留并置 `clipped_*` |
+| `mark_rows_missing` | P3 前不发射 | 保留 band，仅提示 |
+| `restack_band_overflow` | 单带高于 `max_side_px` | 整条保留，不缩放 |
+| skeleton 三条 | 缺 systems 回退 / `layout_rows` 与声明冲突 / polish 找不到墨迹行 | 见 §6 / 以 purify 为准 / 保留 purify 线位，整次一次 |
+| P2.5 合并类 | `system_merged_across_frames`、`system_duplicate_dropped`、`system_merge_uncertain` | 规则见 §5.1 |
+
+失败语义：purify 不因行识别失败而整体失败；skeleton 在全页没有任何可用系统时才报错（沿用现有）。
+
+## 8. dump / schema
+
+purify 新增 `systems.json`（`schema_version: 1`），与 `page_XXX.purified.png` 同目录。字段：
+`pages[]{page,image{width,height},restacked,layout[],layout_inferred,systems[]{index,
+band/core（[x0,y0,x1,y1]）、deg,deg_estimated,missing_rows[],rows[]{kind,lines[]},
+source_page,merged_from[],merge_confidence}}`。
+
+`skeleton.json` 只增不改：本次 build 有 system 来自 purify 时，顶层加
+`"contract": "purify_systems_v1"`，且**所有** `systems[]` 条目带 `from_purify`、`deg_estimated`、
+`merged_from`、`merge_confidence`（旧路径条目取默认值：false/false/[]/1.0）；纯旧路径不输出这些
+键，与旧 `skeleton.json` 逐字节一致。`band`/`rows[].lines` 语义不变（坐标已是新页）；重排前
+原页只在 `--dump/--review` 落盘。
+
+## 9. 验收
+
+| 项 | 判据 |
+|---|---|
+| 结构 | `skeleton.json` 的系统数、格数、`printed` 集合与冻结基线一致（P4 允许提升） |
+| 几何/确定性 | band 与 `skeleton.json` 逐值相等；同输入两次 `systems.json`/`skeleton.json` 逐字节一致 |
+| 视觉 | 重排页无标题/BPM/水印；行间无重复、无截断；号行完整 |
+| 回归 | P 三首 `f1=1.000`、V hanabi `f1=1.000`（247 音）、`ctest` 7/7 |
+| 关闭开关 | `detect_systems=false` 时输出与契约前逐字段一致 |
+| 声明行 | `--rows staff,tab`：rows 顺序/类型与声明逐个相等；missing_rows 为空或解释清楚 |
+| 严格丢弃 | `--rows staff` 跑 staff+tab 页：TAB 不出现（undeclared_row_dropped），rows 只有 staff |
+| 跨帧合并 | yuai 帧缝处系统合并后完整、条数不减、printed 不丢；无关帧不合并 |
+
+## 10. 开放问题
+
+已定（2026-11-27 拍板）：`RowKind` 放 `common`；`mark_rows` v1 只给行号；原页不进内存
+（仅 dump/review 落盘）；P 类只开 `detect_systems`，不开 `restack`；`restacked`/`layout`
+只给 dump/诊断，skeleton 不读；合并只随 `detect_systems` 执行。P2/P2.5 实测见计划。
+
+未决：
+
+1. `systems.json` 是否进 assessment 读取面（现在只读 `skeleton.json`）；倾向先只给人看。
+2. 多 staff 行（双谱表）的 `rows[]` 要几条、`deg` 取哪行，等真实样本再定。
+3. `merge_min_confidence`：yuai/stay 三处实测 0.969–0.995，离 0.80 较远；阈值先保持 0.80
+   保守，等更接近阈值的样本再校准。

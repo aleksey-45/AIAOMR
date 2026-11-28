@@ -31,7 +31,17 @@
 ## 2. 坐标与裁片
 
 - `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）。
+- **小节垂直结构**：`SkeletonOptions.layout_rows`（来自 recognition rows / `--rows`，空=按现有 staff+TAB 配对）；
+  `SystemLayout.rows` 与 `MeasureCrop.rows` 按自上而下记录每一行：
+  - `RowKind = kStaff | kTab | kNumber`；TAB 的弦数是 tab 行内部属性，不是行类型。
+  - `SystemRow.lines` 是页面坐标；`MeasureRow.box/image/lines` 是行裁片，`lines` 相对行裁片左上角。
+  - staff 可以多行（如钢琴双谱表）；tab 行内部由 M3 按 `tab_lines` 弦距读数字。
 - `MeasureCrop.staff_lines/tab_lines`、`deg` 相对**裁片左上角**；M3 不回查 meta。
+  兼容字段只放**首个** staff 行 / 首个 tab 行；多 staff 行由 measure/staff 逐 `rows` 行读；
+  `MeasureRow.local_box` 是行框相对 `measure.image` 的位置（measure 多行合并只读它，不读 `crop.box`）。
+- `MeasureCrop.glyph_exclusions`：系统内已识别、但没有从裁片里切掉的字形 bbox（如行末 courtesy 拍号），
+  相对 `measure.image`；measure 层检测（休止/符头/符干/横梁）跳过这些像素。系统内换调/换谱号/换拍号
+  已在骨架层从小节左缘切掉（见 §3.2），不再进 `glyph_exclusions`。
 - 裁片：切分框先**横向裁掉左右边界装饰**（小节线；反复记号按 `marks` 边界类型补足圆点宽度），
   再**纵向**外扩 `crop_margin_deg=0.5`、横向不外扩；系统首格 x0 提到 header 右缘
   （`header_clipped=true`）；裁片超 `max_crop_px` 只 warning（M2 不缩放）。
@@ -40,6 +50,11 @@
   按 `BarlineMark` 类型把裁切量补到 `marks.repeat_dot_reach_deg + 0.8` deg。
 header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左缘装饰裁切**：左缘是 header 右缘、
 不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉（hanabi 视频帧实测）。
+- **系统内签名字形裁切**：逐小节左缘检测到的换调/换谱号/换拍号字形（§3.2）优先整格左移（切线必须在
+  staff+TAB 带都无墨的空白列）；整格切不动时**只切 staff 行**（签名只在 staff 带，TAB 行保持原样，
+  避免切掉 TAB 字样/首音数字），切不动就保留并记 `signature_crop_unsafe`。header 整格切线被 TAB 带
+  墨迹挡住时同样退回只切 staff 行（不再直接记 `header_cut_unsafe`）。`MeasureCrop.box` 仍是网格框，
+  逐行实际左缘看 `rows[].box` / `staff_local_box`。
 - 同一输入重复运行，`skeleton.json` 与 `measure_*.crop.png` 必须逐字节一致（已实测）。
 
 ## 3. 检测流水线（src/skeleton/）
@@ -49,12 +64,14 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | `system/preprocess.cpp` | 灰度、自适应阈值、行 run、墨迹跨度 | p80-60 阈值（60..200）；行覆盖 >0.60；行组厚 ≤max(6, 2.5×q1 gap) |
 | `system/lines.cpp` | 五线组 + TAB 组配对 | 五线 5 条、间距 ±25%；TAB 4–6 条、间距 >1.2deg；gap 2–20deg；短末行按自身墨迹宽 |
 | `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切 |
-| `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板；只在 explicit 且值变化时记变化（缺印≠变化） |
+| `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
+| `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板（含第二套字体模板，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
 | `system/marks.cpp` | P0 结构记号 | 小节线覆盖 ≥0.85 五线带、成对细线间距/粗细分类；反复 `|:`/`:|` 圆点在第 2/3 间；`xN` 文字模板（高 0.45–1.80deg）；ending 括号（宽 ≥5deg、离谱顶 ≥1.2deg、端点钩）；navigation 只记录、低置信只 warning。**边界归属**：`|:` 在分格边界时归**右侧格左缘**（`side=start`），`:|` 归**本格右缘**（`side=end`）；左缘与右缘用独立槽位，避免被同格普通单线覆盖 |
 | `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg、字高 0.6–1.0deg、多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 视频尺度另一套（band 0.30、字高 0.95–1.45deg、accept 0.62）；休止粗条扫描**包含谱线行**（粗条常压在线上，单根线只有 1 行会被厚度闸挡掉） |
 | `crop/crop.cpp` | 小节裁片框、边界装饰裁切、header 裁除 | 横向裁边界（像素搜索 + BarlineMark 补足反复记号宽度）；纵向先按墨迹团把超高音符/符梁扩进框内（上下各 <=12 deg，允许 <=6 行空白），再外扩 `crop_margin_deg` |
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
-| `review.cpp` | 人工审核图 | page systems/measures overlay、systems contact、annotations、legend；颜色固定；分格 contact 由 measure 层按原始裁片写 `measures_contact_N.png` |
+
+人工审核图不在 skeleton 层：CLI 按阶段统一写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
 
 **V header 兜底（`meta.cpp`/`crop.cpp`）**：V 帧左侧可能被 UI 水印挡住、系统首格检出 `clef_not_found`；
 此时 header 并串法允许"第一个墨迹块"作为起点（仅 V），header 右缘再按五线+TAB 带内跳过横线的
@@ -62,15 +79,93 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上下叠、比谱表高，旧 10.5deg 窗口会把它
 截在 window 外）；实测 hanabi 系统首格的时间拍号被裁掉、首音完整。
 
+**V 印刷号浅灰/粘连补救（`printed_number.cpp`）**：视频里小节号可能是浅灰（笔画灰度约 185–215，
+页级 cut≈195）或两位数字在横杠处粘连。只在 `video_scale=true` 生效，**默认开启**
+（`SkeletonThresholds::Printed` 默认值 = `configs/skeleton.toml [skeleton.video]` 的值；两者必须一致）：
+- 号行搜索带局部阈值 = clamp(带均值 − `video_printed_local_cut_offset`，页级 cut，
+  页级 cut + `video_printed_local_cut_max_raise`)，再夹到
+  [`video_printed_local_cut_min`, `video_printed_local_cut_max`]（灰度级 0–255）。只放宽灰度，
+  字号/长宽比/面积门槛与模板分门限不变。
+- 宽连通域（宽高比在 `video_printed_merged_min_aspect`–`max_aspect`）在块宽
+  [`window_min_ratio`, `window_max_ratio`] 区间按列墨数谷
+  （谷 ≤ `video_printed_merged_valley_ratio`×中位列墨数）拆成单字；拆出的每块必须独立过
+  尺寸/长宽比/面积与数字模板门槛，否则保留原块（仍被原门槛拒收）——宁可不 recover，不硬拼。
+- 两路结果只“补缺”：页级 cut 已给出 token 的位置不替换；新增 token 还要求逐字
+  `模板首名−次名分差 ≥ video_printed_recovered_digit_margin`，且与已有 token 中心距
+  ≥ `video_printed_recovered_center_gap_deg`（deg）。号链校验仍是最后一道闸；判不准保持 0。
+
+### 3.1 拍号变更事件（系统内 + courtesy）
+
+- 系统**首格**的拍号由 header 负责（含换行重印）；header 没读出行时才补扫首格（可向左进入 header 裁除区）。
+- 其余每格起点扫 `[box.x, box.x+min(6deg, 宽/3)]`：split 字形几何 + 上下数字模板，**两半都过阈值**才产出事件；
+  模板分低于 `header.change_digit_accept` 丢弃（宁缺勿滥），判不准不硬判。
+- 系统末 `[末格右缘 − 4deg, 末格右缘]` 的 courtesy 拍号记 `source=courtesy`，只作提示、不改本系统。
+- 多位数字（12/8）支持：先按列间隙拆 1–2 位；笔画相连时取中部墨量最少列切分；几何放宽到宽 ≤3.5deg、高 ≤5.5deg。
+- 拍号数字匹配三套模板取最高分：主 beat_type（2/4）、text（0–9）、**备选字体**（MuseScore/GP8 实测提取，
+  1/2/3/4/5/6/8）。备选模板只影响拍号数字，不用于印刷号。
+- 输出：`meta.time_sig_events[] = {measure, page, system, row_index, box, beats, beat_type, source, confidence}`；
+  跨行按 (measure, 值, x±0.4deg) 去重，同格不同值记 `time_signature_row_conflict`。
+- 合理性闸：分母只接受 2/4/8/16/32、分子 1–32，其余视为噪声字形误配。
+- **逐小节传播（T3）**：优先级 = header（系统首格）> 变更事件（同格多条取最高 confidence）> 继承上一格；
+  未知保持 0。结果写 `measures[].time = {beats, beat_type, source}`，
+  `source = header | change | courtesy | inherit`；`meta.time_signatures` 由传播结果重建为“首值 + 值变化点”。
+  同一小节 header 与事件冲突记 `time_signature_header_conflict` / `time_signature_courtesy_conflict`
+  （header 胜），同格事件互相冲突记 `time_signature_event_conflict`。
+
 **灰度归一（`system/preprocess.cpp::to_gray`）**：谱线/小节线必须是黑色（低亮度且近中性）。转灰度时按 RGB
 色度归一：`max(R,G,B)-min(R,G,B) > 8` 的彩色像素按亮度二值化（亮→纸白、暗→墨黑），使彩色 UI 叠色
 （黄色小节高亮、青/蓝播放头、蓝进度条）不会参与"暗列/暗行"判定——播放头不会被当成小节线切分小节，
 黄色高亮下的暗色谱线恢复为墨；近中性像素（纸/墨/灰线/抗锯齿）保持原灰度。
 
+### 3.2 逐小节签名字形与裁切
+
+- header（系统首格）的谱号/调号/拍号字形框由 `meta.cpp` 记录在 `RowHeader.clef_box/key_box/time_box`；
+- 系统内**每个小节**的左缘窗口（6deg 内）再扫一遍：格首小节线列跳过；F 谱号必须右侧点对 ≥2；
+  调号按竖笔组 ♯/♭ 计入；拍号必须几何过闸且数字模板分 ≥ `header.change_digit_accept`；
+- 只认严格可读的字形，几何像但读数不过闸的一律不裁（宁可不裁也不切内容）；
+- F 谱号的冒号点对算谱号字形的一部分：`RowHeader.clef_box`/`clef_key_right` 和
+  `SignatureGlyph.box` 都包到点对右缘，header/签名切线落在点对之后，不会把谱号与冒号拆开；
+- V 视频尺度放宽两处几何：谱号高度下限 ×0.88（帧压缩把 F 谱号压到 ≈3.29deg，卡 3.3 边界）；
+  冒号两点糊成一个高块时按一对点计（高度 ≤1.8×`clef_dot_max_deg` 且宽度不变）；
+- “谱号+冒号+调号”被列投影粘成一段超宽列段时，header 会在该列段内找面积最大的
+  “谱号实体块”当谱号（调号簇各字形是细笔画，不会被选中）；
+- 粘连调号簇（视频帧 4 个升号连成一段，宽/高像拍号）在逐小节扫描里按连通域或竖笔分布拆回：
+  只认横向并排（拍号数字是上下叠、中心 x 重合→否决），簇命中即可裁切；读不准时
+  `fifths=0`（review 画 `K?`），不硬猜调；
+- 调号只在小节**系统内变更/重印位置**检测并裁切。印谱里调号一般只在系统首格（header 后）
+  出现；系统内临时换调的印法本层暂不识别（记已知边界，不猜）。音符前的临时升降号
+  （和弦/#、♭）形状与调号相同，判据是“右侧 4deg 内存在同一线/间中心高度的符头”→ 当临时号，
+  不按调号裁；调号簇若与谱号框重叠（谱号冒号碎片）也丢弃；
+- V 视频帧拍号数字模板常读不出：系统首格的拍号用列投影结构兜底——上半、下半各一个数字块、
+  中心 x 对齐、中间有横向空白缝；结构确认后按拍号裁切，`beats/beat_type=0`（review 画 `T?`），
+  不猜拍数；
+- 签名切线先向右找第一条“除谱线外无墨”的空白列再向左吸附（`next_blank_column`）：
+  斜体字形/检测窗口截断会让 item 右缘小于真实墨迹右缘，只向左搜索会切进字里；
+- 签名裁切对旧单行路径（`system.rows` 为空、只有 staff_lines）同样生效；
+- 检测结果写 `meta.signature_glyphs[] = {measure, page, system, row_index, kind, box,
+  clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显式读到的换调/换谱号
+  会补进 `meta.clef_changes/key_changes`（与 header 变更按 measure 合并、去重连续同值）。
+
+### 3.3 消费 purify systems[]（P3）
+
+- `SkeletonOptions.systems_from_purify=true`（默认）且 `PurifiedPage.systems[]` 非空时，
+  跳过 skeleton 自己的整页行检测/系统配对，直接用 purify 的 `band/deg/rows`：
+  `SystemLayout.band` 逐值等于 purify band（当前净化页坐标；restack 时是重排页），
+  `rows[].kind/lines` 顺序取自 `ScoreSystem.rows`（已按声明排序）；小节切分、header 裁切、
+  印刷号、计数大字仍走 skeleton 现有逻辑。
+- `polish_system_lines=true`（默认）：在 band 内对每条行线做 ±2 px 墨迹行精修，只更新
+  `rows[].lines`（并同步 `SystemCore.staff_lines/tab_lines`），不改 band/index/deg；
+  找不到墨迹行时保留 purify 线位并记一次 `line_polish_failed`。
+- `layout_rows`（CLI `--rows`）与 `systems[].rows` 不一致时记 `layout_conflict`，以 purify 为准。
+- 旧路径（`systems` 为空或 `systems_from_purify=false`）走整页检测：`systems_from_purify=false`
+  时整次 build 记一次 `skeleton_legacy_system_detect`；混合页（部分页有 systems）只在 systems
+  为空的页记该 warning；整集全空是默认正常路径（不带 `--detect-systems`），不记 warning。
+- P5 才删除旧整页检测代码；P3/P4 保留它作兜底。
+
 ## 4. SkeletonOptions / 阈值配置与失败语义
 
 ```cpp
-struct SkeletonThresholds {          // 8 组、136 个阈值，默认值=层内实测常量
+struct SkeletonThresholds {          // 8 组、152 个阈值，默认值=层内实测常量
     CommonThresholds common;         // deg 估计/线 run/墨迹
     LinesThresholds lines;           // 五线/TAB 组配对
     SplitThresholds split;           // 小节切分（run 合并/TAB 覆盖/装饰线）
@@ -81,50 +176,79 @@ struct SkeletonThresholds {          // 8 组、136 个阈值，默认值=层内
     CountThresholds count;           // 多小节休止计数大字
 };
 struct SkeletonOptions {
-    bool enable_ai_review = false;   // M2 恒 false
-    bool video_scale = false;        // V 类（CLI 按 class 设置）：字形/位置带换视频尺度
-    int max_pages = 64;
-    int max_measures = 4096;
+    bool video_scale = false;        // V 类（CLI 按 class 设置）：字形/位置带换视频尺度；配置项
+    int max_pages = 64;              // 配置项
+    int max_measures = 4096;         // 配置项
+    std::vector<RowKind> layout_rows;  // 运行期：小节垂直结构（recognition rows / --rows）
+    bool keep_crop_sub_images = true;  // 运行期：是否预存子图；不对应 TOML 键，CLI 按 dump/review 设置
+    bool systems_from_purify = true;   // 运行期：优先消费 purify systems[]（§3.3）；不对应 TOML 键
+    bool polish_system_lines = true;   // 运行期：消费 purify systems 时 ±2 px 精修行线位；不对应 TOML 键
     SkeletonThresholds thresholds;   // 默认=实测常量；CLI 从 configs/skeleton.toml 覆盖
 };
-Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton] 段
+Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton] 及嵌套子段
 ```
 
-- 配置：`configs/skeleton.toml` 与 `SkeletonThresholds` 一一对应（139 键 = 3 options + 136 阈值，
-  每个键有唯一消费者；单位 deg/px 写进键注释）。`load_options`：缺键/坏类型回退默认，
-  类型严格（bool/int/double 不隐式互转），未知键忽略；CLI 的合并配置包含该文件，
+- `keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines` 是**运行期选项，不是配置键**（不占 155 键），由调用方按需设置。
+  默认 `true`（历史行为，`staff_image`/`tab_image`/`rows[].image` 全部预存）；`false` 时只填整格
+  `image` 与 `staff_local_box`/`tab_local_box`/`rows[].local_box`，measure 层按局部框现裁，
+  省掉每格一份子图拷贝。CLI 在 `--dump`/`--review` 时设 `true`，普通运行设 `false`。
+  两种模式下 staff 符号与 TAB 读数逐字段一致（由 staff fixture/CLI 回归覆盖）。
+
+- 配置：`configs/skeleton.toml` 按子模块嵌套：`[skeleton]` 只放 3 个配置 options
+  （`max_pages`/`max_measures`/`video_scale`），阈值按代码消费方分进
+  `[skeleton.common]`/`.lines`/`.split`/`.crop`/`.header`/`.marks`/`.printed`/`.count`/`.video`
+  子段（8 组阈值；`.common` 装 split/marks 共用判据，`.video` 单独装 V 尺度键；叶子键名不变）。
+  共 155 键 = 3 配置 options + 152 阈值，每个键有唯一消费者；单位 deg/px 写进键注释。
+  `load_options`：嵌套子段优先，旧扁平 `[skeleton]` 同名键作 fallback（兼容旧配置）；
+  缺键/坏类型回退默认，类型严格（bool/int/double 不隐式互转），未知键忽略；CLI 的合并配置包含该文件，
   **不带 `--config` 也生效**；`video_scale` 在 load 后按 class 覆盖。
 - 默认配置下行为与 M2 冻结结果逐字节一致（P 三曲 skeleton.json 回归验证）。
 - 单系统失败：warning 后继续；整页无系统：`no_system` warning；**所有页都无系统/无裁片** →
   `E_SKELETON_FAILED`（`kSkeletonFailed`）。
 - 判不准不猜：谱号/调号/拍号读不出 → Unknown + `clef_unknown/key_unknown/time_unknown`；
   印刷号不可读 → `printed=0` + 原因码；计数不可读 → `multi_rest_count=1`。
-- 常用 warning code：`no_system`、`no_barlines`、`printed_chain_broken`、
+- V（`options.video_scale=true`）行排序：purify 行模式输出的 `systems[]` 行顺序不保证，
+  skeleton 先逐行检测印刷号（`detect_printed_chain`），取每行首个 >0 printed 为 key；
+  缺号行按相邻已知号插值/首尾外推，全缺号保持原相对顺序，再 stable 排序后构建 cells。
+  排序生效时记 `systems_reordered` warning（含原→新映射摘要，不失败）；排序异常回退原序并记
+  `systems_reorder_failed`。P/S 不排序（保持既有逐页顺序）。
+- 常用 warning code：`no_system`、`no_barlines`、`printed_chain_broken`、`systems_reordered`、`systems_reorder_failed`、
   `printed_jump_unexplained`、`repeat_count_unreadable`、`ending_pass_unreadable`、
   `repeat_unclosed`（反复 start 没配上 end，例如 V 视频截断/页面范围不足，不失败）、
-  `time_uncertain`、`crop_scaled`、`max_pages_exceeded`、`max_measures_exceeded`。
+  `time_uncertain`、`signature_crop_unsafe`（检测到签名但签名右侧找不到可切的空白列）、
+  `string_count_mismatch`（后续系统 TAB 弦数 ≠ 首系统，只告警不改读数）、
+  `layout_conflict`（`--rows` 与 purify systems rows 不一致，以 purify 为准）、
+  `skeleton_legacy_system_detect`（回退旧整页检测；显式关开关或混合页空页时记）、
+  `line_polish_failed`（band 内找不到墨迹行，保留 purify 线位）、
+  `crop_scaled`、`max_pages_exceeded`、`max_measures_exceeded`。
 
 ## 5. 导出（dump / review）
 
 `dump(result, DumpOptions{dir, json, images})`：
 
 ```
-skeleton.json                 # schema_version=1；meta(systems/clef/key/time/barlines/
-                              #  repeat_counts/endings/navigations/multi_rests) + measures + warnings
+skeleton.json                 # schema_version=1；meta(systems/clef/key/time/time_sig_events/
+                              #  signature_glyphs/barlines/repeat_counts/endings/navigations/
+                              #  multi_rests) + measures(+time+glyph_exclusions) + warnings
 measure_XXX.crop.png          # 每个显示格裁片
 ```
 
-`review_dump(set, result, DumpOptions{dir, images, json})`（平铺，无 stage 子目录）：
+- `systems[] = {index, page, band, deg, rows[]}`：行线位只在 `rows[].lines`（不再复制首行
+  `staff_lines/tab_lines`）；`rows[]` 的 header 字段是检测/复核视图，语义真相在 `meta.*`。
+- **P3 条件字段（只增不改）**：本次 build 至少有一条 system 来自 purify
+  （`from_purify=true`）时，顶层多一个 `"contract": "purify_systems_v1"`，且 `systems[]` 的
+  **所有**条目都带 `from_purify`(bool)、`deg_estimated`(bool)、`merged_from[]`(frame/y0/y1)、
+  `merge_confidence`(0..1)；混合页里走旧检测的条目写 `false/false/[]/1.0`。纯旧路径（默认运行或
+  `systems_from_purify=false`）**不输出**这些键，schema 与旧版逐字节一致（回归门依赖它）。
+  坐标：消费 purify 时 `band`/`rows[].lines` 都是当前净化页坐标（restack 时为重排页）。
+- `measures[] = {index, printed, page, system, box, deg, tab_box?, rows[], multi_rest_count,
+  time?, glyph_exclusions?, header_clipped}`：measure 输入契约字段（image/staff_image/tab_image/
+  staff_lines/tab_lines/deg/index/staff_local_box/tab_local_box/glyph_exclusions）不进 JSON；
+  `staff_box` 已删除，`tab_box` 只供 review 标注，measure 不读页面坐标。
 
-```
-page_XXX.systems.png          # 绿=系统带，蓝=小节框，橙=header，红=warning，黄=multirest
-page_XXX.measures.png         # Mxx/#printed/multi_rest_count
-systems_contact.png / measures_contact.png
-annotations.skeleton.json     # rect/label/kind/reason，确定排序
-```
+`review_dump` 已删除：人工审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
 
 CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --review-group ...`。
-`annotations.json`（purify）与 `annotations.skeleton.json` 分开命名，不互相覆盖。
 
 ## 6. Assessment 门（P 3 单元 / hanabi）
 
@@ -148,3 +272,5 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 6. `meta.multi_rests.first_measure` 是印刷号（无印刷号时退回显示格 index）；与
    `BarlineMark.measure`（显示格 index）语义不同，api.hpp 有注释。
 7. hanabi 拼接页 sys4 的裁片只有 2 根 TAB 弦（purify 选帧缺陷，见 M2 review §5）。
+
+

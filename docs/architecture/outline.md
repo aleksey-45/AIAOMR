@@ -14,7 +14,7 @@
 - **机械优先**：能确定读的不用 AI；AI 只做识别与（预留的）审核，失败可回落。
 - **弃权显式**：判不准给 `Abstain{reason}`，不补音、不猜时值。
 
-本期只做 TAB；五线谱、简谱后续接入（简谱暂不做）。AI 审核流程保留但不启用。
+本期以 TAB 读谱为主；五线谱符号由 staff 子阶段接入（音高/节奏后续），简谱暂不做。AI 审核流程保留但不启用。
 验收：`assessment/` 有 truth 的曲子跑通、每层可单测并导图、`.gp5` 可打开。
 不做：GUI、音频扒谱、纯五线谱、多乐器/多轨、GPU、实时处理、通用 OMR。
 
@@ -28,6 +28,7 @@ recognition ─► purify ─► skeleton ─► measure ─► writers
 
 - 每层一个目录，只暴露 public API；内部头文件不跨层。
 - 层间只传值类型，无全局状态、无隐式共享文件；`cli/` 只编排，不含业务判断。
+- `writers` 是终点，允许读 `measure`/`skeleton` 的 public 值类型做装配（不反向依赖）。
 - 每层可单独替换/测试；测试替身通过同一 API 注入。
 
 ```
@@ -39,12 +40,12 @@ aiaomr/
 │  ├─ recognition/{classify,layout}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,evidence}/
 │  ├─ skeleton/{meta,system,measure_split,crop}/
-│  ├─ measure/{tab,evidence}/          # rhythm 待节奏重设计后再建
+│  ├─ measure/{staff,tab,evidence}/     # staff=休止/符头/符干/横梁；rhythm 待重设计后再建
 
-│  ├─ writers/{score_doc,sidecar_client}/
+│  ├─ writers/{gp5,score_doc}/     # gp5=native 编码器；score_doc=ScoreDocument 装配
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边
 │  └─ cli/
-├─ python/{aiaomr_writer,aiaomr_assess}/   # 写出 sidecar / 评分工具
+├─ python/{aiaomr_assess}/                  # 评分/测试工具；PyGuitarPro 只作 dev oracle
 ├─ assessment/{P,V,S,_template}/            # 测试语料，每曲一个子目录
 ├─ tests/{integration,golden,assessment,fixtures}/  # 跨层/共享
 ├─ schemas/  docs/  configs/
@@ -56,7 +57,7 @@ aiaomr/
 用 AI（VLM）判断图片类别、乐器、版面行结构，**不读音符**。
 
 - 输入：原始图片；输出 `ImageProfile{class, instrument, strings, rows[], confidence}`。
-- `class` 对应 P/V/S；`rows` 是版面行与记谱标记（如 `staff+TAB`、`TAB`、`staff`）。
+- `class` 对应 P/V/S；`rows` 是**单个小节的垂直结构**（如 `staff`、`tab`、`number` 三类，自上而下）。TAB 的弦数是 tab 行内部属性。
 - 低置信/未知返回 `Unknown`，由 CLI 要求 `--class`，不静默猜；AI 失败默认 `P` + warning。
 - 调用按图片 sha256 缓存；`--provider stub` 本地回放，测试不出网。
 - 内部模块：`classify/`（类别/乐器）与 `layout/`（行序列与顺序），两者共享同一次 VLM 结果。
@@ -82,22 +83,32 @@ aiaomr/
 - 预先处理小节重复记号、换拍号等，**不把原始结构暴露给下一层**。
 - 定位印刷小节号、切分小节、定位谱行；裁切时把谱号/拍号裁干净。
 - 只向下交付**裁切后的小节图**；全局信息与结构留在 `ScoreMeta`，最终交给输出层。
+- 小节垂直结构按 `rows`（staff/tab/number，自上而下）记录：recognition 的 rows 或 `--rows` 明确给出；
+  缺省时按现有 staff+TAB 配对。多 staff 行（如钢琴双谱表）每行单独成裁片，TAB 的弦数属于 tab 行内部属性。
 - 失败语义：单系统失败记 warning 并跳过；整页无有效谱行才报错。
 
 ### 1.5 小节层（measure）
 
-- 本期只读 TAB；五线谱、简谱后续接入，简谱暂不做。
+- 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁），音高/时值/节奏后续，简谱暂不做。
 - 全部机械读谱；AI 审核保留为 `ReadOptions.enable_ai_review=false`（默认跳过）。
 - TAB 内部步骤：数字块扫描 → 字形分类 → 弦号分配 → 逐拍时值/休止 → 连音与证据。
 - 输出逐拍时值/休止、弦号、品位、连音与证据；判不准给 `Abstain{reason}`，不补音。
 - 只接收 `MeasureCrop` + `MeasureContext`，不接触整页图或全局结构。
+- 多行小节按 `crop.rows` 逐行读：staff 行由 staff 子阶段逐行读符头/符干/横梁后合并，休止由 `read_rests` 单独读；tab 行读数字；
+  没有 tab 行时整格 `Abstain{no_tab_row}`，不报错。
 
 ### 1.6 输出层（writers）
 
-- 本期只写 `.gp5`，使用 **PyGuitarPro**。
-- C++ 生成 `ScoreDocument`（JSON），调 `python -m aiaomr_writer` 写出；Python 侧校验 + roundtrip。
-- 写出前检查弦号/品位/时值/文本编码（中文按 cp936）；失败不产出半成品。
-- 先写 `.tmp` 再原子改名；sidecar 超时/非零退出统一报 `E_WRITE`。
+- 本期只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
+- 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
+  滑音、拍号/调号、反复；GP5 表达不了的内容在装配阶段拒绝，不猜。
+- PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
+  不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
+- 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
+  判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
+- 装配分两步：`assemble_layout` 先填全局信息/多小节展开/拍号/调号/反复/结尾（beats 留空）；
+  节奏层产出 `Beat` 后再填 beats。装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/metadata。
+- 先写 `<out>.gp5.tmp` 再原子改名；失败返回 `E_WRITE`。
 
 ### 1.7 测试案例与人工审核
 
@@ -138,13 +149,18 @@ struct ImageProfile { InputClass cls; Instrument inst; int strings; std::vector<
 struct SkeletonResult { ScoreMeta meta; std::vector<MeasureCrop> measures; };
 struct MeasureData { int index; std::vector<Beat> beats; std::vector<Evidence> evidence;
                      std::optional<Abstain> abstain; };
-struct ScoreDocument { ScoreMeta meta; std::vector<MeasureData> measures; };
+struct ScoreDocument { ScoreHeader header; std::vector<Measure> measures; };
+                                   // Measure=展开后的物理小节（Beat 列表），装配阶段产出
 
 ImageProfile recognize(const Image&, const RecognizeOptions&);
 PurifiedSet purify(const Image&, const ImageProfile&, const PurifyOptions&);
+Result<void> purify_append(PurifiedSet&, const Image&, const ImageProfile&, const PurifyOptions&);
+                                  // 流式（仅 P）：逐页累加；CLI 边解码边净化，随即释放原图
 SkeletonResult build_skeleton(const PurifiedSet&, const SkeletonOptions&);
 MeasureData read_measure(const MeasureCrop&, const MeasureContext&, const ReadOptions&);
-WriteResult write_gp5(const ScoreDocument&, const std::filesystem::path&);
+Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&);
+Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
+                                     const WriterMetadata&);  // 非 beat 半部；Beat 由节奏层后填
 ```
 
 约定：
@@ -161,6 +177,7 @@ void dump(const ImageProfile&, int page, const DumpOptions&);
 void dump(const PurifiedSet&, const DumpOptions&);
 void dump(const SkeletonResult&, const DumpOptions&);   // 含拼接后的谱行/小节图
 void dump(const MeasureData&, const DumpOptions&);
+void dump_staff(const std::vector<StaffSymbols>&, const DumpOptions&);   // staff.json
 TestCase load_case(const path&);
 CompareResult compare(const path& actual, const path& golden);
 AssessmentReport run_assessment(const path& set_root, const AssessmentOptions&);
@@ -171,23 +188,32 @@ AssessmentReport run_assessment(const path& set_root, const AssessmentOptions&);
 简洁、可脚本化；GUI 以后只消费同一套命令/事件，不重写业务。
 
 ```bash
-aiaomr run --input <图片|目录> --out <目录>
+aiaomr run --input <图片|目录>... --out <目录>
+  单个目录：按文件名自然序；多个文件：严格保持给定顺序（V 的帧序 = 内容序，不重排）
            [--song <ascii_name>] [--strings <4..12>]
-           [--class auto|P|V|S] [--until recognition|purify|skeleton|measure|write]
+           [--class auto|P|V|S] [--rows staff|tab|number,...]
+           [--until recognition|purify|skeleton|staff|measure|write]
            [--dump [DIR]] [--review] [--json] [--provider stub|deepseek]
 
 aiaomr assess --set assessment/P [--case <song_ascii>] [--dump [DIR]] [--review] [--report <json>]
+
+aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp5> [--dump [DIR]] [--repeat N] [--json]
+  # 开发/测试旁路：不读图，直接驱动 native GP5 writer；M4 装配接上后产品路径仍是 run --until write
+
 aiaomr --version
 ```
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
-- `--review` 生成人工审核材料，只给人看、不参与评分；每首曲子的审核目录**平铺**：
+- `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
   `assess --review` 写 `assessment/review/<时间戳>/<class>/<song>/`，`run --review` 写
-  `assessment/review/<时间戳>/single/<song>/`。recognition 只写 profile JSON（无图片），
-  purify 写 purified/stitch PNG + annotations.json（不写 mask.png）。
+  `assessment/review/<时间戳>/single/<song>/`。recognition 只写 `json/page_XXX.profile.json`（无图片），
+  purify 写 `page_XXX.purify.review.png` + `json/annotations.purify.review.json`（不写 mask.png）。
 - `--json` 时 stdout 一行一个事件（`run.started`、`stage.done`、`run.finished`），默认 human 摘要；stderr 日志。
+  `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
 - 退出码：0 成功；1 输入/处理失败；2 写出/工具失败；3 参数错误。
 - 测试入口即 `aiaomr assess`；开发时 `run --until skeleton --dump` 人工看图。
+- `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在节奏层接入前
+  用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
 - 配置文件 `configs/default.toml`；`--config` 可覆盖；未知键报错。
 - GUI 接入时只读 `--json` 事件与产物路径，不解析 human 输出。
 
@@ -199,8 +225,8 @@ aiaomr --version
 | 平台 | Windows/MSVC 为主，Linux GCC/Clang 可构建 |
 | 测试 | Catch2（C++ unit/API）；pytest（assessment/契约） |
 | 容器 | 默认 `vector`/`array`；有序用 `map`；纯查找用 `unordered_*`；禁用/慎用 `vector<bool>`、`valarray`、`list`；详见 AGENTS §3.3 |
-| 输出 | **Python 3.10+** + PyGuitarPro（sidecar，只写 `.gp5`） |
-| 约束 | 不用 GPU；测试默认离线（`--provider stub`）；Python 只用于写出与测试工具 |
+| 输出 | **C++ native GP5 子集编码器**；PyGuitarPro 仅 dev 测试 oracle（不进运行链） |
+| 约束 | 不用 GPU；测试默认离线（`--provider stub`）；Python 只用于 assessment/测试工具 |
 
 - 构建：`cmake --preset dev`，测试 `ctest`；Python 侧 `pytest`。
 - 性能初值：单页 P 类 ≤2s（不含 AI），V/S 按帧数线性；内存 ≤1GB。
@@ -213,6 +239,8 @@ aiaomr --version
 | M0 | 目录/API 骨架、common 类型、assessment 骨架、CLI 解析 | 编译通过；空层可串起来；`--version` |
 | M1 | recognition + purify（P 类） | P 类干净图能输出 `PurifiedSet`；dump 可看 |
 | M2 | skeleton（P 类） | 小节切分/编号/裁切可用；中间图可复核 |
-| M3 | measure（TAB） | 机械读谱输出 `MeasureData`；abstain 正确 |
-| M4 | writers + 端到端 | assessment 曲目写出 `.gp5`，roundtrip OK |
+| M3 | measure（TAB + staff 子阶段） | TAB 机械读谱输出 `MeasureData`；staff 子阶段读休止/符头/符干/横梁；abstain 正确 |
+| M4 | writers + 端到端 | assessment 曲目写出 `.gp5`；PyGuitarPro oracle roundtrip 与字节比对通过 |
 | M5 | V/S 类净化、五线谱接入 | V/S 样本跑通；五线谱作为后续扩展 |
+
+

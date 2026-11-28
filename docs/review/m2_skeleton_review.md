@@ -40,9 +40,9 @@
 | `meta.cpp` | 系统 header：低音谱号（宽高+双点）、调号竖笔组、拍号数字对、header 右缘（裁片裁谱号区）；缺印≠变化，续行不 warning |
 | `marks.cpp` | 小节线分类（单/双/终止/反复）、反复圆点、`xN` 次数（kletka 5 处 `4x`）、ending（三证据才记，0 假阳性）、navigation 只记录 |
 | `printed_chain.cpp` | 印刷号五道闸 + 多位合并 + 链校验；多小节计数大字（单/两位数）；P/V 两套尺度（视频字形更大）+ UI 数字负样本；P 实测 100% 覆盖 |
-| `review.cpp` | page systems/measures overlay、systems/measures contact sheet、`annotations.skeleton.json`（确定排序）、固定图例 |
+| `review.cpp` | **已废弃**：该文件与 `review_dump` 已于 2026-11-21 删除，审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（历史记录：page systems/measures overlay、systems/measures contact sheet、`annotations.skeleton.json`、固定图例） |
 | `api.cpp` | 编排、系统首格 header 裁除、裁片外扩/上限 warning、全局 meta/变化点、印刷号链校验、多小节展开记录、JSON meta/warnings |
-| `api.hpp` / CLI | `SkeletonOptions.video_scale`（V 按 class 设置）；`review_dump`；`--until skeleton --dump/--review`；事件带 cells/expanded_measures |
+| `api.hpp` / CLI | `SkeletonOptions.video_scale`（V 按 class 设置）；`--until skeleton --dump/--review`；事件带 cells/expanded_measures（`review_dump` 已废弃） |
 | assessment | `python/aiaomr_assess/{truth,expected,skeleton,report}.py`、`tools/assessment/make_expected.py`、4 份 `expected/skeleton.json`；`--until skeleton` 指标/报告/退出码 |
 
 ## 4. 验证

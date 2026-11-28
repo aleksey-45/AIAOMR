@@ -54,7 +54,7 @@ assessment/<P|V|S>/<song_ascii>/
   "instrument": "bass",
   "strings": 4,
   "source": {
-    "kind": "scan|video_screenshot|scroll_long_image",
+    "kind": "scan|video_screenshot|scroll_long_image|synthetic",
     "origin_name": "NIGHT DANCER",
     "license": "internal-only",
     "notes": ""
@@ -82,6 +82,8 @@ assessment/<P|V|S>/<song_ascii>/
 - `strings` 可选，4..12；缺省时从 truth 的 tuning 长度推断。bass 可能是 5/6 弦，guitar 可能是 7/8 弦，
   不能写死 4 或 6。
 - `truth` 为 `null` 时 `eval_scope` 只能包含 smoke 指标。
+- `rows`（可选）：单个小节的垂直结构，取值 `staff|tab|number` 的有序列表（≤8）；assessment 跑 CLI 时原样传 `--rows`。
+  用于没有 AI、结构又非默认 staff+tab 的 dev-only 单元（如 `P/parade` 的 `["staff","staff"]`）。
 - `page_scope` 限定使用哪些页/帧；超出范围的 truth 不参与评分。
 - `expected_version` 每次重新冻结 expected 时递增。
 
@@ -148,6 +150,12 @@ aiaomr run --input assessment/P/night_dancer/images \
   `build/tmp/aiaomr_assess_*` 并在结束时删除，`report.{json,md}` 与 review 写
   `assessment/review/<timestamp>/`（DSH 沙箱下 CLI 不能直接写 `%TEMP%`，可用
   `AIAOMR_ASSESS_TMPDIR` 覆盖临时根）。
+- `--until measure` 对同时声明 `manifest.staff_truth` 与 `expected/measure.json` 的单元
+  （P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI 运行：先按 staff truth
+  逐小节核对，再在同一份 `dump/measure` 上评 measure 硬门（含 `tab_slide_notes`）；单元 pass 需
+  staff 与 measure 都 pass。默认会再跑一遍 CLI 比对 measure dump hash（deterministic 门），
+  `--no-deterministic` 时该门 pending（pending 不算通过）。无 `expected/measure.json` 的 staff 单元
+  （P/staff_gallery）行为不变，只跑 staff 门。
 
 ### 3.2 逐层对比
 
@@ -157,7 +165,35 @@ aiaomr run --input assessment/P/night_dancer/images \
 | purify | 页面 PNG + `report.json` | `expected/purify/*.png` | 内容框 IoU、PSNR/SSIM、页数/顺序 |
 | skeleton | `skeleton.json` + 裁片 | `expected/skeleton/skeleton.json` | 小节数、印刷号链、裁片 IoU |
 | measure | `measures.json` | truth（音符级）+ expected（逐拍） | note precision/recall/F1、逐小节全对率、abstain 率 |
+| staff | `staff.json` + 页级 review | `truth/staff_symbols_truth.json`（符头位置/空心/时值派生符干/横梁/符尾） | 符头 recall/precision、hollow、符干/横梁/符尾 mark 数、临时记号 |
 | writers | `.gp5` + `roundtrip.json` | truth + audit | roundtrip、audit 0/0、note/tick 差异 |
+
+staff truth 门：manifest 写 `staff_truth.truth`（相对单元目录）的单元在 `--until measure` 下走
+staff 模式：CLI 跑完整 measure，再用 truth 逐小节核对（`python/aiaomr_assess/staff.py`）。
+当前接线的单元与门禁范围：
+
+| 单元 | 符头/空心 | 符干/横梁/符尾计数 | 临时记号 |
+|---|---|---|---|
+| P/staff_gallery | 硬门（648/24） | 硬门（599/255/42/62，逐小节） | 硬门（bars 1–88） |
+| P/kletka | 硬门（480/1） | 硬门（480/238/0/0） | 硬门（65 小节） |
+| P/night_dancer | 硬门（352/5） | 硬门（351/100/133/133） | 硬门（81 小节） |
+| P/old_man_and_sea | 硬门（111/0，truth_scope 17 格） | 硬门（111/55/0/0） | 硬门（17 格） |
+| V/hanabi | 硬门（303/19） | **硬门**（303/105/35/35；bars 28/29/59/87/88/89 的中间斜梁组在视频源只画单梁，truth 用 `counts` override 记录渲染约定） | 硬门（69 格） |
+
+横梁/符尾 counts 由 truth 的 beat 时值按 GP8 排版口径推导（复合拍用附点四分成组、休止不打断
+同拍组、tuplet numerator 单独成组；同音簇只画一个临时记号），不读检测器输出。truth 的 bar 可带
+`counts` 字段显式覆盖该小节的符干/横梁/符尾期望（换引擎或手动画梁/断梁时使用）；manifest 的
+`staff_truth.counts_gated=false` 表示计数只记录、不判失败。
+
+tie 弧（`staff_tie_arcs`，**记录项，不设硬门、不影响 verdict**）：expected = truth 每小节
+intra-bar tie 弧（同 string 相邻，前音 `tieOrigin=true` + 当前音 `tieFromPrevious=true`；
+跨小节 tie 不计；gallery intra 共 8 条：bars 53:1、56:2、57:2、58:1、59:2，bar54→55 的跨 bar
+tie 不计）；actual = `staff.json` cell.connectors 中 `kind=="tie"` 的数量。staff dump 仍是旧
+schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬门。
+
+真实扫描单元的 staff truth 由 `truth/*.gp5` 经 alphaTab dump（displayValue 作为谱面音高）+
+`expected/measure.json` 的 `source_measures` 生成，脚本在 `build/tmp/`（dev-only；生成物已冻结到
+`truth/staff_symbols_truth.json`）。
 
 匹配规则：
 
@@ -176,7 +212,10 @@ aiaomr run --input assessment/P/night_dancer/images \
 | recognition class | 1.00 | 错类 = 失败 |
 | skeleton measure count | 精确相等 | 与 truth/expected |
 | measure note F1 | ≥0.90 | 有 truth 的单元 |
+| measure tab_slide_notes | P 单元：expected>0 完全匹配、expected=0 则 0 误报；V 单元：记录（不设门） | 滑音 `(cell,string,fret,slide)` 多重集；old_man_and_sea 2/2 硬门；V/hanabi 画面存在真实斜线但 GP truth 缺 slides 记录（truth 缺口）→ 只记录，等 truth 补齐再开硬门 |
 | measure measure-exact | ≥0.80 | 整小节全对率 |
+| staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
+| staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
 | writers roundtrip | true | 必须 |
 | writers audit | pitch=0, bar=0 | 必须 |
 | abstain rate | 记录，不设硬门 | 过高需人工看 |
@@ -219,7 +258,8 @@ aiaomr run --input assessment/P/night_dancer/images \
 - `--dump` 导出原始中间图；`--review` 导出带标注的审核图（只给人看，不参与评分/golden）：
   recognition 行结构标签、purify 前后/拼页/掩码、skeleton 谱行与小节裁片、measure 检测框与读数；
   路径 `assessment/review/<yyyymmddhhmm>/<class>/<id>/`（单曲 `run --review` 用
-  `.../single/<song>/`）；每首曲子平铺，不建 stage 子目录，该目录已进 `.gitignore`。
+  `.../single/<song>/`）；每个单元目录里图/md 在根，JSON 在 `json/` 子目录，不建 stage 子目录，
+  该目录已进 `.gitignore`。
 - 抽查通过标准：框不错位、裁片不切字、接缝不切音符、abstain 有原因。
 - truth 只用于评分，不参与 prompt/参数调整；调参必须用 dev split。
 
