@@ -54,6 +54,20 @@ def test_kletka_measure_truth() -> None:
                for measure in truth.measures)
 
 
+def test_old_man_slides_and_hammer_truth() -> None:
+    truth = load("old_man_and_sea")
+    assert truth.slide_notes_total == 2
+    assert truth.hammer_notes_total == 0
+    measure32 = truth.measure(32)
+    assert measure32 is not None
+    slided = [note for beat in measure32["beats"] for note in beat["notes"]
+              if note.get("slides")]
+    assert [(note["string"], note["fret"], note["slides"]) for note in slided] == [
+        (2, 12, ["intoFromBelow"]),
+        (2, 8, ["outDownwards"]),
+    ]
+
+
 def test_kletka_display_cells_keep_measure_beats() -> None:
     truth = load("kletka")
     cells = measure_truth_loader.build_expected_cells(truth, skeleton_expected("kletka"))
@@ -92,11 +106,12 @@ def test_old_man_truth_scope_17_cells() -> None:
     assert [cell["multi_rest_count"] for cell in cells[:4]] == [8, 8, 8, 1]
 
 
-def test_hanabi_record_only_and_ties() -> None:
+def test_hanabi_truth_and_ties() -> None:
     truth = load("hanabi", "V")
     assert len(truth.measures) == 107
-    assert truth.notes_total == 305
-    assert truth.tie_in_total == 69
+    assert truth.notes_total == 303
+    assert truth.tie_in_total == 56
+    assert truth.rest_beats == 53
     cells = measure_truth_loader.build_expected_cells(truth, skeleton_expected("hanabi", "V"))
     assert len(cells) == 69
     assert sum(cell["multi_rest_count"] for cell in cells) == 107

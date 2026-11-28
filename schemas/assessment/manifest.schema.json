@@ -26,7 +26,7 @@
       "additionalProperties": false,
       "required": ["kind", "origin_name", "license"],
       "properties": {
-        "kind": {"enum": ["scan", "video_screenshot", "scroll_long_image"]},
+        "kind": {"enum": ["scan", "video_screenshot", "scroll_long_image", "synthetic"]},
         "origin_name": {"type": "string", "minLength": 1},
         "license": {"type": "string", "minLength": 1},
         "notes": {"type": "string"}

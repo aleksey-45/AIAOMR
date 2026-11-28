@@ -1,11 +1,13 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "layer": "measure",
   "unit": "old_man_and_sea",
   "class": "P",
   "expected_version": 1,
   "frozen_at": "2026-11-17",
+  "gated": true,
   "record_only": false,
+  "truth_conflicts": null,
   "ticks_per_beat": 480,
   "truth": {
     "path": "truth/old_man_and_sea.gp5",
@@ -14,6 +16,8 @@
     "notes_total": 111,
     "rest_beats": 24,
     "tie_in_total": 0,
+    "slide_notes_total": 2,
+    "hammer_notes_total": 0,
     "duration_histogram": {
       "4": 1,
       "8": 110
@@ -958,7 +962,10 @@
               "string": 2,
               "fret": 12,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": false,
+              "slides": [
+                "intoFromBelow"
+              ]
             }
           ]
         },
@@ -1036,7 +1043,10 @@
               "string": 2,
               "fret": 8,
               "tie_in": false,
-              "tie_out": false
+              "tie_out": false,
+              "slides": [
+                "outDownwards"
+              ]
             }
           ]
         }
@@ -1763,6 +1773,8 @@
       ]
     }
   ],
-  "pending": [],
+  "pending": [
+    "truth 有 2 个带 slide 的音：TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；V truth 无滑音数据，只记录）"
+  ],
   "notes": "tick 基准 ticks_per_beat=960（quarter）；弦号 1=最低音弦（GP5 TAB）。truth 共 38 小节 / 111 音 / 24 个休止 beat；expected cells=17、展开小节=38、scope 内音数=111。"
 }

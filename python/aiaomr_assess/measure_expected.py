@@ -2,12 +2,14 @@
 
 设计约束（docs/plan/20261117measure_plan.md §6.2）：
 
-- 只存语义：每个显示格的 beats（tick/duration_ticks/rest/notes[string,fret,tie_in,tie_out]）、
+- 只存语义：每个显示格的 beats（tick/duration_ticks/rest/notes[string,fret,tie_in,tie_out,
+  可选 slides/hammer]）、
   `truth_scope`/`sum(multi_rest_count)`、ticks_per_beat；不存像素框。
 - 多小节休止格（`multi_rest_count>1`）按计划 §4.4：M3 只返回空 beats，展开由 M4 负责 →
   expected 里该格 `beats: []`，展开小节数记在 `multi_rest_count`。
 - old_man_and_sea 的 truth 只覆盖印刷 1–38（skeleton 的 truth_scope）→ expected cells 只取 17 格。
-- 非 P class（hanabi）标 `record_only: true`：note_f1/bar_ok 只记录，不参与硬门。
+- V/hanabi 显式 `gated: true`（truth 门）；无 truth 的 V 单元不建 expected，只 smoke。
+  非 gated 单元才标 `record_only: true`。
 """
 from __future__ import annotations
 
@@ -18,7 +20,7 @@ from typing import Any
 from . import measure_truth as measure_truth_loader
 from . import truth as structure_truth
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 LAYER = "measure"
 
 
@@ -69,12 +71,14 @@ def _beats_equal(actual: list[dict[str, Any]], expected: list[dict[str, Any]]) -
             return False
         left_notes = [
             (int(note.get("string", -1)), int(note.get("fret", -1)),
-             bool(note.get("tie_in")), bool(note.get("tie_out")))
+             bool(note.get("tie_in")), bool(note.get("tie_out")),
+             tuple(note.get("slides") or []), bool(note.get("hammer")))
             for note in left.get("notes") or []
         ]
         right_notes = [
             (int(note.get("string", -1)), int(note.get("fret", -1)),
-             bool(note.get("tie_in")), bool(note.get("tie_out")))
+             bool(note.get("tie_in")), bool(note.get("tie_out")),
+             tuple(note.get("slides") or []), bool(note.get("hammer")))
             for note in right.get("notes") or []
         ]
         if left_notes != right_notes:

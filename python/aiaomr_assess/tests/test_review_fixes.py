@@ -45,7 +45,6 @@ def test_truth_conflicts_excluded_from_accuracy_and_diff(tmp_path: Path) -> None
     detail = evaluation["conflicts_detail"]
     assert len(detail) == 1
     assert detail[0]["cell"] == 2
-    assert detail[0]["overlay"] == "measure_002.overlay.png"
     # 计数口径：total = excluded + scored
     assert evaluation["total_notes"] == 3
     assert evaluation["excluded_conflict_notes"] == 1
@@ -77,7 +76,7 @@ def test_write_measure_conflicts_md(tmp_path: Path) -> None:
     assert path is not None and path.is_file()
     text = path.read_text(encoding="utf-8")
     assert "truth_conflicts" in text
-    assert "measure_002.overlay.png" in text
+    assert "page_XXX.measure.review.png" in text
     assert "excluded_from" in text
     assert "| cell | printed |" in text
 

@@ -4,6 +4,10 @@
 [architecture/assessment.md](../docs/architecture/assessment.md)。所有路径 ASCII；中文/日文原名放
 `manifest.json` 的 `source.origin_name`。
 
+**帧顺序**：`manifest.json` 的 `images` 数组顺序就是处理顺序（V 类自上而下，`frame_order:
+"top_to_bottom"` 显式声明）。`run_assessment.py` 把该数组逐个文件传给 CLI，不再传目录，
+所以文件名怎么排都不会悄悄改变帧序。
+
 ## 当前单元
 
 | class | id | 图片 | truth | 状态 |
@@ -11,7 +15,9 @@
 | P | `night_dancer` | 4 页 | `truth/night_dancer.gp5` | ready |
 | P | `old_man_and_sea` | 1 页 | `truth/old_man_and_sea.gp5` | ready |
 | P | `kletka` | 3 页 | `truth/kletka.gp5` | ready |
-| V | `hanabi` | 4 帧 | `truth/hanabi.gp5` + `truth-user.json` | ready（truth 107 小节） |
+| P | `staff_gallery` | 3 页 | `truth/staff_gallery.gp5` | ready（GP8 合成必测；非扫描） |
+| P | `parade` | 1 页 | — | dev-only（钢琴谱、无 TAB；P 类泛化 smoke） |
+| V | `hanabi` | 4 帧 | `truth/hanabi.gp5` + `truth-user.json` | ready（真实 GP；107 小节 / 303 音 / 56 tie-in） |
 | V | `yuai` | 7 帧 | — | dev-only（无 truth） |
 | V | `stay_with_me` | 12 帧 | — | dev-only（无 truth） |
 

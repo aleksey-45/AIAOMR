@@ -13,6 +13,8 @@
   `display_model`/`truth_scope` 保持一致。
 - tie：GP5 `NoteType.tie` 的 note 是「延续音」，值为同弦上一个音的品；这里标 `tie_in`，
   并把上一个音标 `tie_out`（跨小节也连）。
+- 奏法：`note.effect.slides`（GP5 6 种 SlideType）写成 `slides` 列表（无则省略）；
+  `note.effect.hammer` 写成 `hammer: true`（无则省略）。语料目前只有 old_man m32 的 2 条 slide。
 
 本模块只读 GP5 truth，不读图片、不猜图上没有的东西。
 """
@@ -47,6 +49,8 @@ class MeasureTruth:
     notes_total: int = 0
     rest_beats: int = 0
     tie_in_total: int = 0
+    slide_notes_total: int = 0
+    hammer_notes_total: int = 0
     duration_histogram: dict[str, int] = field(default_factory=dict)
     multi_voice_measures: list[int] = field(default_factory=list)
     bar_mismatches: list[dict[str, Any]] = field(default_factory=list)
@@ -72,6 +76,8 @@ class MeasureTruth:
             "notes_total": self.notes_total,
             "rest_beats": self.rest_beats,
             "tie_in_total": self.tie_in_total,
+            "slide_notes_total": self.slide_notes_total,
+            "hammer_notes_total": self.hammer_notes_total,
             "duration_histogram": dict(sorted(self.duration_histogram.items())),
             "multi_voice_measures": list(self.multi_voice_measures),
             "bar_mismatches": [dict(item) for item in self.bar_mismatches],
@@ -125,6 +131,22 @@ def _internal_string(py_string: int, string_count: int) -> int:
     return max(1, value)
 
 
+def _slide_names(note: Any) -> list[str]:
+    """GP5 `note.effect.slides` → 稳定排序的 SlideType 名列表（`none` 不记）。"""
+    effect = getattr(note, "effect", None)
+    names: list[str] = []
+    for slide in getattr(effect, "slides", None) or []:
+        name = getattr(slide, "name", None) or str(slide)
+        if name and name != "none" and name not in names:
+            names.append(name)
+    return sorted(names)
+
+
+def _hammer(note: Any) -> bool:
+    """GP5 `note.effect.hammer`（击/勾弦目标音置位）。"""
+    return bool(getattr(getattr(note, "effect", None), "hammer", False))
+
+
 def load_measure_truth_json(path: Path) -> MeasureTruth:
     """解析用户手写 truth JSON（视频里那份谱面的真值；格式见 assessment/V/hanabi/truth/truth-user.json）。
 
@@ -147,6 +169,8 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
     notes_total = 0
     rest_beats = 0
     tie_in_total = 0
+    slide_notes_total = 0
+    hammer_notes_total = 0
     duration_histogram: dict[str, int] = {}
     bar_mismatches: list[dict[str, Any]] = []
     parsed: list[dict[str, Any]] = []
@@ -171,9 +195,18 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                     raise MeasureTruthError(f"measure {measure_no}: note 无弦号")
                 tie_in = bool(note.get("tieFromPrevious"))
                 tie_out = bool(note.get("tie"))
-                notes_json.append({"string": string,
-                                   "fret": int(note.get("fret", 0) or 0),
-                                   "tie_in": tie_in, "tie_out": tie_out})
+                note_json = {"string": string,
+                             "fret": int(note.get("fret", 0) or 0),
+                             "tie_in": tie_in, "tie_out": tie_out}
+                slides = sorted({str(item) for item in (note.get("slides") or [])
+                                 if str(item) and str(item) != "none"})
+                if slides:
+                    note_json["slides"] = slides
+                    slide_notes_total += 1
+                if bool(note.get("hammer")):
+                    note_json["hammer"] = True
+                    hammer_notes_total += 1
+                notes_json.append(note_json)
                 if tie_in:
                     tie_in_total += 1
                 notes_total += 1
@@ -210,6 +243,8 @@ def load_measure_truth_json(path: Path) -> MeasureTruth:
                         notes_total=notes_total,
                         rest_beats=rest_beats,
                         tie_in_total=tie_in_total,
+                        slide_notes_total=slide_notes_total,
+                        hammer_notes_total=hammer_notes_total,
                         duration_histogram=duration_histogram,
                         multi_voice_measures=[],
                         bar_mismatches=bar_mismatches,
@@ -269,6 +304,8 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
     notes_total = 0
     rest_beats = 0
     tie_in_total = 0
+    slide_notes_total = 0
+    hammer_notes_total = 0
     duration_histogram: dict[str, int] = {}
     multi_voice_measures: list[int] = []
     bar_mismatches: list[dict[str, Any]] = []
@@ -319,6 +356,13 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
                         "tie_in": bool(is_tie),
                         "tie_out": False,
                     }
+                    slides = _slide_names(note)
+                    if slides:
+                        note_json["slides"] = slides
+                        slide_notes_total += 1
+                    if _hammer(note):
+                        note_json["hammer"] = True
+                        hammer_notes_total += 1
                     if is_tie:
                         tie_in_total += 1
                         previous = last_note_by_string.get(internal)
@@ -377,6 +421,8 @@ def load_measure_truth(truth_path: Path | str) -> MeasureTruth:
         notes_total=notes_total,
         rest_beats=rest_beats,
         tie_in_total=tie_in_total,
+        slide_notes_total=slide_notes_total,
+        hammer_notes_total=hammer_notes_total,
         duration_histogram=duration_histogram,
         multi_voice_measures=multi_voice_measures,
         bar_mismatches=bar_mismatches,
@@ -481,12 +527,20 @@ def build_measure_expected(unit: str, unit_path: Path,
         pending.append(
             f"truth 有 {measure_truth.tie_in_total} 个 tie 延续音："
             "TAB 以 (n) 括号印出，预期检测为 tied 块（记录项 tab_tie_notes）")
+    if measure_truth.slide_notes_total:
+        pending.append(
+            f"truth 有 {measure_truth.slide_notes_total} 个带 slide 的音："
+            "TAB 斜线检测已接入（P 单元按 tab_slide_notes 硬门核对 expected slides；"
+            "V truth 无滑音数据，只记录）")
+    if measure_truth.hammer_notes_total:
+        pending.append(
+            f"truth 有 {measure_truth.hammer_notes_total} 个 hammer 音：检测尚未接入（记录）")
     if measure_truth.bar_mismatches:
         pending.append(f"truth 有 {len(measure_truth.bar_mismatches)} 个小节时值不自洽："
                        + str([item["measure"] for item in measure_truth.bar_mismatches[:8]]))
     full_page = skeleton_expected.get("full_page") or {}
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "layer": LAYER,
         "unit": unit,
         "class": skeleton_expected.get("class", "P"),
@@ -503,6 +557,8 @@ def build_measure_expected(unit: str, unit_path: Path,
             "notes_total": measure_truth.notes_total,
             "rest_beats": measure_truth.rest_beats,
             "tie_in_total": measure_truth.tie_in_total,
+            "slide_notes_total": measure_truth.slide_notes_total,
+            "hammer_notes_total": measure_truth.hammer_notes_total,
             "duration_histogram": dict(sorted(measure_truth.duration_histogram.items())),
             "bar_mismatches": [dict(item) for item in measure_truth.bar_mismatches],
         },

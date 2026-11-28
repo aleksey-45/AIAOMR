@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "id": "parade",
+  "display_name": "パレードparade游行键盘",
+  "class": "P",
+  "instrument": "piano",
+  "source": {
+    "kind": "scan",
+    "origin_name": "パレードparade游行键盘",
+    "license": "internal-only",
+    "notes": "n-buna；钢琴大谱表截图，无 TAB。仅作 P 类泛化 smoke，无 truth。"
+  },
+  "images": [
+    "images/page_001.png"
+  ],
+  "truth": null,
+  "rows": [
+    "staff",
+    "staff"
+  ],
+  "page_scope": [
+    1,
+    1
+  ],
+  "eval_scope": {
+    "layers": [
+      "recognition",
+      "purify",
+      "skeleton",
+      "measure"
+    ],
+    "metrics": [
+      "smoke"
+    ]
+  },
+  "expected_version": 1,
+  "notes": "无 truth，仅 dev smoke。钢琴双谱表、无 TAB；不为它写专门代码，用现有 P 类管线跑到 staff 看 review。"
+}
