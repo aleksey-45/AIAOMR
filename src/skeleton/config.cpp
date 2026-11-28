@@ -299,6 +299,11 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
     t.printed.digit_margin = printed.get<double>("printed_digit_margin", t.printed.digit_margin);
     t.printed.first_cell_inset_deg = printed.get<double>(
         "printed_first_cell_inset_deg", t.printed.first_cell_inset_deg);
+    // V 行排序 key 合理性（行首印刷号当排序 key；误读号过滤）。
+    t.printed.sort_key_median_ratio = printed.get<double>(
+        "printed_sort_key_median_ratio", t.printed.sort_key_median_ratio);
+    t.printed.sort_key_chain_jump_ratio = printed.get<double>(
+        "printed_sort_key_chain_jump_ratio", t.printed.sort_key_chain_jump_ratio);
 
     // printed_chain.cpp：多小节休止计数
     const Reader count{subsection(*flat, "count"), *flat};
