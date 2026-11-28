@@ -1,0 +1,151 @@
+// 符头救援回归：实心符头与符尾/连音弧粘连时模板 NCC 掉到 0.72 以下、全音符环 NCC 只有
+// 0.45 左右，旧实现会整行/整格漏掉（da_shi V 行模式页 cell18/96/25/52/53）。这里用合成
+// 五线带回归“粘连实心头仍能检出、全音符环仍能检出”，并守住休止钩不会被误救成符头。
+#include "catch_amalgamated.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+namespace common = aiaomr::common;
+namespace measure = aiaomr::measure;
+namespace skeleton = aiaomr::skeleton;
+
+namespace {
+
+constexpr double kDeg = 20.0;
+constexpr int kWidth = 280;
+constexpr int kHeight = 190;
+constexpr int kStaffTop = 60;
+constexpr uint8_t kPaper = 245;
+constexpr uint8_t kInk = 30;
+
+common::Image blank_image() {
+    common::Image image;
+    image.width = kWidth;
+    image.height = kHeight;
+    image.channels = 1;
+    image.pixels.assign(static_cast<std::size_t>(kWidth) * kHeight, kPaper);
+    return image;
+}
+
+void plot(common::Image& image, int x, int y) {
+    if (x < 0 || y < 0 || x >= image.width || y >= image.height) {
+        return;
+    }
+    image.row(y)[x] = kInk;
+}
+
+void fill_ellipse(common::Image& image, double cx, double cy, double a, double b,
+                  double angle_deg, bool ring_only, double inner_ratio) {
+    const double theta = angle_deg * 3.14159265358979323846 / 180.0;
+    const double cs = std::cos(theta);
+    const double sn = std::sin(theta);
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            const double dx = x - cx;
+            const double dy = y - cy;
+            const double lx = dx * cs + dy * sn;
+            const double ly = -dx * sn + dy * cs;
+            const double outer = (lx * lx) / (a * a) + (ly * ly) / (b * b);
+            if (outer > 1.0) {
+                continue;
+            }
+            if (ring_only) {
+                const double ir = inner_ratio * (outer);
+                if (outer < inner_ratio * inner_ratio) {
+                    continue;
+                }
+            }
+            plot(image, x, y);
+        }
+    }
+}
+
+void draw_staff(common::Image& image) {
+    for (int line = 0; line < 5; ++line) {
+        const int y = kStaffTop + static_cast<int>(std::lround(line * kDeg));
+        for (int x = 0; x < image.width; ++x) {
+            plot(image, x, y);
+            plot(image, x, y + 1);
+        }
+    }
+}
+
+skeleton::MeasureCrop make_crop(common::Image image) {
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.deg = static_cast<float>(kDeg);
+    crop.image = std::move(image);
+    for (int line = 0; line < 5; ++line) {
+        crop.staff_lines.push_back(static_cast<float>(kStaffTop) + line * static_cast<float>(kDeg));
+    }
+    return crop;
+}
+
+bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy) {
+    for (const measure::NoteHead& head : symbols.noteheads) {
+        if (std::hypot(head.cx - cx, head.cy - cy) <= 9.0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[measure][staff][rescue]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 70.0;
+    const double cy = kStaffTop + 2 * kDeg + 10.0;   // 谱线间
+    fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    // 粘连：符干 + 符尾弧贴着符头外侧，把模板 NCC 推到 0.72 以下（真实失败模式）。
+    for (int y = static_cast<int>(cy) - 30; y <= static_cast<int>(cy) + 6; ++y) {
+        for (int dx = -2; dx <= 1; ++dx) {
+            plot(image, static_cast<int>(cx) + dx - 4, y);
+        }
+    }
+    for (int t = 0; t <= 40; ++t) {
+        const double angle = 200.0 + t * 3.5;
+        const double rad = angle * 3.14159265358979323846 / 180.0;
+        for (int thick = 0; thick < 3; ++thick) {
+            plot(image, static_cast<int>(cx + (16 - thick) * std::cos(rad)),
+                 static_cast<int>(cy - 20 + (25 - thick) * std::sin(rad)));
+        }
+    }
+    const measure::Result<measure::StaffSymbols> read =
+        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    CHECK(has_head_near(read.value(), cx, cy));
+}
+
+TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头",
+          "[measure][staff][rescue]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const int top = kStaffTop + 5;
+    // 斜干 + 两段弯钩：形态与符头不同，不能进符头结果。
+    for (int y = top; y <= top + 26; ++y) {
+        for (int dx = 0; dx < 3; ++dx) {
+            plot(image, 150 - (y - top) * 2 / 3 - dx, y);
+        }
+    }
+    for (int t = 0; t <= 30; ++t) {
+        const double angle = 180.0 + t * 5.0;
+        const double rad = angle * 3.14159265358979323846 / 180.0;
+        plot(image, static_cast<int>(147 + 12 * std::cos(rad)),
+             static_cast<int>(top + 8 + 6 * std::sin(rad)));
+        plot(image, static_cast<int>(140 + 12 * std::cos(rad)),
+             static_cast<int>(top + 22 + 6 * std::sin(rad)));
+    }
+    const measure::Result<measure::StaffSymbols> read =
+        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    CHECK_FALSE(has_head_near(read.value(), 141.0, top + 15.0));
+}

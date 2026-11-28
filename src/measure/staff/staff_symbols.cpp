@@ -173,6 +173,24 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "measure/staff: empty crop image");
     }
+    // score_split_no_blank 兜底：staff/TAB 间找不到整行空白时 skeleton 不给子裁片，
+    // staff_input 会退回含 staff+TAB 两行的整格图；TAB 弦线/数字会把符头模板扫描压成
+    // 0 候选（da_shi cell96 整格 heads=0、cell88/123 只剩 1）。按已知 tab_lines 切出
+    // staff 带再读符号；row 多行系统路径不受影响（staff_local_box 已给出）。
+    common::Image band_scratch;
+    const common::Image* staff_image = &image;
+    if (crop.staff_image.empty() && crop.staff_local_box.empty() && !crop.tab_lines.empty()) {
+        int first_tab_row = image.height;
+        for (const float y : crop.tab_lines) {
+            first_tab_row = std::min(first_tab_row, static_cast<int>(std::lround(y)));
+        }
+        const int band_bottom = std::min(image.height, first_tab_row - 2);
+        if (band_bottom > 8) {
+            band_scratch =
+                common::crop_region(image, common::Rect{0, 0, image.width, band_bottom});
+            staff_image = &band_scratch;
+        }
+    }
     if (!(crop.deg > 0.0f)) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "measure/staff: invalid deg");
@@ -297,7 +315,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
 
     const double deg = crop.deg;
     const auto t_pre_start = std::chrono::steady_clock::now();
-    cv::Mat gray = detail::staff::to_gray(image);
+    cv::Mat gray = detail::staff::to_gray(*staff_image);
     cv::Mat gray_float;
     gray.convertTo(gray_float, CV_32F, 1.0 / 255.0);
     cv::Mat ink_float = 1.0 - gray_float;
@@ -353,7 +371,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
     const auto t_post_start = std::chrono::steady_clock::now();
     // 线/间位置网格：五线内用真实线坐标，五线外用边缘间距外推（见 staff_grid）。
     const detail::staff::NoteGrid grid =
-        detail::staff::build_note_grid(crop.staff_lines, deg, image.height);
+        detail::staff::build_note_grid(crop.staff_lines, deg, staff_image->height);
     const std::vector<float>& grid_y = grid.y;
     const std::vector<int>& grid_steps = grid.steps;
     if (grid_y.empty()) {
