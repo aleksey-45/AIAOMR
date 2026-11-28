@@ -283,6 +283,46 @@ struct StaffSymbols {
     StaffSymbolCounts counts;
 };
 
+// 残差墨迹审计（运行时覆盖自检）：只报告“检出符号解释不了的墨迹”，不猜音符、不补音。
+// guess 只是形状粗判（供人工/下游分派），不参与任何识别判定。
+enum class ResidualGuess {
+    kHead,      // 符头形状（实心椭圆）
+    kRest,      // 休止形状（细/横向字形、全休止粗条）
+    kTabDigit,  // TAB 行里的数字形状
+    kOther,     // 其它（beam/连音弧/UI 残留等）
+};
+std::string_view residual_guess_name(ResidualGuess guess);
+
+struct ResidualCandidate {
+    common::Rect box;       // 裁片像素坐标
+    int area{0};            // 残差连通域面积（像素）
+    double ink_ratio{0.0};  // 连通域墨迹像素 / bbox 面积（0..1）
+    ResidualGuess guess{ResidualGuess::kOther};
+};
+
+struct CoverageAudit {
+    int index{0};                        // 显示格 index
+    double uncovered_ink_ratio{0.0};     // 残差墨迹 / 有效字形墨迹（0..1）
+    std::vector<ResidualCandidate> candidates;  // 稳定排序（面积降序、y、x）
+    std::vector<Warning> warnings;       // uncovered_ink / residual_rest / residual_head / residual_tab_digit
+};
+
+// 残差审计参数（单位：deg = 谱线间距；面积用 deg^2 换算为像素）。
+struct AuditOptions {
+    double min_candidate_area_deg2{0.45};  // 候选连通域最小面积（deg^2）
+    double min_uncovered_ratio{0.06};      // uncovered_ink warning 阈值
+    int max_candidates{32};                // 单格候选上限（按面积取最大）
+    bool operator==(const AuditOptions&) const = default;
+};
+
+// 单格残差墨迹审计：从 crop.image 二值墨迹里扣掉谱线/TAB 线/行外区域/饱和彩色 UI/
+// 已检出符号，剩下的连通域即“未被解释的墨迹”，按形状粗分类并给 warning。
+// 输入非法（空图/deg<=0）不算失败：返回空 audit（不静默，走 warnings 由调用方记录）。
+Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
+                                    const MeasureData& data, const RestData& rests,
+                                    const StaffSymbols& symbols,
+                                    const AuditOptions& options);
+
 // 符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
 struct StaffSymbolOptions {
     struct NoteHeads {
@@ -554,6 +594,9 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
 struct MeasureResult {
     std::vector<MeasureData> measures;
     std::vector<RestData> rests;  // 与 measures 同 index/顺序；多小节格可给空 RestData
+    // 逐格残差墨迹审计（运行时自检，仅观测）：与 measures 同 index/顺序；
+    // 不进 measure.json，单独 dump 为 measure/audit.json。
+    std::vector<CoverageAudit> audits;
 };
 
 // 序列化：measure.json 带 schema_version=2；字段稳定、可排序、同输入两跑逐字节一致。
@@ -578,6 +621,15 @@ void dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOpti
 // variant 只写进 annotations（structure_only / with_templates），不参与评分。
 void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
                 std::string_view variant = "structure_only");
+
+// 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
+// audit.json（schema_version=1，cells 按 index 稳定排序）。
+common::Json to_json(const CoverageAudit& audit);
+common::Json to_json_audits(const std::vector<CoverageAudit>& audits);
+
+// 残差审计导出：<dir>/audit.json。只读，不参与任何判定。
+void dump_audits(const std::vector<CoverageAudit>& audits,
+                 const common::DumpOptions& options);
 
 }  // namespace aiaomr::measure
 

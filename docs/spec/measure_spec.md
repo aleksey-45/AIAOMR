@@ -154,13 +154,22 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：实心符头模板用 (a, e) 参数化
    （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴、e=离心率；取自真实符头测量：
    a p25–p75≈0.641–0.690deg，e≈0.757–0.776，角度中位 -28.9°），不再用 width×height
-   的 2×2 网格。模板 NCC 硬门 0.72；V 视频/低清页里实心符头与符尾/连音弧/横梁粘连时 NCC
-   会掉到 0.58–0.72，旧实现整行/整格漏检（da_shi cell18/96）。救援闸：NCC≥0.58 且
-   “模板椭圆内部实心墨占比≥0.85”（外圈白环下限从 0.55 放宽到 0.30），不盲降 NCC，
-   梁端/休止折线/空心符头内部是白/空，不会被救成实心。
-   全音符（semibreve）环模板另有救援：NCC≥0.40 且填洞覆盖率≥0.82、洞圆度≥0.75、
-   洞质心偏移≤1.3px（半空心头/休止钩不救援）。`score_split_no_blank`（skeleton 未给
-   staff/tab 子图）时按 `tab_lines` 从整格兜底切出 staff 带再读符号。
+   的 2×2 网格。候选生成仍用 raw NCC 低门 0.35；家族复核门保留旧行为（实心 0.72、
+   空心 0.55）以保证 gallery/hanabi 逐字节不变。复核不过门时用**加权 ZNCC（WZNCC）**：
+   WZNCC = Σw(I−μIw)(T−μTw)/√(Σw(I−μIw)²·Σw(T−μTw)²)，模板预生成权重图（墨 1.0、
+   1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心族洞内 0.5），谱线行再降权 0.25，
+   候选附近 ±2px 做局部对齐取最大。真实裁片校准：da_shi 粘连实心头 WZNCC 0.682–0.733、
+   gallery P 假候选 ≤0.672、hanabi ≤0.574 → 实心门 **0.68**；全音符真值 0.526–0.528、
+   gallery ≤0.444、hanabi ≤0.511 → 空心门 **0.52**（再加实测墨环宽/高 1.2–2.6 的几何闸，
+   排除十六分休止钩）。WZNCC 不过时保留 raw 回退救援：实心 NCC≥0.58 + 椭圆内部实心墨≥0.85
+   （外圈白环下限 0.30）；空心 NCC≥0.40 + 填洞覆盖率≥0.82、洞圆度≥0.75、质心偏移≤1.3px。
+   `score_split_no_blank`（skeleton 未给 staff/tab 子图）时按 `tab_lines` 从整格兜底切出
+   staff 带再读符号。诊断：`RawNoteHead.raw_ncc/weighted_ncc` 保留在内部结构（JSON evidence
+   接线需 measure/api.hpp 变更，属 audit 任务范围）。
+   休止模板（`rest_template_match`）同一套 WZNCC：模板墨 1.0、1px 过渡 0.6、3px 外环 0.2，
+   整行全黑谱线降权 0.25；raw 容差门（coverage/precision/score）不过且 WZNCC≥0.82、
+   coverage≥0.80、precision≥0.55 时补收（da_shi/gallery/hanabi 实测残差候选 WZNCC
+   达阈值者均为已收休止的邻位重复，输出逐字节不变）。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
    把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
@@ -203,7 +212,22 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   浮点固定 4 位小数，`cells` 按 `index` 升序，字段按 key 排序。
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
-- 同输入两跑：`measure.json`、`rests.json`、`staff.json` 逐字节一致。
+- `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：
+  `{schema_version:1, layer:"measure", cells[{index, uncovered_ink_ratio,
+  candidates[{bbox,area,ink_ratio,guess ∈ {head,rest,tab_digit,other}}],
+  warnings[{code,message,where}]}], summary{cells,cells_with_candidates,candidate_total,warning_total}}`。
+  计算口径：`crop.image` Otsu+hysteresis 二值墨迹，掩掉谱线/TAB 弦线（±1px 整带）、
+  staff/TAB 行区带外（标题/印刷号/UI）、饱和彩色 UI、视频半透明灰面板整行、
+  header 首格左缘（clef/调号/TAB 字样）、已检出符号（符头/符干/beam/符尾/休止/钩/附点/
+  临时记号/连音弧/TAB 证据/格内排除区）；剩余连通域过面积/长宽/边界过滤后按形状粗分为
+  `head`（实心椭圆）/`rest`（细长或横向休止字形）/`tab_digit`（TAB 行数字）/`other`。
+  `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹`；warning 码：
+  `uncovered_ink`（比例超阈值）、`residual_rest`、`residual_head`、`residual_tab_digit`；
+  多小节休止格按契约不读 staff/TAB，只记 `audit_skipped_multi_rest`，不算漏检。
+  候选只报告形状，不猜音符/品位。`cells` 按 index 升序；同输入两跑逐字节一致。
+- 人工审核页对 `audit.json` 中非空 candidates 画红框（`abstain` 样式 + `uncovered <guess>` 标签）；
+  P/hanabi 候选为 0 时不新增任何标注，review 图保持逐字节不变。
+- 同输入两跑：`measure.json`、`rests.json`、`staff.json`、`audit.json` 逐字节一致。
 
 ## 6. 评估（TAB-only 指标）
 

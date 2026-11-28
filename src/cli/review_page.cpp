@@ -604,6 +604,7 @@ void write_page_review(const purify::PurifiedSet& purified,
                        const fs::path& dir) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
+    std::map<int, const measure::CoverageAudit*> audits_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     if (symbols != nullptr) {
         for (const measure::StaffSymbols& item : *symbols) {
@@ -616,6 +617,9 @@ void write_page_review(const purify::PurifiedSet& purified,
         }
         for (const measure::RestData& data : measure_result->rests) {
             rests_by_index[data.index] = &data;
+        }
+        for (const measure::CoverageAudit& audit : measure_result->audits) {
+            audits_by_index[audit.index] = &audit;
         }
     }
 
@@ -799,6 +803,20 @@ void write_page_review(const purify::PurifiedSet& purified,
                                      "abstain", crop->box, "#FF3B30",
                                      "abstain " + data_it->second->abstain->reason,
                                      std::nullopt, std::nullopt},
+                                 crop->system);
+                    }
+                }
+                // 残差墨迹审计候选：只在非空时画红框；P/hanabi 候选为 0 时输出逐字节不变。
+                const auto audit_it = audits_by_index.find(crop->index);
+                if (audit_it != audits_by_index.end()) {
+                    for (const measure::ResidualCandidate& candidate :
+                         audit_it->second->candidates) {
+                        const std::string label =
+                            "uncovered " +
+                            std::string(measure::residual_guess_name(candidate.guess));
+                        add_item(common::ReviewItem{
+                                     "abstain", offset_rect(candidate.box, crop->box),
+                                     "#FF3B30", label, std::nullopt, std::nullopt},
                                  crop->system);
                     }
                 }

@@ -83,8 +83,13 @@ assessment/review/<yyyymmddhhmm>/
 | purify | `page_XXX.purify.review.png` + `json/annotations.purify.review.json` | 内容框、UI 掩码、重/漏页、接缝 |
 | skeleton（M2+） | `page_XXX.skeleton.review.png` + `json/skeleton.json` | 小节数/编号、裁切边界 |
 | staff（M3+） | `page_XXX.staff.review.png` + `json/staff.json` | 符头/符干/横梁/符尾/降号检测 |
-| measure（M3+） | `page_XXX.measure.review.png` + `json/measure.json`、`json/rests.json` | 弦品、漏/多、休止、abstain 原因 |
+| measure（M3+） | `page_XXX.measure.review.png` + `json/measure.json`、`json/rests.json`、`json/audit.json` | 弦品、漏/多、休止、abstain 原因、残差墨迹（红框 `uncovered <guess>`） |
 | writers（M4+） | 同上 | tie/技巧/弦号/文本 |
+
+- measure 的 `audit.json` 是“检出符号解释不了的残差墨迹”审计：非空 candidates 在
+  `page_XXX.measure.review.png` 上画红框 + `uncovered head/rest/tab_digit/other` 标签
+  （颜色 `#FF3B30`）；无候选时不加任何标注（P/hanabi 稳定输出逐字节不变）。
+  口径与 warning 码见 `docs/spec/measure_spec.md` §5。
 
 - 需要“看到所有符头/符干/横梁/符尾”时看 staff 阶段 `page_XXX.staff.review.png` 与
   `json/staff.json`；需要“看到切好的小节”时看 skeleton 层图。
