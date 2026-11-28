@@ -80,6 +80,16 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
                                              std::vector<SkeletonWarning>& warnings,
                                              const SkeletonThresholds& thresholds = {});
 
+// 行模式合并行兜底（api.cpp）：在 [gap_top,gap_bottom) 的横线 run 里找一条完整系统行
+// （staff 5 连 + TAB 4–6 连）。允许线组窗口里混入 1–2 条杂线：页缝处残留的视频 UI 横条
+// 会插进等距线组，把连续窗口版 find_systems 的 5 连窗口全部破坏、整条系统漏掉。
+// 成功返回页面坐标的 SystemCore（rows=staff+tab），否则 nullopt。
+std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
+                                                       const std::vector<LineRun>& runs,
+                                                       int page_index, int gap_top,
+                                                       int gap_bottom, double cut,
+                                                       const SkeletonThresholds& thresholds);
+
 // --- S3 结构记号（每个系统的局部 box 索引 0 起；全局编号映射在 api 层） ---
 
 struct BarlineHit {
@@ -147,6 +157,22 @@ struct SystemPlanKey {
 // - 开头缺号 = 最近有号行的号 - 距离；结尾缺号 = 最近有号行的号 + 距离；
 // - 全缺号保持原顺序（sort_key = original_index）。纯数值，不依赖图像。
 std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans);
+
+// V 行排序 key 过滤的 warning（api 层转成 SkeletonWarning，code 稳定供文档/测试引用）。
+struct PlanKeyWarning {
+    std::string code;
+    std::string message;
+};
+
+// 过滤 V 行排序 key（阈值在 SkeletonThresholds::Printed）：
+// - 行首号 > 已知号中位数 sort_key_median_ratio 倍 → 判误读、丢弃 key（回退插值）并 warning；
+// - 同一号出现在多行 → 保留（stable 排序），记 printed_key_duplicate warning 供解释；
+// - 排序后相邻已知号跳变 > 中位跳变 sort_key_chain_jump_ratio 倍 → 只记 printed_key_chain_jump
+//   warning，不硬丢 key：行序本来不可知，两个已知号之间可能隔着缺号行（已插值补位），
+//   硬丢合法大号会把整段排错；离群误读号由中位数闸处理。
+void filter_system_plan_keys(std::vector<SystemPlanKey>& plans,
+                             const SkeletonThresholds::Printed& printed,
+                             std::vector<PlanKeyWarning>& warnings);
 
 // --- S4 印刷号链 + 多小节休止计数（每个系统的局部 box 索引 0 起） ---
 

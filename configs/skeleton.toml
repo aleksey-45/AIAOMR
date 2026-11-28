@@ -137,6 +137,9 @@ printed_max_digits = 4               # 印刷号最多位数
 printed_digit_accept = 0.75          # 模板分下限（0..1）
 printed_digit_margin = 0.05          # 第一名与第二名分差下限（0..1）
 printed_first_cell_inset_deg = 0.50  # 首格左界内缩（deg）
+# V 行排序 key 合理性：行首 printed 直接当排序 key，误读会把行排到最后。
+printed_sort_key_median_ratio = 4.0       # key > 已知 key 中位数 × 该倍数 → 判误读丢弃（回退插值）
+printed_sort_key_chain_jump_ratio = 6.0   # 排序后相邻已知 key 跳变 > 中位跳变 × 该倍数 → 记 warning
 
 # ---- printed_chain.cpp：多小节休止计数大字 ----
 [skeleton.count]

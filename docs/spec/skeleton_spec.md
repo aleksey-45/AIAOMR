@@ -165,7 +165,7 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
 ## 4. SkeletonOptions / 阈值配置与失败语义
 
 ```cpp
-struct SkeletonThresholds {          // 8 组、152 个阈值，默认值=层内实测常量
+struct SkeletonThresholds {          // 8 组、154 个阈值，默认值=层内实测常量
     CommonThresholds common;         // deg 估计/线 run/墨迹
     LinesThresholds lines;           // 五线/TAB 组配对
     SplitThresholds split;           // 小节切分（run 合并/TAB 覆盖/装饰线）
@@ -188,7 +188,7 @@ struct SkeletonOptions {
 Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton] 及嵌套子段
 ```
 
-- `keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines` 是**运行期选项，不是配置键**（不占 155 键），由调用方按需设置。
+- `keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines` 是**运行期选项，不是配置键**（不占 157 键），由调用方按需设置。
   默认 `true`（历史行为，`staff_image`/`tab_image`/`rows[].image` 全部预存）；`false` 时只填整格
   `image` 与 `staff_local_box`/`tab_local_box`/`rows[].local_box`，measure 层按局部框现裁，
   省掉每格一份子图拷贝。CLI 在 `--dump`/`--review` 时设 `true`，普通运行设 `false`。
@@ -198,7 +198,7 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   （`max_pages`/`max_measures`/`video_scale`），阈值按代码消费方分进
   `[skeleton.common]`/`.lines`/`.split`/`.crop`/`.header`/`.marks`/`.printed`/`.count`/`.video`
   子段（8 组阈值；`.common` 装 split/marks 共用判据，`.video` 单独装 V 尺度键；叶子键名不变）。
-  共 155 键 = 3 配置 options + 152 阈值，每个键有唯一消费者；单位 deg/px 写进键注释。
+  共 157 键 = 3 配置 options + 154 阈值，每个键有唯一消费者；单位 deg/px 写进键注释。
   `load_options`：嵌套子段优先，旧扁平 `[skeleton]` 同名键作 fallback（兼容旧配置）；
   缺键/坏类型回退默认，类型严格（bool/int/double 不隐式互转），未知键忽略；CLI 的合并配置包含该文件，
   **不带 `--config` 也生效**；`video_scale` 在 load 后按 class 覆盖。
@@ -209,10 +209,22 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   印刷号不可读 → `printed=0` + 原因码；计数不可读 → `multi_rest_count=1`。
 - V（`options.video_scale=true`）行排序：purify 行模式输出的 `systems[]` 行顺序不保证，
   skeleton 先逐行检测印刷号（`detect_printed_chain`），取每行首个 >0 printed 为 key；
+  key 先过滤误读（`printed.sort_key_median_ratio`：key > 已知 key 中位数 × 该倍数 → 判误读、
+  丢弃 key 回退插值，记 `printed_key_outlier`；相邻行同号保留 stable 并记
+  `printed_key_duplicate`；排序后相邻已知号跳变 > `printed.sort_key_chain_jump_ratio` × 中位
+  跳变只记 `printed_key_chain_jump`，不硬丢 key —— 行序本来不可知，硬丢合法大号会排错段落）。
   缺号行按相邻已知号插值/首尾外推，全缺号保持原相对顺序，再 stable 排序后构建 cells。
   排序生效时记 `systems_reordered` warning（含原→新映射摘要，不失败）；排序异常回退原序并记
   `systems_reorder_failed`。P/S 不排序（保持既有逐页顺序）。
+- V 行模式合并行兜底：purify 行模式把跨帧 partial 合并行与普通行一样打包进页，但页缝残留的
+  视频 UI 横条会插进等距线组、破坏 legacy 行检测的连续 5 连窗口导致整行丢失。对带跨帧合并
+  证据（`PurifiedPage.system_origins` 非空）的行模式页，在未被任何 system core 覆盖、且高度
+  ≥ 页内 system core 中位高 × 0.7 的纵向空档里做容错行检测（staff 5 连 + TAB 4–6 连，允许
+  窗口混入 1–2 条杂线）；补回时记 `system_row_recovered`，找不到记
+  `system_row_recovery_failed`（不静默丢行）。P/S 与本来有序的 V（旧拼接路径无 origins）不跑。
 - 常用 warning code：`no_system`、`no_barlines`、`printed_chain_broken`、`systems_reordered`、`systems_reorder_failed`、
+  `printed_key_outlier`、`printed_key_duplicate`、`printed_key_chain_jump`、
+  `system_row_recovered`、`system_row_recovery_failed`、
   `printed_jump_unexplained`、`repeat_count_unreadable`、`ending_pass_unreadable`、
   `repeat_unclosed`（反复 start 没配上 end，例如 V 视频截断/页面范围不足，不失败）、
   `time_uncertain`、`signature_crop_unsafe`（检测到签名但签名右侧找不到可切的空白列）、

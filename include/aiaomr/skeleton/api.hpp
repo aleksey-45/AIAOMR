@@ -393,6 +393,11 @@ struct SkeletonThresholds {
         int video_merged_digit_max_digits{4};    // 拆字最多位数
         double video_recovered_digit_margin{0.04};     // 新增 token 首名−次名分差下限
         double video_recovered_center_gap_deg{0.80};   // 与页级 token 中心距下限（deg）
+        // V 行排序 key 合理性：行首 printed 直接当排序 key，单个误读会把整行排到最后。
+        // 号值离全体已知号中位数太远 → 判误读、丢弃 key（回退插值）；排序后相邻已知号
+        // 跳变过大 → 只记 warning（行序本来不可知，硬丢合法大号会排错段落）。
+        double sort_key_median_ratio{4.0};       // key > 已知 key 中位数 × 该倍数 → 丢弃
+        double sort_key_chain_jump_ratio{6.0};   // 相邻已知 key 跳变 > 中位跳变 × 该倍数 → warning
         bool operator==(const Printed&) const = default;
     } printed;
 

@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numeric>
 #include <optional>
 #include <string>
@@ -96,6 +97,298 @@ std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans) {
                plans[static_cast<std::size_t>(right)].original_index;
     });
     return order;
+}
+
+namespace {
+
+int bit_count(std::uint32_t value) {
+    int count = 0;
+    while (value != 0) {
+        value &= value - 1;
+        ++count;
+    }
+    return count;
+}
+
+double median_double(std::vector<double> values) {
+    if (values.empty()) {
+        return 0.0;
+    }
+    std::sort(values.begin(), values.end());
+    const std::size_t middle = values.size() / 2;
+    if (values.size() % 2 == 1) {
+        return values[middle];
+    }
+    return 0.5 * (values[middle - 1] + values[middle]);
+}
+
+int median_int(std::vector<int> values) {
+    if (values.empty()) {
+        return 0;
+    }
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
+struct UniformGroup {
+    std::vector<std::size_t> indices;   // runs 下标（升序）
+    double spacing{0.0};
+    double deviation{0.0};              // 最大相对间距偏差
+};
+
+// 在 [start,end) 的至多 count+2 条连续 run 里枚举 count 条等距线（允许 1–2 条杂线插队），
+// 返回间距最均匀的一组。视频页缝残留的 UI 横条会插进等距线组，连续窗口算法会整组失败。
+std::optional<UniformGroup> best_uniform_group(const std::vector<LineRun>& runs,
+                                               std::size_t start, std::size_t end, int count,
+                                               double min_spacing, double tolerance) {
+    if (count < 2 || start >= end ||
+        static_cast<std::size_t>(count) > end - start) {
+        return std::nullopt;
+    }
+    const std::size_t window =
+        std::min(end - start, static_cast<std::size_t>(count) + 2);
+    const std::uint32_t limit = 1u << static_cast<unsigned>(window);
+    std::optional<UniformGroup> best;
+    for (std::uint32_t mask = 1; mask < limit; ++mask) {
+        if (bit_count(mask) != count) {
+            continue;
+        }
+        UniformGroup group;
+        group.indices.reserve(static_cast<std::size_t>(count));
+        std::vector<int> gaps;
+        gaps.reserve(static_cast<std::size_t>(count) - 1);
+        for (std::size_t bit = 0; bit < window; ++bit) {
+            if ((mask & (1u << bit)) != 0) {
+                group.indices.push_back(start + bit);
+            }
+        }
+        for (std::size_t i = 1; i < group.indices.size(); ++i) {
+            gaps.push_back(runs[group.indices[i]].row() - runs[group.indices[i - 1]].row());
+        }
+        const int median = median_int(gaps);
+        if (median <= 0 || static_cast<double>(median) < min_spacing) {
+            continue;
+        }
+        double deviation = 0.0;
+        bool uniform = true;
+        for (const int gap : gaps) {
+            const double relative =
+                std::abs(static_cast<double>(gap) - median) / static_cast<double>(median);
+            deviation = std::max(deviation, relative);
+            if (relative > tolerance) {
+                uniform = false;
+                break;
+            }
+        }
+        if (!uniform) {
+            continue;
+        }
+        if (!best.has_value() || deviation < best->deviation) {
+            group.spacing = static_cast<double>(median);
+            group.deviation = deviation;
+            best = std::move(group);
+        }
+    }
+    return best;
+}
+
+}  // namespace
+
+std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
+                                                       const std::vector<LineRun>& runs,
+                                                       int page_index, int gap_top,
+                                                       int gap_bottom, double cut,
+                                                       const SkeletonThresholds& thresholds) {
+    if (gray.empty() || runs.empty() || gap_bottom - gap_top < 3) {
+        return std::nullopt;
+    }
+    std::size_t begin = 0;
+    while (begin < runs.size() && runs[begin].row() < gap_top) {
+        ++begin;
+    }
+    std::size_t end = begin;
+    while (end < runs.size() && runs[end].row() <= gap_bottom) {
+        ++end;
+    }
+    const int staff_lines = std::max(2, thresholds.lines.staff_lines);
+    const double tolerance = thresholds.lines.line_spacing_tol;
+    // staff：5 连（窗口最多 7 条）。间距下限 4px 只是防串行；实际由线位运行长度与
+    // TAB 组配对的几何闸保证。
+    constexpr double kMinStaffSpacingPx = 4.0;
+    for (std::size_t staff_start = begin; staff_start + static_cast<std::size_t>(staff_lines) <=
+                                                    end;
+         ++staff_start) {
+        const std::optional<UniformGroup> staff =
+            best_uniform_group(runs, staff_start, end, staff_lines, kMinStaffSpacingPx, tolerance);
+        if (!staff.has_value()) {
+            continue;
+        }
+        const int staff_top = runs[staff->indices.front()].row();
+        const int staff_bottom = runs[staff->indices.back()].row();
+        // TAB：staff 下方 2–6 根等距线；允许 staff 与 TAB 之间再插 1–2 条杂线。
+        for (std::size_t tab_begin = staff->indices.back() + 1; tab_begin < end; ++tab_begin) {
+            const double gap = static_cast<double>(runs[tab_begin].row() - staff_bottom);
+            if (gap > thresholds.lines.tab_gap_max_deg * staff->spacing) {
+                break;
+            }
+            for (const int count : {4, 5, 6}) {
+                const std::optional<UniformGroup> tab = best_uniform_group(
+                    runs, tab_begin, end, count,
+                    thresholds.lines.tab_spacing_ratio * staff->spacing, tolerance);
+                if (!tab.has_value()) {
+                    continue;
+                }
+                const int tab_top = runs[tab->indices.front()].row();
+                const double tab_gap = static_cast<double>(tab_top - staff_bottom);
+                if (tab_gap < thresholds.lines.tab_gap_min_deg * staff->spacing ||
+                    tab_gap > thresholds.lines.tab_gap_max_deg * staff->spacing) {
+                    continue;
+                }
+                // 宽度闸：真谱线横跨页面（取 staff 首行与 TAB 首行的墨迹跨度）。
+                const std::vector<int> extents = ink_extents(gray, cut);
+                const int min_width = std::max(20, static_cast<int>(gray.width * 0.10));
+                const int staff_row = runs[staff->indices.front()].row();
+                const int tab_row = runs[tab->indices.front()].row();
+                if (staff_row < 0 || staff_row >= static_cast<int>(extents.size()) ||
+                    tab_row < 0 || tab_row >= static_cast<int>(extents.size()) ||
+                    extents[static_cast<std::size_t>(staff_row)] < min_width ||
+                    extents[static_cast<std::size_t>(tab_row)] < min_width) {
+                    continue;
+                }
+                SystemCore system;
+                system.page = page_index;
+                system.deg = static_cast<float>(staff->spacing);
+                SystemRow staff_row_model;
+                staff_row_model.kind = RowKind::kStaff;
+                for (const std::size_t index : staff->indices) {
+                    staff_row_model.lines.push_back(static_cast<float>(runs[index].row()));
+                }
+                SystemRow tab_row_model;
+                tab_row_model.kind = RowKind::kTab;
+                for (const std::size_t index : tab->indices) {
+                    tab_row_model.lines.push_back(static_cast<float>(runs[index].row()));
+                }
+                system.staff_lines = staff_row_model.lines;
+                system.tab_lines = tab_row_model.lines;
+                system.rows.push_back(std::move(staff_row_model));
+                system.rows.push_back(std::move(tab_row_model));
+                const int margin =
+                    std::max(8, static_cast<int>(std::lround(staff->spacing * 1.5)));
+                system.top = std::max(gap_top, staff_top - margin);
+                system.bottom = std::min(gap_bottom, runs[tab->indices.back()].row() + margin);
+                if (system.bottom <= system.top) {
+                    continue;
+                }
+                return system;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+void filter_system_plan_keys(std::vector<SystemPlanKey>& plans,
+                             const SkeletonThresholds::Printed& printed,
+                             std::vector<PlanKeyWarning>& warnings) {
+    if (plans.empty()) {
+        return;
+    }
+    // 1) 全局中位数离群：行首误读成 420/470 这类远超真实范围的号 → 丢弃 key 回退插值。
+    std::vector<int> known;
+    for (const SystemPlanKey& plan : plans) {
+        if (plan.first_printed > 0) {
+            known.push_back(plan.first_printed);
+        }
+    }
+    if (known.empty()) {
+        return;
+    }
+    std::sort(known.begin(), known.end());
+    const double median = static_cast<double>(known[known.size() / 2]);
+    const double max_key = std::max(1.0, printed.sort_key_median_ratio) * median;
+    std::string outliers;
+    for (SystemPlanKey& plan : plans) {
+        if (plan.first_printed <= 0 || static_cast<double>(plan.first_printed) <= max_key) {
+            continue;
+        }
+        if (!outliers.empty()) {
+            outliers += ",";
+        }
+        outliers += std::to_string(plan.first_printed);
+        plan.first_printed = 0;
+    }
+    if (!outliers.empty()) {
+        warnings.push_back({"printed_key_outlier",
+                            "dropped printed sort key(s) " + outliers + " > median " +
+                                std::to_string(static_cast<int>(median)) + " x " +
+                                std::to_string(printed.sort_key_median_ratio) +
+                                " (misread; row falls back to interpolation)"});
+    }
+    // 2) 相邻行同号：保留并按 original_index stable，只记 warning 供解释（不静默）。
+    std::vector<std::pair<int, int>> duplicates;   // (value, count)
+    std::vector<int> values;
+    for (const SystemPlanKey& plan : plans) {
+        if (plan.first_printed > 0) {
+            values.push_back(plan.first_printed);
+        }
+    }
+    std::sort(values.begin(), values.end());
+    for (std::size_t i = 0; i < values.size();) {
+        std::size_t j = i + 1;
+        while (j < values.size() && values[j] == values[i]) {
+            ++j;
+        }
+        if (j - i > 1) {
+            duplicates.emplace_back(values[i], static_cast<int>(j - i));
+        }
+        i = j;
+    }
+    for (const auto& [value, count] : duplicates) {
+        warnings.push_back({"printed_key_duplicate",
+                            "printed " + std::to_string(value) + " read on " +
+                                std::to_string(count) + " row(s); keys kept stable"});
+    }
+    // 3) 号链一致性：排序后相邻已知号跳变 > 中位跳变 × 倍数时只记 warning，不动 key。
+    // 行顺序本来不可知，两个已知号之间可能隔着若干缺号行（已由插值补位），硬丢弃大号会把
+    // 合法段落排错；真正需要丢弃的离群号已由上面的中位数闸处理。这里保留证据供人工复核。
+    const double jump_ratio = std::max(0.0, printed.sort_key_chain_jump_ratio);
+    if (jump_ratio > 0.0) {
+        const std::vector<int> order = sort_system_plans(plans);
+        std::vector<int> sequence;
+        sequence.reserve(order.size());
+        for (const int index : order) {
+            const int value = plans[static_cast<std::size_t>(index)].first_printed;
+            if (value > 0) {
+                sequence.push_back(value);
+            }
+        }
+        std::vector<int> gaps;
+        gaps.reserve(sequence.size());
+        for (std::size_t i = 1; i < sequence.size(); ++i) {
+            const int gap = sequence[i] - sequence[i - 1];
+            if (gap > 0) {
+                gaps.push_back(gap);
+            }
+        }
+        if (!gaps.empty()) {
+            const int median_gap = median_int(gaps);
+            const double limit = std::max(1.0, jump_ratio * median_gap);
+            int reported = 0;
+            for (std::size_t i = 1; i < sequence.size() && reported < 8; ++i) {
+                const int gap = sequence[i] - sequence[i - 1];
+                if (static_cast<double>(gap) <= limit) {
+                    continue;
+                }
+                warnings.push_back(
+                    {"printed_key_chain_jump",
+                     "printed key " + std::to_string(sequence[i]) + " after " +
+                         std::to_string(sequence[i - 1]) + " jumps " + std::to_string(gap) +
+                         " > " + std::to_string(static_cast<int>(limit)) +
+                         " (median jump " + std::to_string(median_gap) +
+                         "); key kept, row interpolated only if unreadable"});
+                ++reported;
+            }
+        }
+    }
 }
 
 }  // namespace detail
@@ -527,6 +820,113 @@ std::string reorder_summary(const std::vector<int>& order) {
     return message;
 }
 
+// V 行模式页兜底：purify 行模式把跨帧合并行和普通行一样打包进页，但页缝处残留的视频 UI
+// 横条会插进等距线组，使 legacy find_systems 的连续 5 连窗口整条失败（合并行丢失）。
+// 这里在页内未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行检测并把行
+// 补回 systems。只在带跨帧合并证据（page.system_origins 非空）的行模式页上跑：P/S 与本来
+// 有序的 V（旧拼接路径，无 origins）逐字节不变。
+void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>& systems,
+                            const SkeletonOptions& options, SkeletonResult& result) {
+    if (page.page->system_origins.empty() || systems.empty()) {
+        return;
+    }
+    std::vector<std::pair<int, int>> intervals;
+    intervals.reserve(systems.size());
+    std::vector<double> heights;
+    heights.reserve(systems.size());
+    for (const ConsumedSystem& system : systems) {
+        intervals.emplace_back(system.core.top, system.core.bottom);
+        heights.push_back(static_cast<double>(system.core.bottom - system.core.top));
+    }
+    std::sort(intervals.begin(), intervals.end());
+    std::sort(heights.begin(), heights.end());
+    const double median_height = heights[heights.size() / 2];
+    const int min_gap = std::max(8, static_cast<int>(std::lround(0.7 * median_height)));
+    std::vector<std::pair<int, int>> gaps;
+    int cursor = page.content.y;
+    for (const auto& [top, bottom] : intervals) {
+        if (top > cursor) {
+            gaps.emplace_back(cursor, top);
+        }
+        cursor = std::max(cursor, bottom);
+    }
+    if (page.content.y1() > cursor) {
+        gaps.emplace_back(cursor, page.content.y1());
+    }
+    std::vector<detail::LineRun> runs;
+    bool runs_ready = false;
+    bool recovered = false;
+    for (const auto& [gap_top, gap_bottom] : gaps) {
+        if (gap_bottom - gap_top < min_gap) {
+            continue;
+        }
+        // 只处理“跨帧合并证据落在空档里”的纵向空档：普通行间留白不需要兜底，避免噪声 warning。
+        bool origin_backed = false;
+        for (const purify::SystemOrigin& origin : page.page->system_origins) {
+            const int overlap_top = std::max(gap_top, origin.band.y);
+            const int overlap_bottom = std::min(gap_bottom, origin.band.y1());
+            if (overlap_bottom - overlap_top >=
+                static_cast<int>(std::lround(0.25 * (gap_bottom - gap_top)))) {
+                origin_backed = true;
+                break;
+            }
+        }
+        if (!origin_backed) {
+            continue;
+        }
+        if (!runs_ready) {
+            runs = detail::line_runs(page.gray, page.cut);
+            runs_ready = true;
+        }
+        std::optional<detail::SystemCore> core = detail::detect_spurious_tolerant_row(
+            page.gray, runs, page.page_index, gap_top, gap_bottom, page.cut, options.thresholds);
+        const common::Rect gap_box{page.content.x, gap_top, page.content.width,
+                                   gap_bottom - gap_top};
+        if (!core.has_value()) {
+            add_warning(result, "system_row_recovery_failed",
+                        "row-mode page " + std::to_string(page.page_index + 1) + " band [" +
+                            std::to_string(gap_top) + "," + std::to_string(gap_bottom) +
+                            ") not covered by any system; tolerant row detection found no "
+                            "staff+TAB",
+                        gap_box);
+            continue;
+        }
+        ConsumedSystem consumed;
+        consumed.band = common::Rect{page.content.x, core->top, page.content.width,
+                                     core->bottom - core->top};
+        consumed.core = std::move(*core);
+        for (const purify::SystemOrigin& origin : page.page->system_origins) {
+            const int x0 = std::max(origin.band.x, consumed.band.x);
+            const int y0 = std::max(origin.band.y, consumed.band.y);
+            const int x1 = std::min(origin.band.x1(), consumed.band.x1());
+            const int y1 = std::min(origin.band.y1(), consumed.band.y1());
+            const int overlap = std::max(0, x1 - x0) * std::max(0, y1 - y0);
+            if (origin.band.area() > 0 &&
+                static_cast<double>(overlap) / origin.band.area() > 0.5) {
+                consumed.merged_from = origin.merged_from;
+                consumed.merge_confidence = origin.merge_confidence;
+                break;
+            }
+        }
+        add_warning(result, "system_row_recovered",
+                    "row-mode page " + std::to_string(page.page_index + 1) + " band [" +
+                        std::to_string(gap_top) + "," + std::to_string(gap_bottom) +
+                        ") not covered by detected systems; recovered row [" +
+                        std::to_string(consumed.core.top) + "," +
+                        std::to_string(consumed.core.bottom) + ") deg=" +
+                        std::to_string(static_cast<int>(std::lround(consumed.core.deg))),
+                    gap_box);
+        systems.push_back(std::move(consumed));
+        recovered = true;
+    }
+    if (recovered) {
+        std::stable_sort(systems.begin(), systems.end(),
+                         [](const ConsumedSystem& left, const ConsumedSystem& right) {
+                             return left.core.top < right.core.top;
+                         });
+    }
+}
+
 }  // namespace
 
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
@@ -605,7 +1005,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             }
             continue;
         }
-        // V：本页灰度留着，稍后跨页排序后再处理。
+        // V：本页灰度留着，稍后跨页排序后再处理；行模式合并行先兜底补回。
+        recover_uncovered_rows(runtime, systems, options, result);
         page_runtime[page_index] = std::move(runtime);
         for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {
             SystemPlan plan;
@@ -628,6 +1029,15 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             key.first_printed = plan.first_printed;
             key.original_index = plan.original_index;
             keys.push_back(key);
+        }
+        // 误读号过滤：行首 printed 直接当排序 key，420/470 这类离群值会把行排到最后。
+        std::vector<detail::PlanKeyWarning> key_warnings;
+        detail::filter_system_plan_keys(keys, options.thresholds.printed, key_warnings);
+        for (const detail::PlanKeyWarning& warning : key_warnings) {
+            add_warning(result, warning.code, warning.message, std::nullopt);
+        }
+        for (std::size_t index = 0; index < plans.size(); ++index) {
+            plans[index].first_printed = keys[index].first_printed;
         }
         const std::vector<int> order = detail::sort_system_plans(keys);
         if (order.size() != plans.size()) {
