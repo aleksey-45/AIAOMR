@@ -3,6 +3,9 @@
 // stitch/system_internal：system.cpp（拼接主流程）与 system_seam.cpp（接缝检测/裁边/去重）
 // 共用的内部类型与函数。只在 src/purify/ 内使用，不属于 public API。
 
+#include <algorithm>
+#include <cmath>
+#include <span>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -11,6 +14,22 @@
 #include "system.hpp"
 
 namespace aiaomr::purify::detail {
+
+// 相邻系统带之间插入的空白行数（拼接输出）。
+inline constexpr int kBandGapPx = 12;
+
+// 系统行的完整度：staff 五线 + TAB 弦数按饱和值计分（旧路径去重与行模式代表行取舍共用）。
+inline int row_band_completeness(const SystemBand& band) {
+    return std::min(band.staff_lines, 5) + std::min(band.tab_lines, 4);
+}
+
+// 系统带输出时上下各留的白边（占源帧高的比例，带最小值）；旧路径与行模式共用。
+inline int band_extra_top(int source_height) {
+    return std::max(24, static_cast<int>(std::lround(source_height * 0.06)));
+}
+inline int band_extra_bottom(int source_height) {
+    return std::max(18, static_cast<int>(std::lround(source_height * 0.05)));
+}
 
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
 struct FrameBands {
@@ -79,5 +98,15 @@ int find_content_top(const GrayImage& gray, int lo, int hi);
 
 // 行内“线行”计数（暗像素占宽比例 >= 0.35）；用于合并带上部缺失带的 staff 线数校验。
 int count_line_rows(const GrayImage& gray, int y0, int y1);
+
+// 旧顺序拼接（P2.5 跨帧半系统合并、相邻带去重）主流程；row mode 检测不到完整行时回退到它。
+StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
+                                    std::span<const Mask> masks, const PurifyOptions& options,
+                                    int* row_count = nullptr);
+
+// 相邻帧是否存在 P2.5 线网格合并候选（用于输入顺序可信检测）；实现在 system.cpp。
+bool has_frame_merge_candidate(std::span<const common::Image> images,
+                               const std::vector<FrameBands>& frames, std::size_t upper_index,
+                               std::size_t lower_index);
 
 }  // namespace aiaomr::purify::detail
