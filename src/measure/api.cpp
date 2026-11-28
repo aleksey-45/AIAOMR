@@ -6,11 +6,48 @@
 
 #include "internal.hpp"
 #include "tab/tab_digits.hpp"
+#include "tab/tab_slides.hpp"
 
-// M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + tab_glyphs）→ 按 x 分组为 TabColumn
-// → 证据。节奏/时值/对齐不在本层；判不准给 Abstain/原因码，不猜品位。
+// M3-TAB：TAB 线位校验 → 数字块扫描/分类（tab_digits + tab_glyphs）→ 滑音斜线检测
+// （tab_slides）→ 按 x 分组为 TabColumn → 证据。节奏/时值/对齐不在本层；判不准给
+// Abstain/原因码，不猜品位。
 
 namespace aiaomr::measure {
+namespace detail {
+
+const common::Image& staff_input(const skeleton::MeasureCrop& crop, common::Image& scratch) {
+    if (!crop.staff_image.empty()) {
+        return crop.staff_image;
+    }
+    if (!crop.staff_local_box.empty()) {
+        scratch = common::crop_region(crop.image, crop.staff_local_box);
+        return scratch;
+    }
+    return crop.image;
+}
+
+const common::Image& tab_input(const skeleton::MeasureCrop& crop, common::Image& scratch) {
+    if (!crop.tab_image.empty()) {
+        return crop.tab_image;
+    }
+    if (!crop.tab_local_box.empty()) {
+        scratch = common::crop_region(crop.image, crop.tab_local_box);
+        return scratch;
+    }
+    return crop.image;
+}
+
+const common::Image& row_input(const skeleton::MeasureCrop& crop,
+                               const skeleton::MeasureRow& row, common::Image& scratch) {
+    if (!row.image.empty()) {
+        return row.image;
+    }
+    scratch = common::crop_region(crop.image, row.local_box);
+    return scratch;
+}
+
+}  // namespace detail
+
 namespace {
 
 // 同一列内同弦出现两个品数：不猜哪个是弹响，丢弃后出现者并留原因码。
@@ -51,25 +88,41 @@ int block_center_x2(const detail::TabBlock& block) {
     return block.box.x * 2 + block.box.width;
 }
 
+// 一个数字块左右两侧的滑音（同侧最多一条）。group_columns 填进对应 TabNote 并 push 证据。
+struct BlockSlides {
+    std::optional<SlideKind> in;
+    std::optional<SlideKind> out;
+    const detail::TabSlide* mark_in{nullptr};
+    const detail::TabSlide* mark_out{nullptr};
+};
+
+std::string slide_value(const detail::TabBlock& block) {
+    return block.mute ? "X" : std::to_string(block.value);
+}
+
 // 可读块 → TabColumn 分组：按块中心 x 升序，中心差 <= columns.chord_gap_deg x 弦距视为同列；
 // 列内按弦号升序（GP5 和弦顺序）；同列同弦重复丢后出现者并进 evidence（原因码，不猜）。
+// 滑音按块关联填进 TabNote.slide_in/slide_out，并 push tab_slide 证据（box=斜线框、points=墨迹）。
 // x_ratio = 列中心 x / 裁片宽（0..1，见 api.hpp 归一化口径）。
 std::vector<TabColumn> group_columns(const std::vector<detail::TabBlock>& blocks, double spacing,
                                      int image_width, const MeasureThresholds& thresholds,
+                                     const std::vector<BlockSlides>& block_slides,
                                      std::vector<Evidence>& evidence) {
-    std::vector<const detail::TabBlock*> readable;
+    std::vector<std::size_t> readable;
     readable.reserve(blocks.size());
-    for (const detail::TabBlock& block : blocks) {
-        if (block.readable) {
-            readable.push_back(&block);
+    for (std::size_t index = 0; index < blocks.size(); ++index) {
+        if (blocks[index].readable) {
+            readable.push_back(index);
         }
     }
     std::sort(readable.begin(), readable.end(),
-              [](const detail::TabBlock* left, const detail::TabBlock* right) {
-                  if (block_center_x2(*left) != block_center_x2(*right)) {
-                      return block_center_x2(*left) < block_center_x2(*right);
+              [&blocks](std::size_t left, std::size_t right) {
+                  const detail::TabBlock& left_block = blocks[left];
+                  const detail::TabBlock& right_block = blocks[right];
+                  if (block_center_x2(left_block) != block_center_x2(right_block)) {
+                      return block_center_x2(left_block) < block_center_x2(right_block);
                   }
-                  return left->string < right->string;
+                  return left_block.string < right_block.string;
               });
 
     struct Group {
@@ -80,8 +133,9 @@ std::vector<TabColumn> group_columns(const std::vector<detail::TabBlock>& blocks
     };
     const double max_gap = std::max(0.0, thresholds.columns.chord_gap_deg) * spacing;
     std::vector<Group> groups;
-    for (const detail::TabBlock* block : readable) {
-        const double center_x = block->box.x + block->box.width / 2.0;
+    for (const std::size_t index : readable) {
+        const detail::TabBlock& block = blocks[index];
+        const double center_x = block.box.x + block.box.width / 2.0;
         const bool same_column =
             !groups.empty() && center_x - groups.back().center_sum / groups.back().count <= max_gap;
         if (!same_column) {
@@ -90,16 +144,33 @@ std::vector<TabColumn> group_columns(const std::vector<detail::TabBlock>& blocks
         Group& group = groups.back();
         const bool duplicate = std::any_of(
             group.notes.begin(), group.notes.end(),
-            [block](const TabNote& note) { return note.string == block->string; });
+            [&block](const TabNote& note) { return note.string == block.string; });
         if (duplicate) {
-            evidence.push_back({kDuplicateString, block->box, 0.0,
+            evidence.push_back({kDuplicateString, block.box, 0.0,
                                 "abstain " + std::string(kDuplicateString)});
             continue;
         }
-        group.notes.push_back(TabNote{block->string, block->value, block->tied, block->mute});
+        const BlockSlides& sides = block_slides[index];
+        TabNote note{block.string, block.value, block.tied, block.mute};
+        note.slide_in = sides.in;
+        note.slide_out = sides.out;
+        group.notes.push_back(std::move(note));
         group.center_sum += center_x;
         ++group.count;
-        group.confidence = std::min(group.confidence, block->confidence);
+        group.confidence = std::min(group.confidence, block.confidence);
+        // 同块左/右各最多一条；label 形如 "slide intoFromBelow A:2"（弦字母 + 品数）。
+        const auto push_slide = [&](const std::optional<SlideKind>& kind,
+                                    const detail::TabSlide* mark) {
+            if (!kind.has_value() || mark == nullptr) {
+                return;
+            }
+            evidence.push_back({"tab_slide", mark->box, 0.0,
+                                "slide " + std::string(slide_kind_name(*kind)) + " " +
+                                    string_letter(block.string) + ":" + slide_value(block),
+                                mark->ink});
+        };
+        push_slide(sides.in, sides.mark_in);
+        push_slide(sides.out, sides.mark_out);
     }
 
     std::vector<TabColumn> columns;
@@ -130,12 +201,26 @@ std::vector<TabColumn> group_columns(const std::vector<detail::TabBlock>& blocks
 
 }  // namespace
 
+std::string_view slide_kind_name(SlideKind kind) {
+    switch (kind) {
+        case SlideKind::kIntoFromAbove: return "intoFromAbove";
+        case SlideKind::kIntoFromBelow: return "intoFromBelow";
+        case SlideKind::kOutUpwards: return "outUpwards";
+        case SlideKind::kOutDownwards: return "outDownwards";
+        case SlideKind::kShiftSlideTo: return "shiftSlideTo";
+        case SlideKind::kLegatoSlideTo: return "legatoSlideTo";
+    }
+    return {};
+}
+
 Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
                                  const MeasureContext& context, const ReadOptions& options) {
-    if (crop.image.empty()) {
+    common::Image tab_scratch;
+    const common::Image& image = detail::tab_input(crop, tab_scratch);
+    if (image.empty()) {
         return measure_failed("empty crop image");
     }
-    if (const auto valid = common::validate_image(crop.image); !valid) {
+    if (const auto valid = common::validate_image(image); !valid) {
         return measure_failed("invalid crop image: " + valid.error().message);
     }
     // !(x > 0) 同时抓住 0、负数和 NaN。deg 是裁片附加信息，context 不重复带。
@@ -148,6 +233,8 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
 
     MeasureData data;
     data.index = crop.index;
+    data.time_beats = context.time_beats;
+    data.time_beat_type = context.time_beat_type;
     if (options.enable_ai_review) {
         // AI 审核不在 measure 层接线（M3 恒 false）；显式记录而不是静默忽略。
         data.warnings.push_back(
@@ -155,24 +242,62 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     }
 
     const detail::LineGeometry geometry =
-        detail::check_line_geometry(crop.image, crop.tab_lines, context);
+        detail::check_line_geometry(image, crop.tab_lines, context);
     if (geometry.status == detail::LineCheck::kFatal) {
         return measure_failed(geometry.reason);
     }
     if (geometry.status == detail::LineCheck::kAbstain) {
+        // 弦数不一致（裁片 tab_lines vs skeleton meta）：保持 abstain 语义，同时显式告警，
+        // 便于在 dump 里区分“真读不出”和“上游弦数不对”。
+        data.warnings.push_back(
+            {"tab_strings_mismatch",
+             "crop.tab_lines=" + std::to_string(crop.tab_lines.size()) + " context.strings=" +
+                 std::to_string(context.strings),
+             std::nullopt});
         data.abstain = Abstain{geometry.reason};
         return data;
     }
 
     // TAB 数字块扫描 + 0-9 分类（tab_digits 内部调用 tab_glyphs）。
     const detail::TabScan scan =
-        detail::scan_tab_digits(crop.image, crop.tab_lines, context, options);
+        detail::scan_tab_digits(image, crop.tab_lines, context, options);
     if (!scan.reason.empty()) {
         // 整格不可扫（空白/弦距非法/带太小等）-> abstain，原因码透传。
         data.abstain = Abstain{scan.reason};
         data.warnings.push_back(
             {"tab_scan_unavailable", "tab_digits: " + scan.reason, std::nullopt});
         return data;
+    }
+
+    // TAB 滑音斜线检测（tab_slides）：纯几何，必须在数字块确定之后、分组之前跑。
+    // 结果按数字块左右侧填进 TabNote；同块同侧检测器已保证最多一条。
+    const std::vector<detail::TabSlide> slides =
+        detail::detect_tab_slides(image, crop.tab_lines, scan.blocks, scan.spacing,
+                                  options.thresholds);
+    std::vector<BlockSlides> block_slides(scan.blocks.size());
+    for (const detail::TabSlide& slide : slides) {
+        if (slide.block_index < 0 ||
+            slide.block_index >= static_cast<int>(block_slides.size())) {
+            continue;
+        }
+        const std::optional<SlideKind> kind = detail::slide_kind_for(slide.side_left, slide.up);
+        if (!kind.has_value()) {
+            continue;
+        }
+        // 括号连音块 `(3)` 的括号本身是斜弧，会被 Hough 当滑线：括号块上的“斜线”不算滑音。
+        if (scan.blocks[static_cast<std::size_t>(slide.block_index)].tied) {
+            continue;
+        }
+        BlockSlides& sides = block_slides[static_cast<std::size_t>(slide.block_index)];
+        if (slide.side_left) {
+            if (!sides.in.has_value()) {
+                sides.in = kind;
+                sides.mark_in = &slide;
+            }
+        } else if (!sides.out.has_value()) {
+            sides.out = kind;
+            sides.mark_out = &slide;
+        }
     }
 
     // 证据：每个数字块都留框（可读的带弦号/品数标签，不可读的带原因码），dump/review 直接复用。
@@ -183,8 +308,12 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
                 data.evidence.push_back({"tab_mute", block.box, block.confidence, "X"});
                 continue;
             }
-            std::string label = block.tied ? "tie " : "";
-            label += string_letter(block.string) + ":" + std::to_string(block.value);
+            std::string label = string_letter(block.string);
+            if (block.tied) {
+                label += ":(" + std::to_string(block.value) + ")";
+            } else {
+                label += ":" + std::to_string(block.value);
+            }
             data.evidence.push_back(
                 {block.tied ? "tab_tie" : "tab_digit", block.box, block.confidence, std::move(label)});
         } else if (!block.reason.empty()) {
@@ -193,14 +322,18 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
     }
 
     // 空列（休止/多小节格）不是弃权：扫描可用但本格没有数字时 columns 为空、abstain 为空。
-    data.columns = group_columns(scan.blocks, scan.spacing, crop.image.width, options.thresholds,
-                                 data.evidence);
+    data.columns = group_columns(scan.blocks, scan.spacing, image.width, options.thresholds,
+                                 block_slides, data.evidence);
     return data;
 }
 
 common::Json to_json(const MeasureData& data) {
     common::Json json;
     json["index"] = data.index;
+    if (data.time_beats > 0 && data.time_beat_type > 0) {
+        json["time"] = common::Json{{"beats", data.time_beats},
+                                    {"beat_type", data.time_beat_type}};
+    }
     common::Json columns = common::Json::array();
     for (const TabColumn& column : data.columns) {
         common::Json column_json;
@@ -208,10 +341,18 @@ common::Json to_json(const MeasureData& data) {
         column_json["confidence"] = column.confidence;
         common::Json notes = common::Json::array();
         for (const TabNote& note : column.notes) {
-            notes.push_back(common::Json{{"string", note.string},
-                                         {"fret", note.fret},
-                                         {"tied", note.tied},
-                                         {"mute", note.mute}});
+            common::Json note_json{{"string", note.string},
+                                   {"fret", note.fret},
+                                   {"tied", note.tied},
+                                   {"mute", note.mute}};
+            // 滑音可选输出：没有就省略键，保持 schema 稳定、可 diff。
+            if (note.slide_in.has_value()) {
+                note_json["slide_in"] = std::string(slide_kind_name(*note.slide_in));
+            }
+            if (note.slide_out.has_value()) {
+                note_json["slide_out"] = std::string(slide_kind_name(*note.slide_out));
+            }
+            notes.push_back(std::move(note_json));
         }
         column_json["notes"] = std::move(notes);
         columns.push_back(std::move(column_json));
@@ -219,10 +360,19 @@ common::Json to_json(const MeasureData& data) {
     json["columns"] = std::move(columns);
     common::Json evidence = common::Json::array();
     for (const Evidence& item : data.evidence) {
-        evidence.push_back(common::Json{{"kind", item.kind},
-                                        {"box", rect_json(item.box)},
-                                        {"label", item.label},
-                                        {"confidence", item.confidence}});
+        common::Json evidence_json{{"kind", item.kind},
+                                   {"box", rect_json(item.box)},
+                                   {"label", item.label},
+                                   {"confidence", item.confidence}};
+        // 折线点只有 tab_slide 等画线证据才非空；空数组省略，普通证据序列化不变。
+        if (!item.points.empty()) {
+            common::Json points = common::Json::array();
+            for (const common::PointF& point : item.points) {
+                points.push_back(common::Json::array({point.x, point.y}));
+            }
+            evidence_json["points"] = std::move(points);
+        }
+        evidence.push_back(std::move(evidence_json));
     }
     json["evidence"] = std::move(evidence);
     if (data.abstain.has_value()) {
@@ -240,7 +390,7 @@ common::Json to_json(const MeasureData& data) {
 
 common::Json to_json(const MeasureResult& result) {
     common::Json json;
-    json["schema_version"] = 1;
+    json["schema_version"] = 2;
     json["layer"] = "measure";
     const detail::ResultSummary summary = detail::summarize(result);
     json["summary"] = common::Json{{"cells", summary.cells},

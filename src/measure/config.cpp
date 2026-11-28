@@ -80,6 +80,22 @@ Result<ReadOptions> load_options(const common::Json& config) {
     t.tab_digits.slide_width_ratio = value_of<double>(
         *table, "tab_slide_width_ratio", t.tab_digits.slide_width_ratio);
 
+    // tab_slides.cpp（M3c）：滑音斜线；长度/间隙单位 = TAB 弦距，角度单位 = 度。
+    t.tab_slides.min_angle_deg =
+        value_of<double>(*table, "tab_slide_min_angle_deg", t.tab_slides.min_angle_deg);
+    t.tab_slides.max_angle_deg =
+        value_of<double>(*table, "tab_slide_max_angle_deg", t.tab_slides.max_angle_deg);
+    t.tab_slides.min_length_deg =
+        value_of<double>(*table, "tab_slide_min_length_deg", t.tab_slides.min_length_deg);
+    t.tab_slides.max_link_gap_deg =
+        value_of<double>(*table, "tab_slide_max_link_gap_deg", t.tab_slides.max_link_gap_deg);
+    t.tab_slides.max_center_dy_deg =
+        value_of<double>(*table, "tab_slide_max_center_dy_deg", t.tab_slides.max_center_dy_deg);
+    t.tab_slides.self_overlap =
+        value_of<double>(*table, "tab_slide_self_overlap", t.tab_slides.self_overlap);
+    t.tab_slides.hough_gap_deg =
+        value_of<double>(*table, "tab_slide_hough_gap_deg", t.tab_slides.hough_gap_deg);
+
     // tab_glyphs.cpp（M3b）
     t.glyphs.template_width =
         value_of<int>(*table, "glyph_template_width", t.glyphs.template_width);

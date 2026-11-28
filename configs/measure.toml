@@ -19,6 +19,15 @@ tab_string_center_max_deg = 0.5       # 块中心离最近弦线超过该值不�
 tab_slide_height_ratio = 0.82         # 滑弦斜线剔除：高 < 同弦中位高 x 该比例
 tab_slide_width_ratio = 0.90          # 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例
 
+# ---- tab_slides.cpp（M3c）：数字块左右滑音斜线 /、\（长度/间隙单位=弦距，角度=度）----
+tab_slide_min_angle_deg = 20.0        # 斜线角度下限（更小是弦线）
+tab_slide_max_angle_deg = 75.0        # 斜线角度上限（更大是小节线/符干）
+tab_slide_min_length_deg = 0.5        # 最短斜线长度；Hough minLineLength
+tab_slide_max_link_gap_deg = 1.2      # 斜线到数字块的最大水平间隙
+tab_slide_max_center_dy_deg = 1.5     # 斜线中心与数字块中心的最大纵向偏差
+tab_slide_self_overlap = 0.5          # 线段外接框与数字块重叠比例超过即视为数字笔画
+tab_slide_hough_gap_deg = 0.2         # Hough 断线间隙（也是投票阈值系数）
+
 # ---- tab_glyphs.cpp（M3b）：0-9 模板分类双闸；归一化画布 16x24 ----
 glyph_template_width = 16             # 归一化模板宽（px）
 glyph_template_height = 24            # 归一化模板高（px）
@@ -36,3 +45,20 @@ video_paren_min_height_deg = 0.80      # V 括号高下限（弦距；数字 "1"
 video_paren_max_width_deg = 0.32       # V 括号宽上限（弦距；数字 "1" 宽约 0.35）
 video_paren_max_height_deg = 1.45      # V 括号高上限（弦距）
 
+
+# ---- staff/rests（五线谱休止；长度单位=五线间距 deg，面积=deg^2）----
+[measure.rests]
+band_pad_deg = 0.5                    # 谱表带上下余量
+line_row_pad_px = 1                   # 谱线行忽略半径（px）
+merge_overlap = 0.35                  # 碎片合并：x 重叠比例下限
+merge_gap_deg = 0.6                   # 碎片合并：纵向间隙上限
+min_area_deg2 = 0.02                  # 全局噪声底；每类 area 见 types
+min_width_deg = 0.35
+max_width_deg = 1.7
+min_height_deg = 0.18
+max_height_deg = 3.6
+line_snap_deg = 0.3                   # 上/下沿贴线容差
+center_tol_deg = 0.5                  # 居中判定容差
+tab_pad_deg = 0.55                    # 下方 TAB 数字窗口外扩
+hook_protrude_deg = 0.3               # 钩凸出判定
+hook_row_gap_px = 2                   # 钩行段合并间隙

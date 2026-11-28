@@ -1,13 +1,17 @@
 #pragma once
 
-// measure 层公共 API（M3-TAB）：机械读 TAB 谱（弦号/品位/连音/闷音/列顺序）。
+// measure 层公共 API：机械读 TAB 谱 + staff/rests 休止符。
 //
 // 范围：
-// - 本层**只做 TAB 读谱**，不输出时值/Beat/小节自洽；节奏层将另行重新设计，不在此层。
-// - 输入只消费小节级信息：crop.image / crop.tab_lines / crop.deg / crop.index +
-//   MeasureContext。crop.staff_lines 不再使用；crop.box / crop.page / crop.system /
-//   crop.printed / crop.multi_rest_count / crop.header_clipped 等页面/全局字段一律不读
-//   （由 tools/check_layers.py 与 src/measure/tests/api/layer_contract_test.cpp 强制）。
+// - TAB：弦号/品位/连音/闷音/列顺序；不输出时值/Beat/小节自洽。
+// - staff/rests：五线谱独立休止字形（全/二/四/八/十六/三十二/六十四），线位+结构判定。
+// - 输入只消费小节级信息：crop.image / crop.staff_image / crop.tab_image /
+//   crop.tab_lines / crop.staff_lines / crop.deg / crop.index / crop.glyph_exclusions
+//   （本格内已识别字形的局部排除区，裁片坐标）+ MeasureContext；
+//   `read_rests` 额外显式读 crop.staff_lines，`read_measure` 不读。
+//   crop.box / crop.page / crop.system / crop.printed / crop.multi_rest_count /
+//   crop.header_clipped / crop.time_* / crop.tab_box 等页面/全局字段一律不读
+//   （由 tools/check_layers.py 强制）。
 // - 输出按"列"组织：TabColumn 是同一 x 位置上的所有 TAB 数字；同列多音 = 和弦。
 //   本层不推断列与五线谱事件的对齐，也不推断音符时值。
 //
@@ -25,8 +29,10 @@
 //   旧模板在分类器构造时额外生成膨胀 1/2 次的两个变体（旧 hex 模板本身来自旧项目、
 //   曾做 dilate×2，这里保留原图与 1/2 次膨胀共 3 个粗细变体以兼容粗印刷体）。
 
+#include <array>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -36,6 +42,21 @@ namespace aiaomr::measure {
 
 using common::Result;
 
+// TAB 滑音记号类型（对应 GP5 slide；名字即 measure.json 的字符串形式）。
+// 本期只由数字旁的几何斜线映射出前四种；shift/legato 需要斜线两端都有字母证据，
+// 目前没有字母识别，因此不猜、不输出（枚举留给后续 IR/writer）。
+enum class SlideKind {
+    kIntoFromAbove,
+    kIntoFromBelow,
+    kOutUpwards,
+    kOutDownwards,
+    kShiftSlideTo,
+    kLegatoSlideTo,
+};
+
+// SlideKind 的稳定名字（camelCase，如 "intoFromBelow"）；未知值返回空串。
+std::string_view slide_kind_name(SlideKind kind);
+
 // 一个 TAB 音：string 1 = 最低音弦（GP5 编号，1..strings）；fret 0..99。
 // tied = 被括号 `(n)` 夹住（连音/幽灵音记号，不重新弹）；mute = 闷音 x。
 struct TabNote {
@@ -43,6 +64,9 @@ struct TabNote {
     int fret{0};
     bool tied{false};
     bool mute{false};  // 闷音 X（M3b：SVG x.svg 模板识别，fret=0，不参与音高）
+    // 数字左右两侧的滑音记号（同侧最多一条）；nullopt = 没有。见 tab/tab_slides.cpp。
+    std::optional<SlideKind> slide_in;
+    std::optional<SlideKind> slide_out;
 };
 
 // 同一 x 位置的一组 TAB 数字（和弦/单音）；x_ratio 见文件头归一化口径。
@@ -52,12 +76,14 @@ struct TabColumn {
     double confidence{0.0};  // 列内各数字块模板分的最小值（0..1）
 };
 
-// 可解释性证据：检测到的数字块/括号/原因码原始框，供 dump/review 复核，不参与评分。
+// 可解释性证据：检测到的数字块/括号/斜线/原因码原始框，供 dump/review 复核，不参与评分。
 struct Evidence {
-    std::string kind;      // tab_digit / tab_tie / 原因码（如 glyph_unreadable）
+    std::string kind;      // tab_digit / tab_tie / tab_mute / tab_slide / 原因码
     common::Rect box;      // 裁片像素坐标
     double confidence{0.0};
-    std::string label;     // 可直接画在图上的短标签（"s=2 f=5" / "abstain reason"）
+    std::string label;     // 可直接画在图上的短标签（"A:5" / "slide intoFromBelow A:2"）
+    // 墨迹折线点（裁片像素坐标）：只有需要画线的证据（tab_slide）非空；空数组不序列化。
+    std::vector<common::PointF> points;
 };
 
 // 弃权原因：判不准时给原因码，不补音、不猜品位（不是错误）。
@@ -76,6 +102,9 @@ struct Warning {
 // columns 为空 + abstain 无值 = 可扫但本格没有数字（休止/多小节格，正常情况，不算弃权）。
 struct MeasureData {
     int index{0};  // 显示格 index（跨页连续，1 起）
+    // 本格生效拍号（来自 skeleton 传播；0=未知）。当前只透传，供后续时值/写谱使用。
+    int time_beats{0};
+    int time_beat_type{0};
     std::vector<TabColumn> columns;
     std::vector<Evidence> evidence;
     std::optional<Abstain> abstain;
@@ -86,7 +115,356 @@ struct MeasureData {
 struct MeasureContext {
     int strings{0};          // 弦数（= skeleton meta.string_count）
     bool video_scale{false}; // V 类视频尺度标记（留给阈值分支；M3-TAB 默认同一套阈值）
+    int time_beats{0};       // 本格生效拍号（0=未知）；测量层只透传，不参与 TAB 读数
+    int time_beat_type{0};
 };
+
+// 休止基类型；附点不在本期（后续 dot pass 再加）。
+enum class RestKind {
+    kWhole,
+    kHalf,
+    kQuarter,
+    kEighth,
+    kSixteenth,
+    kThirtySecond,
+    kSixtyFourth,
+    kUnknown,
+};
+
+// 一个休止字形。line_index/anchor_line 用五线自上而下索引 0..4；全=1、二=2。
+struct StaffRest {
+    RestKind kind{RestKind::kUnknown};
+    common::Rect box;             // 裁片像素
+    float x_ratio{0.0f};          // 框中心 x / 裁片宽
+    int line_index{-1};           // 最近线 0..4（所有类型）
+    int anchor_line{-1};          // 全=1，二=2；其它=-1
+    bool full_bar{false};         // 全休止且整小节
+    std::vector<common::Rect> hook_boxes;  // 钩带框（八/十六/三十二/六十四）
+    bool dotted{false};                   // 右侧有附点（dotted rest）
+    int dot_count{0};
+    std::vector<common::Rect> dot_boxes;  // 附点框（绿染）
+    double confidence{0.0};
+};
+
+// 单格休止读取结果：rests 只放已定类型；unknown 候选只进 evidence。
+struct RestData {
+    int index{0};
+    std::vector<StaffRest> rests;
+    std::vector<Evidence> evidence;
+    std::optional<Abstain> abstain;
+    std::vector<Warning> warnings;
+};
+
+// 符头：先于休止检测。位置只允许线上/线间（相邻线正中央）。
+enum class NoteHeadFill { kFilled, kHollow };
+
+// 小节内临时记号（调号已被骨架层裁掉，不在此列）。
+enum class AccidentalKind { kSharp, kFlat, kNatural };
+
+struct Accidental {
+    common::Rect box;               // 裁片像素
+    AccidentalKind kind{AccidentalKind::kSharp};
+    int notehead_index{-1};         // 右侧被修饰的符头下标；-1=未关联
+    float center_x{0.0f};
+    float center_y{0.0f};
+    float confidence{0.0f};
+};
+
+// 附点（augmentation dot）：只产出已关联到符头的点；双附点各一条。
+struct DotMark {
+    common::Rect box;               // 裁片像素
+    int notehead_index{-1};
+    float center_x{0.0f};
+    float center_y{0.0f};
+    float confidence{0.0f};
+};
+enum class NoteHeadPosition { kOnLine, kInSpace };
+
+struct NoteHead {
+    common::Rect box;             // 裁片像素
+    float cx{0.0f};
+    float cy{0.0f};
+    int line_index{-1};           // 五线 0..4；<0=上方延伸，>4=下方延伸
+    int space_index{-1};          // 0..3；<0=上方延伸，>3=下方延伸；线上时 -1
+    NoteHeadPosition position{NoteHeadPosition::kOnLine};
+    NoteHeadFill fill{NoteHeadFill::kFilled};
+    float width_deg{0.0f};
+    float height_deg{0.0f};
+    float angle_deg{0.0f};
+    // 匹配模板的椭圆几何（全轴长/角度，deg）。review 直接按它画符头椭圆，
+    // 不再用 box+angle 反解（bbox 与模板角不一定几何自洽，反解会出现极扁椭圆）。
+    float ellipse_width_deg{0.0f};
+    float ellipse_height_deg{0.0f};
+    float ellipse_angle_deg{0.0f};
+    float aspect{0.0f};
+    float confidence{0.0f};
+    bool dotted{false};          // 符头右侧有附点（dot_count 个）
+    int dot_count{0};
+    std::optional<AccidentalKind> accidental;   // 同列前置临时记号；nullopt=没有
+};
+
+// layer 1 = 最靠符干自由端；同一条梁由多根 stem 贡献时只保留一条 BeamMark。
+struct BeamMark {
+    std::array<common::PointF, 4> quad{};  // 左上/右上/右下/左下
+    int layer{1};
+    std::vector<int> stems;
+};
+
+// 一条符尾：中心线按自由端→符头排序；每条符尾独立成实例。
+struct FlagMark {
+    int stem_index{-1};
+    int hook_index{1};                     // 1 = 最外层
+    std::vector<common::PointF> centerline;  // 裁片坐标
+    std::vector<common::PointF> ink;       // 实际符尾墨迹像素（裁片坐标）
+    common::Rect box;                      // 符尾墨迹框，不含 stem
+};
+
+// 五线谱连音弧：tie（同音高延音）或 slur（不同音高连奏）。v1 只输出两端都关联到
+// 符头的弧；触格边被裁断的跨小节弧不输出（见 connector_scan.cpp 注释）。
+struct ConnectorMark {
+    std::string kind;          // "tie" / "slur"
+    int from_head{-1};         // noteheads 下标（左）
+    int to_head{-1};           // noteheads 下标（右）
+    common::Rect box;          // 弧墨迹框（裁片像素）
+    std::vector<common::PointF> points;  // 弧墨迹折线（左→右，裁片像素，每列取均值）
+};
+
+// 符干：只在符头上下找；一个 stem 可挂同 x 的多个符头（和弦）。
+struct Stem {
+    common::Rect box;
+    float x{0.0f};
+    float y_top{0.0f};
+    float y_bottom{0.0f};
+    bool up{false};
+    float length_deg{0.0f};
+    std::vector<int> notehead_indices;
+    int beam_layers{-1};  // derived：-1 未定，0 无梁，1..3 层
+    int flag_hooks{-1};   // derived：-1 未定，0 无符尾，1..3 钩
+    float confidence{0.0f};
+};
+
+// staff 各子步骤耗时（ms）：仅性能观测，不参与任何判定；由 CLI 汇总进 staff.done。
+struct StaffSymbolTimings {
+    double preprocess{0.0};             // 灰度化 + Otsu 二值化
+    double prefilter{0.0};              // 内容 bbox（findNonZero 全格扫描）
+    double template_solid{0.0};         // 实心符头模板 NCC
+    double template_hollow_small{0.0};  // 小号空心（全/二分）
+    double template_hollow_large{0.0};  // 大号空心（全音符）
+    double candidates{0.0};             // 命中点复核（补洞/覆盖率/实心度）
+    double postprocess{0.0};            // 网格吸附 / ♭ / 高度与形状门 / 去重
+    double stems{0.0};                  // 符干搜索
+    double beams{0.0};                  // 横梁搜索
+    double flags{0.0};                  // 符尾搜索
+    double accidentals{0.0};            // 临时记号模板匹配
+    double dots{0.0};                   // 附点检测
+    double connectors{0.0};             // tie/slur 弧检测
+};
+
+// staff 候选计数（仅观测，不参与任何判定；由 CLI 汇总进 staff.done.counts）。
+struct StaffSymbolCounts {
+    int thresholded{0};     // 过 NCC 阈值的候选点（按模板累加）
+    int local_max{0};       // 通过稀疏局部极大的点
+    int verified{0};        // 进入复核（补洞/覆盖率/实心度）的点
+    int hollow_checked{0};  // 进入空心判定的点（拥有 ellipse/findContours 复核）
+};
+
+struct StaffSymbols {
+    int index{0};
+    std::vector<NoteHead> noteheads;
+    std::vector<Stem> stems;
+    std::vector<BeamMark> beams;      // 横梁层几何；不复制 stem 几何
+    std::vector<FlagMark> flags;      // 符尾几何；stem.flag_hooks 是派生层数
+    std::vector<ConnectorMark> connectors;  // tie/slur 弧；按 (from_head, to_head) 排序
+    std::vector<Accidental> accidentals;  // 小节内 ♯/♭/♮（模板匹配），已关联符头
+    std::vector<DotMark> dots;            // 已关联符头的附点（双附点各一条）
+    std::vector<Evidence> evidence;
+    std::vector<Warning> warnings;
+    StaffSymbolTimings timings;
+    StaffSymbolCounts counts;
+};
+
+// 符头/符干阈值；长度单位 deg。先给默认值，后续由 P+真实字体标定。
+struct StaffSymbolOptions {
+    struct NoteHeads {
+        double line_tol_deg{0.20};
+        double space_tol_deg{0.22};
+        double outer_ring_scale{1.30};       // 外圈白环检查：椭圆放大倍数
+        double outer_ring_white_min{0.55};   // 外圈（排除谱线行）白像素比例下限
+        double dedup_dist_ratio{0.60};
+        bool operator==(const NoteHeads&) const = default;
+    } noteheads;
+
+    struct Stems {
+        double group_x_tol_deg{0.25};
+        double length_min_deg{2.0};
+        double x_right_min_ratio{0.20};
+        double x_right_max_deg{0.90};
+        double width_max_deg{0.45};
+        double ink_coverage_min{0.90};   // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
+        double drift_max_deg{0.20};
+        double attach_gap_deg{0.45};
+        double aspect_min{4.0};
+        int gap_px{3};
+        bool operator==(const Stems&) const = default;
+    } stems;
+
+    // 横梁：从 stem 自由端向符头扫；单位 deg；见 docs/plan/20261122beams_plan.md。
+    struct Beams {
+        double scan_max_deg{2.2};
+        double lead_in_deg{0.2};
+        double min_width_deg{0.8};
+        double slope_tol{0.25};
+        double thickness_min_deg{0.25};
+        double thickness_max_deg{0.65};
+        double thickness_min_ratio{1.5};
+        double thickness_max_ratio{5.0};
+        double thickness_cv_max{0.50};
+        double max_stack_gap_deg{0.6};
+        int max_layers{3};
+        double attach_tol_deg{0.15};
+        double attach_band_deg{0.50};
+        double max_pair_gap_deg{15.0};
+        double max_column_gap_deg{0.25};
+        double min_layer_width_deg{0.15};
+        double thickness_layer_tolerance{0.20};
+        double min_ink_coverage{0.80};
+        double min_column_coverage{0.70};
+        double min_column_fraction{0.70};
+        bool operator==(const Beams&) const = default;
+    } beams;
+
+    // 符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/plan/20261124flag_bay_plan.md。
+    struct Flags {
+        double max_len_deg{4.0};
+        double max_width_deg{1.5};
+        bool operator==(const Flags&) const = default;
+    } flags;
+
+    // 连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头；
+    // 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定：
+    // 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
+    struct Connectors {
+        double head_x_tol_deg{0.9};      // 端点 x 距符头中心的上限
+        double head_y_tol_deg{0.8};      // 端点 y 距符头中心的上限
+        double min_span_deg{0.8};        // 两符头/弧的最小水平跨度
+        double max_span_deg{6.0};        // 最大水平跨度
+        double max_height_deg{2.2};      // 弧外接框高上限
+        double min_thickness_deg{0.08};  // 弧厚度下限（逐列墨迹数的中位）
+        double max_thickness_deg{0.22};  // 弧厚度上限
+        double fill_max{0.45};           // 外接框填充率上限（细弧 vs 实心字形）
+        double edge_tol_deg{0.8};        // 端点 x 距符头框边缘的上限
+        double min_bow_deg{0.06};        // 弧顶偏离两端连线的下限（排除直线/谱线）
+        bool operator==(const Connectors&) const = default;
+    } connectors;
+
+    // 小节内临时记号：连通域候选 → ♯/♭/♮ 模板匹配 → 关联右侧符头。
+    struct Accidentals {
+        double width_min_deg{0.30};
+        double width_max_deg{1.60};
+        double height_min_deg{1.45};
+        double height_max_deg{3.20};
+        double area_min_deg2{0.03};
+        double aspect_min{0.15};
+        double aspect_max{0.90};
+        double coverage_min{0.82};
+        double precision_min{0.78};
+        double score_min{0.86};
+        double margin_min{0.02};        // 第一名与第二名模板分之差下限
+        double notehead_dy_max_deg{0.45};
+        double flat_dy_max_deg{0.80};          // ♭ 字形碗心定位误差比 ♯/♮ 大
+        double notehead_dx_max_deg{2.50};   // 临时记号右缘到符头中心的最大距离
+        double notehead_overlap_max{0.40};   // 与符头框重叠比例超过则不候选
+        double flat_bottom_offset_deg{0.35};  // ♭ 碗心≈音高：bbox 底边向上该值得到锚点 y
+        bool operator==(const Accidentals&) const = default;
+    } accidentals;
+
+    // 附点：小圆点候选，按“符头右侧、同空间中心”关联；线上音符的附点在线上方间。
+    struct Dots {
+        double width_min_deg{0.12};
+        double width_max_deg{0.62};
+        double height_min_deg{0.12};
+        double height_max_deg{0.62};
+        double area_min_deg2{0.01};
+        double area_max_deg2{0.30};
+        double aspect_min{0.55};
+        double aspect_max{1.80};
+        double notehead_dx_min_deg{0.75};   // 附点中心相对符头中心的最小水平距离
+        double notehead_dx_max_deg{2.50};   // 临时记号右缘到符头中心的最大距离
+        double notehead_dy_max_deg{0.40};
+        double line_dot_offset_deg{0.50};   // 线上音符：附点在线上方的空间中心
+        int max_dots_per_note{2};
+        bool operator==(const Dots&) const = default;
+    } dots;
+
+    bool operator==(const StaffSymbolOptions&) const = default;
+};
+
+// 读一个显示格的符头与符干。先完成本格全部符头，再进入符干。
+Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
+                                        const StaffSymbolOptions& options);
+
+// 每类休止的结构签名；单位 deg / deg^2。默认值只作初值，最终由 P+gallery 标定。
+struct RestTypeSpec {
+    double width_min_deg{0.0};
+    double width_max_deg{0.0};
+    double height_min_deg{0.0};
+    double height_max_deg{0.0};
+    double fill_min{0.0};
+    double fill_max{1.0};
+    double aspect_min{0.0};
+    double aspect_max{99.0};
+    double area_min_deg2{0.0};
+    double area_max_deg2{99.0};
+    int hooks_min{0};
+    int hooks_max{0};
+    bool operator==(const RestTypeSpec&) const = default;
+};
+
+// 休止阈值。所有长度单位都是五线间距 deg；缺键回退默认值。
+struct RestThresholds {
+    struct Global {
+        double band_pad_deg{0.5};
+        int line_row_pad_px{1};
+        double merge_overlap{0.35};
+        double merge_gap_deg{0.6};
+        double min_area_deg2{0.02};
+        double min_width_deg{0.35};
+        double max_width_deg{1.7};
+        double min_height_deg{0.18};
+        double max_height_deg{3.6};
+        double line_snap_deg{0.3};
+        double center_tol_deg{0.5};
+        double tab_pad_deg{0.55};
+        double hook_protrude_deg{0.3};
+        int hook_row_gap_px{2};
+        bool operator==(const Global&) const = default;
+    } global;
+
+    std::array<RestTypeSpec, 7> types{
+        RestTypeSpec{0.8, 1.6, 0.18, 0.60, 0.82, 1.0, 1.8, 8.0, 0.10, 0.95, 0, 0},
+        RestTypeSpec{0.8, 1.6, 0.18, 0.60, 0.82, 1.0, 1.8, 8.0, 0.10, 0.95, 0, 0},
+        RestTypeSpec{0.35, 1.4, 2.0, 3.6, 0.15, 0.55, 1.3, 6.0, 0.08, 2.00, 0, 0},
+        RestTypeSpec{0.35, 1.2, 1.4, 2.4, 0.20, 0.65, 1.0, 3.5, 0.08, 1.70, 1, 1},
+        RestTypeSpec{0.5, 1.4, 1.6, 2.8, 0.20, 0.65, 1.0, 4.0, 0.10, 2.35, 2, 2},
+        RestTypeSpec{0.6, 1.6, 1.8, 3.2, 0.20, 0.65, 1.0, 4.5, 0.15, 3.05, 3, 3},
+        RestTypeSpec{0.7, 1.8, 2.0, 3.6, 0.20, 0.65, 1.0, 4.5, 0.20, 3.85, 4, 4},
+    };
+
+    bool operator==(const RestThresholds&) const = default;
+};
+
+struct RestOptions {
+    bool video_scale{false};
+    RestThresholds thresholds;
+    bool operator==(const RestOptions&) const = default;
+};
+
+// 读一个显示格的五线谱休止。输入非法 -> E_MEASURE_FAILED；tab.abstain 非空时放弃 TAB 闸
+// （不返回整格 Abstain），仍按结构信号读；单个候选判不准只进 evidence，不猜。
+Result<RestData> read_rests(const skeleton::MeasureCrop& crop,
+                            const MeasureData& tab,
+                            const RestOptions& options,
+                            const StaffSymbols* symbols = nullptr);
 
 // 算法阈值：configs/measure.toml 的键与字段一一映射；单位注释里的“弦距”= TAB tab_spacing。
 struct MeasureThresholds {
@@ -105,6 +483,18 @@ struct MeasureThresholds {
         double slide_width_ratio{0.90};    // 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例
         bool operator==(const TabDigits&) const = default;
     } tab_digits;
+
+    // tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。
+    struct TabSlides {
+        double min_angle_deg{20.0};    // 斜线角度下限（更小是弦线）
+        double max_angle_deg{75.0};    // 斜线角度上限（更大是小节线/符干）
+        double min_length_deg{0.5};    // 最短斜线长度；Hough 也用它做 minLineLength
+        double max_link_gap_deg{1.2};  // 斜线到数字块的最大水平间隙
+        double max_center_dy_deg{1.5}; // 斜线中心与数字块中心的最大纵向偏差
+        double self_overlap{0.5};      // 线段外接框与数字块重叠比例超过即视为数字笔画
+        double hough_gap_deg{0.2};     // Hough 断线间隙（也是 Hough 投票阈值系数）
+        bool operator==(const TabSlides&) const = default;
+    } tab_slides;
 
     // tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
     struct Glyphs {
@@ -138,11 +528,15 @@ struct MeasureThresholds {
 struct ReadOptions {
     bool enable_ai_review{false};  // M3 恒 false；为 true 时 read_measure 加 warning，不调 AI
     MeasureThresholds thresholds;
+    bool operator==(const ReadOptions&) const = default;
 };
 
 // 从合并后的 config JSON 读取 [measure] 段（缺键/坏类型回退默认值；未知键忽略）。
 // 与 configs/measure.toml 的键一一对应。
 Result<ReadOptions> load_options(const common::Json& config);
+
+// 从 [measure.rests] 段读取休止参数；缺段/缺键回退默认值，坏类型回退默认。
+Result<RestOptions> load_rest_options(const common::Json& config);
 
 // 读一个显示格的 TAB。输入非法（空图/deg<=0/上下文非法/tab_lines 非法）-> E_MEASURE_FAILED；
 // tab_lines 弦数与 context.strings 不匹配 -> abstain；整格不可扫 -> abstain（带原因码）；
@@ -156,34 +550,35 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
                                  const MeasureContext& context,
                                  const ReadOptions& options);
 
-// 导出用的单格输入：只含小节图与相对弦位（与 read_measure 契约一致，不含页面坐标）。
-struct MeasureFrame {
-    int index{0};
-    common::Image image;              // 小节裁片（已裁 header）
-    std::vector<float> tab_lines;     // 相对裁片左上角，overlay 画列中心线用
-    int printed{0};                   // 印刷小节号（0=不可读/无），contact 标题用
-    int multi_rest_count{1};          // >1：该格代表 N 个实际小节
-    bool header_clipped{false};       // 裁片是否裁掉了系统 header 区
-};
-
-// 整曲结果容器：CLI 聚合逐格 read_measure；dump/review 共用。
-// frames 为逐格小节图+弦位（与 measures 同 index），dump/review 只读它，不接触 skeleton。
+// 整曲结果容器：CLI 聚合逐格 read_measure；dump 只读 measures/rests，不接触 skeleton。
 struct MeasureResult {
     std::vector<MeasureData> measures;
-    std::vector<MeasureFrame> frames;
+    std::vector<RestData> rests;  // 与 measures 同 index/顺序；多小节格可给空 RestData
 };
 
-// 序列化：measure.json 带 schema_version=1；字段稳定、可排序、同输入两跑逐字节一致。
+// 序列化：measure.json 带 schema_version=2；字段稳定、可排序、同输入两跑逐字节一致。
 // 单格版只返回该格对象（无 schema_version），供测试/嵌套使用。
 common::Json to_json(const MeasureData& data);
 common::Json to_json(const MeasureResult& result);
+common::Json to_json(const RestData& data);
+// 聚合的 rests.json（schema_version=1）：只含 RestData，不含 TAB。
+common::Json to_json_rests(const MeasureResult& result);
+// 单格 staff 符号（无 schema_version，供测试/嵌套使用）与聚合的 staff.json。
+common::Json to_json(const StaffSymbols& symbols);
+common::Json to_json_staff(const std::vector<StaffSymbols>& symbols);
 
-// 中间导出：<dir>/measure.json + <dir>/measure_XXX.overlay.png。
-// overlay 画数字块框 + 证据 label + 列中心线；文件必须可 decode 且可复现。
+// 中间导出：<dir>/measure.json。
 void dump(const MeasureResult& result, const common::DumpOptions& options);
 
-// 人工审核导出（平铺）：overlay 图 + annotations.measure.json（证据/弃权记录；
-// 颜色与 kind 见 docs/spec/manual_review_spec.md §1.5/§5）。
-void review_dump(const MeasureResult& result, const common::DumpOptions& options);
+// staff 符号导出：<dir>/staff.json（schema_version=4）。只读，不参与判定；
+// 不含 timings/counts（每次运行都会变，逐字节比对会失效），那些走 staff.done 事件。
+void dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOptions& options);
+
+// 休止导出：<dir>/rests.json + <dir>/annotations.rests.json。
+// variant 只写进 annotations（structure_only / with_templates），不参与评分。
+void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
+                std::string_view variant = "structure_only");
 
 }  // namespace aiaomr::measure
+
+

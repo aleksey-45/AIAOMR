@@ -28,12 +28,12 @@ cv::Scalar parse_hex_color(std::string_view hex) {
 
 double font_scale_for(const cv::Mat& canvas) {
     const double short_side = static_cast<double>(std::min(canvas.cols, canvas.rows));
-    return std::clamp(short_side * 0.012 / 30.0, 0.4, 1.2);
+    return std::clamp(short_side * 0.00025, 0.35, 0.70);
 }
 
 int line_width_for(const cv::Mat& canvas) {
-    const int short_side = std::min(canvas.cols, canvas.rows);
-    return std::clamp(short_side / 1000 + 1, 1, 3);
+    (void)canvas;
+    return 1;
 }
 
 void draw_filled_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color,
@@ -48,24 +48,177 @@ void draw_filled_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& c
     cv::addWeighted(overlay, alpha, region, 1.0 - alpha, 0.0, region);
 }
 
+void draw_filled_poly(cv::Mat& canvas, const std::vector<cv::Point>& points,
+                      const cv::Scalar& color, double alpha) {
+    if (points.size() < 3) {
+        return;
+    }
+    cv::Mat overlay = canvas.clone();
+    cv::fillConvexPoly(overlay, points, color, cv::LINE_AA);
+    cv::addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0.0, canvas);
+}
+
+void draw_filled_ellipse(cv::Mat& canvas, cv::Point center, cv::Size axes, double angle,
+                         const cv::Scalar& color, double alpha) {
+    cv::Mat overlay = canvas.clone();
+    cv::ellipse(overlay, center, axes, angle, 0.0, 360.0, color, cv::FILLED, cv::LINE_AA);
+    cv::addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0.0, canvas);
+}
+
+// 符尾只能染中心线附近的实际墨迹：既贴住符干根部，又保留符尾真实弯曲/厚度，
+// 不能把 bbox 内其它暗像素（谱线、符干、邻音）一起染。
+void tint_points(cv::Mat& canvas, const std::vector<cv::Point>& points,
+                 const cv::Scalar& color, double alpha) {
+    for (const cv::Point& point : points) {
+        if (point.x < 0 || point.y < 0 || point.x >= canvas.cols || point.y >= canvas.rows) {
+            continue;
+        }
+        cv::Vec3b& pixel = canvas.at<cv::Vec3b>(point.y, point.x);
+        pixel[0] = static_cast<uchar>(pixel[0] * (1.0 - alpha) + color[0] * alpha);
+        pixel[1] = static_cast<uchar>(pixel[1] * (1.0 - alpha) + color[1] * alpha);
+        pixel[2] = static_cast<uchar>(pixel[2] * (1.0 - alpha) + color[2] * alpha);
+    }
+}
+void tint_ink_near_polyline(cv::Mat& canvas, const cv::Rect& rect,
+                            const std::vector<cv::Point>& points, int radius,
+                            const cv::Scalar& color, double alpha) {
+    if (points.size() < 2 || radius < 1) {
+        return;
+    }
+    const cv::Rect clipped = rect & cv::Rect(0, 0, canvas.cols, canvas.rows);
+    if (clipped.empty()) {
+        return;
+    }
+    const int r2 = radius * radius;
+    for (int y = clipped.y; y < clipped.br().y; ++y) {
+        for (int x = clipped.x; x < clipped.br().x; ++x) {
+            cv::Vec3b& pixel = canvas.at<cv::Vec3b>(y, x);
+            const int sum = static_cast<int>(pixel[0]) + pixel[1] + pixel[2];
+            if (sum >= 3 * 170) {
+                continue;
+            }
+            int best = r2 + 1;
+            for (std::size_t i = 1; i < points.size() && best > r2; ++i) {
+                const cv::Point& a = points[i - 1];
+                const cv::Point& b = points[i];
+                const int dx = b.x - a.x;
+                const int dy = b.y - a.y;
+                const int len2 = dx * dx + dy * dy;
+                int t2 = 0;
+                if (len2 > 0) {
+                    const int px = x - a.x;
+                    const int py = y - a.y;
+                    const int dot = px * dx + py * dy;
+                    if (dot > 0) {
+                        const int t = dot / len2;
+                        t2 = std::min(1, std::max(0, t)) * len2;
+                    }
+                }
+                const int qx = a.x + (len2 > 0 ? (dx * t2) / len2 : 0);
+                const int qy = a.y + (len2 > 0 ? (dy * t2) / len2 : 0);
+                const int ex = x - qx;
+                const int ey = y - qy;
+                best = std::min(best, ex * ex + ey * ey);
+            }
+            if (best <= r2) {
+                pixel[0] = static_cast<uchar>(pixel[0] * (1.0 - alpha) + color[0] * alpha);
+                pixel[1] = static_cast<uchar>(pixel[1] * (1.0 - alpha) + color[1] * alpha);
+                pixel[2] = static_cast<uchar>(pixel[2] * (1.0 - alpha) + color[2] * alpha);
+            }
+        }
+    }
+}
+
 void draw_text_box(cv::Mat& canvas, int x, int y, const std::string& text,
                    const cv::Scalar& color) {
     if (text.empty()) {
         return;
     }
-    const double scale = font_scale_for(canvas);
-    const int thickness = std::max(1, line_width_for(canvas) - 1);
+    const double scale = font_scale_for(canvas) * 0.9;
+    const int thickness = 1;
     int baseline = 0;
     const cv::Size size =
         cv::getTextSize(text, cv::FONT_HERSHEY_SIMPLEX, scale, thickness, &baseline);
-    const int pad = 3;
-    const int box_w = size.width + pad * 2;
-    const int box_h = size.height + baseline + pad * 2;
-    const int left = std::clamp(x, 0, std::max(0, canvas.cols - box_w));
-    const int top = std::clamp(y - box_h, 0, std::max(0, canvas.rows - box_h));
-    cv::rectangle(canvas, cv::Rect(left, top, box_w, box_h), cv::Scalar(0, 0, 0), cv::FILLED);
-    cv::putText(canvas, text, cv::Point(left + pad, top + pad + size.height),
+    const int left = std::clamp(x, 0, std::max(0, canvas.cols - size.width));
+    const int gap = std::max(4, size.height / 2);
+    const int top = std::clamp(y - size.height - gap, 0,
+                               std::max(0, canvas.rows - size.height));
+    cv::putText(canvas, text, cv::Point(left, top + size.height),
                 cv::FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv::LINE_AA);
+}
+
+// 只给墨迹像素上色，不覆盖底图背景；用于休止符本体/钩。
+void tint_dark_pixels(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color) {
+    const cv::Rect clipped = rect & cv::Rect(0, 0, canvas.cols, canvas.rows);
+    for (int y = clipped.y; y < clipped.br().y; ++y) {
+        for (int x = clipped.x; x < clipped.br().x; ++x) {
+            cv::Vec3b& pixel = canvas.at<cv::Vec3b>(y, x);
+            const int sum = static_cast<int>(pixel[0]) + pixel[1] + pixel[2];
+            if (sum < 3 * 170) {
+                pixel = cv::Vec3b(static_cast<uchar>(color[0]),
+                                  static_cast<uchar>(color[1]),
+                                  static_cast<uchar>(color[2]));
+            }
+        }
+    }
+}
+
+// 只染字形墨迹：细横线（谱线）穿过 bbox 的暗像素不上色，避免把谱线染成色条。
+void tint_glyph_ink(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color) {
+    const cv::Rect clipped = rect & cv::Rect(0, 0, canvas.cols, canvas.rows);
+    if (clipped.empty()) {
+        return;
+    }
+    const int max_line_thickness = 3;
+    for (int y = clipped.y; y < clipped.br().y; ++y) {
+        for (int x = clipped.x; x < clipped.br().x; ++x) {
+            cv::Vec3b& pixel = canvas.at<cv::Vec3b>(y, x);
+            if (static_cast<int>(pixel[0]) + pixel[1] + pixel[2] >= 3 * 170) {
+                continue;
+            }
+            int run = 1;
+            for (int left = x - 1; left >= clipped.x; --left) {
+                const cv::Vec3b& other = canvas.at<cv::Vec3b>(y, left);
+                if (static_cast<int>(other[0]) + other[1] + other[2] >= 3 * 170) {
+                    break;
+                }
+                ++run;
+            }
+            for (int right = x + 1; right < clipped.br().x; ++right) {
+                const cv::Vec3b& other = canvas.at<cv::Vec3b>(y, right);
+                if (static_cast<int>(other[0]) + other[1] + other[2] >= 3 * 170) {
+                    break;
+                }
+                ++run;
+            }
+            if (run < static_cast<int>(clipped.width * 0.7)) {
+                pixel = cv::Vec3b(static_cast<uchar>(color[0]),
+                                  static_cast<uchar>(color[1]),
+                                  static_cast<uchar>(color[2]));
+                continue;
+            }
+            int vertical = 1;
+            for (int top = y - 1; top >= clipped.y; --top) {
+                const cv::Vec3b& other = canvas.at<cv::Vec3b>(top, x);
+                if (static_cast<int>(other[0]) + other[1] + other[2] >= 3 * 170) {
+                    break;
+                }
+                ++vertical;
+            }
+            for (int bottom = y + 1; bottom < clipped.br().y; ++bottom) {
+                const cv::Vec3b& other = canvas.at<cv::Vec3b>(bottom, x);
+                if (static_cast<int>(other[0]) + other[1] + other[2] >= 3 * 170) {
+                    break;
+                }
+                ++vertical;
+            }
+            if (vertical > max_line_thickness) {
+                pixel = cv::Vec3b(static_cast<uchar>(color[0]),
+                                  static_cast<uchar>(color[1]),
+                                  static_cast<uchar>(color[2]));
+            }
+        }
+    }
 }
 
 void draw_dashed_line(cv::Mat& canvas, cv::Point from, cv::Point to, const cv::Scalar& color,
@@ -96,16 +249,128 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
     } else if (item.kind == "seam") {
         draw_dashed_line(canvas, cv::Point(clipped.x, clipped.y),
                          cv::Point(clipped.br().x, clipped.y), color, std::max(2, thickness));
-    } else if (item.kind == "abstain") {
-        cv::rectangle(canvas, clipped, color, thickness + 1, cv::LINE_AA);
-        cv::line(canvas, clipped.tl(), clipped.br(), color, thickness + 1, cv::LINE_AA);
+    } else if (item.kind == "abstain" || item.kind == "failure") {
+        cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
+        cv::line(canvas, clipped.tl(), clipped.br(), color, 1, cv::LINE_AA);
         cv::line(canvas, cv::Point(clipped.br().x, clipped.y),
-                 cv::Point(clipped.x, clipped.br().y), color, thickness + 1, cv::LINE_AA);
+                 cv::Point(clipped.x, clipped.br().y), color, 1, cv::LINE_AA);
+        draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
     } else if (item.kind == "dropped_frame") {
-        cv::rectangle(canvas, clipped, color, std::max(3, thickness + 1), cv::LINE_AA);
+        cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
+    } else if (item.kind == "flag" && item.points.has_value()) {
+        std::vector<cv::Point> points;
+        points.reserve(item.points->size());
+        for (const common::PointF& point : *item.points) {
+            points.emplace_back(static_cast<int>(std::lround(point.x)),
+                                static_cast<int>(std::lround(point.y)));
+        }
+        tint_points(canvas, points, color, 0.70);
+    } else if (item.kind == "flag" && item.polyline.has_value()) {
+        std::vector<cv::Point> points;
+        points.reserve(item.polyline->size());
+        for (const common::PointF& point : *item.polyline) {
+            points.emplace_back(static_cast<int>(std::lround(point.x)),
+                                static_cast<int>(std::lround(point.y)));
+        }
+        if (points.size() >= 2) {
+            const int radius = std::max(2, std::min(6, item.bbox.width / 3));
+            const cv::Rect rect(item.bbox.x, item.bbox.y, item.bbox.width,
+                                item.bbox.height);
+            tint_ink_near_polyline(canvas, rect, points, radius, color, 0.70);
+        }
+    } else if (item.kind == "beam" && item.quad.has_value()) {
+        std::vector<cv::Point> points;
+        points.reserve(item.quad->size());
+        for (const common::PointF& point : *item.quad) {
+            points.emplace_back(static_cast<int>(std::lround(point.x)),
+                                static_cast<int>(std::lround(point.y)));
+        }
+        if (points.size() >= 2) {
+            draw_filled_poly(canvas, points, color, 0.70);
+            cv::polylines(canvas, points, true, color, 1, cv::LINE_AA);
+        }
+    } else if (item.kind == "staff_box") {
+        if (has_box) {
+            cv::rectangle(canvas, clipped, color, 1, cv::LINE_8);
+        }
+    } else if (item.kind == "staff_ellipse") {
+        if (has_box) {
+            const cv::Point center(clipped.x + clipped.width / 2,
+                                   clipped.y + clipped.height / 2);
+            cv::Size axes(std::max(1, clipped.width / 2),
+                          std::max(1, clipped.height / 2));
+            if (item.ellipse_axes.has_value()) {
+                axes = cv::Size(
+                    std::max(1, static_cast<int>(std::lround(item.ellipse_axes->x / 2.0f))),
+                    std::max(1, static_cast<int>(std::lround(item.ellipse_axes->y / 2.0f))));
+            }
+            draw_filled_ellipse(canvas, center, axes, item.angle_deg, color, 0.70);
+            cv::ellipse(canvas, center, axes, item.angle_deg, 0.0, 360.0, color, 1,
+                        cv::LINE_8);
+        }
+    } else if (item.kind == "glyph" || item.kind == "rest_hook") {
+        if (has_box) {
+            tint_glyph_ink(canvas, clipped, color);
+        }
+    } else if (item.kind == "staff_line") {
+        // 符干：1 px 细线（中心 x 贯穿 bbox 的 y 范围），不是外接框。
+        if (has_box) {
+            const int x = clipped.x + clipped.width / 2;
+            cv::line(canvas, cv::Point(x, clipped.y), cv::Point(x, clipped.br().y - 1), color, 1,
+                     cv::LINE_8);
+        }
+    } else if (item.kind == "ink") {
+        if (has_box) {
+            tint_dark_pixels(canvas, clipped, color);
+        }
+    } else if (item.kind == "rest") {
+        if (has_box) {
+            tint_glyph_ink(canvas, clipped, color);
+            cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
+            draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
+        }
+    } else if (item.kind == "tab_digit" || item.kind == "tab_mute") {
+        if (has_box) {
+            cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
+            draw_text_box(canvas, clipped.x, clipped.y, item.label, color);
+        }
+    } else if (item.kind == "tie") {
+        // 连音线：2 px 青线，沿 bbox 水平中心贯穿。
+        if (has_box) {
+            const int y = clipped.y + clipped.height / 2;
+            cv::line(canvas, cv::Point(clipped.x, y), cv::Point(clipped.br().x - 1, y), color, 2,
+                     cv::LINE_AA);
+        }
+    } else if (item.kind == "slide") {
+        // 滑音斜线：沿检测到的墨迹折线画 2 px 橙线；折线缺失时退化为 bbox 框。
+        if (item.polyline.has_value() && item.polyline->size() >= 2) {
+            std::vector<cv::Point> points;
+            points.reserve(item.polyline->size());
+            for (const common::PointF& point : *item.polyline) {
+                points.emplace_back(static_cast<int>(std::lround(point.x)),
+                                    static_cast<int>(std::lround(point.y)));
+            }
+            cv::polylines(canvas, points, false, color, 2, cv::LINE_AA);
+        } else if (has_box) {
+            cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
+        }
+    } else if (item.kind == "staff_tie" || item.kind == "staff_slur") {
+        // staff tie/slur 弧：颜色由 item.color 决定，沿弧墨迹折线画 2 px；无折线退化 bbox 框。
+        if (item.polyline.has_value() && item.polyline->size() >= 2) {
+            std::vector<cv::Point> points;
+            points.reserve(item.polyline->size());
+            for (const common::PointF& point : *item.polyline) {
+                points.emplace_back(static_cast<int>(std::lround(point.x)),
+                                    static_cast<int>(std::lround(point.y)));
+            }
+            cv::polylines(canvas, points, false, color, 2, cv::LINE_AA);
+        } else if (has_box) {
+            cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
+        }
     } else if (has_box && (item.kind == "content" || item.kind == "crop" ||
-                           item.kind == "measure" || item.kind == "system")) {
-        cv::rectangle(canvas, clipped, color, std::max(2, thickness), cv::LINE_AA);
+                           item.kind == "measure" || item.kind == "system" ||
+                           item.kind == "signature")) {
+        cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
     }
 
     if (!item.label.empty()) {
@@ -202,6 +467,25 @@ cv::Mat render_review_page(const ReviewPage& page, double scale) {
                         static_cast<int>(std::lround(item.bbox.y * scale)),
                         static_cast<int>(std::lround(item.bbox.width * scale)),
                         static_cast<int>(std::lround(item.bbox.height * scale))};
+        if (out.quad.has_value()) {
+            for (common::PointF& point : *out.quad) {
+                point.x = static_cast<float>(point.x * scale);
+                point.y = static_cast<float>(point.y * scale);
+            }
+        }
+        // 折线/墨迹点也是页面坐标，必须与 bbox 一起缩放，否则大图缩存时画到图外。
+        if (out.polyline.has_value()) {
+            for (common::PointF& point : *out.polyline) {
+                point.x = static_cast<float>(point.x * scale);
+                point.y = static_cast<float>(point.y * scale);
+            }
+        }
+        if (out.points.has_value()) {
+            for (common::PointF& point : *out.points) {
+                point.x = static_cast<float>(point.x * scale);
+                point.y = static_cast<float>(point.y * scale);
+            }
+        }
         return out;
     };
     for (const auto& item : page.items) {
