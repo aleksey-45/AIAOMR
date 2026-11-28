@@ -368,7 +368,7 @@ struct SkeletonThresholds {
         double digit_margin{0.05};            // 第一名与第二名分差下限（0..1）
         double first_cell_inset_deg{0.50};    // 首格左界内缩（deg）
         double video_band_min_deg{0.30};      // V 视频尺度：位置带下界（deg）
-        double video_glyph_min_height_deg{0.70};    // V 视频尺度：字高带（deg）
+        double video_glyph_min_height_deg{0.80};    // V 视频尺度：字高带（deg）
         double video_glyph_max_height_deg{1.70};
         double video_digit_accept{0.55};      // V 视频尺度：模板分下限
         double video_merge_gap_deg{0.80};     // V 视频尺度：多位数合并间隙（deg）
