@@ -21,7 +21,8 @@ namespace {
 // 只输出“完整行”：staff 五线齐全且 TAB 块存在（容忍高亮压浅导致漏 1 根 TAB 弦）。被帧顶/
 // 底切半的行先作为 partial 收集：按行布局先验（staff1→tab1 距离、TAB 弦距）把“上帧 staff
 // 半行 + 下帧 TAB 半行”跨帧配对，再用竖线（小节线）x 对齐校验，能补成完整行的合并输出
-// （row_partial_merged），否则丢弃并记 row_partial_dropped。完整行与合并行一起做内容去重；
+// （row_partial_merged）；没合上但同内容已在别的帧完整出现时记 row_partial_covered，否则记
+// row_partial_unmerged。完整行与合并行一起做内容去重；
 // 输出行顺序按首次出现的帧序，保证确定性（skeleton 会按印刷小节号重排）。
 constexpr int kRowCompleteStaffLines = 5;
 constexpr int kRowMinTabLines = 3;
@@ -946,6 +947,87 @@ int whiten_margin_overlays(common::Image& image, Mask& mask, int content_y0, int
     return wiped_rows;
 }
 
+// 线块内容 NCC：取 band 里 staff 块（优先）或 TAB 块的行窗口，跳过谱线/TAB 弦行后算 NCC。
+// 用于判定“被帧底/帧顶切半的行是否在某帧完整行里已经出现过”（同内容 → 覆盖，不重复输出）。
+double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
+                      const GrayImage& sample_b, const SystemBand& band_b,
+                      double staff_spacing) {
+    if (sample_a.empty() || sample_b.empty()) {
+        return -1.0;
+    }
+    const GrayImage a = column_sample(sample_a, 160);
+    const GrayImage b = column_sample(sample_b, 160);
+    if (a.empty() || b.empty()) {
+        return -1.0;
+    }
+    const auto pick_block = [](const SystemBand& band, int offset) {
+        std::vector<int> centers = drop_edge_centers(band.first_line_centers);
+        if (centers.empty()) {
+            centers = drop_edge_centers(band.second_line_centers);
+        }
+        if (centers.empty()) {
+            return std::pair<int, int>{band.y0, band.y1};
+        }
+        return std::pair<int, int>{centers.front() + offset, centers.back() + offset};
+    };
+    const auto [first_begin, first_end] = pick_block(band_a, 0);
+    const auto [second_begin, second_end] = pick_block(band_b, 0);
+    const int pad = std::max(4, static_cast<int>(std::lround(staff_spacing * 0.25)));
+    const int begin_a = std::clamp(first_begin - band_a.y0 - pad, 0, std::max(0, a.height - 1));
+    const int begin_b = std::clamp(second_begin - band_b.y0 - pad, 0, std::max(0, b.height - 1));
+    const int span_rows = std::max(8, static_cast<int>(std::lround(staff_spacing * 4.0)) + 2 * pad);
+    const int rows = std::min({span_rows, a.height - begin_a, b.height - begin_b});
+    if (rows < 8) {
+        return -1.0;
+    }
+    const int columns = std::min(a.width, b.width);
+    if (columns < 8) {
+        return -1.0;
+    }
+    const auto is_line_row = [columns](const GrayImage& image, int y) {
+        int dark = 0;
+        for (int x = 0; x < columns; ++x) {
+            dark += image.at(x, y) < 200 ? 1 : 0;
+        }
+        return dark * 100 >= columns * 35;
+    };
+    double sum_a = 0.0;
+    double sum_b = 0.0;
+    double sq_a = 0.0;
+    double sq_b = 0.0;
+    double cross = 0.0;
+    std::size_t count = 0;
+    for (int y = 0; y < rows; ++y) {
+        const int upper_y = begin_a + y;
+        const int lower_y = begin_b + y;
+        if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
+            continue;
+        }
+        for (int x = 0; x < columns; ++x) {
+            const double value_a = static_cast<double>(a.at(x, upper_y));
+            const double value_b = static_cast<double>(b.at(x, lower_y));
+            sum_a += value_a;
+            sum_b += value_b;
+            sq_a += value_a * value_a;
+            sq_b += value_b * value_b;
+            cross += value_a * value_b;
+            ++count;
+        }
+    }
+    if (count < 100) {
+        return -1.0;
+    }
+    const double inv = 1.0 / static_cast<double>(count);
+    const double mean_a = sum_a * inv;
+    const double mean_b = sum_b * inv;
+    const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
+    const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
+    if (var_a < 1e-6 || var_b < 1e-6) {
+        return -1.0;
+    }
+    return (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+}
+
 StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                                  std::span<const Mask> masks, const PurifyOptions& options,
                                  int* row_count) {
@@ -1119,10 +1201,12 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             "row mode: merged partial row frame " + std::to_string(plan.row.frame) + " band " +
             std::to_string(plan.row.band) + " [row " + std::to_string(plan.row.upper_y0) + "," +
             std::to_string(images[plan.row.frame].height) + ") + frame " +
-            std::to_string(plan.row.lower_frame) + " band " +
-            std::to_string(top_ref.band) + " [1," + std::to_string(plan.row.lower_end) +
-            ") (shift=" + std::to_string(plan.row.lower_shift) + ", profile=" +
-            std::to_string(plan.score) + ")");
+            std::to_string(plan.row.lower_frame) + " band " + std::to_string(top_ref.band) +
+            " [1," + std::to_string(plan.row.lower_end) +
+            "); staff lines 1-5, TAB strings 1-" + std::to_string(prior.tab_lines) +
+            ", seam at upper frame bottom, shift=" +
+            std::to_string(plan.row.lower_shift) + ", confidence=" +
+            std::to_string(plan.score));
         merged_rows.push_back(plan.row);
     }
     for (const std::string& message : merged_warnings) {
@@ -1132,45 +1216,103 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         warning.where = std::nullopt;
         out.warnings.push_back(std::move(warning));
     }
-    // 未合并的 partial 仍按帧丢弃并记 warning（保留原格式，作为下一步/诊断证据）。
-    std::vector<std::string> dropped_per_frame(frames.size());
+    // 未合并的 partial：先判定是否“被完整行覆盖”（同一行在别的帧里完整出现，只是本帧切半），
+    // 用 staff/TAB 线块内容 NCC 比较；剩下的记 row_partial_unmerged（不再静默丢弃）。
+    int covered_count = 0;
+    int unmerged_count = 0;
+    std::vector<PurifyWarning> coverage_warnings;
+    const auto complete_row_refs = complete_rows;
+    const auto record_covered = [&](const RowRef& partial, const RowRef& complete) {
+        ++covered_count;
+        PurifyWarning warning;
+        warning.code = "row_partial_covered";
+        warning.message = "row mode: partial row frame " +
+                          std::to_string(partial.frame) + " band " +
+                          std::to_string(partial.band) + " covered by complete row frame " +
+                          std::to_string(complete.frame) + " band " +
+                          std::to_string(complete.band);
+        warning.where = std::nullopt;
+        coverage_warnings.push_back(std::move(warning));
+    };
+    const auto record_unmerged = [&](const RowRef& partial) {
+        ++unmerged_count;
+        const SystemBand& band = frames[partial.frame].bands[partial.band];
+        std::string missing_block;
+        if (band.staff_lines >= 4) {
+            missing_block = "staff half present (number row + 5 staff lines), missing TAB half";
+        } else if (band.tab_lines >= 1) {
+            missing_block = "TAB half present, missing staff half + printed number row";
+        } else {
+            missing_block = "no staff/TAB block complete enough to rebuild the row";
+        }
+        PurifyWarning warning;
+        warning.code = "row_partial_unmerged";
+        warning.message =
+            "row mode: unmerged partial row frame " + std::to_string(partial.frame) +
+            " band " + std::to_string(partial.band) + " (y=[" + std::to_string(band.y0) +
+            "," + std::to_string(band.y1) + ") staff=" + std::to_string(band.staff_lines) +
+            " tab=" + std::to_string(band.tab_lines) + "): " + missing_block +
+            "; no complete row with matching content (line-block NCC < 0.90) and no"
+            " complementary partial -> this row may be missing in the purified page";
+        warning.where = std::nullopt;
+        coverage_warnings.push_back(std::move(warning));
+    };
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
         if (used[index]) {
             continue;
         }
-        const RowRef& ref = bottom_fragments[index];
-        const SystemBand& band = frames[ref.frame].bands[ref.band];
-        std::string& text = dropped_per_frame[ref.frame];
-        if (!text.empty()) {
-            text += "; ";
+        const RowRef& partial = bottom_fragments[index];
+        const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
+        bool covered = false;
+        for (const RowRef& complete : complete_row_refs) {
+            if (complete.frame == partial.frame) {
+                continue;
+            }
+            const SystemBand& complete_band = frames[complete.frame].bands[complete.band];
+            if (complete_band.staff_lines != partial_band.staff_lines) {
+                continue;
+            }
+            const double ncc = line_block_ncc(
+                frames[partial.frame].samples[partial.band], partial_band,
+                frames[complete.frame].samples[complete.band], complete_band,
+                prior.staff_spacing);
+            if (ncc >= 0.90) {
+                record_covered(partial, complete);
+                covered = true;
+                break;
+            }
         }
-        text += "y=[" + std::to_string(band.y0) + "," + std::to_string(band.y1) +
-                ") staff=" + std::to_string(band.staff_lines) +
-                " tab=" + std::to_string(band.tab_lines);
+        if (!covered) {
+            record_unmerged(partial);
+        }
     }
     for (std::size_t index = 0; index < top_fragments.size(); ++index) {
         if (used[bottom_fragments.size() + index]) {
             continue;
         }
-        const RowRef& ref = top_fragments[index];
-        const SystemBand& band = frames[ref.frame].bands[ref.band];
-        std::string& text = dropped_per_frame[ref.frame];
-        if (!text.empty()) {
-            text += "; ";
+        const RowRef& partial = top_fragments[index];
+        const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
+        bool covered = false;
+        for (const RowRef& complete : complete_row_refs) {
+            if (complete.frame == partial.frame) {
+                continue;
+            }
+            const SystemBand& complete_band = frames[complete.frame].bands[complete.band];
+            const double ncc =
+                line_block_ncc(frames[partial.frame].samples[partial.band], partial_band,
+                               frames[complete.frame].samples[complete.band], complete_band,
+                               prior.staff_spacing);
+            if (ncc >= 0.90) {
+                record_covered(partial, complete);
+                covered = true;
+                break;
+            }
         }
-        text += "y=[" + std::to_string(band.y0) + "," + std::to_string(band.y1) +
-                ") staff=" + std::to_string(band.staff_lines) +
-                " tab=" + std::to_string(band.tab_lines);
+        if (!covered) {
+            record_unmerged(partial);
+        }
     }
-    for (std::size_t frame_index = 0; frame_index < frames.size(); ++frame_index) {
-        if (dropped_per_frame[frame_index].empty()) {
-            continue;
-        }
-        PurifyWarning warning;
-        warning.code = "row_partial_dropped";
-        warning.message = "row mode: frame " + std::to_string(frame_index) +
-                          " dropped partial row(s): " + dropped_per_frame[frame_index];
-        warning.where = std::nullopt;
+    for (PurifyWarning& warning : coverage_warnings) {
         out.warnings.push_back(std::move(warning));
     }
     if (complete_rows.empty() && merged_rows.empty()) {
@@ -1386,10 +1528,11 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     summary.code = "row_mode_packed";
     summary.message = "row mode: " + std::to_string(images.size()) + " frames -> " +
                       std::to_string(complete_rows.size()) + " complete rows + " +
-                      std::to_string(merged_rows.size()) + " merged partial rows (" +
+                      std::to_string(merged_rows.size()) + " merged partial rows + " +
+                      std::to_string(covered_count) + " covered partials (" +
                       std::to_string(partial_total) + " partials, " +
-                      std::to_string(partial_total - merged_rows.size() * 2) +
-                      " dropped, " + std::to_string(candidates.size() - rows.size()) +
+                      std::to_string(unmerged_count) + " unmerged, " +
+                      std::to_string(candidates.size() - rows.size()) +
                       " duplicates) -> " + std::to_string(rows.size()) + " unique rows on " +
                       std::to_string(out.pages.size()) + " page(s); page adaptive cuts=" +
                       page_cuts + "; input order check=" + std::to_string(order_check.matched) +

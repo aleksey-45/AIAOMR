@@ -27,7 +27,7 @@ struct Mask {
 struct PurifiedPage {
     Image image;                 // RGB 8-bit，净化后整页；restack=true 时是重排页
     Rect content;                // 页面内的有效乐谱区域
-    Mask mask;                   // 与 image 同尺寸；P 类可全 0
+    Mask mask;                   // 可选证据：默认空；非空时与 image 同尺寸（keep_page_mask）
     int index;                   // 从 0 开始
     std::string source_id;       // 原文件名/帧号/段号
     std::vector<int> seams;      // 拼接接缝 y；重排页为空
@@ -61,7 +61,10 @@ struct PurifiedSet {
 约束：
 
 - `content` 必须在 `image` 内，且不包含黑边/纯白边/UI。
-- `mask` 与 `image` 同宽高；`mask=255` 表示该区域无证据（UI/滚动条/遮挡），下游必须 abstain。
+- 页面级 `mask` 是**可选证据**，默认不产出（`PurifyOptions::keep_page_mask=false`）：
+  P 类不做 UI 检测，恒无信息；V 类拼完页后只剩 dump/review 用途。
+  开启后 `mask` 与 `image` 同宽高，`mask=255` 表示该区域无证据（UI/滚动条/遮挡）。
+  skeleton/measure 当前不读页面级 mask，别把它当"下游必须 abstain"的契约。
 - 掩码只标记，不修改像素；不做 inpaint/生成。
 - `source_id` 用原文件名或 `frame_003`/`segment_002`，便于追溯。
 - 输出页顺序稳定；V/S 拼页失败时输出多页而不是强拼。
@@ -107,7 +110,7 @@ orient → normalize → content_crop → deskew(可选) → page
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
-- `mask` 全 0；不做 UI 检测。
+- 不产页面级 `mask`；不做 UI 检测。
 - 内容框外扩 1%；只保留乐谱区域。
 - 倾斜仅在 `0.5° < |skew| ≤ 5°` 时旋转；>5° 记 `deskew_skipped`。
 
@@ -137,6 +140,20 @@ frames → order → dedupe → stitch → crop → page(s)
   `purify` 不做内容重排；`assessment` 的 `manifest.images` 数组顺序即该契约，测试单元用
   `frame_order: "top_to_bottom"` 显式声明。顺序错了应报错/记 warning，而不是猜。
 - 一帧一页；拼接后一页。
+
+行模式（`row_mode`，V 无序截图；行序不保证，skeleton 按印刷号排序）的 partial 行处置：
+
+- 帧底/帧顶被切半的系统行先作为 partial 收集，按下述顺序结案，全部记 warning、不静默丢弃：
+  - `row_partial_merged`：staff 半行 + TAB 半行按行布局先验（staff1→tab1、TAB 弦距）与
+    竖线 x 对齐补成完整行；warning 带来源帧/band、覆盖的 staff 线 1–5 与 TAB 弦 1..N、
+    接缝位置（上帧底）、shift、置信度；合并行参与去重/打包。
+  - `row_partial_covered`：同一行在别的帧里已完整出现（用 staff/TAB 线块内容 NCC ≥0.90
+    判定，同内容只保留完整行）；不重复输出、不计入 drop。
+  - `row_partial_unmerged`：既补不齐、也没有同内容完整行；保留 warning 说明帧/band 与
+    缺的块（这些行不会进入净化页，下游审计据此知道可能有缺内容）。
+- `row_partial_covered`/`row_partial_unmerged` 取代旧的 `row_partial_dropped`；
+  行 provenance 走 `SystemOrigin.merged_from`（来源帧 + 行区间）与 `merge_confidence`
+  （下游 skeleton dump 的 systems.json 可见），精确覆盖的线 ID/接缝页坐标在 warning 文本里。
 
 ### 3.3 S：滚动条截图/长图
 
@@ -176,7 +193,7 @@ segments → dedupe → stitch → crop → page
 - 估计：行 run 的中位斜率/Hough；角度分辨率 0.01°。
 - 触发：`0.5° < |skew| ≤ 5°`；`|skew| > 5°` 不转，`deskew_skipped`。
 - 旋转：双三次，白底扩展；输出尺寸取旋转后外接框。
-- 旋转后重新算 content；mask 按同一变换重采样（最近邻）。
+- 旋转后重新算 content；`keep_page_mask` 开启时 mask 按同一变换重采样（最近邻），否则丢弃。
 
 ### 4.5 ui_mask
 
@@ -185,6 +202,8 @@ segments → dedupe → stitch → crop → page
 - 不修改像素；只提供“无证据”区域。
 - 覆盖率 > `max_ui_cover`：warning `mask_high_coverage`，仍输出。
 - 对 P 类不启用。
+- 每帧的 UI mask 参与涂白与拼页对齐；**拼页完成后**的页面级 mask 默认丢弃，
+  只有 `keep_page_mask`（CLI 的 `--dump`/`--review`）才随页保留作证据。
 
 ### 4.6 order / dedupe / stitch
 
@@ -263,12 +282,13 @@ CLI 只在显式 `--class P` 且不停在 recognition 时启用流式，其余�
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。
-- 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；mask 与图同尺寸。
+- 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；页面级 mask 默认空，
+  `keep_page_mask` 开启时与图同尺寸。
 - 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。
 - 验收：
   - P：内容框 IoU ≥0.95（人工框）；无黑边/白边；
   - V/S：拼接后小节不重不漏；接缝不切音符；帧序正确；
-  - 确定性：同输入两跑 `image/content/mask` 逐字节一致（时间字段除外）。
+  - 确定性：同输入两跑 `image/content` 逐字节一致（时间字段除外）；`keep_page_mask` 时 mask 亦然。
 
 ## 9. 性能与依赖
 

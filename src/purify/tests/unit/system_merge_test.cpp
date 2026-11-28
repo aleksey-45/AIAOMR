@@ -315,9 +315,12 @@ TEST_CASE("row mode: 乱序帧只保留完整行、跨帧去重后打包成页",
     CHECK(total_rows(ordered_out) == 5);
     const StitchOutput shuffled_out = run_stitch_rows(shuffled);
     CHECK(total_rows(shuffled_out) == 5);
-    // 系统 2 在两帧都完整 → 只留一份；被帧底/帧顶切半的行丢弃并记 warning。
+    // 系统 2 在两帧都完整 → 只留一份；被帧底/帧顶切半的行由同一行的完整观测覆盖
+    // （row_partial_covered）或判为无法合并（row_partial_unmerged），不再静默丢弃。
     CHECK(count_warnings(ordered_out, "row_duplicate_dropped") == 1);
-    CHECK(count_warnings(ordered_out, "row_partial_dropped") >= 1);
+    CHECK(count_warnings(ordered_out, "row_partial_covered") +
+              count_warnings(ordered_out, "row_partial_unmerged") >=
+          1);
     CHECK(count_warnings(shuffled_out, "row_duplicate_dropped") == 1);
     // 打包后的每一行都保持完整 staff 五线 + TAB 四弦。
     for (const aiaomr::purify::detail::StitchedPage& page : shuffled_out.pages) {
@@ -344,7 +347,9 @@ TEST_CASE("row mode: 有序输入自动回旧拼接路径、乱序才走行模�
     const StitchOutput auto_ordered = run_stitch_auto(ordered);
     CHECK(count_warnings(auto_ordered, "row_mode_skipped_ordered_input") == 1);
     CHECK(count_warnings(auto_ordered, "row_mode_packed") == 0);
-    CHECK(count_warnings(auto_ordered, "row_partial_dropped") == 0);
+    CHECK(count_warnings(auto_ordered, "row_partial_merged") == 0);
+    CHECK(count_warnings(auto_ordered, "row_partial_covered") == 0);
+    CHECK(count_warnings(auto_ordered, "row_partial_unmerged") == 0);
     CHECK(count_warnings(auto_ordered, "row_duplicate_dropped") == 0);
     const StitchOutput old_path = run_stitch(ordered);
     REQUIRE(auto_ordered.pages.size() == old_path.pages.size());
