@@ -162,7 +162,7 @@ count_line_row_pad_px = 1            # 擦谱线行时上下各扩的像素（px
 # ---- printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数）----
 [skeleton.video]
 video_printed_band_min_deg = 0.30    # 印刷号：位置带下界（deg）
-video_printed_glyph_min_height_deg = 0.70  # 印刷号：字高带（deg）
+video_printed_glyph_min_height_deg = 0.80  # 印刷号：字高带（deg）；0.70 会让断笔碎片误读（yuai 9）
 video_printed_glyph_max_height_deg = 1.70
 video_printed_digit_accept = 0.55    # 印刷号：模板分下限（0..1）
 video_printed_merge_gap_deg = 0.80   # 印刷号：多位数合并间隙（deg）
