@@ -18,6 +18,9 @@ struct TemplateScore {
     double coverage{0.0};
     double precision{0.0};
     double score{0.0};
+    // 诊断：raw 模板分 vs 加权 ZNCC（rescued 时 score 仍保留原几何分，便于下游排序）。
+    double raw_score{0.0};
+    double weighted_ncc{0.0};
 };
 
 // 把 deg=17 基准模板按目标宽度/高度最近邻缩放。

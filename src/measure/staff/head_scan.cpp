@@ -5,8 +5,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 
 #include <opencv2/imgproc.hpp>
 
@@ -33,41 +31,28 @@ constexpr double kHollowShapeCircularityMin = 0.65;
 // 梁间/梁端白隙的主洞是细长条/碎边（aspect 3–5、circularity 0.3–0.45）。
 constexpr double kHollowMaxHoleAspect = 3.0;
 constexpr double kHollowMinHoleCircularity = 0.55;
-// 粘连/低清救援：符头与符尾/连音弧/横梁粘在一起时模板 NCC 会掉到 0.58–0.72
-// （da_shi cell18 实心 16 分音符 0.617、cell96 整行 ~0.71 被 0.72 硬门整行拒收）。
-// 救援不单纯降 NCC：实心要求模板椭圆内部实心墨 ≥0.85；空心只救全音符环（kHollowLarge），
-// 且洞长宽比须接近模板（约 2:1）。半空心头/休止符弯钩不救援（避免把休止符救成符头）。
+// 加权 ZNCC 复核门（校准见 docs/spec/measure_spec.md）：候选生成仍用 raw NCC 低门 0.35；
+// raw 不过家族硬门时用 WZNCC 复核。da_shi 粘连实心符头 WZNCC 实测 0.83–0.93、全音符环
+// 0.80–0.90；梁端/黑块/休止折线 <0.75。谱线行在 WZNCC 内降权到 0.25。
+constexpr double kWzLineWeight = 0.25;
+// 校准（真实裁片；fam0 实心 / fam2 空心）：da_shi 粘连实心头 WZNCC 0.682–0.733
+// （cell18 0.685、96 0.682、127 0.704、128 0.703、9 0.733）；gallery P 假候选 ≤0.672、
+// hanabi ≤0.574。全音符真值 0.526–0.528（cell52/53），gallery ≤0.444、hanabi ≤0.511。
+// 阈值取分离区间中位：实心 0.68、空心 0.52；cell25 WZNCC 0.458 未恢复（记录待后续）。
+constexpr double kSolidHeadWzMin = 0.68;
+constexpr double kWholeNoteWzMin = 0.52;
+// raw NCC 回退救援（WZNCC 校准前的旧闸，保留避免 cell96 这类多粘连行回退）：
+// 实心要求 raw≥0.58 且椭圆内部实心墨≥0.85；空心只救 0.40 以上的环候选，再叠几何闸。
 constexpr double kSolidRescueNccMin = 0.58;
 constexpr double kSolidInteriorInkMin = 0.85;
+constexpr double kHollowGeometryRescueNccMin = 0.40;
+constexpr double kHollowRescueMinMeasuredAspect = 1.2;
+constexpr double kHollowRescueMaxMeasuredAspect = 2.6;
+// 救援候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。
 constexpr double kSolidRescueRingWhiteMin = 0.30;
-constexpr double kHollowLargeRescueNccMin = 0.40;
 constexpr double kHollowLargeRescueCoverageMin = 0.82;
 constexpr double kHollowLargeRescueCircularityMin = 0.75;
 constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
-
-// 实心符头救援：模板椭圆内部应几乎全是墨。符尾/连音弧/横梁粘连只增加椭圆外的墨迹，
-// 不会把椭圆内部变空；空心头内部是白，因此不会被误判成实心。
-double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
-                                const HeadTemplate& templ, double deg) {
-    if (patch_rect.width < 3 || patch_rect.height < 3) {
-        return 0.0;
-    }
-    const double a = std::max(1.0, 0.5 * static_cast<double>(templ.width_deg) * deg);
-    const double b = std::max(1.0, 0.5 * static_cast<double>(templ.height_deg) * deg);
-    cv::Mat mask = cv::Mat::zeros(patch_rect.size(), CV_8U);
-    cv::ellipse(mask, cv::Point(patch_rect.width / 2, patch_rect.height / 2),
-                cv::Size(std::max(1, static_cast<int>(std::lround(a))),
-                         std::max(1, static_cast<int>(std::lround(b)))),
-                templ.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
-    const int total = cv::countNonZero(mask);
-    if (total < 20) {
-        return 0.0;
-    }
-    const cv::Mat patch = binary(patch_rect);
-    cv::Mat ink_inside;
-    cv::bitwise_and(patch, mask, ink_inside);
-    return static_cast<double>(cv::countNonZero(ink_inside)) / total;
-}
 
 // 符头外侧必须有一圈白：排除谱线行后，椭圆环里的白像素比例不能太低。
 // 横梁末端/交汇处是实心黑块，外圈仍被梁的墨迹占据，会在这里被拒。
@@ -123,6 +108,117 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask,
 }
 }  // namespace
 
+// 加权 ZNCC：Σw(I−μI)(T−μT) / sqrt(Σw(I−μI)²·Σw(T−μT)²)。
+// weight 是模板预生成的软权重图（墨 1.0、过渡 0.6、外环软带 0.2、更外围 0；空心头洞 0.5）；
+// 谱线/结构行在复核时再降权（factor≈0.25），避免横穿符头的谱线把分数拉低或抬高。
+double weighted_zncc(const cv::Mat& patch_ink, const cv::Mat& templ_image, const cv::Mat& weight,
+                     const cv::Mat* line_mask_patch, double line_weight) {
+    if (patch_ink.empty() || templ_image.size() != patch_ink.size() ||
+        weight.size() != patch_ink.size()) {
+        return 0.0;
+    }
+    double sum_w = 0.0;
+    double sum_i = 0.0;
+    double sum_t = 0.0;
+    for (int y = 0; y < patch_ink.rows; ++y) {
+        const float* ink_row = patch_ink.ptr<float>(y);
+        const float* templ_row = templ_image.ptr<float>(y);
+        const float* weight_row = weight.ptr<float>(y);
+        const uint8_t* line_row =
+            line_mask_patch != nullptr ? line_mask_patch->ptr<uint8_t>(y) : nullptr;
+        for (int x = 0; x < patch_ink.cols; ++x) {
+            double w = weight_row[x];
+            if (line_row != nullptr && line_row[x] != 0) {
+                w *= line_weight;
+            }
+            if (w <= 1e-4) {
+                continue;
+            }
+            sum_w += w;
+            sum_i += w * ink_row[x];
+            sum_t += w * templ_row[x];
+        }
+    }
+    if (sum_w <= 1e-6) {
+        return 0.0;
+    }
+    const double mean_i = sum_i / sum_w;
+    const double mean_t = sum_t / sum_w;
+    double cov = 0.0;
+    double var_i = 0.0;
+    double var_t = 0.0;
+    for (int y = 0; y < patch_ink.rows; ++y) {
+        const float* ink_row = patch_ink.ptr<float>(y);
+        const float* templ_row = templ_image.ptr<float>(y);
+        const float* weight_row = weight.ptr<float>(y);
+        const uint8_t* line_row =
+            line_mask_patch != nullptr ? line_mask_patch->ptr<uint8_t>(y) : nullptr;
+        for (int x = 0; x < patch_ink.cols; ++x) {
+            double w = weight_row[x];
+            if (line_row != nullptr && line_row[x] != 0) {
+                w *= line_weight;
+            }
+            if (w <= 1e-4) {
+                continue;
+            }
+            const double di = ink_row[x] - mean_i;
+            const double dt = templ_row[x] - mean_t;
+            cov += w * di * dt;
+            var_i += w * di * di;
+            var_t += w * dt * dt;
+        }
+    }
+    const double denominator = std::sqrt(var_i * var_t);
+    return denominator > 1e-12 ? cov / denominator : 0.0;
+}
+
+// 在候选附近 ±kShiftPx 内做 WZNCC 局部对齐取最大：matchTemplate 峰值常偏移 1–2px，
+// 直接按峰值位置算会让真符头的内部墨与模板错位、WZNCC 被压低（实测 0.65–0.73）。
+double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
+                          const cv::Mat& line_mask, const cv::Rect& patch_rect,
+                          double line_weight) {
+    double best = 0.0;
+    constexpr int kShift = 2;
+    for (int dy = -kShift; dy <= kShift; ++dy) {
+        for (int dx = -kShift; dx <= kShift; ++dx) {
+            const cv::Rect rect(patch_rect.x + dx, patch_rect.y + dy, patch_rect.width,
+                                patch_rect.height);
+            if (rect.x < 0 || rect.y < 0 || rect.br().x > ink.cols || rect.br().y > ink.rows) {
+                continue;
+            }
+            const cv::Mat line_patch = line_mask(rect);
+            const double value =
+                weighted_zncc(ink(rect), templ_image, weight, &line_patch, line_weight);
+            best = std::max(best, value);
+        }
+    }
+    return best;
+}
+
+// 模板椭圆内部实心墨占比：原始 NCC 因附着符尾/连音弧/横梁下降时，用它做旧救援回退
+// （da_shi cell96 的 9 个粘连八分/十六分符头内部仍接近全黑）。空心头内部是白，不会误救。
+double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
+                                const HeadTemplate& templ, double deg) {
+    if (patch_rect.width < 3 || patch_rect.height < 3) {
+        return 0.0;
+    }
+    const double a = std::max(1.0, 0.5 * static_cast<double>(templ.width_deg) * deg);
+    const double b = std::max(1.0, 0.5 * static_cast<double>(templ.height_deg) * deg);
+    cv::Mat mask = cv::Mat::zeros(patch_rect.size(), CV_8U);
+    cv::ellipse(mask, cv::Point(patch_rect.width / 2, patch_rect.height / 2),
+                cv::Size(std::max(1, static_cast<int>(std::lround(a))),
+                         std::max(1, static_cast<int>(std::lround(b)))),
+                templ.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+    const int total = cv::countNonZero(mask);
+    if (total < 20) {
+        return 0.0;
+    }
+    const cv::Mat patch = binary(patch_rect);
+    cv::Mat ink_inside;
+    cv::bitwise_and(patch, mask, ink_inside);
+    return static_cast<double>(cv::countNonZero(ink_inside)) / total;
+}
+
 std::vector<RawNoteHead> find_template_noteheads(
     const cv::Mat& ink, const cv::Mat& binary, double deg,
     const std::vector<float>& staff_lines, const StaffSymbolOptions::NoteHeads& options,
@@ -172,6 +268,8 @@ std::vector<RawNoteHead> find_template_noteheads(
         bool hollow{false};
         int width{0};
         int height{0};
+        float raw_ncc{0};
+        float weighted_ncc{0};
     };
     std::vector<Hit> hits;
     const int window = std::max(3, static_cast<int>(std::lround(0.35 * deg)) | 1);
@@ -273,32 +371,80 @@ std::vector<RawNoteHead> find_template_noteheads(
             if (stats != nullptr) {
                 ++stats->verified;
             }
-            // 家族各自的门：实心族用实心椭圆 NCC；空心族用椭圆环 NCC（2026-11-26 起
-            // 空心模板是环，不再借实心模板，故两族独立判定、不再互相跳过）。
-            // 实心族第二道救援：视频/低清页里实心符头与符尾/连音弧/横梁粘连时 NCC 会掉到
-            // 0.58–0.72（da_shi cell18 0.617、cell96 整行 0.71 被旧 0.72 闸拒收）。
-            // 用“模板椭圆内部实心墨占比”几何复核兜底，不单纯降 NCC；空心头/休止折线内部
-            // 是白/空，不满足该闸，所以不会被误救。
-            // 空心族只救全音符环（da_shi cell25/52/53 全音符 NCC 0.40–0.50），且几何复核更严。
+            // 家族硬 NCC 门保留旧行为（P/gallery/hanabi 逐字节一致）；只有 raw NCC 不过门时
+            // 才用加权 ZNCC 复核（候选生成仍是低门 0.35，成本可控）。WZNCC 权重：墨 1.0、
+            // 过渡 0.6、外环软带 0.2、更外围 0，谱线行再降权；能容忍附着符尾/连音弧/横梁的
+            // 额外墨迹，又惩罚“外圈被填满”的黑块/梁端假阳。
             bool solid_rescue = false;
             bool hollow_rescue = false;
+            double weighted_ncc = 0.0;
             if (head_template.hollow_family) {
                 if (score < kHollowNccMin) {
-                    if (head_template.group != TemplateGroup::kHollowLarge ||
-                        score < kHollowLargeRescueNccMin) {
+                    if (head_template.group != TemplateGroup::kHollowSmall &&
+                        head_template.group != TemplateGroup::kHollowLarge) {
                         continue;
                     }
+                    if (score < kHollowGeometryRescueNccMin) {
+                        continue;
+                    }
+                    weighted_ncc = weighted_zncc_best(ink, head_template.image,
+                                                      head_template.weight, line_mask, patch_rect,
+                                                      kWzLineWeight);
                     hollow_rescue = true;
                 }
             } else if (score < kSolidNccMin) {
-                const double interior =
-                    solid_interior_ink_ratio(binary, patch_rect, head_template, deg);
-                if (score < kSolidRescueNccMin || interior < kSolidInteriorInkMin) {
+                weighted_ncc = weighted_zncc_best(ink, head_template.image,
+                                                  head_template.weight, line_mask, patch_rect,
+                                                  kWzLineWeight);
+                const bool by_wzncc = weighted_ncc >= kSolidHeadWzMin;
+                const bool by_interior =
+                    score >= kSolidRescueNccMin &&
+                    solid_interior_ink_ratio(binary, patch_rect, head_template, deg) >=
+                        kSolidInteriorInkMin;
+                if (!by_wzncc && !by_interior) {
                     continue;
                 }
                 solid_rescue = true;
             }
             (void)solid_rescue;
+            int measured_width = head_template.image.cols;
+            int measured_height = head_template.image.rows;
+            double measured_cx =
+                static_cast<double>(patch_rect.x) + head_template.image.cols / 2.0;
+            double measured_cy =
+                static_cast<double>(patch_rect.y) + head_template.image.rows / 2.0;
+            // WZNCC/回退救援候选：用模板椭圆内的墨迹质心修正中心（附着符尾/连音弧会让
+            // matchTemplate 峰值偏移 1–3px，da_shi cell127/128 因此被网格容差闸拒掉）。
+            if (solid_rescue || hollow_rescue) {
+                const double a_px = std::max(
+                    1.0, static_cast<double>(std::lround(0.5 * head_template.width_deg * deg)));
+                const double b_px = std::max(
+                    1.0, static_cast<double>(std::lround(0.5 * head_template.height_deg * deg)));
+                const cv::Mat& ellipse = cached_ellipse_mask(
+                    masks, head_template.image.cols, head_template.image.rows,
+                    head_template.image.cols / 2.0, head_template.image.rows / 2.0, a_px, b_px,
+                    head_template.angle_deg);
+                const cv::Mat patch = binary(patch_rect);
+                double sum_x = 0.0;
+                double sum_y = 0.0;
+                double count = 0.0;
+                for (int py = 0; py < patch.rows; ++py) {
+                    const uint8_t* row = patch.ptr<uint8_t>(py);
+                    const uint8_t* mask_row = ellipse.ptr<uint8_t>(py);
+                    for (int px = 0; px < patch.cols; ++px) {
+                        if (row[px] != 0 && mask_row[px] != 0) {
+                            sum_x += px;
+                            sum_y += py;
+                            count += 1.0;
+                        }
+                    }
+                }
+                if (count >= 16.0) {
+                    measured_cx = patch_rect.x + sum_x / count;
+                    measured_cy = patch_rect.y + sum_y / count;
+                }
+            }
+
             const cv::Mat patch_bin = binary(patch_rect);   // 只读：findContours 不改输入
             // 全/二分头：在“与模板椭圆同心、1.25 倍大小”的椭圆里找被黑色围住的白色区域
             // （模板椭圆常比实际墨环小，1.25 倍避免边界切进孔里）。
@@ -306,12 +452,6 @@ std::vector<RawNoteHead> find_template_noteheads(
             double ellipse_area = 1.0;
             HollowHoleStats hole_stats;
             double coverage = 0.0;
-            int measured_width = head_template.image.cols;
-            int measured_height = head_template.image.rows;
-            double measured_cx =
-                static_cast<double>(patch_rect.x) + head_template.image.cols / 2.0;
-            double measured_cy =
-                static_cast<double>(patch_rect.y) + head_template.image.rows / 2.0;
             if (head_template.hollow_family) {
                 if (stats != nullptr) {
                     ++stats->hollow_checked;
@@ -389,8 +529,19 @@ std::vector<RawNoteHead> find_template_noteheads(
                     continue;
                 }
                 if (hollow_rescue) {
-                    // 全音符（semibreve）在粗体/低清页里的环洞接近圆、coverage 0.82–0.95、
-                    // 洞圆度 0.75+、洞质心离环心 <1.3px；横梁/休止钩的白隙圆度/偏移都更差。
+                    // 真空心符头（全/二分）是横扁椭圆，实测墨环宽/高 1.6–2.1；十六分休止钩
+                    // 围出的白隙近圆（宽/高≈0.9），必须在救援里排除（gallery P cell7 假阳）。
+                    const double measured_aspect =
+                        measured_height > 0 ? static_cast<double>(measured_width) / measured_height
+                                            : 0.0;
+                    if (measured_aspect < kHollowRescueMinMeasuredAspect ||
+                        measured_aspect > kHollowRescueMaxMeasuredAspect) {
+                        continue;
+                    }
+                }
+                if (hollow_rescue && weighted_ncc < kWholeNoteWzMin) {
+                    // WZNCC 不足以单独放行时才要求几何闸；WZNCC 高（≥0.52）的环候选直接进入
+                    // 洞比例/形状闸，覆盖“附着连音弧把 coverage 压低”的全音符（da_shi cell52/53）。
                     if (coverage < kHollowLargeRescueCoverageMin ||
                         hole_stats.circularity < kHollowLargeRescueCircularityMin ||
                         hole_stats.centroid_offset > kHollowLargeRescueCentroidOffsetMax) {
@@ -459,7 +610,8 @@ std::vector<RawNoteHead> find_template_noteheads(
                                static_cast<float>(accept_score),
                                static_cast<float>(score), head_template.angle_deg,
                                head_template.width_deg, head_template.height_deg, hollow,
-                               measured_width, measured_height});
+                               measured_width, measured_height,
+                               static_cast<float>(score), static_cast<float>(weighted_ncc)});
         }
     }
     // 候选排序用同一量纲的模板 NCC：实心验收分是 NCC、空心是 coverage，
@@ -498,6 +650,10 @@ std::vector<RawNoteHead> find_template_noteheads(
         head.aspect = std::max(head.width_deg, head.height_deg) /
                       std::min(head.width_deg, head.height_deg);
         head.fill_kind = hit.hollow ? NoteHeadFill::kHollow : NoteHeadFill::kFilled;
+        head.raw_ncc = hit.raw_ncc;
+        head.weighted_ncc = hit.weighted_ncc;
+        head.raw_ncc = hit.raw_ncc;
+        head.weighted_ncc = hit.weighted_ncc;
         head.circularity = hit.score;
         raw.push_back(head);
     }

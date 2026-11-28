@@ -66,6 +66,33 @@ cv::Mat ellipse_ring_template_image(float width_deg, float height_deg, float ang
                 angle_deg, 0.0, 360.0, cv::Scalar(0.0), cv::FILLED, cv::LINE_AA);
     return canvas;
 }
+
+// 加权 ZNCC 的权重图：模板墨 1.0；1px 过渡带 0.6；外环 2–4px 软带 0.2（必须非零，用来
+// 惩罚梁端/黑块把外圈也填满的假阳）；更外围 0。空心族把环内白洞记 0.5（洞要参与，但
+// 不能像墨一样强），并让洞外环带仍有软权重。
+cv::Mat make_template_weight(const cv::Mat& image, bool hollow) {
+    cv::Mat weight = cv::Mat::zeros(image.size(), CV_32F);
+    cv::Mat ink;
+    cv::compare(image, 0.5, ink, cv::CMP_GT);
+    const cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
+    cv::Mat near1;
+    cv::Mat near3;
+    cv::dilate(ink, near1, kernel, cv::Point(-1, -1), 1);
+    cv::dilate(ink, near3, kernel, cv::Point(-1, -1), 3);
+    weight.setTo(0.20f, near3);
+    weight.setTo(0.60f, near1);
+    weight.setTo(1.0f, ink);
+    if (hollow) {
+        cv::Mat paper;
+        cv::compare(ink, 0, paper, cv::CMP_EQ);
+        cv::Mat flood = paper.clone();
+        cv::floodFill(flood, cv::Point(0, 0), cv::Scalar(128));
+        cv::Mat hole;
+        cv::compare(flood, 255, hole, cv::CMP_EQ);
+        weight.setTo(0.50f, hole);
+    }
+    return weight;
+}
 }  // namespace
 
 // 椭圆内孤立白洞：findContours 层级里的“洞”（有父轮廓的子轮廓）= 被黑色围住的白区。
@@ -219,6 +246,10 @@ const std::vector<HeadTemplate>& templates_for_deg(double deg) {
                 ellipse_ring_template_image(width, height, angle, deg, kWholeRingRatio), width,
                 height, angle, true, TemplateGroup::kHollowLarge});
         }
+    }
+    for (HeadTemplate& head_template : templates) {
+        head_template.weight =
+            make_template_weight(head_template.image, head_template.hollow_family);
     }
     return cache.emplace(key, std::move(templates)).first->second;
 }
