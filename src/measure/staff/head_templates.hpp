@@ -20,6 +20,9 @@ struct HeadTemplate {
     float angle_deg{0.0f};
     bool hollow_family{false};   // true=全/二分（空心）族，匹配后要求椭圆内有孤立白洞
     TemplateGroup group{TemplateGroup::kSolid};   // 计时分组，不影响判定
+    // 加权 ZNCC 权重图（CV_32F，与 image 同尺寸）：模板墨 1.0、1px 过渡 0.6、外环 2–4px 软带
+    // 0.2、更外围 0；空心族的洞内 0.5。复核时再乘谱线降权。
+    cv::Mat weight;
 };
 
 // 椭圆 mask 的缓存键：画布尺寸 + 圆心 + 长短轴 + 角度（角度按 0.001° 取整）。

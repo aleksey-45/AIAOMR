@@ -1,13 +1,18 @@
 #include "rest_template_match.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <opencv2/core.hpp>
 #include <vector>
 
 #include "staff_common.hpp"
 
 namespace aiaomr::measure::detail::rest {
 namespace {
+
+// 休止救援 WZNCC 门（真实分数校准见 docs/spec/measure_spec.md）；初值取高门，校准后调低。
+constexpr double kRestRescueWzMin = 0.82;
 
 bool any_dark_near(const cv::Mat& binary, int x, int y) {
     for (int dy = -1; dy <= 1; ++dy) {
@@ -36,6 +41,112 @@ bool any_template_near(const std::vector<std::vector<uint8_t>>& tmpl, int tx, in
         }
     }
     return false;
+}
+
+// 休止模板的 WZNCC 预生成：T=模板墨 0/1；W=墨 1.0、1px 过渡 0.6、3px 外环软带 0.2。
+// 与符头共用思路：附着谱线/符干/beam 的墨迹落在过渡/软带，不会主导分数；外圈被填满
+// （黑块/梁端）仍有 0.2 权重惩罚。谱线整行全黑时在复核内再降权到 0.25。
+struct RestTemplateMasks {
+    cv::Mat templ;   // CV_32F 0/1
+    cv::Mat weight;  // CV_32F
+};
+
+RestTemplateMasks build_rest_masks(const std::vector<std::vector<uint8_t>>& tmpl) {
+    RestTemplateMasks masks;
+    const int h = static_cast<int>(tmpl.size());
+    const int w = h > 0 ? static_cast<int>(tmpl.front().size()) : 0;
+    if (h <= 0 || w <= 0) {
+        return masks;
+    }
+    masks.templ = cv::Mat::zeros(h, w, CV_32F);
+    masks.weight = cv::Mat::zeros(h, w, CV_32F);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] == 0) {
+                continue;
+            }
+            masks.templ.at<float>(y, x) = 1.0f;
+            for (int dy = -3; dy <= 3; ++dy) {
+                for (int dx = -3; dx <= 3; ++dx) {
+                    const int ty = y + dy;
+                    const int tx = x + dx;
+                    if (ty < 0 || tx < 0 || ty >= h || tx >= w) {
+                        continue;
+                    }
+                    const int distance = std::max(std::abs(dx), std::abs(dy));
+                    const float value = distance == 0 ? 1.0f : (distance <= 1 ? 0.6f : 0.2f);
+                    float& slot = masks.weight.at<float>(ty, tx);
+                    slot = std::max(slot, value);
+                }
+            }
+        }
+    }
+    return masks;
+}
+
+double rest_weighted_zncc(const cv::Mat& binary, const RestTemplateMasks& masks, int x, int y) {
+    const int h = masks.templ.rows;
+    const int w = masks.templ.cols;
+    if (h <= 0 || w <= 0 || x < 0 || y < 0 || x + w > binary.cols || y + h > binary.rows) {
+        return 0.0;
+    }
+    double sum_w = 0.0;
+    double sum_i = 0.0;
+    double sum_t = 0.0;
+    for (int ty = 0; ty < h; ++ty) {
+        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
+        const float* weight_row = masks.weight.ptr<float>(ty);
+        const float* templ_row = masks.templ.ptr<float>(ty);
+        int dark_count = 0;
+        for (int tx = 0; tx < w; ++tx) {
+            if (row[x + tx] != 0) {
+                ++dark_count;
+            }
+        }
+        const double row_factor = dark_count == w ? 0.25 : 1.0;
+        for (int tx = 0; tx < w; ++tx) {
+            const double vw = weight_row[tx] * row_factor;
+            if (vw <= 1e-4) {
+                continue;
+            }
+            sum_w += vw;
+            sum_i += vw * (row[x + tx] != 0 ? 1.0 : 0.0);
+            sum_t += vw * templ_row[tx];
+        }
+    }
+    if (sum_w <= 1e-6) {
+        return 0.0;
+    }
+    const double mean_i = sum_i / sum_w;
+    const double mean_t = sum_t / sum_w;
+    double cov = 0.0;
+    double var_i = 0.0;
+    double var_t = 0.0;
+    for (int ty = 0; ty < h; ++ty) {
+        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
+        const float* weight_row = masks.weight.ptr<float>(ty);
+        const float* templ_row = masks.templ.ptr<float>(ty);
+        int dark_count = 0;
+        for (int tx = 0; tx < w; ++tx) {
+            if (row[x + tx] != 0) {
+                ++dark_count;
+            }
+        }
+        const double row_factor = dark_count == w ? 0.25 : 1.0;
+        for (int tx = 0; tx < w; ++tx) {
+            const double vw = weight_row[tx] * row_factor;
+            if (vw <= 1e-4) {
+                continue;
+            }
+            const double di = (row[x + tx] != 0 ? 1.0 : 0.0) - mean_i;
+            const double dt = templ_row[tx] - mean_t;
+            cov += vw * di * dt;
+            var_i += vw * di * di;
+            var_t += vw * dt * dt;
+        }
+    }
+    const double denominator = std::sqrt(var_i * var_t);
+    return denominator > 1e-12 ? cov / denominator : 0.0;
 }
 
 }  // namespace
@@ -138,11 +249,23 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
     if (y < 0 || y + h > binary.rows) {
         return hits;
     }
+    const RestTemplateMasks masks = build_rest_masks(tmpl);
     for (int x = 0; x + w <= binary.cols; ++x) {
-        const TemplateScore score = score_at(binary, tmpl, x, y);
-        if (low_hook ? accepts_low_hook(score) : accepts(score)) {
-            hits.push_back(score);
+        TemplateScore score = score_at(binary, tmpl, x, y);
+        const bool accepted =
+            low_hook ? accepts_low_hook(score) : accepts(score);
+        score.raw_score = score.score;
+        if (!accepted) {
+            // raw 容差形状门不过时，用加权 ZNCC 复核：附着谱线/符干/beam 的休止仍可过；
+            // raw 分保留在 raw_score 供诊断/回退。
+            score.weighted_ncc = rest_weighted_zncc(binary, masks, x, y);
+            const bool rescue = score.weighted_ncc >= kRestRescueWzMin &&
+                                score.coverage >= 0.80 && score.precision >= 0.55;
+            if (!rescue) {
+                continue;
+            }
         }
+        hits.push_back(score);
     }
     std::sort(hits.begin(), hits.end(),
               [](const TemplateScore& left, const TemplateScore& right) {
