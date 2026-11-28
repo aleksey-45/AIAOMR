@@ -13,13 +13,52 @@
 namespace aiaomr::skeleton {
 
 using common::Result;
+using common::row_kind_name;
 
 enum class Clef { kBass, kTreble, kUnknown };
+
+// 单个小节（系统）的垂直结构行类型，自上而下；TAB 的弦数是 tab 行内部属性。
+// 与 recognition/purify 共用 common 的定义，避免两侧枚举漂移。
+using common::RowKind;
+
+// 系统内的一行：五线谱行 / TAB 行 / 简谱行；lines 是页面坐标，自上而下。
+struct SystemRow {
+    RowKind kind{RowKind::kStaff};
+    std::vector<float> lines;
+    // header 检测结果：多行系统里每行各自一套（行间不要求对齐）；非 staff 行保持默认。
+    // 这些字段是"检测 + dump/review 视图"：跨小节/跨系统的语义（生效谱号/调号/拍号）
+    // 以 ScoreMeta 的 clef/key/time_signatures 为准，下游不得回查本副本做识别计算。
+    Clef clef{Clef::kUnknown};
+    bool clef_explicit{false};
+    int key_fifths{0};
+    bool key_explicit{false};
+    int beats{0};
+    int beat_type{0};
+    bool time_explicit{false};
+    int clef_key_right{0};
+    int time_right{0};
+    int header_right{0};
+};
 
 struct TimeSignature {
     int measure{0};   // 显示格/小节号，1 起
     int beats{0};
     int beat_type{0};
+};
+
+// 拍号事件：系统 header（换行重印）或系统内小节线后的中途变更。
+enum class TimeSigSource { kHeader, kChange, kCourtesy, kInherit };
+
+struct TimeSigEvent {
+    int measure{0};                    // 显示格/小节号，1 起
+    int page{0};                       // 1 起
+    int system{0};                     // 1 起
+    int row_index{0};                  // SystemLayout.rows 下标（staff 行）
+    common::Rect box;                  // 页面坐标
+    int beats{0};
+    int beat_type{0};
+    TimeSigSource source{TimeSigSource::kChange};
+    double confidence{0.0};
 };
 
 struct KeySignature {
@@ -31,6 +70,25 @@ struct KeySignature {
 struct ClefChange {
     int measure{0};
     Clef clef{Clef::kUnknown};
+};
+
+// 签名字形类别：谱号 / 调号 / 拍号。系统 header 与系统内换拍/换调/换谱号都记成同一类。
+enum class SignatureKind { kClef, kKey, kTime };
+
+// 单处签名字形（页面坐标）：系统 header 或某小节左缘重印的调/谱/拍号。
+// 只作同层裁切与 review 的位置依据；生效值以 ScoreMeta.clef/key/time_signatures 为准。
+struct SignatureGlyph {
+    int measure{0};      // 显示格号，1 起
+    int page{0};         // 1 起
+    int system{0};       // 1 起
+    int row_index{0};    // SystemLayout.rows 下标（staff 行）
+    SignatureKind kind{SignatureKind::kClef};
+    common::Rect box;    // 页面坐标
+    Clef clef{Clef::kUnknown};   // kind==kClef 时有效
+    int fifths{0};                // kind==kKey 时有效（0=不可读）
+    int beats{0};                 // kind==kTime 时有效
+    int beat_type{0};             // kind==kTime 时有效
+    double confidence{0.0};
 };
 
 enum class BarlineKind {
@@ -85,8 +143,13 @@ struct SystemLayout {
     int page{0};             // PurifiedSet page index（0 起）
     common::Rect band;       // 页面坐标：系统上下界
     float deg{0.0f};         // 谱线间距（页面像素）
-    std::vector<float> staff_lines;   // 五线 y（页面坐标，自上而下）
-    std::vector<float> tab_lines;     // TAB 各弦 y（页面坐标，自上而下）
+    std::vector<SystemRow> rows;      // 系统垂直结构，自上而下；行线位在 rows[].lines
+    // P3：从 purify systems[] 消费时的证据（旧路径保持 false/默认；skeleton.json 仅在
+    // 本次 build 有 from_purify 时输出这四个字段，见 API 文档）。
+    bool from_purify{false};                 // true=band/deg/rows 来自 purify::ScoreSystem
+    bool deg_estimated{false};               // true=purify 由 TAB 弦距换算（无五线行）
+    std::vector<purify::MergePart> merged_from;   // 跨帧合并来源（P2.5）；空=单帧
+    double merge_confidence{1.0};            // 0..1；单帧恒为 1.0
 };
 
 struct ScoreMeta {
@@ -95,6 +158,10 @@ struct ScoreMeta {
     std::optional<KeySignature> key;
     std::vector<ClefChange> clef_changes;
     std::vector<TimeSignature> time_signatures;   // 初始 + 换拍
+    std::vector<TimeSigEvent> time_sig_events;    // 事件明细（dump/review；变更点见 time_signatures）
+    // 所有签名字形的位置（header + 系统内换调/换谱号/换拍号）：dump/review 视图；
+    // 系统内字形已从小节裁片左缘裁掉，不进入 measure 层。
+    std::vector<SignatureGlyph> signature_glyphs;
     std::vector<KeySignature> key_changes;
     std::vector<BarlineMark> barlines;
     std::vector<RepeatMark> repeat_counts;
@@ -104,18 +171,46 @@ struct ScoreMeta {
     std::vector<SystemLayout> systems;
 };
 
+// 小节内的一行裁片：kind 决定下游读法；lines 相对 row image 左上角，自上而下。
+struct MeasureRow {
+    RowKind kind{RowKind::kStaff};
+    common::Rect box;            // 页面坐标
+    common::Rect local_box;      // 相对 measure.image 左上角（measure 层多行合并只用这个）
+    common::Image image;         // 行裁片
+    std::vector<float> lines;    // 相对 image 左上角
+};
+
+// 小节裁片。字段分两类：
+//   - measure 层输入契约（创建后只读）：image/staff_image/tab_image/staff_lines/tab_lines/
+//     deg/index/tab_box/glyph_exclusions；measure 层只消费这些，不回查页面/全局结构；
+//   - dump/review 视图：box/page/system/printed/multi_rest_count/header_clipped/time_*，
+//     只用于导出与人工审核，不许下游据此做识别计算。
 struct MeasureCrop {
     int index{0};             // 显示格序号，1 起、跨页连续
     int printed{0};           // 印刷小节号；0=不可读/无
     int page{0};
     int system{0};            // ScoreMeta.systems 的 index
     common::Rect box;         // 页面坐标的网格框
-    common::Image image;      // 交给 M3 的裁片（首格已裁掉谱号/拍号区）
+    common::Image image;      // 完整系统带（兼容 review/dump；业务层优先用下面的分谱图）
+    common::Image staff_image;  // 首个五线谱行裁片（measure 输入）
+    common::Image tab_image;    // 首个 TAB 行裁片（measure 输入）
+    common::Rect tab_box;       // tab_image 的页面坐标（review 标注用）
+    // 子图相对 MeasureCrop.image 左上角的局部框；keep_crop_sub_images=false 时 measure 用它现裁。
+    common::Rect staff_local_box;
+    common::Rect tab_local_box;
     float deg{0.0f};
-    std::vector<float> staff_lines;  // 相对 image 左上角的 y
-    std::vector<float> tab_lines;
+    std::vector<float> staff_lines;  // 相对 staff_image 左上角的 y（read_rests 用）
+    std::vector<float> tab_lines;    // 相对 tab_image 左上角（或 image 左上角）的 y（read_measure 用）
+    std::vector<MeasureRow> rows;    // 小节垂直结构，自上而下（staff 可多行）
     int multi_rest_count{1};  // >1：该显示格代表 N 个实际小节；M4 展开
     bool header_clipped{false};
+    // 系统内已识别、但不在 header 里的字形排除区（如中途变更的拍号），相对 image 左上角；
+    // measure 层检测（符头/符干/休止）直接跳过这些像素。
+    std::vector<common::Rect> glyph_exclusions;
+    // 生效拍号（skeleton 内传播后；beats=0 表示仍未知）
+    int time_beats{0};
+    int time_beat_type{0};
+    TimeSigSource time_source{TimeSigSource::kInherit};
 };
 
 struct SkeletonWarning {
@@ -179,6 +274,8 @@ struct SkeletonThresholds {
     // meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）。
     struct Header {
         double region_ratio{0.45};            // header 搜索窗宽上限占页剩余宽度比例（0..1）
+        int left_run_min_px{24};              // 系统左边线：谱线行上连续暗 run 的最小长度（px）；
+                                              // 页面边框/短装饰（1–2px）不算，跳过它们找真正的谱线起点
         double band_pad_deg{0.7};             // 谱带上下各留的 pad（deg）
         double window_deg{10.5};              // header 字形搜索窗宽（deg）
         double start_gap_deg{2.0};            // 首个字形离系统左边线的最大间隙（deg）
@@ -205,6 +302,7 @@ struct SkeletonThresholds {
         double timesig_run_max_width_deg{2.0};
         double timesig_min_height_deg{3.2};   // 拍号数字对高度带（deg）
         double timesig_max_height_deg{4.2};
+        double change_digit_accept{0.80};     // 系统内拍号变更事件：数字模板分下限（0..1）
         bool operator==(const Header&) const = default;
     } header;
 
@@ -225,7 +323,6 @@ struct SkeletonThresholds {
         double stroke_max_width_deg{0.40};
         double stroke_pair_gap_deg{0.9};      // 双笔配对最大间距（deg）
         double stroke_align_tol_deg{0.30};    // 双笔齐平容差（deg）
-        double stroke_offset_min_deg{0.40};   // 还原号错位下限（deg）
         double text_band_up_deg{3.4};         // 谱表上方文字带：上界（deg）
         double text_band_gap_deg{0.5};        // 文字带下界距谱线顶（deg）
         double text_glyph_min_height_deg{0.45};   // 文字字形高度带（deg）
@@ -271,13 +368,31 @@ struct SkeletonThresholds {
         double digit_margin{0.05};            // 第一名与第二名分差下限（0..1）
         double first_cell_inset_deg{0.50};    // 首格左界内缩（deg）
         double video_band_min_deg{0.30};      // V 视频尺度：位置带下界（deg）
-        double video_glyph_min_height_deg{0.95};    // V 视频尺度：字高带（deg）
-        double video_glyph_max_height_deg{1.45};
-        double video_digit_accept{0.62};      // V 视频尺度：模板分下限
+        double video_glyph_min_height_deg{0.70};    // V 视频尺度：字高带（deg）
+        double video_glyph_max_height_deg{1.70};
+        double video_digit_accept{0.55};      // V 视频尺度：模板分下限
         double video_merge_gap_deg{0.80};     // V 视频尺度：多位数合并间隙（deg）
         double video_merge_dy_deg{0.25};
         double video_merge_dh_ratio{0.25};
         double video_anchor_tol_deg{0.65};    // V 视频尺度：锚定容差（deg）
+        // V 浅灰/粘连号补救（默认开启；非 V 路径不读这些字段，P/S 行为不变）。
+        // 视频里的号可能是浅灰（笔画灰度约 185–215）且两位数字在横杠处粘连：页级 cut
+        // 会让字形断裂、或把两字并成一个宽连通域后被长宽比门槛整块拒收。这里只放宽
+        // 灰度阈值/按列墨谷拆粘连，几何与模板门槛仍逐字生效。
+        bool video_relaxed_number_cut{true};     // 号行搜索带改用局部灰度阈值
+        double video_local_cut_offset{25.0};     // 局部阈值 = 带均值 − offset（灰度级 0–255）
+        double video_local_cut_max_raise{25.0};  // 相对页级 cut 的最大抬高（灰度级）
+        double video_local_cut_min{80.0};        // 局部阈值下限（灰度级）
+        double video_local_cut_max{235.0};       // 局部阈值上限（灰度级）
+        bool video_split_merged_digits{true};    // 粘连数字按列墨谷拆字
+        double video_merged_digit_min_aspect{1.05};    // 宽/高超过它才尝试拆
+        double video_merged_digit_max_aspect{2.20};    // 超过它不拆（不是两位数）
+        double video_merged_digit_window_min_ratio{0.30};  // 拆字谷搜索窗：块宽比例下界
+        double video_merged_digit_window_max_ratio{0.72};  // 拆字谷搜索窗：块宽比例上界
+        double video_merged_digit_valley_ratio{0.50};  // 谷列墨数 ≤ 比例×中位列墨数才拆
+        int video_merged_digit_max_digits{4};    // 拆字最多位数
+        double video_recovered_digit_margin{0.04};     // 新增 token 首名−次名分差下限
+        double video_recovered_center_gap_deg{0.80};   // 与页级 token 中心距下限（deg）
         bool operator==(const Printed&) const = default;
     } printed;
 
@@ -314,14 +429,30 @@ struct SkeletonThresholds {
 };
 
 struct SkeletonOptions {
-    bool enable_ai_review{false};   // M2 恒 false；AI 审核不在 skeleton 内执行
     bool video_scale{false};        // V 类视频截图尺度（deg 更小、字形相对更大）；CLI 按 class 设置
     int max_pages{64};
     int max_measures{4096};
+    // 已知小节垂直结构（来自 recognition rows / --rows）；空=按现有 staff+TAB 配对。
+    std::vector<RowKind> layout_rows;
+    // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 141 键），由调用方按需设置：
+    // CLI 在 --dump/--review 时设 true（导出/画图需要子图），普通运行设 false。
+    // 是否在裁片里预存 staff_image/tab_image/rows[].image 子图；默认 true（历史行为）。
+    // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
+    // 省掉每格一份子图拷贝。
+    bool keep_crop_sub_images{true};
+    // P3：优先消费 purify 的 systems[]（契约见 purify_system_contract_spec §6）。
+    // true 且页面有 systems 时跳过 skeleton 自己的整页行检测/系统配对；false 强制旧路径
+    // （P5 删除旧检测前的兜底开关）。
+    bool systems_from_purify{true};
+    // 消费 purify systems 时在 band 内 ±2 px 精修 rows[].lines（不改 band/index/deg），
+    // 防重排/缩放带来的线位漂移；精修失败保留 purify 线位并记 warning。
+    bool polish_system_lines{true};
     SkeletonThresholds thresholds;
+    bool operator==(const SkeletonOptions&) const = default;
 };
 
-// 从合并后的 config JSON 读取本层参数（[skeleton] 段；缺键/坏类型回退默认值；未知键忽略）。
+// 从合并后的 config JSON 读取本层参数（[skeleton] 段及其嵌套子段 [skeleton.<module>]）。
+// 嵌套段优先，旧扁平 [skeleton] 同名键作 fallback；缺键/坏类型回退默认值，未知键忽略。
 // 与 configs/skeleton.toml 的键一一对应，语义见 docs/spec/skeleton_spec.md §4。
 Result<SkeletonOptions> load_options(const common::Json& config);
 
@@ -332,10 +463,5 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
 // 测试/人工审核导出：skeleton.json + measure_XXX.crop.png；不输出整页 before/after。
 common::Json to_json(const SkeletonResult& result);
 void dump(const SkeletonResult& result, const common::DumpOptions& options);
-
-// 人工审核导出（S7）：page_XXX.systems.png / page_XXX.measures.png / systems_contact.png /
-// measures_contact.png / annotations.skeleton.json；平铺写进 options.dir，不建 stage 子目录。
-void review_dump(const purify::PurifiedSet& set, const SkeletonResult& result,
-                 const common::DumpOptions& options);
 
 }  // namespace aiaomr::skeleton

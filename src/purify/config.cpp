@@ -39,7 +39,18 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.max_ui_cover = value_of<double>(*table, "max_ui_cover", options.max_ui_cover);
     options.content_margin = value_of<double>(*table, "content_margin", options.content_margin);
     options.max_side_px = value_of<int>(*table, "max_side_px", options.max_side_px);
+    options.target_tab_band_px =
+        value_of<int>(*table, "target_tab_band_px", options.target_tab_band_px);
     options.max_pages = value_of<int>(*table, "max_pages", options.max_pages);
+    options.system_stitch = value_of<bool>(*table, "system_stitch", options.system_stitch);
+    options.row_mode = value_of<bool>(*table, "row_mode", options.row_mode);
+    options.row_mode_force = value_of<bool>(*table, "row_mode_force", options.row_mode_force);
+    options.detect_systems = value_of<bool>(*table, "detect_systems", options.detect_systems);
+    options.restack = value_of<bool>(*table, "restack", options.restack);
+    options.system_margin_deg =
+        value_of<double>(*table, "system_margin_deg", options.system_margin_deg);
+    options.mark_margin_deg = value_of<double>(*table, "mark_margin_deg", options.mark_margin_deg);
+    options.restack_gap_deg = value_of<double>(*table, "restack_gap_deg", options.restack_gap_deg);
     return options;
 }
 

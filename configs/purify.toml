@@ -15,6 +15,21 @@ max_ui_cover = 0.40
 content_margin = 0.01
 # 输出页最长边；超过则等比降采样（不放大）
 max_side_px = 4096
+# P：缩放后最小 TAB 弦组块高度下限（px，0=关闭）。80 太高会白跑，76 实测 P 三首音符不变。
+target_tab_band_px = 76
 # 单次输出页数上限；超过截断并记 warning
 max_pages = 64
-# V：按 HSV 的 S+V 抹掉明显非黑白的 UI 叠色（黄色小节高亮/青蓝播放头/蓝进度条），容错优先
+# V 行模式：先逐帧切完整系统行、跨帧去重（partial 行丢弃/warning），再把行打包成页；
+# 行顺序不保证，skeleton 会按每行印刷小节号排序。仅 V 的 system_stitch 路径生效。
+row_mode = true
+# 诊断/测试：true=跳过“输入顺序可信”检测，强制走行模式（默认 false）。
+row_mode_force = false
+# 系统行（乐谱行）识别：是否产出 systems、是否重排成“只含乐谱行”的页。
+# 行结构来自 recognition 的 rows 声明（--rows，如 staff,tab），不在这里配置。
+# 契约见 docs/spec/purify_system_contract_spec.md。
+detect_systems = false
+restack = false
+# core 上下的冗余白边、号行额外留白、重排时带间空白（单位 deg，× 谱线间距）
+system_margin_deg = 1.2
+mark_margin_deg = 2.5
+restack_gap_deg = 2.0

@@ -33,13 +33,59 @@ struct Mask {
     uint8_t at(int x, int y) const { return bits[index(x, y)]; }
 };
 
+// 系统内的一行：类别 + 线位（当前净化页坐标 y，自上而下）。
+struct RowLine {
+    common::RowKind kind{common::RowKind::kStaff};
+    std::vector<float> lines;
+};
+
+// 跨帧合并的一段来源（P2.5）：来自第 frame 帧的 [y0, y1) 像素行。
+struct MergePart {
+    int frame{0};
+    int y0{0};
+    int y1{0};
+};
+
+// 一条乐谱行（系统）：一个“小节行”在页面上的完整垂直单元（五线 + TAB + 号行）。
+// index 从 1 起跨页连续；page 是所在净化页下标。坐标均为当前净化页坐标
+// （restack=true 时是重排页）。契约见 docs/spec/purify_system_contract_spec.md。
+struct ScoreSystem {
+    int index{0};
+    int page{0};
+    common::Rect band;    // 含号行/和弦提示 + 上下冗余白边
+    common::Rect core;    // 只含线块（不含标记与冗余）
+    float deg{0.0f};      // 谱线间距（px）；只有 TAB 行时按弦距换算并置 deg_estimated
+    bool deg_estimated{false};
+    std::vector<RowLine> rows;             // 行结构，自上而下，顺序与声明一致
+    std::vector<common::RowKind> missing_rows;   // 声明了但没找到的行
+    bool layout_inferred{false};           // true=声明为空，按 staff+TAB 配对推断
+    std::vector<int> mark_rows;            // band 内属于号行/和弦提示的 rows 下标
+    bool clipped_top{false};               // 上边界贴页顶，标记可能被切
+    bool clipped_bottom{false};            // 下边界贴页底
+    int source_page{0};                    // 重排前来自哪一页（-1=未知）
+    std::vector<MergePart> merged_from;    // 跨帧合并证据；空=单帧
+    double merge_confidence{1.0};          // 0..1；单帧恒为 1.0
+};
+
+// 一条系统在净化页内的来源证据：band 为页坐标矩形；merged_from 非空表示跨帧合并。
+// 只有 V 拼接路径会产出（P/S 或单帧恒为空），由 apply 透传到 ScoreSystem。
+struct SystemOrigin {
+    common::Rect band;
+    std::vector<MergePart> merged_from;
+    double merge_confidence{1.0};
+};
+
 struct PurifiedPage {
-    common::Image image;        // 净化后整页，RGB 8-bit
+    common::Image image;        // 净化后整页，RGB 8-bit；restack=true 时是重排页
     common::Rect content;       // 页面内的有效乐谱区域（页面坐标）
     Mask mask;                  // 与 image 同尺寸；P 类可全 0
     int index{0};               // 从 0 开始
     std::string source_id;      // 原文件名/帧号/段号
     std::vector<int> seams;     // 拼接接缝的 y 像素（页面坐标，升序）；空=未拼接
+    std::vector<ScoreSystem> systems;    // 空 = 本页未做系统识别
+    bool restacked{false};      // image 是否为“只含乐谱行”的重排页
+    std::vector<common::RowKind> layout; // 本页系统行声明结构；空=按 staff+TAB 推断
+    std::vector<SystemOrigin> system_origins;   // 跨帧合并证据（仅 V）；空=无
 };
 
 struct PurifyWarning {
@@ -71,11 +117,30 @@ struct PurifyOptions {
     double max_ui_cover{0.40};
     double content_margin{0.01};
     int max_side_px{4096};
+    // P：缩放后最小 TAB 弦组块高度的下限（px，0=关闭，只按 max_side_px 缩）。
+    // 输入值来自 recognition 的 min_tab_band_px；TAB 数字高度约为弦距的 1 倍。
+    int target_tab_band_px{76};   // = configs/purify.toml；P 类实测值，0=关闭
     int max_pages{64};
     std::vector<std::string> source_ids;   // P 多页的来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};               // V：无可信重叠时按输入顺序直接接上（默认仍多页）
     bool clean_video_ui{false};           // V：拼页前裁/抹 UI 条并裁空白边（视频截图适配）
     bool system_stitch{false};            // V：按系统带对齐/去重拼页（优先于整帧拼接）
+    // V 行模式：逐帧切出完整系统行，跨帧去重后重新打包成页；行顺序不保证（skeleton 按
+    // 印刷号排序）。只对 system_stitch 生效，默认开。默认还会先检测输入帧是否已按顺序
+    // 排列（相邻帧系统带能可靠重叠/合并）：已有序输入自动回旧顺序拼接路径，保持逐字节
+    // 既有输出；检测失败（乱序/缺帧）才真正走行模式。
+    bool row_mode{true};
+    // 诊断/测试用：跳过“输入顺序可信”检测，强制走行模式（配置键 row_mode_force）。
+    bool row_mode_force{false};
+    // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
+    bool detect_systems{false};           // 关闭时 systems 为空，其余行为不变
+    bool restack{false};                  // 需要 detect_systems：把页重排成只含乐谱行的新页
+    double system_margin_deg{1.2};        // core 上下的冗余白边（deg 倍数）
+    double mark_margin_deg{2.5};          // core 上方为号行/和弦提示额外留的高度（deg）
+    double restack_gap_deg{2.0};          // 重排时相邻 band 之间的空白（deg）
+    // 重排前原页的落盘目录；仅 --dump/--review 时由 CLI 填入，空=不落盘（不进内存）。
+    std::string original_png_dir;
+    bool operator==(const PurifyOptions&) const = default;
 };
 
 Result<PurifiedSet> purify(std::span<const common::Image> frames,
@@ -83,6 +148,16 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
                            const PurifyOptions& options);
 
 Result<PurifiedSet> purify(const common::Image& image,
+                           const recognition::ImageProfile& profile,
+                           const PurifyOptions& options);
+
+// 流式净化（目前只有 P 类）：把一页净化结果累加进 sink，并更新 report 的
+// input_frames/output_pages/warnings。调用方可以在每页净化后立刻释放原图，
+// 峰值内存从“全部原图 + 全部净化页”降到“单页原图 + 已净化页”。
+// 逐页等价于批量 purify：同一组帧按顺序 append，结果与 purify(span) 相同
+// （report.duration_ms 例外，它是各页耗时之和，不是整批墙钟）。
+// 非 P 类返回 kPurifyFailed：V/S 需要跨帧拼接状态，必须走批量入口。
+Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
                            const recognition::ImageProfile& profile,
                            const PurifyOptions& options);
 

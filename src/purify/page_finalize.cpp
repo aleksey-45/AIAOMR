@@ -53,8 +53,8 @@ std::string join_source_ids(const std::vector<int>& indices, const std::string& 
 std::string frame_source_id(int index) { return "frame_" + pad_id(index); }
 
 PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seams,
-                           std::string source_id, const PurifyOptions& options,
-                           std::vector<PurifyWarning>& warnings) {
+                           std::vector<SystemOrigin> origins, std::string source_id,
+                           const PurifyOptions& options, std::vector<PurifyWarning>& warnings) {
     PurifiedPage page;
     if (image.empty()) {
         return page;
@@ -84,6 +84,11 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
                                scaled_seams.end());
         }
         seams = std::move(scaled_seams);
+        // 合并证据的 band 也要跟着缩放，否则 apply 按页坐标匹配会错位。
+        for (SystemOrigin& origin : origins) {
+            origin.band =
+                detail::scale_rect(origin.band, scale, scale, width, height);
+        }
     }
     if (mask.empty() || mask.width != image.width || mask.height != image.height) {
         mask = detail::resize_mask(mask, image.width, image.height);
@@ -104,6 +109,7 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
     page.mask = std::move(mask);
     page.seams = std::move(seams);
     page.source_id = std::move(source_id);
+    page.system_origins = std::move(origins);
     return page;
 }
 
@@ -127,8 +133,8 @@ void append_stitched_pages(const StitchOutput& stitched, std::span<const int> so
         }
         const std::string source_id = join_source_ids(original_indices, prefix);
         PurifiedPage page = finalize_page(stitched_page.image, stitched_page.mask,
-                                          stitched_page.seams, source_id, options,
-                                          set.report.warnings);
+                                          stitched_page.seams, stitched_page.system_origins,
+                                          source_id, options, set.report.warnings);
         if (page.image.empty()) {
             continue;
         }

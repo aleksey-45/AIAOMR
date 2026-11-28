@@ -1,168 +1,472 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include <algorithm>
-#include <filesystem>
-#include <fstream>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numeric>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
-#include <cstdio>
-#include <cstdlib>
 
+#include "api_internal.hpp"
 #include "internal.hpp"
 
+// skeleton 编排：按页/系统检测结构，逐格出裁片（measure_cells.cpp），最后收口 meta。
+// 序列化在 api_json.cpp；结构记号落表与拍号传播在 api_meta.cpp。
+// V 视频截图（options.video_scale）的行顺序由 purify 跨帧拼接决定、不保证可靠：先收集
+// 所有页的 system 行，用行首印刷小节号排序（缺号插值/stable），再按新顺序建 measure。
+
 namespace aiaomr::skeleton {
-namespace {
 
 void add_warning(SkeletonResult& result, std::string code, std::string message,
-                 std::optional<common::Rect> where = std::nullopt) {
+                 std::optional<common::Rect> where) {
     result.warnings.push_back({std::move(code), std::move(message), where});
 }
 
-}  // namespace
-
-
 namespace detail {
-namespace {
 
-int to_global_box(const std::vector<int>& box_global, int box) {
-    if (box < 0 || static_cast<std::size_t>(box) >= box_global.size()) {
-        return 0;
+std::vector<int> sort_system_plans(std::vector<SystemPlanKey>& plans) {
+    const int count = static_cast<int>(plans.size());
+    std::vector<int> order(static_cast<std::size_t>(count));
+    std::iota(order.begin(), order.end(), 0);
+    if (count < 2) {
+        if (count == 1) {
+            plans[0].sort_key = plans[0].first_printed;
+        }
+        return order;
     }
-    return box_global[static_cast<std::size_t>(box)];
-}
-
-// warning 的 where：取该显示格裁片框（已裁 header/边界装饰，仅作定位参考）。
-std::optional<common::Rect> measure_where(const SkeletonResult& result, int measure) {
-    for (const MeasureCrop& crop : result.measures) {
-        if (crop.index == measure) {
-            return crop.box;
+    std::vector<int> known;
+    known.reserve(static_cast<std::size_t>(count));
+    for (int index = 0; index < count; ++index) {
+        if (plans[static_cast<std::size_t>(index)].first_printed > 0) {
+            known.push_back(index);
         }
     }
-    return std::nullopt;
-}
-
-}  // namespace
-
-// 系统局部记号 → 全曲显示格编号（SkeletonResult 只存全局编号）。
-void map_system_marks(SkeletonResult& result, const StructureMarks& marks,
-                      const std::vector<int>& box_global) {
-    for (const BarlineHit& hit : marks.barlines) {
-        const int measure = to_global_box(box_global, hit.box);
-        if (measure <= 0) {
+    if (known.empty()) {
+        // 全缺号：保持原顺序（sort_key 用 original_index，保证排序键与顺序一致）。
+        for (int index = 0; index < count; ++index) {
+            plans[static_cast<std::size_t>(index)].sort_key =
+                plans[static_cast<std::size_t>(index)].original_index;
+        }
+        std::stable_sort(order.begin(), order.end(), [&plans](int left, int right) {
+            if (plans[static_cast<std::size_t>(left)].sort_key !=
+                plans[static_cast<std::size_t>(right)].sort_key) {
+                return plans[static_cast<std::size_t>(left)].sort_key <
+                       plans[static_cast<std::size_t>(right)].sort_key;
+            }
+            return plans[static_cast<std::size_t>(left)].original_index <
+                   plans[static_cast<std::size_t>(right)].original_index;
+        });
+        return order;
+    }
+    for (int index = 0; index < count; ++index) {
+        SystemPlanKey& plan = plans[static_cast<std::size_t>(index)];
+        if (plan.first_printed > 0) {
+            plan.sort_key = plan.first_printed;
             continue;
         }
-        // left_edge=true 是该格左缘（反复段起始 |:）→ side=start；否则右缘 → side=end。
-        result.meta.barlines.push_back(
-            {measure, hit.kind, hit.left_edge ? BarlineSide::kStart : BarlineSide::kEnd});
-    }
-    for (const RepeatHit& hit : marks.repeats) {
-        const int measure = to_global_box(box_global, hit.box);
-        if (measure > 0) {
-            result.meta.repeat_counts.push_back({measure, hit.times});
+        const auto next_it = std::upper_bound(known.begin(), known.end(), index);
+        const bool have_prev = next_it != known.begin();
+        const bool have_next = next_it != known.end();
+        if (have_prev && have_next) {
+            const int prev = *(next_it - 1);
+            const int next = *next_it;
+            const int prev_value = plans[static_cast<std::size_t>(prev)].first_printed;
+            const int next_value = plans[static_cast<std::size_t>(next)].first_printed;
+            // 整数线性插值；C++ 整数除法向零截断，正/负斜率都保持单调不跳。
+            plan.sort_key = prev_value + (next_value - prev_value) * (index - prev) /
+                                            (next - prev);
+        } else if (have_prev) {
+            const int prev = *(next_it - 1);
+            plan.sort_key = plans[static_cast<std::size_t>(prev)].first_printed + (index - prev);
+        } else {
+            const int next = *next_it;
+            plan.sort_key = plans[static_cast<std::size_t>(next)].first_printed - (next - index);
         }
     }
-    for (const EndingHit& hit : marks.endings) {
-        const int from = to_global_box(box_global, hit.from_box);
-        int to = to_global_box(box_global, hit.to_box);
-        if (to <= 0) {
-            to = from;
+    std::stable_sort(order.begin(), order.end(), [&plans](int left, int right) {
+        if (plans[static_cast<std::size_t>(left)].sort_key !=
+            plans[static_cast<std::size_t>(right)].sort_key) {
+            return plans[static_cast<std::size_t>(left)].sort_key <
+                   plans[static_cast<std::size_t>(right)].sort_key;
         }
-        if (from > 0) {
-            result.meta.endings.push_back({from, to, hit.pass});
-        }
-    }
-    for (const NavigationHit& hit : marks.navigations) {
-        const int measure = to_global_box(box_global, hit.box);
-        if (measure > 0) {
-            result.meta.navigations.push_back({measure, hit.kind});
-        }
-    }
-}
-
-void normalize_barlines(SkeletonResult& result) {
-    std::vector<BarlineMark>& barlines = result.meta.barlines;
-    // 确定顺序：measure → side（start 先）→ kind。旧实现只按系统内 box 顺序，跨系统/同格
-    // 两条记录的先后不稳定；排序后 JSON 可 diff。
-    std::stable_sort(barlines.begin(), barlines.end(),
-                     [](const BarlineMark& a, const BarlineMark& b) {
-                         if (a.measure != b.measure) {
-                             return a.measure < b.measure;
-                         }
-                         if (a.side != b.side) {
-                             return static_cast<int>(a.side) < static_cast<int>(b.side);
-                         }
-                         return static_cast<int>(a.kind) < static_cast<int>(b.kind);
-                     });
-    // 同一 (measure, side, kind) 只留一条（映射重复/多系统边界重叠时去重）。
-    barlines.erase(std::unique(barlines.begin(), barlines.end(),
-                               [](const BarlineMark& a, const BarlineMark& b) {
-                                   return a.measure == b.measure && a.side == b.side &&
-                                          a.kind == b.kind;
-                               }),
-                   barlines.end());
-
-    // 反复自洽检查（只告警不失败）：start 入栈、end 出栈；:|: 结账后在同一 measure 重新开账。
-    std::vector<int> open_starts;
-    for (const BarlineMark& mark : barlines) {
-        switch (mark.kind) {
-            case BarlineKind::kRepeatStart:
-                open_starts.push_back(mark.measure);
-                break;
-            case BarlineKind::kRepeatEnd:
-                if (!open_starts.empty()) {
-                    open_starts.pop_back();
-                } else {
-                    result.warnings.push_back(
-                        {"repeat_unclosed",
-                         "repeat_end at measure " + std::to_string(mark.measure) +
-                             " without matching repeat_start",
-                         measure_where(result, mark.measure)});
-                }
-                break;
-            case BarlineKind::kRepeatBoth:
-                if (!open_starts.empty()) {
-                    open_starts.pop_back();
-                } else {
-                    result.warnings.push_back(
-                        {"repeat_unclosed",
-                         "repeat_both at measure " + std::to_string(mark.measure) +
-                             " without matching repeat_start",
-                         measure_where(result, mark.measure)});
-                }
-                open_starts.push_back(mark.measure + 1);
-                break;
-            default:
-                break;
-        }
-    }
-    for (const int measure : open_starts) {
-        result.warnings.push_back(
-            {"repeat_unclosed",
-             "repeat_start at measure " + std::to_string(measure) +
-                 " has no matching repeat_end (page/video range may be truncated)",
-             measure_where(result, measure)});
-    }
+        return plans[static_cast<std::size_t>(left)].original_index <
+               plans[static_cast<std::size_t>(right)].original_index;
+    });
+    return order;
 }
 
 }  // namespace detail
 
 namespace {
 
-struct HeaderRef {
-    int measure{0};
-    detail::SystemHeader header;
+using detail::HeaderRef;
+
+// 精修半径：契约/计划要求“band 内 ±2 px 精修”，是几何口径而非可调阈值。
+constexpr int kLinePolishRadiusPx = 2;
+// 由近到远的搜索顺序：同墨量时优先保留离 purify 线位最近的行（确定性）。
+constexpr std::array<int, 5> kLinePolishOffsets{0, -1, 1, -2, 2};
+
+// 一条系统在本页的来源：旧检测或 purify systems[]（P3）。
+struct ConsumedSystem {
+    detail::SystemCore core;
+    common::Rect band;
+    bool from_purify{false};
+    bool deg_estimated{false};
+    std::vector<purify::MergePart> merged_from;
+    double merge_confidence{1.0};
 };
 
+// 一页的运行期上下文（灰度/阈值/内容框）；V 排序时需要跨页保留所有页的灰度。
+struct PageRuntime {
+    const purify::PurifiedPage* page{nullptr};
+    int page_index{0};
+    detail::Gray gray;
+    common::Rect content;
+    double cut{0.0};
+};
+
+// 一个待处理的 system 行。V：先收集全部页的行、按印刷号排序后再处理；
+// P/S：逐页收集后立即按原顺序处理（等价旧路径）。
+struct SystemPlan {
+    int page_index{0};
+    std::size_t page_pos{0};      // 原页内顺序位置（0 起）
+    ConsumedSystem consumed;
+    std::vector<common::Rect> boxes;
+    detail::PrintedChain printed;
+    bool boxes_ready{false};
+    bool printed_ready{false};
+    int first_printed{0};         // 行首第一个 >0 印刷号（排序 key）；0=缺号
+    int original_index{0};        // 跨页收集顺序（0 起）
+};
+
+// 在 band 内对每条行线做 ±2 px 墨迹行精修；只改 rows[].lines，不改 band/index/deg。
+// 行内没有墨迹（带内空白/裁剪异常）时保留 purify 线位并整次 build 记一次 warning。
+void polish_purify_rows(detail::SystemCore& system, const common::Rect& band,
+                        const common::Rect& content, const detail::Gray& gray, double cut,
+                        std::vector<SkeletonWarning>& warnings, bool& warned) {
+    const int x0 = std::max({content.x, band.x, 0});
+    const int x1 = std::min({content.x1(), band.x1(), gray.width});
+    const int y0 = std::clamp(band.y, 0, gray.height);
+    const int y1 = std::clamp(band.y1(), 0, gray.height);
+    bool all_ok = x1 > x0 && y1 > y0;
+    for (SystemRow& row : system.rows) {
+        for (float& line : row.lines) {
+            const int center = static_cast<int>(std::lround(line));
+            int best_y = center;
+            int best_ink = -1;
+            for (const int delta : kLinePolishOffsets) {
+                const int y = center + delta;
+                if (y < y0 || y >= y1) {
+                    continue;
+                }
+                int ink = 0;
+                for (int x = x0; x < x1; ++x) {
+                    ink += gray.at(x, y) < cut ? 1 : 0;
+                }
+                if (ink > best_ink) {
+                    best_ink = ink;
+                    best_y = y;
+                }
+            }
+            if (best_ink <= 0) {
+                all_ok = false;
+                continue;
+            }
+            line = static_cast<float>(best_y);
+        }
+    }
+    if (!all_ok && !warned) {
+        warnings.push_back({"line_polish_failed",
+                            "system line polish found no ink row; purify lines kept", band});
+        warned = true;
+    }
+}
+
+// purify::ScoreSystem → skeleton 内部 SystemCore：band/deg/rows 直接用 purify 的结果，
+// downstream（小节切分/header/号/计数）仍走 skeleton 现有逻辑，坐标是当前净化页。
+ConsumedSystem consume_purify_system(const purify::ScoreSystem& score, int page_index,
+                                     const common::Rect& content, const detail::Gray& gray,
+                                     double cut, const SkeletonOptions& options,
+                                     std::vector<SkeletonWarning>& warnings, bool& polish_warned) {
+    ConsumedSystem consumed;
+    consumed.from_purify = true;
+    consumed.band = score.band;
+    consumed.deg_estimated = score.deg_estimated;
+    consumed.merged_from = score.merged_from;
+    consumed.merge_confidence = score.merge_confidence;
+    detail::SystemCore& core = consumed.core;
+    core.page = page_index;
+    core.top = score.band.y;
+    core.bottom = score.band.y1();
+    core.deg = score.deg;
+    for (const purify::RowLine& row : score.rows) {
+        SystemRow system_row;
+        system_row.kind = row.kind;
+        system_row.lines = row.lines;
+        if (row.kind == RowKind::kStaff && core.staff_lines.empty()) {
+            core.staff_lines = row.lines;
+        }
+        if (row.kind == RowKind::kTab && core.tab_lines.empty()) {
+            core.tab_lines = row.lines;
+        }
+        core.rows.push_back(std::move(system_row));
+    }
+    if (options.polish_system_lines) {
+        polish_purify_rows(core, score.band, content, gray, cut, warnings, polish_warned);
+    }
+    // 精修后 rows[].lines 可能与 purify 原线位差 1–2 px；SystemCore 的 staff_lines/tab_lines
+    // 必须与 rows 同步（printed 号带/小节切分都用它），否则行结构内部不一致。
+    core.staff_lines.clear();
+    core.tab_lines.clear();
+    for (const SystemRow& row : core.rows) {
+        if (row.kind == RowKind::kStaff && core.staff_lines.empty()) {
+            core.staff_lines = row.lines;
+        }
+        if (row.kind == RowKind::kTab && core.tab_lines.empty()) {
+            core.tab_lines = row.lines;
+        }
+    }
+    return consumed;
+}
+
+// 一页的 system 收集：purify systems 优先；混合页/关开关时回退旧整页检测。
+std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
+                                                 const common::Rect& content,
+                                                 const detail::Gray& gray, double cut,
+                                                 const SkeletonOptions& options,
+                                                 bool any_purify_systems, bool& polish_warned,
+                                                 SkeletonResult& result) {
+    std::vector<ConsumedSystem> systems;
+    if (options.systems_from_purify && !page.systems.empty()) {
+        systems.reserve(page.systems.size());
+        bool layout_conflict_reported = false;
+        for (const purify::ScoreSystem& score : page.systems) {
+            if (!options.layout_rows.empty() && !layout_conflict_reported) {
+                std::vector<RowKind> purified_kinds;
+                purified_kinds.reserve(score.rows.size());
+                for (const purify::RowLine& row : score.rows) {
+                    purified_kinds.push_back(row.kind);
+                }
+                if (purified_kinds != options.layout_rows) {
+                    add_warning(result, "layout_conflict",
+                                "layout_rows != purify systems rows; purify wins", score.band);
+                    layout_conflict_reported = true;
+                }
+            }
+            systems.push_back(consume_purify_system(score, page_index, content, gray, cut, options,
+                                                    result.warnings, polish_warned));
+        }
+        return systems;
+    }
+    if (options.systems_from_purify && any_purify_systems) {
+        // 混合页：其它页有 purify systems、本页为空 → 该页回退旧检测并记诊断。
+        add_warning(result, "skeleton_legacy_system_detect",
+                    "page " + std::to_string(page_index + 1) +
+                        " has no purify systems; legacy detection used",
+                    std::nullopt);
+    }
+    std::vector<detail::SystemCore> legacy =
+        detail::find_systems(gray, page_index, result.warnings, options.thresholds,
+                             options.layout_rows);
+    systems.reserve(legacy.size());
+    for (detail::SystemCore& core : legacy) {
+        ConsumedSystem consumed;
+        consumed.band = common::Rect{content.x, core.top, content.width,
+                                     core.bottom - core.top};
+        consumed.core = std::move(core);
+        systems.push_back(std::move(consumed));
+    }
+    return systems;
+}
+
+// 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
+void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
+                       SkeletonResult& result) {
+    if (plan.boxes_ready) {
+        return;
+    }
+    plan.boxes = detail::find_measure_boxes(page.gray, plan.consumed.core, page.content, page.cut,
+                                            result.warnings, options.thresholds);
+    plan.boxes_ready = true;
+}
+
+// 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。
+void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page,
+                         const SkeletonOptions& options, SkeletonResult& result) {
+    if (plan.printed_ready) {
+        return;
+    }
+    plan.printed = detail::detect_printed_chain(page.gray, plan.consumed.core, plan.boxes,
+                                                page.cut, options.video_scale,
+                                                options.thresholds);
+    plan.printed_ready = true;
+    for (const detail::BoxPrinted& box : plan.printed.boxes) {
+        if (box.printed > 0) {
+            plan.first_printed = box.printed;
+            break;
+        }
+    }
+    for (const SkeletonWarning& warning : plan.printed.warnings) {
+        result.warnings.push_back(warning);
+    }
+}
+
+// 处理一个 system 行：layout/detection/cells/记号映射/header 回填。顺序与旧单页循环一致；
+// neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
+void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor_top,
+                         int neighbor_bottom, const SkeletonOptions& options,
+                         SkeletonResult& result, std::vector<detail::HeaderRef>& headers,
+                         std::vector<SignatureGlyph>& mid_measure_glyphs, int& system_index,
+                         int& measure_index, int& expected_printed) {
+    const int page_index = page.page_index;
+    const detail::Gray& gray = page.gray;
+    const SkeletonThresholds& thresholds = options.thresholds;
+    const detail::SystemCore& system = plan.consumed.core;
+    ++system_index;
+    SystemLayout layout;
+    layout.index = system_index;
+    layout.page = page_index;
+    layout.band = plan.consumed.band;
+    if (!plan.consumed.from_purify) {
+        layout.band = common::Rect{page.content.x, system.top, page.content.width,
+                                   system.bottom - system.top};
+    }
+    layout.deg = system.deg;
+    layout.rows = system.rows;
+    layout.from_purify = plan.consumed.from_purify;
+    layout.deg_estimated = plan.consumed.deg_estimated;
+    layout.merged_from = plan.consumed.merged_from;
+    layout.merge_confidence = plan.consumed.merge_confidence;
+    result.meta.systems.push_back(layout);
+    const int system_strings = [&system]() {
+        for (const SystemRow& row : system.rows) {
+            if (row.kind == RowKind::kTab) {
+                return static_cast<int>(row.lines.size());
+            }
+        }
+        return static_cast<int>(system.tab_lines.size());
+    }();
+    if (result.meta.string_count == 0) {
+        result.meta.string_count = system_strings;
+    } else if (system_strings > 0 && system_strings != result.meta.string_count) {
+        // 弦数真相 = 每格裁片的 tab_lines；跨系统不一致时下游会按首系统读错列。
+        // 只 warning 不改读数（是否裁切/漏弦交给下游各自的线位校验）。
+        add_warning(result, "string_count_mismatch",
+                    "system " + std::to_string(system_index) + ": TAB strings=" +
+                        std::to_string(system_strings) + " != first system " +
+                        std::to_string(result.meta.string_count),
+                    layout.band);
+    }
+    ensure_plan_boxes(plan, page, options, result);
+    if (plan.boxes.empty()) {
+        return;
+    }
+    // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, system, page.cut, thresholds, options.video_scale);
+    const detail::StructureMarks marks =
+        detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
+    ensure_plan_printed(plan, page, options, result);
+    for (const SkeletonWarning& warning : header.warnings) {
+        result.warnings.push_back(warning);
+    }
+    for (const SkeletonWarning& warning : marks.warnings) {
+        result.warnings.push_back(warning);
+    }
+    // 系统内拍号变更（小节线后）+ 系统末 courtesy；只记事件，不改下游。
+    std::vector<SkeletonWarning> time_sig_warnings;
+    std::vector<TimeSigEvent> time_events = detail::detect_time_signature_events(
+        gray, system, plan.boxes, measure_index + 1, page.cut, thresholds, options.video_scale,
+        &time_sig_warnings, &header);
+    for (TimeSigEvent& event : time_events) {
+        event.page = page_index + 1;
+        event.system = system_index;
+        result.meta.time_sig_events.push_back(event);
+    }
+    for (const SkeletonWarning& warning : time_sig_warnings) {
+        result.warnings.push_back(warning);
+    }
+    // 单 staff 行整格左移 / 多 staff 行逐行切线；再把 header 逐行结果回填到 layout。
+    const detail::HeaderCut header_cut =
+        detail::cut_system_header(gray, system, header, plan.boxes, page.content, page.cut, result);
+    // header 字形（review 用；measure 号由首格回填）与逐小节左缘签名字形（裁切用）。
+    const std::vector<SignatureGlyph> header_glyphs =
+        detail::header_signature_glyphs(header);
+    const std::vector<std::vector<SignatureGlyph>> box_signatures =
+        detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds,
+                                                options.video_scale);
+    detail::apply_row_headers(result.meta.systems.back(), header);
+    const detail::CellContext cell{
+        gray,
+        page.page->image,
+        system,
+        marks,
+        plan.printed,
+        plan.boxes,
+        header_cut,
+        thresholds,
+        page.cut,
+        page_index,
+        system_index,
+        neighbor_top,
+        neighbor_bottom,
+        options.keep_crop_sub_images,
+        &box_signatures,
+    };
+    std::vector<int> box_global;
+    box_global.reserve(plan.boxes.size());
+    for (std::size_t box_index = 0; box_index < plan.boxes.size(); ++box_index) {
+        if (measure_index >= options.max_measures) {
+            add_warning(result, "max_measures_exceeded", "measure limit reached",
+                        plan.boxes[box_index]);
+            break;
+        }
+        MeasureCrop measure;
+        if (!detail::build_measure_cell(cell, box_index, measure_index, expected_printed, result,
+                                        measure)) {
+            box_global.push_back(0);
+            continue;
+        }
+        box_global.push_back(measure.index);
+        for (SignatureGlyph glyph : box_signatures[box_index]) {
+            glyph.measure = measure.index;
+            glyph.page = page_index + 1;
+            glyph.system = system_index;
+            mid_measure_glyphs.push_back(glyph);
+            result.meta.signature_glyphs.push_back(glyph);
+        }
+        result.measures.push_back(std::move(measure));
+    }
+    detail::map_system_marks(result, marks, box_global);
+    int first_measure = 0;
+    for (const int value : box_global) {
+        if (value > 0) {
+            first_measure = value;
+            break;
+        }
+    }
+    if (first_measure > 0) {
+        for (SignatureGlyph glyph : header_glyphs) {
+            glyph.measure = first_measure;
+            glyph.page = page_index + 1;
+            glyph.system = system_index;
+            result.meta.signature_glyphs.push_back(glyph);
+        }
+    }
+    headers.push_back(detail::HeaderRef{box_global.empty() ? 0 : box_global.front(), header});
+}
+
 // 全局 meta：首系统值 + 变化点；缺印不等于变化（只在 explicit 且不同时记变化）。
-void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers) {
+void finalize_meta(SkeletonResult& result, const std::vector<detail::HeaderRef>& headers) {
     bool have_clef = false;
     Clef clef = Clef::kUnknown;
     bool have_key = false;
     KeySignature key;
-    bool have_time = false;
-    TimeSignature time;
     for (const HeaderRef& ref : headers) {
-        const detail::SystemHeader& header = ref.header;
+        const detail::RowHeader& header = ref.header.first_staff_row();
         if (header.clef_explicit && header.clef != Clef::kUnknown) {
             if (!have_clef) {
                 clef = header.clef;
@@ -183,17 +487,8 @@ void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers
                 result.meta.key_changes.push_back(key);
             }
         }
-        if (header.time_explicit && header.beats > 0 && header.beat_type > 0) {
-            if (!have_time) {
-                time = TimeSignature{ref.measure, header.beats, header.beat_type};
-                have_time = true;
-                result.meta.time_signatures.push_back(time);
-            } else if (header.beats != time.beats || header.beat_type != time.beat_type) {
-                time = TimeSignature{ref.measure, header.beats, header.beat_type};
-                result.meta.time_signatures.push_back(time);
-            }
-        }
     }
+    const bool have_time = !result.meta.time_signatures.empty();
     if (!have_clef) {
         result.warnings.push_back({"clef_unknown", "system header clef not read", std::nullopt});
     }
@@ -212,12 +507,31 @@ void finalize_meta(SkeletonResult& result, const std::vector<HeaderRef>& headers
     }
 }
 
+// 重排 warning 摘要：只列发生位置变化的行（orig->new），太多时截断。
+std::string reorder_summary(const std::vector<int>& order) {
+    std::string message = "systems reordered by printed number:";
+    int shown = 0;
+    for (std::size_t position = 0; position < order.size(); ++position) {
+        const int original = order[position];
+        if (original == static_cast<int>(position)) {
+            continue;
+        }
+        if (shown >= 16) {
+            message += " ...";
+            break;
+        }
+        message += " orig" + std::to_string(original + 1) + "->new" +
+                   std::to_string(position + 1);
+        ++shown;
+    }
+    return message;
+}
+
 }  // namespace
 
 Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                       const SkeletonOptions& options) {
     SkeletonResult result;
-    const SkeletonThresholds& thresholds = options.thresholds;
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kSkeletonFailed,
                                   "skeleton: purified set has no pages");
@@ -225,199 +539,135 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
     int system_index = 0;
     int measure_index = 0;
     int expected_printed = 0;   // 印刷号链：上一格 printed + 该格展开小节数
-    std::vector<HeaderRef> headers;
+    // P3：整集是否真的带了 purify systems（混合页诊断与 contract 输出条件都用它）。
+    const bool any_purify_systems =
+        options.systems_from_purify &&
+        std::any_of(set.pages.begin(), set.pages.end(),
+                    [](const purify::PurifiedPage& page) { return !page.systems.empty(); });
+    if (!options.systems_from_purify) {
+        // 调用方显式要求旧路径：整次 build 只记一次，避免每页刷屏（P5 前兜底开关）。
+        add_warning(result, "skeleton_legacy_system_detect",
+                    "systems_from_purify=false; legacy whole-page detection used", std::nullopt);
+    }
+    bool polish_warned = false;
+    std::vector<detail::HeaderRef> headers;
+    // 系统内换调/换谱号/换拍号字形：用于补 meta.clef_changes/key_changes。
+    std::vector<SignatureGlyph> mid_measure_glyphs;
+    // 只有 V 视频截图需要按内容重排行；P/S 保持逐页原顺序处理（现有硬门基线）。
+    const bool sort_systems = options.video_scale;
+    std::vector<SystemPlan> plans;             // V：跨页全部行；P/S：单页临时
+    std::vector<PageRuntime> page_runtime(set.pages.size());   // V：跨页保留灰度
     for (std::size_t page_index = 0; page_index < set.pages.size(); ++page_index) {
         if (page_index >= static_cast<std::size_t>(std::max(1, options.max_pages))) {
             add_warning(result, "max_pages_exceeded", "page limit reached");
             break;
         }
         const purify::PurifiedPage& page = set.pages[page_index];
-
-        const detail::Gray gray = detail::to_gray(page.image);
-        if (gray.empty()) {
+        PageRuntime runtime;
+        runtime.page = &page;
+        runtime.page_index = static_cast<int>(page_index);
+        runtime.gray = detail::to_gray(page.image);
+        if (runtime.gray.empty()) {
             add_warning(result, "page_invalid", "page has no decodable image");
             continue;
         }
-        const common::Rect content = common::intersect(
-            page.content, common::Rect{0, 0, gray.width, gray.height});
-        if (content.empty()) {
+        runtime.content = common::intersect(
+            page.content, common::Rect{0, 0, runtime.gray.width, runtime.gray.height});
+        if (runtime.content.empty()) {
             add_warning(result, "no_content", "page has no content box");
             continue;
         }
-        const double cut = detail::adaptive_cut(gray);
-        std::vector<detail::SystemCore> systems =
-            detail::find_systems(gray, static_cast<int>(page_index), result.warnings,
-                                 thresholds);
-        for (const detail::SystemCore& system : systems) {
-            ++system_index;
-            SystemLayout layout;
-            layout.index = system_index;
-            layout.page = static_cast<int>(page_index);
-            layout.band = common::Rect{content.x, system.top, content.width,
-                                       system.bottom - system.top};
-            layout.deg = system.deg;
-            layout.staff_lines = system.staff_lines;
-            layout.tab_lines = system.tab_lines;
-            result.meta.systems.push_back(layout);
-            if (result.meta.string_count == 0) {
-                result.meta.string_count = static_cast<int>(system.tab_lines.size());
+        runtime.cut = detail::adaptive_cut(runtime.gray);
+        std::vector<ConsumedSystem> systems = collect_page_systems(
+            page, static_cast<int>(page_index), runtime.content, runtime.gray, runtime.cut,
+            options, any_purify_systems, polish_warned, result);
+        if (!sort_systems) {
+            // P/S 原路径：本页按原顺序直接处理，邻接边界取本页相邻行（与旧行为一致）。
+            std::vector<SystemPlan> page_plans;
+            page_plans.reserve(systems.size());
+            for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {
+                SystemPlan plan;
+                plan.page_index = static_cast<int>(page_index);
+                plan.page_pos = system_pos;
+                plan.consumed = std::move(systems[system_pos]);
+                page_plans.push_back(std::move(plan));
             }
-            std::vector<common::Rect> boxes = detail::find_measure_boxes(
-                gray, system, content, cut, result.warnings, thresholds);
-            if (boxes.empty()) {
-                continue;
-            }
-            // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
-            const detail::SystemHeader header =
-                detail::detect_system_header(gray, system, cut, thresholds, options.video_scale);
-            const detail::StructureMarks marks =
-                detail::detect_structure_marks(gray, system, boxes, cut, thresholds);
-            const detail::PrintedChain printed = detail::detect_printed_chain(
-                gray, system, boxes, cut, options.video_scale, thresholds);
-            for (const SkeletonWarning& warning : header.warnings) {
-                result.warnings.push_back(warning);
-            }
-            for (const SkeletonWarning& warning : marks.warnings) {
-                result.warnings.push_back(warning);
-            }
-            for (const SkeletonWarning& warning : printed.warnings) {
-                result.warnings.push_back(warning);
-            }
-            int header_right = header.header_right;
-            if (header_right > 0 && !system.staff_lines.empty()) {
-                const int band_top = static_cast<int>(system.staff_lines.front());
-                const int band_bottom =
-                    system.tab_lines.empty()
-                        ? static_cast<int>(system.staff_lines.back()) + 1
-                        : static_cast<int>(system.tab_lines.back()) + 1;
-                std::vector<float> line_ys = system.staff_lines;
-                line_ys.insert(line_ys.end(), system.tab_lines.begin(), system.tab_lines.end());
-                header_right = detail::snap_to_blank_column(
-                    gray, header_right, content.x, band_top, band_bottom, cut, line_ys);
-            }
-            const bool header_clipped = detail::clip_header(boxes, header_right, system.deg);
-            std::vector<int> box_global;
-            box_global.reserve(boxes.size());
-            for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
-                const common::Rect& grid_box = boxes[box_index];
-                if (measure_index >= options.max_measures) {
-                    add_warning(result, "max_measures_exceeded", "measure limit reached",
-                                grid_box);
-                    break;
-                }
-                // 先裁掉左右边界装饰（小节线/反复记号圆点），再纵向外扩；横向不外扩，
-                // 避免把邻格的小节线/反复记号带进裁片（M3 读 TAB 只需要小节内容）。
-                common::Rect content = grid_box;
-                const double trim_search = thresholds.crop.boundary_trim_search_deg;
-                // header 已裁过的首格：左缘不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉。
-                int trim_left = (box_index == 0 && header_clipped)
-                                    ? 0
-                                    : detail::decoration_trim_px(gray, cut, system, content.x, +1,
-                                                                 trim_search);
-                int trim_right = detail::decoration_trim_px(
-                    gray, cut, system, content.x1() - 1, -1, trim_search);
-                // 反复记号 = 小节线 + 圆点，宽于普通小节线；像素法在"装饰宽到接近搜索窗"
-                // 时会保守放弃，所以按 marks 的边界类型补足：
-                // - left_edge=false 的 {box i, kind} 表示第 i 格右缘（与下一格共享边界）；
-                // - left_edge=true 表示记号在第 i 格左缘（系统首 |: 等）。
-                const auto bar_hit = [&marks](std::size_t box) -> const detail::BarlineHit* {
-                    for (const detail::BarlineHit& hit : marks.barlines) {
-                        if (hit.box == static_cast<int>(box)) {
-                            return &hit;
-                        }
-                    }
-                    return nullptr;
-                };
-                const int repeat_trim = static_cast<int>(std::lround(
-                    (thresholds.marks.repeat_dot_reach_deg + 0.8) * system.deg));
-                const detail::BarlineHit* own_hit = bar_hit(box_index);
-                if (own_hit != nullptr && own_hit->left_edge &&
-                    (own_hit->kind == BarlineKind::kRepeatStart ||
-                     own_hit->kind == BarlineKind::kRepeatBoth)) {
-                    trim_left = std::max(trim_left, repeat_trim);
-                }
-                if (box_index > 0) {
-                    const detail::BarlineHit* prev_hit = bar_hit(box_index - 1);
-                    if (prev_hit != nullptr && !prev_hit->left_edge &&
-                        (prev_hit->kind == BarlineKind::kRepeatStart ||
-                         prev_hit->kind == BarlineKind::kRepeatBoth)) {
-                        trim_left = std::max(trim_left, repeat_trim);
-                    }
-                }
-                if (own_hit != nullptr && !own_hit->left_edge &&
-                    (own_hit->kind == BarlineKind::kRepeatEnd ||
-                     own_hit->kind == BarlineKind::kRepeatBoth)) {
-                    trim_right = std::max(trim_right, repeat_trim);
-                }
-                if (trim_left + trim_right < content.width - 4) {
-                    content.x += trim_left;
-                    content.width -= trim_left + trim_right;
-                }
-                // 超高音符/符梁可能伸出五线带：最多再上下各扩 4 deg 覆盖该小节 x 区间的暗墨迹。
-                constexpr double kMaxInkExtendDeg = 12.0;
-                // 相邻系统的边界作为上下扩的硬边界，避免把上/下一系统内容切进裁片。
-                // 用本页 systems 向量内的真实下标（system_index 是跨页全局计数，不能用它索引）。
-                const std::size_t current_pos =
-                    static_cast<std::size_t>(&system - systems.data());
+            for (std::size_t system_pos = 0; system_pos < page_plans.size(); ++system_pos) {
                 const int neighbor_top =
-                    current_pos > 0 ? systems[current_pos - 1].bottom : 0;
-                const int neighbor_bottom =
-                    current_pos + 1 < systems.size() ? systems[current_pos + 1].top
-                                                     : gray.height;
-                const common::Rect with_ink = detail::expand_box_to_ink(
-                    gray, content, kMaxInkExtendDeg, system.deg, gray.height, cut, neighbor_top,
-                    neighbor_bottom);
-                const common::Rect box = detail::expand_box_vertical(
-                    with_ink, thresholds.crop.crop_margin_deg, system.deg, gray.height);
-                common::Image crop = detail::crop_image(page.image, box);
-                if (crop.empty()) {
-                    add_warning(result, "measure_crop_empty", "measure crop is empty", box);
-                    box_global.push_back(0);
-                    continue;
-                }
-                if (crop.width > thresholds.crop.max_crop_px ||
-                    crop.height > thresholds.crop.max_crop_px) {
-                    add_warning(result, "crop_scaled", "crop exceeds max_crop_px (not scaled in M2)",
-                                box);
-                }
-                ++measure_index;
-                MeasureCrop measure;
-                measure.index = measure_index;
-                measure.page = static_cast<int>(page_index);
-                measure.system = system_index;
-                measure.box = box;
-                measure.deg = system.deg;
-                measure.multi_rest_count = 1;
-                measure.header_clipped = header_clipped && box_index == 0;
-                if (box_index < printed.boxes.size()) {
-                    const detail::BoxPrinted& info = printed.boxes[box_index];
-                    measure.printed = info.printed;
-                    if (info.count_digit > 1) {
-                        measure.multi_rest_count = info.count_digit;
-                    }
-                    if (measure.printed > 0) {
-                        if (expected_printed > 0 && measure.printed != expected_printed) {
-                            add_warning(result, "printed_chain_broken",
-                                        "printed " + std::to_string(measure.printed) +
-                                            " != expected " + std::to_string(expected_printed),
-                                        box);
-                        }
-                        expected_printed = measure.printed + measure.multi_rest_count;
-                    }
-                }
-                for (const float y : system.staff_lines) {
-                    measure.staff_lines.push_back(y - static_cast<float>(box.y));
-                }
-                for (const float y : system.tab_lines) {
-                    measure.tab_lines.push_back(y - static_cast<float>(box.y));
-                }
-                measure.image = std::move(crop);
-                box_global.push_back(measure.index);
-                result.measures.push_back(std::move(measure));
+                    system_pos > 0 ? page_plans[system_pos - 1].consumed.core.bottom : 0;
+                const int neighbor_bottom = system_pos + 1 < page_plans.size()
+                                                ? page_plans[system_pos + 1].consumed.core.top
+                                                : runtime.gray.height;
+                process_system_plan(page_plans[system_pos], runtime, neighbor_top,
+                                    neighbor_bottom, options, result, headers,
+                                    mid_measure_glyphs, system_index, measure_index,
+                                    expected_printed);
             }
-            detail::map_system_marks(result, marks, box_global);
-            headers.push_back(
-                HeaderRef{box_global.empty() ? 0 : box_global.front(), header});
+            continue;
+        }
+        // V：本页灰度留着，稍后跨页排序后再处理。
+        page_runtime[page_index] = std::move(runtime);
+        for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {
+            SystemPlan plan;
+            plan.page_index = static_cast<int>(page_index);
+            plan.page_pos = system_pos;
+            plan.consumed = std::move(systems[system_pos]);
+            plan.original_index = static_cast<int>(plans.size());
+            plans.push_back(std::move(plan));
+        }
+    }
+    if (sort_systems && !plans.empty()) {
+        // 收集阶段先算好每行小节框与号链（排序 key = 行首第一个 >0 印刷号）。
+        std::vector<detail::SystemPlanKey> keys;
+        keys.reserve(plans.size());
+        for (SystemPlan& plan : plans) {
+            const PageRuntime& page = page_runtime[static_cast<std::size_t>(plan.page_index)];
+            ensure_plan_boxes(plan, page, options, result);
+            ensure_plan_printed(plan, page, options, result);
+            detail::SystemPlanKey key;
+            key.first_printed = plan.first_printed;
+            key.original_index = plan.original_index;
+            keys.push_back(key);
+        }
+        const std::vector<int> order = detail::sort_system_plans(keys);
+        if (order.size() != plans.size()) {
+            // 防御：排序必须返回全部行的排列；否则退回收集顺序处理。
+            add_warning(result, "systems_reorder_failed",
+                        "system plan sort returned partial order; original order kept",
+                        std::nullopt);
+        }
+        bool reordered = false;
+        for (std::size_t position = 0; position < order.size(); ++position) {
+            if (order[position] != static_cast<int>(position)) {
+                reordered = true;
+                break;
+            }
+        }
+        if (reordered) {
+            add_warning(result, "systems_reordered", reorder_summary(order), std::nullopt);
+        }
+        for (std::size_t position = 0; position < order.size(); ++position) {
+            SystemPlan& plan = plans[static_cast<std::size_t>(order[position])];
+            PageRuntime& page = page_runtime[static_cast<std::size_t>(plan.page_index)];
+            // 邻接行只在本行自己的页内且原顺序相邻时才作为上下硬边界；否则退回 0/页高，
+            // 避免用另一页/隔行的 band 切内容。
+            int neighbor_top = 0;
+            int neighbor_bottom = page.gray.height;
+            if (position > 0) {
+                const SystemPlan& prev = plans[static_cast<std::size_t>(order[position - 1])];
+                if (prev.page_index == plan.page_index && prev.page_pos + 1 == plan.page_pos) {
+                    neighbor_top = prev.consumed.core.bottom;
+                }
+            }
+            if (position + 1 < order.size()) {
+                const SystemPlan& next = plans[static_cast<std::size_t>(order[position + 1])];
+                if (next.page_index == plan.page_index && next.page_pos == plan.page_pos + 1) {
+                    neighbor_bottom = next.consumed.core.top;
+                }
+            }
+            process_system_plan(plan, page, neighbor_top, neighbor_bottom, options, result,
+                                headers, mid_measure_glyphs, system_index, measure_index,
+                                expected_printed);
         }
     }
     if (result.meta.systems.empty()) {
@@ -432,210 +682,10 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                                   "skeleton: no measure crop produced");
     }
     detail::normalize_barlines(result);
+    detail::propagate_time_signatures(result, headers);
     finalize_meta(result, headers);
+    detail::apply_signature_meta_changes(result, mid_measure_glyphs);
     return result;
-}
-
-namespace {
-
-::nlohmann::json rect_json(const common::Rect& rect) {
-    return ::nlohmann::json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
-const char* clef_name(Clef clef) {
-    switch (clef) {
-        case Clef::kBass:
-            return "bass";
-        case Clef::kTreble:
-            return "treble";
-        case Clef::kUnknown:
-        default:
-            return "unknown";
-    }
-}
-
-const char* barline_name(BarlineKind kind) {
-    switch (kind) {
-        case BarlineKind::kSingle:
-            return "single";
-        case BarlineKind::kDouble:
-            return "double";
-        case BarlineKind::kFinal:
-            return "final";
-        case BarlineKind::kRepeatStart:
-            return "repeat_start";
-        case BarlineKind::kRepeatEnd:
-            return "repeat_end";
-        case BarlineKind::kRepeatBoth:
-            return "repeat_both";
-    }
-    return "single";
-}
-
-const char* barline_side_name(BarlineSide side) {
-    switch (side) {
-        case BarlineSide::kStart:
-            return "start";
-        case BarlineSide::kEnd:
-            return "end";
-    }
-    return "end";
-}
-
-const char* navigation_name(NavigationKind kind) {
-    switch (kind) {
-        case NavigationKind::kSegno:
-            return "segno";
-        case NavigationKind::kCoda:
-            return "coda";
-        case NavigationKind::kFine:
-            return "fine";
-        case NavigationKind::kDc:
-            return "dc";
-        case NavigationKind::kDs:
-            return "ds";
-        case NavigationKind::kToCoda:
-            return "to_coda";
-    }
-    return "segno";
-}
-
-}  // namespace
-
-common::Json to_json(const SkeletonResult& result) {
-    common::Json json;
-    json["schema_version"] = 1;
-    json["layer"] = "skeleton";
-    json["string_count"] = result.meta.string_count;
-    common::Json meta;
-    meta["clef"] = clef_name(result.meta.clef);
-    if (result.meta.key) {
-        meta["key"] = common::Json{{"fifths", result.meta.key->fifths},
-                                   {"major", result.meta.key->major}};
-    } else {
-        meta["key"] = nullptr;
-    }
-    common::Json clef_changes = common::Json::array();
-    for (const ClefChange& change : result.meta.clef_changes) {
-        clef_changes.push_back(common::Json{{"measure", change.measure},
-                                            {"clef", clef_name(change.clef)}});
-    }
-    meta["clef_changes"] = std::move(clef_changes);
-    common::Json times = common::Json::array();
-    for (const TimeSignature& signature : result.meta.time_signatures) {
-        times.push_back(common::Json{{"measure", signature.measure},
-                                     {"beats", signature.beats},
-                                     {"beat_type", signature.beat_type}});
-    }
-    meta["time_signatures"] = std::move(times);
-    common::Json keys = common::Json::array();
-    for (const KeySignature& key : result.meta.key_changes) {
-        keys.push_back(common::Json{{"measure", key.measure},
-                                    {"fifths", key.fifths},
-                                    {"major", key.major}});
-    }
-    meta["key_changes"] = std::move(keys);
-    common::Json barlines = common::Json::array();
-    for (const BarlineMark& mark : result.meta.barlines) {
-        barlines.push_back(common::Json{{"measure", mark.measure},
-                                        {"kind", barline_name(mark.kind)},
-                                        {"side", barline_side_name(mark.side)}});
-    }
-    meta["barlines"] = std::move(barlines);
-    common::Json repeats = common::Json::array();
-    for (const RepeatMark& mark : result.meta.repeat_counts) {
-        repeats.push_back(common::Json{{"measure", mark.measure}, {"times", mark.times}});
-    }
-    meta["repeat_counts"] = std::move(repeats);
-    common::Json endings = common::Json::array();
-    for (const EndingMark& mark : result.meta.endings) {
-        endings.push_back(common::Json{{"from_measure", mark.from_measure},
-                                       {"to_measure", mark.to_measure},
-                                       {"pass", mark.pass}});
-    }
-    meta["endings"] = std::move(endings);
-    common::Json navigations = common::Json::array();
-    for (const NavigationMark& mark : result.meta.navigations) {
-        navigations.push_back(common::Json{{"measure", mark.measure},
-                                           {"kind", navigation_name(mark.kind)}});
-    }
-    meta["navigations"] = std::move(navigations);
-    common::Json multi_rests = common::Json::array();
-    for (const MultiRestMark& mark : result.meta.multi_rests) {
-        multi_rests.push_back(common::Json{{"first_measure", mark.first_measure},
-                                           {"count", mark.count}});
-    }
-    meta["multi_rests"] = std::move(multi_rests);
-    json["meta"] = std::move(meta);
-    common::Json systems = common::Json::array();
-    for (const SystemLayout& system : result.meta.systems) {
-        common::Json item;
-        item["index"] = system.index;
-        item["page"] = system.page;
-        item["band"] = rect_json(system.band);
-        item["deg"] = system.deg;
-        item["staff_lines"] = system.staff_lines;
-        item["tab_lines"] = system.tab_lines;
-        systems.push_back(std::move(item));
-    }
-    json["systems"] = std::move(systems);
-    common::Json measures = common::Json::array();
-    for (const MeasureCrop& measure : result.measures) {
-        common::Json item;
-        item["index"] = measure.index;
-        item["printed"] = measure.printed;
-        item["page"] = measure.page;
-        item["system"] = measure.system;
-        item["box"] = rect_json(measure.box);
-        item["deg"] = measure.deg;
-        item["multi_rest_count"] = measure.multi_rest_count;
-        item["header_clipped"] = measure.header_clipped;
-        measures.push_back(std::move(item));
-    }
-    json["measures"] = std::move(measures);
-    common::Json warnings = common::Json::array();
-    for (const SkeletonWarning& warning : result.warnings) {
-        common::Json item;
-        item["code"] = warning.code;
-        item["message"] = warning.message;
-        warnings.push_back(std::move(item));
-    }
-    json["warnings"] = std::move(warnings);
-    return json;
-}
-
-void dump(const SkeletonResult& result, const common::DumpOptions& options) {
-    std::error_code error;
-    std::filesystem::create_directories(options.dir, error);
-    if (error) {
-        return;
-    }
-    if (options.json) {
-        std::ofstream stream(options.dir / "skeleton.json", std::ios::binary);
-        if (stream) {
-            stream << common::write_json_string(to_json(result)) << "\n";
-        }
-    }
-    if (options.images) {
-        int index = 0;
-        for (const MeasureCrop& measure : result.measures) {
-            ++index;
-            if (measure.image.empty()) {
-                continue;
-            }
-            const std::string name = "measure_" + std::to_string(index) + ".crop.png";
-            (void)common::encode_png(measure.image, options.dir / name);
-        }
-    }
-}
-
-void review_dump(const purify::PurifiedSet& set, const SkeletonResult& result,
-                 const common::DumpOptions& options) {
-    detail::ReviewOptions review;
-    review.dir = options.dir;
-    review.images = options.images;
-    review.json = options.json;
-    detail::render_review(set, result, review);
 }
 
 }  // namespace aiaomr::skeleton

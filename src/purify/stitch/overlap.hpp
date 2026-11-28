@@ -37,6 +37,8 @@ struct StitchedPage {
     Mask mask;                  // 与 image 同尺寸
     std::vector<int> seams;     // 接缝 y（页面坐标，升序）
     std::vector<int> sources;   // 自上而下用到的 order 下标
+    // 跨帧合并证据（页面坐标）：空=本页没有合并系统。apply 按 band 重叠挂到 ScoreSystem。
+    std::vector<SystemOrigin> system_origins;
 };
 
 struct StitchOutput {

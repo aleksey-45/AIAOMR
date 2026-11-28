@@ -1,0 +1,339 @@
+#include "aiaomr/skeleton/api.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <utility>
+
+// skeleton 结果序列化：只读 model 直出（不重算、不改字段名/顺序/数值）。
+// skeleton.json 的字段是对外契约（assessment/review 工具读它），改动先改
+// src/skeleton/tests/api/dump_schema_test.cpp 与 docs/spec/skeleton_spec.md §5。
+
+namespace aiaomr::skeleton {
+namespace {
+
+::nlohmann::json rect_json(const common::Rect& rect) {
+    return ::nlohmann::json::array({rect.x, rect.y, rect.x1(), rect.y1()});
+}
+
+const char* time_sig_source_name(TimeSigSource source) {
+    switch (source) {
+        case TimeSigSource::kHeader:
+            return "header";
+        case TimeSigSource::kChange:
+            return "change";
+        case TimeSigSource::kCourtesy:
+            return "courtesy";
+        case TimeSigSource::kInherit:
+            return "inherit";
+    }
+    return "inherit";
+}
+
+const char* clef_name(Clef clef) {
+    switch (clef) {
+        case Clef::kBass:
+            return "bass";
+        case Clef::kTreble:
+            return "treble";
+        case Clef::kUnknown:
+        default:
+            return "unknown";
+    }
+}
+
+const char* signature_kind_name(SignatureKind kind) {
+    switch (kind) {
+        case SignatureKind::kClef:
+            return "clef";
+        case SignatureKind::kKey:
+            return "key";
+        case SignatureKind::kTime:
+            return "time";
+    }
+    return "clef";
+}
+
+const char* barline_name(BarlineKind kind) {
+    switch (kind) {
+        case BarlineKind::kSingle:
+            return "single";
+        case BarlineKind::kDouble:
+            return "double";
+        case BarlineKind::kFinal:
+            return "final";
+        case BarlineKind::kRepeatStart:
+            return "repeat_start";
+        case BarlineKind::kRepeatEnd:
+            return "repeat_end";
+        case BarlineKind::kRepeatBoth:
+            return "repeat_both";
+    }
+    return "single";
+}
+
+const char* barline_side_name(BarlineSide side) {
+    switch (side) {
+        case BarlineSide::kStart:
+            return "start";
+        case BarlineSide::kEnd:
+            return "end";
+    }
+    return "end";
+}
+
+const char* navigation_name(NavigationKind kind) {
+    switch (kind) {
+        case NavigationKind::kSegno:
+            return "segno";
+        case NavigationKind::kCoda:
+            return "coda";
+        case NavigationKind::kFine:
+            return "fine";
+        case NavigationKind::kDc:
+            return "dc";
+        case NavigationKind::kDs:
+            return "ds";
+        case NavigationKind::kToCoda:
+            return "to_coda";
+    }
+    return "segno";
+}
+
+}  // namespace
+
+common::Json to_json(const SkeletonResult& result) {
+    common::Json json;
+    json["schema_version"] = 1;
+    json["layer"] = "skeleton";
+    // P3：只有本次 build 真的消费了 purify systems 时才输出契约字段；纯旧路径保持旧
+    // schema 逐字节不变（默认路径回归门依赖它）。混合页时所有系统条目都补齐四字段，
+    // 旧检测条目写 from_purify=false 的默认值，消费者不必处理“字段时有时无”。
+    const bool purify_contract =
+        std::any_of(result.meta.systems.begin(), result.meta.systems.end(),
+                    [](const SystemLayout& system) { return system.from_purify; });
+    if (purify_contract) {
+        json["contract"] = "purify_systems_v1";
+    }
+    json["string_count"] = result.meta.string_count;
+    common::Json meta;
+    meta["clef"] = clef_name(result.meta.clef);
+    if (result.meta.key) {
+        meta["key"] = common::Json{{"fifths", result.meta.key->fifths},
+                                   {"major", result.meta.key->major}};
+    } else {
+        meta["key"] = nullptr;
+    }
+    common::Json clef_changes = common::Json::array();
+    for (const ClefChange& change : result.meta.clef_changes) {
+        clef_changes.push_back(common::Json{{"measure", change.measure},
+                                            {"clef", clef_name(change.clef)}});
+    }
+    meta["clef_changes"] = std::move(clef_changes);
+    common::Json times = common::Json::array();
+    for (const TimeSignature& signature : result.meta.time_signatures) {
+        times.push_back(common::Json{{"measure", signature.measure},
+                                     {"beats", signature.beats},
+                                     {"beat_type", signature.beat_type}});
+    }
+    meta["time_signatures"] = std::move(times);
+    common::Json keys = common::Json::array();
+    for (const KeySignature& key : result.meta.key_changes) {
+        keys.push_back(common::Json{{"measure", key.measure},
+                                    {"fifths", key.fifths},
+                                    {"major", key.major}});
+    }
+    meta["key_changes"] = std::move(keys);
+    common::Json barlines = common::Json::array();
+    for (const BarlineMark& mark : result.meta.barlines) {
+        barlines.push_back(common::Json{{"measure", mark.measure},
+                                        {"kind", barline_name(mark.kind)},
+                                        {"side", barline_side_name(mark.side)}});
+    }
+    meta["barlines"] = std::move(barlines);
+    common::Json repeats = common::Json::array();
+    for (const RepeatMark& mark : result.meta.repeat_counts) {
+        repeats.push_back(common::Json{{"measure", mark.measure}, {"times", mark.times}});
+    }
+    meta["repeat_counts"] = std::move(repeats);
+    common::Json endings = common::Json::array();
+    for (const EndingMark& mark : result.meta.endings) {
+        endings.push_back(common::Json{{"from_measure", mark.from_measure},
+                                       {"to_measure", mark.to_measure},
+                                       {"pass", mark.pass}});
+    }
+    meta["endings"] = std::move(endings);
+    common::Json navigations = common::Json::array();
+    for (const NavigationMark& mark : result.meta.navigations) {
+        navigations.push_back(common::Json{{"measure", mark.measure},
+                                           {"kind", navigation_name(mark.kind)}});
+    }
+    meta["navigations"] = std::move(navigations);
+    common::Json multi_rests = common::Json::array();
+    for (const MultiRestMark& mark : result.meta.multi_rests) {
+        multi_rests.push_back(common::Json{{"first_measure", mark.first_measure},
+                                           {"count", mark.count}});
+    }
+    meta["multi_rests"] = std::move(multi_rests);
+    common::Json time_sig_events = common::Json::array();
+    for (const TimeSigEvent& event : result.meta.time_sig_events) {
+        common::Json item{{"measure", event.measure},
+                          {"page", event.page},
+                          {"system", event.system},
+                          {"row_index", event.row_index},
+                          {"box", rect_json(event.box)},
+                          {"beats", event.beats},
+                          {"beat_type", event.beat_type},
+                          {"source", time_sig_source_name(event.source)},
+                          {"confidence", event.confidence}};
+        time_sig_events.push_back(std::move(item));
+    }
+    meta["time_sig_events"] = std::move(time_sig_events);
+    common::Json signature_glyphs = common::Json::array();
+    for (const SignatureGlyph& glyph : result.meta.signature_glyphs) {
+        common::Json item{{"measure", glyph.measure},
+                          {"page", glyph.page},
+                          {"system", glyph.system},
+                          {"row_index", glyph.row_index},
+                          {"kind", signature_kind_name(glyph.kind)},
+                          {"box", rect_json(glyph.box)},
+                          {"confidence", glyph.confidence}};
+        switch (glyph.kind) {
+            case SignatureKind::kClef:
+                item["clef"] = clef_name(glyph.clef);
+                break;
+            case SignatureKind::kKey:
+                item["fifths"] = glyph.fifths;
+                break;
+            case SignatureKind::kTime:
+                item["beats"] = glyph.beats;
+                item["beat_type"] = glyph.beat_type;
+                break;
+        }
+        signature_glyphs.push_back(std::move(item));
+    }
+    meta["signature_glyphs"] = std::move(signature_glyphs);
+    json["meta"] = std::move(meta);
+    common::Json systems = common::Json::array();
+    for (const SystemLayout& system : result.meta.systems) {
+        common::Json item;
+        item["index"] = system.index;
+        item["page"] = system.page;
+        item["band"] = rect_json(system.band);
+        item["deg"] = system.deg;
+        if (purify_contract) {
+            item["from_purify"] = system.from_purify;
+            item["deg_estimated"] = system.deg_estimated;
+            common::Json merged_from = common::Json::array();
+            for (const purify::MergePart& part : system.merged_from) {
+                merged_from.push_back(common::Json{
+                    {"frame", part.frame}, {"y0", part.y0}, {"y1", part.y1}});
+            }
+            item["merged_from"] = std::move(merged_from);
+            item["merge_confidence"] = system.merge_confidence;
+        }
+        common::Json rows = common::Json::array();
+        for (const SystemRow& row : system.rows) {
+            common::Json row_json{{"kind", row_kind_name(row.kind)}, {"lines", row.lines}};
+            if (row.kind == RowKind::kStaff) {
+                row_json["clef"] = clef_name(row.clef);
+                row_json["clef_explicit"] = row.clef_explicit;
+                row_json["key_fifths"] = row.key_fifths;
+                row_json["key_explicit"] = row.key_explicit;
+                row_json["beats"] = row.beats;
+                row_json["beat_type"] = row.beat_type;
+                row_json["time_explicit"] = row.time_explicit;
+                row_json["clef_key_right"] = row.clef_key_right;
+                row_json["time_right"] = row.time_right;
+                row_json["header_right"] = row.header_right;
+            }
+            rows.push_back(std::move(row_json));
+        }
+        item["rows"] = std::move(rows);
+        systems.push_back(std::move(item));
+    }
+    json["systems"] = std::move(systems);
+    common::Json measures = common::Json::array();
+    for (const MeasureCrop& measure : result.measures) {
+        common::Json item;
+        item["index"] = measure.index;
+        item["printed"] = measure.printed;
+        item["page"] = measure.page;
+        item["system"] = measure.system;
+        item["box"] = rect_json(measure.box);
+        item["deg"] = measure.deg;
+        if (!measure.tab_box.empty()) {
+            item["tab_box"] = rect_json(measure.tab_box);
+        }
+        common::Json rows = common::Json::array();
+        for (const MeasureRow& row : measure.rows) {
+            rows.push_back(common::Json{{"kind", row_kind_name(row.kind)},
+                                        {"box", rect_json(row.box)},
+                                        {"lines", row.lines}});
+        }
+        item["rows"] = std::move(rows);
+        item["multi_rest_count"] = measure.multi_rest_count;
+        if (measure.time_beats > 0 && measure.time_beat_type > 0) {
+            item["time"] = common::Json{{"beats", measure.time_beats},
+                                        {"beat_type", measure.time_beat_type},
+                                        {"source", time_sig_source_name(measure.time_source)}};
+        }
+        if (!measure.glyph_exclusions.empty()) {
+            common::Json exclusions = common::Json::array();
+            for (const common::Rect& exclusion : measure.glyph_exclusions) {
+                exclusions.push_back(rect_json(exclusion));
+            }
+            item["glyph_exclusions"] = std::move(exclusions);
+        }
+        item["header_clipped"] = measure.header_clipped;
+        measures.push_back(std::move(item));
+    }
+    json["measures"] = std::move(measures);
+    common::Json warnings = common::Json::array();
+    for (const SkeletonWarning& warning : result.warnings) {
+        common::Json item;
+        item["code"] = warning.code;
+        item["message"] = warning.message;
+        warnings.push_back(std::move(item));
+    }
+    json["warnings"] = std::move(warnings);
+    return json;
+}
+
+void dump(const SkeletonResult& result, const common::DumpOptions& options) {
+    std::error_code error;
+    std::filesystem::create_directories(options.dir, error);
+    if (error) {
+        return;
+    }
+    if (options.json) {
+        std::ofstream stream(options.dir / "skeleton.json", std::ios::binary);
+        if (stream) {
+            stream << common::write_json_string(to_json(result)) << "\n";
+        }
+    }
+    if (options.images) {
+        int index = 0;
+        for (const MeasureCrop& measure : result.measures) {
+            ++index;
+            if (measure.image.empty()) {
+                continue;
+            }
+            const std::string name = "measure_" + std::to_string(index) + ".crop.png";
+            (void)common::encode_png(measure.image, options.dir / name);
+            if (!measure.staff_image.empty()) {
+                (void)common::encode_png(
+                    measure.staff_image,
+                    options.dir / ("measure_" + std::to_string(index) + ".staff.png"));
+            }
+            if (!measure.tab_image.empty()) {
+                (void)common::encode_png(
+                    measure.tab_image,
+                    options.dir / ("measure_" + std::to_string(index) + ".tab.png"));
+            }
+        }
+    }
+}
+
+}  // namespace aiaomr::skeleton

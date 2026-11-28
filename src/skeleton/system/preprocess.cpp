@@ -39,30 +39,14 @@ Gray to_gray(const common::Image& image) {
                 }
             }
             gray.pixels[static_cast<std::size_t>(y) * image.width + x] =
-                static_cast<uint8_t>(std::clamp(value, 0, 255));
+                static_cast<uint8_t>(value);
         }
     }
     return gray;
 }
 
 common::Image crop_image(const common::Image& image, const common::Rect& rect) {
-    common::Image out;
-    const int x0 = std::clamp(rect.x, 0, image.width);
-    const int y0 = std::clamp(rect.y, 0, image.height);
-    const int x1 = std::clamp(rect.x1(), 0, image.width);
-    const int y1 = std::clamp(rect.y1(), 0, image.height);
-    if (x1 <= x0 || y1 <= y0) {
-        return out;
-    }
-    out.width = x1 - x0;
-    out.height = y1 - y0;
-    out.channels = image.channels;
-    out.pixels.resize(out.byte_size());
-    for (int y = 0; y < out.height; ++y) {
-        const uint8_t* source = image.row(y0 + y) + static_cast<std::size_t>(x0) * image.channels;
-        std::copy(source, source + out.stride(), out.row(y));
-    }
-    return out;
+    return common::crop_region(image, rect);
 }
 
 double adaptive_cut(const Gray& gray) {
@@ -107,6 +91,7 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
     }
     const int min_extent = std::max(20, static_cast<int>(width * 0.10));
     std::vector<int> line_rows;
+    std::vector<double> row_coverage(static_cast<std::size_t>(height), 0.0);
     for (int y = 0; y < height; ++y) {
         if (counts[static_cast<std::size_t>(y)] <= 0) {
             continue;
@@ -118,6 +103,7 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
         const double coverage = static_cast<double>(counts[static_cast<std::size_t>(y)]) / extent;
         if (coverage > 0.60) {
             line_rows.push_back(y);
+            row_coverage[static_cast<std::size_t>(y)] = coverage;
         }
     }
     if (line_rows.empty()) {
@@ -153,14 +139,44 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
         if (static_cast<double>(groups[i].size()) > limit) {
             continue;
         }
-        const int center = static_cast<int>(centers[i] + 0.5);
-        LineRun run;
-        run.center = static_cast<float>(centers[i]);
-        run.top = groups[i].front();
-        run.bottom = groups[i].back();
-        run.extent = last[static_cast<std::size_t>(center)] -
-                     first[static_cast<std::size_t>(center)] + 1;
-        runs.push_back(run);
+        if (groups[i].size() <= 2) {
+            const int center = static_cast<int>(centers[i] + 0.5);
+            LineRun run;
+            run.center = static_cast<float>(centers[i]);
+            run.top = groups[i].front();
+            run.bottom = groups[i].back();
+            run.extent = last[static_cast<std::size_t>(center)] -
+                         first[static_cast<std::size_t>(center)] + 1;
+            runs.push_back(run);
+            continue;
+        }
+        // 厚横带多半是横梁/黑块：它们把穿过其中的谱线行并成一个厚组，组中心会偏离真实谱线
+        // 位置、破坏五线等间距，进而丢掉整行系统（gallery page2 第 23 小节）。只在厚组里保留
+        // “几乎整行都是墨”的行（谱线/弦线 coverage≈1），横梁带（coverage≈0.6）丢弃。
+        std::vector<int> kept;
+        for (const int y : groups[i]) {
+            if (row_coverage[static_cast<std::size_t>(y)] >= 0.85) {
+                kept.push_back(y);
+            }
+        }
+        std::size_t cursor = 0;
+        while (cursor < kept.size()) {
+            std::size_t end = cursor + 1;
+            while (end < kept.size() && kept[end] - kept[end - 1] <= 2) {
+                ++end;
+            }
+            const double center =
+                (static_cast<double>(kept[cursor]) + static_cast<double>(kept[end - 1])) / 2.0;
+            const int rounded = static_cast<int>(center + 0.5);
+            LineRun run;
+            run.center = static_cast<float>(center);
+            run.top = kept[cursor];
+            run.bottom = kept[end - 1];
+            run.extent = last[static_cast<std::size_t>(rounded)] -
+                         first[static_cast<std::size_t>(rounded)] + 1;
+            runs.push_back(run);
+            cursor = end;
+        }
     }
     return runs;
 }

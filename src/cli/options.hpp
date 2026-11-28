@@ -4,13 +4,14 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "aiaomr/recognition/api.hpp"
 
 namespace aiaomr::cli {
 
 struct RunOptions {
-    std::filesystem::path input;
+    std::vector<std::string> input;   // 目录（按文件名自然序）或多个文件（按给定顺序）
     std::filesystem::path out;
     std::filesystem::path dump_dir;
     std::filesystem::path review_root;
@@ -19,17 +20,29 @@ struct RunOptions {
     std::string class_arg{"auto"};
     std::string until{"purify"};
     std::string provider{"stub"};
+    std::string rows_arg;   // --rows：单个小节的垂直结构，逗号分隔 staff|tab|number
     std::string review_group{"single"};
     int strings{0};
+    int measure_index{-1};  // >=0：额外输出该显示单小节的 staff review 图
     bool dump{false};
     bool review{false};
     bool json{false};
     bool stitch_gaps{false};
+    bool detect_systems{false};   // --detect-systems：purify 产出 systems[]
+    bool restack{false};          // --restack：purify 重排成只含乐谱行的页（隐含 detect）
 };
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text);
 
+// --rows 解析：逗号分隔的 staff/tab/number；有非法项或超过 8 项返回 nullopt。
+std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text);
+
 // 解析参数并执行；返回值即进程退出码。
 int run_cli(int argc, char** argv);
+
+// 开发/测试入口：把 ScoreDocument JSON 写成 .gp5（不读图、不装配）。
+// repeat 只用于基准测试（同一文档重复写 N 次）。
+int write_command(const std::string& score_doc_path, const std::filesystem::path& out,
+                  const std::filesystem::path& dump_dir, int repeat, bool json_mode);
 
 }  // namespace aiaomr::cli

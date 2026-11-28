@@ -192,13 +192,63 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     const auto clamp_row = [&gray](int y) {
         return std::max(0, std::min(gray.height, y));
     };
-    const int staff_top =
-        clamp_row(static_cast<int>(std::lround(system.staff_lines.front())) - 2);
-    const int staff_bottom =
-        clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
+    std::vector<const SystemRow*> staff_rows;
+    for (const SystemRow& row : system.rows) {
+        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
+            staff_rows.push_back(&row);
+        }
+    }
+    int staff_top = 0;
+    int staff_bottom = 0;
+    if (staff_rows.size() > 1) {
+        // 多 staff 行（如钢琴双谱表）：小节线贯穿整组谱表，符干只覆盖单行。
+        // 用整个系统带（首行顶 → 末行底）判竖线；断线时退回“每行都有竖线”的交集。
+        staff_top = clamp_row(
+            static_cast<int>(std::lround(staff_rows.front()->lines.front())) - 2);
+        staff_bottom = clamp_row(
+            static_cast<int>(std::lround(staff_rows.back()->lines.back())) + 3);
+    } else {
+        staff_top =
+            clamp_row(static_cast<int>(std::lround(system.staff_lines.front())) - 2);
+        staff_bottom =
+            clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
+    }
     std::vector<Run> staff_runs =
         filter_thin_runs(column_runs(gray, cut, x0, x1, staff_top, staff_bottom,
                                      thresholds.split.staff_bar_coverage));
+    if (staff_rows.size() > 1 && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
+        // 贯穿带断线（扫描/视频帧）：要求每个 staff 行在同一 x 都有竖线，取交集。
+        std::vector<Run> intersection;
+        for (const Run& base : staff_runs) {
+            bool everywhere = true;
+            for (const SystemRow* row : staff_rows) {
+                const int row_top =
+                    clamp_row(static_cast<int>(std::lround(row->lines.front())) - 2);
+                const int row_bottom =
+                    clamp_row(static_cast<int>(std::lround(row->lines.back())) + 3);
+                const std::vector<Run> row_runs =
+                    column_runs(gray, cut, x0, x1, row_top, row_bottom,
+                                thresholds.split.staff_bar_coverage);
+                bool hit = false;
+                for (const Run& run : row_runs) {
+                    if (run.last >= base.first && run.first <= base.last) {
+                        hit = true;
+                        break;
+                    }
+                }
+                if (!hit) {
+                    everywhere = false;
+                    break;
+                }
+            }
+            if (everywhere) {
+                intersection.push_back(base);
+            }
+        }
+        if (!intersection.empty()) {
+            staff_runs = std::move(intersection);
+        }
+    }
     std::vector<Run> tab_runs;
     bool tab_band_trusted = false;
     if (!system.tab_lines.empty()) {

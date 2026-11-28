@@ -23,7 +23,10 @@ int fail(const common::Error& error, bool json_mode) {
     }
     std::cerr << "aiaomr: " << common::error_code_name(error.code) << ": " << error.message
               << "\n";
-    return error.code == common::ErrorCode::kToolError ? 2 : 1;
+    return (error.code == common::ErrorCode::kToolError ||
+            error.code == common::ErrorCode::kWriteFailed)
+               ? 2
+               : 1;
 }
 
 }  // namespace aiaomr::cli
