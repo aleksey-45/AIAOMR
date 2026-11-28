@@ -16,13 +16,13 @@
 ```cpp
 enum class InputClass { P, V, S, Unknown };
 enum class Instrument { Bass, Guitar, Unknown };
-enum class RowKind { Staff, Tab, StaffTab, Jianpu, Text, Unknown };
+enum class RowKind { Staff, Tab, Number };
 
 struct ImageProfile {
     InputClass cls;
     Instrument instrument;
     int string_count;             // 0=unknown；4..12；来自 --strings，不是 AI
-    std::vector<RowKind> rows;    // 自上而下；顺序即语义
+    std::vector<RowKind> rows;    // 单个小节的垂直结构，自上而下；顺序即语义
     double confidence;            // 系统置信度：已知=1.0，Unknown=0
     std::string provider;
     std::string model;
@@ -114,6 +114,7 @@ public：
 struct RecognizeOptions {
     std::optional<InputClass> class_hint;   // --class 时跳过 AI
     std::optional<int> string_count_hint;   // --strings；4..12
+    std::optional<std::vector<RowKind>> rows_hint;  // --rows；AI 未给 rows 时用
     std::string provider{"stub"};           // stub | deepseek
     std::string model;
     int max_side_px{1600};
@@ -182,3 +183,4 @@ std::string cache_key(const Image&, const RecognizeOptions&);
 2. 1.2 MP 起点需 assessment 校准；不够再升 1.6 MP。
 3. 多页输入由 CLI 循环调用，本层不聚合。
 4. 乐器只承诺 bass；guitar 只识别，不承诺后续读谱。
+

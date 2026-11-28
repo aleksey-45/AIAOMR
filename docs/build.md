@@ -1,0 +1,114 @@
+# 构建与测试操作规范
+
+本文只讲**怎么在本仓库构建、测试、排错**；架构与层契约见 `docs/architecture/outline.md`。
+
+## 1. 环境
+
+- Windows + Visual Studio 2022（MSVC C++20）
+- CMake ≥ 3.25
+- OpenCV / curl 在 `third_party/`，不提交
+- 推荐 **Developer PowerShell for VS 2022**；普通 PowerShell 需先 `vcvars64.bat`
+
+不要使用 PATH 里的 pip `ninja.exe`。本机验证过它在沙箱里会卡住；应使用 VS 自带的：
+
+```text
+C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe
+```
+
+`CMakePresets.json` 已把 VS 的 Ninja 目录临时加到 PATH 前面；其他 VS 版本/安装路径由 `VSINSTALLDIR` 自动处理。
+
+## 2. 日常构建（推荐）
+
+```powershell
+# 第一次或 CMakeLists 变更后
+cmake --preset dev-ninja
+
+# 只构建 CLI；不要默认构建全部测试
+cmake --build --preset dev-cli -j 20
+
+# 只构建 measure 测试
+cmake --build --preset dev-measure-tests -j 20
+
+# 运行 measure 测试需要真实 fixture 目录；只跑已构建的 target
+$env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
+ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
+```
+
+`dev-ninja` 是单配置 Release 构建，输出在 `build/ninja/`，已被 `.gitignore` 忽略。
+
+**日常不要运行** `cmake --build build --config Release`（不带 `--target`），它会把 6 个测试 exe 全部链接一遍。
+
+## 3. VS generator（需要调试器时）
+
+```powershell
+cmake --preset vs2022
+cmake --build build --config Release --target aiaomr
+```
+
+VS generator 下 CMake 会加 `/MP`，让同一工程内的多个 `.cpp` 并行编译；Ninja 已经用 `-j` 并行，不再叠加 `/MP`，避免嵌套并发。
+
+## 4. 只构建受影响目标
+
+| 目的 | 目标 |
+|---|---|
+| 跑 CLI / 评估 | `aiaomr` |
+| measure 单元/真实 fixture | `aiaomr_measure_tests` |
+| skeleton | `aiaomr_skeleton_tests` |
+| 全量 ctest 前 | 只构建对应层测试；不要每次全量 |
+
+改一层代码，只构建该层库 + CLI 或该层测试；跨层改动再构建下游。
+
+## 5. 测试约定
+
+- 测试默认离线；不跑真实 API。
+- 图像测试只用 `assessment/` 派生图或 CLI 已有产物；**禁止合成页/代码生成图片**。
+- staff 真实 fixture 的默认目录：`build/tmp/staff_fixtures`；需显式设 `AIAOMR_STAFF_FIXTURE_DIR`。
+- Windows 系统临时目录可能不可写；跑 `staff_dump_test` 前可设：
+
+```powershell
+$env:TMP = "$PWD\build\tmp\temp"
+$env:TEMP = $env:TMP
+New-Item -ItemType Directory -Force $env:TMP | Out-Null
+```
+
+- 全量 assessment 只在评估门时跑；日常只跑相关 target / 单个测试。
+- 生成物只写 `build/tmp/` 或 `assessment/review/<timestamp>/`；不提交构建产物。
+
+## 6. 实测速度（本机 20 核）
+
+| 场景 | VS generator | Ninja |
+|---|---:|---:|
+| 无改动 | 4.9 s | 0.4 s（已有 vcvars 环境） |
+| 改一个 `.cpp` 后构建 CLI | 7.8 s | 6.6 s |
+| 全量 CLI（114 步） | — | 44 s |
+
+结论：**Ninja + 只构建目标** 收益最大；改一个文件时编译本身仍受限，靠 PCH 才能继续降。
+
+## 7. 排错
+
+| 现象 | 处理 |
+|---|---|
+| `ninja` 卡住/无输出 | 确认用的是 VS 自带 ninja，不是 pip 版；重新 `cmake --preset dev-ninja` |
+| 新增 `.cpp` 没被编译 | `CONFIGURE_DEPENDS` 的 glob 需要重新 configure：`cmake --preset dev-ninja` |
+| 链接不到 runtime DLL | 用目标自带的 `aiaomr_copy_runtime_dlls`；或把 `third_party/opencv/build/x64/vc16/bin` 加 PATH |
+| `staff_dump` 写文件失败 | 系统 TMP 不可写；按 §5 改 `TMP/TEMP` |
+| 改了 CMakeLists 后行为怪 | 删对应 build 目录重配；不要手改 `CMakeCache.txt` |
+| 想彻底重编 | 删 `build/ninja/` 或 `build/`，再 configure；不要提交 build 目录 |
+
+## 8. 未采用的优化
+
+- **PCH**：能降单 TU 时间，但会增加 CMake 复杂度；未实测前不默认开启。
+- **ccache/sccache**：本机未安装；对“改一个文件”的增量帮助有限，只适合全量重建/切分支。
+- **Unity build**：全量更快、增量更慢，且会掩盖 include 问题；不作为日常默认。
+
+## 9. 提交前最小检查
+
+```powershell
+cmake --build --preset dev-cli -j 20
+$env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
+ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
+python tools/check_layers.py
+python tools/check_spec_counts.py
+```
+
+只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。

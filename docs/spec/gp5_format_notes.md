@@ -1,0 +1,165 @@
+# GP5 子集写出格式笔记
+
+> 状态：Draft（2026-11-27）。范围：`writers` 层只用纯 C++ 写出的 GP5 字节布局。
+> 目的：替代 PyGuitarPro sidecar；PyGuitarPro 只作开发期 oracle，不进产品运行链。
+
+## 1. 来源与边界
+
+- 格式事实来自公开的 GP5 逆向资料与对 PyGuitarPro 0.11 输出文件的**黑盒字节观察**
+  （同一份 `ScoreDocument` 先由 PyGuitarPro 写出，再逐字节比对），**没有复制其源码**。
+- 本文只覆盖 `writers::ScoreDocument` 需要的子集；不含多轨、多声部、和弦图、歌词、
+  鼓谱、RSE 细节、效果器链、页面文本自定义。
+- 写入策略：**先写 `<out>.gp5.tmp`，再原子改名**；任何校验失败不产出文件。
+
+## 2. 文件骨架（写顺序）
+
+| 段 | 内容 | 备注 |
+|---|---|---|
+| version | `0x18` + `FICHIER GUITAR PRO v5.10` + 6 个 0 | byte-size string，字段宽 30 |
+| info | title/subtitle/artist/album/words/music/copyright/tab/instructions | int-byte-size string；notice 条数 0 |
+| lyrics | trackChoice=0；5 行 ×（起始小节 1 + 空串） | 固定 5 行 |
+| master effect | I32 100、I32 0、11 个 0 | 均衡 10 段 + gain |
+| page setup | A4 210×297、边距 10/10/15/10、比例 100、`0xFF 0x01`、10 个模板串 | 模板串照 GP 默认值 |
+| tempo | tempoName、tempo、hideTempo、song key、octave | 默认 `Moderate` / 120 / 0 |
+| midi channels | 64 ×（I32 音色 + 6 × I8 + 2 个 0） | 通道 0/1 用本轨音色；通道 9 写 -1 |
+| directions | 19 × I16(-1) | Coda/Segno/Fine 等标记槽位 |
+| master reverb | I32 0 | |
+| counts | measureCount、trackCount(1) | |
+| measure headers | 逐小节 flags + 变更字段 | 见 §4 |
+| track | 单轨，见 §5 | |
+| measures | 逐小节：voice1、voice2（空）、lineBreak | 见 §6 |
+
+## 3. 整数与字符串
+
+- 全部小端；`I8` 有符号、`U8` 无符号、`I16`/`I32` 小端有符号。
+- `byte_size_string(s, field)`：`U8(len)` + `len` 字节 + 右侧补 0 到 `field`。
+- `int_byte_size_string(s)`：`I32(len+1)` + `U8(len)` + 字节。
+- `int_size_string(s)`：`I32(len)` + 字节。
+- 文本一律先转 **cp936（GBK）**；编不进去报 `E_WRITE`，不写 `?`。空串写成长度 0。
+
+## 4. 小节头 flags
+
+| bit | 含义 | 我们的写法 |
+|---|---|---|
+| 0x01 | 拍号分子 | 首小节恒写；之后仅变化时写 |
+| 0x02 | 拍号分母 | 同上 |
+| 0x04 | 反复开始 | `repeat_open` |
+| 0x08 | 反复结束 | `repeat_close >= 0`，写 `repeat_close + 1`；取值 2..126，避免 i8 溢出 |
+| 0x10 | 反复结尾段 | `repeat_alternative` |
+| 0x20 | marker | 未支持 |
+| 0x40 | 调号 | 首小节恒写；之后仅变化时写 |
+| 0x80 | 双小节线 | 未支持 |
+
+写值顺序：`U8(flags)` → 分子 → 分母 → repeatClose(+1) → marker → 调号两个 I8
+（fifths，0=大调/1=小调）→ repeatAlternative → 四字节 beam 组 → 结尾占位 0 → tripletFeel。
+非首小节在 flags 前多一个 0 字节。
+
+## 5. 单轨字段
+
+| 字段 | 值 |
+|---|---|
+| flags1 | 0x08（可见） |
+| 名称 | `Bass`，byte-size string 固定 40 |
+| 弦数 | `string_count`（4..7；GP5 调弦只有 7 个槽位） |
+| 调弦 | 7 × I32，GP 顺序（1 = 最高弦，IR 低音弦在前需反转）；不足补 0 |
+| port / channel / effectChannel | 1 / 1 / 2（写的是 channel+1） |
+| fretCount / offset | `fret_count` / 0 |
+| 颜色 | `255,0,0` + 1 个 0 |
+| flags2 | 0x43（tablature + notation + diagramList） |
+| autoAccentuation / bank / humanize | 0 / 0 / 0 |
+| clefTranspose | `clef_transpose`（贝斯 -12） |
+| clefTransposeSecondary | 最低弦 MIDI < 35 时 12，否则 0 |
+| 保留 | I32 100 + 12 个 0 |
+| RSE | 4 × I32(-1) + 4 个 0 + 两个空 int-byte-size string |
+| 轨道区结尾 | 1 个 0 |
+
+## 6. 小节、拍、音符
+
+- 每小节固定写 2 个 voice：voice1 的 beat 列表 + voice2 计数 0；最后 `U8 lineBreak`。
+- 空小节（0 拍）允许写出（truth 里 old_man 有 24 个），但会记 warning；不补休止。
+- 没读出来的 beat 写 `BeatKind::kEmpty`：GP5 status=empty + 可选 beat text（如
+  `UNREADABLE: glyph`），既不补音也不补休止；`WriteResult.incomplete_beats` 计数并在
+  `write.done`/stderr 里报出来，方便人工在 Guitar Pro 里改。normal beat 没音符仍是错误。
+- 部分可读的 beat 可以写 normal + text 标记（保留已读音符），只进 warning，不计入
+  `incomplete_beats`。writer 不会把结构错误自动降级成空拍，避免掩盖 bug。
+- 拍 flags：0x01 附点、0x40 非 normal 状态；rest 写 status=2。时值字节：
+  whole=-2、half=-1、quarter=0、eighth=1、sixteenth=2、thirtySecond=3、sixtyFourth=4。
+- 音符存在性用 `U8 stringFlags`：`1 << (7 - gp_string)`。
+- 音符 flags：0x20（type+fret 必有）、0x04（ghost）、0x08（有 note effects）。
+  顺序：`U8 flags`、`U8 type`（1 normal / 2 tie / 3 dead）、`I8 fret`（tie 写 0）、
+  `U8 flags2`；有滑音时再写 `U8 effectsFlags1=0`、`U8 effectsFlags2=0x08`、`U8 slideMask`。
+- 拍结尾再写 `I16` GP5 display flags（0）。
+- 弦号换算只在一处：`gp_string = string_count - ir_string + 1`。
+
+## 7. 已知坑（来自 PyGuitarPro 0.11 实测，写实现时必须避开）
+
+1. `Note.type` 默认是 `rest(0)`；普通音必须显式写 1，否则文件在别的 reader 里可能被当成休止。
+2. tie 的 fret 在文件里写 0，读回时按同弦前一个音解析；校验必须保证前一个音存在且品相同。
+3. 调号不能用 `hasattr` 猜（`F# minor` 与 `F minor` 都能命中），要用 `(fifths, major)`
+   的拼写表；30 个组合在 0.11 里都存在。
+4. `clefTransposeSecondary` 缺省时 PyGuitarPro 会按最低弦音高算成 12，不是 0；保持一致才能字节对齐。
+5. MIDI 通道表 64 条都要写；`channel % 16 == 9` 的 4 条（9/25/41/57）音色写 -1，
+   其余未用通道写 25。
+6. 页面文本是模板串（`%title%` 等），不是歌曲字段本身。
+7. 非 Windows 构建暂不做 cp936 转换：非 ASCII 文本直接报错（后续用 libiconv 补齐）。
+
+## 8. 验证
+
+- 产品运行链只写文件，不做 roundtrip（C++ 侧没有 GP5 reader）。
+- 测试/评估用 PyGuitarPro 解析 C++ 产物：小节数、拍号、调号、调弦、每拍 `duration/dots/rest`、
+  每音 `string/fret/tie/slide` 与 `ScoreDocument` 逐项相等；同一文档两次写出 sha256 相同。
+- 已做字节级比对（C++ 输出 == PyGuitarPro 0.11 输出）：
+  - 最小两小节谱：`c11f93c8…`（1466 字节）；
+  - 特性谱（附点/ghost/dead/tie/滑音/和弦/5 弦/换拍换调/反复）：
+    `a4f1acb8…`（1593 字节）。
+  - cp936 中文标题单独覆盖（Windows-only 测试，断言标题按 GBK 字节写出）。
+  这些 sha 已写进 `src/writers/tests/unit/gp5_encode_test.cpp`；改编码器导致 sha 变化时，
+  必须重新跑 oracle 比对，不能直接改常量。
+- 真实 truth 语义回归（本次实跑，入口见 §10）：night_dancer 102 小节 / 494 拍 / 352 音；
+  old_man_and_sea 38 / 111 / 111（含 2 条 slide、24 个空小节）；hanabi 107 / 356 / 303
+  （含 56 条 tie）。三首逐小节、逐拍、逐音与 truth 对比全部一致。
+- 可选第二 reader：alphaTab（Node，dev-only；引入前需单独批准）。
+
+## 10. 开发/测试入口
+
+节奏层产出 `Beat` 之前，用一条旁路驱动 native writer：
+
+```powershell
+# truth.gp5 -> ScoreDocument JSON（PyGuitarPro，dev-only）
+.\.venv\Scripts\python.exe tools\assessment\truth_to_score_doc.py `
+  --truth assessment/P/night_dancer/truth/night_dancer.gp5 `
+  --out build/tmp/nd.score_doc.json
+
+# JSON -> .gp5（纯 C++，不读图）
+build\ninja\src\cli\aiaomr.exe write `
+  --score-doc build/tmp/nd.score_doc.json --out build/tmp/nd.gp5 --json
+
+# 写出的 .gp5 与 truth 做语义对比
+.\.venv\Scripts\python.exe tools\assessment\truth_to_score_doc.py `
+  --truth assessment/P/night_dancer/truth/night_dancer.gp5 `
+  --out build/tmp/nd.score_doc.json --written build/tmp/nd.gp5
+```
+
+102 小节 CLI 写墙钟中位约 37 ms（含进程启动与 JSON 解析）；同一 JSON 两次输出 sha256 相同。
+`write` 是开发/测试旁路，M4 装配接上后产品路径仍是 `run --until write`。
+
+热路径基准（同一进程重复写，摊掉启动/JSON 解析）：
+
+```powershell
+build\ninja\src\cli\aiaomr.exe write `
+  --score-doc build/tmp/nd.score_doc.json --out build/tmp/nd.gp5 --repeat 1000
+```
+
+night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集约 13.7 MB，1000 次不增长
+（无泄漏）。编码热路径已去掉每拍的 map/vector 分配，并给 ByteWriter/JSON 容器预留容量。
+
+## 9. 与 PyGuitarPro 0.11 的有意差异
+
+1. 普通音符显式写 `type=1`。PyGuitarPro 的 `Note.type` 默认 `rest(0)`，不显式设置时会写 0；
+   0 在 GP5 语义里不是 normal。我们的产物在真实 reader 里更稳，也因此不与“默认构造”的
+   PyGuitarPro 输出字节相同（oracle 比对时两边都显式写 normal）。
+2. `repeatAlternative` 写原始位掩码。PyGuitarPro 的 `writeRepeatAlternative` 对 >1 的掩码
+   会写成“最高置位后的位置”（例如 3 写成 2），语义损失；我们保留完整掩码。字节 golden
+   只覆盖 `repeat_alternative=1`。
+3. 不做 `Note.type` 的静默降级、不写 `?` 占位；编不进去直接 `E_WRITE`。
+

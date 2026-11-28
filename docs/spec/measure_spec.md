@@ -6,7 +6,7 @@
 
 ## 0. 范围
 
-- 输入：一个小节的裁片（`skeleton::MeasureCrop`）+ `MeasureContext`；**只读 TAB**。
+- 输入：一个小节的裁片（`skeleton::MeasureCrop`）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
 - 输出：该显示格的 TAB 事实——按 x 从左到右的列，每列是同时发声的音（弦号/品位/连音/闷音）。
 - 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些属后续 rhythm 重设计/M4）。
 - 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由 `video_scale`
@@ -19,31 +19,53 @@
 | 字段 | 用途 |
 |---|---|
 | `crop.image` | 小节裁片（已裁掉 header），只读像素 |
-| `crop.tab_lines` | 4–6 根 TAB 弦的裁片内 y（升序） |
+| `crop.staff_image` / `crop.tab_image` | 首个 staff / TAB 行裁片（多行系统时优先用；缺省回退 `crop.image`） |
+| `crop.tab_lines` | 4–6 根 TAB 弦的裁片内 y（升序；相对 `crop.tab_image`，无该图时相对 `crop.image`） |
+| `crop.staff_lines` | 五线 y（相对 `crop.staff_image`；仅 `read_rests`/staff 子阶段使用） |
 | `crop.deg` | 谱线间距 px（尺度归一基准之一） |
 | `crop.index` | 报告编号 |
+| `crop.glyph_exclusions` | 本格内已识别字形的局部排除区（系统内拍号变更等），裁片坐标；检测跳过 |
 | `MeasureContext.strings` / `video_scale` | 弦数（GP5 编号）、V 尺度开关 |
+| `MeasureContext.time_beats/time_beat_type` | 本格生效拍号（0=未知）；TAB 读数不用，只透传到 `MeasureData.time` |
 
-禁止读取 `crop.box/page/system/printed/multi_rest_count/header_clipped`（页面/全局语义归 skeleton
-与 M4）；`staff_lines` 本阶段不使用。该契约由 `tests/api/layer_contract_test.cpp`（改页面字段输出
-不变）与 `tools/check_layers.py`（静态扫描）强制。
+禁止读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`（页面/全局语义归
+skeleton 与 M4）。该契约由 `tools/check_layers.py`（静态扫描）强制。
+多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `crop.image`），不读 `crop.box`。
+
+补充（多行小节）：`crop.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
+TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，
+只记 `tab_row_missing` warning（不画红 X、不影响 staff/rests）；staff 行由 measure/staff 子阶段
+按 `crop.rows` 逐行读，多 staff 行的框换算回裁片坐标后合并。
 
 ## 2. 数据契约
 
 ```cpp
-struct TabNote  { int string; int fret; bool tied{false}; bool mute{false}; };  // string 1=最低音弦
+enum class SlideKind { kIntoFromAbove, kIntoFromBelow, kOutUpwards, kOutDownwards,
+                       kShiftSlideTo, kLegatoSlideTo };
+struct TabNote  { int string; int fret; bool tied{false}; bool mute{false};
+                  std::optional<SlideKind> slide_in; std::optional<SlideKind> slide_out; };
+// string 1=最低音弦；slide_in/out = 数字左右两侧检测到的滑音斜线（无则 nullopt）
 struct TabColumn{ float x_ratio; std::vector<TabNote> notes; double confidence{0.0}; };
-struct MeasureData { int index; std::vector<TabColumn> columns;
+struct MeasureData { int index; int time_beats{0}; int time_beat_type{0};
+                     std::vector<TabColumn> columns;
                      std::vector<Evidence> evidence; std::optional<Abstain> abstain;
                      std::vector<Warning> warnings; };
-struct MeasureContext { int strings; bool video_scale{false}; };
+struct MeasureContext { int strings; bool video_scale{false};
+                        int time_beats{0}; int time_beat_type{0}; };
 ```
+
+- 拍号排除区：`read_rests`/`read_staff_symbols` 先按 `crop.glyph_exclusions` 把对应像素从二值/浮点
+  墨图中抹掉（多 staff 行时换算到行裁片坐标）；休止候选框与排除区相交时记
+  `rest_timesig_glyph` evidence 并跳过，避免系统内拍号数字被当休止/符头。
+- `time_*` 只透传（dump 出 `"time"`，供 M4 时值/写谱）；不参与 TAB 读数。
 
 - `columns` 按 `x_ratio` 升序；同列 `notes` 按弦号排序；空 `columns` = 该格没有 TAB 数字
   （休止/多小节休止格），**不是** abstain。
 - `x_ratio = 列中心 x / 裁片宽度`，0..1；只在裁片内归一化，不依赖页面坐标。
 - `tied`：TAB 的 `(3)` 括号音（不重新弹响）；`mute`：闷音 `x`（当前无样本，恒 false，不猜）。
 - `abstain` 只用于"整格 TAB 不可扫"（线位非法/裁片过小/扫描不可用），带原因码。
+- 弦数不一致（`crop.tab_lines.size() != context.strings`）：保持 abstain（原因码
+  `tab_strings_mismatch`），同时写同名 warning，便于和"真读不出"区分；不改读数语义。
 
 ## 3. 归一化口径（重点）
 
@@ -109,16 +131,19 @@ P/S 用上面的默认口径；V（视频截图）在 `MeasureContext.video_scal
 - **字号/括号带**改用 `MeasureThresholds.video_scale`（`configs/measure.toml` 的 `video_*` 键，
   单位仍是 TAB 弦距）：数字宽 ≥0.25、高 ≥0.68；括号高 1.02–1.45、宽 ≤0.30。
   原因：视频里品数 "1"（高 0.88–0.92、宽约 0.35）会落进 P 的括号带被误剥。
-- **V 软模板**：分类器在 P 模板之外追加 V 模板（hanabi truth 反推标签 + k-means，每数字 5 变体，
-  6bit/像素）；镜像 gate 217/217。模板数据与 P 模板同文件、同 16×24 归一化流程。
-- 限制：V 模板的标定集=当前唯一 V truth 单元（hanabi），**无独立 holdout**；新增 V 曲目需重标定。
+- **V 软模板**：分类器在 P 模板之外追加 V 模板（hanabi truth 反推标签 + k-means，
+  k=min(5, max(1, 样本数//2))，6bit/像素）；2026-11-20 用新 truth 重跑：69 格 / 247 个新弹响 /
+  248 个字形，23 张模板，gate 247/247。模板数据与 P 模板同文件、同 16×24 归一化流程。
+- 限制：V 模板的标定集=评测集（hanabi 同曲同帧），**无独立 V holdout**；2026-11-20 已按新 truth
+  重跑，但精度仍只在该限定下成立。新增 V 曲目或重标定时需先补 holdout。
 
 ### 3.5 page/truth 冲突登记
 
 truth 与页面内容不一致时，不改 truth、不猜：在 `expected/measure.json` 写
 `truth_conflicts{cells, printed, kind, reason, excluded_from}`；评估在列出的指标中排除这些格，
-coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 85/89/93/97/101/105：
-视频 TAB `6 6 6 1 1 1` vs GP truth `6 6 6 + tie(6)`）。
+coverage 仍按全部 expected cells 计算。机制保留，但当前没有登记项：hanabi 于 2026-11-20
+换用户真实 GP（`truth/hanabi.gp` → `hanabi.gp5`，303 音 / 56 tie-in / 53 休止 beat）后，
+旧 6 格（printed 85/89/93/97/101/105）的视频 TAB 与新 truth 逐格一致，`truth_conflicts` 已清空。
 
 ## 4. 检测流程
 
@@ -126,7 +151,20 @@ coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 8
 2. 连通域候选（带内、不抹弦线）→ 尺寸/面积/弦距过滤 → 括号剥离 → 两位数合并 →
    滑弦斜线剔除 → 0–9 分类（双闸）；
 3. 按 x 分列（§3.3），每列内按弦号排序；不可读块/越界块只进 evidence（原因码），不猜；
-4. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、原因码块 `kind=<reason>`，
+4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：实心符头模板用 (a, e) 参数化
+   （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴、e=离心率；取自真实符头测量：
+   a p25–p75≈0.641–0.690deg，e≈0.757–0.776，角度中位 -28.9°），不再用 width×height
+   的 2×2 网格。临时记号部分：先做**临时记号字形预检**
+   （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
+   把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
+   类别音高锚点 + 无更近符头”关联，关联成功才输出 accidentals。白环其余部分完整统计，
+   不再整片忽略左环。
+   附点：只在**符头右侧/休止右侧**窗口取小圆点，线上音符的附点在线上方间，支持双附点与
+   dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。紧贴小节线（≤5deg）且成列/离符头远的
+   记号按转调 key signature 排除。见 `docs/plan/20261124accidental_dot_plan.md`。
+5. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、滑音斜线 `kind=tab_slide`（box=斜线框，
+   label=`slide <SlideType> <弦字母>:<品>`，`points` 为沿斜线回采的墨迹折线）、原因码块
+   `kind=<reason>`，
    均带 `label`：`<弦字母>:<品>`（4/3/2/1 弦 = G/D/A/E，如 `G:4`、`D:11`），tie 前缀 `tie `，不可读块为 `abstain <reason>`；
 5. 整格不可扫 → `abstain{reason}`；否则返回 columns。
 
@@ -135,35 +173,64 @@ coverage 仍按全部 expected cells 计算。当前仅 hanabi 6 格（printed 8
 
 ## 5. 导出与审核
 
-- `measure.json`：`{schema_version, layer, summary{cells,columns,notes,abstained},
-  measures[{index, columns[{x_ratio, notes[{string,fret,tied,mute}], confidence}],
-  evidence[{kind,box,label,confidence}], abstain, warnings}]}`。
-- `measure_XXX.overlay.png`：裁片底图 + 证据框/label + 列中心竖线（不重跑识别）。
-- `measures_contact_N.png`：全曲小节 contact（原始裁片无损、按实际宽度逐行排版，多张续写）。
-- `annotations.measure.json`：平铺 review 用（bbox/kind/label/color/measure）。
-- 同输入两跑：JSON/overlay 逐字节一致。
+- `measure.json`：`{schema_version:2, layer, summary{cells,columns,notes,abstained},
+  measures[{index, columns[{x_ratio, notes[{string,fret,tied,mute,slide_in?,slide_out?}],
+  confidence}], evidence[{kind,box,label,confidence,points?}], abstain, warnings}]}`；
+  `slide_in/out` 是 SlideType 名（如 `intoFromBelow`），无则省略；`evidence.points` 是斜线
+  `tab_slide` 的墨迹折线（无则省略）。
+- `rests.json` + `annotations.rests.json`：休止字形（kind/bbox/hook_bboxes/color `#00FFFF`）。
+- `staff.json`：`{schema_version:4, layer:"staff",
+  summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors},
+  cells[{index, noteheads[{box,cx,cy,line_index,space_index,position,fill,width_deg,height_deg,
+  angle_deg,ellipse_width_deg,ellipse_height_deg,ellipse_angle_deg,aspect,confidence,dotted,dot_count,accidental?}], stems[{box,x,y_top,y_bottom,up,
+  length_deg,notehead_indices,beam_layers,confidence}], beams[{quad[[x,y]×4],layer,stems[]}],
+  flags[...], accidentals[{box,kind,notehead_index,center_x,center_y,confidence}],
+  dots[{box,notehead_index,center_x,center_y,confidence}],
+  connectors[{kind:"tie"|"slur",from_head,to_head,box,points[[x,y]...]}],
+  evidence[{kind,box,confidence,label}], warnings[{code,message,where}]}]}`。
+  `connectors` 是 v1 的 tie/slur 连音弧：两端都关联到本格相邻符头（同音高= tie、不同音高=
+  slur），`points` 为弧墨迹折线（左→右）；跨小节/被裁片边缘切断的弧本期不输出。
+  `kind ∈ {sharp, flat, natural}`；临时记号只在符头左侧窗口产出，`notehead_index` 必有值；
+  `dotted/dot_count` 与 `dots[]` 同源。
+  不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
+  浮点固定 4 位小数，`cells` 按 `index` 升序，字段按 key 排序。
+- 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
+  与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
+- 同输入两跑：`measure.json`、`rests.json`、`staff.json` 逐字节一致。
 
 ## 6. 评估（TAB-only 指标）
 
 - `tab_note_f1`：expected=truth 每显示格的**新弹响**（`tie_in=false`）`(cell,string,fret)` 多重集；
   actual=检测的 `tied=false` 块；多重集 P/R/F1（P 门 ≥0.95）。
 - `tab_tie_notes`（记录）：actual tied 块 vs truth `tie_in` 数。
+- `tab_slide_notes`（P 硬门；V 记录）：actual=dump note 的 `slide_in`/`slide_out`；expected=
+  expected note 的 `slides` 列表；键 `(cell,string,fret,slide)` 多重集，P 单元 expected>0 要求
+  完全匹配、expected=0 要求 0 误报（old_man_and_sea 2/2），V 单元 truth 无滑音数据只记录。
+- truth/expected 的 notes 记录可选 `slides`（GP5 `NoteEffect.slides`，6 种 SlideType 名）与
+  `hammer`（GP5 `NoteEffect.hammer`）；当前语料 old_man m32 2 条 slide、0 hammer。滑音斜线检测
+  见 `docs/plan/20261127connection_marks_plan.md`。
 - `tab_column_order_ok`（记录）：每格 truth 按 tick 分组 vs actual 按 `x_ratio` 列序列，完全相同的格数。
 - `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
 - `measure_coverage`（门=1.0）：非 abstain 显示格 / expected cells（空列休止格也算 covered）。
 - `abstain_rate`、`crop_ok`、`deterministic`、`fatal_free` 照旧。
 - 单元范围：P 三曲 truth 门；**V/hanabi 也按 truth 硬门**（`expected.gated=true`，truth 为用户
-  手写原始 GP 的等价 gp5），其中 `expected.truth_conflicts` 登记的 6 格 page/truth 冲突在
-  `tab_note_f1/fabrication/tab_column_order_ok` 中排除（coverage 仍算）；
+  2026-11-20 提供的真实 GP 转出的 `hanabi.gp5`；69 格新弹响 247 个、0 差异），当前
+  `expected.truth_conflicts` 为空；冲突机制保留，供以后页面/truth 不一致时登记；
   V/yuai、V/stay_with_me 无 truth → dev-only smoke（跑通/不崩/schema/overlay 可 decode，
   记录 columns 数，不比准确率）。
 
 ## 7. 已知限制
 
+0. staff 子阶段：临时记号与附点只做符号级识别；临时记号的 `notehead_index=-1` 表示右侧
+   符头漏检（目前 ♭ 紧贴符头时符头模板外圈白环校验会失败），下游音高暂不能消费；
+   附点休止、反复圆点（小节线两侧）不产出。
+
 1. 节奏（时值/Beat/拍号自洽/跨小节 tie）未做，等重新设计；M4 写出 GP5 前必须补。
 2. 闷音 `x` 无 P/V 样本，恒 false（走原因码，不猜）。
-3. V 视频尺度：V 阈值/软模板已落地（§3.4），但模板标定集=唯一 V truth 单元（hanabi），
-   无独立 V holdout；新增 V 曲目需重标定后再承诺准确率。
+3. V 视频尺度：V 阈值/软模板已落地（§3.4）；模板已于 2026-11-20 按新 truth 重跑，
+   但标定集=评测集、无独立 V holdout；新增 V 曲目需重标定后再承诺准确率。
 4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较；
    `tab_tie_notes/tab_column_order_ok` 为记录项（视频多数 tie 不印数字，天然偏低）。
-5. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
+5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录），
+   但 hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
+6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。

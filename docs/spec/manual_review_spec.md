@@ -1,22 +1,26 @@
 # 人工审核标注规范（manual review spec）
 
-> 状态：Draft v0.2（2026-11-13）。输出计划见
+> 状态：Draft v0.4（2026-11-18）。输出计划见
 > [architecture/manual_review.md](../architecture/manual_review.md)；本文规定颜色、线型、字号与画法。
+> v0.4：休止青色本体/钩、assessment 消融双版本；附点不在本期；配合
+> [休止识别计划](../plan/20261118rest_plan.md)。
 > 目标：不同层、不同人画出的 review 图一致、可 diff、可机器读取。
 > Review 只给人看，不参与评分/golden；根目录为
 > `assessment/review/<yyyymmddhhmm>/<class>/<song>/`（`assess --review`）或
-> `.../single/<song>/`（`run --review` 单曲测试），每首曲子平铺、不建 stage 子目录，
-> 已加入 `.gitignore`。recognition 只输出 profile JSON（无图），purify 不输出 mask.png。
+> `.../single/<song>/`（`run --review` 单曲测试）；unit 根只放图和 md，
+> 所有 JSON 放 `json/` 子目录，不建 stage 子目录，已加入 `.gitignore`。
+> recognition 只输出 `json/page_XXX.profile.json`（无图），purify 不输出 mask.png。
 
 ## 0. 总则
 
 - 在原图**整页坐标**上标注；不移动、不裁切、不重采样内容。
 - 标注只叠加在副本上；原图/裁片不修改。
 - 一页一图；不要把多页拼成超长图。需要并排对比时另出 `compare_*.png`。
-- 每首曲子一个 `annotations.json`，记录该曲所有标注项；图是 JSON 的可视化，不是唯一真相。
+- 每首曲子一个 `json/annotations.<stage>.review.json`，记录该阶段所有标注项；
+  图是 JSON 的可视化，不是唯一真相。
 - 颜色是辅助，**文字标签是主证据**；不允许只靠颜色区分。
 - 同一输入重复运行，PNG 必须逐字节一致（固定字体、固定压缩、无时间戳）。
-- recognition 没有坐标可画，不生成图片，只输出 `page_XXX.profile.json`。
+- recognition 没有坐标可画，不生成图片，只输出 `json/page_XXX.profile.json`。
 
 ## 1. 颜色与线型
 
@@ -58,6 +62,14 @@
 | 拼接接缝 | 黄 | `#FFD400` | 虚线 2 px |
 | 重叠带 | 青 | `#00E5FF` | 填充 15%，只画边界 |
 | 帧序号 | 白 | `#FFFFFF` | 左上角黑底标签 |
+| 系统 `band` | 蓝 | `#1E88E5` | 实线 1 px（只描边）+ 标签 `system N` |
+| 系统 `core` | 橙 | `#F28C28` | 实线 1 px（只描边）+ 标签 `core N` |
+| 系统行线 `rows[].lines` | 灰 | `#9E9E9E` | 1 px 横线（不填充、无标签） |
+
+> 系统行标注只在 `systems[]` 非空且 dump 带 JSON 时叠加：顺序在 `content` 之后、`seam`
+> 之前（先 band 描边，再 core 描边，最后逐行画 `rows[].lines` 的灰横线，不填充、不盖谱面）。
+> `mark_rows` 不单独画，band 已覆盖号行区域。行线用中灰而非半透明：review 渲染器对细线
+> 不支持 alpha，1 px 灰线是等效的低存在感画法。
 
 ### 1.4 skeleton
 
@@ -68,7 +80,9 @@
 | 小节框 | 红/蓝交替 | `#FF4D4F` / `#40A9FF` | 实线 2 px；相邻小节交替 |
 | 印刷小节号 | 黄 | `#FFD400` | 文本标签，放在小节框上方 |
 | 裁片 `crop` | 亮绿 | `#00FF66` | 实线 2 px |
-| 谱号/拍号排除区 | 灰 | `#808080` | 斜线 hatch + 边界 1 px |
+| 签名字形（谱号/调号） | 青 | `#00E5FF` | 实线 1 px + `B/T`、`n#/nb` 标签（header 与系统内变更同色） |
+| 签名字形（拍号） | 浅蓝 | `#00B0FF` | 实线 1 px + `beats/beat_type` 标签 |
+| 行末 courtesy 拍号 | 浅蓝 | `#00B0FF` | 实线 2 px + `beats/beat_type` 标签（来自 `time_sig_events`） |
 | 系统首尾装饰剔除 | 灰 | `#9E9E9E` | 虚线 1 px，标 `decor` |
 | 拼接重建行 | 品红 | `#FF00FF` | 外框 2 px + 顶部 `stitched` |
 
@@ -76,19 +90,62 @@
 
 | 对象 | 颜色 | Hex | 画法 |
 |---|---|---|---|
-| 符头 | 红 | `#FF0000` | 外接框 2 px（或圆/椭圆） |
-| 符干 | 蓝 | `#1E88E5` | 线 1 px |
-| 横梁 | 紫 | `#8E24AA` | 线 2 px |
-| 符尾 | 品红 | `#D81B60` | 线 2 px |
-| 附点 | 黄 | `#FDD835` | 小圆 2 px |
-| 休止 | 绿 | `#43A047` | 外接框 2 px |
+| 符头 | 品红 | `#FF00FF` | 旋转椭圆 70% 填充 + 1 px 轮廓（staff 子阶段） |
+| 符干 | 品红 | `#FF00FF` | 外接框 1 px |
+| 横梁 | 亮紫 | `#C77DFF` | 四边形 70% 填充 + 1 px 轮廓 |
+| 符尾 | 亮粉 | `#F48FB1` | 中心线粗带 70% 填充 |
+| 连音弧 tie | 青 | `#00BCD4` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_tie`）；无折线退化外接框 2 px；无标签 |
+| 连奏弧 slur | 蓝 | `#3D5AFE` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_slur`）；无折线退化外接框 2 px；无标签 |
+| 附点 | 绿 | `#00FF00` | 只把点本身的墨迹 100% 染绿（无框/无标签；双附点各一） |
+| 临时记号 ♯/♭/♮ | 绿 | `#00FF00` | 只把字形墨迹 100% 染绿（无框/无标签；谱线像素不染） |
+| 休止附点 | 绿 | `#00FF00` | 只把点墨迹 100% 染绿（dotted rest） |
+| 休止本体 | 青 | `#00FFFF` | 字形墨迹 100% 染青 + 外接框 2 px；全/二/四整块同色 |
+| 休止钩 | 略深青 | `#00C4D6` | 八/十六/三十二/六十四的钩带墨迹；与本体同色系小差异 |
 | TAB 数字块 | 橙 | `#F28C28` | 外接框 2 px |
 | 数字块 label | 橙 | `#F28C28` | `<弦字母>:<品>`，4/3/2/1 弦 = G/D/A/E（如 `G:4`、`D:11`）；tie 加前缀 `tie ` |
 | 闷音 X | 紫 | `#8E24AA` | 外接框 2 px + `X` 标签（kind=`tab_mute`，mute=true、fret=0） |
+| 滑音斜线 | 橙 | `#FFB300` | 沿检测墨迹折线画 2 px（kind=`slide`，来自 evidence kind=`tab_slide` 的 points）；无折线退化为外接框 2 px；label 形如 `slide intoFromBelow G:2`（`slide <SlideType> <弦字母>:<品>`） |
 | 弦线 | 灰 | `#9E9E9E` | 线 1 px |
 | 连音线 | 青 | `#00ACC1` | 线 2 px |
 | 弃权 | 红 | `#FF3B30` | 大 X + 原因标签 |
 | 低置信 | 黄 | `#FFD400` | 虚线外框 |
+
+> 青色只用于休止：连音线仍用深青 `#00ACC1` 细线。休止本体 `#00FFFF`，钩 `#00C4D6`；
+> 先染本体，再在钩带行范围染钩。休止 label 形如 `rest half @L2`、`rest 8th @L2+0.5`，
+> 整小节休止加 ` full`；附点不在本期，不写 `d` 后缀；认不准的候选画青色虚线框 + 红 X + 原因。
+> staff 子阶段（`page_XXX.staff.review.png`）画符头 70% 椭圆填充、符干 1 px 细线、
+> 横梁 70% 填充 + 1 px 轮廓、符尾 70% 粗带、tie/slur 弧 2 px 折线、临时记号/附点/休止附点绿色墨迹染色；
+> 这些符号也增量叠进 `page_XXX.measure.review.png`。
+
+### 1.5.1 休止消融双版本
+
+- assessment 同时出 `structure_only`（默认基线）与 `with_templates`（可选）两版。
+- 每版独立目录/文件：`ablation/<variant>/json/rests.json`、`ablation/<variant>/page_XXX.measure.review.png`、
+  `ablation/<variant>/json/annotations.measure.review.json`；不把两版叠图。
+- 两版都画 rest bbox；bbox 颜色/线宽同 §1.5。
+- annotations 的 rest 项带 `variant`，可选 `hook_bboxes`（像素框数组；无钩为空）。
+- 报告 `rest_ablation` 对比两版指标与 bbox 差异。
+
+### 1.5.2 V 行模式：review 页按排序后行序重排
+
+V 视频截图由 purify 把多帧拼成含多行的净化页，页内/跨页行顺序是拼接顺序（任意）；
+skeleton 已按每行印刷小节号把 `meta.systems` 排序（`systems_reordered` warning）。
+review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的页序和行序与 measure 结果对不上。
+
+- 触发：skeleton 的 `meta.systems` 顺序与来源页自然顺序 `(page, band.y)` 不一致时。P/S 与本来
+  就有序的 V 单元不触发，输出与旧版逐 item 一致（含 purify 阶段）。
+- 组页：按 skeleton systems 顺序，从每条 system 的来源 purified 页裁行图（行矩形 = system band
+  ∪ 本行 measure 框，含印刷号行与裁片纵向余量），纵向拼成新的 `page_XXX.<stage>.review.png`；
+  每页目标高度 = 带系统来源页高度的中位数（下限 4000 px），逐行累加超过即换页。`page_001` 是
+  排序后最前的小节行。
+- 坐标：每条 item 归到竖向重叠最大的一行（1:1，不增删 item），再按 `dx=-band.x`、
+  `dy=dest_y0-band.y` 平移 bbox 与 polyline/points/quad；整页 `content`/`seam` 先夹到该行 band
+  内再平移，避免画出跨页大框。
+- 阶段：skeleton/staff/measure 三个阶段的 review 都按上述重排、页编号一致；`--until purify`
+  时还没有 skeleton，仍按来源 purified 页输出（拼接诊断视图）；`--until` 更靠后时 purify review
+  推迟到 skeleton 阶段写，同样按行重排。
+- 页数/页高随行数变化（不再等于 purified 页数）；annotations JSON 里的 `image`/`bbox` 都是
+  重排后页面的坐标。
 
 ### 1.6 writers
 
@@ -105,7 +162,7 @@
   不用像素点阵字体，避免缺字被画成 `?`；同一输入两跑逐字节一致。
 - 字号：`font_px = clamp(12, round(0.012 * min(w, h)), 28)`；标签内边距 3 px。
 - 线宽：`line_px = clamp(1, round(min(w, h) / 1000 + 1), 3)`；轮廓/错误可 +1 px。
-- 标签：白字黑底（65% 不透明），单行；超长截断为 `前缀…`，完整内容进 `annotations.json`。
+- 标签：白字黑底（65% 不透明），单行；超长截断为 `前缀…`，完整内容进 annotations JSON。
 - 标签位置：框左上角外侧；与其它标签/音乐内容重叠时，向上/向右偏移；仍冲突则只画编号，图例给全名。
 - 每图左上角固定 `legend`（最多 6 项），底部固定 `page=001 layer=skeleton scale=1.0`。
 
@@ -115,22 +172,23 @@
 2. 半透明填充（mask/overlap）
 3. 区域框（band/system/measure/crop）
 4. 细线（stem/beam/string）
-5. 点/小框（head/dot/digit）
-6. 标签
-7. 图例/页脚
+5. 休止本体染色 → 钩带染色（只染 rest 字形像素，不覆盖谱线/相邻符号）
+6. 点/小框（head/dot/digit）
+7. 标签
+8. 图例/页脚
 
 - 不允许填充覆盖音符/数字；标签不得压住相邻小节边界。
-- 同一位置多个标注：按 `layer → confidence` 排序，高置信在上；被遮挡项在 `annotations.json` 保留。
+- 同一位置多个标注：按 `layer → confidence` 排序，高置信在上；被遮挡项在 annotations JSON 保留。
 - 弃权/低置信必须同时有虚线或 X，不能只用颜色。
 
 ## 4. 坐标与缩放
 
 - `bbox = [x0, y0, x1, y1)`，整数，原图整页像素；右下边界不包含。
 - `x0<x1`、`y0<y1`；越界裁剪到图内；空框不画。
-- 若审核图被缩小显示（仅存储限制时）：`scale = output_px / original_px`；`bbox` 仍存原图坐标，`annotations.json.scale` 记录比例。
+- 若审核图被缩小显示（仅存储限制时）：`scale = output_px / original_px`；`bbox` 仍存原图坐标，`json/annotations.<stage>.review.json` 的 `scale` 记录比例。
 - 旋转/去斜的页：以 `PurifiedPage.image` 为基准；原始坐标变换写 `source.transform`（如有）。
 
-## 5. `annotations.json`
+## 5. `json/annotations.<stage>.review.json`
 
 ```json
 {
@@ -146,6 +204,9 @@
      "color": "#FF0000", "label": "head filled", "confidence": 0.97},
     {"id": "d1", "kind": "tab_digit", "bbox": [420, 512, 446, 540],
      "color": "#F28C28", "label": "s=2 f=5", "confidence": 0.93},
+    {"id": "r1", "kind": "rest", "variant": "structure_only", "bbox": [300, 480, 345, 500],
+     "hook_bboxes": [[300, 485, 315, 500]], "color": "#00FFFF",
+     "label": "rest 8th @L2+0.5", "confidence": 0.94},
     {"id": "a1", "kind": "abstain", "bbox": [600, 500, 640, 545],
      "color": "#FF3B30", "label": "beam_group_conflict"}
   ]
@@ -157,7 +218,7 @@
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `schema_version` | 是 | 当前 `1` |
-| `layer` | 是 | recognition/purify/skeleton/measure/writers |
+| `layer` | 是 | recognition/purify/skeleton/staff/measure/writers |
 | `image` | 是 | 相对当前 song 目录的 PNG 文件名 |
 | `page/system/measure` | 否 | 定位；整页图为空 |
 | `scale` | 是 | 输出图/原图比例 |
@@ -167,16 +228,19 @@
 | `items[].label` | 是 | 人读文字；不得为空 |
 | `items[].confidence` | 否 | 0–1 |
 | `items[].reason` | 弃权时 | 原因码 |
+| `items[].variant` | 否 | rest 消融版本：`structure_only` / `with_templates` |
+| `items[].hook_bboxes` | 否 | rest 钩带像素框数组；无钩为空 |
 
 `kind` 枚举：`row_label`、`content`、`mask`、`seam`、`dropped_frame`、`system`、`measure`、
 `printed_number`、`crop`、`excluded_header`、`head`、`stem`、`beam`、`flag`、`dot`、`rest`、
-`tab_digit`、`tie`、`abstain`、`note_mapping`。
+`tab_digit`、`tie`、`slide`、`staff_tie`、`staff_slur`、`abstain`、`note_mapping`。
 
 ## 6. 图例
 
 - 每图左上角画 6 项以内的 legend，格式：`色块 + 文本`。
+- 休止 legend 分两项：`rest` 本体 `#00FFFF`、`rest hook` `#00C4D6`。
 - legend 不覆盖乐谱；放不下时移到图外白边（不改原图内容）。
-- `legend.png` 可选；CI 报告可直接引用 `annotations.json` 的颜色表。
+- `legend.png` 可选；CI 报告可直接引用 annotations JSON 的颜色表。
 
 ## 7. 各层审核检查表
 
@@ -185,18 +249,19 @@
 | recognition | 类别/乐器/行顺序对不对？哪行低置信？ |
 | purify | 内容框是否切到谱号？UI 是否漏遮？拼页是否重/漏？接缝是否切音符？ |
 | skeleton | 小节数/编号链对不对？裁片是否含谱号/拍号？ |
-| measure | 弦号/品数/时值对不对？符头/数字漏没漏？弃权原因合理吗？ |
+| measure | 弦号/品数/横梁层数对不对？符头/数字漏没漏？休止类型/钩数/线位对不对？全/二有没有互换？临时记号 ♯/♭/♮ 类别与位置对不对、附点有没有漏/重？消融两版 bbox 差异合理吗？弃权原因合理吗？ |
 | writers | tie/技巧/弦号映射是否一致？roundtrip 哪条不同？ |
 
 ## 8. PNG 输出
 
 - 格式：PNG，RGB 8-bit，无 alpha；压缩级别 6。
-- 不写 `tEXt` 时间戳/软件版本；如需版本写 `annotations.json`。
+- 不写 `tEXt` 时间戳/软件版本；如需版本写 annotations JSON。
 - 单图上限 5 MB；超过则按 §4 缩小，但保留原图坐标与 `scale`。
 - 审核图写到 `assessment/review/`，不写入 `assessment/P|V|S` 原始单元目录。
 - `assessment/review/` 已在 `.gitignore`；可随时删除，不影响评分。
 - `single/` 只用于 `run --review` 单曲测试；`assessment` 用 class 目录，两者不混用。
-- 小节 contact（measure 层写）：`measures_contact_N.png`。逐格用**原始裁片**（无损、不缩放），
-  单元格宽度=裁片实际宽度，按实际长度逐行排版（行宽上限约 2000 px、页高上限约 2400 px），
-  一张放不下就续写 `measures_contact_2.png`、`_3`…；每格标题为 `M<index>`，多小节休止加 `xN`，
-  header 被裁的加 `hdr`；边框颜色：蓝=`#40A9FF` 普通格、橙=`#F28C28` header 被裁、黄=`#FFD400` 多小节休止。
+- measure 层写页级阶段合成图：`page_XXX.purify.review.png`、`page_XXX.skeleton.review.png`、
+  `page_XXX.staff.review.png`、`page_XXX.measure.review.png`；后一阶段在前一阶段标注基础上增量叠加，`--until` 决定最后阶段。
+  V 行模式（§1.5.2）下页按排序后行序重排、页数可能少于 purified 页数；P/S 保持“一 purified 页一张图”。
+  不生成单格分图（`measure_XXX.overlay.png`、`measure_XXX.rests.overlay.png`、
+  `measures_contact_*.png`）；旧链路已从 skeleton/measure 层删除。

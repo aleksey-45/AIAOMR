@@ -25,11 +25,15 @@ struct Mask {
 };
 
 struct PurifiedPage {
-    Image image;                 // RGB 8-bit，净化后整页
+    Image image;                 // RGB 8-bit，净化后整页；restack=true 时是重排页
     Rect content;                // 页面内的有效乐谱区域
     Mask mask;                   // 与 image 同尺寸；P 类可全 0
     int index;                   // 从 0 开始
     std::string source_id;       // 原文件名/帧号/段号
+    std::vector<int> seams;      // 拼接接缝 y；重排页为空
+    std::vector<ScoreSystem> systems;   // 空=未做系统识别；契约见 purify_system_contract_spec
+    bool restacked{false};       // image 是否为重排页
+    std::vector<common::RowKind> layout;   // 声明的行结构；空=推断
 };
 
 struct PurifyWarning {
@@ -73,6 +77,7 @@ struct PurifyOptions {
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
     int max_side_px{4096};         // 输出页最长边；CLI 对 P 页提升到 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）；供 skeleton 读线/印刷号
+    int target_tab_band_px{0};     // P：缩放后最小 TAB 弦组块高度下限（px，0=关闭）；输入值取 ImageProfile::min_tab_band_px
     int max_pages{64};
     std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};              // V：无可信重叠时按输入顺序直接接上（默认仍多页）
@@ -128,6 +133,9 @@ frames → order → dedupe → stitch → crop → page(s)
   系统带 `SystemBand` 同时记录 `staff_lines/tab_lines` 供评分与下游复用。
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
+- **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），
+  `purify` 不做内容重排；`assessment` 的 `manifest.images` 数组顺序即该契约，测试单元用
+  `frame_order: "top_to_bottom"` 显式声明。顺序错了应报错/记 warning，而不是猜。
 - 一帧一页；拼接后一页。
 
 ### 3.3 S：滚动条截图/长图
@@ -197,7 +205,19 @@ segments → dedupe → stitch → crop → page
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
 | `max_side_px` | 4096 | 输出页最长边 |
+| `target_tab_band_px` | 76 | P：缩放后最小 TAB 弦组块高度下限（px，0=关闭） |
 | `max_pages` | 64 | 单次输出页数上限 |
+| `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
+| `row_mode_force` | false | 诊断/测试：跳过“输入顺序可信”检测，强制走行模式 |
+| `detect_systems` | false | 产出 `pages[].systems`（系统行契约见 `purify_system_contract_spec.md`） |
+| `restack` | false | 重排成“只含乐谱行”的页；需要 `detect_systems` |
+| `system_margin_deg` | 1.2 | core 上下冗余白边（× deg） |
+| `mark_margin_deg` | 2.5 | core 上方为号行留的高度（× deg） |
+| `restack_gap_deg` | 2.0 | 重排时相邻 band 间空白（× deg） |
+
+`original_png_dir` 不进 TOML：只由 CLI 在 `--dump/--review` 且 `restack=true` 时填入，
+用于把重排前的原页写成 `page_XXX.original.png`（原页不常驻内存）。`--detect-systems` /
+`--restack` 两个 CLI 开关与配置键取“或”，`--restack` 隐含 `--detect-systems`。
 
 ## 6. 错误、警告与降级
 
@@ -212,16 +232,32 @@ segments → dedupe → stitch → crop → page
 | `frame_order_ambiguous` | warning；按原顺序 |
 | `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
 | `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
+| `row_mode_packed` | 汇总 warning；行模式输出页/行统计（含每页 adaptive cut） |
+| `row_partial_dropped` | warning；帧顶/底切半的行先丢弃，记录来源帧/位置（跨帧上下合并是后续任务） |
+| `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |
+| `row_mode_fallback` | warning；行模式失败退回顺序 stitch |
+| `row_mode_skipped_ordered_input` | warning；相邻帧顺序可靠，row mode 自动回旧顺序 stitch |
 
 任何 warning 不改退出码；review 失败不影响主流程。
 
 ## 7. Review / dump
 
 - `--dump`：原始净化图/JSON，路径 `out/<song>/dump/purify/`（不写 mask.png）。
+  开启 `detect_systems` 时同目录多一份 `systems.json`（schema 见系统行契约 spec §8）；
+  `restack=true` 时另写 `page_XXX.original.png`（重排前原页，仅 dump/review 落盘）。
 - `--review`：带标注图，路径 `assessment/review/<timestamp>/<class|single>/<song>/`（平铺，无 stage 子目录），
   文件：`page_001.purified.png`、`stitch.png`（仅拼接页）、`annotations.json`。
   **不输出 mask.png**；UI 掩码作为 `annotations.json` 的 mask 区域在 purified.png 上品红叠加。
 - 颜色/线型按 manual_review_spec；不复制输入/truth 到 review。
+
+## 7.1 流式入口（只对 P）
+
+`purify_append(sink, frame, profile, options)` 逐页累加：`sink.pages` 追加一页、
+`report.input_frames/output_pages/warnings` 同步更新。P 类逐页独立（无跨页状态），
+所以同一组帧按顺序 append 与 `purify(span)` 等价：页面图/内容框/掩码/`source_id` 全同，
+唯一差别是 `report.duration_ms` 变成“各页耗时之和”，不是整批墙钟。
+V/S 需要跨帧拼接状态，非 P 的 profile 传入返回 `kPurifyFailed`，必须走批量入口。
+CLI 只在显式 `--class P` 且不停在 recognition 时启用流式，其余仍批量。
 
 ## 8. 测试与验收
 

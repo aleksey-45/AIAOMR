@@ -10,7 +10,7 @@
 ## 0. 范围
 
 - 输入：`common::Image`（RGB 8-bit）。
-- 输出：`ImageProfile`：`cls`、`instrument`、`string_count`（0/4..12）、`rows`（`RowKind` 有序列表）、
+- 输出：`ImageProfile`：`cls`、`instrument`、`string_count`（0/4..12）、`rows`（单个小节的垂直结构，`RowKind`=staff/tab/number 有序列表）、
   系统 confidence、provider/model/prompt_version。
 - AI 只输出 `class`、`instrument`、`rows`；不输出坐标/弦数/音符/confidence。
 - 不做：裁片、净化、谱号/拍号、音符/弦品、IR/GP5。
@@ -84,7 +84,7 @@ CMake target：`aiaomr_recognition`；依赖 `aiaomr_common` + libcurl + nlohman
 
 ### R6 · CLI 接线
 
-- `aiaomr run --review`、`aiaomr assess --review` 调本层；支持 `--class`/`--strings`/`--provider`。
+- `aiaomr run --review`、`aiaomr assess --review` 调本层；支持 `--class`/`--strings`/`--rows`/`--provider`。
 - `--class` 有值时跳过 AI，返回 hint profile；`--strings` 只写 profile，不调 AI。
 - 事件：`recognition.started/done/fallback`；字段按 spec；不输出 key/图片。
 - 验收：stub 下 `--until recognition` 输出 profile.json；`--review` 生成审核图。
@@ -155,3 +155,5 @@ R0 ─► R1 ─► R2 ─► R3 ─► R4 ─► R5 ─► R6 ─► R8
   - [ ] 无 `--review` 时不产生 review 目录；
   - [ ] review 不写入 `assessment/P|V|S` 原始单元；
   - [ ] 生成失败只 warning，不阻断主流程。
+
+
