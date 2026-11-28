@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstring>
-#include <fstream>
 #include <vector>
 
 namespace aiaomr::common {
@@ -114,16 +113,6 @@ std::string sha256_hex(std::span<const uint8_t> bytes) {
 std::string sha256_hex(std::string_view bytes) {
     return sha256_hex(std::span<const uint8_t>(
         reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()));
-}
-
-Result<std::string> sha256_hex_file(const std::filesystem::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-        return make_error(ErrorCode::kInputError, "cannot open file: " + path.string());
-    }
-    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)),
-                               std::istreambuf_iterator<char>());
-    return sha256_hex(std::span<const uint8_t>(bytes.data(), bytes.size()));
 }
 
 }  // namespace aiaomr::common

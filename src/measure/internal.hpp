@@ -33,19 +33,16 @@ LineGeometry check_line_geometry(const common::Image& image,
                                  const std::vector<float>& tab_lines,
                                  const MeasureContext& context);
 
-// 导出文件命名：measure_001.overlay.png（显示格 index 1 起）。
-std::string overlay_file_name(int index);
-
-// 导出内核：dump/review_dump 共用，保证中间产物与人工审核材料同源、可复现。
+// 导出内核：dump 写 measure.json，保证中间产物与人工审核材料同源、可复现。
 bool write_result_json(const MeasureResult& result, const std::filesystem::path& path);
-bool write_result_overlays(const MeasureResult& result, const std::filesystem::path& dir);
-bool write_result_contacts(const MeasureResult& result, const std::filesystem::path& dir);
 
-// 按显示格 index 找本层单格输入（overlay 需要底图/弦位；只读 MeasureFrame，不接触 skeleton）。
-const MeasureFrame* find_frame(const MeasureResult& result, int index);
-
-// 证据 kind -> 颜色（docs/spec/manual_review_spec.md §1.5/§5）；未知 kind 用低置信黄。
-std::string evidence_color(const std::string& kind);
+// 子图按需裁切：skeleton 可以只留整格 image + box（SkeletonOptions.keep_crop_sub_images
+// = false）。这些 helper 在子图缺席时按 box 从 crop.image 现裁到 scratch，并返回引用；
+// 线位（staff_lines/tab_lines/rows[].lines）本来就相对子图左上角，口径不变。
+const common::Image& staff_input(const skeleton::MeasureCrop& crop, common::Image& scratch);
+const common::Image& tab_input(const skeleton::MeasureCrop& crop, common::Image& scratch);
+const common::Image& row_input(const skeleton::MeasureCrop& crop,
+                               const skeleton::MeasureRow& row, common::Image& scratch);
 
 // 整曲汇总计数：cells=显示格数、columns=列数、notes=音数、abstained=弃权格数。
 struct ResultSummary {

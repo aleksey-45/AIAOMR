@@ -54,12 +54,6 @@ LineGeometry check_line_geometry(const common::Image& image,
     return {LineCheck::kOk, {}};
 }
 
-std::string overlay_file_name(int index) {
-    char buffer[48];
-    std::snprintf(buffer, sizeof(buffer), "measure_%03d.overlay.png", index);
-    return buffer;
-}
-
 ResultSummary summarize(const MeasureResult& result) {
     ResultSummary summary;
     summary.cells = static_cast<int>(result.measures.size());

@@ -19,7 +19,8 @@ TEST_CASE("measure config: 无 [measure] 段 -> 全默认值", "[measure][config
     CHECK(options.value().thresholds == measure::MeasureThresholds{});
 }
 
-TEST_CASE("measure config: 默认值（TAB-only：tab_digits/glyphs/columns）", "[measure][config]") {
+TEST_CASE("measure config: 默认值（TAB-only：tab_digits/slides/glyphs/columns）",
+          "[measure][config]") {
     const measure::MeasureThresholds thresholds;
     // tab_digits（长度单位 = TAB 弦距）
     CHECK(thresholds.tab_digits.band_pad_deg == 0.5);
@@ -33,6 +34,14 @@ TEST_CASE("measure config: 默认值（TAB-only：tab_digits/glyphs/columns）",
     CHECK(thresholds.tab_digits.string_center_max_deg == 0.5);
     CHECK(thresholds.tab_digits.slide_height_ratio == 0.82);
     CHECK(thresholds.tab_digits.slide_width_ratio == 0.90);
+    // tab_slides（滑音斜线：长度/间隙单位 = TAB 弦距，角度 = 度）
+    CHECK(thresholds.tab_slides.min_angle_deg == 20.0);
+    CHECK(thresholds.tab_slides.max_angle_deg == 75.0);
+    CHECK(thresholds.tab_slides.min_length_deg == 0.5);
+    CHECK(thresholds.tab_slides.max_link_gap_deg == 1.2);
+    CHECK(thresholds.tab_slides.max_center_dy_deg == 1.5);
+    CHECK(thresholds.tab_slides.self_overlap == 0.5);
+    CHECK(thresholds.tab_slides.hough_gap_deg == 0.2);
     // glyphs（16x24 归一化画布 + 双闸）
     CHECK(thresholds.glyphs.template_width == 16);
     CHECK(thresholds.glyphs.template_height == 24);
@@ -71,6 +80,13 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
              {"tab_string_center_max_deg", 0.45},
              {"tab_slide_height_ratio", 0.8},
              {"tab_slide_width_ratio", 0.85},
+             {"tab_slide_min_angle_deg", 25.0},
+             {"tab_slide_max_angle_deg", 70.0},
+             {"tab_slide_min_length_deg", 0.6},
+             {"tab_slide_max_link_gap_deg", 1.1},
+             {"tab_slide_max_center_dy_deg", 1.3},
+             {"tab_slide_self_overlap", 0.4},
+             {"tab_slide_hough_gap_deg", 0.3},
              {"glyph_template_width", 12},
              {"glyph_template_height", 20},
              {"glyph_accept_min", 0.7},
@@ -97,6 +113,13 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
     CHECK(t.tab_digits.string_center_max_deg == 0.45);
     CHECK(t.tab_digits.slide_height_ratio == 0.8);
     CHECK(t.tab_digits.slide_width_ratio == 0.85);
+    CHECK(t.tab_slides.min_angle_deg == 25.0);
+    CHECK(t.tab_slides.max_angle_deg == 70.0);
+    CHECK(t.tab_slides.min_length_deg == 0.6);
+    CHECK(t.tab_slides.max_link_gap_deg == 1.1);
+    CHECK(t.tab_slides.max_center_dy_deg == 1.3);
+    CHECK(t.tab_slides.self_overlap == 0.4);
+    CHECK(t.tab_slides.hough_gap_deg == 0.3);
     CHECK(t.glyphs.template_width == 12);
     CHECK(t.glyphs.template_height == 20);
     CHECK(t.glyphs.accept_min == 0.7);
@@ -144,9 +167,10 @@ TEST_CASE("measure config: configs/measure.toml 接线完整且等于默认值",
     REQUIRE(loaded.value().contains("measure"));
     const common::Json& table = loaded.value()["measure"];
 
-    // 文件里的每个键都必须被 load_options 消费（防止拼写错误/孤儿键）。
+    // 文件里的每个键都必须被 load_options / load_rest_options 消费（防止拼写错误/孤儿键）。
     const std::set<std::string> expected = {
         "enable_ai_review",
+        "rests",
         "tab_band_pad_deg",
         "tab_block_width_min_deg",
         "tab_block_width_max_deg",
@@ -158,6 +182,13 @@ TEST_CASE("measure config: configs/measure.toml 接线完整且等于默认值",
         "tab_string_center_max_deg",
         "tab_slide_height_ratio",
         "tab_slide_width_ratio",
+        "tab_slide_min_angle_deg",
+        "tab_slide_max_angle_deg",
+        "tab_slide_min_length_deg",
+        "tab_slide_max_link_gap_deg",
+        "tab_slide_max_center_dy_deg",
+        "tab_slide_self_overlap",
+        "tab_slide_hough_gap_deg",
         "glyph_template_width",
         "glyph_template_height",
         "glyph_accept_min",
@@ -181,4 +212,8 @@ TEST_CASE("measure config: configs/measure.toml 接线完整且等于默认值",
     REQUIRE(options.ok());
     CHECK(options.value().thresholds == measure::MeasureThresholds{});
     CHECK_FALSE(options.value().enable_ai_review);
+
+    const auto rest_options = measure::load_rest_options(loaded.value());
+    REQUIRE(rest_options.ok());
+    CHECK(rest_options.value().thresholds == measure::RestThresholds{});
 }

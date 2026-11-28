@@ -14,7 +14,7 @@ namespace aiaomr::measure::detail {
 const std::array<std::string_view, 10>& old_digit_hex();
 
 // 实测软模板：16x24 灰度、6bit 量化（每像素 2 个 hex 字符，0x00–0x3f），行优先 768 字符/张。
-// 每个数字最多 3 个 k-means 变体。
+// 每个数字 1–5 个 k-means 变体（P 最多 3，V 最多 5）。
 struct SoftTemplateHex {
     int digit{0};
     std::string_view hex;

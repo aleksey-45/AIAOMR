@@ -1,5 +1,8 @@
 #include "aiaomr/common/api.hpp"
 
+#include <algorithm>
+#include <cstddef>
+
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
@@ -78,6 +81,29 @@ Result<void> validate_image(const Image& image) {
     return Result<void>{};
 }
 
+Image crop_region(const Image& image, const Rect& rect) {
+    Image out;
+    if (image.empty()) {
+        return out;
+    }
+    const int x0 = std::clamp(rect.x, 0, image.width);
+    const int y0 = std::clamp(rect.y, 0, image.height);
+    const int x1 = std::clamp(rect.x1(), 0, image.width);
+    const int y1 = std::clamp(rect.y1(), 0, image.height);
+    if (x1 <= x0 || y1 <= y0) {
+        return out;
+    }
+    out.width = x1 - x0;
+    out.height = y1 - y0;
+    out.channels = image.channels;
+    out.pixels.resize(out.byte_size());
+    for (int y = 0; y < out.height; ++y) {
+        const uint8_t* source = image.row(y0 + y) + static_cast<std::size_t>(x0) * image.channels;
+        std::copy(source, source + out.stride(), out.row(y));
+    }
+    return out;
+}
+
 Result<Image> decode_image(const std::filesystem::path& path) {
     if (!std::filesystem::is_regular_file(path)) {
         return make_error(ErrorCode::kInputError, "image not found: " + path.string());
@@ -118,29 +144,6 @@ Result<void> encode_png(const Image& image, const std::filesystem::path& path) {
     const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
     if (!cv::imwrite(path.string(), bgr, params)) {
         return make_error(ErrorCode::kToolError, "cannot write png: " + path.string());
-    }
-    return Result<void>{};
-}
-
-Result<void> encode_jpeg(const Image& image, const std::filesystem::path& path, int quality) {
-    if (auto valid = validate_image(image); !valid) {
-        return valid;
-    }
-    cv::Mat bgr;
-    if (image.channels == 3) {
-        cv::Mat rgb(image.height, image.width, CV_8UC3, const_cast<uint8_t*>(image.pixels.data()));
-        cv::cvtColor(rgb, bgr, cv::COLOR_RGB2BGR);
-    } else {
-        bgr = cv::Mat(image.height, image.width, CV_8UC1,
-                      const_cast<uint8_t*>(image.pixels.data()))
-                  .clone();
-    }
-    if (!path.parent_path().empty()) {
-        std::filesystem::create_directories(path.parent_path());
-    }
-    const std::vector<int> params{cv::IMWRITE_JPEG_QUALITY, std::clamp(quality, 1, 100)};
-    if (!cv::imwrite(path.string(), bgr, params)) {
-        return make_error(ErrorCode::kToolError, "cannot write jpeg: " + path.string());
     }
     return Result<void>{};
 }

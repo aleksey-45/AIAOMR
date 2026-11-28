@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <array>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -32,10 +33,17 @@ enum class ErrorCode {
     kPurifyFailed,
     kSkeletonFailed,
     kMeasureFailed,
+    kWriteFailed,
     kConfigError,
 };
 
 std::string_view error_code_name(ErrorCode code);
+
+// 小节内的垂直行类型：recognition 声明（profile.rows），purify 按它定位线块，
+// skeleton/measure 按它消费；顺序即语义（自上而下）。
+enum class RowKind { kStaff, kTab, kNumber };
+
+std::string_view row_kind_name(RowKind kind);
 
 struct Error {
     ErrorCode code{ErrorCode::kNone};
@@ -88,6 +96,11 @@ private:
     bool ok_{true};
 };
 
+struct PointF {
+    float x{0.0f};
+    float y{0.0f};
+};
+
 struct Rect {
     int x{0};
     int y{0};
@@ -136,9 +149,11 @@ struct Image {
 // 只接受 3 通道 RGB 或 1 通道灰度；失败返回 E_IMAGE_INVALID。
 Result<void> validate_image(const Image& image);
 
+// 从图像裁出 rect 区域（越界按图像边界裁剪）。值语义，返回新图；rect 完全出界时返回空图。
+Image crop_region(const Image& image, const Rect& rect);
+
 Result<Image> decode_image(const std::filesystem::path& path);
 Result<void> encode_png(const Image& image, const std::filesystem::path& path);
-Result<void> encode_jpeg(const Image& image, const std::filesystem::path& path, int quality);
 
 Result<Json> parse_json_file(const std::filesystem::path& path);
 std::string write_json_string(const Json& json, bool pretty = true);
@@ -148,7 +163,6 @@ Result<Json> load_config(const std::filesystem::path& path);
 
 std::string sha256_hex(std::span<const uint8_t> bytes);
 std::string sha256_hex(std::string_view bytes);
-Result<std::string> sha256_hex_file(const std::filesystem::path& path);
 
 struct DumpOptions {
     std::filesystem::path dir;
@@ -164,6 +178,15 @@ struct ReviewItem {
     std::string label;
     std::optional<double> confidence;
     std::optional<std::string> reason;
+    double angle_deg{0.0};  // staff_ellipse 的旋转角
+    // beam：四角多边形（裁片/页面坐标，按左上/右上/右下/左下）；空则退 bbox。
+    std::optional<std::array<PointF, 4>> quad;
+    // flag：中心线折线（裁片/页面坐标）。
+    std::optional<std::vector<PointF>> polyline;
+    // flag：实际符尾墨迹像素（裁片/页面坐标）。
+    std::optional<std::vector<PointF>> points;
+    // staff_ellipse：完整轴长（不是外接框）；空则用 bbox 的一半作轴。
+    std::optional<PointF> ellipse_axes;
 };
 
 struct ReviewPage {
