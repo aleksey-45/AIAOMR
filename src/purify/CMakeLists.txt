@@ -6,7 +6,8 @@ file(GLOB_RECURSE AIAOMR_PURIFY_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/crop/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/deskew/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/mask/*.cpp"
-    "${CMAKE_CURRENT_SOURCE_DIR}/stitch/*.cpp"
+    ${CMAKE_CURRENT_SOURCE_DIR}/system/*.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/stitch/*.cpp
     "${CMAKE_CURRENT_SOURCE_DIR}/evidence/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/internal/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"

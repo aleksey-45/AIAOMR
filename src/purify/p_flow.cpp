@@ -22,13 +22,26 @@ namespace aiaomr::purify::detail {
 namespace {
 
 Result<PurifiedPage> process_clean_page(const common::Image& frame,
-                                        const PurifyOptions& options,
+                                        const PurifyOptions& options, int tab_band_px,
                                         std::vector<PurifyWarning>& warnings) {
     auto normalized = detail::orient(frame);
     if (!normalized) {
         return normalized.error();
     }
-    common::Image working = detail::downscale_rgb(normalized.value(), options.max_side_px);
+    // 缩放上限：max_side_px 是硬上限；给定 TAB 弦组块下限时再收紧，
+    // 保证缩完最小的一组 TAB 仍有 target_tab_band_px 高。只缩不放。
+    int side = options.max_side_px;
+    if (options.target_tab_band_px > 0 && tab_band_px > 0) {
+        const double allowed = static_cast<double>(options.target_tab_band_px) /
+                               static_cast<double>(tab_band_px);
+        if (allowed < 1.0) {
+            const int longest =
+                std::max(normalized.value().width, normalized.value().height);
+            side = std::min(
+                side, std::max(1, static_cast<int>(std::lround(longest * allowed))));
+        }
+    }
+    common::Image working = detail::downscale_rgb(normalized.value(), side);
     if (options.enable_denoise) {
         detail::median_denoise(working);
     }
@@ -108,27 +121,40 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
 
 }  // namespace
 
+Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
+                               const PurifyOptions& options, int tab_band_px) {
+    const std::size_t index = static_cast<std::size_t>(sink.report.input_frames);
+    auto page = process_clean_page(frame, options, tab_band_px, sink.report.warnings);
+    if (!page) {
+        return page.error();
+    }
+    PurifiedPage purified = page.take();
+    if (purified.image.width < kMinPageSidePx || purified.image.height < kMinPageSidePx) {
+        return common::make_error(common::ErrorCode::kPurifyFailed,
+                                  "page too small after purify");
+    }
+    purified.index = static_cast<int>(sink.pages.size());
+    purified.source_id = index < options.source_ids.size()
+                             ? options.source_ids[index]
+                             : frame_source_id(static_cast<int>(index));
+    sink.report.cls = PurifyClass::kP;
+    sink.report.input_frames = static_cast<int>(index) + 1;
+    sink.pages.push_back(std::move(purified));
+    sink.report.output_pages = static_cast<int>(sink.pages.size());
+    return {};
+}
+
 Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
-                                 const PurifyOptions& options) {
+                                 const PurifyOptions& options, int tab_band_px) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kP;
-    set.report.input_frames = static_cast<int>(frames.size());
     for (std::size_t index = 0; index < frames.size(); ++index) {
-        auto page = process_clean_page(frames[index], options, set.report.warnings);
-        if (!page) {
-            return page.error();
+        auto appended = append_clean_page(set, frames[index], options, tab_band_px);
+        if (!appended) {
+            return appended.error();
         }
-        PurifiedPage purified = page.take();
-        if (purified.image.width < kMinPageSidePx || purified.image.height < kMinPageSidePx) {
-            return common::make_error(common::ErrorCode::kPurifyFailed,
-                                      "page too small after purify");
-        }
-        purified.index = static_cast<int>(set.pages.size());
-        purified.source_id = index < options.source_ids.size()
-                                 ? options.source_ids[index]
-                                 : frame_source_id(static_cast<int>(index));
-        set.pages.push_back(std::move(purified));
     }
+    set.report.input_frames = static_cast<int>(frames.size());
     set.report.output_pages = static_cast<int>(set.pages.size());
     return set;
 }

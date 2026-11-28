@@ -133,11 +133,101 @@ std::optional<TabGroup> find_tab_after(const std::vector<LineRun>& runs,
     return std::nullopt;
 }
 
+// 已知垂直结构（如 staff+staff）的匹配结果：rows 为页面坐标的行，end 为最后一行之后的下标。
+struct RowMatch {
+    std::vector<SystemRow> rows;
+    std::size_t end{0};
+    double spacing{0.0};
+};
+
+// 按 layout 行序列在 runs 里匹配一组行；number 行无横线不支持。
+bool match_layout_rows(const std::vector<LineRun>& runs, std::size_t start,
+                       const std::vector<RowKind>& layout,
+                       const SkeletonThresholds& thresholds, RowMatch* match) {
+    *match = RowMatch{};
+    std::size_t cursor = start;
+    double staff_spacing = 0.0;
+    double tab_spacing = 0.0;
+    for (const RowKind kind : layout) {
+        if (kind == RowKind::kNumber) {
+            return false;
+        }
+        if (kind == RowKind::kStaff) {
+            const auto staff = find_staff(runs, cursor, thresholds);
+            if (!staff) {
+                return false;
+            }
+            if (staff_spacing <= 0.0) {
+                staff_spacing = staff->spacing;
+            }
+            SystemRow row;
+            row.kind = RowKind::kStaff;
+            for (int i = 0; i < thresholds.lines.staff_lines; ++i) {
+                row.lines.push_back(static_cast<float>(
+                    runs[cursor + static_cast<std::size_t>(i)].row()));
+            }
+            cursor += static_cast<std::size_t>(thresholds.lines.staff_lines);
+            match->rows.push_back(std::move(row));
+            continue;
+        }
+        // TAB 行：在上一行下方按弦距 > 1.2×五线间距、间距落在 gap 带内找 2–6 根等距线。
+        const double bottom =
+            match->rows.empty() ? 0.0 : static_cast<double>(match->rows.back().lines.back());
+        const double ref = staff_spacing > 0.0 ? staff_spacing : tab_spacing;
+        if (ref <= 0.0) {
+            return false;
+        }
+        const double min_gap = thresholds.lines.tab_gap_min_deg * ref;
+        const double max_gap = thresholds.lines.tab_gap_max_deg * ref;
+        const double min_spacing = thresholds.lines.tab_spacing_ratio * ref;
+        bool found = false;
+        for (std::size_t scan = cursor; scan < runs.size() && !found; ++scan) {
+            const double gap = static_cast<double>(runs[scan].row()) - bottom;
+            if (!match->rows.empty() && gap > max_gap) {
+                break;
+            }
+            for (const int count : {4, 5, 6, 3, 2}) {
+                if (scan + static_cast<std::size_t>(count) > runs.size()) {
+                    continue;
+                }
+                const auto spacing =
+                    uniform_spacing(runs, scan, count, thresholds.lines.line_spacing_tol);
+                if (!spacing || *spacing <= min_spacing) {
+                    continue;
+                }
+                if (!match->rows.empty() && gap < min_gap) {
+                    continue;
+                }
+                SystemRow row;
+                row.kind = RowKind::kTab;
+                for (int i = 0; i < count; ++i) {
+                    row.lines.push_back(static_cast<float>(
+                        runs[scan + static_cast<std::size_t>(i)].row()));
+                }
+                cursor = scan + static_cast<std::size_t>(count);
+                if (tab_spacing <= 0.0) {
+                    tab_spacing = *spacing;
+                }
+                match->rows.push_back(std::move(row));
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    match->end = cursor;
+    match->spacing = staff_spacing > 0.0 ? staff_spacing : tab_spacing;
+    return match->spacing > 0.0;
+}
+
 }  // namespace
 
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
                                      std::vector<SkeletonWarning>& warnings,
-                                     const SkeletonThresholds& thresholds) {
+                                     const SkeletonThresholds& thresholds,
+                                     const std::vector<RowKind>& layout_rows) {
     std::vector<SystemCore> systems;
     if (gray.empty()) {
         return systems;
@@ -145,13 +235,55 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
     const int staff_lines = std::max(1, thresholds.lines.staff_lines);
     const double cut = adaptive_cut(gray);
     const std::vector<LineRun> runs = line_runs(gray, cut);
-    if (runs.size() < static_cast<std::size_t>(staff_lines + 2)) {
-        // 单个系统最少 5 根五线 + 2 根可见 TAB 弦（拼接缝切断时可能只剩 2 弦）。
-        warnings.push_back({"no_system", "not enough horizontal lines: " + std::to_string(runs.size()), std::nullopt});
+    if (runs.size() < static_cast<std::size_t>(staff_lines + 1)) {
+        warnings.push_back({"no_system", "not enough horizontal lines: " +
+                                             std::to_string(runs.size()),
+                            std::nullopt});
         return systems;
     }
     const std::vector<int> extents = ink_extents(gray, cut);
     const int min_width = std::max(20, static_cast<int>(gray.width * 0.10));
+    const bool guided =
+        !layout_rows.empty() &&
+        !(layout_rows.size() == 2 && layout_rows[0] == RowKind::kStaff &&
+          layout_rows[1] == RowKind::kTab);
+    if (guided) {
+        // 已知垂直结构（如 staff+staff）：按行序列匹配横线组；number 行无横线，不支持。
+        std::size_t index = 0;
+        while (index < runs.size()) {
+            RowMatch match;
+            if (!match_layout_rows(runs, index, layout_rows, thresholds, &match)) {
+                ++index;
+                continue;
+            }
+            if (match.rows.empty()) {
+                ++index;
+                continue;
+            }
+            SystemCore system;
+            system.page = page_index;
+            system.deg = static_cast<float>(match.spacing);
+            for (const SystemRow& row : match.rows) {
+                if (row.kind == RowKind::kStaff && system.staff_lines.empty()) {
+                    system.staff_lines = row.lines;
+                }
+                if (row.kind == RowKind::kTab && system.tab_lines.empty()) {
+                    system.tab_lines = row.lines;
+                }
+            }
+            const int margin = std::max(8, static_cast<int>(std::lround(match.spacing * 1.5)));
+            system.top = std::max(0, static_cast<int>(match.rows.front().lines.front()) - margin);
+            system.bottom = std::min(
+                gray.height, static_cast<int>(match.rows.back().lines.back()) + margin);
+            system.rows = std::move(match.rows);
+            systems.push_back(std::move(system));
+            index = match.end;
+        }
+        if (systems.empty()) {
+            warnings.push_back({"no_system", "layout rows not found on page", std::nullopt});
+        }
+        return systems;
+    }
     std::size_t index = 0;
     while (index + static_cast<std::size_t>(staff_lines) < runs.size()) {
         const auto staff = find_staff(runs, index, thresholds);
@@ -185,6 +317,14 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
         const int margin = std::max(8, static_cast<int>(std::lround(staff->spacing * 1.5)));
         system.top = std::max(0, static_cast<int>(system.staff_lines.front()) - margin);
         system.bottom = std::min(gray.height, static_cast<int>(system.tab_lines.back()) + margin);
+        SystemRow staff_row;
+        staff_row.kind = RowKind::kStaff;
+        staff_row.lines = system.staff_lines;
+        SystemRow tab_row;
+        tab_row.kind = RowKind::kTab;
+        tab_row.lines = system.tab_lines;
+        system.rows.push_back(std::move(staff_row));
+        system.rows.push_back(std::move(tab_row));
         if (partial_tab) {
             warnings.push_back(
                 {"tab_band_partial",

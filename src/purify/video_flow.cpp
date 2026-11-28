@@ -41,6 +41,36 @@ common::Image whiten_masked(const common::Image& image, const Mask& mask) {
     return clean;
 }
 
+// 半透明彩色叠加（小节高亮、播放头）在灰度上接近纸白，通道差却很明显。
+// 不能直接涂白：高亮下面的谱线也会被涂掉；改成去色（三通道取最大），
+// 纸白回到 245 左右、被压亮的谱线仍保留为浅灰线。
+int wipe_tint_overlays(common::Image& image) {
+    if (image.empty() || image.channels != 3) {
+        return 0;
+    }
+    constexpr int kMinChroma = 24;    // max-min 通道差：低于它认为是灰/白
+    constexpr int kMinBright = 120;   // 最小通道：低于它认为是墨迹
+    int wiped = 0;
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            const int r = pixel[0];
+            const int g = pixel[1];
+            const int b = pixel[2];
+            const int maxc = std::max({r, g, b});
+            const int minc = std::min({r, g, b});
+            if (maxc - minc < kMinChroma || minc < kMinBright) {
+                continue;
+            }
+            pixel[0] = static_cast<uint8_t>(maxc);
+            pixel[1] = static_cast<uint8_t>(maxc);
+            pixel[2] = static_cast<uint8_t>(maxc);
+            ++wiped;
+        }
+    }
+    return wiped;
+}
+
 // 找非空白墨迹边界（行/列暗像素数 > 2），外扩 margin；全白返回空矩形。
 common::Rect ink_bounds(const common::Image& image, int margin) {
     if (image.empty()) {
@@ -182,6 +212,15 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
             }
             clean = whiten_masked(frame, ui.mask);
             clean_mask = ui.mask;
+            // 抹掉半透明彩色叠加（小节高亮/播放头）：灰度上接近纸白，但带色；
+            // 不抹的话会整块留在拼页上（vuai 7-8 / 26-27、stay 5-6 / 24 实测）。
+            const int tint_pixels = wipe_tint_overlays(clean);
+            if (tint_pixels > 0) {
+                add_warning(set.report.warnings, "tint_overlay_removed",
+                            "frame " + std::to_string(index) + ": wiped " +
+                                std::to_string(tint_pixels) + " tinted pixels",
+                            std::nullopt);
+            }
             auto content = find_content_box(clean, options.content_margin);
             if (!content) {
                 add_warning(set.report.warnings, "content_not_found",
@@ -218,7 +257,9 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
     }
     StitchOutput stitched;
     if (options.system_stitch) {
-        stitched = stitch_systems(normalized, masks, options);
+        if (stitched.pages.empty()) {
+            stitched = stitch_systems(normalized, masks, options);
+        }
         if (stitched.pages.empty()) {
             add_warning(set.report.warnings, "system_stitch_fallback",
                         "system-band stitching failed; falling back to full-frame stitching",
@@ -230,14 +271,15 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
             stitched = stitch_sequence(normalized, masks, identity, options);
         }
     } else {
-        FrameOrderResult ordered = order_and_dedupe(normalized, options, true);
+        // 整帧路径：帧序由调用方给定（V 的捕获顺序 = 自上而下），只做相邻去重、不重排。
+        // 重排是启发式，在周期谱面上会给出“看起来更好”的错误顺序，宁可不做。
+        FrameOrderResult ordered = order_and_dedupe(normalized, options, /*reorder=*/false);
         append_warnings(set.report.warnings, ordered.warnings);
         set.report.dropped_frames += ordered.dropped_frames;
         stitched = stitch_sequence(normalized, masks, ordered.order, options);
     }
     append_warnings(set.report.warnings, stitched.warnings);
     append_stitched_pages(stitched, source_map, "frame_", options, set);
-
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,
                                   "no pages produced from video frames");

@@ -1,0 +1,423 @@
+#include "../internal.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "meta_internal.hpp"
+#include "../system/marks_common.hpp"
+
+// 逐小节签名字形（调号/谱号/拍号）：
+// - header 的谱号/调号/拍号由 meta.cpp 检测，这里只把它的字形框转成 SignatureGlyph；
+// - 系统内小节线后的换调/换谱号/换拍号在本文件逐格扫描、记录字形框，供 measure_cells
+//   左缘裁切和 review 使用。判不准（几何过但读数不过闸）一律不出字形、不裁。
+
+namespace aiaomr::skeleton::detail {
+namespace {
+
+constexpr double kSignatureWindowDeg = 6.0;
+
+struct StaffRowRef {
+    int row_index{0};
+    const std::vector<float>* lines{nullptr};
+};
+
+std::vector<StaffRowRef> staff_rows_of(const SystemCore& system) {
+    std::vector<StaffRowRef> rows;
+    for (std::size_t index = 0; index < system.rows.size(); ++index) {
+        const SystemRow& row = system.rows[index];
+        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
+            rows.push_back({static_cast<int>(index), &row.lines});
+        }
+    }
+    if (rows.empty() && system.staff_lines.size() >= 2) {
+        rows.push_back({0, &system.staff_lines});
+    }
+    return rows;
+}
+
+std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const SystemCore& system,
+                                     const StaffRowRef& row, const common::Rect& box,
+                                     const SkeletonThresholds& thresholds,
+                                     bool first_measure, bool video_scale) {
+    std::vector<SignatureGlyph> glyphs;
+    const double deg = system.deg;
+    const std::vector<float>& lines = *row.lines;
+    const int y0 = static_cast<int>(
+        std::lround(lines.front() - thresholds.header.band_pad_deg * deg));
+    const int y1 =
+        static_cast<int>(std::lround(lines.back() + thresholds.header.band_pad_deg * deg)) + 1;
+    const double window_deg = std::min(
+        static_cast<double>(header_window_px(gray, box.x, deg, thresholds)),
+        kSignatureWindowDeg * deg);
+    const int window_px = std::max(2, static_cast<int>(std::lround(window_deg)));
+    const int x0 = std::max(0, box.x);
+    const int x1 = std::min(box.x1() - 1, box.x + window_px);
+    if (x1 - x0 < 3) {
+        return glyphs;
+    }
+    const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines,
+                                  thresholds.header.line_row_pad_px, true);
+    if (band.empty()) {
+        return glyphs;
+    }
+    const int middle = lines.size() >= 3
+                           ? static_cast<int>(std::lround(lines[lines.size() / 2]))
+                           : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
+    const std::vector<HeaderItem> items = header_items(band, middle, deg);
+    if (items.empty()) {
+        return glyphs;
+    }
+    const double start_gap = thresholds.header.start_gap_deg * deg;
+    if (static_cast<double>(items.front().abs_x0 - x0) > start_gap) {
+        return glyphs;   // 首字形离格首太远：是内容不是签名
+    }
+    bool clef_done = false;
+    bool time_done = false;
+    bool key_seen = false;
+    int key_sharps = 0;
+    int key_flats = 0;
+    common::Rect key_box;
+    // 粘连调号簇（视频帧常见）：连通域/竖笔两次兜底；只裁切，fifths 不硬猜。
+    const auto try_key_cluster = [&](const HeaderItem& item, double width_deg) -> bool {
+        if (!first_measure || key_seen ||
+            width_deg <= thresholds.header.key_run_max_width_deg) {
+            return false;
+        }
+        if (accidental_has_following_notehead(gray, cut, item, lines, deg)) {
+            return false;   // 音符临时号，不是调号
+        }
+        if (const auto cluster =
+                key_cluster_glyph(band, item, lines, deg, thresholds, row.row_index);
+            cluster.has_value()) {
+            glyphs.push_back(*cluster);
+            key_seen = true;
+            return true;
+        }
+        if (const auto cluster =
+                stroke_key_cluster(band, item, deg, thresholds, row.row_index);
+            cluster.has_value()) {
+            glyphs.push_back(*cluster);
+            key_seen = true;
+            return true;
+        }
+        return false;
+    };
+    int cursor = x0 - 1;
+    for (const HeaderItem& item : items) {
+        const double gap = static_cast<double>(item.abs_x0 - cursor);
+        if (cursor >= x0 && gap > thresholds.header.join_gap_deg * deg) {
+            break;
+        }
+        cursor = item.abs_x1;
+        const double width_deg = static_cast<double>(item.run.width()) / deg;
+        const double height_deg =
+            static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+        const double page_top = band.origin_y + item.run.top;
+        const double page_bottom = band.origin_y + item.run.bottom;
+        // 谱号圆点等小字形：跳过硬塞但允许继续链。
+        if (width_deg < thresholds.header.key_run_min_width_deg &&
+            height_deg < thresholds.header.key_min_height_deg) {
+            continue;
+        }
+        if (page_top < lines.front() - thresholds.header.item_staff_tol_deg * deg ||
+            page_bottom > lines.back() + thresholds.header.item_staff_tol_deg * deg) {
+            // 调号簇可能整体略高出谱表带（各升号纵向错开），先按簇兜底，再判内容。
+            if (try_key_cluster(item, width_deg)) {
+                continue;
+            }
+            break;   // 伸出谱表带：内容字形
+        }
+        // 格首的小节线列（细竖线；检测高度常只有 3–4deg）不是签名：跳过继续，不能断链。
+        if (width_deg < thresholds.header.barline_like_width_deg &&
+            static_cast<double>(item.abs_x0 - x0) <= std::max(2.0, 0.4 * deg)) {
+            continue;
+        }
+        if (width_deg >= thresholds.header.barline_like_width_deg &&
+            height_deg >= thresholds.header.barline_like_height_deg) {
+            break;   // 粗小节线
+        }
+        if (!time_done && is_timesig_geometry(item, deg, thresholds, true)) {
+            const TimesigGlyph read = read_timesig_glyph(band, item, middle, deg, thresholds);
+            if (!read.digits_ok || read.confidence < thresholds.header.change_digit_accept) {
+                // 几何像拍号但数字读不出：可能是视频帧粘成一列的调号簇，先按簇试一次。
+                if (try_key_cluster(item, width_deg)) {
+                    continue;
+                }
+                // 系统首格的上下叠数字块：结构确认后按拍号裁掉。header 切线可能已经把
+                // 谱号/调号裁走，所以这里不再依赖本窗口里见过 clef/key。
+                // 拍数读不出就留 0（review 画 T?），不猜拍数。
+                if (first_measure && video_scale) {
+                    if (const auto glyph = time_signature_from_components(
+                            band, item, middle, deg, row.row_index);
+                        glyph.has_value()) {
+                        glyphs.push_back(*glyph);
+                        time_done = true;
+                        continue;
+                    }
+                }
+                break;   // 读数不过闸：不裁
+            }
+            SignatureGlyph glyph;
+            glyph.row_index = row.row_index;
+            glyph.kind = SignatureKind::kTime;
+            glyph.box = item_page_box(band, item);
+            glyph.beats = read.beats;
+            glyph.beat_type = read.beat_type;
+            glyph.confidence = read.confidence;
+            glyphs.push_back(glyph);
+            time_done = true;
+            continue;
+        }
+        if (!clef_done && width_deg >= thresholds.header.clef_min_width_deg &&
+            width_deg <= thresholds.header.clef_max_width_deg &&
+            height_deg >= thresholds.header.clef_min_height_deg) {
+            const ClefDotScan dots = scan_clef_dots(gray, cut, item.abs_x1, lines.front(),
+                                                    lines.back(), lines, deg, thresholds);
+            if (dots.count < 2) {
+                break;   // 只能确认 F 谱号；其它谱号变化先不裁
+            }
+            SignatureGlyph glyph;
+            glyph.row_index = row.row_index;
+            glyph.kind = SignatureKind::kClef;
+            glyph.box = item_page_box(band, item);
+            // 冒号点对属于谱号：box 包住点，裁切/复核才不会把谱号与点拆开。
+            glyph.box.width =
+                std::max(glyph.box.x1(), dots.right > 0 ? dots.right + 1 : glyph.box.x1()) -
+                glyph.box.x;
+            glyph.clef = Clef::kBass;
+            glyph.confidence = 1.0;
+            glyphs.push_back(glyph);
+            clef_done = true;
+            continue;
+        }
+        if (first_measure && !time_done &&
+            width_deg >= thresholds.header.key_run_min_width_deg &&
+            width_deg <= thresholds.header.key_run_max_width_deg &&
+            height_deg > thresholds.header.key_min_height_deg &&
+            height_deg <= thresholds.header.key_max_height_deg) {
+            if (accidental_has_following_notehead(gray, cut, item, lines, deg)) {
+                break;   // 音符临时号，不是调号
+            }
+            const std::vector<Stroke> strokes = glyph_strokes(band, item.run, deg, thresholds);
+            const std::vector<AccidentalKind> kinds = stroke_kinds(strokes, deg, thresholds);
+            if (!kinds.empty()) {
+                for (const AccidentalKind kind : kinds) {
+                    if (kind == AccidentalKind::kSharp) {
+                        ++key_sharps;
+                    } else {
+                        ++key_flats;
+                    }
+                }
+                const common::Rect item_box = item_page_box(band, item);
+                if (key_box.empty()) {
+                    key_box = item_box;
+                } else {
+                    const int bx0 = std::min(key_box.x, item_box.x);
+                    const int by0 = std::min(key_box.y, item_box.y);
+                    const int bx1 = std::max(key_box.x1(), item_box.x1());
+                    const int by1 = std::max(key_box.y1(), item_box.y1());
+                    key_box = common::Rect{bx0, by0, bx1 - bx0, by1 - by0};
+                }
+                key_seen = true;
+                continue;
+            }
+        }
+        if (try_key_cluster(item, width_deg)) {
+            continue;
+        }
+        break;
+    }
+    // 只有“窄字形逐个累积”路径才产出这里的 key_box；簇兜底自己已 push。
+    if (!key_box.empty() && (key_sharps == 0 || key_flats == 0)) {
+        SignatureGlyph glyph;
+        glyph.row_index = row.row_index;
+        glyph.kind = SignatureKind::kKey;
+        glyph.box = key_box;
+        glyph.fifths = key_sharps > 0 ? key_sharps : -key_flats;
+        glyph.confidence = 1.0;
+        glyphs.push_back(glyph);
+    }
+    std::stable_sort(glyphs.begin(), glyphs.end(),
+                     [](const SignatureGlyph& left, const SignatureGlyph& right) {
+                         return left.box.x < right.box.x;
+                     });
+    return glyphs;
+}
+
+
+}  // namespace
+
+std::vector<SignatureGlyph> header_signature_glyphs(const SystemHeader& header) {
+    std::vector<SignatureGlyph> glyphs;
+    for (const RowHeader& row : header.rows) {
+        if (row.kind != RowKind::kStaff) {
+            continue;
+        }
+        if (!row.clef_box.empty()) {
+            SignatureGlyph glyph;
+            glyph.row_index = row.row_index;
+            glyph.kind = SignatureKind::kClef;
+            glyph.box = row.clef_box;
+            glyph.clef = row.clef;
+            glyph.confidence = row.clef_explicit ? 1.0 : 0.4;
+            glyphs.push_back(glyph);
+        }
+        // 调号不可能压在谱号身上：M31 的 6px“调号框”实际是谱号冒号碎片。
+        if (!row.key_box.empty() && !row.clef_box.empty() &&
+            row.key_box.x < row.clef_box.x1()) {
+            continue;
+        }
+        if (!row.key_box.empty()) {
+            SignatureGlyph glyph;
+            glyph.row_index = row.row_index;
+            glyph.kind = SignatureKind::kKey;
+            glyph.box = row.key_box;
+            glyph.fifths = row.key_explicit ? row.key_fifths : 0;
+            glyph.confidence = row.key_explicit ? 1.0 : 0.4;
+            glyphs.push_back(glyph);
+        }
+        if (!row.time_box.empty()) {
+            SignatureGlyph glyph;
+            glyph.row_index = row.row_index;
+            glyph.kind = SignatureKind::kTime;
+            glyph.box = row.time_box;
+            glyph.beats = row.beats;
+            glyph.beat_type = row.beat_type;
+            glyph.confidence = row.time_explicit ? 1.0 : 0.4;
+            glyphs.push_back(glyph);
+        }
+    }
+    return glyphs;
+}
+
+std::vector<std::vector<SignatureGlyph>> detect_measure_signature_glyphs(
+    const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
+    double cut, const SkeletonThresholds& thresholds, bool video_scale) {
+    (void)video_scale;
+    std::vector<std::vector<SignatureGlyph>> groups(boxes.size());
+    if (gray.empty() || boxes.empty() || system.deg <= 0.0f) {
+        return groups;
+    }
+    const std::vector<StaffRowRef> rows = staff_rows_of(system);
+    if (rows.empty()) {
+        return groups;
+    }
+    for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
+        for (const StaffRowRef& row : rows) {
+            std::vector<SignatureGlyph> glyphs =
+                scan_row(gray, cut, system, row, boxes[box_index], thresholds,
+                         box_index == 0, video_scale);
+            groups[box_index].insert(groups[box_index].end(), glyphs.begin(), glyphs.end());
+        }
+        std::stable_sort(groups[box_index].begin(), groups[box_index].end(),
+                         [](const SignatureGlyph& left, const SignatureGlyph& right) {
+                             if (left.row_index != right.row_index) {
+                                 return left.row_index < right.row_index;
+                             }
+                             return left.box.x < right.box.x;
+                         });
+        // 视频帧里调号簇常被拆成“宽簇 + 紧邻的单个碎片”：宽簇存在时丢掉紧邻小框，
+        // 避免 review 画两个 K? 框、meta 记两条。
+        const int small_max = std::max(3, static_cast<int>(std::lround(1.4 * system.deg)));
+        const int widen_min = std::max(4, static_cast<int>(std::lround(2.2 * system.deg)));
+        std::vector<SignatureGlyph> deduped;
+        for (std::size_t index = 0; index < groups[box_index].size(); ++index) {
+            const SignatureGlyph& glyph = groups[box_index][index];
+            bool absorbed = false;
+            if (glyph.kind == SignatureKind::kKey && glyph.box.width < small_max) {
+                for (std::size_t other = 0; other < groups[box_index].size(); ++other) {
+                    if (other == index) {
+                        continue;
+                    }
+                    const SignatureGlyph& wide = groups[box_index][other];
+                    if (wide.kind != SignatureKind::kKey || wide.box.width < widen_min ||
+                        wide.row_index != glyph.row_index) {
+                        continue;
+                    }
+                    const int gap = wide.box.x - glyph.box.x1();
+                    if (gap >= 0 && gap <= static_cast<int>(std::lround(1.5 * system.deg))) {
+                        absorbed = true;
+                        break;
+                    }
+                }
+            }
+            if (!absorbed) {
+                deduped.push_back(glyph);
+            }
+        }
+        groups[box_index] = std::move(deduped);
+    }
+    return groups;
+}
+
+void apply_signature_meta_changes(SkeletonResult& result,
+                                  std::span<const SignatureGlyph> measure_glyphs) {
+    if (measure_glyphs.empty()) {
+        return;
+    }
+    std::vector<SignatureGlyph> sorted(measure_glyphs.begin(), measure_glyphs.end());
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const SignatureGlyph& left, const SignatureGlyph& right) {
+                         if (left.measure != right.measure) {
+                             return left.measure < right.measure;
+                         }
+                         return left.box.x < right.box.x;
+                     });
+    for (const SignatureGlyph& glyph : sorted) {
+        if (glyph.kind == SignatureKind::kClef && glyph.clef != Clef::kUnknown) {
+            result.meta.clef_changes.push_back({glyph.measure, glyph.clef});
+        } else if (glyph.kind == SignatureKind::kKey && glyph.fifths != 0) {
+            result.meta.key_changes.push_back({glyph.measure, glyph.fifths, true});
+        }
+    }
+    // header 变更与系统内变更合并后按 measure 排序，去掉与生效值相同的记录。
+    std::stable_sort(result.meta.clef_changes.begin(), result.meta.clef_changes.end(),
+                     [](const ClefChange& left, const ClefChange& right) {
+                         return left.measure < right.measure;
+                     });
+    std::vector<ClefChange> clef_kept;
+    Clef current_clef = result.meta.clef;
+    for (const ClefChange& change : result.meta.clef_changes) {
+        if (change.clef == Clef::kUnknown || change.clef == current_clef) {
+            continue;   // 与生效值相同（含 header 已记录过的）不重复记
+        }
+        clef_kept.push_back(change);
+        current_clef = change.clef;
+    }
+    result.meta.clef_changes = std::move(clef_kept);
+
+    std::stable_sort(result.meta.key_changes.begin(), result.meta.key_changes.end(),
+                     [](const KeySignature& left, const KeySignature& right) {
+                         return left.measure < right.measure;
+                     });
+    std::vector<KeySignature> key_kept;
+    bool have_key = false;
+    int current_fifths = 0;
+    if (result.meta.key.has_value()) {
+        have_key = true;
+        current_fifths = result.meta.key->fifths;
+    }
+    for (const KeySignature& change : result.meta.key_changes) {
+        if (change.fifths == 0) {
+            continue;
+        }
+        if (!have_key) {
+            result.meta.key = change;   // 首个可读调号当生效值
+            have_key = true;
+            current_fifths = change.fifths;
+            continue;
+        }
+        if (change.fifths == current_fifths) {
+            continue;
+        }
+        key_kept.push_back(change);
+        current_fifths = change.fifths;
+    }
+    result.meta.key_changes = std::move(key_kept);
+}
+
+}  // namespace aiaomr::skeleton::detail

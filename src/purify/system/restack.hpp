@@ -1,0 +1,33 @@
+#pragma once
+
+// purify/system/restack：把各页系统按 band 裁出并纵向重排成“只含乐谱行”的新页。
+// 只保留 band 内像素；超 max_side_px 时在两条 band 之间换页，不切断 band。
+// 契约见 docs/spec/purify_system_contract_spec.md §5。
+
+#include <span>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+
+namespace aiaomr::purify::detail {
+
+struct RestackParams {
+    double gap_deg{2.0};      // 相邻 band 之间的空白
+    double margin_deg{1.2};   // 页首/页尾留白
+    int max_side_px{4096};    // 单页最长边上限；超过就在 band 之间换页
+};
+
+struct RestackedPage {
+    common::Image image;
+    std::vector<ScoreSystem> systems;   // band/core 已换算到该重排页
+};
+
+// 输入净化页（system.page 指向页下标），输出重排页序列（可能多页）。
+// 重排页没有帧缝；号行随 band 一起保留。单带高于 max_side_px 时整条保留并记
+// restack_band_overflow。
+Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage> pages,
+                                                   const RestackParams& params,
+                                                   std::vector<PurifyWarning>& warnings);
+
+}  // namespace aiaomr::purify::detail

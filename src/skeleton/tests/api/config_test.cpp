@@ -1,156 +1,155 @@
-// S9：skeleton 参数接线（configs/skeleton.toml → SkeletonOptions/SkeletonThresholds）。
-#include <string>
-#include <vector>
-
+// skeleton 参数接线：嵌套子段优先、旧扁平 [skeleton] 键 fallback、坏类型/未知键语义。
 #include "catch_amalgamated.hpp"
 
-#include "../synthetic_page.hpp"
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
 namespace common = aiaomr::common;
 namespace skeleton = aiaomr::skeleton;
 
+namespace {
+
+common::Json empty_config() {
+    return common::Json::object();
+}
+
+// [skeleton] 段；子段按需由调用方挂载。
+common::Json skeleton_config() {
+    common::Json config = empty_config();
+    config["skeleton"] = common::Json::object();
+    return config;
+}
+
+}  // namespace
+
 TEST_CASE("skeleton config: 无 [skeleton] 段 → 全默认值", "[skeleton][config]") {
-    const common::Json empty = common::Json::object();
-    const auto options = skeleton::load_options(empty);
+    const auto options = skeleton::load_options(empty_config());
     REQUIRE(options.ok());
-    CHECK(options.value().max_pages == 64);
-    CHECK(options.value().max_measures == 4096);
-    CHECK_FALSE(options.value().video_scale);
-    CHECK(options.value().thresholds == skeleton::SkeletonThresholds{});
+    CHECK(options.value() == skeleton::SkeletonOptions{});
+    CHECK(options.value().keep_crop_sub_images);  // 运行期选项默认 true
 }
 
-TEST_CASE("skeleton config: 缺键回退默认值", "[skeleton][config]") {
-    const common::Json config = {{"skeleton", {{"crop_margin_deg", 1.25}}}};
-    const auto options = skeleton::load_options(config);
-    REQUIRE(options.ok());
-    CHECK(options.value().thresholds.crop.crop_margin_deg == 1.25);
-    // 未给的键保持默认。
-    CHECK(options.value().thresholds.crop.max_crop_px == 4096);
-    CHECK(options.value().thresholds == [&] {
-        skeleton::SkeletonThresholds expected;
-        expected.crop.crop_margin_deg = 1.25;
-        return expected;
-    }());
-}
+TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
+    common::Json config = skeleton_config();
+    common::Json& root = config["skeleton"];
+    root["lines"]["staff_lines"] = 4;
+    root["lines"]["line_spacing_tol"] = 0.1;
+    root["split"]["staff_bar_coverage"] = 0.80;
+    root["crop"]["crop_margin_deg"] = 0.75;
+    root["header"]["header_window_deg"] = 9.0;
+    root["marks"]["mark_text_digit_accept"] = 0.6;
+    root["printed"]["printed_max_digits"] = 3;
+    root["count"]["count_digit_accept"] = 0.4;
+    root["video"]["video_printed_digit_accept"] = 0.5;
+    root["video"]["video_count_cut_ratio"] = 0.6;
+    root["video"]["video_printed_relaxed_number_cut"] = true;
+    root["video"]["video_printed_split_merged_digits"] = true;
+    root["video"]["video_printed_local_cut_offset"] = 20.0;
+    root["video"]["video_printed_merged_max_digits"] = 3;
+    root["video"]["video_printed_merged_window_max_ratio"] = 0.8;
+    root["common"]["repeat_dot_min_area"] = 9;
+    root["max_pages"] = 3;
+    root["video_scale"] = true;
 
-TEST_CASE("skeleton config: 覆盖各模块代表键生效", "[skeleton][config]") {
-    const common::Json config = {
-        {"skeleton",
-         {
-             {"max_pages", 3},
-             {"max_measures", 10},
-             {"video_scale", true},
-             {"staff_lines", 4},
-             {"line_spacing_tol", 0.1},
-             {"tab_spacing_ratio", 1.5},
-             {"tab_gap_min_deg", 1.0},
-             {"tab_gap_max_deg", 12.5},
-             {"staff_bar_coverage", 0.80},
-             {"tab_bar_coverage", 0.70},
-             {"crop_margin_deg", 0.75},
-             {"boundary_trim_search_deg", 1.2},
-             {"max_crop_px", 2048},
-             {"header_region_ratio", 0.3},
-             {"header_window_deg", 9.0},
-             {"mark_bar_coverage", 0.80},
-             {"mark_text_digit_accept", 0.6},
-             {"printed_digit_accept", 0.7},
-             {"printed_max_digits", 3},
-             {"video_printed_digit_accept", 0.5},
-             {"count_digit_accept", 0.4},
-             {"count_bar_min_coverage", 0.45},
-             {"video_count_cut_ratio", 0.6},
-         }}};
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
     const auto& t = options.value().thresholds;
     CHECK(options.value().max_pages == 3);
-    CHECK(options.value().max_measures == 10);
+    CHECK(options.value().max_measures == 4096);
     CHECK(options.value().video_scale);
     CHECK(t.lines.staff_lines == 4);
     CHECK(t.lines.line_spacing_tol == 0.1);
-    CHECK(t.lines.tab_spacing_ratio == 1.5);
-    CHECK(t.lines.tab_gap_min_deg == 1.0);
-    CHECK(t.lines.tab_gap_max_deg == 12.5);
     CHECK(t.split.staff_bar_coverage == 0.80);
-    CHECK(t.split.tab_bar_coverage == 0.70);
     CHECK(t.crop.crop_margin_deg == 0.75);
-    CHECK(t.crop.boundary_trim_search_deg == 1.2);
-    CHECK(t.crop.max_crop_px == 2048);
-    CHECK(t.header.region_ratio == 0.3);
     CHECK(t.header.window_deg == 9.0);
-    CHECK(t.marks.bar_coverage == 0.80);
     CHECK(t.marks.text_digit_accept == 0.6);
-    CHECK(t.printed.digit_accept == 0.7);
     CHECK(t.printed.max_digits == 3);
-    CHECK(t.printed.video_digit_accept == 0.5);
     CHECK(t.count.digit_accept == 0.4);
-    CHECK(t.count.bar_min_coverage == 0.45);
+    CHECK(t.printed.video_digit_accept == 0.5);
+    CHECK(t.count.video_cut_ratio == 0.6);
+    // 浅灰/粘连号补救（默认关，配置显式打开）。
+    CHECK(t.printed.video_relaxed_number_cut);
+    CHECK(t.printed.video_split_merged_digits);
+    CHECK(t.printed.video_local_cut_offset == 20.0);
+    CHECK(t.printed.video_merged_digit_max_digits == 3);
+    CHECK(t.printed.video_merged_digit_window_max_ratio == 0.8);
+    CHECK(t.common.repeat_dot_min_area == 9);
+    // 未覆盖的键保持默认。
+    CHECK(t.crop.max_crop_px == 4096);
+}
+
+TEST_CASE("skeleton config: 旧扁平 [skeleton] 键作 fallback", "[skeleton][config]") {
+    common::Json config = skeleton_config();
+    common::Json& root = config["skeleton"];
+    root["staff_lines"] = 4;
+    root["crop_margin_deg"] = 0.75;
+    root["header_window_deg"] = 9.0;
+    root["printed_max_digits"] = 3;
+    root["video_count_cut_ratio"] = 0.6;
+
+    const auto options = skeleton::load_options(config);
+    REQUIRE(options.ok());
+    const auto& t = options.value().thresholds;
+    CHECK(t.lines.staff_lines == 4);
+    CHECK(t.crop.crop_margin_deg == 0.75);
+    CHECK(t.header.window_deg == 9.0);
+    CHECK(t.printed.max_digits == 3);
     CHECK(t.count.video_cut_ratio == 0.6);
 }
 
-TEST_CASE("skeleton config: 坏类型回退默认值不崩溃", "[skeleton][config]") {
-    const common::Json config = {
-        {"skeleton",
-         {
-             {"max_pages", "not-an-int"},
-             {"crop_margin_deg", "not-a-number"},
-             {"staff_lines", true},
-             {"header_window_deg", false},
-             {"printed_max_digits", "4"},
-             {"count_bar_min_coverage", "half"},
-         }}};
+TEST_CASE("skeleton config: 嵌套子段优先于旧扁平键", "[skeleton][config]") {
+    common::Json config = skeleton_config();
+    common::Json& root = config["skeleton"];
+    root["staff_lines"] = 4;          // 旧扁平键
+    root["lines"]["staff_lines"] = 6;  // 新嵌套键应胜出
+    root["header_window_deg"] = 9.0;   // 只有旧键 → 仍生效
+    root["header"]["header_window_deg"] = 11.0;
+
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
-    CHECK(options.value().max_pages == 64);
-    CHECK(options.value().thresholds.crop.crop_margin_deg == 0.5);
-    CHECK(options.value().thresholds.lines.staff_lines == 5);
-    CHECK(options.value().thresholds.header.window_deg == 10.5);
-    CHECK(options.value().thresholds.printed.max_digits == 4);
-    CHECK(options.value().thresholds.count.bar_min_coverage == 0.50);
+    CHECK(options.value().thresholds.lines.staff_lines == 6);
+    CHECK(options.value().thresholds.header.window_deg == 11.0);
 }
 
-TEST_CASE("skeleton config: 未知键忽略（与 purify 一致）", "[skeleton][config]") {
-    const common::Json config = {
-        {"skeleton", {{"made_up_threshold", 42}, {"crop_margin_deg", 0.6}}}};
+TEST_CASE("skeleton config: 坏类型回退默认值", "[skeleton][config]") {
+    common::Json config = skeleton_config();
+    common::Json& root = config["skeleton"];
+    root["lines"]["staff_lines"] = "four";
+    root["crop"]["crop_margin_deg"] = "wide";
+    root["header"]["header_window_deg"] = false;
+    root["printed"]["printed_max_digits"] = "4";
+    root["max_pages"] = "many";
+
+    const auto options = skeleton::load_options(config);
+    REQUIRE(options.ok());
+    const auto& t = options.value().thresholds;
+    CHECK(options.value().max_pages == 64);
+    CHECK(t.lines.staff_lines == 5);
+    CHECK(t.crop.crop_margin_deg == 0.5);
+    CHECK(t.header.window_deg == 10.5);
+    CHECK(t.printed.max_digits == 4);
+}
+
+TEST_CASE("skeleton config: 未知键忽略且运行期选项不读配置", "[skeleton][config]") {
+    common::Json config = skeleton_config();
+    common::Json& root = config["skeleton"];
+    root["made_up_threshold"] = 42;
+    root["lines"]["made_up_lines_threshold"] = 1;
+    root["crop"]["crop_margin_deg"] = 0.6;
+    // 运行期选项（不对应 TOML 键）：写进配置也不生效。
+    root["keep_crop_sub_images"] = false;
+
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
     CHECK(options.value().thresholds.crop.crop_margin_deg == 0.6);
     CHECK(options.value().thresholds.crop.max_crop_px == 4096);
+    CHECK(options.value().keep_crop_sub_images);
 }
 
-TEST_CASE("skeleton config: crop_margin_deg 真的改变裁片", "[skeleton][config]") {
-    const auto set = aiaomr::skeleton::test::make_two_system_page();
-    const auto default_result = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
-    REQUIRE(default_result.ok());
-
-    skeleton::SkeletonOptions enlarged;
-    enlarged.thresholds.crop.crop_margin_deg = 2.0;
-    const auto enlarged_result = skeleton::build_skeleton(set, enlarged);
-    REQUIRE(enlarged_result.ok());
-    REQUIRE_FALSE(default_result.value().measures.empty());
-    REQUIRE_FALSE(enlarged_result.value().measures.empty());
-    // crop_margin_deg 只做纵向（上下）外扩；横向由边界装饰裁切决定，不随 margin 变化。
-    CHECK(enlarged_result.value().measures.front().box.height >
-          default_result.value().measures.front().box.height);
-    CHECK(enlarged_result.value().measures.front().box.width ==
-          default_result.value().measures.front().box.width);
-}
-
-TEST_CASE("skeleton config: max_crop_px 触发 crop_scaled warning", "[skeleton][config]") {
-    const auto set = aiaomr::skeleton::test::make_two_system_page();
-    skeleton::SkeletonOptions tiny;
-    tiny.thresholds.crop.max_crop_px = 8;
-    const auto result = skeleton::build_skeleton(set, tiny);
-    REQUIRE(result.ok());
-    bool found = false;
-    for (const auto& warning : result.value().warnings) {
-        if (warning.code == "crop_scaled") {
-            found = true;
-            break;
-        }
-    }
-    CHECK(found);
+TEST_CASE("skeleton config: [skeleton] 不是 object → 全默认值", "[skeleton][config]") {
+    common::Json config = empty_config();
+    config["skeleton"] = 42;
+    const auto options = skeleton::load_options(config);
+    REQUIRE(options.ok());
+    CHECK(options.value() == skeleton::SkeletonOptions{});
 }

@@ -61,19 +61,33 @@ bool has_image_extension(const fs::path& path) {
            ext == ".tif" || ext == ".tiff" || ext == ".webp";
 }
 
-std::vector<fs::path> collect_images(const fs::path& input) {
+std::vector<fs::path> collect_images(const std::vector<std::string>& inputs) {
     std::vector<fs::path> images;
-    if (fs::is_directory(input)) {
-        for (const auto& entry : fs::directory_iterator(input)) {
-            if (entry.is_regular_file() && has_image_extension(entry.path())) {
-                images.push_back(entry.path());
+    if (inputs.size() == 1) {
+        const fs::path input(inputs.front());
+        if (fs::is_directory(input)) {
+            for (const auto& entry : fs::directory_iterator(input)) {
+                if (entry.is_regular_file() && has_image_extension(entry.path())) {
+                    images.push_back(entry.path());
+                }
             }
+            std::sort(images.begin(), images.end(), [](const fs::path& a, const fs::path& b) {
+                return natural_less(a.filename().string(), b.filename().string());
+            });
+            return images;
         }
-        std::sort(images.begin(), images.end(), [](const fs::path& a, const fs::path& b) {
-            return natural_less(a.filename().string(), b.filename().string());
-        });
-    } else {
-        images.push_back(input);
+        if (fs::is_regular_file(input) && has_image_extension(input)) {
+            images.push_back(input);
+        }
+        return images;
+    }
+    // 多文件：顺序即内容顺序（V 的帧序由调用方给定），这里只过滤、不排序、不去重。
+    images.reserve(inputs.size());
+    for (const std::string& raw : inputs) {
+        const fs::path path(raw);
+        if (fs::is_regular_file(path) && has_image_extension(path)) {
+            images.push_back(path);
+        }
     }
     return images;
 }

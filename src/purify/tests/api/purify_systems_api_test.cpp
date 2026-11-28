@@ -1,0 +1,347 @@
+#include "catch_amalgamated.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "aiaomr/recognition/api.hpp"
+#include "../../evidence/serialize.hpp"
+
+// P2 新增公开路径（detect_systems / restack / dump systems）的入库测试：
+// 用合成页（5 线 staff + 4 线 TAB）跑公开 API，断言默认关闭口径、批量/流式等价、
+// restack 切页与原页落盘、流式 + restack 的错误语义，以及 systems.json 的写盘条件。
+
+namespace {
+
+namespace common = aiaomr::common;
+namespace purify = aiaomr::purify;
+namespace recognition = aiaomr::recognition;
+
+// 合成页几何：200×120，staff 5 线（线距 8）+ TAB 4 线（弦距 12 = 1.5×8），
+// 检测得到 1 条 band（高 120，band 贴页顶/底 → clipped）；页最长边 = max_side_px。
+constexpr int kPageWidth = 200;
+constexpr int kPageHeight = 120;
+constexpr int kStaffSpacing = 8;
+constexpr int kStaffFirstLine = 10;
+constexpr int kStaffLines = 5;
+constexpr int kTabLines = 4;
+constexpr int kTabSpacing = kStaffSpacing * 3 / 2;
+constexpr int kStaffToTabGap = kStaffSpacing * 4;
+constexpr int kLineThickness = 2;
+constexpr uint8_t kWhite = 255;
+// 墨迹用深灰而不是纯黑：Otsu 对纯黑白二值图会返回 0（按“无墨迹”处理），30 与扫描页更接近。
+constexpr uint8_t kInk = 30;
+
+void fill_rect(common::Image& image, const common::Rect& rect, uint8_t value) {
+    const common::Rect clipped =
+        common::intersect(rect, common::Rect{0, 0, image.width, image.height});
+    for (int y = clipped.y; y < clipped.y1(); ++y) {
+        for (int x = clipped.x; x < clipped.x1(); ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = value;
+            pixel[1] = value;
+            pixel[2] = value;
+        }
+    }
+}
+
+common::Image make_score_page() {
+    common::Image image;
+    image.width = kPageWidth;
+    image.height = kPageHeight;
+    image.channels = 3;
+    image.pixels.assign(image.byte_size(), kWhite);
+    const auto paint_line = [&image](int y) {
+        fill_rect(image, common::Rect{0, y, kPageWidth, kLineThickness}, kInk);
+    };
+    for (int line = 0; line < kStaffLines; ++line) {
+        paint_line(kStaffFirstLine + line * kStaffSpacing);
+    }
+    const int tab_first =
+        kStaffFirstLine + (kStaffLines - 1) * kStaffSpacing + kStaffToTabGap;
+    for (int line = 0; line < kTabLines; ++line) {
+        paint_line(tab_first + line * kTabSpacing);
+    }
+    return image;
+}
+
+recognition::ImageProfile profile_of(recognition::InputClass cls) {
+    recognition::ImageProfile profile;
+    profile.cls = cls;
+    profile.provider = "test";
+    return profile;
+}
+
+recognition::ImageProfile profile_with_rows() {
+    recognition::ImageProfile profile = profile_of(recognition::InputClass::kP);
+    profile.rows = {recognition::RowKind::kStaff, recognition::RowKind::kTab};
+    return profile;
+}
+
+// P 流程的缩放由 max_side_px 决定，这里取 200（= 页最长边）保证合成页原样进检测；
+// 关掉去噪/去斜，让线位与合成值逐像素一致。
+purify::PurifyOptions base_options() {
+    purify::PurifyOptions options;
+    options.max_side_px = kPageWidth;
+    options.enable_denoise = false;
+    options.enable_deskew = false;
+    return options;
+}
+
+std::filesystem::path repo_root() {
+    // AIAOMR_TEST_FIXTURES_DIR = <repo>/src/purify/tests/fixtures；上溯 4 级是仓库根。
+    const std::filesystem::path fixtures = std::filesystem::path(AIAOMR_TEST_FIXTURES_DIR);
+    return fixtures.parent_path().parent_path().parent_path().parent_path();
+}
+
+std::filesystem::path scratch_dir(const std::string& name) {
+    // 受限沙箱下不写系统临时目录：统一放仓库 build/tmp。
+    return repo_root() / "build" / "tmp" / "purify_systems_api" / name;
+}
+
+bool has_warning(const purify::PurifiedSet& set, const std::string& code) {
+    return std::any_of(set.report.warnings.begin(), set.report.warnings.end(),
+                       [&code](const purify::PurifyWarning& warning) {
+                           return warning.code == code;
+                       });
+}
+
+bool same_warnings(const std::vector<purify::PurifyWarning>& a,
+                   const std::vector<purify::PurifyWarning>& b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < a.size(); ++index) {
+        if (a[index].code != b[index].code || a[index].message != b[index].message) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
+    if (a.index != b.index || a.page != b.page || a.deg != b.deg ||
+        a.deg_estimated != b.deg_estimated || a.layout_inferred != b.layout_inferred ||
+        a.clipped_top != b.clipped_top || a.clipped_bottom != b.clipped_bottom ||
+        a.source_page != b.source_page || a.mark_rows != b.mark_rows ||
+        a.missing_rows != b.missing_rows) {
+        return false;
+    }
+    const auto same_rect = [](const common::Rect& first, const common::Rect& second) {
+        return first.x == second.x && first.y == second.y && first.width == second.width &&
+               first.height == second.height;
+    };
+    if (!same_rect(a.band, b.band) || !same_rect(a.core, b.core)) {
+        return false;
+    }
+    if (a.rows.size() != b.rows.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < a.rows.size(); ++index) {
+        if (a.rows[index].kind != b.rows[index].kind ||
+            a.rows[index].lines != b.rows[index].lines) {
+            return false;
+        }
+    }
+    return true;
+}
+
+}  // namespace
+
+TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify][api][system]") {
+    const auto result =
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP),
+                       base_options());
+    REQUIRE(result.ok());
+    const purify::PurifiedSet& set = result.value();
+    REQUIRE(set.pages.size() == 1);
+    const purify::PurifiedPage& page = set.pages.front();
+    CHECK(page.systems.empty());
+    CHECK(page.restacked == false);
+    CHECK(page.layout.empty());
+    CHECK_FALSE(purify::detail::has_systems(set));
+    // 关闭开关时页面级字段与契约前口径一致：content 在页内、mask 同尺寸全 0、无 seams。
+    CHECK(page.image.channels == 3);
+    CHECK(page.image.width == kPageWidth);
+    CHECK(page.image.height == kPageHeight);
+    CHECK(page.content.width > 0);
+    CHECK(page.content.height > 0);
+    CHECK(page.content.x >= 0);
+    CHECK(page.content.y >= 0);
+    CHECK(page.content.x1() <= page.image.width);
+    CHECK(page.content.y1() <= page.image.height);
+    REQUIRE(page.mask.width == page.image.width);
+    REQUIRE(page.mask.height == page.image.height);
+    CHECK(page.mask.bits.size() ==
+          static_cast<std::size_t>(page.image.width) * page.image.height);
+    CHECK(std::all_of(page.mask.bits.begin(), page.mask.bits.end(),
+                      [](uint8_t bit) { return bit == 0; }));
+    CHECK(page.seams.empty());
+}
+
+TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][api][system]") {
+    std::vector<common::Image> frames{make_score_page(), make_score_page()};
+    purify::PurifyOptions options = base_options();
+    options.detect_systems = true;
+    const recognition::ImageProfile profile = profile_with_rows();
+
+    const auto batch = purify::purify(
+        std::span<const common::Image>(frames.data(), frames.size()), profile, options);
+    REQUIRE(batch.ok());
+    purify::PurifiedSet streamed;
+    for (const common::Image& frame : frames) {
+        const auto appended = purify::purify_append(streamed, frame, profile, options);
+        REQUIRE(appended.ok());
+    }
+
+    const purify::PurifiedSet& batch_set = batch.value();
+    REQUIRE(batch_set.pages.size() == streamed.pages.size());
+    REQUIRE(batch_set.pages.size() == 2);
+    for (std::size_t index = 0; index < batch_set.pages.size(); ++index) {
+        const purify::PurifiedPage& batch_page = batch_set.pages[index];
+        const purify::PurifiedPage& streamed_page = streamed.pages[index];
+        CHECK(batch_page.index == streamed_page.index);
+        CHECK(batch_page.image.width == streamed_page.image.width);
+        CHECK(batch_page.image.height == streamed_page.image.height);
+        CHECK(batch_page.layout == streamed_page.layout);
+        REQUIRE(batch_page.systems.size() == streamed_page.systems.size());
+        REQUIRE(batch_page.systems.size() == 1);
+        CHECK(same_system(batch_page.systems.front(), streamed_page.systems.front()));
+        CHECK(batch_page.systems.front().index == static_cast<int>(index) + 1);
+    }
+    CHECK(same_warnings(batch_set.report.warnings, streamed.report.warnings));
+    CHECK(has_warning(batch_set, "system_band_clipped"));
+}
+
+TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "[purify][api][system]") {
+    std::vector<common::Image> frames{make_score_page(), make_score_page()};
+    purify::PurifyOptions options = base_options();
+    options.detect_systems = true;
+    options.restack = true;
+    // band 高 120 + 2×10 px 留白 = 140 ≤ 200，不触发溢出；gap = 10×8 = 80 px 让两条系统
+    // 无法同页（10+120+80+120+10 = 340 > 200），强制在 band 之间换页。
+    options.restack_gap_deg = 10.0;
+    const std::filesystem::path original_dir = scratch_dir("original");
+    std::error_code ignored;
+    std::filesystem::remove_all(original_dir, ignored);
+    options.original_png_dir = original_dir.string();
+
+    const auto result = purify::purify(
+        std::span<const common::Image>(frames.data(), frames.size()), profile_with_rows(),
+        options);
+    REQUIRE(result.ok());
+    const purify::PurifiedSet& set = result.value();
+    REQUIRE(set.pages.size() == 2);
+
+    int expected_index = 1;
+    for (const purify::PurifiedPage& page : set.pages) {
+        CHECK(page.restacked == true);
+        CHECK(page.image.channels == 3);
+        CHECK(page.image.height <= kPageWidth);   // max_side_px = 200
+        REQUIRE(page.systems.size() == 1);
+        const purify::ScoreSystem& system = page.systems.front();
+        CHECK(system.index == expected_index++);
+        CHECK(system.page == page.index);
+        // 不得切断 band：源 band 高 120，重排后仍 120；band/core/rows 都在页内。
+        CHECK(system.band.height == kPageHeight);
+        CHECK(system.band.x >= 0);
+        CHECK(system.band.y >= 0);
+        CHECK(system.band.x1() <= page.image.width);
+        CHECK(system.band.y1() <= page.image.height);
+        CHECK(system.core.x >= system.band.x);
+        CHECK(system.core.y >= system.band.y);
+        CHECK(system.core.x1() <= system.band.x1());
+        CHECK(system.core.y1() <= system.band.y1());
+        REQUIRE(system.rows.size() == 2);
+        CHECK(system.rows[0].kind == recognition::RowKind::kStaff);
+        CHECK(system.rows[0].lines.size() == static_cast<std::size_t>(kStaffLines));
+        CHECK(system.rows[1].kind == recognition::RowKind::kTab);
+        CHECK(system.rows[1].lines.size() == static_cast<std::size_t>(kTabLines));
+        for (const purify::RowLine& row : system.rows) {
+            for (const float line : row.lines) {
+                CHECK(line >= static_cast<float>(system.band.y));
+                CHECK(line <= static_cast<float>(system.band.y1()));
+            }
+        }
+    }
+    CHECK(expected_index == 3);   // index 1..2 跨页连续
+
+    // original_png_dir 非空时落盘重排前的原页：张数 = 源页数。
+    std::size_t original_count = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(original_dir)) {
+        if (entry.is_regular_file() && entry.path().extension() == ".png") {
+            ++original_count;
+        }
+    }
+    CHECK(original_count == frames.size());
+    CHECK(std::filesystem::is_regular_file(original_dir / "page_001.original.png"));
+    CHECK(std::filesystem::is_regular_file(original_dir / "page_002.original.png"));
+}
+
+TEST_CASE("purify API: 流式 + restack 返回 kPurifyFailed", "[purify][api][system]") {
+    purify::PurifyOptions options = base_options();
+    options.detect_systems = true;
+    options.restack = true;
+    purify::PurifiedSet sink;
+    const auto appended =
+        purify::purify_append(sink, make_score_page(), profile_with_rows(), options);
+    REQUIRE_FALSE(appended.ok());
+    CHECK(appended.error().code == common::ErrorCode::kPurifyFailed);
+    CHECK(appended.error().message.find("restack") != std::string::npos);
+}
+
+TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
+          "[purify][api][system][dump]") {
+    const std::filesystem::path dump_dir = scratch_dir("dump");
+    std::error_code ignored;
+    std::filesystem::remove_all(dump_dir, ignored);
+
+    purify::PurifyOptions options = base_options();
+    const auto off = purify::purify(make_score_page(), profile_of(recognition::InputClass::kP),
+                                    options);
+    REQUIRE(off.ok());
+    purify::dump(off.value(), common::DumpOptions{dump_dir, false, true});
+    // G2：detect_systems=false 时 systems 全空，不写 systems.json（输出与契约前一致）。
+    CHECK_FALSE(purify::detail::has_systems(off.value()));
+    CHECK_FALSE(std::filesystem::exists(dump_dir / "systems.json"));
+    purify::PurifiedSet empty_set;
+    CHECK_FALSE(purify::detail::has_systems(empty_set));
+
+    options.detect_systems = true;
+    const auto on = purify::purify(make_score_page(), profile_with_rows(), options);
+    REQUIRE(on.ok());
+    CHECK(purify::detail::has_systems(on.value()));
+    purify::dump(on.value(), common::DumpOptions{dump_dir, false, true});
+    REQUIRE(std::filesystem::is_regular_file(dump_dir / "systems.json"));
+    const auto systems_json = common::parse_json_file(dump_dir / "systems.json");
+    REQUIRE(systems_json.ok());
+    REQUIRE(systems_json.value()["pages"].size() == 1);
+    REQUIRE(systems_json.value()["pages"][0]["systems"].size() == 1);
+
+    // G7：annotations.json 里带系统行标注（band/core/行线），供 review 图核对。
+    const auto annotations = common::parse_json_file(dump_dir / "annotations.json");
+    REQUIRE(annotations.ok());
+    std::size_t system_items = 0;
+    std::size_t core_items = 0;
+    std::size_t row_line_items = 0;
+    for (const common::Json& item : annotations.value()["items"]) {
+        const std::string kind = item.value("kind", "");
+        if (kind == "system") {
+            ++system_items;
+        } else if (kind == "crop") {
+            ++core_items;
+        } else if (kind == "staff_box") {
+            ++row_line_items;
+        }
+    }
+    CHECK(system_items == 1);
+    CHECK(core_items == 1);
+    CHECK(row_line_items == static_cast<std::size_t>(kStaffLines + kTabLines));
+}

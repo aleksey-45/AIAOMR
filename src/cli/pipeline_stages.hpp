@@ -1,0 +1,58 @@
+#pragma once
+
+// CLI 流水线各阶段的实现与共享运行状态；只允许 src/cli/ 内部 include。
+// 对外入口仍是 pipeline.hpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
+#include <chrono>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "aiaomr/recognition/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+#include "options.hpp"
+#include "timing.hpp"
+
+namespace aiaomr::cli {
+
+// 一次 run 的共享状态：只做阶段间传值与产物持有，不放业务判断。
+// 生命周期由 run_command 持有，各阶段只接收引用。staff_by_index 的元素指向 staff_symbols
+// 内部：staff_symbols 在 measure 阶段开始后不再增删，指针因此在 measure 期间保持有效。
+struct PipelineContext {
+    PipelineContext(const RunOptions& run_in, const common::Json& config_in,
+                    StageTimings& timings_in, std::chrono::steady_clock::time_point start)
+        : run(run_in), config(config_in), timings(timings_in), run_start(start) {}
+    PipelineContext(const PipelineContext&) = delete;
+    PipelineContext& operator=(const PipelineContext&) = delete;
+
+    const RunOptions& run;
+    const common::Json& config;
+    StageTimings& timings;
+    std::chrono::steady_clock::time_point run_start;   // total 计时起点
+    std::string song;
+    std::vector<std::filesystem::path> image_paths;
+    std::filesystem::path dump_root;
+    std::filesystem::path review_root;
+    std::vector<recognition::ImageProfile> profiles;
+    purify::PurifiedSet purified;
+    std::optional<skeleton::SkeletonResult> skeleton;
+    std::vector<measure::StaffSymbols> staff_symbols;
+    std::map<int, const measure::StaffSymbols*> staff_by_index;
+};
+
+// run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr。
+void finish_event(PipelineContext& context, common::Json data);
+
+// 阶段函数返回 optional<int>：nullopt 表示继续流水线；有值即本 run 的退出码
+// （0 = --until 早退完成；非 0 = fail 的返回码，fail 已写好事件与 stderr）。
+std::optional<int> run_recognition_purify_stage(PipelineContext& context);
+std::optional<int> run_skeleton_stage(PipelineContext& context);
+std::optional<int> run_staff_stage(PipelineContext& context);
+// measure 是流水线终点：成功时发出 run.finished 并返回 0，失败返回 fail 的退出码。
+int run_measure_stage(PipelineContext& context);
+
+}  // namespace aiaomr::cli

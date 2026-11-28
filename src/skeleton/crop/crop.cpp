@@ -6,13 +6,13 @@
 
 namespace aiaomr::skeleton::detail {
 
-// 找 header 右缘附近的"字形空白列"（跳过谱线/弦线本身）：仅当右缘落进墨迹里时才
-// 向左回退一小段（<=28px），避免切到第一个内容字形；若右缘本身已是空白列则保持不变，
-// 防止退过 header 前面的空白/水印区导致 header 反而不裁。
-int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
-                         const std::vector<float>& line_ys) {
+// header 切线安全化：只允许切在“除谱线外没有任何墨迹”的空白列上。右缘落在墨迹里时向左
+// 回退找空白列（<= max_back_px）；找不到空白列返回 0，调用方放弃裁剪——宁可不裁 header，
+// 也不切到任何非谱线内容（首音符/符干/休止/加线）。
+int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
+                    const std::vector<float>& line_ys, int max_back_px) {
     if (gray.empty() || x <= 0) {
-        return x;
+        return 0;
     }
     const int top = std::clamp(y0, 0, gray.height - 1);
     const int bottom = std::clamp(y1, top + 1, gray.height);
@@ -37,14 +37,14 @@ int snap_to_blank_column(const Gray& gray, int x, int x_min, int y0, int y1, dou
     if (!column_has_ink(start_x)) {
         return start_x;
     }
-    constexpr int kMaxBackPx = 28;
-    const int floor_x = std::max(std::clamp(x_min, 0, x), start_x - kMaxBackPx);
-    for (int candidate = start_x; candidate >= floor_x; --candidate) {
+    const int floor_x =
+        std::max(std::clamp(x_min, 0, start_x), start_x - std::max(1, max_back_px));
+    for (int candidate = start_x - 1; candidate >= floor_x; --candidate) {
         if (!column_has_ink(candidate)) {
             return candidate;
         }
     }
-    return x;
+    return 0;
 }
 
 // 超高音符/符梁会伸出五线带：在该小节 x 区间内、上下各 cap 范围内找暗行，
@@ -90,7 +90,8 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     };
     // 从带边缘向外找同一团墨迹（符梁/符干可能连成一小片）：允许 <=4 行空白，
     // 一直扩到墨迹团的最外沿；遇到较大空白就停，避免吞到相邻系统。
-    constexpr int kGapRows = 6;
+    // 空白容差按 1.0deg 给足：高加线符头与五线带之间常隔 0.9–1.0deg 的空白（gallery bar82 实测 15px）。
+    const int kGapRows = std::max(6, static_cast<int>(std::lround(1.0 * deg)));
     int y0 = box.y;
     int gap = 0;
     for (int y = box.y - 1; y >= top_limit; --y) {
@@ -133,9 +134,16 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
         return 0;
     }
     const double deg = system.deg;
-    const int y0 = std::max(0, static_cast<int>(std::lround(system.staff_lines.front() - 0.5 * deg)));
+    if (system.staff_lines.empty() && system.tab_lines.empty()) {
+        return 0;
+    }
+    const float top_line = system.staff_lines.empty() ? system.tab_lines.front()
+                                                      : system.staff_lines.front();
+    const float bottom_line = system.tab_lines.empty() ? system.staff_lines.back()
+                                                       : system.tab_lines.back();
+    const int y0 = std::max(0, static_cast<int>(std::lround(top_line - 0.5 * deg)));
     const int y1 = std::min(gray.height,
-                            static_cast<int>(std::lround(system.tab_lines.back() + 0.5 * deg)) + 1);
+                            static_cast<int>(std::lround(bottom_line + 0.5 * deg)) + 1);
     std::vector<int> line_rows;
     for (const float line_y : system.staff_lines) {
         line_rows.push_back(static_cast<int>(std::lround(line_y)));

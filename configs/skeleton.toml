@@ -1,15 +1,24 @@
 # skeleton 层参数（S9 起接线；每个键都有代码消费者，见 docs/spec/skeleton_spec.md §4）。
-# 映射：src/skeleton/config.cpp::load_options（[skeleton] 段；缺键/坏类型回退默认）。
-# 单位：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；ratio/aspect/accept 无量纲。
-# 默认值 = M2 层内常量，默认配置下行为与 M2 验收完全一致。
+# 映射：src/skeleton/config.cpp::load_options。配置按子模块嵌套成 [skeleton.<module>] 段；
+# 查找时嵌套段优先，旧扁平 [skeleton] 同名键作 fallback（兼容旧配置）。
+# 缺键/坏类型回退默认值。单位：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；
+# ratio/aspect/accept 无量纲。默认值 = M2 层内常量，默认配置下行为与 M2 验收完全一致。
+# 注意：SkeletonOptions.keep_crop_sub_images 是运行期选项（CLI 按 dump/review 设置），
+# 不对应本文件任何键；155 键 = 3 配置 options（max_pages/max_measures/video_scale）+ 152 阈值。
 
-[skeleton]
 # ---- 全局 ----
+[skeleton]
 max_pages = 64                       # 单次输出页数上限
 max_measures = 4096                  # 全曲显示格上限
 video_scale = false                  # V 类视频尺度；CLI 按输入 class 覆盖
 
+# ---- 反复圆点（measure_split/marks 共用，同语义同值）----
+[skeleton.common]
+repeat_dot_max_deg = 0.8             # 圆点外接框长边上限（deg）
+repeat_dot_min_area = 6              # 圆点连通域面积下限（px^2）
+
 # ---- lines.cpp：五线组 + TAB 组配对 ----
+[skeleton.lines]
 staff_lines = 5                      # 五线谱线数
 line_spacing_tol = 0.25              # 等间距容差（相对中位间距）
 tab_spacing_ratio = 1.2              # TAB 弦间距 / 五线间距 下限
@@ -17,6 +26,7 @@ tab_gap_min_deg = 2.0                # 五线末线到 TAB 首线的间距下限
 tab_gap_max_deg = 20.0               # 同上上限（deg）
 
 # ---- measure_split.cpp：系统内小节切分 ----
+[skeleton.split]
 staff_bar_coverage = 0.90            # 五线带竖线贯穿率下限（0..1）
 tab_bar_coverage = 0.75              # TAB 带竖线贯穿率下限（0..1）
 bar_cluster_gap_deg = 1.5            # 同一小节线的多根竖线合并间距（deg）
@@ -30,17 +40,16 @@ edge_gap_deg = 5.0                   # 所选带终点距右缘超过该值时�
 edge_take_deg = 3.5                  # 补线：另一带贴右缘的容差（deg）
 edge_clear_deg = 2.0                 # 补线：与已选末条线的净距（deg）
 
-# ---- 反复圆点（measure_split/marks 共用，同语义同值）----
-repeat_dot_max_deg = 0.8             # 圆点外接框长边上限（deg）
-repeat_dot_min_area = 6              # 圆点连通域面积下限（px^2）
-
 # ---- api.cpp：裁片 ----
+[skeleton.crop]
 crop_margin_deg = 0.5                # 裁片纵向（上下）外扩，单位 deg；横向不外扩
 boundary_trim_search_deg = 1.6       # 左右边界装饰（小节线/反复圆点）搜索窗（deg）
 max_crop_px = 4096                   # 裁片单边上限（px）；超出只 warning 不缩放
 
 # ---- meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）----
+[skeleton.header]
 header_region_ratio = 0.45           # header 搜索窗宽上限占页剩余宽度比例（0..1）
+header_left_run_min_px = 24          # 系统左边线：谱线行连续暗 run 最小长度（px）；跳过页面边框/短装饰
 header_band_pad_deg = 0.7            # 谱带上下各留的 pad（deg）
 header_window_deg = 10.5             # header 字形搜索窗宽（deg）
 header_start_gap_deg = 2.0           # 首个字形离系统左边线的最大间隙（deg）
@@ -67,8 +76,10 @@ timesig_run_min_width_deg = 0.55     # 拍号列段宽（deg）
 timesig_run_max_width_deg = 2.0
 timesig_min_height_deg = 3.2         # 拍号数字对高度带（deg）
 timesig_max_height_deg = 4.2
+change_digit_accept = 0.80           # 系统内拍号变更事件：数字模板分下限（0..1）
 
 # ---- marks.cpp：小节线/反复/xN/ending/导航判据 ----
+[skeleton.marks]
 mark_bar_coverage = 0.85             # 结构记号小节线贯穿率下限（0..1）
 mark_bar_column_merge_px = 2         # 小节线列合并间隙（px）
 mark_repeat_gap_deg = 2.0            # 小节线簇合并间距（deg）
@@ -84,7 +95,6 @@ mark_stroke_min_width_deg = 0.06     # 竖笔宽度带（deg）
 mark_stroke_max_width_deg = 0.40
 mark_stroke_pair_gap_deg = 0.9       # 双笔配对最大间距（deg）
 mark_stroke_align_tol_deg = 0.30     # 双笔齐平容差（deg）
-mark_stroke_offset_min_deg = 0.40    # 还原号错位下限（deg）
 mark_text_band_up_deg = 3.4          # 谱表上方文字带：上界（deg）
 mark_text_band_gap_deg = 0.5         # 文字带下界距谱线顶（deg）
 mark_text_glyph_min_height_deg = 0.45    # 文字字形高度带（deg）
@@ -107,6 +117,7 @@ mark_navigation_min_width_deg = 2.5       # 导航候选最小 token 宽（deg�
 mark_printed_anchor_exclude_deg = 2.0     # 与格首锚点重合的排除半径（deg）
 
 # ---- printed_chain.cpp：印刷小节号 ----
+[skeleton.printed]
 printed_band_min_deg = 0.35          # 号底边到谱线上线的位置带（deg）
 printed_band_max_deg = 3.00
 printed_search_min_deg = 0.20        # 宽搜带（记录位置带外原因用）（deg）
@@ -127,17 +138,8 @@ printed_digit_accept = 0.75          # 模板分下限（0..1）
 printed_digit_margin = 0.05          # 第一名与第二名分差下限（0..1）
 printed_first_cell_inset_deg = 0.50  # 首格左界内缩（deg）
 
-# ---- printed_chain.cpp：V 类视频尺度 ----
-video_printed_band_min_deg = 0.30    # 位置带下界（deg）
-video_printed_glyph_min_height_deg = 0.95  # 字高带（deg）
-video_printed_glyph_max_height_deg = 1.45
-video_printed_digit_accept = 0.62    # 模板分下限（0..1）
-video_printed_merge_gap_deg = 0.80   # 多位数合并间隙（deg）
-video_printed_merge_dy_deg = 0.25
-video_printed_merge_dh_ratio = 0.25
-video_printed_anchor_tol_deg = 0.65  # 锚定容差（deg）
-
 # ---- printed_chain.cpp：多小节休止计数大字 ----
+[skeleton.count]
 count_band_up_deg = 3.30             # 计数带：谱线上线以上（deg）
 count_band_bottom_deg = 0.05         # 计数带下界（deg）
 count_digit_min_height_deg = 1.40    # 计数字形高度带（deg）
@@ -157,7 +159,32 @@ count_bar_min_thickness_deg = 0.20   # 粗条：厚度下限（deg）
 count_bar_row_pad_px = 2             # 谱线行 ±px 不计入粗条（px）
 count_line_row_pad_px = 1            # 擦谱线行时上下各扩的像素（px）
 
-# ---- printed_chain.cpp：V 类计数尺度 ----
+# ---- printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数）----
+[skeleton.video]
+video_printed_band_min_deg = 0.30    # 印刷号：位置带下界（deg）
+video_printed_glyph_min_height_deg = 0.70  # 印刷号：字高带（deg）
+video_printed_glyph_max_height_deg = 1.70
+video_printed_digit_accept = 0.55    # 印刷号：模板分下限（0..1）
+video_printed_merge_gap_deg = 0.80   # 印刷号：多位数合并间隙（deg）
+video_printed_merge_dy_deg = 0.25
+video_printed_merge_dh_ratio = 0.25
+video_printed_anchor_tol_deg = 0.65  # 印刷号：锚定容差（deg）
+# V 浅灰/粘连号补救：视频里号可能是浅灰（笔画灰度 185–215）或两位数字在横杠处粘连。
+# 只放宽灰度阈值/按列墨谷拆粘连，字号/长宽比/面积/模板/链校验门槛保持不变。
+video_printed_relaxed_number_cut = true   # 号行搜索带改用局部灰度阈值
+video_printed_local_cut_offset = 25.0     # 局部阈值 = 带均值 − offset（灰度级 0–255）
+video_printed_local_cut_max_raise = 25.0  # 相对页级 cut 的最大抬高（灰度级）
+video_printed_local_cut_min = 80.0        # 局部阈值下限（灰度级）
+video_printed_local_cut_max = 235.0       # 局部阈值上限（灰度级）
+video_printed_split_merged_digits = true  # 粘连数字按列墨谷拆字
+video_printed_merged_min_aspect = 1.05    # 宽/高超过它才尝试拆
+video_printed_merged_max_aspect = 2.20    # 超过它不拆（不是两位数）
+video_printed_merged_window_min_ratio = 0.30   # 拆字谷搜索窗：块宽比例下界
+video_printed_merged_window_max_ratio = 0.72   # 拆字谷搜索窗：块宽比例上界
+video_printed_merged_valley_ratio = 0.50  # 谷列墨数 ≤ 比例×中位列墨数才拆
+video_printed_merged_max_digits = 4       # 拆字最多位数
+video_printed_recovered_digit_margin = 0.04    # 新增 token 首名−次名分差下限（0..1）
+video_printed_recovered_center_gap_deg = 0.80  # 与页级 token 中心距下限（deg）
 video_count_cut_ratio = 0.70         # 计数分段阈值 = cut * 该比例（0..1）
 video_count_merge_gap_deg = 0.80     # 两位数计数合并间隙（deg）
 video_count_merge_dy_deg = 0.25

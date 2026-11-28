@@ -2,13 +2,16 @@
 
 #include <algorithm>
 
+#include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
 #include "../internal/image_ops.hpp"
 #include "../internal/page_ops.hpp"
 #include "../mask/overlay.hpp"
+#include "serialize.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {
@@ -20,6 +23,12 @@ constexpr int kFrameLabelY = 48;
 constexpr int kFrameLabelWidth = 48;
 constexpr int kFrameLabelHeight = 32;
 constexpr std::size_t kMaxSourceIdLabel = 60;
+// 系统行标注（颜色/画法见 docs/spec/manual_review_spec.md §1.3）：只用带 1 px 描边的
+// 现有 review kind（system/crop 画矩形、staff_box 画线），不填充，避免盖住谱面。
+constexpr char kSystemBandColor[] = "#1E88E5";   // band：蓝
+constexpr char kSystemCoreColor[] = "#F28C28";   // core：橙
+constexpr char kSystemRowColor[] = "#9E9E9E";    // rows[].lines：灰辅助线
+constexpr int kRowLineThickness = 1;
 
 std::string page_number(int index) {
     const int value = std::max(0, index) + 1;
@@ -52,6 +61,46 @@ void add_frame_label(common::ReviewPage& review, const std::string& source_id,
     }
     item.label = label;
     review.items.push_back(std::move(item));
+}
+
+// systems.json 与 purified.png 同目录；只在做过系统行识别时写（detect_systems=false 的
+// 输出要与契约前逐字段一致），写失败不影响主流程（与 PNG 一致，CLI 不感知）。
+void write_systems_json(const PurifiedSet& set, const std::filesystem::path& path) {
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) {
+        return;
+    }
+    stream << common::write_json_string(to_systems_json(set)) << "\n";
+}
+
+// 系统行标注叠在 content 之后、seam 之前：band/core 只描 1 px 边框，rows[].lines 各画
+// 1 px 横线（不填充），既能与 review 图核对 band/core/rows，又不遮谱面。
+void append_system_items(common::ReviewPage& review, const PurifiedPage& page) {
+    for (const ScoreSystem& system : page.systems) {
+        common::ReviewItem band;
+        band.kind = "system";
+        band.bbox = system.band;
+        band.color = kSystemBandColor;
+        band.label = "system " + std::to_string(system.index);
+        review.items.push_back(std::move(band));
+        common::ReviewItem core;
+        core.kind = "crop";
+        core.bbox = system.core;
+        core.color = kSystemCoreColor;
+        core.label = "core " + std::to_string(system.index);
+        review.items.push_back(std::move(core));
+        for (const RowLine& row : system.rows) {
+            for (const float line : row.lines) {
+                common::ReviewItem item;
+                item.kind = "staff_box";
+                item.bbox = common::Rect{system.band.x,
+                                         static_cast<int>(std::lround(line)),
+                                         system.band.width, kRowLineThickness};
+                item.color = kSystemRowColor;
+                review.items.push_back(std::move(item));
+            }
+        }
+    }
 }
 
 }  // namespace
@@ -101,6 +150,10 @@ void dump_set(const PurifiedSet& set,
         content.color = "#00FF66";
         content.label = "content";
         review.items.push_back(std::move(content));
+        // 只有带 JSON 的 review 才叠系统行标注：纯图 dump 保持轻量、不产出多余 item。
+        if (options.json) {
+            append_system_items(review, page);
+        }
         for (const int seam : page.seams) {
             common::ReviewItem item;
             item.kind = "seam";
@@ -116,6 +169,9 @@ void dump_set(const PurifiedSet& set,
         return;
     }
     if (options.json) {
+        if (has_systems(set)) {
+            write_systems_json(set, options.dir / "systems.json");
+        }
         (void)common::write_review(doc, options.dir);
         return;
     }

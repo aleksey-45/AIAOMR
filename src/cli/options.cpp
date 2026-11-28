@@ -26,18 +26,53 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
     return std::nullopt;
 }
 
+std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text) {
+    std::vector<recognition::RowKind> rows;
+    std::size_t begin = 0;
+    while (begin <= text.size()) {
+        const std::size_t comma = text.find(',', begin);
+        const std::string name =
+            text.substr(begin, comma == std::string::npos ? std::string::npos : comma - begin);
+        if (name == "staff") {
+            rows.push_back(recognition::RowKind::kStaff);
+        } else if (name == "tab") {
+            rows.push_back(recognition::RowKind::kTab);
+        } else if (name == "number") {
+            rows.push_back(recognition::RowKind::kNumber);
+        } else {
+            return std::nullopt;
+        }
+        if (comma == std::string::npos) {
+            break;
+        }
+        begin = comma + 1;
+    }
+    if (rows.empty() || rows.size() > 8) {
+        return std::nullopt;
+    }
+    return rows;
+}
+
 int run_cli(int argc, char** argv) {
     CLI::App app{"aiaomr: bass sheet image -> gp5 pipeline (M1: recognition + purify)"};
     app.set_version_flag("--version", std::string(kVersion));
 
     RunOptions options;
     CLI::App* run = app.add_subcommand("run", "run the pipeline on one image or a directory");
-    run->add_option("--input", options.input, "image file or directory")->required();
+    run->add_option("--input", options.input,
+                    "image file(s) or a directory; a list keeps the given order (V 的捕获顺序)")
+        ->required()
+        ->expected(1, -1);
     run->add_option("--out", options.out, "output directory")->required();
     run->add_option("--song", options.song, "ascii song name (default: input stem)");
     run->add_option("--strings", options.strings, "string count 4..12");
+    run->add_option("--measure-index", options.measure_index,
+                    "also write one measure staff review image (1-based display index)");
     run->add_option("--class", options.class_arg, "auto|P|V|S (skips AI when set)");
-    run->add_option("--until", options.until, "recognition|purify|skeleton|measure|write");
+    run->add_option("--rows", options.rows_arg,
+                    "vertical structure of one measure: comma list of staff|tab|number "
+                    "(skips AI rows when set)");
+    run->add_option("--until", options.until, "recognition|purify|skeleton|staff|measure|write");
     run->add_option("--provider", options.provider, "stub|deepseek");
     run->add_option("--config", options.config, "extra TOML config");
     run->add_option("--dump", options.dump_dir, "dump directory (default: <out>/dump)")
@@ -49,12 +84,35 @@ int run_cli(int argc, char** argv) {
     run->add_flag("--json", options.json, "emit JSON events on stdout");
     run->add_flag("--stitch-gaps", options.stitch_gaps,
                     "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
+    run->add_flag("--detect-systems", options.detect_systems,
+                  "purify: detect score systems and emit systems[]");
+    run->add_flag("--restack", options.restack,
+                  "purify: restack pages into score-only systems (implies --detect-systems)");
+
+    // 开发/测试入口：ScoreDocument JSON -> .gp5；M4 装配接上前的旁路，不读图。
+    std::string score_doc_path;
+    std::filesystem::path write_out;
+    std::filesystem::path write_dump;
+    int write_repeat = 1;
+    bool write_json = false;
+    CLI::App* write = app.add_subcommand(
+        "write", "write a .gp5 from a ScoreDocument JSON (dev/test entry)");
+    write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=1)")
+        ->required();
+    write->add_option("--out", write_out, "output .gp5 path")->required();
+    write->add_option("--dump", write_dump, "dump directory (<dir>/writers/score_doc.json)");
+    write->add_option("--repeat", write_repeat, "repeat writes for benchmarking")
+        ->check(CLI::Range(1, 100000));
+    write->add_flag("--json", write_json, "emit JSON events on stdout");
 
     CLI11_PARSE(app, argc, argv);
 
     if (*run) {
         options.dump = options.dump || run->count("--dump") > 0;
         return run_command(options);
+    }
+    if (*write) {
+        return write_command(score_doc_path, write_out, write_dump, write_repeat, write_json);
     }
     std::cout << app.help() << "\n";
     return 3;
