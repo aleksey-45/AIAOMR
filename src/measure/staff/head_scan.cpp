@@ -5,11 +5,16 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 
 #include <opencv2/imgproc.hpp>
 
 namespace aiaomr::measure::detail::headscan {
 namespace {
+
+
+
 // 空心头验收：洞面积占模板椭圆面积的比例区间（二分/全音符分别标定）+ 填洞后覆盖率下限。
 constexpr double kHalfHoleRatioMin = 0.35;
 constexpr double kHalfHoleRatioMax = 0.62;
@@ -28,6 +33,41 @@ constexpr double kHollowShapeCircularityMin = 0.65;
 // 梁间/梁端白隙的主洞是细长条/碎边（aspect 3–5、circularity 0.3–0.45）。
 constexpr double kHollowMaxHoleAspect = 3.0;
 constexpr double kHollowMinHoleCircularity = 0.55;
+// 粘连/低清救援：符头与符尾/连音弧/横梁粘在一起时模板 NCC 会掉到 0.58–0.72
+// （da_shi cell18 实心 16 分音符 0.617、cell96 整行 ~0.71 被 0.72 硬门整行拒收）。
+// 救援不单纯降 NCC：实心要求模板椭圆内部实心墨 ≥0.85；空心只救全音符环（kHollowLarge），
+// 且洞长宽比须接近模板（约 2:1）。半空心头/休止符弯钩不救援（避免把休止符救成符头）。
+constexpr double kSolidRescueNccMin = 0.58;
+constexpr double kSolidInteriorInkMin = 0.85;
+constexpr double kSolidRescueRingWhiteMin = 0.30;
+constexpr double kHollowLargeRescueNccMin = 0.40;
+constexpr double kHollowLargeRescueCoverageMin = 0.82;
+constexpr double kHollowLargeRescueCircularityMin = 0.75;
+constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
+
+// 实心符头救援：模板椭圆内部应几乎全是墨。符尾/连音弧/横梁粘连只增加椭圆外的墨迹，
+// 不会把椭圆内部变空；空心头内部是白，因此不会被误判成实心。
+double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
+                                const HeadTemplate& templ, double deg) {
+    if (patch_rect.width < 3 || patch_rect.height < 3) {
+        return 0.0;
+    }
+    const double a = std::max(1.0, 0.5 * static_cast<double>(templ.width_deg) * deg);
+    const double b = std::max(1.0, 0.5 * static_cast<double>(templ.height_deg) * deg);
+    cv::Mat mask = cv::Mat::zeros(patch_rect.size(), CV_8U);
+    cv::ellipse(mask, cv::Point(patch_rect.width / 2, patch_rect.height / 2),
+                cv::Size(std::max(1, static_cast<int>(std::lround(a))),
+                         std::max(1, static_cast<int>(std::lround(b)))),
+                templ.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
+    const int total = cv::countNonZero(mask);
+    if (total < 20) {
+        return 0.0;
+    }
+    const cv::Mat patch = binary(patch_rect);
+    cv::Mat ink_inside;
+    cv::bitwise_and(patch, mask, ink_inside);
+    return static_cast<double>(cv::countNonZero(ink_inside)) / total;
+}
 
 // 符头外侧必须有一圈白：排除谱线行后，椭圆环里的白像素比例不能太低。
 // 横梁末端/交汇处是实心黑块，外圈仍被梁的墨迹占据，会在这里被拒。
@@ -235,13 +275,30 @@ std::vector<RawNoteHead> find_template_noteheads(
             }
             // 家族各自的门：实心族用实心椭圆 NCC；空心族用椭圆环 NCC（2026-11-26 起
             // 空心模板是环，不再借实心模板，故两族独立判定、不再互相跳过）。
+            // 实心族第二道救援：视频/低清页里实心符头与符尾/连音弧/横梁粘连时 NCC 会掉到
+            // 0.58–0.72（da_shi cell18 0.617、cell96 整行 0.71 被旧 0.72 闸拒收）。
+            // 用“模板椭圆内部实心墨占比”几何复核兜底，不单纯降 NCC；空心头/休止折线内部
+            // 是白/空，不满足该闸，所以不会被误救。
+            // 空心族只救全音符环（da_shi cell25/52/53 全音符 NCC 0.40–0.50），且几何复核更严。
+            bool solid_rescue = false;
+            bool hollow_rescue = false;
             if (head_template.hollow_family) {
                 if (score < kHollowNccMin) {
-                    continue;
+                    if (head_template.group != TemplateGroup::kHollowLarge ||
+                        score < kHollowLargeRescueNccMin) {
+                        continue;
+                    }
+                    hollow_rescue = true;
                 }
             } else if (score < kSolidNccMin) {
-                continue;
+                const double interior =
+                    solid_interior_ink_ratio(binary, patch_rect, head_template, deg);
+                if (score < kSolidRescueNccMin || interior < kSolidInteriorInkMin) {
+                    continue;
+                }
+                solid_rescue = true;
             }
+            (void)solid_rescue;
             const cv::Mat patch_bin = binary(patch_rect);   // 只读：findContours 不改输入
             // 全/二分头：在“与模板椭圆同心、1.25 倍大小”的椭圆里找被黑色围住的白色区域
             // （模板椭圆常比实际墨环小，1.25 倍避免边界切进孔里）。
@@ -331,6 +388,15 @@ std::vector<RawNoteHead> find_template_noteheads(
                 if (coverage < kHollowCoverageMin && !rescue) {
                     continue;
                 }
+                if (hollow_rescue) {
+                    // 全音符（semibreve）在粗体/低清页里的环洞接近圆、coverage 0.82–0.95、
+                    // 洞圆度 0.75+、洞质心离环心 <1.3px；横梁/休止钩的白隙圆度/偏移都更差。
+                    if (coverage < kHollowLargeRescueCoverageMin ||
+                        hole_stats.circularity < kHollowLargeRescueCircularityMin ||
+                        hole_stats.centroid_offset > kHollowLargeRescueCentroidOffsetMax) {
+                        continue;
+                    }
+                }
                 if (hole_ratio < ratio_min || hole_ratio > ratio_max) {
                     continue;
                 }
@@ -377,10 +443,15 @@ std::vector<RawNoteHead> find_template_noteheads(
                     continue;
                 }
             }
+            // 救援候选（实心符头与符尾/连音弧粘连）外圈白环会被粘连笔迹占掉一部分，
+            // 用更松的 0.30 下限；横梁交汇/黑块仍会在更低的白比例上被拒。
+            const double ring_white_min = (solid_rescue || hollow_rescue)
+                                              ? kSolidRescueRingWhiteMin
+                                              : options.outer_ring_white_min;
             if (!outer_ring_is_white(binary, line_mask, ring_exemption, measured_cx,
                                      measured_cy, measured_width, measured_height,
                                      head_template.angle_deg, options.outer_ring_scale,
-                                     options.outer_ring_white_min)) {
+                                     ring_white_min)) {
                 continue;
             }
             hits.push_back(Hit{static_cast<float>(measured_cx),
