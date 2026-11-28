@@ -27,12 +27,13 @@
     "images/page_013.png",
     "images/page_014.png",
     "images/page_015.png",
-    "images/page_016.png"
+    "images/page_016.png",
+    "images/page_017.png"
   ],
   "truth": null,
   "page_scope": [
     1,
-    16
+    17
   ],
   "eval_scope": {
     "layers": [
@@ -44,5 +45,5 @@
     ]
   },
   "expected_version": 1,
-  "notes": "无 truth，仅 dev smoke；视频截图。新增原因：验证无序输入下 purify 行模式 + skeleton 按印刷小节号排序。"
+  "notes": "无 truth，仅 dev smoke；视频截图。新增原因：验证无序输入下 purify 行模式 + skeleton 按印刷小节号排序。page_005 为用户补充的 42-62 小节完整截图（补 52-56 TAB 半行）。"
 }
