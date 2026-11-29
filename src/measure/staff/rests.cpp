@@ -351,8 +351,24 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             !tab.evidence.empty()) {
             continue;
         }
+        // M-74：整小节休止居中按“小节内容框中心”判，不再用 crop 宽 ±10%（版面比例冒充几何）。
+        // content 框为空（无样本/检测失败）时回退旧行为并记 evidence，便于审计。
         const double center = static_cast<double>(rest.box.x) + rest.box.width / 2.0;
-        const bool centered = std::abs(center - image.width / 2.0) <= 0.1 * image.width;
+        // staff_local_box 相对 MeasureCrop.image，用其横向范围近似小节内容区。
+        const common::Rect content_box = crop.staff_local_box;
+        const bool has_content =
+            !content_box.empty() && content_box.width >= 0.2 * image.width;
+        const double content_center = has_content
+                                          ? content_box.x + content_box.width / 2.0
+                                          : image.width / 2.0;
+        const double tolerance =
+            has_content ? 0.1 * static_cast<double>(content_box.width)
+                        : 0.1 * static_cast<double>(image.width);
+        const bool centered = std::abs(center - content_center) <= tolerance;
+        if (!has_content) {
+            data.evidence.push_back({"full_bar_fallback_crop_center", rest.box, 0.0,
+                                     "no_content_box"});
+        }
         const bool only = rests.size() == 1;
         rest.full_bar = centered && only;
     }

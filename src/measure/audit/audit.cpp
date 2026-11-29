@@ -1,5 +1,6 @@
-// measure 残差墨迹覆盖审计（mask 精修版，task-34）：检测完符号后找“未被解释的墨迹”。
-// 只报告、不猜音符：候选只给形状猜测 + 内部 reason/score（不改变检测输出）。
+// measure 残差墨迹覆盖审计（mask 精修版，task-34）：检测完符号后统计“未被解释的墨迹”像素。
+// v3 M5（task-80）：按用户决策只保留 mask/覆盖率统计，不再生成 uncovered candidate/site，
+// 也不再做候选形状复核与 label/排序；audit.json 的 candidates 恒为空（结构兼容）。
 //
 // mask 四通道（见 docs/plan/20261129mask_refine_plan.md §3）：
 //   hard_structure：谱线/TAB 弦线中心 ±1px、图像边界、已知 barline 窄条（必须 mask）；
@@ -8,15 +9,13 @@
 //                   附点/临时记号/连音弧折线/TAB 证据框），不是整块 bbox；
 //   ui/header     ：饱和彩色 UI + skeleton 给出的排除区（局部，不整块）。
 //
-// 残差 v2：不做全局长横/长竖形态学删除；连通域按位置/形状/reason 分类；
-// 谱线/弱墨/贴已检符号不直接 mask，交给 reason 与候选门限。
+// 残差：不做全局长横/长竖形态学删除；只统计 residual 像素/连通域与 mask 覆盖率。
 #include "aiaomr/measure/api.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdio>
 #include <optional>
 #include <string>
@@ -36,41 +35,12 @@ using common::Rect;
 // 标定常量（mask 精修版；单位 deg = 谱线间距，px 为像素）。
 constexpr double kBorderMarginDeg = 0.1;     // 图像边界硬 mask 宽度（deg 归一化）
 constexpr double kSoftLineBandPx = 2.0;     // 线中心两侧软带半径（降权，不删除）
-constexpr double kMinCandidateAreaDeg2 = 0.02;  // 候选最小面积（deg^2；train 分位，替代固定 px）
-constexpr double kMaxCandidateWidthDeg = 8.0;   // 候选 bbox 上限（超过视为结构/UI 大块）
-constexpr double kMaxCandidateHeightDeg = 8.0;
-constexpr double kContentZoneStaffDeg = 1.6;    // 谱表上下扩展音区（候选位置分区）
-constexpr double kContentZoneTabDeg = 1.5;      // TAB 行区上下扩展
-constexpr double kHeadNearExplainedDeg = 0.1;   // 贴已检符号判定距离（deg 归一化）
-// 形状分类（reason）；只用于候选解释与排序，不代表检测结论。
-constexpr double kHeadWidthMinDeg = 0.45;
-constexpr double kHeadWidthMaxDeg = 2.4;
-constexpr double kHeadHeightMinDeg = 0.5;
-constexpr double kHeadHeightMaxDeg = 2.2;
-constexpr double kHeadMinInkRatio = 0.45;
-constexpr double kRestHeightMinDeg = 1.1;
-constexpr double kRestHeightMaxDeg = 4.5;
-constexpr double kRestWidthMaxDeg = 2.6;
-constexpr double kRestMaxInkRatio = 0.62;
-constexpr double kWideRestWidthDeg = 1.45;
-constexpr double kWideRestHeightDeg = 0.70;
-constexpr double kWideRestMinInkRatio = 0.25;
-constexpr double kArcWidthMinDeg = 1.6;
-constexpr double kArcHeightMaxDeg = 1.5;
-constexpr double kArcMaxInkRatio = 0.45;
-constexpr double kStructuralAspect = 4.0;    // 长宽比 > 4 视为结构条状
-constexpr double kStructuralMinInkRatio = 0.45;
+constexpr double kContentZoneStaffDeg = 1.6;    // 谱表上下扩展：有效字形行区带
+constexpr double kContentZoneTabDeg = 1.5;      // TAB 行区上下扩展（有效字形行区带）
 // UI/灰字：用“相对页面白场”的灰度比，替代绝对灰度（train 分位；无 unit 特判）。
-constexpr double kUiWhiteRatioMax = 0.55;
 // beam 形状 mask 的膨胀 = 线宽比例（替代固定 px pad/尾部延长）。
 constexpr double kBeamMaskPadDeg = 0.1;
 // mask 覆盖异常阈值（发给 mask_blindspot）。
-constexpr double kLineFragmentMaxHeightDeg = 0.18;  // 细横线残留高上限
-constexpr double kLineFragmentMinWidthDeg = 1.2;    // 细横线残留宽下限
-constexpr double kEdgeBandDeg = 0.5;                 // 裁片左右边界带：跨裁片弧/结构字形剔除
-constexpr double kAttachmentGapDeg = 0.3;            // 贴 beam/stem/evidence 的判定距离（deg 归一化）
-constexpr double kMusicBandMarginDeg = 0.5;          // L0 行区外结构判定余量（rows 已知几何）
-constexpr double kKnownLimitationArcMaxInkRatio = 0.28;
 constexpr double kMaskSuspiciousSymbolRatio = 0.60;
 constexpr double kMaskSuspiciousTotalRatio = 0.90;
 
@@ -88,35 +58,6 @@ struct MaskStats {
     double symbol_ratio{0.0};
     double ui_ratio{0.0};
     double header_ratio{0.0};
-};
-
-enum class CandidateReason {
-    kHeadLike,
-    kRestLike,
-    kTabDigitLike,
-    kArcLike,
-    kAmbiguousStructural,
-    kStructuralLine,
-    kStructuralLeft,
-    kStructuralText,
-    kStructuralEdge,
-    kKnownLimitationArc,
-    kTextLike,
-    kUnknown,
-};
-
-struct CandidateV2 {
-    Rect box;
-    int area{0};
-    double ink_ratio{0.0};
-    ResidualGuess guess{ResidualGuess::kOther};
-    CandidateReason reason{CandidateReason::kUnknown};
-    double score{0.0};
-    bool adjacent_to_explained{false};
-    bool ambiguous_structural{false};
-    bool in_staff_zone{false};
-    bool in_tab_zone{false};
-    std::vector<std::string> labels;
 };
 
 cv::Mat to_gray(const common::Image& image) {
@@ -514,123 +455,6 @@ MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
     return stats;
 }
 
-std::string reason_name(CandidateReason reason) {
-    switch (reason) {
-        case CandidateReason::kHeadLike: return "head_like";
-        case CandidateReason::kRestLike: return "rest_like";
-        case CandidateReason::kTabDigitLike: return "tab_digit_like";
-        case CandidateReason::kArcLike: return "arc_like";
-        case CandidateReason::kAmbiguousStructural: return "ambiguous_structural";
-        case CandidateReason::kStructuralLine: return "structural_line";
-        case CandidateReason::kStructuralLeft: return "structural_left";
-        case CandidateReason::kStructuralText: return "structural_text";
-        case CandidateReason::kStructuralEdge: return "structural_edge";
-        case CandidateReason::kKnownLimitationArc: return "known_limitation_arc";
-        case CandidateReason::kTextLike: return "text_like";
-        case CandidateReason::kUnknown: return "unknown";
-    }
-    return "unknown";
-}
-
-// 局部二次复核：只根据候选 bbox 内的墨迹形状给 reason/score，不调用主检测、不写检测输出。
-CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int label,
-                              int left, int top, int width, int height, double deg,
-                              double ink_ratio, bool in_staff_zone, bool in_tab_zone,
-                              bool adjacent_to_explained, bool outside_staff_rows,
-                              double white_level, double* score) {
-    const double width_deg = width / deg;
-    const double height_deg = height / deg;
-    const double aspect = height_deg > 0.0 ? width_deg / height_deg : 0.0;
-    int ink_sum = 0;
-    int ink_count = 0;
-    for (int dy = 0; dy < height; ++dy) {
-        const int* label_row = labels.ptr<int>(top + dy);
-        const uint8_t* gray_row = gray.ptr<uint8_t>(top + dy);
-        for (int dx = 0; dx < width; ++dx) {
-            if (label_row[left + dx] == label) {
-                ink_sum += gray_row[left + dx];
-                ++ink_count;
-            }
-        }
-    }
-    const double mean_gray = ink_count > 0 ? static_cast<double>(ink_sum) / ink_count : 0.0;
-    if (white_level > 0.0 && mean_gray > kUiWhiteRatioMax * white_level) {
-        *score = 0.2;
-        return CandidateReason::kTextLike;  // 半透明 UI/灰字（不分区）
-    }
-    if (height_deg <= kLineFragmentMaxHeightDeg ||
-        (width_deg >= kLineFragmentMinWidthDeg && height_deg <= kLineFragmentMaxHeightDeg * 2.0)) {
-        *score = 0.1;
-        return CandidateReason::kStructuralLine;  // 行线/弦线残留（不整块删，只在候选层剔除）
-    }
-    if (in_tab_zone && height_deg >= 0.4 && height_deg <= 2.4 && width_deg <= 1.8 &&
-        ink_ratio >= 0.15) {
-        *score = 0.5 + ink_ratio * 0.3;
-        return CandidateReason::kTabDigitLike;
-    }
-    if (width_deg >= kWideRestWidthDeg && height_deg <= kWideRestHeightDeg &&
-        ink_ratio >= kWideRestMinInkRatio) {
-        *score = 0.55 + ink_ratio * 0.2;
-        return CandidateReason::kRestLike;
-    }
-    if (height_deg >= kRestHeightMinDeg && height_deg <= kRestHeightMaxDeg &&
-        width_deg <= kRestWidthMaxDeg && ink_ratio <= kRestMaxInkRatio) {
-        *score = 0.5 + (1.0 - ink_ratio) * 0.2;
-        return CandidateReason::kRestLike;
-    }
-    if (width_deg >= kHeadWidthMinDeg && width_deg <= kHeadWidthMaxDeg &&
-        height_deg >= kHeadHeightMinDeg && height_deg <= kHeadHeightMaxDeg &&
-        ink_ratio >= kHeadMinInkRatio) {
-        *score = 0.6 + ink_ratio * 0.3;
-        return CandidateReason::kHeadLike;
-    }
-    if (width_deg >= kArcWidthMinDeg && height_deg <= kArcHeightMaxDeg &&
-        ink_ratio <= kArcMaxInkRatio) {
-        *score = 0.45 + (1.0 - ink_ratio) * 0.2;
-        return CandidateReason::kArcLike;
-    }
-
-    if ((aspect >= kStructuralAspect || aspect <= 1.0 / kStructuralAspect) &&
-        ink_ratio >= kStructuralMinInkRatio) {
-        *score = 0.4;
-        return CandidateReason::kAmbiguousStructural;
-    }
-    *score = 0.3;
-    return CandidateReason::kUnknown;
-}
-
-double page_white_level(const cv::Mat& gray) {
-    // 90 分位灰度作为页面白场（成像域归一；不依赖 unit/绝对灰度）。
-    int histogram[256] = {0};
-    for (int y = 0; y < gray.rows; ++y) {
-        const uint8_t* row = gray.ptr<uint8_t>(y);
-        for (int x = 0; x < gray.cols; ++x) {
-            ++histogram[row[x]];
-        }
-    }
-    const double total = static_cast<double>(gray.rows) * gray.cols;
-    if (total <= 0.0) {
-        return 0.0;
-    }
-    double cumulative = 0.0;
-    for (int value = 255; value >= 0; --value) {
-        cumulative += histogram[value];
-        if (cumulative >= total * 0.1) {
-            return static_cast<double>(value);
-        }
-    }
-    return 255.0;
-}
-
-ResidualGuess guess_from_reason(CandidateReason reason) {
-    switch (reason) {
-        case CandidateReason::kHeadLike: return ResidualGuess::kHead;
-        case CandidateReason::kRestLike: return ResidualGuess::kRest;
-        case CandidateReason::kTabDigitLike: return ResidualGuess::kTabDigit;
-        default: return ResidualGuess::kOther;
-    }
-}
-
 }  // namespace
 
 std::string_view residual_guess_name(ResidualGuess guess) {
@@ -674,7 +498,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
 
     const cv::Mat bgr = image_to_bgr(crop.image);
     const cv::Mat gray = to_gray(crop.image);
-    const double white_level = page_white_level(gray);
     const cv::Mat ink = binary_ink_hysteresis(gray);
 
     double staff_top = 0.0;
@@ -762,50 +585,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     // 符号形状 mask pad 1px：覆盖抗锯齿边（否则已检符号边缘会残留细圈）。
     cv::dilate(masks.symbol_shape, masks.symbol_shape,
                cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));
-    // 附着实心 mask：beam/stem/TAB evidence 邻域（用于剔除“已检符号边缘残段”，
-    // 这类是 mask 与检测几何差，不是漏检；与 notehead/rest 分离，避免掩盖真实相邻漏检）。
-    cv::Mat attachment = cv::Mat::zeros(ink.size(), CV_8U);
-    for (const Stem& stem : symbols.stems) {
-        fill_rect(attachment, offset_rect(stem.box, staff_offset_x, staff_offset_y), 2);
-    }
-    for (const BeamMark& beam : symbols.beams) {
-        std::array<common::PointF, 4> quad{};
-        for (std::size_t i = 0; i < quad.size(); ++i) {
-            quad[i] = common::PointF{beam.quad[i].x + static_cast<float>(staff_offset_x),
-                                     beam.quad[i].y + static_cast<float>(staff_offset_y)};
-        }
-        quad_mask(attachment, quad, 4);
-    }
-    // evidence 邻域已被 L1 “evidence∪同列 ink”解释；attachment 里只保留 evidence 框本身。
-    for (const Evidence& evidence : data.evidence) {
-        const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
-                             evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
-        if (content) {
-            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 0);
-        }
-    }
-    cv::dilate(attachment, attachment,
-               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
-    // 检测层已标“读不出/弃权”的区域（glyph_unreadable/abstain/failure）：不是审计漏检，
-    // 候选贴边时按 known_abstain 剔除（真实检测缺陷由 detection owner 处理）。
-    cv::Mat abstain_mask = cv::Mat::zeros(ink.size(), CV_8U);
-    for (const Evidence& evidence : data.evidence) {
-        const bool unread = evidence.kind == "glyph_unreadable" ||
-                            evidence.kind.rfind("abstain", 0) == 0 ||
-                            evidence.kind.rfind("failure", 0) == 0;
-        if (unread) {
-            fill_rect(abstain_mask, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 4);
-        }
-    }
-    for (const Evidence& evidence : rests.evidence) {
-        const bool unread = evidence.kind == "glyph_unreadable" ||
-                            evidence.kind.rfind("abstain", 0) == 0 ||
-                            evidence.kind.rfind("failure", 0) == 0;
-        if (unread) {
-            fill_rect(abstain_mask, offset_rect(evidence.box, staff_offset_x, staff_offset_y),
-                      4);
-        }
-    }
     add_ui_mask(bgr, masks.ui);
     build_header_mask(crop, masks.header);
 
@@ -865,292 +644,14 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         valid_pixels > 0 ? static_cast<double>(residual_pixels) / valid_pixels : 0.0;
     const MaskStats mask_stats = compute_mask_stats(ink, valid_region, masks);
 
-    // 3) 残差连通域（不做长横/长竖形态学删除）。
+    // 3) 残差连通域：只统计像素/连通域数量，不生成 candidate/site。
     cv::Mat labels;
     cv::Mat stats;
     cv::Mat centroids;
     const int component_count =
         cv::connectedComponentsWithStats(residual, labels, stats, centroids, 8);
-    const double min_area_px = std::max(1.0, kMinCandidateAreaDeg2 * deg * deg);
-    const int border_px = std::max(1, static_cast<int>(std::lround(kBorderMarginDeg * deg)));
-    cv::Mat soft_dilated;
-    cv::dilate(masks.soft_structure, soft_dilated,
-               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
-    std::vector<CandidateV2> candidates;
-    int text_like_suppressed = 0;
-    int structural_suppressed = 0;
-    int known_limitation_suppressed = 0;
-    int attachment_suppressed = 0;
-    const int edge_band_px = std::max(2, static_cast<int>(std::lround(kEdgeBandDeg * deg)));
-    for (int label = 1; label < component_count; ++label) {
-        const int left = stats.at<int>(label, cv::CC_STAT_LEFT);
-        const int top = stats.at<int>(label, cv::CC_STAT_TOP);
-        const int component_width = stats.at<int>(label, cv::CC_STAT_WIDTH);
-        const int component_height = stats.at<int>(label, cv::CC_STAT_HEIGHT);
-        const int area = stats.at<int>(label, cv::CC_STAT_AREA);
-        if (area < min_area_px) {
-            continue;
-        }
-        if (component_width > kMaxCandidateWidthDeg * deg ||
-            component_height > kMaxCandidateHeightDeg * deg) {
-            continue;
-        }
-        // 硬 mask/边界已覆盖的像素不算候选（贴边 1px 噪声）。
-        if (left < border_px || top < border_px || left + component_width > width - border_px ||
-            top + component_height > height - border_px) {
-            continue;
-        }
-        const double center_y = top + component_height / 2.0;
-        if (center_y < zone_top || center_y > zone_bottom) {
-            continue;
-        }
-        const int box_area = component_width * component_height;
-        const double ink_ratio = box_area > 0 ? static_cast<double>(area) / box_area : 0.0;
-        const bool in_tab_zone =
-            has_tab && center_y >= tab_top - kContentZoneTabDeg * deg &&
-            center_y <= tab_bottom + kContentZoneTabDeg * deg;
-        const bool in_staff_zone =
-            has_staff && center_y >= staff_top - kContentZoneStaffDeg * deg &&
-            center_y <= staff_bottom + kContentZoneStaffDeg * deg;
-        const bool outside_staff_rows =
-            has_staff && (center_y < staff_top - 0.2 * deg || center_y > staff_bottom + 0.2 * deg);
-        const Rect box{left, top, component_width, component_height};
-        // adjacent_to_explained：候选 bbox 外扩 2px 与 symbol mask 相交（漏检可能贴在已检符号旁）。
-        const int near_grown = std::max(1, static_cast<int>(std::lround(kHeadNearExplainedDeg * deg)));
-        const Rect grown{std::max(0, left - near_grown), std::max(0, top - near_grown),
-                         component_width + near_grown * 2, component_height + near_grown * 2};
-        const bool adjacent = cv::countNonZero(
-                                  masks.symbol_shape(cv::Rect(grown.x, grown.y,
-                                                              std::min(grown.width,
-                                                                       masks.symbol_shape.cols -
-                                                                           grown.x),
-                                                              std::min(grown.height,
-                                                                       masks.symbol_shape.rows -
-                                                                           grown.y)))) > 0;
-        double score = 0.0;
-        CandidateReason reason =
-            local_recheck(gray, labels, label, left, top, component_width, component_height, deg,
-                          ink_ratio, in_staff_zone, in_tab_zone, adjacent, outside_staff_rows,
-                          white_level, &score);
-        // v3 M2：只打标签/联合解释，不删除 site；结构判定改用 skeleton rows 已知几何
-        // （L0 行区外 = 号行/页边/标题），不再用 content_start/左缘比例/内容带特判。
-        std::vector<std::string> labels;
-        if (reason == CandidateReason::kTextLike) {
-            ++text_like_suppressed;
-            labels.push_back("text_like");  // 灰色 UI/半透明水印（成像域）
-        }
-        const double center_x = left + component_width / 2.0;
-        const double width_deg = component_width / deg;
-        const double height_deg = component_height / deg;
-        if (reason == CandidateReason::kStructuralLine) {
-            ++structural_suppressed;
-            labels.push_back("structural");  // 行线/弦线残留
-        }
-        // L0：rows 已知音乐行区之外的结构（印刷号行/页边/标题/大号文字）。
-        if (music_top > 0.0 &&
-            (center_y < music_top - kMusicBandMarginDeg * deg ||
-             center_y > music_bottom + kMusicBandMarginDeg * deg)) {
-            ++structural_suppressed;
-            labels.push_back("structural");
-        }
-        if (left < edge_band_px || left + component_width > width - edge_band_px) {
-            ++structural_suppressed;
-            labels.push_back("edge_clipped");  // 跨裁片弧/边缘结构笔画（本期不输出）
-        }
-        // v3 M4：attachment 只打标签，不再删除 component（explained 计数保留，见 suppressed_by）。
-        {
-            const int grown = std::max(1, static_cast<int>(std::lround(kAttachmentGapDeg * deg)));
-            const int gx = std::max(0, left - grown);
-            const int gy = std::max(0, top - grown);
-            const int gw = std::min(width - gx, component_width + grown * 2);
-            const int gh = std::min(height - gy, component_height + grown * 2);
-            if (gw > 0 && gh > 0 &&
-                cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
-                ++attachment_suppressed;
-                labels.push_back("attachment");  // 贴已检符号/evidence 的 artifact（归 explained）
-            }
-        }
-        if (reason == CandidateReason::kArcLike && in_staff_zone && !outside_staff_rows) {
-            ++known_limitation_suppressed;
-            labels.push_back("known_unsupported");  // 谱表内连音弧（connector 本期不输出）
-        }
-        {
-            const int grown = 2;
-            const int gx = std::max(0, left - grown);
-            const int gy = std::max(0, top - grown);
-            const int gw = std::min(width - gx, component_width + grown * 2);
-            const int gh = std::min(height - gy, component_height + grown * 2);
-            if (gw > 0 && gh > 0 &&
-                cv::countNonZero(abstain_mask(cv::Rect(gx, gy, gw, gh))) > 0) {
-                ++known_limitation_suppressed;
-                labels.push_back("known_unsupported");  // 检测层已标读不出/弃权
-            }
-        }
-        CandidateV2 candidate;
-        candidate.box = box;
-        candidate.area = area;
-        candidate.ink_ratio = ink_ratio;
-        candidate.reason = reason;
-        candidate.guess = guess_from_reason(reason);
-        candidate.score = score;
-        candidate.adjacent_to_explained = adjacent;
-        candidate.ambiguous_structural = reason == CandidateReason::kAmbiguousStructural;
-        candidate.in_staff_zone = in_staff_zone;
-        candidate.in_tab_zone = in_tab_zone;
-        candidate.labels = std::move(labels);
-        candidates.push_back(candidate);
-    }
-    std::stable_sort(candidates.begin(), candidates.end(),
-                     [](const CandidateV2& left, const CandidateV2& right) {
-                         if (left.area != right.area) {
-                             return left.area > right.area;
-                         }
-                         if (left.box.y != right.box.y) {
-                             return left.box.y < right.box.y;
-                         }
-                         return left.box.x < right.box.x;
-                     });
-    // M4：max_candidates 限制移到 site 聚合之后（先合并再截断），避免把带 label 的
-    // artifact 残片（如 attachment）在聚合前就截掉、导致标签丢失。
-
-    // 4) 候选聚合（site）：同一 cell 内距离 < 1.5deg 或膨胀重叠的残片并成一个可疑站点；
-    //    candidates 输出 sites（component_count 保留在 warning message）。
-    struct Site {
-        Rect box;
-        int area{0};
-        int ink_pixels{0};
-        ResidualGuess guess{ResidualGuess::kOther};
-        CandidateReason reason{CandidateReason::kUnknown};
-        double score{0.0};
-        int component_count{0};
-        bool adjacent_to_explained{false};
-        bool in_tab_zone{false};
-        std::vector<std::string> labels;
-    };
-    const int merge_gap_px = std::max(1, static_cast<int>(std::lround(1.5 * deg)));
-    const auto reason_priority = [](CandidateReason reason) {
-        switch (reason) {
-            case CandidateReason::kHeadLike: return 6;
-            case CandidateReason::kRestLike: return 5;
-            case CandidateReason::kArcLike: return 4;
-            case CandidateReason::kTabDigitLike: return 3;
-            case CandidateReason::kAmbiguousStructural: return 2;
-            case CandidateReason::kUnknown: return 1;
-            default: return 0;
-        }
-    };
-    std::vector<Site> sites;
-    for (const CandidateV2& candidate : candidates) {
-        int best = -1;
-        for (std::size_t i = 0; i < sites.size(); ++i) {
-            const Rect& box = sites[i].box;
-            const int dx = std::max(0, std::max(box.x - candidate.box.x1(),
-                                                candidate.box.x - box.x1()));
-            const int dy = std::max(0, std::max(box.y - candidate.box.y1(),
-                                                candidate.box.y - box.y1()));
-            if (dx <= merge_gap_px && dy <= merge_gap_px) {
-                best = static_cast<int>(i);
-                break;
-            }
-        }
-        if (best < 0) {
-            Site site;
-            site.box = candidate.box;
-            site.area = candidate.area;
-            site.ink_pixels = static_cast<int>(std::lround(candidate.ink_ratio *
-                                                           static_cast<double>(candidate.area)));
-            site.guess = candidate.guess;
-            site.reason = candidate.reason;
-            site.score = candidate.score;
-            site.component_count = 1;
-            site.adjacent_to_explained = candidate.adjacent_to_explained;
-            site.in_tab_zone = candidate.in_tab_zone;
-            site.labels = candidate.labels;
-            sites.push_back(site);
-            continue;
-        }
-        Site& site = sites[static_cast<std::size_t>(best)];
-        const int x0 = std::min(site.box.x, candidate.box.x);
-        const int y0 = std::min(site.box.y, candidate.box.y);
-        const int x1 = std::max(site.box.x1(), candidate.box.x1());
-        const int y1 = std::max(site.box.y1(), candidate.box.y1());
-        site.box = Rect{x0, y0, x1 - x0, y1 - y0};
-        site.area += candidate.area;
-        site.ink_pixels += static_cast<int>(std::lround(candidate.ink_ratio *
-                                                        static_cast<double>(candidate.area)));
-        if (reason_priority(candidate.reason) > reason_priority(site.reason)) {
-            site.reason = candidate.reason;
-            site.guess = candidate.guess;
-            site.score = std::max(site.score, candidate.score);
-        }
-        ++site.component_count;
-        site.adjacent_to_explained =
-            site.adjacent_to_explained || candidate.adjacent_to_explained;
-        for (const std::string& label : candidate.labels) {
-            if (std::find(site.labels.begin(), site.labels.end(), label) == site.labels.end()) {
-                site.labels.push_back(label);
-            }
-        }
-    }
-    // v3 M1：以下规则不再删除 site，只追加标签（labels 只影响展示/统计）。
-    int other_suppressed = 0;
-    std::vector<Site> kept_sites;
-    kept_sites.reserve(sites.size());
-    const auto add_label = [](Site& site, const char* label) {
-        if (std::find(site.labels.begin(), site.labels.end(), label) == site.labels.end()) {
-            site.labels.push_back(label);
-        }
-    };
-    for (Site& site : sites) {
-        if (site.guess == ResidualGuess::kOther && site.reason != CandidateReason::kArcLike &&
-            site.reason != CandidateReason::kAmbiguousStructural) {
-            ++other_suppressed;
-            add_label(site, "structural");
-        }
-        // v3 M2：删除 TAB 括号三条件/稀疏小 rest 等按个案试出的特判；
-        // 统一用几何形状（长宽比/薄条）打 structural 标签。
-        const double site_w_deg = site.box.width / deg;
-        const double site_h_deg = site.box.height / deg;
-        const double site_aspect = site_h_deg > 0.0 ? site_w_deg / site_h_deg : 0.0;
-        if (site_h_deg <= 0.30 ||
-            (site_aspect >= kStructuralAspect || site_aspect <= 1.0 / kStructuralAspect)) {
-            ++structural_suppressed;
-            add_label(site, "structural");  // 薄横条/极端长宽比：线/beam/结构残段
-        }
-        kept_sites.push_back(site);
-    }
-    std::stable_sort(kept_sites.begin(), kept_sites.end(),
-                     [](const Site& left, const Site& right) {
-                         if (left.area != right.area) {
-                             return left.area > right.area;
-                         }
-                         if (left.box.y != right.box.y) {
-                             return left.box.y < right.box.y;
-                         }
-                         return left.box.x < right.box.x;
-                     });
-    int site_component_total = 0;
-    for (const Site& site : kept_sites) {
-        site_component_total += site.component_count;
-    }
-    // 公共字段回填：candidates 现在表示“可疑站点（site）”，旧字段 bbox/area/ink_ratio/guess 不变。
-    audit.candidates.reserve(kept_sites.size());
-    for (const Site& site : kept_sites) {
-        ResidualCandidate out;
-        out.box = site.box;
-        out.area = site.area;
-        out.ink_ratio = static_cast<double>(site.ink_pixels) /
-                        static_cast<double>(std::max(1, site.box.width * site.box.height));
-        out.guess = site.guess;
-        out.labels = site.labels;
-        audit.candidates.push_back(out);
-    }
-    if (options.max_candidates > 0 &&
-        audit.candidates.size() > static_cast<std::size_t>(options.max_candidates)) {
-        audit.candidates.resize(static_cast<std::size_t>(options.max_candidates));
-    }
-
-    // 4b) 归一化指标（task-36）：分母只用内容墨迹/已检符号数，不用整页像素。
+    // 4) 归一化指标（task-36 口径）：分母只用内容墨迹/已检符号数，不用整页像素。
+    //    task-80：不再有 uncovered candidate/site，候选/标签/site 字段保持结构兼容但为 0。
     {
         cv::Mat content_mask;
         cv::Mat hard_ui_header;
@@ -1192,24 +693,19 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             }
         }
         audit.metrics.detected_symbol_count = detected_symbols;
-        audit.metrics.site_count = static_cast<int>(audit.candidates.size());
-        // v3 M1 标签化指标：clipped_rate = edge_clipped site 占比；
-        // mask_undercover_rate = symbol mask 邻域内未被解释的 ink 占比（检测几何欠覆盖）。
-        int clipped_sites = 0;
-        std::map<std::string, int> by_label;
-        for (const ResidualCandidate& candidate : audit.candidates) {
-            for (const std::string& label : candidate.labels) {
-                ++by_label[label];
-                if (label == "edge_clipped") {
-                    ++clipped_sites;
-                }
-            }
-        }
-        audit.metrics.clipped_rate =
-            !audit.candidates.empty()
-                ? static_cast<double>(clipped_sites) / audit.candidates.size()
-                : 0.0;
-        audit.metrics.by_label = by_label;
+        // 候选/site 链路已删除：site 数、site_rate、site 面积、label/suppression 统计恒为 0。
+        audit.metrics.candidates_removed = true;
+        audit.metrics.site_count = 0;
+        audit.metrics.site_rate_per_100_symbols = 0.0;
+        audit.metrics.attachment_components = 0;
+        audit.metrics.attachment_ratio = 0.0;
+        audit.metrics.site_area_deg2_median = 0.0;
+        audit.metrics.site_area_deg2_p90 = 0.0;
+        audit.metrics.clipped_rate = 0.0;
+        audit.metrics.by_label.clear();
+        audit.metrics.suppressed_by.clear();
+        audit.metrics.residual_components = std::max(0, component_count - 1);
+        // mask 欠覆盖：symbol mask 邻域内、未被 symbol mask 解释的 ink 占比（像素级统计）。
         {
             const int near_px = std::max(1, static_cast<int>(std::lround(0.6 * deg)));
             cv::Mat near;
@@ -1229,62 +725,20 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                           (undercovered_pixels + symbol_ink_pixels)
                     : 0.0;
         }
-        audit.metrics.attachment_components = attachment_suppressed;
-        // M4：suppressed_by 记录“像素/几何上归 explained 的 artifact 数”，候选不再删除。
-        audit.metrics.suppressed_by = {{"attachment", attachment_suppressed}};
-        audit.metrics.residual_components = std::max(0, component_count - 1);
-        audit.metrics.site_rate_per_100_symbols =
-            detected_symbols > 0
-                ? 100.0 * static_cast<double>(audit.candidates.size()) / detected_symbols
-                : 0.0;
-        const int attachment_denominator =
-            attachment_suppressed + audit.metrics.residual_components;
-        audit.metrics.attachment_ratio =
-            attachment_denominator > 0
-                ? static_cast<double>(attachment_suppressed) / attachment_denominator
-                : 0.0;
         audit.metrics.mask_coverage_hard = mask_stats.hard_ratio;
         audit.metrics.mask_coverage_soft = mask_stats.soft_ratio;
         audit.metrics.mask_coverage_symbol = mask_stats.symbol_ratio;
         audit.metrics.mask_coverage_ui = mask_stats.ui_ratio;
         audit.metrics.mask_coverage_header = mask_stats.header_ratio;
-        std::vector<double> site_areas_deg2;
-        site_areas_deg2.reserve(audit.candidates.size());
-        for (const ResidualCandidate& candidate : audit.candidates) {
-            site_areas_deg2.push_back(
-                static_cast<double>(candidate.box.width) * candidate.box.height / (deg * deg));
-        }
-        if (!site_areas_deg2.empty()) {
-            std::sort(site_areas_deg2.begin(), site_areas_deg2.end());
-            const std::size_t n = site_areas_deg2.size();
-            audit.metrics.site_area_deg2_median = site_areas_deg2[n / 2];
-            const std::size_t p90_index =
-                std::min(n - 1, static_cast<std::size_t>(std::lround(0.9 * (n - 1))));
-            audit.metrics.site_area_deg2_p90 = site_areas_deg2[p90_index];
-        }
     }
 
-    // 5) warning：uncovered_ink 只在有候选时给；无候选走 uncovered_ink_no_candidate；
-    //    mask_blindspot 上报 mask 覆盖异常；候选 reason/score 汇总进 message（只读观测）。
-    const bool has_candidates = !audit.candidates.empty();
+    // 5) warning：只保留像素覆盖率类（uncovered_ink / mask_blindspot），无候选明细。
     if (audit.uncovered_ink_ratio >= options.min_uncovered_ratio) {
-        std::string message = "uncovered ink ratio " +
-                              std::to_string(audit.uncovered_ink_ratio) + " (" +
-                              std::to_string(residual_pixels) + "/" +
-                              std::to_string(valid_pixels) + " px)";
-        if (has_candidates) {
-            audit.warnings.push_back(
-                {"uncovered_ink", message, std::optional<Rect>(audit.candidates.front().box)});
-        } else {
-            audit.warnings.push_back(
-                {"uncovered_ink_no_candidate",
-                 message + "; residual rejected by gates (area/shape/position/text_like=" +
-                     std::to_string(text_like_suppressed) + ", structural=" +
-                     std::to_string(structural_suppressed) + ", known_limitation=" +
-                     std::to_string(known_limitation_suppressed) + ", attachment=" +
-                     std::to_string(attachment_suppressed) + ")",
-                 std::nullopt});
-        }
+        audit.warnings.push_back(
+            {"uncovered_ink",
+             "uncovered ink ratio " + std::to_string(audit.uncovered_ink_ratio) + " (" +
+                 std::to_string(residual_pixels) + "/" + std::to_string(valid_pixels) + " px)",
+             std::nullopt});
     }
     bool mask_blindspot = mask_stats.symbol_ratio > kMaskSuspiciousSymbolRatio;
     if (mask_stats.symbol_ratio + mask_stats.hard_ratio + mask_stats.ui_ratio +
@@ -1299,72 +753,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                       mask_stats.hard_ratio, mask_stats.soft_ratio, mask_stats.symbol_ratio,
                       mask_stats.ui_ratio, mask_stats.header_ratio);
         audit.warnings.push_back({"mask_blindspot", message, std::nullopt});
-    }
-    if (!candidates.empty()) {
-        int head_like = 0;
-        int rest_like = 0;
-        int tab_digit_like = 0;
-        int arc_like = 0;
-        int ambiguous_structural = 0;
-        for (const CandidateV2& candidate : candidates) {
-            switch (candidate.reason) {
-                case CandidateReason::kHeadLike: ++head_like; break;
-                case CandidateReason::kRestLike: ++rest_like; break;
-                case CandidateReason::kTabDigitLike: ++tab_digit_like; break;
-                case CandidateReason::kArcLike: ++arc_like; break;
-                case CandidateReason::kAmbiguousStructural: ++ambiguous_structural; break;
-                default: break;
-            }
-        }
-        const std::string reason_summary =
-            "candidates=" + std::to_string(candidates.size()) +
-            " head_like=" + std::to_string(head_like) +
-            " rest_like=" + std::to_string(rest_like) +
-            " tab_digit_like=" + std::to_string(tab_digit_like) +
-            " arc_like=" + std::to_string(arc_like) +
-            " ambiguous_structural=" + std::to_string(ambiguous_structural) +
-            " text_like_suppressed=" + std::to_string(text_like_suppressed) +
-            " structural_suppressed=" + std::to_string(structural_suppressed) +
-            " attachment_explained=" + std::to_string(attachment_suppressed) +
-            " known_limitation_suppressed=" + std::to_string(known_limitation_suppressed);
-        if (head_like > 0) {
-            audit.warnings.push_back({"residual_head", reason_summary, std::nullopt});
-        }
-        if (rest_like > 0) {
-            audit.warnings.push_back({"residual_rest", reason_summary, std::nullopt});
-        }
-        if (tab_digit_like > 0) {
-            audit.warnings.push_back({"residual_tab_digit", reason_summary, std::nullopt});
-        }
-        if (arc_like > 0) {
-            audit.warnings.push_back({"residual_arc", reason_summary, std::nullopt});
-        }
-        if (ambiguous_structural > 0) {
-            audit.warnings.push_back({"residual_ambiguous_structural", reason_summary,
-                                      std::nullopt});
-        }
-        if (known_limitation_suppressed > 0) {
-            audit.warnings.push_back(
-                {"residual_known_limitation",
-                 "known_limitation_arc_suppressed=" +
-                     std::to_string(known_limitation_suppressed) +
-                     " (in-staff tie/slur arcs; connector 检测本期不输出)",
-                 std::nullopt});
-        }
-        if (structural_suppressed > 0) {
-            audit.warnings.push_back(
-                {"residual_structural_suppressed",
-                 "structural_suppressed=" + std::to_string(structural_suppressed) +
-                     " attachment_suppressed=" + std::to_string(attachment_suppressed),
-                 std::nullopt});
-        }
-        audit.warnings.push_back(
-            {"residual_sites",
-             "sites=" + std::to_string(audit.candidates.size()) +
-                 " components=" + std::to_string(site_component_total) +
-                 " other_suppressed=" + std::to_string(other_suppressed) +
-                 " attachment_suppressed=" + std::to_string(attachment_suppressed),
-             std::nullopt});
     }
     return audit;
 }

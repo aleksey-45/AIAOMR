@@ -26,7 +26,7 @@ OPTION_RE = re.compile(r"^    (?:bool|int|double)\s+(\w+)\s*\{")
 
 # 运行期选项：由调用方（CLI/测试）直接设置，不走 configs/skeleton.toml，因此不占配置键。
 RUNTIME_ONLY_OPTIONS = frozenset({"keep_crop_sub_images", "systems_from_purify",
-                                      "polish_system_lines"})
+                                      "polish_system_lines", "system_sort_printed"})
 
 
 def count_threshold_fields() -> tuple[int, int]:

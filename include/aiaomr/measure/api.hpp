@@ -330,12 +330,17 @@ struct CoverageMetrics {
     int residual_components{0};
     int site_count{0};
     int detected_symbol_count{0};
+    // task-80：uncovered candidate/site 检测已删除，候选相关指标恒为 0；此标志供
+    // audit.json/评估识别“本版 audit 只做 mask/覆盖率统计”，避免把 0 候选误当 0 漏检。
+    bool candidates_removed{true};
 };
 
 struct CoverageAudit {
     int index{0};                        // 显示格 index
     double uncovered_ink_ratio{0.0};     // 残差墨迹 / 有效字形墨迹（0..1）
-    std::vector<ResidualCandidate> candidates;  // 稳定排序（面积降序、y、x）；site 级
+    // task-80 起恒为空：uncovered candidate 检测已删除，仅保留结构兼容；
+    // 像素级统计见 metrics/uncovered_ink_ratio。
+    std::vector<ResidualCandidate> candidates;
     std::vector<Warning> warnings;
     CoverageMetrics metrics;             // 归一化指标（只读观测）
 };

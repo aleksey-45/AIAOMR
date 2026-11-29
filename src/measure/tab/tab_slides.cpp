@@ -1,5 +1,8 @@
 #include "tab_slides.hpp"
 
+#include <cstdio>
+#include <cstdlib>
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -251,6 +254,15 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
     std::vector<cv::Vec4i> segments;
     cv::HoughLinesP(ink, segments, 1.0, std::acos(-1.0) / 180.0, votes, min_length_px,
                     max_gap_px);
+    const bool debug_slides = std::getenv("AIAOMR_DEBUG_SLIDES") != nullptr;
+    if (debug_slides) {
+        std::fprintf(stderr, "[slides] band=%dx%d blocks=%zu hough=%zu\\n", width, height,
+                     blocks.size(), segments.size());
+        for (const TabBlock& block : blocks) {
+            std::fprintf(stderr, "[slides] block box=%d,%d,%d,%d\\n", block.box.x, block.box.y,
+                         block.box.width, block.box.height);
+        }
+    }
 
     // (block_index, side) → 该侧最长的一条；同长保留先出现者（Hough 顺序确定）。
     std::map<std::pair<int, bool>, std::pair<Segment, double>> best;
@@ -260,7 +272,15 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
         const std::optional<Segment> segment =
             filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
         if (!segment.has_value()) {
+            if (debug_slides) {
+                std::fprintf(stderr, "[slides] seg %d,%d-%d,%d rejected link/angle/len\\n",
+                             line[0], line[1], line[2], line[3]);
+            }
             continue;
+        }
+        if (debug_slides) {
+            std::fprintf(stderr, "[slides] seg %d,%d-%d,%d -> block %d left=%d\\n", line[0],
+                         line[1], line[2], line[3], block_index, side_left ? 1 : 0);
         }
         const double dx = static_cast<double>(segment->x2 - segment->x1);
         const double dy = static_cast<double>(segment->y2 - segment->y1);
@@ -272,6 +292,80 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
         }
     }
 
+    // M-79：跨小节边界的滑音（`1/5` 的 1 在上一格、5 在本格）在本格只看到半截斜线：
+    // 斜线触及裁片左/右边缘、且另一侧有数字块时，按“进入/离开本格”生成 slide_in/out，
+    // 不依赖邻格数据；边缘容差用 2px 抗锯齿下限，其余长度/角度/纵向偏差沿用同一套 deg 闸。
+    constexpr int kEdgeTouchPx = 2;
+    for (const cv::Vec4i& line : segments) {
+        Segment segment;
+        segment.x1 = std::min(line[0], line[2]);
+        segment.x2 = std::max(line[0], line[2]);
+        segment.y1 = line[0] <= line[2] ? line[1] : line[3];
+        segment.y2 = line[0] <= line[2] ? line[3] : line[1];
+        const bool from_left = segment.x1 <= kEdgeTouchPx;
+        const bool from_right = segment.x2 >= width - 1 - kEdgeTouchPx;
+        if (!from_left && !from_right) {
+            continue;
+        }
+        const int dx = segment.x2 - segment.x1;
+        const int dy = segment.y2 - segment.y1;
+        if (dx <= 0) {
+            continue;
+        }
+        const double length = std::hypot(static_cast<double>(dx), static_cast<double>(dy));
+        const double min_length =
+            std::max(1.0, 0.5 * thresholds.min_length_deg * spacing);  // 边界半截线放宽一半
+        if (length < min_length) {
+            continue;
+        }
+        const double angle_deg =
+            std::atan2(static_cast<double>(std::abs(dy)), static_cast<double>(dx)) * 180.0 /
+            std::acos(-1.0);
+        if (angle_deg < thresholds.min_angle_deg || angle_deg > thresholds.max_angle_deg) {
+            continue;
+        }
+        const common::Rect box{segment.x1, band_top + std::min(segment.y1, segment.y2), dx,
+                               std::abs(dy)};
+        const double center_y = box.y + box.height / 2.0;
+        const double max_gap = thresholds.max_link_gap_deg * spacing;
+        const double max_dy = thresholds.max_center_dy_deg * spacing;
+        int best_index = -1;
+        bool best_left = false;
+        double best_gap = max_gap;
+        for (std::size_t index = 0; index < blocks.size(); ++index) {
+            const common::Rect& block = blocks[index].box;
+            if (block.empty()) {
+                continue;
+            }
+            if (std::abs(center_y - (block.y + block.height / 2.0)) > max_dy) {
+                continue;
+            }
+            double gap = -1.0;
+            bool left = false;
+            if (from_left && block.x >= box.x1()) {
+                gap = static_cast<double>(block.x - box.x1());
+                left = true;  // 数字在右侧 => 斜线从左边进入
+            } else if (from_right && block.x1() <= box.x) {
+                gap = static_cast<double>(box.x - block.x1());
+                left = false;  // 数字在左侧 => 斜线向右边离开
+            }
+            if (gap < 0.0 || gap > best_gap) {
+                continue;
+            }
+            best_gap = gap;
+            best_index = static_cast<int>(index);
+            best_left = left;
+        }
+        if (best_index < 0) {
+            continue;
+        }
+        const std::pair<int, bool> key{best_index, best_left};
+        const double length_deg = std::round(length / spacing * 100.0) / 100.0;
+        const auto found = best.find(key);
+        if (found == best.end() || length_deg > found->second.second) {
+            best[key] = {segment, length_deg};
+        }
+    }
     slides.reserve(best.size());
     for (const auto& [key, value] : best) {
         const Segment& segment = value.first;

@@ -95,7 +95,11 @@ bool refine_head(const cv::Mat& ink_full, const std::vector<float>& staff_lines,
             largest = index;
         }
     }
-    if (largest > 0 && largest_area >= 8) {
+    // 面积阈值按 deg^2 归一（M-74：原固定 8px^2；0.028deg^2 在 deg≈17 时≈8px^2）。
+    constexpr double kRefineMinAreaDeg2 = 0.028;
+    const int refine_min_area =
+        std::max(1, static_cast<int>(std::lround(kRefineMinAreaDeg2 * deg * deg)));
+    if (largest > 0 && largest_area >= refine_min_area) {
         ink_box = cv::Rect{stats.at<int>(largest, cv::CC_STAT_LEFT),
                            stats.at<int>(largest, cv::CC_STAT_TOP),
                            stats.at<int>(largest, cv::CC_STAT_WIDTH),
@@ -103,7 +107,8 @@ bool refine_head(const cv::Mat& ink_full, const std::vector<float>& staff_lines,
         // 谱线行被擦后，符头可能上下分成两块；并把“与主体同 x 区间”的碎块并回，
         // 但不并左侧的 ♭/符干（x 区间不重叠）。
         for (int index = 1; index < count; ++index) {
-            if (index == largest || stats.at<int>(index, cv::CC_STAT_AREA) < 8) {
+            if (index == largest ||
+                stats.at<int>(index, cv::CC_STAT_AREA) < refine_min_area) {
                 continue;
             }
             const cv::Rect other{stats.at<int>(index, cv::CC_STAT_LEFT),

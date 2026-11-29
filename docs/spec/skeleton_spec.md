@@ -207,7 +207,7 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   `E_SKELETON_FAILED`（`kSkeletonFailed`）。
 - 判不准不猜：谱号/调号/拍号读不出 → Unknown + `clef_unknown/key_unknown/time_unknown`；
   印刷号不可读 → `printed=0` + 原因码；计数不可读 → `multi_rest_count=1`。
-- V（`options.video_scale=true`）行排序：purify 行模式输出的 `systems[]` 行顺序不保证，
+- 行排序（M7）：不再由类（`video_scale`）驱动。有序页输入默认按输入页序逐页处理（每页内保持检测顺序，`systems[].page` 单调）；只有显式运行期选项 `options.system_sort_printed=true`（旧滚动视频 legacy）才跨页收集并按行首印刷号全局排序。
   skeleton 先逐行检测印刷号（`detect_printed_chain`），取每行首个 >0 printed 为 key；
   key 先过滤误读（`printed.sort_key_median_ratio`：key > 已知 key 中位数 × 该倍数 → 判误读、
   丢弃 key 回退插值，记 `printed_key_outlier`；相邻行同号保留 stable 并记
@@ -228,12 +228,16 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   完整 4–6 弦在 runs 里找不到时，在 staff 下方 TAB 带按 coverage ≥ 0.55 重扫灰度行，找回丢线并
   重试等距 4–6 连；补回时记 `tab_lines_recovered`；重扫仍凑不齐才退回旧的 2–3 弦 partial（记
   `tab_band_partial`，measure 层按 staff band 降级切分）。
-- V 视频 UI 竖线伪小节（`api.cpp`）：播放进度线等饱和彩色竖线在 to_gray 里按“暗彩色→墨”映射
-  成黑竖线，会被 measure_split 当小节线切出 1.8–2.4 deg 的窄伪格（一侧是 UI 线、另一侧是真小节
-  线、格内除谱线外无字形墨）。三条同时满足（窄格 < 3 deg + 边界列在 system 纵向范围彩色暗像素
-  ≥ 0.5 + 格内近中性黑墨 < 1%）才把伪格并入相邻真小节（左边界是 UI 线并进前一小节，右边界
-  是 UI 线并进后一小节），记 `measure_ui_barline_merged`；判不准不合并，记
+- UI 竖线伪小节（`api.cpp`，M6 起去 `video_scale` 分支）：播放进度线等饱和彩色竖线在 to_gray
+  里按“暗彩色→墨”映射成黑竖线，会被 measure_split 当小节线切出 1.8–2.4 deg 的窄伪格（一侧是
+  UI 线、另一侧是真小节线、格内除谱线外无字形墨）。三条同时满足（窄格 < 3 deg + 边界列在 system
+  纵向范围有 UI 证据 + 格内近中性黑墨 < 1%）才把伪格并入相邻真小节（左边界并进前一小节，右边界
+  并进后一小节），记 `measure_ui_barline_merged`；判不准不合并，记
   `measure_ui_barline_suspect`（不静默留空白格）。
+  **UI 证据优先级**：① purify 页 UI mask（`PurifiedPage.mask`，255=无证据/UI）可用（非空且页
+  content 覆盖率 ≥0.0002）时，用“伪格边界列 ±搜索半径内 mask 比例 ≥0.20 + 伪格内 mask 比例
+  ≥0.01”作主证据；② mask 不可用/覆盖为 0 时回退原彩色暗像素几何判据（边界列彩色暗像素
+  ≥0.5），不按 P/V 类名猜。干净谱面（P mask 全 0、无彩色暗像素）两条路径都 no-op，输出不变。
 - 多小节休止判据收紧（`system/printed_count.cpp`）：`has_multirest_bar` 要求粗条厚度明显大于
   谱线光栅。**M2 起厚度门 P/V 共用且按实测线厚归一化**：先沿 box 横向采样每条谱线中心的
   竖向暗 run，取中位厚度/deg 作为 `line_thickness_deg`（无样本时退回 `count_bar_min_thickness_deg`），

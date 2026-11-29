@@ -16,8 +16,9 @@
 
 // skeleton 编排：按页/系统检测结构，逐格出裁片（measure_cells.cpp），最后收口 meta。
 // 序列化在 api_json.cpp；结构记号落表与拍号传播在 api_meta.cpp。
-// V 视频截图（options.video_scale）的行顺序由 purify 跨帧拼接决定、不保证可靠：先收集
-// 所有页的 system 行，用行首印刷小节号排序（缺号插值/stable），再按新顺序建 measure。
+// 系统顺序（M7）：有序页输入默认按输入页序逐页处理（每页内保持检测顺序），不再按类
+// （video_scale）全局重排；只有显式 options.system_sort_printed=true（旧滚动视频 legacy）
+// 才跨页收集并按行首印刷号排序。
 
 namespace aiaomr::skeleton {
 
@@ -575,10 +576,11 @@ std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& pag
     return systems;
 }
 
-// 前向声明：实现见下方“视频 UI 竖线伪小节”段。
+// 前向声明：实现见下方“UI 竖线伪小节”段。
 void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemCore& system,
                                double cut, std::vector<common::Rect>& boxes,
-                               std::vector<SkeletonWarning>& warnings);
+                               std::vector<SkeletonWarning>& warnings,
+                               const purify::Mask* page_mask, const common::Rect& content);
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
@@ -588,11 +590,12 @@ void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const Skeleton
     }
     plan.boxes = detail::find_measure_boxes(page.gray, plan.consumed.core, page.content, page.cut,
                                             result.warnings, options.thresholds);
-    // 视频 UI 竖线被当小节线切出的窄伪格：并入相邻真小节（P/S 与本来干净的行模式页不受影响）。
-    if (options.video_scale) {
-        sanitize_ui_barline_boxes(page.page->image, plan.consumed.core, page.cut, plan.boxes,
-                                  result.warnings);
-    }
+    // UI 竖线被当小节线切出的窄伪格：并入相邻真小节。M6 起不再按 video_scale 分支：
+    // purify 页 UI mask 可用时用 mask 覆盖率/重叠作证据，不可用时回退彩色几何判据；
+    // 干净谱面（无 UI mask、无彩色暗像素）自然 no-op。
+    sanitize_ui_barline_boxes(page.page->image, plan.consumed.core, page.cut, plan.boxes,
+                              result.warnings,
+                              page.page != nullptr ? &page.page->mask : nullptr, page.content);
     plan.boxes_ready = true;
 }
 
@@ -707,10 +710,63 @@ bool ui_barline_boundary(const common::Image& image, int x, int y0, int y1) {
 }
 
 // 窄伪格合并：左边界是 UI 线 → 并进前一小节；右边界是 UI 线 → 并进后一小节。
+// M6：判据不再依赖 video_scale——purify 页 UI mask（bits=255=无证据/UI）可用时，
+// 用“页面 UI 覆盖率 + 伪格边界列的 UI 重叠比例”作主证据；mask 不可用/覆盖为 0 时回退
+// 彩色暗像素几何证据（原 video_scale 路径的同一判据，不按类名猜）。
+constexpr double kUiMaskPageCoverageMin = 0.0002;   // 页面 UI mask 覆盖率下限（判定 mask 可用）
+constexpr double kUiMaskBoundaryMin = 0.20;         // 边界列附近 UI 像素比例下限
+constexpr double kUiMaskBoxCoverageMin = 0.01;      // 伪格内 UI 比例下限（几何证据之一）
+
+double mask_ratio_columns(const purify::Mask& mask, int center_x, int y0, int y1, int radius) {
+    if (mask.empty() || y1 <= y0) {
+        return 0.0;
+    }
+    long long marked = 0;
+    long long total = 0;
+    for (int x = center_x - radius; x <= center_x + radius; ++x) {
+        if (x < 0 || x >= mask.width) {
+            continue;
+        }
+        for (int y = std::max(0, y0); y < std::min(y1, mask.height); ++y) {
+            ++total;
+            if (mask.at(x, y) != 0) {
+                ++marked;
+            }
+        }
+    }
+    return total > 0 ? static_cast<double>(marked) / static_cast<double>(total) : 0.0;
+}
+
+double mask_page_coverage(const purify::Mask& mask, const common::Rect& content) {
+    if (mask.empty() || content.empty()) {
+        return 0.0;
+    }
+    long long marked = 0;
+    long long total = 0;
+    const int x1 = std::min(content.x1(), mask.width);
+    const int y1 = std::min(content.y1(), mask.height);
+    for (int y = std::max(0, content.y); y < y1; ++y) {
+        for (int x = std::max(0, content.x); x < x1; ++x) {
+            ++total;
+            if (mask.at(x, y) != 0) {
+                ++marked;
+            }
+        }
+    }
+    return total > 0 ? static_cast<double>(marked) / static_cast<double>(total) : 0.0;
+}
+
 void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemCore& system,
                                double cut, std::vector<common::Rect>& boxes,
-                               std::vector<SkeletonWarning>& warnings) {
-    if (boxes.size() < 2 || system.deg <= 0.0f || image.channels < 3) {
+                               std::vector<SkeletonWarning>& warnings,
+                               const purify::Mask* page_mask, const common::Rect& content) {
+    if (boxes.size() < 2 || system.deg <= 0.0f) {
+        return;
+    }
+    const bool mask_usable =
+        page_mask != nullptr && !page_mask->empty() &&
+        mask_page_coverage(*page_mask, content) >= kUiMaskPageCoverageMin;
+    if (image.channels < 3 && !mask_usable) {
         return;
     }
     std::vector<float> line_rows;
@@ -735,8 +791,24 @@ void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemC
             kept.push_back(box);
             continue;
         }
-        const bool left_ui = ui_barline_boundary(image, box.x, y0, y1);
-        const bool right_ui = ui_barline_boundary(image, box.x1() - 1, y0, y1);
+        bool left_ui = image.channels >= 3 && ui_barline_boundary(image, box.x, y0, y1);
+        bool right_ui =
+            image.channels >= 3 && ui_barline_boundary(image, box.x1() - 1, y0, y1);
+        if (mask_usable) {
+            // mask 主证据：伪格边界列附近被 purify 标为“无证据/UI”的比例；并要求伪格内
+            // 也有 UI 覆盖，避免把普通窄小节误并。
+            const int radius = std::max(1, kUiBarlineBoundarySearchPx);
+            const double left_mask = mask_ratio_columns(*page_mask, box.x, y0, y1, radius);
+            const double right_mask =
+                mask_ratio_columns(*page_mask, box.x1() - 1, y0, y1, radius);
+            const double box_mask = mask_ratio_columns(
+                *page_mask, (box.x + box.x1()) / 2, y0, y1, std::max(1, box.width / 2));
+            const bool mask_boundary =
+                (left_mask >= kUiMaskBoundaryMin || right_mask >= kUiMaskBoundaryMin) &&
+                box_mask >= kUiMaskBoxCoverageMin;
+            left_ui = left_ui || (mask_boundary && left_mask >= right_mask);
+            right_ui = right_ui || (mask_boundary && right_mask > left_mask);
+        }
         const double glyph_ratio = narrow_box_extra_ink(image, box, line_rows, cut);
         if ((!left_ui && !right_ui) || glyph_ratio > kUiBarlineMaxGlyphRatio) {
             warnings.push_back({"measure_ui_barline_suspect",
@@ -1015,6 +1087,7 @@ void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>
     std::sort(intervals.begin(), intervals.end());
     std::sort(heights.begin(), heights.end());
     const double median_height = heights[heights.size() / 2];
+    // min_gap = 0.7×band 中位高（内容量，随页面缩放）+ 8px 抗锯齿下限（AA floor）。
     const int min_gap = std::max(8, static_cast<int>(std::lround(0.7 * median_height)));
     std::vector<std::pair<int, int>> gaps;
     int cursor = page.content.y;
@@ -1039,6 +1112,7 @@ void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>
         for (const purify::SystemOrigin& origin : page.page->system_origins) {
             const int overlap_top = std::max(gap_top, origin.band.y);
             const int overlap_bottom = std::min(gap_bottom, origin.band.y1());
+            // 0.25×gap 是无量纲重叠比例（内容量），不随分辨率变。
             if (overlap_bottom - overlap_top >=
                 static_cast<int>(std::lround(0.25 * (gap_bottom - gap_top)))) {
                 origin_backed = true;
@@ -1127,14 +1201,18 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
     std::vector<detail::HeaderRef> headers;
     // 系统内换调/换谱号/换拍号字形：用于补 meta.clef_changes/key_changes。
     std::vector<SignatureGlyph> mid_measure_glyphs;
-    // 只有 V 视频截图需要按内容重排行；P/S 保持逐页原顺序处理（现有硬门基线）。
-    const bool sort_systems = options.video_scale;
+    // 系统排序策略显式化（M7）：不再由类（video_scale）驱动。有序页输入默认按页序处理，
+    // 仅当显式开启 system_sort_printed（旧滚动视频 legacy）才跨页按印刷号全局排序。
+    const bool sort_systems = options.system_sort_printed;
     std::vector<SystemPlan> plans;             // V：跨页全部行；P/S：单页临时
     std::vector<PageRuntime> page_runtime(set.pages.size());   // V：跨页保留灰度
     for (std::size_t page_index = 0; page_index < set.pages.size(); ++page_index) {
         if (page_index >= static_cast<std::size_t>(std::max(1, options.max_pages))) {
-            add_warning(result, "max_pages_exceeded", "page limit reached");
-            break;
+            // 不静默截断：超过页上限直接失败，调用方必须显式调大 max_pages。
+            return common::make_error(
+                common::ErrorCode::kSkeletonFailed,
+                "skeleton: input pages " + std::to_string(set.pages.size()) +
+                    " exceed max_pages=" + std::to_string(options.max_pages));
         }
         const purify::PurifiedPage& page = set.pages[page_index];
         PageRuntime runtime;
@@ -1142,13 +1220,18 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         runtime.page_index = static_cast<int>(page_index);
         runtime.gray = detail::to_gray(page.image);
         if (runtime.gray.empty()) {
-            add_warning(result, "page_invalid", "page has no decodable image");
+            // M7：页被跳过时用显式 page_dropped（带 page_index/原因），不再只留给
+            // page_invalid 这类泛化 warning；上层可统计丢页数并升级为 degraded。
+            add_warning(result, "page_dropped",
+                        "page " + std::to_string(page_index) +
+                            " dropped: no decodable image");
             continue;
         }
         runtime.content = common::intersect(
             page.content, common::Rect{0, 0, runtime.gray.width, runtime.gray.height});
         if (runtime.content.empty()) {
-            add_warning(result, "no_content", "page has no content box");
+            add_warning(result, "page_dropped",
+                        "page " + std::to_string(page_index) + " dropped: no content box");
             continue;
         }
         runtime.cut = detail::adaptive_cut(runtime.gray);

@@ -411,6 +411,17 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
                                            : NoteHeadPosition::kInSpace;
         const int line_index = on_line ? 2 + hit.index / 2 : -1;
         const int space_index = on_line ? -1 : 2 + (hit.index - 1) / 2;
+        // M-78：贴裁片顶部、在当前谱表上方且宽扁的候选（高<0.80deg、宽高比>1.30）是
+        // 裁片顶缘带入的梁/连音线残片；真实谱线外头（yuai/stay ≥0.786deg）不满足该组合。
+        const double head_aspect =
+            std::max(candidate.width_deg, candidate.height_deg) /
+            std::max(1e-6, std::min(candidate.width_deg, candidate.height_deg));
+        const bool above_staff =
+            candidate.cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
+        if (above_staff && candidate.box.y < 0.20 * crop.image.height &&
+            candidate.height_deg < 0.80 && head_aspect > 1.30) {
+            continue;
+        }
         NoteHead head;
         head.box = candidate.box;
         head.cx = candidate.cx;
@@ -465,6 +476,30 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         shaped.push_back(head);
     }
     result.noteheads = std::move(shaped);
+    // M-78：精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）：
+    // 谱表上方 + 贴裁片顶部 + 高<0.80deg + 宽高比>1.30 → 梁/连音线残片。
+    {
+        std::vector<NoteHead> filtered;
+        filtered.reserve(result.noteheads.size());
+        for (NoteHead& note_head : result.noteheads) {
+            const double height_deg = static_cast<double>(note_head.box.height) / deg;
+            const double width_deg = static_cast<double>(note_head.box.width) / deg;
+            const double aspect = std::max(height_deg, width_deg) /
+                                  std::max(1e-6, std::min(height_deg, width_deg));
+            const double cy = static_cast<double>(note_head.box.y) + note_head.box.height / 2.0;
+            const bool above_staff =
+                cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
+            if (above_staff && note_head.box.y < 0.20 * crop.image.height &&
+                height_deg < 0.80 && aspect > 1.30) {
+                result.evidence.push_back(
+                    {"notehead_top_edge_fragment", note_head.box, 0.0,
+                     "beam/slur fragment at crop top edge"});
+                continue;
+            }
+            filtered.push_back(note_head);
+        }
+        result.noteheads = std::move(filtered);
+    }
     result.timings.postprocess = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - t_post_start)
                                      .count();
