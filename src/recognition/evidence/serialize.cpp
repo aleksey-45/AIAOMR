@@ -12,6 +12,7 @@ common::Json to_json(const ImageProfile& profile) {
     json["instrument"] = std::string(instrument_name(profile.instrument));
     json["string_count"] = profile.string_count;
     json["rows"] = std::move(rows);
+    json["min_tab_band_px"] = profile.min_tab_band_px;
     json["confidence"] = profile.confidence;
     json["provider"] = profile.provider;
     json["model"] = profile.model;

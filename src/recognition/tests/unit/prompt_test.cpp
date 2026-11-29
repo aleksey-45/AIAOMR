@@ -18,7 +18,7 @@ using aiaomr::recognition::internal::PromptAssets;
 
 // prompt_spec §3 的稳定前缀 sha256；修改 classify.md 必须同时 bump versions.toml。
 constexpr std::string_view kExpectedPrefixSha =
-    "9d5d58411b9a0ba4c617d764bb7c9194d90ba2b5a9e34c542e09021c1f6beda0";
+    "6528a82a83ac4fada7a2e66cecf64a41a60fffb138c08e83c77145ba0508ba19";
 
 PromptAssets load_assets() {
     auto assets = aiaomr::recognition::internal::load_prompt_assets(aiaomr::test::prompts_dir());
@@ -38,7 +38,7 @@ std::string lowercase(std::string_view text) {
 
 TEST_CASE("prompt prefix sha is locked and matches versions.toml", "[recognition][prompt]") {
     const PromptAssets assets = load_assets();
-    REQUIRE(assets.version == "recognition-classify-1");
+    REQUIRE(assets.version == "recognition-classify-2");
     REQUIRE(assets.schema_version == "1");
     REQUIRE(assets.prompt_id == "recognition.classify");
     REQUIRE(assets.prefix_sha256 == kExpectedPrefixSha);
@@ -50,7 +50,7 @@ TEST_CASE("prompt prefix has no forbidden content", "[recognition][prompt]") {
     const PromptAssets assets = load_assets();
     const std::string prefix = lowercase(assets.prefix);
     for (const char* forbidden : {"truth", "expected", "iou", "accuracy", "api key", "apikey",
-                                  "deepseek", "bearer", "recognition-classify-1", "{{"}) {
+                                  "deepseek", "bearer", "recognition-classify-2", "{{"}) {
         INFO("forbidden term: " << forbidden);
         REQUIRE(prefix.find(forbidden) == std::string::npos);
     }
@@ -167,5 +167,6 @@ TEST_CASE("default prompt directory resolves from repo or build cwd",
     aiaomr::recognition::RecognizeOptions options;
     auto assets = internal::load_prompt_assets(options);
     REQUIRE(assets.ok());
-    REQUIRE(assets.value().version == "recognition-classify-1");
+    REQUIRE(assets.value().version == "recognition-classify-2");
 }
+

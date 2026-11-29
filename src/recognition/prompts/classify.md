@@ -7,18 +7,15 @@ V = video screenshot or video long-image (player UI, frames)
 S = scrolling screenshot or scroll long-image (scrollbar, stitched strips)
 Unknown = cannot decide
 
-Also report the top-to-bottom row structure as a list of row kinds:
-staff = notation staff only
-tab = TAB only
-staff_tab = one row containing staff and TAB
-jianpu = numbered notation
-text = title/author/lyrics/non-music text
-unknown = row that cannot be classified
+Also report the vertical structure of one measure, top to bottom, as a list of row kinds:
+staff = five-line staff row
+tab = TAB row (its string count is an internal property, not a row kind)
+number = numbered notation row
 
 Rules:
-1. rows are ordered from top to bottom; do not invent rows.
+1. rows are ordered from top to bottom; do not invent rows and do not include title/author/lyric text.
 2. Do not output coordinates, bounding boxes, string counts, note names, or confidence numbers.
-3. Do not output explanations. If unsure, use "Unknown" for class and/or "unknown" for a row.
+3. Do not output explanations. If unsure, use "Unknown" for class and/or leave "rows" empty.
 4. "class" must be one of P, V, S, Unknown.
 5. "instrument" must be one of bass, guitar, unknown.
 6. "rows" must be a JSON array of strings from the row list; it may be empty.

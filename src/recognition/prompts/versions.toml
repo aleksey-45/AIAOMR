@@ -1,6 +1,6 @@
 # Prompt 版本注册表。修改 classify.md 必须同时 bump version 并更新 prefix_sha256，
 # 否则运行期加载与 test_prompt_prefix_stable 都会失败（缓存键也依赖 version）。
 [recognition.classify]
-version = "recognition-classify-1"
-prefix_sha256 = "9d5d58411b9a0ba4c617d764bb7c9194d90ba2b5a9e34c542e09021c1f6beda0"
+version = "recognition-classify-2"
+prefix_sha256 = "6528a82a83ac4fada7a2e66cecf64a41a60fffb138c08e83c77145ba0508ba19"
 schema_version = "1"

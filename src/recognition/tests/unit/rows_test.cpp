@@ -19,9 +19,9 @@ TEST_CASE("validate_rows accepts 0..8 rows", "[recognition][rows]") {
     REQUIRE(empty.ok());
     REQUIRE(empty.value().empty());
 
-    std::vector<RowKind> eight = {RowKind::kStaff, RowKind::kTab,     RowKind::kStaffTab,
-                                  RowKind::kJianpu, RowKind::kText,    RowKind::kUnknown,
-                                  RowKind::kStaff,  RowKind::kTab};
+    std::vector<RowKind> eight = {RowKind::kStaff, RowKind::kTab,    RowKind::kNumber,
+                                  RowKind::kStaff, RowKind::kTab,    RowKind::kNumber,
+                                  RowKind::kStaff, RowKind::kTab};
     auto accepted = validate_rows(eight);
     REQUIRE(accepted.ok());
     REQUIRE(accepted.value().empty());

@@ -13,6 +13,7 @@
 #include "classify/thumbnail.hpp"
 #include "evidence/dump.hpp"
 #include "layout/fallback.hpp"
+#include "layout/geometry.hpp"
 #include "layout/rows.hpp"
 #include "log.hpp"
 #include "recognize.hpp"
@@ -74,18 +75,6 @@ std::string_view instrument_name(Instrument instrument) {
     return "unknown";
 }
 
-std::string_view row_kind_name(RowKind kind) {
-    switch (kind) {
-        case RowKind::kStaff: return "staff";
-        case RowKind::kTab: return "tab";
-        case RowKind::kStaffTab: return "staff_tab";
-        case RowKind::kJianpu: return "jianpu";
-        case RowKind::kText: return "text";
-        case RowKind::kUnknown: return "unknown";
-    }
-    return "unknown";
-}
-
 Result<ImageProfile> recognize(const common::Image& image, const RecognizeOptions& options) {
     std::vector<std::string> warnings;
     auto profile = internal::recognize_with_transport(image, options, internal::HttpTransport{},
@@ -95,6 +84,15 @@ Result<ImageProfile> recognize(const common::Image& image, const RecognizeOption
     }
     for (const std::string& warning : warnings) {
         internal::log_warning(warning);
+    }
+    // 几何量与原图绑定，与 AI/提示词无关：在统一出口补上，class-hint 路径也生效。
+    // 只有 P 类需要它（决定净化时的缩放下限）；V/S 不付这次行投影的钱。
+    if (profile.value().cls == InputClass::kP) {
+        profile.value().min_tab_band_px = internal::estimate_min_tab_band_px(image);
+    }
+    // 行结构提示：AI 没给 rows（class-hint / 空 rows）时用调用方给的结构补。
+    if (profile.value().rows.empty() && options.rows_hint.has_value()) {
+        profile.value().rows = *options.rows_hint;
     }
     return profile;
 }
@@ -130,10 +128,7 @@ Result<void> validate_profile(const ImageProfile& profile) {
         switch (kind) {
             case RowKind::kStaff:
             case RowKind::kTab:
-            case RowKind::kStaffTab:
-            case RowKind::kJianpu:
-            case RowKind::kText:
-            case RowKind::kUnknown:
+            case RowKind::kNumber:
                 break;
             default:
                 return make_error(ErrorCode::kVlmSchema, "profile has an invalid row kind enum");
@@ -174,7 +169,11 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         profile.cls = *options.class_hint;
         profile.instrument = Instrument::kUnknown;
         profile.string_count = options.string_count_hint.value_or(0);
-        profile.rows.clear();
+        if (options.rows_hint.has_value()) {
+            profile.rows = *options.rows_hint;
+        } else {
+            profile.rows.clear();
+        }
         profile.confidence = 1.0;
         profile.provider = kProviderClassHint;
         profile.schema_version = kSchemaVersion;
