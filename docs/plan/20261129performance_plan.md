@@ -148,3 +148,83 @@ staff 模板与 rests 是检测热点。纳入本计划时按以下原则使用�
 - dump 降级不能影响 staff/measure 门读取的 JSON。
 - 每项优化独立 commit，可单独回滚；性能优化不得改变检测阈值/输出。
 - review 压缩级别变更可能改变 PNG 字节；assessment 如比 review 字节需保留旧模式。
+
+## 9. 实测：assessment 快路径（task-49）
+
+### 9.1 方法（可复现）
+
+- CLI 首次运行按门需要定 --dump-level：staff/measure 门用 core（JSON + assessment 必需裁片，
+  保证 measure crop_ok 读取裁片）、纯 JSON/smoke 用 json；--review-level minimal
+  （只写 1 页 purify review + annotations），不再生成页级 measure/staff review PNG。
+- deterministic 第二跑只 --dump-level json 且不带 --review（只比 measure.json hash）。
+- A/B：同一 exe、同一工作树，用 	ools/assessment/benchmark.py 跑两份全量 assessment：
+  --full（设 AIAOMR_ASSESS_FULL=1 强制 full dump/review，旧行为） vs 快路径（默认）。
+- benchmark 逐 unit/逐 stage 记录 wall/CPU/RSS（psutil 100ms 采样进程树），输出
+  enchmark.json + enchmark.md（p50/p95）与 compare.md；生成物只写 build/tmp。
+- 不改变 verdict/metrics：baseline/optimized 的 report 逐 unit status 与 measure metrics 完全一致
+  （9/9 pass）。
+### 9.2 实测结果（同一 exe、同一工作树，2 runs each）
+
+命令：
+
+`ash
+.venv/Scripts/python.exe tools/assessment/benchmark.py --label baseline     --out-dir build/tmp/perf_baseline --runs 2 --full
+.venv/Scripts/python.exe tools/assessment/benchmark.py --label optimized     --out-dir build/tmp/perf_optimized --runs 2     --compare build/tmp/perf_baseline/benchmark.json
+`
+
+总览（build/tmp/perf_{baseline,optimized}/benchmark.json）：
+
+| 指标 | baseline（full） | optimized（快路径） | 变化 |
+|---|---:|---:|---:|
+| 全量 wall p50 / p95 | **130.5 s / 155.5 s** | **92.5 s / 118.2 s** | -29.1%（p50）/ -24.0%（p95） |
+| 两次采样 wall | 155.5 / 130.5 s | 92.5 / 118.2 s | — |
+| CPU p50 | 217.8 s | 154.2 s | -29.2% |
+| 峰值 RSS | 1079.5 MB | 1082.2 MB | 基本不变（+0.3%） |
+| 9/9 pass | 2/2 runs | 2/2 runs | 不变 |
+| unit 耗时合计 p50 | 100.4 s | 72.3 s | -28.0% |
+
+注：表内是**同一 exe** 的 A/B（task-48 的 C++ review/dump 优化已在该 exe 里），因此 -29% 是
+assessment 快路径的净收益；相对计划 §1 的旧构建 237 s 基线，当前全量绝对值已降到 p50 ≈92.5 s
+（C++ review/dump 优化 + assessment 快路径叠加）。采样波动（92–155 s）来自同时段其他
+agent 的 CLI 压测/CPU 争用；两次 A/B 条件相同、均 9/9 pass。
+
+每 unit（p50，s；来自 uild/tmp/perf_optimized/compare.md）：
+
+| unit | baseline | optimized | 变化 | 第二跑 baseline→optimized |
+|---|---:|---:|---:|---:|
+| P/kletka | 11.74 | 6.87 | -41.5% | 7.18 → 5.07 |
+| P/night_dancer | 10.88 | 8.24 | -24.3% | 10.74 → 6.15 |
+| P/old_man_and_sea | 5.92 | 5.65 | -4.4% | 4.90 → 4.25 |
+| P/parade | 0.44 | 0.41 | -7.3% | — |
+| P/staff_gallery | 9.96 | 7.29 | -26.8% | — |
+| V/da_shi（17 图） | 27.33 | 20.92 | -23.4% | — |
+| V/hanabi | 6.83 | 6.13 | -10.3% | 4.86 → 3.49 |
+| V/stay_with_me | 16.03 | 9.85 | -38.5% | — |
+| V/yuai | 7.90 | 5.99 | -24.1% | — |
+
+stage 分布（跨 unit 采样 p50，ms）与 review/dump 占比：
+
+| stage | baseline p50 | optimized p50 |
+|---|---:|---:|
+| dump（含 review PNG/JSON 写出） | 4080 | **2327** |
+| staff | 3280 | 2391 |
+| measure | 1515 | 1042 |
+| skeleton | 370 | 370 |
+| purify | 301 | 311 |
+| decode | 274 | 311 |
+
+- dump/review 每 unit share：da_shi 0.322→0.141、stay_with_me 0.526→0.296、yuai 0.534→0.39、
+  kletka 0.37→0.306、staff_gallery 0.366→0.206；review 产物：PNG 96→36 张（-63%），
+  review 目录体积 94.9→44.0 MB（-54%）。
+- 判定一致性：baseline/optimized 的 report 逐 unit status、staff/measure status、tab_note_f1、
+  coverage、tab_slide、audit counts 完全一致（9/9 pass）。
+
+### 9.3 结论与性能门禁
+
+- P0-b 验收：全量 assessment p50 **92.5 s**、p95 **118.2 s**，达到 ≤120 s 目标（9/9 pass）；
+- 快路径默认不再生成页级 measure/staff review PNG（第一次每 stage 仅 1 页 + deterministic 第二跑
+  无 review）；人工审核需要全量 review 时用 AIAOMR_ASSESS_FULL=1（或手工 CLI --review）；
+- 性能门禁（手动/CI 记录）：	ools/assessment/benchmark.py --runs 2 的 wall p50/p95、
+  dump share、第二跑耗时；全量 p50 回归 >120 s 或较本 baseline +15% 需告警；
+- 下一阶段 ≤60 s 主要瓶颈在 C++ stage（staff 2.4 s/unit、measure 1.0 s、dump 2.3 s 的 p50 池），
+  需 P1（stage timer/页间并行/模板优化，dev-core）+ 后续 unit 级并行/缓存，不在本任务范围。

@@ -48,7 +48,7 @@ def _install_fake_pipeline(monkeypatch, measures, *, cell_count: int = 1,
                            staff_status: str = "pass") -> None:
     """monkeypatch 掉 CLI/review/truth；dump 用真实 measure/skeleton 构造器写盘。"""
 
-    def fake_run_cli(exe, unit, out_dir, review_root, timeout, until):
+    def fake_run_cli(exe, unit, out_dir, review_root, timeout, until, **kwargs):
         out_dir = Path(out_dir)
         write_skeleton_dump(out_dir, cell_count)
         if measure_dump:

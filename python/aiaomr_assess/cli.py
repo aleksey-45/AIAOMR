@@ -212,9 +212,34 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
 # CLI 调用
 # ---------------------------------------------------------------------------
 
+_CLI_HELP_CACHE: dict[str, str] = {}
+
+
+def _exe_run_help(exe: Path) -> str:
+    key = str(exe)
+    if key not in _CLI_HELP_CACHE:
+        try:
+            process = subprocess.run([str(exe), "run", "--help"], capture_output=True,
+                                     encoding="utf-8", errors="replace", timeout=30,
+                                     cwd=str(ROOT), check=False)
+            _CLI_HELP_CACHE[key] = (process.stdout or "") + (process.stderr or "")
+        except (OSError, subprocess.TimeoutExpired):  # pragma: no cover - 环境异常
+            _CLI_HELP_CACHE[key] = ""
+    return _CLI_HELP_CACHE[key]
+
+
+def _exe_supports(exe: Path, flag: str) -> bool:
+    return flag in _exe_run_help(exe)
+
+
+def _fast_path_enabled() -> bool:
+    """AIAOMR_ASSESS_FULL=1 时强制 full dump/review（A/B 基线复现用）。"""
+    return not os.environ.get("AIAOMR_ASSESS_FULL")
+
 
 def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: int,
-            until: str) -> dict[str, Any]:
+            until: str, *, dump_level: str | None = None,
+            review_level: str | None = None, review: bool = True) -> dict[str, Any]:
     # manifest.images 的顺序就是帧顺序（V 自上而下）；逐个文件传给 CLI，
     # 不用目录形式，避免“文件名自然序”与 manifest 顺序不一致时悄悄改变输入顺序。
     frame_args = [str(image) for image in unit.images]
@@ -228,11 +253,18 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         "--until", until,
         "--provider", "stub",
         "--dump",
-        "--review",
-        "--review-root", str(review_root),
-        "--review-group", unit.cls,
         "--json",
     ]
+    fast_path = _fast_path_enabled()
+    # 性能快路径（task-48）：assessment 按门需要选 dump/review 级别；旧 exe 不支持时回退 full。
+    if fast_path and dump_level is not None and _exe_supports(exe, "--dump-level"):
+        command += ["--dump-level", dump_level]
+    if review:
+        command += ["--review", "--review-root", str(review_root),
+                    "--review-group", unit.cls]
+        if fast_path and review_level is not None \
+                and _exe_supports(exe, "--review-level"):
+            command += ["--review-level", review_level]
     # 可选：manifest 声明单个小节的垂直结构（如 dev-only 的 staff+staff），原样传给 CLI。
     rows = unit.manifest.get("rows")
     if isinstance(rows, list) and rows:
@@ -715,7 +747,8 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     _clean(review_dir)
     review_dir.mkdir(parents=True, exist_ok=True)
 
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                    dump_level="core", review_level="minimal")
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     base = {
@@ -746,7 +779,9 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     if deterministic:
         second_out_dir = out_dir.parent / f"{out_dir.name}.run2"
         _clean(second_out_dir)
-        second = run_cli(exe, unit, second_out_dir, review_root, timeout, "measure")
+        # deterministic 第二跑只比 measure.json hash：JSON-only、无 review。
+        second = run_cli(exe, unit, second_out_dir, review_root, timeout, "measure",
+                         dump_level="json", review=False)
         second_run = {
             "duration_ms": second["duration_ms"],
             "exit_code": second["exit_code"],
@@ -841,7 +876,9 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "truth": {"type": "staff_symbols",
                   "path": display_path(unit.path / str(staff_truth.get("truth", "")))},
     }
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                    dump_level="core" if expected is not None else "json",
+                    review_level="minimal")
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     if first["status"] == "timeout":
@@ -885,7 +922,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
                 second_out_dir = out_dir.parent / f"{out_dir.name}.run2"
                 _clean(second_out_dir)
                 second = run_cli(exe, unit, second_out_dir, review_root, timeout,
-                                 "measure")
+                                 "measure", dump_level="json", review=False)
                 second_run = {
                     "duration_ms": second["duration_ms"],
                     "exit_code": second["exit_code"],
@@ -1011,7 +1048,8 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
                           "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
                           "schema": "missing"},
                 "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure")
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                    dump_level="json", review_level="minimal")
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     if first["status"] == "timeout":
