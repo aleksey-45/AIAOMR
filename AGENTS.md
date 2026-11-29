@@ -4,15 +4,12 @@
 
 ## 0. 简介
 
-AIAOMR 把贝斯谱图片识别成 Guitar Pro 5 文件（`.gp5`）。旧 Python v0 已整体归档，根目录开始 **C++ 重写**；
-当前只有文档，**尚无 CMake 工程和源码**。
+AIAOMR 把贝斯谱图片识别成 Guitar Pro 5 文件（`.gp5`）。根目录是 **C++ 重写**，当前在 measure 的 staff 子阶段（见 §1.4）。
 
 必读顺序：
 
 1. `docs/architecture/outline.md` —— **当前架构的唯一权威**（五层流水线、API、CLI、技术栈、里程碑）。
-2. `docs/architecture/survey/README.md` —— 旧版五份子系统审计的索引。
-3. `docs/architecture/survey/survey.md` —— 详细审计与方案对比；与 outline 冲突时以 outline 为准。
-4. `archive/aiaomr-python-v0/AGENTS.md` —— 旧版协作规则（只作历史参考，不再是本仓库规则）。
+2. `docs/architecture/survey/survey.md` —— 详细审计与方案对比；与 outline 冲突时以 outline 为准。
 
 一句话架构：
 
@@ -20,44 +17,23 @@ AIAOMR 把贝斯谱图片识别成 Guitar Pro 5 文件（`.gp5`）。旧 Python 
 recognition → purify → skeleton → measure → writers
 ```
 
-五层单向依赖；每层一个目录、只暴露 public API；`cli/` 只编排。本期只做 TAB，简谱暂不做；
-机械读谱为主，AI 审核流程保留但默认关闭；GP5 由 Python + PyGuitarPro sidecar 写出。
+五层单向依赖；每层一个目录、只暴露 public API；`cli/` 只编排。本期以 TAB 读谱为主（staff 子阶段读五线谱符号），简谱暂不做；
+机械读谱为主，AI 审核流程保留但默认关闭；GP5 由 **native C++ 子集编码器**写出，
+PyGuitarPro 只作 dev 测试 oracle（不进运行链）。
 
 ## 1. 现状
 
-### 1.1 仓库里有什么
+### 1.1 仓库入口
 
-| 路径 | 状态 |
-|---|---|
-| `README.md` | 项目入口：当前状态、必读文档、下一步 |
-| `docs/architecture/outline.md` | 现行架构纲要（v0.2） |
-| `docs/architecture/survey/survey.md`、`survey/` | 旧版审计与调研（事实参考，不是规范） |
-| `archive/aiaomr-python-v0/` | 旧 Python v0 全量归档：src/tests/tools/docs/corpus |
-| `.venv/` | 旧版 Python 3.10 环境，仅用于跑旧测试/对照，不是新项目运行时 |
-| `archive/out/` | 旧版运行产物（已归档）；不要当新项目输入 |
-| `assessment/` | 已迁移 6 个单元（4 ready / 2 dev-only）；见 `assessment/README.md` |
-| `src/`、`include/`、`tests/` | 目录骨架已建；CMakeLists 与源码文件属于 M0a |
-
-### 1.2 旧版能做什么（文档口径，未在新仓库复现）
-
-- class-3 干净图（五线谱 + 4 弦 TAB）：NIGHT DANCER 全曲可写出 `.gp5`；TAB 机器读在语料上 0 模型调用。
-- class-5 视频截图：打上花火 4 帧拼页实验覆盖整曲 107 小节，truth 完整；其它 class-5 页面不承诺。
-- 旧版约 176 个 `.py`、29,940 物理行；测试 120 文件 / 588 函数 / **876 收集用例**（845 passed / 31 skipped 为末次记录）。
-- 旧版存在的结构问题：分层名义化、`hints` 隐式契约、三套缓存、阈值散落、prompt/schema 双源、
-  不变量 A6/A10–A12 缺失、多重音符真相、语料门不可执行。详见 `survey/`。
-
-### 1.3 语料现状
-
-- 已迁移到 `assessment/`：P 类 `night_dancer`（4 页）、`old_man_and_sea`（1 页）、`kletka`（3 页）
-  从 `archive/out/p1/*/input/` 恢复；`hanabi`（4 帧，truth 107 小节）有完整 truth。
-- `yuai`、`stay_with_me` 有图无 truth，只作 dev smoke；`rokunen` 有 `truth.json` 但图片缺失，暂不建单元。
-- 新 `assessment/` 结构见 `assessment/README.md`；**目录名只用 ASCII**，显示名/原名放 `manifest.json`。
-- 缺图/缺 truth 的项显式标 `incomplete`，不假装通过。
+代码/文档/语料/评估入口见 `README.md` 与 `docs/architecture/outline.md`；`build/`、`third_party/`、`archive/out/` 不入库。
 
 ### 1.4 当前阶段
 
-当前处于 M0a：目录骨架已建，尚无 CMakeLists、源码、API 头与 CLI。下一步按 outline §5：
-M0 目录/API 骨架 → M1 recognition+purify(P) → M2 skeleton(P) → M3 measure(TAB) → M4 writers 端到端 → M5 V/S。
+当前处于 M3（measure）：TAB 读谱已通过 assessment 硬门；staff 子阶段在读五线谱休止/符头/符干/横梁，
+符尾 1–3 钩已接入（gallery S02 20 flags/36 hooks）；休止四/八/十六/三十二分已改由模板产出
+（形态学钩族已删除，64 分待做）；小节内临时记号 ♯/♭/♮（真实字形模板匹配）与附点已接入
+（docs/plan/20261124accidental_dot_plan.md）；节奏（时值/Beat）暂停，待重新设计。下一步按 outline §5：
+M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M5 V/S。
 
 不要把旧版数字当新仓库验收：旧精度/耗时依赖已归档的 `archive/out/`，新基线必须自己重冻（outline §1.1、§5）。
 
@@ -76,8 +52,18 @@ M0 目录/API 骨架 → M1 recognition+purify(P) → M2 skeleton(P) → M3 meas
 - 不写时间估计：AI 对工期的估计通常快约 50 倍；计划只写任务、依赖、验收、风险，不写“X 天/人日”。
 - 测试先行：先写失败测试/验收用例，再实现；没有测试的层不算完成。
 - 每层都要能 `--dump` 中间图/JSON；测试和人工审核共用同一导出。
+- 构建/测试操作规范见 [docs/build.md](docs/build.md)：日常用 Ninja preset、只构建目标，不要默认全量。
 - 改完报告：改了哪些文件、跑了什么命令、真实输出、未完成/风险。**没跑过的不要说跑过**。
 - 不顺手修无关 bug、不批量格式化、不跨作用域重构；发现新问题记到 backlog。
+
+**视觉动态调试**：unit test/日志定位不到、或问题涉及图像布局/几何（裁片、谱线、符头、符干、
+横梁、像素剖面）时，除常规 debug 外可直接看 assessment 派生裁片做动态调试——用 `read_image`
+本地看图、取行/列像素剖面、量坐标与厚度；不需要浏览器。
+
+- 图像样本只能来自 `assessment/` 原图或 CLI 已产出的裁片/图；**禁止合成页、代码生成图或改画样本**。
+- 调试产物只写 `build/tmp/` 或 `assessment/review/<timestamp>/`，不复制回仓库其它目录。
+- 记录证据：看了哪张图（路径+裁剪框）、像素/坐标测量值、结论与否定的依据；不要只写“看起来对”。
+- 视觉调试只做辅助定位；最终仍以单元测试/dump（如 `staff.json`）回归为准。
 
 ### 2.3 边界与红线
 
@@ -87,22 +73,21 @@ M0 目录/API 骨架 → M1 recognition+purify(P) → M2 skeleton(P) → M3 meas
 - **不猜**：判不准返回 `Abstain{reason}`；程序不补音符、不补休止、不猜时值。
 - 不用 GPU；不引入 AGPL 依赖、`homr`/`oemer`/`Audiveris`；新依赖必须先征得同意并写进 outline §4。
 - 测试默认离线：AI 用 `--provider stub` 回放；测试不得发真实网络请求。
-- 不提交 `out/`、`.venv/`、模型响应/密钥、二进制产物；不把 key 写进配置/日志/fixture。
+- 不使用/不提交 `out/`、`.venv/`、模型响应/密钥、二进制产物；不把 key 写进配置/日志/fixture。
+- **生成物只写 `assessment/review/<timestamp>/` 或系统临时目录**；不创建 `out/`，不把临时诊断图复制回仓库其它目录。
+- **人工审核展示**：只附 CLI/assessment 实际生成的图片链接（overlay/contact 原图）；不额外拼图、加框、裁切、做 contact sheet 或复制到新目录。需要看某页时，直接给对应生成文件的路径。
+- **审核图按大阶段输出**：每页每阶段一张 `page_XXX.<stage>.review.png`，后阶段叠加在前阶段上；staff 阶段画符头（品红 70% 椭圆填充）、符干（品红 1px）、横梁（亮紫 `#C77DFF` 70% 填充 + 1px）、符尾（亮粉 `#F48FB1` 70% 粗带）、临时记号 ♯/♭/♮ 与附点/休止附点（墨迹 100% 染绿，不画框/标签）；`--measure-index N` 额外输出单小节图。
 - 层间只通过 API：禁止 include 其它层的内部头；`cli/` 不放业务逻辑。
 - 不静默失败：所有错误返回 `Result<T>`；日志走 stderr，stdout 只放结果/事件流。
 
 ### 2.4 多 agent 并行
 
-- 同一文件同一时间只允许一个 agent 写；写作用域由 Lead 在任务板下发。
-- 开工先 `team_task_get`，用当前 revision `claim`；只改写作用域内文件，完成 `complete` 并报告。
-- 并行阶段**不要** `git add/commit`；由 Lead 统一提交。
-- 不跑全量端到端/真实 API；不写 tracked fixture；不擅自改 outline/survey。
-- 报告格式：文件、命令、真实输出、未验证项；跨作用域冲突列给 Lead。
+同一文件同一时间只允许一个 agent 写；开工用 `team_task_get` 取当前 revision 并 `claim`，只改写作用域内文件，完成 `complete`。
+并行阶段不 `git add/commit`；不跑全量端到端/真实 API；报告文件、命令、真实输出、未验证项。
 
 ### 2.5 何时停手
 
-- 架构/接口冲突、语料缺失导致无法验收、需要真实 API key、需要改 outline/survey：
-  停下来报告，不要“先写着再说”。
+架构/接口冲突、语料缺失、需真实 key 或改 outline/survey 时停下报告。
 
 ## 3. 代码规范
 
@@ -148,10 +133,8 @@ M0 目录/API 骨架 → M1 recognition+purify(P) → M2 skeleton(P) → M3 meas
 
 ### 3.5 Python 规范
 
-- Python 3.10+；只用于 `python/aiaomr_writer/`（PyGuitarPro sidecar）、assessment/测试工具。
-- 风格：ruff + black 默认；类型注解；不 import 业务层；sidecar 只读 JSON、只写 `.gp5`/结果 JSON。
-- 协议：stdin 一行 JSON 请求、stdout 一行 JSON 响应、stderr 日志；超时/错误码显式；原子写。
-- 依赖放 `requirements.txt`；不把 PyGuitarPro 逻辑扩散到 C++ 核心。
+Python 3.10+，只用于 `python/aiaomr_assess/`、assessment/测试工具；ruff+black、类型注解；
+PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。
 
 ### 3.6 配置、日志、提交
 
@@ -168,3 +151,4 @@ M0 目录/API 骨架 → M1 recognition+purify(P) → M2 skeleton(P) → M3 meas
 3. 中间产物可 `--dump`；错误/弃权路径有测试。
 4. 报告里给出真实命令与输出；未验证项明确列出。
 5. 代码通过格式/静态检查（clang-format/clang-tidy 或 ruff），无死代码/魔法数字。
+

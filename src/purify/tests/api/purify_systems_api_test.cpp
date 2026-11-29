@@ -167,7 +167,8 @@ TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify
     CHECK(page.restacked == false);
     CHECK(page.layout.empty());
     CHECK_FALSE(purify::detail::has_systems(set));
-    // 关闭开关时页面级字段与契约前口径一致：content 在页内、mask 同尺寸全 0、无 seams。
+    // 关闭开关时页面级字段：content 在页内、默认不产页面级 mask（只服务 dump/review
+    // 证据）、无 seams。
     CHECK(page.image.channels == 3);
     CHECK(page.image.width == kPageWidth);
     CHECK(page.image.height == kPageHeight);
@@ -177,13 +178,20 @@ TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify
     CHECK(page.content.y >= 0);
     CHECK(page.content.x1() <= page.image.width);
     CHECK(page.content.y1() <= page.image.height);
-    REQUIRE(page.mask.width == page.image.width);
-    REQUIRE(page.mask.height == page.image.height);
-    CHECK(page.mask.bits.size() ==
-          static_cast<std::size_t>(page.image.width) * page.image.height);
-    CHECK(std::all_of(page.mask.bits.begin(), page.mask.bits.end(),
-                      [](uint8_t bit) { return bit == 0; }));
+    CHECK(page.mask.empty());
     CHECK(page.seams.empty());
+}
+
+TEST_CASE("purify API: P 类即使 keep_page_mask 也不产页面级 mask",
+          "[purify][api][system]") {
+    purify::PurifyOptions options = base_options();
+    options.keep_page_mask = true;
+    const auto result =
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
+    REQUIRE(result.ok());
+    const purify::PurifiedPage& page = result.value().pages.front();
+    // P 不做 UI 检测，页面级 mask 恒全 0：没有信息可留，任何模式下都不分配。
+    CHECK(page.mask.empty());
 }
 
 TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][api][system]") {

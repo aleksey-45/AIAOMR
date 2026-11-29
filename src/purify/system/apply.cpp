@@ -146,7 +146,9 @@ std::vector<PurifiedPage> build_restacked_pages(const PurifiedSet& original,
             continue;
         }
         page.index = static_cast<int>(pages.size());
-        page.mask = make_mask(page.image.width, page.image.height);
+        if (options.keep_page_mask) {
+            page.mask = make_mask(page.image.width, page.image.height);
+        }
         page.systems = std::move(source.systems);
         page.restacked = true;
         page.layout.assign(declared.begin(), declared.end());
