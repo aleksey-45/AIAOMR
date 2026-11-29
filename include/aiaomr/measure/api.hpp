@@ -367,6 +367,9 @@ struct StaffSymbolOptions {
         double off_staff_tol_deg{0.55};
         double off_staff_min_evidence{0.78};
         double off_staff_max_gap_deg{2.5};
+        // M4：模板族聚类开关（8 模板）。默认 false 保持完整 16 模板（回滚开关）；
+        // true 时按 A/B 结果启用 ≤8 模板，检测成本更低但有轻微召回损失（见 spec）。
+        bool compact_templates{false};
         double outer_ring_scale{1.30};       // 外圈白环检查：椭圆放大倍数
         double outer_ring_white_min{0.55};   // 外圈（排除谱线行）白像素比例下限
         double dedup_dist_ratio{0.60};

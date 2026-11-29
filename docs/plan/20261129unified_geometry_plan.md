@@ -449,3 +449,53 @@ aspect 0.62–0.74）；V_row 的差异主要来自两位粘连块与视频线�
   Lead 记录的 45/188/958（当前树并发提交后基线为 48/203/958，A/B 同树前后完全一致）。
 - 测试：`aiaomr_measure_tests` 44 cases/223 assertions 全过；`ctest` 7/7 passed。
 - 回滚：tab_digits/tab_shapes 与 config 值/默认值/测试/spec 均为独立改动，可单独 revert。
+
+## 11. M4 落地（2026-11-29，staff 符头模板/WZNCC 门归一化）
+
+### 11.1 模板尺度与数量
+
+- `src/measure/staff/head_templates.*`：模板全部用 staff spacing（deg）表达（a=半长轴 deg，
+  `width=2a`、`height=2a·sqrt(1-e²)`），a/e/角度/孔径比沿用真实符头实测分布：
+  实心 a 0.62/0.66/0.70deg、e 0.785/0.807；二分 a 0.68/0.72、e 0.785/0.807；
+  全音符 a 0.89/0.95/1.01、e 0.848/0.872。
+- 默认仍为完整 **16 模板**（保证 gallery/P 硬门逐字节不变）；新增
+  `StaffSymbolOptions::NoteHeads::compact_templates`（默认 false，回滚开关），true 时聚类为
+  **8 模板**（实心 5 + 二分 2 + 全音符 1：去掉最重复的 a/e 组合）。
+- A/B（compact 模式，staff 裁片直读 probe，相对同 probe 默认）：kletka 480→480、
+  gallery 646→643、hanabi 320→320、da_shi 1141→1140、stay 726→724、yuai 470→471；
+  即 ≤3/曲 的轻微召回差异，systems/measures/TAB notes 不变。默认 off，未接入 toml（避免改变
+  现有配置契约；需要时用 API 选项开启）。
+
+### 11.2 WZNCC 门相对化
+
+- `head_scan.cpp`：新增 `relative_wz_min(scratch, family, fallback)`：
+  取本页已确认（raw NCC 过本族硬门）符头的 WZNCC 中位 × **0.85** 作主门，
+  clamp 到 **[0.50, 绝对 fallback]**（实心 0.68 / 全音符 0.52）；样本 <16 时用绝对 fallback。
+  绝对门只作 fallback/上界，不再唯一门。
+- 已确认符头的 WZNCC 同时写入 `HeadScanScratch.confirmed_wz`（按族累积）作标定与诊断；
+  raw 通过的检测判定保持旧逻辑不变。
+- 救援符头分数进 dump：staff.json evidence `notehead_score`，label `raw=… wz=…`；
+  raw 通过符头不写额外 evidence（P/kletka、gallery staff JSON 逐字节不变）。
+
+### 11.3 A/B（6 曲，--until measure，默认 compact=false）
+
+| unit | systems/cells/notes | heads | measure.json | staff.json |
+|---|---|---|---|---|
+| P/kletka | 17/65/479 → 不变 | 480 → 不变 | 逐字节相同 | **逐字节相同** |
+| P/staff_gallery | 23/88/640 → 不变 | 648 → 不变 | 同上 | **逐字节相同** |
+| V/hanabi | 13/69/248 → 不变 | 303 → 不变 | 同上 | 逐字节相同 |
+| V/da_shi | 48/203/958 → 不变 | 1049 → 不变 | 同上 | 仅 +74 条 `notehead_score` evidence（救援头诊断） |
+| V/stay_with_me | 30/120/640 → 不变 | 691 → 不变 | 同上 | 仅 +9 条 `notehead_score` |
+| V/yuai | 16/83/402 → 不变 | 469 → 不变 | 同上 | 仅 +12 条 `notehead_score` |
+
+结论：相对 WZNCC 门在 6 曲上**行为保持**（所有计数不变）；staff.json 差异仅为救援头诊断
+evidence（可解释、可回滚）。da_shi systems/measures/notes 48/203/958 未退化；P/kletka 与
+staff_gallery 的 staff/measure JSON 逐字节不变。
+
+### 11.4 测试/spec/回滚
+- `aiaomr_measure_tests` 44 cases/223 assertions、`aiaomr_skeleton_tests` 46 cases/289
+  assertions、`ctest` 7/7 全过。
+- `docs/spec/measure_spec.md` §4 更新：deg 模板、16/8 模板切换、相对 WZNCC 门公式、
+  evidence `notehead_score`。
+- 回滚：模板数量开关（compact_templates=false 回 16 模板）；相对门样本不足自动回退绝对门；
+  evidence 新增不影响任何 gate。

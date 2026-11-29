@@ -169,20 +169,24 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    滑弦斜线剔除 → 0–9 分类（双闸）；
 3. 按 x 分列（§3.3），每列内按弦号排序；不可读块/越界块只进 evidence（原因码），不猜；
 4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：实心符头模板用 (a, e) 参数化
-   （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴、e=离心率；取自真实符头测量：
-   a p25–p75≈0.641–0.690deg，e≈0.757–0.776，角度中位 -28.9°），不再用 width×height
-   的 2×2 网格。候选生成仍用 raw NCC 低门 0.35；家族复核门保留旧行为（实心 0.72、
-   空心 0.55）以保证 gallery/hanabi 逐字节不变。复核不过门时用**加权 ZNCC（WZNCC）**：
+   （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴（deg=staff spacing）、e=离心率；a/e/角度/
+   孔比取自真实符头测量，不再用固定 px 网格）。**模板尺寸以 deg 表达**：实心 a 0.62/0.66/0.70、
+   e 0.785/0.807（16 模板默认）；`HeadScanScratch` 另有 M4 聚类档 `compact_templates=true`
+   时 ≤8 模板（实心 5 + 二分 2 + 全音符 1，A/B 见表；默认关闭作回滚开关）。
+   候选生成仍用 raw NCC 低门 0.35；家族复核门保留旧行为（实心 0.72、空心 0.55）以保证
+   gallery/hanabi 逐字节不变。复核不过门时用**加权 ZNCC（WZNCC）**：
    WZNCC = Σw(I−μIw)(T−μTw)/√(Σw(I−μIw)²·Σw(T−μTw)²)，模板预生成权重图（墨 1.0、
    1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心族洞内 0.5），谱线行再降权 0.25，
-   候选附近 ±2px 做局部对齐取最大。真实裁片校准：da_shi 粘连实心头 WZNCC 0.682–0.733、
-   gallery P 假候选 ≤0.672、hanabi ≤0.574 → 实心门 **0.68**；全音符真值 0.526–0.528、
-   gallery ≤0.444、hanabi ≤0.511 → 空心门 **0.52**（再加实测墨环宽/高 1.2–2.6 的几何闸，
-   排除十六分休止钩）。WZNCC 不过时保留 raw 回退救援：实心 NCC≥0.58 + 椭圆内部实心墨≥0.85
-   （外圈白环下限 0.30）；空心 NCC≥0.40 + 填洞覆盖率≥0.82、洞圆度≥0.75、质心偏移≤1.3px。
+   候选附近 ±2px 做局部对齐取最大。
+   **WZNCC 门按同模板族相对分数**（M4）：用本页已确认（raw NCC 过本族门）符头的 WZNCC 中位
+   ×0.85 作主门，并 clamp 到 [0.50, 绝对 fallback]；样本 <16 时直接用绝对 fallback
+   （实心 0.68、全音符 0.52）。绝对门只作 fallback/上界，不再作为唯一门。救援候选仍叠
+   原有几何闸：实心 NCC≥0.58 + 椭圆内部实心墨≥0.85（外圈白环下限 0.30）；空心 NCC≥0.40 +
+   填洞覆盖率≥0.82、洞圆度≥0.75、质心偏移≤1.3px。诊断：`RawNoteHead.raw_ncc/weighted_ncc`
+   保留在内部结构；救援符头的分数写 staff.json evidence `notehead_score`（label `raw=… wz=…`），
+   raw 通过符头不额外写 evidence（保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
    `score_split_no_blank`（skeleton 未给 staff/tab 子图）时按 `tab_lines` 从整格兜底切出
-   staff 带再读符号。诊断：`RawNoteHead.raw_ncc/weighted_ncc` 保留在内部结构（JSON evidence
-   接线需 measure/api.hpp 变更，属 audit 任务范围）。
+   staff 带再读符号。
    休止模板（`rest_template_match`）同一套 WZNCC：模板墨 1.0、1px 过渡 0.6、3px 外环 0.2，
    整行全黑谱线降权 0.25；raw 容差门（coverage/precision/score）不过且 WZNCC≥0.82、
    coverage≥0.80、precision≥0.55 时补收（da_shi/gallery/hanabi 实测残差候选 WZNCC
