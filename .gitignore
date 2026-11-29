@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 build/
+build-*/
 dist/
 tools/gpverify/
 node_modules/
@@ -26,3 +27,6 @@ out/
 
 test_tmp/
 
+
+# Python 工具缓存
+.ruff_cache/

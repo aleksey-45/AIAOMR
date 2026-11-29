@@ -1,0 +1,65 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "dev-ninja",
+      "displayName": "Ninja Release (daily)",
+      "description": "Windows + VS 2022 Developer PowerShell；优先使用 VS 自带 ninja，避免 pip ninja 在沙箱下卡住。",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/ninja",
+      "environment": {
+        "PATH": "$env{VSINSTALLDIR}/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja;$penv{PATH}"
+      },
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "vs2022",
+      "displayName": "Visual Studio 2022 (debugger)",
+      "generator": "Visual Studio 17 2022",
+      "binaryDir": "${sourceDir}/build",
+      "architecture": {
+        "value": "x64",
+        "strategy": "set"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev-cli",
+      "configurePreset": "dev-ninja",
+      "targets": ["aiaomr"]
+    },
+    {
+      "name": "dev-measure-tests",
+      "configurePreset": "dev-ninja",
+      "targets": ["aiaomr_measure_tests"]
+    },
+    {
+      "name": "vs-cli",
+      "configurePreset": "vs2022",
+      "configuration": "Release",
+      "targets": ["aiaomr"]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "dev-measure-tests",
+      "configurePreset": "dev-ninja",
+      "filter": {
+        "include": {
+          "name": "aiaomr_measure_tests"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
