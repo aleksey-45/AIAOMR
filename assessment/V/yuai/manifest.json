@@ -36,5 +36,6 @@
     ]
   },
   "expected_version": 1,
-  "notes": "无 truth，仅 dev smoke。"
+  "notes": "无 truth，仅 dev smoke。",
+  "preserve_input_pages": true
 }

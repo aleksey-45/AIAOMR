@@ -4,13 +4,13 @@
   "display_name": "大石碎胸口",
   "class": "V",
   "frame_order": "top_to_bottom",
-  "stitch_domain": "video_row",
+  "stitch_domain": "ordered_sequence",
   "instrument": "bass",
   "source": {
     "kind": "video_screenshot",
     "origin_name": "大石碎胸口",
     "license": "internal-only",
-    "notes": "视频截图；无 truth，仅 dev smoke。purify 行模式 + skeleton 按印刷小节号排序。"
+    "notes": "视频截图；无 truth，仅 dev smoke。默认按输入页序（ordered_sequence）拼接；页序修正后不再使用 video_row 重排。"
   },
   "images": [
     "images/page_001.png",
@@ -46,5 +46,6 @@
     ]
   },
   "expected_version": 1,
-  "notes": "无 truth，仅 dev smoke；视频截图。新增原因：验证无序输入下 purify 行模式 + skeleton 按印刷小节号排序。page_005 为用户补充的 42-62 小节完整截图（补 52-56 TAB 半行）。"
+  "notes": "无 truth，仅 dev smoke；视频截图。新增原因：验证无序输入下 purify 行模式 + skeleton 按印刷小节号排序。page_005 为用户补充的 42-62 小节完整截图（补 52-56 TAB 半行）。",
+  "preserve_input_pages": true
 }

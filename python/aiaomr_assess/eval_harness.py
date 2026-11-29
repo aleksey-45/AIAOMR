@@ -193,6 +193,36 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
     if audit is None:
         result.update({"skipped": True, "reason": "audit.json 缺失"})
         return result
+    # task-80：C++ audit 已删除 uncovered candidate/site 检测（candidates 恒空）。
+    # 此时真值 P/R 无法计算（会变成假 FN/假 FP），必须显式 skipped 并保留像素指标。
+    summary = audit.summary or {}
+    if bool(summary.get("candidates_removed", False)):
+        result.update({
+            "audit_present": True,
+            "skipped": True,
+            "reason": "audit_candidates_removed",
+            "truth_annotations_skipped": len(truth.get("annotations") or []),
+            "audit_total_candidates": 0,
+            "sites_total": 0,
+            "tp": None,
+            "fp_benign": None,
+            "fp_unknown": None,
+            "fp_other": None,
+            "fn": None,
+            "unknown": 0,
+            "precision": None,
+            "precision_label_aware": None,
+            "precision_legacy_raw": None,
+            "recall": None,
+            "f1": None,
+            "normalized": {
+                "unexplained_ink_rate": summary.get("unexplained_ink_rate"),
+                "site_rate_per_100_symbols": summary.get("site_rate_per_100_symbols"),
+                "attachment_ratio": summary.get("attachment_ratio"),
+                "explained_coverage": summary.get("explained_coverage"),
+            },
+        })
+        return result
     cells = {int(cell["index"]): cell for cell in audit.cells}
     # ---- truth anchor 校验（task-56）：truth 记录 measure_crop_sha256；跨 dump 后 sha 不匹配
     # 的 cell/annotation 标 truth_anchor_stale，跳过而不是用错误 cell 制造假 FN。----

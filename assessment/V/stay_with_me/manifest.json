@@ -41,5 +41,6 @@
     ]
   },
   "expected_version": 1,
-  "notes": "无 truth，仅 dev smoke；视频截图。"
+  "notes": "无 truth，仅 dev smoke；视频截图。",
+  "preserve_input_pages": true
 }

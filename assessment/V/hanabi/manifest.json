@@ -51,5 +51,6 @@
       107
     ],
     "counts_gated": true
-  }
+  },
+  "preserve_input_pages": true
 }

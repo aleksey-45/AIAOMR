@@ -189,6 +189,29 @@ def write_report(report: dict[str, Any], report_path: Path) -> None:
     report_path.with_suffix(".md").write_text(render_markdown(report), encoding="utf-8")
 
 
+def _page_gate_cell(unit: dict[str, Any]) -> str:
+    """页语义门概要：ok/FAIL (mode)；老报告无 checks 时显示 —。"""
+    checks = unit.get("checks") or {}
+    if "page_gate_ok" not in checks:
+        return "—"
+    ok = bool(checks.get("page_gate_ok")) and bool(
+        checks.get("frame_order_gate_ok", True))
+    return f"{'ok' if ok else 'FAIL'} ({checks.get('page_semantics_mode', '?')})"
+
+
+def _page_sources_text(unit: dict[str, Any]) -> str:
+    sources = (unit.get("checks") or {}).get("page_sources") or []
+    parts = []
+    for entry in sources:
+        frames = entry.get("frames")
+        if isinstance(frames, list) and frames:
+            text = f"{frames[0]}..{frames[-1]}" if len(frames) > 1 else str(frames[0])
+        else:
+            text = str(entry.get("source_id", ""))
+        parts.append(f"p{entry.get('page')}:{text}")
+    return "; ".join(parts) if parts else "—"
+
+
 def render_markdown(report: dict[str, Any]) -> str:
     lines: list[str] = []
     summary = report.get("summary") or {}
@@ -217,8 +240,9 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("| class | id | status | systems act/exp | 显示格 act/exp | "
                      "整页格 act/exp | truth区 sum act/exp | 整页 sum act/exp | "
                      "structure_f1 | clef_key_time | multirest | crop | "
-                     "deterministic | fatal_free | review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "deterministic | fatal_free | page 门 | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---"
+                     "|---|---|---|---|---|")
         for unit in report.get("units", []):
             lines.append(
                 f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
@@ -230,13 +254,15 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_metric_cell(unit, 'clef_key_time_ok')} | "
                 f"{_metric_cell(unit, 'multirest_exact')} | {_metric_cell(unit, 'crop_ok')} | "
                 f"{_metric_cell(unit, 'deterministic')} | "
-                f"{_metric_cell(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
+                f"{_metric_cell(unit, 'fatal_free')} | {_page_gate_cell(unit)} | "
+                f"`{unit.get('review_dir', '')}` |")
     elif report.get("until") == "measure":
         lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
                      "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
                      "tab_slide act/exp | fabrication | coverage | abstain | crop | "
-                     "deterministic | fatal_free | audit cand | review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "deterministic | fatal_free | audit cand | page 门 | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---"
+                     "|---|---|---|---|")
         for unit in report.get("units", []):
             measure = unit.get("measure") or {}
             record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
@@ -256,7 +282,8 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_measure_metric(unit, 'crop_ok')} | "
                 f"{_measure_metric(unit, 'deterministic')} | "
                 f"{_measure_metric(unit, 'fatal_free')} | "
-                f"{_audit_cell(unit)} | `{unit.get('review_dir', '')}` |")
+                f"{_audit_cell(unit)} | {_page_gate_cell(unit)} | "
+                f"`{unit.get('review_dir', '')}` |")
         lines.append("")
         lines.append("## residual audit（record-only，疑似漏检提示）")
         lines.append("")
@@ -279,15 +306,44 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("- 该门只新增滑音维度，其它指标的分子/分母与判定不变；P 单元除 slide 失配外，"
                      "旧 verdict 不变。")
     else:
-        lines.append("| class | id | status | pages | warnings | review |")
-        lines.append("|---|---|---|---|---|---|")
+        lines.append("| class | id | status | pages | warnings | page gate | review |")
+        lines.append("|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             purify = unit.get("purify") or {}
             lines.append(f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
                          f"{len(purify.get('pages', []))} | "
-                         f"{len(purify.get('warnings', []))} | `{unit.get('review_dir', '')}` |")
+                         f"{len(purify.get('warnings', []))} | {_page_gate_cell(unit)} | "
+                         f"`{unit.get('review_dir', '')}` |")
     lines.append("")
 
+    page_units = [unit for unit in report.get("units", [])
+                  if (unit.get("checks") or {}).get("page_semantics_mode")]
+    if page_units:
+        lines.append("## 页面语义（page gate：purify pages/sources）")
+        lines.append("")
+        lines.append("- 口径：从 `<dump>/purify/report.json` 的 `pages[].source_id` 解析帧来源。"
+                     "`preserve_input_pages`（manifest 显式开启 + ordered_sequence）要求页数>=输入"
+                     "帧数（单帧超高切页允许多页）、每页 sources 唯一、页序=输入帧序、page_001 只"
+                     "含 frame 0；混合 sources 直接 fail。旧滚动 ordered 允许重叠/混合 sources"
+                     "（拼接语义），但 page_001 必须从 frame 0 开始且页首帧非降序；`video_row` 页"
+                     "由印刷小节号重排，只校验帧来源可解析且在输入范围。")
+        lines.append("- frame_order：声明 top_to_bottom/bottom_to_top 时要求 images 文件名顺序"
+                     "与声明方向一致，或 manifest 显式 `frame_order_source: manifest`（assessment "
+                     "按 images 数组原序传 CLI）。`page_scope` 目前无消费者，标记 deprecated、"
+                     "不参与判定。")
+        lines.append("")
+        lines.append("| unit | mode | page gate | pages/输入 | failures | page sources |")
+        lines.append("|---|---|---|---|---|---|")
+        for unit in page_units:
+            checks = unit.get("checks") or {}
+            failures = checks.get("page_gate_failures") or []
+            lines.append(
+                f"| {unit.get('class')}/{unit.get('id')} | "
+                f"{checks.get('page_semantics_mode')} | {_page_gate_cell(unit)} | "
+                f"{checks.get('page_count')}/{checks.get('page_count_expected')} | "
+                f"{'; '.join(str(item) for item in failures) or '—'} | "
+                f"{_page_sources_text(unit)} |")
+        lines.append("")
     staff_units = [unit for unit in report.get("units", [])
                    if unit.get("mode") == "staff"]
     if staff_units:

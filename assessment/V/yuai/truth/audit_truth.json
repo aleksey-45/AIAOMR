@@ -12,7 +12,15 @@
     16,
     23,
     26,
-    61
+    33,
+    35,
+    36,
+    37,
+    39,
+    61,
+    78,
+    80,
+    81
   ],
   "sampled_cell_refs": [
     {
@@ -65,9 +73,65 @@
       "method": "sha256"
     },
     {
+      "old_cell": 33,
+      "cell": 33,
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 35,
+      "cell": 35,
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 36,
+      "cell": 36,
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 37,
+      "cell": 37,
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 39,
+      "cell": 39,
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
       "old_cell": 61,
       "cell": 61,
       "measure_crop_sha256": "55525f95209b2540bfeaaffe1ad829f4ad07dc8b3deaab33383e271ce95c4cca",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 78,
+      "cell": 78,
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 80,
+      "cell": 80,
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 81,
+      "cell": 81,
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
       "anchor_confidence": 1.0,
       "method": "sha256"
     }
@@ -942,6 +1006,1540 @@
         1.0
       ],
       "anchor_old_cell": 61
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        319,
+        20,
+        357,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 270,
+        "ink_ratio": 0.2575187969924812
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "右侧 beam/符干邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        414,
+        20,
+        422,
+        35
+      ],
+      "content": {
+        "guess": "other",
+        "area": 68,
+        "ink_ratio": 0.325
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        1,
+        20,
+        8,
+        35
+      ],
+      "content": {
+        "guess": "other",
+        "area": 45,
+        "ink_ratio": 0.18095238095238095
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        384,
+        20,
+        390,
+        28
+      ],
+      "content": {
+        "guess": "head",
+        "area": 44,
+        "ink_ratio": 0.8333333333333334
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "beam/符干邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        22,
+        107,
+        26,
+        110
+      ],
+      "content": {
+        "guess": "other",
+        "area": 9,
+        "ink_ratio": 0.5833333333333334
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        159,
+        107,
+        163,
+        110
+      ],
+      "content": {
+        "guess": "other",
+        "area": 9,
+        "ink_ratio": 0.5833333333333334
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        296,
+        107,
+        300,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 8,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        68,
+        107,
+        71,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        114,
+        107,
+        117,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        205,
+        107,
+        208,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 80,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        251,
+        107,
+        254,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "7961b72bcf90da58692acc1fee6c4db783617cebb3fc672836f97e5365df4824",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        323,
+        20,
+        361,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 272,
+        "ink_ratio": 0.26127819548872183
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "右侧 beam/符干邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        3,
+        20,
+        23,
+        35
+      ],
+      "content": {
+        "guess": "other",
+        "area": 115,
+        "ink_ratio": 0.17666666666666667
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号 78 残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        388,
+        20,
+        394,
+        28
+      ],
+      "content": {
+        "guess": "head",
+        "area": 44,
+        "ink_ratio": 0.8333333333333334
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "beam/符干邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        418,
+        20,
+        424,
+        35
+      ],
+      "content": {
+        "guess": "other",
+        "area": 24,
+        "ink_ratio": 0.15555555555555556
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        209,
+        107,
+        213,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 8,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        73,
+        107,
+        76,
+        110
+      ],
+      "content": {
+        "guess": "other",
+        "area": 7,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        27,
+        107,
+        30,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        118,
+        107,
+        121,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        164,
+        107,
+        167,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        255,
+        107,
+        258,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 78,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        301,
+        107,
+        304,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "b3b0dd819c89a46e7b1eb66b73983666d0bc90ab2121824939f758ca46e13991",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        244,
+        19,
+        272,
+        31
+      ],
+      "content": {
+        "guess": "head",
+        "area": 212,
+        "ink_ratio": 0.41369047619047616
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "左侧 beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        3,
+        19,
+        23,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 136,
+        "ink_ratio": 0.22666666666666666
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号 39 残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        444,
+        19,
+        454,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 64,
+        "ink_ratio": 0.18
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        299,
+        25,
+        307,
+        33
+      ],
+      "content": {
+        "guess": "head",
+        "area": 42,
+        "ink_ratio": 0.4375
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "第二个 beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "true_miss",
+      "bbox": [
+        158,
+        187,
+        173,
+        202
+      ],
+      "content": {
+        "guess": "other",
+        "area": 36,
+        "ink_ratio": 0.08888888888888889
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB 行 \"/\" 滑音记号（tab_slide）未被检出（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        340,
+        105,
+        345,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 14,
+        "ink_ratio": 0.5
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        76,
+        105,
+        80,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 13,
+        "ink_ratio": 0.6875
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        125,
+        105,
+        129,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 13,
+        "ink_ratio": 0.6875
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        292,
+        105,
+        296,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 13,
+        "ink_ratio": 0.6875
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 39,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        27,
+        105,
+        31,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 12,
+        "ink_ratio": 0.5625
+      },
+      "measure_crop_sha256": "36f4d56c0a5a960c6dd36101474d3a20174e15249e23bc9165f6467ac7f2a780",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        293,
+        18,
+        323,
+        31
+      ],
+      "content": {
+        "guess": "head",
+        "area": 217,
+        "ink_ratio": 0.31025641025641026
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        161,
+        18,
+        195,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 178,
+        "ink_ratio": 0.19117647058823528
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "true_miss",
+      "bbox": [
+        165,
+        201,
+        180,
+        216
+      ],
+      "content": {
+        "guess": "other",
+        "area": 35,
+        "ink_ratio": 0.08444444444444445
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB 行 \"/\" 滑音记号（tab_slide）未被检出（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        1,
+        18,
+        6,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 21,
+        "ink_ratio": 0.11666666666666667
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号 37 残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        473,
+        18,
+        479,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 19,
+        "ink_ratio": 0.18055555555555555
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        22,
+        106,
+        26,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        308,
+        106,
+        312,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 9,
+        "ink_ratio": 0.5833333333333334
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        128,
+        106,
+        131,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 7,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        75,
+        106,
+        77,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 37,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        361,
+        106,
+        363,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "123008ff0ac86449263355029b1a1e67ddc99d36e52f07aa7901e30481e0d6d9",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        154,
+        18,
+        200,
+        32
+      ],
+      "content": {
+        "guess": "other",
+        "area": 264,
+        "ink_ratio": 0.16770186335403728
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "左侧 beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        259,
+        18,
+        289,
+        31
+      ],
+      "content": {
+        "guess": "other",
+        "area": 166,
+        "ink_ratio": 0.18205128205128204
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "第二个 beam 顶部邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        18,
+        22,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 83,
+        "ink_ratio": 0.13333333333333333
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号 35 残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "true_miss",
+      "bbox": [
+        169,
+        201,
+        184,
+        216
+      ],
+      "content": {
+        "guess": "other",
+        "area": 38,
+        "ink_ratio": 0.09333333333333334
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB 行 \"/\" 滑音记号（tab_slide）未被检出（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        477,
+        18,
+        483,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 20,
+        "ink_ratio": 0.19444444444444445
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        364,
+        106,
+        368,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 8,
+        "ink_ratio": 0.4166666666666667
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        78,
+        106,
+        81,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 7,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        131,
+        106,
+        134,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 7,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        312,
+        106,
+        315,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 7,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 35,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        26,
+        106,
+        28,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "428f238d2a08b8bc9912c11bd058ea062a2634dede82df1889096d100f446344",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 36,
+      "kind": "head",
+      "label": "unknown",
+      "bbox": [
+        404,
+        105,
+        434,
+        126
+      ],
+      "content": {
+        "guess": "head",
+        "area": 446,
+        "ink_ratio": 0.4587301587301587
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱行内大块墨迹（x~404-434,y~105-126），附近有 beam/符干，是否为漏检符头无法确认（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 36,
+      "kind": "rest",
+      "label": "unknown",
+      "bbox": [
+        155,
+        116,
+        180,
+        132
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 191,
+        "ink_ratio": 0.2275
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱行下方稀疏墨迹（x~155-180,y~116-132），可能是 rest/结构残片，无法确认（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 36,
+      "kind": "head",
+      "label": "unknown",
+      "bbox": [
+        456,
+        114,
+        471,
+        133
+      ],
+      "content": {
+        "guess": "head",
+        "area": 144,
+        "ink_ratio": 0.3543859649122807
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "右侧 beam 组邻域墨迹（x~456-471,y~114-133），可能是漏检符头，无法确认（task-64 逐格看 draw crop 标注，候选仅作定位线索）"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        285,
+        18,
+        307,
+        32
+      ],
+      "content": {
+        "guess": "other",
+        "area": 79,
+        "ink_ratio": 0.06493506493506493
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线/beam 顶部残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        516,
+        18,
+        525,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 38,
+        "ink_ratio": 0.12037037037037036
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        173,
+        29,
+        198,
+        32
+      ],
+      "content": {
+        "guess": "other",
+        "area": 34,
+        "ink_ratio": 0.32
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        1,
+        20,
+        7,
+        30
+      ],
+      "content": {
+        "guess": "other",
+        "area": 30,
+        "ink_ratio": 0.25
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号 36 残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        239,
+        29,
+        251,
+        32
+      ],
+      "content": {
+        "guess": "other",
+        "area": 27,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 36,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        329,
+        29,
+        341,
+        32
+      ],
+      "content": {
+        "guess": "other",
+        "area": 27,
+        "ink_ratio": 0.5555555555555556
+      },
+      "measure_crop_sha256": "ddbd005dede01a03f5d4c62b61e98e37b58cd5d0c314d951df32853a297d1969",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        295,
+        20,
+        309,
+        32
+      ],
+      "content": {
+        "guess": "head",
+        "area": 137,
+        "ink_ratio": 0.6190476190476191
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "beam/符干邻域残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        1,
+        20,
+        7,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 48,
+        "ink_ratio": 0.32142857142857145
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        513,
+        20,
+        518,
+        34
+      ],
+      "content": {
+        "guess": "other",
+        "area": 15,
+        "ink_ratio": 0.14285714285714285
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        137,
+        106,
+        142,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 11,
+        "ink_ratio": 0.5333333333333333
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        22,
+        106,
+        26,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        80,
+        106,
+        84,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        334,
+        106,
+        338,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        392,
+        106,
+        396,
+        109
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        32,
+        22,
+        34,
+        24
+      ],
+      "content": {
+        "guess": "other",
+        "area": 4,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "a320c35b27b5519ff661048e799806426375de34730bd3b873dcb31d4e3ed784",
+      "anchor_confidence": 1.0,
+      "evidence": "谱线残点（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        109,
+        97,
+        142,
+        105
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 264,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "谱行底 line 残段（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        326,
+        10,
+        335,
+        25
+      ],
+      "content": {
+        "guess": "other",
+        "area": 67,
+        "ink_ratio": 0.24444444444444444
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "右上印刷数字残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        1,
+        10,
+        5,
+        25
+      ],
+      "content": {
+        "guess": "other",
+        "area": 33,
+        "ink_ratio": 0.3
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "左上印刷小节号残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        208,
+        198,
+        222,
+        211
+      ],
+      "content": {
+        "guess": "other",
+        "area": 24,
+        "ink_ratio": 0.07142857142857142
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB \"/7\" 滑音/数字邻域残差（已检出）（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        293,
+        47,
+        295,
+        82
+      ],
+      "content": {
+        "guess": "other",
+        "area": 21,
+        "ink_ratio": 0.2
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "右缘竖线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        293,
+        188,
+        295,
+        198
+      ],
+      "content": {
+        "guess": "other",
+        "area": 17,
+        "ink_ratio": 0.7
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "右缘竖线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 81,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        293,
+        148,
+        295,
+        155
+      ],
+      "content": {
+        "guess": "other",
+        "area": 14,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "21f6dbd0f4d73f26128278bf0a6f06c1966d5fb39cffa73ab5a38a30c1f01c65",
+      "anchor_confidence": 1.0,
+      "evidence": "右缘竖线残差（task-64 逐格看 draw crop 标注，候选仅作定位线索）",
+      "benign_kind": "structural"
     }
   ],
   "audit_missed": [],
@@ -950,7 +2548,7 @@
     "target_dump": "build\\tmp\\eval_fixed\\yuai\\dump",
     "source_truth_sha256": "0c9d6f19f1565baf2717ad740a277ba52a6abd3d7b58ddc5f93a4f67da2d0196",
     "method_counts": {
-      "sha256": 36
+      "sha256": 16
     },
     "lost_annotations": 0,
     "system_map": {
@@ -971,7 +2569,8 @@
       "15": 15,
       "16": 16
     },
-    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。"
+    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。",
+    "task64_note": "task-64：每曲 sampled cell 8→16；新增 cell/annotation 均按 measure_crop_sha256 锚定。"
   },
-  "notes": "Phase0 最小 holdout truth：抽样 cell 的候选逐条标注；label=true_miss 为真实印刷内容漏检，benign 为已解释/UI/结构/压缩噪声，unknown 不参与 label-aware 分母。"
+  "notes": "Phase0 最小 holdout truth：抽样 cell 的候选逐条标注；label=true_miss 为真实印刷内容漏检，benign 为已解释/UI/结构/压缩噪声，unknown 不参与 label-aware 分母。；task-64 扩展：新增 sampled cells 33,35,36,37,39,78,80,81。"
 }

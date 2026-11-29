@@ -603,7 +603,20 @@ da_shi 仍是主 holdout。后续扩 truth 时优先把 unknown 逐条人工判�
 
 
 
-### 6.5 holdout 流程（unit-level）
+### 6.4.5 audit 只保留像素覆盖率统计（task-80）
+
+C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidates` 恒空，
+`summary.candidates_removed=true`、`candidate_total/site_rate=0`），只保留
+`explained_coverage`/`unexplained_ink_rate`/`mask_coverage_*`/`residual_ink_pixels` 等像素统计。
+影响：
+- `eval_harness` 遇到 `candidates_removed=true` 时把该 unit 的 audit truth 行标
+  `skipped=true, reason="audit_candidates_removed"`（`truth_annotations_skipped` 记录被跳过的标注数），
+  **不再计算/报告 site P/R/F1**，避免 candidates 恒空造成的假 FN/假 FP；归一化指标仍输出。
+- assessment 硬门（9/9）不读取 audit candidates/site（只做 smoke/record-only），不受影响；
+  da_shi/stay/yuai 的 audit truth 保留在仓库（不修改），仅评估时按 skipped 处理。
+- 全量 assessment 由 Lead 统一跑复核。
+
+### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` = `("da_shi_sui_xiong_kou", "stay_with_me", "yuai")` 三首；
    新 V 曲目默认先加入 holdout，不参与任何阈值/规则调参；holdout 只在改动完成后评一次，
@@ -631,3 +644,44 @@ da_shi 仍是主 holdout。后续扩 truth 时优先把 unknown 逐条人工判�
 - stitch truth 的 frame/band 引用依赖 purify 行模式分段输出；Phase 1 应独立冻结 band 表；
 - harness 不改 C++；归一化指标以 C++ `audit.summary` 为准，truth 侧 ink 权重仅作交叉校验；
 - 扩充顺序：da_shi 剩余 cell → hanabi 全部 69 cell 抽样 → night_dancer/old_man P scan → 新 V holdout。
+
+## 有序 V 审核前置清理（2026-11-29）
+
+- 页面 review 归因：da_shi page_001 拼贴的**主因是 video_row 内容重排**（重叠帧行被重新打包、
+  跨帧重复行进入同一页），UI/标题是次因。
+- 新有序语料（前端强制有序图片）走 `stitch_domain=ordered_sequence` + `music_roi_trim=true`：
+  拼贴前按谱线组裁掉 ROI 外标题/顶栏/底栏；ROI 内 UI 用 ui_profile/mask 抹白。
+- 回滚：`music_roi_trim=false` 恢复旧 content box 行为（P/hanabi/stay/yuai 基线逐字节不变）。
+- 旧 V 单元（P/hanabi/stay/yuai）在默认关闭下与基线逐字节一致；新语料 page_001 由 Lead 复核。
+
+## 有序 V 页边界（2026-11-29, task-65）
+
+- 默认 `preserve_input_pages=true`：ordered_sequence 每个输入图/帧独立成页，页序=输入页序；
+  输出尺寸仍 ≤ max_side（单图超高在帧内切/降采样）。
+- A/B（默认 on vs 关）：
+  - da_shi ordered_sequence：on=17 页（17 张输入图一图一页），off=6 页（按 max_side 跨帧打包）。
+    page_001 复核路径见 review 时间戳目录（单图一页后 page_001 只含第 1 张图系统）。
+  - hanabi：on 4 页 / off 2 页，skeleton 13 systems/69 measures 两者一致。
+  - stay：on 17 页 / off 3 页，30/120 一致。
+  - yuai：on 8 页 / off 2 页，16/83 一致。
+  - P/kletka 等扫描路径不走 system_stitch，不受影响（17/65 不变）。
+- 归因：页数变化只来自页边界；skeleton/measure 计数不变（按印刷号/内容读数，与分页无关）。
+
+## cut-plan 接线（task-75）
+
+- `stitch_systems_ordered` 现在按 `plan_pages()` 的 CutPage 逐页 render；page 元数据
+  `cut_page_index/cut_first_band/cut_last_band/cut_preserve_input_pages` 随页输出，供页门/复核。
+- 页宽=该页输入帧宽；single band 超高/坏 span → `cut_plan_fallback` 显式回退（旧增量 flush），
+  不静默缩放；legacy（`preserve_input_pages=false`）走按高度打包。
+- 修复要点：页间 flush 后必须把 page.image.width/mask 重置为该页 band 宽度，否则宽帧输入
+  会按全局 min 宽越界（da_shi/stay/yuai 曾 SIGSEGV）；改 StitchedPage 布局后必须 clean rebuild
+  （stale object ABI）。
+- A/B：da_shi ordered 17 页/page_001 第一图；legacy 6 页；hanabi/stay/yuai 页数 4/17/8 与
+  skeleton 计数不变；P 3 页不变。
+
+## preserve 页序修复（task-77）
+
+- 复现：stay/yuai ordered_sequence purify report `pages[].source_id` = 0,1,2,3,4,3,5,4,5...（同帧页被后帧页夹开）。
+- 根因：dedupe/merge 的 kept=ref 替换让 deduped band 序列不再按 source frame 单调；cut plan 只按“连续同帧”切页。
+- 修复：preserve_input_pages + ordered 时对 deduped band 序列按 source_frame 稳定分组（帧内顺序不变）再 plan/render；页序=输入帧序，单帧可多页、每页 source_frames 唯一。
+- A/B：all V 页 source_id 单调；stay 12 页、yuai 7 页（=输入帧数，原本 17/8），skeleton 计数 30/120、16/83 不变；hanabi 4 页 13/69 不变且 PNG/skeleton 逐字节一致；da_shi 17 页 47/195；P/kletka 3 页、gallery 不变。
