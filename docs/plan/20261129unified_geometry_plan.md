@@ -1,0 +1,264 @@
+# V/P 统一几何方案（Phase 0：过拟合盘点 + 规格 + parity 计划）
+
+状态：Phase 0（只读盘点，未改代码）。范围：`src/skeleton/**`、`src/measure/**`（staff/TAB）、`configs/skeleton.toml`、`configs/measure.toml`。
+目标：停止“每加一首 V 就修一个特判”，把 P（清晰扫描/截图）与 V（视频截图）收敛为**同一套几何判定 + 成像域参数**。
+
+---
+
+## 0. 结论摘要
+
+- 当前 V/P 差异被实现成了**两套阈值、两套模板、两套判据分支**，而不是“同一几何、不同成像参数”。最典型：
+  - 印刷号：`[skeleton.video]` 一整套 V 专用尺度（字号带/合并/锚定/拆字/局部灰度），加 V 软模板（仅 digit 1）、`4→1` 形状特判、V 专用预滤。
+  - TAB 字形：P 三曲 truth 反推软模板 + hanabi truth 反推软模板，两套分开（**标定集=评测集**）。
+  - 多小节休止粗条：P 与 V 两套 coverage/run/thickness 门。
+  - 页面结构：V 独有的 row-mode 行兜底、跨页按印刷号排序、视频 UI 竖线伪小节合并。
+- 近几轮为个案加的 rescue（da_shi cell18/96/127/128、cell25/52/53、TAB 线恢复、multi-rest 收紧）多数是**在错误层打补丁**：几何阈值以语料分数（NCC/WZNCC 绝对值）或 px 绝对值表达，换曲/换分辨率即失效。
+- Phase 0 建议：先建立“成像域参数”与“符号几何规格”两层模型（§2、§3），再按 §5 分阶段删除/合并；Phase 1 只做**低风险合并**（两套阈值合并为一套 + 参数化），并用 gallery P 逐字节基线与 V 冻结基线守住回归。
+
+---
+
+## 1. 过拟合点全量盘点
+
+风险等级：H=换曲/换分辨率高概率复发；M=有复发可能；L=合理但可归一化。
+“归一化方案”列给出目标单位：deg=五线间距；spacing=TAB 弦距；ratio=字形/线宽比；img=成像域参数。
+
+### 1.1 skeleton：V-only 分支 / 特判
+
+| # | 位置 | 当前作用 | 风险 | 为何过拟合 | 归一化/处置 |
+|---|---|---|---|---|---|
+| S1 | `src/skeleton/api.cpp:578-596`、`710-782` | `video_scale` 时把“窄伪格（≤3.0deg）+ 边界彩色 UI 竖线 + 格内无字形墨”并回相邻小节 | H | 判断依赖 px 常量与固定色度阈值（见 S2），且只有 V 路径调用；P/S 不经过 | 把“UI 竖线/播放头”识别上移到 purify（输出 UI mask/provenance），skeleton 只处理“已知非墨线”；若保留，阈值改 deg 且色度阈值由页面 UI 颜色统计得出（img） |
+| S2 | `src/skeleton/api.cpp:624-632` | UI 伪小节常量：宽 ≤3deg、白/彩色比 0.5、字形墨比 0.01、边界搜索 ±2px、排除线行 ±3px、chroma 60/40、luma 170/110 | H | 全部 px/固定灰度常量，绑定 bilibili 进度线样式 | 移入 purify 的 UI 检测；色度/亮度阈值用页面内 UI 色聚类（img），px 搜索窗改 0.1deg |
+| S3 | `src/skeleton/api.cpp:997-1102` | `recover_uncovered_rows`：在未被 system 覆盖的空档里容错补回整行，仅在 `page.system_origins` 非空（行模式跨帧合并页）时跑 | M | 依赖 purify 拼接证据的补丁；根因是 purify 打包/线组检测失败 | 根因修在 purify：行模式页必须输出完整 system 列表；本函数降级为 debug 开关，最终删除 |
+| S4 | `src/skeleton/api.cpp:1130-1131`、`1194-1256` | `sort_systems = options.video_scale`：V 跨页收集全部行、按行首印刷号排序后再处理；P/S 按页顺序 | H | 页面顺序本应由 purify 的 system provenance/滚动顺序决定；用“读出来的印刷号”当排序 key 会把误读放大成结构错误 | purify 提供可靠 system 顺序（origins+排序）；skeleton 不再按内容排序；`filter_system_plan_keys`（下条）随之删除 |
+| S5 | `configs/skeleton.toml:140-142`、`src/skeleton/system/printed_chain_check.cpp` | V 排序 key 合理性过滤：key > 中位数×4 丢弃；相邻跳变 > 中位跳变×6 记 warning | M | 为“印刷号误读导致行乱序”打的补丁，阈值是经验倍数 | 随 S4 删除；印刷号误读应作为 warning/abstain，不参与结构排序 |
+| S6 | `src/skeleton/meta/meta.cpp:50-58` | V 的 header 回退带：`band_pad=max(0.35,1.2)deg`、`window=max(?,13.0)deg` | M | 固定 1.2/13.0deg 是视频模糊下的经验值；P 用另一套 | 统一用“谱表带 + 字形带”几何：pad=0.5deg、window=0.8×（本行谱线宽/内容宽度）；模糊只影响阈值高低，由 img 参数缩放 |
+| S7 | `src/skeleton/meta/meta.cpp:78-80` | V 谱号高度门 ×0.88 | M | 视频压缩把谱号压到 3.29deg，硬编码 12% 放宽 | 改为“谱号高/谱表高”比例门（P/V 实测同分布），不按类给系数 |
+| S8 | `src/skeleton/meta/meta.cpp:150-156` | V 谱号两点糊成一块：高度 ≤1.8× dot_max 时按两点计（weight=2） | M | 视频糊点特判；P 两点正常 | 用“面积/高宽比”判断“点对合并”而非类分支；对 P/V 同一判据 |
+| S9 | `src/skeleton/meta/meta.cpp:93-96` 等 | 谱号列段宽度硬上限 `width_deg > 5.5`（字面量） | M | 魔法数、未配置化 | 改为题面表宽/deg 比例（如 ≤0.35×谱表宽） |
+| S10 | `src/skeleton/meta/measure_signatures.cpp:153-161` | V 首格“拍号读不出时按结构组件再裁一次” | M | 视频粘连/模糊导致读数不过闸的补丁；P 不跑 | 拍号读取整体改为“结构优先 + 读数兜底”，两类同路径；仅保留 img（模糊→模板多尺度） |
+| S11 | `src/skeleton/system/lines.cpp:163-176` | TAB 线恢复：`kRecoveryMinCoverage=0.55` 常量，宽扫灰度行补 4/5/6 连 TAB 组 | H | 为 da_shi 行模式页 10 个 cell 的 TAB 覆盖不足打的补丁；0.55 是绝对覆盖率 | 线覆盖率阈值改为“相对本页线行覆盖率分布”的自适应分位（如 ≥0.55×median 正常线覆盖），P/V 同公式；恢复逻辑保留但参数归一化 |
+| S12 | `src/skeleton/system/printed_count.cpp:204-230` | 多小节粗条：V 用 coverage 0.40/run 0.30/thickness 0.35deg，P 用 0.50/0.50/0.20deg | H | 同一语义（粗条明显厚于谱线光栅）给了两套绝对值；M18 谱线光栅 0.20deg 骗过旧门后只把 V 门调高 | 统一为“粗条厚度 ≥ 3×本系统谱线光栅厚度（用实测线厚 px→deg）且 ≥1.5×字形笔画厚”，coverage/run 用同一套（0.45/0.45）；删除 video 组 |
+| S13 | `src/skeleton/system/printed_count.cpp:53-107`、`kVideoCountSoftHex` | 计数大字 V 软模板（digit 1，hanabi 反推） | M | 每类/每曲补一个模板，标定集=评测集 | 用运行时可生成的多尺度/多笔画粗细模板渲染（见 §3.2），不为某数字/某曲加样本 |
+| S14 | `src/skeleton/system/printed_number.cpp:47-95` | `fix_video_four_as_one`：V 下把“像 4”的窄字形改判 1 | H | 针对 da_shi 行模式页“21→24”的一次性规则 | 给 digit 1 建立正确模板 + 模板多尺度匹配；删除形状特判（P/V 同判据） |
+| S15 | `src/skeleton/system/printed_number.cpp:128-132`、`179` | V 下先按 `scale.glyph_min_h_deg` 预滤；V 的 digit margin=0 | M | V 专用字号带 + V 不要求第一名分差 | 模板归一化后字号带统一为“数字高/谱线距 ∈ [0.35,2.2]”；margin 统一（如 0.03），不再按类置 0 |
+| S16 | `src/skeleton/config.cpp:339-401`、`configs/skeleton.toml:166-198` | `[skeleton.video]` 21 个 V 专用键（字号带/合并间隙/锚定/局部灰度/拆字/计数粗条） | H | 两套参数表长期漂移；新增 V 曲时逐曲调参 | 合并为单表 `[skeleton.printed]` + `[skeleton.count]`；只保留“局部对比度阈值”这一成像域参数（由页面暗墨对比度估计，img） |
+| S17 | `src/skeleton/system/printed_number.cpp:513-537`、`printed_chain.hpp:51-74` | `NumberScale` 按 `video_scale` 二选一填充（band/height/accept/merge/anchor/local_cut/split…） | H | 类分支进入核心读数逻辑 | 改为 `NumberScale` 由单一配置 + `ImagingParams{blur_px, contrast, line_thickness_deg}` 推导；删除 bool 分支 |
+| S18 | `src/skeleton/system/printed_number.cpp:128`、`printed_count.cpp:156-157`、`197` | 注释/规则：V 才允许 digit 1、V 才走字号预滤/特殊 accept | M | “P 不会出现 1 开头计数”等语料假设 | 几何判据不假设语料出现集；digit 1 作为常规模板存在 |
+
+### 1.2 skeleton：px / 绝对尺寸阈值（非 V 专用但会随分辨率失效）
+
+| # | 位置 | 作用 | 归一化建议 |
+|---|---|---|---|
+| S19 | `configs/skeleton.toml:112-126`、`config.cpp:122-125,142-157,202-218,323-337` | `bar_cluster_gap_px`、`min_measure_width_px`、`max_crop_px`、`header_left_run_min_px`、`line_row_pad_px`、`mark_*_merge_px`、`count_bottom_clear_px`、`count_bar_row_pad_px`、`count_line_row_pad_px` | 凡 >3px 的改 deg（乘 system.deg）；≤3px 的保留 px 但注明是“抗锯齿/线宽余量”，并由 img.line_thickness_px 缩放 |
+| S20 | `src/skeleton/api.cpp:400-520` | `polish_system_lines` ±2px 精修（注释称契约几何口径） | 可保留：这是“把线位拉回整数像素”，不是符号判据；但文档化并纳入 img 参数 |
+| S21 | `src/skeleton/measure_split/measure_split.cpp:153-154` | 1px 细竖线丢弃（“真实小节线约 0.1deg 宽”） | 改“宽度 ≥ 0.5×本页典型小节线宽（deg）”相对判据，避免 4K/720p 差异 |
+| S22 | `src/skeleton/crop/crop.cpp:192` | 装饰裁剪后“再吃 2px” | 保留（线宽余量），由 img.line_thickness 缩放 |
+| S23 | `src/skeleton/meta/meta.cpp:232`、`measure_signatures.cpp:54-63` | header 窗口像素数、`line_row_pad_px`（默认 1） | pad 保留 px（线宽余量）；窗口统一 deg |
+
+### 1.3 measure/tab：V-only 与语料反推模板
+
+| # | 位置 | 当前作用 | 风险 | 处置 |
+|---|---|---|---|---|
+| M1 | `src/measure/tab/tab_glyph_templates.cpp:30-66` | P 软模板：来源 = `assessment/P/{kletka,night_dancer,old_man_and_sea}` 的 **truth 反推字形标签**（每数字 3 个 k-means 变体） | H | 模板是“truth 拟合”的，换曲/换字体即偏；改为运行时可生成的多尺度/多粗细字形渲染模板（§3.2），truth 只用于验证 |
+| M2 | `src/measure/tab/tab_glyph_templates.cpp:67-98` | V 软模板：来源 = `assessment/V/hanabi` truth 反推，**标定集=评测集**（注释自认，无独立 V holdout） | H | 同 M1；删除 V 专用软模板，改为通用模板 + img（笔画粗细/模糊）变换 |
+| M3 | `src/measure/tab/tab_glyphs.cpp:233-300`、`tab_glyphs.hpp:5,33` | `GlyphClassifier(video_scale)` 追加 V 软模板 + 64px 腐蚀 thin 模板 | M | 模板库按类分裂；统一模板库，thin/thick 由运行时形态学生成（已有 64px 腐蚀能力，改为对通用模板生成） |
+| M4 | `configs/measure.toml:40-46`、`src/measure/config.cpp:111-121`、`tab_digits.cpp:239-282`、`tab_shapes.cpp:17-27` | V 专用数字块宽/高、括号高/宽/高带 | M | 改为“块高/弦距、块宽/字形高”比例；括号用“高/数字高、宽/数字高”比例，一套参数 |
+| M5 | `src/measure/tab/tab_digits.cpp:14-17` | 注释承认“P 页 TAB 弦距 30/35/53px、V/hanabi 26px”，但阈值设计尽量用弦距 | L | 已是正确方向；补充“弦距估计置信度”与异常回退（若弦距 < 1.2×deg 或 > 2.2×deg 判异常） |
+
+### 1.4 measure/staff：rescue 与语料分数阈值
+
+| # | 位置 | 当前作用 | 风险 | 处置 |
+|---|---|---|---|---|
+| H1 | `src/measure/staff/head_scan.cpp:36-59` | WZNCC 门：`kSolidHeadWzMin=0.68`、`kWholeNoteWzMin=0.52`；注释标定区间来自 da_shi/gallery/hanabi 具体 cell 分数 | H | 分数绝对值与语料绑定；改为“同一模板族的形状残差归一化”（interior ink/ring white/hole ratio 等几何量），WZNCC 只做辅助证据 |
+| H2 | `src/measure/staff/head_scan.cpp:46-50` | raw NCC 回退救援（`kSolidRescueNccMin=0.58`、`kSolidInteriorInkMin=0.85`）+ 与 WZNCC 并集 | H | 两套救援并集（cell96 回退教训）；统一成单一评审函数（模板分+几何证据），删除并集 |
+| H3 | `src/measure/staff/head_scan.cpp:52-59`、`620-650` | 空心头救援：`kHollowRescueMinMeasuredAspect=1.2–2.6`（为 gallery cell7 假阳加的）、coverage/circularity/centroid 门 | M | 这些是“字形形状比”，方向正确；保留但移入模板族统一判据，不写具体 cell |
+| H4 | `src/measure/staff/head_scan.cpp:229-275` | `refine_off_staff_solid_head`：±10px 搜索“椭圆内部墨≥0.80+外圈白≥0.45” | H | 为 da_shi printed137 列加的；实测该列无印刷符头（只有符干+梁），当前语料无正例→**死代码**；删除或改为“线外外推容差”通用规则（不搜索） |
+| H5 | `src/measure/staff/head_scan.cpp:455-500`、`include/aiaomr/measure/api.hpp` NoteHeads `off_staff_*` | 谱线外放行：离谱外线 ≤2.5deg、证据≥0.78、容差 0.55deg | M | 方向可保留（合法加线音），但证据量应统一为几何比；删除 blob 搜索后只保留网格外推容差 |
+| H6 | `src/measure/staff/rest_template_match.cpp:14-15`、`250-266` | 休止救援 `kRestRescueWzMin=0.82` + coverage/precision 兜底；注释“校准后调低” | M | 分数阈值与语料绑定；改为“覆盖率/精确率 + 形状权重”几何判据，WZNCC 仅辅助 |
+| H7 | `src/measure/staff/staff_symbols.cpp:178-195` | `score_split_no_blank` 兜底：无 staff/tab 子图时按 `tab_lines` 从整格切 staff 带 | H | 根因是 skeleton 裁片契约（V row-mode 没给子图，da_shi cell96/88/123）；应在 skeleton 保证 P/V 都输出 staff/tab 子裁片，然后删除兜底 |
+| H8 | `src/measure/staff/staff_symbols.cpp:389-404` | off-staff 容差档位（0.55deg）+ 证据门 | M | 参数已进 API（内部默认）；建议改为“线外每 step 容差 0.25deg，上限 1.0deg”的通用外推模型 |
+| H9 | `src/measure/staff/beam_scan.cpp:208`、`227-231` | `abs(dx)<1.5px`、`+2px`、`stem_width=max(2.0, …)` | H | 符干量化到 1px 时梁厚 ratio 门失效（V 雨爱 86/126 对）；改“符干宽 ≥ 0.08deg”与“梁厚 ≥1.5×实测线宽”，px 只做下限保护 |
+| H10 | `src/measure/staff/stem_scan.cpp:95-99`、`198`、`227` | 符干漂移/贴附/宽上限 px（`drift_px`、`attach_px`、`width_max_px`） | M | 改 deg（如 drift ≤0.15deg、attach ≤0.25deg、width ≤0.35deg） |
+| H11 | `src/measure/staff/staff_common.hpp:30-35`、`rest_candidates.cpp:136-182`、`rest_config.cpp:77-90` | 谱线行容差 `tol_px=1.0`、`max_thickness=3`、休止行间隙 `hook_row_gap_px`、`line_row_pad_px` | M | 线宽余量保留 px 但乘 img.line_thickness_scale；`hook_row_gap_px` 改 deg |
+| H12 | `src/measure/tab/tab_slides.cpp:29`、`244-253` | Hough 下限 px（`min_length_px`、`max_gap_px`） | M | 改 spacing 单位（已部分用 deg），统一为“≥0.5×弦距” |
+| H13 | `src/measure/staff/connector_scan.cpp:16-21`、`67` | tie/slur 去谱线/去符干外扩 1px、弧厚 1–3px@deg17 假设 | M | 外扩/厚度改 deg（0.05–0.2deg），按实测线厚缩放 |
+
+### 1.5 测试/评估侧的语料绑定
+
+| # | 位置 | 风险 | 处置 |
+|---|---|---|---|
+| T1 | `src/measure/tests/diagnostics/tab_assessment_test.cpp:36-143` | 用 `unit.video` 手动切 video_scale/clean_video_ui | 合理（成像域开关）；Phase 1 改为由 `ImagingParams` 推导，测试显式给参数 |
+| T2 | `src/skeleton/tests/unit/printed_number_test.cpp:98-116`、`multirest_test.cpp:89-114` | 测试按 `video_scale=true/false` 覆盖两套逻辑 | 合并后改为“同一逻辑 + 不同 img 参数”的参数化用例 |
+| T3 | `src/measure/tests/unit/test_head_scan_rescue.cpp` | 合成 fixture 覆盖 rescue；无真实 P/V parity 样本 | 补 §4 的 P/V 同符号 parity fixture |
+
+---
+
+## 2. 统一页面/符号几何规格（目标模型）
+
+### 2.1 坐标与尺度
+
+所有几何判定只允许三种单位：
+
+1. **staff deg**：`deg = median(staff_lines[i+1]-staff_lines[i])`（skeleton 已有）。
+2. **TAB spacing**：`spacing = median(tab_lines[i+1]-tab_lines[i])`（measure 已有）。
+3. **无量纲 ratio**：符号尺寸/字形高、线宽/deg、面积/deg²。
+
+禁止：直接用 px 表达“符号尺寸/位置/厚度”；px 只允许两类例外：
+- 抗锯齿/线宽余量（≤3px，且乘 `img.line_thickness_scale`）；
+- 整数网格取整（线位精修）。
+
+### 2.2 成像域参数（P/V 唯一允许的差异）
+
+每页/每系统估计一次，进入 `ImagingParams`（新内部结构，不进 public API）：
+
+```
+struct ImagingParams {
+  double deg;                  // 谱线间距（px）
+  double tab_spacing;          // TAB 弦距（px）
+  double line_thickness_deg;   // 谱线光栅厚度（px→deg；P≈0.05–0.10，V≈0.15–0.20）
+  double stroke_thickness_deg; // 符号笔画厚度（由字形统计）
+  double blur_px;              // 边缘过渡宽度（梯度估计）
+  double contrast;             // 墨/纸对比（0–1）
+  double ui_mask_coverage;     // 页面中 UI 叠色/播放头比例（purify 提供）
+  bool   local_contrast_cut;   // 是否用局部阈值（浅灰数字）
+}
+```
+
+允许按类（P/V）不同的仅有：
+- 是否启用 UI mask / local contrast cut（由 purify 的成像证据决定，而不是 `--class` 标签）；
+- 模板渲染的笔画粗细/模糊核（由 `stroke_thickness_deg`、`blur_px` 生成）；
+- 预处理（去 UI 色、局部二值化）。
+
+**不允许**：两套阈值表、两套模板库、按语料/unit/cell 的条件分支。
+
+### 2.3 符号几何规格（统一判据）
+
+| 符号 | 规格（单位 deg/ratio） | 备注 |
+|---|---|---|
+| 实心符头 | 椭圆 (a,e)：a≈0.62–0.70deg，e≈0.785–0.807，角度 −35°；外形：内部墨 ≥0.85、外圈白 ≥0.5（附着时降权而非降门） | 模板仍多尺度匹配；几何比不随类变 |
+| 空心符头 | 环内/外半轴比 0.55–0.58；墨环宽/高 1.2–2.6；洞圆度 ≥0.75、质心偏 ≤0.15deg | 现有值已是 ratio，保留 |
+| 休止（4/8/16/32） | 模板归一化高 1.6–3.2deg、宽/高 0.4–1.2；coverage/precision 门固定；行/符干附着通过权重降权（WZNCC 权重 1/0.6/0.2） | 统一一套模板与权重 |
+| 印刷号 | 数字高/deg ∈[0.35,2.2]，宽/高∈[0.12,0.90]，面积/deg²≥0.008；连接距离 ≤0.6deg、底边差 ≤0.15deg | P 实测 0.93–0.94，V 被模糊拉宽；用同一带 |
+| 计数大字 | 高/deg ∈[0.7,3.2]；粗条厚 ≥3×`line_thickness_deg` 且 ≥1.5×`stroke_thickness_deg`；粗条覆盖率 ≥0.45、run ≥0.45、跨度内字形墨 ≤0.02 | 替换 P/V 两套粗条门 |
+| 小节线/UI 竖线 | 真小节线宽 ≥0.5×本页线厚；UI 竖线由 purify UI mask 排除；伪格合并仅对“已确认 UI 竖线”生效 | 删除彩度 px 常量 |
+| 谱号/拍号/调号 | 谱号高/谱表高 ∈[0.75,1.1]；点对面积/高比；拍号数字高/deg ∈[0.7,1.4]；窗口 = 内容宽/谱表宽比例 | 删除 ×0.88、1.8、5.5 等魔法数 |
+
+### 2.4 页面几何
+
+- 行顺序：由 purify 的 system provenance/滚动顺序决定；skeleton 不再用印刷号排序（印刷号只做校验 warning）。
+- 行模式/跨帧合并：purify 输出完整 system 列表与 band；skeleton 不做空档补行。
+- 裁片：每 system 必须输出 staff 子图、TAB 子图、staff_local_box、tab_lines（P/V 相同契约），measure/staff 不再做整格兜底切带。
+- 行/格边界：barline 间距、measure 宽以 deg 表达；crop 内边距 0.5deg。
+
+---
+
+## 3. 统一实现方式（Phase 1–3 建议）
+
+### 3.1 阈值表合并
+- `[skeleton.video]` 与 `[skeleton.printed]/[skeleton.count]` 合并；保留 `NumberScale` 单表，字段全部 deg/ratio。
+- `configs/measure.toml` 的 `video_*` 组并入 `[measure]` 单表；V 差异只保留 `local_contrast_cut`、`ui_mask` 两个 img 开关。
+- 迁移期用“旧字段 → 新字段”映射，config_test 覆盖；删除未知键 warning。
+
+### 3.2 字形模板统一（TAB 数字、印刷号、计数）
+- 用 **一套字形轮廓**（现有 16×24 二值模板 + 通用字形渲染）在运行时生成多尺度（0.8–1.2×）、多笔画（形态学 thick/thin）、多模糊（高斯 sigma 0.5–1.5px）变体；
+- 模板相似度用 **归一化形状距离**（如 soft 余弦 + 覆盖率/精确率），阈值固定（0.7/0.05 量级），不按类调；
+- 删除 P/V 软模板数据（或仅保留 dev oracle 用于生成），消除“标定集=评测集”。
+
+### 3.3 WZNCC / rescue 统一
+- 保留加权 ZNCC 作为**唯一模板评审分**，权重图由模板几何生成（已有）；门限以形状比表达：
+  - 实心：interior ink ≥0.85、ring white ≥0.45（附着时 0.30）；
+  - 空心：hole ratio、circularity、centroid 几何门；
+  - 休止：coverage/precision + 权重分。
+- 删除 raw NCC 回退并集（H2）、off-staff blob 搜索（H4）、V 专用 4→1（S14）等一次性规则。
+- 若某条 rescue 规则在 P 与 V 的真实裁片上都没有正例，则删除并在 plan 记录。
+
+### 3.4 结构归属
+- 印刷号/UI 线/行顺序 → purify + skeleton 契约；
+- 符号几何/模板 → measure/staff（统一判据）；
+- 计数/印刷号读数 → skeleton/printed（单表 + img）。
+
+---
+
+## 4. V/P parity 验证计划（可执行）
+
+### 4.1 Fixture 集（真实裁片，不改画样本）
+从现有 CLI dump 收集并纳入 `tests/fixtures/parity/`（PNG + JSON）：
+- P：`assessment/P/staff_gallery` 的 88 格；V：`assessment/V/hanabi` 69 格 + `da_shi_sui_xiong_kou` 188 格（17 图）。
+- 每符号类抽样：实心/空心符头、4/8/16/32 分休止、印刷号 0–9、计数大字 1–2 位、小节线、TAB 数字 0–9、括号。
+- 每个 fixture 记录：`deg`、`tab_spacing`、`line_thickness_deg`、`stroke_thickness_deg`、`blur_px`、`contrast`、期望符号几何（中心/尺寸/line_index/ratio）。
+
+### 4.2 Parity 测试（三步）
+1. **同判据 invariant**：对同一符号类，P 与 V fixture 必须命中同一条判据分支（代码埋点 `decision_id` 输出），且几何量（尺寸/中心/比例）在容差内（±0.15deg / ±3%）。
+2. **成像变换等价**：把 P fixture 施加“V 成像变换”（降采样到 V 分辨率、加 3–4px 线厚、sigma≈1px 模糊、降低对比），同一套判据结果应与原 P 一致（允许符号级 ±1 个漏检）；反向把 V 做“去模糊/细线化”恢复，应回到 P 结果。
+3. **语料级 parity 指标**：对每首 P/V 曲目输出按符号类的 precision/recall/几何分布（中位/四分位），比较 P vs V 分布（KS 检验/中位比），任何“按类阈值才成立”的符号必须列为 parity gap；CI 在任一语料/阈值变更时运行。
+
+### 4.3 回归门
+- `gallery P`：skeleton/measure/staff/rests 逐字节不变（Phase 1 允许“仅诊断字段”差异，需列出）。
+- `hanabi` 与 `da_shi`（17 图）：skeleton systems/measures、measure notes/rests、staff heads 相对冻结基线不退化；heads 允许 ±0.5%。
+- `measure tests`/`skeleton tests` 全过；新增 parity 测试必须包含 P 与 V 各至少一个真实 fixture。
+
+### 4.4 验收标准（Phase 1 可执行部分）
+- `grep` 全仓：`src/skeleton`、`src/measure` 中除 `ImagingParams` 外不再出现 `video_scale` 条件分支（允许 CLI/测试传参）；
+- `configs` 不再存在 `[skeleton.video]` 与 `[measure].video_*` 键；单表键数减少 ≥30%；
+- 统一表下 P/V 语料回归门通过；
+- parity 测试报告：每符号类 P/V 几何中位比 ∈[0.9,1.1]，无仅靠类阈值才通过的符号（若存在需附理由）。
+
+---
+
+## 5. 分阶段删除/合并方案
+
+### Phase 1（低风险，1 次提交量级）
+- S16/S17 + configs：合并 skeleton 印刷号/计数参数为单表；`NumberScale` 去 bool，改由 `ImagingParams` 填默认；
+- M4：合并 measure TAB video_* 到单表（仍允许 local cut 开关）；
+- S12：统一多小节粗条判据为“相对线厚/笔画厚”一套门（用现 config 值做初值，再校准）；
+- H9/H10/H11：beam/stem/rest 的 px 阈值改 deg，保留 ≤3px 线宽余量；
+- 回归：P gallery 逐字节、V 冻结基线、config_test。
+
+### Phase 2（中风险）
+- M1/M2/M3 + S13/S14/S15：统一字形模板（运行时变体），删除 P/V 软模板与 4→1 特判；digit 1 用通用模板；
+- S6–S10：header 判据统一（几何比 + blur 参数），删除 ×0.88/1.8/13.0/5.5 魔法数；
+- H1/H2/H6：rescue 统一为 WZNCC+几何门，删除 raw 回退并集；
+- 回归 + parity 测试 1/2 步。
+
+### Phase 3（结构层，需 lead 确认）
+- S3/S4/S5：purify 输出可靠行顺序后，删除 skeleton 跨页排序与行兜底；
+- S1/S2：UI 竖线 mask 上移 purify，删除 skeleton 伪小节合并；
+- H7：skeleton 保证 staff/tab 子裁片契约后，删除 `score_split_no_blank` 兜底；
+- H4/H5：删除 off-staff blob 搜索（无正例），保留通用外推容差；
+- 全量 parity 报告 + 性能回归（rescue/搜索删除后应提速）。
+
+---
+
+## 6. 风险与回滚
+
+| 风险 | 缓解 |
+|---|---|
+| 合并阈值导致 P/V 回归 | 每 Phase 保留旧表做 A/B dump 对比；P gallery 逐字节门，V 冻结基线 diff 报告 |
+| 模板统一后细笔画/浅灰数字漏检 | 运行时变体 + 局部对比度阈值；保留 V 成像参数开关 |
+| purify 行顺序改动影响 skeleton | 先在 purify 加 provenance 排序测试，skeleton 侧保留 fallback 开关一阶段 |
+| 删除 rescue 后个案复发 | 每个删除项先确认无真实正例（dump 证据）；保留 warning/abstain 记录，不静默 |
+| 配置键删除破坏外部 config | 迁移映射 + 旧键 fallback warning，一版后移除 |
+
+---
+
+## 7. 关键 10 个过拟合点（摘要，按风险排序）
+
+1. TAB 字形 P/V 两套软模板（**truth 反推、标定=评测**）：`src/measure/tab/tab_glyph_templates.cpp:30-98`。
+2. `[skeleton.video]` 整套印刷号/计数 V 专用参数表：`configs/skeleton.toml:166-198`、`src/skeleton/config.cpp:339-401`。
+3. 印刷号 V 专用 rescue：局部灰度 cut + 粘连拆字 + `4→1` 形状特判 + V 软模板：`printed_number.cpp:47-95,128-132,179,513-537`、`printed_count.cpp:53-107`。
+4. 多小节休止粗条 P/V 两套门（coverage/run/thickness）：`printed_count.cpp:204-230`。
+5. skeleton 视频 UI 伪小节合并（px+固定色度常量）：`src/skeleton/api.cpp:578-782`。
+6. V 行模式兜底 + 按印刷号跨页排序：`api.cpp:997-1102,1130-1131,1194-1256`、`configs/skeleton.toml:140-142`。
+7. measure TAB video_* 尺寸带（块/括号）：`configs/measure.toml:40-46`、`tab_digits.cpp:239-282`、`tab_shapes.cpp:17-27`。
+8. staff 符头/休止 rescue 的语料校准分数门（WZNCC 0.68/0.52/0.82、raw NCC 0.58、off-staff blob）：`head_scan.cpp:36-59,229-275,455-500`、`rest_template_match.cpp:14-15`。
+9. staff `score_split_no_blank` 整格切带兜底（根因 skeleton 裁片契约）：`staff_symbols.cpp:178-195`。
+10. 分散 px 阈值（beam/stem/tab_slides/skeleton config）：`beam_scan.cpp:208,227-231`、`stem_scan.cpp:95-99,198,227`、`tab_slides.cpp:29,244-253`、`configs/skeleton.toml:112-163`。
+
+### 建议直接删除（Phase 2/3 候选）
+- `video_bold_one_shape` / `fix_video_four_as_one`（S14）——用正确 digit 1 模板替代。
+- `kVideoCountSoftHex` 与 V 软模板库（M2/S13）——用运行时多尺度模板。
+- P truth 反推的 `kSoftDigitHex` 变体（M1）——保留为 dev oracle，不进运行链。
+- `refine_off_staff_solid_head` blob 搜索（H4）——当前语料无正例，删除。
+- raw NCC 回退并集（H2）——WZNCC 统一后删除。
+- `[skeleton.video]` 组与 measure `video_*` 尺寸键（S16/M4）——合并后删除。
+- V 排序 key 过滤（S5）——随 S4 删除。
