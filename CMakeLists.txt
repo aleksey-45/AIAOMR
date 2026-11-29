@@ -14,6 +14,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(MSVC)
+    # VS generator 默认按工程并行；/MP 让同一工程内的多个 .cpp 也并行编译。
+    # Ninja 已经按 -j 并行，叠加 /MP 只会产生嵌套并发，故仅 VS generator 启用。
+    if(CMAKE_GENERATOR MATCHES "Visual Studio")
+        add_compile_options(/MP)
+    endif()
     add_compile_options(/W4 /permissive- /utf-8 /EHsc)
     add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 else()
