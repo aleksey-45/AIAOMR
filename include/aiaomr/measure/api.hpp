@@ -328,6 +328,12 @@ struct StaffSymbolOptions {
     struct NoteHeads {
         double line_tol_deg{0.20};
         double space_tol_deg{0.22};
+        // 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差；
+        // 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。
+        // off_staff_min_evidence 对应 head_scan 的椭圆内部实心墨占比（0–1）。
+        double off_staff_tol_deg{0.55};
+        double off_staff_min_evidence{0.78};
+        double off_staff_max_gap_deg{2.5};
         double outer_ring_scale{1.30};       // 外圈白环检查：椭圆放大倍数
         double outer_ring_white_min{0.55};   // 外圈（排除谱线行）白像素比例下限
         double dedup_dist_ratio{0.60};

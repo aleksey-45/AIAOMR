@@ -170,6 +170,15 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    整行全黑谱线降权 0.25；raw 容差门（coverage/precision/score）不过且 WZNCC≥0.82、
    coverage≥0.80、precision≥0.55 时补收（da_shi/gallery/hanabi 实测残差候选 WZNCC
    达阈值者均为已收休止的邻位重复，输出逐字节不变）。
+   谱线外符头（加线/延伸音）：网格按五线边缘间距外推，但外推位与实际印刷位仍有 2–6px 误差，
+   旧 `notehead_off_staff` 容差 0.20–0.22deg 会把合法高音/低音判出界。现对“离谱外线
+   ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤2.5deg”的候选把容差放宽到
+   `off_staff_tol_deg=0.55`（`StaffSymbolOptions::NoteHeads::off_staff_*`，内部默认值；
+   `staff_scan` 另对弱模板候选做 ±10px 椭圆内部实心墨≥0.80 + 外圈白≥0.45 的局部精定位）。
+   实测：da_shi 新 17 图 printed137 组（cell132/133）第 6/7 个 TAB 音对应谱面列 x≈334–337
+   **只有符干+横梁、没有印刷符头**（像素剖面 y12–20 为梁、x329–331 为干，椭圆内部实心墨
+   最高 0.47–0.54），故不新增符头（heads 保持 988）；cell25/66（旧 25/61）TAB 1 note、
+   谱面 1 符头，已无漏检。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
    把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
@@ -217,14 +226,37 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   candidates[{bbox,area,ink_ratio,guess ∈ {head,rest,tab_digit,other}}],
   warnings[{code,message,where}]}], summary{cells,cells_with_candidates,candidate_total,warning_total}}`。
   计算口径：`crop.image` Otsu+hysteresis 二值墨迹，掩掉谱线/TAB 弦线（±1px 整带）、
-  staff/TAB 行区带外（标题/印刷号/UI）、饱和彩色 UI、视频半透明灰面板整行、
-  header 首格左缘（clef/调号/TAB 字样）、已检出符号（符头/符干/beam/符尾/休止/钩/附点/
-  临时记号/连音弧/TAB 证据/格内排除区）；剩余连通域过面积/长宽/边界过滤后按形状粗分为
-  `head`（实心椭圆）/`rest`（细长或横向休止字形）/`tab_digit`（TAB 行数字）/`other`。
+  staff/TAB 行区带外（标题/印刷号/UI）、饱和彩色 UI、header 首格左缘（clef/调号/TAB 字样）、
+  谱表行外“印刷小节号小字”（高 ≤0.82deg 且宽 ≤1.45deg 的孤立小字）、已检出符号（符头/符干/
+  beam/符尾/休止/钩/附点/临时记号/连音弧/TAB 证据/格内排除区）；剩余连通域过面积/长宽/边界过滤后
+  按形状粗分为 `head`（实心椭圆）/`rest`（细长或横向休止字形）/`tab_digit`（TAB 行数字）/
+  `other`（含 beam/连音弧残段等）。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹`；warning 码：
-  `uncovered_ink`（比例超阈值）、`residual_rest`、`residual_head`、`residual_tab_digit`；
+  `uncovered_ink`（**有候选**且比例超阈值，`where`=首个候选 bbox）、
+  `uncovered_ink_no_candidate`（比例超阈值但候选全被面积/形状/位置门限过滤——明确这是掩码或
+  门限盲区，不要当作漏检）、`residual_rest`、`residual_head`、`residual_tab_digit`
+  （后三者只在对应 guess 的候选存在时给，保证 warning 必能对应 candidate）；
   多小节休止格按契约不读 staff/TAB，只记 `audit_skipped_multi_rest`，不算漏检。
   候选只报告形状，不猜音符/品位。`cells` 按 index 升序；同输入两跑逐字节一致。
+
+  标定常量（task-32，新 17 图 da_shi + P/hanabi 回归；实现见 `src/measure/audit/audit.cpp`，
+  单位 deg=谱线间距，改动需同步本表并跑 audit 回归）：
+
+  | 常量 | 值 | 含义 |
+  |---|---|---|
+  | `kContentBandMarginDeg` | 2.6 | 行区带上下余量（覆盖谱表上下加线/扩展音区） |
+  | `kLineMaskThicknessPx` | 3 | 谱线/TAB 弦线整带掩码厚度（±1px） |
+  | `kLongHorizontalKernelDeg` | 2.4 | 去长横（谱线残余/beam/小节线）核长；须长于符头宽 |
+  | `kLongVerticalKernelDeg` | 2.6 | 去长竖（符干/小节线）核长 |
+  | `kUiMeanGrayMax` | 118 | 连通域平均灰度门（超此值按半透明 UI 文字过滤，仅 `other`） |
+  | `kHeaderLeftMaskDeg` | 4.0 | header 首格左缘结构字形掩码宽度 |
+  | `kLeftStructMaxXDeg` / `kLeftStructGapDeg` | 1.6 / 0.8 | 左缘结构字形判定（候选在首个已检出内容左侧） |
+  | `kPrintedTextMaxHeightDeg` / `kPrintedTextMaxWidthDeg` | 0.82 / 1.45 | 谱表行外印刷小节号小字过滤门 |
+  | `kGuessWideRestWidthDeg` / `kGuessWideRestHeightDeg` | 1.45 / 0.70 | 全/二分休止横向字形形状门 |
+  | `kGuessRestHeightMinDeg`~`MaxDeg`、`kGuessRestWidthMaxDeg`、`kGuessRestMaxInkRatio` | 1.1~4.5、2.6、0.62 | 休止字形（细/稀疏） |
+  | `kGuessHeadWidthMinDeg`~`MaxDeg`、`kGuessHeadHeightMinDeg`~`MaxDeg`、`kGuessHeadMinInkRatio` | 0.45~2.4、0.5~2.0、0.48 | 符头（实心椭圆） |
+  | `kGuessStaffExtendedDeg` | 2.8 | 谱表上下扩展音区参与形状分类 |
+  | `AuditOptions.min_candidate_area_deg2` / `min_uncovered_ratio` / `max_candidates` | 0.45 / 0.06 / 32 | 公共可调门限（API 参数） |
 - 人工审核页对 `audit.json` 中非空 candidates 画红框（`abstain` 样式 + `uncovered <guess>` 标签）；
   P/hanabi 候选为 0 时不新增任何标注，review 图保持逐字节不变。
 - 同输入两跑：`measure.json`、`rests.json`、`staff.json`、`audit.json` 逐字节一致。

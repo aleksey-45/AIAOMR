@@ -125,6 +125,30 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
     CHECK(has_head_near(read.value(), cx, cy));
 }
 
+TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出",
+          "[measure][staff][offstaff]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 200.0;
+    const double cy = kStaffTop - 1.5 * kDeg;   // 谱表上方 1.5 个谱距（加线上方）
+    fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    // 符干向下连到谱表内 + 短横梁：真实高音延伸音的附着形态。
+    for (int y = static_cast<int>(cy); y <= kStaffTop + 20; ++y) {
+        for (int dx = 0; dx < 2; ++dx) {
+            plot(image, static_cast<int>(cx) + 6 + dx, y);
+        }
+    }
+    for (int x = static_cast<int>(cx) + 6; x <= static_cast<int>(cx) + 26; ++x) {
+        for (int dy = 0; dy < 3; ++dy) {
+            plot(image, x, static_cast<int>(cy) + 2 + dy);
+        }
+    }
+    const measure::Result<measure::StaffSymbols> read =
+        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    CHECK(has_head_near(read.value(), cx, cy));
+}
+
 TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头",
           "[measure][staff][rescue]") {
     common::Image image = blank_image();
