@@ -219,6 +219,11 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
   浮点固定 4 位小数，`cells` 按 `index` 升序，字段按 key 排序。
+- **梁/符干几何归一化（M2，`staff/beam_scan.cpp`）**：梁厚/符干宽比不再用固定 px 基准。
+  符干宽取两端 stem 框宽/deg 后夹在 `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`
+  （1px 量化时仍有抗锯齿下限），梁厚换算成 deg 后与 `stem_width_deg` 做 ratio 闸；成对符干
+  最小间距改为 `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。P/V 共用同一判据，视频帧
+  1px 符干不再让梁厚 ratio 闸失效。
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
 - `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：
@@ -287,6 +292,16 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   标签（`known_unsupported/edge_clipped/structural/text_like`）**只打标签、不删 site**；
   唯一仍做 suppression 的是 attachment（贴已检符号/evidence 的 artifact），其计数输出到
   `metrics.suppressed_by{attachment:N}`（summary 同步聚合），audit.json 兼容（additive）。
+  v3 M4（task-52）：
+  - **取消最后的 component 级删除**：attachment 也改为候选保留 + `attachment` 标签；
+    贴已检符号/evidence 的 explained 计数仍写入 `metrics.suppressed_by{attachment:N}`
+    （语义是“归 explained 的 artifact 片段数”，不是被删除的候选数）。audit 只保留
+    像素级解释 mask（hard structure/soft/symbol/ui/header）；没有任何 artifact 类型的
+    “删候选”规则。
+  - `max_candidates` 截断移到 site 聚合之后：先把残片按 1.5deg 聚成 site，再按上限截断，
+    避免带 label 的 artifact 残片在聚合前被截掉导致标签丢失。
+  - labels 只用于展示/统计（by_label/suppressed_by），不参与候选排序、过滤或合并优先级；
+    代码里无 unit/cell 名。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
   候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
   `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），

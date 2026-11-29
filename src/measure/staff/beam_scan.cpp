@@ -96,7 +96,7 @@ std::array<common::PointF, 4> band_quad(const Band& band) {
 }
 
 bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
-                const StaffSymbolOptions::Beams& options, double stem_width_px, Band& out) {
+                const StaffSymbolOptions::Beams& options, double stem_width_deg, Band& out) {
     if (columns.size() < 3) {
         return false;
     }
@@ -156,10 +156,15 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
         thickness > options.thickness_max_deg * deg) {
         return false;
     }
-    if (stem_width_px > 0.0 &&
-        (thickness < options.thickness_min_ratio * stem_width_px ||
-         thickness > options.thickness_max_ratio * stem_width_px)) {
-        return false;
+    // 梁厚/符干宽比按 deg 归一化：视频帧会把符干量化到 1px，用 px 当基准时同一梁在 P/V
+    // 上含义不同（V 符干 2–4px）。stem_width_deg 由调用方夹在 [stem_width_min_deg,
+    // stem_width_max_deg] 内，1px 量化仍保留抗锯齿下限。
+    if (stem_width_deg > 0.0) {
+        const double thickness_deg = thickness / deg;
+        if (thickness_deg < options.thickness_min_ratio * stem_width_deg ||
+            thickness_deg > options.thickness_max_ratio * stem_width_deg) {
+            return false;
+        }
     }
     double mean = 0.0;
     for (double value : filtered) {
@@ -205,7 +210,9 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
         return;
     }
     const double dx = static_cast<double>(b_stem.x) - static_cast<double>(a_stem.x);
-    if (std::abs(dx) < 1.5 || std::abs(dx) > options.max_pair_gap_deg * deg) {
+    // 最小成对间距也按 deg 归一化（<1px 视为同一列抗锯齿），不再写死 1.5px。
+    const double min_pair_gap = std::max(1.0, options.min_pair_gap_deg * deg);
+    if (std::abs(dx) < min_pair_gap || std::abs(dx) > options.max_pair_gap_deg * deg) {
         return;
     }
     const double y_left =
@@ -224,11 +231,12 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
     const double slope_factor = std::sqrt(1.0 + a * a);
     const double min_vertical = options.thickness_min_deg * deg * slope_factor * 0.5;
     const double max_vertical = options.thickness_max_deg * deg * slope_factor * 1.6;
-    // 视频帧/压缩会把符干量化到 1px，而梁厚是按 deg 量的；ratio 闸不能拿 1px 当基准。
-    // 否则 1px 符干允许的梁厚只有 1.5–5px，实际 6–8px 的梁整条被拒（V 类雨爱实测 86/126 对）。
-    const double stem_width =
-        std::max(2.0, std::max(static_cast<double>(a_stem.box.width),
+    // 符干宽/deg：同一字形在 P/V 的 px 宽度不同（1px 量化），按 deg 档取值后再做梁厚比。
+    const double stem_width_px =
+        std::max(1.0, std::max(static_cast<double>(a_stem.box.width),
                                static_cast<double>(b_stem.box.width)));
+    const double stem_width_deg = std::clamp(stem_width_px / deg, options.stem_width_min_deg,
+                                             options.stem_width_max_deg);
 
     std::array<std::vector<LayerColumn>, 3> layer_columns;
     const int x_start = static_cast<int>(std::floor(std::min(a_stem.x, b_stem.x)));
@@ -286,7 +294,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
         for (const LayerColumn& column : columns) {
             if (!group.empty() && column.x - group.back().x > max_column_gap) {
                 Band band;
-                if (build_band(group, binary, deg, options, stem_width, band)) {
+                if (build_band(group, binary, deg, options, stem_width_deg, band)) {
                     band.sources = {left_index, right_index};
                     bands.push_back(std::move(band));
                 }
@@ -295,7 +303,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
             group.push_back(column);
         }
         Band band;
-        if (build_band(group, binary, deg, options, stem_width, band)) {
+        if (build_band(group, binary, deg, options, stem_width_deg, band)) {
             band.sources = {left_index, right_index};
             bands.push_back(std::move(band));
         }
@@ -320,7 +328,7 @@ bool same_band(const Band& left, const Band& right, int max_column_gap) {
 }
 
 void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
-                 const StaffSymbolOptions::Beams& options, double stem_width) {
+                 const StaffSymbolOptions::Beams& options, double stem_width_deg) {
     const int max_column_gap =
         std::max(2, static_cast<int>(std::lround(options.max_column_gap_deg * deg)));
     std::vector<Band> merged;
@@ -335,7 +343,7 @@ void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
             std::vector<int> sources = target.sources;
             sources.insert(sources.end(), band.sources.begin(), band.sources.end());
             Band candidate;
-            if (build_band(std::move(columns), binary, deg, options, stem_width, candidate)) {
+            if (build_band(std::move(columns), binary, deg, options, stem_width_deg, candidate)) {
                 candidate.sources = std::move(sources);
                 target = std::move(candidate);
                 joined = true;
@@ -411,8 +419,10 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
     if (bands.empty()) {
         return;
     }
-    const double stem_width = 2.0;
-    merge_bands(bands, binary, deg, options, stem_width);
+    // 合并相邻梁带时没有单独符干样本：用 2px 抗锯齿下限折算成 deg，再夹到符干宽档。
+    const double merge_stem_width_deg =
+        std::clamp(2.0 / deg, options.stem_width_min_deg, options.stem_width_max_deg);
+    merge_bands(bands, binary, deg, options, merge_stem_width_deg);
     assign_stems(bands, stems, options, deg);
     if (bands.empty()) {
         return;

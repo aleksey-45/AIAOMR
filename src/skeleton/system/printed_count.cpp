@@ -199,6 +199,50 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
     return match;
 }
 
+// 实测谱线光栅厚度（deg）：沿 box 横向均匀取样，对每条 staff line 取覆盖其中心的竖向暗
+// run 长度中位数，再除以谱线间距。粗条厚度门用它归一化（P/V 共用），避免把 3–4px 的
+// 视频谱线光栅当成粗条、也避免固定 deg 门在不同成像厚度下改变含义。
+double measured_staff_line_thickness_deg(const Gray& gray, double cut, const SystemCore& system,
+                                         const common::Rect& box) {
+    if (gray.empty() || system.staff_lines.empty() || !(system.deg > 0.0)) {
+        return 0.0;
+    }
+    const int x0 = std::max(box.x, 0);
+    const int x1 = std::min(box.x1(), gray.width);
+    if (x1 <= x0 + 4) {
+        return 0.0;
+    }
+    constexpr int kSamples = 16;
+    std::vector<int> thickness_px;
+    thickness_px.reserve(system.staff_lines.size() * kSamples);
+    for (const float line : system.staff_lines) {
+        const int center = static_cast<int>(std::lround(line));
+        if (center < 0 || center >= gray.height) {
+            continue;
+        }
+        for (int sample = 0; sample < kSamples; ++sample) {
+            const int x = x0 + (x1 - x0) * (sample + 1) / (kSamples + 1);
+            if (x < 0 || x >= gray.width || gray.at(x, center) >= cut) {
+                continue;
+            }
+            int top = center;
+            while (top > 0 && gray.at(x, top - 1) < cut) {
+                --top;
+            }
+            int bottom = center;
+            while (bottom + 1 < gray.height && gray.at(x, bottom + 1) < cut) {
+                ++bottom;
+            }
+            thickness_px.push_back(bottom - top + 1);
+        }
+    }
+    if (thickness_px.empty()) {
+        return 0.0;
+    }
+    std::sort(thickness_px.begin(), thickness_px.end());
+    return static_cast<double>(thickness_px[thickness_px.size() / 2]) / system.deg;
+}
+
 }  // namespace
 
 // 多小节休止格：五线带内有一条连续粗横条。四道证据同时成立才认：
@@ -224,8 +268,18 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     }
     const double min_coverage = video_scale ? c.video_bar_min_coverage : c.bar_min_coverage;
     const double min_run = video_scale ? c.video_bar_min_run_ratio : c.bar_min_run_ratio;
+    // 粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内——
+    // 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。
+    constexpr double kBarMinThicknessLineMultiple = 3.0;
+    constexpr double kBarMinThicknessFloorDeg = 0.15;
+    constexpr double kBarMinThicknessCapDeg = 0.50;
+    const double line_thickness_deg =
+        measured_staff_line_thickness_deg(gray, cut, system, box);
     const double min_thickness =
-        video_scale ? c.video_bar_min_thickness_deg : c.bar_min_thickness_deg;
+        line_thickness_deg > 0.0
+            ? std::clamp(kBarMinThicknessLineMultiple * line_thickness_deg,
+                         kBarMinThicknessFloorDeg, kBarMinThicknessCapDeg)
+            : c.bar_min_thickness_deg;
     const int width = x1 - x0;
     struct RowInfo {
         bool bar{false};

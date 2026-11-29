@@ -125,11 +125,6 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
         if (area_deg2 < p.glyph_min_area_deg2) {
             continue;
         }
-        // V 尺度旧实现先按字号带预滤：1×6px 斑点并进 token 会毁掉整号（花火 72）。
-        if (video_scale &&
-            (height_deg < scale.glyph_min_h_deg || height_deg > scale.glyph_max_h_deg)) {
-            continue;
-        }
         filtered.push_back(std::move(glyph));
     }
     // 多位数合并：只把底边/字高一致的相邻字形归一组；不兼容的字形另起一组，
@@ -513,11 +508,16 @@ std::string describe_box_reason(const Token& token, const NumberScale& scale) {
 NumberScale number_scale(bool video_scale, const SkeletonThresholds& thresholds) {
     const SkeletonThresholds::Printed& p = thresholds.printed;
     NumberScale scale;
+    // 字号带 P/V 共用：用印刷号字高/deg 的排版比例（0.60–1.00deg），长宽比/面积闸兜底；
+    // 不再按类维护两套固定字号表。成像模糊只影响边缘灰度，不改变“数字高/谱线距”比例；
+    // 宽搜带（0.35–2.60deg）只用于连通域候选，不用于 token 验收（否则会把上方计数大字读成号）。
+    scale.glyph_min_h_deg = p.glyph_min_height_deg;
+    // 上限取视频模糊下的字高上包络：统一为单一成像域上限（不再按类两套），并留出
+    // 视频上采样/抗锯齿带来的 bbox 膨胀余量；计数大字（~2.6deg）仍被排除在号字高之外。
+    scale.glyph_max_h_deg = std::max(p.glyph_max_height_deg, p.video_glyph_max_height_deg);
     if (video_scale) {
         scale.band_min_gap_deg = p.video_band_min_deg;
         scale.band_max_gap_deg = p.band_max_deg;
-        scale.glyph_min_h_deg = p.video_glyph_min_height_deg;
-        scale.glyph_max_h_deg = p.video_glyph_max_height_deg;
         scale.digit_accept = p.video_digit_accept;
         scale.merge_gap_deg = p.video_merge_gap_deg;
         scale.merge_dy_deg = p.video_merge_dy_deg;
@@ -541,8 +541,6 @@ NumberScale number_scale(bool video_scale, const SkeletonThresholds& thresholds)
     }
     scale.band_min_gap_deg = p.band_min_deg;
     scale.band_max_gap_deg = p.band_max_deg;
-    scale.glyph_min_h_deg = p.glyph_min_height_deg;
-    scale.glyph_max_h_deg = p.glyph_max_height_deg;
     scale.digit_accept = p.digit_accept;
     scale.merge_gap_deg = p.merge_gap_deg;
     scale.merge_dy_deg = p.merge_dy_deg;
