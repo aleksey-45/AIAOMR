@@ -385,6 +385,8 @@ struct StaffSymbolOptions {
         double ink_coverage_min{0.90};   // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
         double drift_max_deg{0.20};
         double attach_gap_deg{0.45};
+        // 符干断口容差（deg，相对 staff spacing）；旧 gap_px 仅兼容保留（M5 起不再读取）。
+        double gap_deg{0.15};
         double aspect_min{4.0};
         int gap_px{3};
         bool operator==(const Stems&) const = default;

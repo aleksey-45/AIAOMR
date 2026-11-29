@@ -194,12 +194,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    谱线外符头（加线/延伸音）：网格按五线边缘间距外推，但外推位与实际印刷位仍有 2–6px 误差，
    旧 `notehead_off_staff` 容差 0.20–0.22deg 会把合法高音/低音判出界。现对“离谱外线
    ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤2.5deg”的候选把容差放宽到
-   `off_staff_tol_deg=0.55`（`StaffSymbolOptions::NoteHeads::off_staff_*`，内部默认值；
-   `staff_scan` 另对弱模板候选做 ±10px 椭圆内部实心墨≥0.80 + 外圈白≥0.45 的局部精定位）。
-   实测：da_shi 新 17 图 printed137 组（cell132/133）第 6/7 个 TAB 音对应谱面列 x≈334–337
-   **只有符干+横梁、没有印刷符头**（像素剖面 y12–20 为梁、x329–331 为干，椭圆内部实心墨
-   最高 0.47–0.54），故不新增符头（heads 保持 988）；cell25/66（旧 25/61）TAB 1 note、
-   谱面 1 符头，已无漏检。
+   `off_staff_tol_deg=0.55`（`StaffSymbolOptions::NoteHeads::off_staff_*`，内部默认值）。
+   M5 已删除早期的 ±10px“椭圆内部墨/外圈白”blob 局部搜索（无正例的死代码）：off-staff 只保留
+   deg 外推 + 几何证据闸，不再搜索像素邻域。实测谱线外无印刷符头的列（只有符干+梁）不会
+   因放宽容差被误加成符头。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
    把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
@@ -240,11 +238,14 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。
   浮点固定 4 位小数，`cells` 按 `index` 升序，字段按 key 排序。
-- **梁/符干几何归一化（M2，`staff/beam_scan.cpp`）**：梁厚/符干宽比不再用固定 px 基准。
-  符干宽取两端 stem 框宽/deg 后夹在 `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`
-  （1px 量化时仍有抗锯齿下限），梁厚换算成 deg 后与 `stem_width_deg` 做 ratio 闸；成对符干
-  最小间距改为 `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。P/V 共用同一判据，视频帧
-  1px 符干不再让梁厚 ratio 闸失效。
+- **梁/符干几何归一化（M2/M5，`staff/beam_scan.cpp` + `staff/stem_scan.cpp`）**：梁厚/符干宽比
+  不再用固定 px 基准。符干宽取两端 stem 框宽/deg 后夹在
+  `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`（1px 量化时仍有抗锯齿下限），
+  梁厚换算成 deg 后与 `stem_width_deg` 做 ratio 闸；成对符干最小间距改为
+  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。stem 追踪的 drift/attach/width 均为
+  `*_deg × deg`（`drift_max_deg`/`attach_gap_deg`/`width_max_deg`）；M5 起断口容差
+  `gap_deg{0.15}`（旧 `gap_px` 仅兼容保留，不再读取），内部 `max(1px, round(gap_deg×deg))`。
+  剩余 px 仅保留为抗锯齿/扫描窗余量（±2px、`+2` band 分隔、`max(2,…)` 下限），不作语义阈值。
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
 - `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：

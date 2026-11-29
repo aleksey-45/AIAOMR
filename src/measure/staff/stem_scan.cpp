@@ -33,7 +33,7 @@ HeadVertex head_stem_vertex(const NoteHead& head, double deg, bool upward) {
                       static_cast<double>(head.cy) + sign * a * std::sin(theta)};
 }
 
-// 逐行追踪符干：允许左右各漂 1px（总漂移 ≤ max_drift_px）和极短断口，
+// 逐行追踪符干：允许左右漂移 ≤ drift_max_deg（deg，相对 staff spacing）和极短断口（gap_deg），
 // 同时统计“实际暗行 / 覆盖行数”，用于“几乎全墨、不能有空白”的覆盖闸。
 // 单列竖笔信息：从贴头端 start_y 沿 step 方向连续走，记录结束行/墨量/内部空白。
 struct ColumnStroke {
@@ -195,7 +195,8 @@ StemCandidate best_side_candidate(const cv::Mat& binary, const std::vector<NoteH
     if (start_y < 0 || start_y >= binary.rows) {
         return best;
     }
-    const int gap_px = std::max(0, options.gap_px);
+    // 断口容差按 deg 归一（相对 staff spacing；1px 抗锯齿下限）。
+    const int gap_px = std::max(1, static_cast<int>(std::lround(options.gap_deg * deg)));
     const int step = upward ? -1 : 1;
     const int probe_max =
         std::max(2, static_cast<int>(std::lround(0.5 * attach_head->height_deg * deg)) + 2);
@@ -224,7 +225,7 @@ StemCandidate best_side_candidate(const cv::Mat& binary, const std::vector<NoteH
         info.good = stroke.total > 0 && stroke.dark > 0 &&
                     static_cast<double>(stroke.dark) / static_cast<double>(stroke.total) >=
                         options.ink_coverage_min &&
-                    stroke.max_gap <= std::max(1, options.gap_px);
+                    stroke.max_gap <= std::max(1, gap_px);
         columns.push_back(info);
     }
     const BandCandidate band = find_band(columns, vertex, upward, deg, options);
