@@ -95,6 +95,30 @@ std::uint16_t line_id_mask(int count) {
     return static_cast<std::uint16_t>((1u << std::min(count, 16)) - 1u);
 }
 
+// 号行是否存在：按“号行条墨迹率”判定（结构证据，噪声不因单点墨迹放行）。
+// 号行条高度用行数（deg）归一，阈值是面积比而不是绝对像素数。
+bool number_row_strip_ink_present(const GrayImage& sample, int strip_rows, long ink) {
+    if (strip_rows <= 0 || sample.width <= 0 || ink < 4) {
+        return false;
+    }
+    const double area = static_cast<double>(sample.width) *
+                        static_cast<double>(strip_rows);
+    constexpr double kMinNumberRowInkRate = 0.002;
+    return static_cast<double>(ink) >= kMinNumberRowInkRate * area;
+}
+
+// 带顶离帧顶太近 = 号行被切；门槛用 deg（线距）归一，不按固定 px。
+bool number_row_not_clipped(const SystemBand& band, double staff_spacing) {
+    const double glue = std::max(3.0, 0.35 * std::max(1.0, staff_spacing));
+    return static_cast<double>(band.y0) > glue;
+}
+
+// 合并行的号行来自上帧：号行条 = 样本顶部 1/4（已有 top_ink 统计）。
+bool merged_row_has_number_strip(const GrayImage& sample, int merged_height, long top_ink) {
+    const int top_strip = std::max(8, merged_height / 4);
+    return number_row_strip_ink_present(sample, top_strip, top_ink);
+}
+
 bool band_is_complete_row(const SystemBand& band) {
     return band.staff_lines >= kRowCompleteStaffLines && band.tab_lines >= kRowMinTabLines;
 }
@@ -149,7 +173,7 @@ std::vector<RowCandidate> dedupe_rows(
     std::vector<PurifyWarning>& warnings,
     std::vector<std::vector<RowRef>>* groups_out = nullptr,
     std::vector<std::pair<RowRef, RowRef>>* duplicate_pairs_out = nullptr,
-    std::vector<double>* duplicate_ncc_out = nullptr) {
+    std::vector<double>* duplicate_ncc_out = nullptr, double staff_spacing = 0.0) {
     std::vector<std::size_t> parent(rows.size());
     std::vector<std::vector<std::size_t>> group_frames(rows.size());
     for (std::size_t index = 0; index < parent.size(); ++index) {
@@ -169,8 +193,8 @@ std::vector<RowCandidate> dedupe_rows(
             const bool one_merged_candidate = a.merged != b.merged;
             bool structure_ok = row_structure_compatible(band_a, band_b);
             if (!structure_ok && one_merged_candidate) {
-                // 合并行样本含两帧之间补白的缝隙，band 高比普通行大；一对里只有一行是合并行时
-                // 放宽高度比例，只校验行结构与线距。
+                // 合并行样本含帧缝补白、band 高比普通行大：高度比例不参与，只校验线数/线距
+                // 结构；NCC 判据对单帧行/合并行同一套，无特例放宽。
                 structure_ok = band_a.staff_lines == band_b.staff_lines &&
                                std::abs(band_a.tab_lines - band_b.tab_lines) <= 1;
             }
@@ -183,17 +207,16 @@ std::vector<RowCandidate> dedupe_rows(
                 continue;
             }
             const double content = row_content_ncc(sample_a, band_a, sample_b, band_b);
-            const bool a_has_number = a.merged || band_a.y0 > kRowTopGluePx;
-            const bool b_has_number = b.merged || band_b.y0 > kRowTopGluePx;
+            const bool a_has_number =
+                a.merged || number_row_not_clipped(band_a, staff_spacing);
+            const bool b_has_number =
+                b.merged || number_row_not_clipped(band_b, staff_spacing);
             const double number =
                 row_number_ncc(sample_a, band_a, a_has_number, sample_b, band_b, b_has_number);
-            // 合并行有帧缝/补白，和同内容的完整行比 NCC 会低一点：一对里只有一行是合并行时
-            // 放宽内容下限，避免“合并行把已有完整行的重复版本带回来”。
-            const double content_floor = one_merged_candidate ? 0.82 : kRowDupContentNcc;
-            const double number_floor = one_merged_candidate ? 0.75 : kRowDupNumberNcc;
+            // 统一行身份判据：内容 NCC + 号行 NCC（单帧行/合并行同一套阈值）。
             const bool duplicate =
-                number < 0.0 ? content >= (one_merged_candidate ? 0.88 : kRowDupClippedContentNcc)
-                             : (content >= content_floor && number >= number_floor);
+                number < 0.0 ? content >= kRowDupClippedContentNcc
+                             : (content >= kRowDupContentNcc && number >= kRowDupNumberNcc);
             if (!duplicate) {
                 continue;
             }
@@ -544,7 +567,7 @@ std::optional<RowCandidate> plan_partial_merge(
     }
     const int staff_first = upper_staff.front();
     // 布局先验优先用“上帧自己的完整行”量出的 staff1→tab1：同一张截图内行布局一致，
-    // 比全局中位数更准（dssxk 各行 d1 在 146–168 之间抖动，用全局中位数会让接缝偏 2–3px）。
+    // 比全局中位数更稳（逐行布局抖动时全局中位数会让接缝偏几个 px）。
     double local_staff_to_tab = prior.staff_to_tab;
     double local_tab_spacing = prior.tab_spacing;
     for (const SystemBand& other_band : frames[upper_frame].bands) {
@@ -595,6 +618,18 @@ std::optional<RowCandidate> plan_partial_merge(
     const int upper_y0 = find_content_top(upper_gray, previous_bound,
                                           upper_band_data.first_line);
     if (upper_y0 < 0 || upper_y0 >= upper_band_data.first_line) {
+        return std::nullopt;
+    }
+    // 号行证据：staff 第 1 线以上的号行条墨迹率（结构证据；不由单点墨迹放行）。
+    long number_ink = 0;
+    const int number_rows = std::max(0, upper_band_data.first_line - upper_y0);
+    for (int y = upper_y0; y < upper_band_data.first_line; ++y) {
+        const uint8_t* row = upper_gray.pixels.data() + upper_gray.index(0, y);
+        for (int x = 0; x < upper_gray.width; ++x) {
+            number_ink += row[x] < 170 ? 1 : 0;
+        }
+    }
+    if (!number_row_strip_ink_present(upper_gray, number_rows, number_ink)) {
         return std::nullopt;
     }
     const int extra_bottom = band_extra_bottom(images[lower_frame].height);
@@ -882,7 +917,7 @@ std::vector<int> estimate_frame_order(std::span<const common::Image> images, dou
 // 输入顺序可信检测（row_mode 默认路径）：按原输入顺序看相邻帧能否可靠拼上——系统带有
 // 重叠（overlap_band_count > 0）、V 带对不上但帧缝切在同一系统中间且线网格合并候选成立
 // （P2.5 candidate），或者帧级画面重叠 NCC 达标（兜底，不依赖系统带检测）。
-// 已有序的 V 截图（hanabi/stay/yuai）帧间系统连续，走旧顺序拼接路径，输出与行模式之前
+// 已有序的 V 输入帧间系统连续，走旧顺序拼接路径，输出与行模式之前
 // 逐字节一致；只有乱序/缺帧导致相邻对基本对不上时才进行模式。
 }  // namespace
 
@@ -932,7 +967,7 @@ OrderedInputCheck check_input_order(std::span<const common::Image> images, doubl
 
 // 行外留白带里的视频浮层清理：只处理 band 内容之外的上下留白；识别“横跨大宽度的浅灰/
 // 深色面板条”（整行大量中性浅灰或深墨、连续 >= kMinPanelRows 行）并抹白（掩码同步清 0）。
-// 谱线/音符/印刷号都在内容范围内，这里不动内容行——历史上的行级抹白曾误伤 hanabi 的黄色
+// 谱线/音符/印刷号都在内容范围内，这里不动内容行——历史上的行级抹白曾误伤过彩色
 // 小节高亮残留，所以只做行外区域。
 constexpr int kMinPanelRows = 6;
 constexpr double kPanelDarkFraction = 0.35;
@@ -1480,7 +1515,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     std::vector<PurifyWarning> authoritative_probe;
     std::vector<std::vector<RowRef>> authoritative_groups;
     const std::vector<RowCandidate> authoritative_complete = dedupe_rows(
-        frames, complete_candidates, authoritative_probe, &authoritative_groups);
+        frames, complete_candidates, authoritative_probe, &authoritative_groups, nullptr,
+        nullptr, prior.staff_spacing);
     const std::size_t authoritative_count = authoritative_complete.size();
     common::Json assembly_authoritative = common::Json::array();
     for (std::size_t index = 0; index < authoritative_groups.size(); ++index) {
@@ -1501,21 +1537,60 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         assembly_authoritative.push_back(std::move(entry));
     }
 
-    // ---- Phase 3：partial 覆盖证据（先算不结案）----
-    // 覆盖证明仍以“完整行权威 + 线块/号行/竖线证据”判定，但 da_shi 实测存在两处系统行是
-    // “staff 半行与完整行内容一致、TAB 半行在另一帧顶部”的跨帧切半行：如果直接 covered
-    // 会少 2 个真实系统（skeleton 45→43）。因此覆盖作为 fallback：有可信互补半行时优先按
-    // 计划合成；合成不成立再用覆盖证明结案，其余 unmerged。
+    // ---- Phase 3：完整行权威 + 覆盖证据（权威优先：覆盖即结案，不进入配对）----
+    // 证据冲突裁决（通用规则，不按 unit/frame）：
+    //   - 若 partial 与**按内容顺序紧邻的下一帧**的互补半行能通过线数/弦距/行高/竖线校验，
+    //     说明它是被切半的真实行 → 结构互补证据优先，不适用覆盖证明（跨页面重复乐句的线块/
+    //     号行相似会造成假覆盖；stitch_truth 交叉验证：这类对被标注为 merged 而非 duplicate）。
+    //   - 否则用覆盖证明（线块 NCC + 号行 NCC + 竖线 x 对齐）判 covered。
+    const double coverage_min_overlap = effective_min_overlap(options.min_overlap);
+    (void)coverage_min_overlap;
+    std::vector<int> frame_order;
+    if (partial_total > 0) {
+        frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
+    }
+    const auto frame_position = [&](std::size_t frame) {
+        for (std::size_t index = 0; index < frame_order.size(); ++index) {
+            if (frame_order[index] == static_cast<int>(frame)) {
+                return static_cast<int>(index);
+            }
+        }
+        return -1;
+    };
+    std::vector<bool> has_complement(partial_total, false);
+    for (std::size_t bottom_index = 0; bottom_index < bottom_fragments.size();
+         ++bottom_index) {
+        const RowRef& bottom = bottom_fragments[bottom_index];
+        const int bottom_position = frame_position(bottom.frame);
+        if (bottom_position < 0) {
+            continue;
+        }
+        for (std::size_t top_index = 0; top_index < top_fragments.size(); ++top_index) {
+            const RowRef& top = top_fragments[top_index];
+            if (frame_position(top.frame) != bottom_position + 1) {
+                continue;
+            }
+            if (frames[top.frame].bands[top.band].staff_lines >= 4) {
+                continue;
+            }
+            ensure_gray(bottom.frame);
+            ensure_gray(top.frame);
+            if (plan_partial_merge(frames, images, grays, bottom.frame, bottom.band, top.frame,
+                                   top.band, prior)) {
+                has_complement[bottom_index] = true;
+                has_complement[bottom_fragments.size() + top_index] = true;
+                break;
+            }
+        }
+    }
     int covered_count = 0;
     int unmerged_count = 0;
     std::vector<PurifyWarning> partial_warnings;
     std::vector<bool> covered_flags(partial_total, false);
-    std::vector<bool> coverage_evidence(partial_total, false);
-    std::vector<RowRef> coverage_partner(partial_total, RowRef{0, 0});
+    std::vector<std::string> unmerged_reasons(partial_total);
     std::vector<double> coverage_ncc(partial_total, -1.0);
     std::vector<double> coverage_number(partial_total, -1.0);
     std::vector<double> coverage_barline(partial_total, -1.0);
-    std::vector<std::string> unmerged_reasons(partial_total);
     common::Json assembly_decisions = common::Json::array();
     const auto record_covered = [&](std::size_t partial_index, const RowRef& partial,
                                     const RowRef& complete) {
@@ -1531,7 +1606,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                           {"observation_id", observation_id_of(complete.frame, complete.band)}}},
              {"evidence", {{"line_block_ncc", coverage_ncc[partial_index]},
                             {"number_ncc", coverage_number[partial_index]},
-                            {"barline_x_match", coverage_barline[partial_index]}}}});
+                            {"barline_x_match", coverage_barline[partial_index]},
+                            {"structural_complement_requires_merge", 1}}}});
         PurifyWarning warning;
         warning.code = "row_partial_covered";
         warning.message = "row mode: partial row frame " +
@@ -1582,6 +1658,9 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         return FragmentInfo{};
     };
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
+        if (has_complement[index]) {
+            continue;   // 结构互补优先：这是被切半的真实行，不判覆盖
+        }
         const RowRef& partial = bottom_fragments[index];
         const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
         for (const RowCandidate& complete : authoritative_complete) {
@@ -1600,8 +1679,9 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                 continue;
             }
             const double number = row_number_ncc(
-                partial_sample, partial_band, partial_band.y0 > kRowTopGluePx, complete_sample,
-                complete_band, complete_band.y0 > kRowTopGluePx);
+                partial_sample, partial_band,
+                number_row_not_clipped(partial_band, prior.staff_spacing), complete_sample,
+                complete_band, number_row_not_clipped(complete_band, prior.staff_spacing));
             const bool number_ok =
                 number < 0.0 ? ncc >= kRowDupClippedContentNcc : number >= kRowDupNumberNcc;
             if (!number_ok) {
@@ -1616,16 +1696,18 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             if (barline_usable && barline_score < 0.60) {
                 continue;
             }
-            coverage_evidence[index] = true;
-            coverage_partner[index] = RowRef{complete.frame, complete.band};
             coverage_ncc[index] = ncc;
             coverage_number[index] = number;
             coverage_barline[index] = barline_score;
+            record_covered(index, partial, RowRef{complete.frame, complete.band});
             break;
         }
     }
     for (std::size_t index = 0; index < top_fragments.size(); ++index) {
         const std::size_t partial_index = bottom_fragments.size() + index;
+        if (has_complement[partial_index]) {
+            continue;
+        }
         const RowRef& partial = top_fragments[index];
         const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
         for (const RowCandidate& complete : authoritative_complete) {
@@ -1649,10 +1731,9 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             if (barline_usable && barline_score < 0.60) {
                 continue;
             }
-            coverage_evidence[partial_index] = true;
-            coverage_partner[partial_index] = RowRef{complete.frame, complete.band};
             coverage_ncc[partial_index] = ncc;
             coverage_barline[partial_index] = barline_score;
+            record_covered(partial_index, partial, RowRef{complete.frame, complete.band});
             break;
         }
     }
@@ -1661,14 +1742,14 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     std::vector<std::size_t> residual_bottoms;
     std::vector<std::size_t> residual_tops;
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
-        residual_bottoms.push_back(index);
+        if (!covered_flags[index]) {
+            residual_bottoms.push_back(index);
+        }
     }
     for (std::size_t index = 0; index < top_fragments.size(); ++index) {
-        residual_tops.push_back(index);
-    }
-    std::vector<int> frame_order;
-    if (!residual_bottoms.empty() && !residual_tops.empty()) {
-        frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
+        if (!covered_flags[bottom_fragments.size() + index]) {
+            residual_tops.push_back(index);
+        }
     }
     const auto order_position = [&](std::size_t frame) {
         for (std::size_t index = 0; index < frame_order.size(); ++index) {
@@ -1863,14 +1944,9 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             ", quality=" + std::to_string(candidate.quality_score) + ")");
         merged_rows.push_back(std::move(merged));
     }
-    // 未被分配/未参与的 partial：先用覆盖证明结案，剩余保持 unmerged（不硬拼）。
+    // 未被分配/未参与的 residual partial：保持 unmerged（不硬拼）。
     for (const std::size_t bottom_index : residual_bottoms) {
         if (used[bottom_index]) {
-            continue;
-        }
-        if (coverage_evidence[bottom_index]) {
-            record_covered(bottom_index, bottom_fragments[bottom_index],
-                           coverage_partner[bottom_index]);
             continue;
         }
         record_unmerged(bottom_index, bottom_fragments[bottom_index],
@@ -1881,11 +1957,6 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     for (const std::size_t top_index : residual_tops) {
         const std::size_t partial_index = bottom_fragments.size() + top_index;
         if (used[partial_index]) {
-            continue;
-        }
-        if (coverage_evidence[partial_index]) {
-            record_covered(partial_index, top_fragments[top_index],
-                           coverage_partner[partial_index]);
             continue;
         }
         record_unmerged(partial_index, top_fragments[top_index],
@@ -1933,7 +2004,27 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     std::vector<std::pair<RowRef, RowRef>> duplicate_pairs;
     std::vector<double> duplicate_nccs;
     const std::vector<RowCandidate> rows = dedupe_rows(
-        frames, candidates, out.warnings, nullptr, &duplicate_pairs, &duplicate_nccs);
+        frames, candidates, out.warnings, nullptr, &duplicate_pairs, &duplicate_nccs,
+        prior.staff_spacing);
+    // 输出行是否有号行：单帧行用号行条墨迹率（FragmentInfo.number_ink），
+    // 合并行用样本顶部 1/4 条带的墨迹率；不再用“任意一个墨点”判定。
+    const auto output_row_has_number = [&](const RowCandidate& row) {
+        if (row.merged) {
+            return merged_row_has_number_strip(row.sample, row.meta.y1, row.meta.top_ink);
+        }
+        for (const FragmentInfo& info : complete_fragments) {
+            if (info.frame != row.frame || info.band != row.band) {
+                continue;
+            }
+            const SystemBand& band = frames[row.frame].bands[row.band];
+            const int strip_rows = band.first_line_centers.empty()
+                                       ? 0
+                                       : std::max(0, band.first_line_centers.front() - band.y0);
+            return number_row_strip_ink_present(frames[row.frame].samples[row.band],
+                                                strip_rows, info.number_ink);
+        }
+        return false;
+    };
     for (std::size_t index = 0; index < duplicate_pairs.size(); ++index) {
         const RowRef& dropped = duplicate_pairs[index].first;
         const RowRef& kept = duplicate_pairs[index].second;
@@ -1964,9 +2055,7 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                 provenance += ",";
             }
             provenance += entry;
-            const bool has_number_row =
-                row.merged ? row.meta.top_ink > 0
-                           : frames[row.frame].bands[row.band].top_ink > 0;
+            const bool has_number_row = output_row_has_number(row);
             if (!has_number_row) {
                 if (!no_number.empty()) {
                     no_number += ",";
@@ -2251,9 +2340,7 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         entry["sources"] = std::move(sources);
         entry["merged"] = row.merged;
         entry["confidence"] = row.confidence;
-        const bool has_number_row =
-            row.merged ? row.meta.top_ink > 0
-                       : frames[row.frame].bands[row.band].top_ink > 0;
+        const bool has_number_row = output_row_has_number(row);
         entry["no_number_row"] = !has_number_row;
         rows_without_number += has_number_row ? 0 : 1;
         assembly_output_rows.push_back(std::move(entry));
@@ -2296,5 +2383,5 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
 // 2) 每个候选用列抽样（保留原始行分辨率）算 2D NCC，取最大。
 // 直接对行数做 2D 全搜索太贵；行投影能把候选缩到几个，且不受“按宽高等比缩放会抹平
 // 谱线/音符”的影响。视频截图按捕获顺序相邻时内容连续 → 分高；乱序/反向 → 分低。
-// 该判据不依赖 V 系统带检测是否成功（da_shi_sui_xiong_kou 这类“帧顶切在 TAB”的截图 V 带会错配）。
+// 该判据不依赖 V 系统带检测是否成功（帧顶切在 TAB 的截图 V 带会错配）。
 }  // namespace aiaomr::purify::detail

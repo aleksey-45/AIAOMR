@@ -334,6 +334,16 @@ CLI 只在显式 `--class P` 且不停在 recognition 时启用流式，其余�
 - 与 `row_assembly_report` warning 同源信息，JSON 是机器可读真源；缺失/坏文件时
   eval_harness 退回解析 report warnings（兼容旧 dump）。
 - 只读诊断：写失败不影响主流程；`report.json`/PNG/skeleton 输出与无 assembly 时逐字节一致。
+M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
+- 覆盖证明的前提：partial 不能与按内容顺序**紧邻下一帧**的互补半行通过结构校验（线数/弦距/
+  行高/竖线）；若存在，说明它是被切半的真实行，结构互补优先于覆盖（跨页面重复乐句的线块/
+  号行相似会造成假覆盖）。
+- 去重/覆盖的 NCC 阈值对单帧行与合并行统一（不再有 merged 特例放宽）；结构校验只看线数/线距，
+  合并行高度差不参与。
+- 号行存在性用“号行条墨迹率”（面积比，非绝对墨点）判定；带顶被切判定用 deg（0.35×线距）。
+- assembly decisions 的 evidence 增加 `structural_complement_requires_merge`（covered）等字段，
+  `schema_version` 仍为 1（只增字段，向后兼容）。
+
 
 ## 8. 测试与验收
 

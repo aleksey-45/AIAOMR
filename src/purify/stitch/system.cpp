@@ -646,7 +646,7 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                     out.warnings.push_back(std::move(duplicate));
                 }
                 // 下一帧的首带贴帧顶被切（y0 很小）而上一帧同一条带完整：把上一帧的
-                // 小节号行补回（实测 yuai 69-72 的号就是被帧顶切掉、读成 0 的）。
+                // 小节号行补回（号被帧顶切掉会读成 0，用上帧补回）。
                 if (lower_band_data.y0 <= 4 && upper_band_data.y0 > 4 &&
                     upper_band_data.y1 > upper_band_data.y0) {
                     // 只取带顶上方的号行，别把上一条系统的 TAB 尾巴也带上（会干扰带检测）。
@@ -676,9 +676,9 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                 MergePart{static_cast<int>(frame_index), merge.skip, merge.lower_y1});
         }
     }
-    // 旧路径的相邻带去重对“帧缝切半/跳帧”输入可能不足（dssxk ordered 会留下重复行，
+    // 旧路径的相邻带去重对“帧缝切半/跳帧”输入可能不足（帧缝切半/跳帧输入会留下重复行，
     // 49 systems vs 42 unique）。在输出前对整个序列做一次行级内容去重：行结构一致 +
-    // 行内容 NCC + 号行 NCC，保留更完整的一份。有序单元（hanabi/stay/yuai）本来就无重复，
+    // 行内容 NCC + 号行 NCC，保留更完整的一份。本来就无重复的有序单元，
     // 这一步不改变它们的序列 → 输出与基线逐字节一致。
     const auto row_better = [&frames](const BandRef& candidate, const BandRef& kept) {
         const SystemBand& candidate_band = frames[candidate.frame].bands[candidate.band];
@@ -788,9 +788,9 @@ StitchOutput stitch_systems(std::span<const common::Image> images,
         if (check.ordered) {
             int ordered_rows = 0;
             StitchOutput ordered = stitch_systems_ordered(images, masks, options, &ordered_rows);
-            // 旧路径的相邻带去重对“帧缝切半/跳帧”输入可能不足（dssxk ordered 会留下重复行）。
+            // 旧路径的相邻带去重对“帧缝切半/跳帧”输入可能不足（会留下重复行）。
             // 行数明显多于行模式的 unique 行数时，说明旧输出里还有重复行 → 改用行模式
-            // 的行级内容去重输出。无重复的有序单元（hanabi/stay/yuai）行数不满足回退条件，
+            // 的行级内容去重输出。无重复的有序单元行数不满足回退条件，
             // 仍返回旧路径，输出与基线逐字节一致。
             int row_mode_rows = 0;
             StitchOutput row_output = stitch_systems_rows(images, masks, options, &row_mode_rows);
