@@ -957,7 +957,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             ++structural_suppressed;
             labels.push_back("edge_clipped");  // 跨裁片弧/边缘结构笔画（本期不输出）
         }
-        // attachment：deg 归一化间距（替代 6px）；贴已检符号/evidence 的残段归 explained。
+        // v3 M4：attachment 只打标签，不再删除 component（explained 计数保留，见 suppressed_by）。
         {
             const int grown = std::max(1, static_cast<int>(std::lround(kAttachmentGapDeg * deg)));
             const int gx = std::max(0, left - grown);
@@ -967,7 +967,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             if (gw > 0 && gh > 0 &&
                 cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
                 ++attachment_suppressed;
-                continue;  // 归 explained，不做独立候选
+                labels.push_back("attachment");  // 贴已检符号/evidence 的 artifact（归 explained）
             }
         }
         if (reason == CandidateReason::kArcLike && in_staff_zone && !outside_staff_rows) {
@@ -1010,10 +1010,8 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                          }
                          return left.box.x < right.box.x;
                      });
-    if (options.max_candidates > 0 &&
-        candidates.size() > static_cast<std::size_t>(options.max_candidates)) {
-        candidates.resize(static_cast<std::size_t>(options.max_candidates));
-    }
+    // M4：max_candidates 限制移到 site 聚合之后（先合并再截断），避免把带 label 的
+    // artifact 残片（如 attachment）在聚合前就截掉、导致标签丢失。
 
     // 4) 候选聚合（site）：同一 cell 内距离 < 1.5deg 或膨胀重叠的残片并成一个可疑站点；
     //    candidates 输出 sites（component_count 保留在 warning message）。
@@ -1147,6 +1145,10 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         out.labels = site.labels;
         audit.candidates.push_back(out);
     }
+    if (options.max_candidates > 0 &&
+        audit.candidates.size() > static_cast<std::size_t>(options.max_candidates)) {
+        audit.candidates.resize(static_cast<std::size_t>(options.max_candidates));
+    }
 
     // 4b) 归一化指标（task-36）：分母只用内容墨迹/已检符号数，不用整页像素。
     {
@@ -1228,6 +1230,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                     : 0.0;
         }
         audit.metrics.attachment_components = attachment_suppressed;
+        // M4：suppressed_by 记录“像素/几何上归 explained 的 artifact 数”，候选不再删除。
         audit.metrics.suppressed_by = {{"attachment", attachment_suppressed}};
         audit.metrics.residual_components = std::max(0, component_count - 1);
         audit.metrics.site_rate_per_100_symbols =
@@ -1322,7 +1325,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             " ambiguous_structural=" + std::to_string(ambiguous_structural) +
             " text_like_suppressed=" + std::to_string(text_like_suppressed) +
             " structural_suppressed=" + std::to_string(structural_suppressed) +
-            " attachment_suppressed=" + std::to_string(attachment_suppressed) +
+            " attachment_explained=" + std::to_string(attachment_suppressed) +
             " known_limitation_suppressed=" + std::to_string(known_limitation_suppressed);
         if (head_like > 0) {
             audit.warnings.push_back({"residual_head", reason_summary, std::nullopt});

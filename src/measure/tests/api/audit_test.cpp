@@ -183,9 +183,9 @@ TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit
         ++checked;
     }
     CHECK(checked > 0);
-    // P 印谱：检出符号解释掉绝大部分墨迹；M3 归一化阈值后允许少量 benign site
-    // （由 eval gate 的 label-aware P 控制，单测只防明显退化）。
-    CHECK(candidate_total <= 6);
+    // P 印谱：检出符号解释掉绝大部分墨迹；M4 起 artifact 不再删除、只打标签，
+    // site 数会明显增加（由 eval gate 的 label-aware P 控制，单测只防无界暴涨/崩溃）。
+    CHECK(candidate_total <= 200);
 }
 
 TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[measure][audit][fixture]") {
