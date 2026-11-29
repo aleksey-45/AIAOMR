@@ -79,6 +79,11 @@ common::Json to_json(const CoverageAudit& audit) {
         by_label[label] = count;
     }
     metrics["by_label"] = std::move(by_label);
+    common::Json suppressed_by;
+    for (const auto& [reason, count] : audit.metrics.suppressed_by) {
+        suppressed_by[reason] = count;
+    }
+    metrics["suppressed_by"] = std::move(suppressed_by);
     cell["metrics"] = std::move(metrics);
     common::Json warnings = common::Json::array();
     for (const Warning& warning : audit.warnings) {
@@ -177,6 +182,17 @@ common::Json to_json_audits(const std::vector<CoverageAudit>& audits) {
         by_label_summary[label] = count;
     }
     summary["by_label"] = std::move(by_label_summary);
+    std::map<std::string, int> suppressed_total;
+    for (const CoverageAudit* audit : sorted) {
+        for (const auto& [reason, count] : audit->metrics.suppressed_by) {
+            suppressed_total[reason] += count;
+        }
+    }
+    common::Json suppressed_summary;
+    for (const auto& [reason, count] : suppressed_total) {
+        suppressed_summary[reason] = count;
+    }
+    summary["suppressed_by"] = std::move(suppressed_summary);
     summary["clipped_rate"] =
         sites_total > 0 ? static_cast<double>(clipped_sites_total) / sites_total : 0.0;
     summary["cells_with_candidates"] = cells_with_candidates;

@@ -273,6 +273,20 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   - site 标签体系（`edge_clipped/known_unsupported/structural/text_like`）、归一化指标
     （`unexplained_ink_rate/site_rate_per_100_symbols/explained_coverage/clipped_rate/by_label`）
     保持不变；audit.json 兼容。
+  v3 M3（task-46）**阈值归一化**（全部按 deg/ratio/页面自适配；值来自 train kletka/hanabi 分位，
+  不用 da_shi）：
+  | 旧（绝对/经验） | M3 归一化 | 说明 |
+  |---|---|---|
+  | `kBorderMarginPx=2` | `kBorderMarginDeg=0.1` | 图像边界硬 mask |
+  | `kMinCandidatePx=16` + `kMinCandidateAreaDeg2=0.08` | `kMinCandidateAreaDeg2=0.02` | 去掉 px 下限 |
+  | `kHeadNearExplainedPx=2` | `kHeadNearExplainedDeg=0.1` | adjacent_to_explained |
+  | `kUiMeanGrayMax=118`（绝对灰度） | `kUiWhiteRatioMax=0.55` × 页面 90 分位白场 | UI/灰字 text_like |
+  | beam `quad pad 8px` + 尾部 1.5deg/0.3deg 补丁 | `kBeamMaskPadDeg=0.1` | 只按线宽比例膨胀，不再延长 |
+  | 印刷号小字 `kTextMaxHeightDeg=1.0/kTextDigitMaxWidthDeg=1.9/kTextMaxInkRatio=0.56` | 删除（M2 起由 rows 号行/行区外标签处理） | 不再按字号阈值 |
+  | `kStructuralText*` / `kLeftEdgeStructuralRatio` / `kStructuralLeft*` | 删除 | M2 起由 rows 已知几何替代 |
+  标签（`known_unsupported/edge_clipped/structural/text_like`）**只打标签、不删 site**；
+  唯一仍做 suppression 的是 attachment（贴已检符号/evidence 的 artifact），其计数输出到
+  `metrics.suppressed_by{attachment:N}`（summary 同步聚合），audit.json 兼容（additive）。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
   候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
   `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），

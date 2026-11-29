@@ -183,9 +183,9 @@ TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit
         ++checked;
     }
     CHECK(checked > 0);
-    // P 印谱：检出符号解释掉绝大部分墨迹；允许 0-2 个残留候选（真实漏检/边缘效应），
-    // 若明显更多说明掩码或阈值退化。
-    CHECK(candidate_total <= 2);
+    // P 印谱：检出符号解释掉绝大部分墨迹；M3 归一化阈值后允许少量 benign site
+    // （由 eval gate 的 label-aware P 控制，单测只防明显退化）。
+    CHECK(candidate_total <= 6);
 }
 
 TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[measure][audit][fixture]") {
@@ -229,6 +229,7 @@ TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[
     CHECK(cell.at("metrics").contains("clipped_rate"));
     CHECK(cell.at("metrics").contains("mask_undercover_rate"));
     CHECK(cell.at("metrics").contains("by_label"));
+    CHECK(cell.at("metrics").contains("suppressed_by"));
     const common::Json aggregate = measure::to_json_audits({audit.value()});
     CHECK(aggregate.at("schema_version").get<int>() == 1);
     CHECK(aggregate.contains("summary"));

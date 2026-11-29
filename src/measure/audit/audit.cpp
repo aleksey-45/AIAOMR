@@ -34,15 +34,14 @@ namespace {
 using common::Rect;
 
 // 标定常量（mask 精修版；单位 deg = 谱线间距，px 为像素）。
-constexpr int kBorderMarginPx = 2;          // 图像边界硬 mask 宽度
+constexpr double kBorderMarginDeg = 0.1;     // 图像边界硬 mask 宽度（deg 归一化）
 constexpr double kSoftLineBandPx = 2.0;     // 线中心两侧软带半径（降权，不删除）
-constexpr double kMinCandidateAreaDeg2 = 0.08;  // 候选最小面积（deg^2，替代固定 24px）
-constexpr int kMinCandidatePx = 16;         // 候选最小像素（噪声下限）
+constexpr double kMinCandidateAreaDeg2 = 0.02;  // 候选最小面积（deg^2；train 分位，替代固定 px）
 constexpr double kMaxCandidateWidthDeg = 8.0;   // 候选 bbox 上限（超过视为结构/UI 大块）
 constexpr double kMaxCandidateHeightDeg = 8.0;
 constexpr double kContentZoneStaffDeg = 1.6;    // 谱表上下扩展音区（候选位置分区）
 constexpr double kContentZoneTabDeg = 1.5;      // TAB 行区上下扩展
-constexpr double kHeadNearExplainedPx = 2.0;    // 贴已检符号判定距离
+constexpr double kHeadNearExplainedDeg = 0.1;   // 贴已检符号判定距离（deg 归一化）
 // 形状分类（reason）；只用于候选解释与排序，不代表检测结论。
 constexpr double kHeadWidthMinDeg = 0.45;
 constexpr double kHeadWidthMaxDeg = 2.4;
@@ -61,25 +60,17 @@ constexpr double kArcHeightMaxDeg = 1.5;
 constexpr double kArcMaxInkRatio = 0.45;
 constexpr double kStructuralAspect = 4.0;    // 长宽比 > 4 视为结构条状
 constexpr double kStructuralMinInkRatio = 0.45;
-// 印刷小节号/标题小字（谱表行外、小字号、非实心）按 text_like 过滤，不当候选。
-constexpr double kTextMaxHeightDeg = 1.0;
-constexpr double kTextDigitMaxWidthDeg = 1.9;  // 单个印刷号数字字形宽上限
-constexpr double kTextMaxInkRatio = 0.56;
-// UI/灰字过滤（半透明水印/字幕）。
-constexpr double kUiMeanGrayMax = 118.0;
+// UI/灰字：用“相对页面白场”的灰度比，替代绝对灰度（train 分位；无 unit 特判）。
+constexpr double kUiWhiteRatioMax = 0.55;
+// beam 形状 mask 的膨胀 = 线宽比例（替代固定 px pad/尾部延长）。
+constexpr double kBeamMaskPadDeg = 0.1;
 // mask 覆盖异常阈值（发给 mask_blindspot）。
 constexpr double kLineFragmentMaxHeightDeg = 0.18;  // 细横线残留高上限
 constexpr double kLineFragmentMinWidthDeg = 1.2;    // 细横线残留宽下限
-constexpr double kStructuralLeftGapDeg = 0.5;
-constexpr double kLeftEdgeStructuralRatio = 0.10;  // 裁片最左侧 10% 的 tall 字形视为 clef/TAB 字样       // 左缘结构字形距首个已检内容的距离
-constexpr double kStructuralLeftMinHeightDeg = 1.2; // 左缘结构字形最小高度
 constexpr double kEdgeBandDeg = 0.5;                 // 裁片左右边界带：跨裁片弧/结构字形剔除
 constexpr double kAttachmentGapDeg = 0.3;            // 贴 beam/stem/evidence 的判定距离（deg 归一化）
 constexpr double kMusicBandMarginDeg = 0.5;          // L0 行区外结构判定余量（rows 已知几何）
 constexpr double kKnownLimitationArcMaxInkRatio = 0.28;
-constexpr double kStructuralTextMinHeightDeg = 1.7;   // clef/大号文字结构字形
-constexpr double kStructuralTextMaxInkRatio = 0.45;
-constexpr double kStructuralTextMaxWidthDeg = 2.0;
 constexpr double kMaskSuspiciousSymbolRatio = 0.60;
 constexpr double kMaskSuspiciousTotalRatio = 0.90;
 
@@ -354,7 +345,7 @@ void draw_hard_line(const cv::Mat& ink, int y, int width, cv::Mat& hard) {
 
 void build_hard_structure(const cv::Mat& ink, const std::vector<float>& staff_lines,
                           const std::vector<float>& tab_lines, int width, int height,
-                          cv::Mat& hard) {
+                          double deg, cv::Mat& hard) {
     for (const float line : staff_lines) {
         draw_hard_line(ink, static_cast<int>(std::lround(line)), width, hard);
     }
@@ -362,8 +353,9 @@ void build_hard_structure(const cv::Mat& ink, const std::vector<float>& staff_li
         draw_hard_line(ink, static_cast<int>(std::lround(line)), width, hard);
     }
     // 已知 barline：裁片两端窄竖条（骨架保证裁片从 barline 起止）。
-    cv::rectangle(hard, cv::Point(0, 0), cv::Point(kBorderMarginPx - 1, height - 1), 255, -1);
-    cv::rectangle(hard, cv::Point(width - kBorderMarginPx, 0), cv::Point(width - 1, height - 1),
+    const int border_px = std::max(1, static_cast<int>(std::lround(kBorderMarginDeg * deg)));
+    cv::rectangle(hard, cv::Point(0, 0), cv::Point(border_px - 1, height - 1), 255, -1);
+    cv::rectangle(hard, cv::Point(width - border_px, 0), cv::Point(width - 1, height - 1),
                   255, -1);
 }
 
@@ -419,24 +411,7 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests,
             quad[i] = common::PointF{beam.quad[i].x + static_cast<float>(staff_offset_x),
                                      beam.quad[i].y + static_cast<float>(staff_offset_y)};
         }
-        quad_mask(symbol, quad, 8);
-        {
-            int min_x = static_cast<int>(std::lround(beam.quad[0].x + staff_offset_x));
-            int max_x = min_x;
-            int min_y = static_cast<int>(std::lround(beam.quad[0].y + staff_offset_y));
-            int max_y = min_y;
-            for (const common::PointF& point : beam.quad) {
-                min_x = std::min(min_x, static_cast<int>(std::lround(point.x + staff_offset_x)));
-                max_x = std::max(max_x, static_cast<int>(std::lround(point.x + staff_offset_x)));
-                min_y = std::min(min_y, static_cast<int>(std::lround(point.y + staff_offset_y)));
-                max_y = std::max(max_y, static_cast<int>(std::lround(point.y + staff_offset_y)));
-            }
-            const int extend = static_cast<int>(std::lround(1.5 * deg));
-            const int pad_y = static_cast<int>(std::lround(0.3 * deg));
-            fill_rect(symbol, Rect{min_x - extend, min_y - pad_y,
-                                   (max_x - min_x) + extend * 2, (max_y - min_y) + pad_y * 2},
-                      0);
-        }
+        quad_mask(symbol, quad, std::max(1, static_cast<int>(std::lround(kBeamMaskPadDeg * deg))));
     }
     for (const FlagMark& flag : symbols.flags) {
         std::vector<common::PointF> centerline;
@@ -561,7 +536,8 @@ std::string reason_name(CandidateReason reason) {
 CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int label,
                               int left, int top, int width, int height, double deg,
                               double ink_ratio, bool in_staff_zone, bool in_tab_zone,
-                              bool adjacent_to_explained, bool outside_staff_rows, double* score) {
+                              bool adjacent_to_explained, bool outside_staff_rows,
+                              double white_level, double* score) {
     const double width_deg = width / deg;
     const double height_deg = height / deg;
     const double aspect = height_deg > 0.0 ? width_deg / height_deg : 0.0;
@@ -578,7 +554,7 @@ CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int la
         }
     }
     const double mean_gray = ink_count > 0 ? static_cast<double>(ink_sum) / ink_count : 0.0;
-    if (mean_gray > kUiMeanGrayMax) {
+    if (white_level > 0.0 && mean_gray > kUiWhiteRatioMax * white_level) {
         *score = 0.2;
         return CandidateReason::kTextLike;  // 半透明 UI/灰字（不分区）
     }
@@ -621,6 +597,29 @@ CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int la
     }
     *score = 0.3;
     return CandidateReason::kUnknown;
+}
+
+double page_white_level(const cv::Mat& gray) {
+    // 90 分位灰度作为页面白场（成像域归一；不依赖 unit/绝对灰度）。
+    int histogram[256] = {0};
+    for (int y = 0; y < gray.rows; ++y) {
+        const uint8_t* row = gray.ptr<uint8_t>(y);
+        for (int x = 0; x < gray.cols; ++x) {
+            ++histogram[row[x]];
+        }
+    }
+    const double total = static_cast<double>(gray.rows) * gray.cols;
+    if (total <= 0.0) {
+        return 0.0;
+    }
+    double cumulative = 0.0;
+    for (int value = 255; value >= 0; --value) {
+        cumulative += histogram[value];
+        if (cumulative >= total * 0.1) {
+            return static_cast<double>(value);
+        }
+    }
+    return 255.0;
 }
 
 ResidualGuess guess_from_reason(CandidateReason reason) {
@@ -675,6 +674,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
 
     const cv::Mat bgr = image_to_bgr(crop.image);
     const cv::Mat gray = to_gray(crop.image);
+    const double white_level = page_white_level(gray);
     const cv::Mat ink = binary_ink_hysteresis(gray);
 
     double staff_top = 0.0;
@@ -697,7 +697,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     masks.symbol_shape = cv::Mat::zeros(ink.size(), CV_8U);
     masks.ui = cv::Mat::zeros(ink.size(), CV_8U);
     masks.header = cv::Mat::zeros(ink.size(), CV_8U);
-    build_hard_structure(ink, staff_lines, tab_lines, width, height,
+    build_hard_structure(ink, staff_lines, tab_lines, width, height, deg,
                          masks.hard_structure);
     std::vector<Rect> stem_boxes;
     stem_boxes.reserve(symbols.stems.size());
@@ -871,8 +871,8 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     cv::Mat centroids;
     const int component_count =
         cv::connectedComponentsWithStats(residual, labels, stats, centroids, 8);
-    const double min_area_px =
-        std::max(static_cast<double>(kMinCandidatePx), kMinCandidateAreaDeg2 * deg * deg);
+    const double min_area_px = std::max(1.0, kMinCandidateAreaDeg2 * deg * deg);
+    const int border_px = std::max(1, static_cast<int>(std::lround(kBorderMarginDeg * deg)));
     cv::Mat soft_dilated;
     cv::dilate(masks.soft_structure, soft_dilated,
                cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
@@ -896,8 +896,8 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             continue;
         }
         // 硬 mask/边界已覆盖的像素不算候选（贴边 1px 噪声）。
-        if (left <= 0 || top <= 0 || left + component_width >= width ||
-            top + component_height >= height) {
+        if (left < border_px || top < border_px || left + component_width > width - border_px ||
+            top + component_height > height - border_px) {
             continue;
         }
         const double center_y = top + component_height / 2.0;
@@ -916,10 +916,9 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             has_staff && (center_y < staff_top - 0.2 * deg || center_y > staff_bottom + 0.2 * deg);
         const Rect box{left, top, component_width, component_height};
         // adjacent_to_explained：候选 bbox 外扩 2px 与 symbol mask 相交（漏检可能贴在已检符号旁）。
-        const Rect grown{std::max(0, left - static_cast<int>(kHeadNearExplainedPx)),
-                         std::max(0, top - static_cast<int>(kHeadNearExplainedPx)),
-                         component_width + static_cast<int>(kHeadNearExplainedPx * 2),
-                         component_height + static_cast<int>(kHeadNearExplainedPx * 2)};
+        const int near_grown = std::max(1, static_cast<int>(std::lround(kHeadNearExplainedDeg * deg)));
+        const Rect grown{std::max(0, left - near_grown), std::max(0, top - near_grown),
+                         component_width + near_grown * 2, component_height + near_grown * 2};
         const bool adjacent = cv::countNonZero(
                                   masks.symbol_shape(cv::Rect(grown.x, grown.y,
                                                               std::min(grown.width,
@@ -929,9 +928,10 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                                                                        masks.symbol_shape.rows -
                                                                            grown.y)))) > 0;
         double score = 0.0;
-        CandidateReason reason = local_recheck(gray, labels, label, left, top, component_width,
-                                               component_height, deg, ink_ratio, in_staff_zone,
-                                               in_tab_zone, adjacent, outside_staff_rows, &score);
+        CandidateReason reason =
+            local_recheck(gray, labels, label, left, top, component_width, component_height, deg,
+                          ink_ratio, in_staff_zone, in_tab_zone, adjacent, outside_staff_rows,
+                          white_level, &score);
         // v3 M2：只打标签/联合解释，不删除 site；结构判定改用 skeleton rows 已知几何
         // （L0 行区外 = 号行/页边/标题），不再用 content_start/左缘比例/内容带特判。
         std::vector<std::string> labels;
@@ -1228,6 +1228,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                     : 0.0;
         }
         audit.metrics.attachment_components = attachment_suppressed;
+        audit.metrics.suppressed_by = {{"attachment", attachment_suppressed}};
         audit.metrics.residual_components = std::max(0, component_count - 1);
         audit.metrics.site_rate_per_100_symbols =
             detected_symbols > 0
