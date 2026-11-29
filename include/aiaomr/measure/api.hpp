@@ -321,6 +321,8 @@ struct CoverageMetrics {
     double clipped_rate{0.0};             // 带 edge_clipped 标签的 site / site_count
     double mask_undercover_rate{0.0};     // symbol mask 邻近未覆盖 ink / (undercovered+symbol_ink)
     std::map<std::string, int> by_label;  // label -> site 数（含 structural/text_like 等）
+    // v3 M3：被 suppression（而非 label）挡掉的 artifact 计数，按原因分类（attachment 等）。
+    std::map<std::string, int> suppressed_by;
     // 原始计数（供 summary 聚合；不参与判定）。
     int residual_ink_pixels{0};
     int symbol_ink_pixels{0};

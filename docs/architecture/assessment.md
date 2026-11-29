@@ -453,7 +453,31 @@ ordinal truth 上，仅作历史记录；**M3 起以本节固定 dump baseline �
 = 28 TP / (28 TP + 1 未判定 FP)，legacy raw P 0.368 因 40 个未标注候选 + 7 benign + 1 unknown 都算 FP；
 hanabi 0 候选、6 个 benign 标注 → raw P 0，抽样 2 条可见弧仍漏检（recall 0/2）。
 
-### 6.5 holdout 流程（unit-level）
+### 6.4.3 audit v3 M3 复测（task-46：阈值归一化 + suppressed_by，fixed dump 对比）
+
+M3 改动：剩余绝对 px/灰度阈值全部改 deg/ratio/页面自适配（border 0.1deg、候选面积 0.02deg²
+去 px 下限、adjacent 0.1deg、UI 灰度=0.55×页面 90 分位白场、beam mask pad 0.1deg 并删除
+尾部延长补丁）；删除印刷号/结构文本/左缘字号常数；标签只留 label 不删 site；唯一 suppression
+（attachment）输出 `metrics.suppressed_by`（per-cell + summary）。
+
+验证用 task-45 fixed dump（`build/tmp/eval_fixed`，commit 32dbe60）：
+- M3 重跑 dump 的 detection 文件 hash 与 fixed baseline **逐字节一致**
+  （measure/measure.json、skeleton/skeleton.json、staff/staff.json），仅 audit.json 变化；
+- da_shi（holdout，只跑一次）：**label-aware P=0.9655 / R=0.9655**，与 task-45 baseline
+  （0.9655/0.9655）持平，未下降；raw legacy P=0.368（tp/fp_benign/fp_other/fn=28/7/1/1）；
+  sites 284→360（归一化阈值放宽后多出的 benign site 均带 label），unexplained 0.0723、
+  explained 0.9277（同 baseline），site_rate 10.32，suppressed_by.attachment=159；
+- kletka（dev）：sites 33（edge_clipped 31/structural 37/text_like 1，多标签），
+  unexplained 0.0025、explained 0.9975（同 baseline），site_rate 1.96，suppressed_by=0；
+- hanabi（dev）：sites 106，unexplained 0.2772（baseline 0.2768，+0.0004）、explained 0.7228，
+  suppressed_by.attachment=6，site_rate 10.14。
+- audit tests 5 cases/58 assertions 全过；audit.cpp 内 unit 名 grep=0；同 exe 两跑
+  measure.json + audit.json 逐字节一致（跨 exe 重建受其他 agent 未提交 WIP 影响，不作为回归依据）。
+
+注意：本轮 fixed dump 对比使用的 exe 与 task-45 baseline 生成时 detection 一致（hash 已核）；
+若统一构建后 detection 变化，应重跑一次 fixed dump + M3 holdout 记录（holdout 不参与调参）。
+
+### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，
    不参与任何阈值/规则调参；
