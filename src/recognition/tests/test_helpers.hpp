@@ -38,29 +38,7 @@ inline std::filesystem::path temp_dir(std::string_view name) {
     return dir;
 }
 
-// 确定性伪随机测试图：同参数逐字节一致。
-inline Image make_test_image(int width, int height, uint32_t salt = 0) {
-    Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.resize(static_cast<std::size_t>(width) * height * 3);
-    uint32_t state = 0x9E3779B9u ^ salt;
-    for (uint8_t& byte : image.pixels) {
-        state = state * 1664525u + 1013904223u;
-        byte = static_cast<uint8_t>((state >> 16) & 0xFF);
-    }
-    return image;
-}
-
-inline Image make_gray_image(int width, int height, uint8_t value = 128) {
-    Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 1;
-    image.pixels.assign(static_cast<std::size_t>(width) * height, value);
-    return image;
-}
+// 确定性伪随机测试图已删除：测试需要图片时必须使用真实图或其加工版本。
 
 inline bool write_text_file(const std::filesystem::path& path, std::string_view text) {
     if (!path.parent_path().empty()) {
@@ -80,13 +58,6 @@ inline std::string read_text_file(const std::filesystem::path& path) {
         return {};
     }
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-}
-
-// OpenAI 兼容 chat/completions 响应外壳。
-inline std::string chat_completion_body(std::string_view content) {
-    Json body;
-    body["choices"] = Json::array({Json{{"message", Json{{"content", content}}}}});
-    return body.dump();
 }
 
 // RAII 环境变量守卫：测试内注入/清空 env，结束后恢复原值。

@@ -18,18 +18,20 @@ using common::Result;
 enum class InputClass { kP, kV, kS, kUnknown };
 enum class Instrument { kBass, kGuitar, kUnknown };
 
-// 行类型，自上而下排列；顺序即语义。
-enum class RowKind { kStaff, kTab, kStaffTab, kJianpu, kText, kUnknown };
+// 行类型来自 common（recognition 只声明顺序，purify/skeleton 共用同一套枚举）。
+using common::RowKind;
 
 std::string_view input_class_name(InputClass cls);
 std::string_view instrument_name(Instrument instrument);
-std::string_view row_kind_name(RowKind kind);
+using common::row_kind_name;
 
 struct ImageProfile {
     InputClass cls{InputClass::kUnknown};
     Instrument instrument{Instrument::kUnknown};
     int string_count{0};             // 0=未知；4..12；来自 --strings，不由 AI 填
-    std::vector<RowKind> rows;       // 可为空；顺序即自上而下
+    std::vector<RowKind> rows;       // 单个小节的垂直结构；可为空；顺序即自上而下
+    // 粗估的“最小 TAB 弦组块高度”（原图 px，0=估不出）；供下游缩放时保住字形下限。
+    int min_tab_band_px{0};
     double confidence{0.0};          // 系统字段：已知类=1.0，Unknown/回落=0
     std::string provider;            // stub | deepseek | class-hint | fallback
     std::string model;
@@ -40,6 +42,7 @@ struct ImageProfile {
 struct RecognizeOptions {
     std::optional<InputClass> class_hint;     // 有值时不调 AI
     std::optional<int> string_count_hint;     // 4..12
+    std::optional<std::vector<RowKind>> rows_hint;  // 已知版面行结构；AI 未给 rows 时用它填
     std::string provider{"deepseek"};         // deepseek | stub
     std::string model;
     std::filesystem::path prompt_path;        // 空=内置 prompts 目录
@@ -51,6 +54,7 @@ struct RecognizeOptions {
     int jpeg_quality{88};
     int timeout_ms{60000};
     int max_retries{1};
+    bool operator==(const RecognizeOptions&) const = default;
 };
 
 Result<ImageProfile> recognize(const common::Image& image, const RecognizeOptions& options);

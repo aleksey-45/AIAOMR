@@ -59,17 +59,8 @@ std::optional<RowKind> parse_row_kind(std::string_view name) {
     if (name == "tab") {
         return RowKind::kTab;
     }
-    if (name == "staff_tab") {
-        return RowKind::kStaffTab;
-    }
-    if (name == "jianpu") {
-        return RowKind::kJianpu;
-    }
-    if (name == "text") {
-        return RowKind::kText;
-    }
-    if (name == "unknown") {
-        return RowKind::kUnknown;
+    if (name == "number") {
+        return RowKind::kNumber;
     }
     return std::nullopt;
 }
