@@ -187,6 +187,15 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    raw 通过符头不额外写 evidence（保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
    `score_split_no_blank`（skeleton 未给 staff/tab 子图）时按 `tab_lines` 从整格兜底切出
    staff 带再读符号。
+   谱线擦除（M6，`staff/staff_common.*`）：不再固定 `tol_px=1/max_thickness=3`。先实测
+   谱线光栅厚度 `measure_staff_line_thickness_px(binary, staff_lines)`：沿每条谱线行按列
+   （步长 cols/160）在 ±0.25×行距内找竖向暗 run，剔除 >max(3,round(0.25×行距))px 的跨符干/
+   符头粗 run，取 run 厚度的中位，再用 [0.5×中位, 1.5×中位] 内的近中位过滤；返回 px 与
+   deg=px/行距（样本 <8 返回 0）。`pure_staff_line_mask` 默认用实测参数：
+   `tol_px=clamp(0.5×px,1.0,4.0)`、`max_thickness=clamp(max(3,round(1.5×px)),3,12)`；
+   测不到时回退旧默认 1.0px/3px。`glyph_ink_without_staff_lines`、flag/head/accidental/rest
+   的擦线路径都走同一入口。实测：清晰扫描 px≈1–2（deg 0.059–0.118），视频/拼接厚线
+   px≈2–3（deg 0.15–0.23）→ 自动放宽 tol/厚度上限，避免厚线擦不净或固定 3px 误擦。
    休止模板（`rest_template_match`）同一套 WZNCC：模板墨 1.0、1px 过渡 0.6、3px 外环 0.2，
    整行全黑谱线降权 0.25；raw 容差门（coverage/precision/score）不过且 WZNCC≥0.82、
    coverage≥0.80、precision≥0.55 时补收（da_shi/gallery/hanabi 实测残差候选 WZNCC
@@ -249,142 +258,67 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
 - `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：
+  v3 M5（task-80，用户决策）：**只保留 mask/覆盖率像素统计，删除 uncovered 候选检测**。
   `{schema_version:1, layer:"measure", cells[{index, uncovered_ink_ratio,
-  candidates[{bbox,area,ink_ratio,guess ∈ {head,rest,tab_digit,other}}],
-  warnings[{code,message,where}], metrics{unexplained_ink_rate,site_rate_per_100_symbols,
-  attachment_ratio,explained_coverage,mask_coverage{hard,soft,symbol,ui,header},
-  site_area_deg2_median/p90,residual_ink_pixels,symbol_ink_pixels,attachment_components,
-  residual_components,site_count,detected_symbol_count}}],
-  summary{cells,cells_with_candidates,candidate_total,warning_total,sites_total,
-  detected_symbols_total,unexplained_ink_rate,site_rate_per_100_symbols,attachment_ratio,
+  candidates: []  // 恒空，仅为结构兼容
+  , warnings[{code,message,where}], metrics{unexplained_ink_rate,site_rate_per_100_symbols:0,
+  attachment_ratio:0,explained_coverage,mask_coverage{hard,soft,symbol,ui,header},
+  site_area_deg2_median:0,p90:0,residual_ink_pixels,symbol_ink_pixels,attachment_components:0,
+  residual_components,site_count:0,detected_symbol_count,clipped_rate:0,mask_undercover_rate,
+  by_label:{},suppressed_by:{},candidates_removed:true}}],
+  summary{cells,cells_with_candidates:0,candidate_total:0,warning_total,sites_total:0,
+  detected_symbols_total,unexplained_ink_rate,site_rate_per_100_symbols:0,attachment_ratio:0,
   explained_coverage,mask_coverage_mean{...},residual_ink_pixels,symbol_ink_pixels,
-  attachment_components_total,residual_components_total}}`。
-  task-36 起 `candidates` 表示 **site（聚合后的可疑站点）**，数量不再等于残片数；
-  新增字段为 additive，旧读取方按旧字段仍可工作（schema_version 仍为 1）。
+  attachment_components_total:0,residual_components_total,candidates_removed:true}}`。
+  `candidates_removed=true` 供评估识别“本版 audit 不做候选检测”，避免把 0 候选当 0 漏检；
+  `site_rate/attachment/site_area/clipped/by_label/suppressed_by` 等字段保留为 0/空（additive 兼容，
+  schema_version 仍为 1，旧读取方按旧字段仍可工作）。
+  **已删除的实现**（task-80 之前 v3 M1–M4）：残差 fragment 生成、局部二次复核 reason/score、
+  label（structural/text_like/edge_clipped/known_unsupported/attachment）、site 聚合与
+  max_candidates 截断、attachment/abstain 的候选解释、`residual_*` warning 明细。
   计算口径（mask 精修版，task-34；见 `docs/plan/20261129mask_refine_plan.md`）：
   `crop.image` Otsu+hysteresis 二值墨迹后分四通道 mask：
 
   | 通道 | 内容 | 语义 |
   |---|---|---|
-  | hard_structure | 谱线/TAB 弦线中心 ±1px（按实测线厚自适应加宽）、图像左右边界 2px | 必须 mask |
+  | hard_structure | 谱线/TAB 弦线中心（按实测线厚自适应加宽）、图像边界 `kBorderMarginDeg`、已知 barline 窄条 | 必须 mask |
   | soft_structure | 行线宽带、符干/beam 邻域 | 只降权/标记 surrounding，不删除像素 |
-  | symbol_shape | 已检出符号的精确形状：符头椭圆、符干线段、beam quad（含尾部 ±1.5deg 延伸补覆盖）、符尾中心线+墨点、连音弧折线、休止框/钩、附点圆、临时记号框、TAB 证据框（pad 8px）；全局 pad 2px | 已解释墨迹 |
-  | ui / header | 饱和彩色 UI（含膨胀）、skeleton `glyph_exclusions` 局部排除区 | 局部，不整块 |
+  | symbol_shape | 已检出符号的精确形状：符头椭圆、符干线段、beam quad（`kBeamMaskPadDeg`）、符尾中心线+墨点、连音弧折线、休止框/钩、附点圆、临时记号框、TAB evidence 框 ∪ 相交同列 ink 连通域 | 已解释墨迹 |
+  | ui / header | 饱和彩色 UI（含膨胀）、skeleton `glyph_exclusions` + number 行局部排除区 | 局部，不整块 |
 
-  残差 v2：`residual = ink −(hard∪symbol∪ui∪header)`，**不做全局长横/长竖形态学删除**；
-  连通域按位置（staff 区/TAB 区/行区外）与形状做**局部二次复核**（只读，不写检测输出），
-  得到内部 `reason ∈ {head_like, rest_like, tab_digit_like, arc_like, ambiguous_structural,
-  structural_line, structural_left, text_like, unknown}` 与 `score`（仅审计排序）。
-  `text_like`（印刷小节号/灰 UI 小字）、`structural_line`（行线残留）、`structural_left`
-  （左缘 clef/调号/TAB 字样）在候选层剔除；`ambiguous_structural` 保留为候选（不删除像素）。
-  候选门限：面积 ≥ max(16px, 0.08deg²)、bbox 不贴边、位置在谱表 ±1.6deg / TAB ±1.5deg 行区带内、
-  bbox 尺寸 < 8deg；`adjacent_to_explained` = 候选 bbox 外扩 2px 与 symbol mask 相交
-  （贴已检符号的漏检不直接 mask）。**v3 M1（task-41）：以下规则不再删除候选，只给 site 打标签**（标签只影响展示/统计，
-  不参与判定；`candidates` 保留这些 site）：`structural`（clef/大号文字/左缘结构字形/
-  内容界外页边文字/行线残段/TAB 证据边缘小残段）、`text_like`（印刷号/灰 UI 小字）、
-  `edge_clipped`（裁片左右 0.5deg 边界带内的跨裁片弧/边缘结构笔画）、
-  `known_unsupported`（谱表内连音弧、稀疏小字形、检测已标 glyph_unreadable/abstain/failure
-  区域）。只有 attachment（贴 beam/stem/TAB evidence ≤6px）仍按 explained 处理、不产生候选
-  （M2/M3 再标签化）。`audit.json` 候选新增 `labels[]`；metrics 新增 `clipped_rate`
-  （edge_clipped site 占比）、`mask_undercover_rate`（symbol mask 邻域未覆盖 ink /
-  (undercovered+symbol_ink)）、`by_label`（label→site 数）；summary 同步给 by_label/clipped_rate。
-  v3 M2（task-43）：
-  - **L0 页面结构层**：hard mask 只来自 skeleton rows 已知几何——谱线/TAB 弦线中心、
-    图像边界、`glyph_exclusions`（signature/time 局部）、`rows[kind==number]` 整条号行；
-    候选结构标签改为 **rows 音乐行区外**（号行/页边/标题）→ `structural`；
-    删除 content_start/左缘 10%/内容右界/`structural_text` 字号阈值等按个案试出的特判。
-  - **L1 符号/evidence 联合解释**：已检符号仍用精确形状 mask；TAB evidence 改为
-    “evidence 框 ∪ 与框相交的同列 ink 连通域”（在 `ink−hard` 上取 CC），删除固定
-    evidence pad 6/8/12 与 TAB 括号三条件；薄横条/极端长宽比统一用几何比例打 `structural` 标签。
-  - attachment 解释间距从固定 6px 改为 `kAttachmentGapDeg=0.3`（deg 归一化）；仍归 explained。
-  - site 标签体系（`edge_clipped/known_unsupported/structural/text_like`）、归一化指标
-    （`unexplained_ink_rate/site_rate_per_100_symbols/explained_coverage/clipped_rate/by_label`）
-    保持不变；audit.json 兼容。
-  v3 M3（task-46）**阈值归一化**（全部按 deg/ratio/页面自适配；值来自 train kletka/hanabi 分位，
-  不用 da_shi）：
-  | 旧（绝对/经验） | M3 归一化 | 说明 |
-  |---|---|---|
-  | `kBorderMarginPx=2` | `kBorderMarginDeg=0.1` | 图像边界硬 mask |
-  | `kMinCandidatePx=16` + `kMinCandidateAreaDeg2=0.08` | `kMinCandidateAreaDeg2=0.02` | 去掉 px 下限 |
-  | `kHeadNearExplainedPx=2` | `kHeadNearExplainedDeg=0.1` | adjacent_to_explained |
-  | `kUiMeanGrayMax=118`（绝对灰度） | `kUiWhiteRatioMax=0.55` × 页面 90 分位白场 | UI/灰字 text_like |
-  | beam `quad pad 8px` + 尾部 1.5deg/0.3deg 补丁 | `kBeamMaskPadDeg=0.1` | 只按线宽比例膨胀，不再延长 |
-  | 印刷号小字 `kTextMaxHeightDeg=1.0/kTextDigitMaxWidthDeg=1.9/kTextMaxInkRatio=0.56` | 删除（M2 起由 rows 号行/行区外标签处理） | 不再按字号阈值 |
-  | `kStructuralText*` / `kLeftEdgeStructuralRatio` / `kStructuralLeft*` | 删除 | M2 起由 rows 已知几何替代 |
-  标签（`known_unsupported/edge_clipped/structural/text_like`）**只打标签、不删 site**；
-  唯一仍做 suppression 的是 attachment（贴已检符号/evidence 的 artifact），其计数输出到
-  `metrics.suppressed_by{attachment:N}`（summary 同步聚合），audit.json 兼容（additive）。
-  v3 M4（task-52）：
-  - **取消最后的 component 级删除**：attachment 也改为候选保留 + `attachment` 标签；
-    贴已检符号/evidence 的 explained 计数仍写入 `metrics.suppressed_by{attachment:N}`
-    （语义是“归 explained 的 artifact 片段数”，不是被删除的候选数）。audit 只保留
-    像素级解释 mask（hard structure/soft/symbol/ui/header）；没有任何 artifact 类型的
-    “删候选”规则。
-  - `max_candidates` 截断移到 site 聚合之后：先把残片按 1.5deg 聚成 site，再按上限截断，
-    避免带 label 的 artifact 残片在聚合前被截掉导致标签丢失。
-  - labels 只用于展示/统计（by_label/suppressed_by），不参与候选排序、过滤或合并优先级；
-    代码里无 unit/cell 名。
+  残差：`residual = ink −(hard∪symbol∪ui∪header)`，**不做全局长横/长竖形态学删除**；
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
-  候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
-  `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），
-  原始碎片数进 `residual_sites` warning message（`sites=N components=M other_suppressed=...
-  attachment_suppressed=...`）；距已检 beam/stem/evidence ≤6px 的残片归 explained（只进
-  attachment 抑制计数、不画框）；`other` 类 site 保留并打 `structural`/`known_unsupported` 标签
-  （M1 起不再删除候选；holdout 评估按 audit_truth verdict 计 P/R）。
   归一化指标（每 cell 的 `metrics`；summary 同名字段为整单元聚合，分母只用内容墨迹/已检符号数，
   不用整页像素/分辨率）：
   `unexplained_ink_rate = residual_ink/(residual_ink+symbol_ink)`（内容=ink 去掉
   hard/UI/header；不含行区带外），`explained_coverage = symbol_ink/(residual+symbol)`；
-  `site_rate_per_100_symbols = 100*site_count/max(1, detected_symbol_count)`，
-  detected_symbol_count = noteheads+stems+beams+flags+rests+connectors+TAB evidence 数；
-  `attachment_ratio = attachment_components/(attachment_components+residual_components)`；
-  `mask_coverage.hard/soft/symbol/ui/header`（占有效内容墨迹比）；`site_area_deg2_median/p90`
-  （site bbox 面积按 deg² 归一化）。summary 同时保留 raw total（`residual_ink_pixels`/
-  `symbol_ink_pixels`/`sites_total`/`detected_symbols_total`/`attachment_components_total`/
-  `residual_components_total`/`candidate_total`），以及聚合归一化值
-  （`unexplained_ink_rate`/`site_rate_per_100_symbols`/`attachment_ratio`/`explained_coverage`/
-  `mask_coverage_mean`）；per-class（P/V）分开看由 assessment 侧按单元 class 聚合（record-only）。
-  warning 码：`uncovered_ink`（**有候选**且比例超阈值，`where`=首候选 bbox）、
-  `uncovered_ink_no_candidate`（比例超阈值但候选全被门限/结构复核剔除，message 带
-  text_like/structural 抑制计数——明确是掩码/门限盲区，不当漏检）、
+  `mask_undercover_rate = 1 − symbol_ink/(symbol mask 邻域内 ink)`（检测几何欠覆盖的像素比）；
+  `mask_coverage.hard/soft/symbol/ui/header`（占有效内容墨迹比）；
+  `residual_components` = 残差连通域数（纯像素统计，不是候选 site）；
+  `detected_symbol_count` = noteheads+stems+beams+flags+rests+connectors+TAB evidence 数。
+  summary 保留 raw total（`residual_ink_pixels`/`symbol_ink_pixels`/`residual_components_total`/
+  `detected_symbols_total`）与聚合归一化值（`unexplained_ink_rate`/`explained_coverage`/
+  `mask_coverage_mean`），以及 `candidates_removed:true`/`candidate_total:0`。
+  warning 码：`uncovered_ink`（像素比例超 `AuditOptions.min_uncovered_ratio`，`where=null`）、
   `mask_blindspot`（mask 覆盖异常：symbol>60% 有效墨迹或 total>90%，message 带 hard/soft/
-  symbol/ui/header 覆盖率）、`residual_head`、`residual_rest`、`residual_tab_digit`、
-  `residual_arc`、`residual_ambiguous_structural`（后者只在对应 reason 的候选存在时给，
-  message 带 by_reason 计数）、`residual_known_limitation`（本期不输出的真实弧/稀疏字形抑制计数）、
-  `residual_structural_suppressed`（结构字形/边缘残段/读不出区域抑制计数）；多小节休止格按契约不读 staff/TAB，只记
-  `audit_skipped_multi_rest`，不算漏检。候选只报告形状，不猜音符/品位；`audit.json` 旧字段
-  `bbox/area/ink_ratio/guess` 不变，reason/score/mask 统计只进 warning message（公共 API 不变）。
+  symbol/ui/header 覆盖率）、`audit_unsupported`（空 crop/deg 非法）、`audit_failed`、
+  `audit_skipped_multi_rest`（多小节休止格按契约不读 staff/TAB，不算漏检）。
   `cells` 按 index 升序；同输入两跑逐字节一致。
 
-  标定常量（task-34 mask 精修；实现见 `src/measure/audit/audit.cpp`，单位 deg=谱线间距，
-  改动需同步本表并跑 audit 回归）：
+  标定常量（实现见 `src/measure/audit/audit.cpp`，单位 deg=谱线间距，改动需同步本表并跑 audit 回归）：
 
   | 常量 | 值 | 含义 |
   |---|---|---|
-  | `kBorderMarginPx` | 2 | 图像边界硬 mask 宽度 |
+  | `kBorderMarginDeg` | 0.1 | 图像边界硬 mask 宽度（deg） |
   | `kSoftLineBandPx` | 2.0 | 行线软带半径（只降权，不删除） |
-  | `kMinCandidateAreaDeg2` / `kMinCandidatePx` | 0.08 / 16 | 候选最小面积（deg² 缩放，替代固定像素门） |
-  | `kMaxCandidateWidthDeg` / `kMaxCandidateHeightDeg` | 8.0 / 8.0 | 候选 bbox 上限 |
-  | `kContentZoneStaffDeg` / `kContentZoneTabDeg` | 1.6 / 1.5 | 候选位置分区扩展（谱表上下加线区/ TAB 行区） |
-  | `kEdgeBandDeg` | 0.5 | 裁片左右边界带（跨裁片弧/边缘结构剔除） |
-  | `kAttachmentGapPx` | 2.0 | 候选贴 beam/stem/evidence 的判定距离 |
-  | `kKnownLimitationArcMaxInkRatio` | 0.28 | `known_limitation`（本期不输出弧/稀疏字形）ink_ratio 上限 |
-  | `kStructuralTextMinHeightDeg` / `MaxInkRatio` / `MaxWidthDeg` | 1.7 / 0.45 / 2.0 | clef/大号文字结构字形剔除 |
-  | beam 尾部延伸（quad x 跨度外扩 1.5deg）/ evidence mask pad | 1.5deg / 8px | 已检几何与印刷墨迹差的覆盖补偿 |
-  | `kHeadNearExplainedPx` | 2.0 | `adjacent_to_explained` 判定距离 |
-  | `kHeadWidthMinDeg`~`MaxDeg`、`kHeadHeightMinDeg`~`MaxDeg`、`kHeadMinInkRatio` | 0.45~2.4、0.5~2.2、0.45 | head_like reason |
-  | `kRestHeightMinDeg`~`MaxDeg`、`kRestWidthMaxDeg`、`kRestMaxInkRatio` | 1.1~4.5、2.6、0.62 | rest_like（细/稀疏） |
-  | `kWideRestWidthDeg` / `kWideRestHeightDeg` / `kWideRestMinInkRatio` | 1.45 / 0.70 / 0.25 | 横向休止（全/二分） |
-  | `kArcWidthMinDeg` / `kArcHeightMaxDeg` / `kArcMaxInkRatio` | 1.6 / 1.5 / 0.45 | arc_like（tie/slur 残段） |
-  | `kStructuralAspect` / `kStructuralMinInkRatio` | 4.0 / 0.45 | ambiguous_structural 长条判据 |
-  | `kLineFragmentMaxHeightDeg` / `kLineFragmentMinWidthDeg` | 0.18 / 1.2 | 行线残留（structural_line） |
-  | `kStructuralLeftGapDeg` / `kStructuralLeftMinHeightDeg` | 0.5 / 1.2 | 左缘结构字形（clef/号/TAB 字样） |
-  | `kTextMaxHeightDeg` / `kTextDigitMaxWidthDeg` | 1.0 / 1.9 | 印刷号数字小字（text_like） |
-  | `kUiMeanGrayMax` | 118 | 半透明 UI/灰字均值门 |
+  | `kContentZoneStaffDeg` / `kContentZoneTabDeg` | 1.6 / 1.5 | 有效字形行区带扩展 |
+  | `kBeamMaskPadDeg` | 0.1 | beam 形状 mask 膨胀（线宽比例） |
   | `kMaskSuspiciousSymbolRatio` / `kMaskSuspiciousTotalRatio` | 0.60 / 0.90 | mask_blindspot 阈值 |
-  | `AuditOptions.min_candidate_area_deg2` / `min_uncovered_ratio` / `max_candidates` | 0.45 / 0.06 / 32 | 公共可调门限（API 参数，保持兼容） |
-- 人工审核页对 `audit.json` 中非空 candidates 画红框（`abstain` 样式 + `uncovered <guess>` 标签）；
-  P/hanabi 候选为 0 时不新增任何标注，review 图保持逐字节不变。
+  | `AuditOptions.min_uncovered_ratio` | 0.06 | uncovered_ink warning 阈值 |
+  | `AuditOptions.min_candidate_area_deg2` / `max_candidates` | 0.45 / 32 | 仅兼容保留，已不再使用 |
+- 人工审核页**完全不引用 audit 数据**：不画 uncovered 红框、candidate 框、audit mask、
+  audit label/文本或 audit summary；review 只画 measure/staff/skeleton/purify 的正常检测证据。
+  `audit.json` 仅离线生成供评估（`review_page` 的 `write_page_review` 不接收 audits 参数）。
 - 同输入两跑：`measure.json`、`rests.json`、`staff.json`、`audit.json` 逐字节一致。
 
 ## 6. 评估（TAB-only 指标）
@@ -423,3 +357,19 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录），
    但 hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
 6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
+
+## 量纲与常数（M-74 审计修订）
+
+- 长度统一用 `deg`（五线间距）；面积一律 `deg² = deg*deg`，禁止把 `deg` 当面积（`flag_scan`
+  原 `0.10*deg` 已修为 `0.015*deg²`）。
+- 当前四个层内常量（**暂不是 configs/measure.toml 键**，后续统一进 ImagingParams/loader）：
+  - `flag_min_area_deg2 = 0.015`（符尾连通域面积下限；deg≈17 时≈4px²）
+  - `refine_min_area_deg2 = 0.028`（符头 refine 连通域下限；deg≈17 时≈8px²）
+  - 谱线厚度：复用 `measure_staff_line_thickness_px` 实测，`max_thickness = max(3, 1.5×实测线厚 px)`；
+    LEDGER 线长度 `1.3*deg`（原 10px 下限改为防 0 的 2px）。
+  - full-bar rest 居中：用 `MeasureCrop.staff_local_box` 横向内容中心 ±10% 内容宽；无内容框时
+    回退旧 crop 中心并记 evidence `full_bar_fallback_crop_center`。
+- 配置注记：`StaffSymbolOptions` 目前由 CLI 默认构造，**没有 TOML loader 链路**；因此这些值先作为
+  层内默认常量，禁止只加 toml 键而无解析（避免假 config）。后续与 task-71 一起接入统一
+  ImagingParams/loader 后再暴露为 config 键，并在本节更新为配置项。
+

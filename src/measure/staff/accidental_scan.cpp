@@ -80,8 +80,12 @@ double dy_limit(AccidentalKind kind, const StaffSymbolOptions::Accidentals& opti
 // ♯/♮ 与符头/符干连成一个大连通块、整块被尺寸闸拒掉（gallery bar76 的 ♯ 就是这样丢的）。
 // 这里只擦“长且薄”的横线：长度 >=1.3deg 且竖向厚度 <=2px；♯ 自己的横笔长度只有 ~0.8–1.1deg、
 // 厚度更大，不会被误删。
-void remove_thin_ledger_lines(cv::Mat& ink, double deg) {
-    const int min_len = std::max(10, static_cast<int>(std::lround(1.3 * deg)));
+void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_px) {
+    // 长度阈值按 deg 比例（1.3deg）；原 10px 下限改为“防 0”下限 2px（M-74）。
+    const int min_len = std::max(2, static_cast<int>(std::lround(1.3 * deg)));
+    // 谱线 run 上限用 task-66 实测线厚（staff_line_mask_params：max(3, 1.5*thickness)），
+    // 厚线不会被固定 3px 卡住；测不到时回退旧默认 3。
+    const int max_thickness = std::max(3, max_line_thickness_px);
     for (int y = 0; y < ink.rows; ++y) {
         uint8_t* row = ink.ptr<uint8_t>(y);
         int x = 0;
@@ -128,7 +132,7 @@ void remove_thin_ledger_lines(cv::Mat& ink, double deg) {
                 while (bottom + 1 < ink.rows && ink.at<uint8_t>(bottom + 1, column) != 0) {
                     ++bottom;
                 }
-                if (bottom - top + 1 <= 3) {
+                if (bottom - top + 1 <= max_thickness) {
                     row[column] = 0;
                 }
             }
@@ -146,7 +150,11 @@ std::vector<Accidental> find_accidental_glyphs(
         return glyphs;
     }
     cv::Mat glyph_ink = glyph_ink_without_staff_lines(binary, staff_lines);
-    remove_thin_ledger_lines(glyph_ink, deg);
+    // M-74：复用 task-66 实测线厚（px=0 表示测不到，函数内回退 3px）。
+    const StaffLineThickness line_thickness =
+        measure_staff_line_thickness_px(binary, staff_lines);
+    const StaffLineMaskParams line_params = staff_line_mask_params(line_thickness);
+    remove_thin_ledger_lines(glyph_ink, deg, line_params.max_thickness);
 
     cv::Mat labels;
     cv::Mat stats;

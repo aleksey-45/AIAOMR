@@ -103,7 +103,11 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
             ++area;
         }
     }
-    const int min_area = std::max(4, static_cast<int>(std::lround(0.10 * deg)));
+    // 面积阈值必须按 deg^2 归一（M-74：原 0.10*deg 是长度当面积）。
+    // 默认 0.015deg^2 在常见 deg≈17 时约 4px^2（与原 max(4, ...) 对齐），随缩放正确变化。
+    constexpr double kFlagMinAreaDeg2 = 0.015;
+    const int min_area =
+        std::max(1, static_cast<int>(std::lround(kFlagMinAreaDeg2 * deg * deg)));
     if (area < min_area || max_x - min_x < 2 || max_y - min_y < 2) {
         return out;
     }

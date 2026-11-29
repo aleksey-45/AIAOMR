@@ -1,8 +1,9 @@
 // measure 残差墨迹覆盖审计（CoverageAudit）API 测试。
 //
+// task-80：uncovered candidate/site 检测已删除，audit 只做 mask/覆盖率像素统计。
 // 真实裁片 fixture（不合成页）：
 //   AIAOMR_MEASURE_AUDIT_FIXTURE_DIR：CLI dump root，目录下有 dump/skeleton/skeleton.json
-//     与 dump/skeleton/measure_N.crop.png（例如 build/tmp/final_m20）。
+//     与 dump/skeleton/measure_N.crop.png。
 //   AIAOMR_STAFF_FIXTURE_DIR：既有 staff fixture（P/V 单元目录，目录下有 dump/skeleton）。
 // 环境变量缺失时 SKIP（按仓库测试约定：不合成页、不引入二进制 fixture）。
 #include <cstdlib>
@@ -90,19 +91,34 @@ bool load_fixture(const fs::path& root, Fixture& fixture) {
     return !fixture.crops.empty();
 }
 
+bool env_set(const char* name) {
+    const char* value = std::getenv(name);
+    return value != nullptr && *value != '\0';
+}
+
+measure::CoverageAudit audit_cell(const skeleton::MeasureCrop& crop) {
+    measure::MeasureData data;
+    data.index = crop.index;
+    measure::RestData rests;
+    rests.index = crop.index;
+    measure::StaffSymbols symbols;
+    symbols.index = crop.index;
+    const auto audit = measure::audit_measure(crop, data, rests, symbols,
+                                              measure::AuditOptions{});
+    REQUIRE(audit);
+    return audit.value();
+}
+
 }  // namespace
 
-TEST_CASE("audit: 已知漏检裁片能被标出（空检测输入）", "[measure][audit][fixture]") {
-    const char* env = std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR");
-    if (env == nullptr || *env == '\0') {
-        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root (e.g. build/tmp/final_m20)");
+TEST_CASE("audit: 已知漏检裁片只统计像素，不再输出候选", "[measure][audit][fixture]") {
+    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
+        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
         return;
     }
     Fixture fixture;
-    REQUIRE(load_fixture(fs::path(env), fixture));
+    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
 
-    // 全休止格（旧 da_shi 25/52/53）与整格 staff 漏检格（旧 da_shi 96）：清空检测结果，
-    // 审计必须从残差墨迹里给出候选与 warning（只报告，不猜音符）。
     const int cells[] = {25, 52, 53, 96};
     int checked = 0;
     for (const int index : cells) {
@@ -110,37 +126,28 @@ TEST_CASE("audit: 已知漏检裁片能被标出（空检测输入）", "[measur
         if (it == fixture.by_index.end()) {
             continue;
         }
-        const skeleton::MeasureCrop& crop = fixture.crops[it->second];
-        measure::MeasureData data;
-        data.index = crop.index;
-        measure::RestData rests;
-        rests.index = crop.index;
-        measure::StaffSymbols symbols;
-        symbols.index = crop.index;
-        const auto audit = measure::audit_measure(crop, data, rests, symbols,
-                                                  measure::AuditOptions{});
-        REQUIRE(audit);
-        const measure::CoverageAudit& value = audit.value();
-        // 所有格：残差墨迹必须被统计到（比例 > 0）。
+        const measure::CoverageAudit value = audit_cell(fixture.crops[it->second]);
+        // 像素统计仍在：残差墨迹比例 > 0、可能有 uncovered_ink warning。
         CHECK(value.uncovered_ink_ratio > 0.0);
         CHECK_FALSE(value.warnings.empty());
-        // 整格 staff 漏检（96）：必须有候选；全休止格（25/52/53）的休止字形很扁，
-        // 在“行线整带掩码 + 长横去除”下可能被削成碎片，候选不保证（已知限制，待标定）。
-        if (index == 96) {
-            CHECK(value.candidates.size() >= 3);
-        }
+        // candidate/site 链路已删除：恒空、相关指标为 0，且显式标注 candidates_removed。
+        CHECK(value.candidates.empty());
+        CHECK(value.metrics.candidates_removed);
+        CHECK(value.metrics.site_count == 0);
+        CHECK(value.metrics.site_rate_per_100_symbols == 0.0);
+        CHECK(value.metrics.by_label.empty());
+        CHECK(value.metrics.suppressed_by.empty());
         ++checked;
     }
     CHECK(checked > 0);
 }
 
-TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit][fixture]") {
-    const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
-    if (env == nullptr || *env == '\0') {
+TEST_CASE("audit: P 单元真实检出后 unexplained 低且无候选", "[measure][audit][fixture]") {
+    if (!env_set("AIAOMR_STAFF_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
         return;
     }
-    const fs::path root(env);
+    const fs::path root(std::getenv("AIAOMR_STAFF_FIXTURE_DIR"));
     REQUIRE(fs::is_directory(root));
     Fixture fixture;
     REQUIRE(load_fixture(root / "P" / "kletka", fixture));
@@ -150,7 +157,7 @@ TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit
     measure::RestOptions rest_options;
     measure::StaffSymbolOptions symbol_options;
     int checked = 0;
-    std::size_t candidate_total = 0;
+    double rate_sum = 0.0;
     for (const skeleton::MeasureCrop& crop : fixture.crops) {
         if (checked >= 8) {
             break;
@@ -179,117 +186,95 @@ TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit
         const auto audit = measure::audit_measure(crop, data, rests, symbol_data,
                                                   measure::AuditOptions{});
         REQUIRE(audit);
-        candidate_total += audit.value().candidates.size();
+        CHECK(audit.value().candidates.empty());
+        CHECK(audit.value().metrics.candidates_removed);
+        rate_sum += audit.value().metrics.unexplained_ink_rate;
         ++checked;
     }
     CHECK(checked > 0);
-    // P 印谱：检出符号解释掉绝大部分墨迹；M4 起 artifact 不再删除、只打标签，
-    // site 数会明显增加（由 eval gate 的 label-aware P 控制，单测只防无界暴涨/崩溃）。
-    CHECK(candidate_total <= 200);
+    // P 印谱：检出符号解释掉绝大部分墨迹（task-80 只保留像素统计，不做候选门限）。
+    CHECK(rate_sum / static_cast<double>(checked) < 0.25);
 }
 
-TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[measure][audit][fixture]") {
-    const char* env = std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR");
-    if (env == nullptr || *env == '\\0') {
+TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidates_removed",
+          "[measure][audit][fixture]") {
+    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
         return;
     }
     Fixture fixture;
-    REQUIRE(load_fixture(fs::path(env), fixture));
+    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
     REQUIRE(!fixture.crops.empty());
-    const skeleton::MeasureCrop& crop = fixture.crops.front();
-    measure::MeasureData data;
-    data.index = crop.index;
-    measure::RestData rests;
-    rests.index = crop.index;
-    measure::StaffSymbols symbols;
-    symbols.index = crop.index;
-    const auto audit = measure::audit_measure(crop, data, rests, symbols,
-                                              measure::AuditOptions{});
-    REQUIRE(audit);
-    const common::Json cell = measure::to_json(audit.value());
-    // 旧 audit.json 读取方依赖的字段必须仍在（不因 mask 精修改动 schema）。
+    const measure::CoverageAudit value = audit_cell(fixture.crops.front());
+    const common::Json cell = measure::to_json(value);
+
     CHECK(cell.contains("index"));
     CHECK(cell.contains("uncovered_ink_ratio"));
-    CHECK(cell.contains("candidates"));
+    REQUIRE(cell.contains("candidates"));
+    CHECK(cell.at("candidates").empty());
     CHECK(cell.contains("warnings"));
-    for (const auto& candidate : cell.at("candidates")) {
-        CHECK(candidate.contains("bbox"));
-        CHECK(candidate.contains("area"));
-        CHECK(candidate.contains("ink_ratio"));
-        CHECK(candidate.contains("guess"));
-        const std::string guess = candidate.at("guess").get<std::string>();
-        CHECK((guess == "head" || guess == "rest" || guess == "tab_digit" || guess == "other"));
-    }
-    // v3 M1：candidate.labels 与 metrics.clipped_rate/mask_undercover_rate/by_label 字段兼容。
-    for (const auto& candidate : cell.at("candidates")) {
-        CHECK(candidate.contains("labels"));
-        CHECK(candidate.at("labels").is_array());
-    }
-    CHECK(cell.at("metrics").contains("clipped_rate"));
-    CHECK(cell.at("metrics").contains("mask_undercover_rate"));
-    CHECK(cell.at("metrics").contains("by_label"));
-    CHECK(cell.at("metrics").contains("suppressed_by"));
-    const common::Json aggregate = measure::to_json_audits({audit.value()});
+    const common::Json& metrics = cell.at("metrics");
+    CHECK(metrics.contains("unexplained_ink_rate"));
+    CHECK(metrics.contains("explained_coverage"));
+    CHECK(metrics.contains("site_rate_per_100_symbols"));
+    CHECK(metrics.contains("site_area_deg2_median"));
+    CHECK(metrics.contains("mask_coverage"));
+    CHECK(metrics.contains("residual_ink_pixels"));
+    CHECK(metrics.contains("symbol_ink_pixels"));
+    CHECK(metrics.contains("candidates_removed"));
+    CHECK(metrics.at("candidates_removed").get<bool>());
+    CHECK(metrics.contains("mask_undercover_rate"));
+
+    const common::Json aggregate = measure::to_json_audits({value});
     CHECK(aggregate.at("schema_version").get<int>() == 1);
-    CHECK(aggregate.contains("summary"));
+    REQUIRE(aggregate.contains("summary"));
+    const common::Json& summary = aggregate.at("summary");
+    CHECK(summary.contains("candidates_removed"));
+    CHECK(summary.at("candidates_removed").get<bool>());
+    CHECK(summary.at("candidate_total").get<int>() == 0);
+    CHECK(summary.contains("unexplained_ink_rate"));
+    CHECK(summary.contains("explained_coverage"));
 }
 
 TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixture]") {
-    // 空图：所有归一化指标必须为 0 且不崩溃（除零安全）。
+    // 空图：所有指标为 0 且不崩溃（除零安全），候选链路已删除。
     skeleton::MeasureCrop empty_crop;
     empty_crop.index = 11;
     empty_crop.deg = 20.0f;
     empty_crop.image = common::Image{};
-    measure::MeasureData data;
-    data.index = 11;
-    measure::RestData rests;
-    rests.index = 11;
-    measure::StaffSymbols symbols;
-    symbols.index = 11;
-    const auto empty_audit = measure::audit_measure(empty_crop, data, rests, symbols,
-                                                    measure::AuditOptions{});
-    REQUIRE(empty_audit);
-    CHECK(empty_audit.value().metrics.unexplained_ink_rate == 0.0);
-    CHECK(empty_audit.value().metrics.site_rate_per_100_symbols == 0.0);
-    CHECK(empty_audit.value().metrics.attachment_ratio == 0.0);
-    CHECK(empty_audit.value().metrics.site_area_deg2_median == 0.0);
+    const measure::CoverageAudit empty_audit = audit_cell(empty_crop);
+    CHECK(empty_audit.metrics.unexplained_ink_rate == 0.0);
+    CHECK(empty_audit.metrics.explained_coverage == 0.0);
+    CHECK(empty_audit.metrics.site_rate_per_100_symbols == 0.0);
+    CHECK(empty_audit.metrics.site_count == 0);
+    CHECK(empty_audit.candidates.empty());
+    CHECK(empty_audit.metrics.candidates_removed);
 
-    const char* env = std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR");
-    if (env == nullptr || *env == '\\0') {
+    if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR for normalized-metric fixture checks");
         return;
     }
     Fixture fixture;
-    REQUIRE(load_fixture(fs::path(env), fixture));
+    REQUIRE(load_fixture(fs::path(std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")), fixture));
     const auto it = fixture.by_index.find(96);
     if (it == fixture.by_index.end()) {
         SUCCEED("fixture has no cell 96");
         return;
     }
-    const skeleton::MeasureCrop& crop = fixture.crops[it->second];
-    measure::MeasureData fixture_data;
-    fixture_data.index = crop.index;
-    measure::RestData fixture_rests;
-    fixture_rests.index = crop.index;
-    measure::StaffSymbols fixture_symbols;
-    fixture_symbols.index = crop.index;
-    const auto audit = measure::audit_measure(crop, fixture_data, fixture_rests,
-                                              fixture_symbols, measure::AuditOptions{});
-    REQUIRE(audit);
-    const measure::CoverageMetrics& metrics = audit.value().metrics;
-    // 无检测符号时 denominator 只含内容墨迹：explained + unexplained 应闭合为 1。
+    const measure::CoverageAudit audit = audit_cell(fixture.crops[it->second]);
+    const measure::CoverageMetrics& metrics = audit.metrics;
+    // explained + unexplained 应闭合为 1（同一分母）。
     const double closure = metrics.explained_coverage + metrics.unexplained_ink_rate;
     if (metrics.residual_ink_pixels + metrics.symbol_ink_pixels > 0) {
         CHECK(std::abs(closure - 1.0) < 1e-9);
     }
-    CHECK(metrics.attachment_ratio >= 0.0);
-    CHECK(metrics.attachment_ratio <= 1.0);
-    CHECK(metrics.site_rate_per_100_symbols >= 0.0);
-    const common::Json cell = measure::to_json(audit.value());
-    CHECK(cell.contains("metrics"));
-    CHECK(cell.at("metrics").contains("unexplained_ink_rate"));
-    CHECK(cell.at("metrics").contains("site_area_deg2_median"));
+    CHECK(metrics.mask_coverage_hard >= 0.0);
+    CHECK(metrics.mask_coverage_hard <= 1.0);
+    CHECK(metrics.mask_coverage_symbol >= 0.0);
+    CHECK(metrics.mask_coverage_symbol <= 1.0);
+    CHECK(metrics.mask_undercover_rate >= 0.0);
+    CHECK(metrics.mask_undercover_rate <= 1.0);
+    CHECK(metrics.residual_components >= 0);
 }
 
 TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
@@ -297,22 +282,16 @@ TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
     crop.index = 7;
     crop.deg = 20.0f;
     crop.image = common::Image{};
-    measure::MeasureData data;
-    data.index = 7;
-    measure::RestData rests;
-    rests.index = 7;
-    measure::StaffSymbols symbols;
-    symbols.index = 7;
-    const auto audit = measure::audit_measure(crop, data, rests, symbols,
-                                              measure::AuditOptions{});
-    REQUIRE(audit);
-    const measure::CoverageAudit& value = audit.value();
+    const measure::CoverageAudit value = audit_cell(crop);
     CHECK_FALSE(value.warnings.empty());  // audit_unsupported，不静默
+    CHECK(value.candidates.empty());
+    CHECK(value.metrics.candidates_removed);
     const std::string first = common::write_json_string(measure::to_json(value));
     CHECK(first == common::write_json_string(measure::to_json(value)));
     const common::Json cell = measure::to_json(value);
     CHECK(cell.at("index").get<int>() == 7);
     CHECK(cell.contains("uncovered_ink_ratio"));
-    CHECK(cell.contains("candidates"));
+    REQUIRE(cell.contains("candidates"));
+    CHECK(cell.at("candidates").empty());
     CHECK(cell.contains("warnings"));
 }

@@ -123,10 +123,106 @@ bool is_staff_line_row(int y, const std::vector<float>& staff_lines, double tol_
     return false;
 }
 
+StaffLineThickness measure_staff_line_thickness_px(const cv::Mat& binary,
+                                                   const std::vector<float>& staff_lines) {
+    StaffLineThickness result;
+    if (binary.empty() || staff_lines.empty()) {
+        return result;
+    }
+    std::vector<float> sorted_lines = staff_lines;
+    std::sort(sorted_lines.begin(), sorted_lines.end());
+    // staff spacing = 相邻谱线行距中位（deg 的分母）。
+    std::vector<double> gaps;
+    for (std::size_t i = 1; i < sorted_lines.size(); ++i) {
+        const double gap = static_cast<double>(sorted_lines[i]) -
+                           static_cast<double>(sorted_lines[i - 1]);
+        if (gap > 0.5) {
+            gaps.push_back(gap);
+        }
+    }
+    const double spacing = gaps.empty() ? 0.0 : median(gaps);
+    if (spacing <= 0.0) {
+        return result;
+    }
+    // 谱线光栅厚度上限：<=0.25×行距（更厚的竖向 run 是符干/符头穿过，不是谱线）。
+    const int max_plausible =
+        std::clamp(static_cast<int>(std::lround(0.25 * spacing)), 3, 8);
+    const int radius = max_plausible;
+    const int step = std::max(1, binary.cols / 160);
+    std::vector<double> samples;
+    samples.reserve(sorted_lines.size() * 40);
+    for (float line : sorted_lines) {
+        const int center = static_cast<int>(std::lround(line));
+        for (int x = 0; x < binary.cols; x += step) {
+            int seed = -1;
+            for (int dy = -radius; dy <= radius; ++dy) {
+                const int y = center + dy;
+                if (is_dark(binary, x, y)) {
+                    seed = y;
+                    break;
+                }
+            }
+            if (seed < 0) {
+                continue;
+            }
+            int top = seed;
+            while (top > 0 && is_dark(binary, x, top - 1)) {
+                --top;
+            }
+            int bottom = seed;
+            while (bottom + 1 < binary.rows && is_dark(binary, x, bottom + 1)) {
+                ++bottom;
+            }
+            const int thickness = bottom - top + 1;
+            if (thickness >= 1 && thickness <= max_plausible) {
+                samples.push_back(static_cast<double>(thickness));
+            }
+        }
+    }
+    if (samples.size() < 8) {
+        return result;
+    }
+    const double center = median(samples);
+    // 近中位：丢弃仍偏厚的尾部（残留的符干/梁交叉），再取中位。
+    std::vector<double> filtered;
+    filtered.reserve(samples.size());
+    const double lower = std::max(1.0, 0.5 * center);
+    const double upper = std::min(static_cast<double>(max_plausible), 1.5 * center);
+    for (double value : samples) {
+        if (value >= lower && value <= upper) {
+            filtered.push_back(value);
+        }
+    }
+    result.px = filtered.empty() ? center : median(filtered);
+    result.deg = result.px / spacing;
+    result.samples = static_cast<int>(samples.size());
+    return result;
+}
+
+StaffLineMaskParams staff_line_mask_params(const StaffLineThickness& thickness) {
+    StaffLineMaskParams params;
+    if (thickness.px <= 0.0) {
+        return params;
+    }
+    params.tol_px = std::clamp(0.5 * thickness.px, 1.0, 4.0);
+    params.max_thickness = std::clamp(
+        std::max(3, static_cast<int>(std::lround(1.5 * thickness.px))), 3, 12);
+    return params;
+}
+
 cv::Mat pure_staff_line_mask(const cv::Mat& binary, const std::vector<float>& staff_lines,
                              double tol_px, int max_thickness) {
     cv::Mat mask = cv::Mat::zeros(binary.rows, binary.cols, CV_8U);
-    if (binary.empty() || staff_lines.empty() || max_thickness < 1) {
+    if (binary.empty() || staff_lines.empty()) {
+        return mask;
+    }
+    if (tol_px <= 0.0 || max_thickness <= 0) {
+        const StaffLineMaskParams params =
+            staff_line_mask_params(measure_staff_line_thickness_px(binary, staff_lines));
+        tol_px = params.tol_px;
+        max_thickness = params.max_thickness;
+    }
+    if (max_thickness < 1) {
         return mask;
     }
     for (int y = 0; y < binary.rows; ++y) {

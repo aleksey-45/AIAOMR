@@ -459,6 +459,31 @@ bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& meas
             }
         }
     }
+    // M-79：给 measure 的 slide 检测准备左右各 0.5×TAB spacing 的邻域像素（仅滑线检测用）。
+    if (!measure.tab_lines.empty() && measure.tab_box.width > 0) {
+        std::vector<double> gaps;
+        for (std::size_t i = 1; i < measure.tab_lines.size(); ++i) {
+            gaps.push_back(static_cast<double>(measure.tab_lines[i] - measure.tab_lines[i - 1]));
+        }
+        std::sort(gaps.begin(), gaps.end());
+        const double spacing = gaps.empty() ? 0.0 : gaps[gaps.size() / 2];
+        const int margin = static_cast<int>(std::lround(0.5 * spacing));
+        if (margin > 0) {
+            const int left_x = measure.tab_box.x - margin;
+            if (left_x >= 0) {
+                measure.slide_margin_left = crop_image(
+                    ctx.page_image,
+                    common::Rect{left_x, measure.tab_box.y, margin, measure.tab_box.height});
+            }
+            const int right_x = measure.tab_box.x1();
+            const int right_w = std::min(margin, ctx.page_image.width - right_x);
+            if (right_w > 0) {
+                measure.slide_margin_right = crop_image(
+                    ctx.page_image,
+                    common::Rect{right_x, measure.tab_box.y, right_w, measure.tab_box.height});
+            }
+        }
+    }
     return true;
 }
 

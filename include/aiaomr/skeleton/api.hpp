@@ -194,6 +194,10 @@ struct MeasureCrop {
     common::Image image;      // 完整系统带（兼容 review/dump；业务层优先用下面的分谱图）
     common::Image staff_image;  // 首个五线谱行裁片（measure 输入）
     common::Image tab_image;    // 首个 TAB 行裁片（measure 输入）
+    // M-79：滑线检测用的左右邻域像素（各 0.5×TAB spacing，页面坐标裁自邻格）。
+    // 只用于 detect_tab_slides 找跨 cell 边界斜线；不参与任何输出坐标/裁片。
+    common::Image slide_margin_left;
+    common::Image slide_margin_right;
     common::Rect tab_box;       // tab_image 的页面坐标（review 标注用）
     // 子图相对 MeasureCrop.image 左上角的局部框；keep_crop_sub_images=false 时 measure 用它现裁。
     common::Rect staff_local_box;
@@ -438,6 +442,9 @@ struct SkeletonOptions {
     bool video_scale{false};        // V 类视频截图尺度（deg 更小、字形相对更大）；CLI 按 class 设置
     int max_pages{64};
     int max_measures{4096};
+    // 系统排序策略（M7，运行期选项，不对应 config 键）：false=按输入页序处理（每页内保持
+    // 检测顺序；有序页输入默认）；true=旧滚动视频 legacy：跨页收集后按行首印刷号全局排序。
+    bool system_sort_printed{false};
     // 已知小节垂直结构（来自 recognition rows / --rows）；空=按现有 staff+TAB 配对。
     std::vector<RowKind> layout_rows;
     // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 141 键），由调用方按需设置：

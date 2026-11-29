@@ -84,6 +84,7 @@ common::Json to_json(const CoverageAudit& audit) {
         suppressed_by[reason] = count;
     }
     metrics["suppressed_by"] = std::move(suppressed_by);
+    metrics["candidates_removed"] = audit.metrics.candidates_removed;
     cell["metrics"] = std::move(metrics);
     common::Json warnings = common::Json::array();
     for (const Warning& warning : audit.warnings) {
@@ -120,6 +121,8 @@ common::Json to_json_audits(const std::vector<CoverageAudit>& audits) {
     }
     root["cells"] = std::move(cells);
     common::Json summary;
+    summary["candidates_removed"] = true;  // task-80：candidates 恒空，勿把 0 当“无漏检”
+    summary["candidate_total"] = candidate_total;
     summary["cells"] = static_cast<int>(sorted.size());
     int residual_ink_total = 0;
     int symbol_ink_total = 0;

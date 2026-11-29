@@ -1,6 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <utility>
 #include <vector>
 
@@ -44,6 +45,48 @@ const common::Image& row_input(const skeleton::MeasureCrop& crop,
     }
     scratch = common::crop_region(crop.image, row.local_box);
     return scratch;
+}
+
+// M-79：把 cell 的 TAB 图与左右邻域条横向拼接，只给 slide 检测用（跨小节线斜线）。
+// 返回拼接图；left_width 为左侧条宽度（无邻域时为 0，调用方仍用原图）。
+common::Image extended_slide_image(const common::Image& image, const common::Image& left,
+                                   const common::Image& right, int* left_width) {
+    *left_width = left.empty() ? 0 : left.width;
+    const int right_width = right.empty() ? 0 : right.width;
+    if (*left_width <= 0 && right_width <= 0) {
+        return {};
+    }
+    common::Image extended;
+    extended.width = image.width + *left_width + right_width;
+    extended.height = image.height;
+    extended.channels = image.channels;
+    extended.pixels.assign(static_cast<std::size_t>(extended.width) *
+                               static_cast<std::size_t>(extended.height) *
+                               static_cast<std::size_t>(extended.channels),
+                           255);
+    const auto row_bytes = [](const common::Image& img) {
+        return static_cast<std::size_t>(img.width) * static_cast<std::size_t>(img.channels);
+    };
+    const std::size_t out_stride = row_bytes(extended);
+    const std::size_t img_stride = row_bytes(image);
+    const std::size_t left_stride = left.empty() ? 0 : row_bytes(left);
+    const std::size_t right_stride = right.empty() ? 0 : row_bytes(right);
+    for (int y = 0; y < image.height; ++y) {
+        uint8_t* dst = extended.pixels.data() + static_cast<std::size_t>(y) * out_stride;
+        if (!left.empty() && y < left.height) {
+            std::memcpy(dst, left.pixels.data() + static_cast<std::size_t>(y) * left_stride,
+                        left_stride);
+        }
+        std::memcpy(dst + static_cast<std::size_t>(*left_width) * image.channels,
+                    image.pixels.data() + static_cast<std::size_t>(y) * img_stride, img_stride);
+        if (!right.empty() && y < right.height) {
+            std::memcpy(dst + (static_cast<std::size_t>(*left_width) + image.width) *
+                                 image.channels,
+                        right.pixels.data() + static_cast<std::size_t>(y) * right_stride,
+                        right_stride);
+        }
+    }
+    return extended;
 }
 
 }  // namespace detail
@@ -271,9 +314,59 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
 
     // TAB 滑音斜线检测（tab_slides）：纯几何，必须在数字块确定之后、分组之前跑。
     // 结果按数字块左右侧填进 TabNote；同块同侧检测器已保证最多一条。
-    const std::vector<detail::TabSlide> slides =
-        detail::detect_tab_slides(image, crop.tab_lines, scan.blocks, scan.spacing,
-                                  options.thresholds);
+    // M-79：若 skeleton 给了左右邻域条（各 0.5×TAB spacing），把邻域拼进来只在检测时用，
+    // slots/Hough 在扩展图内找跨边界斜线，随后坐标映射回本格；blocks/输出坐标不变。
+    std::vector<detail::TabSlide> slides;
+    {
+        // 先跑本格原图（保持既有输出/行为），再用邻域扩展图补“跨 cell 边界”的滑线；
+        // 扩展图结果只接受映射回本格后仍贴着本格左/右缘的（截断斜线），避免邻格内部
+        // 滑线被误绑到本格 block（bar20 回归的防护）。
+        slides = detail::detect_tab_slides(image, crop.tab_lines, scan.blocks, scan.spacing,
+                                           options.thresholds);
+        int left_width = 0;
+        const common::Image extended = detail::extended_slide_image(
+            image, crop.slide_margin_left, crop.slide_margin_right, &left_width);
+        if (!extended.empty()) {
+            std::vector<float> lines = crop.tab_lines;
+            for (float& line : lines) {
+                line += static_cast<float>(left_width);
+            }
+            std::vector<detail::TabBlock> shifted_blocks = scan.blocks;
+            for (detail::TabBlock& block : shifted_blocks) {
+                block.box.x += left_width;
+                for (common::Rect& glyph : block.glyph_boxes) {
+                    glyph.x += left_width;
+                }
+            }
+            std::vector<detail::TabSlide> extra = detail::detect_tab_slides(
+                extended, lines, shifted_blocks, scan.spacing, options.thresholds);
+            for (detail::TabSlide& slide : extra) {
+                slide.box.x -= left_width;
+                for (common::PointF& point : slide.ink) {
+                    point.x -= static_cast<float>(left_width);
+                }
+                const bool touches_edge = slide.box.x <= 2 ||
+                                          slide.box.x + slide.box.width >= image.width - 2;
+                if (!touches_edge) {
+                    continue;
+                }
+                bool replaced = false;
+                for (detail::TabSlide& existing : slides) {
+                    if (existing.block_index == slide.block_index &&
+                        existing.side_left == slide.side_left) {
+                        if (slide.length_deg > existing.length_deg) {
+                            existing = slide;
+                        }
+                        replaced = true;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    slides.push_back(std::move(slide));
+                }
+            }
+        }
+    }
     std::vector<BlockSlides> block_slides(scan.blocks.size());
     for (const detail::TabSlide& slide : slides) {
         if (slide.block_index < 0 ||

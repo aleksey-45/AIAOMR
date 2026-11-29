@@ -531,3 +531,70 @@ staff_gallery 的 staff/measure JSON 逐字节不变。
 - `docs/spec/measure_spec.md` staff/beam 段更新：off-staff 无 blob 搜索；stem gap_deg。
 - 回滚：blob 删除不可逆但影响仅 2 个弱候选（已记录）；gap 转换可通过 `gap_deg` 调回固定
   `gap_px`（字段保留，读取处可恢复）。
+
+## 13. M6 落地（2026-11-29，skeleton UI 伪小节合并去 video_scale）
+
+### 13.1 改法
+- `skeleton/api.cpp::ensure_plan_boxes`：删除 `if (options.video_scale)` 才调用
+  `sanitize_ui_barline_boxes` 的类分支，改为**所有谱面无条件调用**；函数签名新增
+  `const purify::Mask* page_mask` 与 `content`。
+- 判据（与窄格/字形几何闸叠加，仍要求格宽 <3deg 且格内中性墨 <1%）：
+  - **mask 主证据**：mask 可用（非空且页 content UI 覆盖率 ≥ `kUiMaskPageCoverageMin=0.0002`）
+    时，计算伪格左/右边界列 ±搜索半径的 mask 比例与格内 mask 比例；要求边界列 ≥
+    `kUiMaskBoundaryMin=0.20` 且格内 ≥ `kUiMaskBoxCoverageMin=0.01`，按左右哪侧 mask 比例
+    高决定并入前/后小节。
+  - **几何 fallback**：mask 不可用/覆盖为 0 时退回原彩色暗像素边界判据（彩色暗像素 ≥0.5），
+    与旧 V 路径同一几何，不按 P/V 类标签分支。
+- 合并/警告语义、warning code/message 文本全部不变（A/B 逐字节保持）；注释去掉类/语料名。
+- 干净谱面（P 页 mask 全 0 且无彩色暗像素）两条路径都 no-op。
+
+### 13.2 A/B（同 purify 状态下 M5 旧调用 vs M6，6 曲）
+| unit | systems/cells/notes | skeleton.json | measure.json |
+|---|---|---|---|
+| P/kletka | 17/65/479 | 逐字节相同 | 逐字节相同 |
+| P/staff_gallery | 23/88/640 | 逐字节相同 | 逐字节相同 |
+| V/hanabi | 13/69/248 | 逐字节相同 | 逐字节相同 |
+| V/da_shi | 48/203/958 | 逐字节相同 | 逐字节相同 |
+| V/stay_with_me | 30/120/640 | 逐字节相同 | 逐字节相同 |
+| V/yuai | 16/83/402 | 逐字节相同 | 逐字节相同 |
+
+方法：同一 purify 代码（含并发中的 V 前置清理 WIP）下，临时构建“旧 `video_scale` 门 + 几何”
+变体生成基线，再构建 M6 变体，两侧 skeleton/measure JSON 全等（证据 build/tmp/task63_ab.json）。
+由于 mask 路径与旧几何路径在 6 曲给出相同合并决策，M6 对现有输出是行为保持的。
+
+### 13.3 测试/限制/回滚
+- `aiaomr_skeleton_tests` 46 cases/289 assertions、`ctest` 7/7 全过（purify tests 需由并发
+  task-62 重新构建后可用，构建一次后通过）。
+- 限制：CLI 仅在 `--dump/--review` 时保留 purify 页 mask（`cli` prepare_purify_options，
+  每页 1B/px 内存），不在 M6 写作用域；因此**普通生产运行 V 走几何 fallback**（与旧 V 行为
+  相同、类分支已删），只有 dump/review/A-B 走 mask 主证据。若要让生产也用 mask，需另立任务
+  在 cli 常开 `keep_page_mask`（内存成本需评估）。
+- 回滚：恢复 `ensure_plan_boxes` 的 `if (options.video_scale)` 调用即可回到旧行为；mask 阈值
+  三个常量可单独调。
+
+## 14. M7 落地（2026-11-29，skeleton 页序/max_pages/crop 拒绝）
+
+- **系统排序去类驱动**：`api.cpp` 的 `sort_systems = options.video_scale` 改为
+  `options.system_sort_printed`（运行期选项，默认 false）。有序页输入默认按页序逐页处理，
+  `systems[].page` 单调；旧滚动视频显式设 true 才跨页按印刷号排序。A/B 6 曲
+  systems/cells/notes 与改动前一致，page 序列全部单调（kletka/gallery 0..2、da_shi 0..16 等）。
+- **max_pages 不静默截断**：超过 `options.max_pages` 直接返回 `kSkeletonFailed`
+  （消息含输入页数/上限），不再 warning+break 后输出前 N 页；既有语料页数均 <64，A/B 不变。
+- **页不可用可见化**：`page_invalid`/`no_content` 跳过路径改记 `page_dropped`
+  （含 page index 与原因），上层可统计丢页并升级 degraded。
+- **crop 超限拒绝**：`measure_cells.cpp` 的 `crop_scaled`（警告后不缩放）改为
+  `measure_crop_too_large` + 返回 false 拒绝该格，不再输出超限原尺寸裁片。
+- **少量 px 常量注释归一**：`api.cpp` 的 `min_gap=max(8,0.7×band 中位高)` 标注 8px 为
+  抗锯齿下限、0.7 为内容比例；`0.25×gap` 标注无量纲重叠比例；`crop.cpp` 的 `(x1-x0)/80`
+  为横向密度比例（80 为最小目标像素数）。这些不是类驱动阈值，保留但标明单位。
+- **剩余 video_scale 分支清单（审计）**：
+  - `meta.cpp`：header band_pad×1.2 / window 13 / clef 宽高×0.88 —— **成像域**（V 模糊/线厚/
+    字重差异），暂保留，注释标明为 imaging envelope；
+  - `meta/measure_signatures.cpp`：first-measure 判断与 soft-template 偏好仍受 video_scale
+    影响 —— **半类驱动**，留待后续按模板分数/几何归一，不在 M7 改（会影响 V 硬门）；
+  - `api.cpp` 的 header/measure 检测阈值传参：部分成像域（V 模糊），保留；
+  - `config.cpp` 仍解析 `video_scale`（CLI 按 class 设置），作为成像域开关保留。
+- `page_scope`/`frame_order` manifest：当前 skeleton 无这些字段/消费者，标 **deprecated/未接线**，
+  有序语义由 purify 的 `preserve_input_pages` + skeleton 页序默认保证。
+- 测试：skeleton tests 46/289、ctest 7/7（构建曾因并发 measure/skeleton 接口不一致短暂失败，
+  修复后通过）；未 commit。
