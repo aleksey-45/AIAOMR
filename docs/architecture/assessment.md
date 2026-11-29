@@ -296,10 +296,12 @@ Phase 0：新增 `python/aiaomr_assess/{audit_truth,stitch_truth,eval_harness}.p
 
 - `unit/class/domain`：domain ∈ `P_scan | V_video | V_row`；
 - `sampled_cells`：抽样的 measure cell index；
-- `annotations[]`：`{cell, candidate_ref{cell,ordinal} | bbox, label, kind, benign_kind?, evidence}`；
-  `label` = `true_miss`（真实印刷内容漏检，需修算法）/`benign`（UI/结构/压缩噪声，审计应过滤）/
-  `unknown`（无法判定，排除出 precision 分母）；`kind` = `head/rest/tab_digit/arc/other`；
-  `benign_kind` = `ui/structural/compression`；
+- `annotations[]`：`{cell, bbox, content{guess,area}, label|verdict, kind, benign_kind?, evidence}`；
+  `label`（或旧命名 `verdict`）= `true_miss`（真实印刷内容漏检，需修算法）/`benign`（UI/结构/
+  压缩噪声，审计应过滤）/`unknown`（无法判定）；`kind` = `head/rest/tab_digit/arc/other`；
+  `benign_kind` = `ui/structural/compression`。**匹配不依赖候选序号**：先按 `bbox` IoU≥0.3
+  匹配 detection 候选，漂移时回退 `content`（同 guess + area 0.5–2.0× + 中心距≤60px）；
+  truth 允许只标部分候选（未标注候选只进 legacy raw P 的 FP）。`candidate_ref` 已弃用；
 - `audit_missed[]`：`{cell, kind, evidence}`，可见但 audit 未出候选的真实漏检（计入 recall 分母）。
 
 `stitch_truth.json`（schema_version=1，layer=`purify_stitch`）：
@@ -316,23 +318,27 @@ stitch 用相邻帧裁片内容与 `purify report` 的 frame/band 引用核验�
 
 ### 6.3 harness 指标
 
-命令：
+命令（固定 detection dump，M3 只比较 dump 差异）：
 
 ```bash
 PYTHONPATH=python .venv/Scripts/python.exe -m aiaomr_assess.eval_harness \
-  --dump-root build/tmp/eval_runs \
-  --json-out build/tmp/eval_harness.json --md-out build/tmp/eval_harness.md
+  --dump-root build/tmp/eval_fixed \
+  --json-out build/tmp/eval_fixed/baseline.json \
+  --md-out build/tmp/eval_fixed/baseline.md
 ```
 
-dump 契约：`<dump-root>/<unit>/dump/{measure/audit.json,purify/report.json,skeleton/skeleton.json}`，
-由 CLI `run --until measure --dump` 产生（不跑全量 assessment）。
+dump 契约：`<dump-root>/<unit>/dump/{measure/audit.json,purify/report.json,purify/stitch_assembly.json,skeleton/skeleton.json,staff/staff.json}`，
+由 CLI `run --until measure --dump` 产生；复现命令与文件 sha 记录在
+`build/tmp/eval_fixed/manifest.json`（exe sha、git HEAD、每个 dump 文件的 sha256）。
 
-audit（对 truth 标注的**候选 site** 级别）：
+audit（对 truth 标注的**候选 site** 级别；匹配 bbox IoU≥0.3 或 content 证据，不依赖序号）：
 
-- `precision = TP/(TP+FP)`：TP=标注 true_miss 且被 audit 候选命中的 site；FP=命中 benign 的候选 +
-  抽样 cell 内未标注候选；
-- `recall = TP/(TP+FN)`：FN=`audit_missed` + 未命中的 true_miss 标注；
-- `F1`；按 kind（head/rest/tab_digit/arc/other）、benign_kind、unmatched guess 分类计数；
+- `label-aware precision = TP/(TP+FP_other)`：TP=标注 true_miss 且被 audit 候选命中的 site；
+  `benign` 标注的 site 不计 FP（已解释噪声）；未标注候选与 unknown 不进入 label-aware 分母；
+- `legacy raw precision = TP/(TP + benign + unknown + unlabeled)`：所有非 TP 候选都算 FP
+  （与旧版 harness 口径可比）；
+- `recall = TP/(TP+FN)`：FN=`audit_missed` + 未命中的 true_miss 标注；输出两套 P 的 F1；
+- `by_label`（true_miss/benign/unknown/unlabeled/audit_missed）、按 kind、benign_kind、guess 计数；
 - 归一化（优先取 C++ `audit.summary`，缺字段时用 truth 现场算
   `unexplained_ink_rate_truth = ink(TP)/ink(sampled candidates)`）：
   - `unexplained_ink_rate`：真漏检 ink / 残差 ink（>0 表示疑似漏检占比）；
@@ -341,11 +347,15 @@ audit（对 truth 标注的**候选 site** 级别）：
   - `explained_coverage`：残差墨迹中被解释（suppress/benign）的比例。
   **不得只看 raw candidate 数**（同一算法在 P/V 符号数差 2–3 倍时 raw 数不可比）。
 
-stitch（V row-mode）：`row_precision/row_recall/row_f1`（duplicate+merged+covered 三类 pair 的
-micro 命中）、`merge_precision`（merged pair 命中率）、`unmerged_correct`（实际 unmerged 集合 =
-truth 期望）、`unique_rows_actual vs expected`，并给每 relation 的 expected/detected/matched/missing/extra。
+stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集合匹配，不依赖序号；
+`row_precision/row_recall/row_f1`（duplicate+merged+covered micro 命中）、`merge_precision`
+（merged pair 命中率）、`unmerged_correct`（实际 unmerged 集合 = truth 期望）、
+`unique_rows_actual vs expected`、`duplicate_leakage`（同一 observation 被多条 output row 复用），
+并给每 relation 的 expected/detected/matched/missing/extra。
 
-聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` micro P/R/F1 与归一化均值。
+聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` 的 label-aware/legacy-raw
+micro P/R/F1 与归一化均值；每行报告都带 `truth_sha256` / `dump_sha256`（holdout 报告必须显示，
+用来确认比较的是同一份 detection dump 与同一版 truth）。
 
 ### 6.4 baseline（当前实现，dump_root=`build/tmp/eval_runs`，exe mtime 2026-11-29 14:32，schema 见各 dump）
 
@@ -411,6 +421,38 @@ holdout（da_shi，只跑一次；**受工作树 pipeline 漂移影响**）：
   未声明变量），M2 的 CLI dump 是在其阻塞前完成的；audit tests（fixture=kletka M2 dump）
   5 cases/57 assertions 全过。
 
+### 6.4.3 M3 固定 detection dump baseline（task-45）
+
+为消除“每次重跑 detection 结果不同”导致的不可复现，task-45 用统一 exe 一次性生成并固定：
+`build/tmp/eval_fixed/<unit>/dump`（生成物，不入库），元数据 `build/tmp/eval_fixed/manifest.json`：
+
+| 项 | 值 |
+|---|---|
+| git HEAD | `b5fc9578f194…` |
+| exe sha256 | `825c988096df0757…`（mtime 2026-11-29 15:19:03） |
+| kletka | measure `43219616eb594f74…` / skeleton `ef0d22fbbb1b15f1…` / staff `43b278f85b7dabc9…` |
+| hanabi | measure `ccffa6a257590bcc…` / skeleton `11db4938ee85fad5…` / staff `342509fc1d7c1130…` |
+| da_shi | measure `7c47915dedb81f51…` / skeleton `c0607dcec1120089…` / staff `c66ae4a277fda6b1…` |
+
+truth 已从 `candidate_ref` 序号改为 bbox IoU≥0.3 / content 证据匹配，并在固定 dump 上重新锚定
+bbox（da_shi 37 标注中 36 个命中，1 个 benign 未命中→保留为 benign_unmatched；hanabi 补 6 个
+benign 标注 + 2 个 audit_missed）。baseline（`build/tmp/eval_fixed/baseline.{json,md}`，
+证据副本 `assessment/review/202611291528/evidence/`）：
+
+| unit | domain | split | truth sha | dump sha | tp | fp_benign | unlabeled | fn | label-aware P | legacy raw P | R | F1 | unexplained_ink | site/100sym | attachment | explained_cov |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| da_shi_sui_xiong_kou | V_row | holdout | 4cffc417cc | 981f861091 | 28 | 7 | 40 | 1 | **0.966** | 0.368 | 0.966 | 0.966 | 0.0722 | 8.138 | 0.040 | 0.9278 |
+| kletka | P_scan | dev | d3ad5aac98 | 5337400b81 | 0 | 0 | 0 | 0 | — | — | — | — | 0.0025 | 0.0 | 0.0 | 0.9975 |
+| hanabi | V_video | dev | 4fd3f444e8 | f8a6300e7d | 0 | 6 | 0 | 2 | — | 0.000 | 0.000 | — | 0.2768 | 9.091 | 0.019 | 0.7232 |
+
+da_shi stitch（同一固定 dump）：row P/R/F1 = 1.000/1.000/1.000，merge precision 1.000，
+unmerged correctness yes，unique rows 45/45，duplicate leakage 0，assembly schema v1。
+
+读法与历史差异：先前 §6.4/6.4.1/6.4.2 的 label-aware 0.848 等数字建立在漂移的 pipeline/dump 与
+ordinal truth 上，仅作历史记录；**M3 起以本节固定 dump baseline 为准**。da_shi label-aware P 0.966
+= 28 TP / (28 TP + 1 未判定 FP)，legacy raw P 0.368 因 40 个未标注候选 + 7 benign + 1 unknown 都算 FP；
+hanabi 0 候选、6 个 benign 标注 → raw P 0，抽样 2 条可见弧仍漏检（recall 0/2）。
+
 ### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，
@@ -418,7 +460,9 @@ holdout（da_shi，只跑一次；**受工作树 pipeline 漂移影响**）：
 2. 调参只在 `--split dev`（当前 kletka/hanabi，后续 P scan + V video 扩充）上做，记录
    audit/stitch 指标变化；
 3. 每个候选改动在 holdout 上只评估一次（`--split holdout`），报告跟 baseline 对比；
-   holdout 指标变差即回退，禁止按 holdout 结果反复试参；
+   holdout 指标变差即回退，禁止按 holdout 结果反复试参；报告必须显示 split/domain/
+   `truth_sha256`/`dump_sha256`，dump 应来自 `build/tmp/eval_fixed`（与 manifest 的 exe/git sha
+   一致），否则该次比较无效；
 4. 新增 truth：优先补 audit 抽样 cell（含 `audit_missed`）与 stitch pair 集；truth 文件走评审，
    不按检测器输出反推；
 5. 稳定后再把新 V 曲目从 holdout 移入 dev；报告注明 holdout 名单与 baseline 版本。
@@ -426,7 +470,10 @@ holdout（da_shi，只跑一次；**受工作树 pipeline 漂移影响**）：
 ### 6.6 限制与后续
 
 - truth 是**小集**：precision/recall 只对标注抽样 cell 有效；0 候选样本 precision 无分母（记 None），
-  recall 只有 `audit_missed` 时可评；
+  recall 只有 `audit_missed` 时可评；label-aware P 与 legacy raw P 同时报告（benign 不计 FP 是
+  label-aware 口径；未标注候选只在 legacy raw 里算 FP）；
+- detection 固定：`build/tmp/eval_fixed`（生成物，不入库）由 manifest 记录 git/exe/dump sha；
+  M3 比较必须复用同一份 dump，算法变更后应重新生成固定 dump 并显式记录新旧 sha；
 - stitch truth 的 frame/band 引用依赖 purify 行模式分段输出；Phase 1 应独立冻结 band 表；
 - harness 不改 C++；归一化指标以 C++ `audit.summary` 为准，truth 侧 ink 权重仅作交叉校验；
 - 扩充顺序：da_shi 剩余 cell → hanabi 全部 69 cell 抽样 → night_dancer/old_man P scan → 新 V holdout。
