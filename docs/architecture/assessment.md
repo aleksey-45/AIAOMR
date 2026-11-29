@@ -85,6 +85,10 @@ assessment/<P|V|S>/<song_ascii>/
 - `rows`（可选）：单个小节的垂直结构，取值 `staff|tab|number` 的有序列表（≤8）；assessment 跑 CLI 时原样传 `--rows`。
   用于没有 AI、结构又非默认 staff+tab 的 dev-only 单元（如 `P/parade` 的 `["staff","staff"]`）。
 - `page_scope` 限定使用哪些页/帧；超出范围的 truth 不参与评分。
+- `stitch_domain`（可选）：purify 拼接域，取值 `scan|ordered_sequence|video_row`；assessment 有值就
+  原样传 CLI `--stitch-domain`，缺省不传（保持旧行为）。行模式视频（如 `V/da_shi_sui_xiong_kou`）
+  必须显式 `video_row`，否则回退旧路径会导致 systems/measures 退化；按帧序拼页的 V 用
+  `ordered_sequence`，P 扫描可省略（默认行为）。未知值视为数据错误（退出码 2）。
 - `expected_version` 每次重新冻结 expected 时递增。
 
 ### 1.3 单元验收（check unit）
@@ -163,6 +167,10 @@ aiaomr run --input assessment/P/night_dancer/images \
   里相关 review 检查会为 false，供人工审核时才需要用 `--review` 全量模式补跑）。
   设置 `AIAOMR_ASSESS_FULL=1` 可强制回到 full dump/review（性能 A/B 基线复现用）；
   旧 exe 不支持分级参数时自动回退 full。
+- manifest 的 `stitch_domain` 会在第一次和 deterministic 第二跑都原样传给 CLI
+  （`--stitch-domain`），保证两跑拼接域一致；report.json 每个 unit 记录 `stitch_domain`
+  （未配置为 null），report.md 备注列出各 unit 的实际值。`V/da_shi_sui_xiong_kou` 必须
+  `video_row`（45 systems / 188 measures / 0 unmerged），其余 V 为 `ordered_sequence`，P 省略。
 
 ### 3.2 逐层对比
 
@@ -310,6 +318,12 @@ Phase 0：新增 `python/aiaomr_assess/{audit_truth,stitch_truth,eval_harness}.p
   匹配 detection 候选，漂移时回退 `content`（同 guess + area 0.5–2.0× + 中心距≤60px）；
   truth 允许只标部分候选（未标注候选只进 legacy raw P 的 FP）。`candidate_ref` 已弃用；
 - `audit_missed[]`：`{cell, kind, evidence}`，可见但 audit 未出候选的真实漏检（计入 recall 分母）。
+- anchor 字段（task-56，跨 dump 迁移）：annotation 可选 `measure_crop_sha256`（锚定后 cell 的
+  measure crop sha256）、`anchor_confidence`、`anchor_lost`、`anchor_scale`（bbox 缩放比）；
+  truth 顶层可选 `sampled_cell_refs`（old_cell→cell + crop sha + anchor 状态）与 `anchor_meta`
+  （before/after truth sha、method 计数、system map）。迁移脚本
+  `tools/assessment/reanchor_audit_truth.py`；`anchor_lost`/sha 不匹配 → harness 标
+  `truth_anchor_stale`，不计 FN/FP。
 
 `stitch_truth.json`（schema_version=1，layer=`purify_stitch`）：
 
@@ -345,7 +359,9 @@ audit（对 truth 标注的**候选 site** 级别；匹配 bbox IoU≥0.3 或 co
 - `legacy raw precision = TP/(TP + benign + unknown + unlabeled)`：所有非 TP 候选都算 FP
   （与旧版 harness 口径可比）；
 - `recall = TP/(TP+FN)`：FN=`audit_missed` + 未命中的 true_miss 标注；输出两套 P 的 F1；
-- `by_label`（true_miss/benign/unknown/unlabeled/audit_missed）、按 kind、benign_kind、guess 计数；
+- `by_label`（true_miss/benign/unknown/unlabeled/audit_missed/anchor_stale）、按 kind、benign_kind、
+  guess 计数；`anchor` 校验当前 dump 的 measure crop sha：validated/scored_cells/stale_cells/
+  stale_annotations/lost_annotations，报告 audit 表含 `anchor` 列；
 - 归一化（优先取 C++ `audit.summary`，缺字段时用 truth 现场算
   `unexplained_ink_rate_truth = ink(TP)/ink(sampled candidates)`）：
   - `unexplained_ink_rate`：真漏检 ink / 残差 ink（>0 表示疑似漏检占比）；
@@ -460,7 +476,7 @@ ordinal truth 上，仅作历史记录；**M3 起以本节固定 dump baseline �
 = 28 TP / (28 TP + 1 未判定 FP)，legacy raw P 0.368 因 40 个未标注候选 + 7 benign + 1 unknown 都算 FP；
 hanabi 0 候选、6 个 benign 标注 → raw P 0，抽样 2 条可见弧仍漏检（recall 0/2）。
 
-### 6.4.3 audit v3 M3 复测（task-46：阈值归一化 + suppressed_by，fixed dump 对比）
+### 6.4.4 audit v3 M3 复测（task-46：阈值归一化 + suppressed_by，fixed dump 对比）
 
 M3 改动：剩余绝对 px/灰度阈值全部改 deg/ratio/页面自适配（border 0.1deg、候选面积 0.02deg²
 去 px 下限、adjacent 0.1deg、UI 灰度=0.55×页面 90 分位白场、beam mask pad 0.1deg 并删除
@@ -484,7 +500,70 @@ M3 改动：剩余绝对 px/灰度阈值全部改 deg/ratio/页面自适配（bo
 注意：本轮 fixed dump 对比使用的 exe 与 task-45 baseline 生成时 detection 一致（hash 已核）；
 若统一构建后 detection 变化，应重跑一次 fixed dump + M3 holdout 记录（holdout 不参与调参）。
 
-### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）
+### 6.4.5 audit v3 M4 复测（task-52：attachment 只标签，取消 component 级删除）
+
+M4 改动：attachment 从 `continue` 删除改为候选保留 + `attachment` 标签（explained 计数仍进
+`suppressed_by`）；`max_candidates` 截断移到 site 聚合之后（避免 label 残片被提前截掉）；
+标签只用于统计；代码内 unit 名 grep=0。
+
+已验证：
+- kletka fixture（eval_fixed）单测 5 cases/58 assertions 全过；同 exe 两跑 kletka `audit.json`
+  逐字节一致（determinism 保持）。
+- 最新工作树运行中 attachment 标签已出现（kletka 97 sites 中 64 个 attachment、hanabi 150 中 46；
+  `suppressed_by.attachment` 64/48 保留），证明不再删除 component。
+- labels 只出现在赋值/合并/统计代码路径，无排序/过滤引用。
+
+**holdout 评估受共享工作树 detection 漂移阻塞**：本任务期间其他 agent 有未提交的
+purify/recognition 改动，同一 unit 在不同 exe 构建间 detection 不同——kletka 的
+`unexplained_ink_rate` 在多次运行中从 0.0025 变为 0.1219；da_shi 的 measure/skeleton/staff
+dump hash 与 task-45 fixed baseline 不一致（fixed baseline：label-aware P/R=0.9655/0.9655）。
+在漂移后的 detection 上 M4 跑出的 label-aware P/R 在多次运行间从 0.9643/0.931 到 1.0/0.138
+（sites 399~545），**不可作为验收数据**；也不能据此判定 M4 是否满足 holdout 门。
+建议：Lead 统一构建后，用 task-45 fixed dump 重跑一次 M4 holdout（只跑一次），
+以 label-aware P/R 与 fixed baseline 对比；M4 代码改动是“只增标签、不删候选”，
+理论上只会增加带标签的 benign site，不影响 true_miss 召回。
+
+### 6.4.6 M4 truth 跨 dump 重新锚定（task-56）
+
+M4 的 purify/skeleton 行序/切格变化后，旧 truth 的 `cell` 索引在新 dump 里可能对应不同 measure
+内容（直接用旧索引会制造假 FN：da_shi recall 曾掉到 0.483）。因此 truth 增加 anchor 字段并由
+一次性迁移脚本重新锚定：
+
+- annotation 新增可选 `measure_crop_sha256`（锚定后 cell 的 `measure_<cell>.crop.png` sha256）、
+  `anchor_confidence`（sha 匹配=1.0 / 内容 NCC / system 位置 0.9）、`anchor_lost`（无法匹配，
+  保留旧记录并报告，不静默）；bbox 尺寸变化时按新旧 crop 尺寸等比缩放并记 `anchor_scale`；
+- truth 顶层新增可选 `sampled_cell_refs`（每个抽样 cell 的 old_cell/cell/crop sha/anchor 状态），
+  `sampled_cells` 更新为锚定后的 cell；`anchor_meta` 记录 before/after truth sha、方法计数、system map；
+- 迁移脚本：`tools/assessment/reanchor_audit_truth.py`（`--old-root build/tmp/eval_fixed --new-root
+  build/tmp/eval_m4 --report build/tmp/reanchor/report.json`）。匹配顺序：full crop sha256 →
+  灰度 letterbox NCC≥0.92（top1/top2 有间隔）→ old system→new system（printed 首格+格数唯一，
+  邻接偏移补齐）系统内位置+note 序列/NCC 校验；全部失败才 `anchor_lost`。
+  注意：M4 部分 cell 的 `measure_<i>.tab.png` 与 `crop.png` 内容不一致（tab 裁片不能作为
+  cell 身份），迁移只用 full crop 内容。
+- eval_harness：读取 truth anchor 后先用当前 dump 的 crop sha 校验；不匹配 → `truth_anchor_stale`
+  并跳过该 annotation/sampled cell（不计 FN/FP）；报告 audit 表新增 `anchor` 列
+  （`ok:Ncells` / `stale:…` / `legacy`），并在表后列出 stale/lost 明细。缺 measure crop 时回退旧
+  行为并标 `unvalidated`。
+
+实测（exe build 2026-11-29 16:27，`build/tmp/eval_m4`）：
+
+| unit | truth sha before→after | dump sha | anchor（validated/scored/stale/lost） | tp/fp_benign/fn | label-aware P | recall | unexplained_ink | explained_cov |
+|---|---|---|---|---|---|---|---|---|
+| da_shi_sui_xiong_kou | 4cffc417cc→cf81a39ce5 | 897e1dafee | true/26/0/0 | 28/7/1 | **0.9655** | **0.9655** | 0.0733 | 0.9267 |
+| kletka | d3ad5aac98→9632881c61 | bbdbd1909b | true/6/0/0 | 0/0/0 | — | — | 0.0025 | 0.9975 |
+| hanabi | 4fd3f444e8→43ba1d1faf | 32f61a15b6 | true/6/0/0 | 0/6/2 | — | 0.000 | 0.2772 | 0.7228 |
+
+- da_shi 37 annotations 全部迁移（sha256=24 / content=11 / system=2，lost=0），label-aware P/R
+  从 0.933/0.483 恢复到 0.9655/0.9655（= M3 fixed baseline，≥门 0.9655）；
+- kletka/hanabi 归一化指标与旧 baseline 一致（unexplained/explained 差异 <0.0005；attachment
+  label 增加属 M4 预期）；site_rate 因 M4 audit 不再删除 component 而上升（kletka 1.96、
+  hanabi 10.43），属标签化预期，不是 truth 锚定问题；
+- before/after 证据：`build/tmp/m4_eval_before.json`、`build/tmp/m4_eval_after.json`、
+  `build/tmp/reanchor/report.json`（truth 迁移明细）与 `assessment/review/202611291646/evidence/anchor/`。
+
+
+
+### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，
    不参与任何阈值/规则调参；
@@ -492,8 +571,9 @@ M3 改动：剩余绝对 px/灰度阈值全部改 deg/ratio/页面自适配（bo
    audit/stitch 指标变化；
 3. 每个候选改动在 holdout 上只评估一次（`--split holdout`），报告跟 baseline 对比；
    holdout 指标变差即回退，禁止按 holdout 结果反复试参；报告必须显示 split/domain/
-   `truth_sha256`/`dump_sha256`，dump 应来自 `build/tmp/eval_fixed`（与 manifest 的 exe/git sha
-   一致），否则该次比较无效；
+   `truth_sha256`/`dump_sha256` + `anchor` 状态；dump 应来自已登记的固定 dump
+   （`build/tmp/eval_fixed` 或经迁移脚本重新锚定的 `build/tmp/eval_m4`，与 manifest 的
+   exe/git sha 一致），否则该次比较无效；`truth_anchor_stale` 的 cell 不计入 FN/FP；
 4. 新增 truth：优先补 audit 抽样 cell（含 `audit_missed`）与 stitch pair 集；truth 文件走评审，
    不按检测器输出反推；
 5. 稳定后再把新 V 曲目从 holdout 移入 dev；报告注明 holdout 名单与 baseline 版本。
@@ -503,6 +583,8 @@ M3 改动：剩余绝对 px/灰度阈值全部改 deg/ratio/页面自适配（bo
 - truth 是**小集**：precision/recall 只对标注抽样 cell 有效；0 候选样本 precision 无分母（记 None），
   recall 只有 `audit_missed` 时可评；label-aware P 与 legacy raw P 同时报告（benign 不计 FP 是
   label-aware 口径；未标注候选只在 legacy raw 里算 FP）；
+- truth anchor：改 purify/skeleton/measure 切格后必须用迁移脚本重新锚定 truth 并更新
+  `measure_crop_sha256`；harness 对 stale truth 标 `truth_anchor_stale`（跳过而非假 FN）。
 - detection 固定：`build/tmp/eval_fixed`（生成物，不入库）由 manifest 记录 git/exe/dump sha；
   M3 比较必须复用同一份 dump，算法变更后应重新生成固定 dump 并显式记录新旧 sha；
 - stitch truth 的 frame/band 引用依赖 purify 行模式分段输出；Phase 1 应独立冻结 band 表；

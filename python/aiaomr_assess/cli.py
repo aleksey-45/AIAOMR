@@ -63,6 +63,9 @@ EXIT_FAILED = 1
 EXIT_TOOL_ERROR = 2
 EXIT_BAD_ARGS = 3
 
+# purify stitch 域（CLI --stitch-domain）；manifest 可选声明，缺省不传参数（保持旧行为）。
+STITCH_DOMAINS = ("scan", "ordered_sequence", "video_row")
+
 
 def default_temp_root() -> Path:
     """临时输出根：优先 env，其次仓库内 build/tmp（DSH 沙箱下 CLI 不能写 %TEMP%）。"""
@@ -94,6 +97,30 @@ class Unit:
     @property
     def is_dev_only(self) -> bool:
         return self.manifest.get("truth") is None
+
+
+def manifest_stitch_domain(unit: Unit) -> str | None:
+    """manifest 的显式 stitch_domain；未配置/非法返回 None（非法由 validate 统一报错）。"""
+    value = unit.manifest.get("stitch_domain")
+    if value is None:
+        return None
+    if isinstance(value, str) and value in STITCH_DOMAINS:
+        return value
+    return None
+
+
+def validate_stitch_domains(units: list[Unit]) -> list[str]:
+    """校验 manifest.stitch_domain（可选）；非法/未知值返回错误列表（assessment 退出码 2）。"""
+    errors: list[str] = []
+    for unit in units:
+        value = unit.manifest.get("stitch_domain")
+        if value is None:
+            continue
+        if not isinstance(value, str) or value not in STITCH_DOMAINS:
+            errors.append(
+                f"{unit.cls}/{unit.unit_id}: stitch_domain={value!r} 非法"
+                f"（可选 {', '.join(STITCH_DOMAINS)}）")
+    return errors
 
 
 def discover(selected: set[str] | None = None,
@@ -256,6 +283,11 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         "--json",
     ]
     fast_path = _fast_path_enabled()
+    # manifest 显式 stitch_domain（P scan / V ordered_sequence / V_row video_row）；
+    # 未配置则不传，保持 CLI 默认行为（旧 assessment 行为不变）。
+    stitch_domain = manifest_stitch_domain(unit)
+    if stitch_domain is not None:
+        command += ["--stitch-domain", stitch_domain]
     # 性能快路径（task-48）：assessment 按门需要选 dump/review 级别；旧 exe 不支持时回退 full。
     if fast_path and dump_level is not None and _exe_supports(exe, "--dump-level"):
         command += ["--dump-level", dump_level]
@@ -1381,6 +1413,11 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_BAD_ARGS
         print("no ready units with truth found", file=sys.stderr)
         return EXIT_TOOL_ERROR
+    domain_errors = validate_stitch_domains(units)
+    if domain_errors:
+        for line in domain_errors:
+            print(f"manifest stitch_domain 非法: {line}", file=sys.stderr)
+        return EXIT_TOOL_ERROR
 
     timestamp = datetime.now().strftime("%Y%m%d%H%M")
     review_root = Path(args.review_root) if args.review_root else (
@@ -1453,6 +1490,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"[assess] {unit.cls}/{unit.unit_id} (purify smoke)", file=sys.stderr)
                 result = run_purify_unit(exe, unit, out_root, review_root, args.timeout)
+            result["stitch_domain"] = manifest_stitch_domain(unit)
             results.append(result)
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
 
@@ -1521,6 +1559,9 @@ def main(argv: list[str] | None = None) -> int:
                 ("V/hanabi 按 truth 硬门（gated）：2026-11-20 换真实 GP 后旧 6 格 page/truth 冲突"
                  "已消失，69 格新弹响逐格 0 差异；V/yuai、V/stay_with_me 无 truth → dev-only smoke，"
                  "不算失败。"),
+                ("purify stitch_domain（manifest 显式值；未配置=不传 --stitch-domain，保持旧行为）："
+                 + ", ".join(f"{unit.cls}/{unit.unit_id}="
+                             f"{manifest_stitch_domain(unit) or '—'}" for unit in units)),
             ])
         report = {
             "schema_version": 1,
