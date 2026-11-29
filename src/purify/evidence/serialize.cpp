@@ -55,6 +55,7 @@ common::Json to_json(const PurifiedSet& set) {
         common::Json entry;
         entry["index"] = page.index;
         entry["source_id"] = page.source_id;
+        entry["source_frames"] = page.source_frames;
         entry["width"] = page.image.width;
         entry["height"] = page.image.height;
         entry["content"] = content_rect_json(page.content);

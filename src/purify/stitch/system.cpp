@@ -1,4 +1,5 @@
 #include "system.hpp"
+#include "cut_plan.hpp"
 
 #include <algorithm>
 #include <array>
@@ -337,7 +338,7 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     if (page_width < 2) {
         return out;
     }
-    const int max_side = effective_max_side(options.max_side_px);
+    const int max_side = effective_page_max_side(options);
     // 系统带拼接按整页高度切页：优先保留原分辨率，避免一页过高被 finalize 缩到很小。
     const int max_stitch_height = max_side;
 
@@ -351,8 +352,8 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
         if (page.image.height <= 0) {
             return;
         }
-        if (page.mask.height != page.image.height) {
-            page.mask = make_mask(page_width, page.image.height);
+        if (page.mask.height != page.image.height || page.mask.width != page.image.width) {
+            page.mask = make_mask(page.image.width, page.image.height);
         }
         out.pages.push_back(std::move(page));
         page = StitchedPage{};
@@ -383,11 +384,17 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     };
 
     // 输出一条系统带；带顶/带底留白与相邻带夹取的规则对单帧、去重、合并三种来源一致。
-    const auto append_band = [&](const BandRef& ref, const FrameBands& frame) {
+    const auto append_band = [&](const BandRef& ref, const FrameBands& frame,
+                                 bool allow_page_break = true) {
         const SystemBand& band = frame.bands[ref.band];
         const int source = static_cast<int>(ref.frame);
         const common::Image& source_image = images[static_cast<std::size_t>(source)];
         const int source_height = source_image.height;
+        // ordered_sequence + preserve_input_pages：每页宽度用该输入页自己的宽度（不取全局 min，
+        // 避免静默裁窄不同宽输入）；旧滚动路径仍用全局 min 宽保证拼页一致。
+        const bool per_page_width = options.preserve_input_pages &&
+                                    options.stitch_domain == StitchDomain::kOrderedSequence;
+        const int band_width = per_page_width ? source_image.width : page_width;
         // 输出时给系统带留足白边：检测带本身很窄，这里额外扩上 6%/下 5% 页高；
         // 只在同一帧内与相邻 band 的边界夹住，避免重叠；首/尾带直接用页面边界。
         const int extra_top = band_extra_top(source_height);
@@ -395,6 +402,7 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
         int out_y0 = std::max(0, band.y0 - extra_top);
         // 号行从上一帧补回时，本帧顶部那几行是被切掉一半的字（会和补回的号重叠），跳过。
         if (ref.prepend_frame >= 0 && band.first_line > 0) {
+            // 半截号行行数固定 6px（TODO task-67：改 staff spacing/线厚比例）。
             out_y0 = std::max(out_y0, band.first_line - 6);
         }
         int out_y1 = std::min(source_height, band.y1 + extra_bottom);
@@ -420,11 +428,11 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
             return;
         }
         common::Image band_image =
-            crop_band_image(source_image, crop_band, page_width);
+            crop_band_image(source_image, crop_band, band_width);
         Mask band_mask =
             static_cast<std::size_t>(source) < masks.size()
-                ? crop_band_mask(masks[static_cast<std::size_t>(source)], crop_band, page_width)
-                : make_mask(page_width, band_height);
+                ? crop_band_mask(masks[static_cast<std::size_t>(source)], crop_band, band_width)
+                : make_mask(band_width, band_height);
         // 小节号行被帧顶切掉时，用上一帧同一系统带的号行补在上面。
         const bool has_prepend = ref.prepend_frame >= 0 && ref.prepend_y1 > ref.prepend_y0 &&
                                  static_cast<std::size_t>(ref.prepend_frame) < images.size();
@@ -435,17 +443,17 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
             strip_band.y0 = ref.prepend_y0;
             strip_band.y1 = ref.prepend_y1;
             const common::Image strip = crop_band_image(
-                images[static_cast<std::size_t>(ref.prepend_frame)], strip_band, page_width);
+                images[static_cast<std::size_t>(ref.prepend_frame)], strip_band, band_width);
             common::Image combined;
-            combined.width = page_width;
+            combined.width = band_width;
             combined.height = strip.height + band_image.height;
             combined.channels = 3;
             combined.pixels.assign(combined.byte_size(), 255);
             for (int y = 0; y < strip.height; ++y) {
-                std::copy(strip.row(y), strip.row(y) + page_width * 3, combined.row(y));
+                std::copy(strip.row(y), strip.row(y) + band_width * 3, combined.row(y));
             }
             for (int y = 0; y < band_image.height; ++y) {
-                std::copy(band_image.row(y), band_image.row(y) + page_width * 3,
+                std::copy(band_image.row(y), band_image.row(y) + band_width * 3,
                           combined.row(strip.height + y));
             }
             band_image = std::move(combined);
@@ -461,45 +469,63 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                 return;
             }
             const common::Image prefix = crop_band_image(
-                images[static_cast<std::size_t>(ref.merge_frame)], prefix_band, page_width);
+                images[static_cast<std::size_t>(ref.merge_frame)], prefix_band, band_width);
             Mask prefix_mask =
                 static_cast<std::size_t>(ref.merge_frame) < masks.size()
                     ? crop_band_mask(masks[static_cast<std::size_t>(ref.merge_frame)],
-                                     prefix_band, page_width)
-                    : make_mask(page_width, prefix_height);
+                                     prefix_band, band_width)
+                    : make_mask(band_width, prefix_height);
             common::Image combined;
-            combined.width = page_width;
+            combined.width = band_width;
             combined.height = prefix_height + band_image.height;
             combined.channels = 3;
             combined.pixels.assign(combined.byte_size(), 255);
             for (int y = 0; y < prefix.height; ++y) {
-                std::copy(prefix.row(y), prefix.row(y) + page_width * 3, combined.row(y));
+                std::copy(prefix.row(y), prefix.row(y) + band_width * 3, combined.row(y));
             }
             for (int y = 0; y < band_image.height; ++y) {
-                std::copy(band_image.row(y), band_image.row(y) + page_width * 3,
+                std::copy(band_image.row(y), band_image.row(y) + band_width * 3,
                           combined.row(prefix_height + y));
             }
             band_image = std::move(combined);
             band_height = band_image.height;
-            merged_band_mask = make_mask(page_width, band_height);
+            merged_band_mask = make_mask(band_width, band_height);
             for (int y = 0; y < prefix_mask.height && y < band_height; ++y) {
                 std::copy(prefix_mask.bits.data() + prefix_mask.index(0, y),
-                          prefix_mask.bits.data() + prefix_mask.index(0, y) + page_width,
+                          prefix_mask.bits.data() + prefix_mask.index(0, y) + band_width,
                           merged_band_mask.bits.data() + merged_band_mask.index(0, y));
             }
             for (int y = 0; y < band_mask.height && prefix_height + y < band_height; ++y) {
                 std::copy(band_mask.bits.data() + band_mask.index(0, y),
-                          band_mask.bits.data() + band_mask.index(0, y) + page_width,
+                          band_mask.bits.data() + band_mask.index(0, y) + band_width,
                           merged_band_mask.bits.data() +
                               merged_band_mask.index(0, prefix_height + y));
             }
             has_merged_mask = true;
         }
-        if (page.image.height > 0 &&
-            page.image.height + kBandGapPx + band_height > max_stitch_height) {
-            flush_page();
+        // ordered_sequence + preserve_input_pages：source frame 变化即页边界（页序=输入页序），
+        // 同一帧内仍按 max_stitch_height 切页；flush 后下一帧的行不会补回上一页。
+        const bool source_frame_boundary =
+            !page.sources.empty() && page.sources.back() != source;
+        if (allow_page_break) {
+            if (options.preserve_input_pages &&
+                options.stitch_domain == StitchDomain::kOrderedSequence &&
+                page.image.height > 0 && source_frame_boundary) {
+                flush_page();
+            }
+            if (page.image.height > 0 &&
+                page.image.height + kBandGapPx + band_height > max_stitch_height) {
+                flush_page();
+            }
         }
         const bool first_on_page = page.image.height == 0;
+        if (first_on_page) {
+            page.image.width = band_width;
+            page.mask = make_mask(band_width, 0);
+        }
+        if (first_on_page) {
+            page.image.width = band_width;
+        }
         const bool frame_boundary =
             !page.sources.empty() && page.sources.back() != source;
         const int gap = first_on_page ? 0 : kBandGapPx;
@@ -509,27 +535,27 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
         const int old_height = page.image.height;
         const int new_height = old_height + gap + band_height;
         common::Image merged;
-        merged.width = page_width;
+        merged.width = band_width;
         merged.height = new_height;
         merged.channels = 3;
         merged.pixels.assign(merged.byte_size(), 255);
         for (int y = 0; y < old_height; ++y) {
-            std::copy(page.image.row(y), page.image.row(y) + page_width * 3, merged.row(y));
+            std::copy(page.image.row(y), page.image.row(y) + band_width * 3, merged.row(y));
         }
         for (int y = 0; y < band_height; ++y) {
-            std::copy(band_image.row(y), band_image.row(y) + page_width * 3,
+            std::copy(band_image.row(y), band_image.row(y) + band_width * 3,
                       merged.row(old_height + gap + y));
         }
         Mask page_band_mask = has_merged_mask ? std::move(merged_band_mask) : std::move(band_mask);
-        Mask merged_mask = make_mask(page_width, new_height);
+        Mask merged_mask = make_mask(band_width, new_height);
         for (int y = 0; y < old_height && y < page.mask.height; ++y) {
             std::copy(page.mask.bits.data() + page.mask.index(0, y),
-                      page.mask.bits.data() + page.mask.index(0, y) + page_width,
+                      page.mask.bits.data() + page.mask.index(0, y) + band_width,
                       merged_mask.bits.data() + merged_mask.index(0, y));
         }
         for (int y = 0; y < band_height && y < page_band_mask.height; ++y) {
             std::copy(page_band_mask.bits.data() + page_band_mask.index(0, y),
-                      page_band_mask.bits.data() + page_band_mask.index(0, y) + page_width,
+                      page_band_mask.bits.data() + page_band_mask.index(0, y) + band_width,
                       merged_mask.bits.data() + merged_mask.index(0, old_height + gap + y));
         }
         page.image = std::move(merged);
@@ -762,10 +788,114 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     if (row_count != nullptr) {
         *row_count = static_cast<int>(deduped_sequence.size());
     }
-    for (const BandRef& ref : deduped_sequence) {
-        append_band(ref, frames[ref.frame]);
+    // ---- task-77：preserve 页序按输入帧分组 ----
+    // dedupe/merge 可能把后一帧的 band 保留到前一帧 band 之前（kept=ref 替换），序列不再按帧
+    // 单调；preserve 下 plan_pages 只按“连续同帧”切页，会导致同帧页被后续帧页夹开
+    // （stay/yuai page_sources 0,1,2,3,4,3,5,4,5...）。这里按 source frame 稳定分组：
+    // 页序=输入帧序，帧内 band 顺序不变；单帧超高仍可多页，但不会穿插其他帧。
+    if (options.preserve_input_pages &&
+        options.stitch_domain == StitchDomain::kOrderedSequence) {
+        std::stable_sort(deduped_sequence.begin(), deduped_sequence.end(),
+                         [](const BandRef& left, const BandRef& right) {
+                             return left.frame < right.frame;
+                         });
     }
-    flush_page();
+    // ---- task-75 Phase B：BandSpan → plan_pages → 按 CutPage 逐页 render ----
+    const auto estimate_band_height = [&](const BandRef& ref) -> int {
+        const FrameBands& frame = frames[ref.frame];
+        const SystemBand& band = frame.bands[ref.band];
+        const int source_height = images[static_cast<std::size_t>(ref.frame)].height;
+        int out_y0 = std::max(0, band.y0 - band_extra_top(source_height));
+        if (ref.prepend_frame >= 0 && band.first_line > 0) {
+            out_y0 = std::max(out_y0, band.first_line - 6);
+        }
+        int out_y1 = std::min(source_height, band.y1 + band_extra_bottom(source_height));
+        if (ref.band > 0) {
+            out_y0 = std::max(out_y0, frame.bands[ref.band - 1].y1);
+        }
+        if (ref.band + 1 < frame.bands.size()) {
+            out_y1 = std::min(out_y1, frame.bands[ref.band + 1].y0);
+        }
+        if (ref.clamp_y1 >= 0) {
+            out_y1 = std::min(out_y1, ref.clamp_y1);
+        }
+        if (out_y1 <= out_y0) {
+            out_y0 = band.y0;
+            out_y1 = band.y1;
+        }
+        int height = out_y1 - (ref.merging() ? std::max(0, ref.merge_skip) : out_y0);
+        if (height <= 0) {
+            return 0;
+        }
+        const bool has_prepend = ref.prepend_frame >= 0 &&
+                                 ref.prepend_y1 > ref.prepend_y0 &&
+                                 static_cast<std::size_t>(ref.prepend_frame) < images.size();
+        if (has_prepend) {
+            height += ref.prepend_y1 - ref.prepend_y0;
+        } else if (ref.merging() &&
+                   static_cast<std::size_t>(ref.merge_frame) < images.size()) {
+            height += ref.merge_prefix_y1 - ref.merge_prefix_y0;
+        }
+        return std::max(0, height);
+    };
+    std::vector<BandSpan> spans;
+    std::vector<std::size_t> span_band_indices;
+    for (std::size_t index = 0; index < deduped_sequence.size(); ++index) {
+        const int height = estimate_band_height(deduped_sequence[index]);
+        if (height <= 0) {
+            continue;
+        }
+        BandSpan span;
+        span.source_frame = deduped_sequence[index].frame;
+        span.y0 = 0;
+        span.y1 = height;
+        span.height = height;
+        span.is_merged = !deduped_sequence[index].merged_from.empty();
+        span.content_key = std::to_string(deduped_sequence[index].frame) + ":" +
+                           std::to_string(deduped_sequence[index].band);
+        spans.push_back(std::move(span));
+        span_band_indices.push_back(index);
+    }
+    CutPolicy cut_policy;
+    cut_policy.ordered_pages = options.stitch_domain == StitchDomain::kOrderedSequence;
+    cut_policy.preserve_input_pages = options.preserve_input_pages;
+    cut_policy.max_page_height = max_stitch_height;
+    cut_policy.band_gap_px = kBandGapPx;
+    cut_policy.legacy_pack_by_height =
+        !options.preserve_input_pages || options.stitch_domain != StitchDomain::kOrderedSequence;
+    std::vector<CutPage> cut_pages = plan_pages(spans, cut_policy);
+    if (cut_pages.empty() && !spans.empty()) {
+        PurifyWarning warning;
+        warning.code = "cut_plan_fallback";
+        warning.message = "cut plan invalid (single band > max_page_height or bad span); "
+                          "falling back to incremental page flush";
+        warning.where = std::nullopt;
+        out.warnings.push_back(std::move(warning));
+        for (const BandRef& ref : deduped_sequence) {
+            append_band(ref, frames[ref.frame], /*allow_page_break=*/true);
+        }
+        flush_page();
+    } else {
+        for (std::size_t page_index = 0; page_index < cut_pages.size(); ++page_index) {
+            const CutPage& cut_page = cut_pages[page_index];
+            if (page.image.height > 0) {
+                flush_page();
+            }
+            page.cut_page_index = static_cast<int>(page_index);
+            page.cut_first_band = static_cast<int>(cut_page.first_band);
+            page.cut_last_band = static_cast<int>(cut_page.last_band);
+            page.cut_max_page_height = max_stitch_height;
+            page.cut_preserve_input_pages =
+                cut_policy.preserve_input_pages && !cut_policy.legacy_pack_by_height;
+            for (std::size_t slot = cut_page.first_band; slot <= cut_page.last_band; ++slot) {
+                const std::size_t sequence_index = span_band_indices[slot];
+                append_band(deduped_sequence[sequence_index],
+                            frames[deduped_sequence[sequence_index].frame],
+                            /*allow_page_break=*/false);
+            }
+        }
+        flush_page();
+    }
     if (out.pages.empty()) {
         PurifyWarning warning;
         warning.code = "system_stitch_failed";

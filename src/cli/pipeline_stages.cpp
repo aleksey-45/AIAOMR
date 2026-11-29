@@ -91,12 +91,25 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
                      : (std::filesystem::path(context.review_root) / run.review_group / context.song)
                            .string();
     }
-    // P 扫描页通常很长；4096 长边会把五线和印刷号压到 1–3px，骨架无法稳定检测。
-    // 骨架消费的 P 页保留 8192 长边（V/S 仍用配置里的 4096，避免改变拼页尺度）。
+    // M7/P0-1：输入降采样（input_max_side_px）与输出页上限（page_max_side_px）拆开，
+    // 不再静默修改 deprecated 的 max_side_px。类默认是成像参数（P 扫描长页/淡线 8192、
+    // V/S 4096）；显式 --input-max-side-px/--page-max-side-px 或 config 同名键优先。
+    if (run.input_max_side_px > 0) {
+        options.input_max_side_px = run.input_max_side_px;
+    }
+    if (run.page_max_side_px > 0) {
+        options.page_max_side_px = run.page_max_side_px;
+    }
+    const int class_side_default = (cls == recognition::InputClass::kP) ? 8192 : 4096;
+    if (options.input_max_side_px <= 0) {
+        options.input_max_side_px = class_side_default;
+    }
+    if (options.page_max_side_px <= 0) {
+        options.page_max_side_px = class_side_default;
+    }
+    // deprecated 别名镜像 page：输出侧尚未迁移的调用方（stitch/restack）语义仍是页上限。
+    options.max_side_px = options.page_max_side_px;
     if (cls == recognition::InputClass::kP) {
-        if (options.max_side_px < 8192) {
-            options.max_side_px = 8192;
-        }
         // P 扫描的谱线很淡；median denoise 会把 1–2px 线抹掉，skeleton 无法检测。
         options.enable_denoise = false;
         // 旧 deskew 估角在干净扫描上会把 -0.5° 噪声当倾斜；0.5° 旋转除插值变糊外
@@ -258,7 +271,11 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                Json{{"pages", context.purified.pages.size()},
                     {"warnings", context.purified.report.warnings.size()},
                     {"class",
-                     std::string(purify::purify_class_name(context.purified.report.cls))}});
+                     std::string(purify::purify_class_name(context.purified.report.cls))},
+                    {"input_max_side_px",
+                     purify_options.has_value() ? purify_options->input_max_side_px : 0},
+                    {"page_max_side_px",
+                     purify_options.has_value() ? purify_options->page_max_side_px : 0}});
 
     if (run.dump || run.review) {
         ScopedTimer dump_timer(timings, "dump");

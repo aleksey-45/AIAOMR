@@ -79,7 +79,8 @@ struct PurifyOptions {
     double min_overlap{0.05};      // V/S 拼接最小重叠
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
-    int max_side_px{4096};         // 输出页最长边；CLI 对 P 页提升到 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）；供 skeleton 读线/印刷号
+    int max_side_px{4096};         // 输出页最长边（同时被输入降采样复用，见 §5 注意）；CLI 对 P 页提升到 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）；供 skeleton 读线/印刷号
+    bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
     int target_tab_band_px{0};     // P：缩放后最小 TAB 弦组块高度下限（px，0=关闭）；输入值取 ImageProfile::min_tab_band_px
     int max_pages{64};
     std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
@@ -128,7 +129,13 @@ frames → order → dedupe → stitch → crop → page(s)
 - 拼接：只拼重叠足够（≥`min_overlap`）的帧；接缝放在空白行（投影谷底）。
 - 系统带模式（`system_stitch=true`）：不按整帧边缘重叠，而是先检测每个系统（五线+TAB 带，含上方印刷号），再对相邻帧的系统带做 NCC（k=1..3，平均分 ≥0.45），丢弃重复带、保留新带；
   匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
-  无重叠的帧边界直接接上并记 `stitched_without_overlap`；超过 `max_side` 按整页切页，避免整页缩小。
+  无重叠的帧边界直接接上并记 `stitched_without_overlap`。
+  页面收口（P0-3）：拼接页 longest side 超过 `max_side` 时，**先按 stitch 页来源的 seams 切页**
+  （只在接缝处切，不切穿系统带），切后每页仍超才缩放；切页记 `page_split`。
+  必须缩放时记 `page_scaled` warning（原/新尺寸、scale、估算线厚/线距 before-after）；
+  若缩放后估算线厚 <1px 或线距 <8px，再记 `page_scale_degraded` 并置 `report.degraded=true`
+  （不静默继续；人工 review 仍出图，只是降级可见）。`max_ui_cover` 过高在
+  `evaluation_mode=true` 时也置 `report.degraded` 并记 `ui_cover_degraded`；人工 review 保持原 warning。
   系统带完整度优先（2026-11-17）：重叠带的多个帧版本按 `min(五线行数,5)+min(TAB 弦数,4)` 打分，
   下一帧版本得分更高时替换为更完整版本（得分相同保持先出现帧；内容仍只保留一份）。用于修复
   视频帧底部被裁、TAB 只露 2 弦时拼接保留残片的问题；V 类 hanabi 系统 4（印刷 45–51）由
@@ -225,7 +232,9 @@ segments → dedupe → stitch → crop → page
 | `min_overlap` | 0.05 | V/S 最小拼接重叠 |
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
-| `max_side_px` | 4096 | 输出页最长边 |
+| `max_side_px` | 4096 | **deprecated（M7）**：兼容旧配置/未迁移输出侧调用；未设 input/page 时作 fallback |
+| `input_max_side_px` | 0（P 8192/V 4096 由 CLI 类默认） | 输入帧降采样最长边；0=回退 max_side_px |
+| `page_max_side_px` | 0（P 8192/V 4096 由 CLI 类默认） | 输出页最长边；0=回退 max_side_px |
 | `target_tab_band_px` | 76 | P：缩放后最小 TAB 弦组块高度下限（px，0=关闭） |
 | `max_pages` | 64 | 单次输出页数上限 |
 | `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
@@ -235,6 +244,19 @@ segments → dedupe → stitch → crop → page
 | `system_margin_deg` | 1.2 | core 上下冗余白边（× deg） |
 | `mark_margin_deg` | 2.5 | core 上方为号行留的高度（× deg） |
 | `restack_gap_deg` | 2.0 | 重排时相邻 band 间空白（× deg） |
+
+注意（P0-3 相关）：
+- `max_side_px` 语义已拆分（M7/P0-1）：`input_max_side_px` 只用于输入帧降采样
+  （`video_flow/scroll_flow/p_flow` 的缩放上限），`page_max_side_px` 只用于输出页最长边
+  （`page_finalize`/stitch 装页）。旧 `max_side_px` 标 deprecated：config 仍解析；设置
+  `page_max_side_px` 时旧字段镜像为 page 值，供尚未迁移的输出侧调用方（stitch/restack）兼容。
+  CLI 不再对 P 静默改 `max_side_px`：改为显式类默认（P 输入/页上限 8192、V/S 4096，
+  可用 `--input-max-side-px` / `--page-max-side-px` 或同名配置键覆盖），并写入 `purify.done`
+  事件的 `input_max_side_px`/`page_max_side_px`。
+- `evaluation_mode` 为 API 字段（默认 false）；configs/CLI 尚未接线，assessment 若要“降级门”
+  需显式设置该字段（由 CLI/assessment 任务负责）。
+- 新增 warning codes：`page_split`、`page_scaled`、`page_scale_degraded`、`ui_cover_degraded`；
+  `report.degraded` 字段（additive，序列化接线待后续）。
 
 `original_png_dir` 不进 TOML：只由 CLI 在 `--dump/--review` 且 `restack=true` 时填入，
 用于把重排前的原页写成 `page_XXX.original.png`（原页不常驻内存）。`--detect-systems` /
@@ -369,6 +391,62 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 - 行序改为内容键全局排序：行样本内容 hash + 采样尺寸 + 线数结构，稳定且与输入帧序无关；
   去重/覆盖仍按内容键 + 结构证据。assembly `declared.source` 标记 `recognition_declared` 或
   `fragment_statistics`，schema 仍为 v1。
+
+## 7.5 有序 V 前置 ROI/UI 清理（默认关，显式开关）
+
+- 开关：`PurifyOptions.music_roi_trim` / configs `[purify] music_roi_trim`（默认 false；现有 V
+  单元保持逐字节基线，新“强制有序图片”语料开启）。
+- 顺序：在 page grouping/stitch **之前**对每帧做前置清理；ordered_sequence 页序 = 输入页序，
+  不做内容键重排。
+- music ROI：用水平线组检测（staff 5 线组 / TAB 4-6 线组，线距一致）取第一/最后音乐行 band，
+  ROI = first_top − margin .. last_bottom + margin；margin = max(2×线厚, 2×线距)（顶部）/
+  max(2×线厚, 1.5×线距)（底部），全部按线距比例、无固定 px。ROI 外有明显非音乐墨迹
+  （标题/页眉/播放器/网页 UI）才裁；检测不到线组、ROI < 页高 1/4、ROI 外无墨迹时回退
+  content box（不裁）。
+- 检测灰度：沿用旧 Python detection_gray 思路，通道极差 > 40 的彩色像素在 ROI/线组检测时
+  当白底，避免高亮/播放头/彩色按钮干扰。
+- ROI 内 UI：沿用旧 ui_profile 思路——整行暗均值条（mean<70 且暗像素>50%）与彩色 overlay
+  只抹白/置 mask（`ui_profile_masked` warning），不裁穿音乐行；浅色文字条（如水印/提示条）
+  目前只有部分能被现有 UI mask 覆盖，属已知残留。
+- 回滚：music_roi_trim=false 即恢复原 content box 行为（P/hanabi/stay/yuai 基线逐字节不变）。
+
+## 7.6 有序 V 页边界：preserve_input_pages（默认开）
+
+- ordered_sequence 下输出页边界 = 输入页边界：source frame 变化时 flush_page，每页只含该输入图
+  的系统带；同一输入图内仍按 max_side 切页（单图超高在帧内切分/交给 finalize 等比降采样）。
+- 输出页尺寸仍必须 ≤ max_side_px：它是**结果尺寸上限**，不是跨帧累积预算；不允许“没到 max_side
+  就继续拼下一帧”。页序 = 输入页序。
+- 页宽用该输入页自己的宽度（不再取所有帧全局 min）；不同宽输入各自成页、不静默裁窄。
+- 开关：`PurifyOptions.preserve_input_pages` / config `[purify] preserve_input_pages`（默认 true）。
+  旧视频滚动语料可设 false 恢复“按 max_side 跨帧打包”的旧行为。
+- 去重/覆盖逻辑保留；flush 后不把下一帧的行补回上一页。
+- 已知语义（TODO task-67 统一归一）：band 上下留白仍按源页高 6%/5%（最小 24/18px）而不是
+  staff spacing/线厚；`band.first_line - 6` 仍是固定 px。单图一页后留白随输入页高变化，
+  测试 `band 留白语义` 记录当前行为。
+
+## 7.7 cut plan 纯函数模块（band → 页计划，已接线 task-75）
+
+- 模块：`src/purify/stitch/cut_plan.hpp/.cpp`（纯函数，不碰像素）。**task-75 已接线**：
+  `stitch_systems_ordered` 先构造最终 BandSpan 序列（dedupe/merge/covered 后）→ `plan_pages()`
+  → 按 CutPage 逐页 render；旧的“边拼边按 max_stitch_height 累积 flush”仅在
+  `cut_plan_fallback`（非法 plan：单 band 超高/坏 span）与 legacy 模式保留。
+  每页宽度用该页输入帧宽；`StitchedPage` 输出 `cut_page_index/cut_first_band/cut_last_band/
+  cut_max_page_height/cut_preserve_input_pages` 元数据。
+- 数据模型：
+  - `BandSpan{source_frame, y0, y1, height, is_merged, content_key}`：render 侧已含上下留白
+    的 band 行跨度；is_merged/content_key 只作溯源/去重，不参与切页。
+  - `CutPolicy{ordered_pages, preserve_input_pages, max_page_height, legacy_pack_by_height,
+    band_gap_px}`：max_page_height 是结果尺寸上限（px），不是跨帧累积预算。
+  - `CutPage{first_band, last_band, source_frames, height}`：bands 下标闭区间；source_frames
+    按出现顺序去重（preserve 模式恒为 1）。
+- `plan_pages(bands, policy)` 语义：ordered+preserve → source_frame 变化切页、同帧累计超过
+  max_page_height 在 band 边界切页；legacy_pack_by_height → 旧按高度跨帧打包（回滚）。
+- 不变量：band 连续覆盖（不丢/不重复/不跨页 carry）、页序=输入序、preserve 下每页来源 frame
+  唯一、每页 height=Σband.height+gap×(band−1) ≤max_page_height。
+- invalid（返回空 vector，调用方回退/降采样）：max_page_height≤0、gap<0、空/非正高 band、
+  单 band height>max_page_height（不能在 band 边界切分）。
+- 不同宽输入：宽度策略在模块外部处理（render 侧每页用自己的输入图宽度），cut plan 只负责
+  纵向切分。
 
 ## 8. 测试与验收
 

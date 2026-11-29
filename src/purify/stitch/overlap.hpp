@@ -40,6 +40,13 @@ struct StitchedPage {
     std::vector<int> sources;   // 自上而下用到的 order 下标
     // 跨帧合并证据（页面坐标）：空=本页没有合并系统。apply 按 band 重叠挂到 ScoreSystem。
     std::vector<SystemOrigin> system_origins;
+    // cut-plan 页元数据（task-75）：页序号 / 本页 BandSpan 下标范围 / cut policy。
+    // 供 review/assessment 页门与 page_001 复核；-1/-1 表示旧路径或 cut_plan_fallback。
+    int cut_page_index{-1};
+    int cut_first_band{-1};
+    int cut_last_band{-1};
+    int cut_max_page_height{0};
+    bool cut_preserve_input_pages{false};
 };
 
 struct StitchOutput {

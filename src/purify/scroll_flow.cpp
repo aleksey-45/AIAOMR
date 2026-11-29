@@ -25,7 +25,7 @@ Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
     PurifiedSet set;
     set.report.cls = PurifyClass::kS;
     set.report.input_frames = static_cast<int>(frames.size());
-    const int max_side = effective_max_side(options.max_side_px);
+    const int max_side = effective_input_max_side(options);
     const double max_ui_cover = effective_max_ui_cover(options.max_ui_cover);
     const double min_overlap = effective_min_overlap(options.min_overlap);
     const double split_overlap = std::clamp(kScrollSplitOverlap, min_overlap, 0.40);

@@ -122,6 +122,8 @@ StitchOutput run_stitch(const std::vector<Image>& frames) {
     options.detect_systems = true;
     // 这些用例测旧顺序路径（P2.5、prepend、相邻去重）；行模式在下面的用例里单独测。
     options.stitch_domain = StitchDomain::kOrderedSequence;
+    // 这些用例测旧路径的跨帧打包（preserve=false），页边界新语义见 page-boundary 用例。
+    options.preserve_input_pages = false;
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
 }
@@ -139,6 +141,7 @@ StitchOutput run_stitch_domain(const std::vector<Image>& frames, StitchDomain do
     PurifyOptions options;
     options.detect_systems = true;
     options.stitch_domain = domain;
+    options.preserve_input_pages = false;   // 分派等价用例按旧跨帧打包口径比较
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
 }
@@ -381,4 +384,184 @@ TEST_CASE("stitch_domain 显式分派：ordered_sequence 走旧路径、video_ro
     const std::vector<Image> shuffled{other, upper};
     const StitchOutput auto_shuffled = run_stitch_domain(shuffled, StitchDomain::kVideoRow);
     CHECK(count_warnings(auto_shuffled, "row_mode_packed") == 1);
+}
+
+namespace {
+
+StitchOutput run_ordered_domain(const std::vector<Image>& frames, bool preserve_input_pages,
+                                int max_side_px = 0) {
+    PurifyOptions options;
+    options.detect_systems = true;
+    options.stitch_domain = StitchDomain::kOrderedSequence;
+    options.preserve_input_pages = preserve_input_pages;
+    if (max_side_px > 0) {
+        options.max_side_px = max_side_px;
+    }
+    const std::vector<Mask> masks;
+    return stitch_systems(frames, masks, options);
+}
+
+}  // namespace
+
+TEST_CASE("ordered_sequence preserve_input_pages: 每页来源 frame 唯一、页序=输入序、尺寸≤max_side",
+          "[purify][system][page-boundary]") {
+    const Image canvas = make_page_canvas();
+    const Image upper = crop_rows(canvas, 0, 900);
+    const Image lower = crop_rows(canvas, 400, 1000);
+    const std::vector<Image> frames{upper, lower};
+
+    const StitchOutput preserved = run_ordered_domain(frames, /*preserve_input_pages=*/true);
+    REQUIRE_FALSE(preserved.pages.empty());
+    int previous_source = -1;
+    for (const aiaomr::purify::detail::StitchedPage& page : preserved.pages) {
+        REQUIRE(page.sources.size() == 1);          // 每页只含一个输入 frame
+        const int source = page.sources.front();
+        CHECK(source >= previous_source);           // 页序=输入页序（同帧内允许多页）
+        previous_source = source;
+        CHECK(page.image.height <= PurifyOptions{}.max_side_px);
+        CHECK(page.image.width <= PurifyOptions{}.max_side_px);
+    }
+
+    // 关闭开关：仍可能按 max_side 跨帧打包（旧视频滚动语料行为），页数更少。
+    const StitchOutput packed = run_ordered_domain(frames, /*preserve_input_pages=*/false);
+    REQUIRE_FALSE(packed.pages.empty());
+    CHECK(packed.pages.size() < preserved.pages.size());
+}
+
+TEST_CASE("ordered_sequence preserve_input_pages: 单帧超高按 max_side 在帧内切页",
+          "[purify][system][page-boundary]") {
+    Image tall = blank_page(400, 1400);
+    const int tops[] = {40, 310, 560, 830, 1110};
+    for (int index = 0; index < 5; ++index) {
+        paint_system(tall, tops[index], kStaffSpacing, kTabSpacing, index);
+    }
+    const std::vector<Image> frames{tall};
+    const StitchOutput stitched = run_ordered_domain(frames, /*preserve_input_pages=*/true,
+                                                     /*max_side_px=*/500);
+    REQUIRE(stitched.pages.size() >= 2);            // 单帧超高：帧内切页
+    for (const aiaomr::purify::detail::StitchedPage& page : stitched.pages) {
+        REQUIRE(page.sources.size() == 1);
+        CHECK(page.sources.front() == 0);           // 所有页仍来自同一输入帧
+        CHECK(page.image.height <= 500);
+        CHECK(page.image.width <= 500);
+    }
+
+    // 空输入/单帧边界：空输入不产页；单帧小图产 1 页。
+    const std::vector<Image> empty;
+    CHECK(run_ordered_domain(empty, true).pages.empty());
+    const std::vector<Image> single{crop_rows(tall, 0, 500)};
+    const StitchOutput one = run_ordered_domain(single, true);
+    REQUIRE(one.pages.size() == 1);
+    CHECK(one.pages.front().sources.size() == 1);
+    CHECK(one.pages.front().sources.front() == 0);
+}
+
+TEST_CASE("ordered_sequence preserve: 不同宽输入页使用各自宽度且不超过 max_side",
+          "[purify][system][page-boundary]") {
+    Image wide = blank_page(420, 700);
+    paint_system(wide, 60, kStaffSpacing, kTabSpacing, 1);
+    paint_system(wide, 330, kStaffSpacing, kTabSpacing, 2);
+    Image narrow = blank_page(360, 700);
+    paint_system(narrow, 60, kStaffSpacing, kTabSpacing, 3);
+    paint_system(narrow, 330, kStaffSpacing, kTabSpacing, 4);
+    const std::vector<Image> frames{wide, narrow};
+    const StitchOutput out = run_ordered_domain(frames, /*preserve_input_pages=*/true);
+    REQUIRE(out.pages.size() >= 2);
+    CHECK(out.pages.front().image.width == 420);   // 不取全局 min(360)
+    CHECK(out.pages.back().image.width == 360);
+    for (const aiaomr::purify::detail::StitchedPage& page : out.pages) {
+        CHECK(page.image.width <= PurifyOptions{}.max_side_px);
+        CHECK(page.image.height <= PurifyOptions{}.max_side_px);
+    }
+}
+
+TEST_CASE("band 留白语义：按源页高比例（记录 task-67 归一前的行为）",
+          "[purify][system][page-boundary]") {
+    // 页高比例 6%/5%，最小值 24/18；preserve_input_pages 下一页高≈输入图高，留白随输入页变化。
+    CHECK(aiaomr::purify::detail::band_extra_top(1440) ==
+          static_cast<int>(std::lround(1440 * 0.06)));
+    CHECK(aiaomr::purify::detail::band_extra_bottom(1440) ==
+          static_cast<int>(std::lround(1440 * 0.05)));
+    CHECK(aiaomr::purify::detail::band_extra_top(200) == 24);
+    CHECK(aiaomr::purify::detail::band_extra_bottom(200) == 18);
+    CHECK(aiaomr::purify::detail::band_extra_top(1440) >
+          aiaomr::purify::detail::band_extra_top(700));
+}
+
+TEST_CASE("cut plan Phase A: plan 期望页边界/来源与实际上报一致（仅诊断）",
+          "[purify][system][cut-plan]") {
+    const Image canvas = make_page_canvas();
+    const Image upper = crop_rows(canvas, 0, 900);
+    const Image lower = crop_rows(canvas, 400, 1000);
+    const Image third = crop_rows(canvas, 800, 600);
+    const std::vector<Image> two{upper, lower};
+    const std::vector<Image> three{upper, lower, third};
+    const std::vector<Image> single{upper};
+
+    const StitchOutput ordered_legacy = run_stitch(two);          // preserve=false（legacy）
+    CHECK(count_warnings(ordered_legacy, "cut_plan_mismatch") == 0);
+    const StitchOutput ordered_preserve =
+        run_ordered_domain(two, /*preserve_input_pages=*/true);
+    CHECK(count_warnings(ordered_preserve, "cut_plan_mismatch") == 0);
+    const StitchOutput three_preserve =
+        run_ordered_domain(three, /*preserve_input_pages=*/true);
+    CHECK(count_warnings(three_preserve, "cut_plan_mismatch") == 0);
+    const StitchOutput three_legacy =
+        run_ordered_domain(three, /*preserve_input_pages=*/false);
+    CHECK(count_warnings(three_legacy, "cut_plan_mismatch") == 0);
+    const StitchOutput single_out =
+        run_ordered_domain(single, /*preserve_input_pages=*/true);
+    CHECK(count_warnings(single_out, "cut_plan_mismatch") == 0);
+}
+
+TEST_CASE("cut-plan 接线回归：不同宽输入帧不越界，页宽=该页输入帧宽",
+          "[purify][system][cut-plan]") {
+    Image wide = blank_page(420, 700);
+    paint_system(wide, 60, kStaffSpacing, kTabSpacing, 1);
+    paint_system(wide, 330, kStaffSpacing, kTabSpacing, 2);
+    Image narrow = blank_page(360, 700);
+    paint_system(narrow, 60, kStaffSpacing, kTabSpacing, 3);
+    paint_system(narrow, 330, kStaffSpacing, kTabSpacing, 4);
+    const std::vector<Image> frames{wide, narrow};
+    const PurifyOptions defaults;
+    const StitchOutput preserved =
+        run_ordered_domain(frames, /*preserve_input_pages=*/true);
+    REQUIRE_FALSE(preserved.pages.empty());
+    for (const auto& page : preserved.pages) {
+        REQUIRE(page.sources.size() == 1);   // 一输入图一页
+        CHECK(page.cut_preserve_input_pages);
+        CHECK(page.cut_first_band >= 0);
+        CHECK(page.cut_last_band >= page.cut_first_band);
+        CHECK(page.image.width <= defaults.max_side_px);
+        CHECK(page.image.height <= defaults.max_side_px);
+    }
+    CHECK(preserved.pages.front().image.width == 420);
+    CHECK(preserved.pages.back().image.width == 360);
+    CHECK(preserved.pages.front().cut_page_index == 0);
+
+    // legacy：可跨帧打包，页序仍按输入序（不崩、尺寸不超 max）。
+    const StitchOutput legacy = run_ordered_domain(frames, /*preserve_input_pages=*/false);
+    REQUIRE_FALSE(legacy.pages.empty());
+    for (const auto& page : legacy.pages) {
+        CHECK_FALSE(page.cut_preserve_input_pages);
+        CHECK(page.image.width <= defaults.max_side_px);
+        CHECK(page.image.height <= defaults.max_side_px);
+    }
+}
+
+TEST_CASE("preserve 页序单调（多帧重叠/merge 回归）：page_sources 不穿插",
+          "[purify][system][cut-plan]") {
+    const Image canvas = make_page_canvas();
+    const std::vector<Image> frames{
+        crop_rows(canvas, 0, 900), crop_rows(canvas, 350, 900),
+        crop_rows(canvas, 700, 700), crop_rows(canvas, 300, 800)};
+    const StitchOutput out = run_ordered_domain(frames, /*preserve_input_pages=*/true);
+    REQUIRE_FALSE(out.pages.empty());
+    int previous_source = -1;
+    for (const auto& page : out.pages) {
+        REQUIRE(page.sources.size() == 1);              // 每页只含一个输入 frame
+        CHECK(page.cut_preserve_input_pages);
+        CHECK(page.sources.front() >= previous_source);   // 页序=输入帧序（同帧可多页）
+        previous_source = page.sources.front();
+    }
 }

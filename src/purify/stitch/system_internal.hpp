@@ -23,7 +23,9 @@ inline int row_band_completeness(const SystemBand& band) {
     return std::min(band.staff_lines, 5) + std::min(band.tab_lines, 4);
 }
 
-// 系统带输出时上下各留的白边（占源帧高的比例，带最小值）；旧路径与行模式共用。
+// 系统带输出时上下各留的白边：按**源帧/page 高**比例（6%/5%）+ 绝对最小值，旧路径与行模式
+// 共用。注意：preserve_input_pages 下一输入图一页，页高≈输入图高，所以留白随输入页尺寸变化；
+// 这不是按谱线间距/线厚归一（TODO task-67 统一审计为 staff spacing/线厚比例）。
 inline int band_extra_top(int source_height) {
     return std::max(24, static_cast<int>(std::lround(source_height * 0.06)));
 }
