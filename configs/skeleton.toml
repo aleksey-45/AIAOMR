@@ -123,8 +123,8 @@ printed_band_max_deg = 3.00
 printed_search_min_deg = 0.20        # 宽搜带（记录位置带外原因用）（deg）
 printed_search_max_deg = 3.60
 printed_anchor_tol_deg = 0.50        # 号中心到小节线的最大水平距离（deg）
-printed_glyph_min_height_deg = 0.60  # 印刷号字高带（deg）
-printed_glyph_max_height_deg = 1.00
+printed_glyph_min_height_deg = 0.60  # 印刷号字高带下界（deg；P/V 共用，M2 起）
+printed_glyph_max_height_deg = 1.00  # 上界与 video_printed_glyph_max_height_deg 取 max 作为统一上限
 printed_glyph_search_min_height_deg = 0.35    # 宽搜字号带（deg）
 printed_glyph_search_max_height_deg = 2.60
 printed_glyph_min_aspect = 0.12      # 印刷号宽/高带
@@ -166,9 +166,11 @@ count_line_row_pad_px = 1            # 擦谱线行时上下各扩的像素（px
 # ---- printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数）----
 [skeleton.video]
 video_printed_band_min_deg = 0.30    # 印刷号：位置带下界（deg）
-video_printed_glyph_min_height_deg = 0.80  # 印刷号：字高带（deg）；0.70 会让断笔碎片误读（yuai 9）
-video_printed_glyph_max_height_deg = 1.70
-video_printed_digit_accept = 0.55    # 印刷号：模板分下限（0..1）
+# M2 起字号带 P/V 共用（见 printed_number.cpp number_scale）：下面两键仅为配置兼容保留，
+# 不再参与 token 字号验收；统一上限取 max(printed_glyph_max_height_deg, 本键)。
+video_printed_glyph_min_height_deg = 0.80  # deprecated（M2）：不再单独用作 V 字号预滤
+video_printed_glyph_max_height_deg = 1.70  # 视频模糊上包络：与 P 上界取 max 作为统一上限
+video_printed_digit_accept = 0.55  # deprecated（M2）：V 模板分下限，保留配置键兼容
 video_printed_merge_gap_deg = 0.80   # 印刷号：多位数合并间隙（deg）
 video_printed_merge_dy_deg = 0.25
 video_printed_merge_dh_ratio = 0.25
@@ -195,4 +197,4 @@ video_count_merge_dy_deg = 0.25
 video_count_merge_dh_ratio = 0.25
 video_count_bar_min_coverage = 0.40  # 粗条三闸放宽
 video_count_bar_min_run_ratio = 0.30
-video_count_bar_min_thickness_deg = 0.35
+video_count_bar_min_thickness_deg = 0.35   # deprecated（M2）：粗条厚改为 ≥3×实测线厚（夹 0.15–0.50deg）

@@ -262,3 +262,143 @@ struct ImagingParams {
 - raw NCC 回退并集（H2）——WZNCC 统一后删除。
 - `[skeleton.video]` 组与 measure `video_*` 尺寸键（S16/M4）——合并后删除。
 - V 排序 key 过滤（S5）——随 S4 删除。
+
+---
+
+## 8. M1 parity 实测（2026-11-29，只读 fixed dump）
+
+工具：`tools/assessment/parity_report.py`（只读 `build/tmp/eval_fixed` 的 skeleton/staff/measure/audit JSON 与裁片 PNG）。
+产物：
+- JSON/MD：`build/tmp/parity_geometry/parity_geometry.{json,md}`
+- 证据副本：`assessment/review/20261129parity/evidence/parity_geometry.{json,md}`
+- 复现：`.venv/Scripts/python.exe tools/assessment/parity_report.py --out build/tmp/parity_geometry --evidence-root assessment/review/20261129parity/evidence --json`
+- 可重复：连续两次运行 JSON/MD sha256 相同（工具输出 `json_sha256`/`md_sha256`）。
+
+样本：P_scan = kletka（65 cells / 17 systems / 3 pages）；V_video = hanabi（69 / 13 / 2）；
+V_row = da_shi_sui_xiong_kou 新 17 图（188 / 45 / 6，skeleton warnings 109）。
+
+### 8.1 关键无量纲分布（p10 / p50 / p90）
+
+| 指标 | P_scan | V_video | V_row |
+|---|---|---|---|
+| deg（px） | 17/17/17 | 17/17/17 | 20/21/21 |
+| staff_spacing/deg | 1.0/1.0/1.0 | 1.0/1.0/1.0 | 0.976/0.976/1.0 |
+| tab_spacing/deg | 1.47/1.47/1.53 | 1.47/1.53/1.53 | 1.38/1.43/1.50 |
+| line_thickness_deg | 0.059/0.059/0.059 | 0.059/0.059/0.059 | 0.095/0.143/0.150 |
+| tab_line_coverage | 0.76/1.0/1.0 | 0.83/1.0/1.0 | 0.86/1.0/1.0 |
+| notehead_height_deg | 0.82/0.94/1.12 | 0.82/1.06/1.18 | 0.85/1.00/1.10 |
+| notehead_width_deg | 1.18/1.18/1.24 | 1.18/1.24/1.24 | 1.14/1.20/1.29 |
+| stem_width_px | 2/2/3 | 2/3/4 | 2/3/3 |
+| stem_width/deg | 0.118/0.118/0.176 | 0.118/0.176/0.235 | 0.095/0.143/0.150 |
+| printed_digit_height_deg* | 0.39/0.88/0.88 (n=118) | 0.29/0.71/0.88 (n=288) | 0.14/0.43/0.95 (n=25) |
+| ui_ratio（audit mask） | 0.0067/0.0076/0.0091 | 0/0/0 | 0/0/0.0042 |
+| symbol_mask_ratio | 0.053/0.056/0.063 | 0.029/0.040/0.061 | 0.038/0.068/0.093 |
+| contrast | 0.84/0.93/0.97 | 0.84/0.90/0.93 | 0.88/0.93/0.95 |
+
+\* printed_digit_height_deg 是从谱表上方条带连通块反推的代理量（含少量非数字噪声），V_row 只有 25 个样本，
+说明 V_row 的印刷号链覆盖率明显低于 P/V_video（188 cells 仅 25 个代理样本），代理量不宜当严格字号真值。
+
+### 8.2 同一绝对阈值的 P/V 通过率（当前代码阈值反算）
+
+| 阈值项 | 来源 | P_scan | V_video | V_row | spread | 结论 |
+|---|---|---|---|---|---|---|
+| 粗条厚度 ≤0.20deg（P） | printed_count.cpp:228 | 1.00 | 1.00 | 1.00 | 0 | 通过率一致，但 P 线厚 0.059（余量 3.4×）、V_row 0.143（余量 1.4×），V 再糊一点就会翻 |
+| 粗条厚度 ≤0.35deg（V） | printed_count.cpp:227 | 1.00 | 1.00 | 1.00 | 0 | 同上；两套门语义重复 |
+| TAB 线 coverage ≥0.85 | lines.cpp:163-166 | 0.825 | 0.868 | 0.908 | 0.083 | 一致（P 反而最低） |
+| TAB 线 coverage ≥0.55（恢复） | lines.cpp:176 | 1.00 | 0.994 | 1.00 | 0.006 | 一致但阈值远离分布（p10≥0.76） |
+| 印刷号字号 P 带 [0.35,2.60]deg | skeleton.toml:128-129 | 0.924 | 0.885 | 0.600 | 0.324 | **不一致（V_row 明显更低）** |
+| 印刷号字号 V 带 [0.80,1.70]deg | skeleton.toml:169-170 | 0.788 | 0.455 | 0.160 | 0.628 | **严重不一致**；P 数字若按 V 预滤会被大量丢掉 |
+| 符干宽 ≤2px | beam_scan.cpp:229-231 | 0.758 | 0.261 | 0.393 | 0.498 | **px 阈值语义不一致**；V 量化到 2–4px |
+| ui_ratio ≤0.02 | audit（观测门） | 1.00 | 1.00 | 0.989 | 0.011 | 一致（P 的 ui mask 反而高于 V） |
+
+### 8.3 parity 断言结果
+
+| 断言 | P vs V_video | P vs V_row |
+|---|---|---|
+| staff_spacing/deg 与 1 的绝对差 ≤0.05 | PASS | PASS |
+| tab_spacing/deg 中位比 ∈[0.9,1.1] | PASS（1.04） | PASS（0.97） |
+| line_thickness_deg 绝对差 ≤0.10deg | PASS（0.00） | PASS（0.084） |
+| notehead_height_deg 中位比 ∈[0.9,1.1] | **FAIL（1.125）** | PASS（1.063） |
+| printed_digit_height_deg 中位比 ∈[0.75,1.25] | PASS（0.80） | **FAIL（0.486，代理量/链覆盖率问题）** |
+
+### 8.4 最小 ImagingParams 字段集（观测 p50）
+
+| 字段 | 单位 | 来源 | P_scan | V_video | V_row |
+|---|---|---|---|---|---|
+| deg | px | skeleton.systems[].deg | 17 | 17 | 21 |
+| staff_spacing_px | px | staff 行间距 | 17 | 17 | 20.5 |
+| tab_spacing_px | px | tab 行间距 / (tab_spacing·deg) | 25 | 26 | 30 |
+| line_thickness_deg | deg | staff.png 厚线簇 / deg | 0.059 | 0.059 | 0.143 |
+| stroke_thickness_deg | deg | stem 框宽 px / deg | 0.118 | 0.176 | 0.143 |
+| blur_proxy | ratio | staff.png 线行中间灰度占比 | 0.86 | 0.94 | 0.002*（V_row 线行检测失败，代理量需换定义） |
+| contrast | ratio | (paper_p90−ink_p10)/255 | 0.93 | 0.90 | 0.93 |
+| ui_ratio | ratio | audit.mask_coverage.ui | 0.0076 | 0 | 0 |
+| symbol_mask_ratio | ratio | audit.mask_coverage.symbol | 0.056 | 0.040 | 0.068 |
+
+结论：**deg/staff_spacing/tab_spacing/contrast 已可直接作为 ImagingParams**；line_thickness_deg 与
+stroke_thickness_deg 是 P/V 差异的主因（2.4× / 1.5×）；ui_ratio 不能再用 video_scale 标签区分
+（本 dump 里 P 反而更高，说明 audit 的 UI mask 在 P 上有误报，需先修 mask 再谈归一化）；
+blur_proxy 定义对 V_row 失效，需改用边缘梯度/线行覆盖率。
+
+### 8.5 优先改造点（3–5 个，按证据强度）
+
+| # | 位置 | 当前绝对阈值 | 建议归一化量 | 风险 |
+|---|---|---|---|---|
+| P1 | `src/skeleton/system/printed_number.cpp:128-132` + `configs/skeleton.toml:169-170` | V 预滤字号带 0.80–1.70deg（P 0.35–2.60deg） | `printed_digit_height_deg`；去掉 V 预滤，改用统一的“数字高/deg + 面积/长宽比”几何闸；V_row 印刷号链覆盖率问题另修（本 dump 188 cells 仅 25 个代理样本） | 中：去掉预滤后 1×6px 噪点会并入 token，需保留面积/连通域闸并做 P/V 回归 |
+| P2 | `src/skeleton/system/printed_count.cpp:225-228` | 粗条厚 P 0.20 / V 0.35deg | `line_thickness_deg`（P 0.059、V_row 0.143）→ 改为“粗条厚 ≥3×实测线厚”单门；两套表合并 | 中：V_row 需 ≥0.43deg，真实粗条约 0.6deg 仍可过，但要 dump 复核；P 需保留 0.18deg 下限防 raster |
+| P3 | `src/measure/staff/beam_scan.cpp:208,227-231` | `abs(dx)<1.5px`、`stem_width=max(2.0,…) px`、梁厚 ratio 以 px 为基准 | `stem_width_over_deg`（P 0.118、V_video 0.176、V_row 0.143）→ 改 0.08–0.15deg 挡位；px 只做 1px 下限保护 | 中：1px 量化导致 ±0.05deg 抖动，需保留 1px 下限 |
+| P4 | `src/measure/staff/head_templates.*` + `head_scan.cpp:36-59` | 模板 a/e 族固定、WZNCC 0.68/0.52 语料校准门 | `notehead_height/width_deg` + 内部墨/环白几何比；notehead 高度 P vs V_video 中位比 1.125（V 偏大 12.5%，bbox 受线厚影响） | 中高：WZNCC 替换为几何比需要 P gallery 逐字节 + V 冻结基线回归 |
+| P5 | `src/skeleton/api.cpp:591-782`（video_scale UI 伪小节合并） | px/彩度常量 + video_scale 条件 | `ui_ratio` + purify UI mask；本 dump 显示 P 的 ui mask 反而更高（0.0076 vs 0），说明当前 UI 判定与类无关，应删掉 video_scale 分支、改由 purify 提供 UI mask | 中：删分支影响 V 伪小节合并，需 kletka/hanabi/da_shi 三组 dump 回归 |
+
+### 8.6 限制
+
+- 印刷号字号是代理量（谱表上方连通块），只用于 P/V 趋势对比，不可当绝对真值；V_row 代理样本少本身是印刷号链覆盖问题的证据。
+- blur_proxy 对 V_row 失效（line 行检测不到足够厚线簇），需换成边缘梯度/线行覆盖率。
+- eval_fixed 每组只有 1 首曲子（P_scan/V_video/V_row 各一），parity 断言用于**组间中位对比**，不代表全语料分布；后续可加更多 P/V dump 扩样本。
+- 工具只读 dump；不改变检测/配置；未 git commit。
+
+## 9. M2 落地（2026-11-29，3 项低风险归一化）
+
+### 9.1 改动
+
+1. **印刷号字号带 P/V 共用**（`src/skeleton/system/printed_number.cpp`）
+   - 删除 `tokens_from_glyphs` 里的 `video_scale` 专用字号预滤（原 V 带 0.80–1.70deg 直接丢候选）。
+   - `number_scale` 不再按类填两套字号：统一 `glyph_min_h_deg = printed_glyph_min_height_deg (0.60)`、
+     `glyph_max_h_deg = max(printed_glyph_max_height_deg, video_printed_glyph_max_height_deg) (1.70)`；
+     长宽比/面积/模板分闸不变；宽搜带 0.35–2.60deg 只用于连通域候选。
+   - 视频成像差异继续由局部灰度 cut、粘连拆分、`video_digit_accept` 处理。
+   - 配置：`configs/skeleton.toml` 的 `video_printed_glyph_min/max_height_deg` 标注 deprecated（保留键兼容）。
+2. **多小节粗条厚度门归一化**（`src/skeleton/system/printed_count.cpp`）
+   - 新增 `measured_staff_line_thickness_deg`：沿 box 横向采样每条谱线中心的竖向暗 run，取中位/deg。
+   - 厚度门 P/V 共用：`min_thickness = clamp(3 × line_thickness_deg, 0.15, 0.50)`；无样本时回退
+     `count_bar_min_thickness_deg`。删除 `video_bar_min_thickness_deg` 分支（键保留兼容并标 deprecated）。
+   - coverage/run 的 video/P 分支本项不动（只合并厚度门）。
+3. **梁厚/符干宽 px 门归一化**（`src/measure/staff/beam_scan.cpp` + `include/aiaomr/measure/api.hpp` additive）
+   - 新增 `Beams::min_pair_gap_deg{0.06}`、`stem_width_min_deg{0.08}`、`stem_width_max_deg{0.15}`。
+   - 成对符干最小间距 `max(1px, min_pair_gap_deg*deg)`（原写死 1.5px）。
+   - 符干宽 `clamp(stem_px/deg, 0.08, 0.15)`；梁厚换算 deg 后与 `stem_width_deg` 做
+     `thickness_min_ratio/max_ratio` 闸（原以 `max(2.0, stem_px)` 为 px 基准）。
+   - 合并相邻梁带时无单独 stem 样本：用 `clamp(2px/deg, 0.08, 0.15)` 作 deg 基准。
+
+### 9.2 A/B（当前工作树，--until measure，三曲）
+
+| unit | 指标 | 改前 | 改后 | dump JSON |
+|---|---|---|---|---|
+| P/kletka | systems/cells/printed/notes | 17/65/64/479 | 17/65/64/479 | skeleton/measure/staff **逐字节相同** |
+| | heads/beams/flags/multi_rest | 480/238/0/65 | 480/238/0/65 | |
+| V/hanabi | systems/cells/printed/notes | 13/69/68/248 | 13/69/68/248 | skeleton/measure/staff **逐字节相同** |
+| | heads/beams/flags/multi_rest | 303/105/35/107 | 303/105/35/107 | |
+| V/da_shi | systems/cells/printed/notes | 48/203/44/958 | 48/203/44/958 | skeleton/measure/staff **逐字节相同** |
+| | heads/beams/flags/multi_rest | 1049/372/126/206 | 1049/372/126/206 | |
+
+- 三曲全部 dump JSON 逐字节一致 → 归一化在现有样本上是**行为保持**重构（未引入 unit/cell 特判）。
+- 注：Lead 记录 da_shi 45/188/958 是上一版工作树基线；当前树并发提交（purify/skeleton）后基线为
+  48/203/958，本任务 A/B 是在同一工作树前后对比，结论不受影响。
+- 测试：`aiaomr_skeleton_tests` 45 cases/287 assertions、`aiaomr_measure_tests` 44 cases/223
+  assertions 全过；新增「粗条厚度门按实测谱线光栅厚度归一化（P/V 共用）」用例。
+- spec 同步：`docs/spec/skeleton_spec.md`（印刷号统一字号带 + 粗条 3×线厚门）、
+  `docs/spec/measure_spec.md`（梁/符干 deg 归一化）。
+
+### 9.3 回滚
+- 三项互不依赖：印刷号（printed_number.cpp+config 注释）、粗条（printed_count.cpp+spec）、
+  梁/符干（beam_scan.cpp+api.hpp 字段）。各自可单独 revert 而不影响其它两项。

@@ -67,7 +67,7 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
 | `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板（含第二套字体模板，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
 | `system/marks.cpp` | P0 结构记号 | 小节线覆盖 ≥0.85 五线带、成对细线间距/粗细分类；反复 `|:`/`:|` 圆点在第 2/3 间；`xN` 文字模板（高 0.45–1.80deg）；ending 括号（宽 ≥5deg、离谱顶 ≥1.2deg、端点钩）；navigation 只记录、低置信只 warning。**边界归属**：`|:` 在分格边界时归**右侧格左缘**（`side=start`），`:|` 归**本格右缘**（`side=end`）；左缘与右缘用独立槽位，避免被同格普通单线覆盖 |
-| `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg、字高 0.6–1.0deg、多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 视频尺度另一套（band 0.30、字高 0.95–1.45deg、accept 0.62）；休止粗条扫描**包含谱线行**（粗条常压在线上，单根线只有 1 行会被厚度闸挡掉） |
+| `system/printed_chain.cpp` | 印刷号链 + 多小节计数 | 位置带 0.35–3.0deg、锚定 ≤0.5deg；**字号带 P/V 共用**：数字高/deg ∈ [0.60, max(1.0,1.70)]（M2 起不再按类两套字号表，上限是视频模糊上包络，长宽比/面积/模板分闸不变）；多位合并 0.6deg；计数大字 1.4–3.2deg、模板分 ≥0.45；V 仅保留局部灰度/粘连拆分等成像域参数；休止粗条扫描**包含谱线行**（粗条常压在线上，单根线只有 1 行会被厚度闸挡掉） |
 | `crop/crop.cpp` | 小节裁片框、边界装饰裁切、header 裁除 | 横向裁边界（像素搜索 + BarlineMark 补足反复记号宽度）；纵向先按墨迹团把超高音符/符梁扩进框内（上下各 <=12 deg，允许 <=6 行空白），再外扩 `crop_margin_deg` |
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
 
@@ -235,12 +235,19 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   是 UI 线并进后一小节），记 `measure_ui_barline_merged`；判不准不合并，记
   `measure_ui_barline_suspect`（不静默留空白格）。
 - 多小节休止判据收紧（`system/printed_count.cpp`）：`has_multirest_bar` 要求粗条厚度明显大于
-  谱线光栅（V 视频谱线常有 3–4px 光栅，旧 0.15deg 门槛会把 0.20deg 的谱线本身当粗条，da_shi
-  M18 因此被误判 `multi_rest_count=4` 且整格跳过），粗条列跨度取行内最长连续段并要求实心填充；
-  0.35–0.6deg 的窄粗条还要求跨度内除谱线/粗条外墨占比 ≤ `count_bar_max_glyph_ratio`
+  谱线光栅。**M2 起厚度门 P/V 共用且按实测线厚归一化**：先沿 box 横向采样每条谱线中心的
+  竖向暗 run，取中位厚度/deg 作为 `line_thickness_deg`（无样本时退回 `count_bar_min_thickness_deg`），
+  要求粗条厚 ≥ 3×`line_thickness_deg`，并夹在 [0.15, 0.50]deg 的合理区间（下限防 1px 淡线把
+  粗条门降到噪声级，上限防极糊成像把真实休止条整类拒掉）。粗条列跨度取行内最长连续段并要求
+  实心填充；0.35–0.6deg 的窄粗条还要求跨度内除谱线/粗条外墨占比 ≤ `count_bar_max_glyph_ratio`
   （音符/符干/beam 会落进跨度，直接否掉）。≥0.6deg 的实心粗条自带排他性（音符不可能形成
   12px+ 实心横条），只看厚度/跨度/填充率。`printed_chain_check` ④b 的“号差补 count”只在上述
   强粗条证据成立时才允许，号差本身不再能把格判成多小节休止（补出的 count 夹在 ≤99）。
+- 印刷号字号带（M2，`system/printed_number.cpp`）：token 验收统一用
+  `数字高/deg ∈ [glyph_min_height_deg, max(glyph_max_height_deg, video_glyph_max_height_deg)]`
+  （当前 0.60–1.70deg），P/V 共用同一几何带；不再有 `video_scale` 专用字号预滤。视频模糊通过
+  局部灰度 cut、粘连拆分、模板分门限等成像域参数处理；宽搜带 0.35–2.60deg 只用于连通域候选，
+  不用于 token 验收（否则上方计数大字会被读成小节号）。
 - V 粗体“1”误读 4（`system/printed_number.cpp`）：视频粗体 1 的顶部帽旗+右列竖干会被 P 细字体
   模板匹配成 4（da_shi 行模式页 “21”读成“24”，又经号差放大成多小节休止）。若被判 4 的字形
   很窄（宽/高 ≤0.55）、右列竖干贯穿 ≥85% 行、横向长墨迹只出现在顶部 35%，则改判 1；只

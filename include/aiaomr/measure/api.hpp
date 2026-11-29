@@ -403,6 +403,12 @@ struct StaffSymbolOptions {
         double attach_tol_deg{0.15};
         double attach_band_deg{0.50};
         double max_pair_gap_deg{15.0};
+        // 成对符干最小间距（deg）：<1px 视作同一列抗锯齿；按 deg 归一化后 P/V 同一含义。
+        double min_pair_gap_deg{0.06};
+        // 梁厚/符干宽比用的符干宽档（deg）：从检测到的 stem 框宽 /deg 估计并夹在该区间，
+        // 1px 量化时仍保留抗锯齿下限；不再用固定 2px 基准。
+        double stem_width_min_deg{0.08};
+        double stem_width_max_deg{0.15};
         double max_column_gap_deg{0.25};
         double min_layer_width_deg{0.15};
         double thickness_layer_tolerance{0.20};

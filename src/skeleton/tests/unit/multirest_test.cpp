@@ -90,6 +90,28 @@ TEST_CASE("multirest: 只有厚谱线光栅时不算粗条", "[skeleton][multire
                                            thresholds()));
 }
 
+TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 共用）",
+          "[skeleton][multirest]") {
+    // 同一根 8px=0.4deg 粗条：谱线光栅 2px 时 3×线厚=0.3deg 应通过；光栅 6px 时
+    // 3×线厚=0.6deg，应被厚度门拒掉（不再依赖 video_scale 的两套固定 deg 门）。
+    {
+        detail::Gray gray = blank_page(240);
+        draw_thick_staff(gray, /*thickness=*/2);
+        fill(gray, 80, 148, 260, 155);
+        const detail::SystemCore system = make_system();
+        CHECK(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
+                                         thresholds()));
+    }
+    {
+        detail::Gray gray = blank_page(240);
+        draw_thick_staff(gray, /*thickness=*/6);
+        fill(gray, 80, 148, 260, 155);
+        const detail::SystemCore system = make_system();
+        CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox,
+                                               /*video_scale=*/false, thresholds()));
+    }
+}
+
 TEST_CASE("multirest: 实心粗条且跨度内无字形墨时判为多小节休止",
           "[skeleton][multirest]") {
     detail::Gray gray = blank_page(240);
