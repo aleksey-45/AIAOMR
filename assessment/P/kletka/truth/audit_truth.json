@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "layer": "measure_audit",
+  "unit": "kletka",
+  "class": "P",
+  "domain": "P_scan",
+  "sampled_cells": [
+    3,
+    10,
+    19,
+    43,
+    64,
+    65
+  ],
+  "annotations": [],
+  "audit_missed": [],
+  "notes": "Phase0 小集：抽样 6 个 cell（含最高残差 cell65 整小节休止，已由 rests.json whole rest 检出；其余为低残差正常格）。目视 crop 未见 audit 漏报的真实内容；audit 候选 0，故 precision 无分母、recall 无可评 true_miss（记录为 None）。"
+}

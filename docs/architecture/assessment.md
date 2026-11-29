@@ -270,3 +270,113 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
 - nightly：全部 assessment（离线）+ 报告；真实 AI 单独 job（成本受控）。
 - 缺 truth/图片的单元标 `incomplete`，**不得 skip 后当作通过**；release 前必须清零或列白名单。
 - 评分器自身要有测试：故意破坏候选必须被抓（类似旧版 selftest）。
+
+## 6. 统一 V/P audit+stitch 评估 harness 与 holdout（Phase 0）
+
+背景：V 视频谱面与 P 扫描谱面内容高度相似，差异主要是渲染/截图/UI/分辨率；当前 audit/stitch
+阈值容易按个别 cell 调，导致“每加一首 V 就出问题”。本节定义**先可重复评估、再改算法**的
+Phase 0：新增 `python/aiaomr_assess/{audit_truth,stitch_truth,eval_harness}.py`，truth 放
+`assessment/<class>/<unit>/truth/{audit_truth,stitch_truth}.json`（小集标注，不进 note/staff 硬门）。
+
+### 6.1 现有评估能力盘点
+
+| 已有能力 | 位置 | 能用于 audit/stitch 吗 | 说明 |
+|---|---|---|---|
+| measure expected + tab_note_f1/fabrication/coverage/table/slide 门 | `measure.py` | 否（note/列精度） | 不评价残余墨迹/拼接 |
+| residual audit 指标（record-only） | `measure.py`/`report.py` | 是（本 harness 的事实来源） | `audit.json` + C++ summary 已有归一化字段 |
+| staff truth 门（符头/符干/梁/尾/临时记号/tie 弧） | `staff.py` | 部分（arc 漏检可作 audit truth 的 true_miss） | da_shi 无 staff truth，仅 dev |
+| rests R5 指标 | `rests.py` | 部分（rest 类漏检） | 可交叉验证 audit 的 rest 候选 |
+| purify smoke（页数/内容框/掩码） | `cli.py` | 否 | 不评价行模式拼接正确性 |
+| purify row-mode warnings（`row_partial_merged/covered/unmerged`、`row_duplicate_dropped`） | `purify/report.json` | 是（stitch actual 事实来源） | harness 解析 warning 与 `skeleton.systems` |
+| skeleton 裁片 | `dump/skeleton/measure_*.{crop,staff,tab}.png` | 是（truth 标注证据） | 抽样 cell 目视依据 |
+
+### 6.2 truth schema（小集）
+
+`audit_truth.json`（schema_version=1，layer=`measure_audit`）：
+
+- `unit/class/domain`：domain ∈ `P_scan | V_video | V_row`；
+- `sampled_cells`：抽样的 measure cell index；
+- `annotations[]`：`{cell, candidate_ref{cell,ordinal} | bbox, label, kind, benign_kind?, evidence}`；
+  `label` = `true_miss`（真实印刷内容漏检，需修算法）/`benign`（UI/结构/压缩噪声，审计应过滤）/
+  `unknown`（无法判定，排除出 precision 分母）；`kind` = `head/rest/tab_digit/arc/other`；
+  `benign_kind` = `ui/structural/compression`；
+- `audit_missed[]`：`{cell, kind, evidence}`，可见但 audit 未出候选的真实漏检（计入 recall 分母）。
+
+`stitch_truth.json`（schema_version=1，layer=`purify_stitch`）：
+
+- `relation_pairs[]`：`{relation, a{frame,band}, b{frame,band}, evidence}`，
+  relation = `duplicate`（应去重）/`merged`（上帧底部+下帧顶部 partial 应拼成完整行）/
+  `covered`（partial 被完整行覆盖，应丢弃 partial）；
+- `unmerged[]`：应保持不合并的 partial（`{frame,band}`）；
+- `expected_unique_rows`：期望唯一行数。
+
+标注依据：measure 裁片目视 + `measure.json columns`/`rests.json`/`staff.json connectors` 对账；
+stitch 用相邻帧裁片内容与 `purify report` 的 frame/band 引用核验。band 引用依赖行模式分段输出，
+后续应独立冻结 band 表以消除该依赖（见 6.5）。
+
+### 6.3 harness 指标
+
+命令：
+
+```bash
+PYTHONPATH=python .venv/Scripts/python.exe -m aiaomr_assess.eval_harness \
+  --dump-root build/tmp/eval_runs \
+  --json-out build/tmp/eval_harness.json --md-out build/tmp/eval_harness.md
+```
+
+dump 契约：`<dump-root>/<unit>/dump/{measure/audit.json,purify/report.json,skeleton/skeleton.json}`，
+由 CLI `run --until measure --dump` 产生（不跑全量 assessment）。
+
+audit（对 truth 标注的**候选 site** 级别）：
+
+- `precision = TP/(TP+FP)`：TP=标注 true_miss 且被 audit 候选命中的 site；FP=命中 benign 的候选 +
+  抽样 cell 内未标注候选；
+- `recall = TP/(TP+FN)`：FN=`audit_missed` + 未命中的 true_miss 标注；
+- `F1`；按 kind（head/rest/tab_digit/arc/other）、benign_kind、unmatched guess 分类计数；
+- 归一化（优先取 C++ `audit.summary`，缺字段时用 truth 现场算
+  `unexplained_ink_rate_truth = ink(TP)/ink(sampled candidates)`）：
+  - `unexplained_ink_rate`：真漏检 ink / 残差 ink（>0 表示疑似漏检占比）；
+  - `site_rate_per_100_symbols`：audit 候选 site 数 / 100 检测符号（跨 unit 长度可比）；
+  - `attachment_ratio`：候选紧贴已检测符号的比例（高=更像真实符号漏检，低=UI/结构）；
+  - `explained_coverage`：残差墨迹中被解释（suppress/benign）的比例。
+  **不得只看 raw candidate 数**（同一算法在 P/V 符号数差 2–3 倍时 raw 数不可比）。
+
+stitch（V row-mode）：`row_precision/row_recall/row_f1`（duplicate+merged+covered 三类 pair 的
+micro 命中）、`merge_precision`（merged pair 命中率）、`unmerged_correct`（实际 unmerged 集合 =
+truth 期望）、`unique_rows_actual vs expected`，并给每 relation 的 expected/detected/matched/missing/extra。
+
+聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` micro P/R/F1 与归一化均值。
+
+### 6.4 baseline（当前实现，dump_root=`build/tmp/eval_runs`，exe mtime 2026-11-29 14:32，schema 见各 dump）
+
+| unit | domain | split | audit tp/fp/fn | audit P/R/F1 | unexplained_ink | site/100sym | attachment | explained_cov | stitch row P/R | merge P | unmerged ok | unique rows |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| da_shi_sui_xiong_kou | V_row | holdout | 28/8/1 | 0.778/0.966/0.862 | 0.0722 | 1.0602 | 0.0070 | 0.9278 | 1.000/1.000 | 1.000 | yes | 45/45 |
+| kletka | P_scan | dev | 0/0/0 | —/—/—（0 候选） | 0.0025 | 0.0 | 0.0 | 0.9975 | — | — | — | — |
+| hanabi | V_video | dev | 0/0/2 | —/0.000/—（0 候选+2 可见弧漏检） | 0.2767 | 0.0 | 0.0096 | 0.7233 | — | — | — | — |
+
+读法：da_shi 的 37 个 audit 候选里 28 个是真漏检（22 tab_digit / 4 arc / 2 other），
+8 个 benign（4 UI / 4 结构）= 当前 audit precision ≈0.78，即约 1/5 候选是噪声；
+hanabi 0 候选但抽样发现 2 条可见弧未被 audit/staff 检出（V 视频 recall 缺口）；
+kletka scan 残差几乎全被解释（explained_coverage 0.997）。
+`--split dev` 是唯一可用于调参的集合；holdout 只出报告（见 6.5）。
+
+### 6.5 holdout 流程（unit-level）
+
+1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，
+   不参与任何阈值/规则调参；
+2. 调参只在 `--split dev`（当前 kletka/hanabi，后续 P scan + V video 扩充）上做，记录
+   audit/stitch 指标变化；
+3. 每个候选改动在 holdout 上只评估一次（`--split holdout`），报告跟 baseline 对比；
+   holdout 指标变差即回退，禁止按 holdout 结果反复试参；
+4. 新增 truth：优先补 audit 抽样 cell（含 `audit_missed`）与 stitch pair 集；truth 文件走评审，
+   不按检测器输出反推；
+5. 稳定后再把新 V 曲目从 holdout 移入 dev；报告注明 holdout 名单与 baseline 版本。
+
+### 6.6 限制与后续
+
+- truth 是**小集**：precision/recall 只对标注抽样 cell 有效；0 候选样本 precision 无分母（记 None），
+  recall 只有 `audit_missed` 时可评；
+- stitch truth 的 frame/band 引用依赖 purify 行模式分段输出；Phase 1 应独立冻结 band 表；
+- harness 不改 C++；归一化指标以 C++ `audit.summary` 为准，truth 侧 ink 权重仅作交叉校验；
+- 扩充顺序：da_shi 剩余 cell → hanabi 全部 69 cell 抽样 → night_dancer/old_man P scan → 新 V holdout。

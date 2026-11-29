@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "layer": "purify_stitch",
+  "unit": "da_shi_sui_xiong_kou",
+  "class": "V",
+  "domain": "V_row",
+  "relation_pairs": [
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 0,
+        "band": 1
+      },
+      "b": {
+        "frame": 1,
+        "band": 0
+      },
+      "evidence": "相邻帧 row content 一致（NCC~0.98），应去重保留更完整者"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 0,
+        "band": 2
+      },
+      "b": {
+        "frame": 1,
+        "band": 1
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 4,
+        "band": 0
+      },
+      "b": {
+        "frame": 3,
+        "band": 1
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 4,
+        "band": 1
+      },
+      "b": {
+        "frame": 3,
+        "band": 2
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 5,
+        "band": 2
+      },
+      "b": {
+        "frame": 6,
+        "band": 0
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 9,
+        "band": 0
+      },
+      "b": {
+        "frame": 8,
+        "band": 2
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 12,
+        "band": 2
+      },
+      "b": {
+        "frame": 11,
+        "band": 1
+      },
+      "evidence": "相邻帧同行重复，应去重"
+    },
+    {
+      "relation": "duplicate",
+      "a": {
+        "frame": 13,
+        "band": 2
+      },
+      "b": {
+        "frame": 14,
+        "band": 0
+      },
+      "evidence": "相邻帧同行重复（NCC~0.9999），应去重"
+    },
+    {
+      "relation": "merged",
+      "a": {
+        "frame": 6,
+        "band": 3
+      },
+      "b": {
+        "frame": 7,
+        "band": 0
+      },
+      "evidence": "上帧底部被切 staff 行 + 下帧顶部被切 TAB 行；行布局先验吻合，应上下合并"
+    },
+    {
+      "relation": "merged",
+      "a": {
+        "frame": 15,
+        "band": 3
+      },
+      "b": {
+        "frame": 16,
+        "band": 0
+      },
+      "evidence": "同上：跨帧 partial 上下合并"
+    },
+    {
+      "relation": "covered",
+      "a": {
+        "frame": 3,
+        "band": 3
+      },
+      "b": {
+        "frame": 4,
+        "band": 2
+      },
+      "evidence": "partial 行被另一帧完整行覆盖，应丢弃 partial（不合并）"
+    },
+    {
+      "relation": "covered",
+      "a": {
+        "frame": 4,
+        "band": 3
+      },
+      "b": {
+        "frame": 5,
+        "band": 0
+      },
+      "evidence": "partial 被完整行覆盖"
+    },
+    {
+      "relation": "covered",
+      "a": {
+        "frame": 7,
+        "band": 4
+      },
+      "b": {
+        "frame": 8,
+        "band": 0
+      },
+      "evidence": "partial 被完整行覆盖"
+    },
+    {
+      "relation": "covered",
+      "a": {
+        "frame": 9,
+        "band": 3
+      },
+      "b": {
+        "frame": 10,
+        "band": 0
+      },
+      "evidence": "partial 被完整行覆盖"
+    },
+    {
+      "relation": "covered",
+      "a": {
+        "frame": 10,
+        "band": 3
+      },
+      "b": {
+        "frame": 11,
+        "band": 0
+      },
+      "evidence": "partial 被完整行覆盖"
+    }
+  ],
+  "unmerged": [],
+  "expected_unique_rows": 45,
+  "notes": "Phase0 小集（当前实现 17 帧的完整 pair 集，15 对，band 引用来自 purify 行模式分段）。duplicate=同内容应去重；merged=上帧底部+下帧顶部 partial 应拼成整行；covered=partial 被完整行覆盖应丢 partial。unmerged 期望为空（所有 partial 都有覆盖/合并归属）。truth 的 frame/band 引用依赖行模式分段输出；后续可独立冻结 band 表消除该依赖。"
+}

@@ -1,0 +1,549 @@
+"""统一 V/P audit + stitch evaluation harness（"正常方案" Phase 0，不改检测算法）。
+
+输入：
+- dump root（`<root>/<unit>/dump/{measure,staff,purify,skeleton}`，由 CLI `--until measure --dump` 产生）；
+- truth：`assessment/<class>/<unit>/truth/audit_truth.json` 与 `stitch_truth.json`（小集标注）。
+
+输出：
+- per-unit audit 指标：candidate site precision/recall/F1（对 truth 标注）、归一化
+  unexplained_ink_rate / site_rate_per_100_symbols / attachment_ratio / explained_coverage
+  （优先用 C++ audit.summary，缺失时用 truth 现场计算）、按 kind/guess/benign 分类计数；
+- per-unit stitch 指标（V row-mode）：row precision/recall/F1、merge precision、
+  unmerged correctness、unique rows（actual vs expected）、按 relation 明细；
+- 聚合：按 unit / domain（P_scan / V_video / V_row）/ split（dev / holdout）。
+
+holdout 约定：`HOLDOUT_UNITS` 内的单元只做 test 评估，不参与调参；调参只看 dev split。
+用法：
+    python -m aiaomr_assess.eval_harness --dump-root build/tmp/eval_runs \
+        --json-out build/tmp/eval_harness.json --md-out build/tmp/eval_harness.md
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from . import audit_truth as audit_truth_mod
+from . import measure as measure_mod
+from . import stitch_truth as stitch_truth_mod
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSESSMENT = ROOT / "assessment"
+
+# holdout：只 test，不调参（unit-level；新 V 曲目默认先放 holdout，稳定后才进 dev）。
+HOLDOUT_UNITS = ("da_shi_sui_xiong_kou",)
+DEV_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "staff_gallery",
+             "hanabi", "parade", "yuai", "stay_with_me")
+
+HARNESS_SCHEMA_VERSION = 1
+_MERGE_RE = re.compile(
+    r"merged partial row frame (\d+) band (\d+) .*?\+ frame (\d+) band (\d+)")
+_COVERED_RE = re.compile(
+    r"partial row frame (\d+) band (\d+) covered by complete row frame (\d+) band (\d+)")
+_DUPLICATE_RE = re.compile(
+    r"frame (\d+) band (\d+) duplicate of frame (\d+) band (\d+)")
+_UNMERGED_RE = re.compile(r"unmerged partial row frame (\d+) band (\d+)")
+
+
+def split_of(unit: str) -> str:
+    return "holdout" if unit in HOLDOUT_UNITS else "dev"
+
+
+def domain_of(unit_manifest: dict[str, Any] | None,
+              purify_report: dict[str, Any] | None) -> str:
+    """评估域：P scan / V video（按帧序拼接）/ V row（视频行模式）。"""
+    cls = str((unit_manifest or {}).get("class") or "")
+    if cls == "P":
+        return "P_scan"
+    codes = {str(warning.get("code")) for warning in
+             (purify_report or {}).get("warnings") or []}
+    if any(code.startswith("row_") for code in codes):
+        return "V_row"
+    return "V_video"
+
+
+def _iou(left: list[int], right: list[int]) -> float:
+    if len(left) != 4 or len(right) != 4:
+        return 0.0
+    x0 = max(left[0], right[0])
+    y0 = max(left[1], right[1])
+    x1 = min(left[2], right[2])
+    y1 = min(left[3], right[3])
+    if x1 <= x0 or y1 <= y0:
+        return 0.0
+    inter = (x1 - x0) * (y1 - y0)
+    area_left = max(1, (left[2] - left[0]) * (left[3] - left[1]))
+    area_right = max(1, (right[2] - right[0]) * (right[3] - right[1]))
+    return inter / float(area_left + area_right - inter)
+
+
+def _ratio(numerator: int, denominator: int) -> float | None:
+    return (numerator / denominator) if denominator else None
+
+
+def _f1(precision: float | None, recall: float | None) -> float | None:
+    if precision is None or recall is None or (precision + recall) == 0:
+        return None
+    return 2 * precision * recall / (precision + recall)
+
+
+def _audit_candidate_ink(candidate: dict[str, Any]) -> float:
+    try:
+        return float(candidate.get("area", 0) or 0) * float(
+            candidate.get("ink_ratio", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
+                   unit_manifest: dict[str, Any] | None = None,
+                   purify_report: dict[str, Any] | None = None) -> dict[str, Any]:
+    """audit 指标：truth 标注的候选 site 级 P/R/F1 + 归一化 audit 指标。"""
+    measure_dir = Path(dump_dir) / "measure"
+    audit = measure_mod.load_audit_dump(measure_dir)
+    unit = str(truth.get("unit") or "")
+    domain = str(truth.get("domain") or domain_of(unit_manifest, purify_report))
+    result: dict[str, Any] = {
+        "kind": "audit", "unit": unit, "domain": domain, "split": split_of(unit),
+        "truth_present": True, "sampled_cells": len(truth.get("sampled_cells") or []),
+        "audit_present": audit is not None,
+    }
+    if audit is None:
+        result.update({"skipped": True, "reason": "audit.json 缺失"})
+        return result
+    cells = {int(cell["index"]): cell for cell in audit.cells}
+    sampled = [int(cell) for cell in truth.get("sampled_cells") or []]
+    used: dict[int, set[int]] = {cell: set() for cell in sampled}
+    candidates_by_cell = {cell: list((cells.get(cell) or {}).get("candidates") or [])
+                          for cell in sampled}
+
+    def pick(annotation: dict[str, Any]) -> tuple[int, int] | None:
+        cell = int(annotation["cell"])
+        candidates = candidates_by_cell.get(cell) or []
+        reference = annotation.get("candidate_ref")
+        if isinstance(reference, dict):
+            ordinal = int(reference.get("ordinal", -1))
+            if 0 <= ordinal < len(candidates) and ordinal not in used[cell]:
+                used[cell].add(ordinal)
+                return cell, ordinal
+            return None
+        bbox = annotation.get("bbox")
+        if not isinstance(bbox, list):
+            return None
+        best: tuple[float, int] | None = None
+        for ordinal, candidate in enumerate(candidates):
+            if ordinal in used[cell]:
+                continue
+            candidate_bbox = candidate.get("bbox")
+            if not isinstance(candidate_bbox, list):
+                continue
+            score = _iou([int(value) for value in bbox], candidate_bbox)
+            if score >= 0.3 and (best is None or score > best[0]):
+                best = (score, ordinal)
+        if best is None:
+            return None
+        used[cell].add(best[1])
+        return cell, best[1]
+
+    tp = fp = fn = unknown = 0
+    true_ink = 0.0
+    by_kind: Counter = Counter()
+    by_benign_kind: Counter = Counter()
+    by_guess: Counter = Counter()
+    matched_cells: set[int] = set()
+    for annotation in truth.get("annotations") or []:
+        label = str(annotation.get("label"))
+        chosen = pick(annotation)
+        if label == "true_miss":
+            by_kind[str(annotation.get("kind"))] += 1
+            if chosen is not None:
+                tp += 1
+                matched_cells.add(chosen[0])
+                true_ink += _audit_candidate_ink(candidates_by_cell[chosen[0]][chosen[1]])
+                by_guess[str(candidates_by_cell[chosen[0]][chosen[1]].get("guess"))] += 1
+            else:
+                fn += 1
+        elif label == "benign":
+            by_benign_kind[str(annotation.get("benign_kind"))] += 1
+            if chosen is not None:
+                fp += 1
+        else:  # unknown：排除出 precision 分母
+            unknown += 1
+    for cell in sampled:
+        for ordinal, candidate in enumerate(candidates_by_cell.get(cell) or []):
+            if ordinal not in used[cell]:
+                fp += 1
+                by_guess[str(candidate.get("guess"))] += 1
+    for _missed in truth.get("audit_missed") or []:
+        fn += 1
+
+    scored_candidates = tp + fp
+    ink_total = sum(_audit_candidate_ink(candidate)
+                    for cell in sampled for candidate in candidates_by_cell.get(cell) or [])
+    precision = _ratio(tp, scored_candidates)
+    recall = _ratio(tp, tp + fn)
+    summary = audit.summary or {}
+    normalized = {
+        "unexplained_ink_rate": summary.get("unexplained_ink_rate"),
+        "site_rate_per_100_symbols": summary.get("site_rate_per_100_symbols"),
+        "attachment_ratio": summary.get("attachment_ratio"),
+        "explained_coverage": summary.get("explained_coverage"),
+    }
+    result.update({
+        "audit_total_candidates": int(summary.get("candidate_total",
+                                                  sum(len(values) for values in
+                                                      candidates_by_cell.values()))),
+        "sites_total": int(summary.get("sites_total", 0) or 0),
+        "sampled_candidates": scored_candidates + unknown,
+        "tp": tp, "fp": fp, "fn": fn, "unknown": unknown,
+        "precision": precision,
+        "recall": recall,
+        "f1": _f1(precision, recall),
+        "unexplained_ink_rate_truth": (true_ink / ink_total) if ink_total else None,
+        "normalized": normalized,
+        "by_kind": dict(sorted(by_kind.items())),
+        "by_benign_kind": dict(sorted(by_benign_kind.items())),
+        "unmatched_candidates_by_guess": dict(sorted(by_guess.items())),
+        "matched_cells": sorted(matched_cells),
+    })
+    return result
+
+
+def _ref(frame: int, band: int) -> dict[str, int]:
+    return {"frame": int(frame), "band": int(band)}
+
+
+def _pair_key(left: dict[str, int], right: dict[str, int]) -> tuple:
+    return tuple(sorted(((int(left["frame"]), int(left["band"])),
+                         (int(right["frame"]), int(right["band"])))))
+
+
+def parse_stitch_actual(purify_report: dict[str, Any]) -> dict[str, Any]:
+    """从 purify report warnings 解析实际 duplicate/merged/covered/unmerged。"""
+    pairs: dict[str, dict[tuple, dict[str, Any]]] = {
+        "duplicate": {}, "merged": {}, "covered": {}}
+    unmerged: set[tuple[int, int]] = set()
+    for warning in purify_report.get("warnings") or []:
+        message = str(warning.get("message") or "")
+        match = _DUPLICATE_RE.search(message)
+        if match:
+            left = _ref(int(match.group(1)), int(match.group(2)))
+            right = _ref(int(match.group(3)), int(match.group(4)))
+            pairs["duplicate"][_pair_key(left, right)] = {"a": left, "b": right}
+            continue
+        match = _MERGE_RE.search(message)
+        if match:
+            left = _ref(int(match.group(1)), int(match.group(2)))
+            right = _ref(int(match.group(3)), int(match.group(4)))
+            pairs["merged"][_pair_key(left, right)] = {"a": left, "b": right}
+            continue
+        match = _COVERED_RE.search(message)
+        if match:
+            left = _ref(int(match.group(1)), int(match.group(2)))
+            right = _ref(int(match.group(3)), int(match.group(4)))
+            pairs["covered"][_pair_key(left, right)] = {"a": left, "b": right}
+            continue
+        match = _UNMERGED_RE.search(message)
+        if match:
+            unmerged.add((int(match.group(1)), int(match.group(2))))
+    return {"pairs": pairs, "unmerged": unmerged}
+
+
+def evaluate_stitch(dump_dir: Path, truth: dict[str, Any],
+                    unit_manifest: dict[str, Any] | None = None) -> dict[str, Any]:
+    """stitch 指标（V row-mode）：row P/R/F1、merge precision、unmerged correctness、unique rows。"""
+    dump_dir = Path(dump_dir)
+    report_path = dump_dir / "purify" / "report.json"
+    skeleton_path = dump_dir / "skeleton" / "skeleton.json"
+    unit = str(truth.get("unit") or "")
+    result: dict[str, Any] = {
+        "kind": "stitch", "unit": unit,
+        "domain": str(truth.get("domain") or "V_row"), "split": split_of(unit),
+        "truth_present": True,
+    }
+    if not report_path.is_file() or not skeleton_path.is_file():
+        result.update({"skipped": True, "reason": "purify report / skeleton.json 缺失"})
+        return result
+    purify_report = json.loads(report_path.read_text(encoding="utf-8"))
+    skeleton = json.loads(skeleton_path.read_text(encoding="utf-8"))
+    actual = parse_stitch_actual(purify_report)
+    truth_pairs: dict[str, set[tuple]] = {"duplicate": set(), "merged": set(),
+                                          "covered": set()}
+    for item in truth.get("relation_pairs") or []:
+        relation = str(item.get("relation"))
+        if relation in truth_pairs:
+            truth_pairs[relation].add(_pair_key(item["a"], item["b"]))
+    truth_unmerged = {(int(item["frame"]), int(item["band"]))
+                      for item in truth.get("unmerged") or []}
+    per_relation: dict[str, Any] = {}
+    row_tp = row_fp = row_fn = 0
+    for relation in ("duplicate", "merged", "covered"):
+        expected = truth_pairs[relation]
+        detected = set(actual["pairs"][relation])
+        matched = expected & detected
+        precision = _ratio(len(matched), len(detected))
+        recall = _ratio(len(matched), len(expected))
+        row_tp += len(matched)
+        row_fp += len(detected) - len(matched)
+        row_fn += len(expected) - len(matched)
+        per_relation[relation] = {
+            "expected": len(expected), "detected": len(detected),
+            "matched": len(matched),
+            "missing": sorted(expected - detected),
+            "extra": sorted(detected - expected),
+            "precision": precision, "recall": recall,
+        }
+    row_precision = _ratio(row_tp, row_tp + row_fp)
+    row_recall = _ratio(row_tp, row_tp + row_fn)
+    merge = per_relation["merged"]
+    unique_actual = len(skeleton.get("systems") or [])
+    unique_expected = truth.get("expected_unique_rows")
+    unmerged_correct = truth_unmerged == set(actual["unmerged"])
+    result.update({
+        "source_frames": purify_report.get("input_frames"),
+        "output_pages": purify_report.get("output_pages"),
+        "row_tp": row_tp, "row_fp": row_fp, "row_fn": row_fn,
+        "row_precision": row_precision,
+        "row_recall": row_recall,
+        "row_f1": _f1(row_precision, row_recall),
+        "merge_precision": merge["precision"],
+        "merge_expected": merge["expected"], "merge_detected": merge["detected"],
+        "unmerged_correct": unmerged_correct,
+        "unmerged_actual": sorted(actual["unmerged"]),
+        "unmerged_expected": sorted(truth_unmerged),
+        "unique_rows_actual": unique_actual,
+        "unique_rows_expected": unique_expected,
+        "unique_rows_match": (unique_expected == unique_actual
+                              if unique_expected is not None else None),
+        "relations": per_relation,
+    })
+    return result
+
+
+def load_unit_inputs(unit: str, dump_root: Path) -> tuple[dict | None, dict | None,
+                                                          Path]:
+    """按 unit 名称在 assessment 里找目录与 manifest。"""
+    for cls in ("P", "V", "S"):
+        path = ASSESSMENT / cls / unit
+        manifest_path = path / "manifest.json"
+        if manifest_path.is_file():
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            return manifest, path, dump_root / unit / "dump"
+    return None, None, dump_root / unit / "dump"
+
+
+def _mean(values: list[float | None]) -> float | None:
+    present = [value for value in values if value is not None]
+    return sum(present) / len(present) if present else None
+
+
+def _micro(rows: list[dict[str, Any]], tp_key: str, fp_key: str,
+           fn_key: str) -> dict[str, float | None]:
+    tp = sum(int(row.get(tp_key, 0) or 0) for row in rows)
+    fp = sum(int(row.get(fp_key, 0) or 0) for row in rows)
+    fn = sum(int(row.get(fn_key, 0) or 0) for row in rows)
+    precision = _ratio(tp, tp + fp)
+    recall = _ratio(tp, tp + fn)
+    return {"tp": tp, "fp": fp, "fn": fn,
+            "precision": precision, "recall": recall, "f1": _f1(precision, recall)}
+
+
+def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """按 domain / split 聚合（audit micro P/R/F1 + 均值归一化；stitch micro row P/R）。"""
+    groups: dict[str, dict[str, Any]] = {}
+
+    def bucket(key: str) -> dict[str, Any]:
+        return groups.setdefault(key, {"audit": [], "stitch": []})
+
+    for result in results:
+        domain = str(result.get("domain"))
+        split = str(result.get("split"))
+        for key in (f"domain:{domain}", f"split:{split}", "all"):
+            target = bucket(key)
+            if result.get("kind") == "audit":
+                target["audit"].append(result)
+            else:
+                target["stitch"].append(result)
+    summary: dict[str, Any] = {}
+    for key, group in sorted(groups.items()):
+        audit_rows = [row for row in group["audit"] if not row.get("skipped")]
+        stitch_rows = [row for row in group["stitch"] if not row.get("skipped")]
+        entry: dict[str, Any] = {}
+        if audit_rows:
+            entry["audit"] = {
+                **_micro(audit_rows, "tp", "fp", "fn"),
+                "units": len(audit_rows),
+                "mean_normalized": {
+                    name: _mean([row.get("normalized", {}).get(name)
+                                 for row in audit_rows])
+                    for name in ("unexplained_ink_rate", "site_rate_per_100_symbols",
+                                 "attachment_ratio", "explained_coverage")},
+            }
+        if stitch_rows:
+            entry["stitch"] = {
+                **_micro(stitch_rows, "row_tp", "row_fp", "row_fn"),
+                "units": len(stitch_rows),
+                "mean_merge_precision": _mean(
+                    [row.get("merge_precision") for row in stitch_rows]),
+                "unmerged_correct_units": sum(
+                    1 for row in stitch_rows if row.get("unmerged_correct")),
+                "unique_rows_match_units": sum(
+                    1 for row in stitch_rows if row.get("unique_rows_match")),
+            }
+        summary[key] = entry
+    return summary
+
+
+def run_harness(dump_root: Path, unit_names: list[str],
+                split: str = "all") -> dict[str, Any]:
+    results: list[dict[str, Any]] = []
+    for unit in unit_names:
+        if split != "all" and split_of(unit) != split:
+            continue
+        manifest, unit_path, dump_dir = load_unit_inputs(unit, Path(dump_root))
+        purify_report = None
+        purify_path = dump_dir / "purify" / "report.json"
+        if purify_path.is_file():
+            purify_report = json.loads(purify_path.read_text(encoding="utf-8"))
+        audit_truth = None
+        if unit_path is not None:
+            try:
+                audit_truth = audit_truth_mod.load_audit_truth(unit_path)
+            except audit_truth_mod.AuditTruthError as exc:
+                results.append({"kind": "audit", "unit": unit,
+                                "split": split_of(unit),
+                                "domain": domain_of(manifest, purify_report),
+                                "truth_present": False, "error": str(exc)})
+        if audit_truth is not None:
+            results.append(evaluate_audit(dump_dir, audit_truth, manifest,
+                                          purify_report))
+        stitch_truth = None
+        if unit_path is not None:
+            try:
+                stitch_truth = stitch_truth_mod.load_stitch_truth(unit_path)
+            except stitch_truth_mod.StitchTruthError as exc:
+                results.append({"kind": "stitch", "unit": unit,
+                                "split": split_of(unit), "domain": "V_row",
+                                "truth_present": False, "error": str(exc)})
+        if stitch_truth is not None:
+            results.append(evaluate_stitch(dump_dir, stitch_truth, manifest))
+        if audit_truth is None and stitch_truth is None:
+            results.append({"kind": "none", "unit": unit, "split": split_of(unit),
+                            "domain": domain_of(manifest, purify_report),
+                            "truth_present": False, "skipped": True,
+                            "reason": "无 audit/stitch truth"})
+    return {
+        "schema_version": HARNESS_SCHEMA_VERSION,
+        "dump_root": str(dump_root),
+        "split_filter": split,
+        "holdout_units": list(HOLDOUT_UNITS),
+        "units": results,
+        "aggregate": aggregate([row for row in results if row.get("kind") in
+                                ("audit", "stitch")]),
+    }
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    lines = ["# V/P audit+stitch eval harness 报告", "",
+             f"- dump_root：`{report.get('dump_root')}`",
+             f"- split filter：`{report.get('split_filter')}`",
+             f"- holdout units（只 test、不调参）：{report.get('holdout_units')}", ""]
+    lines.append("## audit（candidate site P/R/F1 + 归一化）")
+    lines.append("")
+    lines.append("| unit | domain | split | tp | fp | fn | precision | recall | f1 | "
+                 "unexplained_ink | site/100sym | attachment | explained_cov |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for row in report.get("units") or []:
+        if row.get("kind") != "audit" or row.get("skipped"):
+            continue
+        normalized = row.get("normalized") or {}
+        lines.append(
+            f"| {row.get('unit')} | {row.get('domain')} | {row.get('split')} | "
+            f"{row.get('tp')} | {row.get('fp')} | {row.get('fn')} | "
+            f"{_fmt(row.get('precision'))} | {_fmt(row.get('recall'))} | "
+            f"{_fmt(row.get('f1'))} | "
+            f"{_fmt(normalized.get('unexplained_ink_rate'))} | "
+            f"{_fmt(normalized.get('site_rate_per_100_symbols'))} | "
+            f"{_fmt(normalized.get('attachment_ratio'))} | "
+            f"{_fmt(normalized.get('explained_coverage'))} |")
+    lines.append("")
+    lines.append("## stitch（V row-mode）")
+    lines.append("")
+    lines.append("| unit | split | row P | row R | row F1 | merge P | unmerged ok | "
+                 "unique rows act/exp |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    for row in report.get("units") or []:
+        if row.get("kind") != "stitch" or row.get("skipped"):
+            continue
+        lines.append(
+            f"| {row.get('unit')} | {row.get('split')} | "
+            f"{_fmt(row.get('row_precision'))} | {_fmt(row.get('row_recall'))} | "
+            f"{_fmt(row.get('row_f1'))} | {_fmt(row.get('merge_precision'))} | "
+            f"{'yes' if row.get('unmerged_correct') else 'no'} | "
+            f"{row.get('unique_rows_actual')}/{row.get('unique_rows_expected')} |")
+    lines.append("")
+    lines.append("## 聚合（micro）")
+    lines.append("")
+    lines.append("| group | audit P | audit R | audit F1 | stitch row P | stitch row R |")
+    lines.append("|---|---|---|---|---|---|")
+    for key, entry in (report.get("aggregate") or {}).items():
+        audit = entry.get("audit") or {}
+        stitch = entry.get("stitch") or {}
+        lines.append(f"| {key} | {_fmt(audit.get('precision'))} | "
+                     f"{_fmt(audit.get('recall'))} | {_fmt(audit.get('f1'))} | "
+                     f"{_fmt(stitch.get('precision'))} | "
+                     f"{_fmt(stitch.get('recall'))} |")
+    lines.append("")
+    lines.append("> audit 是记录/提示指标：precision/recall 只对 truth 标注的抽样 cell 有效；"
+                 "归一化列取 C++ audit.summary（缺失时 truth 现场计算 unexplained_ink_rate_truth）。"
+                 "holdout 单元（da_shi）不得用于调阈值。")
+    return "\n".join(lines) + "\n"
+
+
+def _fmt(value: Any) -> str:
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        return f"{value:.3f}"
+    return str(value)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="V/P audit+stitch eval harness")
+    parser.add_argument("--dump-root", default=str(ROOT / "build" / "tmp" / "eval_runs"),
+                        help="runs root：<root>/<unit>/dump/...")
+    parser.add_argument("--units", nargs="*", default=None,
+                        help="默认：holdout + dev 中有 truth 的单元")
+    parser.add_argument("--split", default="all", choices=("all", "dev", "holdout"))
+    parser.add_argument("--json-out", default=None)
+    parser.add_argument("--md-out", default=None)
+    parser.add_argument("--json", action="store_true", help="stdout 输出 JSON")
+    args = parser.parse_args(argv)
+    units = args.units or list(dict.fromkeys(list(HOLDOUT_UNITS) + list(DEV_UNITS)))
+    report = run_harness(Path(args.dump_root), list(units), args.split)
+    if args.json_out:
+        path = Path(args.json_out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+                        encoding="utf-8")
+    if args.md_out:
+        path = Path(args.md_out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(render_markdown(report), encoding="utf-8")
+    if args.json:
+        print(json.dumps(report, ensure_ascii=False))
+    else:
+        print(render_markdown(report))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+__all__ = ["DEV_UNITS", "HOLDOUT_UNITS", "aggregate", "domain_of", "evaluate_audit",
+           "evaluate_stitch", "main", "parse_stitch_actual", "render_markdown",
+           "run_harness", "split_of"]

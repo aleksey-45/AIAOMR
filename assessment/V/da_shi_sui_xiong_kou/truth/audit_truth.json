@@ -1,0 +1,682 @@
+{
+  "schema_version": 1,
+  "layer": "measure_audit",
+  "unit": "da_shi_sui_xiong_kou",
+  "class": "V",
+  "domain": "V_row",
+  "sampled_cells": [
+    3,
+    16,
+    23,
+    56,
+    64,
+    75,
+    78,
+    82,
+    84,
+    87,
+    98,
+    103,
+    119,
+    132,
+    133,
+    163,
+    164,
+    172,
+    178,
+    179,
+    180,
+    181,
+    182,
+    185,
+    186,
+    188
+  ],
+  "annotations": [
+    {
+      "cell": 3,
+      "candidate_ref": {
+        "cell": 3,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        205,
+        233,
+        216,
+        245
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字（数字状残差）"
+    },
+    {
+      "cell": 16,
+      "candidate_ref": {
+        "cell": 16,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        236,
+        244,
+        247,
+        256
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字"
+    },
+    {
+      "cell": 23,
+      "candidate_ref": {
+        "cell": 23,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        534,
+        247,
+        545,
+        260
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 56,
+      "candidate_ref": {
+        "cell": 56,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "arc",
+      "bbox": [
+        293,
+        151,
+        340,
+        170
+      ],
+      "guess": "other",
+      "evidence": "crop 目视 staff 带可见 tie/slur 弧；staff.json connectors=[]（弧未检出）"
+    },
+    {
+      "cell": 64,
+      "candidate_ref": {
+        "cell": 64,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        222,
+        268,
+        233,
+        280
+      ],
+      "guess": "tab_digit",
+      "evidence": "tab.png 印刷 1 (1) 1 1，measure cell 仅检测 2 列；两处数字残差"
+    },
+    {
+      "cell": 64,
+      "candidate_ref": {
+        "cell": 64,
+        "ordinal": 1
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        366,
+        268,
+        377,
+        280
+      ],
+      "guess": "tab_digit",
+      "evidence": "同上：tab.png 印刷 4 个数字，检测 2 列"
+    },
+    {
+      "cell": 75,
+      "candidate_ref": {
+        "cell": 75,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        499,
+        312,
+        513,
+        326
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 14x14 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 78,
+      "candidate_ref": {
+        "cell": 78,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        50,
+        232,
+        61,
+        245
+      ],
+      "guess": "tab_digit",
+      "evidence": "tab.png 印刷 1 (1) 1 3 5，检测 3 列；数字残差"
+    },
+    {
+      "cell": 78,
+      "candidate_ref": {
+        "cell": 78,
+        "ordinal": 1
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        226,
+        232,
+        237,
+        245
+      ],
+      "guess": "tab_digit",
+      "evidence": "同上：检测 3 列 < 印刷 5 数字"
+    },
+    {
+      "cell": 82,
+      "candidate_ref": {
+        "cell": 82,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        264,
+        247,
+        275,
+        260
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 0
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        874,
+        290,
+        908,
+        311
+      ],
+      "guess": "tab_digit",
+      "evidence": "crop 底部 B 站关注/标题 UI 文字残影",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 1
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        1799,
+        222,
+        1804,
+        274
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带竖直细长线段(5x52)=小节线/结构线，非漏检数字",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 2
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        708,
+        222,
+        713,
+        274
+      ],
+      "guess": "tab_digit",
+      "evidence": "同小节线残影",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 3
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        1253,
+        222,
+        1258,
+        274
+      ],
+      "guess": "tab_digit",
+      "evidence": "同小节线残影",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 4
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        2137,
+        290,
+        2155,
+        311
+      ],
+      "guess": "tab_digit",
+      "evidence": "crop 底部 UI 文字残影",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 5
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        758,
+        290,
+        776,
+        311
+      ],
+      "guess": "tab_digit",
+      "evidence": "crop 底部 UI 文字残影",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 6
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        1520,
+        261,
+        1531,
+        274
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x13 数字大小 bbox；印刷数字数多于检测列数"
+    },
+    {
+      "cell": 84,
+      "candidate_ref": {
+        "cell": 84,
+        "ordinal": 7
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        2343,
+        299,
+        2353,
+        311
+      ],
+      "guess": "tab_digit",
+      "evidence": "crop 底部 UI/水印残影",
+      "benign_kind": "ui"
+    },
+    {
+      "cell": 87,
+      "candidate_ref": {
+        "cell": 87,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        50,
+        237,
+        61,
+        249
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 98,
+      "candidate_ref": {
+        "cell": 98,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        286,
+        289,
+        297,
+        301
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 103,
+      "candidate_ref": {
+        "cell": 103,
+        "ordinal": 0
+      },
+      "label": "benign",
+      "kind": "other",
+      "bbox": [
+        421,
+        136,
+        506,
+        155
+      ],
+      "guess": "other",
+      "evidence": "warning residual_ambiguous_structural；梁/结构残影",
+      "benign_kind": "structural"
+    },
+    {
+      "cell": 119,
+      "candidate_ref": {
+        "cell": 119,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "arc",
+      "bbox": [
+        290,
+        141,
+        334,
+        160
+      ],
+      "guess": "other",
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+    },
+    {
+      "cell": 132,
+      "candidate_ref": {
+        "cell": 132,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "other",
+      "bbox": [
+        320,
+        17,
+        362,
+        37
+      ],
+      "guess": "other",
+      "evidence": "staff 上方印刷符号（装饰/连音记号），staff 输出未覆盖"
+    },
+    {
+      "cell": 133,
+      "candidate_ref": {
+        "cell": 133,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "other",
+      "bbox": [
+        318,
+        17,
+        359,
+        37
+      ],
+      "guess": "other",
+      "evidence": "staff 上方印刷符号，staff 输出未覆盖"
+    },
+    {
+      "cell": 163,
+      "candidate_ref": {
+        "cell": 163,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        67,
+        227,
+        78,
+        239
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 164,
+      "candidate_ref": {
+        "cell": 164,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        82,
+        227,
+        93,
+        239
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 172,
+      "candidate_ref": {
+        "cell": 172,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        321,
+        237,
+        332,
+        249
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 172,
+      "candidate_ref": {
+        "cell": 172,
+        "ordinal": 1
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        459,
+        237,
+        470,
+        249
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 178,
+      "candidate_ref": {
+        "cell": 178,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "arc",
+      "bbox": [
+        340,
+        140,
+        381,
+        160
+      ],
+      "guess": "other",
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+    },
+    {
+      "cell": 179,
+      "candidate_ref": {
+        "cell": 179,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        249,
+        236,
+        260,
+        248
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 180,
+      "candidate_ref": {
+        "cell": 180,
+        "ordinal": 0
+      },
+      "label": "unknown",
+      "kind": "other",
+      "bbox": [
+        464,
+        196,
+        500,
+        209
+      ],
+      "guess": "rest",
+      "evidence": "rest 形状残差但 rests.json 该格仅 rest_near_note evidence，无法判定漏检/结构噪声"
+    },
+    {
+      "cell": 181,
+      "candidate_ref": {
+        "cell": 181,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        459,
+        233,
+        470,
+        245
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 182,
+      "candidate_ref": {
+        "cell": 182,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        466,
+        233,
+        482,
+        245
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 16x12 数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 185,
+      "candidate_ref": {
+        "cell": 185,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "arc",
+      "bbox": [
+        339,
+        138,
+        380,
+        157
+      ],
+      "guess": "other",
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+    },
+    {
+      "cell": 186,
+      "candidate_ref": {
+        "cell": 186,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        66,
+        215,
+        77,
+        226
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 186,
+      "candidate_ref": {
+        "cell": 186,
+        "ordinal": 1
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        276,
+        215,
+        287,
+        226
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+    },
+    {
+      "cell": 188,
+      "candidate_ref": {
+        "cell": 188,
+        "ordinal": 0
+      },
+      "label": "true_miss",
+      "kind": "tab_digit",
+      "bbox": [
+        239,
+        292,
+        260,
+        307
+      ],
+      "guess": "tab_digit",
+      "evidence": "TAB 带 21x15 数字块 bbox；检测列未覆盖"
+    }
+  ],
+  "audit_missed": [
+    {
+      "cell": 84,
+      "kind": "arc",
+      "evidence": "crop 右侧 staff 带可见连音/延音弧，但 audit.json 该格无 staff 带候选（audit FN）"
+    }
+  ],
+  "notes": "Phase0 小集：覆盖当前 da_shi 全部 37 个 audit 候选所在 26 个 cell + 1 个 audit 未出候选的可见弧 (cell84，计入 audit_missed)。标注依据：crop/staff/tab 裁片目视 + measure.json columns / rests.json / staff.json connectors 对账；label=true_miss 表示真实印刷内容漏检，benign 表示 UI/结构/压缩噪声，unknown 排除出 precision 分母。"
+}
