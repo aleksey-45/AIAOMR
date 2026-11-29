@@ -73,7 +73,7 @@ constexpr double kStructuralLeftGapDeg = 0.5;
 constexpr double kLeftEdgeStructuralRatio = 0.10;  // 裁片最左侧 10% 的 tall 字形视为 clef/TAB 字样       // 左缘结构字形距首个已检内容的距离
 constexpr double kStructuralLeftMinHeightDeg = 1.2; // 左缘结构字形最小高度
 constexpr double kEdgeBandDeg = 0.5;                 // 裁片左右边界带：跨裁片弧/结构字形剔除
-constexpr double kAttachmentGapPx = 2.0;             // 候选贴 beam/stem/evidence 的判定距离
+constexpr double kAttachmentGapPx = 6.0;             // 候选贴 beam/stem/evidence 的判定距离（≤6px 归 explained）
 constexpr double kKnownLimitationArcMaxInkRatio = 0.28;
 constexpr double kStructuralTextMinHeightDeg = 1.7;   // clef/大号文字结构字形
 constexpr double kStructuralTextMaxInkRatio = 0.45;
@@ -722,7 +722,11 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
                              evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
         if (content) {
-            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 8);
+            const int pad = (evidence.kind == "tab_tie" || evidence.kind == "tab_mute" ||
+                             evidence.kind == "tab_slide")
+                                ? 12
+                                : 8;
+            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), pad);
         }
     }
     cv::dilate(attachment, attachment,
@@ -855,6 +859,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     int text_like_suppressed = 0;
     int structural_suppressed = 0;
     int known_limitation_suppressed = 0;
+    int attachment_suppressed = 0;
     const int edge_band_px = std::max(2, static_cast<int>(std::lround(kEdgeBandDeg * deg)));
     for (int label = 1; label < component_count; ++label) {
         const int left = stats.at<int>(label, cv::CC_STAT_LEFT);
@@ -943,15 +948,15 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             continue;  // 裁片左右边界带：跨裁片弧/边缘结构笔画（本期不输出）
         }
         {
-            const int grown = 2;
+            const int grown = static_cast<int>(std::lround(kAttachmentGapPx));
             const int gx = std::max(0, left - grown);
             const int gy = std::max(0, top - grown);
             const int gw = std::min(width - gx, component_width + grown * 2);
             const int gh = std::min(height - gy, component_height + grown * 2);
             if (gw > 0 && gh > 0 &&
                 cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
-                ++structural_suppressed;
-                continue;  // 贴 beam/stem/TAB evidence 的已检符号边缘残段
+                ++attachment_suppressed;
+                continue;  // 距 beam/stem/TAB evidence ≤6px：归 explained，不做独立候选
             }
         }
         if (reason == CandidateReason::kArcLike && in_staff_zone && !outside_staff_rows) {
@@ -1020,15 +1025,211 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         candidates.resize(static_cast<std::size_t>(options.max_candidates));
     }
 
-    // 4) 公共字段回填（audit.json 旧字段兼容：bbox/area/ink_ratio/guess 不变）。
-    audit.candidates.reserve(candidates.size());
+    // 4) 候选聚合（site）：同一 cell 内距离 < 1.5deg 或膨胀重叠的残片并成一个可疑站点；
+    //    candidates 输出 sites（component_count 保留在 warning message）。
+    struct Site {
+        Rect box;
+        int area{0};
+        int ink_pixels{0};
+        ResidualGuess guess{ResidualGuess::kOther};
+        CandidateReason reason{CandidateReason::kUnknown};
+        double score{0.0};
+        int component_count{0};
+        bool adjacent_to_explained{false};
+        bool in_tab_zone{false};
+    };
+    const int merge_gap_px = std::max(1, static_cast<int>(std::lround(1.5 * deg)));
+    const auto reason_priority = [](CandidateReason reason) {
+        switch (reason) {
+            case CandidateReason::kHeadLike: return 6;
+            case CandidateReason::kRestLike: return 5;
+            case CandidateReason::kArcLike: return 4;
+            case CandidateReason::kTabDigitLike: return 3;
+            case CandidateReason::kAmbiguousStructural: return 2;
+            case CandidateReason::kUnknown: return 1;
+            default: return 0;
+        }
+    };
+    std::vector<Site> sites;
     for (const CandidateV2& candidate : candidates) {
+        int best = -1;
+        for (std::size_t i = 0; i < sites.size(); ++i) {
+            const Rect& box = sites[i].box;
+            const int dx = std::max(0, std::max(box.x - candidate.box.x1(),
+                                                candidate.box.x - box.x1()));
+            const int dy = std::max(0, std::max(box.y - candidate.box.y1(),
+                                                candidate.box.y - box.y1()));
+            if (dx <= merge_gap_px && dy <= merge_gap_px) {
+                best = static_cast<int>(i);
+                break;
+            }
+        }
+        if (best < 0) {
+            Site site;
+            site.box = candidate.box;
+            site.area = candidate.area;
+            site.ink_pixels = static_cast<int>(std::lround(candidate.ink_ratio *
+                                                           static_cast<double>(candidate.area)));
+            site.guess = candidate.guess;
+            site.reason = candidate.reason;
+            site.score = candidate.score;
+            site.component_count = 1;
+            site.adjacent_to_explained = candidate.adjacent_to_explained;
+            site.in_tab_zone = candidate.in_tab_zone;
+            sites.push_back(site);
+            continue;
+        }
+        Site& site = sites[static_cast<std::size_t>(best)];
+        const int x0 = std::min(site.box.x, candidate.box.x);
+        const int y0 = std::min(site.box.y, candidate.box.y);
+        const int x1 = std::max(site.box.x1(), candidate.box.x1());
+        const int y1 = std::max(site.box.y1(), candidate.box.y1());
+        site.box = Rect{x0, y0, x1 - x0, y1 - y0};
+        site.area += candidate.area;
+        site.ink_pixels += static_cast<int>(std::lround(candidate.ink_ratio *
+                                                        static_cast<double>(candidate.area)));
+        if (reason_priority(candidate.reason) > reason_priority(site.reason)) {
+            site.reason = candidate.reason;
+            site.guess = candidate.guess;
+            site.score = std::max(site.score, candidate.score);
+        }
+        ++site.component_count;
+        site.adjacent_to_explained =
+            site.adjacent_to_explained || candidate.adjacent_to_explained;
+    }
+    // other 降噪：纯结构/文字/未知线残段不保留为 site。
+    int other_suppressed = 0;
+    std::vector<Site> kept_sites;
+    kept_sites.reserve(sites.size());
+    for (Site& site : sites) {
+        if (site.guess == ResidualGuess::kOther && site.reason != CandidateReason::kArcLike &&
+            site.reason != CandidateReason::kAmbiguousStructural) {
+            ++other_suppressed;
+            continue;
+        }
+        if (site.reason == CandidateReason::kAmbiguousStructural &&
+            site.box.height / deg <= 0.30) {
+            ++other_suppressed;
+            continue;  // 薄横条：谱线/弦线/beam 残段（含低填充），不是字形
+        }
+        if (site.in_tab_zone && site.guess == ResidualGuess::kTabDigit &&
+            site.box.width / deg >= 1.2 && site.box.height / deg >= 1.2 &&
+            static_cast<double>(site.ink_pixels) /
+                    static_cast<double>(std::max(1, site.box.width * site.box.height)) <=
+                0.5) {
+            ++structural_suppressed;
+            continue;  // 印刷 TAB tie 括号 "( )"/衬线残段（结构记号，不是数字漏检）
+        }
+        if (site.guess == ResidualGuess::kRest &&
+            static_cast<double>(site.ink_pixels) /
+                    static_cast<double>(std::max(1, site.box.width * site.box.height)) <=
+                0.25 &&
+            site.box.width / deg <= 1.5 && site.box.height / deg <= 1.6) {
+            ++known_limitation_suppressed;
+            continue;  // 聚合后仍是稀疏小字形：印刷弧/噪点，非休止漏检
+        }
+        kept_sites.push_back(site);
+    }
+    std::stable_sort(kept_sites.begin(), kept_sites.end(),
+                     [](const Site& left, const Site& right) {
+                         if (left.area != right.area) {
+                             return left.area > right.area;
+                         }
+                         if (left.box.y != right.box.y) {
+                             return left.box.y < right.box.y;
+                         }
+                         return left.box.x < right.box.x;
+                     });
+    int site_component_total = 0;
+    for (const Site& site : kept_sites) {
+        site_component_total += site.component_count;
+    }
+    // 公共字段回填：candidates 现在表示“可疑站点（site）”，旧字段 bbox/area/ink_ratio/guess 不变。
+    audit.candidates.reserve(kept_sites.size());
+    for (const Site& site : kept_sites) {
         ResidualCandidate out;
-        out.box = candidate.box;
-        out.area = candidate.area;
-        out.ink_ratio = candidate.ink_ratio;
-        out.guess = candidate.guess;
+        out.box = site.box;
+        out.area = site.area;
+        out.ink_ratio = static_cast<double>(site.ink_pixels) /
+                        static_cast<double>(std::max(1, site.box.width * site.box.height));
+        out.guess = site.guess;
         audit.candidates.push_back(out);
+    }
+
+    // 4b) 归一化指标（task-36）：分母只用内容墨迹/已检符号数，不用整页像素。
+    {
+        cv::Mat content_mask;
+        cv::Mat hard_ui_header;
+        cv::bitwise_or(masks.hard_structure, masks.ui, hard_ui_header);
+        cv::bitwise_or(hard_ui_header, masks.header, hard_ui_header);
+        cv::Mat hard_ui_header_inverse;
+        cv::bitwise_not(hard_ui_header, hard_ui_header_inverse);
+        cv::bitwise_and(ink, hard_ui_header_inverse, content_mask);
+        cv::Mat symbol_ink;
+        cv::bitwise_and(content_mask, masks.symbol_shape, symbol_ink);
+        cv::Mat residual_content;
+        cv::bitwise_and(residual, hard_ui_header_inverse, residual_content);
+        const int symbol_ink_pixels = cv::countNonZero(symbol_ink);
+        const int residual_ink_pixels = cv::countNonZero(residual_content);
+        audit.metrics.residual_ink_pixels = residual_ink_pixels;
+        audit.metrics.symbol_ink_pixels = symbol_ink_pixels;
+        const int ink_denominator = residual_ink_pixels + symbol_ink_pixels;
+        audit.metrics.unexplained_ink_rate =
+            ink_denominator > 0
+                ? static_cast<double>(residual_ink_pixels) / ink_denominator
+                : 0.0;
+        audit.metrics.explained_coverage =
+            ink_denominator > 0
+                ? static_cast<double>(symbol_ink_pixels) / ink_denominator
+                : 0.0;
+        int detected_symbols = static_cast<int>(symbols.noteheads.size()) +
+                               static_cast<int>(symbols.stems.size()) +
+                               static_cast<int>(symbols.beams.size()) +
+                               static_cast<int>(symbols.flags.size()) +
+                               static_cast<int>(symbols.connectors.size()) +
+                               static_cast<int>(rests.rests.size());
+        for (const Evidence& evidence : data.evidence) {
+            const bool content = evidence.kind == "tab_digit" ||
+                                 evidence.kind == "tab_tie" ||
+                                 evidence.kind == "tab_mute" ||
+                                 evidence.kind == "tab_slide";
+            if (content) {
+                ++detected_symbols;
+            }
+        }
+        audit.metrics.detected_symbol_count = detected_symbols;
+        audit.metrics.site_count = static_cast<int>(audit.candidates.size());
+        audit.metrics.attachment_components = attachment_suppressed;
+        audit.metrics.residual_components = std::max(0, component_count - 1);
+        audit.metrics.site_rate_per_100_symbols =
+            detected_symbols > 0
+                ? 100.0 * static_cast<double>(audit.candidates.size()) / detected_symbols
+                : 0.0;
+        const int attachment_denominator =
+            attachment_suppressed + audit.metrics.residual_components;
+        audit.metrics.attachment_ratio =
+            attachment_denominator > 0
+                ? static_cast<double>(attachment_suppressed) / attachment_denominator
+                : 0.0;
+        audit.metrics.mask_coverage_hard = mask_stats.hard_ratio;
+        audit.metrics.mask_coverage_soft = mask_stats.soft_ratio;
+        audit.metrics.mask_coverage_symbol = mask_stats.symbol_ratio;
+        audit.metrics.mask_coverage_ui = mask_stats.ui_ratio;
+        audit.metrics.mask_coverage_header = mask_stats.header_ratio;
+        std::vector<double> site_areas_deg2;
+        site_areas_deg2.reserve(audit.candidates.size());
+        for (const ResidualCandidate& candidate : audit.candidates) {
+            site_areas_deg2.push_back(
+                static_cast<double>(candidate.box.width) * candidate.box.height / (deg * deg));
+        }
+        if (!site_areas_deg2.empty()) {
+            std::sort(site_areas_deg2.begin(), site_areas_deg2.end());
+            const std::size_t n = site_areas_deg2.size();
+            audit.metrics.site_area_deg2_median = site_areas_deg2[n / 2];
+            const std::size_t p90_index =
+                std::min(n - 1, static_cast<std::size_t>(std::lround(0.9 * (n - 1))));
+            audit.metrics.site_area_deg2_p90 = site_areas_deg2[p90_index];
+        }
     }
 
     // 5) warning：uncovered_ink 只在有候选时给；无候选走 uncovered_ink_no_candidate；
@@ -1048,7 +1249,8 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                  message + "; residual rejected by gates (area/shape/position/text_like=" +
                      std::to_string(text_like_suppressed) + ", structural=" +
                      std::to_string(structural_suppressed) + ", known_limitation=" +
-                     std::to_string(known_limitation_suppressed) + ")",
+                     std::to_string(known_limitation_suppressed) + ", attachment=" +
+                     std::to_string(attachment_suppressed) + ")",
                  std::nullopt});
         }
     }
@@ -1091,6 +1293,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             " ambiguous_structural=" + std::to_string(ambiguous_structural) +
             " text_like_suppressed=" + std::to_string(text_like_suppressed) +
             " structural_suppressed=" + std::to_string(structural_suppressed) +
+            " attachment_suppressed=" + std::to_string(attachment_suppressed) +
             " known_limitation_suppressed=" + std::to_string(known_limitation_suppressed);
         if (head_like > 0) {
             audit.warnings.push_back({"residual_head", reason_summary, std::nullopt});
@@ -1119,9 +1322,17 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         if (structural_suppressed > 0) {
             audit.warnings.push_back(
                 {"residual_structural_suppressed",
-                 "structural_suppressed=" + std::to_string(structural_suppressed),
+                 "structural_suppressed=" + std::to_string(structural_suppressed) +
+                     " attachment_suppressed=" + std::to_string(attachment_suppressed),
                  std::nullopt});
         }
+        audit.warnings.push_back(
+            {"residual_sites",
+             "sites=" + std::to_string(audit.candidates.size()) +
+                 " components=" + std::to_string(site_component_total) +
+                 " other_suppressed=" + std::to_string(other_suppressed) +
+                 " attachment_suppressed=" + std::to_string(attachment_suppressed),
+             std::nullopt});
     }
     return audit;
 }
