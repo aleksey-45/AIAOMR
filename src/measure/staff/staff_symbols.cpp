@@ -14,6 +14,8 @@
 #include "stem_scan.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -382,8 +384,24 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
     for (const detail::headscan::RawNoteHead& candidate : raw) {
         const GridHit hit = nearest_grid(candidate.cy, grid_y, grid_steps);
         const bool on_line = (hit.index % 2) == 0;
-        const double tolerance = on_line ? options.noteheads.line_tol_deg
-                                         : options.noteheads.space_tol_deg;
+        double tolerance = on_line ? options.noteheads.line_tol_deg
+                                   : options.noteheads.space_tol_deg;
+        // 合法谱线外符头（上方/下方延伸音）：网格外推位附近、且 WZNCC 证据够强时用更松容差
+        // （da_shi cell127/128 的加线上音符）；离谱外线超过 max_gap 的不放宽。
+        const int grid_step =
+            hit.index >= 0 && hit.index < static_cast<int>(grid_steps.size())
+                ? grid_steps[static_cast<std::size_t>(hit.index)]
+                : 0;
+        if (grid_step < -1 || grid_step > 9) {
+            const double gap_deg =
+                grid_step < 0
+                    ? (static_cast<double>(crop.staff_lines.front()) - candidate.cy) / deg
+                    : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
+            if (candidate.weighted_ncc >= options.noteheads.off_staff_min_evidence &&
+                gap_deg <= options.noteheads.off_staff_max_gap_deg) {
+                tolerance = std::max(tolerance, options.noteheads.off_staff_tol_deg);
+            }
+        }
         if (hit.distance / deg > tolerance) {
             result.evidence.push_back({"notehead_off_staff", candidate.box, 0.0,
                                        "notehead_off_staff"});
