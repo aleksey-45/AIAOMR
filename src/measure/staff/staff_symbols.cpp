@@ -177,7 +177,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
     }
     // score_split_no_blank 兜底：staff/TAB 间找不到整行空白时 skeleton 不给子裁片，
     // staff_input 会退回含 staff+TAB 两行的整格图；TAB 弦线/数字会把符头模板扫描压成
-    // 0 候选（da_shi cell96 整格 heads=0、cell88/123 只剩 1）。按已知 tab_lines 切出
+    // 0 候选（整格 heads=0 或只剩 1）。按已知 tab_lines 切出
     // staff 带再读符号；row 多行系统路径不受影响（staff_local_box 已给出）。
     common::Image band_scratch;
     const common::Image* staff_image = &image;
@@ -387,7 +387,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         double tolerance = on_line ? options.noteheads.line_tol_deg
                                    : options.noteheads.space_tol_deg;
         // 合法谱线外符头（上方/下方延伸音）：网格外推位附近、且 WZNCC 证据够强时用更松容差
-        // （da_shi cell127/128 的加线上音符）；离谱外线超过 max_gap 的不放宽。
+        // （加线上/下延伸音）；离谱外线超过 max_gap 的不放宽。
         const int grid_step =
             hit.index >= 0 && hit.index < static_cast<int>(grid_steps.size())
                 ? grid_steps[static_cast<std::size_t>(hit.index)]
@@ -428,6 +428,14 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         head.aspect = static_cast<float>(candidate.aspect);
         head.confidence = static_cast<float>(std::clamp(
             0.5 + 0.5 * candidate.circularity, 0.0, 1.0));
+        if (candidate.rescued) {
+            // 救援符头的 WZNCC/raw 分数进 evidence，便于复核相对门是否合理（M4 诊断）。
+            char label[96];
+            std::snprintf(label, sizeof(label), "raw=%.3f wz=%.3f", candidate.raw_ncc,
+                          candidate.weighted_ncc);
+            result.evidence.push_back(
+                {"notehead_score", candidate.box, candidate.weighted_ncc, label});
+        }
         heads.push_back(head);
     }
 

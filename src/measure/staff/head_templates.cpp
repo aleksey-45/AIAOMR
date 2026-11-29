@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
 #include <opencv2/imgproc.hpp>
 
@@ -198,60 +199,96 @@ const cv::Mat& cached_ellipse_mask(HeadScanScratch& scratch, int cols, int rows,
     return scratch.ellipse_masks.emplace(key, std::move(mask)).first->second;
 }
 
-const std::vector<HeadTemplate>& templates_for_deg(double deg) {
-    static std::map<int, std::vector<HeadTemplate>> cache;
+const std::vector<HeadTemplate>& templates_for_deg(double deg, bool compact) {
+    static std::map<std::pair<int, bool>, std::vector<HeadTemplate>> cache;
     const int key = static_cast<int>(std::lround(deg * 1000.0));
-    auto found = cache.find(key);
+    const auto cache_key = std::make_pair(key, compact);
+    auto found = cache.find(cache_key);
     if (found != cache.end()) {
         return found->second;
     }
     std::vector<HeadTemplate> templates;
-    // 实心族：用 (a, e) 参数化——a=半长轴（尺寸），e=离心率（形状，b=a*sqrt(1-e^2)）。
-    // 2026-11-26 重新测量（1702 个真实实心 head，按 matcher 同口径做椭圆网格 NCC 最优拟合）：
-    // a p25/med/p75 = 0.620/0.660/0.660deg，b/a = 0.603（e≈0.807），角度中位 -35°（p25 -41 / p75 -29）。
-    // 旧参数（a 0.64/0.69、e 0.755/0.775、angle -30）的 a 偏大、b 偏胖、角度偏浅，
-    // 实测 NCC 中位 0.897；新参数 0.62/0.66/0.70 × e 0.785/0.807、angle -35 提升到 0.916。
+    // 实心族：用 (a, e) 参数化——a=半长轴（尺寸，单位 deg=staff spacing），e=离心率（形状，
+    // b=a*sqrt(1-e^2)）。实测 1702 个真实实心 head 按 matcher 同口径拟合：a 0.62/0.66/0.70deg，
+    // b/a≈0.603（e≈0.797），角度中位 -35°。
     constexpr float kSolidAngle = -35.0f;
-    for (float a_axis : {0.62f, 0.66f, 0.70f}) {
-        for (float eccentricity : {0.785f, 0.807f}) {
-            const float width = 2.0f * a_axis;
-            const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
-            templates.push_back(
-                HeadTemplate{ellipse_template_image(width, height, kSolidAngle, deg), width,
-                             height, kSolidAngle, false, TemplateGroup::kSolid});
+    if (compact) {
+        // M4 聚类：实心 5（a0.62/0.66 保留两档 b/a，a0.70 只留一档）+ 二分 2 + 全音符 1 = 8。
+        for (float a_axis : {0.62f, 0.66f, 0.70f}) {
+            for (float eccentricity : {0.785f, 0.807f}) {
+                if (a_axis == 0.70f && eccentricity == 0.807f) {
+                    continue;
+                }
+                const float width = 2.0f * a_axis;
+                const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
+                templates.push_back(
+                    HeadTemplate{ellipse_template_image(width, height, kSolidAngle, deg), width,
+                                 height, kSolidAngle, false, TemplateGroup::kSolid});
+            }
+        }
+    } else {
+        for (float a_axis : {0.62f, 0.66f, 0.70f}) {
+            for (float eccentricity : {0.785f, 0.807f}) {
+                const float width = 2.0f * a_axis;
+                const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
+                templates.push_back(
+                    HeadTemplate{ellipse_template_image(width, height, kSolidAngle, deg), width,
+                                 height, kSolidAngle, false, TemplateGroup::kSolid});
+            }
         }
     }
     // 空心族用「椭圆环」模板（不是实心椭圆）：真实空心头是闭合墨环，实心模板对它 NCC 只有
     // ~0.55–0.59；按实测内/外半轴比画环后 NCC 到 ~0.74–0.76。
-    // 二分：外椭圆满测 a p25/med/p75 = 0.673/0.711/0.730deg、b/a≈0.60–0.62、angle≈-35°、
-    // 环内/外比≈0.58。全音符：a≈0.93–0.95deg、b/a≈0.50、angle≈0°、环比≈0.55。
+    // 二分：a≈0.68–0.72deg、b/a≈0.60–0.62、angle≈-35°、环比≈0.58；
+    // 全音符：a≈0.89–1.01deg、b/a≈0.50、angle≈0°、环比≈0.55。
     constexpr double kHalfRingRatio = 0.58;
-    for (float a_axis : {0.68f, 0.72f}) {
-        for (float eccentricity : {0.785f, 0.807f}) {
+    if (compact) {
+        for (float a_axis : {0.68f, 0.72f}) {
             constexpr float angle = -35.0f;
+            constexpr float eccentricity = 0.807f;
             const float width = 2.0f * a_axis;
             const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
             templates.push_back(HeadTemplate{
                 ellipse_ring_template_image(width, height, angle, deg, kHalfRingRatio), width,
                 height, angle, true, TemplateGroup::kHollowSmall});
         }
+    } else {
+        for (float a_axis : {0.68f, 0.72f}) {
+            for (float eccentricity : {0.785f, 0.807f}) {
+                constexpr float angle = -35.0f;
+                const float width = 2.0f * a_axis;
+                const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
+                templates.push_back(HeadTemplate{
+                    ellipse_ring_template_image(width, height, angle, deg, kHalfRingRatio),
+                    width, height, angle, true, TemplateGroup::kHollowSmall});
+            }
+        }
     }
     constexpr double kWholeRingRatio = 0.55;
-    for (float a_axis : {0.89f, 0.95f, 1.01f}) {
-        for (float eccentricity : {0.848f, 0.872f}) {
-            constexpr float angle = 0.0f;
-            const float width = 2.0f * a_axis;
-            const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
-            templates.push_back(HeadTemplate{
-                ellipse_ring_template_image(width, height, angle, deg, kWholeRingRatio), width,
-                height, angle, true, TemplateGroup::kHollowLarge});
+    if (compact) {
+        constexpr float angle = 0.0f;
+        constexpr float eccentricity = 0.860f;
+        const float width = 2.0f * 0.95f;
+        const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
+        templates.push_back(HeadTemplate{
+            ellipse_ring_template_image(width, height, angle, deg, kWholeRingRatio), width, height,
+            angle, true, TemplateGroup::kHollowLarge});
+    } else {
+        for (float a_axis : {0.89f, 0.95f, 1.01f}) {
+            for (float eccentricity : {0.848f, 0.872f}) {
+                constexpr float angle = 0.0f;
+                const float width = 2.0f * a_axis;
+                const float height = width * std::sqrt(1.0f - eccentricity * eccentricity);
+                templates.push_back(HeadTemplate{
+                    ellipse_ring_template_image(width, height, angle, deg, kWholeRingRatio),
+                    width, height, angle, true, TemplateGroup::kHollowLarge});
+            }
         }
     }
     for (HeadTemplate& head_template : templates) {
         head_template.weight =
             make_template_weight(head_template.image, head_template.hollow_family);
     }
-    return cache.emplace(key, std::move(templates)).first->second;
+    return cache.emplace(cache_key, std::move(templates)).first->second;
 }
-
 }  // namespace aiaomr::measure::detail::headscan

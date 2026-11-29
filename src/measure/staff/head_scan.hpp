@@ -26,6 +26,7 @@ struct RawNoteHead {
     // 诊断：候选生成用的 raw NCC 与复核用的加权 ZNCC（raw 通过时 weighted_ncc 为 0）。
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
+    bool rescued{false};   // WZNCC/几何回退救援路径（dump 诊断用）
 
     NoteHeadFill fill_kind{NoteHeadFill::kFilled};
 };
