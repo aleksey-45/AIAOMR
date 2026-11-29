@@ -154,6 +154,12 @@ frames → order → dedupe → stitch → crop → page(s)
 - `row_partial_covered`/`row_partial_unmerged` 取代旧的 `row_partial_dropped`；
   行 provenance 走 `SystemOrigin.merged_from`（来源帧 + 行区间）与 `merge_confidence`
   （下游 skeleton dump 的 systems.json 可见），精确覆盖的线 ID/接缝页坐标在 warning 文本里。
+- 全局系统目录（约束版，diagnostic）：`row_catalog_built` 汇总帧间组级配准（staff 5 线组 /
+  TAB N 线组的整体平移 + 1D 行投影与 2D strip NCC 复核）与线 ID 聚类结果——linked 帧数、
+  分量数、边残差内点率 consistency、系统数、多帧系统数、staff/tab 完整系统数、目录补线合并数；
+  每系统按质量（完整度 + 行块完整）选源。配准可信度不足（分量数 >1 或 consistency <0.5）时记
+  `row_catalog_degraded`，目录仅作诊断，行输出仍走逐 fragment 配对/覆盖证明路径，保证不回退。
+  目录**不改变**任何行输出/页面像素，只提供多帧观测聚类与选源证据。
 
 ### 3.3 S：滚动条截图/长图
 
