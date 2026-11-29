@@ -21,6 +21,9 @@ target_tab_band_px = 76
 max_pages = 64
 # V 行模式：先逐帧切完整系统行、跨帧去重（partial 行丢弃/warning），再把行打包成页；
 # 行顺序不保证，skeleton 会按每行印刷小节号排序。仅 V 的 system_stitch 路径生效。
+stitch_domain = "ordered_sequence"
+# 输入域显式声明（M4；禁止按文件名/帧数猜）：scan | ordered_sequence | video_row。
+# ordered_sequence=已按捕获顺序排列的 V 截图，保持旧顺序拼接输出；video_row=视频截图逐行切分/去重。
 row_mode = true
 # 诊断/测试：true=跳过“输入顺序可信”检测，强制走行模式（默认 false）。
 row_mode_force = false

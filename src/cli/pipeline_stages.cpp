@@ -64,6 +64,14 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     }
     purify::PurifyOptions options = loaded.take();
     const RunOptions& run = context.run;
+    // M4：输入域显式声明来自 CLI（--stitch-domain），不再按文件名/帧数猜。
+    if (run.stitch_domain_arg == "scan") {
+        options.stitch_domain = purify::StitchDomain::kScan;
+    } else if (run.stitch_domain_arg == "video_row") {
+        options.stitch_domain = purify::StitchDomain::kVideoRow;
+    } else {
+        options.stitch_domain = purify::StitchDomain::kOrderedSequence;
+    }
     // V 默认走系统带拼接：视频截图有 UI 叠层和部分重叠，整帧 NCC 容易把重叠段拼重。
     const bool video_default = cls == recognition::InputClass::kV;
     options.stitch_gaps = run.stitch_gaps || video_default;

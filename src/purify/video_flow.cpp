@@ -161,6 +161,7 @@ common::Rect edge_ui_bounds(const common::Image& image) {
 }  // namespace
 
 Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
+                                 const recognition::ImageProfile& profile,
                                  const PurifyOptions& options) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kV;
@@ -256,11 +257,26 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
                                   "no valid frames to purify");
     }
     std::string stitch_assembly_json;
+    // recognition 行结构声明进 stitch（string_count / rows）：0=未声明，stitch 回退 fragment
+    // 统计，不默认 4 弦。
+    PurifyOptions stitch_options = options;
+    if (profile.string_count > 0) {
+        stitch_options.declared_tab_strings = profile.string_count;
+    }
+    int declared_staff_rows = 0;
+    for (const common::RowKind kind : profile.rows) {
+        if (kind == common::RowKind::kStaff) {
+            ++declared_staff_rows;
+        }
+    }
+    if (declared_staff_rows > 0) {
+        stitch_options.declared_staff_lines = declared_staff_rows * 5;
+    }
 
     StitchOutput stitched;
     if (options.system_stitch) {
         if (stitched.pages.empty()) {
-            stitched = stitch_systems(normalized, masks, options);
+            stitched = stitch_systems(normalized, masks, stitch_options);
             stitch_assembly_json = stitched.assembly_json;
         }
         if (stitched.pages.empty()) {

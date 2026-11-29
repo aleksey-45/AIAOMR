@@ -777,43 +777,11 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
 
 StitchOutput stitch_systems(std::span<const common::Image> images,
                             std::span<const Mask> masks, const PurifyOptions& options) {
-    // 行模式只用于 V 系统带拼接（P/S 不走这里）；row_mode=false 保持旧的“按输入帧顺序”行为。
-    if (!options.row_mode) {
-        return stitch_systems_ordered(images, masks, options);
+    // 输入域显式声明（M4）：不再按文件名/帧数/顺序检测猜路径。
+    if (options.stitch_domain == StitchDomain::kVideoRow) {
+        return stitch_systems_rows(images, masks, options);
     }
-    if (!options.row_mode_force) {
-        // 默认先确认输入顺序是否可信：已有序 V 单元走旧路径，避免行模式重排页/改行图。
-        const OrderedInputCheck check =
-            check_input_order(images, effective_min_overlap(options.min_overlap));
-        if (check.ordered) {
-            StitchOutput ordered = stitch_systems_ordered(images, masks, options);
-            // 入口域按结构证据判定：旧路径若仍留下重复行（行身份重复）→ 改走行模式的行级
-            // 内容去重；无重复则直接返回旧路径输出（不双跑、不按行数差猜）。
-            if (has_duplicate_output_rows(ordered)) {
-                PurifyWarning warning;
-                warning.code = "row_mode_fallback_duplicates";
-                warning.message =
-                    "row mode: ordered stitch left duplicate rows (input order check " +
-                    std::to_string(check.matched) + "/" + std::to_string(check.pairs) +
-                    "); switched to row mode for row-level dedupe";
-                warning.where = std::nullopt;
-                StitchOutput row_output = stitch_systems_rows(images, masks, options);
-                row_output.warnings.push_back(std::move(warning));
-                return row_output;
-            }
-            PurifyWarning warning;
-            warning.code = "row_mode_skipped_ordered_input";
-            warning.message =
-                "row mode skipped: input order looks reliable (" +
-                std::to_string(check.matched) + "/" + std::to_string(check.pairs) +
-                " adjacent frame pairs overlap or merge; ordered output has no duplicate rows); "
-                "used ordered stitch path";
-            warning.where = std::nullopt;
-            ordered.warnings.push_back(std::move(warning));
-            return ordered;
-        }
-    }
-    return stitch_systems_rows(images, masks, options);
+    // scan / ordered_sequence 都走旧顺序拼接（P/S 与已按捕获顺序的 V 截图）。
+    return stitch_systems_ordered(images, masks, options);
 }
-
 }  // namespace aiaomr::purify::detail

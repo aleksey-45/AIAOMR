@@ -59,7 +59,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
             case PurifyClass::kP:
                 return detail::purify_pages(frames, options, profile.min_tab_band_px);
             case PurifyClass::kV:
-                return detail::purify_video(frames, options);
+                return detail::purify_video(frames, profile, options);
             case PurifyClass::kS:
                 return detail::purify_scroll(frames, options);
         }

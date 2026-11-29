@@ -45,6 +45,7 @@ struct RunOptions {
     bool no_review{false};
     bool json{false};
     bool stitch_gaps{false};
+    std::string stitch_domain_arg{"ordered_sequence"};  // --stitch-domain：scan|ordered_sequence|video_row
     bool detect_systems{false};   // --detect-systems：purify 产出 systems[]
     bool restack{false};          // --restack：purify 重排成只含乐谱行的页（隐含 detect）
 };
