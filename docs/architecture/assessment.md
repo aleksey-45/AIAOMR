@@ -563,10 +563,51 @@ M4 的 purify/skeleton 行序/切格变化后，旧 truth 的 `cell` 索引在�
 
 
 
+### 6.4.7 V holdout 扩为 3 首（task-58 / task-59 复锚）
+
+按用户指定，V holdout 扩为 `da_shi_sui_xiong_kou`、`stay_with_me`、`yuai` 三首
+（`eval_harness.HOLDOUT_UNITS`），三者都只 test、不参与任何阈值/规则调参。**task-59（TAB 几何
+最终版落地后）用当前 exe（git `8e704131ab0e`、exe `c73345da6839…`、mtime 2026-11-29 17:30:56）
+重新生成三份 fixed dump，统一放 `build/tmp/eval_fixed/<unit>/dump`（da_shi 不再用 eval_m4），
+并用 `reanchor_audit_truth.py` 重新锚定：三份 truth 全部 **sha256 命中**（da_shi 37/37、
+stay_with_me 33/33、yuai 36/36），**lost/stale = 0**。**
+
+- da_shi_sui_xiong_kou（17 帧，`--stitch-domain video_row`）：measure `2a42476a2394499a…`、
+  skeleton `925856d2a5ebdfc0…`、staff `ef2bb8957847a7d3…`；truth sha `e828aff46247…`。
+  本次 detection 输出 188 cells / 958 notes（与旧固定 dump 的 958 一致；crop 逐字节不变，
+  reanchor 无需改 cell/bbox，只更新 dump 身份与 truth sha）。
+- stay_with_me（12 帧，`ordered_sequence`）：measure `21073d9104e29e8b…`、
+  skeleton `765285740e75b1aa…`；truth sha `bfe9f6b83af4…`。TAB 几何改动后该单元
+  measure/skeleton 输出未变（crop sha 全同），基线保持。
+- yuai（7 帧，`ordered_sequence`）：measure `df79eba1c251a8fc…`、skeleton `c4af9b4bdb208365…`；
+  truth sha `e6792dc2bc1d…`；同样检测输出未变，基线保持。
+- 三首 fixed dump 均已更新到 `build/tmp/eval_fixed/manifest.json`（git/exe sha + 各 dump 文件
+  sha256）；truth 标注带 `measure_crop_sha256`，harness anchor 校验 `ok:Ncells`、stale 0。
+- 最小 stitch truth（可选）本轮**未建**：stay/yuai 的 assembly pair 未人工核对，按 `unverified`
+  处理，不写伪 truth；da_shi stitch truth 仍有效（row P/R=1.0、unique 45/45）。
+
+统一报告（`build/tmp/holdout_baseline/benchmark_r59.{json,md}`，三首都在 eval_fixed，无需
+`--dump-override`）：
+
+| unit | split | dump sha | truth sha | anchor | tp/fp_benign/fn | label-aware P | recall | unexplained_ink | explained_cov | site/100sym | by_label |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| da_shi_sui_xiong_kou | holdout | 897e1dafee | e828aff462 | ok:26cells | 28/7/1 | **0.966** | **0.966** | 0.073 | 0.927 | 11.419 | true_miss 28 / benign 7 / unknown 1 |
+| stay_with_me | holdout | ac45dfbcf8 | bfe9f6b83a | ok:8cells | 8/6/0 | 0.296 | 1.000 | 0.059 | 0.941 | 12.619 | true_miss 8 / benign 6 / unknown 19 |
+| yuai | holdout | cb658e2774 | e6792dc2bc | ok:8cells | 10/6/0 | 0.333 | 1.000 | 0.099 | 0.901 | 19.762 | true_miss 10 / benign 6 / unknown 20 |
+
+读法：da_shi 恢复/保持 **0.9655/0.9655**；stay/yuai 与 task-58 基线完全一致（0.296/1.0、
+0.333/1.0）——两首的 detection 输出在 TAB 几何改动前后逐字节相同，故波动为 0。stay/yuai 是
+**最小 truth**（8 cell/曲），unknown 占比高（19/20），P 被 unknown 拉低（label-aware 口径把
+matched unknown 计入 FP_other）；holdout 用途是“防回归 + 只看趋势”，不作为单次验收绝对值；
+da_shi 仍是主 holdout。后续扩 truth 时优先把 unknown 逐条人工判定。
+
+
+
 ### 6.5 holdout 流程（unit-level）
 
-1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，
-   不参与任何阈值/规则调参；
+1. `eval_harness.HOLDOUT_UNITS` = `("da_shi_sui_xiong_kou", "stay_with_me", "yuai")` 三首；
+   新 V 曲目默认先加入 holdout，不参与任何阈值/规则调参；holdout 只在改动完成后评一次，
+   不按 holdout 结果回调阈值；
 2. 调参只在 `--split dev`（当前 kletka/hanabi，后续 P scan + V video 扩充）上做，记录
    audit/stitch 指标变化；
 3. 每个候选改动在 holdout 上只评估一次（`--split holdout`），报告跟 baseline 对比；
