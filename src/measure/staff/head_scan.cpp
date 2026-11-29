@@ -222,56 +222,6 @@ double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rec
     return static_cast<double>(cv::countNonZero(ink_inside)) / total;
 }
 
-// 谱线外实心符头的局部精定位：高音/低音延伸音常被光束或裁片边缘削弱 raw NCC，
-// 在候选 ±6px 内找“模板椭圆内部实心墨≥0.80 且外圈白≥0.45”的位置；命中返回并把中心
-// 修正到该位置（休止钩/梁端内部发白或外圈被填满，过不了双闸）。
-bool refine_off_staff_solid_head(const cv::Mat& binary, const cv::Mat& line_mask,
-                                 const HeadTemplate& templ, double deg, double cx0, double cy0,
-                                 double* out_cx, double* out_cy, double* out_interior) {
-    const double a_px = std::max(1.0, std::round(0.5 * templ.width_deg * deg));
-    const double b_px = std::max(1.0, std::round(0.5 * templ.height_deg * deg));
-    const int half_w = static_cast<int>(std::lround(a_px)) + 3;
-    const int half_h = static_cast<int>(std::lround(b_px)) + 3;
-    double best = 0.0;
-    for (int dy = -6; dy <= 6; dy += 2) {
-        for (int dx = -6; dx <= 6; dx += 2) {
-            const int cx = static_cast<int>(std::lround(cx0)) + dx;
-            const int cy = static_cast<int>(std::lround(cy0)) + dy;
-            cv::Rect roi(cx - half_w, cy - half_h, 2 * half_w + 1, 2 * half_h + 1);
-            roi &= cv::Rect(0, 0, binary.cols, binary.rows);
-            if (roi.width < 5 || roi.height < 5) {
-                continue;
-            }
-            cv::Mat mask = cv::Mat::zeros(roi.size(), CV_8U);
-            cv::ellipse(mask, cv::Point(cx - roi.x, cy - roi.y),
-                        cv::Size(std::max(1, static_cast<int>(std::lround(a_px))),
-                                 std::max(1, static_cast<int>(std::lround(b_px)))),
-                        templ.angle_deg, 0.0, 360.0, cv::Scalar(255), cv::FILLED);
-            const int total = cv::countNonZero(mask);
-            if (total < 20) {
-                continue;
-            }
-            cv::Mat ink_inside;
-            cv::bitwise_and(binary(roi), mask, ink_inside);
-            const double interior = static_cast<double>(cv::countNonZero(ink_inside)) / total;
-            if (interior < 0.80) {
-                continue;
-            }
-            if (!outer_ring_is_white(binary, line_mask, nullptr, cx, cy, 2.0 * a_px, 2.0 * b_px,
-                                     templ.angle_deg, 1.30, 0.45)) {
-                continue;
-            }
-            if (interior > best) {
-                best = interior;
-                *out_cx = cx;
-                *out_cy = cy;
-                *out_interior = interior;
-            }
-        }
-    }
-    return best >= 0.80;
-}
-
 // 同模板族的相对 WZNCC 门（M4）：用本页已确认（raw NCC 过门）符头的 WZNCC 中位 × 比例
 // 作主门；样本不足时退回绝对门（kSolidHeadWzMin/kWholeNoteWzMin）作为 fallback。
 // 绝对门只作上界：相对门不会比旧门更严（避免丢召回），也不会低过下限 0.50。
@@ -465,9 +415,6 @@ std::vector<RawNoteHead> find_template_noteheads(
             // 额外墨迹，又惩罚“外圈被填满”的黑块/梁端假阳。
             bool solid_rescue = false;
             bool hollow_rescue = false;
-            bool off_staff_blob = false;
-            double off_staff_cx = 0.0;
-            double off_staff_cy = 0.0;
             if (head_template.hollow_family) {
                 if (score < kHollowNccMin) {
                     if (head_template.group != TemplateGroup::kHollowSmall &&
@@ -505,24 +452,7 @@ std::vector<RawNoteHead> find_template_noteheads(
                     patch_cy > static_cast<double>(staff_lines.back()) + 0.75 * deg;
                 const bool by_off_staff = off_staff_position && score >= 0.42 &&
                                           interior >= kOffStaffInteriorInkMin;
-                bool by_off_staff_blob = false;
-                if (off_staff_position && score >= 0.42) {
-                    double blob_cx = 0.0;
-                    double blob_cy = 0.0;
-                    double blob_interior = 0.0;
-                    const double patch_cx =
-                        static_cast<double>(patch_rect.x) + patch_rect.width / 2.0;
-                    if (refine_off_staff_solid_head(binary, line_mask, head_template, deg,
-                                                    patch_cx, patch_cy, &blob_cx, &blob_cy,
-                                                    &blob_interior)) {
-                        by_off_staff_blob = true;
-                        off_staff_blob = true;
-                        off_staff_cx = blob_cx;
-                        off_staff_cy = blob_cy;
-                        weighted_ncc = blob_interior;
-                    }
-                }
-                if (!by_wzncc && !by_interior && !by_off_staff && !by_off_staff_blob) {
+                if (!by_wzncc && !by_interior && !by_off_staff) {
                     continue;
                 }
                 solid_rescue = true;
@@ -564,11 +494,6 @@ std::vector<RawNoteHead> find_template_noteheads(
                     measured_cx = patch_rect.x + sum_x / count;
                     measured_cy = patch_rect.y + sum_y / count;
                 }
-            }
-            if (off_staff_blob) {
-                // 谱线外弱模板候选：中心用“椭圆内实心墨最佳位置”覆盖质心结果。
-                measured_cx = off_staff_cx;
-                measured_cy = off_staff_cy;
             }
 
             const cv::Mat patch_bin = binary(patch_rect);   // 只读：findContours 不改输入

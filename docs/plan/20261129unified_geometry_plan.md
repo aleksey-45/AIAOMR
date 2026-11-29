@@ -499,3 +499,35 @@ staff_gallery 的 staff/measure JSON 逐字节不变。
   evidence `notehead_score`。
 - 回滚：模板数量开关（compact_templates=false 回 16 模板）；相对门样本不足自动回退绝对门；
   evidence 新增不影响任何 gate。
+
+## 12. M5 落地（2026-11-29，staff rescue 死代码删除 + stem px→deg）
+
+### 12.1 删除死代码
+- 删除 `head_scan.cpp` 的 `refine_off_staff_solid_head`（候选 ±6/10px 搜索“椭圆内部墨≥0.80+
+  外圈白≥0.45”）。该函数为早期个别高音列加的特判，当前 6 曲无正例；删除后 off-staff 只保留
+  **deg 外推 + 几何证据**路径（`off_staff_tol_deg`/`off_staff_min_evidence` 已在 staff_symbols）。
+  不再有对应开关/语料名注释。
+- A/B 影响：da_shi heads 1049→1048、stay 691→690（各 1 个原本仅由 blob 搜索救回的弱候选，
+  systems/cells/notes 均不变）；P/kletka、gallery、hanabi 完全不变。
+
+### 12.2 stem px→deg
+- `stem_scan.cpp` 的 drift/attach/width 阈值本就走 `options.drift_max_deg / attach_gap_deg /
+  width_max_deg × deg`（已归一，非固定 px）；本次把最后一个固定 `gap_px=3` 改为
+  `gap_deg{0.15}`（API additive，旧 `gap_px` 标记 deprecated/保留兼容），内部
+  `gap_px = max(1, round(gap_deg × deg))`。
+- A/B：stay stems 674→673、flags 155→154；yuai beams 99→96、flags 78→79（deg 13–15 时
+  gap≈2px 而非旧固定 3px 的差异，可解释）；P/kletka+gallery+hanabi 不变；da_shi notes 958 不变。
+- 剩余 px 清单（staff 内）：
+  | 位置 | 用途 | 处理 |
+  |---|---|---|
+  | `head_scan` WZNCC ±2px 局部对齐、模板 bbox pad ±2/3px、椭圆 mask pad | 抗锯齿/亚像素对齐，非语义阈值 | 保留（imaging/AA） |
+  | `stem_scan` `probe_max +2`、`max(2, …)` 下限 | 扫描窗像素余量/下限 | 保留（≤2px AA 余量） |
+  | `staff_symbols` `first_tab_row-2` band 分隔、band 边界 clamp | 裁片结构分隔/抗锯齿 | 保留（结构像素） |
+  | `beam_scan` `lead+2`、`max(2,…)` 等 | 不在 M5 写作用域，仍属扫描窗像素余量 | 记录，后续可并入 ImagingParams |
+  | `staff_common/rest` `*_px` 配置 | 谱线行/断口像素余量 | 保留（≤3px AA/结构） |
+
+### 12.3 测试/spec
+- `aiaomr_measure_tests` 44 cases/223 assertions、`aiaomr_skeleton_tests` 46/289、`ctest` 7/7。
+- `docs/spec/measure_spec.md` staff/beam 段更新：off-staff 无 blob 搜索；stem gap_deg。
+- 回滚：blob 删除不可逆但影响仅 2 个弱候选（已记录）；gap 转换可通过 `gap_deg` 调回固定
+  `gap_px`（字段保留，读取处可恢复）。
