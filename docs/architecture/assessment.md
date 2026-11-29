@@ -213,6 +213,7 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
 | skeleton measure count | 精确相等 | 与 truth/expected |
 | measure note F1 | ≥0.90 | 有 truth 的单元 |
 | measure tab_slide_notes | P 单元：expected>0 完全匹配、expected=0 则 0 误报；V 单元：记录（不设门） | 滑音 `(cell,string,fret,slide)` 多重集；old_man_and_sea 2/2 硬门；V/hanabi 画面存在真实斜线但 GP truth 缺 slides 记录（truth 缺口）→ 只记录，等 truth 补齐再开硬门 |
+| measure residual audit | 记录，不设硬门 | `<dump>/measure/audit.json` 的疑似漏检候选：cells_with_candidates / candidates（按 guess head/rest/tab_digit/other）/ uncovered_ratio_max / warnings；record-only，阈值标定后再开门；基线 P 与 V/hanabi 候选应为 0；da_shi 有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）；缺 audit.json 显示 pending |
 | measure measure-exact | ≥0.80 | 整小节全对率 |
 | staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
 | staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
