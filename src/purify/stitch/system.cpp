@@ -786,25 +786,18 @@ StitchOutput stitch_systems(std::span<const common::Image> images,
         const OrderedInputCheck check =
             check_input_order(images, effective_min_overlap(options.min_overlap));
         if (check.ordered) {
-            int ordered_rows = 0;
-            StitchOutput ordered = stitch_systems_ordered(images, masks, options, &ordered_rows);
-            // 旧路径的相邻带去重对“帧缝切半/跳帧”输入可能不足（会留下重复行）。
-            // 行数明显多于行模式的 unique 行数时，说明旧输出里还有重复行 → 改用行模式
-            // 的行级内容去重输出。无重复的有序单元行数不满足回退条件，
-            // 仍返回旧路径，输出与基线逐字节一致。
-            int row_mode_rows = 0;
-            StitchOutput row_output = stitch_systems_rows(images, masks, options, &row_mode_rows);
-            constexpr int kFallbackExtraRows = 2;
-            if (ordered_rows > row_mode_rows + kFallbackExtraRows) {
+            StitchOutput ordered = stitch_systems_ordered(images, masks, options);
+            // 入口域按结构证据判定：旧路径若仍留下重复行（行身份重复）→ 改走行模式的行级
+            // 内容去重；无重复则直接返回旧路径输出（不双跑、不按行数差猜）。
+            if (has_duplicate_output_rows(ordered)) {
                 PurifyWarning warning;
                 warning.code = "row_mode_fallback_duplicates";
                 warning.message =
-                    "row mode: ordered stitch produced " + std::to_string(ordered_rows) +
-                    " rows vs " + std::to_string(row_mode_rows) +
-                    " unique rows from row mode (input order check " +
+                    "row mode: ordered stitch left duplicate rows (input order check " +
                     std::to_string(check.matched) + "/" + std::to_string(check.pairs) +
                     "); switched to row mode for row-level dedupe";
                 warning.where = std::nullopt;
+                StitchOutput row_output = stitch_systems_rows(images, masks, options);
                 row_output.warnings.push_back(std::move(warning));
                 return row_output;
             }
@@ -813,9 +806,8 @@ StitchOutput stitch_systems(std::span<const common::Image> images,
             warning.message =
                 "row mode skipped: input order looks reliable (" +
                 std::to_string(check.matched) + "/" + std::to_string(check.pairs) +
-                " adjacent frame pairs overlap or merge; ordered rows=" +
-                std::to_string(ordered_rows) + ", row-mode unique rows=" +
-                std::to_string(row_mode_rows) + "); used ordered stitch path";
+                " adjacent frame pairs overlap or merge; ordered output has no duplicate rows); "
+                "used ordered stitch path";
             warning.where = std::nullopt;
             ordered.warnings.push_back(std::move(warning));
             return ordered;
