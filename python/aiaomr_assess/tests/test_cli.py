@@ -156,7 +156,7 @@ def test_manifest_stitch_domain_valid_and_invalid() -> None:
 
 def test_stitch_domain_has_expected_units() -> None:
     """V manifest 必须显式 stitch_domain；P 可省略（这里只校验 V）。"""
-    expected = {"da_shi_sui_xiong_kou": "video_row", "hanabi": "ordered_sequence",
+    expected = {"da_shi_sui_xiong_kou": "ordered_sequence", "hanabi": "ordered_sequence",
                 "stay_with_me": "ordered_sequence", "yuai": "ordered_sequence"}
     for unit, domain in expected.items():
         path = ROOT / "assessment" / "V" / unit / "manifest.json"
@@ -202,3 +202,121 @@ def test_main_rejects_unknown_stitch_domain(tmp_path: Path, monkeypatch) -> None
                      "--report", str(tmp_path / "report.json"),
                      "--review-root", str(tmp_path / "review")])
     assert code == cli.EXIT_TOOL_ERROR
+
+# --------------------------- task-69：页语义硬门 / frame_order 语义 ---------------------------
+
+
+def _page(unit, report):
+    return cli.page_semantics_checks(unit, report)
+
+
+def _gate_unit(manifest: dict, cls: str = "V", names: tuple[str, ...] = ("page_001.png",)):
+    return SimpleNamespace(cls=cls, unit_id="u", manifest=manifest,
+                           images=[Path(name) for name in names])
+
+
+def test_parse_page_source_frames() -> None:
+    assert cli.parse_page_source_frames("frame_003") == [3]
+    assert cli.parse_page_source_frames("frame_000..frame_003") == [0, 1, 2, 3]
+    assert cli.parse_page_source_frames("frame_002+frame_001") == [2, 1]
+    assert cli.parse_page_source_frames("page_001") is None
+    assert cli.parse_page_source_frames("") is None
+
+
+def test_page_semantics_preserve_mode_pass_and_fail() -> None:
+    unit = _gate_unit({"stitch_domain": "ordered_sequence",
+                       "preserve_input_pages": True},
+                      names=("page_001.png", "page_002.png"))
+    ok = _page(unit, {"pages": [{"source_id": "frame_000"},
+                                 {"source_id": "frame_001"}]})
+    assert ok["page_semantics_mode"] == "preserve_input_pages"
+    assert ok["page_gate_ok"] is True
+    # 单帧超高切页：同帧两页允许（1 帧输入 -> 2 页）
+    split_unit = _gate_unit({"stitch_domain": "ordered_sequence",
+                             "preserve_input_pages": True}, names=("page_001.png",))
+    split = _page(split_unit, {"pages": [{"source_id": "frame_000"},
+                                          {"source_id": "frame_000"}]})
+    assert split["page_gate_ok"] is True
+    # 混合 sources：直接 fail
+    mixed = _page(unit, {"pages": [{"source_id": "frame_000+frame_001"}]})
+    assert mixed["page_gate_ok"] is False
+    assert any("sources 不唯一" in line for line in mixed["page_gate_failures"])
+    # page_001 不是 frame 0 / 页序错
+    bad_first = _page(unit, {"pages": [{"source_id": "frame_001"},
+                                        {"source_id": "frame_000"}]})
+    assert bad_first["page_gate_ok"] is False
+
+
+def test_page_semantics_ordered_scroll_allows_mixed_sources() -> None:
+    unit = _gate_unit({"stitch_domain": "ordered_sequence"},
+                      names=("page_001.png", "page_002.png", "page_003.png"))
+    report = {"pages": [{"source_id": "frame_000..frame_001"},
+                         {"source_id": "frame_001+frame_002"}]}
+    checks = _page(unit, report)
+    assert checks["page_semantics_mode"] == "ordered_scroll"
+    assert checks["page_gate_ok"] is True
+    # 旧滚动允许拼接/去重重排页序，但 page_001 必须从 frame 0 开始
+    reordered = _page(unit, {"pages": [{"source_id": "frame_000"},
+                                       {"source_id": "frame_002"},
+                                       {"source_id": "frame_001"}]})
+    assert reordered["page_gate_ok"] is True
+    assert reordered["page_order_monotonic"] is False
+    bad = _page(unit, {"pages": [{"source_id": "frame_001"}]})
+    assert bad["page_gate_ok"] is False
+    # page_001 拼贴全部帧（整首视频）必须 fail
+    collage = _page(unit, {"pages": [{"source_id": "frame_000+frame_001+frame_002"},
+                                     {"source_id": "frame_000"}]})
+    assert collage["page_gate_ok"] is False
+    assert any("跨度过大" in line for line in collage["page_gate_failures"])
+
+
+def test_page_semantics_scan_mode() -> None:
+    unit = _gate_unit({}, cls="P", names=("a.png", "b.png"))
+    checks = _page(unit, {"pages": [{"source_id": "page_001.png"},
+                                     {"source_id": "page_002.png"}]})
+    assert checks["page_semantics_mode"] == "scan_pages"
+    assert checks["page_gate_ok"] is True
+    bad = _page(unit, {"pages": [{"source_id": "page_001"}]})
+    assert bad["page_gate_ok"] is False
+
+
+def test_page_semantics_video_row_checks_frame_range() -> None:
+    unit = _gate_unit({"stitch_domain": "video_row"},
+                      names=("page_001.png", "page_002.png"))
+    checks = _page(unit, {"pages": [{"source_id": "frame_001+frame_000"}]})
+    assert checks["page_semantics_mode"] == "video_row"
+    assert checks["page_gate_ok"] is True
+    bad = _page(unit, {"pages": [{"source_id": "frame_009"}]})
+    assert bad["page_gate_ok"] is False
+
+
+def test_frame_order_semantics_and_page_scope_deprecated() -> None:
+    unit = _gate_unit({"frame_order": "top_to_bottom", "page_scope": [1, 2]},
+                      names=("page_001.png", "page_002.png"))
+    checks = cli.frame_order_checks(unit)
+    assert checks["frame_order_semantic"] is True
+    assert checks["frame_order_gate_ok"] is True
+    assert checks["page_scope_present"] is True
+    assert checks["page_scope_deprecated"] is True
+    unsorted = _gate_unit({"frame_order": "top_to_bottom"},
+                          names=("page_002.png", "page_001.png"))
+    assert cli.frame_order_checks(unsorted)["frame_order_semantic"] is False
+    declared = _gate_unit({"frame_order": "top_to_bottom",
+                           "frame_order_source": "manifest"},
+                          names=("page_002.png", "page_001.png"))
+    assert cli.frame_order_checks(declared)["frame_order_semantic"] is True
+
+
+def test_report_shows_page_gate_section() -> None:
+    from aiaomr_assess import report as report_mod
+    unit = {"class": "V", "id": "u", "status": "pass", "mode": "measure",
+            "checks": {"page_gate_ok": True, "frame_order_gate_ok": True,
+                        "page_semantics_mode": "ordered_scroll",
+                        "page_count": 2, "page_count_expected": 2,
+                        "page_gate_failures": [],
+                        "page_sources": [{"page": 0, "source_id": "frame_000..frame_001",
+                                           "frames": [0, 1]}]}}
+    md = report_mod.render_markdown({"until": "measure", "units": [unit],
+                                     "summary": {"pass": 1}})
+    assert "## 页面语义（page gate：purify pages/sources）" in md
+    assert "ok (ordered_scroll)" in md

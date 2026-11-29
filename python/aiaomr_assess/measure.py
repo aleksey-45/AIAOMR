@@ -361,6 +361,7 @@ def audit_summary(audit: AuditDump | None, error: str = "") -> dict[str, Any]:
     if audit is None:
         return {"present": False, "error": error, "schema_version": None, "cells": 0,
                 "cells_with_candidates": 0, "candidates": 0,
+                "candidates_removed": False,
                 "by_guess": {guess: 0 for guess in AUDIT_GUESSES},
                 "uncovered_ratio_max": 0.0, "warnings": 0}
     by_guess = {guess: 0 for guess in AUDIT_GUESSES}
@@ -377,9 +378,12 @@ def audit_summary(audit: AuditDump | None, error: str = "") -> dict[str, Any]:
         for candidate in cell["candidates"]:
             guess = candidate["guess"]
             by_guess[guess] = by_guess.get(guess, 0) + 1
+    summary = audit.summary or {}
     return {"present": True, "error": error, "schema_version": audit.schema_version,
             "cells": len(audit.cells), "cells_with_candidates": cells_with_candidates,
-            "candidates": candidates_total, "by_guess": by_guess,
+            "candidates": candidates_total,
+            "candidates_removed": bool(summary.get("candidates_removed", False)),
+            "by_guess": by_guess,
             "uncovered_ratio_max": round(ratio_max, 6), "warnings": warnings_total}
 
 
