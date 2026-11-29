@@ -168,6 +168,18 @@ void dump_set(const PurifiedSet& set,
     if (doc.pages.empty()) {
         return;
     }
+    // 行模式 assembly 诊断（只读；schema 见 docs/spec/purify_spec.md §7.2）。
+    // 写失败不影响主流程（与其余 dump 一致，CLI 不感知）。
+    if (!set.report.stitch_assembly_json.empty() && options.json) {
+        std::ofstream assembly_stream(options.dir / "stitch_assembly.json",
+                                      std::ios::binary);
+        if (assembly_stream) {
+            assembly_stream << set.report.stitch_assembly_json;
+            if (set.report.stitch_assembly_json.back() != '\n') {
+                assembly_stream << "\n";
+            }
+        }
+    }
     if (options.json) {
         if (has_systems(set)) {
             write_systems_json(set, options.dir / "systems.json");

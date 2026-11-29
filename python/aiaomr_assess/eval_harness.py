@@ -221,6 +221,98 @@ def _pair_key(left: dict[str, int], right: dict[str, int]) -> tuple:
                          (int(right["frame"]), int(right["band"])))))
 
 
+ASSEMBLY_SCHEMA_VERSION = 1
+ASSEMBLY_FILE = "stitch_assembly.json"
+
+
+def load_stitch_assembly(dump_dir: Path) -> dict[str, Any] | None:
+    """读取 <dump>/purify/stitch_assembly.json（schema v1）；缺失/坏文件返回 None。"""
+    path = Path(dump_dir) / "purify" / ASSEMBLY_FILE
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or data.get("schema_version") != ASSEMBLY_SCHEMA_VERSION:
+        return None
+    return data
+
+
+def _observation_ref(value: Any) -> tuple[int, int] | None:
+    if not isinstance(value, dict):
+        return None
+    frame, band = value.get("frame"), value.get("band")
+    if not isinstance(frame, int) or not isinstance(band, int):
+        return None
+    return (frame, band)
+
+
+def parse_stitch_actual_from_assembly(assembly: dict[str, Any]) -> dict[str, Any]:
+    """从 assembly decisions 解析实际 duplicate/merged/covered/unmerged。
+
+    与 parse_stitch_actual(report warnings) 返回同构结构；truth 以 observation 集合匹配，
+    observation 的 frame/band 是稳定身份（content_hash 只用于跨跑稳定性）。
+    """
+    pairs: dict[str, dict[tuple, dict[str, Any]]] = {
+        "duplicate": {}, "merged": {}, "covered": {}}
+    unmerged: set[tuple[int, int]] = set()
+    for decision in assembly.get("decisions") or []:
+        if not isinstance(decision, dict):
+            continue
+        kind = str(decision.get("decision") or "")
+        if kind == "unmerged":
+            ref = _observation_ref(decision.get("fragment"))
+            if ref is not None:
+                unmerged.add(ref)
+            continue
+        if kind == "merged":
+            left = _observation_ref(decision.get("fragment_a"))
+            right = _observation_ref(decision.get("fragment_b"))
+        elif kind in ("covered", "duplicate"):
+            left = _observation_ref(decision.get("fragment"))
+            right = _observation_ref(decision.get("partner"))
+        else:
+            continue
+        if left is None or right is None:
+            continue
+        pairs[kind][_pair_key(_ref(*left), _ref(*right))] = {
+            "a": _ref(*left), "b": _ref(*right)}
+    return {"pairs": pairs, "unmerged": unmerged}
+
+
+def _assembly_observation_ids(assembly: dict[str, Any], limit: int = 8) -> list[str]:
+    ids: list[str] = []
+    for fragment in assembly.get("fragments") or []:
+        value = fragment.get("observation_id") if isinstance(fragment, dict) else None
+        if isinstance(value, str) and value:
+            ids.append(value)
+        if len(ids) >= limit:
+            break
+    return ids
+
+
+def assembly_duplicate_leakage(assembly: dict[str, Any],
+                               expected_unique: int | None) -> dict[str, Any]:
+    """输出里同一 observation 被两条 output_rows 复用 = 重复泄漏。"""
+    counts: dict[tuple[int, int], int] = {}
+    for row in assembly.get("output_rows") or []:
+        if not isinstance(row, dict):
+            continue
+        for source in row.get("sources") or []:
+            ref = _observation_ref(source)
+            if ref is not None:
+                counts[ref] = counts.get(ref, 0) + 1
+    reused = sorted(ref for ref, count in counts.items() if count > 1)
+    metrics = assembly.get("metrics") or {}
+    unique_rows = metrics.get("unique_rows")
+    extra = 0
+    if isinstance(unique_rows, int) and isinstance(expected_unique, int):
+        extra = max(0, unique_rows - expected_unique)
+    return {"reused_observations": reused, "reused_count": len(reused),
+            "extra_unique_rows": extra, "leakage": len(reused) + extra}
+
+
 def parse_stitch_actual(purify_report: dict[str, Any]) -> dict[str, Any]:
     """从 purify report warnings 解析实际 duplicate/merged/covered/unmerged。"""
     pairs: dict[str, dict[tuple, dict[str, Any]]] = {
@@ -269,7 +361,12 @@ def evaluate_stitch(dump_dir: Path, truth: dict[str, Any],
         return result
     purify_report = json.loads(report_path.read_text(encoding="utf-8"))
     skeleton = json.loads(skeleton_path.read_text(encoding="utf-8"))
-    actual = parse_stitch_actual(purify_report)
+    assembly = load_stitch_assembly(dump_dir)
+    assembly_present = assembly is not None
+    if assembly_present:
+        actual = parse_stitch_actual_from_assembly(assembly)
+    else:
+        actual = parse_stitch_actual(purify_report)
     truth_pairs: dict[str, set[tuple]] = {"duplicate": set(), "merged": set(),
                                           "covered": set()}
     for item in truth.get("relation_pairs") or []:
@@ -302,7 +399,16 @@ def evaluate_stitch(dump_dir: Path, truth: dict[str, Any],
     unique_actual = len(skeleton.get("systems") or [])
     unique_expected = truth.get("expected_unique_rows")
     unmerged_correct = truth_unmerged == set(actual["unmerged"])
+    duplicate_leakage = (assembly_duplicate_leakage(assembly, unique_expected)
+                         if assembly_present else None)
     result.update({
+        "assembly_present": assembly_present,
+        "assembly_schema_version": (assembly.get("schema_version")
+                                    if assembly_present else None),
+        "observation_ids_sample": (_assembly_observation_ids(assembly)
+                                   if assembly_present else []),
+        "assembly_metrics": (assembly.get("metrics") if assembly_present else None),
+        "duplicate_leakage": duplicate_leakage,
         "source_frames": purify_report.get("input_frames"),
         "output_pages": purify_report.get("output_pages"),
         "row_tp": row_tp, "row_fp": row_fp, "row_fn": row_fn,
@@ -472,18 +578,21 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("## stitch（V row-mode）")
     lines.append("")
-    lines.append("| unit | split | row P | row R | row F1 | merge P | unmerged ok | "
-                 "unique rows act/exp |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| unit | split | assembly | row P | row R | row F1 | merge P | "
+                 "unmerged ok | unique rows act/exp | dup leakage |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for row in report.get("units") or []:
         if row.get("kind") != "stitch" or row.get("skipped"):
             continue
+        leakage = row.get("duplicate_leakage") or {}
         lines.append(
             f"| {row.get('unit')} | {row.get('split')} | "
+            f"{'v1' if row.get('assembly_present') else '—'} | "
             f"{_fmt(row.get('row_precision'))} | {_fmt(row.get('row_recall'))} | "
             f"{_fmt(row.get('row_f1'))} | {_fmt(row.get('merge_precision'))} | "
             f"{'yes' if row.get('unmerged_correct') else 'no'} | "
-            f"{row.get('unique_rows_actual')}/{row.get('unique_rows_expected')} |")
+            f"{row.get('unique_rows_actual')}/{row.get('unique_rows_expected')} | "
+            f"{leakage.get('leakage', '—')} |")
     lines.append("")
     lines.append("## 聚合（micro）")
     lines.append("")
@@ -544,6 +653,8 @@ if __name__ == "__main__":
     raise SystemExit(main())
 
 
-__all__ = ["DEV_UNITS", "HOLDOUT_UNITS", "aggregate", "domain_of", "evaluate_audit",
-           "evaluate_stitch", "main", "parse_stitch_actual", "render_markdown",
-           "run_harness", "split_of"]
+__all__ = ["ASSEMBLY_FILE", "ASSEMBLY_SCHEMA_VERSION", "DEV_UNITS", "HOLDOUT_UNITS",
+           "aggregate", "assembly_duplicate_leakage", "domain_of", "evaluate_audit",
+           "evaluate_stitch", "load_stitch_assembly", "main", "parse_stitch_actual",
+           "parse_stitch_actual_from_assembly", "render_markdown", "run_harness",
+           "split_of"]
