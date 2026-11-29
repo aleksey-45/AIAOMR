@@ -146,6 +146,101 @@ def test_evaluate_stitch_metrics(tmp_path: Path) -> None:
     assert result["row_recall"] == 1.0
 
 
+def _write_stitch_assembly(dump_dir: Path, systems: int,
+                           assembly: dict) -> None:
+    _write_stitch_dump(dump_dir, systems=systems, warnings=[])
+    (dump_dir / "purify" / "stitch_assembly.json").write_text(
+        json.dumps(assembly), encoding="utf-8")
+
+
+def _assembly_payload(decisions: list[dict], output_rows: list[dict],
+                      unique_rows: int) -> dict:
+    return {
+        "schema_version": 1, "layer": "purify_stitch_assembly",
+        "domain": "video_row",
+        "declared": {"staff_lines": 5, "tab_strings": 4, "source": "layout_prior"},
+        "fragments": [
+            {"frame": 0, "band": 0, "observation_id": "f0b0-11111111",
+             "content_hash": "11111111"},
+            {"frame": 1, "band": 0, "observation_id": "f1b0-22222222",
+             "content_hash": "22222222"},
+        ],
+        "authoritative_rows": [], "decisions": decisions,
+        "output_rows": output_rows,
+        "metrics": {"unique_rows": unique_rows, "covered": 1, "merged": 1,
+                    "unmerged": 0, "duplicate": 1},
+    }
+
+
+def test_evaluate_stitch_prefers_assembly_and_counts_leakage(tmp_path: Path) -> None:
+    dump_dir = tmp_path / "dump"
+    assembly = _assembly_payload(
+        decisions=[
+            {"decision": "merged",
+             "fragment_a": {"frame": 6, "band": 3},
+             "fragment_b": {"frame": 7, "band": 0}},
+            {"decision": "covered",
+             "fragment": {"frame": 3, "band": 3},
+             "partner": {"frame": 4, "band": 2}},
+            {"decision": "duplicate",
+             "fragment": {"frame": 0, "band": 1},
+             "partner": {"frame": 1, "band": 0}},
+        ],
+        output_rows=[
+            {"index": 0, "sources": [{"frame": 0, "band": 0}]},
+            {"index": 1, "sources": [{"frame": 0, "band": 0}]},  # 复用 → leakage
+        ],
+        unique_rows=3,
+    )
+    _write_stitch_assembly(dump_dir, systems=3, assembly=assembly)
+    truth = {
+        "schema_version": 1, "layer": "purify_stitch", "unit": "unit_a",
+        "class": "V", "domain": "V_row", "expected_unique_rows": 3,
+        "relation_pairs": [
+            {"relation": "duplicate", "a": {"frame": 0, "band": 1},
+             "b": {"frame": 1, "band": 0}, "evidence": "dup"},
+            {"relation": "merged", "a": {"frame": 6, "band": 3},
+             "b": {"frame": 7, "band": 0}, "evidence": "merge"},
+            {"relation": "covered", "a": {"frame": 3, "band": 3},
+             "b": {"frame": 4, "band": 2}, "evidence": "covered"},
+        ],
+        "unmerged": [], "notes": "synthetic",
+    }
+    result = eval_harness.evaluate_stitch(dump_dir, truth)
+    assert result["assembly_present"] is True
+    assert result["assembly_schema_version"] == 1
+    assert result["row_tp"] == 3 and result["row_fp"] == 0 and result["row_fn"] == 0
+    assert result["row_precision"] == 1.0 and result["row_recall"] == 1.0
+    assert result["merge_precision"] == 1.0
+    assert result["unique_rows_match"] is True
+    leakage = result["duplicate_leakage"]
+    assert leakage["reused_observations"] == [(0, 0)]
+    assert leakage["leakage"] >= 1
+    assert result["observation_ids_sample"] == ["f0b0-11111111", "f1b0-22222222"]
+
+
+def test_evaluate_stitch_falls_back_when_assembly_schema_bad(tmp_path: Path) -> None:
+    dump_dir = tmp_path / "dump"
+    _write_stitch_dump(dump_dir, systems=2, warnings=[
+        {"code": "row_partial_merged",
+         "message": "row mode: merged partial row frame 6 band 3 [a,b) + frame 7 band 0 [c,d)"},
+    ])
+    (dump_dir / "purify" / "stitch_assembly.json").write_text(
+        json.dumps({"schema_version": 99}), encoding="utf-8")
+    truth = {
+        "schema_version": 1, "layer": "purify_stitch", "unit": "unit_a",
+        "class": "V", "domain": "V_row", "expected_unique_rows": 2,
+        "relation_pairs": [
+            {"relation": "merged", "a": {"frame": 6, "band": 3},
+             "b": {"frame": 7, "band": 0}, "evidence": "merge"},
+        ],
+        "unmerged": [], "notes": "synthetic",
+    }
+    result = eval_harness.evaluate_stitch(dump_dir, truth)
+    assert result["assembly_present"] is False
+    assert result["row_tp"] == 1
+
+
 def test_domain_and_split_rules() -> None:
     assert eval_harness.domain_of({"class": "P"}, None) == "P_scan"
     assert eval_harness.domain_of({"class": "V"}, {"warnings": []}) == "V_video"

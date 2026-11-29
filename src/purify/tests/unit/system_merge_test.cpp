@@ -335,6 +335,21 @@ TEST_CASE("row mode: 乱序帧只保留完整行、跨帧去重后打包成页",
     for (std::size_t index = 0; index < again.pages.size(); ++index) {
         CHECK(again.pages[index].image.height == shuffled_out.pages[index].image.height);
     }
+    // M1 assembly dump：只读诊断 JSON（schema/observation ID/行数一致），不参与拼接输出。
+    REQUIRE_FALSE(ordered_out.assembly_json.empty());
+    const aiaomr::common::Json assembly =
+        aiaomr::common::Json::parse(ordered_out.assembly_json);
+    CHECK(assembly.at("schema_version") == 1);
+    CHECK(assembly.at("layer") == "purify_stitch_assembly");
+    CHECK(assembly.at("domain") == "video_row");
+    CHECK(assembly.at("metrics").at("unique_rows") == total_rows(ordered_out));
+    CHECK(assembly.at("output_rows").size() ==
+          static_cast<std::size_t>(total_rows(ordered_out)));
+    REQUIRE_FALSE(assembly.at("fragments").empty());
+    for (const aiaomr::common::Json& fragment : assembly.at("fragments")) {
+        CHECK(fragment.at("observation_id").get<std::string>().rfind("f", 0) == 0);
+        CHECK(fragment.at("content_hash").get<std::string>().size() == 8);
+    }
 }
 
 TEST_CASE("row mode: 有序输入自动回旧拼接路径、乱序才走行模式", "[purify][system][row]") {

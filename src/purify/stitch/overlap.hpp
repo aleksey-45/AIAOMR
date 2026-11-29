@@ -4,6 +4,7 @@
 // 只用行投影/NCC，不使用特征点，保证同输入同输出。
 
 #include <span>
+#include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -44,6 +45,9 @@ struct StitchedPage {
 struct StitchOutput {
     std::vector<StitchedPage> pages;
     std::vector<PurifyWarning> warnings;
+    // 行模式 assembly 诊断（schema 见 docs/spec/purify_spec.md §7.2）；空=不产。
+    // 只由 stitch_systems_rows 填，dump 时原样写 <dump>/purify/stitch_assembly.json。
+    std::string assembly_json;
 };
 
 // order 为 images 的下标序列（自上而下）。重叠不足时输出多页 + low_overlap。

@@ -255,10 +255,13 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
         return common::make_error(common::ErrorCode::kImageInvalid,
                                   "no valid frames to purify");
     }
+    std::string stitch_assembly_json;
+
     StitchOutput stitched;
     if (options.system_stitch) {
         if (stitched.pages.empty()) {
             stitched = stitch_systems(normalized, masks, options);
+            stitch_assembly_json = stitched.assembly_json;
         }
         if (stitched.pages.empty()) {
             add_warning(set.report.warnings, "system_stitch_fallback",
@@ -269,6 +272,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
                 identity[index] = static_cast<int>(index);
             }
             stitched = stitch_sequence(normalized, masks, identity, options);
+            stitch_assembly_json.clear();
         }
     } else {
         // 整帧路径：帧序由调用方给定（V 的捕获顺序 = 自上而下），只做相邻去重、不重排。
@@ -279,6 +283,7 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
         stitched = stitch_sequence(normalized, masks, ordered.order, options);
     }
     append_warnings(set.report.warnings, stitched.warnings);
+    set.report.stitch_assembly_json = stitch_assembly_json;
     append_stitched_pages(stitched, source_map, "frame_", options, set);
     if (set.pages.empty()) {
         return common::make_error(common::ErrorCode::kPurifyFailed,

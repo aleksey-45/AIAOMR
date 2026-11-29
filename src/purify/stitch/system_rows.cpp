@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -60,6 +62,39 @@ struct RowCandidate {
     double confidence{1.0};
 };
 
+// FNV-1a：observation 内容 hash（只作为稳定 ID 的一部分，不参与任何判定）。
+std::uint32_t content_hash_bytes(const std::vector<uint8_t>& bytes) {
+    std::uint32_t hash = 2166136261u;
+    for (const uint8_t value : bytes) {
+        hash ^= value;
+        hash *= 16777619u;
+    }
+    return hash;
+}
+
+std::string hex8(std::uint32_t value) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::string text(8, '0');
+    for (int index = 7; index >= 0; --index) {
+        text[static_cast<std::size_t>(index)] = kDigits[value & 0xFu];
+        value >>= 4;
+    }
+    return text;
+}
+
+std::string observation_id_text(std::size_t frame, std::size_t band,
+                                std::uint32_t content_hash) {
+    return "f" + std::to_string(frame) + "b" + std::to_string(band) + "-" +
+           hex8(content_hash);
+}
+
+std::uint16_t line_id_mask(int count) {
+    if (count <= 0) {
+        return 0;
+    }
+    return static_cast<std::uint16_t>((1u << std::min(count, 16)) - 1u);
+}
+
 bool band_is_complete_row(const SystemBand& band) {
     return band.staff_lines >= kRowCompleteStaffLines && band.tab_lines >= kRowMinTabLines;
 }
@@ -109,9 +144,12 @@ std::size_t find_root(std::vector<std::size_t>& parent, std::size_t index) {
 // 行去重：任意两行的行结构一致 + 内容 NCC + 号行 NCC 时并成一组，每组保留一版；
 // 同一帧的两行不可能同内容，所以一组里不能出现同一帧的两行（含合并行的两帧）。
 // 返回按 (帧, 带) 升序的代表行。
-std::vector<RowCandidate> dedupe_rows(const std::vector<FrameBands>& frames,
-                                      const std::vector<RowCandidate>& rows,
-                                      std::vector<PurifyWarning>& warnings) {
+std::vector<RowCandidate> dedupe_rows(
+    const std::vector<FrameBands>& frames, const std::vector<RowCandidate>& rows,
+    std::vector<PurifyWarning>& warnings,
+    std::vector<std::vector<RowRef>>* groups_out = nullptr,
+    std::vector<std::pair<RowRef, RowRef>>* duplicate_pairs_out = nullptr,
+    std::vector<double>* duplicate_ncc_out = nullptr) {
     std::vector<std::size_t> parent(rows.size());
     std::vector<std::vector<std::size_t>> group_frames(rows.size());
     for (std::size_t index = 0; index < parent.size(); ++index) {
@@ -233,9 +271,25 @@ std::vector<RowCandidate> dedupe_rows(const std::vector<FrameBands>& frames,
                 representative = member;
             }
         }
+        if (groups_out != nullptr) {
+            std::vector<RowRef> group_refs;
+            group_refs.reserve(group.size());
+            for (const std::size_t member : group) {
+                group_refs.push_back(RowRef{rows[member].frame, rows[member].band});
+            }
+            groups_out->push_back(std::move(group_refs));
+        }
         for (const std::size_t member : group) {
             if (member == representative) {
                 continue;
+            }
+            if (duplicate_pairs_out != nullptr) {
+                duplicate_pairs_out->emplace_back(
+                    RowRef{rows[member].frame, rows[member].band},
+                    RowRef{rows[representative].frame, rows[representative].band});
+            }
+            if (duplicate_ncc_out != nullptr) {
+                duplicate_ncc_out->push_back(best_content[member]);
             }
             PurifyWarning warning;
             warning.code = "row_duplicate_dropped";
@@ -1272,6 +1326,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         double ui_ratio{0.0};
         bool has_staff{false};
         bool has_tab{false};
+        std::uint32_t content_hash{0};
+        std::string observation_id;
         std::vector<int> barline_xs;
     };
     const auto build_fragment = [&](const RowRef& ref, FragmentInfo::Kind kind) {
@@ -1343,6 +1399,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                 }
             }
         }
+        info.content_hash = content_hash_bytes(sample.pixels);
+        info.observation_id = observation_id_text(info.frame, info.band, info.content_hash);
         return info;
     };
     std::vector<FragmentInfo> complete_fragments;
@@ -1360,6 +1418,55 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     for (const RowRef& ref : top_fragments) {
         top_infos.push_back(build_fragment(ref, FragmentInfo::Kind::kTabPartial));
     }
+    // ---- M1 assembly：fragments JSON（只读诊断；不参与任何判定）----
+    common::Json assembly_fragments = common::Json::array();
+    std::map<std::pair<std::size_t, std::size_t>, std::string> observation_ids;
+    const auto append_fragment_json = [&](const FragmentInfo& info) {
+        const SystemBand& band = frames[info.frame].bands[info.band];
+        const char* kind_text = info.kind == FragmentInfo::Kind::kComplete
+                                    ? "complete"
+                                    : (info.kind == FragmentInfo::Kind::kStaffPartial
+                                           ? "staff_partial"
+                                           : "tab_partial");
+        common::Json entry;
+        entry["frame"] = static_cast<int>(info.frame);
+        entry["band"] = static_cast<int>(info.band);
+        entry["y0"] = band.y0;
+        entry["y1"] = band.y1;
+        entry["kind"] = kind_text;
+        entry["complete"] = info.kind == FragmentInfo::Kind::kComplete;
+        entry["staff_lines"] = info.staff_lines;
+        entry["tab_lines"] = info.tab_lines;
+        entry["declared_staff_lines"] = kRowCompleteStaffLines;
+        entry["declared_tab_strings"] = complete_tab_lines;
+        entry["staff_id_mask"] = line_id_mask(std::min(info.staff_lines, 16));
+        entry["tab_id_mask"] = line_id_mask(std::min(info.tab_lines, 16));
+        entry["barline_x"] = info.barline_xs;
+        entry["quality"] = info.quality;
+        entry["ink_rate"] = info.ink_coverage;
+        entry["ui_ratio"] = info.ui_ratio;
+        entry["number_ink"] = info.number_ink;
+        entry["content_hash"] = hex8(info.content_hash);
+        entry["observation_id"] = info.observation_id;
+        observation_ids[std::make_pair(info.frame, info.band)] = info.observation_id;
+        assembly_fragments.push_back(std::move(entry));
+    };
+    for (const FragmentInfo& info : complete_fragments) {
+        append_fragment_json(info);
+    }
+    for (const FragmentInfo& info : bottom_infos) {
+        append_fragment_json(info);
+    }
+    for (const FragmentInfo& info : top_infos) {
+        append_fragment_json(info);
+    }
+    const auto observation_id_of = [&](std::size_t frame, std::size_t band) {
+        const auto found = observation_ids.find(std::make_pair(frame, band));
+        if (found != observation_ids.end()) {
+            return found->second;
+        }
+        return "f" + std::to_string(frame) + "b" + std::to_string(band);
+    };
 
     // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
     std::vector<RowCandidate> complete_candidates;
@@ -1371,9 +1478,28 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         complete_candidates.push_back(std::move(candidate));
     }
     std::vector<PurifyWarning> authoritative_probe;
-    const std::vector<RowCandidate> authoritative_complete =
-        dedupe_rows(frames, complete_candidates, authoritative_probe);
+    std::vector<std::vector<RowRef>> authoritative_groups;
+    const std::vector<RowCandidate> authoritative_complete = dedupe_rows(
+        frames, complete_candidates, authoritative_probe, &authoritative_groups);
     const std::size_t authoritative_count = authoritative_complete.size();
+    common::Json assembly_authoritative = common::Json::array();
+    for (std::size_t index = 0; index < authoritative_groups.size(); ++index) {
+        const RowCandidate& representative = authoritative_complete[index];
+        common::Json entry;
+        entry["row_index"] = static_cast<int>(index);
+        entry["representative"] = {
+            {"frame", static_cast<int>(representative.frame)},
+            {"band", static_cast<int>(representative.band)},
+            {"observation_id", observation_id_of(representative.frame, representative.band)}};
+        common::Json sources = common::Json::array();
+        for (const RowRef& ref : authoritative_groups[index]) {
+            sources.push_back({{"frame", static_cast<int>(ref.frame)},
+                               {"band", static_cast<int>(ref.band)},
+                               {"observation_id", observation_id_of(ref.frame, ref.band)}});
+        }
+        entry["sources"] = std::move(sources);
+        assembly_authoritative.push_back(std::move(entry));
+    }
 
     // ---- Phase 3：partial 覆盖证据（先算不结案）----
     // 覆盖证明仍以“完整行权威 + 线块/号行/竖线证据”判定，但 da_shi 实测存在两处系统行是
@@ -1386,11 +1512,26 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     std::vector<bool> covered_flags(partial_total, false);
     std::vector<bool> coverage_evidence(partial_total, false);
     std::vector<RowRef> coverage_partner(partial_total, RowRef{0, 0});
+    std::vector<double> coverage_ncc(partial_total, -1.0);
+    std::vector<double> coverage_number(partial_total, -1.0);
+    std::vector<double> coverage_barline(partial_total, -1.0);
     std::vector<std::string> unmerged_reasons(partial_total);
+    common::Json assembly_decisions = common::Json::array();
     const auto record_covered = [&](std::size_t partial_index, const RowRef& partial,
                                     const RowRef& complete) {
         covered_flags[partial_index] = true;
         ++covered_count;
+        assembly_decisions.push_back(
+            {{"decision", "covered"},
+             {"fragment", {{"frame", static_cast<int>(partial.frame)},
+                           {"band", static_cast<int>(partial.band)},
+                           {"observation_id", observation_id_of(partial.frame, partial.band)}}},
+             {"partner", {{"frame", static_cast<int>(complete.frame)},
+                          {"band", static_cast<int>(complete.band)},
+                          {"observation_id", observation_id_of(complete.frame, complete.band)}}},
+             {"evidence", {{"line_block_ncc", coverage_ncc[partial_index]},
+                            {"number_ncc", coverage_number[partial_index]},
+                            {"barline_x_match", coverage_barline[partial_index]}}}});
         PurifyWarning warning;
         warning.code = "row_partial_covered";
         warning.message = "row mode: partial row frame " +
@@ -1407,6 +1548,12 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             ++unmerged_count;
         }
         unmerged_reasons[partial_index] = reason;
+        assembly_decisions.push_back(
+            {{"decision", "unmerged"},
+             {"fragment", {{"frame", static_cast<int>(partial.frame)},
+                           {"band", static_cast<int>(partial.band)},
+                           {"observation_id", observation_id_of(partial.frame, partial.band)}}},
+             {"reason", reason}});
         const SystemBand& band = frames[partial.frame].bands[partial.band];
         std::string missing_block;
         if (band.staff_lines >= 4) {
@@ -1471,6 +1618,9 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             }
             coverage_evidence[index] = true;
             coverage_partner[index] = RowRef{complete.frame, complete.band};
+            coverage_ncc[index] = ncc;
+            coverage_number[index] = number;
+            coverage_barline[index] = barline_score;
             break;
         }
     }
@@ -1501,6 +1651,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             }
             coverage_evidence[partial_index] = true;
             coverage_partner[partial_index] = RowRef{complete.frame, complete.band};
+            coverage_ncc[partial_index] = ncc;
+            coverage_barline[partial_index] = barline_score;
             break;
         }
     }
@@ -1653,6 +1805,16 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         // ---- Phase 7：合成验证（线数/号行已由 plan 校验；再与权威完整行去重）----
         if (synthetic_duplicates_complete(merged, authoritative_complete, frames)) {
             ++synthesis_duplicates;
+            assembly_decisions.push_back(
+                {{"decision", "duplicate"},
+                 {"fragment", {{"frame", static_cast<int>(merged.frame)},
+                               {"band", static_cast<int>(merged.band)},
+                               {"observation_id", observation_id_of(merged.frame, merged.band)}}},
+                 {"partner", {{"frame", static_cast<int>(merged.lower_frame)},
+                              {"band", static_cast<int>(merged.lower_band)},
+                              {"observation_id",
+                               observation_id_of(merged.lower_frame, merged.lower_band)}}},
+                 {"evidence", {{"reason", "synthetic row duplicates authoritative complete"}}}});
             record_covered(residual_bottoms[bottom_slot],
                            bottom_fragments[residual_bottoms[bottom_slot]],
                            RowRef{merged.lower_frame, merged.lower_band});
@@ -1667,6 +1829,26 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         ++matched_pairs;
         used[residual_bottoms[bottom_slot]] = true;
         used[bottom_fragments.size() + residual_tops[static_cast<std::size_t>(top_slot)]] = true;
+        assembly_decisions.push_back(
+            {{"decision", "merged"},
+             {"fragment_a", {{"frame", static_cast<int>(merged.frame)},
+                             {"band", static_cast<int>(merged.band)},
+                             {"observation_id", observation_id_of(merged.frame, merged.band)}}},
+             {"fragment_b", {{"frame", static_cast<int>(merged.lower_frame)},
+                             {"band", static_cast<int>(merged.lower_band)},
+                             {"observation_id",
+                              observation_id_of(merged.lower_frame, merged.lower_band)}}},
+             {"seam", {{"kind", "upper_frame_bottom"},
+                        {"upper_row0", merged.upper_y0},
+                        {"lower_end", merged.lower_end},
+                        {"shift", merged.lower_shift}}},
+             {"score", {{"total", candidate.score},
+                         {"barline", candidate.barline_score},
+                         {"frame_order", candidate.frame_order_score},
+                         {"quality", candidate.quality_score},
+                         {"layout", candidate.layout_score},
+                         {"ui_penalty", candidate.ui_penalty}}},
+             {"confidence", merged.confidence}});
         merged_warnings.push_back(
             "row mode: merged partial row frame " + std::to_string(merged.frame) + " band " +
             std::to_string(merged.band) + " [row " + std::to_string(merged.upper_y0) + "," +
@@ -1748,7 +1930,24 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     for (RowCandidate& merged : merged_rows) {
         candidates.push_back(std::move(merged));
     }
-    const std::vector<RowCandidate> rows = dedupe_rows(frames, candidates, out.warnings);
+    std::vector<std::pair<RowRef, RowRef>> duplicate_pairs;
+    std::vector<double> duplicate_nccs;
+    const std::vector<RowCandidate> rows = dedupe_rows(
+        frames, candidates, out.warnings, nullptr, &duplicate_pairs, &duplicate_nccs);
+    for (std::size_t index = 0; index < duplicate_pairs.size(); ++index) {
+        const RowRef& dropped = duplicate_pairs[index].first;
+        const RowRef& kept = duplicate_pairs[index].second;
+        assembly_decisions.push_back(
+            {{"decision", "duplicate"},
+             {"fragment", {{"frame", static_cast<int>(dropped.frame)},
+                           {"band", static_cast<int>(dropped.band)},
+                           {"observation_id", observation_id_of(dropped.frame, dropped.band)}}},
+             {"partner", {{"frame", static_cast<int>(kept.frame)},
+                          {"band", static_cast<int>(kept.band)},
+                          {"observation_id", observation_id_of(kept.frame, kept.band)}}},
+             {"evidence",
+              {{"content_ncc", index < duplicate_nccs.size() ? duplicate_nccs[index] : -1.0}}}});
+    }
     {
         std::string provenance;
         std::string no_number;
@@ -2017,6 +2216,78 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         warning.where = std::nullopt;
         out.warnings.push_back(std::move(warning));
     }
+
+    // ---- M1 assembly：output_rows + metrics + 顶层 JSON（只读诊断，不改输出）----
+    common::Json assembly_output_rows = common::Json::array();
+    int rows_without_number = 0;
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const RowCandidate& row = rows[index];
+        common::Json entry;
+        entry["index"] = static_cast<int>(index);
+        entry["kind"] = row.merged ? "merged" : "complete";
+        common::Json sources = common::Json::array();
+        if (row.merged) {
+            entry["row_key"] = "f" + std::to_string(row.frame) + "b" +
+                               std::to_string(row.band) + "+f" +
+                               std::to_string(row.lower_frame) + "b" +
+                               std::to_string(row.lower_band);
+            sources.push_back({{"frame", static_cast<int>(row.frame)},
+                               {"band", static_cast<int>(row.band)},
+                               {"part", "staff_partial"},
+                               {"observation_id", observation_id_of(row.frame, row.band)}});
+            sources.push_back({{"frame", static_cast<int>(row.lower_frame)},
+                               {"band", static_cast<int>(row.lower_band)},
+                               {"part", "tab_partial"},
+                               {"observation_id",
+                                observation_id_of(row.lower_frame, row.lower_band)}});
+        } else {
+            entry["row_key"] = "f" + std::to_string(row.frame) + "b" +
+                               std::to_string(row.band);
+            sources.push_back({{"frame", static_cast<int>(row.frame)},
+                               {"band", static_cast<int>(row.band)},
+                               {"part", "complete"},
+                               {"observation_id", observation_id_of(row.frame, row.band)}});
+        }
+        entry["sources"] = std::move(sources);
+        entry["merged"] = row.merged;
+        entry["confidence"] = row.confidence;
+        const bool has_number_row =
+            row.merged ? row.meta.top_ink > 0
+                       : frames[row.frame].bands[row.band].top_ink > 0;
+        entry["no_number_row"] = !has_number_row;
+        rows_without_number += has_number_row ? 0 : 1;
+        assembly_output_rows.push_back(std::move(entry));
+    }
+    common::Json assembly_metrics;
+    assembly_metrics["frames"] = static_cast<int>(images.size());
+    assembly_metrics["fragments"] = static_cast<int>(assembly_fragments.size());
+    assembly_metrics["complete_observations"] = static_cast<int>(complete_rows.size());
+    assembly_metrics["authoritative_rows"] = static_cast<int>(authoritative_count);
+    assembly_metrics["partials"] = static_cast<int>(partial_total);
+    assembly_metrics["covered"] = covered_count;
+    assembly_metrics["merged"] = static_cast<int>(merged_rows.size());
+    assembly_metrics["unmerged"] = unmerged_count;
+    assembly_metrics["candidate_edges"] = assembly_candidate_edges;
+    assembly_metrics["hungarian_matched"] = assembly_matched;
+    assembly_metrics["synthesis_duplicates"] = assembly_duplicates;
+    assembly_metrics["duplicates_dropped"] = static_cast<int>(duplicate_pairs.size());
+    assembly_metrics["unique_rows"] = static_cast<int>(rows.size());
+    assembly_metrics["output_pages"] = static_cast<int>(out.pages.size());
+    assembly_metrics["rows_without_number"] = rows_without_number;
+    common::Json assembly;
+    assembly["schema_version"] = 1;
+    assembly["layer"] = "purify_stitch_assembly";
+    assembly["domain"] = "video_row";
+    assembly["declared"] = {{"staff_lines", kRowCompleteStaffLines},
+                            {"tab_strings", complete_tab_lines},
+                            {"source", "layout_prior"}};
+    assembly["fragments"] = std::move(assembly_fragments);
+    assembly["authoritative_rows"] = std::move(assembly_authoritative);
+    assembly["decisions"] = std::move(assembly_decisions);
+    assembly["output_rows"] = std::move(assembly_output_rows);
+    assembly["metrics"] = std::move(assembly_metrics);
+    out.assembly_json = common::write_json_string(assembly);
+    out.assembly_json = common::write_json_string(assembly);
     return out;
 }
 

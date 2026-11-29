@@ -281,6 +281,60 @@ segments → dedupe → stitch → crop → page
 V/S 需要跨帧拼接状态，非 P 的 profile 传入返回 `kPurifyFailed`，必须走批量入口。
 CLI 只在显式 `--class P` 且不停在 recognition 时启用流式，其余仍批量。
 
+## 7.2 行模式 assembly dump（M1，只读诊断）
+
+`--dump` + V `row_mode` 时，`<dump>/purify/` 额外写 `stitch_assembly.json`
+（`PurifyReport.stitch_assembly_json`，schema_version=1；不参与 report.json/to_json、
+不改变任何拼接输出/阈值）：
+
+```json
+{
+  "schema_version": 1,
+  "layer": "purify_stitch_assembly",
+  "domain": "video_row",
+  "declared": {"staff_lines": 5, "tab_strings": 4, "source": "layout_prior"},
+  "fragments": [{"frame":0,"band":0,"y0":0,"y1":0,"kind":"complete",
+                 "complete":true,"staff_lines":5,"tab_lines":4,
+                 "declared_staff_lines":5,"declared_tab_strings":4,
+                 "staff_id_mask":31,"tab_id_mask":15,
+                 "barline_x":[85,442],"quality":0.94,"ink_rate":0.02,
+                 "ui_ratio":0.0,"number_ink":123,
+                 "content_hash":"8fdae6ae","observation_id":"f0b0-8fdae6ae"}],
+  "authoritative_rows": [{"row_index":0,
+                          "representative":{"frame":0,"band":0,
+                                            "observation_id":"f0b0-8fdae6ae"},
+                          "sources":[{"frame":0,"band":0,"observation_id":"..."}]}],
+  "decisions": [{"decision":"merged","fragment_a":{...},"fragment_b":{...},
+                 "seam":{"kind":"upper_frame_bottom","upper_row0":1277,
+                         "lower_end":251,"shift":1421},
+                 "score":{"total":0.63,"barline":0.12,"frame_order":1.0,
+                          "quality":0.69,"layout":1.0,"ui_penalty":0.0},
+                 "confidence":0.18},
+                {"decision":"covered","fragment":{...},"partner":{...},
+                 "evidence":{"line_block_ncc":0.99,"number_ncc":0.98,
+                             "barline_x_match":1.0}},
+                {"decision":"duplicate","fragment":{...},"partner":{...},
+                 "evidence":{"content_ncc":0.98}},
+                {"decision":"unmerged","fragment":{...},"reason":"..."}],
+  "output_rows": [{"index":0,"kind":"complete","row_key":"f0b0",
+                   "sources":[{"frame":0,"band":0,"part":"complete",
+                               "observation_id":"f0b0-8fdae6ae"}],
+                   "merged":false,"confidence":1.0,"no_number_row":false}],
+  "metrics": {"frames":17,"fragments":60,"complete_observations":51,
+              "authoritative_rows":43,"partials":9,"covered":5,"merged":2,
+              "unmerged":0,"candidate_edges":3,"hungarian_matched":2,
+              "synthesis_duplicates":0,"duplicates_dropped":8,
+              "unique_rows":45,"output_pages":6,"rows_without_number":0}
+}
+```
+
+- `observation_id = f<frame>b<band>-<content_hash>`：`content_hash` 是 band 灰度样本的
+  FNV-1a，作为跨跑稳定的 observation 身份；truth/eval 以 `(frame, band)` observation
+  集合匹配（content hash 只用于稳定性/复核）。
+- 与 `row_assembly_report` warning 同源信息，JSON 是机器可读真源；缺失/坏文件时
+  eval_harness 退回解析 report warnings（兼容旧 dump）。
+- 只读诊断：写失败不影响主流程；`report.json`/PNG/skeleton 输出与无 assembly 时逐字节一致。
+
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。

@@ -101,6 +101,9 @@ struct PurifyReport {
     int dropped_frames{0};
     int output_pages{0};
     double duration_ms{0.0};
+    // 行模式 assembly 诊断 JSON（仅 V row-mode；--dump 时写到
+    // <dump>/purify/stitch_assembly.json）。不参与 report.json/to_json 与任何判定。
+    std::string stitch_assembly_json;
 };
 
 struct PurifiedSet {
@@ -132,6 +135,9 @@ struct PurifyOptions {
     bool row_mode{true};
     // 诊断/测试用：跳过“输入顺序可信”检测，强制走行模式（配置键 row_mode_force）。
     bool row_mode_force{false};
+    // 页面级 Mask 只服务 dump/review 证据（UI 区域叠加、report.coverage），下游层不读。
+    // 默认不产：P 类本来恒全 0，V 类拼页用完即弃；开启后按页保留 1 B/px。
+    bool keep_page_mask{false};
     // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
     bool detect_systems{false};           // 关闭时 systems 为空，其余行为不变
     bool restack{false};                  // 需要 detect_systems：把页重排成只含乐谱行的新页
