@@ -226,6 +226,63 @@ TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[
     CHECK(aggregate.contains("summary"));
 }
 
+TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixture]") {
+    // 空图：所有归一化指标必须为 0 且不崩溃（除零安全）。
+    skeleton::MeasureCrop empty_crop;
+    empty_crop.index = 11;
+    empty_crop.deg = 20.0f;
+    empty_crop.image = common::Image{};
+    measure::MeasureData data;
+    data.index = 11;
+    measure::RestData rests;
+    rests.index = 11;
+    measure::StaffSymbols symbols;
+    symbols.index = 11;
+    const auto empty_audit = measure::audit_measure(empty_crop, data, rests, symbols,
+                                                    measure::AuditOptions{});
+    REQUIRE(empty_audit);
+    CHECK(empty_audit.value().metrics.unexplained_ink_rate == 0.0);
+    CHECK(empty_audit.value().metrics.site_rate_per_100_symbols == 0.0);
+    CHECK(empty_audit.value().metrics.attachment_ratio == 0.0);
+    CHECK(empty_audit.value().metrics.site_area_deg2_median == 0.0);
+
+    const char* env = std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR");
+    if (env == nullptr || *env == '\\0') {
+        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR for normalized-metric fixture checks");
+        return;
+    }
+    Fixture fixture;
+    REQUIRE(load_fixture(fs::path(env), fixture));
+    const auto it = fixture.by_index.find(96);
+    if (it == fixture.by_index.end()) {
+        SUCCEED("fixture has no cell 96");
+        return;
+    }
+    const skeleton::MeasureCrop& crop = fixture.crops[it->second];
+    measure::MeasureData fixture_data;
+    fixture_data.index = crop.index;
+    measure::RestData fixture_rests;
+    fixture_rests.index = crop.index;
+    measure::StaffSymbols fixture_symbols;
+    fixture_symbols.index = crop.index;
+    const auto audit = measure::audit_measure(crop, fixture_data, fixture_rests,
+                                              fixture_symbols, measure::AuditOptions{});
+    REQUIRE(audit);
+    const measure::CoverageMetrics& metrics = audit.value().metrics;
+    // 无检测符号时 denominator 只含内容墨迹：explained + unexplained 应闭合为 1。
+    const double closure = metrics.explained_coverage + metrics.unexplained_ink_rate;
+    if (metrics.residual_ink_pixels + metrics.symbol_ink_pixels > 0) {
+        CHECK(std::abs(closure - 1.0) < 1e-9);
+    }
+    CHECK(metrics.attachment_ratio >= 0.0);
+    CHECK(metrics.attachment_ratio <= 1.0);
+    CHECK(metrics.site_rate_per_100_symbols >= 0.0);
+    const common::Json cell = measure::to_json(audit.value());
+    CHECK(cell.contains("metrics"));
+    CHECK(cell.at("metrics").contains("unexplained_ink_rate"));
+    CHECK(cell.at("metrics").contains("site_area_deg2_median"));
+}
+
 TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
     skeleton::MeasureCrop crop;
     crop.index = 7;

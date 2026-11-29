@@ -224,7 +224,16 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 - `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：
   `{schema_version:1, layer:"measure", cells[{index, uncovered_ink_ratio,
   candidates[{bbox,area,ink_ratio,guess ∈ {head,rest,tab_digit,other}}],
-  warnings[{code,message,where}]}], summary{cells,cells_with_candidates,candidate_total,warning_total}}`。
+  warnings[{code,message,where}], metrics{unexplained_ink_rate,site_rate_per_100_symbols,
+  attachment_ratio,explained_coverage,mask_coverage{hard,soft,symbol,ui,header},
+  site_area_deg2_median/p90,residual_ink_pixels,symbol_ink_pixels,attachment_components,
+  residual_components,site_count,detected_symbol_count}}],
+  summary{cells,cells_with_candidates,candidate_total,warning_total,sites_total,
+  detected_symbols_total,unexplained_ink_rate,site_rate_per_100_symbols,attachment_ratio,
+  explained_coverage,mask_coverage_mean{...},residual_ink_pixels,symbol_ink_pixels,
+  attachment_components_total,residual_components_total}}`。
+  task-36 起 `candidates` 表示 **site（聚合后的可疑站点）**，数量不再等于残片数；
+  新增字段为 additive，旧读取方按旧字段仍可工作（schema_version 仍为 1）。
   计算口径（mask 精修版，task-34；见 `docs/plan/20261129mask_refine_plan.md`）：
   `crop.image` Otsu+hysteresis 二值墨迹后分四通道 mask：
 
@@ -251,6 +260,25 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   abstain/failure 的区域）、`known_limitation`（谱表内连音弧/稀疏小字形：真实但 connector 检测
   本期不输出，只进 warning 计数不画候选）。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
+  候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
+  `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），
+  原始碎片数进 `residual_sites` warning message（`sites=N components=M other_suppressed=...
+  attachment_suppressed=...`）；距已检 beam/stem/evidence ≤6px 的残片归 explained（只进
+  attachment 抑制计数、不画框）；`other` 只保留 head_like/rest_like/arc_like/ambiguous_structural
+  的 site，纯结构/文字/薄横条 site 抑制。
+  归一化指标（每 cell 的 `metrics`；summary 同名字段为整单元聚合，分母只用内容墨迹/已检符号数，
+  不用整页像素/分辨率）：
+  `unexplained_ink_rate = residual_ink/(residual_ink+symbol_ink)`（内容=ink 去掉
+  hard/UI/header；不含行区带外），`explained_coverage = symbol_ink/(residual+symbol)`；
+  `site_rate_per_100_symbols = 100*site_count/max(1, detected_symbol_count)`，
+  detected_symbol_count = noteheads+stems+beams+flags+rests+connectors+TAB evidence 数；
+  `attachment_ratio = attachment_components/(attachment_components+residual_components)`；
+  `mask_coverage.hard/soft/symbol/ui/header`（占有效内容墨迹比）；`site_area_deg2_median/p90`
+  （site bbox 面积按 deg² 归一化）。summary 同时保留 raw total（`residual_ink_pixels`/
+  `symbol_ink_pixels`/`sites_total`/`detected_symbols_total`/`attachment_components_total`/
+  `residual_components_total`/`candidate_total`），以及聚合归一化值
+  （`unexplained_ink_rate`/`site_rate_per_100_symbols`/`attachment_ratio`/`explained_coverage`/
+  `mask_coverage_mean`）；per-class（P/V）分开看由 assessment 侧按单元 class 聚合（record-only）。
   warning 码：`uncovered_ink`（**有候选**且比例超阈值，`where`=首候选 bbox）、
   `uncovered_ink_no_candidate`（比例超阈值但候选全被门限/结构复核剔除，message 带
   text_like/structural 抑制计数——明确是掩码/门限盲区，不当漏检）、
