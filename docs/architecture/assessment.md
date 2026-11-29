@@ -386,6 +386,31 @@ da_shi 仍固定 holdout（只跑一次，不调参）。
   review 不变。M2/M3 将把 attachment/左缘/evidence pad 等剩余抑制规则继续标签化并做
   truth 驱动的阈值标定（见 `docs/plan/20261129audit_v3_plan.md`）。
 
+### 6.4.2 audit v3 M2 复测（task-43：L0 页面结构 + L1 evidence 联合解释）
+
+M2 改动：L0 用 skeleton rows（线中心/边界/`glyph_exclusions`/number 行）替换 content_start/
+左缘/内容带/字号等特判；L1 用 “evidence 框 ∪ 相交 ink 连通域” 替换 evidence 固定 pad；
+attachment 6px→`0.3deg`。删除 A1–A4/A8/A9/A12/C2 抑制/特判；site 标签与归一化指标保留。
+
+dev（M2 实现/调试）：
+- kletka：sites 0、unexplained 0.0025、explained 0.9975（与 M1 完全一致）；
+- hanabi：sites 95（M1 93）、unexplained 0.2768、by_label structural 93/edge_clipped 89/text_like 93。
+
+holdout（da_shi，只跑一次；**受工作树 pipeline 漂移影响**）：
+- 当前工作树 pipeline 的 da_shi measure 已从 baseline 的 958 notes/188 cells 变为 939 notes/188 cells
+  （其他 agent 未提交的 skeleton/measure 改动），truth 的 `candidate_ref` 序号与旧 dump 绑定；
+  为此额外用 **M1 audit 在同一当前 pipeline 上**跑一份对照（同 detection，只差 audit 版本）：
+  - M1same：tp/fn=10/19，label-aware P=0.714，recall=0.345（bbox 匹配口径）；
+  - M2：tp/fn=10/19，label-aware P=0.625，recall=0.345；sites 272、unexplained 0.0548、
+    by_label structural 241/edge_clipped 137/text_like 159/known_unsupported 2。
+  → **M2 与 M1same 的 recall 完全一致（无回归）**；label-aware P 下降 0.089，原因是 M2 删除了
+  一批按个案试出的 benign 标签规则（左缘/字号/稀疏 rest/TAB 括号），部分 benign site 变为未标注。
+  历史 baseline（0.848/0.966）在当前工作树 detection 上不可复现（pipeline 漂移 + truth ordinal
+  绑定旧 dump），需在 Lead 统一构建/固定 detection 后重跑 holdout 复核。
+- 当前工作树 `aiaomr` 构建被其他 agent 未提交的 purify/stitch 改动阻塞（`system_rows.cpp`
+  未声明变量），M2 的 CLI dump 是在其阻塞前完成的；audit tests（fixture=kletka M2 dump）
+  5 cases/57 assertions 全过。
+
 ### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，

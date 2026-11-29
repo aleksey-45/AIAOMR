@@ -261,6 +261,18 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   （M2/M3 再标签化）。`audit.json` 候选新增 `labels[]`；metrics 新增 `clipped_rate`
   （edge_clipped site 占比）、`mask_undercover_rate`（symbol mask 邻域未覆盖 ink /
   (undercovered+symbol_ink)）、`by_label`（label→site 数）；summary 同步给 by_label/clipped_rate。
+  v3 M2（task-43）：
+  - **L0 页面结构层**：hard mask 只来自 skeleton rows 已知几何——谱线/TAB 弦线中心、
+    图像边界、`glyph_exclusions`（signature/time 局部）、`rows[kind==number]` 整条号行；
+    候选结构标签改为 **rows 音乐行区外**（号行/页边/标题）→ `structural`；
+    删除 content_start/左缘 10%/内容右界/`structural_text` 字号阈值等按个案试出的特判。
+  - **L1 符号/evidence 联合解释**：已检符号仍用精确形状 mask；TAB evidence 改为
+    “evidence 框 ∪ 与框相交的同列 ink 连通域”（在 `ink−hard` 上取 CC），删除固定
+    evidence pad 6/8/12 与 TAB 括号三条件；薄横条/极端长宽比统一用几何比例打 `structural` 标签。
+  - attachment 解释间距从固定 6px 改为 `kAttachmentGapDeg=0.3`（deg 归一化）；仍归 explained。
+  - site 标签体系（`edge_clipped/known_unsupported/structural/text_like`）、归一化指标
+    （`unexplained_ink_rate/site_rate_per_100_symbols/explained_coverage/clipped_rate/by_label`）
+    保持不变；audit.json 兼容。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
   候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
   `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），
