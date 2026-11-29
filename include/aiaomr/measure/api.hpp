@@ -30,6 +30,8 @@
 //   曾做 dilate×2，这里保留原图与 1/2 次膨胀共 3 个粗细变体以兼容粗印刷体）。
 
 #include <array>
+#include <map>
+#include <string>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -298,13 +300,42 @@ struct ResidualCandidate {
     int area{0};            // 残差连通域面积（像素）
     double ink_ratio{0.0};  // 连通域墨迹像素 / bbox 面积（0..1）
     ResidualGuess guess{ResidualGuess::kOther};
+    // 审计标签（v3 M1，只影响展示/统计，不删除 site）：
+    // edge_clipped / known_unsupported / structural / text_like。
+    std::vector<std::string> labels;
+};
+
+// 归一化审计指标（task-36）：分母只用内容墨迹/已检符号数，避免整页像素/分辨率影响。
+struct CoverageMetrics {
+    double unexplained_ink_rate{0.0};         // residual_ink / (residual_ink + symbol_ink)
+    double site_rate_per_100_symbols{0.0};    // 100 * site_count / max(1, detected_symbol_count)
+    double attachment_ratio{0.0};             // attachment_components / (attachment + residual_components)
+    double explained_coverage{0.0};           // symbol_ink / (symbol_ink + residual_ink)
+    double mask_coverage_hard{0.0};
+    double mask_coverage_soft{0.0};
+    double mask_coverage_symbol{0.0};
+    double mask_coverage_ui{0.0};
+    double mask_coverage_header{0.0};
+    double site_area_deg2_median{0.0};
+    double site_area_deg2_p90{0.0};
+    double clipped_rate{0.0};             // 带 edge_clipped 标签的 site / site_count
+    double mask_undercover_rate{0.0};     // symbol mask 邻近未覆盖 ink / (undercovered+symbol_ink)
+    std::map<std::string, int> by_label;  // label -> site 数（含 structural/text_like 等）
+    // 原始计数（供 summary 聚合；不参与判定）。
+    int residual_ink_pixels{0};
+    int symbol_ink_pixels{0};
+    int attachment_components{0};
+    int residual_components{0};
+    int site_count{0};
+    int detected_symbol_count{0};
 };
 
 struct CoverageAudit {
     int index{0};                        // 显示格 index
     double uncovered_ink_ratio{0.0};     // 残差墨迹 / 有效字形墨迹（0..1）
-    std::vector<ResidualCandidate> candidates;  // 稳定排序（面积降序、y、x）
-    std::vector<Warning> warnings;       // uncovered_ink / residual_rest / residual_head / residual_tab_digit
+    std::vector<ResidualCandidate> candidates;  // 稳定排序（面积降序、y、x）；site 级
+    std::vector<Warning> warnings;
+    CoverageMetrics metrics;             // 归一化指标（只读观测）
 };
 
 // 残差审计参数（单位：deg = 谱线间距；面积用 deg^2 换算为像素）。

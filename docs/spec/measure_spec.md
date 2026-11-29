@@ -252,20 +252,22 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   （左缘 clef/调号/TAB 字样）在候选层剔除；`ambiguous_structural` 保留为候选（不删除像素）。
   候选门限：面积 ≥ max(16px, 0.08deg²)、bbox 不贴边、位置在谱表 ±1.6deg / TAB ±1.5deg 行区带内、
   bbox 尺寸 < 8deg；`adjacent_to_explained` = 候选 bbox 外扩 2px 与 symbol mask 相交
-  （贴已检符号的漏检不直接 mask）。**精度收敛剔除规则**（task-35；均为 mask/位置/形状规则，
-  不靠全局调阈值）：`structural_text`（clef/大号文字：高≥1.7deg 且 ink_ratio≤0.45 且宽≤2.0deg；
-  整格无 staff 符号检出且行外残留的 clef/文字块）、`structural_edge`（裁片左右 0.5deg 边界带，
-  跨裁片弧/边缘结构笔画本期不输出）、attachment 剔除（贴 beam/stem/TAB evidence 掩码的已检符号
-  边缘残段；TAB 行内小残段离 evidence 6px 内）、`known_abstain`（检测已标 glyph_unreadable/
-  abstain/failure 的区域）、`known_limitation`（谱表内连音弧/稀疏小字形：真实但 connector 检测
-  本期不输出，只进 warning 计数不画候选）。
+  （贴已检符号的漏检不直接 mask）。**v3 M1（task-41）：以下规则不再删除候选，只给 site 打标签**（标签只影响展示/统计，
+  不参与判定；`candidates` 保留这些 site）：`structural`（clef/大号文字/左缘结构字形/
+  内容界外页边文字/行线残段/TAB 证据边缘小残段）、`text_like`（印刷号/灰 UI 小字）、
+  `edge_clipped`（裁片左右 0.5deg 边界带内的跨裁片弧/边缘结构笔画）、
+  `known_unsupported`（谱表内连音弧、稀疏小字形、检测已标 glyph_unreadable/abstain/failure
+  区域）。只有 attachment（贴 beam/stem/TAB evidence ≤6px）仍按 explained 处理、不产生候选
+  （M2/M3 再标签化）。`audit.json` 候选新增 `labels[]`；metrics 新增 `clipped_rate`
+  （edge_clipped site 占比）、`mask_undercover_rate`（symbol mask 邻域未覆盖 ink /
+  (undercovered+symbol_ink)）、`by_label`（label→site 数）；summary 同步给 by_label/clipped_rate。
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
   候选聚合（task-36）：同一 cell 内距离 <1.5deg（或膨胀重叠）的残片并成一个 **site**；
   `candidates` 输出 sites（bbox=union、area=碎片面积和、guess=最高优先级 reason 的 guess），
   原始碎片数进 `residual_sites` warning message（`sites=N components=M other_suppressed=...
   attachment_suppressed=...`）；距已检 beam/stem/evidence ≤6px 的残片归 explained（只进
-  attachment 抑制计数、不画框）；`other` 只保留 head_like/rest_like/arc_like/ambiguous_structural
-  的 site，纯结构/文字/薄横条 site 抑制。
+  attachment 抑制计数、不画框）；`other` 类 site 保留并打 `structural`/`known_unsupported` 标签
+  （M1 起不再删除候选；holdout 评估按 audit_truth verdict 计 P/R）。
   归一化指标（每 cell 的 `metrics`；summary 同名字段为整单元聚合，分母只用内容墨迹/已检符号数，
   不用整页像素/分辨率）：
   `unexplained_ink_rate = residual_ink/(residual_ink+symbol_ink)`（内容=ink 去掉
