@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <optional>
 #include <string>
 #include <utility>
@@ -458,8 +457,7 @@ double barline_match_score(const GrayImage& upper, const SystemBand& upper_band,
 std::optional<RowCandidate> plan_partial_merge(
     const std::vector<FrameBands>& frames, std::span<const common::Image> images,
     const std::vector<GrayImage>& grays, std::size_t upper_frame, std::size_t upper_band,
-    std::size_t lower_frame, std::size_t lower_band, const RowLayoutPrior& prior,
-    std::optional<int> forced_shift = std::nullopt) {
+    std::size_t lower_frame, std::size_t lower_band, const RowLayoutPrior& prior) {
     const SystemBand& upper_band_data = frames[upper_frame].bands[upper_band];
     const SystemBand& lower_band_data = frames[lower_frame].bands[lower_band];
     const common::Image& upper_image = images[upper_frame];
@@ -518,11 +516,7 @@ std::optional<RowCandidate> plan_partial_merge(
                                    upper_band_data.first_line_centers.front()));
     }
     predicted_tab_first += static_cast<double>(upper_tab_count) * local_tab_spacing;
-    int lower_shift = static_cast<int>(std::lround(predicted_tab_first)) - lower_tab.front();
-    if (forced_shift.has_value()) {
-        // 目录路径：跨帧相对位移由全局帧图给出，仍走同一套线距/竖线校验。
-        lower_shift = *forced_shift;
-    }
+    const int lower_shift = static_cast<int>(std::lround(predicted_tab_first)) - lower_tab.front();
     // 两帧可能刚好没有重叠（帧缝落在 staff→TAB 之间的大空白里），允许最多 kPartialMaxGapRows
     // 行的无覆盖区，合成时补白；超过则说明配对/几何不对。
     if (lower_shift < 0 || lower_shift > upper_image.height + kPartialMaxGapRows) {
@@ -957,7 +951,7 @@ int whiten_margin_overlays(common::Image& image, Mask& mask, int content_y0, int
 // 用于判定“被帧底/帧顶切半的行是否在某帧完整行里已经出现过”（同内容 → 覆盖，不重复输出）。
 double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
                       const GrayImage& sample_b, const SystemBand& band_b,
-                      double staff_spacing) {
+                      double staff_spacing, bool force_tab = false) {
     if (sample_a.empty() || sample_b.empty()) {
         return -1.0;
     }
@@ -966,8 +960,14 @@ double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
     if (a.empty() || b.empty()) {
         return -1.0;
     }
-    const auto pick_block = [](const SystemBand& band, int offset) {
-        std::vector<int> centers = drop_edge_centers(band.first_line_centers);
+    const auto pick_block = [force_tab](const SystemBand& band, int offset) {
+        std::vector<int> centers;
+        if (force_tab) {
+            centers = drop_edge_centers(band.second_line_centers);
+        }
+        if (centers.empty()) {
+            centers = drop_edge_centers(band.first_line_centers);
+        }
         if (centers.empty()) {
             centers = drop_edge_centers(band.second_line_centers);
         }
@@ -1034,654 +1034,159 @@ double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
     return (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
 }
 
-// ---- 约束版全局系统目录：band/组级帧配准 + 线 ID 聚类 + 多帧选源 ----
-// 帧缝无重叠/单线周期性会让“单线投票”估 dy 多峰误配（da_shi 实测）。这里只把
-// “完整 staff 5 线组 / TAB N 线组”当作锚点：一组线整体平移后全部命中才算一个候选，
-// 再叠 1D 行墨迹投影 NCC 复核；帧间位移图取多帧一致性（support 排序 + 中位数精修），
-// 用残差内点率衡量可信度。目录只服务于观测聚类/选源/补线证据，不改变既有行输出。
-
-struct CatalogLineGroup {
-    bool staff{false};
+// 线块竖线 x：行区间内“整列都墨”的窄列（按连续列聚成线，宽度 >6 的粗块不算小节线）。
+std::vector<int> block_barline_xs(const GrayImage& gray, int y0, int y1) {
     std::vector<int> centers;
-    std::size_t frame{0};
-    std::size_t band{0};
-};
-
-struct CatalogObservation {
-    enum class Kind { kComplete, kStaffPartial, kTabPartial } kind{Kind::kComplete};
-    std::size_t frame{0};
-    std::size_t band{0};
-    int anchor{0};        // 页面行号：staff 第 1 线（TAB-only 用布局先验反推）
-    int page_tab_first{0};
-    int staff_lines{0};
-    int tab_lines{0};
-    double quality{0.0};
-};
-
-struct CatalogSystem {
-    int anchor{0};
-    int component{0};
-    std::vector<CatalogObservation> observations;
-    std::uint16_t staff_mask{0};
-    std::uint16_t tab_mask{0};
-    std::size_t chosen{0};
-    bool has_complete{false};
-    bool multi_frame{false};
-    bool staff_complete{false};
-    bool tab_complete{false};
-};
-
-struct SystemCatalog {
-    std::vector<CatalogSystem> systems;
-    std::vector<int> frame_offset;
-    int frames{0};
-    int registered{0};
-    int components{0};
-    double consistency{0.0};
-    int multi_frame_systems{0};
-    int line_completion_cases{0};
-    bool degraded{false};
-};
-
-std::uint16_t low_bits(int count) {
-    if (count <= 0) {
-        return 0;
+    const int begin = std::max(0, y0);
+    const int end = std::min(y1, gray.height);
+    if (gray.width <= 0 || end - begin < 8) {
+        return centers;
     }
-    const int capped = std::min(count, 16);
-    return static_cast<std::uint16_t>((1u << capped) - 1u);
-}
-
-std::vector<int> frame_row_profile(const common::Image& image) {
-    std::vector<int> profile(static_cast<std::size_t>(std::max(0, image.height)), 0);
-    for (int y = 0; y < image.height; ++y) {
-        const uint8_t* row = image.row(y);
+    std::vector<int> columns;
+    for (int x = 0; x < gray.width; ++x) {
         int dark = 0;
-        for (int x = 0; x < image.width; ++x) {
-            const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            const int luminance = image.channels >= 3
-                                      ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                      : pixel[0];
-            dark += luminance < 200 ? 1 : 0;
-        }
-        profile[static_cast<std::size_t>(y)] = dark;
-    }
-    return profile;
-}
-
-std::vector<CatalogLineGroup> collect_catalog_groups(const std::vector<FrameBands>& frames,
-                                                     const RowLayoutPrior& prior) {
-    std::vector<CatalogLineGroup> groups;
-    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
-        for (std::size_t band = 0; band < frames[frame].bands.size(); ++band) {
-            const SystemBand& data = frames[frame].bands[band];
-            if (data.staff_lines >= 4) {
-                CatalogLineGroup group;
-                group.staff = true;
-                group.frame = frame;
-                group.band = band;
-                group.centers = clean_line_centers(
-                    drop_edge_centers(data.first_line_centers),
-                    std::min(kRowCompleteStaffLines, data.staff_lines), prior.staff_spacing);
-                if (group.centers.size() >= 4) {
-                    groups.push_back(std::move(group));
-                }
-            }
-            if (data.tab_lines >= 2) {
-                CatalogLineGroup group;
-                group.staff = false;
-                group.frame = frame;
-                group.band = band;
-                group.centers = clean_line_centers(
-                    drop_edge_centers(data.second_line_centers),
-                    std::min(data.tab_lines, prior.tab_lines), prior.tab_spacing);
-                if (group.centers.size() >= 3) {
-                    groups.push_back(std::move(group));
-                }
-            }
-        }
-    }
-    return groups;
-}
-
-struct CatalogPairEstimate {
-    int shift{0};      // 同一页面行：y_second = y_first + shift
-    int support{0};
-    double ncc{0.0};
-    bool ok{false};
-};
-
-// 给定位移下的 2D strip NCC：线组对齐只约束线位置，谱面/音符内容才区分“同一行 vs 相邻行”。
-double catalog_strip_ncc(const GrayImage& first, const GrayImage& second, int shift) {
-    if (first.empty() || second.empty()) {
-        return -1.0;
-    }
-    const int first_height = first.height;
-    const int second_height = second.height;
-    const int begin = std::max(0, -shift);
-    const int end = std::min(first_height, second_height - shift);
-    if (end - begin < 60) {
-        return -1.0;
-    }
-    const int columns = std::min(first.width, second.width);
-    if (columns < 8) {
-        return -1.0;
-    }
-    double sum_a = 0.0;
-    double sum_b = 0.0;
-    double sq_a = 0.0;
-    double sq_b = 0.0;
-    double cross = 0.0;
-    const double count = static_cast<double>(end - begin) * columns;
-    for (int y = begin; y < end; ++y) {
-        for (int x = 0; x < columns; ++x) {
-            const double value_a = static_cast<double>(first.at(x, y));
-            const double value_b = static_cast<double>(second.at(x, y + shift));
-            sum_a += value_a;
-            sum_b += value_b;
-            sq_a += value_a * value_a;
-            sq_b += value_b * value_b;
-            cross += value_a * value_b;
-        }
-    }
-    const double mean_a = sum_a / count;
-    const double mean_b = sum_b / count;
-    const double var_a = std::max(0.0, sq_a / count - mean_a * mean_a);
-    const double var_b = std::max(0.0, sq_b / count - mean_b * mean_b);
-    if (var_a < 1e-6 || var_b < 1e-6) {
-        return -1.0;
-    }
-    return (cross / count - mean_a * mean_b) / std::sqrt(var_a * var_b);
-}
-
-CatalogPairEstimate estimate_catalog_pair_shift(const std::vector<CatalogLineGroup>& first,
-                                                const std::vector<CatalogLineGroup>& second,
-                                                const std::vector<int>& first_profile,
-                                                const std::vector<int>& second_profile,
-                                                const GrayImage& first_small,
-                                                const GrayImage& second_small) {
-    CatalogPairEstimate best;
-    if (first.empty() || second.empty()) {
-        return best;
-    }
-    struct Vote {
-        int shift{0};
-        int support{0};
-        int lines{0};
-    };
-    std::vector<Vote> votes;
-    for (const CatalogLineGroup& group_first : first) {
-        for (const CatalogLineGroup& group_second : second) {
-            if (group_first.staff != group_second.staff ||
-                group_first.centers.size() != group_second.centers.size() ||
-                group_first.centers.size() < 3) {
-                continue;
-            }
-            const int shift = group_second.centers.front() - group_first.centers.front();
-            bool aligned = true;
-            for (std::size_t index = 0; index < group_first.centers.size(); ++index) {
-                const int delta = group_second.centers[index] - group_first.centers[index] - shift;
-                if (std::abs(delta) > 2) {
-                    aligned = false;
-                    break;
-                }
-            }
-            if (!aligned) {
-                continue;
-            }
-            bool merged_vote = false;
-            for (Vote& vote : votes) {
-                if (std::abs(vote.shift - shift) <= 2) {
-                    ++vote.support;
-                    vote.lines += static_cast<int>(group_first.centers.size());
-                    merged_vote = true;
-                    break;
-                }
-            }
-            if (!merged_vote) {
-                votes.push_back(Vote{shift, 1,
-                                     static_cast<int>(group_first.centers.size())});
-            }
-        }
-    }
-    if (votes.empty()) {
-        return best;
-    }
-    std::sort(votes.begin(), votes.end(), [](const Vote& left, const Vote& right) {
-        if (left.support != right.support) {
-            return left.support > right.support;
-        }
-        return left.lines > right.lines;
-    });
-    const int first_height = static_cast<int>(first_profile.size());
-    const int second_height = static_cast<int>(second_profile.size());
-    double best_score = -1.0;
-    for (const Vote& vote : votes) {
-        // 组级锚点太弱（只有 1 组 3-4 线）时，额外要求投影 NCC 高，避免单行歧义。
-        const bool strong = vote.support >= 2 || (vote.support >= 1 && vote.lines >= 5);
-        if (!strong) {
-            continue;
-        }
-        const int begin = std::max(0, -vote.shift);
-        const int end = std::min(first_height, second_height - vote.shift);
-        if (end - begin < 60) {
-            continue;
-        }
-        double cross = 0.0;
-        double first_energy = 0.0;
-        double second_energy = 0.0;
         for (int y = begin; y < end; ++y) {
-            const double value_first = first_profile[static_cast<std::size_t>(y)];
-            const double value_second = second_profile[static_cast<std::size_t>(y + vote.shift)];
-            cross += value_first * value_second;
-            first_energy += value_first * value_first;
-            second_energy += value_second * value_second;
+            dark += gray.at(x, y) < 170 ? 1 : 0;
         }
-        if (first_energy < 1e-6 || second_energy < 1e-6) {
-            continue;
-        }
-        const double profile_ncc = cross / std::sqrt(first_energy * second_energy);
-        const double strip_ncc =
-            catalog_strip_ncc(first_small, second_small, vote.shift);
-        if (strip_ncc < 0.0) {
-            continue;
-        }
-        // 线组对齐只给候选；内容（2D strip NCC）决定是不是同一页面区域。
-        const double score = 0.6 * strip_ncc + 0.4 * profile_ncc;
-        if (score > best_score) {
-            best_score = score;
-            best.shift = vote.shift;
-            best.support = vote.support;
-            best.ncc = strip_ncc;
-            best.ok = strip_ncc >= 0.70 && profile_ncc >= 0.50;
+        if (dark * 100 >= (end - begin) * 85) {
+            columns.push_back(x);
         }
     }
-    if (best.ok) {
-        return best;
+    for (std::size_t index = 0; index < columns.size();) {
+        std::size_t run_end = index;
+        while (run_end + 1 < columns.size() && columns[run_end + 1] == columns[run_end] + 1) {
+            ++run_end;
+        }
+        const int width = columns[run_end] - columns[index] + 1;
+        if (width <= 6) {
+            centers.push_back((columns[index] + columns[run_end]) / 2);
+        }
+        index = run_end + 1;
     }
-    return CatalogPairEstimate{};
+    return centers;
 }
 
-struct CatalogFrameGraph {
-    std::vector<int> offset;      // page_y = local_y + offset
-    std::vector<int> component;
-    int registered{0};
-    int components{0};
-    double consistency{0.0};
-    bool ok{false};
-};
-
-CatalogFrameGraph build_catalog_frame_graph(std::span<const common::Image> images,
-                                            const std::vector<FrameBands>& frames,
-                                            const RowLayoutPrior& prior) {
-    CatalogFrameGraph graph;
-    const int count = static_cast<int>(frames.size());
-    graph.offset.assign(static_cast<std::size_t>(count), 0);
-    graph.component.assign(static_cast<std::size_t>(count), 0);
-    if (count <= 0) {
-        graph.ok = true;
-        return graph;
+// 两条竖线序列的 x 对齐得分：a 的每条线能在 b 的 ±3px 内找到对应（Jaccard 近似）。
+double barline_x_match_score(const std::vector<int>& a, const std::vector<int>& b) {
+    if (a.size() < 2 || b.empty()) {
+        return 0.0;
     }
-    std::vector<std::vector<CatalogLineGroup>> grouped(static_cast<std::size_t>(count));
-    const std::vector<CatalogLineGroup> all_groups = collect_catalog_groups(frames, prior);
-    for (const CatalogLineGroup& group : all_groups) {
-        grouped[group.frame].push_back(group);
-    }
-    std::vector<std::vector<int>> profiles;
-    profiles.reserve(images.size());
-    std::vector<GrayImage> smalls;
-    smalls.reserve(images.size());
-    for (const common::Image& image : images) {
-        profiles.push_back(frame_row_profile(image));
-        smalls.push_back(column_sample(to_gray(image), 96));
-    }
-    struct Edge {
-        int first{0};
-        int second{0};
-        int shift{0};
-        int support{0};
-        double ncc{0.0};
-    };
-    std::vector<Edge> edges;
-    for (int first = 0; first < count; ++first) {
-        for (int second = first + 1; second < count; ++second) {
-            const CatalogPairEstimate estimate = estimate_catalog_pair_shift(
-                grouped[static_cast<std::size_t>(first)],
-                grouped[static_cast<std::size_t>(second)],
-                profiles[static_cast<std::size_t>(first)],
-                profiles[static_cast<std::size_t>(second)],
-                smalls[static_cast<std::size_t>(first)],
-                smalls[static_cast<std::size_t>(second)]);
-            if (!estimate.ok) {
-                continue;
-            }
-            Edge edge;
-            edge.first = first;
-            edge.second = second;
-            edge.shift = estimate.shift;
-            edge.support = estimate.support;
-            edge.ncc = estimate.ncc;
-            edges.push_back(edge);
-        }
-    }
-    graph.consistency = 0.0;
-    if (edges.empty()) {
-        graph.components = count;
-        return graph;
-    }
-    std::vector<uint8_t> has_edge(static_cast<std::size_t>(count), 0);
-    for (const Edge& edge : edges) {
-        has_edge[static_cast<std::size_t>(edge.first)] = 1;
-        has_edge[static_cast<std::size_t>(edge.second)] = 1;
-    }
-    for (const uint8_t value : has_edge) {
-        graph.registered += value != 0 ? 1 : 0;
-    }
-    // 最大生成森林 + 分量内中位数精修，再到全体边上算残差内点率。
-    std::vector<int> parent(static_cast<std::size_t>(count));
-    for (int index = 0; index < count; ++index) {
-        parent[static_cast<std::size_t>(index)] = index;
-    }
-    const auto root_of = [&](int index) {
-        while (parent[static_cast<std::size_t>(index)] != index) {
-            parent[static_cast<std::size_t>(index)] =
-                parent[static_cast<std::size_t>(parent[static_cast<std::size_t>(index)])];
-            index = parent[static_cast<std::size_t>(index)];
-        }
-        return index;
-    };
-    std::sort(edges.begin(), edges.end(), [](const Edge& left, const Edge& right) {
-        if (left.support != right.support) {
-            return left.support > right.support;
-        }
-        return left.ncc > right.ncc;
-    });
-    std::vector<std::vector<int>> adjacency(static_cast<std::size_t>(count));
-    for (const Edge& edge : edges) {
-        const int root_first = root_of(edge.first);
-        const int root_second = root_of(edge.second);
-        if (root_first == root_second) {
-            continue;
-        }
-        parent[static_cast<std::size_t>(root_first)] = root_second;
-        adjacency[static_cast<std::size_t>(edge.first)].push_back(edge.second);
-        adjacency[static_cast<std::size_t>(edge.second)].push_back(edge.first);
-    }
-    std::vector<std::vector<int>> components;
-    std::vector<int> queue;
-    std::vector<uint8_t> visited(static_cast<std::size_t>(count), 0);
-    for (int seed = 0; seed < count; ++seed) {
-        if (visited[static_cast<std::size_t>(seed)] != 0) {
-            continue;
-        }
-        const int component_id = static_cast<int>(components.size());
-        components.emplace_back();
-        visited[static_cast<std::size_t>(seed)] = 1;
-        graph.component[static_cast<std::size_t>(seed)] = component_id;
-        graph.offset[static_cast<std::size_t>(seed)] = 0;
-        components.back().push_back(seed);
-        queue.clear();
-        queue.push_back(seed);
-        for (std::size_t head = 0; head < queue.size(); ++head) {
-            const int current = queue[head];
-            for (const int next : adjacency[static_cast<std::size_t>(current)]) {
-                if (visited[static_cast<std::size_t>(next)] != 0) {
-                    continue;
-                }
-                visited[static_cast<std::size_t>(next)] = 1;
-                graph.component[static_cast<std::size_t>(next)] = component_id;
-                components.back().push_back(next);
-                queue.push_back(next);
-            }
-        }
-    }
-    // 精修：对同一分量内所有边取中位数（page 一致要求 offset[first] = offset[second] + shift）。
-    for (int iteration = 0; iteration < 8; ++iteration) {
-        for (const std::vector<int>& component : components) {
-            const int root = component.front();
-            for (const int frame : component) {
-                if (frame == root) {
-                    continue;
-                }
-                std::vector<double> estimates;
-                for (const Edge& edge : edges) {
-                    if (edge.first == frame &&
-                        graph.component[static_cast<std::size_t>(edge.second)] ==
-                            graph.component[static_cast<std::size_t>(frame)]) {
-                        estimates.push_back(
-                            static_cast<double>(graph.offset[static_cast<std::size_t>(
-                                edge.second)]) +
-                            static_cast<double>(edge.shift));
-                    } else if (edge.second == frame &&
-                               graph.component[static_cast<std::size_t>(edge.first)] ==
-                                   graph.component[static_cast<std::size_t>(frame)]) {
-                        estimates.push_back(
-                            static_cast<double>(graph.offset[static_cast<std::size_t>(
-                                edge.first)]) -
-                            static_cast<double>(edge.shift));
-                    }
-                }
-                if (!estimates.empty()) {
-                    graph.offset[static_cast<std::size_t>(frame)] =
-                        static_cast<int>(std::lround(median_of(estimates)));
-                }
-            }
-        }
-    }
-    int inliers = 0;
-    for (const Edge& edge : edges) {
-        const int predicted = graph.offset[static_cast<std::size_t>(edge.first)] -
-                              graph.offset[static_cast<std::size_t>(edge.second)];
-        if (std::abs(predicted - edge.shift) <= 2) {
-            ++inliers;
-        }
-    }
-    graph.components = static_cast<int>(components.size());
-    graph.consistency =
-        static_cast<double>(inliers) / static_cast<double>(std::max<std::size_t>(1, edges.size()));
-    graph.ok = graph.components == 1 && graph.consistency >= 0.5;
-    return graph;
-}
-
-int observation_anchor_page(const SystemBand& band, int offset, const RowLayoutPrior& prior,
-                            int* page_tab_first) {
-    const std::vector<int> staff = drop_edge_centers(band.first_line_centers);
-    std::vector<int> tab = drop_edge_centers(band.second_line_centers);
-    if (page_tab_first != nullptr) {
-        *page_tab_first = tab.empty() ? band.y1 + offset : tab.front() + offset;
-    }
-    if (!staff.empty()) {
-        return staff.front() + offset;
-    }
-    if (!tab.empty() && prior.staff_to_tab > 0.0) {
-        return tab.front() + offset - static_cast<int>(std::lround(prior.staff_to_tab));
-    }
-    return band.y0 + offset;
-}
-
-// 建全局系统目录：观测行投影到统一页面坐标 → 按 staff1 锚点 + 线覆盖聚类 → 质量选源。
-SystemCatalog build_system_catalog(std::span<const common::Image> images,
-                                   const std::vector<FrameBands>& frames,
-                                   const RowLayoutPrior& prior,
-                                   const std::vector<RowRef>& complete_rows,
-                                   const std::vector<RowRef>& bottom_fragments,
-                                   const std::vector<RowRef>& top_fragments) {
-    SystemCatalog catalog;
-    catalog.frames = static_cast<int>(frames.size());
-    if (images.empty() || !prior.valid) {
-        catalog.degraded = true;
-        return catalog;
-    }
-    const CatalogFrameGraph graph = build_catalog_frame_graph(images, frames, prior);
-    catalog.components = graph.components;
-    catalog.consistency = graph.consistency;
-    catalog.degraded = !graph.ok;
-    catalog.registered = graph.registered;
-    catalog.frame_offset = graph.offset;
-    std::vector<CatalogObservation> observations;
-    const auto add_observation = [&](const RowRef& ref, CatalogObservation::Kind kind) {
-        const SystemBand& band = frames[ref.frame].bands[ref.band];
-        CatalogObservation observation;
-        observation.kind = kind;
-        observation.frame = ref.frame;
-        observation.band = ref.band;
-        observation.staff_lines = band.staff_lines;
-        observation.tab_lines = band.tab_lines;
-        observation.anchor = observation_anchor_page(
-            band, graph.offset[ref.frame], prior, &observation.page_tab_first);
-        observation.quality = static_cast<double>(std::min(band.staff_lines, 5) * 2 +
-                                                 std::min(band.tab_lines, prior.tab_lines));
-        if (kind == CatalogObservation::Kind::kComplete) {
-            observation.quality += 4.0;
-        }
-        observations.push_back(std::move(observation));
-    };
-    for (const RowRef& ref : complete_rows) {
-        add_observation(ref, CatalogObservation::Kind::kComplete);
-    }
-    for (const RowRef& ref : bottom_fragments) {
-        add_observation(ref, CatalogObservation::Kind::kStaffPartial);
-    }
-    for (const RowRef& ref : top_fragments) {
-        add_observation(ref, CatalogObservation::Kind::kTabPartial);
-    }
-    if (observations.empty()) {
-        return catalog;
-    }
-    const double anchor_tolerance = std::max(3.0, prior.staff_spacing * 0.22);
-    // staff 观测聚类。
-    std::vector<CatalogObservation> staff_observations;
-    std::vector<CatalogObservation> tab_observations;
-    for (const CatalogObservation& observation : observations) {
-        if (observation.kind == CatalogObservation::Kind::kTabPartial) {
-            tab_observations.push_back(observation);
-        } else {
-            staff_observations.push_back(observation);
-        }
-    }
-    std::sort(staff_observations.begin(), staff_observations.end(),
-              [&](const CatalogObservation& left, const CatalogObservation& right) {
-                  if (graph.component[left.frame] != graph.component[right.frame]) {
-                      return graph.component[left.frame] < graph.component[right.frame];
-                  }
-                  if (left.anchor != right.anchor) {
-                      return left.anchor < right.anchor;
-                  }
-                  return left.frame < right.frame;
-              });
-    for (const CatalogObservation& observation : staff_observations) {
-        bool attached = false;
-        for (CatalogSystem& system : catalog.systems) {
-            if (system.component == graph.component[observation.frame] &&
-                std::abs(system.anchor - observation.anchor) <=
-                    static_cast<int>(std::lround(anchor_tolerance))) {
-                system.observations.push_back(observation);
-                attached = true;
+    std::size_t matched = 0;
+    for (const int center : a) {
+        for (const int other : b) {
+            if (std::abs(center - other) <= 3) {
+                ++matched;
                 break;
             }
         }
-        if (!attached) {
-            CatalogSystem system;
-            system.anchor = observation.anchor;
-            system.component = graph.component[observation.frame];
-            system.observations.push_back(observation);
-            catalog.systems.push_back(std::move(system));
+    }
+    return static_cast<double>(matched) / static_cast<double>(a.size());
+}
+
+// 最大权二分匹配（Hungarian，O(n³)）；返回每行匹配到的列（-1=未匹配）。
+// 左侧 staff partial、右侧 tab partial；权重 <=0 的边视为不可配，允许 unmatched。
+std::vector<int> hungarian_max_assignment(const std::vector<std::vector<double>>& weight) {
+    std::vector<int> assignment;
+    const int rows = static_cast<int>(weight.size());
+    assignment.assign(static_cast<std::size_t>(std::max(0, rows)), -1);
+    if (rows == 0) {
+        return assignment;
+    }
+    const int cols = static_cast<int>(weight.front().size());
+    if (cols == 0) {
+        return assignment;
+    }
+    const int size = std::max(rows, cols);
+    std::vector<std::vector<double>> cost(static_cast<std::size_t>(size),
+                                          std::vector<double>(static_cast<std::size_t>(size), 0.0));
+    for (int i = 0; i < size; ++i) {
+        for (int j = 0; j < size; ++j) {
+            const double benefit = (i < rows && j < cols) ? std::max(0.0, weight[i][j]) : 0.0;
+            cost[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = -benefit;
         }
     }
-    // TAB-only 观测：按“组 staff1 + 该组实测 staff→tab 距离”预测 TAB 首弦页面行号挂接。
-    for (const CatalogObservation& observation : tab_observations) {
-        int best_system = -1;
-        int best_error = 1 << 30;
-        for (std::size_t index = 0; index < catalog.systems.size(); ++index) {
-            const CatalogSystem& system = catalog.systems[index];
-            if (system.component != graph.component[observation.frame]) {
-                continue;
-            }
-            std::vector<double> distances;
-            for (const CatalogObservation& member : system.observations) {
-                if (member.kind != CatalogObservation::Kind::kComplete) {
+    // Hungarian 最小代价（1-indexed；内部用 cost 的负收益，等价最大权）。
+    const double inf = 1e18;
+    std::vector<double> u(static_cast<std::size_t>(size) + 1, 0.0);
+    std::vector<double> v(static_cast<std::size_t>(size) + 1, 0.0);
+    std::vector<int> p(static_cast<std::size_t>(size) + 1, 0);
+    std::vector<int> way(static_cast<std::size_t>(size) + 1, 0);
+    for (int i = 1; i <= size; ++i) {
+        p[0] = i;
+        int j0 = 0;
+        std::vector<double> minv(static_cast<std::size_t>(size) + 1, inf);
+        std::vector<char> used(static_cast<std::size_t>(size) + 1, 0);
+        do {
+            used[static_cast<std::size_t>(j0)] = 1;
+            const int i0 = p[static_cast<std::size_t>(j0)];
+            double delta = inf;
+            int j1 = 0;
+            for (int j = 1; j <= size; ++j) {
+                if (used[static_cast<std::size_t>(j)]) {
                     continue;
                 }
-                const SystemBand& band = frames[member.frame].bands[member.band];
-                if (!band.first_line_centers.empty() && !band.second_line_centers.empty()) {
-                    distances.push_back(static_cast<double>(band.second_line_centers.front() -
-                                                            band.first_line_centers.front()));
+                const double cur = cost[static_cast<std::size_t>(i0 - 1)]
+                                        [static_cast<std::size_t>(j - 1)] -
+                                   u[static_cast<std::size_t>(i0)] -
+                                   v[static_cast<std::size_t>(j)];
+                if (cur < minv[static_cast<std::size_t>(j)]) {
+                    minv[static_cast<std::size_t>(j)] = cur;
+                    way[static_cast<std::size_t>(j)] = j0;
+                }
+                if (minv[static_cast<std::size_t>(j)] < delta) {
+                    delta = minv[static_cast<std::size_t>(j)];
+                    j1 = j;
                 }
             }
-            const double staff_to_tab =
-                distances.empty() ? prior.staff_to_tab : median_of(distances);
-            const int expected =
-                system.anchor + static_cast<int>(std::lround(staff_to_tab));
-            const int error = std::abs(observation.page_tab_first - expected);
-            if (error < best_error) {
-                best_error = error;
-                best_system = static_cast<int>(index);
+            for (int j = 0; j <= size; ++j) {
+                if (used[static_cast<std::size_t>(j)]) {
+                    u[static_cast<std::size_t>(p[static_cast<std::size_t>(j)])] += delta;
+                    v[static_cast<std::size_t>(j)] -= delta;
+                } else {
+                    minv[static_cast<std::size_t>(j)] -= delta;
+                }
             }
-        }
-        const int attach_tolerance =
-            std::max(10, static_cast<int>(std::lround(prior.staff_spacing * 0.6)));
-        if (best_system >= 0 && best_error <= attach_tolerance) {
-            catalog.systems[static_cast<std::size_t>(best_system)]
-                .observations.push_back(observation);
-        } else {
-            CatalogSystem system;
-            system.anchor = observation.anchor;
-            system.component = graph.component[observation.frame];
-            system.observations.push_back(observation);
-            catalog.systems.push_back(std::move(system));
+            j0 = j1;
+        } while (p[static_cast<std::size_t>(j0)] != 0);
+        do {
+            const int j1 = way[static_cast<std::size_t>(j0)];
+            p[static_cast<std::size_t>(j0)] = p[static_cast<std::size_t>(j1)];
+            j0 = j1;
+        } while (j0 != 0);
+    }
+    for (int j = 1; j <= size; ++j) {
+        const int i = p[static_cast<std::size_t>(j)];
+        if (i >= 1 && i <= rows && j <= cols && weight[static_cast<std::size_t>(i - 1)]
+                                                         [static_cast<std::size_t>(j - 1)] > 0.0) {
+            assignment[static_cast<std::size_t>(i - 1)] = j - 1;
         }
     }
-    // 每系统：线覆盖 mask、质量选源、多帧统计。
-    for (CatalogSystem& system : catalog.systems) {
-        std::vector<int> frames_seen;
-        for (std::size_t index = 0; index < system.observations.size(); ++index) {
-            const CatalogObservation& observation = system.observations[index];
-            std::uint16_t staff_bits = 0;
-            std::uint16_t tab_bits = 0;
-            if (observation.kind == CatalogObservation::Kind::kComplete) {
-                staff_bits = low_bits(kRowCompleteStaffLines);
-                tab_bits = low_bits(prior.tab_lines);
-            } else if (observation.kind == CatalogObservation::Kind::kStaffPartial) {
-                staff_bits = low_bits(std::min(observation.staff_lines, kRowCompleteStaffLines));
-            } else {
-                // 帧顶切掉上半 TAB：可见弦按底部连续 IDs 估计（TAB 谱从高弦到低弦自上而下）。
-                const int visible = std::min(observation.tab_lines, prior.tab_lines);
-                if (visible > 0) {
-                    tab_bits = static_cast<std::uint16_t>(
-                        low_bits(prior.tab_lines) &
-                        static_cast<std::uint16_t>(((1u << visible) - 1u)
-                                                   << (prior.tab_lines - visible)));
-                }
-            }
-            system.staff_mask |= staff_bits;
-            system.tab_mask |= tab_bits;
-            if (observation.kind == CatalogObservation::Kind::kComplete) {
-                system.has_complete = true;
-            }
-            if (index == 0 || observation.quality > system.observations[system.chosen].quality) {
-                system.chosen = index;
-            }
-            bool seen = false;
-            for (const int frame : frames_seen) {
-                if (frame == static_cast<int>(observation.frame)) {
-                    seen = true;
-                    break;
-                }
-            }
-            if (!seen) {
-                frames_seen.push_back(static_cast<int>(observation.frame));
-            }
+    return assignment;
+}
+
+// 合成行是否与某条权威完整行重复（同内容多帧）：结构一致 + 内容/号行 NCC。
+bool synthetic_duplicates_complete(const RowCandidate& merged,
+                                   const std::vector<RowCandidate>& authoritative,
+                                   const std::vector<FrameBands>& frames) {
+    for (const RowCandidate& complete : authoritative) {
+        if (complete.frame == merged.frame || complete.frame == merged.lower_frame) {
+            continue;
         }
-        system.multi_frame = frames_seen.size() >= 2;
-        system.staff_complete = system.staff_mask == low_bits(kRowCompleteStaffLines);
-        system.tab_complete = system.tab_mask == low_bits(prior.tab_lines);
-        if (system.multi_frame) {
-            ++catalog.multi_frame_systems;
+        const SystemBand& other_band = frames[complete.frame].bands[complete.band];
+        if (!row_structure_compatible(merged.meta, other_band)) {
+            continue;
         }
-        if (!system.has_complete && system.staff_complete && system.tab_complete) {
-            ++catalog.line_completion_cases;
+        const GrayImage& other_sample = frames[complete.frame].samples[complete.band];
+        const double content =
+            row_content_ncc(merged.sample, merged.meta, other_sample, other_band);
+        const double number = row_number_ncc(merged.sample, merged.meta, true, other_sample,
+                                             other_band, other_band.y0 > kRowTopGluePx);
+        if (number < 0.0 ? content >= kRowDupClippedContentNcc
+                         : (content >= kRowDupContentNcc && number >= kRowDupNumberNcc)) {
+            return true;
         }
     }
-    return catalog;
+    return false;
 }
 
 StitchOutput stitch_systems_rows(std::span<const common::Image> images,
@@ -1753,211 +1258,138 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     const RowLayoutPrior prior = estimate_row_prior(frames, complete_rows);
     const int complete_tab_lines =
         prior.valid ? prior.tab_lines : std::max(1, kRowMinTabLines + 1);
-    const SystemCatalog catalog =
-        build_system_catalog(images, frames, prior, complete_rows, bottom_fragments,
-                             top_fragments);
-    int catalog_merged = 0;
 
-    // 2) partial 跨帧配对：上帧 staff 半行 + 下帧 TAB 半行，按竖线 x 对齐得分择优。
-    struct MergePlanCandidate {
-        RowCandidate row;
-        double score{0.0};
+    // ---- Phase 1：fragment 描述符（complete / staff_partial / tab_partial）----
+    struct FragmentInfo {
+        std::size_t frame{0};
+        std::size_t band{0};
+        enum class Kind { kComplete, kStaffPartial, kTabPartial } kind{Kind::kComplete};
+        int staff_lines{0};
+        int tab_lines{0};
+        int number_ink{0};
+        double quality{0.0};
+        double ink_coverage{0.0};
+        double ui_ratio{0.0};
+        bool has_staff{false};
+        bool has_tab{false};
+        std::vector<int> barline_xs;
     };
-    std::vector<MergePlanCandidate> plans;
-    std::vector<int> frame_order;
-    if (!bottom_fragments.empty() && !top_fragments.empty()) {
-        frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
+    const auto build_fragment = [&](const RowRef& ref, FragmentInfo::Kind kind) {
+        FragmentInfo info;
+        info.frame = ref.frame;
+        info.band = ref.band;
+        info.kind = kind;
+        const FrameBands& frame = frames[ref.frame];
+        const SystemBand& band = frame.bands[ref.band];
+        const GrayImage& sample = frame.samples[ref.band];
+        info.staff_lines = band.staff_lines;
+        info.tab_lines = band.tab_lines;
+        info.has_staff = band.staff_lines >= 4 && !band.first_line_centers.empty();
+        info.has_tab = band.tab_lines >= 2 && !band.second_line_centers.empty();
+        if (info.has_staff) {
+            const int staff_first = band.first_line_centers.front() - band.y0;
+            int dark = 0;
+            for (int y = 0; y < std::min(staff_first, sample.height); ++y) {
+                const uint8_t* row = sample.pixels.data() + sample.index(0, y);
+                for (int x = 0; x < sample.width; ++x) {
+                    dark += row[x] < 170 ? 1 : 0;
+                }
+            }
+            info.number_ink = dark;
+        }
+        int dark = 0;
+        for (const uint8_t value : sample.pixels) {
+            dark += value < 170 ? 1 : 0;
+        }
+        info.ink_coverage = sample.pixels.empty()
+                                ? 0.0
+                                : static_cast<double>(dark) /
+                                      static_cast<double>(sample.pixels.size());
+        if (ref.frame < masks.size() && masks[ref.frame].width > 0 &&
+            masks[ref.frame].height > 0) {
+            const Mask& mask = masks[ref.frame];
+            long long hidden = 0;
+            for (int y = std::max(0, band.y0); y < std::min(band.y1, mask.height); ++y) {
+                for (int x = 0; x < mask.width; ++x) {
+                    hidden += mask.bits[static_cast<std::size_t>(mask.index(x, y))] != 0 ? 1 : 0;
+                }
+            }
+            const long long area =
+                static_cast<long long>(std::max(1, band.y1 - band.y0)) * mask.width;
+            info.ui_ratio = std::min(1.0, static_cast<double>(hidden) / static_cast<double>(area));
+        }
+        const double staff_ratio = std::min(1.0, static_cast<double>(band.staff_lines) / 5.0);
+        const double tab_ratio =
+            std::min(1.0, static_cast<double>(band.tab_lines) /
+                              static_cast<double>(std::max(1, prior.tab_lines)));
+        info.quality = std::clamp(0.45 + 0.25 * staff_ratio + 0.20 * tab_ratio +
+                                      0.30 * info.ink_coverage - 0.40 * info.ui_ratio,
+                                  0.0, 1.0);
+        // 竖线 x 用于覆盖证明（barline 序列是“同一行”的强证据）与候选打分。
+        if (true) {
+            const GrayImage& gray = ensure_gray(ref.frame);
+            const int margin =
+                std::max(2, static_cast<int>(std::lround(prior.staff_spacing * 0.2)));
+            if (info.has_staff) {
+                info.barline_xs = block_barline_xs(
+                    gray, band.first_line_centers.front() - margin,
+                    band.first_line_centers.back() +
+                        static_cast<int>(std::lround(prior.staff_spacing)) + margin);
+            } else if (info.has_tab) {
+                const std::vector<int> tab = drop_edge_centers(band.second_line_centers);
+                if (!tab.empty()) {
+                    info.barline_xs = block_barline_xs(gray, tab.front() - margin,
+                                                       tab.back() + margin);
+                }
+            }
+        }
+        return info;
+    };
+    std::vector<FragmentInfo> complete_fragments;
+    complete_fragments.reserve(complete_rows.size());
+    for (const RowRef& ref : complete_rows) {
+        complete_fragments.push_back(build_fragment(ref, FragmentInfo::Kind::kComplete));
     }
-    for (const RowRef& bottom : bottom_fragments) {
-        const FrameBands& bottom_frame = frames[bottom.frame];
-        if (bottom_frame.bands[bottom.band].tab_lines >= complete_tab_lines) {
-            continue;
-        }
-        // 帧底切半行缺的下半部分在“按帧序紧随其后”的帧的帧顶：逐个后继帧找帧顶切半行，
-        // 前 3 个后继里能合并就采用（允许中间一帧的帧顶那半行没被检出）。
-        std::size_t order_position = frame_order.size();
-        for (std::size_t index = 0; index < frame_order.size(); ++index) {
-            if (frame_order[index] == static_cast<int>(bottom.frame)) {
-                order_position = index;
-                break;
-            }
-        }
-        if (order_position >= frame_order.size()) {
-            continue;
-        }
-        bool merged_this = false;
-        for (std::size_t step = 1; step <= 3 && !merged_this; ++step) {
-            if (order_position + step >= frame_order.size()) {
-                break;
-            }
-            const std::size_t successor =
-                static_cast<std::size_t>(frame_order[order_position + step]);
-            for (const RowRef& top : top_fragments) {
-                if (top.frame != successor) {
-                    continue;
-                }
-                const FrameBands& top_frame = frames[top.frame];
-                if (top_frame.bands[top.band].staff_lines != 0) {
-                    continue;
-                }
-                ensure_gray(bottom.frame);
-                ensure_gray(top.frame);
-                if (auto merged = plan_partial_merge(frames, images, grays, bottom.frame,
-                                                     bottom.band, top.frame, top.band, prior)) {
-                    MergePlanCandidate plan;
-                    plan.score = merged->confidence;
-                    plan.row = std::move(*merged);
-                    plans.push_back(std::move(plan));
-                    merged_this = true;
-                    break;
-                }
-            }
-        }
+    std::vector<FragmentInfo> bottom_infos;
+    bottom_infos.reserve(bottom_fragments.size());
+    for (const RowRef& ref : bottom_fragments) {
+        bottom_infos.push_back(build_fragment(ref, FragmentInfo::Kind::kStaffPartial));
     }
-    std::sort(plans.begin(), plans.end(),
-              [](const MergePlanCandidate& first, const MergePlanCandidate& second) {
-                  if (first.score != second.score) {
-                      return first.score > second.score;
-                  }
-                  if (first.row.frame != second.row.frame) {
-                      return first.row.frame < second.row.frame;
-                  }
-                  if (first.row.band != second.row.band) {
-                      return first.row.band < second.row.band;
-                  }
-                  return first.row.lower_frame < second.row.lower_frame;
-              });
-    std::vector<bool> used(bottom_fragments.size() + top_fragments.size(), false);
-    std::vector<RowCandidate> merged_rows;
-    std::vector<std::string> merged_warnings;
-    for (const MergePlanCandidate& plan : plans) {
-        std::size_t bottom_index = bottom_fragments.size();
-        for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
-            if (bottom_fragments[index].frame == plan.row.frame &&
-                bottom_fragments[index].band == plan.row.band) {
-                bottom_index = index;
-                break;
-            }
-        }
-        if (bottom_index >= bottom_fragments.size() || used[bottom_index]) {
-            continue;
-        }
-        std::size_t top_index = top_fragments.size();
-        for (std::size_t index = 0; index < top_fragments.size(); ++index) {
-            if (top_fragments[index].frame == plan.row.lower_frame &&
-                top_fragments[index].band == plan.row.lower_band) {
-                top_index = index;
-                break;
-            }
-        }
-        if (top_index >= top_fragments.size() || used[bottom_fragments.size() + top_index]) {
-            continue;
-        }
-        used[bottom_index] = true;
-        used[bottom_fragments.size() + top_index] = true;
-        const RowRef& top_ref = top_fragments[top_index];
-        const SystemBand& top_band = frames[top_ref.frame].bands[top_ref.band];
-        merged_warnings.push_back(
-            "row mode: merged partial row frame " + std::to_string(plan.row.frame) + " band " +
-            std::to_string(plan.row.band) + " [row " + std::to_string(plan.row.upper_y0) + "," +
-            std::to_string(images[plan.row.frame].height) + ") + frame " +
-            std::to_string(plan.row.lower_frame) + " band " + std::to_string(top_ref.band) +
-            " [1," + std::to_string(plan.row.lower_end) +
-            "); staff lines 1-5, TAB strings 1-" + std::to_string(prior.tab_lines) +
-            ", seam at upper frame bottom, shift=" +
-            std::to_string(plan.row.lower_shift) + ", confidence=" +
-            std::to_string(plan.score));
-        merged_rows.push_back(plan.row);
+    std::vector<FragmentInfo> top_infos;
+    top_infos.reserve(top_fragments.size());
+    for (const RowRef& ref : top_fragments) {
+        top_infos.push_back(build_fragment(ref, FragmentInfo::Kind::kTabPartial));
     }
-    for (const std::string& message : merged_warnings) {
-        PurifyWarning warning;
-        warning.code = "row_partial_merged";
-        warning.message = message;
-        warning.where = std::nullopt;
-        out.warnings.push_back(std::move(warning));
+
+    // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
+    std::vector<RowCandidate> complete_candidates;
+    complete_candidates.reserve(complete_rows.size());
+    for (const RowRef& ref : complete_rows) {
+        RowCandidate candidate;
+        candidate.frame = ref.frame;
+        candidate.band = ref.band;
+        complete_candidates.push_back(std::move(candidate));
     }
-    // 目录补线：老配对没合上的 partial，若同一目录系统内 staff 半行 + TAB 半行互补，
-    // 用全局帧偏移直接给 shift，再走同一套线数/弦距/竖线校验；成功才输出并标 used。
-    for (const CatalogSystem& system : catalog.systems) {
-        if (system.has_complete || !system.staff_complete || !system.tab_complete) {
-            continue;
-        }
-        if (catalog.frame_offset.empty()) {
-            continue;
-        }
-        std::vector<std::size_t> system_bottoms;
-        std::vector<std::size_t> system_tops;
-        for (const CatalogObservation& observation : system.observations) {
-            if (observation.kind == CatalogObservation::Kind::kStaffPartial) {
-                for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
-                    if (bottom_fragments[index].frame == observation.frame &&
-                        bottom_fragments[index].band == observation.band &&
-                        !used[index]) {
-                        system_bottoms.push_back(index);
-                        break;
-                    }
-                }
-            } else if (observation.kind == CatalogObservation::Kind::kTabPartial) {
-                for (std::size_t index = 0; index < top_fragments.size(); ++index) {
-                    if (top_fragments[index].frame == observation.frame &&
-                        top_fragments[index].band == observation.band &&
-                        !used[bottom_fragments.size() + index]) {
-                        system_tops.push_back(index);
-                        break;
-                    }
-                }
-            }
-        }
-        for (const std::size_t bottom_index : system_bottoms) {
-            if (used[bottom_index]) {
-                continue;
-            }
-            const RowRef& bottom = bottom_fragments[bottom_index];
-            if (bottom.frame >= catalog.frame_offset.size()) {
-                continue;
-            }
-            for (const std::size_t top_index : system_tops) {
-                if (used[bottom_fragments.size() + top_index]) {
-                    continue;
-                }
-                const RowRef& top = top_fragments[top_index];
-                if (top.frame >= catalog.frame_offset.size()) {
-                    continue;
-                }
-                ensure_gray(bottom.frame);
-                ensure_gray(top.frame);
-                const int forced_shift = catalog.frame_offset[bottom.frame] -
-                                         catalog.frame_offset[top.frame];
-                if (auto merged = plan_partial_merge(frames, images, grays, bottom.frame,
-                                                     bottom.band, top.frame, top.band, prior,
-                                                     forced_shift)) {
-                    used[bottom_index] = true;
-                    used[bottom_fragments.size() + top_index] = true;
-                    ++catalog_merged;
-                    PurifyWarning warning;
-                    warning.code = "row_partial_merged";
-                    warning.message =
-                        "row mode (catalog): merged partial row frame " +
-                        std::to_string(bottom.frame) + " band " + std::to_string(bottom.band) +
-                        " + frame " + std::to_string(top.frame) + " band " +
-                        std::to_string(top.band) + "; global shift=" +
-                        std::to_string(forced_shift) + ", confidence=" +
-                        std::to_string(merged->confidence);
-                    warning.where = std::nullopt;
-                    out.warnings.push_back(std::move(warning));
-                    merged_rows.push_back(std::move(*merged));
-                    break;
-                }
-            }
-        }
-    }
-    // 未合并的 partial：先判定是否“被完整行覆盖”（同一行在别的帧里完整出现，只是本帧切半），
-    // 用 staff/TAB 线块内容 NCC 比较；剩下的记 row_partial_unmerged（不再静默丢弃）。
+    std::vector<PurifyWarning> authoritative_probe;
+    const std::vector<RowCandidate> authoritative_complete =
+        dedupe_rows(frames, complete_candidates, authoritative_probe);
+    const std::size_t authoritative_count = authoritative_complete.size();
+
+    // ---- Phase 3：partial 覆盖证据（先算不结案）----
+    // 覆盖证明仍以“完整行权威 + 线块/号行/竖线证据”判定，但 da_shi 实测存在两处系统行是
+    // “staff 半行与完整行内容一致、TAB 半行在另一帧顶部”的跨帧切半行：如果直接 covered
+    // 会少 2 个真实系统（skeleton 45→43）。因此覆盖作为 fallback：有可信互补半行时优先按
+    // 计划合成；合成不成立再用覆盖证明结案，其余 unmerged。
     int covered_count = 0;
     int unmerged_count = 0;
-    std::vector<PurifyWarning> coverage_warnings;
-    const auto complete_row_refs = complete_rows;
-    const auto record_covered = [&](const RowRef& partial, const RowRef& complete) {
+    std::vector<PurifyWarning> partial_warnings;
+    std::vector<bool> covered_flags(partial_total, false);
+    std::vector<bool> coverage_evidence(partial_total, false);
+    std::vector<RowRef> coverage_partner(partial_total, RowRef{0, 0});
+    std::vector<std::string> unmerged_reasons(partial_total);
+    const auto record_covered = [&](std::size_t partial_index, const RowRef& partial,
+                                    const RowRef& complete) {
+        covered_flags[partial_index] = true;
         ++covered_count;
         PurifyWarning warning;
         warning.code = "row_partial_covered";
@@ -1967,10 +1399,14 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                           std::to_string(complete.frame) + " band " +
                           std::to_string(complete.band);
         warning.where = std::nullopt;
-        coverage_warnings.push_back(std::move(warning));
+        partial_warnings.push_back(std::move(warning));
     };
-    const auto record_unmerged = [&](const RowRef& partial) {
-        ++unmerged_count;
+    const auto record_unmerged = [&](std::size_t partial_index, const RowRef& partial,
+                                     const std::string& reason) {
+        if (unmerged_reasons[partial_index].empty()) {
+            ++unmerged_count;
+        }
+        unmerged_reasons[partial_index] = reason;
         const SystemBand& band = frames[partial.frame].bands[partial.band];
         std::string missing_block;
         if (band.staff_lines >= 4) {
@@ -1986,20 +1422,22 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             "row mode: unmerged partial row frame " + std::to_string(partial.frame) +
             " band " + std::to_string(partial.band) + " (y=[" + std::to_string(band.y0) +
             "," + std::to_string(band.y1) + ") staff=" + std::to_string(band.staff_lines) +
-            " tab=" + std::to_string(band.tab_lines) + "): " + missing_block +
-            "; no complete row with matching content (line-block NCC < 0.90) and no"
-            " complementary partial -> this row may be missing in the purified page";
+            " tab=" + std::to_string(band.tab_lines) + "): " + missing_block + "; " + reason;
         warning.where = std::nullopt;
-        coverage_warnings.push_back(std::move(warning));
+        partial_warnings.push_back(std::move(warning));
+    };
+    const auto find_complete_info = [&](const RowRef& complete) {
+        for (const FragmentInfo& info : complete_fragments) {
+            if (info.frame == complete.frame && info.band == complete.band) {
+                return info;
+            }
+        }
+        return FragmentInfo{};
     };
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
-        if (used[index]) {
-            continue;
-        }
         const RowRef& partial = bottom_fragments[index];
         const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
-        bool covered = false;
-        for (const RowRef& complete : complete_row_refs) {
+        for (const RowCandidate& complete : authoritative_complete) {
             if (complete.frame == partial.frame) {
                 continue;
             }
@@ -2007,28 +1445,40 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             if (complete_band.staff_lines != partial_band.staff_lines) {
                 continue;
             }
-            const double ncc = line_block_ncc(
-                frames[partial.frame].samples[partial.band], partial_band,
-                frames[complete.frame].samples[complete.band], complete_band,
-                prior.staff_spacing);
-            if (ncc >= 0.90) {
-                record_covered(partial, complete);
-                covered = true;
-                break;
+            const GrayImage& partial_sample = frames[partial.frame].samples[partial.band];
+            const GrayImage& complete_sample = frames[complete.frame].samples[complete.band];
+            const double ncc = line_block_ncc(partial_sample, partial_band, complete_sample,
+                                              complete_band, prior.staff_spacing);
+            if (ncc < 0.90) {
+                continue;
             }
-        }
-        if (!covered) {
-            record_unmerged(partial);
+            const double number = row_number_ncc(
+                partial_sample, partial_band, partial_band.y0 > kRowTopGluePx, complete_sample,
+                complete_band, complete_band.y0 > kRowTopGluePx);
+            const bool number_ok =
+                number < 0.0 ? ncc >= kRowDupClippedContentNcc : number >= kRowDupNumberNcc;
+            if (!number_ok) {
+                continue;
+            }
+            const FragmentInfo complete_info =
+                find_complete_info(RowRef{complete.frame, complete.band});
+            const double barline_score =
+                barline_x_match_score(bottom_infos[index].barline_xs, complete_info.barline_xs);
+            const bool barline_usable =
+                bottom_infos[index].barline_xs.size() >= 2 && complete_info.barline_xs.size() >= 2;
+            if (barline_usable && barline_score < 0.60) {
+                continue;
+            }
+            coverage_evidence[index] = true;
+            coverage_partner[index] = RowRef{complete.frame, complete.band};
+            break;
         }
     }
     for (std::size_t index = 0; index < top_fragments.size(); ++index) {
-        if (used[bottom_fragments.size() + index]) {
-            continue;
-        }
+        const std::size_t partial_index = bottom_fragments.size() + index;
         const RowRef& partial = top_fragments[index];
         const SystemBand& partial_band = frames[partial.frame].bands[partial.band];
-        bool covered = false;
-        for (const RowRef& complete : complete_row_refs) {
+        for (const RowCandidate& complete : authoritative_complete) {
             if (complete.frame == partial.frame) {
                 continue;
             }
@@ -2036,56 +1486,246 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             const double ncc =
                 line_block_ncc(frames[partial.frame].samples[partial.band], partial_band,
                                frames[complete.frame].samples[complete.band], complete_band,
-                               prior.staff_spacing);
-            if (ncc >= 0.90) {
-                record_covered(partial, complete);
-                covered = true;
-                break;
+                               prior.staff_spacing, true);
+            if (ncc < 0.90) {
+                continue;
+            }
+            const FragmentInfo complete_info =
+                find_complete_info(RowRef{complete.frame, complete.band});
+            const double barline_score = barline_x_match_score(top_infos[index].barline_xs,
+                                                               complete_info.barline_xs);
+            const bool barline_usable =
+                top_infos[index].barline_xs.size() >= 2 && complete_info.barline_xs.size() >= 2;
+            if (barline_usable && barline_score < 0.60) {
+                continue;
+            }
+            coverage_evidence[partial_index] = true;
+            coverage_partner[partial_index] = RowRef{complete.frame, complete.band};
+            break;
+        }
+    }
+
+    // ---- Phase 4：只对 residual partial 生成候选（帧序/邻域剪枝，禁止全帧 n²）----
+    std::vector<std::size_t> residual_bottoms;
+    std::vector<std::size_t> residual_tops;
+    for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
+        residual_bottoms.push_back(index);
+    }
+    for (std::size_t index = 0; index < top_fragments.size(); ++index) {
+        residual_tops.push_back(index);
+    }
+    std::vector<int> frame_order;
+    if (!residual_bottoms.empty() && !residual_tops.empty()) {
+        frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
+    }
+    const auto order_position = [&](std::size_t frame) {
+        for (std::size_t index = 0; index < frame_order.size(); ++index) {
+            if (frame_order[index] == static_cast<int>(frame)) {
+                return static_cast<int>(index);
             }
         }
-        if (!covered) {
-            record_unmerged(partial);
+        return -1;
+    };
+    struct PairCandidate {
+        std::size_t bottom_index{0};
+        std::size_t top_index{0};
+        RowCandidate row;
+        double score{0.0};
+        double barline_score{0.0};
+        double layout_score{0.0};
+        double frame_order_score{0.0};
+        double quality_score{0.0};
+        double ui_penalty{0.0};
+    };
+    std::vector<PairCandidate> pair_candidates;
+    int candidate_edges = 0;
+    constexpr int kLocalFrameWindow = 3;
+    constexpr double kMinCandidateScore = 0.32;
+    for (std::size_t bottom_slot = 0; bottom_slot < residual_bottoms.size(); ++bottom_slot) {
+        const std::size_t bottom_index = residual_bottoms[bottom_slot];
+        const RowRef& bottom = bottom_fragments[bottom_index];
+        const SystemBand& bottom_band = frames[bottom.frame].bands[bottom.band];
+        if (bottom_band.tab_lines >= complete_tab_lines) {
+            continue;
+        }
+        const int bottom_position = order_position(bottom.frame);
+        for (std::size_t top_slot = 0; top_slot < residual_tops.size(); ++top_slot) {
+            const std::size_t top_index = residual_tops[top_slot];
+            const RowRef& top = top_fragments[top_index];
+            const SystemBand& top_band = frames[top.frame].bands[top.band];
+            if (top.frame == bottom.frame || top_band.staff_lines >= 4) {
+                continue;
+            }
+            // 帧序约束：staff 半在前帧底部、TAB 半在后帧顶部；只搜局部邻域窗口。
+            double frame_order_score = 0.0;
+            if (bottom_position >= 0) {
+                const int top_position = order_position(top.frame);
+                if (top_position <= bottom_position ||
+                    top_position - bottom_position > kLocalFrameWindow) {
+                    continue;
+                }
+                frame_order_score = top_position - bottom_position == 1 ? 1.0 : 0.7;
+            }
+            const FragmentInfo& bottom_info = bottom_infos[bottom_index];
+            const FragmentInfo& top_info = top_infos[top_index];
+            if (bottom_info.ui_ratio > 0.5 || top_info.ui_ratio > 0.5) {
+                continue;
+            }
+            ensure_gray(bottom.frame);
+            ensure_gray(top.frame);
+            std::optional<RowCandidate> merged = plan_partial_merge(
+                frames, images, grays, bottom.frame, bottom.band, top.frame, top.band, prior);
+            if (!merged) {
+                continue;
+            }
+            ++candidate_edges;
+            PairCandidate candidate;
+            candidate.bottom_index = bottom_index;
+            candidate.top_index = top_index;
+            candidate.barline_score = merged->confidence;
+            candidate.layout_score = 1.0;   // plan_partial_merge 已校验线数/弦距/行高
+            candidate.frame_order_score = frame_order_score;
+            candidate.quality_score = std::min(bottom_info.quality, top_info.quality);
+            candidate.ui_penalty = 0.5 * (bottom_info.ui_ratio + top_info.ui_ratio);
+            const double number_evidence =
+                std::min(1.0, static_cast<double>(bottom_info.number_ink) / 200.0);
+            const double barline_score = barline_x_match_score(bottom_info.barline_xs,
+                                                               top_info.barline_xs);
+            candidate.barline_score =
+                std::clamp(0.5 * merged->confidence + 0.5 * barline_score, 0.0, 1.0);
+            candidate.score = 0.35 * candidate.barline_score +
+                              0.20 * candidate.frame_order_score +
+                              0.20 * candidate.quality_score +
+                              0.15 * candidate.layout_score +
+                              0.10 * number_evidence -
+                              0.20 * candidate.ui_penalty;
+            candidate.row = std::move(*merged);
+            if (candidate.score >= kMinCandidateScore) {
+                pair_candidates.push_back(std::move(candidate));
+            }
         }
     }
-    for (PurifyWarning& warning : coverage_warnings) {
-        out.warnings.push_back(std::move(warning));
+
+    // ---- Phase 5/6：结构打分 + Hungarian 最大权分配（不贪心，允许 unmatched）----
+    std::vector<int> residual_bottom_slot(bottom_fragments.size(), -1);
+    std::vector<int> residual_top_slot(top_fragments.size(), -1);
+    for (std::size_t slot = 0; slot < residual_bottoms.size(); ++slot) {
+        residual_bottom_slot[residual_bottoms[slot]] = static_cast<int>(slot);
     }
-    if (catalog.degraded) {
+    for (std::size_t slot = 0; slot < residual_tops.size(); ++slot) {
+        residual_top_slot[residual_tops[slot]] = static_cast<int>(slot);
+    }
+    std::vector<std::vector<double>> weight(
+        residual_bottoms.size(), std::vector<double>(residual_tops.size(), 0.0));
+    std::vector<std::vector<int>> candidate_at(
+        residual_bottoms.size(), std::vector<int>(residual_tops.size(), -1));
+    for (std::size_t index = 0; index < pair_candidates.size(); ++index) {
+        const int bottom_slot = residual_bottom_slot[pair_candidates[index].bottom_index];
+        const int top_slot = residual_top_slot[pair_candidates[index].top_index];
+        if (bottom_slot < 0 || top_slot < 0) {
+            continue;
+        }
+        if (pair_candidates[index].score > weight[static_cast<std::size_t>(bottom_slot)]
+                                              [static_cast<std::size_t>(top_slot)]) {
+            weight[static_cast<std::size_t>(bottom_slot)][static_cast<std::size_t>(top_slot)] =
+                pair_candidates[index].score;
+            candidate_at[static_cast<std::size_t>(bottom_slot)]
+                        [static_cast<std::size_t>(top_slot)] = static_cast<int>(index);
+        }
+    }
+    const std::vector<int> assignment = hungarian_max_assignment(weight);
+    std::vector<bool> used(bottom_fragments.size() + top_fragments.size(), false);
+    std::vector<RowCandidate> merged_rows;
+    std::vector<std::string> merged_warnings;
+    int matched_pairs = 0;
+    int synthesis_duplicates = 0;
+    for (std::size_t bottom_slot = 0; bottom_slot < assignment.size(); ++bottom_slot) {
+        const int top_slot = assignment[bottom_slot];
+        if (top_slot < 0) {
+            continue;
+        }
+        const int candidate_index = candidate_at[bottom_slot][static_cast<std::size_t>(top_slot)];
+        if (candidate_index < 0) {
+            continue;
+        }
+        const PairCandidate& candidate = pair_candidates[static_cast<std::size_t>(candidate_index)];
+        RowCandidate& merged = pair_candidates[static_cast<std::size_t>(candidate_index)].row;
+        // ---- Phase 7：合成验证（线数/号行已由 plan 校验；再与权威完整行去重）----
+        if (synthetic_duplicates_complete(merged, authoritative_complete, frames)) {
+            ++synthesis_duplicates;
+            record_covered(residual_bottoms[bottom_slot],
+                           bottom_fragments[residual_bottoms[bottom_slot]],
+                           RowRef{merged.lower_frame, merged.lower_band});
+            record_covered(residual_tops[static_cast<std::size_t>(top_slot)],
+                           top_fragments[residual_tops[static_cast<std::size_t>(top_slot)]],
+                           RowRef{merged.frame, merged.band});
+            used[residual_bottoms[bottom_slot]] = true;
+            used[bottom_fragments.size() + residual_tops[static_cast<std::size_t>(top_slot)]] =
+                true;
+            continue;
+        }
+        ++matched_pairs;
+        used[residual_bottoms[bottom_slot]] = true;
+        used[bottom_fragments.size() + residual_tops[static_cast<std::size_t>(top_slot)]] = true;
+        merged_warnings.push_back(
+            "row mode: merged partial row frame " + std::to_string(merged.frame) + " band " +
+            std::to_string(merged.band) + " [row " + std::to_string(merged.upper_y0) + "," +
+            std::to_string(images[merged.frame].height) + ") + frame " +
+            std::to_string(merged.lower_frame) + " band " + std::to_string(merged.lower_band) +
+            " [1," + std::to_string(merged.lower_end) + "); staff lines 1-5, TAB strings 1-" +
+            std::to_string(prior.tab_lines) + ", seam at upper frame bottom, shift=" +
+            std::to_string(merged.lower_shift) + ", confidence=" +
+            std::to_string(merged.confidence) + ", score=" + std::to_string(candidate.score) +
+            " (barline=" + std::to_string(candidate.barline_score) +
+            ", frame_order=" + std::to_string(candidate.frame_order_score) +
+            ", quality=" + std::to_string(candidate.quality_score) + ")");
+        merged_rows.push_back(std::move(merged));
+    }
+    // 未被分配/未参与的 partial：先用覆盖证明结案，剩余保持 unmerged（不硬拼）。
+    for (const std::size_t bottom_index : residual_bottoms) {
+        if (used[bottom_index]) {
+            continue;
+        }
+        if (coverage_evidence[bottom_index]) {
+            record_covered(bottom_index, bottom_fragments[bottom_index],
+                           coverage_partner[bottom_index]);
+            continue;
+        }
+        record_unmerged(bottom_index, bottom_fragments[bottom_index],
+                        "no complete row with matching content; and no complementary TAB half "
+                        "passed structural thresholds (frame-order/local window/barline/layout/"
+                        "quality)");
+    }
+    for (const std::size_t top_index : residual_tops) {
+        const std::size_t partial_index = bottom_fragments.size() + top_index;
+        if (used[partial_index]) {
+            continue;
+        }
+        if (coverage_evidence[partial_index]) {
+            record_covered(partial_index, top_fragments[top_index],
+                           coverage_partner[partial_index]);
+            continue;
+        }
+        record_unmerged(partial_index, top_fragments[top_index],
+                        "no complete row with matching content; and no complementary staff half "
+                        "passed structural thresholds (frame-order/local window/barline/layout/"
+                        "quality)");
+    }
+    for (const std::string& message : merged_warnings) {
         PurifyWarning warning;
-        warning.code = "row_catalog_degraded";
-        warning.message =
-            "row mode: global system catalog degraded (" + std::to_string(catalog.frames) +
-            " frames, " + std::to_string(catalog.registered) + " linked, " +
-            std::to_string(catalog.components) + " component(s), consistency=" +
-            std::to_string(catalog.consistency) +
-            "); falling back to per-fragment pairing/coverage accounting";
+        warning.code = "row_partial_merged";
+        warning.message = message;
         warning.where = std::nullopt;
         out.warnings.push_back(std::move(warning));
     }
-    if (!catalog.systems.empty()) {
-        int staff_complete_systems = 0;
-        int tab_complete_systems = 0;
-        for (const CatalogSystem& system : catalog.systems) {
-            staff_complete_systems += system.staff_complete ? 1 : 0;
-            tab_complete_systems += system.tab_complete ? 1 : 0;
-        }
-        PurifyWarning warning;
-        warning.code = "row_catalog_built";
-        warning.message =
-            "row mode catalog: " + std::to_string(catalog.frames) + " frames (" +
-            std::to_string(catalog.registered) + " linked, " +
-            std::to_string(catalog.components) + " component(s), consistency=" +
-            std::to_string(catalog.consistency) + ") -> " +
-            std::to_string(catalog.systems.size()) + " system(s) (" +
-            std::to_string(catalog.multi_frame_systems) + " multi-frame, " +
-            std::to_string(catalog.line_completion_cases) + " line-completion case(s), " +
-            std::to_string(staff_complete_systems) + " staff-complete, " +
-            std::to_string(tab_complete_systems) + " tab-complete); catalog merged " +
-            std::to_string(catalog_merged) + " partial row(s), source-selected " +
-            std::to_string(catalog.systems.size()) + " system(s)";
-        warning.where = std::nullopt;
+    for (PurifyWarning& warning : partial_warnings) {
         out.warnings.push_back(std::move(warning));
     }
+    // 汇总给 assembly report 用。
+    const int residual_total = static_cast<int>(residual_bottoms.size() + residual_tops.size());
+    const int assembly_candidate_edges = candidate_edges;
+    const int assembly_matched = matched_pairs;
+    const int assembly_duplicates = synthesis_duplicates;
     if (complete_rows.empty() && merged_rows.empty()) {
         PurifyWarning warning;
         warning.code = "row_mode_fallback";
@@ -2109,6 +1749,66 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         candidates.push_back(std::move(merged));
     }
     const std::vector<RowCandidate> rows = dedupe_rows(frames, candidates, out.warnings);
+    {
+        std::string provenance;
+        std::string no_number;
+        for (const RowCandidate& row : rows) {
+            std::string entry;
+            if (row.merged) {
+                entry = "f" + std::to_string(row.frame) + "b" + std::to_string(row.band) +
+                        "+f" + std::to_string(row.lower_frame) + "b" +
+                        std::to_string(row.lower_band) + "(merged)";
+            } else {
+                entry = "f" + std::to_string(row.frame) + "b" + std::to_string(row.band);
+            }
+            if (!provenance.empty()) {
+                provenance += ",";
+            }
+            provenance += entry;
+            const bool has_number_row =
+                row.merged ? row.meta.top_ink > 0
+                           : frames[row.frame].bands[row.band].top_ink > 0;
+            if (!has_number_row) {
+                if (!no_number.empty()) {
+                    no_number += ",";
+                }
+                no_number += entry;
+            }
+        }
+        std::string unmerged_list;
+        for (std::size_t index = 0; index < unmerged_reasons.size(); ++index) {
+            if (unmerged_reasons[index].empty()) {
+                continue;
+            }
+            const bool is_bottom = index < bottom_fragments.size();
+            const RowRef& ref = is_bottom
+                                    ? bottom_fragments[index]
+                                    : top_fragments[index - bottom_fragments.size()];
+            if (!unmerged_list.empty()) {
+                unmerged_list += ",";
+            }
+            unmerged_list += "f" + std::to_string(ref.frame) + "b" + std::to_string(ref.band);
+        }
+        PurifyWarning report;
+        report.code = "row_assembly_report";
+        report.message =
+            "row mode assembly: " + std::to_string(images.size()) + " frames, " +
+            std::to_string(complete_rows.size()) + " complete observation(s), " +
+            std::to_string(authoritative_count) + " authoritative, " +
+            std::to_string(partial_total) + " partial(s) -> covered " +
+            std::to_string(covered_count) + ", pairing pool " + std::to_string(residual_total) +
+            ", candidate edges " + std::to_string(assembly_candidate_edges) +
+            ", hungarian matched " + std::to_string(assembly_matched) +
+            ", synthesis duplicates " + std::to_string(assembly_duplicates) +
+            ", merged " + std::to_string(merged_rows.size()) + ", unmerged " +
+            std::to_string(unmerged_count) + "; unique rows " + std::to_string(rows.size()) +
+            "; sources=" + provenance +
+            (no_number.empty() ? "" : "; no-number-row=" + no_number) +
+            (unmerged_list.empty() ? "" : "; unmerged=" + unmerged_list);
+        report.where = std::nullopt;
+        out.warnings.push_back(std::move(report));
+    }
+
 
     // 4) 打包成页：行间留 kBandGapPx，页高受 max_side_px 限制。
     StitchedPage page;
@@ -2306,12 +2006,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                       std::to_string(candidates.size() - rows.size()) +
                       " duplicates) -> " + std::to_string(rows.size()) + " unique rows on " +
                       std::to_string(out.pages.size()) + " page(s); page adaptive cuts=" +
-                      page_cuts + "; catalog systems=" +
-                      std::to_string(catalog.systems.size()) + " (multi-frame=" +
-                      std::to_string(catalog.multi_frame_systems) + ", catalog merged=" +
-                      std::to_string(catalog_merged) + "); input order check=" +
-                      std::to_string(order_check.matched) + "/" +
-                      std::to_string(order_check.pairs);
+                      page_cuts + "; input order check=" + std::to_string(order_check.matched) +
+                      "/" + std::to_string(order_check.pairs);
     summary.where = std::nullopt;
     out.warnings.push_back(std::move(summary));
     if (out.pages.empty()) {

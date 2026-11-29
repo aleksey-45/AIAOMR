@@ -151,15 +151,11 @@ frames → order → dedupe → stitch → crop → page(s)
     判定，同内容只保留完整行）；不重复输出、不计入 drop。
   - `row_partial_unmerged`：既补不齐、也没有同内容完整行；保留 warning 说明帧/band 与
     缺的块（这些行不会进入净化页，下游审计据此知道可能有缺内容）。
-- `row_partial_covered`/`row_partial_unmerged` 取代旧的 `row_partial_dropped`；
-  行 provenance 走 `SystemOrigin.merged_from`（来源帧 + 行区间）与 `merge_confidence`
+- 行 provenance 走 `SystemOrigin.merged_from`（来源帧 + 行区间）与 `merge_confidence`
   （下游 skeleton dump 的 systems.json 可见），精确覆盖的线 ID/接缝页坐标在 warning 文本里。
-- 全局系统目录（约束版，diagnostic）：`row_catalog_built` 汇总帧间组级配准（staff 5 线组 /
-  TAB N 线组的整体平移 + 1D 行投影与 2D strip NCC 复核）与线 ID 聚类结果——linked 帧数、
-  分量数、边残差内点率 consistency、系统数、多帧系统数、staff/tab 完整系统数、目录补线合并数；
-  每系统按质量（完整度 + 行块完整）选源。配准可信度不足（分量数 >1 或 consistency <0.5）时记
-  `row_catalog_degraded`，目录仅作诊断，行输出仍走逐 fragment 配对/覆盖证明路径，保证不回退。
-  目录**不改变**任何行输出/页面像素，只提供多帧观测聚类与选源证据。
+- 拼接完整性报告 `row_assembly_report`（内部审计用，不影响行输出）：fragment 总数 /
+  complete / merged / covered / residual / unmerged 计数、每个输出行的来源帧+band、
+  无印刷号行的帧/band、unmerged 的帧/band/缺半行与原因；候选矩阵与分配统计也在此汇总。
 
 ### 3.3 S：滚动条截图/长图
 
