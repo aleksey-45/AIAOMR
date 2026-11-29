@@ -103,6 +103,44 @@
 - benchmark + 性能门禁文档；
 - 验收：报告 p50/p95、回归阈值、CI/手动运行说明。
 
+## 7b. 与既有性能反模式清单的关系（2026-11-28）
+
+`docs/review/perf_antipatterns_20261128.md` 是另一会话的代码级反模式清单，
+证据分实测/推算/推断三级，与本次实测结论一致：review 是最大增量，
+staff 模板与 rests 是检测热点。纳入本计划时按以下原则使用：
+
+- 只把**有真实基线 + 可字节级验证**的项放进 P0/P1；
+- 行号/文件可能随 M2/M3 变更漂移，改动前必须重新核对当前代码；
+- 估算收益不等于实测，必须在固定 exe/输入上做前后 benchmark；
+- 任何优化不得改变 measure/staff/skeleton JSON 和 review 语义；PNG 字节
+  变更（如压缩级别）只能在显式快路径/评估模式接受，人工审核 full 模式保留原参数。
+
+### 新增 P0（review，无检测语义风险）
+1. `review_draw.cpp` 填充多边形/椭圆：每个 item `canvas.clone()` + 整页
+   `addWeighted` 改成 ROI 外接框 clone + ROI 混合（目标 review 渲染 −5–10 s/曲）；
+2. review PNG 压缩级别 6→1（仅 assessment/minimal 快路径；full 模式默认保持 6）；
+3. annotation JSON 直接构造数组，避免 `parse(rect_to_json_string)`；
+4. 颜色解析/scale==1 深拷改为查表/引用；
+5. 验收：full 模式 review PNG/annotations 与现状一致；minimal 模式仅体积变化。
+
+### 新增 P1（staff/measure/purify，需质量门）
+6. `read_rests` 先补子阶段计时，再决定优化（当前它占 measure 83–89%）；
+7. staff 16→6 模板网格 + CCORR 粗排/CCOEFF top-K 复核（跑 gallery + assessment）；
+8. `pure_staff_line_mask` 指针化/每格共享（S2）、`convertTo` 一趟出浮点墨图（S5）、
+   bbox 投影替 `findNonZero`（S4）；
+9. purify 有序/行模式双跑合并（P1）、每带整页重建改预分配（P2）、
+   每帧深拷合并（P3）、page mask 白造（P6）；
+10. TAB 两份 min/max+二值化合并（T1）；
+11. 验收：P/hanabi/da_shi 真图硬门、measure tests、dump JSON 字节一致；
+    不达标回退。
+
+### P2（结构性）
+12. 跨页/跨格并行（worker 内 `cv::setNumThreads(1)`，按 index 收集保证确定性）；
+13. `/arch:AVX2`（先评估老 CPU）/ LTCG；
+14. 计时盲区补齐：`staff.line_mask`、`measure.rests`、`review.render`；
+15. 每项的收益以 `tools/perf/run_perf.py` 占比 + 固定 assessment 总时长为准，
+    不以单次绝对 ms 作为结论。
+
 ## 8. 风险与回滚
 
 - review 最小化不能影响 assessment 必需的 `page_*.purify.review.png`/annotations；先 A/B 验证。
