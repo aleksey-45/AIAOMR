@@ -44,6 +44,20 @@ struct PipelineContext {
     std::map<int, const measure::StaffSymbols*> staff_by_index;
 };
 
+// dump/review 分级判定（CLI 快路径）：full 保持现状；minimal/json 只写最小必需产物。
+inline bool dump_page_images(const RunOptions& run) {
+    return run.dump && run.dump_level == DumpLevel::kFull;
+}
+inline bool dump_crop_images(const RunOptions& run) {
+    return run.dump && run.dump_level != DumpLevel::kJson;
+}
+inline bool review_png_full(const RunOptions& run) {
+    return run.review && run.review_level == ReviewLevel::kFull;
+}
+inline bool review_minimal(const RunOptions& run) {
+    return run.review && run.review_level == ReviewLevel::kMinimal;
+}
+
 // run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr。
 void finish_event(PipelineContext& context, common::Json data);
 

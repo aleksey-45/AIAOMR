@@ -18,6 +18,12 @@
 #include "review_page.hpp"
 #include "timing.hpp"
 
+// review.render 计时（定义在 common/review_draw.cpp；内部头不跨层 include，这里只前向声明）。
+namespace aiaomr::common::detail {
+double review_render_total_ms();
+long long review_render_calls();
+}  // namespace aiaomr::common::detail
+
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
 using common::DumpOptions;
@@ -28,9 +34,21 @@ using common::Json;
 void finish_event(PipelineContext& context, Json data) {
     context.timings.set_total_ms(elapsed_ms(context.run_start));
     data["timings_ms"] = context.timings.to_json();
+    const double review_ms = common::detail::review_render_total_ms();
+    if (review_ms > 0.0) {
+        data["review_render_ms"] = review_ms;
+        data["review_render_pages"] = common::detail::review_render_calls();
+        emit_event(context.run.json, "review.render",
+                   Json{{"total_ms", review_ms},
+                        {"pages", common::detail::review_render_calls()}});
+    }
     emit_event(context.run.json, "run.finished", data);
     if (!context.run.json) {
-        std::cerr << "timings: " << context.timings.to_line() << "\n";
+        std::cerr << "timings: " << context.timings.to_line();
+        if (review_ms > 0.0) {
+            std::cerr << " review.render=" << review_ms << "ms";
+        }
+        std::cerr << "\n";
     }
 }
 
@@ -56,9 +74,11 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     // 的 profile.rows（--rows）声明，purify 内部读取，不从 options 传。
     options.detect_systems = options.detect_systems || run.detect_systems || run.restack;
     options.restack = options.restack || run.restack;
+    // 页面级 mask 只服务 dump/review 证据（UI 叠加、report.coverage），下游层不读；
+    // 默认不产，省每页 1 B/px 的常驻与随缩放/旋转的整页重采样。
+    options.keep_page_mask = run.dump || run.review;
     // 重排前的原页只在 dump/review 时落盘（不常驻内存），路径与 page_XXX.purified.png 同目录。
-    if (options.restack && (run.dump || run.review)) {
-        options.original_png_dir =
+    if (options.restack && (dump_page_images(run) || review_png_full(run))) {        options.original_png_dir =
             run.dump ? (context.dump_root / "purify").string()
                      : (std::filesystem::path(context.review_root) / run.review_group / context.song)
                            .string();
@@ -179,7 +199,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             if (run.dump) {
                 const fs::path stage = context.dump_root / "recognition";
                 recognition::dump(profiles[index], static_cast<int>(index),
-                                  DumpOptions{stage, true, true});
+                                  DumpOptions{stage, dump_page_images(run), true});
             }
             if (run.review) {
                 // review 目录里 JSON 统一进 json/ 子目录，图和 md 留在 unit 根，避免平铺。
@@ -236,7 +256,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         ScopedTimer dump_timer(timings, "dump");
         if (run.dump) {
             const fs::path stage = context.dump_root / "purify";
-            purify::dump(context.purified, DumpOptions{stage, true, true});
+            purify::dump(context.purified, DumpOptions{stage, dump_page_images(run), true});
             const auto written = write_text_file(
                 stage / "report.json",
                 common::write_json_string(purify::to_json(context.purified)) + "\n");
@@ -244,13 +264,14 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                 return fail(written.error(), run.json);
             }
         }
-        if (run.review && run.until == "purify") {
+        if (run.review && (run.until == "purify" || review_minimal(run))) {
             // V 行模式要在 skeleton 排序后按行重排 review 页；--until 更靠后时
             // 把 purify review 推迟到 skeleton 阶段写（见 run_skeleton_stage）。
+            // review-level=minimal 只写第 1 页 purify review + annotations（assessment smoke 最小集）。
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
             write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
-                              stage);
+                              stage, review_minimal(run) ? 1 : 0);
             update_review_index(context.review_root, run, context.song,
                                 {"recognition", "purify"});
         }
@@ -272,7 +293,7 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     // V 类按输入 class 覆盖配置里的 video_scale（字形/位置带换视频尺度）。
     skeleton_options.video_scale = context.profiles.front().cls == recognition::InputClass::kV;
     // 子图只在 dump/review 需要（导出 staff/tab 裁片）；默认运行让 measure 按 box 现裁。
-    skeleton_options.keep_crop_sub_images = run.dump || run.review;
+    skeleton_options.keep_crop_sub_images = dump_crop_images(run) || review_png_full(run);
     // recognition rows -> skeleton 小节垂直结构（staff/tab/number 一一对应）。
     skeleton_options.layout_rows.reserve(context.profiles.front().rows.size());
     for (const recognition::RowKind kind : context.profiles.front().rows) {
@@ -302,17 +323,18 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
         ScopedTimer dump_timer(timings, "dump");
         if (run.dump) {
             const fs::path stage = context.dump_root / "skeleton";
-            skeleton::dump(skeleton, DumpOptions{stage, true, true});
+            skeleton::dump(skeleton, DumpOptions{stage, dump_crop_images(run), true});
         }
         if (run.review) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
+            const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             skeleton::dump(skeleton, DumpOptions{stage / "json", false, true});
             // --until 更靠后时 purify review 在这里补写：V 行模式此时才能按 skeleton 排序重排。
             write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                              ReviewStage::kPurify, stage);
+                              ReviewStage::kPurify, stage, review_pages);
             write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                              ReviewStage::kSkeleton, stage);
+                              ReviewStage::kSkeleton, stage, review_pages);
             if (run.until == "skeleton") {
                 update_review_index(context.review_root, run, context.song,
                                     {"recognition", "purify", "skeleton"});

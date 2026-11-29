@@ -44,7 +44,8 @@ Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& sta
             Json entry;
             entry["image"] = page.file;
             entry["kind"] = item.kind;
-            entry["bbox"] = Json::parse(rect_to_json_string(item.bbox));
+            entry["bbox"] = Json::array(
+                {item.bbox.x, item.bbox.y, item.bbox.x1(), item.bbox.y1()});
             entry["scale"] = scale;
             entry["color"] = item.color;
             entry["label"] = item.label;

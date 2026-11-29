@@ -66,9 +66,10 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         if (run.review) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
+            const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
-                              ReviewStage::kStaff, stage);
-            if (run.measure_index >= 0) {
+                              ReviewStage::kStaff, stage, review_pages);
+            if (review_png_full(run) && run.measure_index >= 0) {
                 for (const skeleton::MeasureCrop& crop : skeleton.measures) {
                     if (crop.index != run.measure_index) {
                         continue;
@@ -303,7 +304,8 @@ int run_measure_stage(PipelineContext& context) {
             measure::dump_rests(measure_result, DumpOptions{stage / "json", false, true},
                                 "with_templates");
             write_page_review(context.purified, &skeleton, &measure_result,
-                              &context.staff_symbols, ReviewStage::kMeasure, stage);
+                              &context.staff_symbols, ReviewStage::kMeasure, stage,
+                              review_minimal(run) ? 1 : 0);
             update_review_index(context.review_root, run, context.song,
                                 {"recognition", "purify", "skeleton", "measure"});
         }

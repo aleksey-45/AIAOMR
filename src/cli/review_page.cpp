@@ -601,7 +601,8 @@ void write_page_review(const purify::PurifiedSet& purified,
                        const measure::MeasureResult* measure_result,
                        const std::vector<measure::StaffSymbols>* symbols,
                        ReviewStage stage,
-                       const fs::path& dir) {
+                       const fs::path& dir,
+                       std::size_t max_pages) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::CoverageAudit*> audits_by_index;
@@ -640,7 +641,9 @@ void write_page_review(const purify::PurifiedSet& purified,
                    : (stage == ReviewStage::kStaff ? "staff" : "measure"));
     std::vector<SourceReview> source_pages(purified.pages.size());
     std::vector<bool> source_ready(purified.pages.size(), false);
-    for (std::size_t page_index = 0; page_index < purified.pages.size(); ++page_index) {
+    const std::size_t page_limit =
+        max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
+    for (std::size_t page_index = 0; page_index < page_limit; ++page_index) {
         const purify::PurifiedPage& page = purified.pages[page_index];
         if (page.image.empty()) {
             continue;
@@ -862,7 +865,7 @@ void write_page_review(const purify::PurifiedSet& purified,
 
     // V 行模式：skeleton 已把系统按印刷小节号排序，review 也按这个顺序重排+重新分页；
     // P/S 或顺序本来就一致时保持旧的“一 purified 页一张图”输出。
-    if (skeleton != nullptr && review_needs_row_relayout(*skeleton)) {
+    if (max_pages == 0 && skeleton != nullptr && review_needs_row_relayout(*skeleton)) {
         const int target_height = review_row_page_height(purified, *skeleton);
         std::vector<ReviewRow> rows;
         if (plan_review_rows(purified, *skeleton, target_height, &rows)) {

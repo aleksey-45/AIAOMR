@@ -10,6 +10,18 @@
 
 namespace aiaomr::cli {
 
+// dump 分级：json=只写 JSON；core=JSON+assessment 必需裁片 PNG；crops=JSON+裁片（跳过整页
+// recognition/purify 大图）；full=现状（默认，逐字节不变）。
+enum class DumpLevel { kJson, kCore, kCrops, kFull };
+// review 分级：minimal=只写 1 页 purify review + annotations（assessment smoke 最小集）；
+// full=现状（默认）。
+enum class ReviewLevel { kMinimal, kFull };
+
+const char* dump_level_name(DumpLevel level);
+const char* review_level_name(ReviewLevel level);
+std::optional<DumpLevel> parse_dump_level(const std::string& text);
+std::optional<ReviewLevel> parse_review_level(const std::string& text);
+
 struct RunOptions {
     std::vector<std::string> input;   // 目录（按文件名自然序）或多个文件（按给定顺序）
     std::filesystem::path out;
@@ -26,6 +38,11 @@ struct RunOptions {
     int measure_index{-1};  // >=0：额外输出该显示单小节的 staff review 图
     bool dump{false};
     bool review{false};
+    DumpLevel dump_level{DumpLevel::kFull};
+    ReviewLevel review_level{ReviewLevel::kFull};
+    std::string dump_level_arg{"full"};
+    std::string review_level_arg{"full"};
+    bool no_review{false};
     bool json{false};
     bool stitch_gaps{false};
     bool detect_systems{false};   // --detect-systems：purify 产出 systems[]
