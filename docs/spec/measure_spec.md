@@ -225,38 +225,71 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `{schema_version:1, layer:"measure", cells[{index, uncovered_ink_ratio,
   candidates[{bbox,area,ink_ratio,guess ∈ {head,rest,tab_digit,other}}],
   warnings[{code,message,where}]}], summary{cells,cells_with_candidates,candidate_total,warning_total}}`。
-  计算口径：`crop.image` Otsu+hysteresis 二值墨迹，掩掉谱线/TAB 弦线（±1px 整带）、
-  staff/TAB 行区带外（标题/印刷号/UI）、饱和彩色 UI、header 首格左缘（clef/调号/TAB 字样）、
-  谱表行外“印刷小节号小字”（高 ≤0.82deg 且宽 ≤1.45deg 的孤立小字）、已检出符号（符头/符干/
-  beam/符尾/休止/钩/附点/临时记号/连音弧/TAB 证据/格内排除区）；剩余连通域过面积/长宽/边界过滤后
-  按形状粗分为 `head`（实心椭圆）/`rest`（细长或横向休止字形）/`tab_digit`（TAB 行数字）/
-  `other`（含 beam/连音弧残段等）。
-  `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹`；warning 码：
-  `uncovered_ink`（**有候选**且比例超阈值，`where`=首个候选 bbox）、
-  `uncovered_ink_no_candidate`（比例超阈值但候选全被面积/形状/位置门限过滤——明确这是掩码或
-  门限盲区，不要当作漏检）、`residual_rest`、`residual_head`、`residual_tab_digit`
-  （后三者只在对应 guess 的候选存在时给，保证 warning 必能对应 candidate）；
-  多小节休止格按契约不读 staff/TAB，只记 `audit_skipped_multi_rest`，不算漏检。
-  候选只报告形状，不猜音符/品位。`cells` 按 index 升序；同输入两跑逐字节一致。
+  计算口径（mask 精修版，task-34；见 `docs/plan/20261129mask_refine_plan.md`）：
+  `crop.image` Otsu+hysteresis 二值墨迹后分四通道 mask：
 
-  标定常量（task-32，新 17 图 da_shi + P/hanabi 回归；实现见 `src/measure/audit/audit.cpp`，
-  单位 deg=谱线间距，改动需同步本表并跑 audit 回归）：
+  | 通道 | 内容 | 语义 |
+  |---|---|---|
+  | hard_structure | 谱线/TAB 弦线中心 ±1px（按实测线厚自适应加宽）、图像左右边界 2px | 必须 mask |
+  | soft_structure | 行线宽带、符干/beam 邻域 | 只降权/标记 surrounding，不删除像素 |
+  | symbol_shape | 已检出符号的精确形状：符头椭圆、符干线段、beam quad（含尾部 ±1.5deg 延伸补覆盖）、符尾中心线+墨点、连音弧折线、休止框/钩、附点圆、临时记号框、TAB 证据框（pad 8px）；全局 pad 2px | 已解释墨迹 |
+  | ui / header | 饱和彩色 UI（含膨胀）、skeleton `glyph_exclusions` 局部排除区 | 局部，不整块 |
+
+  残差 v2：`residual = ink −(hard∪symbol∪ui∪header)`，**不做全局长横/长竖形态学删除**；
+  连通域按位置（staff 区/TAB 区/行区外）与形状做**局部二次复核**（只读，不写检测输出），
+  得到内部 `reason ∈ {head_like, rest_like, tab_digit_like, arc_like, ambiguous_structural,
+  structural_line, structural_left, text_like, unknown}` 与 `score`（仅审计排序）。
+  `text_like`（印刷小节号/灰 UI 小字）、`structural_line`（行线残留）、`structural_left`
+  （左缘 clef/调号/TAB 字样）在候选层剔除；`ambiguous_structural` 保留为候选（不删除像素）。
+  候选门限：面积 ≥ max(16px, 0.08deg²)、bbox 不贴边、位置在谱表 ±1.6deg / TAB ±1.5deg 行区带内、
+  bbox 尺寸 < 8deg；`adjacent_to_explained` = 候选 bbox 外扩 2px 与 symbol mask 相交
+  （贴已检符号的漏检不直接 mask）。**精度收敛剔除规则**（task-35；均为 mask/位置/形状规则，
+  不靠全局调阈值）：`structural_text`（clef/大号文字：高≥1.7deg 且 ink_ratio≤0.45 且宽≤2.0deg；
+  整格无 staff 符号检出且行外残留的 clef/文字块）、`structural_edge`（裁片左右 0.5deg 边界带，
+  跨裁片弧/边缘结构笔画本期不输出）、attachment 剔除（贴 beam/stem/TAB evidence 掩码的已检符号
+  边缘残段；TAB 行内小残段离 evidence 6px 内）、`known_abstain`（检测已标 glyph_unreadable/
+  abstain/failure 的区域）、`known_limitation`（谱表内连音弧/稀疏小字形：真实但 connector 检测
+  本期不输出，只进 warning 计数不画候选）。
+  `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
+  warning 码：`uncovered_ink`（**有候选**且比例超阈值，`where`=首候选 bbox）、
+  `uncovered_ink_no_candidate`（比例超阈值但候选全被门限/结构复核剔除，message 带
+  text_like/structural 抑制计数——明确是掩码/门限盲区，不当漏检）、
+  `mask_blindspot`（mask 覆盖异常：symbol>60% 有效墨迹或 total>90%，message 带 hard/soft/
+  symbol/ui/header 覆盖率）、`residual_head`、`residual_rest`、`residual_tab_digit`、
+  `residual_arc`、`residual_ambiguous_structural`（后者只在对应 reason 的候选存在时给，
+  message 带 by_reason 计数）、`residual_known_limitation`（本期不输出的真实弧/稀疏字形抑制计数）、
+  `residual_structural_suppressed`（结构字形/边缘残段/读不出区域抑制计数）；多小节休止格按契约不读 staff/TAB，只记
+  `audit_skipped_multi_rest`，不算漏检。候选只报告形状，不猜音符/品位；`audit.json` 旧字段
+  `bbox/area/ink_ratio/guess` 不变，reason/score/mask 统计只进 warning message（公共 API 不变）。
+  `cells` 按 index 升序；同输入两跑逐字节一致。
+
+  标定常量（task-34 mask 精修；实现见 `src/measure/audit/audit.cpp`，单位 deg=谱线间距，
+  改动需同步本表并跑 audit 回归）：
 
   | 常量 | 值 | 含义 |
   |---|---|---|
-  | `kContentBandMarginDeg` | 2.6 | 行区带上下余量（覆盖谱表上下加线/扩展音区） |
-  | `kLineMaskThicknessPx` | 3 | 谱线/TAB 弦线整带掩码厚度（±1px） |
-  | `kLongHorizontalKernelDeg` | 2.4 | 去长横（谱线残余/beam/小节线）核长；须长于符头宽 |
-  | `kLongVerticalKernelDeg` | 2.6 | 去长竖（符干/小节线）核长 |
-  | `kUiMeanGrayMax` | 118 | 连通域平均灰度门（超此值按半透明 UI 文字过滤，仅 `other`） |
-  | `kHeaderLeftMaskDeg` | 4.0 | header 首格左缘结构字形掩码宽度 |
-  | `kLeftStructMaxXDeg` / `kLeftStructGapDeg` | 1.6 / 0.8 | 左缘结构字形判定（候选在首个已检出内容左侧） |
-  | `kPrintedTextMaxHeightDeg` / `kPrintedTextMaxWidthDeg` | 0.82 / 1.45 | 谱表行外印刷小节号小字过滤门 |
-  | `kGuessWideRestWidthDeg` / `kGuessWideRestHeightDeg` | 1.45 / 0.70 | 全/二分休止横向字形形状门 |
-  | `kGuessRestHeightMinDeg`~`MaxDeg`、`kGuessRestWidthMaxDeg`、`kGuessRestMaxInkRatio` | 1.1~4.5、2.6、0.62 | 休止字形（细/稀疏） |
-  | `kGuessHeadWidthMinDeg`~`MaxDeg`、`kGuessHeadHeightMinDeg`~`MaxDeg`、`kGuessHeadMinInkRatio` | 0.45~2.4、0.5~2.0、0.48 | 符头（实心椭圆） |
-  | `kGuessStaffExtendedDeg` | 2.8 | 谱表上下扩展音区参与形状分类 |
-  | `AuditOptions.min_candidate_area_deg2` / `min_uncovered_ratio` / `max_candidates` | 0.45 / 0.06 / 32 | 公共可调门限（API 参数） |
+  | `kBorderMarginPx` | 2 | 图像边界硬 mask 宽度 |
+  | `kSoftLineBandPx` | 2.0 | 行线软带半径（只降权，不删除） |
+  | `kMinCandidateAreaDeg2` / `kMinCandidatePx` | 0.08 / 16 | 候选最小面积（deg² 缩放，替代固定像素门） |
+  | `kMaxCandidateWidthDeg` / `kMaxCandidateHeightDeg` | 8.0 / 8.0 | 候选 bbox 上限 |
+  | `kContentZoneStaffDeg` / `kContentZoneTabDeg` | 1.6 / 1.5 | 候选位置分区扩展（谱表上下加线区/ TAB 行区） |
+  | `kEdgeBandDeg` | 0.5 | 裁片左右边界带（跨裁片弧/边缘结构剔除） |
+  | `kAttachmentGapPx` | 2.0 | 候选贴 beam/stem/evidence 的判定距离 |
+  | `kKnownLimitationArcMaxInkRatio` | 0.28 | `known_limitation`（本期不输出弧/稀疏字形）ink_ratio 上限 |
+  | `kStructuralTextMinHeightDeg` / `MaxInkRatio` / `MaxWidthDeg` | 1.7 / 0.45 / 2.0 | clef/大号文字结构字形剔除 |
+  | beam 尾部延伸（quad x 跨度外扩 1.5deg）/ evidence mask pad | 1.5deg / 8px | 已检几何与印刷墨迹差的覆盖补偿 |
+  | `kHeadNearExplainedPx` | 2.0 | `adjacent_to_explained` 判定距离 |
+  | `kHeadWidthMinDeg`~`MaxDeg`、`kHeadHeightMinDeg`~`MaxDeg`、`kHeadMinInkRatio` | 0.45~2.4、0.5~2.2、0.45 | head_like reason |
+  | `kRestHeightMinDeg`~`MaxDeg`、`kRestWidthMaxDeg`、`kRestMaxInkRatio` | 1.1~4.5、2.6、0.62 | rest_like（细/稀疏） |
+  | `kWideRestWidthDeg` / `kWideRestHeightDeg` / `kWideRestMinInkRatio` | 1.45 / 0.70 / 0.25 | 横向休止（全/二分） |
+  | `kArcWidthMinDeg` / `kArcHeightMaxDeg` / `kArcMaxInkRatio` | 1.6 / 1.5 / 0.45 | arc_like（tie/slur 残段） |
+  | `kStructuralAspect` / `kStructuralMinInkRatio` | 4.0 / 0.45 | ambiguous_structural 长条判据 |
+  | `kLineFragmentMaxHeightDeg` / `kLineFragmentMinWidthDeg` | 0.18 / 1.2 | 行线残留（structural_line） |
+  | `kStructuralLeftGapDeg` / `kStructuralLeftMinHeightDeg` | 0.5 / 1.2 | 左缘结构字形（clef/号/TAB 字样） |
+  | `kTextMaxHeightDeg` / `kTextDigitMaxWidthDeg` | 1.0 / 1.9 | 印刷号数字小字（text_like） |
+  | `kUiMeanGrayMax` | 118 | 半透明 UI/灰字均值门 |
+  | `kMaskSuspiciousSymbolRatio` / `kMaskSuspiciousTotalRatio` | 0.60 / 0.90 | mask_blindspot 阈值 |
+  | `AuditOptions.min_candidate_area_deg2` / `min_uncovered_ratio` / `max_candidates` | 0.45 / 0.06 / 32 | 公共可调门限（API 参数，保持兼容） |
 - 人工审核页对 `audit.json` 中非空 candidates 画红框（`abstain` 样式 + `uncovered <guess>` 标签）；
   P/hanabi 候选为 0 时不新增任何标注，review 图保持逐字节不变。
 - 同输入两跑：`measure.json`、`rests.json`、`staff.json`、`audit.json` 逐字节一致。
