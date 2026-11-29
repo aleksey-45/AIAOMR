@@ -7,27 +7,29 @@
 namespace aiaomr::measure::detail {
 namespace {
 
-// 括号判据（旧 v0 digit_scan.py::_PAREN_*）；单位：TAB 弦距。
+// 括号判据：数字块几何 P/V 共用；括号成像 P（扫描）较宽高、V（视频）较窄，
+// 暂按 video_scale 选成像包络，待 shape-based（弧长/端点）括号模型后合并。
 constexpr double kParenMinHeightDeg = 0.85;
-constexpr double kParenMaxWidthDeg = 0.35;
 constexpr double kParenMaxHeightDeg = 1.60;
+constexpr double kParenMaxWidthDeg = 0.35;
+constexpr double kVideoParenMinHeightDeg = 0.80;
+constexpr double kVideoParenMaxHeightDeg = 1.45;
+constexpr double kVideoParenMaxWidthDeg = 0.32;
 
 }  // namespace
 
 bool is_paren_shaped(int width, int height, double spacing, bool video_scale,
                      const MeasureThresholds& thresholds) {
-    if (spacing <= 0.0) {
+    (void)thresholds;
+    if (spacing <= 0.0 || width <= 0 || height <= 0) {
         return false;
     }
-    const double min_height = video_scale ? thresholds.video_scale.paren_min_height_deg
-                                          : kParenMinHeightDeg;
-    const double max_width = video_scale ? thresholds.video_scale.paren_max_width_deg
-                                         : kParenMaxWidthDeg;
-    const double max_height = video_scale ? thresholds.video_scale.paren_max_height_deg
-                                          : kParenMaxHeightDeg;
-    return static_cast<double>(width) <= max_width * spacing &&
-           static_cast<double>(height) >= min_height * spacing &&
-           static_cast<double>(height) <= max_height * spacing;
+    const double h = static_cast<double>(height);
+    const double w = static_cast<double>(width);
+    const double min_h = video_scale ? kVideoParenMinHeightDeg : kParenMinHeightDeg;
+    const double max_w = video_scale ? kVideoParenMaxWidthDeg : kParenMaxWidthDeg;
+    const double max_h = video_scale ? kVideoParenMaxHeightDeg : kParenMaxHeightDeg;
+    return w <= max_w * spacing && h >= min_h * spacing && h <= max_h * spacing;
 }
 
 // 闷音 X 比品数更宽更高（实测约 0.85x0.90 弦距；P/V 通用固定带）。

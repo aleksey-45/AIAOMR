@@ -236,7 +236,8 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     scan.spacing = spacing;
 
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
-    // video_scale 真正生效：V（视频截图）尺度换字号带/括号判据 + V 软模板（见 tab_glyphs）。
+    // video_scale 现在只影响成像域部分（V 软模板/字形粗细，见 tab_glyphs）；字号带/括号
+    // 判据已统一为 spacing/字形高度比例（M3）。
     const bool video_scale = context.video_scale;
     const double band_pad = digits.band_pad_deg * spacing;
     const int band_top = std::max(
@@ -276,23 +277,30 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     const ComponentMap map = components_of(ink, width, band_height);
 
     const MeasureThresholds& thresholds = options.thresholds;
-    const double min_width = (video_scale ? thresholds.video_scale.block_width_min_deg
-                                          : digits.block_width_min_deg) * spacing;
+    // 尺寸带 P/V 共用：P 口径的 deg 字段本身就是“TAB 弦距的倍数”，不再按类换另一套绝对
+    // 表（video_* 仅作为 deprecated 成像域包络保留解析，不参与几何判定）。块宽/字形高
+    // 再加一条无量纲 aspect 带：单字≈0.6–0.75、两位粘连块可到 ~1.5，过宽/过细残片挡掉。
+    const double min_width = digits.block_width_min_deg * spacing;
     const double max_width = digits.block_width_max_deg * spacing;
-    const double min_height = (video_scale ? thresholds.video_scale.block_height_min_deg
-                                           : digits.block_height_min_deg) * spacing;
+    const double min_height = digits.block_height_min_deg * spacing;
     const double max_height = digits.block_height_max_deg * spacing;
     const double min_area = digits.block_min_area_deg2 * spacing * spacing;
     const double max_line_distance = digits.string_center_max_deg * spacing;
+    constexpr double kBlockAspectMin = 0.20;
+    constexpr double kBlockAspectMax = 1.60;
 
     std::vector<Candidate> candidates;
     candidates.reserve(map.components.size());
     for (std::size_t index = 0; index < map.components.size(); ++index) {
         const Component& component = map.components[index];
+        const double glyph_aspect =
+            component.height > 0 ? static_cast<double>(component.width) / component.height : 0.0;
         const bool glyph_shaped = static_cast<double>(component.width) >= min_width &&
                                   static_cast<double>(component.width) <= max_width &&
                                   static_cast<double>(component.height) >= min_height &&
                                   static_cast<double>(component.height) <= max_height &&
+                                  glyph_aspect >= kBlockAspectMin &&
+                                  glyph_aspect <= kBlockAspectMax &&
                                   static_cast<double>(component.area) >= min_area;
         const bool paren = is_paren_shaped(component.width, component.height, spacing,
                                            video_scale, thresholds);

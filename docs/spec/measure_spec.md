@@ -9,7 +9,7 @@
 - 输入：一个小节的裁片（`skeleton::MeasureCrop`）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
 - 输出：该显示格的 TAB 事实——按 x 从左到右的列，每列是同时发声的音（弦号/品位/连音/闷音）。
 - 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些属后续 rhythm 重设计/M4）。
-- 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由 `video_scale`
+- 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由 `video_scale`（成像域/模板，几何判据已统一）
   和裁片尺度决定；V 不承诺准确率，只保证不崩、有可复核证据。
 
 ## 1. 输入契约（层间边界）
@@ -25,7 +25,7 @@
 | `crop.deg` | 谱线间距 px（尺度归一基准之一） |
 | `crop.index` | 报告编号 |
 | `crop.glyph_exclusions` | 本格内已识别字形的局部排除区（系统内拍号变更等），裁片坐标；检测跳过 |
-| `MeasureContext.strings` / `video_scale` | 弦数（GP5 编号）、V 尺度开关 |
+| `MeasureContext.strings` / `video_scale` | 弦数（GP5 编号）、V 成像域/模板开关（M3 起几何判据统一） |
 | `MeasureContext.time_beats/time_beat_type` | 本格生效拍号（0=未知）；TAB 读数不用，只透传到 `MeasureData.time` |
 
 禁止读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`（页面/全局语义归
@@ -81,6 +81,21 @@ struct MeasureContext { int strings; bool video_scale{false};
 
 `deg`（五线间距）只作尺度参考/配置单位来源，TAB 判据统一用弦距，天然支持 P/V 不同缩放。
 
+### 3.1.1 TAB 数字/括号统一比例带（M3）
+
+P/V 共用同一套比例判据（不再按 class 两套绝对表）：
+
+- 数字块：宽 `0.25–0.80 × spacing`、高 `0.68–1.00 × spacing`，另加无量纲 aspect
+  `宽/高 ∈ [0.20,1.60]`（单字≈0.6–0.75、两位粘连块可到 ~1.5；过宽/过细残片挡掉）；
+  面积下限仍 `block_min_area_deg2 × spacing²`。
+- 括号 `(3)`/`(12)`：P 扫描件高 `0.85–1.60 × spacing`、宽 ≤`0.35 × spacing`；V 视频高
+  `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`。括号弧的成像形态 P/V 差异较大（P 宽高、
+  V 窄），当前按 `video_scale` 选成像包络，**数字块几何仍 P/V 共用**；后续改用弧长/端点
+  shape 特征后合并为一套。注意不能用数字高比例替代：P 窄品数“1”会与 V 括号细弧重叠。
+- `configs/measure.toml [measure]` 的 `video_block_*`/`video_paren_*` 五个键仍解析但
+  **deprecated（M3）**：只作旧配置兼容，不参与几何判定；V 差异只保留软模板/细笔画与
+  上述括号成像包络。
+
 ### 3.2 字形归一化（模板匹配前的固定流程）
 
 1. **mask 来源**：TAB 带内二值掩码（灰度 < 自适应阈值 `cut`）的连通域外接框；
@@ -116,26 +131,28 @@ struct MeasureContext { int strings; bool video_scale{false};
      两集合的覆盖率差 ≥0.10 时选覆盖高者（正向加分/负向扣分）；
   2) 覆盖不足时退回结构特征（前 40% 行有接近满行墨迹 → 5，否则 6）；仍不明确则拒收。
   其它数字类**不做**额外防混淆（先只做 5/6）。
-- **V 括号带**：`video_paren_min_height_deg=0.80`、`video_paren_max_width_deg=0.32`（yuai/stay 的
-  括号高约 0.90 弦距；V 数字 "1" 宽约 0.35 仍被排除）。
+- **V 括号带**：括号高 `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`；P 为
+  `0.85–1.60 / ≤0.35`（见 §3.1.1 的 imaging 包络）。`video_paren_*` 键仅 deprecated
+  兼容，实际常量在 `tab_shapes.cpp`。
 
 ### 3.3 列归一
 
 - 同列判定：块中心 `|Δx| ≤ columns.chord_gap_deg × spacing`；否则新列。
 - 列顺序按中心 x 升序；`x_ratio` 由裁片宽归一（不随页面缩放变化）。
 
-### 3.4 V 视频尺度（video_scale=true）
+### 3.4 V 视频尺度（video_scale=true，M3 后只保留成像域差异）
 
-P/S 用上面的默认口径；V（视频截图）在 `MeasureContext.video_scale=true` 时：
+P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）；括号因 P/V 成像形态差异
+暂按 `video_scale` 选括号包络（§3.1.1）。`video_scale=true` 还影响分类器模板与局部灰度：
 
-- **字号/括号带**改用 `MeasureThresholds.video_scale`（`configs/measure.toml` 的 `video_*` 键，
-  单位仍是 TAB 弦距）：数字宽 ≥0.25、高 ≥0.68；括号高 1.02–1.45、宽 ≤0.30。
-  原因：视频里品数 "1"（高 0.88–0.92、宽约 0.35）会落进 P 的括号带被误剥。
 - **V 软模板**：分类器在 P 模板之外追加 V 模板（hanabi truth 反推标签 + k-means，
   k=min(5, max(1, 样本数//2))，6bit/像素）；2026-11-20 用新 truth 重跑：69 格 / 247 个新弹响 /
   248 个字形，23 张模板，gate 247/247。模板数据与 P 模板同文件、同 16×24 归一化流程。
-- 限制：V 模板的标定集=评测集（hanabi 同曲同帧），**无独立 V holdout**；2026-11-20 已按新 truth
-  重跑，但精度仍只在该限定下成立。新增 V 曲目或重标定时需先补 holdout。
+- **薄笔画变体**：V 字形笔画更细时追加 64px 腐蚀 thin 模板（`tab_glyphs.cpp`）。
+- 限制：V 模板的标定集含 hanabi；现行独立 holdout 为 da_shi/stay_with_me/yuai（eval_harness
+  `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，不回调阈值。
+- 旧 `video_block_*`/`video_paren_*` 五个配置键自 M3 起 **deprecated**：仍解析（config_test 契约），
+  但几何判定不再读取；括号成像包络常量在 `tab_shapes.cpp`。
 
 ### 3.5 page/truth 冲突登记
 

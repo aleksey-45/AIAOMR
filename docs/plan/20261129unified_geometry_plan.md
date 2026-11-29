@@ -402,3 +402,50 @@ blur_proxy 定义对 V_row 失效，需改用边缘梯度/线行覆盖率。
 ### 9.3 回滚
 - 三项互不依赖：印刷号（printed_number.cpp+config 注释）、粗条（printed_count.cpp+spec）、
   梁/符干（beam_scan.cpp+api.hpp 字段）。各自可单独 revert 而不影响其它两项。
+
+## 10. M3 落地（2026-11-29，measure TAB 尺寸带/括号归一化）
+
+### 10.1 P/V 比例统计（fixed dump + tab.png；--until measure，P/kletka、V/hanabi、V/da_shi）
+
+| 指标 | P_scan | V_video | V_row |
+|---|---|---|---|
+| 数字块高 / tab spacing（p10/p50/p90） | 0.769/0.800/0.800 | 0.885/0.885/0.923 | 0.800/0.833/0.862 |
+| 数字块宽 / tab spacing | 0.500/0.520/0.520 | 0.577/0.615/0.654 | 0.533/0.567/0.586 |
+| 块宽/字形高（aspect） | 0.65（p10–p90 同） | 0.625/0.696/0.739 | 0.640/0.680/0.708（两位粘连块 max≈1.46） |
+| 括号高 / 数字字形高 | 无样本 | 1.000/1.043/1.250 | 1.000/1.280/1.333 |
+| 括号宽 / 数字字形高 | 无样本 | 0.375/0.391/0.417 | 0.281/0.327/0.400（max≈0.44） |
+
+结论：P/V 数字字形在 TAB 弦距归一后基本同尺度（高 0.77–0.92×spacing、宽 0.50–0.65×spacing、
+aspect 0.62–0.74）；V_row 的差异主要来自两位粘连块与视频线厚，不需要两套尺寸表。
+括号高/数字高 1.00–1.33，宽≤0.44×数字高；但“宽/数字高”与品数 “1” 的窄实心干重叠，宽度仍用
+弦距比例更稳。
+
+### 10.2 统一比例带与实现
+
+- `src/measure/tab/tab_digits.cpp`：
+  - 数字块尺寸带改为 P/V 共用 `configs/measure.toml [measure]` 的比例：宽 `0.25–0.80×spacing`、
+    高 `0.68–1.00×spacing`；新增无量纲 aspect 带 `宽/高 ∈ [0.20,1.60]`。
+  - 删除 `video_scale ? thresholds.video_scale.block_* : digits.block_*` 分支；`video_*` 键不再读取。
+- `src/measure/tab/tab_shapes.cpp`：括号判据统一为 `高 ∈ [0.80,1.45]×spacing`、`宽 ≤0.32×spacing`
+  （删除 video 分支；P/V 同一判据）。理由：括号高/数字高 1.0–1.33（数字≈0.85×spacing），
+  而宽度用弦距比例避免把窄品数“1”误剥成括号。
+- `include/aiaomr/measure/api.hpp`：`TabDigits` 默认值改为统一带（0.25/0.68）；
+  `VideoScale` 字段注释标 deprecated（保留字段与配置解析以兼容 config_test/旧配置）。
+- `configs/measure.toml`：`[measure]` 块宽/高下限改为 0.25/0.68；`video_*` 五个键全部标
+  deprecated（不再参与判定；键数不变）。
+- `src/measure/tests/api/config_test.cpp`：默认值断言同步 0.25/0.68。
+- `docs/spec/measure_spec.md`：新增 §3.1.1 统一比例带、更新 §3.4（video_scale 只保留 V 软模板/
+  薄笔画等成像域差异）。
+
+### 10.3 A/B（--until measure，dump JSON）
+
+| unit | cells / columns / notes | dump JSON |
+|---|---|---|
+| P/kletka | 65 / 479 / 479 → **不变** | skeleton/measure/staff **逐字节相同** |
+| V/hanabi | 69 / 248 / 248 → **不变** | 逐字节相同 |
+| V/da_shi | 203 / 958 / 958 → **不变**（systems 48） | 逐字节相同 |
+
+- 三曲全部 dump JSON 逐字节一致 → 统一比例带在现有语料上是行为保持；da_shi 不低于
+  Lead 记录的 45/188/958（当前树并发提交后基线为 48/203/958，A/B 同树前后完全一致）。
+- 测试：`aiaomr_measure_tests` 44 cases/223 assertions 全过；`ctest` 7/7 passed。
+- 回滚：tab_digits/tab_shapes 与 config 值/默认值/测试/spec 均为独立改动，可单独 revert。

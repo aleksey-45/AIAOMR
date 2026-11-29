@@ -24,9 +24,9 @@ TEST_CASE("measure config: 默认值（TAB-only：tab_digits/slides/glyphs/colum
     const measure::MeasureThresholds thresholds;
     // tab_digits（长度单位 = TAB 弦距）
     CHECK(thresholds.tab_digits.band_pad_deg == 0.5);
-    CHECK(thresholds.tab_digits.block_width_min_deg == 0.15);
+    CHECK(thresholds.tab_digits.block_width_min_deg == 0.25);
     CHECK(thresholds.tab_digits.block_width_max_deg == 0.80);
-    CHECK(thresholds.tab_digits.block_height_min_deg == 0.45);
+    CHECK(thresholds.tab_digits.block_height_min_deg == 0.68);
     CHECK(thresholds.tab_digits.block_height_max_deg == 1.00);
     CHECK(thresholds.tab_digits.block_min_area_deg2 == 0.03);
     CHECK(thresholds.tab_digits.glyph_gap_deg == 0.35);
