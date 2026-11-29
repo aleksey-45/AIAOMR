@@ -106,6 +106,42 @@ def _measure_metric(unit: dict[str, Any], name: str) -> str:
     return status
 
 
+def _audit_by_guess_text(by_guess: dict[str, Any]) -> str:
+    return "/".join(f"{name}:{by_guess.get(name, 0)}"
+                    for name in ("head", "rest", "tab_digit", "other")
+                    if by_guess.get(name))
+
+
+def _audit_cell(unit: dict[str, Any]) -> str:
+    """measure 残差审计列（record-only）：candidates/基线 + 按 guess 分类。"""
+    metric = ((unit.get("measure") or {}).get("metrics") or {}).get("audit_candidates") or {}
+    if not metric:
+        return "—"
+    if metric.get("observed") == "pending":
+        return "pending"
+    text = f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))}"
+    by_guess_text = _audit_by_guess_text(metric.get("by_guess") or {})
+    if by_guess_text:
+        text += f"（{by_guess_text}）"
+    return f"{text} record"
+
+
+def _smoke_audit_cell(unit: dict[str, Any]) -> str:
+    """dev-only smoke 的 residual audit 列：candidates（按 guess）+ 有候选格数/最大残差占比。"""
+    audit = (unit.get("smoke") or {}).get("audit") or {}
+    if not audit:
+        return "—"
+    if not audit.get("present"):
+        return "pending"
+    text = _fmt(audit.get("candidates"))
+    by_guess_text = _audit_by_guess_text(audit.get("by_guess") or {})
+    if by_guess_text:
+        text += f"（{by_guess_text}）"
+    text += (f" cells={_fmt(audit.get('cells_with_candidates'))}"
+             f" ratio_max={_fmt(audit.get('uncovered_ratio_max'))}")
+    return text
+
+
 def _measure_conflicts_cell(unit: dict[str, Any]) -> str:
     measure = unit.get("measure") or {}
     conflicts = (measure.get("truth_conflicts") or {}).get("cells") or []
@@ -199,8 +235,8 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
                      "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
                      "tab_slide act/exp | fabrication | coverage | abstain | crop | "
-                     "deterministic | fatal_free | review |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "deterministic | fatal_free | audit cand | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in report.get("units", []):
             measure = unit.get("measure") or {}
             record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
@@ -219,7 +255,19 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_measure_metric(unit, 'abstain_rate')} | "
                 f"{_measure_metric(unit, 'crop_ok')} | "
                 f"{_measure_metric(unit, 'deterministic')} | "
-                f"{_measure_metric(unit, 'fatal_free')} | `{unit.get('review_dir', '')}` |")
+                f"{_measure_metric(unit, 'fatal_free')} | "
+                f"{_audit_cell(unit)} | `{unit.get('review_dir', '')}` |")
+        lines.append("")
+        lines.append("## residual audit（record-only，疑似漏检提示）")
+        lines.append("")
+        lines.append("- 口径：`<dump>/measure/audit.json`（C++ coverage audit，schema 1）记录每格"
+                     "未覆盖墨迹与候选；指标 audit_candidates、audit_cells_with_candidates、"
+                     "audit_uncovered_ratio_max、audit_candidates_by_guess（head/rest/tab_digit/"
+                     "other）、audit_warnings；先 record-only，不参与 verdict、不设硬门，"
+                     "阈值标定后再开门。")
+        lines.append("- 基线：P 单元与 V/hanabi 候选应为 0；V/da_shi_sui_xiong_kou（dev-only smoke）"
+                     "有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）。"
+                     "缺 audit.json 时列显示 pending（不报错）。")
         lines.append("")
         lines.append("## tab_slide_notes（P 硬门；V 记录）")
         lines.append("")
@@ -457,15 +505,15 @@ def render_markdown(report: dict[str, Any]) -> str:
         if dev_units:
             lines.append("## dev-only smoke（无 truth：只验证 schema/计数，不算准确率）")
             lines.append("")
-            lines.append("| unit | cells | columns | notes | abstained | schema | "
+            lines.append("| unit | cells | columns | notes | abstained | audit cand | schema | "
                          "problems |")
-            lines.append("|---|---|---|---|---|---|---|")
+            lines.append("|---|---|---|---|---|---|---|---|")
             for unit in dev_units:
                 smoke = unit.get("smoke") or {}
                 lines.append(
                     f"| {unit.get('class')}/{unit.get('id')} | {_fmt(smoke.get('cells'))} | "
                     f"{_fmt(smoke.get('columns'))} | {_fmt(smoke.get('notes'))} | "
-                    f"{_fmt(smoke.get('abstained'))} | "
+                    f"{_fmt(smoke.get('abstained'))} | {_smoke_audit_cell(unit)} | "
                     f"{_fmt(smoke.get('schema'))} | {smoke.get('problems') or '—'} |")
             lines.append("")
 

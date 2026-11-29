@@ -75,10 +75,19 @@ DEFAULT_THRESHOLDS: dict[str, Any] = {
 }
 SCHEMA_TAB = "tab_columns"
 SCHEMA_LEGACY = "legacy_beats"
+# measure 残差审计（<dump>/measure/audit.json，C++ coverage audit；只读观测、不参与判定）。
+AUDIT_SCHEMA_VERSION = 1
+AUDIT_GUESSES = ("head", "rest", "tab_digit", "other")
+# 疑似漏检候选基线：P 单元与 hanabi 应为 0；da_shi 当前 1 个 TAB clef 误报（dev-review 待标定）。
+AUDIT_CANDIDATES_BASELINE = 0
 
 
 class MeasureDumpError(RuntimeError):
     """measure dump 缺失/不可解析（工具或数据错误，退出码 2）。"""
+
+
+class AuditDumpError(RuntimeError):
+    """measure 残差审计 dump 不可解析（调用方按 record/pending 处理，不中断评估）。"""
 
 
 @dataclass
@@ -93,6 +102,14 @@ class MeasureDump:
 
     def by_index(self) -> dict[int, dict[str, Any]]:
         return {int(measure["index"]): measure for measure in self.measures}
+
+
+@dataclass
+class AuditDump:
+    dump_dir: Path
+    schema_version: int
+    cells: list[dict[str, Any]] = field(default_factory=list)
+    summary: dict[str, Any] = field(default_factory=dict)
 
 
 def _read_json(path: Path) -> Any:
@@ -268,6 +285,164 @@ def canonical_digest(dump_dir: Path) -> dict[str, Any]:
     canonical = json.dumps(raw, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     digest = hashlib.sha256(canonical.encode()).hexdigest()
     return {"measure_json_sha256": digest, "combined_sha256": digest}
+
+
+# ---------------------------------------------------------------------------
+# 残差审计（疑似漏检候选；record-only，不参与 verdict）
+# ---------------------------------------------------------------------------
+
+
+def _normalize_audit_candidate(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict):
+        return None
+    guess = raw.get("guess")
+    guess = guess if isinstance(guess, str) and guess else "other"
+    try:
+        area = int(raw.get("area", 0) or 0)
+    except (TypeError, ValueError):
+        area = 0
+    try:
+        ink_ratio = float(raw.get("ink_ratio", 0.0) or 0.0)
+    except (TypeError, ValueError):
+        ink_ratio = 0.0
+    bbox: list[int] = []
+    if isinstance(raw.get("bbox"), list):
+        for value in raw["bbox"][:4]:
+            try:
+                bbox.append(int(value))
+            except (TypeError, ValueError):
+                bbox = []
+                break
+    return {"guess": guess, "area": area, "ink_ratio": ink_ratio, "bbox": bbox}
+
+
+def load_audit_dump(dump_dir: Path) -> AuditDump | None:
+    """读 <dump>/measure/audit.json；不存在返回 None，坏 JSON 抛 AuditDumpError（调用方转 record）。"""
+    path = Path(dump_dir) / "audit.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise AuditDumpError(f"audit dump 读取失败: {path}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise AuditDumpError(f"audit.json 顶层必须是 object: {path}")
+    try:
+        schema_version = int(raw.get("schema_version", 0) or 0)
+    except (TypeError, ValueError):
+        schema_version = 0
+    cells: list[dict[str, Any]] = []
+    for item in _as_list(raw.get("cells")):
+        if not isinstance(item, dict):
+            continue
+        try:
+            index = int(item.get("index", 0) or 0)
+        except (TypeError, ValueError):
+            continue
+        try:
+            ratio = float(item.get("uncovered_ink_ratio", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            ratio = 0.0
+        candidates = [candidate for candidate in
+                      (_normalize_audit_candidate(value)
+                       for value in _as_list(item.get("candidates")))
+                      if candidate is not None]
+        warnings = [warning for warning in _as_list(item.get("warnings"))
+                    if isinstance(warning, dict)]
+        cells.append({"index": index, "uncovered_ink_ratio": ratio,
+                      "candidates": candidates, "warnings": warnings})
+    cells.sort(key=lambda cell: cell["index"])
+    return AuditDump(dump_dir=Path(dump_dir), schema_version=schema_version,
+                     cells=cells, summary=_as_dict(raw.get("summary")))
+
+
+def audit_summary(audit: AuditDump | None, error: str = "") -> dict[str, Any]:
+    """audit 观测摘要（evaluate 指标与 dev-only smoke 共用）；缺失/坏文件给 present=False。"""
+    if audit is None:
+        return {"present": False, "error": error, "schema_version": None, "cells": 0,
+                "cells_with_candidates": 0, "candidates": 0,
+                "by_guess": {guess: 0 for guess in AUDIT_GUESSES},
+                "uncovered_ratio_max": 0.0, "warnings": 0}
+    by_guess = {guess: 0 for guess in AUDIT_GUESSES}
+    candidates_total = 0
+    cells_with_candidates = 0
+    warnings_total = 0
+    ratio_max = 0.0
+    for cell in audit.cells:
+        if cell["candidates"]:
+            cells_with_candidates += 1
+        candidates_total += len(cell["candidates"])
+        warnings_total += len(cell["warnings"])
+        ratio_max = max(ratio_max, float(cell["uncovered_ink_ratio"]))
+        for candidate in cell["candidates"]:
+            guess = candidate["guess"]
+            by_guess[guess] = by_guess.get(guess, 0) + 1
+    return {"present": True, "error": error, "schema_version": audit.schema_version,
+            "cells": len(audit.cells), "cells_with_candidates": cells_with_candidates,
+            "candidates": candidates_total, "by_guess": by_guess,
+            "uncovered_ratio_max": round(ratio_max, 6), "warnings": warnings_total}
+
+
+def _audit_metrics(audit: AuditDump | None,
+                   error: str = "") -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
+    """residual audit 的 record-only 指标（不设门、不进 fail/pending 汇总）。"""
+    info = audit_summary(audit, error)
+    if not info["present"]:
+        reason = ("audit.json 不可解析：" + error) if error else "audit.json 缺失（未 dump）"
+        detail = (f"{reason}；audit 是疑似漏检提示，record-only，当前 pending；"
+                  "阈值标定后再开门（P/hanabi 基线候选 0）")
+        metrics: dict[str, dict[str, Any]] = {}
+        for name in ("audit_candidates", "audit_cells_with_candidates",
+                     "audit_uncovered_ratio_max", "audit_candidates_by_guess",
+                     "audit_warnings"):
+            metrics[name] = _metric(STATUS_RECORD, gate=False,
+                                    observed=STATUS_PENDING, detail=detail)
+        metrics["audit_candidates"].update({"actual": None,
+                                            "expected": AUDIT_CANDIDATES_BASELINE})
+        return metrics, info
+    candidates = int(info["candidates"])
+    by_guess = info["by_guess"]
+    observed = STATUS_PASS if candidates <= AUDIT_CANDIDATES_BASELINE else STATUS_FAIL
+    by_guess_text = ", ".join(f"{guess}={by_guess.get(guess, 0)}"
+                              for guess in AUDIT_GUESSES)
+    detail = (f"疑似漏检候选={candidates}（cells_with_candidates="
+              f"{info['cells_with_candidates']}；by_guess[{by_guess_text}]；"
+              f"uncovered_ratio_max={info['uncovered_ratio_max']:.4f}；"
+              f"warnings={info['warnings']}）；record-only，阈值标定后再开门；"
+              "基线 P/hanabi 候选=0，da_shi 有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）")
+    metrics = {
+        "audit_candidates": {
+            **_metric(STATUS_RECORD, gate=False, observed=observed,
+                      actual=candidates, expected=AUDIT_CANDIDATES_BASELINE,
+                      detail=detail),
+            "cells_with_candidates": int(info["cells_with_candidates"]),
+            "by_guess": dict(by_guess),
+            "uncovered_ratio_max": info["uncovered_ratio_max"],
+            "warnings": int(info["warnings"]),
+        },
+        "audit_cells_with_candidates": _metric(
+            STATUS_RECORD, gate=False, observed=observed,
+            actual=int(info["cells_with_candidates"]),
+            detail=(f"有候选的格={info['cells_with_candidates']}/{info['cells']}"
+                    "（记录项，疑似漏检提示）")),
+        "audit_uncovered_ratio_max": _metric(
+            STATUS_RECORD, gate=False, observed=observed,
+            actual=info["uncovered_ratio_max"], value=info["uncovered_ratio_max"],
+            detail=(f"残差墨迹/有效字形墨迹占比最大={info['uncovered_ratio_max']:.4f}"
+                    "（只看最大格，记录项）")),
+        "audit_candidates_by_guess": {
+            **_metric(STATUS_RECORD, gate=False, observed=observed,
+                      actual=candidates,
+                      detail=(f"按 guess 分类：{by_guess_text}（head/rest/tab_digit/other，"
+                              "记录项）")),
+            **{guess: int(by_guess.get(guess, 0)) for guess in AUDIT_GUESSES},
+        },
+        "audit_warnings": _metric(
+            STATUS_RECORD, gate=False, actual=int(info["warnings"]),
+            detail=(f"audit warnings={info['warnings']}"
+                    "（含 multi-rest skip 等，记录项）")),
+    }
+    return metrics, info
 
 
 def _metric(status: str, *, gate: bool, actual: Any = None, expected: Any = None,
@@ -744,6 +919,16 @@ def evaluate_measure(expected: dict[str, Any], *,
                 f"{total_ties}；其中冲突格 {excluded_conflict_notes + excluded_conflict_ties}；"
                 "记录项）"))
 
+    # residual audit（record-only）：疑似漏检候选提示；缺失/坏文件只记 pending，不中断评估。
+    audit: AuditDump | None = None
+    audit_error = ""
+    try:
+        audit = load_audit_dump(dump.dump_dir)
+    except AuditDumpError as exc:
+        audit_error = str(exc)
+    audit_metrics, audit_info = _audit_metrics(audit, audit_error)
+    metrics.update(audit_metrics)
+
     # R5 休止：rests.json 缺省时自动从 dump 目录读；指标 gate 由 expected.gated 决定，
     # 无 truth 单元不评；缺失只记 pending 详情。
     if rest_dump is None:
@@ -845,6 +1030,7 @@ def evaluate_measure(expected: dict[str, Any], *,
         "diff_cells": diff_cells,
         "rests": rest_evaluation,
         "rest_ablation": rest_evaluation.get("rest_ablation"),
+        "audit": audit_info,
         "summary": dict(dump.summary),
     }
 
@@ -855,7 +1041,8 @@ def smoke_measure_dump(dump_dir: Path, min_cells: int = 1) -> dict[str, Any]:
     problems: list[str] = []
     if dump is None:
         return {"ok": False, "problems": ["measure.json 缺失"], "schema": "missing",
-                "cells": 0, "columns": 0, "notes": 0, "abstained": 0}
+                "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
+                "audit": audit_summary(None)}
     if dump.schema != SCHEMA_TAB:
         problems.append(f"measure.json schema={dump.schema}（期望 {SCHEMA_TAB}）")
     if len(dump.measures) < min_cells:
@@ -874,6 +1061,12 @@ def smoke_measure_dump(dump_dir: Path, min_cells: int = 1) -> dict[str, Any]:
     rests = sum(len(cell["rests"]) for cell in rest_dump.cells) if rest_dump else 0
     rest_abstained = (sum(1 for cell in rest_dump.cells if cell["abstain"])
                       if rest_dump else 0)
+    audit: AuditDump | None = None
+    audit_error = ""
+    try:
+        audit = load_audit_dump(dump.dump_dir)
+    except AuditDumpError as exc:
+        audit_error = str(exc)
     return {
         "ok": not problems,
         "problems": problems,
@@ -886,20 +1079,27 @@ def smoke_measure_dump(dump_dir: Path, min_cells: int = 1) -> dict[str, Any]:
         "rest_abstained": rest_abstained,
         "rest_dump_present": rest_dump is not None,
         "rest_schema_version": rest_dump.schema_version if rest_dump else None,
+        "audit": audit_summary(audit, audit_error),
     }
 
 
 __all__ = [
+    "AUDIT_GUESSES",
+    "AUDIT_SCHEMA_VERSION",
     "DEFAULT_THRESHOLDS",
     "GATE_METRICS",
     "SCHEMA_LEGACY",
     "SCHEMA_TAB",
+    "AuditDump",
+    "AuditDumpError",
     "MeasureDump",
     "MeasureDumpError",
     "actual_tab_cells",
+    "audit_summary",
     "canonical_digest",
     "evaluate_measure",
     "expected_tab_cells",
+    "load_audit_dump",
     "load_measure_dump",
     "load_measure_thresholds",
     "smoke_measure_dump",

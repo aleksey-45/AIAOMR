@@ -654,6 +654,12 @@ def _write_measure_smoke_review(review_dir: Path, unit: Unit, smoke: dict[str, A
         (f"- rest dump：present={smoke.get('rest_dump_present')} "
          f"rests={smoke.get('rests')} rest_abstained={smoke.get('rest_abstained')} "
          f"schema_version={smoke.get('rest_schema_version')}"),
+        (f"- residual audit：present={(smoke.get('audit') or {}).get('present')} "
+         f"cells_with_candidates={(smoke.get('audit') or {}).get('cells_with_candidates')} "
+         f"candidates={(smoke.get('audit') or {}).get('candidates')} "
+         f"by_guess={(smoke.get('audit') or {}).get('by_guess')} "
+         f"uncovered_ratio_max={(smoke.get('audit') or {}).get('uncovered_ratio_max')} "
+         "（record-only，不影响 verdict）"),
         f"- problems={smoke.get('problems')}",
         "",
         "本单元无 truth：不比较准确率，只验证 TAB-only schema/计数（dev-only）。",
@@ -695,6 +701,7 @@ def _measure_result_dict(evaluation: dict[str, Any],
         "scored_columns": evaluation["scored_columns"],
         "rests": evaluation["rests"],
         "rest_ablation": evaluation["rest_ablation"],
+        "audit": evaluation.get("audit") or {},
         "thresholds": thresholds,
     }
 
