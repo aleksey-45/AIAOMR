@@ -74,7 +74,8 @@ constexpr double kStructuralLeftGapDeg = 0.5;
 constexpr double kLeftEdgeStructuralRatio = 0.10;  // 裁片最左侧 10% 的 tall 字形视为 clef/TAB 字样       // 左缘结构字形距首个已检内容的距离
 constexpr double kStructuralLeftMinHeightDeg = 1.2; // 左缘结构字形最小高度
 constexpr double kEdgeBandDeg = 0.5;                 // 裁片左右边界带：跨裁片弧/结构字形剔除
-constexpr double kAttachmentGapPx = 6.0;             // 候选贴 beam/stem/evidence 的判定距离（≤6px 归 explained）
+constexpr double kAttachmentGapDeg = 0.3;            // 贴 beam/stem/evidence 的判定距离（deg 归一化）
+constexpr double kMusicBandMarginDeg = 0.5;          // L0 行区外结构判定余量（rows 已知几何）
 constexpr double kKnownLimitationArcMaxInkRatio = 0.28;
 constexpr double kStructuralTextMinHeightDeg = 1.7;   // clef/大号文字结构字形
 constexpr double kStructuralTextMaxInkRatio = 0.45;
@@ -492,7 +493,8 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests,
         if (!is_content) {
             continue;
         }
-        fill_rect(symbol, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 6);
+        // L1：TAB evidence 不再用固定 pad；在 audit_measure 里并入“evidence∪同列 ink 连通域”。
+        fill_rect(symbol, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 0);
     }
     for (const Evidence& evidence : rests.evidence) {
         fill_rect(symbol, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 0);
@@ -503,8 +505,15 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests,
 }
 
 void build_header_mask(const skeleton::MeasureCrop& crop, cv::Mat& header) {
+    // L0 页面结构：skeleton 已知的 signature/time 排除区 + number 行（号行）整条带。
     for (const Rect& exclusion : crop.glyph_exclusions) {
         fill_rect(header, exclusion, 0);
+    }
+    for (const skeleton::MeasureRow& row : crop.rows) {
+        if (row.kind != common::RowKind::kNumber || row.local_box.empty()) {
+            continue;
+        }
+        fill_rect(header, row.local_box, 0);
     }
 }
 
@@ -604,11 +613,7 @@ CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int la
         *score = 0.45 + (1.0 - ink_ratio) * 0.2;
         return CandidateReason::kArcLike;
     }
-    if (outside_staff_rows && height_deg <= kTextMaxHeightDeg &&
-        width_deg <= kTextDigitMaxWidthDeg && !adjacent_to_explained) {
-        *score = 0.25;
-        return CandidateReason::kTextLike;
-    }
+
     if ((aspect >= kStructuralAspect || aspect <= 1.0 / kStructuralAspect) &&
         ink_ratio >= kStructuralMinInkRatio) {
         *score = 0.4;
@@ -703,6 +708,57 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                          masks.soft_structure);
     build_symbol_shape(symbols, rests, data, staff_offset_x, staff_offset_y, tab_offset_x,
                        tab_offset_y, deg, masks.symbol_shape);
+    // L1：TAB evidence ∪ 同列 ink 连通域（替代固定 pad 6/8/12）。做法：在“ink - hard lines”
+    // 上取连通域，凡与 evidence 框（外扩 1px）相交的连通域整体并入 symbol_shape。
+    {
+        cv::Mat hard_inverse_l1;
+        cv::bitwise_not(masks.hard_structure, hard_inverse_l1);
+        cv::Mat glyph_ink;
+        cv::bitwise_and(ink, hard_inverse_l1, glyph_ink);
+        cv::Mat glyph_labels;
+        cv::Mat glyph_stats;
+        cv::Mat glyph_centroids;
+        const int glyph_count =
+            cv::connectedComponentsWithStats(glyph_ink, glyph_labels, glyph_stats,
+                                             glyph_centroids, 8);
+        std::vector<uint8_t> explained_components(static_cast<std::size_t>(glyph_count), 0);
+        for (const Evidence& evidence : data.evidence) {
+            const bool content = evidence.kind == "tab_digit" ||
+                                 evidence.kind == "tab_tie" ||
+                                 evidence.kind == "tab_mute" ||
+                                 evidence.kind == "tab_slide";
+            if (!content) {
+                continue;
+            }
+            const Rect box = offset_rect(evidence.box, tab_offset_x, tab_offset_y);
+            const int x0 = std::max(0, box.x - 1);
+            const int y0 = std::max(0, box.y - 1);
+            const int x1 = std::min(width, box.x1() + 1);
+            const int y1 = std::min(height, box.y1() + 1);
+            if (x1 <= x0 || y1 <= y0) {
+                continue;
+            }
+            for (int y = y0; y < y1; ++y) {
+                const int* label_row = glyph_labels.ptr<int>(y);
+                for (int x = x0; x < x1; ++x) {
+                    const int label = label_row[x];
+                    if (label > 0) {
+                        explained_components[static_cast<std::size_t>(label)] = 1;
+                    }
+                }
+            }
+        }
+        for (int label = 1; label < glyph_count; ++label) {
+            if (explained_components[static_cast<std::size_t>(label)] == 0) {
+                continue;
+            }
+            const int x = glyph_stats.at<int>(label, cv::CC_STAT_LEFT);
+            const int y = glyph_stats.at<int>(label, cv::CC_STAT_TOP);
+            const int w = glyph_stats.at<int>(label, cv::CC_STAT_WIDTH);
+            const int h = glyph_stats.at<int>(label, cv::CC_STAT_HEIGHT);
+            fill_rect(masks.symbol_shape, Rect{x, y, w, h}, 0);
+        }
+    }
     // 符号形状 mask pad 1px：覆盖抗锯齿边（否则已检符号边缘会残留细圈）。
     cv::dilate(masks.symbol_shape, masks.symbol_shape,
                cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));
@@ -720,15 +776,12 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         }
         quad_mask(attachment, quad, 4);
     }
+    // evidence 邻域已被 L1 “evidence∪同列 ink”解释；attachment 里只保留 evidence 框本身。
     for (const Evidence& evidence : data.evidence) {
         const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
                              evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
         if (content) {
-            const int pad = (evidence.kind == "tab_tie" || evidence.kind == "tab_mute" ||
-                             evidence.kind == "tab_slide")
-                                ? 12
-                                : 8;
-            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), pad);
+            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 0);
         }
     }
     cv::dilate(attachment, attachment,
@@ -765,6 +818,18 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     cv::Mat explained_inverse;
     cv::bitwise_not(explained, explained_inverse);
     cv::bitwise_and(ink, explained_inverse, residual);
+
+    // L0 页面结构：rows 已知的“音乐行区”（staff/TAB 行线范围）；区外=号行/页边/标题等结构。
+    double music_top = 0.0;
+    double music_bottom = static_cast<double>(height);
+    {
+        std::vector<float> music_lines = staff_lines;
+        music_lines.insert(music_lines.end(), tab_lines.begin(), tab_lines.end());
+        if (!music_lines.empty()) {
+            music_top = *std::min_element(music_lines.begin(), music_lines.end());
+            music_bottom = *std::max_element(music_lines.begin(), music_lines.end());
+        }
+    }
 
     // 行区带：只用于 ratio 分母与位置分区（不再整块 mask）。
     double zone_top = 0.0;
@@ -811,52 +876,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     cv::Mat soft_dilated;
     cv::dilate(masks.soft_structure, soft_dilated,
                cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
-    int content_start_x = width;
-    const auto consider_content_x = [&content_start_x](const common::Rect& box, int offset_x) {
-        if (box.empty() || box.width <= 0 || box.x <= kBorderMarginPx) {
-            return;
-        }
-        content_start_x = std::min(content_start_x, box.x + offset_x);
-    };
-    for (const NoteHead& head : symbols.noteheads) {
-        consider_content_x(head.box, staff_offset_x);
-    }
-    for (const Stem& stem : symbols.stems) {
-        consider_content_x(stem.box, staff_offset_x);
-    }
-    for (const StaffRest& rest : rests.rests) {
-        consider_content_x(rest.box, staff_offset_x);
-    }
-    for (const Evidence& evidence : data.evidence) {
-        const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
-                             evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
-        if (content) {
-            consider_content_x(evidence.box, tab_offset_x);
-        }
-    }
-    int content_end_x = 0;
-    const auto consider_content_end = [&content_end_x](const common::Rect& box, int offset_x) {
-        if (box.empty() || box.width <= 0) {
-            return;
-        }
-        content_end_x = std::max(content_end_x, box.x + box.width + offset_x);
-    };
-    for (const NoteHead& head : symbols.noteheads) {
-        consider_content_end(head.box, staff_offset_x);
-    }
-    for (const Stem& stem : symbols.stems) {
-        consider_content_end(stem.box, staff_offset_x);
-    }
-    for (const StaffRest& rest : rests.rests) {
-        consider_content_end(rest.box, staff_offset_x);
-    }
-    for (const Evidence& evidence : data.evidence) {
-        const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
-                             evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
-        if (content) {
-            consider_content_end(evidence.box, tab_offset_x);
-        }
-    }
     std::vector<CandidateV2> candidates;
     int text_like_suppressed = 0;
     int structural_suppressed = 0;
@@ -913,11 +932,12 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         CandidateReason reason = local_recheck(gray, labels, label, left, top, component_width,
                                                component_height, deg, ink_ratio, in_staff_zone,
                                                in_tab_zone, adjacent, outside_staff_rows, &score);
-        // v3 M1：以下规则不再删除 site，只打标签进展示/统计（labels 不参与判定）。
+        // v3 M2：只打标签/联合解释，不删除 site；结构判定改用 skeleton rows 已知几何
+        // （L0 行区外 = 号行/页边/标题），不再用 content_start/左缘比例/内容带特判。
         std::vector<std::string> labels;
         if (reason == CandidateReason::kTextLike) {
             ++text_like_suppressed;
-            labels.push_back("text_like");  // 印刷号/外框小字/UI 灰字
+            labels.push_back("text_like");  // 灰色 UI/半透明水印（成像域）
         }
         const double center_x = left + component_width / 2.0;
         const double width_deg = component_width / deg;
@@ -926,34 +946,20 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             ++structural_suppressed;
             labels.push_back("structural");  // 行线/弦线残留
         }
-        if (content_start_x < width &&
-            center_x < content_start_x - kStructuralLeftGapDeg * deg &&
-            (height_deg >= kStructuralLeftMinHeightDeg || width_deg <= 2.0)) {
+        // L0：rows 已知音乐行区之外的结构（印刷号行/页边/标题/大号文字）。
+        if (music_top > 0.0 &&
+            (center_y < music_top - kMusicBandMarginDeg * deg ||
+             center_y > music_bottom + kMusicBandMarginDeg * deg)) {
             ++structural_suppressed;
-            labels.push_back("structural");  // 左缘 clef/调号/TAB 字样
-        }
-        if (center_x < kLeftEdgeStructuralRatio * width &&
-            (height_deg >= 0.9 || (width_deg >= 1.2 && width_deg <= 3.0))) {
-            ++structural_suppressed;
-            labels.push_back("structural");  // 首格 clef/TAB 字样
-        }
-        if (content_end_x > 0 && left > content_end_x + static_cast<int>(1.8 * deg)) {
-            ++structural_suppressed;
-            labels.push_back("structural");  // 内容右界之外页边/页号
-        }
-        if (height_deg >= kStructuralTextMinHeightDeg &&
-            ink_ratio <= kStructuralTextMaxInkRatio &&
-            width_deg <= kStructuralTextMaxWidthDeg) {
-            ++structural_suppressed;
-            labels.push_back("structural");  // clef/大号文字
+            labels.push_back("structural");
         }
         if (left < edge_band_px || left + component_width > width - edge_band_px) {
             ++structural_suppressed;
             labels.push_back("edge_clipped");  // 跨裁片弧/边缘结构笔画（本期不输出）
         }
-        // attachment（贴 beam/stem/TAB evidence ≤6px）仍按 explained 处理（M2/M3 再改标签化）。
+        // attachment：deg 归一化间距（替代 6px）；贴已检符号/evidence 的残段归 explained。
         {
-            const int grown = static_cast<int>(std::lround(kAttachmentGapPx));
+            const int grown = std::max(1, static_cast<int>(std::lround(kAttachmentGapDeg * deg)));
             const int gx = std::max(0, left - grown);
             const int gy = std::max(0, top - grown);
             const int gw = std::min(width - gx, component_width + grown * 2);
@@ -968,11 +974,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             ++known_limitation_suppressed;
             labels.push_back("known_unsupported");  // 谱表内连音弧（connector 本期不输出）
         }
-        if (symbols.noteheads.empty() && symbols.stems.empty() && !data.evidence.empty() &&
-            outside_staff_rows) {
-            ++structural_suppressed;
-            labels.push_back("structural");  // 整格无 staff 符号检出、行外残留
-        }
         {
             const int grown = 2;
             const int gx = std::max(0, left - grown);
@@ -983,23 +984,6 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
                 cv::countNonZero(abstain_mask(cv::Rect(gx, gy, gw, gh))) > 0) {
                 ++known_limitation_suppressed;
                 labels.push_back("known_unsupported");  // 检测层已标读不出/弃权
-            }
-        }
-        if (reason == CandidateReason::kRestLike && ink_ratio <= 0.25 && width_deg <= 1.5 &&
-            height_deg <= 1.6) {
-            ++known_limitation_suppressed;
-            labels.push_back("known_unsupported");  // 稀疏小字形（印刷弧/噪点）
-        }
-        if (in_tab_zone && width_deg <= 0.9 && height_deg <= 0.9 && ink_ratio <= 0.6) {
-            const int grown = 6;
-            const int gx = std::max(0, left - grown);
-            const int gy = std::max(0, top - grown);
-            const int gw = std::min(width - gx, component_width + grown * 2);
-            const int gh = std::min(height - gy, component_height + grown * 2);
-            if (gw > 0 && gh > 0 &&
-                cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
-                ++structural_suppressed;
-                labels.push_back("structural");  // TAB 记号/证据框边缘小残段
             }
         }
         CandidateV2 candidate;
@@ -1125,26 +1109,15 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             ++other_suppressed;
             add_label(site, "structural");
         }
-        if (site.reason == CandidateReason::kAmbiguousStructural &&
-            site.box.height / deg <= 0.30) {
-            ++other_suppressed;
-            add_label(site, "structural");  // 薄横条：谱线/弦线/beam 残段
-        }
-        if (site.in_tab_zone && site.guess == ResidualGuess::kTabDigit &&
-            site.box.width / deg >= 1.2 && site.box.height / deg >= 1.2 &&
-            static_cast<double>(site.ink_pixels) /
-                    static_cast<double>(std::max(1, site.box.width * site.box.height)) <=
-                0.5) {
+        // v3 M2：删除 TAB 括号三条件/稀疏小 rest 等按个案试出的特判；
+        // 统一用几何形状（长宽比/薄条）打 structural 标签。
+        const double site_w_deg = site.box.width / deg;
+        const double site_h_deg = site.box.height / deg;
+        const double site_aspect = site_h_deg > 0.0 ? site_w_deg / site_h_deg : 0.0;
+        if (site_h_deg <= 0.30 ||
+            (site_aspect >= kStructuralAspect || site_aspect <= 1.0 / kStructuralAspect)) {
             ++structural_suppressed;
-            add_label(site, "known_unsupported");  // 印刷 TAB tie 括号 "( )"/衬线
-        }
-        if (site.guess == ResidualGuess::kRest &&
-            static_cast<double>(site.ink_pixels) /
-                    static_cast<double>(std::max(1, site.box.width * site.box.height)) <=
-                0.25 &&
-            site.box.width / deg <= 1.5 && site.box.height / deg <= 1.6) {
-            ++known_limitation_suppressed;
-            add_label(site, "known_unsupported");  // 稀疏小字形（印刷弧/噪点）
+            add_label(site, "structural");  // 薄横条/极端长宽比：线/beam/结构残段
         }
         kept_sites.push_back(site);
     }
