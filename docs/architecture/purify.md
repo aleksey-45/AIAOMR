@@ -24,7 +24,7 @@ struct Mask {
 struct PurifiedPage {
     Image image;              // 净化后的整页（RGB）
     Rect content;             // 页面内的有效乐谱区域（像素，页面坐标）
-    Mask mask;                // 与 image 同尺寸；255=UI/无证据，0=可用
+    Mask mask;                // 可选证据，默认空；255=UI/无证据，0=可用
     int index;                // 从 0 开始
     std::string source_id;    // 原始文件名/帧号，用于追溯
 };

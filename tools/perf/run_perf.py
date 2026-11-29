@@ -33,7 +33,7 @@ except ImportError:  # pragma: no cover
     Image = None
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_BINARY = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
+DEFAULT_BINARY = ROOT / "build" / "ninja" / "src" / "cli" / "aiaomr.exe"
 ASSESSMENT = ROOT / "assessment"
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg"}
 
@@ -123,12 +123,17 @@ def run_once(
             encoding="utf-8",
         )
         peak_rss = 0
+        peak_wset = 0
         cpu_last = 0.0
         try:
             handle = psutil.Process(proc.pid)
             while proc.poll() is None:
                 try:
-                    peak_rss = max(peak_rss, handle.memory_info().rss)
+                    info = handle.memory_info()
+                    # rss 是采样瞬间；Windows 的 peak_wset 由系统累计，能拿到真实峰值
+                    # （采样间隔内的高水位也不会漏，因为它在进程退出前单调不减）。
+                    peak_rss = max(peak_rss, info.rss)
+                    peak_wset = max(peak_wset, getattr(info, "peak_wset", 0))
                     times = handle.cpu_times()
                     cpu_last = times.user + times.system
                 except psutil.Error:
@@ -179,6 +184,7 @@ def run_once(
         "stems": (staff_done or {}).get("stems"),
         "band_px": min((r.get("min_tab_band_px", 0) for r in recognition), default=0),
         "peak_rss_mb": peak_rss / (1024 * 1024),
+        "peak_wset_mb": peak_wset / (1024 * 1024),
         "cpu_s": cpu_last,
     }
 
@@ -214,6 +220,7 @@ def summarize(
     systems = next((run["systems"] for run in runs if run["systems"]), None)
     notes = next((run["notes"] for run in runs if run["notes"] is not None), None)
     rss = stats([run["peak_rss_mb"] for run in runs])
+    wset = stats([run["peak_wset_mb"] for run in runs])
     cpu = stats([run["cpu_s"] * 1000.0 for run in runs])
     total_median = total["median"]
     share = {
@@ -243,6 +250,7 @@ def summarize(
         else None,
         "startup_ms": round(wall["median"] - total_median, 1),
         "peak_rss_mb": rss.get("median"),
+        "peak_wset_mb": wset.get("median"),
         "cpu_util_pct": round(100.0 * cpu.get("median", 0.0) / wall["median"], 1)
         if wall.get("median")
         else None,
@@ -293,9 +301,9 @@ def markdown(results: list[dict], args: argparse.Namespace) -> str:
 
     derived_header = (
         "| case | 占比 decode/purify/skel/staff/measure | 页/格/音符 ms | "
-        "ms/MP | MP/s | 峰值 RSS MB | CPU 利用率 |"
+        "ms/MP | MP/s | 峰值 RSS MB | 峰值 WS MB | CPU 利用率 |"
     )
-    lines += ["", derived_header, "|---|---|---|---|---|---|---|"]
+    lines += ["", derived_header, "|---|---|---|---|---|---|---|---|"]
     for item in results:
         share = item["stage_share_pct"]
         d = item["derived"]
@@ -306,6 +314,7 @@ def markdown(results: list[dict], args: argparse.Namespace) -> str:
             f"{share.get('measure', 0)} | "
             f"{d['ms_per_page']}/{d['ms_per_cell']}/{d['ms_per_note']} | "
             f"{d['ms_per_mp']} | {d['mp_per_s']} | {d['peak_rss_mb']} | "
+            f"{d['peak_wset_mb']} | "
             f"{d['cpu_util_pct']}% |"
         )
     return "\n".join(lines) + "\n"
