@@ -193,7 +193,66 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
         result.update({"skipped": True, "reason": "audit.json 缺失"})
         return result
     cells = {int(cell["index"]): cell for cell in audit.cells}
+    # ---- truth anchor 校验（task-56）：truth 记录 measure_crop_sha256；跨 dump 后 sha 不匹配
+    # 的 cell/annotation 标 truth_anchor_stale，跳过而不是用错误 cell 制造假 FN。----
+    crop_hashes: dict[int, str] = {}
+    skeleton_dir = Path(dump_dir) / "skeleton"
+    for crop in skeleton_dir.glob("measure_*.crop.png"):
+        try:
+            cell_index = int(crop.name.split("_")[1].split(".")[0])
+        except (IndexError, ValueError):
+            continue
+        digest = _sha256_file(crop)
+        if digest:
+            crop_hashes[cell_index] = digest
+    annotations = truth.get("annotations") or []
+    sampled_refs = truth.get("sampled_cell_refs")
+    anchor_required = bool(sampled_refs) or any(
+        annotation.get("measure_crop_sha256") for annotation in annotations)
+    anchor_available = bool(crop_hashes)
+    stale_old_cells: set[int] = set()
+    active_cells: set[int] = set()
+    if anchor_required and anchor_available:
+        if isinstance(sampled_refs, list) and sampled_refs:
+            for ref in sampled_refs:
+                if not isinstance(ref, dict):
+                    continue
+                old_cell = int(ref.get("old_cell", ref.get("cell", 0)) or 0)
+                cell_index = int(ref.get("cell", old_cell) or 0)
+                if ref.get("anchor_lost"):
+                    stale_old_cells.add(old_cell)
+                    continue
+                expected = ref.get("measure_crop_sha256")
+                if expected and crop_hashes.get(cell_index) != expected:
+                    stale_old_cells.add(old_cell)
+                    continue
+                active_cells.add(cell_index)
+        else:
+            for annotation in annotations:
+                cell_index = int(annotation.get("cell", 0) or 0)
+                expected = annotation.get("measure_crop_sha256")
+                if expected and crop_hashes.get(cell_index) == expected:
+                    active_cells.add(cell_index)
+    anchor_validated = anchor_required and anchor_available
+    stale_annotations = 0
+    lost_annotations = 0
+
+    def annotation_anchor_state(annotation: dict[str, Any]) -> str:
+        if annotation.get("anchor_lost"):
+            return "lost"
+        if not anchor_validated:
+            return "ok"
+        cell_index = int(annotation.get("cell", 0) or 0)
+        expected = annotation.get("measure_crop_sha256")
+        if expected:
+            return "ok" if crop_hashes.get(cell_index) == expected else "stale"
+        if sampled_refs:
+            return "ok" if cell_index in active_cells else "stale"
+        return "ok"
+
     sampled = [int(cell) for cell in truth.get("sampled_cells") or []]
+    if anchor_validated:
+        sampled = [cell for cell in sampled if cell in active_cells]
     used: dict[int, set[int]] = {cell: set() for cell in sampled}
     candidates_by_cell = {cell: list((cells.get(cell) or {}).get("candidates") or [])
                           for cell in sampled}
@@ -236,6 +295,14 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
     by_label: Counter = Counter()
     matched_cells: set[int] = set()
     for annotation in truth.get("annotations") or []:
+        anchor_state = annotation_anchor_state(annotation)
+        if anchor_state != "ok":
+            if anchor_state == "lost":
+                lost_annotations += 1
+            else:
+                stale_annotations += 1
+            by_label["anchor_stale"] += 1
+            continue
         label = str(annotation.get("label", annotation.get("verdict")) or "")
         chosen = pick(annotation)
         if label == "true_miss":
@@ -269,7 +336,16 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
             if ordinal not in used[cell]:
                 unlabeled += 1
                 by_guess[str(candidate.get("guess"))] += 1
-    for _missed in truth.get("audit_missed") or []:
+    for missed in truth.get("audit_missed") or []:
+        if not isinstance(missed, dict) or missed.get("anchor_lost"):
+            continue
+        if anchor_validated:
+            cell_index = int(missed.get("cell", 0) or 0)
+            expected = missed.get("measure_crop_sha256")
+            if expected and crop_hashes.get(cell_index) != expected:
+                stale_annotations += 1
+                by_label["anchor_stale"] += 1
+                continue
         fn += 1
         by_label["audit_missed"] += 1
 
@@ -309,6 +385,19 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
         "by_label": dict(sorted(by_label.items())),
         "unmatched_candidates_by_guess": dict(sorted(by_guess.items())),
         "matched_cells": sorted(matched_cells),
+        "anchor": {
+            "required": anchor_required,
+            "available": anchor_available,
+            "validated": anchor_validated,
+            "stale_cells": sorted(stale_old_cells),
+            "stale_annotations": stale_annotations,
+            "lost_annotations": lost_annotations,
+            "scored_cells": len(sampled),
+            "active_cells": len(active_cells) if anchor_validated else None,
+            "reason": ("" if anchor_validated else
+                       "dump 缺 measure crop 或 truth 未锚定：按旧 cell 计（未校验）"),
+        },
+        "truth_anchor_stale": bool(stale_old_cells or stale_annotations),
     })
     return result
 
@@ -687,17 +776,39 @@ def render_markdown(report: dict[str, Any]) -> str:
              f"- holdout units（只 test、不调参）：{report.get('holdout_units')}", ""]
     lines.append("## audit（candidate site P/R/F1 + label-aware/legacy raw + 归一化）")
     lines.append("")
-    lines.append("| unit | domain | split | truth sha | dump sha | tp | fp(benign) | "
+    lines.append("| unit | domain | split | truth sha | dump sha | anchor | tp | fp(benign) | "
                  "fp(unlabeled) | fn | label-aware P | legacy raw P | recall | f1 | "
                  "unexplained_ink | site/100sym | attachment | explained_cov | by_label |")
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---"
+                 "|---|---|---|")
+    anchor_notes: list[str] = []
     for row in report.get("units") or []:
         if row.get("kind") != "audit" or row.get("skipped"):
             continue
         normalized = row.get("normalized") or {}
+        anchor = row.get("anchor") or {}
+        if row.get("truth_anchor_stale"):
+            anchor_text = (f"stale:{len(anchor.get('stale_cells') or [])}"
+                           f"+{anchor.get('stale_annotations', 0)}ann")
+        elif anchor.get("validated"):
+            anchor_text = f"ok:{anchor.get('scored_cells')}cells"
+        elif anchor.get("required"):
+            anchor_text = "unvalidated"
+            anchor_notes.append(
+                f"- `{row.get('unit')}` truth 有 anchor 字段但 dump 缺 measure crop："
+                "按旧 cell 计、未校验")
+        else:
+            anchor_text = "legacy"
+        if row.get("truth_anchor_stale"):
+            anchor_notes.append(
+                f"- `{row.get('unit')}` truth_anchor_stale：stale cells="
+                f"{anchor.get('stale_cells')}、stale annotations="
+                f"{anchor.get('stale_annotations')}、lost="
+                f"{anchor.get('lost_annotations')}（跳过，不计 FN/FP）")
         lines.append(
             f"| {row.get('unit')} | {row.get('domain')} | {row.get('split')} | "
             f"{_short(row.get('truth_sha256'))} | {_short(row.get('dump_sha256'))} | "
+            f"{anchor_text} | "
             f"{row.get('tp')} | {row.get('fp_benign')} | "
             f"{row.get('unlabeled_candidates')} | {row.get('fn')} | "
             f"{_fmt(row.get('precision_label_aware'))} | "
@@ -709,6 +820,11 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{_fmt(normalized.get('explained_coverage'))} | "
             f"{row.get('by_label') or {}} |")
     lines.append("")
+    if anchor_notes:
+        lines.append("anchor 说明（truth 的 measure_crop_sha256 对当前 dump 校验）：")
+        lines.append("")
+        lines.extend(anchor_notes)
+        lines.append("")
     lines.append("## stitch（V row-mode）")
     lines.append("")
     lines.append("| unit | split | truth sha | dump sha | assembly | row P | row R | "

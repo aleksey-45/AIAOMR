@@ -14,5 +14,76 @@
   ],
   "annotations": [],
   "audit_missed": [],
-  "notes": "Phase0 小集：抽样 6 个 cell（含最高残差 cell65 整小节休止，已由 rests.json whole rest 检出；其余为低残差正常格）。目视 crop 未见 audit 漏报的真实内容；audit 候选 0，故 precision 无分母、recall 无可评 true_miss（记录为 None）。 M3 task-45：fixed dump 下 kletka audit 候选仍为 0（残差几乎全解释，explained_coverage 0.9975）。"
+  "notes": "Phase0 小集：抽样 6 个 cell（含最高残差 cell65 整小节休止，已由 rests.json whole rest 检出；其余为低残差正常格）。目视 crop 未见 audit 漏报的真实内容；audit 候选 0，故 precision 无分母、recall 无可评 true_miss（记录为 None）。 M3 task-45：fixed dump 下 kletka audit 候选仍为 0（残差几乎全解释，explained_coverage 0.9975）。",
+  "sampled_cell_refs": [
+    {
+      "old_cell": 3,
+      "cell": 3,
+      "measure_crop_sha256": "7d1067ff4a2cb43d7a5ef31e7c2550fcbf0bb587009c839008c0f18f28c35c81",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 10,
+      "cell": 10,
+      "measure_crop_sha256": "f744f0d434ca5f4ca5671a7ccdb460e21bbc5b2c10511d2fdb55b2236fc2ee95",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 19,
+      "cell": 19,
+      "measure_crop_sha256": "7b0461b9803027383cffbdcba2b51c88cbb1598f4c31362fcdcadf7c0a12dc60",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 43,
+      "cell": 43,
+      "measure_crop_sha256": "aa8f7ef644d5467b56fb3ac03da5231e898d393d1274b0f69970f6c0ce7bbbe8",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 64,
+      "cell": 64,
+      "measure_crop_sha256": "c57f3275622f531361fff5379e046ce9856b39983fd58eade29a5cc76704a942",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 65,
+      "cell": 65,
+      "measure_crop_sha256": "b2c6c1804628ab8ab64cd70df6ab7c96fbaf2640dac16a698a72162e850551cc",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    }
+  ],
+  "anchor_meta": {
+    "source_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_fixed\\kletka\\dump",
+    "target_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_m4\\kletka\\dump",
+    "source_truth_sha256": "d3ad5aac98fd4b4818991b9697386c73807e983dd899357bc86a51e802a7248d",
+    "method_counts": {},
+    "lost_annotations": 0,
+    "system_map": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13,
+      "14": 14,
+      "15": 15,
+      "16": 16,
+      "17": 17
+    },
+    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。"
+  }
 }

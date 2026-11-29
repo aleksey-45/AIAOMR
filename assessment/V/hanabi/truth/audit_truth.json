@@ -29,7 +29,14 @@
         "area": 57,
         "ink_ratio": 0.13725490196078433
       },
-      "evidence": "staff 带左侧/顶部竖线残影=小节线/结构线"
+      "evidence": "staff 带左侧/顶部竖线残影=小节线/结构线",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 5,
+      "measure_crop_sha256": "ad12825a10cdcb2e4c4de74b1393184f820c125c613e2428fd595342e3a58fa3",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 5,
@@ -47,7 +54,14 @@
         "area": 34,
         "ink_ratio": 0.175
       },
-      "evidence": "TAB 带 8x9 小残差，属括号/连音符局部压缩噪声，非漏检数字"
+      "evidence": "TAB 带 8x9 小残差，属括号/连音符局部压缩噪声，非漏检数字",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 5,
+      "measure_crop_sha256": "ad12825a10cdcb2e4c4de74b1393184f820c125c613e2428fd595342e3a58fa3",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 5,
@@ -65,7 +79,14 @@
         "area": 26,
         "ink_ratio": 0.7666666666666667
       },
-      "evidence": "左边缘细长竖线=小节线"
+      "evidence": "左边缘细长竖线=小节线",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 5,
+      "measure_crop_sha256": "ad12825a10cdcb2e4c4de74b1393184f820c125c613e2428fd595342e3a58fa3",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 9,
@@ -83,7 +104,14 @@
         "area": 39,
         "ink_ratio": 0.21428571428571427
       },
-      "evidence": "左边缘细长竖线=小节线"
+      "evidence": "左边缘细长竖线=小节线",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 9,
+      "measure_crop_sha256": "1097140490abf43c79d6bbefba752c40aa4cddb00d26fb45189ec78db789c94e",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 9,
@@ -101,7 +129,14 @@
         "area": 26,
         "ink_ratio": 0.2916666666666667
       },
-      "evidence": "小残差为结构线片段"
+      "evidence": "小残差为结构线片段",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 9,
+      "measure_crop_sha256": "1097140490abf43c79d6bbefba752c40aa4cddb00d26fb45189ec78db789c94e",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 12,
@@ -119,20 +154,102 @@
         "area": 65,
         "ink_ratio": 0.2698412698412698
       },
-      "evidence": "左边缘细长竖线=小节线"
+      "evidence": "左边缘细长竖线=小节线",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 12,
+      "measure_crop_sha256": "68aa3fd653e42b36343ddd48cb07938dfc71853c63563feea777427dc2e0c00c",
+      "anchor_confidence": 1.0
     }
   ],
   "audit_missed": [
     {
       "cell": 18,
       "kind": "arc",
-      "evidence": "crop 目视 staff 带两音之间可见 tie/slur 弧；staff.json cell18 connectors=[]（audit 与 staff 均未出候选/弧）"
+      "evidence": "crop 目视 staff 带两音之间可见 tie/slur 弧；staff.json cell18 connectors=[]（audit 与 staff 均未出候选/弧）",
+      "anchor_old_cell": 18,
+      "measure_crop_sha256": "a8ff46da600f510656fa06d2939ab33271109db02d262a1d03e7f7b4aca32b00",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 23,
       "kind": "arc",
-      "evidence": "crop 目视 staff 带可见弧；staff.json cell23 connectors=[]（audit 未出候选）"
+      "evidence": "crop 目视 staff 带可见弧；staff.json cell23 connectors=[]（audit 未出候选）",
+      "anchor_old_cell": 23,
+      "measure_crop_sha256": "7931bcd67ade00d1afa12d2d11a1e294ca6c4186d8b6649b9ffa8d33b4e7d3b8",
+      "anchor_confidence": 1.0
     }
   ],
-  "notes": "Phase0 小集（task-45 重新锚定 fixed dump）：抽样 6 cell。cells 18/23/24 高 uncovered ink 主要为 B 站 UI/水印且 audit 抑制候选；cells 5/9/12 的候选为小节线/结构/压缩噪声，标 benign（label-aware P 不计 FP）。cell18/23 可见弧未被 staff connector 检出，记 audit_missed。audit 真实漏检未穷举。"
+  "notes": "Phase0 小集（task-45 重新锚定 fixed dump）：抽样 6 cell。cells 18/23/24 高 uncovered ink 主要为 B 站 UI/水印且 audit 抑制候选；cells 5/9/12 的候选为小节线/结构/压缩噪声，标 benign（label-aware P 不计 FP）。cell18/23 可见弧未被 staff connector 检出，记 audit_missed。audit 真实漏检未穷举。",
+  "sampled_cell_refs": [
+    {
+      "old_cell": 5,
+      "cell": 5,
+      "measure_crop_sha256": "ad12825a10cdcb2e4c4de74b1393184f820c125c613e2428fd595342e3a58fa3",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 9,
+      "cell": 9,
+      "measure_crop_sha256": "1097140490abf43c79d6bbefba752c40aa4cddb00d26fb45189ec78db789c94e",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 12,
+      "cell": 12,
+      "measure_crop_sha256": "68aa3fd653e42b36343ddd48cb07938dfc71853c63563feea777427dc2e0c00c",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 18,
+      "cell": 18,
+      "measure_crop_sha256": "a8ff46da600f510656fa06d2939ab33271109db02d262a1d03e7f7b4aca32b00",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 23,
+      "cell": 23,
+      "measure_crop_sha256": "7931bcd67ade00d1afa12d2d11a1e294ca6c4186d8b6649b9ffa8d33b4e7d3b8",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 24,
+      "cell": 24,
+      "measure_crop_sha256": "520f37378a8d3a6432b6d14949e3d32e6a76ac4e38429499ba62a8fb23197ddb",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    }
+  ],
+  "anchor_meta": {
+    "source_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_fixed\\hanabi\\dump",
+    "target_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_m4\\hanabi\\dump",
+    "source_truth_sha256": "4fd3f444e8389dd28bd643ba1f102fe2cf1e18c945bfe1705d743e1163795d38",
+    "method_counts": {
+      "sha256": 6
+    },
+    "lost_annotations": 0,
+    "system_map": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13
+    },
+    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。"
+  }
 }

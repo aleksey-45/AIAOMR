@@ -4,6 +4,7 @@
   "display_name": "大石碎胸口",
   "class": "V",
   "frame_order": "top_to_bottom",
+  "stitch_domain": "video_row",
   "instrument": "bass",
   "source": {
     "kind": "video_screenshot",

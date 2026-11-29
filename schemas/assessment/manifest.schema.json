@@ -21,6 +21,7 @@
     "class": {"enum": ["P", "V", "S"]},
     "instrument": {"enum": ["bass", "guitar", "unknown"]},
     "strings": {"type": "integer", "minimum": 4, "maximum": 12},
+    "stitch_domain": {"enum": ["scan", "ordered_sequence", "video_row"]},
     "source": {
       "type": "object",
       "additionalProperties": false,

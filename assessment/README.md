@@ -8,6 +8,11 @@
 "top_to_bottom"` 显式声明）。`run_assessment.py` 把该数组逐个文件传给 CLI，不再传目录，
 所以文件名怎么排都不会悄悄改变帧序。
 
+**stitch 域**：`manifest.json` 可选 `stitch_domain ∈ {scan, ordered_sequence, video_row}`，
+assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）。当前：V/da_shi 用 `video_row`
+（行模式跨帧 partial 合并），V/hanabi、stay_with_me、yuai 显式 `ordered_sequence`，P 单元省略
+（保持旧行为）。缺省不传该参数，行为与旧版一致；未知值视为数据错误（退出码 2）。
+
 ## 当前单元
 
 | class | id | 图片 | truth | 状态 |
@@ -20,6 +25,7 @@
 | V | `hanabi` | 4 帧 | `truth/hanabi.gp5` + `truth-user.json` | ready（真实 GP；107 小节 / 303 音 / 56 tie-in） |
 | V | `yuai` | 7 帧 | — | dev-only（无 truth） |
 | V | `stay_with_me` | 12 帧 | — | dev-only（无 truth） |
+| V | `da_shi_sui_xiong_kou` | 17 帧 | — | dev-only（无 truth；行模式拼接 `stitch_domain: video_row`） |
 
 ## 缺口
 

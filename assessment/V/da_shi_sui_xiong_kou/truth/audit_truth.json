@@ -7,19 +7,19 @@
   "sampled_cells": [
     3,
     16,
-    23,
-    56,
-    64,
-    75,
-    78,
-    82,
-    84,
-    87,
-    98,
-    103,
+    68,
+    71,
+    83,
+    85,
+    88,
+    100,
+    105,
+    113,
     119,
     132,
-    133,
+    137,
+    145,
+    146,
     163,
     164,
     172,
@@ -49,7 +49,14 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3,
+      "measure_crop_sha256": "0776537f4872260d88eb4432d917a13786846b9cea5b06c2b86deba6c3a71a69",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 16,
@@ -67,10 +74,17 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 16,
+      "measure_crop_sha256": "7d77c948563c03d1f65b23f0038cde151348f544af3c55c3a1fc7dd9ec8f72fc",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 23,
+      "cell": 113,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -85,10 +99,17 @@
         "guess": "tab_digit",
         "area": 75,
         "ink_ratio": 0.2727272727272727
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 23,
+      "measure_crop_sha256": "c1f1463cc5559591b27244a2878f1a5d098f1fae4e7d501e2987e6b9b43845e4",
+      "anchor_confidence": 0.9981
     },
     {
-      "cell": 56,
+      "cell": 137,
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -103,10 +124,17 @@
         "guess": "other",
         "area": 185,
         "ink_ratio": 0.0425531914893617
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 56,
+      "measure_crop_sha256": "69b514b7847a8681e36aa196f4236e21ca390e106adcab9b4d9b7059a3436f1c",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 64,
+      "cell": 119,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -121,10 +149,17 @@
         "guess": "tab_digit",
         "area": 71,
         "ink_ratio": 0.2878787878787879
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 64,
+      "measure_crop_sha256": "b2ea2e6ec7d30bafeb98afcde6b4ca3da42f8ec91f390d6bb26cec8ffd3415ab",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 64,
+      "cell": 119,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -139,10 +174,17 @@
         "guess": "tab_digit",
         "area": 71,
         "ink_ratio": 0.2878787878787879
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 64,
+      "measure_crop_sha256": "b2ea2e6ec7d30bafeb98afcde6b4ca3da42f8ec91f390d6bb26cec8ffd3415ab",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 75,
+      "cell": 68,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -157,10 +199,17 @@
         "guess": "tab_digit",
         "area": 163,
         "ink_ratio": 0.1976284584980237
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 75,
+      "measure_crop_sha256": "b489d196bf821f97e8c93715009e2208677af3d7775408e3e17f42a414d30321",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 78,
+      "cell": 71,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -175,10 +224,17 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.27972027972027974
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 78,
+      "measure_crop_sha256": "e6fd694bbfa05cf655f01b2f0e08a615c9664dda9d7a81543cbe99bd9c52d09a",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 78,
+      "cell": 71,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -193,10 +249,17 @@
         "guess": "tab_digit",
         "area": 75,
         "ink_ratio": 0.2727272727272727
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 78,
+      "measure_crop_sha256": "e6fd694bbfa05cf655f01b2f0e08a615c9664dda9d7a81543cbe99bd9c52d09a",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 82,
+      "cell": 83,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -211,17 +274,24 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.27972027972027974
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 82,
+      "measure_crop_sha256": "75a8a64c7e20c0ae644dd0c2f6f0d377a1986dc86a6da5b55a2dc2c3b81ca531",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         758,
-        290,
+        298,
         908,
-        311
+        319
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 B 站关注/标题 UI 文字残影",
@@ -230,17 +300,24 @@
         "guess": "tab_digit",
         "area": 874,
         "ink_ratio": 0.18825396825396826
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         1799,
-        222,
+        228,
         1804,
-        274
+        281
       ],
       "guess": "tab_digit",
       "evidence": "TAB 带竖直细长线段(5x52)=小节线/结构线，非漏检数字",
@@ -249,17 +326,24 @@
         "guess": "tab_digit",
         "area": 225,
         "ink_ratio": 0.8653846153846154
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         708,
-        222,
+        228,
         713,
-        274
+        281
       ],
       "guess": "tab_digit",
       "evidence": "同小节线残影",
@@ -268,17 +352,24 @@
         "guess": "tab_digit",
         "area": 220,
         "ink_ratio": 0.8269230769230769
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         1253,
-        222,
+        228,
         1258,
-        274
+        281
       ],
       "guess": "tab_digit",
       "evidence": "同小节线残影",
@@ -287,17 +378,24 @@
         "guess": "tab_digit",
         "area": 203,
         "ink_ratio": 0.7807692307692308
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         2137,
-        290,
+        298,
         2155,
-        311
+        319
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 UI 文字残影",
@@ -306,31 +404,45 @@
         "guess": "tab_digit",
         "area": 190,
         "ink_ratio": 0.25396825396825395
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         758,
-        290,
+        298,
         776,
-        311
+        319
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 UI 文字残影",
-      "benign_kind": "ui"
+      "benign_kind": "ui",
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
         1520,
-        261,
+        268,
         1531,
-        274
+        281
       ],
       "guess": "tab_digit",
       "evidence": "TAB 带 11x13 数字大小 bbox；印刷数字数多于检测列数",
@@ -338,17 +450,24 @@
         "guess": "tab_digit",
         "area": 85,
         "ink_ratio": 0.35664335664335667
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 84,
+      "cell": 85,
       "label": "benign",
       "kind": "other",
       "bbox": [
         2336,
-        290,
+        298,
         2435,
-        311
+        319
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 UI/水印残影",
@@ -357,10 +476,17 @@
         "guess": "tab_digit",
         "area": 391,
         "ink_ratio": 0.10582010582010581
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0268
+      ],
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     },
     {
-      "cell": 87,
+      "cell": 88,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -375,10 +501,17 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 87,
+      "measure_crop_sha256": "7862111d3e60639cf54eecb027fa2eaddb7afa452a1e3bac041582c111688fe5",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 98,
+      "cell": 100,
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -393,10 +526,17 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 98,
+      "measure_crop_sha256": "0cdfe19777a250ce9159b4d96fe5f231136b406255fea3f6db0e26d1d22f3d0a",
+      "anchor_confidence": 0.9991
     },
     {
-      "cell": 103,
+      "cell": 105,
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -412,10 +552,17 @@
         "guess": "other",
         "area": 1185,
         "ink_ratio": 0.5380804953560372
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 103,
+      "measure_crop_sha256": "e970e6cde0c8024e106208ff8447718244572778a506eeffadb5923864b257fd",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 119,
+      "cell": 132,
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -430,17 +577,24 @@
         "guess": "other",
         "area": 167,
         "ink_ratio": 0.039473684210526314
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 119,
+      "measure_crop_sha256": "d3d6e3495e6de766c735724e01c472adf1092325ba22693adec873a96055d2ed",
+      "anchor_confidence": 1.0
     },
     {
-      "cell": 132,
+      "cell": 145,
       "label": "true_miss",
       "kind": "other",
       "bbox": [
         320,
-        17,
+        20,
         362,
-        37
+        43
       ],
       "guess": "other",
       "evidence": "staff 上方印刷符号（装饰/连音记号），staff 输出未覆盖",
@@ -448,17 +602,24 @@
         "guess": "other",
         "area": 281,
         "ink_ratio": 0.11190476190476191
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.1676
+      ],
+      "anchor_old_cell": 132,
+      "measure_crop_sha256": "3bf7666ba68e6803b33e0644dbb1d72f93ffeb39eb89f15301788958da3d5b0c",
+      "anchor_confidence": 0.9
     },
     {
-      "cell": 133,
+      "cell": 146,
       "label": "true_miss",
       "kind": "other",
       "bbox": [
         318,
-        17,
+        18,
         359,
-        37
+        38
       ],
       "guess": "other",
       "evidence": "staff 上方印刷符号，staff 输出未覆盖",
@@ -466,7 +627,14 @@
         "guess": "other",
         "area": 277,
         "ink_ratio": 0.11463414634146342
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0335
+      ],
+      "anchor_old_cell": 133,
+      "measure_crop_sha256": "a7b080cf163e43d2287fc14dd930e26d3777ee6e681526b0631c07856f67e5cd",
+      "anchor_confidence": 0.9773
     },
     {
       "cell": 163,
@@ -484,7 +652,14 @@
         "guess": "tab_digit",
         "area": 70,
         "ink_ratio": 0.2803030303030303
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 163,
+      "measure_crop_sha256": "2ab37d37c9b98f493cbd1aeead78ee33a439bda757400c37853c0bfa810394d1",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 164,
@@ -502,7 +677,14 @@
         "guess": "tab_digit",
         "area": 70,
         "ink_ratio": 0.2803030303030303
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 164,
+      "measure_crop_sha256": "68039d031169e6318c7fa329bb9ab258a6bfd57cfd3d40f4bff6babb7280595a",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 172,
@@ -520,7 +702,14 @@
         "guess": "tab_digit",
         "area": 77,
         "ink_ratio": 0.3409090909090909
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 172,
+      "measure_crop_sha256": "9f68d1cc71ad5a9b0a7506756a727f98a43ffd006f9439062a11b528ce0eb441",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 172,
@@ -538,7 +727,14 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 172,
+      "measure_crop_sha256": "9f68d1cc71ad5a9b0a7506756a727f98a43ffd006f9439062a11b528ce0eb441",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 178,
@@ -556,7 +752,14 @@
         "guess": "other",
         "area": 166,
         "ink_ratio": 0.041463414634146344
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 178,
+      "measure_crop_sha256": "9511f604e2bef7d3fd9dc9037912c3ac2e5c33b252d50239505ecd9b1af196cd",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 179,
@@ -574,7 +777,14 @@
         "guess": "tab_digit",
         "area": 76,
         "ink_ratio": 0.3333333333333333
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 179,
+      "measure_crop_sha256": "a82793819266f77d4b14c3c557d84940cb7b84096ca1e5341eb858b20a4fca50",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 180,
@@ -582,9 +792,9 @@
       "kind": "other",
       "bbox": [
         464,
-        196,
+        184,
         500,
-        209
+        197
       ],
       "guess": "rest",
       "evidence": "rest 形状残差但 rests.json 该格仅 rest_near_note evidence，无法判定漏检/结构噪声",
@@ -592,7 +802,14 @@
         "guess": "rest",
         "area": 176,
         "ink_ratio": 0.14102564102564102
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        0.9409
+      ],
+      "anchor_old_cell": 180,
+      "measure_crop_sha256": "a6353c6651487a12ba09049207db791f08a5ffc786d1b3986ca7a8713741bca2",
+      "anchor_confidence": 0.9
     },
     {
       "cell": 181,
@@ -610,7 +827,14 @@
         "guess": "tab_digit",
         "area": 74,
         "ink_ratio": 0.3106060606060606
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 181,
+      "measure_crop_sha256": "7410afb325dfca33eab10c04c673e064e220868a3eedf80d4f457f53f1ae06b0",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 182,
@@ -628,7 +852,14 @@
         "guess": "tab_digit",
         "area": 175,
         "ink_ratio": 0.2239819004524887
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 182,
+      "measure_crop_sha256": "2c66d8d388bbabeea57ae0a86a958ecb1022cbd0d8918f9b8a17becbbba81014",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 185,
@@ -646,7 +877,14 @@
         "guess": "other",
         "area": 164,
         "ink_ratio": 0.044929396662387676
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 185,
+      "measure_crop_sha256": "74002415ea790e86e4a3dc36e9c09a4a7488ae4bc83ebdda732affeb04800735",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 186,
@@ -664,7 +902,14 @@
         "guess": "tab_digit",
         "area": 72,
         "ink_ratio": 0.35537190082644626
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 186,
+      "measure_crop_sha256": "beacba05695ad2855e123873b67b6ab48fac3a574e24f978313f42d876db2c2a",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 186,
@@ -682,7 +927,14 @@
         "guess": "tab_digit",
         "area": 72,
         "ink_ratio": 0.35537190082644626
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 186,
+      "measure_crop_sha256": "beacba05695ad2855e123873b67b6ab48fac3a574e24f978313f42d876db2c2a",
+      "anchor_confidence": 1.0
     },
     {
       "cell": 188,
@@ -700,15 +952,261 @@
         "guess": "tab_digit",
         "area": 206,
         "ink_ratio": 0.20471014492753623
-      }
+      },
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 188,
+      "measure_crop_sha256": "3aaaaf8cc4a7041d1254049a284734b9956d8c8fcc7d7d94881b35be226f5524",
+      "anchor_confidence": 1.0
     }
   ],
   "audit_missed": [
     {
-      "cell": 84,
+      "cell": 85,
       "kind": "arc",
-      "evidence": "crop 右侧 staff 带可见连音/延音弧，但 audit.json 该格无 staff 带候选（audit FN）"
+      "evidence": "crop 右侧 staff 带可见连音/延音弧，但 audit.json 该格无 staff 带候选（audit FN）",
+      "anchor_old_cell": 84,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972
     }
   ],
-  "notes": "Phase0 小集：覆盖当前 da_shi 全部 37 个 audit 候选所在 26 个 cell + 1 个 audit 未出候选的可见弧 (cell84，计入 audit_missed)。标注依据：crop/staff/tab 裁片目视 + measure.json columns / rests.json / staff.json connectors 对账；label=true_miss 表示真实印刷内容漏检，benign 表示 UI/结构/压缩噪声，unknown 排除出 precision 分母。 M3 task-45：truth 已从 candidate_ref 序号改为 bbox/content 证据匹配（fixed dump 重新锚定 bbox）；"
+  "notes": "Phase0 小集：覆盖当前 da_shi 全部 37 个 audit 候选所在 26 个 cell + 1 个 audit 未出候选的可见弧 (cell84，计入 audit_missed)。标注依据：crop/staff/tab 裁片目视 + measure.json columns / rests.json / staff.json connectors 对账；label=true_miss 表示真实印刷内容漏检，benign 表示 UI/结构/压缩噪声，unknown 排除出 precision 分母。 M3 task-45：truth 已从 candidate_ref 序号改为 bbox/content 证据匹配（fixed dump 重新锚定 bbox）；",
+  "sampled_cell_refs": [
+    {
+      "old_cell": 3,
+      "cell": 3,
+      "measure_crop_sha256": "0776537f4872260d88eb4432d917a13786846b9cea5b06c2b86deba6c3a71a69",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 16,
+      "cell": 16,
+      "measure_crop_sha256": "7d77c948563c03d1f65b23f0038cde151348f544af3c55c3a1fc7dd9ec8f72fc",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 23,
+      "cell": 113,
+      "measure_crop_sha256": "c1f1463cc5559591b27244a2878f1a5d098f1fae4e7d501e2987e6b9b43845e4",
+      "anchor_confidence": 0.9981,
+      "method": "content"
+    },
+    {
+      "old_cell": 56,
+      "cell": 137,
+      "measure_crop_sha256": "69b514b7847a8681e36aa196f4236e21ca390e106adcab9b4d9b7059a3436f1c",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 64,
+      "cell": 119,
+      "measure_crop_sha256": "b2ea2e6ec7d30bafeb98afcde6b4ca3da42f8ec91f390d6bb26cec8ffd3415ab",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 75,
+      "cell": 68,
+      "measure_crop_sha256": "b489d196bf821f97e8c93715009e2208677af3d7775408e3e17f42a414d30321",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 78,
+      "cell": 71,
+      "measure_crop_sha256": "e6fd694bbfa05cf655f01b2f0e08a615c9664dda9d7a81543cbe99bd9c52d09a",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 82,
+      "cell": 83,
+      "measure_crop_sha256": "75a8a64c7e20c0ae644dd0c2f6f0d377a1986dc86a6da5b55a2dc2c3b81ca531",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 84,
+      "cell": 85,
+      "measure_crop_sha256": "7d99723be25c112f39f1d356b751dced82177159abf81fbbe3585de30014e965",
+      "anchor_confidence": 0.9972,
+      "method": "content"
+    },
+    {
+      "old_cell": 87,
+      "cell": 88,
+      "measure_crop_sha256": "7862111d3e60639cf54eecb027fa2eaddb7afa452a1e3bac041582c111688fe5",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 98,
+      "cell": 100,
+      "measure_crop_sha256": "0cdfe19777a250ce9159b4d96fe5f231136b406255fea3f6db0e26d1d22f3d0a",
+      "anchor_confidence": 0.9991,
+      "method": "content"
+    },
+    {
+      "old_cell": 103,
+      "cell": 105,
+      "measure_crop_sha256": "e970e6cde0c8024e106208ff8447718244572778a506eeffadb5923864b257fd",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 119,
+      "cell": 132,
+      "measure_crop_sha256": "d3d6e3495e6de766c735724e01c472adf1092325ba22693adec873a96055d2ed",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 132,
+      "cell": 145,
+      "measure_crop_sha256": "3bf7666ba68e6803b33e0644dbb1d72f93ffeb39eb89f15301788958da3d5b0c",
+      "anchor_confidence": 0.9,
+      "method": "system"
+    },
+    {
+      "old_cell": 133,
+      "cell": 146,
+      "measure_crop_sha256": "a7b080cf163e43d2287fc14dd930e26d3777ee6e681526b0631c07856f67e5cd",
+      "anchor_confidence": 0.9773,
+      "method": "content"
+    },
+    {
+      "old_cell": 163,
+      "cell": 163,
+      "measure_crop_sha256": "2ab37d37c9b98f493cbd1aeead78ee33a439bda757400c37853c0bfa810394d1",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 164,
+      "cell": 164,
+      "measure_crop_sha256": "68039d031169e6318c7fa329bb9ab258a6bfd57cfd3d40f4bff6babb7280595a",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 172,
+      "cell": 172,
+      "measure_crop_sha256": "9f68d1cc71ad5a9b0a7506756a727f98a43ffd006f9439062a11b528ce0eb441",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 178,
+      "cell": 178,
+      "measure_crop_sha256": "9511f604e2bef7d3fd9dc9037912c3ac2e5c33b252d50239505ecd9b1af196cd",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 179,
+      "cell": 179,
+      "measure_crop_sha256": "a82793819266f77d4b14c3c557d84940cb7b84096ca1e5341eb858b20a4fca50",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 180,
+      "cell": 180,
+      "measure_crop_sha256": "a6353c6651487a12ba09049207db791f08a5ffc786d1b3986ca7a8713741bca2",
+      "anchor_confidence": 0.9,
+      "method": "system"
+    },
+    {
+      "old_cell": 181,
+      "cell": 181,
+      "measure_crop_sha256": "7410afb325dfca33eab10c04c673e064e220868a3eedf80d4f457f53f1ae06b0",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 182,
+      "cell": 182,
+      "measure_crop_sha256": "2c66d8d388bbabeea57ae0a86a958ecb1022cbd0d8918f9b8a17becbbba81014",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 185,
+      "cell": 185,
+      "measure_crop_sha256": "74002415ea790e86e4a3dc36e9c09a4a7488ae4bc83ebdda732affeb04800735",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 186,
+      "cell": 186,
+      "measure_crop_sha256": "beacba05695ad2855e123873b67b6ab48fac3a574e24f978313f42d876db2c2a",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 188,
+      "cell": 188,
+      "measure_crop_sha256": "3aaaaf8cc4a7041d1254049a284734b9956d8c8fcc7d7d94881b35be226f5524",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    }
+  ],
+  "anchor_meta": {
+    "source_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_fixed\\da_shi_sui_xiong_kou\\dump",
+    "target_dump": "E:\\Workspace\\AIAOMR\\build\\tmp\\eval_m4\\da_shi_sui_xiong_kou\\dump",
+    "source_truth_sha256": "4cffc417ccb1d2d00e1cb0a8b208b779ac4ea79bc512056ec06e91f950902429",
+    "method_counts": {
+      "sha256": 24,
+      "content": 11,
+      "system": 2
+    },
+    "lost_annotations": 0,
+    "system_map": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "6": 5,
+      "7": 6,
+      "8": 7,
+      "10": 8,
+      "12": 12,
+      "14": 13,
+      "15": 14,
+      "16": 17,
+      "17": 18,
+      "18": 19,
+      "19": 21,
+      "21": 22,
+      "22": 23,
+      "23": 24,
+      "24": 25,
+      "25": 28,
+      "26": 29,
+      "27": 30,
+      "28": 31,
+      "29": 32,
+      "30": 33,
+      "31": 10,
+      "32": 34,
+      "34": 35,
+      "35": 36,
+      "36": 37,
+      "38": 38,
+      "39": 39,
+      "40": 40,
+      "41": 41,
+      "42": 42,
+      "43": 43,
+      "44": 44,
+      "45": 45
+    },
+    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。"
+  }
 }
