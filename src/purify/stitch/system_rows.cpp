@@ -33,8 +33,9 @@ constexpr double kRowDupNumberNcc = 0.82;
 constexpr double kRowDupClippedContentNcc = 0.93;
 // partial 上下合并：竖线 x 对齐得分下限、TAB 弦距容差、至少重叠行数、合并高/参考高区间。
 constexpr double kPartialBarlineMinMatch = 0.05;
-constexpr double kPartialSpacingTolerance = 2.5;
-constexpr int kPartialMaxGapRows = 140;
+// 跨帧补缝/弦距校验：按 deg（staff spacing）归一，不按固定 px/行数。
+constexpr double kPartialSpacingToleranceDeg = 0.15;
+constexpr double kPartialMaxGapDeg = 8.0;
 constexpr double kPartialMinHeightRatio = 0.70;
 constexpr double kPartialMaxHeightRatio = 2.00;
 
@@ -535,6 +536,9 @@ std::optional<RowCandidate> plan_partial_merge(
     const std::vector<FrameBands>& frames, std::span<const common::Image> images,
     const std::vector<GrayImage>& grays, std::size_t upper_frame, std::size_t upper_band,
     std::size_t lower_frame, std::size_t lower_band, const RowLayoutPrior& prior) {
+    if (prior.tab_lines <= 0 || prior.staff_spacing <= 0.0 || prior.tab_spacing <= 0.0) {
+        return std::nullopt;   // 行结构未知：不猜（宁可不合并）
+    }
     const SystemBand& upper_band_data = frames[upper_frame].bands[upper_band];
     const SystemBand& lower_band_data = frames[lower_frame].bands[lower_band];
     const common::Image& upper_image = images[upper_frame];
@@ -596,14 +600,19 @@ std::optional<RowCandidate> plan_partial_merge(
     const int lower_shift = static_cast<int>(std::lround(predicted_tab_first)) - lower_tab.front();
     // 两帧可能刚好没有重叠（帧缝落在 staff→TAB 之间的大空白里），允许最多 kPartialMaxGapRows
     // 行的无覆盖区，合成时补白；超过则说明配对/几何不对。
-    if (lower_shift < 0 || lower_shift > upper_image.height + kPartialMaxGapRows) {
+    const double max_gap_rows =
+        kPartialMaxGapDeg * std::max(1.0, prior.staff_spacing);
+    if (lower_shift < 0 ||
+        lower_shift > upper_image.height + static_cast<int>(std::lround(max_gap_rows))) {
         return std::nullopt;
     }
     // TAB 弦距/残差校验：下帧最后一根弦在上帧坐标里应落在按先验推算的位置。
     const double predicted_last_tab = staff_first + local_staff_to_tab +
                                       static_cast<double>(prior.tab_lines - 1) * local_tab_spacing;
     const double actual_last_tab = static_cast<double>(lower_tab.back() + lower_shift);
-    if (std::fabs(actual_last_tab - predicted_last_tab) > kPartialSpacingTolerance) {
+    const double spacing_tolerance =
+        kPartialSpacingToleranceDeg * std::max(1.0, prior.staff_spacing);
+    if (std::fabs(actual_last_tab - predicted_last_tab) > spacing_tolerance) {
         return std::nullopt;
     }
     const double barline_score =
@@ -727,30 +736,6 @@ std::optional<RowCandidate> plan_partial_merge(
     return candidate;
 }
 
-// 行模式打包页的页级灰度阈值诊断：与 skeleton 的 adaptive_cut 同口径
-// （p80 − 60，夹在 [60,200]），用来排查“行图里残留浅灰/黑条把整页阈值抬高”的问题。
-double page_adaptive_cut(const common::Image& image) {
-    const GrayImage gray = to_gray(image);
-    if (gray.empty()) {
-        return 128.0;
-    }
-    std::array<std::size_t, 256> histogram{};
-    for (const uint8_t value : gray.pixels) {
-        ++histogram[value];
-    }
-    const std::size_t target = static_cast<std::size_t>(
-        static_cast<double>(gray.pixels.size()) * 0.8);
-    std::size_t accumulated = 0;
-    int p80 = 255;
-    for (int value = 0; value < 256; ++value) {
-        accumulated += histogram[static_cast<std::size_t>(value)];
-        if (accumulated >= target) {
-            p80 = value;
-            break;
-        }
-    }
-    return std::max(60.0, std::min(200.0, static_cast<double>(p80) - 60.0));
-}
 
 double frame_pair_overlap_score(const GrayImage& upper_small, const GrayImage& lower_small,
                                 double min_overlap) {
@@ -958,83 +943,15 @@ OrderedInputCheck check_input_order(std::span<const common::Image> images, doubl
         }
         check.matched += matched ? 1 : 0;
     }
-    // 允许最多 2 处缺口（个别帧被裁/UI 遮挡/帧缝切半但 V 带对不上），其余相邻对必须可靠。
-    constexpr int kAllowedGaps = 2;
-    const int required = std::max(1, check.pairs - kAllowedGaps);
+    // 归一化可靠性：匹配对占比（不设绝对“允许缺口”数）；多数相邻帧能拼上才判已有序。
+    constexpr double kOrderedMinMatchRatio = 0.60;
+    const int required =
+        std::max(1, static_cast<int>(std::ceil(static_cast<double>(check.pairs) *
+                                               kOrderedMinMatchRatio)));
     check.ordered = check.matched >= required;
     return check;
 }
 
-// 行外留白带里的视频浮层清理：只处理 band 内容之外的上下留白；识别“横跨大宽度的浅灰/
-// 深色面板条”（整行大量中性浅灰或深墨、连续 >= kMinPanelRows 行）并抹白（掩码同步清 0）。
-// 谱线/音符/印刷号都在内容范围内，这里不动内容行——历史上的行级抹白曾误伤过彩色
-// 小节高亮残留，所以只做行外区域。
-constexpr int kMinPanelRows = 6;
-constexpr double kPanelDarkFraction = 0.35;
-constexpr double kPanelLightFraction = 0.55;
-
-int whiten_margin_overlays(common::Image& image, Mask& mask, int content_y0, int content_y1) {
-    if (image.empty() || image.width <= 0) {
-        return 0;
-    }
-    const int top_end = std::clamp(content_y0, 0, image.height);
-    const int bottom_begin = std::clamp(content_y1, 0, image.height);
-    int wiped_rows = 0;
-    const auto whiten_rows = [&](int begin, int end) {
-        for (int y = begin; y < end; ++y) {
-            uint8_t* row = image.row(y);
-            std::fill(row, row + static_cast<std::size_t>(image.width) * image.channels, 255);
-            if (!mask.empty() && mask.width == image.width && y < mask.height) {
-                std::fill(mask.bits.begin() + static_cast<std::ptrdiff_t>(mask.index(0, y)),
-                          mask.bits.begin() +
-                              static_cast<std::ptrdiff_t>(mask.index(0, y) + image.width),
-                          0);
-            }
-        }
-        wiped_rows += end - begin;
-    };
-    const auto process_range = [&](int begin, int end) {
-        int run_begin = -1;
-        for (int y = begin; y <= end; ++y) {
-            bool panel = false;
-            if (y < end) {
-                const uint8_t* row = image.row(y);
-                int dark = 0;
-                int light = 0;
-                long long sum = 0;
-                for (int x = 0; x < image.width; ++x) {
-                    const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-                    const int luminance =
-                        image.channels >= 3
-                            ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                            : pixel[0];
-                    sum += luminance;
-                    dark += luminance < 80 ? 1 : 0;
-                    light += luminance >= 150 && luminance <= 240 ? 1 : 0;
-                }
-                const double mean = static_cast<double>(sum) / image.width;
-                const double dark_fraction = static_cast<double>(dark) / image.width;
-                const double light_fraction = static_cast<double>(light) / image.width;
-                panel = dark_fraction > kPanelDarkFraction ||
-                        (light_fraction > kPanelLightFraction && dark_fraction < 0.05 &&
-                         mean > 170.0 && mean < 248.0);
-            }
-            if (panel) {
-                if (run_begin < 0) {
-                    run_begin = y;
-                }
-            } else if (run_begin >= 0) {
-                if (y - run_begin >= kMinPanelRows) {
-                    whiten_rows(run_begin, y);
-                }
-                run_begin = -1;
-            }
-        }
-    };
-    process_range(0, top_end);
-    process_range(bottom_begin, image.height);
-    return wiped_rows;
-}
 
 // 线块内容 NCC：取 band 里 staff 块（优先）或 TAB 块的行窗口，跳过谱线/TAB 弦行后算 NCC。
 // 用于判定“被帧底/帧顶切半的行是否在某帧完整行里已经出现过”（同内容 → 覆盖，不重复输出）。
@@ -1278,6 +1195,139 @@ bool synthetic_duplicates_complete(const RowCandidate& merged,
     return false;
 }
 
+// 帧重叠图：链边=内容顺序相邻帧（方向=捕获顺序），另加 band 重叠边；候选按图路径长度约束，
+// 不用固定帧号窗口。方向证据来自内容顺序（estimate_frame_order），与输入文件名顺序无关。
+std::vector<std::vector<int>> build_overlap_graph(const std::vector<FrameBands>& frames,
+                                                  const std::vector<int>& frame_order) {
+    const int count = static_cast<int>(frames.size());
+    std::vector<std::vector<int>> adjacency(static_cast<std::size_t>(count));
+    const auto add_edge = [&](int from, int to) {
+        if (from == to) {
+            return;
+        }
+        auto& edges = adjacency[static_cast<std::size_t>(from)];
+        if (std::find(edges.begin(), edges.end(), to) == edges.end()) {
+            edges.push_back(to);
+        }
+    };
+    for (std::size_t position = 1; position < frame_order.size(); ++position) {
+        const int from = frame_order[position - 1];
+        const int to = frame_order[position];
+        add_edge(from, to);
+        add_edge(to, from);
+    }
+    for (int first = 0; first < count; ++first) {
+        for (int second = first + 1; second < count; ++second) {
+            if (overlap_band_count(frames[static_cast<std::size_t>(first)],
+                                   frames[static_cast<std::size_t>(second)]) <= 0 &&
+                frames[static_cast<std::size_t>(first)].bands.size() >= 2 &&
+                frames[static_cast<std::size_t>(second)].bands.size() >= 2) {
+                continue;
+            }
+            std::size_t first_position = frame_order.size();
+            std::size_t second_position = frame_order.size();
+            for (std::size_t index = 0; index < frame_order.size(); ++index) {
+                if (frame_order[index] == first) {
+                    first_position = index;
+                }
+                if (frame_order[index] == second) {
+                    second_position = index;
+                }
+            }
+            if (first_position < second_position) {
+                add_edge(first, second);
+                add_edge(second, first);
+            } else if (second_position < first_position) {
+                add_edge(second, first);
+                add_edge(first, second);
+            }
+        }
+    }
+    return adjacency;
+}
+
+std::vector<std::vector<int>> graph_distances(const std::vector<std::vector<int>>& adjacency) {
+    const int count = static_cast<int>(adjacency.size());
+    constexpr int kInf = 1 << 20;
+    std::vector<std::vector<int>> distances(
+        static_cast<std::size_t>(count), std::vector<int>(static_cast<std::size_t>(count), kInf));
+    for (int source = 0; source < count; ++source) {
+        std::vector<int> queue;
+        queue.push_back(source);
+        distances[static_cast<std::size_t>(source)][static_cast<std::size_t>(source)] = 0;
+        for (std::size_t head = 0; head < queue.size(); ++head) {
+            const int current = queue[head];
+            for (const int next : adjacency[static_cast<std::size_t>(current)]) {
+                if (distances[static_cast<std::size_t>(source)][static_cast<std::size_t>(next)] >
+                    distances[static_cast<std::size_t>(source)][static_cast<std::size_t>(current)] +
+                        1) {
+                    distances[static_cast<std::size_t>(source)]
+                             [static_cast<std::size_t>(next)] =
+                        distances[static_cast<std::size_t>(source)]
+                                 [static_cast<std::size_t>(current)] +
+                        1;
+                    queue.push_back(next);
+                }
+            }
+        }
+    }
+    return distances;
+}
+
+// 旧顺序路径输出是否仍含重复行（按行身份：线数/线距结构 + 内容 NCC + 号行 NCC）。
+// 用于入口分派：旧路径无重复 → 保持旧输出（逐字节基线）；有重复 → 改走行模式去重。
+bool has_duplicate_output_rows(const StitchOutput& output) {
+    std::vector<FrameBands> pages;
+    pages.reserve(output.pages.size());
+    for (const StitchedPage& page : output.pages) {
+        pages.push_back(extract_bands_structured(page.image));
+    }
+    for (std::size_t first_page = 0; first_page < pages.size(); ++first_page) {
+        const FrameBands& first = pages[first_page];
+        if (!first.ok) {
+            continue;
+        }
+        for (std::size_t second_page = first_page; second_page < pages.size(); ++second_page) {
+            const FrameBands& second = pages[second_page];
+            if (!second.ok) {
+                continue;
+            }
+            for (std::size_t first_band = 0; first_band < first.bands.size(); ++first_band) {
+                for (std::size_t second_band = 0; second_band < second.bands.size();
+                     ++second_band) {
+                    if (first_page == second_page && first_band == second_band) {
+                        continue;
+                    }
+                    const SystemBand& band_a = first.bands[first_band];
+                    const SystemBand& band_b = second.bands[second_band];
+                    if (!row_structure_compatible(band_a, band_b)) {
+                        continue;
+                    }
+                    const GrayImage& sample_a = first.samples[first_band];
+                    const GrayImage& sample_b = second.samples[second_band];
+                    if (sample_a.empty() || sample_b.empty()) {
+                        continue;
+                    }
+                    const double content = row_content_ncc(sample_a, band_a, sample_b, band_b);
+                    if (content < kRowDupContentNcc) {
+                        continue;
+                    }
+                    const double number = row_number_ncc(
+                        sample_a, band_a, band_a.y0 > kRowTopGluePx, sample_b, band_b,
+                        band_b.y0 > kRowTopGluePx);
+                    const bool duplicate =
+                        number < 0.0 ? content >= kRowDupClippedContentNcc
+                                     : number >= kRowDupNumberNcc;
+                    if (duplicate) {
+                        return true;
+                    }
+                }
+            }
+        }
+    }
+    return false;
+}
+
 StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                                  std::span<const Mask> masks, const PurifyOptions& options,
                                  int* row_count) {
@@ -1345,8 +1395,36 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     }
     const std::size_t partial_total = bottom_fragments.size() + top_fragments.size();
     const RowLayoutPrior prior = estimate_row_prior(frames, complete_rows);
-    const int complete_tab_lines =
-        prior.valid ? prior.tab_lines : std::max(1, kRowMinTabLines + 1);
+    // 弦数来自 fragment 统计（完整行众数优先，其次所有带观测众数）；未知=0，不猜。
+    int complete_tab_lines = prior.valid ? prior.tab_lines : 0;
+    if (complete_tab_lines <= 0) {
+        std::vector<int> observed_tab_counts;
+        for (const FrameBands& frame : frames) {
+            for (const SystemBand& band : frame.bands) {
+                if (band.tab_lines >= 2) {
+                    observed_tab_counts.push_back(band.tab_lines);
+                }
+            }
+        }
+        if (!observed_tab_counts.empty()) {
+            std::sort(observed_tab_counts.begin(), observed_tab_counts.end());
+            int best_count = observed_tab_counts.front();
+            std::size_t best_hits = 0;
+            for (std::size_t index = 0; index < observed_tab_counts.size();) {
+                std::size_t end = index;
+                while (end < observed_tab_counts.size() &&
+                       observed_tab_counts[end] == observed_tab_counts[index]) {
+                    ++end;
+                }
+                if (end - index >= best_hits) {
+                    best_hits = end - index;
+                    best_count = observed_tab_counts[index];
+                }
+                index = end;
+            }
+            complete_tab_lines = best_count;
+        }
+    }
 
     // ---- Phase 1：fragment 描述符（complete / staff_partial / tab_partial）----
     struct FragmentInfo {
@@ -1548,6 +1626,12 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     std::vector<int> frame_order;
     if (partial_total > 0) {
         frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
+    }
+    std::vector<std::vector<int>> overlap_graph;
+    std::vector<std::vector<int>> graph_dist;
+    if (!frame_order.empty()) {
+        overlap_graph = build_overlap_graph(frames, frame_order);
+        graph_dist = graph_distances(overlap_graph);
     }
     const auto frame_position = [&](std::size_t frame) {
         for (std::size_t index = 0; index < frame_order.size(); ++index) {
@@ -1772,7 +1856,7 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     };
     std::vector<PairCandidate> pair_candidates;
     int candidate_edges = 0;
-    constexpr int kLocalFrameWindow = 3;
+    constexpr int kMaxGraphDistance = 2;   // overlap graph 路径长度（结构距离，非帧号差）
     constexpr double kMinCandidateScore = 0.32;
     for (std::size_t bottom_slot = 0; bottom_slot < residual_bottoms.size(); ++bottom_slot) {
         const std::size_t bottom_index = residual_bottoms[bottom_slot];
@@ -1789,16 +1873,22 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
             if (top.frame == bottom.frame || top_band.staff_lines >= 4) {
                 continue;
             }
-            // 帧序约束：staff 半在前帧底部、TAB 半在后帧顶部；只搜局部邻域窗口。
-            double frame_order_score = 0.0;
-            if (bottom_position >= 0) {
-                const int top_position = order_position(top.frame);
-                if (top_position <= bottom_position ||
-                    top_position - bottom_position > kLocalFrameWindow) {
-                    continue;
-                }
-                frame_order_score = top_position - bottom_position == 1 ? 1.0 : 0.7;
+            // 方向 + overlap graph 路径长度约束（替代固定帧号窗口/相邻帧台阶分）。
+            if (bottom_position < 0) {
+                continue;
             }
+            const int top_position = order_position(top.frame);
+            if (top_position <= bottom_position) {
+                continue;
+            }
+            const int graph_distance =
+                (bottom.frame < graph_dist.size() && top.frame < graph_dist.size())
+                    ? graph_dist[bottom.frame][top.frame]
+                    : (1 << 20);
+            if (graph_distance < 1 || graph_distance > kMaxGraphDistance) {
+                continue;
+            }
+            const double frame_order_score = 1.0 / static_cast<double>(graph_distance);
             const FragmentInfo& bottom_info = bottom_infos[bottom_index];
             const FragmentInfo& top_info = top_infos[top_index];
             if (bottom_info.ui_ratio > 0.5 || top_info.ui_ratio > 0.5) {
@@ -2008,6 +2098,37 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         prior.staff_spacing);
     // 输出行是否有号行：单帧行用号行条墨迹率（FragmentInfo.number_ink），
     // 合并行用样本顶部 1/4 条带的墨迹率；不再用“任意一个墨点”判定。
+    // 输出行序按内容帧序（frame_order 是内容驱动顺序，与输入文件名顺序无关）：
+    // 先帧序位置，再 band；合并行取两帧较小位置。行序不依赖输入顺序。
+    std::vector<const RowCandidate*> ordered_rows;
+    ordered_rows.reserve(rows.size());
+    for (const RowCandidate& row : rows) {
+        ordered_rows.push_back(&row);
+    }
+    const auto row_frame_position = [&](const RowCandidate& row) {
+        int position = order_position(row.frame);
+        if (row.merged) {
+            const int lower_position = order_position(row.lower_frame);
+            if (position < 0) {
+                position = lower_position;
+            } else if (lower_position >= 0) {
+                position = std::min(position, lower_position);
+            }
+        }
+        return position;
+    };
+    std::sort(ordered_rows.begin(), ordered_rows.end(),
+              [&](const RowCandidate* left, const RowCandidate* right) {
+                  const int left_position = row_frame_position(*left);
+                  const int right_position = row_frame_position(*right);
+                  if (left_position != right_position) {
+                      return left_position < right_position;
+                  }
+                  if (left->band != right->band) {
+                      return left->band < right->band;
+                  }
+                  return left->frame < right->frame;
+              });
     const auto output_row_has_number = [&](const RowCandidate& row) {
         if (row.merged) {
             return merged_row_has_number_strip(row.sample, row.meta.y1, row.meta.top_ink);
@@ -2042,7 +2163,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     {
         std::string provenance;
         std::string no_number;
-        for (const RowCandidate& row : rows) {
+        for (const RowCandidate* row_ptr : ordered_rows) {
+            const RowCandidate& row = *row_ptr;
             std::string entry;
             if (row.merged) {
                 entry = "f" + std::to_string(row.frame) + "b" + std::to_string(row.band) +
@@ -2171,8 +2293,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         }
     };
 
-    int overlay_whitened_rows = 0;
-    for (const RowCandidate& row : rows) {
+    for (const RowCandidate* row_ptr : ordered_rows) {
+        const RowCandidate& row = *row_ptr;
         if (!row.merged) {
             const FrameBands& frame = frames[row.frame];
             const SystemBand& band = frame.bands[row.band];
@@ -2200,10 +2322,6 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                 row.frame < masks.size()
                     ? crop_band_mask(masks[row.frame], crop_band, page_width)
                     : make_mask(page_width, band_image.height);
-            overlay_whitened_rows +=
-                whiten_margin_overlays(band_image, band_mask,
-                                       std::max(0, band.y0 - out_y0),
-                                       std::min(band_image.height, band.y1 - out_y0));
             append_band_image(band_image, band_mask, static_cast<int>(row.frame), -1, {}, 1.0);
             continue;
         }
@@ -2254,32 +2372,12 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                           band_mask.bits.data() + band_mask.index(0, offset));
             }
         }
-        const SystemBand& lower_band = frames[row.lower_frame].bands[row.lower_band];
-        const int merged_content_bottom =
-            std::clamp(lower_band.y1 + row.lower_shift - row.upper_y0, 0, merged_height);
-        overlay_whitened_rows +=
-            whiten_margin_overlays(band_image, band_mask, 0, merged_content_bottom);
         append_band_image(band_image, band_mask, static_cast<int>(row.frame),
                           static_cast<int>(row.lower_frame), row.merged_from, row.confidence);
     }
     flush_page();
-    if (overlay_whitened_rows > 0) {
-        PurifyWarning warning;
-        warning.code = "row_overlay_whitened";
-        warning.message = "row mode: whitened " + std::to_string(overlay_whitened_rows) +
-                          " row(s) of residual video overlay inside row margins";
-        warning.where = std::nullopt;
-        out.warnings.push_back(std::move(warning));
-    }
     if (row_count != nullptr) {
         *row_count = static_cast<int>(rows.size());
-    }
-    std::string page_cuts;
-    for (const StitchedPage& packed : out.pages) {
-        if (!page_cuts.empty()) {
-            page_cuts += ",";
-        }
-        page_cuts += std::to_string(static_cast<int>(std::lround(page_adaptive_cut(packed.image))));
     }
     const OrderedInputCheck order_check =
         check_input_order(images, effective_min_overlap(options.min_overlap));
@@ -2293,8 +2391,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                       std::to_string(unmerged_count) + " unmerged, " +
                       std::to_string(candidates.size() - rows.size()) +
                       " duplicates) -> " + std::to_string(rows.size()) + " unique rows on " +
-                      std::to_string(out.pages.size()) + " page(s); page adaptive cuts=" +
-                      page_cuts + "; input order check=" + std::to_string(order_check.matched) +
+                      std::to_string(out.pages.size()) + " page(s); input order check=" +
+                      std::to_string(order_check.matched) +
                       "/" + std::to_string(order_check.pairs);
     summary.where = std::nullopt;
     out.warnings.push_back(std::move(summary));
@@ -2309,8 +2407,8 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     // ---- M1 assembly：output_rows + metrics + 顶层 JSON（只读诊断，不改输出）----
     common::Json assembly_output_rows = common::Json::array();
     int rows_without_number = 0;
-    for (std::size_t index = 0; index < rows.size(); ++index) {
-        const RowCandidate& row = rows[index];
+    for (std::size_t index = 0; index < ordered_rows.size(); ++index) {
+        const RowCandidate& row = *ordered_rows[index];
         common::Json entry;
         entry["index"] = static_cast<int>(index);
         entry["kind"] = row.merged ? "merged" : "complete";
