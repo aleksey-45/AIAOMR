@@ -1,0 +1,919 @@
+{
+  "schema_version": 1,
+  "layer": "measure_audit",
+  "unit": "stay_with_me",
+  "class": "V",
+  "domain": "V_row",
+  "sampled_cells": [
+    3,
+    4,
+    8,
+    15,
+    16,
+    33,
+    71,
+    104
+  ],
+  "sampled_cell_refs": [
+    {
+      "old_cell": 3,
+      "cell": 3,
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 4,
+      "cell": 4,
+      "measure_crop_sha256": "4e3003c1820b4e077dc1eb0b88633aa6d9bc9bb567f1e216123f281965cc5a43",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 8,
+      "cell": 8,
+      "measure_crop_sha256": "9d6578c2ce1fb36da1ee917429430892101c9b7acdd916fb74dd667b4265e3a5",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 15,
+      "cell": 15,
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 16,
+      "cell": 16,
+      "measure_crop_sha256": "ba502ef947832aa0bda374d81d927284d140a313d629cdacd0a17b0b1eb22d80",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 33,
+      "cell": 33,
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 71,
+      "cell": 71,
+      "measure_crop_sha256": "9831e6a35b817af4819d5707f1516e8795eaf24d5fb04923dc332d860b79e115",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    },
+    {
+      "old_cell": 104,
+      "cell": 104,
+      "measure_crop_sha256": "807a724dc0c1bbe064789eee0c80e3c2418b593a94c1a62272c17accd3ab485f",
+      "anchor_confidence": 1.0,
+      "method": "sha256"
+    }
+  ],
+  "annotations": [
+    {
+      "cell": 3,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        215,
+        146,
+        230,
+        161
+      ],
+      "content": {
+        "guess": "head",
+        "area": 129,
+        "ink_ratio": 0.3288888888888889
+      },
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=head, area=129, bbox=[215,146,230,161], warnings=['residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3
+    },
+    {
+      "cell": 3,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        200,
+        110,
+        232,
+        117
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 97,
+        "ink_ratio": 0.1875
+      },
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=rest, area=97, bbox=[200,110,232,117], warnings=['residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3
+    },
+    {
+      "cell": 3,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        215,
+        16,
+        230,
+        25
+      ],
+      "content": {
+        "guess": "head",
+        "area": 82,
+        "ink_ratio": 0.37037037037037035
+      },
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=head, area=82, bbox=[215,16,230,25], warnings=['residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3
+    },
+    {
+      "cell": 3,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        200,
+        262,
+        206,
+        269
+      ],
+      "content": {
+        "guess": "other",
+        "area": 17,
+        "ink_ratio": 0.16666666666666666
+      },
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=17, bbox=[200,262,206,269], warnings=['residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3
+    },
+    {
+      "cell": 3,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        230,
+        262,
+        236,
+        269
+      ],
+      "content": {
+        "guess": "other",
+        "area": 17,
+        "ink_ratio": 0.16666666666666666
+      },
+      "measure_crop_sha256": "211c6f1a5c78f5136ee6dfa938fa6370e1ced6fcbc6f016e8365b55debf6951a",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=17, bbox=[230,262,236,269], warnings=['residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 3
+    },
+    {
+      "cell": 4,
+      "kind": "tab_digit",
+      "label": "true_miss",
+      "bbox": [
+        35,
+        226,
+        44,
+        248
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 88,
+        "ink_ratio": 0.35353535353535354
+      },
+      "measure_crop_sha256": "4e3003c1820b4e077dc1eb0b88633aa6d9bc9bb567f1e216123f281965cc5a43",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB 带数字状残差 [35,226,44,248]，检测列未覆盖",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 4
+    },
+    {
+      "cell": 4,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        221,
+        10,
+        224,
+        23
+      ],
+      "content": {
+        "guess": "other",
+        "area": 25,
+        "ink_ratio": 0.41025641025641024
+      },
+      "measure_crop_sha256": "4e3003c1820b4e077dc1eb0b88633aa6d9bc9bb567f1e216123f281965cc5a43",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=25 bbox=[221,10,224,23]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 4
+    },
+    {
+      "cell": 4,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        9,
+        3,
+        14
+      ],
+      "content": {
+        "guess": "other",
+        "area": 5,
+        "ink_ratio": 1.0
+      },
+      "measure_crop_sha256": "4e3003c1820b4e077dc1eb0b88633aa6d9bc9bb567f1e216123f281965cc5a43",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=5 bbox=[2,9,3,14]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 4
+    },
+    {
+      "cell": 8,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        2,
+        100,
+        24,
+        107
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 74,
+        "ink_ratio": 0.23376623376623376
+      },
+      "measure_crop_sha256": "9d6578c2ce1fb36da1ee917429430892101c9b7acdd916fb74dd667b4265e3a5",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=rest, area=74, bbox=[2,100,24,107], warnings=['residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 8
+    },
+    {
+      "cell": 8,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        338,
+        10,
+        344,
+        26
+      ],
+      "content": {
+        "guess": "other",
+        "area": 53,
+        "ink_ratio": 0.3020833333333333
+      },
+      "measure_crop_sha256": "9d6578c2ce1fb36da1ee917429430892101c9b7acdd916fb74dd667b4265e3a5",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=53, bbox=[338,10,344,26], warnings=['residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 8
+    },
+    {
+      "cell": 8,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        4,
+        10,
+        9,
+        26
+      ],
+      "content": {
+        "guess": "other",
+        "area": 52,
+        "ink_ratio": 0.425
+      },
+      "measure_crop_sha256": "9d6578c2ce1fb36da1ee917429430892101c9b7acdd916fb74dd667b4265e3a5",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=52, bbox=[4,10,9,26], warnings=['residual_rest', 'residual_sites', 'residual_structural_suppressed', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 8
+    },
+    {
+      "cell": 15,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        178,
+        94,
+        191,
+        102
+      ],
+      "content": {
+        "guess": "head",
+        "area": 99,
+        "ink_ratio": 0.9038461538461539
+      },
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=head, area=99, bbox=[178,94,191,102], warnings=['residual_head', 'residual_sites', 'residual_structural_suppressed']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 15
+    },
+    {
+      "cell": 15,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        415,
+        94,
+        421,
+        107
+      ],
+      "content": {
+        "guess": "other",
+        "area": 48,
+        "ink_ratio": 0.38461538461538464
+      },
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=48, bbox=[415,94,421,107], warnings=['residual_head', 'residual_sites', 'residual_structural_suppressed']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 15
+    },
+    {
+      "cell": 15,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        94,
+        8,
+        106
+      ],
+      "content": {
+        "guess": "other",
+        "area": 38,
+        "ink_ratio": 0.3472222222222222
+      },
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=38 bbox=[2,94,8,106]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 15
+    },
+    {
+      "cell": 15,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        56,
+        141,
+        60,
+        144
+      ],
+      "content": {
+        "guess": "other",
+        "area": 6,
+        "ink_ratio": 0.25
+      },
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=6, bbox=[56,141,60,144], warnings=['residual_head', 'residual_sites', 'residual_structural_suppressed']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 15
+    },
+    {
+      "cell": 15,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        127,
+        141,
+        130,
+        144
+      ],
+      "content": {
+        "guess": "other",
+        "area": 5,
+        "ink_ratio": 0.3333333333333333
+      },
+      "measure_crop_sha256": "2838764d529ae693ba107f94043d5827d3a49358275c3309fae4bf596e98e33d",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=5, bbox=[127,141,130,144], warnings=['residual_head', 'residual_sites', 'residual_structural_suppressed']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 15
+    },
+    {
+      "cell": 16,
+      "kind": "tab_digit",
+      "label": "true_miss",
+      "bbox": [
+        371,
+        219,
+        380,
+        240
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 84,
+        "ink_ratio": 0.36507936507936506
+      },
+      "measure_crop_sha256": "ba502ef947832aa0bda374d81d927284d140a313d629cdacd0a17b0b1eb22d80",
+      "anchor_confidence": 1.0,
+      "evidence": "TAB 带数字状残差 [371,219,380,240]，检测列未覆盖",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 16
+    },
+    {
+      "cell": 16,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        232,
+        85,
+        286,
+        105
+      ],
+      "content": {
+        "guess": "other",
+        "area": 67,
+        "ink_ratio": 0.04814814814814815
+      },
+      "measure_crop_sha256": "ba502ef947832aa0bda374d81d927284d140a313d629cdacd0a17b0b1eb22d80",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=67, bbox=[232,85,286,105], warnings=['residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 16
+    },
+    {
+      "cell": 16,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        14,
+        8,
+        26
+      ],
+      "content": {
+        "guess": "other",
+        "area": 40,
+        "ink_ratio": 0.3055555555555556
+      },
+      "measure_crop_sha256": "ba502ef947832aa0bda374d81d927284d140a313d629cdacd0a17b0b1eb22d80",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=40 bbox=[2,14,8,26]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 16
+    },
+    {
+      "cell": 16,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        370,
+        107,
+        381,
+        112
+      ],
+      "content": {
+        "guess": "other",
+        "area": 38,
+        "ink_ratio": 0.4727272727272727
+      },
+      "measure_crop_sha256": "ba502ef947832aa0bda374d81d927284d140a313d629cdacd0a17b0b1eb22d80",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=38, bbox=[370,107,381,112], warnings=['residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 16
+    },
+    {
+      "cell": 33,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        265,
+        105,
+        344,
+        122
+      ],
+      "content": {
+        "guess": "other",
+        "area": 409,
+        "ink_ratio": 0.13179448994787787
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[265,105,344,122] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 33,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        257,
+        159,
+        297,
+        179
+      ],
+      "content": {
+        "guess": "head",
+        "area": 371,
+        "ink_ratio": 0.285
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[257,159,297,179] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 33,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        288,
+        250,
+        344,
+        272
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 210,
+        "ink_ratio": 0.08685064935064934
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[288,250,344,272] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        335,
+        15,
+        344,
+        27
+      ],
+      "content": {
+        "guess": "other",
+        "area": 50,
+        "ink_ratio": 0.21296296296296297
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=50, bbox=[335,15,344,27], warnings=['residual_arc', 'residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        15,
+        7,
+        27
+      ],
+      "content": {
+        "guess": "other",
+        "area": 39,
+        "ink_ratio": 0.4166666666666667
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=39 bbox=[2,15,7,27]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 33,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        176,
+        110,
+        179,
+        114
+      ],
+      "content": {
+        "guess": "other",
+        "area": 10,
+        "ink_ratio": 0.6666666666666666
+      },
+      "measure_crop_sha256": "329b5061c0325282718a7f449b2b7f79aa8644a0d5d645b9230686d37978a4e9",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=10, bbox=[176,110,179,114], warnings=['residual_arc', 'residual_head', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 33
+    },
+    {
+      "cell": 71,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        351,
+        99,
+        443,
+        181
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 832,
+        "ink_ratio": 0.04692470837751856
+      },
+      "measure_crop_sha256": "9831e6a35b817af4819d5707f1516e8795eaf24d5fb04923dc332d860b79e115",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=rest, area=832, bbox=[351,99,443,181], warnings=['residual_arc', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 71
+    },
+    {
+      "cell": 71,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        382,
+        253,
+        444,
+        272
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 208,
+        "ink_ratio": 0.10441426146010187
+      },
+      "measure_crop_sha256": "9831e6a35b817af4819d5707f1516e8795eaf24d5fb04923dc332d860b79e115",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[382,253,444,272] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 71
+    },
+    {
+      "cell": 71,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        2,
+        10,
+        23,
+        27
+      ],
+      "content": {
+        "guess": "other",
+        "area": 135,
+        "ink_ratio": 0.15126050420168066
+      },
+      "measure_crop_sha256": "9831e6a35b817af4819d5707f1516e8795eaf24d5fb04923dc332d860b79e115",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[2,10,23,27] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 71
+    },
+    {
+      "cell": 71,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        438,
+        10,
+        446,
+        27
+      ],
+      "content": {
+        "guess": "other",
+        "area": 51,
+        "ink_ratio": 0.13970588235294118
+      },
+      "measure_crop_sha256": "9831e6a35b817af4819d5707f1516e8795eaf24d5fb04923dc332d860b79e115",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=other, area=51, bbox=[438,10,446,27], warnings=['residual_arc', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 71
+    },
+    {
+      "cell": 104,
+      "kind": "other",
+      "label": "unknown",
+      "bbox": [
+        305,
+        97,
+        432,
+        200
+      ],
+      "content": {
+        "guess": "rest",
+        "area": 1900,
+        "ink_ratio": 0.0516780062686339
+      },
+      "measure_crop_sha256": "807a724dc0c1bbe064789eee0c80e3c2418b593a94c1a62272c17accd3ab485f",
+      "anchor_confidence": 1.0,
+      "evidence": "无法判定（guess=rest, area=1900, bbox=[305,97,432,200], warnings=['residual_arc', 'residual_rest', 'residual_sites', 'residual_structural_suppressed', 'residual_tab_digit', 'uncovered_ink']），标 unknown 不猜",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 104
+    },
+    {
+      "cell": 104,
+      "kind": "arc",
+      "label": "true_miss",
+      "bbox": [
+        337,
+        271,
+        432,
+        292
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 272,
+        "ink_ratio": 0.08020050125313283
+      },
+      "measure_crop_sha256": "807a724dc0c1bbe064789eee0c80e3c2418b593a94c1a62272c17accd3ab485f",
+      "anchor_confidence": 1.0,
+      "evidence": "cell 有 residual_arc 且 bbox=[337,271,432,292] 呈弧状/斜线墨迹，可视裁片确认真实印刷记号",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 104
+    },
+    {
+      "cell": 104,
+      "kind": "other",
+      "label": "benign",
+      "bbox": [
+        2,
+        10,
+        4,
+        15
+      ],
+      "content": {
+        "guess": "other",
+        "area": 8,
+        "ink_ratio": 0.6
+      },
+      "measure_crop_sha256": "807a724dc0c1bbe064789eee0c80e3c2418b593a94c1a62272c17accd3ab485f",
+      "anchor_confidence": 1.0,
+      "evidence": "边缘/小残片 area=8 bbox=[2,10,4,15]，判为压缩/UI 噪声",
+      "benign_kind": "compression",
+      "anchor_scale": [
+        1.0,
+        1.0
+      ],
+      "anchor_old_cell": 104
+    }
+  ],
+  "audit_missed": [],
+  "anchor_meta": {
+    "source_dump": "build\\tmp\\eval_prev\\stay_with_me\\dump",
+    "target_dump": "build\\tmp\\eval_fixed\\stay_with_me\\dump",
+    "source_truth_sha256": "471d29d5bc3e8a1a629fc37620b301680777420c650d3cafecc4db021c260775",
+    "method_counts": {
+      "sha256": 33
+    },
+    "lost_annotations": 0,
+    "system_map": {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+      "6": 6,
+      "7": 7,
+      "8": 8,
+      "9": 9,
+      "10": 10,
+      "11": 11,
+      "12": 12,
+      "13": 13,
+      "14": 14,
+      "15": 15,
+      "16": 16,
+      "17": 17,
+      "18": 18,
+      "19": 19,
+      "20": 20,
+      "21": 21,
+      "22": 22,
+      "23": 23,
+      "24": 24,
+      "25": 25,
+      "26": 26,
+      "27": 27,
+      "28": 28,
+      "29": 29,
+      "30": 30
+    },
+    "note": "task-56：cell 索引/bbox 已按 measure 裁片内容重新锚定到新 dump；measure_crop_sha256 用于 eval harness 校验 truth 是否过期。"
+  },
+  "notes": "Phase0 最小 holdout truth：抽样 cell 的候选逐条标注；label=true_miss 为真实印刷内容漏检，benign 为已解释/UI/结构/压缩噪声，unknown 不参与 label-aware 分母。"
+}

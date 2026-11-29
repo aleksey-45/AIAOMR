@@ -43,8 +43,11 @@ TRUTH_PATHS = {
     "da_shi_sui_xiong_kou": "assessment/V/da_shi_sui_xiong_kou/truth/audit_truth.json",
     "hanabi": "assessment/V/hanabi/truth/audit_truth.json",
     "kletka": "assessment/P/kletka/truth/audit_truth.json",
+    "stay_with_me": "assessment/V/stay_with_me/truth/audit_truth.json",
+    "yuai": "assessment/V/yuai/truth/audit_truth.json",
 }
-UNIT_CLASS = {"da_shi_sui_xiong_kou": "V", "hanabi": "V", "kletka": "P"}
+UNIT_CLASS = {"da_shi_sui_xiong_kou": "V", "hanabi": "V", "kletka": "P",
+              "stay_with_me": "V", "yuai": "V"}
 
 
 def sha256_file(path: Path) -> str:

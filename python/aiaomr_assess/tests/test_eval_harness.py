@@ -294,8 +294,11 @@ def test_domain_and_split_rules() -> None:
     assert eval_harness.domain_of({"class": "V"}, {"warnings": []}) == "V_video"
     assert eval_harness.domain_of(
         {"class": "V"}, {"warnings": [{"code": "row_mode_packed"}]}) == "V_row"
-    assert eval_harness.split_of("da_shi_sui_xiong_kou") == "holdout"
+    for unit in ("da_shi_sui_xiong_kou", "stay_with_me", "yuai"):
+        assert eval_harness.split_of(unit) == "holdout"
     assert eval_harness.split_of("kletka") == "dev"
+    assert eval_harness.HOLDOUT_UNITS == ("da_shi_sui_xiong_kou", "stay_with_me",
+                                          "yuai")
 
 
 def test_aggregate_micro_label_aware_and_legacy_raw() -> None:
@@ -572,3 +575,13 @@ def test_reanchor_marks_anchor_lost_for_removed_cell(tmp_path: Path) -> None:
     assert truth["annotations"][0]["anchor_lost"] is True
     assert truth["annotations"][0]["cell"] == 3
     assert truth["sampled_cell_refs"][0]["anchor_lost"] is True
+
+def test_load_unit_inputs_dump_override(tmp_path: Path) -> None:
+    override = tmp_path / "custom_dump"
+    manifest, unit_path, dump_dir = eval_harness.load_unit_inputs(
+        "da_shi_sui_xiong_kou", tmp_path / "root", override)
+    assert manifest is not None and unit_path is not None
+    assert dump_dir == override
+    _, _, dump_dir2 = eval_harness.load_unit_inputs(
+        "da_shi_sui_xiong_kou", tmp_path / "root")
+    assert dump_dir2 == tmp_path / "root" / "da_shi_sui_xiong_kou" / "dump"

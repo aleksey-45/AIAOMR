@@ -34,7 +34,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSESSMENT = ROOT / "assessment"
 
 # holdout：只 test，不调参（unit-level；新 V 曲目默认先放 holdout，稳定后才进 dev）。
-HOLDOUT_UNITS = ("da_shi_sui_xiong_kou",)
+# 第二/第三首 holdout 由用户指定：stay_with_me、yuai（da_shi 保留第一 holdout）。
+HOLDOUT_UNITS = ("da_shi_sui_xiong_kou", "stay_with_me", "yuai")
 DEV_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "staff_gallery",
              "hanabi", "parade", "yuai", "stay_with_me")
 
@@ -620,16 +621,17 @@ def evaluate_stitch(dump_dir: Path, truth: dict[str, Any],
     return result
 
 
-def load_unit_inputs(unit: str, dump_root: Path) -> tuple[dict | None, dict | None,
-                                                          Path]:
-    """按 unit 名称在 assessment 里找目录与 manifest。"""
+def load_unit_inputs(unit: str, dump_root: Path,
+                     dump_override: Path | None = None) -> tuple[dict | None,
+                                                                 dict | None, Path]:
+    """按 unit 名称在 assessment 里找目录与 manifest；dump 可用 override 指定（跨 fixed dump）。"""
     for cls in ("P", "V", "S"):
         path = ASSESSMENT / cls / unit
         manifest_path = path / "manifest.json"
         if manifest_path.is_file():
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            return manifest, path, dump_root / unit / "dump"
-    return None, None, dump_root / unit / "dump"
+            return manifest, path, dump_override or (dump_root / unit / "dump")
+    return None, None, dump_override or (dump_root / unit / "dump")
 
 
 def _mean(values: list[float | None]) -> float | None:
@@ -710,12 +712,15 @@ def _attach_identity(row: dict[str, Any], dump_dir: Path,
 
 
 def run_harness(dump_root: Path, unit_names: list[str],
-                split: str = "all") -> dict[str, Any]:
+                split: str = "all",
+                dump_overrides: dict[str, Path] | None = None) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
+    overrides = dump_overrides or {}
     for unit in unit_names:
         if split != "all" and split_of(unit) != split:
             continue
-        manifest, unit_path, dump_dir = load_unit_inputs(unit, Path(dump_root))
+        manifest, unit_path, dump_dir = load_unit_inputs(
+            unit, Path(dump_root), overrides.get(unit))
         purify_report = None
         purify_path = dump_dir / "purify" / "report.json"
         if purify_path.is_file():
@@ -757,6 +762,7 @@ def run_harness(dump_root: Path, unit_names: list[str],
     return {
         "schema_version": HARNESS_SCHEMA_VERSION,
         "dump_root": str(dump_root),
+        "dump_overrides": {unit: str(path) for unit, path in sorted(overrides.items())},
         "split_filter": split,
         "holdout_units": list(HOLDOUT_UNITS),
         "units": results,
@@ -883,12 +889,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--units", nargs="*", default=None,
                         help="默认：holdout + dev 中有 truth 的单元")
     parser.add_argument("--split", default="all", choices=("all", "dev", "holdout"))
+    parser.add_argument("--dump-override", action="append", default=None,
+                        metavar="UNIT=PATH",
+                        help="按 unit 覆盖 dump 目录（如 da_shi=build/tmp/eval_m4/da_shi/dump）")
     parser.add_argument("--json-out", default=None)
     parser.add_argument("--md-out", default=None)
     parser.add_argument("--json", action="store_true", help="stdout 输出 JSON")
     args = parser.parse_args(argv)
     units = args.units or list(dict.fromkeys(list(HOLDOUT_UNITS) + list(DEV_UNITS)))
-    report = run_harness(Path(args.dump_root), list(units), args.split)
+    overrides: dict[str, Path] = {}
+    for item in args.dump_override or []:
+        unit, _, path = item.partition("=")
+        if not unit or not path:
+            parser.error(f"--dump-override 需要 UNIT=PATH: {item!r}")
+        overrides[unit] = Path(path)
+    report = run_harness(Path(args.dump_root), list(units), args.split, overrides)
     if args.json_out:
         path = Path(args.json_out)
         path.parent.mkdir(parents=True, exist_ok=True)
