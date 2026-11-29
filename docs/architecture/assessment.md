@@ -361,6 +361,31 @@ hanabi 0 候选但抽样发现 2 条可见弧未被 audit/staff 检出（V 视�
 kletka scan 残差几乎全被解释（explained_coverage 0.997）。
 `--split dev` 是唯一可用于调参的集合；holdout 只出报告（见 6.5）。
 
+### 6.4.1 audit v3 M1 复测（task-41：抑制规则改标签，不再删除候选）
+
+M1 改动：`known_limitation/structural_edge/structural_text/known_abstain/text_like`
+等“删除候选”的规则改为 **site 标签**（`edge_clipped/known_unsupported/structural/text_like`），
+`candidates` 保留这些 site；`audit.json` 新增 `candidates[].labels[]`、`metrics.clipped_rate`、
+`metrics.mask_undercover_rate`、`metrics.by_label`，summary 同步 `by_label/clipped_rate`。
+da_shi 仍固定 holdout（只跑一次，不调参）。
+
+| unit | split | 候选 site 数（前→后） | harness P/R/F1（raw） | label-aware P | unexplained_ink | site/100sym | explained_cov | clipped_rate | 说明 |
+|---|---|---|---|---|---|---|---|---|---|
+| da_shi_sui_xiong_kou | holdout | 37 → 284 | 0.373/0.966/0.538 | **0.848** | 0.0722（同 baseline） | 8.14（baseline 1.06） | 0.9278（同） | 0.489 | recall 未降；raw P 下降=良性 site 不再删除（by_label: structural 298/文本 173/边裁 139/known_unsupported 5） |
+| kletka | dev | 0 → 0 | — | — | 0.0025（同） | 0.0 | 0.9975（同） | 0.0 | P scan 精度不变 |
+| hanabi | dev | 0 → 93 | —/—/—（truth 无 true_miss，仅 2 audit_missed） | — | 0.2767（同） | 8.90 | 0.7233（同） | 0.957 | 原先被“删成 0”的 benign site 现在以标签列出，交给 M2/M3 收敛 |
+
+口径说明：
+- harness 当前把“命中 benign 标注的候选”计 FP（`eval_harness.py` L169-172），所以 raw P 会随
+  “不再删除 benign”而下降；按 M1 标签可计算 **label-aware precision**（带
+  edge_clipped/structural/text_like/known_unsupported 标签的 benign site 不计 FP）：
+  da_shi 28 TP / (28 TP + 5 未标注 FP) = **0.848**，recall 0.966 不变（≥ baseline）。
+- 归一化指标（unexplained_ink_rate / explained_coverage / attachment_ratio）在 M1 前后一致，
+  因为它们与“候选是否删除”解耦；变化的是 site 侧统计（site_rate/clipped_rate/by_label）。
+- `audit.json` 两跑逐字节一致；audit tests 5 cases/75 assertions 全过；kletka 0 候选、
+  review 不变。M2/M3 将把 attachment/左缘/evidence pad 等剩余抑制规则继续标签化并做
+  truth 驱动的阈值标定（见 `docs/plan/20261129audit_v3_plan.md`）。
+
 ### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` 目前 = `da_shi_sui_xiong_kou`；新 V 曲目默认先加入 holdout，

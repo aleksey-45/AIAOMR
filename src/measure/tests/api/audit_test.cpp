@@ -221,6 +221,14 @@ TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[
         const std::string guess = candidate.at("guess").get<std::string>();
         CHECK((guess == "head" || guess == "rest" || guess == "tab_digit" || guess == "other"));
     }
+    // v3 M1：candidate.labels 与 metrics.clipped_rate/mask_undercover_rate/by_label 字段兼容。
+    for (const auto& candidate : cell.at("candidates")) {
+        CHECK(candidate.contains("labels"));
+        CHECK(candidate.at("labels").is_array());
+    }
+    CHECK(cell.at("metrics").contains("clipped_rate"));
+    CHECK(cell.at("metrics").contains("mask_undercover_rate"));
+    CHECK(cell.at("metrics").contains("by_label"));
     const common::Json aggregate = measure::to_json_audits({audit.value()});
     CHECK(aggregate.at("schema_version").get<int>() == 1);
     CHECK(aggregate.contains("summary"));
