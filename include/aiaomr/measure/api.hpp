@@ -556,9 +556,10 @@ struct MeasureThresholds {
     // tab_digits.cpp：TAB 数字块扫描与弦号分配。
     struct TabDigits {
         double band_pad_deg{0.5};          // tab_lines 带上下各放宽（弦距）
-        double block_width_min_deg{0.15};  // 数字块宽带下限（弦距）
+        // M3 统一比例带（P/V 共用）：宽/高都是 TAB 弦距的倍数；P/V 差异只留成像域处理。
+        double block_width_min_deg{0.25};  // 数字块宽带下限（弦距）
         double block_width_max_deg{0.80};  // 数字块宽带上限（弦距）
-        double block_height_min_deg{0.45}; // 数字块高带下限（弦距）
+        double block_height_min_deg{0.68}; // 数字块高带下限（弦距）
         double block_height_max_deg{1.00}; // 数字块高带上限（弦距）
         double block_min_area_deg2{0.03};  // 数字块面积下限（弦距^2）
         double glyph_gap_deg{0.35};        // 同块多字形合并的最大间隙（弦距）
@@ -599,8 +600,10 @@ struct MeasureThresholds {
     // video_scale（V 视频截图）：覆盖 P 口径的字号带/括号带（单位 TAB 弦距；实测来源见 tab_digits.cpp）。
     // 只有 MeasureContext.video_scale=true 时才使用；P/S 保持上面的默认值。
     struct VideoScale {
-        double block_width_min_deg{0.25};   // V 数字宽下限（P 下界 0.15；同时剔除播放头细碎残片）
-        double block_height_min_deg{0.68};  // V 数字高下限（P 下界 0.45）
+        // M3 起 deprecated：TAB 几何判定已统一到 tab_digits 的 spacing 比例带；本组只作
+        // 旧配置兼容保留（config_test 契约），tab_digits/tab_shapes 不再读取。
+        double block_width_min_deg{0.25};   // deprecated（M3）：旧 V 数字宽下限
+        double block_height_min_deg{0.68};  // deprecated（M3）：旧 V 数字高下限
         double paren_min_height_deg{0.80};  // V 括号高下限（须低于 yuai/stay 的 0.90）
         double paren_max_width_deg{0.32};   // V 括号宽上限（V 数字 "1" 宽约 0.35，仍排除）
         double paren_max_height_deg{1.45};  // V 括号高上限

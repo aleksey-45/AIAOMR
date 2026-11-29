@@ -44,6 +44,7 @@ struct TabScan {
 // 扫描一个小节裁片的 TAB 数字块。输入只有小节图与相对弦线（measure 输入契约）；
 // 前置：image 已校验、tab_lines 非空。
 // 括号 / 闷音 X 的形状候选判据（tab_shapes.cpp）。
+// 括号判据 P/V 共用：高/宽均为 TAB 弦距的比例带（M3 起不再按 class 两套表）。
 bool is_paren_shaped(int width, int height, double spacing, bool video_scale,
                      const MeasureThresholds& thresholds);
 bool is_mute_candidate(int width, int height, int area, double spacing, double min_area);

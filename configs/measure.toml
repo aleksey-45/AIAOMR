@@ -8,9 +8,9 @@ enable_ai_review = false              # M3 恒 false；true 时 read_measure 记
 
 # ---- tab_digits.cpp（M3b）：TAB 数字块扫描 + 弦号分配（长度单位=弦距）----
 tab_band_pad_deg = 0.5                # tab_lines 带上下各放宽（弦距）
-tab_block_width_min_deg = 0.15        # 数字块宽带下限（弦距）
+tab_block_width_min_deg = 0.25        # 数字块宽下限（弦距；M3 统一比例带，P/V 共用）
 tab_block_width_max_deg = 0.80        # 数字块宽带上限（弦距）
-tab_block_height_min_deg = 0.45       # 数字块高带下限（弦距）
+tab_block_height_min_deg = 0.68       # 数字块高下限（弦距；M3 统一比例带，P/V 共用）
 tab_block_height_max_deg = 1.00       # 数字块高带上限（弦距）
 tab_block_min_area_deg2 = 0.03        # 数字块面积下限（弦距^2）
 tab_glyph_gap_deg = 0.35              # 同块多字形合并的最大间隙（弦距）
@@ -37,13 +37,15 @@ glyph_margin_min = 0.02               # 第一名与第二名分差下限（0..1
 # ---- columns（api.cpp 分组）：同 x 数字块合成一列/和弦 ----
 column_chord_gap_deg = 0.5            # 相邻块中心 x 差 <= 该值（弦距）视为同一列
 
-# ---- video_scale（V 视频截图；只有 MeasureContext.video_scale=true 时覆盖上面 P 口径）----
-# 实测来源见 src/measure/tab_digits.cpp 顶部注释（hanabi 69 显示格：数字高 0.88-0.92、括号高约 1.19）。
-video_block_width_min_deg = 0.25       # V 数字宽下限（弦距）；同时剔除播放头细碎残片
-video_block_height_min_deg = 0.68      # V 数字高下限（弦距）
-video_paren_min_height_deg = 0.80      # V 括号高下限（弦距；数字 "1" 高 <=0.92 不误判）
-video_paren_max_width_deg = 0.32       # V 括号宽上限（弦距；数字 "1" 宽约 0.35）
-video_paren_max_height_deg = 1.45      # V 括号高上限（弦距）
+# ---- video_scale（M3 起 deprecated：仅作旧配置兼容保留，不再参与 TAB 几何判定）----
+# M3 口径：数字块宽/高/长宽比用上面 [measure] 的 spacing 比例带；括号按成像包络
+# P 高 0.85–1.60/宽≤0.35、V 高 0.80–1.45/宽≤0.32（见 measure_spec §3.1.1）。
+# 下面 5 个 video_* 键仍被解析（config_test 契约），但 tab_digits/tab_shapes 不再读取。
+video_block_width_min_deg = 0.25       # deprecated（M3）：旧 V 数字宽下限（弦距）
+video_block_height_min_deg = 0.68      # deprecated（M3）：旧 V 数字高下限（弦距）
+video_paren_min_height_deg = 0.80      # deprecated（M3）：旧 V 括号高下限（弦距）
+video_paren_max_width_deg = 0.32       # deprecated（M3）：旧 V 括号宽上限（弦距）
+video_paren_max_height_deg = 1.45      # deprecated（M3）：旧 V 括号高上限（弦距）
 
 
 # ---- staff/rests（五线谱休止；长度单位=五线间距 deg，面积=deg^2）----
