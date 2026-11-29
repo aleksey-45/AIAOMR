@@ -1,17 +1,23 @@
-// measure 残差墨迹覆盖审计（运行时自检）：检测完符号后找“未被解释的墨迹”。
-// 只报告、不猜音符：候选只给形状粗分类 + warning，供 dump/review/assessment 观测。
+// measure 残差墨迹覆盖审计（mask 精修版，task-34）：检测完符号后找“未被解释的墨迹”。
+// 只报告、不猜音符：候选只给形状猜测 + 内部 reason/score（不改变检测输出）。
 //
-// 输入坐标约定（全部只读小节气信息）：
-//   crop.image      完整小节裁片；crop.staff_lines/tab_lines 相对各自子图左上角，
-//                   有 staff_local_box/tab_local_box 时加上其偏移换到 crop.image 坐标；
-//   StaffSymbols    各符号框相对 staff_image（无 local_box 时 relative 到 crop.image）；
-//   MeasureData::evidence / RestData   框相对 TAB 子图（无 local_box 时 crop.image）。
+// mask 四通道（见 docs/plan/20261129mask_refine_plan.md §3）：
+//   hard_structure：谱线/TAB 弦线中心 ±1px、图像边界、已知 barline 窄条（必须 mask）；
+//   soft_structure：线宽带/符干/beam 邻域（只做降权，不删除像素）；
+//   symbol_shape  ：已检出符号的精确形状（符头椭圆/符干线段/beam quad/符尾中心线/休止字形/
+//                   附点/临时记号/连音弧折线/TAB 证据框），不是整块 bbox；
+//   ui/header     ：饱和彩色 UI + skeleton 给出的排除区（局部，不整块）。
+//
+// 残差 v2：不做全局长横/长竖形态学删除；连通域按位置/形状/reason 分类；
+// 谱线/弱墨/贴已检符号不直接 mask，交给 reason 与候选门限。
 #include "aiaomr/measure/api.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,33 +32,98 @@ namespace {
 
 using common::Rect;
 
-// 标定常量（task-32，新 17 图 da_shi + P/hanabi 回归；单位见名字，deg=谱线间距）。
-// 改动这些值要同步 docs/spec/measure_spec.md §5 的标定表并跑 audit 回归测试。
-constexpr double kContentBandMarginDeg = 2.6;  // 行区带上下余量：覆盖谱表上下加线/扩展音区
-constexpr int kLineMaskThicknessPx = 3;        // 谱线/TAB 弦线整带掩码厚度（±1px）
-constexpr int kBorderMarginPx = 2;             // 贴裁片边缘的墨迹不当作候选
-constexpr int kMinComponentPx = 24;            // 连通域像素下限（再叠加 options 面积门）
-constexpr double kLongHorizontalKernelDeg = 2.4;  // 去长横（谱线残余/beam/小节线）核长
-constexpr double kLongVerticalKernelDeg = 2.6;    // 去长竖（符干/小节线）核长
-constexpr double kUiMeanGrayMax = 118.0;        // 连通域平均灰度超过此值按半透明 UI 文字过滤
-constexpr double kHeaderLeftMaskDeg = 4.0;      // header 首格左缘 clef/调号/TAB 字样掩码宽度
-constexpr double kLeftStructMaxXDeg = 1.6;      // 左缘结构字形判定的 x 上限
-constexpr double kLeftStructGapDeg = 0.8;       // 候选需比首个已检出内容再靠左这么多才过滤
-constexpr double kPrintedTextMaxHeightDeg = 0.82;  // 谱表行外小字（印刷小节号）高上限
-constexpr double kPrintedTextMaxWidthDeg = 1.45;   // 谱表行外小字宽上限
-// 形状分类（guess）阈值。
-constexpr double kGuessWideRestWidthDeg = 1.45;
-constexpr double kGuessWideRestHeightDeg = 0.70;
-constexpr double kGuessRestHeightMinDeg = 1.1;
-constexpr double kGuessRestHeightMaxDeg = 4.5;
-constexpr double kGuessRestWidthMaxDeg = 2.6;
-constexpr double kGuessRestMaxInkRatio = 0.62;
-constexpr double kGuessHeadWidthMinDeg = 0.45;
-constexpr double kGuessHeadWidthMaxDeg = 2.4;
-constexpr double kGuessHeadHeightMinDeg = 0.5;
-constexpr double kGuessHeadHeightMaxDeg = 2.0;
-constexpr double kGuessHeadMinInkRatio = 0.48;
-constexpr double kGuessStaffExtendedDeg = 2.8;  // 谱表上下扩展音区（加线/加间）参与形状分类
+// 标定常量（mask 精修版；单位 deg = 谱线间距，px 为像素）。
+constexpr int kBorderMarginPx = 2;          // 图像边界硬 mask 宽度
+constexpr double kSoftLineBandPx = 2.0;     // 线中心两侧软带半径（降权，不删除）
+constexpr double kMinCandidateAreaDeg2 = 0.08;  // 候选最小面积（deg^2，替代固定 24px）
+constexpr int kMinCandidatePx = 16;         // 候选最小像素（噪声下限）
+constexpr double kMaxCandidateWidthDeg = 8.0;   // 候选 bbox 上限（超过视为结构/UI 大块）
+constexpr double kMaxCandidateHeightDeg = 8.0;
+constexpr double kContentZoneStaffDeg = 1.6;    // 谱表上下扩展音区（候选位置分区）
+constexpr double kContentZoneTabDeg = 1.5;      // TAB 行区上下扩展
+constexpr double kHeadNearExplainedPx = 2.0;    // 贴已检符号判定距离
+// 形状分类（reason）；只用于候选解释与排序，不代表检测结论。
+constexpr double kHeadWidthMinDeg = 0.45;
+constexpr double kHeadWidthMaxDeg = 2.4;
+constexpr double kHeadHeightMinDeg = 0.5;
+constexpr double kHeadHeightMaxDeg = 2.2;
+constexpr double kHeadMinInkRatio = 0.45;
+constexpr double kRestHeightMinDeg = 1.1;
+constexpr double kRestHeightMaxDeg = 4.5;
+constexpr double kRestWidthMaxDeg = 2.6;
+constexpr double kRestMaxInkRatio = 0.62;
+constexpr double kWideRestWidthDeg = 1.45;
+constexpr double kWideRestHeightDeg = 0.70;
+constexpr double kWideRestMinInkRatio = 0.25;
+constexpr double kArcWidthMinDeg = 1.6;
+constexpr double kArcHeightMaxDeg = 1.5;
+constexpr double kArcMaxInkRatio = 0.45;
+constexpr double kStructuralAspect = 4.0;    // 长宽比 > 4 视为结构条状
+constexpr double kStructuralMinInkRatio = 0.45;
+// 印刷小节号/标题小字（谱表行外、小字号、非实心）按 text_like 过滤，不当候选。
+constexpr double kTextMaxHeightDeg = 1.0;
+constexpr double kTextDigitMaxWidthDeg = 1.9;  // 单个印刷号数字字形宽上限
+constexpr double kTextMaxInkRatio = 0.56;
+// UI/灰字过滤（半透明水印/字幕）。
+constexpr double kUiMeanGrayMax = 118.0;
+// mask 覆盖异常阈值（发给 mask_blindspot）。
+constexpr double kLineFragmentMaxHeightDeg = 0.18;  // 细横线残留高上限
+constexpr double kLineFragmentMinWidthDeg = 1.2;    // 细横线残留宽下限
+constexpr double kStructuralLeftGapDeg = 0.5;
+constexpr double kLeftEdgeStructuralRatio = 0.10;  // 裁片最左侧 10% 的 tall 字形视为 clef/TAB 字样       // 左缘结构字形距首个已检内容的距离
+constexpr double kStructuralLeftMinHeightDeg = 1.2; // 左缘结构字形最小高度
+constexpr double kEdgeBandDeg = 0.5;                 // 裁片左右边界带：跨裁片弧/结构字形剔除
+constexpr double kAttachmentGapPx = 2.0;             // 候选贴 beam/stem/evidence 的判定距离
+constexpr double kKnownLimitationArcMaxInkRatio = 0.28;
+constexpr double kStructuralTextMinHeightDeg = 1.7;   // clef/大号文字结构字形
+constexpr double kStructuralTextMaxInkRatio = 0.45;
+constexpr double kStructuralTextMaxWidthDeg = 2.0;
+constexpr double kMaskSuspiciousSymbolRatio = 0.60;
+constexpr double kMaskSuspiciousTotalRatio = 0.90;
+
+struct AuditMasks {
+    cv::Mat hard_structure;
+    cv::Mat soft_structure;
+    cv::Mat symbol_shape;
+    cv::Mat ui;
+    cv::Mat header;
+};
+
+struct MaskStats {
+    double hard_ratio{0.0};
+    double soft_ratio{0.0};
+    double symbol_ratio{0.0};
+    double ui_ratio{0.0};
+    double header_ratio{0.0};
+};
+
+enum class CandidateReason {
+    kHeadLike,
+    kRestLike,
+    kTabDigitLike,
+    kArcLike,
+    kAmbiguousStructural,
+    kStructuralLine,
+    kStructuralLeft,
+    kStructuralText,
+    kStructuralEdge,
+    kKnownLimitationArc,
+    kTextLike,
+    kUnknown,
+};
+
+struct CandidateV2 {
+    Rect box;
+    int area{0};
+    double ink_ratio{0.0};
+    ResidualGuess guess{ResidualGuess::kOther};
+    CandidateReason reason{CandidateReason::kUnknown};
+    double score{0.0};
+    bool adjacent_to_explained{false};
+    bool ambiguous_structural{false};
+    bool in_staff_zone{false};
+    bool in_tab_zone{false};
+};
 
 cv::Mat to_gray(const common::Image& image) {
     cv::Mat gray(image.height, image.width, CV_8UC1);
@@ -125,6 +196,96 @@ cv::Mat binary_ink_hysteresis(const cv::Mat& gray, double weak_ratio = 0.4) {
     return binary;
 }
 
+cv::Mat image_to_bgr(const common::Image& image) {
+    cv::Mat canvas(image.height, image.width,
+                   image.channels == 3 ? CV_8UC3 : CV_8UC1,
+                   const_cast<uint8_t*>(image.pixels.data()));
+    if (image.channels == 3) {
+        return canvas.clone();
+    }
+    cv::Mat color;
+    cv::cvtColor(canvas, color, cv::COLOR_GRAY2BGR);
+    return color;
+}
+
+// 饱和色 + 亮度 = 视频 UI/播放器高亮；膨胀后进 ui mask。
+void add_ui_mask(const cv::Mat& bgr, cv::Mat& ui) {
+    if (bgr.empty() || bgr.channels() != 3) {
+        return;
+    }
+    cv::Mat hsv;
+    cv::cvtColor(bgr, hsv, cv::COLOR_BGR2HSV);
+    std::vector<cv::Mat> channels;
+    cv::split(hsv, channels);
+    cv::Mat saturated;
+    cv::threshold(channels[1], saturated, 90, 255, cv::THRESH_BINARY);
+    cv::Mat bright;
+    cv::threshold(channels[2], bright, 70, 255, cv::THRESH_BINARY);
+    cv::Mat mask;
+    cv::bitwise_and(saturated, bright, mask);
+    cv::dilate(mask, mask,
+               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
+    cv::bitwise_or(ui, mask, ui);
+}
+
+void fill_rect(cv::Mat& mask, const Rect& box, int pad) {
+    if (box.empty()) {
+        return;
+    }
+    const int x0 = std::max(0, box.x - pad);
+    const int y0 = std::max(0, box.y - pad);
+    const int x1 = std::min(mask.cols - 1, box.x1() - 1 + pad);
+    const int y1 = std::min(mask.rows - 1, box.y1() - 1 + pad);
+    if (x1 < x0 || y1 < y0) {
+        return;
+    }
+    cv::rectangle(mask, cv::Point(x0, y0), cv::Point(x1, y1), 255, -1);
+}
+
+void fill_points(cv::Mat& mask, const std::vector<common::PointF>& points, int radius) {
+    for (const common::PointF& point : points) {
+        const int x = static_cast<int>(std::lround(point.x));
+        const int y = static_cast<int>(std::lround(point.y));
+        if (x < 0 || y < 0 || x >= mask.cols || y >= mask.rows) {
+            continue;
+        }
+        cv::circle(mask, cv::Point(x, y), std::max(1, radius), 255, -1);
+    }
+}
+
+void polyline_mask(cv::Mat& mask, const std::vector<common::PointF>& points, int thickness) {
+    if (points.size() < 2) {
+        return;
+    }
+    std::vector<cv::Point> polyline;
+    polyline.reserve(points.size());
+    for (const common::PointF& point : points) {
+        polyline.emplace_back(static_cast<int>(std::lround(point.x)),
+                              static_cast<int>(std::lround(point.y)));
+    }
+    cv::polylines(mask, std::vector<std::vector<cv::Point>>{polyline}, false, 255,
+                  std::max(1, thickness));
+}
+
+void quad_mask(cv::Mat& mask, const std::array<common::PointF, 4>& quad, int pad) {
+    std::vector<cv::Point> polygon;
+    polygon.reserve(quad.size());
+    for (const common::PointF& point : quad) {
+        polygon.emplace_back(static_cast<int>(std::lround(point.x)),
+                             static_cast<int>(std::lround(point.y)));
+    }
+    if (polygon.size() < 3) {
+        return;
+    }
+    cv::fillPoly(mask, std::vector<std::vector<cv::Point>>{polygon}, 255);
+    cv::polylines(mask, std::vector<std::vector<cv::Point>>{polygon}, true, 255,
+                  std::max(1, pad * 2));
+}
+
+Rect offset_rect(const Rect& box, int dx, int dy) {
+    return Rect{box.x + dx, box.y + dy, box.width, box.height};
+}
+
 // 行线并入 crop.image 坐标：优先 rows[].local_box，其次 *_local_box，最后原值。
 std::vector<float> lines_in_crop(const skeleton::MeasureCrop& crop,
                                  const std::vector<float>& direct,
@@ -153,119 +314,315 @@ std::vector<float> lines_in_crop(const skeleton::MeasureCrop& crop,
     return lines;
 }
 
-void mask_rect(cv::Mat& mask, const Rect& box, int pad) {
-    if (box.empty()) {
-        return;
+// ---- mask 构建 -------------------------------------------------------------
+
+// 行线实际厚度：沿行线取几列，量穿过该行的竖向暗 run，取中位数。
+int measured_line_thickness(const cv::Mat& ink, int y, int width) {
+    std::vector<int> runs;
+    for (int x = 4; x < width - 4; x += 8) {
+        int top = y;
+        while (top > y - 6 && top > 0 && ink.at<uint8_t>(top - 1, x) != 0) {
+            --top;
+        }
+        int bottom = y;
+        while (bottom < y + 6 && bottom + 1 < ink.rows && ink.at<uint8_t>(bottom + 1, x) != 0) {
+            ++bottom;
+        }
+        if (top <= y && bottom >= y) {
+            runs.push_back(bottom - top + 1);
+        }
     }
-    const int x0 = std::max(0, box.x - pad);
-    const int y0 = std::max(0, box.y - pad);
-    const int x1 = std::min(mask.cols - 1, box.x1() - 1 + pad);
-    const int y1 = std::min(mask.rows - 1, box.y1() - 1 + pad);
-    if (x1 < x0 || y1 < y0) {
-        return;
+    if (runs.empty()) {
+        return 3;
     }
-    cv::rectangle(mask, cv::Point(x0, y0), cv::Point(x1, y1), 255, -1);
+    std::nth_element(runs.begin(), runs.begin() + static_cast<std::ptrdiff_t>(runs.size() / 2),
+                     runs.end());
+    return runs[runs.size() / 2];
 }
 
-void mask_points(cv::Mat& mask, const std::vector<common::PointF>& points, int radius) {
-    for (const common::PointF& point : points) {
-        const int x = static_cast<int>(std::lround(point.x));
-        const int y = static_cast<int>(std::lround(point.y));
-        if (x < 0 || y < 0 || x >= mask.cols || y >= mask.rows) {
+void draw_hard_line(const cv::Mat& ink, int y, int width, cv::Mat& hard) {
+    if (y < 0 || y >= ink.rows) {
+        return;
+    }
+    const int measured = measured_line_thickness(ink, y, width);
+    const int thickness = std::clamp(measured + 2, 3, 7);
+    cv::line(hard, cv::Point(0, y), cv::Point(width - 1, y), 255, thickness);
+}
+
+void build_hard_structure(const cv::Mat& ink, const std::vector<float>& staff_lines,
+                          const std::vector<float>& tab_lines, int width, int height,
+                          cv::Mat& hard) {
+    for (const float line : staff_lines) {
+        draw_hard_line(ink, static_cast<int>(std::lround(line)), width, hard);
+    }
+    for (const float line : tab_lines) {
+        draw_hard_line(ink, static_cast<int>(std::lround(line)), width, hard);
+    }
+    // 已知 barline：裁片两端窄竖条（骨架保证裁片从 barline 起止）。
+    cv::rectangle(hard, cv::Point(0, 0), cv::Point(kBorderMarginPx - 1, height - 1), 255, -1);
+    cv::rectangle(hard, cv::Point(width - kBorderMarginPx, 0), cv::Point(width - 1, height - 1),
+                  255, -1);
+}
+
+void build_soft_structure(const std::vector<float>& staff_lines,
+                          const std::vector<float>& tab_lines,
+                          const std::vector<Rect>& stem_boxes, int width, int height,
+                          cv::Mat& soft) {
+    std::vector<float> lines = staff_lines;
+    lines.insert(lines.end(), tab_lines.begin(), tab_lines.end());
+    for (const float line : lines) {
+        const int y = static_cast<int>(std::lround(line));
+        if (y < 0 || y >= height) {
             continue;
         }
-        cv::circle(mask, cv::Point(x, y), std::max(1, radius), 255, -1);
+        cv::line(soft, cv::Point(0, y), cv::Point(width - 1, y), 255,
+                 static_cast<int>(std::lround(kSoftLineBandPx * 2.0)));
+    }
+    for (const Rect& box : stem_boxes) {
+        fill_rect(soft, box, 1);
     }
 }
 
-void mask_polygon(cv::Mat& mask, const std::array<common::PointF, 4>& quad, int pad) {
-    std::vector<cv::Point> polygon;
-    polygon.reserve(quad.size());
-    for (const common::PointF& point : quad) {
-        polygon.emplace_back(static_cast<int>(std::lround(point.x)),
-                             static_cast<int>(std::lround(point.y)));
-    }
-    if (polygon.size() < 3) {
-        return;
-    }
-    std::vector<std::vector<cv::Point>> polygons{polygon};
-    cv::fillPoly(mask, polygons, 255);
-    cv::polylines(mask, polygons, true, 255, std::max(1, pad * 2));
-}
-
-Rect offset_rect(const Rect& box, int dx, int dy) {
-    return Rect{box.x + dx, box.y + dy, box.width, box.height};
-}
-
-// 高饱和彩色 = 视频 UI/播放高亮，不属于印刷墨迹。
-cv::Mat saturated_ui_mask(const cv::Mat& bgr) {
-    cv::Mat mask = cv::Mat::zeros(bgr.size(), CV_8U);
-    if (bgr.empty() || bgr.channels() != 3) {
-        return mask;
-    }
-    cv::Mat hsv;
-    cv::cvtColor(bgr, hsv, cv::COLOR_BGR2HSV);
-    std::vector<cv::Mat> channels;
-    cv::split(hsv, channels);
-    cv::Mat saturated;
-    cv::threshold(channels[1], saturated, 90, 255, cv::THRESH_BINARY);
-    cv::Mat bright;
-    cv::threshold(channels[2], bright, 70, 255, cv::THRESH_BINARY);
-    cv::bitwise_and(saturated, bright, mask);
-    return mask;
-}
-
-// crop.image 以 RGB 存放（common::Image），OpenCV 这里用 BGR 前先转。
-cv::Mat image_to_bgr(const common::Image& image) {
-    cv::Mat canvas(image.height, image.width,
-                   image.channels == 3 ? CV_8UC3 : CV_8UC1,
-                   const_cast<uint8_t*>(image.pixels.data()));
-    if (image.channels == 3) {
-        return canvas.clone();
-    }
-    cv::Mat color;
-    cv::cvtColor(canvas, color, cv::COLOR_GRAY2BGR);
-    return color;
-}
-
-ResidualGuess guess_candidate(const cv::Rect& box, double deg, double ink_ratio,
-                              double tab_top, double tab_bottom, double staff_top,
-                              double staff_bottom) {
-    const double width_deg = box.width / deg;
-    const double height_deg = box.height / deg;
-    const double center_y = box.y + box.height / 2.0;
-    const bool in_tab = tab_top > 0.0 && center_y >= tab_top && center_y <= tab_bottom;
-    // 谱表形状分类允许延伸到谱线上下各 kGuessStaffExtendedDeg（加线/扩展音区），
-    // 否则谱线上方的漏检符头会被归成 other/漏报。
-    const bool in_staff = staff_top > 0.0 &&
-                          center_y >= staff_top - kGuessStaffExtendedDeg * deg &&
-                          center_y <= staff_bottom + kGuessStaffExtendedDeg * deg;
-    if (in_tab) {
-        if (height_deg >= 0.4 && height_deg <= 2.4 && width_deg >= 0.1 && width_deg <= 1.8) {
-            return ResidualGuess::kTabDigit;
+void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests,
+                        const MeasureData& data, int staff_offset_x, int staff_offset_y,
+                        int tab_offset_x, int tab_offset_y, double deg, cv::Mat& symbol) {
+    for (const NoteHead& head : symbols.noteheads) {
+        const float cx = head.cx + static_cast<float>(staff_offset_x);
+        const float cy = head.cy + static_cast<float>(staff_offset_y);
+        double axis_x = head.ellipse_width_deg * deg / 2.0;
+        double axis_y = head.ellipse_height_deg * deg / 2.0;
+        if (axis_x < 1.0 || axis_y < 1.0) {
+            // 没有椭圆几何的旧数据回退到 box 填充（pad 0）。
+            fill_rect(symbol, offset_rect(head.box, staff_offset_x, staff_offset_y), 0);
+            continue;
         }
-        return ResidualGuess::kOther;
+        cv::ellipse(symbol, cv::Point(static_cast<int>(std::lround(cx)),
+                                      static_cast<int>(std::lround(cy))),
+                    cv::Size(static_cast<int>(std::lround(axis_x)),
+                             static_cast<int>(std::lround(axis_y))),
+                    head.ellipse_angle_deg, 0.0, 360.0, 255, -1);
     }
-    if (in_staff) {
-        // 全休止/粗条：横向、宽、很扁（比符头宽，先判，避免被当成符头）。
-        if (width_deg >= kGuessWideRestWidthDeg && height_deg <= kGuessWideRestHeightDeg &&
-            ink_ratio >= 0.25) {
-            return ResidualGuess::kRest;
-        }
-        // 休止字形：细长/稀疏（八/四分休止的钩+竖笔）。
-        if (height_deg >= kGuessRestHeightMinDeg && height_deg <= kGuessRestHeightMaxDeg &&
-            width_deg <= kGuessRestWidthMaxDeg && ink_ratio <= kGuessRestMaxInkRatio) {
-            return ResidualGuess::kRest;
-        }
-        // 符头：实心椭圆，宽高相近、填充率高。
-        if (width_deg >= kGuessHeadWidthMinDeg && width_deg <= kGuessHeadWidthMaxDeg &&
-            height_deg >= kGuessHeadHeightMinDeg && height_deg <= kGuessHeadHeightMaxDeg &&
-            ink_ratio >= kGuessHeadMinInkRatio) {
-            return ResidualGuess::kHead;
-        }
-        return ResidualGuess::kOther;
+    for (const Stem& stem : symbols.stems) {
+        cv::line(symbol,
+                 cv::Point(static_cast<int>(std::lround(stem.x + staff_offset_x)),
+                           static_cast<int>(std::lround(stem.y_top + staff_offset_y))),
+                 cv::Point(static_cast<int>(std::lround(stem.x + staff_offset_x)),
+                           static_cast<int>(std::lround(stem.y_bottom + staff_offset_y))),
+                 255, 2);
     }
-    return ResidualGuess::kOther;
+    for (const BeamMark& beam : symbols.beams) {
+        std::array<common::PointF, 4> quad{};
+        for (std::size_t i = 0; i < quad.size(); ++i) {
+            quad[i] = common::PointF{beam.quad[i].x + static_cast<float>(staff_offset_x),
+                                     beam.quad[i].y + static_cast<float>(staff_offset_y)};
+        }
+        quad_mask(symbol, quad, 8);
+        {
+            int min_x = static_cast<int>(std::lround(beam.quad[0].x + staff_offset_x));
+            int max_x = min_x;
+            int min_y = static_cast<int>(std::lround(beam.quad[0].y + staff_offset_y));
+            int max_y = min_y;
+            for (const common::PointF& point : beam.quad) {
+                min_x = std::min(min_x, static_cast<int>(std::lround(point.x + staff_offset_x)));
+                max_x = std::max(max_x, static_cast<int>(std::lround(point.x + staff_offset_x)));
+                min_y = std::min(min_y, static_cast<int>(std::lround(point.y + staff_offset_y)));
+                max_y = std::max(max_y, static_cast<int>(std::lround(point.y + staff_offset_y)));
+            }
+            const int extend = static_cast<int>(std::lround(1.5 * deg));
+            const int pad_y = static_cast<int>(std::lround(0.3 * deg));
+            fill_rect(symbol, Rect{min_x - extend, min_y - pad_y,
+                                   (max_x - min_x) + extend * 2, (max_y - min_y) + pad_y * 2},
+                      0);
+        }
+    }
+    for (const FlagMark& flag : symbols.flags) {
+        std::vector<common::PointF> centerline;
+        centerline.reserve(flag.centerline.size());
+        for (const common::PointF& point : flag.centerline) {
+            centerline.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                                point.y + static_cast<float>(staff_offset_y)});
+        }
+        polyline_mask(symbol, centerline, 2);
+        std::vector<common::PointF> ink_points;
+        ink_points.reserve(flag.ink.size());
+        for (const common::PointF& point : flag.ink) {
+            ink_points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                                point.y + static_cast<float>(staff_offset_y)});
+        }
+        fill_points(symbol, ink_points, 1);
+    }
+    for (const ConnectorMark& connector : symbols.connectors) {
+        std::vector<common::PointF> points;
+        points.reserve(connector.points.size());
+        for (const common::PointF& point : connector.points) {
+            points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                            point.y + static_cast<float>(staff_offset_y)});
+        }
+        polyline_mask(symbol, points, 2);
+        if (points.empty()) {
+            fill_rect(symbol, offset_rect(connector.box, staff_offset_x, staff_offset_y), 0);
+        }
+    }
+    for (const Accidental& accidental : symbols.accidentals) {
+        // 临时记号用实际 ink 轮廓不可得：用紧 bbox（证据框本身贴合字形）。
+        fill_rect(symbol, offset_rect(accidental.box, staff_offset_x, staff_offset_y), 0);
+    }
+    const int dot_radius = std::max(1, static_cast<int>(std::lround(0.15 * deg)));
+    for (const DotMark& dot : symbols.dots) {
+        cv::circle(symbol,
+                   cv::Point(static_cast<int>(std::lround(dot.center_x)) + staff_offset_x,
+                             static_cast<int>(std::lround(dot.center_y)) + staff_offset_y),
+                   dot_radius, 255, -1);
+    }
+    for (const StaffRest& rest : rests.rests) {
+        fill_rect(symbol, offset_rect(rest.box, staff_offset_x, staff_offset_y), 0);
+        for (const Rect& hook : rest.hook_boxes) {
+            fill_rect(symbol, offset_rect(hook, staff_offset_x, staff_offset_y), 0);
+        }
+        for (const Rect& dot_box : rest.dot_boxes) {
+            fill_rect(symbol, offset_rect(dot_box, staff_offset_x, staff_offset_y), 0);
+        }
+    }
+    // TAB 读数证据框（已检出数字/tie/mute/slide）：形状即证据框，pad 0。
+    for (const Evidence& evidence : data.evidence) {
+        const bool is_content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
+                                evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
+        if (!is_content) {
+            continue;
+        }
+        fill_rect(symbol, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 6);
+    }
+    for (const Evidence& evidence : rests.evidence) {
+        fill_rect(symbol, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 0);
+    }
+    for (const Evidence& evidence : symbols.evidence) {
+        fill_rect(symbol, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 0);
+    }
+}
+
+void build_header_mask(const skeleton::MeasureCrop& crop, cv::Mat& header) {
+    for (const Rect& exclusion : crop.glyph_exclusions) {
+        fill_rect(header, exclusion, 0);
+    }
+}
+
+MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
+                             const AuditMasks& masks) {
+    MaskStats stats;
+    const int valid = cv::countNonZero(valid_region);
+    if (valid <= 0) {
+        return stats;
+    }
+    cv::Mat valid_ink;
+    cv::bitwise_and(ink, valid_region, valid_ink);
+    const auto ratio = [valid, &valid_ink](const cv::Mat& mask) {
+        cv::Mat both;
+        cv::bitwise_and(mask, valid_ink, both);
+        return static_cast<double>(cv::countNonZero(both)) / valid;
+    };
+    stats.hard_ratio = ratio(masks.hard_structure);
+    stats.soft_ratio = ratio(masks.soft_structure);
+    stats.symbol_ratio = ratio(masks.symbol_shape);
+    stats.ui_ratio = ratio(masks.ui);
+    stats.header_ratio = ratio(masks.header);
+    return stats;
+}
+
+std::string reason_name(CandidateReason reason) {
+    switch (reason) {
+        case CandidateReason::kHeadLike: return "head_like";
+        case CandidateReason::kRestLike: return "rest_like";
+        case CandidateReason::kTabDigitLike: return "tab_digit_like";
+        case CandidateReason::kArcLike: return "arc_like";
+        case CandidateReason::kAmbiguousStructural: return "ambiguous_structural";
+        case CandidateReason::kStructuralLine: return "structural_line";
+        case CandidateReason::kStructuralLeft: return "structural_left";
+        case CandidateReason::kStructuralText: return "structural_text";
+        case CandidateReason::kStructuralEdge: return "structural_edge";
+        case CandidateReason::kKnownLimitationArc: return "known_limitation_arc";
+        case CandidateReason::kTextLike: return "text_like";
+        case CandidateReason::kUnknown: return "unknown";
+    }
+    return "unknown";
+}
+
+// 局部二次复核：只根据候选 bbox 内的墨迹形状给 reason/score，不调用主检测、不写检测输出。
+CandidateReason local_recheck(const cv::Mat& gray, const cv::Mat& labels, int label,
+                              int left, int top, int width, int height, double deg,
+                              double ink_ratio, bool in_staff_zone, bool in_tab_zone,
+                              bool adjacent_to_explained, bool outside_staff_rows, double* score) {
+    const double width_deg = width / deg;
+    const double height_deg = height / deg;
+    const double aspect = height_deg > 0.0 ? width_deg / height_deg : 0.0;
+    int ink_sum = 0;
+    int ink_count = 0;
+    for (int dy = 0; dy < height; ++dy) {
+        const int* label_row = labels.ptr<int>(top + dy);
+        const uint8_t* gray_row = gray.ptr<uint8_t>(top + dy);
+        for (int dx = 0; dx < width; ++dx) {
+            if (label_row[left + dx] == label) {
+                ink_sum += gray_row[left + dx];
+                ++ink_count;
+            }
+        }
+    }
+    const double mean_gray = ink_count > 0 ? static_cast<double>(ink_sum) / ink_count : 0.0;
+    if (mean_gray > kUiMeanGrayMax) {
+        *score = 0.2;
+        return CandidateReason::kTextLike;  // 半透明 UI/灰字（不分区）
+    }
+    if (height_deg <= kLineFragmentMaxHeightDeg ||
+        (width_deg >= kLineFragmentMinWidthDeg && height_deg <= kLineFragmentMaxHeightDeg * 2.0)) {
+        *score = 0.1;
+        return CandidateReason::kStructuralLine;  // 行线/弦线残留（不整块删，只在候选层剔除）
+    }
+    if (in_tab_zone && height_deg >= 0.4 && height_deg <= 2.4 && width_deg <= 1.8 &&
+        ink_ratio >= 0.15) {
+        *score = 0.5 + ink_ratio * 0.3;
+        return CandidateReason::kTabDigitLike;
+    }
+    if (width_deg >= kWideRestWidthDeg && height_deg <= kWideRestHeightDeg &&
+        ink_ratio >= kWideRestMinInkRatio) {
+        *score = 0.55 + ink_ratio * 0.2;
+        return CandidateReason::kRestLike;
+    }
+    if (height_deg >= kRestHeightMinDeg && height_deg <= kRestHeightMaxDeg &&
+        width_deg <= kRestWidthMaxDeg && ink_ratio <= kRestMaxInkRatio) {
+        *score = 0.5 + (1.0 - ink_ratio) * 0.2;
+        return CandidateReason::kRestLike;
+    }
+    if (width_deg >= kHeadWidthMinDeg && width_deg <= kHeadWidthMaxDeg &&
+        height_deg >= kHeadHeightMinDeg && height_deg <= kHeadHeightMaxDeg &&
+        ink_ratio >= kHeadMinInkRatio) {
+        *score = 0.6 + ink_ratio * 0.3;
+        return CandidateReason::kHeadLike;
+    }
+    if (width_deg >= kArcWidthMinDeg && height_deg <= kArcHeightMaxDeg &&
+        ink_ratio <= kArcMaxInkRatio) {
+        *score = 0.45 + (1.0 - ink_ratio) * 0.2;
+        return CandidateReason::kArcLike;
+    }
+    if (outside_staff_rows && height_deg <= kTextMaxHeightDeg &&
+        width_deg <= kTextDigitMaxWidthDeg && !adjacent_to_explained) {
+        *score = 0.25;
+        return CandidateReason::kTextLike;
+    }
+    if ((aspect >= kStructuralAspect || aspect <= 1.0 / kStructuralAspect) &&
+        ink_ratio >= kStructuralMinInkRatio) {
+        *score = 0.4;
+        return CandidateReason::kAmbiguousStructural;
+    }
+    *score = 0.3;
+    return CandidateReason::kUnknown;
+}
+
+ResidualGuess guess_from_reason(CandidateReason reason) {
+    switch (reason) {
+        case CandidateReason::kHeadLike: return ResidualGuess::kHead;
+        case CandidateReason::kRestLike: return ResidualGuess::kRest;
+        case CandidateReason::kTabDigitLike: return ResidualGuess::kTabDigit;
+        default: return ResidualGuess::kOther;
+    }
 }
 
 }  // namespace
@@ -309,22 +666,10 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     const int tab_offset_x = tab_local.has_value() ? tab_local->x : 0;
     const int tab_offset_y = tab_local.has_value() ? tab_local->y : 0;
 
-    cv::Mat bgr = image_to_bgr(crop.image);
+    const cv::Mat bgr = image_to_bgr(crop.image);
     const cv::Mat gray = to_gray(crop.image);
-    cv::Mat ink = binary_ink_hysteresis(gray);
-    cv::Mat mask = cv::Mat::zeros(ink.size(), CV_8U);
-    // 1) 谱线/TAB 弦线整带（±1px）掩掉：穿线字形只损失 2-3 行像素，但能把
-    //    谱线/弦线的残段彻底去掉（否则会被当残差候选）。
-    std::vector<float> all_lines = staff_lines;
-    all_lines.insert(all_lines.end(), tab_lines.begin(), tab_lines.end());
-    for (const float line : all_lines) {
-        const int y = static_cast<int>(std::lround(line));
-        if (y < 0 || y >= height) {
-            continue;
-        }
-        cv::line(mask, cv::Point(0, y), cv::Point(width - 1, y), 255,
-                 kLineMaskThicknessPx);
-    }
+    const cv::Mat ink = binary_ink_hysteresis(gray);
+
     double staff_top = 0.0;
     double staff_bottom = 0.0;
     if (!staff_lines.empty()) {
@@ -337,50 +682,33 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         tab_top = *std::min_element(tab_lines.begin(), tab_lines.end());
         tab_bottom = *std::max_element(tab_lines.begin(), tab_lines.end());
     }
-    double band_top = 0.0;
-    double band_bottom = static_cast<double>(height);
-    const bool has_staff = !staff_lines.empty();
-    const bool has_tab = !tab_lines.empty();
-    if (has_staff && has_tab) {
-        band_top = std::min(staff_top, tab_top) - kContentBandMarginDeg * deg;
-        band_bottom = std::max(staff_bottom, tab_bottom) + kContentBandMarginDeg * deg;
-    } else if (has_staff) {
-        band_top = staff_top - kContentBandMarginDeg * deg;
-        band_bottom = staff_bottom + kContentBandMarginDeg * deg;
-    } else if (has_tab) {
-        band_top = tab_top - kContentBandMarginDeg * deg;
-        band_bottom = tab_bottom + kContentBandMarginDeg * deg;
-    }
-    band_top = std::max(0.0, band_top);
-    band_bottom = std::min(static_cast<double>(height), band_bottom);
-    // 行区带外：标题/印刷号/UI 区域不作为审计对象（文档里注明只审 staff/TAB 带内）。
-    if (band_top > 0.0) {
-        cv::rectangle(mask, cv::Point(0, 0), cv::Point(width - 1, static_cast<int>(band_top)),
-                      255, -1);
-    }
-    if (band_bottom < height) {
-        cv::rectangle(mask, cv::Point(0, static_cast<int>(band_bottom)),
-                      cv::Point(width - 1, height - 1), 255, -1);
-    }
-    // 2) 饱和彩色 UI / 视频高亮。
-    cv::Mat ui = saturated_ui_mask(bgr);
-    if (!ui.empty()) {
-        cv::Mat ui_dilated;
-        cv::dilate(ui, ui_dilated, cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
-        mask.setTo(255, ui_dilated);
-    }
-    // 2c) header 保留在裁片里的系统首格：左缘 clef/调号/TAB 字样是结构字形，不是漏检。
-    if (crop.header_clipped) {
-        const int header_width = std::min(
-            width, std::max(1, static_cast<int>(std::lround(kHeaderLeftMaskDeg * deg))));
-        cv::rectangle(mask, cv::Point(0, 0), cv::Point(header_width - 1, height - 1), 255, -1);
-    }
-    // 3) 已检出符号 + 已知排除区。
-    for (const NoteHead& head : symbols.noteheads) {
-        mask_rect(mask, offset_rect(head.box, staff_offset_x, staff_offset_y), 2);
-    }
+
+    // 1) 四通道 mask。
+    AuditMasks masks;
+    masks.hard_structure = cv::Mat::zeros(ink.size(), CV_8U);
+    masks.soft_structure = cv::Mat::zeros(ink.size(), CV_8U);
+    masks.symbol_shape = cv::Mat::zeros(ink.size(), CV_8U);
+    masks.ui = cv::Mat::zeros(ink.size(), CV_8U);
+    masks.header = cv::Mat::zeros(ink.size(), CV_8U);
+    build_hard_structure(ink, staff_lines, tab_lines, width, height,
+                         masks.hard_structure);
+    std::vector<Rect> stem_boxes;
+    stem_boxes.reserve(symbols.stems.size());
     for (const Stem& stem : symbols.stems) {
-        mask_rect(mask, offset_rect(stem.box, staff_offset_x, staff_offset_y), 1);
+        stem_boxes.push_back(offset_rect(stem.box, staff_offset_x, staff_offset_y));
+    }
+    build_soft_structure(staff_lines, tab_lines, stem_boxes, width, height,
+                         masks.soft_structure);
+    build_symbol_shape(symbols, rests, data, staff_offset_x, staff_offset_y, tab_offset_x,
+                       tab_offset_y, deg, masks.symbol_shape);
+    // 符号形状 mask pad 1px：覆盖抗锯齿边（否则已检符号边缘会残留细圈）。
+    cv::dilate(masks.symbol_shape, masks.symbol_shape,
+               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));
+    // 附着实心 mask：beam/stem/TAB evidence 邻域（用于剔除“已检符号边缘残段”，
+    // 这类是 mask 与检测几何差，不是漏检；与 notehead/rest 分离，避免掩盖真实相邻漏检）。
+    cv::Mat attachment = cv::Mat::zeros(ink.size(), CV_8U);
+    for (const Stem& stem : symbols.stems) {
+        fill_rect(attachment, offset_rect(stem.box, staff_offset_x, staff_offset_y), 2);
     }
     for (const BeamMark& beam : symbols.beams) {
         std::array<common::PointF, 4> quad{};
@@ -388,89 +716,99 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             quad[i] = common::PointF{beam.quad[i].x + static_cast<float>(staff_offset_x),
                                      beam.quad[i].y + static_cast<float>(staff_offset_y)};
         }
-        mask_polygon(mask, quad, 2);
+        quad_mask(attachment, quad, 4);
     }
-    for (const FlagMark& flag : symbols.flags) {
-        mask_rect(mask, offset_rect(flag.box, staff_offset_x, staff_offset_y), 2);
-        std::vector<common::PointF> ink_points;
-        ink_points.reserve(flag.ink.size());
-        for (const common::PointF& point : flag.ink) {
-            ink_points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
-                                                point.y + static_cast<float>(staff_offset_y)});
+    for (const Evidence& evidence : data.evidence) {
+        const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
+                             evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
+        if (content) {
+            fill_rect(attachment, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 8);
         }
-        mask_points(mask, ink_points, 2);
     }
-    for (const Accidental& accidental : symbols.accidentals) {
-        mask_rect(mask, offset_rect(accidental.box, staff_offset_x, staff_offset_y), 1);
-    }
-    for (const DotMark& dot : symbols.dots) {
-        mask_rect(mask, offset_rect(dot.box, staff_offset_x, staff_offset_y), 1);
-    }
-    for (const ConnectorMark& connector : symbols.connectors) {
-        mask_rect(mask, offset_rect(connector.box, staff_offset_x, staff_offset_y), 1);
-        std::vector<common::PointF> points;
-        points.reserve(connector.points.size());
-        for (const common::PointF& point : connector.points) {
-            points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
-                                            point.y + static_cast<float>(staff_offset_y)});
-        }
-        mask_points(mask, points, 2);
-    }
-    for (const StaffRest& rest : rests.rests) {
-        mask_rect(mask, offset_rect(rest.box, staff_offset_x, staff_offset_y), 1);
-        for (const Rect& hook : rest.hook_boxes) {
-            mask_rect(mask, offset_rect(hook, staff_offset_x, staff_offset_y), 1);
-        }
-        for (const Rect& dot : rest.dot_boxes) {
-            mask_rect(mask, offset_rect(dot, staff_offset_x, staff_offset_y), 1);
+    cv::dilate(attachment, attachment,
+               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
+    // 检测层已标“读不出/弃权”的区域（glyph_unreadable/abstain/failure）：不是审计漏检，
+    // 候选贴边时按 known_abstain 剔除（真实检测缺陷由 detection owner 处理）。
+    cv::Mat abstain_mask = cv::Mat::zeros(ink.size(), CV_8U);
+    for (const Evidence& evidence : data.evidence) {
+        const bool unread = evidence.kind == "glyph_unreadable" ||
+                            evidence.kind.rfind("abstain", 0) == 0 ||
+                            evidence.kind.rfind("failure", 0) == 0;
+        if (unread) {
+            fill_rect(abstain_mask, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 4);
         }
     }
     for (const Evidence& evidence : rests.evidence) {
-        mask_rect(mask, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 1);
+        const bool unread = evidence.kind == "glyph_unreadable" ||
+                            evidence.kind.rfind("abstain", 0) == 0 ||
+                            evidence.kind.rfind("failure", 0) == 0;
+        if (unread) {
+            fill_rect(abstain_mask, offset_rect(evidence.box, staff_offset_x, staff_offset_y),
+                      4);
+        }
     }
-    for (const Evidence& evidence : symbols.evidence) {
-        mask_rect(mask, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 1);
-    }
-    // TAB 证据/原因码框：相对 TAB 子图。
-    for (const Evidence& evidence : data.evidence) {
-        mask_rect(mask, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 1);
-    }
-    for (const Rect& exclusion : crop.glyph_exclusions) {
-        mask_rect(mask, exclusion, 1);
-    }
+    add_ui_mask(bgr, masks.ui);
+    build_header_mask(crop, masks.header);
 
-    // 4) 残差 = 墨 - 掩码；去掉长横/长竖（谱线残余、符干、小节线）。
+    // 2) explained = hard ∪ symbol ∪ ui ∪ header；soft 只做降权/adjacent 标记，不删除像素。
+    cv::Mat explained = cv::Mat::zeros(ink.size(), CV_8U);
+    cv::bitwise_or(masks.hard_structure, masks.symbol_shape, explained);
+    cv::bitwise_or(explained, masks.ui, explained);
+    cv::bitwise_or(explained, masks.header, explained);
     cv::Mat residual;
-    cv::Mat mask_inverse;
-    cv::bitwise_not(mask, mask_inverse);
-    cv::bitwise_and(ink, mask_inverse, residual);
-    // 去掉长横/长竖（谱线残余、beam、符干、小节线）。kernel 必须明显长于单个字形
-    // （符头宽 ~1.2-1.5deg、休止高 ~2-4deg），否则会把漏检符头/休止也当成“长线”删掉。
-    const int h_kernel =
-        std::max(5, static_cast<int>(std::lround(kLongHorizontalKernelDeg * deg)));
-    const int v_kernel =
-        std::max(5, static_cast<int>(std::lround(kLongVerticalKernelDeg * deg)));
-    cv::Mat horizontal;
-    cv::morphologyEx(residual, horizontal, cv::MORPH_OPEN,
-                     cv::getStructuringElement(cv::MORPH_RECT, cv::Size(h_kernel, 1)));
-    cv::Mat vertical;
-    cv::morphologyEx(residual, vertical, cv::MORPH_OPEN,
-                     cv::getStructuringElement(cv::MORPH_RECT, cv::Size(1, v_kernel)));
-    cv::subtract(residual, horizontal, residual);
-    cv::subtract(residual, vertical, residual);
-    // 轻微闭运算把同一字形的断笔连回来，再找连通域。
-    cv::morphologyEx(residual, residual, cv::MORPH_CLOSE,
-                     cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
+    cv::Mat explained_inverse;
+    cv::bitwise_not(explained, explained_inverse);
+    cv::bitwise_and(ink, explained_inverse, residual);
 
-    const int min_area_px = std::max(
-        kMinComponentPx,
-        static_cast<int>(std::lround(options.min_candidate_area_deg2 * deg * deg)));
-    // 左侧结构字形（clef / TAB 的 B/T/A 字样）不在已检出符号里：候选若整体落在
-    // “第一个已检出内容”左侧 0.8deg 以外，视为结构字形过滤。
+    // 行区带：只用于 ratio 分母与位置分区（不再整块 mask）。
+    double zone_top = 0.0;
+    double zone_bottom = static_cast<double>(height);
+    const bool has_staff = !staff_lines.empty();
+    const bool has_tab = !tab_lines.empty();
+    if (has_staff && has_tab) {
+        zone_top = std::max(0.0, std::min(staff_top, tab_top) - kContentZoneStaffDeg * deg);
+        zone_bottom = std::min(static_cast<double>(height),
+                               std::max(staff_bottom, tab_bottom) + kContentZoneStaffDeg * deg);
+    } else if (has_staff) {
+        zone_top = std::max(0.0, staff_top - kContentZoneStaffDeg * deg);
+        zone_bottom = std::min(static_cast<double>(height),
+                               staff_bottom + kContentZoneStaffDeg * deg);
+    } else if (has_tab) {
+        zone_top = std::max(0.0, tab_top - kContentZoneTabDeg * deg);
+        zone_bottom = std::min(static_cast<double>(height),
+                               tab_bottom + kContentZoneTabDeg * deg);
+    }
+    cv::Mat valid_region = cv::Mat::zeros(ink.size(), CV_8U);
+    cv::rectangle(valid_region, cv::Point(0, static_cast<int>(zone_top)),
+                  cv::Point(width - 1, static_cast<int>(zone_bottom)), 255, -1);
+    // 有效字形墨迹：行区带内、去掉 hard mask（谱线/边界）。
+    cv::Mat valid_ink;
+    cv::Mat hard_inverse;
+    cv::bitwise_not(masks.hard_structure, hard_inverse);
+    cv::bitwise_and(ink, valid_region, valid_ink);
+    cv::bitwise_and(valid_ink, hard_inverse, valid_ink);
+    const int valid_pixels = cv::countNonZero(valid_ink);
+    cv::bitwise_and(residual, valid_region, residual);
+    const int residual_pixels = cv::countNonZero(residual);
+    audit.uncovered_ink_ratio =
+        valid_pixels > 0 ? static_cast<double>(residual_pixels) / valid_pixels : 0.0;
+    const MaskStats mask_stats = compute_mask_stats(ink, valid_region, masks);
+
+    // 3) 残差连通域（不做长横/长竖形态学删除）。
+    cv::Mat labels;
+    cv::Mat stats;
+    cv::Mat centroids;
+    const int component_count =
+        cv::connectedComponentsWithStats(residual, labels, stats, centroids, 8);
+    const double min_area_px =
+        std::max(static_cast<double>(kMinCandidatePx), kMinCandidateAreaDeg2 * deg * deg);
+    cv::Mat soft_dilated;
+    cv::dilate(masks.soft_structure, soft_dilated,
+               cv::getStructuringElement(cv::MORPH_RECT, cv::Size(3, 3)));
     int content_start_x = width;
-    const auto consider_content_x = [&content_start_x](const Rect& box, int offset_x) {
+    const auto consider_content_x = [&content_start_x](const common::Rect& box, int offset_x) {
         if (box.empty() || box.width <= 0 || box.x <= kBorderMarginPx) {
-            return;  // 忽略 x=0/贴边的异常框（否则会把整个左缘当成“结构区”）
+            return;
         }
         content_start_x = std::min(content_start_x, box.x + offset_x);
     };
@@ -490,87 +828,185 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
             consider_content_x(evidence.box, tab_offset_x);
         }
     }
-    for (const Evidence& evidence : rests.evidence) {
-        consider_content_x(evidence.box, staff_offset_x);
+    int content_end_x = 0;
+    const auto consider_content_end = [&content_end_x](const common::Rect& box, int offset_x) {
+        if (box.empty() || box.width <= 0) {
+            return;
+        }
+        content_end_x = std::max(content_end_x, box.x + box.width + offset_x);
+    };
+    for (const NoteHead& head : symbols.noteheads) {
+        consider_content_end(head.box, staff_offset_x);
     }
-    cv::Mat labels;
-    cv::Mat stats;
-    cv::Mat centroids;
-    const int component_count =
-        cv::connectedComponentsWithStats(residual, labels, stats, centroids, 8);
-    std::vector<ResidualCandidate> candidates;
+    for (const Stem& stem : symbols.stems) {
+        consider_content_end(stem.box, staff_offset_x);
+    }
+    for (const StaffRest& rest : rests.rests) {
+        consider_content_end(rest.box, staff_offset_x);
+    }
+    for (const Evidence& evidence : data.evidence) {
+        const bool content = evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
+                             evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
+        if (content) {
+            consider_content_end(evidence.box, tab_offset_x);
+        }
+    }
+    std::vector<CandidateV2> candidates;
+    int text_like_suppressed = 0;
+    int structural_suppressed = 0;
+    int known_limitation_suppressed = 0;
+    const int edge_band_px = std::max(2, static_cast<int>(std::lround(kEdgeBandDeg * deg)));
     for (int label = 1; label < component_count; ++label) {
         const int left = stats.at<int>(label, cv::CC_STAT_LEFT);
         const int top = stats.at<int>(label, cv::CC_STAT_TOP);
         const int component_width = stats.at<int>(label, cv::CC_STAT_WIDTH);
         const int component_height = stats.at<int>(label, cv::CC_STAT_HEIGHT);
         const int area = stats.at<int>(label, cv::CC_STAT_AREA);
-        if (area < min_area_px || component_width < 2 || component_height < 3) {
+        if (area < min_area_px) {
             continue;
         }
-        // 视频 UI 文字/水印是半透明灰（墨值偏亮），印刷谱字是接近黑的实墨：按连通域
-        // 平均灰度过滤，避免半透明字幕条被当成漏检字形。
-        int64_t gray_sum = 0;
-        int gray_count = 0;
-        for (int dy = 0; dy < component_height; ++dy) {
-            const int* label_row = labels.ptr<int>(top + dy);
-            const uint8_t* gray_row = gray.ptr<uint8_t>(top + dy);
-            for (int dx = 0; dx < component_width; ++dx) {
-                if (label_row[left + dx] == label) {
-                    gray_sum += gray_row[left + dx];
-                    ++gray_count;
-                }
-            }
-        }
-        const double mean_gray = gray_count > 0
-                                     ? static_cast<double>(gray_sum) / gray_count
-                                     : 0.0;
-        if (left <= kBorderMarginPx || top <= kBorderMarginPx ||
-            left + component_width >= width - kBorderMarginPx ||
-            top + component_height >= height - kBorderMarginPx) {
+        if (component_width > kMaxCandidateWidthDeg * deg ||
+            component_height > kMaxCandidateHeightDeg * deg) {
             continue;
         }
-        if (component_width >= 8 * deg || component_height >= 9 * deg) {
+        // 硬 mask/边界已覆盖的像素不算候选（贴边 1px 噪声）。
+        if (left <= 0 || top <= 0 || left + component_width >= width ||
+            top + component_height >= height) {
             continue;
         }
         const double center_y = top + component_height / 2.0;
-        if (center_y < band_top || center_y > band_bottom) {
+        if (center_y < zone_top || center_y > zone_bottom) {
             continue;
         }
         const int box_area = component_width * component_height;
         const double ink_ratio = box_area > 0 ? static_cast<double>(area) / box_area : 0.0;
-        ResidualCandidate candidate;
-        candidate.box = Rect{left, top, component_width, component_height};
-        candidate.area = area;
-        candidate.ink_ratio = ink_ratio;
-        candidate.guess = guess_candidate(cv::Rect(left, top, component_width, component_height),
-                                          deg, ink_ratio, tab_top, tab_bottom, staff_top,
-                                          staff_bottom);
-        if (candidate.guess == ResidualGuess::kOther && mean_gray > kUiMeanGrayMax) {
-            continue;  // 半透明 UI 文字/水印
+        const bool in_tab_zone =
+            has_tab && center_y >= tab_top - kContentZoneTabDeg * deg &&
+            center_y <= tab_bottom + kContentZoneTabDeg * deg;
+        const bool in_staff_zone =
+            has_staff && center_y >= staff_top - kContentZoneStaffDeg * deg &&
+            center_y <= staff_bottom + kContentZoneStaffDeg * deg;
+        const bool outside_staff_rows =
+            has_staff && (center_y < staff_top - 0.2 * deg || center_y > staff_bottom + 0.2 * deg);
+        const Rect box{left, top, component_width, component_height};
+        // adjacent_to_explained：候选 bbox 外扩 2px 与 symbol mask 相交（漏检可能贴在已检符号旁）。
+        const Rect grown{std::max(0, left - static_cast<int>(kHeadNearExplainedPx)),
+                         std::max(0, top - static_cast<int>(kHeadNearExplainedPx)),
+                         component_width + static_cast<int>(kHeadNearExplainedPx * 2),
+                         component_height + static_cast<int>(kHeadNearExplainedPx * 2)};
+        const bool adjacent = cv::countNonZero(
+                                  masks.symbol_shape(cv::Rect(grown.x, grown.y,
+                                                              std::min(grown.width,
+                                                                       masks.symbol_shape.cols -
+                                                                           grown.x),
+                                                              std::min(grown.height,
+                                                                       masks.symbol_shape.rows -
+                                                                           grown.y)))) > 0;
+        double score = 0.0;
+        CandidateReason reason = local_recheck(gray, labels, label, left, top, component_width,
+                                               component_height, deg, ink_ratio, in_staff_zone,
+                                               in_tab_zone, adjacent, outside_staff_rows, &score);
+        if (reason == CandidateReason::kTextLike) {
+            ++text_like_suppressed;
+            continue;  // 印刷号/外框小字/UI 灰字：结构字形，不当候选
         }
-        // 谱表行外的小号文字字形（印刷小节号等）：比符头矮、可读字高在 0.8deg 以内，
-        // 且位于谱线上方/下方行区。印刷小节号不是漏检，掩码没有单独几何框，按此口径过滤。
-        const double center_y_deg = (top + component_height / 2.0) / deg;
-        const double staff_top_deg = staff_top / deg;
-        const double staff_bottom_deg = staff_bottom / deg;
-        const bool outside_staff =
-            staff_top > 0.0 && (center_y_deg < staff_top_deg - 0.2 ||
-                                center_y_deg > staff_bottom_deg + 0.2);
-        if (outside_staff && component_height / deg <= kPrintedTextMaxHeightDeg &&
-            component_width / deg <= kPrintedTextMaxWidthDeg) {
-            continue;  // 印刷小节号/标题小字
+        const double center_x = left + component_width / 2.0;
+        const double width_deg = component_width / deg;
+        const double height_deg = component_height / deg;
+        if (reason == CandidateReason::kStructuralLine) {
+            ++structural_suppressed;
+            continue;  // 行线/弦线残留（自适应行线 mask 后的漏网细条）
         }
         if (content_start_x < width &&
-            left + component_width <
-                content_start_x - static_cast<int>(std::lround(kLeftStructGapDeg * deg)) &&
-            left < static_cast<int>(std::lround(kLeftStructMaxXDeg * deg))) {
-            continue;  // 左侧结构字形（clef/TAB 字样）
+            center_x < content_start_x - kStructuralLeftGapDeg * deg &&
+            (height_deg >= kStructuralLeftMinHeightDeg || width_deg <= 2.0)) {
+            ++structural_suppressed;
+            continue;  // 左缘 clef/调号/TAB 字样（结构字形，不是漏检）
         }
+        if (center_x < kLeftEdgeStructuralRatio * width &&
+            (height_deg >= 0.9 || (width_deg >= 1.2 && width_deg <= 3.0))) {
+            ++structural_suppressed;
+            continue;  // 裁片最左缘的 tall 结构字形（首格 clef/TAB 字样）
+        }
+        if (content_end_x > 0 && left > content_end_x + static_cast<int>(1.8 * deg)) {
+            ++structural_suppressed;
+            continue;  // 内容右界之外：页边/页号等结构文字
+        }
+        if (height_deg >= kStructuralTextMinHeightDeg &&
+            ink_ratio <= kStructuralTextMaxInkRatio &&
+            width_deg <= kStructuralTextMaxWidthDeg) {
+            ++structural_suppressed;
+            continue;  // clef/大号文字等结构字形（非音符）
+        }
+        if (left < edge_band_px || left + component_width > width - edge_band_px) {
+            ++structural_suppressed;
+            continue;  // 裁片左右边界带：跨裁片弧/边缘结构笔画（本期不输出）
+        }
+        {
+            const int grown = 2;
+            const int gx = std::max(0, left - grown);
+            const int gy = std::max(0, top - grown);
+            const int gw = std::min(width - gx, component_width + grown * 2);
+            const int gh = std::min(height - gy, component_height + grown * 2);
+            if (gw > 0 && gh > 0 &&
+                cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
+                ++structural_suppressed;
+                continue;  // 贴 beam/stem/TAB evidence 的已检符号边缘残段
+            }
+        }
+        if (reason == CandidateReason::kArcLike && in_staff_zone && !outside_staff_rows) {
+            ++known_limitation_suppressed;
+            continue;  // 谱表内的连音弧：真实但本期 connector 检测暂不输出，单列清单
+        }
+        if (symbols.noteheads.empty() && symbols.stems.empty() && !data.evidence.empty() &&
+            outside_staff_rows) {
+            ++structural_suppressed;
+            continue;  // 整格无任何 staff 符号检出、行外残留：clef/文字结构块
+        }
+        {
+            const int grown = 2;
+            const int gx = std::max(0, left - grown);
+            const int gy = std::max(0, top - grown);
+            const int gw = std::min(width - gx, component_width + grown * 2);
+            const int gh = std::min(height - gy, component_height + grown * 2);
+            if (gw > 0 && gh > 0 &&
+                cv::countNonZero(abstain_mask(cv::Rect(gx, gy, gw, gh))) > 0) {
+                ++known_limitation_suppressed;
+                continue;  // 检测层已标读不出/弃权的区域（真实检测缺陷，不是审计漏检）
+            }
+        }
+        if (reason == CandidateReason::kRestLike && ink_ratio <= 0.25 && width_deg <= 1.5 &&
+            height_deg <= 1.6) {
+            ++known_limitation_suppressed;
+            continue;  // 稀疏小字形：印刷连音弧/照片噪点等，非休止漏检
+        }
+        if (in_tab_zone && width_deg <= 0.9 && height_deg <= 0.9 && ink_ratio <= 0.6) {
+            const int grown = 6;
+            const int gx = std::max(0, left - grown);
+            const int gy = std::max(0, top - grown);
+            const int gw = std::min(width - gx, component_width + grown * 2);
+            const int gh = std::min(height - gy, component_height + grown * 2);
+            if (gw > 0 && gh > 0 &&
+                cv::countNonZero(attachment(cv::Rect(gx, gy, gw, gh))) > 0) {
+                ++structural_suppressed;
+                continue;  // TAB 记号/证据框边缘的小残段
+            }
+        }
+        CandidateV2 candidate;
+        candidate.box = box;
+        candidate.area = area;
+        candidate.ink_ratio = ink_ratio;
+        candidate.reason = reason;
+        candidate.guess = guess_from_reason(reason);
+        candidate.score = score;
+        candidate.adjacent_to_explained = adjacent;
+        candidate.ambiguous_structural = reason == CandidateReason::kAmbiguousStructural;
+        candidate.in_staff_zone = in_staff_zone;
+        candidate.in_tab_zone = in_tab_zone;
         candidates.push_back(candidate);
     }
     std::stable_sort(candidates.begin(), candidates.end(),
-                     [](const ResidualCandidate& left, const ResidualCandidate& right) {
+                     [](const CandidateV2& left, const CandidateV2& right) {
                          if (left.area != right.area) {
                              return left.area > right.area;
                          }
@@ -584,65 +1020,109 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
         candidates.resize(static_cast<std::size_t>(options.max_candidates));
     }
 
-    // 5) uncovered_ink_ratio = 残差墨迹 / 有效字形墨迹（行区带内、去掉行线后）。
-    cv::Mat valid_region = cv::Mat::zeros(ink.size(), CV_8U);
-    cv::rectangle(valid_region, cv::Point(0, static_cast<int>(band_top)),
-                  cv::Point(width - 1, static_cast<int>(band_bottom)), 255, -1);
-    cv::Mat valid_ink;
-    cv::bitwise_and(ink, valid_region, valid_ink);
-    cv::bitwise_and(residual, valid_region, residual);
-    const int valid_pixels = cv::countNonZero(valid_ink);
-    const int residual_pixels = cv::countNonZero(residual);
-    audit.uncovered_ink_ratio =
-        valid_pixels > 0 ? static_cast<double>(residual_pixels) / valid_pixels : 0.0;
+    // 4) 公共字段回填（audit.json 旧字段兼容：bbox/area/ink_ratio/guess 不变）。
+    audit.candidates.reserve(candidates.size());
+    for (const CandidateV2& candidate : candidates) {
+        ResidualCandidate out;
+        out.box = candidate.box;
+        out.area = candidate.area;
+        out.ink_ratio = candidate.ink_ratio;
+        out.guess = candidate.guess;
+        audit.candidates.push_back(out);
+    }
 
-    // 6) warning（不静默）：uncovered_ink 只在有候选时给（warning 必须能对应到候选）；
-    //    有残差但候选全被门限过滤时给 uncovered_ink_no_candidate，明确这是掩码/门限盲区。
+    // 5) warning：uncovered_ink 只在有候选时给；无候选走 uncovered_ink_no_candidate；
+    //    mask_blindspot 上报 mask 覆盖异常；候选 reason/score 汇总进 message（只读观测）。
+    const bool has_candidates = !audit.candidates.empty();
     if (audit.uncovered_ink_ratio >= options.min_uncovered_ratio) {
         std::string message = "uncovered ink ratio " +
                               std::to_string(audit.uncovered_ink_ratio) + " (" +
                               std::to_string(residual_pixels) + "/" +
                               std::to_string(valid_pixels) + " px)";
-        if (!candidates.empty()) {
+        if (has_candidates) {
             audit.warnings.push_back(
-                {"uncovered_ink", message, std::optional<Rect>(candidates.front().box)});
+                {"uncovered_ink", message, std::optional<Rect>(audit.candidates.front().box)});
         } else {
             audit.warnings.push_back(
                 {"uncovered_ink_no_candidate",
-                 message + "; all residual components were filtered by size/shape/position gates",
+                 message + "; residual rejected by gates (area/shape/position/text_like=" +
+                     std::to_string(text_like_suppressed) + ", structural=" +
+                     std::to_string(structural_suppressed) + ", known_limitation=" +
+                     std::to_string(known_limitation_suppressed) + ")",
                  std::nullopt});
         }
     }
-    int head_count = 0;
-    int rest_count = 0;
-    int tab_digit_count = 0;
-    for (const ResidualCandidate& candidate : candidates) {
-        switch (candidate.guess) {
-            case ResidualGuess::kHead: ++head_count; break;
-            case ResidualGuess::kRest: ++rest_count; break;
-            case ResidualGuess::kTabDigit: ++tab_digit_count; break;
-            case ResidualGuess::kOther: break;
+    bool mask_blindspot = mask_stats.symbol_ratio > kMaskSuspiciousSymbolRatio;
+    if (mask_stats.symbol_ratio + mask_stats.hard_ratio + mask_stats.ui_ratio +
+            mask_stats.header_ratio >
+        kMaskSuspiciousTotalRatio) {
+        mask_blindspot = true;
+    }
+    if (mask_blindspot) {
+        char message[192];
+        std::snprintf(message, sizeof(message),
+                      "mask coverage hard=%.3f soft=%.3f symbol=%.3f ui=%.3f header=%.3f",
+                      mask_stats.hard_ratio, mask_stats.soft_ratio, mask_stats.symbol_ratio,
+                      mask_stats.ui_ratio, mask_stats.header_ratio);
+        audit.warnings.push_back({"mask_blindspot", message, std::nullopt});
+    }
+    if (!candidates.empty()) {
+        int head_like = 0;
+        int rest_like = 0;
+        int tab_digit_like = 0;
+        int arc_like = 0;
+        int ambiguous_structural = 0;
+        for (const CandidateV2& candidate : candidates) {
+            switch (candidate.reason) {
+                case CandidateReason::kHeadLike: ++head_like; break;
+                case CandidateReason::kRestLike: ++rest_like; break;
+                case CandidateReason::kTabDigitLike: ++tab_digit_like; break;
+                case CandidateReason::kArcLike: ++arc_like; break;
+                case CandidateReason::kAmbiguousStructural: ++ambiguous_structural; break;
+                default: break;
+            }
+        }
+        const std::string reason_summary =
+            "candidates=" + std::to_string(candidates.size()) +
+            " head_like=" + std::to_string(head_like) +
+            " rest_like=" + std::to_string(rest_like) +
+            " tab_digit_like=" + std::to_string(tab_digit_like) +
+            " arc_like=" + std::to_string(arc_like) +
+            " ambiguous_structural=" + std::to_string(ambiguous_structural) +
+            " text_like_suppressed=" + std::to_string(text_like_suppressed) +
+            " structural_suppressed=" + std::to_string(structural_suppressed) +
+            " known_limitation_suppressed=" + std::to_string(known_limitation_suppressed);
+        if (head_like > 0) {
+            audit.warnings.push_back({"residual_head", reason_summary, std::nullopt});
+        }
+        if (rest_like > 0) {
+            audit.warnings.push_back({"residual_rest", reason_summary, std::nullopt});
+        }
+        if (tab_digit_like > 0) {
+            audit.warnings.push_back({"residual_tab_digit", reason_summary, std::nullopt});
+        }
+        if (arc_like > 0) {
+            audit.warnings.push_back({"residual_arc", reason_summary, std::nullopt});
+        }
+        if (ambiguous_structural > 0) {
+            audit.warnings.push_back({"residual_ambiguous_structural", reason_summary,
+                                      std::nullopt});
+        }
+        if (known_limitation_suppressed > 0) {
+            audit.warnings.push_back(
+                {"residual_known_limitation",
+                 "known_limitation_arc_suppressed=" +
+                     std::to_string(known_limitation_suppressed) +
+                     " (in-staff tie/slur arcs; connector 检测本期不输出)",
+                 std::nullopt});
+        }
+        if (structural_suppressed > 0) {
+            audit.warnings.push_back(
+                {"residual_structural_suppressed",
+                 "structural_suppressed=" + std::to_string(structural_suppressed),
+                 std::nullopt});
         }
     }
-    if (rest_count > 0) {
-        audit.warnings.push_back(
-            {"residual_rest", "unexplained rest-like ink components: " +
-                                  std::to_string(rest_count),
-             std::nullopt});
-    }
-    if (head_count > 0) {
-        audit.warnings.push_back(
-            {"residual_head", "unexplained head-like ink components: " +
-                                  std::to_string(head_count),
-             std::nullopt});
-    }
-    if (tab_digit_count > 0) {
-        audit.warnings.push_back(
-            {"residual_tab_digit", "unexplained TAB digit-like ink components: " +
-                                       std::to_string(tab_digit_count),
-             std::nullopt});
-    }
-    audit.candidates = std::move(candidates);
     return audit;
 }
 

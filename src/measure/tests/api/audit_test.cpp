@@ -188,6 +188,44 @@ TEST_CASE("audit: P 单元真实检出后残差候选接近 0", "[measure][audit
     CHECK(candidate_total <= 2);
 }
 
+TEST_CASE("audit: audit.json 旧字段兼容（bbox/area/ink_ratio/guess）", "[measure][audit][fixture]") {
+    const char* env = std::getenv("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR");
+    if (env == nullptr || *env == '\\0') {
+        SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
+        return;
+    }
+    Fixture fixture;
+    REQUIRE(load_fixture(fs::path(env), fixture));
+    REQUIRE(!fixture.crops.empty());
+    const skeleton::MeasureCrop& crop = fixture.crops.front();
+    measure::MeasureData data;
+    data.index = crop.index;
+    measure::RestData rests;
+    rests.index = crop.index;
+    measure::StaffSymbols symbols;
+    symbols.index = crop.index;
+    const auto audit = measure::audit_measure(crop, data, rests, symbols,
+                                              measure::AuditOptions{});
+    REQUIRE(audit);
+    const common::Json cell = measure::to_json(audit.value());
+    // 旧 audit.json 读取方依赖的字段必须仍在（不因 mask 精修改动 schema）。
+    CHECK(cell.contains("index"));
+    CHECK(cell.contains("uncovered_ink_ratio"));
+    CHECK(cell.contains("candidates"));
+    CHECK(cell.contains("warnings"));
+    for (const auto& candidate : cell.at("candidates")) {
+        CHECK(candidate.contains("bbox"));
+        CHECK(candidate.contains("area"));
+        CHECK(candidate.contains("ink_ratio"));
+        CHECK(candidate.contains("guess"));
+        const std::string guess = candidate.at("guess").get<std::string>();
+        CHECK((guess == "head" || guess == "rest" || guess == "tab_digit" || guess == "other"));
+    }
+    const common::Json aggregate = measure::to_json_audits({audit.value()});
+    CHECK(aggregate.at("schema_version").get<int>() == 1);
+    CHECK(aggregate.contains("summary"));
+}
+
 TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
     skeleton::MeasureCrop crop;
     crop.index = 7;
