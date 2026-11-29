@@ -1,27 +1,157 @@
 #pragma once
 
-// writers 层公共 API（M4 实现）：ScoreDocument 写出 .gp5（PyGuitarPro sidecar）。
-// 当前只有契约与未实现桩，供 CLI 编译与后续里程碑接线。
+// writers 层公共 API（M4）：把 ScoreDocument 写成 Guitar Pro 5 文件。
+//
+// 本期只写 GP5 的一个子集：单轨、4..7 弦（GP5 调弦槽位上限 7）、whole..sixtyFourth
+// 时值 + 附点、休止、弦号/品位、闷音、括号音、滑音、拍号/调号、反复。不写多轨/多声部/
+// 和弦图/歌词/效果器/RSE 细节；GP5 表达不了的内容由调用方在装配阶段拒绝，本层不猜。
+//
+// 实现是纯 C++（docs/spec/gp5_format_notes.md）；PyGuitarPro 只作为开发期 oracle
+// 放在测试里，不进产品运行链。
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
 
 namespace aiaomr::writers {
 
 using common::Result;
 
+// 时值：值与 GP5 Duration 的代码一致（每全音符的等分数）。
+enum class DurationValue : int {
+    kWhole = 1,
+    kHalf = 2,
+    kQuarter = 4,
+    kEighth = 8,
+    kSixteenth = 16,
+    kThirtySecond = 32,
+    kSixtyFourth = 64,
+};
+
+// 滑音记号：值即 GP5 note effect 的 slide 位掩码。
+enum class SlideKind : int {
+    kShiftSlideTo = 0x01,
+    kLegatoSlideTo = 0x02,
+    kOutDownwards = 0x04,
+    kOutUpwards = 0x08,
+    kIntoFromBelow = 0x10,
+    kIntoFromAbove = 0x20,
+};
+
+// 音符类型：tie 表示"延续同弦前一个音"（GP5 只给延续音记 tie）。
+enum class NoteKind {
+    kNormal,
+    kTie,
+    kDead,  // 闷音 X
+};
+
+// string 1 = 最低音弦（与 measure 层一致）；GP5 的 1 = 最高弦换算只在本层内部做一次。
+struct Note {
+    int string{0};
+    int fret{0};
+    NoteKind kind{NoteKind::kNormal};
+    bool ghost{false};                    // 括号/幽灵音：不重新弹，但不是延音
+    std::vector<SlideKind> slides;        // 同侧可多枚，GP5 用位掩码
+};
+
+// 一拍的性格：normal 有音符，rest 是明确休止，empty 是“没读出来”的占位。
+// empty 不补音也不补休止：写出空 beat + 可选 text 标记，并在结果里计数，方便人工在 GP 里改。
+enum class BeatKind {
+    kNormal,
+    kRest,
+    kEmpty,
+};
+
+// 一拍。normal 必须带音符；rest/empty 必须不带音符。
+struct Beat {
+    DurationValue duration{DurationValue::kQuarter};
+    bool dotted{false};
+    BeatKind kind{BeatKind::kNormal};
+    std::string text;  // GP5 beat text；empty 时建议写原因（如 "UNREADABLE: glyph"）
+    std::vector<Note> notes;
+};
+
+// 展开后的物理小节（多小节休止在装配阶段展开，本层不处理显示格）。
+struct Measure {
+    int index{0};         // 物理小节号 1..N
+    int source_index{0};  // 来自哪个显示格（多小节展开时共享同一 source_index）
+    int time_beats{4};
+    int time_beat_type{4};
+    int key_fifths{0};   // -7..7
+    bool key_major{true};
+    bool repeat_open{false};
+    int repeat_close{-1};    // -1 = 无；>=2 = 反复次数
+    int repeat_alternative{0};
+    std::vector<Beat> beats;
+};
+
+// 曲谱头：skeleton 没有 title/artist/tuning/tempo，这些由 CLI/manifest 提供。
+struct ScoreHeader {
+    std::string title;
+    std::string artist;
+    std::string tabber;
+    int string_count{0};        // 4..7：GP5 调弦只有 7 个槽位
+    std::vector<int> tuning;    // MIDI，低音弦在前；长度 = string_count
+    int fret_count{24};
+    int clef_transpose{-12};    // 贝斯谱默认 -12
+    int tempo{120};
+};
+
+// 装配输入：skeleton/measure 不读的全局信息由 CLI/manifest 填。
+struct WriterMetadata {
+    std::string title;
+    std::string artist;
+    std::string tabber;
+    std::vector<int> tuning;  // 空=按 string_count 用标准贝斯调弦并记 warning
+    int fret_count{24};
+    int clef_transpose{-12};
+    int tempo{120};
+};
+
 struct ScoreDocument {
-    common::Json score{common::Json::object()};
+    ScoreHeader header;
+    std::vector<Measure> measures;
 };
 
+struct LayoutResult {
+    ScoreDocument document;
+    std::vector<std::string> warnings;
+};
+
+// 写出结果。roundtrip 不在这里：产品运行链没有 GP5 reader，roundtrip 是
+// 测试/assessment 用开发期 oracle（PyGuitarPro）跑的验收门。
 struct WriteResult {
-    bool roundtrip_ok{false};
     std::string output_path;
+    std::uint64_t bytes{0};
+    int measures{0};
+    int incomplete_beats{0};  // kEmpty 的数量；>0 表示文件可打开但需要人工改
+    std::vector<std::string> warnings;
 };
 
+// 写一个 .gp5。先写 <path>.tmp 再原子改名；失败不留下半成品。
+// 结构/范围/编码不合法时返回 E_WRITE，不做任何截断或替换；kEmpty beat 写出空拍 +
+// 可选 text 标记并计入 incomplete_beats（不猜音符/休止）。
 Result<WriteResult> write_gp5(const ScoreDocument& document,
                               const std::filesystem::path& output_path);
+
+// 中间导出：schema_version=1 的 score_doc.json（不含路径/时间，逐字节稳定）。
+common::Json to_json(const ScoreDocument& document);
+
+// 从 score_doc.json 读回；未知键忽略，缺字段/类型或未知枚举名返回 E_WRITE。
+Result<ScoreDocument> from_json(const common::Json& json);
+
+// 非 beat 半部：把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument；
+// beats 留空（等节奏层产出 Beat 后再填）。不猜时值/音符，缺信息只 warning。
+Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
+                                     const measure::MeasureResult& measures,
+                                     const WriterMetadata& metadata);
+
+// 写 <dir>/score_doc.json；options.json=false 时不写。
+void dump(const ScoreDocument& document, const common::DumpOptions& options);
 
 }  // namespace aiaomr::writers
