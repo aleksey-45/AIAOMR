@@ -22,6 +22,48 @@
 - 同一输入重复运行，PNG 必须逐字节一致（固定字体、固定压缩、无时间戳）。
 - recognition 没有坐标可画，不生成图片，只输出 `json/page_XXX.profile.json`。
 
+## 0.1 CLI 产物分级（dump / review）
+
+为 assessment 快路径引入两个显式开关；**默认 full 与旧行为逐字节一致**（review 图、JSON、
+裁片 PNG 均不变）：
+
+| 开关 | 取值 | 语义 |
+|---|---|---|
+| `--dump-level` | `json` | 只写 JSON（recognition/purify/skeleton/staff/measure/rests/audit 等）；skeleton 裁片 PNG 不写（assessment 的 crop 校验需用 `core`/`crops`） |
+| | `core` | JSON + skeleton 裁片 PNG（assessment crop 门与 review 图所需的最小裁片集） |
+| | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写） |
+| | `full` | 与旧行为一致（默认） |
+| `--review-level` | `minimal` | 每阶段只写 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（assessment smoke 的最小集）；不做 V 行重排 |
+| | `full` | 与旧行为一致（默认） |
+| `--no-review` | flag | 即使传了 `--review` 也不写任何 review 产物（deterministic 第二跑用） |
+
+- 分级只影响**产物写出**，不改变检测/识别结果；`run.started` 事件带
+  `dump_level`/`review_level`/`review` 字段，未知取值在 CLI 参数校验时报错退出。
+- assessment 快路径映射（python 侧）：measure/skeleton 首跑用
+  `--dump-level core --review-level minimal`；deterministic 第二跑用
+  `--dump-level json --no-review`（只比较 measure.json hash）。
+- 已知偏差：`--dump-level json` 下 purify dump 仍会写 `page_XXX.purified.png`
+  （purify dump 的 JSON review doc 自带页图；去掉需 purify 层改动，不在 CLI 分级范围）。
+  这些图不参与任何门，只是 I/O 开销。
+
+## 0.2 渲染性能与计时
+
+- 
+un 结束会发 
+eview.render 事件：{pages, total_ms}（累计 
+ender_review_page 墙钟；
+  
+un.finished 里同时带 
+eview_render_ms/
+eview_render_pages）。它只覆盖画布绘制，
+  不含 PNG 编码/落盘（后者的压缩级别由 §0.1 的 review-level 快路径决定）。
+- 填充多边形/椭圆按 **外接 ROI（含 AA 边 2px pad）clone + ROI 内 addWeighted** 混合，
+  不再每 item 克隆整页；scale==1 时不再构造缩放副本；颜色走查表。
+  与旧版整页混合相比，新版在 measure/staff 页可能出现 **±1 LSB** 的浮点舍入差异
+  （da_shi/staff_gallery 实测 16 个受影响页共 284 px，最大差 1）；同一输入重复运行仍逐字节一致
+  （staff_gallery 两跑 25 个 review 文件全同）。PNG 压缩 full 模式仍为 6，避免改变人工审核输出。
+- 标注 JSON 的 box 直接构造数组（不再 parse 字符串），输出与旧版逐字节一致。
+
 ## 1. 颜色与线型
 
 ### 1.1 通用

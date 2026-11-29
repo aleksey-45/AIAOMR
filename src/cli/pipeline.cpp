@@ -75,7 +75,10 @@ int run_command(const RunOptions& run) {
                     {"song", song},
                     {"class", run.class_arg},
                     {"until", run.until},
-                    {"provider", run.provider}});
+                    {"provider", run.provider},
+                    {"dump_level", dump_level_name(run.dump_level)},
+                    {"review_level", review_level_name(run.review_level)},
+                    {"review", run.review}});
 
     PipelineContext context(run, config, timings, run_start);
     context.song = song;

@@ -26,6 +26,50 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
     return std::nullopt;
 }
 
+const char* dump_level_name(DumpLevel level) {
+    switch (level) {
+        case DumpLevel::kJson:
+            return "json";
+        case DumpLevel::kCore:
+            return "core";
+        case DumpLevel::kCrops:
+            return "crops";
+        case DumpLevel::kFull:
+            return "full";
+    }
+    return "full";
+}
+
+const char* review_level_name(ReviewLevel level) {
+    return level == ReviewLevel::kMinimal ? "minimal" : "full";
+}
+
+std::optional<DumpLevel> parse_dump_level(const std::string& text) {
+    if (text == "json") {
+        return DumpLevel::kJson;
+    }
+    if (text == "core") {
+        return DumpLevel::kCore;
+    }
+    if (text == "crops") {
+        return DumpLevel::kCrops;
+    }
+    if (text == "full") {
+        return DumpLevel::kFull;
+    }
+    return std::nullopt;
+}
+
+std::optional<ReviewLevel> parse_review_level(const std::string& text) {
+    if (text == "minimal") {
+        return ReviewLevel::kMinimal;
+    }
+    if (text == "full") {
+        return ReviewLevel::kFull;
+    }
+    return std::nullopt;
+}
+
 std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text) {
     std::vector<recognition::RowKind> rows;
     std::size_t begin = 0;
@@ -78,6 +122,12 @@ int run_cli(int argc, char** argv) {
     run->add_option("--dump", options.dump_dir, "dump directory (default: <out>/dump)")
         ->expected(0, 1);
     run->add_flag("--review", options.review, "write manual review images");
+    run->add_option("--dump-level", options.dump_level_arg,
+                    "dump granularity: json|core|crops|full (default full)");
+    run->add_option("--review-level", options.review_level_arg,
+                    "review granularity: minimal|full (default full)");
+    run->add_flag("--no-review", options.no_review,
+                  "skip review artifacts (deterministic second run)");
     run->add_option("--review-root", options.review_root,
                     "review root (default: assessment/review/<timestamp>)");
     run->add_option("--review-group", options.review_group, "single|P|V|S");
@@ -109,6 +159,21 @@ int run_cli(int argc, char** argv) {
 
     if (*run) {
         options.dump = options.dump || run->count("--dump") > 0;
+        const auto dump_level = parse_dump_level(options.dump_level_arg);
+        if (!dump_level.has_value()) {
+            std::cerr << "aiaomr: --dump-level must be json|core|crops|full\n";
+            return 2;
+        }
+        options.dump_level = *dump_level;
+        const auto review_level = parse_review_level(options.review_level_arg);
+        if (!review_level.has_value()) {
+            std::cerr << "aiaomr: --review-level must be minimal|full\n";
+            return 2;
+        }
+        options.review_level = *review_level;
+        if (options.no_review) {
+            options.review = false;
+        }
         return run_command(options);
     }
     if (*write) {

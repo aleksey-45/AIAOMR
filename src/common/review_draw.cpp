@@ -1,7 +1,10 @@
 #include "review_draw.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -10,7 +13,7 @@
 namespace aiaomr::common::detail {
 namespace {
 
-cv::Scalar parse_hex_color(std::string_view hex) {
+cv::Scalar parse_hex_color_uncached(std::string_view hex) {
     if (!hex.empty() && hex.front() == '#') {
         hex.remove_prefix(1);
     }
@@ -24,6 +27,19 @@ cv::Scalar parse_hex_color(std::string_view hex) {
     const double green = channel(2);
     const double blue = channel(4);
     return cv::Scalar(blue, green, red);
+}
+
+// 颜色查表：review 项颜色种类很少，避免每 item 都 stoi/substr。
+cv::Scalar parse_hex_color(std::string_view hex) {
+    static thread_local std::map<std::string, cv::Scalar> cache;
+    const std::string key(hex);
+    const auto it = cache.find(key);
+    if (it != cache.end()) {
+        return it->second;
+    }
+    const cv::Scalar color = parse_hex_color_uncached(hex);
+    cache.emplace(key, color);
+    return color;
 }
 
 double font_scale_for(const cv::Mat& canvas) {
@@ -53,16 +69,61 @@ void draw_filled_poly(cv::Mat& canvas, const std::vector<cv::Point>& points,
     if (points.size() < 3) {
         return;
     }
-    cv::Mat overlay = canvas.clone();
-    cv::fillConvexPoly(overlay, points, color, cv::LINE_AA);
-    cv::addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0.0, canvas);
+    // ROI 只覆盖多边形外接框（+2px 给 AA 边），避免每次 clone 整页。
+    int min_x = points.front().x;
+    int max_x = points.front().x;
+    int min_y = points.front().y;
+    int max_y = points.front().y;
+    for (const cv::Point& point : points) {
+        min_x = std::min(min_x, point.x);
+        max_x = std::max(max_x, point.x);
+        min_y = std::min(min_y, point.y);
+        max_y = std::max(max_y, point.y);
+    }
+    constexpr int kAabbPad = 2;
+    const cv::Rect roi =
+        cv::Rect(min_x - kAabbPad, min_y - kAabbPad, (max_x - min_x) + kAabbPad * 2,
+                 (max_y - min_y) + kAabbPad * 2) &
+        cv::Rect(0, 0, canvas.cols, canvas.rows);
+    if (roi.empty()) {
+        return;
+    }
+    cv::Mat region = canvas(roi);
+    cv::Mat overlay = region.clone();
+    std::vector<cv::Point> shifted;
+    shifted.reserve(points.size());
+    for (const cv::Point& point : points) {
+        shifted.emplace_back(point.x - roi.x, point.y - roi.y);
+    }
+    cv::fillConvexPoly(overlay, shifted, color, cv::LINE_AA);
+    cv::addWeighted(overlay, alpha, region, 1.0 - alpha, 0.0, region);
 }
 
 void draw_filled_ellipse(cv::Mat& canvas, cv::Point center, cv::Size axes, double angle,
                          const cv::Scalar& color, double alpha) {
-    cv::Mat overlay = canvas.clone();
-    cv::ellipse(overlay, center, axes, angle, 0.0, 360.0, color, cv::FILLED, cv::LINE_AA);
-    cv::addWeighted(overlay, alpha, canvas, 1.0 - alpha, 0.0, canvas);
+    // 旋转椭圆外接框：a/b 为半轴，绕中心旋转 angle 后的轴向半宽。
+    const double radians = angle * 3.14159265358979323846 / 180.0;
+    const double cosine = std::cos(radians);
+    const double sine = std::sin(radians);
+    const double half_x = std::sqrt(std::pow(axes.width * cosine, 2.0) +
+                                    std::pow(axes.height * sine, 2.0));
+    const double half_y = std::sqrt(std::pow(axes.width * sine, 2.0) +
+                                    std::pow(axes.height * cosine, 2.0));
+    constexpr int kAabbPad = 2;
+    const int left = static_cast<int>(std::floor(center.x - half_x)) - kAabbPad;
+    const int top = static_cast<int>(std::floor(center.y - half_y)) - kAabbPad;
+    const int right = static_cast<int>(std::ceil(center.x + half_x)) + kAabbPad;
+    const int bottom = static_cast<int>(std::ceil(center.y + half_y)) + kAabbPad;
+    const cv::Rect roi = cv::Rect(left, top, right - left, bottom - top) &
+                         cv::Rect(0, 0, canvas.cols, canvas.rows);
+    if (roi.empty()) {
+        return;
+    }
+    cv::Mat region = canvas(roi);
+    cv::Mat overlay = region.clone();
+    cv::ellipse(overlay, cv::Point(center.x - roi.x, center.y - roi.y), axes, angle, 0.0,
+                360.0, color, cv::FILLED, cv::LINE_AA);
+    cv::addWeighted(overlay, alpha, region, 1.0 - alpha, 0.0, region);
 }
 
 // 符尾只能染中心线附近的实际墨迹：既贴住符干根部，又保留符尾真实弯曲/厚度，
@@ -445,7 +506,30 @@ void draw_footer(cv::Mat& canvas, const std::string& footer) {
 
 }  // namespace
 
+namespace {
+std::atomic<long long> g_review_render_us{0};
+std::atomic<long long> g_review_render_calls{0};
+}  // namespace
+
+double review_render_total_ms() {
+    return static_cast<double>(g_review_render_us.load()) / 1000.0;
+}
+
+long long review_render_calls() {
+    return g_review_render_calls.load();
+}
+
 cv::Mat render_review_page(const ReviewPage& page, double scale) {
+    const auto render_start = std::chrono::steady_clock::now();
+    struct RenderTimer {
+        std::chrono::steady_clock::time_point start;
+        ~RenderTimer() {
+            const auto elapsed = std::chrono::steady_clock::now() - start;
+            g_review_render_us.fetch_add(
+                std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+            g_review_render_calls.fetch_add(1);
+        }
+    } render_timer{render_start};
     cv::Mat rgb(page.image.height, page.image.width,
                 page.image.channels == 3 ? CV_8UC3 : CV_8UC1,
                 const_cast<uint8_t*>(page.image.pixels.data()));
@@ -489,7 +573,11 @@ cv::Mat render_review_page(const ReviewPage& page, double scale) {
         return out;
     };
     for (const auto& item : page.items) {
-        draw_item(canvas, scaled_item(item));
+        if (scale >= 1.0) {
+            draw_item(canvas, item);  // scale==1 不构造缩放副本
+        } else {
+            draw_item(canvas, scaled_item(item));
+        }
     }
     if (page.draw_legend) {
         draw_legend(canvas, page.items);
