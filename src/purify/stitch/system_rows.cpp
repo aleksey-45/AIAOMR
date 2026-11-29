@@ -906,51 +906,6 @@ std::vector<int> estimate_frame_order(std::span<const common::Image> images, dou
 // 逐字节一致；只有乱序/缺帧导致相邻对基本对不上时才进行模式。
 }  // namespace
 
-OrderedInputCheck check_input_order(std::span<const common::Image> images, double min_overlap) {
-    OrderedInputCheck check;
-    const int count = static_cast<int>(images.size());
-    if (count <= 1) {
-        check.ordered = true;
-        return check;
-    }
-    std::vector<FrameBands> frames;
-    frames.reserve(images.size());
-    std::vector<GrayImage> smalls;
-    smalls.reserve(images.size());
-    bool any_ok = false;
-    for (const common::Image& image : images) {
-        frames.push_back(extract_bands(image));
-        any_ok = any_ok || frames.back().ok;
-        smalls.push_back(column_sample(to_gray(image), 96));
-    }
-    if (!any_ok) {
-        return check;
-    }
-    for (int index = 1; index < count; ++index) {
-        ++check.pairs;
-        const std::size_t upper_index = static_cast<std::size_t>(index - 1);
-        const std::size_t lower_index = static_cast<std::size_t>(index);
-        const FrameBands& upper = frames[upper_index];
-        const FrameBands& lower = frames[lower_index];
-        bool matched = upper.ok && lower.ok && overlap_band_count(upper, lower) > 0;
-        if (!matched && upper.ok && lower.ok && !upper.bands.empty() && !lower.bands.empty()) {
-            matched = has_frame_merge_candidate(images, frames, index - 1, index);
-        }
-        if (!matched) {
-            const double overlap_score = frame_pair_overlap_score(
-                smalls[upper_index], smalls[lower_index], min_overlap);
-            matched = overlap_score >= kMinStitchScore;
-        }
-        check.matched += matched ? 1 : 0;
-    }
-    // 归一化可靠性：匹配对占比（不设绝对“允许缺口”数）；多数相邻帧能拼上才判已有序。
-    constexpr double kOrderedMinMatchRatio = 0.60;
-    const int required =
-        std::max(1, static_cast<int>(std::ceil(static_cast<double>(check.pairs) *
-                                               kOrderedMinMatchRatio)));
-    check.ordered = check.matched >= required;
-    return check;
-}
 
 
 // 线块内容 NCC：取 band 里 staff 块（优先）或 TAB 块的行窗口，跳过谱线/TAB 弦行后算 NCC。
@@ -1274,59 +1229,6 @@ std::vector<std::vector<int>> graph_distances(const std::vector<std::vector<int>
     return distances;
 }
 
-// 旧顺序路径输出是否仍含重复行（按行身份：线数/线距结构 + 内容 NCC + 号行 NCC）。
-// 用于入口分派：旧路径无重复 → 保持旧输出（逐字节基线）；有重复 → 改走行模式去重。
-bool has_duplicate_output_rows(const StitchOutput& output) {
-    std::vector<FrameBands> pages;
-    pages.reserve(output.pages.size());
-    for (const StitchedPage& page : output.pages) {
-        pages.push_back(extract_bands_structured(page.image));
-    }
-    for (std::size_t first_page = 0; first_page < pages.size(); ++first_page) {
-        const FrameBands& first = pages[first_page];
-        if (!first.ok) {
-            continue;
-        }
-        for (std::size_t second_page = first_page; second_page < pages.size(); ++second_page) {
-            const FrameBands& second = pages[second_page];
-            if (!second.ok) {
-                continue;
-            }
-            for (std::size_t first_band = 0; first_band < first.bands.size(); ++first_band) {
-                for (std::size_t second_band = 0; second_band < second.bands.size();
-                     ++second_band) {
-                    if (first_page == second_page && first_band == second_band) {
-                        continue;
-                    }
-                    const SystemBand& band_a = first.bands[first_band];
-                    const SystemBand& band_b = second.bands[second_band];
-                    if (!row_structure_compatible(band_a, band_b)) {
-                        continue;
-                    }
-                    const GrayImage& sample_a = first.samples[first_band];
-                    const GrayImage& sample_b = second.samples[second_band];
-                    if (sample_a.empty() || sample_b.empty()) {
-                        continue;
-                    }
-                    const double content = row_content_ncc(sample_a, band_a, sample_b, band_b);
-                    if (content < kRowDupContentNcc) {
-                        continue;
-                    }
-                    const double number = row_number_ncc(
-                        sample_a, band_a, band_a.y0 > kRowTopGluePx, sample_b, band_b,
-                        band_b.y0 > kRowTopGluePx);
-                    const bool duplicate =
-                        number < 0.0 ? content >= kRowDupClippedContentNcc
-                                     : number >= kRowDupNumberNcc;
-                    if (duplicate) {
-                        return true;
-                    }
-                }
-            }
-        }
-    }
-    return false;
-}
 
 StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                                  std::span<const Mask> masks, const PurifyOptions& options,
@@ -1395,8 +1297,11 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     }
     const std::size_t partial_total = bottom_fragments.size() + top_fragments.size();
     const RowLayoutPrior prior = estimate_row_prior(frames, complete_rows);
-    // 弦数来自 fragment 统计（完整行众数优先，其次所有带观测众数）；未知=0，不猜。
-    int complete_tab_lines = prior.valid ? prior.tab_lines : 0;
+    // 弦数：recognition 声明优先（options.declared_tab_strings），否则 fragment 统计；
+    // 未知=0，不猜（不再默认 4 弦）。
+    int complete_tab_lines = options.declared_tab_strings > 0
+                                 ? options.declared_tab_strings
+                                 : (prior.valid ? prior.tab_lines : 0);
     if (complete_tab_lines <= 0) {
         std::vector<int> observed_tab_counts;
         for (const FrameBands& frame : frames) {
@@ -2098,36 +2003,25 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
         prior.staff_spacing);
     // 输出行是否有号行：单帧行用号行条墨迹率（FragmentInfo.number_ink），
     // 合并行用样本顶部 1/4 条带的墨迹率；不再用“任意一个墨点”判定。
-    // 输出行序按内容帧序（frame_order 是内容驱动顺序，与输入文件名顺序无关）：
-    // 先帧序位置，再 band；合并行取两帧较小位置。行序不依赖输入顺序。
+    // 行序：内容键全局排序——行内容 hash + 线数/竖线序列/弦距结构证据，与输入帧序无关；
+    // 同内容行已在上游去重，key 相同则保持稳定相对位置（无号行不因排序丢上下文）。
     std::vector<const RowCandidate*> ordered_rows;
     ordered_rows.reserve(rows.size());
     for (const RowCandidate& row : rows) {
         ordered_rows.push_back(&row);
     }
-    const auto row_frame_position = [&](const RowCandidate& row) {
-        int position = order_position(row.frame);
-        if (row.merged) {
-            const int lower_position = order_position(row.lower_frame);
-            if (position < 0) {
-                position = lower_position;
-            } else if (lower_position >= 0) {
-                position = std::min(position, lower_position);
-            }
-        }
-        return position;
+    const auto row_content_key = [&](const RowCandidate& row) {
+        const GrayImage& sample = row.merged ? row.sample : frames[row.frame].samples[row.band];
+        std::string key = hex8(content_hash_bytes(sample.pixels));
+        key += "|" + std::to_string(sample.width) + "x" + std::to_string(sample.height);
+        const SystemBand& band = frames[row.frame].bands[row.band];
+        key += "|s" + std::to_string(band.staff_lines) + "t" + std::to_string(band.tab_lines);
+        key += row.merged ? "|m" : "|c";
+        return key;
     };
     std::sort(ordered_rows.begin(), ordered_rows.end(),
               [&](const RowCandidate* left, const RowCandidate* right) {
-                  const int left_position = row_frame_position(*left);
-                  const int right_position = row_frame_position(*right);
-                  if (left_position != right_position) {
-                      return left_position < right_position;
-                  }
-                  if (left->band != right->band) {
-                      return left->band < right->band;
-                  }
-                  return left->frame < right->frame;
+                  return row_content_key(*left) < row_content_key(*right);
               });
     const auto output_row_has_number = [&](const RowCandidate& row) {
         if (row.merged) {
@@ -2379,8 +2273,6 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     if (row_count != nullptr) {
         *row_count = static_cast<int>(rows.size());
     }
-    const OrderedInputCheck order_check =
-        check_input_order(images, effective_min_overlap(options.min_overlap));
     PurifyWarning summary;
     summary.code = "row_mode_packed";
     summary.message = "row mode: " + std::to_string(images.size()) + " frames -> " +
@@ -2391,9 +2283,7 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                       std::to_string(unmerged_count) + " unmerged, " +
                       std::to_string(candidates.size() - rows.size()) +
                       " duplicates) -> " + std::to_string(rows.size()) + " unique rows on " +
-                      std::to_string(out.pages.size()) + " page(s); input order check=" +
-                      std::to_string(order_check.matched) +
-                      "/" + std::to_string(order_check.pairs);
+                      std::to_string(out.pages.size()) + " page(s);";
     summary.where = std::nullopt;
     out.warnings.push_back(std::move(summary));
     if (out.pages.empty()) {
@@ -2463,9 +2353,14 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     assembly["schema_version"] = 1;
     assembly["layer"] = "purify_stitch_assembly";
     assembly["domain"] = "video_row";
-    assembly["declared"] = {{"staff_lines", kRowCompleteStaffLines},
+    const int declared_staff_lines =
+        options.declared_staff_lines > 0 ? options.declared_staff_lines : kRowCompleteStaffLines;
+    assembly["declared"] = {{"staff_lines", declared_staff_lines},
                             {"tab_strings", complete_tab_lines},
-                            {"source", "layout_prior"}};
+                            {"source", options.declared_tab_strings > 0 ||
+                                           options.declared_staff_lines > 0
+                                           ? "recognition_declared"
+                                           : "fragment_statistics"}};
     assembly["fragments"] = std::move(assembly_fragments);
     assembly["authoritative_rows"] = std::move(assembly_authoritative);
     assembly["decisions"] = std::move(assembly_decisions);

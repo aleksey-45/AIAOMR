@@ -45,6 +45,14 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.system_stitch = value_of<bool>(*table, "system_stitch", options.system_stitch);
     options.row_mode = value_of<bool>(*table, "row_mode", options.row_mode);
     options.row_mode_force = value_of<bool>(*table, "row_mode_force", options.row_mode_force);
+    const std::string domain = value_of<std::string>(*table, "stitch_domain", "ordered_sequence");
+    if (domain == "scan") {
+        options.stitch_domain = StitchDomain::kScan;
+    } else if (domain == "video_row") {
+        options.stitch_domain = StitchDomain::kVideoRow;
+    } else {
+        options.stitch_domain = StitchDomain::kOrderedSequence;
+    }
     options.detect_systems = value_of<bool>(*table, "detect_systems", options.detect_systems);
     options.restack = value_of<bool>(*table, "restack", options.restack);
     options.system_margin_deg =

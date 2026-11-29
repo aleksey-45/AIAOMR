@@ -359,6 +359,17 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   页级 `page_adaptive_cut` 诊断删除；行外浮层抹白（绝对灰度）删除，交 UI/overlay 层。
 - assembly schema 仍为 v1（字段只增不减）。
 
+## 7.4 行模式 M4：显式 stitch_domain + 内容键行序
+
+- 输入域显式声明（`PurifyOptions.stitch_domain` / config `stitch_domain` / CLI `--stitch-domain`）：
+  `scan`、`ordered_sequence`、`video_row`；不再按文件名/帧数/顺序检测猜路径。
+  `video_row` 直接走行模式；`scan`/`ordered_sequence` 直接走旧顺序拼接（旧路径 PNG/skeleton 不变）。
+- recognition 声明进 stitch：profile.string_count → `declared_tab_strings`，profile.rows 的 staff
+  行数 → `declared_staff_lines`；未声明时回退 fragment 统计，未知=0 不猜（不再默认 4 弦）。
+- 行序改为内容键全局排序：行样本内容 hash + 采样尺寸 + 线数结构，稳定且与输入帧序无关；
+  去重/覆盖仍按内容键 + 结构证据。assembly `declared.source` 标记 `recognition_declared` 或
+  `fragment_statistics`，schema 仍为 v1。
+
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。

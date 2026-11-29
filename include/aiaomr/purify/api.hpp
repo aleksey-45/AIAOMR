@@ -111,6 +111,11 @@ struct PurifiedSet {
     PurifyReport report;
 };
 
+// 输入域（M4 显式声明；不由文件名/帧数猜）：
+//   scan=P/S 扫描/长图（旧路径），ordered_sequence=按捕获顺序排列的 V 截图（旧顺序拼接），
+//   video_row=V 视频截图逐行切分/去重（行模式）。
+enum class StitchDomain { kScan, kOrderedSequence, kVideoRow };
+
 struct PurifyOptions {
     bool enable_deskew{true};
     bool enable_denoise{true};     // normalize 的 3x3 中值去噪；关闭后只统一 RGB
@@ -133,10 +138,15 @@ struct PurifyOptions {
     // 排列（相邻帧系统带能可靠重叠/合并）：已有序输入自动回旧顺序拼接路径，保持逐字节
     // 既有输出；检测失败（乱序/缺帧）才真正走行模式。
     bool row_mode{true};
-    // 诊断/测试用：跳过“输入顺序可信”检测，强制走行模式（配置键 row_mode_force）。
+    // 已废弃（M4 起由 stitch_domain 显式声明）；保留字段仅兼容旧配置解析。
     bool row_mode_force{false};
     // 页面级 Mask 只服务 dump/review 证据（UI 区域叠加、report.coverage），下游层不读。
     // 默认不产：P 类本来恒全 0，V 类拼页用完即弃；开启后按页保留 1 B/px。
+    // M4：输入域显式声明（CLI --stitch-domain / configs stitch_domain）。
+    StitchDomain stitch_domain{StitchDomain::kOrderedSequence};
+    // M4：recognition 声明的行结构（V 行模式使用；0=未声明，退回 fragment 统计，不猜）。
+    int declared_staff_lines{0};
+    int declared_tab_strings{0};
     bool keep_page_mask{false};
     // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
     bool detect_systems{false};           // 关闭时 systems 为空，其余行为不变

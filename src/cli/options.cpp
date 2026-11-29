@@ -132,6 +132,9 @@ int run_cli(int argc, char** argv) {
                     "review root (default: assessment/review/<timestamp>)");
     run->add_option("--review-group", options.review_group, "single|P|V|S");
     run->add_flag("--json", options.json, "emit JSON events on stdout");
+    run->add_option("--stitch-domain", options.stitch_domain_arg,
+                   "purify: explicit input domain scan|ordered_sequence|video_row")
+        ->check(CLI::IsMember({"scan", "ordered_sequence", "video_row"}));
     run->add_flag("--stitch-gaps", options.stitch_gaps,
                     "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
     run->add_flag("--detect-systems", options.detect_systems,

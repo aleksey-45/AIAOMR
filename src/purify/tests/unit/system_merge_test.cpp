@@ -18,6 +18,7 @@ namespace {
 using aiaomr::common::Image;
 using aiaomr::purify::Mask;
 using aiaomr::purify::PurifyOptions;
+using aiaomr::purify::StitchDomain;
 using aiaomr::purify::PurifyWarning;
 using aiaomr::purify::detail::detect_system_bands;
 using aiaomr::purify::detail::detect_system_bands_by_spacing;
@@ -120,7 +121,7 @@ StitchOutput run_stitch(const std::vector<Image>& frames) {
     // P2.5 合并在系统识别路径上生效；默认关闭路径输出与 P2 保持逐字节一致。
     options.detect_systems = true;
     // 这些用例测旧顺序路径（P2.5、prepend、相邻去重）；行模式在下面的用例里单独测。
-    options.row_mode = false;
+    options.stitch_domain = StitchDomain::kOrderedSequence;
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
 }
@@ -128,17 +129,16 @@ StitchOutput run_stitch(const std::vector<Image>& frames) {
 StitchOutput run_stitch_rows(const std::vector<Image>& frames) {
     PurifyOptions options;
     options.detect_systems = true;
-    options.row_mode = true;
-    // 单元测试要直接测行模式本身，跳过“输入顺序可信”自动检测。
-    options.row_mode_force = true;
+    options.stitch_domain = StitchDomain::kVideoRow;
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
 }
 
 // 默认配置（row_mode=true 且不强制）：有序输入应自动回旧顺序路径，乱序才走行模式。
-StitchOutput run_stitch_auto(const std::vector<Image>& frames) {
+StitchOutput run_stitch_domain(const std::vector<Image>& frames, StitchDomain domain) {
     PurifyOptions options;
     options.detect_systems = true;
+    options.stitch_domain = domain;
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
 }
@@ -352,15 +352,15 @@ TEST_CASE("row mode: 乱序帧只保留完整行、跨帧去重后打包成页",
     }
 }
 
-TEST_CASE("row mode: 有序输入自动回旧拼接路径、乱序才走行模式", "[purify][system][row]") {
+TEST_CASE("stitch_domain 显式分派：ordered_sequence 走旧路径、video_row 走行模式",
+          "[purify][system][row][domain]") {
     const Image canvas = make_page_canvas();
     const Image upper = crop_rows(canvas, 0, 900);
     const Image lower = crop_rows(canvas, 400, 1000);
     const std::vector<Image> ordered{upper, lower};
 
-    // 有序输入：相邻帧系统带能对上 → 跳过行模式，输出与 row_mode=false 旧路径一致。
-    const StitchOutput auto_ordered = run_stitch_auto(ordered);
-    CHECK(count_warnings(auto_ordered, "row_mode_skipped_ordered_input") == 1);
+    // ordered_sequence：直接旧顺序拼接，不产生行模式 warning、输出与 row_mode=false 一致。
+    const StitchOutput auto_ordered = run_stitch_domain(ordered, StitchDomain::kOrderedSequence);
     CHECK(count_warnings(auto_ordered, "row_mode_packed") == 0);
     CHECK(count_warnings(auto_ordered, "row_partial_merged") == 0);
     CHECK(count_warnings(auto_ordered, "row_partial_covered") == 0);
@@ -373,13 +373,12 @@ TEST_CASE("row mode: 有序输入自动回旧拼接路径、乱序才走行模�
         CHECK(auto_ordered.pages[index].image.width == old_path.pages[index].image.width);
     }
 
-    // 乱序输入：首帧是另一页（行距不同、内容无关），相邻检测失败 → 走行模式。
+    // video_row：显式声明为视频截图，直接走行模式（无需顺序检测）。
     Image other = blank_page(kWidth, 900);
     paint_system(other, 60, 18, 24, 21);
     paint_system(other, 380, 18, 24, 22);
     paint_system(other, 700, 18, 24, 23);
     const std::vector<Image> shuffled{other, upper};
-    const StitchOutput auto_shuffled = run_stitch_auto(shuffled);
-    CHECK(count_warnings(auto_shuffled, "row_mode_skipped_ordered_input") == 0);
+    const StitchOutput auto_shuffled = run_stitch_domain(shuffled, StitchDomain::kVideoRow);
     CHECK(count_warnings(auto_shuffled, "row_mode_packed") == 1);
 }
