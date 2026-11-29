@@ -12,7 +12,116 @@
     23,
     24
   ],
-  "annotations": [],
+  "annotations": [
+    {
+      "cell": 5,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "structural",
+      "bbox": [
+        325,
+        10,
+        334,
+        27
+      ],
+      "content": {
+        "guess": "other",
+        "area": 57,
+        "ink_ratio": 0.13725490196078433
+      },
+      "evidence": "staff 带左侧/顶部竖线残影=小节线/结构线"
+    },
+    {
+      "cell": 5,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "compression",
+      "bbox": [
+        209,
+        225,
+        219,
+        233
+      ],
+      "content": {
+        "guess": "tab_digit",
+        "area": 34,
+        "ink_ratio": 0.175
+      },
+      "evidence": "TAB 带 8x9 小残差，属括号/连音符局部压缩噪声，非漏检数字"
+    },
+    {
+      "cell": 5,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "structural",
+      "bbox": [
+        2,
+        13,
+        4,
+        28
+      ],
+      "content": {
+        "guess": "other",
+        "area": 26,
+        "ink_ratio": 0.7666666666666667
+      },
+      "evidence": "左边缘细长竖线=小节线"
+    },
+    {
+      "cell": 9,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "structural",
+      "bbox": [
+        2,
+        16,
+        9,
+        28
+      ],
+      "content": {
+        "guess": "other",
+        "area": 39,
+        "ink_ratio": 0.21428571428571427
+      },
+      "evidence": "左边缘细长竖线=小节线"
+    },
+    {
+      "cell": 9,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "structural",
+      "bbox": [
+        473,
+        10,
+        481,
+        16
+      ],
+      "content": {
+        "guess": "other",
+        "area": 26,
+        "ink_ratio": 0.2916666666666667
+      },
+      "evidence": "小残差为结构线片段"
+    },
+    {
+      "cell": 12,
+      "label": "benign",
+      "kind": "other",
+      "benign_kind": "structural",
+      "bbox": [
+        2,
+        10,
+        9,
+        28
+      ],
+      "content": {
+        "guess": "other",
+        "area": 65,
+        "ink_ratio": 0.2698412698412698
+      },
+      "evidence": "左边缘细长竖线=小节线"
+    }
+  ],
   "audit_missed": [
     {
       "cell": 18,
@@ -25,5 +134,5 @@
       "evidence": "crop 目视 staff 带可见弧；staff.json cell23 connectors=[]（audit 未出候选）"
     }
   ],
-  "notes": "Phase0 小集：抽样 6 个 cell（含 watermark/UI 高残差 cells 18/23/24 与正常 tie cell 5/9/12）。cells 18-24 的 uncovered ink 主要为 B 站 UI/水印（benign，audit 已抑制候选），但其中可见弧未被 staff connector 检出，记为 audit_missed。audit 候选 0 → precision 无分母、recall=0/2。"
+  "notes": "Phase0 小集（task-45 重新锚定 fixed dump）：抽样 6 cell。cells 18/23/24 高 uncovered ink 主要为 B 站 UI/水印且 audit 抑制候选；cells 5/9/12 的候选为小节线/结构/压缩噪声，标 benign（label-aware P 不计 FP）。cell18/23 可见弧未被 staff connector 检出，记 audit_missed。audit 真实漏检未穷举。"
 }

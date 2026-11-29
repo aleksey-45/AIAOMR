@@ -96,20 +96,34 @@ def validate_audit_truth(data: Any) -> list[str]:
         cell = item.get("cell")
         if not isinstance(cell, int) or cell not in sampled:
             errors.append(f"{where}.cell 必须是 sampled_cells 内的 int")
-        label = item.get("label")
+        # label（新）或 verdict（旧命名）二选一；benign 不计 FP 的 label-aware 口径依赖它。
+        label = item.get("label", item.get("verdict"))
         if label not in LABELS:
-            errors.append(f"{where}.label={label!r} 不在 {LABELS}")
+            errors.append(f"{where}.label/verdict={label!r} 不在 {LABELS}")
         if item.get("kind") not in KINDS:
             errors.append(f"{where}.kind={item.get('kind')!r} 不在 {KINDS}")
         if label == "benign" and item.get("benign_kind") not in BENIGN_KINDS:
             errors.append(f"{where}.benign_kind 必须是 {BENIGN_KINDS} 之一")
+        content = item.get("content")
+        if content is not None:
+            if not isinstance(content, dict):
+                errors.append(f"{where}.content 必须是 object")
+            else:
+                if content.get("guess") is not None \
+                        and not isinstance(content.get("guess"), str):
+                    errors.append(f"{where}.content.guess 必须是字符串")
+                if content.get("area") is not None:
+                    try:
+                        float(content["area"])
+                    except (TypeError, ValueError):
+                        errors.append(f"{where}.content.area 必须是数字")
         ref = item.get("candidate_ref")
         if ref is not None:
             if not isinstance(ref, dict) or not isinstance(ref.get("cell"), int) \
                     or not isinstance(ref.get("ordinal"), int):
                 errors.append(f"{where}.candidate_ref 必须是 {{cell:int, ordinal:int}}")
         elif _pair(item.get("bbox")) is None:
-            errors.append(f"{where} 需要 candidate_ref 或 bbox")
+            errors.append(f"{where} 需要 bbox（推荐）或 candidate_ref（已弃用）")
         if not isinstance(item.get("evidence"), str) or not item["evidence"]:
             errors.append(f"{where}.evidence 必须是非空字符串（标注依据）")
     missed = data.get("audit_missed") or []

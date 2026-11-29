@@ -35,10 +35,6 @@
   "annotations": [
     {
       "cell": 3,
-      "candidate_ref": {
-        "cell": 3,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -48,14 +44,15 @@
         245
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字（数字状残差）"
+      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字（数字状残差）",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 16,
-      "candidate_ref": {
-        "cell": 16,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -65,14 +62,15 @@
         256
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字"
+      "evidence": "TAB 带 11x12 数字大小 bbox；measure columns 未覆盖该数字",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 23,
-      "candidate_ref": {
-        "cell": 23,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -82,14 +80,15 @@
         260
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 75,
+        "ink_ratio": 0.2727272727272727
+      }
     },
     {
       "cell": 56,
-      "candidate_ref": {
-        "cell": 56,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -99,14 +98,15 @@
         170
       ],
       "guess": "other",
-      "evidence": "crop 目视 staff 带可见 tie/slur 弧；staff.json connectors=[]（弧未检出）"
+      "evidence": "crop 目视 staff 带可见 tie/slur 弧；staff.json connectors=[]（弧未检出）",
+      "content": {
+        "guess": "other",
+        "area": 185,
+        "ink_ratio": 0.0425531914893617
+      }
     },
     {
       "cell": 64,
-      "candidate_ref": {
-        "cell": 64,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -116,14 +116,15 @@
         280
       ],
       "guess": "tab_digit",
-      "evidence": "tab.png 印刷 1 (1) 1 1，measure cell 仅检测 2 列；两处数字残差"
+      "evidence": "tab.png 印刷 1 (1) 1 1，measure cell 仅检测 2 列；两处数字残差",
+      "content": {
+        "guess": "tab_digit",
+        "area": 71,
+        "ink_ratio": 0.2878787878787879
+      }
     },
     {
       "cell": 64,
-      "candidate_ref": {
-        "cell": 64,
-        "ordinal": 1
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -133,31 +134,33 @@
         280
       ],
       "guess": "tab_digit",
-      "evidence": "同上：tab.png 印刷 4 个数字，检测 2 列"
+      "evidence": "同上：tab.png 印刷 4 个数字，检测 2 列",
+      "content": {
+        "guess": "tab_digit",
+        "area": 71,
+        "ink_ratio": 0.2878787878787879
+      }
     },
     {
       "cell": 75,
-      "candidate_ref": {
-        "cell": 75,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
-        499,
-        312,
-        513,
+        493,
+        304,
+        516,
         326
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 14x14 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 14x14 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 163,
+        "ink_ratio": 0.1976284584980237
+      }
     },
     {
       "cell": 78,
-      "candidate_ref": {
-        "cell": 78,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -167,14 +170,15 @@
         245
       ],
       "guess": "tab_digit",
-      "evidence": "tab.png 印刷 1 (1) 1 3 5，检测 3 列；数字残差"
+      "evidence": "tab.png 印刷 1 (1) 1 3 5，检测 3 列；数字残差",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.27972027972027974
+      }
     },
     {
       "cell": 78,
-      "candidate_ref": {
-        "cell": 78,
-        "ordinal": 1
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -184,14 +188,15 @@
         245
       ],
       "guess": "tab_digit",
-      "evidence": "同上：检测 3 列 < 印刷 5 数字"
+      "evidence": "同上：检测 3 列 < 印刷 5 数字",
+      "content": {
+        "guess": "tab_digit",
+        "area": 75,
+        "ink_ratio": 0.2727272727272727
+      }
     },
     {
       "cell": 82,
-      "candidate_ref": {
-        "cell": 82,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -201,32 +206,34 @@
         260
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 11x13 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.27972027972027974
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 0
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
-        874,
+        758,
         290,
         908,
         311
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 B 站关注/标题 UI 文字残影",
-      "benign_kind": "ui"
+      "benign_kind": "ui",
+      "content": {
+        "guess": "tab_digit",
+        "area": 874,
+        "ink_ratio": 0.18825396825396826
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 1
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -237,14 +244,15 @@
       ],
       "guess": "tab_digit",
       "evidence": "TAB 带竖直细长线段(5x52)=小节线/结构线，非漏检数字",
-      "benign_kind": "structural"
+      "benign_kind": "structural",
+      "content": {
+        "guess": "tab_digit",
+        "area": 225,
+        "ink_ratio": 0.8653846153846154
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 2
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -255,14 +263,15 @@
       ],
       "guess": "tab_digit",
       "evidence": "同小节线残影",
-      "benign_kind": "structural"
+      "benign_kind": "structural",
+      "content": {
+        "guess": "tab_digit",
+        "area": 220,
+        "ink_ratio": 0.8269230769230769
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 3
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -273,14 +282,15 @@
       ],
       "guess": "tab_digit",
       "evidence": "同小节线残影",
-      "benign_kind": "structural"
+      "benign_kind": "structural",
+      "content": {
+        "guess": "tab_digit",
+        "area": 203,
+        "ink_ratio": 0.7807692307692308
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 4
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -291,14 +301,15 @@
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 UI 文字残影",
-      "benign_kind": "ui"
+      "benign_kind": "ui",
+      "content": {
+        "guess": "tab_digit",
+        "area": 190,
+        "ink_ratio": 0.25396825396825395
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 5
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -313,10 +324,6 @@
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 6
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -326,32 +333,34 @@
         274
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x13 数字大小 bbox；印刷数字数多于检测列数"
+      "evidence": "TAB 带 11x13 数字大小 bbox；印刷数字数多于检测列数",
+      "content": {
+        "guess": "tab_digit",
+        "area": 85,
+        "ink_ratio": 0.35664335664335667
+      }
     },
     {
       "cell": 84,
-      "candidate_ref": {
-        "cell": 84,
-        "ordinal": 7
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
-        2343,
-        299,
-        2353,
+        2336,
+        290,
+        2435,
         311
       ],
       "guess": "tab_digit",
       "evidence": "crop 底部 UI/水印残影",
-      "benign_kind": "ui"
+      "benign_kind": "ui",
+      "content": {
+        "guess": "tab_digit",
+        "area": 391,
+        "ink_ratio": 0.10582010582010581
+      }
     },
     {
       "cell": 87,
-      "candidate_ref": {
-        "cell": 87,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -361,14 +370,15 @@
         249
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 98,
-      "candidate_ref": {
-        "cell": 98,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -378,14 +388,15 @@
         301
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 11x12 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 103,
-      "candidate_ref": {
-        "cell": 103,
-        "ordinal": 0
-      },
       "label": "benign",
       "kind": "other",
       "bbox": [
@@ -396,14 +407,15 @@
       ],
       "guess": "other",
       "evidence": "warning residual_ambiguous_structural；梁/结构残影",
-      "benign_kind": "structural"
+      "benign_kind": "structural",
+      "content": {
+        "guess": "other",
+        "area": 1185,
+        "ink_ratio": 0.5380804953560372
+      }
     },
     {
       "cell": 119,
-      "candidate_ref": {
-        "cell": 119,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -413,14 +425,15 @@
         160
       ],
       "guess": "other",
-      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]",
+      "content": {
+        "guess": "other",
+        "area": 167,
+        "ink_ratio": 0.039473684210526314
+      }
     },
     {
       "cell": 132,
-      "candidate_ref": {
-        "cell": 132,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "other",
       "bbox": [
@@ -430,14 +443,15 @@
         37
       ],
       "guess": "other",
-      "evidence": "staff 上方印刷符号（装饰/连音记号），staff 输出未覆盖"
+      "evidence": "staff 上方印刷符号（装饰/连音记号），staff 输出未覆盖",
+      "content": {
+        "guess": "other",
+        "area": 281,
+        "ink_ratio": 0.11190476190476191
+      }
     },
     {
       "cell": 133,
-      "candidate_ref": {
-        "cell": 133,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "other",
       "bbox": [
@@ -447,14 +461,15 @@
         37
       ],
       "guess": "other",
-      "evidence": "staff 上方印刷符号，staff 输出未覆盖"
+      "evidence": "staff 上方印刷符号，staff 输出未覆盖",
+      "content": {
+        "guess": "other",
+        "area": 277,
+        "ink_ratio": 0.11463414634146342
+      }
     },
     {
       "cell": 163,
-      "candidate_ref": {
-        "cell": 163,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -464,14 +479,15 @@
         239
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 70,
+        "ink_ratio": 0.2803030303030303
+      }
     },
     {
       "cell": 164,
-      "candidate_ref": {
-        "cell": 164,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -481,14 +497,15 @@
         239
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 70,
+        "ink_ratio": 0.2803030303030303
+      }
     },
     {
       "cell": 172,
-      "candidate_ref": {
-        "cell": 172,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -498,14 +515,15 @@
         249
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 77,
+        "ink_ratio": 0.3409090909090909
+      }
     },
     {
       "cell": 172,
-      "candidate_ref": {
-        "cell": 172,
-        "ordinal": 1
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -515,14 +533,15 @@
         249
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 178,
-      "candidate_ref": {
-        "cell": 178,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -532,14 +551,15 @@
         160
       ],
       "guess": "other",
-      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]",
+      "content": {
+        "guess": "other",
+        "area": 166,
+        "ink_ratio": 0.041463414634146344
+      }
     },
     {
       "cell": 179,
-      "candidate_ref": {
-        "cell": 179,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -549,14 +569,15 @@
         248
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 76,
+        "ink_ratio": 0.3333333333333333
+      }
     },
     {
       "cell": 180,
-      "candidate_ref": {
-        "cell": 180,
-        "ordinal": 0
-      },
       "label": "unknown",
       "kind": "other",
       "bbox": [
@@ -566,14 +587,15 @@
         209
       ],
       "guess": "rest",
-      "evidence": "rest 形状残差但 rests.json 该格仅 rest_near_note evidence，无法判定漏检/结构噪声"
+      "evidence": "rest 形状残差但 rests.json 该格仅 rest_near_note evidence，无法判定漏检/结构噪声",
+      "content": {
+        "guess": "rest",
+        "area": 176,
+        "ink_ratio": 0.14102564102564102
+      }
     },
     {
       "cell": 181,
-      "candidate_ref": {
-        "cell": 181,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -583,31 +605,33 @@
         245
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 74,
+        "ink_ratio": 0.3106060606060606
+      }
     },
     {
       "cell": 182,
-      "candidate_ref": {
-        "cell": 182,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
         466,
         233,
-        482,
-        245
+        483,
+        259
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 16x12 数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带 16x12 数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 175,
+        "ink_ratio": 0.2239819004524887
+      }
     },
     {
       "cell": 185,
-      "candidate_ref": {
-        "cell": 185,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "arc",
       "bbox": [
@@ -617,14 +641,15 @@
         157
       ],
       "guess": "other",
-      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]"
+      "evidence": "crop 目视 staff 带可见弧；staff connectors=[]",
+      "content": {
+        "guess": "other",
+        "area": 164,
+        "ink_ratio": 0.044929396662387676
+      }
     },
     {
       "cell": 186,
-      "candidate_ref": {
-        "cell": 186,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -634,14 +659,15 @@
         226
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 72,
+        "ink_ratio": 0.35537190082644626
+      }
     },
     {
       "cell": 186,
-      "candidate_ref": {
-        "cell": 186,
-        "ordinal": 1
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
@@ -651,24 +677,30 @@
         226
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带数字大小 bbox；检测列未覆盖"
+      "evidence": "TAB 带数字大小 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 72,
+        "ink_ratio": 0.35537190082644626
+      }
     },
     {
       "cell": 188,
-      "candidate_ref": {
-        "cell": 188,
-        "ordinal": 0
-      },
       "label": "true_miss",
       "kind": "tab_digit",
       "bbox": [
-        239,
-        292,
+        236,
+        284,
         260,
         307
       ],
       "guess": "tab_digit",
-      "evidence": "TAB 带 21x15 数字块 bbox；检测列未覆盖"
+      "evidence": "TAB 带 21x15 数字块 bbox；检测列未覆盖",
+      "content": {
+        "guess": "tab_digit",
+        "area": 206,
+        "ink_ratio": 0.20471014492753623
+      }
     }
   ],
   "audit_missed": [
@@ -678,5 +710,5 @@
       "evidence": "crop 右侧 staff 带可见连音/延音弧，但 audit.json 该格无 staff 带候选（audit FN）"
     }
   ],
-  "notes": "Phase0 小集：覆盖当前 da_shi 全部 37 个 audit 候选所在 26 个 cell + 1 个 audit 未出候选的可见弧 (cell84，计入 audit_missed)。标注依据：crop/staff/tab 裁片目视 + measure.json columns / rests.json / staff.json connectors 对账；label=true_miss 表示真实印刷内容漏检，benign 表示 UI/结构/压缩噪声，unknown 排除出 precision 分母。"
+  "notes": "Phase0 小集：覆盖当前 da_shi 全部 37 个 audit 候选所在 26 个 cell + 1 个 audit 未出候选的可见弧 (cell84，计入 audit_missed)。标注依据：crop/staff/tab 裁片目视 + measure.json columns / rests.json / staff.json connectors 对账；label=true_miss 表示真实印刷内容漏检，benign 表示 UI/结构/压缩噪声，unknown 排除出 precision 分母。 M3 task-45：truth 已从 candidate_ref 序号改为 bbox/content 证据匹配（fixed dump 重新锚定 bbox）；"
 }
