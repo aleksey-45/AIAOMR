@@ -11,7 +11,6 @@
 #include "deskew/rotate.hpp"
 #include "internal/image_ops.hpp"
 #include "internal/page_ops.hpp"
-#include "mask/overlay.hpp"
 #include "normalize/color.hpp"
 #include "normalize/denoise.hpp"
 #include "normalize/orientation.hpp"
@@ -30,7 +29,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     }
     // 缩放上限：max_side_px 是硬上限；给定 TAB 弦组块下限时再收紧，
     // 保证缩完最小的一组 TAB 仍有 target_tab_band_px 高。只缩不放。
-    int side = options.max_side_px;
+    int side = effective_input_max_side(options);
     if (options.target_tab_band_px > 0 && tab_band_px > 0) {
         const double allowed = static_cast<double>(options.target_tab_band_px) /
                                static_cast<double>(tab_band_px);
@@ -45,7 +44,6 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     if (options.enable_denoise) {
         detail::median_denoise(working);
     }
-    Mask page_mask = detail::make_mask(working.width, working.height);
     auto content = detail::find_content_box(working, options.content_margin);
     if (!content) {
         return content.error();
@@ -70,9 +68,6 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
                 return rotated.error();
             }
             working = rotated.take();
-            if (auto rotated_mask = detail::rotate_mask_nearest(page_mask, angle); rotated_mask) {
-                page_mask = rotated_mask.take();
-            }
             auto rotated_content = detail::find_content_box(working, options.content_margin);
             if (rotated_content) {
                 box = rotated_content.value();
@@ -84,8 +79,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
         }
     }
     // 旋转白底扩边会让画布重新超过 max_side_px；这里统一再收敛一次（不二次旋转）。
-    // content/mask 与 image 同步缩放，保证三者在同一页面坐标下。
-    const int max_side = detail::effective_max_side(options.max_side_px);
+    // content 与 image 同步缩放，保证两者在同一页面坐标下。
+    const int max_side = effective_input_max_side(options);
     const int longest = std::max(working.width, working.height);
     if (longest > max_side) {
         const double scale = static_cast<double>(max_side) / static_cast<double>(longest);
@@ -95,10 +90,6 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             box, static_cast<double>(width) / static_cast<double>(working.width),
             static_cast<double>(height) / static_cast<double>(working.height), width, height);
         working = detail::resize_rgb(working, width, height);
-        page_mask = detail::resize_mask(page_mask, width, height);
-        if (page_mask.empty()) {
-            page_mask = detail::make_mask(width, height);
-        }
         // 缩放后重算 content 更贴近输出页；失败则保留比例缩放结果。
         if (auto recalculated = detail::find_content_box(working, options.content_margin);
             recalculated) {
@@ -114,7 +105,6 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     PurifiedPage page;
     page.image = std::move(working);
     page.content = box;
-    page.mask = std::move(page_mask);
     page.source_id = frame_source_id(0);
     return page;
 }

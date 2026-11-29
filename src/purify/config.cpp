@@ -39,6 +39,14 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.max_ui_cover = value_of<double>(*table, "max_ui_cover", options.max_ui_cover);
     options.content_margin = value_of<double>(*table, "content_margin", options.content_margin);
     options.max_side_px = value_of<int>(*table, "max_side_px", options.max_side_px);
+    // 拆分后的显式键；缺省 0 = 旧行为（由 max_side_px/CLI 类默认决定）。
+    options.input_max_side_px =
+        value_of<int>(*table, "input_max_side_px", options.input_max_side_px);
+    options.page_max_side_px = value_of<int>(*table, "page_max_side_px", options.page_max_side_px);
+    if (options.page_max_side_px > 0) {
+        // deprecated 旧字段镜像 page：输出侧尚未迁移的调用方（stitch/restack）语义正确。
+        options.max_side_px = options.page_max_side_px;
+    }
     options.target_tab_band_px =
         value_of<int>(*table, "target_tab_band_px", options.target_tab_band_px);
     options.max_pages = value_of<int>(*table, "max_pages", options.max_pages);
@@ -53,6 +61,10 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     } else {
         options.stitch_domain = StitchDomain::kOrderedSequence;
     }
+    options.preserve_input_pages =
+        value_of<bool>(*table, "preserve_input_pages", options.preserve_input_pages);
+    options.music_roi_trim =
+        value_of<bool>(*table, "music_roi_trim", options.music_roi_trim);
     options.detect_systems = value_of<bool>(*table, "detect_systems", options.detect_systems);
     options.restack = value_of<bool>(*table, "restack", options.restack);
     options.system_margin_deg =

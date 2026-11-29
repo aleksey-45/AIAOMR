@@ -141,6 +141,10 @@ int run_cli(int argc, char** argv) {
                   "purify: detect score systems and emit systems[]");
     run->add_flag("--restack", options.restack,
                   "purify: restack pages into score-only systems (implies --detect-systems)");
+    run->add_option("--input-max-side-px", options.input_max_side_px,
+                    "purify: input downscale longest side in px (0=class default: P 8192, V/S 4096)");
+    run->add_option("--page-max-side-px", options.page_max_side_px,
+                    "purify: output page longest side in px (0=class default: P 8192, V/S 4096)");
 
     // 开发/测试入口：ScoreDocument JSON -> .gp5；M4 装配接上前的旁路，不读图。
     std::string score_doc_path;

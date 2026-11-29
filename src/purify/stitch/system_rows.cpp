@@ -1260,7 +1260,7 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     if (page_width < 2) {
         return out;
     }
-    const int max_stitch_height = effective_max_side(options.max_side_px);
+    const int max_stitch_height = effective_page_max_side(options);
 
     // 帧灰度按需构建（只有存在 partial 的帧 / 其配对候选帧才需要）。
     std::vector<GrayImage> grays(frames.size());

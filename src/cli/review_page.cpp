@@ -166,7 +166,7 @@ common::ReviewItem slide_review_item(const measure::Evidence& evidence,
                                      const common::Rect& frame) {
     common::ReviewItem item;
     item.kind = "slide";
-    item.color = "#FFB300";
+    item.color = "#FFD400";  // 滑音/斜线统一黄色，便于和紫色横梁区分
     item.label = evidence.label;
     item.bbox = offset_rect(evidence.box, frame);
     if (evidence.points.size() >= 2) {
@@ -188,7 +188,7 @@ common::ReviewItem connector_review_item(const measure::ConnectorMark& connector
     const bool slur = connector.kind == "slur";
     common::ReviewItem item;
     item.kind = slur ? "staff_slur" : "staff_tie";
-    item.color = slur ? "#3D5AFE" : "#00BCD4";
+    item.color = "#FFD400";  // tie/slur 弧统一黄色
     item.label = "";
     item.bbox = offset_rect(connector.box, common::Rect{dx, dy, 0, 0});
     if (connector.points.size() >= 2) {
@@ -605,7 +605,6 @@ void write_page_review(const purify::PurifiedSet& purified,
                        std::size_t max_pages) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
-    std::map<int, const measure::CoverageAudit*> audits_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     if (symbols != nullptr) {
         for (const measure::StaffSymbols& item : *symbols) {
@@ -618,9 +617,6 @@ void write_page_review(const purify::PurifiedSet& purified,
         }
         for (const measure::RestData& data : measure_result->rests) {
             rests_by_index[data.index] = &data;
-        }
-        for (const measure::CoverageAudit& audit : measure_result->audits) {
-            audits_by_index[audit.index] = &audit;
         }
     }
 
@@ -783,7 +779,7 @@ void write_page_review(const purify::PurifiedSet& purified,
                             label = evidence.label;
                         } else if (tie) {
                             kind = "tie";
-                            color = "#00ACC1";
+                            color = "#FFD400";
                             label = evidence.label;
                         } else if (mute) {
                             kind = "tab_mute";
@@ -809,20 +805,8 @@ void write_page_review(const purify::PurifiedSet& purified,
                                  crop->system);
                     }
                 }
-                // 残差墨迹审计候选：只在非空时画红框；P/hanabi 候选为 0 时输出逐字节不变。
-                const auto audit_it = audits_by_index.find(crop->index);
-                if (audit_it != audits_by_index.end()) {
-                    for (const measure::ResidualCandidate& candidate :
-                         audit_it->second->candidates) {
-                        const std::string label =
-                            "uncovered " +
-                            std::string(measure::residual_guess_name(candidate.guess));
-                        add_item(common::ReviewItem{
-                                     "abstain", offset_rect(candidate.box, crop->box),
-                                     "#FF3B30", label, std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                }
+                // review 只画检测证据（purify/skeleton/staff/measure）；audit 数据仅离线生成，不引用。
+
                 const auto rest_it = rests_by_index.find(crop->index);
                 if (rest_it == rests_by_index.end()) {
                     continue;

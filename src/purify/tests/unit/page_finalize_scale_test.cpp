@@ -1,0 +1,138 @@
+#include "catch_amalgamated.hpp"
+
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+
+#include "../../page_finalize.hpp"
+#include "../../stitch/overlap.hpp"
+
+namespace {
+
+using aiaomr::common::Image;
+using aiaomr::purify::Mask;
+using aiaomr::purify::PurifyOptions;
+using aiaomr::purify::PurifyWarning;
+using aiaomr::purify::PurifiedSet;
+using aiaomr::purify::detail::StitchedPage;
+using aiaomr::purify::detail::append_stitched_pages;
+
+// 白底 + 全宽横线（模拟谱线）：thickness 行墨、间隔 spacing 行。
+Image staff_lines_page(int width, int height, int spacing, int thickness) {
+    Image image;
+    image.width = width;
+    image.height = height;
+    image.channels = 3;
+    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3,
+                        255);
+    for (int y = spacing; y + thickness < height; y += spacing) {
+        for (int row = y; row < y + thickness; ++row) {
+            for (int x = 0; x < width; ++x) {
+                uint8_t* pixel = image.pixel(x, row);
+                pixel[0] = 30;
+                pixel[1] = 30;
+                pixel[2] = 30;
+            }
+        }
+    }
+    return image;
+}
+
+PurifyOptions options_for(int max_side, bool evaluation_mode = false) {
+    PurifyOptions options;
+    options.enable_deskew = false;
+    options.enable_denoise = false;
+    options.target_tab_band_px = 0;
+    options.max_side_px = max_side;
+    options.keep_page_mask = false;
+    options.evaluation_mode = evaluation_mode;
+    return options;
+}
+
+bool has_warning(const std::vector<PurifyWarning>& warnings, const std::string& code) {
+    for (const PurifyWarning& warning : warnings) {
+        if (warning.code == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
+}  // namespace
+
+TEST_CASE("页面收口：超 max_side 先按 seams 切页，不缩放", "[purify][finalize]") {
+    PurifiedSet set;
+    StitchedPage stitched_page;
+    stitched_page.image = staff_lines_page(200, 1000, 10, 1);
+    stitched_page.seams = {500};
+    std::vector<StitchedPage> pages{std::move(stitched_page)};
+    aiaomr::purify::detail::StitchOutput stitched;
+    stitched.pages = std::move(pages);
+    const std::array<int, 1> source_map{0};
+    append_stitched_pages(stitched, source_map, "frame_", options_for(600), set);
+
+    REQUIRE(set.pages.size() == 2);
+    CHECK(set.pages[0].image.height == 500);
+    CHECK(set.pages[1].image.height == 500);
+    CHECK(has_warning(set.report.warnings, "page_split"));
+    CHECK_FALSE(has_warning(set.report.warnings, "page_scaled"));
+    CHECK_FALSE(set.report.degraded);
+}
+
+TEST_CASE("页面收口：无法切页时缩放并给 page_scaled/尺度守卫", "[purify][finalize]") {
+    PurifiedSet set;
+    StitchedPage stitched_page;
+    stitched_page.image = staff_lines_page(200, 1000, 10, 1);
+    // 无 seam：只能整页缩放；10px 线距 * 0.6 = 6px < 最小 8px、1px 线厚 * 0.6 < 1px。
+    aiaomr::purify::detail::StitchOutput stitched;
+    stitched.pages.push_back(std::move(stitched_page));
+    const std::array<int, 1> source_map{0};
+    append_stitched_pages(stitched, source_map, "frame_", options_for(600), set);
+
+    REQUIRE(set.pages.size() == 1);
+    CHECK(set.pages[0].image.height <= 600);
+    REQUIRE(has_warning(set.report.warnings, "page_scaled"));
+    CHECK(has_warning(set.report.warnings, "page_scale_degraded"));
+    CHECK(set.report.degraded);
+    bool has_metrics = false;
+    for (const PurifyWarning& warning : set.report.warnings) {
+        if (warning.code == "page_scaled" &&
+            warning.message.find("line_thickness=") != std::string::npos &&
+            warning.message.find("staff_spacing=") != std::string::npos) {
+            has_metrics = true;
+        }
+    }
+    CHECK(has_metrics);
+}
+
+TEST_CASE("页面收口：评估模式 UI 覆盖过高标 degraded", "[purify][finalize]") {
+    PurifiedSet set;
+    set.report.warnings.push_back({"mask_high_coverage", "ui mask covers 0.55", std::nullopt});
+    StitchedPage stitched_page;
+    stitched_page.image = staff_lines_page(200, 300, 10, 1);
+    aiaomr::purify::detail::StitchOutput stitched;
+    stitched.pages.push_back(std::move(stitched_page));
+    const std::array<int, 1> source_map{0};
+    append_stitched_pages(stitched, source_map, "frame_", options_for(4096, true), set);
+
+    CHECK(set.report.degraded);
+    CHECK(has_warning(set.report.warnings, "ui_cover_degraded"));
+}
+
+TEST_CASE("页面收口：评估模式关闭时 UI 覆盖只保留原 warning", "[purify][finalize]") {
+    PurifiedSet set;
+    set.report.warnings.push_back({"mask_high_coverage", "ui mask covers 0.55", std::nullopt});
+    StitchedPage stitched_page;
+    stitched_page.image = staff_lines_page(200, 300, 10, 1);
+    aiaomr::purify::detail::StitchOutput stitched;
+    stitched.pages.push_back(std::move(stitched_page));
+    const std::array<int, 1> source_map{0};
+    append_stitched_pages(stitched, source_map, "frame_", options_for(4096, false), set);
+
+    CHECK_FALSE(set.report.degraded);
+    CHECK_FALSE(has_warning(set.report.warnings, "ui_cover_degraded"));
+}

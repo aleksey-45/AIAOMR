@@ -136,8 +136,8 @@ eview_render_pages）。它只覆盖画布绘制，
 | 符干 | 品红 | `#FF00FF` | 外接框 1 px |
 | 横梁 | 亮紫 | `#C77DFF` | 四边形 70% 填充 + 1 px 轮廓 |
 | 符尾 | 亮粉 | `#F48FB1` | 中心线粗带 70% 填充 |
-| 连音弧 tie | 青 | `#00BCD4` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_tie`）；无折线退化外接框 2 px；无标签 |
-| 连奏弧 slur | 蓝 | `#3D5AFE` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_slur`）；无折线退化外接框 2 px；无标签 |
+| 连音弧 tie | 黄 | `#FFD400` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_tie`）；无折线退化外接框 2 px；无标签 |
+| 连奏弧 slur | 黄 | `#FFD400` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_slur`）；无折线退化外接框 2 px；无标签 |
 | 附点 | 绿 | `#00FF00` | 只把点本身的墨迹 100% 染绿（无框/无标签；双附点各一） |
 | 临时记号 ♯/♭/♮ | 绿 | `#00FF00` | 只把字形墨迹 100% 染绿（无框/无标签；谱线像素不染） |
 | 休止附点 | 绿 | `#00FF00` | 只把点墨迹 100% 染绿（dotted rest） |
@@ -146,9 +146,9 @@ eview_render_pages）。它只覆盖画布绘制，
 | TAB 数字块 | 橙 | `#F28C28` | 外接框 2 px |
 | 数字块 label | 橙 | `#F28C28` | `<弦字母>:<品>`，4/3/2/1 弦 = G/D/A/E（如 `G:4`、`D:11`）；tie 加前缀 `tie ` |
 | 闷音 X | 紫 | `#8E24AA` | 外接框 2 px + `X` 标签（kind=`tab_mute`，mute=true、fret=0） |
-| 滑音斜线 | 橙 | `#FFB300` | 沿检测墨迹折线画 2 px（kind=`slide`，来自 evidence kind=`tab_slide` 的 points）；无折线退化为外接框 2 px；label 形如 `slide intoFromBelow G:2`（`slide <SlideType> <弦字母>:<品>`） |
+| 滑音斜线 | 黄 | `#FFD400` | 沿检测墨迹折线画 2 px（kind=`slide`，来自 evidence kind=`tab_slide` 的 points）；无折线退化为外接框 2 px；label 形如 `slide intoFromBelow G:2`（`slide <SlideType> <弦字母>:<品>`） |
 | 弦线 | 灰 | `#9E9E9E` | 线 1 px |
-| 连音线 | 青 | `#00ACC1` | 线 2 px |
+| 连音线 | 黄 | `#FFD400` | 线 2 px |
 | 弃权 | 红 | `#FF3B30` | 大 X + 原因标签 |
 | 低置信 | 黄 | `#FFD400` | 虚线外框 |
 
@@ -156,7 +156,7 @@ eview_render_pages）。它只覆盖画布绘制，
 > 先染本体，再在钩带行范围染钩。休止 label 用紧凑缩写 `r2 @L2`、`r8 @L2+0.5`（r1/r2/r4/r8/r16/r32/r64），
 > 整小节休止加 ` full`；附点不在本期，不写 `d` 后缀；认不准的候选画青色虚线框 + 红 X + 原因。
 > staff 子阶段（`page_XXX.staff.review.png`）画符头 70% 椭圆填充、符干 1 px 细线、
-> 横梁 70% 填充 + 1 px 轮廓、符尾 70% 粗带、tie/slur 弧 2 px 折线、临时记号/附点/休止附点绿色墨迹染色；
+> 横梁 70% 填充 + 1 px 轮廓、符尾 70% 粗带、tie/slur/滑音 2 px 黄色折线、临时记号/附点/休止附点绿色墨迹染色；
 > 这些符号也增量叠进 `page_XXX.measure.review.png`。
 
 ### 1.5.1 休止消融双版本

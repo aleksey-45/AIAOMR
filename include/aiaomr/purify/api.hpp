@@ -80,7 +80,8 @@ struct PurifiedPage {
     common::Rect content;       // 页面内的有效乐谱区域（页面坐标）
     Mask mask;                  // 与 image 同尺寸；P 类可全 0
     int index{0};               // 从 0 开始
-    std::string source_id;      // 原文件名/帧号/段号
+    std::string source_id;      // 原文件名/帧号/段号（V 优先用输入文件名）
+    std::vector<int> source_frames;  // 本页原始输入帧索引列表（assessment 严格门用）
     std::vector<int> seams;     // 拼接接缝的 y 像素（页面坐标，升序）；空=未拼接
     std::vector<ScoreSystem> systems;    // 空 = 本页未做系统识别
     bool restacked{false};      // image 是否为“只含乐谱行”的重排页
@@ -104,6 +105,9 @@ struct PurifyReport {
     // 行模式 assembly 诊断 JSON（仅 V row-mode；--dump 时写到
     // <dump>/purify/stitch_assembly.json）。不参与 report.json/to_json 与任何判定。
     std::string stitch_assembly_json;
+    // 页面收口降级：缩放后线厚/线距低于检测下限，或评估模式下 UI 覆盖过高。
+    // true 时 assessment 应把该 unit 视为 degraded（门不静默通过）；warnings 里有 *_degraded 原因。
+    bool degraded{false};
 };
 
 struct PurifiedSet {
@@ -124,7 +128,11 @@ struct PurifyOptions {
     double min_overlap{0.05};
     double max_ui_cover{0.40};
     double content_margin{0.01};
-    int max_side_px{4096};
+    // max_side_px 语义已拆分（M7/P0-1），仅作兼容别名/未设置 input/page 时的 fallback：
+    // 输出侧旧代码仍读它，CLI 会把它镜像成 page_max_side_px。新代码请用下面的显式键。
+    int max_side_px{4096};        // deprecated：兼容旧配置/输出侧调用，不再同时管输入与页上限
+    int input_max_side_px{0};     // 输入图降采样最长边（0=用 max_side_px；P 默认 8192、V 4096）
+    int page_max_side_px{0};      // 输出页最长边（0=用 max_side_px）
     // P：缩放后最小 TAB 弦组块高度的下限（px，0=关闭，只按 max_side_px 缩）。
     // 输入值来自 recognition 的 min_tab_band_px；TAB 数字高度约为弦距的 1 倍。
     int target_tab_band_px{76};   // = configs/purify.toml；P 类实测值，0=关闭
@@ -144,10 +152,22 @@ struct PurifyOptions {
     // 默认不产：P 类本来恒全 0，V 类拼页用完即弃；开启后按页保留 1 B/px。
     // M4：输入域显式声明（CLI --stitch-domain / configs stitch_domain）。
     StitchDomain stitch_domain{StitchDomain::kOrderedSequence};
+    // V ordered_sequence：输入页边界即输出页边界（source frame 变化时 flush_page；
+    // 同一帧内仍按 max_side 切页）。默认开：新前端有序图片一图一页；旧滚动视频语料可关。
+    bool preserve_input_pages{true};
+    // V ordered_sequence：拼贴前用谱线组检测 music ROI，裁掉 ROI 外的标题/页眉/播放器 UI，
+    // 并用 UI profile（整行暗条/彩色 overlay）抹白 ROI 内 UI。默认 false：现有 V 旧单元
+    // （P/hanabi/stay/yuai 基线）保持逐字节不变；新“强制有序图片”语料显式开启。
+    // 开关：configs/purify.toml [purify] music_roi_trim 或 PurifyOptions。
+    bool music_roi_trim{false};
     // M4：recognition 声明的行结构（V 行模式使用；0=未声明，退回 fragment 统计，不猜）。
     int declared_staff_lines{0};
     int declared_tab_strings{0};
     bool keep_page_mask{false};
+    // 评估模式：页面收口阶段只能“告警/降级”而不能静默接受的场景（缩放后线厚/线距低于
+    // 检测下限、max_ui_cover 过高等）会置 report.degraded 并给 *_degraded warning；
+    // 人工 review 保持 false（照常出图，仅 warning）。默认 false，避免改既有输出。
+    bool evaluation_mode{false};
     // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
     bool detect_systems{false};           // 关闭时 systems 为空，其余行为不变
     bool restack{false};                  // 需要 detect_systems：把页重排成只含乐谱行的新页
@@ -158,6 +178,14 @@ struct PurifyOptions {
     std::string original_png_dir;
     bool operator==(const PurifyOptions&) const = default;
 };
+
+// 拆分后的显式取值（M7/P0-1）：0 表示回退 deprecated 的 max_side_px。
+inline int effective_input_max_side(const PurifyOptions& options) {
+    return options.input_max_side_px > 0 ? options.input_max_side_px : options.max_side_px;
+}
+inline int effective_page_max_side(const PurifyOptions& options) {
+    return options.page_max_side_px > 0 ? options.page_max_side_px : options.max_side_px;
+}
 
 Result<PurifiedSet> purify(std::span<const common::Image> frames,
                            const recognition::ImageProfile& profile,
