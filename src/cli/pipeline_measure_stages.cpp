@@ -385,9 +385,11 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         }
     }
     if (run.dump) {
-        if (auto dumped = writers::dump(staged.value().layout.document,
-                                        DumpOptions{context.dump_root / "writers", false, true});
-            !dumped) {
+        const DumpOptions writers_dump{context.dump_root / "writers", false, true};
+        if (auto dumped = writers::dump(staged.value().layout.document, writers_dump); !dumped) {
+            return fail(dumped.error(), run.json);
+        }
+        if (auto dumped = writers::dump_alignment(staged.value().layout, writers_dump); !dumped) {
             return fail(dumped.error(), run.json);
         }
     }

@@ -331,4 +331,32 @@ common::Result<void> dump(const ScoreDocument& document, const common::DumpOptio
     return common::write_json_file(options.dir / "score_doc.json", to_json(document), true);
 }
 
+common::Result<void> dump_alignment(const LayoutResult& layout,
+                                    const common::DumpOptions& options) {
+    if (!options.json || options.dir.empty()) {
+        return {};
+    }
+    common::Json measures = common::Json::array();
+    for (const MeasureAlignment& alignment : layout.alignment) {
+        common::Json columns = common::Json::array();
+        for (const AlignedColumn& column : alignment.columns) {
+            columns.push_back(common::Json{{"x", column.x},
+                                           {"event_index", column.event_index},
+                                           {"tick", column.tick},
+                                           {"status", column.status}});
+        }
+        measures.push_back(common::Json{{"measure_index", alignment.measure_index},
+                                        {"bar_ticks", alignment.bar_ticks},
+                                        {"beats_ticks", alignment.beats_ticks},
+                                        {"events_without_columns", alignment.events_without_columns},
+                                        {"columns_filled", alignment.columns_filled},
+                                        {"columns_dropped", alignment.columns_dropped},
+                                        {"columns", std::move(columns)}});
+    }
+    const common::Json root{{"schema_version", 1},
+                            {"policy", "monotone_dp; orphan_column=grid_fill; no_other_guessing"},
+                            {"measures", std::move(measures)}};
+    return common::write_json_file(options.dir / "alignment.json", root, true);
+}
+
 }  // namespace aiaomr::writers

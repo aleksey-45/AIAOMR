@@ -129,6 +129,25 @@ struct LossyReason {
     std::string message;
 };
 
+// 一个 TAB 列的对齐结果：只记录“归属到哪个 staff 事件/补写/丢弃”，不含时值推断。
+struct AlignedColumn {
+    double x{0.0};        // 页面 x（px）
+    int event_index{-1};  // 命中的 staff 事件下标；-1 = 未命中
+    int tick{0};          // 所在 beat 的起始 tick
+    std::string status;   // matched | chord_merged | filled | dropped
+};
+
+// 单小节的对齐诊断。barlines/拍号未知时 bar_ticks 按 4/4 默认值算（lossy 另记）。
+struct MeasureAlignment {
+    int measure_index{0};
+    int bar_ticks{0};
+    int beats_ticks{0};          // 已产出 beat 的 tick 合计
+    int events_without_columns{0}; // 有符头无数字：合法，只计数
+    int columns_filled{0};       // 无符头、按拍号网格补拍的数字
+    int columns_dropped{0};      // 无符头且未能补写的数字
+    std::vector<AlignedColumn> columns;
+};
+
 struct ScoreDocument {
     ScoreHeader header;
     std::vector<Measure> measures;
@@ -139,6 +158,8 @@ struct LayoutResult {
     std::vector<std::string> warnings;
     // 非空 = 文档有损（GP5 子集外的结构被丢弃或按默认值补）。strict 写出时据此拒绝。
     std::vector<LossyReason> lossy_reasons;
+    // 逐小节对齐诊断（--dump 时写 writers/alignment.json；不进 GP5）。
+    std::vector<MeasureAlignment> alignment;
 };
 
 // 写出选项。strict=true 时任何 lossy（空小节/未读出 beat/时值合计不符/装配降级）
@@ -185,5 +206,8 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
 // 写 <dir>/score_doc.json；options.json=false 时不写。
 common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options);
+
+// 写 <dir>/alignment.json：逐小节 TAB 列 ↔ staff 事件的对齐诊断（只读产物，不进 GP5）。
+common::Result<void> dump_alignment(const LayoutResult& layout, const common::DumpOptions& options);
 
 } // namespace aiaomr::writers

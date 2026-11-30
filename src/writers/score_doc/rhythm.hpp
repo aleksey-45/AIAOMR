@@ -18,6 +18,8 @@ struct RhythmBuild {
     std::map<int, std::vector<Beat>> beats_by_display;
     std::vector<std::string> warnings;
     std::vector<LossyReason> lossy_reasons;
+    // 逐小节对齐诊断（TAB 列 → staff 事件 / 补写 / 丢弃）。
+    std::vector<MeasureAlignment> alignment;
 };
 
 // 不猜：只对有 staff 符号证据的音/休止产出 beat；判不出的时值直接不产 beat，

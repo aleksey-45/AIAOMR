@@ -107,6 +107,8 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
 
     int empty_measures = 0;
     int duration_mismatch_measures = 0;
+    int duration_gap_measures = 0;
+    int duration_overflow_measures = 0;
     bool source_index_known = false;
     int previous_source_index = 0;
 
@@ -234,6 +236,11 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
             measure.time_beats * (kTicksPerQuarter * 4 / measure.time_beat_type);
         if (!measure.beats.empty() && total_ticks != bar_ticks) {
             ++duration_mismatch_measures;
+            if (total_ticks < bar_ticks) {
+                ++duration_gap_measures;
+            } else {
+                ++duration_overflow_measures;
+            }
             warnings.push_back("measure " + std::to_string(number) + ": 时值合计 " +
                                std::to_string(total_ticks) + " != " +
                                std::to_string(bar_ticks));
@@ -255,6 +262,16 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
         lossy_reasons.push_back(
             LossyReason{"duration_sum_mismatch", std::to_string(duration_mismatch_measures) +
                                                     " 个小节的时值合计与拍号不符"});
+    }
+    if (duration_gap_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"duration_gap", std::to_string(duration_gap_measures) +
+                                            " 个小节的 beat 合计少于拍号，末尾缺时值（未补猜）"});
+    }
+    if (duration_overflow_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"duration_overflow", std::to_string(duration_overflow_measures) +
+                                                 " 个小节的 beat 合计超过拍号（未截断，优先查检测重复）"});
     }
     return errors;
 }
