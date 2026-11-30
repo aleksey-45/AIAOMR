@@ -1449,6 +1449,8 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--report", default=None,
                         help="report path; default: <review-root>/report.json or <out>/report.json")
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--formal", action="store_true",
+                        help="正式模式：只要产出最终 .gp5 就不判 fail/pending，内部门问题降级为 warnings")
     parser.add_argument("--json", action="store_true")
     return parser
 
@@ -1562,6 +1564,37 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     index["units"] = list(by_key.values())
     path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
+
+
+def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
+    """正式模式：最终 .gp5 已产出即视为交付通过，内部 gate 只记 warning。"""
+    if result.get("status") in ("pass", "error"):
+        return result
+    if not result.get("final_gp5") or result.get("exit_code") != 0:
+        return result
+    gate_status = result.get("status")
+    failed: list[str] = []
+    checks = result.get("checks") or {}
+    for name, value in checks.items():
+        if value is False:
+            failed.append(f"check:{name}")
+    for component in ("staff", "measure"):
+        obj = result.get(component)
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("status") not in (None, "pass"):
+            failed.append(f"{component}:status={obj.get('status')}")
+        for name, metric in (obj.get("metrics") or {}).items():
+            if isinstance(metric, dict) and metric.get("status") == "fail":
+                failed.append(f"{component}:{name}")
+    warnings = list(result.get("warnings") or [])
+    warnings.append(
+        "formal: 已产出最终 .gp5；内部 gate status=" + str(gate_status) +
+        " 降级为 warning" + ("（" + ", ".join(failed[:12]) + "）" if failed else ""))
+    result["gate_status"] = gate_status
+    result["status"] = "pass"
+    result["warnings"] = warnings
+    return result
 
 
 def _summarize(results: list[dict[str, Any]]) -> dict[str, int]:
@@ -1749,6 +1782,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[assess] {unit.cls}/{unit.unit_id} (purify smoke)", file=sys.stderr)
                 result = run_purify_unit(exe, unit, out_root, review_root, args.timeout)
             result["stitch_domain"] = manifest_stitch_domain(unit)
+            if args.formal:
+                result = _formalize_result(result)
             results.append(result)
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
 
