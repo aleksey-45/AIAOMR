@@ -100,7 +100,7 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton, const skeleton:
     }
     // TAB 列 → 最近的节奏事件；音高/是否有音来自 TAB，时值/休止来自 staff。
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
-    const double tolerance = std::max(4.0, 0.5 * deg);
+    const double tolerance = 0.5 * deg;
     std::vector<bool> column_used(data.columns.size(), false);
     std::vector<std::vector<int>> columns_of_event(events.size());
     for (std::size_t column_index = 0; column_index < data.columns.size(); ++column_index) {
@@ -152,16 +152,42 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton, const skeleton:
                 beats.push_back(std::move(beat));
                 continue;
             }
+            int tie_dropped = 0;
             for (const int column_index : columns) {
                 const measure::TabColumn& column =
                     data.columns[static_cast<std::size_t>(column_index)];
                 for (const measure::TabNote& note : column.notes) {
-                    beat.notes.push_back(to_writer_note(note, event.tie_in));
+                    writers::Note out = to_writer_note(note, false);
+                    if (event.tie_in || note.tied) {
+                        // tie 必须与前一同弦音同品；对不上说明连音弧配对/归属有误，
+                        // 宁可降成普通音并记 lossy，也不写出坏 tie。
+                        int previous = -1;
+                        for (const writers::Note& prior : previous_notes) {
+                            if (prior.string == note.string) {
+                                previous = prior.fret;
+                                break;
+                            }
+                        }
+                        if (previous == note.fret) {
+                            out.kind = NoteKind::kTie;
+                            out.slides.clear();
+                        } else {
+                            out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                            ++tie_dropped;
+                        }
+                    }
+                    beat.notes.push_back(std::move(out));
                 }
             }
             if (beat.notes.empty()) {
                 beat.kind = BeatKind::kEmpty;
                 beat.text = "?";
+            }
+            if (tie_dropped > 0) {
+                build.lossy_reasons.push_back(
+                    {"tie_dropped", "measure " + std::to_string(crop.index) + ": " +
+                                        std::to_string(tie_dropped) +
+                                        " 个 tie 与前一同弦音不同品，已降为普通音"});
             }
             previous_notes = beat.notes;
         }
