@@ -458,7 +458,7 @@ struct StaffSymbolOptions {
         double max_span_deg{6.0};        // 最大水平跨度
         double max_height_deg{2.2};      // 弧外接框高上限
         double min_thickness_deg{0.08};  // 弧厚度下限（逐列墨迹数的中位）
-        double max_thickness_deg{0.22};  // 弧厚度上限
+        double max_thickness_deg{0.30};  // 弧厚度上限（V 视频帧模糊加粗；P 扫描约 0.1–0.15deg）
         double fill_max{0.45};           // 外接框填充率上限（细弧 vs 实心字形）
         double edge_tol_deg{0.8};        // 端点 x 距符头框边缘的上限
         double min_bow_deg{0.06};        // 弧顶偏离两端连线的下限（排除直线/谱线）
