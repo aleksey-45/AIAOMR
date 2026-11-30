@@ -1,5 +1,7 @@
 # AIAOMR
 
+*Artificial Intelligence Assisted Optical Music Recognition（AI 辅助的光学乐谱识别）*
+
 **贝斯谱图片 → Guitar Pro 5（`.gp5`）的机械读谱流水线。**
 
 AIAOMR 把贝斯谱扫描页或视频截图识别成可编辑的 `.gp5` 文件：图像经分类与净化、系统与小节切分后，
