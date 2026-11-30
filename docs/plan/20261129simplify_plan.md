@@ -368,9 +368,19 @@ AGENTS §1.4 说"按 outline §5：M3 收尾（大文件拆分…）"，但 **ou
   `.clang-tidy` 最小集、`tools/check_format.py`（只检查 git diff 的改动行，`--lines` 逐 hunk）；
   8 个公共 `dump()` 改 `common::Result<void>`，内部写盘统一走 `common::write_text_file`/
   `write_json_file`，CLI 失败即 `fail`；新增 common 落盘成功/空路径错误测试。
-- **B9**：调查后**不做**。`stitch_systems_rows` 现为 `system_rows.cpp:1233-2378`（约 1145 行，
-  计划写的 637 行已过时），内部 7 个阶段、约 30 个跨阶段局部状态；拆 4 个 static 需要先设计
-  上下文结构，风险高于本计划其他批次之和，建议单独立项（与决策 5 的“下轮”一致）。
+- **B9**：已拆分（2026-11-30）。
+  - `stitch_systems_rows`（原 `system_rows.cpp:1233-2378`，约 1145 行）→ `RowAssembler` 六个阶段：
+    `collect`（166）、`build_fragment`（74）、`authority`（35）、`coverage`（137）、
+    `generate_residual_candidates`（98）、`merge_residual_candidates`（155）、
+    `dedupe_and_order`（143）、`write_assembly_json`（76）、`run`（36）；`pack_rows_to_pages`
+    负责打包。`PairCandidate`/`FragmentInfo` 提到文件作用域。
+  - `read_staff_symbols`（424 行）→ 183 行 + `prepare_staff_ink` / `read_stems_and_marks` /
+    `merge_staff_rows` / `filter_top_edge_fragments`。
+  - 顺带把 `write_page_review`（298 行）拆成 `build_source_pages` + 68 行编排；
+    `build_source_pages` 仍约 244 行，后续可继续把 staff/measure item 构建拆出。
+  - 验证：每个阶段后跑 V/hanabi、V/da_shi、P/staff_gallery 的 dump 对比（normalized JSON+PNG
+    全同），review PNG/JSON 逐字节一致；ctest 7/7。文件级 `check_layers` 行数仍超限
+    （system_rows.cpp 约 2500 行），但已无 >260 行的函数；文件拆分另立任务。
 - 验证：`all P dumps identical (normalized)`（对比 B1 前 kept dump 与新 P assessment 的
   JSON+PNG，路径 `build/tmp/compare_dumps.py`）；`aiaomr/measure/purify/skeleton/writers/
   recognition/common/cli` 7 个测试全绿。
