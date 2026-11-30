@@ -61,7 +61,6 @@ assessment/<P|V|S>/<song_ascii>/
   },
   "images": ["images/page_001.png", "images/page_002.png"],
   "truth": {"type": "gp5", "path": "truth/night_dancer.gp5"},
-  "page_scope": [1, 4],
   "eval_scope": {
     "layers": ["recognition", "purify", "skeleton", "measure", "writers"],
     "metrics": ["class", "rows", "measure_count", "note_f1", "audit"]
@@ -84,7 +83,6 @@ assessment/<P|V|S>/<song_ascii>/
 - `truth` 为 `null` 时 `eval_scope` 只能包含 smoke 指标。
 - `rows`（可选）：单个小节的垂直结构，取值 `staff|tab|number` 的有序列表（≤8）；assessment 跑 CLI 时原样传 `--rows`。
   用于没有 AI、结构又非默认 staff+tab 的 dev-only 单元（如 `P/parade` 的 `["staff","staff"]`）。
-- `page_scope` 限定使用哪些页/帧；超出范围的 truth 不参与评分。
 - `stitch_domain`（可选）：purify 拼接域，取值 `scan|ordered_sequence|video_row`；assessment 有值就
   原样传 CLI `--stitch-domain`，缺省不传（保持旧行为）。行模式视频（如 `V/da_shi_sui_xiong_kou`）
   必须显式 `video_row`，否则回退旧路径会导致 systems/measures 退化；按帧序拼页的 V 用

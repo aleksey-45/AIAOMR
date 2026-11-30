@@ -290,14 +290,12 @@ def test_page_semantics_video_row_checks_frame_range() -> None:
     assert bad["page_gate_ok"] is False
 
 
-def test_frame_order_semantics_and_page_scope_deprecated() -> None:
-    unit = _gate_unit({"frame_order": "top_to_bottom", "page_scope": [1, 2]},
+def test_frame_order_semantics() -> None:
+    unit = _gate_unit({"frame_order": "top_to_bottom"},
                       names=("page_001.png", "page_002.png"))
     checks = cli.frame_order_checks(unit)
     assert checks["frame_order_semantic"] is True
     assert checks["frame_order_gate_ok"] is True
-    assert checks["page_scope_present"] is True
-    assert checks["page_scope_deprecated"] is True
     unsorted = _gate_unit({"frame_order": "top_to_bottom"},
                           names=("page_002.png", "page_001.png"))
     assert cli.frame_order_checks(unsorted)["frame_order_semantic"] is False

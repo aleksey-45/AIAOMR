@@ -17,10 +17,6 @@
     "type": "gp5",
     "path": "truth/old_man_and_sea.gp5"
   },
-  "page_scope": [
-    1,
-    1
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

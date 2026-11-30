@@ -22,10 +22,6 @@
     "images/page_007.jpg"
   ],
   "truth": null,
-  "page_scope": [
-    1,
-    7
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

@@ -22,10 +22,6 @@
     "type": "gp5",
     "path": "truth/hanabi.gp5"
   },
-  "page_scope": [
-    1,
-    4
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

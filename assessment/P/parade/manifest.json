@@ -18,10 +18,6 @@
     "staff",
     "staff"
   ],
-  "page_scope": [
-    1,
-    1
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

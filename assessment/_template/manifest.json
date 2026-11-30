@@ -13,7 +13,6 @@
   },
   "images": ["images/page_001.png"],
   "truth": null,
-  "page_scope": [1, 1],
   "eval_scope": {
     "layers": ["recognition", "purify", "skeleton", "measure", "writers"],
     "metrics": ["class", "rows", "measure_count", "note_f1", "audit"]

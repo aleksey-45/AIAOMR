@@ -20,10 +20,6 @@
     "type": "gp5",
     "path": "truth/staff_gallery.gp5"
   },
-  "page_scope": [
-    1,
-    3
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

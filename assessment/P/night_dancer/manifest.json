@@ -20,10 +20,6 @@
     "type": "gp5",
     "path": "truth/night_dancer.gp5"
   },
-  "page_scope": [
-    1,
-    4
-  ],
   "eval_scope": {
     "layers": [
       "recognition",

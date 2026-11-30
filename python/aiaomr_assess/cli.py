@@ -352,7 +352,7 @@ def page_semantics_checks(unit: Unit, report: dict[str, Any] | None) -> dict[str
 def frame_order_checks(unit: Unit) -> dict[str, Any]:
     """frame_order 从“声明”改为可验证语义：声明 top_to_bottom/bottom_to_top 时，
     assessment 按 manifest.images 顺序传 CLI；要求文件名排序与声明方向一致，或显式
-    `frame_order_source: manifest`（图像内容 assessment 看不到）。page_scope 无消费者 → deprecated。
+    `frame_order_source: manifest`（图像内容 assessment 看不到）。
     """
     checks: dict[str, Any] = {}
     declared = unit.manifest.get("frame_order")
@@ -368,8 +368,6 @@ def frame_order_checks(unit: Unit) -> dict[str, Any]:
         checks["frame_order_effective"] = "manifest"
         checks["frame_order_files_ascending"] = ascending
         checks["frame_order_gate_ok"] = True
-        checks["page_scope_present"] = "page_scope" in unit.manifest
-        checks["page_scope_deprecated"] = True
         return checks
     if declared == "top_to_bottom":
         checks["frame_order_declared"] = True
@@ -384,8 +382,6 @@ def frame_order_checks(unit: Unit) -> dict[str, Any]:
     checks["frame_order_files_ascending"] = ascending
     checks["frame_order_gate_ok"] = bool(
         checks["frame_order_declared"] and checks["frame_order_semantic"])
-    checks["page_scope_present"] = "page_scope" in unit.manifest
-    checks["page_scope_deprecated"] = True
     return checks
 
 
