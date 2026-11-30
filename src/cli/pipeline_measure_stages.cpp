@@ -39,18 +39,22 @@ struct MeasureCounts {
 
 MeasureCounts count_measures(const measure::MeasureResult& result) {
     MeasureCounts counts;
-    counts.cells = static_cast<int>(result.measures.size());
-    for (const measure::MeasureData& data : result.measures) {
-        counts.columns += static_cast<int>(data.columns.size());
-        for (const measure::TabColumn& column : data.columns) {
-            counts.notes += static_cast<int>(column.notes.size());
+    // cells 是唯一真源：逐格汇总 TAB 与休止，不再按三个并行 vector 分别口径。
+    for (const measure::MeasureCell& cell : result.cells) {
+        if (cell.measure.has_value()) {
+            const measure::MeasureData& data = *cell.measure;
+            ++counts.cells;
+            counts.columns += static_cast<int>(data.columns.size());
+            for (const measure::TabColumn& column : data.columns) {
+                counts.notes += static_cast<int>(column.notes.size());
+            }
+            if (data.abstain.has_value()) {
+                ++counts.abstained;
+            }
         }
-        if (data.abstain.has_value()) {
-            ++counts.abstained;
+        if (cell.rests.has_value()) {
+            counts.rests += static_cast<int>(cell.rests->rests.size());
         }
-    }
-    for (const measure::RestData& data : result.rests) {
-        counts.rests += static_cast<int>(data.rests.size());
     }
     return counts;
 }
@@ -215,9 +219,7 @@ int run_measure_stage(PipelineContext& context) {
     measure::RestOptions rest_options = rest_options_result.take();
     emit_event(run.json, "measure.started", Json{{"cells", skeleton.measures.size()}});
     measure::MeasureResult measure_result;
-    measure_result.measures.reserve(skeleton.measures.size());
-    measure_result.rests.reserve(skeleton.measures.size());
-    measure_result.audits.reserve(skeleton.measures.size());
+    measure_result.cells.reserve(skeleton.measures.size());
     // 残差墨迹覆盖审计（运行时自检）：只报告，不参与识别；供 dump/review/assessment 观测。
     const measure::AuditOptions audit_options;
     std::vector<int> failed_cells;
@@ -227,6 +229,7 @@ int run_measure_stage(PipelineContext& context) {
     cell_ms.reserve(skeleton.measures.size());
     ScopedTimer measure_timer(context.timings, "measure");
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        measure::MeasureCell cell;
         measure::MeasureData data;
         if (crop.multi_rest_count > 1) {
             // 输入契约禁读多小节字段：TAB-only 阶段只给空 columns（不标 abstain、不复制裁片）。
@@ -255,11 +258,13 @@ int run_measure_stage(PipelineContext& context) {
             }
             data = measure_data.take();
         }
+        const int cell_index = data.index;
+        cell.measure = std::move(data);
         measure::RestData rest_data;
-        rest_data.index = data.index;
+        rest_data.index = cell_index;
         if (crop.multi_rest_count <= 1) {
-            auto rests = measure::read_rests(crop, data, rest_options,
-                                            find_symbols(context, crop.index));
+            auto rests = measure::read_rests(crop, *cell.measure, rest_options,
+                                             find_symbols(context, crop.index));
             if (rests) {
                 rest_data = rests.take();
             } else {
@@ -267,8 +272,7 @@ int run_measure_stage(PipelineContext& context) {
                                     rests.error());
             }
         }
-        measure_result.measures.push_back(std::move(data));
-        measure_result.rests.push_back(std::move(rest_data));
+        cell.rests = std::move(rest_data);
         // 逐格残差审计：多小节休止格按契约不读 staff/TAB，直接记 skipped（cell1 这类不当漏检）。
         measure::CoverageAudit audit;
         audit.index = crop.index;
@@ -279,11 +283,9 @@ int run_measure_stage(PipelineContext& context) {
         } else {
             static const measure::StaffSymbols kEmptySymbols;
             const measure::StaffSymbols* symbols = find_symbols(context, crop.index);
-            auto audit_result =
-                measure::audit_measure(crop, measure_result.measures.back(),
-                                       measure_result.rests.back(),
-                                       symbols != nullptr ? *symbols : kEmptySymbols,
-                                       audit_options);
+            auto audit_result = measure::audit_measure(
+                crop, *cell.measure, *cell.rests, symbols != nullptr ? *symbols : kEmptySymbols,
+                audit_options);
             if (audit_result) {
                 audit = audit_result.take();
             } else {
@@ -291,10 +293,11 @@ int run_measure_stage(PipelineContext& context) {
                                     audit_result.error());
             }
         }
-        measure_result.audits.push_back(std::move(audit));
+        cell.audit = std::move(audit);
+        measure_result.cells.push_back(std::move(cell));
     }
     measure_timer.stop();
-    if (measure_result.measures.empty()) {
+    if (measure_result.cells.empty()) {
         return fail(common::make_error(ErrorCode::kMeasureFailed,
                                        "measure: no measure could be read"),
                     run.json);
@@ -303,7 +306,11 @@ int run_measure_stage(PipelineContext& context) {
     int audit_candidates = 0;
     int audit_cells_with_candidates = 0;
     int audit_warnings = 0;
-    for (const measure::CoverageAudit& audit : measure_result.audits) {
+    for (const measure::MeasureCell& cell : measure_result.cells) {
+        if (!cell.audit.has_value()) {
+            continue;
+        }
+        const measure::CoverageAudit& audit = *cell.audit;
         audit_candidates += static_cast<int>(audit.candidates.size());
         audit_warnings += static_cast<int>(audit.warnings.size());
         if (!audit.candidates.empty()) {
@@ -325,9 +332,7 @@ int run_measure_stage(PipelineContext& context) {
                     }
                     // audit 只进 dump 目录；review 侧历来不写 audit.json。
                     if (!is_review) {
-                        if (auto dumped =
-                                measure::dump_audits(measure_result.audits, options);
-                            !dumped) {
+                        if (auto dumped = measure::dump_audits(measure_result, options); !dumped) {
                             return dumped;
                         }
                     }
@@ -361,10 +366,10 @@ int run_measure_stage(PipelineContext& context) {
     finished["measure_cell_ms"] = to_json(summarize(cell_ms));
     finish_event(context, std::move(finished));
     if (!run.json) {
-        std::cout << "measure: cells=" << measure_result.measures.size()
-                  << " columns=" << counts.columns << " notes=" << counts.notes
-                  << " rests=" << counts.rests << " abstained=" << counts.abstained
-                  << " failures=" << failed_cells.size() << "\n";
+        std::cout << "measure: cells=" << counts.cells << " columns=" << counts.columns
+                  << " notes=" << counts.notes << " rests=" << counts.rests
+                  << " abstained=" << counts.abstained << " failures=" << failed_cells.size()
+                  << "\n";
     }
     return 0;
 }

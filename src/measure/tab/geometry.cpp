@@ -56,8 +56,13 @@ LineGeometry check_line_geometry(const common::Image& image,
 
 ResultSummary summarize(const MeasureResult& result) {
     ResultSummary summary;
-    summary.cells = static_cast<int>(result.measures.size());
-    for (const MeasureData& data : result.measures) {
+    // cells 是唯一真源：summary 只统计有 TAB 子结果的格子，与旧 measures 向量口径一致。
+    for (const MeasureCell& cell : result.cells) {
+        if (!cell.measure.has_value()) {
+            continue;
+        }
+        const MeasureData& data = *cell.measure;
+        ++summary.cells;
         summary.columns += static_cast<int>(data.columns.size());
         for (const TabColumn& column : data.columns) {
             summary.notes += static_cast<int>(column.notes.size());

@@ -138,7 +138,12 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     std::map<int, const measure::MeasureData*> data_by_index;
-    for (const measure::MeasureData& data : measures.measures) {
+    // 单一 cells 容器：只挑有 TAB 子结果的格子；重复 index 的判定口径与旧 measures 向量一致。
+    for (const measure::MeasureCell& cell : measures.cells) {
+        if (!cell.measure.has_value()) {
+            continue;
+        }
+        const measure::MeasureData& data = *cell.measure;
         if (data_by_index.count(data.index) != 0) {
             add_lossy(result, "measure_data_duplicate",
                       "measure " + std::to_string(data.index) +

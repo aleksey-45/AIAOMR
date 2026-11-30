@@ -1,5 +1,6 @@
 #include "review_index.hpp"
 
+#include <array>
 #include <iostream>
 
 #include "aiaomr/common/api.hpp"
@@ -8,6 +9,44 @@
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
 using common::Json;
+
+ReviewStageInfo review_stage_info(ReviewStage stage) {
+    switch (stage) {
+    case ReviewStage::kPurify:
+        return {"purify", "measure"};
+    case ReviewStage::kSkeleton:
+        return {"skeleton", "measure"};
+    case ReviewStage::kStaff:
+        return {"staff", "staff"};
+    case ReviewStage::kMeasure:
+        return {"measure", "measure"};
+    }
+    // 枚举只有上面四个值；兜底避免未初始化返回，值取 measure 老默认。
+    return {"measure", "measure"};
+}
+
+const char* review_stage_name(ReviewStage stage) {
+    return review_stage_info(stage).name;
+}
+
+const char* review_stage_layer(ReviewStage stage) {
+    return review_stage_info(stage).layer;
+}
+
+std::vector<std::string> review_stages_through(ReviewStage stage) {
+    // 流水线顺序；recognition 不是 review 阶段（没有 review 产物），只进 index 前缀。
+    constexpr std::array<ReviewStage, 4> kReviewOrder{ReviewStage::kPurify, ReviewStage::kSkeleton,
+                                                      ReviewStage::kStaff, ReviewStage::kMeasure};
+    std::vector<std::string> stages{"recognition"};
+    stages.reserve(kReviewOrder.size() + 1);
+    for (const ReviewStage each : kReviewOrder) {
+        stages.emplace_back(review_stage_info(each).name);
+        if (each == stage) {
+            break;
+        }
+    }
+    return stages;
+}
 
 void update_review_index(const fs::path& root, const RunOptions& run, const std::string& entry_id,
                          const std::vector<std::string>& stages) {

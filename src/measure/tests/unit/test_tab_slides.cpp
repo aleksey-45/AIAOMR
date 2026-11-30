@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
@@ -195,7 +196,9 @@ TEST_CASE("measure dump: schema_version=2 与 slide 字段/证据点序列化", 
     data.evidence.push_back(digit);
 
     measure::MeasureResult result;
-    result.measures.push_back(data);
+    measure::MeasureCell cell;
+    cell.measure = data;
+    result.cells.push_back(std::move(cell));
     const common::Json json = measure::to_json(result);
     REQUIRE(json.at("schema_version").get<int>() == 2);
     const common::Json& note_json = json.at("measures").at(0).at("columns").at(0).at("notes").at(0);

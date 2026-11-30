@@ -81,7 +81,7 @@ TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning"
     skeleton.measures = {make_crop(1), make_crop(2)};
 
     measure::MeasureResult measures = make_measures({1, 2});
-    measures.measures[1].time_beats = 3;
+    measures.cells[1].measure->time_beats = 3;
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 5));
     REQUIRE(layout.ok());
@@ -107,7 +107,7 @@ TEST_CASE("writers assemble: 多小节休止格里有音符时 warning", "[write
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1, 2)};
     measure::MeasureResult measures = make_measures({1});
-    measures.measures[0].columns.push_back(measure::TabColumn{});
+    measures.cells[0].measure->columns.push_back(measure::TabColumn{});
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
     REQUIRE(layout.ok());
@@ -242,10 +242,10 @@ TEST_CASE("writers assemble: 缺拍号按 4/4 写出并标 lossy", "[writers][as
     skeleton.meta.time_signatures.clear();  // skeleton 什么拍号都没读出来
     skeleton.measures = {make_crop(1), make_crop(2)};
     measure::MeasureResult measures = make_measures({1, 2});
-    measures.measures[0].time_beats = 0;
-    measures.measures[0].time_beat_type = 0;
-    measures.measures[1].time_beats = 0;
-    measures.measures[1].time_beat_type = 0;
+    measures.cells[0].measure->time_beats = 0;
+    measures.cells[0].measure->time_beat_type = 0;
+    measures.cells[1].measure->time_beats = 0;
+    measures.cells[1].measure->time_beat_type = 0;
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
     REQUIRE(layout.ok());

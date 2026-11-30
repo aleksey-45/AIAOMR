@@ -643,21 +643,45 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop,
                                  const MeasureContext& context,
                                  const ReadOptions& options);
 
-// 整曲结果容器：CLI 聚合逐格 read_measure；dump 只读 measures/rests，不接触 skeleton。
+// 单格完整结果：TAB / 休止 / 残差审计同属一个显示格，放在同一个容器元素内，
+// 由 cells 的结构保证三者对齐，不再维护三个靠下标平行的 vector。
+// 三个子结果都可空：某子步骤没有产出该格结果时为空（如单格 TAB 读失败、
+// 多小节休止格按契约不读休止）。同一 cell 内三份数据的 index 必须一致，构造时用
+// 同一个显示格 index 赋值；index() 是单格 index 的唯一读取入口。
+struct MeasureCell {
+    std::optional<MeasureData> measure;
+    std::optional<RestData> rests;
+    std::optional<CoverageAudit> audit;
+
+    int index() const {
+        if (measure.has_value()) {
+            return measure->index;
+        }
+        if (rests.has_value()) {
+            return rests->index;
+        }
+        if (audit.has_value()) {
+            return audit->index;
+        }
+        return 0;
+    }
+};
+
+// 整曲结果容器：CLI 聚合逐格 read_measure / read_rests / audit_measure 的产物。
+// 每个显示格一个 MeasureCell；dump 只读 cells，不接触 skeleton。
 struct MeasureResult {
-    std::vector<MeasureData> measures;
-    std::vector<RestData> rests;  // 与 measures 同 index/顺序；多小节格可给空 RestData
-    // 逐格残差墨迹审计（运行时自检，仅观测）：与 measures 同 index/顺序；
-    // 不进 measure.json，单独 dump 为 measure/audit.json。
-    std::vector<CoverageAudit> audits;
+    std::vector<MeasureCell> cells;
 };
 
 // 序列化：measure.json 带 schema_version=2；字段稳定、可排序、同输入两跑逐字节一致。
+// 聚合版从 cells 中只取 measure 子结果、按各自 index 稳定排序后按旧键 "measures" 写出，
+// 因此 cells 内部布局变化不影响 JSON 字节。
 // 单格版只返回该格对象（无 schema_version），供测试/嵌套使用。
 common::Json to_json(const MeasureData& data);
 common::Json to_json(const MeasureResult& result);
 common::Json to_json(const RestData& data);
-// 聚合的 rests.json（schema_version=1）：只含 RestData，不含 TAB。
+// 聚合的 rests.json（schema_version=1）：从 cells 取 rests 子结果按旧键 "rests" 重组，只含
+// RestData。
 common::Json to_json_rests(const MeasureResult& result);
 // 单格 staff 符号（无 schema_version，供测试/嵌套使用）与聚合的 staff.json。
 common::Json to_json(const StaffSymbols& symbols);
@@ -671,18 +695,19 @@ common::Result<void> dump(const MeasureResult& result, const common::DumpOptions
 common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOptions& options);
 
 // 休止导出：<dir>/rests.json + <dir>/annotations.rests.json。
-// variant 只写进 annotations（structure_only / with_templates），不参与评分。
+// 两者都从 cells 里取 rests 子结果重组成旧 JSON（rests.json 按 index 排序，
+// annotations 保持 cells 顺序），variant 只写进 annotations（structure_only / with_templates），
+// 不参与评分。
 common::Result<void> dump_rests(const MeasureResult& result, const common::DumpOptions& options,
                 std::string_view variant = "structure_only");
 
 // 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
-// audit.json（schema_version=1，cells 按 index 稳定排序）。
+// audit.json（schema_version=1，从 cells 取 audit 子结果、按 index 稳定排序）。
 common::Json to_json(const CoverageAudit& audit);
-common::Json to_json_audits(const std::vector<CoverageAudit>& audits);
+common::Json to_json_audits(const MeasureResult& result);
 
 // 残差审计导出：<dir>/audit.json。只读，不参与任何判定。
-common::Result<void> dump_audits(const std::vector<CoverageAudit>& audits,
-                 const common::DumpOptions& options);
+common::Result<void> dump_audits(const MeasureResult& result, const common::DumpOptions& options);
 
 }  // namespace aiaomr::measure
 

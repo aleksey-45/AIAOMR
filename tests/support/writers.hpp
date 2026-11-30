@@ -30,12 +30,16 @@ inline skeleton::MeasureCrop make_crop(int index, int multi_rest_count = 1) {
 
 inline measure::MeasureResult make_measures(std::vector<int> indices) {
     measure::MeasureResult result;
+    result.cells.reserve(indices.size());
     for (const int index : indices) {
+        // 测试只关心 TAB 读数：休止/审计留空，序列化按旧键重组时不会凭空多出条目。
+        measure::MeasureCell cell;
         measure::MeasureData data;
         data.index = index;
         data.time_beats = 4;
         data.time_beat_type = 4;
-        result.measures.push_back(data);
+        cell.measure = std::move(data);
+        result.cells.push_back(std::move(cell));
     }
     return result;
 }

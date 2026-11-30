@@ -298,7 +298,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
                               stage, review_minimal(run) ? 1 : 0);
             update_review_index(context.review_root, run, context.song,
-                                {"recognition", "purify"});
+                                review_stages_through(ReviewStage::kPurify));
         }
     }
     return std::nullopt;
@@ -365,7 +365,7 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
                               ReviewStage::kSkeleton, stage, review_pages);
             if (run.until == "skeleton") {
                 update_review_index(context.review_root, run, context.song,
-                                    {"recognition", "purify", "skeleton"});
+                                    review_stages_through(ReviewStage::kSkeleton));
             }
         }
     }
