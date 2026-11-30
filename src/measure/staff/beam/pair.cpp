@@ -42,8 +42,9 @@ std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int dir
     return runs;
 }
 
-void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems, int left,
-               int right, const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
+               const std::vector<Stem>& stems, int left, int right,
+               const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
                std::vector<Band>& bands) {
     if (left < 0 || right < 0 || left == right) {
         return;
@@ -151,8 +152,8 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
         for (const LayerColumn& column : columns) {
             if (!group.empty() && column.x - group.back().x > max_column_gap) {
                 Band band;
-                if (build_band_or_pair(group, binary, deg, options, adaptive, stem_width_deg,
-                                       band)) {
+                if (build_band_or_pair_staffline_retry(group, binary, deg, options, adaptive,
+                                                       stem_width_deg, staff_lines, band)) {
                     band.sources = {left_index, right_index};
                     bands.push_back(std::move(band));
                 }
@@ -161,7 +162,8 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
             group.push_back(column);
         }
         Band band;
-        if (build_band_or_pair(group, binary, deg, options, adaptive, stem_width_deg, band)) {
+        if (build_band_or_pair_staffline_retry(group, binary, deg, options, adaptive,
+                                               stem_width_deg, staff_lines, band)) {
             band.sources = {left_index, right_index};
             bands.push_back(std::move(band));
         }

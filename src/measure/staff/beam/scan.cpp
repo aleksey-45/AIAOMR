@@ -24,8 +24,9 @@
 
 namespace aiaomr::measure::detail::staff {
 
-void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
-                  const StaffSymbolOptions::Beams& options, std::vector<BeamMark>& beams) {
+void detect_beams(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
+                  std::vector<Stem>& stems, const StaffSymbolOptions::Beams& options,
+                  std::vector<BeamMark>& beams) {
     beams.clear();
     if (binary.empty() || deg <= 0.0 || stems.empty()) {
         for (Stem& stem : stems) {
@@ -52,16 +53,17 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
     beam::BeamAdaptive adaptive = beam::measure_beam_adaptive(binary, deg, stems, options);
     std::vector<beam::Band> bands;
     for (std::size_t index = 0; index + 1 < order.size(); ++index) {
-        beam::scan_pair(binary, deg, stems, order[index], order[index + 1], options, adaptive,
-                        bands);
+        beam::scan_pair(binary, deg, staff_lines, stems, order[index], order[index + 1], options,
+                        adaptive, bands);
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::fprintf(stderr,
                      "[beam-early-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
-                     "slope=%d ratio=%d bands=%zu\\n",
+                     "over=%d slope=%d ratio=%d bands=%zu\\n",
                      adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
                      adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
-                     adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+                     adaptive.rej_thickness_over, adaptive.rej_slope, adaptive.rej_ratio,
+                     bands.size());
     }
     if (bands.empty()) {
         return;
@@ -74,10 +76,11 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::fprintf(stderr,
                      "[beam-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
-                     "slope=%d ratio=%d bands=%zu\n",
+                     "over=%d slope=%d ratio=%d bands=%zu\n",
                      adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
                      adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
-                     adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+                     adaptive.rej_thickness_over, adaptive.rej_slope, adaptive.rej_ratio,
+                     bands.size());
         std::fprintf(stderr,
                      "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
                      adaptive.stems_layers_sum, adaptive.band_layers_sum,
