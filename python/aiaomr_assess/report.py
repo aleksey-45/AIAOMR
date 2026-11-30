@@ -329,8 +329,7 @@ def render_markdown(report: dict[str, Any]) -> str:
                      "由印刷小节号重排，只校验帧来源可解析且在输入范围。")
         lines.append("- frame_order：声明 top_to_bottom/bottom_to_top 时要求 images 文件名顺序"
                      "与声明方向一致，或 manifest 显式 `frame_order_source: manifest`（assessment "
-                     "按 images 数组原序传 CLI）。`page_scope` 目前无消费者，标记 deprecated、"
-                     "不参与判定。")
+                     "按 images 数组原序传 CLI）。")
         lines.append("")
         lines.append("| unit | mode | page gate | pages/输入 | failures | page sources |")
         lines.append("|---|---|---|---|---|---|")

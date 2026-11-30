@@ -117,17 +117,6 @@
         }
       ]
     },
-    "page_scope": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": {
-        "type": "integer",
-        "minimum": 1
-      },
-      "deprecated": true,
-      "description": "DEPRECATED(task-69)：当前无消费者；assessment 不据此过滤页，勿依赖。"
-    },
     "eval_scope": {
       "type": "object",
       "properties": {
