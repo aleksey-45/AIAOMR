@@ -391,6 +391,23 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         return fail(staged.error(), run.json);
     }
     const writers::WriteResult& written = staged.value().write;
+    // 最终产物是 .gp5：review 目录里也放一份，assessment/人工审核能直接打开成品。
+    if (run.review) {
+        const fs::path unit_dir = fs::path(context.review_root) / run.review_group / context.song;
+        std::error_code ec;
+        fs::create_directories(unit_dir, ec);
+        const fs::path target = unit_dir / (context.song + ".gp5");
+        ec.clear();
+        fs::copy_file(fs::path(written.output_path), target, fs::copy_options::overwrite_existing,
+                      ec);
+        if (ec) {
+            std::cerr << "aiaomr: review: 复制最终 gp5 失败: " << ec.message() << "\n";
+        } else {
+            std::vector<std::string> stages = review_stages_through(ReviewStage::kMeasure);
+            stages.emplace_back("write");
+            update_review_index(context.review_root, run, context.song, stages);
+        }
+    }
     if (run.dump) {
         if (auto dumped = writers::dump(staged.value().layout.document,
                                         DumpOptions{context.dump_root / "writers", false, true});
