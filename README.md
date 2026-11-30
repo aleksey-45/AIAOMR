@@ -1,96 +1,315 @@
-# AIAOMR — 贝斯谱图片到 Guitar Pro 5 的机械读谱流水线
+# AIAOMR
 
-AIAOMR 把贝斯谱**图片**识别成可编辑的 Guitar Pro 5（`.gp5`）文件。C++20 重写，
-五层流水线全部接通，最终产物是 GP5；识别不依赖外部 AI 服务（测试/离线用 stub 或
-`--class` 提示）。
+**贝斯谱图片 → Guitar Pro 5（`.gp5`）的机械读谱流水线。**
 
-> 旧 Python 版（v0）整体归档在 [archive/aiaomr-python-v0/](archive/aiaomr-python-v0/)，
-> 只作参照/oracle，不参与构建。
+AIAOMR 把贝斯谱扫描页或视频截图识别成可编辑的 `.gp5` 文件：图像经分类与净化、系统与小节切分后，
+由 TAB 读出弦号/品位、由五线谱符号读出真实时值，最后由内置的 C++ 编码器写出 Guitar Pro 5。
+全流程可在离线状态运行，不依赖外部 AI 服务，也不需要 Python 运行链。
 
-## 当前状态（2026-11-30）
+| 项目 | 说明 |
+|---|---|
+| 版本 | v0.1.0（`aiaomr --version`） |
+| 实现 | C++20，五层单向依赖流水线 |
+| 平台 | Windows 10/11 + MSVC 2022（主力）；Linux GCC/Clang 可构建 |
+| 输出 | 单轨 `.gp5`，native C++ 子集编码器，运行时无 Python |
+| 许可 | [Apache License 2.0](LICENSE) |
 
-- **端到端可用**：`aiaomr run --until write` 直接产出 `.gp5`，native C++ 编码器写出，
-  不依赖 PyGuitarPro 运行链（PyGuitarPro 仅作 dev 测试 oracle）。
-- **真实节奏**：时值/休止来自 staff 符号（符头填充、符干+梁层/符尾钩、附点、tie、
-  `RestData`），音高/是否有音来自 TAB；TAB 列按页面 x 对齐 staff 节奏事件。
-- **正式 assessment 全绿**：`--until measure --formal` 下 9 个单元
-  `pass=9 / fail=0 / pending=0`，review 目录内包含最终 GP5。
-- **测试**：`ctest` 7/7 通过；`check_format` / `check_layers` / 配置默认值 / spec 一致性检查均通过。
-- 已知限制：V 视频的 staff 符号/拍号检测仍有缺口（少数 kEmpty、时值合计不符会以
-  lossy/warning 标出）；`--strict` 只保证 lossy=0 的单元。
+旧 Python 版（v0）归档在 `archive/aiaomr-python-v0/`，只作参照与 oracle，不参与构建。
+
+当前提供两个入口：命令行 `aiaomr`（产品路径，可脚本化，见 [CLI 参考](#cli-参考)）与
+`tools/webui/` 下的简易 WebUI 演示页（上传图片 → 下载 `.gp5`）；桌面 GUI 列入[开发目标](#接下来的开发目标)。
+
+## 目录
+
+- [核心能力](#核心能力)
+- [快速开始](#快速开始)
+- [CLI 参考](#cli-参考)
+- [输出与产物](#输出与产物)
+- [架构](#架构)
+- [目录结构](#目录结构)
+- [配置](#配置)
+- [测试与评估](#测试与评估)
+- [已知限制](#已知限制)
+- [接下来的开发目标](#接下来的开发目标)
+- [文档](#文档)
+
+## 核心能力
+
+| 能力 | 说明 |
+|---|---|
+| 输入自适应 | recognition 判定图片类别：P（扫描页）/ V（视频截图）/ S（滚动长图，有实现路径、尚无评估单元）；置信不足要求显式 `--class`，不静默猜 |
+| 版面与骨架 | 系统/谱行切分、小节边界、谱号/调号/拍号、印刷小节号、多小节休止、干净小节裁片 |
+| TAB 读谱 | 弦号、品位、连音、闷音、滑音、括号音；判不准给 `Abstain{reason}`，不补音、不猜时值 |
+| 五线谱符号 | 休止（四/八/十六/三十二分）、符头（实心/空心）、符干、横梁、符尾钩、附点、临时记号 ♯/♭/♮、tie 延续 |
+| 真实节奏 | 时值来自 staff 符号，音高来自 TAB；TAB 列按页面 x 对齐 staff 节奏事件 |
+| GP5 写出 | 单轨 4–7 弦、whole 至 64 分（含附点）、休止、闷音/括号音/滑音、拍号/调号/反复 |
+| 保真契约 | 表达不了的内容标 lossy code 并继续写出；`--strict` 时有损即失败、不落盘 |
+| 离线可用 | 默认 `--provider stub`；AI 仅用于 recognition，可完全关闭 |
+
+## 快速开始
+
+### 环境要求
+
+| 依赖 | 版本 / 说明 |
+|---|---|
+| Windows | 10/11，推荐 *Developer PowerShell for VS 2022* |
+| Visual Studio | 2022，含“使用 C++ 的桌面开发” |
+| CMake | ≥ 3.25 |
+| Python | 3.10+（仅 `tools/` 与 assessment 评估工具） |
+| Node.js | 18+（可选，仅 WebUI 演示页） |
+
+OpenCV、curl 等依赖由脚本下载到 `third_party/`，不提交仓库。
+
+### 构建
+
+```powershell
+python tools/fetch_deps.py
+cmake --preset dev-ninja
+cmake --build --preset dev-cli -j 20
+
+build\ninja\src\cli\aiaomr.exe --version
+```
+
+`dev-ninja` 是单配置 Release 构建，输出在 `build/ninja/`。Ninja 必须使用 VS 自带的版本，
+不要使用 PATH 里的 pip `ninja.exe`；完整构建与排错规范见 [docs/build.md](docs/build.md)。
+
+### 识别一张谱
+
+```powershell
+build\ninja\src\cli\aiaomr.exe run `
+  --input assessment\P\kletka\images `
+  --out build\tmp\kletka --song kletka --class P --until write `
+  --title Kletka --artist "Artist" --tempo 120 --tuning 28 33 38 43
+```
+
+产物为 `build\tmp\kletka\kletka.gp5`，可直接用 Guitar Pro 打开。
+输入可以是单张图片、多个文件，或一个目录（按文件名自然序，多文件时严格保持给定顺序）。
+
+### 人工审核
+
+```powershell
+build\ninja\src\cli\aiaomr.exe run `
+  --input assessment\V\hanabi\images --out build\tmp\hanabi --class V `
+  --until write --review
+```
+
+审核材料写入 `assessment/review/<timestamp>/single/<song>/`：每页每阶段一张
+`page_001.<stage>.review.png`（recognition/purify/skeleton/staff/measure 逐级叠加），
+JSON 在 `json/` 子目录，最终 `.gp5` 放在单元根目录。
+
+### WebUI 演示（可选）
+
+```powershell
+node tools\webui\server.mjs
+# 打开 http://127.0.0.1:8787
+```
+
+无第三方依赖的极简页面：上传图片 → 调用本机 CLI → 下载 `.gp5`。
+详见 [tools/webui/README.md](tools/webui/README.md)。
+
+## CLI 参考
+
+| 命令 | 用途 |
+|---|---|
+| `aiaomr run` | 跑完整流水线（产品路径） |
+| `aiaomr write` | 从 `ScoreDocument` JSON 写 `.gp5`（开发/测试旁路，不读图） |
+| `aiaomr --version` | 打印版本 |
+
+`run` 的主要参数：
+
+| 参数 | 说明 |
+|---|---|
+| `--input <file\|dir>...` | 输入图片或目录，可重复 |
+| `--out <dir>` | 输出目录（必填） |
+| `--song <ascii>` | 输出文件名，默认取输入文件名主干 |
+| `--class auto\|P\|V\|S` | 指定类别，跳过 recognition 的 AI 判定 |
+| `--rows staff\|tab\|number,...` | 显式给出小节内行结构 |
+| `--strings <4..12>` | 弦数 |
+| `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
+| `--provider stub\|deepseek` | recognition 后端，默认离线 stub |
+| `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|core\|crops\|full` 控制粒度 |
+| `--review` | 写人工审核材料；`--review-level minimal\|full`、`--review-root`、`--review-group` 细化 |
+| `--strict` | 有损即失败：非 0 退出且不落盘 |
+| `--json` | stdout 输出事件流（`run.started` / `stage.done` / `run.finished`），日志仍走 stderr |
+| `--config <toml>` | 追加配置覆盖 |
+| `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 GP5 的全局元数据，缺项用默认值并记 warning |
+| `--measure-index <N>` | 额外输出单小节审核图 |
+
+退出码：`0` 成功，`1` 输入/处理失败，`2` 写出/工具失败，`3` 参数错误。
+
+## 输出与产物
+
+| 路径 | 内容 |
+|---|---|
+| `<out>/<song>.gp5` | 最终乐谱文件 |
+| `<out>/dump/<layer>/` | `--dump` 导出的逐层中间图与 JSON（带 `schema_version`，可 diff） |
+| `assessment/review/<timestamp>/...` | `--review` 或 assessment 生成的人工审核材料 |
+
+`--json` 模式下 stdout 一行一个事件，GUI 或脚本只消费事件与产物路径，不解析人类可读摘要。
 
 ## 架构
 
-```
+```text
 recognition → purify → skeleton → measure → writers
 ```
 
-- `recognition`：输入分类/行结构提示（stub 或 DeepSeek；默认离线 stub）。
-- `purify`：方向/归一/内容框/去斜/缩放/多帧拼接。
-- `skeleton`：系统与小节切分、谱号/调号/拍号、印刷小节号、多小节休止、裁片。
-- `measure`：TAB 读谱（弦号/品位/连音/闷音/滑音）+ staff 子阶段
-  （休止/符头/符干/横梁/符尾/附点/临时记号/连音弧）。
-- `writers`：`assemble_layout` 装配 + 真实节奏推导 + native GP5 编码；
-  lossy/strict 契约与 review dump。
+| 层 | 职责 |
+|---|---|
+| `recognition` | 判定图片类别、乐器与行结构，不读音符；按图片 sha256 缓存 |
+| `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接 |
+| `skeleton` | 谱行与系统切分、小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
+| `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
+| `writers` | `assemble_layout` 装配真实时值与全局信息，native GP5 编码，lossy/strict 契约 |
 
-详细契约以 [docs/architecture/outline.md](docs/architecture/outline.md) 为准。
+设计约束：
 
-## 构建与测试
+- 每层一个目录、一个 public 头（`include/aiaomr/<layer>/api.hpp`）；内部头不跨层，`cli/` 只编排。
+- 层间只传值类型，无全局状态；所有跨层 API 返回 `Result<T>`，错误不抛异常。
+- 失败与弃权分离：`Error` 表示失败，`Abstain{reason}` 表示判不准，不互相混淆。
+- 确定性：同一输入重复运行，除时间/耗时/路径外的稳定字段必须一致。
+- 缓存键 = 输入 sha256 + 层版本 + 参数版本；损坏当 miss，不缓存失败。
 
-环境：Windows + Visual Studio 2022（MSVC C++20）、CMake ≥ 3.25；
-OpenCV/curl 由 `python tools/fetch_deps.py` 准备到 `third_party/`（不提交）。
+权威契约见 [docs/architecture/outline.md](docs/architecture/outline.md)。
+
+## 目录结构
+
+```text
+include/aiaomr/            各层 public API（common/recognition/purify/skeleton/measure/writers）
+src/common/                值类型、Result<T>、Error、Image、Rect、JSON 工具
+src/recognition/           分类与版面
+src/purify/                normalize/crop/deskew/mask/stitch/evidence
+src/skeleton/              meta/system/measure_split/crop
+src/measure/               staff/tab/evidence
+src/writers/               gp5（native 编码器）/ score_doc（装配）
+src/cli/                   命令行编排、review 渲染
+python/aiaomr_assess/      评估与 truth/expected 工具
+tools/                     构建检查、模板生成、assessment 入口、webui 演示
+assessment/{P,V}/<song>/   语料：images/、truth/、expected/、manifest.json
+configs/                   各层 TOML 参数
+docs/                      架构、规格、计划与构建说明
+tests/                     跨层集成/golden 测试与共享 fixture
+```
+
+## 配置
+
+- 参数集中在 `configs/`：`default.toml` 与各层 TOML；`--config` 可追加覆盖，未知键报错。
+- 路径与密钥不写进配置、日志或 fixture；recognition 的真实后端从环境变量读取凭据。
+- 测试与默认运行一律离线，`--provider stub` 回放固定结果。
+
+## 测试与评估
+
+### 单元与契约测试
 
 ```powershell
 cmake --preset dev-ninja
-cmake --build --preset dev-cli -j 20        # CLI
+cmake --build --preset dev-cli -j 20
 cmake --build --preset dev-measure-tests -j 20
 
+python tools/assessment/build_staff_fixtures.py
 $env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
 ctest --test-dir build/ninja --output-on-failure
 ```
 
-完整构建/排错规范见 [docs/build.md](docs/build.md)。
+`ctest` 覆盖 7 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
+`aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_writers_tests`、
+`aiaomr_cli_tests`。日常只构建并运行相关目标（如 `ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
+全量 `ctest` 前需先构建全部测试，属发布前检查。staff 真实 fixture 需先生成并显式设置
+`AIAOMR_STAFF_FIXTURE_DIR`。
 
-## 使用
+提交前的静态检查：
 
 ```powershell
-build\ninja\src\cli\aiaomr.exe run `
-  --input assessment\P\kletka\images\page_001.png `
-  --out out\kletka --song kletka --class P --until write `
-  --title Kletka --artist "..." --tempo 120 `
-  --tuning 28 33 38 43
+python tools/check_layers.py
+python tools/check_spec_counts.py
+python tools/check_config_defaults.py
+python tools/check_format.py
 ```
 
-产物：`<out>/<song>.gp5`；`--dump` 可导出中间 JSON；`--review --review-root <dir>`
-会把阶段图、最终 GP5 一起放进 review 目录。`--strict` 时有损即拒绝写出（非 0 退出）。
-
-## 评估
+### assessment 端到端
 
 ```powershell
-$env:PYTHONPATH = "python"
-.venv\Scripts\python.exe -m aiaomr_assess --until measure --formal `
+python tools\assessment\run_assessment.py --set assessment\P --until measure --formal `
   --exe build\ninja\src\cli\aiaomr.exe
 ```
 
-正式模式规则：只要单元产出最终 `.gp5` 且 CLI exit=0，就判 `pass`；内部
-staff/measure gate 的失败或 pending 降级为 warnings，并保留 `gate_status` 供追溯。
-报告与最终 GP5 在 `assessment/review/<timestamp>/`。
+正式模式判定：单元产出最终 `.gp5` 且 CLI 退出码为 0 即记 `pass`，内部 staff/measure gate 的
+失败或 pending 降级为 warning，并在报告中保留 `gate_status` 供追溯。报告、逐阶段审核图与
+最终 `.gp5` 一并写入 `assessment/review/<timestamp>/`。
 
-## 目录
+当前语料与基线（2026-11-30，`--until measure --formal`）：
 
-```
-recognition/ purify/ skeleton/ measure/ writers/   # 五层（include/<layer>/api.hpp）
-src/cli/                                           # 只编排
-assessment/                                        # P/V 单元、truth、expected、review
-docs/architecture/outline.md                       # 架构唯一权威
-tests/support/                                     # 跨层测试辅助（header-only）
-```
+| 类别 | 单元 | 类型 | 结果 |
+|---|---|---|---|
+| P | kletka / night_dancer / old_man_and_sea | truth 硬门 | pass |
+| P | staff_gallery | staff truth 硬门 | pass |
+| P | parade | dev-only smoke | pass |
+| V | hanabi | truth 硬门（含 staff truth） | pass |
+| V | da_shi_sui_xiong_kou / stay_with_me / yuai | dev-only smoke | pass |
+
+合计 `pass=9 / fail=0 / pending=0 / error=0`。P 单元 TAB 读谱硬门为 `tab_note_f1 ≥ 0.95`
+（实测 1.0）、`fabrication = 0`、`measure_coverage = 1.0`、`crop_ok`、`fatal_free`；
+staff truth 单元按小节核对符头/符干/横梁/符尾/临时记号计数。无 truth 的单元只做
+schema/计数 smoke，不计准确率。评分设计见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
+
+## 已知限制
+
+- **V 类视频头部信息有缺口**：部分视频截图的拍号/谱号检测不完整，`--strict` 会拒绝写出；
+  正式模式按最终 `.gp5` 交付判定，具体缺口见报告的 `gate_status`。
+- **节奏推导只依赖 staff 符号**：简谱不支持，纯五线谱（无人声 TAB）不在本期范围。
+- **S 类（滚动长图）**尚无评估单元，仅有实现路径。
+- **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy。
+- 不做音频扒谱、多轨编曲、GPU 加速与实时处理；桌面 GUI 见[开发目标](#接下来的开发目标)，
+  只消费 CLI 事件与产物，不承载业务逻辑。
+
+## 接下来的开发目标
+
+排序原则：先扩输入覆盖，再提鲁棒性与识别精度，最后补新增输出与桌面端。
+每一项都遵循同一流程——先补 assessment 语料与硬门，再实现；没有可量化验收的改动不进入主线。
+
+### 一、扩大输入覆盖
+
+1. **支持 S 类（滚动条截图/长图）输出**：补齐 P/V/S 三种输入类别。复用 purify 的滚动区域检测、
+   重叠对齐与拼接，重点补拼接后的页面语义、页序校验与 S 类评估单元；页门沿用
+   `preserve_input_pages` 口径，做到页数、来源与顺序可核对。
+2. **覆盖吉他谱与贝斯谱**：TAB 读谱逻辑本身与乐器无关，主要补 4–7 弦各调弦下的音高语义、
+   吉他谱常见记号，以及 GP5 的调弦/弦数/谱号映射；语料按乐器分组，评估门不混算。
+3. **实现基于开源计算机视觉项目的乐谱照片识别**：面向手机实拍，先解决透视矫正、光照与阴影归一、
+   谱线与符干定位；优先接入成熟开源 CV 项目处理底层视觉，不在本仓库重写通用图像算法。
+
+### 二、提升鲁棒性与识别精度
+
+4. **增强鲁棒性/抗干扰能力**：针对弯曲、阴影、低分辨率、视频压缩伪影建立退化语料，
+   把「能读」升级为「指标不退化」；每项改进都要在 assessment 报告中给出前后对比，
+   不允许用降低 coverage 换取局部指标。
+5. **添加简单 CNN 辅助识别数字/符头/休止**：用小型 CPU 模型（离线、可量化）在模板匹配判不准时
+   做仲裁与补检，不替换现有几何管线；模型输出仍写入 evidence，判不准依旧返回 `Abstain`。
+6. **可接入 LLM（如 DeepSeek、GLM）的 API 增强识别**：作为可选的后处理/审核通道，默认关闭、
+   按图片 sha256 缓存、只发降采样缩略图；不生成 IR、不写文件，网络或模型失败时回落到机械路径。
+
+### 三、桌面端与新增输出
+
+7. **实现本地桌面 GUI（替代 WebUI 演示页）**：只消费 CLI 的 `--json` 事件与产物路径，
+   负责选图、进度、阶段审核图浏览与 `.gp5` 导出；业务逻辑全部留在 CLI，不做第二套管线。
+8. **支持简谱 + TAB 输出**：新增简谱符号与排版（数字谱、调号/拍号、附点与连音），
+   与 TAB 并列输出或择一输出；写出仍走 writers 层，并沿用 lossy/strict 契约与人工审核图。
+
+## 文档
+
+| 目的 | 文档 |
+|---|---|
+| 架构与 API 的唯一权威 | [docs/architecture/outline.md](docs/architecture/outline.md) |
+| 构建、测试与排错 | [docs/build.md](docs/build.md) |
+| 评估单元与评分设计 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
+| 人工审核图规范 | [docs/architecture/manual_review.md](docs/architecture/manual_review.md) |
+| recognition / purify 设计 | [recognition.md](docs/architecture/recognition.md)、[purify.md](docs/architecture/purify.md) |
+| 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp5_format_notes.md](docs/spec/gp5_format_notes.md) |
+| 重构审计与方案对比 | [docs/architecture/survey/survey.md](docs/architecture/survey/survey.md) |
 
 ## 许可证
 
-本项目使用 [Apache License 2.0](LICENSE)。
+本项目以 [Apache License 2.0](LICENSE) 发布。
 
 ## 链接
 
 - 原 GitHub：<https://github.com/aleksey-45/AIAOMR>
-- 学校托管（git.hust.edu.cn）：<https://git.hust.edu.cn/U202612431/aiaomr>
+- 学校托管：<https://git.hust.edu.cn/U202612431/aiaomr>
