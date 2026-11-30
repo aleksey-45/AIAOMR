@@ -1,4 +1,4 @@
-#include "api_internal.hpp"
+#include "internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-// skeleton 裁片的前置步骤（从 measure_cells.cpp 拆出，保持单文件 <500 行）：
+// skeleton 裁片的前置步骤（从 measure_cell.cpp 拆出，保持单文件 <500 行）：
 // 上下谱带间空白行定位、系统 header 切线（含 TAB 带挡列时退回只切 staff 行）、
 // header 逐行结果回填 layout。
 
@@ -14,16 +14,15 @@ namespace aiaomr::skeleton::detail {
 
 // 找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。
 int find_blank_split(const Gray& gray, const common::Rect& box,
-                     const std::vector<float>& upper_lines,
-                     const std::vector<float>& lower_lines, double cut) {
+                     const std::vector<float>& upper_lines, const std::vector<float>& lower_lines,
+                     double cut) {
     if (upper_lines.empty() || lower_lines.empty() || gray.empty()) {
         return -1;
     }
     const int x0 = std::clamp(box.x, 0, gray.width);
     const int x1 = std::clamp(box.x1(), 0, gray.width);
     const int y0 = std::max(0, static_cast<int>(std::ceil(upper_lines.back())) + 1);
-    const int y1 = std::min(gray.height - 1,
-                            static_cast<int>(std::floor(lower_lines.front())) - 1);
+    const int y1 = std::min(gray.height - 1, static_cast<int>(std::floor(lower_lines.front())) - 1);
     if (x1 <= x0 || y1 < y0) {
         return -1;
     }
@@ -58,9 +57,9 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     return best_start < 0 ? -1 : best_start + best_len / 2;
 }
 
-HeaderCut cut_system_header(const Gray& gray, const SystemCore& system,
-                            const SystemHeader& header, std::vector<common::Rect>& boxes,
-                            const common::Rect& content, double cut, SkeletonResult& result) {
+HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const SystemHeader& header,
+                            std::vector<common::Rect>& boxes, const common::Rect& content,
+                            double cut, SkeletonResult& result) {
     HeaderCut out;
     int staff_row_count = 0;
     for (const SystemRow& row : system.rows) {
@@ -117,8 +116,8 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system,
         // 字形算进 header，直接按它找空白列会切进内容。
         int glyph_right = 0;
         for (const RowHeader& row : header.rows) {
-            glyph_right = std::max({glyph_right, row.clef_box.x1(), row.key_box.x1(),
-                                    row.time_box.x1()});
+            glyph_right =
+                std::max({glyph_right, row.clef_box.x1(), row.key_box.x1(), row.time_box.x1()});
         }
         // end_pad_deg 默认 0.4；本函数签名不带 thresholds，按默认值折算。
         const int end_pad = static_cast<int>(std::lround(0.4 * system.deg));
@@ -126,8 +125,7 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system,
             glyph_right > 0
                 ? std::min(header.max_header_right(), glyph_right + std::max(1, end_pad))
                 : header.max_header_right();
-        const int header_right =
-            safe_cut(header_right_proposal, band_top, band_bottom, line_ys);
+        const int header_right = safe_cut(header_right_proposal, band_top, band_bottom, line_ys);
         if (header_right > 0) {
             out.header_clipped = clip_header(boxes, header_right, system.deg);
         }
@@ -137,12 +135,11 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system,
             const int staff_top = static_cast<int>(std::lround(system.staff_lines.front()));
             const int staff_bottom = static_cast<int>(std::lround(system.staff_lines.back())) + 1;
             const int max_back = std::max(40, static_cast<int>(std::lround(3.0 * system.deg)));
-            const int staff_cut =
-                safe_header_cut(gray, header_right_proposal, content.x, staff_top, staff_bottom,
-                                cut, system.staff_lines, max_back);
+            const int staff_cut = safe_header_cut(gray, header_right_proposal, content.x, staff_top,
+                                                  staff_bottom, cut, system.staff_lines, max_back);
             const int box_left = boxes.empty() ? 0 : boxes.front().x;
-            for (std::size_t row_index = 0;
-                 staff_cut > box_left && row_index < system.rows.size(); ++row_index) {
+            for (std::size_t row_index = 0; staff_cut > box_left && row_index < system.rows.size();
+                 ++row_index) {
                 if (system.rows[row_index].kind == RowKind::kStaff &&
                     system.rows[row_index].lines.size() >= 2) {
                     if (staff_cut > out.row_cut_x[row_index]) {
@@ -187,4 +184,4 @@ void apply_row_headers(SystemLayout& layout, const SystemHeader& header) {
     }
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

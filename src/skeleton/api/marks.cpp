@@ -31,7 +31,7 @@ std::optional<common::Rect> measure_where(const SkeletonResult& result, int meas
     return std::nullopt;
 }
 
-}  // namespace
+} // namespace
 
 // 系统局部记号 → 全曲显示格编号（SkeletonResult 只存全局编号）。
 void map_system_marks(SkeletonResult& result, const StructureMarks& marks,
@@ -95,34 +95,33 @@ void normalize_barlines(SkeletonResult& result) {
     std::vector<int> open_starts;
     for (const BarlineMark& mark : barlines) {
         switch (mark.kind) {
-            case BarlineKind::kRepeatStart:
-                open_starts.push_back(mark.measure);
-                break;
-            case BarlineKind::kRepeatEnd:
-                if (!open_starts.empty()) {
-                    open_starts.pop_back();
-                } else {
-                    result.warnings.push_back(
-                        {"repeat_unclosed",
-                         "repeat_end at measure " + std::to_string(mark.measure) +
-                             " without matching repeat_start",
-                         measure_where(result, mark.measure)});
-                }
-                break;
-            case BarlineKind::kRepeatBoth:
-                if (!open_starts.empty()) {
-                    open_starts.pop_back();
-                } else {
-                    result.warnings.push_back(
-                        {"repeat_unclosed",
-                         "repeat_both at measure " + std::to_string(mark.measure) +
-                             " without matching repeat_start",
-                         measure_where(result, mark.measure)});
-                }
-                open_starts.push_back(mark.measure + 1);
-                break;
-            default:
-                break;
+        case BarlineKind::kRepeatStart:
+            open_starts.push_back(mark.measure);
+            break;
+        case BarlineKind::kRepeatEnd:
+            if (!open_starts.empty()) {
+                open_starts.pop_back();
+            } else {
+                result.warnings.push_back({"repeat_unclosed",
+                                           "repeat_end at measure " + std::to_string(mark.measure) +
+                                               " without matching repeat_start",
+                                           measure_where(result, mark.measure)});
+            }
+            break;
+        case BarlineKind::kRepeatBoth:
+            if (!open_starts.empty()) {
+                open_starts.pop_back();
+            } else {
+                result.warnings.push_back({"repeat_unclosed",
+                                           "repeat_both at measure " +
+                                               std::to_string(mark.measure) +
+                                               " without matching repeat_start",
+                                           measure_where(result, mark.measure)});
+            }
+            open_starts.push_back(mark.measure + 1);
+            break;
+        default:
+            break;
         }
     }
     for (const int measure : open_starts) {
@@ -213,4 +212,4 @@ void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderR
     result.meta.time_signatures = std::move(times);
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

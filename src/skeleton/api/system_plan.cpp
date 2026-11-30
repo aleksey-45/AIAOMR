@@ -1,0 +1,193 @@
+#include "internal.hpp"
+
+#include <string>
+#include <utility>
+#include <vector>
+
+// 单个 system 行的处理：layout/detection/cells/记号映射/header 回填，warning 顺序与旧单页
+// 循环一致。页面收集在 page.cpp，V 行顺序在 recover.cpp，整体编排在 build.cpp。
+
+namespace aiaomr::skeleton::detail {
+
+// 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
+void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
+                       SkeletonResult& result) {
+    if (plan.boxes_ready) {
+        return;
+    }
+    plan.boxes = detail::find_measure_boxes(page.gray, plan.consumed.core, page.content, page.cut,
+                                            result.warnings, options.thresholds);
+    // UI 竖线被当小节线切出的窄伪格：并入相邻真小节。M6 起不再按 video_scale 分支：
+    // purify 页 UI mask 可用时用 mask 覆盖率/重叠作证据，不可用时回退彩色几何判据；
+    // 干净谱面（无 UI mask、无彩色暗像素）自然 no-op。
+    sanitize_ui_barline_boxes(page.page->image, plan.consumed.core, page.cut, plan.boxes,
+                              result.warnings, page.page != nullptr ? &page.page->mask : nullptr,
+                              page.content);
+    plan.boxes_ready = true;
+}
+
+// 懒计算印刷号链；行首第一个 >0 号作为该行排序 key（V 收集阶段用）。
+void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
+                         SkeletonResult& result) {
+    if (plan.printed_ready) {
+        return;
+    }
+    plan.printed = detail::detect_printed_chain(page.gray, plan.consumed.core, plan.boxes, page.cut,
+                                                options.video_scale, options.thresholds);
+    plan.printed_ready = true;
+    for (const detail::BoxPrinted& box : plan.printed.boxes) {
+        if (box.printed > 0) {
+            plan.first_printed = box.printed;
+            break;
+        }
+    }
+    for (const SkeletonWarning& warning : plan.printed.warnings) {
+        result.warnings.push_back(warning);
+    }
+}
+
+// 处理一个 system 行：layout/detection/cells/记号映射/header 回填。顺序与旧单页循环一致；
+// neighbor_top/neighbor_bottom 是本行在页面上的上下硬边界（排序后不连续时退回 0/页高）。
+void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor_top,
+                         int neighbor_bottom, const SkeletonOptions& options,
+                         SkeletonResult& result, std::vector<detail::HeaderRef>& headers,
+                         std::vector<SignatureGlyph>& mid_measure_glyphs, int& system_index,
+                         int& measure_index, int& expected_printed) {
+    const int page_index = page.page_index;
+    const detail::Gray& gray = page.gray;
+    const SkeletonThresholds& thresholds = options.thresholds;
+    const detail::SystemCore& system = plan.consumed.core;
+    ++system_index;
+    SystemLayout layout;
+    layout.index = system_index;
+    layout.page = page_index;
+    layout.band = plan.consumed.band;
+    if (!plan.consumed.from_purify) {
+        layout.band = common::Rect{page.content.x, system.top, page.content.width,
+                                   system.bottom - system.top};
+    }
+    layout.deg = system.deg;
+    layout.rows = system.rows;
+    layout.from_purify = plan.consumed.from_purify;
+    layout.deg_estimated = plan.consumed.deg_estimated;
+    layout.merged_from = plan.consumed.merged_from;
+    layout.merge_confidence = plan.consumed.merge_confidence;
+    result.meta.systems.push_back(layout);
+    const int system_strings = [&system]() {
+        for (const SystemRow& row : system.rows) {
+            if (row.kind == RowKind::kTab) {
+                return static_cast<int>(row.lines.size());
+            }
+        }
+        return static_cast<int>(system.tab_lines.size());
+    }();
+    if (result.meta.string_count == 0) {
+        result.meta.string_count = system_strings;
+    } else if (system_strings > 0 && system_strings != result.meta.string_count) {
+        // 弦数真相 = 每格裁片的 tab_lines；跨系统不一致时下游会按首系统读错列。
+        // 只 warning 不改读数（是否裁切/漏弦交给下游各自的线位校验）。
+        add_warning(result, "string_count_mismatch",
+                    "system " + std::to_string(system_index) +
+                        ": TAB strings=" + std::to_string(system_strings) + " != first system " +
+                        std::to_string(result.meta.string_count),
+                    layout.band);
+    }
+    ensure_plan_boxes(plan, page, options, result);
+    if (plan.boxes.empty()) {
+        return;
+    }
+    // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
+    const detail::SystemHeader header =
+        detail::detect_system_header(gray, system, page.cut, thresholds, options.video_scale);
+    const detail::StructureMarks marks =
+        detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
+    ensure_plan_printed(plan, page, options, result);
+    for (const SkeletonWarning& warning : header.warnings) {
+        result.warnings.push_back(warning);
+    }
+    for (const SkeletonWarning& warning : marks.warnings) {
+        result.warnings.push_back(warning);
+    }
+    // 系统内拍号变更（小节线后）+ 系统末 courtesy；只记事件，不改下游。
+    std::vector<SkeletonWarning> time_sig_warnings;
+    std::vector<TimeSigEvent> time_events = detail::detect_time_signature_events(
+        gray, system, plan.boxes, measure_index + 1, page.cut, thresholds, options.video_scale,
+        &time_sig_warnings, &header);
+    for (TimeSigEvent& event : time_events) {
+        event.page = page_index + 1;
+        event.system = system_index;
+        result.meta.time_sig_events.push_back(event);
+    }
+    for (const SkeletonWarning& warning : time_sig_warnings) {
+        result.warnings.push_back(warning);
+    }
+    // 单 staff 行整格左移 / 多 staff 行逐行切线；再把 header 逐行结果回填到 layout。
+    const detail::HeaderCut header_cut =
+        detail::cut_system_header(gray, system, header, plan.boxes, page.content, page.cut, result);
+    // header 字形（review 用；measure 号由首格回填）与逐小节左缘签名字形（裁切用）。
+    const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
+    const std::vector<std::vector<SignatureGlyph>> box_signatures =
+        detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds,
+                                                options.video_scale);
+    detail::apply_row_headers(result.meta.systems.back(), header);
+    const detail::CellContext cell{
+        gray,
+        page.page->image,
+        system,
+        marks,
+        plan.printed,
+        plan.boxes,
+        header_cut,
+        thresholds,
+        page.cut,
+        page_index,
+        system_index,
+        neighbor_top,
+        neighbor_bottom,
+        options.keep_crop_sub_images,
+        &box_signatures,
+    };
+    std::vector<int> box_global;
+    box_global.reserve(plan.boxes.size());
+    for (std::size_t box_index = 0; box_index < plan.boxes.size(); ++box_index) {
+        if (measure_index >= options.max_measures) {
+            add_warning(result, "max_measures_exceeded", "measure limit reached",
+                        plan.boxes[box_index]);
+            break;
+        }
+        MeasureCrop measure;
+        if (!detail::build_measure_cell(cell, box_index, measure_index, expected_printed, result,
+                                        measure)) {
+            box_global.push_back(0);
+            continue;
+        }
+        box_global.push_back(measure.index);
+        for (SignatureGlyph glyph : box_signatures[box_index]) {
+            glyph.measure = measure.index;
+            glyph.page = page_index + 1;
+            glyph.system = system_index;
+            mid_measure_glyphs.push_back(glyph);
+            result.meta.signature_glyphs.push_back(glyph);
+        }
+        result.measures.push_back(std::move(measure));
+    }
+    detail::map_system_marks(result, marks, box_global);
+    int first_measure = 0;
+    for (const int value : box_global) {
+        if (value > 0) {
+            first_measure = value;
+            break;
+        }
+    }
+    if (first_measure > 0) {
+        for (SignatureGlyph glyph : header_glyphs) {
+            glyph.measure = first_measure;
+            glyph.page = page_index + 1;
+            glyph.system = system_index;
+            result.meta.signature_glyphs.push_back(glyph);
+        }
+    }
+    headers.push_back(detail::HeaderRef{box_global.empty() ? 0 : box_global.front(), header});
+}
+
+} // namespace aiaomr::skeleton::detail

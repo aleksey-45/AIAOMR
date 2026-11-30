@@ -15,89 +15,89 @@ namespace {
 
 const char* time_sig_source_name(TimeSigSource source) {
     switch (source) {
-        case TimeSigSource::kHeader:
-            return "header";
-        case TimeSigSource::kChange:
-            return "change";
-        case TimeSigSource::kCourtesy:
-            return "courtesy";
-        case TimeSigSource::kInherit:
-            return "inherit";
+    case TimeSigSource::kHeader:
+        return "header";
+    case TimeSigSource::kChange:
+        return "change";
+    case TimeSigSource::kCourtesy:
+        return "courtesy";
+    case TimeSigSource::kInherit:
+        return "inherit";
     }
     return "inherit";
 }
 
 const char* clef_name(Clef clef) {
     switch (clef) {
-        case Clef::kBass:
-            return "bass";
-        case Clef::kTreble:
-            return "treble";
-        case Clef::kUnknown:
-        default:
-            return "unknown";
+    case Clef::kBass:
+        return "bass";
+    case Clef::kTreble:
+        return "treble";
+    case Clef::kUnknown:
+    default:
+        return "unknown";
     }
 }
 
 const char* signature_kind_name(SignatureKind kind) {
     switch (kind) {
-        case SignatureKind::kClef:
-            return "clef";
-        case SignatureKind::kKey:
-            return "key";
-        case SignatureKind::kTime:
-            return "time";
+    case SignatureKind::kClef:
+        return "clef";
+    case SignatureKind::kKey:
+        return "key";
+    case SignatureKind::kTime:
+        return "time";
     }
     return "clef";
 }
 
 const char* barline_name(BarlineKind kind) {
     switch (kind) {
-        case BarlineKind::kSingle:
-            return "single";
-        case BarlineKind::kDouble:
-            return "double";
-        case BarlineKind::kFinal:
-            return "final";
-        case BarlineKind::kRepeatStart:
-            return "repeat_start";
-        case BarlineKind::kRepeatEnd:
-            return "repeat_end";
-        case BarlineKind::kRepeatBoth:
-            return "repeat_both";
+    case BarlineKind::kSingle:
+        return "single";
+    case BarlineKind::kDouble:
+        return "double";
+    case BarlineKind::kFinal:
+        return "final";
+    case BarlineKind::kRepeatStart:
+        return "repeat_start";
+    case BarlineKind::kRepeatEnd:
+        return "repeat_end";
+    case BarlineKind::kRepeatBoth:
+        return "repeat_both";
     }
     return "single";
 }
 
 const char* barline_side_name(BarlineSide side) {
     switch (side) {
-        case BarlineSide::kStart:
-            return "start";
-        case BarlineSide::kEnd:
-            return "end";
+    case BarlineSide::kStart:
+        return "start";
+    case BarlineSide::kEnd:
+        return "end";
     }
     return "end";
 }
 
 const char* navigation_name(NavigationKind kind) {
     switch (kind) {
-        case NavigationKind::kSegno:
-            return "segno";
-        case NavigationKind::kCoda:
-            return "coda";
-        case NavigationKind::kFine:
-            return "fine";
-        case NavigationKind::kDc:
-            return "dc";
-        case NavigationKind::kDs:
-            return "ds";
-        case NavigationKind::kToCoda:
-            return "to_coda";
+    case NavigationKind::kSegno:
+        return "segno";
+    case NavigationKind::kCoda:
+        return "coda";
+    case NavigationKind::kFine:
+        return "fine";
+    case NavigationKind::kDc:
+        return "dc";
+    case NavigationKind::kDs:
+        return "ds";
+    case NavigationKind::kToCoda:
+        return "to_coda";
     }
     return "segno";
 }
 
-}  // namespace
+} // namespace
 
 common::Json to_json(const SkeletonResult& result) {
     common::Json json;
@@ -116,15 +116,15 @@ common::Json to_json(const SkeletonResult& result) {
     common::Json meta;
     meta["clef"] = clef_name(result.meta.clef);
     if (result.meta.key) {
-        meta["key"] = common::Json{{"fifths", result.meta.key->fifths},
-                                   {"major", result.meta.key->major}};
+        meta["key"] =
+            common::Json{{"fifths", result.meta.key->fifths}, {"major", result.meta.key->major}};
     } else {
         meta["key"] = nullptr;
     }
     common::Json clef_changes = common::Json::array();
     for (const ClefChange& change : result.meta.clef_changes) {
-        clef_changes.push_back(common::Json{{"measure", change.measure},
-                                            {"clef", clef_name(change.clef)}});
+        clef_changes.push_back(
+            common::Json{{"measure", change.measure}, {"clef", clef_name(change.clef)}});
     }
     meta["clef_changes"] = std::move(clef_changes);
     common::Json times = common::Json::array();
@@ -136,9 +136,8 @@ common::Json to_json(const SkeletonResult& result) {
     meta["time_signatures"] = std::move(times);
     common::Json keys = common::Json::array();
     for (const KeySignature& key : result.meta.key_changes) {
-        keys.push_back(common::Json{{"measure", key.measure},
-                                    {"fifths", key.fifths},
-                                    {"major", key.major}});
+        keys.push_back(
+            common::Json{{"measure", key.measure}, {"fifths", key.fifths}, {"major", key.major}});
     }
     meta["key_changes"] = std::move(keys);
     common::Json barlines = common::Json::array();
@@ -162,14 +161,14 @@ common::Json to_json(const SkeletonResult& result) {
     meta["endings"] = std::move(endings);
     common::Json navigations = common::Json::array();
     for (const NavigationMark& mark : result.meta.navigations) {
-        navigations.push_back(common::Json{{"measure", mark.measure},
-                                           {"kind", navigation_name(mark.kind)}});
+        navigations.push_back(
+            common::Json{{"measure", mark.measure}, {"kind", navigation_name(mark.kind)}});
     }
     meta["navigations"] = std::move(navigations);
     common::Json multi_rests = common::Json::array();
     for (const MultiRestMark& mark : result.meta.multi_rests) {
-        multi_rests.push_back(common::Json{{"first_measure", mark.first_measure},
-                                           {"count", mark.count}});
+        multi_rests.push_back(
+            common::Json{{"first_measure", mark.first_measure}, {"count", mark.count}});
     }
     meta["multi_rests"] = std::move(multi_rests);
     common::Json time_sig_events = common::Json::array();
@@ -196,16 +195,16 @@ common::Json to_json(const SkeletonResult& result) {
                           {"box", common::rect_to_json(glyph.box)},
                           {"confidence", glyph.confidence}};
         switch (glyph.kind) {
-            case SignatureKind::kClef:
-                item["clef"] = clef_name(glyph.clef);
-                break;
-            case SignatureKind::kKey:
-                item["fifths"] = glyph.fifths;
-                break;
-            case SignatureKind::kTime:
-                item["beats"] = glyph.beats;
-                item["beat_type"] = glyph.beat_type;
-                break;
+        case SignatureKind::kClef:
+            item["clef"] = clef_name(glyph.clef);
+            break;
+        case SignatureKind::kKey:
+            item["fifths"] = glyph.fifths;
+            break;
+        case SignatureKind::kTime:
+            item["beats"] = glyph.beats;
+            item["beat_type"] = glyph.beat_type;
+            break;
         }
         signature_glyphs.push_back(std::move(item));
     }
@@ -223,8 +222,8 @@ common::Json to_json(const SkeletonResult& result) {
             item["deg_estimated"] = system.deg_estimated;
             common::Json merged_from = common::Json::array();
             for (const purify::MergePart& part : system.merged_from) {
-                merged_from.push_back(common::Json{
-                    {"frame", part.frame}, {"y0", part.y0}, {"y1", part.y1}});
+                merged_from.push_back(
+                    common::Json{{"frame", part.frame}, {"y0", part.y0}, {"y1", part.y1}});
             }
             item["merged_from"] = std::move(merged_from);
             item["merge_confidence"] = system.merge_confidence;
@@ -299,8 +298,7 @@ common::Json to_json(const SkeletonResult& result) {
 
 common::Result<void> dump(const SkeletonResult& result, const common::DumpOptions& options) {
     if (options.json) {
-        if (auto written =
-                common::write_json_file(options.dir / "skeleton.json", to_json(result));
+        if (auto written = common::write_json_file(options.dir / "skeleton.json", to_json(result));
             !written) {
             return written;
         }
@@ -337,4 +335,4 @@ common::Result<void> dump(const SkeletonResult& result, const common::DumpOption
     return {};
 }
 
-}  // namespace aiaomr::skeleton
+} // namespace aiaomr::skeleton
