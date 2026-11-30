@@ -48,7 +48,7 @@
 | 0x10 | 反复结尾段 | `repeat_alternative` |
 | 0x20 | marker | 未支持 |
 | 0x40 | 调号 | 首小节恒写；之后仅变化时写 |
-| 0x80 | 双小节线 | 未支持 |
+| 0x80 | 双小节线 | `BarlineStyle::kDouble/kFinal`；GP5 无独立 final 类型，final 按 double 写出并记 warning |
 
 写值顺序：`U8(flags)` → 分子 → 分母 → repeatClose(+1) → marker → 调号两个 I8
 （fifths，0=大调/1=小调）→ repeatAlternative → 四字节 beam 组 → 结尾占位 0 → tripletFeel。
@@ -168,15 +168,17 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 ## 11. 数据保真：lossy / strict 契约
 
 产品路径 `aiaomr run --until write` = `assemble_layout` -> native GP5 encode，写出
-`<out>/<song>.gp5`。装配只填布局（全局信息/多小节展开/拍号/调号/反复/结尾），beat 由节奏层
-后续填充；当前节奏层未接入，所以写出的是“布局完整、beats 为空”的文件，必须让调用方看见。
+`<out>/<song>.gp5`。装配填布局 + beats：音高/是否有音来自 TAB，时值用拍号拍网格量化
+（近似节奏，见 outline）；缺 tempo/调弦等全局信息由 CLI `--title/--artist/--tabber/--tempo/
+--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值写出并记 warning。
 
 - `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
   GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
-  `double_final_barline_dropped`、`navigation_dropped`、`ending_pass_invalid`、
+  `barline_unmatched`、`navigation_dropped`、`ending_pass_invalid`、
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、`repeat_close_invalid`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
-  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`。
+  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_beat_grid_unsupported`。
+  double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
 - 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：
   `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`（按 code 聚合计数）。
 - `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` / human 摘要暴露 `lossy` 与

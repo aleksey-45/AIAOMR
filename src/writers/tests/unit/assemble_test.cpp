@@ -184,8 +184,8 @@ TEST_CASE("writers assemble: 非法输入返回 E_WRITE", "[writers][assemble][e
     }
 }
 
-TEST_CASE("writers assemble: GP5 子集外结构标 lossy（double/final、ending）",
-          "[writers][assemble][lossy]") {
+TEST_CASE("writers assemble: double/final 小节线落位（final 按 double）",
+          "[writers][assemble][barline]") {
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1), make_crop(2), make_crop(3)};
     skeleton.meta.barlines.push_back(
@@ -198,10 +198,13 @@ TEST_CASE("writers assemble: GP5 子集外结构标 lossy（double/final、endin
     const auto layout =
         writers::assemble_layout(skeleton, make_measures({1, 2, 3}), make_metadata("T", "A", 4));
     REQUIRE(layout.ok());
-    CHECK(has_lossy(layout.value(), "double_final_barline_dropped"));
+    REQUIRE(layout.value().document.measures.size() == 3);
+    CHECK(layout.value().document.measures[0].barline == writers::BarlineStyle::kDouble);
+    CHECK(layout.value().document.measures[2].barline == writers::BarlineStyle::kFinal);
+    CHECK_FALSE(has_lossy(layout.value(), "double_final_barline_dropped"));
     CHECK(has_lossy(layout.value(), "ending_pass_invalid"));
     CHECK(has_lossy(layout.value(), "ending_range_invalid"));
-    CHECK(has_warning(layout.value(), "double/final 小节线未写出"));
+    CHECK(has_warning(layout.value(), "GP5 无独立 final 小节线"));
 }
 
 TEST_CASE("writers assemble: 末格/右缘反复开始不静默丢", "[writers][assemble][lossy]") {

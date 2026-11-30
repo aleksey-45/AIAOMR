@@ -77,6 +77,13 @@ struct Beat {
     std::vector<Note> notes;
 };
 
+// 小节线样式：GP5 只有“单/双”两态（header flag 0x80）；final 按 double 写出并记 warning。
+enum class BarlineStyle {
+    kSingle,
+    kDouble,
+    kFinal,
+};
+
 // 展开后的物理小节（多小节休止在装配阶段展开，本层不处理显示格）。
 struct Measure {
     int index{0};         // 物理小节号 1..N
@@ -85,6 +92,7 @@ struct Measure {
     int time_beat_type{4};
     int key_fifths{0};   // -7..7
     bool key_major{true};
+    BarlineStyle barline{BarlineStyle::kSingle};
     bool repeat_open{false};
     int repeat_close{-1};    // -1 = 无；>=2 = 反复次数
     int repeat_alternative{0};
