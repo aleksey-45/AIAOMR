@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AIAOMR · 贝斯谱图片 → GP5</title>
+<title>AIAOMR · 乐谱图片 → GP5</title>
 <style>
   :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --ok:#3fb950; }
   * { box-sizing: border-box; }
   html, body { width:100%; overflow-x:hidden; } body { margin:0; background:radial-gradient(1200px 600px at 20% -10%, #1f6feb22, transparent), var(--bg); color:var(--text);
          font:15px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; min-height:100vh; }
-  .wrap { width:min(920px, calc(100% - 48px)); margin:0 auto; padding:48px 0 64px; }
-  header h1 { font-size:28px; margin:0 0 6px; letter-spacing:.5px; }
+  .wrap { width:100%; max-width:1080px; padding:44px 20px 72px; }
+  header h1 { font-size:32px; margin:0 0 6px; letter-spacing:.5px; }
   header p { margin:0; color:var(--muted); }
-  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:22px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:26px; margin-top:24px; }
   .drop { border:1.5px dashed #3d444d; border-radius:12px; padding:34px 20px; text-align:center; cursor:pointer;
           transition:.2s; color:var(--muted); }
   .drop:hover, .drop.over { border-color:var(--accent); background:#2f81f70d; color:var(--text); }
@@ -49,24 +49,29 @@
   .review-stage { margin-top:16px; }
   .review-stage h3 { margin:0 0 8px; font-size:14px; color:var(--accent); text-transform:uppercase;
                      letter-spacing:.5px; }
-  .review-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
+  .review-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:14px; }
   .review-grid a { display:block; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f14; }
-  .review-grid img { width:100%; display:block; }
+  .review-grid img { width:100%; height:260px; object-fit:contain; display:block; background:#fff; }
   .review-json { margin-top:6px; font-size:12px; color:var(--muted); }
   .review-json a { color:var(--muted); margin-right:10px; }
+  .review-gp5 { display:inline-block; margin-top:8px; background:var(--ok); color:#08120a; text-decoration:none;
+                 padding:10px 18px; border-radius:9px; font-weight:700; }
   footer { margin-top:26px; color:#6e7681; font-size:12px; }
+  /* 显式居中：避免不同 DPR/缩放下内容贴左 */
+  body { display:flex; flex-direction:column; align-items:center; }
+  .wrap { width:100%; max-width:1080px; margin:0 auto; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <h1>AIAOMR</h1>
-    <p>贝斯谱图片 → 可编辑 Guitar Pro 5（.gp5）</p>
+    <p>乐谱图片 → 可编辑 Guitar Pro 5（.gp5）</p>
   </header>
 
   <div class="card">
     <div class="drop" id="drop">
-      <b>点击选择</b>或拖入贝斯谱图片（支持多张；P 扫描页 / V 视频帧）
+      <b>点击选择</b>或拖入乐谱图片（支持多张；P 扫描页 / V 视频帧）
       <input id="file" type="file" accept="image/*" multiple hidden>
     </div>
     <div class="previews" id="previews"></div>
@@ -110,8 +115,10 @@ const $ = (id) => document.getElementById(id);
 const drop = $("drop"), fileInput = $("file"), previews = $("previews"), runBtn = $("run");
 const statusBox = $("status"), resultBox = $("result"), download = $("download"), meta = $("meta");
 const reviewBox = $("reviewBox"), reviewStages = $("reviewStages");
-const STAGE_LABELS = { purify: "purify · 预处理", skeleton: "skeleton · 骨架", staff: "staff · 五线谱符号",
-                       measure: "measure · TAB/小节", recognition: "recognition", json: "JSON 证据" };
+const STAGE_ORDER = ["recognition", "purify", "skeleton", "staff", "measure", "write"];
+const STAGE_LABELS = { recognition: "① recognition · 识别", purify: "② purify · 预处理",
+                       skeleton: "③ skeleton · 骨架", staff: "④ staff · 五线谱符号",
+                       measure: "⑤ measure · TAB/小节", write: "⑥ write · 最终 GP5" };
 
 function renderReview(items) {
   reviewStages.innerHTML = "";
@@ -122,10 +129,21 @@ function renderReview(items) {
   }
   const groups = {};
   for (const item of items) (groups[item.stage || "other"] ||= []).push(item);
-  for (const [stage, files] of Object.entries(groups)) {
+  for (const stage of STAGE_ORDER) {
+    const files = groups[stage];
+    if (!files) continue;
     const section = document.createElement("section");
     section.className = "review-stage";
     section.innerHTML = `<h3>${STAGE_LABELS[stage] || stage}</h3>`;
+    if (stage === "write") {
+      const link = document.createElement("a");
+      link.className = "review-gp5";
+      link.href = files[0].url;
+      link.textContent = "下载最终 .gp5";
+      section.appendChild(link);
+      reviewStages.appendChild(section);
+      continue;
+    }
     const images = files.filter((file) => file.kind === "image");
     if (images.length) {
       const grid = document.createElement("div");

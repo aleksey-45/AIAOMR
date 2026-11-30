@@ -107,7 +107,15 @@ async function collectReview(jobDir, song) {
         }
     }
     await walk(reviewDir);
-    files.sort((a, b) => a.stage.localeCompare(b.stage) || a.name.localeCompare(b.name));
+    const stageOrder = ["recognition", "purify", "skeleton", "staff", "measure"];
+    files.sort((a, b) => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage)
+        || a.name.localeCompare(b.name));
+    files.push({
+        name: `${song}.gp5`,
+        stage: "write",
+        kind: "gp5",
+        url: `/api/gp5/${path.basename(jobDir)}`,
+    });
     return files;
 }
 
