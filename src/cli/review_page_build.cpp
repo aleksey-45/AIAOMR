@@ -1,0 +1,308 @@
+#include "review_internal.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+namespace aiaomr::cli::review_detail {
+
+namespace {
+
+std::string clef_label(skeleton::Clef clef) {
+    switch (clef) {
+    case skeleton::Clef::kBass:
+        return "B";
+    case skeleton::Clef::kTreble:
+        return "T";
+    case skeleton::Clef::kUnknown:
+        return "?";
+    }
+    return "?";
+}
+
+common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
+    // 双 staff 行已把行偏移换算回裁片坐标，不能再加 staff_local_box。
+    const bool multi_row = count_staff_rows(crop) > 1;
+    return common::Rect{crop.box.x + (multi_row ? 0 : crop.staff_local_box.x),
+                        crop.box.y + (multi_row ? 0 : crop.staff_local_box.y), 0, 0};
+}
+
+} // namespace
+
+std::string signature_label(const skeleton::SignatureGlyph& glyph) {
+    switch (glyph.kind) {
+    case skeleton::SignatureKind::kClef:
+        return clef_label(glyph.clef);
+    case skeleton::SignatureKind::kKey:
+        return glyph.fifths == 0
+                   ? "K?"
+                   : std::to_string(std::abs(glyph.fifths)) + (glyph.fifths > 0 ? "#" : "b");
+    case skeleton::SignatureKind::kTime:
+        return glyph.beats > 0 && glyph.beat_type > 0
+                   ? std::to_string(glyph.beats) + "/" + std::to_string(glyph.beat_type)
+                   : "T?";
+    }
+    return "?";
+}
+
+// 调/谱/拍号字形按真实框画（header 与系统内变更同色系；拍号沿用浅蓝）。
+// item_systems 与 review.items 一一对应记录所属 skeleton system，供行重排确定性归行。
+void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
+                         int page_index, std::vector<int>* item_systems) {
+    for (const skeleton::SignatureGlyph& glyph : skeleton.meta.signature_glyphs) {
+        if (glyph.page != page_index + 1) {
+            continue;
+        }
+        const bool is_time = glyph.kind == skeleton::SignatureKind::kTime;
+        const char* kind = glyph.kind == skeleton::SignatureKind::kClef
+                               ? "signature_clef"
+                               : (is_time ? "signature_time" : "signature_key");
+        review.items.push_back(common::ReviewItem{kind, glyph.box, is_time ? "#00B0FF" : "#00E5FF",
+                                                  signature_label(glyph), std::nullopt,
+                                                  std::nullopt});
+        item_systems->push_back(glyph.system);
+    }
+}
+
+void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::StaffSymbols& symbols, std::vector<int>* item_systems) {
+    const auto add_item = [&](common::ReviewItem item, int system) {
+        review.items.push_back(std::move(item));
+        item_systems->push_back(system);
+    };
+    const common::Rect staff_frame = staff_frame_of(crop);
+    for (const measure::NoteHead& head : symbols.noteheads) {
+        add_item(head_review_item(head, crop.deg, staff_frame.x, staff_frame.y), crop.system);
+    }
+    for (const measure::Stem& stem : symbols.stems) {
+        add_item(common::ReviewItem{"staff_line", offset_rect(stem.box, staff_frame), "#FF00FF", "",
+                                    std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::BeamMark& beam : symbols.beams) {
+        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y), crop.system);
+    }
+    for (const measure::FlagMark& flag : symbols.flags) {
+        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y), crop.system);
+    }
+    for (const measure::Accidental& accidental : symbols.accidentals) {
+        add_item(common::ReviewItem{"glyph", offset_rect(accidental.box, staff_frame), "#00FF00",
+                                    "", std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::DotMark& dot : symbols.dots) {
+        add_item(common::ReviewItem{"glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
+                                    std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::ConnectorMark& connector : symbols.connectors) {
+        add_item(connector_review_item(connector, staff_frame.x, staff_frame.y), crop.system);
+    }
+}
+
+void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::MeasureData* data, const measure::RestData* rest,
+                          std::vector<int>* item_systems) {
+    const auto add_item = [&](common::ReviewItem item, int system) {
+        review.items.push_back(std::move(item));
+        item_systems->push_back(system);
+    };
+    if (data != nullptr) {
+        const common::Rect tab_frame = crop.tab_box.empty() ? crop.box : crop.tab_box;
+        for (const measure::Evidence& evidence : data->evidence) {
+            if (evidence.kind == "tab_slide") {
+                // 滑音斜线：沿检测墨迹画橙色折线（有折线时不用 bbox 框）。
+                add_item(slide_review_item(evidence, tab_frame), crop.system);
+                continue;
+            }
+            const bool digit = evidence.kind == "tab_digit";
+            const bool tie = evidence.kind == "tab_tie";
+            const bool mute = evidence.kind == "tab_mute";
+            std::string kind = "failure";
+            const char* color = "#FF3B30";
+            std::string label = "F";
+            if (digit) {
+                kind = "tab_digit";
+                color = "#F28C28";
+                label = evidence.label;
+            } else if (tie) {
+                kind = "tie";
+                color = "#FFD400";
+                label = evidence.label;
+            } else if (mute) {
+                kind = "tab_mute";
+                color = "#8E24AA";
+                label = "X";
+            } else if (evidence.kind == "abstain" || evidence.kind.rfind("abstain", 0) == 0 ||
+                       !evidence.label.empty()) {
+                // 不可读块：红框 + X + 原因（label 由 measure 层给）。
+                kind = "abstain";
+                label = evidence.label.empty() ? evidence.kind : evidence.label;
+            }
+            add_item(common::ReviewItem{kind, padded_rect(evidence.box, tab_frame, crop.deg), color,
+                                        label, std::nullopt, std::nullopt},
+                     crop.system);
+        }
+        if (data->abstain.has_value()) {
+            add_item(common::ReviewItem{"abstain", crop.box, "#FF3B30",
+                                        "abstain " + data->abstain->reason, std::nullopt,
+                                        std::nullopt},
+                     crop.system);
+        }
+    }
+    // review 只画检测证据（purify/skeleton/staff/measure）；audit 数据仅离线生成，不引用。
+    if (rest == nullptr) {
+        return;
+    }
+    if (rest->abstain.has_value()) {
+        add_item(
+            common::ReviewItem{"abstain", crop.box, "#FF3B30", "A", std::nullopt, std::nullopt},
+            crop.system);
+    }
+    const common::Rect staff_frame = staff_frame_of(crop);
+    for (const measure::StaffRest& rest : rest->rests) {
+        add_item(common::ReviewItem{"rest", padded_rect(rest.box, staff_frame, crop.deg), "#00FFFF",
+                                    label_for_rest(rest), rest.confidence, std::nullopt},
+                 crop.system);
+        for (const common::Rect& hook : rest.hook_boxes) {
+            add_item(common::ReviewItem{"rest_hook", padded_rect(hook, staff_frame, crop.deg),
+                                        "#00C4D6", "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+        for (const common::Rect& dot : rest.dot_boxes) {
+            add_item(common::ReviewItem{"glyph", padded_rect(dot, staff_frame, crop.deg), "#00FF00",
+                                        "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+    }
+}
+
+std::pair<std::vector<SourceReview>, std::vector<bool>>
+build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
+                   const measure::MeasureResult* measure_result,
+                   const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                   const char* stage_name, std::size_t page_limit) {
+    std::map<int, const measure::MeasureData*> data_by_index;
+    std::map<int, const measure::RestData*> rests_by_index;
+    std::map<int, const measure::StaffSymbols*> symbols_by_index;
+    if (symbols != nullptr) {
+        for (const measure::StaffSymbols& item : *symbols) {
+            symbols_by_index[item.index] = &item;
+        }
+    }
+    if (measure_result != nullptr) {
+        // 单一 cells 容器：逐格取有对应子结果的数据建索引；旧的“两个独立 vector 同下标”
+        // 不再存在，这里按子结果自身的 index 建 map，口径与旧遍历一致。
+        for (const measure::MeasureCell& cell : measure_result->cells) {
+            if (cell.measure.has_value()) {
+                data_by_index[cell.measure->index] = &*cell.measure;
+            }
+            if (cell.rests.has_value()) {
+                rests_by_index[cell.rests->index] = &*cell.rests;
+            }
+        }
+    }
+
+    std::map<int, std::vector<const skeleton::MeasureCrop*>> crops_by_page;
+    if (skeleton != nullptr) {
+        for (const skeleton::MeasureCrop& crop : skeleton->measures) {
+            crops_by_page[crop.page].push_back(&crop);
+        }
+    }
+
+    std::vector<SourceReview> source_pages(purified.pages.size());
+    std::vector<bool> source_ready(purified.pages.size(), false);
+    for (std::size_t page_index = 0; page_index < page_limit; ++page_index) {
+        const purify::PurifiedPage& page = purified.pages[page_index];
+        if (page.image.empty()) {
+            continue;
+        }
+        common::ReviewPage review;
+        std::vector<int> item_systems;
+        const auto add_item = [&review, &item_systems](common::ReviewItem item, int system) {
+            review.items.push_back(std::move(item));
+            item_systems.push_back(system);
+        };
+        char name[80];
+        std::snprintf(name, sizeof(name), "page_%03d.%s.review.png", page.index + 1, stage_name);
+        review.file = name;
+        review.image = page.image;
+        review.draw_legend = false;
+        review.footer.clear();
+        const auto found = crops_by_page.find(page.index);
+        if (stage == ReviewStage::kStaff ||
+            (stage == ReviewStage::kMeasure && !symbols_by_index.empty())) {
+            if (found != crops_by_page.end()) {
+                for (const skeleton::MeasureCrop* crop : found->second) {
+                    const auto symbol_it = symbols_by_index.find(crop->index);
+                    if (symbol_it == symbols_by_index.end()) {
+                        continue;
+                    }
+                    append_staff_symbols(review, *crop, *symbol_it->second, &item_systems);
+                }
+            }
+        }
+        if (stage == ReviewStage::kStaff) {
+            source_pages[page_index].page = std::move(review);
+            source_pages[page_index].item_systems = std::move(item_systems);
+            source_ready[page_index] = true;
+            continue;
+        }
+        add_item(
+            common::ReviewItem{"content", page.content, "#00FF66", "C", std::nullopt, std::nullopt},
+            -1);
+        for (int seam_y : page.seams) {
+            add_item(common::ReviewItem{"seam", common::Rect{0, seam_y, page.image.width, 1},
+                                        "#FFD400", "S", std::nullopt, std::nullopt},
+                     -1);
+        }
+        if (skeleton != nullptr && stage != ReviewStage::kPurify) {
+            add_signature_items(review, *skeleton, page.index, &item_systems);
+            if (found != crops_by_page.end()) {
+                for (const skeleton::MeasureCrop* crop : found->second) {
+                    add_item(common::ReviewItem{"measure", crop->box, "#40A9FF",
+                                                "M" + std::to_string(crop->index), std::nullopt,
+                                                std::nullopt},
+                             crop->system);
+                }
+            }
+            // 行末 courtesy 拍号（浅蓝框）；系统内换拍拍号由 signature_glyphs 画，避免双框。
+            for (const skeleton::TimeSigEvent& event : skeleton->meta.time_sig_events) {
+                if (event.page != page.index + 1 ||
+                    event.source != skeleton::TimeSigSource::kCourtesy) {
+                    continue;
+                }
+                const std::string label =
+                    event.beats > 0 && event.beat_type > 0
+                        ? std::to_string(event.beats) + "/" + std::to_string(event.beat_type)
+                        : "time?";
+                add_item(common::ReviewItem{"time_signature", event.box, "#00B0FF", label,
+                                            std::nullopt, std::nullopt},
+                         event.system);
+            }
+        }
+        if (stage == ReviewStage::kMeasure && found != crops_by_page.end()) {
+            for (const skeleton::MeasureCrop* crop : found->second) {
+                const auto data_it = data_by_index.find(crop->index);
+                const auto rest_it = rests_by_index.find(crop->index);
+                append_measure_items(
+                    review, *crop, data_it == data_by_index.end() ? nullptr : data_it->second,
+                    rest_it == rests_by_index.end() ? nullptr : rest_it->second, &item_systems);
+            }
+        }
+        source_pages[page_index].page = std::move(review);
+        source_pages[page_index].item_systems = std::move(item_systems);
+        source_ready[page_index] = true;
+    }
+    return {std::move(source_pages), std::move(source_ready)};
+}
+
+} // namespace aiaomr::cli::review_detail
