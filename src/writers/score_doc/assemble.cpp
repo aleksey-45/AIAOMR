@@ -12,7 +12,7 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 
-#include "beats.hpp"
+#include "rhythm.hpp"
 
 namespace aiaomr::writers {
 namespace {
@@ -84,7 +84,8 @@ void collect_time_signature(const skeleton::ScoreMeta& meta, int display_index, 
 
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
-                                     const WriterMetadata& metadata) {
+                                     const WriterMetadata& metadata,
+                                     const std::vector<measure::StaffSymbols>& staff_symbols) {
     LayoutResult result;
     const skeleton::ScoreMeta& meta = skeleton.meta;
     ScoreHeader& header = result.document.header;
@@ -157,6 +158,15 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             continue;
         }
         data_by_index[data.index] = &data;
+    }
+
+    // 真实节奏：时值/休止来自 staff 符号，音高/是否有音来自 TAB（见 rhythm.cpp）。
+    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols);
+    for (const std::string& warning : rhythm.warnings) {
+        result.warnings.push_back(warning);
+    }
+    for (LossyReason& reason : rhythm.lossy_reasons) {
+        result.lossy_reasons.push_back(std::move(reason));
     }
 
     // 反复：barline 的 side 表示边界归属；start=格左缘，end=格右缘。
@@ -254,7 +264,6 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
     int missing_time_measures = 0;
     int first_missing_time = 0;
-    int quantized_rhythm_measures = 0;
     std::size_t total_measures = 0;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         total_measures +=
@@ -339,25 +348,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                     measure.barline = style_it->second;
                 }
             }
-            // 节奏接线：音高/是否有音来自 TAB；时值用拍号拍网格量化（每格一个标准时值）。
-            // 明确休止/多小节展开填休止；TAB 读取失败（abstain）或没有 MeasureData 时留空，
-            // 由写层按 incomplete/empty 标 lossy，不猜。
-            const bool readable = data != nullptr && !data->abstain.has_value();
-            if (readable && count == 1) {
-                if (!data->columns.empty()) {
-                    if (!detail::fill_tab_beats(measure, *data)) {
-                        add_lossy(result, "tab_beat_grid_unsupported",
-                                  "measure " + std::to_string(crop.index) +
-                                      ": TAB 列数无法落到拍网格，beats 留空");
-                    } else {
-                        ++quantized_rhythm_measures;
-                    }
-                } else {
-                    detail::fill_rest_beats(measure);
-                }
-            } else if (readable && count > 1) {
-                // 多小节休止展开：按拍号填休止；格内若误读到 TAB 已在上方记 lossy。
-                detail::fill_rest_beats(measure);
+            const auto rhythm_it = rhythm.beats_by_display.find(crop.index);
+            if (rhythm_it != rhythm.beats_by_display.end()) {
+                measure.beats = rhythm_it->second;
             }
             result.document.measures.push_back(std::move(measure));
         }
@@ -386,11 +379,6 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         }
     }
 
-    if (quantized_rhythm_measures > 0) {
-        result.warnings.push_back(
-            "TAB 节奏按拍网格量化：" + std::to_string(quantized_rhythm_measures) +
-            " 个小节的时值来自拍号网格（每格一个标准时值），不是逐音真实时值");
-    }
     if (missing_time_measures > 0) {
         add_lossy(result, "time_signature_defaulted",
                   "缺少拍号，按 4/4 写出（" + std::to_string(missing_time_measures) +

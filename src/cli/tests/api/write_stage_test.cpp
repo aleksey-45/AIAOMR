@@ -103,9 +103,9 @@ TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][writ
     CHECK(bytes[0] == 0x18);
     CHECK(std::string(bytes.begin() + 1, bytes.begin() + 25) == "FICHIER GUITAR PRO v5.10");
 
-    // 无 TAB 的格按拍号填休止（节奏接线后不再是空小节）；不标 empty_measure。
-    CHECK_FALSE(written.lossy);
-    CHECK_FALSE(has_lossy_code(written.lossy_reasons, "empty_measure"));
+    // 没有真实节奏数据时 beats 留空，写层必须标 empty_measure（不猜休止）。
+    CHECK(written.lossy);
+    CHECK(has_lossy_code(written.lossy_reasons, "empty_measure"));
 
     std::error_code error;
     fs::remove_all(dir, error);

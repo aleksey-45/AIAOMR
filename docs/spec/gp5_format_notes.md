@@ -123,7 +123,7 @@
 
 ## 10. 开发/测试入口
 
-节奏层产出 `Beat` 之前，用一条旁路驱动 native writer：
+`write` 子命令是不经过 staff 节奏推导的旁路，用于单独驱动 native writer 做编码器测试：
 
 ```powershell
 # truth.gp5 -> ScoreDocument JSON（PyGuitarPro，dev-only）
@@ -168,16 +168,19 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 ## 11. 数据保真：lossy / strict 契约
 
 产品路径 `aiaomr run --until write` = `assemble_layout` -> native GP5 encode，写出
-`<out>/<song>.gp5`。装配填布局 + beats：音高/是否有音来自 TAB，时值用拍号拍网格量化
-（近似节奏，见 outline）；缺 tempo/调弦等全局信息由 CLI `--title/--artist/--tabber/--tempo/
---tuning/--fret-count/--clef-transpose` 提供，缺项按默认值写出并记 warning。
+`<out>/<song>.gp5`。装配填布局 + beats：**时值/休止来自 staff 符号**（符头填充、符干+梁层/
+符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），**音高/是否有音来自 TAB**，
+TAB 列按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
+`--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值
+写出并记 warning。判不出时值/对不上的 TAB 列不猜，留空或 `kEmpty` 并进 lossy。
 
 - `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
   GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
   `barline_unmatched`、`navigation_dropped`、`ending_pass_invalid`、
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
-  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_beat_grid_unsupported`。
+  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_column_unmatched`、
+  `rhythm_unknown_duration`、`rhythm_double_dot`、`multi_rest_beat_unsupported`。
   反复结束已检出但次数不可读时按 x2 写出并记 warning（不 lossy；用户可在 GP 里改）。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
 - 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：

@@ -297,55 +297,6 @@ TEST_CASE("writers assemble: tempo 缺省 warning 但不算 lossy", "[writers][a
     }
 }
 
-TEST_CASE("writers assemble: TAB 列按拍网格填 beats", "[writers][assemble][beat]") {
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1)};
-    measure::MeasureResult measures = make_measures({1});
-    measure::TabColumn first;
-    first.x_ratio = 0.1f;
-    measure::TabNote low;
-    low.string = 1;
-    low.fret = 3;
-    first.notes.push_back(low);
-    measure::TabColumn second;
-    second.x_ratio = 0.6f;
-    measure::TabNote high;
-    high.string = 2;
-    high.fret = 5;
-    high.tied = true;
-    second.notes.push_back(high);
-    measures.cells[0].measure->columns = {first, second};
-
-    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
-    REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 4);
-    // 两列分别落在第 0/2 拍，其余补休止；时值来自拍号网格（4/4 → 四分）。
-    CHECK(measure.beats[0].kind == writers::BeatKind::kNormal);
-    CHECK(measure.beats[1].kind == writers::BeatKind::kRest);
-    CHECK(measure.beats[2].kind == writers::BeatKind::kNormal);
-    CHECK(measure.beats[3].kind == writers::BeatKind::kRest);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
-    REQUIRE(measure.beats[0].notes.size() == 1);
-    CHECK(measure.beats[0].notes[0].string == 1);
-    CHECK(measure.beats[0].notes[0].fret == 3);
-    REQUIRE(measure.beats[2].notes.size() == 1);
-    CHECK(measure.beats[2].notes[0].kind == writers::NoteKind::kTie);
-    CHECK(has_warning(layout.value(), "拍网格量化"));
-}
-
-TEST_CASE("writers assemble: 无 TAB 的格按拍号填休止", "[writers][assemble][beat]") {
-    skeleton::SkeletonResult skeleton = make_skeleton(4);
-    skeleton.measures = {make_crop(1)};
-    const auto layout =
-        writers::assemble_layout(skeleton, make_measures({1}), make_metadata("T", "A", 4));
-    REQUIRE(layout.ok());
-    const writers::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 1);
-    CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
-    CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
-}
-
 TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出", "[writers][assemble][repeat]") {
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1), make_crop(2)};
