@@ -601,6 +601,13 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
 
 namespace {
 
+common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
+    // 双 staff 行已把行偏移换算回裁片坐标，不能再加 staff_local_box。
+    const bool multi_row = count_staff_rows(crop) > 1;
+    return common::Rect{crop.box.x + (multi_row ? 0 : crop.staff_local_box.x),
+                        crop.box.y + (multi_row ? 0 : crop.staff_local_box.y), 0, 0};
+}
+
 std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
     const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
     const measure::MeasureResult* measure_result,
@@ -663,10 +670,7 @@ std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
                     // 页面坐标 = measure.box + staff_local_box 偏移。
                     // 双 staff 行（钢琴）时 read_staff_symbols/read_rests 已把行偏移换算回
                     // 裁片坐标，这里不能再加 staff_local_box（否则整格平移 header 宽度）。
-                    const bool multi_row = count_staff_rows(*crop) > 1;
-                    const common::Rect staff_frame{
-                        crop->box.x + (multi_row ? 0 : crop->staff_local_box.x),
-                        crop->box.y + (multi_row ? 0 : crop->staff_local_box.y), 0, 0};
+                    const common::Rect staff_frame = staff_frame_of(*crop);
                     for (const measure::NoteHead& head : symbol_it->second->noteheads) {
                         add_item(head_review_item(head, crop->deg, staff_frame.x,
                                                   staff_frame.y),
@@ -809,10 +813,7 @@ std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
                                                 std::nullopt, std::nullopt},
                              crop->system);
                 }
-                const bool multi_row = count_staff_rows(*crop) > 1;
-                const common::Rect staff_frame{
-                    crop->box.x + (multi_row ? 0 : crop->staff_local_box.x),
-                    crop->box.y + (multi_row ? 0 : crop->staff_local_box.y), 0, 0};
+                const common::Rect staff_frame = staff_frame_of(*crop);
                 for (const measure::StaffRest& rest : rest_it->second->rests) {
                     add_item(common::ReviewItem{
                                  "rest", padded_rect(rest.box, staff_frame, crop->deg),

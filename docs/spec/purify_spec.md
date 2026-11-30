@@ -245,7 +245,6 @@ segments → dedupe → stitch → crop → page
 | `max_input_downscale` | 2.0 | V/S 缩小倍数上限 |
 | `max_pages` | 64 | 单次输出页数上限 |
 | `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
-| `row_mode_force` | false | 诊断/测试：跳过“输入顺序可信”检测，强制走行模式 |
 | `detect_systems` | false | 产出 `pages[].systems`（系统行契约见 `purify_system_contract_spec.md`） |
 | `restack` | false | 重排成“只含乐谱行”的页；需要 `detect_systems` |
 | `system_margin_deg` | 1.2 | core 上下冗余白边（× deg） |

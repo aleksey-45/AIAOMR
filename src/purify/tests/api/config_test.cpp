@@ -17,8 +17,7 @@ TEST_CASE("load_options reads purify section", "[purify][config]") {
             "max_side_px": 2048,
             "max_pages": 8,
             "system_stitch": true,
-            "row_mode": false,
-            "row_mode_force": true
+            "row_mode": false
         }
     })");
     auto options = aiaomr::purify::load_options(config);
@@ -34,7 +33,6 @@ TEST_CASE("load_options reads purify section", "[purify][config]") {
     REQUIRE(options.value().max_pages == 8);
     REQUIRE(options.value().system_stitch);
     REQUIRE_FALSE(options.value().row_mode);
-    REQUIRE(options.value().row_mode_force);
 }
 
 TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
@@ -47,7 +45,6 @@ TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
     REQUIRE(options.value().max_pages == 64);
     // 行模式默认开：乱序 V 截图不传任何开关也要走行模式（有序输入由运行时检测回旧路径）。
     REQUIRE(options.value().row_mode);
-    REQUIRE_FALSE(options.value().row_mode_force);
 }
 
 TEST_CASE("load_options purify ignores wrong types", "[purify][config]") {
