@@ -1,6 +1,6 @@
 # AIAOMR
 
-*Artificial Intelligence and Automatic Optical Music Recognition（人工智能与自动化光学乐谱识别）*
+*Artificial Intelligence and Automation Optical Music Recognition（人工智能与自动化光学乐谱识别）*
 
 **贝斯谱图片 → Guitar Pro 5（`.gp5`）的机械读谱流水线。**
 
