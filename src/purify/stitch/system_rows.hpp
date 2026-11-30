@@ -17,7 +17,7 @@
 
 namespace aiaomr::purify::detail {
 
-// 行模式拼接：输出一页或多页（页高受 max_side_px 限制，行间留 kBandGapPx）。
+// 行模式拼接：输出一页或多页（页高受 page_max_side_px 限制，行间留 kBandGapPx）。
 // row_count 非空时回写打包出的唯一行数（调用方用于和旧路径行数比较、决定是否回退）。
 StitchOutput stitch_systems_rows(std::span<const common::Image> images,
                                  std::span<const Mask> masks, const PurifyOptions& options,

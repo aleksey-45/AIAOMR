@@ -47,7 +47,7 @@ PurifyOptions options_for(int max_side, bool evaluation_mode = false) {
     PurifyOptions options;
     options.enable_deskew = false;
     options.enable_denoise = false;
-    options.max_side_px = max_side;
+    options.page_max_side_px = max_side;
     options.keep_page_mask = false;
     options.evaluation_mode = evaluation_mode;
     return options;

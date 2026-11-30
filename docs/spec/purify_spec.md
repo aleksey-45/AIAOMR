@@ -79,7 +79,8 @@ struct PurifyOptions {
     double min_overlap{0.05};      // V/S 拼接最小重叠
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
-    int max_side_px{4096};         // deprecated（M7）：未设 input/page 时作 fallback；CLI 对 P 输入/页上限给 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）
+    int input_max_side_px{0};      // 输入降采样最长边（0=4096 默认；CLI 对 P 给 8192）
+    int page_max_side_px{0};       // 输出页最长边（0=4096 默认；CLI 对 P 给 8192）
     bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
     // P 的尺度归一化在页内实测（见 §7.8），不使用下面的 V/S 上下界：
     double min_staff_spacing_px{20.0};  // V/S：deg<min 放大
@@ -134,7 +135,7 @@ frames → order → dedupe → stitch → crop → page(s)
 - 系统带模式（`system_stitch=true`）：不按整帧边缘重叠，而是先检测每个系统（五线+TAB 带，含上方印刷号），再对相邻帧的系统带做 NCC（k=1..3，平均分 ≥0.45），丢弃重复带、保留新带；
   匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
   无重叠的帧边界直接接上并记 `stitched_without_overlap`。
-  页面收口（P0-3）：拼接页 longest side 超过 `max_side` 时，**先按 stitch 页来源的 seams 切页**
+  页面收口（P0-3）：拼接页 longest side 超过 `page_max_side_px` 时，**先按 stitch 页来源的 seams 切页**
   （只在接缝处切，不切穿系统带），切后每页仍超才缩放；切页记 `page_split`。
   必须缩放时记 `page_scaled` warning（原/新尺寸、scale、估算线厚/线距 before-after）；
   若缩放后估算线厚 <1px 或线距 <8px，再记 `page_scale_degraded` 并置 `report.degraded=true`
@@ -176,7 +177,7 @@ segments → dedupe → stitch → crop → page
 ```
 
 - 检测固定 UI/滚动条区域，只保留滚动内容。
-- 长图按重叠窗口切段（窗口高 ≤ `max_side_px`），相邻段 NCC 估计重叠。
+- 长图按重叠窗口切段（窗口高 ≤ `page_max_side_px`），相邻段 NCC 估计重叠。
 - 拼接失败/重叠不足时输出多页并 warning。
 - 滚动条遮挡区域进 mask，不参与下游检测。
 
@@ -236,9 +237,8 @@ segments → dedupe → stitch → crop → page
 | `min_overlap` | 0.05 | V/S 最小拼接重叠 |
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
-| `max_side_px` | 4096 | **deprecated（M7）**：兼容旧配置/未迁移输出侧调用；未设 input/page 时作 fallback |
-| `input_max_side_px` | 0（P 8192/V 5120 由 CLI 类默认） | 输入帧降采样最长边；0=回退 max_side_px |
-| `page_max_side_px` | 0（P 8192/V 5120 由 CLI 类默认） | 输出页最长边；0=回退 max_side_px |
+| `input_max_side_px` | 0（=4096；P 8192/V 5120 由 CLI 类默认） | 输入帧降采样最长边 |
+| `page_max_side_px` | 0（=4096；P 8192/V 5120 由 CLI 类默认） | 输出页最长边 |
 | `min_staff_spacing_px` | 20.0 | **仅 V/S**：deg<min 放大到 min |
 | `max_staff_spacing_px` | 30.0 | **仅 V/S**：deg>max 缩小到 max |
 | `max_input_upscale` | 2.0 | V/S 放大倍数上限 |
@@ -252,12 +252,10 @@ segments → dedupe → stitch → crop → page
 | `restack_gap_deg` | 2.0 | 重排时相邻 band 间空白（× deg） |
 
 注意（P0-3 相关）：
-- `max_side_px` 语义已拆分（M7/P0-1）：`input_max_side_px` 只用于输入帧降采样
-  （`video_flow/scroll_flow` 的缩放上限与 API 入口预降采样；P 只做预降采样，页尺度由
-  §7.8.2 的页内测量决定），`page_max_side_px` 只用于输出页最长边
-  （`page_finalize`/stitch 装页）。旧 `max_side_px` 标 deprecated：config 仍解析；设置
-  `page_max_side_px` 时旧字段镜像为 page 值，供尚未迁移的输出侧调用方（stitch/restack）兼容。
-  CLI 不再对 P 静默改 `max_side_px`：改为显式类默认（P 输入/页上限 8192、V/S 5120，
+- 页面尺寸预算只有两个显式口径（`max_side_px` 别名已删除）：`input_max_side_px` 只用于输入帧
+  降采样（`video_flow/scroll_flow` 的缩放上限与 API 入口预降采样；P 只做预降采样，页尺度由
+  §7.8.2 的页内测量决定），`page_max_side_px` 只用于输出页最长边（`page_finalize`/stitch 装页）。
+  两者 0 都表示 4096 默认；CLI 按 class 给显式默认（P 输入/页上限 8192、V/S 5120，
   可用 `--input-max-side-px` / `--page-max-side-px` 或同名配置键覆盖），并写入 `purify.done`
   事件的 `input_max_side_px`/`page_max_side_px`。
 - `evaluation_mode` 为 API 字段（默认 false）；configs/CLI 尚未接线，assessment 若要“降级门”
@@ -423,12 +421,12 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 ## 7.6 有序 V 页边界：preserve_input_pages（默认开）
 
 - ordered_sequence 下输出页边界 = 输入页边界：source frame 变化时 flush_page，每页只含该输入图
-  的系统带；同一输入图内仍按 max_side 切页（单图超高在帧内切分/交给 finalize 等比降采样）。
-- 输出页尺寸仍必须 ≤ max_side_px：它是**结果尺寸上限**，不是跨帧累积预算；不允许“没到 max_side
+  的系统带；同一输入图内仍按 page_max_side_px 切页（单图超高在帧内切分/交给 finalize 等比降采样）。
+- 输出页尺寸仍必须 ≤ page_max_side_px：它是**结果尺寸上限**，不是跨帧累积预算；不允许“没到 page_max_side_px
   就继续拼下一帧”。页序 = 输入页序。
 - 页宽用该输入页自己的宽度（不再取所有帧全局 min）；不同宽输入各自成页、不静默裁窄。
 - 开关：`PurifyOptions.preserve_input_pages` / config `[purify] preserve_input_pages`（默认 true）。
-  旧视频滚动语料可设 false 恢复“按 max_side 跨帧打包”的旧行为。
+  旧视频滚动语料可设 false 恢复“按 page_max_side_px 跨帧打包”的旧行为。
 - 去重/覆盖逻辑保留；flush 后不把下一帧的行补回上一页。
 - 已知语义（TODO task-67 统一归一）：band 上下留白仍按源页高 6%/5%（最小 24/18px）而不是
   staff spacing/线厚；`band.first_line - 6` 仍是固定 px。单图一页后留白随输入页高变化，

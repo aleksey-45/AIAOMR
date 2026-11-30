@@ -13,12 +13,9 @@ min_overlap = 0.05
 max_ui_cover = 0.40
 # content 框外扩比例（相对页面最长边）
 content_margin = 0.01
-# deprecated（M7）：旧统一上限；新代码请用 input_max_side_px / page_max_side_px。
-# CLI 会按 class 给显式默认（P 8192、V/S 5120），配置里 0/缺省时用类默认。
-max_side_px = 4096
-# 输入帧降采样最长边（0=回退 max_side_px；CLI 类默认 P 8192、V/S 5120）
+# 输入帧降采样最长边（0=4096 默认；CLI 类默认 P 8192、V/S 5120）
 input_max_side_px = 0
-# 输出页最长边（0=回退 max_side_px）；超过则等比降采样（不放大）
+# 输出页最长边（0=4096 默认）；超过则等比降采样（不放大）
 page_max_side_px = 0
 # 单次输出页数上限；超过截断并记 warning
 max_pages = 64

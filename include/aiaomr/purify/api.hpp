@@ -138,9 +138,6 @@ struct PurifyOptions {
     double min_overlap{0.05};
     double max_ui_cover{0.40};
     double content_margin{0.01};
-    // max_side_px 语义已拆分（M7/P0-1），仅作兼容别名/未设置 input/page 时的 fallback：
-    // 输出侧旧代码仍读它，CLI 会把它镜像成 page_max_side_px。新代码请用下面的显式键。
-    int max_side_px{4096};        // deprecated：兼容旧配置/输出侧调用，不再同时管输入与页上限
     // 输入谱线间距上下界（task-82）：**只对 V/S 生效**，deg<min 放大、deg>max 缩小到界内；
     // [min,max] 内不动。0=该方向关闭；缩放倍数上限 max_input_upscale/downscale。
     // P 不走这套上下界：P 在页面内实测 staff 线距后统一到 20deg（见 p_flow）。
@@ -148,8 +145,9 @@ struct PurifyOptions {
     double max_staff_spacing_px{30.0};
     double max_input_upscale{2.0};
     double max_input_downscale{2.0};
-    int input_max_side_px{0};     // 输入图降采样最长边（0=用 max_side_px；CLI 默认 P 8192、V/S 5120）
-    int page_max_side_px{0};      // 输出页最长边（0=用 max_side_px）
+    // 页面尺寸预算：输入降采样与输出页上限是两个独立口径；0 表示沿用 4096 默认。
+    int input_max_side_px{0};  // 输入图降采样最长边（0=4096；CLI 默认 P 8192、V/S 5120）
+    int page_max_side_px{0};   // 输出页最长边（0=4096；CLI 默认 P 8192、V/S 5120）
     int max_pages{64};
     std::vector<std::string> source_ids;   // P 多页的来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};               // V：无可信重叠时按输入顺序直接接上（默认仍多页）
@@ -191,12 +189,12 @@ struct PurifyOptions {
     bool operator==(const PurifyOptions&) const = default;
 };
 
-// 拆分后的显式取值（M7/P0-1）：0 表示回退 deprecated 的 max_side_px。
+// 显式取值：0 统一回落到 4096，避免调用方漏设时页高预算为 0。
 inline int effective_input_max_side(const PurifyOptions& options) {
-    return options.input_max_side_px > 0 ? options.input_max_side_px : options.max_side_px;
+    return options.input_max_side_px > 0 ? options.input_max_side_px : 4096;
 }
 inline int effective_page_max_side(const PurifyOptions& options) {
-    return options.page_max_side_px > 0 ? options.page_max_side_px : options.max_side_px;
+    return options.page_max_side_px > 0 ? options.page_max_side_px : 4096;
 }
 
 Result<PurifiedSet> purify(std::span<const common::Image> frames,

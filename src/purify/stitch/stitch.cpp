@@ -17,7 +17,7 @@ StitchOutput stitch_sequence(std::span<const common::Image> images,
         return out;
     }
     const double min_overlap = effective_min_overlap(options.min_overlap);
-    const int max_side = effective_max_side(options.max_side_px);
+    const int max_side = effective_page_max_side(options);
     // 防止异常输入把拼接页撑到内存上限（M1 无流式拼接）。
     const int max_stitch_height = max_side * 4;
 

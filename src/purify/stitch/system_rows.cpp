@@ -1241,7 +1241,7 @@ struct RowPackStats {
     std::size_t rows{0};
 };
 
-// 4) 打包成页：行间留 kBandGapPx，页高受 max_side_px 限制。
+// 4) 打包成页：行间留 kBandGapPx，页高受 page_max_side_px 限制。
 void pack_rows_to_pages(const std::vector<const RowCandidate*>& ordered_rows,
                         std::span<const FrameBands> frames,
                         std::span<const common::Image> images, std::span<const Mask> masks,
