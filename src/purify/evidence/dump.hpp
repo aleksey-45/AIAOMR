@@ -10,6 +10,6 @@
 
 namespace aiaomr::purify::detail {
 
-void dump_set(const PurifiedSet& set, const common::DumpOptions& options);
+common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions& options);
 
 }  // namespace aiaomr::purify::detail

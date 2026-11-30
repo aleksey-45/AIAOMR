@@ -15,12 +15,13 @@
 ## 1. CLI
 
 ```bash
-aiaomr assess --set assessment/P [--case <song>] --review
+python tools/assessment/run_assessment.py --set assessment/P [--case <song>]
 aiaomr run --input <图片|目录> --class P|V|S [--song <ascii_name>] --review
 ```
 
+- `run_assessment.py` 默认写 review（`assessment/review/<时间戳>/<class>/<song>/`，可用 `--review-root` 覆盖）。
 - `--review` 不需要参数；根目录固定 `assessment/review/`。
-- `assess --review` 走 `<class>/<song>/`；`run --review` 走 `single/<song>/`（单曲测试专用）。
+- `run --review` 走 `single/<song>/`（单曲测试专用）。
 - 每个 `<song>/` 目录里：**图和 md 放在 unit 根，所有 JSON 统一放 `json/` 子目录**（不平铺）。
 - `--until` 控制生成到哪一层；只生成实际跑到层的产物。
 - `--dump` 与 `--review` 独立：`--dump` 写机器中间产物（`out/<song>/dump/<layer>/`，不参与人工审核）；

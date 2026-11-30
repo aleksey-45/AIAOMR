@@ -76,12 +76,13 @@
 ## 6. 小节、拍、音符
 
 - 每小节固定写 2 个 voice：voice1 的 beat 列表 + voice2 计数 0；最后 `U8 lineBreak`。
-- 空小节（0 拍）允许写出（truth 里 old_man 有 24 个），但会记 warning；不补休止。
+- 空小节（0 拍）允许写出（truth 里 old_man 有 24 个），但会记 warning + `lossy_reasons` 的
+  `empty_measure` code；不补休止。
 - 没读出来的 beat 写 `BeatKind::kEmpty`：GP5 status=empty + 可选 beat text（如
-  `UNREADABLE: glyph`），既不补音也不补休止；`WriteResult.incomplete_beats` 计数并在
-  `write.done`/stderr 里报出来，方便人工在 Guitar Pro 里改。normal beat 没音符仍是错误。
+  `UNREADABLE: glyph`），既不补音也不补休止；`WriteResult.incomplete_beats` 计数，
+  同时在 `lossy_reasons` 写 `incomplete_beat`，并在 `write.done`/stderr 里报出来。
 - 部分可读的 beat 可以写 normal + text 标记（保留已读音符），只进 warning，不计入
-  `incomplete_beats`。writer 不会把结构错误自动降级成空拍，避免掩盖 bug。
+  `incomplete_beats`、不算 lossy。writer 不会把结构错误自动降级成空拍，避免掩盖 bug。
 - 拍 flags：0x01 附点、0x40 非 normal 状态；rest 写 status=2。时值字节：
   whole=-2、half=-1、quarter=0、eighth=1、sixteenth=2、thirtySecond=3、sixtyFourth=4。
 - 音符存在性用 `U8 stringFlags`：`1 << (7 - gp_string)`。
@@ -141,7 +142,8 @@ build\ninja\src\cli\aiaomr.exe write `
 ```
 
 102 小节 CLI 写墙钟中位约 37 ms（含进程启动与 JSON 解析）；同一 JSON 两次输出 sha256 相同。
-`write` 是开发/测试旁路，M4 装配接上后产品路径仍是 `run --until write`。
+`write` 仍是开发/测试旁路（ScoreDocument JSON -> .gp5，不读图）；产品路径是
+`run --until write`（`assemble_layout` -> native encode，见 §11）。
 
 热路径基准（同一进程重复写，摊掉启动/JSON 解析）：
 
@@ -162,4 +164,32 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
    会写成“最高置位后的位置”（例如 3 写成 2），语义损失；我们保留完整掩码。字节 golden
    只覆盖 `repeat_alternative=1`。
 3. 不做 `Note.type` 的静默降级、不写 `?` 占位；编不进去直接 `E_WRITE`。
+
+## 11. 数据保真：lossy / strict 契约
+
+产品路径 `aiaomr run --until write` = `assemble_layout` -> native GP5 encode，写出
+`<out>/<song>.gp5`。装配只填布局（全局信息/多小节展开/拍号/调号/反复/结尾），beat 由节奏层
+后续填充；当前节奏层未接入，所以写出的是“布局完整、beats 为空”的文件，必须让调用方看见。
+
+- `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
+  GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
+  `double_final_barline_dropped`、`navigation_dropped`、`ending_pass_invalid`、
+  `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、`repeat_close_invalid`、
+  `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
+  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`。
+- 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：
+  `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`（按 code 聚合计数）。
+- `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` / human 摘要暴露 `lossy` 与
+  `lossy_reasons`，stderr 逐条打印 `lossy: <code>: <message>`。
+- `WriteOptions.strict=true`（CLI `--strict`）时：装配有损 -> 写出前 `E_WRITE`；写层有损 ->
+  `E_WRITE`；两者都不落盘，CLI 退出码非 0（`fail` 对 `kWriteFailed` 返回 2）。
+- 缺省表现信息（缺 tempo 按 120、缺调弦按标准贝斯调弦）只记 warning/不计 lossy：
+  它们不丢记谱内容，只影响回放默认值。
+- 顺序校验：`skeleton.measures` 的 `crop.index` 必须严格递增（否则 `E_WRITE`）；
+  `ScoreDocument.measures[i].index` 必须等于 i+1；`source_index` 非 0 时必须单调不减
+  （多小节展开可重复），乱序 `E_WRITE`。全 0 `source_index`（JSON 旁路）跳过来源校验。
+- 文本不静默截断：title/artist/tabber/beat text 超 255 字节在编码前 `E_WRITE`；
+  `ByteWriter` 的 byte-size/int-byte-size helper 遇到超长只置 overflow 标记，
+  `encode_gp5` 末尾统一返回 `E_WRITE`，不写“长度字段说谎”的坏文件。
+
 

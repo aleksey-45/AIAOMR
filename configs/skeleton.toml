@@ -44,7 +44,7 @@ edge_clear_deg = 2.0                 # 补线：与已选末条线的净距（de
 [skeleton.crop]
 crop_margin_deg = 0.5                # 裁片纵向（上下）外扩，单位 deg；横向不外扩
 boundary_trim_search_deg = 1.6       # 左右边界装饰（小节线/反复圆点）搜索窗（deg）
-max_crop_px = 4096                   # 裁片单边上限（px）；超出只 warning 不缩放
+max_crop_px = 6144                   # 裁片单边上限（px）；超出只 warning 不缩放
 
 # ---- meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）----
 [skeleton.header]

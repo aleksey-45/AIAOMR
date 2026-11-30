@@ -31,22 +31,16 @@ std::string label_of(const StaffRest& rest) {
 
 }  // namespace
 
-void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
-                std::string_view variant) {
+common::Result<void> dump_rests(const MeasureResult& result, const common::DumpOptions& options,
+                                std::string_view variant) {
     if (!options.json) {
-        return;
+        return {};
     }
-    std::error_code ignored;
-    fs::create_directories(options.dir, ignored);
-    const auto write_text = [&options](const fs::path& path, const std::string& text) {
-        std::FILE* file = std::fopen(path.string().c_str(), "wb");
-        if (file != nullptr) {
-            std::fwrite(text.data(), 1, text.size(), file);
-            std::fclose(file);
-        }
-    };
-    write_text(options.dir / "rests.json",
-               common::write_json_string(to_json_rests(result)) + "\n");
+    if (auto written =
+            common::write_json_file(options.dir / "rests.json", to_json_rests(result));
+        !written) {
+        return written;
+    }
 
     common::Json annotations;
     annotations["schema_version"] = 1;
@@ -59,17 +53,17 @@ void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
             ++serial;
             common::Json hooks = common::Json::array();
             for (const common::Rect& hook : rest.hook_boxes) {
-                hooks.push_back(common::Json::array({hook.x, hook.y, hook.x1(), hook.y1()}));
+                hooks.push_back(common::rect_to_json(hook));
             }
             common::Json dot_boxes = common::Json::array();
             for (const common::Rect& dot : rest.dot_boxes) {
-                dot_boxes.push_back(common::Json::array({dot.x, dot.y, dot.x1(), dot.y1()}));
+                dot_boxes.push_back(common::rect_to_json(dot));
             }
             items.push_back(common::Json{
                 {"id", "r" + std::to_string(serial)},
                 {"kind", "rest"},
                 {"measure", data.index},
-                {"bbox", common::Json::array({rest.box.x, rest.box.y, rest.box.x1(), rest.box.y1()})},
+                {"bbox", common::rect_to_json(rest.box)},
                 {"color", "#00FFFF"},
                 {"label", label_of(rest)},
                 {"confidence", rest.confidence},
@@ -80,8 +74,7 @@ void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
         }
     }
     annotations["items"] = std::move(items);
-    write_text(options.dir / "annotations.rests.json",
-               common::write_json_string(annotations) + "\n");
+    return common::write_json_file(options.dir / "annotations.rests.json", annotations);
 }
 
 }  // namespace aiaomr::measure

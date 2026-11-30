@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -121,7 +122,49 @@ Rect unite(const Rect& a, const Rect& b);
 Rect expand(const Rect& rect, int margin, int max_width, int max_height);
 Rect clamp(const Rect& rect, int max_width, int max_height);
 
-std::string rect_to_json_string(const Rect& rect);
+// JSON 矩形：bbox 语义 [x, y, x1, y1]（绝大多数 dump）；staff.json 的 box 历史上是
+// [x, y, width, height]，用 rect_size_to_json 保持逐字节不变。
+Json rect_to_json(const Rect& rect);
+Json rect_size_to_json(const Rect& rect);
+
+// 配置键读取：严格类型（bool/int/double/string 之间不隐式转换），缺键/类型不符/异常
+// 一律返回 fallback。所有层 config.cpp 共用这一份，避免副本语义漂移。
+template <typename T>
+T json_value(const Json& table, const char* key, T fallback) {
+    if (!table.is_object() || !table.contains(key)) {
+        return fallback;
+    }
+    const Json& value = table.at(key);
+    if constexpr (std::is_same_v<T, bool>) {
+        if (!value.is_boolean()) {
+            return fallback;
+        }
+    } else if constexpr (std::is_same_v<T, std::string>) {
+        if (!value.is_string()) {
+            return fallback;
+        }
+    } else if constexpr (std::is_integral_v<T>) {
+        if (!value.is_number_integer()) {
+            return fallback;
+        }
+    } else {
+        if (!value.is_number()) {
+            return fallback;
+        }
+    }
+    try {
+        return value.get<T>();
+    } catch (const Json::exception&) {
+        return fallback;
+    }
+}
+
+// 三层 warning 的统一值类型（code/message/where）；字段顺序与既有聚合初始化一致。
+struct Warning {
+    std::string code;
+    std::string message;
+    std::optional<Rect> where;
+};
 
 struct Image {
     int width{0};
@@ -157,6 +200,11 @@ Result<void> encode_png(const Image& image, const std::filesystem::path& path);
 
 Result<Json> parse_json_file(const std::filesystem::path& path);
 std::string write_json_string(const Json& json, bool pretty = true);
+
+// dump/导出共用的落盘：自动建父目录；失败返回 kToolError（调用方决定是否中止）。
+Result<void> write_text_file(const std::filesystem::path& path, std::string_view text);
+Result<void> write_json_file(const std::filesystem::path& path, const Json& json,
+                             bool pretty = true);
 
 // 读取 TOML 并转成 JSON；未知键由调用方校验。缺文件返回 E_CONFIG_ERROR。
 Result<Json> load_config(const std::filesystem::path& path);

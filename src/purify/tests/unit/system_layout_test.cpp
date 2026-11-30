@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "assertions.hpp"
+
 #include "../../internal/image_ops.hpp"
 #include "../../system/layout.hpp"
 
@@ -102,11 +104,6 @@ GrayImage tab_only_page() {
     return gray;
 }
 
-bool has_warning(const std::vector<PurifyWarning>& warnings, std::string_view code) {
-    return std::any_of(warnings.begin(), warnings.end(),
-                       [code](const PurifyWarning& warning) { return warning.code == code; });
-}
-
 std::vector<ScoreSystem> layout(const GrayImage& gray, std::vector<RowKind> declared,
                                 std::vector<PurifyWarning>& warnings) {
     return build_systems(gray, declared, SystemLayoutParams{}, warnings);
@@ -129,7 +126,7 @@ TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layo
     CHECK(system.rows[1].lines.size() == 4);
     CHECK(system.deg == Catch::Approx(20.0f));
     CHECK_FALSE(system.deg_estimated);
-    CHECK(has_warning(warnings, "rows_inferred"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "rows_inferred"));
     // core.y0 = 60-2, core.y1 = 320+2；上白边 round((2.5+1.2)×20)=74 把带顶压到 0。
     CHECK(system.core.y == 58);
     CHECK(system.core.y1() == 322);
@@ -137,7 +134,7 @@ TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layo
     CHECK(system.band.y1() == 346);
     CHECK(system.clipped_top);
     CHECK_FALSE(system.clipped_bottom);
-    CHECK(has_warning(warnings, "system_band_clipped"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "system_band_clipped"));
 }
 
 TEST_CASE("system layout: 声明 staff,tab 严格配对", "[purify][system][layout]") {
@@ -159,8 +156,8 @@ TEST_CASE("system layout: 声明 staff,tab 严格配对", "[purify][system][layo
     CHECK(system.missing_rows.empty());
     CHECK(system.mark_rows.empty());
     CHECK(system.deg == Catch::Approx(20.0f));
-    CHECK_FALSE(has_warning(warnings, "declared_row_mismatch"));
-    CHECK_FALSE(has_warning(warnings, "undeclared_row_dropped"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "declared_row_mismatch"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "undeclared_row_dropped"));
 }
 
 TEST_CASE("system layout: 只声明 staff 时 TAB 块被丢弃", "[purify][system][layout]") {
@@ -175,7 +172,7 @@ TEST_CASE("system layout: 只声明 staff 时 TAB 块被丢弃", "[purify][syste
     // 未声明的 TAB 块不进入 band：core 只到 staff 末线 + 2，band 下边只加 1.2×20。
     CHECK(system.core.y1() == 142);
     CHECK(system.band.y1() == 166);
-    CHECK(has_warning(warnings, "undeclared_row_dropped"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "undeclared_row_dropped"));
 }
 
 TEST_CASE("system layout: 纯空白页为空并报 systems_not_found", "[purify][system][layout]") {
@@ -183,7 +180,7 @@ TEST_CASE("system layout: 纯空白页为空并报 systems_not_found", "[purify]
     std::vector<PurifyWarning> warnings;
     const auto systems = layout(gray, {}, warnings);
     CHECK(systems.empty());
-    CHECK(has_warning(warnings, "systems_not_found"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "systems_not_found"));
 }
 
 TEST_CASE("system layout: 只有 TAB 行时 deg 按弦距换算", "[purify][system][layout]") {
@@ -211,8 +208,8 @@ TEST_CASE("system layout: 缺行保留 band 并报 declared_row_mismatch", "[pur
     CHECK(system.rows[0].lines.size() == 4);
     REQUIRE(system.missing_rows.size() == 1);
     CHECK(system.missing_rows[0] == RowKind::kTab);
-    CHECK(has_warning(warnings, "declared_row_mismatch"));
-    CHECK_FALSE(has_warning(warnings, "declared_rows_not_found"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "declared_row_mismatch"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(warnings, "declared_rows_not_found"));
 }
 
 TEST_CASE("system layout: 声明行全都不匹配时整条 band 丢弃", "[purify][system][layout]") {
@@ -227,7 +224,7 @@ TEST_CASE("system layout: 声明行全都不匹配时整条 band 丢弃", "[puri
     std::vector<PurifyWarning> warnings;
     const auto systems = layout(gray, {RowKind::kStaff}, warnings);
     CHECK(systems.empty());
-    CHECK(has_warning(warnings, "declared_rows_not_found"));
+    CHECK(aiaomr::test_support::has_warning_code(warnings, "declared_rows_not_found"));
 }
 
 TEST_CASE("system layout: kNumber 行占 rows 下标但不消耗线块", "[purify][system][layout]") {
@@ -276,7 +273,7 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
         CHECK(system.rows[1].kind == RowKind::kTab);
         CHECK(system.rows[1].lines.size() == 4);
     }
-    CHECK_FALSE(has_warning(declared_warnings, "declared_rows_not_found"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(declared_warnings, "declared_rows_not_found"));
 }
 
 TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify][system][layout]") {

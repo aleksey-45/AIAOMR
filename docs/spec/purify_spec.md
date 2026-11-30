@@ -79,9 +79,11 @@ struct PurifyOptions {
     double min_overlap{0.05};      // V/S 拼接最小重叠
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
-    int max_side_px{4096};         // 输出页最长边（同时被输入降采样复用，见 §5 注意）；CLI 对 P 页提升到 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）；供 skeleton 读线/印刷号
+    int max_side_px{4096};         // deprecated（M7）：未设 input/page 时作 fallback；CLI 对 P 输入/页上限给 8192、关闭 median denoise、deskew 最小角提到 2°（亚度级不旋转，避免插值变糊）
     bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
-    int target_tab_band_px{0};     // P：缩放后最小 TAB 弦组块高度下限（px，0=关闭）；输入值取 ImageProfile::min_tab_band_px
+    // P 的尺度归一化在页内实测（见 §7.8），不使用下面的 V/S 上下界：
+    double min_staff_spacing_px{20.0};  // V/S：deg<min 放大
+    double max_staff_spacing_px{30.0};  // V/S：deg>max 缩小
     int max_pages{64};
     std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};              // V：无可信重叠时按输入顺序直接接上（默认仍多页）
@@ -111,6 +113,8 @@ orient → normalize → content_crop → deskew(可选) → page
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
+- 尺度：页内实测 staff 5 线组线距后统一到 20deg（放大上限 2×；`page_max_side_px` 只作物理上限）。
+  测不出线组/线距 <5px 直接返回 `kPurifyFailed`（`p_staff_spacing_unmeasurable`），见 §7.8.2。
 - 不产页面级 `mask`；不做 UI 检测。
 - 内容框外扩 1%；只保留乐谱区域。
 - 倾斜仅在 `0.5° < |skew| ≤ 5°` 时旋转；>5° 记 `deskew_skipped`。
@@ -233,9 +237,12 @@ segments → dedupe → stitch → crop → page
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
 | `max_side_px` | 4096 | **deprecated（M7）**：兼容旧配置/未迁移输出侧调用；未设 input/page 时作 fallback |
-| `input_max_side_px` | 0（P 8192/V 4096 由 CLI 类默认） | 输入帧降采样最长边；0=回退 max_side_px |
-| `page_max_side_px` | 0（P 8192/V 4096 由 CLI 类默认） | 输出页最长边；0=回退 max_side_px |
-| `target_tab_band_px` | 76 | P：缩放后最小 TAB 弦组块高度下限（px，0=关闭） |
+| `input_max_side_px` | 0（P 8192/V 5120 由 CLI 类默认） | 输入帧降采样最长边；0=回退 max_side_px |
+| `page_max_side_px` | 0（P 8192/V 5120 由 CLI 类默认） | 输出页最长边；0=回退 max_side_px |
+| `min_staff_spacing_px` | 20.0 | **仅 V/S**：deg<min 放大到 min |
+| `max_staff_spacing_px` | 30.0 | **仅 V/S**：deg>max 缩小到 max |
+| `max_input_upscale` | 2.0 | V/S 放大倍数上限 |
+| `max_input_downscale` | 2.0 | V/S 缩小倍数上限 |
 | `max_pages` | 64 | 单次输出页数上限 |
 | `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
 | `row_mode_force` | false | 诊断/测试：跳过“输入顺序可信”检测，强制走行模式 |
@@ -247,14 +254,18 @@ segments → dedupe → stitch → crop → page
 
 注意（P0-3 相关）：
 - `max_side_px` 语义已拆分（M7/P0-1）：`input_max_side_px` 只用于输入帧降采样
-  （`video_flow/scroll_flow/p_flow` 的缩放上限），`page_max_side_px` 只用于输出页最长边
+  （`video_flow/scroll_flow` 的缩放上限与 API 入口预降采样；P 只做预降采样，页尺度由
+  §7.8.2 的页内测量决定），`page_max_side_px` 只用于输出页最长边
   （`page_finalize`/stitch 装页）。旧 `max_side_px` 标 deprecated：config 仍解析；设置
   `page_max_side_px` 时旧字段镜像为 page 值，供尚未迁移的输出侧调用方（stitch/restack）兼容。
-  CLI 不再对 P 静默改 `max_side_px`：改为显式类默认（P 输入/页上限 8192、V/S 4096，
+  CLI 不再对 P 静默改 `max_side_px`：改为显式类默认（P 输入/页上限 8192、V/S 5120，
   可用 `--input-max-side-px` / `--page-max-side-px` 或同名配置键覆盖），并写入 `purify.done`
   事件的 `input_max_side_px`/`page_max_side_px`。
 - `evaluation_mode` 为 API 字段（默认 false）；configs/CLI 尚未接线，assessment 若要“降级门”
   需显式设置该字段（由 CLI/assessment 任务负责）。
+- 配置解析统一走 `common::json_value`（strict 类型门）：bool/string/int/number 之间不做隐式
+  转换，坏类型回退默认值。旧 purify/recognition 的 `get<T>()` 会把 `2.5` 截断成 int，这一行为
+  已取消（现有配置均为正确类型，输出不变）。
 - 新增 warning codes：`page_split`、`page_scaled`、`page_scale_degraded`、`ui_cover_degraded`；
   `report.degraded` 字段（additive，序列化接线待后续）。
 
@@ -447,6 +458,53 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   单 band height>max_page_height（不能在 band 边界切分）。
 - 不同宽输入：宽度策略在模块外部处理（render 侧每页用自己的输入图宽度），cut plan 只负责
   纵向切分。
+
+## 7.8 输入尺度归一化（task-82/86）
+
+### 7.8.1 V/S：谱线间距上下界（task-82）
+
+- 目标：低分辨率 V 截图（yuai/stay 2700×1220 JPEG、stem 1–2px）先归一到可检测尺度；**上下界固定
+  `min_staff_spacing_px=20`、`max_staff_spacing_px=30`**（deg<20 放大到 20，deg>30 缩小到 30，
+  20..30 内不动；放大/缩小倍数上限 `max_input_upscale/max_input_downscale=2.0`）。
+- 顺序：decode → `input_max_side_px` 降采样 → estimate deg → 缩放 → 检测；**upscaled 图不再被
+  input_max_side 二次压回**（API 入口先按 input_max_side 预降采样，并 clamp 放大后长边 ≤
+  input_max_side）。V 默认 `input_max_side_px=page_max_side_px=5120`（P=8192），输出页仍受
+  page_max_side。
+- 估计器（deterministic，无 OpenCV 依赖）：灰度 Otsu → `th=clamp(otsu+70,150,215)`；每行最长
+  横向暗 run ≥0.20×页宽 → 行峰→线中心；gaps 8–60px 直方图取最高频 gap（并列取最小，避免 34/53
+  双倍）；样本<3 或 deg∉[8,30] → `estimated_deg=0`，**不缩放**。
+- 记录：`report.input_scale_events[] = {frame, estimated_deg, target_deg, scale, code}`；
+  code ∈ `input_upscaled|input_downscaled|input_scale_ok|input_scale_unknown`；batch/stream 两条
+  路径都填（不用 warning，保证 report.warnings 顺序一致）。report.json / systems.json 同名数组
+  序列化。
+- probe（验收值）：yuai 13、stay 15、hanabi 17 均误差≤2px；kletka 估计 24（不缩放）、
+  gallery 估计失败=0（不缩放）。
+- 已知 A/B 事实（2026-11-29，task-82 时期；P 尚未接入页内归一化）：yuai 1.538× 后 skeleton
+  14/74（基线 16/83）、staff flags 13（基线 79）→ **退化**，未加 fallback 门（按 Lead 要求先
+  报事实）；stay 1.333× → skeleton 34/134（基线 30/120），是否改善/过检待评估；hanabi
+  1.176× → 13/69 不变；P/kletka、gallery 当时不缩放、计数不变；da_shi 界内 1.0 不变。
+  P 现在的 20deg 归一化见 7.8.2。
+
+### 7.8.2 P：页内实测 → 20deg（task-86）
+
+- 背景：P 是扫描页，`recognition.min_tab_band_px` 的页级行投影估计不足以表达页内尺度；P 改为
+  **不依赖 recognition 的粗估**，直接在页内量 staff 5 线组。
+- 测量（`p_flow.cpp`，deterministic）：灰度行投影多阈值 `150/170/190/205/215`；每行最长横向暗
+  run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
+  4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
+- 归一化：`target_deg=20` 固定；`scale=min(2, 20/source_deg)`（只对放大设 2× 上限，避免低清扫描
+  放大后像素量爆炸）；`page_max_side_px` 只作物理上限，若页面本身超限会先压到上限（此时输出
+  可能低于 20deg，CLI 的 P 类默认 8192 保证现有语料不触发）。
+- 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
+  （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
+- 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 缩放 → denoise/deskew/content；
+  batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
+- P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；归一化后写
+  `p_scale_normalized` warning（source/target/scale/staff_groups/tab_band_ratio），
+  精确数值也从 `report.input_scale_events` 读。
+- 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
+  对 P 缩放的参与；该 profile 字段只保留为 recognition 证据。旧配置里残留的
+  `target_tab_band_px` 键被忽略（不再读取），不会静默改变 P 尺度。
 
 ## 8. 测试与验收
 

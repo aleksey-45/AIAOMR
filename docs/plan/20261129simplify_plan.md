@@ -331,4 +331,46 @@ AGENTS §1.4 说"按 outline §5：M3 收尾（大文件拆分…）"，但 **ou
 
 ## 7. 执行记录
 
-（待填：每批记录提交号、命令、真实输出、行数前后、dump 对比结果。）
+（2026-11-30，按本计划执行；每批均跑 `ctest` 7/7 绿）
+
+- **B1**：删除 `rotate_mask_nearest`、`text_digit_bitmap` 转发、4 个 rest 死键、`thumbnail_format`。
+  测试端改为直接调 `printed::digit_bitmap`（在 `skeleton/internal.hpp` 加轻量声明，避免测试 include
+  带 OpenCV 的 `printed_chain.hpp`）。`skeleton/crop::max_crop_px` 的 6144 默认值与旧测试不一致，
+  一并修正测试（非本计划范围，但不修 ctest 基线是红的）。
+- **B2**：`common::json_value<T>`（支持 bool/int/double/string 的严格类型门）与
+  `common::rect_to_json`（bbox `[x,y,x1,y1]`）+ `common::rect_size_to_json`（staff.json 的
+  `[x,y,w,h]`）落在 `common/api.hpp`——不新建 public 头，避免与 AGENTS“每层一个 public 头”冲突；
+  R1-G 的白名单落地后可再拆出。5 份 `value_of`、4 份 `rect_json`、purify 的
+  `content_rect_json`/`rect_array_json`/`rect_to_json_string` 全部收口。
+  **偏差**：rect 有两种语义，不能合成一个 helper；严格类型门会改变 purify/recognition 对
+  `2.5`→int 的旧截断行为（现有配置均为正确类型）。
+- **B3**：新增 `src/measure/internal/image.{hpp,cpp}`，`to_gray`/`binary_ink`/
+  `binary_ink_hysteresis` 只保留一份；`staff_common.hpp` 用 `using` 保留 `staff::` 名字；
+  audit 调用点显式传 `0.4`。
+- **B4**：`common::Warning` + `PurifyWarning`/`measure::Warning`/`SkeletonWarning` 三个 `using`；
+  JSON 字段不变。R1 仍未执行，故未等 R1 白名单，直接按值类型放在 `common/api.hpp`。
+- **B5**：新增 `tests/support/{image,assertions,writers}.hpp`（跨层：common::Image 画布、泛型
+  warning 查询、writers 最小文档构造）、`src/skeleton/tests/support.hpp`（层内 `detail::Gray`
+  页/画线），`aiaomr_add_test` 统一 include，AGENTS 规则。已迁移：purify `blank_rgb`/`fill_rect`/
+  `has_warning`；skeleton 4 个文件的 `blank_page`/`plot`/`plot_row`/`plot_hline` 与 3 处
+  `has_warning`；writers `make_skeleton`/`make_crop`/`make_measures`/`metadata`（cli 与 writers
+  测试共用）。**剩余**：`make_system`/`make_plans` 等纯层内类型 helper 仍在各层 tests 内部；
+  31→10 的进一步收口需要各层自己的 support 头，价值递减，留作后续。
+  当前测试 case 数：cli 16 / common 11 / measure 46 / purify 60 / recognition 28 / skeleton 50 /
+  writers 26（未删测试，common 新增 2 个落盘错误用例）。
+- **B6**：6-1 `find_symbols`、6-3 `dump_layer_both`、6-4 `aggregate_staff`、6-5
+  `measure_summary`、6-6 `StaffSymbolTimings::operator+=` + 3 个新 timing 键（沿用既有 0.1ms
+  舍入，现有 10 键值不变）。6-2 用 `report_cell_failure` 统一 stderr；measure 整格读失败仍不写
+  warning（否则会改变 `measure.json`，与“逐字节不变”冲突），audit 失败新增 stderr。
+- **B7**：`aiaomr assess` 改为不存在的说明 + `python tools/assessment/run_assessment.py`；
+  `staff.done` 字段表补 3 键；`enable_ai_review=true` 时 CLI 打一次 stderr 并仍强制 false。
+- **B8**：新增 `.clang-format`（贴合现有风格：4 空格/100 列/PointerAlignment Left）、
+  `.clang-tidy` 最小集、`tools/check_format.py`（只检查 git diff 的改动行，`--lines` 逐 hunk）；
+  8 个公共 `dump()` 改 `common::Result<void>`，内部写盘统一走 `common::write_text_file`/
+  `write_json_file`，CLI 失败即 `fail`；新增 common 落盘成功/空路径错误测试。
+- **B9**：调查后**不做**。`stitch_systems_rows` 现为 `system_rows.cpp:1233-2378`（约 1145 行，
+  计划写的 637 行已过时），内部 7 个阶段、约 30 个跨阶段局部状态；拆 4 个 static 需要先设计
+  上下文结构，风险高于本计划其他批次之和，建议单独立项（与决策 5 的“下轮”一致）。
+- 验证：`all P dumps identical (normalized)`（对比 B1 前 kept dump 与新 P assessment 的
+  JSON+PNG，路径 `build/tmp/compare_dumps.py`）；`aiaomr/measure/purify/skeleton/writers/
+  recognition/common/cli` 7 个测试全绿。

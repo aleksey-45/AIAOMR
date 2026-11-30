@@ -13,10 +13,6 @@
 namespace aiaomr::skeleton {
 namespace {
 
-::nlohmann::json rect_json(const common::Rect& rect) {
-    return ::nlohmann::json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
 const char* time_sig_source_name(TimeSigSource source) {
     switch (source) {
         case TimeSigSource::kHeader:
@@ -182,7 +178,7 @@ common::Json to_json(const SkeletonResult& result) {
                           {"page", event.page},
                           {"system", event.system},
                           {"row_index", event.row_index},
-                          {"box", rect_json(event.box)},
+                          {"box", common::rect_to_json(event.box)},
                           {"beats", event.beats},
                           {"beat_type", event.beat_type},
                           {"source", time_sig_source_name(event.source)},
@@ -197,7 +193,7 @@ common::Json to_json(const SkeletonResult& result) {
                           {"system", glyph.system},
                           {"row_index", glyph.row_index},
                           {"kind", signature_kind_name(glyph.kind)},
-                          {"box", rect_json(glyph.box)},
+                          {"box", common::rect_to_json(glyph.box)},
                           {"confidence", glyph.confidence}};
         switch (glyph.kind) {
             case SignatureKind::kClef:
@@ -220,7 +216,7 @@ common::Json to_json(const SkeletonResult& result) {
         common::Json item;
         item["index"] = system.index;
         item["page"] = system.page;
-        item["band"] = rect_json(system.band);
+        item["band"] = common::rect_to_json(system.band);
         item["deg"] = system.deg;
         if (purify_contract) {
             item["from_purify"] = system.from_purify;
@@ -261,15 +257,15 @@ common::Json to_json(const SkeletonResult& result) {
         item["printed"] = measure.printed;
         item["page"] = measure.page;
         item["system"] = measure.system;
-        item["box"] = rect_json(measure.box);
+        item["box"] = common::rect_to_json(measure.box);
         item["deg"] = measure.deg;
         if (!measure.tab_box.empty()) {
-            item["tab_box"] = rect_json(measure.tab_box);
+            item["tab_box"] = common::rect_to_json(measure.tab_box);
         }
         common::Json rows = common::Json::array();
         for (const MeasureRow& row : measure.rows) {
             rows.push_back(common::Json{{"kind", row_kind_name(row.kind)},
-                                        {"box", rect_json(row.box)},
+                                        {"box", common::rect_to_json(row.box)},
                                         {"lines", row.lines}});
         }
         item["rows"] = std::move(rows);
@@ -282,7 +278,7 @@ common::Json to_json(const SkeletonResult& result) {
         if (!measure.glyph_exclusions.empty()) {
             common::Json exclusions = common::Json::array();
             for (const common::Rect& exclusion : measure.glyph_exclusions) {
-                exclusions.push_back(rect_json(exclusion));
+                exclusions.push_back(common::rect_to_json(exclusion));
             }
             item["glyph_exclusions"] = std::move(exclusions);
         }
@@ -301,16 +297,12 @@ common::Json to_json(const SkeletonResult& result) {
     return json;
 }
 
-void dump(const SkeletonResult& result, const common::DumpOptions& options) {
-    std::error_code error;
-    std::filesystem::create_directories(options.dir, error);
-    if (error) {
-        return;
-    }
+common::Result<void> dump(const SkeletonResult& result, const common::DumpOptions& options) {
     if (options.json) {
-        std::ofstream stream(options.dir / "skeleton.json", std::ios::binary);
-        if (stream) {
-            stream << common::write_json_string(to_json(result)) << "\n";
+        if (auto written =
+                common::write_json_file(options.dir / "skeleton.json", to_json(result));
+            !written) {
+            return written;
         }
     }
     if (options.images) {
@@ -321,19 +313,28 @@ void dump(const SkeletonResult& result, const common::DumpOptions& options) {
                 continue;
             }
             const std::string name = "measure_" + std::to_string(index) + ".crop.png";
-            (void)common::encode_png(measure.image, options.dir / name);
+            if (auto written = common::encode_png(measure.image, options.dir / name); !written) {
+                return written;
+            }
             if (!measure.staff_image.empty()) {
-                (void)common::encode_png(
-                    measure.staff_image,
-                    options.dir / ("measure_" + std::to_string(index) + ".staff.png"));
+                if (auto written = common::encode_png(
+                        measure.staff_image,
+                        options.dir / ("measure_" + std::to_string(index) + ".staff.png"));
+                    !written) {
+                    return written;
+                }
             }
             if (!measure.tab_image.empty()) {
-                (void)common::encode_png(
-                    measure.tab_image,
-                    options.dir / ("measure_" + std::to_string(index) + ".tab.png"));
+                if (auto written = common::encode_png(
+                        measure.tab_image,
+                        options.dir / ("measure_" + std::to_string(index) + ".tab.png"));
+                    !written) {
+                    return written;
+                }
             }
         }
     }
+    return {};
 }
 
 }  // namespace aiaomr::skeleton

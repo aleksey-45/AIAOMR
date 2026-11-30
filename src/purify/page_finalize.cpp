@@ -156,6 +156,17 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
     std::vector<int> seams = page.seams;
     std::sort(seams.begin(), seams.end());
     seams.erase(std::unique(seams.begin(), seams.end()), seams.end());
+    // 硬约束（task-84）：页边界只能落在 system band 之间，禁止切进 staff/TAB 行组内部。
+    // 落在任何 system_origins.band 内部的 seam 一律不采用；若因此某段超 page_max_side，
+    // 回退整页等比缩放（调用方会记录 page_scaled/degraded），绝不切进 band。
+    const auto seam_inside_band = [&page](int y) {
+        for (const SystemOrigin& origin : page.system_origins) {
+            if (y > origin.band.y && y < origin.band.y1()) {
+                return true;
+            }
+        }
+        return false;
+    };
     std::vector<int> cuts;
     int current = 0;
     std::size_t index = 0;
@@ -167,6 +178,9 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
             }
             if (seams[index] - current > max_side) {
                 break;
+            }
+            if (seam_inside_band(seams[index])) {
+                continue;  // 不切进 band：跳到下一个 gap seam（无则回退整页缩放）
             }
             best = seams[index];
         }

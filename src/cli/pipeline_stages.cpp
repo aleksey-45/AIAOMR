@@ -93,19 +93,21 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     }
     // M7/P0-1：输入降采样（input_max_side_px）与输出页上限（page_max_side_px）拆开，
     // 不再静默修改 deprecated 的 max_side_px。类默认是成像参数（P 扫描长页/淡线 8192、
-    // V/S 4096）；显式 --input-max-side-px/--page-max-side-px 或 config 同名键优先。
+    // V/S 5120）；显式 --input-max-side-px/--page-max-side-px 或 config 同名键优先。
     if (run.input_max_side_px > 0) {
         options.input_max_side_px = run.input_max_side_px;
     }
     if (run.page_max_side_px > 0) {
         options.page_max_side_px = run.page_max_side_px;
     }
-    const int class_side_default = (cls == recognition::InputClass::kP) ? 8192 : 4096;
+    const int input_side_default = (cls == recognition::InputClass::kP) ? 8192 : 5120;
+    // 输出页物理上限；P 归一化后保持 8192，避免物理 cap 把 staff spacing 再压回 <20。
+    const int page_side_default = (cls == recognition::InputClass::kP) ? 8192 : 5120;
     if (options.input_max_side_px <= 0) {
-        options.input_max_side_px = class_side_default;
+        options.input_max_side_px = input_side_default;
     }
     if (options.page_max_side_px <= 0) {
-        options.page_max_side_px = class_side_default;
+        options.page_max_side_px = page_side_default;
     }
     // deprecated 别名镜像 page：输出侧尚未迁移的调用方（stitch/restack）语义仍是页上限。
     options.max_side_px = options.page_max_side_px;
@@ -217,17 +219,14 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         // 写出与识别分开计时：dump 是 I/O，不应掩盖识别本身的开销。
         ScopedTimer dump_timer(timings, "dump");
         for (std::size_t index = 0; index < profiles.size(); ++index) {
-            if (run.dump) {
-                const fs::path stage = context.dump_root / "recognition";
-                recognition::dump(profiles[index], static_cast<int>(index),
-                                  DumpOptions{stage, dump_page_images(run), true});
-            }
-            if (run.review) {
-                // review 目录里 JSON 统一进 json/ 子目录，图和 md 留在 unit 根，避免平铺。
-                const fs::path stage =
-                    fs::path(context.review_root) / run.review_group / context.song / "json";
-                recognition::dump(profiles[index], static_cast<int>(index),
-                                  DumpOptions{stage, false, true});
+            if (auto written = dump_layer_both(
+                    context, "recognition", dump_page_images(run),
+                    [&](const DumpOptions& options, bool) -> common::Result<void> {
+                        return recognition::dump(profiles[index], static_cast<int>(index),
+                                                 options);
+                    });
+                !written) {
+                return fail(written.error(), run.json);
             }
         }
     }
@@ -281,7 +280,12 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         ScopedTimer dump_timer(timings, "dump");
         if (run.dump) {
             const fs::path stage = context.dump_root / "purify";
-            purify::dump(context.purified, DumpOptions{stage, dump_page_images(run), true});
+            if (auto written =
+                    purify::dump(context.purified,
+                                 DumpOptions{stage, dump_page_images(run), true});
+                !written) {
+                return fail(written.error(), run.json);
+            }
             const auto written = write_text_file(
                 stage / "report.json",
                 common::write_json_string(purify::to_json(context.purified)) + "\n");
@@ -346,15 +350,18 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     const skeleton::SkeletonResult& skeleton = context.skeleton.value();
     if (run.dump || run.review) {
         ScopedTimer dump_timer(timings, "dump");
-        if (run.dump) {
-            const fs::path stage = context.dump_root / "skeleton";
-            skeleton::dump(skeleton, DumpOptions{stage, dump_crop_images(run), true});
+        if (auto written = dump_layer_both(
+                context, "skeleton", dump_crop_images(run),
+                [&](const DumpOptions& options, bool) -> common::Result<void> {
+                    return skeleton::dump(skeleton, options);
+                });
+            !written) {
+            return fail(written.error(), run.json);
         }
         if (run.review) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            skeleton::dump(skeleton, DumpOptions{stage / "json", false, true});
             // --until 更靠后时 purify review 在这里补写：V 行模式此时才能按 skeleton 排序重排。
             write_page_review(context.purified, &skeleton, nullptr, nullptr,
                               ReviewStage::kPurify, stage, review_pages);

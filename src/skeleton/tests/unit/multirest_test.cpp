@@ -7,7 +7,11 @@
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
+#include "../support.hpp"
 #include "../../internal.hpp"
+
+using aiaomr::skeleton::test_support::blank_page;
+using aiaomr::skeleton::test_support::plot;
 
 // 该测试目标不链 opencv 头（printed_chain.hpp 会拉 <opencv2/core.hpp>），这里只声明用到的
 // 两个内部入口；签名与 src/skeleton/system/printed_chain.hpp 保持一致。
@@ -32,26 +36,10 @@ constexpr int kWidth = 360;
 constexpr double kDeg = 20.0;
 constexpr int kStaffTop = 100;
 
-detail::Gray blank_page(int height) {
-    detail::Gray gray;
-    gray.width = kWidth;
-    gray.height = height;
-    gray.pixels.assign(static_cast<std::size_t>(kWidth) * static_cast<std::size_t>(height),
-                       kPaper);
-    return gray;
-}
-
-void plot(detail::Gray& gray, int x, int y) {
-    if (x < 0 || y < 0 || x >= gray.width || y >= gray.height) {
-        return;
-    }
-    gray.pixels[static_cast<std::size_t>(y) * kWidth + static_cast<std::size_t>(x)] = kInk;
-}
-
 void fill(detail::Gray& gray, int x0, int y0, int x1, int y1) {
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
-            plot(gray, x, y);
+            plot(gray, x, y, kInk);
         }
     }
 }
@@ -83,7 +71,7 @@ skeleton::SkeletonThresholds thresholds() {
 }  // namespace
 
 TEST_CASE("multirest: 只有厚谱线光栅时不算粗条", "[skeleton][multirest]") {
-    detail::Gray gray = blank_page(240);
+    detail::Gray gray = blank_page(kWidth, 240, kPaper);
     draw_thick_staff(gray, /*thickness=*/4);   // 4/20 = 0.20 deg，旧 0.15 闸会误判
     const detail::SystemCore system = make_system();
     CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
@@ -95,7 +83,7 @@ TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 
     // 同一根 8px=0.4deg 粗条：谱线光栅 2px 时 3×线厚=0.3deg 应通过；光栅 6px 时
     // 3×线厚=0.6deg，应被厚度门拒掉（不再依赖 video_scale 的两套固定 deg 门）。
     {
-        detail::Gray gray = blank_page(240);
+        detail::Gray gray = blank_page(kWidth, 240, kPaper);
         draw_thick_staff(gray, /*thickness=*/2);
         fill(gray, 80, 148, 260, 155);
         const detail::SystemCore system = make_system();
@@ -103,7 +91,7 @@ TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 
                                          thresholds()));
     }
     {
-        detail::Gray gray = blank_page(240);
+        detail::Gray gray = blank_page(kWidth, 240, kPaper);
         draw_thick_staff(gray, /*thickness=*/6);
         fill(gray, 80, 148, 260, 155);
         const detail::SystemCore system = make_system();
@@ -114,7 +102,7 @@ TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 
 
 TEST_CASE("multirest: 实心粗条且跨度内无字形墨时判为多小节休止",
           "[skeleton][multirest]") {
-    detail::Gray gray = blank_page(240);
+    detail::Gray gray = blank_page(kWidth, 240, kPaper);
     draw_thick_staff(gray, /*thickness=*/3);
     // 厚度 12px = 0.6deg，横跨 box 内 80% 以上，跨度内除谱线外无其他墨。
     fill(gray, 80, 146, 260, 157);
@@ -125,7 +113,7 @@ TEST_CASE("multirest: 实心粗条且跨度内无字形墨时判为多小节休�
 
 TEST_CASE("multirest: 粗条跨度里有符头/符干墨迹时不判为多小节休止",
           "[skeleton][multirest]") {
-    detail::Gray gray = blank_page(240);
+    detail::Gray gray = blank_page(kWidth, 240, kPaper);
     draw_thick_staff(gray, /*thickness=*/3);
     // 窄粗条 8px = 0.4deg（落在“需要字形墨兜底”的档），跨度内再插入符头+符干：
     // da_shi M18 的失败模式是“有音符的格被当成休止”，这里必须否掉。

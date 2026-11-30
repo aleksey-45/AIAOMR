@@ -111,16 +111,12 @@ common::Error measure_failed(std::string message) {
     return common::make_error(common::ErrorCode::kMeasureFailed, "measure: " + std::move(message));
 }
 
-common::Json rect_json(const common::Rect& rect) {
-    return common::Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
 common::Json warning_json(const Warning& warning) {
     common::Json item;
     item["code"] = warning.code;
     item["message"] = warning.message;
     if (warning.where.has_value()) {
-        item["where"] = rect_json(*warning.where);
+        item["where"] = common::rect_to_json(*warning.where);
     } else {
         item["where"] = nullptr;
     }
@@ -454,7 +450,7 @@ common::Json to_json(const MeasureData& data) {
     common::Json evidence = common::Json::array();
     for (const Evidence& item : data.evidence) {
         common::Json evidence_json{{"kind", item.kind},
-                                   {"box", rect_json(item.box)},
+                                   {"box", common::rect_to_json(item.box)},
                                    {"label", item.label},
                                    {"confidence", item.confidence}};
         // 折线点只有 tab_slide 等画线证据才非空；空数组省略，普通证据序列化不变。

@@ -32,6 +32,17 @@ std::string join(const std::vector<std::string>& items) {
     return text;
 }
 
+std::string join_codes(const std::vector<LossyReason>& reasons) {
+    std::string text;
+    for (const LossyReason& reason : reasons) {
+        if (!text.empty()) {
+            text += "; ";
+        }
+        text += reason.code + ": " + reason.message;
+    }
+    return text;
+}
+
 bool valid_duration(DurationValue value) {
     switch (value) {
         case DurationValue::kWhole:
@@ -54,8 +65,9 @@ int beat_ticks(const Beat& beat) {
     return ticks;
 }
 
-// 返回校验错误（空 = 可写）与时值合计 warning。
+// 返回校验错误（空 = 可写）；warning 是人读降级记录，lossy_reasons 是结构化保真损失。
 std::vector<std::string> validate(const ScoreDocument& document, std::vector<std::string>& warnings,
+                                  std::vector<LossyReason>& lossy_reasons,
                                   int& incomplete_beats) {
     std::vector<std::string> errors;
     const ScoreHeader& header = document.header;
@@ -93,15 +105,36 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
         errors.push_back("tempo 必须在 30..320");
     }
 
+    int empty_measures = 0;
+    int duration_mismatch_measures = 0;
+    bool source_index_known = false;
+    int previous_source_index = 0;
+
     std::array<int, 8> last_fret;  // 弦号 1..7 -> 上一个音的品（tie 链用）；-1 = 无
     last_fret.fill(-1);
     for (std::size_t measure_index = 0; measure_index < document.measures.size();
          ++measure_index) {
         const Measure& measure = document.measures[measure_index];
         const int number = static_cast<int>(measure_index) + 1;
-        if (measure.index != 0 && measure.index != number) {
+        // 小节号是文件结构的硬契约：乱序/缺号会直接把小节写到错误位置。
+        if (measure.index != number) {
             errors.push_back("measure " + std::to_string(number) + ": index 应为 " +
-                             std::to_string(number));
+                             std::to_string(number) + "（实际 " +
+                             std::to_string(measure.index) + "），小节顺序不可信");
+        }
+        // source_index 只做单调性校验：多小节展开会重复同一值；全 0 表示来源未知（JSON 旁路）。
+        if (measure.source_index != 0) {
+            source_index_known = true;
+            if (measure.source_index < previous_source_index) {
+                errors.push_back("measure " + std::to_string(number) + ": source_index " +
+                                 std::to_string(measure.source_index) +
+                                 " 小于前一个 " + std::to_string(previous_source_index) +
+                                 "，显示格顺序不可信");
+            }
+            previous_source_index = measure.source_index;
+        } else if (source_index_known) {
+            errors.push_back("measure " + std::to_string(number) +
+                             ": source_index=0 出现在已知来源之后，顺序不可信");
         }
         if (measure.time_beats < 1 || measure.time_beats > 32) {
             errors.push_back("measure " + std::to_string(number) + ": time_beats 越界");
@@ -126,7 +159,8 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
                              ": repeat_alternative 必须在 0..255");
         }
         if (measure.beats.empty()) {
-            // GP5 允许空小节（truth 里有），但不能静默：给 warning 让人看见。
+            // GP5 允许空小节（truth 里有），但不能静默：warning + lossy code 让人/下游看见。
+            ++empty_measures;
             warnings.push_back("measure " + std::to_string(number) + ": 没有 beat（空小节）");
         }
         int total_ticks = 0;
@@ -199,10 +233,28 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
         const int bar_ticks =
             measure.time_beats * (kTicksPerQuarter * 4 / measure.time_beat_type);
         if (!measure.beats.empty() && total_ticks != bar_ticks) {
+            ++duration_mismatch_measures;
             warnings.push_back("measure " + std::to_string(number) + ": 时值合计 " +
                                std::to_string(total_ticks) + " != " +
                                std::to_string(bar_ticks));
         }
+    }
+
+    // 结构化 lossy 原因（按 code 聚合，避免逐小节刷屏）；顺序固定，结果可复现。
+    if (empty_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"empty_measure", std::to_string(empty_measures) +
+                                             " 个小节没有 beat（空小节），文件可打开但需人工补"});
+    }
+    if (incomplete_beats > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"incomplete_beat", std::to_string(incomplete_beats) +
+                                               " 个 beat 未读出（kEmpty 占位），未猜音符/休止"});
+    }
+    if (duration_mismatch_measures > 0) {
+        lossy_reasons.push_back(
+            LossyReason{"duration_sum_mismatch", std::to_string(duration_mismatch_measures) +
+                                                    " 个小节的时值合计与拍号不符"});
     }
     return errors;
 }
@@ -245,12 +297,20 @@ Result<void> commit_file(const std::filesystem::path& temporary,
 }  // namespace
 
 Result<WriteResult> write_gp5(const ScoreDocument& document,
-                              const std::filesystem::path& output_path) {
+                              const std::filesystem::path& output_path,
+                              const WriteOptions& options) {
     std::vector<std::string> warnings;
+    std::vector<LossyReason> lossy_reasons;
     int incomplete_beats = 0;
-    const std::vector<std::string> errors = validate(document, warnings, incomplete_beats);
+    const std::vector<std::string> errors =
+        validate(document, warnings, lossy_reasons, incomplete_beats);
     if (!errors.empty()) {
         return common::make_error(ErrorCode::kWriteFailed, join(errors));
+    }
+    // strict：有损即拒绝，且必须在落盘前判断（不留半成品）。
+    if (options.strict && !lossy_reasons.empty()) {
+        return common::make_error(ErrorCode::kWriteFailed,
+                                  "strict 写出被拒绝，文件有损: " + join_codes(lossy_reasons));
     }
     auto bytes = detail::encode_gp5(document);
     if (!bytes) {
@@ -283,6 +343,8 @@ Result<WriteResult> write_gp5(const ScoreDocument& document,
     result.measures = static_cast<int>(document.measures.size());
     result.incomplete_beats = incomplete_beats;
     result.warnings = std::move(warnings);
+    result.lossy = !lossy_reasons.empty();
+    result.lossy_reasons = std::move(lossy_reasons);
     return result;
 }
 

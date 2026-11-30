@@ -64,13 +64,10 @@ void add_frame_label(common::ReviewPage& review, const std::string& source_id,
 }
 
 // systems.json 与 purified.png 同目录；只在做过系统行识别时写（detect_systems=false 的
-// 输出要与契约前逐字段一致），写失败不影响主流程（与 PNG 一致，CLI 不感知）。
-void write_systems_json(const PurifiedSet& set, const std::filesystem::path& path) {
-    std::ofstream stream(path, std::ios::binary);
-    if (!stream) {
-        return;
-    }
-    stream << common::write_json_string(to_systems_json(set)) << "\n";
+// 输出要与契约前逐字段一致）。写失败返回错误，由 CLI 决定是否中止。
+common::Result<void> write_systems_json(const PurifiedSet& set,
+                                        const std::filesystem::path& path) {
+    return common::write_json_file(path, to_systems_json(set));
 }
 
 // 系统行标注叠在 content 之后、seam 之前：band/core 只描 1 px 边框，rows[].lines 各画
@@ -105,15 +102,9 @@ void append_system_items(common::ReviewPage& review, const PurifiedPage& page) {
 
 }  // namespace
 
-void dump_set(const PurifiedSet& set,
-              const common::DumpOptions& options) {
+common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions& options) {
     if (set.pages.empty() || options.dir.empty()) {
-        return;
-    }
-    std::error_code create_error;
-    std::filesystem::create_directories(options.dir, create_error);
-    if (create_error) {
-        return;   // review 失败不影响主流程；CLI 负责提示
+        return {};
     }
 
     common::ReviewDoc doc;
@@ -126,7 +117,11 @@ void dump_set(const PurifiedSet& set,
         const int page_index = page.index >= 0 ? page.index : static_cast<int>(position);
         const std::string base = "page_" + page_number(page_index);
         if (options.images && !page.seams.empty()) {
-            (void)common::encode_png(page.image, options.dir / (base + ".stitch.png"));
+            if (auto written =
+                    common::encode_png(page.image, options.dir / (base + ".stitch.png"));
+                !written) {
+                return written;
+            }
         }
         common::ReviewPage review;
         review.file = base + ".purified.png";
@@ -166,33 +161,34 @@ void dump_set(const PurifiedSet& set,
         doc.pages.push_back(std::move(review));
     }
     if (doc.pages.empty()) {
-        return;
+        return {};
     }
     // 行模式 assembly 诊断（只读；schema 见 docs/spec/purify_spec.md §7.2）。
-    // 写失败不影响主流程（与其余 dump 一致，CLI 不感知）。
     if (!set.report.stitch_assembly_json.empty() && options.json) {
-        std::ofstream assembly_stream(options.dir / "stitch_assembly.json",
-                                      std::ios::binary);
-        if (assembly_stream) {
-            assembly_stream << set.report.stitch_assembly_json;
-            if (set.report.stitch_assembly_json.back() != '\n') {
-                assembly_stream << "\n";
-            }
+        if (auto written = common::write_text_file(options.dir / "stitch_assembly.json",
+                                                   set.report.stitch_assembly_json + "\n");
+            !written) {
+            return written;
         }
     }
     if (options.json) {
         if (has_systems(set)) {
-            write_systems_json(set, options.dir / "systems.json");
+            if (auto written = write_systems_json(set, options.dir / "systems.json"); !written) {
+                return written;
+            }
         }
-        (void)common::write_review(doc, options.dir);
-        return;
+        return common::write_review(doc, options.dir);
     }
     // 只要图不要 JSON：写未标注的 purified.png（不依赖 write_review）。
     if (options.images) {
         for (const common::ReviewPage& review : doc.pages) {
-            (void)common::encode_png(review.image, options.dir / review.file);
+            if (auto written = common::encode_png(review.image, options.dir / review.file);
+                !written) {
+                return written;
+            }
         }
     }
+    return {};
 }
 
 }  // namespace aiaomr::purify::detail

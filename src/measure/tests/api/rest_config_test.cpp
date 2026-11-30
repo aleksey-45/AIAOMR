@@ -31,9 +31,9 @@ TEST_CASE("measure.rests: 全局与每类参数可覆盖", "[measure][rests][con
 
 TEST_CASE("measure.rests: 坏类型回退默认", "[measure][rests][config]") {
     const common::Json config = {
-        {"measure", {{"rests", {{"band_pad_deg", "bad"}, {"hook_row_gap_px", 2.5}}}}}};
+        {"measure", {{"rests", {{"band_pad_deg", "bad"}, {"tab_pad_deg", "bad"}}}}}};
     const auto options = measure::load_rest_options(config);
     REQUIRE(options.ok());
     CHECK(options.value().thresholds.global.band_pad_deg == 0.5);
-    CHECK(options.value().thresholds.global.hook_row_gap_px == 2);
+    CHECK(options.value().thresholds.global.tab_pad_deg == 0.55);
 }

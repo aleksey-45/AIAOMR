@@ -7,15 +7,6 @@
 namespace aiaomr::purify {
 namespace {
 
-common::Json content_rect_json(const common::Rect& rect) {
-    return common::Json::parse(common::rect_to_json_string(rect));
-}
-
-// systems.json 用 [x0,y0,x1,y1] 数组（契约 spec §8），不用 content 的字符串写法。
-common::Json rect_array_json(const common::Rect& rect) {
-    return common::Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
 common::Json row_kind_names(const std::vector<common::RowKind>& kinds) {
     common::Json names = common::Json::array();
     for (const common::RowKind kind : kinds) {
@@ -58,7 +49,7 @@ common::Json to_json(const PurifiedSet& set) {
         entry["source_frames"] = page.source_frames;
         entry["width"] = page.image.width;
         entry["height"] = page.image.height;
-        entry["content"] = content_rect_json(page.content);
+        entry["content"] = common::rect_to_json(page.content);
         std::size_t marked = 0;
         for (const uint8_t bit : page.mask.bits) {
             if (bit != 0) {
@@ -82,7 +73,7 @@ common::Json to_json(const PurifiedSet& set) {
         entry["code"] = warning.code;
         entry["message"] = warning.message;
         if (warning.where.has_value()) {
-            entry["where"] = content_rect_json(*warning.where);
+            entry["where"] = common::rect_to_json(*warning.where);
         }
         warnings.push_back(std::move(entry));
     }
@@ -96,6 +87,15 @@ common::Json to_json(const PurifiedSet& set) {
     json["output_pages"] = set.report.output_pages;
     json["duration_ms"] = set.report.duration_ms;
     json["pages"] = std::move(pages);
+    common::Json scale_events = common::Json::array();
+    for (const PurifyScaleEvent& event : set.report.input_scale_events) {
+        scale_events.push_back({{"frame", event.frame},
+                                {"estimated_deg", event.estimated_deg},
+                                {"target_deg", event.target_deg},
+                                {"scale", event.scale},
+                                {"code", event.code}});
+    }
+    json["input_scale_events"] = std::move(scale_events);
     json["warnings"] = std::move(warnings);
     return json;
 }
@@ -125,8 +125,8 @@ common::Json to_systems_json(const PurifiedSet& set) {
         for (const ScoreSystem& system : page.systems) {
             common::Json item;
             item["index"] = system.index;
-            item["band"] = rect_array_json(system.band);
-            item["core"] = rect_array_json(system.core);
+            item["band"] = common::rect_to_json(system.band);
+            item["core"] = common::rect_to_json(system.core);
             item["deg"] = system.deg;
             item["deg_estimated"] = system.deg_estimated;
             item["missing_rows"] = row_kind_names(system.missing_rows);
@@ -142,6 +142,15 @@ common::Json to_systems_json(const PurifiedSet& set) {
     common::Json json;
     json["schema_version"] = 1;
     json["pages"] = std::move(pages);
+    common::Json scale_events = common::Json::array();
+    for (const PurifyScaleEvent& event : set.report.input_scale_events) {
+        scale_events.push_back({{"frame", event.frame},
+                                {"estimated_deg", event.estimated_deg},
+                                {"target_deg", event.target_deg},
+                                {"scale", event.scale},
+                                {"code", event.code}});
+    }
+    json["input_scale_events"] = std::move(scale_events);
     return json;
 }
 

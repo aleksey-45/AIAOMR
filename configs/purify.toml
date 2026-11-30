@@ -14,16 +14,20 @@ max_ui_cover = 0.40
 # content 框外扩比例（相对页面最长边）
 content_margin = 0.01
 # deprecated（M7）：旧统一上限；新代码请用 input_max_side_px / page_max_side_px。
-# CLI 会按 class 给显式默认（P 8192、V/S 4096），配置里 0/缺省时用类默认。
+# CLI 会按 class 给显式默认（P 8192、V/S 5120），配置里 0/缺省时用类默认。
 max_side_px = 4096
-# 输入帧降采样最长边（0=回退 max_side_px；P 可 8192、V 4096，由 CLI 类默认给出）
+# 输入帧降采样最长边（0=回退 max_side_px；CLI 类默认 P 8192、V/S 5120）
 input_max_side_px = 0
 # 输出页最长边（0=回退 max_side_px）；超过则等比降采样（不放大）
 page_max_side_px = 0
-# P：缩放后最小 TAB 弦组块高度下限（px，0=关闭）。80 太高会白跑，76 实测 P 三首音符不变。
-target_tab_band_px = 76
 # 单次输出页数上限；超过截断并记 warning
 max_pages = 64
+# V/S 输入谱线间距上下界（task-82）：deg<20 放大到 20、deg>30 缩小到 30，界内不动；
+# 0=该方向关闭；缩放倍数上限默认 2.0。P 不读这两项：P 页内实测 staff 线距后统一到 20deg。
+min_staff_spacing_px = 20.0
+max_staff_spacing_px = 30.0
+max_input_upscale = 2.0
+max_input_downscale = 2.0
 # V 行模式：先逐帧切完整系统行、跨帧去重（partial 行丢弃/warning），再把行打包成页；
 # 行顺序不保证，skeleton 会按每行印刷小节号排序。仅 V 的 system_stitch 路径生效。
 preserve_input_pages = true

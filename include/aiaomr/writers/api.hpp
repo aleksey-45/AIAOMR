@@ -4,7 +4,8 @@
 //
 // 本期只写 GP5 的一个子集：单轨、4..7 弦（GP5 调弦槽位上限 7）、whole..sixtyFourth
 // 时值 + 附点、休止、弦号/品位、闷音、括号音、滑音、拍号/调号、反复。不写多轨/多声部/
-// 和弦图/歌词/效果器/RSE 细节；GP5 表达不了的内容由调用方在装配阶段拒绝，本层不猜。
+// 和弦图/歌词/效果器/RSE 细节；GP5 表达不了的装配内容默认降级写出并标 lossy（结构化 code），
+// strict 时由写层拒绝；本层不猜音符/时值。
 //
 // 实现是纯 C++（docs/spec/gp5_format_notes.md）；PyGuitarPro 只作为开发期 oracle
 // 放在测试里，不进产品运行链。
@@ -110,7 +111,14 @@ struct WriterMetadata {
     std::vector<int> tuning;  // 空=按 string_count 用标准贝斯调弦并记 warning
     int fret_count{24};
     int clef_transpose{-12};
-    int tempo{120};
+    int tempo{0};  // 0=未提供；装配时按 120 写出并记 warning（不静默猜一个值）
+};
+
+// 数据保真损失的结构化记录：code 稳定可机器分类，message 给人看。
+// GP5 子集表达不了的内容默认降级写出（不静默丢），由这里逐条标记。
+struct LossyReason {
+    std::string code;
+    std::string message;
 };
 
 struct ScoreDocument {
@@ -121,6 +129,14 @@ struct ScoreDocument {
 struct LayoutResult {
     ScoreDocument document;
     std::vector<std::string> warnings;
+    // 非空 = 文档有损（GP5 子集外的结构被丢弃或按默认值补）。strict 写出时据此拒绝。
+    std::vector<LossyReason> lossy_reasons;
+};
+
+// 写出选项。strict=true 时任何 lossy（空小节/未读出 beat/时值合计不符/装配降级）
+// 都返回 E_WRITE 且不落盘；默认 false，写文件并在结果里标记 lossy。
+struct WriteOptions {
+    bool strict{false};
 };
 
 // 写出结果。roundtrip 不在这里：产品运行链没有 GP5 reader，roundtrip 是
@@ -131,13 +147,18 @@ struct WriteResult {
     int measures{0};
     int incomplete_beats{0};  // kEmpty 的数量；>0 表示文件可打开但需要人工改
     std::vector<std::string> warnings;
+    // 非空 = 写出的文件与输入文档不是等价保真（子集降级/空小节/未读出 beat/时值不符）。
+    std::vector<LossyReason> lossy_reasons;
+    bool lossy{false};
 };
 
 // 写一个 .gp5。先写 <path>.tmp 再原子改名；失败不留下半成品。
 // 结构/范围/编码不合法时返回 E_WRITE，不做任何截断或替换；kEmpty beat 写出空拍 +
 // 可选 text 标记并计入 incomplete_beats（不猜音符/休止）。
+// 空小节/时值合计不符等“可写出但不完整”的情况默认降级写出并标 lossy；strict 时 E_WRITE。
 Result<WriteResult> write_gp5(const ScoreDocument& document,
-                              const std::filesystem::path& output_path);
+                              const std::filesystem::path& output_path,
+                              const WriteOptions& options = {});
 
 // 中间导出：schema_version=1 的 score_doc.json（不含路径/时间，逐字节稳定）。
 common::Json to_json(const ScoreDocument& document);
@@ -146,12 +167,13 @@ common::Json to_json(const ScoreDocument& document);
 Result<ScoreDocument> from_json(const common::Json& json);
 
 // 非 beat 半部：把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument；
-// beats 留空（等节奏层产出 Beat 后再填）。不猜时值/音符，缺信息只 warning。
+// beats 留空（等节奏层产出 Beat 后再填）。不猜时值/音符；GP5 子集外内容/缺拍号等
+// 不静默丢：逐条进 warnings + lossy_reasons（strict 写层据此拒绝）。
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
                                      const WriterMetadata& metadata);
 
 // 写 <dir>/score_doc.json；options.json=false 时不写。
-void dump(const ScoreDocument& document, const common::DumpOptions& options);
+common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options);
 
 }  // namespace aiaomr::writers

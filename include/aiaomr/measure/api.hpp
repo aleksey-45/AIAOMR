@@ -93,12 +93,8 @@ struct Abstain {
     std::string reason;
 };
 
-// 本层 warning（不依赖 skeleton 类型）：降级/无把握记录，不阻断。
-struct Warning {
-    std::string code;
-    std::string message;
-    std::optional<common::Rect> where;
-};
+// 本层 warning（不依赖 skeleton 类型）：降级/无把握记录，不阻断；字段与 common::Warning 一致。
+using Warning = common::Warning;
 
 // 单个显示格的 TAB 读取结果。
 // columns 为空 + abstain 无值 = 可扫但本格没有数字（休止/多小节格，正常情况，不算弃权）。
@@ -260,6 +256,23 @@ struct StaffSymbolTimings {
     double accidentals{0.0};            // 临时记号模板匹配
     double dots{0.0};                   // 附点检测
     double connectors{0.0};             // tie/slur 弧检测
+
+    StaffSymbolTimings& operator+=(const StaffSymbolTimings& other) {
+        preprocess += other.preprocess;
+        prefilter += other.prefilter;
+        template_solid += other.template_solid;
+        template_hollow_small += other.template_hollow_small;
+        template_hollow_large += other.template_hollow_large;
+        candidates += other.candidates;
+        postprocess += other.postprocess;
+        stems += other.stems;
+        beams += other.beams;
+        flags += other.flags;
+        accidentals += other.accidentals;
+        dots += other.dots;
+        connectors += other.connectors;
+        return *this;
+    }
 };
 
 // staff 候选计数（仅观测，不参与任何判定；由 CLI 汇总进 staff.done.counts）。
@@ -527,11 +540,7 @@ struct RestThresholds {
         double max_width_deg{1.7};
         double min_height_deg{0.18};
         double max_height_deg{3.6};
-        double line_snap_deg{0.3};
-        double center_tol_deg{0.5};
         double tab_pad_deg{0.55};
-        double hook_protrude_deg{0.3};
-        int hook_row_gap_px{2};
         bool operator==(const Global&) const = default;
     } global;
 
@@ -669,15 +678,15 @@ common::Json to_json(const StaffSymbols& symbols);
 common::Json to_json_staff(const std::vector<StaffSymbols>& symbols);
 
 // 中间导出：<dir>/measure.json。
-void dump(const MeasureResult& result, const common::DumpOptions& options);
+common::Result<void> dump(const MeasureResult& result, const common::DumpOptions& options);
 
 // staff 符号导出：<dir>/staff.json（schema_version=4）。只读，不参与判定；
 // 不含 timings/counts（每次运行都会变，逐字节比对会失效），那些走 staff.done 事件。
-void dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOptions& options);
+common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOptions& options);
 
 // 休止导出：<dir>/rests.json + <dir>/annotations.rests.json。
 // variant 只写进 annotations（structure_only / with_templates），不参与评分。
-void dump_rests(const MeasureResult& result, const common::DumpOptions& options,
+common::Result<void> dump_rests(const MeasureResult& result, const common::DumpOptions& options,
                 std::string_view variant = "structure_only");
 
 // 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
@@ -686,7 +695,7 @@ common::Json to_json(const CoverageAudit& audit);
 common::Json to_json_audits(const std::vector<CoverageAudit>& audits);
 
 // 残差审计导出：<dir>/audit.json。只读，不参与任何判定。
-void dump_audits(const std::vector<CoverageAudit>& audits,
+common::Result<void> dump_audits(const std::vector<CoverageAudit>& audits,
                  const common::DumpOptions& options);
 
 }  // namespace aiaomr::measure

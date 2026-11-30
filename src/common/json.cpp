@@ -33,4 +33,27 @@ std::string write_json_string(const Json& json, bool pretty) {
     return json.dump(pretty ? 2 : -1);
 }
 
+Result<void> write_text_file(const std::filesystem::path& path, std::string_view text) {
+    if (path.empty()) {
+        return make_error(ErrorCode::kToolError, "cannot write empty path");
+    }
+    if (!path.parent_path().empty()) {
+        std::error_code ignored;
+        std::filesystem::create_directories(path.parent_path(), ignored);
+    }
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        return make_error(ErrorCode::kToolError, "cannot open for write: " + path.string());
+    }
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!out) {
+        return make_error(ErrorCode::kToolError, "cannot write: " + path.string());
+    }
+    return {};
+}
+
+Result<void> write_json_file(const std::filesystem::path& path, const Json& json, bool pretty) {
+    return write_text_file(path, write_json_string(json, pretty) + "\n");
+}
+
 }  // namespace aiaomr::common

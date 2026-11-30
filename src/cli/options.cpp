@@ -145,13 +145,17 @@ int run_cli(int argc, char** argv) {
                     "purify: input downscale longest side in px (0=class default: P 8192, V/S 4096)");
     run->add_option("--page-max-side-px", options.page_max_side_px,
                     "purify: output page longest side in px (0=class default: P 8192, V/S 4096)");
+    run->add_flag("--strict", options.strict,
+                  "writer: refuse lossy output (--until write fails non-zero, no file)");
 
-    // 开发/测试入口：ScoreDocument JSON -> .gp5；M4 装配接上前的旁路，不读图。
+    // 开发/测试入口：ScoreDocument JSON -> .gp5；不读图、不装配。
+    // 产品路径是 run --until write（assemble_layout -> native encode）。
     std::string score_doc_path;
     std::filesystem::path write_out;
     std::filesystem::path write_dump;
     int write_repeat = 1;
     bool write_json = false;
+    bool write_strict = false;
     CLI::App* write = app.add_subcommand(
         "write", "write a .gp5 from a ScoreDocument JSON (dev/test entry)");
     write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=1)")
@@ -161,6 +165,7 @@ int run_cli(int argc, char** argv) {
     write->add_option("--repeat", write_repeat, "repeat writes for benchmarking")
         ->check(CLI::Range(1, 100000));
     write->add_flag("--json", write_json, "emit JSON events on stdout");
+    write->add_flag("--strict", write_strict, "refuse lossy output (non-zero exit, no file)");
 
     CLI11_PARSE(app, argc, argv);
 
@@ -184,7 +189,8 @@ int run_cli(int argc, char** argv) {
         return run_command(options);
     }
     if (*write) {
-        return write_command(score_doc_path, write_out, write_dump, write_repeat, write_json);
+        return write_command(score_doc_path, write_out, write_dump, write_repeat, write_json,
+                             write_strict);
     }
     std::cout << app.help() << "\n";
     return 3;

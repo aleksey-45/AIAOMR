@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -103,7 +104,10 @@ void write_original_pages(const PurifiedSet& set, const PurifyOptions& options) 
             continue;
         }
         const std::string name = "page_" + page_label(page.index) + ".original.png";
-        (void)common::encode_png(page.image, dir / name);
+        if (auto written = common::encode_png(page.image, dir / name); !written) {
+            std::fprintf(stderr, "aiaomr: purify: original page write failed: %s\n",
+                         written.error().message.c_str());
+        }
     }
 }
 

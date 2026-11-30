@@ -217,11 +217,7 @@ struct MeasureCrop {
     TimeSigSource time_source{TimeSigSource::kInherit};
 };
 
-struct SkeletonWarning {
-    std::string code;
-    std::string message;
-    std::optional<common::Rect> where;
-};
+using SkeletonWarning = common::Warning;
 
 struct SkeletonResult {
     ScoreMeta meta;
@@ -271,7 +267,7 @@ struct SkeletonThresholds {
     struct Crop {
         double crop_margin_deg{0.5};          // 裁片纵向（上下）外扩，单位 deg；横向不外扩
         double boundary_trim_search_deg{1.6}; // 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg
-        int max_crop_px{4096};                // 裁片单边上限（px）；超出只 warning 不缩放
+        int max_crop_px{6144};                // 裁片单边上限（px）；超出只 warning 不缩放
         bool operator==(const Crop&) const = default;
     } crop;
 
@@ -475,6 +471,6 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
 
 // 测试/人工审核导出：skeleton.json + measure_XXX.crop.png；不输出整页 before/after。
 common::Json to_json(const SkeletonResult& result);
-void dump(const SkeletonResult& result, const common::DumpOptions& options);
+common::Result<void> dump(const SkeletonResult& result, const common::DumpOptions& options);
 
 }  // namespace aiaomr::skeleton

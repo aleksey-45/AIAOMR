@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -56,6 +57,30 @@ inline bool review_png_full(const RunOptions& run) {
 }
 inline bool review_minimal(const RunOptions& run) {
     return run.review && run.review_level == ReviewLevel::kMinimal;
+}
+
+// 单层 dump 双写：dump_root/<stage> 与 review_root/<group>/<song>/json 各一次。
+// write(options, is_review) 返回 Result；任一次失败即中止（不再静默吞掉写盘错误）。
+template <typename Write>
+common::Result<void> dump_layer_both(PipelineContext& context, std::string_view stage, bool images,
+                                     Write&& write) {
+    const RunOptions& run = context.run;
+    if (run.dump) {
+        if (auto written =
+                write(common::DumpOptions{context.dump_root / std::string(stage), images, true},
+                      false);
+            !written) {
+            return written;
+        }
+    }
+    if (run.review) {
+        const std::filesystem::path dir = std::filesystem::path(context.review_root) /
+                                          run.review_group / context.song / "json";
+        if (auto written = write(common::DumpOptions{dir, false, true}, true); !written) {
+            return written;
+        }
+    }
+    return {};
 }
 
 // run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr。

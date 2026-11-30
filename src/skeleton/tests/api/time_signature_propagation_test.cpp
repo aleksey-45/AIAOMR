@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
+#include "assertions.hpp"
 #include "../../internal.hpp"
 
 namespace skeleton = aiaomr::skeleton;
@@ -48,12 +49,7 @@ skeleton::TimeSigEvent make_event(int measure, int beats, int beat_type,
 }
 
 bool has_warning(const skeleton::SkeletonResult& result, const std::string& code) {
-    for (const skeleton::SkeletonWarning& warning : result.warnings) {
-        if (warning.code == code) {
-            return true;
-        }
-    }
-    return false;
+    return aiaomr::test_support::result_has_warning(result, code);
 }
 
 }  // namespace

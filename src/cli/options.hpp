@@ -30,7 +30,7 @@ struct RunOptions {
     std::filesystem::path config;
     std::string song;
     std::string class_arg{"auto"};
-    std::string until{"purify"};
+    std::string until{"write"};
     std::string provider{"stub"};
     std::string rows_arg;   // --rows：单个小节的垂直结构，逗号分隔 staff|tab|number
     std::string review_group{"single"};
@@ -50,6 +50,7 @@ struct RunOptions {
     bool restack{false};          // --restack：purify 重排成只含乐谱行的页（隐含 detect）
     int input_max_side_px{0};     // --input-max-side-px：输入降采样最长边（0=按 class 默认）
     int page_max_side_px{0};      // --page-max-side-px：输出页最长边（0=按 class 默认）
+    bool strict{false};           // --strict：写出有损（lossy）即失败，不落盘
 };
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text);
@@ -61,8 +62,9 @@ std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& t
 int run_cli(int argc, char** argv);
 
 // 开发/测试入口：把 ScoreDocument JSON 写成 .gp5（不读图、不装配）。
-// repeat 只用于基准测试（同一文档重复写 N 次）。
+// repeat 只用于基准测试（同一文档重复写 N 次）；strict 时有损即返回失败（退出码非 0）。
 int write_command(const std::string& score_doc_path, const std::filesystem::path& out,
-                  const std::filesystem::path& dump_dir, int repeat, bool json_mode);
+                  const std::filesystem::path& dump_dir, int repeat, bool json_mode,
+                  bool strict = false);
 
 }  // namespace aiaomr::cli

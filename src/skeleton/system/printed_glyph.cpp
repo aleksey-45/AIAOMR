@@ -264,9 +264,3 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
 }
 
 }  // namespace aiaomr::skeleton::detail::printed
-
-namespace aiaomr::skeleton::detail {
-
-std::array<uint8_t, 16 * 24> text_digit_bitmap(int digit) { return printed::digit_bitmap(digit); }
-
-}  // namespace aiaomr::skeleton::detail

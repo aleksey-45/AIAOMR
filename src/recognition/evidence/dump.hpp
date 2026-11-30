@@ -7,7 +7,7 @@
 
 namespace aiaomr::recognition::internal {
 
-void write_profile_review(const ImageProfile& profile, int page,
-                          const common::DumpOptions& options);
+common::Result<void> write_profile_review(const ImageProfile& profile, int page,
+                                          const common::DumpOptions& options);
 
 }  // namespace aiaomr::recognition::internal

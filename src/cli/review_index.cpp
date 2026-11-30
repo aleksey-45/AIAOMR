@@ -1,5 +1,7 @@
 #include "review_index.hpp"
 
+#include <iostream>
+
 #include "aiaomr/common/api.hpp"
 #include "io.hpp"
 
@@ -53,7 +55,10 @@ void update_review_index(const fs::path& root, const RunOptions& run, const std:
             (*target)["stages"].push_back(stage);
         }
     }
-    (void)write_text_file(index_path, common::write_json_string(index) + "\n");
+    if (auto written = write_text_file(index_path, common::write_json_string(index) + "\n");
+        !written) {
+        std::cerr << "aiaomr: review index: " << written.error().message << "\n";
+    }
 }
 
 }  // namespace aiaomr::cli

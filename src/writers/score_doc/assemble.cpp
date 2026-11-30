@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,12 @@ std::optional<std::vector<int>> standard_bass_tuning(int string_count) {
         case 7: return std::vector<int>{23, 28, 33, 38, 43, 48, 53};  // + F3
         default: return std::nullopt;
     }
+}
+
+// 有损降级：既进人读 warning，也进结构化 lossy_reasons（code 供下游分类）。
+void add_lossy(LayoutResult& result, std::string code, std::string message) {
+    result.warnings.push_back(message);
+    result.lossy_reasons.push_back(LossyReason{std::move(code), std::move(message)});
 }
 
 skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
@@ -101,13 +108,41 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
     header.fret_count = metadata.fret_count;
     header.clef_transpose = metadata.clef_transpose;
-    header.tempo = metadata.tempo;
+    if (metadata.tempo > 0) {
+        header.tempo = metadata.tempo;
+    } else {
+        // skeleton 不读 BPM（outline §1.4），缺省不是错误但必须让人看见。
+        header.tempo = 120;
+        result.warnings.push_back("tempo 未提供，按 120 写出");
+    }
+
+    // 显示格顺序是装配的最小结构契约：错序会让反复/拍号/结尾全部错位。
+    if (skeleton.measures.empty()) {
+        return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
+    }
+    int previous_display = 0;
+    std::set<int> display_indices;
+    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+        if (crop.index <= 0) {
+            return common::make_error(ErrorCode::kWriteFailed,
+                                      "skeleton 显示格 index<=0，无法装配");
+        }
+        if (crop.index <= previous_display) {
+            return common::make_error(
+                ErrorCode::kWriteFailed,
+                "skeleton 显示格 index 非严格递增（" + std::to_string(previous_display) + " -> " +
+                    std::to_string(crop.index) + "），小节顺序不可信");
+        }
+        previous_display = crop.index;
+        display_indices.insert(crop.index);
+    }
 
     std::map<int, const measure::MeasureData*> data_by_index;
     for (const measure::MeasureData& data : measures.measures) {
         if (data_by_index.count(data.index) != 0) {
-            result.warnings.push_back("measure " + std::to_string(data.index) +
-                                      ": MeasureData 重复，后续忽略");
+            add_lossy(result, "measure_data_duplicate",
+                      "measure " + std::to_string(data.index) +
+                          ": MeasureData 重复，后续忽略（该格读数取第一份）");
             continue;
         }
         data_by_index[data.index] = &data;
@@ -120,7 +155,8 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     int double_or_final_bar = 0;
     const auto close_at = [&](int display) {
         if (display < 1) {
-            result.warnings.push_back("反复结束在小节左缘但前面没有小节，未写出");
+            add_lossy(result, "repeat_close_unmatched",
+                      "反复结束在小节左缘但前面没有小节，未写出");
             return;
         }
         repeat_close[display] = repeat_times(meta, display);
@@ -163,20 +199,20 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         }
     }
     if (double_or_final_bar > 0) {
-        result.warnings.push_back("double/final 小节线未写出（" +
-                                  std::to_string(double_or_final_bar) + " 处）");
+        add_lossy(result, "double_final_barline_dropped",
+                  "double/final 小节线未写出（" + std::to_string(double_or_final_bar) + " 处）");
     }
 
     // 结尾反复（volta）：pass 从 1 起，映射到 repeatAlternative 的位掩码。
     std::map<int, int> alternative;
     for (const skeleton::EndingMark& ending : meta.endings) {
         if (ending.pass < 1 || ending.pass > 8) {
-            result.warnings.push_back("ending pass=" + std::to_string(ending.pass) +
-                                      " 不可读，未写出");
+            add_lossy(result, "ending_pass_invalid",
+                      "ending pass=" + std::to_string(ending.pass) + " 不可读，未写出");
             continue;
         }
         if (ending.from_measure <= 0 || ending.to_measure < ending.from_measure) {
-            result.warnings.push_back("ending 范围非法，未写出");
+            add_lossy(result, "ending_range_invalid", "ending 范围非法，未写出");
             continue;
         }
         for (int display = ending.from_measure; display <= ending.to_measure; ++display) {
@@ -185,11 +221,12 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     if (!meta.navigations.empty()) {
-        result.warnings.push_back("导航记号未写出（" +
-                                  std::to_string(meta.navigations.size()) + " 处）");
+        add_lossy(result, "navigation_dropped",
+                  "导航记号未写出（" + std::to_string(meta.navigations.size()) + " 处）");
     }
 
-    bool warned_missing_time = false;
+    int missing_time_measures = 0;
+    int first_missing_time = 0;
     std::size_t total_measures = 0;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         total_measures += static_cast<std::size_t>(crop.multi_rest_count < 1
@@ -198,15 +235,11 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
     result.document.measures.reserve(total_measures);
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-        if (crop.index <= 0) {
-            result.warnings.push_back("显示格 index<=0，跳过");
-            continue;
-        }
         int count = crop.multi_rest_count;
         if (count < 1) {
-            result.warnings.push_back("measure " + std::to_string(crop.index) +
-                                      ": multi_rest_count=" + std::to_string(count) +
-                                      "，按 1 处理");
+            add_lossy(result, "multi_rest_count_invalid",
+                      "measure " + std::to_string(crop.index) + ": multi_rest_count=" +
+                          std::to_string(count) + "，按 1 处理");
             count = 1;
         }
         const auto data_it = data_by_index.find(crop.index);
@@ -224,11 +257,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         if (beats <= 0 || beat_type <= 0) {
             beats = 4;
             beat_type = 4;
-            if (!warned_missing_time) {
-                result.warnings.push_back("缺少拍号，按 4/4 写出（从 measure " +
-                                          std::to_string(crop.index) + " 起）");
-                warned_missing_time = true;
+            if (missing_time_measures == 0) {
+                first_missing_time = crop.index;
             }
+            ++missing_time_measures;
         }
 
         skeleton::KeySignature key = effective_key(meta, crop.index);
@@ -239,8 +271,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         }
 
         if (count > 1 && data != nullptr && !data->columns.empty()) {
-            result.warnings.push_back("measure " + std::to_string(crop.index) +
-                                      ": 多小节休止格里有 TAB 音符，展开后 beats 仍为空");
+            add_lossy(result, "multi_rest_tab_notes_dropped",
+                      "measure " + std::to_string(crop.index) +
+                          ": 多小节休止格里有 TAB 音符，展开后 beats 仍为空");
         }
 
         for (int offset = 0; offset < count; ++offset) {
@@ -252,7 +285,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             measure.key_fifths = key.fifths;
             measure.key_major = key.major;
             if (offset == 0) {
-                measure.repeat_open = repeat_open[crop.index];
+                const auto open_it = repeat_open.find(crop.index);
+                if (open_it != repeat_open.end()) {
+                    measure.repeat_open = open_it->second;
+                }
             }
             if (offset == count - 1) {
                 const auto close_it = repeat_close.find(crop.index);
@@ -260,9 +296,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                     if (close_it->second >= 2) {
                         measure.repeat_close = close_it->second;
                     } else {
-                        result.warnings.push_back(
-                            "measure " + std::to_string(crop.index) +
-                            ": 反复次数不可读，未写出反复");
+                        add_lossy(result, "repeat_close_invalid",
+                                  "measure " + std::to_string(crop.index) +
+                                      ": 反复次数不可读，未写出反复");
                     }
                 }
             }
@@ -272,6 +308,30 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             }
             result.document.measures.push_back(std::move(measure));
         }
+    }
+
+    // 反复开始写到最后一格右缘（或任何不在显示格里的位置）时没有小节承接：
+    // 必须显式报损失，不能像 std::map 查不到那样静默丢。
+    for (const auto& [display, open] : repeat_open) {
+        if (!open || display_indices.count(display) != 0) {
+            continue;
+        }
+        add_lossy(result, "repeat_open_lost",
+                  "反复开始写到显示格 " + std::to_string(display) +
+                      "，该格不存在（末格右缘/越界），未写出");
+    }
+    for (const auto& [display, data] : data_by_index) {
+        if (data->index != 0 && display_indices.count(display) == 0) {
+            add_lossy(result, "measure_data_unmatched",
+                      "measure " + std::to_string(display) +
+                          ": MeasureData 没有对应的显示格，未写出");
+        }
+    }
+
+    if (missing_time_measures > 0) {
+        add_lossy(result, "time_signature_defaulted",
+                  "缺少拍号，按 4/4 写出（" + std::to_string(missing_time_measures) +
+                      " 个小节，从 measure " + std::to_string(first_missing_time) + " 起）");
     }
 
     if (result.document.measures.empty()) {

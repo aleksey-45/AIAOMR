@@ -7,6 +7,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
+#include "assertions.hpp"
 
 #include "../../page_finalize.hpp"
 #include "../../stitch/overlap.hpp"
@@ -46,20 +47,10 @@ PurifyOptions options_for(int max_side, bool evaluation_mode = false) {
     PurifyOptions options;
     options.enable_deskew = false;
     options.enable_denoise = false;
-    options.target_tab_band_px = 0;
     options.max_side_px = max_side;
     options.keep_page_mask = false;
     options.evaluation_mode = evaluation_mode;
     return options;
-}
-
-bool has_warning(const std::vector<PurifyWarning>& warnings, const std::string& code) {
-    for (const PurifyWarning& warning : warnings) {
-        if (warning.code == code) {
-            return true;
-        }
-    }
-    return false;
 }
 
 }  // namespace
@@ -78,8 +69,8 @@ TEST_CASE("页面收口：超 max_side 先按 seams 切页，不缩放", "[purif
     REQUIRE(set.pages.size() == 2);
     CHECK(set.pages[0].image.height == 500);
     CHECK(set.pages[1].image.height == 500);
-    CHECK(has_warning(set.report.warnings, "page_split"));
-    CHECK_FALSE(has_warning(set.report.warnings, "page_scaled"));
+    CHECK(aiaomr::test_support::has_warning_code(set.report.warnings, "page_split"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(set.report.warnings, "page_scaled"));
     CHECK_FALSE(set.report.degraded);
 }
 
@@ -95,8 +86,8 @@ TEST_CASE("页面收口：无法切页时缩放并给 page_scaled/尺度守卫",
 
     REQUIRE(set.pages.size() == 1);
     CHECK(set.pages[0].image.height <= 600);
-    REQUIRE(has_warning(set.report.warnings, "page_scaled"));
-    CHECK(has_warning(set.report.warnings, "page_scale_degraded"));
+    REQUIRE(aiaomr::test_support::has_warning_code(set.report.warnings, "page_scaled"));
+    CHECK(aiaomr::test_support::has_warning_code(set.report.warnings, "page_scale_degraded"));
     CHECK(set.report.degraded);
     bool has_metrics = false;
     for (const PurifyWarning& warning : set.report.warnings) {
@@ -120,7 +111,7 @@ TEST_CASE("页面收口：评估模式 UI 覆盖过高标 degraded", "[purify][f
     append_stitched_pages(stitched, source_map, "frame_", options_for(4096, true), set);
 
     CHECK(set.report.degraded);
-    CHECK(has_warning(set.report.warnings, "ui_cover_degraded"));
+    CHECK(aiaomr::test_support::has_warning_code(set.report.warnings, "ui_cover_degraded"));
 }
 
 TEST_CASE("页面收口：评估模式关闭时 UI 覆盖只保留原 warning", "[purify][finalize]") {
@@ -134,5 +125,5 @@ TEST_CASE("页面收口：评估模式关闭时 UI 覆盖只保留原 warning", 
     append_stitched_pages(stitched, source_map, "frame_", options_for(4096, false), set);
 
     CHECK_FALSE(set.report.degraded);
-    CHECK_FALSE(has_warning(set.report.warnings, "ui_cover_degraded"));
+    CHECK_FALSE(aiaomr::test_support::has_warning_code(set.report.warnings, "ui_cover_degraded"));
 }

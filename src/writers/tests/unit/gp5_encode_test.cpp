@@ -141,6 +141,15 @@ fs::path output_path(const std::string& name) {
     return fs::current_path() / name;
 }
 
+bool has_lossy(const writers::WriteResult& result, const std::string& code) {
+    for (const writers::LossyReason& reason : result.lossy_reasons) {
+        if (reason.code == code) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 TEST_CASE("writers: 最小两小节谱写出 GP5，带 GP5 文件头", "[writers][gp5]") {
@@ -284,6 +293,10 @@ TEST_CASE("writers: 空小节允许写出并给 warning", "[writers][gp5]") {
         }
     }
     CHECK(empty_warnings == 1);
+    // 空小节可写出，但必须结构化暴露“不完整”，不能静默当成功。
+    CHECK(result.value().lossy);
+    CHECK(has_lossy(result.value(), "empty_measure"));
+    CHECK(has_lossy(result.value(), "duration_sum_mismatch"));
 
     std::error_code error;
     fs::remove(path, error);
@@ -306,6 +319,8 @@ TEST_CASE("writers: 失败 beat 写空占位 + text 标记并计数", "[writers]
     const auto result = writers::write_gp5(document, path);
     REQUIRE(result.ok());
     CHECK(result.value().incomplete_beats == 1);
+    CHECK(result.value().lossy);
+    CHECK(has_lossy(result.value(), "incomplete_beat"));
     bool marked = false;
     for (const std::string& warning : result.value().warnings) {
         if (warning.find("空占位 beat") != std::string::npos) {

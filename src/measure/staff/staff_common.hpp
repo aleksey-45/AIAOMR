@@ -9,18 +9,14 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
+#include "../internal/image.hpp"
 
 namespace aiaomr::measure::detail::staff {
 
-cv::Mat to_gray(const common::Image& image);
-
-// Otsu 反相二值：255 = 墨。
-cv::Mat binary_ink(const cv::Mat& gray);
-
-// Otsu 强墨 + 与强墨 8 连通的弱墨（hysteresis）：实扫/视频帧的笔画边缘是抗锯齿灰，
-// 单用 Otsu 会把边缘切掉（同一字形 coverage 从 1.0 掉到 0.7 左右），
-// 而孤立的水印/压缩晕边不会被弱墨连通补回。
-cv::Mat binary_ink_hysteresis(const cv::Mat& gray, double weak_ratio = 0.4);
+// 灰度/二值/hysteresis 与 audit 共用 measure::detail 的一份实现；保留 staff:: 名字给现有调用方。
+using ::aiaomr::measure::detail::binary_ink;
+using ::aiaomr::measure::detail::binary_ink_hysteresis;
+using ::aiaomr::measure::detail::to_gray;
 
 double median(std::vector<double> values);
 

@@ -107,7 +107,7 @@ assessment/<P|V|S>/<song_ascii>/
 ```
 python/aiaomr_assess/
   __init__.py
-  cli.py            # python -m aiaomr_assess；aiaomr assess 的薄入口
+  cli.py            # python -m aiaomr_assess（或 tools/assessment/run_assessment.py）
   discover.py       # 扫描 assessment/<class>/<song>，排序
   manifest.py       # 读取/校验 manifest
   runner.py         # 调 aiaomr run --until --dump --json
@@ -127,7 +127,8 @@ tests/assessment/   # 评分器自身的 pytest
 说明：
 
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
-- `aiaomr assess` 是 C++ CLI 的薄包装，实际调用 `python -m aiaomr_assess`；后续可原生化，接口不变。
+- `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
+  `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
 - 所有脚本支持 `--dry-run` / `--json`；默认不写 expected，只有 `--freeze` 才写。
 
 ## 3. 评分流程

@@ -56,9 +56,6 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--until", default="measure")
     parser.add_argument("--mode", choices=["plain", "dump", "review"], default="plain")
-    parser.add_argument(
-        "--target-band", type=int, help="覆盖 [purify] target_tab_band_px"
-    )
     parser.add_argument("--cases", nargs="*", help="只跑指定 case（如 P/night_dancer）")
     parser.add_argument("--out", type=Path, help="汇总 JSON 路径")
     parser.add_argument("--out-root", type=Path, help="CLI 输出根目录（默认临时目录）")
@@ -103,12 +100,6 @@ def run_once(
             cmd += ["--dump", str(tmp / "dump")]
         elif args.mode == "review":
             cmd += ["--review", "--review-root", str(tmp / "review")]
-        if args.target_band is not None:
-            config = tmp / "cfg.toml"
-            config.write_text(
-                f"[purify]\ntarget_tab_band_px = {args.target_band}\n", encoding="utf-8"
-            )
-            cmd += ["--config", str(config)]
         return cmd
 
     with tempfile.TemporaryDirectory(prefix="aiaomr_perf_") as tmp_name:
