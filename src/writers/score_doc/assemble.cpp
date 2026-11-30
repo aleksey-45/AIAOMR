@@ -165,6 +165,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     std::map<int, int> repeat_close;
     std::map<int, BarlineStyle> barline_style;
     int final_bar_downgraded = 0;
+    int repeat_close_defaulted = 0;
     const auto close_at = [&](int display) {
         if (display < 1) {
             add_lossy(result, "repeat_close_unmatched", "反复结束在小节左缘但前面没有小节，未写出");
@@ -174,8 +175,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     };
     const auto place_barline = [&](const skeleton::BarlineMark& bar, BarlineStyle style) {
         // 双/终小节线画在 boundary 的右侧；side=start 表示它属于前一格右缘。
-        const int target =
-            bar.side == skeleton::BarlineSide::kEnd ? bar.measure : bar.measure - 1;
+        const int target = bar.side == skeleton::BarlineSide::kEnd ? bar.measure : bar.measure - 1;
         if (target < 1) {
             add_lossy(result, "barline_unmatched", "小节线在首格左缘，前面没有小节可写");
             return;
@@ -322,9 +322,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                     if (close_it->second >= 2) {
                         measure.repeat_close = close_it->second;
                     } else {
-                        add_lossy(result, "repeat_close_invalid",
-                                  "measure " + std::to_string(crop.index) +
-                                      ": 反复次数不可读，未写出反复");
+                        // 反复结束已检出，但 xN 次数数字读不出：按最常见的 x2 写出并 warning，
+                        // 不因一个数字丢掉整个反复结构（用户可后续在 GP 里改次数）。
+                        measure.repeat_close = 2;
+                        ++repeat_close_defaulted;
                     }
                 }
             }
@@ -360,6 +361,11 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             }
             result.document.measures.push_back(std::move(measure));
         }
+    }
+
+    if (repeat_close_defaulted > 0) {
+        result.warnings.push_back("反复结束次数不可读，按 x2 写出（" +
+                                  std::to_string(repeat_close_defaulted) + " 处）");
     }
 
     // 反复开始写到最后一格右缘（或任何不在显示格里的位置）时没有小节承接：

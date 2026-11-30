@@ -345,3 +345,21 @@ TEST_CASE("writers assemble: 无 TAB 的格按拍号填休止", "[writers][assem
     CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
     CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
 }
+
+TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出", "[writers][assemble][repeat]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.measures = {make_crop(1), make_crop(2)};
+    skeleton.meta.barlines.push_back(skeleton::BarlineMark{1, skeleton::BarlineKind::kRepeatStart,
+                                                           skeleton::BarlineSide::kStart});
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{2, skeleton::BarlineKind::kRepeatEnd, skeleton::BarlineSide::kEnd});
+    // 没有 repeat_counts：反复结束已检出，但 xN 次数读不出。
+
+    const auto layout =
+        writers::assemble_layout(skeleton, make_measures({1, 2}), make_metadata("T", "A", 4));
+    REQUIRE(layout.ok());
+    REQUIRE(layout.value().document.measures.size() == 2);
+    CHECK(layout.value().document.measures[1].repeat_close == 2);
+    CHECK_FALSE(has_lossy(layout.value(), "repeat_close_invalid"));
+    CHECK(has_warning(layout.value(), "反复结束次数不可读"));
+}

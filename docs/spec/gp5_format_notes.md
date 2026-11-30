@@ -175,9 +175,10 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 - `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
   GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
   `barline_unmatched`、`navigation_dropped`、`ending_pass_invalid`、
-  `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、`repeat_close_invalid`、
+  `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
   `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_beat_grid_unsupported`。
+  反复结束已检出但次数不可读时按 x2 写出并记 warning（不 lossy；用户可在 GP 里改）。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
 - 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：
   `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`（按 code 聚合计数）。
