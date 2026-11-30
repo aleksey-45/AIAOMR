@@ -167,6 +167,284 @@ void synthesize_dangling_beam_stems(const cv::Mat& ink, double deg,
 
 }  // namespace
 
+namespace {
+
+// 预处理产物：浮点/二值/富墨三张图 + 临时记号字形 + 符头白环豁免区（后续两段共用）。
+struct StaffInk {
+    cv::Mat ink_float;
+    cv::Mat ink_full;
+    cv::Mat ink_rich;
+    cv::Mat ring_exemption;
+    std::vector<Accidental> accidental_glyphs;
+};
+
+StaffInk prepare_staff_ink(const skeleton::MeasureCrop& crop, const common::Image& staff_image,
+                           double deg, const StaffSymbolOptions& options,
+                           StaffSymbols& result) {
+    const auto t_pre_start = std::chrono::steady_clock::now();
+    StaffInk ink;
+    cv::Mat gray = detail::staff::to_gray(staff_image);
+    cv::Mat gray_float;
+    gray.convertTo(gray_float, CV_32F, 1.0 / 255.0);
+    ink.ink_float = 1.0 - gray_float;
+    ink.ink_full = detail::staff::binary_ink(gray);
+    // 拍号排除区（系统内变更字形）：从二值/浮点墨图中抹掉，避免被当成符头/符干。
+    for (const common::Rect& exclusion : crop.glyph_exclusions) {
+        const int left = std::clamp(exclusion.x, 0, gray.cols);
+        const int top = std::clamp(exclusion.y, 0, gray.rows);
+        const int right = std::clamp(exclusion.x1(), 0, gray.cols);
+        const int bottom = std::clamp(exclusion.y1(), 0, gray.rows);
+        if (right <= left || bottom <= top) {
+            continue;
+        }
+        const cv::Rect roi(left, top, right - left, bottom - top);
+        ink.ink_full(roi).setTo(0);
+        ink.ink_float(roi).setTo(0.0f);
+    }
+    // 临时记号先检出：① 后续符头检测把字形区域从白环统计豁免；② 最终只做关联。
+    ink.ink_rich = detail::staff::binary_ink_hysteresis(gray, 0.4);
+    ink.accidental_glyphs = detail::staff::find_accidental_glyphs(
+        ink.ink_rich, deg, crop.staff_lines, options.accidentals);
+    ink.ring_exemption = cv::Mat::zeros(ink.ink_full.rows, ink.ink_full.cols, CV_8U);
+    for (const Accidental& glyph : ink.accidental_glyphs) {
+        cv::rectangle(ink.ring_exemption,
+                      cv::Rect(glyph.box.x - 1, glyph.box.y - 1, glyph.box.width + 2,
+                               glyph.box.height + 2),
+                      cv::Scalar(255), cv::FILLED);
+    }
+    result.timings.preprocess = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - t_pre_start)
+                                    .count();
+    return ink;
+}
+
+// 符头完成后的符干/梁/符尾/临时记号/附点/连音弧；只消费 StaffInk，不再碰预处理。
+void read_stems_and_marks(const skeleton::MeasureCrop& crop, double deg,
+                          const StaffSymbolOptions& options, const StaffInk& ink,
+                          StaffSymbols& result) {
+    const cv::Mat& ink_full = ink.ink_full;
+    const cv::Mat& ink_rich = ink.ink_rich;
+    const std::vector<Accidental>& accidental_glyphs = ink.accidental_glyphs;
+    // 所有符头完成之后，才进入符干。和弦按 x 分组；一个 stem 挂组内所有符头。
+    // notehead_indices 以 result.noteheads 为下标，避免指向被形状门筛掉的候选。
+    const auto t_stems_start = std::chrono::steady_clock::now();
+    std::vector<std::vector<int>> groups;
+    for (std::size_t i = 0; i < result.noteheads.size(); ++i) {
+        int group = -1;
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            for (int member : groups[g]) {
+                if (std::abs(result.noteheads[static_cast<std::size_t>(member)].cx -
+                             result.noteheads[i].cx) <=
+                    options.stems.group_x_tol_deg * deg) {
+                    group = static_cast<int>(g);
+                    break;
+                }
+            }
+            if (group >= 0) {
+                break;
+            }
+        }
+        if (group < 0) {
+            groups.push_back({});
+            group = static_cast<int>(groups.size()) - 1;
+        }
+        groups[static_cast<std::size_t>(group)].push_back(static_cast<int>(i));
+    }
+
+    for (const std::vector<int>& members : groups) {
+        const detail::staff::StemCandidate candidate = detail::staff::find_stem_for_group(
+            ink_full, result.noteheads, members, deg, options.stems);
+        if (candidate.length <= 0.0) {
+            continue;
+        }
+        Stem stem;
+        const int x = static_cast<int>(std::lround(candidate.x));
+        const int width = std::max(1, static_cast<int>(std::lround(candidate.width)));
+        stem.box = common::Rect{x - width / 2, static_cast<int>(std::lround(candidate.y_top)),
+                                width,
+                                std::max(1, static_cast<int>(std::lround(
+                                               candidate.y_bottom - candidate.y_top)))};
+        stem.x = static_cast<float>(candidate.x);
+        stem.y_top = static_cast<float>(candidate.y_top);
+        stem.y_bottom = static_cast<float>(candidate.y_bottom);
+        stem.up = candidate.up;
+        stem.length_deg = static_cast<float>(candidate.length / deg);
+        stem.notehead_indices = members;
+        stem.confidence = 0.8f;
+        result.stems.push_back(std::move(stem));
+    }
+    result.timings.stems = std::chrono::duration<double, std::milli>(
+                               std::chrono::steady_clock::now() - t_stems_start)
+                               .count();
+
+    const auto t_beams_start = std::chrono::steady_clock::now();
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr, "[cell] index=%d stems=%zu\n", crop.index, result.stems.size());
+    }
+    detail::staff::detect_beams(ink_full, deg, result.stems, options.beams, result.beams);
+    result.timings.beams = std::chrono::duration<double, std::milli>(
+                               std::chrono::steady_clock::now() - t_beams_start)
+                               .count();
+    synthesize_dangling_beam_stems(ink_full, deg, result.noteheads, result.stems,
+                                   result.beams);
+    const auto t_flags_start = std::chrono::steady_clock::now();
+    detail::staff::detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags,
+                                result.flags);
+    result.timings.flags = std::chrono::duration<double, std::milli>(
+                               std::chrono::steady_clock::now() - t_flags_start)
+                               .count();
+    // 小节内临时记号（♯/♭/♮）与附点：用预处理字形做关联，附点独立识别。
+    detail::staff::detect_measure_signatures(ink_rich, deg, crop.staff_lines, options, result,
+                                             accidental_glyphs);
+    // tie/slur 连音弧：去纯谱线与符干/梁/尾框后找细弧，两端关联符头；无模型、纯几何。
+    const auto t_connectors_start = std::chrono::steady_clock::now();
+    std::vector<uint8_t> connector_ink;
+    {
+        const cv::Mat continuous = ink_full.isContinuous() ? ink_full : ink_full.clone();
+        connector_ink.assign(continuous.data, continuous.data + continuous.total());
+    }
+    detail::staff::detect_connectors(connector_ink, ink_full.cols, ink_full.rows, deg,
+                                     crop.staff_lines, result.noteheads, result.stems,
+                                     result.beams, result.flags, options.connectors,
+                                     result.connectors);
+    result.timings.connectors = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - t_connectors_start)
+                                    .count();
+}
+
+// 多行系统（如 staff+staff）：逐 staff 行读符号，再把框换算回裁片坐标合并。
+Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
+                                      const StaffSymbolOptions& options) {
+    std::vector<const skeleton::MeasureRow*> staff_rows;
+    for (const skeleton::MeasureRow& row : crop.rows) {
+        if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() &&
+            row.lines.size() >= 2) {
+            staff_rows.push_back(&row);
+        }
+    }
+    StaffSymbols merged;
+    merged.index = crop.index;
+    for (const skeleton::MeasureRow* row : staff_rows) {
+        skeleton::MeasureCrop sub;
+        sub.index = crop.index;
+        sub.deg = crop.deg;
+        // 行裁片可能缺席（keep_crop_sub_images=false）：按 local_box 从整格现裁。
+        common::Image row_scratch;
+        sub.image = detail::row_input(crop, *row, row_scratch);
+        sub.staff_lines = row->lines;
+        const int dx_row = row->local_box.x;
+        const int dy_row = row->local_box.y;
+        for (const common::Rect& exclusion : crop.glyph_exclusions) {
+            sub.glyph_exclusions.push_back(
+                common::Rect{exclusion.x - dx_row, exclusion.y - dy_row, exclusion.width,
+                             exclusion.height});
+        }
+        auto read = read_staff_symbols(sub, options);
+        if (!read) {
+            return read.error();
+        }
+        const StaffSymbols& part = read.value();
+        const float dx = static_cast<float>(row->local_box.x);
+        const float dy = static_cast<float>(row->local_box.y);
+        const int head_base = static_cast<int>(merged.noteheads.size());
+        const int stem_base = static_cast<int>(merged.stems.size());
+        for (NoteHead head : part.noteheads) {
+            head.box.x += static_cast<int>(dx);
+            head.box.y += static_cast<int>(dy);
+            head.cx += dx;
+            head.cy += dy;
+            merged.noteheads.push_back(head);
+        }
+        for (Stem stem : part.stems) {
+            stem.box.x += static_cast<int>(dx);
+            stem.box.y += static_cast<int>(dy);
+            stem.x += dx;
+            stem.y_top += dy;
+            stem.y_bottom += dy;
+            merged.stems.push_back(stem);
+        }
+        for (BeamMark beam : part.beams) {
+            for (common::PointF& point : beam.quad) {
+                point.x += dx;
+                point.y += dy;
+            }
+            for (int& stem_index : beam.stems) {
+                stem_index += stem_base;
+            }
+            merged.beams.push_back(std::move(beam));
+        }
+        for (FlagMark flag : part.flags) {
+            for (common::PointF& point : flag.centerline) {
+                point.x += dx;
+                point.y += dy;
+            }
+            for (common::PointF& point : flag.ink) {
+                point.x += dx;
+                point.y += dy;
+            }
+            flag.box.x += static_cast<int>(dx);
+            flag.box.y += static_cast<int>(dy);
+            flag.stem_index += stem_base;
+            merged.flags.push_back(std::move(flag));
+        }
+        for (ConnectorMark connector : part.connectors) {
+            connector.box.x += static_cast<int>(dx);
+            connector.box.y += static_cast<int>(dy);
+            for (common::PointF& point : connector.points) {
+                point.x += dx;
+                point.y += dy;
+            }
+            if (connector.from_head >= 0) {
+                connector.from_head += head_base;
+            }
+            if (connector.to_head >= 0) {
+                connector.to_head += head_base;
+            }
+            merged.connectors.push_back(std::move(connector));
+        }
+        detail::staff::append_shifted_extras(merged, part, static_cast<int>(dx),
+                                             static_cast<int>(dy));
+        merged.timings += part.timings;
+        merged.counts.thresholded += part.counts.thresholded;
+        merged.counts.local_max += part.counts.local_max;
+        merged.counts.verified += part.counts.verified;
+        merged.counts.hollow_checked += part.counts.hollow_checked;
+        merged.evidence.insert(merged.evidence.end(), part.evidence.begin(),
+                               part.evidence.end());
+        merged.warnings.insert(merged.warnings.end(), part.warnings.begin(),
+                               part.warnings.end());
+    }
+    return merged;
+}
+
+// 精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）：
+// 谱表上方 + 贴裁片顶部 + 高<0.80deg + 宽高比>1.30 → 梁/连音线残片。
+void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
+                               StaffSymbols& result) {
+    std::vector<NoteHead> filtered;
+    filtered.reserve(result.noteheads.size());
+    for (NoteHead& note_head : result.noteheads) {
+        const double height_deg = static_cast<double>(note_head.box.height) / deg;
+        const double width_deg = static_cast<double>(note_head.box.width) / deg;
+        const double aspect = std::max(height_deg, width_deg) /
+                              std::max(1e-6, std::min(height_deg, width_deg));
+        const double cy = static_cast<double>(note_head.box.y) + note_head.box.height / 2.0;
+        const bool above_staff =
+            cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
+        if (above_staff && note_head.box.y < 0.20 * crop.image.height &&
+            height_deg < 0.80 && aspect > 1.30) {
+            result.evidence.push_back(
+                {"notehead_top_edge_fragment", note_head.box, 0.0,
+                 "beam/slur fragment at crop top edge"});
+            continue;
+        }
+        filtered.push_back(note_head);
+    }
+    result.noteheads = std::move(filtered);
+}
+
+}  // namespace
+
 Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
                                         const StaffSymbolOptions& options) {
     common::Image staff_scratch;
@@ -202,156 +480,21 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
                                   "measure/staff: need at least 2 staff lines");
     }
     // 多行系统（如 staff+staff）：逐 staff 行读符号，再把框换算回裁片坐标合并。
-    std::vector<const skeleton::MeasureRow*> staff_rows;
     for (const skeleton::MeasureRow& row : crop.rows) {
         if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() &&
             row.lines.size() >= 2) {
-            staff_rows.push_back(&row);
+            return merge_staff_rows(crop, options);
         }
-    }
-    if (staff_rows.size() > 1) {
-        StaffSymbols merged;
-        merged.index = crop.index;
-        for (const skeleton::MeasureRow* row : staff_rows) {
-            skeleton::MeasureCrop sub;
-            sub.index = crop.index;
-            sub.deg = crop.deg;
-            // 行裁片可能缺席（keep_crop_sub_images=false）：按 local_box 从整格现裁。
-            common::Image row_scratch;
-            sub.image = detail::row_input(crop, *row, row_scratch);
-            sub.staff_lines = row->lines;
-            const int dx_row = row->local_box.x;
-            const int dy_row = row->local_box.y;
-            for (const common::Rect& exclusion : crop.glyph_exclusions) {
-                sub.glyph_exclusions.push_back(
-                    common::Rect{exclusion.x - dx_row, exclusion.y - dy_row, exclusion.width,
-                                 exclusion.height});
-            }
-            auto read = read_staff_symbols(sub, options);
-            if (!read) {
-                return read.error();
-            }
-            const StaffSymbols& part = read.value();
-            const float dx = static_cast<float>(row->local_box.x);
-            const float dy = static_cast<float>(row->local_box.y);
-            const int head_base = static_cast<int>(merged.noteheads.size());
-            const int stem_base = static_cast<int>(merged.stems.size());
-            for (NoteHead head : part.noteheads) {
-                head.box.x += static_cast<int>(dx);
-                head.box.y += static_cast<int>(dy);
-                head.cx += dx;
-                head.cy += dy;
-                merged.noteheads.push_back(head);
-            }
-            for (Stem stem : part.stems) {
-                stem.box.x += static_cast<int>(dx);
-                stem.box.y += static_cast<int>(dy);
-                stem.x += dx;
-                stem.y_top += dy;
-                stem.y_bottom += dy;
-                merged.stems.push_back(stem);
-            }
-            for (BeamMark beam : part.beams) {
-                for (common::PointF& point : beam.quad) {
-                    point.x += dx;
-                    point.y += dy;
-                }
-                for (int& stem_index : beam.stems) {
-                    stem_index += stem_base;
-                }
-                merged.beams.push_back(std::move(beam));
-            }
-            for (FlagMark flag : part.flags) {
-                for (common::PointF& point : flag.centerline) {
-                    point.x += dx;
-                    point.y += dy;
-                }
-                for (common::PointF& point : flag.ink) {
-                    point.x += dx;
-                    point.y += dy;
-                }
-                flag.box.x += static_cast<int>(dx);
-                flag.box.y += static_cast<int>(dy);
-                flag.stem_index += stem_base;
-                merged.flags.push_back(std::move(flag));
-            }
-            for (ConnectorMark connector : part.connectors) {
-                connector.box.x += static_cast<int>(dx);
-                connector.box.y += static_cast<int>(dy);
-                for (common::PointF& point : connector.points) {
-                    point.x += dx;
-                    point.y += dy;
-                }
-                if (connector.from_head >= 0) {
-                    connector.from_head += head_base;
-                }
-                if (connector.to_head >= 0) {
-                    connector.to_head += head_base;
-                }
-                merged.connectors.push_back(std::move(connector));
-            }
-            detail::staff::append_shifted_extras(merged, part, static_cast<int>(dx),
-                                                 static_cast<int>(dy));
-            merged.timings.preprocess += part.timings.preprocess;
-            merged.timings.prefilter += part.timings.prefilter;
-            merged.timings.template_solid += part.timings.template_solid;
-            merged.timings.template_hollow_small += part.timings.template_hollow_small;
-            merged.timings.template_hollow_large += part.timings.template_hollow_large;
-            merged.timings.candidates += part.timings.candidates;
-            merged.timings.postprocess += part.timings.postprocess;
-            merged.timings.stems += part.timings.stems;
-            merged.timings.beams += part.timings.beams;
-            merged.timings.flags += part.timings.flags;
-            merged.timings.connectors += part.timings.connectors;
-            merged.counts.thresholded += part.counts.thresholded;
-            merged.counts.local_max += part.counts.local_max;
-            merged.counts.verified += part.counts.verified;
-            merged.counts.hollow_checked += part.counts.hollow_checked;
-            merged.evidence.insert(merged.evidence.end(), part.evidence.begin(),
-                                   part.evidence.end());
-            merged.warnings.insert(merged.warnings.end(), part.warnings.begin(),
-                                   part.warnings.end());
-        }
-        return merged;
     }
 
     const double deg = crop.deg;
-    const auto t_pre_start = std::chrono::steady_clock::now();
-    cv::Mat gray = detail::staff::to_gray(*staff_image);
-    cv::Mat gray_float;
-    gray.convertTo(gray_float, CV_32F, 1.0 / 255.0);
-    cv::Mat ink_float = 1.0 - gray_float;
-    cv::Mat ink_full = detail::staff::binary_ink(gray);
-    // 拍号排除区（系统内变更字形）：从二值/浮点墨图中抹掉，避免被当成符头/符干。
-    for (const common::Rect& exclusion : crop.glyph_exclusions) {
-        const int left = std::clamp(exclusion.x, 0, gray.cols);
-        const int top = std::clamp(exclusion.y, 0, gray.rows);
-        const int right = std::clamp(exclusion.x1(), 0, gray.cols);
-        const int bottom = std::clamp(exclusion.y1(), 0, gray.rows);
-        if (right <= left || bottom <= top) {
-            continue;
-        }
-        const cv::Rect roi(left, top, right - left, bottom - top);
-        ink_full(roi).setTo(0);
-        ink_float(roi).setTo(0.0f);
-    }
-    // 临时记号先检出：① 后续符头检测把字形区域从白环统计豁免；② 最终只做关联。
-    cv::Mat ink_rich = detail::staff::binary_ink_hysteresis(gray, 0.4);
-    const std::vector<Accidental> accidental_glyphs = detail::staff::find_accidental_glyphs(
-        ink_rich, deg, crop.staff_lines, options.accidentals);
-    cv::Mat ring_exemption = cv::Mat::zeros(ink_full.rows, ink_full.cols, CV_8U);
-    for (const Accidental& glyph : accidental_glyphs) {
-        cv::rectangle(ring_exemption,
-                      cv::Rect(glyph.box.x - 1, glyph.box.y - 1, glyph.box.width + 2,
-                               glyph.box.height + 2),
-                      cv::Scalar(255), cv::FILLED);
-    }
-    const auto t_pre_end = std::chrono::steady_clock::now();
-
     StaffSymbols result;
     result.index = crop.index;
-    result.timings.preprocess =
-        std::chrono::duration<double, std::milli>(t_pre_end - t_pre_start).count();
+    const StaffInk ink = prepare_staff_ink(crop, *staff_image, deg, options, result);
+    const cv::Mat& ink_float = ink.ink_float;
+    const cv::Mat& ink_full = ink.ink_full;
+    const cv::Mat& ring_exemption = ink.ring_exemption;
+
     // 旧版路线：椭圆模板 NCC 扫描；不擦谱线，不做连通域分割。
     detail::headscan::HeadScanStats scan_stats;
     detail::headscan::HeadScanScratch scan_scratch;
@@ -476,119 +619,12 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         shaped.push_back(head);
     }
     result.noteheads = std::move(shaped);
-    // M-78：精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）：
-    // 谱表上方 + 贴裁片顶部 + 高<0.80deg + 宽高比>1.30 → 梁/连音线残片。
-    {
-        std::vector<NoteHead> filtered;
-        filtered.reserve(result.noteheads.size());
-        for (NoteHead& note_head : result.noteheads) {
-            const double height_deg = static_cast<double>(note_head.box.height) / deg;
-            const double width_deg = static_cast<double>(note_head.box.width) / deg;
-            const double aspect = std::max(height_deg, width_deg) /
-                                  std::max(1e-6, std::min(height_deg, width_deg));
-            const double cy = static_cast<double>(note_head.box.y) + note_head.box.height / 2.0;
-            const bool above_staff =
-                cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
-            if (above_staff && note_head.box.y < 0.20 * crop.image.height &&
-                height_deg < 0.80 && aspect > 1.30) {
-                result.evidence.push_back(
-                    {"notehead_top_edge_fragment", note_head.box, 0.0,
-                     "beam/slur fragment at crop top edge"});
-                continue;
-            }
-            filtered.push_back(note_head);
-        }
-        result.noteheads = std::move(filtered);
-    }
+    filter_top_edge_fragments(crop, deg, result);
     result.timings.postprocess = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - t_post_start)
                                      .count();
 
-    // 所有符头完成之后，才进入符干。和弦按 x 分组；一个 stem 挂组内所有符头。
-    // notehead_indices 以 result.noteheads 为下标，避免指向被形状门筛掉的候选。
-    const auto t_stems_start = std::chrono::steady_clock::now();
-    std::vector<std::vector<int>> groups;
-    for (std::size_t i = 0; i < result.noteheads.size(); ++i) {
-        int group = -1;
-        for (std::size_t g = 0; g < groups.size(); ++g) {
-            for (int member : groups[g]) {
-                if (std::abs(result.noteheads[static_cast<std::size_t>(member)].cx -
-                             result.noteheads[i].cx) <=
-                    options.stems.group_x_tol_deg * deg) {
-                    group = static_cast<int>(g);
-                    break;
-                }
-            }
-            if (group >= 0) {
-                break;
-            }
-        }
-        if (group < 0) {
-            groups.push_back({});
-            group = static_cast<int>(groups.size()) - 1;
-        }
-        groups[static_cast<std::size_t>(group)].push_back(static_cast<int>(i));
-    }
-
-    for (const std::vector<int>& members : groups) {
-        const detail::staff::StemCandidate candidate = detail::staff::find_stem_for_group(
-            ink_full, result.noteheads, members, deg, options.stems);
-        if (candidate.length <= 0.0) {
-            continue;
-        }
-        Stem stem;
-        const int x = static_cast<int>(std::lround(candidate.x));
-        const int width = std::max(1, static_cast<int>(std::lround(candidate.width)));
-        stem.box = common::Rect{x - width / 2, static_cast<int>(std::lround(candidate.y_top)),
-                                width,
-                                std::max(1, static_cast<int>(std::lround(
-                                               candidate.y_bottom - candidate.y_top)))};
-        stem.x = static_cast<float>(candidate.x);
-        stem.y_top = static_cast<float>(candidate.y_top);
-        stem.y_bottom = static_cast<float>(candidate.y_bottom);
-        stem.up = candidate.up;
-        stem.length_deg = static_cast<float>(candidate.length / deg);
-        stem.notehead_indices = members;
-        stem.confidence = 0.8f;
-        result.stems.push_back(std::move(stem));
-    }
-    result.timings.stems = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - t_stems_start)
-                               .count();
-
-    const auto t_beams_start = std::chrono::steady_clock::now();
-    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
-        std::fprintf(stderr, "[cell] index=%d stems=%zu\n", crop.index, result.stems.size());
-    }
-    detail::staff::detect_beams(ink_full, deg, result.stems, options.beams, result.beams);
-    result.timings.beams = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - t_beams_start)
-                               .count();
-    synthesize_dangling_beam_stems(ink_full, deg, result.noteheads, result.stems,
-                                   result.beams);
-    const auto t_flags_start = std::chrono::steady_clock::now();
-    detail::staff::detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags,
-                                result.flags);
-    result.timings.flags = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - t_flags_start)
-                               .count();
-    // 小节内临时记号（♯/♭/♮）与附点：用预处理字形做关联，附点独立识别。
-    detail::staff::detect_measure_signatures(ink_rich, deg, crop.staff_lines, options, result,
-                                             accidental_glyphs);
-    // tie/slur 连音弧：去纯谱线与符干/梁/尾框后找细弧，两端关联符头；无模型、纯几何。
-    const auto t_connectors_start = std::chrono::steady_clock::now();
-    std::vector<uint8_t> connector_ink;
-    {
-        const cv::Mat continuous = ink_full.isContinuous() ? ink_full : ink_full.clone();
-        connector_ink.assign(continuous.data, continuous.data + continuous.total());
-    }
-    detail::staff::detect_connectors(connector_ink, ink_full.cols, ink_full.rows, deg,
-                                     crop.staff_lines, result.noteheads, result.stems,
-                                     result.beams, result.flags, options.connectors,
-                                     result.connectors);
-    result.timings.connectors = std::chrono::duration<double, std::milli>(
-        std::chrono::steady_clock::now() - t_connectors_start)
-                                    .count();
+    read_stems_and_marks(crop, deg, options, ink, result);
     return result;
 }
 

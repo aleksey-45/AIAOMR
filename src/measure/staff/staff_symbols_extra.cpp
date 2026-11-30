@@ -55,8 +55,6 @@ void append_shifted_extras(StaffSymbols& merged, const StaffSymbols& part, int d
         }
         merged.dots.push_back(dot);
     }
-    merged.timings.accidentals += part.timings.accidentals;
-    merged.timings.dots += part.timings.dots;
 }
 
 
