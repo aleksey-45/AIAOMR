@@ -30,3 +30,6 @@ test_tmp/
 
 # Python 工具缓存
 .ruff_cache/
+
+# 参赛提交材料/官方模板：只放本地，不进代码仓库
+docs/submission/
