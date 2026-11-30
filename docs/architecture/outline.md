@@ -115,13 +115,17 @@ aiaomr/
   - 时值/休止来自 staff：符头填充（全/二分）、符干 + 梁层/符尾钩（八/十六/三十二分）、
     附点（符头/休止）、tie 延续、`RestData` 休止；多小节休止展开为整小节休止。
   - 音高/是否有音符来自 TAB（`TabColumn/TabNote`，滑音/闷音/tie 映射到 writers）；
-    TAB 列按页面 x 对齐最近的 staff 节奏事件。tie 延续没有 TAB 数字时沿用前一音高并标 tie。
-  - 不猜：符头时值读不出（如实心符头无符干）、TAB 列对不上、双附点等直接不产 beat 或
-    `kEmpty` 占位，由写层标 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch` lossy。
+    TAB 列与 staff 节奏事件做**保序、一对一**匹配（单调 DP），容差 0.75·deg。
+  - 对齐策略（唯一允许的补写）：符头没有数字是合法情况，写 `kEmpty` 占位（text "?"）；
+    数字没有符头时按拍号网格补 1 拍（`beat_filled_for_orphan_column`）；补不进去（无拍号/
+    与已有 beat 冲突/落在休止上）则丢弃并记 lossy。除此之外禁止任何时值猜测（不做比例缩放、
+    不做非网格外推、不拿剩余 tick 反推）。`--dump` 输出 `writers/alignment.json`（逐列归属与丢弃原因）。
+  - 不猜：符头时值读不出（如实心符头无符干）、双附点等直接不产 beat；合计缺口/超出分别记
+    `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
   - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata。
 - 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
   统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
-  当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 列与 staff 节奏事件对不上、
+  当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
   时值读不出/合计不符。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：

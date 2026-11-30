@@ -163,3 +163,50 @@ TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][
         CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
     }
 }
+
+TEST_CASE("writers rhythm: 无符头的 TAB 列按拍号网格补拍", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    // 只有 1 个符头（x=40）但 2 个数字列（x=40、x=240）：第二列必须按 4/4 网格补一拍，
+    // 且不能补出小节外的时值（未补的部分记 duration_gap，不猜）。
+    const measure::MeasureResult measures = make_measures(1, {0.10f, 0.60f});
+    const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 2);
+    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[1].duration == writers::DurationValue::kQuarter);
+    REQUIRE(measure.beats[1].notes.size() == 1);
+
+    bool filled = false;
+    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
+        if (reason.code == "beat_filled_for_orphan_column") {
+            filled = true;
+        }
+    }
+    CHECK(filled);
+    // 合计缺口由写层 validate 标 duration_gap（不在 assemble 结果里），这里只核对 beat 合计。
+    int ticks = 0;
+    for (const writers::Beat& beat : measure.beats) {
+        const int base = 960 * 4 / static_cast<int>(beat.duration);
+        ticks += beat.dotted ? base * 3 / 2 : base;
+    }
+    CHECK(ticks == 1440);
+    REQUIRE(layout.value().alignment.size() == 1);
+    int filled_columns = 0;
+    int matched_columns = 0;
+    for (const writers::AlignedColumn& column : layout.value().alignment.front().columns) {
+        if (column.status == "filled") {
+            ++filled_columns;
+        }
+        if (column.status == "matched") {
+            ++matched_columns;
+        }
+    }
+    CHECK(filled_columns == 1);
+    CHECK(matched_columns == 1);
+}

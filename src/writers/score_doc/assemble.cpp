@@ -96,14 +96,14 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     header.tabber = metadata.tabber;
     header.string_count = meta.string_count;
     if (header.string_count < 4 || header.string_count > 7) {
-        if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed,
+        return common::make_error(ErrorCode::kWriteFailed,
                                   "skeleton string_count=" + std::to_string(header.string_count) +
                                       " 不在 4..7（GP5 调弦只有 7 个槽位）");
     }
     if (metadata.tuning.empty()) {
         const auto tuning = standard_bass_tuning(header.string_count);
         if (!tuning.has_value()) {
-            if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed, "没有标准调弦可用");
+            return common::make_error(ErrorCode::kWriteFailed, "没有标准调弦可用");
         }
         header.tuning = *tuning;
         result.warnings.push_back("调弦未提供，使用标准贝斯调弦（" +
@@ -111,7 +111,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     } else {
         header.tuning = metadata.tuning;
         if (header.tuning.size() != static_cast<std::size_t>(header.string_count)) {
-            if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed, "tuning 长度与 string_count 不一致");
+            return common::make_error(ErrorCode::kWriteFailed, "tuning 长度与 string_count 不一致");
         }
     }
     header.fret_count = metadata.fret_count;
@@ -126,17 +126,17 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
 
     // 显示格顺序是装配的最小结构契约：错序会让反复/拍号/结尾全部错位。
     if (skeleton.measures.empty()) {
-        if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
+        return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
     }
     int previous_display = 0;
     std::set<int> display_indices;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         if (crop.index <= 0) {
-            if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed,
+            return common::make_error(ErrorCode::kWriteFailed,
                                       "skeleton 显示格 index<=0，无法装配");
         }
         if (crop.index <= previous_display) {
-            if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed,
+            return common::make_error(ErrorCode::kWriteFailed,
                                       "skeleton 显示格 index 非严格递增（" +
                                           std::to_string(previous_display) + " -> " +
                                           std::to_string(crop.index) + "），小节顺序不可信");
@@ -388,7 +388,7 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     if (result.document.measures.empty()) {
-        if (true) { std::fprintf(stderr, "DEBUG assemble error at %d\n", __LINE__); } return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
+        return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
     }
     return result;
 }

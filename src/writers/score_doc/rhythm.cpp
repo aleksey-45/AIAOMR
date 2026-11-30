@@ -233,10 +233,14 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
         }
     }
 
+    // 诊断容器提前准备：事件循环里要按列记录 matched 归属。
+    MeasureAlignment diagnostic;
+    diagnostic.measure_index = crop.index;
+    diagnostic.bar_ticks = bar_ticks;
+
     // 事件 → beat（沿用 staff 时值）；事件没有列是合法的，写 kEmpty 占位。
     std::vector<PlacedBeat> placed;
     placed.reserve(events.size() + unmatched_columns.size());
-    std::map<int, int> event_tick; // event index → 起始 tick（供填充插值）
     std::vector<writers::Note> previous_notes;
     int tick = 0;
     for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
@@ -252,7 +256,6 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
             tick += ticks;
             continue;
         }
-        event_tick[static_cast<int>(event_index)] = tick;
         const std::vector<int>& columns = columns_of_event[event_index];
         if (columns.empty()) {
             if (event.tie_in && !previous_notes.empty()) {
@@ -302,6 +305,14 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
             beat.kind = BeatKind::kEmpty;
             beat.text = "?";
         }
+        for (const int column_index : columns) {
+            AlignedColumn record;
+            record.x = column_x[static_cast<std::size_t>(column_index)];
+            record.event_index = static_cast<int>(event_index);
+            record.tick = tick;
+            record.status = "matched";
+            diagnostic.columns.push_back(std::move(record));
+        }
         if (tie_dropped > 0) {
             build.lossy_reasons.push_back(
                 {"tie_dropped", "measure " + std::to_string(crop.index) + ": " +
@@ -318,27 +329,6 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
     const int unit_ticks = beat_unit_ticks(crop.time_beat_type);
     const std::optional<DurationValue> unit_duration =
         unit_ticks > 0 ? duration_for_ticks(unit_ticks) : std::nullopt;
-    std::vector<std::pair<double, int>> matched_x_tick; // (事件 x, 起始 tick)
-    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
-        if (events[event_index].rest || !events[event_index].duration_known) {
-            continue;
-        }
-        if (columns_of_event[event_index].empty()) {
-            continue;
-        }
-        matched_x_tick.emplace_back(events[event_index].x,
-                                    event_tick[static_cast<int>(event_index)]);
-    }
-    MeasureAlignment diagnostic;
-    diagnostic.measure_index = crop.index;
-    diagnostic.bar_ticks = bar_ticks;
-    diagnostic.events_without_columns = 0;
-    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
-        if (!events[event_index].rest && events[event_index].duration_known &&
-            columns_of_event[event_index].empty()) {
-            ++diagnostic.events_without_columns;
-        }
-    }
     for (const int column_index : unmatched_columns) {
         const double x = column_x[static_cast<std::size_t>(column_index)];
         bool over_rest = false;
@@ -359,7 +349,7 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
             diagnostic.columns.push_back(std::move(record));
             continue;
         }
-        if (!unit_duration.has_value() || matched_x_tick.empty()) {
+        if (!unit_duration.has_value()) {
             ++diagnostic.columns_dropped;
             build.lossy_reasons.push_back(
                 {"column_no_head", "measure " + std::to_string(crop.index) +
@@ -367,31 +357,10 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
             diagnostic.columns.push_back(std::move(record));
             continue;
         }
-        // x → tick 线性插值（以已匹配事件为锚点），再吸附到拍网格。
-        double interpolated = -1.0;
-        if (matched_x_tick.size() == 1) {
-            const auto& [anchor_x, anchor_tick] = matched_x_tick.front();
-            interpolated = anchor_tick + (x - anchor_x) / (0.5 * deg) * unit_ticks;
-        } else {
-            for (std::size_t k = 1; k < matched_x_tick.size(); ++k) {
-                const auto& left = matched_x_tick[k - 1];
-                const auto& right = matched_x_tick[k];
-                if (x >= left.first && x <= right.first && right.first > left.first) {
-                    const double t = (x - left.first) / (right.first - left.first);
-                    interpolated = left.second + t * (right.second - left.second);
-                    break;
-                }
-            }
-            if (interpolated < 0.0) {
-                // 落在锚点区间外：用最近锚点外推一拍，再吸附。
-                const auto& anchor = x < matched_x_tick.front().first ? matched_x_tick.front()
-                                                                     : matched_x_tick.back();
-                const double direction = x < anchor.first ? -1.0 : 1.0;
-                interpolated =
-                    anchor.second + direction * std::abs(x - anchor.first) / (0.5 * deg) * unit_ticks;
-            }
-        }
-        int slot = static_cast<int>(std::lround(interpolated / unit_ticks)) * unit_ticks;
+        // 按小节 bbox 把 x 映射到拍号网格：小节横向范围视为整小节 tick，吸附到整拍。
+        const double bar_width = crop.box.width > 0 ? static_cast<double>(crop.box.width) : 1.0;
+        const double rel = (x - static_cast<double>(crop.box.x)) / bar_width;
+        int slot = static_cast<int>(std::lround(rel * bar_ticks / unit_ticks)) * unit_ticks;
         slot = std::max(0, std::min(slot, std::max(0, bar_ticks - unit_ticks)));
         bool collision = false;
         int containing = -1;
