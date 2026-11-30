@@ -1,0 +1,85 @@
+#pragma once
+
+// review 页面实现的内部共享声明（只允许 src/cli/ 内部 include）。
+// 对外入口仍是 review_page.hpp 的 write_page_review / write_single_measure_review；
+// 拆成多 TU 只为控制文件规模，这里的结构/函数不构成稳定接口，可随实现调整。
+// 归属：item 构造与坐标工具在 review_items.cpp，V 行重排在 review_relayout.cpp，
+// purified 页 -> ReviewPage 的构建在 review_page_build.cpp。
+
+#include "review_page.hpp"
+
+#include <cstddef>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+namespace aiaomr::cli::review_detail {
+
+// ---- ReviewItem 构造与坐标工具（review_items.cpp）----
+
+std::string label_for_rest(const measure::StaffRest& rest);
+common::Rect offset_rect(const common::Rect& box, const common::Rect& frame);
+int count_staff_rows(const skeleton::MeasureCrop& crop);
+common::ReviewItem head_review_item(const measure::NoteHead& head, double deg, int dx, int dy);
+common::ReviewItem flag_review_item(const measure::FlagMark& flag, int dx, int dy);
+common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int dy);
+common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg);
+common::ReviewItem slide_review_item(const measure::Evidence& evidence, const common::Rect& frame);
+common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy);
+// 行重排后的坐标平移：bbox 与全部几何折线/多边形一起平移。
+void translate_review_item(common::ReviewItem& item, int dx, int dy);
+void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band);
+
+// ---- V 行重排（review_relayout.cpp）----
+
+// V 行模式：purify 页内系统行顺序 = 拼接顺序（任意），skeleton 把 systems 按印刷小节号排好序；
+// review 也必须按同一顺序重新分页，否则看图时页序/行序与 measure 结果不一致。
+struct ReviewRow {
+    int system{0};      // skeleton meta.systems 的 index
+    int source_page{0}; // purified.pages 下标
+    common::Rect rect;  // 行裁剪矩形（band ∪ 本行 measure/签名字形框，裁到页内）
+    int dest_page{0};   // 重排后的 review 页下标（0 起）
+    int dest_y0{0};     // 该行在重排页内的顶部 y
+};
+
+// 一个来源 purified 页的 review items 及其归属（item_systems[i] = 该 item 所属 skeleton
+// system index；-1 = 页级标注如 content/seam）。重排时按归属确定性映射，不看坐标重叠。
+struct SourceReview {
+    common::ReviewPage page;
+    std::vector<int> item_systems;
+};
+
+bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton);
+int review_row_page_height(const purify::PurifiedSet& purified,
+                           const skeleton::SkeletonResult& skeleton);
+bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::SkeletonResult& skeleton,
+                      int target_height, std::vector<ReviewRow>* rows);
+std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purified,
+                                                const std::vector<ReviewRow>& rows, int page_count);
+std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceReview>& source_pages,
+                                                      const std::vector<ReviewRow>& rows,
+                                                      std::vector<common::Image> images,
+                                                      const char* stage_name);
+
+// ---- purified 页构建（review_page_build.cpp）----
+
+std::string signature_label(const skeleton::SignatureGlyph& glyph);
+void add_signature_items(common::ReviewPage& review, const skeleton::SkeletonResult& skeleton,
+                         int page_index, std::vector<int>* item_systems);
+void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::StaffSymbols& symbols, std::vector<int>* item_systems);
+void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::MeasureData* data, const measure::RestData* rest,
+                          std::vector<int>* item_systems);
+std::pair<std::vector<SourceReview>, std::vector<bool>>
+build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
+                   const measure::MeasureResult* measure_result,
+                   const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                   const char* stage_name, std::size_t page_limit);
+
+} // namespace aiaomr::cli::review_detail
