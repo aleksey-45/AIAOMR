@@ -13,7 +13,6 @@
 #include "classify/thumbnail.hpp"
 #include "evidence/dump.hpp"
 #include "layout/fallback.hpp"
-#include "layout/geometry.hpp"
 #include "layout/rows.hpp"
 #include "log.hpp"
 #include "recognize.hpp"
@@ -84,11 +83,6 @@ Result<ImageProfile> recognize(const common::Image& image, const RecognizeOption
     }
     for (const std::string& warning : warnings) {
         internal::log_warning(warning);
-    }
-    // 几何量与原图绑定，与 AI/提示词无关：在统一出口补上，class-hint 路径也生效。
-    // 只有 P 类需要它（决定净化时的缩放下限）；V/S 不付这次行投影的钱。
-    if (profile.value().cls == InputClass::kP) {
-        profile.value().min_tab_band_px = internal::estimate_min_tab_band_px(image);
     }
     // 行结构提示：AI 没给 rows（class-hint / 空 rows）时用调用方给的结构补。
     if (profile.value().rows.empty() && options.rows_hint.has_value()) {

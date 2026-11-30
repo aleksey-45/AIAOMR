@@ -196,8 +196,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
     Result<PurifiedSet> result = [&]() -> Result<PurifiedSet> {
         switch (to_purify_class(profile.cls)) {
             case PurifyClass::kP:
-                // P 的尺度由页面内实测 staff 线距决定；recognition 的 min_tab_band_px
-                // 只作 profile 证据，不再参与 P 页缩放。
+                // P 的尺度由页面内实测 staff 线距决定；recognition 不再提供页级尺度估计。
                 return detail::purify_pages(effective_frames, options);
             case PurifyClass::kV:
                 return detail::purify_video(effective_frames, profile, options);

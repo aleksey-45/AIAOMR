@@ -30,8 +30,6 @@ struct ImageProfile {
     Instrument instrument{Instrument::kUnknown};
     int string_count{0};             // 0=未知；4..12；来自 --strings，不由 AI 填
     std::vector<RowKind> rows;       // 单个小节的垂直结构；可为空；顺序即自上而下
-    // 粗估的“最小 TAB 弦组块高度”（原图 px，0=估不出）；供下游缩放时保住字形下限。
-    int min_tab_band_px{0};
     double confidence{0.0};          // 系统字段：已知类=1.0，Unknown/回落=0
     std::string provider;            // stub | deepseek | class-hint | fallback
     std::string model;

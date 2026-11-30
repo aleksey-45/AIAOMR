@@ -486,8 +486,8 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 
 ### 7.8.2 P：页内实测 → 20deg（task-86）
 
-- 背景：P 是扫描页，`recognition.min_tab_band_px` 的页级行投影估计不足以表达页内尺度；P 改为
-  **不依赖 recognition 的粗估**，直接在页内量 staff 5 线组。
+- 背景：P 是扫描页，页级行投影估计不足以表达页内尺度；P 改为**不依赖 recognition 的粗估**，
+  直接在页内量 staff 5 线组（旧 `min_tab_band_px` 已从 recognition 删除）。
 - 测量（`p_flow.cpp`，deterministic）：灰度行投影多阈值 `150/170/190/205/215`；每行最长横向暗
   run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
   4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
@@ -502,7 +502,7 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   `p_scale_normalized` warning（source/target/scale/staff_groups/tab_band_ratio），
   精确数值也从 `report.input_scale_events` 读。
 - 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
-  对 P 缩放的参与；该 profile 字段只保留为 recognition 证据。旧配置里残留的
+  估计器本身（P 不再依赖页级行投影；该 profile 字段与事件/序列化已移除）。旧配置里残留的
   `target_tab_band_px` 键被忽略（不再读取），不会静默改变 P 尺度。
 
 ## 8. 测试与验收

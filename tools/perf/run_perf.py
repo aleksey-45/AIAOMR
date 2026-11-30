@@ -140,7 +140,6 @@ def run_once(
     finished = None
     skeleton_done = None
     staff_done = None
-    recognition = []
     for line in stdout.splitlines():
         try:
             event = json.loads(line)
@@ -153,8 +152,6 @@ def run_once(
             skeleton_done = event.get("data") or {}
         elif name == "staff.done":
             staff_done = event.get("data") or {}
-        elif name == "recognition.done":
-            recognition.append(event.get("data") or {})
     if finished is None:
         raise RuntimeError("run.finished 缺失；CLI 是否带 --json？")
     if "timings_ms" not in finished:
@@ -173,7 +170,6 @@ def run_once(
         "expanded_measures": (skeleton_done or {}).get("expanded_measures"),
         "noteheads": (staff_done or {}).get("noteheads"),
         "stems": (staff_done or {}).get("stems"),
-        "band_px": min((r.get("min_tab_band_px", 0) for r in recognition), default=0),
         "peak_rss_mb": peak_rss / (1024 * 1024),
         "peak_wset_mb": peak_wset / (1024 * 1024),
         "cpu_s": cpu_last,
@@ -259,7 +255,6 @@ def summarize(
         ),
         "noteheads": next((run["noteheads"] for run in runs if run["noteheads"]), None),
         "stems": next((run["stems"] for run in runs if run["stems"]), None),
-        "band_px": next((run["band_px"] for run in runs if run["band_px"]), None),
         "total_ms": total,
         "wall_ms": wall,
         "stage_ms": stage_stats,
