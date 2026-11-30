@@ -1,0 +1,99 @@
+#pragma once
+
+// stitch/system/internal：旧顺序拼接（P/S 扫描与已按捕获顺序的 V 截图）的内部数据结构与
+// 各阶段函数。system.cpp 只做入口编排；带输出、帧序去重、页切分、P2.5 跨帧合并分在
+// system/ 下的多个 TU 里。内部头，只在 src/purify/ 内使用，不属于 public API。
+
+#include <cstddef>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/purify/api.hpp"
+#include "../overlap.hpp"
+#include "../system_internal.hpp"
+
+namespace aiaomr::purify::detail {
+
+// ---- P2.5 跨帧“半系统”合并证据 ----
+// 一次跨帧合并在输出序列里需要记住的证据：上帧缺失带行区间 + 下帧跳过的半截号行。
+struct FrameMerge {
+    bool candidate{false}; // 满足“贴边半系统”候选条件，尝试过合并
+    bool merged{false};    // 合并成功
+    int prefix_frame{-1};
+    int prefix_y0{0};
+    int prefix_y1{0};
+    int skip{0};            // 下帧首带从该行开始取（跳过被切/偏亮的半截号行）
+    int lower_y1{0};        // 下帧首带输出下边界（行区间 [skip, lower_y1)）
+    int clamp_upper_y1{-1}; // 上帧末带输出下边界（避免把下条系统的号行算进上一条带）
+    double confidence{0.0};
+    int overlap_rows{0};
+    int line_residual{0};  // 共同线号偏移的最大残差（px）
+    double deg{0.0};       // 线距（px）
+    double pixel_ncc{0.0}; // 对齐点灰度 NCC（辅助证据，不参与对齐）
+    std::string reason;    // candidate && !merged 时的原因
+};
+
+// 规划一次跨帧合并；只在 detect_systems 且相邻帧系统带完全无重叠时调用。
+// candidate=false 表示帧缝不像切在同一系统中间；candidate && !merged 时 reason 说明原因。
+FrameMerge plan_frame_merge(std::span<const common::Image> images,
+                            const std::vector<FrameBands>& frames, std::size_t upper_index,
+                            std::size_t lower_index);
+
+// ---- 输出序列中的一条系统带 ----
+// 一条待输出系统带在输出序列中的描述。
+struct BandRef {
+    std::size_t frame{0};
+    std::size_t band{0};
+    // 该带贴帧顶被切（y0==0）时，小节号行在上一帧里还完整：把上一帧的号行贴回上方。
+    int prepend_frame{-1};
+    int prepend_y0{0};
+    int prepend_y1{0};
+    // P2.5 跨帧合并：把 prefix 帧 [prefix_y0, prefix_y1) 的像素补在本带上方，
+    // 本帧从 skip 行开始取（跳过被切/偏亮的半截号行）。
+    int merge_frame{-1};
+    int merge_prefix_y0{0};
+    int merge_prefix_y1{0};
+    int merge_skip{0};
+    double merge_confidence{0.0};
+    std::vector<MergePart> merged_from;
+    // 输出带下边界上限（-1=不夹）：上帧末带不能把下条系统的号行一起带走。
+    int clamp_y1{-1};
+
+    bool merging() const {
+        return merge_frame >= 0;
+    }
+};
+
+// 顺序拼接的共享上下文：输入、每帧系统带、输出页与告警。page/out 在阶段间原地演进，
+// 保证告警与页顺序都和原单函数实现一致。
+struct OrderedStitchContext {
+    std::span<const common::Image> images;
+    std::span<const Mask> masks;
+    const PurifyOptions& options;
+    std::vector<FrameBands> frames;
+    int page_width{0};
+    int max_stitch_height{0};
+    StitchOutput out;
+    StitchedPage page;
+};
+
+// 当前页有内容时落到 out.pages，并重置 page；页宽/通道用 page_width 恢复。
+void flush_stitch_page(OrderedStitchContext& ctx);
+
+// 输出一条系统带（含上下留白、号行补回、P2.5 跨帧合并）；裁剪高度无效时跳过。
+void append_band(OrderedStitchContext& ctx, const BandRef& ref, const FrameBands& frame,
+                 bool allow_page_break);
+
+// 把各帧系统带排成输出序列：相邻帧重叠带版本替换、P2.5 跨帧合并尝试与告警。
+std::vector<BandRef> build_band_sequence(OrderedStitchContext& ctx);
+
+// 序列级行内容去重：保留更完整的版本，丢弃重复带并产告警。
+std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
+                                          const std::vector<BandRef>& sequence);
+
+// cut-plan 页切分 + 按页渲染；cut plan 无效时回退逐带增量打包。
+void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>& deduped_sequence);
+
+} // namespace aiaomr::purify::detail

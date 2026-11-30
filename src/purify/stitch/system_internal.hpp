@@ -1,7 +1,8 @@
 #pragma once
 
-// stitch/system_internal：system.cpp（拼接主流程）与 system_seam.cpp（接缝检测/裁边/去重）
-// 共用的内部类型与函数。只在 src/purify/ 内使用，不属于 public API。
+// stitch/system_internal：stitch/system 拆分后的各 TU（拼接主流程 system.cpp、带输出、
+// 帧序去重、页切分、接缝检测/裁边/去重）共用的内部类型与函数。只在 src/purify/ 内使用，
+// 不属于 public API。
 
 #include <algorithm>
 #include <cmath>
@@ -106,7 +107,7 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                                     std::span<const Mask> masks, const PurifyOptions& options,
                                     int* row_count = nullptr);
 
-// 相邻帧是否存在 P2.5 线网格合并候选（用于输入顺序可信检测）；实现在 system.cpp。
+// 相邻帧是否存在 P2.5 线网格合并候选（用于输入顺序可信检测）；实现在 system_merge.cpp。
 bool has_frame_merge_candidate(std::span<const common::Image> images,
                                const std::vector<FrameBands>& frames, std::size_t upper_index,
                                std::size_t lower_index);
