@@ -136,7 +136,9 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 ### 3.5 Python 规范
 
 Python 3.10+，只用于 `python/aiaomr_assess/`、assessment/测试工具；ruff+black、类型注解；
-PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。
+PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。评估/基准必须显式用
+`.\.venv\Scripts\python.exe`（产品 `aiaomr.exe` 不需要 Python/venv）；用系统 `python` 会因
+缺少 `guitarpro` 失败。
 
 ### 3.6 配置、日志、提交
 

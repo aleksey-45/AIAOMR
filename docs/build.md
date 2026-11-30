@@ -17,6 +17,29 @@ C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtens
 
 `CMakePresets.json` 已把 VS 的 Ninja 目录临时加到 PATH 前面；其他 VS 版本/安装路径由 `VSINSTALLDIR` 自动处理。
 
+### 1.1 Python 开发环境（仅评估/优化）
+
+产品 `aiaomr.exe` 是纯 C++，不依赖 Python、`.venv` 或 PyGuitarPro。只有 assessment、
+truth 读取与性能基准需要 Python；其中 PyGuitarPro 是**开发期 oracle**（读取 truth `.gp5`），
+不进入产品运行链。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyguitarpro psutil tomli
+```
+
+所有评估/基准命令显式使用 `.\.venv\Scripts\python.exe`，并需要把 `python/` 加入模块路径：
+
+```powershell
+$env:PYTHONPATH = "python"
+.\.venv\Scripts\python.exe tools\assessment\run_assessment.py --set assessment\P --until measure --formal `
+  --exe build\ninja\src\cli\aiaomr.exe
+```
+
+不要用 PATH 里的系统 `python` 跑 assessment/benchmark：子进程会用同一个解释器，
+在 truth 读取阶段报 `No module named 'guitarpro'`（错误信息提示 `.venv` 未安装，但实际
+通常是解释器选错）。`.venv/` 在 `.gitignore` 中，不提交。
+
 ## 2. 日常构建（推荐）
 
 ```powershell
@@ -73,6 +96,22 @@ New-Item -ItemType Directory -Force $env:TMP | Out-Null
 
 - 全量 assessment 只在评估门时跑；日常只跑相关 target / 单个测试。
 - 生成物只写 `build/tmp/` 或 `assessment/review/<timestamp>/`；不提交构建产物。
+
+## 5.1 性能基准（可选）
+
+优化前后对比使用 `tools/assessment/benchmark.py`；需要 `.venv` 与 psutil，且外层必须用
+venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）：
+
+```powershell
+.\.venv\Scripts\python.exe tools\assessment\benchmark.py `
+  --label baseline --out-dir build\tmp\perf_baseline --runs 2 --full
+
+.\.venv\Scripts\python.exe tools\assessment\benchmark.py `
+  --label optimized --out-dir build\tmp\perf_optimized --runs 2 `
+  --compare build\tmp\perf_baseline\benchmark.json
+```
+
+生成物只写 `--out-dir`；结果 JSON/Markdown 可对比 wall / CPU / RSS 与逐 stage p50/p95。
 
 ## 6. 实测速度（本机 20 核）
 

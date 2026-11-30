@@ -107,6 +107,7 @@ aiaomr/
   `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
 - PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
   不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
+- `.venv`/Python 只服务 assessment 与开发工具；产品构建与运行不需要 Python、venv 或 PyGuitarPro。
 - 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
   判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
 - 装配：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并从 staff 符号推导

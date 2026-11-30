@@ -11,6 +11,10 @@
 - 所有路径/文件名用 ASCII；中文曲名只放 `manifest.json` 的显示名字段。
 - V 类语料（视频截图）不入库：`assessment/V/` 已被 `.gitignore` 排除，只在本机评估，仓库不发布其图片与 truth。
 
+> 环境边界：产品 `aiaomr.exe` 是纯 C++，不需要 Python、`.venv` 或 PyGuitarPro。本文所有
+> assessment 命令必须用 `.\.venv\Scripts\python.exe`；PyGuitarPro 只用于读取 truth `.gp5`
+> 的 dev oracle。用系统 `python` 会在 truth 读取时报缺少 `guitarpro`。
+
 ## 1. 一个完整的 assessment 单元
 
 一个单元 = 一首曲子、一个输入类别下的一个目录：

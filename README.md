@@ -74,7 +74,7 @@ CPU/GPU 上推理，而且多数只处理五线谱，对 TAB（吉他/贝斯记�
 | Windows | 10/11，推荐 *Developer PowerShell for VS 2022* |
 | Visual Studio | 2022，含“使用 C++ 的桌面开发” |
 | CMake | ≥ 3.25 |
-| Python | 3.10+（仅 `tools/` 与 assessment 评估工具） |
+| Python | 3.10+（仅 `tools/` 与 assessment 评估工具；**产品运行链不需要 Python**） |
 | Node.js | 18+（可选，仅 WebUI 演示页） |
 
 OpenCV、curl 等依赖由脚本下载到 `third_party/`，不提交仓库。
@@ -91,6 +91,23 @@ build\ninja\src\cli\aiaomr.exe --version
 
 `dev-ninja` 是单配置 Release 构建，输出在 `build/ninja/`。Ninja 必须使用 VS 自带的版本，
 不要使用 PATH 里的 pip `ninja.exe`；完整构建与排错规范见 [docs/build.md](docs/build.md)。
+
+### Python 开发环境（仅评估/优化）
+
+`aiaomr.exe` 是纯 C++ 产品，不需要 Python、`.venv` 或 PyGuitarPro。只有 assessment、
+truth 读取与性能基准这些开发工具需要 Python 环境；其中 PyGuitarPro 只作开发期 oracle
+（读取 truth `.gp5`），不进入产品运行链。
+
+首次准备：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install pyguitarpro psutil tomli
+```
+
+之后所有评估/基准命令都显式使用 `.\.venv\Scripts\python.exe`；不要用 PATH 里的系统
+`python`，否则会出现 `No module named 'guitarpro'`（报错信息里的 `.venv` 只是提示）。
+`.venv/` 已在 `.gitignore` 中，不提交。
 
 ### 识别一张谱
 
@@ -247,7 +264,8 @@ python tools/check_format.py
 ### assessment 端到端
 
 ```powershell
-python tools\assessment\run_assessment.py --set assessment\P --until measure --formal `
+$env:PYTHONPATH = "python"
+.\.venv\Scripts\python.exe tools\assessment\run_assessment.py --set assessment\P --until measure --formal `
   --exe build\ninja\src\cli\aiaomr.exe
 ```
 
@@ -271,6 +289,22 @@ schema/计数 smoke，不计准确率。评分设计见 [docs/architecture/asses
 
 V 类语料来自视频截图、可能涉及著作权，只在本地保留：`assessment/V/` 已被 `.gitignore` 排除，
 仓库不发布其图片、truth 与逐曲清单；复现 V 类结果需要自备同结构语料。
+
+### 性能基准（可选）
+
+优化前后对比用 benchmark（需要 `.venv` + psutil，必须用 venv 解释器）：
+
+```powershell
+.\.venv\Scripts\python.exe tools\assessment\benchmark.py `
+  --label baseline --out-dir build\tmp\perf_baseline --runs 2 --full
+
+.\.venv\Scripts\python.exe tools\assessment\benchmark.py `
+  --label optimized --out-dir build\tmp\perf_optimized --runs 2 `
+  --compare build\tmp\perf_baseline\benchmark.json
+```
+
+benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外层也必须用
+`.\.venv\Scripts\python.exe`**；用系统 `python` 会在 truth 读取阶段报缺少 `guitarpro`。
 
 ## 已知限制
 
