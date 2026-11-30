@@ -234,3 +234,30 @@ TEST_CASE("cli write: strict 完整文档 exit 0", "[cli][write_command][strict]
     std::error_code error;
     fs::remove_all(dir, error);
 }
+
+TEST_CASE("cli write stage: writer metadata 透传到 ScoreDocument", "[cli][write_stage]") {
+    const fs::path dir = scratch_dir();
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.measures = {make_crop(1)};
+    writers::WriterMetadata metadata = make_metadata("Song", "Artist", 4);
+    metadata.tabber = "Tabber";
+    metadata.tempo = 96;
+    metadata.tuning = {28, 33, 38, 43};
+    metadata.fret_count = 22;
+    metadata.clef_transpose = -12;
+    const fs::path out = dir / "meta.gp5";
+
+    const auto staged =
+        aiaomr::cli::write_score(skeleton, make_measures({1}), metadata, out, false);
+    REQUIRE(staged.ok());
+    const writers::ScoreHeader& header = staged.value().layout.document.header;
+    CHECK(header.title == "Song");
+    CHECK(header.artist == "Artist");
+    CHECK(header.tabber == "Tabber");
+    CHECK(header.tempo == 96);
+    CHECK(header.tuning == std::vector<int>{28, 33, 38, 43});
+    CHECK(header.fret_count == 22);
+
+    std::error_code error;
+    fs::remove_all(dir, error);
+}
