@@ -20,12 +20,12 @@ struct WriteStageOutput {
 
 // 装配 + 写出；assemble 的 lossy/warning 会并入 WriteResult（装配在前）。
 // strict=true 且任一侧有损时返回 E_WRITE，且不产生文件。
-common::Result<WriteStageOutput> write_score(
-    const skeleton::SkeletonResult& skeleton, const measure::MeasureResult& measures,
-    const writers::WriterMetadata& metadata, const std::filesystem::path& output_path,
-    bool strict);
+common::Result<WriteStageOutput>
+write_score(const skeleton::SkeletonResult& skeleton, const measure::MeasureResult& measures,
+            const writers::WriterMetadata& metadata, const std::filesystem::path& output_path,
+            bool strict, const std::vector<measure::StaffSymbols>& staff_symbols = {});
 
 // --until write 收尾：写 <out>/<song>.gp5、dump score_doc、发出 write.done 与 run.finished。
 int run_write_stage(PipelineContext& context, const measure::MeasureResult& measures);
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

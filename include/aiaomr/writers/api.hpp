@@ -48,7 +48,7 @@ enum class SlideKind : int {
 enum class NoteKind {
     kNormal,
     kTie,
-    kDead,  // 闷音 X
+    kDead, // 闷音 X
 };
 
 // string 1 = 最低音弦（与 measure 层一致）；GP5 的 1 = 最高弦换算只在本层内部做一次。
@@ -56,8 +56,8 @@ struct Note {
     int string{0};
     int fret{0};
     NoteKind kind{NoteKind::kNormal};
-    bool ghost{false};                    // 括号/幽灵音：不重新弹，但不是延音
-    std::vector<SlideKind> slides;        // 同侧可多枚，GP5 用位掩码
+    bool ghost{false};             // 括号/幽灵音：不重新弹，但不是延音
+    std::vector<SlideKind> slides; // 同侧可多枚，GP5 用位掩码
 };
 
 // 一拍的性格：normal 有音符，rest 是明确休止，empty 是“没读出来”的占位。
@@ -73,7 +73,7 @@ struct Beat {
     DurationValue duration{DurationValue::kQuarter};
     bool dotted{false};
     BeatKind kind{BeatKind::kNormal};
-    std::string text;  // GP5 beat text；empty 时建议写原因（如 "UNREADABLE: glyph"）
+    std::string text; // GP5 beat text；empty 时建议写原因（如 "UNREADABLE: glyph"）
     std::vector<Note> notes;
 };
 
@@ -86,15 +86,15 @@ enum class BarlineStyle {
 
 // 展开后的物理小节（多小节休止在装配阶段展开，本层不处理显示格）。
 struct Measure {
-    int index{0};         // 物理小节号 1..N
-    int source_index{0};  // 来自哪个显示格（多小节展开时共享同一 source_index）
+    int index{0};        // 物理小节号 1..N
+    int source_index{0}; // 来自哪个显示格（多小节展开时共享同一 source_index）
     int time_beats{4};
     int time_beat_type{4};
-    int key_fifths{0};   // -7..7
+    int key_fifths{0}; // -7..7
     bool key_major{true};
     BarlineStyle barline{BarlineStyle::kSingle};
     bool repeat_open{false};
-    int repeat_close{-1};    // -1 = 无；>=2 = 反复次数
+    int repeat_close{-1}; // -1 = 无；>=2 = 反复次数
     int repeat_alternative{0};
     std::vector<Beat> beats;
 };
@@ -104,10 +104,10 @@ struct ScoreHeader {
     std::string title;
     std::string artist;
     std::string tabber;
-    int string_count{0};        // 4..7：GP5 调弦只有 7 个槽位
-    std::vector<int> tuning;    // MIDI，低音弦在前；长度 = string_count
+    int string_count{0};     // 4..7：GP5 调弦只有 7 个槽位
+    std::vector<int> tuning; // MIDI，低音弦在前；长度 = string_count
     int fret_count{24};
-    int clef_transpose{-12};    // 贝斯谱默认 -12
+    int clef_transpose{-12}; // 贝斯谱默认 -12
     int tempo{120};
 };
 
@@ -116,10 +116,10 @@ struct WriterMetadata {
     std::string title;
     std::string artist;
     std::string tabber;
-    std::vector<int> tuning;  // 空=按 string_count 用标准贝斯调弦并记 warning
+    std::vector<int> tuning; // 空=按 string_count 用标准贝斯调弦并记 warning
     int fret_count{24};
     int clef_transpose{-12};
-    int tempo{0};  // 0=未提供；装配时按 120 写出并记 warning（不静默猜一个值）
+    int tempo{0}; // 0=未提供；装配时按 120 写出并记 warning（不静默猜一个值）
 };
 
 // 数据保真损失的结构化记录：code 稳定可机器分类，message 给人看。
@@ -153,7 +153,7 @@ struct WriteResult {
     std::string output_path;
     std::uint64_t bytes{0};
     int measures{0};
-    int incomplete_beats{0};  // kEmpty 的数量；>0 表示文件可打开但需要人工改
+    int incomplete_beats{0}; // kEmpty 的数量；>0 表示文件可打开但需要人工改
     std::vector<std::string> warnings;
     // 非空 = 写出的文件与输入文档不是等价保真（子集降级/空小节/未读出 beat/时值不符）。
     std::vector<LossyReason> lossy_reasons;
@@ -174,14 +174,16 @@ common::Json to_json(const ScoreDocument& document);
 // 从 score_doc.json 读回；未知键忽略，缺字段/类型或未知枚举名返回 E_WRITE。
 Result<ScoreDocument> from_json(const common::Json& json);
 
-// 非 beat 半部：把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument；
-// beats 留空（等节奏层产出 Beat 后再填）。不猜时值/音符；GP5 子集外内容/缺拍号等
-// 不静默丢：逐条进 warnings + lossy_reasons（strict 写层据此拒绝）。
+// 把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument，并从 staff 符号
+// （符头/符干/梁/符尾/休止/附点/连音）推导真实时值、把 TAB 列对齐成 Beat。
+// 判不出时值/没有符号证据的格留空 beats，不猜；GP5 子集外内容/缺拍号等逐条进
+// warnings + lossy_reasons（strict 写层据此拒绝）。staff_symbols 为空时 beats 全空。
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
-                                     const WriterMetadata& metadata);
+                                     const WriterMetadata& metadata,
+                                     const std::vector<measure::StaffSymbols>& staff_symbols = {});
 
 // 写 <dir>/score_doc.json；options.json=false 时不写。
 common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options);
 
-}  // namespace aiaomr::writers
+} // namespace aiaomr::writers

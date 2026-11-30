@@ -14,7 +14,8 @@
 - **机械优先**：能确定读的不用 AI；AI 只做识别与（预留的）审核，失败可回落。
 - **弃权显式**：判不准给 `Abstain{reason}`，不补音、不猜时值。
 
-本期以 TAB 读谱为主；五线谱符号由 staff 子阶段接入（音高/节奏后续），简谱暂不做。AI 审核流程保留但不启用。
+本期以 TAB 读谱为主；五线谱符号由 staff 子阶段接入（已接：休止/符头/符干/横梁/符尾/附点/临时记号；
+时值由这些 staff 符号推导，音高仍来自 TAB），简谱暂不做。AI 审核流程保留但不启用。
 验收：`assessment/` 有 truth 的曲子跑通、每层可单测并导图、`.gp5` 可打开。
 不做：GUI、音频扒谱、纯五线谱、多乐器/多轨、GPU、实时处理、通用 OMR。
 
@@ -89,7 +90,8 @@ aiaomr/
 
 ### 1.5 小节层（measure）
 
-- 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁），音高/时值/节奏后续，简谱暂不做。
+- 本期以 TAB 读谱为主；五线谱符号由 staff 子阶段读（休止/符头/符干/横梁/符尾/附点），
+  writers 用这些符号推导真实时值、对齐 TAB 列；音高仍来自 TAB，简谱暂不做。
 - 全部机械读谱；AI 审核保留为 `ReadOptions.enable_ai_review=false`（默认跳过）。
 - TAB 内部步骤：数字块扫描 → 字形分类 → 弦号分配 → 逐拍时值/休止 → 连音与证据。
 - 输出逐拍时值/休止、弦号、品位、连音与证据；判不准给 `Abstain{reason}`，不补音。
@@ -107,16 +109,19 @@ aiaomr/
   不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
 - 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
   判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
-- 装配：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并在**可读格**用
-  `MeasureData.columns` 填 beats：
+- 装配：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并从 staff 符号推导
+  **真实时值**、按 x 对齐 TAB 列：
+  - 时值/休止来自 staff：符头填充（全/二分）、符干 + 梁层/符尾钩（八/十六/三十二分）、
+    附点（符头/休止）、tie 延续、`RestData` 休止；多小节休止展开为整小节休止。
   - 音高/是否有音符来自 TAB（`TabColumn/TabNote`，滑音/闷音/tie 映射到 writers）；
-  - 时值用拍号拍网格量化：拍数 × 最小细分，每格一个标准时值（通拍/八分/十六分/三十二分），
-    空格写休止；多小节休止展开写整拍休止；TAB abstain/无 MeasureData 的格仍留空。
-  - 这是**近似节奏**（不是逐音真实时值），装配结果附 warning；真实节奏层待后续接入。
-  - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/metadata。
+    TAB 列按页面 x 对齐最近的 staff 节奏事件。tie 延续没有 TAB 数字时沿用前一音高并标 tie。
+  - 不猜：符头时值读不出（如实心符头无符干）、TAB 列对不上、双附点等直接不产 beat 或
+    `kEmpty` 占位，由写层标 `empty_measure`/`incomplete_beat`/`duration_sum_mismatch` lossy。
+  - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata。
 - 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
   统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
-  当前已知 strict 阻断项：double/final 小节线、反复次数不可读、缺拍号、节奏网格无法落位。
+  当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 列与 staff 节奏事件对不上、
+  时值读不出/合计不符。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
   `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
@@ -231,7 +236,8 @@ aiaomr --version
 - 退出码：0 成功；1 输入/处理失败；2 写出/工具失败；3 参数错误。
 - 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
   `run --until skeleton --dump` 人工看图。
-- `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在节奏层接入前
+- `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在
+  staff 节奏推导之外手工构造文档做编码测试。
   用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
 - 配置文件 `configs/default.toml`；`--config` 可覆盖；未知键报错。
 - GUI 接入时只读 `--json` 事件与产物路径，不解析 human 输出。

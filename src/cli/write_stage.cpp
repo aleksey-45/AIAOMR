@@ -24,13 +24,14 @@ std::string join_lossy(const std::vector<writers::LossyReason>& reasons) {
     return text;
 }
 
-}  // namespace
+} // namespace
 
 Result<WriteStageOutput> write_score(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
                                      const writers::WriterMetadata& metadata,
-                                     const std::filesystem::path& output_path, bool strict) {
-    auto assembled = writers::assemble_layout(skeleton, measures, metadata);
+                                     const std::filesystem::path& output_path, bool strict,
+                                     const std::vector<measure::StaffSymbols>& staff_symbols) {
+    auto assembled = writers::assemble_layout(skeleton, measures, metadata, staff_symbols);
     if (!assembled) {
         return assembled.error();
     }
@@ -52,11 +53,10 @@ Result<WriteStageOutput> write_score(const skeleton::SkeletonResult& skeleton,
     output.write.lossy_reasons.insert(output.write.lossy_reasons.begin(),
                                       output.layout.lossy_reasons.begin(),
                                       output.layout.lossy_reasons.end());
-    output.write.warnings.insert(output.write.warnings.begin(),
-                                 output.layout.warnings.begin(),
+    output.write.warnings.insert(output.write.warnings.begin(), output.layout.warnings.begin(),
                                  output.layout.warnings.end());
     output.write.lossy = !output.write.lossy_reasons.empty();
     return output;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

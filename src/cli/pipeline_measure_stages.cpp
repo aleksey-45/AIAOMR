@@ -104,7 +104,7 @@ Json measure_summary(const MeasureCounts& counts, int failures, int audit_candid
                 {"audit_warnings", audit_warnings}};
 }
 
-}  // namespace
+} // namespace
 
 // staff：符头先全部检出，再检符干（--until staff 到此为止）；产物留给 measure 读休止用。
 std::optional<int> run_staff_stage(PipelineContext& context) {
@@ -119,8 +119,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
             context.staff_by_index[symbols.index] = &symbols;
         }
         if (run.review) {
-            const fs::path stage =
-                fs::path(context.review_root) / run.review_group / context.song;
+            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
                               ReviewStage::kStaff, stage, review_pages);
@@ -131,10 +130,10 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                     }
                     for (const measure::StaffSymbols& symbols : context.staff_symbols) {
                         if (symbols.index == crop.index) {
-                            write_single_measure_review(
-                                crop, symbols,
-                                stage / ("measure_" + std::to_string(crop.index) +
-                                         ".staff.review.png"));
+                            write_single_measure_review(crop, symbols,
+                                                        stage / ("measure_" +
+                                                                 std::to_string(crop.index) +
+                                                                 ".staff.review.png"));
                             break;
                         }
                     }
@@ -145,19 +144,17 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         }
         if (run.dump || run.review) {
             ScopedTimer dump_timer(context.timings, "dump");
-            if (auto written = dump_layer_both(
-                    context, "staff", false,
-                    [&](const DumpOptions& options, bool) -> common::Result<void> {
-                        return measure::dump_staff(context.staff_symbols, options);
-                    });
+            if (auto written =
+                    dump_layer_both(context, "staff", false,
+                                    [&](const DumpOptions& options, bool) -> common::Result<void> {
+                                        return measure::dump_staff(context.staff_symbols, options);
+                                    });
                 !written) {
                 return fail(written.error(), run.json);
             }
         }
         const StaffAggregate staff = aggregate_staff(context.staff_symbols);
-        const auto tenth = [](double value) {
-            return std::lround(value * 10.0) / 10.0;
-        };
+        const auto tenth = [](double value) { return std::lround(value * 10.0) / 10.0; };
         emit_event(run.json, "staff.done",
                    Json{{"cells", context.staff_symbols.size()},
                         {"noteheads", staff.noteheads},
@@ -168,10 +165,8 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                          Json{{"preprocess", tenth(staff.timings.preprocess)},
                               {"prefilter", tenth(staff.timings.prefilter)},
                               {"template_solid", tenth(staff.timings.template_solid)},
-                              {"template_hollow_small",
-                               tenth(staff.timings.template_hollow_small)},
-                              {"template_hollow_large",
-                               tenth(staff.timings.template_hollow_large)},
+                              {"template_hollow_small", tenth(staff.timings.template_hollow_small)},
+                              {"template_hollow_large", tenth(staff.timings.template_hollow_large)},
                               {"candidates", tenth(staff.timings.candidates)},
                               {"postprocess", tenth(staff.timings.postprocess)},
                               {"stems", tenth(staff.timings.stems)},
@@ -180,11 +175,10 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                               {"accidentals", tenth(staff.timings.accidentals)},
                               {"dots", tenth(staff.timings.dots)},
                               {"connectors", tenth(staff.timings.connectors)}}},
-                        {"counts",
-                         Json{{"thresholded", staff.counts.thresholded},
-                              {"local_max", staff.counts.local_max},
-                              {"verified", staff.counts.verified},
-                              {"hollow_checked", staff.counts.hollow_checked}}},
+                        {"counts", Json{{"thresholded", staff.counts.thresholded},
+                                        {"local_max", staff.counts.local_max},
+                                        {"verified", staff.counts.verified},
+                                        {"hollow_checked", staff.counts.hollow_checked}}},
                         {"cells_ms", to_json(summarize(staff_stage.cell_ms))}});
     }
     if (run.until == "staff") {
@@ -298,9 +292,9 @@ int run_measure_stage(PipelineContext& context) {
     }
     measure_timer.stop();
     if (measure_result.cells.empty()) {
-        return fail(common::make_error(ErrorCode::kMeasureFailed,
-                                       "measure: no measure could be read"),
-                    run.json);
+        return fail(
+            common::make_error(ErrorCode::kMeasureFailed, "measure: no measure could be read"),
+            run.json);
     }
     const MeasureCounts counts = count_measures(measure_result);
     int audit_candidates = 0;
@@ -342,18 +336,16 @@ int run_measure_stage(PipelineContext& context) {
             return fail(written.error(), run.json);
         }
         if (run.review) {
-            const fs::path stage =
-                fs::path(context.review_root) / run.review_group / context.song;
-            write_page_review(context.purified, &skeleton, &measure_result,
-                              &context.staff_symbols, ReviewStage::kMeasure, stage,
-                              review_minimal(run) ? 1 : 0);
+            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
+            write_page_review(context.purified, &skeleton, &measure_result, &context.staff_symbols,
+                              ReviewStage::kMeasure, stage, review_minimal(run) ? 1 : 0);
             update_review_index(context.review_root, run, context.song,
                                 review_stages_through(ReviewStage::kMeasure));
         }
     }
-    const Json summary = measure_summary(counts, static_cast<int>(failed_cells.size()),
-                                         audit_candidates, audit_cells_with_candidates,
-                                         audit_warnings);
+    const Json summary =
+        measure_summary(counts, static_cast<int>(failed_cells.size()), audit_candidates,
+                        audit_cells_with_candidates, audit_warnings);
     emit_event(run.json, "measure.done", summary);
     if (run.until == "write") {
         // 产品 write 路径：assemble_layout -> native GP5 编码（beat 由节奏层后填，
@@ -393,7 +385,8 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     emit_event(run.json, "write.started",
                Json{{"out", output_path.string()}, {"strict", run.strict}});
 
-    auto staged = write_score(skeleton, measures, metadata, output_path, run.strict);
+    auto staged =
+        write_score(skeleton, measures, metadata, output_path, run.strict, context.staff_symbols);
     if (!staged) {
         return fail(staged.error(), run.json);
     }
@@ -430,19 +423,17 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     }
     if (!run.json) {
         std::cout << "write: out=" << written.output_path << " measures=" << written.measures
-                  << " bytes=" << written.bytes
-                  << " incomplete_beats=" << written.incomplete_beats
+                  << " bytes=" << written.bytes << " incomplete_beats=" << written.incomplete_beats
                   << " lossy=" << (written.lossy ? "true" : "false") << "\n";
     }
-    finish_event(context,
-                 Json{{"song", context.song},
-                      {"until", "write"},
-                      {"out", written.output_path},
-                      {"measures", written.measures},
-                      {"incomplete_beats", written.incomplete_beats},
-                      {"lossy", written.lossy},
-                      {"lossy_reasons", written.lossy_reasons.size()}});
+    finish_event(context, Json{{"song", context.song},
+                               {"until", "write"},
+                               {"out", written.output_path},
+                               {"measures", written.measures},
+                               {"incomplete_beats", written.incomplete_beats},
+                               {"lossy", written.lossy},
+                               {"lossy_reasons", written.lossy_reasons.size()}});
     return 0;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli
