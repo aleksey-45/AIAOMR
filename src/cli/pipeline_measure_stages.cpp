@@ -141,7 +141,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                 }
             }
             update_review_index(context.review_root, run, context.song,
-                                {"recognition", "purify", "skeleton", "staff"});
+                                review_stages_through(ReviewStage::kStaff));
         }
         if (run.dump || run.review) {
             ScopedTimer dump_timer(context.timings, "dump");
@@ -348,7 +348,7 @@ int run_measure_stage(PipelineContext& context) {
                               &context.staff_symbols, ReviewStage::kMeasure, stage,
                               review_minimal(run) ? 1 : 0);
             update_review_index(context.review_root, run, context.song,
-                                {"recognition", "purify", "skeleton", "measure"});
+                                review_stages_through(ReviewStage::kMeasure));
         }
     }
     const Json summary = measure_summary(counts, static_cast<int>(failed_cells.size()),
