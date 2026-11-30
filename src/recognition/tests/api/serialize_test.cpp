@@ -1,5 +1,7 @@
 #include "catch_amalgamated.hpp"
 
+#include <string>
+
 #include "aiaomr/recognition/api.hpp"
 #include "../test_helpers.hpp"
 
@@ -18,7 +20,7 @@ TEST_CASE("to_json keeps profile contract fields", "[recognition][serialize]") {
     profile.provider = "stub";
     profile.model = "model-x";
     profile.prompt_version = "recognition-classify-1";
-    profile.schema_version = "1";
+    profile.schema_version = "2";
 
     const aiaomr::common::Json json = aiaomr::recognition::to_json(profile);
     REQUIRE(json["class"] == "V");
@@ -31,7 +33,21 @@ TEST_CASE("to_json keeps profile contract fields", "[recognition][serialize]") {
     REQUIRE(json["provider"] == "stub");
     REQUIRE(json["model"] == "model-x");
     REQUIRE(json["prompt_version"] == "recognition-classify-1");
-    REQUIRE(json["schema_version"] == "1");
+    REQUIRE(json["schema_version"] == "2");
+}
+
+TEST_CASE("profile schema version is current by default and stale versions are rejected",
+          "[recognition][serialize]") {
+    ImageProfile profile;
+    REQUIRE(profile.schema_version == std::string(aiaomr::recognition::kProfileSchemaVersion));
+    REQUIRE(profile.schema_version == "2");
+    REQUIRE(aiaomr::recognition::validate_profile(profile).ok());
+
+    profile.schema_version = "1";
+    auto stale = aiaomr::recognition::validate_profile(profile);
+    REQUIRE_FALSE(stale.ok());
+    REQUIRE(stale.error().code == aiaomr::common::ErrorCode::kVlmSchema);
+    REQUIRE(stale.error().message.find("schema_version") != std::string::npos);
 }
 
 TEST_CASE("to_json maps unknown enum values", "[recognition][serialize]") {

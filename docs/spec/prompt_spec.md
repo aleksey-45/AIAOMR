@@ -26,9 +26,9 @@ src/recognition/prompts/
 
 ```toml
 [recognition.classify]
-version = "recognition-classify-1"
+version = "recognition-classify-2"
 prefix_sha256 = "<构建时校验>"
-schema_version = "1"
+schema_version = "2"   # 必须等于 kProfileSchemaVersion，否则加载失败
 ```
 
 规则：

@@ -11,6 +11,8 @@ TEST_CASE("load_options reads recognition section", "[recognition][config]") {
             "max_pixels": 500000,
             "min_side_px": 600,
             "jpeg_quality": 70,
+            "timeout_ms": 45000,
+            "max_retries": 2,
             "string_count": 5
         }
     })");
@@ -20,6 +22,8 @@ TEST_CASE("load_options reads recognition section", "[recognition][config]") {
     REQUIRE(options.value().max_pixels == 500000);
     REQUIRE(options.value().min_side_px == 600);
     REQUIRE(options.value().jpeg_quality == 70);
+    REQUIRE(options.value().timeout_ms == 45000);
+    REQUIRE(options.value().max_retries == 2);
     REQUIRE(options.value().string_count_hint.has_value());
     REQUIRE(*options.value().string_count_hint == 5);
 }

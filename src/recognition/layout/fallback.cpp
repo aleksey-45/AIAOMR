@@ -10,7 +10,7 @@ ImageProfile fallback_profile(const RecognizeOptions& options) {
     profile.rows.clear();
     profile.confidence = 0.0;
     profile.provider = "fallback";
-    profile.schema_version = "1";
+    profile.schema_version = std::string(kProfileSchemaVersion);
     return profile;
 }
 

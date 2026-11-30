@@ -33,7 +33,7 @@ struct ImageProfile {
     std::string provider;
     std::string model;
     std::string prompt_version;
-    std::string schema_version;    // 当前 "1"
+    std::string schema_version;    // 当前 "2"（v1→v2 删除 min_tab_band_px）
 };
 ```
 
@@ -46,6 +46,10 @@ struct ImageProfile {
 - `confidence` 不由 AI 提供；用于报告/门控提示，不用于自动猜类。
 - 页面尺度不再由 recognition 估计：旧的 `min_tab_band_px` 行投影已删除，P 的归一化尺度在
   purify 页内实测（见 purify_spec §7.8.2）。
+- `schema_version` 当前为 `"2"`。v1→v2 删除了 `min_tab_band_px`，属破坏性变更：旧 `"1"` 输入
+  **一律拒绝**（profile 校验失败、旧缓存当 miss、旧 prompt 资产加载报 `E_CONFIG_ERROR`），
+  不做就地升级。理由：删字段后旧产物的消费语义不再有保证，静默改写版本号会掩盖未同步的
+  prompt/缓存/下游读取方；这也符合“不静默失败”的约定。
 - `Unknown` 只表示判不出；不能当 P 用。
 
 ## 2. API
@@ -74,6 +78,7 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 ```
 
 - 不抛异常；网络/鉴权/schema 错误映射为 `Error`。
+- `validate_profile` 校验字段与 `schema_version`；非当前版本返回 `E_VLM_SCHEMA`（不升级）。
 - `class_hint` 有值：不调用 AI，返回 `{cls=*hint, rows={}, confidence=1.0}` 并记 warning。
 - `string_count_hint` 有值：写入 profile；与 AI 无关，不产生 `strings_override`。
 - `provider=stub` 只读本地 fixture，禁止网络。
@@ -145,6 +150,10 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 ## 7. 缓存与成本
 
 - 缓存键 = `sha256(原图) + prompt_version + schema_version + model + string_count_hint + 缩略图版本`。
+- `schema_version` 进缓存键：升版后旧缓存文件不再被查找（自然 miss）；即使被读到，文件内
+  `schema_version` 非当前值也按 miss 拒读，不就地升级旧缓存。
+- prompt 资产的 `versions.toml` 里 `schema_version` 必须等于代码常量（`kProfileSchemaVersion`），
+  否则加载报 `E_CONFIG_ERROR`，不静默回落。
 - 只缓存成功且校验通过的 profile；损坏当 miss；失败不缓存；缓存命中不计费。
 - 每次真实请求计入调用数/成本；stub 不产生费用。
 
@@ -161,7 +170,9 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 ## 9. 测试与验收
 
-- 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 rows；class_hint 跳过；string_count_hint 透传；缓存。
+- 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 rows；`schema_version` 只接受当前值
+  （旧 `"1"` 的 profile/缓存被拒、缓存键随版本变化、store 拒收旧版本）；class_hint 跳过；
+  string_count_hint 透传；缓存。
 - 契约：stub 返回完整 profile；无 key 回落；class=Unknown 行为；无坐标字段。
 - 真图/回放：每类至少 1 fixture；记录 `class/instrument/rows` 期望。
 - 验收：

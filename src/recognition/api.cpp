@@ -23,7 +23,6 @@ namespace {
 using common::ErrorCode;
 using common::make_error;
 
-constexpr const char* kSchemaVersion = "1";
 constexpr const char* kProviderClassHint = "class-hint";
 constexpr const char* kProviderStub = "stub";
 constexpr const char* kProviderDeepSeek = "deepseek";
@@ -131,9 +130,10 @@ Result<void> validate_profile(const ImageProfile& profile) {
     if (!(profile.confidence >= 0.0 && profile.confidence <= 1.0)) {
         return make_error(ErrorCode::kInputError, "confidence must be within [0, 1]");
     }
-    if (profile.schema_version != kSchemaVersion) {
-        return make_error(ErrorCode::kVlmSchema,
-                          "schema_version must be \"" + std::string(kSchemaVersion) + "\"");
+    if (profile.schema_version != std::string(kProfileSchemaVersion)) {
+        return make_error(ErrorCode::kVlmSchema, "schema_version must be \"" +
+                                                     std::string(kProfileSchemaVersion) +
+                                                     "\" (got \"" + profile.schema_version + "\")");
     }
     return Result<void>{};
 }
@@ -171,7 +171,7 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         }
         profile.confidence = 1.0;
         profile.provider = kProviderClassHint;
-        profile.schema_version = kSchemaVersion;
+        profile.schema_version = std::string(kProfileSchemaVersion);
         sink.push_back("class hint provided; AI classification skipped");
         if (class_hint_is_unknown(options)) {
             sink.push_back("class hint is Unknown; automatic pipeline needs P|V|S");

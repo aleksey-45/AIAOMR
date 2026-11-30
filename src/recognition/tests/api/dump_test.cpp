@@ -25,7 +25,7 @@ ImageProfile make_profile(InputClass cls = InputClass::kP, double confidence = 1
     profile.provider = "stub";
     profile.model = "stub";
     profile.prompt_version = "recognition-classify-1";
-    profile.schema_version = "1";
+    profile.schema_version = "2";
     return profile;
 }
 
@@ -53,7 +53,7 @@ TEST_CASE("dump writes profile json only", "[recognition][dump]") {
     REQUIRE(json["confidence"] == Catch::Approx(1.0));
     REQUIRE(json["provider"] == "stub");
     REQUIRE(json["prompt_version"] == "recognition-classify-1");
-    REQUIRE(json["schema_version"] == "1");
+    REQUIRE(json["schema_version"] == "2");
 }
 
 TEST_CASE("dump is byte deterministic for the same input", "[recognition][dump]") {

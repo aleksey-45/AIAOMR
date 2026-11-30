@@ -105,6 +105,13 @@ Result<PromptAssets> load_prompt_assets(const std::filesystem::path& prompts_dir
     if (!schema_version) {
         return schema_version.error();
     }
+    // 旧 schema 的 prompt 资产不再兼容：拒绝而非静默升级，避免用旧 profile 契约继续跑。
+    if (schema_version.value() != std::string(kProfileSchemaVersion)) {
+        return make_error(ErrorCode::kConfigError, "versions.toml schema_version must be \"" +
+                                                       std::string(kProfileSchemaVersion) +
+                                                       "\" (got \"" + schema_version.value() +
+                                                       "\"); regenerate prompt assets");
+    }
 
     const std::string actual_sha = sha256_hex_of_text(prefix.value());
     if (lower_ascii(actual_sha) != lower_ascii(expected_sha.value())) {
