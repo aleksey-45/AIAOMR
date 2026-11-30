@@ -443,7 +443,7 @@ struct SkeletonOptions {
     bool system_sort_printed{false};
     // 已知小节垂直结构（来自 recognition rows / --rows）；空=按现有 staff+TAB 配对。
     std::vector<RowKind> layout_rows;
-    // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 141 键），由调用方按需设置：
+    // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 158 键），由调用方按需设置：
     // CLI 在 --dump/--review 时设 true（导出/画图需要子图），普通运行设 false。
     // 是否在裁片里预存 staff_image/tab_image/rows[].image 子图；默认 true（历史行为）。
     // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
