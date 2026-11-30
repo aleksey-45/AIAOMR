@@ -28,7 +28,7 @@ constexpr double kMaxPageUpscale = 2.0;
 // 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
 constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
-// task-86：P 页面内直接几何测量（不依赖 recognition min_tab_band_px、不做行投影 deg 猜测的
+// task-86：P 页面内直接几何测量（不依赖 recognition 的页级估计、不做行投影 deg 猜测的
 // 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位，TAB=4–6 线组仅作诊断。
 struct PPageGeometry {
     double staff_spacing_px{0.0};

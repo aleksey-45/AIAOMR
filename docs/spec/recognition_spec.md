@@ -29,7 +29,6 @@ struct ImageProfile {
     Instrument instrument;
     int string_count;              // 0=unknown；4..12；来自 --strings，不是 AI
     std::vector<RowKind> rows;     // 单个小节的垂直结构，自上而下；顺序即语义
-    int min_tab_band_px;           // 页面里最小一组 TAB 弦的粗估高度（原图 px，0=估不出）
     double confidence;             // 系统置信度：已知 class=1.0，Unknown=0
     std::string provider;
     std::string model;
@@ -45,10 +44,8 @@ struct ImageProfile {
 - `rows` 相邻重复只记 warning，不自动去重。
 - `string_count` 允许 0 或 4..12；0 表示未知，不是“4 弦”。
 - `confidence` 不由 AI 提供；用于报告/门控提示，不用于自动猜类。
-- `min_tab_band_px` 也不由 AI 提供：用行投影在 ≤4096 长边的灰度图上找长横线，
-  先按“块内线距”切出五线块与 TAB 块，优先取最小 TAB 块的“间距 × 3”，
-  没有 TAB 时回退五线块的“间距 × 4”，再换回原图坐标。只求量级可靠，供下游定缩放下限；
-  估不出（倾斜过大/线太淡）返回 0，下游保持原缩放策略。
+- 页面尺度不再由 recognition 估计：旧的 `min_tab_band_px` 行投影已删除，P 的归一化尺度在
+  purify 页内实测（见 purify_spec §7.8.2）。
 - `Unknown` 只表示判不出；不能当 P 用。
 
 ## 2. API

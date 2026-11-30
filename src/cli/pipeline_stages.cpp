@@ -200,7 +200,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                             {"rows", recognition::to_json(profile)["rows"]},
                             {"provider", profile.provider},
                             {"confidence", profile.confidence},
-                            {"min_tab_band_px", profile.min_tab_band_px},
                             {"duration_ms", page_ms}});
         }
         if (stream_purify) {
