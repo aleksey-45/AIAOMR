@@ -501,8 +501,8 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         command += ["--rows", ",".join(str(row) for row in rows)]
     started = time.perf_counter()
     try:
-        process = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
-                                 cwd=str(ROOT), check=False)
+        process = subprocess.run(command, capture_output=True, text=True, encoding="utf-8",
+                                 errors="replace", timeout=timeout, cwd=str(ROOT), check=False)
     except subprocess.TimeoutExpired:
         return {
             "status": "timeout",
@@ -534,6 +534,32 @@ def _copy_if_absent(source: Path, target: Path, copied: list[str]) -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(source, target)
     copied.append(target.relative_to(target.parents[1]).as_posix())
+
+
+def _attach_final_gp5(out_dir: Path, review_dir: Path, unit: Unit,
+                      base: dict[str, Any], checks: dict[str, Any],
+                      events: list[dict[str, Any]]) -> None:
+    """最终产物是 .gp5：CLI 已写入 review 目录；这里兜底复制并进 checks/report。"""
+    source = out_dir / f"{unit.unit_id}.gp5"
+    target = review_dir / f"{unit.unit_id}.gp5"
+    if source.is_file() and not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    checks["review_final_gp5"] = target.is_file()
+    if target.is_file():
+        base["final_gp5"] = display_path(target)
+    write_data = next(
+        (event["data"] for event in events
+         if event.get("event") == "write.done" and isinstance(event.get("data"), dict)),
+        None)
+    if write_data is not None:
+        base["write"] = {
+            "bytes": write_data.get("bytes"),
+            "measures": write_data.get("measures"),
+            "incomplete_beats": write_data.get("incomplete_beats"),
+            "lossy": write_data.get("lossy"),
+            "lossy_reasons": write_data.get("lossy_reasons") or [],
+        }
 
 
 def copy_skeleton_review(out_dir: Path, review_dir: Path) -> list[str]:
@@ -778,6 +804,8 @@ def _write_measure_review(review_dir: Path, unit: Unit, expected: dict[str, Any]
          f"record_only={evaluation['record_only']}"),
         (f"- truth：gp5 小节={truth_info.get('gp5_measures')} 音数={truth_info.get('notes_total')} "
          f"tie_in_total={truth_info.get('tie_in_total')}"),
+        (f"- 最终产物：{unit.unit_id}.gp5（本目录）"
+         if (review_dir / f"{unit.unit_id}.gp5").is_file() else "- 最终产物：缺失"),
         "",
         "### 计数口径（避免歧义）",
         "",
@@ -979,8 +1007,12 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     _clean(review_dir)
     review_dir.mkdir(parents=True, exist_ok=True)
 
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
                     dump_level="core", review_level="minimal")
+    if first["exit_code"] not in (0, None) and first["status"] != "timeout":
+        # 写层硬失败时退回 measure 跑，保证 measure 门仍可评；GP 缺失记在 checks。
+        first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                        dump_level="core", review_level="minimal", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     base = {
@@ -1064,6 +1096,7 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks["review_rest_annotations"] = (
         review_dir / "json" / "annotations.rests.json").is_file()
     checks["measure_review_copied"] = len(copied)
+    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
         not any(review_dir.glob("page_*.before.png"))
@@ -1111,9 +1144,13 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "truth": {"type": "staff_symbols",
                   "path": display_path(unit.path / str(staff_truth.get("truth", "")))},
     }
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
                     dump_level="core" if expected is not None else "json",
                     review_level="minimal")
+    if first["exit_code"] not in (0, None) and first["status"] != "timeout":
+        first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                        dump_level="core" if expected is not None else "json",
+                        review_level="minimal", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     if first["status"] == "timeout":
@@ -1204,6 +1241,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         checks["measure_dump_present"] = (measure_result or {}).get("schema") != "missing"
         checks["measure_schema_tab"] = (
             (measure_result or {}).get("schema") == measure_mod.SCHEMA_TAB)
+    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
 
     # 单元 pass 需 staff 与 measure 组件都 pass；fail/pending/error 优先级沿用汇总口径。
     component_statuses = [evaluation["status"]]
@@ -1285,8 +1323,11 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
                           "cells": 0, "columns": 0, "notes": 0, "abstained": 0,
                           "schema": "missing"},
                 "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
-    first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+    first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
                     dump_level="json", review_level="minimal")
+    if first["exit_code"] not in (0, None) and first["status"] != "timeout":
+        first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
+                        dump_level="json", review_level="minimal", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     if first["status"] == "timeout":
@@ -1313,6 +1354,7 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
     checks.update(page_semantics_checks(
         unit, read_json(out_dir / "dump" / "purify" / "report.json")))
     checks.update(frame_order_checks(unit))
+    _attach_final_gp5(out_dir, review_dir, unit, base, checks, events)
     if exit_code == EXIT_TOOL_ERROR:
         status = "error"
     elif problems or _page_checks_failed(checks):
