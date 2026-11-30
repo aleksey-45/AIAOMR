@@ -608,6 +608,141 @@ common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
                         crop.box.y + (multi_row ? 0 : crop.staff_local_box.y), 0, 0};
 }
 
+void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::StaffSymbols& symbols,
+                          std::vector<int>* item_systems) {
+    const auto add_item = [&](common::ReviewItem item, int system) {
+        review.items.push_back(std::move(item));
+        item_systems->push_back(system);
+    };
+    const common::Rect staff_frame = staff_frame_of(crop);
+    for (const measure::NoteHead& head : symbols.noteheads) {
+        add_item(head_review_item(head, crop.deg, staff_frame.x,
+                                  staff_frame.y),
+                 crop.system);
+    }
+    for (const measure::Stem& stem : symbols.stems) {
+        add_item(common::ReviewItem{
+                     "staff_line", offset_rect(stem.box, staff_frame),
+                     "#FF00FF", "", std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::BeamMark& beam : symbols.beams) {
+        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y),
+                 crop.system);
+    }
+    for (const measure::FlagMark& flag : symbols.flags) {
+        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y),
+                 crop.system);
+    }
+    for (const measure::Accidental& accidental : symbols.accidentals) {
+        add_item(common::ReviewItem{
+                     "glyph", offset_rect(accidental.box, staff_frame),
+                     "#00FF00", "", std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::DotMark& dot : symbols.dots) {
+        add_item(common::ReviewItem{
+                     "glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
+                     std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    for (const measure::ConnectorMark& connector :
+         symbols.connectors) {
+        add_item(connector_review_item(connector, staff_frame.x,
+                                       staff_frame.y),
+                 crop.system);
+    }
+}
+
+void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,
+                          const measure::MeasureData* data,
+                          const measure::RestData* rest,
+                          std::vector<int>* item_systems) {
+    const auto add_item = [&](common::ReviewItem item, int system) {
+        review.items.push_back(std::move(item));
+        item_systems->push_back(system);
+    };
+    if (data != nullptr) {
+        const common::Rect tab_frame =
+            crop.tab_box.empty() ? crop.box : crop.tab_box;
+        for (const measure::Evidence& evidence : data->evidence) {
+            if (evidence.kind == "tab_slide") {
+                // 滑音斜线：沿检测墨迹画橙色折线（有折线时不用 bbox 框）。
+                add_item(slide_review_item(evidence, tab_frame), crop.system);
+                continue;
+            }
+            const bool digit = evidence.kind == "tab_digit";
+            const bool tie = evidence.kind == "tab_tie";
+            const bool mute = evidence.kind == "tab_mute";
+            std::string kind = "failure";
+            const char* color = "#FF3B30";
+            std::string label = "F";
+            if (digit) {
+                kind = "tab_digit";
+                color = "#F28C28";
+                label = evidence.label;
+            } else if (tie) {
+                kind = "tie";
+                color = "#FFD400";
+                label = evidence.label;
+            } else if (mute) {
+                kind = "tab_mute";
+                color = "#8E24AA";
+                label = "X";
+            } else if (evidence.kind == "abstain" ||
+                       evidence.kind.rfind("abstain", 0) == 0 ||
+                       !evidence.label.empty()) {
+                // 不可读块：红框 + X + 原因（label 由 measure 层给）。
+                kind = "abstain";
+                label = evidence.label.empty() ? evidence.kind : evidence.label;
+            }
+            add_item(common::ReviewItem{
+                         kind, padded_rect(evidence.box, tab_frame, crop.deg),
+                         color, label, std::nullopt, std::nullopt},
+                     crop.system);
+        }
+        if (data->abstain.has_value()) {
+            add_item(common::ReviewItem{
+                         "abstain", crop.box, "#FF3B30",
+                         "abstain " + data->abstain->reason,
+                         std::nullopt, std::nullopt},
+                     crop.system);
+        }
+    }
+    // review 只画检测证据（purify/skeleton/staff/measure）；audit 数据仅离线生成，不引用。
+    if (rest == nullptr) {
+        return;
+    }
+    if (rest->abstain.has_value()) {
+        add_item(common::ReviewItem{"abstain", crop.box, "#FF3B30", "A",
+                                    std::nullopt, std::nullopt},
+                 crop.system);
+    }
+    const common::Rect staff_frame = staff_frame_of(crop);
+    for (const measure::StaffRest& rest : rest->rests) {
+        add_item(common::ReviewItem{
+                     "rest", padded_rect(rest.box, staff_frame, crop.deg),
+                     "#00FFFF", label_for_rest(rest), rest.confidence,
+                     std::nullopt},
+                 crop.system);
+        for (const common::Rect& hook : rest.hook_boxes) {
+            add_item(common::ReviewItem{
+                         "rest_hook",
+                         padded_rect(hook, staff_frame, crop.deg), "#00C4D6",
+                         "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+        for (const common::Rect& dot : rest.dot_boxes) {
+            add_item(common::ReviewItem{
+                         "glyph", padded_rect(dot, staff_frame, crop.deg),
+                         "#00FF00", "", std::nullopt, std::nullopt},
+                     crop.system);
+        }
+    }
+}
+
+
 std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
     const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
     const measure::MeasureResult* measure_result,
@@ -666,48 +801,7 @@ std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
                     if (symbol_it == symbols_by_index.end()) {
                         continue;
                     }
-                    // staff 符号相对 staff_image；header/签名切线可能让 staff_image 右移，
-                    // 页面坐标 = measure.box + staff_local_box 偏移。
-                    // 双 staff 行（钢琴）时 read_staff_symbols/read_rests 已把行偏移换算回
-                    // 裁片坐标，这里不能再加 staff_local_box（否则整格平移 header 宽度）。
-                    const common::Rect staff_frame = staff_frame_of(*crop);
-                    for (const measure::NoteHead& head : symbol_it->second->noteheads) {
-                        add_item(head_review_item(head, crop->deg, staff_frame.x,
-                                                  staff_frame.y),
-                                 crop->system);
-                    }
-                    for (const measure::Stem& stem : symbol_it->second->stems) {
-                        add_item(common::ReviewItem{
-                                     "staff_line", offset_rect(stem.box, staff_frame),
-                                     "#FF00FF", "", std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                    for (const measure::BeamMark& beam : symbol_it->second->beams) {
-                        add_item(beam_review_item(beam, staff_frame.x, staff_frame.y),
-                                 crop->system);
-                    }
-                    for (const measure::FlagMark& flag : symbol_it->second->flags) {
-                        add_item(flag_review_item(flag, staff_frame.x, staff_frame.y),
-                                 crop->system);
-                    }
-                    for (const measure::Accidental& accidental : symbol_it->second->accidentals) {
-                        add_item(common::ReviewItem{
-                                     "glyph", offset_rect(accidental.box, staff_frame),
-                                     "#00FF00", "", std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                    for (const measure::DotMark& dot : symbol_it->second->dots) {
-                        add_item(common::ReviewItem{
-                                     "glyph", offset_rect(dot.box, staff_frame), "#00FF00", "",
-                                     std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                    for (const measure::ConnectorMark& connector :
-                         symbol_it->second->connectors) {
-                        add_item(connector_review_item(connector, staff_frame.x,
-                                                       staff_frame.y),
-                                 crop->system);
-                    }
+                    append_staff_symbols(review, *crop, *symbol_it->second, &item_systems);
                 }
             }
         }
@@ -755,85 +849,12 @@ std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
         if (stage == ReviewStage::kMeasure && found != crops_by_page.end()) {
             for (const skeleton::MeasureCrop* crop : found->second) {
                 const auto data_it = data_by_index.find(crop->index);
-                if (data_it != data_by_index.end()) {
-                    const common::Rect tab_frame =
-                        crop->tab_box.empty() ? crop->box : crop->tab_box;
-                    for (const measure::Evidence& evidence : data_it->second->evidence) {
-                        if (evidence.kind == "tab_slide") {
-                            // 滑音斜线：沿检测墨迹画橙色折线（有折线时不用 bbox 框）。
-                            add_item(slide_review_item(evidence, tab_frame), crop->system);
-                            continue;
-                        }
-                        const bool digit = evidence.kind == "tab_digit";
-                        const bool tie = evidence.kind == "tab_tie";
-                        const bool mute = evidence.kind == "tab_mute";
-                        std::string kind = "failure";
-                        const char* color = "#FF3B30";
-                        std::string label = "F";
-                        if (digit) {
-                            kind = "tab_digit";
-                            color = "#F28C28";
-                            label = evidence.label;
-                        } else if (tie) {
-                            kind = "tie";
-                            color = "#FFD400";
-                            label = evidence.label;
-                        } else if (mute) {
-                            kind = "tab_mute";
-                            color = "#8E24AA";
-                            label = "X";
-                        } else if (evidence.kind == "abstain" ||
-                                   evidence.kind.rfind("abstain", 0) == 0 ||
-                                   !evidence.label.empty()) {
-                            // 不可读块：红框 + X + 原因（label 由 measure 层给）。
-                            kind = "abstain";
-                            label = evidence.label.empty() ? evidence.kind : evidence.label;
-                        }
-                        add_item(common::ReviewItem{
-                                     kind, padded_rect(evidence.box, tab_frame, crop->deg),
-                                     color, label, std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                    if (data_it->second->abstain.has_value()) {
-                        add_item(common::ReviewItem{
-                                     "abstain", crop->box, "#FF3B30",
-                                     "abstain " + data_it->second->abstain->reason,
-                                     std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                }
-                // review 只画检测证据（purify/skeleton/staff/measure）；audit 数据仅离线生成，不引用。
-
                 const auto rest_it = rests_by_index.find(crop->index);
-                if (rest_it == rests_by_index.end()) {
-                    continue;
-                }
-                if (rest_it->second->abstain.has_value()) {
-                    add_item(common::ReviewItem{"abstain", crop->box, "#FF3B30", "A",
-                                                std::nullopt, std::nullopt},
-                             crop->system);
-                }
-                const common::Rect staff_frame = staff_frame_of(*crop);
-                for (const measure::StaffRest& rest : rest_it->second->rests) {
-                    add_item(common::ReviewItem{
-                                 "rest", padded_rect(rest.box, staff_frame, crop->deg),
-                                 "#00FFFF", label_for_rest(rest), rest.confidence,
-                                 std::nullopt},
-                             crop->system);
-                    for (const common::Rect& hook : rest.hook_boxes) {
-                        add_item(common::ReviewItem{
-                                     "rest_hook",
-                                     padded_rect(hook, staff_frame, crop->deg), "#00C4D6",
-                                     "", std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                    for (const common::Rect& dot : rest.dot_boxes) {
-                        add_item(common::ReviewItem{
-                                     "glyph", padded_rect(dot, staff_frame, crop->deg),
-                                     "#00FF00", "", std::nullopt, std::nullopt},
-                                 crop->system);
-                    }
-                }
+                append_measure_items(
+                    review, *crop,
+                    data_it == data_by_index.end() ? nullptr : data_it->second,
+                    rest_it == rests_by_index.end() ? nullptr : rest_it->second,
+                    &item_systems);
             }
         }
         source_pages[page_index].page = std::move(review);
