@@ -981,9 +981,9 @@
     }
    ],
    "counts": {
-    "beams": 4
+    "beams": 5
    },
-   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+   "counts_note": "目视源图核实：第 3 组（16 分 + 附点八分）有主梁 + 16 分的短次梁，共 5 条；此前 override=4 漏计了与谱线重叠的次梁"
   },
   {
    "index": 30,

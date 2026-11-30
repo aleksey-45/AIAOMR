@@ -172,19 +172,34 @@ void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
                   const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive, double deg) {
     const double attach_tol = options.attach_tol_deg * deg;
     const double attach_band = options.attach_band_deg * deg;
+    // 成对扫描的 band 若因 x0 比源符干右移 3–4px 而一个 stem 都没认领，会被当成噪声删掉；
+    // 只有这种“即将被丢”的孤立 partial 梁才放宽到源符干 0.25deg 内认领，已有 stem 的带不动。
+    const double orphan_tol = 0.25 * deg;
     for (Band& band : bands) {
         for (std::size_t index = 0; index < stems.size(); ++index) {
             const Stem& stem = stems[index];
+            const bool source = std::find(band.sources.begin(), band.sources.end(),
+                                          static_cast<int>(index)) != band.sources.end();
             if (static_cast<double>(stem.x) < static_cast<double>(band.x0) - attach_tol ||
                 static_cast<double>(stem.x) > static_cast<double>(band.x1) + attach_tol) {
                 continue;
             }
-            const bool source = std::find(band.sources.begin(), band.sources.end(),
-                                          static_cast<int>(index)) != band.sources.end();
             const double free_y = static_cast<double>(stem.up ? stem.y_top : stem.y_bottom);
             if (source ||
                 std::abs(free_y - (band.a * static_cast<double>(stem.x) + band.b)) <= attach_band) {
                 band.stems.push_back(static_cast<int>(index));
+            }
+        }
+        if (band.stems.empty()) {
+            for (int source : band.sources) {
+                if (source < 0 || source >= static_cast<int>(stems.size())) {
+                    continue;
+                }
+                const Stem& stem = stems[static_cast<std::size_t>(source)];
+                if (static_cast<double>(stem.x) >= static_cast<double>(band.x0) - orphan_tol &&
+                    static_cast<double>(stem.x) <= static_cast<double>(band.x1) + orphan_tol) {
+                    band.stems.push_back(source);
+                }
             }
         }
     }
