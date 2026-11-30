@@ -1,0 +1,190 @@
+#include "../beam_scan.hpp"
+
+#include "internal.hpp"
+
+#include "../staff_common.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+// measure/staff：横梁检测。
+//
+// 入口是相邻同向 stem 的自由端连线，而不是固定 stem.x 的逐行/逐列扫描：
+//   1. 两 stem 顶点连线给出梁的斜率和 x 覆盖；
+//   2. x 沿斜线推进，每个 x 仍沿 y 向符头方向取墨段；
+//   3. 同一 x 上从自由端向内依次得到第 1/2/3 层；
+//   4. 每层按自己的 x 覆盖成为独立带，单 stem 的 x+1/x+2 局部层因此能保留；
+//   5. 最后按平行四边形 mask 内的墨迹覆盖率放行。
+//
+// 不擦任何像素，不做全图行/列排除。
+
+namespace aiaomr::measure::detail::staff {
+
+void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
+                  const StaffSymbolOptions::Beams& options, std::vector<BeamMark>& beams) {
+    beams.clear();
+    if (binary.empty() || deg <= 0.0 || stems.empty()) {
+        for (Stem& stem : stems) {
+            stem.beam_layers = 0;
+        }
+        return;
+    }
+    for (Stem& stem : stems) {
+        stem.beam_layers = 0;
+    }
+
+    std::vector<int> order(stems.size());
+    for (std::size_t index = 0; index < order.size(); ++index) {
+        order[index] = static_cast<int>(index);
+    }
+    std::sort(order.begin(), order.end(), [&stems](int left, int right) {
+        if (stems[static_cast<std::size_t>(left)].x != stems[static_cast<std::size_t>(right)].x) {
+            return stems[static_cast<std::size_t>(left)].x <
+                   stems[static_cast<std::size_t>(right)].x;
+        }
+        return left < right;
+    });
+
+    beam::BeamAdaptive adaptive = beam::measure_beam_adaptive(binary, deg, stems, options);
+    std::vector<beam::Band> bands;
+    for (std::size_t index = 0; index + 1 < order.size(); ++index) {
+        beam::scan_pair(binary, deg, stems, order[index], order[index + 1], options, adaptive,
+                        bands);
+    }
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr,
+                     "[beam-early-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
+                     "slope=%d ratio=%d bands=%zu\\n",
+                     adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
+                     adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
+                     adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+    }
+    if (bands.empty()) {
+        return;
+    }
+    // 合并相邻梁带时没有单独符干样本：用 2px 抗锯齿下限折算成 deg，再夹到符干宽档。
+    const double merge_stem_width_deg =
+        std::clamp(2.0 / deg, options.stem_width_min_deg, options.stem_width_max_deg);
+    beam::merge_bands(bands, binary, deg, options, adaptive, merge_stem_width_deg);
+    beam::assign_stems(bands, stems, options, adaptive, deg);
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr,
+                     "[beam-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
+                     "slope=%d ratio=%d bands=%zu\n",
+                     adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
+                     adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
+                     adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+        std::fprintf(stderr,
+                     "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
+                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
+                     adaptive.layer_skipped_width, adaptive.layer_max_break);
+        std::fprintf(stderr, "[beam-assign] single=%d multi=%d\n", adaptive.rej_assign_single,
+                     adaptive.rej_assign_multi);
+    }
+    if (bands.empty()) {
+        return;
+    }
+
+    std::vector<int> band_layer(bands.size(), 0);
+    for (std::size_t index = 0; index < stems.size(); ++index) {
+        Stem& stem = stems[index];
+        const double free_y = static_cast<double>(stem.up ? stem.y_top : stem.y_bottom);
+        std::vector<std::pair<double, std::size_t>> assigned;
+        for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
+            const beam::Band& band = bands[band_index];
+            if (std::find(band.stems.begin(), band.stems.end(), static_cast<int>(index)) ==
+                band.stems.end()) {
+                continue;
+            }
+            assigned.emplace_back(
+                std::abs(free_y - (band.a * static_cast<double>(stem.x) + band.b)), band_index);
+        }
+        if (assigned.empty()) {
+            continue;
+        }
+        std::sort(assigned.begin(), assigned.end());
+        std::vector<double> thicknesses;
+        for (const auto& entry : assigned) {
+            thicknesses.push_back(bands[entry.second].thickness);
+        }
+        const double median_thickness = median(thicknesses);
+        int layers = 0;
+        bool unknown = false;
+        for (const auto& entry : assigned) {
+            const beam::Band& band = bands[entry.second];
+            if (median_thickness > 0.0 &&
+                std::abs(band.thickness - median_thickness) >
+                    options.thickness_layer_tolerance * median_thickness) {
+                continue;
+            }
+            const int width_limit =
+                layers == 0 ? static_cast<int>(std::lround(options.min_width_deg * deg))
+                            : static_cast<int>(std::lround(options.min_layer_width_deg * deg));
+            if (band.width < width_limit) {
+                if (layers == 0) {
+                    unknown = true;
+                } else {
+                    ++adaptive.layer_skipped_width;
+                }
+                continue;
+            }
+            ++layers;
+            if (band_layer[entry.second] == 0) {
+                band_layer[entry.second] = layers;
+            } else {
+                band_layer[entry.second] = std::min(band_layer[entry.second], layers);
+            }
+            if (layers > options.max_layers) {
+                ++adaptive.layer_max_break;
+                unknown = true;
+                break;
+            }
+        }
+        stem.beam_layers = unknown ? -1 : layers;
+        adaptive.stems_layers_sum += layers;
+        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+            std::fprintf(stderr, "[stem] x=%.0f y=%.0f layers=%d unknown=%d bands=%zu\\n",
+                         static_cast<double>(stem.x),
+                         static_cast<double>(stem.up ? stem.y_top : stem.y_bottom), layers,
+                         unknown ? 1 : 0, assigned.size());
+        }
+    }
+
+    for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
+        const beam::Band& band = bands[band_index];
+        if (band.stems.empty()) {
+            continue;
+        }
+        BeamMark mark;
+        mark.quad = beam::band_quad(band);
+        mark.layer = band_layer[band_index] > 0 ? band_layer[band_index] : 1;
+        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+            std::fprintf(stderr,
+                         "[band] idx=%zu x0=%d x1=%d w=%d th=%.1f vt=%.1f layer=%d stems=%zu\\n",
+                         band_index, band.x0, band.x1, band.width, band.thickness,
+                         band.vertical_thickness, mark.layer, band.stems.size());
+        }
+        adaptive.band_layers_sum += mark.layer;
+        mark.stems = band.stems;
+        std::sort(mark.stems.begin(), mark.stems.end());
+        beams.push_back(std::move(mark));
+    }
+    std::sort(beams.begin(), beams.end(), [](const BeamMark& left, const BeamMark& right) {
+        if (left.quad[0].x != right.quad[0].x) {
+            return left.quad[0].x < right.quad[0].x;
+        }
+        return left.quad[0].y < right.quad[0].y;
+    });
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr,
+                     "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
+                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
+                     adaptive.layer_skipped_width, adaptive.layer_max_break);
+    }
+}
+
+} // namespace aiaomr::measure::detail::staff

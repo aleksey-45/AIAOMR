@@ -1,0 +1,112 @@
+#pragma once
+
+// measure/staff/beam：横梁检测分段实现共享的类型与内部符号。只在 beam/ 内使用，
+// 只允许 src/measure/staff/ 内 include。
+
+#include <array>
+#include <vector>
+
+#include <opencv2/core.hpp>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+
+namespace aiaomr::measure::detail::staff {
+namespace beam {
+
+struct YRun {
+    int top{0};
+    int bottom{0};
+};
+
+struct LayerColumn {
+    int x{0};
+    int top{0};
+    int bottom{0};
+    int thickness{0};
+};
+
+struct Band {
+    int x0{0};
+    int x1{0};
+    int width{0};
+    double a{0.0};
+    double b{0.0};
+    double vertical_thickness{0.0};
+    double thickness{0.0}; // 垂直于梁的厚度
+    double coverage{0.0};
+    std::vector<LayerColumn> columns;
+    std::vector<int> sources;
+    std::vector<int> stems;
+};
+
+// M-79：按本页/本行实测 stem 宽与梁厚自适应阈值（不按 unit/文件名分支）。
+// 每个阈值仍保留 1px AA 下限；P 清晰谱的梁厚/stem 宽度接近旧标定，行为自然不变。
+struct BeamAdaptive {
+    double thickness_min_px{0.0};
+    double thickness_max_px{0.0};
+    double stem_width_deg{0.0};
+    double ratio_max{0.0};
+    double slope_tol{0.0};
+    int min_width_px{2};
+    double max_pair_gap_px{0.0};
+    // M-79：env 开关下统计被拒阶段（只诊断，不改阈值）。
+    int pairs_seen{0};
+    int rej_pair_up{0};
+    int rej_pair_gap{0};
+    int rej_pair_gap_adaptive{0};
+    int rej_columns{0};
+    int rej_width{0};
+    int rej_thickness{0};
+    int rej_slope{0};
+    int rej_ratio{0};
+    int rej_assign_single{0};
+    int rej_assign_multi{0};
+    int layer_skipped_width{0};
+    int layer_max_break{0};
+    int rej_columns_pair_filled{0};
+    int stems_layers_sum{0};
+    int band_layers_sum{0};
+};
+
+// 从 stem 自由端向符头沿 y 取暗段（最多 6 段）；direction=+1 向下、-1 向上。
+std::vector<YRun> dark_runs_y(const cv::Mat& binary, int x, int start_y, int direction,
+                              int max_scan);
+
+// 梁带四角点（平行四边形的上下边按 half 竖直厚度展开）。
+std::array<common::PointF, 4> band_quad(const Band& band);
+
+// 按本页实测 stem 宽/梁厚/间距推导自适应阈值与诊断计数。
+BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
+                                   const std::vector<Stem>& stems,
+                                   const StaffSymbolOptions::Beams& options);
+
+// 由同层列拟合梁带并过厚度/斜率/覆盖率闸；columns 按 x 排序后使用。
+bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
+                const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+                double stem_width_deg, Band& out);
+
+// 两音成组梁只有 2 个真实列时补中点列，再走 build_band 的同一套闸。
+bool build_band_or_pair(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
+                        const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+                        double stem_width_deg, Band& out);
+
+// 相邻同向 stem 自由端连线：沿斜线取各层列并切成梁带候选。
+void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems, int left,
+               int right, const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+               std::vector<Band>& bands);
+
+// 两条梁带在 x 重叠/邻近处 y 差在容差内即可合并。
+bool same_band(const Band& left, const Band& right, int max_column_gap, double deg);
+
+// 合并同一条梁的多段候选（合并后重跑 build_band 的闸）。
+void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
+                 const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+                 double stem_width_deg);
+
+// 给每条梁带关联覆盖的 stem，并丢弃无 stem 的带。
+void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
+                  const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive, double deg);
+
+} // namespace beam
+} // namespace aiaomr::measure::detail::staff
