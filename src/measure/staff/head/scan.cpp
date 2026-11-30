@@ -1,0 +1,273 @@
+#include "../head_scan.hpp"
+
+#include "internal.hpp"
+
+#include "../staff_common.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <vector>
+
+#include <opencv2/imgproc.hpp>
+
+namespace aiaomr::measure::detail::headscan {
+namespace {
+
+// 候选复核的复用缓冲：按最大模板一次分配，模板循环内只取 ROI 视图。
+struct ScanBuffers {
+    int window{3};
+    cv::Mat response_buf;
+    cv::Mat mask_buf;
+    cv::Mat filled_buf;
+    cv::Mat white_buf;
+    cv::Mat white_inside_buf;
+    cv::Mat inside_ink_buf;
+    std::vector<cv::Point> points;
+    std::vector<cv::Point> ink_points;
+    double solid_ms{0.0};
+    double hollow_small_ms{0.0};
+    double hollow_large_ms{0.0};
+};
+
+// 只在有墨迹的内容 bbox 上做匹配；外侧按最大模板半宽扩一圈，避免贴边符头被裁掉。
+bool prepare_content_rect(const cv::Mat& ink, const cv::Mat& binary,
+                          const std::vector<HeadTemplate>& templates, cv::Rect* content) {
+    std::vector<cv::Point> content_points;
+    cv::findNonZero(binary, content_points);
+    if (content_points.empty()) {
+        return false;
+    }
+    cv::Rect rect = cv::boundingRect(content_points);
+    int pad_x = 0;
+    int pad_y = 0;
+    for (const HeadTemplate& head_template : templates) {
+        pad_x = std::max(pad_x, head_template.image.cols / 2 + 2);
+        pad_y = std::max(pad_y, head_template.image.rows / 2 + 2);
+    }
+    rect.x = std::max(0, rect.x - pad_x);
+    rect.y = std::max(0, rect.y - pad_y);
+    rect.width = std::min(ink.cols - rect.x, rect.width + 2 * pad_x);
+    rect.height = std::min(ink.rows - rect.y, rect.height + 2 * pad_y);
+    if (rect.empty()) {
+        return false;
+    }
+    *content = rect;
+    return true;
+}
+
+// 响应/掩码缓冲按“最小模板 → 最大输出”一次分配；候选复用的 ROI 缓冲按 1.25 倍画布分配。
+ScanBuffers allocate_scan_buffers(const cv::Mat& ink_roi,
+                                  const std::vector<HeadTemplate>& templates, double deg) {
+    ScanBuffers buffers;
+    buffers.window = std::max(3, static_cast<int>(std::lround(0.35 * deg)) | 1);
+    int min_template_w = ink_roi.cols;
+    int min_template_h = ink_roi.rows;
+    int max_template_w = 0;
+    int max_template_h = 0;
+    for (const HeadTemplate& head_template : templates) {
+        min_template_w = std::min(min_template_w, head_template.image.cols);
+        min_template_h = std::min(min_template_h, head_template.image.rows);
+        max_template_w = std::max(max_template_w, head_template.image.cols);
+        max_template_h = std::max(max_template_h, head_template.image.rows);
+    }
+    const int max_out_w = std::max(1, ink_roi.cols - min_template_w + 1);
+    const int max_out_h = std::max(1, ink_roi.rows - min_template_h + 1);
+    buffers.response_buf = cv::Mat(max_out_h, max_out_w, CV_32F);
+    buffers.mask_buf = cv::Mat(max_out_h, max_out_w, CV_8U);
+    const int max_exp_w = std::max(3, static_cast<int>(std::lround(max_template_w * 1.25)));
+    const int max_exp_h = std::max(3, static_cast<int>(std::lround(max_template_h * 1.25)));
+    buffers.filled_buf = cv::Mat(max_exp_h, max_exp_w, CV_8U);
+    buffers.white_buf = cv::Mat(max_exp_h, max_exp_w, CV_8U);
+    buffers.white_inside_buf = cv::Mat(max_exp_h, max_exp_w, CV_8U);
+    buffers.inside_ink_buf = cv::Mat(max_exp_h, max_exp_w, CV_8U);
+    buffers.ink_points.reserve(4096);
+    buffers.points.reserve(4096);
+    return buffers;
+}
+
+// 模板族匹配 → 过阈值点 → 稀疏局部极大/ink_fraction 过滤 → 逐候选复核。
+std::vector<Hit> scan_templates(const CandidateContext& context,
+                                const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
+                                const cv::Rect& content, ScanBuffers& buffers) {
+    std::vector<Hit> hits;
+    constexpr double kNccMin = 0.35;
+    for (const HeadTemplate& head_template : templates) {
+        if (head_template.image.rows >= ink_roi.rows || head_template.image.cols >= ink_roi.cols) {
+            continue;
+        }
+        const cv::Rect out_rect(0, 0, ink_roi.cols - head_template.image.cols + 1,
+                                ink_roi.rows - head_template.image.rows + 1);
+        const auto match_started = std::chrono::steady_clock::now();
+        cv::Mat response = buffers.response_buf(out_rect);
+        cv::matchTemplate(ink_roi, head_template.image, response, cv::TM_CCOEFF_NORMED);
+        const double match_ms = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() - match_started)
+                                    .count();
+        if (head_template.group == TemplateGroup::kSolid) {
+            buffers.solid_ms += match_ms;
+        } else if (head_template.group == TemplateGroup::kHollowSmall) {
+            buffers.hollow_small_ms += match_ms;
+        } else {
+            buffers.hollow_large_ms += match_ms;
+        }
+        cv::Mat mask = buffers.mask_buf(out_rect);
+        cv::threshold(response, mask, kNccMin, 255, cv::THRESH_BINARY);
+        buffers.points.clear();
+        cv::findNonZero(mask, buffers.points);
+        if (context.stats != nullptr) {
+            context.stats->thresholded += static_cast<int>(buffers.points.size());
+        }
+        const int half = buffers.window / 2;
+        for (const cv::Point& point : buffers.points) {
+            const int left = point.x + content.x;
+            const int top = point.y + content.y;
+            const cv::Rect patch_rect(left, top, head_template.image.cols,
+                                      head_template.image.rows);
+            if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
+                patch_rect.br().y > context.ink.rows) {
+                continue;
+            }
+            // 稀疏局部极大：只对过阈值的点检查邻域，避免全图 dilate + 全像素扫描。
+            const float score = response.at<float>(point);
+            const int x0 = std::max(0, point.x - half);
+            const int x1 = std::min(response.cols, point.x + half + 1);
+            const int y0 = std::max(0, point.y - half);
+            const int y1 = std::min(response.rows, point.y + half + 1);
+            float local_max = -1e9f;
+            for (int y = y0; y < y1; ++y) {
+                const float* row = response.ptr<float>(y);
+                for (int x = x0; x < x1; ++x) {
+                    local_max = std::max(local_max, row[x]);
+                }
+            }
+            if (score < local_max - 1e-6f) {
+                continue;
+            }
+            if (context.stats != nullptr) {
+                ++context.stats->local_max;
+            }
+
+            const cv::Mat patch = context.ink(patch_rect);
+            const double ink_fraction = cv::mean(patch)[0];
+            if (ink_fraction < 0.30 || ink_fraction > 0.88) {
+                continue;
+            }
+            if (context.stats != nullptr) {
+                ++context.stats->verified;
+            }
+            Hit hit;
+            if (!verify_candidate(context, head_template, patch_rect, score, &hit)) {
+                continue;
+            }
+            hits.push_back(hit);
+        }
+    }
+    return hits;
+}
+
+// 候选排序用同一量纲的模板 NCC；再按 deg 距离去重成 RawNoteHead。
+std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
+    // 候选排序用同一量纲的模板 NCC：实心验收分是 NCC、空心是 coverage，
+    // 若混用再给空心加 bonus，弱空心候选会压过真实实心头。
+    std::sort(hits.begin(), hits.end(), [](const Hit& left, const Hit& right) {
+        if (left.ncc != right.ncc) {
+            return left.ncc > right.ncc;
+        }
+        return left.score > right.score;
+    });
+    std::vector<RawNoteHead> raw;
+    const double dedup = 0.5 * deg;
+    for (const Hit& hit : hits) {
+        bool duplicate = false;
+        for (const RawNoteHead& existing : raw) {
+            if (std::abs(existing.cx - hit.cx) <= dedup &&
+                std::abs(existing.cy - hit.cy) <= dedup) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        RawNoteHead head;
+        head.box = common::Rect{static_cast<int>(std::lround(hit.cx - hit.width / 2.0)),
+                                static_cast<int>(std::lround(hit.cy - hit.height / 2.0)), hit.width,
+                                hit.height};
+        head.cx = hit.cx;
+        head.cy = hit.cy;
+        head.width_deg = hit.width / deg;
+        head.height_deg = hit.height / deg;
+        head.angle_deg = hit.angle_deg;
+        head.template_width_deg = hit.template_width;
+        head.template_height_deg = hit.template_height;
+        head.aspect =
+            std::max(head.width_deg, head.height_deg) / std::min(head.width_deg, head.height_deg);
+        head.fill_kind = hit.hollow ? NoteHeadFill::kHollow : NoteHeadFill::kFilled;
+        head.raw_ncc = hit.raw_ncc;
+        head.weighted_ncc = hit.weighted_ncc;
+        head.rescued = hit.rescued;
+        head.circularity = hit.score;
+        raw.push_back(head);
+    }
+    return raw;
+}
+
+} // namespace
+
+std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::Mat& binary,
+                                                 double deg, const std::vector<float>& staff_lines,
+                                                 const StaffSymbolOptions::NoteHeads& options,
+                                                 HeadScanStats* stats, HeadScanScratch* scratch,
+                                                 const cv::Mat* ring_exemption) {
+    const std::vector<HeadTemplate>& templates = templates_for_deg(deg, options.compact_templates);
+    const cv::Mat line_mask =
+        ::aiaomr::measure::detail::staff::pure_staff_line_mask(binary, staff_lines);
+    HeadScanScratch local_scratch;
+    HeadScanScratch& masks = scratch != nullptr ? *scratch : local_scratch;
+    const auto prefilter_started = std::chrono::steady_clock::now();
+
+    cv::Rect content;
+    if (!prepare_content_rect(ink, binary, templates, &content)) {
+        return {};
+    }
+    const cv::Mat ink_roi = ink(content);
+    if (stats != nullptr) {
+        stats->prefilter_ms += std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - prefilter_started)
+                                   .count();
+    }
+
+    ScanBuffers buffers = allocate_scan_buffers(ink_roi, templates, deg);
+    const auto candidates_started = std::chrono::steady_clock::now();
+    CandidateContext context{ink,
+                             binary,
+                             line_mask,
+                             ring_exemption,
+                             staff_lines,
+                             options,
+                             deg,
+                             stats,
+                             scratch,
+                             masks,
+                             buffers.filled_buf,
+                             buffers.white_buf,
+                             buffers.white_inside_buf,
+                             buffers.inside_ink_buf,
+                             buffers.ink_points};
+    std::vector<Hit> hits = scan_templates(context, templates, ink_roi, content, buffers);
+    std::vector<RawNoteHead> raw = finalize_hits(hits, deg);
+    if (stats != nullptr) {
+        stats->solid_ms += buffers.solid_ms;
+        stats->hollow_small_ms += buffers.hollow_small_ms;
+        stats->hollow_large_ms += buffers.hollow_large_ms;
+        const double loop_ms = std::chrono::duration<double, std::milli>(
+                                   std::chrono::steady_clock::now() - candidates_started)
+                                   .count();
+        stats->candidates_ms += std::max(
+            0.0, loop_ms - (buffers.solid_ms + buffers.hollow_small_ms + buffers.hollow_large_ms));
+    }
+    return raw;
+}
+
+} // namespace aiaomr::measure::detail::headscan
