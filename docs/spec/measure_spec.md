@@ -92,9 +92,8 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`。括号弧的成像形态 P/V 差异较大（P 宽高、
   V 窄），当前按 `video_scale` 选成像包络，**数字块几何仍 P/V 共用**；后续改用弧长/端点
   shape 特征后合并为一套。注意不能用数字高比例替代：P 窄品数“1”会与 V 括号细弧重叠。
-- `configs/measure.toml [measure]` 的 `video_block_*`/`video_paren_*` 五个键仍解析但
-  **deprecated（M3）**：只作旧配置兼容，不参与几何判定；V 差异只保留软模板/细笔画与
-  上述括号成像包络。
+- 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不再参与几何判定）；V 差异只保留
+  软模板/细笔画与上述括号成像包络（常量在 `tab_shapes.cpp`）。
 
 ### 3.2 字形归一化（模板匹配前的固定流程）
 
@@ -132,8 +131,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   2) 覆盖不足时退回结构特征（前 40% 行有接近满行墨迹 → 5，否则 6）；仍不明确则拒收。
   其它数字类**不做**额外防混淆（先只做 5/6）。
 - **V 括号带**：括号高 `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`；P 为
-  `0.85–1.60 / ≤0.35`（见 §3.1.1 的 imaging 包络）。`video_paren_*` 键仅 deprecated
-  兼容，实际常量在 `tab_shapes.cpp`。
+  `0.85–1.60 / ≤0.35`（见 §3.1.1 的 imaging 包络）。两套常量在 `tab_shapes.cpp`。
 
 ### 3.3 列归一
 
@@ -151,8 +149,8 @@ P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）
 - **薄笔画变体**：V 字形笔画更细时追加 64px 腐蚀 thin 模板（`tab_glyphs.cpp`）。
 - 限制：V 模板的标定集含 hanabi；现行独立 holdout 为 da_shi/stay_with_me/yuai（eval_harness
   `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，不回调阈值。
-- 旧 `video_block_*`/`video_paren_*` 五个配置键自 M3 起 **deprecated**：仍解析（config_test 契约），
-  但几何判定不再读取；括号成像包络常量在 `tab_shapes.cpp`。
+- 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不参与判定）；括号成像包络常量在
+  `tab_shapes.cpp`。
 
 ### 3.5 page/truth 冲突登记
 

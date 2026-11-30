@@ -264,7 +264,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
         }
         context.purified = purified_result.take();
     }
-    context.purified.report.output_pages = static_cast<int>(context.purified.pages.size());
 
     emit_event(run.json, "purify.done",
                Json{{"pages", context.purified.pages.size()},

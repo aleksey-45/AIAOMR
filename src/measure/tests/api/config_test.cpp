@@ -92,11 +92,6 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
              {"glyph_accept_min", 0.7},
              {"glyph_margin_min", 0.1},
              {"column_chord_gap_deg", 0.6},
-             {"video_block_width_min_deg", 0.3},
-             {"video_block_height_min_deg", 0.7},
-             {"video_paren_min_height_deg", 1.1},
-             {"video_paren_max_width_deg", 0.32},
-             {"video_paren_max_height_deg", 1.5},
          }}};
     const auto options = measure::load_options(config);
     REQUIRE(options.ok());
@@ -125,11 +120,6 @@ TEST_CASE("measure config: 覆盖各分组代表键生效", "[measure][config]")
     CHECK(t.glyphs.accept_min == 0.7);
     CHECK(t.glyphs.margin_min == 0.1);
     CHECK(t.columns.chord_gap_deg == 0.6);
-    CHECK(t.video_scale.block_width_min_deg == 0.3);
-    CHECK(t.video_scale.block_height_min_deg == 0.7);
-    CHECK(t.video_scale.paren_min_height_deg == 1.1);
-    CHECK(t.video_scale.paren_max_width_deg == 0.32);
-    CHECK(t.video_scale.paren_max_height_deg == 1.5);
 }
 
 TEST_CASE("measure config: 坏类型回退默认值不崩溃", "[measure][config]") {
@@ -193,11 +183,6 @@ TEST_CASE("measure config: configs/measure.toml 接线完整且等于默认值",
         "glyph_template_height",
         "glyph_accept_min",
         "glyph_margin_min",
-        "video_block_width_min_deg",
-        "video_block_height_min_deg",
-        "video_paren_min_height_deg",
-        "video_paren_max_width_deg",
-        "video_paren_max_height_deg",
         "column_chord_gap_deg",
     };
     std::set<std::string> actual;

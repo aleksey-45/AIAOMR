@@ -77,18 +77,6 @@ Result<ReadOptions> load_options(const common::Json& config) {
     // columns（api.cpp 分组）：chord_gap_deg 单位 = TAB 弦距。
     t.columns.chord_gap_deg =
         common::json_value<double>(*table, "column_chord_gap_deg", t.columns.chord_gap_deg);
-
-    // video_scale（V 视频截图）：覆盖 P 口径的字号带/括号带；单位 = TAB 弦距。
-    t.video_scale.block_width_min_deg = common::json_value<double>(
-        *table, "video_block_width_min_deg", t.video_scale.block_width_min_deg);
-    t.video_scale.block_height_min_deg = common::json_value<double>(
-        *table, "video_block_height_min_deg", t.video_scale.block_height_min_deg);
-    t.video_scale.paren_min_height_deg = common::json_value<double>(
-        *table, "video_paren_min_height_deg", t.video_scale.paren_min_height_deg);
-    t.video_scale.paren_max_width_deg = common::json_value<double>(
-        *table, "video_paren_max_width_deg", t.video_scale.paren_max_width_deg);
-    t.video_scale.paren_max_height_deg = common::json_value<double>(
-        *table, "video_paren_max_height_deg", t.video_scale.paren_max_height_deg);
     return options;
 }
 

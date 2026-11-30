@@ -46,7 +46,6 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.max_pages = common::json_value<int>(*table, "max_pages", options.max_pages);
     options.system_stitch = common::json_value<bool>(*table, "system_stitch", options.system_stitch);
     options.row_mode = common::json_value<bool>(*table, "row_mode", options.row_mode);
-    options.row_mode_force = common::json_value<bool>(*table, "row_mode_force", options.row_mode_force);
     const std::string domain = common::json_value<std::string>(*table, "stitch_domain", "ordered_sequence");
     if (domain == "scan") {
         options.stitch_domain = StitchDomain::kScan;

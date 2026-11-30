@@ -37,16 +37,6 @@ glyph_margin_min = 0.02               # 第一名与第二名分差下限（0..1
 # ---- columns（api.cpp 分组）：同 x 数字块合成一列/和弦 ----
 column_chord_gap_deg = 0.5            # 相邻块中心 x 差 <= 该值（弦距）视为同一列
 
-# ---- video_scale（M3 起 deprecated：仅作旧配置兼容保留，不再参与 TAB 几何判定）----
-# M3 口径：数字块宽/高/长宽比用上面 [measure] 的 spacing 比例带；括号按成像包络
-# P 高 0.85–1.60/宽≤0.35、V 高 0.80–1.45/宽≤0.32（见 measure_spec §3.1.1）。
-# 下面 5 个 video_* 键仍被解析（config_test 契约），但 tab_digits/tab_shapes 不再读取。
-video_block_width_min_deg = 0.25       # deprecated（M3）：旧 V 数字宽下限（弦距）
-video_block_height_min_deg = 0.68      # deprecated（M3）：旧 V 数字高下限（弦距）
-video_paren_min_height_deg = 0.80      # deprecated（M3）：旧 V 括号高下限（弦距）
-video_paren_max_width_deg = 0.32       # deprecated（M3）：旧 V 括号宽上限（弦距）
-video_paren_max_height_deg = 1.45      # deprecated（M3）：旧 V 括号高上限（弦距）
-
 
 # ---- staff/rests（五线谱休止；长度单位=五线间距 deg，面积=deg^2）----
 [measure.rests]

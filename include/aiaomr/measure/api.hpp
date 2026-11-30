@@ -558,7 +558,6 @@ struct RestThresholds {
 };
 
 struct RestOptions {
-    bool video_scale{false};
     RestThresholds thresholds;
     bool operator==(const RestOptions&) const = default;
 };
@@ -615,19 +614,6 @@ struct MeasureThresholds {
         double chord_gap_deg{0.5};  // 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦
         bool operator==(const Columns&) const = default;
     } columns;
-
-    // video_scale（V 视频截图）：覆盖 P 口径的字号带/括号带（单位 TAB 弦距；实测来源见 tab_digits.cpp）。
-    // 只有 MeasureContext.video_scale=true 时才使用；P/S 保持上面的默认值。
-    struct VideoScale {
-        // M3 起 deprecated：TAB 几何判定已统一到 tab_digits 的 spacing 比例带；本组只作
-        // 旧配置兼容保留（config_test 契约），tab_digits/tab_shapes 不再读取。
-        double block_width_min_deg{0.25};   // deprecated（M3）：旧 V 数字宽下限
-        double block_height_min_deg{0.68};  // deprecated（M3）：旧 V 数字高下限
-        double paren_min_height_deg{0.80};  // V 括号高下限（须低于 yuai/stay 的 0.90）
-        double paren_max_width_deg{0.32};   // V 括号宽上限（V 数字 "1" 宽约 0.35，仍排除）
-        double paren_max_height_deg{1.45};  // V 括号高上限
-        bool operator==(const VideoScale&) const = default;
-    } video_scale;
 
     bool operator==(const MeasureThresholds&) const = default;
 };

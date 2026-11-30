@@ -40,8 +40,6 @@ stitch_domain = "ordered_sequence"
 # 输入域显式声明（M4；禁止按文件名/帧数猜）：scan | ordered_sequence | video_row。
 # ordered_sequence=已按捕获顺序排列的 V 截图，保持旧顺序拼接输出；video_row=视频截图逐行切分/去重。
 row_mode = true
-# 诊断/测试：true=跳过“输入顺序可信”检测，强制走行模式（默认 false）。
-row_mode_force = false
 # 系统行（乐谱行）识别：是否产出 systems、是否重排成“只含乐谱行”的页。
 # 行结构来自 recognition 的 rows 声明（--rows，如 staff,tab），不在这里配置。
 # 契约见 docs/spec/purify_system_contract_spec.md。
