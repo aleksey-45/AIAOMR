@@ -9,6 +9,7 @@
 - 支持逐层评分：recognition、purify、skeleton、measure、writers 都能单独看结果。
 - 支持人工审核：每个阶段都能导出中间图/JSON，人能快速判断“哪一层错了”。
 - 所有路径/文件名用 ASCII；中文曲名只放 `manifest.json` 的显示名字段。
+- V 类语料（视频截图）不入库：`assessment/V/` 已被 `.gitignore` 排除，只在本机评估，仓库不发布其图片与 truth。
 
 ## 1. 一个完整的 assessment 单元
 

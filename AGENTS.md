@@ -69,6 +69,7 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 ### 2.3 边界与红线
 
 - **不修改本地 `archive/`（不入库）**：旧代码只作参照/oracle；发现旧 bug 记录到 `survey/` 或 issue，不直接改。
+- **V 类语料不入库**：`assessment/V/`（视频截图）可能涉及著作权，已被 `.gitignore` 排除；只在本地评估，不 `git add`。
 - **不把原始高分辨率整页发给 AI**：recognition 只发降采样缩略图（默认长边 ≤1600、≤1.2 MP）；
   其它层不送图；AI 不生成 IR、不写文件。
 - **不猜**：判不准返回 `Abstain{reason}`；程序不补音符、不补休止、不猜时值。

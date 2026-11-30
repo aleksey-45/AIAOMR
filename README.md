@@ -106,7 +106,7 @@ build\ninja\src\cli\aiaomr.exe run `
 
 ```powershell
 build\ninja\src\cli\aiaomr.exe run `
-  --input assessment\V\hanabi\images --out build\tmp\hanabi --class V `
+  --input assessment\P\kletka\images --out build\tmp\kletka --class P `
   --until write --review
 ```
 
@@ -260,13 +260,15 @@ python tools\assessment\run_assessment.py --set assessment\P --until measure --f
 | P | kletka / night_dancer / old_man_and_sea | truth 硬门 | pass |
 | P | staff_gallery | staff truth 硬门 | pass |
 | P | parade | dev-only smoke | pass |
-| V | hanabi | truth 硬门（含 staff truth） | pass |
-| V | da_shi_sui_xiong_kou / stay_with_me / yuai | dev-only smoke | pass |
+| V | 4 个单元（本地语料、不入库） | 1 truth 硬门 + 3 dev-only smoke | pass |
 
 合计 `pass=9 / fail=0 / pending=0 / error=0`。P 单元 TAB 读谱硬门为 `tab_note_f1 ≥ 0.95`
 （实测 1.0）、`fabrication = 0`、`measure_coverage = 1.0`、`crop_ok`、`fatal_free`；
 staff truth 单元按小节核对符头/符干/横梁/符尾/临时记号计数。无 truth 的单元只做
 schema/计数 smoke，不计准确率。评分设计见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
+
+V 类语料来自视频截图、可能涉及著作权，只在本地保留：`assessment/V/` 已被 `.gitignore` 排除，
+仓库不发布其图片、truth 与逐曲清单；复现 V 类结果需要自备同结构语料。
 
 ## 已知限制
 
