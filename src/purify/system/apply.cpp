@@ -201,7 +201,7 @@ Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKi
         RestackParams restack_params;
         restack_params.gap_deg = options.restack_gap_deg;
         restack_params.margin_deg = options.system_margin_deg;
-        restack_params.max_side_px = effective_max_side(options.max_side_px);
+        restack_params.max_side_px = effective_page_max_side(options);
         auto restacked = restack_systems(set.pages, restack_params, warnings);
         if (!restacked) {
             append_warnings(set.report.warnings, warnings);

@@ -66,7 +66,8 @@ purify::PurifyOptions purify_options_for(bool video) {
         options.system_stitch = true;
     } else {
         // 与 CLI 的 P 分支一致：长页保留 8192 长边、关 denoise、只处理 >2 度倾斜。
-        options.max_side_px = 8192;
+        options.input_max_side_px = 8192;
+        options.page_max_side_px = 8192;
         options.enable_denoise = false;
         options.min_deskew_deg = 2.0;
     }

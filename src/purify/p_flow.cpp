@@ -280,7 +280,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             }
         }
     }
-    // 旋转白底扩边会让画布重新超过 max_side_px；这里统一再收敛一次（不二次旋转）。
+    // 旋转白底扩边会让画布重新超过 page_max_side_px；这里统一再收敛一次（不二次旋转）。
     // content 与 image 同步缩放，保证两者在同一页面坐标下。
     const int max_side = effective_page_max_side(options);
     const int longest = std::max(working.width, working.height);

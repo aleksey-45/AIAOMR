@@ -91,9 +91,9 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
                      : (std::filesystem::path(context.review_root) / run.review_group / context.song)
                            .string();
     }
-    // M7/P0-1：输入降采样（input_max_side_px）与输出页上限（page_max_side_px）拆开，
-    // 不再静默修改 deprecated 的 max_side_px。类默认是成像参数（P 扫描长页/淡线 8192、
-    // V/S 5120）；显式 --input-max-side-px/--page-max-side-px 或 config 同名键优先。
+    // 输入降采样（input_max_side_px）与输出页上限（page_max_side_px）是两个独立口径。
+    // 类默认是成像参数（P 扫描长页/淡线 8192、V/S 5120）；显式
+    // --input-max-side-px/--page-max-side-px 或 config 同名键优先。
     if (run.input_max_side_px > 0) {
         options.input_max_side_px = run.input_max_side_px;
     }
@@ -109,8 +109,6 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     if (options.page_max_side_px <= 0) {
         options.page_max_side_px = page_side_default;
     }
-    // deprecated 别名镜像 page：输出侧尚未迁移的调用方（stitch/restack）语义仍是页上限。
-    options.max_side_px = options.page_max_side_px;
     if (cls == recognition::InputClass::kP) {
         // P 扫描的谱线很淡；median denoise 会把 1–2px 线抹掉，skeleton 无法检测。
         options.enable_denoise = false;

@@ -26,7 +26,6 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     options.min_overlap = common::json_value<double>(*table, "min_overlap", options.min_overlap);
     options.max_ui_cover = common::json_value<double>(*table, "max_ui_cover", options.max_ui_cover);
     options.content_margin = common::json_value<double>(*table, "content_margin", options.content_margin);
-    options.max_side_px = common::json_value<int>(*table, "max_side_px", options.max_side_px);
     options.min_staff_spacing_px = common::json_value<double>(
         *table, "min_staff_spacing_px", options.min_staff_spacing_px);
     options.max_staff_spacing_px = common::json_value<double>(
@@ -35,14 +34,10 @@ Result<PurifyOptions> load_options(const common::Json& config) {
         common::json_value<double>(*table, "max_input_upscale", options.max_input_upscale);
     options.max_input_downscale =
         common::json_value<double>(*table, "max_input_downscale", options.max_input_downscale);
-    // 拆分后的显式键；缺省 0 = 旧行为（由 max_side_px/CLI 类默认决定）。
+    // 显式键：0 = 沿用 4096 默认（CLI 会按 class 覆盖）。
     options.input_max_side_px =
         common::json_value<int>(*table, "input_max_side_px", options.input_max_side_px);
     options.page_max_side_px = common::json_value<int>(*table, "page_max_side_px", options.page_max_side_px);
-    if (options.page_max_side_px > 0) {
-        // deprecated 旧字段镜像 page：输出侧尚未迁移的调用方（stitch/restack）语义正确。
-        options.max_side_px = options.page_max_side_px;
-    }
     options.max_pages = common::json_value<int>(*table, "max_pages", options.max_pages);
     options.system_stitch = common::json_value<bool>(*table, "system_stitch", options.system_stitch);
     options.row_mode = common::json_value<bool>(*table, "row_mode", options.row_mode);

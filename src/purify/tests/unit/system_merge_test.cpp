@@ -395,7 +395,7 @@ StitchOutput run_ordered_domain(const std::vector<Image>& frames, bool preserve_
     options.stitch_domain = StitchDomain::kOrderedSequence;
     options.preserve_input_pages = preserve_input_pages;
     if (max_side_px > 0) {
-        options.max_side_px = max_side_px;
+        options.page_max_side_px = max_side_px;
     }
     const std::vector<Mask> masks;
     return stitch_systems(frames, masks, options);
@@ -418,8 +418,8 @@ TEST_CASE("ordered_sequence preserve_input_pages: 每页来源 frame 唯一、�
         const int source = page.sources.front();
         CHECK(source >= previous_source);           // 页序=输入页序（同帧内允许多页）
         previous_source = source;
-        CHECK(page.image.height <= PurifyOptions{}.max_side_px);
-        CHECK(page.image.width <= PurifyOptions{}.max_side_px);
+        CHECK(page.image.height <= effective_page_max_side(PurifyOptions{}));
+        CHECK(page.image.width <= effective_page_max_side(PurifyOptions{}));
     }
 
     // 关闭开关：仍可能按 max_side 跨帧打包（旧视频滚动语料行为），页数更少。
@@ -470,8 +470,8 @@ TEST_CASE("ordered_sequence preserve: 不同宽输入页使用各自宽度且不
     CHECK(out.pages.front().image.width == 420);   // 不取全局 min(360)
     CHECK(out.pages.back().image.width == 360);
     for (const aiaomr::purify::detail::StitchedPage& page : out.pages) {
-        CHECK(page.image.width <= PurifyOptions{}.max_side_px);
-        CHECK(page.image.height <= PurifyOptions{}.max_side_px);
+        CHECK(page.image.width <= effective_page_max_side(PurifyOptions{}));
+        CHECK(page.image.height <= effective_page_max_side(PurifyOptions{}));
     }
 }
 
@@ -532,8 +532,8 @@ TEST_CASE("cut-plan 接线回归：不同宽输入帧不越界，页宽=该页�
         CHECK(page.cut_preserve_input_pages);
         CHECK(page.cut_first_band >= 0);
         CHECK(page.cut_last_band >= page.cut_first_band);
-        CHECK(page.image.width <= defaults.max_side_px);
-        CHECK(page.image.height <= defaults.max_side_px);
+        CHECK(page.image.width <= effective_page_max_side(defaults));
+        CHECK(page.image.height <= effective_page_max_side(defaults));
     }
     CHECK(preserved.pages.front().image.width == 420);
     CHECK(preserved.pages.back().image.width == 360);
@@ -544,8 +544,8 @@ TEST_CASE("cut-plan 接线回归：不同宽输入帧不越界，页宽=该页�
     REQUIRE_FALSE(legacy.pages.empty());
     for (const auto& page : legacy.pages) {
         CHECK_FALSE(page.cut_preserve_input_pages);
-        CHECK(page.image.width <= defaults.max_side_px);
-        CHECK(page.image.height <= defaults.max_side_px);
+        CHECK(page.image.width <= effective_page_max_side(defaults));
+        CHECK(page.image.height <= effective_page_max_side(defaults));
     }
 }
 

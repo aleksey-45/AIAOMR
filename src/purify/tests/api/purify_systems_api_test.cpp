@@ -29,7 +29,7 @@ using aiaomr::test_support::fill_rect;
 using aiaomr::test_support::result_has_warning;
 
 // 合成页几何：200×120，staff 5 线（线距 8）+ TAB 4 线（弦距 12 = 1.5×8），
-// 检测得到 1 条 band（高 120，band 贴页顶/底 → clipped）；页最长边 = max_side_px。
+// 检测得到 1 条 band（高 120，band 贴页顶/底 → clipped）；页最长边 = page_max_side_px。
 constexpr int kPageWidth = 200;
 constexpr int kPageHeight = 120;
 constexpr int kStaffSpacing = 8;
@@ -91,11 +91,11 @@ recognition::ImageProfile profile_with_rows() {
     return profile;
 }
 
-// P 流程的缩放由 max_side_px 决定，这里取 200（= 页最长边）保证合成页原样进检测；
+// P 流程的缩放由 page_max_side_px 决定，这里取 200（= 页最长边）保证合成页原样进检测；
 // 关掉去噪/去斜，让线位与合成值逐像素一致。
 purify::PurifyOptions base_options() {
     purify::PurifyOptions options;
-    options.max_side_px = kPageWidth;
+    options.page_max_side_px = kPageWidth;
     options.enable_denoise = false;
     options.enable_deskew = false;
     // min/max_staff_spacing_px 只作用于 V/S 输入归一化；这里关闭以固定 V/S 基线。
@@ -259,7 +259,7 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     for (const purify::PurifiedPage& page : set.pages) {
         CHECK(page.restacked == true);
         CHECK(page.image.channels == 3);
-        CHECK(page.image.height <= kPageWidth);   // max_side_px = 200
+        CHECK(page.image.height <= kPageWidth);   // page_max_side_px = 200
         REQUIRE(page.systems.size() == 1);
         const purify::ScoreSystem& system = page.systems.front();
         CHECK(system.index == expected_index++);
@@ -364,7 +364,7 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
 TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][scale]") {
     // 合成 staff 线距 8px（< 20）→ 放大 2×；页上限放宽，避免物理 cap 掩盖归一化。
     purify::PurifyOptions up = base_options();
-    up.max_side_px = 4096;
+    up.page_max_side_px = 4096;
     const auto upscaled =
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), up);
     REQUIRE(upscaled.ok());
@@ -383,7 +383,7 @@ TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][s
 
     // 线距 40px（> 20）→ 缩小 0.5×。
     purify::PurifyOptions down = base_options();
-    down.max_side_px = 8192;
+    down.page_max_side_px = 8192;
     const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
                                            profile_of(recognition::InputClass::kP), down);
     REQUIRE(downscaled.ok());
@@ -397,7 +397,7 @@ TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][s
 
     // 线距 20px → 已达标，不缩放、不产生缩放 warning。
     purify::PurifyOptions ok = base_options();
-    ok.max_side_px = 8192;
+    ok.page_max_side_px = 8192;
     const auto kept = purify::purify(make_staff_page(20, 400, 300),
                                      profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
@@ -420,7 +420,7 @@ TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一
     // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
     // 再按 20/8=2× 放大回 800×600。若预降采样被丢弃（旧 bug），会按 16px 算出 1.25×。
     purify::PurifyOptions options = base_options();
-    options.max_side_px = 8192;
+    options.page_max_side_px = 8192;
     options.input_max_side_px = 400;
     const auto result = purify::purify(make_staff_page(16, 800, 600),
                                        profile_of(recognition::InputClass::kP), options);

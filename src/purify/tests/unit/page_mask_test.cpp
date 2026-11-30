@@ -74,7 +74,7 @@ PurifyOptions options_for(bool keep_page_mask) {
     PurifyOptions options;
     options.enable_deskew = false;
     options.enable_denoise = false;
-    options.max_side_px = 8192;
+    options.page_max_side_px = 8192;
     options.keep_page_mask = keep_page_mask;
     return options;
 }
@@ -93,7 +93,7 @@ TEST_CASE("页面级 mask：默认不保留", "[purify][mask]") {
 TEST_CASE("页面级 mask：keep_page_mask 打开时保留并跟随缩放", "[purify][mask]") {
     const Image image = page_with_ink(40, 30);
     PurifyOptions options = options_for(true);
-    options.max_side_px = 20;  // 触发缩放，mask 必须跟着缩到同一尺寸
+    options.page_max_side_px = 20;  // 触发缩放，mask 必须跟着缩到同一尺寸
     std::vector<PurifyWarning> warnings;
     const PurifiedPage page = finalize_page(image, full_mask(40, 30), {}, {}, "page_001", options,
                                             warnings);
