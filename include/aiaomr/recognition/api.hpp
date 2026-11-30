@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -14,6 +15,10 @@
 namespace aiaomr::recognition {
 
 using common::Result;
+
+// ImageProfile 中间 JSON 的 schema 版本；字段删除/改名/语义变化必须 +1。
+// 当前 "2"：相对 "1" 删除了 min_tab_band_px。旧版本输入一律拒绝，不做就地升级。
+inline constexpr std::string_view kProfileSchemaVersion = "2";
 
 enum class InputClass { kP, kV, kS, kUnknown };
 enum class Instrument { kBass, kGuitar, kUnknown };
@@ -34,7 +39,7 @@ struct ImageProfile {
     std::string provider;            // stub | deepseek | class-hint | fallback
     std::string model;
     std::string prompt_version;
-    std::string schema_version{"1"};
+    std::string schema_version{std::string(kProfileSchemaVersion)};
 };
 
 struct RecognizeOptions {

@@ -1,6 +1,8 @@
 # Prompt 版本注册表。修改 classify.md 必须同时 bump version 并更新 prefix_sha256，
 # 否则运行期加载与 test_prompt_prefix_stable 都会失败（缓存键也依赖 version）。
+# schema_version 必须等于 include/aiaomr/recognition/api.hpp 的 kProfileSchemaVersion，
+# 否则加载报 E_CONFIG_ERROR（旧版本 prompt 资产不会被静默升级）。
 [recognition.classify]
 version = "recognition-classify-2"
 prefix_sha256 = "6528a82a83ac4fada7a2e66cecf64a41a60fffb138c08e83c77145ba0508ba19"
-schema_version = "1"
+schema_version = "2"

@@ -2,7 +2,8 @@
 
 // 识别结果缓存。键 = sha256(原图像素+dims) + prompt_version + schema_version + model +
 // string_count_hint + 缩略图版本；只缓存成功且通过 validate_profile 的 profile；
-// 损坏/版本不符当 miss，失败不缓存。
+// 损坏/版本不符当 miss，失败不缓存。schema 升版后旧键不再被查找（自然 miss），
+// 缓存文件内 schema_version 非当前值也按 miss 拒读，不做就地升级。
 
 #include <filesystem>
 #include <optional>

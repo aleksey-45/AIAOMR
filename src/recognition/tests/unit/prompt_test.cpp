@@ -39,7 +39,7 @@ std::string lowercase(std::string_view text) {
 TEST_CASE("prompt prefix sha is locked and matches versions.toml", "[recognition][prompt]") {
     const PromptAssets assets = load_assets();
     REQUIRE(assets.version == "recognition-classify-2");
-    REQUIRE(assets.schema_version == "1");
+    REQUIRE(assets.schema_version == "2");
     REQUIRE(assets.prompt_id == "recognition.classify");
     REQUIRE(assets.prefix_sha256 == kExpectedPrefixSha);
     REQUIRE(aiaomr::recognition::internal::sha256_hex_of_text(assets.prefix) ==
@@ -143,6 +143,28 @@ TEST_CASE("prompt loader rejects modified prefix without version bump",
     REQUIRE_FALSE(assets.ok());
     REQUIRE(assets.error().code == aiaomr::common::ErrorCode::kConfigError);
     REQUIRE(assets.error().message.find("sha256 mismatch") != std::string::npos);
+}
+
+TEST_CASE("prompt loader rejects stale schema_version instead of upgrading it",
+          "[recognition][prompt]") {
+    namespace internal = aiaomr::recognition::internal;
+    const auto dir = aiaomr::test::temp_dir("prompt_stale_schema");
+    for (const char* name : {"classify.md", "suffix.md", "versions.toml"}) {
+        std::filesystem::copy_file(aiaomr::test::prompts_dir() / name, dir / name);
+    }
+    const std::string current = aiaomr::test::read_text_file(dir / "versions.toml");
+    const std::string needle =
+        "schema_version = \"" + std::string(aiaomr::recognition::kProfileSchemaVersion) + "\"";
+    const std::size_t position = current.find(needle);
+    REQUIRE(position != std::string::npos);
+    std::string stale = current;
+    stale.replace(position, needle.size(), "schema_version = \"1\"");
+    REQUIRE(aiaomr::test::write_text_file(dir / "versions.toml", stale));
+
+    auto assets = internal::load_prompt_assets(dir);
+    REQUIRE_FALSE(assets.ok());
+    REQUIRE(assets.error().code == aiaomr::common::ErrorCode::kConfigError);
+    REQUIRE(assets.error().message.find("schema_version") != std::string::npos);
 }
 
 TEST_CASE("prompt loader rejects suffix with non-whitelisted variable",
