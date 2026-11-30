@@ -66,8 +66,8 @@ writers::ScoreDocument complete_document() {
     for (int beat = 0; beat < 4; ++beat) {
         writers::Beat note;
         note.duration = writers::DurationValue::kQuarter;
-        note.notes.push_back(writers::Note{1, static_cast<int>(beat),
-                                           writers::NoteKind::kNormal, false, {}});
+        note.notes.push_back(
+            writers::Note{1, static_cast<int>(beat), writers::NoteKind::kNormal, false, {}});
         measure.beats.push_back(std::move(note));
     }
     document.measures.push_back(std::move(measure));
@@ -81,7 +81,7 @@ writers::ScoreDocument lossy_document() {
     return document;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][write_stage]") {
     const fs::path dir = scratch_dir();
@@ -90,7 +90,8 @@ TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][writ
     const measure::MeasureResult measures = make_measures({1, 2});
     const fs::path out = dir / "stub.gp5";
 
-    const auto staged = aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
+    const auto staged =
+        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
     REQUIRE(staged.ok());
     const writers::WriteResult& written = staged.value().write;
     CHECK(written.measures == 2);
@@ -102,9 +103,9 @@ TEST_CASE("cli write stage: stub measure -> assemble -> 真实 gp5", "[cli][writ
     CHECK(bytes[0] == 0x18);
     CHECK(std::string(bytes.begin() + 1, bytes.begin() + 25) == "FICHIER GUITAR PRO v5.10");
 
-    // 当前装配只填布局（beat 等节奏层），写出的空小节必须标记 lossy。
-    CHECK(written.lossy);
-    CHECK(has_lossy_code(written.lossy_reasons, "empty_measure"));
+    // 无 TAB 的格按拍号填休止（节奏接线后不再是空小节）；不标 empty_measure。
+    CHECK_FALSE(written.lossy);
+    CHECK_FALSE(has_lossy_code(written.lossy_reasons, "empty_measure"));
 
     std::error_code error;
     fs::remove_all(dir, error);
@@ -119,14 +120,16 @@ TEST_CASE("cli write stage: strict 拒绝装配有损", "[cli][write_stage][stri
     const measure::MeasureResult measures = make_measures({1});
     const fs::path out = dir / "strict_nav.gp5";
 
-    const auto strict = aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
+    const auto strict =
+        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
     REQUIRE_FALSE(strict.ok());
     CHECK(strict.error().code == common::ErrorCode::kWriteFailed);
     CHECK(strict.error().message.find("装配有损") != std::string::npos);
     CHECK(strict.error().message.find("navigation_dropped") != std::string::npos);
     CHECK_FALSE(fs::exists(out));
 
-    const auto relaxed = aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
+    const auto relaxed =
+        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
     REQUIRE(relaxed.ok());
     CHECK(relaxed.value().write.lossy);
     CHECK(has_lossy_code(relaxed.value().layout.lossy_reasons, "navigation_dropped"));
@@ -137,14 +140,18 @@ TEST_CASE("cli write stage: strict 拒绝装配有损", "[cli][write_stage][stri
     fs::remove_all(dir, error);
 }
 
-TEST_CASE("cli write stage: strict 拒绝写层有损", "[cli][write_stage][strict]") {
+TEST_CASE("cli write stage: strict 拒绝写层有损（abstain 导致的空小节）",
+          "[cli][write_stage][strict]") {
     const fs::path dir = scratch_dir();
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1)};
-    const measure::MeasureResult measures = make_measures({1});
+    measure::MeasureResult measures = make_measures({1});
+    // TAB 弃权 → 不猜拍/休止，beats 留空，写层标 empty_measure。
+    measures.cells[0].measure->abstain = measure::Abstain{"unreadable"};
     const fs::path out = dir / "strict_empty.gp5";
 
-    const auto staged = aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
+    const auto staged =
+        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, true);
     REQUIRE_FALSE(staged.ok());
     CHECK(staged.error().message.find("empty_measure") != std::string::npos);
     CHECK_FALSE(fs::exists(out));
@@ -160,7 +167,8 @@ TEST_CASE("cli write stage: 显示格顺序错乱返回 E_WRITE", "[cli][write_s
     const measure::MeasureResult measures = make_measures({2, 1});
     const fs::path out = dir / "bad_order.gp5";
 
-    const auto staged = aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
+    const auto staged =
+        aiaomr::cli::write_score(skeleton, measures, make_metadata("stub"), out, false);
     REQUIRE_FALSE(staged.ok());
     CHECK(staged.error().code == common::ErrorCode::kWriteFailed);
     CHECK_FALSE(fs::exists(out));
