@@ -153,6 +153,23 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             if (ink_fraction < 0.30 || ink_fraction > 0.88) {
                 continue;
             }
+            // 空间去重：同一物理符头会被多个模板各命中一次，若附近已有同分或更高分的
+            // 已接受候选，复核它也只会被 finalize 按 dedup 距离丢掉，直接跳过。
+            // 位置用 patch 中心近似（与 Hit.cx/cy 同一量级，仅用于距离判定）。
+            const double dedup = 0.5 * context.deg;
+            const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
+            const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
+            bool duplicate = false;
+            for (const Hit& accepted : hits) {
+                if (accepted.ncc >= score && std::abs(accepted.cx - candidate_cx) <= dedup &&
+                    std::abs(accepted.cy - candidate_cy) <= dedup) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (duplicate) {
+                continue;
+            }
             if (context.stats != nullptr) {
                 ++context.stats->verified;
             }

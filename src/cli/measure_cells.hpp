@@ -22,11 +22,12 @@ struct MeasureCellOutcome {
 };
 
 // 读一格：TAB → 休止 → 残差审计。失败写进 outcome 的 error 字段，不打印；
-// 诊断由调用方按格序输出，避免并行时 stderr 交错。
+// 诊断由调用方按格序输出，避免并行时 stderr 交错。run_audit=false 时跳过残差审计
+// （audit 只进 dump/review，产品路径不需要）。
 MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int string_count,
                                      bool video_scale, const measure::ReadOptions& read_options,
                                      const measure::RestOptions& rest_options,
-                                     const measure::AuditOptions& audit_options,
+                                     const measure::AuditOptions& audit_options, bool run_audit,
                                      const measure::StaffSymbols* staff_symbols);
 
 } // namespace aiaomr::cli

@@ -1449,6 +1449,8 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--report", default=None,
                         help="report path; default: <review-root>/report.json or <out>/report.json")
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="并行跑几个 unit（默认 1；>1 时子进程 AIAOMR_THREADS 自动下调）")
     parser.add_argument("--formal", action="store_true",
                         help="正式模式：只要产出最终 .gp5 就不判 fail/pending，内部门问题降级为 warnings")
     parser.add_argument("--json", action="store_true")
@@ -1746,8 +1748,8 @@ def main(argv: list[str] | None = None) -> int:
     active_units = {item[0].unit_id for item in prepared if item[1]}
     dev_units = {unit.unit_id for unit in units if unit.is_dev_only}
     try:
-        results: list[dict[str, Any]] = []
-        for unit in units:
+        def run_unit(unit: Any) -> dict[str, Any]:
+            """跑一个 unit 并返回 result（含 formal 降级与 stitch_domain）。"""
             if args.until == "measure" and unit.unit_id in dev_units:
                 print(f"[assess] {unit.cls}/{unit.unit_id} (measure dev-only smoke)",
                       file=sys.stderr)
@@ -1784,8 +1786,20 @@ def main(argv: list[str] | None = None) -> int:
             result["stitch_domain"] = manifest_stitch_domain(unit)
             if args.formal:
                 result = _formalize_result(result)
-            results.append(result)
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
+            return result
+
+        jobs = max(1, args.jobs)
+        if jobs > 1 and "AIAOMR_THREADS" not in os.environ:
+            # 并行 unit 时下调每个子进程的格级线程数，避免 CPU 过订阅。
+            os.environ["AIAOMR_THREADS"] = str(max(1, 8 // jobs))
+        if jobs == 1 or len(units) <= 1:
+            results: list[dict[str, Any]] = [run_unit(unit) for unit in units]
+        else:
+            from concurrent.futures import ThreadPoolExecutor
+
+            with ThreadPoolExecutor(max_workers=min(jobs, len(units))) as pool:
+                results = list(pool.map(run_unit, units))
 
         summary = _summarize(results)
         exit_code = _exit_code(results)

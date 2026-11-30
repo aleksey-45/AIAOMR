@@ -16,7 +16,7 @@ double elapsed_ms(std::chrono::steady_clock::time_point start) {
 MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int string_count,
                                      bool video_scale, const measure::ReadOptions& read_options,
                                      const measure::RestOptions& rest_options,
-                                     const measure::AuditOptions& audit_options,
+                                     const measure::AuditOptions& audit_options, bool run_audit,
                                      const measure::StaffSymbols* staff_symbols) {
     MeasureCellOutcome outcome;
     measure::MeasureCell& cell = outcome.cell;
@@ -65,7 +65,7 @@ MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int stri
     if (crop.multi_rest_count > 1) {
         audit.warnings.push_back({"audit_skipped_multi_rest",
                                   "multi-rest cell: staff/TAB not read by contract", std::nullopt});
-    } else {
+    } else if (run_audit) {
         static const measure::StaffSymbols kEmptySymbols;
         const auto started = std::chrono::steady_clock::now();
         auto audit_result = measure::audit_measure(
