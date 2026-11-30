@@ -34,6 +34,15 @@ std::string_view beat_kind_name(BeatKind kind) {
     return "normal";
 }
 
+std::string_view barline_name(BarlineStyle style) {
+    switch (style) {
+        case BarlineStyle::kSingle: return "single";
+        case BarlineStyle::kDouble: return "double";
+        case BarlineStyle::kFinal: return "final";
+    }
+    return "single";
+}
+
 std::string_view note_kind_name(NoteKind kind) {
     switch (kind) {
         case NoteKind::kNormal: return "normal";
@@ -84,6 +93,7 @@ common::Json to_json(const ScoreDocument& document) {
             {"repeat_open", measure.repeat_open},
             {"repeat_close", measure.repeat_close},
             {"repeat_alternative", measure.repeat_alternative},
+            {"barline", barline_name(measure.barline)},
         };
         common::Json beats = common::Json::array();
         for (const Beat& beat : measure.beats) {
@@ -206,6 +216,13 @@ BeatKind beat_kind_from_name(std::string_view name) {
     bad_json("未知 beat 类型: " + std::string(name));
 }
 
+BarlineStyle barline_from_name(std::string_view name) {
+    if (name == "single") return BarlineStyle::kSingle;
+    if (name == "double") return BarlineStyle::kDouble;
+    if (name == "final") return BarlineStyle::kFinal;
+    bad_json("未知小节线类型: " + std::string(name));
+}
+
 SlideKind slide_from_name(std::string_view name) {
     if (name == "shiftSlideTo") return SlideKind::kShiftSlideTo;
     if (name == "legatoSlideTo") return SlideKind::kLegatoSlideTo;
@@ -263,6 +280,7 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
             measure.repeat_open = optional_bool(item, "repeat_open", false);
             measure.repeat_close = optional_int(item, "repeat_close", -1);
             measure.repeat_alternative = optional_int(item, "repeat_alternative", 0);
+            measure.barline = barline_from_name(optional_string(item, "barline", "single"));
 
             const common::Json& beats = required_array(item, "beats");
             measure.beats.reserve(beats.size());

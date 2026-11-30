@@ -266,6 +266,10 @@ void write_measure_headers(ByteWriter& writer, const ScoreDocument& document) {
         if (measure.repeat_alternative != 0) {
             flags |= 0x10;
         }
+        // GP5 header 只有 double 位；kFinal 在装配层按 double 写出并记 warning。
+        if (measure.barline != BarlineStyle::kSingle) {
+            flags |= 0x80;
+        }
         if (previous != nullptr) {
             writer.zeros(1);  // GP5 每个非首小节在 flags 前留 1 字节
         }

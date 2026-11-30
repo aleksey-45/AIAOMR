@@ -163,13 +163,27 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     // kRepeatBoth 在一个边界上同时关闭前一段、开启后一段。
     std::map<int, bool> repeat_open;
     std::map<int, int> repeat_close;
-    int double_or_final_bar = 0;
+    std::map<int, BarlineStyle> barline_style;
+    int final_bar_downgraded = 0;
     const auto close_at = [&](int display) {
         if (display < 1) {
             add_lossy(result, "repeat_close_unmatched", "反复结束在小节左缘但前面没有小节，未写出");
             return;
         }
         repeat_close[display] = repeat_times(meta, display);
+    };
+    const auto place_barline = [&](const skeleton::BarlineMark& bar, BarlineStyle style) {
+        // 双/终小节线画在 boundary 的右侧；side=start 表示它属于前一格右缘。
+        const int target =
+            bar.side == skeleton::BarlineSide::kEnd ? bar.measure : bar.measure - 1;
+        if (target < 1) {
+            add_lossy(result, "barline_unmatched", "小节线在首格左缘，前面没有小节可写");
+            return;
+        }
+        barline_style[target] = style;
+        if (style == BarlineStyle::kFinal) {
+            ++final_bar_downgraded;
+        }
     };
     for (const skeleton::BarlineMark& bar : meta.barlines) {
         if (bar.measure < 1) {
@@ -180,8 +194,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         case skeleton::BarlineKind::kSingle:
             break;
         case skeleton::BarlineKind::kDouble:
+            place_barline(bar, BarlineStyle::kDouble);
+            break;
         case skeleton::BarlineKind::kFinal:
-            ++double_or_final_bar;
+            place_barline(bar, BarlineStyle::kFinal);
             break;
         case skeleton::BarlineKind::kRepeatStart:
             if (bar.side == skeleton::BarlineSide::kStart) {
@@ -208,9 +224,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             break;
         }
     }
-    if (double_or_final_bar > 0) {
-        add_lossy(result, "double_final_barline_dropped",
-                  "double/final 小节线未写出（" + std::to_string(double_or_final_bar) + " 处）");
+    if (final_bar_downgraded > 0) {
+        // GP5 header 只有 double 位（0x80），没有独立 final 类型；按 double 写出并明确告知。
+        result.warnings.push_back("GP5 无独立 final 小节线，按 double 写出（" +
+                                  std::to_string(final_bar_downgraded) + " 处）");
     }
 
     // 结尾反复（volta）：pass 从 1 起，映射到 repeatAlternative 的位掩码。
@@ -314,6 +331,12 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             const auto alt_it = alternative.find(crop.index);
             if (alt_it != alternative.end()) {
                 measure.repeat_alternative = alt_it->second;
+            }
+            if (offset == count - 1) {
+                const auto style_it = barline_style.find(crop.index);
+                if (style_it != barline_style.end()) {
+                    measure.barline = style_it->second;
+                }
             }
             // 节奏接线：音高/是否有音来自 TAB；时值用拍号拍网格量化（每格一个标准时值）。
             // 明确休止/多小节展开填休止；TAB 读取失败（abstain）或没有 MeasureData 时留空，
