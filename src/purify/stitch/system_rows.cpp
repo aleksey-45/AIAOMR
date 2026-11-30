@@ -1454,6 +1454,9 @@ struct RowAssembler {
     bool collect();
     void authority();
     void coverage();
+    void dedupe_and_order();
+    void write_assembly_json();
+    bool output_row_has_number(const RowCandidate& row);
     std::optional<StitchOutput> pair_and_merge();
     void record_covered(std::size_t partial_index, const RowRef& partial, const RowRef& complete);
     void record_unmerged(std::size_t partial_index, const RowRef& partial,
@@ -1499,6 +1502,9 @@ struct RowAssembler {
     int assembly_candidate_edges{0};
     int assembly_matched{0};
     int assembly_duplicates{0};
+    std::vector<RowCandidate> rows;
+    std::vector<const RowCandidate*> ordered_rows;
+    std::vector<std::pair<RowRef, RowRef>> duplicate_pairs;
     std::span<const common::Image> images;
     std::span<const Mask> masks;
     const PurifyOptions& options;
@@ -2250,23 +2256,7 @@ std::optional<StitchOutput> RowAssembler::pair_and_merge() {
     // 3) 完整行 + 合并行一起做内容去重。
     return std::nullopt;
 }
-StitchOutput RowAssembler::run() {
-    if (images.empty()) {
-        return out;
-    }
-    if (!collect()) {
-        return out;
-    }
-
-    // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
-    authority();
-
-    coverage();
-
-    if (auto fallback = pair_and_merge()) {
-        return std::move(*fallback);
-    }
-
+void RowAssembler::dedupe_and_order() {
     std::vector<RowCandidate> candidates;
     candidates.reserve(complete_rows.size() + merged_rows.size());
     for (const RowRef& ref : complete_rows) {
@@ -2278,16 +2268,16 @@ StitchOutput RowAssembler::run() {
     for (RowCandidate& merged : merged_rows) {
         candidates.push_back(std::move(merged));
     }
-    std::vector<std::pair<RowRef, RowRef>> duplicate_pairs;
+    duplicate_pairs.clear();
     std::vector<double> duplicate_nccs;
-    const std::vector<RowCandidate> rows = dedupe_rows(
+    rows = dedupe_rows(
         frames, candidates, out.warnings, nullptr, &duplicate_pairs, &duplicate_nccs,
         prior.staff_spacing);
     // 输出行是否有号行：单帧行用号行条墨迹率（FragmentInfo.number_ink），
     // 合并行用样本顶部 1/4 条带的墨迹率；不再用“任意一个墨点”判定。
     // 行序：内容键全局排序——行内容 hash + 线数/竖线序列/弦距结构证据，与输入帧序无关；
     // 同内容行已在上游去重，key 相同则保持稳定相对位置（无号行不因排序丢上下文）。
-    std::vector<const RowCandidate*> ordered_rows;
+    ordered_rows.clear();
     ordered_rows.reserve(rows.size());
     for (const RowCandidate& row : rows) {
         ordered_rows.push_back(&row);
@@ -2305,23 +2295,6 @@ StitchOutput RowAssembler::run() {
               [&](const RowCandidate* left, const RowCandidate* right) {
                   return row_content_key(*left) < row_content_key(*right);
               });
-    const auto output_row_has_number = [&](const RowCandidate& row) {
-        if (row.merged) {
-            return merged_row_has_number_strip(row.sample, row.meta.y1, row.meta.top_ink);
-        }
-        for (const FragmentInfo& info : complete_fragments) {
-            if (info.frame != row.frame || info.band != row.band) {
-                continue;
-            }
-            const SystemBand& band = frames[row.frame].bands[row.band];
-            const int strip_rows = band.first_line_centers.empty()
-                                       ? 0
-                                       : std::max(0, band.first_line_centers.front() - band.y0);
-            return number_row_strip_ink_present(frames[row.frame].samples[row.band],
-                                                strip_rows, info.number_ink);
-        }
-        return false;
-    };
     for (std::size_t index = 0; index < duplicate_pairs.size(); ++index) {
         const RowRef& dropped = duplicate_pairs[index].first;
         const RowRef& kept = duplicate_pairs[index].second;
@@ -2407,6 +2380,26 @@ StitchOutput RowAssembler::run() {
     pack_rows_to_pages(ordered_rows, frames, images, masks, page_width, max_stitch_height,
                        pack_stats, out, row_count);
 
+}
+bool RowAssembler::output_row_has_number(const RowCandidate& row) {
+    if (row.merged) {
+        return merged_row_has_number_strip(row.sample, row.meta.y1, row.meta.top_ink);
+    }
+    for (const FragmentInfo& info : complete_fragments) {
+        if (info.frame != row.frame || info.band != row.band) {
+            continue;
+        }
+        const SystemBand& band = frames[row.frame].bands[row.band];
+        const int strip_rows = band.first_line_centers.empty()
+                                   ? 0
+                                   : std::max(0, band.first_line_centers.front() - band.y0);
+        return number_row_strip_ink_present(frames[row.frame].samples[row.band], strip_rows,
+                                            info.number_ink);
+    }
+    return false;
+}
+
+void RowAssembler::write_assembly_json() {
     // ---- M1 assembly：output_rows + metrics + 顶层 JSON（只读诊断，不改输出）----
     common::Json assembly_output_rows = common::Json::array();
     int rows_without_number = 0;
@@ -2480,6 +2473,28 @@ StitchOutput RowAssembler::run() {
     assembly["output_rows"] = std::move(assembly_output_rows);
     assembly["metrics"] = std::move(assembly_metrics);
     out.assembly_json = common::write_json_string(assembly);
+}
+
+StitchOutput RowAssembler::run() {
+    if (images.empty()) {
+        return out;
+    }
+    if (!collect()) {
+        return out;
+    }
+
+    // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
+    authority();
+
+    coverage();
+
+    if (auto fallback = pair_and_merge()) {
+        return std::move(*fallback);
+    }
+
+    dedupe_and_order();
+
+    write_assembly_json();
     return out;
 }
 
