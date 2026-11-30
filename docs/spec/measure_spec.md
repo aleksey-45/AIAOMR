@@ -356,6 +356,59 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    但 hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
 6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
 
+## 配置默认值（`configs/measure.toml`，`ReadOptions`/`MeasureThresholds`）
+
+`ReadOptions` / `MeasureThresholds` / `RestThresholds::Global` 的逐键默认值与
+`configs/measure.toml`、`include/aiaomr/measure/api.hpp` 的 struct 默认值三方一致，
+由 `tools/check_config_defaults.py` 校验。`[measure]` 段里 `*_deg` 的长度单位是
+**TAB 弦距**、面积单位是弦距²；`[measure.rests]` 段里长度单位是五线间距 deg、面积单位是
+deg²（与文件头口径一致）。TOML 不含 `[measure.rests.types.<kind>]` 逐类休止阈值，
+那部分用 `RestTypeSpec` 的 struct 默认表。
+
+### `[measure]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `enable_ai_review` | `false` | M3 恒 false；为 true 时 read_measure 加 warning，不调 AI |
+| `tab_band_pad_deg` | `0.5` | tab_lines 带上下各放宽（弦距） |
+| `tab_block_width_min_deg` | `0.25` | 数字块宽带下限（弦距） |
+| `tab_block_width_max_deg` | `0.8` | 数字块宽带上限（弦距） |
+| `tab_block_height_min_deg` | `0.68` | 数字块高带下限（弦距） |
+| `tab_block_height_max_deg` | `1` | 数字块高带上限（弦距） |
+| `tab_block_min_area_deg2` | `0.03` | 数字块面积下限（弦距^2） |
+| `tab_glyph_gap_deg` | `0.35` | 同块多字形合并的最大间隙（弦距） |
+| `tab_max_glyphs` | `2` | 一个数字块最多字形数（两位品味数） |
+| `tab_string_center_max_deg` | `0.5` | 块中心离最近弦线超过该值不判弦号（弦距） |
+| `tab_slide_height_ratio` | `0.82` | 滑弦斜线剔除：高 < 同弦中位高 x 该比例 |
+| `tab_slide_width_ratio` | `0.9` | 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例 |
+| `tab_slide_min_angle_deg` | `20` | 斜线角度下限（更小是弦线） |
+| `tab_slide_max_angle_deg` | `75` | 斜线角度上限（更大是小节线/符干） |
+| `tab_slide_min_length_deg` | `0.5` | 最短斜线长度；Hough 也用它做 minLineLength |
+| `tab_slide_max_link_gap_deg` | `1.2` | 斜线到数字块的最大水平间隙 |
+| `tab_slide_max_center_dy_deg` | `1.5` | 斜线中心与数字块中心的最大纵向偏差 |
+| `tab_slide_self_overlap` | `0.5` | 线段外接框与数字块重叠比例超过即视为数字笔画 |
+| `tab_slide_hough_gap_deg` | `0.2` | Hough 断线间隙（也是 Hough 投票阈值系数） |
+| `glyph_template_width` | `16` | 归一化模板宽（px） |
+| `glyph_template_height` | `24` | 归一化模板高（px） |
+| `glyph_accept_min` | `0.75` | 模板分下限（0..1） |
+| `glyph_margin_min` | `0.02` | 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02） |
+| `column_chord_gap_deg` | `0.5` | 相邻数字块中心 x 差 <= 该值（弦距）视为同一列/和弦 |
+
+### `[measure.rests]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `band_pad_deg` | `0.5` | 谱表带上下余量 |
+| `line_row_pad_px` | `1` | 谱线行忽略半径（px） |
+| `merge_overlap` | `0.35` | 碎片合并：x 重叠比例下限 |
+| `merge_gap_deg` | `0.6` | 碎片合并：纵向间隙上限 |
+| `min_area_deg2` | `0.02` | 全局噪声底；每类 area 见 types |
+| `min_width_deg` | `0.35` | — |
+| `max_width_deg` | `1.7` | — |
+| `min_height_deg` | `0.18` | — |
+| `max_height_deg` | `3.6` | — |
+| `tab_pad_deg` | `0.55` | 下方 TAB 数字窗口外扩 |
+
 ## 量纲与常数（M-74 审计修订）
 
 - 长度统一用 `deg`（五线间距）；面积一律 `deg² = deg*deg`，禁止把 `deg` 当面积（`flag_scan`

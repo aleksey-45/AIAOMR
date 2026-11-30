@@ -234,6 +234,7 @@ segments → dedupe → stitch → crop → page
 | `enable_deskew` | true | 是否去斜 |
 | `min_deskew_deg` | 0.5 | 小于不转 |
 | `max_deskew_deg` | 5.0 | 大于不转，记 warning |
+| `enable_denoise` | true | normalize：3x3 中值去噪（可关闭；关闭后只统一 RGB） |
 | `min_overlap` | 0.05 | V/S 最小拼接重叠 |
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
@@ -245,6 +246,9 @@ segments → dedupe → stitch → crop → page
 | `max_input_downscale` | 2.0 | V/S 缩小倍数上限 |
 | `max_pages` | 64 | 单次输出页数上限 |
 | `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
+| `preserve_input_pages` | true | V `ordered_sequence`：输入页边界=输出页边界（每个输入图/帧独立成页；同帧内仍按 `max_side` 切） |
+| `music_roi_trim` | false | 有序 V 前置清理：裁掉谱线 ROI 外的标题/播放器/网页 UI，并抹白 ROI 内 UI（默认关，保持旧输出） |
+| `stitch_domain` | `"ordered_sequence"` | 输入域显式声明：`scan` / `ordered_sequence` / `video_row`（禁止按文件名/帧数猜） |
 | `detect_systems` | false | 产出 `pages[].systems`（系统行契约见 `purify_system_contract_spec.md`） |
 | `restack` | false | 重排成“只含乐谱行”的页；需要 `detect_systems` |
 | `system_margin_deg` | 1.2 | core 上下冗余白边（× deg） |
