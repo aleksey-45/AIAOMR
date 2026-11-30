@@ -140,15 +140,16 @@ std::optional<DurationValue> head_duration(const measure::NoteHead& head,
 int confirmed_dot_count(const measure::StaffSymbols& symbols, int head_index, double deg) {
     const measure::NoteHead& head = symbols.noteheads[static_cast<std::size_t>(head_index)];
     const double right = static_cast<double>(head.box.x + head.box.width);
-    const double min_dot_px = std::max(4.0, 0.25 * deg);
+    // 附点直径相对符头宽高约 0.3–0.45；3–5px 的梁边碎屑只占 0.2 以下，按比例滤掉。
+    const double min_dot_width = 0.25 * static_cast<double>(std::max(1, head.box.width));
+    const double min_dot_height = 0.25 * static_cast<double>(std::max(1, head.box.height));
     int count = 0;
     for (const measure::DotMark& dot : symbols.dots) {
         if (dot.notehead_index != head_index) {
             continue;
         }
-        // 视频帧会把梁边/墨点碎屑检成 3–5px 的"点"；真附点在这个尺度下 >= 7px。
-        if (static_cast<double>(dot.box.width) < min_dot_px ||
-            static_cast<double>(dot.box.height) < min_dot_px) {
+        if (static_cast<double>(dot.box.width) < min_dot_width ||
+            static_cast<double>(dot.box.height) < min_dot_height) {
             continue;
         }
         // 附点必须紧贴符头右侧（0–0.7deg）且纵向接近符头中心；梁边/噪声小点不算。

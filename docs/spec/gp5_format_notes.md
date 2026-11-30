@@ -180,6 +180,7 @@ TAB 列按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全�
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
   `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_column_unmatched`、
+  `tie_dropped`（tie 与前一同弦音不同品时降为普通音，不写坏 tie）、
   `rhythm_unknown_duration`、`rhythm_double_dot`、`multi_rest_beat_unsupported`。
   反复结束已检出但次数不可读时按 x2 写出并记 warning（不 lossy；用户可在 GP 里改）。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
