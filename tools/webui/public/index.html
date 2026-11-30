@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIAOMR · 贝斯谱图片 → GP5</title>
+<style>
+  :root { --bg:#0d1117; --panel:#161b22; --line:#30363d; --text:#e6edf3; --muted:#8b949e; --accent:#2f81f7; --ok:#3fb950; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:radial-gradient(1200px 600px at 20% -10%, #1f6feb22, transparent), var(--bg); color:var(--text);
+         font:15px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; min-height:100vh; }
+  .wrap { width:min(920px, calc(100% - 48px)); margin:0 auto; padding:48px 0 64px; }
+  header h1 { font-size:28px; margin:0 0 6px; letter-spacing:.5px; }
+  header p { margin:0; color:var(--muted); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:22px; margin-top:22px; }
+  .drop { border:1.5px dashed #3d444d; border-radius:12px; padding:34px 20px; text-align:center; cursor:pointer;
+          transition:.2s; color:var(--muted); }
+  .drop:hover, .drop.over { border-color:var(--accent); background:#2f81f70d; color:var(--text); }
+  .drop b { color:var(--accent); }
+  .previews { display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:12px; margin-top:16px; }
+  .thumb { position:relative; border:1px solid var(--line); border-radius:10px; overflow:hidden; background:#0b0f14; aspect-ratio:3/4; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb span { position:absolute; left:6px; bottom:6px; font-size:11px; background:#000a; padding:1px 6px; border-radius:6px; }
+  .thumb button { position:absolute; right:6px; top:6px; border:0; background:#000a; color:#fff; border-radius:6px;
+                  width:22px; height:22px; cursor:pointer; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; margin-top:18px; }
+  label { display:flex; flex-direction:column; gap:6px; font-size:13px; color:var(--muted); }
+  select, input[type=text] { background:#0d1117; color:var(--text); border:1px solid var(--line); border-radius:8px;
+                             padding:9px 11px; min-width:190px; font-size:14px; }
+  .actions { display:flex; gap:12px; align-items:center; margin-top:22px; }
+  button.primary { background:var(--accent); color:#fff; border:0; border-radius:9px; padding:11px 22px;
+                   font-size:15px; font-weight:600; cursor:pointer; }
+  button.primary:disabled { opacity:.5; cursor:not-allowed; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); border-radius:9px;
+                 padding:10px 16px; cursor:pointer; }
+  .status { margin-top:18px; padding:14px 16px; border-radius:10px; border:1px solid var(--line); background:#0d1117;
+            color:var(--muted); display:none; white-space:pre-wrap; font-family:ui-monospace, Consolas, monospace; font-size:13px; }
+  .result { display:none; margin-top:20px; border:1px solid #23863666; background:#23863614; border-radius:12px; padding:18px; }
+  .result h2 { margin:0 0 8px; font-size:18px; color:var(--ok); }
+  .result a { display:inline-block; margin-top:10px; background:var(--ok); color:#08120a; text-decoration:none;
+              padding:10px 18px; border-radius:9px; font-weight:700; }
+  .meta { color:var(--muted); font-size:13px; }
+  footer { margin-top:26px; color:#6e7681; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AIAOMR</h1>
+    <p>贝斯谱图片 → 可编辑 Guitar Pro 5（.gp5）</p>
+  </header>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <b>点击选择</b>或拖入贝斯谱图片（支持多张；P 扫描页 / V 视频帧）
+      <input id="file" type="file" accept="image/*" multiple hidden>
+    </div>
+    <div class="previews" id="previews"></div>
+
+    <div class="row">
+      <label>输入类型
+        <select id="class">
+          <option value="P">P · 扫描页</option>
+          <option value="V">V · 视频帧</option>
+        </select>
+      </label>
+      <label>曲名（可选）
+        <input id="song" type="text" placeholder="默认 aiaomr">
+      </label>
+    </div>
+
+    <div class="actions">
+      <button class="primary" id="run" disabled>生成 GP5</button>
+      <button class="ghost" id="clear">清空</button>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="result" id="result">
+      <h2>完成</h2>
+      <div class="meta" id="meta"></div>
+      <a id="download" href="#" download>下载 .gp5</a>
+    </div>
+  </div>
+
+  <footer>离线运行 · 本地 CLI · 输出为 native GP5；lossy/不完整会以统计字段显示。</footer>
+</div>
+
+<script>
+const state = { files: [] };
+const $ = (id) => document.getElementById(id);
+const drop = $("drop"), fileInput = $("file"), previews = $("previews"), runBtn = $("run");
+const statusBox = $("status"), resultBox = $("result"), download = $("download"), meta = $("meta");
+
+function refresh() {
+  runBtn.disabled = state.files.length === 0;
+  runBtn.textContent = state.files.length ? `生成 GP5（${state.files.length} 张）` : "生成 GP5";
+  previews.innerHTML = "";
+  state.files.forEach((file, index) => {
+    const node = document.createElement("div");
+    node.className = "thumb";
+    node.innerHTML = `<img src="${file.preview}" alt=""><span>${index + 1}</span><button title="移除">×</button>`;
+    node.querySelector("button").onclick = () => { state.files.splice(index, 1); refresh(); };
+    previews.appendChild(node);
+  });
+}
+
+function addFiles(fileList) {
+  for (const file of fileList) {
+    if (!file.type.startsWith("image/")) continue;
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.files.push({ name: file.name, dataUrl: reader.result, preview: reader.result });
+      refresh();
+    };
+    reader.readAsDataURL(file);
+  }
+}
+
+drop.onclick = () => fileInput.click();
+drop.ondragover = (event) => { event.preventDefault(); drop.classList.add("over"); };
+drop.ondragleave = () => drop.classList.remove("over");
+drop.ondrop = (event) => { event.preventDefault(); drop.classList.remove("over"); addFiles(event.dataTransfer.files); };
+fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ""; };
+$("clear").onclick = () => { state.files = []; resultBox.style.display = "none"; statusBox.style.display = "none"; refresh(); };
+
+runBtn.onclick = async () => {
+  if (!state.files.length) return;
+  runBtn.disabled = true;
+  resultBox.style.display = "none";
+  statusBox.style.display = "block";
+  statusBox.textContent = "正在上传并识别…";
+  try {
+    const response = await fetch("/api/convert", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        class: $("class").value,
+        song: $("song").value.trim(),
+        files: state.files.map(({ name, dataUrl }) => ({ name, dataUrl })),
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "生成失败");
+    statusBox.textContent = (data.log || []).join("\n") || "完成";
+    const summary = data.summary || {};
+    meta.textContent = `measures=${summary.measures ?? "?"} · bytes=${summary.bytes ?? "?"} · incomplete_beats=${summary.incomplete_beats ?? 0} · lossy=${summary.lossy ? "true" : "false"}`;
+    download.href = data.download;
+    download.download = `${data.song}.gp5`;
+    resultBox.style.display = "block";
+  } catch (error) {
+    statusBox.textContent = `失败：${error.message}`;
+  } finally {
+    runBtn.disabled = false;
+    refresh();
+  }
+};
+
+refresh();
+</script>
+</body>
+</html>
