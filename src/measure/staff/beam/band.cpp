@@ -5,11 +5,61 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
 namespace aiaomr::measure::detail::staff {
 namespace beam {
+
+namespace {
+
+// 谱线竖向光栅在二值图里约 1–2px；梁与谱线贴在一起时 dark_runs_y 会把这段并进 run，
+// 厚度多出 1–2px 而被过厚闸拒。这里只从 run 两端剥掉谱线行，不擦图、不改其它列。
+constexpr double kStaffLineEdgeTolPx = 1.0;
+// 救援只在“1–2px 谱线光栅”这一失败模式下启用：整页实测谱线光栅 >2px（V 视频压缩等）
+// 时并线机理不同，剥线后几何不可靠，保持原判，避免波及其它单元的梁。
+constexpr int kMaxStaffLineRasterPx = 2;
+
+struct EdgeTrim {
+    bool changed{false};
+    int max_rows_cut{0};
+};
+
+EdgeTrim trim_staff_line_edges(std::vector<LayerColumn>& columns,
+                               const std::vector<float>& staff_lines) {
+    EdgeTrim result;
+    if (staff_lines.empty()) {
+        return result;
+    }
+    for (LayerColumn& column : columns) {
+        int top = column.top;
+        int bottom = column.bottom;
+        while (top <= bottom && is_staff_line_row(top, staff_lines, kStaffLineEdgeTolPx)) {
+            ++top;
+        }
+        while (bottom >= top && is_staff_line_row(bottom, staff_lines, kStaffLineEdgeTolPx)) {
+            --bottom;
+        }
+        if (bottom < top) {
+            // 整段都落在谱线上：不是梁，保持原判、不救援。
+            return {};
+        }
+        result.max_rows_cut =
+            std::max({result.max_rows_cut, top - column.top, column.bottom - bottom});
+        if (top == column.top && bottom == column.bottom) {
+            continue;
+        }
+        column.top = top;
+        column.bottom = bottom;
+        column.thickness = bottom - top + 1;
+        result.changed = true;
+    }
+    return result;
+}
+
+} // namespace
 
 std::array<common::PointF, 4> band_quad(const Band& band) {
     const double half = 0.5 * band.vertical_thickness;
@@ -105,6 +155,11 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
     const double cos_slope = 1.0 / std::sqrt(1.0 + a * a);
     const double thickness = median(filtered) * cos_slope;
     if (thickness < adaptive.thickness_min_px || thickness > adaptive.thickness_max_px) {
+        // 过厚与过薄分开计数：只有“过厚”可能是梁与谱线竖直相邻把谱线并进 run，
+        // 由 build_band_or_pair_staffline_retry 决定是否剥谱线重试。
+        if (thickness > adaptive.thickness_max_px) {
+            ++adaptive.rej_thickness_over;
+        }
         ++adaptive.rej_thickness;
         return false;
     }
@@ -147,6 +202,51 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
     out.coverage = polygon_ink_coverage(binary, band_quad(out), options.min_column_coverage,
                                         options.min_column_fraction);
     return out.coverage >= options.min_ink_coverage;
+}
+
+bool build_band_or_pair_staffline_retry(std::vector<LayerColumn> columns, const cv::Mat& binary,
+                                        double deg, const StaffSymbolOptions::Beams& options,
+                                        BeamAdaptive& adaptive, double stem_width_deg,
+                                        const std::vector<float>& staff_lines, Band& out) {
+    const int over_before = adaptive.rej_thickness_over;
+    if (build_band_or_pair(columns, binary, deg, options, adaptive, stem_width_deg, out)) {
+        return true;
+    }
+    // 只有“过厚”被拒的 band 才可能由谱线并入 run 解释；过薄/列数/斜率/ratio 等拒因保持原判。
+    if (adaptive.rej_thickness_over == over_before || staff_lines.empty()) {
+        return false;
+    }
+    std::vector<LayerColumn> trimmed = columns;
+    const EdgeTrim trim = trim_staff_line_edges(trimmed, staff_lines);
+    if (!trim.changed || trim.max_rows_cut > kMaxStaffLineRasterPx) {
+        return false;
+    }
+    const StaffLineThickness line = measure_staff_line_thickness_px(binary, staff_lines);
+    if (line.px <= 0.0 || line.px > static_cast<double>(kMaxStaffLineRasterPx)) {
+        return false;
+    }
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::vector<double> before;
+        std::vector<double> after;
+        for (std::size_t i = 0; i < columns.size(); ++i) {
+            before.push_back(static_cast<double>(columns[i].thickness));
+            after.push_back(static_cast<double>(trimmed[i].thickness));
+        }
+        std::fprintf(stderr,
+                     "[beam-line-retry] x=[%d,%d] n=%zu th=%.2f->%.2f cut=%d line_px=%.1f "
+                     "bounds=[%.2f,%.2f]\\n",
+                     columns.front().x, columns.back().x, columns.size(), median(before),
+                     median(after), trim.max_rows_cut, line.px, adaptive.thickness_min_px,
+                     adaptive.thickness_max_px);
+    }
+    if (!build_band_or_pair(std::move(trimmed), binary, deg, options, adaptive, stem_width_deg,
+                            out)) {
+        return false;
+    }
+    // 第一次的过厚拒收已被本次成功覆盖，回退诊断计数，避免日志把已救回的带算成拒收。
+    --adaptive.rej_thickness;
+    --adaptive.rej_thickness_over;
+    return true;
 }
 
 bool same_band(const Band& left, const Band& right, int max_column_gap, double deg) {

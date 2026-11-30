@@ -58,6 +58,8 @@ struct BeamAdaptive {
     int rej_columns{0};
     int rej_width{0};
     int rej_thickness{0};
+    // 过厚拒收的子计数：只有这类拒收可能是梁与谱线竖直相邻、谱线并入 run 所致。
+    int rej_thickness_over{0};
     int rej_slope{0};
     int rej_ratio{0};
     int rej_assign_single{0};
@@ -91,9 +93,17 @@ bool build_band_or_pair(std::vector<LayerColumn> columns, const cv::Mat& binary,
                         const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
                         double stem_width_deg, Band& out);
 
-// 相邻同向 stem 自由端连线：沿斜线取各层列并切成梁带候选。
-void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems, int left,
-               int right, const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+// 谱线污染救援：仅当 build_band_or_pair 因“过厚”拒收时，把与谱线同行的 run 两端像素
+// 剥掉后重试一次。梁贴着谱线时谱线光栅会被算进厚度；已通过或其它原因拒收的 band 不变。
+bool build_band_or_pair_staffline_retry(std::vector<LayerColumn> columns, const cv::Mat& binary,
+                                        double deg, const StaffSymbolOptions::Beams& options,
+                                        BeamAdaptive& adaptive, double stem_width_deg,
+                                        const std::vector<float>& staff_lines, Band& out);
+
+// 相邻同向 stem 自由端连线：沿斜线取各层列并切成梁带候选。staff_lines 只供谱线污染救援。
+void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
+               const std::vector<Stem>& stems, int left, int right,
+               const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
                std::vector<Band>& bands);
 
 // 两条梁带在 x 重叠/邻近处 y 差在容差内即可合并。

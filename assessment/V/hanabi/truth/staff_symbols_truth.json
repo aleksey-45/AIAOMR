@@ -3996,9 +3996,9 @@
     }
    ],
    "counts": {
-    "beams": 4
+    "beams": 5
    },
-   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+   "counts_note": "目视源图核实：第 1 组（附点八分 + 16 分）有贴谱线的主梁 + 16 分次梁，共 5 条；此前 override=4 漏计了贴谱线的主梁"
   },
   {
    "index": 89,
@@ -4099,9 +4099,9 @@
     }
    ],
    "counts": {
-    "beams": 2
+    "beams": 3
    },
-   "counts_note": "V 视频源该小节中间斜梁组只画单梁（目视 PNG 核实），GP5 truth 的自动成组多算 1 条 partial beam"
+   "counts_note": "目视源图核实：第 1 组（附点八分 + 16 分）有主梁 + 贴谱线的 16 分次梁，共 3 条；此前 override=2 漏计了贴谱线的次梁"
   },
   {
    "index": 90,
