@@ -1427,10 +1427,23 @@ void pack_rows_to_pages(const std::vector<const RowCandidate*>& ordered_rows,
     }
 }
 
-StitchOutput stitch_systems_rows(std::span<const common::Image> images,
-                                 std::span<const Mask> masks, const PurifyOptions& options,
-                                 int* row_count) {
+// row 模式组装器：把 1000+ 行的 stitch_systems_rows 按阶段拆成成员函数；
+// 输入/输出/跨阶段状态放成员，阶段内临时量仍留在函数里。
+struct RowAssembler {
+    RowAssembler(std::span<const common::Image> images_in, std::span<const Mask> masks_in,
+                 const PurifyOptions& options_in, int* row_count_in)
+        : images(images_in), masks(masks_in), options(options_in), row_count(row_count_in) {}
+
+    StitchOutput run();
+
+    std::span<const common::Image> images;
+    std::span<const Mask> masks;
+    const PurifyOptions& options;
+    int* row_count;
     StitchOutput out;
+};
+
+StitchOutput RowAssembler::run() {
     if (images.empty()) {
         return out;
     }
@@ -2395,10 +2408,15 @@ StitchOutput stitch_systems_rows(std::span<const common::Image> images,
     assembly["output_rows"] = std::move(assembly_output_rows);
     assembly["metrics"] = std::move(assembly_metrics);
     out.assembly_json = common::write_json_string(assembly);
-    out.assembly_json = common::write_json_string(assembly);
     return out;
 }
 
+StitchOutput stitch_systems_rows(std::span<const common::Image> images,
+                                 std::span<const Mask> masks, const PurifyOptions& options,
+                                 int* row_count) {
+    RowAssembler assembler(images, masks, options, row_count);
+    return assembler.run();
+}
 // 相邻帧“画面重叠”得分（与 order.cpp 的 order_score 同口径，但先做行投影粗搜）：
 // 1) 行墨迹投影做 1D 互相关，取几个候选重叠行数；
 // 2) 每个候选用列抽样（保留原始行分辨率）算 2D NCC，取最大。
