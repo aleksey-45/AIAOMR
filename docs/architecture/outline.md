@@ -107,10 +107,16 @@ aiaomr/
   不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
 - 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
   判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
-- 装配分两步：`assemble_layout` 先填全局信息/多小节展开/拍号/调号/反复/结尾（beats 留空）；
-  节奏层产出 `Beat` 后再填 beats。装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/metadata。
+- 装配：`assemble_layout` 填全局信息/多小节展开/拍号/调号/反复/结尾，并在**可读格**用
+  `MeasureData.columns` 填 beats：
+  - 音高/是否有音符来自 TAB（`TabColumn/TabNote`，滑音/闷音/tie 映射到 writers）；
+  - 时值用拍号拍网格量化：拍数 × 最小细分，每格一个标准时值（通拍/八分/十六分/三十二分），
+    空格写休止；多小节休止展开写整拍休止；TAB abstain/无 MeasureData 的格仍留空。
+  - 这是**近似节奏**（不是逐音真实时值），装配结果附 warning；真实节奏层待后续接入。
+  - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/metadata。
 - 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
   统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
+  当前已知 strict 阻断项：double/final 小节线、反复次数不可读、缺拍号、节奏网格无法落位。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。
 - 先写 `<out>.gp5.tmp` 再原子改名；失败返回 `E_WRITE`。
