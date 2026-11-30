@@ -6,6 +6,8 @@
 > 证据：旧版审计见 [survey/](survey/README.md)；旧版唯一权威规范为
 > [`archive/aiaomr-python-v0/docs/spec-v3.md`](../../archive/aiaomr-python-v0/docs/spec-v3.md)（下称"旧 spec"），
 > 现状见 [`archive/aiaomr-python-v0/docs/current-state.md`](../../archive/aiaomr-python-v0/docs/current-state.md)。
+> 注意：旧版代码只保留在本地（`archive/` 已被 `.gitignore` 排除、不入库），上述链接与各报告里的
+> `../../archive/...` 仅作历史记录，无本地归档时不可打开。
 > 冲突处理：**对外契约**（IR v3、事件流 v1、CLI、退出码、成本口径）以旧 spec 为基线；
 > **内部结构**以本文为准。任何偏离都要写进 §8.4 的"已知偏离清单"并配新 golden。
 > 变更控制：新增/推翻架构决策必须改本文的 §3 决策表并留下 ADR 编号；不得只改代码。

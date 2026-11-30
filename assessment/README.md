@@ -29,7 +29,7 @@ assessment 有值就原样传 CLI `--stitch-domain`（purify 拼接域）。当�
 
 ## 缺口
 
-- `rokunen`（六兆年）：`archive/out/p1/六兆年/truth.json` 存在，但 `input/` 图片缺失，
+- `rokunen`（六兆年）：本地归档 `archive/out/p1/六兆年/truth.json` 存在（`archive/` 不入库），但 `input/` 图片缺失，
   暂不建单元；补齐 7 张图后可建 `assessment/P/rokunen/`。
 - `yuai` / `stay_with_me`：没有 truth，只能做 smoke/人工抽查，不进入准确率门。
 

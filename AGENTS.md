@@ -25,7 +25,8 @@ PyGuitarPro 只作 dev 测试 oracle（不进运行链）。
 
 ### 1.1 仓库入口
 
-代码/文档/语料/评估入口见 `README.md` 与 `docs/architecture/outline.md`；`build/`、`third_party/`、`archive/out/` 不入库。
+代码/文档/语料/评估入口见 `README.md` 与 `docs/architecture/outline.md`；`build/`、`third_party/`、`archive/` 不入库
+（旧 Python 版 v0 只保留在本地作 oracle）。
 
 ### 1.4 当前阶段
 
@@ -35,7 +36,7 @@ PyGuitarPro 只作 dev 测试 oracle（不进运行链）。
 （docs/plan/20261124accidental_dot_plan.md）；节奏（时值/Beat）暂停，待重新设计。下一步按 outline §5：
 M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M5 V/S。
 
-不要把旧版数字当新仓库验收：旧精度/耗时依赖已归档的 `archive/out/`，新基线必须自己重冻（outline §1.1、§5）。
+不要把旧版数字当新仓库验收：旧精度/耗时依赖已归档的 `archive/out/`（本地，不入库），新基线必须自己重冻（outline §1.1、§5）。
 
 ## 2. 提示
 
@@ -67,7 +68,7 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 
 ### 2.3 边界与红线
 
-- **不修改 `archive/`**：旧代码只作参照/oracle；发现旧 bug 记录到 `survey/` 或 issue，不直接改。
+- **不修改本地 `archive/`（不入库）**：旧代码只作参照/oracle；发现旧 bug 记录到 `survey/` 或 issue，不直接改。
 - **不把原始高分辨率整页发给 AI**：recognition 只发降采样缩略图（默认长边 ≤1600、≤1.2 MP）；
   其它层不送图；AI 不生成 IR、不写文件。
 - **不猜**：判不准返回 `Abstain{reason}`；程序不补音符、不补休止、不猜时值。

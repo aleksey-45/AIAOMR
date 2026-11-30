@@ -33,3 +33,6 @@ test_tmp/
 
 # 参赛提交材料/官方模板：只放本地，不进代码仓库
 docs/submission/
+
+# 旧 Python 版（v0）：只保留在本地作 oracle，不入库
+archive/
