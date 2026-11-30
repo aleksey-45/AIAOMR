@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "review_index.hpp"
 
 namespace aiaomr::cli {
 namespace {
@@ -548,7 +549,7 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
                                  const measure::StaffSymbols& symbols,
                                  const std::filesystem::path& path) {
     common::ReviewDoc doc;
-    doc.layer = "staff";
+    doc.layer = review_stage_layer(ReviewStage::kStaff);
     common::ReviewPage page;
     page.file = path.filename().string();
     // 单行：符号是 staff_image 坐标；多行：符号已是整格裁片坐标，底图用 crop.image。
@@ -757,11 +758,15 @@ std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
         }
     }
     if (measure_result != nullptr) {
-        for (const measure::MeasureData& data : measure_result->measures) {
-            data_by_index[data.index] = &data;
-        }
-        for (const measure::RestData& data : measure_result->rests) {
-            rests_by_index[data.index] = &data;
+        // 单一 cells 容器：逐格取有对应子结果的数据建索引；旧的“两个独立 vector 同下标”
+        // 不再存在，这里按子结果自身的 index 建 map，口径与旧遍历一致。
+        for (const measure::MeasureCell& cell : measure_result->cells) {
+            if (cell.measure.has_value()) {
+                data_by_index[cell.measure->index] = &*cell.measure;
+            }
+            if (cell.rests.has_value()) {
+                rests_by_index[cell.rests->index] = &*cell.rests;
+            }
         }
     }
 
@@ -874,16 +879,11 @@ void write_page_review(const purify::PurifiedSet& purified,
                        ReviewStage stage,
                        const fs::path& dir,
                        std::size_t max_pages) {
-    const char* stage_name =
-        stage == ReviewStage::kPurify
-            ? "purify"
-            : (stage == ReviewStage::kSkeleton
-                   ? "skeleton"
-                   : (stage == ReviewStage::kStaff ? "staff" : "measure"));
+    const char* stage_name = review_stage_name(stage);
     const std::size_t page_limit =
         max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
     common::ReviewDoc doc;
-    doc.layer = stage == ReviewStage::kStaff ? "staff" : "measure";
+    doc.layer = review_stage_layer(stage);
     auto [source_pages, source_ready] =
         build_source_pages(purified, skeleton, measure_result, symbols, stage, stage_name,
                            page_limit);

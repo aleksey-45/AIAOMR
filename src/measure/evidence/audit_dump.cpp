@@ -90,14 +90,18 @@ common::Json to_json(const CoverageAudit& audit) {
     return cell;
 }
 
-common::Json to_json_audits(const std::vector<CoverageAudit>& audits) {
+common::Json to_json_audits(const MeasureResult& result) {
     common::Json root;
     root["schema_version"] = 1;
     root["layer"] = "measure";
+    // 序列化适配：从 cells 里只挑有残差审计子结果的格子，按各自 index 稳定排序，
+    // 仍按旧键 cells 写出，保证 audit.json 逐字节不变。
     std::vector<const CoverageAudit*> sorted;
-    sorted.reserve(audits.size());
-    for (const CoverageAudit& audit : audits) {
-        sorted.push_back(&audit);
+    sorted.reserve(result.cells.size());
+    for (const MeasureCell& cell : result.cells) {
+        if (cell.audit.has_value()) {
+            sorted.push_back(&*cell.audit);
+        }
     }
     std::stable_sort(sorted.begin(), sorted.end(),
                      [](const CoverageAudit* left, const CoverageAudit* right) {
@@ -201,12 +205,11 @@ common::Json to_json_audits(const std::vector<CoverageAudit>& audits) {
     return root;
 }
 
-common::Result<void> dump_audits(const std::vector<CoverageAudit>& audits,
-                                 const common::DumpOptions& options) {
+common::Result<void> dump_audits(const MeasureResult& result, const common::DumpOptions& options) {
     if (!options.json) {
         return {};
     }
-    return common::write_json_file(options.dir / "audit.json", to_json_audits(audits));
+    return common::write_json_file(options.dir / "audit.json", to_json_audits(result));
 }
 
 }  // namespace aiaomr::measure

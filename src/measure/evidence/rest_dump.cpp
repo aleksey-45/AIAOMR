@@ -48,7 +48,13 @@ common::Result<void> dump_rests(const MeasureResult& result, const common::DumpO
     annotations["variant"] = std::string(variant);
     common::Json items = common::Json::array();
     int serial = 0;
-    for (const RestData& data : result.rests) {
+    // 序列化适配：annotations 保持旧的 result.rests 插入顺序，因此直接按 cells 顺序遍历，
+    // 只取有休止子结果的格子；id 的流水号口径不变。
+    for (const MeasureCell& cell : result.cells) {
+        if (!cell.rests.has_value()) {
+            continue;
+        }
+        const RestData& data = *cell.rests;
         for (const StaffRest& rest : data.rests) {
             ++serial;
             common::Json hooks = common::Json::array();

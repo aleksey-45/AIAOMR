@@ -225,7 +225,12 @@ TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidate
     CHECK(metrics.at("candidates_removed").get<bool>());
     CHECK(metrics.contains("mask_undercover_rate"));
 
-    const common::Json aggregate = measure::to_json_audits({value});
+    // 聚合序列化从单一 cells 容器取 audit 子结果，这里只放一格验证旧键结构。
+    measure::MeasureResult audit_result;
+    measure::MeasureCell audit_cell;
+    audit_cell.audit = value;
+    audit_result.cells.push_back(audit_cell);
+    const common::Json aggregate = measure::to_json_audits(audit_result);
     CHECK(aggregate.at("schema_version").get<int>() == 1);
     REQUIRE(aggregate.contains("summary"));
     const common::Json& summary = aggregate.at("summary");

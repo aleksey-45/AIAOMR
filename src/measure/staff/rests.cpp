@@ -441,29 +441,33 @@ common::Json to_json_rests(const MeasureResult& result) {
     common::Json json;
     json["schema_version"] = 1;
     json["layer"] = "measure";
+    // 序列化适配：从 cells 里只挑有休止子结果的格子，按旧键 rests 重组。
+    // 先按 cells 顺序统计（等价旧 result.rests 的插入顺序），再按各自 index 稳定排序写出。
     int rests_total = 0;
     int abstained = 0;
-    for (const RestData& data : result.rests) {
+    int cells = 0;
+    std::vector<const RestData*> sorted;
+    sorted.reserve(result.cells.size());
+    for (const MeasureCell& cell : result.cells) {
+        if (!cell.rests.has_value()) {
+            continue;
+        }
+        const RestData& data = *cell.rests;
+        ++cells;
         rests_total += static_cast<int>(data.rests.size());
         abstained += data.abstain.has_value() ? 1 : 0;
-    }
-    json["summary"] = common::Json{{"cells", result.rests.size()},
-                                   {"rests", rests_total},
-                                   {"abstained", abstained}};
-    std::vector<const RestData*> sorted;
-    sorted.reserve(result.rests.size());
-    for (const RestData& data : result.rests) {
         sorted.push_back(&data);
     }
-    std::stable_sort(sorted.begin(), sorted.end(),
-                     [](const RestData* left, const RestData* right) {
-                         return left->index < right->index;
-                     });
-    common::Json cells = common::Json::array();
+    json["summary"] =
+        common::Json{{"cells", cells}, {"rests", rests_total}, {"abstained", abstained}};
+    std::stable_sort(sorted.begin(), sorted.end(), [](const RestData* left, const RestData* right) {
+        return left->index < right->index;
+    });
+    common::Json cells_json = common::Json::array();
     for (const RestData* data : sorted) {
-        cells.push_back(to_json(*data));
+        cells_json.push_back(to_json(*data));
     }
-    json["rests"] = std::move(cells);
+    json["rests"] = std::move(cells_json);
     return json;
 }
 

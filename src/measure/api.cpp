@@ -486,11 +486,14 @@ common::Json to_json(const MeasureResult& result) {
                                    {"columns", summary.columns},
                                    {"notes", summary.notes},
                                    {"abstained", summary.abstained}};
-    // 按显示格 index 排序：聚合顺序与输入顺序无关，保证 JSON 可排序、两跑一致。
+    // 序列化适配：cells 是唯一真源，这里只挑有 TAB 子结果的格子，按显示格 index 排序，
+    // 仍按旧键 measures 写出，保证 measure.json 逐字节不变。
     std::vector<const MeasureData*> sorted;
-    sorted.reserve(result.measures.size());
-    for (const MeasureData& data : result.measures) {
-        sorted.push_back(&data);
+    sorted.reserve(result.cells.size());
+    for (const MeasureCell& cell : result.cells) {
+        if (cell.measure.has_value()) {
+            sorted.push_back(&*cell.measure);
+        }
     }
     std::stable_sort(sorted.begin(), sorted.end(),
                      [](const MeasureData* left, const MeasureData* right) {
