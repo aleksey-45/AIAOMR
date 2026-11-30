@@ -599,13 +599,13 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
     std::filesystem::remove(path.parent_path() / "annotations.json", ignored);
 }
 
-void write_page_review(const purify::PurifiedSet& purified,
-                       const skeleton::SkeletonResult* skeleton,
-                       const measure::MeasureResult* measure_result,
-                       const std::vector<measure::StaffSymbols>* symbols,
-                       ReviewStage stage,
-                       const fs::path& dir,
-                       std::size_t max_pages) {
+namespace {
+
+std::pair<std::vector<SourceReview>, std::vector<bool>> build_source_pages(
+    const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
+    const measure::MeasureResult* measure_result,
+    const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+    const char* stage_name, std::size_t page_limit) {
     std::map<int, const measure::MeasureData*> data_by_index;
     std::map<int, const measure::RestData*> rests_by_index;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
@@ -630,18 +630,8 @@ void write_page_review(const purify::PurifiedSet& purified,
         }
     }
 
-    common::ReviewDoc doc;
-    doc.layer = stage == ReviewStage::kStaff ? "staff" : "measure";
-    const char* stage_name =
-        stage == ReviewStage::kPurify
-            ? "purify"
-            : (stage == ReviewStage::kSkeleton
-                   ? "skeleton"
-                   : (stage == ReviewStage::kStaff ? "staff" : "measure"));
     std::vector<SourceReview> source_pages(purified.pages.size());
     std::vector<bool> source_ready(purified.pages.size(), false);
-    const std::size_t page_limit =
-        max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
     for (std::size_t page_index = 0; page_index < page_limit; ++page_index) {
         const purify::PurifiedPage& page = purified.pages[page_index];
         if (page.image.empty()) {
@@ -849,6 +839,32 @@ void write_page_review(const purify::PurifiedSet& purified,
         source_pages[page_index].item_systems = std::move(item_systems);
         source_ready[page_index] = true;
     }
+    return {std::move(source_pages), std::move(source_ready)};
+
+}
+
+}  // namespace
+
+void write_page_review(const purify::PurifiedSet& purified,
+                       const skeleton::SkeletonResult* skeleton,
+                       const measure::MeasureResult* measure_result,
+                       const std::vector<measure::StaffSymbols>* symbols,
+                       ReviewStage stage,
+                       const fs::path& dir,
+                       std::size_t max_pages) {
+    const char* stage_name =
+        stage == ReviewStage::kPurify
+            ? "purify"
+            : (stage == ReviewStage::kSkeleton
+                   ? "skeleton"
+                   : (stage == ReviewStage::kStaff ? "staff" : "measure"));
+    const std::size_t page_limit =
+        max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
+    common::ReviewDoc doc;
+    doc.layer = stage == ReviewStage::kStaff ? "staff" : "measure";
+    auto [source_pages, source_ready] =
+        build_source_pages(purified, skeleton, measure_result, symbols, stage, stage_name,
+                           page_limit);
 
     // V 行模式：skeleton 已把系统按印刷小节号排序，review 也按这个顺序重排+重新分页；
     // P/S 或顺序本来就一致时保持旧的“一 purified 页一张图”输出。
