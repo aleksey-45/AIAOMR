@@ -1427,8 +1427,23 @@ void pack_rows_to_pages(const std::vector<const RowCandidate*>& ordered_rows,
     }
 }
 
-// row 模式组装器：把 1000+ 行的 stitch_systems_rows 按阶段拆成成员函数；
-// 输入/输出/跨阶段状态放成员，阶段内临时量仍留在函数里。
+struct FragmentInfo {
+    std::size_t frame{0};
+    std::size_t band{0};
+    enum class Kind { kComplete, kStaffPartial, kTabPartial } kind{Kind::kComplete};
+    int staff_lines{0};
+    int tab_lines{0};
+    int number_ink{0};
+    double quality{0.0};
+    double ink_coverage{0.0};
+    double ui_ratio{0.0};
+    bool has_staff{false};
+    bool has_tab{false};
+    std::uint32_t content_hash{0};
+    std::string observation_id;
+    std::vector<int> barline_xs;
+};
+
 struct RowAssembler {
     RowAssembler(std::span<const common::Image> images_in, std::span<const Mask> masks_in,
                  const PurifyOptions& options_in, int* row_count_in)
@@ -1436,18 +1451,62 @@ struct RowAssembler {
 
     StitchOutput run();
 
+    bool collect();
+    void authority();
+    void coverage();
+    std::optional<StitchOutput> pair_and_merge();
+    void record_covered(std::size_t partial_index, const RowRef& partial, const RowRef& complete);
+    void record_unmerged(std::size_t partial_index, const RowRef& partial,
+                         const std::string& reason);
+    const GrayImage& ensure_gray(std::size_t frame_index);
+    std::string observation_id_of(std::size_t frame, std::size_t band);
+
+    std::vector<FrameBands> frames;
+    int page_width{0};
+    int max_stitch_height{0};
+    std::vector<GrayImage> grays;
+    std::vector<bool> gray_ready;
+    std::vector<RowRef> complete_rows;
+    std::vector<RowRef> bottom_fragments;
+    std::vector<RowRef> top_fragments;
+    std::size_t partial_total{0};
+    RowLayoutPrior prior;
+    int complete_tab_lines{0};
+    std::vector<FragmentInfo> complete_fragments;
+    std::vector<FragmentInfo> bottom_infos;
+    std::vector<FragmentInfo> top_infos;
+    common::Json assembly_fragments;
+    std::map<std::pair<std::size_t, std::size_t>, std::string> observation_ids;
+
+    std::vector<RowCandidate> complete_candidates;
+    std::vector<RowCandidate> authoritative_complete;
+    std::size_t authoritative_count{0};
+    common::Json assembly_authoritative;
+
+    std::vector<int> frame_order;
+    std::vector<std::vector<int>> graph_dist;
+    std::vector<bool> covered_flags;
+    std::vector<std::string> unmerged_reasons;
+    std::vector<PurifyWarning> partial_warnings;
+    int covered_count{0};
+    int unmerged_count{0};
+    common::Json assembly_decisions;
+    std::vector<double> coverage_ncc;
+    std::vector<double> coverage_number;
+    std::vector<double> coverage_barline;
+    std::vector<RowCandidate> merged_rows;
+    int residual_total{0};
+    int assembly_candidate_edges{0};
+    int assembly_matched{0};
+    int assembly_duplicates{0};
     std::span<const common::Image> images;
     std::span<const Mask> masks;
     const PurifyOptions& options;
     int* row_count;
     StitchOutput out;
 };
-
-StitchOutput RowAssembler::run() {
-    if (images.empty()) {
-        return out;
-    }
-    std::vector<FrameBands> frames;
+bool RowAssembler::collect() {
+    frames.clear();
     frames.reserve(images.size());
     for (std::size_t index = 0; index < images.size(); ++index) {
         FrameBands bands = extract_bands_structured(images[index]);
@@ -1459,34 +1518,27 @@ StitchOutput RowAssembler::run() {
             warning.where = std::nullopt;
             out.warnings.push_back(std::move(warning));
             out.pages.clear();
-            return out;
+            return false;
         }
         frames.push_back(std::move(bands));
     }
-    int page_width = images.front().width;
+    page_width = images.front().width;
     for (const common::Image& image : images) {
         page_width = std::min(page_width, image.width);
     }
     if (page_width < 2) {
-        return out;
+        return false;
     }
-    const int max_stitch_height = effective_page_max_side(options);
+    max_stitch_height = effective_page_max_side(options);
 
     // 帧灰度按需构建（只有存在 partial 的帧 / 其配对候选帧才需要）。
-    std::vector<GrayImage> grays(frames.size());
-    std::vector<bool> gray_ready(frames.size(), false);
-    const auto ensure_gray = [&](std::size_t frame_index) -> const GrayImage& {
-        if (!gray_ready[frame_index]) {
-            grays[frame_index] = to_gray(images[frame_index]);
-            gray_ready[frame_index] = true;
-        }
-        return grays[frame_index];
-    };
+    grays.assign(frames.size(), GrayImage{});
+    gray_ready.assign(frames.size(), false);
 
     // 1) 收集完整行与帧顶/帧底切半的 partial 行。
-    std::vector<RowRef> complete_rows;
-    std::vector<RowRef> bottom_fragments;   // 帧底切半：staff 可见、TAB 缺/被切
-    std::vector<RowRef> top_fragments;      // 帧顶切半：staff 被切、TAB 可见
+    complete_rows.clear();
+    bottom_fragments.clear();
+    top_fragments.clear();
     for (std::size_t frame_index = 0; frame_index < frames.size(); ++frame_index) {
         const FrameBands& frame = frames[frame_index];
         const int frame_height = images[frame_index].height;
@@ -1505,11 +1557,11 @@ StitchOutput RowAssembler::run() {
             }
         }
     }
-    const std::size_t partial_total = bottom_fragments.size() + top_fragments.size();
-    const RowLayoutPrior prior = estimate_row_prior(frames, complete_rows);
+    partial_total = bottom_fragments.size() + top_fragments.size();
+    prior = estimate_row_prior(frames, complete_rows);
     // 弦数：recognition 声明优先（options.declared_tab_strings），否则 fragment 统计；
     // 未知=0，不猜（不再默认 4 弦）。
-    int complete_tab_lines = options.declared_tab_strings > 0
+    complete_tab_lines = options.declared_tab_strings > 0
                                  ? options.declared_tab_strings
                                  : (prior.valid ? prior.tab_lines : 0);
     if (complete_tab_lines <= 0) {
@@ -1541,23 +1593,6 @@ StitchOutput RowAssembler::run() {
         }
     }
 
-    // ---- Phase 1：fragment 描述符（complete / staff_partial / tab_partial）----
-    struct FragmentInfo {
-        std::size_t frame{0};
-        std::size_t band{0};
-        enum class Kind { kComplete, kStaffPartial, kTabPartial } kind{Kind::kComplete};
-        int staff_lines{0};
-        int tab_lines{0};
-        int number_ink{0};
-        double quality{0.0};
-        double ink_coverage{0.0};
-        double ui_ratio{0.0};
-        bool has_staff{false};
-        bool has_tab{false};
-        std::uint32_t content_hash{0};
-        std::string observation_id;
-        std::vector<int> barline_xs;
-    };
     const auto build_fragment = [&](const RowRef& ref, FragmentInfo::Kind kind) {
         FragmentInfo info;
         info.frame = ref.frame;
@@ -1631,24 +1666,24 @@ StitchOutput RowAssembler::run() {
         info.observation_id = observation_id_text(info.frame, info.band, info.content_hash);
         return info;
     };
-    std::vector<FragmentInfo> complete_fragments;
+    complete_fragments.clear();
     complete_fragments.reserve(complete_rows.size());
     for (const RowRef& ref : complete_rows) {
         complete_fragments.push_back(build_fragment(ref, FragmentInfo::Kind::kComplete));
     }
-    std::vector<FragmentInfo> bottom_infos;
+    bottom_infos.clear();
     bottom_infos.reserve(bottom_fragments.size());
     for (const RowRef& ref : bottom_fragments) {
         bottom_infos.push_back(build_fragment(ref, FragmentInfo::Kind::kStaffPartial));
     }
-    std::vector<FragmentInfo> top_infos;
+    top_infos.clear();
     top_infos.reserve(top_fragments.size());
     for (const RowRef& ref : top_fragments) {
         top_infos.push_back(build_fragment(ref, FragmentInfo::Kind::kTabPartial));
     }
     // ---- M1 assembly：fragments JSON（只读诊断；不参与任何判定）----
-    common::Json assembly_fragments = common::Json::array();
-    std::map<std::pair<std::size_t, std::size_t>, std::string> observation_ids;
+    assembly_fragments = common::Json::array();
+    observation_ids.clear();
     const auto append_fragment_json = [&](const FragmentInfo& info) {
         const SystemBand& band = frames[info.frame].bands[info.band];
         const char* kind_text = info.kind == FragmentInfo::Kind::kComplete
@@ -1688,16 +1723,29 @@ StitchOutput RowAssembler::run() {
     for (const FragmentInfo& info : top_infos) {
         append_fragment_json(info);
     }
-    const auto observation_id_of = [&](std::size_t frame, std::size_t band) {
-        const auto found = observation_ids.find(std::make_pair(frame, band));
-        if (found != observation_ids.end()) {
-            return found->second;
-        }
-        return "f" + std::to_string(frame) + "b" + std::to_string(band);
-    };
 
-    // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
-    std::vector<RowCandidate> complete_candidates;
+    return true;
+}
+
+const GrayImage& RowAssembler::ensure_gray(std::size_t frame_index) {
+    if (!gray_ready[frame_index]) {
+        grays[frame_index] = to_gray(images[frame_index]);
+        gray_ready[frame_index] = true;
+    }
+    return grays[frame_index];
+}
+
+std::string RowAssembler::observation_id_of(std::size_t frame, std::size_t band) {
+    const auto found = observation_ids.find(std::make_pair(frame, band));
+    if (found != observation_ids.end()) {
+        return found->second;
+    }
+    return "f" + std::to_string(frame) + "b" + std::to_string(band);
+}
+
+
+void RowAssembler::authority() {
+    complete_candidates.clear();
     complete_candidates.reserve(complete_rows.size());
     for (const RowRef& ref : complete_rows) {
         RowCandidate candidate;
@@ -1707,11 +1755,11 @@ StitchOutput RowAssembler::run() {
     }
     std::vector<PurifyWarning> authoritative_probe;
     std::vector<std::vector<RowRef>> authoritative_groups;
-    const std::vector<RowCandidate> authoritative_complete = dedupe_rows(
-        frames, complete_candidates, authoritative_probe, &authoritative_groups, nullptr,
-        nullptr, prior.staff_spacing);
-    const std::size_t authoritative_count = authoritative_complete.size();
-    common::Json assembly_authoritative = common::Json::array();
+    authoritative_complete = dedupe_rows(frames, complete_candidates, authoritative_probe,
+                                         &authoritative_groups, nullptr, nullptr,
+                                         prior.staff_spacing);
+    authoritative_count = authoritative_complete.size();
+    assembly_authoritative = common::Json::array();
     for (std::size_t index = 0; index < authoritative_groups.size(); ++index) {
         const RowCandidate& representative = authoritative_complete[index];
         common::Json entry;
@@ -1729,7 +1777,9 @@ StitchOutput RowAssembler::run() {
         entry["sources"] = std::move(sources);
         assembly_authoritative.push_back(std::move(entry));
     }
+}
 
+void RowAssembler::coverage() {
     // ---- Phase 3：完整行权威 + 覆盖证据（权威优先：覆盖即结案，不进入配对）----
     // 证据冲突裁决（通用规则，不按 unit/frame）：
     //   - 若 partial 与**按内容顺序紧邻的下一帧**的互补半行能通过线数/弦距/行高/竖线校验，
@@ -1738,12 +1788,12 @@ StitchOutput RowAssembler::run() {
     //   - 否则用覆盖证明（线块 NCC + 号行 NCC + 竖线 x 对齐）判 covered。
     const double coverage_min_overlap = effective_min_overlap(options.min_overlap);
     (void)coverage_min_overlap;
-    std::vector<int> frame_order;
+    frame_order.clear();
     if (partial_total > 0) {
         frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
     }
     std::vector<std::vector<int>> overlap_graph;
-    std::vector<std::vector<int>> graph_dist;
+    graph_dist.clear();
     if (!frame_order.empty()) {
         overlap_graph = build_overlap_graph(frames, frame_order);
         graph_dist = graph_distances(overlap_graph);
@@ -1782,72 +1832,15 @@ StitchOutput RowAssembler::run() {
             }
         }
     }
-    int covered_count = 0;
-    int unmerged_count = 0;
-    std::vector<PurifyWarning> partial_warnings;
-    std::vector<bool> covered_flags(partial_total, false);
-    std::vector<std::string> unmerged_reasons(partial_total);
-    std::vector<double> coverage_ncc(partial_total, -1.0);
-    std::vector<double> coverage_number(partial_total, -1.0);
-    std::vector<double> coverage_barline(partial_total, -1.0);
-    common::Json assembly_decisions = common::Json::array();
-    const auto record_covered = [&](std::size_t partial_index, const RowRef& partial,
-                                    const RowRef& complete) {
-        covered_flags[partial_index] = true;
-        ++covered_count;
-        assembly_decisions.push_back(
-            {{"decision", "covered"},
-             {"fragment", {{"frame", static_cast<int>(partial.frame)},
-                           {"band", static_cast<int>(partial.band)},
-                           {"observation_id", observation_id_of(partial.frame, partial.band)}}},
-             {"partner", {{"frame", static_cast<int>(complete.frame)},
-                          {"band", static_cast<int>(complete.band)},
-                          {"observation_id", observation_id_of(complete.frame, complete.band)}}},
-             {"evidence", {{"line_block_ncc", coverage_ncc[partial_index]},
-                            {"number_ncc", coverage_number[partial_index]},
-                            {"barline_x_match", coverage_barline[partial_index]},
-                            {"structural_complement_requires_merge", 1}}}});
-        PurifyWarning warning;
-        warning.code = "row_partial_covered";
-        warning.message = "row mode: partial row frame " +
-                          std::to_string(partial.frame) + " band " +
-                          std::to_string(partial.band) + " covered by complete row frame " +
-                          std::to_string(complete.frame) + " band " +
-                          std::to_string(complete.band);
-        warning.where = std::nullopt;
-        partial_warnings.push_back(std::move(warning));
-    };
-    const auto record_unmerged = [&](std::size_t partial_index, const RowRef& partial,
-                                     const std::string& reason) {
-        if (unmerged_reasons[partial_index].empty()) {
-            ++unmerged_count;
-        }
-        unmerged_reasons[partial_index] = reason;
-        assembly_decisions.push_back(
-            {{"decision", "unmerged"},
-             {"fragment", {{"frame", static_cast<int>(partial.frame)},
-                           {"band", static_cast<int>(partial.band)},
-                           {"observation_id", observation_id_of(partial.frame, partial.band)}}},
-             {"reason", reason}});
-        const SystemBand& band = frames[partial.frame].bands[partial.band];
-        std::string missing_block;
-        if (band.staff_lines >= 4) {
-            missing_block = "staff half present (number row + 5 staff lines), missing TAB half";
-        } else if (band.tab_lines >= 1) {
-            missing_block = "TAB half present, missing staff half + printed number row";
-        } else {
-            missing_block = "no staff/TAB block complete enough to rebuild the row";
-        }
-        PurifyWarning warning;
-        warning.code = "row_partial_unmerged";
-        warning.message =
-            "row mode: unmerged partial row frame " + std::to_string(partial.frame) +
-            " band " + std::to_string(partial.band) + " (y=[" + std::to_string(band.y0) +
-            "," + std::to_string(band.y1) + ") staff=" + std::to_string(band.staff_lines) +
-            " tab=" + std::to_string(band.tab_lines) + "): " + missing_block + "; " + reason;
-        warning.where = std::nullopt;
-        partial_warnings.push_back(std::move(warning));
-    };
+    covered_count = 0;
+    unmerged_count = 0;
+    partial_warnings.clear();
+    covered_flags.assign(partial_total, false);
+    unmerged_reasons.assign(partial_total, std::string{});
+    coverage_ncc.assign(partial_total, -1.0);
+    coverage_number.assign(partial_total, -1.0);
+    coverage_barline.assign(partial_total, -1.0);
+    assembly_decisions = common::Json::array();
     const auto find_complete_info = [&](const RowRef& complete) {
         for (const FragmentInfo& info : complete_fragments) {
             if (info.frame == complete.frame && info.band == complete.band) {
@@ -1938,6 +1931,66 @@ StitchOutput RowAssembler::run() {
     }
 
     // ---- Phase 4：只对 residual partial 生成候选（帧序/邻域剪枝，禁止全帧 n²）----
+}
+void RowAssembler::record_covered(std::size_t partial_index, const RowRef& partial,
+                                  const RowRef& complete) {
+    covered_flags[partial_index] = true;
+    ++covered_count;
+    assembly_decisions.push_back(
+        {{"decision", "covered"},
+         {"fragment", {{"frame", static_cast<int>(partial.frame)},
+                       {"band", static_cast<int>(partial.band)},
+                       {"observation_id", observation_id_of(partial.frame, partial.band)}}},
+         {"partner", {{"frame", static_cast<int>(complete.frame)},
+                      {"band", static_cast<int>(complete.band)},
+                      {"observation_id", observation_id_of(complete.frame, complete.band)}}},
+         {"evidence", {{"line_block_ncc", coverage_ncc[partial_index]},
+                       {"number_ncc", coverage_number[partial_index]},
+                       {"barline_x_match", coverage_barline[partial_index]},
+                       {"structural_complement_requires_merge", 1}}}});
+    PurifyWarning warning;
+    warning.code = "row_partial_covered";
+    warning.message = "row mode: partial row frame " + std::to_string(partial.frame) + " band " +
+                      std::to_string(partial.band) + " covered by complete row frame " +
+                      std::to_string(complete.frame) + " band " + std::to_string(complete.band);
+    warning.where = std::nullopt;
+    partial_warnings.push_back(std::move(warning));
+}
+
+void RowAssembler::record_unmerged(std::size_t partial_index, const RowRef& partial,
+                                   const std::string& reason) {
+    if (unmerged_reasons[partial_index].empty()) {
+        ++unmerged_count;
+    }
+    unmerged_reasons[partial_index] = reason;
+    assembly_decisions.push_back(
+        {{"decision", "unmerged"},
+         {"fragment", {{"frame", static_cast<int>(partial.frame)},
+                       {"band", static_cast<int>(partial.band)},
+                       {"observation_id", observation_id_of(partial.frame, partial.band)}}},
+         {"reason", reason}});
+    const SystemBand& band = frames[partial.frame].bands[partial.band];
+    std::string missing_block;
+    if (band.staff_lines >= 4) {
+        missing_block = "staff half present (number row + 5 staff lines), missing TAB half";
+    } else if (band.tab_lines >= 1) {
+        missing_block = "TAB half present, missing staff half + printed number row";
+    } else {
+        missing_block = "no staff/TAB block complete enough to rebuild the row";
+    }
+    PurifyWarning warning;
+    warning.code = "row_partial_unmerged";
+    warning.message = "row mode: unmerged partial row frame " + std::to_string(partial.frame) +
+                      " band " + std::to_string(partial.band) + " (y=[" +
+                      std::to_string(band.y0) + "," + std::to_string(band.y1) +
+                      ") staff=" + std::to_string(band.staff_lines) +
+                      " tab=" + std::to_string(band.tab_lines) + "): " + missing_block + "; " +
+                      reason;
+    warning.where = std::nullopt;
+    partial_warnings.push_back(std::move(warning));
+}
+
+std::optional<StitchOutput> RowAssembler::pair_and_merge() {
     std::vector<std::size_t> residual_bottoms;
     std::vector<std::size_t> residual_tops;
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
@@ -2073,7 +2126,7 @@ StitchOutput RowAssembler::run() {
     }
     const std::vector<int> assignment = hungarian_max_assignment(weight);
     std::vector<bool> used(bottom_fragments.size() + top_fragments.size(), false);
-    std::vector<RowCandidate> merged_rows;
+    merged_rows.clear();
     std::vector<std::string> merged_warnings;
     int matched_pairs = 0;
     int synthesis_duplicates = 0;
@@ -2180,10 +2233,10 @@ StitchOutput RowAssembler::run() {
         out.warnings.push_back(std::move(warning));
     }
     // 汇总给 assembly report 用。
-    const int residual_total = static_cast<int>(residual_bottoms.size() + residual_tops.size());
-    const int assembly_candidate_edges = candidate_edges;
-    const int assembly_matched = matched_pairs;
-    const int assembly_duplicates = synthesis_duplicates;
+    residual_total = static_cast<int>(residual_bottoms.size() + residual_tops.size());
+    assembly_candidate_edges = candidate_edges;
+    assembly_matched = matched_pairs;
+    assembly_duplicates = synthesis_duplicates;
     if (complete_rows.empty() && merged_rows.empty()) {
         PurifyWarning warning;
         warning.code = "row_mode_fallback";
@@ -2195,6 +2248,25 @@ StitchOutput RowAssembler::run() {
     }
 
     // 3) 完整行 + 合并行一起做内容去重。
+    return std::nullopt;
+}
+StitchOutput RowAssembler::run() {
+    if (images.empty()) {
+        return out;
+    }
+    if (!collect()) {
+        return out;
+    }
+
+    // ---- Phase 2：完整行权威（union-find 去重，保留更完整的一份）----
+    authority();
+
+    coverage();
+
+    if (auto fallback = pair_and_merge()) {
+        return std::move(*fallback);
+    }
+
     std::vector<RowCandidate> candidates;
     candidates.reserve(complete_rows.size() + merged_rows.size());
     for (const RowRef& ref : complete_rows) {
