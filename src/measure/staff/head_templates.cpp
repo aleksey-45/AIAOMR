@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <mutex>
 #include <utility>
 
 #include <opencv2/imgproc.hpp>
@@ -201,6 +202,10 @@ const cv::Mat& cached_ellipse_mask(HeadScanScratch& scratch, int cols, int rows,
 
 const std::vector<HeadTemplate>& templates_for_deg(double deg, bool compact) {
     static std::map<std::pair<int, bool>, std::vector<HeadTemplate>> cache;
+    // 逐格并行时多个 worker 会同时查/建同一 deg 的模板集；map 节点地址稳定，
+    // 锁只保护构建与插入，返回的引用在函数外继续有效。
+    static std::mutex cache_mutex;
+    std::lock_guard<std::mutex> lock(cache_mutex);
     const int key = static_cast<int>(std::lround(deg * 1000.0));
     const auto cache_key = std::make_pair(key, compact);
     auto found = cache.find(cache_key);

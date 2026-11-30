@@ -1,35 +1,56 @@
 #include "staff_stage.hpp"
 
 #include <chrono>
-#include <utility>
+#include <optional>
 
 #include "aiaomr/common/api.hpp"
 #include "cell_failure.hpp"
+#include "parallel_cells.hpp"
 
 namespace aiaomr::cli {
 
 StaffStageResult read_staff_stage(const skeleton::SkeletonResult& skeleton) {
     StaffStageResult stage;
-    stage.symbols.reserve(skeleton.measures.size());
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+    const std::size_t count = skeleton.measures.size();
+    // 格与格之间无共享可变状态（模板缓存已加锁），按格并行；结果按 crop 顺序回填，
+    // 保证 staff.json/事件与串行路径逐字节一致。
+    std::vector<measure::StaffSymbols> symbols(count);
+    std::vector<double> cell_ms(count, 0.0);
+    std::vector<bool> timed(count, false);
+    std::vector<std::optional<common::Error>> errors(count);
+    parallel_for_cells(count, [&](std::size_t index) {
+        const skeleton::MeasureCrop& crop = skeleton.measures[index];
         measure::StaffSymbols item;
         item.index = crop.index;
         if (crop.multi_rest_count <= 1) {
             const auto started = std::chrono::steady_clock::now();
             auto read = measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
-            stage.cell_ms.push_back(std::chrono::duration<double, std::milli>(
-                                        std::chrono::steady_clock::now() - started)
-                                        .count());
+            cell_ms[index] = std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() - started)
+                                 .count();
+            timed[index] = true;
             if (read) {
                 item = read.take();
             } else {
-                report_cell_failure(&item.warnings, "staff_symbols_failed", "staff", crop.index,
-                                    read.error());
+                errors[index] = read.error();
             }
         }
-        stage.symbols.push_back(std::move(item));
+        symbols[index] = std::move(item);
+    });
+    // 失败诊断与逐格耗时按格序回填，stderr 顺序与串行路径一致。
+    stage.symbols.reserve(count);
+    stage.cell_ms.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        if (errors[index].has_value()) {
+            report_cell_failure(&symbols[index].warnings, "staff_symbols_failed", "staff",
+                                skeleton.measures[index].index, *errors[index]);
+        }
+        if (timed[index]) {
+            stage.cell_ms.push_back(cell_ms[index]);
+        }
+        stage.symbols.push_back(std::move(symbols[index]));
     }
     return stage;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

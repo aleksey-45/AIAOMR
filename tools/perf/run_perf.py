@@ -266,8 +266,7 @@ def summarize(
 def markdown(results: list[dict], args: argparse.Namespace) -> str:
     stages = ["decode", "recognition", "purify", "skeleton", "staff", "measure", "dump"]
     title = (
-        f"# 性能摘要（repeat={args.repeat}, until={args.until}, mode={args.mode}, "
-        f"target_band={args.target_band}）"
+        f"# 性能摘要（repeat={args.repeat}, until={args.until}, mode={args.mode}）"
     )
     lines = [title, ""]
     stages_header = " | ".join(f"{stage} ms" for stage in stages)
@@ -340,7 +339,6 @@ def main() -> int:
         "repeat": args.repeat,
         "until": args.until,
         "mode": args.mode,
-        "target_band": args.target_band,
         "cases": results,
     }
     out = args.out or (

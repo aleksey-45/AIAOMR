@@ -1,9 +1,10 @@
 #include "pipeline_stages.hpp"
 
-#include <chrono>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,8 @@
 #include "aiaomr/writers/api.hpp"
 #include "cell_failure.hpp"
 #include "events.hpp"
+#include "measure_cells.hpp"
+#include "parallel_cells.hpp"
 #include "review_index.hpp"
 #include "review_page.hpp"
 #include "staff_stage.hpp"
@@ -221,76 +224,49 @@ int run_measure_stage(PipelineContext& context) {
     // 逐格耗时用于判断 measure 是“格子多”还是“单格贵”；只统计真正读图的格子。
     std::vector<double> cell_ms;
     cell_ms.reserve(skeleton.measures.size());
+    // 逐格读图（read_measure → read_rests → audit）在格子之间没有共享可变状态，按格并行
+    // （parallel_cells.hpp；AIAOMR_THREADS=1 可退回串行做 A/B）；结果按 crop 顺序回填，
+    // 保证 measure.json/事件与串行路径逐字节一致。
+    const std::size_t cell_count = skeleton.measures.size();
+    const bool video_scale = context.profiles.front().cls == recognition::InputClass::kV;
+    std::vector<MeasureCellOutcome> outcomes(cell_count);
     ScopedTimer measure_timer(context.timings, "measure");
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-        measure::MeasureCell cell;
-        measure::MeasureData data;
-        if (crop.multi_rest_count > 1) {
-            // 输入契约禁读多小节字段：TAB-only 阶段只给空 columns（不标 abstain、不复制裁片）。
-            data.index = crop.index;
-        } else if (skeleton.meta.string_count <= 0) {
-            // 没有 TAB 行的谱面（如 staff+staff）：TAB 读数不在本谱范围内，跳过而不是弃权。
-            data.index = crop.index;
-            data.warnings.push_back(
-                {"tab_row_missing", "no TAB row in measure crop", std::nullopt});
-        } else {
-            measure::MeasureContext measure_context;
-            measure_context.strings = skeleton.meta.string_count;
-            measure_context.video_scale =
-                context.profiles.front().cls == recognition::InputClass::kV;
-            measure_context.time_beats = crop.time_beats;
-            measure_context.time_beat_type = crop.time_beat_type;
-            const auto cell_start = std::chrono::steady_clock::now();
-            auto measure_data = measure::read_measure(crop, measure_context, measure_options);
-            cell_ms.push_back(elapsed_ms(cell_start));
-            if (!measure_data) {
-                // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
-                failed_cells.push_back(crop.index);
-                // measure 读失败按现有契约不产生 cell（也不写 warning，保持 measure.json 字节）。
-                report_cell_failure(nullptr, "", "measure", crop.index, measure_data.error());
-                continue;
-            }
-            data = measure_data.take();
-        }
-        const int cell_index = data.index;
-        cell.measure = std::move(data);
-        measure::RestData rest_data;
-        rest_data.index = cell_index;
-        if (crop.multi_rest_count <= 1) {
-            auto rests = measure::read_rests(crop, *cell.measure, rest_options,
-                                             find_symbols(context, crop.index));
-            if (rests) {
-                rest_data = rests.take();
-            } else {
-                report_cell_failure(&rest_data.warnings, "rest_failed", "rests", crop.index,
-                                    rests.error());
-            }
-        }
-        cell.rests = std::move(rest_data);
-        // 逐格残差审计：多小节休止格按契约不读 staff/TAB，直接记 skipped（cell1 这类不当漏检）。
-        measure::CoverageAudit audit;
-        audit.index = crop.index;
-        if (crop.multi_rest_count > 1) {
-            audit.warnings.push_back({"audit_skipped_multi_rest",
-                                      "multi-rest cell: staff/TAB not read by contract",
-                                      std::nullopt});
-        } else {
-            static const measure::StaffSymbols kEmptySymbols;
-            const measure::StaffSymbols* symbols = find_symbols(context, crop.index);
-            auto audit_result = measure::audit_measure(
-                crop, *cell.measure, *cell.rests, symbols != nullptr ? *symbols : kEmptySymbols,
-                audit_options);
-            if (audit_result) {
-                audit = audit_result.take();
-            } else {
-                report_cell_failure(&audit.warnings, "audit_failed", "audit", crop.index,
-                                    audit_result.error());
-            }
-        }
-        cell.audit = std::move(audit);
-        measure_result.cells.push_back(std::move(cell));
-    }
+    parallel_for_cells(cell_count, [&](std::size_t index) {
+        const skeleton::MeasureCrop& crop = skeleton.measures[index];
+        outcomes[index] =
+            read_measure_cell(crop, skeleton.meta.string_count, video_scale, measure_options,
+                              rest_options, audit_options, find_symbols(context, crop.index));
+    });
     measure_timer.stop();
+    // 按格序串行回填：失败诊断（stderr）、cell_ms 与 measure.json 的 cell 顺序都与旧路径一致。
+    double rests_total_ms = 0.0;
+    double audit_total_ms = 0.0;
+    for (std::size_t index = 0; index < cell_count; ++index) {
+        MeasureCellOutcome& outcome = outcomes[index];
+        const int cell_index = skeleton.measures[index].index;
+        rests_total_ms += outcome.rests_ms;
+        audit_total_ms += outcome.audit_ms;
+        if (outcome.read_attempted) {
+            cell_ms.push_back(outcome.read_ms);
+        }
+        if (outcome.measure_error.has_value()) {
+            failed_cells.push_back(cell_index);
+            // measure 读失败按现有契约不产生 cell（也不写 warning，保持 measure.json 字节）。
+            report_cell_failure(nullptr, "", "measure", cell_index, *outcome.measure_error);
+            continue;
+        }
+        if (outcome.rests_error.has_value()) {
+            report_cell_failure(&outcome.cell.rests->warnings, "rest_failed", "rests", cell_index,
+                                *outcome.rests_error);
+        }
+        if (outcome.audit_error.has_value()) {
+            report_cell_failure(&outcome.cell.audit->warnings, "audit_failed", "audit", cell_index,
+                                *outcome.audit_error);
+        }
+        measure_result.cells.push_back(std::move(outcome.cell));
+    }
+    context.timings.add("measure_rests", rests_total_ms);
+    context.timings.add("measure_audit", audit_total_ms);
     if (measure_result.cells.empty()) {
         return fail(
             common::make_error(ErrorCode::kMeasureFailed, "measure: no measure could be read"),
