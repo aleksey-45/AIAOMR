@@ -40,6 +40,20 @@
   .result a { display:inline-block; margin-top:10px; background:var(--ok); color:#08120a; text-decoration:none;
               padding:10px 18px; border-radius:9px; font-weight:700; }
   .meta { color:var(--muted); font-size:13px; }
+  .check { display:flex; flex-direction:row; align-items:center; gap:7px; color:var(--muted); font-size:13px;
+           cursor:pointer; user-select:none; }
+  .check input { width:15px; height:15px; accent-color:var(--accent); }
+  .review-box { display:none; margin-top:22px; background:var(--panel); border:1px solid var(--line);
+                border-radius:14px; padding:22px; }
+  .review-box h2 { margin:0 0 14px; font-size:18px; }
+  .review-stage { margin-top:16px; }
+  .review-stage h3 { margin:0 0 8px; font-size:14px; color:var(--accent); text-transform:uppercase;
+                     letter-spacing:.5px; }
+  .review-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:10px; }
+  .review-grid a { display:block; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#0b0f14; }
+  .review-grid img { width:100%; display:block; }
+  .review-json { margin-top:6px; font-size:12px; color:var(--muted); }
+  .review-json a { color:var(--muted); margin-right:10px; }
   footer { margin-top:26px; color:#6e7681; font-size:12px; }
 </style>
 </head>
@@ -72,6 +86,7 @@
     <div class="actions">
       <button class="primary" id="run" disabled>生成 GP5</button>
       <button class="ghost" id="clear">清空</button>
+      <label class="check"><input type="checkbox" id="review"> 显示每步 review 产物（较慢）</label>
     </div>
     <div class="status" id="status"></div>
     <div class="result" id="result">
@@ -79,6 +94,11 @@
       <div class="meta" id="meta"></div>
       <a id="download" href="#" download>下载 .gp5</a>
     </div>
+  </div>
+
+  <div class="review-box" id="reviewBox">
+    <h2>每步 review 产物</h2>
+    <div id="reviewStages"></div>
   </div>
 
   <footer>离线运行 · 本地 CLI · 输出为 native GP5；lossy/不完整会以统计字段显示。</footer>
@@ -89,6 +109,53 @@ const state = { files: [] };
 const $ = (id) => document.getElementById(id);
 const drop = $("drop"), fileInput = $("file"), previews = $("previews"), runBtn = $("run");
 const statusBox = $("status"), resultBox = $("result"), download = $("download"), meta = $("meta");
+const reviewBox = $("reviewBox"), reviewStages = $("reviewStages");
+const STAGE_LABELS = { purify: "purify · 预处理", skeleton: "skeleton · 骨架", staff: "staff · 五线谱符号",
+                       measure: "measure · TAB/小节", recognition: "recognition", json: "JSON 证据" };
+
+function renderReview(items) {
+  reviewStages.innerHTML = "";
+  if (!items || items.length === 0) {
+    reviewBox.style.display = "block";
+    reviewStages.textContent = "本次没有 review 产物。";
+    return;
+  }
+  const groups = {};
+  for (const item of items) (groups[item.stage || "other"] ||= []).push(item);
+  for (const [stage, files] of Object.entries(groups)) {
+    const section = document.createElement("section");
+    section.className = "review-stage";
+    section.innerHTML = `<h3>${STAGE_LABELS[stage] || stage}</h3>`;
+    const images = files.filter((file) => file.kind === "image");
+    if (images.length) {
+      const grid = document.createElement("div");
+      grid.className = "review-grid";
+      for (const image of images) {
+        const link = document.createElement("a");
+        link.href = image.url;
+        link.target = "_blank";
+        link.innerHTML = `<img src="${image.url}" alt="${image.name}" loading="lazy">`;
+        grid.appendChild(link);
+      }
+      section.appendChild(grid);
+    }
+    const jsonFiles = files.filter((file) => file.kind !== "image");
+    if (jsonFiles.length) {
+      const links = document.createElement("div");
+      links.className = "review-json";
+      for (const file of jsonFiles) {
+        const link = document.createElement("a");
+        link.href = file.url;
+        link.target = "_blank";
+        link.textContent = file.name;
+        links.appendChild(link);
+      }
+      section.appendChild(links);
+    }
+    reviewStages.appendChild(section);
+  }
+  reviewBox.style.display = "block";
+}
 
 function refresh() {
   runBtn.disabled = state.files.length === 0;
@@ -120,12 +187,13 @@ drop.ondragover = (event) => { event.preventDefault(); drop.classList.add("over"
 drop.ondragleave = () => drop.classList.remove("over");
 drop.ondrop = (event) => { event.preventDefault(); drop.classList.remove("over"); addFiles(event.dataTransfer.files); };
 fileInput.onchange = () => { addFiles(fileInput.files); fileInput.value = ""; };
-$("clear").onclick = () => { state.files = []; resultBox.style.display = "none"; statusBox.style.display = "none"; refresh(); };
+$("clear").onclick = () => { state.files = []; resultBox.style.display = "none"; reviewBox.style.display = "none"; statusBox.style.display = "none"; refresh(); };
 
 runBtn.onclick = async () => {
   if (!state.files.length) return;
   runBtn.disabled = true;
   resultBox.style.display = "none";
+  if (reviewBox) reviewBox.style.display = "none";
   statusBox.style.display = "block";
   statusBox.textContent = "正在上传并识别…";
   try {
@@ -135,6 +203,7 @@ runBtn.onclick = async () => {
       body: JSON.stringify({
         class: $("class").value,
         song: $("song").value.trim(),
+        review: $("review").checked,
         files: state.files.map(({ name, dataUrl }) => ({ name, dataUrl })),
       }),
     });
@@ -146,6 +215,7 @@ runBtn.onclick = async () => {
     download.href = data.download;
     download.download = `${data.song}.gp5`;
     resultBox.style.display = "block";
+    if ($("review").checked) renderReview(data.review);
   } catch (error) {
     statusBox.textContent = `失败：${error.message}`;
   } finally {
