@@ -4,7 +4,7 @@
 # 缺键/坏类型回退默认值。单位：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；
 # ratio/aspect/accept 无量纲。默认值 = M2 层内常量，默认配置下行为与 M2 验收完全一致。
 # 注意：SkeletonOptions.keep_crop_sub_images 是运行期选项（CLI 按 dump/review 设置），
-# 不对应本文件任何键；155 键 = 3 配置 options（max_pages/max_measures/video_scale）+ 152 阈值。
+# 不对应本文件任何键；158 键 = 3 配置 options（max_pages/max_measures/video_scale）+ 155 阈值。
 
 # ---- 全局 ----
 [skeleton]
