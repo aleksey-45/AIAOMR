@@ -359,8 +359,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     if (repeat_close_defaulted > 0) {
-        result.warnings.push_back("反复结束次数不可读，按 x2 写出（" +
-                                  std::to_string(repeat_close_defaulted) + " 处）");
+        add_lossy(result, "repeat_close_defaulted",
+                  "反复结束次数不可读，按 x2 写出（" +
+                      std::to_string(repeat_close_defaulted) + " 处）");
     }
 
     // 反复开始写到最后一格右缘（或任何不在显示格里的位置）时没有小节承接：

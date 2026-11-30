@@ -1,6 +1,7 @@
 #include "staff_stage.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
 
 #include "aiaomr/common/api.hpp"
@@ -16,7 +17,7 @@ StaffStageResult read_staff_stage(const skeleton::SkeletonResult& skeleton) {
     // 保证 staff.json/事件与串行路径逐字节一致。
     std::vector<measure::StaffSymbols> symbols(count);
     std::vector<double> cell_ms(count, 0.0);
-    std::vector<bool> timed(count, false);
+    std::vector<uint8_t> timed(count, 0);
     std::vector<std::optional<common::Error>> errors(count);
     parallel_for_cells(count, [&](std::size_t index) {
         const skeleton::MeasureCrop& crop = skeleton.measures[index];

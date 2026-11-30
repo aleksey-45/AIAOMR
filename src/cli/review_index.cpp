@@ -1,7 +1,11 @@
 #include "review_index.hpp"
 
 #include <array>
+#include <chrono>
 #include <iostream>
+#include <system_error>
+#include <thread>
+#include <utility>
 
 #include "aiaomr/common/api.hpp"
 #include "io.hpp"
@@ -9,6 +13,57 @@
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
 using common::Json;
+
+namespace {
+
+// 跨进程互斥：assessment --jobs>1 时多个 CLI 会同时更新同一个 index.json。
+// 用目录创建作为原子锁；崩溃遗留的锁超过 30s 视为 stale 后清除。
+class IndexFileLock {
+  public:
+    explicit IndexFileLock(fs::path path) : path_(std::move(path)) {
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        for (;;) {
+            std::error_code ec;
+            if (fs::create_directory(path_, ec)) {
+                held_ = true;
+                return;
+            }
+            if (ec && ec != std::errc::file_exists) {
+                return;
+            }
+            std::error_code time_ec;
+            const auto modified = fs::last_write_time(path_, time_ec);
+            if (!time_ec &&
+                fs::file_time_type::clock::now() - modified > std::chrono::seconds(30)) {
+                fs::remove_all(path_, time_ec);
+                continue;
+            }
+            if (std::chrono::steady_clock::now() >= deadline) {
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+
+    ~IndexFileLock() {
+        if (held_) {
+            std::error_code ec;
+            fs::remove_all(path_, ec);
+        }
+    }
+
+    IndexFileLock(const IndexFileLock&) = delete;
+    IndexFileLock& operator=(const IndexFileLock&) = delete;
+
+    bool held() const { return held_; }
+
+  private:
+    fs::path path_;
+    bool held_{false};
+};
+
+} // namespace
 
 ReviewStageInfo review_stage_info(ReviewStage stage) {
     switch (stage) {
@@ -51,6 +106,14 @@ std::vector<std::string> review_stages_through(ReviewStage stage) {
 void update_review_index(const fs::path& root, const RunOptions& run, const std::string& entry_id,
                          const std::vector<std::string>& stages) {
     const fs::path index_path = root / "index.json";
+    fs::path lock_path = index_path;
+    lock_path += ".lock";
+    const IndexFileLock lock(lock_path);
+    if (!lock.held()) {
+        std::cerr << "aiaomr: review index: timed out waiting for lock: " << lock_path
+                  << "\n";
+        return;
+    }
     Json index;
     if (fs::is_regular_file(index_path)) {
         if (auto parsed = common::parse_json_file(index_path); parsed) {

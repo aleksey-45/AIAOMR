@@ -140,35 +140,6 @@ Alignment align_columns(const std::vector<RhythmEvent>& events,
     return result;
 }
 
-std::optional<DurationValue> duration_for_ticks(int ticks) {
-    switch (ticks) {
-    case 3840:
-        return DurationValue::kWhole;
-    case 1920:
-        return DurationValue::kHalf;
-    case 960:
-        return DurationValue::kQuarter;
-    case 480:
-        return DurationValue::kEighth;
-    case 240:
-        return DurationValue::kSixteenth;
-    case 120:
-        return DurationValue::kThirtySecond;
-    case 60:
-        return DurationValue::kSixtyFourth;
-    default:
-        return std::nullopt;
-    }
-}
-
-int beat_unit_ticks(int beat_type) {
-    if (beat_type <= 0 || (kTicksPerQuarter * 4) % beat_type != 0) {
-        return 0;
-    }
-    const int ticks = (kTicksPerQuarter * 4) / beat_type;
-    return duration_for_ticks(ticks).has_value() ? ticks : 0;
-}
-
 struct PlacedBeat {
     int tick{0};
     int ticks{0};
@@ -326,9 +297,6 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
 
     // 列没有符头：允许按拍号网格补一个“符合节拍”的 beat（唯一被批准的补写）；
     // 其余情况（无拍号/与已有 beat 冲突/落在休止上）一律丢弃并记 lossy。
-    const int unit_ticks = beat_unit_ticks(crop.time_beat_type);
-    const std::optional<DurationValue> unit_duration =
-        unit_ticks > 0 ? duration_for_ticks(unit_ticks) : std::nullopt;
     for (const int column_index : unmatched_columns) {
         const double x = column_x[static_cast<std::size_t>(column_index)];
         bool over_rest = false;
@@ -341,84 +309,17 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
         AlignedColumn record;
         record.x = x;
         record.status = "dropped";
+        ++diagnostic.columns_dropped;
         if (over_rest) {
-            ++diagnostic.columns_dropped;
             build.lossy_reasons.push_back(
                 {"column_over_rest", "measure " + std::to_string(crop.index) +
                                          ": TAB 数字落在休止符位置，未写出（证据冲突）"});
-            diagnostic.columns.push_back(std::move(record));
-            continue;
-        }
-        if (!unit_duration.has_value()) {
-            ++diagnostic.columns_dropped;
+        } else {
             build.lossy_reasons.push_back(
                 {"column_no_head", "measure " + std::to_string(crop.index) +
-                                       ": TAB 数字无符头且无法按拍号补拍，未写出"});
-            diagnostic.columns.push_back(std::move(record));
-            continue;
+                                       ": TAB 数字无符头，缺少时值证据，未写出"});
         }
-        // 按小节 bbox 把 x 映射到拍号网格：小节横向范围视为整小节 tick，吸附到整拍。
-        const double bar_width = crop.box.width > 0 ? static_cast<double>(crop.box.width) : 1.0;
-        const double rel = (x - static_cast<double>(crop.box.x)) / bar_width;
-        int slot = static_cast<int>(std::lround(rel * bar_ticks / unit_ticks)) * unit_ticks;
-        slot = std::max(0, std::min(slot, std::max(0, bar_ticks - unit_ticks)));
-        bool collision = false;
-        int containing = -1;
-        for (std::size_t placed_index = 0; placed_index < placed.size(); ++placed_index) {
-            const PlacedBeat& existing = placed[placed_index];
-            const int end = existing.tick + existing.ticks;
-            const bool overlap = slot < end && existing.tick < slot + unit_ticks;
-            if (!overlap) {
-                continue;
-            }
-            collision = true;
-            if (slot >= existing.tick && slot < end) {
-                containing = static_cast<int>(placed_index);
-            }
-        }
-        if (collision) {
-            if (containing >= 0) {
-                // 数字落在某个已有 beat 的时间窗内：当作该 beat 的和弦音（不发明时值）。
-                Beat& target = placed[static_cast<std::size_t>(containing)].beat;
-                if (target.kind == BeatKind::kEmpty) {
-                    target.kind = BeatKind::kNormal;
-                    target.text.clear();
-                }
-                for (const measure::TabNote& note :
-                     data.columns[static_cast<std::size_t>(column_index)].notes) {
-                    target.notes.push_back(to_writer_note(note, false));
-                }
-                record.status = "chord_merged";
-                record.tick = placed[static_cast<std::size_t>(containing)].tick;
-                diagnostic.columns.push_back(std::move(record));
-            } else {
-                ++diagnostic.columns_dropped;
-                build.lossy_reasons.push_back(
-                    {"column_no_head", "measure " + std::to_string(crop.index) +
-                                           ": TAB 数字与已有 beat 时值冲突，未写出"});
-                diagnostic.columns.push_back(std::move(record));
-            }
-            continue;
-        }
-        Beat beat;
-        beat.duration = *unit_duration;
-        beat.kind = BeatKind::kNormal;
-        for (const measure::TabNote& note :
-             data.columns[static_cast<std::size_t>(column_index)].notes) {
-            beat.notes.push_back(to_writer_note(note, false));
-        }
-        if (beat.notes.empty()) {
-            beat.kind = BeatKind::kEmpty;
-            beat.text = "?";
-        }
-        placed.push_back(PlacedBeat{slot, unit_ticks, std::move(beat)});
-        record.status = "filled";
-        record.tick = slot;
-        ++diagnostic.columns_filled;
         diagnostic.columns.push_back(std::move(record));
-        build.lossy_reasons.push_back(
-            {"beat_filled_for_orphan_column",
-             "measure " + std::to_string(crop.index) + ": TAB 数字无符头，按拍号网格补 1 拍"});
     }
 
     if (!placed.empty()) {

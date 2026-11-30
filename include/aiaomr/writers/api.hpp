@@ -143,8 +143,7 @@ struct MeasureAlignment {
     int bar_ticks{0};
     int beats_ticks{0};          // 已产出 beat 的 tick 合计
     int events_without_columns{0}; // 有符头无数字：合法，只计数
-    int columns_filled{0};       // 无符头、按拍号网格补拍的数字
-    int columns_dropped{0};      // 无符头且未能补写的数字
+    int columns_dropped{0};      // 无符头或落在休止上、未写出的数字
     std::vector<AlignedColumn> columns;
 };
 
