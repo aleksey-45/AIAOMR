@@ -10,7 +10,10 @@
    （含嵌套 struct，如 SkeletonThresholds::Printed）。
 3. docs/spec/*.md：
    - 带“默认/默认值/缺省”列的 markdown 表格（第一列键/字段 → 默认列），这是任务要求的
-     “spec 默认值表”；
+     “spec 默认值表”；两种注册方式：
+     * spec_tables：表格紧邻上文的非空行须含上下文 token（适合单张参数表）；
+     * spec_sections：表格所在章节（最近的 `##` 级标题及期间子标题）含上下文 token 即可，
+       适合一章内按子段拆成多张表的逐键默认值表（skeleton/measure）；
    - 注册的 ```cpp 代码块里 Options struct 的 `= value` / `{value}` 默认值（spec 的另一种
      默认值表形态，可补 recognition/skeleton 的 options 键）。
    TOML 键→API 字段的映射不手写：从 src/<layer>[/...]/config.cpp 的
@@ -30,7 +33,8 @@
 - 只有 config.cpp 里确实读取的键才能定位到 API 字段；配置里有、config.cpp 没读的键会被
   报为漂移（孤儿键，值实际未生效）。
 - spec 表格只认表头含“默认”的列；没有默认值表的 spec 只能做 api↔toml 两方检查，
-  spec_covered 反映覆盖率（skeleton 阈值表、measure_spec 均无默认值表）。
+  spec_covered 反映覆盖率。spec_sections 是章节级匹配：同一 `##` 章节里的多张“默认”表
+  共用上下文 token，便于逐键默认值表按 TOML 子段分组（键名重复时全部来源都参与比较）。
 - spec 代码块解析只认注册的 Options struct，且假定代码块与实现同步；spec 内部若两处默认值
   互相矛盾也会报 MISMATCH（spec 列会列出不同来源）。
 - 数值用 float 值比较（7 == 7.0），不检查 C++/TOML 类型严格性。
@@ -71,7 +75,10 @@ class ConfigCheck:
     sections: list[MappingSource]  # 具体段在前（最长前缀优先）
     spec_tables: list[tuple[str, str]] = field(
         default_factory=list
-    )  # (spec 文件, 上下文 token)
+    )  # (spec 文件, 上下文 token)：表格紧邻上文的非空行须含 token
+    spec_sections: list[tuple[str, str]] = field(
+        default_factory=list
+    )  # (spec 文件, 章节 token)：整章（## 标题及子标题）含 token 的“默认”表都算
     spec_code: list[tuple[str, str]] = field(
         default_factory=list
     )  # (spec 文件, struct 名)
@@ -136,6 +143,8 @@ CONFIGS: list[ConfigCheck] = [
         ],
         spec_tables=[("docs/spec/purify_system_contract_spec.md", "SkeletonOptions")],
         spec_code=[("docs/spec/skeleton_spec.md", "SkeletonOptions")],
+        # skeleton_spec.md §4.1：按 [skeleton.<module>] 子段分组的逐键默认值表。
+        spec_sections=[("docs/spec/skeleton_spec.md", "SkeletonOptions")],
     ),
     ConfigCheck(
         name="measure.toml",
@@ -151,6 +160,8 @@ CONFIGS: list[ConfigCheck] = [
                 roots={"t": "MeasureThresholds", "options": "ReadOptions"},
             ),
         ],
+        # measure_spec.md 末尾“配置默认值”章：逐键默认值表（[measure]/[measure.rests] 分组）。
+        spec_sections=[("docs/spec/measure_spec.md", "ReadOptions")],
     ),
 ]
 
@@ -488,11 +499,13 @@ def parse_spec_scalar(text: str) -> tuple[bool, object]:
         return False, None
     # `0（=4096；P 8192/V 5120 由 CLI 类默认）` → 取括号前的值
     head = re.split(r"[（(]", raw)[0].strip()
+    # 字符串默认值（含 enum 名）在去引号前解析：不能剥下划线，否则
+    # `"ordered_sequence"` 会被写成 orderedsequence。数值仍允许 1_000 这类分隔符。
+    if len(head) >= 2 and head[0] == head[-1] == '"':
+        return True, head[1:-1]
     head = head.replace("'", "").replace("_", "").strip()
     if head in {"true", "false"}:
         return True, head == "true"
-    if len(head) >= 2 and head[0] == head[-1] == '"':
-        return True, head[1:-1]
     if re.fullmatch(r"-?\d+", head):
         return True, int(head)
     if re.fullmatch(r"-?\d+\.\d*(?:[eE][+-]?\d+)?", head):
@@ -507,10 +520,35 @@ def split_table_row(line: str) -> list[str]:
     return [cell.strip() for cell in body.split("|")]
 
 
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
+
+
+def heading_scope_matches(lines: list[str], start: int, context_token: str) -> bool:
+    """表格 start 所在的 `##` 章节（标题 + 其间子标题）是否含 context_token。
+
+    从表格往上收集 markdown 标题，遇到最近的 `##`（或更高级）标题时停止并一并计入；
+    这样 `## 4. SkeletonOptions ...` 章节里按子段拆开的 `#### [skeleton.lines]`
+    等表格共享同一章节上下文。
+    """
+    headings: list[str] = []
+    for probe in range(start - 1, -1, -1):
+        match = HEADING_RE.match(lines[probe].strip())
+        if not match:
+            continue
+        headings.append(match.group(2))
+        if len(match.group(1)) <= 2:
+            break
+    return context_token.lower() in "\n".join(headings).lower()
+
+
 def parse_markdown_tables(
-    path: Path, context_token: str
+    path: Path, context_token: str, section_scope: bool = False
 ) -> tuple[dict[str, list[SpecValue]], int]:
-    """解析表头含“默认”列、且最近上文包含 context_token 的 markdown 表格。"""
+    """解析表头含“默认”列、且上下文匹配 context_token 的 markdown 表格。
+
+    默认（section_scope=False）要求紧邻上文的非空行含 token（单表参数表口径）；
+    section_scope=True 放宽到表格所在 `##` 章节标题/子标题含 token（逐键分组表口径）。
+    """
     lines = path.read_text(encoding="utf-8").splitlines()
     found: dict[str, list[SpecValue]] = {}
     tables = 0
@@ -530,7 +568,10 @@ def parse_markdown_tables(
             probe -= 1
         if probe >= 0:
             context = lines[probe]
-        if context_token.lower() not in context.lower():
+        matched = context_token.lower() in context.lower()
+        if not matched and section_scope:
+            matched = heading_scope_matches(lines, start, context_token)
+        if not matched:
             continue
         header = split_table_row(rows[0][1])
         default_columns = [i for i, cell in enumerate(header) if "默认" in cell]
@@ -608,18 +649,23 @@ def collect_spec_defaults(check: ConfigCheck) -> dict[str, list[SpecValue]]:
     def add(key: str, values: list[SpecValue]) -> None:
         merged.setdefault(key, []).extend(values)
 
-    for spec_file, token in check.spec_tables:
-        path = ROOT / spec_file
-        if not path.is_file():
-            raise RuntimeError(f"spec 文件不存在: {spec_file}")
-        found, tables = parse_markdown_tables(path, token)
-        if tables == 0:
-            print(
-                f"note: {spec_file} 中未找到匹配上下文 {token!r} 的“默认”表格（覆盖率会降低）",
-                file=sys.stderr,
-            )
-        for key, values in found.items():
-            add(key, values)
+    for registrations, section_scope in (
+        (check.spec_tables, False),
+        (check.spec_sections, True),
+    ):
+        for spec_file, token in registrations:
+            path = ROOT / spec_file
+            if not path.is_file():
+                raise RuntimeError(f"spec 文件不存在: {spec_file}")
+            found, tables = parse_markdown_tables(path, token, section_scope)
+            if tables == 0:
+                print(
+                    f"note: {spec_file} 中未找到匹配上下文 {token!r} 的“默认”表格"
+                    "（覆盖率会降低）",
+                    file=sys.stderr,
+                )
+            for key, values in found.items():
+                add(key, values)
     for spec_file, struct_name in check.spec_code:
         path = ROOT / spec_file
         if not path.is_file():

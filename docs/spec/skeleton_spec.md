@@ -270,6 +270,226 @@ Result<SkeletonOptions> load_options(const common::Json& config);  // [skeleton]
   `line_polish_failed`（band 内找不到墨迹行，保留 purify 线位）、
   `crop_scaled`、`max_pages_exceeded`、`max_measures_exceeded`。
 
+### 4.1 `configs/skeleton.toml` 默认值（逐键）
+
+`SkeletonOptions` / `SkeletonThresholds` 的逐键默认值如下（键 = TOML 键，
+默认值 = `configs/skeleton.toml` = `include/aiaomr/skeleton/api.hpp` 的 struct 默认值，
+由 `tools/check_config_defaults.py` 校验）。语义与单位见本节上文与 TOML 键注释，
+本表只记默认值。`[skeleton]` 段是 3 个配置项；`[skeleton.common]` 到
+`[skeleton.count]` 是 8 组阈值（`SkeletonThresholds` 的嵌套 struct，键名去掉组前缀后
+对应字段名）；`[skeleton.video]` 是 V 视频尺度的印刷号/计数键，映射到
+`SkeletonThresholds::Printed` / `::Count` 的 `video_*` 字段。运行期选项
+`layout_rows`/`keep_crop_sub_images`/`systems_from_purify`/`polish_system_lines`/
+`system_sort_printed` 不是配置键，不在表内。
+
+#### `[skeleton]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `max_pages` | `64` | 单次输出页数上限 |
+| `max_measures` | `4096` | 全曲显示格上限 |
+| `video_scale` | `false` | V 类视频截图尺度（deg 更小、字形相对更大）；CLI 按 class 设置 |
+
+#### `[skeleton.common]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `repeat_dot_max_deg` | `0.8` | 圆点外接框长边上限（deg） |
+| `repeat_dot_min_area` | `6` | 圆点连通域面积下限（px^2） |
+
+#### `[skeleton.lines]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `staff_lines` | `5` | 五线谱线数 |
+| `line_spacing_tol` | `0.25` | 等间距容差（相对中位间距） |
+| `tab_spacing_ratio` | `1.2` | TAB 弦间距 / 五线间距 下限 |
+| `tab_gap_min_deg` | `2` | 五线末线到 TAB 首线的间距下限（deg） |
+| `tab_gap_max_deg` | `20` | 同上上限（deg） |
+
+#### `[skeleton.split]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `staff_bar_coverage` | `0.9` | 五线带竖线贯穿率下限（0..1） |
+| `tab_bar_coverage` | `0.75` | TAB 带竖线贯穿率下限（0..1） |
+| `bar_cluster_gap_deg` | `1.5` | 同一小节线的多根竖线合并间距（deg） |
+| `bar_cluster_gap_px` | `3` | 合并间距的像素下限（px） |
+| `min_measure_width_px` | `3` | 最小小节框宽（px） |
+| `repeat_reach_deg` | `1.2` | 反复圆点相对小节线簇的搜索半径（deg） |
+| `repeat_dot_row_tol_deg` | `0.4` | 圆点中心到 1.5/2.5deg 行的容差（deg） |
+| `interior_margin_deg` | `0.25` | 剔除系统首尾竖线的内缩量（deg） |
+| `tab_band_trusted_deg` | `2.5` | TAB 带可信的最小高度（deg） |
+| `edge_gap_deg` | `5` | 所选带终点距右缘超过该值时补线（deg） |
+| `edge_take_deg` | `3.5` | 补线：另一带贴右缘的容差（deg） |
+| `edge_clear_deg` | `2` | 补线：与已选末条线的净距（deg） |
+
+#### `[skeleton.crop]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `crop_margin_deg` | `0.5` | 裁片纵向（上下）外扩，单位 deg；横向不外扩 |
+| `boundary_trim_search_deg` | `1.6` | 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg |
+| `max_crop_px` | `6144` | 裁片单边上限（px）；超出只 warning 不缩放 |
+
+#### `[skeleton.header]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `header_region_ratio` | `0.45` | header 搜索窗宽上限占页剩余宽度比例（0..1） |
+| `header_left_run_min_px` | `24` | 系统左边线：谱线行上连续暗 run 的最小长度（px） |
+| `header_band_pad_deg` | `0.7` | 谱带上下各留的 pad（deg） |
+| `header_window_deg` | `10.5` | header 字形搜索窗宽（deg） |
+| `header_start_gap_deg` | `2` | 首个字形离系统左边线的最大间隙（deg） |
+| `header_join_gap_deg` | `1.1` | header 字形串内部水平间隙上限（deg） |
+| `header_end_pad_deg` | `0.4` | 串右缘外扩 pad（deg） |
+| `header_block_min_area_deg2` | `0.02` | header 墨块面积下限（deg^2） |
+| `header_line_row_pad_px` | `1` | 抹谱线行时每侧多抹的像素（px） |
+| `clef_min_width_deg` | `1.2` | 谱号宽/高下限（deg） |
+| `clef_max_width_deg` | `3.2` | — |
+| `clef_min_height_deg` | `3.3` | — |
+| `clef_dot_max_deg` | `0.9` | 谱号圆点外接框上限（deg） |
+| `clef_dot_min_height_deg` | `0.2` | — |
+| `clef_dot_min_area` | `6` | 圆点面积下限（px^2） |
+| `clef_dot_reach_deg` | `1.5` | 圆点搜索窗：谱号右缘起（deg） |
+| `key_run_min_width_deg` | `0.2` | 调号字形列段宽（deg） |
+| `key_run_max_width_deg` | `2.2` | — |
+| `key_min_height_deg` | `1.8` | 调号字形高度带（deg） |
+| `key_max_height_deg` | `3` | — |
+| `key_max_accidentals` | `7` | 调号升降号数量上限 |
+| `barline_like_width_deg` | `0.5` | 小节线形字形：宽/高（deg），终止 header 链 |
+| `barline_like_height_deg` | `4.2` | — |
+| `header_item_staff_tol_deg` | `0.35` | header 字形必须落在谱表带内的容差（deg） |
+| `timesig_run_min_width_deg` | `0.55` | 拍号列段宽（deg） |
+| `timesig_run_max_width_deg` | `2` | — |
+| `timesig_min_height_deg` | `3.2` | 拍号数字对高度带（deg） |
+| `timesig_max_height_deg` | `4.2` | — |
+| `change_digit_accept` | `0.8` | 系统内拍号变更事件：数字模板分下限（0..1） |
+
+#### `[skeleton.marks]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `mark_bar_coverage` | `0.85` | 结构记号小节线贯穿率下限（0..1） |
+| `mark_bar_column_merge_px` | `2` | 小节线列合并间隙（px） |
+| `mark_repeat_gap_deg` | `2` | 小节线簇合并间距（deg） |
+| `mark_repeat_dot_row_tol_deg` | `0.35` | 圆点中心到 1.5/2.5deg 行的容差（deg） |
+| `mark_repeat_dot_reach_deg` | `1.2` | 圆点相对线簇的搜索半径（deg） |
+| `mark_boundary_tol_deg` | `0.8` | 线簇中心到 box 右缘的容差（deg） |
+| `mark_thick_line_deg` | `0.35` | 粗线（终止线）厚度下限（deg） |
+| `mark_text_digit_accept` | `0.75` | 印刷小号数字模板分下限（0..1） |
+| `mark_beat_type_digit_accept` | `0.75` | 拍号数字模板分下限（0..1） |
+| `mark_stroke_peak_ratio` | `0.6` | 竖笔列投影峰值比例（0..1） |
+| `mark_stroke_merge_px` | `2` | 相邻竖笔列合并间隙（px） |
+| `mark_stroke_min_width_deg` | `0.06` | 竖笔宽度带（deg） |
+| `mark_stroke_max_width_deg` | `0.4` | — |
+| `mark_stroke_pair_gap_deg` | `0.9` | 双笔配对最大间距（deg） |
+| `mark_stroke_align_tol_deg` | `0.3` | 双笔齐平容差（deg） |
+| `mark_text_band_up_deg` | `3.4` | 谱表上方文字带：上界（deg） |
+| `mark_text_band_gap_deg` | `0.5` | 文字带下界距谱线顶（deg） |
+| `mark_text_glyph_min_height_deg` | `0.45` | 文字字形高度带（deg） |
+| `mark_text_glyph_max_height_deg` | `1.8` | — |
+| `mark_text_glyph_min_aspect` | `0.1` | 文字字形宽/高带 |
+| `mark_text_glyph_max_aspect` | `1.5` | — |
+| `mark_text_glyph_min_area_deg2` | `0.005` | 文字字形面积下限（deg^2） |
+| `mark_text_token_gap_deg` | `0.35` | 文字 token 内字形间隙（deg） |
+| `mark_x_times_back_deg` | `5` | xN 候选区：末格右缘向左（deg） |
+| `mark_x_times_forward_deg` | `3` | xN 候选区：末格右缘向右（deg） |
+| `mark_ending_bracket_min_width_deg` | `5` | ending 括号宽度下限（deg） |
+| `mark_ending_bracket_max_height_deg` | `1.2` | ending 括号高度上限（deg） |
+| `mark_ending_bracket_min_thin_ratio` | `4` | 括号宽/厚比下限 |
+| `mark_ending_bracket_min_lift_deg` | `1.2` | 括号中心离谱线顶下限（deg） |
+| `mark_ending_hook_min_drop_deg` | `0.35` | 端点钩向下最短长度（deg） |
+| `mark_ending_hook_max_width_deg` | `0.25` | 端点钩横向容差（deg） |
+| `mark_ending_pass_search_deg` | `2.5` | pass 数字搜索窗宽（deg） |
+| `mark_navigation_min_glyphs` | `3` | 导航候选最少字形数 |
+| `mark_navigation_min_width_deg` | `2.5` | 导航候选最小 token 宽（deg） |
+| `mark_printed_anchor_exclude_deg` | `2` | 与格首锚点重合的排除半径（deg） |
+
+#### `[skeleton.printed]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `printed_band_min_deg` | `0.35` | 号底边到谱线上线的位置带（deg） |
+| `printed_band_max_deg` | `3` | — |
+| `printed_search_min_deg` | `0.2` | 宽搜带（记录位置带外原因用）（deg） |
+| `printed_search_max_deg` | `3.6` | — |
+| `printed_anchor_tol_deg` | `0.5` | 号中心到小节线的最大水平距离（deg） |
+| `printed_glyph_min_height_deg` | `0.6` | 印刷号字高带（deg） |
+| `printed_glyph_max_height_deg` | `1` | 上界与 video_printed_glyph_max_height_deg 取 max 作为统一上限 |
+| `printed_glyph_search_min_height_deg` | `0.35` | 宽搜字号带（deg） |
+| `printed_glyph_search_max_height_deg` | `2.6` | — |
+| `printed_glyph_min_aspect` | `0.12` | 印刷号宽/高带 |
+| `printed_glyph_max_aspect` | `0.9` | — |
+| `printed_glyph_min_area_deg2` | `0.008` | 印刷号面积下限（deg^2） |
+| `printed_merge_gap_deg` | `0.6` | 多位数合并：水平间隙（deg） |
+| `printed_merge_dy_deg` | `0.15` | 多位数合并：底边差（deg） |
+| `printed_merge_dh_ratio` | `0.1` | 多位数合并：字高差比例 |
+| `printed_max_digits` | `4` | 印刷号最多位数 |
+| `printed_digit_accept` | `0.75` | 模板分下限（0..1） |
+| `printed_digit_margin` | `0.05` | 第一名与第二名分差下限（0..1） |
+| `printed_first_cell_inset_deg` | `0.5` | 首格左界内缩（deg） |
+| `printed_sort_key_median_ratio` | `4` | key > 已知 key 中位数 × 该倍数 → 丢弃 |
+| `printed_sort_key_chain_jump_ratio` | `6` | 相邻已知 key 跳变 > 中位跳变 × 该倍数 → warning |
+
+#### `[skeleton.count]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `count_band_up_deg` | `3.3` | 计数带：谱线上线以上（deg） |
+| `count_band_bottom_deg` | `0.05` | 计数带下界（deg） |
+| `count_digit_min_height_deg` | `1.4` | 计数字形高度带（deg） |
+| `count_digit_max_height_deg` | `3.2` | — |
+| `count_digit_min_aspect` | `0.35` | 计数字形宽/高带 |
+| `count_digit_max_aspect` | `1.05` | — |
+| `count_digit_accept` | `0.45` | 模板分下限（0..1） |
+| `count_hole_centroid_tol` | `0.18` | 最大内孔纵向重心容差（0..1） |
+| `count_bottom_clear_px` | `2` | 字形底边离搜索带底边的最小距离（px） |
+| `count_merge_gap_deg` | `0.6` | 两位数计数的合并间隙（deg） |
+| `count_merge_dy_deg` | `0.15` | — |
+| `count_merge_dh_ratio` | `0.1` | — |
+| `count_max_digits` | `2` | 计数最多位数 |
+| `count_bar_min_coverage` | `0.5` | 多小节休止粗条：行覆盖率下限（0..1） |
+| `count_bar_min_run_ratio` | `0.5` | 粗条：行内最长连续墨迹/格宽下限（0..1） |
+| `count_bar_min_thickness_deg` | `0.2` | 粗条：厚度下限（deg）；须明显厚于谱线光栅 |
+| `count_bar_max_glyph_ratio` | `0.02` | 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam） |
+| `count_bar_row_pad_px` | `2` | 谱线行 ±px 不计入粗条（px） |
+| `count_line_row_pad_px` | `1` | 擦谱线行时上下各扩的像素（px） |
+
+#### `[skeleton.video]`
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `video_printed_band_min_deg` | `0.3` | V 视频尺度：位置带下界（deg） |
+| `video_printed_glyph_min_height_deg` | `0.8` | V 视频尺度：字高带（deg） |
+| `video_printed_glyph_max_height_deg` | `1.7` | 视频模糊上包络：与 P 上界取 max 作为统一上限 |
+| `video_printed_digit_accept` | `0.55` | V 视频尺度：模板分下限 |
+| `video_printed_merge_gap_deg` | `0.8` | V 视频尺度：多位数合并间隙（deg） |
+| `video_printed_merge_dy_deg` | `0.25` | — |
+| `video_printed_merge_dh_ratio` | `0.25` | — |
+| `video_printed_anchor_tol_deg` | `0.65` | V 视频尺度：锚定容差（deg） |
+| `video_printed_relaxed_number_cut` | `true` | 号行搜索带改用局部灰度阈值 |
+| `video_printed_local_cut_offset` | `25` | 局部阈值 = 带均值 − offset（灰度级 0–255） |
+| `video_printed_local_cut_max_raise` | `25` | 相对页级 cut 的最大抬高（灰度级） |
+| `video_printed_local_cut_min` | `80` | 局部阈值下限（灰度级） |
+| `video_printed_local_cut_max` | `235` | 局部阈值上限（灰度级） |
+| `video_printed_split_merged_digits` | `true` | 粘连数字按列墨谷拆字 |
+| `video_printed_merged_min_aspect` | `1.05` | 宽/高超过它才尝试拆 |
+| `video_printed_merged_max_aspect` | `2.2` | 超过它不拆（不是两位数） |
+| `video_printed_merged_window_min_ratio` | `0.3` | 拆字谷搜索窗：块宽比例下界 |
+| `video_printed_merged_window_max_ratio` | `0.72` | 拆字谷搜索窗：块宽比例上界 |
+| `video_printed_merged_valley_ratio` | `0.5` | 谷列墨数 ≤ 比例×中位列墨数才拆 |
+| `video_printed_merged_max_digits` | `4` | 拆字最多位数 |
+| `video_printed_recovered_digit_margin` | `0.04` | 新增 token 首名−次名分差下限 |
+| `video_printed_recovered_center_gap_deg` | `0.8` | 与页级 token 中心距下限（deg） |
+| `video_count_cut_ratio` | `0.7` | V：计数分段阈值 = cut * 该比例（0..1） |
+| `video_count_merge_gap_deg` | `0.8` | V：两位数计数合并间隙（deg） |
+| `video_count_merge_dy_deg` | `0.25` | — |
+| `video_count_merge_dh_ratio` | `0.25` | — |
+| `video_count_bar_min_coverage` | `0.4` | V：粗条三闸放宽 |
+| `video_count_bar_min_run_ratio` | `0.3` | — |
+| `video_count_bar_min_thickness_deg` | `0.35` | deprecated（M2）：粗条厚改为 ≥3×实测线厚（夹 0.15–0.50deg） |
+
 ## 5. 导出（dump / review）
 
 `dump(result, DumpOptions{dir, json, images})`：
