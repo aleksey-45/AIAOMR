@@ -34,7 +34,8 @@ LineGeometry check_line_geometry(const common::Image& image,
                                  const MeasureContext& context);
 
 // 导出内核：dump 写 measure.json，保证中间产物与人工审核材料同源、可复现。
-bool write_result_json(const MeasureResult& result, const std::filesystem::path& path);
+common::Result<void> write_result_json(const MeasureResult& result,
+                                       const std::filesystem::path& path);
 
 // 子图按需裁切：skeleton 可以只留整格 image + box（SkeletonOptions.keep_crop_sub_images
 // = false）。这些 helper 在子图缺席时按 box 从 crop.image 现裁到 scratch，并返回引用；

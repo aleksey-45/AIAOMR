@@ -39,6 +39,29 @@ Image page_with_ink(int width, int height) {
     return image;
 }
 
+// P 归一化要先在页内测到 staff 5 线组；纯色块页会按设计明确失败。
+Image page_with_staff_lines(int width, int height) {
+    Image image;
+    image.width = width;
+    image.height = height;
+    image.channels = 3;
+    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3, 255);
+    constexpr int kSpacing = 8;
+    constexpr int kThickness = 2;
+    for (int line = 0; line < 5; ++line) {
+        for (int row = height / 3 + line * kSpacing;
+             row < height / 3 + line * kSpacing + kThickness; ++row) {
+            for (int x = width / 8; x < width * 7 / 8; ++x) {
+                uint8_t* pixel = image.pixel(x, row);
+                pixel[0] = 40;
+                pixel[1] = 40;
+                pixel[2] = 40;
+            }
+        }
+    }
+    return image;
+}
+
 Mask full_mask(int width, int height) {
     Mask mask;
     mask.width = width;
@@ -51,7 +74,6 @@ PurifyOptions options_for(bool keep_page_mask) {
     PurifyOptions options;
     options.enable_deskew = false;
     options.enable_denoise = false;
-    options.target_tab_band_px = 0;
     options.max_side_px = 8192;
     options.keep_page_mask = keep_page_mask;
     return options;
@@ -84,8 +106,8 @@ TEST_CASE("页面级 mask：keep_page_mask 打开时保留并跟随缩放", "[pu
 TEST_CASE("P 流程不分配页面级 mask", "[purify][mask]") {
     for (const bool keep : {false, true}) {
         PurifiedSet set;
-        const Image frame = page_with_ink(400, 300);
-        const auto appended = append_clean_page(set, frame, options_for(keep), 0);
+        const Image frame = page_with_staff_lines(400, 300);
+        const auto appended = append_clean_page(set, frame, options_for(keep));
         INFO("append error: " << appended.error().message);
         REQUIRE(appended.ok());
         REQUIRE(set.pages.size() == 1);

@@ -4,7 +4,7 @@
 # 不是 px、也不是五线谱 deg；ratio/accept/margin 无量纲。
 
 [measure]
-enable_ai_review = false              # M3 恒 false；true 时 read_measure 记 warning，不调 AI
+enable_ai_review = false              # AI 审核未接线：写 true 时 CLI 提示一次并仍按 false 运行
 
 # ---- tab_digits.cpp（M3b）：TAB 数字块扫描 + 弦号分配（长度单位=弦距）----
 tab_band_pad_deg = 0.5                # tab_lines 带上下各放宽（弦距）
@@ -59,8 +59,4 @@ min_width_deg = 0.35
 max_width_deg = 1.7
 min_height_deg = 0.18
 max_height_deg = 3.6
-line_snap_deg = 0.3                   # 上/下沿贴线容差
-center_tol_deg = 0.5                  # 居中判定容差
 tab_pad_deg = 0.55                    # 下方 TAB 数字窗口外扩
-hook_protrude_deg = 0.3               # 钩凸出判定
-hook_row_gap_px = 2                   # 钩行段合并间隙

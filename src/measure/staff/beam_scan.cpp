@@ -106,10 +106,12 @@ struct BeamAdaptive {
     double ratio_max{0.0};
     double slope_tol{0.0};
     int min_width_px{2};
+    double max_pair_gap_px{0.0};
     // M-79：env 开关下统计被拒阶段（只诊断，不改阈值）。
     int pairs_seen{0};
     int rej_pair_up{0};
     int rej_pair_gap{0};
+    int rej_pair_gap_adaptive{0};
     int rej_columns{0};
     int rej_width{0};
     int rej_thickness{0};
@@ -117,6 +119,11 @@ struct BeamAdaptive {
     int rej_ratio{0};
     int rej_assign_single{0};
     int rej_assign_multi{0};
+    int layer_skipped_width{0};
+    int layer_max_break{0};
+    int rej_columns_pair_filled{0};
+    int stems_layers_sum{0};
+    int band_layers_sum{0};
 };
 
 BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
@@ -126,6 +133,7 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     const int min_width_default =
         std::max(2, static_cast<int>(std::lround(options.min_layer_width_deg * deg)));
     adaptive.min_width_px = min_width_default;
+    adaptive.max_pair_gap_px = options.max_pair_gap_deg * deg;
     adaptive.thickness_min_px = std::max(1.0, options.thickness_min_deg * deg);
     adaptive.thickness_max_px = std::max(adaptive.thickness_min_px,
                                          options.thickness_max_deg * deg);
@@ -202,12 +210,18 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     }
     const double stem_px =
         stem_widths.empty() ? 1.0 : median(std::vector<double>(stem_widths));
-    // 只去掉下限 clamp（保留 1px AA floor）；上限仍用 stem_width_max_deg，避免清晰谱\n    // 厚符干把 ratio 闸整体放宽（P/hanabi 保持原行为）。\n    adaptive.stem_width_deg =\n        std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
+    // 只去掉下限 clamp（保留 1px AA floor）；上限仍用 stem_width_max_deg，避免清晰谱
+    adaptive.stem_width_deg =
+        std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
     if (spacings.size() >= 2) {
+        std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
         const double median_spacing = median(std::vector<double>(spacings));
         adaptive.min_width_px =
             std::max(2, std::min(min_width_default,
                                  static_cast<int>(std::lround(0.5 * median_spacing))));
+        // 实测 stem 间距自适应最大成对间距：密排/宽小节下 2.0deg 会拒掉真实相邻 stem。
+        adaptive.max_pair_gap_px =
+            std::max(adaptive.max_pair_gap_px, 1.5 * median_spacing);
     }
     if (beam_thickness.size() >= 4) {
         const double thickness_px = median(std::vector<double>(beam_thickness));
@@ -223,6 +237,17 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         // slope_tol 是上下边斜率差（ratio）；厚梁/JPEG AA 边缘会变大，按实测梁厚/薄梁归一。
         adaptive.slope_tol =
             options.slope_tol * std::max(1.0, thickness_px / std::max(1.0, 0.18 * deg));
+    } else if (beam_thickness.size() >= 2) {
+        // M-81：厚梁样本少（密 16 分/两音梁）时也允许 ratio 自适应；薄梁（<=0.35deg）
+        // 保持原 ratio，避免 P/hanabi 变化。
+        const double thickness_px = median(std::vector<double>(beam_thickness));
+        const double thickness_deg = thickness_px / deg;
+        if (thickness_deg > 0.35) {
+            adaptive.ratio_max =
+                std::max(options.thickness_max_ratio,
+                         std::min(10.0, (1.5 * thickness_deg) /
+                                             std::max(1e-6, adaptive.stem_width_deg)));
+        }
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::fprintf(stderr,
@@ -239,6 +264,29 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
                      adaptive.rej_slope, adaptive.rej_ratio);
     }
     return adaptive;
+}
+// M-81：两音成组梁只有 2 个真实列；用两端自由端几何补一个中点列（不造墨，只补 3 点
+// 供拟合），随后仍走同一套厚度/斜率/ratio 闸，避免 P/hanabi 因候选宽松而变化。
+bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
+                const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+                double stem_width_deg, Band& out);
+bool build_band_or_pair(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
+                        const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
+                        double stem_width_deg, Band& out) {
+    if (columns.size() == 2) {
+        const LayerColumn& left = columns[0];
+        const LayerColumn& right = columns[1];
+        LayerColumn middle;
+        middle.x = (left.x + right.x) / 2;
+        middle.top = (left.top + right.top) / 2;
+        middle.bottom = (left.bottom + right.bottom) / 2;
+        middle.thickness = std::max(left.thickness, right.thickness);
+        if (middle.thickness >= 1) {
+            columns.insert(columns.begin() + 1, middle);
+            ++adaptive.rej_columns_pair_filled;
+        }
+    }
+    return build_band(std::move(columns), binary, deg, options, adaptive, stem_width_deg, out);
 }
 bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double deg,
                 const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
@@ -357,6 +405,17 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
     const Stem& a_stem = stems[static_cast<std::size_t>(left_index)];
     const Stem& b_stem = stems[static_cast<std::size_t>(right_index)];
     ++adaptive.pairs_seen;
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr,
+                     "[pair] ax=%.0f ay=%.0f aup=%d bx=%.0f by=%.0f bup=%d dx=%.0f dy=%.0f\\n",
+                     static_cast<double>(a_stem.x),
+                     static_cast<double>(a_stem.up ? a_stem.y_top : a_stem.y_bottom),
+                     a_stem.up ? 1 : 0, static_cast<double>(b_stem.x),
+                     static_cast<double>(b_stem.up ? b_stem.y_top : b_stem.y_bottom),
+                     b_stem.up ? 1 : 0, static_cast<double>(b_stem.x) - a_stem.x,
+                     static_cast<double>((b_stem.up ? b_stem.y_top : b_stem.y_bottom) -
+                                         (a_stem.up ? a_stem.y_top : a_stem.y_bottom)));
+    }
     if (a_stem.up != b_stem.up) {
         ++adaptive.rej_pair_up;
         return;
@@ -364,7 +423,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
     const double dx = static_cast<double>(b_stem.x) - static_cast<double>(a_stem.x);
     // 最小成对间距也按 deg 归一化（<1px 视为同一列抗锯齿），不再写死 1.5px。
     const double min_pair_gap = std::max(1.0, options.min_pair_gap_deg * deg);
-    if (std::abs(dx) < min_pair_gap || std::abs(dx) > options.max_pair_gap_deg * deg) {
+    if (std::abs(dx) < min_pair_gap || std::abs(dx) > adaptive.max_pair_gap_px) {
         ++adaptive.rej_pair_gap;
         return;
     }
@@ -447,7 +506,7 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
         for (const LayerColumn& column : columns) {
             if (!group.empty() && column.x - group.back().x > max_column_gap) {
                 Band band;
-                if (build_band(group, binary, deg, options, adaptive, stem_width_deg, band)) {
+                if (build_band_or_pair(group, binary, deg, options, adaptive, stem_width_deg, band)) {
                     band.sources = {left_index, right_index};
                     bands.push_back(std::move(band));
                 }
@@ -456,14 +515,14 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<Stem>& stems
             group.push_back(column);
         }
         Band band;
-        if (build_band(group, binary, deg, options, adaptive, stem_width_deg, band)) {
+        if (build_band_or_pair(group, binary, deg, options, adaptive, stem_width_deg, band)) {
             band.sources = {left_index, right_index};
             bands.push_back(std::move(band));
         }
     }
 }
 
-bool same_band(const Band& left, const Band& right, int max_column_gap) {
+bool same_band(const Band& left, const Band& right, int max_column_gap, double deg) {
     const int overlap_left = std::max(left.x0, right.x0);
     const int overlap_right = std::min(left.x1, right.x1);
     if (overlap_right < overlap_left) {
@@ -475,8 +534,12 @@ bool same_band(const Band& left, const Band& right, int max_column_gap) {
     const double x = 0.5 * (static_cast<double>(overlap_left) + static_cast<double>(overlap_right));
     const double left_y = left.a * x + left.b;
     const double right_y = right.a * x + right.b;
+    // M-81：容差同时受层间距限制。0.75×vertical_thickness 在 V 厚梁/密 16 分时
+    // 会把上下相邻两层梁当成同一条带合并（stay 的“层少”根因）；用 0.35×deg 封顶，
+    // 清晰谱（P/hanabi）vertical_thickness 小，仍走原值。
     const double tolerance =
-        0.75 * std::max(left.vertical_thickness, right.vertical_thickness);
+        std::min(0.75 * std::max(left.vertical_thickness, right.vertical_thickness),
+                 0.35 * deg);
     return std::abs(left_y - right_y) <= tolerance;
 }
 
@@ -489,7 +552,7 @@ void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
     for (Band& band : bands) {
         bool joined = false;
         for (Band& target : merged) {
-            if (!same_band(target, band, max_column_gap)) {
+            if (!same_band(target, band, max_column_gap, deg)) {
                 continue;
             }
             std::vector<LayerColumn> columns = target.columns;
@@ -580,6 +643,14 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
     for (std::size_t index = 0; index + 1 < order.size(); ++index) {
         scan_pair(binary, deg, stems, order[index], order[index + 1], options, adaptive, bands);
     }
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr,
+                     "[beam-early-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
+                     "slope=%d ratio=%d bands=%zu\\n",
+                     adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
+                     adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
+                     adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+    }
     if (bands.empty()) {
         return;
     }
@@ -595,6 +666,10 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
                      adaptive.pairs_seen, adaptive.rej_pair_up, adaptive.rej_pair_gap,
                      adaptive.rej_columns, adaptive.rej_width, adaptive.rej_thickness,
                      adaptive.rej_slope, adaptive.rej_ratio, bands.size());
+        std::fprintf(stderr,
+                     "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
+                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
+                     adaptive.layer_skipped_width, adaptive.layer_max_break);
         std::fprintf(stderr, "[beam-assign] single=%d multi=%d\n", adaptive.rej_assign_single,
                      adaptive.rej_assign_multi);
     }
@@ -642,6 +717,8 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
             if (band.width < width_limit) {
                 if (layers == 0) {
                     unknown = true;
+                } else {
+                    ++adaptive.layer_skipped_width;
                 }
                 continue;
             }
@@ -652,11 +729,18 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
                 band_layer[entry.second] = std::min(band_layer[entry.second], layers);
             }
             if (layers > options.max_layers) {
+                ++adaptive.layer_max_break;
                 unknown = true;
                 break;
             }
         }
         stem.beam_layers = unknown ? -1 : layers;
+        adaptive.stems_layers_sum += layers;
+        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+            std::fprintf(stderr, "[stem] x=%.0f y=%.0f layers=%d unknown=%d bands=%zu\\n",
+                         static_cast<double>(stem.x), static_cast<double>(stem.up ? stem.y_top : stem.y_bottom),
+                         layers, unknown ? 1 : 0, assigned.size());
+        }
     }
 
     for (std::size_t band_index = 0; band_index < bands.size(); ++band_index) {
@@ -667,6 +751,13 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
         BeamMark mark;
         mark.quad = band_quad(band);
         mark.layer = band_layer[band_index] > 0 ? band_layer[band_index] : 1;
+        if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+            std::fprintf(stderr,
+                         "[band] idx=%zu x0=%d x1=%d w=%d th=%.1f vt=%.1f layer=%d stems=%zu\\n",
+                         band_index, band.x0, band.x1, band.width,
+                         band.thickness, band.vertical_thickness, mark.layer, band.stems.size());
+        }
+        adaptive.band_layers_sum += mark.layer;
         mark.stems = band.stems;
         std::sort(mark.stems.begin(), mark.stems.end());
         beams.push_back(std::move(mark));
@@ -677,6 +768,11 @@ void detect_beams(const cv::Mat& binary, double deg, std::vector<Stem>& stems,
         }
         return left.quad[0].y < right.quad[0].y;
     });
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr, "[beam-layer] stems_sum=%d bands_sum=%d skipped_width=%d max_break=%d\\n",
+                     adaptive.stems_layers_sum, adaptive.band_layers_sum,
+                     adaptive.layer_skipped_width, adaptive.layer_max_break);
+    }
 }
 
 }  // namespace aiaomr::measure::detail::staff

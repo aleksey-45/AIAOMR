@@ -101,13 +101,18 @@ aiaomr/
 
 - 本期只写 `.gp5`，用 **纯 C++ 子集编码器**（`src/writers/gp5/`），运行时无 Python 依赖。
 - 只覆盖单轨、4..7 弦（GP5 调弦只有 7 个槽位）、whole..sixtyFourth 时值 + 附点、休止、弦号/品位、闷音、括号音、
-  滑音、拍号/调号、反复；GP5 表达不了的内容在装配阶段拒绝，不猜。
+  滑音、拍号/调号、反复；GP5 表达不了的内容在装配阶段标记为 **lossy**（结构化 code）并继续写出，
+  `WriteOptions.strict` 时拒绝（`E_WRITE`、不落盘），不猜。
 - PyGuitarPro 只作开发期 oracle：测试/assessment 用 `parse` 做 roundtrip 与字节比对，
   不进产品运行链（见 `docs/spec/gp5_format_notes.md`）。
 - 写出前检查弦号/品位/时值/tie 链/文本编码（中文按 cp936）；失败不产出半成品。
   判不准的 beat 用 `kEmpty` 占位（空 beat + text 标记），不补音/补休止，计入 `incomplete_beats`。
 - 装配分两步：`assemble_layout` 先填全局信息/多小节展开/拍号/调号/反复/结尾（beats 留空）；
   节奏层产出 `Beat` 后再填 beats。装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/metadata。
+- 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
+  统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
+- 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
+  `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。
 - 先写 `<out>.gp5.tmp` 再原子改名；失败返回 `E_WRITE`。
 
 ### 1.7 测试案例与人工审核
@@ -158,9 +163,11 @@ Result<void> purify_append(PurifiedSet&, const Image&, const ImageProfile&, cons
                                   // 流式（仅 P）：逐页累加；CLI 边解码边净化，随即释放原图
 SkeletonResult build_skeleton(const PurifiedSet&, const SkeletonOptions&);
 MeasureData read_measure(const MeasureCrop&, const MeasureContext&, const ReadOptions&);
-Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&);
+struct WriteOptions { bool strict; };  // strict=有损即 E_WRITE，不落盘
+Result<WriteResult> write_gp5(const ScoreDocument&, const std::filesystem::path&,
+                              const WriteOptions& = {});
 Result<LayoutResult> assemble_layout(const SkeletonResult&, const MeasureResult&,
-                                     const WriterMetadata&);  // 非 beat 半部；Beat 由节奏层后填
+                                     const WriterMetadata&);  // 非 beat 半部；子集外内容进 lossy_reasons
 ```
 
 约定：
@@ -195,7 +202,9 @@ aiaomr run --input <图片|目录>... --out <目录>
            [--until recognition|purify|skeleton|staff|measure|write]
            [--dump [DIR]] [--review] [--json] [--provider stub|deepseek]
 
-aiaomr assess --set assessment/P [--case <song_ascii>] [--dump [DIR]] [--review] [--report <json>]
+python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii>] \
+  [--until measure] [--review-root <dir>] [--report <json>]
+  # 评估入口在 Python（读 truth/评分）；C++ CLI 只有 run/write 两个子命令
 
 aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp5> [--dump [DIR]] [--repeat N] [--json]
   # 开发/测试旁路：不读图，直接驱动 native GP5 writer；M4 装配接上后产品路径仍是 run --until write
@@ -205,13 +214,14 @@ aiaomr --version
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
 - `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
-  `assess --review` 写 `assessment/review/<时间戳>/<class>/<song>/`，`run --review` 写
+  `run_assessment.py` 写 `assessment/review/<时间戳>/<class>/<song>/`，`run --review` 写
   `assessment/review/<时间戳>/single/<song>/`。recognition 只写 `json/page_XXX.profile.json`（无图片），
   purify 写 `page_XXX.purify.review.png` + `json/annotations.purify.review.json`（不写 mask.png）。
 - `--json` 时 stdout 一行一个事件（`run.started`、`stage.done`、`run.finished`），默认 human 摘要；stderr 日志。
-  `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
+  `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems/accidentals/dots/connectors）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
 - 退出码：0 成功；1 输入/处理失败；2 写出/工具失败；3 参数错误。
-- 测试入口即 `aiaomr assess`；开发时 `run --until skeleton --dump` 人工看图。
+- 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
+  `run --until skeleton --dump` 人工看图。
 - `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在节奏层接入前
   用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
 - 配置文件 `configs/default.toml`；`--config` 可覆盖；未知键报错。

@@ -144,7 +144,7 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureCrop& crop,
     cv::Mat gray = staff::to_gray(crop.image);
     // 用 hysteresis 二值：Otsu 只给强墨，与强墨连通的弱墨（抗锯齿/视频边缘）补回来；
     // 否则 hanabi 这类视频帧的休止字形会被削掉一圈，模板覆盖率掉到 0.7 左右。
-    cv::Mat binary = staff::binary_ink_hysteresis(gray);
+    cv::Mat binary = staff::binary_ink_hysteresis(gray, 0.4);
     // 匹配时保留谱线：模板是“纯谱线像素已擦除”的版本，目标里的谱线只会作为少量
     // 额外墨迹降低 precision（每格 2–3 行 × 模板宽），不改变形状判据；
     // 因此不需要在目标侧抹谱线，避免把跨线字形切坏。

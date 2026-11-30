@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
+#include "assertions.hpp"
 #include "../../internal.hpp"
 
 namespace skeleton = aiaomr::skeleton;
@@ -101,10 +102,7 @@ purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines =
 }
 
 bool has_warning(const skeleton::SkeletonResult& result, std::string_view code) {
-    return std::any_of(result.warnings.begin(), result.warnings.end(),
-                       [code](const skeleton::SkeletonWarning& warning) {
-                           return warning.code == code;
-                       });
+    return aiaomr::test_support::result_has_warning(result, code);
 }
 
 }  // namespace

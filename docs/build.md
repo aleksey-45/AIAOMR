@@ -89,6 +89,7 @@ New-Item -ItemType Directory -Force $env:TMP | Out-Null
 | 现象 | 处理 |
 |---|---|
 | `ninja` 卡住/无输出 | 确认用的是 VS 自带 ninja，不是 pip 版；重新 `cmake --preset dev-ninja` |
+| 改了头文件但依赖它的 `.cpp` 没重编（中文 VS 的 `/showIncludes` 前缀 “注意: 包含文件:” 不被 Ninja 识别，规则里的 `msvc_deps_prefix` 是乱码） | 删掉对应目标的 obj/整个 `build/ninja/src` 后重建；或把 VS 装英文语言包后用英文 MSVC |
 | 新增 `.cpp` 没被编译 | `CONFIGURE_DEPENDS` 的 glob 需要重新 configure：`cmake --preset dev-ninja` |
 | 链接不到 runtime DLL | 用目标自带的 `aiaomr_copy_runtime_dlls`；或把 `third_party/opencv/build/x64/vc16/bin` 加 PATH |
 | `staff_dump` 写文件失败 | 系统 TMP 不可写；按 §5 改 `TMP/TEMP` |
@@ -109,6 +110,7 @@ $env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
 ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
 python tools/check_layers.py
 python tools/check_spec_counts.py
+python tools/check_format.py     # 只查改动行；未格式化 WIP 会红，不阻塞日常
 ```
 
 只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。

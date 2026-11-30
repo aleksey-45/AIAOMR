@@ -64,25 +64,4 @@ Result<common::Image> rotate_to_level(const common::Image& image, double correct
     return out;
 }
 
-Result<Mask> rotate_mask_nearest(const Mask& mask, double correction_deg) {
-    Mask out;
-    if (mask.empty()) {
-        return out;
-    }
-    const RotationPlan plan = make_plan(mask.width, mask.height, correction_deg);
-    out.width = plan.width;
-    out.height = plan.height;
-    out.bits.assign(static_cast<std::size_t>(plan.width) * plan.height, 0);
-    if (std::fabs(correction_deg) < kZeroAngleDeg) {
-        out = mask;
-        return out;
-    }
-    cv::Mat src(mask.height, mask.width, CV_8UC1, const_cast<uint8_t*>(mask.bits.data()));
-    cv::Mat dst;
-    cv::warpAffine(src, dst, plan.matrix, cv::Size(plan.width, plan.height), cv::INTER_NEAREST,
-                   cv::BORDER_CONSTANT, cv::Scalar(0));
-    out.bits.assign(dst.data, dst.data + dst.total() * dst.elemSize());
-    return out;
-}
-
 }  // namespace aiaomr::purify::detail

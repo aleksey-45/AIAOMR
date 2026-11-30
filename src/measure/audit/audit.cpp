@@ -27,6 +27,8 @@
 
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../internal/image.hpp"
+
 namespace aiaomr::measure {
 namespace {
 
@@ -59,77 +61,6 @@ struct MaskStats {
     double ui_ratio{0.0};
     double header_ratio{0.0};
 };
-
-cv::Mat to_gray(const common::Image& image) {
-    cv::Mat gray(image.height, image.width, CV_8UC1);
-    for (int y = 0; y < image.height; ++y) {
-        const uint8_t* source = image.row(y);
-        uint8_t* target = gray.ptr<uint8_t>(y);
-        for (int x = 0; x < image.width; ++x) {
-            if (image.channels == 1) {
-                target[x] = source[x];
-            } else {
-                const int offset = x * image.channels;
-                target[x] = static_cast<uint8_t>(
-                    (static_cast<int>(source[offset]) + source[offset + 1] +
-                     source[offset + 2]) /
-                    3);
-            }
-        }
-    }
-    return gray;
-}
-
-// Otsu 强墨 + 与强墨 8 连通的弱墨（抗锯齿边），避免只保留笔画核心。
-cv::Mat binary_ink_hysteresis(const cv::Mat& gray, double weak_ratio = 0.4) {
-    cv::Mat binary = cv::Mat::zeros(gray.size(), CV_8UC1);
-    if (gray.empty()) {
-        return binary;
-    }
-    cv::Mat scratch;
-    const double otsu =
-        cv::threshold(gray, scratch, 0, 255, cv::THRESH_BINARY_INV | cv::THRESH_OTSU);
-    if (otsu <= 0.0) {
-        return binary;
-    }
-    const int strong = std::max(1, static_cast<int>(std::lround(otsu)));
-    const double ratio = std::clamp(weak_ratio, 0.0, 1.0);
-    const int weak = std::min(255, static_cast<int>(std::lround(otsu + ratio * (255.0 - otsu))));
-    std::vector<int> stack;
-    stack.reserve(4096);
-    const int cols = gray.cols;
-    for (int y = 0; y < gray.rows; ++y) {
-        const uint8_t* row = gray.ptr<uint8_t>(y);
-        uint8_t* out = binary.ptr<uint8_t>(y);
-        for (int x = 0; x < cols; ++x) {
-            if (row[x] <= strong) {
-                out[x] = 255;
-                stack.push_back(y * cols + x);
-            }
-        }
-    }
-    static constexpr int kDx[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
-    static constexpr int kDy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
-    while (!stack.empty()) {
-        const int index = stack.back();
-        stack.pop_back();
-        const int y = index / cols;
-        const int x = index % cols;
-        for (int k = 0; k < 8; ++k) {
-            const int nx = x + kDx[k];
-            const int ny = y + kDy[k];
-            if (nx < 0 || ny < 0 || nx >= cols || ny >= gray.rows) {
-                continue;
-            }
-            uint8_t& target = binary.at<uint8_t>(ny, nx);
-            if (target == 0 && gray.at<uint8_t>(ny, nx) <= weak) {
-                target = 255;
-                stack.push_back(ny * cols + nx);
-            }
-        }
-    }
-    return binary;
-}
 
 cv::Mat image_to_bgr(const common::Image& image) {
     cv::Mat canvas(image.height, image.width,
@@ -497,8 +428,8 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop,
     const int tab_offset_y = tab_local.has_value() ? tab_local->y : 0;
 
     const cv::Mat bgr = image_to_bgr(crop.image);
-    const cv::Mat gray = to_gray(crop.image);
-    const cv::Mat ink = binary_ink_hysteresis(gray);
+    const cv::Mat gray = detail::to_gray(crop.image);
+    const cv::Mat ink = detail::binary_ink_hysteresis(gray, 0.4);
 
     double staff_top = 0.0;
     double staff_bottom = 0.0;

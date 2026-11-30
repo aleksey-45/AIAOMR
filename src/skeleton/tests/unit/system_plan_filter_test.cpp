@@ -8,7 +8,12 @@
 #include "catch_amalgamated.hpp"
 
 #include "aiaomr/skeleton/api.hpp"
+#include "assertions.hpp"
+#include "../support.hpp"
 #include "../../internal.hpp"
+
+using aiaomr::skeleton::test_support::blank_page;
+using aiaomr::skeleton::test_support::plot_hline;
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
@@ -17,28 +22,6 @@ namespace {
 
 constexpr uint8_t kPaper = 250;
 constexpr uint8_t kInk = 60;
-
-detail::Gray blank_page(int width, int height) {
-    detail::Gray gray;
-    gray.width = width;
-    gray.height = height;
-    gray.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
-                       kPaper);
-    return gray;
-}
-
-// 2px 粗的整页宽横线：line_runs 会把它归成一个 LineRun（center=row+0.5）。
-void plot_hline(detail::Gray& gray, int y) {
-    for (int row = y; row <= y + 1; ++row) {
-        if (row < 0 || row >= gray.height) {
-            continue;
-        }
-        for (int x = 0; x < gray.width; ++x) {
-            gray.pixels[static_cast<std::size_t>(row) * gray.width + static_cast<std::size_t>(x)] =
-                kInk;
-        }
-    }
-}
 
 std::vector<detail::SystemPlanKey> make_plans(const std::vector<int>& printed) {
     std::vector<detail::SystemPlanKey> plans;
@@ -53,24 +36,21 @@ std::vector<detail::SystemPlanKey> make_plans(const std::vector<int>& printed) {
 }
 
 bool has_warning(const std::vector<detail::PlanKeyWarning>& warnings, const std::string& code) {
-    return std::any_of(warnings.begin(), warnings.end(),
-                       [&code](const detail::PlanKeyWarning& warning) {
-                           return warning.code == code;
-                       });
+    return aiaomr::test_support::has_warning_code(warnings, code);
 }
 
 }  // namespace
 
 TEST_CASE("skeleton 行兜底: 杂线插进 staff 线组时仍能找回完整行", "[skeleton][recover]") {
-    detail::Gray gray = blank_page(400, 320);
+    detail::Gray gray = blank_page(400, 320, kPaper);
     // staff 5 线间距 20；在 110 与 130 之间插一条视频 UI 残留横线（120）破坏连续窗口。
     for (const int y : {50, 70, 90, 110, 130}) {
-        plot_hline(gray, y);
+        plot_hline(gray, y, 2, kInk);
     }
-    plot_hline(gray, 120);
+    plot_hline(gray, 120, 2, kInk);
     // TAB 4 线间距 30；staff 底线 131 → TAB 首线 171，gap=40 = 2.0×staff spacing。
     for (const int y : {170, 200, 230, 260}) {
-        plot_hline(gray, y);
+        plot_hline(gray, y, 2, kInk);
     }
     const std::vector<detail::LineRun> runs = detail::line_runs(gray, 128.0);
     const skeleton::SkeletonThresholds thresholds;
@@ -91,9 +71,9 @@ TEST_CASE("skeleton 行兜底: 杂线插进 staff 线组时仍能找回完整行
 }
 
 TEST_CASE("skeleton 行兜底: 只有 staff 没有 TAB 时不猜行", "[skeleton][recover]") {
-    detail::Gray gray = blank_page(400, 320);
+    detail::Gray gray = blank_page(400, 320, kPaper);
     for (const int y : {50, 70, 90, 110, 130}) {
-        plot_hline(gray, y);
+        plot_hline(gray, y, 2, kInk);
     }
     const std::vector<detail::LineRun> runs = detail::line_runs(gray, 128.0);
     const skeleton::SkeletonThresholds thresholds;

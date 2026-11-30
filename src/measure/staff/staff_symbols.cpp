@@ -336,7 +336,7 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
         ink_float(roi).setTo(0.0f);
     }
     // 临时记号先检出：① 后续符头检测把字形区域从白环统计豁免；② 最终只做关联。
-    cv::Mat ink_rich = detail::staff::binary_ink_hysteresis(gray);
+    cv::Mat ink_rich = detail::staff::binary_ink_hysteresis(gray, 0.4);
     const std::vector<Accidental> accidental_glyphs = detail::staff::find_accidental_glyphs(
         ink_rich, deg, crop.staff_lines, options.accidentals);
     cv::Mat ring_exemption = cv::Mat::zeros(ink_full.rows, ink_full.cols, CV_8U);
@@ -557,6 +557,9 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
                                .count();
 
     const auto t_beams_start = std::chrono::steady_clock::now();
+    if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::fprintf(stderr, "[cell] index=%d stems=%zu\n", crop.index, result.stems.size());
+    }
     detail::staff::detect_beams(ink_full, deg, result.stems, options.beams, result.beams);
     result.timings.beams = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - t_beams_start)

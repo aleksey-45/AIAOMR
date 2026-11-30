@@ -220,7 +220,8 @@ std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
                                                     end;
          ++staff_start) {
         const std::optional<UniformGroup> staff =
-            best_uniform_group(runs, staff_start, end, staff_lines, kMinStaffSpacingPx, tolerance);
+            best_uniform_group(runs, staff_start, end, staff_lines, kMinStaffSpacingPx,
+                               std::max(tolerance, 0.55));
         if (!staff.has_value()) {
             continue;
         }
@@ -1072,8 +1073,9 @@ std::string reorder_summary(const std::vector<int>& order) {
 // 补回 systems。只在带跨帧合并证据（page.system_origins 非空）的行模式页上跑：P/S 与本来
 // 有序的 V（旧拼接路径，无 origins）逐字节不变。
 void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>& systems,
-                            const SkeletonOptions& options, SkeletonResult& result) {
-    if (page.page->system_origins.empty() || systems.empty()) {
+                            const SkeletonOptions& options, SkeletonResult& result,
+                            bool require_origin = true) {
+    if (systems.empty() || (require_origin && page.page->system_origins.empty())) {
         return;
     }
     std::vector<std::pair<int, int>> intervals;
@@ -1119,7 +1121,7 @@ void recover_uncovered_rows(const PageRuntime& page, std::vector<ConsumedSystem>
                 break;
             }
         }
-        if (!origin_backed) {
+        if (require_origin && !origin_backed) {
             continue;
         }
         if (!runs_ready) {
@@ -1192,6 +1194,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         options.systems_from_purify &&
         std::any_of(set.pages.begin(), set.pages.end(),
                     [](const purify::PurifiedPage& page) { return !page.systems.empty(); });
+    // 输入尺度归一化/容忍行恢复只对 V 截图域启用；P/S 扫描页保留原尺度与原行检测。
+    const bool v_domain = set.report.cls == purify::PurifyClass::kV;
     if (!options.systems_from_purify) {
         // 调用方显式要求旧路径：整次 build 只记一次，避免每页刷屏（P5 前兜底开关）。
         add_warning(result, "skeleton_legacy_system_detect",
@@ -1240,6 +1244,12 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
             options, any_purify_systems, polish_warned, result);
         if (!sort_systems) {
             // P/S 原路径：本页按原顺序直接处理，邻接边界取本页相邻行（与旧行为一致）。
+            // ordered V 页没有 system_origins；若 purify 已给出本页 systems，仍对页内大空隙做
+            // 不依赖 origins 的容错行检测，避免短页/放大后漏掉完整 system。
+            // 只对横向 row 页启用；P 纵向页保持原路径，避免在 P 的系统间留白误检。
+            if (v_domain) {
+                recover_uncovered_rows(runtime, systems, options, result, false);
+            }
             std::vector<SystemPlan> page_plans;
             page_plans.reserve(systems.size());
             for (std::size_t system_pos = 0; system_pos < systems.size(); ++system_pos) {

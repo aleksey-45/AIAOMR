@@ -68,6 +68,6 @@ Result<RecognizeOptions> load_options(const common::Json& config);
 common::Json to_json(const ImageProfile& profile);
 
 // 只写 page_XXX.profile.json（不输出图片/annotations）；page 从 0 开始。
-void dump(const ImageProfile& profile, int page, const common::DumpOptions& options);
+common::Result<void> dump(const ImageProfile& profile, int page, const common::DumpOptions& options);
 
 }  // namespace aiaomr::recognition

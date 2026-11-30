@@ -11,16 +11,12 @@
 namespace aiaomr::measure {
 namespace {
 
-common::Json rect_json(const common::Rect& rect) {
-    return common::Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
-}
-
 common::Json warning_json(const Warning& warning) {
     common::Json item;
     item["code"] = warning.code;
     item["message"] = warning.message;
     if (warning.where.has_value()) {
-        item["where"] = rect_json(*warning.where);
+        item["where"] = common::rect_to_json(*warning.where);
     } else {
         item["where"] = nullptr;
     }
@@ -40,7 +36,7 @@ common::Json to_json(const CoverageAudit& audit) {
     common::Json candidates = common::Json::array();
     for (const ResidualCandidate& candidate : audit.candidates) {
         common::Json node;
-        node["bbox"] = rect_json(candidate.box);
+        node["bbox"] = common::rect_to_json(candidate.box);
         node["area"] = candidate.area;
         node["ink_ratio"] = candidate.ink_ratio;
         node["guess"] = guess_name(candidate.guess);
@@ -205,21 +201,12 @@ common::Json to_json_audits(const std::vector<CoverageAudit>& audits) {
     return root;
 }
 
-void dump_audits(const std::vector<CoverageAudit>& audits,
-                 const common::DumpOptions& options) {
+common::Result<void> dump_audits(const std::vector<CoverageAudit>& audits,
+                                 const common::DumpOptions& options) {
     if (!options.json) {
-        return;
+        return {};
     }
-    std::error_code ignored;
-    std::filesystem::create_directories(options.dir, ignored);
-    const std::filesystem::path path = options.dir / "audit.json";
-    std::FILE* file = std::fopen(path.string().c_str(), "wb");
-    if (file == nullptr) {
-        return;
-    }
-    const std::string text = common::write_json_string(to_json_audits(audits)) + "\n";
-    std::fwrite(text.data(), 1, text.size(), file);
-    std::fclose(file);
+    return common::write_json_file(options.dir / "audit.json", to_json_audits(audits));
 }
 
 }  // namespace aiaomr::measure

@@ -144,8 +144,9 @@ Result<void> validate_profile(const ImageProfile& profile) {
     return Result<void>{};
 }
 
-void dump(const ImageProfile& profile, int page, const common::DumpOptions& options) {
-    internal::write_profile_review(profile, page, options);
+common::Result<void> dump(const ImageProfile& profile, int page,
+                          const common::DumpOptions& options) {
+    return internal::write_profile_review(profile, page, options);
 }
 
 }  // namespace aiaomr::recognition

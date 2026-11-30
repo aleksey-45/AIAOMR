@@ -14,10 +14,6 @@ namespace {
 // 固定 4 位小数：float 直接转 double 会打出 0.10000000149 这类尾巴。
 double round4(double value) { return std::lround(value * 10000.0) / 10000.0; }
 
-common::Json rect_json(const common::Rect& rect) {
-    return common::Json::array({rect.x, rect.y, rect.width, rect.height});
-}
-
 const char* accidental_kind_name(AccidentalKind kind) {
     switch (kind) {
         case AccidentalKind::kSharp:
@@ -47,7 +43,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     common::Json noteheads = common::Json::array();
     for (const NoteHead& head : symbols.noteheads) {
         common::Json node;
-        node["box"] = rect_json(head.box);
+        node["box"] = common::rect_size_to_json(head.box);
         node["cx"] = round4(head.cx);
         node["cy"] = round4(head.cy);
         node["line_index"] = head.line_index;
@@ -74,7 +70,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     common::Json stems = common::Json::array();
     for (const Stem& stem : symbols.stems) {
         common::Json node;
-        node["box"] = rect_json(stem.box);
+        node["box"] = common::rect_size_to_json(stem.box);
         node["x"] = round4(stem.x);
         node["y_top"] = round4(stem.y_top);
         node["y_bottom"] = round4(stem.y_bottom);
@@ -107,7 +103,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         common::Json node;
         node["stem_index"] = flag.stem_index;
         node["hook_index"] = flag.hook_index;
-        node["box"] = rect_json(flag.box);
+        node["box"] = common::rect_size_to_json(flag.box);
         common::Json centerline = common::Json::array();
         for (const common::PointF& point : flag.centerline) {
             centerline.push_back(common::Json::array({round4(point.x), round4(point.y)}));
@@ -123,7 +119,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["kind"] = connector.kind;
         node["from_head"] = connector.from_head;
         node["to_head"] = connector.to_head;
-        node["box"] = rect_json(connector.box);
+        node["box"] = common::rect_size_to_json(connector.box);
         common::Json points = common::Json::array();
         for (const common::PointF& point : connector.points) {
             points.push_back(common::Json::array({round4(point.x), round4(point.y)}));
@@ -136,7 +132,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     common::Json accidentals = common::Json::array();
     for (const Accidental& accidental : symbols.accidentals) {
         common::Json node;
-        node["box"] = rect_json(accidental.box);
+        node["box"] = common::rect_size_to_json(accidental.box);
         node["kind"] = accidental_kind_name(accidental.kind);
         node["notehead_index"] = accidental.notehead_index;
         node["center_x"] = round4(accidental.center_x);
@@ -149,7 +145,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     common::Json dots = common::Json::array();
     for (const DotMark& dot : symbols.dots) {
         common::Json node;
-        node["box"] = rect_json(dot.box);
+        node["box"] = common::rect_size_to_json(dot.box);
         node["notehead_index"] = dot.notehead_index;
         node["center_x"] = round4(dot.center_x);
         node["center_y"] = round4(dot.center_y);
@@ -162,7 +158,7 @@ common::Json to_json(const StaffSymbols& symbols) {
     for (const Evidence& item : symbols.evidence) {
         common::Json node;
         node["kind"] = item.kind;
-        node["box"] = rect_json(item.box);
+        node["box"] = common::rect_size_to_json(item.box);
         node["confidence"] = round4(item.confidence);
         node["label"] = item.label;
         evidence.push_back(std::move(node));
@@ -174,7 +170,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         common::Json node;
         node["code"] = warning.code;
         node["message"] = warning.message;
-        node["where"] = warning.where.has_value() ? rect_json(warning.where.value())
+        node["where"] = warning.where.has_value() ? common::rect_size_to_json(warning.where.value())
                                                   : common::Json(nullptr);
         warnings.push_back(std::move(node));
     }
@@ -227,17 +223,12 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
     return json;
 }
 
-void dump_staff(const std::vector<StaffSymbols>& symbols, const common::DumpOptions& options) {
+common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols,
+                                const common::DumpOptions& options) {
     if (!options.json) {
-        return;
+        return {};
     }
-    std::error_code ignored;
-    std::filesystem::create_directories(options.dir, ignored);
-    std::ofstream stream(options.dir / "staff.json", std::ios::binary);
-    if (!stream) {
-        return;
-    }
-    stream << common::write_json_string(to_json_staff(symbols)) << "\n";
+    return common::write_json_file(options.dir / "staff.json", to_json_staff(symbols));
 }
 
 }  // namespace aiaomr::measure

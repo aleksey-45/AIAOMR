@@ -63,9 +63,12 @@ Rect clamp(const Rect& rect, int max_width, int max_height) {
     return Rect{x0, y0, x1 - x0, y1 - y0};
 }
 
-std::string rect_to_json_string(const Rect& rect) {
-    return "[" + std::to_string(rect.x) + "," + std::to_string(rect.y) + "," +
-           std::to_string(rect.x1()) + "," + std::to_string(rect.y1()) + "]";
+Json rect_to_json(const Rect& rect) {
+    return Json::array({rect.x, rect.y, rect.x1(), rect.y1()});
+}
+
+Json rect_size_to_json(const Rect& rect) {
+    return Json::array({rect.x, rect.y, rect.width, rect.height});
 }
 
 Result<void> validate_image(const Image& image) {

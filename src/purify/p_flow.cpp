@@ -20,27 +20,229 @@
 namespace aiaomr::purify::detail {
 namespace {
 
+// P 统一参考尺度：扫描页的 staff 线距（deg）归一到这里，与 V 的低尺度目标一致。
+// 不做 20..30 的钳制（那是 V/S 输入归一化）：P 若保留 30deg 会被下游固定阈值误判。
+constexpr double kPReferenceDeg = 20.0;
+// 只放大到参考尺度，不无限放大低分辨率扫描（避免 8px 线距放大 2.5× 后像素量/耗时爆炸）。
+constexpr double kMaxPageUpscale = 2.0;
+// 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
+constexpr double kMinMeasurableStaffSpacingPx = 5.0;
+
+// task-86：P 页面内直接几何测量（不依赖 recognition min_tab_band_px、不做行投影 deg 猜测的
+// 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位，TAB=4–6 线组仅作诊断。
+struct PPageGeometry {
+    double staff_spacing_px{0.0};
+    double tab_band_ratio{0.0};
+    int staff_groups{0};
+    int tab_groups{0};
+};
+
+bool measure_page_geometry_once(const common::Image& image, double threshold_ratio,
+                                PPageGeometry* out) {
+    const int channels = image.channels;
+    const int width = image.width;
+    const int height = image.height;
+    if (width < 64 || height < 64) {
+        return false;
+    }
+    const int min_run = std::max(8, width / 4);
+    std::vector<int> centers;
+    int y = 0;
+    const auto row_is_line = [&](int row) {
+        const uint8_t* data = image.row(row);
+        int run = 0;
+        int longest = 0;
+        for (int x = 0; x < width; ++x) {
+            const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
+            const int luminance = channels >= 3
+                                      ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
+                                      : pixel[0];
+            if (static_cast<double>(luminance) < threshold_ratio) {
+                ++run;
+                longest = std::max(longest, run);
+            } else {
+                run = 0;
+            }
+        }
+        return longest >= min_run;
+    };
+    while (y < height) {
+        if (!row_is_line(y)) {
+            ++y;
+            continue;
+        }
+        int end_row = y;
+        long long weight = 0;
+        long long weighted_sum = 0;
+        while (end_row < height && row_is_line(end_row)) {
+            const uint8_t* data = image.row(end_row);
+            int dark = 0;
+            for (int x = 0; x < width; ++x) {
+                const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
+                const int luminance = channels >= 3
+                                          ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
+                                          : pixel[0];
+                dark += static_cast<double>(luminance) < threshold_ratio ? 1 : 0;
+            }
+            weight += dark;
+            weighted_sum += static_cast<long long>(dark) * end_row;
+            ++end_row;
+        }
+        centers.push_back(
+            static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
+        y = end_row;
+    }
+    if (centers.size() < 4) {
+        return false;
+    }
+    std::vector<int> gaps;
+    gaps.reserve(centers.size() - 1);
+    for (std::size_t index = 1; index < centers.size(); ++index) {
+        const int gap = centers[index] - centers[index - 1];
+        if (gap >= 6 && gap <= 90) {
+            gaps.push_back(gap);
+        }
+    }
+    if (gaps.size() < 3) {
+        return false;
+    }
+    // 连续等距 gap 段 → 线组（4–6 线）。staff 取 5 线组线距中位。
+    std::vector<int> staff_spacings;
+    std::vector<int> tab_spacings;
+    std::size_t index = 0;
+    while (index < gaps.size()) {
+        std::size_t end = index + 1;
+        long long sum = gaps[index];
+        while (end < gaps.size()) {
+            const double median = static_cast<double>(sum) / static_cast<double>(end - index);
+            if (std::abs(gaps[end] - median) > 1.5) {
+                break;
+            }
+            sum += gaps[end];
+            ++end;
+        }
+        const int lines = static_cast<int>(end - index) + 1;
+        const int spacing = static_cast<int>(
+            std::lround(static_cast<double>(sum) / static_cast<double>(end - index)));
+        if (lines == 5) {
+            staff_spacings.push_back(spacing);
+        } else if (lines >= 4 && lines <= 6) {
+            tab_spacings.push_back(spacing);
+        }
+        index = end;
+    }
+    if (staff_spacings.empty()) {
+        return false;
+    }
+    std::sort(staff_spacings.begin(), staff_spacings.end());
+    out->staff_spacing_px = static_cast<double>(staff_spacings[staff_spacings.size() / 2]);
+    out->staff_groups = static_cast<int>(staff_spacings.size());
+    out->tab_groups = static_cast<int>(tab_spacings.size());
+    if (!tab_spacings.empty() && out->staff_spacing_px > 0.0) {
+        std::sort(tab_spacings.begin(), tab_spacings.end());
+        const int tab_spacing = tab_spacings[tab_spacings.size() / 2];
+        out->tab_band_ratio =
+            static_cast<double>(tab_spacing * 4) / out->staff_spacing_px;   // TAB 4 弦带高/线距
+    }
+    return out->staff_spacing_px > 0.0;
+}
+
+bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
+    // 多阈值/多尺度重试一次；合法 P 图尽量测出，仍失败则返回 false（调用方报错，不输出巨页）。
+    std::vector<double> thresholds{150.0, 170.0, 190.0, 205.0, 215.0};
+    for (const double threshold : thresholds) {
+        if (measure_page_geometry_once(image, threshold, out)) {
+            return true;
+        }
+    }
+    if (std::min(image.width, image.height) > 512) {
+        const common::Image half = detail::resize_rgb(
+            image, std::max(1, image.width / 2), std::max(1, image.height / 2));
+        for (const double threshold : thresholds) {
+            PPageGeometry half_geometry;
+            if (measure_page_geometry_once(half, threshold, &half_geometry)) {
+                out->staff_spacing_px = half_geometry.staff_spacing_px * 2.0;
+                out->tab_band_ratio = half_geometry.tab_band_ratio;
+                out->staff_groups = half_geometry.staff_groups;
+                out->tab_groups = half_geometry.tab_groups;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 Result<PurifiedPage> process_clean_page(const common::Image& frame,
-                                        const PurifyOptions& options, int tab_band_px,
-                                        std::vector<PurifyWarning>& warnings) {
+                                        const PurifyOptions& options,
+                                        std::vector<PurifyWarning>& warnings,
+                                        std::vector<PurifyScaleEvent>* scale_events,
+                                        int frame_index) {
     auto normalized = detail::orient(frame);
     if (!normalized) {
         return normalized.error();
     }
-    // 缩放上限：max_side_px 是硬上限；给定 TAB 弦组块下限时再收紧，
-    // 保证缩完最小的一组 TAB 仍有 target_tab_band_px 高。只缩不放。
-    int side = effective_input_max_side(options);
-    if (options.target_tab_band_px > 0 && tab_band_px > 0) {
-        const double allowed = static_cast<double>(options.target_tab_band_px) /
-                               static_cast<double>(tab_band_px);
-        if (allowed < 1.0) {
-            const int longest =
-                std::max(normalized.value().width, normalized.value().height);
-            side = std::min(
-                side, std::max(1, static_cast<int>(std::lround(longest * allowed))));
+    // task-86（用户最终确认）：页面内直接几何测量。source_deg = staff 5 线组线距中位；
+    // tab_band_ratio 仅诊断；target_deg 固定 20；scale=20/source（放大 cap 2）；
+    // page_max_side 只作物理上限。测不出 → 明确失败，不回退猜测尺度、不输出未归一化巨页。
+    PPageGeometry geometry;
+    if (!measure_page_geometry(normalized.value(), &geometry)) {
+        return common::make_error(
+            common::ErrorCode::kPurifyFailed,
+            "p_staff_spacing_unmeasurable: staff 5-line group not found after multi-threshold/"
+            "multi-scale retry; page kept unscaled would be unsafe, aborting P page");
+    }
+    const double source_deg = geometry.staff_spacing_px;
+    if (source_deg < kMinMeasurableStaffSpacingPx) {
+        return common::make_error(
+            common::ErrorCode::kPurifyFailed,
+            "p_staff_spacing_unmeasurable: measured staff spacing=" +
+                std::to_string(source_deg) + "px < 5px");
+    }
+    // 上界只在 V/S 的输入归一化里钳制；P 固定参考值，避免不同扫描把输出拉到 30deg 后
+    // 下游检测阈值（按本语料校准）失真。
+    const double target_deg = kPReferenceDeg;
+    double scale = std::min(kMaxPageUpscale, target_deg / source_deg);
+    const int physical_side = effective_page_max_side(options);
+    const int source_longest = std::max(normalized.value().width, normalized.value().height);
+    if (physical_side > 0 && source_longest > 0) {
+        scale = std::min(scale, static_cast<double>(physical_side) / source_longest);
+    }
+    common::Image working;
+    if (std::abs(scale - 1.0) > 0.001 && source_longest > 0) {
+        const int width =
+            std::max(1, static_cast<int>(std::lround(normalized.value().width * scale)));
+        const int height =
+            std::max(1, static_cast<int>(std::lround(normalized.value().height * scale)));
+        working = detail::resize_rgb(normalized.value(), width, height);
+        PurifyScaleEvent event;
+        event.frame = frame_index;
+        event.estimated_deg = static_cast<int>(std::lround(source_deg));
+        event.target_deg = static_cast<int>(std::lround(target_deg));
+        event.scale = scale;
+        event.code = scale > 1.0 ? "input_upscaled" : "input_downscaled";
+        if (scale_events != nullptr) {
+            scale_events->push_back(std::move(event));
+        }
+        add_warning(warnings, "p_scale_normalized",
+                    "P scale normalized: source_deg=" +
+                        std::to_string(source_deg).substr(0, 5) +
+                        " target_deg=" + std::to_string(target_deg).substr(0, 5) +
+                        " scale=" + std::to_string(scale).substr(0, 5) +
+                        " staff_groups=" + std::to_string(geometry.staff_groups) +
+                        " tab_band_ratio=" + std::to_string(geometry.tab_band_ratio).substr(0, 4),
+                    std::nullopt);
+    } else {
+        working = normalized.value();
+        PurifyScaleEvent event;
+        event.frame = frame_index;
+        event.estimated_deg = static_cast<int>(std::lround(source_deg));
+        event.target_deg = static_cast<int>(std::lround(target_deg));
+        event.scale = 1.0;
+        event.code = "input_scale_ok";
+        if (scale_events != nullptr) {
+            scale_events->push_back(std::move(event));
         }
     }
-    common::Image working = detail::downscale_rgb(normalized.value(), side);
     if (options.enable_denoise) {
         detail::median_denoise(working);
     }
@@ -80,12 +282,12 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     }
     // 旋转白底扩边会让画布重新超过 max_side_px；这里统一再收敛一次（不二次旋转）。
     // content 与 image 同步缩放，保证两者在同一页面坐标下。
-    const int max_side = effective_input_max_side(options);
+    const int max_side = effective_page_max_side(options);
     const int longest = std::max(working.width, working.height);
     if (longest > max_side) {
-        const double scale = static_cast<double>(max_side) / static_cast<double>(longest);
-        const int width = std::max(1, static_cast<int>(std::lround(working.width * scale)));
-        const int height = std::max(1, static_cast<int>(std::lround(working.height * scale)));
+        const double shrink = static_cast<double>(max_side) / static_cast<double>(longest);
+        const int width = std::max(1, static_cast<int>(std::lround(working.width * shrink)));
+        const int height = std::max(1, static_cast<int>(std::lround(working.height * shrink)));
         box = detail::scale_rect(
             box, static_cast<double>(width) / static_cast<double>(working.width),
             static_cast<double>(height) / static_cast<double>(working.height), width, height);
@@ -112,9 +314,10 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
 }  // namespace
 
 Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
-                               const PurifyOptions& options, int tab_band_px) {
+                               const PurifyOptions& options) {
     const std::size_t index = static_cast<std::size_t>(sink.report.input_frames);
-    auto page = process_clean_page(frame, options, tab_band_px, sink.report.warnings);
+    auto page = process_clean_page(frame, options, sink.report.warnings,
+                                   &sink.report.input_scale_events, static_cast<int>(index));
     if (!page) {
         return page.error();
     }
@@ -135,11 +338,11 @@ Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
 }
 
 Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
-                                 const PurifyOptions& options, int tab_band_px) {
+                                 const PurifyOptions& options) {
     PurifiedSet set;
     set.report.cls = PurifyClass::kP;
     for (std::size_t index = 0; index < frames.size(); ++index) {
-        auto appended = append_clean_page(set, frames[index], options, tab_band_px);
+        auto appended = append_clean_page(set, frames[index], options);
         if (!appended) {
             return appended.error();
         }

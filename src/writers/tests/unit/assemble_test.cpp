@@ -7,56 +7,32 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 
+using aiaomr::test_support::make_crop;
+using aiaomr::test_support::make_measures;
+using aiaomr::test_support::make_metadata;
+using aiaomr::test_support::make_skeleton;
+
 namespace {
-
-skeleton::SkeletonResult make_skeleton(int string_count = 4) {
-    skeleton::SkeletonResult result;
-    result.meta.string_count = string_count;
-    result.meta.clef = skeleton::Clef::kBass;
-    result.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
-    return result;
-}
-
-skeleton::MeasureCrop make_crop(int index, int multi_rest_count = 1) {
-    skeleton::MeasureCrop crop;
-    crop.index = index;
-    crop.multi_rest_count = multi_rest_count;
-    crop.time_beats = 4;
-    crop.time_beat_type = 4;
-    return crop;
-}
-
-measure::MeasureResult make_measures(std::vector<int> indices) {
-    measure::MeasureResult result;
-    for (const int index : indices) {
-        measure::MeasureData data;
-        data.index = index;
-        data.time_beats = 4;
-        data.time_beat_type = 4;
-        result.measures.push_back(data);
-    }
-    return result;
-}
-
-writers::WriterMetadata metadata(int string_count = 4) {
-    writers::WriterMetadata value;
-    value.title = "T";
-    value.artist = "A";
-    if (string_count != 4) {
-        value.tuning = {23, 28, 33, 38, 43};
-    }
-    return value;
-}
 
 bool has_warning(const writers::LayoutResult& layout, const std::string& needle) {
     for (const std::string& warning : layout.warnings) {
         if (warning.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool has_lossy(const writers::LayoutResult& layout, const std::string& code) {
+    for (const writers::LossyReason& reason : layout.lossy_reasons) {
+        if (reason.code == code) {
             return true;
         }
     }
@@ -70,7 +46,7 @@ TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦", "[writers][a
     skeleton.measures = {make_crop(1), make_crop(2, 3)};
     const measure::MeasureResult measures = make_measures({1, 2});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata(4));
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
     REQUIRE(layout.ok());
     const writers::ScoreDocument& document = layout.value().document;
     CHECK(document.header.string_count == 4);
@@ -107,7 +83,7 @@ TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning"
     measure::MeasureResult measures = make_measures({1, 2});
     measures.measures[1].time_beats = 3;
 
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata(5));
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 5));
     REQUIRE(layout.ok());
     const writers::ScoreDocument& document = layout.value().document;
     REQUIRE(document.measures.size() == 2);
@@ -122,6 +98,9 @@ TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning"
     CHECK(document.measures[1].repeat_close == 3);
     CHECK(document.measures[1].repeat_alternative == 2);
     CHECK(has_warning(layout.value(), "导航记号未写出"));
+    // GP5 子集外结构不能只 warning：必须结构化标 lossy，strict 写层据此拒绝。
+    CHECK(has_lossy(layout.value(), "navigation_dropped"));
+    CHECK_FALSE(has_lossy(layout.value(), "time_signature_defaulted"));
 }
 
 TEST_CASE("writers assemble: 多小节休止格里有音符时 warning", "[writers][assemble]") {
@@ -130,7 +109,7 @@ TEST_CASE("writers assemble: 多小节休止格里有音符时 warning", "[write
     measure::MeasureResult measures = make_measures({1});
     measures.measures[0].columns.push_back(measure::TabColumn{});
 
-    const auto layout = writers::assemble_layout(skeleton, measures, metadata(4));
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
     REQUIRE(layout.ok());
     CHECK(layout.value().document.measures.size() == 2);
     CHECK(has_warning(layout.value(), "多小节休止格里有 TAB 音符"));
@@ -145,7 +124,7 @@ TEST_CASE("writers assemble: kRepeatBoth 同时关/开", "[writers][assemble]") 
                                   skeleton::BarlineSide::kEnd});
         skeleton.meta.repeat_counts.push_back(skeleton::RepeatMark{2, 2});
         const auto layout = writers::assemble_layout(skeleton, make_measures({1, 2, 3}),
-                                                     metadata(4));
+                                                     make_metadata("T", "A", 4));
         REQUIRE(layout.ok());
         const auto& measures = layout.value().document.measures;
         REQUIRE(measures.size() == 3);
@@ -160,7 +139,7 @@ TEST_CASE("writers assemble: kRepeatBoth 同时关/开", "[writers][assemble]") 
                                   skeleton::BarlineSide::kStart});
         skeleton.meta.repeat_counts.push_back(skeleton::RepeatMark{1, 3});
         const auto layout = writers::assemble_layout(skeleton, make_measures({1, 2, 3}),
-                                                     metadata(4));
+                                                     make_metadata("T", "A", 4));
         REQUIRE(layout.ok());
         const auto& measures = layout.value().document.measures;
         REQUIRE(measures.size() == 3);
@@ -174,21 +153,146 @@ TEST_CASE("writers assemble: 非法输入返回 E_WRITE", "[writers][assemble][e
     SECTION("string_count 不在 4..7") {
         skeleton::SkeletonResult skeleton = make_skeleton(3);
         skeleton.measures = {make_crop(1)};
-        const auto layout = writers::assemble_layout(skeleton, make_measures({1}), metadata(4));
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1}), make_metadata("T", "A", 4));
         REQUIRE_FALSE(layout.ok());
         CHECK(layout.error().code == common::ErrorCode::kWriteFailed);
     }
     SECTION("tuning 长度不匹配") {
         skeleton::SkeletonResult skeleton = make_skeleton(4);
         skeleton.measures = {make_crop(1)};
-        writers::WriterMetadata value = metadata(4);
+        writers::WriterMetadata value = make_metadata("T", "A", 4);
         value.tuning = {28, 33, 38};
         const auto layout = writers::assemble_layout(skeleton, make_measures({1}), value);
         REQUIRE_FALSE(layout.ok());
     }
     SECTION("没有显示格") {
         skeleton::SkeletonResult skeleton = make_skeleton(4);
-        const auto layout = writers::assemble_layout(skeleton, make_measures({}), metadata(4));
+        const auto layout = writers::assemble_layout(skeleton, make_measures({}), make_metadata("T", "A", 4));
         REQUIRE_FALSE(layout.ok());
+    }
+    SECTION("显示格 index 非严格递增（顺序不可信）") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(2), make_crop(1)};
+        const auto layout = writers::assemble_layout(skeleton, make_measures({2, 1}),
+                                                     make_metadata("T", "A", 4));
+        REQUIRE_FALSE(layout.ok());
+        CHECK(layout.error().code == common::ErrorCode::kWriteFailed);
+    }
+    SECTION("显示格 index<=0") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(0)};
+        const auto layout = writers::assemble_layout(skeleton, make_measures({0}), make_metadata("T", "A", 4));
+        REQUIRE_FALSE(layout.ok());
+    }
+}
+
+TEST_CASE("writers assemble: GP5 子集外结构标 lossy（double/final、ending）",
+          "[writers][assemble][lossy]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.measures = {make_crop(1), make_crop(2), make_crop(3)};
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{1, skeleton::BarlineKind::kDouble, skeleton::BarlineSide::kEnd});
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{3, skeleton::BarlineKind::kFinal, skeleton::BarlineSide::kEnd});
+    skeleton.meta.endings.push_back(skeleton::EndingMark{2, 2, 0});   // pass 不可读
+    skeleton.meta.endings.push_back(skeleton::EndingMark{0, 1, 1});   // 范围非法
+
+    const auto layout = writers::assemble_layout(skeleton, make_measures({1, 2, 3}),
+                                                 make_metadata("T", "A", 4));
+    REQUIRE(layout.ok());
+    CHECK(has_lossy(layout.value(), "double_final_barline_dropped"));
+    CHECK(has_lossy(layout.value(), "ending_pass_invalid"));
+    CHECK(has_lossy(layout.value(), "ending_range_invalid"));
+    CHECK(has_warning(layout.value(), "double/final 小节线未写出"));
+}
+
+TEST_CASE("writers assemble: 末格/右缘反复开始不静默丢", "[writers][assemble][lossy]") {
+    SECTION("末格右缘 kRepeatStart → repeat_open_lost") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(1), make_crop(2), make_crop(3)};
+        skeleton.meta.barlines.push_back(
+            skeleton::BarlineMark{3, skeleton::BarlineKind::kRepeatStart,
+                                  skeleton::BarlineSide::kEnd});
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1, 2, 3}),
+                                                     make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        CHECK(has_lossy(layout.value(), "repeat_open_lost"));
+        CHECK(has_warning(layout.value(), "反复开始写到显示格 4"));
+        for (const writers::Measure& measure : layout.value().document.measures) {
+            CHECK_FALSE(measure.repeat_open);
+        }
+    }
+    SECTION("末格右缘 kRepeatBoth → 关本格 + repeat_open_lost") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(1), make_crop(2)};
+        skeleton.meta.barlines.push_back(
+            skeleton::BarlineMark{2, skeleton::BarlineKind::kRepeatBoth,
+                                  skeleton::BarlineSide::kEnd});
+        skeleton.meta.repeat_counts.push_back(skeleton::RepeatMark{2, 3});
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1, 2}),
+                                                     make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        CHECK(layout.value().document.measures[1].repeat_close == 3);
+        CHECK(has_lossy(layout.value(), "repeat_open_lost"));
+    }
+}
+
+TEST_CASE("writers assemble: 缺拍号按 4/4 写出并标 lossy", "[writers][assemble][lossy]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.meta.time_signatures.clear();  // skeleton 什么拍号都没读出来
+    skeleton.measures = {make_crop(1), make_crop(2)};
+    measure::MeasureResult measures = make_measures({1, 2});
+    measures.measures[0].time_beats = 0;
+    measures.measures[0].time_beat_type = 0;
+    measures.measures[1].time_beats = 0;
+    measures.measures[1].time_beat_type = 0;
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
+    REQUIRE(layout.ok());
+    for (const writers::Measure& measure : layout.value().document.measures) {
+        CHECK(measure.time_beats == 4);
+        CHECK(measure.time_beat_type == 4);
+    }
+    CHECK(has_lossy(layout.value(), "time_signature_defaulted"));
+    CHECK(has_warning(layout.value(), "缺少拍号"));
+}
+
+TEST_CASE("writers assemble: MeasureData 重复/多余标 lossy", "[writers][assemble][lossy]") {
+    SECTION("重复 index 取第一份并标 lossy") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(1)};
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1, 1}),
+                                                     make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        CHECK(has_lossy(layout.value(), "measure_data_duplicate"));
+        CHECK(layout.value().document.measures.size() == 1);
+    }
+    SECTION("没有对应显示格的 MeasureData 标 lossy") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.measures = {make_crop(1)};
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1, 5}),
+                                                     make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        CHECK(has_lossy(layout.value(), "measure_data_unmatched"));
+    }
+}
+
+TEST_CASE("writers assemble: tempo 缺省 warning 但不算 lossy", "[writers][assemble]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.measures = {make_crop(1)};
+    SECTION("未提供 tempo → 120 + warning（不是 lossy）") {
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1}), make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        CHECK(layout.value().document.header.tempo == 120);
+        CHECK(has_warning(layout.value(), "tempo 未提供"));
+        CHECK_FALSE(has_lossy(layout.value(), "tempo_defaulted"));
+    }
+    SECTION("显式 tempo 直接使用") {
+        writers::WriterMetadata value = make_metadata("T", "A", 4);
+        value.tempo = 96;
+        const auto layout = writers::assemble_layout(skeleton, make_measures({1}), value);
+        REQUIRE(layout.ok());
+        CHECK(layout.value().document.header.tempo == 96);
+        CHECK_FALSE(has_warning(layout.value(), "tempo 未提供"));
     }
 }

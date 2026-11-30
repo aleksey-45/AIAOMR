@@ -10,10 +10,13 @@
 #include <vector>
 
 #include "aiaomr/skeleton/api.hpp"
+#include "../support.hpp"
 #include "../../internal.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
+using aiaomr::skeleton::test_support::blank_page;
+using aiaomr::skeleton::test_support::plot;
 namespace common = aiaomr::common;
 
 namespace {
@@ -27,26 +30,9 @@ constexpr int kStaffTop = 140;
 constexpr int kDigitHeight = 18;     // 1.2 deg，落在 V 字高带 [0.95,1.45] 内
 constexpr int kDigitAdvance = 12;    // 16x24 模板按 18 高缩放后的宽度
 
-detail::Gray blank_page(int width, int height) {
-    detail::Gray gray;
-    gray.width = width;
-    gray.height = height;
-    gray.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height),
-                       kPaper);
-    return gray;
-}
-
-void plot(detail::Gray& gray, int x, int y, uint8_t ink) {
-    if (x < 0 || y < 0 || x >= gray.width || y >= gray.height) {
-        return;
-    }
-    gray.pixels[static_cast<std::size_t>(y) * static_cast<std::size_t>(gray.width) +
-                static_cast<std::size_t>(x)] = ink;
-}
-
 // 用产品里的 16x24 数字模板（1=墨）等比放大画号，保证模板匹配有真实字形输入。
 void draw_digit(detail::Gray& gray, int digit, int x, int y, uint8_t ink) {
-    const auto bits = detail::text_digit_bitmap(digit);
+    const auto& bits = detail::printed::digit_bitmap(digit);
     const int width = std::max(1, (16 * kDigitHeight) / 24);
     for (int py = 0; py < kDigitHeight; ++py) {
         for (int px = 0; px < width; ++px) {
@@ -121,7 +107,7 @@ detail::PrintedChain read(const detail::Gray& gray, const detail::SystemCore& sy
 
 TEST_CASE("printed number: 浅灰号靠局部阈值读出，深灰邻近号不受影响",
           "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260);
+    detail::Gray gray = blank_page(900, 260, kPaper);
     draw_staff(gray);
     draw_number(gray, "9", 400, kLightInk);
     draw_number(gray, "10", 528, kDarkInk);
@@ -143,7 +129,7 @@ TEST_CASE("printed number: 浅灰号靠局部阈值读出，深灰邻近号不�
 
 TEST_CASE("printed number: 粘连的浅灰两位数字按列墨谷拆开后读出",
           "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260);
+    detail::Gray gray = blank_page(900, 260, kPaper);
     draw_staff(gray);
     draw_number(gray, "44", 400, kLightInk, /*gap=*/0);
     draw_number(gray, "45", 528, kDarkInk);
@@ -164,7 +150,7 @@ TEST_CASE("printed number: 粘连的浅灰两位数字按列墨谷拆开后读�
 
 TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍被模板门槛拒绝",
           "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260);
+    detail::Gray gray = blank_page(900, 260, kPaper);
     draw_staff(gray);
     // 12x18 的浅灰十字：尺寸/长宽比/面积都像号，但不是任何数字字形。
     const int top = kStaffTop - 3 * kDigitHeight / 2;
@@ -191,7 +177,7 @@ TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍�
 
 TEST_CASE("printed number: 视频粗体 1 的帽旗不被误读成 4（21 不读成 24）",
           "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260);
+    detail::Gray gray = blank_page(900, 260, kPaper);
     draw_staff(gray);
     // “2”用产品模板画；“1”用实测 V 粗体形状（顶部帽旗 + 右列竖干 + 底部衬线）——
     // 旧 P 细字体模板会把这种 1 匹配成 4（da_shi 行模式页 21→24）。
@@ -217,7 +203,7 @@ TEST_CASE("printed number: 视频粗体 1 的帽旗不被误读成 4（21 不读
 }
 
 TEST_CASE("printed number: 单个 8 不会被当成粘连数字拆开", "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260);
+    detail::Gray gray = blank_page(900, 260, kPaper);
     draw_staff(gray);
     draw_number(gray, "8", 400, kLightInk);
     const detail::SystemCore system = make_system();

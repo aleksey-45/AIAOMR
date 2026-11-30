@@ -75,7 +75,7 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     CHECK(t.printed.video_merged_digit_window_max_ratio == 0.8);
     CHECK(t.common.repeat_dot_min_area == 9);
     // 未覆盖的键保持默认。
-    CHECK(t.crop.max_crop_px == 4096);
+    CHECK(t.crop.max_crop_px == 6144);
 }
 
 TEST_CASE("skeleton config: 旧扁平 [skeleton] 键作 fallback", "[skeleton][config]") {
@@ -142,7 +142,7 @@ TEST_CASE("skeleton config: 未知键忽略且运行期选项不读配置", "[sk
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
     CHECK(options.value().thresholds.crop.crop_margin_deg == 0.6);
-    CHECK(options.value().thresholds.crop.max_crop_px == 4096);
+    CHECK(options.value().thresholds.crop.max_crop_px == 6144);
     CHECK(options.value().keep_crop_sub_images);
 }
 

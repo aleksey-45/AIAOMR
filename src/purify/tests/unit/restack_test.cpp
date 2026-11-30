@@ -7,12 +7,15 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
+#include "assertions.hpp"
+#include "image.hpp"
 #include "../../evidence/serialize.hpp"
 #include "../../system/restack.hpp"
 
 namespace {
 
 namespace common = aiaomr::common;
+namespace test_support = aiaomr::test_support;
 
 using aiaomr::purify::PurifiedPage;
 using aiaomr::purify::PurifiedSet;
@@ -21,32 +24,13 @@ using aiaomr::purify::ScoreSystem;
 using aiaomr::purify::detail::RestackParams;
 using aiaomr::purify::detail::restack_systems;
 using aiaomr::purify::detail::to_systems_json;
+using test_support::blank_rgb;
+using test_support::fill_rect;
 
 // 测试图统一用固定 deg，页首/页尾留白 = round(1.2×deg) = 24，带间空白 = round(2.0×deg) = 40。
 constexpr int kDeg = 20;
 constexpr int kMarginPx = 24;
 constexpr int kGapPx = 40;
-
-common::Image blank_rgb(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(image.byte_size(), 255);
-    return image;
-}
-
-// 把矩形涂成同一灰度（RGB 三通道同值），用来验证“搬的是 band 内像素”。
-void fill_rect(common::Image& image, const common::Rect& rect, uint8_t value) {
-    for (int y = rect.y; y < rect.y1(); ++y) {
-        for (int x = rect.x; x < rect.x1(); ++x) {
-            uint8_t* pixel = image.pixel(x, y);
-            pixel[0] = value;
-            pixel[1] = value;
-            pixel[2] = value;
-        }
-    }
-}
 
 bool row_is_white(const common::Image& image, int y) {
     for (int x = 0; x < image.width; ++x) {
@@ -338,8 +322,10 @@ TEST_CASE("purify systems.json: 字段与契约示例一致且输出确定", "[p
     set.pages.push_back(empty_page);
 
     const common::Json json = to_systems_json(set);
-    CHECK(json.size() == 2);
+    CHECK(json.size() == 3);
     CHECK(json["schema_version"] == 1);
+    CHECK(json["input_scale_events"].is_array());
+    CHECK(json["input_scale_events"].empty());
     REQUIRE(json["pages"].size() == 2);
 
     const common::Json& entry = json["pages"][0];

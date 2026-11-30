@@ -43,7 +43,12 @@ public:
     void reserve(std::size_t capacity) { data_.reserve(capacity); }
 
     // GP5 byte-size string：1 字节长度 + 固定 field 宽度（右侧补 0）。
+    // 调用方契约：text 必须已按 field 校验长度。helper 不做静默截断——超长只标记
+    // overflow（encode_gp5 末尾统一返回 E_WRITE），避免生成“长度字段说谎”的坏文件。
     void byte_size_string(std::string_view text, std::size_t field) {
+        if (text.size() > field) {
+            overflow_ = true;
+        }
         const std::string_view clipped = text.substr(0, std::min(field, text.size()));
         u8(static_cast<std::uint8_t>(clipped.size()));
         raw(clipped);
@@ -51,7 +56,12 @@ public:
     }
 
     // GP5 int-byte-size string：I32(len+1) + U8(len) + bytes。
+    // 调用方契约：text 长度必须 <= 0xFF（encode_text/write_beat 已先行校验）。
+    // 超长只标记 overflow 并返回 E_WRITE，不静默写截断后的短串。
     void int_byte_size_string(std::string_view text) {
+        if (text.size() > 0xFF) {
+            overflow_ = true;
+        }
         const std::string_view clipped = text.substr(0, std::min<std::size_t>(0xFF, text.size()));
         i32(static_cast<std::int32_t>(clipped.size() + 1));
         u8(static_cast<std::uint8_t>(clipped.size()));
@@ -66,9 +76,12 @@ public:
 
     const std::vector<std::uint8_t>& data() const { return data_; }
     std::vector<std::uint8_t> take() { return std::move(data_); }
+    // false = 有字符串超出 GP5 长度字段容量，调用方必须丢弃本次字节流并返回 E_WRITE。
+    bool ok() const { return !overflow_; }
 
 private:
     std::vector<std::uint8_t> data_;
+    bool overflow_{false};
 };
 
 int from_channel_short(int value) {
@@ -454,6 +467,10 @@ common::Result<std::vector<std::uint8_t>> encode_gp5(const ScoreDocument& docume
     write_track(writer, document);
     if (auto written = write_measures(writer, document); !written) {
         return written.error();
+    }
+    if (!writer.ok()) {
+        return common::make_error(common::ErrorCode::kWriteFailed,
+                                  "GP5 编码字符串超出长度字段上限（不做截断）");
     }
     return writer.take();
 }

@@ -306,20 +306,11 @@ common::Result<ScoreDocument> from_json(const common::Json& json) {
     }
 }
 
-void dump(const ScoreDocument& document, const common::DumpOptions& options) {    if (!options.json || options.dir.empty()) {
-        return;
+common::Result<void> dump(const ScoreDocument& document, const common::DumpOptions& options) {
+    if (!options.json || options.dir.empty()) {
+        return {};
     }
-    std::error_code error;
-    std::filesystem::create_directories(options.dir, error);
-    if (error) {
-        return;
-    }
-    const std::filesystem::path path = options.dir / "score_doc.json";
-    std::ofstream file(path, std::ios::binary | std::ios::trunc);
-    if (!file) {
-        return;
-    }
-    file << common::write_json_string(to_json(document), true) << "\n";
+    return common::write_json_file(options.dir / "score_doc.json", to_json(document), true);
 }
 
 }  // namespace aiaomr::writers

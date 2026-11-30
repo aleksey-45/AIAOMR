@@ -89,11 +89,18 @@ struct PurifiedPage {
     std::vector<SystemOrigin> system_origins;   // 跨帧合并证据（仅 V）；空=无
 };
 
-struct PurifyWarning {
-    std::string code;
-    std::string message;
-    std::optional<common::Rect> where;
+// task-82/86：输入尺度归一化事件。用显式字段而非 warning，保证 batch/stream 两条路径的
+// report.warnings 顺序/内容一致。V/S：estimated→[min,max] 界内钳制；P：页面实测 deg →
+// 固定参考 20deg（page_max_side 只作物理上限，可能压不到 20）。
+struct PurifyScaleEvent {
+    int frame{0};
+    int estimated_deg{0};   // 实测/估计的谱线间距（px，即 deg）；0=估计失败
+    int target_deg{0};      // 目标 deg；P 恒为 20，V/S 为钳制目标
+    double scale{1.0};
+    std::string code;   // input_upscaled | input_downscaled | input_scale_ok | input_scale_unknown
 };
+
+using PurifyWarning = common::Warning;
 
 struct PurifyReport {
     PurifyClass cls{PurifyClass::kP};
@@ -102,6 +109,9 @@ struct PurifyReport {
     int dropped_frames{0};
     int output_pages{0};
     double duration_ms{0.0};
+    // task-82：输入尺度归一化事件（batch/stream 两条路径都填；不用 warning 以保持
+    // report.warnings 顺序/内容一致）。序列化见 evidence/serialize.cpp。
+    std::vector<PurifyScaleEvent> input_scale_events;
     // 行模式 assembly 诊断 JSON（仅 V row-mode；--dump 时写到
     // <dump>/purify/stitch_assembly.json）。不参与 report.json/to_json 与任何判定。
     std::string stitch_assembly_json;
@@ -131,11 +141,15 @@ struct PurifyOptions {
     // max_side_px 语义已拆分（M7/P0-1），仅作兼容别名/未设置 input/page 时的 fallback：
     // 输出侧旧代码仍读它，CLI 会把它镜像成 page_max_side_px。新代码请用下面的显式键。
     int max_side_px{4096};        // deprecated：兼容旧配置/输出侧调用，不再同时管输入与页上限
-    int input_max_side_px{0};     // 输入图降采样最长边（0=用 max_side_px；P 默认 8192、V 4096）
+    // 输入谱线间距上下界（task-82）：**只对 V/S 生效**，deg<min 放大、deg>max 缩小到界内；
+    // [min,max] 内不动。0=该方向关闭；缩放倍数上限 max_input_upscale/downscale。
+    // P 不走这套上下界：P 在页面内实测 staff 线距后统一到 20deg（见 p_flow）。
+    double min_staff_spacing_px{20.0};
+    double max_staff_spacing_px{30.0};
+    double max_input_upscale{2.0};
+    double max_input_downscale{2.0};
+    int input_max_side_px{0};     // 输入图降采样最长边（0=用 max_side_px；CLI 默认 P 8192、V/S 5120）
     int page_max_side_px{0};      // 输出页最长边（0=用 max_side_px）
-    // P：缩放后最小 TAB 弦组块高度的下限（px，0=关闭，只按 max_side_px 缩）。
-    // 输入值来自 recognition 的 min_tab_band_px；TAB 数字高度约为弦距的 1 倍。
-    int target_tab_band_px{76};   // = configs/purify.toml；P 类实测值，0=关闭
     int max_pages{64};
     std::vector<std::string> source_ids;   // P 多页的来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};               // V：无可信重叠时按输入顺序直接接上（默认仍多页）
@@ -213,6 +227,6 @@ common::Json to_json(const PurifiedSet& set);
 
 // 审核输出：page_XXX.purified.png、page_XXX.stitch.png（仅拼接页）与 annotations.json；
 // 不输出 before 对照图与 mask.png。
-void dump(const PurifiedSet& set, const common::DumpOptions& options);
+common::Result<void> dump(const PurifiedSet& set, const common::DumpOptions& options);
 
 }  // namespace aiaomr::purify

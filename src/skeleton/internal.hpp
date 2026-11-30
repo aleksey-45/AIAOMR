@@ -196,7 +196,11 @@ PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
                                   const SkeletonThresholds& thresholds = {});
 
 // 旧项目 16x24 归一化数字模板（1=墨），供诊断 dump 与合成单测复用。
-std::array<uint8_t, 16 * 24> text_digit_bitmap(int digit);
+// 轻量声明放这里，避免测试为了取模板去 include 带 OpenCV 的 printed_chain.hpp。
+namespace printed {
+const std::array<uint8_t, 16 * 24>& digit_bitmap(int digit);
+}
+
 
 // --- S4b 系统 header（谱号/调号/拍号及 header 右缘） ---
 

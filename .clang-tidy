@@ -1,0 +1,11 @@
+---
+# 最小静态检查集：先只记录、不阻断（/WX 暂不启用）。
+Checks: >
+  bugprone-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-macro-parentheses
+WarningsAsErrors: ''
+HeaderFilterRegex: '^(include|src)/'
+FormatStyle: file
+...

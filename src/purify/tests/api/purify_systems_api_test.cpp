@@ -12,6 +12,8 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
+#include "assertions.hpp"
+#include "image.hpp"
 #include "../../evidence/serialize.hpp"
 
 // P2 新增公开路径（detect_systems / restack / dump systems）的入库测试：
@@ -23,6 +25,8 @@ namespace {
 namespace common = aiaomr::common;
 namespace purify = aiaomr::purify;
 namespace recognition = aiaomr::recognition;
+using aiaomr::test_support::fill_rect;
+using aiaomr::test_support::result_has_warning;
 
 // 合成页几何：200×120，staff 5 线（线距 8）+ TAB 4 线（弦距 12 = 1.5×8），
 // 检测得到 1 条 band（高 120，band 贴页顶/底 → clipped）；页最长边 = max_side_px。
@@ -38,19 +42,6 @@ constexpr int kLineThickness = 2;
 constexpr uint8_t kWhite = 255;
 // 墨迹用深灰而不是纯黑：Otsu 对纯黑白二值图会返回 0（按“无墨迹”处理），30 与扫描页更接近。
 constexpr uint8_t kInk = 30;
-
-void fill_rect(common::Image& image, const common::Rect& rect, uint8_t value) {
-    const common::Rect clipped =
-        common::intersect(rect, common::Rect{0, 0, image.width, image.height});
-    for (int y = clipped.y; y < clipped.y1(); ++y) {
-        for (int x = clipped.x; x < clipped.x1(); ++x) {
-            uint8_t* pixel = image.pixel(x, y);
-            pixel[0] = value;
-            pixel[1] = value;
-            pixel[2] = value;
-        }
-    }
-}
 
 common::Image make_score_page() {
     common::Image image;
@@ -68,6 +59,21 @@ common::Image make_score_page() {
         kStaffFirstLine + (kStaffLines - 1) * kStaffSpacing + kStaffToTabGap;
     for (int line = 0; line < kTabLines; ++line) {
         paint_line(tab_first + line * kTabSpacing);
+    }
+    return image;
+}
+
+// 只有 5 线 staff 的页：line_spacing 可调，用于验证 P 页内实测线距后的归一化比例。
+common::Image make_staff_page(int line_spacing, int width, int height) {
+    common::Image image;
+    image.width = width;
+    image.height = height;
+    image.channels = 3;
+    image.pixels.assign(image.byte_size(), kWhite);
+    const int first = height / 6;
+    for (int line = 0; line < kStaffLines; ++line) {
+        fill_rect(image, common::Rect{0, first + line * line_spacing, width, kLineThickness},
+                  kInk);
     }
     return image;
 }
@@ -92,6 +98,10 @@ purify::PurifyOptions base_options() {
     options.max_side_px = kPageWidth;
     options.enable_denoise = false;
     options.enable_deskew = false;
+    // min/max_staff_spacing_px 只作用于 V/S 输入归一化；这里关闭以固定 V/S 基线。
+    // P 的尺度在 p_flow 内按页实测后统一到 20deg，由独立的 scale 用例覆盖。
+    options.min_staff_spacing_px = 0.0;
+    options.max_staff_spacing_px = 0.0;
     return options;
 }
 
@@ -107,10 +117,7 @@ std::filesystem::path scratch_dir(const std::string& name) {
 }
 
 bool has_warning(const purify::PurifiedSet& set, const std::string& code) {
-    return std::any_of(set.report.warnings.begin(), set.report.warnings.end(),
-                       [&code](const purify::PurifyWarning& warning) {
-                           return warning.code == code;
-                       });
+    return aiaomr::test_support::has_warning_code(set.report.warnings, code);
 }
 
 bool same_warnings(const std::vector<purify::PurifyWarning>& a,
@@ -352,4 +359,76 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     CHECK(system_items == 1);
     CHECK(core_items == 1);
     CHECK(row_line_items == static_cast<std::size_t>(kStaffLines + kTabLines));
+}
+
+TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][scale]") {
+    // 合成 staff 线距 8px（< 20）→ 放大 2×；页上限放宽，避免物理 cap 掩盖归一化。
+    purify::PurifyOptions up = base_options();
+    up.max_side_px = 4096;
+    const auto upscaled =
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), up);
+    REQUIRE(upscaled.ok());
+    const purify::PurifiedSet& up_set = upscaled.value();
+    REQUIRE(up_set.report.input_scale_events.size() == 1);
+    const purify::PurifyScaleEvent& up_event = up_set.report.input_scale_events.front();
+    CHECK(up_event.frame == 0);
+    CHECK(up_event.estimated_deg == kStaffSpacing);
+    CHECK(up_event.target_deg == 20);
+    CHECK(up_event.scale == Catch::Approx(2.0));
+    CHECK(up_event.code == "input_upscaled");
+    REQUIRE(up_set.pages.size() == 1);
+    CHECK(up_set.pages.front().image.width == kPageWidth * 2);
+    CHECK(up_set.pages.front().image.height == kPageHeight * 2);
+    CHECK(has_warning(up_set, "p_scale_normalized"));
+
+    // 线距 40px（> 20）→ 缩小 0.5×。
+    purify::PurifyOptions down = base_options();
+    down.max_side_px = 8192;
+    const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
+                                           profile_of(recognition::InputClass::kP), down);
+    REQUIRE(downscaled.ok());
+    const purify::PurifiedSet& down_set = downscaled.value();
+    REQUIRE(down_set.report.input_scale_events.size() == 1);
+    CHECK(down_set.report.input_scale_events.front().estimated_deg == 40);
+    CHECK(down_set.report.input_scale_events.front().scale == Catch::Approx(0.5));
+    CHECK(down_set.report.input_scale_events.front().code == "input_downscaled");
+    CHECK(down_set.pages.front().image.width == 200);
+    CHECK(down_set.pages.front().image.height == 150);
+
+    // 线距 20px → 已达标，不缩放、不产生缩放 warning。
+    purify::PurifyOptions ok = base_options();
+    ok.max_side_px = 8192;
+    const auto kept = purify::purify(make_staff_page(20, 400, 300),
+                                     profile_of(recognition::InputClass::kP), ok);
+    REQUIRE(kept.ok());
+    REQUIRE(kept.value().report.input_scale_events.size() == 1);
+    CHECK(kept.value().report.input_scale_events.front().scale == 1.0);
+    CHECK(kept.value().report.input_scale_events.front().code == "input_scale_ok");
+    CHECK(kept.value().pages.front().image.width == 400);
+    CHECK_FALSE(has_warning(kept.value(), "p_scale_normalized"));
+
+    // 测不到 staff 5 线组 → 明确失败，不静默输出未归一化巨页。
+    const auto failed = purify::purify(make_staff_page(0, 400, 300),
+                                       profile_of(recognition::InputClass::kP), up);
+    REQUIRE_FALSE(failed.ok());
+    CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
+    CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
+}
+
+TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化",
+          "[purify][api][scale]") {
+    // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
+    // 再按 20/8=2× 放大回 800×600。若预降采样被丢弃（旧 bug），会按 16px 算出 1.25×。
+    purify::PurifyOptions options = base_options();
+    options.max_side_px = 8192;
+    options.input_max_side_px = 400;
+    const auto result = purify::purify(make_staff_page(16, 800, 600),
+                                       profile_of(recognition::InputClass::kP), options);
+    REQUIRE(result.ok());
+    REQUIRE(result.value().report.input_scale_events.size() == 1);
+    const purify::PurifyScaleEvent& event = result.value().report.input_scale_events.front();
+    CHECK(event.estimated_deg == 8);
+    CHECK(event.scale == Catch::Approx(2.0));
+    CHECK(result.value().pages.front().image.width == 800);
+    CHECK(result.value().pages.front().image.height == 600);
 }

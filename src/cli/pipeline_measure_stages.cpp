@@ -5,16 +5,20 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "aiaomr/writers/api.hpp"
+#include "cell_failure.hpp"
 #include "events.hpp"
 #include "review_index.hpp"
 #include "review_page.hpp"
 #include "staff_stage.hpp"
+#include "write_stage.hpp"
 
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
@@ -26,6 +30,7 @@ namespace {
 
 // measure 层逐格结果的汇总计数；口径与 measure.json 的 summary 一致（事件/退出码用）。
 struct MeasureCounts {
+    int cells{0};
     int columns{0};
     int notes{0};
     int abstained{0};
@@ -34,6 +39,7 @@ struct MeasureCounts {
 
 MeasureCounts count_measures(const measure::MeasureResult& result) {
     MeasureCounts counts;
+    counts.cells = static_cast<int>(result.measures.size());
     for (const measure::MeasureData& data : result.measures) {
         counts.columns += static_cast<int>(data.columns.size());
         for (const measure::TabColumn& column : data.columns) {
@@ -49,6 +55,51 @@ MeasureCounts count_measures(const measure::MeasureResult& result) {
     return counts;
 }
 
+// staff 汇总：map 在 measure 循环前就要用，这里只合并“计数 + timings”两趟遍历。
+struct StaffAggregate {
+    int noteheads{0};
+    int stems{0};
+    int beams{0};
+    int flags{0};
+    measure::StaffSymbolTimings timings;
+    measure::StaffSymbolCounts counts;
+};
+
+StaffAggregate aggregate_staff(const std::vector<measure::StaffSymbols>& symbols) {
+    StaffAggregate aggregate;
+    for (const measure::StaffSymbols& item : symbols) {
+        aggregate.noteheads += static_cast<int>(item.noteheads.size());
+        aggregate.stems += static_cast<int>(item.stems.size());
+        aggregate.beams += static_cast<int>(item.beams.size());
+        aggregate.flags += static_cast<int>(item.flags.size());
+        aggregate.timings += item.timings;
+        aggregate.counts.thresholded += item.counts.thresholded;
+        aggregate.counts.local_max += item.counts.local_max;
+        aggregate.counts.verified += item.counts.verified;
+        aggregate.counts.hollow_checked += item.counts.hollow_checked;
+    }
+    return aggregate;
+}
+
+const measure::StaffSymbols* find_symbols(const PipelineContext& context, int index) {
+    const auto found = context.staff_by_index.find(index);
+    return found == context.staff_by_index.end() ? nullptr : found->second;
+}
+
+// measure.done 与 run.finished 共用同一份 9 键摘要，避免手工同步漏字段。
+Json measure_summary(const MeasureCounts& counts, int failures, int audit_candidates,
+                     int audit_cells_with_candidates, int audit_warnings) {
+    return Json{{"cells", counts.cells},
+                {"columns", counts.columns},
+                {"notes", counts.notes},
+                {"rests", counts.rests},
+                {"abstained", counts.abstained},
+                {"failures", failures},
+                {"audit_cells_with_candidates", audit_cells_with_candidates},
+                {"audit_candidates", audit_candidates},
+                {"audit_warnings", audit_warnings}};
+}
+
 }  // namespace
 
 // staff：符头先全部检出，再检符干（--until staff 到此为止）；产物留给 measure 读休止用。
@@ -56,7 +107,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
     const RunOptions& run = context.run;
     const skeleton::SkeletonResult& skeleton = context.skeleton.value();
 
-    if (run.until == "staff" || run.until == "measure") {
+    if (run.until == "staff" || run.until == "measure" || run.until == "write") {
         ScopedTimer staff_timer(context.timings, "staff");
         StaffStageResult staff_stage = read_staff_stage(skeleton);
         context.staff_symbols = std::move(staff_stage.symbols);
@@ -90,71 +141,46 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         }
         if (run.dump || run.review) {
             ScopedTimer dump_timer(context.timings, "dump");
-            if (run.dump) {
-                measure::dump_staff(context.staff_symbols,
-                                    DumpOptions{context.dump_root / "staff", false, true});
-            }
-            if (run.review) {
-                const fs::path stage =
-                    fs::path(context.review_root) / run.review_group / context.song;
-                measure::dump_staff(context.staff_symbols,
-                                    DumpOptions{stage / "json", false, true});
+            if (auto written = dump_layer_both(
+                    context, "staff", false,
+                    [&](const DumpOptions& options, bool) -> common::Result<void> {
+                        return measure::dump_staff(context.staff_symbols, options);
+                    });
+                !written) {
+                return fail(written.error(), run.json);
             }
         }
-        int notehead_count = 0;
-        int stem_count = 0;
-        int beam_count = 0;
-        int flag_count = 0;
-        for (const measure::StaffSymbols& symbols : context.staff_symbols) {
-            notehead_count += static_cast<int>(symbols.noteheads.size());
-            stem_count += static_cast<int>(symbols.stems.size());
-            beam_count += static_cast<int>(symbols.beams.size());
-            flag_count += static_cast<int>(symbols.flags.size());
-        }
-        // 子步骤耗时：只统计读图本身（review 渲染不在 cell_ms 里）。
-        measure::StaffSymbolTimings staff_sums;
-        measure::StaffSymbolCounts staff_counts;
-        for (const measure::StaffSymbols& symbols : context.staff_symbols) {
-            staff_sums.preprocess += symbols.timings.preprocess;
-            staff_sums.prefilter += symbols.timings.prefilter;
-            staff_sums.template_solid += symbols.timings.template_solid;
-            staff_sums.template_hollow_small += symbols.timings.template_hollow_small;
-            staff_sums.template_hollow_large += symbols.timings.template_hollow_large;
-            staff_sums.candidates += symbols.timings.candidates;
-            staff_sums.postprocess += symbols.timings.postprocess;
-            staff_sums.stems += symbols.timings.stems;
-            staff_sums.beams += symbols.timings.beams;
-            staff_sums.flags += symbols.timings.flags;
-            staff_counts.thresholded += symbols.counts.thresholded;
-            staff_counts.local_max += symbols.counts.local_max;
-            staff_counts.verified += symbols.counts.verified;
-            staff_counts.hollow_checked += symbols.counts.hollow_checked;
-        }
+        const StaffAggregate staff = aggregate_staff(context.staff_symbols);
         const auto tenth = [](double value) {
             return std::lround(value * 10.0) / 10.0;
         };
         emit_event(run.json, "staff.done",
                    Json{{"cells", context.staff_symbols.size()},
-                        {"noteheads", notehead_count},
-                        {"stems", stem_count},
-                        {"beams", beam_count},
-                        {"flags", flag_count},
+                        {"noteheads", staff.noteheads},
+                        {"stems", staff.stems},
+                        {"beams", staff.beams},
+                        {"flags", staff.flags},
                         {"timings_ms",
-                         Json{{"preprocess", tenth(staff_sums.preprocess)},
-                              {"prefilter", tenth(staff_sums.prefilter)},
-                              {"template_solid", tenth(staff_sums.template_solid)},
-                              {"template_hollow_small", tenth(staff_sums.template_hollow_small)},
-                              {"template_hollow_large", tenth(staff_sums.template_hollow_large)},
-                              {"candidates", tenth(staff_sums.candidates)},
-                              {"postprocess", tenth(staff_sums.postprocess)},
-                              {"stems", tenth(staff_sums.stems)},
-                              {"beams", tenth(staff_sums.beams)},
-                              {"flags", tenth(staff_sums.flags)}}},
+                         Json{{"preprocess", tenth(staff.timings.preprocess)},
+                              {"prefilter", tenth(staff.timings.prefilter)},
+                              {"template_solid", tenth(staff.timings.template_solid)},
+                              {"template_hollow_small",
+                               tenth(staff.timings.template_hollow_small)},
+                              {"template_hollow_large",
+                               tenth(staff.timings.template_hollow_large)},
+                              {"candidates", tenth(staff.timings.candidates)},
+                              {"postprocess", tenth(staff.timings.postprocess)},
+                              {"stems", tenth(staff.timings.stems)},
+                              {"beams", tenth(staff.timings.beams)},
+                              {"flags", tenth(staff.timings.flags)},
+                              {"accidentals", tenth(staff.timings.accidentals)},
+                              {"dots", tenth(staff.timings.dots)},
+                              {"connectors", tenth(staff.timings.connectors)}}},
                         {"counts",
-                         Json{{"thresholded", staff_counts.thresholded},
-                              {"local_max", staff_counts.local_max},
-                              {"verified", staff_counts.verified},
-                              {"hollow_checked", staff_counts.hollow_checked}}},
+                         Json{{"thresholded", staff.counts.thresholded},
+                              {"local_max", staff.counts.local_max},
+                              {"verified", staff.counts.verified},
+                              {"hollow_checked", staff.counts.hollow_checked}}},
                         {"cells_ms", to_json(summarize(staff_stage.cell_ms))}});
     }
     if (run.until == "staff") {
@@ -177,7 +203,10 @@ int run_measure_stage(PipelineContext& context) {
         return fail(measure_options_result.error(), run.json);
     }
     measure::ReadOptions measure_options = measure_options_result.take();
-    // AI 审核不在 M3 接线（计划 §0/§3）：配置写 true 也只记 warning，不调 AI。
+    // AI 审核不在 M3 接线（计划 §0/§3）：配置写 true 时明确提示一次，然后仍强制关闭。
+    if (measure_options.enable_ai_review) {
+        std::cerr << "aiaomr: measure: enable_ai_review 未接线，已忽略（仍按 false 运行）\n";
+    }
     measure_options.enable_ai_review = false;
     auto rest_options_result = measure::load_rest_options(context.config);
     if (!rest_options_result) {
@@ -220,9 +249,8 @@ int run_measure_stage(PipelineContext& context) {
             if (!measure_data) {
                 // 单格失败不阻塞整曲（计划 §3：全部不可读才 fatal）；stderr 记录原因。
                 failed_cells.push_back(crop.index);
-                std::cerr << "aiaomr: measure: cell " << crop.index << ": "
-                          << common::error_code_name(measure_data.error().code) << ": "
-                          << measure_data.error().message << "\n";
+                // measure 读失败按现有契约不产生 cell（也不写 warning，保持 measure.json 字节）。
+                report_cell_failure(nullptr, "", "measure", crop.index, measure_data.error());
                 continue;
             }
             data = measure_data.take();
@@ -230,18 +258,13 @@ int run_measure_stage(PipelineContext& context) {
         measure::RestData rest_data;
         rest_data.index = data.index;
         if (crop.multi_rest_count <= 1) {
-            const auto symbol_it = context.staff_by_index.find(crop.index);
-            const measure::StaffSymbols* symbols =
-                symbol_it == context.staff_by_index.end() ? nullptr : symbol_it->second;
-            auto rests = measure::read_rests(crop, data, rest_options, symbols);
+            auto rests = measure::read_rests(crop, data, rest_options,
+                                            find_symbols(context, crop.index));
             if (rests) {
                 rest_data = rests.take();
             } else {
-                rest_data.warnings.push_back(
-                    {"rest_failed", rests.error().message, std::nullopt});
-                std::cerr << "aiaomr: rests: cell " << crop.index << ": "
-                          << common::error_code_name(rests.error().code) << ": "
-                          << rests.error().message << "\n";
+                report_cell_failure(&rest_data.warnings, "rest_failed", "rests", crop.index,
+                                    rests.error());
             }
         }
         measure_result.measures.push_back(std::move(data));
@@ -255,18 +278,17 @@ int run_measure_stage(PipelineContext& context) {
                                       std::nullopt});
         } else {
             static const measure::StaffSymbols kEmptySymbols;
-            const auto symbol_it = context.staff_by_index.find(crop.index);
-            const measure::StaffSymbols* symbols =
-                symbol_it == context.staff_by_index.end() ? &kEmptySymbols
-                                                          : symbol_it->second;
+            const measure::StaffSymbols* symbols = find_symbols(context, crop.index);
             auto audit_result =
                 measure::audit_measure(crop, measure_result.measures.back(),
-                                       measure_result.rests.back(), *symbols, audit_options);
+                                       measure_result.rests.back(),
+                                       symbols != nullptr ? *symbols : kEmptySymbols,
+                                       audit_options);
             if (audit_result) {
                 audit = audit_result.take();
             } else {
-                audit.warnings.push_back({"audit_failed", audit_result.error().message,
-                                          std::nullopt});
+                report_cell_failure(&audit.warnings, "audit_failed", "audit", crop.index,
+                                    audit_result.error());
             }
         }
         measure_result.audits.push_back(std::move(audit));
@@ -290,19 +312,33 @@ int run_measure_stage(PipelineContext& context) {
     }
     if (run.dump || run.review) {
         ScopedTimer dump_timer(context.timings, "dump");
-        if (run.dump) {
-            const fs::path stage = context.dump_root / "measure";
-            measure::dump(measure_result, DumpOptions{stage, false, true});
-            measure::dump_rests(measure_result, DumpOptions{stage, false, true},
-                                "with_templates");
-            measure::dump_audits(measure_result.audits, DumpOptions{stage, false, true});
+        if (auto written = dump_layer_both(
+                context, "measure", false,
+                [&](const DumpOptions& options, bool is_review) -> common::Result<void> {
+                    if (auto dumped = measure::dump(measure_result, options); !dumped) {
+                        return dumped;
+                    }
+                    if (auto dumped =
+                            measure::dump_rests(measure_result, options, "with_templates");
+                        !dumped) {
+                        return dumped;
+                    }
+                    // audit 只进 dump 目录；review 侧历来不写 audit.json。
+                    if (!is_review) {
+                        if (auto dumped =
+                                measure::dump_audits(measure_result.audits, options);
+                            !dumped) {
+                            return dumped;
+                        }
+                    }
+                    return {};
+                });
+            !written) {
+            return fail(written.error(), run.json);
         }
         if (run.review) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
-            measure::dump(measure_result, DumpOptions{stage / "json", false, true});
-            measure::dump_rests(measure_result, DumpOptions{stage / "json", false, true},
-                                "with_templates");
             write_page_review(context.purified, &skeleton, &measure_result,
                               &context.staff_symbols, ReviewStage::kMeasure, stage,
                               review_minimal(run) ? 1 : 0);
@@ -310,33 +346,91 @@ int run_measure_stage(PipelineContext& context) {
                                 {"recognition", "purify", "skeleton", "measure"});
         }
     }
-    emit_event(run.json, "measure.done",
-               Json{{"cells", measure_result.measures.size()},
-                    {"columns", counts.columns},
-                    {"notes", counts.notes},
-                    {"rests", counts.rests},
-                    {"abstained", counts.abstained},
-                    {"failures", failed_cells.size()},
-                    {"audit_cells_with_candidates", audit_cells_with_candidates},
-                    {"audit_candidates", audit_candidates},
-                    {"audit_warnings", audit_warnings}});
-    finish_event(context, Json{{"song", context.song},
-                               {"until", "measure"},
-                               {"cells", measure_result.measures.size()},
-                               {"columns", counts.columns},
-                               {"notes", counts.notes},
-                               {"rests", counts.rests},
-                               {"abstained", counts.abstained},
-                               {"failures", failed_cells.size()},
-                               {"audit_cells_with_candidates", audit_cells_with_candidates},
-                               {"audit_candidates", audit_candidates},
-                               {"measure_cell_ms", to_json(summarize(cell_ms))}});
+    const Json summary = measure_summary(counts, static_cast<int>(failed_cells.size()),
+                                         audit_candidates, audit_cells_with_candidates,
+                                         audit_warnings);
+    emit_event(run.json, "measure.done", summary);
+    if (run.until == "write") {
+        // 产品 write 路径：assemble_layout -> native GP5 编码（beat 由节奏层后填，
+        // 当前 beats 为空 → 写层按空小节记 lossy，不静默当完整）。
+        return run_write_stage(context, measure_result);
+    }
+    Json finished = summary;
+    finished["song"] = context.song;
+    finished["until"] = "measure";
+    finished["measure_cell_ms"] = to_json(summarize(cell_ms));
+    finish_event(context, std::move(finished));
     if (!run.json) {
         std::cout << "measure: cells=" << measure_result.measures.size()
                   << " columns=" << counts.columns << " notes=" << counts.notes
                   << " rests=" << counts.rests << " abstained=" << counts.abstained
                   << " failures=" << failed_cells.size() << "\n";
     }
+    return 0;
+}
+
+// --until write 收尾：装配 -> native GP5 编码，写出 <out>/<song>.gp5 并暴露 lossy。
+int run_write_stage(PipelineContext& context, const measure::MeasureResult& measures) {
+    const RunOptions& run = context.run;
+    const skeleton::SkeletonResult& skeleton = context.skeleton.value();
+    const fs::path output_path = run.out / (context.song + ".gp5");
+
+    // skeleton 不读 BPM/调弦/作者（outline §1.4），metadata 只填已知的曲名；
+    // 缺项由 assemble 记 warning，不在这里编造。
+    writers::WriterMetadata metadata;
+    metadata.title = context.song;
+    emit_event(run.json, "write.started",
+               Json{{"out", output_path.string()}, {"strict", run.strict}});
+
+    auto staged = write_score(skeleton, measures, metadata, output_path, run.strict);
+    if (!staged) {
+        return fail(staged.error(), run.json);
+    }
+    const writers::WriteResult& written = staged.value().write;
+    if (run.dump) {
+        if (auto dumped = writers::dump(staged.value().layout.document,
+                                        DumpOptions{context.dump_root / "writers", false, true});
+            !dumped) {
+            return fail(dumped.error(), run.json);
+        }
+    }
+
+    Json data{{"out", written.output_path},
+              {"bytes", written.bytes},
+              {"measures", written.measures},
+              {"incomplete_beats", written.incomplete_beats},
+              {"lossy", written.lossy}};
+    if (!written.lossy_reasons.empty()) {
+        Json reasons = Json::array();
+        for (const writers::LossyReason& reason : written.lossy_reasons) {
+            reasons.push_back(Json{{"code", reason.code}, {"message", reason.message}});
+        }
+        data["lossy_reasons"] = std::move(reasons);
+    }
+    if (!written.warnings.empty()) {
+        data["warnings"] = written.warnings;
+    }
+    emit_event(run.json, "write.done", data);
+    for (const std::string& warning : written.warnings) {
+        std::cerr << "aiaomr: warning: " << warning << "\n";
+    }
+    for (const writers::LossyReason& reason : written.lossy_reasons) {
+        std::cerr << "aiaomr: lossy: " << reason.code << ": " << reason.message << "\n";
+    }
+    if (!run.json) {
+        std::cout << "write: out=" << written.output_path << " measures=" << written.measures
+                  << " bytes=" << written.bytes
+                  << " incomplete_beats=" << written.incomplete_beats
+                  << " lossy=" << (written.lossy ? "true" : "false") << "\n";
+    }
+    finish_event(context,
+                 Json{{"song", context.song},
+                      {"until", "write"},
+                      {"out", written.output_path},
+                      {"measures", written.measures},
+                      {"incomplete_beats", written.incomplete_beats},
+                      {"lossy", written.lossy},
+                      {"lossy_reasons", written.lossy_reasons.size()}});
     return 0;
 }
 

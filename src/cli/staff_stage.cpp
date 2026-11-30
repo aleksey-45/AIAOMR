@@ -1,10 +1,10 @@
 #include "staff_stage.hpp"
 
 #include <chrono>
-#include <iostream>
 #include <utility>
 
 #include "aiaomr/common/api.hpp"
+#include "cell_failure.hpp"
 
 namespace aiaomr::cli {
 
@@ -23,11 +23,8 @@ StaffStageResult read_staff_stage(const skeleton::SkeletonResult& skeleton) {
             if (read) {
                 item = read.take();
             } else {
-                item.warnings.push_back(
-                    {"staff_symbols_failed", read.error().message, std::nullopt});
-                std::cerr << "aiaomr: staff: cell " << crop.index << ": "
-                          << common::error_code_name(read.error().code) << ": "
-                          << read.error().message << "\n";
+                report_cell_failure(&item.warnings, "staff_symbols_failed", "staff", crop.index,
+                                    read.error());
             }
         }
         stage.symbols.push_back(std::move(item));

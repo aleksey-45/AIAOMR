@@ -1,7 +1,5 @@
 #include "aiaomr/skeleton/api.hpp"
 
-#include <type_traits>
-
 // [skeleton] 段 → SkeletonOptions/SkeletonThresholds 的映射；与 configs/skeleton.toml 的键
 // 一一对应。配置按键的消费方嵌套成 [skeleton.<module>] 子段（common/lines/split/crop/header/
 // marks/printed/count/video）；查找时嵌套段优先，旧扁平 [skeleton] 同名键作 fallback（兼容
@@ -34,34 +32,6 @@ const common::Json& subsection(const common::Json& flat, const char* name) {
     return table.is_object() ? table : empty_table();
 }
 
-// 严格类型：bool/int/double 之间不做隐式转换，类型不符即回退默认（配置写错时静默取错值
-// 比回退更危险）。兼容 TOML 整数赋给 double（如 crop_margin_deg = 1）。
-template <typename T>
-T value_of(const common::Json& table, const char* key, T fallback) {
-    if (!table.contains(key)) {
-        return fallback;
-    }
-    const common::Json& value = table.at(key);
-    if constexpr (std::is_same_v<T, bool>) {
-        if (!value.is_boolean()) {
-            return fallback;
-        }
-    } else if constexpr (std::is_integral_v<T>) {
-        if (!value.is_number_integer()) {
-            return fallback;
-        }
-    } else {
-        if (!value.is_number()) {
-            return fallback;
-        }
-    }
-    try {
-        return value.get<T>();
-    } catch (const common::Json::exception&) {
-        return fallback;
-    }
-}
-
 // 键查找：优先嵌套子段，缺键时回退旧扁平 [skeleton] 同名键。子段里键存在但类型坏时按
 // 回退默认处理（不再往下找扁平键），与单段解析的坏类型语义一致。
 class Reader {
@@ -71,9 +41,9 @@ class Reader {
     template <typename T>
     T get(const char* key, T fallback) const {
         if (nested_.is_object() && nested_.contains(key)) {
-            return value_of<T>(nested_, key, fallback);
+            return common::json_value<T>(nested_, key, fallback);
         }
-        return value_of<T>(flat_, key, fallback);
+        return common::json_value<T>(flat_, key, fallback);
     }
 
   private:

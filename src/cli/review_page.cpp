@@ -590,7 +590,10 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
     doc.pages.push_back(std::move(page));
     std::error_code ignored;
     std::filesystem::create_directories(path.parent_path(), ignored);
-    (void)common::write_review(doc, path.parent_path());
+    if (auto written = common::write_review(doc, path.parent_path()); !written) {
+        std::fprintf(stderr, "aiaomr: review: single measure write failed: %s\n",
+                     written.error().message.c_str());
+    }
     // 单小节图只借 write_review 画图；标注清单由页级 review 统一写进 json/，
     // 这里把临时 annotations.json 删掉，避免 unit 根目录再出现平铺 JSON。
     std::filesystem::remove(path.parent_path() / "annotations.json", ignored);
