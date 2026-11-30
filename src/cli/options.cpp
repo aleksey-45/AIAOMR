@@ -147,6 +147,17 @@ int run_cli(int argc, char** argv) {
                     "purify: output page longest side in px (0=class default: P 8192, V/S 4096)");
     run->add_flag("--strict", options.strict,
                   "writer: refuse lossy output (--until write fails non-zero, no file)");
+    run->add_option("--title", options.title, "writer: score title (default: --song)");
+    run->add_option("--artist", options.artist, "writer: artist");
+    run->add_option("--tabber", options.tabber, "writer: tabber");
+    run->add_option("--tempo", options.tempo,
+                    "writer: BPM (0=未提供，assemble 按 120 并 warning)");
+    run->add_option("--tuning", options.tuning,
+                    "writer: GP5 tuning MIDI notes, low string first (e.g. 28 33 38 43)")
+        ->expected(0, 7);
+    run->add_option("--fret-count", options.fret_count, "writer: fret count (default 24)");
+    run->add_option("--clef-transpose", options.clef_transpose,
+                    "writer: clef transpose semitones (default -12)");
 
     // 开发/测试入口：ScoreDocument JSON -> .gp5；不读图、不装配。
     // 产品路径是 run --until write（assemble_layout -> native encode）。

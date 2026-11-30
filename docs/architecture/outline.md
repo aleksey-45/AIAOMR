@@ -118,7 +118,10 @@ aiaomr/
   统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
   当前已知 strict 阻断项：double/final 小节线、反复次数不可读、缺拍号、节奏网格无法落位。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
-  `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。
+  `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
+  `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
+  小节线：double 写 GP5 header 0x80；GP5 无独立 final 类型，final 按 double 写出并记 warning。
+  产品链不依赖 PyGuitarPro；后者只作测试/评估的离线 oracle。
 - 先写 `<out>.gp5.tmp` 再原子改名；失败返回 `E_WRITE`。
 
 ### 1.7 测试案例与人工审核

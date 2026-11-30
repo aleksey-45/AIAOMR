@@ -380,10 +380,16 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
     const skeleton::SkeletonResult& skeleton = context.skeleton.value();
     const fs::path output_path = run.out / (context.song + ".gp5");
 
-    // skeleton 不读 BPM/调弦/作者（outline §1.4），metadata 只填已知的曲名；
+    // skeleton 不读 BPM/调弦/作者（outline §1.4），metadata 由 CLI 显式提供；
     // 缺项由 assemble 记 warning，不在这里编造。
     writers::WriterMetadata metadata;
-    metadata.title = context.song;
+    metadata.title = run.title.empty() ? context.song : run.title;
+    metadata.artist = run.artist;
+    metadata.tabber = run.tabber;
+    metadata.tuning = run.tuning;
+    metadata.tempo = run.tempo;
+    metadata.fret_count = run.fret_count;
+    metadata.clef_transpose = run.clef_transpose;
     emit_event(run.json, "write.started",
                Json{{"out", output_path.string()}, {"strict", run.strict}});
 

@@ -51,6 +51,14 @@ struct RunOptions {
     int input_max_side_px{0};     // --input-max-side-px：输入降采样最长边（0=按 class 默认）
     int page_max_side_px{0};      // --page-max-side-px：输出页最长边（0=按 class 默认）
     bool strict{false};           // --strict：写出有损（lossy）即失败，不落盘
+    // writer metadata（--until write）：skeleton/measure 不读这些全局信息，由 CLI 提供。
+    std::string title;
+    std::string artist;
+    std::string tabber;
+    std::vector<int> tuning;      // GP5 MIDI，低音弦在前；空=标准贝斯调弦
+    int tempo{0};                 // 0=未提供（assemble 按 120 + warning）
+    int fret_count{24};
+    int clef_transpose{-12};
 };
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text);
