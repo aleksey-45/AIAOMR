@@ -81,6 +81,44 @@ function runCli(args) {
     });
 }
 
+async function collectReview(jobDir, song) {
+    const reviewDir = path.join(jobDir, "review", "single", song);
+    const files = [];
+    async function walk(dir) {
+        const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+        for (const entry of entries) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                await walk(full);
+                continue;
+            }
+            const rel = path.relative(reviewDir, full).split(path.sep).join("/");
+            const match = /\.(purify|skeleton|staff|measure|recognition)\.review\.(png|json)$/i.exec(entry.name);
+            const annotation = /^annotations\.(purify|skeleton|staff|measure|recognition)\./i.exec(entry.name);
+            let stage = match?.[1] ?? annotation?.[1] ?? null;
+            if (!stage && entry.name.toLowerCase().endsWith(".profile.json")) stage = "recognition";
+            if (!stage) continue;
+            files.push({
+                name: entry.name,
+                stage,
+                kind: entry.name.toLowerCase().endsWith(".png") ? "image" : "json",
+                url: `/api/review/${path.basename(jobDir)}/${rel.split("/").map(encodeURIComponent).join("/")}`,
+            });
+        }
+    }
+    await walk(reviewDir);
+    files.sort((a, b) => a.stage.localeCompare(b.stage) || a.name.localeCompare(b.name));
+    return files;
+}
+
+function sendFile(res, file, download) {
+    res.writeHead(200, {
+        "content-type": download ? "application/octet-stream" : "image/png",
+        "content-disposition": download ? `attachment; filename="${path.basename(file)}"` : "inline",
+    });
+    createReadStream(file).pipe(res);
+}
+
 async function convert(payload) {
     const files = Array.isArray(payload.files) ? payload.files : [];
     if (files.length === 0) throw new Error("请至少上传一张图片");
@@ -90,6 +128,7 @@ async function convert(payload) {
     const jobDir = path.join(WORK, id);
     const imageDir = path.join(jobDir, "images");
     const outDir = path.join(jobDir, "out");
+    const reviewRoot = path.join(jobDir, "review");
     await mkdir(imageDir, { recursive: true });
     await mkdir(outDir, { recursive: true });
 
@@ -104,6 +143,9 @@ async function convert(payload) {
     const args = ["run", "--input", ...imagePaths, "--out", outDir, "--song", song,
         "--class", cls, "--until", "write", "--provider", "stub", "--json"];
     if (cls === "V") args.push("--stitch-domain", "ordered_sequence");
+    if (payload.review) {
+        args.push("--review", "--review-root", reviewRoot, "--review-group", "single");
+    }
 
     const result = await runCli(args);
     const entries = await readdir(outDir).catch(() => []);
@@ -123,14 +165,16 @@ async function convert(payload) {
             // ignore
         }
     }
+    const review = payload.review ? await collectReview(jobDir, song) : [];
     jobs.set(id, {
         status: "done",
         gp5: path.join(outDir, gp5Name),
         song,
+        reviewDir: path.join(reviewRoot, "single", song),
         log: result.log.slice(-8),
         summary,
     });
-    return { id, song, summary, log: result.log.slice(-8), download: `/api/gp5/${id}` };
+    return { id, song, summary, review, log: result.log.slice(-8), download: `/api/gp5/${id}` };
 }
 
 const server = createServer(async (req, res) => {
@@ -149,6 +193,18 @@ const server = createServer(async (req, res) => {
                 "content-disposition": `attachment; filename="${job.song}.gp5"`,
             });
             createReadStream(job.gp5).pipe(res);
+            return;
+        }
+        if (req.method === "GET" && url.pathname.startsWith("/api/review/")) {
+            const rest = url.pathname.slice("/api/review/".length).split("/");
+            const job = jobs.get(rest[0]);
+            const rel = rest.slice(1).map(decodeURIComponent).join("/");
+            if (!job?.reviewDir || !rel) return json(res, 404, { error: "review 不存在" });
+            const file = path.resolve(job.reviewDir, rel);
+            if (!file.startsWith(path.resolve(job.reviewDir) + path.sep)) {
+                return json(res, 403, { error: "forbidden" });
+            }
+            sendFile(res, file, false);
             return;
         }
         if (req.method === "POST" && url.pathname === "/api/convert") {
