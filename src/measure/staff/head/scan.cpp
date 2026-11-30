@@ -91,7 +91,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
                                 const cv::Rect& content, ScanBuffers& buffers) {
     std::vector<Hit> hits;
-    constexpr double kNccMin = 0.35;
+    constexpr double kNccMin = 0.45;
     for (const HeadTemplate& head_template : templates) {
         if (head_template.image.rows >= ink_roi.rows || head_template.image.cols >= ink_roi.cols) {
             continue;

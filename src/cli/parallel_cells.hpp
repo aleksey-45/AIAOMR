@@ -12,16 +12,18 @@
 namespace aiaomr::cli {
 
 // 线程数上限 8：格数通常 3–200，再多的 worker 只会和 OpenCV 内部线程抢核。
-// AIAOMR_THREADS 可覆盖（=1 强制串行，便于 A/B 与复现）。
+// 线程数上限默认 min(8, 逻辑核)：实测 12/16 线程在这个负载上不再变快（OpenCV 内部线程
+// 与内存带宽成为瓶颈），反而在 V 单元上更慢。AIAOMR_THREADS 可覆盖（=1 强制串行，
+// 便于 A/B 与复现；上限仍是逻辑核数）。
 inline unsigned cell_thread_count(std::size_t cells) {
-    unsigned threads = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
+    unsigned threads = std::min(hardware, 8u);
     if (const char* env = std::getenv("AIAOMR_THREADS")) {
         const int parsed = std::atoi(env);
         if (parsed > 0) {
-            threads = static_cast<unsigned>(parsed);
+            threads = std::min(static_cast<unsigned>(parsed), hardware);
         }
     }
-    threads = std::min(threads, 8u);
     return static_cast<unsigned>(std::min<std::size_t>(threads, std::max<std::size_t>(1, cells)));
 }
 
