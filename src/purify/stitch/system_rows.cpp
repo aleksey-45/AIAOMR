@@ -1444,6 +1444,18 @@ struct FragmentInfo {
     std::vector<int> barline_xs;
 };
 
+struct PairCandidate {
+    std::size_t bottom_index{0};
+    std::size_t top_index{0};
+    RowCandidate row;
+    double score{0.0};
+    double barline_score{0.0};
+    double layout_score{0.0};
+    double frame_order_score{0.0};
+    double quality_score{0.0};
+    double ui_penalty{0.0};
+};
+
 struct RowAssembler {
     RowAssembler(std::span<const common::Image> images_in, std::span<const Mask> masks_in,
                  const PurifyOptions& options_in, int* row_count_in)
@@ -1453,11 +1465,15 @@ struct RowAssembler {
 
     bool collect();
     void authority();
+    FragmentInfo build_fragment(const RowRef& ref, FragmentInfo::Kind kind);
     void coverage();
+    int frame_position(std::size_t frame);
+    FragmentInfo find_complete_info(const RowRef& complete);
     void dedupe_and_order();
     void write_assembly_json();
     bool output_row_has_number(const RowCandidate& row);
-    std::optional<StitchOutput> pair_and_merge();
+    void generate_residual_candidates();
+    std::optional<StitchOutput> merge_residual_candidates();
     void record_covered(std::size_t partial_index, const RowRef& partial, const RowRef& complete);
     void record_unmerged(std::size_t partial_index, const RowRef& partial,
                          const std::string& reason);
@@ -1505,6 +1521,10 @@ struct RowAssembler {
     std::vector<RowCandidate> rows;
     std::vector<const RowCandidate*> ordered_rows;
     std::vector<std::pair<RowRef, RowRef>> duplicate_pairs;
+    std::vector<std::size_t> residual_bottoms;
+    std::vector<std::size_t> residual_tops;
+    std::vector<PairCandidate> pair_candidates;
+    int candidate_edges{0};
     std::span<const common::Image> images;
     std::span<const Mask> masks;
     const PurifyOptions& options;
@@ -1599,79 +1619,6 @@ bool RowAssembler::collect() {
         }
     }
 
-    const auto build_fragment = [&](const RowRef& ref, FragmentInfo::Kind kind) {
-        FragmentInfo info;
-        info.frame = ref.frame;
-        info.band = ref.band;
-        info.kind = kind;
-        const FrameBands& frame = frames[ref.frame];
-        const SystemBand& band = frame.bands[ref.band];
-        const GrayImage& sample = frame.samples[ref.band];
-        info.staff_lines = band.staff_lines;
-        info.tab_lines = band.tab_lines;
-        info.has_staff = band.staff_lines >= 4 && !band.first_line_centers.empty();
-        info.has_tab = band.tab_lines >= 2 && !band.second_line_centers.empty();
-        if (info.has_staff) {
-            const int staff_first = band.first_line_centers.front() - band.y0;
-            int dark = 0;
-            for (int y = 0; y < std::min(staff_first, sample.height); ++y) {
-                const uint8_t* row = sample.pixels.data() + sample.index(0, y);
-                for (int x = 0; x < sample.width; ++x) {
-                    dark += row[x] < 170 ? 1 : 0;
-                }
-            }
-            info.number_ink = dark;
-        }
-        int dark = 0;
-        for (const uint8_t value : sample.pixels) {
-            dark += value < 170 ? 1 : 0;
-        }
-        info.ink_coverage = sample.pixels.empty()
-                                ? 0.0
-                                : static_cast<double>(dark) /
-                                      static_cast<double>(sample.pixels.size());
-        if (ref.frame < masks.size() && masks[ref.frame].width > 0 &&
-            masks[ref.frame].height > 0) {
-            const Mask& mask = masks[ref.frame];
-            long long hidden = 0;
-            for (int y = std::max(0, band.y0); y < std::min(band.y1, mask.height); ++y) {
-                for (int x = 0; x < mask.width; ++x) {
-                    hidden += mask.bits[static_cast<std::size_t>(mask.index(x, y))] != 0 ? 1 : 0;
-                }
-            }
-            const long long area =
-                static_cast<long long>(std::max(1, band.y1 - band.y0)) * mask.width;
-            info.ui_ratio = std::min(1.0, static_cast<double>(hidden) / static_cast<double>(area));
-        }
-        const double staff_ratio = std::min(1.0, static_cast<double>(band.staff_lines) / 5.0);
-        const double tab_ratio =
-            std::min(1.0, static_cast<double>(band.tab_lines) /
-                              static_cast<double>(std::max(1, prior.tab_lines)));
-        info.quality = std::clamp(0.45 + 0.25 * staff_ratio + 0.20 * tab_ratio +
-                                      0.30 * info.ink_coverage - 0.40 * info.ui_ratio,
-                                  0.0, 1.0);
-        // 竖线 x 用于覆盖证明（barline 序列是“同一行”的强证据）与候选打分。
-        if (true) {
-            const GrayImage& gray = ensure_gray(ref.frame);
-            const int margin =
-                std::max(2, static_cast<int>(std::lround(prior.staff_spacing * 0.2)));
-            if (info.has_staff) {
-                info.barline_xs = block_barline_xs(
-                    gray, band.first_line_centers.front() - margin,
-                    band.first_line_centers.back() +
-                        static_cast<int>(std::lround(prior.staff_spacing)) + margin);
-            } else if (info.has_tab) {
-                const std::vector<int> tab = drop_edge_centers(band.second_line_centers);
-                if (!tab.empty()) {
-                    info.barline_xs = block_barline_xs(gray, tab.front() - margin,
-                                                       tab.back() + margin);
-                }
-            }
-        }
-        info.content_hash = content_hash_bytes(sample.pixels);
-        info.observation_id = observation_id_text(info.frame, info.band, info.content_hash);
-        return info;
-    };
     complete_fragments.clear();
     complete_fragments.reserve(complete_rows.size());
     for (const RowRef& ref : complete_rows) {
@@ -1750,6 +1697,80 @@ std::string RowAssembler::observation_id_of(std::size_t frame, std::size_t band)
 }
 
 
+FragmentInfo RowAssembler::build_fragment(const RowRef& ref, FragmentInfo::Kind kind) {
+    FragmentInfo info;
+    info.frame = ref.frame;
+    info.band = ref.band;
+    info.kind = kind;
+    const FrameBands& frame = frames[ref.frame];
+    const SystemBand& band = frame.bands[ref.band];
+    const GrayImage& sample = frame.samples[ref.band];
+    info.staff_lines = band.staff_lines;
+    info.tab_lines = band.tab_lines;
+    info.has_staff = band.staff_lines >= 4 && !band.first_line_centers.empty();
+    info.has_tab = band.tab_lines >= 2 && !band.second_line_centers.empty();
+    if (info.has_staff) {
+        const int staff_first = band.first_line_centers.front() - band.y0;
+        int dark = 0;
+        for (int y = 0; y < std::min(staff_first, sample.height); ++y) {
+            const uint8_t* row = sample.pixels.data() + sample.index(0, y);
+            for (int x = 0; x < sample.width; ++x) {
+                dark += row[x] < 170 ? 1 : 0;
+            }
+        }
+        info.number_ink = dark;
+    }
+    int dark = 0;
+    for (const uint8_t value : sample.pixels) {
+        dark += value < 170 ? 1 : 0;
+    }
+    info.ink_coverage = sample.pixels.empty()
+                            ? 0.0
+                            : static_cast<double>(dark) /
+                                  static_cast<double>(sample.pixels.size());
+    if (ref.frame < masks.size() && masks[ref.frame].width > 0 &&
+        masks[ref.frame].height > 0) {
+        const Mask& mask = masks[ref.frame];
+        long long hidden = 0;
+        for (int y = std::max(0, band.y0); y < std::min(band.y1, mask.height); ++y) {
+            for (int x = 0; x < mask.width; ++x) {
+                hidden += mask.bits[static_cast<std::size_t>(mask.index(x, y))] != 0 ? 1 : 0;
+            }
+        }
+        const long long area =
+            static_cast<long long>(std::max(1, band.y1 - band.y0)) * mask.width;
+        info.ui_ratio = std::min(1.0, static_cast<double>(hidden) / static_cast<double>(area));
+    }
+    const double staff_ratio = std::min(1.0, static_cast<double>(band.staff_lines) / 5.0);
+    const double tab_ratio =
+        std::min(1.0, static_cast<double>(band.tab_lines) /
+                          static_cast<double>(std::max(1, prior.tab_lines)));
+    info.quality = std::clamp(0.45 + 0.25 * staff_ratio + 0.20 * tab_ratio +
+                                  0.30 * info.ink_coverage - 0.40 * info.ui_ratio,
+                              0.0, 1.0);
+    // 竖线 x 用于覆盖证明（barline 序列是“同一行”的强证据）与候选打分。
+    if (true) {
+        const GrayImage& gray = ensure_gray(ref.frame);
+        const int margin =
+            std::max(2, static_cast<int>(std::lround(prior.staff_spacing * 0.2)));
+        if (info.has_staff) {
+            info.barline_xs = block_barline_xs(
+                gray, band.first_line_centers.front() - margin,
+                band.first_line_centers.back() +
+                    static_cast<int>(std::lround(prior.staff_spacing)) + margin);
+        } else if (info.has_tab) {
+            const std::vector<int> tab = drop_edge_centers(band.second_line_centers);
+            if (!tab.empty()) {
+                info.barline_xs = block_barline_xs(gray, tab.front() - margin,
+                                                   tab.back() + margin);
+            }
+        }
+    }
+    info.content_hash = content_hash_bytes(sample.pixels);
+    info.observation_id = observation_id_text(info.frame, info.band, info.content_hash);
+    return info;
+}
+
 void RowAssembler::authority() {
     complete_candidates.clear();
     complete_candidates.reserve(complete_rows.size());
@@ -1804,14 +1825,6 @@ void RowAssembler::coverage() {
         overlap_graph = build_overlap_graph(frames, frame_order);
         graph_dist = graph_distances(overlap_graph);
     }
-    const auto frame_position = [&](std::size_t frame) {
-        for (std::size_t index = 0; index < frame_order.size(); ++index) {
-            if (frame_order[index] == static_cast<int>(frame)) {
-                return static_cast<int>(index);
-            }
-        }
-        return -1;
-    };
     std::vector<bool> has_complement(partial_total, false);
     for (std::size_t bottom_index = 0; bottom_index < bottom_fragments.size();
          ++bottom_index) {
@@ -1847,14 +1860,6 @@ void RowAssembler::coverage() {
     coverage_number.assign(partial_total, -1.0);
     coverage_barline.assign(partial_total, -1.0);
     assembly_decisions = common::Json::array();
-    const auto find_complete_info = [&](const RowRef& complete) {
-        for (const FragmentInfo& info : complete_fragments) {
-            if (info.frame == complete.frame && info.band == complete.band) {
-                return info;
-            }
-        }
-        return FragmentInfo{};
-    };
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
         if (has_complement[index]) {
             continue;   // 结构互补优先：这是被切半的真实行，不判覆盖
@@ -1996,9 +2001,9 @@ void RowAssembler::record_unmerged(std::size_t partial_index, const RowRef& part
     partial_warnings.push_back(std::move(warning));
 }
 
-std::optional<StitchOutput> RowAssembler::pair_and_merge() {
-    std::vector<std::size_t> residual_bottoms;
-    std::vector<std::size_t> residual_tops;
+void RowAssembler::generate_residual_candidates() {
+    residual_bottoms.clear();
+    residual_tops.clear();
     for (std::size_t index = 0; index < bottom_fragments.size(); ++index) {
         if (!covered_flags[index]) {
             residual_bottoms.push_back(index);
@@ -2017,19 +2022,8 @@ std::optional<StitchOutput> RowAssembler::pair_and_merge() {
         }
         return -1;
     };
-    struct PairCandidate {
-        std::size_t bottom_index{0};
-        std::size_t top_index{0};
-        RowCandidate row;
-        double score{0.0};
-        double barline_score{0.0};
-        double layout_score{0.0};
-        double frame_order_score{0.0};
-        double quality_score{0.0};
-        double ui_penalty{0.0};
-    };
-    std::vector<PairCandidate> pair_candidates;
-    int candidate_edges = 0;
+    pair_candidates.clear();
+    candidate_edges = 0;
     constexpr int kMaxGraphDistance = 2;   // overlap graph 路径长度（结构距离，非帧号差）
     constexpr double kMinCandidateScore = 0.32;
     for (std::size_t bottom_slot = 0; bottom_slot < residual_bottoms.size(); ++bottom_slot) {
@@ -2103,6 +2097,9 @@ std::optional<StitchOutput> RowAssembler::pair_and_merge() {
         }
     }
 
+}
+
+std::optional<StitchOutput> RowAssembler::merge_residual_candidates() {
     // ---- Phase 5/6：结构打分 + Hungarian 最大权分配（不贪心，允许 unmatched）----
     std::vector<int> residual_bottom_slot(bottom_fragments.size(), -1);
     std::vector<int> residual_top_slot(top_fragments.size(), -1);
@@ -2256,6 +2253,7 @@ std::optional<StitchOutput> RowAssembler::pair_and_merge() {
     // 3) 完整行 + 合并行一起做内容去重。
     return std::nullopt;
 }
+
 void RowAssembler::dedupe_and_order() {
     std::vector<RowCandidate> candidates;
     candidates.reserve(complete_rows.size() + merged_rows.size());
@@ -2475,6 +2473,24 @@ void RowAssembler::write_assembly_json() {
     out.assembly_json = common::write_json_string(assembly);
 }
 
+int RowAssembler::frame_position(std::size_t frame) {
+    for (std::size_t index = 0; index < frame_order.size(); ++index) {
+        if (frame_order[index] == static_cast<int>(frame)) {
+            return static_cast<int>(index);
+        }
+    }
+    return -1;
+}
+
+FragmentInfo RowAssembler::find_complete_info(const RowRef& complete) {
+    for (const FragmentInfo& info : complete_fragments) {
+        if (info.frame == complete.frame && info.band == complete.band) {
+            return info;
+        }
+    }
+    return FragmentInfo{};
+}
+
 StitchOutput RowAssembler::run() {
     if (images.empty()) {
         return out;
@@ -2488,7 +2504,8 @@ StitchOutput RowAssembler::run() {
 
     coverage();
 
-    if (auto fallback = pair_and_merge()) {
+    generate_residual_candidates();
+    if (auto fallback = merge_residual_candidates()) {
         return std::move(*fallback);
     }
 
