@@ -1,4 +1,7 @@
-file(GLOB AIAOMR_COMMON_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB AIAOMR_COMMON_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/review/*.cpp"
+)
 add_library(aiaomr_common STATIC ${AIAOMR_COMMON_SOURCES})
 
 target_include_directories(aiaomr_common PUBLIC "${PROJECT_SOURCE_DIR}/include")
