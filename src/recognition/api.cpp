@@ -169,12 +169,15 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
         } else {
             profile.rows.clear();
         }
-        profile.confidence = 1.0;
+        profile.confidence = profile.cls == InputClass::kUnknown ? 0.0 : 1.0;
         profile.provider = kProviderClassHint;
         profile.schema_version = std::string(kProfileSchemaVersion);
         sink.push_back("class hint provided; AI classification skipped");
         if (class_hint_is_unknown(options)) {
             sink.push_back("class hint is Unknown; automatic pipeline needs P|V|S");
+        }
+        if (auto valid = validate_profile(profile); !valid) {
+            return valid.error();
         }
         return profile;
     }
