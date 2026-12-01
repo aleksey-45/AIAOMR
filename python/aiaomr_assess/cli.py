@@ -469,7 +469,8 @@ def main(argv: list[str] | None = None) -> int:
               (f"; index: {display_path(index_path)}" if index_path else ""),
               file=sys.stderr)
         if args.json:
-            print(json.dumps(report, ensure_ascii=False))
+            # Windows 控制台默认 GBK，报告里可能有箭头/特殊符号；stdout JSON 用 ASCII 转义保证可输出。
+            print(json.dumps(report, ensure_ascii=True))
         return exit_code
     finally:
         if out_is_temp:

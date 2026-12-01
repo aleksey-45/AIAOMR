@@ -41,7 +41,8 @@ def main(argv: list[str] | None = None) -> int:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(render_markdown(report), encoding="utf-8")
     if args.json:
-        print(json.dumps(report, ensure_ascii=False))
+        # 同 cli.py：stdout 可能是 GBK 控制台，JSON 用 ASCII 转义避免 UnicodeEncodeError。
+        print(json.dumps(report, ensure_ascii=True))
     else:
         print(render_markdown(report))
     return 0
