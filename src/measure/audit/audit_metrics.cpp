@@ -54,28 +54,6 @@ ContentZone content_zone(const std::vector<float>& staff_lines, const std::vecto
     return zone;
 }
 
-MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
-                             const AuditMasks& masks) {
-    MaskStats stats;
-    const int valid = cv::countNonZero(valid_region);
-    if (valid <= 0) {
-        return stats;
-    }
-    cv::Mat valid_ink;
-    cv::bitwise_and(ink, valid_region, valid_ink);
-    const auto ratio = [valid, &valid_ink](const cv::Mat& mask) {
-        cv::Mat both;
-        cv::bitwise_and(mask, valid_ink, both);
-        return static_cast<double>(cv::countNonZero(both)) / valid;
-    };
-    stats.hard_ratio = ratio(masks.hard_structure);
-    stats.soft_ratio = ratio(masks.soft_structure);
-    stats.symbol_ratio = ratio(masks.symbol_shape);
-    stats.ui_ratio = ratio(masks.ui);
-    stats.header_ratio = ratio(masks.header);
-    return stats;
-}
-
 int detected_symbol_count(const StaffSymbols& symbols, const RestData& rests,
                           const MeasureData& data) {
     int count = static_cast<int>(symbols.noteheads.size()) +
@@ -168,6 +146,30 @@ void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit
 }
 
 } // namespace
+
+// 分母只用内容墨迹（valid_region ∩ ink），不用行区带面积：纸白会把比例稀释到 0，
+// 让 kMaskSuspicious* 阈值永远不可达。
+MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
+                             const AuditMasks& masks) {
+    MaskStats stats;
+    cv::Mat valid_ink;
+    cv::bitwise_and(ink, valid_region, valid_ink);
+    const int ink_pixels = cv::countNonZero(valid_ink);
+    if (ink_pixels <= 0) {
+        return stats;
+    }
+    const auto ratio = [ink_pixels, &valid_ink](const cv::Mat& mask) {
+        cv::Mat both;
+        cv::bitwise_and(mask, valid_ink, both);
+        return static_cast<double>(cv::countNonZero(both)) / ink_pixels;
+    };
+    stats.hard_ratio = ratio(masks.hard_structure);
+    stats.soft_ratio = ratio(masks.soft_structure);
+    stats.symbol_ratio = ratio(masks.symbol_shape);
+    stats.ui_ratio = ratio(masks.ui);
+    stats.header_ratio = ratio(masks.header);
+    return stats;
+}
 
 CoverageStats compute_coverage_metrics(const cv::Mat& ink, const AuditMasks& masks,
                                        const CropFrame& frame, const StaffSymbols& symbols,

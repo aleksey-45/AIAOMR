@@ -50,6 +50,10 @@ struct MaskStats {
     double header_ratio{0.0};
 };
 
+// 各 mask 通道 / 内容墨迹（valid_region ∩ ink）的覆盖率；分母不含纸白。
+MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
+                             const AuditMasks& masks);
+
 // 行线/子图偏移统一到 crop.image 坐标后的只读输入。
 struct CropFrame {
     std::vector<float> staff_lines;
