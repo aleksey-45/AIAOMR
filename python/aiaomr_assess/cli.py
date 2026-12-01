@@ -1789,17 +1789,24 @@ def main(argv: list[str] | None = None) -> int:
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
             return result
 
-        jobs = max(1, args.jobs)
-        if jobs > 1 and "AIAOMR_THREADS" not in os.environ:
-            # 并行 unit 时下调每个子进程的格级线程数，避免 CPU 过订阅。
-            os.environ["AIAOMR_THREADS"] = str(max(1, 8 // jobs))
-        if jobs == 1 or len(units) <= 1:
-            results: list[dict[str, Any]] = [run_unit(unit) for unit in units]
-        else:
-            from concurrent.futures import ThreadPoolExecutor
+        jobs = min(max(1, args.jobs), os.cpu_count() or 1)
+        previous_threads = os.environ.get("AIAOMR_THREADS")
+        try:
+            if jobs > 1 and previous_threads is None:
+                # 并行 unit 时下调每个子进程的格级线程数，避免 CPU 过订阅。
+                os.environ["AIAOMR_THREADS"] = str(max(1, 8 // jobs))
+            if jobs == 1 or len(units) <= 1:
+                results: list[dict[str, Any]] = [run_unit(unit) for unit in units]
+            else:
+                from concurrent.futures import ThreadPoolExecutor
 
-            with ThreadPoolExecutor(max_workers=min(jobs, len(units))) as pool:
-                results = list(pool.map(run_unit, units))
+                with ThreadPoolExecutor(max_workers=min(jobs, len(units))) as pool:
+                    results = list(pool.map(run_unit, units))
+        finally:
+            if previous_threads is None:
+                os.environ.pop("AIAOMR_THREADS", None)
+            else:
+                os.environ["AIAOMR_THREADS"] = previous_threads
 
         summary = _summarize(results)
         exit_code = _exit_code(results)

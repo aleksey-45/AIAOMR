@@ -4,8 +4,12 @@
 // 回填的阶段（staff、measure）；保证输出顺序与串行路径一致。
 #include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cstddef>
 #include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -19,9 +23,14 @@ inline unsigned cell_thread_count(std::size_t cells) {
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
     unsigned threads = std::min(hardware, 8u);
     if (const char* env = std::getenv("AIAOMR_THREADS")) {
-        const int parsed = std::atoi(env);
-        if (parsed > 0) {
+        const char* end = env + std::strlen(env);
+        int parsed = 0;
+        const auto result = std::from_chars(env, end, parsed);
+        if (result.ec == std::errc{} && result.ptr == end && parsed > 0) {
             threads = std::min(static_cast<unsigned>(parsed), hardware);
+        } else {
+            std::cerr << "aiaomr: warning: invalid AIAOMR_THREADS=\"" << env
+                      << "\" (expected positive integer); using " << threads << " threads\n";
         }
     }
     return static_cast<unsigned>(std::min<std::size_t>(threads, std::max<std::size_t>(1, cells)));

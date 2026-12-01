@@ -24,7 +24,11 @@ int run_command(const RunOptions& run) {
     // total 从进入 CLI 开始算：包含配置加载/读图，方便把各阶段耗时和用户感知墙钟对齐。
     const auto run_start = std::chrono::steady_clock::now();
     StageTimings timings;
-    const Json config = load_merged_config(run.config);
+    auto config_result = load_merged_config(run.config);
+    if (!config_result) {
+        return fail(config_result.error(), run.json);
+    }
+    const Json config = config_result.value();
     if (run.until != "recognition" && run.until != "purify" && run.until != "skeleton" &&
         run.until != "staff" && run.until != "measure" && run.until != "write") {
         const common::Error error = common::make_error(

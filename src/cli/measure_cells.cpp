@@ -59,7 +59,8 @@ MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int stri
         }
     }
     cell.rests = std::move(rest_data);
-    // 逐格残差审计：多小节休止格按契约不读 staff/TAB，直接记 skipped（cell1 这类不当漏检）。
+    // 逐格残差审计：多小节休止格按契约不读 staff/TAB，直接记 skipped（cell1 这类不当漏检）；
+    // 产品路径（无 dump/review）默认不跑 audit，保持 audit 为空，避免把“没跑”误报成 0 候选。
     measure::CoverageAudit audit;
     audit.index = crop.index;
     if (crop.multi_rest_count > 1) {
@@ -78,7 +79,9 @@ MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int stri
             outcome.audit_error = audit_result.error();
         }
     }
-    cell.audit = std::move(audit);
+    if (crop.multi_rest_count > 1 || run_audit) {
+        cell.audit = std::move(audit);
+    }
     return outcome;
 }
 

@@ -93,15 +93,16 @@ const measure::StaffSymbols* find_symbols(const PipelineContext& context, int in
     return found == context.staff_by_index.end() ? nullptr : found->second;
 }
 
-// measure.done 与 run.finished 共用同一份 9 键摘要，避免手工同步漏字段。
+// measure.done 与 run.finished 共用同一份摘要，避免手工同步漏字段。
 Json measure_summary(const MeasureCounts& counts, int failures, int audit_candidates,
-                     int audit_cells_with_candidates, int audit_warnings) {
+                     int audit_cells_with_candidates, int audit_warnings, bool audit_skipped) {
     return Json{{"cells", counts.cells},
                 {"columns", counts.columns},
                 {"notes", counts.notes},
                 {"rests", counts.rests},
                 {"abstained", counts.abstained},
                 {"failures", failures},
+                {"audit_skipped", audit_skipped},
                 {"audit_cells_with_candidates", audit_cells_with_candidates},
                 {"audit_candidates", audit_candidates},
                 {"audit_warnings", audit_warnings}};
@@ -117,6 +118,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
     if (run.until == "staff" || run.until == "measure" || run.until == "write") {
         ScopedTimer staff_timer(context.timings, "staff");
         StaffStageResult staff_stage = read_staff_stage(skeleton);
+        staff_timer.stop();
         context.staff_symbols = std::move(staff_stage.symbols);
         for (const measure::StaffSymbols& symbols : context.staff_symbols) {
             context.staff_by_index[symbols.index] = &symbols;
@@ -265,8 +267,8 @@ int run_measure_stage(PipelineContext& context) {
         }
         measure_result.cells.push_back(std::move(outcome.cell));
     }
-    context.timings.add("measure_rests", rests_total_ms);
-    context.timings.add("measure_audit", audit_total_ms);
+    context.timings.add("measure_rests_sum", rests_total_ms);
+    context.timings.add("measure_audit_sum", audit_total_ms);
     if (measure_result.cells.empty()) {
         return fail(
             common::make_error(ErrorCode::kMeasureFailed, "measure: no measure could be read"),
@@ -319,9 +321,10 @@ int run_measure_stage(PipelineContext& context) {
                                 review_stages_through(ReviewStage::kMeasure));
         }
     }
+    const bool audit_skipped = !(run.dump || run.review);
     const Json summary =
         measure_summary(counts, static_cast<int>(failed_cells.size()), audit_candidates,
-                        audit_cells_with_candidates, audit_warnings);
+                        audit_cells_with_candidates, audit_warnings, audit_skipped);
     emit_event(run.json, "measure.done", summary);
     if (run.until == "write") {
         // 产品 write 路径：assemble_layout -> native GP5 编码（beat 由节奏层后填，
