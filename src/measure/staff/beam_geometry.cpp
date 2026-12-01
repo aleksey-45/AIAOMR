@@ -43,21 +43,42 @@ double polygon_ink_coverage(const cv::Mat& binary, const std::array<common::Poin
         points.emplace_back(static_cast<int>(std::lround(point.x)),
                             static_cast<int>(std::lround(point.y)));
     }
-    cv::Mat mask = cv::Mat::zeros(binary.size(), CV_8U);
-    cv::fillConvexPoly(mask, points, cv::Scalar(255), cv::LINE_8);
+    // 只在 quad 的 bbox 内建 mask/统计：每根 band 一次整图 zeros+countNonZero 太大。
+    int min_x = points[0].x;
+    int max_x = points[0].x;
+    int min_y = points[0].y;
+    int max_y = points[0].y;
+    for (const cv::Point& point : points) {
+        min_x = std::min(min_x, point.x);
+        max_x = std::max(max_x, point.x);
+        min_y = std::min(min_y, point.y);
+        max_y = std::max(max_y, point.y);
+    }
+    const cv::Rect bounds = cv::Rect(min_x, min_y, max_x - min_x + 1, max_y - min_y + 1) &
+                            cv::Rect(0, 0, binary.cols, binary.rows);
+    if (bounds.empty()) {
+        return 0.0;
+    }
+    std::vector<cv::Point> local;
+    local.reserve(points.size());
+    for (const cv::Point& point : points) {
+        local.emplace_back(point.x - bounds.x, point.y - bounds.y);
+    }
+    cv::Mat mask = cv::Mat::zeros(bounds.size(), CV_8U);
+    cv::fillConvexPoly(mask, local, cv::Scalar(255), cv::LINE_8);
     const int mask_area = cv::countNonZero(mask);
     if (mask_area <= 0) {
         return 0.0;
     }
     cv::Mat ink;
-    cv::bitwise_and(binary, mask, ink);
+    cv::bitwise_and(binary(bounds), mask, ink);
     const double coverage =
         static_cast<double>(cv::countNonZero(ink)) / static_cast<double>(mask_area);
 
     int columns = 0;
     int good_columns = 0;
-    const int x0 = std::max(0, std::min(points[0].x, points[3].x));
-    const int x1 = std::min(binary.cols - 1, std::max(points[1].x, points[2].x));
+    const int x0 = std::max(0, std::min(local[0].x, local[3].x));
+    const int x1 = std::min(mask.cols - 1, std::max(local[1].x, local[2].x));
     for (int x = x0; x <= x1; ++x) {
         const cv::Mat mask_column = mask.col(x);
         const int column_area = cv::countNonZero(mask_column);
