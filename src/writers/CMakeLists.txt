@@ -8,6 +8,7 @@ target_link_libraries(aiaomr_writers PUBLIC aiaomr_common)
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_WRITERS_TEST_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    list(FILTER AIAOMR_WRITERS_TEST_SOURCES EXCLUDE REGEX "/fixtures/")
     if(AIAOMR_WRITERS_TEST_SOURCES)
         aiaomr_add_test(aiaomr_writers_tests
             SOURCES ${AIAOMR_WRITERS_TEST_SOURCES}
