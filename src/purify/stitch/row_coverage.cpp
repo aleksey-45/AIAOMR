@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
+#include <utility>
 #include <vector>
 
 #include "../internal/page_ops.hpp"
@@ -135,6 +137,12 @@ void RowAssembler::coverage() {
         graph_dist = graph_distances(overlap_graph);
     }
     std::vector<bool> has_complement(partial_total, false);
+    // 完整行信息按 (frame, band) 建索引：避免 partial×complete 循环里每次线性扫描
+    // complete_fragments 并复制含 string/vector 的 FragmentInfo。
+    std::map<std::pair<std::size_t, std::size_t>, const FragmentInfo*> complete_by_ref;
+    for (const FragmentInfo& info : complete_fragments) {
+        complete_by_ref.emplace(std::make_pair(info.frame, info.band), &info);
+    }
     for (std::size_t bottom_index = 0; bottom_index < bottom_fragments.size(); ++bottom_index) {
         const RowRef& bottom = bottom_fragments[bottom_index];
         const int bottom_position = frame_position(bottom.frame);
@@ -198,8 +206,12 @@ void RowAssembler::coverage() {
             if (!number_ok) {
                 continue;
             }
-            const FragmentInfo complete_info =
-                find_complete_info(RowRef{complete.frame, complete.band});
+            const auto complete_it =
+                complete_by_ref.find(std::make_pair(complete.frame, complete.band));
+            if (complete_it == complete_by_ref.end()) {
+                continue;
+            }
+            const FragmentInfo& complete_info = *complete_it->second;
             const double barline_score =
                 barline_x_match_score(bottom_infos[index].barline_xs, complete_info.barline_xs);
             const bool barline_usable =
@@ -233,8 +245,12 @@ void RowAssembler::coverage() {
             if (ncc < 0.90) {
                 continue;
             }
-            const FragmentInfo complete_info =
-                find_complete_info(RowRef{complete.frame, complete.band});
+            const auto complete_it =
+                complete_by_ref.find(std::make_pair(complete.frame, complete.band));
+            if (complete_it == complete_by_ref.end()) {
+                continue;
+            }
+            const FragmentInfo& complete_info = *complete_it->second;
             const double barline_score =
                 barline_x_match_score(top_infos[index].barline_xs, complete_info.barline_xs);
             const bool barline_usable =

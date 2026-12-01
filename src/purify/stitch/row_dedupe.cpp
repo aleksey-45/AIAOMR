@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "row_model.hpp"
@@ -67,15 +69,33 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
         candidate_frames(rows[index], group_frames[index]);
     }
     std::vector<double> best_content(rows.size(), -1.0);
+    // 行结构兼容要求 staff 线数相等、TAB 弦数差 ≤1；先按 (staff_lines, tab_lines) 分桶，
+    // 只比较相邻 TAB 桶，避免对明显不兼容的 pair 也跑 NCC。
+    std::map<std::pair<int, int>, std::vector<std::size_t>> buckets;
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const SystemBand& band = candidate_band(rows[index], frames);
+        buckets[std::make_pair(band.staff_lines, band.tab_lines)].push_back(index);
+    }
     for (std::size_t first = 0; first < rows.size(); ++first) {
-        for (std::size_t second = first + 1; second < rows.size(); ++second) {
-            const RowCandidate& a = rows[first];
-            const RowCandidate& b = rows[second];
-            if (a.frame == b.frame) {
+        const SystemBand& band_first = candidate_band(rows[first], frames);
+        for (int tab_delta = -1; tab_delta <= 1; ++tab_delta) {
+            std::map<std::pair<int, int>, std::vector<std::size_t>>::const_iterator bucket =
+                buckets.find(std::make_pair(band_first.staff_lines,
+                                            band_first.tab_lines + tab_delta));
+            if (bucket == buckets.end()) {
                 continue;
             }
-            const SystemBand& band_a = candidate_band(a, frames);
-            const SystemBand& band_b = candidate_band(b, frames);
+            for (const std::size_t second : bucket->second) {
+                if (second <= first) {
+                    continue;
+                }
+                const RowCandidate& a = rows[first];
+                const RowCandidate& b = rows[second];
+                if (a.frame == b.frame) {
+                    continue;
+                }
+                const SystemBand& band_a = candidate_band(a, frames);
+                const SystemBand& band_b = candidate_band(b, frames);
             const bool one_merged_candidate = a.merged != b.merged;
             bool structure_ok = row_structure_compatible(band_a, band_b);
             if (!structure_ok && one_merged_candidate) {
@@ -130,6 +150,7 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
             group_frames[root_b].clear();
             best_content[first] = std::max(best_content[first], content);
             best_content[second] = std::max(best_content[second], content);
+            }
         }
     }
     std::vector<std::vector<std::size_t>> groups(rows.size());
