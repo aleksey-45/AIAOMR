@@ -51,31 +51,24 @@ class Reader {
     const common::Json& flat_;
 };
 
-}  // namespace
 
-Result<SkeletonOptions> load_options(const common::Json& config) {
-    SkeletonOptions options;
+void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     SkeletonThresholds& t = options.thresholds;
-    const common::Json* flat = section(config);
-    if (flat == nullptr) {
-        return options;
-    }
-
     // 全局配置项只在 [skeleton] 顶层（nested 与 flat 是同一张表）。
-    const Reader root{*flat, *flat};
+    const Reader root{flat, flat};
     options.max_pages = root.get<int>("max_pages", options.max_pages);
     options.max_measures = root.get<int>("max_measures", options.max_measures);
     options.video_scale = root.get<bool>("video_scale", options.video_scale);
 
     // 反复圆点（split/marks 共用）
-    const Reader common{subsection(*flat, "common"), *flat};
+    const Reader common{subsection(flat, "common"), flat};
     t.common.repeat_dot_max_deg =
         common.get<double>("repeat_dot_max_deg", t.common.repeat_dot_max_deg);
     t.common.repeat_dot_min_area =
         common.get<int>("repeat_dot_min_area", t.common.repeat_dot_min_area);
 
     // lines.cpp
-    const Reader lines{subsection(*flat, "lines"), *flat};
+    const Reader lines{subsection(flat, "lines"), flat};
     t.lines.staff_lines = lines.get<int>("staff_lines", t.lines.staff_lines);
     t.lines.line_spacing_tol = lines.get<double>("line_spacing_tol", t.lines.line_spacing_tol);
     t.lines.tab_spacing_ratio = lines.get<double>("tab_spacing_ratio", t.lines.tab_spacing_ratio);
@@ -83,7 +76,7 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
     t.lines.tab_gap_max_deg = lines.get<double>("tab_gap_max_deg", t.lines.tab_gap_max_deg);
 
     // measure_split.cpp
-    const Reader split{subsection(*flat, "split"), *flat};
+    const Reader split{subsection(flat, "split"), flat};
     t.split.staff_bar_coverage =
         split.get<double>("staff_bar_coverage", t.split.staff_bar_coverage);
     t.split.tab_bar_coverage = split.get<double>("tab_bar_coverage", t.split.tab_bar_coverage);
@@ -105,14 +98,14 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
     t.split.edge_clear_deg = split.get<double>("edge_clear_deg", t.split.edge_clear_deg);
 
     // api.cpp：裁片
-    const Reader crop{subsection(*flat, "crop"), *flat};
+    const Reader crop{subsection(flat, "crop"), flat};
     t.crop.crop_margin_deg = crop.get<double>("crop_margin_deg", t.crop.crop_margin_deg);
     t.crop.boundary_trim_search_deg =
         crop.get<double>("boundary_trim_search_deg", t.crop.boundary_trim_search_deg);
     t.crop.max_crop_px = crop.get<int>("max_crop_px", t.crop.max_crop_px);
 
     // meta.cpp：系统 header
-    const Reader header{subsection(*flat, "header"), *flat};
+    const Reader header{subsection(flat, "header"), flat};
     t.header.region_ratio = header.get<double>("header_region_ratio", t.header.region_ratio);
     t.header.left_run_min_px =
         header.get<int>("header_left_run_min_px", t.header.left_run_min_px);
@@ -165,9 +158,12 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         header.get<double>("timesig_max_height_deg", t.header.timesig_max_height_deg);
     t.header.change_digit_accept =
         header.get<double>("change_digit_accept", t.header.change_digit_accept);
+}
 
+void load_marks_options(SkeletonOptions& options, const common::Json& flat) {
+    SkeletonThresholds& t = options.thresholds;
     // marks.cpp
-    const Reader marks{subsection(*flat, "marks"), *flat};
+    const Reader marks{subsection(flat, "marks"), flat};
     t.marks.bar_coverage = marks.get<double>("mark_bar_coverage", t.marks.bar_coverage);
     t.marks.bar_column_merge_px =
         marks.get<int>("mark_bar_column_merge_px", t.marks.bar_column_merge_px);
@@ -234,9 +230,12 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         "mark_navigation_min_width_deg", t.marks.navigation_min_width_deg);
     t.marks.printed_anchor_exclude_deg = marks.get<double>(
         "mark_printed_anchor_exclude_deg", t.marks.printed_anchor_exclude_deg);
+}
 
+void load_printed_options(SkeletonOptions& options, const common::Json& flat) {
+    SkeletonThresholds& t = options.thresholds;
     // printed_chain.cpp：印刷小节号
-    const Reader printed{subsection(*flat, "printed"), *flat};
+    const Reader printed{subsection(flat, "printed"), flat};
     t.printed.band_min_deg = printed.get<double>("printed_band_min_deg", t.printed.band_min_deg);
     t.printed.band_max_deg = printed.get<double>("printed_band_max_deg", t.printed.band_max_deg);
     t.printed.search_min_deg =
@@ -274,9 +273,12 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         "printed_sort_key_median_ratio", t.printed.sort_key_median_ratio);
     t.printed.sort_key_chain_jump_ratio = printed.get<double>(
         "printed_sort_key_chain_jump_ratio", t.printed.sort_key_chain_jump_ratio);
+}
 
+void load_count_options(SkeletonOptions& options, const common::Json& flat) {
+    SkeletonThresholds& t = options.thresholds;
     // printed_chain.cpp：多小节休止计数
-    const Reader count{subsection(*flat, "count"), *flat};
+    const Reader count{subsection(flat, "count"), flat};
     t.count.band_up_deg = count.get<double>("count_band_up_deg", t.count.band_up_deg);
     t.count.band_bottom_deg = count.get<double>("count_band_bottom_deg", t.count.band_bottom_deg);
     t.count.digit_min_height_deg =
@@ -305,9 +307,12 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         count.get<double>("count_bar_max_glyph_ratio", t.count.bar_max_glyph_ratio);
     t.count.bar_row_pad_px = count.get<int>("count_bar_row_pad_px", t.count.bar_row_pad_px);
     t.count.line_row_pad_px = count.get<int>("count_line_row_pad_px", t.count.line_row_pad_px);
+}
 
+void load_video_options(SkeletonOptions& options, const common::Json& flat) {
+    SkeletonThresholds& t = options.thresholds;
     // printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数，同属 [skeleton.video]）
-    const Reader video{subsection(*flat, "video"), *flat};
+    const Reader video{subsection(flat, "video"), flat};
     t.printed.video_band_min_deg =
         video.get<double>("video_printed_band_min_deg", t.printed.video_band_min_deg);
     t.printed.video_glyph_min_height_deg = video.get<double>(
@@ -369,7 +374,23 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
                                                         t.count.video_bar_min_run_ratio);
     t.count.video_bar_min_thickness_deg = video.get<double>(
         "video_count_bar_min_thickness_deg", t.count.video_bar_min_thickness_deg);
+}
+
+}  // namespace
+
+Result<SkeletonOptions> load_options(const common::Json& config) {
+    SkeletonOptions options;
+    const common::Json* flat = section(config);
+    if (flat == nullptr) {
+        return options;
+    }
+    load_layout_options(options, *flat);
+    load_marks_options(options, *flat);
+    load_printed_options(options, *flat);
+    load_count_options(options, *flat);
+    load_video_options(options, *flat);
     return options;
 }
+
 
 }  // namespace aiaomr::skeleton
