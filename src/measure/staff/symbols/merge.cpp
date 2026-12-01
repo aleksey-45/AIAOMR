@@ -101,7 +101,6 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
         merged.counts.local_max += part.counts.local_max;
         merged.counts.verified += part.counts.verified;
         merged.counts.hollow_checked += part.counts.hollow_checked;
-        merged.evidence.insert(merged.evidence.end(), part.evidence.begin(), part.evidence.end());
         merged.warnings.insert(merged.warnings.end(), part.warnings.begin(), part.warnings.end());
     }
     return merged;

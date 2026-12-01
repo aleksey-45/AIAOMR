@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
@@ -54,6 +55,11 @@ void append_shifted_extras(StaffSymbols& merged, const StaffSymbols& part, int d
             dot.notehead_index += head_base;
         }
         merged.dots.push_back(dot);
+    }
+    for (Evidence evidence : part.evidence) {
+        evidence.box.x += dx;
+        evidence.box.y += dy;
+        merged.evidence.push_back(std::move(evidence));
     }
 }
 
