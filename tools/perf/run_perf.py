@@ -105,33 +105,36 @@ def run_once(
     with tempfile.TemporaryDirectory(prefix="aiaomr_perf_") as tmp_name:
         tmp = Path(tmp_name)
         started = time.perf_counter()
-        proc = subprocess.Popen(
-            command(tmp),
-            cwd=str(ROOT),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-        )
-        peak_rss = 0
-        peak_wset = 0
-        cpu_last = 0.0
-        try:
-            handle = psutil.Process(proc.pid)
-            while proc.poll() is None:
-                try:
-                    info = handle.memory_info()
-                    # rss 是采样瞬间；Windows 的 peak_wset 由系统累计，能拿到真实峰值
-                    # （采样间隔内的高水位也不会漏，因为它在进程退出前单调不减）。
-                    peak_rss = max(peak_rss, info.rss)
-                    peak_wset = max(peak_wset, getattr(info, "peak_wset", 0))
-                    times = handle.cpu_times()
-                    cpu_last = times.user + times.system
-                except psutil.Error:
-                    pass
-                time.sleep(SAMPLING_MS / 1000.0)
-        finally:
-            stdout, stderr = proc.communicate()
+        with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+            proc = subprocess.Popen(
+                command(tmp),
+                cwd=str(ROOT),
+                stdout=stdout_file,
+                stderr=stderr_file,
+            )
+            peak_rss = 0
+            peak_wset = 0
+            cpu_last = 0.0
+            try:
+                handle = psutil.Process(proc.pid)
+                while proc.poll() is None:
+                    try:
+                        info = handle.memory_info()
+                        # rss 是采样瞬间；Windows 的 peak_wset 由系统累计，能拿到真实峰值
+                        # （采样间隔内的高水位也不会漏，因为它在进程退出前单调不减）。
+                        peak_rss = max(peak_rss, info.rss)
+                        peak_wset = max(peak_wset, getattr(info, "peak_wset", 0))
+                        times = handle.cpu_times()
+                        cpu_last = times.user + times.system
+                    except psutil.Error:
+                        pass
+                    time.sleep(SAMPLING_MS / 1000.0)
+            finally:
+                proc.wait()
+            stdout_file.seek(0)
+            stderr_file.seek(0)
+            stdout = stdout_file.read().decode("utf-8", errors="replace")
+            stderr = stderr_file.read().decode("utf-8", errors="replace")
         wall_ms = (time.perf_counter() - started) * 1000.0
 
     if proc.returncode != 0:

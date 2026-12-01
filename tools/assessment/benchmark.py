@@ -23,6 +23,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime
 from pathlib import Path
@@ -102,29 +103,43 @@ def _run_once(exe: Path, out_dir: Path, run_index: int,
     cpu_seen: dict[int, float] = {}
     finished_cpu = 0.0
     peak_rss_mb = 0.0
-    process = subprocess.Popen(command, cwd=ROOT, env=environment,
-                               stdout=subprocess.DEVNULL,
-                               stderr=subprocess.PIPE)
-    root_process = psutil.Process(process.pid)
-    while process.poll() is None:
-        alive: set[int] = set()
-        tree_rss = 0
-        for item in _process_tree(root_process):
-            try:
-                alive.add(item.pid)
-                cpu = sum(item.cpu_times()[:2])
-                cpu_seen[item.pid] = cpu
-                tree_rss += item.memory_info().rss
-            except psutil.Error:
-                continue
-        peak_rss_mb = max(peak_rss_mb, tree_rss / (1024 * 1024))
-        for pid in list(cpu_seen):
-            if pid not in alive and pid != root_process.pid:
-                finished_cpu += cpu_seen.pop(pid)
-        time.sleep(SAMPLE_INTERVAL_S)
-    stderr = process.stderr.read().decode("utf-8", errors="replace") if process.stderr else ""
-    if process.stderr:
-        process.stderr.close()
+    timed_out = False
+    stderr = ""
+    stdout = ""
+    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+        process = subprocess.Popen(command, cwd=ROOT, env=environment,
+                                   stdout=stdout_file, stderr=stderr_file)
+        root_process = psutil.Process(process.pid)
+        deadline = time.monotonic() + max(1, timeout_s)
+        while process.poll() is None:
+            alive: set[int] = set()
+            tree_rss = 0
+            for item in _process_tree(root_process):
+                try:
+                    alive.add(item.pid)
+                    cpu = sum(item.cpu_times()[:2])
+                    cpu_seen[item.pid] = cpu
+                    tree_rss += item.memory_info().rss
+                except psutil.Error:
+                    continue
+            peak_rss_mb = max(peak_rss_mb, tree_rss / (1024 * 1024))
+            for pid in list(cpu_seen):
+                if pid not in alive and pid != root_process.pid:
+                    finished_cpu += cpu_seen.pop(pid)
+            if time.monotonic() > deadline:
+                timed_out = True
+                for child in reversed(_process_tree(root_process)):
+                    try:
+                        child.kill()
+                    except psutil.Error:
+                        pass
+                break
+            time.sleep(SAMPLE_INTERVAL_S)
+        process.wait()
+        stdout_file.seek(0)
+        stderr_file.seek(0)
+        stdout = stdout_file.read().decode("utf-8", errors="replace")
+        stderr = stderr_file.read().decode("utf-8", errors="replace")
     wall_s = time.perf_counter() - started
     cpu_s = finished_cpu + sum(cpu_seen.values())
     report: dict[str, Any] = {}
@@ -134,6 +149,7 @@ def _run_once(exe: Path, out_dir: Path, run_index: int,
         "run": run_index,
         "command": command,
         "exit_code": process.returncode,
+        "timed_out": timed_out,
         "wall_s": round(wall_s, 3),
         "cpu_s": round(cpu_s, 3),
         "peak_rss_mb": round(peak_rss_mb, 1),
