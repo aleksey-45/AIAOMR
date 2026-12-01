@@ -10,9 +10,8 @@
 //     不写死 P 页 px；输出证据框是裁片像素，列 x_ratio 由 api 层按 中心/裁片宽 换算；
 //   - 不抹弦线：这些谱的弦线在数字处断开，数字是独立连通域，只按形状剔除线/小节线/谱号碎块；
 //   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；
-//     （V 视频截图）时用 tab_glyphs 的 V 实测软模板覆盖字号带/括号带；
 //   - 滑弦斜线按"同弦中位高 × 0.82、宽 ≥ 高 × 0.90"剔除（config 的 slide_* 比值）；
-//   - 同弦相邻字形（间隙 ≤ glyph_gap_deg）合并成块，最多 max_glyphs 个；括号 `(3)` 剥离并标 tied；
+//   - 同弦相邻字形（间隙 ≤ glyph_gap_deg）合并成块，最多 2 个；括号 `(3)` 剥离并标 tied；
 //   - 块中心离最近弦线 > string_center_max_deg 或分类不可读 → 块带原因码，不猜。
 // 本文件只做编排：弦带/连通域在 digits/band 与 digits/components，候选/分块在
 // digits/candidates，读字形与原因码在 digits/blocks。

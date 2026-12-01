@@ -9,7 +9,7 @@
 
 #include <opencv2/imgproc.hpp>
 
-// 计数大字字库：实测粗衬线软模板（P/V 两套）+ 旧模板孔洞先验 + 单字读数。
+// 计数大字字库：实测粗衬线软模板 + 旧模板孔洞先验 + 单字读数。
 
 namespace aiaomr::skeleton::detail::printed {
 namespace {

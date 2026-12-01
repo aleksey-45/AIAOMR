@@ -1,7 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
-// [measure] 段 -> ReadOptions/MeasureThresholds 的映射；与 configs/measure.toml 的键
-// 一一对应。缺键/坏类型回退默认值（默认值 = 计划口径），未知键忽略（与 skeleton/purify 一致）。
+// measure 的 top-level 阈值已内聚为算法常量；本 loader 只返回默认 ReadOptions。
+// [measure.rests] 由 load_rest_options 单独读取。
 
 namespace aiaomr::measure {
 namespace {

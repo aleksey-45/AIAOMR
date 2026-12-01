@@ -15,8 +15,7 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
                                             const MeasureThresholds& thresholds) {
     const ComponentMap& map = band.map;
     const MeasureThresholds::TabDigits& digits = thresholds.tab_digits;
-    // 尺寸带 P/V 共用：P 口径的 deg 字段本身就是“TAB 弦距的倍数”，不再按类换另一套绝对
-    // 表（video_* 仅作为 deprecated 成像域包络保留解析，不参与几何判定）。块宽/字形高
+    // 尺寸带的 deg 字段本身就是“TAB 弦距的倍数”，P/V 共用。块宽/字形高
     // 再加一条无量纲 aspect 带：单字≈0.6–0.75、两位粘连块可到 ~1.5，过宽/过细残片挡掉。
     const double min_width = digits.block_width_min_deg * spacing;
     const double max_width = digits.block_width_max_deg * spacing;

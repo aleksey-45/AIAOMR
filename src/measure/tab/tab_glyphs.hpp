@@ -7,7 +7,6 @@ inline constexpr int kGlyphCanvasHeight = 24;
 // TAB 数字字形分类（M3-TAB）：0-9 模板匹配 + 双闸（模板分下限 / 第一、第二名分差）。
 // 模板数据 = 16x24 旧印刷号二值模板（旧项目 hex；构造时额外生成膨胀 1/2 次变体）
 // + 实测软模板（truth 反推 k-means 变体）。
-// 实测软模板（V 字形更细，P 模板 gate 通过率不足）。只用 0-9。
 // 归一化：bbox 二值 mask → 保持长宽比 area-average 缩放到 16x24（letterbox/padding 0）
 // → 居中 → 整张 5 抽头高斯 σ≈0.8 → L2 → cosine；详细口径见 tab_glyphs.cpp 文件头。
 // 内部头，只允许 src/measure/ 内 include。

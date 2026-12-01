@@ -1,7 +1,7 @@
 #include "aiaomr/skeleton/api.hpp"
 
 // [skeleton] 段 → SkeletonOptions/SkeletonThresholds 的映射；与 configs/skeleton.toml 的键
-// 一一对应。配置按键的消费方嵌套成 [skeleton.<module>] 子段（common/lines/split/crop/header/
+// 一一对应。配置按键的消费方嵌套成 [skeleton.<module>] 子段（common/lines/split/crop
 // marks/printed/count/video）；查找时嵌套段优先，旧扁平 [skeleton] 同名键作 fallback（兼容
 // 旧配置）。缺键/坏类型回退默认值（默认值 = M2 层内常量），未知键忽略（与 purify 一致）。
 // keep_crop_sub_images 是运行期选项（CLI 按 dump/review 设置），不对应 TOML 键。
