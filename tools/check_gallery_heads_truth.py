@@ -13,12 +13,16 @@ GP8 导出）。`archive/.../gallery/export/page0X.png` 是另一套导出，尺
         --out build/tmp/gallery_p3/out --dump build/tmp/gallery_p3 \\
         --until staff --class P --strings 4
     python tools/check_gallery_heads_truth.py --dump build/tmp/gallery_p3
+
+返回码：0 全部一致；1 有漏检/多检；2 truth 没有任何小节匹配到 dump 的 cell
+（dump 与 truth 不对应，例如换页、编号偏移或 dump 过期，此时不能当通过）。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 LETTER_STEP = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
@@ -88,11 +92,13 @@ def main() -> int:
     total_expected = total_matched = total_missing = total_extra = 0
     total_hollow_expected = total_hollow_matched = 0
     fail_bars = []
+    matched_truth_bars = 0
     for bar in truth["bars"]:
         number = bar["index"]
         cell_index = next((cell for cell, value in bars.items() if value == number), None)
         if cell_index is None:
             continue
+        matched_truth_bars += 1
         cell = cells.get(cell_index)
         measure = measures[cell_index]
         system = systems[measure["system"]]
@@ -134,6 +140,11 @@ def main() -> int:
         if missing or extra:
             fail_bars.append((number, missing, extra))
 
+    if matched_truth_bars == 0:
+        print(f"error: truth 的 {len(truth['bars'])} 个小节没有一个匹配到 dump 的 cell；"
+              "dump 与 truth 可能不是同一页/编号已偏移，结果不可判定", file=sys.stderr)
+        return 2
+    print(f"truth bars matched: {matched_truth_bars}/{len(truth['bars'])}")
     print(f"bars with mismatch: {len(fail_bars)}")
     for number, missing, extra in fail_bars[:20]:
         print(f"  bar {number:3d} missing={missing} extra={extra}")

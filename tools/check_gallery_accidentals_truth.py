@@ -7,21 +7,25 @@
 注意输入图：必须用 `assessment/P/staff_gallery/images/page_003.png`（与真值同一套
 GP8 导出）；`archive/.../gallery/export/` 是另一套导出，裁片不同，bar 映射会偏。
 
-用法（page3 打印小节 60–66，其中 63–65 是本轮重点）：
+用法（默认检查 truth 里的全部小节；`--bar-start/--bar-end` 仅在显式传参时生效）：
     build/ninja/src/cli/aiaomr.exe run --input assessment/P/staff_gallery/images/page_003.png \\
         --out build/tmp/gallery_p3/out --dump build/tmp/gallery_p3 \\
         --until staff --class P --strings 4
-    python tools/check_gallery_accidentals_truth.py \\
-        --dump build/tmp/gallery_p3 --bar-start 60 --bar-end 66
+    python tools/check_gallery_accidentals_truth.py --dump build/tmp/gallery_p3
+    python tools/check_gallery_accidentals_truth.py --dump build/tmp/gallery_p3 \\
+        --bar-start 60 --bar-end 66
 
 输出逐小节 expected/detected kind 计数与 dotted 数；任一不一致返回 1。
 cell index 到打印小节号用 skeleton.json 的 `printed` 锚点顺序推。
+返回码：0 全部一致；1 有不一致；2 检查范围内没有任何小节（dump 与 truth 不对应，
+结果不可判定，不能当通过）。
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -102,8 +106,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dump", required=True, help="CLI --dump 输出目录（含 skeleton/staff）")
     parser.add_argument("--truth", default=None, help="gallery truth.json 路径")
-    parser.add_argument("--bar-start", type=int, default=60)
-    parser.add_argument("--bar-end", type=int, default=66)
+    parser.add_argument("--bar-start", type=int, default=None,
+                        help="起始小节号（默认不设下限，检查全部）")
+    parser.add_argument("--bar-end", type=int, default=None,
+                        help="结束小节号（默认不设上限，检查全部）")
     args = parser.parse_args()
 
     dump = Path(args.dump)
@@ -119,7 +125,9 @@ def main() -> int:
     checked = 0
     for bar in truth["bars"]:
         number = bar["index"]
-        if not (args.bar_start <= number <= args.bar_end):
+        if args.bar_start is not None and number < args.bar_start:
+            continue
+        if args.bar_end is not None and number > args.bar_end:
             continue
         cell_index = next((cell for cell, value in bars.items() if value == number), None)
         cell = cells.get(cell_index) if cell_index is not None else None
@@ -139,6 +147,12 @@ def main() -> int:
               f"dots={expected_dots} detected={dict(detected)} dots={detected_dots} "
               f"{'PASS' if ok else 'FAIL'}")
     print(f"checked {checked} bars, failed {failed}")
+    if checked == 0:
+        start = args.bar_start if args.bar_start is not None else "-inf"
+        end = args.bar_end if args.bar_end is not None else "+inf"
+        print(f"error: 检查范围 [{start}, {end}] 内没有任何小节匹配到 dump 的 cell；"
+              "dump 与 truth 可能不是同一页/编号已偏移，结果不可判定", file=sys.stderr)
+        return 2
     return 0 if failed == 0 else 1
 
 

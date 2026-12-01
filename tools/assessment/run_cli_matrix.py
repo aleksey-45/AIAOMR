@@ -2,8 +2,12 @@
 """CLI 回归矩阵：固定参数组合跑 aiaomr run，保存/对比退出码与 JSON 事件。
 
 用法：
-  python tools/assessment/run_cli_matrix.py --save out/cli_baseline.json
-  python tools/assessment/run_cli_matrix.py --compare out/cli_baseline.json
+  python tools/assessment/run_cli_matrix.py --save build/tmp/cli_baseline.json
+  python tools/assessment/run_cli_matrix.py --compare build/tmp/cli_baseline.json
+  python tools/assessment/run_cli_matrix.py --exe build/ninja/src/cli/aiaomr.exe --save ...
+
+默认跑 `--exe` 指定的二进制（缺省 build/src/cli/Release/aiaomr.exe），输出与 review
+都落在 build/tmp/cli_matrix 下，不创建 out/；每条命令先打印到 stderr 便于核对实际 argv。
 
 只依赖标准库；默认用 assessment/P/old_man_and_sea（单页，离线、无 AI）。
 """
@@ -11,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -19,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EXE = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
 UNIT = ROOT / "assessment" / "P" / "old_man_and_sea"
-OUT = ROOT / "out" / "cli_matrix"
+OUT = ROOT / "build" / "tmp" / "cli_matrix"
 REVIEW = OUT / "review"
 
 
@@ -31,8 +34,8 @@ def normalize_event(event: dict) -> dict:
     return event
 
 
-def cases() -> list[tuple[str, list[str]]]:
-    base = [str(EXE), "run", "--input", str(UNIT / "images"),
+def cases(exe: Path) -> list[tuple[str, list[str]]]:
+    base = [str(exe), "run", "--input", str(UNIT / "images"),
             "--out", str(OUT / "unit"), "--song", "old_man_and_sea",
             "--class", "P", "--provider", "stub", "--json"]
     return [
@@ -45,7 +48,9 @@ def cases() -> list[tuple[str, list[str]]]:
 
 
 def run_case(name: str, args: list[str]) -> dict:
-    process = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT))
+    print(f"run: {subprocess.list2cmdline(args)}", file=sys.stderr)
+    process = subprocess.run(args, check=False, capture_output=True, text=True,
+                             cwd=str(ROOT))
     events = []
     for line in process.stdout.splitlines():
         line = line.strip()
@@ -63,13 +68,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--exe", default=str(EXE))
     parser.add_argument("--save", default=None)
     parser.add_argument("--compare", default=None)
-    parser.add_argument("--keep", action="store_true", help="keep temp matrix dir")
     args = parser.parse_args(argv)
-    if not Path(args.exe).is_file():
+    exe = Path(args.exe)
+    if not exe.is_file():
         print(f"missing executable: {args.exe}", file=sys.stderr)
         return 2
-    (ROOT / "build" / "tmp").mkdir(parents=True, exist_ok=True)
-    results = [run_case(name, command) for name, command in cases()]
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    results = [run_case(name, command) for name, command in cases(exe)]
     payload = {"schema_version": 1, "cases": results}
     if args.save:
         path = Path(args.save)

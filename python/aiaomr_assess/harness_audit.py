@@ -243,9 +243,12 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
                 by_label["benign"] += 1
             else:
                 by_label["benign_unmatched"] += 1
-        else:  # unknown/other：truth 未判定；matched 时仅记录
+        else:  # unknown/other：truth 未判定；matched 时候选计入对应误报
             if chosen is not None:
-                fp_other += 1
+                if label == "unknown":
+                    fp_unknown += 1
+                else:
+                    fp_other += 1
                 unknown_matched += 1
                 by_label["unknown"] += 1
             else:
