@@ -39,15 +39,6 @@ class ConfigCheck:
 
 CONFIGS: list[ConfigCheck] = [
     ConfigCheck(
-        name="default.toml",
-        sections=[],
-        # [app] version 是占位项：CLI --version 用 src/cli/options.cpp 的 kVersion 常量，
-        # 目前没有 config 消费者，也没有对应 API 字段/spec 默认值，因此显式跳过。
-        skip_keys={
-            "version": "app.version 暂无 config 消费者/API 字段（CLI 版本常量为准）"
-        },
-    ),
-    ConfigCheck(
         name="recognition.toml",
         sections=[
             MappingSource(

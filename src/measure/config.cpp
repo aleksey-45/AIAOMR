@@ -4,17 +4,6 @@
 // [measure.rests] 由 load_rest_options 单独读取。
 
 namespace aiaomr::measure {
-namespace {
-
-const common::Json* section(const common::Json& config) {
-    if (!config.is_object() || !config.contains("measure")) {
-        return nullptr;
-    }
-    const common::Json& table = config["measure"];
-    return table.is_object() ? &table : nullptr;
-}
-
-}  // namespace
 
 Result<ReadOptions> load_options(const common::Json& config) {
     (void)config;

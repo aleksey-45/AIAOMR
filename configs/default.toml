@@ -1,5 +1,0 @@
-# 默认参数（M1 只用到 recognition/purify 两节；真实值仍在各自 toml 中）。
-# 本文件用于以后 CLI 统一入口；当前 CLI 会合并读 configs/recognition.toml 与 configs/purify.toml。
-
-[app]
-version = "0.1.0"

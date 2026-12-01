@@ -567,7 +567,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop,
                             const RestOptions& options,
                             const StaffSymbols* symbols = nullptr);
 
-// 算法阈值：configs/measure.toml 的键与字段一一映射；单位注释里的“弦距”= TAB tab_spacing。
+// 算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖；
+// 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。
 struct MeasureThresholds {
     // tab_digits.cpp：TAB 数字块扫描与弦号分配。
     struct TabDigits {
@@ -618,8 +619,8 @@ struct ReadOptions {
     bool operator==(const ReadOptions&) const = default;
 };
 
-// 从合并后的 config JSON 读取 [measure] 段（缺键/坏类型回退默认值；未知键忽略）。
-// 与 configs/measure.toml 的键一一对应。
+// 返回默认 ReadOptions：阈值已内聚为算法常量，[measure] 段当前没有可读键；
+// 用户可配的 [measure.rests] 由 load_rest_options 读取。
 Result<ReadOptions> load_options(const common::Json& config);
 
 // 从 [measure.rests] 段读取休止参数；缺段/缺键回退默认值，坏类型回退默认。
