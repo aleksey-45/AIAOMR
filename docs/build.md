@@ -150,6 +150,7 @@ ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
 python tools/check_layers.py
 python tools/check_spec_counts.py
 python tools/check_format.py     # 只查改动行；未格式化 WIP 会红，不阻塞日常
+python tools/check_tidy.py       # 可选、非阻塞：对改动 .cpp 跑 clang-tidy，需先配置出 build/ninja/compile_commands.json；加 --strict 才在有问题时 exit 1
 ```
 
 只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。

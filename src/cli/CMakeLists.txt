@@ -1,4 +1,7 @@
-file(GLOB AIAOMR_CLI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+file(GLOB_RECURSE AIAOMR_CLI_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+list(FILTER AIAOMR_CLI_SOURCES EXCLUDE REGEX "/tests/")
+
 add_executable(aiaomr ${AIAOMR_CLI_SOURCES})
 target_link_libraries(aiaomr PRIVATE
     aiaomr_recognition
@@ -14,6 +17,7 @@ aiaomr_copy_runtime_dlls(aiaomr)
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_CLI_TEST_SOURCES CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/*.cpp")
+    list(FILTER AIAOMR_CLI_TEST_SOURCES EXCLUDE REGEX "/fixtures/")
     if(AIAOMR_CLI_TEST_SOURCES)
         # 测 CLI 编排辅助（timing / --input 顺序 / write 阶段装配->GP5）与跨层配置 parity。
         aiaomr_add_test(aiaomr_cli_tests
