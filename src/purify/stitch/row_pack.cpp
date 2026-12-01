@@ -93,8 +93,8 @@ void pack_rows_to_pages(const std::vector<RowCandidate>& rows, std::span<const F
             const SystemBand& band = frame.bands[row.band];
             const common::Image& source_image = images[row.frame];
             const int source_height = source_image.height;
-            const int extra_top = band_extra_top(source_height);
-            const int extra_bottom = band_extra_bottom(source_height);
+            const int extra_top = band_extra_top(source_height, band_line_spacing(band));
+            const int extra_bottom = band_extra_bottom(source_height, band_line_spacing(band));
             int out_y0 = std::max(0, band.y0 - extra_top);
             int out_y1 = std::min(source_height, band.y1 + extra_bottom);
             if (row.band > 0) {

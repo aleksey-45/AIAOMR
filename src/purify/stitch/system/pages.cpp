@@ -36,11 +36,11 @@ int estimate_band_height(const OrderedStitchContext& ctx, const BandRef& ref) {
     const FrameBands& frame = ctx.frames[ref.frame];
     const SystemBand& band = frame.bands[ref.band];
     const int source_height = ctx.images[static_cast<std::size_t>(ref.frame)].height;
-    int out_y0 = std::max(0, band.y0 - band_extra_top(source_height));
+    int out_y0 = std::max(0, band.y0 - band_extra_top(source_height, band_line_spacing(band)));
     if (ref.prepend_frame >= 0 && band.first_line > 0) {
         out_y0 = std::max(out_y0, band.first_line - 6);
     }
-    int out_y1 = std::min(source_height, band.y1 + band_extra_bottom(source_height));
+    int out_y1 = std::min(source_height, band.y1 + band_extra_bottom(source_height, band_line_spacing(band)));
     if (ref.band > 0) {
         out_y0 = std::max(out_y0, frame.bands[ref.band - 1].y1);
     }

@@ -306,7 +306,7 @@ std::optional<RowCandidate> plan_partial_merge(const std::vector<FrameBands>& fr
     if (!number_row_strip_ink_present(upper_gray, number_rows, number_ink)) {
         return std::nullopt;
     }
-    const int extra_bottom = band_extra_bottom(images[lower_frame].height);
+    const int extra_bottom = band_extra_bottom(images[lower_frame].height, band_line_spacing(lower_band_data));
     int lower_end = std::min(images[lower_frame].height, lower_band_data.y1 + extra_bottom);
     if (lower_band + 1 < frames[lower_frame].bands.size()) {
         lower_end = std::min(lower_end, frames[lower_frame].bands[lower_band + 1].y0);

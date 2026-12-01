@@ -107,7 +107,7 @@ bool align_frame_merge(std::span<const common::Image> images, const std::vector<
     if (first.y0 > top_glue_px) {
         return false;
     }
-    const int upper_out_y1 = std::min(upper_height, last.y1 + band_extra_bottom(upper_height));
+    const int upper_out_y1 = std::min(upper_height, last.y1 + band_extra_bottom(upper_height, spacing));
     if (upper_out_y1 >= upper_height - tail_min_px) {
         return false;
     }
@@ -253,7 +253,7 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
     // 用上帧的完整号行替换；上帧最多只能补到自己的帧底。
     int skip = first.first_line > 0 ? std::max(0, first.first_line - split_top_px) : 0;
     skip = std::min(skip, overlap_rows);
-    int lower_out_y1 = std::min(lower_height, first.y1 + band_extra_bottom(lower_height));
+    int lower_out_y1 = std::min(lower_height, first.y1 + band_extra_bottom(lower_height, lower_spacing));
     if (lower_bands.bands.size() > 1) {
         lower_out_y1 = std::min(lower_out_y1, lower_bands.bands[1].y0);
     }

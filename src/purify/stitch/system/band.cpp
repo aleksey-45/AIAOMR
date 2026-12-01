@@ -27,8 +27,8 @@ bool resolve_band_crop(const BandRef& ref, const FrameBands& frame, int source_h
     const SystemBand& band = frame.bands[ref.band];
     // 输出时给系统带留足白边：检测带本身很窄，这里额外扩上 6%/下 5% 页高；
     // 只在同一帧内与相邻 band 的边界夹住，避免重叠；首/尾带直接用页面边界。
-    const int extra_top = band_extra_top(source_height);
-    const int extra_bottom = band_extra_bottom(source_height);
+    const int extra_top = band_extra_top(source_height, band_line_spacing(band));
+    const int extra_bottom = band_extra_bottom(source_height, band_line_spacing(band));
     int out_y0 = std::max(0, band.y0 - extra_top);
     // 号行从上一帧补回时，本帧顶部那几行是被切掉一半的字（会和补回的号重叠），跳过。
     if (ref.prepend_frame >= 0 && band.first_line > 0) {

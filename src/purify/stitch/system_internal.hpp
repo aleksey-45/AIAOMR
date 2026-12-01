@@ -26,14 +26,31 @@ inline int row_band_completeness(const SystemBand& band) {
     return std::min(band.staff_lines, 5) + std::min(band.tab_lines, 4);
 }
 
-// 系统带输出时上下各留的白边：按**源帧/page 高**比例（6%/5%）+ 绝对最小值，旧路径与行模式
-// 共用。注意：preserve_input_pages 下一输入图一页，页高≈输入图高，所以留白随输入页尺寸变化；
-// 这不是按谱线间距/线厚归一（TODO task-67 统一审计为 staff spacing/线厚比例）。
-inline int band_extra_top(int source_height) {
-    return std::max(24, static_cast<int>(std::lround(source_height * 0.06)));
+// 系统带输出时上下留白：页高比例给主值，下限按 staff 线距；无 spacing 时退回旧下限。
+inline double band_line_spacing(const SystemBand& band) {
+    const std::vector<int>& lines = band.first_line_centers.size() >= 2
+                                        ? band.first_line_centers
+                                        : band.second_line_centers;
+    if (lines.size() < 2) {
+        return 0.0;
+    }
+    std::vector<int> gaps;
+    gaps.reserve(lines.size() - 1);
+    for (std::size_t i = 1; i < lines.size(); ++i) {
+        gaps.push_back(lines[i] - lines[i - 1]);
+    }
+    std::sort(gaps.begin(), gaps.end());
+    return static_cast<double>(gaps[gaps.size() / 2]);
 }
-inline int band_extra_bottom(int source_height) {
-    return std::max(18, static_cast<int>(std::lround(source_height * 0.05)));
+inline int band_extra_top(int source_height, double spacing = 0.0) {
+    const int floor_px =
+        spacing > 0.0 ? static_cast<int>(std::lround(spacing * 2.0)) : 24;
+    return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.06)));
+}
+inline int band_extra_bottom(int source_height, double spacing = 0.0) {
+    const int floor_px =
+        spacing > 0.0 ? static_cast<int>(std::lround(spacing * 1.0)) : 18;
+    return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.05)));
 }
 
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
