@@ -20,9 +20,7 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-// P 页尺度归一化：20–30deg 是允许区间；落在外侧才缩放到最近的边界。
-constexpr double kPScaleMinDeg = 20.0;
-constexpr double kPScaleMaxDeg = 30.0;
+// P 与 V/S 共用 PurifyOptions 的 staff 间距上下界；P 在页内实测后落到该区间。
 // 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
 constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
@@ -195,11 +193,13 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             "p_staff_spacing_unmeasurable: measured staff spacing=" +
                 std::to_string(source_deg) + "px < 5px");
     }
+    const double min_deg = options.min_staff_spacing_px;
+    const double max_deg = options.max_staff_spacing_px;
     double target_deg = source_deg;
-    if (source_deg < kPScaleMinDeg) {
-        target_deg = kPScaleMinDeg;
-    } else if (source_deg > kPScaleMaxDeg) {
-        target_deg = kPScaleMaxDeg;
+    if (min_deg > 0.0 && source_deg < min_deg) {
+        target_deg = min_deg;
+    } else if (max_deg > 0.0 && source_deg > max_deg) {
+        target_deg = max_deg;
     }
     const int physical_side = effective_page_max_side(options);
     const int source_longest = std::max(normalized.value().width, normalized.value().height);

@@ -365,6 +365,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     // 线距 8px（< 20）→ 放大到 20deg；页上限放宽，避免物理 cap 掩盖归一化。
     purify::PurifyOptions up = base_options();
     up.page_max_side_px = 4096;
+    up.min_staff_spacing_px = 20.0;
+    up.max_staff_spacing_px = 30.0;
     const auto upscaled =
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), up);
     REQUIRE(upscaled.ok());
@@ -381,6 +383,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     // 线距 40px（> 30）→ 缩小到 30deg。
     purify::PurifyOptions down = base_options();
     down.page_max_side_px = 8192;
+    down.min_staff_spacing_px = 20.0;
+    down.max_staff_spacing_px = 30.0;
     const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
                                            profile_of(recognition::InputClass::kP), down);
     REQUIRE(downscaled.ok());
@@ -395,6 +399,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     // 线距 25px 已在 20–30 区间内 → 不缩放。
     purify::PurifyOptions ok = base_options();
     ok.page_max_side_px = 8192;
+    ok.min_staff_spacing_px = 20.0;
+    ok.max_staff_spacing_px = 30.0;
     const auto kept = purify::purify(make_staff_page(25, 400, 300),
                                      profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
@@ -420,6 +426,8 @@ TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一
     purify::PurifyOptions options = base_options();
     options.page_max_side_px = 8192;
     options.input_max_side_px = 400;
+    options.min_staff_spacing_px = 20.0;
+    options.max_staff_spacing_px = 30.0;
     const auto result = purify::purify(make_staff_page(16, 800, 600),
                                        profile_of(recognition::InputClass::kP), options);
     REQUIRE(result.ok());

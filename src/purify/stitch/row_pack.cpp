@@ -37,12 +37,13 @@ void pack_rows_to_pages(const std::vector<RowCandidate>& rows, std::span<const F
         if (band_height <= 0) {
             return;
         }
+        const int band_gap = band_gap_px(band_height);
         if (page.image.height > 0 &&
-            page.image.height + kBandGapPx + band_height > max_stitch_height) {
+            page.image.height + band_gap + band_height > max_stitch_height) {
             flush_page();
         }
         const bool first_on_page = page.image.height == 0;
-        const int gap = first_on_page ? 0 : kBandGapPx;
+        const int gap = first_on_page ? 0 : band_gap;
         const int old_height = page.image.height;
         const int new_height = old_height + gap + band_height;
         common::Image merged;

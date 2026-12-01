@@ -106,7 +106,7 @@ bool synthetic_duplicates_complete(const RowCandidate& merged,
         const double content =
             row_content_ncc(merged.sample, merged.meta, other_sample, other_band);
         const double number = row_number_ncc(merged.sample, merged.meta, true, other_sample,
-                                             other_band, other_band.y0 > kRowTopGluePx);
+                                             other_band, other_band.y0 > row_top_glue_px(other_band.y1 - other_band.y0));
         if (number < 0.0 ? content >= kRowDupClippedContentNcc
                          : (content >= kRowDupContentNcc && number >= kRowDupNumberNcc)) {
             return true;

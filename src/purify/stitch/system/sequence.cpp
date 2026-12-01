@@ -227,9 +227,13 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                         kept_frame.samples[kept.band], kept_frame.bands[kept.band]);
                     const double number = row_number_ncc(
                         candidate_frame.samples[ref.band], candidate_frame.bands[ref.band],
-                        candidate_frame.bands[ref.band].y0 > kRowTopGluePx,
+                        candidate_frame.bands[ref.band].y0 >
+                            row_top_glue_px(candidate_frame.bands[ref.band].y1 -
+                                            candidate_frame.bands[ref.band].y0),
                         kept_frame.samples[kept.band], kept_frame.bands[kept.band],
-                        kept_frame.bands[kept.band].y0 > kRowTopGluePx);
+                        kept_frame.bands[kept.band].y0 >
+                        row_top_glue_px(kept_frame.bands[kept.band].y1 -
+                                        kept_frame.bands[kept.band].y0));
                     const bool matched =
                         number < 0.0 ? content >= 0.93 : (content >= 0.90 && number >= 0.82);
                     if (!matched) {

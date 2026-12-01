@@ -153,8 +153,9 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int sourc
             ctx.page.image.height > 0 && source_frame_boundary) {
             flush_stitch_page(ctx);
         }
+        const int band_gap = band_gap_px(band_height);
         if (ctx.page.image.height > 0 &&
-            ctx.page.image.height + kBandGapPx + band_height > ctx.max_stitch_height) {
+            ctx.page.image.height + band_gap + band_height > ctx.max_stitch_height) {
             flush_stitch_page(ctx);
         }
     }
@@ -164,7 +165,7 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int sourc
         ctx.page.mask = make_mask(band_width, 0);
     }
     const bool frame_boundary = !ctx.page.sources.empty() && ctx.page.sources.back() != source;
-    const int gap = first_on_page ? 0 : kBandGapPx;
+    const int gap = first_on_page ? 0 : band_gap_px(band_height);
     if (frame_boundary) {
         ctx.page.seams.push_back(ctx.page.image.height);
     }

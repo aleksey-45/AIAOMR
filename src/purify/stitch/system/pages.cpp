@@ -127,7 +127,15 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
     cut_policy.ordered_pages = ctx.options.stitch_domain == StitchDomain::kOrderedSequence;
     cut_policy.preserve_input_pages = ctx.options.preserve_input_pages;
     cut_policy.max_page_height = ctx.max_stitch_height;
-    cut_policy.band_gap_px = kBandGapPx;
+    if (!spans.empty()) {
+        std::vector<int> heights;
+        heights.reserve(spans.size());
+        for (const BandSpan& span : spans) {
+            heights.push_back(span.height);
+        }
+        std::sort(heights.begin(), heights.end());
+        cut_policy.band_gap_px = band_gap_px(heights[heights.size() / 2]);
+    }
     cut_policy.legacy_pack_by_height = !ctx.options.preserve_input_pages ||
                                        ctx.options.stitch_domain != StitchDomain::kOrderedSequence;
     std::vector<CutPage> cut_pages = plan_pages(spans, cut_policy);
@@ -145,3 +153,4 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
 }
 
 } // namespace aiaomr::purify::detail
+

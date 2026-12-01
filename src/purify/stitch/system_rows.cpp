@@ -76,7 +76,7 @@ bool RowAssembler::collect() {
                 continue;
             }
             const bool touches_bottom = band.y1 >= frame_height - 8;
-            const bool touches_top = band.y0 <= kRowTopGluePx;
+            const bool touches_top = band.y0 <= row_top_glue_px(band.y1 - band.y0);
             if (touches_bottom && band.staff_lines >= 4) {
                 bottom_fragments.push_back(RowRef{frame_index, band_index});
             } else if (touches_top && band.staff_lines < 4 && band.tab_lines >= 1) {

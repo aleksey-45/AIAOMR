@@ -16,8 +16,10 @@
 
 namespace aiaomr::purify::detail {
 
-// 相邻系统带之间插入的空白行数（拼接输出）。
-inline constexpr int kBandGapPx = 12;
+// 相邻系统带之间插入的空白：按带高比例，不再用固定 px。
+inline int band_gap_px(int band_height) {
+    return std::max(4, static_cast<int>(std::lround(band_height * 0.04)));
+}
 
 // 系统行的完整度：staff 五线 + TAB 弦数按饱和值计分（旧路径去重与行模式代表行取舍共用）。
 inline int row_band_completeness(const SystemBand& band) {
@@ -56,8 +58,10 @@ double band_sample_ncc(const GrayImage& upper, const GrayImage& lower);
 
 // ---- 行模式与旧路径重复行去重共用的行级判据 ----
 
-// 带顶贴帧边（≤ 该行数）视为号行被切，号行判据不参与。
-inline constexpr int kRowTopGluePx = 6;
+// 带顶贴帧边（≤ 该行数）视为号行被切：按带高比例，不再用固定 px。
+inline int row_top_glue_px(int band_height) {
+    return std::max(3, static_cast<int>(std::lround(band_height * 0.02)));
+}
 
 // 匹配缩略图只压缩列、保留原始行数：谱线/音符是细横线，按宽高等比缩到 160 宽会让行数
 // 掉到 20 多行，横线占满画面，不同小节行也会虚高。

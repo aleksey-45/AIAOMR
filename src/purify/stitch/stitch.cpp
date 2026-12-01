@@ -93,10 +93,10 @@ StitchOutput stitch_sequence(std::span<const common::Image> images,
                 continue;
             }
             // V 显式开启：按输入顺序直接接上，中间留白缝；保留 seam 证据。
-            constexpr int kGapPx = 8;
+            const int gap_px = std::max(4, static_cast<int>(std::lround(frame.height * 0.005)));
             common::Image merged;
             merged.width = page.width;
-            merged.height = page.height + kGapPx + frame.height;
+            merged.height = page.height + gap_px + frame.height;
             merged.channels = page.channels;
             merged.pixels.assign(merged.byte_size(), 255);
             for (int y = 0; y < page.height; ++y) {
@@ -104,7 +104,7 @@ StitchOutput stitch_sequence(std::span<const common::Image> images,
             }
             for (int y = 0; y < frame.height; ++y) {
                 std::copy(frame.row(y), frame.row(y) + frame.stride(),
-                          merged.row(page.height + kGapPx + y));
+                          merged.row(page.height + gap_px + y));
             }
             Mask merged_mask = make_mask(merged.width, merged.height);
             if (!page_mask.empty() && page_mask.width == merged.width) {
@@ -119,7 +119,7 @@ StitchOutput stitch_sequence(std::span<const common::Image> images,
                     std::copy(frame_mask.bits.data() + frame_mask.index(0, y),
                               frame_mask.bits.data() + frame_mask.index(0, y) + merged.width,
                               merged_mask.bits.data() +
-                                  merged_mask.index(0, page.height + kGapPx + y));
+                                  merged_mask.index(0, page.height + gap_px + y));
                 }
             }
             seams.push_back(page.height);
