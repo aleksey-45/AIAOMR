@@ -1,6 +1,6 @@
 #include "printed_chain.hpp"
 
-#include "aiaomr/common/glyph_templates.hpp"
+#include "printed/glyph_templates.hpp"
 
 #include <algorithm>
 #include <array>
@@ -91,7 +91,7 @@ const DigitSet& digit_templates() {
     static const DigitSet set = [] {
         DigitSet built;
         for (std::size_t digit = 0; digit < built.digits.size(); ++digit) {
-            const auto bits = decode_hex_bitmap(common::kTextDigitsHex[digit]);
+            const auto bits = decode_hex_bitmap(kTextDigitsHex[digit]);
             DigitTemplate& tmpl = built.digits[digit];
             for (std::size_t index = 0; index < bits.size(); ++index) {
                 tmpl.raw[index] = static_cast<float>(bits[index]);
@@ -111,7 +111,7 @@ const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit) {
     static const std::array<std::array<uint8_t, kCanvasPixels>, 10> bitmaps = [] {
         std::array<std::array<uint8_t, kCanvasPixels>, 10> built{};
         for (std::size_t index = 0; index < built.size(); ++index) {
-            built[index] = decode_hex_bitmap(common::kTextDigitsHex[index]);
+            built[index] = decode_hex_bitmap(kTextDigitsHex[index]);
         }
         return built;
     }();

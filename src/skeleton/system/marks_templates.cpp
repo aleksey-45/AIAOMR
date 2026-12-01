@@ -1,6 +1,6 @@
 #include "marks_common.hpp"
 
-#include "aiaomr/common/glyph_templates.hpp"
+#include "printed/glyph_templates.hpp"
 
 #include <algorithm>
 #include <array>
@@ -26,7 +26,7 @@ constexpr int kGlyphCanvasHeight = GlyphCanvas::kHeight;
 constexpr double kTemplateBlurSigma = 0.8;
 constexpr double kTemplateBitThreshold = 0.30;
 
-// 印刷数字/拍号数字模板数据来自 common::kTextDigitsHex（16x24 二值掩码按行打包成 hex）。
+// 印刷数字/拍号数字模板数据来自 printed/glyph_templates.hpp（16x24 二值掩码按行打包成 hex）。
 constexpr std::array<std::string_view, 2> kBeatTypeDigitHex = {
     "00000000000038fcf87ffc7ffc3ffe3ffe7ffc7f7c7f00fe01f007c00f803fc37ffffffffffffffee3fc000000000000",
     "00000000000007e007e00fe00ff80ff81ff81ff81ff83cf879f8f9fcffffffffffff01f801f803fc07fe000000000000",
@@ -167,7 +167,7 @@ const DigitTemplates& digit_templates() {
     static const DigitTemplates templates = [] {
         DigitTemplates built;
         for (std::size_t index = 0; index < built.text.size(); ++index) {
-            built.text[index] = decode_canvas(common::kTextDigitsHex[index]);
+            built.text[index] = decode_canvas(kTextDigitsHex[index]);
         }
         for (std::size_t index = 0; index < built.beat_type.size(); ++index) {
             built.beat_type[index] = decode_canvas(kBeatTypeDigitHex[index]);

@@ -1,13 +1,16 @@
 #pragma once
 
 // 印刷数字 0-9 的 16x24 二值模板（按行打包 hex，np.unpackbits 口径）。
-// 数据源自旧 v0 skeleton_const.py::_TEXT_DIGITS_HEX；skeleton 的印刷号/拍号数字与
-// measure 的 TAB 品数字形共用同一份，避免三处拷贝漂移。
+// 数据源自旧 v0 skeleton_const.py::_TEXT_DIGITS_HEX；skeleton 的印刷号/拍号数字共用这一份。
+// measure 的 TAB 品数字形用独立软模板（src/measure/tab/tab_glyph_templates.cpp），不读本表。
+// 只允许 src/skeleton/ 内 include；不对外暴露。
 #include <array>
 #include <string_view>
 
-namespace aiaomr::common {
+namespace aiaomr::skeleton::detail {
 
+// 每行一个 16x24 位图 hex，单行不可拆；关格式化避免把模板数据重排。
+// clang-format off
 inline constexpr std::array<std::string_view, 10> kTextDigitsHex = {
     "0ff01ff83e7c3c3c781ef81ff81ff81ff80ff00ff00ff00ff00ff00ff00ff01ff81ff81ff81f781e3c3c3e7c1ff80ff0",
     "07800f801f8007800780038003800380038003800380038003800380038003800380038003800380038007c007c00fe0",
@@ -21,4 +24,6 @@ inline constexpr std::array<std::string_view, 10> kTextDigitsHex = {
     "1ff01ff03c78f83cf03cf03ef01ff01ff01ff01ff01ff81ffc3f3ffe1ffe077c007c007800f001f003e007801f007e00",
 };
 
-} // namespace aiaomr::common
+// clang-format on
+
+} // namespace aiaomr::skeleton::detail
