@@ -1,5 +1,7 @@
 #include "printed_chain.hpp"
 
+#include "aiaomr/common/glyph_templates.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -26,19 +28,6 @@ namespace {
 constexpr double kTemplateBlurSigma = 0.8;    // 旧 tab/glyphs.py::_BLUR_SIGMA
 
 // 旧模板 16x24 掩码按行打包的 hex（skeleton_const.py::_TEXT_DIGITS_HEX）。
-constexpr std::array<std::string_view, 10> kTextDigitsHex = {
-    "0ff01ff83e7c3c3c781ef81ff81ff81ff80ff00ff00ff00ff00ff00ff00ff01ff81ff81ff81f781e3c3c3e7c1ff80ff0",
-    "07800f801f8007800780038003800380038003800380038003800380038003800380038003800380038007c007c00fe0",
-    "1ff01ff83ffc7cfef07ee03e001e001e001e001c003c00380038007000e000c00180030006000c011c077fffffffffff",
-    "0ff01ff83ff8707c603c003c003c00380078007001f003fc03fc00fe003f001f001f000f000e001e001cfc38fff0ffe0",
-    "007c007c00fc00fc01fc03fc03fc077c0e7c1c7c1c7c387c707cf07cffffffffffff007c007c007c007c007c00380038",
-    "07fe07fe0ffc0e001c003c003f007fc03ff00ff801fc007c003e001e001f001f000e000e001c003cf078fff0ffe0ffc0",
-    "00fc01f003c00f801f001e003c003c007de0fff8fffcf83ef03ff01ff01ff01ff00ff00ff81ff81e781c3c381e701ff0",
-    "7fff7ffffffef03cc01c801c00380038003800700070007000f000e000e001c001c001c003c003800380078007000700",
-    "1ff03c78783cf01ef01ef01ef81cfc3c7e783ff01fe00fe00ff03ff878fcf87ef03ef01ff01ff00ff01e781c3c381ff0",
-    "1ff01ff03c78f83cf03cf03ef01ff01ff01ff01ff01ff81ffc3f3ffe1ffe077c007c007800f001f003e007801f007e00",
-};
-
 Canvas dilate_once(const Canvas& values) {
     Canvas out{};
     for (int y = 0; y < kCanvasHeight; ++y) {
@@ -102,7 +91,7 @@ const DigitSet& digit_templates() {
     static const DigitSet set = [] {
         DigitSet built;
         for (std::size_t digit = 0; digit < built.digits.size(); ++digit) {
-            const auto bits = decode_hex_bitmap(kTextDigitsHex[digit]);
+            const auto bits = decode_hex_bitmap(common::kTextDigitsHex[digit]);
             DigitTemplate& tmpl = built.digits[digit];
             for (std::size_t index = 0; index < bits.size(); ++index) {
                 tmpl.raw[index] = static_cast<float>(bits[index]);
@@ -122,7 +111,7 @@ const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit) {
     static const std::array<std::array<uint8_t, kCanvasPixels>, 10> bitmaps = [] {
         std::array<std::array<uint8_t, kCanvasPixels>, 10> built{};
         for (std::size_t index = 0; index < built.size(); ++index) {
-            built[index] = decode_hex_bitmap(kTextDigitsHex[index]);
+            built[index] = decode_hex_bitmap(common::kTextDigitsHex[index]);
         }
         return built;
     }();
