@@ -6,11 +6,13 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
+namespace detail = aiaomr::writers::detail;
 
 namespace {
 
@@ -146,6 +148,63 @@ TEST_CASE("writers rhythm: 休止来自 RestData，不补猜", "[writers][rhythm
     REQUIRE(measure.beats.size() == 1);
     CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
     CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
+}
+
+TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton::MeasureCrop crop = make_crop(1);
+    crop.time_beats = 3;
+    crop.time_beat_type = 4;
+    skeleton.measures = {crop};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 3, 4});
+    measure::MeasureResult measures = make_measures(1, {});
+    measures.cells[0].measure->time_beats = 3;
+    measures.cells[0].measure->time_beat_type = 4;
+    measure::RestData rests;
+    rests.index = 1;
+    measure::StaffRest rest;
+    rest.kind = measure::RestKind::kWhole;
+    rest.full_bar = true;
+    rests.rests.push_back(rest);
+    measures.cells[0].rests = std::move(rests);
+    const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
+    // 3/4 = 2880 tick：附点二分休止，而不是 3840 的全休止。
+    CHECK(measure.beats[0].duration == writers::DurationValue::kHalf);
+    CHECK(measure.beats[0].dotted);
+}
+
+TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移影响", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton::MeasureCrop crop = make_crop(1);
+    crop.box = common::Rect{100, 0, 400, 200};
+    crop.staff_local_box = common::Rect{30, 0, 370, 200};
+    crop.staff_image.width = 370;
+    crop.staff_image.height = 200;
+    crop.staff_image.channels = 1;
+    crop.staff_image.pixels.assign(370 * 200, 255);
+    const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
+    measure::RestData rests;
+    rests.index = 1;
+    measure::StaffRest rest;
+    rest.kind = measure::RestKind::kQuarter;
+    rest.box = common::Rect{50, 90, 10, 10};
+    rest.x_ratio = 55.0f / 400.0f;
+    rests.rests.push_back(rest);
+    int unknown = 0;
+    int doubles = 0;
+
+    const std::vector<detail::RhythmEvent> events =
+        detail::collect_events(skeleton, crop, symbols.front(), &rests, &unknown, &doubles);
+    REQUIRE(events.size() == 1);
+    // 正确值 = crop.box.x + rest.box.x + rest.box.width/2 = 100 + 50 + 5。
+    CHECK(events[0].x == Catch::Approx(155.0));
 }
 
 TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][rhythm]") {

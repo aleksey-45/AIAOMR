@@ -22,27 +22,6 @@ int duration_ticks_impl(DurationValue value, bool dotted) {
     return dotted ? base * 3 / 2 : base;
 }
 
-std::optional<DurationValue> duration_for_ticks(int ticks) {
-    switch (ticks) {
-    case 3840:
-        return DurationValue::kWhole;
-    case 1920:
-        return DurationValue::kHalf;
-    case 960:
-        return DurationValue::kQuarter;
-    case 480:
-        return DurationValue::kEighth;
-    case 240:
-        return DurationValue::kSixteenth;
-    case 120:
-        return DurationValue::kThirtySecond;
-    case 60:
-        return DurationValue::kSixtyFourth;
-    default:
-        return std::nullopt;
-    }
-}
-
 int measure_ticks(int beats, int beat_type) {
     if (beats <= 0 || beat_type <= 0 || (kTicksPerQuarter * 4) % beat_type != 0) {
         return 0;
@@ -67,16 +46,6 @@ double staff_page_x(const skeleton::MeasureCrop& crop, double local_x) {
                               ? 0.0
                               : static_cast<double>(crop.staff_local_box.x);
     return static_cast<double>(crop.box.x) + origin + local_x;
-}
-
-int staff_width(const skeleton::MeasureCrop& crop) {
-    if (!crop.staff_image.empty()) {
-        return crop.staff_image.width;
-    }
-    if (!crop.staff_local_box.empty()) {
-        return crop.staff_local_box.width;
-    }
-    return crop.image.width;
 }
 
 double tab_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
@@ -211,7 +180,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::SkeletonResult& skeleton
         int dots = 0;
         for (const int head_index : heads) {
             consumed[static_cast<std::size_t>(head_index)] = true;
-            const measure::NoteHead& head = symbols.noteheads[static_cast<std::size_t>(head_index)];
             dots = std::max(dots, confirmed_dot_count(symbols, head_index, deg));
         }
         for (const measure::ConnectorMark& connector : symbols.connectors) {
@@ -262,12 +230,13 @@ std::vector<RhythmEvent> collect_events(const skeleton::SkeletonResult& skeleton
             }
             RhythmEvent event;
             event.rest = true;
-            event.x = staff_page_x(crop, rest.x_ratio * staff_width(crop));
+            // rest.box 已在裁片坐标；x_ratio 只用于 TAB 列对齐，不参与休止定位。
+            event.x = static_cast<double>(crop.box.x) + rest.box.x + rest.box.width / 2.0;
             if (rest.full_bar) {
                 const int bar_ticks = measure_ticks(crop.time_beats, crop.time_beat_type);
-                if (const auto whole = duration_for_ticks(bar_ticks); whole.has_value()) {
-                    event.duration = *whole;
-                    event.dotted = false;
+                if (const auto whole = whole_bar_rest(bar_ticks); whole.has_value()) {
+                    event.duration = whole->duration;
+                    event.dotted = whole->dotted;
                 } else {
                     event.duration = *duration;
                 }
