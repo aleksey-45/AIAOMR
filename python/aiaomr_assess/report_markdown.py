@@ -1,0 +1,158 @@
+"""report markdown 渲染：头部与单元结果/页面语义表（从 report.py 拆出）。"""
+from __future__ import annotations
+
+from typing import Any
+
+from .report_cells import (
+    _audit_cell,
+    _cells_metric,
+    _fmt,
+    _full_metric,
+    _measure_cells_cell,
+    _measure_conflicts_cell,
+    _measure_kind,
+    _measure_metric,
+    _measure_notes_cell,
+    _measure_sum_metric,
+    _metric_cell,
+    _page_gate_cell,
+    _page_sources_text,
+    _systems_metric,
+)
+from .report_sections import _render_sections
+
+
+def render_markdown(report: dict[str, Any]) -> str:
+    """把 report dict 渲染成 markdown 文本。"""
+    lines: list[str] = []
+    summary = report.get("summary") or {}
+    exe = report.get("exe") or {}
+    lines.append("# assessment 报告")
+    lines.append("")
+    lines.append(f"- 生成时间：{report.get('generated_at')}")
+    lines.append(f"- 模式：`--until {report.get('until', report.get('mode'))}`")
+    lines.append(f"- 结论：pass={summary.get('pass', 0)} pending={summary.get('pending', 0)} "
+                 f"fail={summary.get('fail', 0)} error={summary.get('error', 0)}；"
+                 f"退出码={report.get('exit_code')}")
+    if exe:
+        lines.append(f"- CLI：`{exe.get('path', '')}` sha256={str(exe.get('sha256', ''))[:12]}… "
+                     f"mtime={exe.get('mtime', '')}")
+    lines.append(f"- dump 输出：`{report.get('out_root', '')}`")
+    lines.append(f"- review 目录：`{report.get('review_root', '')}`")
+    lines.append("")
+    notes = report.get("notes")
+    if notes:
+        lines.append(f"> {notes}")
+        lines.append("")
+
+    lines.append("## 单元结果")
+    lines.append("")
+    if report.get("until") == "skeleton":
+        lines.append("| class | id | status | systems act/exp | 显示格 act/exp | "
+                     "整页格 act/exp | truth区 sum act/exp | 整页 sum act/exp | "
+                     "structure_f1 | clef_key_time | multirest | crop | "
+                     "deterministic | fatal_free | page 门 | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---"
+                     "|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            lines.append(
+                f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                f"{_systems_metric(unit)} | {_cells_metric(unit)} | "
+                f"{_full_metric(unit, 'full_page_display_cells')} | "
+                f"{_measure_sum_metric(unit)} | "
+                f"{_full_metric(unit, 'full_page_measure_sum')} | "
+                f"{_metric_cell(unit, 'structure_f1')} | "
+                f"{_metric_cell(unit, 'clef_key_time_ok')} | "
+                f"{_metric_cell(unit, 'multirest_exact')} | {_metric_cell(unit, 'crop_ok')} | "
+                f"{_metric_cell(unit, 'deterministic')} | "
+                f"{_metric_cell(unit, 'fatal_free')} | {_page_gate_cell(unit)} | "
+                f"`{unit.get('review_dir', '')}` |")
+    elif report.get("until") == "measure":
+        lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
+                     "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
+                     "tab_slide act/exp | fabrication | coverage | abstain | crop | "
+                     "deterministic | fatal_free | audit cand | page 门 | review |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---"
+                     "|---|---|---|---|")
+        for unit in report.get("units", []):
+            measure = unit.get("measure") or {}
+            record_tie = (measure.get("metrics") or {}).get("tab_tie_notes") or {}
+            lines.append(
+                f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                f"{_measure_kind(unit)} | {_measure_conflicts_cell(unit)} | "
+                f"{_measure_cells_cell(unit)} | "
+                f"{_measure_notes_cell(unit)} | "
+                f"{_measure_metric(unit, 'tab_note_f1')} | "
+                f"{_measure_metric(unit, 'tab_column_order_ok')} | "
+                f"{_fmt(record_tie.get('actual')) if record_tie else '—'}/"
+                f"{_fmt(record_tie.get('expected')) if record_tie else '—'} | "
+                f"{_measure_metric(unit, 'tab_slide_notes')} | "
+                f"{_measure_metric(unit, 'fabrication')} | "
+                f"{_measure_metric(unit, 'measure_coverage')} | "
+                f"{_measure_metric(unit, 'abstain_rate')} | "
+                f"{_measure_metric(unit, 'crop_ok')} | "
+                f"{_measure_metric(unit, 'deterministic')} | "
+                f"{_measure_metric(unit, 'fatal_free')} | "
+                f"{_audit_cell(unit)} | {_page_gate_cell(unit)} | "
+                f"`{unit.get('review_dir', '')}` |")
+        lines.append("")
+        lines.append("## residual audit（record-only，疑似漏检提示）")
+        lines.append("")
+        lines.append("- 口径：`<dump>/measure/audit.json`（C++ coverage audit，schema 1）记录每格"
+                     "未覆盖墨迹与候选；指标 audit_candidates、audit_cells_with_candidates、"
+                     "audit_uncovered_ratio_max、audit_candidates_by_guess（head/rest/tab_digit/"
+                     "other）、audit_warnings；先 record-only，不参与 verdict、不设硬门，"
+                     "阈值标定后再开门。")
+        lines.append("- 基线：P 单元与 V/hanabi 候选应为 0；V/da_shi_sui_xiong_kou（dev-only smoke）"
+                     "有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）。"
+                     "缺 audit.json 时列显示 pending（不报错）。")
+        lines.append("")
+        lines.append("## tab_slide_notes（P 硬门；V 记录）")
+        lines.append("")
+        lines.append("- 口径：actual=dump note 的 slide_in/slide_out，expected=expected note 的 "
+                     "slides 列表；键 (cell,string,fret,slide) 多重集，act/exp 为条数。")
+        lines.append("- 门：P 单元（expected class=P）expected>0 要求完全匹配（P=R=1；"
+                     "old_man_and_sea 2/2），expected=0 要求 0 误报；V 单元只记录（truth 无滑音"
+                     "数据，等 truth 补齐再开硬门）；非 gated 单元只记录（record）。")
+        lines.append("- 该门只新增滑音维度，其它指标的分子/分母与判定不变；P 单元除 slide 失配外，"
+                     "旧 verdict 不变。")
+    else:
+        lines.append("| class | id | status | pages | warnings | page gate | review |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for unit in report.get("units", []):
+            purify = unit.get("purify") or {}
+            lines.append(f"| {unit.get('class')} | {unit.get('id')} | {unit.get('status')} | "
+                         f"{len(purify.get('pages', []))} | "
+                         f"{len(purify.get('warnings', []))} | {_page_gate_cell(unit)} | "
+                         f"`{unit.get('review_dir', '')}` |")
+    lines.append("")
+
+    page_units = [unit for unit in report.get("units", [])
+                  if (unit.get("checks") or {}).get("page_semantics_mode")]
+    if page_units:
+        lines.append("## 页面语义（page gate：purify pages/sources）")
+        lines.append("")
+        lines.append("- 口径：从 `<dump>/purify/report.json` 的 `pages[].source_id` 解析帧来源。"
+                     "`preserve_input_pages`（manifest 显式开启 + ordered_sequence）要求页数>=输入"
+                     "帧数（单帧超高切页允许多页）、每页 sources 唯一、页序=输入帧序、page_001 只"
+                     "含 frame 0；混合 sources 直接 fail。旧滚动 ordered 允许重叠/混合 sources"
+                     "（拼接语义），但 page_001 必须从 frame 0 开始且页首帧非降序；`video_row` 页"
+                     "由印刷小节号重排，只校验帧来源可解析且在输入范围。")
+        lines.append("- frame_order：声明 top_to_bottom/bottom_to_top 时要求 images 文件名顺序"
+                     "与声明方向一致，或 manifest 显式 `frame_order_source: manifest`（assessment "
+                     "按 images 数组原序传 CLI）。")
+        lines.append("")
+        lines.append("| unit | mode | page gate | pages/输入 | failures | page sources |")
+        lines.append("|---|---|---|---|---|---|")
+        for unit in page_units:
+            checks = unit.get("checks") or {}
+            failures = checks.get("page_gate_failures") or []
+            lines.append(
+                f"| {unit.get('class')}/{unit.get('id')} | "
+                f"{checks.get('page_semantics_mode')} | {_page_gate_cell(unit)} | "
+                f"{checks.get('page_count')}/{checks.get('page_count_expected')} | "
+                f"{'; '.join(str(item) for item in failures) or '—'} | "
+                f"{_page_sources_text(unit)} |")
+        lines.append("")
+    _render_sections(lines, report)
+    return "\n".join(lines) + "\n"

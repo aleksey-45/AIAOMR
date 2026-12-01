@@ -498,4 +498,3 @@ def load_truth(unit_path: Path, manifest: dict) -> dict:
         raise ValueError(f"manifest 缺 staff_truth.truth: {unit_path}")
     path = unit_path / relative
     return json.loads(path.read_text(encoding="utf-8"))
-
