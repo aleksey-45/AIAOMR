@@ -13,21 +13,7 @@ namespace aiaomr::measure::detail {
 
 cv::Mat to_gray(const common::Image& image) {
     cv::Mat canvas(image.height, image.width, CV_8UC1);
-    for (int y = 0; y < image.height; ++y) {
-        const uint8_t* source = image.row(y);
-        uint8_t* target = canvas.ptr<uint8_t>(y);
-        for (int x = 0; x < image.width; ++x) {
-            if (image.channels == 1) {
-                target[x] = source[x];
-            } else {
-                const int offset = x * image.channels;
-                target[x] = static_cast<uint8_t>(
-                    (static_cast<int>(source[offset]) + source[offset + 1] +
-                     source[offset + 2]) /
-                    3);
-            }
-        }
-    }
+    common::gray_pixels(image, common::GrayMode::kAverage, canvas.ptr<uint8_t>());
     return canvas;
 }
 

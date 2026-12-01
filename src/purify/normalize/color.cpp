@@ -84,14 +84,8 @@ GrayImage to_gray(const common::Image& image) {
     GrayImage out;
     out.width = image.width;
     out.height = image.height;
-    if (image.channels == 1) {
-        out.pixels = image.pixels;
-        return out;
-    }
-    cv::Mat rgb = wrap(image);
-    cv::Mat gray;
-    cv::cvtColor(rgb, gray, cv::COLOR_RGB2GRAY);
-    out.pixels.assign(gray.data, gray.data + gray.total() * gray.elemSize());
+    out.pixels.resize(static_cast<std::size_t>(image.width) * image.height);
+    common::gray_pixels(image, common::GrayMode::kLuma, out.pixels.data());
     return out;
 }
 

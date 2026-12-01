@@ -36,6 +36,58 @@ GrayImage column_sample(const GrayImage& gray, int max_cols) {
     return out;
 }
 
+RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a, int start_b,
+                            int rows, int columns) {
+    RowNccWindow result;
+    if (rows <= 0 || columns <= 0) {
+        return result;
+    }
+    const auto is_line_row = [columns](const GrayImage& image, int y) {
+        int dark = 0;
+        for (int x = 0; x < columns; ++x) {
+            dark += image.at(x, y) < 200 ? 1 : 0;
+        }
+        return dark * 100 >= columns * 35;
+    };
+    double sum_a = 0.0;
+    double sum_b = 0.0;
+    double sq_a = 0.0;
+    double sq_b = 0.0;
+    double cross = 0.0;
+    std::size_t count = 0;
+    for (int y = 0; y < rows; ++y) {
+        const int upper_y = start_a + y;
+        const int lower_y = start_b + y;
+        if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
+            continue;
+        }
+        for (int x = 0; x < columns; ++x) {
+            const double value_a = static_cast<double>(a.at(x, upper_y));
+            const double value_b = static_cast<double>(b.at(x, lower_y));
+            sum_a += value_a;
+            sum_b += value_b;
+            sq_a += value_a * value_a;
+            sq_b += value_b * value_b;
+            cross += value_a * value_b;
+            ++count;
+        }
+    }
+    result.samples = count;
+    if (count == 0) {
+        return result;
+    }
+    const double inv = 1.0 / static_cast<double>(count);
+    const double mean_a = sum_a * inv;
+    const double mean_b = sum_b * inv;
+    const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
+    const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
+    if (var_a < 1e-6 || var_b < 1e-6) {
+        return result;
+    }
+    result.ncc = (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+    return result;
+}
+
 // 行内容 NCC：从五线第一根线（first_line）往下对齐，按 24 行一段算 NCC 后取中位数。
 // - 从 first_line 对齐（不是带顶）：兼容被帧顶切掉号行的完整行；
 // - 去掉“整行都是谱线”的行：staff/TAB 横线在任意两条系统行里几乎相同，直接 NCC 会虚高；
@@ -59,51 +111,16 @@ double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_ba
     if (rows < kSegmentRows || cols < 8) {
         return -1.0;
     }
-    const auto is_line_row = [cols](const GrayImage& image, int y) {
-        int dark = 0;
-        for (int x = 0; x < cols; ++x) {
-            dark += image.at(x, y) < 200 ? 1 : 0;
-        }
-        return dark * 100 >= cols * 35;
-    };
     std::vector<double> segment_scores;
     for (int segment_begin = 0; segment_begin < rows; segment_begin += kSegmentRows) {
         const int segment_end = std::min(rows, segment_begin + kSegmentRows);
-        double sum_a = 0.0;
-        double sum_b = 0.0;
-        double sq_a = 0.0;
-        double sq_b = 0.0;
-        double cross = 0.0;
-        std::size_t count = 0;
-        for (int y = segment_begin; y < segment_end; ++y) {
-            const int upper_y = upper_start + y;
-            const int lower_y = lower_start + y;
-            if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
-                continue;
-            }
-            for (int x = 0; x < cols; ++x) {
-                const double va = static_cast<double>(a.at(x, upper_y));
-                const double vb = static_cast<double>(b.at(x, lower_y));
-                sum_a += va;
-                sum_b += vb;
-                sq_a += va * va;
-                sq_b += vb * vb;
-                cross += va * vb;
-                ++count;
-            }
-        }
-        if (count < 50) {
+        const RowNccWindow window =
+            row_ncc_window(a, b, upper_start + segment_begin, lower_start + segment_begin,
+                           segment_end - segment_begin, cols);
+        if (window.samples < 50 || window.ncc < 0.0) {
             continue;
         }
-        const double inv = 1.0 / static_cast<double>(count);
-        const double mean_a = sum_a * inv;
-        const double mean_b = sum_b * inv;
-        const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
-        const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
-        if (var_a < 1e-6 || var_b < 1e-6) {
-            continue;
-        }
-        segment_scores.push_back((cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b));
+        segment_scores.push_back(window.ncc);
     }
     if (segment_scores.size() < 3) {
         return -1.0;

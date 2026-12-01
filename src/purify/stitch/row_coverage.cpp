@@ -8,6 +8,7 @@
 #include "../internal/page_ops.hpp"
 #include "row_assembler.hpp"
 #include "row_model.hpp"
+#include "system_internal.hpp"
 
 namespace aiaomr::purify::detail {
 namespace {
@@ -55,48 +56,11 @@ double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
     if (columns < 8) {
         return -1.0;
     }
-    const auto is_line_row = [columns](const GrayImage& image, int y) {
-        int dark = 0;
-        for (int x = 0; x < columns; ++x) {
-            dark += image.at(x, y) < 200 ? 1 : 0;
-        }
-        return dark * 100 >= columns * 35;
-    };
-    double sum_a = 0.0;
-    double sum_b = 0.0;
-    double sq_a = 0.0;
-    double sq_b = 0.0;
-    double cross = 0.0;
-    std::size_t count = 0;
-    for (int y = 0; y < rows; ++y) {
-        const int upper_y = begin_a + y;
-        const int lower_y = begin_b + y;
-        if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
-            continue;
-        }
-        for (int x = 0; x < columns; ++x) {
-            const double value_a = static_cast<double>(a.at(x, upper_y));
-            const double value_b = static_cast<double>(b.at(x, lower_y));
-            sum_a += value_a;
-            sum_b += value_b;
-            sq_a += value_a * value_a;
-            sq_b += value_b * value_b;
-            cross += value_a * value_b;
-            ++count;
-        }
-    }
-    if (count < 100) {
+    const RowNccWindow window = row_ncc_window(a, b, begin_a, begin_b, rows, columns);
+    if (window.samples < 100 || window.ncc < 0.0) {
         return -1.0;
     }
-    const double inv = 1.0 / static_cast<double>(count);
-    const double mean_a = sum_a * inv;
-    const double mean_b = sum_b * inv;
-    const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
-    const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
-    if (var_a < 1e-6 || var_b < 1e-6) {
-        return -1.0;
-    }
-    return (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+    return window.ncc;
 }
 } // namespace
 

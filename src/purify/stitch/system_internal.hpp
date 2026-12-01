@@ -68,6 +68,15 @@ GrayImage column_sample(const GrayImage& gray, int max_cols);
 double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
                        const GrayImage& lower_sample, const SystemBand& lower_band);
 
+// 行 NCC 的公共窗口实现：在 a/b 的 [start, start+rows) × columns 内跳过线行后算一次 NCC。
+// 供 row_content_ncc 分段调用和 line_block_ncc 单窗口调用共用，阈值/跳过线行口径只维护一处。
+struct RowNccWindow {
+    double ncc{-1.0};
+    std::size_t samples{0};
+};
+RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a, int start_b,
+                            int rows, int columns);
+
 // 印刷号行的 NCC：同一行的号相同、不同行的号不同，用来排除“重复段落音乐几乎相同、
 // 只有号不同”的误判。号行被帧顶/页顶切掉的一侧由调用方通过 has_number_row 标记（切了传
 // false），任一侧不可用返回 -2。

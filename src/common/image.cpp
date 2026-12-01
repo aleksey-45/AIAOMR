@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 
 #include <opencv2/core.hpp>
 #include <opencv2/imgcodecs.hpp>
@@ -128,8 +129,7 @@ Result<Image> decode_image(const std::filesystem::path& path) {
     return image;
 }
 
-Result<void> encode_png(const Image& image, const std::filesystem::path& path) {
-    if (auto valid = validate_image(image); !valid) {
+Result<void> encode_png(const Image& image, const std::filesystem::path& path) {    if (auto valid = validate_image(image); !valid) {
         return valid;
     }
     cv::Mat bgr;
@@ -150,6 +150,45 @@ Result<void> encode_png(const Image& image, const std::filesystem::path& path) {
         return make_error(ErrorCode::kToolError, "cannot write png: " + path.string());
     }
     return Result<void>{};
+}
+
+void gray_pixels(const Image& image, GrayMode mode, uint8_t* out) {
+    if (out == nullptr || image.width <= 0 || image.height <= 0 || image.channels <= 0) {
+        return;
+    }
+    const int channels = image.channels;
+    if (mode == GrayMode::kLuma && channels >= 3) {
+        cv::Mat rgb(image.height, image.width, CV_8UC3,
+                    const_cast<uint8_t*>(image.pixels.data()));
+        cv::Mat gray(image.height, image.width, CV_8UC1, out);
+        cv::cvtColor(rgb, gray, cv::COLOR_RGB2GRAY);
+        return;
+    }
+    for (int y = 0; y < image.height; ++y) {
+        const uint8_t* source = image.row(y);
+        uint8_t* target = out + static_cast<std::size_t>(y) * image.width;
+        for (int x = 0; x < image.width; ++x) {
+            if (channels == 1) {
+                target[x] = source[x];
+                continue;
+            }
+            const uint8_t* pixel = source + static_cast<std::size_t>(x) * channels;
+            if (mode == GrayMode::kAverage) {
+                target[x] = static_cast<uint8_t>(
+                    (static_cast<int>(pixel[0]) + pixel[1] + pixel[2]) / 3);
+                continue;
+            }
+            // kInk：近中性色按亮度当灰；彩色 UI 叠色按亮/暗映射为纸/墨。
+            const int luminance = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+            const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
+            const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
+            if (max_channel - min_channel > 8) {
+                target[x] = luminance >= 170 ? 255 : 0;
+            } else {
+                target[x] = static_cast<uint8_t>(luminance);
+            }
+        }
+    }
 }
 
 }  // namespace aiaomr::common

@@ -198,6 +198,15 @@ Image crop_region(const Image& image, const Rect& rect);
 Result<Image> decode_image(const std::filesystem::path& path);
 Result<void> encode_png(const Image& image, const std::filesystem::path& path);
 
+// 灰度转换策略：kAverage=RGB 平均（measure 旧口径）、kLuma=OpenCV RGB2GRAY（purify 旧口径）、
+// kInk=彩色 UI 叠色按亮/暗映射为纸/墨（skeleton 旧口径）。out 需有 width*height 字节。
+enum class GrayMode {
+    kAverage,
+    kLuma,
+    kInk,
+};
+void gray_pixels(const Image& image, GrayMode mode, uint8_t* out);
+
 Result<Json> parse_json_file(const std::filesystem::path& path);
 std::string write_json_string(const Json& json, bool pretty = true);
 
