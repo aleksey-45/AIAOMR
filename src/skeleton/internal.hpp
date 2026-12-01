@@ -257,8 +257,7 @@ int detect_timesig_region_right(const Gray& gray, double cut, int clef_x, double
                                 double window_px, double deg);
 
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
-                                  const SkeletonThresholds& thresholds = {},
-                                  bool video_scale = false);
+                                  const SkeletonThresholds& thresholds = {});
 
 // 系统 header 结果 + 该系统首格显示格号；逐小节拍号传播的输入。
 struct HeaderRef {

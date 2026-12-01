@@ -41,7 +41,7 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
                                   glyph_aspect <= kBlockAspectMax &&
                                   static_cast<double>(component.area) >= min_area;
         const bool paren =
-            is_paren_shaped(component.width, component.height, spacing, video_scale, thresholds);
+            is_paren_shaped(component.width, component.height, spacing, thresholds);
         // 闷音 X 比数字更宽更高（实测约 1.0x1.1 弦距），单独给一条候选带；
         // 宽扁的波浪线/连音线仍被宽高比与上限挡掉。
         const bool x_shaped =

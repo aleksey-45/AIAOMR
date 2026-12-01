@@ -35,7 +35,7 @@ struct BandHeader {
 // 检测一条 staff 行：谱号 → 调号（只在该行谱带内）→ 拍号（单独搜索）。
 BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<float>& lines,
                               double deg, const SkeletonThresholds& thresholds,
-                              bool video_scale, bool extend_with_fallback, int x_left) {
+                              bool extend_with_fallback, int x_left) {
     BandHeader result;
     const double staff_top = lines.front();
     const double staff_bottom = lines.back();
@@ -47,15 +47,11 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         static_cast<int>(std::lround(staff_top - thresholds.header.band_pad_deg * deg));
     const int y1 =
         static_cast<int>(std::lround(staff_bottom + thresholds.header.band_pad_deg * deg)) + 1;
-    const double fallback_pad =
-        video_scale ? std::max(thresholds.header.band_pad_deg, 1.2)
-                    : thresholds.header.band_pad_deg;
-    const double fallback_window =
-        video_scale ? std::max(thresholds.header.window_deg, 13.0)
-                    : thresholds.header.window_deg;
+    const double fallback_pad = thresholds.header.band_pad_deg;
+    const double fallback_window = thresholds.header.window_deg;
     const int fallback_right =
         fallback_header_right(gray, cut, x_left, staff_top, staff_bottom, deg, lines,
-                              thresholds, video_scale, fallback_pad, fallback_window);
+                              thresholds, true, fallback_pad, fallback_window);
     const int item_x1 = std::min(
         gray.width,
         (fallback_right >= 0 ? fallback_right
@@ -75,9 +71,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     // 接着误把调号簇当谱号。这里对超宽列段再找一次“谱号实体块”（面积大的实心块），
     // 找到就取它当谱号并把调号留在后续链里。
     // V 视频帧的谱号高度会被压缩到 3.29deg 左右（阈值 3.3 卡边）；按视频尺度放宽 12%。
-    const double clef_min_height =
-        video_scale ? thresholds.header.clef_min_height_deg * 0.88
-                    : thresholds.header.clef_min_height_deg;
+    const double clef_min_height = thresholds.header.clef_min_height_deg;
     int clef_index = -1;
     common::Rect clef_component_box;
     for (std::size_t index = 0; index < items.size(); ++index) {
@@ -144,17 +138,9 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             const double width_deg = static_cast<double>(component.width) / deg;
             const double height_deg = static_cast<double>(component.height) / deg;
             bool dot = width_deg <= thresholds.header.clef_dot_max_deg &&
-                       height_deg >= thresholds.header.clef_dot_min_height_deg;
+                       height_deg >= thresholds.header.clef_dot_min_height_deg &&
+                       height_deg <= thresholds.header.clef_dot_max_deg;
             int dot_weight = 1;
-            if (dot && height_deg > thresholds.header.clef_dot_max_deg) {
-                // V 视频帧两个点会糊成一个高块（宽不变、高约 1.5deg）：按一对点计。
-                if (!video_scale ||
-                    height_deg > thresholds.header.clef_dot_max_deg * 1.8) {
-                    dot = false;
-                } else {
-                    dot_weight = 2;
-                }
-            }
             if (!dot ||
                 component.area <
                     static_cast<int>(std::lround(
@@ -259,7 +245,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                     result.key_box = common::Rect{union_x0, union_y0, union_x1 - union_x0,
                                                   union_y1 - union_y0};
                 }
-            } else if (video_scale && !strokes.empty()) {
+            } else if (!strokes.empty()) {
                 key_right = item.abs_x1;
                 const common::Rect item_box{item.abs_x0, band.origin_y + item.run.top,
                                             item.run.width(),
@@ -302,7 +288,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         }
         timesig_right = item.abs_x1;
     }
-    if (video_scale && clef_index >= 0) {
+    if (clef_index >= 0) {
         const double window_px = thresholds.header.window_deg * deg;
         const int ts_right = detect_timesig_region_right(
             gray, cut, items[static_cast<std::size_t>(clef_index)].abs_x0, staff_top,
@@ -367,7 +353,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
 }  // namespace
 
 SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, double cut,
-                                  const SkeletonThresholds& thresholds, bool video_scale) {
+                                  const SkeletonThresholds& thresholds) {
     SystemHeader header;
     if (gray.empty() || system.staff_lines.size() < 2 || system.deg <= 0.0f) {
         header.warnings.push_back(
@@ -385,7 +371,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
             ++staff_row_count;
         }
     }
-    const bool extend_with_fallback = video_scale || staff_row_count > 1;
+    const bool extend_with_fallback = staff_row_count > 1;
 
     struct StaffRowRef {
         int row_index{0};
@@ -415,7 +401,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
 
     for (std::size_t index = 0; index < staff_rows.size(); ++index) {
         const BandHeader band_header =
-            detect_band_header(gray, cut, *staff_rows[index].lines, deg, thresholds, video_scale,
+            detect_band_header(gray, cut, *staff_rows[index].lines, deg, thresholds,
                                extend_with_fallback, x_left);
         RowHeader row_header;
         row_header.kind = RowKind::kStaff;

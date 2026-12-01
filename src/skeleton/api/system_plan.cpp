@@ -98,7 +98,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     }
     // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
     const detail::SystemHeader header =
-        detail::detect_system_header(gray, system, page.cut, thresholds, options.video_scale);
+        detail::detect_system_header(gray, system, page.cut, thresholds);
     const detail::StructureMarks marks =
         detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
     ensure_plan_printed(plan, page, options, result);
@@ -111,8 +111,8 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     // 系统内拍号变更（小节线后）+ 系统末 courtesy；只记事件，不改下游。
     std::vector<SkeletonWarning> time_sig_warnings;
     std::vector<TimeSigEvent> time_events = detail::detect_time_signature_events(
-        gray, system, plan.boxes, measure_index + 1, page.cut, thresholds, options.video_scale,
-        &time_sig_warnings, &header);
+        gray, system, plan.boxes, measure_index + 1, page.cut, thresholds,
+        options.video_scale, &time_sig_warnings, &header);
     for (TimeSigEvent& event : time_events) {
         event.page = page_index + 1;
         event.system = system_index;
