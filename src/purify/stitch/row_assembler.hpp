@@ -72,6 +72,8 @@ struct RowAssembler {
     void generate_residual_candidates();
     std::optional<StitchOutput> merge_residual_candidates();
     void record_covered(std::size_t partial_index, const RowRef& partial, const RowRef& complete);
+    // top partial 的全局槽位 = bottom 段长度 + 行内下标；统一入口避免调用方漏偏移。
+    void record_covered_top(std::size_t top_index, const RowRef& partial, const RowRef& complete);
     void record_unmerged(std::size_t partial_index, const RowRef& partial,
                          const std::string& reason);
     const GrayImage& ensure_gray(std::size_t frame_index);

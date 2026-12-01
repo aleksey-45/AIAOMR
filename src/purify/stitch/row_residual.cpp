@@ -305,9 +305,9 @@ std::optional<StitchOutput> RowAssembler::merge_residual_candidates() {
             record_covered(residual_bottoms[bottom_slot],
                            bottom_fragments[residual_bottoms[bottom_slot]],
                            RowRef{merged.lower_frame, merged.lower_band});
-            record_covered(residual_tops[static_cast<std::size_t>(top_slot)],
-                           top_fragments[residual_tops[static_cast<std::size_t>(top_slot)]],
-                           RowRef{merged.frame, merged.band});
+            record_covered_top(residual_tops[static_cast<std::size_t>(top_slot)],
+                               top_fragments[residual_tops[static_cast<std::size_t>(top_slot)]],
+                               RowRef{merged.frame, merged.band});
             used[residual_bottoms[bottom_slot]] = true;
             used[bottom_fragments.size() + residual_tops[static_cast<std::size_t>(top_slot)]] =
                 true;

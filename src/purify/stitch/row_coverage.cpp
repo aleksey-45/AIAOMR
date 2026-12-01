@@ -260,6 +260,11 @@ void RowAssembler::record_covered(std::size_t partial_index, const RowRef& parti
     partial_warnings.push_back(std::move(warning));
 }
 
+void RowAssembler::record_covered_top(std::size_t top_index, const RowRef& partial,
+                                      const RowRef& complete) {
+    record_covered(bottom_fragments.size() + top_index, partial, complete);
+}
+
 int RowAssembler::frame_position(std::size_t frame) {
     for (std::size_t index = 0; index < frame_order.size(); ++index) {
         if (frame_order[index] == static_cast<int>(frame)) {
