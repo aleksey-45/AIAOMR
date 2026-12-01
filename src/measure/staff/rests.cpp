@@ -1,5 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
+#include "aiaomr/common/json_number.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -391,7 +393,7 @@ common::Json to_json(const RestData& data) {
         rests.push_back(common::Json{
             {"kind", detail::rest::kind_name(rest.kind)},
             {"box", common::Json::array({rest.box.x, rest.box.y, rest.box.x1(), rest.box.y1()})},
-            {"x_ratio", rest.x_ratio},
+            {"x_ratio", common::json_number(rest.x_ratio)},
             {"line_index", rest.line_index},
             {"anchor_line", rest.anchor_line},
             {"full_bar", rest.full_bar},
@@ -399,7 +401,7 @@ common::Json to_json(const RestData& data) {
             {"dotted", rest.dotted},
             {"dot_count", rest.dot_count},
             {"dot_boxes", std::move(dot_boxes)},
-            {"confidence", rest.confidence}});
+            {"confidence", common::json_number(rest.confidence)}});
     }
     json["rests"] = std::move(rests);
     common::Json evidence = common::Json::array();
@@ -408,7 +410,7 @@ common::Json to_json(const RestData& data) {
             {"kind", item.kind},
             {"box", common::Json::array({item.box.x, item.box.y, item.box.x1(), item.box.y1()})},
             {"label", item.label},
-            {"confidence", item.confidence}});
+            {"confidence", common::json_number(item.confidence)}});
     }
     json["evidence"] = std::move(evidence);
     if (data.abstain.has_value()) {

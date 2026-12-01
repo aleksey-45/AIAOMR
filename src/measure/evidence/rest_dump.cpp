@@ -1,5 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
+#include "aiaomr/common/json_number.hpp"
+
 #include <cstdio>
 #include <filesystem>
 #include <string>
@@ -65,18 +67,17 @@ common::Result<void> dump_rests(const MeasureResult& result, const common::DumpO
             for (const common::Rect& dot : rest.dot_boxes) {
                 dot_boxes.push_back(common::rect_to_json(dot));
             }
-            items.push_back(common::Json{
-                {"id", "r" + std::to_string(serial)},
-                {"kind", "rest"},
-                {"measure", data.index},
-                {"bbox", common::rect_to_json(rest.box)},
-                {"color", "#00FFFF"},
-                {"label", label_of(rest)},
-                {"confidence", rest.confidence},
-                {"variant", std::string(variant)},
-                {"hook_bboxes", std::move(hooks)},
-                {"dot_bboxes", std::move(dot_boxes)},
-                {"dotted", rest.dotted}});
+            items.push_back(common::Json{{"id", "r" + std::to_string(serial)},
+                                         {"kind", "rest"},
+                                         {"measure", data.index},
+                                         {"bbox", common::rect_to_json(rest.box)},
+                                         {"color", "#00FFFF"},
+                                         {"label", label_of(rest)},
+                                         {"confidence", common::json_number(rest.confidence)},
+                                         {"variant", std::string(variant)},
+                                         {"hook_bboxes", std::move(hooks)},
+                                         {"dot_bboxes", std::move(dot_boxes)},
+                                         {"dotted", rest.dotted}});
         }
     }
     annotations["items"] = std::move(items);

@@ -1,5 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
+#include "aiaomr/common/json_number.hpp"
+
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -38,8 +40,8 @@ common::Json to_json(const MeasureData& data) {
     common::Json columns = common::Json::array();
     for (const TabColumn& column : data.columns) {
         common::Json column_json;
-        column_json["x_ratio"] = column.x_ratio;
-        column_json["confidence"] = column.confidence;
+        column_json["x_ratio"] = common::json_number(column.x_ratio);
+        column_json["confidence"] = common::json_number(column.confidence);
         common::Json notes = common::Json::array();
         for (const TabNote& note : column.notes) {
             common::Json note_json{{"string", note.string},
@@ -64,12 +66,13 @@ common::Json to_json(const MeasureData& data) {
         common::Json evidence_json{{"kind", item.kind},
                                    {"box", common::rect_to_json(item.box)},
                                    {"label", item.label},
-                                   {"confidence", item.confidence}};
+                                   {"confidence", common::json_number(item.confidence)}};
         // 折线点只有 tab_slide 等画线证据才非空；空数组省略，普通证据序列化不变。
         if (!item.points.empty()) {
             common::Json points = common::Json::array();
             for (const common::PointF& point : item.points) {
-                points.push_back(common::Json::array({point.x, point.y}));
+                points.push_back(common::Json::array(
+                    {common::json_number(point.x), common::json_number(point.y)}));
             }
             evidence_json["points"] = std::move(points);
         }

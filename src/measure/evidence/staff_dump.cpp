@@ -1,5 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
+#include "aiaomr/common/json_number.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -10,9 +12,6 @@
 
 namespace aiaomr::measure {
 namespace {
-
-// 固定 4 位小数：float 直接转 double 会打出 0.10000000149 这类尾巴。
-double round4(double value) { return std::lround(value * 10000.0) / 10000.0; }
 
 const char* accidental_kind_name(AccidentalKind kind) {
     switch (kind) {
@@ -44,20 +43,20 @@ common::Json to_json(const StaffSymbols& symbols) {
     for (const NoteHead& head : symbols.noteheads) {
         common::Json node;
         node["box"] = common::rect_size_to_json(head.box);
-        node["cx"] = round4(head.cx);
-        node["cy"] = round4(head.cy);
+        node["cx"] = common::json_number(head.cx);
+        node["cy"] = common::json_number(head.cy);
         node["line_index"] = head.line_index;
         node["space_index"] = head.space_index;
         node["position"] = position_name(head.position);
         node["fill"] = fill_name(head.fill);
-        node["width_deg"] = round4(head.width_deg);
-        node["height_deg"] = round4(head.height_deg);
-        node["angle_deg"] = round4(head.angle_deg);
-        node["ellipse_width_deg"] = round4(head.ellipse_width_deg);
-        node["ellipse_height_deg"] = round4(head.ellipse_height_deg);
-        node["ellipse_angle_deg"] = round4(head.ellipse_angle_deg);
-        node["aspect"] = round4(head.aspect);
-        node["confidence"] = round4(head.confidence);
+        node["width_deg"] = common::json_number(head.width_deg);
+        node["height_deg"] = common::json_number(head.height_deg);
+        node["angle_deg"] = common::json_number(head.angle_deg);
+        node["ellipse_width_deg"] = common::json_number(head.ellipse_width_deg);
+        node["ellipse_height_deg"] = common::json_number(head.ellipse_height_deg);
+        node["ellipse_angle_deg"] = common::json_number(head.ellipse_angle_deg);
+        node["aspect"] = common::json_number(head.aspect);
+        node["confidence"] = common::json_number(head.confidence);
         node["dotted"] = head.dotted;
         node["dot_count"] = head.dot_count;
         if (head.accidental.has_value()) {
@@ -71,15 +70,15 @@ common::Json to_json(const StaffSymbols& symbols) {
     for (const Stem& stem : symbols.stems) {
         common::Json node;
         node["box"] = common::rect_size_to_json(stem.box);
-        node["x"] = round4(stem.x);
-        node["y_top"] = round4(stem.y_top);
-        node["y_bottom"] = round4(stem.y_bottom);
+        node["x"] = common::json_number(stem.x);
+        node["y_top"] = common::json_number(stem.y_top);
+        node["y_bottom"] = common::json_number(stem.y_bottom);
         node["up"] = stem.up;
-        node["length_deg"] = round4(stem.length_deg);
+        node["length_deg"] = common::json_number(stem.length_deg);
         node["notehead_indices"] = stem.notehead_indices;
         node["beam_layers"] = stem.beam_layers;
         node["flag_hooks"] = stem.flag_hooks;
-        node["confidence"] = round4(stem.confidence);
+        node["confidence"] = common::json_number(stem.confidence);
         stems.push_back(std::move(node));
     }
     cell["stems"] = std::move(stems);
@@ -89,7 +88,8 @@ common::Json to_json(const StaffSymbols& symbols) {
         common::Json node;
         common::Json quad = common::Json::array();
         for (const common::PointF& point : beam.quad) {
-            quad.push_back(common::Json::array({round4(point.x), round4(point.y)}));
+            quad.push_back(
+                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
         }
         node["quad"] = std::move(quad);
         node["layer"] = beam.layer;
@@ -106,7 +106,8 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["box"] = common::rect_size_to_json(flag.box);
         common::Json centerline = common::Json::array();
         for (const common::PointF& point : flag.centerline) {
-            centerline.push_back(common::Json::array({round4(point.x), round4(point.y)}));
+            centerline.push_back(
+                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
         }
         node["centerline"] = std::move(centerline);
         flags.push_back(std::move(node));
@@ -122,7 +123,8 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["box"] = common::rect_size_to_json(connector.box);
         common::Json points = common::Json::array();
         for (const common::PointF& point : connector.points) {
-            points.push_back(common::Json::array({round4(point.x), round4(point.y)}));
+            points.push_back(
+                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
         }
         node["points"] = std::move(points);
         connectors.push_back(std::move(node));
@@ -135,9 +137,9 @@ common::Json to_json(const StaffSymbols& symbols) {
         node["box"] = common::rect_size_to_json(accidental.box);
         node["kind"] = accidental_kind_name(accidental.kind);
         node["notehead_index"] = accidental.notehead_index;
-        node["center_x"] = round4(accidental.center_x);
-        node["center_y"] = round4(accidental.center_y);
-        node["confidence"] = round4(accidental.confidence);
+        node["center_x"] = common::json_number(accidental.center_x);
+        node["center_y"] = common::json_number(accidental.center_y);
+        node["confidence"] = common::json_number(accidental.confidence);
         accidentals.push_back(std::move(node));
     }
     cell["accidentals"] = std::move(accidentals);
@@ -147,9 +149,9 @@ common::Json to_json(const StaffSymbols& symbols) {
         common::Json node;
         node["box"] = common::rect_size_to_json(dot.box);
         node["notehead_index"] = dot.notehead_index;
-        node["center_x"] = round4(dot.center_x);
-        node["center_y"] = round4(dot.center_y);
-        node["confidence"] = round4(dot.confidence);
+        node["center_x"] = common::json_number(dot.center_x);
+        node["center_y"] = common::json_number(dot.center_y);
+        node["confidence"] = common::json_number(dot.confidence);
         dots.push_back(std::move(node));
     }
     cell["dots"] = std::move(dots);
@@ -159,7 +161,7 @@ common::Json to_json(const StaffSymbols& symbols) {
         common::Json node;
         node["kind"] = item.kind;
         node["box"] = common::rect_size_to_json(item.box);
-        node["confidence"] = round4(item.confidence);
+        node["confidence"] = common::json_number(item.confidence);
         node["label"] = item.label;
         evidence.push_back(std::move(node));
     }

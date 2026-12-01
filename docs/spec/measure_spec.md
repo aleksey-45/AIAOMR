@@ -319,6 +319,24 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `audit.json` 仅离线生成供评估（`review_page` 的 `write_page_review` 不接收 audits 参数）。
 - 同输入两跑：`measure.json`、`rests.json`、`staff.json`、`audit.json` 逐字节一致。
 
+### 5.1 数值精度（`common::json_number`）
+
+measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位小数**：
+
+| 量 | 处理 |
+|---|---|
+| 几何（px / deg / deg²）、分数、比率、覆盖率 | `common::json_number(v)` → 4 位小数 |
+| 像素坐标 / 计数 / index / tick | 整数，不经过 helper |
+| 毫秒计时 | 只出现在事件流（`*.done`），由 `round_ms` 保留 1 位小数，不进 dump |
+
+- 为什么要量化：`float` 字段直接赋给 `Json` 会被提升成 `0.100000001490116` 这类尾巴，
+  且随编译器 / FMA 收缩变化，逐字节回归会飘；quantize 后同一输入的字节与机器无关。
+- 量化只改**写出值**，不改计算与内存中的精度；阈值判定仍用原始 `double`/`float`。
+- `NaN`/`Inf` 写成 `0`，避免 JSON 里出现 `null` 或序列化抛异常。
+- 新增 dump 字段必须走 `common::json_number`，不要直接把浮点赋给 `Json`。
+- 覆盖：`measure.json`（`x_ratio`/`confidence`/`evidence.points`）、`rests.json` 与
+  `annotations.rests.json`、`staff.json`、`audit.json`（全部 rate / coverage / deg² 字段）。
+
 ## 6. 评估（TAB-only 指标）
 
 - `tab_note_f1`：expected=truth 每显示格的**新弹响**（`tie_in=false`）`(cell,string,fret)` 多重集；
