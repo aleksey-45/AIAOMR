@@ -34,7 +34,8 @@ struct BarCluster {
 };
 
 std::vector<BarStroke> bar_strokes(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
-                                   double min_coverage, const SkeletonThresholds& thresholds) {
+                                   double min_coverage, double deg,
+                                   const SkeletonThresholds& thresholds) {
     std::vector<BarStroke> strokes;
     const int top = std::clamp(y0, 0, gray.height);
     const int bottom = std::clamp(y1, 0, gray.height);
@@ -62,7 +63,9 @@ std::vector<BarStroke> bar_strokes(const Gray& gray, double cut, int y0, int y1,
         const int start = columns[index];
         int end = start;
         while (index + 1 < columns.size() &&
-               columns[index + 1] - end <= thresholds.marks.bar_column_merge_px) {
+               columns[index + 1] - end <=
+                   std::max(1, static_cast<int>(std::lround(
+                                   thresholds.marks.bar_column_merge_deg * deg)))) {
             ++index;
             end = columns[index];
         }
@@ -105,7 +108,7 @@ int repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bot
     int dots = 0;
     for (const GlyphComponent& component : components) {
         if (component.width > max_side || component.height > max_side ||
-            component.area < thresholds.common.repeat_dot_min_area) {
+            component.area < static_cast<int>(std::lround(thresholds.common.repeat_dot_min_area_deg2 * deg * deg))) {
             continue;
         }
         const double center_y =
@@ -219,7 +222,7 @@ void detect_barlines(const Gray& gray, const SystemCore& system,
     // 1) 全系统竖线 → 线簇；每个簇按与 box 右缘的位置关系归类为边界或内部记号。
     const std::vector<BarStroke> strokes = bar_strokes(
         gray, cut, band_y0, band_y1, scan_x0,
-        scan_x1 + static_cast<int>(std::lround(deg)), thresholds.marks.bar_coverage,
+        scan_x1 + static_cast<int>(std::lround(deg)), thresholds.marks.bar_coverage, deg,
         thresholds);
     std::vector<BarCluster> clusters = bar_clusters(strokes, deg, thresholds);
     std::vector<int> boundary_hit(boxes.size(), -1);

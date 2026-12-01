@@ -60,7 +60,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const SystemC
         return glyphs;
     }
     const InkBand band = ink_band(gray, cut, x0, y0, x1, y1, lines,
-                                  thresholds.header.line_row_pad_px, true);
+                                  thresholds.common.line_row_pad_px, true);
     if (band.empty()) {
         return glyphs;
     }

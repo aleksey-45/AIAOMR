@@ -152,7 +152,8 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     }
     const auto near_staff_line = [&system, &c](int y) {
         for (const float line : system.staff_lines) {
-            if (std::abs(static_cast<double>(y) - line) <= c.bar_row_pad_px) {
+            if (std::abs(static_cast<double>(y) - line) <=
+                std::max(1, static_cast<int>(std::lround(c.bar_row_pad_deg * system.deg)))) {
                 return true;
             }
         }

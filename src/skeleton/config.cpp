@@ -64,8 +64,8 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     const Reader common{subsection(flat, "common"), flat};
     t.common.repeat_dot_max_deg =
         common.get<double>("repeat_dot_max_deg", t.common.repeat_dot_max_deg);
-    t.common.repeat_dot_min_area =
-        common.get<int>("repeat_dot_min_area", t.common.repeat_dot_min_area);
+    t.common.repeat_dot_min_area_deg2 =
+        common.get<double>("repeat_dot_min_area_deg2", t.common.repeat_dot_min_area_deg2);
 
     // lines.cpp
     const Reader lines{subsection(flat, "lines"), flat};
@@ -82,10 +82,8 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     t.split.tab_bar_coverage = split.get<double>("tab_bar_coverage", t.split.tab_bar_coverage);
     t.split.bar_cluster_gap_deg =
         split.get<double>("bar_cluster_gap_deg", t.split.bar_cluster_gap_deg);
-    t.split.bar_cluster_gap_px =
-        split.get<int>("bar_cluster_gap_px", t.split.bar_cluster_gap_px);
-    t.split.min_measure_width_px =
-        split.get<int>("min_measure_width_px", t.split.min_measure_width_px);
+    t.split.min_measure_width_deg =
+        split.get<double>("min_measure_width_deg", t.split.min_measure_width_deg);
     t.split.repeat_reach_deg = split.get<double>("repeat_reach_deg", t.split.repeat_reach_deg);
     t.split.repeat_dot_row_tol_deg =
         split.get<double>("repeat_dot_row_tol_deg", t.split.repeat_dot_row_tol_deg);
@@ -107,8 +105,8 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     // meta.cpp：系统 header
     const Reader header{subsection(flat, "header"), flat};
     t.header.region_ratio = header.get<double>("header_region_ratio", t.header.region_ratio);
-    t.header.left_run_min_px =
-        header.get<int>("header_left_run_min_px", t.header.left_run_min_px);
+    t.header.left_run_min_deg =
+        header.get<double>("header_left_run_min_deg", t.header.left_run_min_deg);
     t.header.band_pad_deg = header.get<double>("header_band_pad_deg", t.header.band_pad_deg);
     t.header.window_deg = header.get<double>("header_window_deg", t.header.window_deg);
     t.header.start_gap_deg = header.get<double>("header_start_gap_deg", t.header.start_gap_deg);
@@ -116,8 +114,6 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     t.header.end_pad_deg = header.get<double>("header_end_pad_deg", t.header.end_pad_deg);
     t.header.block_min_area_deg2 =
         header.get<double>("header_block_min_area_deg2", t.header.block_min_area_deg2);
-    t.header.line_row_pad_px =
-        header.get<int>("header_line_row_pad_px", t.header.line_row_pad_px);
     t.header.clef_min_width_deg =
         header.get<double>("clef_min_width_deg", t.header.clef_min_width_deg);
     t.header.clef_max_width_deg =
@@ -128,8 +124,8 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
         header.get<double>("clef_dot_max_deg", t.header.clef_dot_max_deg);
     t.header.clef_dot_min_height_deg =
         header.get<double>("clef_dot_min_height_deg", t.header.clef_dot_min_height_deg);
-    t.header.clef_dot_min_area =
-        header.get<int>("clef_dot_min_area", t.header.clef_dot_min_area);
+    t.header.clef_dot_min_area_deg2 =
+        header.get<double>("clef_dot_min_area_deg2", t.header.clef_dot_min_area_deg2);
     t.header.clef_dot_reach_deg =
         header.get<double>("clef_dot_reach_deg", t.header.clef_dot_reach_deg);
     t.header.key_run_min_width_deg =
@@ -165,8 +161,8 @@ void load_marks_options(SkeletonOptions& options, const common::Json& flat) {
     // marks.cpp
     const Reader marks{subsection(flat, "marks"), flat};
     t.marks.bar_coverage = marks.get<double>("mark_bar_coverage", t.marks.bar_coverage);
-    t.marks.bar_column_merge_px =
-        marks.get<int>("mark_bar_column_merge_px", t.marks.bar_column_merge_px);
+    t.marks.bar_column_merge_deg =
+        marks.get<double>("mark_bar_column_merge_deg", t.marks.bar_column_merge_deg);
     t.marks.repeat_gap_deg = marks.get<double>("mark_repeat_gap_deg", t.marks.repeat_gap_deg);
     t.marks.repeat_dot_row_tol_deg =
         marks.get<double>("mark_repeat_dot_row_tol_deg", t.marks.repeat_dot_row_tol_deg);
@@ -181,7 +177,7 @@ void load_marks_options(SkeletonOptions& options, const common::Json& flat) {
         marks.get<double>("mark_beat_type_digit_accept", t.marks.beat_type_digit_accept);
     t.marks.stroke_peak_ratio =
         marks.get<double>("mark_stroke_peak_ratio", t.marks.stroke_peak_ratio);
-    t.marks.stroke_merge_px = marks.get<int>("mark_stroke_merge_px", t.marks.stroke_merge_px);
+    t.marks.stroke_merge_deg = marks.get<double>("mark_stroke_merge_deg", t.marks.stroke_merge_deg);
     t.marks.stroke_min_width_deg =
         marks.get<double>("mark_stroke_min_width_deg", t.marks.stroke_min_width_deg);
     t.marks.stroke_max_width_deg =
@@ -292,7 +288,7 @@ void load_count_options(SkeletonOptions& options, const common::Json& flat) {
     t.count.digit_accept = count.get<double>("count_digit_accept", t.count.digit_accept);
     t.count.hole_centroid_tol =
         count.get<double>("count_hole_centroid_tol", t.count.hole_centroid_tol);
-    t.count.bottom_clear_px = count.get<int>("count_bottom_clear_px", t.count.bottom_clear_px);
+    t.count.bottom_clear_deg = count.get<double>("count_bottom_clear_deg", t.count.bottom_clear_deg);
     t.count.merge_gap_deg = count.get<double>("count_merge_gap_deg", t.count.merge_gap_deg);
     t.count.merge_dy_deg = count.get<double>("count_merge_dy_deg", t.count.merge_dy_deg);
     t.count.merge_dh_ratio = count.get<double>("count_merge_dh_ratio", t.count.merge_dh_ratio);
@@ -305,8 +301,7 @@ void load_count_options(SkeletonOptions& options, const common::Json& flat) {
         count.get<double>("count_bar_min_thickness_deg", t.count.bar_min_thickness_deg);
     t.count.bar_max_glyph_ratio =
         count.get<double>("count_bar_max_glyph_ratio", t.count.bar_max_glyph_ratio);
-    t.count.bar_row_pad_px = count.get<int>("count_bar_row_pad_px", t.count.bar_row_pad_px);
-    t.count.line_row_pad_px = count.get<int>("count_line_row_pad_px", t.count.line_row_pad_px);
+    t.count.bar_row_pad_deg = count.get<double>("count_bar_row_pad_deg", t.count.bar_row_pad_deg);
 }
 
 void load_video_options(SkeletonOptions& options, const common::Json& flat) {

@@ -62,7 +62,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                              : x_left + header_window_px(gray, x_left, deg, thresholds)) +
             3);
     const InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, lines,
-                                  thresholds.header.line_row_pad_px, true);
+                                  thresholds.common.line_row_pad_px, true);
     if (band.empty()) {
         result.warnings.push_back(
             {"header_invalid", "header band is empty after clipping", std::nullopt});
@@ -135,7 +135,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         const InkBand dots_band =
             ink_band(gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
                      static_cast<int>(std::lround(staff_bottom)) + 1, lines,
-                     thresholds.header.line_row_pad_px, true);
+                     thresholds.common.line_row_pad_px, true);
         int dots = 0;
         // 点对属于谱号字形：clef_box 要包住冒号，否则 header 切线会落在谱号和点之间，
         // 裁片把谱号切掉、冒号留在第一格（实测 gallery/yuai 每系统首格）。
@@ -155,7 +155,10 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                     dot_weight = 2;
                 }
             }
-            if (!dot || component.area < thresholds.header.clef_dot_min_area) {
+            if (!dot ||
+                component.area <
+                    static_cast<int>(std::lround(
+                        thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
                 continue;
             }
             dots += dot_weight;
@@ -373,7 +376,9 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
     }
     const double deg = system.deg;
     const int x_left =
-        staff_left_edge(gray, cut, system.staff_lines, thresholds.header.left_run_min_px);
+        staff_left_edge(gray, cut, system.staff_lines,
+                    std::max(1, static_cast<int>(std::lround(
+                                    thresholds.header.left_run_min_deg * system.deg))));
     int staff_row_count = 0;
     for (const SystemRow& row : system.rows) {
         if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {

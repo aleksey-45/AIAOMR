@@ -135,7 +135,7 @@ Canvas normalize_glyph(const cv::Mat& mask);
 Canvas normalize_soft(const cv::Mat& gray_patch);
 float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm);
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.count.line_row_pad_px。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.common.line_row_pad_px。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines,
                                     const SkeletonThresholds& thresholds);

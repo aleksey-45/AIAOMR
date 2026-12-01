@@ -191,7 +191,7 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm) {
     return dot / (values_norm * tmpl_norm);
 }
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.count.line_row_pad_px。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.common.line_row_pad_px。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines,
                                     const SkeletonThresholds& thresholds) {
@@ -211,8 +211,8 @@ std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1
     }
     for (const float line : staff_lines) {
         const int row = static_cast<int>(std::lround(line)) - y0;
-        for (int delta = -thresholds.count.line_row_pad_px;
-             delta <= thresholds.count.line_row_pad_px; ++delta) {
+        for (int delta = -thresholds.common.line_row_pad_px;
+             delta <= thresholds.common.line_row_pad_px; ++delta) {
             const int target = row + delta;
             if (target >= 0 && target < mask.rows) {
                 mask.row(target).setTo(0);

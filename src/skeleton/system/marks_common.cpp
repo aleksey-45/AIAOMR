@@ -189,7 +189,9 @@ std::vector<Stroke> glyph_strokes(const InkBand& band, const ColumnRun& run, dou
         if (group_start < 0) {
             group_start = offset;
             group_end = offset;
-        } else if (offset - group_end <= thresholds.marks.stroke_merge_px) {
+        } else if (offset - group_end <=
+                   std::max(1, static_cast<int>(std::lround(
+                                   thresholds.marks.stroke_merge_deg * deg)))) {
             group_end = offset;
         } else {
             groups.emplace_back(group_start, group_end);

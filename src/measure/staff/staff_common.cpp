@@ -68,8 +68,7 @@ StaffLineThickness measure_staff_line_thickness_px(const cv::Mat& binary,
         return result;
     }
     // 谱线光栅厚度上限：<=0.25×行距（更厚的竖向 run 是符干/符头穿过，不是谱线）。
-    const int max_plausible =
-        std::clamp(static_cast<int>(std::lround(0.25 * spacing)), 3, 8);
+    const int max_plausible = std::max(1, static_cast<int>(std::lround(0.25 * spacing)));
     const int radius = max_plausible;
     const int step = std::max(1, binary.cols / 160);
     std::vector<double> samples;

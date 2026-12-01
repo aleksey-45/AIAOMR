@@ -27,15 +27,10 @@ namespace aiaomr::measure::detail {
 namespace {
 
 constexpr int kMinGraySpan = 8;
-// TAB 带上下各放宽 0.5 弦距（旧 v0 digit_scan._BAND_PAD_DEG 同值）。
-constexpr double kBandPadDeg = 0.5;
-// Hough 下限（px）：短弦距页面也不至于把噪声线当候选。
-constexpr int kMinLineLengthPx = 6;
 // Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段，
 // 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏），
 // 真正的 0.5 弦距长度闸在 filter_segment 里。
 constexpr double kHoughMinLengthRatio = 0.30;
-constexpr int kMinLineGapPx = 2;
 constexpr int kMinHoughVotes = 8;
 // 沿 Hough 线回采墨迹折线时，在预测 y 上下搜索的半宽（弦距）。
 constexpr double kInkTrackHalfWidthDeg = 0.18;
@@ -87,7 +82,7 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
     }
     const double length = std::hypot(static_cast<double>(dx), static_cast<double>(dy));
     const double min_length =
-        std::max(static_cast<double>(kMinLineLengthPx), thresholds.min_length_deg * spacing);
+        std::max(1.0, thresholds.min_length_deg * spacing);
     if (length < min_length) {
         return std::nullopt;
     }
@@ -245,24 +240,14 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
     std::memcpy(ink.data, ink_mask.data(), ink_mask.size());
 
     const int min_length_px = std::max(
-        kMinLineLengthPx,
-        static_cast<int>(std::lround(kHoughMinLengthRatio * spacing)));
+        1, static_cast<int>(std::lround(kHoughMinLengthRatio * spacing)));
     const int max_gap_px = std::max(
-        kMinLineGapPx, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
+        1, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
     const int votes = std::max(
         kMinHoughVotes, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
     std::vector<cv::Vec4i> segments;
     cv::HoughLinesP(ink, segments, 1.0, std::acos(-1.0) / 180.0, votes, min_length_px,
                     max_gap_px);
-    const bool debug_slides = std::getenv("AIAOMR_DEBUG_SLIDES") != nullptr;
-    if (debug_slides) {
-        std::fprintf(stderr, "[slides] band=%dx%d blocks=%zu hough=%zu\\n", width, height,
-                     blocks.size(), segments.size());
-        for (const TabBlock& block : blocks) {
-            std::fprintf(stderr, "[slides] block box=%d,%d,%d,%d\\n", block.box.x, block.box.y,
-                         block.box.width, block.box.height);
-        }
-    }
 
     // (block_index, side) → 该侧最长的一条；同长保留先出现者（Hough 顺序确定）。
     std::map<std::pair<int, bool>, std::pair<Segment, double>> best;
@@ -272,15 +257,7 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
         const std::optional<Segment> segment =
             filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
         if (!segment.has_value()) {
-            if (debug_slides) {
-                std::fprintf(stderr, "[slides] seg %d,%d-%d,%d rejected link/angle/len\\n",
-                             line[0], line[1], line[2], line[3]);
-            }
             continue;
-        }
-        if (debug_slides) {
-            std::fprintf(stderr, "[slides] seg %d,%d-%d,%d -> block %d left=%d\\n", line[0],
-                         line[1], line[2], line[3], block_index, side_left ? 1 : 0);
         }
         const double dx = static_cast<double>(segment->x2 - segment->x1);
         const double dy = static_cast<double>(segment->y2 - segment->y1);
@@ -408,10 +385,10 @@ std::vector<TabSlide> detect_tab_slides(const common::Image& image,
     const int cut = (minimum + maximum) / 2;
     const int band_top = std::max(
         0, static_cast<int>(std::lround(static_cast<double>(tab_lines.front()) -
-                                        kBandPadDeg * spacing)));
+                                        thresholds.tab_digits.band_pad_deg * spacing)));
     const int band_bottom =
         std::min(height, static_cast<int>(std::lround(static_cast<double>(tab_lines.back()) +
-                                                      kBandPadDeg * spacing)) +
+                                                      thresholds.tab_digits.band_pad_deg * spacing)) +
                              1);
     if (band_bottom - band_top < 3) {
         return {};

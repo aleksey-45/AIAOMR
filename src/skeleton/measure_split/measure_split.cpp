@@ -96,7 +96,7 @@ bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int
         const int height = stats.at<int>(index, cv::CC_STAT_HEIGHT);
         const int area = stats.at<int>(index, cv::CC_STAT_AREA);
         if (width > max_side || height > max_side ||
-            area < thresholds.common.repeat_dot_min_area) {
+            area < static_cast<int>(std::lround(thresholds.common.repeat_dot_min_area_deg2 * deg * deg))) {
             continue;
         }
         const double center_y = static_cast<double>(stats.at<int>(index, cv::CC_STAT_TOP)) +
@@ -312,9 +312,8 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         boxes.push_back(common::Rect{x0, system.top, x1 - x0, system.bottom - system.top});
         return boxes;
     }
-    const int cluster_gap = std::max(
-        thresholds.split.bar_cluster_gap_px,
-        static_cast<int>(std::lround(thresholds.split.bar_cluster_gap_deg * system.deg)));
+    const int cluster_gap =
+        std::max(1, static_cast<int>(std::lround(thresholds.split.bar_cluster_gap_deg * system.deg)));
     const std::vector<Cluster> clusters = cluster_runs(runs, cluster_gap);
 
     std::vector<int> dividers;
@@ -338,7 +337,7 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     for (std::size_t index = 1; index < dividers.size(); ++index) {
         const int left = dividers[index - 1];
         const int right = dividers[index];
-        if (right - left < thresholds.split.min_measure_width_px) {
+        if (right - left < std::max(1, static_cast<int>(std::lround(thresholds.split.min_measure_width_deg * system.deg)))) {
             continue;
         }
         boxes.push_back(

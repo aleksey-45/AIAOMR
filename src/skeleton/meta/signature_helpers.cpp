@@ -35,7 +35,7 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
     const int y0 = static_cast<int>(std::lround(staff_top));
     const int y1 = static_cast<int>(std::lround(staff_bottom)) + 1;
     const InkBand dots =
-        ink_band(gray, cut, x0, y0, x1, y1, lines, thresholds.header.line_row_pad_px, true);
+        ink_band(gray, cut, x0, y0, x1, y1, lines, thresholds.common.line_row_pad_px, true);
     for (const GlyphComponent& component : glyph_components(dots)) {
         const double width_deg = static_cast<double>(component.width) / deg;
         const double height_deg = static_cast<double>(component.height) / deg;
@@ -44,7 +44,9 @@ ClefDotScan scan_clef_dots(const Gray& gray, double cut, int clef_right, double 
             height_deg < thresholds.header.clef_dot_min_height_deg) {
             continue;
         }
-        if (component.area < thresholds.header.clef_dot_min_area) {
+        if (component.area <
+            static_cast<int>(
+                std::lround(thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
             continue;
         }
         ++scan.count;

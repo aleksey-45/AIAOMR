@@ -42,7 +42,9 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
             continue;
         }
         // 底边贴搜索带下边=字形连着谱线（高音/符干/加线），不是孤立计数大字。
-        if (glyph.rect.y + glyph.rect.height >= band_bottom - c.bottom_clear_px) {
+        if (glyph.rect.y + glyph.rect.height >=
+            band_bottom -
+                std::max(1, static_cast<int>(std::lround(c.bottom_clear_deg * deg)))) {
             continue;
         }
         CountGlyph item;

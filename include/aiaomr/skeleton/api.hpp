@@ -232,7 +232,8 @@ struct SkeletonThresholds {
     // split 与 marks 共用的反复圆点判据（同一语义，两处同值；拆分会导致行为漂移）。
     struct Common {
         double repeat_dot_max_deg{0.8};   // 圆点外接框长边上限（deg）
-        int repeat_dot_min_area{6};       // 圆点连通域面积下限（px^2）
+        double repeat_dot_min_area_deg2{0.015}; // 圆点连通域面积下限（deg^2；0.015deg²≈6px²@20deg）
+        int line_row_pad_px{1};            // 抹谱线行时每侧多抹的像素（px，抗锯齿）
         bool operator==(const Common&) const = default;
     } common;
 
@@ -251,8 +252,7 @@ struct SkeletonThresholds {
         double staff_bar_coverage{0.90};  // 五线带竖线贯穿率下限（0..1）
         double tab_bar_coverage{0.75};    // TAB 带竖线贯穿率下限（0..1）
         double bar_cluster_gap_deg{1.5};  // 同一小节线的多根竖线合并间距（deg）
-        int bar_cluster_gap_px{3};        // 合并间距的像素下限（px）
-        int min_measure_width_px{3};      // 最小小节框宽（px）
+        double min_measure_width_deg{0.15}; // 最小小节框宽（deg；0.15deg≈3px@20deg）
         double repeat_reach_deg{1.2};     // 反复圆点相对小节线簇的搜索半径（deg）
         double repeat_dot_row_tol_deg{0.4};   // 圆点中心到 1.5/2.5deg 行的容差（deg）
         double interior_margin_deg{0.25}; // 剔除系统首尾竖线的内缩量（deg）
@@ -274,21 +274,20 @@ struct SkeletonThresholds {
     // meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）。
     struct Header {
         double region_ratio{0.45};            // header 搜索窗宽上限占页剩余宽度比例（0..1）
-        int left_run_min_px{24};              // 系统左边线：谱线行上连续暗 run 的最小长度（px）；
-                                              // 页面边框/短装饰（1–2px）不算，跳过它们找真正的谱线起点
+        double left_run_min_deg{1.2};         // 系统左边线：谱线行连续暗 run 最小长度（deg；1.2deg≈24px@20deg）
+                                              // 页面边框/短装饰不算，跳过它们找真正的谱线起点
         double band_pad_deg{0.7};             // 谱带上下各留的 pad（deg）
         double window_deg{10.5};              // header 字形搜索窗宽（deg）
         double start_gap_deg{2.0};            // 首个字形离系统左边线的最大间隙（deg）
         double join_gap_deg{1.1};             // header 字形串内部水平间隙上限（deg）
         double end_pad_deg{0.4};              // 串右缘外扩 pad（deg）
         double block_min_area_deg2{0.02};     // header 墨块面积下限（deg^2）
-        int line_row_pad_px{1};               // 抹谱线行时每侧多抹的像素（px）
         double clef_min_width_deg{1.2};       // 谱号宽/高下限（deg）
         double clef_max_width_deg{3.2};
         double clef_min_height_deg{3.3};
         double clef_dot_max_deg{0.9};         // 谱号圆点外接框上限（deg）
         double clef_dot_min_height_deg{0.20};
-        int clef_dot_min_area{6};             // 圆点面积下限（px^2）
+        double clef_dot_min_area_deg2{0.015};       // 圆点面积下限（deg^2；0.015deg²≈6px²@20deg）
         double clef_dot_reach_deg{1.5};       // 圆点搜索窗：谱号右缘起（deg）
         double key_run_min_width_deg{0.2};    // 调号字形列段宽（deg）
         double key_run_max_width_deg{2.2};
@@ -309,7 +308,7 @@ struct SkeletonThresholds {
     // marks.cpp：小节线/反复/xN/ending/导航判据。
     struct Marks {
         double bar_coverage{0.85};            // 结构记号小节线贯穿率下限（0..1）
-        int bar_column_merge_px{2};           // 小节线列合并间隙（px）
+        double bar_column_merge_deg{0.1};      // 小节线列合并间隙（deg；0.1deg≈2px@20deg）
         double repeat_gap_deg{2.0};           // 小节线簇合并间距（deg）
         double repeat_dot_row_tol_deg{0.35};  // 圆点中心到 1.5/2.5deg 行的容差（deg）
         double repeat_dot_reach_deg{1.2};     // 圆点相对线簇的搜索半径（deg）
@@ -318,7 +317,7 @@ struct SkeletonThresholds {
         double text_digit_accept{0.75};       // 印刷小号数字模板分下限（0..1）
         double beat_type_digit_accept{0.75};  // 拍号数字模板分下限（0..1）
         double stroke_peak_ratio{0.60};       // 竖笔列投影峰值比例（0..1）
-        int stroke_merge_px{2};               // 相邻竖笔列合并间隙（px）
+        double stroke_merge_deg{0.1};          // 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg）
         double stroke_min_width_deg{0.06};    // 竖笔宽度带（deg）
         double stroke_max_width_deg{0.40};
         double stroke_pair_gap_deg{0.9};      // 双笔配对最大间距（deg）
@@ -411,7 +410,7 @@ struct SkeletonThresholds {
         double digit_max_aspect{1.05};
         double digit_accept{0.45};            // 模板分下限（0..1）
         double hole_centroid_tol{0.18};       // 最大内孔纵向重心容差（0..1）
-        int bottom_clear_px{2};               // 字形底边离搜索带底边的最小距离（px）
+        double bottom_clear_deg{0.1};          // 字形底边离搜索带底边的最小距离（deg；0.1deg≈2px@20deg）
         double merge_gap_deg{0.60};           // 两位数计数的合并间隙（deg）
         double merge_dy_deg{0.15};
         double merge_dh_ratio{0.10};
@@ -420,8 +419,7 @@ struct SkeletonThresholds {
         double bar_min_run_ratio{0.50};       // 粗条：行内最长连续墨迹/格宽下限（0..1）
         double bar_min_thickness_deg{0.20};   // 粗条：厚度下限（deg）；须明显厚于谱线光栅
         double bar_max_glyph_ratio{0.02};     // 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
-        int bar_row_pad_px{2};                // 谱线行 ±px 不计入粗条（px）
-        int line_row_pad_px{1};               // 擦谱线行时上下各扩的像素（px）
+        double bar_row_pad_deg{0.1};           // 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg）
         double video_cut_ratio{0.70};         // V：计数分段阈值 = cut * 该比例（0..1）
         double video_merge_gap_deg{0.80};     // V：两位数计数合并间隙（deg）
         double video_merge_dy_deg{0.25};

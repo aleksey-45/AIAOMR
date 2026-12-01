@@ -47,7 +47,7 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     root["video"]["video_printed_local_cut_offset"] = 20.0;
     root["video"]["video_printed_merged_max_digits"] = 3;
     root["video"]["video_printed_merged_window_max_ratio"] = 0.8;
-    root["common"]["repeat_dot_min_area"] = 9;
+    root["common"]["repeat_dot_min_area_deg2"] = 0.02;
     root["max_pages"] = 3;
     root["video_scale"] = true;
 
@@ -73,7 +73,7 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     CHECK(t.printed.video_local_cut_offset == 20.0);
     CHECK(t.printed.video_merged_digit_max_digits == 3);
     CHECK(t.printed.video_merged_digit_window_max_ratio == 0.8);
-    CHECK(t.common.repeat_dot_min_area == 9);
+    CHECK(t.common.repeat_dot_min_area_deg2 == Catch::Approx(0.02));
     // 未覆盖的键保持默认。
     CHECK(t.crop.max_crop_px == 6144);
 }
@@ -153,3 +153,5 @@ TEST_CASE("skeleton config: [skeleton] 不是 object → 全默认值", "[skelet
     REQUIRE(options.ok());
     CHECK(options.value() == skeleton::SkeletonOptions{});
 }
+
+
