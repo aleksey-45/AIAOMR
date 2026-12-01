@@ -15,7 +15,9 @@
 #include <utility>
 #include <vector>
 
-#include "../internal.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+#include "../internal/image.hpp"
 
 namespace aiaomr::skeleton::detail {
 

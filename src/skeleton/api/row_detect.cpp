@@ -1,4 +1,5 @@
 #include "internal.hpp"
+#include "../internal/row_order.hpp"
 
 #include <algorithm>
 #include <cmath>

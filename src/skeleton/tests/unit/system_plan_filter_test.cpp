@@ -10,7 +10,9 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "assertions.hpp"
 #include "../support.hpp"
-#include "../../internal.hpp"
+#include "../../internal/image.hpp"
+#include "../../internal/row_order.hpp"
+#include "../../internal/system_detect.hpp"
 
 using aiaomr::skeleton::test_support::blank_page;
 using aiaomr::skeleton::test_support::plot_hline;

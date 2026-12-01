@@ -12,7 +12,8 @@
 #include <optional>
 #include <vector>
 
-#include "../../internal.hpp"
+#include "../../internal/image.hpp"
+#include "../../internal/system_detect.hpp"
 
 namespace aiaomr::skeleton::detail::lines {
 

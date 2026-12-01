@@ -6,7 +6,7 @@
 
 #include "aiaomr/skeleton/api.hpp"
 #include "assertions.hpp"
-#include "../../internal.hpp"
+#include "../../internal/header.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;

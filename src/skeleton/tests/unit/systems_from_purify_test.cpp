@@ -11,7 +11,6 @@
 
 #include "aiaomr/skeleton/api.hpp"
 #include "assertions.hpp"
-#include "../../internal.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace purify = aiaomr::purify;

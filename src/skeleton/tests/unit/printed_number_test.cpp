@@ -11,7 +11,9 @@
 
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
-#include "../../internal.hpp"
+#include "../../internal/image.hpp"
+#include "../../internal/printed.hpp"
+#include "../../internal/system_detect.hpp"
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;

@@ -1,4 +1,5 @@
-#include "../internal.hpp"
+#include "../internal/image.hpp"
+#include "../internal/system_detect.hpp"
 
 #include <algorithm>
 #include <cmath>

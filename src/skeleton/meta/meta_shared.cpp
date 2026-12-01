@@ -1,4 +1,4 @@
-#include "../internal.hpp"
+#include "../internal/image.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "../system/marks.hpp"
+#include "../system/marks_common.hpp"
 
 namespace aiaomr::skeleton::detail {
 

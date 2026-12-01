@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "internal.hpp"
+#include "../internal/row_order.hpp"
 
 // skeleton 编排：按页/系统检测结构，逐格出裁片（measure_cell.cpp），最后收口 meta。
 // 页级收集在 page.cpp，V 行兜底在 recover.cpp，单行处理在 system_plan.cpp，

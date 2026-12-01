@@ -13,6 +13,8 @@
 
 #include "marks_common.hpp"
 
+#include "../internal/structure_marks.hpp"
+
 namespace aiaomr::skeleton::detail {
 
 // 1) 全系统竖线 → 线簇 → 每个 box 左/右缘的 BarlineHit；追加到 marks.barlines 并稳定排序。

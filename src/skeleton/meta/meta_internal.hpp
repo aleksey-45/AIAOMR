@@ -3,12 +3,14 @@
 // meta 子模块内部共享（非 public）：header 字形候选、拍号字形读取 helper。
 // 由 meta.cpp（系统 header）、meta_shared.cpp（字形候选/起点）、timesig.cpp（拍号事件）共用。
 
-#include "../internal.hpp"
-#include "../system/marks.hpp"
-
 #include <optional>
 #include <utility>
 #include <vector>
+
+#include "aiaomr/skeleton/api.hpp"
+
+#include "../internal/image.hpp"
+#include "../system/marks_common.hpp"
 
 namespace aiaomr::skeleton::detail {
 

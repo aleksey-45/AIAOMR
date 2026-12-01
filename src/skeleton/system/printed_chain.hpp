@@ -18,7 +18,11 @@
 
 #include <opencv2/core.hpp>
 
-#include "../internal.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+#include "../internal/image.hpp"
+#include "../internal/printed.hpp"
+#include "../internal/system_detect.hpp"
 
 namespace aiaomr::skeleton::detail {
 

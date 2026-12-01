@@ -5,7 +5,7 @@
 
 #include "catch_amalgamated.hpp"
 
-#include "../../internal.hpp"
+#include "../../internal/row_order.hpp"
 
 namespace detail = aiaomr::skeleton::detail;
 

@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "../internal.hpp"
+#include "../internal/image.hpp"
 
 namespace aiaomr::skeleton::test_support {
 

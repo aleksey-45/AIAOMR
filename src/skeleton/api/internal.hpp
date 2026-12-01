@@ -15,7 +15,13 @@
 #include <string>
 #include <vector>
 
-#include "../internal.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+#include "../internal/header.hpp"
+#include "../internal/image.hpp"
+#include "../internal/printed.hpp"
+#include "../internal/structure_marks.hpp"
+#include "../internal/system_detect.hpp"
 
 namespace aiaomr::skeleton {
 
