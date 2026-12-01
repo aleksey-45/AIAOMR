@@ -13,12 +13,15 @@
 namespace aiaomr::skeleton::detail {
 
 // 找上/下两个谱带之间整行无墨的分隔行；返回页面 y，-1 表示没有。
+// 小节线/反复记号会竖穿 staff–TAB 间隙，首格的左小节线还常贴着 cell 左缘；判断“整行无墨”
+// 时忽略最左/最右 5px（小节线宽度余量），否则这类格永远找不到行间空白行。
 int find_blank_split(const Gray& gray, const common::Rect& box,
                      const std::vector<float>& upper_lines, const std::vector<float>& lower_lines,
                      double cut) {
     if (upper_lines.empty() || lower_lines.empty() || gray.empty()) {
         return -1;
     }
+    constexpr int kEdgeIgnorePx = 5;
     const int x0 = std::clamp(box.x, 0, gray.width);
     const int x1 = std::clamp(box.x1(), 0, gray.width);
     const int y0 = std::max(0, static_cast<int>(std::ceil(upper_lines.back())) + 1);
@@ -26,13 +29,19 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     if (x1 <= x0 || y1 < y0) {
         return -1;
     }
+    int scan_x0 = x0;
+    int scan_x1 = x1;
+    if (x1 - x0 > 2 * kEdgeIgnorePx + 4) {
+        scan_x0 = x0 + kEdgeIgnorePx;
+        scan_x1 = x1 - kEdgeIgnorePx;
+    }
     int best_start = -1;
     int best_len = 0;
     int run_start = -1;
     for (int y = y0; y <= y1 + 1; ++y) {
         bool blank = y <= y1;
         if (blank) {
-            for (int x = x0; x < x1; ++x) {
+            for (int x = scan_x0; x < scan_x1; ++x) {
                 if (static_cast<double>(gray.at(x, y)) < cut) {
                     blank = false;
                     break;

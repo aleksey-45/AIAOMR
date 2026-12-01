@@ -61,6 +61,9 @@ struct SystemCore {
 // crop/crop.cpp：小节裁片框（横向裁边界装饰、纵向外扩）与 header 裁除。
 int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double cut,
                     const std::vector<float>& line_ys, int max_back_px);
+// TAB 谱号 "TAB"（竖排三字母）检测：返回 tab 行应左裁到的页面 x（0=未检出；用于系统首格裁片）。
+int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
+                   const std::vector<float>& tab_lines);
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box,
                                double max_extend_deg, float deg, int page_height, double cut,
                                int y_min, int y_max);

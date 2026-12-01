@@ -11,11 +11,111 @@
 // 由 measure_cell.cpp 的 build_measure_cell 在裁出整格后调用。
 
 namespace aiaomr::skeleton::detail {
+
+// TAB 谱号 "TAB" 是竖排三个字母，纵向跨度约 2.5–3 倍 TAB 弦距；正常品数字形高约 1 倍弦距。
+// 按列投影找"首格左缘附近、够宽、纵向跨度 >= 2 倍弦距"的列段（小节线很窄会被宽度闸挡掉），
+// 返回该列段右缘 + 少量余量的页面 x（0=未检出）。
+int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
+                   const std::vector<float>& tab_lines) {
+    if (gray.empty() || tab_lines.size() < 2) {
+        return 0;
+    }
+    std::vector<double> gaps;
+    gaps.reserve(tab_lines.size() - 1);
+    for (std::size_t i = 1; i < tab_lines.size(); ++i) {
+        gaps.push_back(static_cast<double>(tab_lines[i]) - static_cast<double>(tab_lines[i - 1]));
+    }
+    std::sort(gaps.begin(), gaps.end());
+    const double spacing = gaps.empty() ? 0.0 : gaps[gaps.size() / 2];
+    if (spacing <= 1.0) {
+        return 0;
+    }
+    const int top =
+        std::max(0, static_cast<int>(std::floor(tab_lines.front() - 0.6 * spacing)));
+    const int bottom = std::min(
+        gray.height, static_cast<int>(std::ceil(tab_lines.back() + 0.6 * spacing)) + 1);
+    if (bottom - top < 4) {
+        return 0;
+    }
+    const int x0 = std::clamp(box.x, 0, gray.width);
+    const int x1 = std::min(
+        {gray.width, box.x1(), x0 + static_cast<int>(std::lround(4.0 * spacing))});
+    if (x1 - x0 < 4) {
+        return 0;
+    }
+    // 抹掉 TAB 弦线行，避免五线/弦线把竖排字母在列投影上连成一整条。
+    std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
+    for (const float line_y : tab_lines) {
+        const int center = static_cast<int>(std::lround(line_y));
+        for (int y = center - 2; y <= center + 2; ++y) {
+            if (y >= 0 && y < gray.height) {
+                line_rows[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    const int columns = x1 - x0;
+    std::vector<int> column_top(static_cast<std::size_t>(columns), -1);
+    std::vector<int> column_bottom(static_cast<std::size_t>(columns), -1);
+    for (int i = 0; i < columns; ++i) {
+        const int x = x0 + i;
+        for (int y = top; y < bottom; ++y) {
+            if (line_rows[static_cast<std::size_t>(y)] != 0) {
+                continue;
+            }
+            if (gray.at(x, y) < cut) {
+                if (column_top[static_cast<std::size_t>(i)] < 0) {
+                    column_top[static_cast<std::size_t>(i)] = y;
+                }
+                column_bottom[static_cast<std::size_t>(i)] = y;
+            }
+        }
+    }
+    const int min_glyph_width = std::max(3, static_cast<int>(std::lround(0.35 * spacing)));
+    const int max_glyph_width = std::max(min_glyph_width + 1,
+                                         static_cast<int>(std::lround(1.6 * spacing)));
+    const int near_left_limit =
+        x0 + static_cast<int>(std::lround(2.0 * spacing));
+    int run_start = -1;
+    for (int i = 0; i <= columns; ++i) {
+        const bool inked = i < columns && column_top[static_cast<std::size_t>(i)] >= 0;
+        if (inked) {
+            if (run_start < 0) {
+                run_start = i;
+            }
+            continue;
+        }
+        if (run_start < 0) {
+            continue;
+        }
+        const int run_end = i - 1;
+        const int width = run_end - run_start + 1;
+        int run_top = gray.height;
+        int run_bottom = -1;
+        for (int j = run_start; j <= run_end; ++j) {
+            run_top = std::min(run_top, column_top[static_cast<std::size_t>(j)]);
+            run_bottom = std::max(run_bottom, column_bottom[static_cast<std::size_t>(j)]);
+        }
+        const int extent = run_bottom - run_top + 1;
+        const bool candidate = x0 + run_start <= near_left_limit && width >= min_glyph_width &&
+                               width <= max_glyph_width &&
+                               static_cast<double>(extent) >= 2.0 * spacing;
+        if (candidate) {
+            const int cut_x = x0 + run_end + 1 + 2;
+            if (cut_x > box.x + 1 && cut_x < box.x1()) {
+                return cut_x;
+            }
+        }
+        run_start = -1;
+    }
+    return 0;
+}
+
 namespace {
 
 // 兼容旧路径：staff/TAB 之间找整行无墨分隔；单 staff+tab 行为不变。
 void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
-                           const common::Rect& box, SkeletonResult& result, MeasureCrop& measure) {
+                           const common::Rect& box, std::size_t box_index, SkeletonResult& result,
+                           MeasureCrop& measure) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
@@ -60,17 +160,43 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
         for (const float y : system.tab_lines) {
             measure.tab_lines.push_back(y - static_cast<float>(measure.tab_box.y));
         }
+        // 系统首格：TAB 行左缘的 "TAB" 谱号字样裁掉，measure 只应看到品数。
+        if (box_index == 0) {
+            const int clef_cut = tab_clef_cut_x(gray, cut, box, system.tab_lines);
+            if (clef_cut > measure.tab_box.x) {
+                const int tab_right = measure.tab_box.x1();
+                measure.tab_box.width = tab_right - clef_cut;
+                measure.tab_box.x = clef_cut;
+                measure.tab_local_box.x = clef_cut - box.x;
+                measure.tab_local_box.width = tab_right - clef_cut;
+                if (ctx.keep_sub_images) {
+                    measure.tab_image = crop_image(ctx.page_image, measure.tab_box);
+                }
+            }
+        }
         return;
     }
     add_warning(result, "score_split_no_blank", "no ink-free row between staff and TAB", box);
     for (const float y : system.tab_lines) {
         measure.tab_lines.push_back(y - static_cast<float>(box.y));
     }
+    // 切分失败时 measure 用整格图；首格仍要裁掉 TAB 谱号字样，否则字母会被当成品数。
+    if (box_index == 0) {
+        const int clef_cut = tab_clef_cut_x(gray, cut, box, system.tab_lines);
+        if (clef_cut > box.x && clef_cut < box.x1()) {
+            measure.tab_box = common::Rect{clef_cut, box.y, box.x1() - clef_cut, box.height};
+            measure.tab_local_box =
+                common::Rect{clef_cut - box.x, 0, box.x1() - clef_cut, box.height};
+            if (ctx.keep_sub_images) {
+                measure.tab_image = crop_image(ctx.page_image, measure.tab_box);
+            }
+        }
+    }
 }
 
 // 多行系统（如 staff+staff）：按行间留白切行裁片；无留白退到中线。
 void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signature_row_cut,
-                          const common::Rect& box, MeasureCrop& measure) {
+                          const common::Rect& box, std::size_t box_index, MeasureCrop& measure) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
@@ -108,6 +234,23 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         if (cut_x > row_box.x && cut_x < row_box.x1()) {
             row_box.width = row_box.x1() - cut_x;
             row_box.x = cut_x;
+        }
+    }
+    // 系统首格：TAB 行左缘的 "TAB" 谱号字样裁掉（与单行路径同一条检测）。
+    if (box_index == 0) {
+        for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index) {
+            if (system.rows[row_index].kind != RowKind::kTab) {
+                continue;
+            }
+            common::Rect& row_box = row_boxes[row_index];
+            const int clef_cut =
+                tab_clef_cut_x(gray, cut, row_box, system.rows[row_index].lines);
+            if (clef_cut > row_box.x && clef_cut < row_box.x1()) {
+                const int row_right = row_box.x1();
+                row_box.width = row_right - clef_cut;
+                row_box.x = clef_cut;
+            }
+            break;
         }
     }
     for (std::size_t row_index = 0; row_index < system.rows.size(); ++row_index) {
@@ -194,14 +337,15 @@ void attach_slide_margins(const CellContext& ctx, MeasureCrop& measure) {
 } // namespace
 
 void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
-                       const common::Rect& box, SkeletonResult& result, MeasureCrop& measure) {
+                       const common::Rect& box, std::size_t box_index, SkeletonResult& result,
+                       MeasureCrop& measure) {
     const SystemCore& system = ctx.system;
     const bool legacy_pair = system.rows.size() == 2 && system.rows[0].kind == RowKind::kStaff &&
                              system.rows[1].kind == RowKind::kTab;
     if (legacy_pair) {
-        fill_legacy_pair_rows(ctx, signature_row_cut, box, result, measure);
+        fill_legacy_pair_rows(ctx, signature_row_cut, box, box_index, result, measure);
     } else {
-        fill_multi_row_crops(ctx, signature_row_cut, box, measure);
+        fill_multi_row_crops(ctx, signature_row_cut, box, box_index, measure);
     }
     attach_slide_margins(ctx, measure);
 }

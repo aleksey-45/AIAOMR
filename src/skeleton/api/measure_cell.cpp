@@ -359,7 +359,7 @@ bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& meas
     measure.image = std::move(cell_crop.image);
     fill_measure_meta(ctx, box_index, cell_crop.box, measure_index, expected_printed, result,
                       measure);
-    fill_measure_rows(ctx, signature_row_cut, cell_crop.box, result, measure);
+    fill_measure_rows(ctx, signature_row_cut, cell_crop.box, box_index, result, measure);
     return true;
 }
 

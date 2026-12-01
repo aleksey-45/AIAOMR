@@ -72,8 +72,10 @@ bool build_measure_cell(const CellContext& ctx, std::size_t box_index, int& meas
                         int& expected_printed, SkeletonResult& result, MeasureCrop& measure);
 
 // 按系统行切分已裁出的单格（staff+TAB 或 staff 多行）：填 rows/兼容字段/子裁片与 slide 邻域。
+// box_index=0 表示系统首格：TAB 行左缘的 "TAB" 谱号字样在这里裁掉（不进 measure）。
 void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
-                       const common::Rect& box, SkeletonResult& result, MeasureCrop& measure);
+                       const common::Rect& box, std::size_t box_index, SkeletonResult& result,
+                       MeasureCrop& measure);
 
 // --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
 
