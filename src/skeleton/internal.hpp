@@ -220,6 +220,8 @@ struct RowHeader {
     bool time_explicit{false};
     int time_right{0};             // 该行拍号右缘 x；0=未定位
     int header_right{0};           // 该行建议 header 切线（页面坐标）
+    int header_string_right{0};    // 左侧 header 字形串右缘（页坐标，含 end_pad；0=未定位）
+                                   // 角色识别（谱号/调号/拍号）失败时用它兜住调号/拍号字形
     // 字形外接框（页面坐标；空=未检出）。review 按真实框画签名，不再按三等分猜位置。
     common::Rect clef_box;
     common::Rect key_box;

@@ -50,6 +50,13 @@
   按 `BarlineMark` 类型把裁切量补到 `marks.repeat_dot_reach_deg + 0.8` deg。
 header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左缘装饰裁切**：左缘是 header 右缘、
 不是小节线，再跑装饰裁切会把紧贴左缘的首个音符切掉（hanabi 视频帧实测）。
+- header 整格切线被 TAB 带挡列时退回**只切 staff 行**：staff 切线提案放宽到“左侧 header 字形串右缘”
+  （`RowHeader.header_string_right`，含未识别出字形框的调号/拍号），仍只落在空白列；TAB 行不动。
+- **staff/TAB 分隔行**（`find_blank_split`）：判断“整行无墨”时忽略最左/最右各 5px（边缘小节线），
+  并忽略**贯穿间隙 ≥70% 行的竖直结构**（小节线/反复线，含 V 帧里被 p80-60 阈当墨迹的浅灰小节线）；
+  符干/符梁只穿过间隙一段，仍按墨迹，避免从符干中间切。
+- **TAB 谱号裁切**：系统首格 TAB 行左缘的竖排 “TAB” 字样（`tab_clef_cut_x`：列投影 + 纵向跨度
+  ≥2×弦距 + 宽度闸）裁到谱号右缘，measure 只读品数；切分失败时也建 `tab_box/tab_image` 供 measure 用。
 - **系统内签名字形裁切**：逐小节左缘检测到的换调/换谱号/换拍号字形（§3.2）优先整格左移（切线必须在
   staff+TAB 带都无墨的空白列）；整格切不动时**只切 staff 行**（签名只在 staff 带，TAB 行保持原样，
   避免切掉 TAB 字样/首音数字），切不动就保留并记 `signature_crop_unsafe`。header 整格切线被 TAB 带

@@ -25,6 +25,7 @@ struct BandHeader {
     bool time_explicit{false};
     int time_right{0};
     int header_right{0};
+    int header_string_right{0};
     common::Rect clef_box;
     common::Rect key_box;
     common::Rect time_box;
@@ -327,6 +328,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     }
     clef_key_right = std::max(clef_key_right, key_right);
     result.clef_key_right = std::max(0, clef_key_right);
+    result.header_string_right = std::max(0, fallback_right);
     int proposal = -1;
     const int role_right = std::max(clef_key_right, timesig_right);
     if (role_right >= 0) {
@@ -417,6 +419,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         row_header.time_explicit = band_header.time_explicit;
         row_header.time_right = band_header.time_right;
         row_header.header_right = band_header.header_right;
+        row_header.header_string_right = band_header.header_string_right;
         row_header.clef_box = band_header.clef_box;
         row_header.key_box = band_header.key_box;
         row_header.time_box = band_header.time_box;

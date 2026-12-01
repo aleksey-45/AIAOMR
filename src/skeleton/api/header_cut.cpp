@@ -35,6 +35,50 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
         scan_x0 = x0 + kEdgeIgnorePx;
         scan_x1 = x1 - kEdgeIgnorePx;
     }
+    // 竖穿 staff–TAB 间隙的竖直结构（小节线/反复线，含 V 帧里被 adaptive_cut 当墨迹的浅灰
+    // 小节线）不算“行内容”：否则这类格整行永远判不空。只按“贯穿间隙 ≥85% 行”判定，
+    // 音符符干/符梁只穿过一段，仍按墨迹处理，避免从符干中间切。
+    std::vector<uint8_t> line_rows(static_cast<std::size_t>(gray.height), 0);
+    for (std::size_t index = 0; index < upper_lines.size(); ++index) {
+        const int center = static_cast<int>(std::lround(upper_lines[index]));
+        for (int y = center - 2; y <= center + 2; ++y) {
+            if (y >= 0 && y < gray.height) {
+                line_rows[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    for (std::size_t index = 0; index < lower_lines.size(); ++index) {
+        const int center = static_cast<int>(std::lround(lower_lines[index]));
+        for (int y = center - 2; y <= center + 2; ++y) {
+            if (y >= 0 && y < gray.height) {
+                line_rows[static_cast<std::size_t>(y)] = 1;
+            }
+        }
+    }
+    const int gap_rows = y1 - y0 + 1;
+    std::vector<uint8_t> vertical(static_cast<std::size_t>(x1 - x0), 0);
+    for (int x = x0; x < x1; ++x) {
+        int ink_rows = 0;
+        int min_ink = 255;
+        for (int y = y0; y <= y1; ++y) {
+            if (line_rows[static_cast<std::size_t>(y)] != 0) {
+                continue;
+            }
+            const int value = gray.at(x, y);
+            if (static_cast<double>(value) < cut) {
+                ++ink_rows;
+                min_ink = std::min(min_ink, value);
+            }
+        }
+        // 贯穿大部分间隙的竖线：深色（UI/小节线）或浅灰（V 帧里的浅灰小节线，只在 cut
+        // 附近，比真墨迹浅很多）；音符符干只穿过一小段，不会命中。
+        const bool tall = ink_rows * 100 >= gap_rows * 70;
+        const bool faint_tall =
+            ink_rows * 100 >= gap_rows * 50 && min_ink >= static_cast<int>(cut) - 45;
+        if (tall || faint_tall) {
+            vertical[static_cast<std::size_t>(x - x0)] = 1;
+        }
+    }
     int best_start = -1;
     int best_len = 0;
     int run_start = -1;
@@ -42,6 +86,9 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
         bool blank = y <= y1;
         if (blank) {
             for (int x = scan_x0; x < scan_x1; ++x) {
+                if (vertical[static_cast<std::size_t>(x - x0)] != 0) {
+                    continue;
+                }
                 if (static_cast<double>(gray.at(x, y)) < cut) {
                     blank = false;
                     break;
@@ -121,12 +168,15 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
                                     : static_cast<int>(system.tab_lines.back()) + 1;
         std::vector<float> line_ys = system.staff_lines;
         line_ys.insert(line_ys.end(), system.tab_lines.begin(), system.tab_lines.end());
-        // 切线提案不能越过谱号/调号/拍号字形右缘：header_right 的串并兜底可能把首音
-        // 字形算进 header，直接按它找空白列会切进内容。
+        // 整格切线不能越过谱号/调号/拍号字形右缘：header_right 的串并兜底可能把首音
+        // 字形算进 header，直接按它找空白列会切进内容（含首 TAB 品数）。
         int glyph_right = 0;
+        int string_right = 0;
         for (const RowHeader& row : header.rows) {
             glyph_right =
                 std::max({glyph_right, row.clef_box.x1(), row.key_box.x1(), row.time_box.x1()});
+            // 左侧字形串右缘：V 上调号/拍号常识别不出字形框；只用于下面的 staff 行回退切线。
+            string_right = std::max(string_right, row.header_string_right);
         }
         // end_pad_deg 默认 0.4；本函数签名不带 thresholds，按默认值折算。
         const int end_pad = static_cast<int>(std::lround(0.4 * system.deg));
@@ -144,7 +194,11 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
             const int staff_top = static_cast<int>(std::lround(system.staff_lines.front()));
             const int staff_bottom = static_cast<int>(std::lround(system.staff_lines.back())) + 1;
             const int max_back = std::max(40, static_cast<int>(std::lround(3.0 * system.deg)));
-            const int staff_cut = safe_header_cut(gray, header_right_proposal, content.x, staff_top,
+            // staff 行回退切线：提案可放宽到左侧 header 字形串右缘（含未识别的调号/拍号），
+            // safe_header_cut 仍只落在空白列；TAB 行不动，所以不会切到首 TAB 品数。
+            const int staff_proposal =
+                string_right > 0 ? string_right + std::max(1, end_pad) : header_right_proposal;
+            const int staff_cut = safe_header_cut(gray, staff_proposal, content.x, staff_top,
                                                   staff_bottom, cut, system.staff_lines, max_back);
             const int box_left = boxes.empty() ? 0 : boxes.front().x;
             for (std::size_t row_index = 0; staff_cut > box_left && row_index < system.rows.size();
