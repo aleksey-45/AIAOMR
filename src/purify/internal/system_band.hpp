@@ -1,0 +1,27 @@
+#pragma once
+
+// purify/internal/system_band：系统带值类型（页面坐标）。
+// stitch 用带级 NCC 拼接，system 检测器直接产出这个类型；把它放在 internal/ 让两侧都只依赖
+// 值类型本身，避免 system 检测头反向 include stitch 头形成层内 include 环。
+
+#include <vector>
+
+namespace aiaomr::purify::detail {
+
+struct SystemBand {
+    int y0{0};      // 页面坐标，含上方印刷号/符干白边
+    int y1{0};      // 页面坐标，含 TAB 下方白边
+    int core_y0{0}; // 系统线块核心（仅五线+TAB），用于相邻帧 NCC 匹配
+    int core_y1{0};
+    int staff_lines{0}; // 五线块的行数（正常 5）
+    int tab_lines{0};   // TAB 块的行数（正常 4–6）；0 表示没检测到第二块
+    // 两个线块内部各线行的中心 y（自上而下）。布局配对按声明取用，避免二次扫描；
+    // 第二块不存在时 second_line_centers 为空。
+    std::vector<int> first_line_centers;
+    std::vector<int> second_line_centers;
+    int first_line{0};  // 带内第一根线（五线的最上线）的行号；被帧顶切时用来跳过残缺的行
+    long top_ink{0};    // 带上方白边里的墨迹量（超高音符/符梁；截断帧会偏少）
+    long bottom_ink{0}; // 带下方白边里的墨迹量
+};
+
+} // namespace aiaomr::purify::detail

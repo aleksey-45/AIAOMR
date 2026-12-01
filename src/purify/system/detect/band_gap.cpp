@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "../../internal/image_ops.hpp"
-#include "../../stitch/system.hpp"
+#include "../../internal/system_band.hpp"
 #include "../detect.hpp"
 
 namespace aiaomr::purify::detail {
