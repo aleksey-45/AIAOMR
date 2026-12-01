@@ -13,7 +13,6 @@ using namespace aiaomr::purify::test::system_merge;
 
 // 行模式（video_row）与 stitch_domain 显式分派：乱序帧打包、旧顺序路径等价。
 TEST_CASE("row mode: 乱序帧只保留完整行、跨帧去重后打包成页", "[purify][system][row]") {
-    CHECK(PurifyOptions{}.row_mode);
     const Image canvas = make_page_canvas();
     // 上帧含系统 0/1/2 完整、系统 3 只露 staff（TAB 被帧底切掉）；
     // 下帧从系统 1 的 TAB 尾巴开始，含系统 2/3/4 完整。两帧乱序输入。
@@ -77,7 +76,6 @@ TEST_CASE("stitch_domain 显式分派：ordered_sequence 走旧路径、video_ro
     const Image lower = crop_rows(canvas, 400, 1000);
     const std::vector<Image> ordered{upper, lower};
 
-    // ordered_sequence：直接旧顺序拼接，不产生行模式 warning、输出与 row_mode=false 一致。
     const StitchOutput auto_ordered = run_stitch_domain(ordered, StitchDomain::kOrderedSequence);
     CHECK(count_warnings(auto_ordered, "row_mode_packed") == 0);
     CHECK(count_warnings(auto_ordered, "row_partial_merged") == 0);

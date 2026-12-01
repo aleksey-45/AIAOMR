@@ -1,48 +1,25 @@
-# 输入净化层参数；所有可调值集中在这里，代码内默认值只用于测试。
-# 规范见 docs/spec/purify_spec.md §5。长度单位 px，角度单位 deg。
+# 净化层对外参数：只保留图像质量/尺度/拼接策略；运行期限与模式开关由 CLI 控制。
+# 单位：px（页面/输入尺寸）、deg（角度）；ratio 无量纲。
+
 [purify]
-# P 流程：是否去斜；只有 min_deskew_deg < |skew| <= max_deskew_deg 才旋转
+
+[purify.deskew]
 enable_deskew = true
 min_deskew_deg = 0.5
 max_deskew_deg = 5.0
-# normalize：3x3 中值去噪（可关闭）
+
+[purify.clean]
 enable_denoise = true
-# V/S：拼接最小重叠比例（相对较短帧高）
 min_overlap = 0.05
-# 单帧 UI/遮挡掩码覆盖率上限；超过记 mask_high_coverage warning
 max_ui_cover = 0.40
-# content 框外扩比例（相对页面最长边）
 content_margin = 0.01
-# 输入帧降采样最长边（0=4096 默认；CLI 类默认 P 8192、V/S 5120）
-input_max_side_px = 0
-# 输出页最长边（0=4096 默认）；超过则等比降采样（不放大）
-page_max_side_px = 0
-# 单次输出页数上限；超过截断并记 warning
-max_pages = 64
-# V/S 输入谱线间距上下界（task-82）：deg<20 放大到 20、deg>30 缩小到 30，界内不动；
-# 0=该方向关闭；缩放倍数上限默认 2.0。P 不读这两项：P 页内实测 staff 线距后统一到 20deg。
+
+[purify.scale]
 min_staff_spacing_px = 20.0
 max_staff_spacing_px = 30.0
-max_input_upscale = 2.0
-max_input_downscale = 2.0
-# V 行模式：先逐帧切完整系统行、跨帧去重（partial 行丢弃/warning），再把行打包成页；
-# 行顺序不保证，skeleton 会按每行印刷小节号排序。仅 V 的 system_stitch 路径生效。
-preserve_input_pages = true
-# V ordered_sequence：输入页边界=输出页边界（每个输入图/帧独立成页；同帧内仍按 max_side 切）。
-# 新前端有序图片默认开；旧滚动视频语料可设 false 恢复按 max_side 跨帧打包。
-music_roi_trim = false
-# 有序 V 前置清理（默认 false，保持旧 V 单元输出逐字节不变）：用谱线组检测 music ROI，
-# 裁掉 ROI 外标题/播放器/网页 UI，并用 UI profile 抹白 ROI 内 UI。新“强制有序图片”语料开启。
+
+[purify.stitch]
 stitch_domain = "ordered_sequence"
-# 输入域显式声明（M4；禁止按文件名/帧数猜）：scan | ordered_sequence | video_row。
-# ordered_sequence=已按捕获顺序排列的 V 截图，保持旧顺序拼接输出；video_row=视频截图逐行切分/去重。
-row_mode = true
-# 系统行（乐谱行）识别：是否产出 systems、是否重排成“只含乐谱行”的页。
-# 行结构来自 recognition 的 rows 声明（--rows，如 staff,tab），不在这里配置。
-# 契约见 docs/spec/purify_system_contract_spec.md。
-detect_systems = false
-restack = false
-# core 上下的冗余白边、号行额外留白、重排时带间空白（单位 deg，× 谱线间距）
 system_margin_deg = 1.2
 mark_margin_deg = 2.5
 restack_gap_deg = 2.0

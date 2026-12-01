@@ -103,7 +103,7 @@ void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
 - 单帧重载等价于 `frames={image}`。
 - 输入顺序即候选帧序；V/S 内部可重排，但 `source_id` 保留原顺序。
 - 不修改输入 image；返回新对象。
-- 所有参数来自 `configs/purify.toml`，代码默认值仅用于测试。
+- 几何/图像质量参数来自 `configs/purify.toml`；运行期限制与模式开关走 `PurifyOptions`/CLI。
 
 ## 3. 三类流程
 
@@ -229,50 +229,44 @@ segments → dedupe → stitch → crop → page
 
 ## 5. 参数（`configs/purify.toml`）
 
+只保留图像质量/尺度/拼接策略；运行期限制与模式开关由 CLI/PurifyOptions 控制。
+
+### `[purify.deskew]`
+
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `enable_deskew` | true | 是否去斜 |
 | `min_deskew_deg` | 0.5 | 小于不转 |
 | `max_deskew_deg` | 5.0 | 大于不转，记 warning |
-| `enable_denoise` | true | normalize：3x3 中值去噪（可关闭；关闭后只统一 RGB） |
+
+### `[purify.clean]`
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `enable_denoise` | true | 3x3 中值去噪 |
 | `min_overlap` | 0.05 | V/S 最小拼接重叠 |
 | `max_ui_cover` | 0.40 | 单帧 UI 覆盖率上限 |
 | `content_margin` | 0.01 | 内容框外扩 |
-| `input_max_side_px` | 0（=4096；P 8192/V 5120 由 CLI 类默认） | 输入帧降采样最长边 |
-| `page_max_side_px` | 0（=4096；P 8192/V 5120 由 CLI 类默认） | 输出页最长边 |
-| `min_staff_spacing_px` | 20.0 | **仅 V/S**：deg<min 放大到 min |
-| `max_staff_spacing_px` | 30.0 | **仅 V/S**：deg>max 缩小到 max |
-| `max_input_upscale` | 2.0 | V/S 放大倍数上限 |
-| `max_input_downscale` | 2.0 | V/S 缩小倍数上限 |
-| `max_pages` | 64 | 单次输出页数上限 |
-| `row_mode` | true | V system_stitch：先逐帧切完整系统行、跨帧去重、再打包成页（行序任意，skeleton 按印刷号排序）；有序输入会自动回旧拼接 |
-| `preserve_input_pages` | true | V `ordered_sequence`：输入页边界=输出页边界（每个输入图/帧独立成页；同帧内仍按 `max_side` 切） |
-| `music_roi_trim` | false | 有序 V 前置清理：裁掉谱线 ROI 外的标题/播放器/网页 UI，并抹白 ROI 内 UI（默认关，保持旧输出） |
-| `stitch_domain` | `"ordered_sequence"` | 输入域显式声明：`scan` / `ordered_sequence` / `video_row`（禁止按文件名/帧数猜） |
-| `detect_systems` | false | 产出 `pages[].systems`（系统行契约见 `purify_system_contract_spec.md`） |
-| `restack` | false | 重排成“只含乐谱行”的页；需要 `detect_systems` |
+
+### `[purify.scale]`
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `min_staff_spacing_px` | 20.0 | V/S：deg<min 放大到 min |
+| `max_staff_spacing_px` | 30.0 | V/S：deg>max 缩小到 max |
+
+### `[purify.stitch]`
+
+| 键 | 默认 | 说明 |
+|---|---|---|
+| `stitch_domain` | `"ordered_sequence"` | `scan` / `ordered_sequence` / `video_row` |
 | `system_margin_deg` | 1.2 | core 上下冗余白边（× deg） |
 | `mark_margin_deg` | 2.5 | core 上方为号行留的高度（× deg） |
 | `restack_gap_deg` | 2.0 | 重排时相邻 band 间空白（× deg） |
 
-注意（P0-3 相关）：
-- 页面尺寸预算只有两个显式口径（`max_side_px` 别名已删除）：`input_max_side_px` 只用于输入帧
-  降采样（`video_flow/scroll_flow` 的缩放上限与 API 入口预降采样；P 只做预降采样，页尺度由
-  §7.8.2 的页内测量决定），`page_max_side_px` 只用于输出页最长边（`page_finalize`/stitch 装页）。
-  两者 0 都表示 4096 默认；CLI 按 class 给显式默认（P 输入/页上限 8192、V/S 5120，
-  可用 `--input-max-side-px` / `--page-max-side-px` 或同名配置键覆盖），并写入 `purify.done`
-  事件的 `input_max_side_px`/`page_max_side_px`。
-- `evaluation_mode` 为 API 字段（默认 false）；configs/CLI 尚未接线，assessment 若要“降级门”
-  需显式设置该字段（由 CLI/assessment 任务负责）。
-- 配置解析统一走 `common::json_value`（strict 类型门）：bool/string/int/number 之间不做隐式
-  转换，坏类型回退默认值。旧 purify/recognition 的 `get<T>()` 会把 `2.5` 截断成 int，这一行为
-  已取消（现有配置均为正确类型，输出不变）。
-- 新增 warning codes：`page_split`、`page_scaled`、`page_scale_degraded`、`ui_cover_degraded`；
-  `report.degraded` 字段（additive，序列化接线待后续）。
-
-`original_png_dir` 不进 TOML：只由 CLI 在 `--dump/--review` 且 `restack=true` 时填入，
-用于把重排前的原页写成 `page_XXX.original.png`（原页不常驻内存）。`--detect-systems` /
-`--restack` 两个 CLI 开关与配置键取“或”，`--restack` 隐含 `--detect-systems`。
+运行期限（`input_max_side_px`/`page_max_side_px`/`max_pages`）、缩放倍数上限、
+`detect_systems`/`restack` 与 V 行模式/ROI 开关不再进 TOML；由 CLI 或
+`PurifyOptions` 显式设置。`configs/purify.toml` 不接受这些键。
 
 ## 6. 错误、警告与降级
 
@@ -406,7 +400,7 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 
 ## 7.5 有序 V 前置 ROI/UI 清理（默认关，显式开关）
 
-- 开关：`PurifyOptions.music_roi_trim` / configs `[purify] music_roi_trim`（默认 false；现有 V
+- 开关：`PurifyOptions.music_roi_trim`（默认 false；现有 V
   单元保持逐字节基线，新“强制有序图片”语料开启）。
 - 顺序：在 page grouping/stitch **之前**对每帧做前置清理；ordered_sequence 页序 = 输入页序，
   不做内容键重排。
@@ -429,7 +423,7 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 - 输出页尺寸仍必须 ≤ page_max_side_px：它是**结果尺寸上限**，不是跨帧累积预算；不允许“没到 page_max_side_px
   就继续拼下一帧”。页序 = 输入页序。
 - 页宽用该输入页自己的宽度（不再取所有帧全局 min）；不同宽输入各自成页、不静默裁窄。
-- 开关：`PurifyOptions.preserve_input_pages` / config `[purify] preserve_input_pages`（默认 true）。
+- 开关：`PurifyOptions.preserve_input_pages`（默认 true；运行期字段，不是 TOML 键）。
   旧视频滚动语料可设 false 恢复“按 page_max_side_px 跨帧打包”的旧行为。
 - 去重/覆盖逻辑保留；flush 后不把下一帧的行补回上一页。
 - 已知语义（TODO task-67 统一归一）：band 上下留白仍按源页高 6%/5%（最小 24/18px）而不是

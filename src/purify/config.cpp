@@ -11,6 +11,21 @@ const common::Json* section(const common::Json& config) {
     return table.is_object() ? &table : nullptr;
 }
 
+const common::Json* subsection(const common::Json& table, const char* name) {
+    if (!table.contains(name) || !table[name].is_object()) {
+        return nullptr;
+    }
+    return &table[name];
+}
+
+template <typename T>
+T value(const common::Json& table, const char* sub, const char* key, T fallback) {
+    if (const common::Json* child = subsection(table, sub); child != nullptr) {
+        return common::json_value<T>(*child, key, fallback);
+    }
+    return common::json_value<T>(table, key, fallback);
+}
+
 }  // namespace
 
 Result<PurifyOptions> load_options(const common::Json& config) {
@@ -19,29 +34,23 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     if (table == nullptr) {
         return options;
     }
-    options.enable_deskew = common::json_value<bool>(*table, "enable_deskew", options.enable_deskew);
-    options.enable_denoise = common::json_value<bool>(*table, "enable_denoise", options.enable_denoise);
-    options.min_deskew_deg = common::json_value<double>(*table, "min_deskew_deg", options.min_deskew_deg);
-    options.max_deskew_deg = common::json_value<double>(*table, "max_deskew_deg", options.max_deskew_deg);
-    options.min_overlap = common::json_value<double>(*table, "min_overlap", options.min_overlap);
-    options.max_ui_cover = common::json_value<double>(*table, "max_ui_cover", options.max_ui_cover);
-    options.content_margin = common::json_value<double>(*table, "content_margin", options.content_margin);
-    options.min_staff_spacing_px = common::json_value<double>(
-        *table, "min_staff_spacing_px", options.min_staff_spacing_px);
-    options.max_staff_spacing_px = common::json_value<double>(
-        *table, "max_staff_spacing_px", options.max_staff_spacing_px);
-    options.max_input_upscale =
-        common::json_value<double>(*table, "max_input_upscale", options.max_input_upscale);
-    options.max_input_downscale =
-        common::json_value<double>(*table, "max_input_downscale", options.max_input_downscale);
-    // 显式键：0 = 沿用 4096 默认（CLI 会按 class 覆盖）。
-    options.input_max_side_px =
-        common::json_value<int>(*table, "input_max_side_px", options.input_max_side_px);
-    options.page_max_side_px = common::json_value<int>(*table, "page_max_side_px", options.page_max_side_px);
-    options.max_pages = common::json_value<int>(*table, "max_pages", options.max_pages);
-    options.system_stitch = common::json_value<bool>(*table, "system_stitch", options.system_stitch);
-    options.row_mode = common::json_value<bool>(*table, "row_mode", options.row_mode);
-    const std::string domain = common::json_value<std::string>(*table, "stitch_domain", "ordered_sequence");
+
+    options.enable_deskew = value<bool>(*table, "deskew", "enable_deskew", options.enable_deskew);
+    options.min_deskew_deg = value<double>(*table, "deskew", "min_deskew_deg", options.min_deskew_deg);
+    options.max_deskew_deg = value<double>(*table, "deskew", "max_deskew_deg", options.max_deskew_deg);
+
+    options.enable_denoise = value<bool>(*table, "clean", "enable_denoise", options.enable_denoise);
+    options.min_overlap = value<double>(*table, "clean", "min_overlap", options.min_overlap);
+    options.max_ui_cover = value<double>(*table, "clean", "max_ui_cover", options.max_ui_cover);
+    options.content_margin = value<double>(*table, "clean", "content_margin", options.content_margin);
+
+    options.min_staff_spacing_px =
+        value<double>(*table, "scale", "min_staff_spacing_px", options.min_staff_spacing_px);
+    options.max_staff_spacing_px =
+        value<double>(*table, "scale", "max_staff_spacing_px", options.max_staff_spacing_px);
+
+    const std::string domain =
+        value<std::string>(*table, "stitch", "stitch_domain", "ordered_sequence");
     if (domain == "scan") {
         options.stitch_domain = StitchDomain::kScan;
     } else if (domain == "video_row") {
@@ -49,16 +58,12 @@ Result<PurifyOptions> load_options(const common::Json& config) {
     } else {
         options.stitch_domain = StitchDomain::kOrderedSequence;
     }
-    options.preserve_input_pages =
-        common::json_value<bool>(*table, "preserve_input_pages", options.preserve_input_pages);
-    options.music_roi_trim =
-        common::json_value<bool>(*table, "music_roi_trim", options.music_roi_trim);
-    options.detect_systems = common::json_value<bool>(*table, "detect_systems", options.detect_systems);
-    options.restack = common::json_value<bool>(*table, "restack", options.restack);
     options.system_margin_deg =
-        common::json_value<double>(*table, "system_margin_deg", options.system_margin_deg);
-    options.mark_margin_deg = common::json_value<double>(*table, "mark_margin_deg", options.mark_margin_deg);
-    options.restack_gap_deg = common::json_value<double>(*table, "restack_gap_deg", options.restack_gap_deg);
+        value<double>(*table, "stitch", "system_margin_deg", options.system_margin_deg);
+    options.mark_margin_deg =
+        value<double>(*table, "stitch", "mark_margin_deg", options.mark_margin_deg);
+    options.restack_gap_deg =
+        value<double>(*table, "stitch", "restack_gap_deg", options.restack_gap_deg);
     return options;
 }
 

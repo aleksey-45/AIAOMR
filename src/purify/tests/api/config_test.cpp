@@ -4,21 +4,15 @@
 
 using aiaomr::common::Json;
 
-TEST_CASE("load_options reads purify section", "[purify][config]") {
+TEST_CASE("load_options reads nested purify sections", "[purify][config]") {
     const Json config = Json::parse(R"({
         "purify": {
-            "enable_deskew": false,
-            "enable_denoise": false,
-            "min_deskew_deg": 0.7,
-            "max_deskew_deg": 4.0,
-            "min_overlap": 0.08,
-            "max_ui_cover": 0.5,
-            "content_margin": 0.02,
-            "input_max_side_px": 1024,
-            "page_max_side_px": 2048,
-            "max_pages": 8,
-            "system_stitch": true,
-            "row_mode": false
+            "deskew": {"enable_deskew": false, "min_deskew_deg": 0.7, "max_deskew_deg": 4.0},
+            "clean": {"enable_denoise": false, "min_overlap": 0.08,
+                      "max_ui_cover": 0.5, "content_margin": 0.02},
+            "scale": {"min_staff_spacing_px": 18.0, "max_staff_spacing_px": 32.0},
+            "stitch": {"stitch_domain": "scan", "system_margin_deg": 1.0,
+                       "mark_margin_deg": 2.0, "restack_gap_deg": 1.5}
         }
     })");
     auto options = aiaomr::purify::load_options(config);
@@ -30,11 +24,12 @@ TEST_CASE("load_options reads purify section", "[purify][config]") {
     REQUIRE(options.value().min_overlap == Catch::Approx(0.08));
     REQUIRE(options.value().max_ui_cover == Catch::Approx(0.5));
     REQUIRE(options.value().content_margin == Catch::Approx(0.02));
-    REQUIRE(options.value().input_max_side_px == 1024);
-    REQUIRE(options.value().page_max_side_px == 2048);
-    REQUIRE(options.value().max_pages == 8);
-    REQUIRE(options.value().system_stitch);
-    REQUIRE_FALSE(options.value().row_mode);
+    REQUIRE(options.value().min_staff_spacing_px == Catch::Approx(18.0));
+    REQUIRE(options.value().max_staff_spacing_px == Catch::Approx(32.0));
+    REQUIRE(options.value().stitch_domain == aiaomr::purify::StitchDomain::kScan);
+    REQUIRE(options.value().system_margin_deg == Catch::Approx(1.0));
+    REQUIRE(options.value().mark_margin_deg == Catch::Approx(2.0));
+    REQUIRE(options.value().restack_gap_deg == Catch::Approx(1.5));
 }
 
 TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
@@ -48,14 +43,19 @@ TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
     REQUIRE(aiaomr::purify::effective_input_max_side(options.value()) == 4096);
     REQUIRE(aiaomr::purify::effective_page_max_side(options.value()) == 4096);
     REQUIRE(options.value().max_pages == 64);
-    // 行模式默认开：乱序 V 截图不传任何开关也要走行模式（有序输入由运行时检测回旧路径）。
-    REQUIRE(options.value().row_mode);
+}
+
+TEST_CASE("load_options purify accepts legacy flat keys", "[purify][config]") {
+    const Json config = Json::parse(R"({"purify": {"min_deskew_deg": 0.8}})");
+    auto options = aiaomr::purify::load_options(config);
+    REQUIRE(options.ok());
+    REQUIRE(options.value().min_deskew_deg == Catch::Approx(0.8));
 }
 
 TEST_CASE("load_options purify ignores wrong types", "[purify][config]") {
-    const Json config = Json::parse(R"({"purify": {"page_max_side_px": "big"}})");
+    const Json config =
+        Json::parse(R"({"purify": {"clean": {"content_margin": "wide"}}})");
     auto options = aiaomr::purify::load_options(config);
     REQUIRE(options.ok());
-    REQUIRE(options.value().page_max_side_px == 0);
-    REQUIRE(aiaomr::purify::effective_page_max_side(options.value()) == 4096);
+    REQUIRE(options.value().content_margin == Catch::Approx(0.01));
 }

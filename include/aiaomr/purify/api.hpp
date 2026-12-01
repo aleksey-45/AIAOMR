@@ -157,7 +157,6 @@ struct PurifyOptions {
     // 印刷号排序）。只对 system_stitch 生效，默认开。默认还会先检测输入帧是否已按顺序
     // 排列（相邻帧系统带能可靠重叠/合并）：已有序输入自动回旧顺序拼接路径，保持逐字节
     // 既有输出；检测失败（乱序/缺帧）才真正走行模式。
-    bool row_mode{true};
     // 页面级 Mask 只服务 dump/review 证据（UI 区域叠加、report.coverage），下游层不读。
     // 默认不产：P 类本来恒全 0，V 类拼页用完即弃；开启后按页保留 1 B/px。
     // M4：输入域显式声明（CLI --stitch-domain / configs stitch_domain）。

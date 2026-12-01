@@ -1,4 +1,5 @@
 #include "../internal.hpp"
+#include "digits/internal.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,8 +9,7 @@ namespace aiaomr::measure::detail {
 namespace {
 
 // 线位允许少量越界：skeleton 裁片按 crop_margin_deg 外扩，线位是页面坐标减框顶，
-// 亚像素取整可能落到 [-1, h+1]；这里给 4px 余量，仍能抓住线位整体错位的坏裁片。
-constexpr double kLineEdgeTolerancePx = 4.0;
+// 亚像素取整可能落到 [-1, h+1]；容差按 0.2×TAB 弦距给，而不是固定 px。
 
 bool strictly_increasing(const std::vector<float>& lines) {
     for (std::size_t index = 1; index < lines.size(); ++index) {
@@ -39,8 +39,10 @@ LineGeometry check_line_geometry(const common::Image& image,
     if (!strictly_increasing(tab_lines)) {
         return {LineCheck::kFatal, "non_monotonic_lines"};
     }
-    const double top = -kLineEdgeTolerancePx;
-    const double bottom = static_cast<double>(image.height) + kLineEdgeTolerancePx;
+    const double spacing = tab_spacing(tab_lines);
+    const double tolerance = std::max(1.0, 0.2 * spacing);
+    const double top = -tolerance;
+    const double bottom = static_cast<double>(image.height) + tolerance;
     for (const float y : tab_lines) {
         if (static_cast<double>(y) < top || static_cast<double>(y) > bottom) {
             return {LineCheck::kFatal, "tab_lines_outside_crop"};

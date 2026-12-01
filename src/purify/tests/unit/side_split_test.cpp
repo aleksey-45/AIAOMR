@@ -21,7 +21,8 @@ TEST_CASE("purify side split: effective 值优先显式键、0 回退 4096 默�
     CHECK(effective_input_max_side(options) == 4096);
 }
 
-TEST_CASE("purify side split: config 解析新键", "[purify][config][split]") {
+TEST_CASE("purify side split: 侧边上限是运行期/CLI，不从 TOML 读取",
+          "[purify][config][split]") {
     const Json config = Json::parse(R"({
         "purify": {
             "input_max_side_px": 8192,
@@ -30,10 +31,10 @@ TEST_CASE("purify side split: config 解析新键", "[purify][config][split]") {
     })");
     const auto options = aiaomr::purify::load_options(config);
     REQUIRE(options.ok());
-    CHECK(options.value().input_max_side_px == 8192);
-    CHECK(options.value().page_max_side_px == 2048);
-    CHECK(effective_input_max_side(options.value()) == 8192);
-    CHECK(effective_page_max_side(options.value()) == 2048);
+    CHECK(options.value().input_max_side_px == 0);
+    CHECK(options.value().page_max_side_px == 0);
+    CHECK(effective_input_max_side(options.value()) == 4096);
+    CHECK(effective_page_max_side(options.value()) == 4096);
 }
 
 TEST_CASE("purify side split: 旧 max_side 键被忽略", "[purify][config][split]") {

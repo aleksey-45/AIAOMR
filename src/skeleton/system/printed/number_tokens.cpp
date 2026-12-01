@@ -17,8 +17,6 @@ namespace aiaomr::skeleton::detail::printed {
 namespace {
 
 // 拆字列墨谷判据的几何下限：太小的连通域不可能是两位数。
-constexpr int kMinSplitGlyphWidthPx = 4;
-constexpr int kMinSplitGlyphHeightPx = 2;
 
 // 号行搜索带（页面坐标）：上方宽搜带 + 所有格子的横向范围。
 struct NumberBand {
