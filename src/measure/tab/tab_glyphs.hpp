@@ -5,8 +5,7 @@ inline constexpr int kGlyphCanvasWidth = 16;
 inline constexpr int kGlyphCanvasHeight = 24;
 
 // TAB 数字字形分类（M3-TAB）：0-9 模板匹配 + 双闸（模板分下限 / 第一、第二名分差）。
-// 模板数据 = 16x24 旧印刷号二值模板（旧项目 hex；构造时额外生成膨胀 1/2 次变体）
-// + 实测软模板（truth 反推 k-means 变体）。
+// 模板数据 = 0-9 每类 3 个 16x24 软模板（1 中心 + 2 特殊变体）+ 闷音 X 3 个。
 // 归一化：bbox 二值 mask → 保持长宽比 area-average 缩放到 16x24（letterbox/padding 0）
 // → 居中 → 整张 5 抽头高斯 σ≈0.8 → L2 → cosine；详细口径见 tab_glyphs.cpp 文件头。
 // 内部头，只允许 src/measure/ 内 include。
@@ -65,12 +64,5 @@ private:
 // 等比 letterbox 到画布 + 5 抽头高斯模糊（σ≈0.8，与旧 v0 tab/glyphs.py::normalize 一致）。
 std::vector<float> normalize_glyph_mask(const std::vector<uint8_t>& mask, int mask_width,
                                         int mask_height, int canvas_width, int canvas_height);
-
-// 旧印刷号 0-9 的 16x24 二值位图（1=墨）；合成页工厂与模板绘制共用。
-const std::array<uint8_t, 16 * 24>& old_digit_bitmap(int digit);
-
-// 在 RGB 图上按目标高度画模板数字（最近邻放大，value=笔画灰度）；返回实际绘制框。
-common::Rect draw_digit_glyph(common::Image& image, int x, int y, int height_px, int digit,
-                              uint8_t value = 0);
 
 }  // namespace aiaomr::measure::detail

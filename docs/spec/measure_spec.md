@@ -107,23 +107,24 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
    （核 `[1,4,6,4,1]/16`，σ≈0.8，边缘复制）；padding 的 0 也参与卷积。
 6. **L2 归一**：`canvas / ||canvas||₂`；模板侧同样归一。
 7. **相似度**：cosine；每个数字取所有模板变体的最大值。双闸：`accept_min`（最高分下限，
-   默认 0.75）与 `margin_min`（第一/第二名分差下限，默认 **0.02**，沿用旧 v0 口径）
-   与 `margin_min`（第一名与第二名分差下限），两者都过才判该数字；否则原因码 + abstain 该块。
+   默认 0.75）与 `margin_min`（第一/第二名分差下限，默认 **0.02**，沿用旧 v0 口径），
+   两者都过才判该数字；否则原因码 + abstain 该块。
 
 模板数据格式（`src/measure/tab/tab_glyph_templates.*`）：
 
-- 规范化画布 **16×24、行优先**；旧项目二值模板 1 hex/像素，P 实测软模板 **2 hex/像素（6bit 灰度）**；
-- 旧模板来自 `archive/aiaomr-python-v0`（本地归档，不入库；二值、`dilate×2`）；P 软模板由 truth 反推标签 +
-  k-means（每数字 3 个变体）标定，来源与限制写在模板文件头；
-- **闷音 X**：和品数走同一条分类链（模板标签 10，模板来自同一批 SVG 资产 `x.svg`）。X 比数字更宽
-  更高（约 0.85–1.0 × 0.9–1.2 弦距），单独一条候选带（0.55–1.45 / 0.65–1.55 弦距、宽高比 ≤1.8），
-  且**不并进数字块**（波浪线/连音线也不进）；分类为 X 时块 `mute=true`、`value=0`（不猜品位，
-  JSON `mute:true`，evidence kind=`tab_mute`、label=`X`）。X 与数字混组 → 不猜（glyph_unreadable）。
-- **SVG 冷启动模板**：旧 v0 的 `assets/glyphs/*.svg`（本项目刻印样本矢量化，0–9，无第三方字体）
-  已迁入 `assets/glyphs/`，由 `tools/gen_tab_glyph_templates.py` 按同一 16×24 归一化流程生成
-  `src/measure/tab/tab_glyph_svg_templates.cpp`（0–9 各 1 个 soft 模板 + 1 个 thin 变体）；
-  P/V 分类都追加；模板按 48/64/80px 三种栅格化高度各生成 base + 腐蚀 thin 变体，V 追加 thin。
-  补齐了 V 软模板缺的 0/5/7（V truth 集无这些品位）。
+- 规范化画布 **16×24、行优先**、**2 hex/像素（6bit 灰度）**；数据每数字 **3 个**：
+  1 个中心模板 + 2 个差异较大的特殊变体（分类时取 3 个变体的最高分）。
+- 候选池四类：P 三曲实测（truth 反推 k-means）、P/staff_gallery（GP8 600dpi 合成页，GP5 truth
+  反推）、旧印刷号二值模板多粗细变体、SVG 冷启动字形（`assets/glyphs/*.svg`，旧 v0 资产）。
+  离线在 16×24 画布上按余弦距离取中心（medoid）+ 两个最远来源变体，数据已冻结进
+  `src/measure/tab/tab_glyph_templates.cpp`，来源与选法写在模板文件头。
+- P 三首真实扫描谱没有 0/4/9 品位，这几类的中心/特殊来自 gallery 与 SVG；gallery 与 V 视频
+  截图是同一套刻印字形（同字 16×24 余弦 ≥0.98），V 的 9/0/4 等同形字直接受益。
+- **闷音 X**：和品数走同一条分类链（标签 10，模板来自 SVG 资产 `x.svg`，并入同一模板文件）。
+  X 比数字更宽更高（约 0.85–1.0 × 0.9–1.2 弦距），单独一条候选带（0.55–1.45 / 0.65–1.55 弦距、
+  宽高比 ≤1.8），且**不并进数字块**（波浪线/连音线也不进）；分类为 X 时块 `mute=true`、
+  `value=0`（不猜品位，JSON `mute:true`，evidence kind=`tab_mute`、label=`X`）。
+  X 与数字混组 → 不猜（glyph_unreadable）。
 - **5/6 防混淆（负向证据）**：V 视频里 5 与 6 的模板分常只差 0.001–0.03，普通双闸会拒。
   只在 top1/top2 恰为 5/6 且分差 <0.05、调用方 margin 闸 ≤0.05 时启用：
   1) 模板相对判别像素：从 5/6 模板统计"5 有墨且 6 无墨"和"6 有墨且 5 无墨"像素集，字形在
@@ -143,12 +144,12 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 P/S 与 V 的数字块几何共用一套判据（宽/高/aspect，见 §3.1.1）；括号因 P/V 成像形态差异
 暂按 `video_scale` 选括号包络（§3.1.1）。`video_scale=true` 还影响分类器模板与局部灰度：
 
-- **V 软模板**：分类器在 P 模板之外追加 V 模板（hanabi truth 反推标签 + k-means，
-  k=min(5, max(1, 样本数//2))，6bit/像素）；2026-11-20 用新 truth 重跑：69 格 / 247 个新弹响 /
-  248 个字形，23 张模板，gate 247/247。模板数据与 P 模板同文件、同 16×24 归一化流程。
-- **薄笔画变体**：V 字形笔画更细时追加 64px 腐蚀 thin 模板（`tab_glyphs.cpp`）。
-- 限制：V 模板的标定集含 hanabi；现行独立 holdout 为 da_shi/stay_with_me/yuai（eval_harness
-  `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，不回调阈值。
+- **字形模板**：V 不再持有专用模板（原 V 软模板已删除）；与 P 共用 §3.2 的模板（每数字 3 个：
+  1 中心 + 2 特殊，候选池含 gallery）。gallery 与 V 同为 GP8 刻印，补上 V 的 0/4/9；V 若出现
+  新字体差异，按 holdout 流程补通用字体模板，不按曲目加模板。
+- 限制：gallery 模板来自 P 合成单元，不进 V truth；现行独立 holdout 为 da_shi/stay_with_me/yuai
+  （eval_harness `HOLDOUT_UNITS`，truth 仍为最小集），新增 V 曲目 / 重标定时只在改完后评一次，
+  不回调阈值。
 - 五个旧 `video_block_*`/`video_paren_*` 配置键已删除（M3 起不参与判定）；括号成像包络常量在
   `tab_shapes.cpp`。
 
@@ -366,8 +367,8 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
 
 1. 节奏（时值/Beat/拍号自洽/跨小节 tie）未做，等重新设计；M4 写出 GP5 前必须补。
 2. 闷音 `x` 无 P/V 样本，恒 false（走原因码，不猜）。
-3. V 视频尺度：V 阈值/软模板已落地（§3.4）；模板已于 2026-11-20 按新 truth 重跑，
-   但标定集=评测集、无独立 V holdout；新增 V 曲目需重标定后再承诺准确率。
+3. V 视频尺度：V 阈值已落地（§3.4），字形模板与 P 共用 §3.2 的每数字 3 个模板；gallery（GP8 合成）
+   与 V 同刻印但非 V 实拍，V 仍无独立 truth holdout；新增 V 曲目需先评估再承诺准确率。
 4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较；
    `tab_tie_notes/tab_column_order_ok` 为记录项（视频多数 tie 不印数字，天然偏低）。
 5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录），

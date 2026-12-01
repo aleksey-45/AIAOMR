@@ -21,12 +21,10 @@
 //   5) 画布做 L2 归一，与模板做 cosine；accept_min/margin_min 双闸（第一名分下限 +
 //      第一名与第二名分差下限）都过才接受，否则不猜。
 //
-// 模板有两套：
-//   1) 旧印刷号 16x24 二值模板（旧项目 hex 字面量；原模板曾做 dilate×2，这里在分类器构造时
-//      生成原图/膨胀 1 次/膨胀 2 次共 3 个粗细变体，兼容 P 页更粗的印刷体）；
-//   2) P 三曲实测软模板：从 truth 反推的 k-means 变体（每数字最多 3 个），归一化口径与上面
-//      完全一致，16x24 行优先、每像素 2 个 hex 字符 6bit（0x00–0x3f）。P 语料实测软模板
-//      覆盖明显优于单用旧二值模板。
+// 模板数据（tab_glyph_templates.cpp）每类 3 个：1 个中心模板 + 2 个差异较大的特殊变体。
+// 候选池来自 P 三曲实测、P/staff_gallery（GP8 600dpi）实测、旧印刷号二值模板多粗细、
+// SVG 冷启动；离线按 16x24 余弦距离选中心（medoid）与两个最远来源变体。分类时每类取
+// 3 个变体的最高分。归一化口径与上面完全一致（16x24 行优先、6bit 0x00–0x3f）。
 // 括号不是品数字形，由 tab_digits 按形状剥离，不进本分类器。
 
 namespace aiaomr::measure::detail {
@@ -52,22 +50,6 @@ int hex_nibble(char value) {
     return 0;
 }
 
-// 打包位图：每字节 8 个像素、高位在前（旧 v0 np.unpackbits 口径）。
-std::array<uint8_t, kCanvasPixels> decode_old_bitmap(std::string_view hex) {
-    std::array<uint8_t, kCanvasPixels> bits{};
-    const std::size_t byte_count = hex.size() / 2;
-    for (std::size_t index = 0; index < bits.size(); ++index) {
-        const std::size_t byte_index = index / 8;
-        if (byte_index >= byte_count) {
-            break;
-        }
-        const int byte =
-            (hex_nibble(hex[byte_index * 2]) << 4) | hex_nibble(hex[byte_index * 2 + 1]);
-        bits[index] = static_cast<uint8_t>((byte >> (7 - static_cast<int>(index % 8))) & 1);
-    }
-    return bits;
-}
-
 // 软模板：每像素 2 个 hex 字符（6bit），行优先 16x24。
 std::vector<float> decode_soft_canvas(std::string_view hex) {
     std::vector<float> canvas(kCanvasPixels, 0.0f);
@@ -80,18 +62,6 @@ std::vector<float> decode_soft_canvas(std::string_view hex) {
         canvas[index] = static_cast<float>(static_cast<double>(value) / kSoftLevels);
     }
     return canvas;
-}
-
-const std::array<std::array<uint8_t, kCanvasPixels>, 10>& old_bitmaps() {
-    static const std::array<std::array<uint8_t, kCanvasPixels>, 10> bitmaps = [] {
-        std::array<std::array<uint8_t, kCanvasPixels>, 10> built{};
-        const auto& hexes = old_digit_hex();
-        for (std::size_t digit = 0; digit < built.size(); ++digit) {
-            built[digit] = decode_old_bitmap(hexes[digit]);
-        }
-        return built;
-    }();
-    return bitmaps;
 }
 
 // 面积加权重采样（letterbox 目标尺寸接近原尺寸，逐目标像素计算，代价很小）。
@@ -167,47 +137,6 @@ void blur5(std::vector<float>& canvas, int width, int height) {
     }
 }
 
-std::vector<float> dilate_binary(const std::vector<float>& canvas, int width, int height) {
-    std::vector<float> out(canvas.size(), 0.0f);
-    for (int y = 0; y < height; ++y) {
-        for (int x = 0; x < width; ++x) {
-            float ink = 0.0f;
-            for (int dy = -1; dy <= 1 && ink == 0.0f; ++dy) {
-                const int ny = y + dy;
-                if (ny < 0 || ny >= height) {
-                    continue;
-                }
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const int nx = x + dx;
-                    if (nx < 0 || nx >= width) {
-                        continue;
-                    }
-                    if (canvas[static_cast<std::size_t>(ny) * width + nx] > 0.5f) {
-                        ink = 1.0f;
-                        break;
-                    }
-                }
-            }
-            out[static_cast<std::size_t>(y) * width + x] = ink;
-        }
-    }
-    return out;
-}
-
-std::vector<float> old_canvas_at(int digit, int canvas_width, int canvas_height) {
-    const auto& bits = old_bitmaps()[static_cast<std::size_t>(std::clamp(digit, 0, 9))];
-    std::vector<float> canonical(bits.begin(), bits.end());
-    if (canvas_width == kCanonicalWidth && canvas_height == kCanonicalHeight) {
-        return canonical;
-    }
-    std::vector<float> resized =
-        resize_canvas(canonical, kCanonicalWidth, kCanonicalHeight, canvas_width, canvas_height);
-    for (float& value : resized) {
-        value = value >= 0.5f ? 1.0f : 0.0f;
-    }
-    return resized;
-}
-
 double l2_norm(const std::vector<float>& values) {
     double sum = 0.0;
     for (const float value : values) {
@@ -232,20 +161,7 @@ double cosine(const std::vector<float>& left, double left_norm, const std::vecto
 
 GlyphClassifier::GlyphClassifier()
     : canvas_width_(kGlyphCanvasWidth), canvas_height_(kGlyphCanvasHeight) {
-    // 旧二值模板 3 个粗细变体：原图、膨胀 1、膨胀 2（兼容比旧模板更粗的印刷体）。
-    for (int digit = 0; digit < 10; ++digit) {
-        std::vector<Template>& templates = digits_[static_cast<std::size_t>(digit)];
-        std::vector<float> raw = old_canvas_at(digit, canvas_width_, canvas_height_);
-        std::vector<float> dilate1 = dilate_binary(raw, canvas_width_, canvas_height_);
-        std::vector<float> dilate2 = dilate_binary(dilate1, canvas_width_, canvas_height_);
-        templates.push_back({std::move(raw), 0.0});
-        templates.push_back({std::move(dilate1), 0.0});
-        templates.push_back({std::move(dilate2), 0.0});
-        for (Template& tmpl : templates) {
-            tmpl.norm = l2_norm(tmpl.canvas);
-        }
-    }
-    // P 软模板恒定保留（V 语料只出现 1/2/3/4/6/8/9，其余数字靠 P 软模板 + 旧模板兜底）。
+    // 0-9 每类 3 个（1 中心 + 2 特殊），另加闷音 X。
     const auto append_soft = [this](const std::vector<SoftTemplateHex>& source) {
         for (const SoftTemplateHex& item : source) {
             std::vector<float> canvas = decode_soft_canvas(item.hex);
@@ -261,10 +177,8 @@ GlyphClassifier::GlyphClassifier()
         }
     };
     append_soft(soft_digit_hex());
-    // 本项目刻印 SVG 字形（0-9 全字符）：补 P/V 软模板都没覆盖到的数字（V 的 0/5/7）。
-    append_soft(svg_soft_digit_hex());
     // 闷音 X：和数字走同一条分类链，标签 10（旧 v0 口径）。
-    append_soft(svg_mute_digit_hex());
+    append_soft(mute_digit_hex());
     // 5/6 防混淆（负向证据）：只对 5 与 6 统计"相对对方"的判别性像素——
     // 5templates 有墨而 6templates 无墨的像素给 5 加分，反之给 6 加分。
     const std::size_t pixel_count =
@@ -420,40 +334,6 @@ std::vector<float> normalize_glyph_mask(const std::vector<uint8_t>& mask, int ma
     }
     blur5(canvas, canvas_width, canvas_height);
     return canvas;
-}
-
-const std::array<uint8_t, 16 * 24>& old_digit_bitmap(int digit) {
-    return old_bitmaps()[static_cast<std::size_t>(std::clamp(digit, 0, 9))];
-}
-
-common::Rect draw_digit_glyph(common::Image& image, int x, int y, int height_px, int digit,
-                              uint8_t value) {
-    const auto& bits = old_digit_bitmap(digit);
-    const int height = std::max(1, height_px);
-    const int width =
-        std::max(1, (kCanonicalWidth * height + kCanonicalHeight / 2) / kCanonicalHeight);
-    for (int dy = 0; dy < height; ++dy) {
-        const int sy = std::min(kCanonicalHeight - 1, dy * kCanonicalHeight / height);
-        const int py = y + dy;
-        if (py < 0 || py >= image.height) {
-            continue;
-        }
-        for (int dx = 0; dx < width; ++dx) {
-            const int sx = std::min(kCanonicalWidth - 1, dx * kCanonicalWidth / width);
-            if (bits[static_cast<std::size_t>(sy) * kCanonicalWidth + sx] == 0) {
-                continue;
-            }
-            const int px = x + dx;
-            if (px < 0 || px >= image.width) {
-                continue;
-            }
-            uint8_t* pixel = image.pixel(px, py);
-            for (int channel = 0; channel < image.channels; ++channel) {
-                pixel[channel] = value;
-            }
-        }
-    }
-    return common::Rect{x, y, width, height};
 }
 
 }  // namespace aiaomr::measure::detail

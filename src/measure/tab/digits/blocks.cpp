@@ -15,7 +15,6 @@ namespace { constexpr int kMaxGlyphsPerBlock = 2; }
 
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
                       const ReadOptions& options, std::vector<TabBlock>& blocks) {
-    const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
     GlyphClassifier classifier;
     blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
@@ -47,6 +46,23 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
             block.glyph_boxes.push_back(
                 common::Rect{candidate->x, candidate->y, candidate->width, candidate->height});
         }
+        // 同一数字块内的两个字形必须同弦、横向排列：TAB 谱号 "TAB" 是纵向堆叠的三个字母，
+        // 归块时若纵向中心差超过半个字形高，说明不是两位品数，整块不猜。
+        bool vertically_stacked = false;
+        if (items.size() >= 2) {
+            int min_center2 = items.front()->y * 2 + items.front()->height;
+            int max_center2 = min_center2;
+            std::vector<int> heights;
+            heights.reserve(items.size());
+            for (const Candidate* candidate : items) {
+                const int center2 = candidate->y * 2 + candidate->height;
+                min_center2 = std::min(min_center2, center2);
+                max_center2 = std::max(max_center2, center2);
+                heights.push_back(candidate->height);
+            }
+            vertically_stacked =
+                (max_center2 - min_center2) > median_int(std::move(heights));
+        }
         block.tab_line_index = items.front()->line;
         if (block.tab_line_index >= 0) {
             block.string = context.strings - block.tab_line_index;
@@ -60,6 +76,8 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
             block.reason = kReasonStringUnknown;
         } else if (block.string < 1 || block.string > context.strings) {
             block.reason = kReasonStringOutOfRange;
+        } else if (vertically_stacked) {
+            block.reason = kReasonGlyphUnreadable;
         } else {
             std::string text;
             double min_score = 1.0;
