@@ -14,13 +14,15 @@ std::vector<SystemBand> detect_system_bands(const GrayImage& gray,
     if (centers.empty()) {
         return {};
     }
-    const BandGaps gaps = proportional_gaps(gray.height, params);
+    const int spacing = estimate_line_spacing(centers, params);
+    const BandGaps gaps = proportional_gaps(gray.height, params, spacing);
     const std::vector<Block> blocks = group_line_blocks(centers, gaps.block);
     if (blocks.empty()) {
         return {};
     }
     std::vector<SystemBand> bands = build_bands_by_gap(
-        gray, centers, blocks, gaps.pair, proportional_margins(gray.height, params), params);
+        gray, centers, blocks, gaps.pair, proportional_margins(gray.height, params, spacing),
+        params);
     drop_half_bands(bands, params);
     return bands;
 }
@@ -41,7 +43,7 @@ std::vector<SystemBand> detect_system_bands_by_spacing(const GrayImage& gray,
         return {};
     }
     // 带的上下边只用于诊断与 where 标注；layout 会按 deg 公式重算 band/core。
-    const BandMargins margins = proportional_margins(gray.height, params);
+    const BandMargins margins = proportional_margins(gray.height, params, spacing);
     const double max_band_gap = params.max_band_line_spacings * spacing;
     std::vector<SystemBand> bands;
     for (std::size_t index = 0; index < blocks.size();) {

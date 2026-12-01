@@ -127,22 +127,31 @@ void drop_half_bands(std::vector<SystemBand>& bands, const SystemDetectParams& p
                 bands.end());
 }
 
-BandMargins proportional_margins(int page_height, const SystemDetectParams& params) {
+// 页高比例给主值，线距给下限：同一页在 1080p/4K 下比例项随页高变化，但下限仍跟谱线尺度走。
+int spacing_floor(int spacing, double ratio, int floor_px) {
+    return std::max(floor_px, static_cast<int>(std::lround(spacing * ratio)));
+}
+
+BandMargins proportional_margins(int page_height, const SystemDetectParams& params,
+                                 int spacing) {
     BandMargins margins;
-    margins.top = std::max(kMinTopMarginPx,
-                           static_cast<int>(std::lround(page_height * params.top_margin_fraction)));
+    margins.top =
+        std::max(spacing_floor(spacing, 0.6, 1),
+                 static_cast<int>(std::lround(page_height * params.top_margin_fraction)));
     margins.bottom =
-        std::max(kMinBottomMarginPx,
+        std::max(spacing_floor(spacing, 0.4, 1),
                  static_cast<int>(std::lround(page_height * params.bottom_margin_fraction)));
     return margins;
 }
 
-BandGaps proportional_gaps(int page_height, const SystemDetectParams& params) {
+BandGaps proportional_gaps(int page_height, const SystemDetectParams& params, int spacing) {
     BandGaps gaps;
-    gaps.block = std::max(kMinBlockGapPx,
-                          static_cast<int>(std::lround(page_height * params.block_gap_fraction)));
-    gaps.pair = std::max(kMinPairGapPx,
-                         static_cast<int>(std::lround(page_height * params.pair_gap_fraction)));
+    gaps.block =
+        std::max(spacing_floor(spacing, 1.6, 1),
+                 static_cast<int>(std::lround(page_height * params.block_gap_fraction)));
+    gaps.pair =
+        std::max(spacing_floor(spacing, 4.6, 1),
+                 static_cast<int>(std::lround(page_height * params.pair_gap_fraction)));
     return gaps;
 }
 

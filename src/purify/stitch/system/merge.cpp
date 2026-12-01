@@ -24,11 +24,8 @@ namespace {
 // 合并 = 上帧 [缺失带顶, 帧高−O+skip)（号行 + 系统上部线块）+ 下帧首带 [skip, out_y1)。
 // 只按输入顺序合并，线网格/结构对不上就保留两条独立带（宁可重复，也不丢小节）。
 constexpr double kMergeMinConfidence = 0.80; // 合并置信度下限（契约 §5.1 初值）
-constexpr int kMergeTopGluePx = 6;           // 下帧首带 y0 ≤ 该值：带贴帧顶、号行被切
-constexpr int kMergeTailMinPx = 8;           // 上帧末带输出后至少留这么多行才可能有缺失带
-constexpr int kMergeSplitTopPx = 6;          // 从下帧首线往上让出的半截号行行数
+// 以下像素余量全部按线距/带高缩放，不再写死 px。
 constexpr int kMergeMinOverlapRows = 8;      // 帧重叠少于此行数没有合并证据
-constexpr int kMergeMinStripPx = 4;          // 缺失带最小高度（px）
 constexpr int kVerifyGateRows = 40;          // 拼接点像素一致性校验的最小窗口（px）
 constexpr int kStripMaxLines = 2;            // 缺失带最多含的线行数（再多说明吞进了整条系统）
 constexpr int kCompleteStaffLines = 5;       // 合并后 staff 线数目标（契约 §5.1）
@@ -57,6 +54,14 @@ double median_spacing(const std::vector<int>& centers) {
         return static_cast<double>(gaps[middle]);
     }
     return (static_cast<double>(gaps[middle - 1]) + static_cast<double>(gaps[middle])) / 2.0;
+}
+
+// 按线距缩放像素余量；spacing<=0 时用带高 2% 兜底。
+int spacing_px(double spacing, int band_height, double ratio, int floor_px) {
+    if (spacing <= 0.0) {
+        spacing = std::max(1.0, band_height * 0.02);
+    }
+    return std::max(floor_px, static_cast<int>(std::lround(spacing * ratio)));
 }
 
 // 对齐阶段产物：上下帧灰度 + 线网格给出的拼接偏移，以及结构/灰度校验需要的证据。
@@ -92,12 +97,18 @@ bool align_frame_merge(std::span<const common::Image> images, const std::vector<
     const common::Image& lower_image = images[lower_index];
     const int upper_height = upper_image.height;
     const int lower_height = lower_image.height;
+    double spacing = median_spacing(first.first_line_centers);
+    if (spacing <= 0.0) {
+        spacing = median_spacing(last.first_line_centers);
+    }
+    const int top_glue_px = spacing_px(spacing, first.y1 - first.y0, 0.3, 3);
+    const int tail_min_px = spacing_px(spacing, last.y1 - last.y0, 0.3, 4);
     // 候选：下帧首带贴帧顶（号行被切），且上帧末带输出之后还有内容尾巴。
-    if (first.y0 > kMergeTopGluePx) {
+    if (first.y0 > top_glue_px) {
         return false;
     }
     const int upper_out_y1 = std::min(upper_height, last.y1 + band_extra_bottom(upper_height));
-    if (upper_out_y1 >= upper_height - kMergeTailMinPx) {
+    if (upper_out_y1 >= upper_height - tail_min_px) {
         return false;
     }
     plan->candidate = true;
@@ -236,9 +247,11 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
     const int shift = alignment.shift;
     const int verify_width = alignment.verify_width;
     const double lower_spacing = alignment.lower_spacing;
+    const int split_top_px = spacing_px(lower_spacing, first.y1 - first.y0, 0.3, 2);
+    const int min_strip_px = spacing_px(lower_spacing, first.y1 - first.y0, 0.2, 2);
     // ⑥ 号行补偿切点：下帧首带顶部被切掉半截号行，从 first_line 往上让出几行，
     // 用上帧的完整号行替换；上帧最多只能补到自己的帧底。
-    int skip = first.first_line > 0 ? std::max(0, first.first_line - kMergeSplitTopPx) : 0;
+    int skip = first.first_line > 0 ? std::max(0, first.first_line - split_top_px) : 0;
     skip = std::min(skip, overlap_rows);
     int lower_out_y1 = std::min(lower_height, first.y1 + band_extra_bottom(lower_height));
     if (lower_bands.bands.size() > 1) {
@@ -249,14 +262,14 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
     // 缺失带上边界：从拼接点向上找内容块顶；不越过上一条系统的带底（避免把 TAB 尾巴带进来）。
     int strip_top = find_content_top(upper_gray, last.y1, split_row);
     int strip_height = split_row - strip_top;
-    if (strip_height < kMergeMinStripPx) {
+    if (strip_height < min_strip_px) {
         // 切点落在系统间空白里时退回按帧底拼接：缺失带 = 上帧 [内容块顶, 帧底)。
         skip = overlap_rows;
         split_row = upper_height;
         strip_top = find_content_top(upper_gray, last.y1, split_row);
         strip_height = split_row - strip_top;
     }
-    if (strip_height < kMergeMinStripPx ||
+    if (strip_height < min_strip_px ||
         strip_height > static_cast<int>(std::lround(upper_height * kStripMaxFraction))) {
         plan->reason =
             "missing strip height out of range (height=" + std::to_string(strip_height) + ")";

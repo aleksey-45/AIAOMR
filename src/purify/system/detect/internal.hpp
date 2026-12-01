@@ -18,11 +18,6 @@ namespace aiaomr::purify::detail {
 
 // V 拼接路径沿用的固定灰度阈值：抽取前就是这个值，改它会改变 V 拼接结果。
 inline constexpr double kDarkThreshold = 170.0;
-// 页高比例阈值的历史下限（抽取前常量）；布局路径不用它们，改用线距倍数。
-inline constexpr int kMinBlockGapPx = 30;
-inline constexpr int kMinPairGapPx = 60;
-inline constexpr int kMinTopMarginPx = 12;
-inline constexpr int kMinBottomMarginPx = 8;
 
 // V 拼接路径的线块：按 gap 聚中心，块内 < 2 行的残线丢弃。
 struct Block {
@@ -96,8 +91,9 @@ std::vector<SystemBand> build_bands_by_gap(const GrayImage& gray, std::span<cons
 // clipped_* 标记，所以把过滤做成可选（params.drop_half_bands）。
 void drop_half_bands(std::vector<SystemBand>& bands, const SystemDetectParams& params);
 
-BandMargins proportional_margins(int page_height, const SystemDetectParams& params);
-BandGaps proportional_gaps(int page_height, const SystemDetectParams& params);
+BandMargins proportional_margins(int page_height, const SystemDetectParams& params,
+                                 int spacing);
+BandGaps proportional_gaps(int page_height, const SystemDetectParams& params, int spacing);
 
 // ---- 按线距结构判定的布局路径（band_spacing.cpp）----
 
