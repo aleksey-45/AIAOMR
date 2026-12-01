@@ -151,7 +151,8 @@ frames → order → dedupe → stitch → crop → page(s)
   （`align_band_shift`：两帧各自检出的五线可能只是 5 根里的一部分、缺的还不是同一根，所以不能
   按数组下标对减——用线差做候选，再用交叠区灰度 NCC 消歧）；补回条取上一帧
   `[shift, shift+被裁行数)` 行区间，缝落在同一条系统上，不会把上一帧的谱线带进来形成重复线。
-  线网格对不上时退回固定 30px 窗口；同一帧的带不向自己补（`ref->frame == frame_index`）。
+  线网格对不上时**不补号行**（宁可不补，也不补出重复线）；同一帧的带不向自己补
+  （`ref->frame == frame_index`）。
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
 - **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），

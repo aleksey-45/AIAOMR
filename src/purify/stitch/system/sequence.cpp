@@ -110,8 +110,8 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             }
             // 下一帧的首带贴帧顶被切（y0 很小）而上一帧同一条带完整：把上一帧的
             // 小节号行补回（号被帧顶切掉会读成 0，用上帧补回）。
-            // 补回条按线网格对齐到本帧坐标：本帧 band 被裁掉的顶部 [0, first_line-6) 原样
-            // 由上一帧同一行区间填充，拼接缝正好落在两帧同一条系统上，不会错位重复线。
+            // 只按线网格对齐后补：本帧 band 被裁掉的顶部由上一帧同一行区间填充，缝落在
+            // 同一条系统上；两帧线网格对不上就不补（宁可不补号行，也不补出重复线）。
             if (ref->frame == frame_index && lower_band_data.y0 <= 4 && upper_band_data.y0 > 4 &&
                 upper_band_data.y1 > upper_band_data.y0) {
                 const double spacing = band_line_spacing(lower_band_data);
@@ -121,7 +121,6 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
                 const std::optional<int> shift =
                     align_band_shift(ctx.images[frame_index - 1], ctx.images[frame_index],
                                      upper_band_data, lower_band_data);
-                bool applied = false;
                 if (shift && strip_height >= 8) {
                     int strip_top = std::max(0, *shift);
                     int strip_bottom = std::min(upper_band_data.first_line, *shift + strip_height);
@@ -139,17 +138,6 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
                     }
                     if (strip_bottom - strip_top >= 8 &&
                         strip_bottom <= ctx.images[frame_index - 1].height) {
-                        ref->prepend_frame = static_cast<int>(frame_index - 1);
-                        ref->prepend_y0 = strip_top;
-                        ref->prepend_y1 = strip_bottom;
-                        applied = true;
-                    }
-                }
-                if (!applied) {
-                    // 线网格对不上：沿用旧的固定窗口（宁可用旧窗口，也不丢号行）。
-                    const int strip_top = std::min(upper_band_data.y0 + 4, upper_band_data.y1);
-                    const int strip_bottom = std::min(upper_band_data.y0 + 30, upper_band_data.y1);
-                    if (strip_bottom - strip_top >= 8) {
                         ref->prepend_frame = static_cast<int>(frame_index - 1);
                         ref->prepend_y0 = strip_top;
                         ref->prepend_y1 = strip_bottom;
@@ -183,7 +171,7 @@ void attach_merge_evidence(std::vector<BandRef>* sequence, std::size_t first_new
 // 同一条系统在上下两帧的 y 偏移（upper_row = lower_row + shift）。
 // 两帧各自检出的五线只是 5 根里的一部分、缺的还不一定是同一根，所以不能按数组下标
 // 对减：先用“任意一根上帧线对上任意一根下帧线”的偏移做候选，再用交叠区灰度 NCC 消歧
-// （错一根线距时号/音符整体错位，NCC 会明显低）。返回 nullopt=对不上，调用方退回旧窗口。
+// （错一根线距时号/音符整体错位，NCC 会明显低）。返回 nullopt=对不上，调用方不补号行。
 std::optional<int> align_band_shift(const common::Image& upper_image,
                                     const common::Image& lower_image, const SystemBand& upper_band,
                                     const SystemBand& lower_band) {
