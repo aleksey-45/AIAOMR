@@ -1,0 +1,3 @@
+# prompt 模板按字节哈希校验（versions.toml prefix_sha256），必须固定 LF，
+# 不受 core.autocrlf 影响。
+src/recognition/prompts/** text eol=lf
