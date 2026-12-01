@@ -225,6 +225,9 @@ struct SkeletonResult {
     std::vector<SkeletonWarning> warnings;
 };
 
+// 五线谱固定为 5 条谱线；这不是用户可调参数。TAB 行数才由输入决定。
+inline constexpr int kStaffLineCount = 5;
+
 // skeleton 层可调阈值。默认值 = M2 各模块层内常量（S9 前），因此默认配置下行为不变；
 // configs/skeleton.toml 的每个键在 load_options 里映射到本结构的一个字段。
 // 单位约定：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；ratio/aspect 无量纲。
@@ -233,13 +236,16 @@ struct SkeletonThresholds {
     struct Common {
         double repeat_dot_max_deg{0.8};   // 圆点外接框长边上限（deg）
         double repeat_dot_min_area_deg2{0.015}; // 圆点连通域面积下限（deg^2；0.015deg²≈6px²@20deg）
-        int line_row_pad_px{1};            // 抹谱线行时每侧多抹的像素（px，抗锯齿）
+        double repeat_dot_reach_deg{1.2};  // 圆点相对小节线簇的搜索半径（deg）
+        double repeat_dot_row_tol_deg{0.4}; // 圆点中心到 1.5/2.5deg 行的容差（deg）
+        double merge_gap_deg{0.60};        // 多位数合并：水平间隙（deg）
+        double merge_dy_deg{0.15};         // 多位数合并：底边差（deg）
+        double merge_dh_ratio{0.10};       // 多位数合并：字高差比例
         bool operator==(const Common&) const = default;
     } common;
 
     // lines.cpp：五线组 + TAB 组配对。
     struct Lines {
-        int staff_lines{5};               // 五线谱线数
         double line_spacing_tol{0.25};    // 等间距容差（相对中位间距）
         double tab_spacing_ratio{1.2};    // TAB 弦间距 / 五线间距 下限
         double tab_gap_min_deg{2.0};      // 五线末线到 TAB 首线的间距下限（deg）
@@ -253,8 +259,6 @@ struct SkeletonThresholds {
         double tab_bar_coverage{0.75};    // TAB 带竖线贯穿率下限（0..1）
         double bar_cluster_gap_deg{1.5};  // 同一小节线的多根竖线合并间距（deg）
         double min_measure_width_deg{0.15}; // 最小小节框宽（deg；0.15deg≈3px@20deg）
-        double repeat_reach_deg{1.2};     // 反复圆点相对小节线簇的搜索半径（deg）
-        double repeat_dot_row_tol_deg{0.4};   // 圆点中心到 1.5/2.5deg 行的容差（deg）
         double interior_margin_deg{0.25}; // 剔除系统首尾竖线的内缩量（deg）
         double tab_band_trusted_deg{2.5}; // TAB 带可信的最小高度（deg）
         double edge_gap_deg{5.0};         // 所选带终点距右缘超过该值时补线（deg）
@@ -267,7 +271,6 @@ struct SkeletonThresholds {
     struct Crop {
         double crop_margin_deg{0.5};          // 裁片纵向（上下）外扩，单位 deg；横向不外扩
         double boundary_trim_search_deg{1.6}; // 左右边界装饰（小节线/反复圆点）搜索窗，单位 deg
-        int max_crop_px{6144};                // 裁片单边上限（px）；超出只 warning 不缩放
         bool operator==(const Crop&) const = default;
     } crop;
 
@@ -310,8 +313,6 @@ struct SkeletonThresholds {
         double bar_coverage{0.85};            // 结构记号小节线贯穿率下限（0..1）
         double bar_column_merge_deg{0.1};      // 小节线列合并间隙（deg；0.1deg≈2px@20deg）
         double repeat_gap_deg{2.0};           // 小节线簇合并间距（deg）
-        double repeat_dot_row_tol_deg{0.35};  // 圆点中心到 1.5/2.5deg 行的容差（deg）
-        double repeat_dot_reach_deg{1.2};     // 圆点相对线簇的搜索半径（deg）
         double boundary_tol_deg{0.8};         // 线簇中心到 box 右缘的容差（deg）
         double thick_line_deg{0.35};          // 粗线（终止线）厚度下限（deg）
         double text_digit_accept{0.75};       // 印刷小号数字模板分下限（0..1）
@@ -359,10 +360,6 @@ struct SkeletonThresholds {
         double glyph_min_aspect{0.12};        // 印刷号宽/高带
         double glyph_max_aspect{0.90};
         double glyph_min_area_deg2{0.008};    // 印刷号面积下限（deg^2）
-        double merge_gap_deg{0.60};           // 多位数合并：水平间隙（deg）
-        double merge_dy_deg{0.15};            // 多位数合并：底边差（deg）
-        double merge_dh_ratio{0.10};          // 多位数合并：字高差比例
-        int max_digits{4};                    // 印刷号最多位数
         double digit_accept{0.75};            // 模板分下限（0..1）
         double digit_margin{0.05};            // 第一名与第二名分差下限（0..1）
         double first_cell_inset_deg{0.50};    // 首格左界内缩（deg）
@@ -389,10 +386,6 @@ struct SkeletonThresholds {
         double digit_accept{0.45};            // 模板分下限（0..1）
         double hole_centroid_tol{0.18};       // 最大内孔纵向重心容差（0..1）
         double bottom_clear_deg{0.1};          // 字形底边离搜索带底边的最小距离（deg；0.1deg≈2px@20deg）
-        double merge_gap_deg{0.60};           // 两位数计数的合并间隙（deg）
-        double merge_dy_deg{0.15};
-        double merge_dh_ratio{0.10};
-        int max_digits{2};                    // 计数最多位数
         double bar_min_coverage{0.50};        // 多小节休止粗条：行覆盖率下限（0..1）
         double bar_min_run_ratio{0.50};       // 粗条：行内最长连续墨迹/格宽下限（0..1）
         double bar_min_thickness_deg{0.20};   // 粗条：厚度下限（deg）；须明显厚于谱线光栅

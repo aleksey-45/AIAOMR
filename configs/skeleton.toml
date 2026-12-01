@@ -1,10 +1,8 @@
-# skeleton 层参数（S9 起接线；每个键都有代码消费者，见 docs/spec/skeleton_spec.md §4）。
-# 映射：src/skeleton/config.cpp::load_options。配置按子模块嵌套成 [skeleton.<module>] 段；
-# 查找时嵌套段优先，旧扁平 [skeleton] 同名键作 fallback（兼容旧配置）。
-# 缺键/坏类型回退默认值。单位：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；
-# ratio/aspect/accept 无量纲。默认值 = M2 层内常量，默认配置下行为与 M2 验收完全一致。
-# 注意：SkeletonOptions.keep_crop_sub_images 是运行期选项（CLI 按 dump/review 设置），
-# 不对应本文件任何键；157 键 = 2 配置 options（max_pages/max_measures）+ 155 阈值。
+# skeleton 层对外参数：只保留布局/切分/裁片策略；检测器内部几何与模板阈值已内聚为
+# 算法常量（见 include/aiaomr/skeleton/api.hpp 默认值），不再作为用户可配项。
+# 映射：src/skeleton/config.cpp::load_options。配置按 [skeleton.<module>] 段；
+# 缺键/坏类型回退默认值。单位：deg = 谱线间距（五线间距）像素；ratio 无量纲。
+# 24 键 = 2 配置 options（max_pages/max_measures）+ 22 阈值。
 
 # ---- 全局 ----
 [skeleton]
@@ -15,11 +13,14 @@ max_measures = 4096                  # 全曲显示格上限
 [skeleton.common]
 repeat_dot_max_deg = 0.8             # 圆点外接框长边上限（deg）
 repeat_dot_min_area_deg2 = 0.015          # 圆点连通域面积下限（deg^2；0.015deg²≈6px²@20deg）
-line_row_pad_px = 1                   # 抹谱线行时每侧多抹的像素（px，抗锯齿）
+repeat_dot_reach_deg = 1.2                 # 圆点相对小节线簇的搜索半径（deg）
+repeat_dot_row_tol_deg = 0.4               # 圆点中心到 1.5/2.5deg 行的容差（deg）
+merge_gap_deg = 0.60                       # 多位数合并：水平间隙（deg）
+merge_dy_deg = 0.15                        # 多位数合并：底边差（deg）
+merge_dh_ratio = 0.10                      # 多位数合并：字高差比例
 
 # ---- lines.cpp：五线组 + TAB 组配对 ----
 [skeleton.lines]
-staff_lines = 5                      # 五线谱线数
 line_spacing_tol = 0.25              # 等间距容差（相对中位间距）
 tab_spacing_ratio = 1.2              # TAB 弦间距 / 五线间距 下限
 tab_gap_min_deg = 2.0                # 五线末线到 TAB 首线的间距下限（deg）
@@ -31,8 +32,6 @@ staff_bar_coverage = 0.90            # 五线带竖线贯穿率下限（0..1）
 tab_bar_coverage = 0.75              # TAB 带竖线贯穿率下限（0..1）
 bar_cluster_gap_deg = 1.5            # 同一小节线的多根竖线合并间距（deg）
 min_measure_width_deg = 0.15          # 最小小节框宽（deg；0.15deg≈3px@20deg）
-repeat_reach_deg = 1.2               # 反复圆点相对小节线簇的搜索半径（deg）
-repeat_dot_row_tol_deg = 0.4         # 圆点中心到 1.5/2.5deg 行的容差（deg）
 interior_margin_deg = 0.25           # 剔除系统首尾竖线的内缩量（deg）
 tab_band_trusted_deg = 2.5           # TAB 带可信的最小高度（deg）
 edge_gap_deg = 5.0                   # 所选带终点距右缘超过该值时补线（deg）
@@ -43,120 +42,3 @@ edge_clear_deg = 2.0                 # 补线：与已选末条线的净距（de
 [skeleton.crop]
 crop_margin_deg = 0.5                # 裁片纵向（上下）外扩，单位 deg；横向不外扩
 boundary_trim_search_deg = 1.6       # 左右边界装饰（小节线/反复圆点）搜索窗（deg）
-max_crop_px = 6144                   # 裁片单边上限（px）；超出只 warning 不缩放
-
-# ---- meta.cpp：系统 header（谱号/调号/拍号与 header 右缘）----
-[skeleton.header]
-header_region_ratio = 0.45           # header 搜索窗宽上限占页剩余宽度比例（0..1）
-header_left_run_min_deg = 1.2          # 系统左边线：连续暗 run 最小长度（deg；1.2deg≈24px@20deg）
-header_band_pad_deg = 0.7            # 谱带上下各留的 pad（deg）
-header_window_deg = 10.5             # header 字形搜索窗宽（deg）
-header_start_gap_deg = 2.0           # 首个字形离系统左边线的最大间隙（deg）
-header_join_gap_deg = 1.1            # header 字形串内部水平间隙上限（deg）
-header_end_pad_deg = 0.4             # 串右缘外扩 pad（deg）
-header_block_min_area_deg2 = 0.02    # header 墨块面积下限（deg^2）
-clef_min_width_deg = 1.2             # 谱号宽/高下限（deg）
-clef_max_width_deg = 3.2
-clef_min_height_deg = 3.3
-clef_dot_max_deg = 0.9               # 谱号圆点外接框上限（deg）
-clef_dot_min_height_deg = 0.20
-clef_dot_min_area_deg2 = 0.015            # 圆点面积下限（deg^2；0.015deg²≈6px²@20deg）
-clef_dot_reach_deg = 1.5             # 圆点搜索窗：谱号右缘起（deg）
-key_run_min_width_deg = 0.2          # 调号字形列段宽（deg）
-key_run_max_width_deg = 2.2
-key_min_height_deg = 1.8             # 调号字形高度带（deg）
-key_max_height_deg = 3.0
-key_max_accidentals = 7              # 调号升降号数量上限
-barline_like_width_deg = 0.5         # 小节线形字形宽/高（deg），终止 header 链
-barline_like_height_deg = 4.2
-header_item_staff_tol_deg = 0.35     # header 字形必须落在谱表带内的容差（deg）
-timesig_run_min_width_deg = 0.55     # 拍号列段宽（deg）
-timesig_run_max_width_deg = 2.0
-timesig_min_height_deg = 3.2         # 拍号数字对高度带（deg）
-timesig_max_height_deg = 4.2
-change_digit_accept = 0.80           # 系统内拍号变更事件：数字模板分下限（0..1）
-
-# ---- marks.cpp：小节线/反复/xN/ending/导航判据 ----
-[skeleton.marks]
-mark_bar_coverage = 0.85             # 结构记号小节线贯穿率下限（0..1）
-mark_bar_column_merge_deg = 0.1       # 小节线列合并间隙（deg；0.1deg≈2px@20deg）
-mark_repeat_gap_deg = 2.0            # 小节线簇合并间距（deg）
-mark_repeat_dot_row_tol_deg = 0.35   # 圆点中心到 1.5/2.5deg 行的容差（deg）
-mark_repeat_dot_reach_deg = 1.2      # 圆点相对线簇的搜索半径（deg）
-mark_boundary_tol_deg = 0.8          # 线簇中心到 box 右缘的容差（deg）
-mark_thick_line_deg = 0.35           # 粗线（终止线）厚度下限（deg）
-mark_text_digit_accept = 0.75        # 印刷小号数字模板分下限（0..1）
-mark_beat_type_digit_accept = 0.75   # 拍号数字模板分下限（0..1）
-mark_stroke_peak_ratio = 0.60        # 竖笔列投影峰值比例（0..1）
-mark_stroke_merge_deg = 0.1           # 相邻竖笔列合并间隙（deg；0.1deg≈2px@20deg）
-mark_stroke_min_width_deg = 0.06     # 竖笔宽度带（deg）
-mark_stroke_max_width_deg = 0.40
-mark_stroke_pair_gap_deg = 0.9       # 双笔配对最大间距（deg）
-mark_stroke_align_tol_deg = 0.30     # 双笔齐平容差（deg）
-mark_text_band_up_deg = 3.4          # 谱表上方文字带：上界（deg）
-mark_text_band_gap_deg = 0.5         # 文字带下界距谱线顶（deg）
-mark_text_glyph_min_height_deg = 0.45    # 文字字形高度带（deg）
-mark_text_glyph_max_height_deg = 1.80
-mark_text_glyph_min_aspect = 0.10    # 文字字形宽/高带
-mark_text_glyph_max_aspect = 1.50
-mark_text_glyph_min_area_deg2 = 0.005    # 文字字形面积下限（deg^2）
-mark_text_token_gap_deg = 0.35       # 文字 token 内字形间隙（deg）
-mark_x_times_back_deg = 5.0          # xN 候选区：末格右缘向左（deg）
-mark_x_times_forward_deg = 3.0       # xN 候选区：末格右缘向右（deg）
-mark_ending_bracket_min_width_deg = 5.0   # ending 括号宽度下限（deg）
-mark_ending_bracket_max_height_deg = 1.2  # ending 括号高度上限（deg）
-mark_ending_bracket_min_thin_ratio = 4    # 括号宽/厚比下限
-mark_ending_bracket_min_lift_deg = 1.2    # 括号中心离谱线顶下限（deg）
-mark_ending_hook_min_drop_deg = 0.35      # 端点钩向下最短长度（deg）
-mark_ending_hook_max_width_deg = 0.25     # 端点钩横向容差（deg）
-mark_ending_pass_search_deg = 2.5         # pass 数字搜索窗宽（deg）
-mark_navigation_min_glyphs = 3            # 导航候选最少字形数
-mark_navigation_min_width_deg = 2.5       # 导航候选最小 token 宽（deg）
-mark_printed_anchor_exclude_deg = 2.0     # 与格首锚点重合的排除半径（deg）
-
-# ---- printed_chain.cpp：印刷小节号 ----
-[skeleton.printed]
-printed_band_min_deg = 0.35          # 号底边到谱线上线的位置带（deg）
-printed_band_max_deg = 3.00
-printed_search_min_deg = 0.20        # 宽搜带（记录位置带外原因用）（deg）
-printed_search_max_deg = 3.60
-printed_anchor_tol_deg = 0.50        # 号中心到小节线的最大水平距离（deg）
-printed_glyph_min_height_deg = 0.60  # 印刷号字高带下界（deg；P/V 共用，M2 起）
-printed_glyph_max_height_deg = 1.00  # 统一字高上界
-printed_glyph_search_min_height_deg = 0.35    # 宽搜字号带（deg）
-printed_glyph_search_max_height_deg = 2.60
-printed_glyph_min_aspect = 0.12      # 印刷号宽/高带
-printed_glyph_max_aspect = 0.90
-printed_glyph_min_area_deg2 = 0.008  # 印刷号面积下限（deg^2）
-printed_merge_gap_deg = 0.60         # 多位数合并：水平间隙（deg）
-printed_merge_dy_deg = 0.15          # 多位数合并：底边差（deg）
-printed_merge_dh_ratio = 0.10        # 多位数合并：字高差比例
-printed_max_digits = 4               # 印刷号最多位数
-printed_digit_accept = 0.75          # 模板分下限（0..1）
-printed_digit_margin = 0.05          # 第一名与第二名分差下限（0..1）
-printed_first_cell_inset_deg = 0.50  # 首格左界内缩（deg）
-# V 行排序 key 合理性：行首 printed 直接当排序 key，误读会把行排到最后。
-printed_sort_key_median_ratio = 4.0       # key > 已知 key 中位数 × 该倍数 → 判误读丢弃（回退插值）
-printed_sort_key_chain_jump_ratio = 6.0   # 排序后相邻已知 key 跳变 > 中位跳变 × 该倍数 → 记 warning
-
-# ---- printed_chain.cpp：多小节休止计数大字 ----
-[skeleton.count]
-count_band_up_deg = 3.30             # 计数带：谱线上线以上（deg）
-count_band_bottom_deg = 0.05         # 计数带下界（deg）
-count_digit_min_height_deg = 1.40    # 计数字形高度带（deg）
-count_digit_max_height_deg = 3.20
-count_digit_min_aspect = 0.35        # 计数字形宽/高带
-count_digit_max_aspect = 1.05
-count_digit_accept = 0.45            # 模板分下限（0..1）
-count_hole_centroid_tol = 0.18       # 最大内孔纵向重心容差（0..1）
-count_bottom_clear_deg = 0.1          # 字形底边离搜索带底边的最小距离（deg；0.1deg≈2px@20deg）
-count_merge_gap_deg = 0.60           # 两位数计数的合并间隙（deg）
-count_merge_dy_deg = 0.15
-count_merge_dh_ratio = 0.10
-count_max_digits = 2                 # 计数最多位数
-count_bar_min_coverage = 0.50        # 多小节休止粗条：行覆盖率下限（0..1）
-count_bar_min_run_ratio = 0.50       # 粗条：行内最长连续墨迹/格宽下限（0..1）
-count_bar_min_thickness_deg = 0.20   # 粗条：厚度下限（deg）；须明显厚于谱线光栅
-count_bar_max_glyph_ratio = 0.02     # 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
-count_bar_row_pad_deg = 0.1           # 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg）
-

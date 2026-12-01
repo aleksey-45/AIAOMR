@@ -51,11 +51,6 @@ constexpr std::array<CountSoftHex, 7> kCountSoftHex = {{
     {9, "0000000000000000000000000000000000027acddb710000007effd47ffe400007ffff3009ffe4002ffffc0003fffe208ffff80000efff90cffff70000dffff2dffff80000effff6bffffa0002fffffa5ffffe1006fffffc0bffffa02efffffd01affffefcdffffd0005beec719ffffc00000010009ffff90017a71000affff402dfffa000cfffd108ffffe101efff700affffd004fffd1006ffff500affe20000affd117ffb20000005aeeed940000000000000000000000000000000000000", 1, 0.294f},
 }};
 
-// V 视频尺度补充的计数大字软模板：旧/实测 P 模板里没有 digit 1（P 页计数不会出现 1 开头的
-// 两位数），花火「16」「12」需要。样本：hanabi frame1 的「12」第一个字形（干净粗衬线 1）。
-constexpr std::array<CountSoftHex, 1> kVideoCountSoftHex = {{
-    {1, "0111118baaab7110011114efffffc110011119ffffffc11001113dffffffc11001108fffffffc1100112cfffffffc1100107ffffffffc110011bffffffffc110005ef9cfffffc11001afc3cfffffc11003ee61cfffffc11008fa11cfffffc11005a301cfffffc110011111cfffffc110011111cfffffc110011111cfffffc110011111cfffffc110011111cfffffc110011111cfffffc110011111cfffffc110011102dfffffd20001125afffffffa300108efffffffffd00114888888888860", 0, -1.0f},
-}};
 // clang-format on
 
 const std::vector<CountSoftTemplate>& p_count_soft_templates() {

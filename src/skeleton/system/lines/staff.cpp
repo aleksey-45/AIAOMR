@@ -39,7 +39,7 @@ std::optional<double> uniform_spacing(const std::vector<LineRun>& runs, std::siz
 
 std::optional<StaffGroup> find_staff(const std::vector<LineRun>& runs, std::size_t start,
                                      const SkeletonThresholds& thresholds) {
-    const auto spacing = uniform_spacing(runs, start, thresholds.lines.staff_lines,
+    const auto spacing = uniform_spacing(runs, start, kStaffLineCount,
                                          thresholds.lines.line_spacing_tol);
     if (!spacing) {
         return std::nullopt;
@@ -47,7 +47,7 @@ std::optional<StaffGroup> find_staff(const std::vector<LineRun>& runs, std::size
     StaffGroup group;
     group.start = start;
     group.top = runs[start].row();
-    group.bottom = runs[start + static_cast<std::size_t>(thresholds.lines.staff_lines) - 1].row();
+    group.bottom = runs[start + static_cast<std::size_t>(kStaffLineCount) - 1].row();
     group.spacing = *spacing;
     return group;
 }

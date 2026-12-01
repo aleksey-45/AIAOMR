@@ -217,7 +217,7 @@ std::optional<TabGroup> find_tab_after(const Gray& gray, double cut,
                                        const SkeletonThresholds& thresholds) {
     partial = false;
     const auto try_scan = [&](std::initializer_list<int> counts) -> std::optional<TabGroup> {
-        std::size_t cursor = staff_start + static_cast<std::size_t>(thresholds.lines.staff_lines);
+        std::size_t cursor = staff_start + static_cast<std::size_t>(kStaffLineCount);
         while (cursor < runs.size()) {
             const double gap = static_cast<double>(runs[cursor].row() - staff.bottom);
             if (gap > thresholds.lines.tab_gap_max_deg * staff.spacing) {

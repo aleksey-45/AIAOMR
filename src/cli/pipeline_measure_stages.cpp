@@ -206,11 +206,6 @@ int run_measure_stage(PipelineContext& context) {
         return fail(measure_options_result.error(), run.json);
     }
     measure::ReadOptions measure_options = measure_options_result.take();
-    // AI 审核不在 M3 接线（计划 §0/§3）：配置写 true 时明确提示一次，然后仍强制关闭。
-    if (measure_options.enable_ai_review) {
-        std::cerr << "aiaomr: measure: enable_ai_review 未接线，已忽略（仍按 false 运行）\n";
-    }
-    measure_options.enable_ai_review = false;
     auto rest_options_result = measure::load_rest_options(context.config);
     if (!rest_options_result) {
         return fail(rest_options_result.error(), run.json);

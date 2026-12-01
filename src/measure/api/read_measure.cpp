@@ -63,12 +63,6 @@ Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop, const Measur
     data.index = crop.index;
     data.time_beats = context.time_beats;
     data.time_beat_type = context.time_beat_type;
-    if (options.enable_ai_review) {
-        // AI 审核不在 measure 层接线（M3 恒 false）；显式记录而不是静默忽略。
-        data.warnings.push_back(
-            {"ai_review_unsupported", "AI review is not wired in M3", std::nullopt});
-    }
-
     const detail::LineGeometry geometry =
         detail::check_line_geometry(image, crop.tab_lines, context);
     if (geometry.status == detail::LineCheck::kFatal) {

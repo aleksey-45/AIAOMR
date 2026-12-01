@@ -198,6 +198,9 @@ Image crop_region(const Image& image, const Rect& rect);
 Result<Image> decode_image(const std::filesystem::path& path);
 Result<void> encode_png(const Image& image, const std::filesystem::path& path);
 
+// 抹谱线行时每侧多抹的像素（抗锯齿常量，不是可调阈值）。
+inline constexpr int kLineRowPadPx = 1;
+
 // 全链路唯一灰度口径：谱面灰度 = BT.601 亮度 Y=0.299R+0.587G+0.114B（OpenCV
 // COLOR_RGB2GRAY）。净化层完成 UI/彩色清理后，skeleton/measure 都消费这一份灰度；
 // 1 通道输入直接复制，3 通道走 RGB2GRAY。out 需有 width*height 字节。

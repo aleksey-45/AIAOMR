@@ -11,12 +11,12 @@
 // TAB 数字块装配：块外接框、括号 tie 剥离、逐字形读 0-9/闷音 X、原因码与输出排序。
 
 namespace aiaomr::measure::detail {
+namespace { constexpr int kMaxGlyphsPerBlock = 2; }
 
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
                       const ReadOptions& options, std::vector<TabBlock>& blocks) {
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
-    GlyphClassifier classifier(options.thresholds.glyphs.template_width,
-                               options.thresholds.glyphs.template_height);
+    GlyphClassifier classifier;
     blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
         // 块外接框按整组算（含括号，review 时能看清 `(3)` 的范围）。
@@ -54,7 +54,7 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
         const bool has_x_like =
             std::any_of(items.begin(), items.end(),
                         [](const Candidate* candidate) { return candidate->x_like; });
-        if (static_cast<int>(items.size()) > digits.max_glyphs) {
+        if (static_cast<int>(items.size()) > kMaxGlyphsPerBlock) {
             block.reason = kReasonTooManyGlyphs;
         } else if (block.tab_line_index < 0) {
             block.reason = kReasonStringUnknown;

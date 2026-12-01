@@ -30,11 +30,11 @@ bool match_layout_rows(const std::vector<LineRun>& runs, std::size_t start,
             }
             SystemRow row;
             row.kind = RowKind::kStaff;
-            for (int i = 0; i < thresholds.lines.staff_lines; ++i) {
+            for (int i = 0; i < kStaffLineCount; ++i) {
                 row.lines.push_back(
                     static_cast<float>(runs[cursor + static_cast<std::size_t>(i)].row()));
             }
-            cursor += static_cast<std::size_t>(thresholds.lines.staff_lines);
+            cursor += static_cast<std::size_t>(kStaffLineCount);
             match->rows.push_back(std::move(row));
             continue;
         }

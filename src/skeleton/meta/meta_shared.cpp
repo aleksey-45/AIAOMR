@@ -81,7 +81,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
     const int x1 =
         std::min(gray.width, x_left + static_cast<int>(std::lround(window_deg * deg)));
     const InkBand band = ink_band(gray, cut, x_left, y0, x1, y1, staff_lines,
-                                  thresholds.common.line_row_pad_px, true);
+                                  common::kLineRowPadPx, true);
     if (band.empty()) {
         return -1;
     }

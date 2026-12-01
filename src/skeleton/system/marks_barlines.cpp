@@ -104,7 +104,7 @@ int repeat_dots(const Gray& gray, double cut, double staff_top, double staff_bot
     const InkBand band = ink_band(gray, cut, left, y0, right, y1);
     const std::vector<GlyphComponent> components = glyph_components(band);
     const double max_side = thresholds.common.repeat_dot_max_deg * deg;
-    const double tolerance = thresholds.marks.repeat_dot_row_tol_deg * deg;
+    const double tolerance = thresholds.common.repeat_dot_row_tol_deg * deg;
     int dots = 0;
     for (const GlyphComponent& component : components) {
         if (component.width > max_side || component.height > max_side ||
@@ -242,12 +242,12 @@ void detect_barlines(const Gray& gray, const SystemCore& system,
         const int dots_left = repeat_dots(
             gray, cut, staff_top, staff_bottom,
             static_cast<int>(
-                std::lround(cluster.left() - thresholds.marks.repeat_dot_reach_deg * deg)),
+                std::lround(cluster.left() - thresholds.common.repeat_dot_reach_deg * deg)),
             cluster.left() - 1, deg, thresholds);
         const int dots_right = repeat_dots(
             gray, cut, staff_top, staff_bottom, cluster.right() + 1,
             static_cast<int>(
-                std::lround(cluster.right() + thresholds.marks.repeat_dot_reach_deg * deg)),
+                std::lround(cluster.right() + thresholds.common.repeat_dot_reach_deg * deg)),
             deg, thresholds);
         const BarlineKind kind =
             classify_barline(cluster, deg, dots_left, dots_right, thresholds);

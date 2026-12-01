@@ -58,7 +58,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
                              : x_left + header_window_px(gray, x_left, deg, thresholds)) +
             3);
     const InkBand band = ink_band(gray, cut, x_left, y0, item_x1, y1, lines,
-                                  thresholds.common.line_row_pad_px, true);
+                                  common::kLineRowPadPx, true);
     if (band.empty()) {
         result.warnings.push_back(
             {"header_invalid", "header band is empty after clipping", std::nullopt});
@@ -129,7 +129,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         const InkBand dots_band =
             ink_band(gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
                      static_cast<int>(std::lround(staff_bottom)) + 1, lines,
-                     thresholds.common.line_row_pad_px, true);
+                     common::kLineRowPadPx, true);
         int dots = 0;
         // 点对属于谱号字形：clef_box 要包住冒号，否则 header 切线会落在谱号和点之间，
         // 裁片把谱号切掉、冒号留在第一格（实测 gallery/yuai 每系统首格）。

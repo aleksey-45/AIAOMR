@@ -56,9 +56,9 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         marked.push_back(item);
     }
     // 两位计数（如 16/12）按底边/字高一致合并；P 页计数都是单字，不受影响。
-    const double merge_gap_deg = c.merge_gap_deg;
-    const double merge_dy_deg = c.merge_dy_deg;
-    const double merge_dh_ratio = c.merge_dh_ratio;
+    const double merge_gap_deg = thresholds.common.merge_gap_deg;
+    const double merge_dy_deg = thresholds.common.merge_dy_deg;
+    const double merge_dh_ratio = thresholds.common.merge_dh_ratio;
     std::vector<std::vector<const CountGlyph*>> tokens;
     for (const CountGlyph& item : marked) {
         if (!tokens.empty()) {
@@ -82,7 +82,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     int best_value = 0;
     float best_score = 0.0f;
     for (const auto& token : tokens) {
-        if (static_cast<int>(token.size()) > c.max_digits) {
+        if (static_cast<int>(token.size()) > kCountMaxDigits) {
             continue;
         }
         bool all_read = true;

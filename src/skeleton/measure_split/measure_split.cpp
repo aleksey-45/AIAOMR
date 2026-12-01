@@ -103,7 +103,7 @@ bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int
                                 height / 2.0;
         for (const double row_deg : kRepeatDotRows) {
             if (std::abs(center_y - row_deg * deg) <=
-                thresholds.split.repeat_dot_row_tol_deg * deg) {
+                thresholds.common.repeat_dot_row_tol_deg * deg) {
                 ++dots;
                 break;
             }
@@ -119,7 +119,7 @@ RepeatSide repeat_side(const Gray& gray, double cut, const SystemCore& system,
                        const Cluster& cluster, double deg,
                        const SkeletonThresholds& thresholds) {
     const int reach =
-        static_cast<int>(std::lround(thresholds.split.repeat_reach_deg * deg));
+        static_cast<int>(std::lround(thresholds.common.repeat_dot_reach_deg * deg));
     const bool left = has_repeat_dots(gray, cut, system, cluster.first() - reach,
                                       cluster.first(), deg, thresholds);
     const bool right = has_repeat_dots(gray, cut, system, cluster.last() + 1,

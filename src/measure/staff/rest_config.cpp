@@ -47,7 +47,6 @@ Result<RestOptions> load_rest_options(const common::Json& config) {
 
     RestThresholds::Global& global = options.thresholds.global;
     global.band_pad_deg = common::json_value<double>(*table, "band_pad_deg", global.band_pad_deg);
-    global.line_row_pad_px = common::json_value<int>(*table, "line_row_pad_px", global.line_row_pad_px);
     global.merge_overlap = common::json_value<double>(*table, "merge_overlap", global.merge_overlap);
     global.merge_gap_deg = common::json_value<double>(*table, "merge_gap_deg", global.merge_gap_deg);
     global.min_area_deg2 = common::json_value<double>(*table, "min_area_deg2", global.min_area_deg2);

@@ -180,7 +180,7 @@ std::vector<TimeSigEvent> detect_time_signature_events(
         }
         return false;
     };
-    const int pad_px = std::max(1, thresholds.common.line_row_pad_px);
+    const int pad_px = std::max(1, common::kLineRowPadPx);
     const auto scan_window = [&](int measure, int x0, int x1, TimeSigSource source,
                                  bool first_box) {
         if (x1 <= x0) {

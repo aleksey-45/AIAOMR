@@ -1,47 +1,12 @@
-# measure 层参数（M3-TAB；每个键在 src/measure/config.cpp::load_options 有唯一映射字段）。
-# 映射：[measure] 段；缺键/坏类型回退默认值。
-# 单位：弦距 = TAB 相邻弦线中位间距（裁片像素）。本层所有 *_deg 长度阈值都以**弦距**为单位，
-# 不是 px、也不是五线谱 deg；ratio/accept/margin 无量纲。
+# measure 层对外参数：只保留五线谱休止的几何带；TAB 数字/滑音/模板阈值已内聚为
+# 算法常量（见 include/aiaomr/measure/api.hpp 默认值），不再作为用户可配项。
+# 单位：五线间距 deg；面积 deg^2。缺键/坏类型回退默认值。
 
 [measure]
-enable_ai_review = false              # AI 审核未接线：写 true 时 CLI 提示一次并仍按 false 运行
 
-# ---- tab_digits.cpp（M3b）：TAB 数字块扫描 + 弦号分配（长度单位=弦距）----
-tab_band_pad_deg = 0.5                # tab_lines 带上下各放宽（弦距）
-tab_block_width_min_deg = 0.25        # 数字块宽下限（弦距；M3 统一比例带，P/V 共用）
-tab_block_width_max_deg = 0.80        # 数字块宽带上限（弦距）
-tab_block_height_min_deg = 0.68       # 数字块高下限（弦距；M3 统一比例带，P/V 共用）
-tab_block_height_max_deg = 1.00       # 数字块高带上限（弦距）
-tab_block_min_area_deg2 = 0.03        # 数字块面积下限（弦距^2）
-tab_glyph_gap_deg = 0.35              # 同块多字形合并的最大间隙（弦距）
-tab_max_glyphs = 2                    # 一个数字块最多字形数（两位品味数）
-tab_string_center_max_deg = 0.5       # 块中心离最近弦线超过该值不判弦号（弦距）
-tab_slide_height_ratio = 0.82         # 滑弦斜线剔除：高 < 同弦中位高 x 该比例
-tab_slide_width_ratio = 0.90          # 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例
-
-# ---- tab_slides.cpp（M3c）：数字块左右滑音斜线 /、\（长度/间隙单位=弦距，角度=度）----
-tab_slide_min_angle_deg = 20.0        # 斜线角度下限（更小是弦线）
-tab_slide_max_angle_deg = 75.0        # 斜线角度上限（更大是小节线/符干）
-tab_slide_min_length_deg = 0.5        # 最短斜线长度；Hough minLineLength
-tab_slide_max_link_gap_deg = 1.2      # 斜线到数字块的最大水平间隙
-tab_slide_max_center_dy_deg = 1.5     # 斜线中心与数字块中心的最大纵向偏差
-tab_slide_self_overlap = 0.5          # 线段外接框与数字块重叠比例超过即视为数字笔画
-tab_slide_hough_gap_deg = 0.2         # Hough 断线间隙（也是投票阈值系数）
-
-# ---- tab_glyphs.cpp（M3b）：0-9 模板分类双闸；归一化画布 16x24 ----
-glyph_template_width = 16             # 归一化模板宽（px）
-glyph_template_height = 24            # 归一化模板高（px）
-glyph_accept_min = 0.75               # 模板分下限（0..1）
-glyph_margin_min = 0.02               # 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02）
-
-# ---- columns（api.cpp 分组）：同 x 数字块合成一列/和弦 ----
-column_chord_gap_deg = 0.5            # 相邻块中心 x 差 <= 该值（弦距）视为同一列
-
-
-# ---- staff/rests（五线谱休止；长度单位=五线间距 deg，面积=deg^2）----
+# ---- staff/rests（五线谱休止）----
 [measure.rests]
 band_pad_deg = 0.5                    # 谱表带上下余量
-line_row_pad_px = 1                   # 谱线行忽略半径（px）
 merge_overlap = 0.35                  # 碎片合并：x 重叠比例下限
 merge_gap_deg = 0.6                   # 碎片合并：纵向间隙上限
 min_area_deg2 = 0.02                  # 全局噪声底；每类 area 见 types

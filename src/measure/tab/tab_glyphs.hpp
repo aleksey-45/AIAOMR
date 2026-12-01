@@ -1,5 +1,9 @@
 #pragma once
 
+// 模板分类器的归一化画布尺寸：内部实现常量，不可配置。
+inline constexpr int kGlyphCanvasWidth = 16;
+inline constexpr int kGlyphCanvasHeight = 24;
+
 // TAB 数字字形分类（M3-TAB）：0-9 模板匹配 + 双闸（模板分下限 / 第一、第二名分差）。
 // 模板数据 = 16x24 旧印刷号二值模板（旧项目 hex；构造时额外生成膨胀 1/2 次变体）
 // + 实测软模板（truth 反推 k-means 变体）。
@@ -29,12 +33,12 @@ struct GlyphMatch {
     bool accepted{false};  // score >= accept_min 且 margin >= margin_min
 };
 
-// 0-9 模板分类器。画布尺寸取 thresholds.glyphs.template_width/height（默认 16x24）；
+// 0-9 模板分类器。归一化画布固定 16x24（内部常量）；
 // 模板库只保留统一软模板；构造成本低（几十个 16x24 画布），按裁片构造即可，
 // 不持有外部引用、无全局可变状态。
 class GlyphClassifier {
 public:
-    GlyphClassifier(int canvas_width, int canvas_height);
+    GlyphClassifier();
 
     // mask：字形墨迹掩码（0=纸、非 0=墨），mask_width/mask_height 为外接框像素。
     // allow_mute=true 时才把类别 10（X）纳入分类；普通数字字形不参与 X 类别，避免 X 模板

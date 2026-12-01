@@ -182,7 +182,7 @@ std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
     while (end < runs.size() && runs[end].row() <= gap_bottom) {
         ++end;
     }
-    const int staff_lines = std::max(2, thresholds.lines.staff_lines);
+    const int staff_lines = std::max(2, kStaffLineCount);
     const double tolerance = thresholds.lines.line_spacing_tol;
     // staff：5 连（窗口最多 7 条）。间距下限 4px 只是防串行；实际由线位运行长度与
     // TAB 组配对的几何闸保证。

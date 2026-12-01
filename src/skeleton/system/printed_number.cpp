@@ -19,9 +19,9 @@ NumberScale number_scale(const SkeletonThresholds& thresholds) {
     scale.band_min_gap_deg = p.band_min_deg;
     scale.band_max_gap_deg = p.band_max_deg;
     scale.digit_accept = p.digit_accept;
-    scale.merge_gap_deg = p.merge_gap_deg;
-    scale.merge_dy_deg = p.merge_dy_deg;
-    scale.merge_dh_ratio = p.merge_dh_ratio;
+    scale.merge_gap_deg = thresholds.common.merge_gap_deg;
+    scale.merge_dy_deg = thresholds.common.merge_dy_deg;
+    scale.merge_dh_ratio = thresholds.common.merge_dh_ratio;
     scale.anchor_tol_deg = p.anchor_tol_deg;
     return scale;
 }

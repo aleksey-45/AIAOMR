@@ -49,6 +49,9 @@ constexpr int kCanvasPixels = kCanvasWidth * kCanvasHeight;
 using Canvas = std::array<float, kCanvasPixels>;
 
 // 印刷号判据的尺度参数（P/V 共用）。
+inline constexpr int kPrintedMaxDigits = 4;
+inline constexpr int kCountMaxDigits = 2;
+
 struct NumberScale {
     double band_min_gap_deg{0.0};
     double band_max_gap_deg{0.0};
@@ -59,21 +62,6 @@ struct NumberScale {
     double merge_dy_deg{0.0};
     double merge_dh_ratio{0.0};
     double anchor_tol_deg{0.0};
-    // V 浅灰/粘连号补救（见 SkeletonThresholds::Printed 的 video_* 注释）；默认全关。
-    bool relaxed_number_cut{false};
-    double local_cut_offset{0.0};
-    double local_cut_max_raise{0.0};
-    double local_cut_min{0.0};
-    double local_cut_max{0.0};
-    bool split_merged_digits{false};
-    double merged_digit_min_aspect{0.0};
-    double merged_digit_max_aspect{0.0};
-    double merged_digit_window_min_ratio{0.0};
-    double merged_digit_window_max_ratio{0.0};
-    double merged_digit_valley_ratio{0.0};
-    int merged_digit_max_digits{0};
-    double recovered_digit_margin{0.0};
-    double recovered_center_gap_deg{0.0};
 };
 
 // 旧 16x24 数字模板的 3 个粗细变体（原二值/膨胀 1/膨胀 2）与预算范数。
@@ -135,7 +123,7 @@ Canvas normalize_glyph(const cv::Mat& mask);
 Canvas normalize_soft(const cv::Mat& gray_patch);
 float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm);
 
-// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±thresholds.common.line_row_pad_px。
+// 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±common::kLineRowPadPx。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
                                     const std::vector<float>& staff_lines,
                                     const SkeletonThresholds& thresholds);

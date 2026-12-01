@@ -531,7 +531,6 @@ struct RestTypeSpec {
 struct RestThresholds {
     struct Global {
         double band_pad_deg{0.5};
-        int line_row_pad_px{1};
         double merge_overlap{0.35};
         double merge_gap_deg{0.6};
         double min_area_deg2{0.02};
@@ -580,7 +579,6 @@ struct MeasureThresholds {
         double block_height_max_deg{1.00}; // 数字块高带上限（弦距）
         double block_min_area_deg2{0.03};  // 数字块面积下限（弦距^2）
         double glyph_gap_deg{0.35};        // 同块多字形合并的最大间隙（弦距）
-        int max_glyphs{2};                 // 一个数字块最多字形数（两位品味数）
         double string_center_max_deg{0.5}; // 块中心离最近弦线超过该值不判弦号（弦距）
         double slide_height_ratio{0.82};   // 滑弦斜线剔除：高 < 同弦中位高 x 该比例
         double slide_width_ratio{0.90};    // 滑弦斜线剔除：宽 < 同弦中位宽 x 该比例
@@ -601,8 +599,6 @@ struct MeasureThresholds {
 
     // tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。
     struct Glyphs {
-        int template_width{16};   // 归一化模板宽（px）
-        int template_height{24};  // 归一化模板高（px）
         double accept_min{0.75};  // 模板分下限（0..1）
         double margin_min{0.02};  // 第一名与第二名分差下限（0..1；沿用旧 v0 口径 0.02）
         bool operator==(const Glyphs&) const = default;
@@ -618,7 +614,6 @@ struct MeasureThresholds {
 };
 
 struct ReadOptions {
-    bool enable_ai_review{false};  // M3 恒 false；为 true 时 read_measure 加 warning，不调 AI
     MeasureThresholds thresholds;
     bool operator==(const ReadOptions&) const = default;
 };

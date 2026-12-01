@@ -268,8 +268,8 @@ std::vector<Component> find_components(const common::Image& image,
     cv::threshold(gray, binary, threshold, 255, cv::THRESH_BINARY_INV);
     for (float line : lines) {
         const int center = static_cast<int>(std::lround(line));
-        for (int row = center - thresholds.global.line_row_pad_px;
-             row <= center + thresholds.global.line_row_pad_px; ++row) {
+        for (int row = center - common::kLineRowPadPx;
+             row <= center + common::kLineRowPadPx; ++row) {
             if (row >= 0 && row < binary.rows) {
                 binary.row(row).setTo(0);
             }

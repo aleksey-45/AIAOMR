@@ -65,10 +65,16 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
         common.get<double>("repeat_dot_max_deg", t.common.repeat_dot_max_deg);
     t.common.repeat_dot_min_area_deg2 =
         common.get<double>("repeat_dot_min_area_deg2", t.common.repeat_dot_min_area_deg2);
+    t.common.repeat_dot_reach_deg =
+        common.get<double>("repeat_dot_reach_deg", t.common.repeat_dot_reach_deg);
+    t.common.repeat_dot_row_tol_deg =
+        common.get<double>("repeat_dot_row_tol_deg", t.common.repeat_dot_row_tol_deg);
+    t.common.merge_gap_deg = common.get<double>("merge_gap_deg", t.common.merge_gap_deg);
+    t.common.merge_dy_deg = common.get<double>("merge_dy_deg", t.common.merge_dy_deg);
+    t.common.merge_dh_ratio = common.get<double>("merge_dh_ratio", t.common.merge_dh_ratio);
 
     // lines.cpp
     const Reader lines{subsection(flat, "lines"), flat};
-    t.lines.staff_lines = lines.get<int>("staff_lines", t.lines.staff_lines);
     t.lines.line_spacing_tol = lines.get<double>("line_spacing_tol", t.lines.line_spacing_tol);
     t.lines.tab_spacing_ratio = lines.get<double>("tab_spacing_ratio", t.lines.tab_spacing_ratio);
     t.lines.tab_gap_min_deg = lines.get<double>("tab_gap_min_deg", t.lines.tab_gap_min_deg);
@@ -83,9 +89,6 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
         split.get<double>("bar_cluster_gap_deg", t.split.bar_cluster_gap_deg);
     t.split.min_measure_width_deg =
         split.get<double>("min_measure_width_deg", t.split.min_measure_width_deg);
-    t.split.repeat_reach_deg = split.get<double>("repeat_reach_deg", t.split.repeat_reach_deg);
-    t.split.repeat_dot_row_tol_deg =
-        split.get<double>("repeat_dot_row_tol_deg", t.split.repeat_dot_row_tol_deg);
     t.split.interior_margin_deg =
         split.get<double>("interior_margin_deg", t.split.interior_margin_deg);
     t.split.tab_band_trusted_deg =
@@ -99,208 +102,7 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     t.crop.crop_margin_deg = crop.get<double>("crop_margin_deg", t.crop.crop_margin_deg);
     t.crop.boundary_trim_search_deg =
         crop.get<double>("boundary_trim_search_deg", t.crop.boundary_trim_search_deg);
-    t.crop.max_crop_px = crop.get<int>("max_crop_px", t.crop.max_crop_px);
 
-    // meta.cpp：系统 header
-    const Reader header{subsection(flat, "header"), flat};
-    t.header.region_ratio = header.get<double>("header_region_ratio", t.header.region_ratio);
-    t.header.left_run_min_deg =
-        header.get<double>("header_left_run_min_deg", t.header.left_run_min_deg);
-    t.header.band_pad_deg = header.get<double>("header_band_pad_deg", t.header.band_pad_deg);
-    t.header.window_deg = header.get<double>("header_window_deg", t.header.window_deg);
-    t.header.start_gap_deg = header.get<double>("header_start_gap_deg", t.header.start_gap_deg);
-    t.header.join_gap_deg = header.get<double>("header_join_gap_deg", t.header.join_gap_deg);
-    t.header.end_pad_deg = header.get<double>("header_end_pad_deg", t.header.end_pad_deg);
-    t.header.block_min_area_deg2 =
-        header.get<double>("header_block_min_area_deg2", t.header.block_min_area_deg2);
-    t.header.clef_min_width_deg =
-        header.get<double>("clef_min_width_deg", t.header.clef_min_width_deg);
-    t.header.clef_max_width_deg =
-        header.get<double>("clef_max_width_deg", t.header.clef_max_width_deg);
-    t.header.clef_min_height_deg =
-        header.get<double>("clef_min_height_deg", t.header.clef_min_height_deg);
-    t.header.clef_dot_max_deg =
-        header.get<double>("clef_dot_max_deg", t.header.clef_dot_max_deg);
-    t.header.clef_dot_min_height_deg =
-        header.get<double>("clef_dot_min_height_deg", t.header.clef_dot_min_height_deg);
-    t.header.clef_dot_min_area_deg2 =
-        header.get<double>("clef_dot_min_area_deg2", t.header.clef_dot_min_area_deg2);
-    t.header.clef_dot_reach_deg =
-        header.get<double>("clef_dot_reach_deg", t.header.clef_dot_reach_deg);
-    t.header.key_run_min_width_deg =
-        header.get<double>("key_run_min_width_deg", t.header.key_run_min_width_deg);
-    t.header.key_run_max_width_deg =
-        header.get<double>("key_run_max_width_deg", t.header.key_run_max_width_deg);
-    t.header.key_min_height_deg =
-        header.get<double>("key_min_height_deg", t.header.key_min_height_deg);
-    t.header.key_max_height_deg =
-        header.get<double>("key_max_height_deg", t.header.key_max_height_deg);
-    t.header.key_max_accidentals =
-        header.get<double>("key_max_accidentals", t.header.key_max_accidentals);
-    t.header.barline_like_width_deg =
-        header.get<double>("barline_like_width_deg", t.header.barline_like_width_deg);
-    t.header.barline_like_height_deg =
-        header.get<double>("barline_like_height_deg", t.header.barline_like_height_deg);
-    t.header.item_staff_tol_deg =
-        header.get<double>("header_item_staff_tol_deg", t.header.item_staff_tol_deg);
-    t.header.timesig_run_min_width_deg =
-        header.get<double>("timesig_run_min_width_deg", t.header.timesig_run_min_width_deg);
-    t.header.timesig_run_max_width_deg =
-        header.get<double>("timesig_run_max_width_deg", t.header.timesig_run_max_width_deg);
-    t.header.timesig_min_height_deg =
-        header.get<double>("timesig_min_height_deg", t.header.timesig_min_height_deg);
-    t.header.timesig_max_height_deg =
-        header.get<double>("timesig_max_height_deg", t.header.timesig_max_height_deg);
-    t.header.change_digit_accept =
-        header.get<double>("change_digit_accept", t.header.change_digit_accept);
-}
-
-void load_marks_options(SkeletonOptions& options, const common::Json& flat) {
-    SkeletonThresholds& t = options.thresholds;
-    // marks.cpp
-    const Reader marks{subsection(flat, "marks"), flat};
-    t.marks.bar_coverage = marks.get<double>("mark_bar_coverage", t.marks.bar_coverage);
-    t.marks.bar_column_merge_deg =
-        marks.get<double>("mark_bar_column_merge_deg", t.marks.bar_column_merge_deg);
-    t.marks.repeat_gap_deg = marks.get<double>("mark_repeat_gap_deg", t.marks.repeat_gap_deg);
-    t.marks.repeat_dot_row_tol_deg =
-        marks.get<double>("mark_repeat_dot_row_tol_deg", t.marks.repeat_dot_row_tol_deg);
-    t.marks.repeat_dot_reach_deg =
-        marks.get<double>("mark_repeat_dot_reach_deg", t.marks.repeat_dot_reach_deg);
-    t.marks.boundary_tol_deg =
-        marks.get<double>("mark_boundary_tol_deg", t.marks.boundary_tol_deg);
-    t.marks.thick_line_deg = marks.get<double>("mark_thick_line_deg", t.marks.thick_line_deg);
-    t.marks.text_digit_accept =
-        marks.get<double>("mark_text_digit_accept", t.marks.text_digit_accept);
-    t.marks.beat_type_digit_accept =
-        marks.get<double>("mark_beat_type_digit_accept", t.marks.beat_type_digit_accept);
-    t.marks.stroke_peak_ratio =
-        marks.get<double>("mark_stroke_peak_ratio", t.marks.stroke_peak_ratio);
-    t.marks.stroke_merge_deg = marks.get<double>("mark_stroke_merge_deg", t.marks.stroke_merge_deg);
-    t.marks.stroke_min_width_deg =
-        marks.get<double>("mark_stroke_min_width_deg", t.marks.stroke_min_width_deg);
-    t.marks.stroke_max_width_deg =
-        marks.get<double>("mark_stroke_max_width_deg", t.marks.stroke_max_width_deg);
-    t.marks.stroke_pair_gap_deg =
-        marks.get<double>("mark_stroke_pair_gap_deg", t.marks.stroke_pair_gap_deg);
-    t.marks.stroke_align_tol_deg =
-        marks.get<double>("mark_stroke_align_tol_deg", t.marks.stroke_align_tol_deg);
-    t.marks.text_band_up_deg =
-        marks.get<double>("mark_text_band_up_deg", t.marks.text_band_up_deg);
-    t.marks.text_band_gap_deg =
-        marks.get<double>("mark_text_band_gap_deg", t.marks.text_band_gap_deg);
-    t.marks.text_glyph_min_height_deg =
-        marks.get<double>("mark_text_glyph_min_height_deg", t.marks.text_glyph_min_height_deg);
-    t.marks.text_glyph_max_height_deg =
-        marks.get<double>("mark_text_glyph_max_height_deg", t.marks.text_glyph_max_height_deg);
-    t.marks.text_glyph_min_aspect =
-        marks.get<double>("mark_text_glyph_min_aspect", t.marks.text_glyph_min_aspect);
-    t.marks.text_glyph_max_aspect =
-        marks.get<double>("mark_text_glyph_max_aspect", t.marks.text_glyph_max_aspect);
-    t.marks.text_glyph_min_area_deg2 =
-        marks.get<double>("mark_text_glyph_min_area_deg2", t.marks.text_glyph_min_area_deg2);
-    t.marks.text_token_gap_deg =
-        marks.get<double>("mark_text_token_gap_deg", t.marks.text_token_gap_deg);
-    t.marks.x_times_back_deg =
-        marks.get<double>("mark_x_times_back_deg", t.marks.x_times_back_deg);
-    t.marks.x_times_forward_deg =
-        marks.get<double>("mark_x_times_forward_deg", t.marks.x_times_forward_deg);
-    t.marks.ending_bracket_min_width_deg = marks.get<double>(
-        "mark_ending_bracket_min_width_deg", t.marks.ending_bracket_min_width_deg);
-    t.marks.ending_bracket_max_height_deg = marks.get<double>(
-        "mark_ending_bracket_max_height_deg", t.marks.ending_bracket_max_height_deg);
-    t.marks.ending_bracket_min_thin_ratio = marks.get<int>(
-        "mark_ending_bracket_min_thin_ratio", t.marks.ending_bracket_min_thin_ratio);
-    t.marks.ending_bracket_min_lift_deg = marks.get<double>(
-        "mark_ending_bracket_min_lift_deg", t.marks.ending_bracket_min_lift_deg);
-    t.marks.ending_hook_min_drop_deg = marks.get<double>(
-        "mark_ending_hook_min_drop_deg", t.marks.ending_hook_min_drop_deg);
-    t.marks.ending_hook_max_width_deg = marks.get<double>(
-        "mark_ending_hook_max_width_deg", t.marks.ending_hook_max_width_deg);
-    t.marks.ending_pass_search_deg = marks.get<double>(
-        "mark_ending_pass_search_deg", t.marks.ending_pass_search_deg);
-    t.marks.navigation_min_glyphs =
-        marks.get<int>("mark_navigation_min_glyphs", t.marks.navigation_min_glyphs);
-    t.marks.navigation_min_width_deg = marks.get<double>(
-        "mark_navigation_min_width_deg", t.marks.navigation_min_width_deg);
-    t.marks.printed_anchor_exclude_deg = marks.get<double>(
-        "mark_printed_anchor_exclude_deg", t.marks.printed_anchor_exclude_deg);
-}
-
-void load_printed_options(SkeletonOptions& options, const common::Json& flat) {
-    SkeletonThresholds& t = options.thresholds;
-    // printed_chain.cpp：印刷小节号
-    const Reader printed{subsection(flat, "printed"), flat};
-    t.printed.band_min_deg = printed.get<double>("printed_band_min_deg", t.printed.band_min_deg);
-    t.printed.band_max_deg = printed.get<double>("printed_band_max_deg", t.printed.band_max_deg);
-    t.printed.search_min_deg =
-        printed.get<double>("printed_search_min_deg", t.printed.search_min_deg);
-    t.printed.search_max_deg =
-        printed.get<double>("printed_search_max_deg", t.printed.search_max_deg);
-    t.printed.anchor_tol_deg =
-        printed.get<double>("printed_anchor_tol_deg", t.printed.anchor_tol_deg);
-    t.printed.glyph_min_height_deg =
-        printed.get<double>("printed_glyph_min_height_deg", t.printed.glyph_min_height_deg);
-    t.printed.glyph_max_height_deg =
-        printed.get<double>("printed_glyph_max_height_deg", t.printed.glyph_max_height_deg);
-    t.printed.glyph_search_min_height_deg = printed.get<double>(
-        "printed_glyph_search_min_height_deg", t.printed.glyph_search_min_height_deg);
-    t.printed.glyph_search_max_height_deg = printed.get<double>(
-        "printed_glyph_search_max_height_deg", t.printed.glyph_search_max_height_deg);
-    t.printed.glyph_min_aspect =
-        printed.get<double>("printed_glyph_min_aspect", t.printed.glyph_min_aspect);
-    t.printed.glyph_max_aspect =
-        printed.get<double>("printed_glyph_max_aspect", t.printed.glyph_max_aspect);
-    t.printed.glyph_min_area_deg2 =
-        printed.get<double>("printed_glyph_min_area_deg2", t.printed.glyph_min_area_deg2);
-    t.printed.merge_gap_deg =
-        printed.get<double>("printed_merge_gap_deg", t.printed.merge_gap_deg);
-    t.printed.merge_dy_deg = printed.get<double>("printed_merge_dy_deg", t.printed.merge_dy_deg);
-    t.printed.merge_dh_ratio =
-        printed.get<double>("printed_merge_dh_ratio", t.printed.merge_dh_ratio);
-    t.printed.max_digits = printed.get<int>("printed_max_digits", t.printed.max_digits);
-    t.printed.digit_accept = printed.get<double>("printed_digit_accept", t.printed.digit_accept);
-    t.printed.digit_margin = printed.get<double>("printed_digit_margin", t.printed.digit_margin);
-    t.printed.first_cell_inset_deg = printed.get<double>(
-        "printed_first_cell_inset_deg", t.printed.first_cell_inset_deg);
-    // V 行排序 key 合理性（行首印刷号当排序 key；误读号过滤）。
-    t.printed.sort_key_median_ratio = printed.get<double>(
-        "printed_sort_key_median_ratio", t.printed.sort_key_median_ratio);
-    t.printed.sort_key_chain_jump_ratio = printed.get<double>(
-        "printed_sort_key_chain_jump_ratio", t.printed.sort_key_chain_jump_ratio);
-}
-
-void load_count_options(SkeletonOptions& options, const common::Json& flat) {
-    SkeletonThresholds& t = options.thresholds;
-    // printed_chain.cpp：多小节休止计数
-    const Reader count{subsection(flat, "count"), flat};
-    t.count.band_up_deg = count.get<double>("count_band_up_deg", t.count.band_up_deg);
-    t.count.band_bottom_deg = count.get<double>("count_band_bottom_deg", t.count.band_bottom_deg);
-    t.count.digit_min_height_deg =
-        count.get<double>("count_digit_min_height_deg", t.count.digit_min_height_deg);
-    t.count.digit_max_height_deg =
-        count.get<double>("count_digit_max_height_deg", t.count.digit_max_height_deg);
-    t.count.digit_min_aspect =
-        count.get<double>("count_digit_min_aspect", t.count.digit_min_aspect);
-    t.count.digit_max_aspect =
-        count.get<double>("count_digit_max_aspect", t.count.digit_max_aspect);
-    t.count.digit_accept = count.get<double>("count_digit_accept", t.count.digit_accept);
-    t.count.hole_centroid_tol =
-        count.get<double>("count_hole_centroid_tol", t.count.hole_centroid_tol);
-    t.count.bottom_clear_deg = count.get<double>("count_bottom_clear_deg", t.count.bottom_clear_deg);
-    t.count.merge_gap_deg = count.get<double>("count_merge_gap_deg", t.count.merge_gap_deg);
-    t.count.merge_dy_deg = count.get<double>("count_merge_dy_deg", t.count.merge_dy_deg);
-    t.count.merge_dh_ratio = count.get<double>("count_merge_dh_ratio", t.count.merge_dh_ratio);
-    t.count.max_digits = count.get<int>("count_max_digits", t.count.max_digits);
-    t.count.bar_min_coverage =
-        count.get<double>("count_bar_min_coverage", t.count.bar_min_coverage);
-    t.count.bar_min_run_ratio =
-        count.get<double>("count_bar_min_run_ratio", t.count.bar_min_run_ratio);
-    t.count.bar_min_thickness_deg =
-        count.get<double>("count_bar_min_thickness_deg", t.count.bar_min_thickness_deg);
-    t.count.bar_max_glyph_ratio =
-        count.get<double>("count_bar_max_glyph_ratio", t.count.bar_max_glyph_ratio);
-    t.count.bar_row_pad_deg = count.get<double>("count_bar_row_pad_deg", t.count.bar_row_pad_deg);
 }
 
 }  // namespace
@@ -312,9 +114,6 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
         return options;
     }
     load_layout_options(options, *flat);
-    load_marks_options(options, *flat);
-    load_printed_options(options, *flat);
-    load_count_options(options, *flat);
     return options;
 }
 

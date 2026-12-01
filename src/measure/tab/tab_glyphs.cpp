@@ -230,8 +230,8 @@ double cosine(const std::vector<float>& left, double left_norm, const std::vecto
 
 }  // namespace
 
-GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height)
-    : canvas_width_(std::max(1, canvas_width)), canvas_height_(std::max(1, canvas_height)) {
+GlyphClassifier::GlyphClassifier()
+    : canvas_width_(kGlyphCanvasWidth), canvas_height_(kGlyphCanvasHeight) {
     // 旧二值模板 3 个粗细变体：原图、膨胀 1、膨胀 2（兼容比旧模板更粗的印刷体）。
     for (int digit = 0; digit < 10; ++digit) {
         std::vector<Template>& templates = digits_[static_cast<std::size_t>(digit)];

@@ -21,7 +21,7 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
     if (gray.empty()) {
         return systems;
     }
-    const int staff_lines = std::max(1, thresholds.lines.staff_lines);
+    const int staff_lines = std::max(1, kStaffLineCount);
     const double cut = adaptive_cut(gray);
     const std::vector<LineRun> runs = line_runs(gray, cut);
     if (runs.size() < static_cast<std::size_t>(staff_lines + 1)) {

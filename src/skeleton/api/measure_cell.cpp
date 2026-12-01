@@ -11,6 +11,7 @@
 // 由 system_plan.cpp 的 process_system_plan 逐格调用。
 
 namespace aiaomr::skeleton::detail {
+namespace { constexpr int kMaxCropPx = 6144; }
 namespace {
 
 int row_ink_count(const Gray& gray, int y, int x0, int x1, double cut) {
@@ -115,7 +116,7 @@ void trim_boundary_decorations(const CellContext& ctx, std::size_t box_index,
     // - left_edge=false 的 {box i, kind} 表示第 i 格右缘（与下一格共享边界）；
     // - left_edge=true 表示记号在第 i 格左缘（系统首 |: 等）。
     const int repeat_trim =
-        static_cast<int>(std::lround((thresholds.marks.repeat_dot_reach_deg + 0.8) * system.deg));
+        static_cast<int>(std::lround((thresholds.common.repeat_dot_reach_deg + 0.8) * system.deg));
     const BarlineHit* own_hit = barline_hit_at(ctx.marks, box_index);
     if (own_hit != nullptr && own_hit->left_edge &&
         (own_hit->kind == BarlineKind::kRepeatStart || own_hit->kind == BarlineKind::kRepeatBoth)) {
@@ -286,8 +287,8 @@ bool crop_cell_image(const CellContext& ctx, const common::Rect& content, Skelet
         add_warning(result, "measure_crop_empty", "measure crop is empty", cell_crop.box);
         return false;
     }
-    if (cell_crop.image.width > thresholds.crop.max_crop_px ||
-        cell_crop.image.height > thresholds.crop.max_crop_px) {
+    if (cell_crop.image.width > kMaxCropPx ||
+        cell_crop.image.height > kMaxCropPx) {
         add_warning(result, "crop_scaled", "crop exceeds max_crop_px (not scaled in M2)",
                     cell_crop.box);
     }
