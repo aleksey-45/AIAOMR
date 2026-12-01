@@ -240,6 +240,8 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 - `bbox = [x0, y0, x1, y1)`，整数，原图整页像素；右下边界不包含。
 - `x0<x1`、`y0<y1`；越界裁剪到图内；空框不画。
 - 若审核图被缩小显示（仅存储限制时）：`scale = output_px / original_px`；`bbox` 仍存原图坐标，`json/annotations.<stage>.review.json` 的 `scale` 记录比例。
+- **dump 页图不缩放**：`dump/purify/page_*.purified.png` 用内部页面像素（`ReviewDoc.max_page_side=0`），
+  与 `skeleton.json`/`measure.json`/`measure_*.crop.png` 同一坐标系；review 图仍按 4096 上限缩放。
 - 旋转/去斜的页：以 `PurifiedPage.image` 为基准；原始坐标变换写 `source.transform`（如有）。
 
 ## 5. `json/annotations.<stage>.review.json`

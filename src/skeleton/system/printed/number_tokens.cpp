@@ -136,6 +136,61 @@ std::vector<Glyph> component_glyphs_in_band(const Gray& gray, double cut, const 
 
 } // namespace
 
+std::vector<Token> number_tokens_light(const Gray& gray, double cut, const SystemCore& system,
+                                       const std::vector<common::Rect>& boxes,
+                                       const SkeletonThresholds& thresholds) {
+    std::vector<Token> tokens;
+    if (boxes.empty() || system.staff_lines.empty() || gray.empty()) {
+        return tokens;
+    }
+    const SkeletonThresholds::Printed& p = thresholds.printed;
+    const NumberScale scale = number_scale(thresholds);
+    const double deg = system.deg;
+    const NumberBand band = number_band(system, boxes, p);
+    const int y0 = std::clamp(band.y0, 0, gray.height);
+    const int y1 = std::clamp(band.y1, 0, gray.height);
+    const int x0 = std::clamp(band.x0, 0, gray.width);
+    const int x1 = std::clamp(band.x1, 0, gray.width);
+    if (y1 <= y0 || x1 <= x0) {
+        return tokens;
+    }
+    // 号带内几乎全是纸：取 p90 作背景估计（深色音符/号只占小头）。
+    std::array<std::size_t, 256> histogram{};
+    std::size_t pixel_count = 0;
+    for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+            ++histogram[gray.at(x, y)];
+            ++pixel_count;
+        }
+    }
+    const std::size_t target = pixel_count * 9 / 10;
+    std::size_t accumulated = 0;
+    int background = 255;
+    for (int value = 0; value < 256; ++value) {
+        accumulated += histogram[value];
+        if (accumulated >= target) {
+            background = value;
+            break;
+        }
+    }
+    // 抬高阈值才能读到浅灰号；抬得太少说明带内本来就没有可读号，放弃。
+    const double local_cut = std::min(240.0, static_cast<double>(background) - 16.0);
+    if (local_cut < cut + 8.0) {
+        return tokens;
+    }
+    // 视频尺度的号相对谱线间距更小（实测约 0.5deg，P 页约 0.93deg）：只在浅灰兜底里
+    // 放宽最终字号闸到宽搜带范围，几何/模板分/序号链门槛不变。
+    NumberScale light_scale = scale;
+    light_scale.glyph_min_h_deg = p.glyph_search_min_height_deg;
+    light_scale.glyph_max_h_deg = std::max(scale.glyph_max_h_deg, 1.20);
+    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, local_cut, band, system, thresholds),
+                                deg, system.staff_lines.front(), light_scale, p);
+    std::sort(tokens.begin(), tokens.end(), [](const Token& first, const Token& second) {
+        return first.center_x < second.center_x;
+    });
+    return tokens;
+}
+
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
                                  const std::vector<common::Rect>& boxes, const SkeletonThresholds& thresholds) {
     std::vector<Token> tokens;

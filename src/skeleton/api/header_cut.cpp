@@ -59,23 +59,17 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
     std::vector<uint8_t> vertical(static_cast<std::size_t>(x1 - x0), 0);
     for (int x = x0; x < x1; ++x) {
         int ink_rows = 0;
-        int min_ink = 255;
         for (int y = y0; y <= y1; ++y) {
             if (line_rows[static_cast<std::size_t>(y)] != 0) {
                 continue;
             }
-            const int value = gray.at(x, y);
-            if (static_cast<double>(value) < cut) {
+            if (static_cast<double>(gray.at(x, y)) < cut) {
                 ++ink_rows;
-                min_ink = std::min(min_ink, value);
             }
         }
-        // 贯穿大部分间隙的竖线：深色（UI/小节线）或浅灰（V 帧里的浅灰小节线，只在 cut
-        // 附近，比真墨迹浅很多）；音符符干只穿过一小段，不会命中。
-        const bool tall = ink_rows * 100 >= gap_rows * 70;
-        const bool faint_tall =
-            ink_rows * 100 >= gap_rows * 50 && min_ink >= static_cast<int>(cut) - 45;
-        if (tall || faint_tall) {
+        // 贯穿大部分间隙的竖线（小节线/反复线，含被阈值当墨迹的浅灰小节线）；
+        // 音符符干/符梁只穿过间隙一小段，不会命中。
+        if (ink_rows * 100 >= gap_rows * 70) {
             vertical[static_cast<std::size_t>(x - x0)] = 1;
         }
     }

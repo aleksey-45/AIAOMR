@@ -256,6 +256,9 @@ struct ReviewPage {
 struct ReviewDoc {
     std::string layer;
     std::vector<ReviewPage> pages;
+    // 存图长边上限（px）：0 = 不缩放。review 用默认 4096；dump 的页图传 0，
+    // 与 skeleton/measure dump 的内部页面像素坐标保持一致。
+    int max_page_side{4096};
 };
 
 Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir);

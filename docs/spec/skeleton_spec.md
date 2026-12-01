@@ -86,20 +86,13 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上下叠、比谱表高，旧 10.5deg 窗口会把它
 截在 window 外）；实测 hanabi 系统首格的时间拍号被裁掉、首音完整。
 
-**V 印刷号浅灰/粘连补救（`printed_number.cpp`）**：视频里小节号可能是浅灰（笔画灰度约 185–215，
-页级 cut≈195）或两位数字在横杠处粘连。只在 `video_scale=true` 生效，**默认开启**
-（`SkeletonThresholds::Printed` 默认值 = `configs/skeleton.toml [skeleton.video]` 的值；两者必须一致）：
-- 号行搜索带局部阈值 = clamp(带均值 − `video_printed_local_cut_offset`，页级 cut，
-  页级 cut + `video_printed_local_cut_max_raise`)，再夹到
-  [`video_printed_local_cut_min`, `video_printed_local_cut_max`]（灰度级 0–255）。只放宽灰度，
-  字号/长宽比/面积门槛与模板分门限不变。
-- 宽连通域（宽高比在 `video_printed_merged_min_aspect`–`max_aspect`）在块宽
-  [`window_min_ratio`, `window_max_ratio`] 区间按列墨数谷
-  （谷 ≤ `video_printed_merged_valley_ratio`×中位列墨数）拆成单字；拆出的每块必须独立过
-  尺寸/长宽比/面积与数字模板门槛，否则保留原块（仍被原门槛拒收）——宁可不 recover，不硬拼。
-- 两路结果只“补缺”：页级 cut 已给出 token 的位置不替换；新增 token 还要求逐字
-  `模板首名−次名分差 ≥ video_printed_recovered_digit_margin`，且与已有 token 中心距
-  ≥ `video_printed_recovered_center_gap_deg`（deg）。号链校验仍是最后一道闸；判不准保持 0。
+**印刷号/多小节计数浅灰兜底（`printed_number.cpp` / `number_tokens.cpp` / `printed_count.cpp`）**：
+视频截图里小节号/计数大字可能是浅灰（比页级 p80−60 阈值浅），页级阈值一个都读不出时：
+- **号链**：仅当整行一个号都读不出，才用号行带内背景 p90−16 作局部阈值（上限 240，
+  且须 ≥ 页级 cut+8）重扫；只补 `printed==0` 的格，已有读数不替换。浅灰兜底里把最终字号闸
+  放宽到宽搜带范围（0.35–1.20deg，视频号相对 deg 更小）；几何/模板分/号链校验不变。
+- 限制：V 的号仍可能因字号/定位差异漏读（yuai 只读到部分系统）；浅灰粗条/计数大字的
+  识别尚未接入，多小节休止的 `multi_rest_count` 在 V 上暂不可靠。判不准保持 0，不硬猜。
 
 ### 3.1 拍号变更事件（系统内 + courtesy）
 

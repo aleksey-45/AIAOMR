@@ -27,12 +27,12 @@ Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& sta
         if (page.image.empty()) {
             return make_error(ErrorCode::kImageInvalid, "review page has no image");
         }
-        // 大图按 manual_review_spec §4 缩小存储；bbox 仍记录原图坐标。
-        constexpr int kMaxReviewSide = 4096;
+        // 大图按 manual_review_spec §4 缩小存储；bbox 仍记录原图坐标。max_page_side=0 不缩放
+        // （dump 页图用，保持与 skeleton/measure dump 的内部坐标一致）。
         const int long_side = std::max(page.image.width, page.image.height);
         const double scale =
-            long_side > kMaxReviewSide
-                ? static_cast<double>(kMaxReviewSide) / static_cast<double>(long_side)
+            doc.max_page_side > 0 && long_side > doc.max_page_side
+                ? static_cast<double>(doc.max_page_side) / static_cast<double>(long_side)
                 : 1.0;
         const cv::Mat canvas = detail::render_review_page(page, scale);
         const std::filesystem::path out = stage_dir / page.file;

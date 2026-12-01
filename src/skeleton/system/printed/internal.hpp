@@ -26,6 +26,12 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
                                  const std::vector<common::Rect>& boxes,
                                  const SkeletonThresholds& thresholds);
 
+// 浅灰号兜底：整行用页级阈值一个号都读不出时调用。号带内几乎全是纸，用带内背景
+// p90-16 作局部阈值（只允许比页级 cut 抬高，上限 240），几何/模板门槛不变。
+std::vector<Token> number_tokens_light(const Gray& gray, double cut, const SystemCore& system,
+                                       const std::vector<common::Rect>& boxes,
+                                       const SkeletonThresholds& thresholds);
+
 // 计数大字单字读数（软模板/旧模板 + 孔洞先验）。
 DigitMatch match_count_glyph(const Glyph& glyph,
                              const SkeletonThresholds& thresholds);
