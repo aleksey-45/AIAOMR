@@ -18,6 +18,11 @@ JSON_VALUE_CALL_RE = re.compile(
 READER_GET_CALL_RE = re.compile(
     r"\.get<[^>]*>\(\s*\"([A-Za-z_]\w*)\"\s*,\s*(.+?)\)\s*;", re.DOTALL
 )
+# purify/config.cpp 的写法：value<T>(*table, "section", "key", options.field)。
+SECTION_VALUE_CALL_RE = re.compile(
+    r"value<[^>]*>\(\s*[^,;]+?,\s*\"[A-Za-z_]\w*\"\s*,\s*\"([A-Za-z_]\w*)\"\s*,\s*(.+?)\)\s*;",
+    re.DOTALL,
+)
 TARGET_EXPR_RE = re.compile(r"^([A-Za-z_]\w*)((?:\.\w+)+)$")
 
 
@@ -34,7 +39,7 @@ def extract_mapping(source: MappingSource) -> dict[str, tuple | None]:
         raise RuntimeError(f"映射来源不存在: {source.path}")
     text = path.read_text(encoding="utf-8")
     mapping: dict[str, tuple | None] = {}
-    for regex in (JSON_VALUE_CALL_RE, READER_GET_CALL_RE):
+    for regex in (JSON_VALUE_CALL_RE, READER_GET_CALL_RE, SECTION_VALUE_CALL_RE):
         for match in regex.finditer(text):
             key = match.group(1)
             if key in mapping:
