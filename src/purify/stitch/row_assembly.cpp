@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -39,9 +40,26 @@ void RowAssembler::dedupe_and_order() {
         key += row.merged ? "|m" : "|c";
         return key;
     };
-    std::sort(rows.begin(), rows.end(), [&](const RowCandidate& left, const RowCandidate& right) {
-        return row_content_key(left) < row_content_key(right);
-    });
+    // 预算 key 再排序，避免比较器里 O(n log n) 次重复扫全图像素。
+    std::vector<std::string> content_keys;
+    content_keys.reserve(rows.size());
+    for (const RowCandidate& row : rows) {
+        content_keys.push_back(row_content_key(row));
+    }
+    std::vector<std::size_t> order(rows.size());
+    for (std::size_t index = 0; index < order.size(); ++index) {
+        order[index] = index;
+    }
+    std::stable_sort(order.begin(), order.end(),
+                     [&content_keys](std::size_t left, std::size_t right) {
+                         return content_keys[left] < content_keys[right];
+                     });
+    std::vector<RowCandidate> sorted_rows;
+    sorted_rows.reserve(rows.size());
+    for (const std::size_t index : order) {
+        sorted_rows.push_back(std::move(rows[index]));
+    }
+    rows = std::move(sorted_rows);
     for (std::size_t index = 0; index < duplicate_pairs.size(); ++index) {
         const RowRef& dropped = duplicate_pairs[index].first;
         const RowRef& kept = duplicate_pairs[index].second;
