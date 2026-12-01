@@ -11,20 +11,21 @@
 // 聚合版只从 cells 取 measure 子结果、按 index 稳定排序后按旧键 "measures" 写出，
 // 因此 cells 内部布局变化不影响 JSON 字节；字段/键序改动必须同步 golden。
 
-namespace aiaomr::measure {
-namespace {
+namespace aiaomr::measure::detail {
 
 common::Json warning_json(const Warning& warning) {
     common::Json item;
     item["code"] = warning.code;
     item["message"] = warning.message;
-    if (warning.where.has_value()) {
-        item["where"] = common::rect_to_json(*warning.where);
-    } else {
-        item["where"] = nullptr;
-    }
+    item["where"] =
+        warning.where.has_value() ? common::rect_to_json(*warning.where) : common::Json(nullptr);
     return item;
 }
+
+} // namespace aiaomr::measure::detail
+
+namespace aiaomr::measure {
+namespace {
 
 } // namespace
 
@@ -82,7 +83,7 @@ common::Json to_json(const MeasureData& data) {
     }
     common::Json warnings = common::Json::array();
     for (const Warning& warning : data.warnings) {
-        warnings.push_back(warning_json(warning));
+        warnings.push_back(detail::warning_json(warning));
     }
     json["warnings"] = std::move(warnings);
     return json;

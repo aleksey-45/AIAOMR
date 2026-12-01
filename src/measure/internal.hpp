@@ -55,4 +55,8 @@ struct ResultSummary {
 
 ResultSummary summarize(const MeasureResult& result);
 
+// warning 的统一 JSON 形状（code/message/where=[x,y,x1,y1] 或 null），供 measure.json、
+// audit.json、rests.json 共用，避免同一字段出现两种 where 编码。
+common::Json warning_json(const Warning& warning);
+
 }  // namespace aiaomr::measure::detail

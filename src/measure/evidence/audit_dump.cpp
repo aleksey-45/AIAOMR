@@ -2,6 +2,8 @@
 // 只读观测数据，不参与任何判定；固定字段、同输入两跑逐字节一致。
 #include "aiaomr/measure/api.hpp"
 
+#include "../internal.hpp"
+
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
@@ -10,18 +12,6 @@
 
 namespace aiaomr::measure {
 namespace {
-
-common::Json warning_json(const Warning& warning) {
-    common::Json item;
-    item["code"] = warning.code;
-    item["message"] = warning.message;
-    if (warning.where.has_value()) {
-        item["where"] = common::rect_to_json(*warning.where);
-    } else {
-        item["where"] = nullptr;
-    }
-    return item;
-}
 
 std::string guess_name(ResidualGuess guess) {
     return std::string(residual_guess_name(guess));
@@ -84,7 +74,7 @@ common::Json to_json(const CoverageAudit& audit) {
     cell["metrics"] = std::move(metrics);
     common::Json warnings = common::Json::array();
     for (const Warning& warning : audit.warnings) {
-        warnings.push_back(warning_json(warning));
+        warnings.push_back(detail::warning_json(warning));
     }
     cell["warnings"] = std::move(warnings);
     return cell;

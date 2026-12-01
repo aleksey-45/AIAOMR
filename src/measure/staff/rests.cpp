@@ -101,19 +101,6 @@ bool in_type(const RestTypeSpec& spec, const detail::rest::Features& features) {
            features.area_deg2 <= spec.area_max_deg2 && hooks_ok;
 }
 
-common::Json warning_json(const Warning& warning) {
-    common::Json item;
-    item["code"] = warning.code;
-    item["message"] = warning.message;
-    if (warning.where.has_value()) {
-        item["where"] = common::Json::array(
-            {warning.where->x, warning.where->y, warning.where->x1(), warning.where->y1()});
-    } else {
-        item["where"] = nullptr;
-    }
-    return item;
-}
-
 }  // namespace
 
 Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData& tab,
@@ -431,7 +418,7 @@ common::Json to_json(const RestData& data) {
     }
     common::Json warnings = common::Json::array();
     for (const Warning& warning : data.warnings) {
-        warnings.push_back(warning_json(warning));
+        warnings.push_back(detail::warning_json(warning));
     }
     json["warnings"] = std::move(warnings);
     return json;
