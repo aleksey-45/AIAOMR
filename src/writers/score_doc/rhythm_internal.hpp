@@ -27,8 +27,7 @@ struct RhythmEvent {
     bool duration_known{true};
 };
 
-std::vector<RhythmEvent> collect_events(const skeleton::SkeletonResult& skeleton,
-                                        const skeleton::MeasureCrop& crop,
+std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests, int* unknown_heads,
                                         int* double_dots);

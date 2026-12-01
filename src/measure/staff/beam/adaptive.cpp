@@ -98,7 +98,6 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     adaptive.stem_width_deg =
         std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
     if (spacings.size() >= 2) {
-        std::min(options.stem_width_max_deg, std::max(1.0 / deg, stem_px / deg));
         const double median_spacing = median(std::vector<double>(spacings));
         adaptive.min_width_px = std::max(
             2, std::min(min_width_default, static_cast<int>(std::lround(0.5 * median_spacing))));

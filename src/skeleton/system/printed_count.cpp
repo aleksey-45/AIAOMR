@@ -20,8 +20,8 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     const int y0 = static_cast<int>(std::lround(staff_top - c.band_up_deg * deg));
     const int y1 = static_cast<int>(std::lround(staff_top - c.band_bottom_deg * deg));
     const double segment_cut = cut;
-    std::vector<Glyph> glyphs = component_glyphs(gray, segment_cut, y0, y1, box.x, box.x1(),
-                                                 system.staff_lines, thresholds);
+    std::vector<Glyph> glyphs =
+        component_glyphs(gray, segment_cut, y0, y1, box.x, box.x1(), system.staff_lines);
     if (glyphs.empty()) {
         return reading;
     }

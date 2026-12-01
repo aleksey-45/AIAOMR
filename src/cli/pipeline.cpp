@@ -106,11 +106,6 @@ int run_command(const RunOptions& run) {
         // measure 阶段在 --until write 时继续接 write 阶段（装配 + native GP5 编码）。
         return run_measure_stage(context);
     }
-    if (run.until != "purify") {
-        return fail(common::make_error(ErrorCode::kNotImplemented,
-                                       "later layers are not implemented yet (M4)"),
-                    run.json);
-    }
 
     finish_event(context, Json{{"song", song},
                                {"pages", context.purified.pages.size()},

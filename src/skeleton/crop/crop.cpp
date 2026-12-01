@@ -195,7 +195,7 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
 
 // header 裁除：系统首格 x0 提到 header（谱号/调号/拍号）右缘，其余格不动。
 // 返回是否真的裁了。
-bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg) {
+bool clip_header(std::vector<common::Rect>& boxes, int header_right) {
     if (boxes.empty() || header_right <= 0) {
         return false;
     }

@@ -237,18 +237,19 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
             common::ErrorCode::kPurifyFailed,
             "purify_append: streaming is only implemented for class P; use purify(span) for V/S");
     }
-    common::Image effective_frame = frame;
+    const common::Image* effective_frame = &frame;
+    common::Image upscaled;
     const int stream_input_side = effective_input_max_side(options);
     if (stream_input_side > 0) {
         const int longest = std::max(frame.width, frame.height);
         if (longest > stream_input_side) {
-            effective_frame = upscale_bilinear(
-                frame, static_cast<double>(stream_input_side) / longest);
+            upscaled = upscale_bilinear(frame, static_cast<double>(stream_input_side) / longest);
+            effective_frame = &upscaled;
         }
     }
     const auto started = std::chrono::steady_clock::now();
     // P 的尺度归一化（实测 staff 线距 → 20–30deg）在 append_clean_page/p_flow 内完成。
-    auto appended = detail::append_clean_page(sink, effective_frame, options);
+    auto appended = detail::append_clean_page(sink, *effective_frame, options);
     if (!appended) {
         return appended;
     }

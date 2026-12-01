@@ -145,8 +145,7 @@ double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
     return tab_page_x(crop, x_ratio);
 }
 
-std::vector<RhythmEvent> collect_events(const skeleton::SkeletonResult& skeleton,
-                                        const skeleton::MeasureCrop& crop,
+std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests, int* unknown_heads,
                                         int* double_dots) {

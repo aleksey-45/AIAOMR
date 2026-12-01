@@ -143,7 +143,7 @@ FragmentInfo RowAssembler::build_fragment(const RowRef& ref, FragmentInfo::Kind 
                                   0.30 * info.ink_coverage - 0.40 * info.ui_ratio,
                               0.0, 1.0);
     // 竖线 x 用于覆盖证明（barline 序列是“同一行”的强证据）与候选打分。
-    if (true) {
+    {
         const GrayImage& gray = ensure_gray(ref.frame);
         const int margin = std::max(2, static_cast<int>(std::lround(prior.staff_spacing * 0.2)));
         if (info.has_staff) {

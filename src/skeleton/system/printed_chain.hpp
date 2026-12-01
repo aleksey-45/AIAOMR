@@ -1,7 +1,7 @@
 #pragma once
 
-// S4 印刷号链/多小节休止计数的内部辅助：模板访问、共享字形判据与诊断证据。
-// 产品入口 detect_printed_chain 声明在 internal.hpp；本头只放本模块内部共享的只读辅助。
+// S4 印刷号链/多小节休止计数的内部辅助：模板访问、共享字形判据。
+// 产品入口 detect_printed_chain 声明在 internal/printed.hpp；本头只放本模块内部共享的只读辅助。
 // 实现按职责拆成多个 TU：
 //   printed_glyph.cpp       16x24 字形归一化、数字模板、连通域等共享判据；
 //   printed_number.cpp      印刷小节号读取（单/多位数字合并、小节线/首格锚定）；
@@ -25,22 +25,6 @@
 #include "../internal/system_detect.hpp"
 
 namespace aiaomr::skeleton::detail {
-
-// S4 诊断证据：单个候选字形的页面坐标与读数；只给 dump/标定/人工复核用。
-struct PrintedGlyphEvidence {
-    common::Rect rect;
-    int digit{-1};                // 模板读数；-1=未读
-    float score{0.0f};            // 最高模板余弦分
-    float gap_deg{0.0f};          // 底边到五线谱最上线的距离（deg）
-    bool count_candidate{false};  // true=多小节休止计数大字，false=印刷小节号
-    bool accepted{false};         // 是否被采纳进 BoxPrinted
-};
-
-// 只读单系统局部证据；与 detect_printed_chain 同一套判据，供诊断导出。
-std::vector<PrintedGlyphEvidence> printed_glyph_evidence(
-    const Gray& gray, const SystemCore& system,
-    const std::vector<common::Rect>& boxes, double cut,
-    const SkeletonThresholds& thresholds = {});
 
 // ---- 本模块多个 TU 共用的判据、模板与中间结果（detail::printed 内部使用）----
 
@@ -129,8 +113,7 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm);
 
 // 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±common::kLineRowPadPx。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
-                                    const std::vector<float>& staff_lines,
-                                    const SkeletonThresholds& thresholds);
+                                    const std::vector<float>& staff_lines);
 
 std::optional<int> anchor_box(const std::vector<common::Rect>& boxes, double center_x, double deg,
                               double tol_deg);

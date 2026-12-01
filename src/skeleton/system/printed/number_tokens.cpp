@@ -128,10 +128,8 @@ NumberBand number_band(const SystemCore& system, const std::vector<common::Rect>
 }
 
 std::vector<Glyph> component_glyphs_in_band(const Gray& gray, double cut, const NumberBand& band,
-                                            const SystemCore& system,
-                                            const SkeletonThresholds& thresholds) {
-    return component_glyphs(gray, cut, band.y0, band.y1, band.x0, band.x1, system.staff_lines,
-                            thresholds);
+                                            const SystemCore& system) {
+    return component_glyphs(gray, cut, band.y0, band.y1, band.x0, band.x1, system.staff_lines);
 }
 
 } // namespace
@@ -183,8 +181,8 @@ std::vector<Token> number_tokens_light(const Gray& gray, double cut, const Syste
     NumberScale light_scale = scale;
     light_scale.glyph_min_h_deg = p.glyph_search_min_height_deg;
     light_scale.glyph_max_h_deg = std::max(scale.glyph_max_h_deg, 1.20);
-    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, local_cut, band, system, thresholds),
-                                deg, system.staff_lines.front(), light_scale, p);
+    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, local_cut, band, system), deg,
+                                system.staff_lines.front(), light_scale, p);
     std::sort(tokens.begin(), tokens.end(), [](const Token& first, const Token& second) {
         return first.center_x < second.center_x;
     });
@@ -192,7 +190,8 @@ std::vector<Token> number_tokens_light(const Gray& gray, double cut, const Syste
 }
 
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
-                                 const std::vector<common::Rect>& boxes, const SkeletonThresholds& thresholds) {
+                                 const std::vector<common::Rect>& boxes,
+                                 const SkeletonThresholds& thresholds) {
     std::vector<Token> tokens;
     if (boxes.empty() || system.staff_lines.empty()) {
         return tokens;
@@ -204,8 +203,8 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
     const NumberBand band = number_band(system, boxes, p);
 
     // 页级 cut 的 token 就是现有行为：所有已读出的号走这一路，保证读数不被替换。
-    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, cut, band, system, thresholds), deg,
-                                staff_top, scale, p);
+    tokens = tokens_from_glyphs(component_glyphs_in_band(gray, cut, band, system), deg, staff_top,
+                                scale, p);
     std::sort(tokens.begin(), tokens.end(), [](const Token& first, const Token& second) {
         return first.center_x < second.center_x;
     });

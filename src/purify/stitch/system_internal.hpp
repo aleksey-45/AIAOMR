@@ -137,9 +137,4 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                                     std::span<const Mask> masks, const PurifyOptions& options,
                                     int* row_count = nullptr);
 
-// 相邻帧是否存在 P2.5 线网格合并候选（用于输入顺序可信检测）；实现在 system_merge.cpp。
-bool has_frame_merge_candidate(std::span<const common::Image> images,
-                               const std::vector<FrameBands>& frames, std::size_t upper_index,
-                               std::size_t lower_index);
-
 }  // namespace aiaomr::purify::detail

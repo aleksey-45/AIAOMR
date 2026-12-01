@@ -324,11 +324,6 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                                : (kind == RestKind::kHalf ? features.bottom_line : -1);
         rest.hook_boxes = features.hook_boxes;
         rest.confidence = 0.8;
-        // 输出前再验一次 TAB 闸：保证“每个休止下方无 TAB 数字”的后置不变量。
-        if (!tab_clear(rest.box, tab, image, thresholds.global.tab_pad_deg, deg)) {
-            data.evidence.push_back({"rest_tab_overlap", rest.box, 0.0, "rest_tab_overlap_post"});
-            continue;
-        }
         rests.push_back(rest);
     }
 

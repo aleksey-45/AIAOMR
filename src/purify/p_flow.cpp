@@ -256,14 +256,14 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             return estimated.error();
         }
         const double angle = estimated.value();
-        const double min_deg = std::fabs(options.min_deskew_deg);
-        const double max_deg = std::fabs(options.max_deskew_deg);
-        if (std::fabs(angle) > max_deg) {
+        const double min_skew_deg = std::fabs(options.min_deskew_deg);
+        const double max_skew_deg = std::fabs(options.max_deskew_deg);
+        if (std::fabs(angle) > max_skew_deg) {
             add_warning(warnings, "deskew_skipped",
                         "skew " + std::to_string(angle) + " deg exceeds max " +
-                            std::to_string(max_deg) + "; page kept unrotated",
+                            std::to_string(max_skew_deg) + "; page kept unrotated",
                         box);
-        } else if (std::fabs(angle) > min_deg) {
+        } else if (std::fabs(angle) > min_skew_deg) {
             auto rotated = detail::rotate_to_level(working, angle);
             if (!rotated) {
                 return rotated.error();

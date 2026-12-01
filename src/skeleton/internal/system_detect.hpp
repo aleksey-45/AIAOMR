@@ -41,7 +41,7 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
                                float deg, int page_height, double cut, int y_min, int y_max);
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height);
-bool clip_header(std::vector<common::Rect>& boxes, int header_right, float deg);
+bool clip_header(std::vector<common::Rect>& boxes, int header_right);
 int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
                        int direction, double max_trim_deg);
 

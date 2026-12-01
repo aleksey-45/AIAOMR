@@ -181,7 +181,6 @@ TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[write
 }
 
 TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移影响", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
     skeleton::MeasureCrop crop = make_crop(1);
     crop.box = common::Rect{100, 0, 400, 200};
     crop.staff_local_box = common::Rect{30, 0, 370, 200};
@@ -201,7 +200,7 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
     int doubles = 0;
 
     const std::vector<detail::RhythmEvent> events =
-        detail::collect_events(skeleton, crop, symbols.front(), &rests, &unknown, &doubles);
+        detail::collect_events(crop, symbols.front(), &rests, &unknown, &doubles);
     REQUIRE(events.size() == 1);
     // 正确值 = crop.box.x + rest.box.x + rest.box.width/2 = 100 + 50 + 5。
     CHECK(events[0].x == Catch::Approx(155.0));

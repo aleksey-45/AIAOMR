@@ -180,7 +180,7 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
                 : header.max_header_right();
         const int header_right = safe_cut(header_right_proposal, band_top, band_bottom, line_ys);
         if (header_right > 0) {
-            out.header_clipped = clip_header(boxes, header_right, system.deg);
+            out.header_clipped = clip_header(boxes, header_right);
         }
         if (!out.header_clipped) {
             // 整格切线被 TAB 带的 TAB 字样/首音数字挡住时，退回只切 staff 行：

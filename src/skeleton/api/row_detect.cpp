@@ -188,6 +188,8 @@ std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
     // staff：5 连（窗口最多 7 条）。间距下限 4px 只是防串行；实际由线位运行长度与
     // TAB 组配对的几何闸保证。
     constexpr double kMinStaffSpacingPx = 4.0;
+    // 全页行墨迹跨度只依赖 (gray, cut)，放在候选循环外算一次。
+    const std::vector<int> extents = ink_extents(gray, cut);
     for (std::size_t staff_start = begin;
          staff_start + static_cast<std::size_t>(staff_lines) <= end; ++staff_start) {
         const std::optional<UniformGroup> staff = best_uniform_group(
@@ -217,7 +219,6 @@ std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
                     continue;
                 }
                 // 宽度闸：真谱线横跨页面（取 staff 首行与 TAB 首行的墨迹跨度）。
-                const std::vector<int> extents = ink_extents(gray, cut);
                 const int min_width = std::max(20, static_cast<int>(gray.width * 0.10));
                 const int staff_row = runs[staff->indices.front()].row();
                 const int tab_row = runs[tab->indices.front()].row();

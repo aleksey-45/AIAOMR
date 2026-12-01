@@ -148,8 +148,7 @@ struct PlacedBeat {
 
 } // namespace
 
-void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
-                       const skeleton::MeasureCrop& crop, const measure::MeasureCell& cell,
+void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell& cell,
                        const measure::StaffSymbols* symbols, RhythmBuild& build) {
     int bar_ticks = bar_ticks_for_crop(crop);
     if (bar_ticks <= 0) {
@@ -178,7 +177,7 @@ void build_cell_rhythm(const skeleton::SkeletonResult& skeleton,
     int unknown_heads = 0;
     int double_dots = 0;
     const std::vector<RhythmEvent> events =
-        collect_events(skeleton, crop, *symbols, rests, &unknown_heads, &double_dots);
+        collect_events(crop, *symbols, rests, &unknown_heads, &double_dots);
     if (events.empty()) {
         return;
     }
@@ -376,7 +375,7 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
             continue;
         }
         const auto symbols_it = symbols_by_index.find(crop.index);
-        build_cell_rhythm(skeleton, crop, *cell_it->second,
+        build_cell_rhythm(crop, *cell_it->second,
                           symbols_it == symbols_by_index.end() ? nullptr : symbols_it->second,
                           build);
     }

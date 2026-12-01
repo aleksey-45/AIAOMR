@@ -168,16 +168,17 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
             crop.system);
     }
     const common::Rect staff_frame = staff_frame_of(crop);
-    for (const measure::StaffRest& rest : rest->rests) {
-        add_item(common::ReviewItem{"rest", padded_rect(rest.box, staff_frame, crop.deg), "#00FFFF",
-                                    label_for_rest(rest), rest.confidence, std::nullopt},
+    for (const measure::StaffRest& staff_rest : rest->rests) {
+        add_item(common::ReviewItem{"rest", padded_rect(staff_rest.box, staff_frame, crop.deg),
+                                    "#00FFFF", label_for_rest(staff_rest), staff_rest.confidence,
+                                    std::nullopt},
                  crop.system);
-        for (const common::Rect& hook : rest.hook_boxes) {
+        for (const common::Rect& hook : staff_rest.hook_boxes) {
             add_item(common::ReviewItem{"rest_hook", padded_rect(hook, staff_frame, crop.deg),
                                         "#00C4D6", "", std::nullopt, std::nullopt},
                      crop.system);
         }
-        for (const common::Rect& dot : rest.dot_boxes) {
+        for (const common::Rect& dot : staff_rest.dot_boxes) {
             add_item(common::ReviewItem{"glyph", padded_rect(dot, staff_frame, crop.deg), "#00FF00",
                                         "", std::nullopt, std::nullopt},
                      crop.system);

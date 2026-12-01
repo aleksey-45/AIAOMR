@@ -195,8 +195,8 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
         return whole();
     }
     int start = 0;
-    for (std::size_t index = 0; index <= cuts.size(); ++index) {
-        const int end = index < cuts.size() ? cuts[index] : page.image.height;
+    for (std::size_t part_index = 0; part_index <= cuts.size(); ++part_index) {
+        const int end = part_index < cuts.size() ? cuts[part_index] : page.image.height;
         if (end <= start) {
             continue;
         }

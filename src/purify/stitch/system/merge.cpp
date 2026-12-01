@@ -352,11 +352,4 @@ FrameMerge plan_frame_merge(std::span<const common::Image> images,
     return plan;
 }
 
-// 旧路径的 P2.5 半系统合并候选判定；行模式的“输入顺序可信”检测复用同一判据。
-bool has_frame_merge_candidate(std::span<const common::Image> images,
-                               const std::vector<FrameBands>& frames, std::size_t upper_index,
-                               std::size_t lower_index) {
-    return plan_frame_merge(images, frames, upper_index, lower_index).candidate;
-}
-
 } // namespace aiaomr::purify::detail

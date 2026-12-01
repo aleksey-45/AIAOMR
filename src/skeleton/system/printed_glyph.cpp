@@ -193,8 +193,7 @@ float cosine(const Canvas& values, const Canvas& tmpl, float tmpl_norm) {
 
 // 在 [y0,y1) x [x0,x1) 内做墨迹 8 连通域；抹掉谱线行 ±common::kLineRowPadPx。
 std::vector<Glyph> component_glyphs(const Gray& gray, double cut, int y0, int y1, int x0, int x1,
-                                    const std::vector<float>& staff_lines,
-                                    const SkeletonThresholds& thresholds) {
+                                    const std::vector<float>& staff_lines) {
     std::vector<Glyph> glyphs;
     y0 = std::clamp(y0, 0, gray.height);
     y1 = std::clamp(y1, 0, gray.height);

@@ -143,14 +143,13 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             bool dot = width_deg <= thresholds.header.clef_dot_max_deg &&
                        height_deg >= thresholds.header.clef_dot_min_height_deg &&
                        height_deg <= thresholds.header.clef_dot_max_deg;
-            int dot_weight = 1;
             if (!dot ||
                 component.area <
                     static_cast<int>(std::lround(
                         thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
                 continue;
             }
-            dots += dot_weight;
+            ++dots;
             dots_right = std::max(
                 dots_right, dots_band.origin_x + component.x + component.width - 1);
         }
@@ -177,7 +176,6 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
         }
     }
 
-    // 2) 调号：谱号右侧的连续字形；遇到拍号/小节线形/内容字形/大间隙就停。
     // 2) header 字形链：谱号右侧连续字形；遇到大间隙/小节线形/内容字形就停。
     //    调号、拍号都在这个链内，但各自独立识别（拍号不依赖调号是否成功）。
     std::vector<AccidentalKind> kinds;
@@ -369,14 +367,6 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
         staff_left_edge(gray, cut, system.staff_lines,
                     std::max(1, static_cast<int>(std::lround(
                                     thresholds.header.left_run_min_deg * system.deg))));
-    int staff_row_count = 0;
-    for (const SystemRow& row : system.rows) {
-        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
-            ++staff_row_count;
-        }
-    }
-    const bool extend_with_fallback = staff_row_count > 1;
-
     struct StaffRowRef {
         int row_index{0};
         const std::vector<float>* lines{nullptr};
@@ -389,6 +379,7 @@ SystemHeader detect_system_header(const Gray& gray, const SystemCore& system, do
                 StaffRowRef{static_cast<int>(index), &row.lines});
         }
     }
+    const bool extend_with_fallback = staff_rows.size() > 1;
     if (staff_rows.empty()) {
         // 兼容路径：没有 rows 信息时，把整条谱表当作单行。
         staff_rows.push_back(StaffRowRef{0, &system.staff_lines});

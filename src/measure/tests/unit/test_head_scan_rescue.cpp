@@ -57,7 +57,6 @@ void fill_ellipse(common::Image& image, double cx, double cy, double a, double b
                 continue;
             }
             if (ring_only) {
-                const double ir = inner_ratio * (outer);
                 if (outer < inner_ratio * inner_ratio) {
                     continue;
                 }
