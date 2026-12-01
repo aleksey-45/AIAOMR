@@ -1,7 +1,9 @@
 #include "internal.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -108,15 +110,50 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             }
             // 下一帧的首带贴帧顶被切（y0 很小）而上一帧同一条带完整：把上一帧的
             // 小节号行补回（号被帧顶切掉会读成 0，用上帧补回）。
-            if (lower_band_data.y0 <= 4 && upper_band_data.y0 > 4 &&
+            // 补回条按线网格对齐到本帧坐标：本帧 band 被裁掉的顶部 [0, first_line-6) 原样
+            // 由上一帧同一行区间填充，拼接缝正好落在两帧同一条系统上，不会错位重复线。
+            if (ref->frame == frame_index && lower_band_data.y0 <= 4 && upper_band_data.y0 > 4 &&
                 upper_band_data.y1 > upper_band_data.y0) {
-                // 只取带顶上方的号行，别把上一条系统的 TAB 尾巴也带上（会干扰带检测）。
-                const int strip_top = std::min(upper_band_data.y0 + 4, upper_band_data.y1);
-                const int strip_bottom = std::min(upper_band_data.y0 + 30, upper_band_data.y1);
-                if (strip_bottom - strip_top >= 8) {
-                    ref->prepend_frame = static_cast<int>(frame_index - 1);
-                    ref->prepend_y0 = strip_top;
-                    ref->prepend_y1 = strip_bottom;
+                const double spacing = band_line_spacing(lower_band_data);
+                const int drop_rows = std::max(0, lower_band_data.first_line - 6);
+                const int strip_height =
+                    std::min(drop_rows, std::max(8, static_cast<int>(std::lround(spacing * 3.0))));
+                const std::optional<int> shift =
+                    align_band_shift(ctx.images[frame_index - 1], ctx.images[frame_index],
+                                     upper_band_data, lower_band_data);
+                bool applied = false;
+                if (shift && strip_height >= 8) {
+                    int strip_top = std::max(0, *shift);
+                    int strip_bottom = std::min(upper_band_data.first_line, *shift + strip_height);
+                    // 条内若有上一帧上一条系统的 TAB 尾巴（整行暗条），从它下面开始取，
+                    // 别把别的小节的线带进来。
+                    const GrayImage upper_gray = to_gray(ctx.images[frame_index - 1]);
+                    for (int y = strip_top; y < strip_bottom && y < upper_gray.height; ++y) {
+                        int dark = 0;
+                        for (int x = 0; x < upper_gray.width; ++x) {
+                            dark += upper_gray.at(x, y) < 200 ? 1 : 0;
+                        }
+                        if (static_cast<double>(dark) / upper_gray.width > 0.60) {
+                            strip_top = y + 1;
+                        }
+                    }
+                    if (strip_bottom - strip_top >= 8 &&
+                        strip_bottom <= ctx.images[frame_index - 1].height) {
+                        ref->prepend_frame = static_cast<int>(frame_index - 1);
+                        ref->prepend_y0 = strip_top;
+                        ref->prepend_y1 = strip_bottom;
+                        applied = true;
+                    }
+                }
+                if (!applied) {
+                    // 线网格对不上：沿用旧的固定窗口（宁可用旧窗口，也不丢号行）。
+                    const int strip_top = std::min(upper_band_data.y0 + 4, upper_band_data.y1);
+                    const int strip_bottom = std::min(upper_band_data.y0 + 30, upper_band_data.y1);
+                    if (strip_bottom - strip_top >= 8) {
+                        ref->prepend_frame = static_cast<int>(frame_index - 1);
+                        ref->prepend_y0 = strip_top;
+                        ref->prepend_y1 = strip_bottom;
+                    }
                 }
             }
             break;
@@ -142,6 +179,76 @@ void attach_merge_evidence(std::vector<BandRef>* sequence, std::size_t first_new
 }
 
 } // namespace
+
+// 同一条系统在上下两帧的 y 偏移（upper_row = lower_row + shift）。
+// 两帧各自检出的五线只是 5 根里的一部分、缺的还不一定是同一根，所以不能按数组下标
+// 对减：先用“任意一根上帧线对上任意一根下帧线”的偏移做候选，再用交叠区灰度 NCC 消歧
+// （错一根线距时号/音符整体错位，NCC 会明显低）。返回 nullopt=对不上，调用方退回旧窗口。
+std::optional<int> align_band_shift(const common::Image& upper_image,
+                                    const common::Image& lower_image, const SystemBand& upper_band,
+                                    const SystemBand& lower_band) {
+    const std::vector<int>& upper_grid = upper_band.first_line_centers;
+    const std::vector<int>& lower_grid = lower_band.first_line_centers;
+    if (upper_grid.size() < 2 || lower_grid.size() < 2) {
+        return std::nullopt;
+    }
+    const double spacing = band_line_spacing(lower_band);
+    if (!(spacing > 0.0)) {
+        return std::nullopt;
+    }
+    const int tol = std::max(2, static_cast<int>(std::lround(spacing * 0.20)));
+    std::vector<int> candidates;
+    candidates.reserve(upper_grid.size() * lower_grid.size());
+    for (const int upper : upper_grid) {
+        for (const int lower : lower_grid) {
+            candidates.push_back(upper - lower);
+        }
+    }
+    std::sort(candidates.begin(), candidates.end());
+    candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+    const int width = std::min(upper_image.width, lower_image.width);
+    const int lower_top = std::max(0, lower_grid.front() - static_cast<int>(std::lround(spacing)));
+    const int lower_bottom = std::min(
+        lower_image.height, lower_grid.back() + static_cast<int>(std::lround(3.0 * spacing)));
+    const int rows = lower_bottom - lower_top;
+    if (width < 8 || rows < 8) {
+        return std::nullopt;
+    }
+    const GrayImage upper_gray = to_gray(upper_image);
+    const GrayImage lower_gray = to_gray(lower_image);
+    std::optional<int> best;
+    double best_ncc = -1.0;
+    for (const int shift : candidates) {
+        if (shift <= 0) {
+            continue;
+        }
+        int matches = 0;
+        for (const int lower : lower_grid) {
+            for (const int upper : upper_grid) {
+                if (std::abs(lower + shift - upper) <= tol) {
+                    ++matches;
+                    break;
+                }
+            }
+        }
+        if (matches < 2) {
+            continue;
+        }
+        const int upper_row = lower_top + shift;
+        if (upper_row < 0 || upper_row + rows > upper_image.height) {
+            continue;
+        }
+        const double ncc = region_ncc(upper_gray, upper_row, lower_gray, lower_top, width, rows);
+        if (ncc > best_ncc + 1e-6) {
+            best_ncc = ncc;
+            best = shift;
+        }
+    }
+    if (!best || best_ncc < 0.60) {
+        return std::nullopt;
+    }
+    return best;
+}
 
 // 先把所有帧的系统带排成一条输出序列，再做重叠去重与选帧。
 // 必须延迟输出：重叠带的完整版本可能在下一帧，要等两帧都检测完才能选；
@@ -232,8 +339,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                                             candidate_frame.bands[ref.band].y0),
                         kept_frame.samples[kept.band], kept_frame.bands[kept.band],
                         kept_frame.bands[kept.band].y0 >
-                        row_top_glue_px(kept_frame.bands[kept.band].y1 -
-                                        kept_frame.bands[kept.band].y0));
+                            row_top_glue_px(kept_frame.bands[kept.band].y1 -
+                                            kept_frame.bands[kept.band].y0));
                     const bool matched =
                         number < 0.0 ? content >= 0.93 : (content >= 0.90 && number >= 0.82);
                     if (!matched) {

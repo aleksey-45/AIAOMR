@@ -5,6 +5,7 @@
 // system/ 下的多个 TU 里。内部头，只在 src/purify/ 内使用，不属于 public API。
 
 #include <cstddef>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -88,6 +89,13 @@ void append_band(OrderedStitchContext& ctx, const BandRef& ref, const FrameBands
 
 // 把各帧系统带排成输出序列：相邻帧重叠带版本替换、P2.5 跨帧合并尝试与告警。
 std::vector<BandRef> build_band_sequence(OrderedStitchContext& ctx);
+
+// 同一条系统在上下两帧的 y 偏移（upper_row = lower_row + shift）。
+// 两帧各自检出的五线可能只是 5 根里的一部分且缺的不是同一根，所以不能按数组下标对减：
+// 用线差做候选、灰度 NCC 消歧。返回 nullopt=对不上（调用方退回独立带/旧窗口）。
+std::optional<int> align_band_shift(const common::Image& upper_image,
+                                    const common::Image& lower_image, const SystemBand& upper_band,
+                                    const SystemBand& lower_band);
 
 // 序列级行内容去重：保留更完整的版本，丢弃重复带并产告警。
 std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,

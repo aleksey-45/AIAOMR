@@ -146,6 +146,12 @@ frames → order → dedupe → stitch → crop → page(s)
   视频帧底部被裁、TAB 只露 2 弦时拼接保留残片的问题；V 类 hanabi 系统 4（印刷 45–51）由
   2 弦恢复为 4 弦。代价：更完整版本若来自 UI 遮挡帧，header 谱号可能缺失（记 warning，V 不进硬门）。
   系统带 `SystemBand` 同时记录 `staff_lines/tab_lines` 供评分与下游复用。
+- 号行补回（prepend）：下一帧首带贴帧顶（`y0≤4`）而上一帧同一条带完整时，把上一帧该带上方
+  被本帧裁掉的号行条补到本帧带顶，避免印刷号被帧顶切掉读成 0。补回前先做**线网格对齐**
+  （`align_band_shift`：两帧各自检出的五线可能只是 5 根里的一部分、缺的还不是同一根，所以不能
+  按数组下标对减——用线差做候选，再用交叠区灰度 NCC 消歧）；补回条取上一帧
+  `[shift, shift+被裁行数)` 行区间，缝落在同一条系统上，不会把上一帧的谱线带进来形成重复线。
+  线网格对不上时退回固定 30px 窗口；同一帧的带不向自己补（`ref->frame == frame_index`）。
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
 - **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），
