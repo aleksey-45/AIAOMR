@@ -14,7 +14,7 @@ double elapsed_ms(std::chrono::steady_clock::time_point start) {
 } // namespace
 
 MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int string_count,
-                                     bool video_scale, const measure::ReadOptions& read_options,
+                                     const measure::ReadOptions& read_options,
                                      const measure::RestOptions& rest_options,
                                      const measure::AuditOptions& audit_options, bool run_audit,
                                      const measure::StaffSymbols* staff_symbols) {
@@ -31,7 +31,6 @@ MeasureCellOutcome read_measure_cell(const skeleton::MeasureCrop& crop, int stri
     } else {
         measure::MeasureContext measure_context;
         measure_context.strings = string_count;
-        measure_context.video_scale = video_scale;
         measure_context.time_beats = crop.time_beats;
         measure_context.time_beat_type = crop.time_beat_type;
         const auto started = std::chrono::steady_clock::now();

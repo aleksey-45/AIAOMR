@@ -183,7 +183,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::SkeletonResult& skeleton
                                         int* double_dots) {
     std::vector<RhythmEvent> events;
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
-    std::vector<bool> consumed(symbols.noteheads.size(), false);
+    std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
         const measure::Stem& stem = symbols.stems[stem_index];
         std::vector<int> heads;

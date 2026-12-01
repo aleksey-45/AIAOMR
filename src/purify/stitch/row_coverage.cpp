@@ -100,7 +100,7 @@ void RowAssembler::coverage() {
         overlap_graph = build_overlap_graph(frames, frame_order);
         graph_dist = graph_distances(overlap_graph);
     }
-    std::vector<bool> has_complement(partial_total, false);
+    std::vector<uint8_t> has_complement(partial_total, false);
     // 完整行信息按 (frame, band) 建索引：避免 partial×complete 循环里每次线性扫描
     // complete_fragments 并复制含 string/vector 的 FragmentInfo。
     std::map<std::pair<std::size_t, std::size_t>, const FragmentInfo*> complete_by_ref;

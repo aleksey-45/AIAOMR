@@ -42,7 +42,7 @@ std::vector<StaffRowRef> staff_rows_of(const SystemCore& system) {
 std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const SystemCore& system,
                                      const StaffRowRef& row, const common::Rect& box,
                                      const SkeletonThresholds& thresholds,
-                                     bool first_measure, bool video_scale) {
+                                     bool first_measure) {
     std::vector<SignatureGlyph> glyphs;
     const double deg = system.deg;
     const std::vector<float>& lines = *row.lines;
@@ -150,7 +150,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const SystemC
                 // 系统首格的上下叠数字块：结构确认后按拍号裁掉。header 切线可能已经把
                 // 谱号/调号裁走，所以这里不再依赖本窗口里见过 clef/key。
                 // 拍数读不出就留 0（review 画 T?），不猜拍数。
-                if (first_measure && video_scale) {
+                if (first_measure) {
                     if (const auto glyph = time_signature_from_components(
                             band, item, middle, deg, row.row_index);
                         glyph.has_value()) {
@@ -296,8 +296,7 @@ std::vector<SignatureGlyph> header_signature_glyphs(const SystemHeader& header) 
 
 std::vector<std::vector<SignatureGlyph>> detect_measure_signature_glyphs(
     const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
-    double cut, const SkeletonThresholds& thresholds, bool video_scale) {
-    (void)video_scale;
+    double cut, const SkeletonThresholds& thresholds) {
     std::vector<std::vector<SignatureGlyph>> groups(boxes.size());
     if (gray.empty() || boxes.empty() || system.deg <= 0.0f) {
         return groups;
@@ -310,7 +309,7 @@ std::vector<std::vector<SignatureGlyph>> detect_measure_signature_glyphs(
         for (const StaffRowRef& row : rows) {
             std::vector<SignatureGlyph> glyphs =
                 scan_row(gray, cut, system, row, boxes[box_index], thresholds,
-                         box_index == 0, video_scale);
+                         box_index == 0);
             groups[box_index].insert(groups[box_index].end(), glyphs.begin(), glyphs.end());
         }
         std::stable_sort(groups[box_index].begin(), groups[box_index].end(),

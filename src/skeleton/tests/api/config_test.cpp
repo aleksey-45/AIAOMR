@@ -40,23 +40,14 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     root["marks"]["mark_text_digit_accept"] = 0.6;
     root["printed"]["printed_max_digits"] = 3;
     root["count"]["count_digit_accept"] = 0.4;
-    root["video"]["video_printed_digit_accept"] = 0.5;
-    root["video"]["video_count_cut_ratio"] = 0.6;
-    root["video"]["video_printed_relaxed_number_cut"] = true;
-    root["video"]["video_printed_split_merged_digits"] = true;
-    root["video"]["video_printed_local_cut_offset"] = 20.0;
-    root["video"]["video_printed_merged_max_digits"] = 3;
-    root["video"]["video_printed_merged_window_max_ratio"] = 0.8;
     root["common"]["repeat_dot_min_area_deg2"] = 0.02;
     root["max_pages"] = 3;
-    root["video_scale"] = true;
 
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
     const auto& t = options.value().thresholds;
     CHECK(options.value().max_pages == 3);
     CHECK(options.value().max_measures == 4096);
-    CHECK(options.value().video_scale);
     CHECK(t.lines.staff_lines == 4);
     CHECK(t.lines.line_spacing_tol == 0.1);
     CHECK(t.split.staff_bar_coverage == 0.80);
@@ -65,14 +56,7 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     CHECK(t.marks.text_digit_accept == 0.6);
     CHECK(t.printed.max_digits == 3);
     CHECK(t.count.digit_accept == 0.4);
-    CHECK(t.printed.video_digit_accept == 0.5);
-    CHECK(t.count.video_cut_ratio == 0.6);
     // 浅灰/粘连号补救（默认关，配置显式打开）。
-    CHECK(t.printed.video_relaxed_number_cut);
-    CHECK(t.printed.video_split_merged_digits);
-    CHECK(t.printed.video_local_cut_offset == 20.0);
-    CHECK(t.printed.video_merged_digit_max_digits == 3);
-    CHECK(t.printed.video_merged_digit_window_max_ratio == 0.8);
     CHECK(t.common.repeat_dot_min_area_deg2 == Catch::Approx(0.02));
     // 未覆盖的键保持默认。
     CHECK(t.crop.max_crop_px == 6144);
@@ -85,7 +69,6 @@ TEST_CASE("skeleton config: 旧扁平 [skeleton] 键作 fallback", "[skeleton][c
     root["crop_margin_deg"] = 0.75;
     root["header_window_deg"] = 9.0;
     root["printed_max_digits"] = 3;
-    root["video_count_cut_ratio"] = 0.6;
 
     const auto options = skeleton::load_options(config);
     REQUIRE(options.ok());
@@ -94,7 +77,6 @@ TEST_CASE("skeleton config: 旧扁平 [skeleton] 键作 fallback", "[skeleton][c
     CHECK(t.crop.crop_margin_deg == 0.75);
     CHECK(t.header.window_deg == 9.0);
     CHECK(t.printed.max_digits == 3);
-    CHECK(t.count.video_cut_ratio == 0.6);
 }
 
 TEST_CASE("skeleton config: 嵌套子段优先于旧扁平键", "[skeleton][config]") {

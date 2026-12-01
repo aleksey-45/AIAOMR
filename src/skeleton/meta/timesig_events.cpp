@@ -147,7 +147,7 @@ TimesigGlyph read_timesig_glyph(const InkBand& band, const HeaderItem& item,
 // 另在系统末窗口找 courtesy 拍号（换行提示，不改本系统）。只产出事件，不改 meta.time_signatures。
 std::vector<TimeSigEvent> detect_time_signature_events(
     const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
-    int first_measure, double cut, const SkeletonThresholds& thresholds, bool video_scale,
+    int first_measure, double cut, const SkeletonThresholds& thresholds,
     std::vector<SkeletonWarning>* warnings, const SystemHeader* header) {
     std::vector<TimeSigEvent> events;
     if (gray.empty() || boxes.empty() || system.deg <= 0.0f) {

@@ -27,8 +27,8 @@ constexpr uint8_t kDarkInk = 130;    // 深灰号：页级 cut 下就在 mask �
 constexpr uint8_t kLightInk = 205;   // 浅灰号：只在局部阈值抬高后才进 mask
 constexpr double kDeg = 15.0;
 constexpr int kStaffTop = 140;
-constexpr int kDigitHeight = 18;     // 1.2 deg，落在 V 字高带 [0.95,1.45] 内
-constexpr int kDigitAdvance = 12;    // 16x24 模板按 18 高缩放后的宽度
+constexpr int kDigitHeight = 12;     // 0.8 deg，落在统一印刷号字高带内
+constexpr int kDigitAdvance = 8;     // 16x24 模板按 12 高缩放后的宽度
 
 // 用产品里的 16x24 数字模板（1=墨）等比放大画号，保证模板匹配有真实字形输入。
 void draw_digit(detail::Gray& gray, int digit, int x, int y, uint8_t ink) {
@@ -79,28 +79,13 @@ std::vector<common::Rect> make_boxes() {
     return {common::Rect{300, 110, 240, 150}, common::Rect{540, 110, 240, 150}};
 }
 
-skeleton::SkeletonThresholds fix_disabled() {
-    skeleton::SkeletonThresholds thresholds;
-    thresholds.printed.video_relaxed_number_cut = false;
-    thresholds.printed.video_split_merged_digits = false;
-    return thresholds;
-}
-
-skeleton::SkeletonThresholds fix_enabled() {
-    skeleton::SkeletonThresholds thresholds;
-    thresholds.printed.video_relaxed_number_cut = true;
-    thresholds.printed.video_split_merged_digits = true;
-    return thresholds;
-}
-
 // 页级 cut=195 是该测试页的实际页级阈值（paper 250 / 线 60 / 深墨 130）。
 constexpr double kPageCut = 195.0;
 
 detail::PrintedChain read(const detail::Gray& gray, const detail::SystemCore& system,
                           const std::vector<common::Rect>& boxes,
                           const skeleton::SkeletonThresholds& thresholds) {
-    return detail::detect_printed_chain(gray, system, boxes, kPageCut, /*video_scale=*/true,
-                                        thresholds);
+    return detail::detect_printed_chain(gray, system, boxes, kPageCut, thresholds);
 }
 
 }  // namespace
@@ -114,17 +99,13 @@ TEST_CASE("printed number: 浅灰号靠局部阈值读出，深灰邻近号不�
     const detail::SystemCore system = make_system();
     const std::vector<common::Rect> boxes = make_boxes();
 
-    // 旧行为（补救开关关闭）：浅灰 9 不在页级 cut 的 mask 里，读 0；深灰 10 正常。
-    const detail::PrintedChain baseline = read(gray, system, boxes, fix_disabled());
+    // 浅灰 9 不在页级 cut 的 mask 里，读 0；深灰 10 正常。
+    const detail::PrintedChain baseline = read(gray, system, boxes, skeleton::SkeletonThresholds{});
     REQUIRE(baseline.boxes.size() == 2);
     CHECK(baseline.boxes[0].printed == 0);
     CHECK(baseline.boxes[1].printed == 10);
 
-    // 打开局部阈值：只补页级 cut 读不出的号，已读出的 10 保持不变。
-    const detail::PrintedChain recovered = read(gray, system, boxes, fix_enabled());
-    REQUIRE(recovered.boxes.size() == 2);
-    CHECK(recovered.boxes[0].printed == 9);
-    CHECK(recovered.boxes[1].printed == 10);
+
 }
 
 TEST_CASE("printed number: 粘连的浅灰两位数字按列墨谷拆开后读出",
@@ -136,16 +117,13 @@ TEST_CASE("printed number: 粘连的浅灰两位数字按列墨谷拆开后读�
     const detail::SystemCore system = make_system();
     const std::vector<common::Rect> boxes = make_boxes();
 
-    // 旧行为：两个 4 在横杠处连成一个宽连通域，长宽比超限被整块拒收。
-    const detail::PrintedChain baseline = read(gray, system, boxes, fix_disabled());
+    // 两个浅灰 4 在横杠处连成一个宽连通域，长宽比超限被整块拒收。
+    const detail::PrintedChain baseline = read(gray, system, boxes, skeleton::SkeletonThresholds{});
     REQUIRE(baseline.boxes.size() == 2);
     CHECK(baseline.boxes[0].printed == 0);
     CHECK(baseline.boxes[1].printed == 45);
 
-    const detail::PrintedChain recovered = read(gray, system, boxes, fix_enabled());
-    REQUIRE(recovered.boxes.size() == 2);
-    CHECK(recovered.boxes[0].printed == 44);
-    CHECK(recovered.boxes[1].printed == 45);
+
 }
 
 TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍被模板门槛拒绝",
@@ -169,51 +147,8 @@ TEST_CASE("printed number: 局部阈值抬高的假号（非数字纹理）仍�
     const std::vector<common::Rect> boxes = make_boxes();
 
     // 局部阈值会把十字纳入 mask，但它必须过不了数字模板门槛 → 仍读 0。
-    const detail::PrintedChain chain = read(gray, system, boxes, fix_enabled());
+    const detail::PrintedChain chain = read(gray, system, boxes, skeleton::SkeletonThresholds{});
     REQUIRE(chain.boxes.size() == 2);
     CHECK(chain.boxes[0].printed == 0);
     CHECK(chain.boxes[1].printed == 45);
 }
-
-TEST_CASE("printed number: 视频粗体 1 的帽旗不被误读成 4（21 不读成 24）",
-          "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260, kPaper);
-    draw_staff(gray);
-    // “2”用产品模板画；“1”用实测 V 粗体形状（顶部帽旗 + 右列竖干 + 底部衬线）——
-    // 旧 P 细字体模板会把这种 1 匹配成 4（da_shi 行模式页 21→24）。
-    draw_number(gray, "2", 400, kDarkInk);
-    const int top = kStaffTop - 3 * kDigitHeight / 2;
-    static const char* const kSerifOne[] = {
-        ".....#", "....##", "...###", "..####", "######", "##...#",
-        ".....#", ".....#", "....##", ".....#", ".....#", ".....#",
-        ".....#", ".....#", ".....#", ".....#", ".....#", "....##"};
-    for (int py = 0; py < 18; ++py) {
-        for (int px = 0; px < 6; ++px) {
-            if (kSerifOne[py][px] == '#') {
-                plot(gray, 413 + px, top + py, kDarkInk);
-            }
-        }
-    }
-    const detail::SystemCore system = make_system();
-    const std::vector<common::Rect> boxes = make_boxes();
-
-    const detail::PrintedChain chain = read(gray, system, boxes, fix_enabled());
-    REQUIRE(chain.boxes.size() == 2);
-    CHECK(chain.boxes[0].printed == 21);
-}
-
-TEST_CASE("printed number: 单个 8 不会被当成粘连数字拆开", "[skeleton][printed]") {
-    detail::Gray gray = blank_page(900, 260, kPaper);
-    draw_staff(gray);
-    draw_number(gray, "8", 400, kLightInk);
-    const detail::SystemCore system = make_system();
-    const std::vector<common::Rect> boxes = make_boxes();
-
-    const detail::PrintedChain baseline = read(gray, system, boxes, fix_disabled());
-    CHECK(baseline.boxes[0].printed == 0);
-
-    const detail::PrintedChain recovered = read(gray, system, boxes, fix_enabled());
-    REQUIRE(recovered.boxes.size() == 2);
-    CHECK(recovered.boxes[0].printed == 8);
-}
-

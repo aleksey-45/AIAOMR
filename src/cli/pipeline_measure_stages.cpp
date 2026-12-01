@@ -230,13 +230,12 @@ int run_measure_stage(PipelineContext& context) {
     // （parallel_cells.hpp；AIAOMR_THREADS=1 可退回串行做 A/B）；结果按 crop 顺序回填，
     // 保证 measure.json/事件与串行路径逐字节一致。
     const std::size_t cell_count = skeleton.measures.size();
-    const bool video_scale = context.profiles.front().cls == recognition::InputClass::kV;
     std::vector<MeasureCellOutcome> outcomes(cell_count);
     ScopedTimer measure_timer(context.timings, "measure");
     parallel_for_cells(cell_count, [&](std::size_t index) {
         const skeleton::MeasureCrop& crop = skeleton.measures[index];
         outcomes[index] = read_measure_cell(
-            crop, skeleton.meta.string_count, video_scale, measure_options, rest_options,
+            crop, skeleton.meta.string_count, measure_options, rest_options,
             audit_options, run.dump || run.review, find_symbols(context, crop.index));
     });
     measure_timer.stop();

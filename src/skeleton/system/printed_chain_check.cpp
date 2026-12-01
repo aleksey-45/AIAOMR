@@ -8,7 +8,7 @@ namespace aiaomr::skeleton::detail::printed {
 
 // 号链校验：④ 严格递增（孤立大跳变回退，号链断不级联丢整段）+ ④b 计数字形/号差对账 +
 // 跳变未解释/号差与计数不一致 warning。只改 chain，不重读图像。
-void validate_printed_chain(PrintedChain& chain, const std::vector<bool>& has_bar,
+void validate_printed_chain(PrintedChain& chain, const std::vector<uint8_t>& has_bar,
                             const std::vector<common::Rect>& boxes, const SystemCore& system) {
     std::vector<int> kept;
     for (std::size_t box_index = 0; box_index < chain.boxes.size(); ++box_index) {

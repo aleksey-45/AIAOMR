@@ -99,11 +99,6 @@ const std::vector<SoftTemplateHex>& svg_mute_digit_hex() {
     return templates;
 }
 
-const std::vector<SoftTemplateHex>& svg_mute_thin_digit_hex() {
-    static const std::vector<SoftTemplateHex> templates(kSvgMuteThinHex.begin(),
-                                                            kSvgMuteThinHex.end());
-    return templates;
-}
 
 const std::vector<SoftTemplateHex>& svg_soft_digit_hex() {
     static const std::vector<SoftTemplateHex> templates(kSvgSoftDigitHex.begin(),
@@ -111,10 +106,5 @@ const std::vector<SoftTemplateHex>& svg_soft_digit_hex() {
     return templates;
 }
 
-const std::vector<SoftTemplateHex>& svg_thin_digit_hex() {
-    static const std::vector<SoftTemplateHex> templates(kSvgThinDigitHex.begin(),
-                                                        kSvgThinDigitHex.end());
-    return templates;
-}
 
 }  // namespace aiaomr::measure::detail

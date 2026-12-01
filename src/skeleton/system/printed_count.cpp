@@ -11,7 +11,7 @@
 namespace aiaomr::skeleton::detail::printed {
 
 CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& system,
-                              const common::Rect& box, bool video_scale,
+                              const common::Rect& box,
                               const SkeletonThresholds& thresholds) {
     CountReading reading;
     const SkeletonThresholds::Count& c = thresholds.count;
@@ -19,8 +19,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
     const double staff_top = system.staff_lines.front();
     const int y0 = static_cast<int>(std::lround(staff_top - c.band_up_deg * deg));
     const int y1 = static_cast<int>(std::lround(staff_top - c.band_bottom_deg * deg));
-    // V：用更严的分段阈值把浅色播放头/高亮边当"无证据"（见 video_cut_ratio）。
-    const double segment_cut = video_scale ? cut * c.video_cut_ratio : cut;
+    const double segment_cut = cut;
     std::vector<Glyph> glyphs = component_glyphs(gray, segment_cut, y0, y1, box.x, box.x1(),
                                                  system.staff_lines, thresholds);
     if (glyphs.empty()) {
@@ -49,7 +48,7 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         }
         CountGlyph item;
         item.glyph = &glyph;
-        item.match = match_count_glyph(glyph, video_scale, thresholds);
+        item.match = match_count_glyph(glyph, thresholds);
         if (item.match.digit >= 0) {
             reading.shape_seen = true;
             reading.candidate_rects.push_back(glyph.rect);
@@ -57,9 +56,9 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         marked.push_back(item);
     }
     // 两位计数（如 16/12）按底边/字高一致合并；P 页计数都是单字，不受影响。
-    const double merge_gap_deg = video_scale ? c.video_merge_gap_deg : c.merge_gap_deg;
-    const double merge_dy_deg = video_scale ? c.video_merge_dy_deg : c.merge_dy_deg;
-    const double merge_dh_ratio = video_scale ? c.video_merge_dh_ratio : c.merge_dh_ratio;
+    const double merge_gap_deg = c.merge_gap_deg;
+    const double merge_dy_deg = c.merge_dy_deg;
+    const double merge_dh_ratio = c.merge_dh_ratio;
     std::vector<std::vector<const CountGlyph*>> tokens;
     for (const CountGlyph& item : marked) {
         if (!tokens.empty()) {

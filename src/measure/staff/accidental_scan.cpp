@@ -232,7 +232,7 @@ void associate_accidentals(const std::vector<Accidental>& glyphs, double deg,
     }
     const int left_reach = static_cast<int>(std::lround(options.notehead_dx_max_deg * deg));
     const int right_gap = std::max(1, static_cast<int>(std::lround(0.10 * deg)));
-    std::vector<bool> claimed(glyphs.size(), false);
+    std::vector<uint8_t> claimed(glyphs.size(), false);
     for (std::size_t head_index = 0; head_index < noteheads.size(); ++head_index) {
         const NoteHead& head = noteheads[head_index];
         if (head.accidental.has_value()) {

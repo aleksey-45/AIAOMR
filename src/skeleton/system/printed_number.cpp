@@ -11,40 +11,11 @@
 
 namespace aiaomr::skeleton::detail::printed {
 
-NumberScale number_scale(bool video_scale, const SkeletonThresholds& thresholds) {
+NumberScale number_scale(const SkeletonThresholds& thresholds) {
     const SkeletonThresholds::Printed& p = thresholds.printed;
     NumberScale scale;
-    // 字号带 P/V 共用：用印刷号字高/deg 的排版比例（0.60–1.00deg），长宽比/面积闸兜底；
-    // 不再按类维护两套固定字号表。成像模糊只影响边缘灰度，不改变“数字高/谱线距”比例；
-    // 宽搜带（0.35–2.60deg）只用于连通域候选，不用于 token 验收（否则会把上方计数大字读成号）。
     scale.glyph_min_h_deg = p.glyph_min_height_deg;
-    // 上限取视频模糊下的字高上包络：统一为单一成像域上限（不再按类两套），并留出
-    // 视频上采样/抗锯齿带来的 bbox 膨胀余量；计数大字（~2.6deg）仍被排除在号字高之外。
-    scale.glyph_max_h_deg = std::max(p.glyph_max_height_deg, p.video_glyph_max_height_deg);
-    if (video_scale) {
-        scale.band_min_gap_deg = p.video_band_min_deg;
-        scale.band_max_gap_deg = p.band_max_deg;
-        scale.digit_accept = p.video_digit_accept;
-        scale.merge_gap_deg = p.video_merge_gap_deg;
-        scale.merge_dy_deg = p.video_merge_dy_deg;
-        scale.merge_dh_ratio = p.video_merge_dh_ratio;
-        scale.anchor_tol_deg = p.video_anchor_tol_deg;
-        scale.relaxed_number_cut = p.video_relaxed_number_cut;
-        scale.local_cut_offset = p.video_local_cut_offset;
-        scale.local_cut_max_raise = p.video_local_cut_max_raise;
-        scale.local_cut_min = p.video_local_cut_min;
-        scale.local_cut_max = p.video_local_cut_max;
-        scale.split_merged_digits = p.video_split_merged_digits;
-        scale.merged_digit_min_aspect = p.video_merged_digit_min_aspect;
-        scale.merged_digit_max_aspect = p.video_merged_digit_max_aspect;
-        scale.merged_digit_window_min_ratio = p.video_merged_digit_window_min_ratio;
-        scale.merged_digit_window_max_ratio = p.video_merged_digit_window_max_ratio;
-        scale.merged_digit_valley_ratio = p.video_merged_digit_valley_ratio;
-        scale.merged_digit_max_digits = p.video_merged_digit_max_digits;
-        scale.recovered_digit_margin = p.video_recovered_digit_margin;
-        scale.recovered_center_gap_deg = p.video_recovered_center_gap_deg;
-        return scale;
-    }
+    scale.glyph_max_h_deg = p.glyph_max_height_deg;
     scale.band_min_gap_deg = p.band_min_deg;
     scale.band_max_gap_deg = p.band_max_deg;
     scale.digit_accept = p.digit_accept;
@@ -92,11 +63,11 @@ std::string describe_box_reason(const Token& token, const NumberScale& scale) {
 // 印刷号读取（① 小节线锚定 + ② 首格弱锚定）；返回全部候选 token 供诊断证据复用。
 std::vector<Token> read_printed_numbers(const Gray& gray, const SystemCore& system,
                                         const std::vector<common::Rect>& boxes, double cut,
-                                        bool video_scale, const SkeletonThresholds& thresholds,
+                                        const SkeletonThresholds& thresholds,
                                         const NumberScale& scale, PrintedChain& chain) {
     const double deg = system.deg;
     const std::vector<Token> tokens =
-        number_tokens(gray, cut, system, boxes, video_scale, thresholds);
+        number_tokens(gray, cut, system, boxes, thresholds);
 
     // ① 小节线锚定：号中心落在某条切分线 ±tol deg 内。先按锚点分配，剩下的候选留给首格。
     std::vector<std::vector<const Token*>> anchored(boxes.size());

@@ -150,7 +150,7 @@ std::vector<int> estimate_frame_order(std::span<const common::Image> images, dou
             start = candidate;
         }
     }
-    std::vector<bool> visited(static_cast<std::size_t>(count), false);
+    std::vector<uint8_t> visited(static_cast<std::size_t>(count), false);
     int current = start;
     visited[static_cast<std::size_t>(current)] = true;
     order.push_back(current);

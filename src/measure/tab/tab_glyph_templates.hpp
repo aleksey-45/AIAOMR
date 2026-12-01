@@ -22,14 +22,11 @@ struct SoftTemplateHex {
 // P 三曲实测软模板（P 尺度）。
 const std::vector<SoftTemplateHex>& soft_digit_hex();
 // V/hanabi 视频尺度实测软模板（V 尺度；标定集=评测集的限制见 .cpp 注释）。
-const std::vector<SoftTemplateHex>& video_soft_digit_hex();
 // 本项目刻印 SVG 字形（assets/glyphs，旧 Python v0 资产迁移）生成的 0-9 软模板；
 // thin 为细笔画变体（V 视频尺度用）。生成脚本：tools/gen_tab_glyph_templates.py。
 const std::vector<SoftTemplateHex>& svg_soft_digit_hex();
-const std::vector<SoftTemplateHex>& svg_thin_digit_hex();
 // 闷音 X 模板（标签 10）。
 const std::vector<SoftTemplateHex>& svg_mute_digit_hex();
-const std::vector<SoftTemplateHex>& svg_mute_thin_digit_hex();
 
 
 }  // namespace aiaomr::measure::detail

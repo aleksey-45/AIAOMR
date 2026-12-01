@@ -31,7 +31,7 @@ struct NumberBand {
 // 深/浅灰数字候选：先按字号/长宽比/面积/合并规则过滤并并成 token，再逐字读模板。
 // 页级 cut 与局部阈值两路都走同一套门槛，保证“放宽灰度”不会顺带放宽几何。
 std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg, double staff_top,
-                                      bool video_scale, const NumberScale& scale,
+                                      const NumberScale& scale,
                                       const SkeletonThresholds::Printed& p) {
     std::vector<Glyph> filtered;
     filtered.reserve(candidates.size());
@@ -95,8 +95,7 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
             std::array<bool, 10> allowed{};
             allowed.fill(true);
             DigitMatch match = match_digit(normalized, allowed, scale.digit_accept,
-                                           video_scale ? 0.0 : p.digit_margin);
-            fix_video_four_as_one(glyph.mask, video_scale, match);
+                                           p.digit_margin);
             token.digits.push_back(match.accepted ? match.digit : -1);
             if (!match.accepted) {
                 all_read = false;
@@ -239,8 +238,7 @@ std::optional<std::pair<Glyph, Glyph>> split_glyph_at(const Glyph& glyph, int sp
 
 // 拆出的每块必须独立通过尺寸/长宽比/面积与数字模板门槛，否则整块放弃：
 // 宁可不 recover，也不能把噪声/头符凑成两个假数字。
-bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale, bool video_scale,
-                     const SkeletonThresholds::Printed& p) {
+bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale, const SkeletonThresholds::Printed& p) {
     if (glyph.rect.height <= 0) {
         return false;
     }
@@ -260,14 +258,13 @@ bool plausible_digit(const Glyph& glyph, double deg, const NumberScale& scale, b
     std::array<bool, 10> allowed{};
     allowed.fill(true);
     DigitMatch match = match_digit(normalize_glyph(glyph.mask), allowed, scale.digit_accept, 0.0);
-    fix_video_four_as_one(glyph.mask, video_scale, match);
-    return match.accepted;
+        return match.accepted;
 }
 
 // 两位数字在横杠处粘连时是一个宽连通域，长宽比门槛会整块拒收；这里按列墨谷拆成
 // 单字块，拆完逐块过数字门槛。拆不动/拆出非数字就保留原块（后续仍会被门槛拒收）。
 std::vector<Glyph> split_merged_digits(std::vector<Glyph> glyphs, double deg,
-                                       const NumberScale& scale, bool video_scale,
+                                       const NumberScale& scale,
                                        const SkeletonThresholds::Printed& p) {
     if (!scale.split_merged_digits || scale.merged_digit_max_digits < 2) {
         return glyphs;
@@ -322,7 +319,7 @@ std::vector<Glyph> split_merged_digits(std::vector<Glyph> glyphs, double deg,
                          static_cast<int>(pieces.size()) <= scale.merged_digit_max_digits;
         if (plausible) {
             for (const Glyph& piece : pieces) {
-                if (!plausible_digit(piece, deg, scale, video_scale, p)) {
+                if (!plausible_digit(piece, deg, scale, p)) {
                     plausible = false;
                     break;
                 }
@@ -362,21 +359,20 @@ std::vector<Glyph> component_glyphs_in_band(const Gray& gray, double cut, const 
 } // namespace
 
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
-                                 const std::vector<common::Rect>& boxes, bool video_scale,
-                                 const SkeletonThresholds& thresholds) {
+                                 const std::vector<common::Rect>& boxes, const SkeletonThresholds& thresholds) {
     std::vector<Token> tokens;
     if (boxes.empty() || system.staff_lines.empty()) {
         return tokens;
     }
     const SkeletonThresholds::Printed& p = thresholds.printed;
-    const NumberScale scale = number_scale(video_scale, thresholds);
+    const NumberScale scale = number_scale(thresholds);
     const double deg = system.deg;
     const double staff_top = system.staff_lines.front();
     const NumberBand band = number_band(system, boxes, p);
 
     // 页级 cut 的 token 就是现有行为：所有已读出的号走这一路，保证读数不被替换。
     tokens = tokens_from_glyphs(component_glyphs_in_band(gray, cut, band, system, thresholds), deg,
-                                staff_top, video_scale, scale, p);
+                                staff_top, scale, p);
     if (!scale.relaxed_number_cut && !scale.split_merged_digits) {
         return tokens;
     }
@@ -386,9 +382,9 @@ std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore&
     const double relaxed_cut = relaxed_number_cut(gray, cut, band, scale);
     std::vector<Glyph> relaxed_glyphs =
         component_glyphs_in_band(gray, relaxed_cut, band, system, thresholds);
-    relaxed_glyphs = split_merged_digits(std::move(relaxed_glyphs), deg, scale, video_scale, p);
+    relaxed_glyphs = split_merged_digits(std::move(relaxed_glyphs), deg, scale, p);
     const std::vector<Token> relaxed_tokens =
-        tokens_from_glyphs(std::move(relaxed_glyphs), deg, staff_top, video_scale, scale, p);
+        tokens_from_glyphs(std::move(relaxed_glyphs), deg, staff_top, scale, p);
     const double center_gap = scale.recovered_center_gap_deg * deg;
     for (const Token& candidate : relaxed_tokens) {
         if (candidate.value <= 0 || candidate.min_margin < scale.recovered_digit_margin) {

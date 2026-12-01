@@ -21,16 +21,13 @@ namespace aiaomr::skeleton::detail::printed {
 DigitMatch match_digit(const Canvas& normalized, const std::array<bool, 10>& allowed, double accept,
                        double margin);
 
-// 视频粗体 1 的帽旗/右列竖干形态；把被旧模板读成 4 的粗体 1 改回 1（仅 video_scale）。
-void fix_video_four_as_one(const cv::Mat& mask, bool video_scale, DigitMatch& match);
-
-// 号行 token：搜索带内候选字形过滤/合并 + 逐字模板读数（含浅灰/粘连补救）。
+// 号行 token：搜索带内候选字形过滤/合并 + 逐字模板读数。
 std::vector<Token> number_tokens(const Gray& gray, double cut, const SystemCore& system,
-                                 const std::vector<common::Rect>& boxes, bool video_scale,
+                                 const std::vector<common::Rect>& boxes,
                                  const SkeletonThresholds& thresholds);
 
 // 计数大字单字读数（软模板/旧模板 + 孔洞先验）。
-DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
+DigitMatch match_count_glyph(const Glyph& glyph,
                              const SkeletonThresholds& thresholds);
 
 } // namespace aiaomr::skeleton::detail::printed

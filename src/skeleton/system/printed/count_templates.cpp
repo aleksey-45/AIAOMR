@@ -76,31 +76,13 @@ const std::vector<CountSoftTemplate>& p_count_soft_templates() {
     return built;
 }
 
-// V 模板 = P 模板 + 视频尺度补充字形（digit 1）。两者分开成独立 static，
-// 避免同一函数里"初始化 video 版时再进 P 版"造成的函数局部 static 重入。
-const std::vector<CountSoftTemplate>& video_count_soft_templates() {
-    static const std::vector<CountSoftTemplate> built = [] {
-        std::vector<CountSoftTemplate> out = p_count_soft_templates();
-        for (const CountSoftHex& item : kVideoCountSoftHex) {
-            CountSoftTemplate tmpl;
-            tmpl.digit = item.digit;
-            tmpl.soft = decode_hex_soft(item.hex);
-            tmpl.norm = l2_norm(tmpl.soft);
-            tmpl.holes = item.holes;
-            tmpl.hole_centroid = item.hole_centroid;
-            out.push_back(std::move(tmpl));
-        }
-        return out;
-    }();
-    return built;
+
+const std::vector<CountSoftTemplate>& count_soft_templates() {
+    return p_count_soft_templates();
 }
 
-const std::vector<CountSoftTemplate>& count_soft_templates(bool video_scale) {
-    return video_scale ? video_count_soft_templates() : p_count_soft_templates();
-}
-
-const CountSoftTemplate* find_count_soft_template(int digit, bool video_scale) {
-    for (const CountSoftTemplate& tmpl : count_soft_templates(video_scale)) {
+const CountSoftTemplate* find_count_soft_template(int digit) {
+    for (const CountSoftTemplate& tmpl : count_soft_templates()) {
         if (tmpl.digit == digit) {
             return &tmpl;
         }
@@ -146,7 +128,7 @@ float largest_hole_centroid(const cv::Mat& mask) {
 
 // 单个计数大字字形的读数：先按孔洞数（旧模板或实测软模板）收窄候选，再用「旧细模板
 // 二值变体 + 实测粗体软模板」取最高分。
-DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
+DigitMatch match_count_glyph(const Glyph& glyph,
                              const SkeletonThresholds& thresholds) {
     const SkeletonThresholds::Count& c = thresholds.count;
     const Canvas binary_canvas = normalize_glyph(glyph.mask);
@@ -156,20 +138,13 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
     const DigitSet& old_set = digit_templates();
     DigitMatch match;
     for (int digit = 0; digit < 10; ++digit) {
-        // 旧规则排除 1（细字与符干/竖线难分）；V 的两位数计数（16/12）需要 1，
-        // P 页没有 1 开头的计数格，所以只在 video_scale 下放开 1。
-        if (digit == 1 && !video_scale) {
-            continue;
-        }
         bool old_compatible = kTemplateHoles[static_cast<std::size_t>(digit)] == holes;
         if (old_compatible && centroid >= 0.0f) {
             const float template_centroid = kTemplateHoleCentroid[static_cast<std::size_t>(digit)];
             old_compatible = template_centroid >= 0.0f &&
                              std::abs(template_centroid - centroid) <= c.hole_centroid_tol;
         }
-        const CountSoftTemplate* soft = find_count_soft_template(digit, video_scale);
-        if (soft != nullptr) {
-        }
+        const CountSoftTemplate* soft = find_count_soft_template(digit);
         bool soft_compatible = false;
         if (soft != nullptr && soft->holes == holes) {
             soft_compatible = centroid < 0.0f ||
@@ -198,7 +173,7 @@ DigitMatch match_count_glyph(const Glyph& glyph, bool video_scale,
         }
     }
     match.accepted =
-        (match.digit >= 2 || (video_scale && match.digit == 1)) && match.score >= c.digit_accept;
+        match.digit >= 1 && match.score >= c.digit_accept;
     return match;
 }
 

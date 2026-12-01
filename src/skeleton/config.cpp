@@ -58,7 +58,6 @@ void load_layout_options(SkeletonOptions& options, const common::Json& flat) {
     const Reader root{flat, flat};
     options.max_pages = root.get<int>("max_pages", options.max_pages);
     options.max_measures = root.get<int>("max_measures", options.max_measures);
-    options.video_scale = root.get<bool>("video_scale", options.video_scale);
 
     // 反复圆点（split/marks 共用）
     const Reader common{subsection(flat, "common"), flat};
@@ -304,73 +303,6 @@ void load_count_options(SkeletonOptions& options, const common::Json& flat) {
     t.count.bar_row_pad_deg = count.get<double>("count_bar_row_pad_deg", t.count.bar_row_pad_deg);
 }
 
-void load_video_options(SkeletonOptions& options, const common::Json& flat) {
-    SkeletonThresholds& t = options.thresholds;
-    // printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数，同属 [skeleton.video]）
-    const Reader video{subsection(flat, "video"), flat};
-    t.printed.video_band_min_deg =
-        video.get<double>("video_printed_band_min_deg", t.printed.video_band_min_deg);
-    t.printed.video_glyph_min_height_deg = video.get<double>(
-        "video_printed_glyph_min_height_deg", t.printed.video_glyph_min_height_deg);
-    t.printed.video_glyph_max_height_deg = video.get<double>(
-        "video_printed_glyph_max_height_deg", t.printed.video_glyph_max_height_deg);
-    t.printed.video_digit_accept =
-        video.get<double>("video_printed_digit_accept", t.printed.video_digit_accept);
-    t.printed.video_merge_gap_deg =
-        video.get<double>("video_printed_merge_gap_deg", t.printed.video_merge_gap_deg);
-    t.printed.video_merge_dy_deg =
-        video.get<double>("video_printed_merge_dy_deg", t.printed.video_merge_dy_deg);
-    t.printed.video_merge_dh_ratio =
-        video.get<double>("video_printed_merge_dh_ratio", t.printed.video_merge_dh_ratio);
-    t.printed.video_anchor_tol_deg =
-        video.get<double>("video_printed_anchor_tol_deg", t.printed.video_anchor_tol_deg);
-    // V 浅灰/粘连号补救（默认开启；[skeleton.video] 的键与 struct 默认值保持一致）。
-    t.printed.video_relaxed_number_cut = video.get<bool>(
-        "video_printed_relaxed_number_cut", t.printed.video_relaxed_number_cut);
-    t.printed.video_local_cut_offset = video.get<double>(
-        "video_printed_local_cut_offset", t.printed.video_local_cut_offset);
-    t.printed.video_local_cut_max_raise = video.get<double>(
-        "video_printed_local_cut_max_raise", t.printed.video_local_cut_max_raise);
-    t.printed.video_local_cut_min = video.get<double>(
-        "video_printed_local_cut_min", t.printed.video_local_cut_min);
-    t.printed.video_local_cut_max = video.get<double>(
-        "video_printed_local_cut_max", t.printed.video_local_cut_max);
-    t.printed.video_split_merged_digits = video.get<bool>(
-        "video_printed_split_merged_digits", t.printed.video_split_merged_digits);
-    t.printed.video_merged_digit_min_aspect = video.get<double>(
-        "video_printed_merged_min_aspect", t.printed.video_merged_digit_min_aspect);
-    t.printed.video_merged_digit_max_aspect = video.get<double>(
-        "video_printed_merged_max_aspect", t.printed.video_merged_digit_max_aspect);
-    t.printed.video_merged_digit_window_min_ratio = video.get<double>(
-        "video_printed_merged_window_min_ratio",
-        t.printed.video_merged_digit_window_min_ratio);
-    t.printed.video_merged_digit_window_max_ratio = video.get<double>(
-        "video_printed_merged_window_max_ratio",
-        t.printed.video_merged_digit_window_max_ratio);
-    t.printed.video_merged_digit_valley_ratio = video.get<double>(
-        "video_printed_merged_valley_ratio", t.printed.video_merged_digit_valley_ratio);
-    t.printed.video_merged_digit_max_digits = video.get<int>(
-        "video_printed_merged_max_digits", t.printed.video_merged_digit_max_digits);
-    t.printed.video_recovered_digit_margin = video.get<double>(
-        "video_printed_recovered_digit_margin", t.printed.video_recovered_digit_margin);
-    t.printed.video_recovered_center_gap_deg = video.get<double>(
-        "video_printed_recovered_center_gap_deg", t.printed.video_recovered_center_gap_deg);
-    t.count.video_cut_ratio =
-        video.get<double>("video_count_cut_ratio", t.count.video_cut_ratio);
-    t.count.video_merge_gap_deg =
-        video.get<double>("video_count_merge_gap_deg", t.count.video_merge_gap_deg);
-    t.count.video_merge_dy_deg =
-        video.get<double>("video_count_merge_dy_deg", t.count.video_merge_dy_deg);
-    t.count.video_merge_dh_ratio =
-        video.get<double>("video_count_merge_dh_ratio", t.count.video_merge_dh_ratio);
-    t.count.video_bar_min_coverage = video.get<double>("video_count_bar_min_coverage",
-                                                      t.count.video_bar_min_coverage);
-    t.count.video_bar_min_run_ratio = video.get<double>("video_count_bar_min_run_ratio",
-                                                        t.count.video_bar_min_run_ratio);
-    t.count.video_bar_min_thickness_deg = video.get<double>(
-        "video_count_bar_min_thickness_deg", t.count.video_bar_min_thickness_deg);
-}
-
 }  // namespace
 
 Result<SkeletonOptions> load_options(const common::Json& config) {
@@ -383,7 +315,6 @@ Result<SkeletonOptions> load_options(const common::Json& config) {
     load_marks_options(options, *flat);
     load_printed_options(options, *flat);
     load_count_options(options, *flat);
-    load_video_options(options, *flat);
     return options;
 }
 

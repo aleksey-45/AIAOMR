@@ -125,7 +125,6 @@ TEST_CASE("measure diagnostics: P 三曲 + V 三曲真实页 TAB 统计（env �
             purify_options);
         REQUIRE(purified.ok());
         skeleton::SkeletonOptions skeleton_options;
-        skeleton_options.video_scale = unit.video;
         const auto skeleton_result =
             skeleton::build_skeleton(purified.value(), skeleton_options);
         REQUIRE(skeleton_result.ok());
@@ -141,7 +140,6 @@ TEST_CASE("measure diagnostics: P 三曲 + V 三曲真实页 TAB 统计（env �
         for (const skeleton::MeasureCrop& crop : skeleton.measures) {
             measure::MeasureContext context;
             context.strings = skeleton.meta.string_count;
-            context.video_scale = unit.video;
             const auto data = measure::read_measure(crop, context, measure::ReadOptions{});
             REQUIRE(data.ok());
             ++cells;

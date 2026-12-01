@@ -85,7 +85,7 @@ GrayImage to_gray(const common::Image& image) {
     out.width = image.width;
     out.height = image.height;
     out.pixels.resize(static_cast<std::size_t>(image.width) * image.height);
-    common::gray_pixels(image, common::GrayMode::kLuma, out.pixels.data());
+    common::gray_pixels(image, out.pixels.data());
     return out;
 }
 

@@ -95,10 +95,5 @@ const std::vector<SoftTemplateHex>& soft_digit_hex() {
     return templates;
 }
 
-const std::vector<SoftTemplateHex>& video_soft_digit_hex() {
-    static const std::vector<SoftTemplateHex> templates(kVideoSoftDigitHex.begin(),
-                                                       kVideoSoftDigitHex.end());
-    return templates;
-}
 
 }  // namespace aiaomr::measure::detail

@@ -36,7 +36,7 @@ common::PointF beam_stem_vertex(const NoteHead& head, bool up, double deg) {
 void synthesize_dangling_beam_stems(const cv::Mat& ink, double deg,
                                     const std::vector<NoteHead>& heads, std::vector<Stem>& stems,
                                     std::vector<BeamMark>& beams) {
-    std::vector<bool> head_has_stem(heads.size(), false);
+    std::vector<uint8_t> head_has_stem(heads.size(), false);
     for (const Stem& stem : stems) {
         for (int index : stem.notehead_indices) {
             if (index >= 0 && static_cast<std::size_t>(index) < head_has_stem.size()) {

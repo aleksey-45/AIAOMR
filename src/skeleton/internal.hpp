@@ -189,10 +189,8 @@ struct PrintedChain {
 };
 
 // 只读单系统局部证据；跨系统号链与 multi_rest_count 拼装在 api 层。
-// video_scale：V 类视频截图尺度（字形/位置带按旧 VIDEO_* 常量处理）。
 PrintedChain detect_printed_chain(const Gray& gray, const SystemCore& system,
                                   const std::vector<common::Rect>& boxes, double cut,
-                                  bool video_scale,
                                   const SkeletonThresholds& thresholds = {});
 
 // 旧项目 16x24 归一化数字模板（1=墨），供诊断 dump 与合成单测复用。
@@ -274,7 +272,7 @@ void propagate_time_signatures(SkeletonResult& result, const std::vector<HeaderR
 std::vector<TimeSigEvent> detect_time_signature_events(
     const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
     int first_measure, double cut, const SkeletonThresholds& thresholds = {},
-    bool video_scale = false, std::vector<SkeletonWarning>* warnings = nullptr,
+    std::vector<SkeletonWarning>* warnings = nullptr,
     const SystemHeader* header = nullptr);
 
 // --- 签名字形（调/谱/拍号）：header 与系统内每个小节左缘的位置 ---
@@ -286,7 +284,7 @@ std::vector<SignatureGlyph> header_signature_glyphs(const SystemHeader& header);
 // 只认严格几何 + 读数闸都过的字形；判不准不出字形（宁可不裁也不切内容）。
 std::vector<std::vector<SignatureGlyph>> detect_measure_signature_glyphs(
     const Gray& gray, const SystemCore& system, const std::vector<common::Rect>& boxes,
-    double cut, const SkeletonThresholds& thresholds = {}, bool video_scale = false);
+    double cut, const SkeletonThresholds& thresholds = {});
 
 // 用系统内显式读到的换调/换谱号补 meta.clef_changes/key_changes（header 已由 finalize 处理）。
 void apply_signature_meta_changes(SkeletonResult& result,

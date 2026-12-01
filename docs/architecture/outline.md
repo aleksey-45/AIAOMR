@@ -53,7 +53,7 @@ aiaomr/
 └─ CMakeLists.txt
 ```
 
-`common/` 提供跨层共享的纯工具：`common::gray_pixels`（average/luma/ink 三种灰度口径）与
+`common/` 提供跨层共享的纯工具：`common::gray_pixels`（全链路唯一灰度口径：RGB 亮度 Y；净化后各层共用）与
 `common::kTextDigitsHex`（印刷数字 0-9 模板）；各层不得再保存自己的灰度循环或模板副本。
 
 ### 1.2 图像识别层（recognition）

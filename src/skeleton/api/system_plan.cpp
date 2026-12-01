@@ -33,7 +33,7 @@ void ensure_plan_printed(SystemPlan& plan, const PageRuntime& page, const Skelet
         return;
     }
     plan.printed = detail::detect_printed_chain(page.gray, plan.consumed.core, plan.boxes, page.cut,
-                                                options.video_scale, options.thresholds);
+                                                options.thresholds);
     plan.printed_ready = true;
     for (const detail::BoxPrinted& box : plan.printed.boxes) {
         if (box.printed > 0) {
@@ -112,7 +112,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     std::vector<SkeletonWarning> time_sig_warnings;
     std::vector<TimeSigEvent> time_events = detail::detect_time_signature_events(
         gray, system, plan.boxes, measure_index + 1, page.cut, thresholds,
-        options.video_scale, &time_sig_warnings, &header);
+        &time_sig_warnings, &header);
     for (TimeSigEvent& event : time_events) {
         event.page = page_index + 1;
         event.system = system_index;
@@ -127,8 +127,7 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     // header 字形（review 用；measure 号由首格回填）与逐小节左缘签名字形（裁切用）。
     const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
     const std::vector<std::vector<SignatureGlyph>> box_signatures =
-        detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds,
-                                                options.video_scale);
+        detail::detect_measure_signature_glyphs(gray, system, plan.boxes, page.cut, thresholds);
     detail::apply_row_headers(result.meta.systems.back(), header);
     const detail::CellContext cell{
         gray,

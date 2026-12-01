@@ -12,7 +12,7 @@ namespace aiaomr::measure::detail {
 
 std::vector<Candidate> build_tab_candidates(const TabBand& band,
                                             const std::vector<float>& tab_lines, double spacing,
-                                            bool video_scale, const MeasureThresholds& thresholds) {
+                                            const MeasureThresholds& thresholds) {
     const ComponentMap& map = band.map;
     const MeasureThresholds::TabDigits& digits = thresholds.tab_digits;
     // 尺寸带 P/V 共用：P 口径的 deg 字段本身就是“TAB 弦距的倍数”，不再按类换另一套绝对

@@ -366,32 +366,10 @@ struct SkeletonThresholds {
         double digit_accept{0.75};            // 模板分下限（0..1）
         double digit_margin{0.05};            // 第一名与第二名分差下限（0..1）
         double first_cell_inset_deg{0.50};    // 首格左界内缩（deg）
-        double video_band_min_deg{0.30};      // V 视频尺度：位置带下界（deg）
-        double video_glyph_min_height_deg{0.80};    // V 视频尺度：字高带（deg）
-        double video_glyph_max_height_deg{1.70};
-        double video_digit_accept{0.55};      // V 视频尺度：模板分下限
-        double video_merge_gap_deg{0.80};     // V 视频尺度：多位数合并间隙（deg）
-        double video_merge_dy_deg{0.25};
-        double video_merge_dh_ratio{0.25};
-        double video_anchor_tol_deg{0.65};    // V 视频尺度：锚定容差（deg）
         // V 浅灰/粘连号补救（默认开启；非 V 路径不读这些字段，P/S 行为不变）。
         // 视频里的号可能是浅灰（笔画灰度约 185–215）且两位数字在横杠处粘连：页级 cut
         // 会让字形断裂、或把两字并成一个宽连通域后被长宽比门槛整块拒收。这里只放宽
         // 灰度阈值/按列墨谷拆粘连，几何与模板门槛仍逐字生效。
-        bool video_relaxed_number_cut{true};     // 号行搜索带改用局部灰度阈值
-        double video_local_cut_offset{25.0};     // 局部阈值 = 带均值 − offset（灰度级 0–255）
-        double video_local_cut_max_raise{25.0};  // 相对页级 cut 的最大抬高（灰度级）
-        double video_local_cut_min{80.0};        // 局部阈值下限（灰度级）
-        double video_local_cut_max{235.0};       // 局部阈值上限（灰度级）
-        bool video_split_merged_digits{true};    // 粘连数字按列墨谷拆字
-        double video_merged_digit_min_aspect{1.05};    // 宽/高超过它才尝试拆
-        double video_merged_digit_max_aspect{2.20};    // 超过它不拆（不是两位数）
-        double video_merged_digit_window_min_ratio{0.30};  // 拆字谷搜索窗：块宽比例下界
-        double video_merged_digit_window_max_ratio{0.72};  // 拆字谷搜索窗：块宽比例上界
-        double video_merged_digit_valley_ratio{0.50};  // 谷列墨数 ≤ 比例×中位列墨数才拆
-        int video_merged_digit_max_digits{4};    // 拆字最多位数
-        double video_recovered_digit_margin{0.04};     // 新增 token 首名−次名分差下限
-        double video_recovered_center_gap_deg{0.80};   // 与页级 token 中心距下限（deg）
         // V 行排序 key 合理性：行首 printed 直接当排序 key，单个误读会把整行排到最后。
         // 号值离全体已知号中位数太远 → 判误读、丢弃 key（回退插值）；排序后相邻已知号
         // 跳变过大 → 只记 warning（行序本来不可知，硬丢合法大号会排错段落）。
@@ -420,20 +398,12 @@ struct SkeletonThresholds {
         double bar_min_thickness_deg{0.20};   // 粗条：厚度下限（deg）；须明显厚于谱线光栅
         double bar_max_glyph_ratio{0.02};     // 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
         double bar_row_pad_deg{0.1};           // 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg）
-        double video_cut_ratio{0.70};         // V：计数分段阈值 = cut * 该比例（0..1）
-        double video_merge_gap_deg{0.80};     // V：两位数计数合并间隙（deg）
-        double video_merge_dy_deg{0.25};
-        double video_merge_dh_ratio{0.25};
-        double video_bar_min_coverage{0.40};  // V：粗条三闸放宽
-        double video_bar_min_run_ratio{0.30};
-        double video_bar_min_thickness_deg{0.35};
         bool operator==(const Count&) const = default;
     } count;
     bool operator==(const SkeletonThresholds&) const = default;
 };
 
 struct SkeletonOptions {
-    bool video_scale{false};        // V 类视频截图尺度（deg 更小、字形相对更大）；CLI 按 class 设置
     int max_pages{64};
     int max_measures{4096};
     // 系统排序策略（M7，运行期选项，不对应 config 键）：false=按输入页序处理（每页内保持

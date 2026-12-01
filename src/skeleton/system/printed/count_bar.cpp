@@ -64,7 +64,7 @@ double measured_staff_line_thickness_deg(const Gray& gray, double cut, const Sys
 // ③ 位置/跨度：粗条实心覆盖的列范围内；
 // ④ 跨度内除谱线行/粗条行外几乎没有其他墨迹（音符/符干/beam 会落在跨度里）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box, bool video_scale,
+                       const common::Rect& box,
                        const SkeletonThresholds& thresholds) {
     if (system.staff_lines.size() < 2 || system.deg <= 0.0) {
         return false;
@@ -78,8 +78,8 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     if (x1 - x0 < 4 || bottom - top < 4) {
         return false;
     }
-    const double min_coverage = video_scale ? c.video_bar_min_coverage : c.bar_min_coverage;
-    const double min_run = video_scale ? c.video_bar_min_run_ratio : c.bar_min_run_ratio;
+    const double min_coverage = c.bar_min_coverage;
+    const double min_run = c.bar_min_run_ratio;
     // 粗条厚度门 P/V 共用：≥3× 实测谱线光栅厚度（deg），并夹在合理区间内——
     // 下限防 1px 淡线把粗条门降到噪声级，上限防极糊成像把真实多小节休止条整类拒掉。
     constexpr double kBarMinThicknessLineMultiple = 3.0;

@@ -272,7 +272,7 @@ std::optional<StitchOutput> RowAssembler::merge_residual_candidates() {
         }
     }
     const std::vector<int> assignment = hungarian_max_assignment(weight);
-    std::vector<bool> used(bottom_fragments.size() + top_fragments.size(), false);
+    std::vector<uint8_t> used(bottom_fragments.size() + top_fragments.size(), false);
     merged_rows.clear();
     std::vector<std::string> merged_warnings;
     int matched_pairs = 0;

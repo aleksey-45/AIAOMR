@@ -343,7 +343,6 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
             }
             measure::MeasureContext context;
             context.strings = static_cast<int>(crop.tab_lines.size());
-            context.video_scale = false;
             const auto tab = measure::read_measure(crop, context, measure::ReadOptions{});
             REQUIRE(tab.ok());
             actual_columns += static_cast<int>(tab.value().columns.size());

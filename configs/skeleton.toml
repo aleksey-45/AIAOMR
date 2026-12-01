@@ -4,13 +4,12 @@
 # 缺键/坏类型回退默认值。单位：deg = 谱线间距（五线间距）像素；px = 页面/裁片像素；
 # ratio/aspect/accept 无量纲。默认值 = M2 层内常量，默认配置下行为与 M2 验收完全一致。
 # 注意：SkeletonOptions.keep_crop_sub_images 是运行期选项（CLI 按 dump/review 设置），
-# 不对应本文件任何键；158 键 = 3 配置 options（max_pages/max_measures/video_scale）+ 155 阈值。
+# 不对应本文件任何键；157 键 = 2 配置 options（max_pages/max_measures）+ 155 阈值。
 
 # ---- 全局 ----
 [skeleton]
 max_pages = 64                       # 单次输出页数上限
 max_measures = 4096                  # 全曲显示格上限
-video_scale = false                  # V 类视频尺度；CLI 按输入 class 覆盖
 
 # ---- 反复圆点（measure_split/marks 共用，同语义同值）----
 [skeleton.common]
@@ -123,7 +122,7 @@ printed_search_min_deg = 0.20        # 宽搜带（记录位置带外原因用�
 printed_search_max_deg = 3.60
 printed_anchor_tol_deg = 0.50        # 号中心到小节线的最大水平距离（deg）
 printed_glyph_min_height_deg = 0.60  # 印刷号字高带下界（deg；P/V 共用，M2 起）
-printed_glyph_max_height_deg = 1.00  # 上界与 video_printed_glyph_max_height_deg 取 max 作为统一上限
+printed_glyph_max_height_deg = 1.00  # 统一字高上界
 printed_glyph_search_min_height_deg = 0.35    # 宽搜字号带（deg）
 printed_glyph_search_max_height_deg = 2.60
 printed_glyph_min_aspect = 0.12      # 印刷号宽/高带
@@ -161,38 +160,3 @@ count_bar_min_thickness_deg = 0.20   # 粗条：厚度下限（deg）；须明�
 count_bar_max_glyph_ratio = 0.02     # 粗条列跨度内除谱线/粗条外的墨占比上限（音符/符干/beam）
 count_bar_row_pad_deg = 0.1           # 谱线行 ±pad 不计入粗条（deg；0.1deg≈2px@20deg）
 
-# ---- printed_chain.cpp：V 类视频尺度（印刷号 + 多小节计数）----
-[skeleton.video]
-video_printed_band_min_deg = 0.30    # 印刷号：位置带下界（deg）
-# M2 起字号带 P/V 共用（见 printed_number.cpp number_scale）：下面两键仅为配置兼容保留，
-# 不再参与 token 字号验收；统一上限取 max(printed_glyph_max_height_deg, 本键)。
-video_printed_glyph_min_height_deg = 0.80  # deprecated（M2）：不再单独用作 V 字号预滤
-video_printed_glyph_max_height_deg = 1.70  # 视频模糊上包络：与 P 上界取 max 作为统一上限
-video_printed_digit_accept = 0.55  # deprecated（M2）：V 模板分下限，保留配置键兼容
-video_printed_merge_gap_deg = 0.80   # 印刷号：多位数合并间隙（deg）
-video_printed_merge_dy_deg = 0.25
-video_printed_merge_dh_ratio = 0.25
-video_printed_anchor_tol_deg = 0.65  # 印刷号：锚定容差（deg）
-# V 浅灰/粘连号补救：视频里号可能是浅灰（笔画灰度 185–215）或两位数字在横杠处粘连。
-# 只放宽灰度阈值/按列墨谷拆粘连，字号/长宽比/面积/模板/链校验门槛保持不变。
-video_printed_relaxed_number_cut = true   # 号行搜索带改用局部灰度阈值
-video_printed_local_cut_offset = 25.0     # 局部阈值 = 带均值 − offset（灰度级 0–255）
-video_printed_local_cut_max_raise = 25.0  # 相对页级 cut 的最大抬高（灰度级）
-video_printed_local_cut_min = 80.0        # 局部阈值下限（灰度级）
-video_printed_local_cut_max = 235.0       # 局部阈值上限（灰度级）
-video_printed_split_merged_digits = true  # 粘连数字按列墨谷拆字
-video_printed_merged_min_aspect = 1.05    # 宽/高超过它才尝试拆
-video_printed_merged_max_aspect = 2.20    # 超过它不拆（不是两位数）
-video_printed_merged_window_min_ratio = 0.30   # 拆字谷搜索窗：块宽比例下界
-video_printed_merged_window_max_ratio = 0.72   # 拆字谷搜索窗：块宽比例上界
-video_printed_merged_valley_ratio = 0.50  # 谷列墨数 ≤ 比例×中位列墨数才拆
-video_printed_merged_max_digits = 4       # 拆字最多位数
-video_printed_recovered_digit_margin = 0.04    # 新增 token 首名−次名分差下限（0..1）
-video_printed_recovered_center_gap_deg = 0.80  # 与页级 token 中心距下限（deg）
-video_count_cut_ratio = 0.70         # 计数分段阈值 = cut * 该比例（0..1）
-video_count_merge_gap_deg = 0.80     # 两位数计数合并间隙（deg）
-video_count_merge_dy_deg = 0.25
-video_count_merge_dh_ratio = 0.25
-video_count_bar_min_coverage = 0.40  # 粗条三闸放宽
-video_count_bar_min_run_ratio = 0.30
-video_count_bar_min_thickness_deg = 0.35   # deprecated（M2）：粗条厚改为 ≥3×实测线厚（夹 0.15–0.50deg）

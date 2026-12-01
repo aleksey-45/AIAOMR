@@ -86,7 +86,7 @@ const char* build_tab_band(const common::Image& image, const std::vector<float>&
 // 字形候选：尺寸/面积/括号/X 形状初筛 + 落弦 + 墨迹掩码。
 std::vector<Candidate> build_tab_candidates(const TabBand& band,
                                             const std::vector<float>& tab_lines, double spacing,
-                                            bool video_scale, const MeasureThresholds& thresholds);
+                                            const MeasureThresholds& thresholds);
 
 // 滑弦斜线剔除：同弦内比中位高明显矮、且宽不小于高的是 `/`、`\`，不是品数。
 void filter_slide_candidates(std::vector<Candidate>& candidates,
@@ -100,7 +100,7 @@ group_tab_candidates(std::vector<Candidate>& candidates, double spacing,
 
 // 逐块求外接框/剥离括号/读字形/给原因码，追加到 blocks；不排序。
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
-                      const ReadOptions& options, bool video_scale, std::vector<TabBlock>& blocks);
+                      const ReadOptions& options, std::vector<TabBlock>& blocks);
 
 // 输出按（块中心 x, string, reason）升序：与连通域扫描顺序解耦，保证两跑一致。
 void sort_tab_blocks(std::vector<TabBlock>& blocks);

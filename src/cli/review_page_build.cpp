@@ -185,7 +185,7 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
     }
 }
 
-std::pair<std::vector<SourceReview>, std::vector<bool>>
+std::pair<std::vector<SourceReview>, std::vector<uint8_t>>
 build_source_pages(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
                    const measure::MeasureResult* measure_result,
                    const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
@@ -219,7 +219,7 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
     }
 
     std::vector<SourceReview> source_pages(purified.pages.size());
-    std::vector<bool> source_ready(purified.pages.size(), false);
+    std::vector<uint8_t> source_ready(purified.pages.size(), false);
     for (std::size_t page_index = 0; page_index < page_limit; ++page_index) {
         const purify::PurifiedPage& page = purified.pages[page_index];
         if (page.image.empty()) {

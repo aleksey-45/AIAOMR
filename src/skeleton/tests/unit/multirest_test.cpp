@@ -17,9 +17,9 @@ using aiaomr::skeleton::test_support::plot;
 // 两个内部入口；签名与 src/skeleton/system/printed_chain.hpp 保持一致。
 namespace aiaomr::skeleton::detail::printed {
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box, bool video_scale,
+                       const common::Rect& box,
                        const SkeletonThresholds& thresholds);
-void validate_printed_chain(PrintedChain& chain, const std::vector<bool>& has_bar,
+void validate_printed_chain(PrintedChain& chain, const std::vector<uint8_t>& has_bar,
                             const std::vector<common::Rect>& boxes, const SystemCore& system);
 }  // namespace aiaomr::skeleton::detail::printed
 
@@ -74,20 +74,20 @@ TEST_CASE("multirest: 只有厚谱线光栅时不算粗条", "[skeleton][multire
     detail::Gray gray = blank_page(kWidth, 240, kPaper);
     draw_thick_staff(gray, /*thickness=*/4);   // 4/20 = 0.20 deg，旧 0.15 闸会误判
     const detail::SystemCore system = make_system();
-    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
+    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, 
                                            thresholds()));
 }
 
 TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 共用）",
           "[skeleton][multirest]") {
     // 同一根 8px=0.4deg 粗条：谱线光栅 2px 时 3×线厚=0.3deg 应通过；光栅 6px 时
-    // 3×线厚=0.6deg，应被厚度门拒掉（不再依赖 video_scale 的两套固定 deg 门）。
+    // 3×线厚=0.6deg，应被厚度门拒掉。
     {
         detail::Gray gray = blank_page(kWidth, 240, kPaper);
         draw_thick_staff(gray, /*thickness=*/2);
         fill(gray, 80, 148, 260, 155);
         const detail::SystemCore system = make_system();
-        CHECK(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
+        CHECK(printed::has_multirest_bar(gray, 190.0, system, kBox, 
                                          thresholds()));
     }
     {
@@ -96,7 +96,7 @@ TEST_CASE("multirest: 粗条厚度门按实测谱线光栅厚度归一化（P/V 
         fill(gray, 80, 148, 260, 155);
         const detail::SystemCore system = make_system();
         CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox,
-                                               /*video_scale=*/false, thresholds()));
+                                                thresholds()));
     }
 }
 
@@ -107,7 +107,7 @@ TEST_CASE("multirest: 实心粗条且跨度内无字形墨时判为多小节休�
     // 厚度 12px = 0.6deg，横跨 box 内 80% 以上，跨度内除谱线外无其他墨。
     fill(gray, 80, 146, 260, 157);
     const detail::SystemCore system = make_system();
-    CHECK(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
+    CHECK(printed::has_multirest_bar(gray, 190.0, system, kBox, 
                                      thresholds()));
 }
 
@@ -121,7 +121,7 @@ TEST_CASE("multirest: 粗条跨度里有符头/符干墨迹时不判为多小节
     fill(gray, 148, 126, 170, 137);   // 符头
     fill(gray, 158, 122, 161, 146);   // 符干
     const detail::SystemCore system = make_system();
-    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, /*video_scale=*/true,
+    CHECK_FALSE(printed::has_multirest_bar(gray, 190.0, system, kBox, 
                                            thresholds()));
 }
 
@@ -135,7 +135,7 @@ TEST_CASE("multirest: 号差本身不能补 count_digit，只有强粗条证据�
     const detail::SystemCore system = make_system();
 
     // 没有粗条证据：号差 4 只记 printed_jump_unexplained，不能补成多小节休止。
-    std::vector<bool> no_bar(2, false);
+    std::vector<uint8_t> no_bar(2, false);
     printed::validate_printed_chain(chain, no_bar, boxes, system);
     CHECK(chain.boxes[0].count_digit == 0);
     CHECK(chain.boxes[1].count_digit == 0);
@@ -150,7 +150,7 @@ TEST_CASE("multirest: 号差本身不能补 count_digit，只有强粗条证据�
     with_bar.boxes.resize(2);
     with_bar.boxes[0].printed = 20;
     with_bar.boxes[1].printed = 24;
-    std::vector<bool> has_bar(2, false);
+    std::vector<uint8_t> has_bar(2, false);
     has_bar[0] = true;
     printed::validate_printed_chain(with_bar, has_bar, boxes, system);
     CHECK(with_bar.boxes[0].count_digit == 4);

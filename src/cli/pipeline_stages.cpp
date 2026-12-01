@@ -315,8 +315,6 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
         return fail(skeleton_options_result.error(), run.json);
     }
     skeleton::SkeletonOptions skeleton_options = skeleton_options_result.take();
-    // V 类按输入 class 覆盖配置里的 video_scale（字形/位置带换视频尺度）。
-    skeleton_options.video_scale = context.profiles.front().cls == recognition::InputClass::kV;
     // 子图只在 dump/review 需要（导出 staff/tab 裁片）；默认运行让 measure 按 box 现裁。
     skeleton_options.keep_crop_sub_images = dump_crop_images(run) || review_png_full(run);
     // recognition rows -> skeleton 小节垂直结构（staff/tab/number 一一对应）。

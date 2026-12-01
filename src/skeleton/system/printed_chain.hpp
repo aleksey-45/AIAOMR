@@ -35,7 +35,7 @@ struct PrintedGlyphEvidence {
 // 只读单系统局部证据；与 detect_printed_chain 同一套判据，供诊断导出。
 std::vector<PrintedGlyphEvidence> printed_glyph_evidence(
     const Gray& gray, const SystemCore& system,
-    const std::vector<common::Rect>& boxes, double cut, bool video_scale = false,
+    const std::vector<common::Rect>& boxes, double cut,
     const SkeletonThresholds& thresholds = {});
 
 // ---- 本模块多个 TU 共用的判据、模板与中间结果（detail::printed 内部使用）----
@@ -48,7 +48,7 @@ constexpr int kCanvasHeight = 24;
 constexpr int kCanvasPixels = kCanvasWidth * kCanvasHeight;
 using Canvas = std::array<float, kCanvasPixels>;
 
-// 印刷号判据的尺度参数；video_scale=true 时取 thresholds.printed.video_* 一组（V 类视频截图）。
+// 印刷号判据的尺度参数（P/V 共用）。
 struct NumberScale {
     double band_min_gap_deg{0.0};
     double band_max_gap_deg{0.0};
@@ -126,7 +126,7 @@ struct CountReading {
     std::vector<common::Rect> candidate_rects;
 };
 
-NumberScale number_scale(bool video_scale, const SkeletonThresholds& thresholds);
+NumberScale number_scale(const SkeletonThresholds& thresholds);
 float l2_norm(const Canvas& values);
 const std::array<uint8_t, kCanvasPixels>& digit_bitmap(int digit);
 const DigitSet& digit_templates();
@@ -146,19 +146,17 @@ std::optional<int> anchor_box(const std::vector<common::Rect>& boxes, double cen
 // 印刷号读取（① 小节线锚定 + ② 首格弱锚定）；返回全部候选 token 供诊断证据复用。
 std::vector<Token> read_printed_numbers(const Gray& gray, const SystemCore& system,
                                         const std::vector<common::Rect>& boxes, double cut,
-                                        bool video_scale, const SkeletonThresholds& thresholds,
+                                        const SkeletonThresholds& thresholds,
                                         const NumberScale& scale, PrintedChain& chain);
 
 // 多小节休止格：五线带内有一条连续粗横条（覆盖率/连续长度/厚度三闸）。
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
-                       const common::Rect& box, bool video_scale,
-                       const SkeletonThresholds& thresholds);
+                       const common::Rect& box, const SkeletonThresholds& thresholds);
 CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& system,
-                              const common::Rect& box, bool video_scale,
-                              const SkeletonThresholds& thresholds);
+                              const common::Rect& box, const SkeletonThresholds& thresholds);
 
 // 号链校验（④ 严格递增 + 孤立跳变回退 + ④b 号差对账 + 跳变/不一致 warning）。
-void validate_printed_chain(PrintedChain& chain, const std::vector<bool>& has_bar,
+void validate_printed_chain(PrintedChain& chain, const std::vector<uint8_t>& has_bar,
                             const std::vector<common::Rect>& boxes, const SystemCore& system);
 
 }  // namespace printed

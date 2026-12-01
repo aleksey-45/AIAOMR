@@ -13,10 +13,10 @@
 namespace aiaomr::measure::detail {
 
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
-                      const ReadOptions& options, bool video_scale, std::vector<TabBlock>& blocks) {
+                      const ReadOptions& options, std::vector<TabBlock>& blocks) {
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
     GlyphClassifier classifier(options.thresholds.glyphs.template_width,
-                               options.thresholds.glyphs.template_height, video_scale);
+                               options.thresholds.glyphs.template_height);
     blocks.reserve(groups.size());
     for (std::vector<Candidate*>& items : groups) {
         // 块外接框按整组算（含括号，review 时能看清 `(3)` 的范围）。

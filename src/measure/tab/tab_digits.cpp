@@ -9,7 +9,7 @@
 //   - 坐标/单位归一化：输入是裁片像素坐标；所有长度阈值以 TAB 弦距为单位（见 api.hpp 文件头），
 //     不写死 P 页 px；输出证据框是裁片像素，列 x_ratio 由 api 层按 中心/裁片宽 换算；
 //   - 不抹弦线：这些谱的弦线在数字处断开，数字是独立连通域，只按形状剔除线/小节线/谱号碎块；
-//   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；video_scale=true
+//   - 尺寸/面积/弦线距离阈值都以 TAB 弦距为单位，从 MeasureThresholds 读取；
 //     （V 视频截图）时用 tab_glyphs 的 V 实测软模板覆盖字号带/括号带；
 //   - 滑弦斜线按"同弦中位高 × 0.82、宽 ≥ 高 × 0.90"剔除（config 的 slide_* 比值）；
 //   - 同弦相邻字形（间隙 ≤ glyph_gap_deg）合并成块，最多 max_glyphs 个；括号 `(3)` 剥离并标 tied；
@@ -35,9 +35,6 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     scan.spacing = spacing;
 
     const MeasureThresholds::TabDigits& digits = options.thresholds.tab_digits;
-    // video_scale 现在只影响成像域部分（V 软模板/字形粗细，见 tab_glyphs）；字号带/括号
-    // 判据已统一为 spacing/字形高度比例（M3）。
-    const bool video_scale = context.video_scale;
     TabBand band;
     const char* band_reason = build_tab_band(image, tab_lines, digits.band_pad_deg * spacing, band);
     if (band_reason != nullptr) {
@@ -46,10 +43,10 @@ TabScan scan_tab_digits(const common::Image& image, const std::vector<float>& ta
     }
 
     std::vector<Candidate> candidates =
-        build_tab_candidates(band, tab_lines, spacing, video_scale, options.thresholds);
+        build_tab_candidates(band, tab_lines, spacing, options.thresholds);
     filter_slide_candidates(candidates, tab_lines, digits);
     std::vector<std::vector<Candidate*>> groups = group_tab_candidates(candidates, spacing, digits);
-    build_tab_blocks(groups, context, options, video_scale, scan.blocks);
+    build_tab_blocks(groups, context, options, scan.blocks);
     sort_tab_blocks(scan.blocks);
     return scan;
 }

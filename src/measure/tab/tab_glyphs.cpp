@@ -230,7 +230,7 @@ double cosine(const std::vector<float>& left, double left_norm, const std::vecto
 
 }  // namespace
 
-GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video_scale)
+GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height)
     : canvas_width_(std::max(1, canvas_width)), canvas_height_(std::max(1, canvas_height)) {
     // 旧二值模板 3 个粗细变体：原图、膨胀 1、膨胀 2（兼容比旧模板更粗的印刷体）。
     for (int digit = 0; digit < 10; ++digit) {
@@ -265,12 +265,6 @@ GlyphClassifier::GlyphClassifier(int canvas_width, int canvas_height, bool video
     append_soft(svg_soft_digit_hex());
     // 闷音 X：和数字走同一条分类链，标签 10（旧 v0 口径）。
     append_soft(svg_mute_digit_hex());
-    if (video_scale) {
-        append_soft(video_soft_digit_hex());
-        // V 视频字形笔画更细：再加一版 64px 腐蚀过的 thin 模板。
-        append_soft(svg_thin_digit_hex());
-        append_soft(svg_mute_thin_digit_hex());
-    }
     // 5/6 防混淆（负向证据）：只对 5 与 6 统计"相对对方"的判别性像素——
     // 5templates 有墨而 6templates 无墨的像素给 5 加分，反之给 6 加分。
     const std::size_t pixel_count =

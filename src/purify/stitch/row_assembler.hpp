@@ -81,7 +81,7 @@ struct RowAssembler {
     int page_width{0};
     int max_stitch_height{0};
     std::vector<GrayImage> grays;
-    std::vector<bool> gray_ready;
+    std::vector<uint8_t> gray_ready;
     std::vector<RowRef> complete_rows;
     std::vector<RowRef> bottom_fragments;
     std::vector<RowRef> top_fragments;
@@ -101,7 +101,7 @@ struct RowAssembler {
 
     std::vector<int> frame_order;
     std::vector<std::vector<int>> graph_dist;
-    std::vector<bool> covered_flags;
+    std::vector<uint8_t> covered_flags;
     std::vector<std::string> unmerged_reasons;
     std::vector<PurifyWarning> partial_warnings;
     int covered_count{0};

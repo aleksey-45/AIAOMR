@@ -13,7 +13,7 @@ namespace aiaomr::measure::detail {
 
 cv::Mat to_gray(const common::Image& image) {
     cv::Mat canvas(image.height, image.width, CV_8UC1);
-    common::gray_pixels(image, common::GrayMode::kAverage, canvas.ptr<uint8_t>());
+    common::gray_pixels(image, canvas.ptr<uint8_t>());
     return canvas;
 }
 

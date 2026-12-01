@@ -112,7 +112,6 @@ struct MeasureData {
 // 逐格读取上下文：由 CLI 从 skeleton meta 构造。
 struct MeasureContext {
     int strings{0};          // 弦数（= skeleton meta.string_count）
-    bool video_scale{false}; // V 类视频尺度标记（留给阈值分支；M3-TAB 默认同一套阈值）
     int time_beats{0};       // 本格生效拍号（0=未知）；测量层只透传，不参与 TAB 读数
     int time_beat_type{0};
 };

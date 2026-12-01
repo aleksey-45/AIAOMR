@@ -104,7 +104,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
     // 顺序：先按 input_max_side 预降采样，再做尺度归一化；避免放大后又被 input_max_side
     // 二次压回。预处理结果只在确有帧被改尺寸时才接管（否则继续用原图，避免整页拷贝）。
     std::vector<common::Image> prepared_frames(frames.size());
-    std::vector<bool> frame_prepared(frames.size(), false);
+    std::vector<uint8_t> frame_prepared(frames.size(), false);
     bool any_prepared = false;
     std::vector<PurifyScaleEvent> scale_events;
     const int input_side = effective_input_max_side(options);
