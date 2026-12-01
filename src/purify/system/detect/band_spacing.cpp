@@ -188,7 +188,7 @@ std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spa
 // 结构判定路径的带：staff 块 + 可选 tab 块（TAB-only 带只有 tab 块）。
 std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBlock* staff,
                                           const TypedBlock* tab, const BandMargins& margins,
-                                          const SystemDetectParams& params) {
+                                          const SystemDetectParams& params, int spacing) {
     if (staff == nullptr && tab == nullptr) {
         return std::nullopt;
     }
@@ -214,7 +214,9 @@ std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBloc
     if (tab != nullptr) {
         band.second_line_centers = tab->centers;
     }
-    if (band.y1 - band.y0 < params.min_band_height) {
+    const int min_band_height =
+        std::max(params.min_band_height, static_cast<int>(std::lround(1.5 * spacing)));
+    if (band.y1 - band.y0 < min_band_height) {
         return std::nullopt;
     }
     accumulate_band_ink(band, gray);

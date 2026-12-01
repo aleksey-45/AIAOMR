@@ -27,7 +27,7 @@ namespace {
 // 确定性双线性放大（不引入随机数/JPEG 二次压缩）。
 // 尺度死区：只有明显越界（<min-4 或 >max+4）才缩放；正常 17deg 扫描/截图不被强行放大到 20，
 // 避免为低质量语料引入的缩放改变清晰输入的字形与检测。
-constexpr double kStaffRescaleDeadbandPx = 4.0;
+// V/S 缩放死区 = 上下界的 20%（20/30px → 4/6px），不是固定 px。
 
 common::Image upscale_bilinear(const common::Image& input, double scale) {
     common::Image out;
@@ -147,10 +147,10 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
         }
         double target = estimated;
         if (options.min_staff_spacing_px > 0.0 &&
-            estimated < options.min_staff_spacing_px - kStaffRescaleDeadbandPx) {
+            estimated < options.min_staff_spacing_px * 0.8) {
             target = options.min_staff_spacing_px;
         } else if (options.max_staff_spacing_px > 0.0 &&
-                   estimated > options.max_staff_spacing_px + kStaffRescaleDeadbandPx) {
+                   estimated > options.max_staff_spacing_px * 1.2) {
             target = options.max_staff_spacing_px;
         }
         double scale = target / estimated;
@@ -409,3 +409,4 @@ double estimate_staff_spacing_px(const common::Image& image) {
 }  // namespace detail
 
 }  // namespace aiaomr::purify
+

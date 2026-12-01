@@ -118,6 +118,6 @@ std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spa
 // 结构判定路径的带：staff 块 + 可选 tab 块（TAB-only 带只有 tab 块）。
 std::optional<SystemBand> make_typed_band(const GrayImage& gray, const TypedBlock* staff,
                                           const TypedBlock* tab, const BandMargins& margins,
-                                          const SystemDetectParams& params);
+                                          const SystemDetectParams& params, int spacing);
 
 } // namespace aiaomr::purify::detail

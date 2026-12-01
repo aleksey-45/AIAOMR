@@ -22,8 +22,6 @@ namespace {
 constexpr double kUiBarlineMaxWidthDeg = 3.0;    // 伪格宽上限（dssxk 伪格 1.8–2.4 deg）
 constexpr double kUiBarlineColoredRatio = 0.5;   // 边界列在 system 纵向范围内的彩色暗像素占比
 constexpr double kUiBarlineMaxGlyphRatio = 0.01; // 格内除谱线外的墨占比上限
-constexpr int kUiBarlineBoundarySearchPx = 2;    // 边界列左右搜索（UI 线 2–3 px 粗）
-constexpr int kUiBarlineLineExcludePx = 3;       // 判“字形墨”时排除谱线/弦线行 ±3 px
 constexpr int kUiBarlineChromaMin = 60;          // 饱和彩色（只认 UI 竖线，不认黑线抗锯齿边）
 constexpr int kUiBarlineLuminanceMax = 170;      // 同 to_gray 的“暗彩色→墨”阈值
 constexpr int kUiBarlineGlyphChromaMax = 40;     // 判“字形墨”的色度上限（视频叠色 chroma 更高）
@@ -51,14 +49,15 @@ double colored_dark_ratio(const common::Image& image, int x, int y0, int y1) {
 
 // 窄格内除谱线/弦线行以外的墨占比：真小节至少有音符/数字/休止，伪格只剩横线。
 double narrow_box_extra_ink(const common::Image& image, const common::Rect& box,
-                            const std::vector<float>& line_rows, double cut) {
+                            const std::vector<float>& line_rows, double cut, int search_px,
+                            int line_pad_px) {
     if (image.channels < 3 || box.empty() || line_rows.empty() || !(cut > 0.0)) {
         return 1.0;
     }
     const int y0 = std::max(box.y, 0);
     const int y1 = std::min(box.y1(), image.height);
-    const int x0 = std::max(box.x + kUiBarlineBoundarySearchPx, 0);
-    const int x1 = std::min(box.x1() - kUiBarlineBoundarySearchPx, image.width);
+    const int x0 = std::max(box.x + search_px, 0);
+    const int x1 = std::min(box.x1() - search_px, image.width);
     if (x1 <= x0 || y1 <= y0) {
         return 1.0;
     }
@@ -67,7 +66,7 @@ double narrow_box_extra_ink(const common::Image& image, const common::Rect& box,
     for (int y = y0; y < y1; ++y) {
         bool line_row = false;
         for (const float line : line_rows) {
-            if (std::abs(static_cast<double>(y) - line) <= kUiBarlineLineExcludePx) {
+            if (std::abs(static_cast<double>(y) - line) <= line_pad_px) {
                 line_row = true;
                 break;
             }
@@ -95,8 +94,8 @@ double narrow_box_extra_ink(const common::Image& image, const common::Rect& box,
     return static_cast<double>(extra) / static_cast<double>(total);
 }
 
-bool ui_barline_boundary(const common::Image& image, int x, int y0, int y1) {
-    for (int dx = -kUiBarlineBoundarySearchPx; dx <= kUiBarlineBoundarySearchPx; ++dx) {
+bool ui_barline_boundary(const common::Image& image, int x, int y0, int y1, int search_px) {
+    for (int dx = -search_px; dx <= search_px; ++dx) {
         if (colored_dark_ratio(image, x + dx, y0, y1) >= kUiBarlineColoredRatio) {
             return true;
         }
@@ -172,9 +171,12 @@ void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemC
     if (line_rows.empty()) {
         return;
     }
+    const int search_px = std::max(1, static_cast<int>(std::lround(0.15 * system.deg)));
+    const int line_pad_px = std::max(1, static_cast<int>(std::lround(0.10 * system.deg)));
     const auto [min_line, max_line] = std::minmax_element(line_rows.begin(), line_rows.end());
-    const int y0 = std::max(0, static_cast<int>(std::floor(*min_line)) - 2);
-    const int y1 = std::min(image.height, static_cast<int>(std::ceil(*max_line)) + 3);
+    const int y0 = std::max(0, static_cast<int>(std::floor(*min_line)) - line_pad_px);
+    const int y1 =
+        std::min(image.height, static_cast<int>(std::ceil(*max_line)) + line_pad_px);
     if (y1 <= y0) {
         return;
     }
@@ -187,12 +189,12 @@ void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemC
             kept.push_back(box);
             continue;
         }
-        bool left_ui = image.channels >= 3 && ui_barline_boundary(image, box.x, y0, y1);
-        bool right_ui = image.channels >= 3 && ui_barline_boundary(image, box.x1() - 1, y0, y1);
+        bool left_ui = image.channels >= 3 && ui_barline_boundary(image, box.x, y0, y1, search_px);
+        bool right_ui = image.channels >= 3 && ui_barline_boundary(image, box.x1() - 1, y0, y1, search_px);
         if (mask_usable) {
             // mask 主证据：伪格边界列附近被 purify 标为“无证据/UI”的比例；并要求伪格内
             // 也有 UI 覆盖，避免把普通窄小节误并。
-            const int radius = std::max(1, kUiBarlineBoundarySearchPx);
+            const int radius = search_px;
             const double left_mask = mask_ratio_columns(*page_mask, box.x, y0, y1, radius);
             const double right_mask = mask_ratio_columns(*page_mask, box.x1() - 1, y0, y1, radius);
             const double box_mask = mask_ratio_columns(*page_mask, (box.x + box.x1()) / 2, y0, y1,
@@ -203,7 +205,7 @@ void sanitize_ui_barline_boxes(const common::Image& image, const detail::SystemC
             left_ui = left_ui || (mask_boundary && left_mask >= right_mask);
             right_ui = right_ui || (mask_boundary && right_mask > left_mask);
         }
-        const double glyph_ratio = narrow_box_extra_ink(image, box, line_rows, cut);
+        const double glyph_ratio = narrow_box_extra_ink(image, box, line_rows, cut, search_px, line_pad_px);
         if ((!left_ui && !right_ui) || glyph_ratio > kUiBarlineMaxGlyphRatio) {
             warnings.push_back(
                 {"measure_ui_barline_suspect",

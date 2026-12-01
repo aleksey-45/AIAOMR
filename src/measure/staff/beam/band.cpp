@@ -18,9 +18,7 @@ namespace {
 // 谱线竖向光栅在二值图里约 1–2px；梁与谱线贴在一起时 dark_runs_y 会把这段并进 run，
 // 厚度多出 1–2px 而被过厚闸拒。这里只从 run 两端剥掉谱线行，不擦图、不改其它列。
 constexpr double kStaffLineEdgeTolPx = 1.0;
-// 救援只在“1–2px 谱线光栅”这一失败模式下启用：整页实测谱线光栅 >2px（V 视频压缩等）
-// 时并线机理不同，剥线后几何不可靠，保持原判，避免波及其它单元的梁。
-constexpr int kMaxStaffLineRasterPx = 2;
+// 救援只在谱线光栅可测时启用；允许上限按实测线厚缩放，而不是固定 2px。
 
 struct EdgeTrim {
     bool changed{false};
@@ -217,12 +215,10 @@ bool build_band_or_pair_staffline_retry(std::vector<LayerColumn> columns, const 
         return false;
     }
     std::vector<LayerColumn> trimmed = columns;
-    const EdgeTrim trim = trim_staff_line_edges(trimmed, staff_lines);
-    if (!trim.changed || trim.max_rows_cut > kMaxStaffLineRasterPx) {
-        return false;
-    }
     const StaffLineThickness line = measure_staff_line_thickness_px(binary, staff_lines);
-    if (line.px <= 0.0 || line.px > static_cast<double>(kMaxStaffLineRasterPx)) {
+    const double max_raster = line.px > 0.0 ? std::max(2.0, 1.5 * line.px) : 2.0;
+    const EdgeTrim trim = trim_staff_line_edges(trimmed, staff_lines);
+    if (!trim.changed || trim.max_rows_cut > max_raster || line.px <= 0.0) {
         return false;
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {

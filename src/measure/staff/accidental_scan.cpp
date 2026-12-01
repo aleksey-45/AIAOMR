@@ -83,9 +83,9 @@ double dy_limit(AccidentalKind kind, const StaffSymbolOptions::Accidentals& opti
 void remove_thin_ledger_lines(cv::Mat& ink, double deg, int max_line_thickness_px) {
     // 长度阈值按 deg 比例（1.3deg）；原 10px 下限改为“防 0”下限 2px（M-74）。
     const int min_len = std::max(2, static_cast<int>(std::lround(1.3 * deg)));
-    // 谱线 run 上限用 task-66 实测线厚（staff_line_mask_params：max(3, 1.5*thickness)），
-    // 厚线不会被固定 3px 卡住；测不到时回退旧默认 3。
-    const int max_thickness = std::max(3, max_line_thickness_px);
+    // 谱线 run 上限用实测线厚；测不到时回退 0.2deg（约 3px@15deg）而不是固定 3px。
+    const int fallback_thickness = std::max(1, static_cast<int>(std::lround(0.2 * deg)));
+    const int max_thickness = std::max(fallback_thickness, max_line_thickness_px);
     for (int y = 0; y < ink.rows; ++y) {
         uint8_t* row = ink.ptr<uint8_t>(y);
         int x = 0;

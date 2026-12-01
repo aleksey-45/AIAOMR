@@ -119,7 +119,8 @@ void drop_half_bands(std::vector<SystemBand>& bands, const SystemDetectParams& p
     }
     std::sort(heights.begin(), heights.end());
     const int median = heights[heights.size() / 2];
-    const int min_height = std::max(50, static_cast<int>(median * params.low_band_height_ratio));
+    const int min_height =
+        std::max(1, static_cast<int>(median * params.low_band_height_ratio));
     bands.erase(std::remove_if(bands.begin(), bands.end(),
                                [min_height](const SystemBand& band) {
                                    return band.y1 - band.y0 < min_height;

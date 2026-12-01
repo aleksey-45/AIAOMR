@@ -57,7 +57,7 @@ std::vector<SystemBand> detect_system_bands_by_spacing(const GrayImage& gray,
                 tab = &blocks[next];
             }
             if (block.lines() >= params.min_first_block_lines) {
-                if (auto band = make_typed_band(gray, &block, tab, margins, params)) {
+                if (auto band = make_typed_band(gray, &block, tab, margins, params, spacing)) {
                     bands.push_back(std::move(*band));
                 }
             }
@@ -67,7 +67,7 @@ std::vector<SystemBand> detect_system_bands_by_spacing(const GrayImage& gray,
         if (block.kind == BlockKind::kTab) {
             // 没有 staff 的 tab 块独立成带：TAB-only 页要能产出 rows=[kTab]。
             if (block.lines() >= params.min_first_block_lines) {
-                if (auto band = make_typed_band(gray, nullptr, &block, margins, params)) {
+                if (auto band = make_typed_band(gray, nullptr, &block, margins, params, spacing)) {
                     bands.push_back(std::move(*band));
                 }
             }

@@ -25,14 +25,11 @@ namespace {
 // 只按输入顺序合并，线网格/结构对不上就保留两条独立带（宁可重复，也不丢小节）。
 constexpr double kMergeMinConfidence = 0.80; // 合并置信度下限（契约 §5.1 初值）
 // 以下像素余量全部按线距/带高缩放，不再写死 px。
-constexpr int kMergeMinOverlapRows = 8;      // 帧重叠少于此行数没有合并证据
-constexpr int kVerifyGateRows = 40;          // 拼接点像素一致性校验的最小窗口（px）
 constexpr int kStripMaxLines = 2;            // 缺失带最多含的线行数（再多说明吞进了整条系统）
 constexpr int kCompleteStaffLines = 5;       // 合并后 staff 线数目标（契约 §5.1）
 constexpr double kStripMaxFraction = 0.35;   // 缺失带高占上帧高的上限
 constexpr double kMergeMinHeightRatio = 0.9; // 合并带高 / 参考带高 的合理区间
 constexpr double kMergeMaxHeightRatio = 1.9;
-constexpr int kMergeMaxLineResidual = 2;         // 共同线号给出的偏移残差上限（px）
 constexpr double kMergeDegTolerance = 1.0;       // 两侧线距中位数容差（整数取整会抖 0.5px）
 constexpr double kMergeGridMinConfidence = 0.80; // 线网格残差归一化后的置信度下限
 constexpr double kMergePixelFloor = 0.60;        // 灰度 NCC 只作内容一致性下限（不作对齐）
@@ -153,13 +150,14 @@ bool align_frame_merge(std::span<const common::Image> images, const std::vector<
         return false;
     }
     std::sort(diffs.begin(), diffs.end());
-    if (diffs.back() - diffs.front() > kMergeMaxLineResidual) {
+    const double lower_spacing = median_spacing(lower_grid);
+    const int max_residual = std::max(1, static_cast<int>(std::lround(lower_spacing * 0.15)));
+    if (diffs.back() - diffs.front() > max_residual) {
         plan->reason = "staff line grid residual too large (spread=" +
                        std::to_string(diffs.back() - diffs.front()) + ")";
         return false;
     }
     // ③ 线距一致：上帧缺失系统与下帧首带的 staff 线距中位数应基本相同。
-    const double lower_spacing = median_spacing(lower_grid);
     const double upper_spacing = median_spacing(upper_lines);
     plan->deg = lower_spacing;
     if (lower_spacing <= 0.0 ||
@@ -176,12 +174,16 @@ bool align_frame_merge(std::span<const common::Image> images, const std::vector<
         }
     }
     const int verify_width = std::min(upper_image.width, lower_image.width);
+    const int min_overlap_rows =
+        std::max(4, static_cast<int>(std::lround(lower_spacing * 0.6)));
+    const int verify_gate_rows =
+        std::max(16, static_cast<int>(std::lround(lower_spacing * 3.0)));
     int shift = candidates.front();
     double best_ncc = -1.0;
     for (const int candidate : candidates) {
         const int overlap = upper_height - candidate;
-        const int window = std::min(overlap, kVerifyGateRows);
-        if (window < kMergeMinOverlapRows || candidate <= upper_out_y1) {
+        const int window = std::min(overlap, verify_gate_rows);
+        if (window < min_overlap_rows || candidate <= upper_out_y1) {
             continue;
         }
         const double score = region_ncc(upper_gray, candidate, lower_gray, 0, verify_width, window);
@@ -192,7 +194,7 @@ bool align_frame_merge(std::span<const common::Image> images, const std::vector<
     }
     const int overlap_rows = upper_height - shift;
     plan->overlap_rows = overlap_rows;
-    if (shift <= upper_out_y1 || overlap_rows < kMergeMinOverlapRows) {
+    if (shift <= upper_out_y1 || overlap_rows < min_overlap_rows) {
         plan->reason = "staff line grid offset does not overlap upper frame tail";
         return false;
     }
@@ -293,7 +295,10 @@ void finalize_frame_merge(FrameMerge* plan, const MergeAlignment& alignment) {
         return;
     }
     // ⑧ 拼接点灰度 NCC：只作内容一致性下限与置信度次要项（对齐已由线网格给出）。
-    const int verify_window = std::min(overlap_rows, std::max(kVerifyGateRows, skip + 12));
+    const int verify_gate_rows =
+        std::max(16, static_cast<int>(std::lround(lower_spacing * 3.0)));
+    const int verify_window =
+        std::min(overlap_rows, std::max(verify_gate_rows, skip + 12));
     const double pixel_ncc =
         region_ncc(upper_gray, shift, alignment.lower_gray, 0, verify_width, verify_window);
     plan->pixel_ncc = std::max(0.0, pixel_ncc);
