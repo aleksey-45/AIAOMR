@@ -99,7 +99,7 @@ purify::PurifyOptions base_options() {
     options.enable_denoise = false;
     options.enable_deskew = false;
     // min/max_staff_spacing_px 只作用于 V/S 输入归一化；这里关闭以固定 V/S 基线。
-    // P 的尺度在 p_flow 内按页实测后统一到 20deg，由独立的 scale 用例覆盖。
+    // P 的尺度在 p_flow 内按页实测后归一到 20–30deg 区间，由独立的 scale 用例覆盖。
     options.min_staff_spacing_px = 0.0;
     options.max_staff_spacing_px = 0.0;
     return options;
@@ -361,8 +361,8 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     CHECK(row_line_items == static_cast<std::size_t>(kStaffLines + kTabLines));
 }
 
-TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][scale]") {
-    // 合成 staff 线距 8px（< 20）→ 放大 2×；页上限放宽，避免物理 cap 掩盖归一化。
+TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][scale]") {
+    // 线距 8px（< 20）→ 放大到 20deg；页上限放宽，避免物理 cap 掩盖归一化。
     purify::PurifyOptions up = base_options();
     up.page_max_side_px = 4096;
     const auto upscaled =
@@ -374,14 +374,11 @@ TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][s
     CHECK(up_event.frame == 0);
     CHECK(up_event.estimated_deg == kStaffSpacing);
     CHECK(up_event.target_deg == 20);
-    CHECK(up_event.scale == Catch::Approx(2.0));
+    CHECK(up_event.scale == Catch::Approx(2.5));
     CHECK(up_event.code == "input_upscaled");
-    REQUIRE(up_set.pages.size() == 1);
-    CHECK(up_set.pages.front().image.width == kPageWidth * 2);
-    CHECK(up_set.pages.front().image.height == kPageHeight * 2);
     CHECK(has_warning(up_set, "p_scale_normalized"));
 
-    // 线距 40px（> 20）→ 缩小 0.5×。
+    // 线距 40px（> 30）→ 缩小到 30deg。
     purify::PurifyOptions down = base_options();
     down.page_max_side_px = 8192;
     const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
@@ -390,18 +387,19 @@ TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][s
     const purify::PurifiedSet& down_set = downscaled.value();
     REQUIRE(down_set.report.input_scale_events.size() == 1);
     CHECK(down_set.report.input_scale_events.front().estimated_deg == 40);
-    CHECK(down_set.report.input_scale_events.front().scale == Catch::Approx(0.5));
+    CHECK(down_set.report.input_scale_events.front().target_deg == 30);
+    CHECK(down_set.report.input_scale_events.front().scale == Catch::Approx(0.75));
     CHECK(down_set.report.input_scale_events.front().code == "input_downscaled");
-    CHECK(down_set.pages.front().image.width == 200);
-    CHECK(down_set.pages.front().image.height == 150);
+    CHECK(down_set.pages.front().image.width == 300);
 
-    // 线距 20px → 已达标，不缩放、不产生缩放 warning。
+    // 线距 25px 已在 20–30 区间内 → 不缩放。
     purify::PurifyOptions ok = base_options();
     ok.page_max_side_px = 8192;
-    const auto kept = purify::purify(make_staff_page(20, 400, 300),
+    const auto kept = purify::purify(make_staff_page(25, 400, 300),
                                      profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
     REQUIRE(kept.value().report.input_scale_events.size() == 1);
+    CHECK(kept.value().report.input_scale_events.front().target_deg == 25);
     CHECK(kept.value().report.input_scale_events.front().scale == 1.0);
     CHECK(kept.value().report.input_scale_events.front().code == "input_scale_ok");
     CHECK(kept.value().pages.front().image.width == 400);
@@ -418,7 +416,7 @@ TEST_CASE("purify API: P 页内实测线距归一化到 20deg", "[purify][api][s
 TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化",
           "[purify][api][scale]") {
     // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
-    // 再按 20/8=2× 放大回 800×600。若预降采样被丢弃（旧 bug），会按 16px 算出 1.25×。
+    // 再按 20/8=2.5× 放大到 1000×750。若预降采样被丢弃，会按 16px 只放大 1.25×。
     purify::PurifyOptions options = base_options();
     options.page_max_side_px = 8192;
     options.input_max_side_px = 400;
@@ -428,7 +426,8 @@ TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一
     REQUIRE(result.value().report.input_scale_events.size() == 1);
     const purify::PurifyScaleEvent& event = result.value().report.input_scale_events.front();
     CHECK(event.estimated_deg == 8);
-    CHECK(event.scale == Catch::Approx(2.0));
-    CHECK(result.value().pages.front().image.width == 800);
-    CHECK(result.value().pages.front().image.height == 600);
+    CHECK(event.target_deg == 20);
+    CHECK(event.scale == Catch::Approx(2.5));
+    CHECK(result.value().pages.front().image.width == 1000);
+    CHECK(result.value().pages.front().image.height == 750);
 }

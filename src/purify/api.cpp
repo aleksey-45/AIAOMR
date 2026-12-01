@@ -120,7 +120,7 @@ Result<PurifiedSet> purify(std::span<const common::Image> frames,
             working = &base;
         }
         if (p_class) {
-            // P 的尺度归一化在 p_flow 页内完成（实测 staff 线距 → 20deg）；这里只保留
+            // P 的尺度归一化在 p_flow 页内完成（实测 staff 线距 → 20–30deg）；这里只保留
             // input_max_side 预降采样，不按 V/S 的 [min,max] 上下界重采样。
             if (needs_downscale) {
                 prepared_frames[frame_index] = std::move(base);
@@ -247,7 +247,7 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
         }
     }
     const auto started = std::chrono::steady_clock::now();
-    // P 的尺度归一化（实测 staff 线距 → 20deg）在 append_clean_page/p_flow 内完成。
+    // P 的尺度归一化（实测 staff 线距 → 20–30deg）在 append_clean_page/p_flow 内完成。
     auto appended = detail::append_clean_page(sink, effective_frame, options);
     if (!appended) {
         return appended;

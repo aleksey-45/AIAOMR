@@ -7,7 +7,7 @@
 
 namespace aiaomr::purify::detail {
 
-// P 的尺度归一化在页内完成（实测 staff 线距 → 20deg），不依赖 recognition 的 TAB 弦距估计。
+// P 的尺度归一化在页内完成（实测 staff 线距 → 20–30deg），不依赖 recognition 的 TAB 弦距估计。
 Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
                                  const PurifyOptions& options);
 

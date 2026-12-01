@@ -114,7 +114,7 @@ orient → normalize → content_crop → deskew(可选) → page
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
-- 尺度：页内实测 staff 5 线组线距后统一到 20deg（放大上限 2×；`page_max_side_px` 只作物理上限）。
+- 尺度：页内实测 staff 5 线组线距后归一到 **20–30deg**；区间内保持原尺度，区间外缩放到最近边界；`page_max_side_px` 只作物理上限。
   测不出线组/线距 <5px 直接返回 `kPurifyFailed`（`p_staff_spacing_unmeasurable`），见 §7.8.2。
 - 不产页面级 `mask`；不做 UI 检测。
 - 内容框外扩 1%；只保留乐谱区域。
@@ -484,25 +484,23 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   14/74（基线 16/83）、staff flags 13（基线 79）→ **退化**，未加 fallback 门（按 Lead 要求先
   报事实）；stay 1.333× → skeleton 34/134（基线 30/120），是否改善/过检待评估；hanabi
   1.176× → 13/69 不变；P/kletka、gallery 当时不缩放、计数不变；da_shi 界内 1.0 不变。
-  P 现在的 20deg 归一化见 7.8.2。
+  P 现在的 20–30deg 区间归一化见 7.8.2。
 
-### 7.8.2 P：页内实测 → 20deg（task-86）
+### 7.8.2 P：页内实测 → 20–30deg 区间（task-86）
 
 - 背景：P 是扫描页，页级行投影估计不足以表达页内尺度；P 改为**不依赖 recognition 的粗估**，
   直接在页内量 staff 5 线组（旧 `min_tab_band_px` 已从 recognition 删除）。
 - 测量（`p_flow.cpp`，deterministic）：灰度行投影多阈值 `150/170/190/205/215`；每行最长横向暗
   run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
   4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
-- 归一化：`target_deg=20` 固定；`scale=min(2, 20/source_deg)`（只对放大设 2× 上限，避免低清扫描
-  放大后像素量爆炸）；`page_max_side_px` 只作物理上限，若页面本身超限会先压到上限（此时输出
-  可能低于 20deg，CLI 的 P 类默认 8192 保证现有语料不触发）。
+- 归一化：允许区间 **20–30deg**；`source_deg<20` 放大到 20，`source_deg>30` 缩小到 30，
+  区间内保持原尺度。`page_max_side_px` 只作物理上限，若页面本身超限会再等比压到上限。
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
   （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
-- 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 缩放 → denoise/deskew/content；
-  batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
-- P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；归一化后写
-  `p_scale_normalized` warning（source/target/scale/staff_groups/tab_band_ratio），
-  精确数值也从 `report.input_scale_events` 读。
+- 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 区间归一化 →
+  denoise/deskew/content；batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
+- P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；缩放时写
+  `p_scale_normalized` warning（source/target/scale），精确数值从 `report.input_scale_events` 读。
 - 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
   估计器本身（P 不再依赖页级行投影；该 profile 字段与事件/序列化已移除）。旧配置里残留的
   `target_tab_band_px` 键被忽略（不再读取），不会静默改变 P 尺度。

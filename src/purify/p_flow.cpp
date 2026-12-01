@@ -20,11 +20,9 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-// P 统一参考尺度：扫描页的 staff 线距（deg）归一到这里，与 V 的低尺度目标一致。
-// 不做 20..30 的钳制（那是 V/S 输入归一化）：P 若保留 30deg 会被下游固定阈值误判。
-constexpr double kPReferenceDeg = 20.0;
-// 只放大到参考尺度，不无限放大低分辨率扫描（避免 8px 线距放大 2.5× 后像素量/耗时爆炸）。
-constexpr double kMaxPageUpscale = 2.0;
+// P 页尺度归一化：20–30deg 是允许区间；落在外侧才缩放到最近的边界。
+constexpr double kPScaleMinDeg = 20.0;
+constexpr double kPScaleMaxDeg = 30.0;
 // 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
 constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
@@ -181,9 +179,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     if (!normalized) {
         return normalized.error();
     }
-    // task-86（用户最终确认）：页面内直接几何测量。source_deg = staff 5 线组线距中位；
-    // tab_band_ratio 仅诊断；target_deg 固定 20；scale=20/source（放大 cap 2）；
-    // page_max_side 只作物理上限。测不出 → 明确失败，不回退猜测尺度、不输出未归一化巨页。
+    // 页面内直接几何测量：source_deg = staff 5 线组线距中位；tab_band_ratio 仅诊断。
+    // P 允许 20–30deg；低于 20 放大到 20，高于 30 缩小到 30，区间内保持原尺度。
     PPageGeometry geometry;
     if (!measure_page_geometry(normalized.value(), &geometry)) {
         return common::make_error(
@@ -198,17 +195,21 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             "p_staff_spacing_unmeasurable: measured staff spacing=" +
                 std::to_string(source_deg) + "px < 5px");
     }
-    // 上界只在 V/S 的输入归一化里钳制；P 固定参考值，避免不同扫描把输出拉到 30deg 后
-    // 下游检测阈值（按本语料校准）失真。
-    const double target_deg = kPReferenceDeg;
-    double scale = std::min(kMaxPageUpscale, target_deg / source_deg);
+    double target_deg = source_deg;
+    if (source_deg < kPScaleMinDeg) {
+        target_deg = kPScaleMinDeg;
+    } else if (source_deg > kPScaleMaxDeg) {
+        target_deg = kPScaleMaxDeg;
+    }
     const int physical_side = effective_page_max_side(options);
     const int source_longest = std::max(normalized.value().width, normalized.value().height);
+    double scale = target_deg / source_deg;
     if (physical_side > 0 && source_longest > 0) {
         scale = std::min(scale, static_cast<double>(physical_side) / source_longest);
     }
+    const bool scaled = std::abs(scale - 1.0) > 0.001;
     common::Image working;
-    if (std::abs(scale - 1.0) > 0.001 && source_longest > 0) {
+    if (scaled && source_longest > 0) {
         const int width =
             std::max(1, static_cast<int>(std::lround(normalized.value().width * scale)));
         const int height =
@@ -225,11 +226,9 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
         }
         add_warning(warnings, "p_scale_normalized",
                     "P scale normalized: source_deg=" +
-                        std::to_string(source_deg).substr(0, 5) +
-                        " target_deg=" + std::to_string(target_deg).substr(0, 5) +
-                        " scale=" + std::to_string(scale).substr(0, 5) +
-                        " staff_groups=" + std::to_string(geometry.staff_groups) +
-                        " tab_band_ratio=" + std::to_string(geometry.tab_band_ratio).substr(0, 4),
+                        std::to_string(source_deg).substr(0, 5) + " target_deg=" +
+                        std::to_string(target_deg).substr(0, 5) + " scale=" +
+                        std::to_string(scale).substr(0, 5),
                     std::nullopt);
     } else {
         working = normalized.value();
