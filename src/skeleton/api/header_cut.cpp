@@ -109,7 +109,8 @@ int find_blank_split(const Gray& gray, const common::Rect& box,
 
 HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const SystemHeader& header,
                             std::vector<common::Rect>& boxes, const common::Rect& content,
-                            double cut, SkeletonResult& result) {
+                            double cut, const SkeletonThresholds& thresholds,
+                            SkeletonResult& result) {
     HeaderCut out;
     int staff_row_count = 0;
     for (const SystemRow& row : system.rows) {
@@ -172,8 +173,10 @@ HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const Sy
             // 左侧字形串右缘：V 上调号/拍号常识别不出字形框；只用于下面的 staff 行回退切线。
             string_right = std::max(string_right, row.header_string_right);
         }
-        // end_pad_deg 默认 0.4；本函数签名不带 thresholds，按默认值折算。
-        const int end_pad = static_cast<int>(std::lround(0.4 * system.deg));
+        // end_pad 与 meta.cpp 的 header_right proposal 同源，避免配置改动后下刀位置与 proposal
+        // 分叉。
+        const int end_pad =
+            static_cast<int>(std::lround(thresholds.header.end_pad_deg * system.deg));
         const int header_right_proposal =
             glyph_right > 0
                 ? std::min(header.max_header_right(), glyph_right + std::max(1, end_pad))

@@ -47,7 +47,8 @@ struct HeaderCut {
 // 会就地裁 boxes（首格）并追加 header_cut_unsafe warning。
 HeaderCut cut_system_header(const Gray& gray, const SystemCore& system, const SystemHeader& header,
                             std::vector<common::Rect>& boxes, const common::Rect& content,
-                            double cut, SkeletonResult& result);
+                            double cut, const SkeletonThresholds& thresholds,
+                            SkeletonResult& result);
 
 // header 逐行结果回填到系统 layout.rows，供 dump/下游按行使用。
 void apply_row_headers(SystemLayout& layout, const SystemHeader& header);

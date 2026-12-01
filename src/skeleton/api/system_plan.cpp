@@ -122,8 +122,8 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
         result.warnings.push_back(warning);
     }
     // 单 staff 行整格左移 / 多 staff 行逐行切线；再把 header 逐行结果回填到 layout。
-    const detail::HeaderCut header_cut =
-        detail::cut_system_header(gray, system, header, plan.boxes, page.content, page.cut, result);
+    const detail::HeaderCut header_cut = detail::cut_system_header(
+        gray, system, header, plan.boxes, page.content, page.cut, thresholds, result);
     // header 字形（review 用；measure 号由首格回填）与逐小节左缘签名字形（裁切用）。
     const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
     const std::vector<std::vector<SignatureGlyph>> box_signatures =
