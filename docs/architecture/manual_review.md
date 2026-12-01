@@ -104,7 +104,7 @@ assessment/review/<yyyymmddhhmm>/
 | assessment | `assess --review` 生成 | 主入口；失败单元自动生成该单元 review |
 | 单曲调试 | `run --review` 生成 | 走 `single/<song>/`；`song` 取 `--song` 或输入 stem |
 | 单元/API 测试 | 默认不生成 | 只测文本/坐标；需要看图时用 `run --review` 跑 fixture |
-| golden 更新 | 不自动生成 | 先 `run --review` 人工看，再 `make_expected --freeze` |
+| golden 更新 | 不自动生成 | 先 `run --review` 人工看，再 `make_expected.py --freeze-measure` |
 | nightly | 可选 `--review` | 图作为 CI artifact 上传；不参与通过/失败 |
 
 - review 不写入 `assessment/expected/`，也不影响 `check_units`。

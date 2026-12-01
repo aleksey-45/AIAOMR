@@ -20,10 +20,8 @@ pytest-of-*/
 assessment/review/
 
 # 本地构建与第三方依赖（不提交）
-build/
 third_party/
 .tmp_probe/
-out/
 
 test_tmp/
 

@@ -59,12 +59,13 @@ src/recognition/
     dump.hpp/.cpp         # review 图：class/instrument/rows 文字标签
 ```
 
-测试：
+测试（`src/recognition/tests/{unit,api,fixtures}`）：
 
 ```
+src/recognition/tests/test_main.cpp
 src/recognition/tests/unit/       # prompt、parse、rows、cache
-src/recognition/tests/api/recognition_api_test.cpp
-src/recognition/tests/fixtures/   # stub 响应与小图
+src/recognition/tests/api/        # config、dump、serialize、class_hint
+src/recognition/tests/fixtures/   # stub 响应 JSON（*.json、stub_dir/）
 ```
 
 ## 3. 框架与依赖

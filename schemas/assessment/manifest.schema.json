@@ -34,9 +34,11 @@
       ]
     },
     "instrument": {
+      "description": "曲子乐器；piano 只用于无 TAB 的 dev-only P 单元（仅 smoke），产品识别层只支持 bass/guitar/unknown",
       "enum": [
         "bass",
         "guitar",
+        "piano",
         "unknown"
       ]
     },
@@ -44,6 +46,48 @@
       "type": "integer",
       "minimum": 4,
       "maximum": 12
+    },
+    "rows": {
+      "description": "单个小节的垂直结构；assessment 跑 CLI 时原样传 --rows（dev-only 单元用）",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "enum": [
+          "staff",
+          "tab",
+          "number"
+        ]
+      }
+    },
+    "staff_truth": {
+      "description": "staff 子阶段 truth 门：带该键的单元在 --until measure 下走 staff 模式",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "truth"
+      ],
+      "properties": {
+        "truth": {
+          "type": "string",
+          "minLength": 1,
+          "description": "相对单元目录的 staff symbols truth 路径"
+        },
+        "accidental_bars": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "description": "临时记号检查的打印小节号 [first, last]；缺省不检查临时记号"
+        },
+        "counts_gated": {
+          "type": "boolean",
+          "description": "符干/横梁/符尾计数是否为硬门；false=只记录不判失败"
+        }
+      }
     },
     "stitch_domain": {
       "enum": [

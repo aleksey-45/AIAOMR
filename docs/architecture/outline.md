@@ -38,23 +38,24 @@ aiaomr/
 │  ├─ common/  recognition/  purify/
 │  └─ skeleton/  measure/  writers/
 ├─ src/
-│  ├─ recognition/{classify,layout}/
-│  ├─ purify/{normalize,crop,deskew,mask,stitch,evidence}/
-│  ├─ skeleton/{meta,system,measure_split,crop}/
-│  ├─ measure/{staff,tab,evidence}/     # staff=休止/符头/符干/横梁；rhythm 待重设计后再建
-
-│  ├─ writers/{gp5,score_doc}/     # gp5=native 编码器；score_doc=ScoreDocument 装配
-│  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边
+│  ├─ recognition/{classify,layout,prompts,evidence}/
+│  ├─ purify/{normalize,crop,deskew,mask,stitch,system,video,evidence,internal}/
+│  ├─ skeleton/{api,system,meta,measure_split,crop}/
+│  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=休止/符头/符干/横梁；rhythm 待重设计后再建
+│  ├─ writers/{gp5,score_doc,evidence}/     # gp5=native 编码器；score_doc=ScoreDocument 装配
+│  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边；diagnostics 等 opt-in 用例不进默认 ctest
 │  └─ cli/
 ├─ python/{aiaomr_assess}/                  # 评分/测试工具；PyGuitarPro 只作 dev oracle
-├─ assessment/{P,V,S,_template}/            # 测试语料，每曲一个子目录
-├─ tests/{integration,golden,assessment,fixtures}/  # 跨层/共享
+├─ assessment/{P,V,_template}/              # 测试语料，每曲一个子目录；S 暂无评估单元
+├─ tests/support/                           # 跨层测试头；integration/golden 测试按需新建
+├─ assets/glyphs/                           # 冻结的 TAB 字形 SVG provenance（运行链不读）
 ├─ schemas/  docs/  configs/
 └─ CMakeLists.txt
 ```
 
 `common/` 提供跨层共享的纯工具：`common::gray_pixels`（全链路唯一灰度口径：RGB 亮度 Y；净化后各层共用）与
-`common::kTextDigitsHex`（印刷数字 0-9 模板）；各层不得再保存自己的灰度循环或模板副本。
+JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skeleton/system/printed/glyph_templates.hpp`），
+不进公共头。各层不得再保存自己的灰度循环或模板副本。
 
 ### 1.2 图像识别层（recognition）
 
@@ -247,7 +248,7 @@ aiaomr --version
 - `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在
   staff 节奏推导之外手工构造文档做编码测试。
   用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
-- 配置文件 `configs/default.toml`；`--config` 可覆盖；未知键报错。
+- 配置文件 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；`--config` 可覆盖；未知键报错。
 - GUI 接入时只读 `--json` 事件与产物路径，不解析 human 输出。
 
 ## 4. 技术栈

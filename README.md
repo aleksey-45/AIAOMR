@@ -211,24 +211,26 @@ recognition → purify → skeleton → measure → writers
 
 ```text
 include/aiaomr/            各层 public API（common/recognition/purify/skeleton/measure/writers）
-src/common/                值类型、Result<T>、Error、Image、Rect、JSON 工具
-src/recognition/           分类与版面
-src/purify/                normalize/crop/deskew/mask/stitch/evidence
-src/skeleton/              meta/system/measure_split/crop
-src/measure/               staff/tab/evidence
-src/writers/               gp5（native 编码器）/ score_doc（装配）
+src/common/                值类型、Result<T>、Error、Image、Rect、JSON 与审核绘图工具
+src/recognition/           classify / layout / prompts / evidence
+src/purify/                normalize / crop / deskew / mask / stitch / system / video / evidence
+src/skeleton/              api / system / meta / measure_split / crop
+src/measure/               api / staff / tab / audit / evidence
+src/writers/               gp5（native 编码器）/ score_doc（装配）/ evidence
 src/cli/                   命令行编排、review 渲染
 python/aiaomr_assess/      评估与 truth/expected 工具
 tools/                     构建检查、模板生成、assessment 入口、webui 演示
-assessment/{P,V}/<song>/   语料：images/、truth/、expected/、manifest.json
-configs/                   各层 TOML 参数
+assessment/{P,V}/<song>/   语料：images/、truth/、expected/、manifest.json（S 暂无评估单元）
+configs/                   各层 TOML 参数（recognition/purify/skeleton/measure）
 docs/                      架构、规格、计划与构建说明
-tests/                     跨层集成/golden 测试与共享 fixture
+tests/support/             跨层测试头（header-only）；集成/golden 测试按需在 tests/ 下新建
+assets/glyphs/             冻结的 TAB 字形 SVG provenance（运行链不读）
+schemas/                   评估 manifest 的 JSON Schema 规范草案
 ```
 
 ## 配置
 
-- 参数集中在 `configs/`：`default.toml` 与各层 TOML；`--config` 可追加覆盖，未知键报错。
+- 参数集中在 `configs/`：各层 TOML（`recognition/purify/skeleton/measure`）；`--config` 可追加覆盖，未知键报错。
 - 路径与密钥不写进配置、日志或 fixture；recognition 的真实后端从环境变量读取凭据。
 - 测试与默认运行一律离线，`--provider stub` 回放固定结果。
 

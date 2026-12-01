@@ -125,8 +125,9 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 
 ### 3.4 测试
 
-- 目录：每层旁边 `src/<layer>/tests/{unit,api,fixtures}`；跨层 `tests/{integration,golden,assessment}`；
-  共享 fixture 放 `tests/fixtures`，跨层测试头放 `tests/support`（只允许 header-only 工具）。
+- 目录：每层旁边 `src/<layer>/tests/{unit,api,fixtures}`（按该层需要；diagnostics 等 opt-in
+  用例不进默认 ctest）；跨层测试按需建 `tests/{integration,golden,assessment}`，共享 fixture 放
+  `tests/fixtures`，跨层测试头放 `tests/support`（只允许 header-only 工具）。
 - C++ 用 Catch2；Python 侧用 pytest；测试默认离线。
 - 每层至少：一个 API 契约测试、一个错误/弃权测试、一个中间导出测试。
 - 图像/JSON 对比用 golden；更新 golden 必须说明原因并保留旧样本。
@@ -142,7 +143,8 @@ PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。评估/基准必�
 
 ### 3.6 配置、日志、提交
 
-- 配置用 TOML：`configs/default.toml`；未知键报错；路径/密钥不写死。
+- 配置用 TOML：各层 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；未知键报错；
+  路径/密钥不写死。
 - 日志：stderr，结构化字段；不打印完整 prompt/响应/密钥；stdout 只放结果/事件。
 - 提交：Conventional Commits（`feat/fix/test/docs/refactor/chore`），一次一件事；提交前跑本层测试。
 - 不提交生成物、`.venv/`、`out/`、大图/模型文件；新增文件先确认 .gitignore。
@@ -155,5 +157,5 @@ PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。评估/基准必�
 3. 中间产物可 `--dump`；错误/弃权路径有测试。
 4. 报告里给出真实命令与输出；未验证项明确列出。
 5. 代码通过格式/静态检查：`python tools/check_format.py`（只查改动行；存量不批量格式化）、
-   `.clang-tidy` 最小集或 ruff；无死代码/魔法数字。
+   `.clang-tidy` 最小集（本机 VS LLVM 自带 clang-tidy，手工可选；未接入自动检查）或 ruff；无死代码/魔法数字。
 

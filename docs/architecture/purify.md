@@ -82,13 +82,19 @@ src/purify/
     dump.cpp/.hpp          # 中间图/报告导出
 ```
 
-测试：
+测试（合成图在用例代码内构造，不读磁盘图片 fixture）：
 
 ```
-src/purify/tests/unit/         # 方向、内容框、去斜、UI 掩码、拼接
-src/purify/tests/api/purify_api_test.cpp
-src/purify/tests/fixtures/     # 小图/合成图
+src/purify/tests/test_main.cpp
+src/purify/tests/unit/         # 内容框/去斜/页掩码/裁切/拼接：cut_plan、page_mask、
+                               # page_finalize_scale、restack、side_split、system_*、
+                               # video_trim 等 *_test.cpp
+src/purify/tests/api/config_test.cpp              # 配置解析
+src/purify/tests/api/purify_systems_api_test.cpp  # P/V/S 拼接 API 契约（合成页）
 ```
+
+- `src/purify/tests/fixtures/` 当前不存在：CMake 仍定义 `AIAOMR_TEST_FIXTURES_DIR` 指向该目录，
+  但本层测试不读磁盘 fixture；API 测试只用该宏上溯定位仓库根（临时产物写 `build/tmp/`）。
 
 ## 3. 框架与依赖
 

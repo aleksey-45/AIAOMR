@@ -98,7 +98,8 @@ assessment/<P|V|S>/<song_ascii>/
 
 一个单元进入评测前必须通过：
 
-1. `manifest.json` 存在、符合 `schemas/assessment/manifest.schema.json`、`class` 与目录一致；
+1. `manifest.json` 存在、符合 `schemas/assessment/manifest.schema.json`（手维护 schema；当前无
+   自动校验器，`check_units.py` 只执行必需键/`rows`/images/truth 等可执行子集）、`class` 与目录一致；
 2. 每个 `images[]` 路径存在、可解码、尺寸记录一致；
 3. `truth` 路径存在；`.gp5` 魔数/解析通过；`truth.json` 每小节 tick 和自洽；
 4. `expected/` 若存在，文件齐全、sha256 记录在 `expected/manifest.json`；
@@ -108,23 +109,37 @@ assessment/<P|V|S>/<song_ascii>/
 ## 2. 脚本与文件
 
 ```
-python/aiaomr_assess/
-  __init__.py
-  cli.py            # python -m aiaomr_assess（或 tools/assessment/run_assessment.py）
-  discover.py       # 扫描 assessment/<class>/<song>，排序
-  manifest.py       # 读取/校验 manifest
-  runner.py         # 调 aiaomr run --until --dump --json
-  compare.py        # JSON/图像/GP5 对比
-  metrics.py        # 指标定义、分母、容差
-  report.py         # report.json + report.md
-  golden.py         # 冻结/更新 expected
-schemas/assessment/manifest.schema.json   # 单元 manifest 的规范 schema
-assessment/thresholds.toml               # 指标默认门
+python/aiaomr_assess/                # assessment 编排/评分 Python 包（业务在 C++ 五层）
+  __main__.py                        # python -m aiaomr_assess -> cli.main
+  cli.py                             # 运行器主入口：发现 ready 单元 -> 调 CLI -> 评分 -> report
+  cli_prepare.py / cli_units.py      # 参数解析、单元发现与 manifest/stitch_domain 校验
+  cli_run.py / cli_measure.py / cli_skeleton.py
+                                     # 调 aiaomr run、purify/measure/smoke/skeleton 单元执行
+  cli_measure_review.py / cli_pages.py / cli_notes.py / cli_io.py
+                                     # measure review 写出、页语义检查、notes、JSON/路径小工具
+  truth.py / measure_truth*.py / expected.py / measure_expected.py
+                                     # GP5 truth 与 expected/{skeleton,measure} 加载/冻结校验
+  staff.py / skeleton*.py / measure*.py / rests*.py
+                                     # 各层指标与硬门（measure 含 audit record-only 指标）
+  audit_truth.py / stitch_truth.py / beam_truth.py / flag_truth.py
+                                     # 小集 truth schema 加载/校验
+  eval_harness.py / harness_*.py     # V/P audit+stitch 统一 harness（--dump-root，dev/holdout 聚合）
+  report*.py                         # report.json + report.md 渲染/写出
+  tests/                             # 评分器自身 pytest（conftest.py + test_*.py）
 tools/assessment/
-  check_units.py    # 单元静态检查（CI/本地）
-  make_expected.py  # 从一次人工确认的运行生成 expected
-# 一次性迁移脚本已执行并删除；迁移记录见 docs/plan/assessment_migration.md
-tests/assessment/   # 评分器自身的 pytest
+  run_assessment.py                  # 入口：python tools/assessment/run_assessment.py
+  check_units.py                     # 单元静态检查（--strict）
+  make_expected.py                   # expected 校验/冻结（--check / --freeze-measure）
+  benchmark.py                       # 性能基准（--exe/--runs/--compare）
+  parity_report.py + parity_report_lib/  # P/V 一致性 parity 报告
+  reanchor_audit_truth.py            # audit truth 跨 dump 重新锚定（迁移工具）
+  build_staff_fixtures.py            # 由 P 单元 + V/hanabi 生成 staff fixture
+  gallery_time_sig_check.py          # gallery 拍号回归检查
+  normalize_artifacts.py             # review/report 规范化对比
+  run_cli_matrix.py                  # CLI 回归矩阵（--exe/--save/--compare）
+  truth_to_score_doc.py              # GP5 truth -> writers ScoreDocument JSON（dev 工具）
+schemas/assessment/manifest.schema.json   # 单元 manifest schema（手维护）
+assessment/thresholds.toml                # 指标默认门
 ```
 
 说明：
@@ -132,7 +147,11 @@ tests/assessment/   # 评分器自身的 pytest
 - Python 只做测试/评分编排，不实现读谱业务；业务在 C++ 五层。
 - `aiaomr assess` 子命令**未实现**（C++ CLI 只有 run/write）；当前入口是
   `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）。原生化属 backlog。
-- 所有脚本支持 `--dry-run` / `--json`；默认不写 expected，只有 `--freeze` 才写。
+- 运行器参数以 `run_assessment.py --help` 为准；默认不写 expected，只有
+  `make_expected.py --freeze-measure` 才写。
+- schema 目前没有自动校验器（仓库不引入 jsonschema 依赖）：`check_units.py` 只校验必需键、
+  `rows` 取值、images/truth 等可执行子集，`manifest.schema.json` 作为编辑/评审时的规范参考。
+- 早期一次性迁移脚本已删除，迁移记录见 `docs/plan/assessment_migration.md`。
 
 ## 3. 评分流程
 
@@ -266,7 +285,9 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
 
 1. 跑一次到目标层，`--dump` 导出；
 2. 人工看 `dump/<layer>/` 的图/JSON，确认无回归；
-3. `python -m aiaomr_assess golden --case ... --layer ... --freeze` 写 expected + sha；
+3. `python tools/assessment/make_expected.py --freeze-measure [--unit <id>]` 写
+   `expected/measure.json` 并更新 `expected/manifest.json` 的 sha256；`expected/skeleton.json`
+   不自动改写（人工更新后可用 `--check` 对账）；
 4. `expected_version` +1，提交说明“为什么这次变化可接受”；
 5. 没有人工确认不得自动覆盖 expected。
 
