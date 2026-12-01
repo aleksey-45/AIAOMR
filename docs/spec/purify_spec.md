@@ -82,9 +82,10 @@ struct PurifyOptions {
     int input_max_side_px{0};      // 输入降采样最长边（0=4096 默认；CLI 对 P 给 8192）
     int page_max_side_px{0};       // 输出页最长边（0=4096 默认；CLI 对 P 给 8192）
     bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
-    // P 的尺度归一化在页内实测（见 §7.8），不使用下面的 V/S 上下界：
+    // P 优先按 TAB 4 弦带高（3 个弦距）缩到 target_tab_band_px；无 TAB 回退下面的 V/S 上下界：
     double min_staff_spacing_px{20.0};  // V/S：deg<min 放大
     double max_staff_spacing_px{30.0};  // V/S：deg>max 缩小
+    int target_tab_band_px{76};         // P：TAB 带高目标 px（0=关闭）
     int max_pages{64};
     std::vector<std::string> source_ids;  // P 多页来源标识；空则自动生成 frame_XXX
     bool stitch_gaps{false};              // V：无可信重叠时按输入顺序直接接上（默认仍多页）
@@ -259,8 +260,9 @@ segments → dedupe → stitch → crop → page
 
 | 键 | 默认 | 说明 |
 |---|---|---|
-| `min_staff_spacing_px` | 20.0 | V/S：deg<min 放大到 min |
-| `max_staff_spacing_px` | 30.0 | V/S：deg>max 缩小到 max |
+| `min_staff_spacing_px` | 20.0 | V/S：deg<min 放大到 min；P 无 TAB 回退用 |
+| `max_staff_spacing_px` | 30.0 | V/S：deg>max 缩小到 max；P 无 TAB 回退用 |
+| `target_tab_band_px` | 76 | P：TAB 4 弦带高目标（只缩不放；0/无 TAB 时回退到上面的 deg 区间） |
 
 ### `[purify.stitch]`
 
@@ -494,17 +496,19 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 - 测量（`p_flow.cpp`，deterministic）：灰度行投影多阈值 `150/170/190/205/215`；每行最长横向暗
   run ≥0.25×页宽 → 线中心；gaps 6–90px → 连续等距段成线组；5 线组线距取中位得 `source_deg`；
   4–6 线组只记 `tab_band_ratio` 诊断。主尺寸测不出时把整页减半再试一次（结果 ×2）。
-- 归一化：允许区间 **20–30deg**；`source_deg<20` 放大到 20，`source_deg>30` 缩小到 30，
-  区间内保持原尺度。`page_max_side_px` 只作物理上限，若页面本身超限会再等比压到上限。
+- 归一化（2026-12-02 回归修复）：优先按实测 TAB 4 弦带高（3 个弦距）只缩不放，目标
+  `target_tab_band_px=76`，恢复到旧 P 标定尺度（staff_gallery 等在 20–30deg 下 staff/beam
+  head/beams 门回归）；测不到 TAB 的纯五线谱页才回退 §7.8.1 的 20–30deg 区间。
+  `page_max_side_px` 只作物理上限。
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
-  （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
-- 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 区间归一化 →
-  denoise/deskew/content；batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
-- P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；缩放时写
-  `p_scale_normalized` warning（source/target/scale），精确数值从 `report.input_scale_events` 读。
-- 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
-  估计器本身（P 不再依赖页级行投影；该 profile 字段与事件/序列化已移除）。旧配置里残留的
-  `target_tab_band_px` 键被忽略（不再读取），不会静默改变 P 尺度。
+  （`p_staff_spacing_unmeasurable`）。
+- 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → TAB 带高（或 deg 回退）归一化
+  → denoise/deskew/content；batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
+- 缩放时写 `p_scale_normalized` warning（source/target/scale），精确数值从
+  `report.input_scale_events` 读。
+- 说明：task-86 的“P 只走 20–30deg”在 assessment 上与冻结 truth 不一致（staff_gallery
+  head 616/648、beams 508/255）；本次恢复 TAB 带高目标是对 7.8.2 原方案的部分回退，
+  需 Lead 复核后再决定是否重标定 truth/检测器。
 
 ## 8. 测试与验收
 

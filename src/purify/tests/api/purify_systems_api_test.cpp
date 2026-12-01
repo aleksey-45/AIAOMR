@@ -361,30 +361,51 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     CHECK(row_line_items == static_cast<std::size_t>(kStaffLines + kTabLines));
 }
 
-TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][scale]") {
-    // 线距 8px（< 20）→ 放大到 20deg；页上限放宽，避免物理 cap 掩盖归一化。
+TEST_CASE("purify API: P 页尺度归一（TAB 带高目标 / deg 回退）", "[purify][api][scale]") {
+    // 纯 staff 页没有 TAB 带 → 回退 deg 上下界：线距 8px（< 20）→ 放大到 20deg。
     purify::PurifyOptions up = base_options();
     up.page_max_side_px = 4096;
     up.min_staff_spacing_px = 20.0;
     up.max_staff_spacing_px = 30.0;
+    up.target_tab_band_px = 0;
     const auto upscaled =
-        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), up);
+        purify::purify(make_staff_page(8, 400, 300), profile_of(recognition::InputClass::kP), up);
     REQUIRE(upscaled.ok());
     const purify::PurifiedSet& up_set = upscaled.value();
     REQUIRE(up_set.report.input_scale_events.size() == 1);
     const purify::PurifyScaleEvent& up_event = up_set.report.input_scale_events.front();
     CHECK(up_event.frame == 0);
-    CHECK(up_event.estimated_deg == kStaffSpacing);
+    CHECK(up_event.estimated_deg == 8);
     CHECK(up_event.target_deg == 20);
     CHECK(up_event.scale == Catch::Approx(2.5));
     CHECK(up_event.code == "input_upscaled");
     CHECK(has_warning(up_set, "p_scale_normalized"));
 
-    // 线距 40px（> 30）→ 缩小到 30deg。
+    // 有 TAB 的页：按实测 TAB 4 弦带高（3×弦距=36px）缩到 target=20px，只缩不放。
+    purify::PurifyOptions tab = base_options();
+    tab.page_max_side_px = 8192;
+    tab.min_staff_spacing_px = 0.0;
+    tab.max_staff_spacing_px = 0.0;
+    tab.target_tab_band_px = 20;
+    const auto tab_scaled =
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), tab);
+    REQUIRE(tab_scaled.ok());
+    REQUIRE(tab_scaled.value().report.input_scale_events.size() == 1);
+    const purify::PurifyScaleEvent& tab_event =
+        tab_scaled.value().report.input_scale_events.front();
+    CHECK(tab_event.estimated_deg == kStaffSpacing);
+    CHECK(tab_event.scale == Catch::Approx(20.0 / 36.0));
+    CHECK(tab_event.target_deg == 4);
+    CHECK(tab_event.code == "input_downscaled");
+    CHECK(has_warning(tab_scaled.value(), "p_scale_normalized"));
+    CHECK(tab_scaled.value().pages.front().image.width == 111);
+
+    // 线距 40px（> 30）→ 回退路径缩小到 30deg。
     purify::PurifyOptions down = base_options();
     down.page_max_side_px = 8192;
     down.min_staff_spacing_px = 20.0;
     down.max_staff_spacing_px = 30.0;
+    down.target_tab_band_px = 0;
     const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
                                            profile_of(recognition::InputClass::kP), down);
     REQUIRE(downscaled.ok());
@@ -401,8 +422,9 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     ok.page_max_side_px = 8192;
     ok.min_staff_spacing_px = 20.0;
     ok.max_staff_spacing_px = 30.0;
-    const auto kept = purify::purify(make_staff_page(25, 400, 300),
-                                     profile_of(recognition::InputClass::kP), ok);
+    ok.target_tab_band_px = 0;
+    const auto kept =
+        purify::purify(make_staff_page(25, 400, 300), profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
     REQUIRE(kept.value().report.input_scale_events.size() == 1);
     CHECK(kept.value().report.input_scale_events.front().target_deg == 25);
@@ -412,15 +434,14 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK_FALSE(has_warning(kept.value(), "p_scale_normalized"));
 
     // 测不到 staff 5 线组 → 明确失败，不静默输出未归一化巨页。
-    const auto failed = purify::purify(make_staff_page(0, 400, 300),
-                                       profile_of(recognition::InputClass::kP), up);
+    const auto failed =
+        purify::purify(make_staff_page(0, 400, 300), profile_of(recognition::InputClass::kP), up);
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
     CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
 }
 
-TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化",
-          "[purify][api][scale]") {
+TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化", "[purify][api][scale]") {
     // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
     // 再按 20/8=2.5× 放大到 1000×750。若预降采样被丢弃，会按 16px 只放大 1.25×。
     purify::PurifyOptions options = base_options();
