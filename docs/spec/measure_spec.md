@@ -244,6 +244,12 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   evidence[{kind,box,confidence,label}], warnings[{code,message,where}]}]}`。
   `connectors` 是 v1 的 tie/slur 连音弧：两端都关联到本格相邻符头（同音高= tie、不同音高=
   slur），`points` 为弧墨迹折线（左→右）；跨小节/被裁片边缘切断的弧本期不输出。
+  弧判定除尺寸/厚度/fill/bow 外还有**轨迹平滑性闸**：逐列墨迹均值 y 的相邻跳变
+  `<= max_point_step_deg`（0.20deg）。连音弧一定是平滑弧线——实测真弧（staff_gallery 8 条
+  tie TP）逐列跳变 ≤0.07deg，而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的两条
+  黄色 FP：端点恰落在符头中心、中间竖直跳 12px）。span/端点参数按实测未收紧：真弧 span
+  1.20–3.57deg（短的也能检出）、端点到符头框边缘 0.13–0.67deg、端点到符头中心 y 差
+  0.28–0.58deg。
   `kind ∈ {sharp, flat, natural}`；临时记号只在符头左侧窗口产出，`notehead_index` 必有值；
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。

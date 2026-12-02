@@ -24,8 +24,7 @@ constexpr int kHeight = 200;
 const std::vector<float> kStaffLines = {20.0f, 37.0f, 54.0f, 71.0f, 88.0f};
 
 struct Canvas {
-    std::vector<uint8_t> ink =
-        std::vector<uint8_t>(static_cast<std::size_t>(kWidth) * kHeight, 0);
+    std::vector<uint8_t> ink = std::vector<uint8_t>(static_cast<std::size_t>(kWidth) * kHeight, 0);
 
     void set(int x, int y) {
         if (x >= 0 && x < kWidth && y >= 0 && y < kHeight) {
@@ -66,8 +65,8 @@ measure::NoteHead make_head(float cx, float cy, int line_index, int space_index)
     head.box = common::Rect{static_cast<int>(cx) - 10, static_cast<int>(cy) - 8, 20, 16};
     head.line_index = line_index;
     head.space_index = space_index;
-    head.position = line_index >= 0 ? measure::NoteHeadPosition::kOnLine
-                                    : measure::NoteHeadPosition::kInSpace;
+    head.position =
+        line_index >= 0 ? measure::NoteHeadPosition::kOnLine : measure::NoteHeadPosition::kInSpace;
     head.fill = measure::NoteHeadFill::kFilled;
     head.width_deg = 1.0f;
     head.height_deg = 0.7f;
@@ -84,7 +83,7 @@ std::vector<measure::ConnectorMark> detect(const Canvas& canvas,
     return out;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("connector: 同音高分类为 tie、不同音高分类为 slur", "[measure][staff][connector]") {
     const measure::NoteHead line2 = make_head(40.0f, 80.0f, 2, -1);
@@ -103,9 +102,9 @@ TEST_CASE("connector: 同音高分类为 tie、不同音高分类为 slur", "[me
 TEST_CASE("connector: 两符头之间的细弧识别为 tie", "[measure][staff][connector]") {
     Canvas canvas;
     canvas.staff_lines();
-    canvas.arc(52, 128, 128, 128, 10.0);  // 谱表下方、向下弯的 tie
-    const std::vector<measure::NoteHead> heads = {
-        make_head(40.0f, 120.0f, 5, -1), make_head(140.0f, 120.0f, 5, -1)};
+    canvas.arc(52, 128, 128, 128, 10.0); // 谱表下方、向下弯的 tie
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
     const std::vector<measure::ConnectorMark> connectors = detect(canvas, heads);
     REQUIRE(connectors.size() == 1);
     CHECK(connectors[0].kind == "tie");
@@ -122,9 +121,9 @@ TEST_CASE("connector: 两符头之间的细弧识别为 tie", "[measure][staff][
 TEST_CASE("connector: 两符头之间的细弧按音高分类为 slur", "[measure][staff][connector]") {
     Canvas canvas;
     canvas.staff_lines();
-    canvas.arc(52, 128, 128, 108, 8.0);  // 右端高一档：不同音高
-    const std::vector<measure::NoteHead> heads = {
-        make_head(40.0f, 120.0f, 5, -1), make_head(140.0f, 100.0f, 3, -1)};
+    canvas.arc(52, 128, 128, 108, 8.0); // 右端高一档：不同音高
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 100.0f, 3, -1)};
     const std::vector<measure::ConnectorMark> connectors = detect(canvas, heads);
     REQUIRE(connectors.size() == 1);
     CHECK(connectors[0].kind == "slur");
@@ -135,17 +134,17 @@ TEST_CASE("connector: 两符头之间的细弧按音高分类为 slur", "[measur
 TEST_CASE("connector: 直线被 bow 闸剔除", "[measure][staff][connector]") {
     Canvas canvas;
     canvas.staff_lines();
-    canvas.arc(52, 128, 128, 128, 0.0);  // 无弯曲：不是连音弧
-    const std::vector<measure::NoteHead> heads = {
-        make_head(40.0f, 120.0f, 5, -1), make_head(140.0f, 120.0f, 5, -1)};
+    canvas.arc(52, 128, 128, 128, 0.0); // 无弯曲：不是连音弧
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
     CHECK(detect(canvas, heads).empty());
 }
 
 TEST_CASE("connector: 去谱线后不把谱线当弧", "[measure][staff][connector]") {
     Canvas canvas;
-    canvas.staff_lines();  // 只有五条谱线 + 两个符头，无弧
-    const std::vector<measure::NoteHead> heads = {
-        make_head(40.0f, 120.0f, 5, -1), make_head(140.0f, 120.0f, 5, -1)};
+    canvas.staff_lines(); // 只有五条谱线 + 两个符头，无弧
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 120.0f, 5, -1)};
     CHECK(detect(canvas, heads).empty());
 }
 
@@ -154,7 +153,27 @@ TEST_CASE("connector: 端点离符头太远时不关联", "[measure][staff][conn
     canvas.staff_lines();
     // 右端停在 x=100，距右头中心 30px (>0.9deg) 且距其框边缘 20px (>0.8deg)。
     canvas.arc(52, 128, 100, 128, 8.0);
-    const std::vector<measure::NoteHead> heads = {
-        make_head(40.0f, 120.0f, 5, -1), make_head(130.0f, 120.0f, 5, -1)};
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(130.0f, 120.0f, 5, -1)};
+    CHECK(detect(canvas, heads).empty());
+}
+
+// 连音弧一定是平滑弧线：把符头/横梁残迹串起来的折线（端点恰在符头中心、中间竖直跳 15px）
+// bow/尺寸/端点闸都能过，只有轨迹平滑性闸能拒掉（parade M2 的 2 条黄色 FP 就是这种轨迹）。
+TEST_CASE("connector: 折线轨迹（非平滑弧）被平滑性闸剔除", "[measure][staff][connector]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    // 阶梯折线：y=128 走一段 → 竖直跳 15px → y=113 走一段；两端落在符头中心附近。
+    for (int x = 52; x <= 90; ++x) {
+        canvas.thick_pixel(x, 128);
+    }
+    for (int y = 113; y <= 128; ++y) {
+        canvas.thick_pixel(90, y);
+    }
+    for (int x = 90; x <= 128; ++x) {
+        canvas.thick_pixel(x, 113);
+    }
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 105.0f, 3, -1)};
     CHECK(detect(canvas, heads).empty());
 }

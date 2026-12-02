@@ -29,9 +29,9 @@ namespace aiaomr::measure::detail::staff {
 namespace {
 
 constexpr int kExpandPx = 1;
-constexpr double kMaxCenterDyDeg = 0.3;   // 同音高：|cy 差| 上限
-constexpr double kMinChordDxDeg = 0.2;    // 同和弦：cx 差 <= 该值不算一对
-constexpr double kRoiPadYDeg = 2.5;       // ROI 纵向余量（符头 cy 上下）
+constexpr double kMaxCenterDyDeg = 0.3; // 同音高：|cy 差| 上限
+constexpr double kMinChordDxDeg = 0.2;  // 同和弦：cx 差 <= 该值不算一对
+constexpr double kRoiPadYDeg = 2.5;     // ROI 纵向余量（符头 cy 上下）
 
 common::Rect clamp_rect(int x0, int y0, int x1, int y1, int width, int height) {
     x0 = std::clamp(x0, 0, width);
@@ -76,12 +76,12 @@ struct Component {
     double median_thickness{0.0};
     double fill{0.0};
     double bow{0.0};
-    std::vector<common::PointF> points;  // 逐列墨迹均值，x 升序
+    std::vector<common::PointF> points; // 逐列墨迹均值，x 升序
 };
 
 // 把 label 的像素统计工作成 Component；宽/高/厚度/填充率/bow 不合格返回 false。
-bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, int roi_x,
-                       int roi_y, double deg, const StaffSymbolOptions::Connectors& options,
+bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, int roi_x, int roi_y,
+                       double deg, const StaffSymbolOptions::Connectors& options,
                        Component& component) {
     const int x = stats.at<int>(label, cv::CC_STAT_LEFT);
     const int y = stats.at<int>(label, cv::CC_STAT_TOP);
@@ -136,13 +136,22 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
     for (const common::PointF& point : points) {
         const double chord_y = chord_dx == 0.0
                                    ? static_cast<double>(first.y)
-                                   : static_cast<double>(first.y) + (static_cast<double>(last.y) -
-                                                                     first.y) *
-                                       (static_cast<double>(point.x) - first.x) / chord_dx;
+                                   : static_cast<double>(first.y) +
+                                         (static_cast<double>(last.y) - first.y) *
+                                             (static_cast<double>(point.x) - first.x) / chord_dx;
         bow = std::max(bow, std::abs(static_cast<double>(point.y) - chord_y));
     }
     if (bow < options.min_bow_deg * deg) {
         return false;
+    }
+    // 轨迹平滑性：连音弧是平滑弧线，逐列墨迹均值不应有跳变。把符头/横梁残迹串起来的折线
+    // （端点恰好落在符头中心、中间竖直跳 10px 级）bow 也够大，只有这条闸能拒掉。
+    const double max_step = options.max_point_step_deg * deg;
+    for (std::size_t index = 1; index < points.size(); ++index) {
+        if (std::abs(static_cast<double>(points[index].y) -
+                     static_cast<double>(points[index - 1].y)) > max_step) {
+            return false;
+        }
     }
     component.box = common::Rect{roi_x + x, roi_y + y, width, height};
     component.area = area;
@@ -162,27 +171,24 @@ bool endpoint_touches(const NoteHead& head, const common::PointF& point, double 
     if (std::abs(static_cast<double>(point.x) - head.cx) <= options.head_x_tol_deg * deg) {
         return true;
     }
-    const double gap = std::max(
-        {static_cast<double>(head.box.x) - point.x, static_cast<double>(point.x) - head.box.x1(),
-         0.0});
+    const double gap = std::max({static_cast<double>(head.box.x) - point.x,
+                                 static_cast<double>(point.x) - head.box.x1(), 0.0});
     return gap <= options.edge_tol_deg * deg;
 }
 
-}  // namespace
+} // namespace
 
 const char* connector_kind(const NoteHead& left, const NoteHead& right, double deg) {
-    const bool same_line =
-        left.line_index >= 2 && left.line_index == right.line_index;
-    const bool same_space =
-        left.space_index >= 2 && left.space_index == right.space_index;
+    const bool same_line = left.line_index >= 2 && left.line_index == right.line_index;
+    const bool same_space = left.space_index >= 2 && left.space_index == right.space_index;
     const bool same_y = deg > 0.0 && std::abs(left.cy - right.cy) <= kMaxCenterDyDeg * deg;
     return (same_line || same_space || same_y) ? "tie" : "slur";
 }
 
 void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, double deg,
-                       const std::vector<float>& staff_lines,
-                       const std::vector<NoteHead>& heads, const std::vector<Stem>& stems,
-                       const std::vector<BeamMark>& beams, const std::vector<FlagMark>& flags,
+                       const std::vector<float>& staff_lines, const std::vector<NoteHead>& heads,
+                       const std::vector<Stem>& stems, const std::vector<BeamMark>& beams,
+                       const std::vector<FlagMark>& flags,
                        const StaffSymbolOptions::Connectors& options,
                        std::vector<ConnectorMark>& out) {
     if (width <= 2 || height <= 2 || !(deg > 0.0) || heads.size() < 2 ||
@@ -228,8 +234,8 @@ void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, d
                 continue;
             }
             const int roi_x = std::clamp(static_cast<int>(std::floor(left.cx)), 0, width - 1);
-            const int roi_x1 = std::clamp(static_cast<int>(std::ceil(right.cx)) + 1, roi_x + 1,
-                                          width);
+            const int roi_x1 =
+                std::clamp(static_cast<int>(std::ceil(right.cx)) + 1, roi_x + 1, width);
             const double min_cy = std::min(left.cy, right.cy);
             const double max_cy = std::max(left.cy, right.cy);
             const int roi_y =
@@ -241,8 +247,8 @@ void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, d
             cv::Mat labels;
             cv::Mat stats;
             cv::Mat centroids;
-            const int count = cv::connectedComponentsWithStats(roi, labels, stats, centroids, 8,
-                                                               CV_32S);
+            const int count =
+                cv::connectedComponentsWithStats(roi, labels, stats, centroids, 8, CV_32S);
             bool found = false;
             Component best;
             for (int label = 1; label < count; ++label) {
@@ -252,8 +258,8 @@ void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, d
                     continue;
                 }
                 // 触裁片边缘：可能被格边切断的跨小节弧，v1 不输出。
-                if (component.box.x <= 0 || component.box.y <= 0 ||
-                    component.box.x1() >= width || component.box.y1() >= height) {
+                if (component.box.x <= 0 || component.box.y <= 0 || component.box.x1() >= width ||
+                    component.box.y1() >= height) {
                     continue;
                 }
                 if (!endpoint_touches(left, component.points.front(), deg, options) ||
@@ -285,4 +291,4 @@ void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, d
     });
 }
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::staff
