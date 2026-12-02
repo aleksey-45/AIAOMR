@@ -15,7 +15,6 @@
 namespace aiaomr::measure::detail::staff {
 namespace {
 
-
 struct ComponentFlag {
     std::vector<common::PointF> ink;
     common::Rect box;
@@ -23,7 +22,6 @@ struct ComponentFlag {
     float root_y{0.0f};
     bool valid{false};
 };
-
 
 // 从 stem 自由端右侧取 ROI；连通块包含 stem 根部到符尾钩的整段墨迹。
 // 先保留 staff line 让连通性成立，选出根块后再剔除谱线行/stem 列。
@@ -106,8 +104,7 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     // 面积阈值必须按 deg^2 归一（M-74：原 0.10*deg 是长度当面积）。
     // 默认 0.015deg^2 在常见 deg≈17 时约 4px^2（与原 max(4, ...) 对齐），随缩放正确变化。
     constexpr double kFlagMinAreaDeg2 = 0.015;
-    const int min_area =
-        std::max(1, static_cast<int>(std::lround(kFlagMinAreaDeg2 * deg * deg)));
+    const int min_area = std::max(1, static_cast<int>(std::lround(kFlagMinAreaDeg2 * deg * deg)));
     if (area < min_area || max_x - min_x < 2 || max_y - min_y < 2) {
         return out;
     }
@@ -118,8 +115,8 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     return out;
 }
 
-std::vector<std::vector<common::PointF>> split_ink_by_bands(
-    const std::vector<common::PointF>& ink, int hook_count, common::PointF root) {
+std::vector<std::vector<common::PointF>> split_ink_by_bands(const std::vector<common::PointF>& ink,
+                                                            int hook_count, common::PointF root) {
     if (hook_count <= 1 || ink.size() < 12) {
         return {ink};
     }
@@ -133,8 +130,8 @@ std::vector<std::vector<common::PointF>> split_ink_by_bands(
     centers.reserve(hook_count);
     for (int k = 0; k < hook_count; ++k) {
         const double t = (static_cast<double>(k) + 0.5) / hook_count;
-        const std::size_t index = std::min(
-            ys.size() - 1, static_cast<std::size_t>(t * static_cast<double>(ys.size())));
+        const std::size_t index =
+            std::min(ys.size() - 1, static_cast<std::size_t>(t * static_cast<double>(ys.size())));
         centers.push_back(ys[index]);
     }
     for (int iteration = 0; iteration < 8; ++iteration) {
@@ -236,8 +233,8 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
                         bool above = false;
                         bool below = false;
                         for (int xx = run_start; xx < x; ++xx) {
-                            above = above || (y - offset >= 0 &&
-                                              barrier.at<uint8_t>(y - offset, xx) != 0);
+                            above = above ||
+                                    (y - offset >= 0 && barrier.at<uint8_t>(y - offset, xx) != 0);
                             below = below || (y + offset < height &&
                                               barrier.at<uint8_t>(y + offset, xx) != 0);
                         }
@@ -276,7 +273,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     cv::distanceTransform(barrier, barrier_distance, cv::DIST_L2, 5);
     const int min_area = std::max(4, static_cast<int>(std::lround(0.04 * deg * deg)));
     const int max_area = static_cast<int>(width * height * 0.55);
-    std::vector<std::pair<float, float>> bays;  // center_y, bay area
+    std::vector<std::pair<float, float>> bays; // center_y, bay area
     for (int label = 1; label < count; ++label) {
         const int area = stats.at<int>(label, cv::CC_STAT_AREA);
         if (area < min_area || area > max_area) {
@@ -292,9 +289,9 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
         const bool touch_bottom = y + h >= height;
         bool valid = false;
         if (!touch_left && !touch_top && !touch_right && !touch_bottom) {
-            valid = true;  // enclosed hole
+            valid = true; // enclosed hole
         } else if (touch_right && !touch_left && !touch_top && !touch_bottom) {
-            valid = true;  // right-open bay
+            valid = true; // right-open bay
         }
         if (!valid) {
             continue;
@@ -326,9 +323,9 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
                                         continue;
                                     }
                                     if (barrier.at<uint8_t>(by, bx) != 0) {
-                                        local_barrier = std::max(
-                                            local_barrier,
-                                            2.0 * barrier_distance.at<float>(by, bx));
+                                        local_barrier =
+                                            std::max(local_barrier,
+                                                     2.0 * barrier_distance.at<float>(by, bx));
                                     }
                                 }
                             }
@@ -357,11 +354,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
             local_bay_thickness = max_bay;
         }
         const double barrier_thickness = barrier_sum / static_cast<double>(barrier_count);
-        if (barrier_thickness <= 0.0 || local_bay_thickness <= 0.0) {
-            continue;
-        }
-        const double ratio = local_bay_thickness / barrier_thickness;
-        if (ratio < 0.5 || ratio > 1.5) {
+        if (!flag_bay_thickness_accepted(local_bay_thickness, barrier_thickness, deg)) {
             continue;
         }
         bays.emplace_back(static_cast<float>(centroids.at<double>(label, 1)),
@@ -373,7 +366,22 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     return result;
 }
 
-}  // namespace
+} // namespace
+
+bool flag_bay_thickness_accepted(double bay_thickness_px, double barrier_thickness_px, double deg) {
+    if (deg <= 0.0 || bay_thickness_px <= 0.0 || barrier_thickness_px <= 0.0) {
+        return false;
+    }
+    // 白区厚度按 deg 归一：真符尾钩间白区实测约 0.33–0.42deg（P deg17 与 deg30 一致）。
+    // 不用 white/dark 厚度比值：dark 厚度是 2×distanceTransform 的局部最大，光栅化会随
+    // 分辨率放大（deg17 0.28–0.32deg vs deg30 0.22–0.24deg），同一比值在高分辨率下
+    // 反而把真符尾白区（1.55–1.61）拒掉。单位统一为 deg 后 P/V/任意缩放同一含义。
+    constexpr double kBayThicknessMinDeg = 0.18;
+    constexpr double kBayThicknessMaxDeg = 0.60;
+    const double bay_thickness_deg = bay_thickness_px / deg;
+    return bay_thickness_deg >= kBayThicknessMinDeg && bay_thickness_deg <= kBayThicknessMaxDeg &&
+           barrier_thickness_px >= 1.0;
+}
 
 void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                   std::vector<Stem>& stems, const StaffSymbolOptions::Flags& options,
@@ -445,8 +453,7 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
         const BayResult bays = count_flag_bays(component.ink, deg);
         const int hook_count = std::clamp(1 + bays.count, 1, 3);
         const std::vector<std::vector<common::PointF>> hook_groups = split_ink_by_bands(
-            component.ink, hook_count,
-            common::PointF{component.root_x, component.root_y});
+            component.ink, hook_count, common::PointF{component.root_x, component.root_y});
         stem.flag_hooks = std::min(hook_count, static_cast<int>(hook_groups.size()));
         for (std::size_t hook = 0; hook < hook_groups.size(); ++hook) {
             FlagMark mark;
@@ -478,14 +485,13 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             }
             mark.centerline.reserve(columns.size());
             for (const auto& [x, value] : columns) {
-                mark.centerline.push_back(
-                    common::PointF{static_cast<float>(x),
-                                   static_cast<float>(value.first /
-                                                      static_cast<double>(value.second))});
+                mark.centerline.push_back(common::PointF{
+                    static_cast<float>(x),
+                    static_cast<float>(value.first / static_cast<double>(value.second))});
             }
             flags.push_back(std::move(mark));
         }
     }
 }
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::staff

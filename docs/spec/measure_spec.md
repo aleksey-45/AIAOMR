@@ -404,6 +404,8 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   原 `0.10*deg` 已修为 `0.015*deg²`）。
 - 当前四个层内常量（**暂不是 configs/measure.toml 键**，后续统一进 ImagingParams/loader）：
   - `flag_min_area_deg2 = 0.015`（符尾连通域面积下限；deg≈17 时≈4px²）
+  - 符尾钩间白区厚度 `[0.18, 0.60]deg`（真符尾实测 ~0.33–0.42deg，deg17/deg30 一致；
+    原 white/dark 厚度比值 0.5–1.5 随光栅化漂移，已改按 deg 归一的绝对厚度）
   - `refine_min_area_deg2 = 0.028`（符头 refine 连通域下限；deg≈17 时≈8px²）
   - 谱线厚度：复用 `measure_staff_line_thickness_px` 实测，`max_thickness = max(3, 1.5×实测线厚 px)`；
     LEDGER 线长度 `1.3*deg`（原 10px 下限改为防 0 的 2px）。
