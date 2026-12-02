@@ -1,6 +1,5 @@
 #include "aiaomr/common/api.hpp"
 
-#include <algorithm>
 #include <fstream>
 
 #include <opencv2/imgcodecs.hpp>
@@ -27,14 +26,8 @@ Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& sta
         if (page.image.empty()) {
             return make_error(ErrorCode::kImageInvalid, "review page has no image");
         }
-        // 大图按 manual_review_spec §4 缩小存储；bbox 仍记录原图坐标。max_page_side=0 不缩放
-        // （dump 页图用，保持与 skeleton/measure dump 的内部坐标一致）。
-        const int long_side = std::max(page.image.width, page.image.height);
-        const double scale =
-            doc.max_page_side > 0 && long_side > doc.max_page_side
-                ? static_cast<double>(doc.max_page_side) / static_cast<double>(long_side)
-                : 1.0;
-        const cv::Mat canvas = detail::render_review_page(page, scale);
+        // 按页面原生像素出图：不做二次缩放，annotations 的 bbox/scale 与图同坐标。
+        const cv::Mat canvas = detail::render_review_page(page);
         const std::filesystem::path out = stage_dir / page.file;
         const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
         if (!cv::imwrite(out.string(), canvas, params)) {
@@ -46,7 +39,7 @@ Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& sta
             entry["kind"] = item.kind;
             entry["bbox"] = Json::array(
                 {item.bbox.x, item.bbox.y, item.bbox.x1(), item.bbox.y1()});
-            entry["scale"] = scale;
+            entry["scale"] = 1.0;
             entry["color"] = item.color;
             entry["label"] = item.label;
             if (item.confidence.has_value()) {

@@ -185,9 +185,9 @@ aiaomr run --input assessment/P/night_dancer/images \
   （P/staff_gallery）行为不变，只跑 staff 门。
 - **性能快路径**（task-49）：第一次 CLI 运行按门需要选 `--dump-level`（measure 门需要
   `core`=JSON+assessment 必需裁片，纯 staff/JSON 门可 `json`）与 `--review-level minimal`
-  （只写 1 页 purify review + annotations）；deterministic 第二跑只 `--dump-level json`、不带
-  `--review`（只比 JSON hash）。因此页级 measure/staff review PNG 默认不再产出（`report.checks`
-  里相关 review 检查会为 false，供人工审核时才需要用 `--review` 全量模式补跑）。
+  （只写最终环节的 1 页 review PNG + annotations）；deterministic 第二跑只 `--dump-level json`、
+  不带 `--review`（只比 JSON hash）。因此 assessment 默认只有 measure（`--until measure`）的
+  页级 review PNG；要看其它环节或全页图时用 `--review-level full` 并让 `--until` 停在目标环节。
   设置 `AIAOMR_ASSESS_FULL=1` 可强制回到 full dump/review（性能 A/B 基线复现用）；
   旧 exe 不支持分级参数时自动回退 full。
 - manifest 的 `stitch_domain` 会在第一次和 deterministic 第二跑都原样传给 CLI

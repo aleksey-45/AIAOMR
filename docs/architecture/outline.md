@@ -239,7 +239,8 @@ aiaomr --version
 - `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
   `run_assessment.py` 写 `assessment/review/<时间戳>/<class>/<song>/`，`run --review` 写
   `assessment/review/<时间戳>/single/<song>/`。recognition 只写 `json/page_XXX.profile.json`（无图片），
-  purify 写 `page_XXX.purify.review.png` + `json/annotations.purify.review.json`（不写 mask.png）。
+  review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
+  `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）。
 - `--json` 时 stdout 一行一个事件（`run.started`、`stage.done`、`run.finished`），默认 human 摘要；stderr 日志。
   `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems/accidentals/dots/connectors）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
 - 退出码：0 成功；1 输入/处理失败；2 写出/工具失败；3 参数错误。

@@ -109,9 +109,7 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
 
     common::ReviewDoc doc;
     doc.layer = "purify";
-    // dump 页图不缩放：与 skeleton/measure dump 一样用内部页面像素坐标（review 图另外按
-    // 4096 上限渲染，见 CLI review；annotations 里仍带 scale）。
-    doc.max_page_side = 0;
+    // dump 与 review 同口径：按净化页原生像素出图（不缩放）。
     for (std::size_t position = 0; position < set.pages.size(); ++position) {
         const PurifiedPage& page = set.pages[position];
         if (page.image.empty()) {

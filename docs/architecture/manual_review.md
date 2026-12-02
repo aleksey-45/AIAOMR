@@ -35,10 +35,10 @@ assessment/review/<yyyymmddhhmm>/
   index.json
   single/
     <song>/                          # run --review，单曲测试专用
-      page_001.purify.review.png     # purify：净化后 + content 框 + UI mask 叠加
-      page_001.skeleton.review.png    # skeleton：小节线/编号/裁切
-      page_001.staff.review.png       # staff：符头/符干/横梁/符尾/降号
-      page_001.measure.review.png     # measure：TAB + 休止（叠加前序阶段）
+      page_001.measure.review.png     # --until measure/write：最终环节图（叠加前序阶段）
+      page_001.staff.review.png       # --until staff 时才会写
+      page_001.skeleton.review.png    # --until skeleton 时才会写
+      page_001.purify.review.png      # --until purify 时才会写
       measure_7.staff.review.png      # --measure-index N 的单小节图
       measure_review.md               # assessment 的逐小节对照说明（有则写）
       json/
@@ -66,9 +66,10 @@ assessment/review/<yyyymmddhhmm>/
   其余 JSON 全部进 `json/` 子目录。
 - **recognition 不输出图片**：只输出 `json/page_XXX.profile.json`（class/乐器/弦数/行序列/
   confidence/provider/prompt_version）。
-- **purify 不输出 mask.png**：UI/遮挡掩码只作为 `json/annotations.purify.review.json` 的 `mask`
-  区域，在 `page_XXX.purify.review.png` 上以半透明叠加展示。
-- 单阶段图命名 `page_XXX.<stage>.review.png`；`--measure-index N` 额外输出
+- **purify 不输出 mask.png**：UI/遮挡掩码只作为 annotations 的 `mask` 区域，在最终环节
+  `page_XXX.<stage>.review.png` 上以半透明叠加展示。
+- 单阶段图命名 `page_XXX.<stage>.review.png`；**只输出 `--until` 停下的最后一个环节**
+  （该图已叠加前序阶段标注，不写中间环节图）；`--measure-index N` 额外输出
   `measure_<N>.staff.review.png`。
 - 时间戳：**本地时间 Asia/Shanghai**，格式 `yyyymmddhhmm`；同一分钟重复运行用 `_01`、`_02` 后缀。
 - `assess --review`：`<class>/<song>/`；`run --review`：`single/<song>/`。
@@ -78,14 +79,18 @@ assessment/review/<yyyymmddhhmm>/
 
 ## 3. 每层输出什么
 
+下表“图片”列只在 `--until` 停在该层（即该层是最后一个环节）时才输出；
+`json/annotations.<stage>.review.json` 也只写该层的（中间环节既不写图也不写 annotations JSON，
+最终环节的 JSON 里已含前序阶段的全部 item）。后一层图已叠加前一层标注，因此不写中间环节图。
+
 | 层 | 输出 | 审核什么 |
 |---|---|---|
-| recognition | 仅 `json/page_XXX.profile.json`（无图片） | class、乐器、行序列、provider/prompt 版本 |
-| purify | `page_XXX.purify.review.png` + `json/annotations.purify.review.json` | 内容框、UI 掩码、重/漏页、接缝 |
-| skeleton（M2+） | `page_XXX.skeleton.review.png` + `json/skeleton.json` | 小节数/编号、裁切边界 |
-| staff（M3+） | `page_XXX.staff.review.png` + `json/staff.json` | 符头/符干/横梁/符尾/降号检测 |
-| measure（M3+） | `page_XXX.measure.review.png` + `json/measure.json`、`json/rests.json`（audit.json 仅离线，不画进 review） | 弦品、漏/多、休止、abstain 原因 |
-| writers（M4+） | 同上 | tie/技巧/弦号/文本 |
+| recognition | 仅 `json/page_XXX.profile.json`（无图片、无 annotations） | class、乐器、行序列、provider/prompt 版本 |
+| purify | `page_XXX.purify.review.png`（`--until purify` 时） + `json/annotations.purify.review.json` | 内容框、UI 掩码、重/漏页、接缝 |
+| skeleton（M2+） | `page_XXX.skeleton.review.png`（`--until skeleton` 时） + `json/annotations.skeleton.review.json`、`json/skeleton.json` | 小节数/编号、裁切边界 |
+| staff（M3+） | `page_XXX.staff.review.png`（`--until staff` 时） + `json/annotations.staff.review.json`、`json/staff.json` | 符头/符干/横梁/符尾/降号检测 |
+| measure（M3+） | `page_XXX.measure.review.png`（`--until measure/write` 时） + `json/annotations.measure.review.json`、`json/measure.json`、`json/rests.json`（audit.json 仅离线，不画进 review） | 弦品、漏/多、休止、abstain 原因 |
+| writers（M4+） | 同上（最终环节仍是 measure 图） | tie/技巧/弦号/文本 |
 
 - measure 的 `json/audit.json` 只做离线残差覆盖率统计（task-80 起删除 uncovered candidate
   检测，`candidates` 恒空、`candidates_removed=true`）；**review 层完全不引用 audit 数据**：
@@ -128,11 +133,11 @@ assessment/review/<yyyymmddhhmm>/
 ```json
 {"schema_version":1,"layer":"purify","stage_dir":"night_dancer",
  "items":[{"image":"page_001.purify.review.png","kind":"content","bbox":[x0,y0,x1,y1],
-           "color":"#00FF66","label":"content","scale":0.58}]}
+           "color":"#00FF66","label":"content","scale":1.0}]}
 ```
 
-- `bbox` 用页面坐标（缩放前）；`image` 相对当前 song 目录（图在 unit 根，JSON 在 `json/`）；
-  `scale` 记录审核图缩小比例。
+- `bbox` 用页面原生像素坐标；`image` 相对当前 song 目录（图在 unit 根，JSON 在 `json/`）；
+  `scale` 恒为 `1.0`（review 图不做二次缩放）。
 - 字段/颜色枚举见 spec；`index.json` 只做清单，不存大字段。
 
 ## 6. 验收
@@ -140,8 +145,9 @@ assessment/review/<yyyymmddhhmm>/
 1. 不带 `--review`：`assessment/review/` 不产生新目录。
 2. `assess --review`：按 `<timestamp>/<class>/<song>/` 生成产物。
 3. `run --review`：按 `<timestamp>/single/<song>/` 生成产物。
-4. 每首曲子：`json/page_XXX.profile.json` 数 = 输入页数；purify 产物齐全
-   （`page_*.purify.review.png` + `json/annotations.purify.review.json`），
-   无 `mask.png`、无平坦 JSON、无 stage 子目录、无 `_summary/`。
+4. 每首曲子：`json/page_XXX.profile.json` 数 = 输入页数；最终环节产物齐全
+   （`page_*.{purify,skeleton,staff,measure}.review.png` 之一 + 同名
+   `json/annotations.<stage>.review.json`），无中间环节图、无 `mask.png`、无平坦 JSON、
+   无 stage 子目录、无 `_summary/`。
 5. review 损坏/生成失败只 warning，不影响评分和退出码。
 6. `git status` 不出现 `assessment/review/`（已在 .gitignore）。

@@ -16,6 +16,7 @@
 #include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "options.hpp"
+#include "review_page.hpp"
 #include "timing.hpp"
 
 namespace aiaomr::cli {
@@ -57,6 +58,26 @@ inline bool review_png_full(const RunOptions& run) {
 }
 inline bool review_minimal(const RunOptions& run) {
     return run.review && run.review_level == ReviewLevel::kMinimal;
+}
+
+// review 图只输出 --until 停下的最后一个环节（后阶段图本身已叠加前阶段内容）：
+// recognition 没有 review 产物；purify → purify、skeleton → skeleton、staff → staff、
+// measure/write → measure。
+inline ReviewStage review_final_stage(const RunOptions& run) {
+    if (run.until == "purify") {
+        return ReviewStage::kPurify;
+    }
+    if (run.until == "skeleton") {
+        return ReviewStage::kSkeleton;
+    }
+    if (run.until == "staff") {
+        return ReviewStage::kStaff;
+    }
+    return ReviewStage::kMeasure;
+}
+
+inline bool review_stage_is_final(const RunOptions& run, ReviewStage stage) {
+    return review_final_stage(run) == stage;
 }
 
 // 单层 dump 双写：dump_root/<stage> 与 review_root/<group>/<song>/json 各一次。

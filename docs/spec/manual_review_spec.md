@@ -33,7 +33,7 @@
 | | `core` | JSON + skeleton 裁片 PNG（assessment crop 门与 review 图所需的最小裁片集） |
 | | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写） |
 | | `full` | 与旧行为一致（默认） |
-| `--review-level` | `minimal` | 每阶段只写 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（assessment smoke 的最小集）；不做 V 行重排 |
+| `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（assessment smoke 的最小集）；不做 V 行重排 |
 | | `full` | 与旧行为一致（默认） |
 | `--no-review` | flag | 即使传了 `--review` 也不写任何 review 产物（deterministic 第二跑用） |
 
@@ -58,7 +58,7 @@ eview_render_ms/
 eview_render_pages）。它只覆盖画布绘制，
   不含 PNG 编码/落盘（后者的压缩级别由 §0.1 的 review-level 快路径决定）。
 - 填充多边形/椭圆按 **外接 ROI（含 AA 边 2px pad）clone + ROI 内 addWeighted** 混合，
-  不再每 item 克隆整页；scale==1 时不再构造缩放副本；颜色走查表。
+  不再每 item 克隆整页；也不再构造缩放副本（review 图按页面原生像素输出，见 §4）；颜色走查表。
   与旧版整页混合相比，新版在 measure/staff 页可能出现 **±1 LSB** 的浮点舍入差异
   （da_shi/staff_gallery 实测 16 个受影响页共 284 px，最大差 1）；同一输入重复运行仍逐字节一致
   （staff_gallery 两跑 25 个 review 文件全同）。PNG 压缩 full 模式仍为 6，避免改变人工审核输出。
@@ -237,11 +237,11 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 
 ## 4. 坐标与缩放
 
-- `bbox = [x0, y0, x1, y1)`，整数，原图整页像素；右下边界不包含。
+- `bbox = [x0, y0, x1, y1)`，整数，页面原生像素；右下边界不包含。
 - `x0<x1`、`y0<y1`；越界裁剪到图内；空框不画。
-- 若审核图被缩小显示（仅存储限制时）：`scale = output_px / original_px`；`bbox` 仍存原图坐标，`json/annotations.<stage>.review.json` 的 `scale` 记录比例。
-- **dump 页图不缩放**：`dump/purify/page_*.purified.png` 用内部页面像素（`ReviewDoc.max_page_side=0`），
-  与 `skeleton.json`/`measure.json`/`measure_*.crop.png` 同一坐标系；review 图仍按 4096 上限缩放。
+- **不做二次缩放**：分辨率由识别/净化层的页面口径（`input_max_side_px`/`page_max_side_px`）
+  决定，review 与 dump 都按 `PurifiedPage.image` 原生像素出图，`json/annotations.<stage>.review.json`
+  的 `scale` 恒为 `1.0`；不按长边、也不按宽高比再缩一次。
 - 旋转/去斜的页：以 `PurifiedPage.image` 为基准；原始坐标变换写 `source.transform`（如有）。
 
 ## 5. `json/annotations.<stage>.review.json`
@@ -277,7 +277,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 | `layer` | 是 | recognition/purify/skeleton/staff/measure/writers |
 | `image` | 是 | 相对当前 song 目录的 PNG 文件名 |
 | `page/system/measure` | 否 | 定位；整页图为空 |
-| `scale` | 是 | 输出图/原图比例 |
+| `scale` | 是 | 输出图/页面图像素比例，恒 `1.0`（不做二次缩放，见 §4） |
 | `items[].kind` | 是 | 下表枚举 |
 | `items[].bbox` | 是 | 原图坐标 `[x0,y0,x1,y1)` |
 | `items[].color` | 是 | 与 spec 一致 |
@@ -312,12 +312,14 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 
 - 格式：PNG，RGB 8-bit，无 alpha；压缩级别 6。
 - 不写 `tEXt` 时间戳/软件版本；如需版本写 annotations JSON。
-- 单图上限 5 MB；超过则按 §4 缩小，但保留原图坐标与 `scale`。
+- 按页面原生像素出图，不为控体积做二次缩放（分辨率由识别/净化层页面口径决定，见 §4）；
+  图大小随页面尺寸。
 - 审核图写到 `assessment/review/`，不写入 `assessment/P|V|S` 原始单元目录。
 - `assessment/review/` 已在 `.gitignore`；可随时删除，不影响评分。
 - `single/` 只用于 `run --review` 单曲测试；`assessment` 用 class 目录，两者不混用。
-- measure 层写页级阶段合成图：`page_XXX.purify.review.png`、`page_XXX.skeleton.review.png`、
-  `page_XXX.staff.review.png`、`page_XXX.measure.review.png`；后一阶段在前一阶段标注基础上增量叠加，`--until` 决定最后阶段。
+- 只写 `--until` 停下的**最后一个环节**的页级合成图：`page_XXX.<stage>.review.png`（stage ∈
+  purify/skeleton/staff/measure）与同名 `json/annotations.<stage>.review.json`；后一阶段图已叠加
+  前一阶段内容，不写中间环节的 PNG/JSON。
   V 行模式（§1.5.2）下页按排序后行序重排、页数可能少于 purified 页数；P/S 保持“一 purified 页一张图”。
   不生成单格分图（`measure_XXX.overlay.png`、`measure_XXX.rests.overlay.png`、
   `measures_contact_*.png`）；旧链路已从 skeleton/measure 层删除。

@@ -238,10 +238,13 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
     checks["mask_size_matches"] = mask_ok
     json_dir = review_dir / "json"
     checks["review_recognition"] = any(json_dir.glob("page_*.profile.json"))
-    checks["review_purify"] = (
-        (json_dir / "annotations.purify.review.json").is_file()
-        and bool(list(review_dir.glob("page_*.purify.review.png")))
-    )
+    # review 只输出 --until 停下的最后一个环节：该环节的页级合成图 + 同名 annotations JSON，
+    # 中间环节不写图也不写 JSON（后阶段图已叠加前阶段内容）。
+    stage_review_ok = any(
+        list(review_dir.glob(f"page_*.{stage}.review.png"))
+        and (json_dir / f"annotations.{stage}.review.json").is_file()
+        for stage in ("purify", "skeleton", "staff", "measure"))
+    checks["review_purify"] = stage_review_ok
     checks["review_no_mask_png"] = not any(review_dir.glob("page_*.mask.png"))
     checks["review_no_before_after"] = (
         not any(review_dir.glob("page_*.before.png"))

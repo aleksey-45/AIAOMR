@@ -226,7 +226,9 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "events_ok": bool(events) and events[-1].get("event") == "run.finished",
         "staff_dump_present": True,
         "review_staff_json": (json_dir / "staff.json").is_file(),
-        "review_page_review": bool(list(review_dir.glob("page_*.staff.review.png"))),
+        "review_page_review": any(
+            list(review_dir.glob(f"page_*.{stage}.review.png"))
+            for stage in ("purify", "skeleton", "staff", "measure")),
         "review_no_mask_png": not any(review_dir.glob("page_*.mask.png")),
         "review_no_before_after": (
             not any(review_dir.glob("page_*.before.png"))

@@ -289,10 +289,8 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
                 return fail(written.error(), run.json);
             }
         }
-        if (run.review && (run.until == "purify" || review_minimal(run))) {
-            // V 行模式要在 skeleton 排序后按行重排 review 页；--until 更靠后时
-            // 把 purify review 推迟到 skeleton 阶段写（见 run_skeleton_stage）。
-            // review-level=minimal 只写第 1 页 purify review + annotations（assessment smoke 最小集）。
+        // 只输出 --until 停下的最后一个环节的 review 图：后阶段图已叠加前阶段内容。
+        if (run.review && review_stage_is_final(run, ReviewStage::kPurify)) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
             write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
@@ -352,19 +350,14 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
             !written) {
             return fail(written.error(), run.json);
         }
-        if (run.review) {
+        if (run.review && review_stage_is_final(run, ReviewStage::kSkeleton)) {
             const fs::path stage =
                 fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            // --until 更靠后时 purify review 在这里补写：V 行模式此时才能按 skeleton 排序重排。
-            write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                              ReviewStage::kPurify, stage, review_pages);
             write_page_review(context.purified, &skeleton, nullptr, nullptr,
                               ReviewStage::kSkeleton, stage, review_pages);
-            if (run.until == "skeleton") {
-                update_review_index(context.review_root, run, context.song,
-                                    review_stages_through(ReviewStage::kSkeleton));
-            }
+            update_review_index(context.review_root, run, context.song,
+                                review_stages_through(ReviewStage::kSkeleton));
         }
     }
     int expanded_measures = 0;

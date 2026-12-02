@@ -129,9 +129,9 @@ build\ninja\src\cli\aiaomr.exe run `
   --until write --review
 ```
 
-审核材料写入 `assessment/review/<timestamp>/single/<song>/`：每页每阶段一张
-`page_001.<stage>.review.png`（recognition/purify/skeleton/staff/measure 逐级叠加），
-JSON 在 `json/` 子目录，最终 `.gp5` 放在单元根目录。
+审核材料写入 `assessment/review/<timestamp>/single/<song>/`：每页只写 `--until` 停下环节的
+一张 `page_001.<stage>.review.png`（purify/skeleton/staff/measure 逐级叠加，最终环节图已包含
+前序标注；不写中间环节图），JSON 在 `json/` 子目录，最终 `.gp5` 放在单元根目录。
 
 ### WebUI 演示（可选）
 

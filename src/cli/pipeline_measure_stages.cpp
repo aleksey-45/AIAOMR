@@ -123,7 +123,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         for (const measure::StaffSymbols& symbols : context.staff_symbols) {
             context.staff_by_index[symbols.index] = &symbols;
         }
-        if (run.review) {
+        if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
             write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
