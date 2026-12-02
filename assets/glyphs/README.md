@@ -20,6 +20,7 @@
   运行链**不读**本目录，C++ 侧没有从 SVG 重建模板的入口。
 - 旧 v0 的栅格化脚本（`tools/gen_tab_glyph_templates.py`）与生成的
   `tab_glyph_svg_templates.cpp` 已在 C++ 重写中删除，本目录只保留 provenance：
-  **当前不可自动重建**，改模板必须走 `tools/calibrate_v_templates.py` 的实测流程或重新引入生成器。
+  **当前不可自动重建**。原实测标定脚本 `tools/calibrate_v_templates.py` 写入的
+  `kVideoSoftDigitHex` 已随模板合并删除，脚本已移除（历史见 git）；改模板需重新引入生成器。
 - 若确认不再需要 provenance，应连同 `docs/spec/measure_spec.md` 的 SVG 来源说明一起删除，
   而不是只删本目录。
