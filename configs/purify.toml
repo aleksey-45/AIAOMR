@@ -15,10 +15,8 @@ max_ui_cover = 0.40
 content_margin = 0.01
 
 [purify.scale]
-# V/S：谱线间距硬上下界；P：TAB 带高目标（76px，只缩不放；0/无 TAB 时回退到上下界）。
 min_staff_spacing_px = 20.0
 max_staff_spacing_px = 30.0
-target_tab_band_px = 76
 
 [purify.stitch]
 stitch_domain = "ordered_sequence"

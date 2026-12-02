@@ -195,29 +195,15 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     }
     const double min_deg = options.min_staff_spacing_px;
     const double max_deg = options.max_staff_spacing_px;
-    // P 缩放口径：优先按实测 TAB 4 弦带高（3 个弦距）只缩不放，恢复到模板标定尺度；
-    // 测不到 TAB（纯五线谱页）时回退到 deg 上下界。
     double target_deg = source_deg;
-    double scale = 1.0;
-    bool tab_target = false;
-    if (options.target_tab_band_px > 0 && geometry.tab_band_ratio > 0.0) {
-        const double tab_band_px = 0.75 * geometry.tab_band_ratio * source_deg;
-        if (tab_band_px > 0.0) {
-            scale = std::min(1.0, static_cast<double>(options.target_tab_band_px) / tab_band_px);
-            target_deg = source_deg * scale;
-            tab_target = true;
-        }
-    }
-    if (!tab_target) {
-        if (min_deg > 0.0 && source_deg < min_deg) {
-            target_deg = min_deg;
-        } else if (max_deg > 0.0 && source_deg > max_deg) {
-            target_deg = max_deg;
-        }
-        scale = target_deg / source_deg;
+    if (min_deg > 0.0 && source_deg < min_deg) {
+        target_deg = min_deg;
+    } else if (max_deg > 0.0 && source_deg > max_deg) {
+        target_deg = max_deg;
     }
     const int physical_side = effective_page_max_side(options);
     const int source_longest = std::max(normalized.value().width, normalized.value().height);
+    double scale = target_deg / source_deg;
     if (physical_side > 0 && source_longest > 0) {
         scale = std::min(scale, static_cast<double>(physical_side) / source_longest);
     }

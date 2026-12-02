@@ -48,8 +48,6 @@ Result<PurifyOptions> load_options(const common::Json& config) {
         value<double>(*table, "scale", "min_staff_spacing_px", options.min_staff_spacing_px);
     options.max_staff_spacing_px =
         value<double>(*table, "scale", "max_staff_spacing_px", options.max_staff_spacing_px);
-    options.target_tab_band_px =
-        value<int>(*table, "scale", "target_tab_band_px", options.target_tab_band_px);
 
     const std::string domain =
         value<std::string>(*table, "stitch", "stitch_domain", "ordered_sequence");
