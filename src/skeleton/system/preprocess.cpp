@@ -50,17 +50,29 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
     if (gray.empty()) {
         return runs;
     }
+    // 线行判据必须与采样尺度无关：行覆盖率是图像统计量，重采样会改变斜梁横切行的灰度，
+    // 同一阈值在 deg17（P 旧缩放）与 deg30（P 归一化后）下含义不同；而“最长水平连续暗段
+    // ≈ 整行”是几何性质——真谱线/弦线水平且连续，斜梁的横切行只有很短一段。
+    constexpr double kLineMinRunFraction = 0.5;
     const int width = gray.width;
     const int height = gray.height;
     std::vector<int> counts(static_cast<std::size_t>(height), 0);
     std::vector<int> first(static_cast<std::size_t>(height), width);
     std::vector<int> last(static_cast<std::size_t>(height), -1);
+    std::vector<int> longest(static_cast<std::size_t>(height), 0);
     for (int y = 0; y < height; ++y) {
+        int current = 0;
         for (int x = 0; x < width; ++x) {
             if (static_cast<double>(gray.at(x, y)) < cut) {
                 ++counts[static_cast<std::size_t>(y)];
-                first[static_cast<std::size_t>(y)] = std::min(first[static_cast<std::size_t>(y)], x);
+                first[static_cast<std::size_t>(y)] =
+                    std::min(first[static_cast<std::size_t>(y)], x);
                 last[static_cast<std::size_t>(y)] = x;
+                ++current;
+                longest[static_cast<std::size_t>(y)] =
+                    std::max(longest[static_cast<std::size_t>(y)], current);
+            } else {
+                current = 0;
             }
         }
     }
@@ -71,12 +83,14 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
         if (counts[static_cast<std::size_t>(y)] <= 0) {
             continue;
         }
-        const int extent = last[static_cast<std::size_t>(y)] - first[static_cast<std::size_t>(y)] + 1;
+        const int extent =
+            last[static_cast<std::size_t>(y)] - first[static_cast<std::size_t>(y)] + 1;
         if (extent < min_extent) {
             continue;
         }
         const double coverage = static_cast<double>(counts[static_cast<std::size_t>(y)]) / extent;
-        if (coverage > 0.60) {
+        if (coverage > 0.60 && static_cast<double>(longest[static_cast<std::size_t>(y)]) >=
+                                   kLineMinRunFraction * extent) {
             line_rows.push_back(y);
             row_coverage[static_cast<std::size_t>(y)] = coverage;
         }
@@ -179,4 +193,4 @@ std::vector<int> ink_extents(const Gray& gray, double cut) {
     return extents;
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

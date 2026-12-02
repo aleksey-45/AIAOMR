@@ -14,6 +14,7 @@
 #include "../../internal/system_detect.hpp"
 
 using aiaomr::skeleton::test_support::blank_page;
+using aiaomr::skeleton::test_support::plot;
 using aiaomr::skeleton::test_support::plot_row;
 
 namespace skeleton = aiaomr::skeleton;
@@ -109,4 +110,36 @@ TEST_CASE("skeleton lines: 真截断的 TAB 组仍按 partial 处理不硬凑 4 
     const std::vector<std::string> codes = warning_codes(warnings);
     CHECK(std::find(codes.begin(), codes.end(), "tab_band_partial") != codes.end());
     CHECK(std::find(codes.begin(), codes.end(), "tab_lines_recovered") == codes.end());
+}
+
+// 回归：P 归一化到 deg≈30 后，斜梁的横切行覆盖率会越过多年前按 deg≈17 标定的 0.60，
+// 但它是“多段短暗段”（每段 ~60px），不是水平长线。若参与线组，会插进五线等距序列，
+// 使 find_staff 找不到整条系统（staff_gallery bar23 丢失的根因）。
+TEST_CASE("skeleton lines: 高覆盖但非连续的斜梁横切行不参与线组", "[skeleton][lines]") {
+    detail::Gray gray = blank_page(kWidth, 360, kPaper);
+    // 五线间距 30px（deg=30）；TAB 弦距 45px（1.5deg），五线末到 TAB 首 60px（2deg）。
+    for (const int y : {20, 50, 80, 110, 140}) {
+        plot_row(gray, y, 2, kInk);
+    }
+    for (const int y : {200, 245, 290, 335}) {
+        plot_row(gray, y, 2, kInk);
+    }
+    // 斜梁横切行：5 段各 60px（覆盖率 0.75 > 0.60），最长连续段只有 60px（< 0.5 行宽）。
+    for (const int y : {65, 95}) {
+        for (int segment = 0; segment < 5; ++segment) {
+            for (int x = segment * 80; x < segment * 80 + 60; ++x) {
+                plot(gray, x, y, kInk);
+            }
+        }
+    }
+
+    std::vector<skeleton::SkeletonWarning> warnings;
+    const std::vector<detail::SystemCore> systems =
+        detail::find_systems(gray, 0, warnings, skeleton::SkeletonThresholds{}, {});
+    REQUIRE(systems.size() == 1);
+    REQUIRE(systems[0].staff_lines.size() == 5);
+    // 2px 粗线的 run 中心在 y+0.5，LineRun::row() 四舍五入到 y+1。
+    CHECK(systems[0].staff_lines == std::vector<float>{21.0f, 51.0f, 81.0f, 111.0f, 141.0f});
+    REQUIRE(systems[0].tab_lines.size() == 4);
+    CHECK(systems[0].tab_lines == std::vector<float>{201.0f, 246.0f, 291.0f, 336.0f});
 }
