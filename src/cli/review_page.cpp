@@ -30,7 +30,6 @@ using review_detail::head_review_item;
 using review_detail::plan_review_rows;
 using review_detail::relayout_review_pages;
 using review_detail::review_needs_row_relayout;
-using review_detail::review_row_page_height;
 using review_detail::ReviewRow;
 
 } // namespace
@@ -103,12 +102,14 @@ void write_page_review(const purify::PurifiedSet& purified,
     auto [source_pages, source_ready] = build_source_pages(purified, skeleton, measure_result,
                                                            symbols, stage, stage_name, page_limit);
 
-    // V 行模式：skeleton 已把系统按印刷小节号排序，review 也按这个顺序重排+重新分页；
-    // P/S 或顺序本来就一致时保持旧的“一 purified 页一张图”输出。
-    if (max_pages == 0 && skeleton != nullptr && review_needs_row_relayout(*skeleton)) {
-        const int target_height = review_row_page_height(purified, *skeleton);
+    // V 的 purified 页是逐行截图拼出来的长条：review 一律按行拆开重新分页
+    // （页高上限 = 本页行宽 × kReviewPageHeightRatio），否则整首曲子会变成一张超长卷轴；
+    // P/S 保持“一 purified 页一张图”。行序本来就不对时，同样走这条路按 skeleton 顺序重排。
+    const bool v_content_pages = purified.report.cls == purify::PurifyClass::kV;
+    if (max_pages == 0 && skeleton != nullptr &&
+        (v_content_pages || review_needs_row_relayout(*skeleton))) {
         std::vector<ReviewRow> rows;
-        if (plan_review_rows(purified, *skeleton, target_height, &rows)) {
+        if (plan_review_rows(purified, *skeleton, &rows)) {
             const int page_count = rows.back().dest_page + 1;
             std::vector<common::Image> images = compose_review_pages(purified, rows, page_count);
             if (!images.empty()) {

@@ -37,31 +37,13 @@ bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton) {
     return false;
 }
 
-// 重排页目标高度：来源页高度中位数（只统计带系统的页），太矮时兜底 4000。
-int review_row_page_height(const purify::PurifiedSet& purified,
-                           const skeleton::SkeletonResult& skeleton) {
-    std::vector<int> heights;
-    for (const skeleton::SystemLayout& layout : skeleton.meta.systems) {
-        if (layout.page < 0 || layout.page >= static_cast<int>(purified.pages.size())) {
-            continue;
-        }
-        const common::Image& image = purified.pages[layout.page].image;
-        if (!image.empty()) {
-            heights.push_back(image.height);
-        }
-    }
-    if (heights.empty()) {
-        return 4000;
-    }
-    std::sort(heights.begin(), heights.end());
-    return std::max(4000, heights[heights.size() / 2]);
-}
-
 // 按 skeleton 顺序把系统行分到 review 页。行矩形只由 skeleton 自己的几何决定
 // （band ∪ 本行 measure 框 ∪ 本行签名字形/拍号事件框，覆盖印刷号行与裁片纵向余量），
 // 不依赖任何 item bbox；越界/空行时返回 false（调用方退回旧布局）。
+// 分页：页高上限 = 本页行宽 × kReviewPageHeightRatio（上限不是目标高度），逐行累加超过即
+// 换页；行永不拆开，单行超高时自成一页（不裁行）。
 bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::SkeletonResult& skeleton,
-                      int target_height, std::vector<ReviewRow>* rows) {
+                      std::vector<ReviewRow>* rows) {
     rows->clear();
     rows->reserve(skeleton.meta.systems.size());
     std::map<int, common::Rect> system_rects;
@@ -90,6 +72,7 @@ bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::Skele
     int dest_page = 0;
     int dest_y = 0;
     int rows_in_page = 0;
+    int page_width = 0;
     for (const skeleton::SystemLayout& layout : skeleton.meta.systems) {
         if (layout.page < 0 || layout.page >= static_cast<int>(purified.pages.size())) {
             return false;
@@ -107,10 +90,12 @@ bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::Skele
         if (row_rect.empty()) {
             return false;
         }
-        if (rows_in_page > 0 && dest_y + row_rect.height > target_height) {
+        const int height_cap = static_cast<int>(std::lround(page_width * kReviewPageHeightRatio));
+        if (rows_in_page > 0 && dest_y + row_rect.height > height_cap) {
             ++dest_page;
             dest_y = 0;
             rows_in_page = 0;
+            page_width = 0;
         }
         ReviewRow row;
         row.system = layout.index;
@@ -121,6 +106,7 @@ bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::Skele
         rows->push_back(row);
         dest_y += row_rect.height;
         ++rows_in_page;
+        page_width = std::max(page_width, row_rect.width);
     }
     return !rows->empty();
 }

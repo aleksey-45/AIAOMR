@@ -35,11 +35,11 @@ def run_measure_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     review_dir.mkdir(parents=True, exist_ok=True)
 
     first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
-                    dump_level="core", review_level="minimal")
+                    dump_level="core", review_level="full")
     if first["exit_code"] not in (0, None) and first["status"] != "timeout":
         # 写层硬失败时退回 measure 跑，保证 measure 门仍可评；GP 缺失记在 checks。
         first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
-                        dump_level="core", review_level="minimal", review=False)
+                        dump_level="core", review_level="full", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     base = {
@@ -171,10 +171,10 @@ def run_measure_smoke_unit(exe: Path, unit: Unit, out_root: Path, review_root: P
                           "schema": "missing"},
                 "warnings": [f"dev-only：缺 {len(missing_images)} 张图，跳过 smoke"]}
     first = run_cli(exe, unit, out_dir, review_root, timeout, "write",
-                    dump_level="json", review_level="minimal")
+                    dump_level="json", review_level="full")
     if first["exit_code"] not in (0, None) and first["status"] != "timeout":
         first = run_cli(exe, unit, out_dir, review_root, timeout, "measure",
-                        dump_level="json", review_level="minimal", review=False)
+                        dump_level="json", review_level="full", review=False)
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
     if first["status"] == "timeout":

@@ -71,6 +71,8 @@ assessment/review/<yyyymmddhhmm>/
 - 单阶段图命名 `page_XXX.<stage>.review.png`；**只输出 `--until` 停下的最后一个环节**
   （该图已叠加前序阶段标注，不写中间环节图）；`--measure-index N` 额外输出
   `measure_<N>.staff.review.png`。
+- V 类：purified 页是行拼接出的长条，review 按行拆开重新分页（页高上限 = 本页行宽 × 1.5，
+  行不拆开），避免整首曲子变成一张超长图片；P/S 保持一 purified 页一张图。
 - 时间戳：**本地时间 Asia/Shanghai**，格式 `yyyymmddhhmm`；同一分钟重复运行用 `_01`、`_02` 后缀。
 - `assess --review`：`<class>/<song>/`；`run --review`：`single/<song>/`。
 - `single/<song>` 的 `song` 取 `--song`，默认输入 stem；必须 ASCII，非 ASCII 用 `_` 替换并附 8 位 sha。

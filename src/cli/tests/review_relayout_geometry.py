@@ -11,7 +11,7 @@
 
 断言（全部从 dump 的 skeleton 数据确定性推导，不依赖任何 item bbox 启发式）：
 1. 行划分：review 页按 skeleton systems 顺序分组；行矩形 = band ∪ 该 system 的 measure 框
-   ∪ 签名字形/拍号事件框，目标页高 = 带系统来源页高度中位数（下限 4000px）。
+   ∪ 签名字形/拍号事件框，页高上限 = 本页行宽 × 1.5（上限不是目标高度，行不拆开）。
 2. 每个 measure 的 review "measure" item bbox 必须等于 mapping：measure.box 平移到目标行
    （容差 1px）。这能抓住"行归错/平移错"的漂移。
 3. 每个签名字形 item 必须在 mapping 后的位置出现。
@@ -77,24 +77,27 @@ def build_rows(skeleton, page_sizes, relayout):
                  'rect': rects[system['index']], 'dest_page': system['page'], 'y0': 0}
                 for system in systems if system['index'] in rects]
     pages_with_systems = sorted({s['page'] for s in systems})
-    heights = sorted(page_sizes[p][0] for p in pages_with_systems if p in page_sizes)
-    target = max(4000, heights[len(heights) // 2]) if heights else 4000
+    # 与 C++ kReviewPageHeightRatio 同口径：页高上限 = 本页行宽 × 1.5（上限不是目标高度）。
+    ratio = 1.5
     rows = []
-    dest_page, dest_y, rows_in_page = 0, 0, 0
+    dest_page, dest_y, rows_in_page, page_width = 0, 0, 0, 0
     for system in systems:
         image = page_sizes.get(system['page'])
         if image is None:
             continue
         rect = rects[system['index']]
         height = rect[3] - rect[1]
-        if rows_in_page > 0 and dest_y + height > target:
+        height_cap = round(page_width * ratio)
+        if rows_in_page > 0 and dest_y + height > height_cap:
             dest_page += 1
             dest_y = 0
             rows_in_page = 0
+            page_width = 0
         rows.append({'system': system['index'], 'page': system['page'], 'rect': rect,
                      'dest_page': dest_page, 'y0': dest_y})
         dest_y += height
         rows_in_page += 1
+        page_width = max(page_width, rect[2] - rect[0])
     return rows
 
 
@@ -149,7 +152,8 @@ def main():
             index = int(name.split('_')[1].split('.')[0]) - 1
             image = cv2.imread(os.path.join(purify, name))
             page_sizes[index] = image.shape
-    relayout = relayout_needed(skeleton)
+    # V 一律按行重新分页（purify 页是长条）；P/S 仍一页对一页。
+    relayout = args.group == 'V' or relayout_needed(skeleton)
     rows = build_rows(skeleton, page_sizes, relayout)
     if not rows:
         print('FAIL: empty row plan')
@@ -305,8 +309,11 @@ def main():
                 expected['flag'] = expected.get('flag', 0) + len(cell.get('flags', []))
                 expected['glyph'] = expected.get('glyph', 0) + \
                     len(cell.get('accidentals', [])) + len(cell.get('dots', []))
-                expected['staff_tie'] = expected.get('staff_tie', 0) + \
-                    len(cell.get('connectors', []))
+                # 连接线按 kind 分：tie→staff_tie、slur→staff_slur（review item 同名）。
+                for connector in cell.get('connectors', []):
+                    connector_kind = 'staff_slur' if connector.get('kind') == 'slur' \
+                        else 'staff_tie'
+                    expected[connector_kind] = expected.get(connector_kind, 0) + 1
             cell_measure = measure_dump.get(measure_index)
             if cell_measure is not None:
                 for evidence in cell_measure.get('evidence', []):

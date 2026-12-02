@@ -37,6 +37,11 @@ void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band);
 
 // ---- V 行重排（review_relayout.cpp）----
 
+// V 的 purify 页是逐行截图拼出来的长条：review 一律按行拆开重新分页，
+// 页高上限 = 页宽 × 该比例（上限不是目标高度；行不拆分，单行超高自成一页）。
+// 高度上限按宽度的比例给，避免 review 图变成超长卷轴、也不写死绝对 px。
+inline constexpr double kReviewPageHeightRatio = 1.5;
+
 // V 行模式：purify 页内系统行顺序 = 拼接顺序（任意），skeleton 把 systems 按印刷小节号排好序；
 // review 也必须按同一顺序重新分页，否则看图时页序/行序与 measure 结果不一致。
 struct ReviewRow {
@@ -55,10 +60,8 @@ struct SourceReview {
 };
 
 bool review_needs_row_relayout(const skeleton::SkeletonResult& skeleton);
-int review_row_page_height(const purify::PurifiedSet& purified,
-                           const skeleton::SkeletonResult& skeleton);
 bool plan_review_rows(const purify::PurifiedSet& purified, const skeleton::SkeletonResult& skeleton,
-                      int target_height, std::vector<ReviewRow>* rows);
+                      std::vector<ReviewRow>* rows);
 std::vector<common::Image> compose_review_pages(const purify::PurifiedSet& purified,
                                                 const std::vector<ReviewRow>& rows, int page_count);
 std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceReview>& source_pages,

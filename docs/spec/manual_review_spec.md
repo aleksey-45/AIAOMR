@@ -33,14 +33,14 @@
 | | `core` | JSON + skeleton 裁片 PNG（assessment crop 门与 review 图所需的最小裁片集） |
 | | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写） |
 | | `full` | 与旧行为一致（默认） |
-| `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（assessment smoke 的最小集）；不做 V 行重排 |
-| | `full` | 与旧行为一致（默认） |
+| `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（仅冒烟/快速调试用）；不做 V 行重排 |
+| | `full` | 与旧行为一致（默认）；V 类按行重排（§1.5.2），页数随行数变化 |
 | `--no-review` | flag | 即使传了 `--review` 也不写任何 review 产物（deterministic 第二跑用） |
 
 - 分级只影响**产物写出**，不改变检测/识别结果；`run.started` 事件带
   `dump_level`/`review_level`/`review` 字段，未知取值在 CLI 参数校验时报错退出。
 - assessment 快路径映射（python 侧）：measure/skeleton 首跑用
-  `--dump-level core --review-level minimal`；deterministic 第二跑用
+  `--dump-level core --review-level full`（审核图需要全部页）；deterministic 第二跑用
   `--dump-level json --no-review`（只比较 measure.json hash）。
 - 已知偏差：`--dump-level json` 下 purify dump 仍会写 `page_XXX.purified.png`
   （purify dump 的 JSON review doc 自带页图；去掉需 purify 层改动，不在 CLI 分级范围）。
@@ -167,18 +167,19 @@ eview_render_pages）。它只覆盖画布绘制，
 - annotations 的 rest 项带 `variant`，可选 `hook_bboxes`（像素框数组；无钩为空）。
 - 报告 `rest_ablation` 对比两版指标与 bbox 差异。
 
-### 1.5.2 V 行模式：review 页按排序后行序重排
+### 1.5.2 V 行模式：review 页按行拆分重新分页
 
-V 视频截图由 purify 把多帧拼成含多行的净化页，页内/跨页行顺序是拼接顺序（任意）；
-skeleton 已按每行印刷小节号把 `meta.systems` 排序（`systems_reordered` warning）。
-review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的页序和行序与 measure 结果对不上。
+V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长条/卷轴）；skeleton 按每行印刷小节号
+给出 `meta.systems` 顺序。review 不能直接输出 purified 长条，必须按行拆开重新分页，
+否则整首曲子会变成一张超长图片。
 
-- 触发：skeleton 的 `meta.systems` 顺序与来源页自然顺序 `(page, band.y)` 不一致时。P/S 与本来
-  就有序的 V 单元不触发，输出与旧版逐 item 一致（含 purify 阶段）。
+- 触发：**V 类一律重排**（P/S 不做，保持"一 purified 页一张图"）。行序本来就对也要重排，
+  因为 V 的 purified 页是行拼接出来的长条。
 - 组页：按 skeleton systems 顺序，从每条 system 的来源 purified 页裁行图（行矩形 = system band
   ∪ 本行 measure 框 ∪ 本行签名字形/拍号事件框，含印刷号行与裁片纵向余量），纵向拼成新的
-  `page_XXX.<stage>.review.png`；每页目标高度 = 带系统来源页高度的中位数（下限 4000 px），
-  逐行累加超过即换页。`page_001` 是排序后最前的小节行。
+  `page_XXX.<stage>.review.png`；**页高上限 = 本页行宽 × `kReviewPageHeightRatio`（1.5）**。
+  这是上限不是目标高度：逐行累加，下一行会超过上限才换页；行永不拆开，单行超高时自成一页。
+  `page_001` 是排序后最前的小节行。
 - 坐标：item 在创建时就记录所属 skeleton system，重排时**按归属确定性映射**到目标行
   （1:1，不增删 item），再按 `dx=-rect.x`、`dy=dest_y0-rect.y` 平移 bbox 与 polyline/points/quad；
   不使用"竖向重叠最大"之类的坐标启发式。整页 `seam` 归到该来源页输出顺序的第一行并
@@ -193,7 +194,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 - 几何回归：`src/cli/tests/review_relayout_geometry.py` 用 dump 的 skeleton/staff/measure 数据
   独立推导期望位置，逐 item 断言与 annotations 一致：measure 框、签名字形、beam bbox、每页
   measure index 递增，并按每个 skeleton system 核对 staff/TAB item 数量是否落在该 system 的
-  目标行（覆盖全部 systems；P/S 与不触发重排的 V 自动走"直接页"分支）。详见脚本 docstring。
+  目标行（覆盖全部 systems；P/S 走"直接页"分支）。详见脚本 docstring。
 - 多小节休止显示格（`multi_rest_count > 1`）下游按契约不读 staff/TAB（CLI
   `pipeline_measure_stages.cpp` / `staff_stage.cpp` 跳过），因此 review 里这类格只有 measure 框、
   没有椭圆/符干/beam/TAB 数字；这是数据驱动而非重排丢 item，几何脚本对此只打 INFO。
@@ -319,6 +320,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 - 只写 `--until` 停下的**最后一个环节**的页级合成图：`page_XXX.<stage>.review.png`（stage ∈
   purify/skeleton/staff/measure）与同名 `json/annotations.<stage>.review.json`；后一阶段图已叠加
   前一阶段内容，不写中间环节的 PNG/JSON。
-  V 行模式（§1.5.2）下页按排序后行序重排、页数可能少于 purified 页数；P/S 保持“一 purified 页一张图”。
+  V（§1.5.2）下页按行重新分页、页数不等于 purified 页数，页高上限 = 页宽 × 1.5；P/S 保持
+  “一 purified 页一张图”。
   不生成单格分图（`measure_XXX.overlay.png`、`measure_XXX.rests.overlay.png`、
   `measures_contact_*.png`）；旧链路已从 skeleton/measure 层删除。
