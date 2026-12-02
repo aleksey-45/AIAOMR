@@ -22,6 +22,7 @@ void append_frame_bands(std::vector<BandRef>* sequence, const std::vector<FrameB
         sequence->push_back(BandRef{});
         sequence->back().frame = frame;
         sequence->back().band = band_index;
+        sequence->back().page_group = frame;
     }
 }
 
@@ -335,8 +336,11 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                         continue;
                     }
                     if (row_better(ref, kept)) {
+                        // 替换只换内容版本，页归属保留首次出现的位置（见 BandRef::page_group）。
+                        const std::size_t page_group = kept.page_group;
                         drop_warning(kept, ref, content);
                         kept = ref;
+                        kept.page_group = page_group;
                     } else {
                         drop_warning(ref, kept, content);
                     }

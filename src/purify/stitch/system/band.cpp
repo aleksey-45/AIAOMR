@@ -140,13 +140,15 @@ bool compose_band(const OrderedStitchContext& ctx, const BandRef& ref, int sourc
 }
 
 // 把一条裁好的带贴到当前页（必要时先按页边界/页高 flush），并记录页来源与 P2.5 合并证据。
-void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int source, int band_width,
-                        ComposedBand composed, bool allow_page_break) {
+// page_source 是页归属帧（BandRef::page_group），band 像素来源在 ref.frame，两者可能不同：
+// 内容版本来自后续帧时，页边界仍按首次出现的位置切。
+void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int band_width,
+                        ComposedBand composed, bool allow_page_break, int page_source) {
     const int band_height = composed.height;
-    // ordered_sequence + preserve_input_pages：source frame 变化即页边界（页序=输入页序），
-    // 同一帧内仍按 max_stitch_height 切页；flush 后下一帧的行不会补回上一页。
+    // ordered_sequence + preserve_input_pages：页分组变化即页边界（页序=输入页序），
+    // 同一分组内仍按 max_stitch_height 切页；flush 后下一分组的行不会补回上一页。
     const bool source_frame_boundary =
-        !ctx.page.sources.empty() && ctx.page.sources.back() != source;
+        !ctx.page.sources.empty() && ctx.page.sources.back() != page_source;
     if (allow_page_break) {
         if (ctx.options.preserve_input_pages &&
             ctx.options.stitch_domain == StitchDomain::kOrderedSequence &&
@@ -164,7 +166,7 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int sourc
         ctx.page.image.width = band_width;
         ctx.page.mask = make_mask(band_width, 0);
     }
-    const bool frame_boundary = !ctx.page.sources.empty() && ctx.page.sources.back() != source;
+    const bool frame_boundary = !ctx.page.sources.empty() && ctx.page.sources.back() != page_source;
     const int gap = first_on_page ? 0 : band_gap_px(band_height);
     if (frame_boundary) {
         ctx.page.seams.push_back(ctx.page.image.height);
@@ -196,8 +198,8 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int sourc
     }
     ctx.page.image = std::move(merged);
     ctx.page.mask = std::move(merged_mask);
-    if (ctx.page.sources.empty() || ctx.page.sources.back() != source) {
-        ctx.page.sources.push_back(source);
+    if (ctx.page.sources.empty() || ctx.page.sources.back() != page_source) {
+        ctx.page.sources.push_back(page_source);
     }
     // P2.5 provenance：只记合并出来的带，band 用最终落位后的页坐标。
     if (ref.merging()) {
@@ -228,7 +230,8 @@ void append_band(OrderedStitchContext& ctx, const BandRef& ref, const FrameBands
     if (!compose_band(ctx, ref, source, band_width, crop_band, &composed)) {
         return;
     }
-    place_band_on_page(ctx, ref, source, band_width, std::move(composed), allow_page_break);
+    place_band_on_page(ctx, ref, band_width, std::move(composed), allow_page_break,
+                       static_cast<int>(ref.page_group));
 }
 
 } // namespace aiaomr::purify::detail

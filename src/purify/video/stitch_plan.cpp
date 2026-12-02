@@ -43,6 +43,24 @@ VideoStitchResult stitch_video_frames(std::span<const common::Image> images,
     if (options.system_stitch) {
         result.output = stitch_systems(images, masks, stitch_options);
         result.assembly_json = result.output.assembly_json;
+        // 系统带拼接里“没有进任何页”的输入帧 = 内容被相邻帧完全覆盖的冗余帧（preserve 模式
+        // 下页按行首次出现分组，冗余帧不产页）。与整帧路径的 dropped_frames 同义，
+        // assessment 页语义门据此区分“冗余帧”和“静默丢帧”。
+        if (!result.output.pages.empty()) {
+            std::vector<char> used(images.size(), 0);
+            for (const StitchedPage& page : result.output.pages) {
+                for (const int source : page.sources) {
+                    if (source >= 0 && static_cast<std::size_t>(source) < used.size()) {
+                        used[static_cast<std::size_t>(source)] = 1;
+                    }
+                }
+            }
+            for (const char flag : used) {
+                if (flag == 0) {
+                    ++result.dropped_frames;
+                }
+            }
+        }
         if (result.output.pages.empty()) {
             add_warning(warnings, "system_stitch_fallback",
                         "system-band stitching failed; falling back to full-frame stitching",

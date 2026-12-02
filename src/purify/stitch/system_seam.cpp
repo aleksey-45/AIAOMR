@@ -16,15 +16,16 @@ namespace {
 
 constexpr int kBandSampleWidth = 160;
 constexpr double kMinBandScore = 0.45;
+// 只重叠 1 条带时，比较的正是帧顶/帧底那条常被切残的带：整带灰度 NCC 在“残片 vs 完整行”上
+// 也能到 0.5 左右，曾把 yuai 的 59-63 与 64-68 误判成重复、整行被丢弃。单带重叠必须再用
+// 行内容 NCC 佐证（同一条系统内容接近），或整带 NCC 足够高；多条带重叠维持原判据。
+constexpr double kMinSingleBandScore = 0.70;
+constexpr double kMinSingleContentScore = 0.90;
 constexpr int kMaxOverlapBands = 3;
 // 完整度得分的饱和值：五线谱 5 线、低音 TAB 4 弦即视为“完整”，
 // 多出来的线（5/6 弦 TAB、UI 横线）不再加分，避免把带 UI 线的帧选进来。
 constexpr int kCompleteStaffLines = 5;
 constexpr int kCompleteTabStrings = 4;
-
-double band_ncc(const GrayImage& upper, const GrayImage& lower) {
-    return band_sample_ncc(upper, lower);
-}
 
 // 重叠系统带的完整度：五线块 + TAB 块的行数按饱和值计分。
 // 视频帧底/顶被 UI 或画面裁掉时，同一系统在相邻帧里一残一全；旧实现总保留
@@ -148,8 +149,10 @@ int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
         double sum = 0.0;
         bool valid = true;
         for (int t = 0; t < k; ++t) {
-            const double score = band_ncc(upper.samples[upper.samples.size() - k + t],
-                                          lower.samples[static_cast<std::size_t>(t)]);
+            const double score =
+                band_sample_ncc(upper.samples[upper.samples.size() - static_cast<std::size_t>(k) +
+                                              static_cast<std::size_t>(t)],
+                                lower.samples[static_cast<std::size_t>(t)]);
             if (score < 0.0) {
                 valid = false;
                 break;
@@ -160,6 +163,15 @@ int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
             continue;
         }
         const double average = sum / static_cast<double>(k);
+        if (k == 1 && average < kMinSingleBandScore) {
+            const std::size_t upper_index = upper.samples.size() - 1;
+            const double content =
+                row_content_ncc(upper.samples[upper_index], upper.bands[upper_index],
+                                lower.samples[0], lower.bands[0]);
+            if (content < kMinSingleContentScore) {
+                continue;
+            }
+        }
         if (average > best_score) {
             best_score = average;
             best_k = k;

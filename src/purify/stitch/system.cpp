@@ -73,16 +73,10 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
     if (row_count != nullptr) {
         *row_count = static_cast<int>(deduped_sequence.size());
     }
-    // ---- task-77：preserve 页序按输入帧分组 ----
-    // dedupe/merge 可能把后一帧的 band 保留到前一帧 band 之前（kept=ref 替换），序列不再按帧
-    // 单调；preserve 下 plan_pages 只按“连续同帧”切页，会导致同一帧的页被后续帧页夹开
-    // （stay/yuai page_sources 0,1,2,3,4,3,5,4,5...）。这里按 source frame 稳定分组：
-    // 页序=输入帧序，帧内 band 顺序不变；单帧超高仍可多页，但不会穿插其他帧。
-    if (options.preserve_input_pages && options.stitch_domain == StitchDomain::kOrderedSequence) {
-        std::stable_sort(
-            deduped_sequence.begin(), deduped_sequence.end(),
-            [](const BandRef& left, const BandRef& right) { return left.frame < right.frame; });
-    }
+    // ---- preserve 页序按输入帧分组 ----
+    // 行归属记在 BandRef::page_group（首次出现的位置），去重替换内容版本时不改页归属，
+    // 所以序列天然按页分组单调；不能再按“内容所在帧”稳定排序，否则会把后续帧取回的版本
+    // 对应的行整行挪到后面的页里，破坏谱面顺序（yuai M26-30 跑到 M31-34 之后）。
     render_ordered_pages(ctx, deduped_sequence);
     if (ctx.out.pages.empty()) {
         PurifyWarning warning;

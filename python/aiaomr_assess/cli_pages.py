@@ -39,7 +39,8 @@ def page_semantics_checks(unit: Unit, report: dict[str, Any] | None) -> dict[str
     - `scan_pages`：P 扫描，页数=输入图数且 page id 连续（page_001..）；
     - `preserve_input_pages`：manifest 显式 `preserve_input_pages: true` +
       `stitch_domain: ordered_sequence`（新前端有序图片）；每页 sources 必须唯一（单帧超高切页
-      允许同帧多页）、页数>=输入帧数、页序=输入帧序、page_001 只含 frame 0；
+      允许同帧多页）、页序=输入帧序、page_001 只含 frame 0；内容被相邻帧完全覆盖的冗余帧
+      （系统带拼接后不产页）计入 `report.dropped_frames`，页数+冗余帧>=输入帧数；
     - `ordered_scroll`（默认有序 V 旧滚动语料）：允许页含多帧/重叠帧（拼接语义），但要求
       page_001 从 frame 0 开始、各页首帧非降序、帧号在输入范围内；
     - `video_row`：行模式页由印刷小节号重排，不要求页序=输入帧序，只校验帧号来源可解析且在范围。
@@ -105,19 +106,22 @@ def page_semantics_checks(unit: Unit, report: dict[str, Any] | None) -> dict[str
         if not checks["page_frames_in_range"]:
             failures.append("video_row 页包含越界 frame 号")
     elif mode == "preserve_input_pages":
+        # 冗余帧（内容被相邻帧完全覆盖、系统带拼接后不产页）由 report.dropped_frames 计数：
+        # 页数 + 冗余帧 >= 输入帧数，且页帧集合 + 冗余帧数 == 输入帧数。
+        dropped_frames = int((report or {}).get("dropped_frames") or 0)
+        checks["dropped_frames"] = dropped_frames
         checks["page_sources_parsed"] = bool(pages) and all(
             frames is not None for frames in parsed)
         checks["page_sources_unique"] = all(
             len(set(frames)) == 1 for frames in parsed if frames is not None)
         first_frames = [frames[0] for frames in parsed if frames]
+        unique_frames = sorted({frame for frames in parsed if frames for frame in frames})
         checks["page_001_starts_frame_000"] = bool(first_frames) and first_frames[0] == 0
         checks["page_order_matches_input"] = (
             bool(first_frames) and first_frames == sorted(first_frames)
             and all(0 <= frame < inputs for frames in parsed if frames for frame in frames))
-        checks["page_frames_complete"] = sorted(
-            {frame for frames in parsed if frames for frame in frames}
-        ) == list(range(inputs))
-        checks["page_count_matches_inputs"] = len(pages) >= inputs
+        checks["page_frames_complete"] = len(unique_frames) + dropped_frames == inputs
+        checks["page_count_matches_inputs"] = len(pages) + dropped_frames >= inputs
         if not checks["page_sources_parsed"]:
             failures.append("preserve 模式页 source_id 无法解析为 frame 来源")
         if not checks["page_sources_unique"]:
@@ -127,9 +131,11 @@ def page_semantics_checks(unit: Unit, report: dict[str, Any] | None) -> dict[str
         if not checks["page_order_matches_input"]:
             failures.append("preserve 模式页序 != 输入帧序")
         if not checks["page_frames_complete"]:
-            failures.append("preserve 模式页未覆盖全部输入帧")
+            failures.append(
+                f"preserve 模式页帧{dropped_frames}个冗余帧未覆盖全部输入帧")
         if not checks["page_count_matches_inputs"]:
-            failures.append(f"preserve 模式页数 {len(pages)} < 输入帧数 {inputs}")
+            failures.append(
+                f"preserve 模式页数 {len(pages)} + 冗余帧 {dropped_frames} < 输入帧数 {inputs}")
     else:  # ordered_scroll（旧滚动/有序视频语料；混合/重排 sources 是拼接预期）
         checks["page_sources_parsed"] = bool(pages) and all(
             frames is not None for frames in parsed)

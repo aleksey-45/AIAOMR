@@ -113,7 +113,9 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
             continue;
         }
         BandSpan span;
-        span.source_frame = deduped_sequence[index].frame;
+        // 页归属用首次出现的分组（BandRef::page_group），不是内容版本所在帧：
+        // 内容可能被后续帧更完整的副本替换，但行必须留在原来的页里，否则页序乱。
+        span.source_frame = deduped_sequence[index].page_group;
         span.y0 = 0;
         span.y1 = height;
         span.height = height;

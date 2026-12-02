@@ -48,9 +48,9 @@ struct CutPage {
 // 计算页切分。不变量（满足时返回非空 pages 或空输入返回空 pages；违反返回空 vector）：
 //   - band 连续覆盖：页按顺序覆盖 [0, bands.size())，不丢/不重复/不 carry 跨页；
 //   - 页序 = 输入序（ordered_pages）；
-//   - preserve_input_pages 下每页 source_frames 唯一（一输入图一页），跨 frame 不补行；
-//   - task-77：preserve 的 bands 必须已按 source_frame 分组（调用方稳定排序）；这样页序
-//     单调（同帧页连续、单帧可多页），不会出现后续帧页插到前一帧页之间。
+//   - preserve_input_pages 下每页 source_frames 唯一（一输入帧一页，跨帧不补行）；
+//   - preserve 的调用方把 BandSpan.source_frame 填成行首次出现的页分组（BandRef::page_group），
+//     分组在序列里单调，所以页序单调；内容版本来自后续帧的行仍留在原组，不会把页序打乱。
 //   - 每页 height = Σband.height + gap×(band 数−1) ≤ max_page_height；
 //   - 单 band height > max_page_height、空/非正高 band、max_page_height<=0、gap<0 → invalid
 //     （返回空 vector；调用方回退旧像素打包或用 finalize 降采样）。

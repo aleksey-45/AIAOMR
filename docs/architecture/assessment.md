@@ -704,9 +704,14 @@ C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidat
 - A/B：da_shi ordered 17 页/page_001 第一图；legacy 6 页；hanabi/stay/yuai 页数 4/17/8 与
   skeleton 计数不变；P 3 页不变。
 
-## preserve 页序修复（task-77）
+## preserve 页序修复（task-77 / 2026-12 行序修正）
 
 - 复现：stay/yuai ordered_sequence purify report `pages[].source_id` = 0,1,2,3,4,3,5,4,5...（同帧页被后帧页夹开）。
 - 根因：dedupe/merge 的 kept=ref 替换让 deduped band 序列不再按 source frame 单调；cut plan 只按“连续同帧”切页。
-- 修复：preserve_input_pages + ordered 时对 deduped band 序列按 source_frame 稳定分组（帧内顺序不变）再 plan/render；页序=输入帧序，单帧可多页、每页 source_frames 唯一。
-- A/B：all V 页 source_id 单调；stay 12 页、yuai 7 页（=输入帧数，原本 17/8），skeleton 计数 30/120、16/83 不变；hanabi 4 页 13/69 不变且 PNG/skeleton 逐字节一致；da_shi 17 页 47/195；P/kletka 3 页、gallery 不变。
+- 第一次修复（task-77）：按 source_frame 稳定排序后再 plan/render —— 页不再夹开，但把“内容取自后帧的行”
+  整行挪到后面的页里，破坏了谱面顺序（yuai M26-30 排到 M31-34 之后、M44-48 排到 M49-53 之后）。
+- 现行修复：`BandRef::page_group` 记录行**首次出现**的输入帧，去重替换只换内容版本、不改页归属；
+  plan/render 按 page_group 切页（不再按内容帧排序）。内容被相邻帧完全覆盖的冗余帧不产页，计入
+  `report.dropped_frames`（与整帧路径同义）；assessment 页门按“页数+冗余帧 >= 输入帧数”校验。
+- A/B：yuai 6 页/16 systems/83 cells（原 8 页/15/78，且 recover 被误删的 64-68）、da_shi 16 页/47/199
+  （冗余帧 1）、stay 12 页/32/133、hanabi 4 页/13/69；P 扫描路径不变。

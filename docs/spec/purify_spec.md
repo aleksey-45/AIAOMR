@@ -433,6 +433,12 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 - 开关：`PurifyOptions.preserve_input_pages`（默认 true；运行期字段，不是 TOML 键）。
   旧视频滚动语料可设 false 恢复“按 page_max_side_px 跨帧打包”的旧行为。
 - 去重/覆盖逻辑保留；flush 后不把下一帧的行补回上一页。
+- 页归属（2026-12 修订）：band 序列里每条行带带 `page_group` = 该行**首次出现**的输入帧。
+  相邻帧去重可能用后帧更完整的副本替换内容版本，但页归属不跟着换；plan/render 一律按 page_group
+  切页，保证“页序=输入帧序”和“谱面行顺序”同时成立（按内容帧切页会把行挪到后面的页里）。
+- 冗余帧：内容被相邻帧完全覆盖、去重后不贡献任何行的输入帧不产页；这类帧数写入
+  `report.dropped_frames`（与整帧拼接路径的“重复帧丢弃”同义），assessment 页门按
+  “页数 + dropped_frames >= 输入帧数 / 页帧集合 + dropped_frames == 输入帧数”校验。
 - 已知语义（TODO task-67 统一归一）：band 上下留白仍按源页高 6%/5%（最小 24/18px）而不是
   staff spacing/线厚；`band.first_line - 6` 仍是固定 px。单图一页后留白随输入页高变化，
   测试 `band 留白语义` 记录当前行为。

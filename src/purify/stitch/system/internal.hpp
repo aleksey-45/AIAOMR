@@ -47,6 +47,10 @@ FrameMerge plan_frame_merge(std::span<const common::Image> images,
 struct BandRef {
     std::size_t frame{0};
     std::size_t band{0};
+    // 页分组：该行第一次进入输出序列时所属的输入帧。内容版本可能被后续帧更完整的副本替换，
+    // 但页归属必须留在首次出现的位置，否则 preserve_input_pages 下按内容帧切页会把行挪到
+    // 后面的页里、破坏谱面顺序。
+    std::size_t page_group{0};
     // 该带贴帧顶被切（y0==0）时，小节号行在上一帧里还完整：把上一帧的号行贴回上方。
     int prepend_frame{-1};
     int prepend_y0{0};
