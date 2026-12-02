@@ -7,7 +7,7 @@
 namespace aiaomr::measure::detail {
 namespace {
 
-// M-79：把“本格 + 左右邻域”扩展图的检测结果并回本格结果。只接受映射回本格后仍贴着
+// M-79：把“本格 + 左右邻域”扩展图的检测结果并回本格结果。落在邻域条里的只接受仍贴着
 // 本格左/右缘的斜线（截断斜线），避免邻格内部滑线被误绑到本格 block（bar20 回归防护）。
 void merge_margin_slides(const skeleton::MeasureCrop& crop, const common::Image& image,
                          const TabScan& scan, const ReadOptions& options,
@@ -37,9 +37,14 @@ void merge_margin_slides(const skeleton::MeasureCrop& crop, const common::Image&
         for (common::PointF& point : slide.ink) {
             point.x -= static_cast<float>(left_width);
         }
+        // 扩展图检出的斜线分两类：
+        // - 映射回本格后完全落在本格图内：墨迹属于本格，base 图漏检是 HoughLinesP 概率采样
+        //   的随机性（同像素、不同图宽会得到不同线段），直接接受；
+        // - 落在左/右邻域条里：只接受仍贴着本格边缘的截断斜线（M-79 行为，防邻格内部滑线）。
+        const bool inside_cell = slide.box.x >= 0 && slide.box.x + slide.box.width <= image.width;
         const bool touches_edge =
             slide.box.x <= 2 || slide.box.x + slide.box.width >= image.width - 2;
-        if (!touches_edge) {
+        if (!inside_cell && !touches_edge) {
             continue;
         }
         bool replaced = false;

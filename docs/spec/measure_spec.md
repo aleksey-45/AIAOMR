@@ -374,8 +374,11 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
    与 V 同刻印但非 V 实拍，V 仍无独立 truth holdout；新增 V 曲目需先评估再承诺准确率。
 4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较；
    `tab_tie_notes/tab_column_order_ok` 为记录项（视频多数 tie 不印数字，天然偏低）。
-5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录），
-   但 hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
+5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录）。
+   斜线用 `HoughLinesP`（概率采样，短/浅线对图像宽度敏感）在“本格 + 左右邻域”扩展图上再补
+   一遍：映射回本格后**完全落在本格图内**的补检线直接接受（墨迹属于本格，本格图漏检是采样
+   随机性），落在邻域条的只接受仍贴本格边缘的截断线（防邻格内部滑线误绑）。
+   hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
 6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
 
 ## 配置默认值（`configs/measure.toml`）
