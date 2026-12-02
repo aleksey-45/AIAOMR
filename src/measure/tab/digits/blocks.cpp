@@ -8,10 +8,15 @@
 
 #include "../tab_glyphs.hpp"
 
+#include <cstdio>
+#include <cstdlib>
+
 // TAB 数字块装配：块外接框、括号 tie 剥离、逐字形读 0-9/闷音 X、原因码与输出排序。
 
 namespace aiaomr::measure::detail {
-namespace { constexpr int kMaxGlyphsPerBlock = 2; }
+namespace {
+constexpr int kMaxGlyphsPerBlock = 2;
+}
 
 void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const MeasureContext& context,
                       const ReadOptions& options, std::vector<TabBlock>& blocks) {
@@ -60,8 +65,7 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
                 max_center2 = std::max(max_center2, center2);
                 heights.push_back(candidate->height);
             }
-            vertically_stacked =
-                (max_center2 - min_center2) > median_int(std::move(heights));
+            vertically_stacked = (max_center2 - min_center2) > median_int(std::move(heights));
         }
         block.tab_line_index = items.front()->line;
         if (block.tab_line_index >= 0) {
@@ -88,6 +92,14 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
                     classifier.classify(candidate->mask, candidate->width, candidate->height,
                                         options.thresholds.glyphs.accept_min,
                                         options.thresholds.glyphs.margin_min, true);
+                if (std::getenv("AIAOMR_DEBUG_TAB") != nullptr) {
+                    std::fprintf(stderr,
+                                 "[tab-glyph] box=%d,%d,%d,%d line=%d digit=%d score=%.3f "
+                                 "margin=%.3f accepted=%d paren=%d\n",
+                                 candidate->x, candidate->y, candidate->width, candidate->height,
+                                 candidate->line, match.digit, match.score, match.margin,
+                                 match.accepted ? 1 : 0, candidate->paren ? 1 : 0);
+                }
                 // 组内中部残留的括号不是品数字形：整块不猜（两端括号已在上面剥离）。
                 if (!match.accepted || candidate->paren) {
                     all_read = false;
@@ -127,6 +139,14 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
         }
         if (has_x_like && !block.readable) {
             continue; // X 候选带的误检（波浪线等）不入 evidence，避免噪声
+        }
+        if (std::getenv("AIAOMR_DEBUG_TAB") != nullptr) {
+            std::fprintf(stderr,
+                         "[tab-block] box=%d,%d,%d,%d line=%d string=%d readable=%d value=%d "
+                         "reason=%s\n",
+                         block.box.x, block.box.y, block.box.width, block.box.height,
+                         block.tab_line_index, block.string, block.readable ? 1 : 0, block.value,
+                         block.reason.c_str());
         }
         blocks.push_back(std::move(block));
     }

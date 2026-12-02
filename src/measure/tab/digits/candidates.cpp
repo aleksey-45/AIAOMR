@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -39,13 +41,38 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
                                   glyph_aspect >= kBlockAspectMin &&
                                   glyph_aspect <= kBlockAspectMax &&
                                   static_cast<double>(component.area) >= min_area;
+        // 括号判据需要形状证据（列墨迹分布），先取本连通域的 mask。
+        const std::vector<uint8_t> mask =
+            component_mask(map, static_cast<int>(index), component.x, component.y, component.width,
+                           component.height);
+        int max_column_ink = 0;
+        for (int column = 0; column < component.width; ++column) {
+            int ink = 0;
+            for (int row = 0; row < component.height; ++row) {
+                ink += mask[static_cast<std::size_t>(row) * component.width + column] != 0 ? 1 : 0;
+            }
+            max_column_ink = std::max(max_column_ink, ink);
+        }
         const bool paren =
-            is_paren_shaped(component.width, component.height, spacing, thresholds);
+            is_paren_shaped(component.width, component.height, max_column_ink, spacing, thresholds);
         // 闷音 X 比数字更宽更高（实测约 1.0x1.1 弦距），单独给一条候选带；
         // 宽扁的波浪线/连音线仍被宽高比与上限挡掉。
         const bool x_shaped =
             !glyph_shaped && !paren &&
             is_mute_candidate(component.width, component.height, component.area, spacing, min_area);
+        if (std::getenv("AIAOMR_DEBUG_TAB") != nullptr) {
+            std::fprintf(
+                stderr,
+                "[tab-cand] x=%d y=%d w=%d h=%d area=%d aspect=%.2f shaped=%d paren=%d "
+                "xlike=%d spacing=%.1f min_w=%.1f max_w=%.1f min_h=%.1f max_h=%.1f "
+                "min_area=%.1f line=%d\n",
+                component.x, band.top + component.y, component.width, component.height,
+                component.area, glyph_aspect, glyph_shaped ? 1 : 0, paren ? 1 : 0, x_shaped ? 1 : 0,
+                spacing, min_width, max_width, min_height, max_height, min_area,
+                nearest_line(tab_lines,
+                             static_cast<double>(band.top) + component.y + component.height / 2.0,
+                             max_line_distance));
+        }
         if (!glyph_shaped && !paren && !x_shaped) {
             continue;
         }
@@ -59,8 +86,7 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
         candidate.x_like = x_shaped;
         const double center_y = static_cast<double>(candidate.y) + candidate.height / 2.0;
         candidate.line = nearest_line(tab_lines, center_y, max_line_distance);
-        candidate.mask = component_mask(map, static_cast<int>(index), component.x, component.y,
-                                        component.width, component.height);
+        candidate.mask = mask;
         candidates.push_back(std::move(candidate));
     }
     return candidates;
