@@ -10,6 +10,21 @@
 
 namespace aiaomr::measure::detail::staff {
 namespace beam {
+namespace {
+
+// 梁厚实测样本会被同格里的谱线/碎片污染：非梁的相邻 stem 对在自由端高度上量到的是 1–2px
+// 谱线，样本数往往比真梁还多（yuai cell32 样本 2,2,2,2,13,2,13，中位数=2 把厚梁估成 0.1deg，
+// 梁厚/符干宽比闸随即拒掉真实横梁）。取上四分位：真梁是最厚的有效样本，单块异常最多影响一档。
+double thickness_upper_quantile(std::vector<double> values) {
+    if (values.empty()) {
+        return 0.0;
+    }
+    std::sort(values.begin(), values.end());
+    const std::size_t index = std::min(values.size() - 1, values.size() * 3 / 4);
+    return values[index];
+}
+
+} // namespace
 
 BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
                                    const std::vector<Stem>& stems,
@@ -105,7 +120,7 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         adaptive.max_pair_gap_px = std::max(adaptive.max_pair_gap_px, 1.5 * median_spacing);
     }
     if (beam_thickness.size() >= 4) {
-        const double thickness_px = median(std::vector<double>(beam_thickness));
+        const double thickness_px = thickness_upper_quantile(beam_thickness);
         const double thickness_deg = thickness_px / deg;
         adaptive.thickness_min_px =
             std::max(1.0, std::min(options.thickness_min_deg, 0.5 * thickness_deg) * deg);
@@ -121,7 +136,7 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     } else if (beam_thickness.size() >= 2) {
         // M-81：厚梁样本少（密 16 分/两音梁）时也允许 ratio 自适应；薄梁（<=0.35deg）
         // 保持原 ratio，避免 P/hanabi 变化。
-        const double thickness_px = median(std::vector<double>(beam_thickness));
+        const double thickness_px = thickness_upper_quantile(beam_thickness);
         const double thickness_deg = thickness_px / deg;
         if (thickness_deg > 0.35) {
             adaptive.ratio_max = std::max(
@@ -130,6 +145,11 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         }
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+        std::string samples_text;
+        for (const double sample : beam_thickness) {
+            samples_text += " " + std::to_string(sample);
+        }
+        std::fprintf(stderr, "[beam-samples]%s\n", samples_text.c_str());
         std::fprintf(stderr,
                      "[beam] deg=%.1f stems=%zu samples=%zu stem_px=%.1f -> min_px=%.1f "
                      "max_px=%.1f stem_deg=%.3f ratio_max=%.2f slope=%.3f min_width=%d\n",

@@ -253,6 +253,11 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。相邻 pair 梁带合并时同样用本格实测
   符干宽 `BeamAdaptive.stem_width_deg`（不再用固定 2px 折算 deg：P 归一化到 deg30 后
   2/30 会被夹到 0.08deg 下限，低于实测符干宽，ratio 闸会误拒同层带、梁数翻倍）。
+  厚梁字体（V 视频截图，实测梁厚 0.5–0.65deg）另需两条（2026-12）：
+  ① `BeamAdaptive` 的梁厚样本按**上四分位**估计而不是中位数——同格非梁相邻 stem 对会在自由端
+  高度采到 1–2px 谱线，样本数常多于真梁，中位数把厚梁估薄、ratio 上限随即误拒真实梁；
+  ② ratio 闸**只卡下限**（梁比符干还薄=量到谱线/抗锯齿），上限交给按 deg 归一化且会随实测
+  抬高的 `thickness_max_px`，避免符干 2px 量化误差把 0.6deg 的厚梁判成“过厚”。
   stem 追踪的 drift/attach/width 均为
   `*_deg × deg`（`drift_max_deg`/`attach_gap_deg`/`width_max_deg`）；M5 起断口容差
   `gap_deg{0.15}`（旧 `gap_px` 仅兼容保留，不再读取），内部 `max(1px, round(gap_deg×deg))`。

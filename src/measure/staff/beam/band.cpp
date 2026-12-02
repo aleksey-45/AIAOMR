@@ -161,13 +161,19 @@ bool build_band(std::vector<LayerColumn> columns, const cv::Mat& binary, double 
         ++adaptive.rej_thickness;
         return false;
     }
-    // 梁厚/符干宽比按 deg 归一化：视频帧会把符干量化到 1px，用 px 当基准时同一梁在 P/V
-    // 上含义不同（V 符干 2–4px）。stem_width_deg 由调用方夹在 [stem_width_min_deg,
-    // stem_width_max_deg] 内，1px 量化仍保留抗锯齿下限。
+    // 梁厚/符干宽比按 deg 归一化（符干在视频帧会量化到 1–2px，用 px 当基准同一梁在 P/V 含义不同）。
+    // 只卡下限：梁比符干还薄说明量到的是谱线/抗锯齿细线。上限由上面的 thickness_max_px 负责
+    // （deg 归一化的绝对梁厚上限，且 thick-beam 字体实测后会自动抬高），这里再卡一次上限会把
+    // V 的厚梁（0.6deg 级）按符干量化误差拒掉（yuai cell40：th=0.65deg vs 5×0.1=0.5deg）。
     if (stem_width_deg > 0.0) {
         const double thickness_deg = thickness / deg;
-        if (thickness_deg < options.thickness_min_ratio * stem_width_deg ||
-            thickness_deg > adaptive.ratio_max * stem_width_deg) {
+        if (thickness_deg < options.thickness_min_ratio * stem_width_deg) {
+            if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
+                std::fprintf(stderr,
+                             "[beam-ratio] x=[%d,%d] th=%.2f th_deg=%.3f sw_deg=%.3f min=%.3f\n",
+                             columns.front().x, columns.back().x, thickness, thickness_deg,
+                             stem_width_deg, options.thickness_min_ratio * stem_width_deg);
+            }
             ++adaptive.rej_ratio;
             return false;
         }
