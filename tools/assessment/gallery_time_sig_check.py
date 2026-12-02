@@ -22,7 +22,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_EXE = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
+sys.path.insert(0, str(ROOT / "python"))
+
+from aiaomr_assess.exe import default_exe  # noqa: E402
+
+DEFAULT_EXE = default_exe()
 GALLERY = (
     ROOT
     / "archive"

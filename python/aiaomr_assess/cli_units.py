@@ -7,13 +7,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .exe import default_exe
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
 ASSESSMENT = ROOT / "assessment"
 
 
-DEFAULT_EXE = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
+# 默认二进制由 exe.default_exe() 解析（Ninja preset 产物优先，避免误跑旧 CMake Release）。
+DEFAULT_EXE = default_exe()
 
 
 CLASSES = ("P", "V", "S")

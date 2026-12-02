@@ -6,10 +6,12 @@
   python tools/assessment/run_cli_matrix.py --compare build/tmp/cli_baseline.json
   python tools/assessment/run_cli_matrix.py --exe build/ninja/src/cli/aiaomr.exe --save ...
 
-默认跑 `--exe` 指定的二进制（缺省 build/src/cli/Release/aiaomr.exe），输出与 review
+默认跑 `--exe` 指定的二进制（缺省取 python/aiaomr_assess/exe.py 解析的当前构建产物，
+Ninja preset 优先，避免误跑旧 CMake Release），输出与 review
 都落在 build/tmp/cli_matrix 下，不创建 out/；每条命令先打印到 stderr 便于核对实际 argv。
 
-只依赖标准库；默认用 assessment/P/old_man_and_sea（单页，离线、无 AI）。
+只依赖标准库 + 仓库内 aiaomr_assess（仅用于默认 exe 解析）；默认用
+assessment/P/old_man_and_sea（单页，离线、无 AI）。
 
 比对口径：耗时字段（duration_ms/timings_ms/review_render_ms/measure_cell_ms 等任意
 `*_ms` 或键名含 duration/elapsed/timing/latency 的字段）与绝对路径（输入/输出/临时
@@ -26,7 +28,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXE = ROOT / "build" / "src" / "cli" / "Release" / "aiaomr.exe"
+sys.path.insert(0, str(ROOT / "python"))
+
+from aiaomr_assess.exe import default_exe  # noqa: E402
+
+EXE = default_exe()
 UNIT = ROOT / "assessment" / "P" / "old_man_and_sea"
 OUT = ROOT / "build" / "tmp" / "cli_matrix"
 REVIEW = OUT / "review"
