@@ -257,9 +257,7 @@ build_source_pages(const purify::PurifiedSet& purified, const skeleton::Skeleton
             source_ready[page_index] = true;
             continue;
         }
-        add_item(
-            common::ReviewItem{"content", page.content, "#00FF66", "C", std::nullopt, std::nullopt},
-            -1);
+        // 白边已由净化层裁掉，页面即内容区，不再画 content 框；只保留接缝。
         for (int seam_y : page.seams) {
             add_item(common::ReviewItem{"seam", common::Rect{0, seam_y, page.image.width, 1},
                                         "#FFD400", "S", std::nullopt, std::nullopt},

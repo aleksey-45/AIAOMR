@@ -53,9 +53,11 @@ constexpr double kMinLineThicknessPx = 1.0;
 constexpr double kMinStaffSpacingPx = 8.0;
 
 struct LineMetrics {
-    double spacing_px{0.0};    // 相邻谱线中心距中位数
-    double thickness_px{0.0};  // 谱线行连续厚度中位数
-    bool valid() const { return spacing_px > 0.0 && thickness_px > 0.0; }
+    double spacing_px{0.0};   // 相邻谱线中心距中位数
+    double thickness_px{0.0}; // 谱线行连续厚度中位数
+    bool valid() const {
+        return spacing_px > 0.0 && thickness_px > 0.0;
+    }
 };
 
 // 估算谱线/弦线间距与线厚：缩略图上按行统计暗像素比例，连续 >50% 的行为一条长横线。
@@ -68,9 +70,8 @@ LineMetrics estimate_line_metrics(const common::Image& image) {
     constexpr int kAnalysisMaxSide = 1024;
     const GrayImage gray = detail::to_gray(image);
     const int longest = std::max(gray.width, gray.height);
-    const GrayImage small = longest > kAnalysisMaxSide
-                                ? detail::downscale_gray(gray, kAnalysisMaxSide)
-                                : gray;
+    const GrayImage small =
+        longest > kAnalysisMaxSide ? detail::downscale_gray(gray, kAnalysisMaxSide) : gray;
     if (small.empty()) {
         return metrics;
     }
@@ -100,8 +101,9 @@ LineMetrics estimate_line_metrics(const common::Image& image) {
         if (done) {
             const int run = previous - run_begin + 1;
             run_rows.push_back(static_cast<double>(run));
-            centers.push_back((static_cast<double>(run_begin) +
-                               static_cast<double>(previous) + 1.0) / 2.0 * scale_y);
+            centers.push_back(
+                (static_cast<double>(run_begin) + static_cast<double>(previous) + 1.0) / 2.0 *
+                scale_y);
             if (index == line_rows.size()) {
                 break;
             }
@@ -128,7 +130,7 @@ LineMetrics estimate_line_metrics(const common::Image& image) {
 struct SplitPart {
     common::Image image;
     Mask mask;
-    std::vector<int> seams;      // 局部 y（相对本段）
+    std::vector<int> seams; // 局部 y（相对本段）
     std::vector<SystemOrigin> origins;
     int y0{0};
     int y1{0};
@@ -149,8 +151,8 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
         return one;
     };
     // 宽度超限靠切页解决不了；无 seam 也无法按页来源切。
-    if (page.image.empty() || page.image.height <= max_side ||
-        page.image.width > max_side || page.seams.empty()) {
+    if (page.image.empty() || page.image.height <= max_side || page.image.width > max_side ||
+        page.seams.empty()) {
         return whole();
     }
     std::vector<int> seams = page.seams;
@@ -180,12 +182,12 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
                 break;
             }
             if (seam_inside_band(seams[index])) {
-                continue;  // 不切进 band：跳到下一个 gap seam（无则回退整页缩放）
+                continue; // 不切进 band：跳到下一个 gap seam（无则回退整页缩放）
             }
             best = seams[index];
         }
         if (best < 0) {
-            return whole();  // 某段在下一个 seam 前已超限：切页无法满足，回退整页缩放
+            return whole(); // 某段在下一个 seam 前已超限：切页无法满足，回退整页缩放
         }
         cuts.push_back(best);
         current = best;
@@ -218,8 +220,8 @@ std::vector<SplitPart> split_by_seams(const StitchedPage& page, int max_side) {
                 continue;
             }
             SystemOrigin clipped = origin;
-            clipped.band = common::Rect{origin.band.x, top - start, origin.band.width,
-                                        bottom - top};
+            clipped.band =
+                common::Rect{origin.band.x, top - start, origin.band.width, bottom - top};
             part.origins.push_back(std::move(clipped));
         }
         part.y0 = start;
@@ -237,8 +239,8 @@ std::string page_scale_message(int old_width, int old_height, int new_width, int
                           std::to_string(new_height) + " scale=" + std::to_string(scale);
     if (before.valid()) {
         message += " line_thickness=" + std::to_string(before.thickness_px) + "px->" +
-                   std::to_string(before.thickness_px * scale) + "px staff_spacing=" +
-                   std::to_string(before.spacing_px) + "px->" +
+                   std::to_string(before.thickness_px * scale) +
+                   "px staff_spacing=" + std::to_string(before.spacing_px) + "px->" +
                    std::to_string(before.spacing_px * scale) + "px";
     } else {
         message += " line_metrics=unavailable";
@@ -246,9 +248,62 @@ std::string page_scale_message(int old_width, int old_height, int new_width, int
     return message;
 }
 
-}  // namespace
+} // namespace
 
-std::string frame_source_id(int index) { return "frame_" + pad_id(index); }
+std::string frame_source_id(int index) {
+    return "frame_" + pad_id(index);
+}
+
+void translate_system(ScoreSystem& system, int dx, int dy) {
+    system.band.x += dx;
+    system.band.y += dy;
+    system.core.x += dx;
+    system.core.y += dy;
+    for (RowLine& row : system.rows) {
+        for (float& line : row.lines) {
+            line += static_cast<float>(dy);
+        }
+    }
+}
+
+void crop_page_to_content(PurifiedPage& page, double content_margin,
+                          std::vector<PurifyWarning>& warnings) {
+    if (page.image.empty()) {
+        return;
+    }
+    const common::Rect page_rect{0, 0, page.image.width, page.image.height};
+    common::Rect box;
+    if (const auto found = detail::find_content_box(page.image, content_margin); found) {
+        box = common::intersect(found.value(), page_rect);
+    } else {
+        add_warning(warnings, "content_not_found",
+                    "content box not found; whole page kept for review", std::nullopt);
+        return;
+    }
+    if (box.empty() || (box.width >= page_rect.width && box.height >= page_rect.height)) {
+        return;
+    }
+    page.image = detail::crop_image(page.image, box);
+    if (!page.mask.empty()) {
+        page.mask = detail::crop_mask(page.mask, box);
+    }
+    std::vector<int> seams;
+    seams.reserve(page.seams.size());
+    for (const int seam : page.seams) {
+        const int y = seam - box.y;
+        if (y >= 0 && y < page.image.height) {
+            seams.push_back(y);
+        }
+    }
+    page.seams = std::move(seams);
+    for (SystemOrigin& origin : page.system_origins) {
+        origin.band.x -= box.x;
+        origin.band.y -= box.y;
+    }
+    for (ScoreSystem& system : page.systems) {
+        translate_system(system, -box.x, -box.y);
+    }
+}
 
 PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seams,
                            std::vector<SystemOrigin> origins, std::string source_id,
@@ -272,21 +327,19 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
         const int width = std::max(1, static_cast<int>(std::lround(image.width * scale)));
         const int height = std::max(1, static_cast<int>(std::lround(image.height * scale)));
         add_warning(warnings, "page_scaled",
-                    page_scale_message(old_width, old_height, width, height, scale,
-                                       metrics_before),
+                    page_scale_message(old_width, old_height, width, height, scale, metrics_before),
                     common::Rect{0, 0, old_width, old_height});
         if (metrics_before.valid()) {
             const double thickness_after = metrics_before.thickness_px * scale;
             const double spacing_after = metrics_before.spacing_px * scale;
             if (thickness_after < kMinLineThicknessPx || spacing_after < kMinStaffSpacingPx) {
-                add_warning(
-                    warnings, "page_scale_degraded",
-                    "scaled page below detection scale: line_thickness=" +
-                        std::to_string(thickness_after) + "px staff_spacing=" +
-                        std::to_string(spacing_after) + "px (min " +
-                        std::to_string(kMinLineThicknessPx) + "/" +
-                        std::to_string(kMinStaffSpacingPx) + "px)",
-                    std::nullopt);
+                add_warning(warnings, "page_scale_degraded",
+                            "scaled page below detection scale: line_thickness=" +
+                                std::to_string(thickness_after) +
+                                "px staff_spacing=" + std::to_string(spacing_after) + "px (min " +
+                                std::to_string(kMinLineThicknessPx) + "/" +
+                                std::to_string(kMinStaffSpacingPx) + "px)",
+                            std::nullopt);
             }
         }
         image = detail::resize_rgb(image, width, height);
@@ -296,8 +349,8 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
         std::vector<int> scaled_seams;
         scaled_seams.reserve(seams.size());
         for (const int seam : seams) {
-            const int value = std::clamp(static_cast<int>(std::lround(seam * scale)), 0,
-                                         std::max(0, height - 1));
+            const int value =
+                std::clamp(static_cast<int>(std::lround(seam * scale)), 0, std::max(0, height - 1));
             if (scaled_seams.empty() || scaled_seams.back() != value) {
                 scaled_seams.push_back(value);
             }
@@ -310,45 +363,25 @@ PurifiedPage finalize_page(common::Image image, Mask mask, std::vector<int> seam
         seams = std::move(scaled_seams);
         // 合并证据的 band 也要跟着缩放，否则 apply 按页坐标匹配会错位。
         for (SystemOrigin& origin : origins) {
-            origin.band =
-                detail::scale_rect(origin.band, scale, scale, width, height);
+            origin.band = detail::scale_rect(origin.band, scale, scale, width, height);
         }
     }
-    if (mask.empty() || mask.width != image.width || mask.height != image.height) {
-        if (!options.keep_page_mask) {
-            // 页面级 mask 只服务 dump/review 证据，下游层不读；不要求时直接弃掉，
-            // 避免为"全 0 的一张 W*H"再分配一次。
-            mask = Mask{};
-        } else {
-            mask = detail::resize_mask(mask, image.width, image.height);
-            if (mask.empty()) {
-                mask = detail::make_mask(image.width, image.height);
-            }
-        }
-    }
-    common::Rect content;
-    if (const auto found = detail::find_content_box(image, options.content_margin); found) {
-        content = found.value();
-    } else {
-        add_warning(warnings, "content_not_found",
-                    "content box not found; whole page kept for review", std::nullopt);
-        content = common::Rect{0, 0, image.width, image.height};
+    if (!mask.empty() && (mask.width != image.width || mask.height != image.height)) {
+        mask = detail::resize_mask(mask, image.width, image.height);
     }
     page.image = std::move(image);
-    page.content = content;
     page.mask = std::move(mask);
     page.seams = std::move(seams);
     page.source_id = std::move(source_id);
     page.system_origins = std::move(origins);
+    crop_page_to_content(page, options.content_margin, warnings);
     return page;
 }
-
 
 // 页 source_id：优先用 CLI 填的输入文件名（PurifyOptions.source_ids），
 // 单帧=文件名；同帧切页=文件名-partN；多帧连续=first..last；不连续=a+b+c。
 // 无 source_ids 时回退 frame_XXX（测试/内部调用）。
-std::string source_names_for_page(const std::vector<int>& indices,
-                                  const PurifyOptions& options,
+std::string source_names_for_page(const std::vector<int>& indices, const PurifyOptions& options,
                                   const std::string& prefix) {
     if (options.source_ids.empty()) {
         return join_source_ids(indices, prefix);
@@ -399,8 +432,7 @@ void append_stitched_pages(const StitchOutput& stitched, std::span<const int> so
                         "stitched page split by seams into " + std::to_string(parts.size()) +
                             " pages (height=" + std::to_string(stitched_page.image.height) +
                             " > max_side=" + std::to_string(max_side) + ")",
-                        common::Rect{0, 0, stitched_page.image.width,
-                                     stitched_page.image.height});
+                        common::Rect{0, 0, stitched_page.image.width, stitched_page.image.height});
         }
         std::vector<int> original_indices;
         original_indices.reserve(stitched_page.sources.size());
@@ -409,8 +441,7 @@ void append_stitched_pages(const StitchOutput& stitched, std::span<const int> so
                 original_indices.push_back(source_map[static_cast<std::size_t>(position)]);
             }
         }
-        const std::string base_source_id =
-            source_names_for_page(original_indices, options, prefix);
+        const std::string base_source_id = source_names_for_page(original_indices, options, prefix);
         for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
             if (static_cast<int>(set.pages.size()) >= max_pages) {
                 add_warning(set.report.warnings, "max_pages_exceeded",
@@ -452,4 +483,4 @@ void append_stitched_pages(const StitchOutput& stitched, std::span<const int> so
     set.report.degraded = degraded;
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

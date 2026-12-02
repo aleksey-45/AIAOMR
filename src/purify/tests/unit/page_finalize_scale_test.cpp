@@ -16,11 +16,11 @@ namespace {
 
 using aiaomr::common::Image;
 using aiaomr::purify::Mask;
+using aiaomr::purify::PurifiedSet;
 using aiaomr::purify::PurifyOptions;
 using aiaomr::purify::PurifyWarning;
-using aiaomr::purify::PurifiedSet;
-using aiaomr::purify::detail::StitchedPage;
 using aiaomr::purify::detail::append_stitched_pages;
+using aiaomr::purify::detail::StitchedPage;
 
 // 白底 + 全宽横线（模拟谱线）：thickness 行墨、间隔 spacing 行。
 Image staff_lines_page(int width, int height, int spacing, int thickness) {
@@ -53,7 +53,7 @@ PurifyOptions options_for(int max_side, bool evaluation_mode = false) {
     return options;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("页面收口：超 max_side 先按 seams 切页，不缩放", "[purify][finalize]") {
     PurifiedSet set;
@@ -67,8 +67,11 @@ TEST_CASE("页面收口：超 max_side 先按 seams 切页，不缩放", "[purif
     append_stitched_pages(stitched, source_map, "frame_", options_for(600), set);
 
     REQUIRE(set.pages.size() == 2);
-    CHECK(set.pages[0].image.height == 500);
-    CHECK(set.pages[1].image.height == 500);
+    // 切页后每页再按内容框裁白边：高度只会变小，不能超过一页的 500。
+    CHECK(set.pages[0].image.height < 500);
+    CHECK(set.pages[0].image.height > 0);
+    CHECK(set.pages[1].image.height < 500);
+    CHECK(set.pages[1].image.height > 0);
     CHECK(aiaomr::test_support::has_warning_code(set.report.warnings, "page_split"));
     CHECK_FALSE(aiaomr::test_support::has_warning_code(set.report.warnings, "page_scaled"));
     CHECK_FALSE(set.report.degraded);

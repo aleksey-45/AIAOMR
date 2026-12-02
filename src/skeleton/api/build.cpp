@@ -75,13 +75,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
                         "page " + std::to_string(page_index) + " dropped: no decodable image");
             continue;
         }
-        runtime.content = common::intersect(
-            page.content, common::Rect{0, 0, runtime.gray.width, runtime.gray.height});
-        if (runtime.content.empty()) {
-            add_warning(result, "page_dropped",
-                        "page " + std::to_string(page_index) + " dropped: no content box");
-            continue;
-        }
+        // 净化页已按内容框裁掉白边：页面坐标即内容区，整页就是检测边界。
+        runtime.content = common::Rect{0, 0, runtime.gray.width, runtime.gray.height};
         runtime.cut = detail::adaptive_cut(runtime.gray);
         std::vector<detail::ConsumedSystem> systems = detail::collect_page_systems(
             page, static_cast<int>(page_index), runtime.content, runtime.gray, runtime.cut, options,

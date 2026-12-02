@@ -76,8 +76,9 @@ struct SystemOrigin {
 };
 
 struct PurifiedPage {
-    common::Image image;        // 净化后整页，RGB 8-bit；restack=true 时是重排页
-    common::Rect content;       // 页面内的有效乐谱区域（页面坐标）
+    // 净化后整页，RGB 8-bit；已按内容框裁掉四周白边，页面坐标 = image 坐标。
+    // restack=true 时是重排页（同样裁过白边）。
+    common::Image image;
     Mask mask;                  // 与 image 同尺寸；P 类可全 0
     int index{0};               // 从 0 开始
     std::string source_id;      // 原文件名/帧号/段号（V 优先用输入文件名）

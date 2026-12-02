@@ -92,7 +92,6 @@ purify::ScoreSystem make_score_system(int index, int page, bool offset_lines) {
 purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines = false) {
     purify::PurifiedPage page;
     page.image = make_score_page();
-    page.content = common::Rect{60, 60, 640, 220};
     page.index = index;
     if (with_systems) {
         page.systems.push_back(make_score_system(1, index, offset_lines));

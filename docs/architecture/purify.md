@@ -22,8 +22,7 @@ struct Mask {
 };
 
 struct PurifiedPage {
-    Image image;              // 净化后的整页（RGB）
-    Rect content;             // 页面内的有效乐谱区域（像素，页面坐标）
+    Image image;              // 净化后的整页（RGB）；已裁白边，页面坐标=image 坐标
     Mask mask;                // 可选证据，默认空；255=UI/无证据，0=可用
     int index;                // 从 0 开始
     std::string source_id;    // 原始文件名/帧号，用于追溯
@@ -52,7 +51,7 @@ struct PurifiedSet {
 
 约定：
 
-- `content` 是页面内乐谱内容（不含黑边/UI/纯白边），供 skeleton 定位；必须落在图内。
+- 页面 `image` 已按内容框裁掉黑边/UI/纯白边：页面坐标即乐谱区域，供 skeleton 直接定位。
 - 输出 `image` 的宽高与像素格式固定（RGB、8-bit）；不保留裁剪前的坐标，除非在 `source_id` 记录。
 - 一帧输入输出一页；V/S 多帧输入可输出一页或多页；`report` 必须说明帧数/丢弃数。
 - 失败时保留原图作为 page（`warnings` 记原因），不返回空集。
@@ -110,12 +109,12 @@ src/purify/tests/api/purify_systems_api_test.cpp  # P/V/S 拼接 API 契约（�
 ### 4.1 P（纯净图片）
 
 ```
-load -> orientation -> denoise -> content_crop -> optional deskew(<=3°) -> page
+load -> orientation -> denoise -> 页收口(max_side 上限 + 内容框裁白边) -> optional deskew(<=3°) -> page
 ```
 
 - 单页/多页扫描图；不拼接、不去 UI。
 - 只修正明显倾斜（默认 >0.5° 且 ≤5°）；超过 5° 记 warning，不强转。
-- 内容框外扩 1% 安全边，避免切到谱号。
+- 内容框外扩 1% 后直接裁掉页面白边。
 
 ### 4.2 V（视频截图/长图）
 

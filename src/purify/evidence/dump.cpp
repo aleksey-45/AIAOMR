@@ -131,7 +131,7 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
                         std::string(purify_class_name(set.report.cls)) + " source=" +
                         page.source_id + " in=" + std::to_string(set.report.input_frames) +
                         " dropped=" + std::to_string(set.report.dropped_frames);
-        // 顺序：掩码填充 -> content 框 -> 接缝 -> 帧标签（与 manual_review_spec 绘制顺序一致）。
+        // 顺序：掩码填充 -> 接缝 -> 帧标签（与 manual_review_spec 绘制顺序一致）。
         for (const common::Rect& region : mask_regions_limited(page.mask, kMaxMaskRegions)) {
             common::ReviewItem item;
             item.kind = "mask";
@@ -140,12 +140,6 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
             item.label = "ui_mask";
             review.items.push_back(std::move(item));
         }
-        common::ReviewItem content;
-        content.kind = "content";
-        content.bbox = page.content;
-        content.color = "#00FF66";
-        content.label = "content";
-        review.items.push_back(std::move(content));
         // 只有带 JSON 的 review 才叠系统行标注：纯图 dump 保持轻量、不产出多余 item。
         if (options.json) {
             append_system_items(review, page);

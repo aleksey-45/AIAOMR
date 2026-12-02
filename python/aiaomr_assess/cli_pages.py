@@ -225,16 +225,16 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
     # page_001 拼贴/页序错误直接 fail，不能靠 V/S 特例混过 9/9。
     checks.update(page_semantics_checks(unit, render))
     checks.update(frame_order_checks(unit))
-    content_ok = True
+    # 净化页已按内容框裁白边（页面坐标即内容区，dump 不再有 content 字段），
+    # 这里只核对页面尺寸与 mask 尺寸一致。
+    page_size_ok = all(
+        (page.get("width") or 0) > 0 and (page.get("height") or 0) > 0 for page in pages)
     mask_ok = True
     for page in pages:
-        content = page.get("content") or [0, 0, 0, 0]
-        if content[2] <= content[0] or content[3] <= content[1]:
-            content_ok = False
         mask = page.get("mask") or {}
         if mask.get("width") != page.get("width") or mask.get("height") != page.get("height"):
             mask_ok = False
-    checks["content_box_valid"] = content_ok
+    checks["page_size_valid"] = page_size_ok
     checks["mask_size_matches"] = mask_ok
     json_dir = review_dir / "json"
     checks["review_recognition"] = any(json_dir.glob("page_*.profile.json"))

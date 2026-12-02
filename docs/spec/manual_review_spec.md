@@ -98,7 +98,6 @@ eview_render_pages）。它只覆盖画布绘制，
 
 | 对象 | 颜色 | Hex | 画法 |
 |---|---|---|---|
-| 内容框 `content` | 亮绿 | `#00FF66` | 实线 2 px |
 | UI/滚动条掩码 | 品红 | `#FF00FF` | 填充 30% + 实线 1 px |
 | 丢弃帧 | 红 | `#FF3B30` | 整帧边框 3 px + “dropped” |
 | 拼接接缝 | 黄 | `#FFD400` | 虚线 2 px |
@@ -108,7 +107,7 @@ eview_render_pages）。它只覆盖画布绘制，
 | 系统 `core` | 橙 | `#F28C28` | 实线 1 px（只描边）+ 标签 `core N` |
 | 系统行线 `rows[].lines` | 灰 | `#9E9E9E` | 1 px 横线（不填充、无标签） |
 
-> 系统行标注只在 `systems[]` 非空且 dump 带 JSON 时叠加：顺序在 `content` 之后、`seam`
+> 系统行标注只在 `systems[]` 非空且 dump 带 JSON 时叠加：顺序在 `seam`
 > 之前（先 band 描边，再 core 描边，最后逐行画 `rows[].lines` 的灰横线，不填充、不盖谱面）。
 > `mark_rows` 不单独画，band 已覆盖号行区域。行线用中灰而非半透明：review 渲染器对细线
 > 不支持 alpha，1 px 灰线是等效的低存在感画法。
@@ -182,7 +181,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
   逐行累加超过即换页。`page_001` 是排序后最前的小节行。
 - 坐标：item 在创建时就记录所属 skeleton system，重排时**按归属确定性映射**到目标行
   （1:1，不增删 item），再按 `dx=-rect.x`、`dy=dest_y0-rect.y` 平移 bbox 与 polyline/points/quad；
-  不使用"竖向重叠最大"之类的坐标启发式。整页 `content`/`seam` 归到该来源页输出顺序的第一行并
+  不使用"竖向重叠最大"之类的坐标启发式。整页 `seam` 归到该来源页输出顺序的第一行并
   夹进行矩形再平移，避免画出跨页大框。
 - item bbox 必须由平移后的几何计算（beam 的 quad、flag 的墨迹/中心线、tie/slur/滑音的折线）：
   不能把未平移的裁片坐标和页面坐标混进 min/max，否则 bbox 会跨整页并导致归行/标签错位。
@@ -287,7 +286,7 @@ review 必须按同一个顺序出图，否则 `page_XXX.<stage>.review.png` 的
 | `items[].variant` | 否 | rest 消融版本：`structure_only` / `with_templates` |
 | `items[].hook_bboxes` | 否 | rest 钩带像素框数组；无钩为空 |
 
-`kind` 枚举：`row_label`、`content`、`mask`、`seam`、`dropped_frame`、`system`、`measure`、
+`kind` 枚举：`row_label`、`mask`、`seam`、`dropped_frame`、`system`、`measure`、
 `printed_number`、`crop`、`excluded_header`、`head`、`stem`、`beam`、`flag`、`dot`、`rest`、
 `tab_digit`、`tie`、`slide`、`staff_tie`、`staff_slur`、`abstain`、`note_mapping`。
 

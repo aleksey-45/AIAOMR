@@ -676,7 +676,7 @@ C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidat
   跨帧重复行进入同一页），UI/标题是次因。
 - 新有序语料（前端强制有序图片）走 `stitch_domain=ordered_sequence` + `music_roi_trim=true`：
   拼贴前按谱线组裁掉 ROI 外标题/顶栏/底栏；ROI 内 UI 用 ui_profile/mask 抹白。
-- 回滚：`music_roi_trim=false` 恢复旧 content box 行为（P/hanabi/stay/yuai 基线逐字节不变）。
+- 回滚：`music_roi_trim=false` 恢复旧 ROI 外不裁行为（页收口仍按内容框裁白边）。
 - 旧 V 单元（P/hanabi/stay/yuai）在默认关闭下与基线逐字节一致；新语料 page_001 由 Lead 复核。
 
 ## 有序 V 页边界（2026-11-29, task-65）

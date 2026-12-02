@@ -68,12 +68,12 @@ struct ScoreSystem {             // 一条乐谱行（系统）；与 purify 内
 
 ```cpp
 struct PurifiedPage {
-    common::Image image;                 // restack=true 时是重排页；否则原页
+    common::Image image;                 // 已裁白边；restack=true 时是重排页；页面坐标=image 坐标
     std::vector<purify::ScoreSystem> systems;   // 空 = 本页未做系统识别
     bool restacked{false};                      // image 是否为“只含乐谱行”的重排页
     std::vector<common::RowKind> layout;        // 本页声明的行结构；空=按 staff+TAB 推断
     std::vector<purify::SystemOrigin> system_origins;  // 跨帧合并证据；空=无
-    // content / mask / index / source_id / seams 语义不变
+    // mask / index / source_id / seams 语义不变；裁白边后不再有 content 字段
 };
 ```
 
@@ -185,8 +185,8 @@ P/S 或单帧时 `system_origins` 为空、`merged_from` 为空、`merge_confide
 band/page/deg 直接取本契约；`rows[].lines` 默认取 `rows[].lines`（`polish_system_lines` 时
 band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。`systems` 空时走旧路径：**整集都空**
 （默认未开检测）不记 warning；显式 `systems_from_purify=false`（整次一次）或部分页缺 systems
-（每空页一次）时记 `skeleton_legacy_system_detect`。页面级 `content`/`mask` 在新页上重给
-（mask 可全 0）；`layout_rows` 与声明不一致时记 `layout_conflict`，以 purify 为准。
+（每空页一次）时记 `skeleton_legacy_system_detect`。重排页同样已裁白边、`mask` 按新页给
+（可全 0）；`layout_rows` 与声明不一致时记 `layout_conflict`，以 purify 为准。
 
 ## 7. 错误、警告与降级
 

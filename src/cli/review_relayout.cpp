@@ -234,7 +234,7 @@ std::vector<common::ReviewPage> relayout_review_pages(const std::vector<SourceRe
                     continue;
                 }
                 common::ReviewItem item = source.page.items[item_index];
-                if (item.kind == "content" || item.kind == "seam") {
+                if (item.kind == "seam") {
                     clamp_item_to_band(item, row.rect);
                 }
                 translate_review_item(item, dx, dy);

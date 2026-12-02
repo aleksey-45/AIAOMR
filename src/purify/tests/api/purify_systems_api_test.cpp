@@ -42,6 +42,9 @@ constexpr int kLineThickness = 2;
 constexpr uint8_t kWhite = 255;
 // 墨迹用深灰而不是纯黑：Otsu 对纯黑白二值图会返回 0（按“无墨迹”处理），30 与扫描页更接近。
 constexpr uint8_t kInk = 30;
+// 收口按内容框裁白边：外扩 ceil(0.01×max(200,120))=2px；ink 行范围 10..112（含线厚）→
+// 裁后页高 = (112+2) - (10-2) = 106（合成页线画满整宽，横向无白边可裁）。
+constexpr int kCroppedPageHeight = 106;
 
 common::Image make_score_page() {
     common::Image image;
@@ -55,8 +58,7 @@ common::Image make_score_page() {
     for (int line = 0; line < kStaffLines; ++line) {
         paint_line(kStaffFirstLine + line * kStaffSpacing);
     }
-    const int tab_first =
-        kStaffFirstLine + (kStaffLines - 1) * kStaffSpacing + kStaffToTabGap;
+    const int tab_first = kStaffFirstLine + (kStaffLines - 1) * kStaffSpacing + kStaffToTabGap;
     for (int line = 0; line < kTabLines; ++line) {
         paint_line(tab_first + line * kTabSpacing);
     }
@@ -72,8 +74,7 @@ common::Image make_staff_page(int line_spacing, int width, int height) {
     image.pixels.assign(image.byte_size(), kWhite);
     const int first = height / 6;
     for (int line = 0; line < kStaffLines; ++line) {
-        fill_rect(image, common::Rect{0, first + line * line_spacing, width, kLineThickness},
-                  kInk);
+        fill_rect(image, common::Rect{0, first + line * line_spacing, width, kLineThickness}, kInk);
     }
     return image;
 }
@@ -160,12 +161,11 @@ bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
     return true;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify][api][system]") {
     const auto result =
-        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP),
-                       base_options());
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), base_options());
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
     REQUIRE(set.pages.size() == 1);
@@ -174,23 +174,17 @@ TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify
     CHECK(page.restacked == false);
     CHECK(page.layout.empty());
     CHECK_FALSE(purify::detail::has_systems(set));
-    // 关闭开关时页面级字段：content 在页内、默认不产页面级 mask（只服务 dump/review
-    // 证据）、无 seams。
+    // 关闭开关时页面级字段：已按内容框裁掉白边（页面坐标即内容区，无 content 字段）、
+    // 默认不产页面级 mask（只服务 dump/review 证据）、无 seams。
     CHECK(page.image.channels == 3);
-    CHECK(page.image.width == kPageWidth);
-    CHECK(page.image.height == kPageHeight);
-    CHECK(page.content.width > 0);
-    CHECK(page.content.height > 0);
-    CHECK(page.content.x >= 0);
-    CHECK(page.content.y >= 0);
-    CHECK(page.content.x1() <= page.image.width);
-    CHECK(page.content.y1() <= page.image.height);
+    CHECK(page.image.width == kPageWidth);  // 合成页线画满整宽，横向无白边可裁
+    CHECK(page.image.height < kPageHeight); // 纵向白边被裁掉
+    CHECK(page.image.height > 0);
     CHECK(page.mask.empty());
     CHECK(page.seams.empty());
 }
 
-TEST_CASE("purify API: P 类即使 keep_page_mask 也不产页面级 mask",
-          "[purify][api][system]") {
+TEST_CASE("purify API: P 类即使 keep_page_mask 也不产页面级 mask", "[purify][api][system]") {
     purify::PurifyOptions options = base_options();
     options.keep_page_mask = true;
     const auto result =
@@ -207,8 +201,8 @@ TEST_CASE("purify API: 批量与流式的 systems 逐字段一致", "[purify][ap
     options.detect_systems = true;
     const recognition::ImageProfile profile = profile_with_rows();
 
-    const auto batch = purify::purify(
-        std::span<const common::Image>(frames.data(), frames.size()), profile, options);
+    const auto batch = purify::purify(std::span<const common::Image>(frames.data(), frames.size()),
+                                      profile, options);
     REQUIRE(batch.ok());
     purify::PurifiedSet streamed;
     for (const common::Image& frame : frames) {
@@ -248,9 +242,8 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     std::filesystem::remove_all(original_dir, ignored);
     options.original_png_dir = original_dir.string();
 
-    const auto result = purify::purify(
-        std::span<const common::Image>(frames.data(), frames.size()), profile_with_rows(),
-        options);
+    const auto result = purify::purify(std::span<const common::Image>(frames.data(), frames.size()),
+                                       profile_with_rows(), options);
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
     REQUIRE(set.pages.size() == 2);
@@ -259,13 +252,13 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     for (const purify::PurifiedPage& page : set.pages) {
         CHECK(page.restacked == true);
         CHECK(page.image.channels == 3);
-        CHECK(page.image.height <= kPageWidth);   // page_max_side_px = 200
+        CHECK(page.image.height <= kPageWidth); // page_max_side_px = 200
         REQUIRE(page.systems.size() == 1);
         const purify::ScoreSystem& system = page.systems.front();
         CHECK(system.index == expected_index++);
         CHECK(system.page == page.index);
-        // 不得切断 band：源 band 高 120，重排后仍 120；band/core/rows 都在页内。
-        CHECK(system.band.height == kPageHeight);
+        // 不得切断 band：来源页已裁白边，band 高 = 裁后内容页高；band/core/rows 都在页内。
+        CHECK(system.band.height == kCroppedPageHeight);
         CHECK(system.band.x >= 0);
         CHECK(system.band.y >= 0);
         CHECK(system.band.x1() <= page.image.width);
@@ -286,7 +279,7 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
             }
         }
     }
-    CHECK(expected_index == 3);   // index 1..2 跨页连续
+    CHECK(expected_index == 3); // index 1..2 跨页连续
 
     // original_png_dir 非空时落盘重排前的原页：张数 = 源页数。
     std::size_t original_count = 0;
@@ -319,8 +312,8 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     std::filesystem::remove_all(dump_dir, ignored);
 
     purify::PurifyOptions options = base_options();
-    const auto off = purify::purify(make_score_page(), profile_of(recognition::InputClass::kP),
-                                    options);
+    const auto off =
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
     REQUIRE(off.ok());
     purify::dump(off.value(), common::DumpOptions{dump_dir, false, true});
     // G2：detect_systems=false 时 systems 全空，不写 systems.json（输出与契约前一致）。
@@ -401,8 +394,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     ok.page_max_side_px = 8192;
     ok.min_staff_spacing_px = 20.0;
     ok.max_staff_spacing_px = 30.0;
-    const auto kept = purify::purify(make_staff_page(25, 400, 300),
-                                     profile_of(recognition::InputClass::kP), ok);
+    const auto kept =
+        purify::purify(make_staff_page(25, 400, 300), profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
     REQUIRE(kept.value().report.input_scale_events.size() == 1);
     CHECK(kept.value().report.input_scale_events.front().target_deg == 25);
@@ -412,15 +405,14 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK_FALSE(has_warning(kept.value(), "p_scale_normalized"));
 
     // 测不到 staff 5 线组 → 明确失败，不静默输出未归一化巨页。
-    const auto failed = purify::purify(make_staff_page(0, 400, 300),
-                                       profile_of(recognition::InputClass::kP), up);
+    const auto failed =
+        purify::purify(make_staff_page(0, 400, 300), profile_of(recognition::InputClass::kP), up);
     REQUIRE_FALSE(failed.ok());
     CHECK(failed.error().code == common::ErrorCode::kPurifyFailed);
     CHECK(failed.error().message.find("p_staff_spacing_unmeasurable") != std::string::npos);
 }
 
-TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化",
-          "[purify][api][scale]") {
+TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化", "[purify][api][scale]") {
     // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
     // 再按 20/8=2.5× 放大到 1000×750。若预降采样被丢弃，会按 16px 只放大 1.25×。
     purify::PurifyOptions options = base_options();
@@ -437,5 +429,7 @@ TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一
     CHECK(event.target_deg == 20);
     CHECK(event.scale == Catch::Approx(2.5));
     CHECK(result.value().pages.front().image.width == 1000);
-    CHECK(result.value().pages.front().image.height == 750);
+    // 收口按内容框裁白边：高度小于未裁前的 750，但谱线仍在页内。
+    CHECK(result.value().pages.front().image.height < 750);
+    CHECK(result.value().pages.front().image.height > 0);
 }

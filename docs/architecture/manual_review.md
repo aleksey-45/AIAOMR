@@ -132,8 +132,8 @@ assessment/review/<yyyymmddhhmm>/
 
 ```json
 {"schema_version":1,"layer":"purify","stage_dir":"night_dancer",
- "items":[{"image":"page_001.purify.review.png","kind":"content","bbox":[x0,y0,x1,y1],
-           "color":"#00FF66","label":"content","scale":1.0}]}
+ "items":[{"image":"page_001.purify.review.png","kind":"seam","bbox":[x0,y0,x1,y1],
+           "color":"#FFD400","label":"seam","scale":1.0}]}
 ```
 
 - `bbox` 用页面原生像素坐标；`image` 相对当前 song 目录（图在 unit 根，JSON 在 `json/`）；

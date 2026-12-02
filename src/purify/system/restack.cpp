@@ -10,6 +10,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "../internal/image_ops.hpp"
+#include "../page_finalize.hpp"
 #include "../warnings.hpp"
 
 namespace aiaomr::purify::detail {
@@ -20,10 +21,10 @@ constexpr uint8_t kBackgroundValue = 255;
 // 一条带在重排页上的落位。先算完所有落位（页高、页切分），再一次性分配输出图并搬像素；
 // 边搬边扩容会让每页高度依赖分配策略，破坏确定性。
 struct Placement {
-    std::size_t page{0};     // 源页在输入 span 中的下标
-    std::size_t system{0};   // 源页 systems 中的下标
-    common::Rect band;       // 已裁到源页内的 band（源页坐标）
-    int top{0};              // 在重排页上的 y0
+    std::size_t page{0};   // 源页在输入 span 中的下标
+    std::size_t system{0}; // 源页 systems 中的下标
+    common::Rect band;     // 已裁到源页内的 band（源页坐标）
+    int top{0};            // 在重排页上的 y0
 };
 
 struct OutputPage {
@@ -68,10 +69,9 @@ Result<std::vector<OrderedSystem>> collect_order(std::span<const PurifiedPage> p
         width = std::max(width, page.image.width);
         std::vector<std::size_t> order(page.systems.size());
         std::iota(order.begin(), order.end(), std::size_t{0});
-        std::stable_sort(order.begin(), order.end(),
-                         [&page](std::size_t a, std::size_t b) {
-                             return page.systems[a].band.y < page.systems[b].band.y;
-                         });
+        std::stable_sort(order.begin(), order.end(), [&page](std::size_t a, std::size_t b) {
+            return page.systems[a].band.y < page.systems[b].band.y;
+        });
         for (const std::size_t system_pos : order) {
             ordered.push_back(OrderedSystem{page_pos, system_pos});
         }
@@ -82,18 +82,18 @@ Result<std::vector<OrderedSystem>> collect_order(std::span<const PurifiedPage> p
 // 校验一条系统并裁出可搬运的 band；几何坏到无法裁像素时返回错误（不静默丢小节）。
 Result<common::Rect> placeable_band(const PurifiedPage& page, const ScoreSystem& system) {
     if (!(system.deg > 0.0f) || !std::isfinite(system.deg)) {
-        return restack_error(page_label(page) + " system index " +
-                             std::to_string(system.index) + " has non-positive deg");
+        return restack_error(page_label(page) + " system index " + std::to_string(system.index) +
+                             " has non-positive deg");
     }
     if (system.band.empty()) {
-        return restack_error(page_label(page) + " system index " +
-                             std::to_string(system.index) + " has an empty band");
+        return restack_error(page_label(page) + " system index " + std::to_string(system.index) +
+                             " has an empty band");
     }
     const common::Rect page_rect{0, 0, page.image.width, page.image.height};
     const common::Rect clipped = common::intersect(system.band, page_rect);
     if (clipped.empty()) {
-        return restack_error(page_label(page) + " system index " +
-                             std::to_string(system.index) + " band lies outside the page");
+        return restack_error(page_label(page) + " system index " + std::to_string(system.index) +
+                             " band lies outside the page");
     }
     return clipped;
 }
@@ -101,8 +101,7 @@ Result<common::Rect> placeable_band(const PurifiedPage& page, const ScoreSystem&
 // 收尾一页：页高超过 max_side_px 时补一条 restack_band_overflow。单带溢出已单独告警，
 // 这里记录实际页高（含上下留白），便于定位“留白参数把页顶爆”的情况。
 void finalize_page(OutputPage& page, int height, int width, int max_side,
-                   std::vector<OutputPage>& output_pages,
-                   std::vector<PurifyWarning>& warnings) {
+                   std::vector<OutputPage>& output_pages, std::vector<PurifyWarning>& warnings) {
     page.height = height;
     if (page.height > max_side) {
         add_warning(warnings, "restack_band_overflow",
@@ -168,8 +167,7 @@ Result<std::vector<OutputPage>> layout_pages(std::span<const PurifiedPage> pages
         page_overflow = page_overflow || overflow;
     }
     if (!current.placements.empty()) {
-        finalize_page(current, last_bottom + last_margin, width, max_side, output_pages,
-                      warnings);
+        finalize_page(current, last_bottom + last_margin, width, max_side, output_pages, warnings);
     }
     return output_pages;
 }
@@ -180,7 +178,7 @@ ScoreSystem blit(common::Image& target, std::span<const PurifiedPage> pages,
     const ScoreSystem& source = pages[place.page].systems[place.system];
     common::Image crop = crop_image(pages[place.page].image, place.band);
     if (crop.channels != 3) {
-        crop = to_rgb(crop);   // 重排页契约是 RGB 8-bit
+        crop = to_rgb(crop); // 重排页契约是 RGB 8-bit
     }
     for (int y = 0; y < crop.height; ++y) {
         const uint8_t* src = crop.row(y);
@@ -188,21 +186,14 @@ ScoreSystem blit(common::Image& target, std::span<const PurifiedPage> pages,
         std::copy(src, src + crop.stride(), dst);
     }
     ScoreSystem translated = source;
-    const int dx = place.band.x - source.band.x;
-    const int dy = place.top - place.band.y;
-    translated.band =
-        common::Rect{place.band.x, place.top, place.band.width, place.band.height};
-    translated.core.x += dx;
-    translated.core.y += dy;
-    for (RowLine& row : translated.rows) {
-        for (float& line : row.lines) {
-            line += static_cast<float>(dy);
-        }
-    }
+    // band/core/rows 统一走 page_finalize 的 translate_system（与裁白边同一份平移）；
+    // 落位 band 可能被页界裁剪过，最后按落位矩形回写。
+    translate_system(translated, place.band.x - source.band.x, place.top - source.band.y);
+    translated.band = common::Rect{place.band.x, place.top, place.band.width, place.band.height};
     return translated;
 }
 
-}  // namespace
+} // namespace
 
 Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage> pages,
                                                    const RestackParams& params,
@@ -250,4 +241,4 @@ Result<std::vector<RestackedPage>> restack_systems(std::span<const PurifiedPage>
     return result;
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

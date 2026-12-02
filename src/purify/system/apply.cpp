@@ -9,10 +9,10 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
-#include "../crop/content_box.hpp"
 #include "../internal/image_ops.hpp"
 #include "../internal/page_ops.hpp"
 #include "../mask/overlay.hpp"
+#include "../page_finalize.hpp"
 #include "../warnings.hpp"
 #include "layout.hpp"
 #include "restack.hpp"
@@ -84,7 +84,7 @@ void detect_page_systems(PurifiedPage& page, std::span<const common::RowKind> de
     for (ScoreSystem& system : page.systems) {
         system.index = next_index++;
         system.page = page.index;
-        system.source_page = page.index;   // 重排前的来源页，重排后保持不变
+        system.source_page = page.index; // 重排前的来源页，重排后保持不变
     }
 }
 
@@ -157,15 +157,8 @@ std::vector<PurifiedPage> build_restacked_pages(const PurifiedSet& original,
         page.restacked = true;
         page.layout.assign(declared.begin(), declared.end());
         page.source_id = restacked_source_id(original, page.systems);
-        if (const auto found = find_content_box(page.image, options.content_margin); found) {
-            page.content = found.value();
-        } else {
-            add_warning(warnings, "content_not_found",
-                        "restacked page " + page_label(page.index) +
-                            " has no detectable content; whole page kept",
-                        std::nullopt);
-            page.content = common::Rect{0, 0, page.image.width, page.image.height};
-        }
+        // 重排页也按内容框裁白边：systems 的 band/core/rows 跟随平移到裁剪后页坐标。
+        crop_page_to_content(page, options.content_margin, warnings);
         pages.push_back(std::move(page));
     }
     return pages;
@@ -181,7 +174,7 @@ void number_restacked_systems(std::vector<PurifiedPage>& pages) {
     }
 }
 
-}  // namespace
+} // namespace
 
 Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKind> declared,
                                  const PurifyOptions& options) {
@@ -234,4 +227,4 @@ Result<void> apply_system_layout_to_page(PurifiedPage& page,
     return {};
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

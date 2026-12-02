@@ -7,7 +7,7 @@
 
 ## 0. 范围
 
-- 输入：`purify::PurifiedSet`（净化页、content、mask、seams、source_id）与 `SkeletonOptions`。
+- 输入：`purify::PurifiedSet`（净化页（已裁白边）、mask、seams、source_id）与 `SkeletonOptions`。
 - 输出：`SkeletonResult{ScoreMeta meta; vector<MeasureCrop> measures; vector<SkeletonWarning> warnings}`。
 - 只做**结构**：系统带、显示格框/裁片、谱号/调号/拍号、P0 结构记号、印刷号/多小节休止计数；
   不读音符（归 measure 层）、不调 AI、不写 `.gp5`。

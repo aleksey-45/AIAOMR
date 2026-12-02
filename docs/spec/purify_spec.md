@@ -25,8 +25,7 @@ struct Mask {
 };
 
 struct PurifiedPage {
-    Image image;                 // RGB 8-bit，净化后整页；restack=true 时是重排页
-    Rect content;                // 页面内的有效乐谱区域
+    Image image;                 // RGB 8-bit，净化后整页；已按内容框裁掉白边，页面坐标=image 坐标
     Mask mask;                   // 可选证据：默认空；非空时与 image 同尺寸（keep_page_mask）
     int index;                   // 从 0 开始
     std::string source_id;       // 原文件名/帧号/段号
@@ -60,7 +59,7 @@ struct PurifiedSet {
 
 约束：
 
-- `content` 必须在 `image` 内，且不包含黑边/纯白边/UI。
+- 页面 `image` 已按内容框裁掉黑边/纯白边/UI：页面坐标即内容区，不再单独记录 `content` 字段。
 - 页面级 `mask` 是**可选证据**，默认不产出（`PurifyOptions::keep_page_mask=false`）：
   P 类不做 UI 检测，恒无信息；V 类拼完页后只剩 dump/review 用途。
   开启后 `mask` 与 `image` 同宽高，`mask=255` 表示该区域无证据（UI/滚动条/遮挡）。
@@ -110,14 +109,14 @@ void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
 ### 3.1 P：纯净图片
 
 ```
-orient → normalize → content_crop → deskew(可选) → page
+orient → 尺度归一化(20–30deg) → denoise → deskew(可选) → 页收口(max_side 上限 + 内容框裁白边) → page
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
 - 尺度：页内实测 staff 5 线组线距后归一到 **20–30deg**；区间内保持原尺度，区间外缩放到最近边界；`page_max_side_px` 只作物理上限。
   测不出线组/线距 <5px 直接返回 `kPurifyFailed`（`p_staff_spacing_unmeasurable`），见 §7.8.2。
 - 不产页面级 `mask`；不做 UI 检测。
-- 内容框外扩 1%；只保留乐谱区域。
+- 内容框外扩 1%，并按该框直接裁掉四周白边（页面坐标即乐谱区域）。
 - 倾斜仅在 `0.5° < |skew| ≤ 5°` 时旋转；>5° 记 `deskew_skipped`。
 
 ### 3.2 V：视频截图/长图
@@ -206,15 +205,16 @@ segments → dedupe → stitch → crop → page
 
 - 用检测灰度（彩色→白）做行/列投影；去掉黑边/纯白边/装订阴影。
 - 阈值按页面尺寸自适应；边界外扩 `content_margin`。
-- 输出 `content`；页面本身保留整页，不裁掉（裁片由 skeleton 做）。
-- 找不到内容：`E_PURIFY_FAILED`。
+- **直接裁页**：按内容框裁掉 image/mask 的白边，`seams` 与 `system_origins.band` 平移到裁剪后
+  页坐标；重排页的 `systems[]` 一并平移。裁后页面坐标即内容区，不单独记录内容框。
+- 找不到内容：`content_not_found` warning，页面保持整页。
 
 ### 4.4 deskew
 
 - 估计：行 run 的中位斜率/Hough；角度分辨率 0.01°。
 - 触发：`0.5° < |skew| ≤ 5°`；`|skew| > 5°` 不转，`deskew_skipped`。
 - 旋转：双三次，白底扩展；输出尺寸取旋转后外接框。
-- 旋转后重新算 content；`keep_page_mask` 开启时 mask 按同一变换重采样（最近邻），否则丢弃。
+- 旋转后重新算内容框并裁白边；`keep_page_mask` 开启时 mask 按同一变换重采样（最近邻），否则丢弃。
 
 ### 4.5 ui_mask
 
@@ -232,7 +232,7 @@ segments → dedupe → stitch → crop → page
 - 去重：重叠 >0.98 保留先出现帧。
 - 拼接：重叠带 5%–40%；接缝选择重叠带内投影谷底（全白行）；左右/上下边界对齐。
 - 接缝不得切过墨迹行；找不到空白行时用最低投影行，并 warning `seam_no_gap`。
-- 拼接后重新算 content 与 mask（mask 取并集）。
+- 拼接后重新算内容框并裁白边；mask 取并集后随页裁切。
 
 ## 5. 参数（`configs/purify.toml`）
 
@@ -415,13 +415,13 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   ROI = first_top − margin .. last_bottom + margin；margin = max(2×线厚, 2×线距)（顶部）/
   max(2×线厚, 1.5×线距)（底部），全部按线距比例、无固定 px。ROI 外有明显非音乐墨迹
   （标题/页眉/播放器/网页 UI）才裁；检测不到线组、ROI < 页高 1/4、ROI 外无墨迹时回退
-  content box（不裁）。
+  内容框（不做 ROI 裁切；页收口阶段仍按内容框裁白边）。
 - 检测灰度：沿用旧 Python detection_gray 思路，通道极差 > 40 的彩色像素在 ROI/线组检测时
   当白底，避免高亮/播放头/彩色按钮干扰。
 - ROI 内 UI：沿用旧 ui_profile 思路——整行暗均值条（mean<70 且暗像素>50%）与彩色 overlay
   只抹白/置 mask（`ui_profile_masked` warning），不裁穿音乐行；浅色文字条（如水印/提示条）
   目前只有部分能被现有 UI mask 覆盖，属已知残留。
-- 回滚：music_roi_trim=false 即恢复原 content box 行为（P/hanabi/stay/yuai 基线逐字节不变）。
+- 回滚：music_roi_trim=false 即恢复原内容框行为（ROI 不裁；页收口仍按内容框裁白边）。
 
 ## 7.6 有序 V 页边界：preserve_input_pages（默认开）
 
@@ -499,7 +499,8 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
   （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
 - 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 区间归一化 →
-  denoise/deskew/content；batch 与 stream（`purify_append`）同口径，事件都来自 p_flow（每页一条）。
+  denoise/deskew/页收口（物理上限 + 内容框裁白边）；batch 与 stream（`purify_append`）同口径，
+  事件都来自 p_flow（每页一条）。
 - P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；缩放时写
   `p_scale_normalized` warning（source/target/scale），精确数值从 `report.input_scale_events` 读。
 - 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
@@ -513,9 +514,9 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   `keep_page_mask` 开启时与图同尺寸。
 - 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。
 - 验收：
-  - P：内容框 IoU ≥0.95（人工框）；无黑边/白边；
+  - P：页面已裁掉黑边/白边（人工核对边界不切谱面）；
   - V/S：拼接后小节不重不漏；接缝不切音符；帧序正确；
-  - 确定性：同输入两跑 `image/content` 逐字节一致（时间字段除外）；`keep_page_mask` 时 mask 亦然。
+  - 确定性：同输入两跑 `image`（及 mask/seams/systems）逐字节一致（时间字段除外）。
 
 ## 9. 性能与依赖
 

@@ -6,11 +6,9 @@
 #include <utility>
 #include <vector>
 
-#include "crop/content_box.hpp"
 #include "deskew/estimate.hpp"
 #include "deskew/rotate.hpp"
 #include "internal/image_ops.hpp"
-#include "internal/page_ops.hpp"
 #include "normalize/color.hpp"
 #include "normalize/denoise.hpp"
 #include "normalize/orientation.hpp"
@@ -75,17 +73,16 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
             int dark = 0;
             for (int x = 0; x < width; ++x) {
                 const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-                const int luminance = channels >= 3
-                                          ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                          : pixel[0];
+                const int luminance =
+                    channels >= 3 ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
+                                  : pixel[0];
                 dark += static_cast<double>(luminance) < threshold_ratio ? 1 : 0;
             }
             weight += dark;
             weighted_sum += static_cast<long long>(dark) * end_row;
             ++end_row;
         }
-        centers.push_back(
-            static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
+        centers.push_back(static_cast<int>(weighted_sum / std::max<long long>(1, weight)));
         y = end_row;
     }
     if (centers.size() < 4) {
@@ -138,7 +135,7 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
         std::sort(tab_spacings.begin(), tab_spacings.end());
         const int tab_spacing = tab_spacings[tab_spacings.size() / 2];
         out->tab_band_ratio =
-            static_cast<double>(tab_spacing * 4) / out->staff_spacing_px;   // TAB 4 弦带高/线距
+            static_cast<double>(tab_spacing * 4) / out->staff_spacing_px; // TAB 4 弦带高/线距
     }
     return out->staff_spacing_px > 0.0;
 }
@@ -152,8 +149,8 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
         }
     }
     if (std::min(image.width, image.height) > 512) {
-        const common::Image half = detail::resize_rgb(
-            image, std::max(1, image.width / 2), std::max(1, image.height / 2));
+        const common::Image half =
+            detail::resize_rgb(image, std::max(1, image.width / 2), std::max(1, image.height / 2));
         for (const double threshold : thresholds) {
             PPageGeometry half_geometry;
             if (measure_page_geometry_once(half, threshold, &half_geometry)) {
@@ -168,8 +165,7 @@ bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
     return false;
 }
 
-Result<PurifiedPage> process_clean_page(const common::Image& frame,
-                                        const PurifyOptions& options,
+Result<PurifiedPage> process_clean_page(const common::Image& frame, const PurifyOptions& options,
                                         std::vector<PurifyWarning>& warnings,
                                         std::vector<PurifyScaleEvent>* scale_events,
                                         int frame_index) {
@@ -188,10 +184,9 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     }
     const double source_deg = geometry.staff_spacing_px;
     if (source_deg < kMinMeasurableStaffSpacingPx) {
-        return common::make_error(
-            common::ErrorCode::kPurifyFailed,
-            "p_staff_spacing_unmeasurable: measured staff spacing=" +
-                std::to_string(source_deg) + "px < 5px");
+        return common::make_error(common::ErrorCode::kPurifyFailed,
+                                  "p_staff_spacing_unmeasurable: measured staff spacing=" +
+                                      std::to_string(source_deg) + "px < 5px");
     }
     const double min_deg = options.min_staff_spacing_px;
     const double max_deg = options.max_staff_spacing_px;
@@ -225,10 +220,9 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             scale_events->push_back(std::move(event));
         }
         add_warning(warnings, "p_scale_normalized",
-                    "P scale normalized: source_deg=" +
-                        std::to_string(source_deg).substr(0, 5) + " target_deg=" +
-                        std::to_string(target_deg).substr(0, 5) + " scale=" +
-                        std::to_string(scale).substr(0, 5),
+                    "P scale normalized: source_deg=" + std::to_string(source_deg).substr(0, 5) +
+                        " target_deg=" + std::to_string(target_deg).substr(0, 5) +
+                        " scale=" + std::to_string(scale).substr(0, 5),
                     std::nullopt);
     } else {
         working = normalized.value();
@@ -245,11 +239,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
     if (options.enable_denoise) {
         detail::median_denoise(working);
     }
-    auto content = detail::find_content_box(working, options.content_margin);
-    if (!content) {
-        return content.error();
-    }
-    common::Rect box = content.value();
+    // 去斜在整页上做；内容框检测、物理上限（page_max_side）与裁白边交给共享 finalize_page，
+    // P/V 的页面收口是同一份代码。
     if (options.enable_deskew) {
         auto estimated = detail::estimate_skew_deg(working, kSkewSearchDeg);
         if (!estimated) {
@@ -262,55 +253,19 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame,
             add_warning(warnings, "deskew_skipped",
                         "skew " + std::to_string(angle) + " deg exceeds max " +
                             std::to_string(max_skew_deg) + "; page kept unrotated",
-                        box);
+                        std::nullopt);
         } else if (std::fabs(angle) > min_skew_deg) {
             auto rotated = detail::rotate_to_level(working, angle);
             if (!rotated) {
                 return rotated.error();
             }
             working = rotated.take();
-            auto rotated_content = detail::find_content_box(working, options.content_margin);
-            if (rotated_content) {
-                box = rotated_content.value();
-            } else {
-                add_warning(warnings, "content_not_found",
-                            "content box not found after deskew; whole page kept", std::nullopt);
-                box = common::Rect{0, 0, working.width, working.height};
-            }
         }
     }
-    // 旋转白底扩边会让画布重新超过 page_max_side_px；这里统一再收敛一次（不二次旋转）。
-    // content 与 image 同步缩放，保证两者在同一页面坐标下。
-    const int max_side = effective_page_max_side(options);
-    const int longest = std::max(working.width, working.height);
-    if (longest > max_side) {
-        const double shrink = static_cast<double>(max_side) / static_cast<double>(longest);
-        const int width = std::max(1, static_cast<int>(std::lround(working.width * shrink)));
-        const int height = std::max(1, static_cast<int>(std::lround(working.height * shrink)));
-        box = detail::scale_rect(
-            box, static_cast<double>(width) / static_cast<double>(working.width),
-            static_cast<double>(height) / static_cast<double>(working.height), width, height);
-        working = detail::resize_rgb(working, width, height);
-        // 缩放后重算 content 更贴近输出页；失败则保留比例缩放结果。
-        if (auto recalculated = detail::find_content_box(working, options.content_margin);
-            recalculated) {
-            box = recalculated.value();
-        }
-        if (box.empty()) {
-            box = common::Rect{0, 0, width, height};
-        }
-    }
-    if (box.empty()) {
-        box = common::Rect{0, 0, working.width, working.height};
-    }
-    PurifiedPage page;
-    page.image = std::move(working);
-    page.content = box;
-    page.source_id = frame_source_id(0);
-    return page;
+    return finalize_page(std::move(working), Mask{}, {}, {}, frame_source_id(0), options, warnings);
 }
 
-}  // namespace
+} // namespace
 
 Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
                                const PurifyOptions& options) {
@@ -322,8 +277,7 @@ Result<void> append_clean_page(PurifiedSet& sink, const common::Image& frame,
     }
     PurifiedPage purified = page.take();
     if (purified.image.width < kMinPageSidePx || purified.image.height < kMinPageSidePx) {
-        return common::make_error(common::ErrorCode::kPurifyFailed,
-                                  "page too small after purify");
+        return common::make_error(common::ErrorCode::kPurifyFailed, "page too small after purify");
     }
     purified.index = static_cast<int>(sink.pages.size());
     purified.source_id = index < options.source_ids.size()
@@ -351,4 +305,4 @@ Result<PurifiedSet> purify_pages(std::span<const common::Image> frames,
     return set;
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

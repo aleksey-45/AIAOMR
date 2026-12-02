@@ -49,7 +49,6 @@ common::Json to_json(const PurifiedSet& set) {
         entry["source_frames"] = page.source_frames;
         entry["width"] = page.image.width;
         entry["height"] = page.image.height;
-        entry["content"] = common::rect_to_json(page.content);
         std::size_t marked = 0;
         for (const uint8_t bit : page.mask.bits) {
             if (bit != 0) {
