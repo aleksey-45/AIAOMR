@@ -250,7 +250,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   不再用固定 px 基准。符干宽取两端 stem 框宽/deg 后夹在
   `[stem_width_min_deg, stem_width_max_deg]=[0.08,0.15]deg`（1px 量化时仍有抗锯齿下限），
   梁厚换算成 deg 后与 `stem_width_deg` 做 ratio 闸；成对符干最小间距改为
-  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。stem 追踪的 drift/attach/width 均为
+  `max(1px, min_pair_gap_deg*deg)`（默认 0.06deg）。相邻 pair 梁带合并时同样用本格实测
+  符干宽 `BeamAdaptive.stem_width_deg`（不再用固定 2px 折算 deg：P 归一化到 deg30 后
+  2/30 会被夹到 0.08deg 下限，低于实测符干宽，ratio 闸会误拒同层带、梁数翻倍）。
+  stem 追踪的 drift/attach/width 均为
   `*_deg × deg`（`drift_max_deg`/`attach_gap_deg`/`width_max_deg`）；M5 起断口容差
   `gap_deg{0.15}`（旧 `gap_px` 仅兼容保留，不再读取），内部 `max(1px, round(gap_deg×deg))`。
   剩余 px 仅保留为抗锯齿/扫描窗余量（±2px、`+2` band 分隔、`max(2,…)` 下限），不作语义阈值。
