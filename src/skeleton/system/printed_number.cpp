@@ -78,6 +78,7 @@ void apply_tokens(PrintedChain& chain, const std::vector<common::Rect>& boxes,
             leftovers.push_back(&token);
         }
     }
+    std::vector<double> accepted_gaps; // 本系统已锚定号的底边位置，供首格弱锚定对齐
     for (std::size_t box_index = 0; box_index < boxes.size(); ++box_index) {
         BoxPrinted& printed = chain.boxes[box_index];
         if (fill_only_empty && printed.printed > 0) {
@@ -100,6 +101,7 @@ void apply_tokens(PrintedChain& chain, const std::vector<common::Rect>& boxes,
         if (chosen) {
             printed.printed = chosen->value;
             printed.confidence = static_cast<float>(chosen->min_score);
+            accepted_gaps.push_back(chosen->gap_deg);
         } else if (fallback && printed.reason.empty()) {
             printed.reason = describe_box_reason(*fallback, scale);
         }
@@ -107,10 +109,24 @@ void apply_tokens(PrintedChain& chain, const std::vector<common::Rect>& boxes,
 
     // ② 首格：号印在 header 右缘而非小节线上（SystemCore 无 header 右缘证据），
     // 用"该格内最可信的合法号"作弱锚定；无法区分时保持 0（不硬猜）。
+    // 同系统已读号的底边位置（gap_deg）稳定（P 页实测 0.45–0.51deg）；谱面上方的章节标题/
+    // 文字碎片也可能过字号与模板闸、读成单个数字，但底边离谱线上线远得多（实测 2.6deg）。
+    // 所以先按与同系统中位 gap 的接近程度选，再按模板分；没有同系统样本时退回模板分。
     if (!chain.boxes.empty() && chain.boxes.front().printed == 0) {
         const double cell_end = boxes.size() > 1 ? static_cast<double>(boxes[1].x)
                                                  : static_cast<double>(boxes[0].x1());
+        double median_gap = 0.0;
+        const bool has_median_gap = !accepted_gaps.empty();
+        if (has_median_gap) {
+            std::vector<double> sorted_gaps = accepted_gaps;
+            const std::size_t middle = sorted_gaps.size() / 2;
+            std::nth_element(sorted_gaps.begin(),
+                             sorted_gaps.begin() + static_cast<std::ptrdiff_t>(middle),
+                             sorted_gaps.end());
+            median_gap = sorted_gaps[middle];
+        }
         const Token* chosen = nullptr;
+        double chosen_gap_distance = 0.0;
         for (const Token* token : leftovers) {
             if (token->center_x < boxes[0].x + thresholds.printed.first_cell_inset_deg * deg ||
                 token->center_x >= cell_end) {
@@ -120,8 +136,14 @@ void apply_tokens(PrintedChain& chain, const std::vector<common::Rect>& boxes,
                 token->gap_deg > scale.band_max_gap_deg || !token->size_ok || token->value <= 0) {
                 continue;
             }
-            if (!chosen || token->min_score > chosen->min_score) {
+            const double gap_distance =
+                has_median_gap ? std::abs(token->gap_deg - median_gap) : 0.0;
+            if (chosen == nullptr ||
+                (has_median_gap && gap_distance < chosen_gap_distance - 1e-9) ||
+                (std::abs(gap_distance - chosen_gap_distance) <= 1e-9 &&
+                 token->min_score > chosen->min_score)) {
                 chosen = token;
+                chosen_gap_distance = gap_distance;
             }
         }
         if (chosen) {
