@@ -715,3 +715,14 @@ C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidat
   `report.dropped_frames`（与整帧路径同义）；assessment 页门按“页数+冗余帧 >= 输入帧数”校验。
 - A/B：yuai 6 页/16 systems/83 cells（原 8 页/15/78，且 recover 被误删的 64-68）、da_shi 16 页/47/199
   （冗余帧 1）、stay 12 页/32/133、hanabi 4 页/13/69；P 扫描路径不变。
+
+## staff truth 显示格 ↔ 小节映射（2026-12 修复）
+
+- 问题：`staff.py::cell_to_bar` 只用 skeleton 读出的 `printed` 号再顺序补号。视频/压缩谱面里
+  印刷号大多读不出，还会把多小节休止符（"2"）误读成小节号，加上多小节休止把 N 小节压成 1 格，
+  映射会整体错位：hanabi 69 个显示格被映射到 1–19/52–70/71–96，truth 的 20–51、97–107 被报成
+  `missing bars`，`head_recall 115/303`、`extra 43` 全是错位比较的假象（review 图本身是完整的）。
+- 修复：truth 与 skeleton 的显示格同源（同一套显示序、含多小节休止压缩），**数量一致时按顺序
+  一一对应**；truth 只覆盖部分显示格（old_man 的 scope 子集）时回退到 printed/顺序推。
+- 结果：hanabi staff 全对（heads 303/303、extra 0、bars 69/69），assessment 9/9 pass；P 各单元
+  数值不变。教训：多小节休止/印刷号乱码的语料不能靠“读号+补号”建立 truth 映射。

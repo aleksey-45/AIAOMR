@@ -160,3 +160,34 @@ def test_counts_record_only_when_not_gated() -> None:
     assert result["count_mismatch"]
     assert result["metrics"]["counts_mismatch_bars"]["status"] == "record"
 
+
+def test_cell_to_bar_maps_display_cells_by_order_with_multirest_jumps() -> None:
+    """多小节休止压缩时印刷号会跳号（16,17,33,45）：truth 与显示格同源，按顺序映射。"""
+    truth = {"bars": [_bar(16, []), _bar(17, []), _bar(33, []), _bar(45, [])]}
+    skeleton = {"measures": [{"index": index, "printed": 0} for index in (1, 2, 3, 4)]}
+    assert staff.cell_to_bar(skeleton, truth) == {1: 16, 2: 17, 3: 33, 4: 45}
+
+
+def test_cell_to_bar_falls_back_to_printed_for_scope_subset_truth() -> None:
+    """truth 只覆盖部分显示格（old_man 的 scope 子集）时不能按顺序硬映射。"""
+    truth = {"bars": [_bar(5, [])]}
+    skeleton = {"measures": [{"index": 1, "printed": 3},
+                             {"index": 2, "printed": 50},
+                             {"index": 3, "printed": 0}]}
+    assert staff.cell_to_bar(skeleton, truth) == {1: 3, 2: 50, 3: 51}
+
+
+def test_evaluate_multirest_compressed_truth_not_reported_missing() -> None:
+    """hanabi 回归：印刷号乱码/跳号时按显示序映射，不得把压缩小节报成 missing bars。"""
+    truth, skeleton, staff_dump = _dump_fixture()
+    bar = _bar(16, [_beat("quarter", 960)] * 4)
+    truth["bars"] = [dict(bar, index=16), dict(bar, index=33)]  # reality 中间有 12 小节休止
+    skeleton["measures"] = [
+        {"index": 1, "printed": 2, "system": 1, "box": [0, 50, 400, 300]},  # 休止符 "2" 误读
+        {"index": 2, "printed": 0, "system": 1, "box": [0, 50, 400, 300]},
+    ]
+    second_cell = dict(staff_dump["cells"][0], index=2)
+    staff_dump["cells"] = [staff_dump["cells"][0], second_cell]
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    assert not any("missing bars" in item for item in result["failures"]), result["failures"]
+

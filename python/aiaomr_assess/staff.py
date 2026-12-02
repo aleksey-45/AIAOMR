@@ -102,10 +102,25 @@ def expected_signs(bar: dict) -> Counter:
     return signs
 
 
-def cell_to_bar(skeleton: dict) -> dict[int, int]:
+def cell_to_bar(skeleton: dict, truth: dict | None = None) -> dict[int, int]:
+    """显示格 → truth 小节号。
+
+    优先按显示顺序一一对应：truth 与 skeleton 的显示格同源（含多小节休止压缩，
+    印刷号会跳号/被压成一条多小节休止），数量一致时 zip 就是真值映射。靠读印刷号
+    再补顺序会在印刷号读错（hanabi 把多小节休止符 "2" 读成小节号 2）或跳号时产生假
+    "missing bars"（曾把 hanabi 报成缺 20–51、97–107，实际 69 格覆盖了整段）。
+    truth 只覆盖部分显示格时（old_man 的 scope 子集）回退到印刷号/顺序推。
+    """
+    measures = sorted(skeleton["measures"], key=lambda item: item["index"])
+    truth_bars = list((truth or {}).get("bars") or [])
+    if truth_bars and len(truth_bars) == len(measures):
+        return {
+            int(measure["index"]): int(bar["index"])
+            for measure, bar in zip(measures, truth_bars, strict=True)
+        }
     mapping: dict[int, int] = {}
     previous = 0
-    for measure in sorted(skeleton["measures"], key=lambda item: item["index"]):
+    for measure in measures:
         printed = measure.get("printed") or 0
         bar = int(printed) if printed else previous + 1
         mapping[measure["index"]] = bar
@@ -341,7 +356,7 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
     systems = {int(system["index"]): system for system in skeleton["systems"]}
     measures = {int(measure["index"]): measure for measure in skeleton["measures"]}
     cells = {int(cell["index"]): cell for cell in staff_dump["cells"]}
-    bars = cell_to_bar(skeleton)
+    bars = cell_to_bar(skeleton, truth)
     bar_to_cell = {bar: cell for cell, bar in bars.items()}
     expected_by_bar = expected_counts(truth)
 
