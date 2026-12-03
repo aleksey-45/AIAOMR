@@ -219,8 +219,9 @@ TemplateScore score_at(const cv::Mat& binary, const std::vector<std::vector<uint
 bool accepts(const TemplateScore& score) {
     // 容差形状门。实测真字形（含实扫/视频帧）coverage=1.0、precision 0.84–0.97、
     // score 0.91–0.97；十六分休止上钩等同形局部 precision 0.75–0.77、score 0.86–0.87。
-    // 因此 precision 与 score 同时设硬门，保留约 0.03 的间隔。
-    return score.coverage >= 0.85 && score.precision >= 0.80 && score.score >= 0.88;
+    // 视频帧降采样后真字形 precision 可低至 0.78、score 仍 >= 0.88；因此 precision
+    // 设 0.78，与同形上钩的 0.77 留 0.01 间隔，score 独立卡 0.88 防误收。
+    return score.coverage >= 0.85 && score.precision >= 0.78 && score.score >= 0.88;
 }
 
 bool accepts_hook(const TemplateScore& score) {
@@ -250,15 +251,32 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
         return hits;
     }
     const RestTemplateMasks masks = build_rest_masks(tmpl);
+    const auto gate = [low_hook](const TemplateScore& score) {
+        return low_hook ? accepts_low_hook(score) : accepts(score);
+    };
     for (int x = 0; x + w <= binary.cols; ++x) {
         TemplateScore score = score_at(binary, tmpl, x, y);
-        const bool accepted =
-            low_hook ? accepts_low_hook(score) : accepts(score);
+        if (!gate(score)) {
+            for (const int dy : {-2, 2, -1, 1}) {
+                const int candidate_y = y + dy;
+                if (candidate_y < 0 || candidate_y + h > binary.rows) {
+                    continue;
+                }
+                const TemplateScore candidate = score_at(binary, tmpl, x, candidate_y);
+                if (gate(candidate)) {
+                    score = candidate;
+                    break;
+                }
+                if (candidate.score > score.score) {
+                    score = candidate;
+                }
+            }
+        }
         score.raw_score = score.score;
-        if (!accepted) {
+        if (!gate(score)) {
             // raw 容差形状门不过时，用加权 ZNCC 复核：附着谱线/符干/beam 的休止仍可过；
             // raw 分保留在 raw_score 供诊断/回退。
-            score.weighted_ncc = rest_weighted_zncc(binary, masks, x, y);
+            score.weighted_ncc = rest_weighted_zncc(binary, masks, x, score.y);
             const bool rescue = score.weighted_ncc >= kRestRescueWzMin &&
                                 score.coverage >= 0.80 && score.precision >= 0.55;
             if (!rescue) {

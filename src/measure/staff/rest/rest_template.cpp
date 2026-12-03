@@ -175,24 +175,6 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureCrop& crop,
         }
     }
     const double scale = static_cast<double>(crop.deg) / 17.0;
-    const auto near_note_x = [&](const TemplateScore& hit) {
-        if (symbols == nullptr) {
-            return false;
-        }
-        const double center_x = hit.x + hit.w / 2.0;
-        const double radius = std::max(hit.w * 0.75, 0.6 * crop.deg);
-        for (const NoteHead& head : symbols->noteheads) {
-            if (std::abs(static_cast<double>(head.cx) - center_x) <= radius) {
-                return true;
-            }
-        }
-        for (const Stem& stem : symbols->stems) {
-            if (std::abs(static_cast<double>(stem.x) - center_x) <= radius) {
-                return true;
-            }
-        }
-        return false;
-    };
     const int quarter_w = std::max(3, static_cast<int>(std::lround(kQuarterW * scale)));
     const int quarter_h = std::max(3, static_cast<int>(std::lround(kQuarterH * scale)));
     const int eighth_w = std::max(3, static_cast<int>(std::lround(kEighthW * scale)));
@@ -222,13 +204,13 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureCrop& crop,
         return false;
     };
     for (const TemplateScore& hit : scan_line(binary, quarter, middle, true)) {
-        if (near_note_x(hit) || on_multi(hit)) {
+        if (on_multi(hit)) {
             continue;
         }
         rests.push_back(make_rest(RestKind::kQuarter, hit, binary, lines, hit.score));
     }
     for (const TemplateScore& hit : scan_line(binary, eighth, second_lowest, false)) {
-        if (near_note_x(hit) || on_multi(hit)) {
+        if (on_multi(hit)) {
             continue;
         }
         rests.push_back(make_rest(RestKind::kEighth, hit, binary, lines, hit.score));
