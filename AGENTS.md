@@ -99,6 +99,9 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
   `recognition → purify → skeleton → measure → writers`，`cli` 只依赖五层 public API。
 - 每层一个 public 头（`include/aiaomr/<layer>/api.hpp`）；内部头放 `src/<layer>/`，不跨层暴露。
 - `common/` 只放值类型、`Result<T>`、`Error`、`Image`、`Rect`、JSON 工具；不放业务逻辑。
+- 子目录 = 子域：同族 ≥3 个文件且需要独立内部头/测试缝才建目录；≤2 个并回父目录；
+  父目录直接平铺的源文件 ≤15 个。`tools/check_layers.py` 强制平铺数、单文件空壳目录与跨层 include；
+  子域内部头仍只在层内使用，不跨层暴露。
 - 新增层/子模块先改 outline，再写代码；不要在实现里偷偷加“小层”。
 
 ### 3.2 C++ 风格

@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 
 import pytest
-from aiaomr_assess import cli
+from aiaomr_assess.cli import cli
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -306,7 +306,7 @@ def test_frame_order_semantics() -> None:
 
 
 def test_report_shows_page_gate_section() -> None:
-    from aiaomr_assess import report as report_mod
+    from aiaomr_assess.report import report as report_mod
     unit = {"class": "V", "id": "u", "status": "pass", "mode": "measure",
             "checks": {"page_gate_ok": True, "frame_order_gate_ok": True,
                         "page_semantics_mode": "ordered_scroll",

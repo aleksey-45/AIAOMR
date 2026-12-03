@@ -8,7 +8,7 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "../system/marks_common.hpp"
+#include "../system/common.hpp"
 
 // 签名字形检测的几何 helper（从 measure_signatures.cpp 拆出，保持单文件 <500 行）：
 // 字形页面框、F 谱号点对扫描、粘连调号簇的连通域/竖笔兜底。

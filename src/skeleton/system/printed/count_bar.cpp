@@ -1,4 +1,4 @@
-#include "../printed_chain.hpp"
+#include "chain.hpp"
 
 #include <algorithm>
 #include <cmath>

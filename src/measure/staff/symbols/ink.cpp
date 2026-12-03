@@ -6,7 +6,7 @@
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 
-#include "../accidental_scan.hpp"
+#include "../marks/accidental_scan.hpp"
 #include "../staff_common.hpp"
 
 namespace aiaomr::measure::detail::staff {

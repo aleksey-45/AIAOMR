@@ -10,7 +10,7 @@ AIAOMR_REST_TMPL_DEBUG=<dir> 导出 `crop_XX.match.png`（255=墨），再指定
         --quarter-binary <dir>/crop_19.match.png --quarter-box 51,46,18,51 \
         --eighth-binary <dir>/crop_20.match.png --eighth-box 156,61,17,28 \
         --staff-lines 37,54,71,88,105 \
-        --out src/measure/staff/rest_template_data.inc
+        --out src/measure/staff/rest/rest_template_data.inc
 """
 
 from __future__ import annotations

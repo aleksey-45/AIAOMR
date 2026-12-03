@@ -2,7 +2,7 @@
 
 #include <vector>
 
-#include "digits/internal.hpp"
+#include "tab_digits_internal.hpp"
 
 // M3-TAB：TAB 数字块扫描。参考旧 v0 archive/.../locate/tab/{digit_scan,digit_read,slides}.py，
 // 判据按新页实测复核（P 页 TAB 弦距实测 30/35/53 px，V/hanabi 视频帧实测 26 px）。要点：

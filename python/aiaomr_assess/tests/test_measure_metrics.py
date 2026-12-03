@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import measure as measure_mod
-from aiaomr_assess import measure_expected as measure_expected_loader
-from aiaomr_assess import measure_truth as measure_truth_loader
+from aiaomr_assess.measure import measure as measure_mod
+from aiaomr_assess.measure import measure_expected as measure_expected_loader
+from aiaomr_assess.measure import measure_truth as measure_truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
 PNG_1X1 = base64.b64decode(
@@ -535,7 +535,7 @@ def test_tab_slide_notes_real_old_man_expected_perfect_dump_passes(tmp_path: Pat
 
 
 def test_report_measure_table_has_tab_slide_column() -> None:
-    from aiaomr_assess import report as report_mod
+    from aiaomr_assess.report import report as report_mod
 
     def measure_unit(unit_id: str, slide_metric: dict, cls: str = "P") -> dict:
         return {

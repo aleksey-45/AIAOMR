@@ -25,10 +25,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
-from aiaomr_assess import expected as expected_loader
-from aiaomr_assess import measure_expected as measure_expected_loader
-from aiaomr_assess import measure_truth as measure_truth_loader
-from aiaomr_assess import truth as truth_loader
+from aiaomr_assess.core import expected as expected_loader
+from aiaomr_assess.measure import measure_expected as measure_expected_loader
+from aiaomr_assess.measure import measure_truth as measure_truth_loader
+from aiaomr_assess.truth import truth as truth_loader
 
 ASSESSMENT = ROOT / "assessment"
 CLASSES = ("P", "V", "S")

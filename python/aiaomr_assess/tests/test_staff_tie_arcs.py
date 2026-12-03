@@ -5,8 +5,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from aiaomr_assess import report as report_mod
-from aiaomr_assess import staff
+from aiaomr_assess.report import report as report_mod
+from aiaomr_assess.staff import staff
 
 ROOT = Path(__file__).resolve().parents[3]
 

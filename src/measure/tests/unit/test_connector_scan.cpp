@@ -9,7 +9,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
-#include "../../staff/connector_scan.hpp"
+#include "../../staff/marks/connector_scan.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;

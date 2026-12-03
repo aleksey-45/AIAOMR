@@ -14,7 +14,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
-#include "../../staff/beam_scan.hpp"
+#include "../../staff/beam/beam_scan.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;

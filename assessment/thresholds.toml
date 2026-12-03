@@ -18,7 +18,7 @@ measure_count_exact = true
 tab_note_f1 = 0.95      # 新弹响 (cell,string,fret) 多重集 F1；P 硬门
 fabrication = 0         # actual 非 tied 音不在 expected 新弹响集合内的数量；P 硬门
 measure_coverage = 1.00 # 非 abstain 显示格 / expected cells（空列/休止/多小节格也算 covered）；P 硬门
-# rest_* 由 python/aiaomr_assess/rests.py 读取；缺省值与 DEFAULT_REST_THRESHOLDS 一致。
+# rest_* 由 python/aiaomr_assess/staff/rests.py 读取；缺省值与 DEFAULT_REST_THRESHOLDS 一致。
 rest_glyph_f1 = 0.95
 rest_cell_exact = 0.90
 rest_fabrication = 0

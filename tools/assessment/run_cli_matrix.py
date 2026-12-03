@@ -6,7 +6,7 @@
   python tools/assessment/run_cli_matrix.py --compare build/tmp/cli_baseline.json
   python tools/assessment/run_cli_matrix.py --exe build/ninja/src/cli/aiaomr.exe --save ...
 
-默认跑 `--exe` 指定的二进制（缺省取 python/aiaomr_assess/exe.py 解析的当前构建产物，
+默认跑 `--exe` 指定的二进制（缺省取 python/aiaomr_assess/core/exe.py 解析的当前构建产物，
 Ninja preset 优先，避免误跑旧 CMake Release），输出与 review
 都落在 build/tmp/cli_matrix 下，不创建 out/；每条命令先打印到 stderr 便于核对实际 argv。
 
@@ -30,7 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
-from aiaomr_assess.exe import default_exe  # noqa: E402
+from aiaomr_assess.core.exe import default_exe
 
 EXE = default_exe()
 UNIT = ROOT / "assessment" / "P" / "old_man_and_sea"

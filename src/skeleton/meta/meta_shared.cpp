@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "../system/marks_common.hpp"
+#include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {
 

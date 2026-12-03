@@ -10,9 +10,9 @@ import shutil
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import expected as expected_loader
-from aiaomr_assess import skeleton as skeleton_mod
-from aiaomr_assess import truth as truth_loader
+from aiaomr_assess.core import expected as expected_loader
+from aiaomr_assess.skeleton import skeleton as skeleton_mod
+from aiaomr_assess.truth import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
 BASE_DUMP = ROOT / "build" / "tmp" / "s2base"

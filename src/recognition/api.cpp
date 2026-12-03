@@ -9,7 +9,7 @@
 #include "classify/cache.hpp"
 #include "classify/client.hpp"
 #include "classify/parse.hpp"
-#include "classify/prompt.hpp"
+#include "classify/prompt/prompt.hpp"
 #include "classify/thumbnail.hpp"
 #include "evidence/dump.hpp"
 #include "layout/fallback.hpp"

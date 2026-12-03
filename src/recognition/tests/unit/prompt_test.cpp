@@ -9,7 +9,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "../../classify/parse.hpp"
-#include "../../classify/prompt.hpp"
+#include "../../classify/prompt/prompt.hpp"
 #include "../test_helpers.hpp"
 
 namespace {

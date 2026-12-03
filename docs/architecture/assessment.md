@@ -110,21 +110,21 @@ assessment/<P|V|S>/<song_ascii>/
 
 ```
 python/aiaomr_assess/                # assessment 编排/评分 Python 包（业务在 C++ 五层）
-  __main__.py                        # python -m aiaomr_assess -> cli.main
-  cli.py                             # 运行器主入口：发现 ready 单元 -> 调 CLI -> 评分 -> report
-  cli_prepare.py / cli_units.py      # 参数解析、单元发现与 manifest/stitch_domain 校验
-  cli_run.py / cli_measure.py / cli_skeleton.py
+  __init__.py / __main__.py          # python -m aiaomr_assess -> cli.cli.main
+  cli/                               # 运行器入口与 CLI 编排
+    cli.py                           # 运行器主入口：发现 ready 单元 -> 调 CLI -> 评分 -> report
+    cli_prepare.py / cli_units.py    # 参数解析、单元发现与 manifest/stitch_domain 校验
+    cli_run.py / cli_measure.py / cli_skeleton.py
                                      # 调 aiaomr run、purify/measure/smoke/skeleton 单元执行
-  cli_measure_review.py / cli_pages.py / cli_notes.py / cli_io.py
+    cli_measure_review.py / cli_pages.py / cli_notes.py / cli_io.py
                                      # measure review 写出、页语义检查、notes、JSON/路径小工具
-  truth.py / measure_truth*.py / expected.py / measure_expected.py
-                                     # GP5 truth 与 expected/{skeleton,measure} 加载/冻结校验
-  staff.py / skeleton*.py / measure*.py / rests*.py
-                                     # 各层指标与硬门（measure 含 audit record-only 指标）
-  audit_truth.py / stitch_truth.py / beam_truth.py / flag_truth.py
-                                     # 小集 truth schema 加载/校验
-  eval_harness.py / harness_*.py     # V/P audit+stitch 统一 harness（--dump-root，dev/holdout 聚合）
-  report*.py                         # report.json + report.md 渲染/写出
+  core/                              # exe 解析、expected 加载等共享基础
+  truth/                             # GP5 truth 加载、audit/stitch truth 校验
+  staff/                             # staff/rest/beam/flag 指标与 truth
+  measure/                           # measure 指标、dump、expected/truth 冻结
+  skeleton/                          # skeleton 指标、dump、eval
+  report/                            # report.json + report.md 渲染/写出
+  harness/                           # V/P audit+stitch 统一 harness（--dump-root，dev/holdout 聚合）
   tests/                             # 评分器自身 pytest（conftest.py + test_*.py）
 tools/assessment/
   run_assessment.py                  # 入口：python tools/assessment/run_assessment.py
@@ -207,7 +207,7 @@ aiaomr run --input assessment/P/night_dancer/images \
 | writers | `.gp5` + `roundtrip.json` | truth + audit | roundtrip、audit 0/0、note/tick 差异 |
 
 staff truth 门：manifest 写 `staff_truth.truth`（相对单元目录）的单元在 `--until measure` 下走
-staff 模式：CLI 跑完整 measure，再用 truth 逐小节核对（`python/aiaomr_assess/staff.py`）。
+staff 模式：CLI 跑完整 measure，再用 truth 逐小节核对（`python/aiaomr_assess/staff/staff.py`）。
 当前接线的单元与门禁范围：
 
 | 单元 | 符头/空心 | 符干/横梁/符尾计数 | 临时记号 |
@@ -367,7 +367,7 @@ stitch 用相邻帧裁片内容与 `purify report` 的 frame/band 引用核验�
 命令（固定 detection dump，M3 只比较 dump 差异）：
 
 ```bash
-PYTHONPATH=python .venv/Scripts/python.exe -m aiaomr_assess.eval_harness \
+PYTHONPATH=python .venv/Scripts/python.exe -m aiaomr_assess.harness.eval_harness \
   --dump-root build/tmp/eval_fixed \
   --json-out build/tmp/eval_fixed/baseline.json \
   --md-out build/tmp/eval_fixed/baseline.md

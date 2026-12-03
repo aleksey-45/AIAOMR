@@ -1,4 +1,4 @@
-#include "../head_scan.hpp"
+#include "head_scan.hpp"
 
 #include "internal.hpp"
 

@@ -7,7 +7,7 @@
 
 #include "catch_amalgamated.hpp"
 
-#include "paths.hpp"
+#include "core/paths.hpp"
 
 namespace fs = std::filesystem;
 

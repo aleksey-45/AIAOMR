@@ -10,7 +10,7 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../internal/image.hpp"
-#include "../system/marks_common.hpp"
+#include "../system/common.hpp"
 
 namespace aiaomr::skeleton::detail {
 

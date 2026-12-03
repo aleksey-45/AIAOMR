@@ -1,0 +1,278 @@
+"""参数解析、汇总与 expected/truth 预加载（从 cli.py 拆出）。"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+from ..core import expected as expected_loader
+from ..measure import measure_expected as measure_expected_loader
+from ..measure import measure_truth as measure_truth_loader
+from ..truth import truth as truth_loader
+from .cli_units import (
+    DEFAULT_EXE,
+    EXIT_BAD_ARGS,
+    EXIT_FAILED,
+    EXIT_OK,
+    EXIT_TOOL_ERROR,
+    UNTIL_CHOICES,
+    Unit,
+)
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    """把 argparse 的参数错误映射为退出码 3（0 pass / 1 fail / 2 tool / 3 args）。"""
+
+    def error(self, message: str):
+        self.print_usage(sys.stderr)
+        print(f"{self.prog}: error: {message}", file=sys.stderr)
+        raise SystemExit(EXIT_BAD_ARGS)
+
+
+def build_parser() -> ArgumentParser:
+    parser = ArgumentParser(description="run truth-bearing assessment units")
+    parser.add_argument("--set", default=None,
+                        help="unit class directory such as assessment/P (default: all)")
+    parser.add_argument("--case", default=None, help="single unit id")
+    parser.add_argument("--exe", default=str(DEFAULT_EXE))
+    parser.add_argument("--until", default="purify", choices=UNTIL_CHOICES,
+                        help="purify (default, M1 smoke) | skeleton | measure (M3)")
+    parser.add_argument("--out", default=None,
+                        help="dump root; default: temporary dir under build/tmp, removed at exit")
+    parser.add_argument("--keep-out", action="store_true",
+                        help="keep the default temporary dump root and run2 dir")
+    parser.add_argument("--no-deterministic", action="store_true",
+                        help="skip second skeleton run (deterministic metric -> pending)")
+    parser.add_argument("--review-root", default=None)
+    parser.add_argument("--report", default=None,
+                        help="report path; default: <review-root>/report.json or <out>/report.json")
+    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--jobs", type=int, default=1,
+                        help="并行跑几个 unit（默认 1；>1 时子进程 AIAOMR_THREADS 自动下调）")
+    parser.add_argument("--formal", action="store_true",
+                        help="正式模式：只要产出最终 .gp5 就不判 fail/pending，内部门问题降级为 warnings")
+    parser.add_argument("--json", action="store_true")
+    return parser
+
+
+def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
+    """index.json 每单元摘要：status + measure 关键指标（含 record 项 observed）。"""
+    measure = unit.get("measure") or {}
+    metrics = measure.get("metrics") or {}
+
+    def metric_summary(name: str) -> dict[str, Any] | None:
+        metric = metrics.get(name)
+        if not metric:
+            return None
+        return {
+            "status": metric.get("status"),
+            "observed": metric.get("observed"),
+            "gate": bool(metric.get("gate")),
+            "value": metric.get("value"),
+            "actual": metric.get("actual"),
+            "expected": metric.get("expected"),
+        }
+
+    summary: dict[str, Any] = {
+        "status": unit.get("status"),
+        "dev_only": bool(unit.get("dev_only")),
+        "mode": unit.get("mode"),
+        "review_dir": unit.get("review_dir"),
+    }
+    unit_checks = unit.get("checks") or {}
+    if "page_gate_ok" in unit_checks:
+        summary["page_gate"] = {
+            "ok": bool(unit_checks.get("page_gate_ok")) and bool(
+                unit_checks.get("frame_order_gate_ok", True)),
+            "mode": unit_checks.get("page_semantics_mode"),
+            "failures": unit_checks.get("page_gate_failures") or [],
+        }
+    if measure:
+        summary["measure"] = {
+            "schema": measure.get("schema"),
+            "tab_note_f1": metric_summary("tab_note_f1"),
+            "tab_slide_notes": metric_summary("tab_slide_notes"),
+            "fabrication": metric_summary("fabrication"),
+            "measure_coverage": metric_summary("measure_coverage"),
+            "tab_tie_notes": metric_summary("tab_tie_notes"),
+            "tab_column_order_ok": metric_summary("tab_column_order_ok"),
+            "abstain_rate": metric_summary("abstain_rate"),
+            "truth_conflicts": (measure.get("truth_conflicts") or {}).get("cells") or [],
+            "excluded_conflict_notes": measure.get("excluded_conflict_notes"),
+            "scored_new": measure.get("actual_notes"),
+            "scored_tied": measure.get("actual_ties"),
+        }
+        rest_info = measure.get("rests") or {}
+        if rest_info:
+            summary["measure"]["rests"] = {
+                "dump_present": bool(rest_info.get("dump_present")),
+                "variant": rest_info.get("variant"),
+                "rest_ablation": rest_info.get("rest_ablation"),
+                "expected_rest_cells": rest_info.get("expected_rest_cells"),
+                "expected_rest_glyphs": rest_info.get("expected_rest_glyphs"),
+                "actual_rest_glyphs": rest_info.get("actual_rest_glyphs"),
+                "rest_glyph_f1": metric_summary("rest_glyph_f1"),
+                "rest_cell_exact": metric_summary("rest_cell_exact"),
+                "rest_fabrication": metric_summary("rest_fabrication"),
+                "whole_half_confusion": metric_summary("whole_half_confusion"),
+                "rest_tab_clear": metric_summary("rest_tab_clear"),
+                "rest_coverage": metric_summary("rest_coverage"),
+                "rest_abstain_rate": metric_summary("rest_abstain_rate"),
+            }
+    smoke = unit.get("smoke")
+    if smoke:
+        summary["smoke"] = {key: smoke.get(key) for key in
+                            ("ok", "cells", "columns", "notes", "abstained", "schema")}
+    return summary
+
+
+def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> Path:
+    """把本跑 status/指标摘要并进 review_root/index.json（保留 C++ 写的 stages）。"""
+    path = Path(review_root) / "index.json"
+    index: dict[str, Any] = {}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                index = loaded
+        except (OSError, json.JSONDecodeError):
+            index = {}
+    index.setdefault("schema_version", 1)
+    index["mode"] = "assessment"
+    index["run"] = Path(review_root).name
+    index["generated_at"] = report.get("generated_at")
+    index["summary"] = dict(report.get("summary") or {})
+    index["exit_code"] = report.get("exit_code")
+    index["report"] = {"json": "report.json", "md": "report.md"}
+    existing = index.get("units") if isinstance(index.get("units"), list) else []
+    by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in existing:
+        if isinstance(item, dict) and item.get("id"):
+            by_key[(str(item.get("class")), str(item.get("id")))] = item
+    stages = (["recognition", "purify", "skeleton", "measure"]
+              if report.get("until") == "measure"
+              else ["recognition", "purify", "skeleton"])
+    for unit in report.get("units") or []:
+        key = (str(unit.get("class")), str(unit.get("id")))
+        item = by_key.get(key)
+        if item is None:
+            item = {"class": unit.get("class"), "id": unit.get("id")}
+            by_key[key] = item
+        item.setdefault("stages", stages)
+        item.update(_unit_metrics_summary(unit))
+        item["status"] = unit.get("status")
+    index["units"] = list(by_key.values())
+    path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return path
+
+
+def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
+    """正式模式：最终 .gp5 已产出即视为交付通过，内部 gate 只记 warning。"""
+    if result.get("status") in ("pass", "error"):
+        return result
+    if not result.get("final_gp5") or result.get("exit_code") != 0:
+        return result
+    gate_status = result.get("status")
+    failed: list[str] = []
+    checks = result.get("checks") or {}
+    for name, value in checks.items():
+        if value is False:
+            failed.append(f"check:{name}")
+    for component in ("staff", "measure"):
+        obj = result.get(component)
+        if not isinstance(obj, dict):
+            continue
+        if obj.get("status") not in (None, "pass"):
+            failed.append(f"{component}:status={obj.get('status')}")
+        for name, metric in (obj.get("metrics") or {}).items():
+            if isinstance(metric, dict) and metric.get("status") == "fail":
+                failed.append(f"{component}:{name}")
+    warnings = list(result.get("warnings") or [])
+    warnings.append(
+        "formal: 已产出最终 .gp5；内部 gate status=" + str(gate_status) +
+        " 降级为 warning" + ("（" + ", ".join(failed[:12]) + "）" if failed else ""))
+    result["gate_status"] = gate_status
+    result["status"] = "pass"
+    result["warnings"] = warnings
+    return result
+
+
+def _summarize(results: list[dict[str, Any]]) -> dict[str, int]:
+    summary = {"units": len(results), "pass": 0, "fail": 0, "pending": 0, "error": 0}
+    for result in results:
+        status = result.get("status")
+        if status in summary:
+            summary[status] += 1
+        else:
+            summary["fail"] += 1
+    return summary
+
+
+def _exit_code(results: list[dict[str, Any]]) -> int:
+    if any(result.get("status") == "error" for result in results):
+        return EXIT_TOOL_ERROR
+    if any(result.get("status") == "fail" for result in results):
+        return EXIT_FAILED
+    if any(result.get("status") == "pending" for result in results):
+        return EXIT_FAILED  # 未接线不算通过
+    return EXIT_OK
+
+
+class _DataError(RuntimeError):
+    """expected/truth 数据错误（assessment 退出码 2）。"""
+
+
+def _truth_path_or_raise(unit: Unit) -> Path:
+    truth_path = unit.truth_path
+    if truth_path is None or not truth_path.is_file():
+        raise _DataError(f"truth 缺失: {unit.cls}/{unit.unit_id} ({truth_path})")
+    return truth_path
+
+
+def _prepare_skeleton(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
+                                                       truth_loader.TruthSource]]:
+    prepared: list[tuple[Unit, dict[str, Any], truth_loader.TruthSource]] = []
+    for unit in units:
+        expected = expected_loader.load_expected(unit.path)
+        if expected is None:
+            continue  # 无 expected：该模式退回 purify smoke
+        truth_path = _truth_path_or_raise(unit)
+        if expected.get("unit") != unit.unit_id:
+            raise _DataError(
+                f"expected.unit={expected.get('unit')!r} 与目录 {unit.unit_id!r} 不一致")
+        try:
+            truth_source = truth_loader.load_gp5(truth_path)
+            errors = expected_loader.validate_expected(expected, truth_source)
+        except (expected_loader.ExpectedError, truth_loader.TruthError) as exc:
+            raise _DataError(f"{unit.cls}/{unit.unit_id}: {exc}") from exc
+        if errors:
+            raise _DataError(f"{unit.cls}/{unit.unit_id} expected 与 truth 对账失败: "
+                             + "; ".join(errors[:6]))
+        prepared.append((unit, expected, truth_source))
+    return prepared
+
+
+def _prepare_measure(units: list[Unit]) -> list[tuple[Unit, dict[str, Any],
+                                                      measure_truth_loader.MeasureTruth]]:
+    prepared: list[tuple[Unit, dict[str, Any], measure_truth_loader.MeasureTruth]] = []
+    for unit in units:
+        expected = measure_expected_loader.load_measure_expected(unit.path)
+        if expected is None:
+            continue
+        truth_path = _truth_path_or_raise(unit)
+        if expected.get("unit") != unit.unit_id:
+            raise _DataError(
+                f"expected/measure unit={expected.get('unit')!r} 与目录 {unit.unit_id!r} 不一致")
+        try:
+            measure_truth = measure_truth_loader.load_measure_truth(truth_path)
+            errors = measure_expected_loader.validate_measure_expected(expected, measure_truth)
+        except (measure_expected_loader.MeasureExpectedError,
+                measure_truth_loader.MeasureTruthError) as exc:
+            raise _DataError(f"{unit.cls}/{unit.unit_id}: {exc}") from exc
+        if errors:
+            raise _DataError(f"{unit.cls}/{unit.unit_id} expected/measure 与 truth 对账失败: "
+                             + "; ".join(errors[:6]))
+        prepared.append((unit, expected, measure_truth))
+    return prepared

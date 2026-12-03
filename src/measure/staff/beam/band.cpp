@@ -1,6 +1,6 @@
 #include "internal.hpp"
 
-#include "../beam_geometry.hpp"
+#include "beam_geometry.hpp"
 #include "../staff_common.hpp"
 
 #include <algorithm>

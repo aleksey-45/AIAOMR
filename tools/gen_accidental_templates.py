@@ -14,7 +14,7 @@
         --flat-lines 31,48,65,82,99 \
         --natural-image .../measure_119.crop.png --natural-box 211,57,10,41 \
         --natural-lines 36,54,72,90,108 \
-        --out src/measure/staff/accidental_template_data.inc
+        --out src/measure/staff/marks/accidental_template_data.inc
 """
 
 from __future__ import annotations

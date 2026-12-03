@@ -2,7 +2,7 @@
 
 #include "aiaomr/measure/api.hpp"
 
-#include "../../staff/staff_symbols_extra.hpp"
+#include "../../staff/symbols/staff_symbols_extra.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;

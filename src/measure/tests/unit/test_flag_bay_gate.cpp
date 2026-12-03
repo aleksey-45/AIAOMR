@@ -5,7 +5,7 @@
 // 这里用两档尺度的真实测量值覆盖该判据。
 #include "catch_amalgamated.hpp"
 
-#include "../../staff/flag_scan.hpp"
+#include "../../staff/symbols/flag_scan.hpp"
 
 namespace detail = aiaomr::measure::detail::staff;
 

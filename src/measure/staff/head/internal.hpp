@@ -8,8 +8,8 @@
 #include <opencv2/core.hpp>
 
 #include "aiaomr/measure/api.hpp"
-#include "../head_scan.hpp"
-#include "../head_templates.hpp"
+#include "head_scan.hpp"
+#include "head_templates.hpp"
 
 namespace aiaomr::measure::detail::headscan {
 

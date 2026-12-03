@@ -214,11 +214,12 @@ include/aiaomr/            各层 public API（common/recognition/purify/skeleto
 src/common/                值类型、Result<T>、Error、Image、Rect、JSON 与审核绘图工具
 src/recognition/           classify / layout / prompts / evidence
 src/purify/                normalize / crop / deskew / mask / stitch / system / video / evidence
-src/skeleton/              api / system / meta / measure_split / crop
-src/measure/               api / staff / tab / audit / evidence
+src/skeleton/              api / system（lines/marks/printed）/ meta / internal
+src/measure/               api / staff（beam/head/marks/rest/symbols）/ tab / audit / evidence
 src/writers/               gp5（native 编码器）/ score_doc（装配）/ evidence
-src/cli/                   命令行编排、review 渲染
-python/aiaomr_assess/      评估与 truth/expected 工具
+src/cli/                   core / pipeline / review；命令行编排与审核图渲染
+python/aiaomr_assess/      cli / core / truth / staff / measure / skeleton / report / harness
+                           （评估与 truth/expected 工具）
 tools/                     构建检查、模板生成、assessment 入口、webui 演示
 assessment/{P,V}/<song>/   语料：images/、truth/、expected/、manifest.json（S 暂无评估单元）
 configs/                   各层 TOML 参数（recognition/purify/skeleton/measure）

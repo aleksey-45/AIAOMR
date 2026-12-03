@@ -3,7 +3,7 @@
 #include <thread>
 #include <vector>
 
-#include "../../timing.hpp"
+#include "core/timing.hpp"
 
 namespace cli = aiaomr::cli;
 

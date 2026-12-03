@@ -5,7 +5,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 
-#include "../../stitch/row_assembler.hpp"
+#include "../../stitch/row/row_assembler.hpp"
 
 namespace common = aiaomr::common;
 namespace purify = aiaomr::purify;

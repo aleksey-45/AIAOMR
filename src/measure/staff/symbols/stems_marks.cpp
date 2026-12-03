@@ -12,11 +12,11 @@
 
 #include <opencv2/core.hpp>
 
-#include "../beam_scan.hpp"
-#include "../connector_scan.hpp"
-#include "../flag_scan.hpp"
-#include "../staff_symbols_extra.hpp"
-#include "../stem_scan.hpp"
+#include "../beam/beam_scan.hpp"
+#include "../marks/connector_scan.hpp"
+#include "flag_scan.hpp"
+#include "staff_symbols_extra.hpp"
+#include "stem_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
 namespace {

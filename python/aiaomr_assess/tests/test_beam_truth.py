@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import beam_truth
+from aiaomr_assess.staff import beam_truth
 
 ROOT = Path(__file__).resolve().parents[3]
 

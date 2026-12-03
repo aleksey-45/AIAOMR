@@ -10,8 +10,8 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "../internal/image_ops.hpp"
-#include "row_assembler.hpp"
-#include "row_model.hpp"
+#include "row/row_assembler.hpp"
+#include "row/row_model.hpp"
 
 // ---- 行模式（row_mode）：切出系统行（完整行 + 跨帧 partial 上下合并），去重后打包成页 ----
 // 只输出“完整行”：staff 五线齐全且 TAB 块存在（容忍高亮压浅导致漏 1 根 TAB 弦）。被帧顶/

@@ -4,8 +4,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from aiaomr_assess import measure as measure_mod
-from aiaomr_assess import report as report_mod
+from aiaomr_assess.measure import measure as measure_mod
+from aiaomr_assess.report import report as report_mod
 from test_measure_metrics import (  # type: ignore[import-not-found]
     actual_measures,
     expected_two_cells,

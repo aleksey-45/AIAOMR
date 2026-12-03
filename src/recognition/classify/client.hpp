@@ -11,7 +11,7 @@
 
 #include "aiaomr/recognition/api.hpp"
 #include "parse.hpp"
-#include "prompt.hpp"
+#include "prompt/prompt.hpp"
 
 namespace aiaomr::recognition::internal {
 

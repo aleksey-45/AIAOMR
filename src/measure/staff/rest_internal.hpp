@@ -1,6 +1,6 @@
 #pragma once
 
-// measure/staff 内部共享：候选块、结构签名与分类辅助。只允许 src/measure/staff/ 内 include。
+// measure 层内部共享：休止候选块、结构签名与分类辅助；staff 子域与 evidence dump 共用。
 
 #include <string>
 #include <vector>

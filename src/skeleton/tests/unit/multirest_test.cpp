@@ -16,7 +16,7 @@ using aiaomr::skeleton::test_support::blank_page;
 using aiaomr::skeleton::test_support::plot;
 
 // 该测试目标不链 opencv 头（printed_chain.hpp 会拉 <opencv2/core.hpp>），这里只声明用到的
-// 两个内部入口；签名与 src/skeleton/system/printed_chain.hpp 保持一致。
+// 两个内部入口；签名与 src/skeleton/system/printed/chain.hpp 保持一致。
 namespace aiaomr::skeleton::detail::printed {
 bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
                        const common::Rect& box,

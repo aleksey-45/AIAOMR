@@ -93,7 +93,7 @@ CONFIGS: list[ConfigCheck] = [
         name="measure.toml",
         sections=[
             MappingSource(
-                path="src/measure/staff/rest_config.cpp",
+                path="src/measure/staff/rest/rest_config.cpp",
                 section=("measure", "rests"),
                 roots={"global": "Global"},
             ),

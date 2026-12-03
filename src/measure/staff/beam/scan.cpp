@@ -1,4 +1,4 @@
-#include "../beam_scan.hpp"
+#include "beam_scan.hpp"
 
 #include "internal.hpp"
 

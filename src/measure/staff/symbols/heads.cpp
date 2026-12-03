@@ -9,7 +9,7 @@
 #include <opencv2/core.hpp>
 
 #include "../staff_common.hpp"
-#include "../staff_symbols_extra.hpp"
+#include "staff_symbols_extra.hpp"
 
 // staff 符头后处理：模板扫描的原始候选 → 线/间网格吸附 → 形状门/去重/排序 → 精修收紧
 // → 裁片顶缘梁残片过滤。被拒候选与救援分数只进 result.evidence（不猜音符）。

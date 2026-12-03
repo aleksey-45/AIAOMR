@@ -1,4 +1,4 @@
-#include "internal.hpp"
+#include "../tab_digits_internal.hpp"
 
 #include <algorithm>
 #include <cstddef>

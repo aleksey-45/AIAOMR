@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "../../internal.hpp"
-#include "../staff_symbols_extra.hpp"
+#include "staff_symbols_extra.hpp"
 
 namespace aiaomr::measure::detail::staff {
 

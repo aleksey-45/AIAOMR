@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import measure_truth as measure_truth_loader
+from aiaomr_assess.measure import measure_truth as measure_truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
 UNITS = [("kletka", "P"), ("night_dancer", "P"), ("old_man_and_sea", "P"), ("hanabi", "V")]

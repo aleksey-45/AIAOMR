@@ -4,9 +4,9 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from aiaomr_assess import audit_truth as audit_truth_mod
-from aiaomr_assess import eval_harness
-from aiaomr_assess import stitch_truth as stitch_truth_mod
+from aiaomr_assess.harness import eval_harness
+from aiaomr_assess.truth import audit_truth as audit_truth_mod
+from aiaomr_assess.truth import stitch_truth as stitch_truth_mod
 
 
 def _write_audit(dump_dir: Path, candidates: list[dict]) -> None:

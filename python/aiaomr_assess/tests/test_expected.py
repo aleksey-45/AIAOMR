@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import expected as expected_loader
-from aiaomr_assess import truth as truth_loader
+from aiaomr_assess.core import expected as expected_loader
+from aiaomr_assess.truth import truth as truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
 UNITS = ["kletka", "night_dancer", "old_man_and_sea", "hanabi"]

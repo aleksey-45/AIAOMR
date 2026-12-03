@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from aiaomr_assess import exe
+from aiaomr_assess.core import exe
 
 
 def test_prefers_ninja_when_both_exist(tmp_path: Path, monkeypatch) -> None:

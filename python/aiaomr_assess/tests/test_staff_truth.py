@@ -1,7 +1,7 @@
 """staff truth 门（gallery）的派生与评估测试：不跑 CLI、不生成图片。"""
 from __future__ import annotations
 
-from aiaomr_assess import staff
+from aiaomr_assess.staff import staff
 
 
 def _beat(name: str, ticks: int, *, rest: bool = False, notes: int = 1,

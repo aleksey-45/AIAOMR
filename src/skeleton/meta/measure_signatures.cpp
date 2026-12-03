@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "meta_internal.hpp"
-#include "../system/marks_common.hpp"
+#include "../system/common.hpp"
 
 // 逐小节签名字形（调号/谱号/拍号）：
 // - header 的谱号/调号/拍号由 meta.cpp 检测，这里只把它的字形框转成 SignatureGlyph；

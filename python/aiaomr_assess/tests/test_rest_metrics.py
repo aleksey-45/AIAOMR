@@ -11,10 +11,10 @@ import json
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import measure as measure_mod
-from aiaomr_assess import measure_expected as measure_expected_loader
-from aiaomr_assess import rests as rests_mod
-from aiaomr_assess import skeleton as skeleton_mod
+from aiaomr_assess.measure import measure as measure_mod
+from aiaomr_assess.measure import measure_expected as measure_expected_loader
+from aiaomr_assess.skeleton import skeleton as skeleton_mod
+from aiaomr_assess.staff import rests as rests_mod
 
 ROOT = Path(__file__).resolve().parents[3]
 PNG_1X1 = base64.b64decode(
@@ -558,7 +558,7 @@ def _report_with_rests() -> dict:
 
 
 def test_report_markdown_has_rest_section() -> None:
-    from aiaomr_assess import report as report_mod
+    from aiaomr_assess.report import report as report_mod
     text = report_mod.render_markdown(_report_with_rests())
     assert "## 休止符（R5）" in text
     assert "门：expected.gated=true" in text
@@ -569,7 +569,7 @@ def test_report_markdown_has_rest_section() -> None:
 def test_measure_review_md_has_rest_section(tmp_path: Path) -> None:
     from types import SimpleNamespace
 
-    from aiaomr_assess import cli
+    from aiaomr_assess.cli import cli
     rest_result = rests_mod.evaluate_rests(synthetic_expected(), rest_dump=None)
     evaluation = {
         "status": "pass", "schema": "tab_columns",

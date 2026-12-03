@@ -21,7 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
 
-from aiaomr_assess.exe import default_exe  # noqa: E402
+from aiaomr_assess.core.exe import default_exe
 
 DEFAULT_EXE = default_exe()
 DEFAULT_OUT = ROOT / "build" / "tmp" / "staff_fixtures"

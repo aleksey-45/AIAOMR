@@ -21,11 +21,11 @@ if(BUILD_TESTING)
     if(AIAOMR_CLI_TEST_SOURCES)
         # 测 CLI 编排辅助（timing / --input 顺序 / write 阶段装配->GP5）与跨层配置 parity。
         aiaomr_add_test(aiaomr_cli_tests
-            SOURCES ${AIAOMR_CLI_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/timing.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/paths.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/write_stage.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/write_command.cpp"
-                    "${CMAKE_CURRENT_SOURCE_DIR}/events.cpp"
+            SOURCES ${AIAOMR_CLI_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/core/timing.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/core/paths.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_stage.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_command.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/core/events.cpp"
             LABELS cli
         )
         target_link_libraries(aiaomr_cli_tests PRIVATE

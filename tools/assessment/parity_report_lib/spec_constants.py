@@ -19,7 +19,7 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "metric": "line_thickness_deg",
         "op": "<=",
         "value": 0.20,
-        "source": "src/skeleton/system/printed_count.cpp:228（P 口径 count_bar_min_thickness_deg=0.20）",
+        "source": "src/skeleton/system/printed/count.cpp:228（P 口径 count_bar_min_thickness_deg=0.20）",
         "why": "多小节粗条按“明显厚于谱线光栅”判；P 阈值 0.20deg。若 V 的谱线光栅本身接近/超过该值，含义不一致。",
     },
     {
@@ -27,7 +27,7 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "metric": "line_thickness_deg",
         "op": "<=",
         "value": 0.35,
-        "source": "src/skeleton/system/printed_count.cpp:227（V 口径 video_bar_min_thickness_deg=0.35）",
+        "source": "src/skeleton/system/printed/count.cpp:227（V 口径 video_bar_min_thickness_deg=0.35）",
         "why": "V 专用粗条厚度门。",
     },
     {
@@ -35,7 +35,7 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "metric": "tab_line_coverage",
         "op": ">=",
         "value": 0.85,
-        "source": "src/skeleton/system/lines.cpp:163-166（line_runs 对厚线组只留 coverage>=0.85）",
+        "source": "src/skeleton/system/lines/tab.cpp:107-117（line_runs 对厚线组只留 coverage>=0.85）",
         "why": "TAB 线过滤按绝对覆盖率；视频叠色/页缝会让真 TAB 线降到 0.66–0.81。",
     },
     {
@@ -43,7 +43,7 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "metric": "tab_line_coverage",
         "op": ">=",
         "value": 0.55,
-        "source": "src/skeleton/system/lines.cpp:176（kRecoveryMinCoverage=0.55）",
+        "source": "src/skeleton/system/lines/tab.cpp:119（kRecoveryMinCoverage=0.55）",
         "why": "TAB 线恢复门；为 da_shi 行模式页加的绝对阈值。",
     },
     {
@@ -51,7 +51,7 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "metric": "notehead_height_deg",
         "op": "in",
         "value": [0.50, 1.20],
-        "source": "src/measure/staff/head_templates.cpp:16-23（椭圆模板 a/e 族生成的宽高）",
+        "source": "src/measure/staff/head/head_templates.cpp:247-262（椭圆模板 a/e 族生成的宽高）",
         "why": "符头模板族按 deg 生成；用固定带检查 P/V 是否同一字形尺度。",
     },
     {
@@ -68,14 +68,14 @@ CODE_THRESHOLDS: list[dict[str, Any]] = [
         "op": "in",
         "value": [0.80, 1.70],
         "source": "configs/skeleton.toml:169-170（video_printed_glyph_min/max_height_deg）",
-        "why": "V 专用字号带；P 数字若用 V 带会被预滤掉（见 printed_number.cpp:128-132）。",
+        "why": "V 专用字号带；P 数字若用 V 带会被预滤掉（见 printed/number.cpp:128-132）。",
     },
     {
         "id": "stem_width_px",
         "metric": "stem_width_px",
         "op": "<=",
         "value": 2.0,
-        "source": "src/measure/staff/beam_scan.cpp:229-231（stem_width=max(2.0, ...) px）",
+        "source": "src/measure/staff/beam/adaptive.cpp:111-114（stem_width=max(2.0, ...) px）",
         "why": "梁厚 ratio 闸用符干宽 px 当基准；视频量化到 1px 时 2px 下限改变语义。",
     },
     {

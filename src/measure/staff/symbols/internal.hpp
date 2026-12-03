@@ -7,7 +7,7 @@
 
 #include <opencv2/core.hpp>
 
-#include "../head_scan.hpp"
+#include "../head/head_scan.hpp"
 #include "../staff_grid.hpp"
 #include "aiaomr/measure/api.hpp"
 

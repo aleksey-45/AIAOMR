@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 
 import pytest
-from aiaomr_assess import measure_expected as measure_expected_loader
-from aiaomr_assess import measure_truth as measure_truth_loader
+from aiaomr_assess.measure import measure_expected as measure_expected_loader
+from aiaomr_assess.measure import measure_truth as measure_truth_loader
 
 ROOT = Path(__file__).resolve().parents[3]
 UNITS = [("kletka", "P", 65, 65, 480),

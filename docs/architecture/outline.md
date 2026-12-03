@@ -31,6 +31,8 @@ recognition ─► purify ─► skeleton ─► measure ─► writers
 - 层间只传值类型，无全局状态、无隐式共享文件；`cli/` 只编排，不含业务判断。
 - `writers` 是终点，允许读 `measure`/`skeleton` 的 public 值类型做装配（不反向依赖）。
 - 每层可单独替换/测试；测试替身通过同一 API 注入。
+- 子目录 = 子域：同族至少 3 个文件且需要独立内部头/测试缝才建目录；父目录直接平铺的源文件
+  不超过 15 个。`tools/check_layers.py` 强制平铺数、单文件空壳目录与跨层 include。
 
 ```
 aiaomr/
@@ -40,12 +42,13 @@ aiaomr/
 ├─ src/
 │  ├─ recognition/{classify,layout,prompts,evidence}/
 │  ├─ purify/{normalize,crop,deskew,mask,stitch,system,video,evidence,internal}/
-│  ├─ skeleton/{api,system,meta,measure_split,crop}/
-│  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=休止/符头/符干/横梁；rhythm 待重设计后再建
+│  ├─ skeleton/{api,system,meta,internal}/  # system 下再分 lines/marks/printed
+│  ├─ measure/{api,staff,tab,audit,evidence,internal}/  # staff=beam/head/marks/rest/symbols
 │  ├─ writers/{gp5,score_doc,evidence}/     # gp5=native 编码器；score_doc=ScoreDocument 装配
 │  ├─ <layer>/tests/{unit,api,fixtures}/   # 每层旁边；diagnostics 等 opt-in 用例不进默认 ctest
-│  └─ cli/
-├─ python/{aiaomr_assess}/                  # 评分/测试工具；PyGuitarPro 只作 dev oracle
+│  └─ cli/{core,pipeline,review}/           # 参数/事件/IO、流水线编排、审核图渲染
+├─ python/aiaomr_assess/                    # 评分/测试工具；PyGuitarPro 只作 dev oracle
+│  └─ {cli,core,truth,staff,measure,skeleton,report,harness}/
 ├─ assessment/{P,V,_template}/              # 测试语料，每曲一个子目录；S 暂无评估单元
 ├─ tests/support/                           # 跨层测试头；integration/golden 测试按需新建
 ├─ assets/glyphs/                           # 冻结的 TAB 字形 SVG provenance（运行链不读）

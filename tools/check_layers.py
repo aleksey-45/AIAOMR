@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """层间契约与代码健康静态检查（M3 起，接 ctest label=health）。
 
-检查三类问题：
+检查四类问题：
 1) 跨层 include：每层只能直接 include 自己的 public/internal 头 + 允许依赖层的 public 头；
    禁止直接 include 其它层 src/ 内部头。
 2) measure 输入契约：measure 源码不得读 MeasureCrop 的页面/全局字段
    （box/page/system/printed/multi_rest_count/header_clipped），只允许
    image/staff_lines/tab_lines/deg/index/glyph_exclusions。
 3) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；白名单为空（不允许新增超限文件）。
+4) 目录结构：非 tests 目录直接平铺的源文件 ≤MAX_FLAT_SOURCES；禁止只放 1 个源文件且没有
+   子目录的“空壳子域”，这类目录应并回父目录。
+5) Python 包：python/aiaomr_assess 根目录直接平铺的模块 ≤MAX_FLAT_PY_MODULES；按子域建子包。
 
 用法：python tools/check_layers.py [--verbose]；失败 exit 1，成功 exit 0。
 """
@@ -20,7 +23,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
+PY_PKG = ROOT / "python" / "aiaomr_assess"
 MAX_LINES = 500
+# 目录直接平铺源文件上限：超过按子域建子目录，避免目录再次摊大饼。
+MAX_FLAT_SOURCES = 15
+MAX_FLAT_PY_MODULES = 15
 
 # 层依赖：每个层目录允许直接 include 的层（都是 public 头）。
 ALLOWED_LAYER_INCLUDES = {
@@ -114,12 +121,53 @@ def check_line_limit(path: Path) -> list[str]:
     return []
 
 
+def check_directory_layout() -> list[str]:
+    errors: list[str] = []
+    for directory in sorted(SRC.rglob("*")):
+        if not directory.is_dir():
+            continue
+        rel = directory.relative_to(ROOT)
+        if "tests" in rel.parts:
+            continue
+        sources = [
+            item
+            for item in directory.iterdir()
+            if item.is_file() and item.suffix in {".cpp", ".hpp"}
+        ]
+        if len(sources) > MAX_FLAT_SOURCES:
+            errors.append(
+                f"{rel}: 直接平铺 {len(sources)} 个源文件 > {MAX_FLAT_SOURCES}；"
+                "请按子域建子目录"
+            )
+        subdirs = [item for item in directory.iterdir() if item.is_dir() and item.name != "tests"]
+        if len(sources) == 1 and not subdirs:
+            errors.append(
+                f"{rel}: 只有 1 个源文件且没有子目录；请并回父目录（避免空壳子域）"
+            )
+    return errors
+
+
+def check_python_layout() -> list[str]:
+    if not PY_PKG.is_dir():
+        return []
+    modules = sorted(item.name for item in PY_PKG.iterdir() if item.is_file() and item.suffix == ".py")
+    if len(modules) > MAX_FLAT_PY_MODULES:
+        msg = (
+            f"{PY_PKG.relative_to(ROOT)}: 直接平铺 {len(modules)} 个模块 > "
+            f"{MAX_FLAT_PY_MODULES}；请按子域建子包"
+        )
+        return [msg]
+    return []
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args(argv)
     errors: list[str] = []
     checked = 0
+    errors.extend(check_directory_layout())
+    errors.extend(check_python_layout())
     for path in sorted(SRC.rglob("*")):
         if path.suffix not in {".cpp", ".hpp"}:
             continue
@@ -139,7 +187,7 @@ def main(argv: list[str]) -> int:
             print(f"  - {error}", file=sys.stderr)
         return 1
     if args.verbose:
-        print(f"ok: {checked} 个源文件，层契约与行数均通过")
+        print(f"ok: {checked} 个源文件，层契约、行数与目录结构均通过")
     return 0
 
 

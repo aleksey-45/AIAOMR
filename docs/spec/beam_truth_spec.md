@@ -13,7 +13,7 @@ assessment/<unit>/expected/beams.json
 
 ```powershell
 $env:PYTHONPATH = "python"
-.venv\Scripts\python.exe -m aiaomr_assess.beam_truth assessment/P/night_dancer assessment/V/hanabi
+.venv\Scripts\python.exe -m aiaomr_assess.staff.beam_truth assessment/P/night_dancer assessment/V/hanabi
 ```
 
 ## 2. schema

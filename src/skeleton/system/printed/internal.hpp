@@ -6,14 +6,14 @@
 //   number_tokens.cpp   号行搜索带、候选字形过滤/合并、局部阈值、粘连拆字、token 读数；
 //   count_templates.cpp 计数大字软模板字库 + 孔洞判据 + 单字读数；
 //   count_bar.cpp       多小节休止粗条判据（含谱线光栅厚度实测）；
-//   printed_number.cpp  印刷号读取入口（锚定/首格弱锚定）与尺度参数；
-//   printed_count.cpp   多小节休止计数入口。
+//   number.cpp  印刷号读取入口（锚定/首格弱锚定）与尺度参数；
+//   count.cpp   多小节休止计数入口。
 // 不跨层暴露；只允许 src/skeleton/system/printed* 使用。
 
 #include <array>
 #include <vector>
 
-#include "../printed_chain.hpp"
+#include "chain.hpp"
 
 namespace aiaomr::skeleton::detail::printed {
 

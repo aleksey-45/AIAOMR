@@ -13,8 +13,8 @@
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "writers.hpp"
-#include "options.hpp"
-#include "write_stage.hpp"
+#include "core/options.hpp"
+#include "pipeline/write_stage.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
