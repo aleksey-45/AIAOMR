@@ -2,12 +2,25 @@
 
 #include "aiaomr/common/api.hpp"
 
+#include "../../video/internal.hpp"
 #include "../../video_flow.hpp"
 
 namespace {
 
 using aiaomr::common::Image;
 using aiaomr::common::Rect;
+
+void set_pixel(Image& image, int x, int y, int r, int g, int b) {
+    uint8_t* pixel = image.pixel(x, y);
+    pixel[0] = static_cast<uint8_t>(r);
+    pixel[1] = static_cast<uint8_t>(g);
+    pixel[2] = static_cast<uint8_t>(b);
+}
+
+bool pixel_is(const Image& image, int x, int y, int r, int g, int b) {
+    const uint8_t* pixel = image.pixel(x, y);
+    return pixel[0] == r && pixel[1] == g && pixel[2] == b;
+}
 
 Image white_page(int width, int height) {
     Image image;
@@ -52,6 +65,32 @@ TEST_CASE("music ROI: staff/TAB line groups trim title and player bars",
     CHECK(roi.y1() < 930);
     CHECK(roi.height >= 220);
     CHECK(outside_ink > 0);
+}
+
+TEST_CASE("tint wipe: pale highlight and dark playhead are removed, ink kept",
+          "[purify][video][tint]") {
+    Image image = white_page(3, 1);
+    set_pixel(image, 0, 0, 255, 250, 240); // 半透明黄色小节高亮
+    set_pixel(image, 1, 0, 33, 100, 212);  // 不透明蓝色播放头
+    set_pixel(image, 2, 0, 30, 30, 30);    // 中性墨迹
+
+    const int wiped = aiaomr::purify::detail::wipe_tint_overlays(image);
+    CHECK(wiped == 2);
+    CHECK(pixel_is(image, 0, 0, 255, 255, 255));
+    CHECK(pixel_is(image, 1, 0, 255, 255, 255));
+    CHECK(pixel_is(image, 2, 0, 30, 30, 30));
+}
+
+TEST_CASE("tint wipe: highlight over a staff line is desaturated, not whitened",
+          "[purify][video][tint]") {
+    Image image = white_page(2, 1);
+    set_pixel(image, 0, 0, 150, 146, 138); // 黄色高亮下的灰谱线
+    set_pixel(image, 1, 0, 220, 216, 208); // 黄色高亮下的浅灰谱线
+
+    const int wiped = aiaomr::purify::detail::wipe_tint_overlays(image);
+    CHECK(wiped == 2);
+    CHECK(pixel_is(image, 0, 0, 150, 150, 150));
+    CHECK(pixel_is(image, 1, 0, 220, 220, 220));
 }
 
 TEST_CASE("music ROI: fallback when no line groups or blank page",

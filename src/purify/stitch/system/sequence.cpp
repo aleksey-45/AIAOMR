@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -268,6 +270,7 @@ std::vector<BandRef> build_band_sequence(OrderedStitchContext& ctx) {
 std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                                           const std::vector<BandRef>& sequence) {
     const std::vector<FrameBands>& frames = ctx.frames;
+    const bool debug_dedupe = std::getenv("AIAOMR_DEBUG_DEDUPE") != nullptr;
     const auto row_better = [&frames](const BandRef& candidate, const BandRef& kept) {
         const SystemBand& candidate_band = frames[candidate.frame].bands[candidate.band];
         const SystemBand& kept_band = frames[kept.frame].bands[kept.band];
@@ -332,6 +335,18 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                                             kept_frame.bands[kept.band].y0));
                     const bool matched =
                         number < 0.0 ? content >= 0.93 : (content >= 0.90 && number >= 0.82);
+                    if (debug_dedupe) {
+                        const SystemBand& a = candidate_frame.bands[ref.band];
+                        const SystemBand& b = kept_frame.bands[kept.band];
+                        std::fprintf(stderr,
+                                     "dedupe cand f%zu b%zu [%d,%d) line=%d sl=%d tl=%d "
+                                     "kept f%zu b%zu [%d,%d) line=%d sl=%d tl=%d "
+                                     "content=%.4f number=%.4f matched=%d\n",
+                                     ref.frame, ref.band, a.y0, a.y1, a.first_line, a.staff_lines,
+                                     a.tab_lines, kept.frame, kept.band, b.y0, b.y1, b.first_line,
+                                     b.staff_lines, b.tab_lines, content, number,
+                                     static_cast<int>(matched));
+                    }
                     if (!matched) {
                         continue;
                     }

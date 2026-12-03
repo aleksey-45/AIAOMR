@@ -31,14 +31,16 @@ common::Image whiten_masked(const common::Image& image, const Mask& mask) {
 }
 
 // 半透明彩色叠加（小节高亮、播放头）在灰度上接近纸白，通道差却很明显。
-// 不能直接涂白：高亮下面的谱线也会被涂掉；改成去色（三通道取最大），
-// 纸白回到 245 左右、被压亮的谱线仍保留为浅灰线。
+// 高亮是半透明的：直接涂白会连下面的谱线一起抹掉，所以去色（三通道取最大），
+// 纸白回到 255、被压亮的谱线仍保留为浅灰线。播放头这类高饱和深色 UI 是不透明的，
+// 去色后仍会留下暗灰竖线被小节切分当成小节线，必须直接涂白。
 int wipe_tint_overlays(common::Image& image) {
     if (image.empty() || image.channels != 3) {
         return 0;
     }
-    constexpr int kMinChroma = 24;  // max-min 通道差：低于它认为是灰/白
-    constexpr int kMinBright = 120; // 最小通道：低于它认为是墨迹
+    constexpr int kMinChroma = 8;     // max-min 通道差：低于它认为是灰/白
+    constexpr int kMinBright = 120;   // 最小通道：低于它认为是墨迹
+    constexpr int kStrongChroma = 60; // 深色高饱和：不透明彩色 UI（播放头/进度条）
     int wiped = 0;
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
@@ -48,7 +50,18 @@ int wipe_tint_overlays(common::Image& image) {
             const int b = pixel[2];
             const int maxc = std::max({r, g, b});
             const int minc = std::min({r, g, b});
-            if (maxc - minc < kMinChroma || minc < kMinBright) {
+            const int chroma = maxc - minc;
+            if (chroma < kMinChroma) {
+                continue;
+            }
+            if (minc < kMinBright) {
+                if (chroma < kStrongChroma) {
+                    continue;
+                }
+                pixel[0] = 255;
+                pixel[1] = 255;
+                pixel[2] = 255;
+                ++wiped;
                 continue;
             }
             pixel[0] = static_cast<uint8_t>(maxc);

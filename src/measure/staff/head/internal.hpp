@@ -14,7 +14,10 @@
 namespace aiaomr::measure::detail::headscan {
 
 // 空心头验收：洞面积占模板椭圆面积的比例区间（二分/全音符分别标定）+ 填洞后覆盖率下限。
-inline constexpr double kHalfHoleRatioMin = 0.35;
+// 二分下限取 0.25：理想环模板自身洞占比约 0.34，真实粗环二分（V 视频帧实测）跌到
+// 0.27；旧值 0.35 会把粗环二分整类漏掉。洞面积是“最多两个被墨围住白洞”之和，
+// 斜线把洞切成两半时两半都计入。
+inline constexpr double kHalfHoleRatioMin = 0.25;
 inline constexpr double kHalfHoleRatioMax = 0.62;
 inline constexpr double kWholeHoleRatioMin = 0.20;
 inline constexpr double kWholeHoleRatioMax = 0.48;

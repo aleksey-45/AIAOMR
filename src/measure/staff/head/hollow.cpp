@@ -67,6 +67,8 @@ void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate
 // 族内相对 WZNCC 门、洞面积比例与洞形状闸。
 bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate& head_template,
                              CandidateEval& eval) {
+    // enclosed_area 是“最多两个被墨围住白洞”的面积和；斜线/符干把洞切成两块时两半都计入，
+    // 不能只取最大洞。
     const double hole_ratio = eval.enclosed_area / std::max(1.0, eval.ellipse_area);
     const bool narrow_family = head_template.group == TemplateGroup::kHollowSmall;
     const double ratio_min = narrow_family ? kHalfHoleRatioMin : kWholeHoleRatioMin;

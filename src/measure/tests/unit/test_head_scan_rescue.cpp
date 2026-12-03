@@ -172,3 +172,37 @@ TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头",
     REQUIRE(read);
     CHECK_FALSE(has_head_near(read.value(), 141.0, top + 15.0));
 }
+
+TEST_CASE("head scan: 粗环二分音符仍能检出", "[measure][staff][hollow]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 90.0;
+    const double cy = kStaffTop + 2 * kDeg + 10.0;
+    // 真实视频帧里的二分音符环比模板更粗（内/外半轴比约 0.56），洞占比只有约 0.31；
+    // 旧下限 0.35 会把整类粗环二分漏掉。
+    fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.56);
+    for (int y = static_cast<int>(cy) - 4; y <= static_cast<int>(cy) + 30; ++y) {
+        plot(image, static_cast<int>(cx) + 11, y);
+    }
+    const measure::Result<measure::StaffSymbols> read =
+        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    CHECK(has_head_near(read.value(), cx, cy));
+}
+
+TEST_CASE("head scan: 洞被斜线切成两块时按两块面积之和验收", "[measure][staff][hollow]") {
+    common::Image image = blank_image();
+    draw_staff(image);
+    const double cx = 190.0;
+    const double cy = kStaffTop + 2 * kDeg + 10.0;
+    fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.52);
+    // 斜线把洞分成两块，但两端停在墨环内、不切断外环；只取最大洞时低于空心下限，
+    // 两块之和才够。
+    for (int t = -10; t <= 10; ++t) {
+        plot(image, static_cast<int>(cx) + t, static_cast<int>(cy) + t * 7 / 20);
+    }
+    const measure::Result<measure::StaffSymbols> read =
+        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    REQUIRE(read);
+    CHECK(has_head_near(read.value(), cx, cy));
+}
