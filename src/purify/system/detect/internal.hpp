@@ -63,6 +63,13 @@ struct BandGaps {
 std::vector<int> detect_line_centers(const GrayImage& gray, const SystemDetectParams& params,
                                      double dark_cut);
 
+// 残区短系统的线行检测：线行阈值不再固定占全页宽，而是 max(min_fraction*宽,
+// relative_fraction*本区最长线行)。视频末行只有半页宽（甚至更窄），固定 0.6 会把整行丢掉；
+// 相对阈值让短行的谱线重新成为线行，同时仍排除同区里更短的横梁行。
+std::vector<int> detect_line_centers_relative(const GrayImage& gray, double dark_cut,
+                                              double min_fraction, double relative_fraction,
+                                              int cluster_gap);
+
 // 布局路径的自适应灰度阈值：净化页的谱线可能被缩放成浅灰（170–200），固定 170 会漏线。
 // 按像素直方图 p80 − offset 取阈值，与 skeleton 的 adaptive_cut 同口径。
 double adaptive_layout_cut(const GrayImage& gray, const SystemDetectParams& params);

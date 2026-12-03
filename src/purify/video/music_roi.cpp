@@ -68,15 +68,21 @@ common::Rect detect_music_roi_impl(const common::Image& image, int* spacing_out,
     };
     std::vector<LineRun> lines;
     const int max_run = std::max(6, image.height / 400);
+    // 末行可能只有 1-3 个小节，谱线不足页宽的一半（hanabi 105-107 约 43%）。
+    // 用整行 45% 判线会把这种短行排除在 ROI 外，整条系统被裁掉；线组仍要求
+    // 4/5 根等距长线，正文/标题行不会成组，所以阈值可以放低。
+    constexpr double kLineRowFraction = 0.15;
     int y = 0;
     while (y < image.height) {
-        if (static_cast<double>(row_dark[static_cast<std::size_t>(y)]) / image.width < 0.45) {
+        if (static_cast<double>(row_dark[static_cast<std::size_t>(y)]) / image.width <
+            kLineRowFraction) {
             ++y;
             continue;
         }
         int end = y;
         while (end < image.height &&
-               static_cast<double>(row_dark[static_cast<std::size_t>(end)]) / image.width >= 0.45) {
+               static_cast<double>(row_dark[static_cast<std::size_t>(end)]) / image.width >=
+                   kLineRowFraction) {
             ++end;
         }
         if (end - y <= max_run) {

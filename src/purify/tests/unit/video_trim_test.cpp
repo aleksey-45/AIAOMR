@@ -46,6 +46,18 @@ void paint_lines(Image& image, int top, int spacing, int count) {
     }
 }
 
+// 末行常只有 1-3 个小节，谱线不到页宽一半；ROI 仍要把它算进来。
+void paint_short_lines(Image& image, int top, int spacing, int count, int width) {
+    for (int line = 0; line < count; ++line) {
+        for (int y = top + line * spacing; y < top + line * spacing + 2; ++y) {
+            for (int x = 0; x < width; ++x) {
+                uint8_t* pixel = image.pixel(x, y);
+                pixel[0] = pixel[1] = pixel[2] = 20;
+            }
+        }
+    }
+}
+
 }  // namespace
 
 TEST_CASE("music ROI: staff/TAB line groups trim title and player bars",
@@ -91,6 +103,23 @@ TEST_CASE("tint wipe: highlight over a staff line is desaturated, not whitened",
     CHECK(wiped == 2);
     CHECK(pixel_is(image, 0, 0, 150, 150, 150));
     CHECK(pixel_is(image, 1, 0, 220, 220, 220));
+}
+
+TEST_CASE("music ROI: short final system narrower than half page is kept", "[purify][video][roi]") {
+    Image image = white_page(800, 1000);
+    paint_band(image, 20, 50);                 // 标题/页眉
+    paint_band(image, 930, 980);               // 底部播放器条
+    paint_lines(image, 180, 20, 5);            // 完整 staff 5 线组
+    paint_lines(image, 330, 14, 4);            // 完整 TAB 4 线组
+    paint_short_lines(image, 700, 20, 5, 320); // 末行 staff，仅 40% 页宽
+    paint_short_lines(image, 820, 14, 4, 320); // 末行 TAB
+
+    int spacing = 0;
+    int outside_ink = 0;
+    const Rect roi = aiaomr::purify::detail::detect_music_roi(image, &spacing, &outside_ink);
+    REQUIRE_FALSE(roi.empty());
+    CHECK(roi.y1() > 840);
+    CHECK(outside_ink > 0);
 }
 
 TEST_CASE("music ROI: fallback when no line groups or blank page",

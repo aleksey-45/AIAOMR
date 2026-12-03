@@ -15,7 +15,8 @@
 namespace aiaomr::purify::detail {
 
 struct SystemDetectParams {
-    double line_pixel_fraction{0.35};    // 行暗像素占宽度的比例下限 → 视为线行
+    double line_pixel_fraction{
+        0.60}; // 行暗像素占宽度的比例下限 → 视为线行（梁/符头行 <0.6，避免并进线簇）
     int line_cluster_gap{3};             // 同一根线内部允许的行距
     double block_gap_fraction{0.04};     // 行内块的行距上限（占帧高）
     double pair_gap_fraction{0.12};      // 五线块与 TAB 块的配对间隙上限（占帧高）

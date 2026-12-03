@@ -1,5 +1,6 @@
 #include "catch_amalgamated.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -26,6 +27,15 @@ void paint_line(GrayImage& gray, int y) {
         return;
     }
     for (int x = 0; x < gray.width; ++x) {
+        gray.pixels[gray.index(x, y)] = 0;
+    }
+}
+
+void paint_line_span(GrayImage& gray, int y, int x0, int x1) {
+    if (y < 0 || y >= gray.height) {
+        return;
+    }
+    for (int x = std::max(0, x0); x < std::min(gray.width, x1); ++x) {
         gray.pixels[gray.index(x, y)] = 0;
     }
 }
@@ -60,9 +70,9 @@ TEST_CASE("system detect: 参数可收紧线行判据", "[purify][system]") {
     for (int line = 0; line < 5; ++line) {
         paint_line(gray, 60 + line * 20);
     }
-    // 线只画一半宽度：默认 35% 判据仍成立，90% 判据就不成立。
+    // 线只画 70% 宽度：默认 60% 判据仍成立，90% 判据就不成立。
     for (int line = 0; line < 5; ++line) {
-        for (int x = 200; x < 400; ++x) {
+        for (int x = 280; x < 400; ++x) {
             gray.pixels[gray.index(x, 60 + line * 20)] = 255;
         }
     }
@@ -70,6 +80,60 @@ TEST_CASE("system detect: 参数可收紧线行判据", "[purify][system]") {
     SystemDetectParams strict;
     strict.line_pixel_fraction = 0.90;
     CHECK(detect_system_bands(gray, strict).empty());
+}
+
+TEST_CASE("system detect: 半宽梁/符头行不并进线中心", "[purify][system]") {
+    // 视频高亮帧里密集的梁只覆盖半个页面宽度：行暗比例 ~0.5，高于 0.35 的线行判据
+    // 却低于 0.6。若把它们当线，5 线 staff 的中心间距被打乱，块被当成 non-staff 丢弃
+    // （da_shi 95-96 小节整行消失）。
+    GrayImage gray = blank(400, 400);
+    for (int line = 0; line < 5; ++line) {
+        paint_line(gray, 60 + line * 20);
+    }
+    for (const int top : {66, 86, 106, 126}) {
+        for (int y = top; y < top + 4; ++y) {
+            for (int x = 0; x < 200; ++x) {
+                gray.pixels[gray.index(x, y)] = 0;
+            }
+        }
+    }
+    for (int line = 0; line < 4; ++line) {
+        paint_line(gray, 220 + line * 30); // TAB 弦距 1.5×staff 线距
+    }
+    const auto bands = detect_system_bands_by_spacing(gray, SystemDetectParams{});
+    REQUIRE(bands.size() == 1);
+    CHECK(bands[0].staff_lines == 5);
+    CHECK(bands[0].tab_lines == 4);
+}
+
+TEST_CASE("system detect: 半页宽的末行系统仍成带", "[purify][system]") {
+    // 全页宽系统只覆盖上半页，末行只有 43% 宽：固定 0.6 的线行比例会把它整行丢掉。
+    // 末行里的横梁比谱线更短，残区相对阈值不能把梁行也算成线。
+    GrayImage gray = blank(1000, 900);
+    for (int line = 0; line < 5; ++line) {
+        paint_line(gray, 60 + line * 20);
+    }
+    for (int line = 0; line < 4; ++line) {
+        paint_line(gray, 220 + line * 30);
+    }
+    for (int line = 0; line < 5; ++line) {
+        paint_line_span(gray, 560 + line * 17, 0, 430);
+    }
+    for (const int top : {577, 594}) {
+        for (int y = top; y < top + 4; ++y) {
+            paint_line_span(gray, y, 0, 300); // 梁比末行谱线短
+        }
+    }
+    for (int line = 0; line < 4; ++line) {
+        paint_line_span(gray, 700 + line * 25, 0, 430);
+    }
+    const auto bands = detect_system_bands_by_spacing(gray, SystemDetectParams{});
+    REQUIRE(bands.size() == 2);
+    CHECK(bands[0].staff_lines == 5);
+    CHECK(bands[0].tab_lines == 4);
+    CHECK(bands[1].staff_lines == 5);
+    CHECK(bands[1].tab_lines == 4);
+    CHECK(bands[1].y0 > 500);
 }
 
 TEST_CASE("system detect: 长拼接页上自适应线距把 staff/TAB 分开", "[purify][system]") {
