@@ -52,6 +52,10 @@ struct RowMatch {
 std::optional<double> uniform_spacing(const std::vector<LineRun>& runs, std::size_t start,
                                       int count, double tol);
 
+// TAB 弦距是否合理：真实 ≈1.5×staff 线距（配置下限 ratio≈1.2s），上限放到 2.4s。
+// 只卡下限时，跨系统的 4 根等距线（实测 5.1s）会被当成一根 TAB，把下一条系统并进上一行。
+bool plausible_tab_spacing(double spacing, double min_spacing);
+
 // 从 runs[start] 起找 staff_lines 条等距横线；找不到返回 nullopt。
 std::optional<StaffGroup> find_staff(const std::vector<LineRun>& runs, std::size_t start,
                                      const SkeletonThresholds& thresholds);

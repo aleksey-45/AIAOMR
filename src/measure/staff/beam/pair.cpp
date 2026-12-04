@@ -182,8 +182,11 @@ void assign_stems(std::vector<Band>& bands, const std::vector<Stem>& stems,
             const Stem& stem = stems[index];
             const bool source = std::find(band.sources.begin(), band.sources.end(),
                                           static_cast<int>(index)) != band.sources.end();
-            if (static_cast<double>(stem.x) < static_cast<double>(band.x0) - attach_tol ||
-                static_cast<double>(stem.x) > static_cast<double>(band.x1) + attach_tol) {
+            // 梁带的 x0/x1 是“梁墨”的跨度，可能比源符干中心右移 3–4px（梁从符干右侧起画）。
+            // 源符干必须始终能认领回自己的梁，否则它 layers=0，梁端那截 stub 会被当成符尾。
+            const double x_tol = source ? std::max(attach_tol, orphan_tol) : attach_tol;
+            if (static_cast<double>(stem.x) < static_cast<double>(band.x0) - x_tol ||
+                static_cast<double>(stem.x) > static_cast<double>(band.x1) + x_tol) {
                 continue;
             }
             const double free_y = static_cast<double>(stem.up ? stem.y_top : stem.y_bottom);

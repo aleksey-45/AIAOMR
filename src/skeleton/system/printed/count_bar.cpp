@@ -85,6 +85,9 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
     constexpr double kBarMinThicknessLineMultiple = 3.0;
     constexpr double kBarMinThicknessFloorDeg = 0.15;
     constexpr double kBarMinThicknessCapDeg = 0.50;
+    // “长横条”的绝对长度下限（线距倍数）：粗条本身就得有几拍长；用它替代按 box 宽度比，
+    // 避免首格被谱号/调号稀释后整类漏检。
+    constexpr double kLongBarRunSpacings = 3.5;
     const double line_thickness_deg = measured_staff_line_thickness_deg(gray, cut, system, box);
     const double min_thickness = line_thickness_deg > 0.0
                                      ? std::clamp(kBarMinThicknessLineMultiple * line_thickness_deg,
@@ -132,7 +135,11 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         }
         const double coverage = static_cast<double>(info.dark) / width;
         const double run_ratio = static_cast<double>(longest) / width;
-        info.bar = coverage >= min_coverage && run_ratio >= min_run;
+        // 系统首格的 box 从系统左缘起算，谱号/调号占掉左边一截，粗条相对整 box 的占比被稀释
+        // （da_shi M93 的 12 小节休止条只占 box 宽 42%）。足够长的横条单独算候选行，厚度/
+        // 填充率/跨度内的字形墨由下面组级判据把关。
+        info.bar = (coverage >= min_coverage && run_ratio >= min_run) ||
+                   static_cast<double>(longest) >= kLongBarRunSpacings * deg;
         rows.push_back(info);
     }
     std::vector<std::pair<int, int>> groups; // 行下标（含）
@@ -187,7 +194,11 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         const int span_first = median(firsts);
         const int span_last = median(lasts);
         const int span = span_last - span_first + 1;
-        if (span <= 0 || static_cast<double>(span) < min_run * width) {
+        // 厚实心粗条自带排他性，跨度只要够长即可；窄粗条仍按 box 宽度的比例要求。
+        const bool thick_bar = thickness >= kUnambiguousBarThicknessDeg;
+        const double span_min =
+            thick_bar ? kLongBarRunSpacings * deg : min_run * static_cast<double>(width);
+        if (span <= 0 || static_cast<double>(span) < span_min) {
             continue;
         }
         // 粗条是实心黑条：行内墨迹应基本填满跨度（beam/音符行的连续段窄得多）。
@@ -200,7 +211,7 @@ bool has_multirest_bar(const Gray& gray, double cut, const SystemCore& system,
         if (fill_ratio < 0.85) {
             continue;
         }
-        if (thickness >= kUnambiguousBarThicknessDeg) {
+        if (thick_bar) {
             return true;
         }
         // 跨度内除谱线行/粗条行外的墨 = 音符/符干/beam 等字形证据；有就否定粗条。

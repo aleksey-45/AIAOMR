@@ -13,6 +13,12 @@
 // measure 层会因 TAB 弦数不足 tab_strings_mismatch 弃权，能补全时不让它发生。
 
 namespace aiaomr::skeleton::detail::lines {
+
+bool plausible_tab_spacing(double spacing, double min_spacing) {
+    // 真实 TAB 弦距 ≈1.5s；min_spacing 已是 1.2s，上限取 2.4s。
+    return spacing > min_spacing && spacing <= min_spacing * 2.0;
+}
+
 namespace {
 
 // 在任意 y 列表里枚举 count 条等距线：窗口最多 count+2 条，允许 1–2 条杂线插队。
@@ -90,7 +96,7 @@ std::optional<TabGroup> find_tab(const std::vector<LineRun>& runs, std::size_t s
             continue;
         }
         const auto spacing = uniform_spacing(runs, start, count, thresholds.lines.line_spacing_tol);
-        if (!spacing || *spacing <= min_spacing) {
+        if (!spacing || !plausible_tab_spacing(*spacing, min_spacing)) {
             continue;
         }
         TabGroup group;
@@ -190,6 +196,10 @@ std::optional<TabGroup> recover_tab_group(const Gray& gray, double cut,
             TabGroup group;
             group.rows = *rows;
             group.spacing = static_cast<double>(gaps[gaps.size() / 2]);
+            if (!plausible_tab_spacing(group.spacing,
+                                       thresholds.lines.tab_spacing_ratio * staff.spacing)) {
+                continue;
+            }
             for (std::size_t index = 0; index < runs.size(); ++index) {
                 if (runs[index].row() > group.bottom()) {
                     group.end_index = index;

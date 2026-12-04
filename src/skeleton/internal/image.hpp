@@ -38,6 +38,9 @@ struct LineRun {
 
 Gray to_gray(const common::Image& image);
 common::Image crop_image(const common::Image& image, const common::Rect& rect);
+// 光照/渐变归一化：按粗网格估纸底亮度并拉到统一纸底，让全局阈值在不同亮度区域含义一致。
+// 纸底本来就均匀的页（网格亮度极差 < kFlattenMinSpread）原样返回，不产生任何像素改动。
+void flatten_illumination(Gray& gray);
 double adaptive_cut(const Gray& gray);
 std::vector<LineRun> line_runs(const Gray& gray, double cut);
 std::vector<int> ink_extents(const Gray& gray, double cut);

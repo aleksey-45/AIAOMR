@@ -226,8 +226,10 @@ bool accepts(const TemplateScore& score) {
 
 bool accepts_hook(const TemplateScore& score) {
     // 16/32 的额外钩：同一字形里上面那一钩，precision 被下方钩的墨迹压低
-    // （实测 coverage 1.0、precision 0.75–0.77、score 0.86–0.87），单独用更宽的门。
-    return score.coverage >= 0.90 && score.precision >= 0.70 && score.score >= 0.80;
+    // （清晰排版实测 coverage 1.0、precision 0.75–0.77、score 0.86–0.87），单独用更宽的门。
+    // 视频帧降采样后笔画变粗，真上钩 precision 可低到 0.67–0.70（V/da_shi 20 处，coverage
+    // 仍为 1.0），故门取 0.66；八分模板误配十六分上钩的同形误差在 0.75 以上，不会误收。
+    return score.coverage >= 0.90 && score.precision >= 0.66 && score.score >= 0.80;
 }
 
 bool accepts_low_hook(const TemplateScore& score) {

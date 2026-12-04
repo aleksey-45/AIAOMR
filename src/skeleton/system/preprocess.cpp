@@ -24,6 +24,118 @@ common::Image crop_image(const common::Image& image, const common::Rect& rect) {
     return common::crop_region(image, rect);
 }
 
+// 纸底亮度按粗网格估计（每格取 p90 当纸底），网格亮度极差小于该值视为“纸底均匀”，
+// 整页不动：P 扫描页/干净 V 页因此逐字节不变。
+namespace {
+constexpr int kFlattenTilePx = 64;
+constexpr int kFlattenMinSpread = 8;
+// 归一化目标纸底与放大上限：过暗的格子（整格都是墨）不允许被放大成白纸。
+constexpr int kFlattenTargetPaper = 250;
+constexpr int kFlattenMinPaper = 180;
+
+// 网格 p90 的平滑插值：先对网格做 3×3 中值，抑制“整格是墨”的假纸底，再双线性取样。
+std::vector<int> tile_paper_levels(const Gray& gray, int tile, int tiles_x, int tiles_y) {
+    std::vector<int> raw(static_cast<std::size_t>(tiles_x) * static_cast<std::size_t>(tiles_y),
+                         255);
+    for (int ty = 0; ty < tiles_y; ++ty) {
+        for (int tx = 0; tx < tiles_x; ++tx) {
+            const int x0 = tx * tile;
+            const int y0 = ty * tile;
+            const int x1 = std::min(gray.width, x0 + tile);
+            const int y1 = std::min(gray.height, y0 + tile);
+            std::array<std::size_t, 256> histogram{};
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    ++histogram[gray.at(x, y)];
+                }
+            }
+            const std::size_t total =
+                static_cast<std::size_t>(x1 - x0) * static_cast<std::size_t>(y1 - y0);
+            const std::size_t target = static_cast<std::size_t>(static_cast<double>(total) * 0.9);
+            std::size_t accumulated = 0;
+            int p90 = 255;
+            for (int value = 0; value < 256; ++value) {
+                accumulated += histogram[static_cast<std::size_t>(value)];
+                if (accumulated >= target) {
+                    p90 = value;
+                    break;
+                }
+            }
+            raw[static_cast<std::size_t>(ty) * static_cast<std::size_t>(tiles_x) +
+                static_cast<std::size_t>(tx)] = p90;
+        }
+    }
+    std::vector<int> smoothed = raw;
+    for (int ty = 0; ty < tiles_y; ++ty) {
+        for (int tx = 0; tx < tiles_x; ++tx) {
+            std::array<int, 9> window{};
+            int count = 0;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const int ny = std::clamp(ty + dy, 0, tiles_y - 1);
+                    const int nx = std::clamp(tx + dx, 0, tiles_x - 1);
+                    window[static_cast<std::size_t>(count)] =
+                        raw[static_cast<std::size_t>(ny) * static_cast<std::size_t>(tiles_x) +
+                            static_cast<std::size_t>(nx)];
+                    ++count;
+                }
+            }
+            std::sort(window.begin(), window.begin() + count);
+            smoothed[static_cast<std::size_t>(ty) * static_cast<std::size_t>(tiles_x) +
+                     static_cast<std::size_t>(tx)] = window[static_cast<std::size_t>(count / 2)];
+        }
+    }
+    return smoothed;
+}
+
+} // namespace
+
+void flatten_illumination(Gray& gray) {
+    if (gray.empty()) {
+        return;
+    }
+    const int tiles_x = std::max(1, (gray.width + kFlattenTilePx - 1) / kFlattenTilePx);
+    const int tiles_y = std::max(1, (gray.height + kFlattenTilePx - 1) / kFlattenTilePx);
+    if (tiles_x < 2 && tiles_y < 2) {
+        return;
+    }
+    const std::vector<int> paper = tile_paper_levels(gray, kFlattenTilePx, tiles_x, tiles_y);
+    const auto [low, high] = std::minmax_element(paper.begin(), paper.end());
+    if (*high - *low < kFlattenMinSpread) {
+        return; // 纸底本来均匀：不动像素
+    }
+    // 逐个网格双线性插值纸底，再按比例把纸底拉到 target：墨迹随之变浅但相对对比度不变。
+    const double tile_w = static_cast<double>(gray.width) / static_cast<double>(tiles_x);
+    const double tile_h = static_cast<double>(gray.height) / static_cast<double>(tiles_y);
+    for (int y = 0; y < gray.height; ++y) {
+        const double gy = (static_cast<double>(y) + 0.5) / tile_h - 0.5;
+        const int y0 = std::clamp(static_cast<int>(std::floor(gy)), 0, tiles_y - 1);
+        const int y1 = std::clamp(y0 + 1, 0, tiles_y - 1);
+        const double fy = std::clamp(gy - static_cast<double>(y0), 0.0, 1.0);
+        for (int x = 0; x < gray.width; ++x) {
+            const double gx = (static_cast<double>(x) + 0.5) / tile_w - 0.5;
+            const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, tiles_x - 1);
+            const int x1 = std::clamp(x0 + 1, 0, tiles_x - 1);
+            const double fx = std::clamp(gx - static_cast<double>(x0), 0.0, 1.0);
+            const auto level = [&paper, tiles_x](int tx, int ty) {
+                return static_cast<double>(
+                    paper[static_cast<std::size_t>(ty) * static_cast<std::size_t>(tiles_x) +
+                          static_cast<std::size_t>(tx)]);
+            };
+            const double top = level(x0, y0) * (1.0 - fx) + level(x1, y0) * fx;
+            const double bottom = level(x0, y1) * (1.0 - fx) + level(x1, y1) * fx;
+            const double local_paper =
+                std::max<double>(kFlattenMinPaper, top * (1.0 - fy) + bottom * fy);
+            const double scale = static_cast<double>(kFlattenTargetPaper) / local_paper;
+            const std::size_t index =
+                static_cast<std::size_t>(y) * static_cast<std::size_t>(gray.width) +
+                static_cast<std::size_t>(x);
+            const double value = static_cast<double>(gray.pixels[index]) * scale;
+            gray.pixels[index] = static_cast<uint8_t>(std::clamp(value, 0.0, 255.0));
+        }
+    }
+}
+
 double adaptive_cut(const Gray& gray) {
     if (gray.empty()) {
         return 128.0;
