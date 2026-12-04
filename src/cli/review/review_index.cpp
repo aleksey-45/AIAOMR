@@ -9,6 +9,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "../core/io.hpp"
+#include "../core/paths.hpp"
 
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
@@ -21,8 +22,7 @@ namespace {
 class IndexFileLock {
   public:
     explicit IndexFileLock(fs::path path) : path_(std::move(path)) {
-        const auto deadline =
-            std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         for (;;) {
             std::error_code ec;
             if (fs::create_directory(path_, ec)) {
@@ -56,7 +56,9 @@ class IndexFileLock {
     IndexFileLock(const IndexFileLock&) = delete;
     IndexFileLock& operator=(const IndexFileLock&) = delete;
 
-    bool held() const { return held_; }
+    bool held() const {
+        return held_;
+    }
 
   private:
     fs::path path_;
@@ -110,8 +112,7 @@ void update_review_index(const fs::path& root, const RunOptions& run, const std:
     lock_path += ".lock";
     const IndexFileLock lock(lock_path);
     if (!lock.held()) {
-        std::cerr << "aiaomr: review index: timed out waiting for lock: " << lock_path
-                  << "\n";
+        std::cerr << "aiaomr: review index: timed out waiting for lock: " << lock_path << "\n";
         return;
     }
     Json index;
@@ -124,7 +125,9 @@ void update_review_index(const fs::path& root, const RunOptions& run, const std:
         index = Json::object();
     }
     index["schema_version"] = 1;
-    index["run"] = root.filename().string();
+    // 目录不再带 run 名，index 里单独记一个标签（--run-name 只影响这里）。
+    index["run"] =
+        run.review_name.empty() ? root.filename().string() : sanitize_run_name(run.review_name);
     index["timezone"] = "Asia/Shanghai";
     index["mode"] = run.review_group == "single" ? "single" : "assessment";
     if (!index.contains("units") || !index["units"].is_array()) {
@@ -163,4 +166,4 @@ void update_review_index(const fs::path& root, const RunOptions& run, const std:
     }
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

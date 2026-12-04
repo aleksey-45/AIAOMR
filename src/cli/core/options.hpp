@@ -29,6 +29,7 @@ struct RunOptions {
     std::filesystem::path review_root;
     std::filesystem::path config;
     std::string song;
+    std::string review_name;
     std::string class_arg{"auto"};
     std::string until{"write"};
     std::string provider{"stub"};

@@ -47,6 +47,16 @@ def test_until_measure_is_accepted() -> None:
     assert args.until == "measure"
 
 
+
+def test_review_root_is_flat(tmp_path: Path) -> None:
+    # review 目录固定为 assessment/review：不再按 run 建时间戳子目录。
+    root = cli.review_root_for(None)
+    assert root.name == "review"
+    assert root.parent.name == "assessment"
+    assert cli.review_root_for(str(tmp_path / "custom")) == Path(
+        str((tmp_path / "custom").resolve()))
+
+
 def test_module_entrypoint_importable() -> None:
     assert "aiaomr_assess.cli" in sys.modules
 

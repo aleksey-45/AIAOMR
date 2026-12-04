@@ -31,9 +31,9 @@ int run_command(const RunOptions& run) {
     const Json config = config_result.value();
     if (run.until != "recognition" && run.until != "purify" && run.until != "skeleton" &&
         run.until != "staff" && run.until != "measure" && run.until != "write") {
-        const common::Error error = common::make_error(
-            ErrorCode::kInputError,
-            "--until must be recognition|purify|skeleton|staff|measure|write");
+        const common::Error error =
+            common::make_error(ErrorCode::kInputError,
+                               "--until must be recognition|purify|skeleton|staff|measure|write");
         return fail(error, run.json);
     }
     if (run.class_arg != "auto" && !parse_input_class(run.class_arg).has_value()) {
@@ -44,13 +44,13 @@ int run_command(const RunOptions& run) {
 
     std::vector<fs::path> image_paths = collect_images(run.input);
     if (image_paths.empty()) {
-        return fail(common::make_error(ErrorCode::kInputError,
-                                       "--input found no images: " +
-                                           (run.input.size() == 1
-                                                ? run.input.front()
-                                                : std::to_string(run.input.size()) +
-                                                      " file arguments")),
-                    run.json);
+        return fail(
+            common::make_error(ErrorCode::kInputError,
+                               "--input found no images: " +
+                                   (run.input.size() == 1
+                                        ? run.input.front()
+                                        : std::to_string(run.input.size()) + " file arguments")),
+            run.json);
     }
     // 多文件模式不接受目录：目录会静默丢掉顺序契约，直接报错比猜好。
     if (run.input.size() > 1 && image_paths.size() != run.input.size()) {
@@ -62,14 +62,18 @@ int run_command(const RunOptions& run) {
                     run.json);
     }
 
-    const std::string song = run.song.empty()
-                                 ? ascii_song_name(image_paths.front().stem().string())
-                                 : ascii_song_name(run.song);
+    const std::string song = run.song.empty() ? ascii_song_name(image_paths.front().stem().string())
+                                              : ascii_song_name(run.song);
     const fs::path out_root = run.out;
     const fs::path dump_root = run.dump_dir.empty() ? out_root / "dump" : run.dump_dir;
     fs::path review_root = run.review_root;
     if (run.review && review_root.empty()) {
-        review_root = fs::path("assessment") / "review" / timestamp_now();
+        review_root = default_review_root();
+    }
+    if (run.review) {
+        // 每次 review 直接覆盖上一次：先清掉该单元上一次的产物，避免旧页/旧 json 残留。
+        std::error_code ignored;
+        fs::remove_all(review_root / run.review_group / song, ignored);
     }
 
     // 单输入（目录/单文件）时维持字符串原样；多个文件时给数组，顺序即处理顺序。
@@ -89,6 +93,7 @@ int run_command(const RunOptions& run) {
     context.image_paths = std::move(image_paths);
     context.dump_root = dump_root;
     context.review_root = review_root;
+    context.review_index_root = review_root / run.review_group;
 
     // 阶段实现见 pipeline_stages.cpp / pipeline_measure_stages.cpp；
     // 这里只做编排、早退传播与收尾。各阶段返回退出码时 fail/finish 已写好事件。
@@ -107,9 +112,9 @@ int run_command(const RunOptions& run) {
         return run_measure_stage(context);
     }
 
-    finish_event(context, Json{{"song", song},
-                               {"pages", context.purified.pages.size()},
-                               {"until", "purify"}});
+    finish_event(
+        context,
+        Json{{"song", song}, {"pages", context.purified.pages.size()}, {"until", "purify"}});
     if (!run.json) {
         std::cout << "run: song=" << song << " pages=" << context.purified.pages.size()
                   << " warnings=" << context.purified.report.warnings.size() << "\n";
@@ -117,4 +122,4 @@ int run_command(const RunOptions& run) {
     return 0;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

@@ -11,7 +11,7 @@ namespace {
 
 constexpr const char* kVersion = "0.1.0";
 
-}  // namespace
+} // namespace
 
 std::optional<recognition::InputClass> parse_input_class(const std::string& text) {
     if (text == "P" || text == "p") {
@@ -28,14 +28,14 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
 
 const char* dump_level_name(DumpLevel level) {
     switch (level) {
-        case DumpLevel::kJson:
-            return "json";
-        case DumpLevel::kCore:
-            return "core";
-        case DumpLevel::kCrops:
-            return "crops";
-        case DumpLevel::kFull:
-            return "full";
+    case DumpLevel::kJson:
+        return "json";
+    case DumpLevel::kCore:
+        return "core";
+    case DumpLevel::kCrops:
+        return "crops";
+    case DumpLevel::kFull:
+        return "full";
     }
     return "full";
 }
@@ -129,20 +129,23 @@ int run_cli(int argc, char** argv) {
     run->add_flag("--no-review", options.no_review,
                   "skip review artifacts (deterministic second run)");
     run->add_option("--review-root", options.review_root,
-                    "review root (default: assessment/review/<timestamp>)");
+                    "review root (default: assessment/review, flat, overwritten each run)");
+    run->add_option("--run-name", options.review_name,
+                    "review folder custom name (default: --song or input stem)");
     run->add_option("--review-group", options.review_group, "single|P|V|S");
     run->add_flag("--json", options.json, "emit JSON events on stdout");
     run->add_option("--stitch-domain", options.stitch_domain_arg,
-                   "purify: explicit input domain scan|ordered_sequence|video_row")
+                    "purify: explicit input domain scan|ordered_sequence|video_row")
         ->check(CLI::IsMember({"scan", "ordered_sequence", "video_row"}));
     run->add_flag("--stitch-gaps", options.stitch_gaps,
-                    "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
+                  "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
     run->add_flag("--detect-systems", options.detect_systems,
                   "purify: detect score systems and emit systems[]");
     run->add_flag("--restack", options.restack,
                   "purify: restack pages into score-only systems (implies --detect-systems)");
-    run->add_option("--input-max-side-px", options.input_max_side_px,
-                    "purify: input downscale longest side in px (0=class default: P 8192, V/S 4096)");
+    run->add_option(
+        "--input-max-side-px", options.input_max_side_px,
+        "purify: input downscale longest side in px (0=class default: P 8192, V/S 4096)");
     run->add_option("--page-max-side-px", options.page_max_side_px,
                     "purify: output page longest side in px (0=class default: P 8192, V/S 4096)");
     run->add_flag("--strict", options.strict,
@@ -150,8 +153,7 @@ int run_cli(int argc, char** argv) {
     run->add_option("--title", options.title, "writer: score title (default: --song)");
     run->add_option("--artist", options.artist, "writer: artist");
     run->add_option("--tabber", options.tabber, "writer: tabber");
-    run->add_option("--tempo", options.tempo,
-                    "writer: BPM (0=未提供，assemble 按 120 并 warning)");
+    run->add_option("--tempo", options.tempo, "writer: BPM (0=未提供，assemble 按 120 并 warning)");
     run->add_option("--tuning", options.tuning,
                     "writer: GP5 tuning MIDI notes, low string first (e.g. 28 33 38 43)")
         ->expected(0, 7);
@@ -167,8 +169,8 @@ int run_cli(int argc, char** argv) {
     int write_repeat = 1;
     bool write_json = false;
     bool write_strict = false;
-    CLI::App* write = app.add_subcommand(
-        "write", "write a .gp5 from a ScoreDocument JSON (dev/test entry)");
+    CLI::App* write =
+        app.add_subcommand("write", "write a .gp5 from a ScoreDocument JSON (dev/test entry)");
     write->add_option("--score-doc", score_doc_path, "ScoreDocument JSON (schema_version=1)")
         ->required();
     write->add_option("--out", write_out, "output .gp5 path")->required();
@@ -207,4 +209,4 @@ int run_cli(int argc, char** argv) {
     return 3;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

@@ -39,6 +39,8 @@ struct PipelineContext {
     std::vector<std::filesystem::path> image_paths;
     std::filesystem::path dump_root;
     std::filesystem::path review_root;
+    // index 落盘目录：review_root/<group>。assessment 与 single 各一份，互不覆盖。
+    std::filesystem::path review_index_root;
     std::vector<recognition::ImageProfile> profiles;
     purify::PurifiedSet purified;
     std::optional<skeleton::SkeletonResult> skeleton;

@@ -175,7 +175,7 @@ aiaomr run --input assessment/P/night_dancer/images \
 - `--provider stub` 用于离线；真实 AI 只在手动/nightly 的 `--provider deepseek` 跑，并记录成本。
 - 手工正式运行可写 `out/assessment/<class>/<id>/`；`aiaomr_assess` 跑测试时 dump 默认写
   `build/tmp/aiaomr_assess_*` 并在结束时删除，`report.{json,md}` 与 review 写
-  `assessment/review/<timestamp>/`（DSH 沙箱下 CLI 不能直接写 `%TEMP%`，可用
+  `assessment/review/`（平铺，跑一次覆盖上一次；DSH 沙箱下 CLI 不能直接写 `%TEMP%`，可用
   `AIAOMR_ASSESS_TMPDIR` 覆盖临时根）。
 - `--until measure` 对同时声明 `manifest.staff_truth` 与 `expected/measure.json` 的单元
   （P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI 运行：先按 staff truth
@@ -278,7 +278,7 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
  "summary":{"P":{"units":1,"pass":1},"V":{},"S":{}}}
 ```
 
-`report.md` 只列摘要、失败项与跳过的单元；详细 diff 链接到本次 `assessment/review/<timestamp>/`。
+`report.md` 只列摘要、失败项与跳过的单元；详细 diff 链接到 `assessment/review/` 下的对应单元。
 退出码：0 全部必需单元 pass；1 有失败；2 工具/数据错误；3 参数错误。
 
 ### 3.5 重新冻结 expected
@@ -298,7 +298,7 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
 - 每个单元至少保留一份可复现命令；`notes.md` 记录已知回归/争议样本。
 - `--dump` 导出原始中间图；`--review` 导出带标注的审核图（只给人看，不参与评分/golden）：
   recognition 行结构标签、purify 前后/拼页/掩码、skeleton 谱行与小节裁片、measure 检测框与读数；
-  路径 `assessment/review/<yyyymmddhhmm>/<class>/<id>/`（单曲 `run --review` 用
+  路径 `assessment/review/<class>/<id>/`（单曲 `run --review` 用
   `.../single/<song>/`）；每个单元目录里图/md 在根，JSON 在 `json/` 子目录，不建 stage 子目录，
   该目录已进 `.gitignore`。
 - 抽查通过标准：框不错位、裁片不切字、接缝不切音符、abstain 有原因。

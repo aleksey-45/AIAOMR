@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -31,6 +32,29 @@ class ArgumentParser(argparse.ArgumentParser):
         raise SystemExit(EXIT_BAD_ARGS)
 
 
+_UNSAFE_RUN_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def sanitize_run_name(name: str) -> str:
+    """把自定义名称收成一个安全的目录名片段。"""
+    cleaned = _UNSAFE_RUN_CHARS.sub("_", name.strip())
+    cleaned = re.sub(r"\s+", "_", cleaned)
+    cleaned = re.sub(r"_+", "_", cleaned).strip("._")
+    return cleaned or "run"
+
+
+def default_run_name(case: str | None, set_dir: str | None) -> str:
+    """未给 --run-name 时用 case 名、set 目录名或 all 作为自定义名称。"""
+    if case:
+        return case
+    if set_dir:
+        return Path(set_dir).name
+    return "all"
+
+
+
+
+
 def build_parser() -> ArgumentParser:
     parser = ArgumentParser(description="run truth-bearing assessment units")
     parser.add_argument("--set", default=None,
@@ -46,6 +70,9 @@ def build_parser() -> ArgumentParser:
     parser.add_argument("--no-deterministic", action="store_true",
                         help="skip second skeleton run (deterministic metric -> pending)")
     parser.add_argument("--review-root", default=None)
+    parser.add_argument("--run-name", default=None,
+                        help="review 目录自定义名称；默认取 --case/--set 名或 all；"
+                             "review 根目录固定 assessment/review（平铺，每次覆盖）")
     parser.add_argument("--report", default=None,
                         help="report path; default: <review-root>/report.json or <out>/report.json")
     parser.add_argument("--timeout", type=int, default=300)
@@ -141,7 +168,8 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
             index = {}
     index.setdefault("schema_version", 1)
     index["mode"] = "assessment"
-    index["run"] = Path(review_root).name
+    # 目录不再带 run 名（平铺固定 assessment/review），标签只放这里。
+    index["run"] = report.get("run_name") or Path(review_root).name
     index["generated_at"] = report.get("generated_at")
     index["summary"] = dict(report.get("summary") or {})
     index["exit_code"] = report.get("exit_code")

@@ -129,7 +129,7 @@ build\ninja\src\cli\aiaomr.exe run `
   --until write --review
 ```
 
-审核材料写入 `assessment/review/<timestamp>/single/<song>/`：每页只写 `--until` 停下环节的
+审核材料写入 `assessment/review/single/<song>/`：每页只写 `--until` 停下环节的
 一张 `page_001.<stage>.review.png`（purify/skeleton/staff/measure 逐级叠加，最终环节图已包含
 前序标注；不写中间环节图），JSON 在 `json/` 子目录，最终 `.gp5` 放在单元根目录。
 
@@ -164,7 +164,7 @@ node tools\webui\server.mjs
 | `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
 | `--provider stub\|deepseek` | recognition 后端，默认离线 stub |
 | `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|core\|crops\|full` 控制粒度 |
-| `--review` | 写人工审核材料；`--review-level minimal\|full`、`--review-root`、`--review-group` 细化 |
+| `--review` | 写人工审核材料；`--review-level minimal\|full`、`--review-root`、`--review-group`、`--run-name` 细化 |
 | `--strict` | 有损即失败：非 0 退出且不落盘 |
 | `--json` | stdout 输出事件流（`run.started` / `stage.done` / `run.finished`），日志仍走 stderr |
 | `--config <toml>` | 追加配置覆盖 |
@@ -179,7 +179,7 @@ node tools\webui\server.mjs
 |---|---|
 | `<out>/<song>.gp5` | 最终乐谱文件 |
 | `<out>/dump/<layer>/` | `--dump` 导出的逐层中间图与 JSON（带 `schema_version`，可 diff） |
-| `assessment/review/<timestamp>/...` | `--review` 或 assessment 生成的人工审核材料 |
+| `assessment/review/...` | `--review` 或 assessment 生成的人工审核材料（平铺，每次覆盖） |
 
 `--json` 模式下 stdout 一行一个事件，GUI 或脚本只消费事件与产物路径，不解析人类可读摘要。
 
@@ -274,7 +274,7 @@ $env:PYTHONPATH = "python"
 
 正式模式判定：单元产出最终 `.gp5` 且 CLI 退出码为 0 即记 `pass`，内部 staff/measure gate 的
 失败或 pending 降级为 warning，并在报告中保留 `gate_status` 供追溯。报告、逐阶段审核图与
-最终 `.gp5` 一并写入 `assessment/review/<timestamp>/`。
+最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
 当前语料与基线（2026-11-30，`--until measure --formal`）：
 

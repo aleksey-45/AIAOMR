@@ -2,22 +2,40 @@
 
 #include <algorithm>
 #include <cctype>
-#include <ctime>
 
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
 
-std::string timestamp_now() {
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-#if defined(_WIN32)
-    localtime_s(&local, &now);
-#else
-    localtime_r(&now, &local);
-#endif
-    char buffer[16] = {};
-    std::strftime(buffer, sizeof(buffer), "%Y%m%d%H%M", &local);
-    return buffer;
+std::string sanitize_run_name(const std::string& name) {
+    std::string filtered;
+    filtered.reserve(name.size());
+    for (const unsigned char ch : name) {
+        const bool unsafe = ch < 0x20 || ch == '<' || ch == '>' || ch == ':' || ch == '"' ||
+                            ch == '/' || ch == '\\' || ch == '|' || ch == '?' || ch == '*';
+        filtered.push_back(unsafe || std::isspace(ch) ? '_' : static_cast<char>(ch));
+    }
+    std::string collapsed;
+    collapsed.reserve(filtered.size());
+    for (const char ch : filtered) {
+        if (ch == '_' && !collapsed.empty() && collapsed.back() == '_') {
+            continue;
+        }
+        collapsed.push_back(ch);
+    }
+    std::size_t begin = 0;
+    while (begin < collapsed.size() && (collapsed[begin] == '_' || collapsed[begin] == '.')) {
+        ++begin;
+    }
+    std::size_t end = collapsed.size();
+    while (end > begin && (collapsed[end - 1] == '_' || collapsed[end - 1] == '.')) {
+        --end;
+    }
+    const std::string trimmed = collapsed.substr(begin, end - begin);
+    return trimmed.empty() ? "run" : trimmed;
+}
+
+std::filesystem::path default_review_root() {
+    return std::filesystem::path("assessment") / "review";
 }
 
 bool natural_less(const std::string& left, const std::string& right) {
@@ -31,8 +49,7 @@ bool natural_less(const std::string& left, const std::string& right) {
                 ++i_end;
             }
             std::size_t j_end = j;
-            while (j_end < right.size() &&
-                   std::isdigit(static_cast<unsigned char>(right[j_end]))) {
+            while (j_end < right.size() && std::isdigit(static_cast<unsigned char>(right[j_end]))) {
                 ++j_end;
             }
             const long long left_number = std::stoll(left.substr(i, i_end - i));
@@ -57,8 +74,8 @@ bool has_image_extension(const fs::path& path) {
     std::string ext = path.extension().string();
     std::transform(ext.begin(), ext.end(), ext.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
-    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" ||
-           ext == ".tif" || ext == ".tiff" || ext == ".webp";
+    return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tif" ||
+           ext == ".tiff" || ext == ".webp";
 }
 
 std::vector<fs::path> collect_images(const std::vector<std::string>& inputs) {
@@ -107,4 +124,4 @@ std::string ascii_song_name(const std::string& raw) {
     return out;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

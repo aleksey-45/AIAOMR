@@ -6,7 +6,7 @@
 > [休止识别计划](../plan/20261118rest_plan.md)。
 > 目标：不同层、不同人画出的 review 图一致、可 diff、可机器读取。
 > Review 只给人看，不参与评分/golden；根目录为
-> `assessment/review/<yyyymmddhhmm>/<class>/<song>/`（`assess --review`）或
+> `assessment/review/<class>/<song>/`（`assess --review`）或
 > `.../single/<song>/`（`run --review` 单曲测试）；unit 根只放图和 md，
 > 所有 JSON 放 `json/` 子目录，不建 stage 子目录，已加入 `.gitignore`。
 > recognition 只输出 `json/page_XXX.profile.json`（无图），purify 不输出 mask.png。

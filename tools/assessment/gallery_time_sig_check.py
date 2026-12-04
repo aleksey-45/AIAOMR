@@ -41,7 +41,7 @@ DEFAULT_OUT = ROOT / "build" / "tmp" / "gallery_ts_check"
 
 def gp5_signatures(score_path: Path) -> list[tuple[int, int]]:
     sys.path.insert(0, str(ROOT / "python"))
-    from guitarpro import parse  # noqa: PLC0415
+    from guitarpro import parse
 
     song = parse(str(score_path))
     signatures: list[tuple[int, int]] = []
@@ -91,7 +91,7 @@ def run_cli(exe: Path, out_dir: Path) -> dict:
         str(out_dir),
         "--json",
     ]
-    completed = subprocess.run(command, capture_output=True, text=True)
+    completed = subprocess.run(command, capture_output=True, text=True, check=False)
     if completed.returncode != 0:
         print("CLI failed:\n" + completed.stderr[-2000:])
         raise SystemExit(1)

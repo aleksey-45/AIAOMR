@@ -119,7 +119,7 @@ def _tab_metrics(tab_png: Path, deg: float) -> tuple[list[float], list[float], f
     coverages = [line["coverage"] for line in lines]
     spacings_deg: list[float] = []
     centers = [line["center_px"] for line in lines]
-    for left, right in zip(centers, centers[1:]):
+    for left, right in pairwise(centers):
         if deg > 0:
             spacings_deg.append((right - left) / deg)
     return coverages, spacings_deg, contrast, blur

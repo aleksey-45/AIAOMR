@@ -105,7 +105,6 @@ def _run_once(exe: Path, out_dir: Path, run_index: int,
     peak_rss_mb = 0.0
     timed_out = False
     stderr = ""
-    stdout = ""
     with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
         process = subprocess.Popen(command, cwd=ROOT, env=environment,
                                    stdout=stdout_file, stderr=stderr_file)
@@ -136,9 +135,7 @@ def _run_once(exe: Path, out_dir: Path, run_index: int,
                 break
             time.sleep(SAMPLE_INTERVAL_S)
         process.wait()
-        stdout_file.seek(0)
         stderr_file.seek(0)
-        stdout = stdout_file.read().decode("utf-8", errors="replace")
         stderr = stderr_file.read().decode("utf-8", errors="replace")
     wall_s = time.perf_counter() - started
     cpu_s = finished_cpu + sum(cpu_seen.values())

@@ -19,8 +19,10 @@ python tools/assessment/run_assessment.py --set assessment/P [--case <song>]
 aiaomr run --input <图片|目录> --class P|V|S [--song <ascii_name>] --review
 ```
 
-- `run_assessment.py` 默认写 review（`assessment/review/<时间戳>/<class>/<song>/`，可用 `--review-root` 覆盖）。
-- `--review` 不需要参数；根目录固定 `assessment/review/`。
+- `run_assessment.py` 默认写 review（`assessment/review/<class>/<song>/`，可用 `--review-root` 覆盖）。
+- `--review` 不需要参数；根目录固定 `assessment/review/`，**跑一次整体覆盖上一次**（先在 run 开始时
+  清空 review 根，再按单元写），所以目录里永远只有本次 run 的产物。`--run-name` 只写进报告的
+  `run_name` / index 的 `run` 字段（默认 `--case`、`--set` 目录名或 `all`），不再参与目录名。
 - `run --review` 走 `single/<song>/`（单曲测试专用）。
 - 每个 `<song>/` 目录里：**图和 md 放在 unit 根，所有 JSON 统一放 `json/` 子目录**（不平铺）。
 - `--until` 控制生成到哪一层；只生成实际跑到层的产物。
@@ -31,9 +33,10 @@ aiaomr run --input <图片|目录> --class P|V|S [--song <ascii_name>] --review
 ## 2. 目录结构
 
 ```text
-assessment/review/<yyyymmddhhmm>/
-  index.json
+assessment/review/
+  report.json / report.md / index.json  # assessment 本次 run 的报告三件套，直接在根上
   single/
+    index.json                       # run --review 自己一份索引，不覆盖根上的 assessment 索引
     <song>/                          # run --review，单曲测试专用
       page_001.measure.review.png     # --until measure/write：最终环节图（叠加前序阶段）
       page_001.staff.review.png       # --until staff 时才会写
@@ -73,11 +76,18 @@ assessment/review/<yyyymmddhhmm>/
   `measure_<N>.staff.review.png`。
 - V 类：purified 页是行拼接出的长条，review 按行拆开重新分页（页高上限 = 本页行宽 × 1.5，
   行不拆开），避免整首曲子变成一张超长图片；P/S 保持一 purified 页一张图。
-- 时间戳：**本地时间 Asia/Shanghai**，格式 `yyyymmddhhmm`；同一分钟重复运行用 `_01`、`_02` 后缀。
+- 不再有 run 目录：根固定 `assessment/review/`，跑一次先清空再写，目录里只有本次 run 的产物。
+  `--run-name` 只作报告/index 里的标签，不影响任何路径。
 - `assess --review`：`<class>/<song>/`；`run --review`：`single/<song>/`。
 - `single/<song>` 的 `song` 取 `--song`，默认输入 stem；必须 ASCII，非 ASCII 用 `_` 替换并附 8 位 sha。
-- 不复制原始输入/truth 到 review；review 只存图、`json/`、`measure_*.md` 和根 `index.json`。
+- 不复制原始输入/truth 到 review；review 只存图、`json/`、`measure_*.md` 和索引 `index.json`
+  （assessment 的在根上，`run --review` 的在 `single/` 下）。
 - 不生成 `_summary/` 之类的额外汇总目录；快速预览直接看各单元的 `page_*.review.png`。
+- 定位异常/截图用 `tools/assessment/review_inspect.py`（只读 review 产物，额外图写 `build/tmp/inspect/`）：
+  `units` 看本次 run 的单元与计数、`anomalies [unit...]` 列失败/记录项差异、
+  `locate <unit> --bar N` 给小节对应的审核图与裁片框（并附单格重跑命令）、
+  `crop <unit> --bar N --pad 40 --scale 2` 直接把那一格裁成 PNG、`page <unit> --page N --scale 0.5`
+  导出整页缩略图。
 
 ## 3. 每层输出什么
 
@@ -119,7 +129,8 @@ assessment/review/<yyyymmddhhmm>/
 
 ## 5. `index.json` 与 `json/` 下的注解
 
-根目录 `index.json`：
+`index.json`（assessment 在根上，单曲 run 在 `single/` 下；`run` 字段是 `--run-name` 标签，
+目录名不带它）：
 
 ```json
 {"schema_version":1,"run":"202611131106","timezone":"Asia/Shanghai",
@@ -145,8 +156,8 @@ assessment/review/<yyyymmddhhmm>/
 ## 6. 验收
 
 1. 不带 `--review`：`assessment/review/` 不产生新目录。
-2. `assess --review`：按 `<timestamp>/<class>/<song>/` 生成产物。
-3. `run --review`：按 `<timestamp>/single/<song>/` 生成产物。
+2. `assess --review`：按 `<class>/<song>/` 生成产物（根目录平铺，跑一次覆盖上一次）。
+3. `run --review`：按 `single/<song>/` 生成产物。
 4. 每首曲子：`json/page_XXX.profile.json` 数 = 输入页数；最终环节产物齐全
    （`page_*.{purify,skeleton,staff,measure}.review.png` 之一 + 同名
    `json/annotations.<stage>.review.json`），无中间环节图、无 `mask.png`、无平坦 JSON、

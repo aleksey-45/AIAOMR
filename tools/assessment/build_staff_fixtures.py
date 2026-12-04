@@ -99,7 +99,7 @@ def build_unit(exe: Path, out_root: Path, cls: str, unit: str) -> None:
         str(dump),
         "--json",
     ]
-    completed = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=600)
+    completed = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=600, check=False)
     if completed.returncode != 0:
         raise RuntimeError(
             f"{cls}/{unit} failed ({completed.returncode}):\n"

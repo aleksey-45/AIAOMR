@@ -226,10 +226,10 @@ aiaomr run --input <图片|目录>... --out <目录>
            [--song <ascii_name>] [--strings <4..12>]
            [--class auto|P|V|S] [--rows staff|tab|number,...]
            [--until recognition|purify|skeleton|staff|measure|write]
-           [--dump [DIR]] [--review] [--json] [--provider stub|deepseek]
+           [--dump [DIR]] [--review [--run-name <name>]] [--json] [--provider stub|deepseek]
 
 python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii>] \
-  [--until measure] [--review-root <dir>] [--report <json>]
+  [--until measure] [--review-root <dir>] [--run-name <name>] [--report <json>]
   # 评估入口在 Python（读 truth/评分）；C++ CLI 只有 run/write 两个子命令
 
 aiaomr write --score-doc <ScoreDocument JSON> --out <file.gp5> [--dump [DIR]] [--repeat N] [--json]
@@ -240,8 +240,9 @@ aiaomr --version
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
 - `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
-  `run_assessment.py` 写 `assessment/review/<时间戳>/<class>/<song>/`，`run --review` 写
-  `assessment/review/<时间戳>/single/<song>/`。recognition 只写 `json/page_XXX.profile.json`（无图片），
+  `run_assessment.py` 写 `assessment/review/<class>/<song>/`，`run --review` 写
+  `assessment/review/single/<song>/`（review 根目录平铺，每次 run 覆盖上一次，不建时间戳子目录）。
+  recognition 只写 `json/page_XXX.profile.json`（无图片），
   review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
   `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）。
 - `--json` 时 stdout 一行一个事件（`run.started`、`stage.done`、`run.finished`），默认 human 摘要；stderr 日志。

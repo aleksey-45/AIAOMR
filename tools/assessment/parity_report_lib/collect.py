@@ -72,7 +72,7 @@ def collect_unit(dump_root: Path, unit: str) -> tuple[MetricBag, dict[str, Any]]
         if cell.get("printed", 0) > 0 and staff_lines:
             crop_png = base / "skeleton" / f"measure_{cell_index}.crop.png"
             if crop_png.is_file():
-                top_rel = int(round(staff_lines[0] - float(cell.get("box", [0, 0])[1])))
+                top_rel = round(staff_lines[0] - float(cell.get("box", [0, 0])[1]))
                 for value in _printed_digit_heights(crop_png, top_rel, deg):
                     bag.add("printed_digit_height_deg", value)
 

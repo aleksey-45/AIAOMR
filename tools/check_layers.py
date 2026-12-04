@@ -79,7 +79,7 @@ def check_includes(path: Path, layer: str) -> list[str]:
             # 跨层/跨目录相对 include：只允许本层内部相对头。
             normalized = (path.parent / target).resolve()
             try:
-                rel = normalized.relative_to(ROOT)
+                normalized.relative_to(ROOT)
             except ValueError:
                 errors.append(f"{path}: include 越出仓库：{raw}")
                 continue

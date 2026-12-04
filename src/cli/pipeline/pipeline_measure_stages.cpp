@@ -144,7 +144,7 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                     }
                 }
             }
-            update_review_index(context.review_root, run, context.song,
+            update_review_index(context.review_index_root, run, context.song,
                                 review_stages_through(ReviewStage::kStaff));
         }
         if (run.dump || run.review) {
@@ -311,7 +311,7 @@ int run_measure_stage(PipelineContext& context) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             write_page_review(context.purified, &skeleton, &measure_result, &context.staff_symbols,
                               ReviewStage::kMeasure, stage, review_minimal(run) ? 1 : 0);
-            update_review_index(context.review_root, run, context.song,
+            update_review_index(context.review_index_root, run, context.song,
                                 review_stages_through(ReviewStage::kMeasure));
         }
     }
@@ -378,7 +378,7 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         } else {
             std::vector<std::string> stages = review_stages_through(ReviewStage::kMeasure);
             stages.emplace_back("write");
-            update_review_index(context.review_root, run, context.song, stages);
+            update_review_index(context.review_index_root, run, context.song, stages);
         }
     }
     if (run.dump) {

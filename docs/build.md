@@ -95,7 +95,7 @@ New-Item -ItemType Directory -Force $env:TMP | Out-Null
 ```
 
 - 全量 assessment 只在评估门时跑；日常只跑相关 target / 单个测试。
-- 生成物只写 `build/tmp/` 或 `assessment/review/<timestamp>/`；不提交构建产物。
+- 生成物只写 `build/tmp/` 或 `assessment/review/`；不提交构建产物。
 
 ## 5.1 性能基准（可选）
 

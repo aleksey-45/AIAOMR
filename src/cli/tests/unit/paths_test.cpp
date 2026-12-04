@@ -1,4 +1,5 @@
 // --input 的顺序契约：多文件按给定顺序（V 的帧序），目录按文件名自然序。
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -61,7 +62,7 @@ std::vector<std::string> names(const std::vector<fs::path>& paths) {
     return out;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("collect_images: 多文件保持给定顺序") {
     std::string error;
@@ -87,6 +88,14 @@ TEST_CASE("collect_images: 目录按文件名自然序") {
           std::vector<std::string>{"a.png", "b.png", "c.png"});
     std::error_code ignored;
     fs::remove_all(dir, ignored);
+}
+
+TEST_CASE("review 根目录固定 assessment/review，不再按 run 建时间戳目录") {
+    const fs::path root = aiaomr::cli::default_review_root();
+    CHECK(root.filename() == "review");
+    CHECK(root.parent_path().filename() == "assessment");
+    CHECK(aiaomr::cli::sanitize_run_name("da shi/x") == "da_shi_x");
+    CHECK(aiaomr::cli::sanitize_run_name(" .. ") == "run");
 }
 
 TEST_CASE("collect_images: 不存在的输入返回空") {

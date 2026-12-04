@@ -62,7 +62,7 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 本地看图、取行/列像素剖面、量坐标与厚度；不需要浏览器。
 
 - 图像样本只能来自 `assessment/` 原图或 CLI 已产出的裁片/图；**禁止合成页、代码生成图或改画样本**。
-- 调试产物只写 `build/tmp/` 或 `assessment/review/<timestamp>/`，不复制回仓库其它目录。
+- 调试产物只写 `build/tmp/` 或 `assessment/review/`，不复制回仓库其它目录。
 - 记录证据：看了哪张图（路径+裁剪框）、像素/坐标测量值、结论与否定的依据；不要只写“看起来对”。
 - 视觉调试只做辅助定位；最终仍以单元测试/dump（如 `staff.json`）回归为准。
 
@@ -76,7 +76,7 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 - 不用 GPU；不引入 AGPL 依赖、`homr`/`oemer`/`Audiveris`；新依赖必须先征得同意并写进 outline §4。
 - 测试默认离线：AI 用 `--provider stub` 回放；测试不得发真实网络请求。
 - 不使用/不提交 `out/`、`.venv/`、模型响应/密钥、二进制产物；不把 key 写进配置/日志/fixture。
-- **生成物只写 `assessment/review/<timestamp>/` 或系统临时目录**；不创建 `out/`，不把临时诊断图复制回仓库其它目录。
+- **生成物只写 `assessment/review/` 或系统临时目录**；不创建 `out/`，不把临时诊断图复制回仓库其它目录。
 - **人工审核展示**：只附 CLI/assessment 实际生成的图片链接（overlay/contact 原图）；不额外拼图、加框、裁切、做 contact sheet 或复制到新目录。需要看某页时，直接给对应生成文件的路径。
 - **审核图只输出 `--until` 最后一个环节**：每页一张 `page_XXX.<stage>.review.png`（后阶段叠加前阶段内容，不写中间环节图）；staff 阶段画符头（品红 70% 椭圆填充）、符干（品红 1px）、横梁（亮紫 `#C77DFF` 70% 填充 + 1px）、符尾（亮粉 `#F48FB1` 70% 粗带）、临时记号 ♯/♭/♮ 与附点/休止附点（墨迹 100% 染绿，不画框/标签）；`--measure-index N` 额外输出单小节图。
 - 层间只通过 API：禁止 include 其它层的内部头；`cli/` 不放业务逻辑。

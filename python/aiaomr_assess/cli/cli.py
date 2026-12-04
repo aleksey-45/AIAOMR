@@ -64,6 +64,7 @@ from .cli_prepare import (
     _unit_metrics_summary,
     _update_review_index_summary,
     build_parser,
+    default_run_name,
 )
 from .cli_run import (
     _CLI_HELP_CACHE,
@@ -308,6 +309,12 @@ def _select_units(args: argparse.Namespace) -> list[Unit]:
     return units
 
 
+def review_root_for(override: str | None) -> Path:
+    """review 目录：默认固定 assessment/review（P/V 单元平铺），--review-root 可覆盖。"""
+    root = Path(override) if override else ROOT / "assessment" / "review"
+    return root if root.is_absolute() else (ROOT / root).resolve()
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -333,11 +340,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"manifest stitch_domain 非法: {line}", file=sys.stderr)
         return EXIT_TOOL_ERROR
 
-    timestamp = datetime.now().strftime("%Y%m%d%H%M")
-    review_root = Path(args.review_root) if args.review_root else (
-        ROOT / "assessment" / "review" / timestamp)
-    if not review_root.is_absolute():
-        review_root = (ROOT / review_root).resolve()
+    # --run-name 只作报告里的标签（默认取 case 名/set 目录名），不再参与目录命名。
+    run_name = args.run_name or default_run_name(args.case, args.set)
+    review_root = review_root_for(args.review_root)
+    # 每次 review 直接覆盖上一次：review 目录是纯生成物（.gitignore），跑之前整体清空，
+    # 保证目录里只有本次 run 的单元与报告（不会残留上次的 P/V 单元或累积 index）。
+    _clean(review_root)
     review_root.mkdir(parents=True, exist_ok=True)
     out_is_temp = args.out is None
     if out_is_temp:
@@ -439,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             "mode": ("M1-smoke" if args.until == "purify" else args.until),
             "until": args.until,
+            "run_name": run_name,
             "exe": file_info(exe),
             "out_root": str(out_root),
             "out_is_temp": out_is_temp,
