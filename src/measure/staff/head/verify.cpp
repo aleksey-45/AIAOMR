@@ -13,7 +13,7 @@ namespace aiaomr::measure::detail::headscan {
 // 横梁末端/交汇处是实心黑块，外圈仍被梁的墨迹占据，会在这里被拒。
 bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const cv::Mat* exemption,
                          double cx, double cy, double width, double height, double angle_deg,
-                         double scale, double min_white) {
+                         double scale, double min_white, RingSides* sides) {
     if (width < 2.0 || height < 2.0) {
         return true;
     }
@@ -30,6 +30,8 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const 
     const int y1 = std::min(binary.rows - 1, static_cast<int>(std::ceil(cy + ry)));
     int total = 0;
     int white = 0;
+    int side_total[4] = {0, 0, 0, 0};
+    int side_white[4] = {0, 0, 0, 0};
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
             if (line_mask.at<uint8_t>(y, x) != 0) {
@@ -50,9 +52,23 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const 
                 continue;
             }
             ++total;
-            if (binary.at<uchar>(y, x) == 0) {
+            const bool dark = binary.at<uchar>(y, x) != 0;
+            if (!dark) {
                 ++white;
             }
+            // 侧别：0=左 1=右 2=上 3=下（旋转到符头主轴后按 lx/ly 符号分）。
+            const int side = std::abs(lx) >= std::abs(ly) ? (lx < 0.0 ? 0 : 1) : (ly < 0.0 ? 2 : 3);
+            ++side_total[side];
+            if (!dark) {
+                ++side_white[side];
+            }
+        }
+    }
+    if (sides != nullptr) {
+        for (int i = 0; i < 4; ++i) {
+            sides->white[i] =
+                side_total[i] > 0 ? static_cast<double>(side_white[i]) / side_total[i] : 1.0;
+            sides->total[i] = side_total[i];
         }
     }
     if (total < 20) {

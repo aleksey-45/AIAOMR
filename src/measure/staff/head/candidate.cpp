@@ -1,6 +1,8 @@
 #include "internal.hpp"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <vector>
 
@@ -166,11 +168,22 @@ bool outer_ring_ok(const CandidateContext& context, const HeadTemplate& head_tem
     const double ring_white_min = (eval.solid_rescue || eval.hollow_rescue)
                                       ? kSolidRescueRingWhiteMin
                                       : context.options.outer_ring_white_min;
+    RingSides sides;
     if (!outer_ring_is_white(context.binary, context.line_mask, context.ring_exemption,
                              eval.measured_cx, eval.measured_cy, eval.measured_width,
                              eval.measured_height, head_template.angle_deg,
-                             context.options.outer_ring_scale, ring_white_min)) {
+                             context.options.outer_ring_scale, ring_white_min, &sides)) {
         return false;
+    }
+    // 救援候选额外要求横向两侧白：横向实心带（梁）的端头/梁体左右都是墨，不可能是符头。
+    if (eval.solid_rescue &&
+        std::min(sides.white[0], sides.white[1]) < kSolidRescueRingHorizontalWhiteMin) {
+        return false;
+    }
+    if (std::getenv("AIAOMR_RING_DEBUG") != nullptr) {
+        std::fprintf(stderr, "ring cx=%.1f cy=%.1f rescue=%d L=%.2f R=%.2f U=%.2f D=%.2f\n",
+                     eval.measured_cx, eval.measured_cy, eval.solid_rescue ? 1 : 0, sides.white[0],
+                     sides.white[1], sides.white[2], sides.white[3]);
     }
     return true;
 }

@@ -54,6 +54,10 @@ inline constexpr double kHollowRescueMinMeasuredAspect = 1.2;
 inline constexpr double kHollowRescueMaxMeasuredAspect = 2.6;
 // 救援候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。
 inline constexpr double kSolidRescueRingWhiteMin = 0.30;
+// 救援候选还必须满足“横向两侧是白纸”：横梁是横向实心带，梁端/梁体的左右两侧都被墨占满
+// （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。
+// 纵向（上/下）不放：符干、符尾、连音弧都长在上下两侧。
+inline constexpr double kSolidRescueRingHorizontalWhiteMin = 0.70;
 inline constexpr double kHollowLargeRescueCoverageMin = 0.82;
 inline constexpr double kHollowLargeRescueCircularityMin = 0.75;
 inline constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
@@ -126,10 +130,17 @@ double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rec
 // 同模板族相对 WZNCC 门（样本不足时回退 fallback 绝对门）。
 double relative_wz_min(const HeadScanScratch& scratch, TemplateGroup group, double fallback);
 
-// 符头外圈白环检查：排除谱线行与临时记号豁免区后，白像素比例 >= min_white。
+// 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）；total 为该侧环内像素数。
+struct RingSides {
+    double white[4]{1.0, 1.0, 1.0, 1.0};
+    int total[4]{0, 0, 0, 0};
+};
+
+// 符头外圈白环检查：排除谱线行与临时记号豁免区后，白像素比例 >= min_white；
+// sides 非空时顺带写四侧白比例（判“横向两侧都是墨=梁”用）。
 bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const cv::Mat* exemption,
                          double cx, double cy, double width, double height, double angle_deg,
-                         double scale, double min_white);
+                         double scale, double min_white, RingSides* sides = nullptr);
 
 // 复核一个 NCC 命中点；通过时填 *hit 并返回 true（判断顺序与旧实现逐分支一致）。
 bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_template,
