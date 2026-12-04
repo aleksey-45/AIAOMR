@@ -15,6 +15,27 @@
 namespace aiaomr::measure::detail::staff {
 namespace {
 
+// 符尾判据里的“大小”一律按 deg 归一，不写死像素：同一形状在 P（deg 24-31）与 V（deg 17-21）
+// 下含义必须一致。注释里的像素是 deg=17 时的等效值（旧代码写死的就是这些值）。
+constexpr double kMinRoiDeg = 0.24;              // 4px
+constexpr double kMinInkAreaDeg2 = 0.042;        // 12px
+constexpr double kMinGroupAreaDeg2 = 0.028;      // 8px
+constexpr double kMinBoxDeg = 0.24;              // 4px
+constexpr double kBayMaxThicknessDeg = 0.18;     // 3px
+constexpr double kMinBarrierThicknessDeg = 0.06; // 1px
+
+int deg_px(double ratio, double deg, int floor_px) {
+    return std::max(floor_px, static_cast<int>(std::lround(ratio * deg)));
+}
+
+int deg_area(double ratio, double deg, int floor_px) {
+    return std::max(floor_px, static_cast<int>(std::lround(ratio * deg * deg)));
+}
+
+} // namespace
+
+namespace {
+
 struct ComponentFlag {
     std::vector<common::PointF> ink;
     common::Rect box;
@@ -42,7 +63,8 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     const int y_b = std::clamp(free_y + direction * max_len, 0, binary.rows - 1);
     const int y0 = std::min(y_a, y_b);
     const int y1 = std::max(y_a, y_b) + 1;
-    if (x1 - x0 < 3 || y1 - y0 < 3) {
+    const int min_box = deg_px(kMinBoxDeg, deg, 2);
+    if (x1 - x0 < min_box || y1 - y0 < min_box) {
         return out;
     }
     const cv::Rect roi_rect(x0, y0, x1 - x0, y1 - y0);
@@ -105,7 +127,7 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
     // 默认 0.015deg^2 在常见 deg≈17 时约 4px^2（与原 max(4, ...) 对齐），随缩放正确变化。
     constexpr double kFlagMinAreaDeg2 = 0.015;
     const int min_area = std::max(1, static_cast<int>(std::lround(kFlagMinAreaDeg2 * deg * deg)));
-    if (area < min_area || max_x - min_x < 2 || max_y - min_y < 2) {
+    if (area < min_area || max_x - min_x + 1 < min_box || max_y - min_y + 1 < min_box) {
         return out;
     }
     out.box = common::Rect{min_x, min_y, max_x - min_x + 1, max_y - min_y + 1};
@@ -116,8 +138,9 @@ ComponentFlag extract_component(const cv::Mat& binary, const Stem& stem, double 
 }
 
 std::vector<std::vector<common::PointF>> split_ink_by_bands(const std::vector<common::PointF>& ink,
-                                                            int hook_count, common::PointF root) {
-    if (hook_count <= 1 || ink.size() < 12) {
+                                                            int hook_count, common::PointF root,
+                                                            double deg) {
+    if (hook_count <= 1 || ink.size() < deg_area(kMinInkAreaDeg2, deg, 8)) {
         return {ink};
     }
     std::vector<float> ys;
@@ -171,7 +194,7 @@ std::vector<std::vector<common::PointF>> split_ink_by_bands(const std::vector<co
     }
     groups[0].push_back(root);
     for (const auto& group : groups) {
-        if (group.size() < 8) {
+        if (group.size() < deg_area(kMinGroupAreaDeg2, deg, 6)) {
             return {ink};
         }
     }
@@ -184,7 +207,7 @@ struct BayResult {
 
 BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     BayResult result;
-    if (ink.size() < 12 || deg <= 0.0) {
+    if (deg <= 0.0 || ink.size() < deg_area(kMinInkAreaDeg2, deg, 8)) {
         return result;
     }
     int min_x = std::numeric_limits<int>::max();
@@ -206,7 +229,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
     max_y += margin;
     const int width = max_x - min_x + 1;
     const int height = max_y - min_y + 1;
-    if (width < 4 || height < 4) {
+    if (width < deg_px(kMinBoxDeg, deg, 3) || height < deg_px(kMinBoxDeg, deg, 3)) {
         return result;
     }
     cv::Mat barrier = cv::Mat::zeros(height, width, CV_8U);
@@ -242,7 +265,7 @@ BayResult count_flag_bays(const std::vector<common::PointF>& ink, double deg) {
                             ++thickness;
                         }
                     }
-                    if (thickness <= 3) {
+                    if (thickness <= deg_px(kBayMaxThicknessDeg, deg, 2)) {
                         for (int xx = run_start; xx < x; ++xx) {
                             barrier.at<uint8_t>(y, xx) = 0;
                         }
@@ -380,7 +403,7 @@ bool flag_bay_thickness_accepted(double bay_thickness_px, double barrier_thickne
     constexpr double kBayThicknessMaxDeg = 0.60;
     const double bay_thickness_deg = bay_thickness_px / deg;
     return bay_thickness_deg >= kBayThicknessMinDeg && bay_thickness_deg <= kBayThicknessMaxDeg &&
-           barrier_thickness_px >= 1.0;
+           barrier_thickness_px >= std::max(1.0, kMinBarrierThicknessDeg * deg);
 }
 
 void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
@@ -418,7 +441,7 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
             }
             cleaned_ink.push_back(point);
         }
-        if (cleaned_ink.size() < 8) {
+        if (cleaned_ink.size() < deg_area(kMinGroupAreaDeg2, deg, 6)) {
             stem.flag_hooks = 0;
             continue;
         }
@@ -453,7 +476,7 @@ void detect_flags(const cv::Mat& binary, double deg, const std::vector<float>& s
         const BayResult bays = count_flag_bays(component.ink, deg);
         const int hook_count = std::clamp(1 + bays.count, 1, 3);
         const std::vector<std::vector<common::PointF>> hook_groups = split_ink_by_bands(
-            component.ink, hook_count, common::PointF{component.root_x, component.root_y});
+            component.ink, hook_count, common::PointF{component.root_x, component.root_y}, deg);
         stem.flag_hooks = std::min(hook_count, static_cast<int>(hook_groups.size()));
         for (std::size_t hook = 0; hook < hook_groups.size(); ++hook) {
             FlagMark mark;

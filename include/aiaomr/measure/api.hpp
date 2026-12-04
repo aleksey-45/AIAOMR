@@ -415,7 +415,9 @@ struct StaffSymbolOptions {
         double min_width_deg{0.8};
         double slope_tol{0.25};
         double thickness_min_deg{0.25};
-        double thickness_max_deg{0.65};
+        // 视频里 16 分的双梁会糊成一条厚梁（实测 yuai deg21 时 15px≈0.71deg），
+        // 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。
+        double thickness_max_deg{0.80};
         double thickness_min_ratio{1.5};
         double thickness_max_ratio{5.0};
         double thickness_cv_max{0.50};

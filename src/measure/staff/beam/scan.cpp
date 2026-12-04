@@ -53,7 +53,18 @@ void detect_beams(const cv::Mat& binary, double deg, const std::vector<float>& s
     beam::BeamAdaptive adaptive = beam::measure_beam_adaptive(binary, deg, stems, options);
     std::vector<beam::Band> bands;
     for (std::size_t index = 0; index + 1 < order.size(); ++index) {
-        beam::scan_pair(binary, deg, staff_lines, stems, order[index], order[index + 1], options,
+        // 同一列可能被拆成两根符干（上和下各一段）：它们不能当“一对”，跨过去找下一根不同 x 的
+        // 符干，否则相邻配对永远配到同 x 的那根，右侧的真实梁（如 yuai M44 的 16 分）配不上。
+        std::size_t next = index + 1;
+        while (next < order.size() && stems[static_cast<std::size_t>(order[next])].x -
+                                              stems[static_cast<std::size_t>(order[index])].x <=
+                                          0.0f) {
+            ++next;
+        }
+        if (next >= order.size()) {
+            continue;
+        }
+        beam::scan_pair(binary, deg, staff_lines, stems, order[index], order[next], options,
                         adaptive, bands);
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
