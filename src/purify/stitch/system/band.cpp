@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <utility>
 
 #include "aiaomr/common/api.hpp"
@@ -21,39 +22,109 @@ struct ComposedBand {
     int height{0};
 };
 
-// 计算系统带在源帧里的裁剪行区间：按页高比例留白，并与同帧相邻带/clamp/合并起点夹取。
-bool resolve_band_crop(const BandRef& ref, const FrameBands& frame, int source_height,
-                       SystemBand* crop_band) {
-    const SystemBand& band = frame.bands[ref.band];
-    // 输出时给系统带留足白边：检测带本身很窄，这里额外扩上 6%/下 5% 页高；
-    // 只在同一帧内与相邻 band 的边界夹住，避免重叠；首/尾带直接用页面边界。
-    const int extra_top = band_extra_top(source_height, band_line_spacing(band));
-    const int extra_bottom = band_extra_bottom(source_height, band_line_spacing(band));
-    int out_y0 = std::max(0, band.y0 - extra_top);
-    // 号行从上一帧补回时，本帧顶部那几行是被切掉一半的字（会和补回的号重叠），跳过。
-    if (ref.prepend_frame >= 0 && band.first_line > 0) {
-        // 半截号行行数固定 6px（TODO task-67：改 staff spacing/线厚比例）。
-        out_y0 = std::max(out_y0, band.first_line - 6);
+// 系统带留白，全部按 staff 线距写死，不跟页高走、也不按墨迹自适应。
+// 上方 4 个线距：印刷小节号在五线上方约 1-2 个线距，五线外的加线高音/超高符梁常到 3 个
+// 线距，留 4 个才不会被裁掉；再往上就是帧里上一条系统的 TAB 残行/播放器，不属于本系统。
+// 下方 1.5 个线距：TAB 末弦数字、下滑音/力度记号都长在 TAB 下面。
+// 0.5 个线距是最低安全边（任何一侧都不许切进墨迹）。
+constexpr double kBandPadTopSpacings = 3.5;
+constexpr double kBandPadBottomSpacings = 1.5;
+constexpr double kBandPadMinSpacings = 0.5;
+// 页内系统间空白（相对 staff 线距）的下限：约 4 个线距，保证“系统之间”明显宽于“系统内
+// staff→TAB”，否则后阶段按间隙分带会把两条系统并成一条。
+constexpr double kPageBandGapSpacings = 4.0;
+
+// 五线最上线 / TAB 最下线的行号；线中心缺失（残带）时返回 nullopt。
+std::optional<int> content_top(const SystemBand& band) {
+    if (band.first_line_centers.empty()) {
+        return std::nullopt;
     }
-    int out_y1 = std::min(source_height, band.y1 + extra_bottom);
+    return band.first_line_centers.front();
+}
+
+std::optional<int> content_bottom(const SystemBand& band) {
+    if (band.second_line_centers.empty()) {
+        return std::nullopt;
+    }
+    return band.second_line_centers.back();
+}
+
+} // namespace
+
+// 一条完整系统的裁剪行区间：内容（五线最上线 .. TAB 末弦）+ 固定留白，再与同帧相邻系统
+// 在中点处分界。带外的东西（帧顶/帧底被切剩的残谱、播放器灰带、系统间空白）不属于任何
+// 系统，按分界直接丢掉。
+bool resolve_band_crop(const BandRef& ref, const FrameBands& frame, const common::Image& source,
+                       SystemBand* crop_band) {
+    if (source.height <= 0 || ref.band >= frame.bands.size()) {
+        return false;
+    }
+    const int source_height = source.height;
+    const SystemBand& band = frame.bands[ref.band];
+    const double spacing = band_line_spacing(band);
+    const std::optional<int> top_line = content_top(band);
+    const std::optional<int> bottom_line = content_bottom(band);
+    if (!top_line || !bottom_line || !(spacing > 1.0) || *bottom_line <= *top_line) {
+        return false;
+    }
+    const int min_pad = std::max(2, static_cast<int>(std::lround(spacing * kBandPadMinSpacings)));
+    const int rule_bottom = static_cast<int>(std::lround(spacing * kBandPadBottomSpacings));
+    const int rule_top = *top_line - static_cast<int>(std::lround(spacing * kBandPadTopSpacings));
+    int top = rule_top;
+    int bottom =
+        std::max(band.y1 + band_extra_bottom(source_height, spacing), *bottom_line + rule_bottom);
+    // 与同帧相邻系统在中点处分界：上一条的 TAB 尾行、下一条的小节号都不越界进来。
     if (ref.band > 0) {
-        out_y0 = std::max(out_y0, frame.bands[ref.band - 1].y1);
+        if (const std::optional<int> previous_bottom = content_bottom(frame.bands[ref.band - 1])) {
+            top = std::max(top, (*previous_bottom + *top_line) / 2);
+        }
     }
     if (ref.band + 1 < frame.bands.size()) {
-        out_y1 = std::min(out_y1, frame.bands[ref.band + 1].y0);
+        if (const std::optional<int> next_top = content_top(frame.bands[ref.band + 1])) {
+            bottom = std::min(bottom, (*bottom_line + *next_top) / 2);
+        }
+    }
+    // 不许切到墨迹：至少留 min_pad。
+    top = std::min(top, *top_line - min_pad);
+    bottom = std::max(bottom, *bottom_line + min_pad);
+    if (ref.prepend_frame >= 0) {
+        // 小节号行由上一帧补回：本帧顶部那几行是被切一半的字，只留 min_pad 白边。
+        top = *top_line - min_pad;
     }
     if (ref.clamp_y1 >= 0) {
-        out_y1 = std::min(out_y1, ref.clamp_y1);
+        // 跨帧合并：上帧末带只到 clamp_y1，别把下条系统的小节号一起带走。
+        bottom = std::min(bottom, ref.clamp_y1);
     }
-    if (out_y1 <= out_y0) {
-        out_y0 = band.y0;
-        out_y1 = band.y1;
-    }
-    // 合并时本帧从 skip 行开始取（上面几行用上帧缺失带替换），否则用正常扩边起点。
-    crop_band->y0 = ref.merging() ? std::max(0, ref.merge_skip) : out_y0;
-    crop_band->y1 = out_y1;
+    top = std::clamp(top, 0, source_height - 1);
+    bottom = std::clamp(bottom, top + 1, source_height);
+    // 合并时本帧从 skip 行开始取（上面几行用上帧缺失带替换），否则用正常起点。
+    crop_band->y0 = ref.merging() ? std::max(0, ref.merge_skip) : top;
+    crop_band->y1 = bottom;
     return crop_band->y1 - crop_band->y0 > 0;
 }
+
+// 页内系统带之间留多少空白：裁剪把带内上方的比例白边换成了规则留白（可能跟着高音墨迹走更
+// 远），少掉的那段挪到带间，页内系统节距和改动前一致（下游按页高估节距处不受影响）；再给
+// 一个按线距的下限，保证“系统之间”明显大于“系统内 staff→TAB”，否则按间隙分带会并掉一条。
+int page_band_gap(const OrderedStitchContext& ctx, const BandRef& ref, int band_height) {
+    const SystemBand& band = ctx.frames[ref.frame].bands[ref.band];
+    const double spacing = band_line_spacing(band);
+    const common::Image& source = ctx.images[static_cast<std::size_t>(ref.frame)];
+    int old_top = 0;
+    int applied_top = static_cast<int>(std::lround(spacing * kBandPadTopSpacings));
+    const std::optional<int> top_line = content_top(band);
+    if (top_line) {
+        old_top = std::max(0, *top_line - band.y0) + band_extra_top(source.height, spacing);
+        SystemBand crop_band;
+        if (!ref.merging() && resolve_band_crop(ref, ctx.frames[ref.frame], source, &crop_band)) {
+            applied_top = std::max(0, *top_line - crop_band.y0);
+        }
+    }
+    const int min_pitch_gap = static_cast<int>(std::lround(spacing * kPageBandGapSpacings));
+    return std::max({band_gap_px(band_height), old_top - applied_top, min_pitch_gap});
+}
+
+namespace {
 
 // 裁出带像素；号行补回/P2.5 跨帧合并时把两段拼成一段，Mask 与拼接后高度对齐。
 bool compose_band(const OrderedStitchContext& ctx, const BandRef& ref, int source, int band_width,
@@ -155,7 +226,7 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int band_
             ctx.page.image.height > 0 && source_frame_boundary) {
             flush_stitch_page(ctx);
         }
-        const int band_gap = band_gap_px(band_height);
+        const int band_gap = page_band_gap(ctx, ref, band_height);
         if (ctx.page.image.height > 0 &&
             ctx.page.image.height + band_gap + band_height > ctx.max_stitch_height) {
             flush_stitch_page(ctx);
@@ -167,7 +238,7 @@ void place_band_on_page(OrderedStitchContext& ctx, const BandRef& ref, int band_
         ctx.page.mask = make_mask(band_width, 0);
     }
     const bool frame_boundary = !ctx.page.sources.empty() && ctx.page.sources.back() != page_source;
-    const int gap = first_on_page ? 0 : band_gap_px(band_height);
+    const int gap = first_on_page ? 0 : page_band_gap(ctx, ref, band_height);
     if (frame_boundary) {
         ctx.page.seams.push_back(ctx.page.image.height);
     }
@@ -223,7 +294,7 @@ void append_band(OrderedStitchContext& ctx, const BandRef& ref, const FrameBands
                                 ctx.options.stitch_domain == StitchDomain::kOrderedSequence;
     const int band_width = per_page_width ? source_image.width : ctx.page_width;
     SystemBand crop_band;
-    if (!resolve_band_crop(ref, frame, source_image.height, &crop_band)) {
+    if (!resolve_band_crop(ref, frame, source_image, &crop_band)) {
         return;
     }
     ComposedBand composed;

@@ -8,6 +8,9 @@
 
 namespace aiaomr::purify::detail {
 
+// 帧边切残方向：完整副本可能在相邻帧，只有这类带允许按“前缀/后缀”匹配。
+enum class ClipEdge { kNone, kTop, kBottom };
+
 struct SystemBand {
     int y0{0};      // 页面坐标，含上方印刷号/符干白边
     int y1{0};      // 页面坐标，含 TAB 下方白边
@@ -22,6 +25,7 @@ struct SystemBand {
     int first_line{0};  // 带内第一根线（五线的最上线）的行号；被帧顶切时用来跳过残缺的行
     long top_ink{0};    // 带上方白边里的墨迹量（超高音符/符梁；截断帧会偏少）
     long bottom_ink{0}; // 带下方白边里的墨迹量
+    ClipEdge clip_edge{ClipEdge::kNone}; // 带被帧顶/帧底切残（缺 staff 线或 TAB 块）
 };
 
 } // namespace aiaomr::purify::detail

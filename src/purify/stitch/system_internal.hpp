@@ -56,7 +56,8 @@ inline int band_extra_bottom(int source_height, double spacing = 0.0) {
 // 一帧的系统带 + 每个带的灰度缩略（相邻帧 NCC 匹配用）。
 struct FrameBands {
     std::vector<SystemBand> bands;
-    std::vector<GrayImage> samples;   // 每个 band 的灰度缩略（匹配用）
+    std::vector<GrayImage> samples;  // 每个 band 的灰度缩略（匹配用）
+    std::vector<int> sample_offsets; // 样本首行在帧内的 y；band.first_line 不是样本坐标
     bool ok{false};
 };
 
@@ -107,6 +108,21 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
 
 // 同一行的行结构是否一致：staff 线数相等、TAB 弦数差 ≤1、五线线距接近、band 高接近。
 bool row_structure_compatible(const SystemBand& a, const SystemBand& b);
+
+// 两行是否同一系统行：结构一致 + 行内容 NCC + 印刷号行 NCC（号行不可用只用内容）。
+// 相邻帧重叠检测与全序列去重共用，避免整带灰度 NCC 被谱线/横梁抬成假重复。
+struct RowMatch {
+    bool structure{false};
+    // 帧边残带缺一根 staff 线时走的宽松匹配；只有 clipped 侧带 clip_edge 时置位。
+    bool staff_line_gap{false};
+    double content{-1.0};
+    double number{-2.0};
+    bool matched{false};
+};
+// allow_staff_line_gap：只给全序列去重用；相邻帧重叠检测保持严格，避免改帧拼接。
+RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_sample_top,
+                         const GrayImage& b_sample, const SystemBand& b, int b_sample_top,
+                         bool allow_staff_line_gap = false);
 
 // 取相邻帧的重叠系统带数：后帧前 k 个系统带与前帧最后 k 个一一对应。
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower);

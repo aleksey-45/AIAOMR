@@ -5,7 +5,9 @@
 #include <vector>
 
 #include "../../internal/image_ops.hpp"
+#include "../../stitch/system_internal.hpp"
 #include "../../system/detect.hpp"
+#include "aiaomr/common/api.hpp"
 
 namespace {
 
@@ -58,6 +60,31 @@ TEST_CASE("system detect: 五线 + TAB 配成一条系统", "[purify][system]") 
     CHECK(bands[0].y0 == 48);
     CHECK(bands[0].y1 == 263);
     CHECK(bands[0].first_line == 60);
+}
+
+TEST_CASE("system detect: 帧底只剩两根 TAB 弦的残带标为底部切残", "[purify][system]") {
+    // 页底把 TAB 块切掉一半：band 贴底且 tab_lines=2，跨帧去重要靠 clip_edge 认出来。
+    aiaomr::common::Image image;
+    image.width = 400;
+    image.height = 228;
+    image.channels = 3;
+    image.pixels.assign(image.byte_size(), 255);
+    const auto paint_dark_line = [&image](int y) {
+        for (int x = 0; x < image.width; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = pixel[1] = pixel[2] = 0;
+        }
+    };
+    for (int line = 0; line < 5; ++line) {
+        paint_dark_line(60 + line * 20);
+    }
+    paint_dark_line(190);
+    paint_dark_line(220);
+    const auto frame = aiaomr::purify::detail::extract_bands_structured(image);
+    REQUIRE(frame.bands.size() == 1);
+    CHECK(frame.bands[0].staff_lines == 5);
+    CHECK(frame.bands[0].tab_lines == 2);
+    CHECK(frame.bands[0].clip_edge == aiaomr::purify::detail::ClipEdge::kBottom);
 }
 
 TEST_CASE("system detect: 无长横线时为空", "[purify][system]") {

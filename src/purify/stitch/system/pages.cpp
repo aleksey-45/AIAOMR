@@ -34,27 +34,12 @@ namespace {
 // 预估一条带在输出页上的高度（含上下留白/合并/补号行），<=0 表示该带不落页。
 int estimate_band_height(const OrderedStitchContext& ctx, const BandRef& ref) {
     const FrameBands& frame = ctx.frames[ref.frame];
-    const SystemBand& band = frame.bands[ref.band];
-    const int source_height = ctx.images[static_cast<std::size_t>(ref.frame)].height;
-    int out_y0 = std::max(0, band.y0 - band_extra_top(source_height, band_line_spacing(band)));
-    if (ref.prepend_frame >= 0 && band.first_line > 0) {
-        out_y0 = std::max(out_y0, band.first_line - 6);
+    const common::Image& source = ctx.images[static_cast<std::size_t>(ref.frame)];
+    SystemBand crop_band;
+    if (!resolve_band_crop(ref, frame, source, &crop_band)) {
+        return 0;
     }
-    int out_y1 = std::min(source_height, band.y1 + band_extra_bottom(source_height, band_line_spacing(band)));
-    if (ref.band > 0) {
-        out_y0 = std::max(out_y0, frame.bands[ref.band - 1].y1);
-    }
-    if (ref.band + 1 < frame.bands.size()) {
-        out_y1 = std::min(out_y1, frame.bands[ref.band + 1].y0);
-    }
-    if (ref.clamp_y1 >= 0) {
-        out_y1 = std::min(out_y1, ref.clamp_y1);
-    }
-    if (out_y1 <= out_y0) {
-        out_y0 = band.y0;
-        out_y1 = band.y1;
-    }
-    int height = out_y1 - (ref.merging() ? std::max(0, ref.merge_skip) : out_y0);
+    int height = crop_band.y1 - crop_band.y0;
     if (height <= 0) {
         return 0;
     }
@@ -130,13 +115,15 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
     cut_policy.preserve_input_pages = ctx.options.preserve_input_pages;
     cut_policy.max_page_height = ctx.max_stitch_height;
     if (!spans.empty()) {
-        std::vector<int> heights;
-        heights.reserve(spans.size());
-        for (const BandSpan& span : spans) {
-            heights.push_back(span.height);
+        // 切页估算必须和贴图用同一个带间空白，否则打包出来的页会超出 max_stitch_height。
+        std::vector<int> gaps;
+        gaps.reserve(spans.size());
+        for (std::size_t slot = 0; slot < spans.size(); ++slot) {
+            gaps.push_back(
+                page_band_gap(ctx, deduped_sequence[span_band_indices[slot]], spans[slot].height));
         }
-        std::sort(heights.begin(), heights.end());
-        cut_policy.band_gap_px = band_gap_px(heights[heights.size() / 2]);
+        std::sort(gaps.begin(), gaps.end());
+        cut_policy.band_gap_px = gaps[gaps.size() / 2];
     }
     cut_policy.legacy_pack_by_height = !ctx.options.preserve_input_pages ||
                                        ctx.options.stitch_domain != StitchDomain::kOrderedSequence;

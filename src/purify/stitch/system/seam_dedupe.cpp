@@ -15,6 +15,65 @@ namespace {
 constexpr double kRowDupMaxDegDelta = 1.0;
 constexpr double kRowDupMinHeightRatio = 0.85;
 constexpr double kRowDupMaxHeightRatio = 1.20;
+// 同一行的内容/号行 NCC 门槛；号行不可用时内容要求更严格。
+constexpr double kRowDupContentNcc = 0.90;
+constexpr double kRowDupContentWithoutNumberNcc = 0.93;
+constexpr double kRowDupNumberNcc = 0.82;
+// 帧边残带缺一根 staff 线时证据更弱：号行必须可用且分数更高，内容也更严。
+constexpr double kRowDupClippedContentNcc = 0.95;
+constexpr double kRowDupClippedNumberNcc = 0.88;
+constexpr int kRowDupClippedPhasePx = 3;
+
+double median_line_spacing(const std::vector<int>& centers) {
+    if (centers.size() < 2) {
+        return 0.0;
+    }
+    std::vector<int> gaps;
+    gaps.reserve(centers.size() - 1);
+    for (std::size_t index = 1; index < centers.size(); ++index) {
+        gaps.push_back(centers[index] - centers[index - 1]);
+    }
+    std::sort(gaps.begin(), gaps.end());
+    const std::size_t middle = gaps.size() / 2;
+    if (gaps.size() % 2 == 1) {
+        return static_cast<double>(gaps[middle]);
+    }
+    return (static_cast<double>(gaps[middle - 1]) + static_cast<double>(gaps[middle])) / 2.0;
+}
+
+// 只放行帧底切残、缺一根 staff 线、且号行完整的残带（前缀）。
+// 号行高度（first_line 距带顶）是方向锚点；TAB 块缺失是残带特征。
+bool clipped_line_gap_compatible(const SystemBand& a, const SystemBand& b) {
+    const bool a_clipped = a.clip_edge != ClipEdge::kNone;
+    const bool b_clipped = b.clip_edge != ClipEdge::kNone;
+    if (a_clipped == b_clipped) {
+        return false;
+    }
+    const SystemBand& clipped = a_clipped ? a : b;
+    const SystemBand& complete = a_clipped ? b : a;
+    if (clipped.clip_edge != ClipEdge::kBottom || clipped.tab_lines != 0 ||
+        complete.tab_lines < 3) {
+        return false;
+    }
+    if (std::abs(clipped.staff_lines - complete.staff_lines) != 1 ||
+        std::min(clipped.staff_lines, complete.staff_lines) < 3) {
+        return false;
+    }
+    if (clipped.first_line_centers.size() < 2 || complete.first_line_centers.size() < 2) {
+        return false;
+    }
+    const double spacing_clipped = median_line_spacing(clipped.first_line_centers);
+    const double spacing_complete = median_line_spacing(complete.first_line_centers);
+    if (spacing_clipped <= 0.0 || spacing_complete <= 0.0 ||
+        std::fabs(spacing_clipped - spacing_complete) > kRowDupMaxDegDelta) {
+        return false;
+    }
+    if (std::abs((clipped.first_line - clipped.y0) - (complete.first_line - complete.y0)) >
+        kRowDupClippedPhasePx) {
+        return false;
+    }
+    return (clipped.y1 - clipped.y0) < (complete.y1 - complete.y0);
+}
 
 } // namespace
 
@@ -94,8 +153,10 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
 // - 取分段中位数：视频截图带播放器进度条/高亮/浮层文字，少数行被污染时中位数仍稳定；
 // - 搜索小范围行偏移：两帧的 first_line 都是检测值，常差 1–3px；像素级 NCC 对细音符线
 //   极敏感，差 1px 就能把同一条系统压到 0.2。只搜小范围，避免靠“错一行”对上别的系统。
-double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
-                       const GrayImage& lower_sample, const SystemBand& lower_band) {
+namespace {
+double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upper_band,
+                            const GrayImage& lower_sample, const SystemBand& lower_band,
+                            int min_segments) {
     constexpr int kRowSampleCols = 160;
     constexpr int kSegmentRows = 24;
     constexpr int kMaxRowShift = 6;
@@ -136,7 +197,7 @@ double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_ba
             }
             segment_scores.push_back(window.ncc);
         }
-        if (segment_scores.size() < 3) {
+        if (static_cast<int>(segment_scores.size()) < min_segments) {
             continue;
         }
         std::sort(segment_scores.begin(), segment_scores.end());
@@ -153,6 +214,12 @@ double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_ba
     }
     return best_score;
 }
+} // namespace
+
+double row_content_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
+                       const GrayImage& lower_sample, const SystemBand& lower_band) {
+    return row_content_ncc_impl(upper_sample, upper_band, lower_sample, lower_band, 3);
+}
 
 double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_band,
                       bool upper_has_number_row, const GrayImage& lower_sample,
@@ -167,11 +234,15 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
     if (upper_strip < 8 || lower_strip < 8) {
         return -2.0;
     }
-    const int max_rows =
+    // 号行以 first_line 为基准对齐：两侧样本首行（含检测余量）不同，从样本顶起比会
+    // 把公共号行削短到 <8 行，正确偏移直接落进搜索窗之外。
+    const int strip_rows =
         std::min({upper_strip, lower_strip, upper_sample.height, lower_sample.height});
-    if (max_rows < 8) {
+    if (strip_rows < 8) {
         return -2.0;
     }
+    const int upper_base = upper_strip - strip_rows;
+    const int lower_base = lower_strip - strip_rows;
     const GrayImage a = column_sample(upper_sample, 160);
     const GrayImage b = column_sample(lower_sample, 160);
     if (a.empty() || b.empty()) {
@@ -199,6 +270,33 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
                 cross += va * vb;
             }
         }
+        const double inv = 1.0 / (static_cast<double>(rows) * static_cast<double>(cols));
+        const double mean_a = sum_a * inv;
+        const double mean_b = sum_b * inv;
+        const double var_a = std::max(0.0, sq_a * inv - mean_a * mean_a);
+        const double var_b = std::max(0.0, sq_b * inv - mean_b * mean_b);
+        if (var_a < 1e-6 || var_b < 1e-6) {
+            return -1.0;
+        }
+        return (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
+    };
+    for (int shift = -kMaxRowShift; shift <= kMaxRowShift; ++shift) {
+        const int start_a = upper_base + shift;
+        const int start_b = lower_base;
+        if (start_a < 0 || start_a >= a.height || start_b >= b.height) {
+            continue;
+        }
+        const int rows =
+            std::min({strip_rows - std::abs(shift), a.height - start_a, b.height - start_b});
+        if (rows < 8) {
+            continue;
+        }
+        const double score = window_ncc(start_a, start_b, rows);
+        const int abs_shift = std::abs(shift);
+        if (score > best + 1e-6 || (std::abs(score - best) <= 1e-6 && abs_shift < best_abs_shift)) {
+            best = score;
+            best_abs_shift = abs_shift;
+        }
     }
     return best;
 }
@@ -207,25 +305,8 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b) {
     if (a.staff_lines != b.staff_lines || std::abs(a.tab_lines - b.tab_lines) > 1) {
         return false;
     }
-    const auto spacing_of = [](const SystemBand& band) {
-        const std::vector<int>& centers = band.first_line_centers;
-        if (centers.size() < 2) {
-            return 0.0;
-        }
-        std::vector<int> gaps;
-        gaps.reserve(centers.size() - 1);
-        for (std::size_t index = 1; index < centers.size(); ++index) {
-            gaps.push_back(centers[index] - centers[index - 1]);
-        }
-        std::sort(gaps.begin(), gaps.end());
-        const std::size_t middle = gaps.size() / 2;
-        if (gaps.size() % 2 == 1) {
-            return static_cast<double>(gaps[middle]);
-        }
-        return (static_cast<double>(gaps[middle - 1]) + static_cast<double>(gaps[middle])) / 2.0;
-    };
-    const double spacing_a = spacing_of(a);
-    const double spacing_b = spacing_of(b);
+    const double spacing_a = median_line_spacing(a.first_line_centers);
+    const double spacing_b = median_line_spacing(b.first_line_centers);
     if (spacing_a > 0.0 && spacing_b > 0.0 &&
         std::fabs(spacing_a - spacing_b) > kRowDupMaxDegDelta) {
         return false;
@@ -237,6 +318,64 @@ bool row_structure_compatible(const SystemBand& a, const SystemBand& b) {
     }
     const double ratio = static_cast<double>(height_a) / static_cast<double>(height_b);
     return ratio >= kRowDupMinHeightRatio && ratio <= kRowDupMaxHeightRatio;
+}
+
+RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_sample_top,
+                         const GrayImage& b_sample, const SystemBand& b, int b_sample_top,
+                         bool allow_staff_line_gap) {
+    RowMatch match;
+    // 帧底/帧顶切残的副本只缺一侧块（staff 或 TAB），与完整副本仍属同一系统；
+    // 结构判定放行这种“一侧完整”的配对，内容 NCC 只比公共的 staff 行，足以排除不同行。
+    // TAB 也可能只被切掉一半（4 根里剩 2 根），此时 tab_lines 差 >1，不能靠行结构判等；
+    // 只对贴着页边、TAB 明显不全的残带放行，仍然由内容 NCC 确认同一行。
+    const int fewer_tab = std::min(a.tab_lines, b.tab_lines);
+    const int more_tab = std::max(a.tab_lines, b.tab_lines);
+    const double spacing_a = median_line_spacing(a.first_line_centers);
+    const double spacing_b = median_line_spacing(b.first_line_centers);
+    const bool spacing_compatible = spacing_a <= 0.0 || spacing_b <= 0.0 ||
+                                    std::fabs(spacing_a - spacing_b) <= kRowDupMaxDegDelta;
+    const bool partial_tab_clipped =
+        a.staff_lines == b.staff_lines && a.staff_lines >= 3 && fewer_tab > 0 && fewer_tab <= 2 &&
+        more_tab >= 3 && spacing_compatible &&
+        (a.clip_edge == ClipEdge::kBottom || b.clip_edge == ClipEdge::kBottom);
+    const bool same_staff_clipped = a.staff_lines == b.staff_lines && a.staff_lines >= 3 &&
+                                    (a.tab_lines == 0 || b.tab_lines == 0 || partial_tab_clipped);
+    // 帧底切残还可能少检测到一根 staff 线；只在对齐证据（号行高度/线距）成立时放行。
+    const bool staff_line_gap = allow_staff_line_gap && clipped_line_gap_compatible(a, b);
+    if (!row_structure_compatible(a, b) && !same_staff_clipped && !staff_line_gap) {
+        return match;
+    }
+    match.structure = true;
+    match.staff_line_gap = staff_line_gap;
+    // band 坐标是帧坐标，样本首行从 sample_top 开始；行内容/号行 NCC 都要用样本内偏移。
+    SystemBand a_local = a;
+    a_local.y0 = 0;
+    a_local.y1 = a_sample.height;
+    a_local.first_line = a.first_line - a_sample_top;
+    SystemBand b_local = b;
+    b_local.y0 = 0;
+    b_local.y1 = b_sample.height;
+    b_local.first_line = b.first_line - b_sample_top;
+    const int min_segments = (same_staff_clipped || staff_line_gap) ? 2 : 3;
+    match.content = row_content_ncc_impl(a_sample, a_local, b_sample, b_local, min_segments);
+    const auto has_number_row = [](const SystemBand& band) {
+        return band.y0 > row_top_glue_px(band.y1 - band.y0);
+    };
+    match.number =
+        row_number_ncc(a_sample, a_local, has_number_row(a), b_sample, b_local, has_number_row(b));
+    if (staff_line_gap) {
+        match.matched =
+            match.number >= kRowDupClippedNumberNcc && match.content >= kRowDupClippedContentNcc;
+    } else if (partial_tab_clipped) {
+        // 残侧的 TAB 块被切短，带顶/号行留白也跟着变，号行 NCC 不再可靠；
+        // 这条路径已经用 staff 行数/线距 + tab 行数 + 贴边方向锁死候选，只看内容 NCC。
+        match.matched = match.content >= kRowDupContentWithoutNumberNcc;
+    } else {
+        match.matched = match.number < 0.0 ? match.content >= kRowDupContentWithoutNumberNcc
+                                           : (match.content >= kRowDupContentNcc &&
+                                              match.number >= kRowDupNumberNcc);
+    }
+    return match;
 }
 
 } // namespace aiaomr::purify::detail

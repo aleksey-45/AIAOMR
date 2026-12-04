@@ -16,13 +16,14 @@ TEST_CASE("system merge: 帧缝切在同一条系统中间时合并并保留号�
     const Image lower = crop_rows(canvas, 545, 720);
     std::vector<Image> frames{upper, lower};
 
-    // 前置条件：上帧丢掉帧底半系统（只剩 2 个带），下帧首带贴帧顶、行结构完整但号行被切。
+    // 前置条件：上帧丢掉帧底半系统（只剩 2 个带），下帧帧底那条只剩 3 根 TAB 弦的残行
+    // 也被裁掉；下帧首带贴帧顶、行结构完整但号行被切。
     const auto upper_bands = extract_bands(upper);
     const auto lower_bands = extract_bands(lower);
     REQUIRE(upper_bands.ok);
     REQUIRE(lower_bands.ok);
     REQUIRE(upper_bands.bands.size() == 2);
-    REQUIRE(lower_bands.bands.size() == 3);
+    REQUIRE(lower_bands.bands.size() == 2);
     CHECK(overlap_band_count(upper_bands, lower_bands) == 0);
     CHECK(lower_bands.bands.front().y0 <= 6);
 
@@ -61,14 +62,15 @@ TEST_CASE("system merge: 帧缝切在同一条系统中间时合并并保留号�
     CHECK(expected_ink > 0);
     CHECK(merged_ink == expected_ink);
 
-    // 合并只补内容不丢系统：原上帧 2 条 + 合并后 1 条 + 下帧 2 条 = 5 条。
-    CHECK(page_bands(page.image).size() == 5);
+    // 合并只补内容不丢系统：上帧 2 条 + 合并后 1 条 + 下帧余下 1 条 = 4 条。
+    CHECK(page_bands(page.image).size() == 4);
 }
 
 TEST_CASE("system merge: 完整重复帧走去重，不合并、记 duplicate_dropped",
           "[purify][system][merge]") {
     const Image canvas = make_page_canvas();
-    // 上帧在第 2 条系统 TAB 前被截断（staff 5 线、TAB 0 弦）；下帧是完整副本。
+    // 上帧在第 2 条系统 TAB 前被截断（staff 5 线、TAB 0 弦）：残行在 extract_bands 阶段就被
+    // 裁掉，只剩第 1 条完整行；下帧是两条完整副本。
     const Image upper = crop_rows(canvas, 0, 400);
     const Image lower = crop_rows(canvas, 0, 600);
     std::vector<Image> frames{upper, lower};
@@ -76,11 +78,13 @@ TEST_CASE("system merge: 完整重复帧走去重，不合并、记 duplicate_dr
     const auto lower_bands = extract_bands(lower);
     REQUIRE(upper_bands.ok);
     REQUIRE(lower_bands.ok);
-    REQUIRE(overlap_band_count(upper_bands, lower_bands) == 2);
+    REQUIRE(upper_bands.bands.size() == 1);
+    REQUIRE(lower_bands.bands.size() == 2);
+    REQUIRE(overlap_band_count(upper_bands, lower_bands) == 1);
 
     const StitchOutput out = run_stitch(frames);
     REQUIRE(out.pages.size() == 1);
-    CHECK(count_warnings(out, "system_duplicate_dropped") == 2);
+    CHECK(count_warnings(out, "system_duplicate_dropped") == 1);
     CHECK(count_warnings(out, "system_merged_across_frames") == 0);
     CHECK(count_warnings(out, "system_merge_uncertain") == 0);
     const aiaomr::purify::detail::StitchedPage& page = out.pages.front();

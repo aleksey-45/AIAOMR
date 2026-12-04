@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
-#include <cstdlib>
 #include <optional>
 #include <string>
 #include <utility>
@@ -270,7 +268,8 @@ std::vector<BandRef> build_band_sequence(OrderedStitchContext& ctx) {
 std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
                                           const std::vector<BandRef>& sequence) {
     const std::vector<FrameBands>& frames = ctx.frames;
-    const bool debug_dedupe = std::getenv("AIAOMR_DEBUG_DEDUPE") != nullptr;
+    std::vector<BandRef> deduped_sequence;
+    deduped_sequence.reserve(sequence.size());
     const auto row_better = [&frames](const BandRef& candidate, const BandRef& kept) {
         const SystemBand& candidate_band = frames[candidate.frame].bands[candidate.band];
         const SystemBand& kept_band = frames[kept.frame].bands[kept.band];
@@ -287,6 +286,36 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
         // 同等完整度下优先号行没被帧边切的版本（band 顶离帧顶更远）。
         return candidate_band.y0 > kept_band.y0;
     };
+    const auto has_merge_evidence = [](const BandRef& ref) {
+        return ref.merging() || ref.prepend_frame >= 0 || ref.clamp_y1 >= 0 ||
+               !ref.merged_from.empty();
+    };
+    // 宽松匹配（残带缺一根 staff 线）只在唯一时采用：并存的第二个完整候选
+    // 同为高分说明无法确定归属，宁可保留残带也不误删。
+    const auto relaxed_match_is_unique = [&](const BandRef& current, const BandRef& chosen,
+                                             const RowMatch& chosen_match) {
+        const FrameBands& current_frame = frames[current.frame];
+        for (const BandRef& other : deduped_sequence) {
+            if (other.frame == current.frame ||
+                (other.frame == chosen.frame && other.band == chosen.band) ||
+                has_merge_evidence(other) || other.band >= frames[other.frame].samples.size()) {
+                continue;
+            }
+            const FrameBands& other_frame = frames[other.frame];
+            const RowMatch other_match = match_row_bands(
+                current_frame.samples[current.band], current_frame.bands[current.band],
+                current_frame.sample_offsets.at(current.band), other_frame.samples[other.band],
+                other_frame.bands[other.band], other_frame.sample_offsets.at(other.band), true);
+            if (!other_match.matched || !other_match.staff_line_gap) {
+                continue;
+            }
+            if (chosen_match.number - other_match.number < 0.03 &&
+                chosen_match.content - other_match.content < 0.02) {
+                return false;
+            }
+        }
+        return true;
+    };
     const auto drop_warning = [&ctx](const BandRef& dropped, const BandRef& kept, double content) {
         PurifyWarning warning;
         warning.code = "system_duplicate_dropped";
@@ -298,66 +327,38 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
         warning.where = std::nullopt;
         ctx.out.warnings.push_back(std::move(warning));
     };
-    std::vector<BandRef> deduped_sequence;
-    deduped_sequence.reserve(sequence.size());
     for (const BandRef& ref : sequence) {
         // 带跨帧合并/prepend 证据的 ref 不参与去重，避免破坏已确认的接缝结构。
-        const bool has_merge_evidence = ref.merging() || ref.prepend_frame >= 0 ||
-                                        ref.clamp_y1 >= 0 || !ref.merged_from.empty();
         bool handled = false;
-        if (!has_merge_evidence) {
+        if (!has_merge_evidence(ref)) {
             const FrameBands& candidate_frame = frames[ref.frame];
             if (ref.band < candidate_frame.samples.size()) {
                 for (BandRef& kept : deduped_sequence) {
-                    if (kept.frame == ref.frame || kept.merging() || kept.prepend_frame >= 0 ||
-                        kept.clamp_y1 >= 0 || !kept.merged_from.empty()) {
+                    if (kept.frame == ref.frame || has_merge_evidence(kept)) {
                         continue;
                     }
                     const FrameBands& kept_frame = frames[kept.frame];
                     if (kept.band >= kept_frame.samples.size()) {
                         continue;
                     }
-                    if (!row_structure_compatible(candidate_frame.bands[ref.band],
-                                                  kept_frame.bands[kept.band])) {
+                    const RowMatch match = match_row_bands(
+                        candidate_frame.samples[ref.band], candidate_frame.bands[ref.band],
+                        candidate_frame.sample_offsets.at(ref.band), kept_frame.samples[kept.band],
+                        kept_frame.bands[kept.band], kept_frame.sample_offsets.at(kept.band), true);
+                    if (!match.matched) {
                         continue;
                     }
-                    const double content = row_content_ncc(
-                        candidate_frame.samples[ref.band], candidate_frame.bands[ref.band],
-                        kept_frame.samples[kept.band], kept_frame.bands[kept.band]);
-                    const double number = row_number_ncc(
-                        candidate_frame.samples[ref.band], candidate_frame.bands[ref.band],
-                        candidate_frame.bands[ref.band].y0 >
-                            row_top_glue_px(candidate_frame.bands[ref.band].y1 -
-                                            candidate_frame.bands[ref.band].y0),
-                        kept_frame.samples[kept.band], kept_frame.bands[kept.band],
-                        kept_frame.bands[kept.band].y0 >
-                            row_top_glue_px(kept_frame.bands[kept.band].y1 -
-                                            kept_frame.bands[kept.band].y0));
-                    const bool matched =
-                        number < 0.0 ? content >= 0.93 : (content >= 0.90 && number >= 0.82);
-                    if (debug_dedupe) {
-                        const SystemBand& a = candidate_frame.bands[ref.band];
-                        const SystemBand& b = kept_frame.bands[kept.band];
-                        std::fprintf(stderr,
-                                     "dedupe cand f%zu b%zu [%d,%d) line=%d sl=%d tl=%d "
-                                     "kept f%zu b%zu [%d,%d) line=%d sl=%d tl=%d "
-                                     "content=%.4f number=%.4f matched=%d\n",
-                                     ref.frame, ref.band, a.y0, a.y1, a.first_line, a.staff_lines,
-                                     a.tab_lines, kept.frame, kept.band, b.y0, b.y1, b.first_line,
-                                     b.staff_lines, b.tab_lines, content, number,
-                                     static_cast<int>(matched));
-                    }
-                    if (!matched) {
+                    if (match.staff_line_gap && !relaxed_match_is_unique(ref, kept, match)) {
                         continue;
                     }
                     if (row_better(ref, kept)) {
                         // 替换只换内容版本，页归属保留首次出现的位置（见 BandRef::page_group）。
                         const std::size_t page_group = kept.page_group;
-                        drop_warning(kept, ref, content);
+                        drop_warning(kept, ref, match.content);
                         kept = ref;
                         kept.page_group = page_group;
                     } else {
-                        drop_warning(ref, kept, content);
+                        drop_warning(ref, kept, match.content);
                     }
                     handled = true;
                     break;

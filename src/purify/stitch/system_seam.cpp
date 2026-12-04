@@ -15,12 +15,6 @@ namespace aiaomr::purify::detail {
 namespace {
 
 constexpr int kBandSampleWidth = 160;
-constexpr double kMinBandScore = 0.45;
-// 只重叠 1 条带时，比较的正是帧顶/帧底那条常被切残的带：整带灰度 NCC 在“残片 vs 完整行”上
-// 也能到 0.5 左右，曾把 yuai 的 59-63 与 64-68 误判成重复、整行被丢弃。单带重叠必须再用
-// 行内容 NCC 佐证（同一条系统内容接近），或整带 NCC 足够高；多条带重叠维持原判据。
-constexpr double kMinSingleBandScore = 0.70;
-constexpr double kMinSingleContentScore = 0.90;
 constexpr int kMaxOverlapBands = 3;
 // 完整度得分的饱和值：五线谱 5 线、低音 TAB 4 弦即视为“完整”，
 // 多出来的线（5/6 弦 TAB、UI 横线）不再加分，避免把带 UI 线的帧选进来。
@@ -35,6 +29,32 @@ constexpr int kCompleteTabStrings = 4;
 int band_completeness_score(const SystemBand& band) {
     return std::min(band.staff_lines, kCompleteStaffLines) +
            std::min(band.tab_lines, kCompleteTabStrings);
+}
+
+// 帧边残带：贴帧上/下边界且缺 staff 线或 TAB 块。完整带即使贴边也不标。
+ClipEdge clip_edge_of(const SystemBand& band, int frame_height) {
+    const bool touches_bottom = band.y1 >= frame_height - 8;
+    const bool touches_top = band.y0 <= row_top_glue_px(band.y1 - band.y0);
+    // TAB 块可能只被切掉一半（4 根剩 2 根）：少于完整弦数同样算残带，
+    // 否则帧底残带拿不到 kBottom，跨帧去重不会把它和完整副本配成一行。
+    const bool incomplete =
+        band.tab_lines < kCompleteTabStrings || band.staff_lines < kCompleteStaffLines;
+    if (!incomplete) {
+        return ClipEdge::kNone;
+    }
+    if (touches_bottom) {
+        return ClipEdge::kBottom;
+    }
+    if (touches_top) {
+        return ClipEdge::kTop;
+    }
+    return ClipEdge::kNone;
+}
+
+void mark_clip_edges(int frame_height, std::vector<SystemBand>* bands) {
+    for (SystemBand& band : *bands) {
+        band.clip_edge = clip_edge_of(band, frame_height);
+    }
 }
 
 // 从检测出的带裁匹配缩略图（band 与样本一一对应）。样本高度无效时返回 false。
@@ -65,6 +85,7 @@ bool append_band_samples(const GrayImage& gray, const std::vector<SystemBand>& b
             std::copy(source, source + gray.width, sample.pixels.data() + sample.index(0, y));
         }
         result.samples.push_back(std::move(sample));
+        result.sample_offsets.push_back(sample_y0);
     }
     return true;
 }
@@ -115,10 +136,20 @@ double band_sample_ncc(const GrayImage& upper, const GrayImage& lower) {
 FrameBands extract_bands(const common::Image& image) {
     FrameBands result;
     const GrayImage gray = to_gray(image);
-    result.bands = detect_system_bands(gray, SystemDetectParams{});
-    if (result.bands.size() < 2) {
+    // 视频帧只提交“完整行”：按线距分块判 staff/TAB，只保留同时含 staff 块和 TAB 块的行；
+    // 帧顶/帧底的残块（只有 TAB、只有 staff）直接裁掉，后面的拼接/去重只面对完整行。
+    std::vector<SystemBand> bands = detect_system_bands_by_spacing(gray, SystemDetectParams{});
+    result.bands.reserve(bands.size());
+    for (SystemBand& band : bands) {
+        if (band.staff_lines < kCompleteStaffLines || band.tab_lines < kCompleteTabStrings) {
+            continue;
+        }
+        result.bands.push_back(std::move(band));
+    }
+    if (result.bands.empty()) {
         return result;
     }
+    mark_clip_edges(gray.height, &result.bands);
     if (!append_band_samples(gray, result.bands, result)) {
         return FrameBands{};
     }
@@ -133,6 +164,7 @@ FrameBands extract_bands_structured(const common::Image& image) {
     if (result.bands.empty()) {
         return result;
     }
+    mark_clip_edges(gray.height, &result.bands);
     if (!append_band_samples(gray, result.bands, result)) {
         return FrameBands{};
     }
@@ -143,41 +175,25 @@ FrameBands extract_bands_structured(const common::Image& image) {
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower) {
     const int limit = std::min({kMaxOverlapBands, static_cast<int>(upper.samples.size()),
                                 static_cast<int>(lower.samples.size())});
-    int best_k = 0;
-    double best_score = -2.0;
-    for (int k = 1; k <= limit; ++k) {
-        double sum = 0.0;
-        bool valid = true;
-        for (int t = 0; t < k; ++t) {
-            const double score =
-                band_sample_ncc(upper.samples[upper.samples.size() - static_cast<std::size_t>(k) +
-                                              static_cast<std::size_t>(t)],
-                                lower.samples[static_cast<std::size_t>(t)]);
-            if (score < 0.0) {
-                valid = false;
-                break;
-            }
-            sum += score;
+    // 从大重叠往小试：整带灰度 NCC 会被两行共同的谱线/横梁抬到 0.9，曾把
+    // “上一帧结尾 + 下一帧开头”的任意两行误判成同一行，替换后整行内容跨帧错位。
+    // 改用行级判据（结构 + 内容 + 号行），只接受真正同一条系统。
+    for (int k = limit; k >= 1; --k) {
+        bool matched = true;
+        for (int t = 0; t < k && matched; ++t) {
+            const std::size_t upper_index = upper.samples.size() - static_cast<std::size_t>(k - t);
+            const std::size_t lower_index = static_cast<std::size_t>(t);
+            matched =
+                match_row_bands(upper.samples[upper_index], upper.bands[upper_index],
+                                upper.sample_offsets.at(upper_index), lower.samples[lower_index],
+                                lower.bands[lower_index], lower.sample_offsets.at(lower_index))
+                    .matched;
         }
-        if (!valid) {
-            continue;
-        }
-        const double average = sum / static_cast<double>(k);
-        if (k == 1 && average < kMinSingleBandScore) {
-            const std::size_t upper_index = upper.samples.size() - 1;
-            const double content =
-                row_content_ncc(upper.samples[upper_index], upper.bands[upper_index],
-                                lower.samples[0], lower.bands[0]);
-            if (content < kMinSingleContentScore) {
-                continue;
-            }
-        }
-        if (average > best_score) {
-            best_score = average;
-            best_k = k;
+        if (matched) {
+            return k;
         }
     }
-    return best_score >= kMinBandScore ? best_k : 0;
+    return 0;
 }
 
 common::Image crop_band_image(const common::Image& image, const SystemBand& band, int page_width) {

@@ -87,6 +87,16 @@ struct OrderedStitchContext {
 // 当前页有内容时落到 out.pages，并重置 page；页宽/通道用 page_width 恢复。
 void flush_stitch_page(OrderedStitchContext& ctx);
 
+// 一条系统带在源帧里的裁剪行区间：内容（五线最上线 .. TAB 末弦）+ 规则留白（上方跟着墨迹
+// 走到五线外的最高记号），并与同帧相邻系统在中点处分界；带外残谱/播放器灰带不进入输出。
+// 无有效裁剪时返回 false。
+bool resolve_band_crop(const BandRef& ref, const FrameBands& frame, const common::Image& source,
+                       SystemBand* crop_band);
+
+// 页内相邻系统带之间插入的空白（行）：把裁剪掉的留白挪到带间，保持页内系统节距。
+// 切页估算与贴图必须用同一个值，否则打包页会超出 max_stitch_height。
+int page_band_gap(const OrderedStitchContext& ctx, const BandRef& ref, int band_height);
+
 // 输出一条系统带（含上下留白、号行补回、P2.5 跨帧合并）；裁剪高度无效时跳过。
 void append_band(OrderedStitchContext& ctx, const BandRef& ref, const FrameBands& frame,
                  bool allow_page_break);
