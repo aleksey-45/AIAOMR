@@ -53,7 +53,8 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
                                      std::vector<SkeletonWarning>& warnings,
                                      const SkeletonThresholds& thresholds = {},
-                                     const std::vector<RowKind>& layout_rows = {});
+                                     const std::vector<RowKind>& layout_rows = {},
+                                     double precomputed_cut = -1.0);
 
 // 小节切分：只返回系统内的切分边界（不含 header 裁除/crop，那在 api 层做）。
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,

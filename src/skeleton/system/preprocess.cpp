@@ -105,33 +105,43 @@ void flatten_illumination(Gray& gray) {
         return; // 纸底本来均匀：不动像素
     }
     // 逐个网格双线性插值纸底，再按比例把纸底拉到 target：墨迹随之变浅但相对对比度不变。
+    // 先把 x 方向的 tile 下标/权重、y 方向的 y0/y1/fy 预计算好，内层只做两次线性插值，
+    // 避免每个像素都 floor/clamp/lambda。
     const double tile_w = static_cast<double>(gray.width) / static_cast<double>(tiles_x);
     const double tile_h = static_cast<double>(gray.height) / static_cast<double>(tiles_y);
+    std::vector<int> x0s(static_cast<std::size_t>(gray.width));
+    std::vector<int> x1s(static_cast<std::size_t>(gray.width));
+    std::vector<double> fxs(static_cast<std::size_t>(gray.width));
+    for (int x = 0; x < gray.width; ++x) {
+        const double gx = (static_cast<double>(x) + 0.5) / tile_w - 0.5;
+        const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, tiles_x - 1);
+        x0s[static_cast<std::size_t>(x)] = x0;
+        x1s[static_cast<std::size_t>(x)] = std::clamp(x0 + 1, 0, tiles_x - 1);
+        fxs[static_cast<std::size_t>(x)] = std::clamp(gx - static_cast<double>(x0), 0.0, 1.0);
+    }
     for (int y = 0; y < gray.height; ++y) {
         const double gy = (static_cast<double>(y) + 0.5) / tile_h - 0.5;
         const int y0 = std::clamp(static_cast<int>(std::floor(gy)), 0, tiles_y - 1);
         const int y1 = std::clamp(y0 + 1, 0, tiles_y - 1);
         const double fy = std::clamp(gy - static_cast<double>(y0), 0.0, 1.0);
+        const int* paper_top =
+            paper.data() + static_cast<std::size_t>(y0) * static_cast<std::size_t>(tiles_x);
+        const int* paper_bottom =
+            paper.data() + static_cast<std::size_t>(y1) * static_cast<std::size_t>(tiles_x);
+        uint8_t* pixels = gray.pixels.data() + static_cast<std::size_t>(y) * gray.width;
         for (int x = 0; x < gray.width; ++x) {
-            const double gx = (static_cast<double>(x) + 0.5) / tile_w - 0.5;
-            const int x0 = std::clamp(static_cast<int>(std::floor(gx)), 0, tiles_x - 1);
-            const int x1 = std::clamp(x0 + 1, 0, tiles_x - 1);
-            const double fx = std::clamp(gx - static_cast<double>(x0), 0.0, 1.0);
-            const auto level = [&paper, tiles_x](int tx, int ty) {
-                return static_cast<double>(
-                    paper[static_cast<std::size_t>(ty) * static_cast<std::size_t>(tiles_x) +
-                          static_cast<std::size_t>(tx)]);
-            };
-            const double top = level(x0, y0) * (1.0 - fx) + level(x1, y0) * fx;
-            const double bottom = level(x0, y1) * (1.0 - fx) + level(x1, y1) * fx;
+            const int x0 = x0s[static_cast<std::size_t>(x)];
+            const int x1 = x1s[static_cast<std::size_t>(x)];
+            const double fx = fxs[static_cast<std::size_t>(x)];
+            const double top = static_cast<double>(paper_top[x0]) * (1.0 - fx) +
+                               static_cast<double>(paper_top[x1]) * fx;
+            const double bottom = static_cast<double>(paper_bottom[x0]) * (1.0 - fx) +
+                                  static_cast<double>(paper_bottom[x1]) * fx;
             const double local_paper =
                 std::max<double>(kFlattenMinPaper, top * (1.0 - fy) + bottom * fy);
             const double scale = static_cast<double>(kFlattenTargetPaper) / local_paper;
-            const std::size_t index =
-                static_cast<std::size_t>(y) * static_cast<std::size_t>(gray.width) +
-                static_cast<std::size_t>(x);
-            const double value = static_cast<double>(gray.pixels[index]) * scale;
-            gray.pixels[index] = static_cast<uint8_t>(std::clamp(value, 0.0, 255.0));
+            const double value = static_cast<double>(pixels[x]) * scale;
+            pixels[x] = static_cast<uint8_t>(std::clamp(value, 0.0, 255.0));
         }
     }
 }
@@ -288,19 +298,28 @@ std::vector<int> ink_extents(const Gray& gray, double cut) {
         return extents;
     }
     const int width = gray.width;
+    const uint8_t cut_u8 = static_cast<uint8_t>(std::clamp(cut, 0.0, 255.0));
     extents.resize(static_cast<std::size_t>(gray.height), 0);
     for (int y = 0; y < gray.height; ++y) {
-        int first = width;
-        int last = -1;
+        const uint8_t* row = gray.pixels.data() + static_cast<std::size_t>(y) * width;
+        int first = -1;
         for (int x = 0; x < width; ++x) {
-            if (static_cast<double>(gray.at(x, y)) < cut) {
-                first = std::min(first, x);
-                last = x;
+            if (row[x] < cut_u8) {
+                first = x;
+                break;
             }
         }
-        if (last >= 0) {
-            extents[static_cast<std::size_t>(y)] = last - first + 1;
+        if (first < 0) {
+            continue;
         }
+        int last = first;
+        for (int x = width - 1; x > first; --x) {
+            if (row[x] < cut_u8) {
+                last = x;
+                break;
+            }
+        }
+        extents[static_cast<std::size_t>(y)] = last - first + 1;
     }
     return extents;
 }

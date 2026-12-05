@@ -16,13 +16,14 @@ namespace aiaomr::skeleton::detail {
 std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
                                      std::vector<SkeletonWarning>& warnings,
                                      const SkeletonThresholds& thresholds,
-                                     const std::vector<RowKind>& layout_rows) {
+                                     const std::vector<RowKind>& layout_rows,
+                                     double precomputed_cut) {
     std::vector<SystemCore> systems;
     if (gray.empty()) {
         return systems;
     }
     const int staff_lines = std::max(1, kStaffLineCount);
-    const double cut = adaptive_cut(gray);
+    const double cut = precomputed_cut > 0.0 ? precomputed_cut : adaptive_cut(gray);
     const std::vector<LineRun> runs = line_runs(gray, cut);
     if (runs.size() < static_cast<std::size_t>(staff_lines + 1)) {
         warnings.push_back({"no_system",

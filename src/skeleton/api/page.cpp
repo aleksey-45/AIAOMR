@@ -146,7 +146,7 @@ collect_page_systems(const purify::PurifiedPage& page, int page_index, const com
                     std::nullopt);
     }
     std::vector<detail::SystemCore> legacy = detail::find_systems(
-        gray, page_index, result.warnings, options.thresholds, options.layout_rows);
+        gray, page_index, result.warnings, options.thresholds, options.layout_rows, cut);
     systems.reserve(legacy.size());
     for (detail::SystemCore& core : legacy) {
         ConsumedSystem consumed;
