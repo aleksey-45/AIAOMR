@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -86,9 +87,16 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             if (ref->frame != frame_index - 1 || ref->band != upper_band) {
                 continue;
             }
-            const SystemBand& upper_band_data = ctx.frames[frame_index - 1].bands[upper_band];
-            const SystemBand& lower_band_data = ctx.frames[frame_index].bands[pair];
-            const bool lower_preferred = lower_band_preferred(upper_band_data, lower_band_data);
+            const FrameBands& upper_frame = ctx.frames[frame_index - 1];
+            const FrameBands& lower_frame = ctx.frames[frame_index];
+            const SystemBand& upper_band_data = upper_frame.bands[upper_band];
+            const SystemBand& lower_band_data = lower_frame.bands[pair];
+            const BandCompleteness upper_completeness =
+                band_completeness(upper_band_data, upper_frame.samples[upper_band],
+                                  upper_frame.sample_offsets.at(upper_band));
+            const BandCompleteness lower_completeness = band_completeness(
+                lower_band_data, lower_frame.samples[pair], lower_frame.sample_offsets.at(pair));
+            const bool lower_preferred = band_more_complete(lower_completeness, upper_completeness);
             if (lower_preferred) {
                 ref->frame = frame_index;
                 ref->band = pair;
@@ -100,10 +108,34 @@ void replace_duplicate_bands(OrderedStitchContext& ctx, std::size_t frame_index,
             if (ctx.options.detect_systems) {
                 PurifyWarning duplicate;
                 duplicate.code = "system_duplicate_dropped";
+                const auto detail = [](const BandCompleteness& value, const SystemBand& band,
+                                       const GrayImage& sample, int sample_top) {
+                    const int first = band.first_line_centers.empty()
+                                          ? -1
+                                          : band.first_line_centers.front() - sample_top;
+                    const int last = band.first_line_centers.empty()
+                                         ? -1
+                                         : band.first_line_centers.back() - sample_top;
+                    return "bars=" + std::to_string(value.barline_count) +
+                           ",measures=" + std::to_string(value.complete_measures) +
+                           ",clip=" + (value.edge_clipped ? "1" : "0") +
+                           ",ink=" + std::to_string(value.margin_ink) +
+                           ",sample=" + std::to_string(sample.width) + "x" +
+                           std::to_string(sample.height) + ",top=" + std::to_string(sample_top) +
+                           ",lines=" + std::to_string(first) + ".." + std::to_string(last) +
+                           ",staff=" + std::to_string(band.staff_lines) +
+                           ",tab=" + std::to_string(band.tab_lines);
+                };
                 duplicate.message =
                     "system bands: frame " + std::to_string(frame_index - 1) + " band " +
-                    std::to_string(upper_band) + " and frame " + std::to_string(frame_index) +
-                    " band " + std::to_string(pair) + " are duplicates; kept frame " +
+                    std::to_string(upper_band) + "(" +
+                    detail(upper_completeness, upper_band_data, upper_frame.samples[upper_band],
+                           upper_frame.sample_offsets.at(upper_band)) +
+                    ") and frame " + std::to_string(frame_index) + " band " + std::to_string(pair) +
+                    "(" +
+                    detail(lower_completeness, lower_band_data, lower_frame.samples[pair],
+                           lower_frame.sample_offsets.at(pair)) +
+                    ") are duplicates; kept frame " +
                     std::to_string(lower_preferred ? frame_index : frame_index - 1) + " band " +
                     std::to_string(lower_preferred ? pair : upper_band);
                 duplicate.where = std::nullopt;
@@ -270,21 +302,22 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
     const std::vector<FrameBands>& frames = ctx.frames;
     std::vector<BandRef> deduped_sequence;
     deduped_sequence.reserve(sequence.size());
-    const auto row_better = [&frames](const BandRef& candidate, const BandRef& kept) {
-        const SystemBand& candidate_band = frames[candidate.frame].bands[candidate.band];
-        const SystemBand& kept_band = frames[kept.frame].bands[kept.band];
-        const int candidate_completeness = row_band_completeness(candidate_band);
-        const int kept_completeness = row_band_completeness(kept_band);
-        if (candidate_completeness != kept_completeness) {
-            return candidate_completeness > kept_completeness;
+    std::map<std::pair<std::size_t, std::size_t>, BandCompleteness> completeness_cache;
+    const auto completeness = [&](const BandRef& ref) -> const BandCompleteness& {
+        const auto key = std::make_pair(ref.frame, ref.band);
+        const auto found = completeness_cache.find(key);
+        if (found != completeness_cache.end()) {
+            return found->second;
         }
-        const long candidate_ink = candidate_band.top_ink + candidate_band.bottom_ink;
-        const long kept_ink = kept_band.top_ink + kept_band.bottom_ink;
-        if (candidate_ink != kept_ink) {
-            return candidate_ink > kept_ink;
-        }
-        // 同等完整度下优先号行没被帧边切的版本（band 顶离帧顶更远）。
-        return candidate_band.y0 > kept_band.y0;
+        const FrameBands& frame = frames[ref.frame];
+        return completeness_cache
+            .emplace(key, band_completeness(frame.bands[ref.band], frame.samples[ref.band],
+                                            frame.sample_offsets.at(ref.band)))
+            .first->second;
+    };
+    const auto row_better = [&completeness](const BandRef& candidate, const BandRef& kept) {
+        // 内容覆盖优先：完整小节/小节线数/左右端覆盖；同分保留先出现版本。
+        return band_more_complete(completeness(candidate), completeness(kept));
     };
     const auto has_merge_evidence = [](const BandRef& ref) {
         return ref.merging() || ref.prepend_frame >= 0 || ref.clamp_y1 >= 0 ||

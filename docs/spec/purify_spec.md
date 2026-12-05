@@ -143,8 +143,13 @@ frames → order → dedupe → stitch → crop → page(s)
   若缩放后估算线厚 <1px 或线距 <8px，再记 `page_scale_degraded` 并置 `report.degraded=true`
   （不静默继续；人工 review 仍出图，只是降级可见）。`max_ui_cover` 过高在
   `evaluation_mode=true` 时也置 `report.degraded` 并记 `ui_cover_degraded`；人工 review 保持原 warning。
-  系统带完整度优先（2026-11-17）：重叠带的多个帧版本按 `min(五线行数,5)+min(TAB 弦数,4)` 打分，
-  下一帧版本得分更高时替换为更完整版本（得分相同保持先出现帧；内容仍只保留一份）。用于修复
+  系统带完整度优先（2026-11-17，2026-12 改）：重叠带的多个帧版本先按
+  `min(五线行数,5)+min(TAB 弦数,4)` 过线数硬闸，再比**内容覆盖**——`edge_clipped`（帧边/左右
+  边界被切）、`complete_measures`/`barline_count`（完整小节数、小节线数）、`first/last_bar_x`
+  （左右端覆盖）；`top_ink+bottom_ink` 不参与取舍：相邻系统/UI 噪声会被误当“更完整”。全部内容
+  证据同分时保留先出现（本帧）的版本，避免同一页内跨帧替换产生横梁/小节号错位的接缝。
+  结果：第一帧 M12–M16 完整、第二帧白边墨更多时保留第一帧；V 类 M26–M30 等重叠带也保留本页帧。
+  `stitch_assembly.json` 的 fragments 增加 `barline_count/complete_measures/edge_clipped` 便于复核。
   视频帧底部被裁、TAB 只露 2 弦时拼接保留残片的问题；V 类 hanabi 系统 4（印刷 45–51）由
   2 弦恢复为 4 弦。代价：更完整版本若来自 UI 遮挡帧，header 谱号可能缺失（记 warning，V 不进硬门）。
   系统带 `SystemBand` 同时记录 `staff_lines/tab_lines` 供评分与下游复用。

@@ -158,6 +158,12 @@ bool RowAssembler::collect() {
         entry["staff_id_mask"] = line_id_mask(std::min(info.staff_lines, 16));
         entry["tab_id_mask"] = line_id_mask(std::min(info.tab_lines, 16));
         entry["barline_x"] = info.barline_xs;
+        const FrameBands& frame = frames[info.frame];
+        const BandCompleteness completeness =
+            band_completeness(band, frame.samples[info.band], frame.sample_offsets.at(info.band));
+        entry["barline_count"] = completeness.barline_count;
+        entry["complete_measures"] = completeness.complete_measures;
+        entry["edge_clipped"] = completeness.edge_clipped;
         entry["quality"] = info.quality;
         entry["ink_rate"] = info.ink_coverage;
         entry["ui_ratio"] = info.ui_ratio;

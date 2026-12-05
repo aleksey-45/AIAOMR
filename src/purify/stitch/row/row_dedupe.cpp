@@ -21,22 +21,6 @@ const SystemBand& candidate_band(const RowCandidate& candidate,
     return candidate.merged ? candidate.meta : frames[candidate.frame].bands[candidate.band];
 }
 
-long sample_ink(const GrayImage& sample) {
-    long ink = 0;
-    for (const uint8_t value : sample.pixels) {
-        ink += value < 170 ? 1 : 0;
-    }
-    return ink;
-}
-
-long candidate_ink(const RowCandidate& candidate, const std::vector<FrameBands>& frames) {
-    if (candidate.merged) {
-        return sample_ink(candidate.sample);
-    }
-    const SystemBand& band = frames[candidate.frame].bands[candidate.band];
-    return band.top_ink + band.bottom_ink;
-}
-
 // 候选行涉及的帧集合（合并行跨两帧；同一组里不能出现同一帧的两行）。
 void candidate_frames(const RowCandidate& candidate, std::vector<std::size_t>& out) {
     out.push_back(candidate.frame);
@@ -69,6 +53,14 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
         candidate_frames(rows[index], group_frames[index]);
     }
     std::vector<double> best_content(rows.size(), -1.0);
+    // 每行的内容完整度只算一次；避免 O(rows^2) 次重复扫描。
+    std::vector<BandCompleteness> completeness(rows.size());
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const int sample_top =
+            rows[index].merged ? 0 : frames[rows[index].frame].sample_offsets.at(rows[index].band);
+        completeness[index] = band_completeness(candidate_band(rows[index], frames),
+                                                candidate_sample(rows[index], frames), sample_top);
+    }
     // 行结构兼容要求 staff 线数相等、TAB 弦数差 ≤1；先按 (staff_lines, tab_lines) 分桶，
     // 只比较相邻 TAB 桶，避免对明显不兼容的 pair 也跑 NCC。
     std::map<std::pair<int, int>, std::vector<std::size_t>> buckets;
@@ -80,8 +72,8 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
         const SystemBand& band_first = candidate_band(rows[first], frames);
         for (int tab_delta = -1; tab_delta <= 1; ++tab_delta) {
             std::map<std::pair<int, int>, std::vector<std::size_t>>::const_iterator bucket =
-                buckets.find(std::make_pair(band_first.staff_lines,
-                                            band_first.tab_lines + tab_delta));
+                buckets.find(
+                    std::make_pair(band_first.staff_lines, band_first.tab_lines + tab_delta));
             if (bucket == buckets.end()) {
                 continue;
             }
@@ -96,60 +88,61 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
                 }
                 const SystemBand& band_a = candidate_band(a, frames);
                 const SystemBand& band_b = candidate_band(b, frames);
-            const bool one_merged_candidate = a.merged != b.merged;
-            bool structure_ok = row_structure_compatible(band_a, band_b);
-            if (!structure_ok && one_merged_candidate) {
-                // 合并行样本含帧缝补白、band 高比普通行大：高度比例不参与，只校验线数/线距
-                // 结构；NCC 判据对单帧行/合并行同一套，无特例放宽。
-                structure_ok = band_a.staff_lines == band_b.staff_lines &&
-                               std::abs(band_a.tab_lines - band_b.tab_lines) <= 1;
-            }
-            if (!structure_ok) {
-                continue;
-            }
-            const GrayImage& sample_a = candidate_sample(a, frames);
-            const GrayImage& sample_b = candidate_sample(b, frames);
-            if (sample_a.empty() || sample_b.empty()) {
-                continue;
-            }
-            const double content = row_content_ncc(sample_a, band_a, sample_b, band_b);
-            const bool a_has_number = a.merged || number_row_not_clipped(band_a, staff_spacing);
-            const bool b_has_number = b.merged || number_row_not_clipped(band_b, staff_spacing);
-            const double number =
-                row_number_ncc(sample_a, band_a, a_has_number, sample_b, band_b, b_has_number);
-            // 统一行身份判据：内容 NCC + 号行 NCC（单帧行/合并行同一套阈值）。
-            const bool duplicate =
-                number < 0.0 ? content >= kRowDupClippedContentNcc
-                             : (content >= kRowDupContentNcc && number >= kRowDupNumberNcc);
-            if (!duplicate) {
-                continue;
-            }
-            const std::size_t root_a = find_root(parent, first);
-            const std::size_t root_b = find_root(parent, second);
-            if (root_a == root_b) {
-                continue;
-            }
-            bool shared_frame = false;
-            for (const std::size_t frame_x : group_frames[root_a]) {
-                for (const std::size_t frame_y : group_frames[root_b]) {
-                    if (frame_x == frame_y) {
-                        shared_frame = true;
+                const bool one_merged_candidate = a.merged != b.merged;
+                bool structure_ok = row_structure_compatible(band_a, band_b);
+                if (!structure_ok && one_merged_candidate) {
+                    // 合并行样本含帧缝补白、band 高比普通行大：高度比例不参与，只校验线数/线距
+                    // 结构；NCC 判据对单帧行/合并行同一套，无特例放宽。
+                    structure_ok = band_a.staff_lines == band_b.staff_lines &&
+                                   std::abs(band_a.tab_lines - band_b.tab_lines) <= 1;
+                }
+                if (!structure_ok) {
+                    continue;
+                }
+                const GrayImage& sample_a = candidate_sample(a, frames);
+                const GrayImage& sample_b = candidate_sample(b, frames);
+                if (sample_a.empty() || sample_b.empty()) {
+                    continue;
+                }
+                const double content = row_content_ncc(sample_a, band_a, sample_b, band_b);
+                const bool a_has_number = a.merged || number_row_not_clipped(band_a, staff_spacing);
+                const bool b_has_number = b.merged || number_row_not_clipped(band_b, staff_spacing);
+                const double number =
+                    row_number_ncc(sample_a, band_a, a_has_number, sample_b, band_b, b_has_number);
+                // 统一行身份判据：内容 NCC + 号行 NCC（单帧行/合并行同一套阈值）。
+                const bool duplicate =
+                    number < 0.0 ? content >= kRowDupClippedContentNcc
+                                 : (content >= kRowDupContentNcc && number >= kRowDupNumberNcc);
+                if (!duplicate) {
+                    continue;
+                }
+                const std::size_t root_a = find_root(parent, first);
+                const std::size_t root_b = find_root(parent, second);
+                if (root_a == root_b) {
+                    continue;
+                }
+                bool shared_frame = false;
+                for (const std::size_t frame_x : group_frames[root_a]) {
+                    for (const std::size_t frame_y : group_frames[root_b]) {
+                        if (frame_x == frame_y) {
+                            shared_frame = true;
+                            break;
+                        }
+                    }
+                    if (shared_frame) {
                         break;
                     }
                 }
                 if (shared_frame) {
-                    break;
+                    continue;
                 }
-            }
-            if (shared_frame) {
-                continue;
-            }
-            parent[root_b] = root_a;
-            group_frames[root_a].insert(group_frames[root_a].end(), group_frames[root_b].begin(),
-                                        group_frames[root_b].end());
-            group_frames[root_b].clear();
-            best_content[first] = std::max(best_content[first], content);
-            best_content[second] = std::max(best_content[second], content);
+                parent[root_b] = root_a;
+                group_frames[root_a].insert(group_frames[root_a].end(),
+                                            group_frames[root_b].begin(),
+                                            group_frames[root_b].end());
+                group_frames[root_b].clear();
+                best_content[first] = std::max(best_content[first], content);
+                best_content[second] = std::max(best_content[second], content);
             }
         }
     }
@@ -168,34 +161,16 @@ dedupe_rows(const std::vector<FrameBands>& frames, const std::vector<RowCandidat
         for (const std::size_t member : group) {
             const RowCandidate& candidate = rows[member];
             const RowCandidate& best = rows[representative];
-            const SystemBand& candidate_band_data = candidate_band(candidate, frames);
-            const SystemBand& best_band_data = candidate_band(best, frames);
-            const int candidate_score = row_band_completeness(candidate_band_data);
-            const int best_score = row_band_completeness(best_band_data);
-            if (candidate_score != best_score) {
-                if (candidate_score > best_score) {
-                    representative = member;
-                }
+            // 内容覆盖优先：完整小节/小节线数/页边裁切；白边墨迹不参与取舍。
+            if (band_more_complete(completeness[member], completeness[representative])) {
+                representative = member;
                 continue;
             }
-            // 同等完整度优先单帧完整行：合并行有帧缝，能不用就不用（确定性）。
-            if (candidate.merged != best.merged) {
-                if (!candidate.merged) {
-                    representative = member;
-                }
+            if (band_more_complete(completeness[representative], completeness[member])) {
                 continue;
             }
-            const long candidate_ink_value = candidate_ink(candidate, frames);
-            const long best_ink_value = candidate_ink(best, frames);
-            if (candidate_ink_value != best_ink_value) {
-                if (candidate_ink_value > best_ink_value) {
-                    representative = member;
-                }
-                continue;
-            }
-            // 同等完整度下优先号行没被帧边切的版本。
-            if (candidate_band_data.y0 != best_band_data.y0 &&
-                candidate_band_data.y0 > best_band_data.y0) {
+            // 内容完全同分才优先单帧完整行：合并行有帧缝，能不用就不用（确定性）。
+            if (candidate.merged != best.merged && !candidate.merged) {
                 representative = member;
             }
         }

@@ -11,7 +11,9 @@
 // 由 system_plan.cpp 的 process_system_plan 逐格调用。
 
 namespace aiaomr::skeleton::detail {
-namespace { constexpr int kMaxCropPx = 6144; }
+namespace {
+constexpr int kMaxCropPx = 6144;
+}
 namespace {
 
 int row_ink_count(const Gray& gray, int y, int x0, int x1, double cut) {
@@ -272,9 +274,12 @@ bool crop_cell_image(const CellContext& ctx, const common::Rect& content, Skelet
     const double cut = ctx.cut;
     // 超高音符/符梁可能伸出五线带：最多再上下各扩 12 deg 覆盖该小节 x 区间的暗墨迹。
     constexpr double kMaxInkExtendDeg = 12.0;
-    const common::Rect with_ink =
+    common::Rect with_ink =
         expand_box_to_ink(gray, content, kMaxInkExtendDeg, system.deg, gray.height, cut,
                           ctx.neighbor_top, ctx.neighbor_bottom);
+    // 空白容差找不到的孤立高音（加线与五线带之间空白 > 1deg）用加线证据补上。
+    with_ink =
+        expand_box_to_ledger(gray, with_ink, system, cut, ctx.neighbor_top, ctx.neighbor_bottom);
     cell_crop.box =
         expand_box_vertical(with_ink, thresholds.crop.crop_margin_deg, system.deg, gray.height);
     if (!snap_vertical_crop_to_blank(gray, cell_crop.box, content.x, content.x1(), cut,
@@ -287,8 +292,7 @@ bool crop_cell_image(const CellContext& ctx, const common::Rect& content, Skelet
         add_warning(result, "measure_crop_empty", "measure crop is empty", cell_crop.box);
         return false;
     }
-    if (cell_crop.image.width > kMaxCropPx ||
-        cell_crop.image.height > kMaxCropPx) {
+    if (cell_crop.image.width > kMaxCropPx || cell_crop.image.height > kMaxCropPx) {
         add_warning(result, "crop_scaled", "crop exceeds max_crop_px (not scaled in M2)",
                     cell_crop.box);
     }

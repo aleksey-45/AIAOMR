@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -14,6 +17,19 @@
 // 号行 token 化：搜索带内候选字形过滤/合并、局部阈值与粘连拆字，最后逐字读模板。
 
 namespace aiaomr::skeleton::detail::printed {
+
+std::optional<int> parse_decimal(std::string_view digits) {
+    if (digits.empty()) {
+        return std::nullopt;
+    }
+    int value = 0;
+    const auto [end, error] = std::from_chars(digits.data(), digits.data() + digits.size(), value);
+    if (error != std::errc{} || end != digits.data() + digits.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 namespace {
 
 // 拆字列墨谷判据的几何下限：太小的连通域不可能是两位数。
@@ -107,7 +123,13 @@ std::vector<Token> tokens_from_glyphs(std::vector<Glyph> candidates, double deg,
             text.push_back(static_cast<char>('0' + match.digit));
         }
         if (all_read && !text.empty() && !(text.size() > 1 && text.front() == '0')) {
-            token.value = std::stoi(text);
+            if (const auto value = parse_decimal(text); value.has_value()) {
+                token.value = *value;
+            } else {
+                // 超出 int 范围：按不可读处理，避免异常越过层边界。
+                token.min_score = 0.0;
+                token.min_margin = 0.0;
+            }
         }
     }
     return tokens;

@@ -38,8 +38,7 @@ int safe_header_cut(const Gray& gray, int x, int x_min, int y0, int y1, double c
     if (!column_has_ink(start_x)) {
         return start_x;
     }
-    const int floor_x =
-        std::max(std::clamp(x_min, 0, start_x), start_x - std::max(1, max_back_px));
+    const int floor_x = std::max(std::clamp(x_min, 0, start_x), start_x - std::max(1, max_back_px));
     for (int candidate = start_x - 1; candidate >= floor_x; --candidate) {
         if (!column_has_ink(candidate)) {
             return candidate;
@@ -91,7 +90,8 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     };
     // 从带边缘向外找同一团墨迹（符梁/符干可能连成一小片）：允许 <=4 行空白，
     // 一直扩到墨迹团的最外沿；遇到较大空白就停，避免吞到相邻系统。
-    // 空白容差按 1.0deg 给足：高加线符头与五线带之间常隔 0.9–1.0deg 的空白（gallery bar82 实测 15px）。
+    // 空白容差按 1.0deg 给足：高加线符头与五线带之间常隔 0.9–1.0deg 的空白（gallery bar82 实测
+    // 15px）。
     const int kGapRows = std::max(6, static_cast<int>(std::lround(1.0 * deg)));
     int y0 = box.y;
     int gap = 0;
@@ -120,6 +120,113 @@ common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double
     return common::Rect{box.x, top, box.width, std::max(0, bottom - top)};
 }
 
+namespace {
+
+// 加线锚定：谱线外的细长水平墨迹（ledger line）是“有谱线外音符”的直接证据。
+// 只认宽度 1.15–3.0deg、厚度 <= 0.20deg 的连续横线：符头的中段太厚、梁/谱线太长，
+// 都会被这两个闸排除。找到最外侧加线后向上/下留 1.0deg（半格 + 半个符头 + margin）。
+constexpr double kLedgerMaxGapDeg = 6.0;
+constexpr double kLedgerPadDeg = 1.0;
+constexpr double kLedgerMinWidthDeg = 1.15;
+constexpr double kLedgerMaxWidthDeg = 3.0;
+constexpr double kLedgerMaxThicknessDeg = 0.20;
+
+bool row_has_ledger_run(const Gray& gray, int y, int x0, int x1, double cut, float deg) {
+    if (gray.empty() || y < 0 || y >= gray.height || x1 <= x0) {
+        return false;
+    }
+    const int min_width = std::max(4, static_cast<int>(std::lround(kLedgerMinWidthDeg * deg)));
+    const int max_width =
+        std::max(min_width + 1, static_cast<int>(std::lround(kLedgerMaxWidthDeg * deg)));
+    const int max_thickness =
+        std::max(2, static_cast<int>(std::lround(kLedgerMaxThicknessDeg * deg)));
+    int run_start = -1;
+    for (int x = x0; x <= x1; ++x) {
+        const bool dark = x < x1 && gray.at(x, y) < cut;
+        if (dark) {
+            if (run_start < 0) {
+                run_start = x;
+            }
+            continue;
+        }
+        if (run_start < 0) {
+            continue;
+        }
+        const int width = x - run_start;
+        if (width >= min_width && width <= max_width) {
+            const int center = (run_start + x) / 2;
+            int top = y;
+            int bottom = y;
+            while (top > 0 && gray.at(center, top - 1) < cut) {
+                --top;
+            }
+            while (bottom + 1 < gray.height && gray.at(center, bottom + 1) < cut) {
+                ++bottom;
+            }
+            if (bottom - top + 1 <= max_thickness) {
+                return true;
+            }
+        }
+        run_start = -1;
+    }
+    return false;
+}
+
+} // namespace
+
+// 谱线外加线锚定的裁片上/下扩：从当前框向外找最外侧加线，再留一个“空格+符头”的余量。
+// 与 expand_box_to_ink 的空白容差互补：不依赖“加线和五线带之间隔多少空白”，只看加线证据。
+common::Rect expand_box_to_ledger(const Gray& gray, const common::Rect& box,
+                                  const SystemCore& system, double cut, int y_min, int y_max) {
+    if (gray.empty() || system.deg <= 0.0f) {
+        return box;
+    }
+    const float deg = system.deg;
+    const int x0 = std::clamp(box.x, 0, gray.width);
+    const int x1 = std::clamp(box.x1(), 0, gray.width);
+    if (x1 <= x0) {
+        return box;
+    }
+    std::vector<const std::vector<float>*> staff_rows;
+    for (const SystemRow& row : system.rows) {
+        if (row.kind == RowKind::kStaff && row.lines.size() >= 2) {
+            staff_rows.push_back(&row.lines);
+        }
+    }
+    if (staff_rows.empty() && system.staff_lines.size() >= 2) {
+        staff_rows.push_back(&system.staff_lines);
+    }
+    if (staff_rows.empty()) {
+        return box;
+    }
+    const int neighbor_gap = std::max(2, static_cast<int>(std::lround(0.5 * deg)));
+    const int top_floor = std::max(0, y_min + neighbor_gap);
+    const int bottom_ceil = std::min(gray.height, (y_max > 0 ? y_max : gray.height) - neighbor_gap);
+    const int search = std::max(1, static_cast<int>(std::lround(kLedgerMaxGapDeg * deg)));
+    const int pad = std::max(1, static_cast<int>(std::lround(kLedgerPadDeg * deg)));
+    int top = box.y;
+    int bottom = box.y1();
+    for (const std::vector<float>* lines : staff_rows) {
+        const int staff_top = static_cast<int>(std::lround(lines->front()));
+        const int staff_bottom = static_cast<int>(std::lround(lines->back()));
+        const int up_limit = std::max(0, std::max(top_floor, staff_top - search));
+        for (int y = std::min(box.y - 1, staff_top - 1); y >= up_limit; --y) {
+            if (row_has_ledger_run(gray, y, x0, x1, cut, deg)) {
+                top = std::min(top, y - pad);
+            }
+        }
+        const int down_limit = std::min(gray.height, std::min(bottom_ceil, staff_bottom + search));
+        for (int y = std::max(box.y1(), staff_bottom + 1); y < down_limit; ++y) {
+            if (row_has_ledger_run(gray, y, x0, x1, cut, deg)) {
+                bottom = std::max(bottom, y + pad);
+            }
+        }
+    }
+    top = (top_floor >= box.y) ? box.y : std::max(top_floor, top);
+    bottom = (bottom_ceil <= box.y1()) ? box.y1() : std::min(bottom_ceil, bottom);
+    return common::Rect{box.x, top, box.width, std::max(0, bottom - top)};
+}
+
 // 裁片纵向（上下）外扩 margin_deg；横向不外扩（左右边界装饰在 crop_box 里裁掉）。
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height) {
@@ -130,7 +237,7 @@ common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, flo
 }
 
 int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
-                        int direction, double max_trim_deg) {
+                       int direction, double max_trim_deg) {
     if (gray.empty() || system.deg <= 0.0f) {
         return 0;
     }
@@ -138,13 +245,13 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
     if (system.staff_lines.empty() && system.tab_lines.empty()) {
         return 0;
     }
-    const float top_line = system.staff_lines.empty() ? system.tab_lines.front()
-                                                      : system.staff_lines.front();
-    const float bottom_line = system.tab_lines.empty() ? system.staff_lines.back()
-                                                       : system.tab_lines.back();
+    const float top_line =
+        system.staff_lines.empty() ? system.tab_lines.front() : system.staff_lines.front();
+    const float bottom_line =
+        system.tab_lines.empty() ? system.staff_lines.back() : system.tab_lines.back();
     const int y0 = std::max(0, static_cast<int>(std::lround(top_line - 0.5 * deg)));
-    const int y1 = std::min(gray.height,
-                            static_cast<int>(std::lround(bottom_line + 0.5 * deg)) + 1);
+    const int y1 =
+        std::min(gray.height, static_cast<int>(std::lround(bottom_line + 0.5 * deg)) + 1);
     std::vector<int> line_rows;
     for (const float line_y : system.staff_lines) {
         line_rows.push_back(static_cast<int>(std::lround(line_y)));
@@ -165,7 +272,7 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
     if (y1 <= y0 || window < gap) {
         return 0;
     }
-    int last_ink = 0;  // 距边缘的墨迹列偏移（1 起）；0=窗口内无墨
+    int last_ink = 0; // 距边缘的墨迹列偏移（1 起）；0=窗口内无墨
     for (int offset = 1; offset <= window; ++offset) {
         const int x = edge_x + direction * offset;
         if (x < 0 || x >= gray.width) {
@@ -190,7 +297,7 @@ int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, i
     if (last_ink + gap >= window) {
         return 0;
     }
-    return last_ink + 2;  // 再多吃 2px，去掉线宽残边/抗锯齿
+    return last_ink + 2; // 再多吃 2px，去掉线宽残边/抗锯齿
 }
 
 // header 裁除：系统首格 x0 提到 header（谱号/调号/拍号）右缘，其余格不动。
@@ -211,4 +318,4 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right) {
     return true;
 }
 
-}  // namespace aiaomr::skeleton::detail
+} // namespace aiaomr::skeleton::detail

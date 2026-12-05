@@ -22,9 +22,10 @@ struct ComposedBand {
     int height{0};
 };
 
-// 系统带留白，全部按 staff 线距写死，不跟页高走、也不按墨迹自适应。
-// 上方 4 个线距：印刷小节号在五线上方约 1-2 个线距，五线外的加线高音/超高符梁常到 3 个
-// 线距，留 4 个才不会被裁掉；再往上就是帧里上一条系统的 TAB 残行/播放器，不属于本系统。
+// 系统带留白，按 staff 线距写死，不跟页高走；上方保底 3.5 个线距。
+// 印刷小节号在五线上方约 1-2 个线距；五线外的加线高音/超高符梁可能更高。带间空间足够时
+// 上边界跟到上一条系统 TAB 末行与本条五线的中点，避免固定 3.5 线距把高音/加线裁掉；
+// 再往上就是上一条系统的残行/播放器，不属于本系统。
 // 下方 1.5 个线距：TAB 末弦数字、下滑音/力度记号都长在 TAB 下面。
 // 0.5 个线距是最低安全边（任何一侧都不许切进墨迹）。
 constexpr double kBandPadTopSpacings = 3.5;
@@ -76,7 +77,9 @@ bool resolve_band_crop(const BandRef& ref, const FrameBands& frame, const common
     // 与同帧相邻系统在中点处分界：上一条的 TAB 尾行、下一条的小节号都不越界进来。
     if (ref.band > 0) {
         if (const std::optional<int> previous_bottom = content_bottom(frame.bands[ref.band - 1])) {
-            top = std::max(top, (*previous_bottom + *top_line) / 2);
+            // 上一条系统 TAB 末行与本条五线之间是本条高音/加线的活动区；按中点分界，
+            // 取更高的边界，避免固定 3.5 线距把超高音/加线裁掉。
+            top = std::min(top, (*previous_bottom + *top_line) / 2);
         }
     }
     if (ref.band + 1 < frame.bands.size()) {

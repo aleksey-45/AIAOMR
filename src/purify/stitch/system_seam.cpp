@@ -21,16 +21,6 @@ constexpr int kMaxOverlapBands = 3;
 constexpr int kCompleteStaffLines = 5;
 constexpr int kCompleteTabStrings = 4;
 
-// 重叠系统带的完整度：五线块 + TAB 块的行数按饱和值计分。
-// 视频帧底/顶被 UI 或画面裁掉时，同一系统在相邻帧里一残一全；旧实现总保留
-// 先出现（上一帧）的版本，导致残缺 TAB 带（只剩 2 根弦）进入拼接页，
-// 下游 M3 读不到被裁掉的弦。这里只在“下一帧版本确实更完整”时替换，
-// 完整度相同则保持原顺序（不改变既有 V 拼接行为）。
-int band_completeness_score(const SystemBand& band) {
-    return std::min(band.staff_lines, kCompleteStaffLines) +
-           std::min(band.tab_lines, kCompleteTabStrings);
-}
-
 // 帧边残带：贴帧上/下边界且缺 staff 线或 TAB 块。完整带即使贴边也不标。
 ClipEdge clip_edge_of(const SystemBand& band, int frame_height) {
     const bool touches_bottom = band.y1 >= frame_height - 8;
@@ -231,16 +221,13 @@ Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width) {
     return out;
 }
 
-bool lower_band_preferred(const SystemBand& upper, const SystemBand& lower) {
-    const int upper_score = band_completeness_score(upper);
-    const int lower_score = band_completeness_score(lower);
-    if (upper_score != lower_score) {
-        return lower_score > upper_score;
-    }
-    // 线数相同：带上下白边墨迹更多的一版更完整（另一帧可能把符梁/高音符截断）。
-    const long upper_ink = upper.top_ink + upper.bottom_ink;
-    const long lower_ink = lower.top_ink + lower.bottom_ink;
-    return lower_ink > upper_ink + 30;
+bool lower_band_preferred(const SystemBand& upper, const GrayImage& upper_sample,
+                          int upper_sample_top, const SystemBand& lower,
+                          const GrayImage& lower_sample, int lower_sample_top) {
+    // 线数 → 页边裁切 → 小节覆盖/小节线数 → 左右端覆盖；同分保留本帧。
+    // 不比较 top_ink/bottom_ink：相邻系统/UI 噪声会被误当成“更完整”。
+    return band_more_complete(band_completeness(lower, lower_sample, lower_sample_top),
+                              band_completeness(upper, upper_sample, upper_sample_top));
 }
 
 } // namespace aiaomr::purify::detail

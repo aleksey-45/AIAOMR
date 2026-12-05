@@ -26,11 +26,28 @@ inline int row_band_completeness(const SystemBand& band) {
     return std::min(band.staff_lines, 5) + std::min(band.tab_lines, 4);
 }
 
+// 带内容完整度：线数之外再看小节线覆盖/页边裁切。仅用 band + 全宽灰度样本计算，
+// 扫描一次；用于替换“带上下白边墨迹量”这个会把相邻系统/UI 噪声当完整的弱判据。
+struct BandCompleteness {
+    int line_score{0};        // row_band_completeness
+    int barline_count{0};     // 五线块内检测到的竖线数（≈小节数 + 1）
+    int complete_measures{0}; // 相邻小节线之间确有内容的区间数
+    int first_bar_x{0};
+    int last_bar_x{0};
+    bool edge_clipped{false}; // 帧边/左右边裁切；同内容优先不裁的一版
+    long margin_ink{0};       // 仅用于诊断输出，不参与取舍
+};
+
+// sample_top：样本首行在帧内的 y（FrameBands.sample_offsets）；合并行样本传 0 且 band 用 meta。
+BandCompleteness band_completeness(const SystemBand& band, const GrayImage& sample, int sample_top);
+
+// candidate 是否严格优于 kept；完全相等返回 false（保持先出现/原顺序）。
+bool band_more_complete(const BandCompleteness& candidate, const BandCompleteness& kept);
+
 // 系统带输出时上下留白：页高比例给主值，下限按 staff 线距；无 spacing 时退回旧下限。
 inline double band_line_spacing(const SystemBand& band) {
-    const std::vector<int>& lines = band.first_line_centers.size() >= 2
-                                        ? band.first_line_centers
-                                        : band.second_line_centers;
+    const std::vector<int>& lines =
+        band.first_line_centers.size() >= 2 ? band.first_line_centers : band.second_line_centers;
     if (lines.size() < 2) {
         return 0.0;
     }
@@ -43,13 +60,11 @@ inline double band_line_spacing(const SystemBand& band) {
     return static_cast<double>(gaps[gaps.size() / 2]);
 }
 inline int band_extra_top(int source_height, double spacing = 0.0) {
-    const int floor_px =
-        spacing > 0.0 ? static_cast<int>(std::lround(spacing * 2.0)) : 24;
+    const int floor_px = spacing > 0.0 ? static_cast<int>(std::lround(spacing * 2.0)) : 24;
     return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.06)));
 }
 inline int band_extra_bottom(int source_height, double spacing = 0.0) {
-    const int floor_px =
-        spacing > 0.0 ? static_cast<int>(std::lround(spacing * 1.0)) : 18;
+    const int floor_px = spacing > 0.0 ? static_cast<int>(std::lround(spacing * 1.0)) : 18;
     return std::max(floor_px, static_cast<int>(std::lround(source_height * 0.05)));
 }
 
@@ -128,14 +143,15 @@ RowMatch match_row_bands(const GrayImage& a_sample, const SystemBand& a, int a_s
 int overlap_band_count(const FrameBands& upper, const FrameBands& lower);
 
 // 按系统带裁出整页宽的 RGB 图；带外未覆盖区域补白。
-common::Image crop_band_image(const common::Image& image, const SystemBand& band,
-                              int page_width);
+common::Image crop_band_image(const common::Image& image, const SystemBand& band, int page_width);
 
 // 按系统带裁出整页宽的掩码；尺寸不匹配时返回空白掩码。
 Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width);
 
 // 相邻帧重叠带里是否应选下一帧的版本（更完整时替换）。
-bool lower_band_preferred(const SystemBand& upper, const SystemBand& lower);
+bool lower_band_preferred(const SystemBand& upper, const GrayImage& upper_sample,
+                          int upper_sample_top, const SystemBand& lower,
+                          const GrayImage& lower_sample, int lower_sample_top);
 
 // [y0, y1) 行区间里的谱线中心：暗像素占宽 >= 35% 的行按相邻 <= 3px 聚类，取簇中心。
 // P2.5 跨帧合并用线网格对齐；不做任何灰度相关，只依赖“整行都是线”的行投影。
@@ -153,4 +169,4 @@ StitchOutput stitch_systems_ordered(std::span<const common::Image> images,
                                     std::span<const Mask> masks, const PurifyOptions& options,
                                     int* row_count = nullptr);
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

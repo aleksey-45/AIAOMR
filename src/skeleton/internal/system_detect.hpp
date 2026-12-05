@@ -39,6 +39,9 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
                    const std::vector<float>& tab_lines);
 common::Rect expand_box_to_ink(const Gray& gray, const common::Rect& box, double max_extend_deg,
                                float deg, int page_height, double cut, int y_min, int y_max);
+// 谱线外加线锚定：找最外侧 ledger line，把裁片扩到加线外 1deg；是 expand_box_to_ink 的补充。
+common::Rect expand_box_to_ledger(const Gray& gray, const common::Rect& box,
+                                  const SystemCore& system, double cut, int y_min, int y_max);
 common::Rect expand_box_vertical(const common::Rect& box, double margin_deg, float deg,
                                  int page_height);
 bool clip_header(std::vector<common::Rect>& boxes, int header_right);

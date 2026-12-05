@@ -99,9 +99,9 @@ CountReading read_count_digit(const Gray& gray, double cut, const SystemCore& sy
         if (!all_read || text.empty() || (text.size() > 1 && text.front() == '0')) {
             continue;
         }
-        const int value = std::stoi(text);
-        if (value >= 2 && value > best_value) {
-            best_value = value;
+        const auto value = parse_decimal(text);
+        if (value.has_value() && *value >= 2 && *value > best_value) {
+            best_value = *value;
             best_score = min_score;
         }
     }

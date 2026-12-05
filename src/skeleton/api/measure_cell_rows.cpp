@@ -30,16 +30,15 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
     if (spacing <= 1.0) {
         return 0;
     }
-    const int top =
-        std::max(0, static_cast<int>(std::floor(tab_lines.front() - 0.6 * spacing)));
-    const int bottom = std::min(
-        gray.height, static_cast<int>(std::ceil(tab_lines.back() + 0.6 * spacing)) + 1);
+    const int top = std::max(0, static_cast<int>(std::floor(tab_lines.front() - 0.6 * spacing)));
+    const int bottom =
+        std::min(gray.height, static_cast<int>(std::ceil(tab_lines.back() + 0.6 * spacing)) + 1);
     if (bottom - top < 4) {
         return 0;
     }
     const int x0 = std::clamp(box.x, 0, gray.width);
-    const int x1 = std::min(
-        {gray.width, box.x1(), x0 + static_cast<int>(std::lround(4.0 * spacing))});
+    const int x1 =
+        std::min({gray.width, box.x1(), x0 + static_cast<int>(std::lround(4.0 * spacing))});
     if (x1 - x0 < 4) {
         return 0;
     }
@@ -71,10 +70,9 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
         }
     }
     const int min_glyph_width = std::max(3, static_cast<int>(std::lround(0.35 * spacing)));
-    const int max_glyph_width = std::max(min_glyph_width + 1,
-                                         static_cast<int>(std::lround(1.6 * spacing)));
-    const int near_left_limit =
-        x0 + static_cast<int>(std::lround(2.0 * spacing));
+    const int max_glyph_width =
+        std::max(min_glyph_width + 1, static_cast<int>(std::lround(1.6 * spacing)));
+    const int near_left_limit = x0 + static_cast<int>(std::lround(2.0 * spacing));
     int run_start = -1;
     for (int i = 0; i <= columns; ++i) {
         const bool inked = i < columns && column_top[static_cast<std::size_t>(i)] >= 0;
@@ -112,6 +110,51 @@ int tab_clef_cut_x(const Gray& gray, double cut, const common::Rect& box,
 
 namespace {
 
+// C：行切线完整性。切线行有墨时，就近吸附到空白行（<=1.5deg），并限制在相邻两条 staff
+// 之间；吸附不到就保留原切线并报 crop_boundary_ink，绝不静默把墨迹切在行外。
+bool row_has_ink(const Gray& gray, const common::Rect& box, int y, double cut) {
+    if (gray.empty() || y < 0 || y >= gray.height) {
+        return false;
+    }
+    const int x0 = std::clamp(box.x, 0, gray.width);
+    const int x1 = std::clamp(box.x1(), 0, gray.width);
+    for (int x = x0; x < x1; ++x) {
+        if (gray.at(x, y) < cut) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int snap_split_to_blank(const Gray& gray, const common::Rect& box, double cut, double deg,
+                        const std::vector<float>& upper_lines,
+                        const std::vector<float>& lower_lines, int split) {
+    if (!row_has_ink(gray, box, split, cut)) {
+        return split;
+    }
+    const int guard = std::max(1, static_cast<int>(std::lround(0.5 * deg)));
+    const int search = std::max(2, static_cast<int>(std::lround(1.5 * deg)));
+    const int min_split =
+        upper_lines.empty() ? box.y + 1 : static_cast<int>(std::lround(upper_lines.back())) + guard;
+    const int max_split = lower_lines.empty()
+                              ? box.y1() - 1
+                              : static_cast<int>(std::lround(lower_lines.front())) - guard;
+    if (max_split <= min_split) {
+        return split;
+    }
+    for (int distance = 1; distance <= search; ++distance) {
+        const int up = split - distance;
+        if (up >= min_split && !row_has_ink(gray, box, up, cut)) {
+            return up;
+        }
+        const int down = split + distance;
+        if (down <= max_split && !row_has_ink(gray, box, down, cut)) {
+            return down;
+        }
+    }
+    return split;
+}
+
 // 兼容旧路径：staff/TAB 之间找整行无墨分隔；单 staff+tab 行为不变。
 void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signature_row_cut,
                            const common::Rect& box, std::size_t box_index, SkeletonResult& result,
@@ -122,7 +165,17 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
     for (const float y : system.staff_lines) {
         measure.staff_lines.push_back(y - static_cast<float>(box.y));
     }
-    const int split = find_blank_split(gray, box, system.staff_lines, system.tab_lines, cut);
+    int split = find_blank_split(gray, box, system.staff_lines, system.tab_lines, cut);
+    if ((split <= box.y || split >= box.y1() - 1) && !system.staff_lines.empty() &&
+        !system.tab_lines.empty()) {
+        const int mid = static_cast<int>(
+            std::lround((system.staff_lines.back() + system.tab_lines.front()) / 2.0));
+        const int snapped = snap_split_to_blank(gray, box, cut, system.deg, system.staff_lines,
+                                                system.tab_lines, mid);
+        if (!row_has_ink(gray, box, snapped, cut)) {
+            split = snapped;
+        }
+    }
     if (split > box.y && split < box.y1() - 1) {
         common::Rect staff_box{box.x, box.y, box.width, split - box.y};
         // header 兜底/系统内签名只切 staff 行：TAB 行（TAB 字样/首音数字）保持原样。
@@ -196,7 +249,8 @@ void fill_legacy_pair_rows(const CellContext& ctx, const std::vector<int>& signa
 
 // 多行系统（如 staff+staff）：按行间留白切行裁片；无留白退到中线。
 void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signature_row_cut,
-                          const common::Rect& box, std::size_t box_index, MeasureCrop& measure) {
+                          const common::Rect& box, std::size_t box_index, SkeletonResult& result,
+                          MeasureCrop& measure) {
     const SystemCore& system = ctx.system;
     const Gray& gray = ctx.gray;
     const double cut = ctx.cut;
@@ -212,6 +266,11 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
             if (split <= row_top || split >= box.y1() - 1) {
                 split = static_cast<int>(std::lround((lines.back() + next_lines.front()) / 2.0));
                 split = std::clamp(split, row_top + 1, box.y1() - 2);
+            }
+            split = snap_split_to_blank(gray, box, cut, system.deg, lines, next_lines, split);
+            if (row_has_ink(gray, box, split, cut)) {
+                add_warning(result, "crop_boundary_ink", "row split still has ink after snap",
+                            common::Rect{box.x, split, box.width, 1});
             }
             row_bottom = split;
         }
@@ -243,8 +302,7 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
                 continue;
             }
             common::Rect& row_box = row_boxes[row_index];
-            const int clef_cut =
-                tab_clef_cut_x(gray, cut, row_box, system.rows[row_index].lines);
+            const int clef_cut = tab_clef_cut_x(gray, cut, row_box, system.rows[row_index].lines);
             if (clef_cut > row_box.x && clef_cut < row_box.x1()) {
                 const int row_right = row_box.x1();
                 row_box.width = row_right - clef_cut;
@@ -345,7 +403,7 @@ void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature
     if (legacy_pair) {
         fill_legacy_pair_rows(ctx, signature_row_cut, box, box_index, result, measure);
     } else {
-        fill_multi_row_crops(ctx, signature_row_cut, box, box_index, measure);
+        fill_multi_row_crops(ctx, signature_row_cut, box, box_index, result, measure);
     }
     attach_slide_margins(ctx, measure);
 }

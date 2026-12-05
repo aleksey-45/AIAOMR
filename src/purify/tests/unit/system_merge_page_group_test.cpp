@@ -24,6 +24,7 @@ using aiaomr::purify::detail::GrayImage;
 using aiaomr::purify::detail::match_row_bands;
 using aiaomr::purify::detail::OrderedStitchContext;
 using aiaomr::purify::detail::overlap_band_count;
+using aiaomr::purify::detail::resolve_band_crop;
 using aiaomr::purify::detail::RowMatch;
 using aiaomr::purify::detail::SystemBand;
 
@@ -95,6 +96,35 @@ FrameBands make_frame(const std::vector<int>& variants, int tab_lines = 4) {
 }
 
 } // namespace
+
+TEST_CASE("resolve_band_crop: 上边界跟到相邻系统中点，保住五线外高音", "[purify][stitch][band]") {
+    SystemBand previous;
+    previous.y0 = 0;
+    previous.y1 = 90;
+    previous.second_line_centers = {60, 70, 80};
+
+    SystemBand current;
+    current.y0 = 200;
+    current.y1 = 400;
+    current.first_line_centers = {230, 244, 258, 272, 286};
+    current.second_line_centers = {300, 316, 332, 348};
+
+    FrameBands frame;
+    frame.bands = {previous, current};
+
+    aiaomr::common::Image source;
+    source.width = 100;
+    source.height = 500;
+
+    BandRef ref;
+    ref.band = 1;
+    SystemBand crop;
+    REQUIRE(resolve_band_crop(ref, frame, source, &crop));
+
+    // 固定 3.5 线距会裁到 181；高音/加线可以长到上一条系统 TAB 尾与五线中点 155 附近。
+    CHECK(crop.y0 <= 170);
+    CHECK(crop.y0 < 181);
+}
 
 TEST_CASE("match_row_bands: 帧底 staff-only 残带匹配完整行", "[purify][stitch][overlap]") {
     // 帧底切掉 TAB、只剩 staff 的残带与下一帧完整行结构不一致，但内容相同；

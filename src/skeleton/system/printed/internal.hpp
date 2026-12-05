@@ -11,11 +11,16 @@
 // 不跨层暴露；只允许 src/skeleton/system/printed* 使用。
 
 #include <array>
+#include <optional>
+#include <string_view>
 #include <vector>
 
 #include "chain.hpp"
 
 namespace aiaomr::skeleton::detail::printed {
+
+// 十进制 token → int；空/非数字/超出 int 范围返回 nullopt（不让 from_chars 之外抛异常）。
+std::optional<int> parse_decimal(std::string_view digits);
 
 // 数字模板匹配：allowed 过滤候选数字，accept/margin 为接受分与首名-次名分差门。
 DigitMatch match_digit(const Canvas& normalized, const std::array<bool, 10>& allowed, double accept,

@@ -181,9 +181,10 @@ struct MeasureRow {
 };
 
 // 小节裁片。字段分两类：
-//   - measure 层输入契约（创建后只读）：image/staff_image/tab_image/staff_lines/tab_lines/
-//     deg/index/tab_box/glyph_exclusions；measure 层只消费这些，不回查页面/全局结构；
-//   - dump/review 视图：box/page/system/printed/multi_rest_count/header_clipped/time_*，
+//   - measure 层输入契约（创建后只读）：image/staff_image/tab_image/slide_margin_left/
+//     slide_margin_right/rows/staff_local_box/tab_local_box/staff_lines/tab_lines/deg/
+//     index/glyph_exclusions；measure 层只消费这些，不回查页面/全局结构；
+//   - dump/review 视图：box/page/system/printed/multi_rest_count/header_clipped/time_*/tab_box，
 //     只用于导出与人工审核，不许下游据此做识别计算。
 struct MeasureCrop {
     int index{0};             // 显示格序号，1 起、跨页连续
