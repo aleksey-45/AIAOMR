@@ -1,0 +1,11 @@
+[tool.pytest.ini_options]
+testpaths = ["python/aiaomr_assess/tests"]
+pythonpath = ["python"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.black]
+target-version = ["py310"]
+line-length = 100

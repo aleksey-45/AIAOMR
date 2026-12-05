@@ -98,6 +98,15 @@ TEST_CASE("review 根目录固定 assessment/review，不再按 run 建时间戳
     CHECK(aiaomr::cli::sanitize_run_name(" .. ") == "run");
 }
 
+TEST_CASE("natural_less: 超长数字串按数值排序且不抛异常") {
+    CHECK(aiaomr::cli::natural_less("page_2.png", "page_10.png"));
+    CHECK(aiaomr::cli::natural_less("page_0009.png", "page_10.png"));
+    CHECK(aiaomr::cli::natural_less("page_000123456789012345678901.png",
+                                    "page_123456789012345678902.png"));
+    CHECK_FALSE(aiaomr::cli::natural_less("page_123456789012345678902.png",
+                                          "page_000123456789012345678901.png"));
+}
+
 TEST_CASE("collect_images: 不存在的输入返回空") {
     CHECK(aiaomr::cli::collect_images({(fs::temp_directory_path() / "no_such_dir_x").string()})
               .empty());

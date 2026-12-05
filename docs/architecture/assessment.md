@@ -226,12 +226,26 @@ staff 模式：CLI 跑完整 measure，再用 truth 逐小节核对（`python/ai
 tie 弧（`staff_tie_arcs`，**记录项，不设硬门、不影响 verdict**）：expected = truth 每小节
 intra-bar tie 弧（同 string 相邻，前音 `tieOrigin=true` + 当前音 `tieFromPrevious=true`；
 跨小节 tie 不计；gallery intra 共 8 条：bars 53:1、56:2、57:2、58:1、59:2，bar54→55 的跨 bar
-tie 不计）；actual = `staff.json` cell.connectors 中 `kind=="tie"` 的数量。staff dump 仍是旧
-schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬门。
+tie 不计）；actual = `staff.json` cell.connectors 中 `kind=="tie"` 且**两端都在本格**
+（`from_head>=0 && to_head>=0`）的弧数；跨小节弧另一端为 -1，不算 intra-bar。staff dump 仍是
+旧 schema（无 `connectors` 字段）或 truth 完全没有 tie 标注（kletka/night_dancer/hanabi）
+时记 pending——不能把"truth 没写"当成 expected=0 判 fail。弧检测稳定后再开硬门。
+
+GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/measure.json`（GP5 派生）
+的 `note.effect.slides` 与 `NoteType.tie` 的 `tie_in` 统计 expected；actual 只取 staff 检测结果
+（同一 staff dump 的 `cells[].slides` 与 `connectors(kind=tie)`），不从 TAB 兜底借数——否则
+指标测的是 TAB 而不是 staff。跨小节 tie 挂右格，逐格归属会有差；V 的 GP truth 不带 slide，
+`slides` 差异只记录、不参与 `observed`。当前只记录 expected/actual/matched 与 diff cells，
+等 staff slide/tie 坐标级校准后再开硬门。没有 `expected/measure.json` 的单元
+（如 P/staff_gallery）继续用 gallery truth 的 `staff_tie_arcs`。
 
 真实扫描单元的 staff truth 由 `truth/*.gp5` 经 alphaTab dump（displayValue 作为谱面音高）+
 `expected/measure.json` 的 `source_measures` 生成，脚本在 `build/tmp/`（dev-only；生成物已冻结到
 `truth/staff_symbols_truth.json`）。
+
+多谱表 truth：`beats[].notes[]` 可带 `staff`（0 起，按 `skeleton.json` 的 `system.rows` 中
+`kind=="staff"` 的顺序；缺省 0）。行内 y 按该行 `clef`（bass/treble）与 `lines` 换算；
+`crop_head_coverage` 同时检查 cell crop 与该 staff 行的 `rows[].box`。
 
 匹配规则：
 
@@ -255,6 +269,7 @@ schema（无 `connectors` 字段）时记 pending；弧检测稳定后再开硬�
 | measure measure-exact | ≥0.80 | 整小节全对率 |
 | staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
 | staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
+| staff crop head coverage | 记录，不设硬门 | truth 符头（writtenPitch→grid，含谱线外加线音；多谱表按 note.`staff` + 行 clef）完整落在 skeleton cell crop 与该 staff 行裁片内；缺失进 `crop_head_coverage.missing` |
 | writers roundtrip | true | 必须 |
 | writers audit | pitch=0, bar=0 | 必须 |
 | abstain rate | 记录，不设硬门 | 过高需人工看 |

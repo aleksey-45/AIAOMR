@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -261,5 +262,15 @@ struct ReviewDoc {
 };
 
 Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir);
+
+// dump 数值精度契约（见 docs/spec/measure_spec.md §5.1）：几何/分数/比率在序列化边界统一
+// 保留 4 位小数。float 直接赋给 Json 会带出 0.100000001 这类尾巴且随编译器/FMA 漂移；
+// 这里只改写出值，不改计算精度；非有限值写 0，避免 Json 出现 null 或抛异常。
+inline double json_number(double value) {
+    if (!std::isfinite(value)) {
+        return 0.0;
+    }
+    return static_cast<double>(std::llround(value * 10000.0)) / 10000.0;
+}
 
 }  // namespace aiaomr::common

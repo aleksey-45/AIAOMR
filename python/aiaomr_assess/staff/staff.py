@@ -31,6 +31,10 @@ BASE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 LETTER_STEP = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
 COUNT_KEYS = ("heads", "hollow", "stems", "beams", "flags", "hooks")
 HEAD_TOLERANCE_PX = 2.5
+HEAD_HALF_DEG = 0.45
+# 谱表最下线（bass G2 / treble E4）的 MIDI 音高；行内音符按该行谱号换算 step。
+CLEF_BOTTOM_PITCH = {"bass": 43, "treble": 64}
+DEFAULT_CLEF = "bass"
 
 
 def key_letters(fifths: int) -> dict[str, int]:
@@ -237,15 +241,122 @@ def _match_heads(expected: list[tuple[float, bool]], detected: list[tuple[float,
     return matched, len(detected) - sum(used)
 
 
-def _bar_positions(bar: dict, system_lines: list[float]) -> list[tuple[float, bool]]:
-    bottom = float(system_lines[4])
-    spacing = (float(system_lines[4]) - float(system_lines[0])) / 4.0
+def _clef_offset(clef: str) -> int:
+    bottom = CLEF_BOTTOM_PITCH.get(clef, CLEF_BOTTOM_PITCH[DEFAULT_CLEF])
+    return diatonic_step(bottom, 0)
+
+
+def _note_y(bar: dict, note: dict, staff_lines: list[float], clef: str) -> float:
+    """谱面 writtenPitch → 页面 y；step 相对该行谱号的最下线（bass G2 / treble E4）。"""
+    bottom = float(staff_lines[4])
+    spacing = (float(staff_lines[4]) - float(staff_lines[0])) / 4.0
+    step = diatonic_step(int(note["writtenPitch"]), int(bar["keySignature"])) - _clef_offset(clef)
+    return bottom - step * spacing / 2.0
+
+
+def _bar_positions(bar: dict, system_lines: list[float],
+                   clef: str = DEFAULT_CLEF) -> list[tuple[float, bool]]:
+    return [
+        (_note_y(bar, note, system_lines, clef), bool(note["hollow"]))
+        for beat in bar["beats"]
+        for note in beat["notes"]
+    ]
+
+
+def _staff_rows(system: dict) -> list[dict]:
+    return [row for row in system.get("rows") or [] if row.get("kind") == "staff"]
+
+
+def _staff_index(note: dict, count: int) -> int:
+    if count <= 0:
+        return 0
+    return max(0, min(int(note.get("staff", 0) or 0), count - 1))
+
+
+def _expected_positions(bar: dict, staff_rows: list[dict], fallback_lines: list[float]):
+    """(y, hollow, staff_index)；truth note 的 staff 是 system.rows 中 staff 行序号。"""
+    rows = staff_rows or [{"lines": fallback_lines, "clef": DEFAULT_CLEF}]
     expected = []
     for beat in bar["beats"]:
         for note in beat["notes"]:
-            step = diatonic_step(int(note["writtenPitch"]), int(bar["keySignature"]))
-            expected.append((bottom - step * spacing / 2.0, bool(note["hollow"])))
+            index = _staff_index(note, len(rows))
+            row = rows[index]
+            lines = row.get("lines") or fallback_lines
+            clef = str(row.get("clef") or DEFAULT_CLEF)
+            expected.append((_note_y(bar, note, lines, clef), bool(note["hollow"]), index))
     return expected
+
+
+def _staff_row_box(measure: dict, staff_lines: list[float]) -> tuple[float, float] | None:
+    """挑与本小节 staff 线位最接近的 MeasureRow，返回其页面 y 范围（无则 None）。"""
+    best: tuple[float, float] | None = None
+    best_error: float | None = None
+    for row in measure.get("rows") or []:
+        if row.get("kind") != "staff" or not row.get("lines") or not row.get("box"):
+            continue
+        offset = float(row["box"][1])
+        absolute = [offset + float(line) for line in row["lines"]]
+        if len(absolute) != len(staff_lines):
+            error = abs(absolute[0] - float(staff_lines[0])) if absolute else float("inf")
+        else:
+            error = sum(abs(a - float(b)) for a, b in zip(absolute, staff_lines))
+        if best_error is None or error < best_error:
+            best_error = error
+            best = (offset, float(row["box"][3]))
+    return best
+
+
+def _crop_head_coverage(truth: dict, systems: dict[int, dict], measures: dict[int, dict],
+                        bar_to_cell: dict[int, int]) -> dict[str, Any]:
+    """truth 符头（含谱线外加线音）是否完整落在 skeleton cell crop 与对应 staff 行裁片内。
+
+    记录项：漏出裁片说明 skeleton 裁切没覆盖到，不直接判定 notehead 检测失败。
+    truth note 可选 `staff`（0 起，按 system.rows 的 staff 行顺序）；缺省 0。行内 y 用该行
+    的 `clef`（bass/treble）换算，多谱表不会把上行音高套到下行线位。
+    """
+    expected = 0
+    covered = 0
+    missing: list[dict[str, Any]] = []
+    for bar in truth.get("bars") or []:
+        cell_index = bar_to_cell.get(int(bar["index"]))
+        if cell_index is None:
+            continue
+        measure = measures.get(cell_index)
+        if measure is None:
+            continue
+        system = systems.get(int(measure.get("system", 0)))
+        if system is None:
+            continue
+        staff_rows = _staff_rows(system)
+        if not staff_rows:
+            continue
+        measure_staff_rows = [row for row in measure.get("rows") or []
+                              if row.get("kind") == "staff"]
+        deg = float(measure.get("deg") or system.get("deg") or 1.0)
+        half = HEAD_HALF_DEG * deg
+        box = measure.get("box") or [0, 0, 0, 0]
+        crop_top = float(box[1])
+        crop_bottom = float(box[3])
+        for y, _hollow, staff_index in _expected_positions(
+                bar, staff_rows, staff_rows[0].get("lines") or []):
+            expected += 1
+            row_box = (measure_staff_rows[staff_index].get("box")
+                       if staff_index < len(measure_staff_rows) else None)
+            row_top, row_bottom = ((float(row_box[1]), float(row_box[3]))
+                                   if row_box else (crop_top, crop_bottom))
+            inside = (y - half >= crop_top and y + half <= crop_bottom
+                      and y - half >= row_top and y + half <= row_bottom)
+            if inside:
+                covered += 1
+            elif len(missing) < 20:
+                missing.append({"bar": int(bar["index"]), "staff": staff_index,
+                                "y": round(y, 2),
+                                "crop_top": crop_top, "crop_bottom": crop_bottom,
+                                "row_top": row_top, "row_bottom": row_bottom})
+    value = covered / expected if expected else 1.0
+    return {"actual": covered, "expected": expected, "value": value,
+            "status": "pass" if covered == expected else "record",
+            "missing": missing}
 
 
 def _count_actual(staff_cell: dict) -> dict[str, int]:
@@ -282,8 +393,22 @@ def expected_tie_arcs(truth: dict) -> dict[int, int]:
     return arcs
 
 
+def truth_has_tie_marks(truth: dict) -> bool:
+    """staff truth 是否带 tie 标注（tieOrigin/tieFromPrevious）；无标注的单元不能按 0 计。"""
+    for bar in truth.get("bars") or []:
+        for beat in bar.get("beats") or []:
+            for note in beat.get("notes") or []:
+                if note.get("tieOrigin") or note.get("tieFromPrevious"):
+                    return True
+    return False
+
+
 def actual_tie_arcs(staff_dump: dict, bar_to_cell: dict[int, int]) -> dict[int, int] | None:
-    """每小节 actual tie 弧数（dump connectors kind=="tie"）；旧 schema 无 connectors 返回 None。"""
+    """每小节 actual intra-bar tie 弧数（dump connectors kind=="tie"）。
+
+    只数两端都在本格的弧；跨小节弧挂在 tie_in 所在格、另一端为 -1，与 expected 的
+    intra-bar 口径不同，混进来会让 gallery bar54→55 多出 1 条。
+    """
     cells = {int(cell["index"]): cell for cell in staff_dump.get("cells") or []}
     if not any("connectors" in cell for cell in cells.values()):
         return None  # schema <4 / C++ 弧检测未接线：pending，不伪造 0
@@ -292,7 +417,9 @@ def actual_tie_arcs(staff_dump: dict, bar_to_cell: dict[int, int]) -> dict[int, 
         cell = cells.get(cell_index) or {}
         actual[int(bar)] = sum(
             1 for connector in (cell.get("connectors") or [])
-            if isinstance(connector, dict) and connector.get("kind") == "tie")
+            if isinstance(connector, dict) and connector.get("kind") == "tie"
+            and int(connector.get("from_head", -1)) >= 0
+            and int(connector.get("to_head", -1)) >= 0)
     return actual
 
 
@@ -315,6 +442,21 @@ def _tie_arcs_metric(truth: dict, staff_dump: dict,
             "diff_bars": [],
             "detail": ("staff dump 无 connectors 字段（旧 schema / C++ 弧检测未接线）："
                        "tie 弧记录 pending；expected 仅 intra-bar tie（跨小节 tie 不计）"),
+        }
+    if not truth_has_tie_marks(truth):
+        # truth 没有 tie 标注的单元（kletka/night_dancer/hanabi 等）expected 恒 0；
+        # 拿实际弧数对比会恒 fail，改成 pending，等 truth 补 tie 标注后再比较。
+        return {
+            "status": "record",
+            "observed": "pending",
+            "actual": sum(actual_by_bar.values()),
+            "expected": 0,
+            "matched": None,
+            "expected_by_bar": {},
+            "actual_by_bar": {bar: count for bar, count in actual_by_bar.items() if count},
+            "diff_bars": [],
+            "detail": ("staff truth 无 tie 标注（tieOrigin/tieFromPrevious 全缺）："
+                       "expected 不可用，tie 弧记录 pending；actual 只数本格内弧"),
         }
     bars = sorted(set(expected_by_bar) | set(actual_by_bar))
     diff_bars = [
@@ -346,9 +488,81 @@ def _tie_arcs_metric(truth: dict, staff_dump: dict,
     }
 
 
+def _gp5_marks_metric(expected_measure: dict[str, Any] | None,
+                      staff_dump: dict[str, Any]) -> dict[str, Any]:
+    """GP5 expected/measure.json -> staff slide/tie 记录指标。
+
+    expected 的 slide 来自 `note.effect.slides`，tie 来自 `NoteType.tie` 的 `tie_in`；
+    这里是 record-only：staff 侧 slide 与 tie 弧的显示数量尚未完成坐标级校准，不参与 verdict。
+    """
+    if not expected_measure:
+        return {"status": "record", "observed": "pending", "detail": "无 expected/measure.json"}
+    expected_by_cell: dict[int, dict[str, int]] = {}
+    for cell in expected_measure.get("cells") or []:
+        index = int(cell.get("index", 0))
+        slides = 0
+        ties = 0
+        for beat in cell.get("beats") or []:
+            for note in beat.get("notes") or []:
+                slides += len(note.get("slides") or [])
+                if note.get("tie_in") or note.get("tieFromPrevious"):
+                    ties += 1
+        expected_by_cell[index] = {"slides": slides, "ties": ties}
+    actual_by_cell: dict[int, dict[str, int]] = {}
+    dump_cells = {int(cell.get("index", 0)): cell for cell in staff_dump.get("cells") or []}
+    # 只比较 truth_scope 覆盖的显示格；staff 图/记谱范围可能比 GP5 truth 的
+    # printed_from..printed_to 更长，truth 外的小节不应被误算成误报。
+    for index in expected_by_cell:
+        cell = dump_cells.get(index) or {}
+        actual_by_cell[index] = {
+            "slides": len(cell.get("slides") or []),
+            "ties": sum(1 for connector in (cell.get("connectors") or [])
+                        if isinstance(connector, dict) and connector.get("kind") == "tie"),
+        }
+    cells = sorted(expected_by_cell)
+    expected_slides = sum(item["slides"] for item in expected_by_cell.values())
+    expected_ties = sum(item["ties"] for item in expected_by_cell.values())
+    actual_slides = sum(item["slides"] for item in actual_by_cell.values())
+    actual_ties = sum(item["ties"] for item in actual_by_cell.values())
+    diff = [
+        {"cell": cell,
+         "slides": [actual_by_cell.get(cell, {}).get("slides", 0),
+                    expected_by_cell.get(cell, {}).get("slides", 0)],
+         "ties": [actual_by_cell.get(cell, {}).get("ties", 0),
+                  expected_by_cell.get(cell, {}).get("ties", 0)]}
+        for cell in cells
+        if actual_by_cell.get(cell, {}).get("slides", 0) !=
+           expected_by_cell.get(cell, {}).get("slides", 0)
+        or actual_by_cell.get(cell, {}).get("ties", 0) !=
+           expected_by_cell.get(cell, {}).get("ties", 0)
+    ]
+    # V 的 GP truth 转写不带 slide（与 tab_slide_notes 同口径）：只记录，不因 slide 差异判 fail。
+    slides_record_only = str(expected_measure.get("class") or "") == "V"
+    slides_ok = actual_slides == expected_slides
+    ties_ok = actual_ties == expected_ties
+    observed = "pass" if ties_ok and (slides_ok or slides_record_only) else "fail"
+    detail = ("expected 由 GP5 effect.slides / NoteType.tie 派生；实际取 staff.json "
+              "slides / connectors(kind=tie)。跨小节 tie 挂在右格（tie_in 所在小节），"
+              "逐格会有归属差；当前 record-only，不参与 verdict")
+    if slides_record_only and not slides_ok:
+        detail += "；V truth 无 slide 记录（GP 转写缺），staff slide 只记录"
+    return {
+        "status": "record",
+        "observed": observed,
+        "slides": {"expected": expected_slides, "actual": actual_slides,
+                   "matched": min(expected_slides, actual_slides)},
+        "ties": {"expected": expected_ties, "actual": actual_ties,
+                 "matched": min(expected_ties, actual_ties)},
+        "slides_record_only": slides_record_only,
+        "diff_cells": diff[:50],
+        "detail": detail,
+    }
+
+
 def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
              accidental_bars: tuple[int, int] | None = (60, 66),
-             gated_counts: bool = True) -> dict[str, Any]:
+             gated_counts: bool = True,
+             expected_measure: dict[str, Any] | None = None) -> dict[str, Any]:
     if hasattr(skeleton_dump, "systems") and hasattr(skeleton_dump, "measures"):
         skeleton = {"systems": skeleton_dump.systems, "measures": skeleton_dump.measures}
     else:
@@ -381,8 +595,10 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
         cell = cells.get(cell_index) or {}
         measure = measures[cell_index]
         system = systems[int(measure["system"])]
+        system_staff_rows = _staff_rows(system)
         lines = system["rows"][0]["lines"]
-        expected_heads = _bar_positions(bar, lines)
+        expected_heads = [(y, hollow) for y, hollow, _staff in
+                          _expected_positions(bar, system_staff_rows, lines)]
         detected_heads = [
             (float(measure["box"][1]) + float(head["cy"]),
              head.get("fill") == "hollow")
@@ -427,7 +643,10 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
         cell = cells.get(cell_index) or {}
         measure = measures[cell_index]
         system = systems[int(measure["system"])]
-        expected_heads = _bar_positions(bar, system["rows"][0]["lines"])
+        system_staff_rows = _staff_rows(system)
+        lines = system["rows"][0]["lines"]
+        expected_heads = [(y, hollow) for y, hollow, _staff in
+                          _expected_positions(bar, system_staff_rows, lines)]
         detected_heads = [
             (float(measure["box"][1]) + float(head["cy"]),
              head.get("fill") == "hollow")
@@ -494,6 +713,8 @@ def evaluate(truth: dict, staff_dump: dict, skeleton_dump: Any,
                                        "pass" if all(item["ok"] for item in
                                                      accidental_checks) else "fail")},
             "tie_arcs": _tie_arcs_metric(truth, staff_dump, bar_to_cell),
+            "gp5_marks": _gp5_marks_metric(expected_measure, staff_dump),
+            "crop_head_coverage": _crop_head_coverage(truth, systems, measures, bar_to_cell),
             "bars": {"expected": bars_expected, "present": bars_present},
             "expected_totals": {
                 key: sum((bar.get("counts") or {}).get(key, bar[key])

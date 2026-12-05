@@ -2,7 +2,7 @@
 // 只读观测数据，不参与任何判定；固定字段、同输入两跑逐字节一致。
 #include "aiaomr/measure/api.hpp"
 
-#include "aiaomr/common/json_number.hpp"
+#include "aiaomr/common/api.hpp"
 
 #include "../internal.hpp"
 

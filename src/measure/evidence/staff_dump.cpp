@@ -1,6 +1,6 @@
 #include "aiaomr/measure/api.hpp"
 
-#include "aiaomr/common/json_number.hpp"
+#include "aiaomr/common/api.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -15,12 +15,12 @@ namespace {
 
 const char* accidental_kind_name(AccidentalKind kind) {
     switch (kind) {
-        case AccidentalKind::kSharp:
-            return "sharp";
-        case AccidentalKind::kFlat:
-            return "flat";
-        case AccidentalKind::kNatural:
-            return "natural";
+    case AccidentalKind::kSharp:
+        return "sharp";
+    case AccidentalKind::kFlat:
+        return "flat";
+    case AccidentalKind::kNatural:
+        return "natural";
     }
     return "sharp";
 }
@@ -33,7 +33,7 @@ const char* fill_name(NoteHeadFill fill) {
     return fill == NoteHeadFill::kHollow ? "hollow" : "filled";
 }
 
-}  // namespace
+} // namespace
 
 common::Json to_json(const StaffSymbols& symbols) {
     common::Json cell;
@@ -131,6 +131,22 @@ common::Json to_json(const StaffSymbols& symbols) {
     }
     cell["connectors"] = std::move(connectors);
 
+    common::Json slides = common::Json::array();
+    for (const StaffSlide& slide : symbols.slides) {
+        common::Json node;
+        node["from_head"] = slide.from_head;
+        node["to_head"] = slide.to_head;
+        node["box"] = common::rect_size_to_json(slide.box);
+        common::Json points = common::Json::array();
+        for (const common::PointF& point : slide.points) {
+            points.push_back(
+                common::Json::array({common::json_number(point.x), common::json_number(point.y)}));
+        }
+        node["points"] = std::move(points);
+        slides.push_back(std::move(node));
+    }
+    cell["slides"] = std::move(slides);
+
     common::Json accidentals = common::Json::array();
     for (const Accidental& accidental : symbols.accidentals) {
         common::Json node;
@@ -193,7 +209,7 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
               });
 
     common::Json json;
-    json["schema_version"] = 4;
+    json["schema_version"] = 5;
     json["layer"] = "staff";
     common::Json cells = common::Json::array();
     int noteheads = 0;
@@ -201,6 +217,7 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
     int beams = 0;
     int flags = 0;
     int connectors = 0;
+    int slides = 0;
     int accidentals = 0;
     int dots = 0;
     for (const StaffSymbols* cell : ordered) {
@@ -209,6 +226,7 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
         beams += static_cast<int>(cell->beams.size());
         flags += static_cast<int>(cell->flags.size());
         connectors += static_cast<int>(cell->connectors.size());
+        slides += static_cast<int>(cell->slides.size());
         accidentals += static_cast<int>(cell->accidentals.size());
         dots += static_cast<int>(cell->dots.size());
         cells.push_back(to_json(*cell));
@@ -219,6 +237,7 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols) {
                                    {"beams", beams},
                                    {"flags", flags},
                                    {"connectors", connectors},
+                                   {"slides", slides},
                                    {"accidentals", accidentals},
                                    {"dots", dots}};
     json["cells"] = std::move(cells);
@@ -233,4 +252,4 @@ common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols,
     return common::write_json_file(options.dir / "staff.json", to_json_staff(symbols));
 }
 
-}  // namespace aiaomr::measure
+} // namespace aiaomr::measure

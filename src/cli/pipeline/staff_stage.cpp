@@ -38,6 +38,8 @@ StaffStageResult read_staff_stage(const skeleton::SkeletonResult& skeleton) {
         }
         symbols[index] = std::move(item);
     });
+    // 跨小节弧需要相邻两格拼图；逐格并行结束后再补一次，只追加跨越边界的 tie/slur。
+    measure::complete_cross_measure_connectors(skeleton.measures, symbols);
     // 失败诊断与逐格耗时按格序回填，stderr 顺序与串行路径一致。
     stage.symbols.reserve(count);
     stage.cell_ms.reserve(count);

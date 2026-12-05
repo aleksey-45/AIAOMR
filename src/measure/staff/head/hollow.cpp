@@ -63,6 +63,27 @@ void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate
     }
 }
 
+// 视频全音符环的几何兜底：只用于 HollowLarge，要求填洞率、洞比例、实测宽高比、
+// 洞圆度和相对洞心偏移同时成立。模板 NCC 因连音弧/低清略低时仍能收，不靠降低族 NCC 门。
+bool whole_note_geometry_ok(const CandidateEval& eval, TemplateGroup group) {
+    if (group != TemplateGroup::kHollowLarge) {
+        return false;
+    }
+    const double hole_ratio = eval.enclosed_area / std::max(1.0, eval.ellipse_area);
+    const double measured_aspect =
+        eval.measured_height > 0 ? static_cast<double>(eval.measured_width) / eval.measured_height
+                                 : 0.0;
+    return measured_aspect >= kHollowRescueMinMeasuredAspect &&
+           measured_aspect <= kHollowRescueMaxMeasuredAspect &&
+           eval.coverage >= kWholeNoteGeometryMinCoverage &&
+           hole_ratio >= kWholeNoteGeometryMinHoleRatio &&
+           eval.hole_stats.aspect <= kHollowMaxHoleAspect &&
+           eval.hole_stats.circularity >= kWholeNoteGeometryMinCircularity &&
+           eval.hole_stats.centroid_offset <=
+               std::max(kHollowLargeRescueCentroidOffsetMax,
+                        kWholeNoteGeometryMaxCentroidFraction * eval.measured_width);
+}
+
 // 空心验收：填洞覆盖率硬门（+0.02 窄带形状救援）、救援候选的实测长宽比、
 // 族内相对 WZNCC 门、洞面积比例与洞形状闸。
 bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate& head_template,
@@ -82,6 +103,7 @@ bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate
     if (eval.coverage < kHollowCoverageMin && !rescue) {
         return false;
     }
+    bool whole_note_geometry = false;
     if (eval.hollow_rescue) {
         // 真空心符头（全/二分）是横扁椭圆，实测墨环宽/高 1.6–2.1；十六分休止钩
         // 围出的白隙近圆（宽/高≈0.9），必须在救援里排除（小字号休止钩假阳）。
@@ -89,8 +111,11 @@ bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate
             eval.measured_height > 0
                 ? static_cast<double>(eval.measured_width) / eval.measured_height
                 : 0.0;
-        if (measured_aspect < kHollowRescueMinMeasuredAspect ||
-            measured_aspect > kHollowRescueMaxMeasuredAspect) {
+        // 视频全音符：附着连音弧/低清会让模板峰值偏移，洞心相对模板中心可偏到 0.1 个
+        // 头宽；但环的几何仍完整。对 HollowLarge 单独用几何兜底，不改空心族 NCC 门。
+        whole_note_geometry = whole_note_geometry_ok(eval, head_template.group);
+        if (!whole_note_geometry && (measured_aspect < kHollowRescueMinMeasuredAspect ||
+                                     measured_aspect > kHollowRescueMaxMeasuredAspect)) {
             return false;
         }
     }
@@ -98,7 +123,7 @@ bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate
         context.scratch != nullptr
             ? relative_wz_min(*context.scratch, head_template.group, kWholeNoteWzMin)
             : kWholeNoteWzMin;
-    if (eval.hollow_rescue && eval.weighted_ncc < hollow_wz_min) {
+    if (!whole_note_geometry && eval.hollow_rescue && eval.weighted_ncc < hollow_wz_min) {
         // WZNCC 不足以单独放行时才要求几何闸；WZNCC 高（≥0.52）的环候选直接进入
         // 洞比例/形状闸，覆盖“附着连音弧把 coverage 压低”的全音符。
         if (eval.coverage < kHollowLargeRescueCoverageMin ||

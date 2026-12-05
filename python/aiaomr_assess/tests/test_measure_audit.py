@@ -6,7 +6,7 @@ from pathlib import Path
 
 from aiaomr_assess.measure import measure as measure_mod
 from aiaomr_assess.report import report as report_mod
-from test_measure_metrics import (  # type: ignore[import-not-found]
+from conftest import (  # type: ignore[import-not-found]
     actual_measures,
     expected_two_cells,
     write_skeleton_dump,

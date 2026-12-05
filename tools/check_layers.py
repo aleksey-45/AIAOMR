@@ -4,9 +4,8 @@
 检查四类问题：
 1) 跨层 include：每层只能直接 include 自己的 public/internal 头 + 允许依赖层的 public 头；
    禁止直接 include 其它层 src/ 内部头。
-2) measure 输入契约：measure 源码不得读 MeasureCrop 的页面/全局字段
-   （box/page/system/printed/multi_rest_count/header_clipped），只允许
-   image/staff_lines/tab_lines/deg/index/glyph_exclusions。
+2) measure 输入契约：measure 源码只能读 MeasureCrop 的白名单字段（见
+   MEASURE_ALLOWED_FIELDS）。新增读取必须显式登记，否则视为契约外访问。
 3) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；白名单为空（不允许新增超限文件）。
 4) 目录结构：非 tests 目录直接平铺的源文件 ≤MAX_FLAT_SOURCES；禁止只放 1 个源文件且没有
    子目录的“空壳子域”，这类目录应并回父目录。
@@ -43,17 +42,27 @@ ALLOWED_LAYER_INCLUDES = {
 # 行数上限白名单：清理完成后必须为空；不允许新增条目。
 LINE_EXEMPTIONS: set[str] = set()
 
-# measure 不得访问的 MeasureCrop 字段（见 include/aiaomr/measure/api.hpp 契约注释）。
-MEASURE_FORBIDDEN_FIELDS = (
-    "box",
-    "page",
-    "system",
-    "printed",
-    "multi_rest_count",
-    "header_clipped",
+# measure 允许读取的 MeasureCrop 字段（见 include/aiaomr/measure/api.hpp 契约注释）。
+# 白名单而非黑名单：新增页面/全局字段读取必须显式登记，否则检查失败。
+MEASURE_ALLOWED_FIELDS = frozenset(
+    {
+        "image",
+        "staff_image",
+        "tab_image",
+        "slide_margin_left",
+        "slide_margin_right",
+        "rows",
+        "staff_local_box",
+        "tab_local_box",
+        "staff_lines",
+        "tab_lines",
+        "deg",
+        "index",
+        "glyph_exclusions",
+    }
 )
-MEASURE_FORBIDDEN_RE = re.compile(
-    r"\b(?:crop|measure_crop|m|surface)\s*\.\s*(" + "|".join(MEASURE_FORBIDDEN_FIELDS) + r")\b"
+MEASURE_CROP_FIELD_RE = re.compile(
+    r"\b(?:crop|measure_crop|surface)\s*\.\s*([A-Za-z_][A-Za-z0-9_]*)"
 )
 
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
@@ -97,16 +106,19 @@ def check_includes(path: Path, layer: str) -> list[str]:
 
 
 def check_measure_contract(path: Path) -> list[str]:
-    if "tests" in path.parts or "internal" in path.parts:
-        # 测试可以构造字段；internal 只做几何/栅格，也不应读页面语义，但测试不强制。
+    if "tests" in path.parts:
+        # 测试可以构造任意输入。
         return []
     text = path.read_text(encoding="utf-8", errors="replace")
     errors: list[str] = []
-    for match in MEASURE_FORBIDDEN_RE.finditer(text):
+    for match in MEASURE_CROP_FIELD_RE.finditer(text):
+        field = match.group(1)
+        if field in MEASURE_ALLOWED_FIELDS:
+            continue
         line = text.count("\n", 0, match.start()) + 1
         errors.append(
-            f"{path}:{line}: measure 读取了 MeasureCrop 页面/全局字段 "
-            f"'{match.group(1)}'（输入契约只允许 image/staff_lines/tab_lines/deg/index/glyph_exclusions）"
+            f"{path}:{line}: measure 读取了契约外 MeasureCrop 字段 '{field}'"
+            "（新增输入必须先登记到 measure/api.hpp 与 MEASURE_ALLOWED_FIELDS）"
         )
     return errors
 

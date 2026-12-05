@@ -50,7 +50,10 @@ def _cell(index: int, *, heads: int = 4, connectors: list[dict] | None = None) -
         "beams": [], "flags": [], "accidentals": [],
     }
     if connectors is not None:
-        cell["connectors"] = connectors
+        # 真实 staff.json 的 connector 必带 from_head/to_head；测试缺省按本格内弧（0→1）。
+        cell["connectors"] = [
+            {"from_head": 0, "to_head": 1, **connector} for connector in connectors
+        ]
     return cell
 
 
@@ -105,12 +108,38 @@ def test_tie_arcs_missing_arc_is_record_only_not_fail() -> None:
 
 
 def test_tie_arcs_extra_arc_is_record_only_not_fail() -> None:
-    truth = {"bars": [_plain_bar(1)]}
-    result = _evaluate(truth, _tie_dump(_cell(1, connectors=[{"kind": "tie"}])),
-                       _skeleton([1]))
+    truth = _one_intra_bar_tie_truth()
+    result = _evaluate(truth, _tie_dump(_cell(1, connectors=[{"kind": "tie"},
+                                                            {"kind": "tie"}])),
+                       _skeleton([53]))
     metric = result["metrics"]["tie_arcs"]
-    assert metric["expected"] == 0 and metric["actual"] == 1
+    assert metric["expected"] == 1 and metric["actual"] == 2
     assert metric["observed"] == "fail"
+    assert result["status"] == "pass", result["failures"]
+
+
+def test_tie_arcs_cross_measure_connector_not_counted() -> None:
+    """跨小节 tie 挂在右格、另一端 from_head=-1；tie_arcs 只数 intra-bar，不能多算。"""
+    truth = _one_intra_bar_tie_truth()
+    dump = _tie_dump(_cell(1, connectors=[
+        {"kind": "tie", "from_head": 0, "to_head": 1},
+        {"kind": "tie", "from_head": -1, "to_head": 0},
+    ]))
+    metric = _evaluate(truth, dump, _skeleton([53]))["metrics"]["tie_arcs"]
+    assert metric["actual"] == 1
+    assert metric["observed"] == "pass"
+
+
+def test_tie_arcs_truth_without_tie_marks_is_pending() -> None:
+    """truth 没 tie 标注（kletka/night_dancer/hanabi）：expected 不可用，记 pending 而非 fail。"""
+    truth = {"bars": [_plain_bar(13)]}
+    result = _evaluate(truth, _tie_dump(_cell(1, connectors=[{"kind": "tie"}])),
+                       _skeleton([13]))
+    metric = result["metrics"]["tie_arcs"]
+    assert metric["status"] == "record"
+    assert metric["observed"] == "pending"
+    assert metric["actual"] == 1 and metric["expected"] == 0
+    assert "无 tie 标注" in metric["detail"]
     assert result["status"] == "pass", result["failures"]
 
 
@@ -199,3 +228,45 @@ def test_report_staff_table_has_tie_arcs_column() -> None:
     assert "tie_arcs act/exp record" in header
     assert "8/8 record" in row
     assert "expected 仅 intra-bar tie" in text
+
+
+def test_gp5_marks_slide_tie_record_metric() -> None:
+    truth = _one_intra_bar_tie_truth()
+    cell = _cell(1, connectors=[{"kind": "tie"}])
+    cell["slides"] = [{"box": [10, 20, 4, 6]}]
+    expected_measure = {
+        "cells": [{
+            "index": 1,
+            "beats": [
+                {"notes": [{"slides": ["intoFromBelow"], "tie_in": False}]},
+                {"notes": [{"slides": [], "tie_in": True}]},
+            ],
+        }]
+    }
+    result = staff.evaluate(truth, _tie_dump(cell), _skeleton([53]),
+                            expected_measure=expected_measure)
+    metric = result["metrics"]["gp5_marks"]
+    assert metric["status"] == "record"
+    assert metric["slides"]["expected"] == 1
+    assert metric["slides"]["actual"] == 1
+    assert metric["ties"]["expected"] == 1
+    assert metric["ties"]["actual"] == 1
+    assert metric["observed"] == "pass"
+    assert "右格" in metric["detail"]
+
+
+def test_gp5_marks_v_slides_record_only() -> None:
+    """V 的 GP truth 无 slide：actual>0 只记录，不把 observed 判 fail。"""
+    truth = _one_intra_bar_tie_truth()
+    cell = _cell(1, connectors=[{"kind": "tie"}])
+    cell["slides"] = [{"box": [10, 20, 4, 6]}]
+    expected_measure = {
+        "class": "V",
+        "cells": [{"index": 1, "beats": [{"notes": [{"slides": [], "tie_in": True}]}]}],
+    }
+    metric = staff.evaluate(truth, _tie_dump(cell), _skeleton([53]),
+                            expected_measure=expected_measure)["metrics"]["gp5_marks"]
+    assert metric["slides"]["actual"] == 1 and metric["slides"]["expected"] == 0
+    assert metric["slides_record_only"] is True
+    assert metric["observed"] == "pass"
+    assert "V truth 无 slide 记录" in metric["detail"]

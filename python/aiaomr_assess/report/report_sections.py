@@ -20,8 +20,9 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         lines.append("")
         lines.append("| unit | status | heads act/exp | extra | hollow act/exp | "
                      "stems act/exp | beams act/exp | flags act/exp | hooks act/exp | "
-                     "tie_arcs act/exp record | counts | accidentals | bars |")
-        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+                     "tie_arcs act/exp record | crop_heads act/exp record | counts | "
+                     "accidentals | bars |")
+        lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for unit in staff_units:
             metrics = unit.get("metrics") or {}
             totals_actual = metrics.get("actual_totals") or {}
@@ -32,6 +33,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
             bars = metrics.get("bars") or {}
             counts = metrics.get("counts_mismatch_bars") or {}
             tie_arcs = metrics.get("tie_arcs") or {}
+            crop_heads = metrics.get("crop_head_coverage") or {}
             tie_suffix = "pending" if tie_arcs.get("observed") == "pending" else "record"
             lines.append(
                 f"| {unit.get('class')}/{unit.get('id')} | {unit.get('status')} | "
@@ -44,6 +46,8 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
                 f"{_fmt(totals_actual.get('hooks'))}/{_fmt(totals_expected.get('hooks'))} | "
                 f"{_fmt(tie_arcs.get('actual'))}/{_fmt(tie_arcs.get('expected'))} "
                 f"{tie_suffix} | "
+                f"{_fmt(crop_heads.get('actual'))}/{_fmt(crop_heads.get('expected'))} "
+                f"{crop_heads.get('status')} | "
                 f"{counts.get('status')}（{_fmt(counts.get('value'))} bars） | "
                 f"{_fmt(accidentals.get('bars'))} bars / "
                 f"{_fmt(accidentals.get('failed'))} fail（{accidentals.get('status')}） | "

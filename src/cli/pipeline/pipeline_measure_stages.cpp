@@ -229,9 +229,9 @@ int run_measure_stage(PipelineContext& context) {
     ScopedTimer measure_timer(context.timings, "measure");
     parallel_for_cells(cell_count, [&](std::size_t index) {
         const skeleton::MeasureCrop& crop = skeleton.measures[index];
-        outcomes[index] = read_measure_cell(
-            crop, skeleton.meta.string_count, measure_options, rest_options,
-            audit_options, run.dump || run.review, find_symbols(context, crop.index));
+        outcomes[index] = read_measure_cell(crop, skeleton.meta.string_count, measure_options,
+                                            rest_options, audit_options, run.dump || run.review,
+                                            find_symbols(context, crop.index));
     });
     measure_timer.stop();
     // 按格序串行回填：失败诊断（stderr）、cell_ms 与 measure.json 的 cell 顺序都与旧路径一致。

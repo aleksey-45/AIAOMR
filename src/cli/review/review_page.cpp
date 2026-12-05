@@ -31,6 +31,7 @@ using review_detail::plan_review_rows;
 using review_detail::relayout_review_pages;
 using review_detail::review_needs_row_relayout;
 using review_detail::ReviewRow;
+using review_detail::staff_slide_review_item;
 
 } // namespace
 
@@ -76,6 +77,9 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
     }
     for (const measure::ConnectorMark& connector : symbols.connectors) {
         page.items.push_back(connector_review_item(connector, 0, 0));
+    }
+    for (const measure::StaffSlide& slide : symbols.slides) {
+        page.items.push_back(staff_slide_review_item(slide, 0, 0));
     }
     doc.pages.push_back(std::move(page));
     std::error_code ignored;

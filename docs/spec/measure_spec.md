@@ -203,11 +203,13 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    达阈值者均为已收休止的邻位重复，输出逐字节不变）。
    谱线外符头（加线/延伸音）：网格按五线边缘间距外推，但外推位与实际印刷位仍有 2–6px 误差，
    旧 `notehead_off_staff` 容差 0.20–0.22deg 会把合法高音/低音判出界。现对“离谱外线
-   ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤2.5deg”的候选把容差放宽到
+   ≥0.75deg、WZNCC/内部实心墨证据≥0.78、离谱外线≤4.0deg”的候选把容差放宽到
    `off_staff_tol_deg=0.55`（`StaffSymbolOptions::NoteHeads::off_staff_*`，内部默认值）。
    M5 已删除早期的 ±10px“椭圆内部墨/外圈白”blob 局部搜索（无正例的死代码）：off-staff 只保留
    deg 外推 + 几何证据闸，不再搜索像素邻域。实测谱线外无印刷符头的列（只有符干+梁）不会
-   因放宽容差被误加成符头。
+   因放宽容差被误加成符头。上限 2.5→4.0deg：现有 truth 最大离谱外线 2.95deg
+   （night_dancer），A+C 加线裁切后高音能进裁片，留 ~1deg 余量；gallery 648/648、
+   night_dancer 352/352 在 4.0 下无新增误检。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
    把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
@@ -216,6 +218,13 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    附点：只在**符头右侧/休止右侧**窗口取小圆点，线上音符的附点在线上方间，支持双附点与
    dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。紧贴小节线（≤5deg）且成列/离符头远的
    记号按转调 key signature 排除。见 `docs/plan/20261124accidental_dot_plan.md`。
+   staff 侧滑音斜线：去纯谱线/符干/梁/尾框后按连通域直线拟合（angle 20–75°、线性残差、
+   厚度/填充率），端点距符头 ≤3deg 才关联；先于 tie/slur 扫描，并把滑线墨迹从连音弧输入中
+   抹掉，避免滑线与 slur 在符头处粘连导致弧的厚度/填充率误拒。输出 `staff.json cells[].slides`。
+   跨小节 tie/slur：同系统相邻小节的 staff 图横向拼接，`max_span_deg` 放宽到 20deg 后补跑
+   connector scan，只保留 box 真正跨过两格边界的弧，挂到右格（tie_in 所在小节）。相邻判据按
+   deg（`right.box.x - left.box.x1() <= max(2px, 1.2deg)`）：skeleton 的 measure box 之间有栏距，
+   2px 硬门会把 gallery bar54→55 这类正常相邻格拒掉。
 5. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、滑音斜线 `kind=tab_slide`（box=斜线框，
    label=`slide <SlideType> <弦字母>:<品>`，`points` 为沿斜线回采的墨迹折线）、原因码块
    `kind=<reason>`，
@@ -233,23 +242,27 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `slide_in/out` 是 SlideType 名（如 `intoFromBelow`），无则省略；`evidence.points` 是斜线
   `tab_slide` 的墨迹折线（无则省略）。
 - `rests.json` + `annotations.rests.json`：休止字形（kind/bbox/hook_bboxes/color `#00FFFF`）。
-- `staff.json`：`{schema_version:4, layer:"staff",
-  summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors},
+- `staff.json`：`{schema_version:5, layer:"staff",
+  summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors,slides},
   cells[{index, noteheads[{box,cx,cy,line_index,space_index,position,fill,width_deg,height_deg,
   angle_deg,ellipse_width_deg,ellipse_height_deg,ellipse_angle_deg,aspect,confidence,dotted,dot_count,accidental?}], stems[{box,x,y_top,y_bottom,up,
   length_deg,notehead_indices,beam_layers,confidence}], beams[{quad[[x,y]×4],layer,stems[]}],
   flags[...], accidentals[{box,kind,notehead_index,center_x,center_y,confidence}],
   dots[{box,notehead_index,center_x,center_y,confidence}],
   connectors[{kind:"tie"|"slur",from_head,to_head,box,points[[x,y]...]}],
+  slides[{from_head,to_head,box,points[[x,y]...]}],
   evidence[{kind,box,confidence,label}], warnings[{code,message,where}]}]}`。
-  `connectors` 是 v1 的 tie/slur 连音弧：两端都关联到本格相邻符头（同音高= tie、不同音高=
-  slur），`points` 为弧墨迹折线（左→右）；跨小节/被裁片边缘切断的弧本期不输出。
+  `connectors` 是 v1 的 tie/slur 连音弧：本格内两端都关联到相邻符头（同音高= tie、不同音高=
+  slur）；跨小节弧由 staff 阶段在两格 staff 图拼接后补检，挂到右格，跨越端 `from_head` 或
+  `to_head` 为 -1；`points` 为弧墨迹折线（左→右）。`slides` 是五线谱侧的滑音斜线，与 TAB
+  slide 分开；斜线端点贴住至少一个符头才输出，单侧滑线另一端为 -1。
   弧判定除尺寸/厚度/fill/bow 外还有**轨迹平滑性闸**：逐列墨迹均值 y 的相邻跳变
   `<= max_point_step_deg`（0.20deg）。连音弧一定是平滑弧线——实测真弧（staff_gallery 8 条
   tie TP）逐列跳变 ≤0.07deg，而把符头/横梁残迹串起来的折线可达 0.58deg（parade M2 的两条
   黄色 FP：端点恰落在符头中心、中间竖直跳 12px）。span/端点参数按实测未收紧：真弧 span
   1.20–3.57deg（短的也能检出）、端点到符头框边缘 0.13–0.67deg、端点到符头中心 y 差
-  0.28–0.58deg。
+  0.28–0.58deg。对谱表下方低音长 slur（M67）ROI 纵向余量放宽到 5deg、端点 y 容差
+  3deg；同时加 `height*1.2 <= width` 的横扁弧闸，避免把短斜线/梁残片当 slur。
   `kind ∈ {sharp, flat, natural}`；临时记号只在符头左侧窗口产出，`notehead_index` 必有值；
   `dotted/dot_count` 与 `dots[]` 同源。
   不含 `timings`/`counts`（每次运行都会变，写进去会让逐字节比对失效，那些走 `staff.done`）。

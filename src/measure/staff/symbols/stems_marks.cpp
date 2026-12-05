@@ -11,9 +11,11 @@
 #include <vector>
 
 #include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include "../beam/beam_scan.hpp"
 #include "../marks/connector_scan.hpp"
+#include "../marks/slide_scan.hpp"
 #include "flag_scan.hpp"
 #include "staff_symbols_extra.hpp"
 #include "stem_scan.hpp"
@@ -186,13 +188,28 @@ void read_stems_and_marks(const skeleton::MeasureCrop& crop, double deg,
             .count();
     // 小节内临时记号（♯/♭/♮）与附点：用预处理字形做关联，附点独立识别。
     detect_measure_signatures(ink_rich, deg, crop.staff_lines, options, result, accidental_glyphs);
-    // tie/slur 连音弧：去纯谱线与符干/梁/尾框后找细弧，两端关联符头；无模型、纯几何。
+    // staff 侧滑线先检，再把它从连音弧输入里抹掉：滑线与 slur 常在符头处粘连，
+    // 不先分离会把整条弧的连通域撑粗，tie/slur 的厚度/填充率闸会误拒。
     const auto t_connectors_start = std::chrono::steady_clock::now();
+    detect_staff_slides(ink_full, deg, crop.staff_lines, result.noteheads, result.stems,
+                        result.beams, result.flags, options.slides, result.slides);
+    cv::Mat connector_source = ink_full.clone();
+    for (const StaffSlide& slide : result.slides) {
+        const cv::Rect box(
+            std::max(0, slide.box.x - 1), std::max(0, slide.box.y - 1),
+            std::min(connector_source.cols, slide.box.x1() + 1) - std::max(0, slide.box.x - 1),
+            std::min(connector_source.rows, slide.box.y1() + 1) - std::max(0, slide.box.y - 1));
+        if (box.width > 0 && box.height > 0) {
+            connector_source(box).setTo(0);
+        }
+    }
     std::vector<uint8_t> connector_ink;
     {
-        const cv::Mat continuous = ink_full.isContinuous() ? ink_full : ink_full.clone();
+        const cv::Mat continuous =
+            connector_source.isContinuous() ? connector_source : connector_source.clone();
         connector_ink.assign(continuous.data, continuous.data + continuous.total());
     }
+    // tie/slur 连音弧：去纯谱线与符干/梁/尾框后找细弧，两端关联符头；无模型、纯几何。
     detect_connectors(connector_ink, ink_full.cols, ink_full.rows, deg, crop.staff_lines,
                       result.noteheads, result.stems, result.beams, result.flags,
                       options.connectors, result.connectors);

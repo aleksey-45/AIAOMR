@@ -1,6 +1,6 @@
 #include "aiaomr/measure/api.hpp"
 
-#include "aiaomr/common/json_number.hpp"
+#include "aiaomr/common/api.hpp"
 
 #include <algorithm>
 #include <cmath>

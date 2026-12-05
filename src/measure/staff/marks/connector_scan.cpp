@@ -31,7 +31,7 @@ namespace {
 constexpr int kExpandPx = 1;
 constexpr double kMaxCenterDyDeg = 0.3; // 同音高：|cy 差| 上限
 constexpr double kMinChordDxDeg = 0.2;  // 同和弦：cx 差 <= 该值不算一对
-constexpr double kRoiPadYDeg = 2.5;     // ROI 纵向余量（符头 cy 上下）
+constexpr double kRoiPadYDeg = 5.0;     // ROI 纵向余量（含低音弧底）
 
 common::Rect clamp_rect(int x0, int y0, int x1, int y1, int width, int height) {
     x0 = std::clamp(x0, 0, width);
@@ -89,6 +89,10 @@ bool profile_component(const cv::Mat& labels, const cv::Mat& stats, int label, i
     const int height = stats.at<int>(label, cv::CC_STAT_HEIGHT);
     const int area = stats.at<int>(label, cv::CC_STAT_AREA);
     if (width < options.min_span_deg * deg || height > options.max_height_deg * deg) {
+        return false;
+    }
+    // tie/slur 是横扁弧；斜率接近 45° 的短连通块更像滑线/梁残片，不能靠放宽 ROI 收成 slur。
+    if (height * 1.2 > width) {
         return false;
     }
     const double fill = static_cast<double>(area) / std::max(1, width * height);
@@ -257,9 +261,9 @@ void detect_connectors(const std::vector<uint8_t>& ink, int width, int height, d
                                        component)) {
                     continue;
                 }
-                // 触裁片边缘：可能被格边切断的跨小节弧，v1 不输出。
-                if (component.box.x <= 0 || component.box.y <= 0 || component.box.x1() >= width ||
-                    component.box.y1() >= height) {
+                // 触左右裁片边缘才是可能被跨小节切断的弧；上下边缘只是五线/裁片留白，
+                // 弧底贴下缘（M67 的 sl.）不能因此整条丢弃。
+                if (component.box.x <= 0 || component.box.x1() >= width) {
                     continue;
                 }
                 if (!endpoint_touches(left, component.points.front(), deg, options) ||

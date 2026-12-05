@@ -2,9 +2,31 @@
 
 #include <algorithm>
 #include <cctype>
+#include <string_view>
 
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
+
+namespace {
+
+// 纯数字段比较：去掉前导零后先比长度、再逐字符。不转整数，超长文件名不会溢出/抛异常。
+int compare_digit_runs(std::string_view left, std::string_view right) {
+    while (left.size() > 1 && left.front() == '0') {
+        left.remove_prefix(1);
+    }
+    while (right.size() > 1 && right.front() == '0') {
+        right.remove_prefix(1);
+    }
+    if (left.size() != right.size()) {
+        return left.size() < right.size() ? -1 : 1;
+    }
+    if (left == right) {
+        return 0;
+    }
+    return left < right ? -1 : 1;
+}
+
+} // namespace
 
 std::string sanitize_run_name(const std::string& name) {
     std::string filtered;
@@ -52,10 +74,10 @@ bool natural_less(const std::string& left, const std::string& right) {
             while (j_end < right.size() && std::isdigit(static_cast<unsigned char>(right[j_end]))) {
                 ++j_end;
             }
-            const long long left_number = std::stoll(left.substr(i, i_end - i));
-            const long long right_number = std::stoll(right.substr(j, j_end - j));
-            if (left_number != right_number) {
-                return left_number < right_number;
+            const int order = compare_digit_runs(std::string_view(left).substr(i, i_end - i),
+                                                 std::string_view(right).substr(j, j_end - j));
+            if (order != 0) {
+                return order < 0;
             }
             i = i_end;
             j = j_end;

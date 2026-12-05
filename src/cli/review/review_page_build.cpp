@@ -106,6 +106,9 @@ void append_staff_symbols(common::ReviewPage& review, const skeleton::MeasureCro
     for (const measure::ConnectorMark& connector : symbols.connectors) {
         add_item(connector_review_item(connector, staff_frame.x, staff_frame.y), crop.system);
     }
+    for (const measure::StaffSlide& slide : symbols.slides) {
+        add_item(staff_slide_review_item(slide, staff_frame.x, staff_frame.y), crop.system);
+    }
 }
 
 void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCrop& crop,

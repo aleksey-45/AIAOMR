@@ -5,13 +5,13 @@
 // 范围：
 // - TAB：弦号/品位/连音/闷音/列顺序；不输出时值/Beat/小节自洽。
 // - staff/rests：五线谱独立休止字形（全/二/四/八/十六/三十二/六十四），线位+结构判定。
-// - 输入只消费小节级信息：crop.image / crop.staff_image / crop.tab_image /
-//   crop.tab_lines / crop.staff_lines / crop.deg / crop.index / crop.glyph_exclusions
-//   （本格内已识别字形的局部排除区，裁片坐标）+ MeasureContext；
+// - 输入白名单（由 tools/check_layers.py 强制）：crop.image / crop.staff_image /
+//   crop.tab_image / crop.slide_margin_left / crop.slide_margin_right / crop.rows /
+//   crop.staff_local_box / crop.tab_local_box / crop.staff_lines / crop.tab_lines /
+//   crop.deg / crop.index / crop.glyph_exclusions + MeasureContext；
 //   `read_rests` 额外显式读 crop.staff_lines，`read_measure` 不读。
 //   crop.box / crop.page / crop.system / crop.printed / crop.multi_rest_count /
-//   crop.header_clipped / crop.time_* / crop.tab_box 等页面/全局字段一律不读
-//   （由 tools/check_layers.py 强制）。
+//   crop.header_clipped / crop.time_* / crop.tab_box 等页面/全局字段一律不读。
 // - 输出按"列"组织：TabColumn 是同一 x 位置上的所有 TAB 数字；同列多音 = 和弦。
 //   本层不推断列与五线谱事件的对齐，也不推断音符时值。
 //
@@ -31,9 +31,9 @@
 
 #include <array>
 #include <map>
+#include <span>
 #include <string>
 #include <optional>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -216,14 +216,22 @@ struct FlagMark {
     common::Rect box;                       // 符尾墨迹框，不含 stem
 };
 
-// 五线谱连音弧：tie（同音高延音）或 slur（不同音高连奏）。v1 只输出两端都关联到
-// 符头的弧；触格边被裁断的跨小节弧不输出（见 connector_scan.cpp 注释）。
+// 五线谱连音弧：tie（同音高延音）或 slur（不同音高连奏）。本格内两端都关联符头；
+// 跨小节弧由 staff 阶段补检，挂在左格，另一端 from_head/to_head 为 -1。
 struct ConnectorMark {
     std::string kind;                   // "tie" / "slur"
     int from_head{-1};                  // noteheads 下标（左）
     int to_head{-1};                    // noteheads 下标（右）
     common::Rect box;                   // 弧墨迹框（裁片像素）
     std::vector<common::PointF> points; // 弧墨迹折线（左→右，裁片像素，每列取均值）
+};
+
+// 五线谱侧的滑音斜线（与 TAB slide 分开：它是 staff 墨迹符号，不是 TAB 数字旁的斜线）。
+struct StaffSlide {
+    int from_head{-1}; // 关联的符头下标；单侧斜线另一端为 -1
+    int to_head{-1};
+    common::Rect box;                   // 斜线墨迹框（staff 裁片像素）
+    std::vector<common::PointF> points; // 斜线折线，左→右
 };
 
 // 符干：只在符头上下找；一个 stem 可挂同 x 的多个符头（和弦）。
@@ -289,6 +297,7 @@ struct StaffSymbols {
     std::vector<BeamMark> beams;           // 横梁层几何；不复制 stem 几何
     std::vector<FlagMark> flags;           // 符尾几何；stem.flag_hooks 是派生层数
     std::vector<ConnectorMark> connectors; // tie/slur 弧；按 (from_head, to_head) 排序
+    std::vector<StaffSlide> slides;        // staff 侧滑音斜线（TAB slide 在 MeasureData）
     std::vector<Accidental> accidentals;   // 小节内 ♯/♭/♮（模板匹配），已关联符头
     std::vector<DotMark> dots;             // 已关联符头的附点（双附点各一条）
     std::vector<Evidence> evidence;
@@ -382,7 +391,7 @@ struct StaffSymbolOptions {
         // off_staff_min_evidence 对应 head_scan 的椭圆内部实心墨占比（0–1）。
         double off_staff_tol_deg{0.55};
         double off_staff_min_evidence{0.78};
-        double off_staff_max_gap_deg{2.5};
+        double off_staff_max_gap_deg{4.0};
         // M4：模板族聚类开关（8 模板）。默认 false 保持完整 16 模板（回滚开关）；
         // true 时按 A/B 结果启用 ≤8 模板，检测成本更低但有轻微召回损失（见 spec）。
         bool compact_templates{false};
@@ -448,12 +457,30 @@ struct StaffSymbolOptions {
         bool operator==(const Flags&) const = default;
     } flags;
 
+    // 五线谱侧滑音斜线：去谱线/符干/梁/尾后按连通域拟合直线，端点贴符头才关联；
+    // 与 TAB slide 独立（TAB 斜线在 MeasureData）。长度/间隙单位 deg。
+    struct Slides {
+        double min_angle_deg{20.0};      // 斜线与水平线的夹角下限
+        double max_angle_deg{75.0};      // 夹角上限（更陡的是符干/小节线）
+        double min_length_deg{0.45};     // 斜线最小跨度
+        double min_fill{0.04};           // 外接框填充率下限（排除点状噪声）
+        double max_fill{0.38};           // 填充率上限（实心字形/圆点）
+        double max_thickness_deg{0.35};  // 面积/跨度得到的平均厚度上限
+        double max_residual_deg{0.12};   // 连通域到拟合直线的最大垂距（排除弯弧）
+        double merge_gap_deg{0.7};       // 被谱线切断的同一直线段合并间隙
+        double merge_angle_tol_deg{8.0}; // 合并时的方向一致性容差
+        double head_gap_x_deg{3.0};      // 端点 x 距符头框的水平上限
+        double head_gap_y_deg{2.0};      // 端点 y 距符头框的垂直上限
+        double head_overlap_max{0.35};   // 斜线框与符头框重叠上限（超过=符头笔画）
+        bool operator==(const Slides&) const = default;
+    } slides;
+
     // 连音弧（tie/slur）：去谱线/符干/梁/尾后找细弧，两端关联相邻符头；
     // 长度单位 deg（五线间距），见 connector_scan.cpp。edge_tol 按 gallery deg=17 标定：
     // 高声部 tie 的弧端离符头框边缘约 0.7–0.78deg（建议值 0.5 会漏），故取 0.8。
     struct Connectors {
         double head_x_tol_deg{0.9};     // 端点 x 距符头中心的上限
-        double head_y_tol_deg{0.8};     // 端点 y 距符头中心的上限
+        double head_y_tol_deg{3.0};     // 端点 y 距符头中心的上限
         double min_span_deg{0.8};       // 两符头/弧的最小水平跨度
         double max_span_deg{8.0};       // 最大水平跨度（V 视频帧音符间距更大；P 扫描少见 >6deg）
         double max_height_deg{2.2};     // 弧外接框高上限
@@ -514,6 +541,12 @@ struct StaffSymbolOptions {
 // 读一个显示格的符头与符干。先完成本格全部符头，再进入符干。
 Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
                                         const StaffSymbolOptions& options);
+
+// 跨小节 tie/slur：同一系统内相邻小节的 staff 图拼起来补检跨越边界的弧，结果追加到
+// 右侧（tie_in 所在）小节的 connectors；from_head/to_head 只填本小节能索引的一端，
+// 另一端为 -1。每格独立读图后调用一次；不改变小节内已检出的 connector。
+void complete_cross_measure_connectors(std::span<const skeleton::MeasureCrop> crops,
+                                       std::span<StaffSymbols> symbols);
 
 // 每类休止的结构签名；单位 deg / deg^2。默认值只作初值，最终由 P+gallery 标定。
 struct RestTypeSpec {

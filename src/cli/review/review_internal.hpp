@@ -31,6 +31,7 @@ common::ReviewItem beam_review_item(const measure::BeamMark& beam, int dx, int d
 common::Rect padded_rect(const common::Rect& box, const common::Rect& frame, float deg);
 common::ReviewItem slide_review_item(const measure::Evidence& evidence, const common::Rect& frame);
 common::ReviewItem connector_review_item(const measure::ConnectorMark& connector, int dx, int dy);
+common::ReviewItem staff_slide_review_item(const measure::StaffSlide& slide, int dx, int dy);
 // 行重排后的坐标平移：bbox 与全部几何折线/多边形一起平移。
 void translate_review_item(common::ReviewItem& item, int dx, int dy);
 void clamp_item_to_band(common::ReviewItem& item, const common::Rect& band);

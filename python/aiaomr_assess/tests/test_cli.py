@@ -78,6 +78,13 @@ def _fake_process(captured: dict, command: list[str]):
     return _Process()
 
 
+def _install_fake_run(monkeypatch, captured: dict) -> None:
+    def fake_run(command, **kwargs):
+        return _fake_process(captured, command)
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+
+
 def test_run_cli_fast_path_levels_and_second_run_without_review(
         tmp_path: Path, monkeypatch) -> None:
     exe = tmp_path / "aiaomr.exe"
@@ -85,11 +92,7 @@ def test_run_cli_fast_path_levels_and_second_run_without_review(
     monkeypatch.setitem(cli._CLI_HELP_CACHE, str(exe),
                         "--dump-level TEXT\n--review-level TEXT\n--review")
     captured: dict = {}
-
-    def fake_run(command, **kwargs):
-        return _fake_process(captured, command)
-
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    _install_fake_run(monkeypatch, captured)
     first = cli.run_cli(exe, _FakeUnit(), tmp_path / "out", tmp_path / "review",
                         10, "measure", dump_level="core", review_level="minimal")
     command = captured["command"]
@@ -113,11 +116,7 @@ def test_run_cli_falls_back_to_full_for_old_exe(tmp_path: Path,
     exe.write_bytes(b"x")
     monkeypatch.setitem(cli._CLI_HELP_CACHE, str(exe), "--dump\n--review")
     captured: dict = {}
-
-    def fake_run(command, **kwargs):
-        return _fake_process(captured, command)
-
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    _install_fake_run(monkeypatch, captured)
     cli.run_cli(exe, _FakeUnit(), tmp_path / "out", tmp_path / "review", 10,
                 "measure", dump_level="core", review_level="minimal")
     command = captured["command"]
@@ -134,11 +133,7 @@ def test_run_cli_full_env_forces_legacy_path(tmp_path: Path, monkeypatch) -> Non
                         "--dump-level TEXT\n--review-level TEXT\n--review")
     monkeypatch.setenv("AIAOMR_ASSESS_FULL", "1")
     captured: dict = {}
-
-    def fake_run(command, **kwargs):
-        return _fake_process(captured, command)
-
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    _install_fake_run(monkeypatch, captured)
     cli.run_cli(exe, _FakeUnit(), tmp_path / "out", tmp_path / "review", 10,
                 "measure", dump_level="core", review_level="minimal")
     command = captured["command"]
@@ -180,11 +175,7 @@ def test_run_cli_passes_stitch_domain_first_and_second_run(
     exe.write_bytes(b"x")
     monkeypatch.setitem(cli._CLI_HELP_CACHE, str(exe), "--dump\n--review")
     captured: dict = {}
-
-    def fake_run(command, **kwargs):
-        return _fake_process(captured, command)
-
-    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    _install_fake_run(monkeypatch, captured)
     unit = _unit_with_manifest({"stitch_domain": "video_row"})
     cli.run_cli(exe, unit, tmp_path / "out", tmp_path / "review", 10, "measure")
     first_command = captured["command"]

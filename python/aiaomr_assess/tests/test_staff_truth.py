@@ -98,6 +98,70 @@ def test_evaluate_passes_when_heads_and_counts_match() -> None:
     truth, skeleton, staff_dump = _dump_fixture()
     result = staff.evaluate(truth, staff_dump, skeleton)
     assert result["status"] == "pass", result["failures"]
+    coverage = result["metrics"]["crop_head_coverage"]
+    assert coverage["actual"] == coverage["expected"] == 4
+
+
+def test_crop_head_coverage_records_clipped_high_note() -> None:
+    """谱线外高音超出 crop/row 时只记录，不把 notehead 检测判失败。"""
+    bar = _bar(1, [{"durationName": "quarter", "ticks": 960, "rest": False,
+                    "notes": [{"writtenPitch": 108, "hollow": False}]}])
+    truth = {"bars": [bar]}
+    _, skeleton, staff_dump = _dump_fixture()
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    metric = result["metrics"]["crop_head_coverage"]
+    assert metric["expected"] == 1
+    assert metric["actual"] == 0
+    assert metric["status"] == "record"
+    assert metric["missing"][0]["bar"] == 1
+
+    skeleton["measures"][0]["box"] = [0, -400, 400, 700]
+    expanded = staff.evaluate(truth, staff_dump, skeleton)["metrics"]["crop_head_coverage"]
+    assert expanded["actual"] == expanded["expected"] == 1
+    assert expanded["status"] == "pass"
+
+
+def test_multi_staff_truth_uses_per_row_clef_and_crop() -> None:
+    """双谱表：truth note 带 staff，按该行谱号/线位换算；coverage 同时查 cell 与行裁片。"""
+    bar = _bar(1, [
+        {"durationName": "quarter", "ticks": 960, "rest": False,
+         "notes": [{"writtenPitch": 72, "hollow": False, "staff": 0}]},  # C5, treble
+        {"durationName": "quarter", "ticks": 960, "rest": False,
+         "notes": [{"writtenPitch": 55, "hollow": False, "staff": 1}]},  # G3, bass
+    ])
+    truth = {"bars": [bar]}
+    skeleton = {
+        "systems": [{"index": 1, "page": 0, "deg": 20.0, "rows": [
+            {"kind": "staff", "clef": "treble", "lines": [100.0, 120.0, 140.0, 160.0, 180.0]},
+            {"kind": "staff", "clef": "bass", "lines": [300.0, 320.0, 340.0, 360.0, 380.0]},
+        ]}],
+        "measures": [{"index": 1, "printed": 1, "system": 1, "deg": 20.0,
+                      "box": [0, 90, 400, 390],
+                      "rows": [
+                          {"kind": "staff", "box": [0, 90, 400, 200],
+                           "lines": [10.0, 30.0, 50.0, 70.0, 90.0]},
+                          {"kind": "staff", "box": [0, 290, 400, 400],
+                           "lines": [10.0, 30.0, 50.0, 70.0, 90.0]},
+                      ]}],
+    }
+    staff_dump = {"cells": [{
+        "index": 1, "box": [0, 90, 400, 300],
+        "noteheads": [{"cy": 130 - 90, "fill": "filled"},
+                      {"cy": 310 - 90, "fill": "filled"}],
+        "stems": [{"box": [1, 1, 2, 10]}], "beams": [], "flags": [], "accidentals": [],
+    }]}
+    result = staff.evaluate(truth, staff_dump, skeleton)
+    coverage = result["metrics"]["crop_head_coverage"]
+    assert coverage["actual"] == coverage["expected"] == 2
+    assert result["metrics"]["head_recall"]["actual"] == 2
+
+    # 下行行裁片顶边下移到 320：bass G3（y=310±9）被裁，cell crop 仍覆盖。
+    skeleton["measures"][0]["rows"][1]["box"] = [0, 320, 400, 400]
+    clipped = staff.evaluate(truth, staff_dump, skeleton)["metrics"]["crop_head_coverage"]
+    assert clipped["actual"] == 1
+    assert clipped["expected"] == 2
+    assert clipped["status"] == "record"
+    assert clipped["missing"][0]["staff"] == 1
 
 
 def test_evaluate_fails_when_head_missing() -> None:

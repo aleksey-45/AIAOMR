@@ -125,8 +125,9 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         } else if (has_box) {
             cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
         }
-    } else if (item.kind == "staff_tie" || item.kind == "staff_slur") {
-        // staff tie/slur 弧：颜色由 item.color 决定，沿弧墨迹折线画 2 px；无折线退化 bbox 框。
+    } else if (item.kind == "staff_tie" || item.kind == "staff_slur" ||
+               item.kind == "staff_slide") {
+        // staff tie/slur 弧与滑线：颜色由 item.color 决定，沿墨迹折线画 2 px；无折线退化 bbox 框。
         if (item.polyline.has_value() && item.polyline->size() >= 2) {
             std::vector<cv::Point> points;
             points.reserve(item.polyline->size());

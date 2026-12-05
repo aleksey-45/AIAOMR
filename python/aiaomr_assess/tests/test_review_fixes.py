@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from aiaomr_assess.cli import cli
 from aiaomr_assess.report import report as report_mod
-from test_measure_metrics import (  # type: ignore[import-not-found]
+from conftest import (  # type: ignore[import-not-found]
     actual_measures,
     column,
     evaluate,

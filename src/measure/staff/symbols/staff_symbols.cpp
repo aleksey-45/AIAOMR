@@ -85,7 +85,6 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
     result.counts.local_max = scan_stats.local_max;
     result.counts.verified = scan_stats.verified;
     result.counts.hollow_checked = scan_stats.hollow_checked;
-
     const auto t_post_start = std::chrono::steady_clock::now();
     // 线/间位置网格：五线内用真实线坐标，五线外用边缘间距外推（见 staff_grid）。
     const detail::staff::NoteGrid grid =

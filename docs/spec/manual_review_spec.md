@@ -137,6 +137,7 @@ eview_render_pages）。它只覆盖画布绘制，
 | 符尾 | 亮粉 | `#F48FB1` | 中心线粗带 70% 填充 |
 | 连音弧 tie | 黄 | `#FFD400` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_tie`）；无折线退化外接框 2 px；无标签 |
 | 连奏弧 slur | 黄 | `#FFD400` | 沿 `staff.json` connectors 的 points 画 2 px 折线（kind=`staff_slur`）；无折线退化外接框 2 px；无标签 |
+| 滑音斜线（staff） | 黄 | `#FFD400` | 沿 `staff.json` cells[].slides 的 points 画 2 px 折线（kind=`staff_slide`）；无折线退化外接框 2 px；无标签 |
 | 附点 | 绿 | `#00FF00` | 只把点本身的墨迹 100% 染绿（无框/无标签；双附点各一） |
 | 临时记号 ♯/♭/♮ | 绿 | `#00FF00` | 只把字形墨迹 100% 染绿（无框/无标签；谱线像素不染） |
 | 休止附点 | 绿 | `#00FF00` | 只把点墨迹 100% 染绿（dotted rest） |
@@ -289,7 +290,7 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 
 `kind` 枚举：`row_label`、`mask`、`seam`、`dropped_frame`、`system`、`measure`、
 `printed_number`、`crop`、`excluded_header`、`head`、`stem`、`beam`、`flag`、`dot`、`rest`、
-`tab_digit`、`tie`、`slide`、`staff_tie`、`staff_slur`、`abstain`、`note_mapping`。
+`tab_digit`、`tie`、`slide`、`staff_tie`、`staff_slur`、`staff_slide`、`abstain`、`note_mapping`。
 
 ## 6. 图例
 

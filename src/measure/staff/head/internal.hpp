@@ -23,7 +23,7 @@ inline constexpr double kWholeHoleRatioMin = 0.20;
 inline constexpr double kWholeHoleRatioMax = 0.48;
 inline constexpr double kHollowCoverageMin = 0.80;
 // 家族 NCC 门：实心椭圆模板 / 空心环模板。空心环 NCC 实测真值 p25≈0.73、med≈0.76，
-// 取 0.55 作下限，后面还有洞比例/覆盖率/形状闸。
+// 取 0.55 作下限，后面还有洞比例/覆盖率/形状闸兜底。
 inline constexpr double kSolidNccMin = 0.72;
 inline constexpr double kHollowNccMin = 0.55;
 // 细/淡空心头的填洞覆盖率会略低于硬门（实测 0.78–0.80）；只在这个 0.02 窄带里放宽，
@@ -61,6 +61,13 @@ inline constexpr double kSolidRescueRingHorizontalWhiteMin = 0.70;
 inline constexpr double kHollowLargeRescueCoverageMin = 0.82;
 inline constexpr double kHollowLargeRescueCircularityMin = 0.75;
 inline constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
+// 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
+// 干净的大椭圆环。仅对 HollowLarge 增加一条几何兜底：覆盖率、洞比例、实测宽高比、
+// 洞圆度与相对洞心偏移同时满足才收，避免把梁间白隙/休止钩当全音符。
+inline constexpr double kWholeNoteGeometryMinCoverage = 0.82;
+inline constexpr double kWholeNoteGeometryMinHoleRatio = 0.18;
+inline constexpr double kWholeNoteGeometryMinCircularity = 0.65;
+inline constexpr double kWholeNoteGeometryMaxCentroidFraction = 0.10;
 
 // 模板命中点（复核前的候选；字段顺序/类型与旧实现一致，输出只经由 RawNoteHead）。
 struct Hit {
@@ -149,6 +156,9 @@ bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_
 // 空心候选的补洞/覆盖率/实际头尺寸测量（只对空心族调用）。
 void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate& head_template,
                              const cv::Rect& patch_rect, CandidateEval& eval);
+
+// HollowLarge 的几何兜底：仅当环的覆盖率/洞比例/宽高比/圆度同时成立。
+bool whole_note_geometry_ok(const CandidateEval& eval, TemplateGroup group);
 
 // 空心候选的覆盖率/洞比例/形状闸；通过时写 eval.accept_score / eval.hollow。
 bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate& head_template,

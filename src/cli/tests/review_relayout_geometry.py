@@ -314,6 +314,8 @@ def main():
                     connector_kind = 'staff_slur' if connector.get('kind') == 'slur' \
                         else 'staff_tie'
                     expected[connector_kind] = expected.get(connector_kind, 0) + 1
+                for _slide in cell.get('slides', []):
+                    expected['slide'] = expected.get('slide', 0) + 1
             cell_measure = measure_dump.get(measure_index)
             if cell_measure is not None:
                 for evidence in cell_measure.get('evidence', []):

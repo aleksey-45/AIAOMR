@@ -8,6 +8,8 @@
 #include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "core/config.hpp"
+
 // 单一真相守卫：configs/*.toml 的显式值与代码 struct 默认值必须一致。
 // 否则“不带 --config 的默认行为”和“仓库配置的默认行为”会悄悄分成两套。
 // 改默认值时必须同时改 toml（这是期望的约束，不是测试噪声）。
@@ -93,5 +95,40 @@ TEST_CASE("config: toml 解析结果等于代码默认值") {
         REQUIRE(from_toml.ok());
         REQUIRE(defaults.ok());
         CHECK(from_toml.value() == defaults.value());
+    }
+}
+
+TEST_CASE("config: 未知键/错误结构返回 E_CONFIG_ERROR") {
+    SECTION("仓库 configs 全部通过校验") {
+        for (const char* name :
+             {"recognition.toml", "purify.toml", "skeleton.toml", "measure.toml"}) {
+            INFO(name);
+            CHECK(aiaomr::cli::validate_config(load_config_file(name)).ok());
+        }
+    }
+    SECTION("measure.rests.types 是合法子段") {
+        const auto config = aiaomr::common::Json::parse(
+            R"({"measure":{"rests":{"types":{"whole":{"fill_min":0.5}}}}})");
+        CHECK(aiaomr::cli::validate_config(config).ok());
+    }
+    SECTION("未知嵌套键") {
+        const auto config =
+            aiaomr::common::Json::parse(R"({"skeleton":{"lines":{"typo_spacing":1.0}}})");
+        auto valid = aiaomr::cli::validate_config(config);
+        REQUIRE_FALSE(valid.ok());
+        CHECK(valid.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(valid.error().message.find("skeleton.lines.typo_spacing") != std::string::npos);
+    }
+    SECTION("未知顶层段") {
+        const auto config = aiaomr::common::Json::parse(R"({"writer":{"tempo":120}})");
+        auto valid = aiaomr::cli::validate_config(config);
+        REQUIRE_FALSE(valid.ok());
+        CHECK(valid.error().code == aiaomr::common::ErrorCode::kConfigError);
+    }
+    SECTION("子段写成标量") {
+        const auto config = aiaomr::common::Json::parse(R"({"skeleton":{"lines":3}})");
+        auto valid = aiaomr::cli::validate_config(config);
+        REQUIRE_FALSE(valid.ok());
+        CHECK(valid.error().code == aiaomr::common::ErrorCode::kConfigError);
     }
 }

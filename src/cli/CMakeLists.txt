@@ -11,6 +11,7 @@ target_link_libraries(aiaomr PRIVATE
     aiaomr_writers
     aiaomr_cli11
 )
+aiaomr_enable_pch(aiaomr)
 
 aiaomr_copy_runtime_dlls(aiaomr)
 
@@ -23,6 +24,7 @@ if(BUILD_TESTING)
         aiaomr_add_test(aiaomr_cli_tests
             SOURCES ${AIAOMR_CLI_TEST_SOURCES} "${CMAKE_CURRENT_SOURCE_DIR}/core/timing.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/paths.cpp"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/core/config.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_stage.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/pipeline/write_command.cpp"
                     "${CMAKE_CURRENT_SOURCE_DIR}/core/events.cpp"

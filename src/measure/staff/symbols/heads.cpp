@@ -99,9 +99,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             on_line ? options.noteheads.line_tol_deg : options.noteheads.space_tol_deg;
         // 合法谱线外符头（上方/下方延伸音）：网格外推位附近、且 WZNCC 证据够强时用更松容差
         // （加线上/下延伸音）；离谱外线超过 max_gap 的不放宽。
-        const int grid_step = hit.index >= 0 && hit.index < static_cast<int>(grid_steps.size())
-                                  ? grid_steps[static_cast<std::size_t>(hit.index)]
-                                  : 0;
+        // nearest_grid 返回的 hit.index 就是网格 step（不是数组下标）；这里直接用它。
+        const int grid_step = hit.index;
         if (grid_step < -1 || grid_step > 9) {
             const double gap_deg =
                 grid_step < 0 ? (static_cast<double>(crop.staff_lines.front()) - candidate.cy) / deg

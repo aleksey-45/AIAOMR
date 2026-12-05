@@ -12,9 +12,12 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../staff/head/internal.hpp"
+
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
+namespace headscan = aiaomr::measure::detail::headscan;
 
 namespace {
 
@@ -25,12 +28,12 @@ constexpr int kStaffTop = 60;
 constexpr uint8_t kPaper = 245;
 constexpr uint8_t kInk = 30;
 
-common::Image blank_image() {
+common::Image blank_image(int height = kHeight) {
     common::Image image;
     image.width = kWidth;
-    image.height = kHeight;
+    image.height = height;
     image.channels = 1;
-    image.pixels.assign(static_cast<std::size_t>(kWidth) * kHeight, kPaper);
+    image.pixels.assign(static_cast<std::size_t>(kWidth) * height, kPaper);
     return image;
 }
 
@@ -66,9 +69,9 @@ void fill_ellipse(common::Image& image, double cx, double cy, double a, double b
     }
 }
 
-void draw_staff(common::Image& image) {
+void draw_staff(common::Image& image, int top = kStaffTop) {
     for (int line = 0; line < 5; ++line) {
-        const int y = kStaffTop + static_cast<int>(std::lround(line * kDeg));
+        const int y = top + static_cast<int>(std::lround(line * kDeg));
         for (int x = 0; x < image.width; ++x) {
             plot(image, x, y);
             plot(image, x, y + 1);
@@ -76,20 +79,21 @@ void draw_staff(common::Image& image) {
     }
 }
 
-skeleton::MeasureCrop make_crop(common::Image image) {
+skeleton::MeasureCrop make_crop(common::Image image, int top = kStaffTop) {
     skeleton::MeasureCrop crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
     crop.image = std::move(image);
     for (int line = 0; line < 5; ++line) {
-        crop.staff_lines.push_back(static_cast<float>(kStaffTop) + line * static_cast<float>(kDeg));
+        crop.staff_lines.push_back(static_cast<float>(top) + line * static_cast<float>(kDeg));
     }
     return crop;
 }
 
-bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy) {
+bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy,
+                   double tolerance = 9.0) {
     for (const measure::NoteHead& head : symbols.noteheads) {
-        if (std::hypot(head.cx - cx, head.cy - cy) <= 9.0) {
+        if (std::hypot(head.cx - cx, head.cy - cy) <= tolerance) {
             return true;
         }
     }
@@ -124,8 +128,49 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
     CHECK(has_head_near(read.value(), cx, cy));
 }
 
-TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出",
+TEST_CASE("head scan: 离谱线 2.65deg 的高音按 off_staff_max_gap 放行",
           "[measure][staff][offstaff]") {
+    // 网格位在谱线上方 3deg；符头偏离最近网格位 0.25deg（超过 0.22deg 的线/间容差），
+    // 必须靠 off-staff 容差（0.55deg）才能收。
+    common::Image image = blank_image(260);
+    const int top = 140;
+    draw_staff(image, top);
+    const double cx = 200.0;
+    const double cy = top - 3.0 * kDeg + 5.0;
+    fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+    for (int y = static_cast<int>(cy); y <= top + 20; ++y) {
+        for (int dx = 0; dx < 2; ++dx) {
+            plot(image, static_cast<int>(cx) + 6 + dx, y);
+        }
+    }
+    skeleton::MeasureCrop crop = make_crop(std::move(image), top);
+
+    measure::StaffSymbolOptions loose;
+    loose.noteheads.off_staff_max_gap_deg = 4.0;
+    loose.noteheads.off_staff_min_evidence = 0.0; // 只测 max_gap 门，证据门用专测覆盖
+    const measure::Result<measure::StaffSymbols> loose_result =
+        measure::read_staff_symbols(crop, loose);
+    REQUIRE(loose_result);
+    std::string debug;
+    for (const measure::Evidence& ev : loose_result.value().evidence) {
+        debug += ev.kind + "@" + std::to_string(ev.box.y) + " ";
+    }
+    for (const measure::NoteHead& head : loose_result.value().noteheads) {
+        debug += "H(" + std::to_string(head.cx) + "," + std::to_string(head.cy) + ") ";
+    }
+    INFO("debug: " + debug);
+    CHECK(has_head_near(loose_result.value(), cx, cy, 3.0));
+
+    measure::StaffSymbolOptions strict;
+    strict.noteheads.off_staff_max_gap_deg = 2.5;
+    strict.noteheads.off_staff_min_evidence = 0.0;
+    const measure::Result<measure::StaffSymbols> rejected =
+        measure::read_staff_symbols(crop, strict);
+    REQUIRE(rejected);
+    CHECK_FALSE(has_head_near(rejected.value(), cx, cy, 3.0));
+}
+
+TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出", "[measure][staff][offstaff]") {
     common::Image image = blank_image();
     draw_staff(image);
     const double cx = 200.0;
@@ -148,8 +193,7 @@ TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出",
     CHECK(has_head_near(read.value(), cx, cy));
 }
 
-TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头",
-          "[measure][staff][rescue]") {
+TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头", "[measure][staff][rescue]") {
     common::Image image = blank_image();
     draw_staff(image);
     const int top = kStaffTop + 5;
@@ -205,4 +249,28 @@ TEST_CASE("head scan: 洞被斜线切成两块时按两块面积之和验收", "
         measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
+}
+
+TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC 门", "[measure][staff][whole]") {
+    headscan::CandidateEval whole;
+    whole.measured_width = 41;
+    whole.measured_height = 22;
+    whole.coverage = 0.924;
+    whole.ellipse_area = 1000.0;
+    whole.enclosed_area = 210.0;
+    whole.hole_stats.aspect = 1.88;
+    whole.hole_stats.circularity = 0.70;
+    whole.hole_stats.centroid_offset = 3.9;
+    CHECK(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+
+    whole.hole_stats.circularity = 0.40; // 梁间白隙的近条状洞
+    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+    whole.hole_stats.circularity = 0.70;
+    whole.measured_width = 20; // 洞心偏移超过 0.1 个头宽
+    whole.hole_stats.centroid_offset = 4.0;
+    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+
+    whole.measured_width = 41;
+    whole.hole_stats.centroid_offset = 0.5;
+    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowSmall));
 }

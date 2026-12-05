@@ -177,3 +177,17 @@ TEST_CASE("connector: 折线轨迹（非平滑弧）被平滑性闸剔除", "[me
                                                   make_head(140.0f, 105.0f, 3, -1)};
     CHECK(detect(canvas, heads).empty());
 }
+
+TEST_CASE("connector: 低音长 slur 端点低于符头中心也能收", "[measure][staff][connector]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    // 模拟 M67：弧画在谱表下方，两端比符头中心低 1–2deg；固定 2.5deg ROI/0.8deg
+    // 端点容差会把整条弧拒掉。
+    canvas.arc(52, 145, 128, 125, 10.0);
+    const std::vector<measure::NoteHead> heads = {make_head(40.0f, 120.0f, 5, -1),
+                                                  make_head(140.0f, 100.0f, 3, -1)};
+    const std::vector<measure::ConnectorMark> connectors = detect(canvas, heads);
+    REQUIRE(connectors.size() == 1);
+    CHECK(connectors[0].kind == "slur");
+    CHECK(connectors[0].points.back().y > 100.0f);
+}

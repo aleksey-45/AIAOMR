@@ -14,7 +14,10 @@ cv::Scalar parse_hex_color_uncached(std::string_view hex) {
     if (!hex.empty() && hex.front() == '#') {
         hex.remove_prefix(1);
     }
-    if (hex.size() != 6) {
+    const auto is_hex_digit = [](char ch) {
+        return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+    };
+    if (hex.size() != 6 || !std::all_of(hex.begin(), hex.end(), is_hex_digit)) {
         return cv::Scalar(255, 255, 255);
     }
     const auto channel = [&hex](int offset) {

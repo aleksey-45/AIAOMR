@@ -1,0 +1,136 @@
+// 跨小节 tie：相邻两格 staff 图拼接后补检，结果挂到右格（tie_in 所在小节）。
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "catch_amalgamated.hpp"
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+
+namespace common = aiaomr::common;
+namespace measure = aiaomr::measure;
+namespace skeleton = aiaomr::skeleton;
+
+namespace {
+
+constexpr int kCellWidth = 100;
+constexpr int kCellHeight = 130;
+constexpr double kDeg = 20.0;
+const std::vector<float> kStaffLines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
+
+// 左右两格的 staff 图：谱线 + 一个符头 + 一条跨格弧（弧跨 x=100 的格边界）。
+common::Image make_cell_image(int head_x, int head_y, bool draw_left, bool draw_right) {
+    common::Image image;
+    image.width = kCellWidth;
+    image.height = kCellHeight;
+    image.channels = 3;
+    image.pixels.assign(static_cast<std::size_t>(kCellWidth) * kCellHeight * 3, 255);
+    const auto put = [&image](int x, int y) {
+        if (x < 0 || x >= kCellWidth || y < 0 || y >= kCellHeight) {
+            return;
+        }
+        uint8_t* pixel = image.pixel(x, y);
+        pixel[0] = 0;
+        pixel[1] = 0;
+        pixel[2] = 0;
+    };
+    for (const float line : kStaffLines) {
+        const int y = static_cast<int>(std::lround(line));
+        for (int x = 0; x < kCellWidth; ++x) {
+            put(x, y);
+        }
+    }
+    for (int y = head_y - 5; y <= head_y + 5; ++y) {
+        for (int x = head_x - 7; x <= head_x + 7; ++x) {
+            const double dx = static_cast<double>(x - head_x) / 7.0;
+            const double dy = static_cast<double>(y - head_y) / 5.0;
+            if (dx * dx + dy * dy <= 1.0) {
+                put(x, y);
+            }
+        }
+    }
+    // 弧：全局 x 跨度 60..140（左格 60..99、右格 0..40），跨 x=100 的格边界；
+    // 两端在 y=72，中间上拱 6px（约 0.3deg），两端各贴一个符头。
+    for (int x = 0; x < kCellWidth; ++x) {
+        const double global_x = draw_left ? static_cast<double>(x) : kCellWidth + x;
+        if (global_x < 60.0 || global_x > 140.0) {
+            continue;
+        }
+        const double t = (global_x - 60.0) / 80.0;
+        const double y = 72.0 - 6.0 * std::sin(3.14159265358979323846 * t);
+        put(x, static_cast<int>(std::lround(y)));
+        put(x, static_cast<int>(std::lround(y)) + 1);
+    }
+    return image;
+}
+
+measure::NoteHead make_head(float cx, float cy) {
+    measure::NoteHead head;
+    head.cx = cx;
+    head.cy = cy;
+    head.box = common::Rect{static_cast<int>(cx) - 8, static_cast<int>(cy) - 6, 16, 12};
+    head.line_index = 3;
+    head.space_index = -1;
+    head.position = measure::NoteHeadPosition::kOnLine;
+    head.fill = measure::NoteHeadFill::kFilled;
+    head.width_deg = 1.0f;
+    head.height_deg = 0.7f;
+    return head;
+}
+
+skeleton::MeasureCrop make_crop(const common::Image& image, int page, int system, int x, int index) {
+    skeleton::MeasureCrop crop;
+    crop.page = page;
+    crop.system = system;
+    crop.index = index;
+    crop.deg = kDeg;
+    crop.image = image;
+    crop.staff_image = image;
+    crop.staff_local_box = common::Rect{0, 0, image.width, image.height};
+    crop.box = common::Rect{x, 0, image.width, image.height};
+    crop.staff_lines = kStaffLines;
+    return crop;
+}
+
+} // namespace
+
+TEST_CASE("cross measure: 跨格 tie 挂到右格并换算局部坐标", "[measure][staff][cross]") {
+    const common::Image left = make_cell_image(60, 100, true, false);
+    const common::Image right = make_cell_image(40, 100, false, true);
+    std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
+                                                make_crop(right, 0, 0, kCellWidth, 1)};
+    std::vector<measure::StaffSymbols> symbols(2);
+    symbols[0].noteheads = {make_head(60.0f, 100.0f)};
+    symbols[1].noteheads = {make_head(40.0f, 100.0f)};
+
+    measure::complete_cross_measure_connectors(crops, symbols);
+
+    REQUIRE(symbols[0].connectors.empty());
+    REQUIRE(symbols[1].connectors.size() == 1);
+    const measure::ConnectorMark& connector = symbols[1].connectors.front();
+    CHECK(connector.kind == "tie");
+    CHECK(connector.from_head == -1); // 左端不属于右格
+    CHECK(connector.to_head == 0);
+    CHECK(connector.box.x < kCellWidth);
+    for (const common::PointF& point : connector.points) {
+        CHECK(point.x < kCellWidth);
+    }
+}
+
+TEST_CASE("cross measure: 不同系统的格不拼接", "[measure][staff][cross]") {
+    const common::Image left = make_cell_image(60, 100, true, false);
+    const common::Image right = make_cell_image(40, 100, false, true);
+    std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0),
+                                                make_crop(right, 0, 1, kCellWidth, 1)};
+    std::vector<measure::StaffSymbols> symbols(2);
+    symbols[0].noteheads = {make_head(60.0f, 100.0f)};
+    symbols[1].noteheads = {make_head(40.0f, 100.0f)};
+
+    measure::complete_cross_measure_connectors(crops, symbols);
+
+    CHECK(symbols[0].connectors.empty());
+    CHECK(symbols[1].connectors.empty());
+}

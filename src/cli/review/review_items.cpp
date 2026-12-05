@@ -212,6 +212,25 @@ common::ReviewItem connector_review_item(const measure::ConnectorMark& connector
     return item;
 }
 
+common::ReviewItem staff_slide_review_item(const measure::StaffSlide& slide, int dx, int dy) {
+    common::ReviewItem item;
+    // 与 TAB 旁的 `slide`（kind=slide）区分：staff 侧滑线是五线谱墨迹符号。
+    item.kind = "staff_slide";
+    item.color = "#FFD400";
+    item.label = "";
+    item.bbox = offset_rect(slide.box, common::Rect{dx, dy, 0, 0});
+    if (slide.points.size() >= 2) {
+        std::vector<common::PointF> points;
+        points.reserve(slide.points.size());
+        for (const common::PointF& point : slide.points) {
+            points.push_back(
+                common::PointF{point.x + static_cast<float>(dx), point.y + static_cast<float>(dy)});
+        }
+        item.polyline = std::move(points);
+    }
+    return item;
+}
+
 // 行重排后的坐标平移：bbox 与全部几何折线/多边形一起平移。
 void translate_review_item(common::ReviewItem& item, int dx, int dy) {
     item.bbox.x += dx;
