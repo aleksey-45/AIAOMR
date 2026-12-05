@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -25,9 +26,10 @@ struct ExpectedCell {
     std::map<std::string, int> rests;
 };
 
-std::vector<skeleton::MeasureCrop> load_crops(const fs::path& unit_dir) {
+std::vector<skeleton::MeasureCrop> load_crops_uncached(const fs::path& unit_dir) {
     std::vector<skeleton::MeasureCrop> crops;
-    const auto skeleton_json = common::parse_json_file(unit_dir / "dump" / "skeleton" / "skeleton.json");
+    const auto skeleton_json =
+        common::parse_json_file(unit_dir / "dump" / "skeleton" / "skeleton.json");
     if (!skeleton_json) {
         return crops;
     }
@@ -64,20 +66,19 @@ std::vector<skeleton::MeasureCrop> load_crops(const fs::path& unit_dir) {
             } else if (kind == "tab" && crop.tab_lines.empty()) {
                 const int tab_top = crop.tab_box.y > 0 ? crop.tab_box.y : 0;
                 for (const auto& line : row.at("lines")) {
-                    crop.tab_lines.push_back(line.get<float>() -
-                                             static_cast<float>(crop.box.y) -
+                    crop.tab_lines.push_back(line.get<float>() - static_cast<float>(crop.box.y) -
                                              static_cast<float>(tab_top));
                 }
             }
         }
-        const fs::path image_path =
-            unit_dir / "dump" / "skeleton" / ("measure_" + std::to_string(crop.index) + ".crop.png");
+        const fs::path image_path = unit_dir / "dump" / "skeleton" /
+                                    ("measure_" + std::to_string(crop.index) + ".crop.png");
         const auto image = common::decode_image(image_path);
         if (image) {
             crop.image = image.value();
         }
-        const fs::path staff_path =
-            unit_dir / "dump" / "skeleton" / ("measure_" + std::to_string(crop.index) + ".staff.png");
+        const fs::path staff_path = unit_dir / "dump" / "skeleton" /
+                                    ("measure_" + std::to_string(crop.index) + ".staff.png");
         if (const auto staff = common::decode_image(staff_path); staff) {
             crop.staff_image = staff.value();
         }
@@ -93,7 +94,7 @@ std::vector<skeleton::MeasureCrop> load_crops(const fs::path& unit_dir) {
     return crops;
 }
 
-std::map<int, ExpectedCell> load_expected(const fs::path& unit_dir) {
+std::map<int, ExpectedCell> load_expected_uncached(const fs::path& unit_dir) {
     std::map<int, ExpectedCell> expected;
     const auto json = common::parse_json_file(unit_dir / "expected.json");
     if (!json) {
@@ -114,7 +115,49 @@ std::map<int, ExpectedCell> load_expected(const fs::path& unit_dir) {
     return expected;
 }
 
-}  // namespace
+// 同一 suite 里 5 个用例共享 fixture：裁片/期望只解码一次，staff 识别每格只跑一次。
+const std::vector<skeleton::MeasureCrop>& load_crops(const fs::path& unit_dir) {
+    static std::map<std::string, std::vector<skeleton::MeasureCrop>> cache;
+    const std::string key = unit_dir.string();
+    const auto found = cache.find(key);
+    if (found != cache.end()) {
+        return found->second;
+    }
+    return cache.emplace(key, load_crops_uncached(unit_dir)).first->second;
+}
+
+const std::map<int, ExpectedCell>& load_expected(const fs::path& unit_dir) {
+    static std::map<std::string, std::map<int, ExpectedCell>> cache;
+    const std::string key = unit_dir.string();
+    const auto found = cache.find(key);
+    if (found != cache.end()) {
+        return found->second;
+    }
+    return cache.emplace(key, load_expected_uncached(unit_dir)).first->second;
+}
+
+struct CachedSymbols {
+    std::optional<measure::StaffSymbols> value;
+    std::optional<common::Error> error;
+};
+
+const CachedSymbols& cached_symbols(const skeleton::MeasureCrop& crop) {
+    static std::map<const skeleton::MeasureCrop*, CachedSymbols> cache;
+    const auto found = cache.find(&crop);
+    if (found != cache.end()) {
+        return found->second;
+    }
+    CachedSymbols entry;
+    auto result = measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
+    if (result) {
+        entry.value = result.take();
+    } else {
+        entry.error = result.error();
+    }
+    return cache.emplace(&crop, std::move(entry)).first->second;
+}
+
+} // namespace
 
 TEST_CASE("staff fixture: 真实页横梁层数与跨 stem 贡献", "[measure][staff][beams][fixture]") {
     const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
@@ -138,15 +181,14 @@ TEST_CASE("staff fixture: 真实页横梁层数与跨 stem 贡献", "[measure][s
             if (!unit.is_directory()) {
                 continue;
             }
-            const auto crops = load_crops(unit.path());
+            const auto& crops = load_crops(unit.path());
             for (const auto& crop : crops) {
                 if (crop.multi_rest_count > 1) {
                     continue;
                 }
-                const auto symbols =
-                    measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
-                REQUIRE(symbols.ok());
-                const auto& data = symbols.value();
+                const CachedSymbols& symbols = cached_symbols(crop);
+                REQUIRE_FALSE(symbols.error.has_value());
+                const auto& data = *symbols.value;
                 total_beams += static_cast<int>(data.beams.size());
                 total_stems += static_cast<int>(data.stems.size());
                 for (const auto& stem : data.stems) {
@@ -209,8 +251,8 @@ TEST_CASE("staff fixture: P+hanabi 真图骨架上的符头数和空心/实心",
             if (!unit.is_directory()) {
                 continue;
             }
-            const auto expected = load_expected(unit.path());
-            const auto crops = load_crops(unit.path());
+            const auto& expected = load_expected(unit.path());
+            const auto& crops = load_crops(unit.path());
             std::map<int, const skeleton::MeasureCrop*> by_index;
             for (const auto& crop : crops) {
                 by_index[crop.index] = &crop;
@@ -225,12 +267,11 @@ TEST_CASE("staff fixture: P+hanabi 真图骨架上的符头数和空心/实心",
                 if (crop.multi_rest_count > 1) {
                     continue;
                 }
-                const auto symbols =
-                    measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
-                REQUIRE(symbols.ok());
+                const CachedSymbols& symbols = cached_symbols(crop);
+                REQUIRE_FALSE(symbols.error.has_value());
                 int actual = 0;
                 int actual_long = 0;
-                for (const auto& head : symbols.value().noteheads) {
+                for (const auto& head : symbols.value->noteheads) {
                     ++actual;
                     if (head.fill == measure::NoteHeadFill::kHollow) {
                         ++actual_long;
@@ -263,8 +304,8 @@ TEST_CASE("staff fixture: P+hanabi skeleton truth 的格数与多小节展开", 
             if (!unit.is_directory()) {
                 continue;
             }
-            const auto expected = load_expected(unit.path());
-            const auto crops = load_crops(unit.path());
+            const auto& expected = load_expected(unit.path());
+            const auto& crops = load_crops(unit.path());
             std::map<int, const skeleton::MeasureCrop*> by_index;
             for (const auto& crop : crops) {
                 by_index[crop.index] = &crop;
@@ -284,19 +325,27 @@ namespace {
 
 std::string rest_kind_name(measure::RestKind kind) {
     switch (kind) {
-        case measure::RestKind::kWhole: return "whole";
-        case measure::RestKind::kHalf: return "half";
-        case measure::RestKind::kQuarter: return "quarter";
-        case measure::RestKind::kEighth: return "8th";
-        case measure::RestKind::kSixteenth: return "16th";
-        case measure::RestKind::kThirtySecond: return "32nd";
-        case measure::RestKind::kSixtyFourth: return "64th";
-        case measure::RestKind::kUnknown: return "unknown";
+    case measure::RestKind::kWhole:
+        return "whole";
+    case measure::RestKind::kHalf:
+        return "half";
+    case measure::RestKind::kQuarter:
+        return "quarter";
+    case measure::RestKind::kEighth:
+        return "8th";
+    case measure::RestKind::kSixteenth:
+        return "16th";
+    case measure::RestKind::kThirtySecond:
+        return "32nd";
+    case measure::RestKind::kSixtyFourth:
+        return "64th";
+    case measure::RestKind::kUnknown:
+        return "unknown";
     }
     return "unknown";
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "[measure][fixture]") {
     const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
@@ -312,8 +361,8 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
         if (!unit.is_directory()) {
             continue;
         }
-        const auto expected = load_expected(unit.path());
-        const auto crops = load_crops(unit.path());
+        const auto& expected = load_expected(unit.path());
+        const auto& crops = load_crops(unit.path());
         std::map<int, const skeleton::MeasureCrop*> by_index;
         for (const auto& crop : crops) {
             by_index[crop.index] = &crop;
@@ -356,9 +405,9 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
             }
             (void)truth;
         }
-        const double column_f1 =
-            expected_columns == 0 ? 1.0
-                                  : 2.0 * actual_columns / (actual_columns + expected_columns);
+        const double column_f1 = expected_columns == 0
+                                     ? 1.0
+                                     : 2.0 * actual_columns / (actual_columns + expected_columns);
         const double note_f1 =
             expected_notes == 0 ? 1.0 : 2.0 * actual_notes / (actual_notes + expected_notes);
         CHECK(column_f1 >= 0.99);
@@ -389,15 +438,14 @@ TEST_CASE("staff fixture: 小节内临时记号与附点", "[measure][staff][acc
             if (!unit.is_directory()) {
                 continue;
             }
-            const auto crops = load_crops(unit.path());
+            const auto& crops = load_crops(unit.path());
             for (const auto& crop : crops) {
                 if (crop.multi_rest_count > 1) {
                     continue;
                 }
-                const auto symbols =
-                    measure::read_staff_symbols(crop, measure::StaffSymbolOptions{});
-                REQUIRE(symbols.ok());
-                const auto& data = symbols.value();
+                const CachedSymbols& symbols = cached_symbols(crop);
+                REQUIRE_FALSE(symbols.error.has_value());
+                const auto& data = *symbols.value;
                 for (const auto& accidental : data.accidentals) {
                     ++total_accidentals;
                     CHECK(accidental.box.width > 0);
@@ -405,23 +453,22 @@ TEST_CASE("staff fixture: 小节内临时记号与附点", "[measure][staff][acc
                     CHECK(accidental.center_x >= accidental.box.x);
                     CHECK(accidental.center_x <= accidental.box.x1());
                     REQUIRE(accidental.notehead_index >= 0);
-                    REQUIRE(accidental.notehead_index <
-                            static_cast<int>(data.noteheads.size()));
+                    REQUIRE(accidental.notehead_index < static_cast<int>(data.noteheads.size()));
                     ++associated_accidentals;
-                    const auto& head = data.noteheads[static_cast<std::size_t>(
-                        accidental.notehead_index)];
+                    const auto& head =
+                        data.noteheads[static_cast<std::size_t>(accidental.notehead_index)];
                     // 只能在符头左侧检出：整框在符头中心左侧。
                     CHECK(accidental.box.x1() <= head.cx + 1.0f);
                     switch (accidental.kind) {
-                        case measure::AccidentalKind::kSharp:
-                            ++total_sharp;
-                            break;
-                        case measure::AccidentalKind::kFlat:
-                            ++total_flat;
-                            break;
-                        case measure::AccidentalKind::kNatural:
-                            ++total_natural;
-                            break;
+                    case measure::AccidentalKind::kSharp:
+                        ++total_sharp;
+                        break;
+                    case measure::AccidentalKind::kFlat:
+                        ++total_flat;
+                        break;
+                    case measure::AccidentalKind::kNatural:
+                        ++total_natural;
+                        break;
                     }
                 }
                 for (const auto& dot : data.dots) {
