@@ -87,67 +87,175 @@ ScanBuffers allocate_scan_buffers(const cv::Mat& ink_roi,
 }
 
 // 模板族匹配 → 过阈值点 → 稀疏局部极大/ink_fraction 过滤 → 逐候选复核。
+// 大裁片先在 1/2 分辨率上找候选峰，再回全分辨率在峰附近做一次小 ROI 匹配；
+// 小裁片保持原来的全分辨率路径。两种路径的候选都走同一套过滤/复核。
+struct HeadCandidate {
+    cv::Rect patch;
+    float ncc{0.0f};
+};
+
+std::vector<HeadCandidate> collect_coarse_candidates(const CandidateContext& context,
+                                                     const HeadTemplate& head_template,
+                                                     const cv::Mat& ink_half,
+                                                     const cv::Rect& content, int window,
+                                                     double* match_ms) {
+    std::vector<HeadCandidate> candidates;
+    constexpr double kCoarseNccMin = 0.45;
+    constexpr int kMaxCoarsePeaks = 64;
+    cv::Mat templ_half;
+    cv::resize(head_template.image, templ_half,
+               cv::Size(std::max(3, (head_template.image.cols + 1) / 2),
+                        std::max(3, (head_template.image.rows + 1) / 2)),
+               0.0, 0.0, cv::INTER_AREA);
+    if (templ_half.rows >= ink_half.rows || templ_half.cols >= ink_half.cols) {
+        return candidates;
+    }
+    cv::Mat response;
+    const auto started = std::chrono::steady_clock::now();
+    cv::matchTemplate(ink_half, templ_half, response, cv::TM_CCOEFF_NORMED);
+    *match_ms +=
+        std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started)
+            .count();
+
+    cv::Mat thresholded;
+    cv::compare(response, cv::Scalar(kCoarseNccMin), thresholded, cv::CMP_GT);
+    const int half = std::max(1, window / 2);
+    cv::Mat kernel = cv::getStructuringElement(cv::MORPH_RECT, cv::Size(half | 1, half | 1));
+    cv::Mat dilated;
+    cv::dilate(response, dilated, kernel, cv::Point(-1, -1), 1, cv::BORDER_CONSTANT,
+               cv::Scalar(-1e9f));
+    cv::Mat local_max;
+    cv::compare(response, dilated, local_max, cv::CMP_GE);
+    cv::Mat peaks;
+    cv::bitwise_and(thresholded, local_max, peaks);
+    std::vector<cv::Point> points;
+    cv::findNonZero(peaks, points);
+    if (context.stats != nullptr) {
+        context.stats->thresholded += static_cast<int>(points.size());
+    }
+    if (points.empty()) {
+        return candidates;
+    }
+    std::sort(points.begin(), points.end(),
+              [&response](const cv::Point& left, const cv::Point& right) {
+                  return response.at<float>(left) > response.at<float>(right);
+              });
+    if (static_cast<int>(points.size()) > kMaxCoarsePeaks) {
+        points.resize(kMaxCoarsePeaks);
+    }
+    const int w = head_template.image.cols;
+    const int h = head_template.image.rows;
+    for (const cv::Point& point : points) {
+        if (context.stats != nullptr) {
+            ++context.stats->local_max;
+        }
+        const int anchor_x = content.x + point.x * 2;
+        const int anchor_y = content.y + point.y * 2;
+        const int sx = std::clamp(anchor_x - 2, 0, std::max(0, context.ink.cols - w));
+        const int sy = std::clamp(anchor_y - 2, 0, std::max(0, context.ink.rows - h));
+        const int sw = std::min(context.ink.cols - sx, w + 4);
+        const int sh = std::min(context.ink.rows - sy, h + 4);
+        if (sw < w || sh < h) {
+            continue;
+        }
+        const cv::Mat search = context.ink(cv::Rect(sx, sy, sw, sh));
+        cv::Mat refined;
+        cv::matchTemplate(search, head_template.image, refined, cv::TM_CCOEFF_NORMED);
+        double max_score = 0.0;
+        cv::Point max_loc;
+        cv::minMaxLoc(refined, nullptr, &max_score, nullptr, &max_loc);
+        if (max_score < 0.50) {
+            continue;
+        }
+        candidates.push_back(HeadCandidate{cv::Rect(sx + max_loc.x, sy + max_loc.y, w, h),
+                                           static_cast<float>(max_score)});
+    }
+    return candidates;
+}
+
 std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
                                 const cv::Rect& content, ScanBuffers& buffers) {
     std::vector<Hit> hits;
     constexpr double kNccMin = 0.45;
+    const bool use_coarse = ink_roi.cols >= 64 && ink_roi.rows >= 48;
+    cv::Mat ink_half;
+    if (use_coarse) {
+        cv::resize(ink_roi, ink_half,
+                   cv::Size(std::max(1, ink_roi.cols / 2), std::max(1, ink_roi.rows / 2)), 0.0, 0.0,
+                   cv::INTER_AREA);
+    }
     for (const HeadTemplate& head_template : templates) {
         if (head_template.image.rows >= ink_roi.rows || head_template.image.cols >= ink_roi.cols) {
             continue;
         }
-        const cv::Rect out_rect(0, 0, ink_roi.cols - head_template.image.cols + 1,
-                                ink_roi.rows - head_template.image.rows + 1);
-        const auto match_started = std::chrono::steady_clock::now();
-        cv::Mat response = buffers.response_buf(out_rect);
-        cv::matchTemplate(ink_roi, head_template.image, response, cv::TM_CCOEFF_NORMED);
-        const double match_ms = std::chrono::duration<double, std::milli>(
-                                    std::chrono::steady_clock::now() - match_started)
-                                    .count();
-        if (head_template.group == TemplateGroup::kSolid) {
-            buffers.solid_ms += match_ms;
-        } else if (head_template.group == TemplateGroup::kHollowSmall) {
-            buffers.hollow_small_ms += match_ms;
+        std::vector<HeadCandidate> candidates;
+        if (use_coarse) {
+            double match_ms = 0.0;
+            candidates = collect_coarse_candidates(context, head_template, ink_half, content,
+                                                   buffers.window, &match_ms);
+            if (head_template.group == TemplateGroup::kSolid) {
+                buffers.solid_ms += match_ms;
+            } else if (head_template.group == TemplateGroup::kHollowSmall) {
+                buffers.hollow_small_ms += match_ms;
+            } else {
+                buffers.hollow_large_ms += match_ms;
+            }
         } else {
-            buffers.hollow_large_ms += match_ms;
+            const cv::Rect out_rect(0, 0, ink_roi.cols - head_template.image.cols + 1,
+                                    ink_roi.rows - head_template.image.rows + 1);
+            const auto match_started = std::chrono::steady_clock::now();
+            cv::Mat response = buffers.response_buf(out_rect);
+            cv::matchTemplate(ink_roi, head_template.image, response, cv::TM_CCOEFF_NORMED);
+            const double match_ms = std::chrono::duration<double, std::milli>(
+                                        std::chrono::steady_clock::now() - match_started)
+                                        .count();
+            if (head_template.group == TemplateGroup::kSolid) {
+                buffers.solid_ms += match_ms;
+            } else if (head_template.group == TemplateGroup::kHollowSmall) {
+                buffers.hollow_small_ms += match_ms;
+            } else {
+                buffers.hollow_large_ms += match_ms;
+            }
+            cv::Mat mask = buffers.mask_buf(out_rect);
+            cv::threshold(response, mask, kNccMin, 255, cv::THRESH_BINARY);
+            buffers.points.clear();
+            cv::findNonZero(mask, buffers.points);
+            if (context.stats != nullptr) {
+                context.stats->thresholded += static_cast<int>(buffers.points.size());
+            }
+            const int half = buffers.window / 2;
+            for (const cv::Point& point : buffers.points) {
+                const int x0 = std::max(0, point.x - half);
+                const int x1 = std::min(response.cols, point.x + half + 1);
+                const int y0 = std::max(0, point.y - half);
+                const int y1 = std::min(response.rows, point.y + half + 1);
+                float local_max = -1e9f;
+                for (int y = y0; y < y1; ++y) {
+                    const float* row = response.ptr<float>(y);
+                    for (int x = x0; x < x1; ++x) {
+                        local_max = std::max(local_max, row[x]);
+                    }
+                }
+                if (response.at<float>(point) < local_max - 1e-6f) {
+                    continue;
+                }
+                if (context.stats != nullptr) {
+                    ++context.stats->local_max;
+                }
+                candidates.push_back(
+                    HeadCandidate{cv::Rect(point.x + content.x, point.y + content.y,
+                                           head_template.image.cols, head_template.image.rows),
+                                  response.at<float>(point)});
+            }
         }
-        cv::Mat mask = buffers.mask_buf(out_rect);
-        cv::threshold(response, mask, kNccMin, 255, cv::THRESH_BINARY);
-        buffers.points.clear();
-        cv::findNonZero(mask, buffers.points);
-        if (context.stats != nullptr) {
-            context.stats->thresholded += static_cast<int>(buffers.points.size());
-        }
-        const int half = buffers.window / 2;
-        for (const cv::Point& point : buffers.points) {
-            const int left = point.x + content.x;
-            const int top = point.y + content.y;
-            const cv::Rect patch_rect(left, top, head_template.image.cols,
-                                      head_template.image.rows);
+        for (const HeadCandidate& candidate : candidates) {
+            const cv::Rect& patch_rect = candidate.patch;
             if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
                 patch_rect.br().y > context.ink.rows) {
                 continue;
             }
-            // 稀疏局部极大：只对过阈值的点检查邻域，避免全图 dilate + 全像素扫描。
-            const float score = response.at<float>(point);
-            const int x0 = std::max(0, point.x - half);
-            const int x1 = std::min(response.cols, point.x + half + 1);
-            const int y0 = std::max(0, point.y - half);
-            const int y1 = std::min(response.rows, point.y + half + 1);
-            float local_max = -1e9f;
-            for (int y = y0; y < y1; ++y) {
-                const float* row = response.ptr<float>(y);
-                for (int x = x0; x < x1; ++x) {
-                    local_max = std::max(local_max, row[x]);
-                }
-            }
-            if (score < local_max - 1e-6f) {
-                continue;
-            }
-            if (context.stats != nullptr) {
-                ++context.stats->local_max;
-            }
-
+            const float score = candidate.ncc;
             const cv::Mat patch = context.ink(patch_rect);
             const double ink_fraction = cv::mean(patch)[0];
             if (ink_fraction < 0.30 || ink_fraction > 0.88) {
@@ -155,7 +263,6 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             }
             // 空间去重：同一物理符头会被多个模板各命中一次，若附近已有同分或更高分的
             // 已接受候选，复核它也只会被 finalize 按 dedup 距离丢掉，直接跳过。
-            // 位置用 patch 中心近似（与 Hit.cx/cy 同一量级，仅用于距离判定）。
             const double dedup = 0.5 * context.deg;
             const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
             const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
