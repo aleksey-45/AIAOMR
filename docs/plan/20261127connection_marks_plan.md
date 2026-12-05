@@ -174,7 +174,29 @@ C++ 落点：`src/measure/tab/tab_digits.cpp` 现在用 `slide_height_ratio/slid
   8 条与 dump 一致（page_002:5 + page_003:3）。
 - 实现收敛：`edge_tol_deg=0.8`（gallery 弧端离符头框 0.7–0.78deg）；厚度用逐列墨迹中位
   （抗符头粘连）；v1 只输出两端都关联本格符头的弧，每符头对最多一条。
-- 未做：跨小节弧连接；slur 真实数据（全 corpus slur=0，画法已就绪）；hammer/pull。
+- 未做（2026-11-27 当时）：跨小节弧连接（12-05 已接入，见下）；slur 真实数据（GP truth 无 slur 字段，
+  detector 现已能检出谱表下方低音 slur，只记录不写 GP5）；hammer/pull。writers 目前只用本格内两端有
+  符头的 tie 弧，跨小节弧（另一端 -1）留到 M4 的跨小节链。
+
+**2026-12-05 状态：staff 侧滑线、跨小节 tie/slur、低音 slur 已实现，指标改为只测 staff。**
+- C++：`src/measure/staff/marks/slide_scan.*`（去谱线/符干/梁/尾 → 连通域直线拟合 → 贴符头才输出，
+  阈值进 `StaffSymbolOptions::Slides`）；`StaffSymbols.slides`、`staff.json` schema 5 计数；
+  滑线墨迹先检并从连音弧输入里抹掉，避免与 slur 粘连。
+- 跨小节：`src/measure/staff/cross_measure.cpp` 把同系统相邻两格 staff 图拼接补跑 connector scan，
+  只保留真正跨边界、两端分属两格的弧，挂到**右格**（`tie_in` 所在小节，另一端 head=-1）。
+  相邻判据按 deg（gap ≤ max(2px, 1.2deg)），因为 skeleton 的 measure box 之间有栏距；
+  实测 gallery bar54→55 检出（挂 cell55），night_dancer truth 6 条跨 bar tie 检出 5 条
+  （cell 9/35/72/78/80，cell 74 漏），da_shi/stay_with_me/yuai 也有跨格弧检出。
+- slur：connector scan 放宽谱表下方 ROI（5deg）与端点 y 容差（3deg），并加
+  `height*1.2 <= width` 的横扁闸；da_shi M63/M71/M172 三条低音 slur 检出（V 无 slur truth，记录）。
+- 指标：`staff_tie_arcs` 的 actual 只数**本格内**弧（跨小节弧不混入），truth 无 tie 标注的单元记
+  pending 而不是 fail；新增 `staff.gp5_marks`（record-only，actual 只取 staff 检测结果，不从 TAB 借数）；
+  V 的 slide 差异只记录。实测：gallery tie 8/8；old_man staff slide 检出 7 条（truth 只标 m32 的 2 条，
+  gp5_marks 记 1/2）；hanabi tie 53/56（三个 cell 漏 1）、slide 1 条（V truth 无此数据，记录）。
+- 测试：`test_slide_scan`（4 例：贴头检出/远离不检/角度闸/实心块剔除）、
+  `test_cross_measure`（跨格挂右格 + 坐标换算；不同系统不拼接）。
+- 明确不做：TAB tied/slide 不再回填 staff 占位几何（会把"staff 漏检"测成"通过"）；跨小节弧的
+  逐格归属差保留在记录项。 
 
 原计划（保留）：1. **TAB slide（本轮最后一步的最小闭环）**
    - config：新增 `tab_slide` 阈值组（angle/length/gap/overlap），旧的 `slide_height_ratio/

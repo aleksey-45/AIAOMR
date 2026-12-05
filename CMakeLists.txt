@@ -13,6 +13,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+# PCH 默认开：只影响编译速度，不改源码/头文件/层依赖；要 A/B 时 -DAIAOMR_ENABLE_PCH=OFF。
+option(AIAOMR_ENABLE_PCH "Precompile common/json + OpenCV headers for heavy targets" ON)
+
 if(MSVC)
     # VS generator 默认按工程并行；/MP 让同一工程内的多个 .cpp 也并行编译。
     # Ninja 已经按 -j 并行，叠加 /MP 只会产生嵌套并发，故仅 VS generator 启用。
@@ -29,6 +32,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CTest)
 include(Dependencies)
 include(Helpers)
+include(Pch)
 
 add_subdirectory(src/common)
 add_subdirectory(src/recognition)

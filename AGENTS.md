@@ -33,7 +33,11 @@ PyGuitarPro 只作 dev 测试 oracle（不进运行链）。
 当前处于 M3（measure）：TAB 读谱已通过 assessment 硬门；staff 子阶段在读五线谱休止/符头/符干/横梁，
 符尾 1–3 钩已接入（gallery S02 20 flags/36 hooks）；休止四/八/十六/三十二分已改由模板产出
 （形态学钩族已删除，64 分待做）；小节内临时记号 ♯/♭/♮（真实字形模板匹配）与附点已接入
-（docs/plan/20261124accidental_dot_plan.md）；节奏（时值/Beat）暂停，待重新设计。下一步按 outline §5：
+（docs/plan/20261124accidental_dot_plan.md）；TAB 滑音斜线（`tab_slide_notes` P 硬门）、五线谱
+tie/slur 弧（含同系统跨小节拼接补检、谱表下方低音 slur）与 staff 侧滑音斜线已接入
+（docs/plan/20261127connection_marks_plan.md）；节奏（时值/Beat）暂停，待重新设计。writers 装配已改为
+“TAB 或 staff 任一侧有证据就写音符”：缺时值按四分音符、缺音高用 staff 谱面音高换算弦/品，兜底逐条标
+lossy/warning（docs/spec/gp5_format_notes.md §11）。下一步按 outline §5：
 M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M5 V/S。
 
 不要把旧版数字当新仓库验收：旧精度/耗时依赖已归档的 `archive/out/`（本地，不入库），新基线必须自己重冻（outline §1.1、§5）。
@@ -72,7 +76,9 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 - **V 类语料不入库**：`assessment/V/`（视频截图）可能涉及著作权，已被 `.gitignore` 排除；只在本地评估，不 `git add`。
 - **不把原始高分辨率整页发给 AI**：recognition 只发降采样缩略图（默认长边 ≤1600、≤1.2 MP）；
   其它层不送图；AI 不生成 IR、不写文件。
-- **不猜**：判不准返回 `Abstain{reason}`；程序不补音符、不补休止、不猜时值。
+- **不猜**：识别/measure 层判不准返回 `Abstain{reason}`，不补音符、不补休止、不猜时值；
+  writers 装配层只有一侧证据（TAB 或 staff）时允许按默认时值/谱面音高兜底写出，但必须逐条标
+  lossy/warning（不静默，见 docs/architecture/outline.md §1.6）。
 - 不用 GPU；不引入 AGPL 依赖、`homr`/`oemer`/`Audiveris`；新依赖必须先征得同意并写进 outline §4。
 - 测试默认离线：AI 用 `--provider stub` 回放；测试不得发真实网络请求。
 - 不使用/不提交 `out/`、`.venv/`、模型响应/密钥、二进制产物；不把 key 写进配置/日志/fixture。

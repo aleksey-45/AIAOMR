@@ -10,6 +10,7 @@ target_link_libraries(aiaomr_common
     PUBLIC aiaomr_json aiaomr_toml
     PRIVATE aiaomr_opencv
 )
+aiaomr_enable_pch(aiaomr_common)
 
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_COMMON_TEST_SOURCES CONFIGURE_DEPENDS

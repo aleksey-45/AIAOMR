@@ -43,8 +43,8 @@ $env:PYTHONPATH = "python"
 ## 2. 日常构建（推荐）
 
 ```powershell
-# 第一次或 CMakeLists 变更后
-cmake --preset dev-ninja
+# 第一次或 CMakeLists 变更后：先切 UTF-8 代码页再 configure，修 /showIncludes 依赖
+.\tools\configure_dev.ps1
 
 # 只构建 CLI；不要默认构建全部测试
 cmake --build --preset dev-cli -j 20
@@ -59,7 +59,31 @@ ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
 
 `dev-ninja` 是单配置 Release 构建，输出在 `build/ninja/`，已被 `.gitignore` 忽略。
 
+`configure_dev.ps1` 只做两件事：`chcp 65001` + `cmake --preset dev-ninja`。中文 VS 下
+cl 的 `/showIncludes` 与 CMake 生成的 `msvc_deps_prefix` 代码页不一致时，Ninja 会把头文件
+依赖记成 `#deps 0`，改头不重编；UTF-8 代码页下 configure 才能记对依赖。
+必须在 Developer PowerShell 里跑（需要 `cmake`/`cl` 在 PATH）。
+**修复前配置过的旧 `build/` 目录要重配一次**：普通 reconfigure 不会重写旧前缀，用
+`.\tools\configure_dev.ps1 -Clean` 删掉 preset 的 build 目录后重配（之后全量重建一次）。
+
 **日常不要运行** `cmake --build build --config Release`（不带 `--target`），它会把 6 个测试 exe 全部链接一遍。
+
+### 2.1 PCH（默认开启）
+
+`AIAOMR_ENABLE_PCH`（默认 `ON`）给各层库和 CLI 预编译固定大头：所有 target 都带的
+`common/api.hpp`（含 nlohmann/json），图像层再加 OpenCV `core/imgproc`。
+它只改构建配置，不改源码、public 头或层依赖。
+
+```powershell
+# 关掉做 A/B（同一份源码，只差 PCH）
+chcp 65001
+cmake -S . -B build/nopch -G Ninja -DCMAKE_BUILD_TYPE=Release -DAIAOMR_ENABLE_PCH=OFF
+ninja -C build/nopch aiaomr -j 20
+```
+
+代价：每个 target 一份 PCH（约 190–230 MB，7 个 target 合计约 1.5 GB）；改
+`common/api.hpp` 时 PCH 先重建 2–4 s。本机实测全量 CLI 从 81 s 降到 33–53 s（取决于后台负载），
+改一个 measure `.cpp` 从 3.9 s 降到 2.1 s（§6）。
 
 ## 3. VS generator（需要调试器时）
 
@@ -115,21 +139,27 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 
 ## 6. 实测速度（本机 20 核）
 
-| 场景 | VS generator | Ninja |
-|---|---:|---:|
-| 无改动 | 4.9 s | 0.4 s（已有 vcvars 环境） |
-| 改一个 `.cpp` 后构建 CLI | 7.8 s | 6.6 s |
-| 全量 CLI（114 步） | — | 44 s |
+同一份源码、同一台机器；`-j 20`；PCH 列是 `AIAOMR_ENABLE_PCH=ON`（默认）。
 
-结论：**Ninja + 只构建目标** 收益最大；改一个文件时编译本身仍受限，靠 PCH 才能继续降。
+| 场景 | 无 PCH | PCH |
+|---|---:|---:|
+| 无改动 | 0.3 s | 0.3 s |
+| 改一个 measure `.cpp` 后构建 CLI | 3.9 s | 2.1 s |
+| 全量 CLI（210 个 TU） | 80.8 s | **33–53 s** |
+| measure 库单 TU 平均（全量并行时） | 7.5 s | 2.3 s |
+
+7 个 PCH 每个构建 2.6–4.4 s、190–229 MB；这笔一次性成本已包含在上表全量里。
+
+结论：**Ninja + 只构建目标 + PCH** 是当前最快的日常组合；改一个文件剩下约 1.4 s 是
+测 measure 库链接 + CLI 链接，编译本身已不是主要成本。
 
 ## 7. 排错
 
 | 现象 | 处理 |
 |---|---|
-| `ninja` 卡住/无输出 | 确认用的是 VS 自带 ninja，不是 pip 版；重新 `cmake --preset dev-ninja` |
-| 改了头文件但依赖它的 `.cpp` 没重编（中文 VS 的 `/showIncludes` 前缀 “注意: 包含文件:” 不被 Ninja 识别，规则里的 `msvc_deps_prefix` 是乱码） | 删掉对应目标的 obj/整个 `build/ninja/src` 后重建；或把 VS 装英文语言包后用英文 MSVC |
-| 新增 `.cpp` 没被编译 | `CONFIGURE_DEPENDS` 的 glob 需要重新 configure：`cmake --preset dev-ninja` |
+| `ninja` 卡住/无输出 | 确认用的是 VS 自带 ninja，不是 pip 版；重新 `.\tools\configure_dev.ps1` |
+| 改了头文件但依赖它的 `.cpp` 没重编（规则里的 `msvc_deps_prefix` 与 cl 输出代码页不一致，Ninja 记成 `#deps 0`） | 用 `.\tools\configure_dev.ps1` 重新 configure（UTF-8 代码页）；修复前配置的旧 `build/` 目录先删掉重配。不要只删 obj |
+| 新增 `.cpp` 没被编译 | `CONFIGURE_DEPENDS` 的 glob 需要重新 configure：`.\tools\configure_dev.ps1` |
 | 链接不到 runtime DLL | 用目标自带的 `aiaomr_copy_runtime_dlls`；或把 `third_party/opencv/build/x64/vc16/bin` 加 PATH |
 | `staff_dump` 写文件失败 | 系统 TMP 不可写；按 §5 改 `TMP/TEMP` |
 | 改了 CMakeLists 后行为怪 | 删对应 build 目录重配；不要手改 `CMakeCache.txt` |
@@ -137,9 +167,10 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 
 ## 8. 未采用的优化
 
-- **PCH**：能降单 TU 时间，但会增加 CMake 复杂度；未实测前不默认开启。
 - **ccache/sccache**：本机未安装；对“改一个文件”的增量帮助有限，只适合全量重建/切分支。
 - **Unity build**：全量更快、增量更慢，且会掩盖 include 问题；不作为日常默认。
+- **把 json 完整头移出公共头**：能用，但会动 public API 的 include 结构；当前 PCH 已覆盖
+  这部分成本，暂不为此改层接口。
 
 ## 9. 提交前最小检查
 
@@ -154,3 +185,4 @@ python tools/check_tidy.py       # 可选、非阻塞：对改动 .cpp 跑 clang
 ```
 
 只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。
+

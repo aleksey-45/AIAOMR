@@ -4,6 +4,7 @@ list(FILTER AIAOMR_MEASURE_SOURCES EXCLUDE REGEX "/tests/")
 add_library(aiaomr_measure STATIC ${AIAOMR_MEASURE_SOURCES})
 target_include_directories(aiaomr_measure PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_link_libraries(aiaomr_measure PUBLIC aiaomr_skeleton PRIVATE aiaomr_opencv)
+aiaomr_enable_pch(aiaomr_measure OPENCV)
 
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_MEASURE_TEST_SOURCES CONFIGURE_DEPENDS

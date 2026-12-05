@@ -16,6 +16,7 @@ target_link_libraries(aiaomr_recognition
     PUBLIC aiaomr_recognition_api
     PRIVATE aiaomr_opencv aiaomr_curl
 )
+aiaomr_enable_pch(aiaomr_recognition OPENCV)
 
 if(BUILD_TESTING)
     file(GLOB_RECURSE AIAOMR_RECOGNITION_TEST_SOURCES CONFIGURE_DEPENDS
