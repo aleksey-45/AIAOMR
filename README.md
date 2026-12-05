@@ -276,14 +276,14 @@ $env:PYTHONPATH = "python"
 失败或 pending 降级为 warning，并在报告中保留 `gate_status` 供追溯。报告、逐阶段审核图与
 最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
-当前语料与基线（2026-11-30，`--until measure --formal`）：
+当前语料与基线（2026-12-05，`--until measure --formal`）：
 
 | 类别 | 单元 | 类型 | 结果 |
 |---|---|---|---|
-| P | kletka / night_dancer / old_man_and_sea | truth 硬门 | pass |
+| P | kletka / night_dancer / old_man_and_sea | truth 硬门 | pass（TAB 479/479、346/346、111/111） |
 | P | staff_gallery | staff truth 硬门 | pass |
 | P | parade | dev-only smoke | pass |
-| V | 4 个单元（本地语料、不入库） | 1 truth 硬门 + 3 dev-only smoke | pass |
+| V | 4 个单元（本地语料、不入库） | 1 truth 硬门 + 3 dev-only smoke | pass（hanabi TAB 247/247） |
 
 合计 `pass=9 / fail=0 / pending=0 / error=0`。P 单元 TAB 读谱硬门为 `tab_note_f1 ≥ 0.95`
 （实测 1.0）、`fabrication = 0`、`measure_coverage = 1.0`、`crop_ok`、`fatal_free`；
