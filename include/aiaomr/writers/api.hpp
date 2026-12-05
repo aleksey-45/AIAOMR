@@ -5,7 +5,8 @@
 // 本期只写 GP5 的一个子集：单轨、4..7 弦（GP5 调弦槽位上限 7）、whole..sixtyFourth
 // 时值 + 附点、休止、弦号/品位、闷音、括号音、滑音、拍号/调号、反复。不写多轨/多声部/
 // 和弦图/歌词/效果器/RSE 细节；GP5 表达不了的装配内容默认降级写出并标 lossy（结构化 code），
-// strict 时由写层拒绝；本层不猜音符/时值。
+// strict 时由写层拒绝。只有一侧证据（TAB 或 staff）也写出音符：缺时值按默认四分音符、
+// 缺音高用 staff 谱面音高换算弦/品，两种兜底都逐条标 lossy，不静默。
 //
 // 实现是纯 C++（docs/spec/gp5_format_notes.md）；PyGuitarPro 只作为开发期 oracle
 // 放在测试里，不进产品运行链。
@@ -134,7 +135,7 @@ struct AlignedColumn {
     double x{0.0};        // 页面 x（px）
     int event_index{-1};  // 命中的 staff 事件下标；-1 = 未命中
     int tick{0};          // 所在 beat 的起始 tick
-    std::string status;   // matched | chord_merged | filled | dropped
+    std::string status;   // matched | defaulted | dropped
 };
 
 // 单小节的对齐诊断。barlines/拍号未知时 bar_ticks 按 4/4 默认值算（lossy 另记）。
@@ -196,8 +197,9 @@ Result<ScoreDocument> from_json(const common::Json& json);
 
 // 把全局信息、多小节展开、拍号/调号/反复/结尾映射成 ScoreDocument，并从 staff 符号
 // （符头/符干/梁/符尾/休止/附点/连音）推导真实时值、把 TAB 列对齐成 Beat。
-// 判不出时值/没有符号证据的格留空 beats，不猜；GP5 子集外内容/缺拍号等逐条进
-// warnings + lossy_reasons（strict 写层据此拒绝）。staff_symbols 为空时 beats 全空。
+// 只有一侧有证据时也写音符：TAB 列没有符头→按默认四分音符补写；符头没有 TAB 列→用
+// staff 音高（谱号+调号+临时记号）经调弦换算成弦/品。判不出音高/时值的拍保留 empty
+// 占位；所有兜底逐条进 warnings + lossy_reasons（strict 写层据此拒绝）。
 Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                                      const measure::MeasureResult& measures,
                                      const WriterMetadata& metadata,

@@ -161,8 +161,8 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         data_by_index[data.index] = &data;
     }
 
-    // 真实节奏：时值/休止来自 staff 符号，音高/是否有音来自 TAB（见 rhythm.cpp）。
-    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols);
+    // 真实节奏：时值/休止优先来自 staff 符号；音高优先 TAB，TAB 缺列时用 staff 音高。
+    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols, header);
     for (const std::string& warning : rhythm.warnings) {
         result.warnings.push_back(warning);
     }

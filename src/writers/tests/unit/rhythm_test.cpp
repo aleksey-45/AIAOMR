@@ -198,9 +198,10 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
     rests.rests.push_back(rest);
     int unknown = 0;
     int doubles = 0;
+    detail::PitchContext pitch_context;
 
     const std::vector<detail::RhythmEvent> events =
-        detail::collect_events(crop, symbols.front(), &rests, &unknown, &doubles);
+        detail::collect_events(crop, symbols.front(), &rests, pitch_context, &unknown, &doubles);
     REQUIRE(events.size() == 1);
     // 正确值 = crop.box.x + rest.box.x + rest.box.width/2 = 100 + 50 + 5。
     CHECK(events[0].x == Catch::Approx(155.0));
@@ -222,40 +223,154 @@ TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][
     }
 }
 
-TEST_CASE("writers rhythm: 无符头的 TAB 列不猜时值，直接 dropped", "[writers][rhythm]") {
+TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整列丢弃）", "[writers][rhythm]") {
     skeleton::SkeletonResult skeleton;
     skeleton.measures = {make_crop(1)};
     skeleton.meta.string_count = 4;
     skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
     // 只有 1 个符头（x=40）但 2 个数字列（x=40、x=240）：第二列没有 staff 时值证据，
-    // 必须 dropped+lossy，不能按拍号网格补一拍（不猜）。
+    // 仍按默认四分写出并记 lossy，不再 dropped。
     const measure::MeasureResult measures = make_measures(1, {0.10f, 0.60f});
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
     REQUIRE(layout.ok());
     const writers::Measure& measure = layout.value().document.measures.front();
-    REQUIRE(measure.beats.size() == 1);
+    REQUIRE(measure.beats.size() == 2);
     CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[1].duration == writers::DurationValue::kQuarter);
+    REQUIRE(measure.beats[1].notes.size() == 1);
 
-    bool dropped = false;
+    bool defaulted = false;
     for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
         if (reason.code == "column_no_head") {
-            dropped = true;
+            defaulted = true;
         }
     }
-    CHECK(dropped);
+    CHECK(defaulted);
     REQUIRE(layout.value().alignment.size() == 1);
-    int dropped_columns = 0;
+    int defaulted_columns = 0;
     int matched_columns = 0;
     for (const writers::AlignedColumn& column : layout.value().alignment.front().columns) {
-        if (column.status == "dropped") {
-            ++dropped_columns;
+        if (column.status == "defaulted") {
+            ++defaulted_columns;
         }
         if (column.status == "matched") {
             ++matched_columns;
         }
     }
-    CHECK(dropped_columns == 1);
+    CHECK(defaulted_columns == 1);
     CHECK(matched_columns == 1);
+    CHECK(layout.value().alignment.front().columns_dropped == 0);
+}
+
+TEST_CASE("writers rhythm: 只有 TAB 没有 staff 符号时仍写出音符", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    const measure::MeasureResult measures = make_measures(1, {0.10f, 0.35f});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(),
+                                                 std::vector<measure::StaffSymbols>{});
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 2);
+    for (const writers::Beat& beat : measure.beats) {
+        CHECK(beat.kind == writers::BeatKind::kNormal);
+        CHECK(beat.duration == writers::DurationValue::kQuarter);
+        CHECK(beat.notes.size() == 1);
+    }
+}
+
+TEST_CASE("writers rhythm: 只有 staff 时用谱面音高换算弦品", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton::MeasureCrop crop = make_crop(1);
+    crop.staff_lines = {60.0f, 77.0f, 94.0f, 111.0f, 128.0f};
+    skeleton.measures = {crop};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.clef = skeleton::Clef::kBass;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    // 最下线（line_index=4）= G2；标准贝斯调弦 E1/A1/D2/G2。
+    measure::StaffSymbols symbols;
+    symbols.index = 1;
+    measure::NoteHead head;
+    head.cx = 100.0f;
+    head.cy = 128.0f;
+    head.box = common::Rect{90, 120, 20, 12};
+    head.line_index = 4;
+    head.space_index = -1;
+    head.position = measure::NoteHeadPosition::kOnLine;
+    head.fill = measure::NoteHeadFill::kFilled;
+    symbols.noteheads.push_back(head);
+    measure::Stem stem;
+    stem.x = 110.0f;
+    stem.beam_layers = 0;
+    stem.notehead_indices = {0};
+    symbols.stems.push_back(stem);
+
+    writers::WriterMetadata metadata = make_metadata();
+    metadata.tuning = {28, 33, 38, 43};
+    metadata.fret_count = 24;
+    const measure::MeasureResult measures = make_measures(1, {});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, metadata, {symbols});
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    REQUIRE(measure.beats[0].notes.size() == 1);
+    CHECK(measure.beats[0].kind == writers::BeatKind::kNormal);
+    // G2 发声音高 31 = 4 弦空弦（调弦 43 是 G2？不：43 是 G2 写谱，发声音高 31）。
+    const writers::Note& note = measure.beats[0].notes.front();
+    CHECK(note.string == 1);
+    CHECK(note.fret == 3);
+}
+
+TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    // 4/4 只有 1 个四分音符（960 tick）：缺的 2880 不合成 rest beat，
+    // 只由写层记 duration_gap lossy（Guitar Pro 会自行按拍号显示补齐）。
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    symbols[0].stems[0].beam_layers = 0;
+    const measure::MeasureResult measures = make_measures(1, {0.10f});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    CHECK(measure.beats[0].kind == writers::BeatKind::kNormal);
+    int rest_beats = 0;
+    for (const writers::Beat& beat : measure.beats) {
+        if (beat.kind == writers::BeatKind::kRest) {
+            ++rest_beats;
+        }
+    }
+    CHECK(rest_beats == 0);
+}
+
+TEST_CASE("writers rhythm: 符头时值读不出时按默认四分写出", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    // 实心符头 + 无符干 = 时值未知。
+    symbols[0].stems.clear();
+    const measure::MeasureResult measures = make_measures(1, {0.10f});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
+    bool defaulted = false;
+    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
+        if (reason.code == "duration_defaulted") {
+            defaulted = true;
+        }
+    }
+    CHECK(defaulted);
 }

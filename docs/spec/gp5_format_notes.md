@@ -168,20 +168,34 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 ## 11. 数据保真：lossy / strict 契约
 
 产品路径 `aiaomr run --until write` = `assemble_layout` -> native GP5 encode，写出
-`<out>/<song>.gp5`。装配填布局 + beats：**时值/休止来自 staff 符号**（符头填充、符干+梁层/
-符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），**音高/是否有音来自 TAB**，
-TAB 列按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
+`<out>/<song>.gp5`。装配填布局 + beats：**时值/休止优先来自 staff 符号**（符头填充、符干+梁层/
+符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），**音高优先来自 TAB**，TAB 列
+按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
 `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值
-写出并记 warning。判不出时值/对不上的 TAB 列不猜，留空或 `kEmpty` 并进 lossy。
+写出并记 warning。
+
+**只有一侧有证据也写出音符**（2026-12-05 起的装配策略）：
+- TAB 列没有符头时值：按默认四分音符补写一个 beat，记 `column_no_head`（落在休止上仍丢弃）。
+- 符头没有 TAB 列：用 staff 谱面音高（谱系 `staff_pitch.cpp`：谱号最下线 + 线/间 step +
+  调号 + 显式 ♯/♭/♮，再按 `clef_transpose` 换算发声音高）→ 调弦上取最低把位的弦/品；
+  写 warning，不算 lossy（音高有谱面证据）。
+- 符头时值读不出（实心无符干/双附点）：按默认四分音符写出，记 `duration_defaulted`。
+- 只写出一部分音高（和弦里某个音判不出）时整拍保留 `kEmpty`，不写半截和弦。
+- 全局缺拍号仍按 4/4 写出并记 `time_signature_defaulted`；缺证据的地方逐条进 lossy，不静默。
+
+判不出音高、也没有 TAB 数字的拍保留 `kEmpty` 并进 lossy。
 
 - `assemble_layout` 返回 `LayoutResult.lossy_reasons`（`LossyReason{code,message}`，结构化 code）：
   GP5 子集外的结构不再只 warning/静默丢，逐条标记。code 集合：
   `barline_unmatched`、`navigation_dropped`、`ending_pass_invalid`、
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
-  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、`tab_column_unmatched`、
+  `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、
   `tie_dropped`（tie 与前一同弦音不同品时降为普通音，不写坏 tie）、
-  `rhythm_unknown_duration`、`rhythm_double_dot`、`multi_rest_beat_unsupported`。
+  `duration_defaulted`（符头时值读不出→四分音符）、
+  `column_no_head`（TAB 列没有 staff 时值证据→四分音符补写）、
+  `column_over_rest`（TAB 数字落在休止上→丢弃）、
+  `multi_rest_beat_unsupported`。
   反复结束已检出但次数不可读时按 x2 写出并记 warning（不 lossy；用户可在 GP 里改）。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
 - 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：

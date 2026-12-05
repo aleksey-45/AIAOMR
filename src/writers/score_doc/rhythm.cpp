@@ -14,11 +14,16 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "rhythm_align.hpp"
+#include "staff_pitch.hpp"
 
 namespace aiaomr::writers::detail {
 namespace {
 
 constexpr int kTicksPerQuarter = 960;
+// 缺时值证据时的统一默认：四分音符。只用于“有一方存在就必须能写出音符”的兜底，
+// 每次使用都记 lossy，绝不静默。
+constexpr DurationValue kDefaultDuration = DurationValue::kQuarter;
 
 writers::NoteKind note_kind(const measure::TabNote& note, bool tie_in) {
     if (note.mute) {
@@ -62,94 +67,79 @@ writers::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
     return out;
 }
 
-// 匹配容差：0.75deg 比旧的 0.5deg 更宽容，配合单调 DP 减少“数字没符头”的漏配；
-// 超过该距离不硬配，交给填充/丢弃分支并记 lossy。
-double align_tolerance(double deg) { return 0.75 * deg; }
-
-// 单调（保序、一对一）序列对齐：最大化命中列数，其次最小化距离。
-// 只决定“列属于哪个 staff 事件”，不产生任何时值；事件可以没有列（合法），
-// 列没有事件时走 fill_orphan 分支。
-struct Alignment {
-    std::vector<int> column_event; // -1 = 未命中
-};
-
-Alignment align_columns(const std::vector<RhythmEvent>& events,
-                        const std::vector<double>& column_x, double tolerance) {
-    // 只允许音符事件接数字：休止没有符头，不能承接 TAB 数字。
-    std::vector<int> event_indices;
-    for (std::size_t i = 0; i < events.size(); ++i) {
-        if (!events[i].rest && events[i].duration_known) {
-            event_indices.push_back(static_cast<int>(i));
-        }
-    }
-    const std::size_t n = event_indices.size();
-    const std::size_t m = column_x.size();
-    Alignment result;
-    result.column_event.assign(m, -1);
-    if (n == 0 || m == 0) {
-        return result;
-    }
-    // score = 命中数 * 1000 - 归一化距离；skip 得 0，同等命中数下优先近距离。
-    struct Cell {
-        int score{0};
-        int prev_i{-1};
-        int prev_j{-1};
-        bool matched{false};
-    };
-    std::vector<std::vector<Cell>> dp(n + 1, std::vector<Cell>(m + 1));
-    for (std::size_t i = 1; i <= n; ++i) {
-        for (std::size_t j = 1; j <= m; ++j) {
-            Cell best = dp[i - 1][j];
-            const Cell& skip_column = dp[i][j - 1];
-            if (skip_column.score > best.score) {
-                best = skip_column;
-            }
-            const double dx =
-                std::abs(events[static_cast<std::size_t>(event_indices[i - 1])].x -
-                         column_x[j - 1]);
-            if (dx <= tolerance) {
-                Cell matched = dp[i - 1][j - 1];
-                matched.score += 1000 - static_cast<int>(std::lround(1000.0 * dx / tolerance));
-                matched.prev_i = static_cast<int>(i - 1);
-                matched.prev_j = static_cast<int>(j - 1);
-                matched.matched = true;
-                if (matched.score > best.score) {
-                    best = matched;
-                }
-            }
-            dp[i][j] = best;
-        }
-    }
-    std::size_t i = n;
-    std::size_t j = m;
-    while (i > 0 && j > 0) {
-        const Cell& cell = dp[i][j];
-        if (cell.matched && cell.prev_i == static_cast<int>(i - 1) &&
-            cell.prev_j == static_cast<int>(j - 1)) {
-            result.column_event[j - 1] = event_indices[i - 1];
-            i = static_cast<std::size_t>(cell.prev_i);
-            j = static_cast<std::size_t>(cell.prev_j);
-            continue;
-        }
-        if (dp[i - 1][j].score == cell.score) {
-            --i;
-        } else {
-            --j;
-        }
-    }
-    return result;
-}
-
 struct PlacedBeat {
     int tick{0};
     int ticks{0};
+    double x{0.0};
     Beat beat;
 };
 
+// staff 事件没有 TAB 列时，用符头音高（谱号+调号+临时记号）换算弦/品补出音符。
+// 任一符头判不出音高就返回 false（整拍保留 empty），不写半截和弦。
+bool pitch_notes(const RhythmEvent& event, const PitchContext& context,
+                 std::vector<writers::Note>* notes) {
+    std::vector<writers::Note> result;
+    result.reserve(event.pitches.size());
+    for (const int midi : event.pitches) {
+        if (midi < 0) {
+            return false;
+        }
+        const auto position = locate_fret(midi, context.tuning, context.fret_count);
+        if (!position.has_value()) {
+            return false;
+        }
+        writers::Note note;
+        note.string = position->first;
+        note.fret = position->second;
+        note.kind = NoteKind::kNormal;
+        result.push_back(std::move(note));
+    }
+    notes->insert(notes->end(), result.begin(), result.end());
+    return true;
+}
+
+skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
+    skeleton::Clef clef = meta.clef;
+    for (const skeleton::ClefChange& change : meta.clef_changes) {
+        if (change.measure > 0 && change.measure <= display_index) {
+            clef = change.clef;
+        }
+    }
+    return clef;
+}
+
+skeleton::KeySignature effective_key(const skeleton::ScoreMeta& meta, int display_index) {
+    skeleton::KeySignature key;
+    key.measure = 1;
+    key.fifths = 0;
+    key.major = true;
+    if (meta.key.has_value()) {
+        key = *meta.key;
+    }
+    for (const skeleton::KeySignature& change : meta.key_changes) {
+        if (change.measure > 0 && change.measure <= display_index) {
+            key = change;
+        }
+    }
+    return key;
+}
+
+PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeader& header,
+                               int display_index) {
+    PitchContext context;
+    context.clef = effective_clef(meta, display_index);
+    context.key_fifths = effective_key(meta, display_index).fifths;
+    context.tuning = header.tuning;
+    context.fret_count = header.fret_count;
+    context.clef_transpose = header.clef_transpose;
+    return context;
+}
+
 } // namespace
 
-void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell& cell,
-                       const measure::StaffSymbols* symbols, RhythmBuild& build) {
+void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell* cell,
+                       const measure::StaffSymbols* symbols, const PitchContext& pitch_context,
+                       RhythmBuild& build) {
     int bar_ticks = bar_ticks_for_crop(crop);
     if (bar_ticks <= 0) {
         // 拍号未知时 writer 已按 4/4 写出（time_signature_defaulted lossy），
@@ -166,35 +156,38 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         }
         return;
     }
-    if (symbols == nullptr || !cell.measure.has_value()) {
-        return;
+    const measure::MeasureData* data =
+        cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
+    const bool tab_usable = data != nullptr && !data->abstain.has_value();
+    if (symbols == nullptr && !tab_usable) {
+        return; // 两方都没有：不产 beat
     }
-    const measure::MeasureData& data = *cell.measure;
-    if (data.abstain.has_value()) {
-        return;
-    }
-    const measure::RestData* rests = cell.rests.has_value() ? &*cell.rests : nullptr;
+    const measure::RestData* rests =
+        cell != nullptr && cell->rests.has_value() ? &*cell->rests : nullptr;
     int unknown_heads = 0;
     int double_dots = 0;
     const std::vector<RhythmEvent> events =
-        collect_events(crop, *symbols, rests, &unknown_heads, &double_dots);
-    if (events.empty()) {
+        symbols == nullptr
+            ? std::vector<RhythmEvent>{}
+            : collect_events(crop, *symbols, rests, pitch_context, &unknown_heads, &double_dots);
+    const std::vector<measure::TabColumn> no_columns;
+    const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
+    if (events.empty() && columns.empty()) {
         return;
     }
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
     const double tolerance = align_tolerance(deg);
 
     std::vector<double> column_x;
-    column_x.reserve(data.columns.size());
-    for (const measure::TabColumn& column : data.columns) {
+    column_x.reserve(columns.size());
+    for (const measure::TabColumn& column : columns) {
         column_x.push_back(tab_column_page_x(crop, column.x_ratio));
     }
-    const Alignment alignment = align_columns(events, column_x, tolerance);
+    const std::vector<int> column_event = align_columns(events, column_x, tolerance);
     std::vector<std::vector<int>> columns_of_event(events.size());
     std::vector<int> unmatched_columns;
-    for (std::size_t column_index = 0; column_index < alignment.column_event.size();
-         ++column_index) {
-        const int event_index = alignment.column_event[column_index];
+    for (std::size_t column_index = 0; column_index < column_event.size(); ++column_index) {
+        const int event_index = column_event[column_index];
         if (event_index < 0) {
             unmatched_columns.push_back(static_cast<int>(column_index));
         } else {
@@ -203,129 +196,217 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         }
     }
 
-    // 诊断容器提前准备：事件循环里要按列记录 matched 归属。
     MeasureAlignment diagnostic;
     diagnostic.measure_index = crop.index;
     diagnostic.bar_ticks = bar_ticks;
 
-    // 事件 → beat（沿用 staff 时值）；事件没有列是合法的，写 kEmpty 占位。
     std::vector<PlacedBeat> placed;
     placed.reserve(events.size() + unmatched_columns.size());
     std::vector<writers::Note> previous_notes;
     int tick = 0;
-    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
-        const RhythmEvent& event = events[event_index];
-        if (!event.duration_known) {
-            // 时值读不出（如实心符头无符干、双附点）：不产 beat，写层按合计不符/空小节报 lossy。
-            continue;
+    int defaulted_durations = 0;
+    int tie_dropped = 0;
+    int staff_pitch_notes = 0;
+    int orphans_written = 0;
+    std::size_t next_orphan = 0;
+    std::vector<uint8_t> orphan_written(unmatched_columns.size(), 0);
+    // 孤儿列按 x 与事件交错写出：默认四分音符、保序；不再整列丢弃。
+    const auto emit_orphan = [&](std::size_t slot) {
+        const int column_index = unmatched_columns[slot];
+        const measure::TabColumn& column = columns[static_cast<std::size_t>(column_index)];
+        PlacedBeat item;
+        item.tick = tick;
+        item.ticks = duration_ticks(kDefaultDuration, false);
+        item.x = column_x[static_cast<std::size_t>(column_index)];
+        item.beat.duration = kDefaultDuration;
+        item.beat.kind = BeatKind::kNormal;
+        for (const measure::TabNote& note : column.notes) {
+            writers::Note out = to_writer_note(note, false);
+            if (note.tied) {
+                int previous = -1;
+                for (const writers::Note& prior : previous_notes) {
+                    if (prior.string == note.string) {
+                        previous = prior.fret;
+                        break;
+                    }
+                }
+                if (previous != note.fret) {
+                    out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                    ++tie_dropped;
+                }
+            }
+            item.beat.notes.push_back(std::move(out));
         }
-        const int ticks = duration_ticks(event.duration, event.dotted);
-        Beat beat = beat_from_event(event);
+        if (item.beat.notes.empty()) {
+            item.beat.kind = BeatKind::kEmpty;
+            item.beat.text = "?";
+        }
+        previous_notes = item.beat.notes;
+        AlignedColumn record;
+        record.x = item.x;
+        record.tick = tick;
+        record.status = "defaulted";
+        diagnostic.columns.push_back(std::move(record));
+        orphan_written[slot] = 1;
+        tick += item.ticks;
+        ++orphans_written;
+        placed.push_back(std::move(item));
+    };
+    // 落在休止符上的数字是证据冲突：仍丢弃并记 lossy（不能把音符写到休止上）。
+    const auto orphan_over_rest = [&](int column_index) {
+        const double x = column_x[static_cast<std::size_t>(column_index)];
+        for (const RhythmEvent& event : events) {
+            if (event.rest && std::abs(event.x - x) <= tolerance) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    for (std::size_t event_index = 0; event_index < events.size(); ++event_index) {
+        while (next_orphan < unmatched_columns.size() &&
+               column_x[static_cast<std::size_t>(unmatched_columns[next_orphan])] <
+                   events[event_index].x - tolerance) {
+            const int column_index = unmatched_columns[next_orphan];
+            const std::size_t slot = next_orphan++;
+            if (orphan_over_rest(column_index)) {
+                continue;
+            }
+            emit_orphan(slot);
+        }
+        const RhythmEvent& event = events[event_index];
+        DurationValue duration = event.duration;
+        bool dotted = event.dotted;
+        if (!event.duration_known) {
+            duration = kDefaultDuration;
+            dotted = false;
+            ++defaulted_durations;
+        }
+        const int ticks = duration_ticks(duration, dotted);
+        Beat beat;
+        beat.duration = duration;
+        beat.dotted = dotted;
         if (event.rest) {
-            placed.push_back(PlacedBeat{tick, ticks, std::move(beat)});
+            beat.kind = BeatKind::kRest;
+            placed.push_back(PlacedBeat{tick, ticks, event.x, std::move(beat)});
             tick += ticks;
             continue;
         }
-        const std::vector<int>& columns = columns_of_event[event_index];
-        if (columns.empty()) {
+        const std::vector<int>& event_columns = columns_of_event[event_index];
+        if (event_columns.empty()) {
             if (event.tie_in && !previous_notes.empty()) {
                 // 连音（tie）延续：TAB 不重复写数字，音高沿用前一事件并标 tie。
                 for (writers::Note note : previous_notes) {
                     note.kind = NoteKind::kTie;
                     beat.notes.push_back(std::move(note));
                 }
+            } else if (!pitch_notes(event, pitch_context, &beat.notes)) {
+                // 音高也判不出：保留 empty 占位（仍写出时值）。
+                beat.notes.clear();
             } else {
-                // 有符头但 TAB 列没对上：时值保留，音高未知 → empty beat 占位（完全合法）。
+                staff_pitch_notes += static_cast<int>(beat.notes.size());
+            }
+            if (beat.notes.empty()) {
                 beat.kind = BeatKind::kEmpty;
                 beat.text = "?";
             }
-            placed.push_back(PlacedBeat{tick, ticks, std::move(beat)});
-            previous_notes = placed.back().beat.notes;
-            tick += ticks;
-            continue;
-        }
-        int tie_dropped = 0;
-        for (const int column_index : columns) {
-            const measure::TabColumn& column =
-                data.columns[static_cast<std::size_t>(column_index)];
-            for (const measure::TabNote& note : column.notes) {
-                writers::Note out = to_writer_note(note, false);
-                if (event.tie_in || note.tied) {
-                    // tie 必须与前一同弦音同品；对不上说明连音弧配对/归属有误，
-                    // 宁可降成普通音并记 lossy，也不写出坏 tie。
-                    int previous = -1;
-                    for (const writers::Note& prior : previous_notes) {
-                        if (prior.string == note.string) {
-                            previous = prior.fret;
-                            break;
+        } else {
+            for (const int column_index : event_columns) {
+                const measure::TabColumn& column = columns[static_cast<std::size_t>(column_index)];
+                for (const measure::TabNote& note : column.notes) {
+                    writers::Note out = to_writer_note(note, false);
+                    if (event.tie_in || note.tied) {
+                        // tie 必须与前一同弦音同品；对不上说明连音弧配对/归属有误，
+                        // 宁可降成普通音并记 lossy，也不写出坏 tie。
+                        int previous = -1;
+                        for (const writers::Note& prior : previous_notes) {
+                            if (prior.string == note.string) {
+                                previous = prior.fret;
+                                break;
+                            }
+                        }
+                        if (previous == note.fret) {
+                            out.kind = NoteKind::kTie;
+                            out.slides.clear();
+                        } else {
+                            out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                            ++tie_dropped;
                         }
                     }
-                    if (previous == note.fret) {
-                        out.kind = NoteKind::kTie;
-                        out.slides.clear();
-                    } else {
-                        out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
-                        ++tie_dropped;
-                    }
+                    beat.notes.push_back(std::move(out));
                 }
-                beat.notes.push_back(std::move(out));
+            }
+            if (beat.notes.empty()) {
+                beat.kind = BeatKind::kEmpty;
+                beat.text = "?";
+            }
+            for (const int column_index : event_columns) {
+                AlignedColumn record;
+                record.x = column_x[static_cast<std::size_t>(column_index)];
+                record.event_index = static_cast<int>(event_index);
+                record.tick = tick;
+                record.status = "matched";
+                diagnostic.columns.push_back(std::move(record));
             }
         }
-        if (beat.notes.empty()) {
-            beat.kind = BeatKind::kEmpty;
-            beat.text = "?";
-        }
-        for (const int column_index : columns) {
-            AlignedColumn record;
-            record.x = column_x[static_cast<std::size_t>(column_index)];
-            record.event_index = static_cast<int>(event_index);
-            record.tick = tick;
-            record.status = "matched";
-            diagnostic.columns.push_back(std::move(record));
-        }
-        if (tie_dropped > 0) {
-            build.lossy_reasons.push_back(
-                {"tie_dropped", "measure " + std::to_string(crop.index) + ": " +
-                                    std::to_string(tie_dropped) +
-                                    " 个 tie 与前一同弦音不同品，已降为普通音"});
+        if (event_columns.empty()) {
+            ++diagnostic.events_without_columns;
         }
         previous_notes = beat.notes;
-        placed.push_back(PlacedBeat{tick, ticks, std::move(beat)});
+        placed.push_back(PlacedBeat{tick, ticks, event.x, std::move(beat)});
         tick += ticks;
     }
-
-    // 列没有符头：允许按拍号网格补一个“符合节拍”的 beat（唯一被批准的补写）；
-    // 其余情况（无拍号/与已有 beat 冲突/落在休止上）一律丢弃并记 lossy。
-    for (const int column_index : unmatched_columns) {
-        const double x = column_x[static_cast<std::size_t>(column_index)];
-        bool over_rest = false;
-        for (const RhythmEvent& event : events) {
-            if (event.rest && std::abs(event.x - x) <= tolerance) {
-                over_rest = true;
-                break;
-            }
+    while (next_orphan < unmatched_columns.size()) {
+        const int column_index = unmatched_columns[next_orphan];
+        const std::size_t slot = next_orphan++;
+        if (orphan_over_rest(column_index)) {
+            continue;
         }
+        emit_orphan(slot);
+    }
+    // 未写出的孤儿列（落在休止上）：记录为 dropped。
+    for (std::size_t slot = 0; slot < unmatched_columns.size(); ++slot) {
+        if (orphan_written[slot] != 0) {
+            continue;
+        }
+        const int column_index = unmatched_columns[slot];
         AlignedColumn record;
-        record.x = x;
+        record.x = column_x[static_cast<std::size_t>(column_index)];
         record.status = "dropped";
         ++diagnostic.columns_dropped;
-        if (over_rest) {
-            build.lossy_reasons.push_back(
-                {"column_over_rest", "measure " + std::to_string(crop.index) +
-                                         ": TAB 数字落在休止符位置，未写出（证据冲突）"});
-        } else {
-            build.lossy_reasons.push_back(
-                {"column_no_head", "measure " + std::to_string(crop.index) +
-                                       ": TAB 数字无符头，缺少时值证据，未写出"});
-        }
         diagnostic.columns.push_back(std::move(record));
+    }
+    if (diagnostic.columns_dropped > 0) {
+        build.lossy_reasons.push_back(
+            {"column_over_rest", "measure " + std::to_string(crop.index) + ": " +
+                                     std::to_string(diagnostic.columns_dropped) +
+                                     " 个 TAB 数字落在休止符位置，未写出（证据冲突）"});
+    }
+    if (defaulted_durations > 0) {
+        build.lossy_reasons.push_back(
+            {"duration_defaulted", "measure " + std::to_string(crop.index) + ": " +
+                                       std::to_string(defaulted_durations) +
+                                       " 个符头时值读不出，按四分音符写出"});
+    }
+    if (orphans_written > 0) {
+        build.lossy_reasons.push_back(
+            {"column_no_head", "measure " + std::to_string(crop.index) + ": " +
+                                   std::to_string(orphans_written) +
+                                   " 个 TAB 数字没有符头时值证据，按四分音符补写"});
+    }
+    if (tie_dropped > 0) {
+        build.lossy_reasons.push_back(
+            {"tie_dropped", "measure " + std::to_string(crop.index) + ": " +
+                                std::to_string(tie_dropped) +
+                                " 个 tie 与前一同弦音不同品，已降为普通音"});
+    }
+    if (staff_pitch_notes > 0) {
+        build.warnings.push_back("measure " + std::to_string(crop.index) + ": " +
+                                 std::to_string(staff_pitch_notes) +
+                                 " 个音符来自五线谱音高（TAB 无数字）");
     }
 
     if (!placed.empty()) {
-        std::stable_sort(placed.begin(), placed.end(),
-                         [](const PlacedBeat& left, const PlacedBeat& right) {
-                             return left.tick < right.tick;
-                         });
         std::vector<Beat> beats;
         beats.reserve(placed.size());
         int beats_ticks = 0;
@@ -337,29 +418,12 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         diagnostic.beats_ticks = beats_ticks;
     }
     build.alignment.push_back(std::move(diagnostic));
-
-    const int kept_columns =
-        static_cast<int>(column_x.size()) - static_cast<int>(unmatched_columns.size());
-    if (kept_columns < 0) {
-        return;
-    }
-    if (unknown_heads > 0) {
-        build.lossy_reasons.push_back(
-            {"rhythm_unknown_duration", "measure " + std::to_string(crop.index) + ": " +
-                                            std::to_string(unknown_heads) +
-                                            " 个符头时值读不出，未写出"});
-    }
-    if (double_dots > 0) {
-        build.lossy_reasons.push_back({"rhythm_double_dot", "measure " +
-                                                                std::to_string(crop.index) + ": " +
-                                                                std::to_string(double_dots) +
-                                                                " 个双附点时值暂不支持，未写出"});
-    }
 }
 
 RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
                          const measure::MeasureResult& measures,
-                         const std::vector<measure::StaffSymbols>& staff_symbols) {
+                         const std::vector<measure::StaffSymbols>& staff_symbols,
+                         const ScoreHeader& header) {
     RhythmBuild build;
     std::map<int, const measure::StaffSymbols*> symbols_by_index;
     for (const measure::StaffSymbols& symbols : staff_symbols) {
@@ -371,13 +435,16 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
     }
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto cell_it = cells_by_index.find(crop.index);
-        if (cell_it == cells_by_index.end()) {
+        const auto symbols_it = symbols_by_index.find(crop.index);
+        const measure::StaffSymbols* symbols =
+            symbols_it == symbols_by_index.end() ? nullptr : symbols_it->second;
+        const measure::MeasureCell* cell =
+            cell_it == cells_by_index.end() ? nullptr : cell_it->second;
+        if (cell == nullptr && symbols == nullptr) {
             continue;
         }
-        const auto symbols_it = symbols_by_index.find(crop.index);
-        build_cell_rhythm(crop, *cell_it->second,
-                          symbols_it == symbols_by_index.end() ? nullptr : symbols_it->second,
-                          build);
+        const PitchContext pitch_context = pitch_context_for(skeleton.meta, header, crop.index);
+        build_cell_rhythm(crop, cell, symbols, pitch_context, build);
     }
     return build;
 }

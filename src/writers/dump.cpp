@@ -353,7 +353,8 @@ common::Result<void> dump_alignment(const LayoutResult& layout,
                                         {"columns", std::move(columns)}});
     }
     const common::Json root{{"schema_version", 1},
-                            {"policy", "monotone_dp; orphan_column=dropped_lossy; no_guessing"},
+                            {"policy", "monotone_dp; orphan_column=default_quarter_lossy; "
+                                       "staff_only_note=staff_pitch_to_string_fret"},
                             {"measures", std::move(measures)}};
     return common::write_json_file(options.dir / "alignment.json", root, true);
 }

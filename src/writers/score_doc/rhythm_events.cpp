@@ -147,7 +147,8 @@ double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
 
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
-                                        const measure::RestData* rests, int* unknown_heads,
+                                        const measure::RestData* rests,
+                                        const PitchContext& pitch_context, int* unknown_heads,
                                         int* double_dots) {
     std::vector<RhythmEvent> events;
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
@@ -170,6 +171,11 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         event.heads = heads;
         event.x = staff_page_x(crop, first.cx);
         event.tie_in = false;
+        event.pitches.reserve(heads.size());
+        for (const int head_index : heads) {
+            event.pitches.push_back(
+                staff_head_pitch(head_index, symbols, pitch_context).value_or(-1));
+        }
         if (!duration.has_value()) {
             event.duration_known = false;
             ++(*unknown_heads);
@@ -205,6 +211,8 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         const measure::NoteHead& head = symbols.noteheads[index];
         RhythmEvent event;
         event.heads.push_back(static_cast<int>(index));
+        event.pitches.push_back(
+            staff_head_pitch(static_cast<int>(index), symbols, pitch_context).value_or(-1));
         event.x = staff_page_x(crop, head.cx);
         if (head.fill == measure::NoteHeadFill::kHollow) {
             event.duration = DurationValue::kWhole;
