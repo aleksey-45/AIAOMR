@@ -16,7 +16,7 @@ AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 5 文件：图片先分�
 
 | 项目 | 说明 |
 |---|---|
-| 版本 | v0.1.0（`aiaomr --version`） |
+| 版本 | v0.2.0（`aiaomr --version`） |
 | 实现 | C++20，五层单向依赖流水线 |
 | 平台 | Windows 10/11 + MSVC 2022（主力）；Linux GCC/Clang 可构建 |
 | 输出 | 单轨 `.gp5`，native C++ 子集编码器，运行时无 Python |
