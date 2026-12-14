@@ -95,7 +95,9 @@
 ## 7. 已知坑（来自 PyGuitarPro 0.11 实测，写实现时必须避开）
 
 1. `Note.type` 默认是 `rest(0)`；普通音必须显式写 1，否则文件在别的 reader 里可能被当成休止。
-2. tie 的 fret 在文件里写 0，读回时按同弦前一个音解析；校验必须保证前一个音存在且品相同。
+2. tie 的 fret 在文件里写 0，读回时按同弦前一个音解析。写层校验要求 tie 必须接**紧邻前一拍**的
+   同弦同品非 dead 音（休止/空拍清链；跨小节允许），不满足即 `E_WRITE`；装配侧对不满足的 tie
+   降为普通音并记 `tie_dropped`（lossy，`--strict` 拒绝）。
 3. 调号不能用 `hasattr` 猜（`F# minor` 与 `F minor` 都能命中），要用 `(fifths, major)`
    的拼写表；30 个组合在 0.11 里都存在。
 4. `clefTransposeSecondary` 缺省时 PyGuitarPro 会按最低弦音高算成 12，不是 0；保持一致才能字节对齐。
@@ -191,19 +193,23 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
   `ending_range_invalid`、`time_signature_defaulted`、`repeat_open_lost`、
   `repeat_close_unmatched`、`measure_data_duplicate`、`measure_data_unmatched`、
   `multi_rest_count_invalid`、`multi_rest_tab_notes_dropped`、
-  `tie_dropped`（tie 与前一同弦音不同品时降为普通音，不写坏 tie）、
+  `tie_dropped`（tie 找不到紧邻前一拍同弦同品非 dead 音——含休止后/空拍后/和弦局部不匹配——时
+  降为普通音，不写坏 tie）、
+  `repeat_count_defaulted`（反复结束已检出但次数不可读→按 x2 写出；`--strict` 拒绝）、
   `duration_defaulted`（符头时值读不出→四分音符）、
   `column_no_head`（TAB 列没有 staff 时值证据→四分音符补写）、
   `column_over_rest`（TAB 数字落在休止上→丢弃）、
   `multi_rest_beat_unsupported`。
-  反复结束已检出但次数不可读时按 x2 写出并记 warning（不 lossy；用户可在 GP 里改）。
   double/final 小节线已接线：GP5 只有 double 位，final 按 double 写出并记 warning（不 lossy）。
 - 写层 `validate` 的“可写出但不完整”统一进 `WriteResult.lossy_reasons`：
-  `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`（按 code 聚合计数）。
-- `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` / human 摘要暴露 `lossy` 与
-  `lossy_reasons`，stderr 逐条打印 `lossy: <code>: <message>`。
+  `empty_measure`、`incomplete_beat`、`duration_sum_mismatch`、`duration_gap`、`duration_overflow`
+  （按 code 聚合计数）。`validate` 的结构/语义错误（tie 找不到紧邻前拍同弦同品音、rest/empty 带
+  音符、同拍同弦重复、时值/弦号/品位/小节顺序非法等）返回 `E_WRITE`，不落盘。
+- `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` 与 `run.finished` 的 `lossy_reasons`
+  同为 `[{code,message}]` 数组（空数组也输出），human 摘要暴露 `lossy` 与 `lossy_reasons`，
+  stderr 逐条打印 `lossy: <code>: <message>`。
 - `WriteOptions.strict=true`（CLI `--strict`）时：装配有损 -> 写出前 `E_WRITE`；写层有损 ->
-  `E_WRITE`；两者都不落盘，CLI 退出码非 0（`fail` 对 `kWriteFailed` 返回 2）。
+  `E_WRITE`；两者都不落盘，CLI 退出码 2（`fail` 对 `kWriteFailed` 返回 `kExitCodeWriteOrTool`）。
 - 缺省表现信息（缺 tempo 按 120、缺调弦按标准贝斯调弦）只记 warning/不计 lossy：
   它们不丢记谱内容，只影响回放默认值。
 - 顺序校验：`skeleton.measures` 的 `crop.index` 必须严格递增（否则 `E_WRITE`）；
@@ -212,5 +218,4 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 - 文本不静默截断：title/artist/tabber/beat text 超 255 字节在编码前 `E_WRITE`；
   `ByteWriter` 的 byte-size/int-byte-size helper 遇到超长只置 overflow 标记，
   `encode_gp5` 末尾统一返回 `E_WRITE`，不写“长度字段说谎”的坏文件。
-
 

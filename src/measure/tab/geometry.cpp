@@ -30,7 +30,9 @@ bool all_finite(const std::vector<float>& lines) {
 LineGeometry check_line_geometry(const common::Image& image,
                                  const std::vector<float>& tab_lines,
                                  const MeasureContext& context) {
-    if (tab_lines.empty()) {
+    // 0/1 条线都无法构成 TAB 弦带（1 条线也没有弦距可算）；与空线位同码，由
+    // read_measure 转成 E_MEASURE_FAILED，不进入扫描、不猜。
+    if (tab_lines.size() < 2) {
         return {LineCheck::kFatal, "missing_tab_lines"};
     }
     if (!all_finite(tab_lines)) {

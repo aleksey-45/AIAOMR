@@ -58,9 +58,11 @@ struct ImageProfile {
 struct RecognizeOptions {
     std::optional<InputClass> class_hint;   // --class 时跳过 AI
     std::optional<int> string_count_hint;   // --strings；4..12
+    std::optional<std::vector<RowKind>> rows_hint;  // --rows；AI 未给 rows 时用
     std::string provider{"deepseek"};       // deepseek | stub
     std::string model;                      // 空=provider 默认
     std::string prompt_path;                // 空=内置
+    std::filesystem::path stub_path;        // provider=stub 的回放文件或目录
     int max_side_px{1600};
     int max_pixels{1'200'000};
     int min_side_px{800};
@@ -79,16 +81,20 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 - 不抛异常；网络/鉴权/schema 错误映射为 `Error`。
 - `validate_profile` 校验字段与 `schema_version`；非当前版本返回 `E_VLM_SCHEMA`（不升级）。
-- `class_hint` 有值：不调用 AI，返回 `{cls=*hint, rows={}, confidence=1.0}` 并记 warning。
+- `class_hint` 有值：不调用 AI，返回 `{cls=*hint, rows=rows_hint 或空, confidence=1.0}` 并记 warning。
 - `string_count_hint` 有值：写入 profile；与 AI 无关，不产生 `strings_override`。
-- `provider=stub` 只读本地 fixture，禁止网络。
+- `provider=stub` 只读本地 fixture，禁止网络；必须配置 `stub_path`（文件=单响应；目录=先按图像指纹找
+  `<hash>.json`，再回落 `default.json`）。CLI 参数期校验：缺路径/非法 provider → 参数错误（退出码 3），
+  `--class` 不跳过校验；不再静默回落 `P`（P0-12）。
 
 ## 3. Provider、鉴权与请求
 
 ### 3.1 API key
 
 - 开发/测试使用 **DSH 已记录的 `DEEPSEEK_API_KEY`**（环境注入），不复制到仓库/配置。
-- CI 用 secret 注入；本地没有 key 时用 `--provider stub` 或 `--class`，不得伪造 key。
+- CI 用 secret 注入；本地没有 key 时用 `--provider stub --stub-path <file|dir>`（或 config
+  `[recognition] stub_path`）或 `--class`，不得伪造 key。CLI 默认 `--provider deepseek`，无 key 时
+  回落 `P` + warning。
 - key 只在 provider 客户端内存中；日志/事件/缓存/报错一律脱敏。
 
 ### 3.2 endpoint/model
@@ -149,21 +155,23 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 ## 7. 缓存与成本
 
-- 缓存键 = `sha256(原图) + prompt_version + schema_version + model + string_count_hint + 缩略图版本`。
+- 缓存键 = `sha256(原图) + prompt_version + schema_version + model + string_count_hint + 缩略图版本 +
+  suffix.md 内容 hash`（改 suffix 模板即 miss；P0-12）。
 - `schema_version` 进缓存键：升版后旧缓存文件不再被查找（自然 miss）；即使被读到，文件内
   `schema_version` 非当前值也按 miss 拒读，不就地升级旧缓存。
 - prompt 资产的 `versions.toml` 里 `schema_version` 必须等于代码常量（`kProfileSchemaVersion`），
   否则加载报 `E_CONFIG_ERROR`，不静默回落。
-- 只缓存成功且校验通过的 profile；损坏当 miss；失败不缓存；缓存命中不计费。
+- 只缓存成功、校验通过且非 `Unknown` 的 profile；临时文件写完后原子改名；损坏当 miss；失败/`Unknown`
+  不缓存；缓存命中不计费（P0-12）。
 - 每次真实请求计入调用数/成本；stub 不产生费用。
 
 ## 8. 日志、事件与审核
 
-- 事件：`recognition.started/done/fallback`；`data` 含 class/instrument/stringCount/rows/cached/durationMs，
+- 事件：`recognition.done`（每页一条）；`data` 含 page/class/rows/provider/confidence/duration_ms，
   不含图片/key/完整 prompt。
 - 日志：stderr；不打印完整 prompt/响应；只打长度/错误摘要。
 - `--review`：
-  `assessment/review/<timestamp>/<class|single>/<song>/`（平铺目录，不再有 stage 子目录）：
+  `assessment/review/<class|single>/<song>/`（平铺目录，不建时间戳/stage 子目录）：
   `page_XXX.profile.json`（class/乐器/弦数/行序列/confidence/provider/prompt_version）。
   **不输出图片、不写 annotations.json**；实际谱行/小节框由 skeleton 输出。
 - 不写 review 时无任何标注图。
@@ -172,8 +180,9 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 - 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 rows；`schema_version` 只接受当前值
   （旧 `"1"` 的 profile/缓存被拒、缓存键随版本变化、store 拒收旧版本）；class_hint 跳过；
-  string_count_hint 透传；缓存。
-- 契约：stub 返回完整 profile；无 key 回落；class=Unknown 行为；无坐标字段。
+  string_count_hint 透传；缓存（改 suffix 内容→miss、Unknown 不落盘、tmp 原子、损坏当 miss，P0-12）。
+- 契约：stub 返回完整 profile；`--provider stub` 缺路径/非法 provider 退出 3；`--class` 不跳过
+  provider 校验（P0-12）；无 key 回落；class=Unknown 行为；无坐标字段。
 - 真图/回放：每类至少 1 fixture；记录 `class/instrument/rows` 期望。
 - 验收：
   - P/V/S 分类准确率（默认 1.0）；

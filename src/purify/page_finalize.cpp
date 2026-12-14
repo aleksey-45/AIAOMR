@@ -441,6 +441,17 @@ void append_stitched_pages(const StitchOutput& stitched, std::span<const int> so
                 original_indices.push_back(source_map[static_cast<std::size_t>(position)]);
             }
         }
+        // S 一帧可切多段：同一页可能由同输入帧的多段拼成。source_frames 的契约是“输入帧
+        // 索引列表”，按首次出现去重；否则 source_id 会出现 "a.png+a.png"。
+        std::vector<int> unique_indices;
+        unique_indices.reserve(original_indices.size());
+        for (const int index : original_indices) {
+            if (std::find(unique_indices.begin(), unique_indices.end(), index) ==
+                unique_indices.end()) {
+                unique_indices.push_back(index);
+            }
+        }
+        original_indices = std::move(unique_indices);
         const std::string base_source_id = source_names_for_page(original_indices, options, prefix);
         for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
             if (static_cast<int>(set.pages.size()) >= max_pages) {

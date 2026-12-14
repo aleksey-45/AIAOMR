@@ -42,7 +42,7 @@ const ConfigSchema& schema() {
 
         add_keys(s, "recognition",
                  {"max_side_px", "max_pixels", "min_side_px", "jpeg_quality", "timeout_ms",
-                  "max_retries", "string_count"});
+                  "max_retries", "string_count", "stub_path"});
 
         // purify 同时接受子段与旧扁平键（purify/config.cpp 的兼容 fallback）。
         add_keys(s, "purify",

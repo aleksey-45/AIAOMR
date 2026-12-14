@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <map>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -74,30 +73,6 @@ struct PlacedBeat {
     Beat beat;
 };
 
-// staff 事件没有 TAB 列时，用符头音高（谱号+调号+临时记号）换算弦/品补出音符。
-// 任一符头判不出音高就返回 false（整拍保留 empty），不写半截和弦。
-bool pitch_notes(const RhythmEvent& event, const PitchContext& context,
-                 std::vector<writers::Note>* notes) {
-    std::vector<writers::Note> result;
-    result.reserve(event.pitches.size());
-    for (const int midi : event.pitches) {
-        if (midi < 0) {
-            return false;
-        }
-        const auto position = locate_fret(midi, context.tuning, context.fret_count);
-        if (!position.has_value()) {
-            return false;
-        }
-        writers::Note note;
-        note.string = position->first;
-        note.fret = position->second;
-        note.kind = NoteKind::kNormal;
-        result.push_back(std::move(note));
-    }
-    notes->insert(notes->end(), result.begin(), result.end());
-    return true;
-}
-
 skeleton::Clef effective_clef(const skeleton::ScoreMeta& meta, int display_index) {
     skeleton::Clef clef = meta.clef;
     for (const skeleton::ClefChange& change : meta.clef_changes) {
@@ -139,7 +114,7 @@ PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeade
 
 void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell* cell,
                        const measure::StaffSymbols* symbols, const PitchContext& pitch_context,
-                       RhythmBuild& build) {
+                       std::vector<writers::Note>& previous_notes, RhythmBuild& build) {
     int bar_ticks = bar_ticks_for_crop(crop);
     if (bar_ticks <= 0) {
         // 拍号未知时 writer 已按 4/4 写出（time_signature_defaulted lossy），
@@ -147,6 +122,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         bar_ticks = 3840;
     }
     if (crop.multi_rest_count > 1) {
+        previous_notes.clear(); // 多小节休止里没有音，tie 链不能跨过去
         if (const auto rest = whole_bar_rest(bar_ticks); rest.has_value()) {
             build.beats_by_display[crop.index] = std::vector<Beat>{*rest};
         } else {
@@ -160,6 +136,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
     const bool tab_usable = data != nullptr && !data->abstain.has_value();
     if (symbols == nullptr && !tab_usable) {
+        previous_notes.clear();
         return; // 两方都没有：不产 beat
     }
     const measure::RestData* rests =
@@ -173,6 +150,7 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
     if (events.empty() && columns.empty()) {
+        previous_notes.clear(); // 本格没有 beat，后面的音不能跨格接更早的音
         return;
     }
     const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
@@ -202,7 +180,6 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
 
     std::vector<PlacedBeat> placed;
     placed.reserve(events.size() + unmatched_columns.size());
-    std::vector<writers::Note> previous_notes;
     int tick = 0;
     int defaulted_durations = 0;
     int tie_dropped = 0;
@@ -223,14 +200,11 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         for (const measure::TabNote& note : column.notes) {
             writers::Note out = to_writer_note(note, false);
             if (note.tied) {
-                int previous = -1;
-                for (const writers::Note& prior : previous_notes) {
-                    if (prior.string == note.string) {
-                        previous = prior.fret;
-                        break;
-                    }
-                }
-                if (previous != note.fret) {
+                const auto previous = predecessor_fret(previous_notes, note.string);
+                if (!note.mute && previous.has_value() && *previous == note.fret) {
+                    out.kind = NoteKind::kTie;
+                    out.slides.clear();
+                } else {
                     out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
                     ++tie_dropped;
                 }
@@ -288,53 +262,103 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         beat.dotted = dotted;
         if (event.rest) {
             beat.kind = BeatKind::kRest;
+            // 休止切断 tie 链：休止之后的音不能接休止（或空拍）之前的音。
+            previous_notes.clear();
             placed.push_back(PlacedBeat{tick, ticks, event.x, std::move(beat)});
             tick += ticks;
             continue;
         }
         const std::vector<int>& event_columns = columns_of_event[event_index];
         if (event_columns.empty()) {
-            if (event.tie_in && !previous_notes.empty()) {
-                // 连音（tie）延续：TAB 不重复写数字，音高沿用前一事件并标 tie。
-                for (writers::Note note : previous_notes) {
-                    note.kind = NoteKind::kTie;
-                    beat.notes.push_back(std::move(note));
-                }
-            } else if (!pitch_notes(event, pitch_context, &beat.notes)) {
-                // 音高也判不出：保留 empty 占位（仍写出时值）。
-                beat.notes.clear();
+            // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
+            std::vector<uint8_t> tied_positions(event.heads.size(), 0);
+            if (event.tie_in && event.tie_in_heads.empty()) {
+                std::fill(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1));
             } else {
-                staff_pitch_notes += static_cast<int>(beat.notes.size());
+                for (const int head : event.tie_in_heads) {
+                    if (head >= 0 && static_cast<std::size_t>(head) < tied_positions.size()) {
+                        tied_positions[static_cast<std::size_t>(head)] = 1;
+                    }
+                }
+            }
+            std::vector<uint8_t> used_previous(previous_notes.size(), 0);
+            std::vector<writers::Note> built;
+            int staff_pitch = 0;
+            int dropped_ties = 0;
+            bool complete = true;
+            for (std::size_t head = 0; head < event.heads.size(); ++head) {
+                const int pitch = head < event.pitches.size() ? event.pitches[head] : -1;
+                if (tied_positions[head] != 0) {
+                    const int prior = match_tie_predecessor(pitch, previous_notes, used_previous,
+                                                            pitch_context.tuning);
+                    if (prior >= 0) {
+                        writers::Note note = previous_notes[static_cast<std::size_t>(prior)];
+                        note.kind = NoteKind::kTie;
+                        note.slides.clear();
+                        used_previous[static_cast<std::size_t>(prior)] = 1;
+                        built.push_back(std::move(note));
+                        continue;
+                    }
+                    // 没有可靠前驱（休止/空拍/dead 之后或和弦对不上）：tie 丢失，按普通音补写。
+                    ++dropped_ties;
+                }
+                if (pitch < 0) {
+                    complete = false;
+                    continue;
+                }
+                const auto position =
+                    locate_fret(pitch, pitch_context.tuning, pitch_context.fret_count);
+                if (!position.has_value()) {
+                    complete = false;
+                    continue;
+                }
+                writers::Note note;
+                note.string = position->first;
+                note.fret = position->second;
+                note.kind = NoteKind::kNormal;
+                built.push_back(std::move(note));
+                ++staff_pitch;
+            }
+            if (complete) {
+                beat.notes = std::move(built);
+                staff_pitch_notes += staff_pitch;
+                tie_dropped += dropped_ties;
+            } else {
+                // 任一符头判不出音高：整拍保留 empty，不写半截和弦；该拍的 tie 全部算丢。
+                beat.notes.clear();
+                tie_dropped += static_cast<int>(std::count(
+                    tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1)));
             }
             if (beat.notes.empty()) {
                 beat.kind = BeatKind::kEmpty;
                 beat.text = "?";
             }
         } else {
+            std::vector<TabNoteSlot> slots;
             for (const int column_index : event_columns) {
                 const measure::TabColumn& column = columns[static_cast<std::size_t>(column_index)];
                 for (const measure::TabNote& note : column.notes) {
-                    writers::Note out = to_writer_note(note, false);
-                    if (event.tie_in || note.tied) {
-                        // tie 必须与前一同弦音同品；对不上说明连音弧配对/归属有误，
-                        // 宁可降成普通音并记 lossy，也不写出坏 tie。
-                        int previous = -1;
-                        for (const writers::Note& prior : previous_notes) {
-                            if (prior.string == note.string) {
-                                previous = prior.fret;
-                                break;
-                            }
-                        }
-                        if (previous == note.fret) {
-                            out.kind = NoteKind::kTie;
-                            out.slides.clear();
-                        } else {
-                            out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
-                            ++tie_dropped;
-                        }
-                    }
-                    beat.notes.push_back(std::move(out));
+                    slots.push_back(TabNoteSlot{
+                        &note, sounding_pitch(pitch_context.tuning, note.string, note.fret)});
                 }
+            }
+            const std::vector<uint8_t> tie_targets = tab_tie_targets(event, slots, previous_notes);
+            for (std::size_t slot = 0; slot < slots.size(); ++slot) {
+                const measure::TabNote& note = *slots[slot].note;
+                writers::Note out = to_writer_note(note, false);
+                if (tie_targets[slot] != 0) {
+                    // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明
+                    // 连音弧配对/归属有误，宁可降成普通音并记 lossy，也不写出坏 tie。
+                    const auto previous = predecessor_fret(previous_notes, note.string);
+                    if (!note.mute && previous.has_value() && *previous == note.fret) {
+                        out.kind = NoteKind::kTie;
+                        out.slides.clear();
+                    } else {
+                        out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                        ++tie_dropped;
+                    }
+                }
+                beat.notes.push_back(std::move(out));
             }
             if (beat.notes.empty()) {
                 beat.kind = BeatKind::kEmpty;
@@ -398,7 +422,8 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
         build.lossy_reasons.push_back(
             {"tie_dropped", "measure " + std::to_string(crop.index) + ": " +
                                 std::to_string(tie_dropped) +
-                                " 个 tie 与前一同弦音不同品，已降为普通音"});
+                                " 个 tie 找不到同弦同品的前一音（休止/空拍/dead/跨事件），"
+                                "已降为普通音"});
     }
     if (staff_pitch_notes > 0) {
         build.warnings.push_back("measure " + std::to_string(crop.index) + ": " +
@@ -433,6 +458,8 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
     for (const measure::MeasureCell& cell : measures.cells) {
         cells_by_index[cell.index()] = &cell;
     }
+    // tie 链跨相邻格携带：状态是上一非休止事件的音符；休止/空拍/跳过格会清空。
+    std::vector<writers::Note> previous_notes;
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         const auto cell_it = cells_by_index.find(crop.index);
         const auto symbols_it = symbols_by_index.find(crop.index);
@@ -441,10 +468,12 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
         const measure::MeasureCell* cell =
             cell_it == cells_by_index.end() ? nullptr : cell_it->second;
         if (cell == nullptr && symbols == nullptr) {
+            // 跳过的格（无 cell 且无 symbols）不能让 tie 链跨过去。
+            previous_notes.clear();
             continue;
         }
         const PitchContext pitch_context = pitch_context_for(skeleton.meta, header, crop.index);
-        build_cell_rhythm(crop, cell, symbols, pitch_context, build);
+        build_cell_rhythm(crop, cell, symbols, pitch_context, previous_notes, build);
     }
     return build;
 }

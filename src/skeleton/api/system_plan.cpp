@@ -9,6 +9,115 @@
 
 namespace aiaomr::skeleton::detail {
 
+namespace {
+
+// 窄首格被 clip_header 丢掉后，按旧 box 索引算出的系统局部结果要同步到新索引。
+// 旧 box 0 是 header 残格：左缘反复记号并入新首格左缘；旧 0 的右缘边界现在就是新首格
+// 左缘（普通小节线不记）；ending/navigation 的旧 0 钳到新 0；repeat 与旧 0 右缘边界随
+// 残格丢弃。
+void remap_marks_after_first_box_drop(StructureMarks& marks) {
+    std::vector<BarlineHit> barlines;
+    barlines.reserve(marks.barlines.size());
+    for (BarlineHit hit : marks.barlines) {
+        if (hit.box < 0) {
+            continue;
+        }
+        if (hit.box == 0) {
+            if (hit.left_edge) {
+                barlines.push_back(hit);
+            }
+            continue;
+        }
+        --hit.box;
+        barlines.push_back(hit);
+    }
+    marks.barlines = std::move(barlines);
+
+    std::vector<RepeatHit> repeats;
+    repeats.reserve(marks.repeats.size());
+    for (RepeatHit hit : marks.repeats) {
+        if (hit.box <= 0) {
+            continue;
+        }
+        --hit.box;
+        repeats.push_back(hit);
+    }
+    marks.repeats = std::move(repeats);
+
+    std::vector<EndingHit> endings;
+    endings.reserve(marks.endings.size());
+    for (EndingHit hit : marks.endings) {
+        if (hit.from_box < 0 || hit.to_box < 0) {
+            continue;
+        }
+        const int from = hit.from_box == 0 ? 0 : hit.from_box - 1;
+        const int to = hit.to_box == 0 ? 0 : hit.to_box - 1;
+        if (to <= from) {
+            continue;
+        }
+        hit.from_box = from;
+        hit.to_box = to;
+        endings.push_back(hit);
+    }
+    marks.endings = std::move(endings);
+
+    std::vector<NavigationHit> navigations;
+    navigations.reserve(marks.navigations.size());
+    for (NavigationHit hit : marks.navigations) {
+        if (hit.box < 0) {
+            continue;
+        }
+        hit.box = hit.box == 0 ? 0 : hit.box - 1;
+        navigations.push_back(hit);
+    }
+    marks.navigations = std::move(navigations);
+}
+
+// 拍号事件按旧 box 序号记 measure。旧 box 0 的扫描窗就是 header/首格起点，事件仍属新首格
+// （measure 等于 first_measure 时保留）；旧 box>=1 与 courtesy 的 measure 都前移一格。
+void remap_time_events_after_first_box_drop(std::vector<TimeSigEvent>& time_events,
+                                            int first_measure) {
+    for (TimeSigEvent& event : time_events) {
+        if (event.measure > first_measure) {
+            --event.measure;
+        }
+    }
+}
+
+// 旧 box0（header 残格）的印刷号通常不是小节号；但首格弱锚定可能把首小节印在 header
+// 右缘的号读进旧 box0。新首格没有号时把它带过去，避免丢首小节号；新首格已有号则保留
+// 新首格（锚定到 header 右缘/小节线的号）。
+void remap_printed_after_first_box_drop(PrintedChain& printed) {
+    if (printed.boxes.empty()) {
+        return;
+    }
+    const BoxPrinted dropped = printed.boxes.front();
+    printed.boxes.erase(printed.boxes.begin());
+    if (dropped.printed > 0 && !printed.boxes.empty() && printed.boxes.front().printed == 0) {
+        printed.boxes.front() = dropped;
+    }
+}
+
+} // namespace
+
+// 窄首格被 clip_header 丢掉后（boxes 少一格），同步 marks/printed/拍号事件的系统局部索引。
+// 返回 true 表示发生了丢格并已重映射；boxes 数量未减（非窄首格）时原样返回 false。
+// 无内部头声明：仅本 TU 调用；窄首格单测按本签名前向声明。
+bool align_results_after_first_box_drop(std::size_t boxes_before_cut,
+                                        const std::vector<common::Rect>& boxes_after_cut,
+                                        StructureMarks& marks, PrintedChain& printed,
+                                        std::vector<TimeSigEvent>& time_events, int first_measure) {
+    if (boxes_before_cut == 0 || boxes_after_cut.size() + 1 != boxes_before_cut) {
+        return false;
+    }
+    remap_marks_after_first_box_drop(marks);
+    if (printed.boxes.size() == boxes_before_cut) {
+        remap_printed_after_first_box_drop(printed);
+    }
+    remap_time_events_after_first_box_drop(time_events, first_measure);
+    return true;
+}
+
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,
                        SkeletonResult& result) {
@@ -94,12 +203,22 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
     }
     ensure_plan_boxes(plan, page, options, result);
     if (plan.boxes.empty()) {
+        if (system.staff_lines.empty()) {
+            // TAB-only 系统不猜小节切分：显式报根因，整页 TAB-only 时由 build 的
+            // no-measure 分支把该 warning 拼进 Error（不静默失败）。
+            add_warning(result, "tab_only_unsupported",
+                        "page " + std::to_string(page_index + 1) + " system " +
+                            std::to_string(system_index) +
+                            ": no staff rows (TAB-only); measure splitting unsupported, "
+                            "system skipped",
+                        layout.band);
+        }
         return;
     }
     // S3/S4 hooks：检测函数由并行 stream 提供（internal.hpp 已声明）。
     const detail::SystemHeader header =
         detail::detect_system_header(gray, system, page.cut, thresholds);
-    const detail::StructureMarks marks =
+    detail::StructureMarks marks =
         detail::detect_structure_marks(gray, system, plan.boxes, page.cut, thresholds);
     ensure_plan_printed(plan, page, options, result);
     for (const SkeletonWarning& warning : header.warnings) {
@@ -109,21 +228,27 @@ void process_system_plan(SystemPlan& plan, const PageRuntime& page, int neighbor
         result.warnings.push_back(warning);
     }
     // 系统内拍号变更（小节线后）+ 系统末 courtesy；只记事件，不改下游。
+    const int first_measure_index = measure_index + 1;
     std::vector<SkeletonWarning> time_sig_warnings;
-    std::vector<TimeSigEvent> time_events = detail::detect_time_signature_events(
-        gray, system, plan.boxes, measure_index + 1, page.cut, thresholds,
-        &time_sig_warnings, &header);
+    std::vector<TimeSigEvent> time_events =
+        detail::detect_time_signature_events(gray, system, plan.boxes, first_measure_index,
+                                             page.cut, thresholds, &time_sig_warnings, &header);
+    for (const SkeletonWarning& warning : time_sig_warnings) {
+        result.warnings.push_back(warning);
+    }
+    // 单 staff 行整格左移 / 多 staff 行逐行切线；再把 header 逐行结果回填到 layout。
+    // 窄首格被 clip_header 丢掉时 boxes 少一格：把上面按旧索引算出的 marks/printed/拍号
+    // 事件同步到新索引，再落表/建裁片，避免印刷号/记号/拍号整体错位。
+    const std::size_t boxes_before_cut = plan.boxes.size();
+    const detail::HeaderCut header_cut = detail::cut_system_header(
+        gray, system, header, plan.boxes, page.content, page.cut, thresholds, result);
+    detail::align_results_after_first_box_drop(boxes_before_cut, plan.boxes, marks, plan.printed,
+                                               time_events, first_measure_index);
     for (TimeSigEvent& event : time_events) {
         event.page = page_index + 1;
         event.system = system_index;
         result.meta.time_sig_events.push_back(event);
     }
-    for (const SkeletonWarning& warning : time_sig_warnings) {
-        result.warnings.push_back(warning);
-    }
-    // 单 staff 行整格左移 / 多 staff 行逐行切线；再把 header 逐行结果回填到 layout。
-    const detail::HeaderCut header_cut = detail::cut_system_header(
-        gray, system, header, plan.boxes, page.content, page.cut, thresholds, result);
     // header 字形（review 用；measure 号由首格回填）与逐小节左缘签名字形（裁切用）。
     const std::vector<SignatureGlyph> header_glyphs = detail::header_signature_glyphs(header);
     const std::vector<std::vector<SignatureGlyph>> box_signatures =

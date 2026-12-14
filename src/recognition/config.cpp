@@ -29,6 +29,11 @@ Result<RecognizeOptions> load_options(const common::Json& config) {
     if (!options.string_count_hint.has_value() && configured_strings >= 4) {
         options.string_count_hint = configured_strings;
     }
+    // stub 回放路径：缺键/坏类型留空，由 CLI 参数期再判 provider=stub 是否缺路径（P0-12）。
+    const std::string configured_stub = common::json_value<std::string>(*table, "stub_path", "");
+    if (!configured_stub.empty()) {
+        options.stub_path = configured_stub;
+    }
     return options;
 }
 

@@ -40,11 +40,9 @@ void merge_margin_slides(const skeleton::MeasureCrop& crop, const common::Image&
         // 扩展图检出的斜线分两类：
         // - 映射回本格后完全落在本格图内：墨迹属于本格，base 图漏检是 HoughLinesP 概率采样
         //   的随机性（同像素、不同图宽会得到不同线段），直接接受；
-        // - 落在左/右邻域条里：只接受仍贴着本格边缘的截断斜线（M-79 行为，防邻格内部滑线）。
-        const bool inside_cell = slide.box.x >= 0 && slide.box.x + slide.box.width <= image.width;
-        const bool touches_edge =
-            slide.box.x <= 2 || slide.box.x + slide.box.width >= image.width - 2;
-        if (!inside_cell && !touches_edge) {
+        // - 落在左/右邻域条里：只接受仍与本格边界带相交的截断斜线；完全在邻域且离边界
+        //   >2px 的邻格内部滑线不接受（M-79 行为，防 bar20 类误绑）。
+        if (!margin_slide_accepted(slide.box, image.width)) {
             continue;
         }
         bool replaced = false;

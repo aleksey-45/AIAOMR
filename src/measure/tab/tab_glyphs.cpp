@@ -207,6 +207,17 @@ GlyphClassifier::GlyphClassifier()
     }
 }
 
+bool mute_gate_accepts(const GlyphMatch& digit_match, const GlyphMatch& any_match,
+                       bool single_candidate, double margin_min) {
+    if (!single_candidate) {
+        return false;
+    }
+    if (!any_match.accepted || any_match.digit != kMuteLabel) {
+        return false;
+    }
+    return any_match.margin >= margin_min || !digit_match.accepted;
+}
+
 GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_width,
                                      int mask_height, double accept_min, double margin_min,
                                      bool allow_mute) const {

@@ -46,6 +46,10 @@ struct PipelineContext {
     std::optional<skeleton::SkeletonResult> skeleton;
     std::vector<measure::StaffSymbols> staff_symbols;
     std::map<int, const measure::StaffSymbols*> staff_by_index;
+    // dump 路径内部为写证据图触发的 review 渲染（purify dump 会调 write_review）；
+    // 只属于 dump 开销，从 review_render_ms/review.render 中扣除（P0-10）。
+    double dump_review_render_ms{0.0};
+    long long dump_review_render_pages{0};
 };
 
 // dump/review 分级判定（CLI 快路径）：full 保持现状；minimal/json 只写最小必需产物。

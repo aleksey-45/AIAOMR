@@ -200,6 +200,12 @@ struct SkeletonOptions {
   `E_SKELETON_FAILED`。判不准不猜：谱号/调号/拍号 Unknown + warning；印刷号 `printed=0`；
   计数不可读 `multi_rest_count=1`。
 
+**P0 行为（2026-12-14 起）**：
+- 尾格伪格剔除只认“双证据”：尾格**无内容墨迹**（排除谱线/TAB 弦线行 ±2px 与左右边界列 ±0.5deg）且右边界竖线贯穿 ≥85% 内容高度并贴内容顶/底 ±0.5deg；否认真窄尾小节（如 staff_gallery bar 26）。删除旧的“尾格宽×2 < 中位宽”与 `edge_guard`。
+- TAB-only / 无 staff 行：无 staff 行的系统逐条记 `tab_only_unsupported`（page/system/原因）；整页无 measure crop 时 `E_SKELETON_FAILED` 消息拼接已收集 warnings；混合页保留 layout 并警告；不猜。
+- `clip_header`：保留 erase 顺序，erase 后同步重映射 marks/printed/拍号事件（旧 box0 左缘反复保留、其余 -1；旧 box0 印刷号在新首格无号时回填）；非窄首格路径输出不变。窄首格真实页仍无端到端样本。
+- `printed_chain_broken` 8 条为 pre-existing（号码印在拍号右侧、超出 `anchor_tol_deg`/printed=0），与尾格丢失无关；印刷号弱锚定另列 B5 子项。
+
 ## 5. 导出（dump / review）
 
 `dump(result, DumpOptions{dir, json, images})`：

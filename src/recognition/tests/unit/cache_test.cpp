@@ -1,7 +1,9 @@
 #include "catch_amalgamated.hpp"
 
 #include <filesystem>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/recognition/api.hpp"
@@ -43,6 +45,24 @@ std::string stale_cache_text() {
            R"("string_count":4,"rows":["staff","tab"],"confidence":1.0,)"
            R"("provider":"stub","model":"stub-model",)"
            R"("prompt_version":"recognition-classify-1"})";
+}
+
+// 1x1 缓冲只用于 sha256 指纹/缓存键，不参与任何读谱/图像语义。
+aiaomr::common::Image tiny_image() {
+    aiaomr::common::Image image;
+    image.width = 1;
+    image.height = 1;
+    image.channels = 3;
+    image.pixels.assign(3, 0);
+    return image;
+}
+
+PromptAssets current_assets() {
+    PromptAssets assets;
+    assets.version = "recognition-classify-2";
+    assets.schema_version = "2";
+    assets.suffix_template = "Image: {{width}}x{{height}} px.\n";
+    return assets;
 }
 
 } // namespace
@@ -119,4 +139,91 @@ TEST_CASE("cache key includes schema_version so old entries naturally miss",
 TEST_CASE("profile_to_json keeps the current schema version", "[recognition][cache]") {
     const aiaomr::common::Json json = profile_to_json(current_profile());
     REQUIRE(json["schema_version"] == "2");
+}
+
+// ------------------------------ P0-12：缓存键/Unknown/原子写 ------------------------------
+
+TEST_CASE("cache key includes suffix.md content hash (P0-12)", "[recognition][cache]") {
+    const aiaomr::common::Image image = tiny_image();
+    const RecognizeOptions options;
+    PromptAssets assets = current_assets();
+    const std::string base_key = compute_cache_key(image, assets, options, "model-x");
+
+    // 只改 suffix 模板内容（version/schema 不变）也必须换键。
+    assets.suffix_template = "Image: {{width}}x{{height}} px.\nExtra hint.\n";
+    const std::string changed_key = compute_cache_key(image, assets, options, "model-x");
+    REQUIRE(changed_key != base_key);
+
+    // 同内容重复计算结果稳定。
+    assets.suffix_template = "Image: {{width}}x{{height}} px.\n";
+    CHECK(compute_cache_key(image, assets, options, "model-x") == base_key);
+}
+
+TEST_CASE("changing suffix.md content misses the previously stored entry (P0-12)",
+          "[recognition][cache]") {
+    const auto dir = aiaomr::test::temp_dir("cache_suffix_hash");
+    const aiaomr::common::Image image = tiny_image();
+    const RecognizeOptions options;
+    PromptAssets assets = current_assets();
+    const std::string old_key = compute_cache_key(image, assets, options, "model-x");
+    REQUIRE(store_cached_profile(dir, old_key, current_profile()).ok());
+
+    assets.suffix_template = "Image: {{width}}x{{height}} px.\nChanged suffix.\n";
+    const std::string new_key = compute_cache_key(image, assets, options, "model-x");
+    REQUIRE(new_key != old_key);
+
+    auto miss = load_cached_profile(dir, new_key);
+    REQUIRE(miss.ok());
+    REQUIRE_FALSE(miss.value().has_value());
+    // 旧键仍能命中：确认 miss 来自键变化而不是写盘失败。
+    auto hit = load_cached_profile(dir, old_key);
+    REQUIRE(hit.ok());
+    REQUIRE(hit.value().has_value());
+    CHECK(hit.value()->cls == InputClass::kP);
+}
+
+TEST_CASE("Unknown profile is never written to cache (P0-12)", "[recognition][cache]") {
+    const auto dir = aiaomr::test::temp_dir("cache_unknown");
+    ImageProfile unknown = current_profile();
+    unknown.cls = InputClass::kUnknown;
+    unknown.rows.clear();
+    unknown.confidence = 0.0;
+    unknown.provider = "deepseek";
+
+    auto stored = store_cached_profile(dir, "unknown", unknown);
+    REQUIRE(stored.ok());
+    CHECK_FALSE(std::filesystem::exists(dir / "unknown.json"));
+    CHECK(std::filesystem::is_empty(dir)); // 不落任何文件（含 .tmp）
+}
+
+TEST_CASE("cache store replaces existing entry and leaves no .tmp files (P0-12)",
+          "[recognition][cache]") {
+    const auto dir = aiaomr::test::temp_dir("cache_atomic");
+    // 预置上次崩溃遗留的同键临时文件，store 必须清掉。
+    REQUIRE(aiaomr::test::write_text_file(dir / "entry.json.tmp", "stale-tmp"));
+    ImageProfile first = current_profile();
+    REQUIRE(store_cached_profile(dir, "entry", first).ok());
+    CHECK_FALSE(std::filesystem::exists(dir / "entry.json.tmp"));
+
+    ImageProfile second = current_profile();
+    second.rows = {RowKind::kTab};
+    REQUIRE(store_cached_profile(dir, "entry", second).ok());
+
+    auto loaded = load_cached_profile(dir, "entry");
+    REQUIRE(loaded.ok());
+    REQUIRE(loaded.value().has_value());
+    CHECK(loaded.value()->rows == std::vector<RowKind>{RowKind::kTab});
+
+    CHECK(std::filesystem::exists(dir / "entry.json"));
+    CHECK(std::distance(std::filesystem::directory_iterator(dir),
+                        std::filesystem::directory_iterator{}) == 1);
+}
+
+TEST_CASE("corrupt cache file is treated as a miss (P0-12)", "[recognition][cache]") {
+    const auto dir = aiaomr::test::temp_dir("cache_corrupt");
+    REQUIRE(aiaomr::test::write_text_file(dir / "broken.json", "{not-json"));
+
+    auto loaded = load_cached_profile(dir, "broken");
+    REQUIRE(loaded.ok());
+    REQUIRE_FALSE(loaded.value().has_value());
 }

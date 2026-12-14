@@ -70,12 +70,18 @@ from .cli_run import (
     _CLI_HELP_CACHE,
     _attach_final_gp5,
     _clean,
+    _clean_review_root,
     _copy_if_absent,
     _exe_run_help,
     _exe_supports,
     _fast_path_enabled,
+    UnsafeCleanError,
+    allow_clean_root,
+    controlled_roots,
     copy_measure_review,
     copy_skeleton_review,
+    register_review_root,
+    review_root_allowed,
     run_cli,
 )
 from .cli_skeleton import _truth_info, run_skeleton_unit
@@ -105,7 +111,9 @@ __all__ = [
     "ASSESSMENT", "CLASSES", "DEFAULT_EXE", "EXIT_BAD_ARGS", "EXIT_FAILED", "EXIT_OK",
     "EXIT_TOOL_ERROR", "MEASURE_JSON_NAMES", "MEASURE_RENDER_NAMES", "PAGE_ID_RE", "PAGE_SOURCE_RE", "REVIEW_JSON_NAMES",
     "REVIEW_RENDER_NAMES", "ROOT", "STITCH_DOMAINS", "UNTIL_CHOICES", "_CLI_HELP_CACHE", "ArgumentParser",
-    "Unit", "_DataError", "_attach_final_gp5", "_clean", "_copy_if_absent", "_exe_run_help",
+    "Unit", "UnsafeCleanError", "_DataError", "_attach_final_gp5", "_clean", "_clean_review_root",
+    "_copy_if_absent", "_exe_run_help", "allow_clean_root", "controlled_roots",
+    "register_review_root", "review_root_allowed",
     "_exe_supports", "_exit_code", "_fast_path_enabled", "_formalize_result", "_measure_result_dict", "_measure_truth_info",
     "_page_checks_failed", "_prepare_measure", "_prepare_skeleton", "_select_units", "_summarize", "_truth_info",
     "_truth_path_or_raise", "_unit_metrics_summary", "_update_review_index_summary", "_write_measure_conflicts", "_write_measure_review", "_write_measure_smoke_review",
@@ -130,7 +138,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
     """
     out_dir = out_root / unit.cls / unit.unit_id
     review_dir = review_root / unit.cls / unit.unit_id
-    _clean(out_dir)
+    _clean(out_dir, allowed_root=out_root)
     _clean(review_dir)
     review_dir.mkdir(parents=True, exist_ok=True)
     staff_truth = unit.manifest.get("staff_truth") or {}
@@ -189,7 +197,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
             second_dump_dir: Path | None = None
             if deterministic:
                 second_out_dir = out_dir.parent / f"{out_dir.name}.run2"
-                _clean(second_out_dir)
+                _clean(second_out_dir, allowed_root=out_root)
                 second = run_cli(exe, unit, second_out_dir, review_root, timeout,
                                  "measure", dump_level="json", review=False)
                 second_run = {
@@ -206,7 +214,7 @@ def run_staff_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
                 second_dump_dir=second_dump_dir, deterministic_enabled=deterministic,
                 exit_code=exit_code or 0, events=events, thresholds=thresholds)
             if deterministic and not keep_out:
-                _clean(out_dir.parent / f"{out_dir.name}.run2")
+                _clean(out_dir.parent / f"{out_dir.name}.run2", allowed_root=out_root)
             measure_result = _measure_result_dict(measure_evaluation, thresholds)
             measure_result["truth"] = _measure_truth_info(expected)
             measure_result["expected_path"] = display_path(
@@ -309,10 +317,30 @@ def _select_units(args: argparse.Namespace) -> list[Unit]:
     return units
 
 
-def review_root_for(override: str | None) -> Path:
-    """review 目录：默认固定 assessment/review（P/V 单元平铺），--review-root 可覆盖。"""
-    root = Path(override) if override else ROOT / "assessment" / "review"
-    return root if root.is_absolute() else (ROOT / root).resolve()
+def review_root_for(override: str | None, root: Path | None = None) -> Path:
+    """review 根目录：默认 <root>/assessment/review；自定义根必须位于受控生成目录。
+
+    受控范围：<root>/assessment/review（含自身/子目录）或 <root>/build/tmp 的严格子目录。
+    拒绝仓库根、语料目录（assessment/P|V|S）、任意系统目录、含 '..' 的路径与空串；
+    非法时抛 UnsafeCleanError（main 映射为参数错误退出码 3）。
+    """
+    base = Path(root).resolve() if root is not None else Path(ROOT).resolve()
+    default_root = base / "assessment" / "review"
+    if override is None:
+        return register_review_root(default_root)
+    raw = str(override).strip()
+    if not raw:
+        raise UnsafeCleanError("--review-root 不能为空")
+    candidate_raw = Path(override)
+    if any(part == ".." for part in candidate_raw.parts):
+        raise UnsafeCleanError("--review-root 不允许包含 '..'")
+    candidate = candidate_raw if candidate_raw.is_absolute() else base / candidate_raw
+    candidate = candidate.resolve()
+    if not review_root_allowed(candidate, base):
+        _, tmp_root = controlled_roots(base)
+        raise UnsafeCleanError(
+            f"--review-root 必须在 {default_root} 或 {tmp_root} 下，拒绝: {override}")
+    return register_review_root(candidate)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -325,6 +353,13 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_TOOL_ERROR
     if args.timeout <= 0:
         print("--timeout must be positive", file=sys.stderr)
+        return EXIT_BAD_ARGS
+
+    # 参数期校验 review 根（P0-1）：早于发现/清理，非法时退出码 3，不删除任何目录。
+    try:
+        review_root = review_root_for(args.review_root)
+    except UnsafeCleanError as exc:
+        print(f"--review-root 非法: {exc}", file=sys.stderr)
         return EXIT_BAD_ARGS
 
     units = _select_units(args)
@@ -342,10 +377,14 @@ def main(argv: list[str] | None = None) -> int:
 
     # --run-name 只作报告里的标签（默认取 case 名/set 目录名），不再参与目录命名。
     run_name = args.run_name or default_run_name(args.case, args.set)
-    review_root = review_root_for(args.review_root)
     # 每次 review 直接覆盖上一次：review 目录是纯生成物（.gitignore），跑之前整体清空，
     # 保证目录里只有本次 run 的单元与报告（不会残留上次的 P/V 单元或累积 index）。
-    _clean(review_root)
+    # P0-1：只删已知产物子项（P/V/S/single、report/index），保留其它内容（如 other/keep）。
+    try:
+        _clean_review_root(review_root)
+    except UnsafeCleanError as exc:
+        print(f"review 清理被拒绝: {exc}", file=sys.stderr)
+        return EXIT_BAD_ARGS
     review_root.mkdir(parents=True, exist_ok=True)
     out_is_temp = args.out is None
     if out_is_temp:
@@ -355,6 +394,8 @@ def main(argv: list[str] | None = None) -> int:
         if not out_root.is_absolute():
             out_root = (ROOT / out_root).resolve()
         out_root.mkdir(parents=True, exist_ok=True)
+    # --out 不限制位置；登记后只允许清理其下 <class>/<unit> 单元目录。
+    allow_clean_root(out_root)
     if args.report is None:
         report_path = review_root / "report.json"
     else:

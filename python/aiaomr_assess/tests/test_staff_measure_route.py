@@ -45,7 +45,8 @@ def _staff_evaluation(*, status: str = "pass", failures: list[str] | None = None
 
 def _install_fake_pipeline(monkeypatch, measures, *, cell_count: int = 1,
                            measure_dump: bool = True, calls: list | None = None,
-                           staff_status: str = "pass") -> None:
+                           staff_status: str = "pass",
+                           purify_checks: dict | None = None) -> None:
     """monkeypatch 掉 CLI/review/truth；dump 用真实 measure/skeleton 构造器写盘。"""
 
     def fake_run_cli(exe, unit, out_dir, review_root, timeout, until, **kwargs):
@@ -64,7 +65,8 @@ def _install_fake_pipeline(monkeypatch, measures, *, cell_count: int = 1,
 
     monkeypatch.setattr(cli, "run_cli", fake_run_cli)
     monkeypatch.setattr(cli, "check_purify",
-                        lambda unit, out_dir, review_dir: {"checks": {}})
+                        lambda unit, out_dir, review_dir: {
+                            "checks": dict(purify_checks or {})})
     monkeypatch.setattr(cli, "copy_skeleton_review", lambda out_dir, review_dir: [])
     monkeypatch.setattr(cli, "copy_measure_review", lambda out_dir, review_dir: [])
     monkeypatch.setattr(cli.staff_mod, "load_truth",
@@ -77,13 +79,18 @@ def _staff_unit(tmp_path: Path, unit_id: str = "old_man_and_sea") -> FakeUnit:
     return FakeUnit(unit_id, tmp_path / "unit" / unit_id, dict(STAFF_MANIFEST))
 
 
+def _review_root(tmp_path: Path) -> Path:
+    """受控 review 根（P0-1）：测试 fixture 以 tmp_path 为仓库基，登记后 _clean 才允许清理。"""
+    return cli.review_root_for(str(tmp_path / "assessment" / "review"), root=tmp_path)
+
+
 def test_staff_and_measure_pass_unit_passes(tmp_path: Path, monkeypatch) -> None:
     calls: list[Path] = []
     _install_fake_pipeline(monkeypatch, actual_slide_measures(), cell_count=1,
                            calls=calls)
     unit = _staff_unit(tmp_path)
     result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", tmp_path / "review", 10,
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         expected=expected_slide_cells(), deterministic=True)
     assert result["status"] == "pass", result["failures"]
     assert result["mode"] == "staff"
@@ -104,7 +111,7 @@ def test_staff_pass_measure_slide_missing_fails(tmp_path: Path, monkeypatch) -> 
     _install_fake_pipeline(monkeypatch, measures, cell_count=1)
     unit = _staff_unit(tmp_path)
     result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", tmp_path / "review", 10,
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         expected=expected_slide_cells(), deterministic=False)
     assert result["staff"]["status"] == "pass"
     assert result["measure"]["status"] == "fail"
@@ -119,10 +126,25 @@ def test_staff_fail_keeps_unit_fail_when_measure_passes(tmp_path: Path,
                            staff_status="fail")
     unit = _staff_unit(tmp_path)
     result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", tmp_path / "review", 10,
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         expected=expected_slide_cells(), deterministic=True)
     assert result["staff"]["status"] == "fail"
     assert result["measure"]["status"] == "pass"
+    assert result["status"] == "fail"
+
+
+def test_class_match_false_fails_staff_unit_even_when_staff_and_measure_pass(
+        tmp_path: Path, monkeypatch) -> None:
+    """P0-12：auto+stub 的 class_match 进入硬门；staff/measure 都 pass 仍须 fail。"""
+    _install_fake_pipeline(monkeypatch, actual_slide_measures(), cell_count=1,
+                           purify_checks={"class_match": False})
+    unit = _staff_unit(tmp_path)
+    result = cli.run_staff_unit(
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
+        expected=expected_slide_cells(), deterministic=True)
+    assert result["staff"]["status"] == "pass"
+    assert result["measure"]["status"] == "pass"
+    assert result["checks"]["class_match"] is False
     assert result["status"] == "fail"
 
 
@@ -133,7 +155,7 @@ def test_staff_unit_without_expected_measure_unchanged(tmp_path: Path,
                            measure_dump=False, calls=calls)
     unit = _staff_unit(tmp_path, "staff_gallery")
     result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", tmp_path / "review", 10,
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         deterministic=True)
     assert result["status"] == "pass", result["failures"]
     assert "measure" not in result
@@ -146,7 +168,7 @@ def test_staff_unit_measure_dump_missing_is_error(tmp_path: Path, monkeypatch) -
                            measure_dump=False)
     unit = _staff_unit(tmp_path)
     result = cli.run_staff_unit(
-        tmp_path / "aiaomr.exe", unit, tmp_path / "out", tmp_path / "review", 10,
+        tmp_path / "aiaomr.exe", unit, tmp_path / "out", _review_root(tmp_path), 10,
         expected=expected_slide_cells(), deterministic=False)
     assert result["status"] == "error"
     assert result["measure"]["status"] == "error"
@@ -174,12 +196,14 @@ def test_main_passes_measure_expected_only_to_staff_units_with_expected(
                         lambda report, path: None)
     monkeypatch.setattr(cli, "_update_review_index_summary",
                         lambda review_root, report: None)
+    # P0-1：review 根受控；以 tmp_path 为仓库基，避免触碰真实 assessment/review。
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
     exe = tmp_path / "aiaomr.exe"
     exe.write_bytes(b"fake")
     code = cli.main([
         "--until", "measure", "--exe", str(exe),
         "--report", str(tmp_path / "report.json"),
-        "--review-root", str(tmp_path / "review"),
+        "--review-root", str(tmp_path / "assessment" / "review"),
     ])
     assert code == 0
     assert seen["old_man_and_sea"]["expected"] is not None

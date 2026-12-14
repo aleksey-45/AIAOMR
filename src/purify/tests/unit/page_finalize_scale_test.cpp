@@ -117,6 +117,24 @@ TEST_CASE("页面收口：评估模式 UI 覆盖过高标 degraded", "[purify][f
     CHECK(aiaomr::test_support::has_warning_code(set.report.warnings, "ui_cover_degraded"));
 }
 
+TEST_CASE("页面收口：source_map 映射输入帧并按首次出现去重", "[purify][finalize]") {
+    PurifiedSet set;
+    StitchedPage stitched_page;
+    stitched_page.image = staff_lines_page(200, 120, 10, 1);
+    // 三个段来自输入帧 4/2/4（S 一帧切多段）；source_frames 应是输入帧号且不重复。
+    stitched_page.sources = {0, 1, 2};
+    aiaomr::purify::detail::StitchOutput stitched;
+    stitched.pages.push_back(std::move(stitched_page));
+    const std::array<int, 3> source_map{4, 2, 4};
+    PurifyOptions options = options_for(4096);
+    options.source_ids = {"f0.png", "f1.png", "f2.png", "f3.png", "f4.png"};
+    append_stitched_pages(stitched, source_map, "frame_", options, set);
+
+    REQUIRE(set.pages.size() == 1);
+    CHECK(set.pages[0].source_frames == std::vector<int>{4, 2});
+    CHECK(set.pages[0].source_id == "f4.png+f2.png");
+}
+
 TEST_CASE("页面收口：评估模式关闭时 UI 覆盖只保留原 warning", "[purify][finalize]") {
     PurifiedSet set;
     set.report.warnings.push_back({"mask_high_coverage", "ui mask covers 0.55", std::nullopt});

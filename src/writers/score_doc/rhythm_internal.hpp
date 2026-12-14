@@ -4,6 +4,7 @@
 // 只在 score_doc 内使用。
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -23,11 +24,36 @@ struct RhythmEvent {
     bool rest{false};
     DurationValue duration{DurationValue::kQuarter};
     bool dotted{false};
-    bool tie_in{false};
+    bool tie_in{false};       // 兼容：任一头有 tie 弧；精确到弦用 tie_in_heads/note.tied
     std::vector<int> heads;   // staff noteheads（和弦），rest 时为空
     std::vector<int> pitches; // 每个 head 的发声音高（MIDI）；-1=判不出，与 heads 等长
+    // 有 tie 弧连入的 head 在 heads 中的下标（升序）：和弦里只延续被连的符头。
+    std::vector<int> tie_in_heads;
     bool duration_known{true};
 };
+
+// tie 状态机辅助（rhythm_events.cpp）：上一事件里同弦的合法前驱；dead 不作前驱，
+// 休止/空拍/跳过格之后状态已被清空。
+std::optional<int> predecessor_fret(const std::vector<writers::Note>& previous_notes, int string);
+
+// 发声音高 = 调弦 + 品；调弦/弦号不可用时返回 -1（不猜）。
+int sounding_pitch(const std::vector<int>& tuning, int string, int fret);
+
+// 事件里一个 TAB 列音符及其发声音高：把 tie 弧按 head 音高对应到具体弦。
+struct TabNoteSlot {
+    const measure::TabNote* note{nullptr};
+    int pitch{-1};
+};
+
+// 有 TAB 列的事件：逐音 note.tied + 弧按 head 音高对应到列音符；同音高多弦时用上一事件
+// 同弦同品消歧，无法可靠对应时回退事件级规则（由调用方逐音校验同弦同品）。
+std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
+                                     const std::vector<TabNoteSlot>& slots,
+                                     const std::vector<writers::Note>& previous_notes);
+
+// 无 TAB 列的事件：给延续符头找上一事件的前驱（同发声音高优先，唯一可用前驱兜底）。
+int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_notes,
+                          const std::vector<uint8_t>& used, const std::vector<int>& tuning);
 
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,

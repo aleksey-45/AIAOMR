@@ -75,7 +75,7 @@ common::Rect union_rect(const common::Rect& left, const common::Rect& right);
 
 int line_sort_key(const Candidate& candidate);
 
-// TAB 相邻弦线的中位间距（px）；不可用（<=1px）时返回 0。
+// TAB 相邻弦线的中位间距（px）；少于 2 条线或不可用（<=1px）时返回 0。
 double tab_spacing(const std::vector<float>& tab_lines);
 
 // 裁片 → 弦带二值墨迹 + 连通域。返回 nullptr 表示可用，否则是整格原因码

@@ -199,8 +199,13 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         return common::make_error(common::ErrorCode::kSkeletonFailed, std::move(detail));
     }
     if (result.measures.empty()) {
-        return common::make_error(common::ErrorCode::kSkeletonFailed,
-                                  "skeleton: no measure crop produced");
+        // 不静默失败：把已收集的根因 warning（如整页 TAB-only 的 tab_only_unsupported）拼进
+        // 错误消息，否则调用方只能看到泛化的 no measure crop produced。
+        std::string detail = "skeleton: no measure crop produced";
+        for (const SkeletonWarning& warning : result.warnings) {
+            detail += "; " + warning.code + ": " + warning.message;
+        }
+        return common::make_error(common::ErrorCode::kSkeletonFailed, std::move(detail));
     }
     detail::normalize_barlines(result);
     detail::propagate_time_signatures(result, headers);

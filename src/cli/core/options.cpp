@@ -4,6 +4,7 @@
 
 #include <CLI/CLI.hpp>
 
+#include "events.hpp"
 #include "../pipeline/pipeline.hpp"
 
 namespace aiaomr::cli {
@@ -117,7 +118,11 @@ int run_cli(int argc, char** argv) {
                     "vertical structure of one measure: comma list of staff|tab|number "
                     "(skips AI rows when set)");
     run->add_option("--until", options.until, "recognition|purify|skeleton|staff|measure|write");
-    run->add_option("--provider", options.provider, "stub|deepseek");
+    run->add_option("--provider", options.provider,
+                    "deepseek|stub (default deepseek; stub requires --stub-path)");
+    run->add_option("--stub-path", options.stub_path,
+                    "stub replay input: response JSON file or fixture directory "
+                    "(default: config [recognition] stub_path)");
     run->add_option("--config", options.config, "extra TOML config");
     run->add_option("--dump", options.dump_dir, "dump directory (default: <out>/dump)")
         ->expected(0, 1);
@@ -180,20 +185,27 @@ int run_cli(int argc, char** argv) {
     write->add_flag("--json", write_json, "emit JSON events on stdout");
     write->add_flag("--strict", write_strict, "refuse lossy output (non-zero exit, no file)");
 
-    CLI11_PARSE(app, argc, argv);
+    try {
+        app.parse(argc, argv);
+    } catch (const CLI::ParseError& error) {
+        // help/version 走 CLI11 的 Success(0)；其余解析/校验错误（缺必填 106、未知选项 109 等）
+        // 统一映射为参数错误 3，与 outline 退出码契约一致。
+        return exit_code_for_cli_parse(app.exit(error));
+    }
 
     if (*run) {
         options.dump = options.dump || run->count("--dump") > 0;
+        if (run->count("--review-root") > 0 && options.review_root.empty()) {
+            return fail_bad_arguments("--review-root must not be empty", options.json);
+        }
         const auto dump_level = parse_dump_level(options.dump_level_arg);
         if (!dump_level.has_value()) {
-            std::cerr << "aiaomr: --dump-level must be json|core|crops|full\n";
-            return 2;
+            return fail_bad_arguments("--dump-level must be json|core|crops|full", options.json);
         }
         options.dump_level = *dump_level;
         const auto review_level = parse_review_level(options.review_level_arg);
         if (!review_level.has_value()) {
-            std::cerr << "aiaomr: --review-level must be minimal|full\n";
-            return 2;
+            return fail_bad_arguments("--review-level must be minimal|full", options.json);
         }
         options.review_level = *review_level;
         if (options.no_review) {

@@ -6,7 +6,11 @@ from pathlib import Path
 from typing import Any
 
 from .cli_io import read_json
+from .cli_run import STUB_PROVIDER, assess_stub_dir
 from .cli_units import Unit
+
+# 只记录、不参与单元 pass/formal 失败门判定的 informational checks。
+INFORMATIONAL_CHECKS = ("recognition_auto_checked",)
 
 PAGE_SOURCE_RE = re.compile(r"frame_(\d+)(?:\.\.frame_(\d+))?")
 
@@ -209,8 +213,11 @@ def frame_order_checks(unit: Unit) -> dict[str, Any]:
 
 
 def _page_checks_failed(checks: dict[str, Any]) -> bool:
+    # class_match 是 P0-12 的真实 recognition 门：auto+stub 下 class 错/fallback 必须 fail
+    # （env 未设置时 class-hint 仍恒匹配，不改旧行为）；page/frame_order 门保持不变。
     return checks.get("page_gate_ok") is False \
-        or checks.get("frame_order_gate_ok") is False
+        or checks.get("frame_order_gate_ok") is False \
+        or checks.get("class_match") is False
 
 
 def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
@@ -219,9 +226,26 @@ def check_purify(unit: Unit, out_dir: Path, review_dir: Path) -> dict[str, Any]:
     profiles: list[dict[str, Any]] = []
     if recognition_dir.is_dir():
         profiles = [read_json(p) or {} for p in sorted(recognition_dir.glob("*.profile.json"))]
+    auto_stub = assess_stub_dir() is not None
+    provider_counts: dict[str, int] = {}
+    for profile in profiles:
+        provider = str(profile.get("provider") or "")
+        provider_counts[provider] = provider_counts.get(provider, 0) + 1
     checks["profile_count_ok"] = len(profiles) == len(unit.images)
-    checks["class_match"] = bool(profiles) and all(
-        profile.get("class") == unit.cls for profile in profiles)
+    checks["recognition_auto_checked"] = auto_stub
+    checks["recognition_providers"] = [
+        {"provider": name, "count": provider_counts[name]} for name in sorted(provider_counts)]
+    # P0-12：设置 env 时 recognition 走 auto+stub 回放，class 必须由 stub 响应真实给出
+    # （profile.provider=stub）；class-hint/fallback 都不算真实 recognition 覆盖。
+    # 未设置 env 时维持旧 class-hint 语义（只核对 class），但 recognition_auto_checked=false
+    # 明示本次没有覆盖 recognition 自动路径。
+    if auto_stub:
+        checks["class_match"] = bool(profiles) and all(
+            profile.get("class") == unit.cls and profile.get("provider") == STUB_PROVIDER
+            for profile in profiles)
+    else:
+        checks["class_match"] = bool(profiles) and all(
+            profile.get("class") == unit.cls for profile in profiles)
 
     render = read_json(out_dir / "dump" / "purify" / "report.json")
     pages = (render or {}).get("pages", [])

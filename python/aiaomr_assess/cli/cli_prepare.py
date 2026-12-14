@@ -12,6 +12,7 @@ from ..core import expected as expected_loader
 from ..measure import measure_expected as measure_expected_loader
 from ..measure import measure_truth as measure_truth_loader
 from ..truth import truth as truth_loader
+from .cli_pages import INFORMATIONAL_CHECKS
 from .cli_units import (
     DEFAULT_EXE,
     EXIT_BAD_ARGS,
@@ -206,7 +207,7 @@ def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
     failed: list[str] = []
     checks = result.get("checks") or {}
     for name, value in checks.items():
-        if value is False:
+        if value is False and name not in INFORMATIONAL_CHECKS:
             failed.append(f"check:{name}")
     for component in ("staff", "measure"):
         obj = result.get(component)

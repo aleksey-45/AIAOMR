@@ -391,18 +391,11 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         }
     }
 
-    Json data{{"out", written.output_path},
-              {"bytes", written.bytes},
-              {"measures", written.measures},
-              {"incomplete_beats", written.incomplete_beats},
-              {"lossy", written.lossy}};
-    if (!written.lossy_reasons.empty()) {
-        Json reasons = Json::array();
-        for (const writers::LossyReason& reason : written.lossy_reasons) {
-            reasons.push_back(Json{{"code", reason.code}, {"message", reason.message}});
-        }
-        data["lossy_reasons"] = std::move(reasons);
-    }
+    // lossy_reasons 与 run.finished 同源：都是 [{code,message}] 数组（空数组也输出）。
+    const Json lossy_reasons = lossy_reasons_json(written.lossy_reasons);
+    Json data{{"out", written.output_path},   {"bytes", written.bytes},
+              {"measures", written.measures}, {"incomplete_beats", written.incomplete_beats},
+              {"lossy", written.lossy},       {"lossy_reasons", lossy_reasons}};
     if (!written.warnings.empty()) {
         data["warnings"] = written.warnings;
     }
@@ -424,7 +417,7 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
                                {"measures", written.measures},
                                {"incomplete_beats", written.incomplete_beats},
                                {"lossy", written.lossy},
-                               {"lossy_reasons", written.lossy_reasons.size()}});
+                               {"lossy_reasons", lossy_reasons}});
     return 0;
 }
 

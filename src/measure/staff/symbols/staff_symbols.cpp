@@ -2,6 +2,7 @@
 
 #include "aiaomr/common/api.hpp"
 
+#include "../../audit/row_frame.hpp"
 #include "../../internal.hpp"
 #include "../head/head_scan.hpp"
 #include "../staff_grid.hpp"
@@ -49,15 +50,15 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
     if (!(crop.deg > 0.0f)) {
         return common::make_error(common::ErrorCode::kMeasureFailed, "measure/staff: invalid deg");
     }
+    // 多行系统（>1 个可读 staff 行，如 staff+staff）：逐 staff 行读符号，再把框换算回
+    // crop.image 坐标合并。行可用性只看 rows[].local_box / row.image：keep=false 时
+    // row.image 为空，按 local_box 从 crop.image 现裁；单 staff 行仍走 staff_input 帧。
+    if (detail::count_symbol_staff_rows(crop) > 1) {
+        return detail::staff::merge_staff_rows(crop, options);
+    }
     if (crop.staff_lines.size() < 2) {
         return common::make_error(common::ErrorCode::kMeasureFailed,
                                   "measure/staff: need at least 2 staff lines");
-    }
-    // 多行系统（如 staff+staff）：逐 staff 行读符号，再把框换算回裁片坐标合并。
-    for (const skeleton::MeasureRow& row : crop.rows) {
-        if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() && row.lines.size() >= 2) {
-            return detail::staff::merge_staff_rows(crop, options);
-        }
     }
 
     const double deg = crop.deg;

@@ -31,6 +31,10 @@
 禁止读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`（页面/全局语义归
 skeleton 与 M4）。该契约由 `tools/check_layers.py`（静态扫描）强制。
 多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `crop.image`），不读 `crop.box`。
+子图帧与多行：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应 `*_local_box` 从
+`crop.image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
+`row.image` 为空，按 `row.local_box` 从 `crop.image` 现裁，与 keep=true 同源），合并时逐行框按
+`local_box` 换算回 `crop.image` 帧。
 
 补充（多行小节）：`crop.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
 TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，
@@ -62,8 +66,9 @@ struct MeasureContext { int strings; bool video_scale{false};
 - `columns` 按 `x_ratio` 升序；同列 `notes` 按弦号排序；空 `columns` = 该格没有 TAB 数字
   （休止/多小节休止格），**不是** abstain。
 - `x_ratio = 列中心 x / 裁片宽度`，0..1；只在裁片内归一化，不依赖页面坐标。
-- `tied`：TAB 的 `(3)` 括号音（不重新弹响）；`mute`：闷音 `x`（当前无样本，恒 false，不猜）。
-- `abstain` 只用于"整格 TAB 不可扫"（线位非法/裁片过小/扫描不可用），带原因码。
+- `tied`：TAB 的 `(3)` 括号音（不重新弹响）；`mute`：闷音 `x`（走 §3.2 分类评分门控与 §4 流程）。
+- `abstain` 只用于"整格 TAB 不可扫"（扫描不可用/带太小/弦数不一致等），带原因码；0/1 条 TAB 线
+  属 Error `missing_tab_lines`（不是 abstain）。
 - 弦数不一致（`crop.tab_lines.size() != context.strings`）：保持 abstain（原因码
   `tab_strings_mismatch`），同时写同名 warning，便于和"真读不出"区分；不改读数语义。
 
@@ -123,10 +128,14 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 - P 三首真实扫描谱没有 0/4/9 品位，这几类的中心/特殊来自 gallery 与 SVG；gallery 与 V 视频
   截图是同一套刻印字形（同字 16×24 余弦 ≥0.98），V 的 9/0/4 等同形字直接受益。
 - **闷音 X**：和品数走同一条分类链（标签 10，模板来自 SVG 资产 `x.svg`，并入同一模板文件）。
-  X 比数字更宽更高（约 0.85–1.0 × 0.9–1.2 弦距），单独一条候选带（0.55–1.45 / 0.65–1.55 弦距、
-  宽高比 ≤1.8），且**不并进数字块**（波浪线/连音线也不进）；分类为 X 时块 `mute=true`、
-  `value=0`（不猜品位，JSON `mute:true`，evidence kind=`tab_mute`、label=`X`）。
-  X 与数字混组 → 不猜（glyph_unreadable）。
+  每个候选都同时用数字假设（0–9）与 X 假设（0–9+X）各分类一次；只有**单候选、非括号**、X 假设
+  accepted 且明显优于最佳数字（X−最佳数字分差 ≥ `kMuteOverDigitMarginMin=0.10`，或数字假设本身
+  不 accepted）时才判 mute，否则回落到数字假设——不再用“X 单独候选带/x_like 候选才允许 mute”
+  作为分类门（`x_like` 只用于候选生成与不并块）。X 比数字更宽更高（约 0.85–1.0 × 0.9–1.2 弦距），
+  其几何包络（0.55–1.45 / 0.65–1.55 弦距、宽高比 ≤1.8）只作候选入口与不并块（波浪线/连音线
+  也不进）；判为 X 时块 `mute=true`、`value=0`（不猜品位，JSON `mute:true`，evidence
+  kind=`tab_mute`、label=`X`）。多字形块或括号内出现 X accepted → 不猜（glyph_unreadable）。
+  实测（P/V 当前语料）：V 的 16 个真实 X 全部判 mute；4215 个数字分量中 X 从未领先，无误判 mute。
 - **5/6 防混淆（负向证据）**：V 视频里 5 与 6 的模板分常只差 0.001–0.03，普通双闸会拒。
   只在 top1/top2 恰为 5/6 且分差 <0.05、调用方 margin 闸 ≤0.05 时启用：
   1) 模板相对判别像素：从 5/6 模板统计"5 有墨且 6 无墨"和"6 有墨且 5 无墨"像素集，字形在
@@ -165,9 +174,11 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 
 ## 4. 检测流程
 
-1. 校验 `crop.image` 非空/可解码、`crop.deg>0`、`tab_lines` 非空且严格递增且在裁片内；
+1. 校验 `crop.image` 非空/可解码、`crop.deg>0`、`tab_lines` 至少 2 条且严格递增且在裁片内；
+   0/1 条线固定为 Error `missing_tab_lines`（`E_MEASURE_FAILED`，不进入扫描、不猜；1 条线也没有
+   弦距可算）；`tab_lines` 数 ≠ `context.strings` → Abstain `tab_strings_mismatch`；
 2. 连通域候选（带内、不抹弦线）→ 尺寸/面积/弦距过滤 → 括号剥离 → 两位数合并 →
-   滑弦斜线剔除 → 0–9 分类（双闸）；
+   滑弦斜线剔除 → 数字/X 分类（双闸；X 走 §3.2 评分门控）；
 3. 按 x 分列（§3.3），每列内按弦号排序；不可读块/越界块只进 evidence（原因码），不猜；
 4. staff 子阶段（`read_staff_symbols`，独立于 TAB）：实心符头模板用 (a, e) 参数化
    （`width=2a`、`height=2a·sqrt(1-e²)`，a=半长轴（deg=staff spacing）、e=离心率；a/e/角度/
@@ -216,8 +227,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    类别音高锚点 + 无更近符头”关联，关联成功才输出 accidentals。白环其余部分完整统计，
    不再整片忽略左环。
    附点：只在**符头右侧/休止右侧**窗口取小圆点，线上音符的附点在线上方间，支持双附点与
-   dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。紧贴小节线（≤5deg）且成列/离符头远的
-   记号按转调 key signature 排除。见 `docs/plan/20261124accidental_dot_plan.md`。
+   dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。候选填充率用连通域真实墨面积
+   `CC_STAT_AREA / (w*h) ≥ 0.45`（不再用 bbox 面积比自身）；空心环/十字/细笔画被拒、实心点通过，
+   尺寸/面积闸仍按 bbox 包络。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
+   排除。见 `docs/plan/20261124accidental_dot_plan.md`。
    staff 侧滑音斜线：去纯谱线/符干/梁/尾框后按连通域直线拟合（angle 20–75°、线性残差、
    厚度/填充率），端点距符头 ≤3deg 才关联；先于 tie/slur 扫描，并把滑线墨迹从连音弧输入中
    抹掉，避免滑线与 slur 在符头处粘连导致弧的厚度/填充率误拒。输出 `staff.json cells[].slides`。
@@ -225,9 +238,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    connector scan，只保留 box 真正跨过两格边界的弧，挂到右格（tie_in 所在小节）。相邻判据按
    deg（`right.box.x - left.box.x1() <= max(2px, 1.2deg)`）：skeleton 的 measure box 之间有栏距，
    2px 硬门会把 gallery bar54→55 这类正常相邻格拒掉。
-5. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、滑音斜线 `kind=tab_slide`（box=斜线框，
-   label=`slide <SlideType> <弦字母>:<品>`，`points` 为沿斜线回采的墨迹折线）、原因码块
-   `kind=<reason>`，
+5. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、闷音块 `kind=tab_mute`（label=`X`）、
+   滑音斜线 `kind=tab_slide`（box=斜线框，label=`slide <SlideType> <弦字母>:<品>`，`points` 为沿
+   斜线回采的墨迹折线）、原因码块 `kind=<reason>`，
    均带 `label`：`<弦字母>:<品>`（4/3/2/1 弦 = G/D/A/E，如 `G:4`、`D:11`），tie 前缀 `tie `，不可读块为 `abstain <reason>`；
 5. 整格不可扫 → `abstain{reason}`；否则返回 columns。
 
@@ -311,8 +324,19 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   |---|---|---|
   | hard_structure | 谱线/TAB 弦线中心（按实测线厚自适应加宽）、图像边界 `kBorderMarginDeg`、已知 barline 窄条 | 必须 mask |
   | soft_structure | 行线宽带、符干/beam 邻域 | 只降权/标记 surrounding，不删除像素 |
-  | symbol_shape | 已检出符号的精确形状：符头椭圆、符干线段、beam quad（`kBeamMaskPadDeg`）、符尾中心线+墨点、连音弧折线、休止框/钩、附点圆、临时记号框、TAB evidence 框 ∪ 相交同列 ink 连通域 | 已解释墨迹 |
+  | symbol_shape | 已检出符号的精确形状：符头椭圆、符干线段、beam quad（`kBeamMaskPadDeg`）、符尾中心线+墨点、连音弧折线、休止框/钩、附点圆、临时记号框、staff 侧滑音斜线折线、TAB evidence 框 ∪ 相交同列 ink 连通域 | 已解释墨迹；**只收 accepted evidence**（见下） |
   | ui / header | 饱和彩色 UI（含膨胀）、skeleton `glyph_exclusions` + number 行局部排除区 | 局部，不整块 |
+
+  **P0-5 evidence accepted/rejected 语义**：不新增公共 JSON 字段，按 kind 判定
+  （`src/measure/audit/evidence_semantics.hpp`）：accepted = `notehead_score`（只对最终存活的救援
+  符头输出）+ TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）；
+  `notehead_top_edge_fragment`/`notehead_off_staff`/`notehead_flat_shape` 与 rest 的
+  `rest_near_note`/`rest_timesig_glyph`/`multi_rest_bar`/`rest_shape_unknown`/`rest_tab_overlap`/
+  `rest_ambiguous_whole_half` 等为 rejected；`full_bar_fallback_crop_center` 为 diagnostic。
+  rejected/diagnostic 不进 symbol mask，未登记 kind 默认 rejected。slides/accidentals/dots 按符号
+  形状进 mask 并计入 `detected_symbol_count`（`notehead_score` 不重复计数）。
+  **仍在 TODO**：谱表外加线（ledger lines）无独立检测器/几何来源，未并入 hard mask，加线墨迹会留在
+  residual，本版不声称已修。
 
   残差：`residual = ink −(hard∪symbol∪ui∪header)`，**不做全局长横/长竖形态学删除**；
   `uncovered_ink_ratio = 残差墨迹 / 行区带内有效字形墨迹（去掉 hard mask）`。
@@ -323,7 +347,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `mask_undercover_rate = 1 − symbol_ink/(symbol mask 邻域内 ink)`（检测几何欠覆盖的像素比）；
   `mask_coverage.hard/soft/symbol/ui/header`（占有效内容墨迹比）；
   `residual_components` = 残差连通域数（纯像素统计，不是候选 site）；
-  `detected_symbol_count` = noteheads+stems+beams+flags+rests+connectors+TAB evidence 数。
+  `detected_symbol_count` = noteheads+stems+beams+flags+rests+connectors+slides+accidentals+dots
+  + TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）数；accepted evidence 与 mask
+  同源，rejected/diagnostic 既不进 mask 也不计数。
   summary 保留 raw total（`residual_ink_pixels`/`symbol_ink_pixels`/`residual_components_total`/
   `detected_symbols_total`）与聚合归一化值（`unexplained_ink_rate`/`explained_coverage`/
   `mask_coverage_mean`），以及 `candidates_removed:true`/`candidate_total:0`。
@@ -333,7 +359,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `audit_skipped_multi_rest`（多小节休止格按契约不读 staff/TAB，不算漏检）。
   `cells` 按 index 升序；同输入两跑逐字节一致。
 
-  标定常量（实现见 `src/measure/audit/audit.cpp`，单位 deg=谱线间距，改动需同步本表并跑 audit 回归）：
+  标定常量（实现见 `src/measure/audit/internal.hpp`（`audit_masks.cpp`/`audit_metrics.cpp`），
+  单位 deg=谱线间距，改动需同步本表并跑 audit 回归）：
 
   | 常量 | 值 | 含义 |
   |---|---|---|
@@ -344,6 +371,12 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   | `kMaskSuspiciousSymbolRatio` / `kMaskSuspiciousTotalRatio` | 0.60 / 0.90 | mask_blindspot 阈值 |
   | `AuditOptions.min_uncovered_ratio` | 0.06 | uncovered_ink warning 阈值 |
   | `AuditOptions.min_candidate_area_deg2` / `max_candidates` | 0.45 / 32 | 仅兼容保留，已不再使用 |
+
+- **audit 坐标帧**（统一换算到 `crop.image` 帧一次）：单 staff 行（非多行且 `staff_local_box` 非空）
+  符号读自 staff 子图，audit 加 `staff_local_box.x/y`；多行 staff（>1 行）已逐行按 `local_box`
+  换算回 `crop.image`，不再加偏移；rests 直接在 `crop.image` 帧；TAB evidence 加
+  `tab_local_box.x/y`；hard mask 行线按 `rows[].local_box.y` 收集全部同类型行（多行 staff/tab 都
+  进 hard mask），无 rows 时回退 `staff_lines`/`tab_lines` 加对应 `local_box.y`。
 - 人工审核页**完全不引用 audit 数据**：不画 uncovered 红框、candidate 框、audit mask、
   audit label/文本或 audit summary；review 只画 measure/staff/skeleton/purify 的正常检测证据。
   `audit.json` 仅离线生成供评估（`review_page` 的 `write_page_review` 不接收 audits 参数）。
@@ -394,8 +427,11 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
    符头漏检（目前 ♭ 紧贴符头时符头模板外圈白环校验会失败），下游音高暂不能消费；
    附点休止、反复圆点（小节线两侧）不产出。
 
-1. 节奏（时值/Beat/拍号自洽/跨小节 tie）未做，等重新设计；M4 写出 GP5 前必须补。
-2. 闷音 `x` 无 P/V 样本，恒 false（走原因码，不猜）。
+1. 节奏（时值/Beat/拍号自洽/跨小节 tie）不在 measure 层：由 writers 装配从 staff 符号推导
+   （基础实现已接入，见 `docs/spec/gp5_format_notes.md` §11）；节奏域（复杂时值组合/拍号变化/
+   连音等）待重新设计。TAB 侧只识别括号 tie，staff 弧由 staff 子阶段读。
+2. 闷音 `x` 已接入评分门控（§3.2/§4）；V 实测 16 个真实 X 全部判 mute，P 数字无误判；无 X 证据时
+   不判 mute（不猜）。
 3. V 视频尺度：V 阈值已落地（§3.4），字形模板与 P 共用 §3.2 的每数字 3 个模板；gallery（GP8 合成）
    与 V 同刻印但非 V 实拍，V 仍无独立 truth holdout；新增 V 曲目需先评估再承诺准确率。
 4. 连音延续音（TAB 不印数字、只有 staff 弧）本阶段识别不到，TAB 指标按"新弹响"口径比较；
@@ -403,8 +439,10 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
 5. slide 的 TAB 斜线检测已接入（P 硬门 old_man 2/2；V 因 GP truth 缺滑音数据只记录）。
    斜线用 `HoughLinesP`（概率采样，短/浅线对图像宽度敏感）在“本格 + 左右邻域”扩展图上再补
    一遍：映射回本格后**完全落在本格图内**的补检线直接接受（墨迹属于本格，本格图漏检是采样
-   随机性），落在邻域条的只接受仍贴本格边缘的截断线（防邻格内部滑线误绑）。
-   hammer/pull（H/P 字母）与五线谱 tie 弧仍未接入，见 `docs/plan/20261127connection_marks_plan.md`。
+   随机性）；落在邻域条的只接受与本格边界带 ±2px 相交的截断线，完全在邻域且离边界 >2px 的
+   邻格内部滑线不接受（防邻格内部滑线误绑）。
+   hammer/pull（H/P 字母）未接入；五线谱侧 tie/slur 弧与同系统跨小节补检已接入（§4 staff 子阶段），
+   见 `docs/plan/20261127connection_marks_plan.md`。
 6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
 
 ## 配置默认值（`configs/measure.toml`）
@@ -443,4 +481,3 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 - 配置注记：`StaffSymbolOptions` 目前由 CLI 默认构造，**没有 TOML loader 链路**；因此这些值先作为
   层内默认常量，禁止只加 toml 键而无解析（避免假 config）。后续与 task-71 一起接入统一
   ImagingParams/loader 后再暴露为 config 键，并在本节更新为配置项。
-

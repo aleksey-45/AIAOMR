@@ -210,3 +210,41 @@ TEST_CASE("beam: 无自适应样本时厚梁不被 ratio 上限拒", "[measure][
     REQUIRE(beams.size() == 1);
     CHECK(beams.front().stems == std::vector<int>{1, 2});
 }
+// 粘连双梁：二值上是一条 11px 实心带（两条 5px 梁线 + 1px 间隙被抗锯齿填平），
+// 灰度剖面上间隙仍是浅谷。只数带数会读成八分；灰度峰数应读出 2 层。
+// 厚单梁（同厚度、无谷）保持 1 层，见上一个 CASE。
+TEST_CASE("beam: 灰度谷把粘连双梁读成 2 层", "[measure][staff][beam]") {
+    ThickCanvas canvas;
+    cv::Mat ink_float(ThickCanvas::kHeight, ThickCanvas::kWidth, CV_32F, cv::Scalar(0.0f));
+    const std::vector<int> stem_xs{61, 138, 214, 290, 366, 444, 520, 596};
+    constexpr int kTop = 53;
+    for (const int x : stem_xs) {
+        for (int y = kTop; y <= kTop + 70; ++y) {
+            for (int dx = 0; dx < 2; ++dx) {
+                canvas.set(x - 1 + dx, y);
+                ink_float.at<float>(y, x - 1 + dx) = 0.9f;
+            }
+        }
+    }
+    for (std::size_t pair = 0; pair < stem_xs.size(); pair += 2) {
+        for (int x = stem_xs[pair]; x <= stem_xs[pair + 1]; ++x) {
+            for (int y = kTop; y <= kTop + 10; ++y) {
+                canvas.set(x, y);
+                // 中间 1px 是浅谷：二值仍算墨，灰度掉到 0.35。
+                ink_float.at<float>(y, x) = (y == kTop + 5) ? 0.35f : 0.9f;
+            }
+        }
+    }
+    cv::Mat binary(ThickCanvas::kHeight, ThickCanvas::kWidth, CV_8U, canvas.ink.data());
+    std::vector<measure::Stem> stems;
+    for (const int x : stem_xs) {
+        stems.push_back(thick_stem(x, kTop));
+    }
+    std::vector<measure::BeamMark> beams;
+    detail::detect_beams(binary, ink_float, 21.0, std::vector<float>{}, stems,
+                         measure::StaffSymbolOptions::Beams{}, beams);
+    REQUIRE(beams.size() == 4);
+    for (const measure::Stem& stem : stems) {
+        CHECK(stem.beam_layers == 2);
+    }
+}

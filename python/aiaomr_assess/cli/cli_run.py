@@ -5,6 +5,7 @@ import os
 import shutil
 import subprocess
 import time
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,100 @@ from .cli_units import (
 )
 
 _CLI_HELP_CACHE: dict[str, str] = {}
+
+# P0-12 assessment auto+stub 离线回放：env 指向含 P/V/S 子目录的 stub fixture 根。
+ASSESS_STUB_DIR_ENV = "AIAOMR_ASSESS_STUB_DIR"
+STUB_PROVIDER = "stub"
+
+# review 安全清理（P0-1）：只允许受控生成目录。
+# 受控根（相对 ROOT）：assessment/review 与 build/tmp；--out 输出根由 main 显式登记。
+REVIEW_GROUP_NAMES = ("single", "P", "V", "S")
+REVIEW_GENERATED_ENTRIES = ("P", "V", "S", "single", "report.json", "report.md", "index.json")
+_REVIEW_ROOTS: set[Path] = set()
+_OUT_ROOTS: set[Path] = set()
+
+
+class UnsafeCleanError(ValueError):
+    """拒绝清理受控生成目录之外的路径；抛出前不执行任何删除。"""
+
+
+def _base_root() -> Path:
+    return Path(ROOT).resolve()
+
+
+def controlled_roots(root: Path | None = None) -> tuple[Path, Path]:
+    """受控生成根：(<base>/assessment/review, <base>/build/tmp)。"""
+    base = Path(root).resolve() if root is not None else _base_root()
+    return (base / "assessment" / "review", base / "build" / "tmp")
+
+
+def _relative_parts(target: Path, root: Path) -> tuple[str, ...] | None:
+    """target 相对 root 的路径段；相等返回空元组，非后代返回 None（均先 resolve，防符号链接逃逸）。"""
+    if target == root:
+        return ()
+    if root in target.parents:
+        return target.relative_to(root).parts
+    return None
+
+
+def review_root_allowed(path: Path, root: Path | None = None) -> bool:
+    """review 根必须位于受控生成目录：<base>/assessment/review（含自身/子目录）或 <base>/build/tmp 的严格子目录。"""
+    target = Path(path).resolve()
+    if target in _REVIEW_ROOTS:
+        return True
+    review, tmp = controlled_roots(root)
+    if target == review or review in target.parents:
+        return True
+    return tmp in target.parents
+
+
+def register_review_root(path: Path) -> Path:
+    """登记已通过 review_root_for 校验的 review 根（供 review 清理/单元清理使用）。"""
+    resolved = Path(path).resolve()
+    _REVIEW_ROOTS.add(resolved)
+    return resolved
+
+
+def allow_clean_root(root: Path) -> None:
+    """登记 --out 输出根：只用于清理其下 <class>/<unit> 形式的两段单元目录（--out 不限制位置）。"""
+    _OUT_ROOTS.add(Path(root).resolve())
+
+
+def _review_roots() -> set[Path]:
+    review, _ = controlled_roots()
+    return {review, *_REVIEW_ROOTS}
+
+
+def _reject_protected_path(target: Path) -> None:
+    """仓库根/语料目录/系统根/家目录/当前目录及其祖先永不清理。"""
+    base = _base_root()
+    corpus = base / "assessment"
+    review = corpus / "review"
+    protected = {
+        base,
+        corpus,
+        corpus / "P",
+        corpus / "V",
+        corpus / "S",
+    }
+    cwd = Path.cwd().resolve()
+    home = Path.home().resolve()
+    anchors = {Path(target.anchor).resolve()} if target.anchor else set()
+    # 语料目录下除 assessment/review 生成区外一律不清理（防止 --out 指进语料后误删）。
+    in_corpus = corpus in target.parents and review not in target.parents and target != review
+    if (target in protected or in_corpus or target in base.parents or target in cwd.parents
+            or target == cwd or target in home.parents or target == home
+            or target in anchors):
+        raise UnsafeCleanError(f"refuse to clean protected path: {target}")
+
+
+def _unit_dir_allowed(target: Path, roots: Iterable[Path]) -> bool:
+    """目标必须是某个受控/已登记根下的两段单元目录 <class>/<unit[.run2]>。"""
+    for root in roots:
+        parts = _relative_parts(target, root)
+        if parts is not None and len(parts) == 2 and parts[0] in REVIEW_GROUP_NAMES:
+            return True
+    return False
 
 
 def _exe_run_help(exe: Path) -> str:
@@ -44,6 +139,39 @@ def _fast_path_enabled() -> bool:
     return not os.environ.get("AIAOMR_ASSESS_FULL")
 
 
+def assess_stub_dir() -> Path | None:
+    """离线 auto+stub 回放的 fixture 根（含 P/V/S 子目录）；未设置/空白返回 None。
+
+    相对路径按仓库根（ROOT）解析，避免依赖调用方 cwd；解析后为绝对路径，
+    每单元传 `<root>/<unit.cls>` 给 CLI 的 `--stub-path`。
+    """
+    raw = os.environ.get(ASSESS_STUB_DIR_ENV, "").strip()
+    if not raw:
+        return None
+    path = Path(raw)
+    if not path.is_absolute():
+        path = Path(ROOT) / path
+    return path.resolve()
+
+
+def recognition_args(unit: Unit) -> list[str]:
+    """recognition 命令行参数（P0-12）。
+
+    - 设置 AIAOMR_ASSESS_STUB_DIR：`--class auto --provider stub --stub-path <root>/<cls>`，
+      走真实 auto 分类 + stub 回放，profile.provider 应为 stub；
+    - 未设置：保持 class-hint 路径（`--class <cls> --provider deepseek`，跳过 AI），
+      不再传裸 `--provider stub`（新校验下缺 stub-path 会被参数期拒绝）。
+    """
+    stub_root = assess_stub_dir()
+    if stub_root is not None:
+        return [
+            "--class", "auto",
+            "--provider", STUB_PROVIDER,
+            "--stub-path", str(stub_root / unit.cls),
+        ]
+    return ["--class", unit.cls, "--provider", "deepseek"]
+
+
 def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: int,
             until: str, *, dump_level: str | None = None,
             review_level: str | None = None, review: bool = True) -> dict[str, Any]:
@@ -56,9 +184,8 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
         "--input", *frame_args,
         "--out", str(out_dir),
         "--song", unit.unit_id,
-        "--class", unit.cls,
         "--until", until,
-        "--provider", "stub",
+        *recognition_args(unit),
         "--dump",
         "--json",
     ]
@@ -105,9 +232,40 @@ def run_cli(exe: Path, unit: Unit, out_dir: Path, review_root: Path, timeout: in
     }
 
 
-def _clean(path: Path) -> None:
-    if path.exists():
-        shutil.rmtree(path, ignore_errors=True)
+def _clean(path: Path, *, allowed_root: Path | None = None) -> None:
+    """安全清理生成单元目录（<root>/<class>/<unit[.run2]>），不再无保护 rmtree 任意路径。
+
+    - allowed_root 给定时（--out 输出根）：目标必须在其下且为两段单元目录；
+    - 未给定时：目标必须位于受控 review 根或已登记输出根下且为两段单元目录；
+    - 受控根自身、仓库根、语料目录、任意系统目录一律拒绝（抛 UnsafeCleanError，不删任何内容）。
+    """
+    target = Path(path).resolve()
+    _reject_protected_path(target)
+    if allowed_root is not None:
+        guard = Path(allowed_root).resolve()
+        parts = _relative_parts(target, guard)
+        if parts is None or len(parts) != 2 or parts[0] not in REVIEW_GROUP_NAMES:
+            raise UnsafeCleanError(
+                f"refuse to clean path outside generated unit layout: {target}")
+    elif not (_unit_dir_allowed(target, _OUT_ROOTS)
+              or _unit_dir_allowed(target, _review_roots())):
+        raise UnsafeCleanError(f"refuse to clean uncontrolled path: {target}")
+    if target.exists():
+        shutil.rmtree(target, ignore_errors=True)
+
+
+def _clean_review_root(review_root: Path, root: Path | None = None) -> None:
+    """清空 review 根：只删已知产物子项（P/V/S/single 与 report/index），其它内容保留（如 other/keep）。"""
+    target = Path(review_root).resolve()
+    _reject_protected_path(target)
+    if not review_root_allowed(target, root):
+        raise UnsafeCleanError(f"refuse to clean non-controlled review root: {target}")
+    for name in REVIEW_GENERATED_ENTRIES:
+        entry = target / name
+        if entry.is_symlink() or entry.is_file():
+            entry.unlink(missing_ok=True)
+        elif entry.is_dir():
+            shutil.rmtree(entry, ignore_errors=True)
 
 
 def _copy_if_absent(source: Path, target: Path, copied: list[str]) -> None:

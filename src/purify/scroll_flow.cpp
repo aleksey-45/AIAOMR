@@ -78,12 +78,14 @@ Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
         }
         std::vector<common::Image> segments;
         std::vector<Mask> segment_masks;
+        // source_map 从“段下标”映射到“输入帧下标”：S 的一帧会切多段，
+        // 段不是输入帧；此前塞段号会让 page.source_frames/source_id 失真。
         std::vector<int> segment_ids;
         const int window = std::max(32, max_side);
         if (content.height <= window) {
             segments.push_back(std::move(content));
             segment_masks.push_back(std::move(content_mask));
-            segment_ids.push_back(0);
+            segment_ids.push_back(static_cast<int>(index));
         } else {
             // 均分重叠窗口：保证每段高 <= max_side，且重叠比例稳定落在 [min_overlap, 0.40]。
             // n 由 H = h * (n - r*(n-1)) 反解，避免最后一段过短导致重叠比例超过 40%。
@@ -112,7 +114,7 @@ Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
                 const common::Rect segment_rect{0, start, content.width, segment_h};
                 segments.push_back(crop_image(content, segment_rect));
                 segment_masks.push_back(crop_mask(content_mask, segment_rect));
-                segment_ids.push_back(segment_index);
+                segment_ids.push_back(static_cast<int>(index));
                 if (start + segment_h >= content.height) {
                     break;
                 }
@@ -120,7 +122,7 @@ Result<PurifiedSet> purify_scroll(std::span<const common::Image> frames,
         }
         FrameOrderResult ordered = order_and_dedupe(segments, options, false);
         append_warnings(set.report.warnings, ordered.warnings);
-        set.report.dropped_frames += ordered.dropped_frames;
+        // S 的 order 是段序；段去重不是丢输入帧，不累加到 report.dropped_frames。
         StitchOutput stitched = stitch_sequence(segments, segment_masks, ordered.order, options);
         append_warnings(set.report.warnings, stitched.warnings);
         append_stitched_pages(stitched, segment_ids, "segment_", options, set);

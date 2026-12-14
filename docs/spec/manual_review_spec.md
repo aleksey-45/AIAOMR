@@ -36,6 +36,8 @@
 | `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（仅冒烟/快速调试用）；不做 V 行重排 |
 | | `full` | 与旧行为一致（默认）；V 类按行重排（§1.5.2），页数随行数变化 |
 | `--no-review` | flag | 即使传了 `--review` 也不写任何 review 产物（deterministic 第二跑用） |
+| `--review-root` | `<dir>` | review 根；默认 `assessment/review`。只允许 `assessment/review` 自身/子目录，或 `build/tmp` 的严格子目录（不含 `build/tmp` 本身）；空串/含 `..`/仓库根/语料目录/任意系统目录 → 参数错误 3，不删除任何内容 |
+| `--review-group` | `single\|P\|V\|S` | review 分组白名单（区分大小写）；非法值 → 参数错误 3 |
 
 - 分级只影响**产物写出**，不改变检测/识别结果；`run.started` 事件带
   `dump_level`/`review_level`/`review` 字段，未知取值在 CLI 参数校验时报错退出。
@@ -43,26 +45,41 @@
   `--dump-level core --review-level full`（审核图需要全部页）；deterministic 第二跑用
   `--dump-level json --no-review`（只比较 measure.json hash）。
 - 已知偏差：`--dump-level json` 下 purify dump 仍会写 `page_XXX.purified.png`
-  （purify dump 的 JSON review doc 自带页图；去掉需 purify 层改动，不在 CLI 分级范围）。
+  （purify dump 的 JSON review doc 自带页图；去掉需 purify 层改动，不在 CLI 分级范围；P0 未修，属 A9）。
   这些图不参与任何门，只是 I/O 开销。
+- review 清理（P0-1）：`--review` 时目标固定为 `<review-root>/<group>/<song>`；先校验 group 白名单、
+  root 受控、song 为安全单段且目标是受控根严格子路径，任何一步失败按参数错误（退出码 3）且不删除
+  任何内容；清理失败只 warning，不阻断主流程。Python 侧 `review_root_for`/`_clean` 同约束
+  （只删已知生成入口或 `<root>/<class>/<unit>` 形式的单元目录）。
 
 ## 0.2 渲染性能与计时
 
-- 
-un 结束会发 
-eview.render 事件：{pages, total_ms}（累计 
-ender_review_page 墙钟；
-  
-un.finished 里同时带 
-eview_render_ms/
-eview_render_pages）。它只覆盖画布绘制，
-  不含 PNG 编码/落盘（后者的压缩级别由 §0.1 的 review-level 快路径决定）。
+- 只有显式 `--review` 路径且实际发生 review 渲染（`total_ms > 0`）才发 `review.render` 事件：
+  `{pages, total_ms}`（累计 `render_review_page` 墙钟）；`run.finished` 同时带
+  `review_render_ms`/`review_render_pages`（与事件同源）。`--no-review --dump` 不发
+  `review.render`，dump 内部为写证据图触发的渲染不计入。它只覆盖画布绘制，不含 PNG 编码/落盘
+  （后者的压缩级别由 §0.1 的 review-level 快路径决定）。
 - 填充多边形/椭圆按 **外接 ROI（含 AA 边 2px pad）clone + ROI 内 addWeighted** 混合，
   不再每 item 克隆整页；也不再构造缩放副本（review 图按页面原生像素输出，见 §4）；颜色走查表。
   与旧版整页混合相比，新版在 measure/staff 页可能出现 **±1 LSB** 的浮点舍入差异
   （da_shi/staff_gallery 实测 16 个受影响页共 284 px，最大差 1）；同一输入重复运行仍逐字节一致
   （staff_gallery 两跑 25 个 review 文件全同）。PNG 压缩 full 模式仍为 6，避免改变人工审核输出。
-- 标注 JSON 的 box 直接构造数组（不再 parse 字符串），输出与旧版逐字节一致。
+- 标注 JSON 的 `box` 直接构造数组（不再 parse 字符串），输出与旧版逐字节一致。
+
+## 0.3 CLI 退出码、事件与 lossy 口径
+
+| 退出码 | 含义 |
+|---|---|
+| `0` | 成功；`--help`/`--version` 也为 0 |
+| `1` | 输入/处理失败（读图/识别/净化/骨架/measure 运行期错误） |
+| `2` | 写出/工具失败（`E_WRITE`/`E_TOOL_ERROR`，含 `--strict` 因 lossy 拒绝写出） |
+| `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--dump-level`/`--review-level`/`--review-group`）、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS` |
+
+- 事件：`run.started` → 各层 `*.done`（`recognition.done`、`purify.done`、`skeleton.started/done`、
+  `staff.done`、`measure.started/done`、`write.started/done`）→ `run.finished`；失败发 `run.failed`。
+- `write.done` 与 `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），
+  与 `lossy` 布尔同源；`review.render` / `run.finished.review_render_ms` 仅在 `--review` 且实际发生
+  渲染时输出（见 §0.2）。
 
 ## 1. 颜色与线型
 

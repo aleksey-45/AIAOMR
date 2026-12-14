@@ -28,6 +28,18 @@ std::filesystem::path cache_file(const std::filesystem::path& cache_dir, const s
     return cache_dir / (key + kCacheSuffix);
 }
 
+// 写入/改名任一步失败或异常退出时清掉临时文件，避免缓存目录留下 .tmp。
+struct TempFileGuard {
+    std::filesystem::path path;
+    bool keep{false};
+    ~TempFileGuard() {
+        if (!keep) {
+            std::error_code ignored;
+            std::filesystem::remove(path, ignored);
+        }
+    }
+};
+
 }  // namespace
 
 std::string image_fingerprint(const common::Image& image) {
@@ -43,7 +55,7 @@ std::string image_fingerprint(const common::Image& image) {
 std::string compute_cache_key(const common::Image& image, const PromptAssets& assets,
                               const RecognizeOptions& options, const std::string& model) {
     std::string material;
-    material.reserve(256);
+    material.reserve(320);
     material.append(image_fingerprint(image));
     material.push_back('\n');
     material.append(assets.version);
@@ -55,6 +67,9 @@ std::string compute_cache_key(const common::Image& image, const PromptAssets& as
     material.append(std::to_string(options.string_count_hint.value_or(0)));
     material.push_back('\n');
     material.append(thumbnail_version(options));
+    material.push_back('\n');
+    // suffix.md 是可变后缀模板：内容变了即使其余键相同也必须 miss，不能只靠版本号。
+    material.append(common::sha256_hex(assets.suffix_template));
     return common::sha256_hex(material);
 }
 
@@ -182,6 +197,10 @@ Result<void> store_cached_profile(const std::filesystem::path& cache_dir, const 
     if (auto valid = validate_profile(profile); !valid) {
         return valid;
     }
+    // Unknown 不是成功分类，不作为缓存命中项落盘（api.cpp 调用前也会先判一次）。
+    if (profile.cls == InputClass::kUnknown) {
+        return Result<void>{};
+    }
     std::error_code fs_error;
     std::filesystem::create_directories(cache_dir, fs_error);
     if (fs_error) {
@@ -191,23 +210,30 @@ Result<void> store_cached_profile(const std::filesystem::path& cache_dir, const 
     const Json json = profile_to_json(profile);
     const std::string text = common::write_json_string(json, false) + "\n";
     const std::filesystem::path file = cache_file(cache_dir, key);
-    const std::filesystem::path temp = cache_file(cache_dir, key + ".tmp");
+    const std::filesystem::path temp = cache_dir / (key + kCacheSuffix + ".tmp");
+    // 清掉同键上次崩溃可能留下的临时文件；load 只认 <key>.json，临时文件不会被命中。
+    std::filesystem::remove(temp, fs_error);
+    TempFileGuard guard{temp};
     {
         std::ofstream out(temp, std::ios::binary | std::ios::trunc);
         if (!out) {
             return make_error(ErrorCode::kToolError, "cannot write cache file: " + temp.string());
         }
         out << text;
+        out.flush();
         if (!out) {
             return make_error(ErrorCode::kToolError, "cache write failed: " + temp.string());
         }
     }
+    // Windows 的 rename 不能覆盖已存在目标，所以先删旧文件再改名；失败时 guard 清掉临时文件。
+    fs_error.clear();
     std::filesystem::remove(file, fs_error);
+    fs_error.clear();
     std::filesystem::rename(temp, file, fs_error);
     if (fs_error) {
-        std::filesystem::remove(temp, fs_error);
         return make_error(ErrorCode::kToolError, "cannot finalize cache file: " + file.string());
     }
+    guard.keep = true;
     return Result<void>{};
 }
 

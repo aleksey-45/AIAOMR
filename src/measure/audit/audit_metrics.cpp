@@ -56,12 +56,26 @@ ContentZone content_zone(const std::vector<float>& staff_lines, const std::vecto
 
 int detected_symbol_count(const StaffSymbols& symbols, const RestData& rests,
                           const MeasureData& data) {
-    int count = static_cast<int>(symbols.noteheads.size()) +
-                static_cast<int>(symbols.stems.size()) + static_cast<int>(symbols.beams.size()) +
-                static_cast<int>(symbols.flags.size()) +
-                static_cast<int>(symbols.connectors.size()) + static_cast<int>(rests.rests.size());
+    int count =
+        static_cast<int>(symbols.noteheads.size()) + static_cast<int>(symbols.stems.size()) +
+        static_cast<int>(symbols.beams.size()) + static_cast<int>(symbols.flags.size()) +
+        static_cast<int>(symbols.connectors.size()) + static_cast<int>(symbols.slides.size()) +
+        static_cast<int>(symbols.accidentals.size()) + static_cast<int>(symbols.dots.size()) +
+        static_cast<int>(rests.rests.size());
     for (const Evidence& evidence : data.evidence) {
         if (is_tab_content_evidence(evidence)) {
+            ++count;
+        }
+    }
+    // accepted evidence 与 mask 同源；notehead_score 是 noteheads 中已计数救援符头的分数
+    // 佐证，不重复计数（其余 accepted 证据当前无）。rejected/diagnostic 既不入 mask 也不计数。
+    for (const Evidence& evidence : symbols.evidence) {
+        if (evidence_explains_ink(evidence.kind) && evidence.kind != kEvidenceNoteheadScore) {
+            ++count;
+        }
+    }
+    for (const Evidence& evidence : rests.evidence) {
+        if (evidence_explains_ink(evidence.kind)) {
             ++count;
         }
     }

@@ -22,7 +22,7 @@
 namespace aiaomr::common::detail {
 double review_render_total_ms();
 long long review_render_calls();
-}  // namespace aiaomr::common::detail
+} // namespace aiaomr::common::detail
 
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
@@ -34,18 +34,22 @@ using common::Json;
 void finish_event(PipelineContext& context, Json data) {
     context.timings.set_total_ms(elapsed_ms(context.run_start));
     data["timings_ms"] = context.timings.to_json();
-    const double review_ms = common::detail::review_render_total_ms();
-    if (review_ms > 0.0) {
-        data["review_render_ms"] = review_ms;
-        data["review_render_pages"] = common::detail::review_render_calls();
-        emit_event(context.run.json, "review.render",
-                   Json{{"total_ms", review_ms},
-                        {"pages", common::detail::review_render_calls()}});
+    // review.render 只在 --review 路径汇报；dump 内部写证据图触发的渲染不属于 review，先扣除。
+    const double review_ms =
+        std::max(0.0, common::detail::review_render_total_ms() - context.dump_review_render_ms);
+    const long long review_pages =
+        std::max(0LL, common::detail::review_render_calls() - context.dump_review_render_pages);
+    const std::optional<Json> review =
+        review_render_report(context.run.review, review_ms, review_pages);
+    if (review.has_value()) {
+        data["review_render_ms"] = (*review)["total_ms"];
+        data["review_render_pages"] = (*review)["pages"];
+        emit_event(context.run.json, "review.render", *review);
     }
     emit_event(context.run.json, "run.finished", data);
     if (!context.run.json) {
         std::cerr << "timings: " << context.timings.to_line();
-        if (review_ms > 0.0) {
+        if (review.has_value()) {
             std::cerr << " review.render=" << review_ms << "ms";
         }
         std::cerr << "\n";
@@ -57,7 +61,7 @@ namespace {
 // 按输入类应用净化选项的类相关覆盖（V 拼接、P 尺度/去噪/倾斜），并填 source_ids。
 // 纯编排参数装配，不含业务判断。
 common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& context,
-                                                            recognition::InputClass cls) {
+                                                             recognition::InputClass cls) {
     auto loaded = purify::load_options(context.config);
     if (!loaded) {
         return loaded.error();
@@ -86,10 +90,12 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     // 默认不产，省每页 1 B/px 的常驻与随缩放/旋转的整页重采样。
     options.keep_page_mask = run.dump || run.review;
     // 重排前的原页只在 dump/review 时落盘（不常驻内存），路径与 page_XXX.purified.png 同目录。
-    if (options.restack && (dump_page_images(run) || review_png_full(run))) {        options.original_png_dir =
-            run.dump ? (context.dump_root / "purify").string()
-                     : (std::filesystem::path(context.review_root) / run.review_group / context.song)
-                           .string();
+    if (options.restack && (dump_page_images(run) || review_png_full(run))) {
+        options.original_png_dir =
+            run.dump
+                ? (context.dump_root / "purify").string()
+                : (std::filesystem::path(context.review_root) / run.review_group / context.song)
+                      .string();
     }
     // 输入降采样（input_max_side_px）与输出页上限（page_max_side_px）是两个独立口径。
     // 类默认是成像参数（P 扫描长页/淡线 8192、V/S 5120）；显式
@@ -123,7 +129,7 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     return options;
 }
 
-}  // namespace
+} // namespace
 
 // recognition + purify：解码、识别、净化，以及两层的 dump/review 与 --until=recognition 早退。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
@@ -136,6 +142,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     }
     recognition::RecognizeOptions recognize_options = recognition_options.take();
     recognize_options.provider = run.provider;
+    // CLI 的 --stub-path 覆盖 config [recognition] stub_path；provider=deepseek 时该字段不参与。
+    if (!run.stub_path.empty()) {
+        recognize_options.stub_path = run.stub_path;
+    }
     if (run.class_arg != "auto") {
         recognize_options.class_hint = parse_input_class(run.class_arg);
     }
@@ -145,9 +155,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (!run.rows_arg.empty()) {
         auto rows = parse_rows(run.rows_arg);
         if (!rows.has_value()) {
-            return fail(common::make_error(common::ErrorCode::kInputError,
-                                           "--rows must be a comma list of staff|tab|number"),
-                        run.json);
+            return fail_bad_arguments("--rows must be a comma list of staff|tab|number", run.json);
         }
         recognize_options.rows_hint = rows.value();
     }
@@ -219,8 +227,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             if (auto written = dump_layer_both(
                     context, "recognition", dump_page_images(run),
                     [&](const DumpOptions& options, bool) -> common::Result<void> {
-                        return recognition::dump(profiles[index], static_cast<int>(index),
-                                                 options);
+                        return recognition::dump(profiles[index], static_cast<int>(index), options);
                     });
                 !written) {
                 return fail(written.error(), run.json);
@@ -232,17 +239,16 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (run.until == "recognition") {
         finish_event(context, Json{{"until", "recognition"}, {"pages", context.profiles.size()}});
         if (!run.json) {
-            std::cout << "recognition: " << context.profiles.size() << " page(s), song="
-                      << context.song << "\n";
+            std::cout << "recognition: " << context.profiles.size()
+                      << " page(s), song=" << context.song << "\n";
         }
         return 0;
     }
 
     if (context.profiles.front().cls == recognition::InputClass::kUnknown) {
-        return fail(
-            common::make_error(ErrorCode::kLowConfidence,
-                               "recognition returned Unknown class; pass --class P|V|S"),
-            run.json);
+        return fail(common::make_error(ErrorCode::kLowConfidence,
+                                       "recognition returned Unknown class; pass --class P|V|S"),
+                    run.json);
     }
 
     if (!purify_options.has_value()) {
@@ -265,8 +271,7 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     emit_event(run.json, "purify.done",
                Json{{"pages", context.purified.pages.size()},
                     {"warnings", context.purified.report.warnings.size()},
-                    {"class",
-                     std::string(purify::purify_class_name(context.purified.report.cls))},
+                    {"class", std::string(purify::purify_class_name(context.purified.report.cls))},
                     {"input_max_side_px",
                      purify_options.has_value() ? purify_options->input_max_side_px : 0},
                     {"page_max_side_px",
@@ -275,10 +280,12 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (run.dump || run.review) {
         ScopedTimer dump_timer(timings, "dump");
         if (run.dump) {
+            // purify dump 走 write_review 落证据图，会触发 review 渲染；这段耗时只属于 dump。
+            const double render_ms_before = common::detail::review_render_total_ms();
+            const long long render_pages_before = common::detail::review_render_calls();
             const fs::path stage = context.dump_root / "purify";
             if (auto written =
-                    purify::dump(context.purified,
-                                 DumpOptions{stage, dump_page_images(run), true});
+                    purify::dump(context.purified, DumpOptions{stage, dump_page_images(run), true});
                 !written) {
                 return fail(written.error(), run.json);
             }
@@ -288,11 +295,14 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             if (!written) {
                 return fail(written.error(), run.json);
             }
+            context.dump_review_render_ms +=
+                common::detail::review_render_total_ms() - render_ms_before;
+            context.dump_review_render_pages +=
+                common::detail::review_render_calls() - render_pages_before;
         }
         // 只输出 --until 停下的最后一个环节的 review 图：后阶段图已叠加前阶段内容。
         if (run.review && review_stage_is_final(run, ReviewStage::kPurify)) {
-            const fs::path stage =
-                fs::path(context.review_root) / run.review_group / context.song;
+            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
                               stage, review_minimal(run) ? 1 : 0);
             update_review_index(context.review_index_root, run, context.song,
@@ -319,15 +329,15 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     skeleton_options.layout_rows.reserve(context.profiles.front().rows.size());
     for (const recognition::RowKind kind : context.profiles.front().rows) {
         switch (kind) {
-            case recognition::RowKind::kStaff:
-                skeleton_options.layout_rows.push_back(skeleton::RowKind::kStaff);
-                break;
-            case recognition::RowKind::kTab:
-                skeleton_options.layout_rows.push_back(skeleton::RowKind::kTab);
-                break;
-            case recognition::RowKind::kNumber:
-                skeleton_options.layout_rows.push_back(skeleton::RowKind::kNumber);
-                break;
+        case recognition::RowKind::kStaff:
+            skeleton_options.layout_rows.push_back(skeleton::RowKind::kStaff);
+            break;
+        case recognition::RowKind::kTab:
+            skeleton_options.layout_rows.push_back(skeleton::RowKind::kTab);
+            break;
+        case recognition::RowKind::kNumber:
+            skeleton_options.layout_rows.push_back(skeleton::RowKind::kNumber);
+            break;
         }
     }
     {
@@ -342,20 +352,19 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     const skeleton::SkeletonResult& skeleton = context.skeleton.value();
     if (run.dump || run.review) {
         ScopedTimer dump_timer(timings, "dump");
-        if (auto written = dump_layer_both(
-                context, "skeleton", dump_crop_images(run),
-                [&](const DumpOptions& options, bool) -> common::Result<void> {
-                    return skeleton::dump(skeleton, options);
-                });
+        if (auto written =
+                dump_layer_both(context, "skeleton", dump_crop_images(run),
+                                [&](const DumpOptions& options, bool) -> common::Result<void> {
+                                    return skeleton::dump(skeleton, options);
+                                });
             !written) {
             return fail(written.error(), run.json);
         }
         if (run.review && review_stage_is_final(run, ReviewStage::kSkeleton)) {
-            const fs::path stage =
-                fs::path(context.review_root) / run.review_group / context.song;
+            const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            write_page_review(context.purified, &skeleton, nullptr, nullptr,
-                              ReviewStage::kSkeleton, stage, review_pages);
+            write_page_review(context.purified, &skeleton, nullptr, nullptr, ReviewStage::kSkeleton,
+                              stage, review_pages);
             update_review_index(context.review_index_root, run, context.song,
                                 review_stages_through(ReviewStage::kSkeleton));
         }
@@ -382,8 +391,7 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
                                    {"expanded_measures", expanded_measures}});
         if (!run.json) {
             std::cout << "skeleton: systems=" << skeleton.meta.systems.size()
-                      << " cells=" << skeleton.measures.size()
-                      << " expanded=" << expanded_measures
+                      << " cells=" << skeleton.measures.size() << " expanded=" << expanded_measures
                       << " warnings=" << skeleton.warnings.size() << "\n";
         }
         return 0;
@@ -391,4 +399,4 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
     return std::nullopt;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

@@ -32,6 +32,11 @@ struct TabSlide {
 // 右+up=滑出 upwards，右+down=downwards。shift/legato 没有字母证据，不在此映射（不猜）。
 std::optional<SlideKind> slide_kind_for(bool side_left, bool up);
 
+// M-79：邻域扩展图的斜线框映射回本格后是否接受。完全落在本格内（Hough 随机性补检）直接
+// 接受；落在左/右邻域条的只接受与本格边界带（±2px）相交的截断斜线，完全在邻域且距边界
+// >2px 的邻格内部滑线不接受。
+bool margin_slide_accepted(const common::Rect& box, int image_width);
+
 // 纯几何检测内核：ink_mask 是 TAB 带的二值图（width x height，非零=墨；行 0 对应输入图
 // 的 y=band_top），blocks 是同一输入图里的数字块。返回按 (block_index, side) 排好序的
 // 斜线；inputs 非法时返回空（不猜，不报错）。

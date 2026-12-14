@@ -137,6 +137,8 @@ void build_hard_structure(const cv::Mat& ink, const std::vector<float>& staff_li
     for (const float line : tab_lines) {
         draw_hard_line(ink, static_cast<int>(std::lround(line)), width, hard);
     }
+    // TODO(P0-5): 谱表外“加线”（ledger lines）仍无独立检测器/几何来源，未并入 hard mask；
+    // 加线墨迹会留在 residual（uncovered_ink 偏高），本版不声称已修。
     // 已知 barline：裁片两端窄竖条（骨架保证裁片从 barline 起止）。
     const int border_px = std::max(1, static_cast<int>(std::lround(kBorderMarginDeg * deg)));
     cv::rectangle(hard, cv::Point(0, 0), cv::Point(border_px - 1, height - 1), 255, -1);
@@ -162,8 +164,14 @@ void build_soft_structure(const std::vector<float>& staff_lines,
 }
 
 void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, const MeasureData& data,
-                        int staff_offset_x, int staff_offset_y, int tab_offset_x, int tab_offset_y,
-                        double deg, cv::Mat& symbol) {
+                        const CropFrame& frame, double deg, cv::Mat& symbol) {
+    // 按各自坐标帧换到 crop.image 一次：符号只加单行 staff 偏移，rests 不加，TAB 加 tab 偏移。
+    const int staff_offset_x = frame.symbols_offset_x;
+    const int staff_offset_y = frame.symbols_offset_y;
+    const int rest_offset_x = frame.rests_offset_x;
+    const int rest_offset_y = frame.rests_offset_y;
+    const int tab_offset_x = frame.tab_offset_x;
+    const int tab_offset_y = frame.tab_offset_y;
     for (const NoteHead& head : symbols.noteheads) {
         const float cx = head.cx + static_cast<float>(staff_offset_x);
         const float cy = head.cy + static_cast<float>(staff_offset_y);
@@ -223,6 +231,19 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, cons
             fill_rect(symbol, offset_rect(connector.box, staff_offset_x, staff_offset_y), 0);
         }
     }
+    // P0-5：staff 侧滑音斜线此前无 mask，斜线墨迹稳定进 residual；按折线（缺折线时回退框）mask。
+    for (const StaffSlide& slide : symbols.slides) {
+        std::vector<common::PointF> points;
+        points.reserve(slide.points.size());
+        for (const common::PointF& point : slide.points) {
+            points.push_back(common::PointF{point.x + static_cast<float>(staff_offset_x),
+                                            point.y + static_cast<float>(staff_offset_y)});
+        }
+        polyline_mask(symbol, points, 2);
+        if (points.size() < 2) {
+            fill_rect(symbol, offset_rect(slide.box, staff_offset_x, staff_offset_y), 0);
+        }
+    }
     for (const Accidental& accidental : symbols.accidentals) {
         // 临时记号用实际 ink 轮廓不可得：用紧 bbox（证据框本身贴合字形）。
         fill_rect(symbol, offset_rect(accidental.box, staff_offset_x, staff_offset_y), 0);
@@ -235,12 +256,12 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, cons
                    dot_radius, 255, -1);
     }
     for (const StaffRest& rest : rests.rests) {
-        fill_rect(symbol, offset_rect(rest.box, staff_offset_x, staff_offset_y), 0);
+        fill_rect(symbol, offset_rect(rest.box, rest_offset_x, rest_offset_y), 0);
         for (const Rect& hook : rest.hook_boxes) {
-            fill_rect(symbol, offset_rect(hook, staff_offset_x, staff_offset_y), 0);
+            fill_rect(symbol, offset_rect(hook, rest_offset_x, rest_offset_y), 0);
         }
         for (const Rect& dot_box : rest.dot_boxes) {
-            fill_rect(symbol, offset_rect(dot_box, staff_offset_x, staff_offset_y), 0);
+            fill_rect(symbol, offset_rect(dot_box, rest_offset_x, rest_offset_y), 0);
         }
     }
     // TAB 读数证据框（已检出数字/tie/mute/slide）：形状即证据框，pad 0。
@@ -251,10 +272,18 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, cons
         // L1：TAB evidence 不再用固定 pad；在 audit_measure 里并入“evidence∪同列 ink 连通域”。
         fill_rect(symbol, offset_rect(evidence.box, tab_offset_x, tab_offset_y), 0);
     }
+    // P0-5：只有 accepted evidence 才解释墨迹；rejected/diagnostic（如 rest_near_note、
+    // notehead_off_staff）不得填进 symbol mask，否则被拒候选会压低 residual。
     for (const Evidence& evidence : rests.evidence) {
-        fill_rect(symbol, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 0);
+        if (!evidence_explains_ink(evidence.kind)) {
+            continue;
+        }
+        fill_rect(symbol, offset_rect(evidence.box, rest_offset_x, rest_offset_y), 0);
     }
     for (const Evidence& evidence : symbols.evidence) {
+        if (!evidence_explains_ink(evidence.kind)) {
+            continue;
+        }
         fill_rect(symbol, offset_rect(evidence.box, staff_offset_x, staff_offset_y), 0);
     }
 }
@@ -275,8 +304,10 @@ void build_header_mask(const skeleton::MeasureCrop& crop, cv::Mat& header) {
 // L1：TAB evidence ∪ 同列 ink 连通域（替代固定 pad 6/8/12）。做法：在“ink - hard lines”
 // 上取连通域，凡与 evidence 框（外扩 1px）相交的连通域整体并入 symbol_shape。
 void merge_evidence_components(cv::Mat& symbol_shape, const cv::Mat& ink, const cv::Mat& hard,
-                               const MeasureData& data, int tab_offset_x, int tab_offset_y,
-                               int width, int height) {
+                               const MeasureData& data, const CropFrame& frame, int width,
+                               int height) {
+    const int tab_offset_x = frame.tab_offset_x;
+    const int tab_offset_y = frame.tab_offset_y;
     cv::Mat hard_inverse_l1;
     cv::bitwise_not(hard, hard_inverse_l1);
     cv::Mat glyph_ink;
@@ -351,14 +382,13 @@ AuditMasks build_audit_masks(const skeleton::MeasureCrop& crop, const MeasureDat
     std::vector<Rect> stem_boxes;
     stem_boxes.reserve(symbols.stems.size());
     for (const Stem& stem : symbols.stems) {
-        stem_boxes.push_back(offset_rect(stem.box, frame.staff_offset_x, frame.staff_offset_y));
+        stem_boxes.push_back(offset_rect(stem.box, frame.symbols_offset_x, frame.symbols_offset_y));
     }
     build_soft_structure(frame.staff_lines, frame.tab_lines, stem_boxes, width, height,
                          masks.soft_structure);
-    build_symbol_shape(symbols, rests, data, frame.staff_offset_x, frame.staff_offset_y,
-                       frame.tab_offset_x, frame.tab_offset_y, deg, masks.symbol_shape);
-    merge_evidence_components(masks.symbol_shape, ink, masks.hard_structure, data,
-                              frame.tab_offset_x, frame.tab_offset_y, width, height);
+    build_symbol_shape(symbols, rests, data, frame, deg, masks.symbol_shape);
+    merge_evidence_components(masks.symbol_shape, ink, masks.hard_structure, data, frame, width,
+                              height);
     // 符号形状 mask pad 1px：覆盖抗锯齿边（否则已检符号边缘会残留细圈）。
     cv::dilate(masks.symbol_shape, masks.symbol_shape,
                cv::getStructuringElement(cv::MORPH_RECT, cv::Size(5, 5)));

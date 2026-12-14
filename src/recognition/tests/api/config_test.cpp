@@ -1,5 +1,7 @@
 #include "catch_amalgamated.hpp"
 
+#include <filesystem>
+
 #include "aiaomr/recognition/api.hpp"
 
 using aiaomr::common::Json;
@@ -49,4 +51,22 @@ TEST_CASE("load_options does not accept string_count below 4", "[recognition][co
     auto options = aiaomr::recognition::load_options(config);
     REQUIRE(options.ok());
     REQUIRE_FALSE(options.value().string_count_hint.has_value());
+}
+
+TEST_CASE("load_options reads recognition.stub_path (P0-12)", "[recognition][config]") {
+    const Json config = Json::parse(R"({"recognition": {"stub_path": "fixtures/stub_dir"}})");
+    auto options = aiaomr::recognition::load_options(config);
+    REQUIRE(options.ok());
+    CHECK(options.value().stub_path == std::filesystem::path("fixtures/stub_dir"));
+}
+
+TEST_CASE("load_options leaves stub_path empty when missing or wrong type (P0-12)",
+          "[recognition][config]") {
+    auto missing = aiaomr::recognition::load_options(Json::object());
+    REQUIRE(missing.ok());
+    CHECK(missing.value().stub_path.empty());
+    auto wrong_type =
+        aiaomr::recognition::load_options(Json::parse(R"({"recognition": {"stub_path": 3}})"));
+    REQUIRE(wrong_type.ok());
+    CHECK(wrong_type.value().stub_path.empty());
 }

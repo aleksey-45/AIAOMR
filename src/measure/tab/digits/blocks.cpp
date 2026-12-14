@@ -88,39 +88,52 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
             bool all_read = true;
             bool mute_glyph = false;
             for (const Candidate* candidate : items) {
-                const GlyphMatch match =
+                // 数字假设与 X 假设各跑一次：X 只允许在单候选、非括号且明显优于最佳
+                // 数字（或数字假设本就不可接受）时判 mute，否则回落到数字假设。
+                const GlyphMatch digit_match =
+                    classifier.classify(candidate->mask, candidate->width, candidate->height,
+                                        options.thresholds.glyphs.accept_min,
+                                        options.thresholds.glyphs.margin_min, false);
+                const GlyphMatch any_match =
                     classifier.classify(candidate->mask, candidate->width, candidate->height,
                                         options.thresholds.glyphs.accept_min,
                                         options.thresholds.glyphs.margin_min, true);
+                const bool x_accepted = any_match.accepted && any_match.digit == kMuteLabel;
+                const bool single_mute_candidate = items.size() == 1 && !candidate->paren;
+                const bool mute_allowed =
+                    mute_gate_accepts(digit_match, any_match, single_mute_candidate);
                 if (std::getenv("AIAOMR_DEBUG_TAB") != nullptr) {
                     std::fprintf(stderr,
                                  "[tab-glyph] box=%d,%d,%d,%d line=%d digit=%d score=%.3f "
-                                 "margin=%.3f accepted=%d paren=%d\n",
+                                 "margin=%.3f accepted=%d any=%d any_score=%.3f any_margin=%.3f "
+                                 "mute=%d paren=%d\n",
                                  candidate->x, candidate->y, candidate->width, candidate->height,
-                                 candidate->line, match.digit, match.score, match.margin,
-                                 match.accepted ? 1 : 0, candidate->paren ? 1 : 0);
+                                 candidate->line, digit_match.digit, digit_match.score,
+                                 digit_match.margin, digit_match.accepted ? 1 : 0, any_match.digit,
+                                 any_match.score, any_match.margin, mute_allowed ? 1 : 0,
+                                 candidate->paren ? 1 : 0);
                 }
-                // 组内中部残留的括号不是品数字形：整块不猜（两端括号已在上面剥离）。
-                if (!match.accepted || candidate->paren) {
+                // 多字形块里出现 X 假设（X 与数字混组）：整块不猜，避免被读成品数。
+                if (x_accepted && !single_mute_candidate) {
                     all_read = false;
                     break;
                 }
-                if (match.digit == kMuteLabel) {
-                    // 闷音 X 只能单独成块；X 与品数混组不猜。
-                    if (items.size() != 1 || !text.empty()) {
-                        all_read = false;
-                        break;
-                    }
+                if (mute_allowed) {
                     mute_glyph = true;
-                    min_score = std::min(min_score, match.score);
+                    min_score = std::min(min_score, any_match.score);
                     continue;
+                }
+                // 组内中部残留的括号不是品数字形：整块不猜（两端括号已在上面剥离）。
+                if (!digit_match.accepted || candidate->paren) {
+                    all_read = false;
+                    break;
                 }
                 if (mute_glyph) {
                     all_read = false;
                     break;
                 }
-                text.push_back(static_cast<char>('0' + match.digit));
-                min_score = std::min(min_score, match.score);
+                text.push_back(static_cast<char>('0' + digit_match.digit));
+                min_score = std::min(min_score, digit_match.score);
             }
             if (mute_glyph && all_read && text.empty()) {
                 block.readable = true;

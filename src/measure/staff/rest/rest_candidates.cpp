@@ -275,6 +275,13 @@ std::vector<Component> find_components(const common::Image& image,
             }
         }
     }
+    // 线中心取整可能偏 1px，3px 厚的谱线会留下一条残线，把整小节连成一个连通域。
+    // 再按“整行贯通”补抹一次：谱线是唯一横贯全宽的墨迹。
+    for (int row = 0; row < binary.rows; ++row) {
+        if (cv::countNonZero(binary.row(row)) * 2 >= binary.cols) {
+            binary.row(row).setTo(0);
+        }
+    }
 
     cv::Mat roi = binary(cv::Rect(0, y0, binary.cols, y1 - y0));
     cv::Mat labels;

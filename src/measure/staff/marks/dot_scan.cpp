@@ -14,6 +14,10 @@
 namespace aiaomr::measure::detail::staff {
 namespace {
 
+// 圆点填充率下限：实心点（含抗锯齿）墨面积约占 bbox 的 0.55–0.80；空心小环/标点
+// 只有轮廓，fill 明显低于 0.45。真实墨面积取连通域像素数，不再用 bbox 面积冒充。
+constexpr double kMinFillRatio = 0.45;
+
 bool size_accepted(const DotCandidate& candidate, double deg,
                    const StaffSymbolOptions::Dots& options) {
     const double width_deg = candidate.box.width / deg;
@@ -22,6 +26,7 @@ bool size_accepted(const DotCandidate& candidate, double deg,
         height_deg < options.height_min_deg || height_deg > options.height_max_deg) {
         return false;
     }
+    // 尺寸带的面积闸按 bbox 包络判断；真实墨面积只用于下面的填充率闸。
     const double area_deg2 =
         static_cast<double>(candidate.box.area()) / (deg * deg);
     if (area_deg2 < options.area_min_deg2 || area_deg2 > options.area_max_deg2) {
@@ -66,11 +71,17 @@ std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double d
         if (!size_accepted(candidate, deg, options)) {
             continue;
         }
-        // 圆点填充率明显高于细笔画/切线碎片。
-        if (static_cast<double>(candidate.box.area()) /
-                std::max(1, candidate.box.width * candidate.box.height) < 0.45) {
+        // 圆点填充率明显高于空心环/细笔画/切线碎片：用连通域真实墨面积，
+        // 而非 box.area()/bbox 面积（后者恒为 1，等于没写）。
+        const int ink_area = stats.at<int>(index, cv::CC_STAT_AREA);
+        const double fill_ratio =
+            static_cast<double>(ink_area) /
+            static_cast<double>(std::max(1, candidate.box.width * candidate.box.height));
+        if (fill_ratio < kMinFillRatio) {
             continue;
         }
+        candidate.ink_area = ink_area;
+        candidate.fill_ratio = fill_ratio;
         candidate.center_x = centroids.at<double>(index, 0);
         candidate.center_y = centroids.at<double>(index, 1);
         candidates.push_back(candidate);

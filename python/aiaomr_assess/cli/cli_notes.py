@@ -28,7 +28,8 @@ NOTES_MEASURE = (
             "old_man_and_sea/hanabi），复用同一次 CLI dump 再跑 measure 门（含 tab_slide_notes），"
             "unit status 需 staff 与 measure 都 pass；deterministic 默认跑第二遍，"
             "--no-deterministic 时 measure deterministic 门 pending（pending 不算通过）。"
-            "recognition 以 --class 提示模式运行（无 DEEPSEEK_API_KEY，AI 路径未执行）；"
+            "recognition 默认以 --class 提示模式运行；设置 AIAOMR_ASSESS_STUB_DIR 时改走 "
+            "--class auto + stub 回放（均无 DEEPSEEK_API_KEY，AI 路径未执行）；"
             "purify 只做结构 smoke（页数/内容框/掩码尺寸/审核图），没有像素或音符级 truth 门。"
 )
 

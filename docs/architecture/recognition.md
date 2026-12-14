@@ -116,7 +116,7 @@ struct RecognizeOptions {
     std::optional<InputClass> class_hint;   // --class 时跳过 AI
     std::optional<int> string_count_hint;   // --strings；4..12
     std::optional<std::vector<RowKind>> rows_hint;  // --rows；AI 未给 rows 时用
-    std::string provider{"stub"};           // stub | deepseek
+    std::string provider{"deepseek"};       // deepseek | stub
     std::string model;
     int max_side_px{1600};
     int max_pixels{1'200'000};
@@ -126,6 +126,7 @@ struct RecognizeOptions {
     int max_retries{1};
     std::filesystem::path cache_dir;
     std::filesystem::path prompt_path;      // 测试可覆盖
+    std::filesystem::path stub_path;        // provider=stub 的 fixture 目录或响应文件
 };
 
 Result<ImageProfile> recognize(const Image&, const RecognizeOptions&);
@@ -146,26 +147,36 @@ std::string cache_key(const Image&, const RecognizeOptions&);
 
 行为：
 
-- `class_hint` 有值：跳过 AI，返回 `{cls=*hint, rows={}, confidence=1.0}` + warning；
+- `class_hint` 有值：跳过 AI，返回 `{cls=*hint, rows=rows_hint 或空, confidence=1.0}` + warning；
 - `string_count_hint` 有值：写入 profile；与 AI 无关；
 - AI 成功：返回 profile；缓存命中直接返回；
 - AI 不可用/超时/schema 错：返回 `fallback_profile`（`P`，rows 空，confidence 0）+ warning；
 - `Unknown`：要求人工 `--class`，不进入自动流程；
+- CLI 默认 `--provider deepseek`；无 `DEEPSEEK_API_KEY` 时客户端返回错误，按“AI 不可用”回落 `P` +
+  warning；
+- `provider=stub` 必须提供 `stub_path`：文件=直接回放该响应；目录=先找 `<图像指纹前 16 位>.json`、
+  再找 `default.json`。缺路径/路径不存在由 CLI 在参数期拒绝（退出码 3）；`--class` 不跳过
+  provider/stub 校验，不再静默回落 `P`（P0-12）。
 - 所有路径写入 `provider/model/prompt_version`。
 
 ## 7. 失败、缓存与成本
 
 - 错误码：`E_IMAGE_INVALID`、`E_VLM_UNAVAILABLE`、`E_VLM_SCHEMA`、`E_LOW_CONFIDENCE`（warning）。
 - 重试：网络/5xx/429 最多 1 次；401/403/schema 错不重试。
-- 缓存键 = `sha256(原图) + prompt_version + schema_version + model + string_count_hint + 缩略图版本`；
-  只缓存成功；损坏当 miss；失败不缓存。
-- `--provider stub` 只读 `src/recognition/tests/fixtures/` 或回放目录，禁止网络。
+- 缓存键 = `sha256(原图) + prompt_version + schema_version + model + string_count_hint + 缩略图版本 +
+  suffix.md 内容 hash`；只缓存成功且非 `Unknown`；损坏当 miss；失败/`Unknown` 不缓存；缓存先写
+  临时文件再原子改名（P0-12）。
+- `--provider stub` 只读 `--stub-path`（或 config `[recognition] stub_path`）指定的文件/回放目录，
+  禁止网络；缺路径是参数错误（3），不回落 `P`。
 - 每次真实调用计入成本账本；recognition 不自行打印成本。
 
 ## 8. 测试
 
 - 单测：prompt 前缀稳定；schema 正例/缺字段/错误枚举/空 rows；缓存命中。
-- API 契约：stub 返回完整 profile；class_hint 跳过；string_count_hint 透传；Unknown 行为。
+- API 契约：stub 返回完整 profile；`--provider stub` 缺路径/非法 provider 退出 3；`--class` 不跳过
+  provider 校验；class_hint 跳过；string_count_hint 透传；Unknown 行为。
+- 缓存：改 `suffix.md` 内容→miss；`Unknown` 不落盘；临时文件写完后原子改名；损坏/旧 schema 当
+  miss（P0-12）。
 - 真图/回放：每类至少 1 fixture；记录 `class/instrument/rows` 期望。
 - review：`dump` 只输出 `page_XXX.profile.json`（class/乐器/行序列等），不输出图片、不画行框。
 - 验收：P/V/S 分类准确率；行序列准确率（kind 顺序全对）≥0.95；stub 零网络。
@@ -184,4 +195,3 @@ std::string cache_key(const Image&, const RecognizeOptions&);
 2. 1.2 MP 起点需 assessment 校准；不够再升 1.6 MP。
 3. 多页输入由 CLI 循环调用，本层不聚合。
 4. 乐器只承诺 bass；guitar 只识别，不承诺后续读谱。
-

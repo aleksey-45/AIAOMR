@@ -40,8 +40,7 @@ void plot_pale_row(detail::Gray& gray, int y, int thickness) {
     }
 }
 
-std::vector<std::string> warning_codes(
-    const std::vector<skeleton::SkeletonWarning>& warnings) {
+std::vector<std::string> warning_codes(const std::vector<skeleton::SkeletonWarning>& warnings) {
     std::vector<std::string> codes;
     for (const auto& warning : warnings) {
         codes.push_back(warning.code);
@@ -49,14 +48,14 @@ std::vector<std::string> warning_codes(
     return codes;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("skeleton lines: TAB 组丢 1 根浅色线时重扫补回 4 根", "[skeleton][lines]") {
     detail::Gray gray = blank_page(kWidth, 360, kPaper);
     for (const int y : {40, 60, 80, 100, 120}) {
         plot_row(gray, y, 2, kInk);
     }
-    plot_row(gray, 170, 2, kInk);      // TAB 4 根里 3 根正常
+    plot_row(gray, 170, 2, kInk); // TAB 4 根里 3 根正常
     plot_row(gray, 200, 2, kInk);
     plot_pale_row(gray, 230, 3); // 这根会被 line_runs 厚组门槛丢掉
     plot_row(gray, 260, 2, kInk);
@@ -93,8 +92,25 @@ TEST_CASE("skeleton lines: TAB 组丢 2 根浅色线时重扫补回 4 根", "[sk
     CHECK(std::find(codes.begin(), codes.end(), "tab_lines_recovered") != codes.end());
 }
 
-TEST_CASE("skeleton lines: 真截断的 TAB 组仍按 partial 处理不硬凑 4 根",
-          "[skeleton][lines]") {
+// 回归：staff-only 页（无 TAB 带）显式给 layout_rows={staff} 时，5 根线就应成系统；
+// 之前统一的 runs.size() < staff_lines+1 门槛会把这类页判成 no_system。
+TEST_CASE("skeleton lines: staff-only 布局用 5 根线即可成系统", "[skeleton][lines]") {
+    detail::Gray gray = blank_page(kWidth, 240, kPaper);
+    for (const int y : {40, 60, 80, 100, 120}) {
+        plot_row(gray, y, 2, kInk);
+    }
+
+    std::vector<skeleton::SkeletonWarning> warnings;
+    const std::vector<detail::SystemCore> systems = detail::find_systems(
+        gray, 0, warnings, skeleton::SkeletonThresholds{}, {skeleton::RowKind::kStaff});
+    REQUIRE(systems.size() == 1);
+    REQUIRE(systems[0].staff_lines.size() == 5);
+    CHECK(systems[0].tab_lines.empty());
+    const std::vector<std::string> codes = warning_codes(warnings);
+    CHECK(std::find(codes.begin(), codes.end(), "no_system") == codes.end());
+}
+
+TEST_CASE("skeleton lines: 真截断的 TAB 组仍按 partial 处理不硬凑 4 根", "[skeleton][lines]") {
     detail::Gray gray = blank_page(kWidth, 360, kPaper);
     for (const int y : {40, 60, 80, 100, 120}) {
         plot_row(gray, y, 2, kInk);

@@ -12,8 +12,8 @@ namespace aiaomr::cli {
 namespace fs = std::filesystem;
 using common::Json;
 
-int write_command(const std::string& score_doc_path, const fs::path& out,
-                  const fs::path& dump_dir, int repeat, bool json_mode, bool strict) {
+int write_command(const std::string& score_doc_path, const fs::path& out, const fs::path& dump_dir,
+                  int repeat, bool json_mode, bool strict) {
     writers::ScoreDocument document;
     {
         // JSON DOM 与 ScoreDocument 都活着会推高峰值内存；转完立刻释放 DOM。
@@ -31,8 +31,8 @@ int write_command(const std::string& score_doc_path, const fs::path& out,
     emit_event(json_mode, "write.started",
                Json{{"score_doc", score_doc_path}, {"out", out.string()}, {"strict", strict}});
     if (!dump_dir.empty()) {
-        if (auto dumped = writers::dump(document,
-                                        common::DumpOptions{dump_dir / "writers", false, true});
+        if (auto dumped =
+                writers::dump(document, common::DumpOptions{dump_dir / "writers", false, true});
             !dumped) {
             return fail(dumped.error(), json_mode);
         }
@@ -52,20 +52,14 @@ int write_command(const std::string& score_doc_path, const fs::path& out,
         }
         last = again.take();
     }
-    Json data{{"out", last.output_path},
-              {"bytes", last.bytes},
-              {"measures", last.measures},
-              {"incomplete_beats", last.incomplete_beats},
-              {"lossy", last.lossy}};
+    // 与 run --until write 的 write.done/run.finished 同口径：lossy_reasons 始终是
+    // [{code,message}] 数组（空数组也输出）。
+    Json data{
+        {"out", last.output_path},   {"bytes", last.bytes},
+        {"measures", last.measures}, {"incomplete_beats", last.incomplete_beats},
+        {"lossy", last.lossy},       {"lossy_reasons", lossy_reasons_json(last.lossy_reasons)}};
     if (repeat > 1) {
         data["repeat"] = repeat;
-    }
-    if (!last.lossy_reasons.empty()) {
-        Json reasons = Json::array();
-        for (const writers::LossyReason& reason : last.lossy_reasons) {
-            reasons.push_back(Json{{"code", reason.code}, {"message", reason.message}});
-        }
-        data["lossy_reasons"] = std::move(reasons);
     }
     if (!last.warnings.empty()) {
         data["warnings"] = last.warnings;
@@ -73,10 +67,8 @@ int write_command(const std::string& score_doc_path, const fs::path& out,
     emit_event(json_mode, "write.done", data);
 
     if (!json_mode) {
-        std::cout << "write: out=" << last.output_path
-                  << " measures=" << last.measures
-                  << " bytes=" << last.bytes
-                  << " incomplete_beats=" << last.incomplete_beats
+        std::cout << "write: out=" << last.output_path << " measures=" << last.measures
+                  << " bytes=" << last.bytes << " incomplete_beats=" << last.incomplete_beats
                   << " lossy=" << (last.lossy ? "true" : "false");
         if (repeat > 1) {
             std::cout << " repeat=" << repeat;
@@ -92,4 +84,4 @@ int write_command(const std::string& score_doc_path, const fs::path& out,
     return 0;
 }
 
-}  // namespace aiaomr::cli
+} // namespace aiaomr::cli

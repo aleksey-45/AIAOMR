@@ -176,7 +176,8 @@ void read_stems_and_marks(const skeleton::MeasureCrop& crop, double deg,
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::fprintf(stderr, "[cell] index=%d stems=%zu\n", crop.index, result.stems.size());
     }
-    detect_beams(ink_full, deg, crop.staff_lines, result.stems, options.beams, result.beams);
+    detect_beams(ink_full, ink.ink_float, deg, crop.staff_lines, result.stems, options.beams,
+                 result.beams);
     result.timings.beams =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();

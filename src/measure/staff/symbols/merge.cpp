@@ -3,6 +3,7 @@
 #include <utility>
 #include <vector>
 
+#include "../../audit/row_frame.hpp"
 #include "../../internal.hpp"
 #include "staff_symbols_extra.hpp"
 
@@ -12,7 +13,7 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
                                               const StaffSymbolOptions& options) {
     std::vector<const skeleton::MeasureRow*> staff_rows;
     for (const skeleton::MeasureRow& row : crop.rows) {
-        if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() && row.lines.size() >= 2) {
+        if (is_symbol_staff_row(row)) {
             staff_rows.push_back(&row);
         }
     }
@@ -94,6 +95,22 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
                 connector.to_head += head_base;
             }
             merged.connectors.push_back(std::move(connector));
+        }
+        // 滑音斜线同属 staff 符号：合并时平移框/折线并重绑符头下标（此前遗漏，多行会丢）。
+        for (StaffSlide slide : part.slides) {
+            slide.box.x += static_cast<int>(dx);
+            slide.box.y += static_cast<int>(dy);
+            for (common::PointF& point : slide.points) {
+                point.x += dx;
+                point.y += dy;
+            }
+            if (slide.from_head >= 0) {
+                slide.from_head += head_base;
+            }
+            if (slide.to_head >= 0) {
+                slide.to_head += head_base;
+            }
+            merged.slides.push_back(std::move(slide));
         }
         append_shifted_extras(merged, part, static_cast<int>(dx), static_cast<int>(dy));
         merged.timings += part.timings;

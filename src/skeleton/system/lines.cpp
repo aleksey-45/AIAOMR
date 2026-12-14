@@ -25,7 +25,13 @@ std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
     const int staff_lines = std::max(1, kStaffLineCount);
     const double cut = precomputed_cut > 0.0 ? precomputed_cut : adaptive_cut(gray);
     const std::vector<LineRun> runs = line_runs(gray, cut);
-    if (runs.size() < static_cast<std::size_t>(staff_lines + 1)) {
+    // 显式 staff-only 布局（无 TAB 的五线谱页）不要求额外的横线组。
+    const bool staff_only_layout =
+        !layout_rows.empty() && std::all_of(layout_rows.begin(), layout_rows.end(),
+                                            [](RowKind kind) { return kind == RowKind::kStaff; });
+    const std::size_t min_runs =
+        static_cast<std::size_t>(staff_lines) + (staff_only_layout ? 0u : 1u);
+    if (runs.size() < min_runs) {
         warnings.push_back({"no_system",
                             "not enough horizontal lines: " + std::to_string(runs.size()),
                             std::nullopt});

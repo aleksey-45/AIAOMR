@@ -23,10 +23,84 @@
 // 不擦任何像素，不做全图行/列排除。
 
 namespace aiaomr::measure::detail::staff {
+namespace {
+
+// 在梁带中线处取垂直灰度剖面，数「暗—亮—暗」的峰数。二值图上粘连的双梁
+// 在灰度上仍保留 1px 左右的浅谷，这是唯一能把「厚单梁」和「粘连双梁」分开的证据。
+int profile_at(const cv::Mat& ink, const beam::Band& band, double x) {
+    if (ink.empty() || ink.type() != CV_32F || ink.rows <= 0 || ink.cols <= 0) {
+        return 0;
+    }
+    const int column = std::clamp(static_cast<int>(std::lround(x)), 0, ink.cols - 1);
+    const double center = band.a * x + band.b;
+    const int half = static_cast<int>(std::ceil(0.5 * band.vertical_thickness));
+    const int y0 = std::max(0, static_cast<int>(std::floor(center)) - half - 1);
+    const int y1 = std::min(ink.rows, static_cast<int>(std::ceil(center)) + half + 2);
+    if (y1 - y0 < 3) {
+        return 0;
+    }
+    constexpr float kPeak = 0.55f;
+    constexpr float kValley = 0.72f;
+    int runs = 0;
+    int run_length = 0;
+    bool in_peak = false;
+    for (int y = y0; y < y1; ++y) {
+        const float value = ink.at<float>(y, column);
+        if (value >= kPeak) {
+            ++run_length;
+            in_peak = true;
+        } else if (value <= kValley) {
+            if (in_peak && run_length >= 2) {
+                ++runs;
+            }
+            in_peak = false;
+            run_length = 0;
+        }
+    }
+    if (in_peak && run_length >= 2) {
+        ++runs;
+    }
+    return runs;
+}
+
+// 符干本身会从梁带一直向下延伸，正好填掉两根梁线之间的浅谷；取带内几个
+// 避开符干的列采样，取峰数最大值。
+int gray_profile_layers(const cv::Mat& ink, const beam::Band& band, const std::vector<Stem>& stems,
+                        double deg) {
+    if (ink.empty() || band.width <= 0) {
+        return 0;
+    }
+    int best = 0;
+    for (const double fraction : {0.5, 0.3, 0.7, 0.15, 0.85}) {
+        const double x = static_cast<double>(band.x0) + fraction * band.width;
+        bool near_stem = false;
+        for (const int index : band.stems) {
+            if (index >= 0 && static_cast<std::size_t>(index) < stems.size() &&
+                std::abs(static_cast<double>(stems[static_cast<std::size_t>(index)].x) - x) <=
+                    0.25 * deg) {
+                near_stem = true;
+                break;
+            }
+        }
+        if (near_stem) {
+            continue;
+        }
+        best = std::max(best, profile_at(ink, band, x));
+    }
+    return best;
+}
+
+} // namespace
 
 void detect_beams(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                   std::vector<Stem>& stems, const StaffSymbolOptions::Beams& options,
                   std::vector<BeamMark>& beams) {
+    detect_beams(binary, cv::Mat(), deg, staff_lines, stems, options, beams);
+}
+
+void detect_beams(const cv::Mat& binary, const cv::Mat& ink_float, double deg,
+                  const std::vector<float>& staff_lines, std::vector<Stem>& stems,
+                  const StaffSymbolOptions::Beams& options, std::vector<BeamMark>& beams) {
     beams.clear();
     if (binary.empty() || deg <= 0.0 || stems.empty()) {
         for (Stem& stem : stems) {
@@ -159,6 +233,15 @@ void detect_beams(const cv::Mat& binary, double deg, const std::vector<float>& s
                 unknown = true;
                 break;
             }
+        }
+        // 带数只反映「分离的梁线」；粘连双梁需要灰度剖面补层数。
+        int profile_layers = 0;
+        for (const auto& entry : assigned) {
+            profile_layers = std::max(
+                profile_layers, gray_profile_layers(ink_float, bands[entry.second], stems, deg));
+        }
+        if (!unknown && profile_layers > layers) {
+            layers = std::min(profile_layers, options.max_layers);
         }
         stem.beam_layers = unknown ? -1 : layers;
         adaptive.stems_layers_sum += layers;

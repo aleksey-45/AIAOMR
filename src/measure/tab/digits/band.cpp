@@ -17,6 +17,10 @@ constexpr int kMinGraySpan = 8;
 
 double tab_spacing(const std::vector<float>& tab_lines) {
     // 弦距：TAB 相邻弦线的中位间距（px）。P 页 TAB 弦距约 1.4–1.5 倍五线谱 deg。
+    // 少于 2 条线没有间距可估：直接返回 0，避免空 vector 下标或 size-1 下溢。
+    if (tab_lines.size() < 2) {
+        return 0.0;
+    }
     std::vector<double> spacings;
     spacings.reserve(tab_lines.size() - 1);
     for (std::size_t index = 1; index < tab_lines.size(); ++index) {

@@ -16,6 +16,7 @@ from .cli_measure_review import (
     _write_measure_smoke_review,
 )
 from .cli_pages import (
+    INFORMATIONAL_CHECKS,
     _page_checks_failed,
     check_purify,
     frame_order_checks,
@@ -241,10 +242,13 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
     checks = details["checks"]
     checks["exit_ok"] = run["exit_code"] == 0
     checks["events_ok"] = bool(events) and events[-1].get("event") == "run.finished"
-    status = "pass" if all(bool(value) for value in checks.values() if not isinstance(value, list)) \
-        else "fail"
+    # informational checks 只记录、不参与 pass 判定（如 recognition_auto_checked=false）。
+    status = "pass" if all(
+        bool(value) for key, value in checks.items()
+        if not isinstance(value, list) and key not in INFORMATIONAL_CHECKS) else "fail"
     if run["status"] == "timeout" or run["exit_code"] == EXIT_TOOL_ERROR:
         status = "error"
+    auto_checked = bool(checks.get("recognition_auto_checked"))
     return {
         "id": unit.unit_id,
         "class": unit.cls,
@@ -256,7 +260,12 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "command": run["command"],
         "stderr_tail": run["stderr"].strip().splitlines()[-8:],
         "events": events,
-        "recognition": {"class_hint_mode": True, "profiles": details["profiles"]},
+        "recognition": {
+            "class_hint_mode": not auto_checked,
+            "auto_checked": auto_checked,
+            "providers": checks.get("recognition_providers") or [],
+            "profiles": details["profiles"],
+        },
         "purify": details["report"],
         "checks": checks,
         "review_dir": display_path(review_dir),

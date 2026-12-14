@@ -168,15 +168,24 @@ assessment/thresholds.toml                # 指标默认门
 aiaomr run --input assessment/P/night_dancer/images \
            --out out/assessment/P/night_dancer \
            --class P --until <layer> --dump \
-           --json --provider stub
+           --json --provider stub --stub-path <stub_dir>
 ```
 
 - `--until` 默认 `write`；逐层评测可分别跑 `recognition/purify/skeleton/measure/write`。
-- `--provider stub` 用于离线；真实 AI 只在手动/nightly 的 `--provider deepseek` 跑，并记录成本。
+- 真实 AI 只在手动/nightly 的 `--provider deepseek` 跑，并记录成本。离线评估默认不触发 AI：
+  `--class unit.cls --provider deepseek`（class-hint）；设置 `AIAOMR_ASSESS_STUB_DIR`（指向含
+  `P/V/S` 子目录的 stub fixture 根）时，改为对每个 unit 传
+  `--class auto --provider stub --stub-path <root>/<unit.cls>`，并记录 `recognition_auto_checked`；
+  `class_match` 此时必须同时要求 `profile.class == unit.cls` 且 `profile.provider == "stub"`；
+  未设置 env 时保持旧语义但不把 class-hint 当真实 recognition 覆盖（P0-12；fixtures 在
+  `tools/assessment/fixtures/stub/{P,V,S}`）。
 - 手工正式运行可写 `out/assessment/<class>/<id>/`；`aiaomr_assess` 跑测试时 dump 默认写
   `build/tmp/aiaomr_assess_*` 并在结束时删除，`report.{json,md}` 与 review 写
   `assessment/review/`（平铺，跑一次覆盖上一次；DSH 沙箱下 CLI 不能直接写 `%TEMP%`，可用
   `AIAOMR_ASSESS_TMPDIR` 覆盖临时根）。
+  review 根受控（P0-1）：默认 `assessment/review`；`--review-root` 仅允许 `assessment/review` 自身/
+  子目录或 `build/tmp` 严格子目录，非法在参数期退出 3 且不删除任何内容；清理只删已知产物入口
+  （`P/V/S/single`、`report.json`、`report.md`、`index.json`）或 `<root>/<class>/<unit>` 单元目录。
 - `--until measure` 对同时声明 `manifest.staff_truth` 与 `expected/measure.json` 的单元
   （P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI 运行：先按 staff truth
   逐小节核对，再在同一份 `dump/measure` 上评 measure 硬门（含 `tab_slide_notes`）；单元 pass 需
@@ -274,6 +283,9 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
 | writers audit | pitch=0, bar=0 | 必须 |
 | abstain rate | 记录，不设硬门 | 过高需人工看 |
 
+recognition 的 `class_match` 口径：未设置 `AIAOMR_ASSESS_STUB_DIR` 时只核对 profile.class；设置时
+同时要求 `provider == "stub"` 与 `recognition_auto_checked`（见 §3.1，P0-12）。
+
 聚合：
 
 - 单元级：每层 pass/fail + 指标值；
@@ -316,6 +328,8 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
   路径 `assessment/review/<class>/<id>/`（单曲 `run --review` 用
   `.../single/<song>/`）；每个单元目录里图/md 在根，JSON 在 `json/` 子目录，不建 stage 子目录，
   该目录已进 `.gitignore`。
+- `--review-root` 受控（P0-1）：默认 `assessment/review`；只允许 `assessment/review` 自身/子目录或
+  `build/tmp` 严格子目录；非法在参数期退出 3 且不删除任何内容；清理只删已知生成入口。
 - 抽查通过标准：框不错位、裁片不切字、接缝不切音符、abstain 有原因。
 - truth 只用于评分，不参与 prompt/参数调整；调参必须用 dev split。
 

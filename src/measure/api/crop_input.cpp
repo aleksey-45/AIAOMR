@@ -6,6 +6,8 @@
 
 namespace aiaomr::measure::detail {
 
+// 坐标帧：staff_input/tab_input 返回图的原点是各自 local_box 左上角；单行符号/TAB evidence
+// 在对应子图帧，audit 再按其 local_box 偏移换到 crop.image 帧。缺子图时按 local_box 现裁。
 const common::Image& staff_input(const skeleton::MeasureCrop& crop, common::Image& scratch) {
     if (!crop.staff_image.empty()) {
         return crop.staff_image;
@@ -30,6 +32,15 @@ const common::Image& tab_input(const skeleton::MeasureCrop& crop, common::Image&
 
 const common::Image& row_input(const skeleton::MeasureCrop& crop, const skeleton::MeasureRow& row,
                                common::Image& scratch) {
+    // 多行系统的单行图：优先按 local_box 从 crop.image 现裁（keep=true/false 同源，
+    // 不随 row.image 是否存在而分叉）；只有无法现裁时才回退 row.image。
+    // 返回图原点 = row.local_box 左上角；调用方换算回 crop.image 时加 row.local_box.x/y。
+    if (!row.local_box.empty() && !crop.image.empty()) {
+        scratch = common::crop_region(crop.image, row.local_box);
+        if (!scratch.empty()) {
+            return scratch;
+        }
+    }
     if (!row.image.empty()) {
         return row.image;
     }

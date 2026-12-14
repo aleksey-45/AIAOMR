@@ -315,6 +315,11 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right) {
     }
     first.width = first.x1() - x0;
     first.x = x0;
+    // 拍号上下两个数字会被切成两根竖线，裁掉 header 后只剩一个极窄首格；
+    // 它比下一格窄一个数量级，不是小节，直接丢掉。
+    if (boxes.size() > 1 && first.width * 5 < boxes[1].width) {
+        boxes.erase(boxes.begin());
+    }
     return true;
 }
 

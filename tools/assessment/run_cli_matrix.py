@@ -109,7 +109,9 @@ def diff_values(expected: object, actual: object, path: str, out: list[str]) -> 
 def cases(exe: Path) -> list[tuple[str, list[str]]]:
     base = [str(exe), "run", "--input", str(UNIT / "images"),
             "--out", str(OUT / "unit"), "--song", "old_man_and_sea",
-            "--class", "P", "--provider", "stub", "--json"]
+            "--class", "P", "--provider", "stub",
+            "--stub-path", str(ROOT / "tools" / "assessment" / "fixtures" / "stub" / "P"),
+            "--json"]
     return [
         ("p_until_recognition", base + ["--until", "recognition"]),
         ("p_until_purify_dump", base + ["--until", "purify", "--dump"]),

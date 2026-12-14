@@ -11,7 +11,8 @@ AIAOMR 把贝斯谱图片转成可编辑的 Guitar Pro 5 文件：图片先分�
 `Abstain{reason}` 而不猜；因此默认链路可离线运行，不需要 GPU，也不依赖 Python 运行链。
 
 名称里的 AI 描述方向而非现状：**当前发布版不含神经网络**，recognition 的 AI 分类只是可选路径
-（需 API key，默认 `stub`，评估中未启用）。神经网络与 LLM 辅助识别是下一阶段的重点目标，
+（需 API key；CLI 默认 `--provider deepseek`，无 key 时回落 `P` + warning；离线用
+`--provider stub --stub-path ...`）。神经网络与 LLM 辅助识别是下一阶段的重点目标，
 见[开发目标](#接下来的开发目标)。
 
 | 项目 | 说明 |
@@ -58,12 +59,12 @@ CPU/GPU 上推理，而且多数只处理五线谱，对 TAB（吉他/贝斯记�
 |---|---|
 | 输入自适应 | recognition 判定图片类别：P（扫描页）/ V（视频截图）/ S（滚动长图，有实现路径、尚无评估单元）；置信不足要求显式 `--class`，不静默猜 |
 | 版面与骨架 | 系统/谱行切分、小节边界、谱号/调号/拍号、印刷小节号、多小节休止、干净小节裁片 |
-| TAB 读谱 | 弦号、品位、连音、闷音、滑音、括号音；判不准给 `Abstain{reason}`，不补音、不猜时值 |
-| 五线谱符号 | 休止（四/八/十六/三十二分）、符头（实心/空心）、符干、横梁、符尾钩、附点、临时记号 ♯/♭/♮、tie 延续 |
-| 真实节奏 | 时值来自 staff 符号，音高来自 TAB；TAB 列按页面 x 对齐 staff 节奏事件 |
+| TAB 读谱 | 弦号、品位、连音、闷音、滑音、括号音；0/1 条 TAB 线按 `missing_tab_lines` 报错，闷音 X 走评分门控；判不准给 `Abstain{reason}`，不补音、不猜时值 |
+| 五线谱符号 | 休止（四/八/十六/三十二分）、符头（实心/空心）、符干、横梁、符尾钩、附点（真实墨面积填充率）、临时记号 ♯/♭/♮、tie 延续 |
+| 真实节奏 | 时值来自 staff 符号，音高来自 TAB；TAB 列按页面 x 对齐 staff 节奏事件；tie 只接紧邻前一拍同弦同品且非 dead 的音（休止/空拍清链，跨小节允许） |
 | GP5 写出 | 单轨 4–7 弦、whole 至 64 分（含附点）、休止、闷音/括号音/滑音、拍号/调号/反复 |
-| 保真契约 | 表达不了的内容标 lossy code 并继续写出；`--strict` 时有损即失败、不落盘 |
-| 离线可用 | 默认 `--provider stub`；AI 仅用于 recognition，可完全关闭 |
+| 保真契约 | 表达不了的内容标 lossy code 并继续写出（如反复次数不可读→`repeat_count_defaulted`）；`--strict` 时有损即失败、不落盘 |
+| 离线可用 | 用 `--provider stub --stub-path <file\|dir>` 回放；CLI 默认 `--provider deepseek`（无 key 回落 P）；AI 仅用于 recognition，可完全关闭 |
 
 ## 快速开始
 
@@ -162,16 +163,31 @@ node tools\webui\server.mjs
 | `--rows staff\|tab\|number,...` | 显式给出小节内行结构 |
 | `--strings <4..12>` | 弦数 |
 | `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
-| `--provider stub\|deepseek` | recognition 后端，默认离线 stub |
+| `--provider deepseek\|stub` | recognition 后端，默认 `deepseek`（无 key 回落 P + warning；离线用 `stub`） |
+| `--stub-path <file\|dir>` | `provider=stub` 的回放响应文件或目录（目录先找图像指纹 `<hash>.json`、再找 `default.json`）；也可用 config `[recognition] stub_path`（相对 cwd） |
 | `--dump [DIR]` | 导出中间图/JSON，默认 `<out>/dump`；`--dump-level json\|core\|crops\|full` 控制粒度 |
 | `--review` | 写人工审核材料；`--review-level minimal\|full`、`--review-root`、`--review-group`、`--run-name` 细化 |
+| `--review-root <dir>` | 受控 review 根：默认 `assessment/review`，只允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法按参数错误退出 3 |
+| `--review-group single\|P\|V\|S` | review 分组白名单；非法按参数错误退出 3 |
 | `--strict` | 有损即失败：非 0 退出且不落盘 |
-| `--json` | stdout 输出事件流（`run.started` / `stage.done` / `run.finished`），日志仍走 stderr |
+| `--json` | stdout 输出事件流（`run.started` / 各层 `*.done` / `review.render` / `run.finished`，失败发 `run.failed`），日志仍走 stderr |
 | `--config <toml>` | 追加配置覆盖 |
 | `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 GP5 的全局元数据，缺项用默认值并记 warning |
 | `--measure-index <N>` | 额外输出单小节审核图 |
 
-退出码：`0` 成功，`1` 输入/处理失败，`2` 写出/工具失败，`3` 参数错误。
+退出码：`0` 成功（含 `--help`/`--version`），`1` 输入/处理失败，`2` 写出/工具失败（含 `--strict`
+拒绝写出），`3` 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径）。
+
+- `--provider` 默认 `deepseek`；`--provider stub` 必须显式给 `--stub-path`（或 config
+  `[recognition] stub_path`），否则参数错误退出 3；非法 provider 同样退出 3，`--class` 不跳过该校验。
+- `--review` 清理只作用于受控根下 `<root>/<group>/<song>`；`--review-root` 越界、含 `..` 或
+  `--review-group` 非白名单 → 退出 3 且不删除任何内容。
+- `--json` 事件：`run.started`、`recognition.done`、`purify.done`、`skeleton.started/done`、
+  `staff.done`、`measure.started/done`、`write.started/done`、`review.render`、`run.finished`；
+  失败发 `run.failed`。`write.done` 与 `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]`
+  数组（空数组也输出）；`review.render`/`review_render_ms` 仅在显式 `--review` 且实际渲染时输出。
+- 注：`--provider` 默认值、`--provider stub` 的 `--stub-path` 要求、`[recognition] stub_path`
+与 recognition 缓存键（`suffix.md` 内容 hash）已按 P0-12 实现；以源码与 `--help` 为准。
 
 ## 输出与产物
 
@@ -191,7 +207,7 @@ recognition → purify → skeleton → measure → writers
 
 | 层 | 职责 |
 |---|---|
-| `recognition` | 判定图片类别、乐器与行结构，不读音符；按图片 sha256 缓存 |
+| `recognition` | 判定图片类别、乐器与行结构，不读音符；按图片 sha256 + prompt/参数版本缓存（键含 `suffix.md` 内容 hash），Unknown/失败不缓存 |
 | `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接 |
 | `skeleton` | 谱行与系统切分、小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
 | `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
@@ -203,7 +219,8 @@ recognition → purify → skeleton → measure → writers
 - 层间只传值类型，无全局状态；所有跨层 API 返回 `Result<T>`，错误不抛异常。
 - 失败与弃权分离：`Error` 表示失败，`Abstain{reason}` 表示判不准，不互相混淆。
 - 确定性：同一输入重复运行，除时间/耗时/路径外的稳定字段必须一致。
-- 缓存键 = 输入 sha256 + 层版本 + 参数版本；损坏当 miss，不缓存失败。
+- 缓存键 = 输入 sha256 + 层版本 + 参数版本 + prompt/后缀内容 hash（recognition）；临时文件原子改名，
+  损坏当 miss，不缓存失败或 `Unknown`。
 
 权威契约见 [docs/architecture/outline.md](docs/architecture/outline.md)。
 
@@ -232,8 +249,10 @@ schemas/                   评估 manifest 的 JSON Schema 规范草案
 ## 配置
 
 - 参数集中在 `configs/`：各层 TOML（`recognition/purify/skeleton/measure`）；`--config` 可追加覆盖，未知键报错。
+  recognition 可用 `[recognition] stub_path` 指定离线回放文件/目录（相对 cwd，P0-12）。
 - 路径与密钥不写进配置、日志或 fixture；recognition 的真实后端从环境变量读取凭据。
-- 测试与默认运行一律离线，`--provider stub` 回放固定结果。
+- 测试与离线运行用 `--provider stub --stub-path <file|dir>` 回放固定结果；assessment 用
+  `AIAOMR_ASSESS_STUB_DIR` 走 auto+stub（见 [assessment.md](docs/architecture/assessment.md)）。
 
 ## 测试与评估
 
@@ -276,6 +295,12 @@ $env:PYTHONPATH = "python"
 失败或 pending 降级为 warning，并在报告中保留 `gate_status` 供追溯。报告、逐阶段审核图与
 最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
+离线评估默认按单元 class 走 `--class unit.cls --provider deepseek`（不触发 AI）；设置
+`AIAOMR_ASSESS_STUB_DIR`（指向含 `P/V/S` 子目录的 stub fixture 根）时，改为对每个 unit 传
+`--class auto --provider stub --stub-path <root>/<unit.cls>`，并要求 `class_match` 同时核对
+`profile.class == unit.cls` 与 `provider == "stub"`（P0-12；fixtures 在
+`tools/assessment/fixtures/stub/{P,V,S}`）。
+
 当前语料与基线（2026-12-05，`--until measure --formal`）：
 
 | 类别 | 单元 | 类型 | 结果 |
@@ -316,6 +341,8 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 - **节奏推导只依赖 staff 符号**：简谱不支持，不含 TAB 的纯五线谱不在本期范围。
 - **S 类（滚动长图）**尚无评估单元，仅有实现路径。
 - **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy。
+- **残差审计（audit）**：只把 accepted evidence 当已解释墨迹，拒绝/诊断 evidence 不进 symbol mask；
+  谱表外加线（ledger lines）的 mask 尚未接入（TODO），加线墨迹仍会留在 residual。
 - 不做音频扒谱、多轨编曲、GPU 加速与实时处理；桌面 GUI 见[开发目标](#接下来的开发目标)，
   只消费 CLI 事件与产物，不承载业务逻辑。
 

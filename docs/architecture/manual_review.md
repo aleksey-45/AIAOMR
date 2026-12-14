@@ -19,9 +19,12 @@ python tools/assessment/run_assessment.py --set assessment/P [--case <song>]
 aiaomr run --input <图片|目录> --class P|V|S [--song <ascii_name>] --review
 ```
 
-- `run_assessment.py` 默认写 review（`assessment/review/<class>/<song>/`，可用 `--review-root` 覆盖）。
-- `--review` 不需要参数；根目录固定 `assessment/review/`，**跑一次整体覆盖上一次**（先在 run 开始时
-  清空 review 根，再按单元写），所以目录里永远只有本次 run 的产物。`--run-name` 只写进报告的
+- `run_assessment.py` 默认写 review（`assessment/review/<class>/<song>/`，可用 `--review-root` 覆盖；
+  覆盖仅限受控生成目录：`assessment/review` 自身/子目录或 `build/tmp` 严格子目录，非法退出 3 且
+  不删除任何内容）。
+- `--review` 不需要参数；根目录固定 `assessment/review/`，**跑一次覆盖上一次**（run 开始时只清理
+  已知生成入口 `P/V/S/single` 与 report/index，保留其它内容；`run --review` 只清理
+  `<root>/<group>/<song>` 单元目录），非法/越界路径不删任何内容（P0-1）。`--run-name` 只写进报告的
   `run_name` / index 的 `run` 字段（默认 `--case`、`--set` 目录名或 `all`），不再参与目录名。
 - `run --review` 走 `single/<song>/`（单曲测试专用）。
 - 每个 `<song>/` 目录里：**图和 md 放在 unit 根，所有 JSON 统一放 `json/` 子目录**（不平铺）。

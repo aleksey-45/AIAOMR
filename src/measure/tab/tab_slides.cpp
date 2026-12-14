@@ -227,6 +227,24 @@ std::optional<SlideKind> slide_kind_for(bool side_left, bool up) {
     return up ? SlideKind::kOutUpwards : SlideKind::kOutDownwards;
 }
 
+bool margin_slide_accepted(const common::Rect& box, int image_width) {
+    if (image_width <= 0) {
+        return false;
+    }
+    constexpr int kEdgeBandPx = 2;
+    const int left = box.x;
+    const int right = box.x + box.width;
+    if (left >= 0 && right <= image_width) {
+        return true;
+    }
+    // 贴边判据必须同时看“框的可见段是否碰到边界”：只看 x<=2 会让整条落在左邻域
+    // （x 为负）的斜线恒真；右邻域同理。边界带 ±2px 吸收抗锯齿/取整误差。
+    const bool touches_left = left <= kEdgeBandPx && right >= -kEdgeBandPx;
+    const bool touches_right =
+        right >= image_width - kEdgeBandPx && left <= image_width + kEdgeBandPx;
+    return touches_left || touches_right;
+}
+
 std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask, int width,
                                            int height, int band_top,
                                            const std::vector<TabBlock>& blocks, double spacing,

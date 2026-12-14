@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "../../audit/evidence_semantics.hpp"
+#include "../../audit/row_frame.hpp"
 #include "../../internal.hpp"
 #include "rest_dots.hpp"
 #include "../rest_internal.hpp"
@@ -121,11 +123,12 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
     RestData data;
     data.index = crop.index;
     // 多 staff 行（如钢琴双谱表）：逐行读休止，再把框换算回裁片坐标合并。
+    // 行可用性只看 rows[].local_box / row.image：keep=false 时 row.image 为空，
+    // 按 local_box 从 crop.image 现裁；单 staff 行仍直接读 crop.image 帧。
     // 逐行图只有本行谱表带，二值化不会被邻行/灰底带偏；行内符号框暂无行身份，先传 nullptr。
     std::vector<const skeleton::MeasureRow*> staff_rows;
     for (const skeleton::MeasureRow& row : crop.rows) {
-        if (row.kind == skeleton::RowKind::kStaff && !row.image.empty() &&
-            row.lines.size() >= 2) {
+        if (detail::is_symbol_staff_row(row)) {
             staff_rows.push_back(&row);
         }
     }
@@ -202,14 +205,33 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                          });
         return merged;
     }
-    if (crop.staff_lines.size() != kStaffLineCount) {
+    // 单行休止直接读 crop.image（输出框即 crop.image 帧）；crop.staff_lines 相对 staff 子图，
+    // 若 staff_local_box.y≠0（逐行切线的非 legacy 单 staff 行），先把线位平移到 crop.image 帧。
+    std::vector<float> lines = crop.staff_lines;
+    const int line_offset_y = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.y;
+    if (line_offset_y != 0) {
+        for (float& line : lines) {
+            line += static_cast<float>(line_offset_y);
+        }
+    }
+    // 单行符号来自 staff 子图帧；本函数 rest 框在 crop.image 帧，做重叠否决/模板擦除前
+    // 先把符号几何换到 crop.image 帧（offset=0 时不拷贝，保持 legacy 行为）。
+    StaffSymbols symbols_scratch;
+    const StaffSymbols* symbols_in_crop = symbols;
+    const int symbol_dx = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.x;
+    if (symbols != nullptr && (symbol_dx != 0 || line_offset_y != 0)) {
+        symbols_scratch = *symbols;
+        detail::shift_symbols_to_crop(symbols_scratch, symbol_dx, line_offset_y);
+        symbols_in_crop = &symbols_scratch;
+    }
+    if (lines.size() != kStaffLineCount) {
         data.abstain = Abstain{"missing_staff_lines"};
         data.warnings.push_back(
             {"rest_missing_staff_lines", "need 5 staff lines", std::nullopt});
         return data;
     }
-    for (std::size_t index = 1; index < crop.staff_lines.size(); ++index) {
-        if (!(crop.staff_lines[index] > crop.staff_lines[index - 1])) {
+    for (std::size_t index = 1; index < lines.size(); ++index) {
+        if (!(lines[index] > lines[index - 1])) {
             return rest_failed("staff_lines not strictly increasing");
         }
     }
@@ -221,7 +243,6 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
 
     const RestThresholds& thresholds = options.thresholds;
     const double deg = crop.deg;
-    const std::vector<float>& lines = crop.staff_lines;
     const double band_height =
         (lines.back() - lines.front()) + 2.0 * thresholds.global.band_pad_deg * deg;
     if (band_height < 2.0) {
@@ -237,20 +258,23 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             detail::rest::extract_features(component, lines, deg);
 
         // 符头/符干是休止的强负证据；小 pad 由调用方/review 处理，这里用 30% 重叠否决。
-        if (symbols != nullptr && overlaps_symbol(features.box, *symbols, 0.30)) {
-            data.evidence.push_back({"rest_near_note", features.box, 0.0, "rest_near_note"});
+        if (symbols_in_crop != nullptr && overlaps_symbol(features.box, *symbols_in_crop, 0.30)) {
+            data.evidence.push_back(
+                {detail::kEvidenceRestNearNote, features.box, 0.0, "rest_near_note"});
             continue;
         }
 
         // 拍号排除区（系统内变更字形）：不参与休止判定。
         if (overlaps_exclusion(features.box, crop.glyph_exclusions)) {
-            data.evidence.push_back({"rest_timesig_glyph", features.box, 0.0, "timesig_glyph"});
+            data.evidence.push_back(
+                {detail::kEvidenceRestTimesigGlyph, features.box, 0.0, "timesig_glyph"});
             continue;
         }
 
         // 多小节休止条先排除：宽 >= 0.5 小节宽且高 <= 2.5 deg。
         if (features.width_deg >= 0.5 * image.width / deg && features.height_deg <= 2.5) {
-            data.evidence.push_back({"multi_rest_bar", features.box, 0.0, "multi_rest_bar"});
+            data.evidence.push_back(
+                {detail::kEvidenceMultiRestBar, features.box, 0.0, "multi_rest_bar"});
             continue;
         }
         if (features.width_deg < 0.25 && features.height_deg < 0.25) {
@@ -261,11 +285,13 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             features.height_deg < thresholds.global.min_height_deg ||
             features.height_deg > thresholds.global.max_height_deg ||
             features.area_deg2 < thresholds.global.min_area_deg2) {
-            data.evidence.push_back({"rest_shape_unknown", features.box, 0.0, "size_gate"});
+            data.evidence.push_back(
+                {detail::kEvidenceRestShapeUnknown, features.box, 0.0, "size_gate"});
             continue;
         }
         if (!tab_clear(features.box, tab, image, thresholds.global.tab_pad_deg, deg)) {
-            data.evidence.push_back({"rest_tab_overlap", features.box, 0.0, "rest_tab_overlap"});
+            data.evidence.push_back(
+                {detail::kEvidenceRestTabOverlap, features.box, 0.0, "rest_tab_overlap"});
             continue;
         }
 
@@ -286,8 +312,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                              features.bottom_line == 2;
             if (hang && sit) {
                 if (std::abs(features.edge_top_deg - features.edge_bottom_deg) <= 0.1) {
-                    data.evidence.push_back({"rest_ambiguous_whole_half", features.box, 0.0,
-                                             "rest_ambiguous_whole_half"});
+                    data.evidence.push_back({detail::kEvidenceRestAmbiguousWholeHalf, features.box,
+                                             0.0, "rest_ambiguous_whole_half"});
                     continue;
                 }
                 kind = features.edge_top_deg < features.edge_bottom_deg ? RestKind::kWhole
@@ -301,13 +327,14 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
 
         if (kind == RestKind::kUnknown) {
             data.evidence.push_back(
-                {"rest_shape_unknown", features.box, 0.0, "rest_shape_unknown"});
+                {detail::kEvidenceRestShapeUnknown, features.box, 0.0, "rest_shape_unknown"});
             continue;
         }
         const RestTypeSpec& spec =
             thresholds.types[static_cast<std::size_t>(detail::rest::kind_index(kind))];
         if (!in_type(spec, features)) {
-            data.evidence.push_back({"rest_shape_unknown", features.box, 0.0, "type_signature"});
+            data.evidence.push_back(
+                {detail::kEvidenceRestShapeUnknown, features.box, 0.0, "type_signature"});
             continue;
         }
 
@@ -327,7 +354,16 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         rests.push_back(rest);
     }
 
-    detail::rest::merge_template_rests(rests, crop, symbols);
+    // 模板路径内部读 crop.staff_lines/image；仅当线位需要 y 平移时给一份临时 crop，
+    // 避免常规路径复制整格图。symbols 已在 crop.image 帧。
+    const skeleton::MeasureCrop* template_crop = &crop;
+    skeleton::MeasureCrop shifted_crop;
+    if (line_offset_y != 0) {
+        shifted_crop = crop;
+        shifted_crop.staff_lines = lines;
+        template_crop = &shifted_crop;
+    }
+    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop);
 
     // 整小节休止：全休止、居中、且本格无其它休止与 TAB 数字。
     for (StaffRest& rest : rests) {
@@ -350,8 +386,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                         : 0.1 * static_cast<double>(image.width);
         const bool centered = std::abs(center - content_center) <= tolerance;
         if (!has_content) {
-            data.evidence.push_back({"full_bar_fallback_crop_center", rest.box, 0.0,
-                                     "no_content_box"});
+            data.evidence.push_back(
+                {detail::kEvidenceFullBarFallback, rest.box, 0.0, "no_content_box"});
         }
         const bool only = rests.size() == 1;
         rest.full_bar = centered && only;
@@ -456,4 +492,3 @@ common::Json to_json_rests(const MeasureResult& result) {
 }
 
 }  // namespace aiaomr::measure
-

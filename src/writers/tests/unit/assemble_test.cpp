@@ -61,6 +61,20 @@ TEST_CASE("writers assemble: 多小节休止展开 + 默认调弦", "[writers][a
     CHECK(has_warning(layout.value(), "标准贝斯调弦"));
 }
 
+TEST_CASE("writers assemble: staff-only 无 TAB 弦数时按 tuning 长度补", "[writers][assemble]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(0);
+    skeleton.measures = {make_crop(1)};
+    const measure::MeasureResult measures = make_measures({1});
+
+    writers::WriterMetadata metadata;
+    metadata.title = "T";
+    metadata.tuning = {28, 33, 38, 43};
+    const auto layout = writers::assemble_layout(skeleton, measures, metadata);
+    REQUIRE(layout.ok());
+    CHECK(layout.value().document.header.string_count == 4);
+    CHECK(has_warning(layout.value(), "tuning 长度"));
+}
+
 TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning", "[writers][assemble]") {
     skeleton::SkeletonResult skeleton = make_skeleton(5);
     skeleton.meta.time_signatures = {skeleton::TimeSignature{1, 4, 4},
@@ -98,6 +112,23 @@ TEST_CASE("writers assemble: 拍号/调号变化 + 反复/结尾/导航 warning"
     // GP5 子集外结构不能只 warning：必须结构化标 lossy，strict 写层据此拒绝。
     CHECK(has_lossy(layout.value(), "navigation_dropped"));
     CHECK_FALSE(has_lossy(layout.value(), "time_signature_defaulted"));
+}
+
+TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出并标 lossy", "[writers][assemble]") {
+    skeleton::SkeletonResult skeleton = make_skeleton(4);
+    skeleton.meta.barlines.push_back(
+        skeleton::BarlineMark{2, skeleton::BarlineKind::kRepeatEnd, skeleton::BarlineSide::kEnd});
+    // 故意不填 repeat_counts：RepeatMark.times=0 表示“检出反复结束但次数不可读”。
+    skeleton.measures = {make_crop(1), make_crop(2)};
+
+    const auto layout =
+        writers::assemble_layout(skeleton, make_measures({1, 2}), make_metadata("T", "A", 4));
+    REQUIRE(layout.ok());
+    REQUIRE(layout.value().document.measures.size() == 2);
+    // 结构仍按 x2 写出，但不能静默：warning + 结构化 lossy，strict 会拒绝。
+    CHECK(layout.value().document.measures[1].repeat_close == 2);
+    CHECK(has_warning(layout.value(), "反复结束次数不可读"));
+    CHECK(has_lossy(layout.value(), "repeat_count_defaulted"));
 }
 
 TEST_CASE("writers assemble: 多小节休止格里有音符时 warning", "[writers][assemble]") {

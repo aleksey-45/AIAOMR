@@ -6,7 +6,7 @@
 //   hard_structure：谱线/TAB 弦线中心 ±1px、图像边界、已知 barline 窄条（必须 mask）；
 //   soft_structure：线宽带/符干/beam 邻域（只做降权，不删除像素）；
 //   symbol_shape  ：已检出符号的精确形状（符头椭圆/符干线段/beam quad/符尾中心线/休止字形/
-//                   附点/临时记号/连音弧折线/TAB 证据框），不是整块 bbox；
+//                   附点/临时记号/连音弧/滑音折线/TAB 证据框/已接受 evidence），不是整块 bbox；
 //   ui/header     ：饱和彩色 UI + skeleton 给出的排除区（局部，不整块）。
 //
 // 残差：不做全局长横/长竖形态学删除；只统计 residual 像素/连通域与 mask 覆盖率。
@@ -55,7 +55,7 @@ Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop, const Mea
     }
     const double deg = crop.deg;
 
-    // 输入坐标统一到 crop.image：行线并入裁片坐标、子图偏移给 symbol mask 用。
+    // 输入坐标统一到 crop.image：行线并入裁片坐标，各子图偏移按 CropFrame 的帧标记只加一次。
     const detail::CropFrame frame = detail::resolve_crop_frame(crop);
     const cv::Mat bgr = detail::image_to_bgr(crop.image);
     const cv::Mat gray = detail::to_gray(crop.image);

@@ -169,6 +169,30 @@ TEST_CASE("tab slide: 同块同侧只保留最长的一条", "[measure][tab][sli
     CHECK(slides[0].length_deg > 0.8);
 }
 
+TEST_CASE("tab slide: 邻域回填只接受与本格边界带相交的斜线", "[measure][tab][slides][margin]") {
+    constexpr int width = 100;
+    // 完全落在本格图内：直接接受（base 图 Hough 随机性补检）。
+    CHECK(detail::margin_slide_accepted(common::Rect{10, 10, 10, 10}, width));
+    CHECK(detail::margin_slide_accepted(common::Rect{0, 10, 10, 10}, width));
+    CHECK(detail::margin_slide_accepted(common::Rect{90, 10, 10, 10}, width));
+
+    // 左邻域内部（映射回本格 x=-30..-20）：旧判据 x<=2 恒真；新判据不接受。
+    CHECK_FALSE(detail::margin_slide_accepted(common::Rect{-30, 10, 10, 10}, width));
+    // 左邻域但跨本格左边界：贴边截断，接受。
+    CHECK(detail::margin_slide_accepted(common::Rect{-5, 10, 10, 10}, width));
+    // 完全在左邻域、但距本格边界 <=2px：落在边界容差带内，接受。
+    CHECK(detail::margin_slide_accepted(common::Rect{-12, 10, 10, 10}, width));
+    CHECK_FALSE(detail::margin_slide_accepted(common::Rect{-14, 10, 10, 10}, width));
+
+    // 右邻域内部（x=110..120）：不接受；跨右边界或刚出边界 <=2px：接受。
+    CHECK_FALSE(detail::margin_slide_accepted(common::Rect{110, 10, 10, 10}, width));
+    CHECK(detail::margin_slide_accepted(common::Rect{95, 10, 10, 10}, width));
+    CHECK(detail::margin_slide_accepted(common::Rect{101, 10, 10, 10}, width));
+    CHECK_FALSE(detail::margin_slide_accepted(common::Rect{103, 10, 10, 10}, width));
+
+    CHECK_FALSE(detail::margin_slide_accepted(common::Rect{10, 10, 10, 10}, 0));
+}
+
 TEST_CASE("measure dump: schema_version=2 与 slide 字段/证据点序列化", "[measure][tab][slides]") {
     measure::MeasureData data;
     data.index = 7;

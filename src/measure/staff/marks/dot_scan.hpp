@@ -14,12 +14,15 @@ namespace aiaomr::measure::detail::staff {
 
 struct DotCandidate {
     common::Rect box;
+    int ink_area{0};        // 连通域真实墨像素数（CC_STAT_AREA）
+    double fill_ratio{0.0}; // ink_area / 外接框面积（真实填充率，0..1）
     double center_x{0.0};
     double center_y{0.0};
     bool used{false};
 };
 
 // 全图小圆点候选：尺寸/面积/长宽比/填充率过滤，坐标在 binary 坐标系。
+// 填充率 = 连通域真实墨面积 / 外接框面积，不是 bbox 面积比自身。
 std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double deg,
                                                  const std::vector<float>& staff_lines,
                                                  const StaffSymbolOptions::Dots& options);

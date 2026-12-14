@@ -272,7 +272,8 @@ Result<ImageProfile> recognize_with_transport(const common::Image& image,
                                          valid.error()));
         return fallback;
     }
-    if (!options.cache_dir.empty()) {
+    // Unknown 是待人工确认状态，不算成功结果：不写缓存，避免后续被当成真分类命中。
+    if (!options.cache_dir.empty() && profile.cls != InputClass::kUnknown) {
         auto stored = store_cached_profile(options.cache_dir, cache_key, profile);
         if (!stored) {
             sink.push_back("cache store skipped: " + stored.error().message);

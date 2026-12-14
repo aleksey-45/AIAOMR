@@ -29,21 +29,32 @@ struct Cluster {
 };
 
 // 在 [y0,y1) 行带内逐列统计暗像素覆盖，连续超阈值列合成一个 run。
+// core_ratio>0 时再要求列内有足够比例的“深墨”像素：小节线通常用与谱线同级的重墨，
+// 低分辨率渲染里的符干/符尾是浅灰，单看暗像素覆盖率会把符干误判成小节线。
 std::vector<Run> column_runs(const Gray& gray, double cut, int x0, int x1, int y0, int y1,
-                             double coverage) {
+                             double coverage, double core_ratio = 0.0) {
     std::vector<Run> runs;
     if (x1 <= x0 || y1 <= y0) {
         return runs;
     }
     const double rows = static_cast<double>(y1 - y0);
+    const double core_cut = cut * core_ratio;
     for (int x = x0; x < x1; ++x) {
         int dark = 0;
+        int core = 0;
         for (int y = y0; y < y1; ++y) {
-            if (static_cast<double>(gray.at(x, y)) < cut) {
+            const double value = static_cast<double>(gray.at(x, y));
+            if (value < cut) {
                 ++dark;
+                if (core_ratio > 0.0 && value < core_cut) {
+                    ++core;
+                }
             }
         }
         if (static_cast<double>(dark) / rows <= coverage) {
+            continue;
+        }
+        if (core_ratio > 0.0 && static_cast<double>(core) / rows < 0.5) {
             continue;
         }
         if (!runs.empty() && x - runs.back().last <= 1) {
@@ -152,11 +163,12 @@ int interior_count(const std::vector<Run>& runs, int x0, int x1, double deg,
 }
 
 // 视频 UI 的细竖线（1px 宽，如进度条/高亮框边）会被当成小节线；真实小节线约 0.1deg 宽。
-// 只在同一带存在更宽的小节线时丢弃 1px run，整页都是 1px 细线的刻印版不受影响。
-std::vector<Run> filter_thin_runs(const std::vector<Run>& runs) {
+// 只在同一带存在更宽的小节线时丢弃细 run，整页都是细线的刻印版不受影响。
+// 单 staff 系统没有 TAB 带可交叉验证，符干会被放大成 2px；此时要求 >=3px（小节线净化后 3–4px）。
+std::vector<Run> filter_thin_runs(const std::vector<Run>& runs, int min_width = 2) {
     bool has_wide = false;
     for (const Run& run : runs) {
-        if (run.last - run.first + 1 >= 2) {
+        if (run.last - run.first + 1 >= min_width) {
             has_wide = true;
             break;
         }
@@ -167,21 +179,104 @@ std::vector<Run> filter_thin_runs(const std::vector<Run>& runs) {
     std::vector<Run> kept;
     kept.reserve(runs.size());
     for (const Run& run : runs) {
-        if (run.last - run.first + 1 >= 2) {
+        if (run.last - run.first + 1 >= min_width) {
             kept.push_back(run);
         }
     }
     return kept;
 }
 
+bool row_matches_line(int y, const std::vector<float>& line_ys, int pad) {
+    for (const float line_y : line_ys) {
+        if (std::abs(y - static_cast<int>(std::lround(line_y))) <= pad) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
+
+// 尾格内部（去掉谱线/TAB 弦线行与左右边界列）是否有内容墨迹。
+bool tail_box_has_content_ink(const Gray& gray, const common::Rect& box,
+                              const std::vector<float>& line_ys, double cut, int edge_px) {
+    const int x0 = std::clamp(box.x + edge_px, 0, gray.width);
+    const int x1 = std::clamp(box.x1() - edge_px, 0, gray.width);
+    const int y0 = std::clamp(box.y, 0, gray.height);
+    const int y1 = std::clamp(box.y1(), 0, gray.height);
+    if (x1 <= x0 || y1 <= y0) {
+        return false;
+    }
+    for (int x = x0; x < x1; ++x) {
+        for (int y = y0; y < y1; ++y) {
+            if (row_matches_line(y, line_ys, 2)) {
+                continue;
+            }
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// 一段竖直 run（[x_begin,x_end] 列）是否贯穿整页内容高度：整页边框线从内容顶附近一直到
+// 内容底附近，竖向覆盖率 >=85%；普通小节线只覆盖谱带，顶/底会留出大片空白。
+bool column_run_spans_content(const Gray& gray, int x_begin, int x_end, const common::Rect& content,
+                              double cut, int edge_px) {
+    if (gray.empty()) {
+        return false;
+    }
+    const int top = std::clamp(content.y, 0, gray.height);
+    const int bottom = std::clamp(content.y1(), 0, gray.height);
+    const int height = bottom - top;
+    if (height < 4) {
+        return false;
+    }
+    const int min_dark = (height * 85 + 99) / 100;
+    const int start_x = std::clamp(x_begin, 0, gray.width - 1);
+    const int stop_x = std::clamp(x_end, 0, gray.width - 1);
+    for (int x = start_x; x <= stop_x; ++x) {
+        int dark = 0;
+        int first = -1;
+        int last = -1;
+        for (int y = top; y < bottom; ++y) {
+            if (static_cast<double>(gray.at(x, y)) < cut) {
+                ++dark;
+                if (first < 0) {
+                    first = y;
+                }
+                last = y;
+            }
+        }
+        if (dark >= min_dark && first >= 0 && first <= top + edge_px &&
+            last >= bottom - 1 - edge_px) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 尾格页面边框伪格判定：两条独立证据同时成立才丢弃尾格。
+// - 尾格内部除谱线/TAB 弦线与左右边界列外没有任何内容墨迹；
+// - 尾格右边界竖线贯穿整页内容高度（扫描页右缘的整页边框线），而不是只覆盖谱带的小节线。
+// 任一不成立就保留：窄尾小节（如 6/8 换拍后的尾格）有音符/休止/TAB 品数墨迹，右边界是
+// 普通小节线；空白但右边界只是小节线的真尾格也保留（宁可不丢真小节）。
+bool page_border_tail_is_pseudocell(bool tail_has_content_ink, bool right_boundary_spans_page) {
+    return !tail_has_content_ink && right_boundary_spans_page;
+}
 
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
                                              const common::Rect& content, double cut,
                                              std::vector<SkeletonWarning>& warnings,
                                              const SkeletonThresholds& thresholds) {
     std::vector<common::Rect> boxes;
-    if (gray.empty() || system.staff_lines.empty()) {
+    if (gray.empty()) {
+        return boxes;
+    }
+    // TAB-only（无五线行）暂不支持小节切分：不猜 TAB 带边界，也不在这里静默；
+    // 根因 warning 由 api 层 system_plan 带 page/system 记录。
+    if (system.staff_lines.empty()) {
         return boxes;
     }
     const int x0 = std::max(0, std::min(content.x, gray.width));
@@ -214,9 +309,10 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         staff_bottom =
             clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
     }
-    std::vector<Run> staff_runs =
-        filter_thin_runs(column_runs(gray, cut, x0, x1, staff_top, staff_bottom,
-                                     thresholds.split.staff_bar_coverage));
+    std::vector<Run> staff_runs = filter_thin_runs(
+        column_runs(gray, cut, x0, x1, staff_top, staff_bottom, thresholds.split.staff_bar_coverage,
+                    staff_rows.size() > 1 ? 0.0 : 0.55),
+        staff_rows.size() > 1 ? 2 : 3);
     if (staff_rows.size() > 1 && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
         // 贯穿带断线（扫描/视频帧）：要求每个 staff 行在同一 x 都有竖线，取交集。
         std::vector<Run> intersection;
@@ -318,7 +414,9 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
     const std::vector<Cluster> clusters = cluster_runs(runs, cluster_gap);
 
     std::vector<int> dividers;
+    std::vector<const Cluster*> divider_clusters;
     dividers.reserve(clusters.size());
+    divider_clusters.reserve(clusters.size());
     for (std::size_t index = 0; index < clusters.size(); ++index) {
         const Cluster& cluster = clusters[index];
         // 行首反复 |: 是 header 的一部分（第一格连 header 一起裁）；
@@ -329,12 +427,14 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
             continue;
         }
         dividers.push_back(cluster.center());
+        divider_clusters.push_back(&cluster);
     }
     if (dividers.size() < 2) {
         warnings.push_back({"no_barlines", "no measure box after bar filtering", std::nullopt});
         boxes.push_back(common::Rect{x0, system.top, x1 - x0, system.bottom - system.top});
         return boxes;
     }
+    const Cluster* tail_right_cluster = nullptr;
     for (std::size_t index = 1; index < dividers.size(); ++index) {
         const int left = dividers[index - 1];
         const int right = dividers[index];
@@ -343,9 +443,37 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         }
         boxes.push_back(
             common::Rect{left, system.top, right - left, system.bottom - system.top});
+        tail_right_cluster = divider_clusters[index];
     }
     if (boxes.empty()) {
         warnings.push_back({"no_barlines", "no measure box after bar filtering", std::nullopt});
+        return boxes;
+    }
+    // 扫描页右缘的整页边框线会在末小节之后切出一个空白伪尾格（不是小节）。不再按宽度比例
+    // 猜：真窄小节（如 6/8 换拍后的尾格）会被比例规则误丢。只有“尾格内无内容墨迹”且
+    // “右边界竖线贯穿整页”两条独立证据同时成立才丢；其余情况保留尾格。
+    if (boxes.size() > 1 && tail_right_cluster != nullptr) {
+        const int edge_px = std::max(4, static_cast<int>(std::lround(0.5 * system.deg)));
+        const int span_tol_px = std::max(2, static_cast<int>(std::lround(0.5 * system.deg)));
+        std::vector<float> line_ys;
+        for (const SystemRow& row : system.rows) {
+            line_ys.insert(line_ys.end(), row.lines.begin(), row.lines.end());
+        }
+        if (line_ys.empty()) {
+            line_ys = system.staff_lines;
+            line_ys.insert(line_ys.end(), system.tab_lines.begin(), system.tab_lines.end());
+        }
+        const bool tail_ink = tail_box_has_content_ink(gray, boxes.back(), line_ys, cut, edge_px);
+        bool border_like = false;
+        for (const Run& run : tail_right_cluster->runs) {
+            if (column_run_spans_content(gray, run.first, run.last, content, cut, span_tol_px)) {
+                border_like = true;
+                break;
+            }
+        }
+        if (page_border_tail_is_pseudocell(tail_ink, border_like)) {
+            boxes.pop_back();
+        }
     }
     return boxes;
 }

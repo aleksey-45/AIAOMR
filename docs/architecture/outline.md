@@ -69,7 +69,11 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
 - 输入：原始图片；输出 `ImageProfile{class, instrument, strings, rows[], confidence}`。
 - `class` 对应 P/V/S；`rows` 是**单个小节的垂直结构**（如 `staff`、`tab`、`number` 三类，自上而下）。TAB 的弦数是 tab 行内部属性。
 - 低置信/未知返回 `Unknown`，由 CLI 要求 `--class`，不静默猜；AI 失败默认 `P` + warning。
-- 调用按图片 sha256 缓存；`--provider stub` 本地回放，测试不出网。
+- 调用按图片 sha256 + prompt/参数版本缓存，键含 `suffix.md` 内容 hash；Unknown/失败不缓存、临时
+  文件原子改名。CLI 默认 `--provider deepseek`（无 key 回落 `P` + warning）；离线用
+  `--provider stub --stub-path <file|dir>`（或 config `[recognition] stub_path`，相对 cwd）本地回放，
+  测试不出网。非法 provider / stub 路径缺失为参数错误（退出码 3），`--class` 不跳过该校验
+  （P0-12）。
 - 内部模块：`classify/`（类别/乐器）与 `layout/`（行序列与顺序），两者共享同一次 VLM 结果。
 
 ### 1.3 输入净化层（purify）
@@ -108,6 +112,10 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
 - 只接收 `MeasureCrop` + `MeasureContext`，不接触整页图或全局结构。
 - 多行小节按 `crop.rows` 逐行读：staff 行由 staff 子阶段逐行读符头/符干/横梁后合并，休止由 `read_rests` 单独读；tab 行读数字；
   没有 tab 行时整格 `Abstain{no_tab_row}`，不报错。
+- 关键行为（P0 已落地）：0/1 条 TAB 线 → Error `missing_tab_lines`；闷音 X 走分类评分门控（单候选、
+  非括号、X 领先最佳数字 ≥0.10）；附点填充率用连通域真实墨面积 ≥0.45；多行 `keep=false` 按
+  `row.local_box` 现裁；audit 只把 accepted evidence 当已解释墨迹（拒绝/诊断不进 mask，加线 mask
+  仍 TODO），并统一换算到 `crop.image` 帧一次。
 
 ### 1.6 输出层（writers）
 
@@ -137,9 +145,13 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
     `duration_gap`/`duration_overflow`（保留 `duration_sum_mismatch` 聚合），由 `--strict` 拒绝。
   - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata。
 - 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
-  统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 暴露 `lossy`，`--strict` 时有损即非 0 退出。
+  统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 与 `run.finished` 的 `lossy_reasons`
+  同为 `[{code,message}]` 数组（空数组也输出），`--strict` 时有损即非 0 退出。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
-  时值读不出/合计不符。
+  时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
+  （`tie_dropped`）。
+- tie 状态机（P0-2）：tie 只能接**紧邻前一拍**同弦同品且非 dead 的音；休止/空拍清链，跨小节允许；
+  和弦按音逐条判定；不满足时降普通音并记 `tie_dropped`，validate 对非法 tie 返回 `E_WRITE`。
 - 产品写路径：`run --until write` = `assemble_layout` → native GP5 encode，写出 `<out>/<song>.gp5`；
   `write` 子命令仍是 ScoreDocument JSON 的开发/测试旁路。全局信息由 CLI 显式提供：
   `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose`（缺项按默认值并记 warning）。
@@ -232,7 +244,9 @@ aiaomr run --input <图片|目录>... --out <目录>
            [--song <ascii_name>] [--strings <4..12>]
            [--class auto|P|V|S] [--rows staff|tab|number,...]
            [--until recognition|purify|skeleton|staff|measure|write]
-           [--dump [DIR]] [--review [--run-name <name>]] [--json] [--provider stub|deepseek]
+           [--dump [DIR]] [--review [--run-name <name>] [--review-root <dir>]
+                            [--review-group single|P|V|S]] [--json]
+           [--provider deepseek|stub] [--stub-path <file|dir>]
 
 python tools/assessment/run_assessment.py --set assessment/P [--case <song_ascii>] \
   [--until measure] [--review-root <dir>] [--run-name <name>] [--report <json>]
@@ -245,21 +259,33 @@ aiaomr --version
 ```
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
+- `--provider` 默认 `deepseek`（无 key 回落 `P` + warning）；`--provider stub` 必须带
+  `--stub-path <file|dir>`（或 config `[recognition] stub_path`，相对 cwd）；非法 provider /
+  stub 路径缺失为参数错误（退出码 3），`--class` 不跳过该校验（P0-12）。
+- review 清理安全（P0-1）：`--review-root` 默认 `assessment/review`，只允许 `assessment/review`
+  自身/子目录或 `build/tmp` 的严格子目录；`--review-group` 白名单 `single|P|V|S`；清理目标固定为
+  `<root>/<group>/<song>` 且须为受控根严格子路径，非法即参数错误 3（不删任何内容）。
 - `--review` 生成人工审核材料，只给人看、不参与评分；每个单元目录里**图/md 在根、JSON 在 `json/` 子目录**：
   `run_assessment.py` 写 `assessment/review/<class>/<song>/`，`run --review` 写
   `assessment/review/single/<song>/`（review 根目录平铺，每次 run 覆盖上一次，不建时间戳子目录）。
   recognition 只写 `json/page_XXX.profile.json`（无图片），
   review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
   `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）。
-- `--json` 时 stdout 一行一个事件（`run.started`、`stage.done`、`run.finished`），默认 human 摘要；stderr 日志。
+- `--json` 时 stdout 一行一个事件（`run.started`、`recognition.done`、`purify.done`、
+  `skeleton.started/done`、`staff.done`、`measure.started/done`、`write.started/done`、
+  `review.render`、`run.finished`；失败发 `run.failed`），默认 human 摘要；stderr 日志。
+  `review.render` / `run.finished.review_render_ms` 只在显式 `--review` 且实际渲染时输出；
+  `write.done`/`run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组。
   `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems/accidentals/dots/connectors）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
-- 退出码：0 成功；1 输入/处理失败；2 写出/工具失败；3 参数错误。
+- 退出码：0 成功（含 help/version）；1 输入/处理失败；2 写出/工具失败（含 `--strict` 拒绝）；
+  3 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径，`E_BAD_ARGUMENTS`）。
 - 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
   `run --until skeleton --dump` 人工看图。
 - `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在
   staff 节奏推导之外手工构造文档做编码测试。
   用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
-- 配置文件 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；`--config` 可覆盖；未知键报错。
+- 配置文件 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；`--config` 可覆盖；未知键报错；
+  recognition 支持 `[recognition] stub_path`（P0-12）。
 - GUI 接入时只读 `--json` 事件与产物路径，不解析 human 输出。
 
 ## 4. 技术栈
@@ -271,7 +297,7 @@ aiaomr --version
 | 测试 | Catch2（C++ unit/API）；pytest（assessment/契约） |
 | 容器 | 默认 `vector`/`array`；有序用 `map`；纯查找用 `unordered_*`；禁用/慎用 `vector<bool>`、`valarray`、`list`；详见 AGENTS §3.3 |
 | 输出 | **C++ native GP5 子集编码器**；PyGuitarPro 仅 dev 测试 oracle（不进运行链） |
-| 约束 | 不用 GPU；测试默认离线（`--provider stub`）；Python 只用于 assessment/测试工具 |
+| 约束 | 不用 GPU；测试默认离线（`--provider stub --stub-path ...`，assessment 用 `AIAOMR_ASSESS_STUB_DIR` 的 auto+stub）；Python 只用于 assessment/测试工具 |
 
 - 构建：`cmake --preset dev`，测试 `ctest`；Python 侧 `pytest`。
 - 性能初值：单页 P 类 ≤2s（不含 AI），V/S 按帧数线性；内存 ≤1GB。
@@ -287,5 +313,3 @@ aiaomr --version
 | M3 | measure（TAB + staff 子阶段） | TAB 机械读谱输出 `MeasureData`；staff 子阶段读休止/符头/符干/横梁；abstain 正确 |
 | M4 | writers + 端到端 | assessment 曲目写出 `.gp5`；PyGuitarPro oracle roundtrip 与字节比对通过 |
 | M5 | V/S 类净化、五线谱接入 | V/S 样本跑通；五线谱作为后续扩展 |
-
-

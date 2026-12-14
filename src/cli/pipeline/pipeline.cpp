@@ -24,22 +24,55 @@ int run_command(const RunOptions& run) {
     // total 从进入 CLI 开始算：包含配置加载/读图，方便把各阶段耗时和用户感知墙钟对齐。
     const auto run_start = std::chrono::steady_clock::now();
     StageTimings timings;
+    const fs::path base = fs::current_path();
+    // 参数错误统一退出码 3：在进入读图/清理前校验完所有枚举与 review 路径，避免先做副作用再报错。
+    if (run.until != "recognition" && run.until != "purify" && run.until != "skeleton" &&
+        run.until != "staff" && run.until != "measure" && run.until != "write") {
+        return fail_bad_arguments("--until must be recognition|purify|skeleton|staff|measure|write",
+                                  run.json);
+    }
+    if (run.class_arg != "auto" && !parse_input_class(run.class_arg).has_value()) {
+        return fail_bad_arguments("--class must be auto|P|V|S", run.json);
+    }
+    if (!run.rows_arg.empty() && !parse_rows(run.rows_arg).has_value()) {
+        return fail_bad_arguments("--rows must be a comma list of staff|tab|number", run.json);
+    }
+    // provider 字符串与 config 无关，提前拒绝非法值（即使同时带 --class）。
+    if (!is_valid_provider(run.provider)) {
+        return fail_bad_arguments("--provider must be deepseek|stub (got: " + run.provider + ")",
+                                  run.json);
+    }
+    if (!is_valid_review_group(run.review_group)) {
+        return fail_bad_arguments(
+            "--review-group must be single|P|V|S (got: " + run.review_group + ")", run.json);
+    }
+    fs::path review_root = run.review_root;
+    if (run.review && review_root.empty()) {
+        review_root = default_review_root();
+    }
+    if (!review_root.empty()) {
+        std::string error;
+        const std::optional<fs::path> resolved = resolve_review_root(review_root, base, &error);
+        if (!resolved.has_value()) {
+            return fail_bad_arguments(error, run.json);
+        }
+        review_root = *resolved;
+    }
     auto config_result = load_merged_config(run.config);
     if (!config_result) {
         return fail(config_result.error(), run.json);
     }
     const Json config = config_result.value();
-    if (run.until != "recognition" && run.until != "purify" && run.until != "skeleton" &&
-        run.until != "staff" && run.until != "measure" && run.until != "write") {
-        const common::Error error =
-            common::make_error(ErrorCode::kInputError,
-                               "--until must be recognition|purify|skeleton|staff|measure|write");
-        return fail(error, run.json);
+    // stub_path 需要 config 值，所以放在 config 加载之后；仍在 review 清理/读图之前校验完。
+    // --class 不跳过这里：带 --class 也要求 provider/stub_path 合法。
+    auto recognition_options = recognition::load_options(config);
+    if (!recognition_options) {
+        return fail(recognition_options.error(), run.json);
     }
-    if (run.class_arg != "auto" && !parse_input_class(run.class_arg).has_value()) {
-        const common::Error error =
-            common::make_error(ErrorCode::kInputError, "--class must be auto|P|V|S");
-        return fail(error, run.json);
+    const ProviderOptions provider_options =
+        resolve_provider_options(run, recognition_options.value().stub_path, base);
+    if (!provider_options.ok) {
+        return fail_bad_arguments(provider_options.error, run.json);
     }
 
     std::vector<fs::path> image_paths = collect_images(run.input);
@@ -66,14 +99,17 @@ int run_command(const RunOptions& run) {
                                               : ascii_song_name(run.song);
     const fs::path out_root = run.out;
     const fs::path dump_root = run.dump_dir.empty() ? out_root / "dump" : run.dump_dir;
-    fs::path review_root = run.review_root;
-    if (run.review && review_root.empty()) {
-        review_root = default_review_root();
-    }
     if (run.review) {
-        // 每次 review 直接覆盖上一次：先清掉该单元上一次的产物，避免旧页/旧 json 残留。
-        std::error_code ignored;
-        fs::remove_all(review_root / run.review_group / song, ignored);
+        // 每次 review 直接覆盖上一次：清理目标必须是受控根下 <review_root>/<group>/<song> 的严格
+        // 子路径（group 白名单 + song 安全单段）；校验失败按参数错误拒绝，不删除任何东西。
+        std::string error;
+        if (!is_safe_review_unit_path(review_root, run.review_group, song, base, &error)) {
+            return fail_bad_arguments(error, run.json);
+        }
+        if (!clean_review_unit(review_root, run.review_group, song, base, &error)) {
+            // review 是辅助产物：清理失败不阻断主流程，但不静默。
+            std::cerr << "aiaomr: warning: review 清理失败: " << error << "\n";
+        }
     }
 
     // 单输入（目录/单文件）时维持字符串原样；多个文件时给数组，顺序即处理顺序。

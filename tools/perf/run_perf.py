@@ -7,7 +7,8 @@
 用法（用 .venv 的 python，才有 psutil）：
     .venv\\Scripts\\python.exe tools/perf/run_perf.py --repeat 7
 
-产物默认写到系统临时目录 aiaomr_perf/perf_<时间戳>.json；仓库内不落生成物。
+产物默认写到 `build/tmp/perf_runs/` 下的一次性目录（review 清理只允许受控生成根）；
+仓库其它位置不落生成物。
 """
 
 from __future__ import annotations
@@ -102,7 +103,10 @@ def run_once(
             cmd += ["--review", "--review-root", str(tmp / "review")]
         return cmd
 
-    with tempfile.TemporaryDirectory(prefix="aiaomr_perf_") as tmp_name:
+    # review 清理受控根：必须落在 <repo>/build/tmp 内（C++/Python 侧都做 containment）。
+    perf_tmp_root = ROOT / "build" / "tmp" / "perf_runs"
+    perf_tmp_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="aiaomr_perf_", dir=perf_tmp_root) as tmp_name:
         tmp = Path(tmp_name)
         started = time.perf_counter()
         with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:

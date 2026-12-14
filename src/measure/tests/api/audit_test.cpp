@@ -18,10 +18,13 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../audit/evidence_semantics.hpp"
+
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
+namespace detail = aiaomr::measure::detail;
 
 namespace {
 
@@ -280,6 +283,71 @@ TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixtu
     CHECK(metrics.mask_undercover_rate >= 0.0);
     CHECK(metrics.mask_undercover_rate <= 1.0);
     CHECK(metrics.residual_components >= 0);
+}
+
+TEST_CASE("audit: rejected evidence 不进 mask，清除后指标不变（night_dancer fixture）",
+          "[measure][audit][fixture][evidence]") {
+    if (!env_set("AIAOMR_STAFF_FIXTURE_DIR")) {
+        SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
+        return;
+    }
+    const fs::path root(std::getenv("AIAOMR_STAFF_FIXTURE_DIR"));
+    Fixture fixture;
+    REQUIRE(load_fixture(root / "P" / "night_dancer", fixture));
+    measure::ReadOptions read_options;
+    measure::RestOptions rest_options;
+    measure::StaffSymbolOptions symbol_options;
+    const int cells[] = {2, 3, 4}; // 基线里这些格有 rests.evidence（挑 3 格控测试耗时）
+    int checked = 0;
+    for (const int index : cells) {
+        const auto it = fixture.by_index.find(index);
+        if (it == fixture.by_index.end()) {
+            continue;
+        }
+        const skeleton::MeasureCrop& crop = fixture.crops[it->second];
+        measure::MeasureContext context;
+        context.strings = fixture.strings;
+        const auto data = measure::read_measure(crop, context, read_options);
+        if (!data) {
+            continue;
+        }
+        const auto symbols = measure::read_staff_symbols(crop, symbol_options);
+        if (!symbols) {
+            continue;
+        }
+        const auto rests = measure::read_rests(crop, data.value(), rest_options, &symbols.value());
+        if (!rests) {
+            continue;
+        }
+        if (rests.value().evidence.empty() && symbols.value().evidence.empty()) {
+            continue;
+        }
+        const auto with = measure::audit_measure(crop, data.value(), rests.value(), symbols.value(),
+                                                 measure::AuditOptions{});
+        REQUIRE(with);
+        measure::RestData cleared_rests = rests.value();
+        std::erase_if(cleared_rests.evidence, [](const measure::Evidence& item) {
+            return !detail::evidence_explains_ink(item.kind);
+        });
+        measure::StaffSymbols cleared_symbols = symbols.value();
+        std::erase_if(cleared_symbols.evidence, [](const measure::Evidence& item) {
+            return !detail::evidence_explains_ink(item.kind);
+        });
+        const auto without = measure::audit_measure(crop, data.value(), cleared_rests,
+                                                    cleared_symbols, measure::AuditOptions{});
+        REQUIRE(without);
+        CHECK(with.value().metrics.symbol_ink_pixels == without.value().metrics.symbol_ink_pixels);
+        CHECK(with.value().metrics.residual_ink_pixels ==
+              without.value().metrics.residual_ink_pixels);
+        CHECK(with.value().uncovered_ink_ratio ==
+              Catch::Approx(without.value().uncovered_ink_ratio).margin(1e-12));
+        CHECK(with.value().metrics.explained_coverage ==
+              Catch::Approx(without.value().metrics.explained_coverage).margin(1e-12));
+        CHECK(with.value().metrics.mask_coverage_symbol ==
+              Catch::Approx(without.value().metrics.mask_coverage_symbol).margin(1e-12));
+        ++checked;
+    }
+    CHECK(checked > 0);
 }
 
 TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {

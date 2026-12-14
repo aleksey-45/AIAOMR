@@ -1,6 +1,7 @@
 #include "internal.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -8,6 +9,7 @@
 
 #include <opencv2/core.hpp>
 
+#include "../../audit/evidence_semantics.hpp"
 #include "../staff_common.hpp"
 #include "staff_symbols_extra.hpp"
 
@@ -35,23 +37,40 @@ GridHit nearest_grid(float y, const std::vector<float>& positions,
     return hit;
 }
 
-void dedup_noteheads(std::vector<NoteHead>& heads, double median_width, double tol_deg) {
-    std::vector<NoteHead> kept;
-    for (const NoteHead& head : heads) {
+constexpr std::size_t kNoEvidence = static_cast<std::size_t>(-1);
+
+// 候选符头 + 它对应的 notehead_score 证据下标（未救援为 kNoEvidence）。后续去重/精修/
+// 顶缘过滤会淘汰候选，同步收集被淘汰候选的 score 证据下标，最终删掉孤儿 accepted 证据，
+// 避免被拒候选的 notehead_score 仍被 audit 当已解释墨迹。
+struct CandidateHead {
+    NoteHead head;
+    std::size_t score_evidence{kNoEvidence};
+};
+
+void dedup_noteheads(std::vector<CandidateHead>& heads, double median_width, double tol_deg,
+                     std::vector<std::size_t>& orphan_evidence) {
+    std::vector<CandidateHead> kept;
+    for (const CandidateHead& candidate : heads) {
+        const NoteHead& head = candidate.head;
         bool duplicate = false;
-        for (NoteHead& existing : kept) {
-            const double dx = std::abs(existing.cx - head.cx);
-            const double dy = std::abs(existing.cy - head.cy);
+        for (CandidateHead& existing : kept) {
+            const double dx = std::abs(existing.head.cx - head.cx);
+            const double dy = std::abs(existing.head.cy - head.cy);
             if (dx <= median_width * tol_deg && dy <= median_width * tol_deg) {
-                if (head.confidence > existing.confidence) {
-                    existing = head;
+                if (head.confidence > existing.head.confidence) {
+                    if (existing.score_evidence != kNoEvidence) {
+                        orphan_evidence.push_back(existing.score_evidence);
+                    }
+                    existing = candidate;
+                } else if (candidate.score_evidence != kNoEvidence) {
+                    orphan_evidence.push_back(candidate.score_evidence);
                 }
                 duplicate = true;
                 break;
             }
         }
         if (!duplicate) {
-            kept.push_back(head);
+            kept.push_back(candidate);
         }
     }
     heads = std::move(kept);
@@ -60,10 +79,12 @@ void dedup_noteheads(std::vector<NoteHead>& heads, double median_width, double t
 // 精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）：
 // 谱表上方 + 贴裁片顶部 + 高<0.80deg + 宽高比>1.30 → 梁/连音线残片。
 void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
-                               StaffSymbols& result) {
-    std::vector<NoteHead> filtered;
-    filtered.reserve(result.noteheads.size());
-    for (NoteHead& note_head : result.noteheads) {
+                               std::vector<CandidateHead>& heads, StaffSymbols& result,
+                               std::vector<std::size_t>& orphan_evidence) {
+    std::vector<CandidateHead> filtered;
+    filtered.reserve(heads.size());
+    for (const CandidateHead& candidate : heads) {
+        const NoteHead& note_head = candidate.head;
         const double height_deg = static_cast<double>(note_head.box.height) / deg;
         const double width_deg = static_cast<double>(note_head.box.width) / deg;
         const double aspect =
@@ -72,13 +93,16 @@ void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
         const bool above_staff = cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
         if (above_staff && note_head.box.y < 0.20 * crop.image.height && height_deg < 0.80 &&
             aspect > 1.30) {
-            result.evidence.push_back({"notehead_top_edge_fragment", note_head.box, 0.0,
+            result.evidence.push_back({detail::kEvidenceNoteheadTopEdge, note_head.box, 0.0,
                                        "beam/slur fragment at crop top edge"});
+            if (candidate.score_evidence != kNoEvidence) {
+                orphan_evidence.push_back(candidate.score_evidence);
+            }
             continue;
         }
-        filtered.push_back(note_head);
+        filtered.push_back(candidate);
     }
-    result.noteheads = std::move(filtered);
+    heads = std::move(filtered);
 }
 
 } // namespace
@@ -91,7 +115,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
     const std::vector<float>& grid_y = grid.y;
     const std::vector<int>& grid_steps = grid.steps;
 
-    std::vector<NoteHead> heads;
+    std::vector<CandidateHead> heads;
+    std::vector<std::size_t> orphan_evidence;
     for (const headscan::RawNoteHead& candidate : raw) {
         const GridHit hit = nearest_grid(candidate.cy, grid_y, grid_steps);
         const bool on_line = (hit.index % 2) == 0;
@@ -112,7 +137,7 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
         }
         if (hit.distance / deg > tolerance) {
             result.evidence.push_back(
-                {"notehead_off_staff", candidate.box, 0.0, "notehead_off_staff"});
+                {detail::kEvidenceNoteheadOffStaff, candidate.box, 0.0, "notehead_off_staff"});
             continue;
         }
         NoteHeadPosition position =
@@ -130,7 +155,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             candidate.height_deg < 0.80 && head_aspect > 1.30) {
             continue;
         }
-        NoteHead head;
+        CandidateHead entry;
+        NoteHead& head = entry.head;
         head.box = candidate.box;
         head.cx = candidate.cx;
         head.cy = candidate.cy;
@@ -153,38 +179,59 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             std::snprintf(label, sizeof(label), "raw=%.3f wz=%.3f", candidate.raw_ncc,
                           candidate.weighted_ncc);
             result.evidence.push_back(
-                {"notehead_score", candidate.box, candidate.weighted_ncc, label});
+                {detail::kEvidenceNoteheadScore, candidate.box, candidate.weighted_ncc, label});
+            entry.score_evidence = result.evidence.size() - 1;
         }
-        heads.push_back(head);
+        heads.push_back(std::move(entry));
     }
 
     if (!heads.empty()) {
         std::vector<double> widths;
         widths.reserve(heads.size());
-        for (const NoteHead& head : heads) {
-            widths.push_back(head.width_deg);
+        for (const CandidateHead& entry : heads) {
+            widths.push_back(entry.head.width_deg);
         }
-        dedup_noteheads(heads, median(widths), options.noteheads.dedup_dist_ratio);
+        dedup_noteheads(heads, median(widths), options.noteheads.dedup_dist_ratio, orphan_evidence);
     }
 
-    std::sort(heads.begin(), heads.end(), [](const NoteHead& left, const NoteHead& right) {
-        if (left.cx != right.cx) {
-            return left.cx < right.cx;
-        }
-        return left.cy < right.cy;
-    });
-    std::vector<NoteHead> shaped;
+    std::sort(heads.begin(), heads.end(),
+              [](const CandidateHead& left, const CandidateHead& right) {
+                  if (left.head.cx != right.head.cx) {
+                      return left.head.cx < right.head.cx;
+                  }
+                  return left.head.cy < right.head.cy;
+              });
+    std::vector<CandidateHead> shaped;
     shaped.reserve(heads.size());
-    for (NoteHead head : heads) {
+    for (const CandidateHead& entry : heads) {
+        NoteHead head = entry.head;
         if (!refine_head(ink_full, crop.staff_lines, deg, head)) {
             result.evidence.push_back(
-                {"notehead_flat_shape", head.box, 0.0, "notehead_flat_shape"});
+                {detail::kEvidenceNoteheadFlatShape, head.box, 0.0, "notehead_flat_shape"});
+            if (entry.score_evidence != kNoEvidence) {
+                orphan_evidence.push_back(entry.score_evidence);
+            }
             continue;
         }
-        shaped.push_back(head);
+        CandidateHead kept = entry;
+        kept.head = head;
+        shaped.push_back(std::move(kept));
     }
-    result.noteheads = std::move(shaped);
-    filter_top_edge_fragments(crop, deg, result);
+    filter_top_edge_fragments(crop, deg, shaped, result, orphan_evidence);
+    result.noteheads.clear();
+    result.noteheads.reserve(shaped.size());
+    for (CandidateHead& entry : shaped) {
+        result.noteheads.push_back(std::move(entry.head));
+    }
+    // 只保留存活符头对应的 notehead_score（accepted）；被拒/去重淘汰候选的分数证据删除。
+    std::sort(orphan_evidence.begin(), orphan_evidence.end());
+    orphan_evidence.erase(std::unique(orphan_evidence.begin(), orphan_evidence.end()),
+                          orphan_evidence.end());
+    for (auto it = orphan_evidence.rbegin(); it != orphan_evidence.rend(); ++it) {
+        if (*it < result.evidence.size()) {
+            result.evidence.erase(result.evidence.begin() + static_cast<std::ptrdiff_t>(*it));
+        }
+    }
     return std::move(result.noteheads);
 }
 

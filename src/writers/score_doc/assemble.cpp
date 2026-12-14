@@ -95,6 +95,12 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     header.artist = metadata.artist;
     header.tabber = metadata.tabber;
     header.string_count = meta.string_count;
+    if (header.string_count == 0 && !metadata.tuning.empty()) {
+        // staff-only 谱没有 TAB 线可数弦：按调用方给定的调弦长度确定弦数。
+        header.string_count = static_cast<int>(metadata.tuning.size());
+        result.warnings.push_back("skeleton 未读到 TAB 弦数，按 tuning 长度取 " +
+                                  std::to_string(header.string_count));
+    }
     if (header.string_count < 4 || header.string_count > 7) {
         return common::make_error(ErrorCode::kWriteFailed,
                                   "skeleton string_count=" + std::to_string(header.string_count) +
@@ -359,8 +365,11 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
     }
 
     if (repeat_close_defaulted > 0) {
-        result.warnings.push_back("反复结束次数不可读，按 x2 写出（" +
-                                  std::to_string(repeat_close_defaulted) + " 处）");
+        // 读不出 xN 次数时按 x2 写出是“猜了一个音乐结构值”，不能只给 warning：
+        // 必须进 lossy，strict 写层据此拒绝；默认写出时也让人/下游看到。
+        add_lossy(result, "repeat_count_defaulted",
+                  "反复结束次数不可读，按 x2 写出（" + std::to_string(repeat_close_defaulted) +
+                      " 处）");
     }
 
     // 反复开始写到最后一格右缘（或任何不在显示格里的位置）时没有小节承接：

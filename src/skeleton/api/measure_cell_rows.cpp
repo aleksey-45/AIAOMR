@@ -316,6 +316,8 @@ void fill_multi_row_crops(const CellContext& ctx, const std::vector<int>& signat
         MeasureRow row;
         row.kind = system_row.kind;
         row.box = row_boxes[row_index];
+        // local_box 始终填写（keep_crop_sub_images=false 时 measure 依此从 measure.image 现裁）；
+        // row.image 仅 keep 时裁出，两者原点一致。
         row.local_box =
             common::Rect{row.box.x - box.x, row.box.y - box.y, row.box.width, row.box.height};
         if (ctx.keep_sub_images) {

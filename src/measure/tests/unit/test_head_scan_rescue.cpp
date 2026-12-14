@@ -13,11 +13,13 @@
 #include "aiaomr/skeleton/api.hpp"
 
 #include "../../staff/head/internal.hpp"
+#include "../../staff/symbols/internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace headscan = aiaomr::measure::detail::headscan;
+namespace staff = aiaomr::measure::detail::staff;
 
 namespace {
 
@@ -44,8 +46,8 @@ void plot(common::Image& image, int x, int y) {
     image.row(y)[x] = kInk;
 }
 
-void fill_ellipse(common::Image& image, double cx, double cy, double a, double b,
-                  double angle_deg, bool ring_only, double inner_ratio) {
+void fill_ellipse(common::Image& image, double cx, double cy, double a, double b, double angle_deg,
+                  bool ring_only, double inner_ratio) {
     const double theta = angle_deg * 3.14159265358979323846 / 180.0;
     const double cs = std::cos(theta);
     const double sn = std::sin(theta);
@@ -100,13 +102,13 @@ bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy,
     return false;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[measure][staff][rescue]") {
     common::Image image = blank_image();
     draw_staff(image);
     const double cx = 70.0;
-    const double cy = kStaffTop + 2 * kDeg + 10.0;   // 谱线间
+    const double cy = kStaffTop + 2 * kDeg + 10.0; // 谱线间
     fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
     // 粘连：符干 + 符尾弧贴着符头外侧，把模板 NCC 推到 0.72 以下（真实失败模式）。
     for (int y = static_cast<int>(cy) - 30; y <= static_cast<int>(cy) + 6; ++y) {
@@ -174,7 +176,7 @@ TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出", "
     common::Image image = blank_image();
     draw_staff(image);
     const double cx = 200.0;
-    const double cy = kStaffTop - 1.5 * kDeg;   // 谱表上方 1.5 个谱距（加线上方）
+    const double cy = kStaffTop - 1.5 * kDeg; // 谱表上方 1.5 个谱距（加线上方）
     fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
     // 符干向下连到谱表内 + 短横梁：真实高音延伸音的附着形态。
     for (int y = static_cast<int>(cy); y <= kStaffTop + 20; ++y) {
@@ -273,4 +275,44 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
     whole.measured_width = 41;
     whole.hole_stats.centroid_offset = 0.5;
     CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowSmall));
+}
+
+TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 证据",
+          "[measure][staff][rescue][evidence]") {
+    // 两个同位置救援候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.deg = static_cast<float>(kDeg);
+    crop.image = blank_image();
+    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+    const cv::Mat ink_full = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
+    staff::NoteGrid grid;
+    grid.y = {100.0f};
+    grid.steps = {0};
+    auto make_raw = [](int box_x, double circularity) {
+        headscan::RawNoteHead raw;
+        raw.box = common::Rect{box_x, 95, 10, 10};
+        raw.cx = 45.0f;
+        raw.cy = 100.0f;
+        raw.circularity = circularity;
+        raw.width_deg = 0.5;
+        raw.height_deg = 0.5;
+        raw.aspect = 1.0;
+        raw.raw_ncc = 0.6;
+        raw.weighted_ncc = 0.9;
+        raw.rescued = true;
+        return raw;
+    };
+    std::vector<headscan::RawNoteHead> raw;
+    raw.push_back(make_raw(40, 0.9)); // 高分候选保留
+    raw.push_back(make_raw(39, 0.4)); // 同位置低分候选被 dedup 淘汰
+    measure::StaffSymbols result;
+    const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
+        crop, kDeg, ink_full, raw, grid, measure::StaffSymbolOptions{}, result);
+    REQUIRE(heads.size() == 1);
+    // refine_noteheads 按契约把结果 move 给返回值，result.noteheads 为移出后状态；
+    // 调用方读返回值，不读 result.noteheads。这里只断言 accepted 证据与返回值。
+    REQUIRE(result.evidence.size() == 1);
+    CHECK(result.evidence[0].kind == "notehead_score");
+    CHECK(result.evidence[0].box.x == 40);
 }

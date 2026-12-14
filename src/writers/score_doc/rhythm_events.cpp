@@ -170,7 +170,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         RhythmEvent event;
         event.heads = heads;
         event.x = staff_page_x(crop, first.cx);
-        event.tie_in = false;
         event.pitches.reserve(heads.size());
         for (const int head_index : heads) {
             event.pitches.push_back(
@@ -187,14 +186,22 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
             consumed[static_cast<std::size_t>(head_index)] = true;
             dots = std::max(dots, confirmed_dot_count(symbols, head_index, deg));
         }
+        // 和弦局部 tie：记录弧落在 heads 里的哪个下标，后续按该头的音高对应到 TAB 弦。
         for (const measure::ConnectorMark& connector : symbols.connectors) {
             if (connector.kind != "tie") {
                 continue;
             }
-            if (std::find(heads.begin(), heads.end(), connector.to_head) != heads.end()) {
-                event.tie_in = true;
+            for (std::size_t position = 0; position < heads.size(); ++position) {
+                if (heads[position] == connector.to_head) {
+                    event.tie_in_heads.push_back(static_cast<int>(position));
+                    break;
+                }
             }
         }
+        std::sort(event.tie_in_heads.begin(), event.tie_in_heads.end());
+        event.tie_in_heads.erase(std::unique(event.tie_in_heads.begin(), event.tie_in_heads.end()),
+                                 event.tie_in_heads.end());
+        event.tie_in = !event.tie_in_heads.empty();
         if (dots >= 2) {
             ++(*double_dots);
             event.duration_known = false;
@@ -214,6 +221,14 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         event.pitches.push_back(
             staff_head_pitch(static_cast<int>(index), symbols, pitch_context).value_or(-1));
         event.x = staff_page_x(crop, head.cx);
+        // 无符干符头没有 stem 可挂 head 列表，同样要扫 tie 弧连入（跳过会静默丢 tie）。
+        for (const measure::ConnectorMark& connector : symbols.connectors) {
+            if (connector.kind == "tie" && connector.to_head == static_cast<int>(index)) {
+                event.tie_in_heads.push_back(0);
+                event.tie_in = true;
+                break;
+            }
+        }
         if (head.fill == measure::NoteHeadFill::kHollow) {
             event.duration = DurationValue::kWhole;
         } else {
@@ -291,6 +306,114 @@ std::optional<Beat> whole_bar_rest(int bar_ticks) {
         }
     }
     return std::nullopt;
+}
+
+std::optional<int> predecessor_fret(const std::vector<writers::Note>& previous_notes, int string) {
+    for (const writers::Note& prior : previous_notes) {
+        if (prior.string != string) {
+            continue;
+        }
+        if (prior.kind == NoteKind::kDead) {
+            return std::nullopt;
+        }
+        return prior.fret;
+    }
+    return std::nullopt;
+}
+
+int sounding_pitch(const std::vector<int>& tuning, int string, int fret) {
+    if (string < 1 || static_cast<std::size_t>(string) > tuning.size()) {
+        return -1;
+    }
+    return tuning[static_cast<std::size_t>(string - 1)] + fret;
+}
+
+std::vector<uint8_t> tab_tie_targets(const RhythmEvent& event,
+                                     const std::vector<TabNoteSlot>& slots,
+                                     const std::vector<writers::Note>& previous_notes) {
+    std::vector<uint8_t> targets(slots.size(), 0);
+    for (std::size_t index = 0; index < slots.size(); ++index) {
+        if (slots[index].note->tied) {
+            targets[index] = 1;
+        }
+    }
+    bool unresolved = false;
+    if (event.tie_in_heads.empty()) {
+        unresolved = event.tie_in; // 构造出的旧式事件只有事件级 tie_in
+    } else {
+        for (const int head : event.tie_in_heads) {
+            if (head < 0 || static_cast<std::size_t>(head) >= event.pitches.size()) {
+                unresolved = true;
+                continue;
+            }
+            const int pitch = event.pitches[static_cast<std::size_t>(head)];
+            std::vector<std::size_t> candidates;
+            if (pitch >= 0) {
+                for (std::size_t index = 0; index < slots.size(); ++index) {
+                    if (slots[index].pitch == pitch) {
+                        candidates.push_back(index);
+                    }
+                }
+            }
+            if (candidates.size() == 1) {
+                targets[candidates.front()] = 1;
+                continue;
+            }
+            std::vector<std::size_t> matching;
+            for (const std::size_t index : candidates) {
+                const measure::TabNote& note = *slots[index].note;
+                const auto previous = predecessor_fret(previous_notes, note.string);
+                if (previous.has_value() && *previous == note.fret) {
+                    matching.push_back(index);
+                }
+            }
+            if (matching.size() == 1) {
+                targets[matching.front()] = 1;
+            } else if (matching.size() > 1) {
+                for (const std::size_t index : matching) {
+                    targets[index] = 1;
+                }
+            } else {
+                unresolved = true;
+            }
+        }
+    }
+    if (!unresolved) {
+        return targets;
+    }
+    if (slots.size() == 1) {
+        targets[0] = 1; // 单音事件：弧指的就是它，沿用旧语义
+        return targets;
+    }
+    for (std::size_t index = 0; index < slots.size(); ++index) {
+        targets[index] = 1;
+    }
+    return targets;
+}
+
+int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_notes,
+                          const std::vector<uint8_t>& used, const std::vector<int>& tuning) {
+    if (pitch >= 0) {
+        for (std::size_t prior = 0; prior < previous_notes.size(); ++prior) {
+            if (used[prior] != 0 || previous_notes[prior].kind == NoteKind::kDead) {
+                continue;
+            }
+            const writers::Note& note = previous_notes[prior];
+            if (sounding_pitch(tuning, note.string, note.fret) == pitch) {
+                return static_cast<int>(prior);
+            }
+        }
+    }
+    int only = -1;
+    int available = 0;
+    for (std::size_t prior = 0; prior < previous_notes.size(); ++prior) {
+        if (used[prior] != 0 || previous_notes[prior].kind == NoteKind::kDead) {
+            continue;
+        }
+        only = static_cast<int>(prior);
+        ++available;
+    }
+    return available == 1 ? only : -1;
 }
 
 } // namespace aiaomr::writers::detail

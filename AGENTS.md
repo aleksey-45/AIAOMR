@@ -35,7 +35,7 @@ PyGuitarPro 只作 dev 测试 oracle（不进运行链）。
 （形态学钩族已删除，64 分待做）；小节内临时记号 ♯/♭/♮（真实字形模板匹配）与附点已接入
 （docs/plan/20261124accidental_dot_plan.md）；TAB 滑音斜线（`tab_slide_notes` P 硬门）、五线谱
 tie/slur 弧（含同系统跨小节拼接补检、谱表下方低音 slur）与 staff 侧滑音斜线已接入
-（docs/plan/20261127connection_marks_plan.md）；节奏（时值/Beat）暂停，待重新设计。writers 装配已改为
+（docs/plan/20261127connection_marks_plan.md）；节奏域待重新设计（writers 已有基础时值/对齐/tie 实现，S6）。writers 装配已改为
 “TAB 或 staff 任一侧有证据就写音符”：缺时值按四分音符、缺音高用 staff 谱面音高换算弦/品，兜底逐条标
 lossy/warning（docs/spec/gp5_format_notes.md §11）。下一步按 outline §5：
 M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M5 V/S。
@@ -80,7 +80,7 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
   writers 装配层只有一侧证据（TAB 或 staff）时允许按默认时值/谱面音高兜底写出，但必须逐条标
   lossy/warning（不静默，见 docs/architecture/outline.md §1.6）。
 - 不用 GPU；不引入 AGPL 依赖、`homr`/`oemer`/`Audiveris`；新依赖必须先征得同意并写进 outline §4。
-- 测试默认离线：AI 用 `--provider stub` 回放；测试不得发真实网络请求。
+- 测试默认离线：AI 用 `--provider stub --stub-path <file|dir>`（或 config `[recognition] stub_path`）回放；测试不得发真实网络请求。
 - 不使用/不提交 `out/`、`.venv/`、模型响应/密钥、二进制产物；不把 key 写进配置/日志/fixture。
 - **生成物只写 `assessment/review/` 或系统临时目录**；不创建 `out/`，不把临时诊断图复制回仓库其它目录。
 - **人工审核展示**：只附 CLI/assessment 实际生成的图片链接（overlay/contact 原图）；不额外拼图、加框、裁切、做 contact sheet 或复制到新目录。需要看某页时，直接给对应生成文件的路径。
@@ -167,4 +167,3 @@ PyGuitarPro 只作 dev 测试 oracle，不进产品运行链。评估/基准必�
 4. 报告里给出真实命令与输出；未验证项明确列出。
 5. 代码通过格式/静态检查：`python tools/check_format.py`（只查改动行；存量不批量格式化）、
    `.clang-tidy` 最小集（本机 VS LLVM 自带 clang-tidy，手工可选；未接入自动检查）或 ruff；无死代码/魔法数字。
-

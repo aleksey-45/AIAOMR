@@ -23,6 +23,9 @@ namespace aiaomr::measure::detail {
 // 模板类别数：0..9 = 品数，10 = 闷音 X。
 constexpr int kGlyphClassCount = 11;
 constexpr int kMuteLabel = 10;
+// X 相对最佳数字的最小领先分：P/V 实测（16 个真 X、4215 个数字分量）X-数字分差
+// 真 X 为 0.192–0.250、数字最高 -0.130；取 0.10 落在间隔内，两侧各留 ≥0.09 余量。
+inline constexpr double kMuteOverDigitMarginMin = 0.10;
 
 struct GlyphMatch {
     int digit{-1};         // 0..9 = 品数，10 = X（mute）；-1 = 不可读
@@ -30,6 +33,11 @@ struct GlyphMatch {
     double margin{0.0};    // 最佳与次佳类别的分差（0..1）
     bool accepted{false};  // score >= accept_min 且 margin >= margin_min
 };
+
+// 评分门控：只有单候选、非括号、X 假设 accepted 且明显优于最佳数字（领先 >= margin_min，
+// 或数字假设本就不可接受）时才判 mute；否则走数字假设（不猜）。
+bool mute_gate_accepts(const GlyphMatch& digit_match, const GlyphMatch& any_match,
+                       bool single_candidate, double margin_min = kMuteOverDigitMarginMin);
 
 // 0-9 模板分类器。归一化画布固定 16x24（内部常量）；
 // 模板库只保留统一软模板；构造成本低（几十个 16x24 画布），按裁片构造即可，
@@ -39,8 +47,9 @@ public:
     GlyphClassifier();
 
     // mask：字形墨迹掩码（0=纸、非 0=墨），mask_width/mask_height 为外接框像素。
-    // allow_mute=true 时才把类别 10（X）纳入分类；普通数字字形不参与 X 类别，避免 X 模板
-    // 抢走本应读成数字的字形（只有 X 候选带才允许判 mute）。
+    // allow_mute=false 时只分类 0–9；allow_mute=true 时额外纳入类别 10（X）。
+    // 调用方须同时取两次结果，仅当单候选、非括号且 X 明显优于最佳数字时才判 mute
+    // （门控见 mute_gate_accepts，标定见 kMuteOverDigitMarginMin），避免 X 模板抢走数字。
     GlyphMatch classify(const std::vector<uint8_t>& mask, int mask_width, int mask_height,
                         double accept_min, double margin_min, bool allow_mute = false) const;
 

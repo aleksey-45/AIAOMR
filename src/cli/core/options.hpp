@@ -4,6 +4,8 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <vector>
 
 #include "aiaomr/recognition/api.hpp"
@@ -23,7 +25,7 @@ std::optional<DumpLevel> parse_dump_level(const std::string& text);
 std::optional<ReviewLevel> parse_review_level(const std::string& text);
 
 struct RunOptions {
-    std::vector<std::string> input;   // 目录（按文件名自然序）或多个文件（按给定顺序）
+    std::vector<std::string> input; // 目录（按文件名自然序）或多个文件（按给定顺序）
     std::filesystem::path out;
     std::filesystem::path dump_dir;
     std::filesystem::path review_root;
@@ -32,11 +34,14 @@ struct RunOptions {
     std::string review_name;
     std::string class_arg{"auto"};
     std::string until{"write"};
-    std::string provider{"stub"};
-    std::string rows_arg;   // --rows：单个小节的垂直结构，逗号分隔 staff|tab|number
+    // 默认 deepseek（无 key 回落 P + warning）；stub 必须显式给 --stub-path 或 config
+    // [recognition] stub_path，避免把仓库内 fixture 当成默认结果。
+    std::string provider{"deepseek"};
+    std::filesystem::path stub_path; // --stub-path：provider=stub 的回放文件或目录
+    std::string rows_arg;            // --rows：单个小节的垂直结构，逗号分隔 staff|tab|number
     std::string review_group{"single"};
     int strings{0};
-    int measure_index{-1};  // >=0：额外输出该显示单小节的 staff review 图
+    int measure_index{-1}; // >=0：额外输出该显示单小节的 staff review 图
     bool dump{false};
     bool review{false};
     DumpLevel dump_level{DumpLevel::kFull};
@@ -46,18 +51,19 @@ struct RunOptions {
     bool no_review{false};
     bool json{false};
     bool stitch_gaps{false};
-    std::string stitch_domain_arg{"ordered_sequence"};  // --stitch-domain：scan|ordered_sequence|video_row
-    bool detect_systems{false};   // --detect-systems：purify 产出 systems[]
-    bool restack{false};          // --restack：purify 重排成只含乐谱行的页（隐含 detect）
-    int input_max_side_px{0};     // --input-max-side-px：输入降采样最长边（0=按 class 默认）
-    int page_max_side_px{0};      // --page-max-side-px：输出页最长边（0=按 class 默认）
-    bool strict{false};           // --strict：写出有损（lossy）即失败，不落盘
+    std::string stitch_domain_arg{
+        "ordered_sequence"};    // --stitch-domain：scan|ordered_sequence|video_row
+    bool detect_systems{false}; // --detect-systems：purify 产出 systems[]
+    bool restack{false};        // --restack：purify 重排成只含乐谱行的页（隐含 detect）
+    int input_max_side_px{0};   // --input-max-side-px：输入降采样最长边（0=按 class 默认）
+    int page_max_side_px{0};    // --page-max-side-px：输出页最长边（0=按 class 默认）
+    bool strict{false};         // --strict：写出有损（lossy）即失败，不落盘
     // writer metadata（--until write）：skeleton/measure 不读这些全局信息，由 CLI 提供。
     std::string title;
     std::string artist;
     std::string tabber;
-    std::vector<int> tuning;      // GP5 MIDI，低音弦在前；空=标准贝斯调弦
-    int tempo{0};                 // 0=未提供（assemble 按 120 + warning）
+    std::vector<int> tuning; // GP5 MIDI，低音弦在前；空=标准贝斯调弦
+    int tempo{0};            // 0=未提供（assemble 按 120 + warning）
     int fret_count{24};
     int clef_transpose{-12};
 };
@@ -66,6 +72,38 @@ std::optional<recognition::InputClass> parse_input_class(const std::string& text
 
 // --rows 解析：逗号分隔的 staff/tab/number；有非法项或超过 8 项返回 nullopt。
 std::optional<std::vector<recognition::RowKind>> parse_rows(const std::string& text);
+
+// ---- review 清理安全策略（P0-1）----
+// 受控生成根以 base（CLI 取当前工作目录）为基准：
+//   - <base>/assessment/review（含自身及其子目录）；
+//   - <base>/build/tmp 的严格子目录（不含 build/tmp 本身）。
+// 任何不在受控根内的 --review-root 都是参数错误；清理前还要校验目标是受控根的严格子路径。
+// 这些 helper 只做纯校验/受控删除，返回值语义统一为“未通过校验时不删除任何东西”。
+
+// --review-group 白名单：single|P|V|S（区分大小写；拒绝空串、路径、.. 等）。
+inline bool is_valid_review_group(std::string_view group);
+
+// --review-root 校验：拒绝空串、含 .. 的路径、仓库根/语料目录/系统目录；允许相对路径（按 base
+// 解析）。 成功返回规范化后的绝对路径；失败返回 nullopt 并写 error（调用方按参数错误退出码 3
+// 处理）。
+inline std::optional<std::filesystem::path> resolve_review_root(const std::filesystem::path& raw,
+                                                                const std::filesystem::path& base,
+                                                                std::string* error);
+
+// 判断已解析路径是否位于受控生成根内（用于清理前的二次校验）。
+inline bool is_controlled_review_root(const std::filesystem::path& resolved,
+                                      const std::filesystem::path& base);
+
+// 校验 remove_all 目标：group 白名单内、song 为安全单段（非 . / .. / 含分隔符）、
+// 目标是受控根下 <review_root>/<group>/<song> 的严格子路径。失败写 error。
+inline bool is_safe_review_unit_path(const std::filesystem::path& review_root,
+                                     const std::string& group, const std::string& song,
+                                     const std::filesystem::path& base, std::string* error);
+
+// 受控清理：先校验再 remove_all；校验失败返回 false 且不删除任何目录。
+inline bool clean_review_unit(const std::filesystem::path& review_root, const std::string& group,
+                              const std::string& song, const std::filesystem::path& base,
+                              std::string* error);
 
 // 解析参数并执行；返回值即进程退出码。
 int run_cli(int argc, char** argv);
@@ -76,4 +114,211 @@ int write_command(const std::string& score_doc_path, const std::filesystem::path
                   const std::filesystem::path& dump_dir, int repeat, bool json_mode,
                   bool strict = false);
 
-}  // namespace aiaomr::cli
+// ---- review 路径策略的实现（header-only：参数校验纯函数，便于 CLI 单测不依赖完整编排）----
+namespace review_path_detail {
+
+inline std::filesystem::path normalize_path(const std::filesystem::path& path) {
+    std::error_code error;
+    std::filesystem::path canonical = std::filesystem::weakly_canonical(path, error);
+    if (!error) {
+        return canonical;
+    }
+    error.clear();
+    const std::filesystem::path absolute = std::filesystem::absolute(path, error);
+    return (error ? path : absolute).lexically_normal();
+}
+
+inline bool has_dotdot_component(const std::filesystem::path& path) {
+    for (const std::filesystem::path& part : path) {
+        if (part == "..") {
+            return true;
+        }
+    }
+    return false;
+}
+
+// 用词法相对路径判段数，避免 "assessment/review_x" 被字符串前缀误判为 "assessment/review" 子路径。
+inline bool is_strict_descendant(const std::filesystem::path& child,
+                                 const std::filesystem::path& parent) {
+    const std::filesystem::path relative = child.lexically_relative(parent);
+    if (relative.empty() || relative == ".") {
+        return false;
+    }
+    return !has_dotdot_component(relative);
+}
+
+inline bool is_safe_path_segment(std::string_view text) {
+    if (text.empty() || text == "." || text == "..") {
+        return false;
+    }
+    for (const unsigned char ch : text) {
+        if (ch < 0x20 || ch == '/' || ch == '\\' || ch == ':') {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace review_path_detail
+
+inline bool is_valid_review_group(std::string_view group) {
+    return group == "single" || group == "P" || group == "V" || group == "S";
+}
+
+inline bool is_controlled_review_root(const std::filesystem::path& resolved,
+                                      const std::filesystem::path& base) {
+    using namespace review_path_detail;
+    const std::filesystem::path base_path = normalize_path(base);
+    const std::filesystem::path root = normalize_path(resolved);
+    if (!root.is_absolute()) {
+        return false;
+    }
+    const std::filesystem::path review = normalize_path(base_path / "assessment" / "review");
+    const std::filesystem::path tmp = normalize_path(base_path / "build" / "tmp");
+    if (root == review || is_strict_descendant(root, review)) {
+        return true;
+    }
+    return is_strict_descendant(root, tmp);
+}
+
+inline std::optional<std::filesystem::path> resolve_review_root(const std::filesystem::path& raw,
+                                                                const std::filesystem::path& base,
+                                                                std::string* error) {
+    using namespace review_path_detail;
+    if (raw.empty()) {
+        if (error != nullptr) {
+            *error = "--review-root must not be empty";
+        }
+        return std::nullopt;
+    }
+    if (has_dotdot_component(raw)) {
+        if (error != nullptr) {
+            *error = "--review-root must not contain '..': " + raw.string();
+        }
+        return std::nullopt;
+    }
+    const std::filesystem::path base_path = normalize_path(base);
+    const std::filesystem::path candidate =
+        normalize_path(raw.is_absolute() ? raw : (base_path / raw));
+    if (!is_controlled_review_root(candidate, base_path)) {
+        if (error != nullptr) {
+            *error = "--review-root must be under assessment/review or build/tmp: " + raw.string();
+        }
+        return std::nullopt;
+    }
+    return candidate;
+}
+
+inline bool is_safe_review_unit_path(const std::filesystem::path& review_root,
+                                     const std::string& group, const std::string& song,
+                                     const std::filesystem::path& base, std::string* error) {
+    using namespace review_path_detail;
+    if (!is_valid_review_group(group)) {
+        if (error != nullptr) {
+            *error = "--review-group must be single|P|V|S: " + group;
+        }
+        return false;
+    }
+    if (!is_safe_path_segment(song)) {
+        if (error != nullptr) {
+            *error = "review song name is not a safe single path segment: " + song;
+        }
+        return false;
+    }
+    const std::filesystem::path base_path = normalize_path(base);
+    const std::filesystem::path root = normalize_path(review_root);
+    if (!is_controlled_review_root(root, base_path)) {
+        if (error != nullptr) {
+            *error = "--review-root is not a controlled generation directory: " + root.string();
+        }
+        return false;
+    }
+    const std::filesystem::path target = normalize_path(root / group / song);
+    if (!is_strict_descendant(target, root)) {
+        if (error != nullptr) {
+            *error = "review cleanup target must be a strict subpath of --review-root";
+        }
+        return false;
+    }
+    if (!is_controlled_review_root(target, base_path)) {
+        if (error != nullptr) {
+            *error = "review cleanup target escapes the controlled generation directory";
+        }
+        return false;
+    }
+    return true;
+}
+
+inline bool clean_review_unit(const std::filesystem::path& review_root, const std::string& group,
+                              const std::string& song, const std::filesystem::path& base,
+                              std::string* error) {
+    using namespace review_path_detail;
+    if (!is_safe_review_unit_path(review_root, group, song, base, error)) {
+        return false;
+    }
+    const std::filesystem::path target = normalize_path(normalize_path(review_root) / group / song);
+    std::error_code remove_error;
+    std::filesystem::remove_all(target, remove_error);
+    if (remove_error) {
+        if (error != nullptr) {
+            *error = "cannot clean review unit " + target.string() + ": " + remove_error.message();
+        }
+        return false;
+    }
+    return true;
+}
+
+// ---- provider / stub_path 参数校验（P0-12，header-only 便于 CLI 单测）----
+// --provider 白名单：deepseek|stub。--provider stub 必须显式提供 --stub-path 或 config
+// [recognition] stub_path，且路径必须存在（文件=单响应；目录=按图像指纹/default.json 回放）。
+// 校验与 --class 无关：--class 有值时仍先通过 provider/stub_path 校验，之后才走 class-hint
+// 跳过 AI。
+
+inline bool is_valid_provider(std::string_view provider) {
+    return provider == "deepseek" || provider == "stub";
+}
+
+struct ProviderOptions {
+    bool ok{false};
+    std::filesystem::path stub_path; // provider=stub 时是规范化后的回放路径；deepseek 为空
+    std::string error;
+};
+
+// 校验 run.provider 并解析 provider=stub 的回放路径：CLI 非空 --stub-path 优先于
+// config_stub_path；相对路径按 base（CLI 取 cwd）解析；必须存在且为文件或目录。
+// provider=deepseek 不需要 stub_path；非法 provider 即使带 --class 也返回 ok=false。
+inline ProviderOptions resolve_provider_options(const RunOptions& run,
+                                                const std::filesystem::path& config_stub_path,
+                                                const std::filesystem::path& base) {
+    using namespace review_path_detail;
+    ProviderOptions result;
+    if (!is_valid_provider(run.provider)) {
+        result.error = "--provider must be deepseek|stub (got: " + run.provider + ")";
+        return result;
+    }
+    if (run.provider != "stub") {
+        result.ok = true;
+        return result;
+    }
+    const std::filesystem::path raw = !run.stub_path.empty() ? run.stub_path : config_stub_path;
+    if (raw.empty()) {
+        result.error = "--provider stub requires --stub-path or config recognition.stub_path";
+        return result;
+    }
+    const std::filesystem::path base_path = normalize_path(base);
+    const std::filesystem::path candidate =
+        normalize_path(raw.is_absolute() ? raw : (base_path / raw));
+    std::error_code fs_error;
+    const bool is_file = std::filesystem::is_regular_file(candidate, fs_error);
+    fs_error.clear();
+    const bool is_dir = !is_file && std::filesystem::is_directory(candidate, fs_error);
+    if (!is_file && !is_dir) {
+        result.error = "--stub-path not found (expected file or directory): " + raw.string();
+        return result;
+    }
+    result.ok = true;
+    result.stub_path = candidate;
+    return result;
+}
+
+} // namespace aiaomr::cli

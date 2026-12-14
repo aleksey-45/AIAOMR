@@ -14,6 +14,7 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "evidence_semantics.hpp"
 
 namespace aiaomr::measure::detail {
 
@@ -54,23 +55,39 @@ struct MaskStats {
 MaskStats compute_mask_stats(const cv::Mat& ink, const cv::Mat& valid_region,
                              const AuditMasks& masks);
 
-// 行线/子图偏移统一到 crop.image 坐标后的只读输入。
+// 输出坐标帧（P0-14）：measure 不同子阶段的输出原点不同，audit 必须按帧换算一次：
+//   - staff 符号：单 staff 行在 staff_input（staff_image / staff_local_box 裁片）帧；
+//     多 staff 行（>1）合并后已在 crop.image 帧；
+//   - rests：始终在 crop.image 帧（单行直接读 crop.image；多行逐行读取后已加 local_box）；
+//   - TAB evidence：在 tab_input（tab_image / tab_local_box 裁片）帧。
+// 偏移只在 audit 内加一次，mask 统一落在 crop.image 帧。
+enum class MeasureFrame {
+    kCropImage,  // 原点 = crop.image 左上角
+    kStaffFrame, // 原点 = 单行 staff_input 子图左上角（需加 staff_local_box.x/y）
+};
+
+// 行线与各输出子图的坐标帧/偏移（行线已并入 crop.image 帧）。
 struct CropFrame {
-    std::vector<float> staff_lines;
-    std::vector<float> tab_lines;
-    int staff_offset_x{0};
-    int staff_offset_y{0};
+    std::vector<float> staff_lines; // crop.image 帧；多行时包含全部 staff 行的线
+    std::vector<float> tab_lines;   // crop.image 帧；多行时包含全部 tab 行的线
+    bool multi_staff_row{false};    // >1 个可读 staff 行：符号/休止均已合并到 crop.image 帧
+    MeasureFrame symbols_frame{MeasureFrame::kCropImage};
+    MeasureFrame rests_frame{MeasureFrame::kCropImage};
+    int symbols_offset_x{0}; // 仅 symbols_frame=kStaffFrame 时非 0
+    int symbols_offset_y{0};
+    int rests_offset_x{0}; // rests_frame=kCropImage 时为 0（保留字段显式表达帧契约）
+    int rests_offset_y{0};
     int tab_offset_x{0};
     int tab_offset_y{0};
 };
 
-// 行线并入 crop.image 坐标：优先 rows[].local_box，其次 *_local_box，最后原值。
+// 行线并入 crop.image 坐标：有 rows 时按 rows[].local_box.y 平移（收集全部同类行）；
+// 否则 fallback 到 crop.staff_lines/tab_lines 加 *_local_box.y。
 CropFrame resolve_crop_frame(const skeleton::MeasureCrop& crop);
 
-// 已检出、且属于 TAB 内容的证据（数字/连音/闷音/滑音）。
+// 已检出、且属于 TAB 内容的证据（数字/连音/闷音/滑音）；语义表与 evidence_semantics.hpp 同源。
 inline bool is_tab_content_evidence(const Evidence& evidence) {
-    return evidence.kind == "tab_digit" || evidence.kind == "tab_tie" ||
-           evidence.kind == "tab_mute" || evidence.kind == "tab_slide";
+    return is_tab_content_kind(evidence.kind);
 }
 
 // 残差/覆盖率统计的中间量（warning 组装要复用像素数）。

@@ -112,7 +112,9 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
     bool source_index_known = false;
     int previous_source_index = 0;
 
-    std::array<int, 8> last_fret;  // 弦号 1..7 -> 上一个音的品（tie 链用）；-1 = 无
+    // 弦号 1..7 -> 上一拍（或上一小节末拍）同弦音的品；-1 = 无。
+    // tie 只能接紧邻的前一拍：休止/空拍清空，dead 不写入；跨小节不清空。
+    std::array<int, 8> last_fret;
     last_fret.fill(-1);
     for (std::size_t measure_index = 0; measure_index < document.measures.size();
          ++measure_index) {
@@ -179,6 +181,7 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
                 if (!beat.notes.empty()) {
                     errors.push_back(where + ": rest beat 不应带音符");
                 }
+                last_fret.fill(-1); // 休止切断 tie 链
                 continue;
             }
             if (beat.kind == BeatKind::kEmpty) {
@@ -191,6 +194,7 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
                 } else {
                     warnings.push_back(where + ": 空占位 beat（" + beat.text + "）");
                 }
+                last_fret.fill(-1); // 空拍（没读出来）不能作 tie 前驱
                 continue;
             }
             if (beat.notes.empty()) {
@@ -199,6 +203,8 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
             if (!beat.text.empty()) {
                 warnings.push_back(where + ": beat text 标记（" + beat.text + "）");
             }
+            std::array<int, 8> next_fret;
+            next_fret.fill(-1);
             std::array<bool, 8> seen_strings{};
             for (const Note& note : beat.notes) {
                 if (note.string < 1 || note.string > header.string_count) {
@@ -226,11 +232,17 @@ std::vector<std::string> validate(const ScoreDocument& document, std::vector<std
                         errors.push_back(where + ": tie 找不到同弦前一个音");
                     } else if (previous != note.fret) {
                         errors.push_back(where + ": tie 的品与前一个音不一致");
+                    } else if (note.string >= 1 && note.string <= 7) {
+                        // 延续链：下一拍同弦同品还能再接一个 tie。
+                        next_fret[note.string] = note.fret;
                     }
+                } else if (note.kind == NoteKind::kDead) {
+                    // dead 不作前驱：本拍不写入该弦，下一拍同弦 tie 视为找不到前音。
                 } else if (note.string >= 1 && note.string <= 7) {
-                    last_fret[note.string] = note.fret;
+                    next_fret[note.string] = note.fret;
                 }
             }
+            last_fret = next_fret;
         }
         const int bar_ticks =
             measure.time_beats * (kTicksPerQuarter * 4 / measure.time_beat_type);
