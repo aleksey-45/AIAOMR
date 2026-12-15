@@ -234,7 +234,7 @@ def _render_sections(lines: list[str], report: dict[str, Any]) -> None:
         if dev_units:
             lines.append("## dev-only smoke（无 truth：只验证 schema/计数，不算准确率）")
             lines.append("")
-            lines.append("| unit | cells | columns | notes | abstained | audit cand | schema | "
+            lines.append("| unit | cells | columns | notes | abstained | audit ratio | schema | "
                          "problems |")
             lines.append("|---|---|---|---|---|---|---|---|")
             for unit in dev_units:

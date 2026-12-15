@@ -114,7 +114,7 @@ measure::CoverageAudit audit_cell(const skeleton::MeasureCrop& crop) {
 
 }  // namespace
 
-TEST_CASE("audit: 已知漏检裁片只统计像素，不再输出候选", "[measure][audit][fixture]") {
+TEST_CASE("audit: 已知漏检裁片只统计像素", "[measure][audit][fixture]") {
     if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
         return;
@@ -133,9 +133,7 @@ TEST_CASE("audit: 已知漏检裁片只统计像素，不再输出候选", "[mea
         // 像素统计仍在：残差墨迹比例 > 0、可能有 uncovered_ink warning。
         CHECK(value.uncovered_ink_ratio > 0.0);
         CHECK_FALSE(value.warnings.empty());
-        // candidate/site 链路已删除：恒空、相关指标为 0，且显式标注 candidates_removed。
-        CHECK(value.candidates.empty());
-        CHECK(value.metrics.candidates_removed);
+        // candidate/site 链路已删除：site 相关指标恒为 0。
         CHECK(value.metrics.site_count == 0);
         CHECK(value.metrics.site_rate_per_100_symbols == 0.0);
         CHECK(value.metrics.by_label.empty());
@@ -189,8 +187,6 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低且无候选", "[measur
         const auto audit = measure::audit_measure(crop, data, rests, symbol_data,
                                                   measure::AuditOptions{});
         REQUIRE(audit);
-        CHECK(audit.value().candidates.empty());
-        CHECK(audit.value().metrics.candidates_removed);
         rate_sum += audit.value().metrics.unexplained_ink_rate;
         ++checked;
     }
@@ -199,7 +195,7 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低且无候选", "[measur
     CHECK(rate_sum / static_cast<double>(checked) < 0.25);
 }
 
-TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidates_removed",
+TEST_CASE("audit: audit.json 只输出覆盖率/警告，不再含 candidates 兼容字段",
           "[measure][audit][fixture]") {
     if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
@@ -213,8 +209,7 @@ TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidate
 
     CHECK(cell.contains("index"));
     CHECK(cell.contains("uncovered_ink_ratio"));
-    REQUIRE(cell.contains("candidates"));
-    CHECK(cell.at("candidates").empty());
+    CHECK_FALSE(cell.contains("candidates"));
     CHECK(cell.contains("warnings"));
     const common::Json& metrics = cell.at("metrics");
     CHECK(metrics.contains("unexplained_ink_rate"));
@@ -224,9 +219,8 @@ TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidate
     CHECK(metrics.contains("mask_coverage"));
     CHECK(metrics.contains("residual_ink_pixels"));
     CHECK(metrics.contains("symbol_ink_pixels"));
-    CHECK(metrics.contains("candidates_removed"));
-    CHECK(metrics.at("candidates_removed").get<bool>());
     CHECK(metrics.contains("mask_undercover_rate"));
+    CHECK_FALSE(metrics.contains("candidates_removed"));
 
     // 聚合序列化从单一 cells 容器取 audit 子结果，这里只放一格验证旧键结构。
     measure::MeasureResult audit_result;
@@ -237,15 +231,17 @@ TEST_CASE("audit: audit.json 结构兼容，candidates 恒空并标注 candidate
     CHECK(aggregate.at("schema_version").get<int>() == 1);
     REQUIRE(aggregate.contains("summary"));
     const common::Json& summary = aggregate.at("summary");
-    CHECK(summary.contains("candidates_removed"));
-    CHECK(summary.at("candidates_removed").get<bool>());
-    CHECK(summary.at("candidate_total").get<int>() == 0);
+    CHECK_FALSE(summary.contains("candidates_removed"));
+    CHECK_FALSE(summary.contains("candidate_total"));
+    CHECK_FALSE(summary.contains("cells_with_candidates"));
+    CHECK(summary.contains("warning_total"));
+    CHECK(summary.at("warning_total").get<int>() == static_cast<int>(value.warnings.size()));
     CHECK(summary.contains("unexplained_ink_rate"));
     CHECK(summary.contains("explained_coverage"));
 }
 
 TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixture]") {
-    // 空图：所有指标为 0 且不崩溃（除零安全），候选链路已删除。
+    // 空图：所有指标为 0 且不崩溃（除零安全）。
     skeleton::MeasureCrop empty_crop;
     empty_crop.index = 11;
     empty_crop.deg = 20.0f;
@@ -255,8 +251,6 @@ TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixtu
     CHECK(empty_audit.metrics.explained_coverage == 0.0);
     CHECK(empty_audit.metrics.site_rate_per_100_symbols == 0.0);
     CHECK(empty_audit.metrics.site_count == 0);
-    CHECK(empty_audit.candidates.empty());
-    CHECK(empty_audit.metrics.candidates_removed);
 
     if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR for normalized-metric fixture checks");
@@ -357,14 +351,11 @@ TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
     crop.image = common::Image{};
     const measure::CoverageAudit value = audit_cell(crop);
     CHECK_FALSE(value.warnings.empty());  // audit_unsupported，不静默
-    CHECK(value.candidates.empty());
-    CHECK(value.metrics.candidates_removed);
     const std::string first = common::write_json_string(measure::to_json(value));
     CHECK(first == common::write_json_string(measure::to_json(value)));
     const common::Json cell = measure::to_json(value);
     CHECK(cell.at("index").get<int>() == 7);
     CHECK(cell.contains("uncovered_ink_ratio"));
-    REQUIRE(cell.contains("candidates"));
-    CHECK(cell.at("candidates").empty());
+    CHECK_FALSE(cell.contains("candidates"));
     CHECK(cell.contains("warnings"));
 }

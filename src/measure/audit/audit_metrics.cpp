@@ -122,7 +122,6 @@ void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit
     audit.metrics.detected_symbol_count =
         detected_symbol_count(context.symbols, context.rests, context.data);
     // 候选/site 链路已删除：site 数、site_rate、site 面积、label/suppression 统计恒为 0。
-    audit.metrics.candidates_removed = true;
     audit.metrics.site_count = 0;
     audit.metrics.site_rate_per_100_symbols = 0.0;
     audit.metrics.attachment_components = 0;

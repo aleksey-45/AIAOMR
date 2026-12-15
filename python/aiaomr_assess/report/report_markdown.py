@@ -71,7 +71,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         lines.append("| class | id | status | kind | conflicts | cells covered/exp | "
                      "notes scored act/exp | tab_note_f1 | order_ok | tie_notes act/exp | "
                      "tab_slide act/exp | fabrication | coverage | abstain | crop | "
-                     "deterministic | fatal_free | audit cand | page 门 | review |")
+                     "deterministic | fatal_free | audit ratio | page 门 | review |")
         lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---"
                      "|---|---|---|---|")
         for unit in report.get("units", []):
@@ -96,16 +96,15 @@ def render_markdown(report: dict[str, Any]) -> str:
                 f"{_audit_cell(unit)} | {_page_gate_cell(unit)} | "
                 f"`{unit.get('review_dir', '')}` |")
         lines.append("")
-        lines.append("## residual audit（record-only，疑似漏检提示）")
+        lines.append("## residual audit（record-only，覆盖率观测）")
         lines.append("")
-        lines.append("- 口径：`<dump>/measure/audit.json`（C++ coverage audit，schema 1）记录每格"
-                     "未覆盖墨迹与候选；指标 audit_candidates、audit_cells_with_candidates、"
-                     "audit_uncovered_ratio_max、audit_candidates_by_guess（head/rest/tab_digit/"
-                     "other）、audit_warnings；先 record-only，不参与 verdict、不设硬门，"
-                     "阈值标定后再开门。")
-        lines.append("- 基线：P 单元与 V/hanabi 候选应为 0；V/da_shi_sui_xiong_kou（dev-only smoke）"
-                     "有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）。"
-                     "缺 audit.json 时列显示 pending（不报错）。")
+        lines.append("- 口径：`<dump>/measure/audit.json`（C++ coverage audit，schema 1）只记录"
+                     "每格残差墨迹覆盖率与 warnings；指标 audit_uncovered_ratio_max、"
+                     "audit_warnings；candidate/site 链路已删除，不再输出 audit_candidates/"
+                     "audit_cells_with_candidates/audit_candidates_by_guess；record-only，"
+                     "不参与 verdict、不设硬门。")
+        lines.append("- 缺 audit.json 时列显示 pending（不报错）；audit truth 在 harness 中按 "
+                     "skipped（candidate pipeline removed）处理，不计算 site P/R/F1。")
         lines.append("")
         lines.append("## tab_slide_notes（P 硬门；V 记录）")
         lines.append("")

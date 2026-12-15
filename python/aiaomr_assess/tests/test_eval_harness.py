@@ -1,4 +1,4 @@
-"""V/P audit eval harness 测试：truth 校验、audit site P/R/F1、domain/split、聚合、dump hash。"""
+"""V/P audit eval harness 测试：truth 校验、audit skip 语义、domain/split、聚合、dump hash。"""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ import pytest
 from aiaomr_assess.harness import eval_harness, harness_cli, harness_report
 from aiaomr_assess.truth import audit_truth as audit_truth_mod
 from aiaomr_assess.truth import stitch_truth as stitch_truth_mod
-from conftest import _audit_truth, _candidate, _write_audit
+from conftest import _audit_truth, _write_audit
 
 
 def test_audit_truth_validation_rejects_bad_label_and_kind() -> None:
@@ -32,76 +32,69 @@ def test_audit_truth_accepts_legacy_verdict_field() -> None:
     assert audit_truth_mod.validate_audit_truth(truth) == []
 
 
-def test_evaluate_audit_label_aware_and_legacy_raw(tmp_path: Path) -> None:
+def test_evaluate_audit_skips_truth_with_candidate_pipeline_removed(tmp_path: Path) -> None:
     dump_dir = tmp_path / "dump"
-    _write_audit(dump_dir, [_candidate([0, 0, 10, 10]),
-                            _candidate([20, 0, 30, 10]),
-                            _candidate([40, 0, 50, 10])])
-    # 不依赖 candidate_ref：bbox IoU 匹配；truth 只标部分候选
+    _write_audit(dump_dir, uncovered_ratio=0.12, warnings=2)
     truth = _audit_truth([
         {"cell": 42, "kind": "tab_digit", "label": "true_miss",
-         "bbox": [0, 0, 10, 10], "content": {"guess": "tab_digit", "area": 100},
-         "evidence": "miss"},
+         "bbox": [0, 0, 10, 10], "evidence": "miss"},
         {"cell": 42, "kind": "other", "label": "benign", "benign_kind": "ui",
          "bbox": [20, 0, 30, 10], "evidence": "ui"},
-    ], missed=1)
+    ])
     result = eval_harness.evaluate_audit(dump_dir, truth)
-    assert result["tp"] == 1
-    assert result["fp_benign"] == 1
-    assert result["unlabeled_candidates"] == 1
-    assert result["fn"] == 1  # audit_missed
-    # label-aware：benign 不计 FP（只有 matched 的非 true_miss/benign 才计 FP）
-    assert result["precision_label_aware"] == 1.0
-    # legacy raw：benign + 未标注候选都算 FP
-    assert result["precision_legacy_raw"] == 1 / 3
-    assert result["precision"] == result["precision_label_aware"]
-    assert result["recall"] == 1 / 2
-    assert result["by_label"]["true_miss"] == 1
-    assert result["by_label"]["benign"] == 1
-    assert result["normalized"]["unexplained_ink_rate"] == 0.05
-    assert result["normalized"]["site_rate_per_100_symbols"] == 1.5
+    assert result["skipped"] is True
+    assert result["reason"] == "audit_candidates_removed"
+    assert result["audit_present"] is True
+    assert result["truth_annotations_skipped"] == 2
+    assert result["normalized"] == {
+        "unexplained_ink_rate": 0.05,
+        "site_rate_per_100_symbols": 0.0,
+        "attachment_ratio": 0.0,
+        "explained_coverage": 0.95,
+    }
+    # 不计算 site P/R/F1，也不用空 candidates 造 FN/FP
+    for key in ("tp", "fp_benign", "fn", "precision", "recall", "f1",
+                "precision_label_aware", "precision_legacy_raw"):
+        assert key not in result
     assert result["domain"] == "V_row" and result["split"] == "dev"
 
 
-def test_evaluate_audit_content_evidence_fallback(tmp_path: Path) -> None:
-    """bbox 漂移（IoU<0.3）时用 content（guess+area+中心距）匹配，不依赖序号。"""
+def test_evaluate_audit_ignores_legacy_candidate_fields(tmp_path: Path) -> None:
+    """旧 dump 仍带 candidates/candidates_removed：字段忽略、不崩，同样 skipped。"""
     dump_dir = tmp_path / "dump"
-    _write_audit(dump_dir, [_candidate([0, 0, 10, 10]),
-                            _candidate([40, 0, 50, 10])])
-    truth = _audit_truth([
+    path = dump_dir / "measure"
+    path.mkdir(parents=True)
+    (path / "audit.json").write_text(json.dumps({
+        "schema_version": 1, "layer": "measure",
+        "cells": [{"index": 42, "uncovered_ink_ratio": 0.10,
+                   "candidates": [{"bbox": [0, 0, 10, 10], "area": 100,
+                                   "ink_ratio": 0.5, "guess": "tab_digit"}],
+                   "warnings": []}],
+        "summary": {"cells": 1, "candidates_removed": True, "candidate_total": 1,
+                    "cells_with_candidates": 1, "unexplained_ink_rate": 0.05,
+                    "explained_coverage": 0.95},
+    }), encoding="utf-8")
+    result = eval_harness.evaluate_audit(dump_dir, _audit_truth([
         {"cell": 42, "kind": "tab_digit", "label": "true_miss",
-         "bbox": [8, 0, 18, 10],  # 与候选 IoU<0.3，靠 content 证据兜底
-         "content": {"guess": "tab_digit", "area": 100}, "evidence": "drift"},
-        {"cell": 42, "kind": "tab_digit", "label": "true_miss",
-         "bbox": [45, 5, 55, 15],
-         "content": {"guess": "tab_digit", "area": 100}, "evidence": "drift2"},
-    ])
-    truth["sampled_cells"] = [42]
-    result = eval_harness.evaluate_audit(dump_dir, truth)
-    assert result["tp"] == 2
-    assert result["precision_legacy_raw"] == 1.0
+         "bbox": [0, 0, 10, 10], "evidence": "miss"}]))
+    assert result["skipped"] is True
+    assert result["reason"] == "audit_candidates_removed"
+    assert result["truth_annotations_skipped"] == 1
+    assert result["normalized"]["unexplained_ink_rate"] == 0.05
+    assert "tp" not in result and "fn" not in result
 
 
-def test_holdout_unit_keeps_same_audit_metric_formula(tmp_path: Path) -> None:
-    """C2：yuai/stay_with_me 归 holdout，但 audit 指标公式与 dev 完全一致（不改评分口径）。"""
+def test_evaluate_audit_holdout_unit_is_skipped_too(tmp_path: Path) -> None:
+    """C2：holdout 单元同样 skipped，不再有候选 site 评分公式。"""
     dump_dir = tmp_path / "dump"
-    _write_audit(dump_dir, [_candidate([0, 0, 10, 10]),
-                            _candidate([20, 0, 30, 10])])
-    truth = _audit_truth([
-        {"cell": 42, "kind": "tab_digit", "label": "true_miss",
-         "bbox": [0, 0, 10, 10], "content": {"guess": "tab_digit", "area": 100},
-         "evidence": "miss"},
-        {"cell": 42, "kind": "other", "label": "benign", "benign_kind": "ui",
-         "bbox": [20, 0, 30, 10], "evidence": "ui"},
-    ])
+    _write_audit(dump_dir)
+    truth = _audit_truth([])
     truth["unit"] = "yuai"
     truth["domain"] = "V_row"
     result = eval_harness.evaluate_audit(dump_dir, truth)
     assert result["split"] == "holdout"
-    assert result["tp"] == 1 and result["fp_benign"] == 1
-    assert result["precision_label_aware"] == 1.0
-    assert result["precision_legacy_raw"] == 1 / 2
-    assert result["recall"] == 1.0
+    assert result["skipped"] is True
+    assert result["reason"] == "audit_candidates_removed"
 
 
 def test_evaluate_audit_missing_audit_json_is_skipped(tmp_path: Path) -> None:
@@ -206,30 +199,57 @@ def test_run_harness_reports_dev_holdout_and_selected(tmp_path: Path,
     assert [row["unit"] for row in holdout_only["units"]] == ["yuai"]
 
 
-def test_aggregate_micro_label_aware_and_legacy_raw() -> None:
+def test_aggregate_audit_normalized_and_stitch_micro() -> None:
     rows = [
-        {"kind": "audit", "domain": "V_row", "split": "holdout",
-         "tp": 2, "fp_other": 0, "fp_legacy_raw": 1, "fn": 0,
-         "normalized": {"unexplained_ink_rate": 0.1},
-         "merge_precision": None, "unmerged_correct": True,
-         "unique_rows_match": True},
-        {"kind": "audit", "domain": "P_scan", "split": "dev",
-         "tp": 1, "fp_other": 0, "fp_legacy_raw": 0, "fn": 1,
-         "normalized": {"unexplained_ink_rate": 0.2},
-         "merge_precision": None, "unmerged_correct": True,
+        {"kind": "audit", "domain": "V_row", "split": "holdout", "skipped": True,
+         "normalized": {"unexplained_ink_rate": 0.1, "site_rate_per_100_symbols": 0.0,
+                        "attachment_ratio": 0.0, "explained_coverage": 0.9}},
+        {"kind": "audit", "domain": "P_scan", "split": "dev", "skipped": True,
+         "normalized": {"unexplained_ink_rate": 0.2, "site_rate_per_100_symbols": 0.0,
+                        "attachment_ratio": 0.0, "explained_coverage": 0.8}},
+        {"kind": "stitch", "domain": "V_row", "split": "holdout",
+         "row_tp": 3, "row_fp": 1, "row_fn": 0,
+         "merge_precision": 1.0, "unmerged_correct": True,
          "unique_rows_match": True},
     ]
     summary = eval_harness.aggregate(rows)
-    assert summary["all"]["audit_label_aware"]["tp"] == 3
-    assert summary["all"]["audit_label_aware"]["precision"] == 1.0
-    assert summary["all"]["audit_legacy_raw"]["precision"] == 3 / 4
-    assert summary["all"]["audit"]["recall"] == 3 / 4
-    assert abs(summary["all"]["audit"]["mean_normalized"]["unexplained_ink_rate"] - 0.15) < 1e-9
+    all_entry = summary["all"]
+    assert "audit_label_aware" not in all_entry and "audit_legacy_raw" not in all_entry
+    assert all_entry["audit"]["units"] == 2
+    assert abs(all_entry["audit"]["mean_normalized"]["unexplained_ink_rate"] - 0.15) < 1e-9
+    assert all_entry["stitch"]["precision"] == 0.75
+    assert all_entry["stitch"]["recall"] == 1.0
+    assert summary["split:dev"]["audit"]["units"] == 1
+
+
+def test_render_markdown_audit_skipped_row() -> None:
+    report = {
+        "dump_root": "x", "split_filter": "all", "dev_units": [], "holdout_units": [],
+        "selected_units": ["u"],
+        "units": [{
+            "kind": "audit", "unit": "u", "domain": "P_scan", "split": "dev",
+            "skipped": True, "reason": "audit_candidates_removed",
+            "audit_present": True, "truth_annotations_skipped": 2,
+            "normalized": {"unexplained_ink_rate": 0.05, "explained_coverage": 0.95},
+        }],
+        "aggregate": {"all": {"audit": {
+            "units": 1,
+            "mean_normalized": {"unexplained_ink_rate": 0.05,
+                                "site_rate_per_100_symbols": 0.0,
+                                "attachment_ratio": 0.0,
+                                "explained_coverage": 0.95}},
+        }},
+    }
+    text = harness_report.render_markdown(report)
+    assert "| unit | domain | split | truth sha | dump sha | audit present | skip reason |" in text
+    assert "audit_candidates_removed" in text
+    assert "| group | audit units | unexplained_ink |" in text
+    assert "label-aware" not in text
 
 
 def test_dump_hashes_fixed_identity(tmp_path: Path) -> None:
     dump_dir = tmp_path / "dump"
-    _write_audit(dump_dir, [_candidate([0, 0, 10, 10])])
+    _write_audit(dump_dir)
     hashes = eval_harness.dump_hashes(dump_dir, "audit")
     assert hashes["sha256"]
     assert "measure/audit.json" in hashes["files"]

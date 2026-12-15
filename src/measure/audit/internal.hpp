@@ -1,7 +1,7 @@
 #pragma once
 
 // measure 残差墨迹审计的内部类型与跨 TU 接口（不对外暴露）：
-//   audit.cpp        编排 + warning 组装（audit_measure / residual_guess_name）
+//   audit.cpp        编排 + warning 组装（audit_measure）
 //   audit_frame.cpp  行线/子图偏移并入 crop.image 坐标
 //   audit_masks.cpp  四通道 mask 构建（hard/soft/symbol/ui/header）
 //   audit_metrics.cpp 残差像素、mask 覆盖率与归一化指标

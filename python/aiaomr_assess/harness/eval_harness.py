@@ -5,9 +5,10 @@
 - truth：`assessment/<class>/<unit>/truth/audit_truth.json` 与 `stitch_truth.json`（小集标注）。
 
 输出：
-- per-unit audit 指标：candidate site precision/recall/F1（对 truth 标注）、归一化
+- per-unit audit 指标：candidate site P/R/F1 已随 C++ candidate pipeline 删除；audit truth 行
+  一律 `skipped=true, reason="audit_candidates_removed"`（记被跳过的标注数），只保留
   unexplained_ink_rate / site_rate_per_100_symbols / attachment_ratio / explained_coverage
-  （优先用 C++ audit.summary，缺失时用 truth 现场计算）、按 kind/guess/benign 分类计数；
+  （取 C++ audit.summary）；
 - per-unit stitch 指标（V row-mode）：row precision/recall/F1、merge precision、
   unmerged correctness、unique rows（actual vs expected）、按 relation 明细；
 - 聚合：按 unit / domain（P_scan / V_video / V_row）/ split（dev / holdout）。
@@ -22,12 +23,7 @@ from __future__ import annotations
 from ..measure import measure as measure_mod
 from ..truth import audit_truth as audit_truth_mod
 from ..truth import stitch_truth as stitch_truth_mod
-from .harness_audit import (
-    _audit_candidate_ink,
-    _bbox_center,
-    _content_match,
-    evaluate_audit,
-)
+from .harness_audit import evaluate_audit
 from .harness_cli import main
 from .harness_common import (
     _COVERED_RE,
@@ -40,7 +36,6 @@ from .harness_common import (
     HOLDOUT_UNITS,
     ROOT,
     _f1,
-    _iou,
     _ratio,
     _sha256_file,
     all_units,
@@ -77,8 +72,8 @@ from .harness_stitch import (
 __all__ = [
     "ASSEMBLY_FILE", "ASSEMBLY_SCHEMA_VERSION", "ASSESSMENT", "DEV_UNITS", "HARNESS_SCHEMA_VERSION", "HOLDOUT_UNITS",
     "ROOT", "_COVERED_RE", "_DUPLICATE_RE", "_MERGE_RE", "_UNMERGED_RE", "_assembly_observation_ids",
-    "_attach_identity", "_audit_candidate_ink", "_bbox_center", "_content_match", "_f1", "_fmt",
-    "_iou", "_mean", "_micro", "_observation_ref", "_pair_key", "_ratio",
+    "_attach_identity", "_f1", "_fmt",
+    "_mean", "_micro", "_observation_ref", "_pair_key", "_ratio",
     "_ref", "_sha256_file", "_short", "aggregate", "all_units", "assembly_duplicate_leakage", "audit_truth_mod",
     "domain_of", "dump_hashes", "evaluate_audit", "evaluate_stitch", "load_stitch_assembly", "load_unit_inputs",
     "main", "measure_mod", "parse_stitch_actual", "parse_stitch_actual_from_assembly", "render_markdown", "run_harness",

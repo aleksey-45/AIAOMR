@@ -194,10 +194,9 @@ def _write_measure_smoke_review(review_dir: Path, unit: Unit, smoke: dict[str, A
          f"rests={smoke.get('rests')} rest_abstained={smoke.get('rest_abstained')} "
          f"schema_version={smoke.get('rest_schema_version')}"),
         (f"- residual audit：present={(smoke.get('audit') or {}).get('present')} "
-         f"cells_with_candidates={(smoke.get('audit') or {}).get('cells_with_candidates')} "
-         f"candidates={(smoke.get('audit') or {}).get('candidates')} "
-         f"by_guess={(smoke.get('audit') or {}).get('by_guess')} "
+         f"cells={(smoke.get('audit') or {}).get('cells')} "
          f"uncovered_ratio_max={(smoke.get('audit') or {}).get('uncovered_ratio_max')} "
+         f"warnings={(smoke.get('audit') or {}).get('warnings')} "
          "（record-only，不影响 verdict）"),
         f"- problems={smoke.get('problems')}",
         "",

@@ -1,6 +1,6 @@
 // measure 残差墨迹覆盖审计（mask 精修版，task-34）：检测完符号后统计“未被解释的墨迹”像素。
 // v3 M5（task-80）：按用户决策只保留 mask/覆盖率统计，不再生成 uncovered candidate/site，
-// 也不再做候选形状复核与 label/排序；audit.json 的 candidates 恒为空（结构兼容）。
+// 也不再做候选形状复核与 label/排序；audit.json 不输出候选字段。
 //
 // mask 四通道（见 docs/plan/20261129mask_refine_plan.md §3）：
 //   hard_structure：谱线/TAB 弦线中心 ±1px、图像边界、已知 barline 窄条（必须 mask）；
@@ -17,7 +17,6 @@
 #include <cstdio>
 #include <optional>
 #include <string>
-#include <string_view>
 
 #include <opencv2/core.hpp>
 
@@ -27,20 +26,6 @@
 #include "internal.hpp"
 
 namespace aiaomr::measure {
-
-std::string_view residual_guess_name(ResidualGuess guess) {
-    switch (guess) {
-    case ResidualGuess::kHead:
-        return "head";
-    case ResidualGuess::kRest:
-        return "rest";
-    case ResidualGuess::kTabDigit:
-        return "tab_digit";
-    case ResidualGuess::kOther:
-        return "other";
-    }
-    return "other";
-}
 
 Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop, const MeasureData& data,
                                     const RestData& rests, const StaffSymbols& symbols,

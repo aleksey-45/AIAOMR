@@ -242,3 +242,11 @@
 - **验证**：common 20、CLI 40、measure 95、skeleton 65、writers 57、purify 88、recognition 49 全过；pytest 336 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5 SHA、measure/staff/rests/audit/skeleton JSON 与 P1 后逐字节一致；staff_gallery skeleton 一致；`check_layers`（429 文件/6 公共头）`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
 - 下一批删减候选：A1 legacy 系统行（需 D1 确认；当前 `detect_systems` 默认切换会使 staff_gallery 88→84，不能直接切）、B4 附点单源（先修 dot_scan 关联）、B5 connector/beam/header 决策表、P2-6 失效工具归档/删除、P2-8 大函数/TU 拆分。
 
+## 附录 E：净删优先（2026-12-15，第二批）
+
+35 files，+334 / -2334（net -2000）：
+- **P2-6 删工具**：删除 `parity_report.py`、`parity_report_lib/`（5 文件）、`normalize_artifacts.py`、`run_cli_matrix.py`、`gallery_time_sig_check.py`；tools -1399 行；`assessment.md` 工具清单移除并注明历史原因；历史 docs/plan、docs/review 保留为当时记录。
+- **P2-8 删 audit 兼容壳**：删除 `ResidualGuess`/`residual_guess_name`/`ResidualCandidate`、`CoverageAudit::candidates`、`CoverageMetrics::candidates_removed`；audit.json 不再输出 candidates/candidates_removed/candidate_total/cells_with_candidates；CLI measure.done/run.finished 不再输出 `audit_candidates`/`audit_cells_with_candidates`；Python measure/harness 删除候选指标与列，audit truth 统一 skipped（`audit_candidates_removed`），不再用空 candidates 算假 FN；生产 +93/-618，测试 +179/-271（净 -92）。
+- **验证**：common 20、CLI 40、measure 95、skeleton 65、writers 57、purify 88、recognition 49 全过；pytest 333 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5、measure/staff/rests/skeleton 与 P1 后逐字节一致；audit 去掉兼容字段后归一化指标完全一致；`P/kletka` auto+stub assessment 仍 pass（class_match/auto_checked=true，gate pass）；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
+- 残余：`schema_version` 未升（删除字段属 breaking removal，读取方需容忍缺失；旧 dump 字段被忽略）；`site_*`/`by_label`/`suppressed_by` 恒 0 字段暂留，B4 附点单源仍待 dot_scan 收紧；A1 仍待 D1。
+

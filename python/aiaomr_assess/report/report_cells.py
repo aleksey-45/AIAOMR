@@ -104,40 +104,26 @@ def _measure_metric(unit: dict[str, Any], name: str) -> str:
     return status
 
 
-def _audit_by_guess_text(by_guess: dict[str, Any]) -> str:
-    return "/".join(f"{name}:{by_guess.get(name, 0)}"
-                    for name in ("head", "rest", "tab_digit", "other")
-                    if by_guess.get(name))
-
-
 def _audit_cell(unit: dict[str, Any]) -> str:
-    """measure 残差审计列（record-only）：candidates/基线 + 按 guess 分类。"""
-    metric = ((unit.get("measure") or {}).get("metrics") or {}).get("audit_candidates") or {}
+    """measure 残差审计列（record-only）：残差覆盖率最大格（uncovered_ratio_max）。"""
+    metric = ((unit.get("measure") or {}).get("metrics") or {}).get(
+        "audit_uncovered_ratio_max") or {}
     if not metric:
         return "—"
-    if metric.get("observed") == "pending":
+    if metric.get("observed") == "pending" or metric.get("value") is None:
         return "pending"
-    text = f"{_fmt(metric.get('actual'))}/{_fmt(metric.get('expected'))}"
-    by_guess_text = _audit_by_guess_text(metric.get("by_guess") or {})
-    if by_guess_text:
-        text += f"（{by_guess_text}）"
-    return f"{text} record"
+    return f"{_fmt(metric.get('value'))} record"
 
 
 def _smoke_audit_cell(unit: dict[str, Any]) -> str:
-    """dev-only smoke 的 residual audit 列：candidates（按 guess）+ 有候选格数/最大残差占比。"""
+    """dev-only smoke 的 residual audit 列：最大残差覆盖率 + warnings 数。"""
     audit = (unit.get("smoke") or {}).get("audit") or {}
     if not audit:
         return "—"
     if not audit.get("present"):
         return "pending"
-    text = _fmt(audit.get("candidates"))
-    by_guess_text = _audit_by_guess_text(audit.get("by_guess") or {})
-    if by_guess_text:
-        text += f"（{by_guess_text}）"
-    text += (f" cells={_fmt(audit.get('cells_with_candidates'))}"
-             f" ratio_max={_fmt(audit.get('uncovered_ratio_max'))}")
-    return text
+    return (f"ratio_max={_fmt(audit.get('uncovered_ratio_max'))}"
+            f" warnings={_fmt(audit.get('warnings'))}")
 
 
 def _measure_conflicts_cell(unit: dict[str, Any]) -> str:

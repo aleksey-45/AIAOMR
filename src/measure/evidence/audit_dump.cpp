@@ -13,33 +13,11 @@
 #include <vector>
 
 namespace aiaomr::measure {
-namespace {
-
-std::string guess_name(ResidualGuess guess) {
-    return std::string(residual_guess_name(guess));
-}
-
-}  // namespace
 
 common::Json to_json(const CoverageAudit& audit) {
     common::Json cell;
     cell["index"] = audit.index;
     cell["uncovered_ink_ratio"] = common::json_number(audit.uncovered_ink_ratio);
-    common::Json candidates = common::Json::array();
-    for (const ResidualCandidate& candidate : audit.candidates) {
-        common::Json node;
-        node["bbox"] = common::rect_to_json(candidate.box);
-        node["area"] = candidate.area;
-        node["ink_ratio"] = common::json_number(candidate.ink_ratio);
-        node["guess"] = guess_name(candidate.guess);
-        common::Json labels = common::Json::array();
-        for (const std::string& label : candidate.labels) {
-            labels.push_back(label);
-        }
-        node["labels"] = std::move(labels);
-        candidates.push_back(std::move(node));
-    }
-    cell["candidates"] = std::move(candidates);
     common::Json metrics;
     metrics["unexplained_ink_rate"] = common::json_number(audit.metrics.unexplained_ink_rate);
     metrics["site_rate_per_100_symbols"] =
@@ -73,7 +51,6 @@ common::Json to_json(const CoverageAudit& audit) {
         suppressed_by[reason] = count;
     }
     metrics["suppressed_by"] = std::move(suppressed_by);
-    metrics["candidates_removed"] = audit.metrics.candidates_removed;
     cell["metrics"] = std::move(metrics);
     common::Json warnings = common::Json::array();
     for (const Warning& warning : audit.warnings) {
@@ -101,21 +78,13 @@ common::Json to_json_audits(const MeasureResult& result) {
                          return left->index < right->index;
                      });
     common::Json cells = common::Json::array();
-    int cells_with_candidates = 0;
-    int candidate_total = 0;
     int warning_total = 0;
     for (const CoverageAudit* audit : sorted) {
-        if (!audit->candidates.empty()) {
-            ++cells_with_candidates;
-        }
-        candidate_total += static_cast<int>(audit->candidates.size());
         warning_total += static_cast<int>(audit->warnings.size());
         cells.push_back(to_json(*audit));
     }
     root["cells"] = std::move(cells);
     common::Json summary;
-    summary["candidates_removed"] = true;  // task-80：candidates 恒空，勿把 0 当“无漏检”
-    summary["candidate_total"] = candidate_total;
     summary["cells"] = static_cast<int>(sorted.size());
     int residual_ink_total = 0;
     int symbol_ink_total = 0;
@@ -191,8 +160,6 @@ common::Json to_json_audits(const MeasureResult& result) {
     summary["suppressed_by"] = std::move(suppressed_summary);
     summary["clipped_rate"] = common::json_number(
         sites_total > 0 ? static_cast<double>(clipped_sites_total) / sites_total : 0.0);
-    summary["cells_with_candidates"] = cells_with_candidates;
-    summary["candidate_total"] = candidate_total;
     summary["warning_total"] = warning_total;
     root["summary"] = std::move(summary);
     return root;

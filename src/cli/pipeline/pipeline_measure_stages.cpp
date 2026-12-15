@@ -94,8 +94,8 @@ const measure::StaffSymbols* find_symbols(const PipelineContext& context, int in
 }
 
 // measure.done 与 run.finished 共用同一份摘要，避免手工同步漏字段。
-Json measure_summary(const MeasureCounts& counts, int failures, int audit_candidates,
-                     int audit_cells_with_candidates, int audit_warnings, bool audit_skipped) {
+Json measure_summary(const MeasureCounts& counts, int failures, int audit_warnings,
+                     bool audit_skipped) {
     return Json{{"cells", counts.cells},
                 {"columns", counts.columns},
                 {"notes", counts.notes},
@@ -103,8 +103,6 @@ Json measure_summary(const MeasureCounts& counts, int failures, int audit_candid
                 {"abstained", counts.abstained},
                 {"failures", failures},
                 {"audit_skipped", audit_skipped},
-                {"audit_cells_with_candidates", audit_cells_with_candidates},
-                {"audit_candidates", audit_candidates},
                 {"audit_warnings", audit_warnings}};
 }
 
@@ -290,19 +288,13 @@ int run_measure_stage(PipelineContext& context) {
             run.json);
     }
     const MeasureCounts counts = count_measures(measure_result);
-    int audit_candidates = 0;
-    int audit_cells_with_candidates = 0;
     int audit_warnings = 0;
     for (const measure::MeasureCell& cell : measure_result.cells) {
         if (!cell.audit.has_value()) {
             continue;
         }
         const measure::CoverageAudit& audit = *cell.audit;
-        audit_candidates += static_cast<int>(audit.candidates.size());
         audit_warnings += static_cast<int>(audit.warnings.size());
-        if (!audit.candidates.empty()) {
-            ++audit_cells_with_candidates;
-        }
     }
     if (run.dump || run.review) {
         ScopedTimer dump_timer(context.timings, "dump");
@@ -348,9 +340,8 @@ int run_measure_stage(PipelineContext& context) {
         }
     }
     const bool audit_skipped = !(run.dump || run.review);
-    const Json summary =
-        measure_summary(counts, static_cast<int>(failed_cells.size()), audit_candidates,
-                        audit_cells_with_candidates, audit_warnings, audit_skipped);
+    const Json summary = measure_summary(counts, static_cast<int>(failed_cells.size()),
+                                         audit_warnings, audit_skipped);
     emit_event(run.json, "measure.done", summary);
     if (run.until == "write") {
         // 产品 write 路径：assemble_layout -> native GP5 编码（beat 由节奏层后填，

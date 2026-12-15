@@ -233,28 +233,24 @@ def annotations(measures: list[int], variant: str = "structure_only") -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _write_audit(dump_dir: Path, candidates: list[dict]) -> None:
+def _write_audit(dump_dir: Path, uncovered_ratio: float = 0.10,
+                 warnings: int = 0) -> None:
     path = dump_dir / "measure"
     path.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1, "layer": "measure",
-        "cells": [{"index": 42, "uncovered_ink_ratio": 0.10,
-                   "candidates": candidates,
-                   "warnings": []}],
-        "summary": {"cells": 1, "cells_with_candidates": 1,
-                    "candidate_total": len(candidates), "warning_total": 0,
-                    "sites_total": len(candidates),
+        "cells": [{"index": 42, "uncovered_ink_ratio": uncovered_ratio,
+                   "warnings": [{"code": "uncovered_ink", "message": "x",
+                                 "where": None}] * warnings}],
+        "summary": {"cells": 1, "warning_total": warnings,
+                    "sites_total": 0,
                     "detected_symbols_total": 200,
                     "unexplained_ink_rate": 0.05,
-                    "site_rate_per_100_symbols": 1.5,
-                    "attachment_ratio": 0.5,
-                    "explained_coverage": 0.9},
+                    "site_rate_per_100_symbols": 0.0,
+                    "attachment_ratio": 0.0,
+                    "explained_coverage": 0.95},
     }
     (path / "audit.json").write_text(json.dumps(payload), encoding="utf-8")
-
-
-def _candidate(bbox: list[int], guess: str = "tab_digit") -> dict:
-    return {"bbox": bbox, "area": 100, "ink_ratio": 0.5, "guess": guess}
 
 
 def _audit_truth(annotations: list[dict], missed: int = 0) -> dict:

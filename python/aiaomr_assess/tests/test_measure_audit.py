@@ -1,4 +1,4 @@
-"""残差审计（residual audit）record-only 指标测试：0 候选/有候选/缺文件/坏文件 + report 列。"""
+"""残差审计（residual audit）record-only 覆盖指标测试：present/缺文件/坏文件 + report 列。"""
 from __future__ import annotations
 
 import json
@@ -14,27 +14,26 @@ from conftest import (  # type: ignore[import-not-found]
 )
 
 
-def _audit_payload(cells: dict[int, dict]) -> dict:
+def _audit_payload(cells: dict[int, dict], *, legacy: bool = False) -> dict:
     payload_cells = []
-    candidates_total = 0
-    cells_with_candidates = 0
     warning_total = 0
     for index in sorted(cells):
-        candidates = list(cells[index].get("candidates") or [])
         warnings = list(cells[index].get("warnings") or [])
-        candidates_total += len(candidates)
-        cells_with_candidates += 1 if candidates else 0
         warning_total += len(warnings)
         payload_cells.append({"index": index,
                               "uncovered_ink_ratio": cells[index].get("ratio", 0.0),
-                              "candidates": candidates, "warnings": warnings})
-    return {
-        "schema_version": 1, "layer": "measure", "cells": payload_cells,
-        "summary": {"cells": len(payload_cells),
-                    "cells_with_candidates": cells_with_candidates,
-                    "candidate_total": candidates_total,
-                    "warning_total": warning_total},
-    }
+                              "warnings": warnings})
+    summary = {"cells": len(payload_cells), "warning_total": warning_total,
+               "sites_total": 0, "detected_symbols_total": 0,
+               "unexplained_ink_rate": 0.0, "site_rate_per_100_symbols": 0.0,
+               "attachment_ratio": 0.0, "explained_coverage": 0.0}
+    if legacy:
+        summary.update({"candidates_removed": True, "candidate_total": 0,
+                        "cells_with_candidates": 0})
+        for cell in payload_cells:
+            cell["candidates"] = []
+    return {"schema_version": 1, "layer": "measure", "cells": payload_cells,
+            "summary": summary}
 
 
 def _run(tmp_path: Path, *, audit: dict | None = None,
@@ -56,93 +55,84 @@ def _run(tmp_path: Path, *, audit: dict | None = None,
     return evaluation, dump_dir
 
 
-def test_audit_zero_candidates_is_record_pass(tmp_path: Path) -> None:
-    audit = _audit_payload({1: {"ratio": 0.0}, 2: {"ratio": 0.0}})
-    evaluation, _ = _run(tmp_path, audit=audit)
-    assert evaluation["status"] == "pass", evaluation["failures"]
-    metrics = evaluation["metrics"]
-    metric = metrics["audit_candidates"]
-    assert metric["status"] == "record" and metric["gate"] is False
-    assert metric["observed"] == "pass"
-    assert metric["actual"] == 0 and metric["expected"] == 0
-    assert metrics["audit_cells_with_candidates"]["actual"] == 0
-    assert metrics["audit_uncovered_ratio_max"]["value"] == 0.0
-    assert metric["by_guess"] == {"head": 0, "rest": 0, "tab_digit": 0, "other": 0}
-    assert evaluation["audit"]["present"] is True
-    assert all("audit_" not in line for line in evaluation["failures"])
-
-
-def test_audit_candidates_recorded_by_guess_without_changing_verdict(tmp_path: Path) -> None:
+def test_audit_coverage_metrics_are_record_only(tmp_path: Path) -> None:
     audit = _audit_payload({
-        1: {"ratio": 0.12, "candidates": [
-            {"guess": "tab_digit", "area": 120, "ink_ratio": 0.6, "bbox": [0, 0, 10, 10]}]},
-        2: {"ratio": 0.03, "candidates": [
-            {"guess": "head", "area": 80, "ink_ratio": 0.5, "bbox": [0, 0, 8, 8]},
-            {"guess": "rest", "area": 60, "ink_ratio": 0.4, "bbox": [0, 0, 6, 6]}],
+        1: {"ratio": 0.0},
+        2: {"ratio": 0.12,
             "warnings": [{"code": "uncovered_ink", "message": "x", "where": None}]},
     })
     evaluation, _ = _run(tmp_path, audit=audit)
-    metric = evaluation["metrics"]["audit_candidates"]
-    assert metric["actual"] == 3
-    assert metric["observed"] == "fail"  # 基线 0 的参考判定，但 record-only
-    assert metric["cells_with_candidates"] == 2
-    assert metric["by_guess"]["tab_digit"] == 1
-    assert metric["by_guess"]["head"] == 1 and metric["by_guess"]["rest"] == 1
-    assert metric["uncovered_ratio_max"] == 0.12
-    assert evaluation["metrics"]["audit_warnings"]["actual"] == 1
-    # record-only：不改变 verdict、不进 failures
     assert evaluation["status"] == "pass", evaluation["failures"]
+    metrics = evaluation["metrics"]
+    for name in ("audit_candidates", "audit_cells_with_candidates",
+                 "audit_candidates_by_guess"):
+        assert name not in metrics
+    ratio = metrics["audit_uncovered_ratio_max"]
+    assert ratio["status"] == "record" and ratio["gate"] is False
+    assert ratio["actual"] == 0.12 and ratio["value"] == 0.12
+    assert metrics["audit_warnings"]["actual"] == 1
+    assert evaluation["audit"]["present"] is True
+    assert "candidates" not in evaluation["audit"]
+    assert "by_guess" not in evaluation["audit"]
     assert all("audit_" not in line for line in evaluation["failures"])
+
+
+def test_audit_legacy_candidate_fields_ignored(tmp_path: Path) -> None:
+    audit = _audit_payload({1: {"ratio": 0.09}}, legacy=True)
+    evaluation, dump_dir = _run(tmp_path, audit=audit)
+    assert evaluation["status"] == "pass", evaluation["failures"]
+    assert "audit_candidates" not in evaluation["metrics"]
+    smoke = measure_mod.smoke_measure_dump(dump_dir)
+    info = smoke["audit"]
+    assert info["present"] is True
+    assert info["uncovered_ratio_max"] == 0.09
+    for name in ("candidates", "cells_with_candidates", "by_guess",
+                 "candidates_removed"):
+        assert name not in info
 
 
 def test_audit_missing_file_is_record_pending(tmp_path: Path) -> None:
     evaluation, _ = _run(tmp_path)
-    metric = evaluation["metrics"]["audit_candidates"]
-    assert metric["status"] == "record" and metric["gate"] is False
-    assert metric["observed"] == "pending"
-    assert metric["actual"] is None
-    assert "audit.json" in metric["detail"]
+    ratio = evaluation["metrics"]["audit_uncovered_ratio_max"]
+    assert ratio["status"] == "record" and ratio["gate"] is False
+    assert ratio["observed"] == "pending"
+    assert "audit.json" in ratio["detail"]
     assert evaluation["audit"]["present"] is False
     assert evaluation["status"] == "pass", evaluation["failures"]
 
 
 def test_audit_corrupt_file_is_record_pending_not_crash(tmp_path: Path) -> None:
     evaluation, _ = _run(tmp_path, corrupt=True)
-    metric = evaluation["metrics"]["audit_candidates"]
-    assert metric["observed"] == "pending"
-    assert "不可解析" in metric["detail"]
+    ratio = evaluation["metrics"]["audit_uncovered_ratio_max"]
+    assert ratio["observed"] == "pending"
+    assert "不可解析" in ratio["detail"]
     assert evaluation["status"] == "pass", evaluation["failures"]
 
 
-def test_smoke_measure_dump_reports_audit_summary(tmp_path: Path) -> None:
-    audit = _audit_payload({
-        1: {"ratio": 0.09, "candidates": [
-            {"guess": "tab_digit", "area": 100, "ink_ratio": 0.5, "bbox": [0, 0, 9, 9]}]},
-    })
+def test_smoke_measure_dump_reports_audit_coverage(tmp_path: Path) -> None:
+    audit = _audit_payload({1: {"ratio": 0.09,
+                                "warnings": [{"code": "uncovered_ink",
+                                              "message": "x", "where": None}]}})
     _, dump_dir = _run(tmp_path, audit=audit)
     smoke = measure_mod.smoke_measure_dump(dump_dir)
     info = smoke["audit"]
     assert info["present"] is True
-    assert info["candidates"] == 1 and info["cells_with_candidates"] == 1
-    assert info["by_guess"]["tab_digit"] == 1
+    assert info["cells"] == 1
     assert info["uncovered_ratio_max"] == 0.09
-
+    assert info["warnings"] == 1
+    assert "candidates" not in info and "by_guess" not in info
     missing = measure_mod.smoke_measure_dump(tmp_path / "nope")
     assert missing["audit"]["present"] is False
 
 
-def test_report_has_audit_column_and_dev_smoke_row() -> None:
+def test_report_uses_audit_ratio_not_candidates(tmp_path: Path) -> None:
+    evaluation, _ = _run(tmp_path, audit=_audit_payload({1: {"ratio": 0.09}}))
     measure_unit = {
         "id": "kletka", "class": "P", "status": "pass", "mode": "measure",
         "dev_only": False, "review_dir": "assessment/review/ts/P/kletka",
         "measure": {
             "schema": "tab_columns", "record_only": False,
-            "metrics": {
-                "audit_candidates": {"status": "record", "gate": False,
-                                     "observed": "fail", "actual": 1, "expected": 0,
-                                     "by_guess": {"head": 0, "rest": 0,
-                                                  "tab_digit": 1, "other": 0}},
-            },
+            "metrics": evaluation["metrics"],
         },
     }
     dev_unit = {
@@ -152,10 +142,8 @@ def test_report_has_audit_column_and_dev_smoke_row() -> None:
         "smoke": {
             "cells": 188, "columns": 1, "notes": 1, "abstained": 0,
             "schema": "tab_columns", "problems": [],
-            "audit": {"present": True, "cells": 188, "cells_with_candidates": 1,
-                      "candidates": 1, "uncovered_ratio_max": 0.083306,
-                      "warnings": 4,
-                      "by_guess": {"head": 0, "rest": 0, "tab_digit": 1, "other": 0}},
+            "audit": {"present": True, "cells": 188,
+                      "uncovered_ratio_max": 0.083306, "warnings": 4},
         },
     }
     report = {
@@ -169,7 +157,9 @@ def test_report_has_audit_column_and_dev_smoke_row() -> None:
     text = report_mod.render_markdown(report)
     header = next(line for line in text.splitlines()
                   if line.startswith("| class | id | status | kind"))
-    assert "audit cand" in header
-    assert "1/0（tab_digit:1） record" in text
-    assert "1（tab_digit:1） cells=1 ratio_max=0.083306" in text
-    assert "residual audit（record-only，疑似漏检提示）" in text
+    assert "audit ratio" in header
+    assert "audit cand" not in header
+    assert "0.09 record" in text
+    assert "ratio_max=0.083306 warnings=4" in text
+    assert "residual audit（record-only，覆盖率观测）" in text
+    assert "audit cand" not in text

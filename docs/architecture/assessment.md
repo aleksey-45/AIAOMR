@@ -131,12 +131,8 @@ tools/assessment/
   check_units.py                     # 单元静态检查（--strict）
   make_expected.py                   # expected 校验/冻结（--check / --freeze-measure）
   benchmark.py                       # 性能基准（--exe/--runs/--compare）
-  parity_report.py + parity_report_lib/  # P/V 一致性 parity 报告
   reanchor_audit_truth.py            # audit truth 跨 dump 重新锚定（迁移工具）
   build_staff_fixtures.py            # 由 P 单元 + V/hanabi 生成 staff fixture
-  gallery_time_sig_check.py          # gallery 拍号回归检查
-  normalize_artifacts.py             # review/report 规范化对比
-  run_cli_matrix.py                  # CLI 回归矩阵（--exe/--save/--compare）
   truth_to_score_doc.py              # GP5 truth -> writers ScoreDocument JSON（dev 工具）
 schemas/assessment/manifest.schema.json   # 单元 manifest schema（手维护）
 assessment/thresholds.toml                # 指标默认门
@@ -152,6 +148,11 @@ assessment/thresholds.toml                # 指标默认门
 - schema 目前没有自动校验器（仓库不引入 jsonschema 依赖）：`check_units.py` 只校验必需键、
   `rows` 取值、images/truth 等可执行子集，`manifest.schema.json` 作为编辑/评审时的规范参考。
 - 早期一次性迁移脚本已删除，迁移记录见 `docs/plan/assessment_migration.md`。
+- 已删除（P2-6）：`parity_report.py` + `parity_report_lib/`（统一几何 M1 历史产物，`spec_constants`
+  引用的 config 行/键已失效）、`normalize_artifacts.py`（与当前 report schema 脱节）、
+  `run_cli_matrix.py`（仅 4 case、无入库 baseline；CLI 回归由 `aiaomr_cli_tests` 覆盖）、
+  `gallery_time_sig_check.py`（一次性 gallery 拍号检查，已由 P0-3 金丝雀/测试覆盖）；
+  历史 `docs/plan`、`docs/review` 中的相关记录保留为当时记录。
 
 ## 3. 评分流程
 
@@ -275,7 +276,7 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
 | skeleton measure count | 精确相等 | 与 truth/expected |
 | measure note F1 | ≥0.90 | 有 truth 的单元 |
 | measure tab_slide_notes | P 单元：expected>0 完全匹配、expected=0 则 0 误报；V 单元：记录（不设门） | 滑音 `(cell,string,fret,slide)` 多重集；old_man_and_sea 2/2 硬门；V/hanabi 画面存在真实斜线但 GP truth 缺 slides 记录（truth 缺口）→ 只记录，等 truth 补齐再开硬门 |
-| measure residual audit | 记录，不设硬门 | `<dump>/measure/audit.json` 的疑似漏检候选：cells_with_candidates / candidates（按 guess head/rest/tab_digit/other）/ uncovered_ratio_max / warnings；record-only，阈值标定后再开门；基线 P 与 V/hanabi 候选应为 0；da_shi 有已知候选（历史 TAB clef 误报，dev-review 待标定，不 fail）；缺 audit.json 显示 pending |
+| measure residual audit | 记录，不设硬门 | `<dump>/measure/audit.json` 的残差覆盖观测：uncovered_ratio_max / warnings（指标 audit_uncovered_ratio_max、audit_warnings）；record-only，不设硬门；缺 audit.json 显示 pending。candidate/site 指标与 audit truth 评分已删除（P2-8，见 §6.4.5） |
 | measure measure-exact | ≥0.80 | 整小节全对率 |
 | staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
 | staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
@@ -385,21 +386,23 @@ Phase 0：新增 `python/aiaomr_assess/{audit_truth,stitch_truth,eval_harness}.p
 
 `audit_truth.json`（schema_version=1，layer=`measure_audit`）：
 
+P2-8 起 candidate pipeline 已删除：harness 仍加载 truth 文件只为记录 `truth_annotations_skipped`，
+不再做候选匹配/评分/anchor 校验；下面字段与 anchor 说明用于保留 truth 文件与 reanchor 迁移工具。
+
 - `unit/class/domain`：domain ∈ `P_scan | V_video | V_row`；
 - `sampled_cells`：抽样的 measure cell index；
 - `annotations[]`：`{cell, bbox, content{guess,area}, label|verdict, kind, benign_kind?, evidence}`；
   `label`（或旧命名 `verdict`）= `true_miss`（真实印刷内容漏检，需修算法）/`benign`（UI/结构/
   压缩噪声，审计应过滤）/`unknown`（无法判定）；`kind` = `head/rest/tab_digit/arc/other`；
-  `benign_kind` = `ui/structural/compression`。**匹配不依赖候选序号**：先按 `bbox` IoU≥0.3
-  匹配 detection 候选，漂移时回退 `content`（同 guess + area 0.5–2.0× + 中心距≤60px）；
-  truth 允许只标部分候选（未标注候选只进 legacy raw P 的 FP）。`candidate_ref` 已弃用；
+  `benign_kind` = `ui/structural/compression`。旧版候选匹配（bbox IoU≥0.3 或 content 回退）
+  与未标注候选口径已随 candidate pipeline 删除；`candidate_ref` 已弃用；
 - `audit_missed[]`：`{cell, kind, evidence}`，可见但 audit 未出候选的真实漏检（计入 recall 分母）。
 - anchor 字段（task-56，跨 dump 迁移）：annotation 可选 `measure_crop_sha256`（锚定后 cell 的
   measure crop sha256）、`anchor_confidence`、`anchor_lost`、`anchor_scale`（bbox 缩放比）；
   truth 顶层可选 `sampled_cell_refs`（old_cell→cell + crop sha + anchor 状态）与 `anchor_meta`
   （before/after truth sha、method 计数、system map）。迁移脚本
   `tools/assessment/reanchor_audit_truth.py`；`anchor_lost`/sha 不匹配 → harness 标
-  `truth_anchor_stale`，不计 FN/FP。
+  `truth_anchor_stale`；这些 anchor 字段现在只供 reanchor 迁移与历史 truth 使用。
 
 `stitch_truth.json`（schema_version=1，layer=`purify_stitch`）：
 
@@ -428,23 +431,20 @@ dump 契约：`<dump-root>/<unit>/dump/{measure/audit.json,purify/report.json,pu
 由 CLI `run --until measure --dump` 产生；复现命令与文件 sha 记录在
 `build/tmp/eval_fixed/manifest.json`（exe sha、git HEAD、每个 dump 文件的 sha256）。
 
-audit（对 truth 标注的**候选 site** 级别；匹配 bbox IoU≥0.3 或 content 证据，不依赖序号）：
+audit（P2-8 起 candidate site P/R/F1 已删除；只保留 skip 记录与归一化覆盖指标）：
 
-- `label-aware precision = TP/(TP+FP_other)`：TP=标注 true_miss 且被 audit 候选命中的 site；
-  `benign` 标注的 site 不计 FP（已解释噪声）；未标注候选与 unknown 不进入 label-aware 分母；
-- `legacy raw precision = TP/(TP + benign + unknown + unlabeled)`：所有非 TP 候选都算 FP
-  （与旧版 harness 口径可比）；
-- `recall = TP/(TP+FN)`：FN=`audit_missed` + 未命中的 true_miss 标注；输出两套 P 的 F1；
-- `by_label`（true_miss/benign/unknown/unlabeled/audit_missed/anchor_stale）、按 kind、benign_kind、
-  guess 计数；`anchor` 校验当前 dump 的 measure crop sha：validated/scored_cells/stale_cells/
-  stale_annotations/lost_annotations，报告 audit 表含 `anchor` 列；
-- 归一化（优先取 C++ `audit.summary`，缺字段时用 truth 现场算
-  `unexplained_ink_rate_truth = ink(TP)/ink(sampled candidates)`）：
-  - `unexplained_ink_rate`：真漏检 ink / 残差 ink（>0 表示疑似漏检占比）；
-  - `site_rate_per_100_symbols`：audit 候选 site 数 / 100 检测符号（跨 unit 长度可比）；
-  - `attachment_ratio`：候选紧贴已检测符号的比例（高=更像真实符号漏检，低=UI/结构）；
-  - `explained_coverage`：残差墨迹中被解释（suppress/benign）的比例。
-  **不得只看 raw candidate 数**（同一算法在 P/V 符号数差 2–3 倍时 raw 数不可比）。
+- C++ `audit.json` 不再有 `candidates`/`candidates_removed`/`candidate_total`/
+  `cells_with_candidates`（见 `docs/spec/measure_spec.md` §5），site P/R/F1 无法计算。
+- harness 仍读取 `truth/audit_truth.json`，但每个 unit 的 audit 行标
+  `skipped=true, reason="audit_candidates_removed"`，`truth_annotations_skipped` 记录被跳过的
+  标注数；不做 bbox/content 匹配、不算 label-aware/legacy raw P/R/F1、不校验 anchor，避免拿空
+  candidates 制造假 FN/假 FP。旧 dump 残留的候选字段忽略、不崩。
+- 归一化（取 C++ `audit.summary`；不再用 truth 现场算 `unexplained_ink_rate_truth`）：
+  - `unexplained_ink_rate`：残差 ink /（残差+已解释符号 ink）；
+  - `explained_coverage`：已解释符号 ink /（残差+符号 ink）；
+  - `site_rate_per_100_symbols`、`attachment_ratio`：候选/site 删除后保留的 summary 字段，恒 0。
+- 历史口径（label-aware/legacy raw P/R/F1、by_label、anchor）随 candidate pipeline 一起删除；
+  truth 文件保留在仓库仅作历史记录与 reanchor 工具输入。
 
 stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集合匹配，不依赖序号；
 `row_precision/row_recall/row_f1`（duplicate+merged+covered micro 命中）、`merge_precision`
@@ -452,9 +452,10 @@ stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集�
 `unique_rows_actual vs expected`、`duplicate_leakage`（同一 observation 被多条 output row 复用），
 并给每 relation 的 expected/detected/matched/missing/extra。
 
-聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` 的 label-aware/legacy-raw
-micro P/R/F1 与归一化均值；每行报告都带 `truth_sha256` / `dump_sha256`（holdout 报告必须显示，
-用来确认比较的是同一份 detection dump 与同一版 truth）。
+聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` 的 stitch micro row P/R/F1；
+audit 只聚合 `units` 与归一化均值（不再有 label-aware/legacy raw micro P/R/F1）；每行报告都带
+`truth_sha256` / `dump_sha256`（holdout 报告必须显示，用来确认比较的是同一份 detection dump
+与同一版 truth）。
 
 - `--split dev|holdout|all` 先按 `DEV_UNITS`/`HOLDOUT_UNITS` 过滤再评估；两清单显式互斥
   （模块加载时断言 `DEV ∩ HOLDOUT = ∅`），默认单元清单 = holdout + dev 去重；报告头/JSON 给
@@ -463,7 +464,7 @@ micro P/R/F1 与归一化均值；每行报告都带 `truth_sha256` / `dump_sha2
   `row_partial_covered` / `row_partial_unmerged`；结构化坐标字段可用时直接读取），旧 dump 无 code
   时才回退 message 文本正则，避免 message 夹带其它关系字样时归错类。
 
-### 6.4 baseline（当前实现，dump_root=`build/tmp/eval_runs`，exe mtime 2026-11-29 14:32，schema 见各 dump）
+### 6.4 baseline（历史记录：候选评分已随 P2-8 删除；dump_root=`build/tmp/eval_runs`，exe mtime 2026-11-29 14:32，schema 见各 dump）
 
 | unit | domain | split | audit tp/fp/fn | audit P/R/F1 | unexplained_ink | site/100sym | attachment | explained_cov | stitch row P/R | merge P | unmerged ok | unique rows |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
@@ -689,17 +690,26 @@ da_shi 仍是主 holdout。后续扩 truth 时优先把 unknown 逐条人工判�
 
 
 
-### 6.4.5 audit 只保留像素覆盖率统计（task-80）
+### 6.4.5 audit 只保留像素覆盖率统计（task-80）与 candidate 兼容壳删除（P2-8）
 
-C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidates` 恒空，
-`summary.candidates_removed=true`、`candidate_total/site_rate=0`），只保留
-`explained_coverage`/`unexplained_ink_rate`/`mask_coverage_*`/`residual_ink_pixels` 等像素统计。
+C++ audit 已删除 uncovered candidate/site 检测（task-80），只保留 `explained_coverage`/
+`unexplained_ink_rate`/`mask_coverage_*`/`residual_ink_pixels` 等像素统计。P2-8 进一步删除
+候选兼容壳：`ResidualCandidate`、`CoverageAudit::candidates`、`CoverageMetrics::candidates_removed`、
+`ResidualGuess`/`residual_guess_name` 从 API 删除；`audit.json` 不再输出 `cells[].candidates`、
+`summary.cells_with_candidates`/`candidate_total`、`metrics.candidates_removed`
+（`schema_version` 仍为 1，只删恒空/恒 true 字段；见 `docs/spec/measure_spec.md` §5）。
 影响：
-- `eval_harness` 遇到 `candidates_removed=true` 时把该 unit 的 audit truth 行标
+- CLI `measure.done`/`run.finished` 不再有 `audit_candidates`/`audit_cells_with_candidates`
+  （保留 `audit_warnings`/`audit_skipped`）。
+- assessment 报告不再输出 `audit_candidates`/`audit_cells_with_candidates`/
+  `audit_candidates_by_guess` 列；measure 表列改为 `audit ratio`（`audit_uncovered_ratio_max`），
+  dev-only smoke 表列改为 `audit ratio`（`ratio_max` + `warnings`）。
+- `eval_harness` 仍加载 audit truth，但 audit 行一律
   `skipped=true, reason="audit_candidates_removed"`（`truth_annotations_skipped` 记录被跳过的标注数），
-  **不再计算/报告 site P/R/F1**，避免 candidates 恒空造成的假 FN/假 FP；归一化指标仍输出。
+  不计算/报告 site P/R/F1，也不再校验 anchor；归一化指标仍输出。旧 dump 的候选字段忽略、不崩。
 - assessment 硬门（9/9）不读取 audit candidates/site（只做 smoke/record-only），不受影响；
   da_shi/stay/yuai 的 audit truth 保留在仓库（不修改），仅评估时按 skipped 处理。
+- §6.4/§6.4.1/§6.4.5 M4/§6.4.7 的候选/site P/R 表为历史记录（P2-8 前的运行结果）。
 - 全量 assessment 由 Lead 统一跑复核。
 
 ### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）

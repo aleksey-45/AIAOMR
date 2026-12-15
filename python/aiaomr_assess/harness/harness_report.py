@@ -53,7 +53,7 @@ def _micro(rows: list[dict[str, Any]], tp_key: str, fp_key: str,
 
 
 def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
-    """按 domain / split 聚合（audit label-aware/legacy-raw micro；stitch micro row P/R）。"""
+    """按 domain / split 聚合（audit 归一化均值；stitch micro row P/R）。"""
     groups: dict[str, dict[str, Any]] = {}
 
     def bucket(key: str) -> dict[str, Any]:
@@ -70,24 +70,17 @@ def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
                 target["stitch"].append(result)
     summary: dict[str, Any] = {}
     for key, group in sorted(groups.items()):
-        audit_rows = [row for row in group["audit"] if not row.get("skipped")]
+        audit_rows = group["audit"]
         stitch_rows = [row for row in group["stitch"] if not row.get("skipped")]
         entry: dict[str, Any] = {}
         if audit_rows:
-            label_aware = {
-                **_micro(audit_rows, "tp", "fp_other", "fn"),
+            entry["audit"] = {
                 "units": len(audit_rows),
                 "mean_normalized": {
                     name: _mean([row.get("normalized", {}).get(name)
                                  for row in audit_rows])
                     for name in ("unexplained_ink_rate", "site_rate_per_100_symbols",
                                  "attachment_ratio", "explained_coverage")},
-            }
-            entry["audit"] = label_aware
-            entry["audit_label_aware"] = label_aware
-            entry["audit_legacy_raw"] = {
-                **_micro(audit_rows, "tp", "fp_legacy_raw", "fn"),
-                "units": len(audit_rows),
             }
         if stitch_rows:
             entry["stitch"] = {
@@ -187,57 +180,30 @@ def render_markdown(report: dict[str, Any]) -> str:
              f"- dev units（可调参；`--split dev`）：{report.get('dev_units')}",
              f"- holdout units（只 test、不调参；`--split holdout`）：{report.get('holdout_units')}",
              f"- selected units（本次实际评估）：{report.get('selected_units')}", ""]
-    lines.append("## audit（candidate site P/R/F1 + label-aware/legacy raw + 归一化）")
+    lines.append("## audit（归一化覆盖率；candidate site P/R/F1 已删除）")
     lines.append("")
-    lines.append("| unit | domain | split | truth sha | dump sha | anchor | tp | fp(benign) | "
-                 "fp(unlabeled) | fn | label-aware P | legacy raw P | recall | f1 | "
-                 "unexplained_ink | site/100sym | attachment | explained_cov | by_label |")
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---"
-                 "|---|---|---|")
-    anchor_notes: list[str] = []
+    lines.append("| unit | domain | split | truth sha | dump sha | audit present | skip reason | "
+                 "truth ann skipped | unexplained_ink | site/100sym | attachment | explained_cov |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in report.get("units") or []:
-        if row.get("kind") != "audit" or row.get("skipped"):
+        if row.get("kind") != "audit":
             continue
         normalized = row.get("normalized") or {}
-        anchor = row.get("anchor") or {}
-        if row.get("truth_anchor_stale"):
-            anchor_text = (f"stale:{len(anchor.get('stale_cells') or [])}"
-                           f"+{anchor.get('stale_annotations', 0)}ann")
-        elif anchor.get("validated"):
-            anchor_text = f"ok:{anchor.get('scored_cells')}cells"
-        elif anchor.get("required"):
-            anchor_text = "unvalidated"
-            anchor_notes.append(
-                f"- `{row.get('unit')}` truth 有 anchor 字段但 dump 缺 measure crop："
-                "按旧 cell 计、未校验")
-        else:
-            anchor_text = "legacy"
-        if row.get("truth_anchor_stale"):
-            anchor_notes.append(
-                f"- `{row.get('unit')}` truth_anchor_stale：stale cells="
-                f"{anchor.get('stale_cells')}、stale annotations="
-                f"{anchor.get('stale_annotations')}、lost="
-                f"{anchor.get('lost_annotations')}（跳过，不计 FN/FP）")
         lines.append(
             f"| {row.get('unit')} | {row.get('domain')} | {row.get('split')} | "
             f"{_short(row.get('truth_sha256'))} | {_short(row.get('dump_sha256'))} | "
-            f"{anchor_text} | "
-            f"{row.get('tp')} | {row.get('fp_benign')} | "
-            f"{row.get('unlabeled_candidates')} | {row.get('fn')} | "
-            f"{_fmt(row.get('precision_label_aware'))} | "
-            f"{_fmt(row.get('precision_legacy_raw'))} | "
-            f"{_fmt(row.get('recall'))} | {_fmt(row.get('f1'))} | "
+            f"{'yes' if row.get('audit_present') else 'no'} | "
+            f"{row.get('reason') or '—'} | "
+            f"{row.get('truth_annotations_skipped', '—')} | "
             f"{_fmt(normalized.get('unexplained_ink_rate'))} | "
             f"{_fmt(normalized.get('site_rate_per_100_symbols'))} | "
             f"{_fmt(normalized.get('attachment_ratio'))} | "
-            f"{_fmt(normalized.get('explained_coverage'))} | "
-            f"{row.get('by_label') or {}} |")
+            f"{_fmt(normalized.get('explained_coverage'))} |")
     lines.append("")
-    if anchor_notes:
-        lines.append("anchor 说明（truth 的 measure_crop_sha256 对当前 dump 校验）：")
-        lines.append("")
-        lines.extend(anchor_notes)
-        lines.append("")
+    lines.append("> audit truth 标注在 candidate pipeline 删除后一律 skipped"
+                 "（`reason=audit_candidates_removed`），不计算 site P/R/F1；"
+                 "`truth_annotations_skipped` 记录被跳过的标注数，归一化列取 audit.summary。")
+    lines.append("")
     lines.append("## stitch（V row-mode）")
     lines.append("")
     lines.append("| unit | split | truth sha | dump sha | assembly | row P | row R | "
@@ -257,27 +223,25 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{row.get('unique_rows_actual')}/{row.get('unique_rows_expected')} | "
             f"{leakage.get('leakage', '—')} |")
     lines.append("")
-    lines.append("## 聚合（micro；label-aware + legacy raw）")
+    lines.append("## 聚合（audit 归一化均值；stitch micro row P/R）")
     lines.append("")
-    lines.append("| group | audit label-aware P | audit legacy raw P | audit R | audit F1 | "
-                 "stitch row P | stitch row R |")
-    lines.append("|---|---|---|---|---|---|---|")
+    lines.append("| group | audit units | unexplained_ink | site/100sym | attachment | "
+                 "explained_cov | stitch row P | stitch row R |")
+    lines.append("|---|---|---|---|---|---|---|---|")
     for key, entry in (report.get("aggregate") or {}).items():
-        audit = entry.get("audit_label_aware") or entry.get("audit") or {}
-        raw = entry.get("audit_legacy_raw") or {}
+        audit = entry.get("audit") or {}
+        mean = audit.get("mean_normalized") or {}
         stitch = entry.get("stitch") or {}
-        lines.append(f"| {key} | {_fmt(audit.get('precision'))} | "
-                     f"{_fmt(raw.get('precision'))} | "
-                     f"{_fmt(audit.get('recall'))} | {_fmt(audit.get('f1'))} | "
+        lines.append(f"| {key} | {audit.get('units', '—')} | "
+                     f"{_fmt(mean.get('unexplained_ink_rate'))} | "
+                     f"{_fmt(mean.get('site_rate_per_100_symbols'))} | "
+                     f"{_fmt(mean.get('attachment_ratio'))} | "
+                     f"{_fmt(mean.get('explained_coverage'))} | "
                      f"{_fmt(stitch.get('precision'))} | "
                      f"{_fmt(stitch.get('recall'))} |")
     lines.append("")
-    lines.append("> 匹配口径：audit truth 按 bbox IoU≥0.3 或 content（guess+area+中心距≤60px）；"
-                 "不依赖候选序号，允许部分标注。label-aware P 的 FP 只算 matched 的非 true_miss/"
-                 "benign 标注；benign/unknown/未标注候选只进 legacy raw P 的 FP。"
-                 "归一化列取 C++ audit.summary（缺失时 truth 现场算 unexplained_ink_rate_truth）。"
-                 "holdout 单元（da_shi）不得用于调阈值；truth sha/dump sha 用于确认比较的是同一份"
-                 "detection dump 与 truth。")
+    lines.append("> audit 归一化列取 C++ audit.summary；holdout 单元（da_shi）不得用于调阈值；"
+                 "truth sha/dump sha 用于确认比较的是同一份 detection dump 与 truth。")
     return "\n".join(lines) + "\n"
 
 

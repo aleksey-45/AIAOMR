@@ -42,14 +42,10 @@ from ..staff import rests as rests_mod
 from . import measure_expected as measure_expected_loader
 from .measure_audit import (
     _audit_metrics,
-    _normalize_audit_candidate,
     audit_summary,
     load_audit_dump,
 )
 from .measure_common import (
-    AUDIT_CANDIDATES_BASELINE,
-    AUDIT_GUESSES,
-    AUDIT_SCHEMA_VERSION,
     DEFAULT_THRESHOLDS,
     GATE_METRICS,
     RECORD_METRICS,
@@ -93,13 +89,12 @@ from .measure_metrics import (
 )
 
 __all__ = [
-    "AUDIT_CANDIDATES_BASELINE", "AUDIT_GUESSES", "AUDIT_SCHEMA_VERSION", "DEFAULT_THRESHOLDS", "GATE_METRICS", "RECORD_METRICS",
+    "DEFAULT_THRESHOLDS", "GATE_METRICS", "RECORD_METRICS",
     "SCHEMA_LEGACY", "SCHEMA_TAB", "STATUS_ERROR", "STATUS_FAIL", "STATUS_PASS", "STATUS_PENDING",
     "STATUS_RECORD", "AuditDump", "AuditDumpError", "MeasureDump", "MeasureDumpError", "ThresholdError", "_as_dict",
     "_as_list", "_audit_metrics", "_check_crops", "_deterministic", "_fatal_free", "_metric",
-    "_normalize_abstain", "_normalize_audit_candidate", "_normalize_columns", "_normalize_measure", "_normalize_slide", "_normalize_tab_note",
+    "_normalize_abstain", "_normalize_columns", "_normalize_measure", "_normalize_slide", "_normalize_tab_note",
     "_prf_multiset", "_read_json", "_slide_entries", "actual_tab_cells", "audit_summary", "canonical_digest",
     "evaluate_measure", "expected_tab_cells", "load_audit_dump", "load_measure_dump", "load_measure_thresholds", "measure_expected_loader",
     "rests_mod", "skeleton_mod", "smoke_measure_dump",
 ]
-

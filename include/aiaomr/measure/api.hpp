@@ -307,24 +307,6 @@ struct StaffSymbols {
 };
 
 // 残差墨迹审计（运行时覆盖自检）：只报告“检出符号解释不了的墨迹”，不猜音符、不补音。
-// guess 只是形状粗判（供人工/下游分派），不参与任何识别判定。
-enum class ResidualGuess {
-    kHead,     // 符头形状（实心椭圆）
-    kRest,     // 休止形状（细/横向字形、全休止粗条）
-    kTabDigit, // TAB 行里的数字形状
-    kOther,    // 其它（beam/连音弧/UI 残留等）
-};
-std::string_view residual_guess_name(ResidualGuess guess);
-
-struct ResidualCandidate {
-    common::Rect box;      // 裁片像素坐标
-    int area{0};           // 残差连通域面积（像素）
-    double ink_ratio{0.0}; // 连通域墨迹像素 / bbox 面积（0..1）
-    ResidualGuess guess{ResidualGuess::kOther};
-    // 审计标签（v3 M1，只影响展示/统计，不删除 site）：
-    // edge_clipped / known_unsupported / structural / text_like。
-    std::vector<std::string> labels;
-};
 
 // 归一化审计指标（task-36）：分母只用内容墨迹/已检符号数，避免整页像素/分辨率影响。
 struct CoverageMetrics {
@@ -351,17 +333,11 @@ struct CoverageMetrics {
     int residual_components{0};
     int site_count{0};
     int detected_symbol_count{0};
-    // task-80：uncovered candidate/site 检测已删除，候选相关指标恒为 0；此标志供
-    // audit.json/评估识别“本版 audit 只做 mask/覆盖率统计”，避免把 0 候选误当 0 漏检。
-    bool candidates_removed{true};
 };
 
 struct CoverageAudit {
     int index{0};                    // 显示格 index
     double uncovered_ink_ratio{0.0}; // 残差墨迹 / 有效字形墨迹（0..1）
-    // task-80 起恒为空：uncovered candidate 检测已删除，仅保留结构兼容；
-    // 像素级统计见 metrics/uncovered_ink_ratio。
-    std::vector<ResidualCandidate> candidates;
     std::vector<Warning> warnings;
     CoverageMetrics metrics; // 归一化指标（只读观测）
 };
@@ -730,6 +706,7 @@ common::Result<void> dump_rests(const MeasureResult& result, const common::DumpO
 
 // 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
 // audit.json（schema_version=1，从 cells 取 audit 子结果、按 index 稳定排序）。
+// P2-8 起不再输出 candidates/candidates_removed/candidate_total/cells_with_candidates。
 common::Json to_json(const CoverageAudit& audit);
 common::Json to_json_audits(const MeasureResult& result);
 

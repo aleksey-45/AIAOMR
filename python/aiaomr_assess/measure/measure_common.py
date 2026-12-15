@@ -52,15 +52,6 @@ SCHEMA_TAB = "tab_columns"
 SCHEMA_LEGACY = "legacy_beats"
 
 
-AUDIT_SCHEMA_VERSION = 1
-
-
-AUDIT_GUESSES = ("head", "rest", "tab_digit", "other")
-
-
-AUDIT_CANDIDATES_BASELINE = 0
-
-
 class ThresholdError(RuntimeError):
     """阈值文件缺失/损坏/缺键/类型非法（不允许静默回退 DEFAULT_*；退出码 2）。"""
 

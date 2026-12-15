@@ -300,20 +300,23 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
 - `audit.json`（残差墨迹覆盖审计，schema_version=1，只读观测，不参与判定）：
   v3 M5（task-80，用户决策）：**只保留 mask/覆盖率像素统计，删除 uncovered 候选检测**。
+  P2-8 起删除候选兼容壳：`ResidualCandidate`、`CoverageAudit::candidates`、
+  `CoverageMetrics::candidates_removed`、`ResidualGuess`/`residual_guess_name` 均已从 API 删除；
+  audit.json 不再输出 `cells[].candidates`、`summary.cells_with_candidates`、
+  `summary.candidate_total`、`metrics.candidates_removed`（旧字段已删除，读取方需容忍缺失；
+  `schema_version` 仍为 1，本次只删恒空/恒 true 字段）。
   `{schema_version:1, layer:"measure", cells[{index, uncovered_ink_ratio,
-  candidates: []  // 恒空，仅为结构兼容
-  , warnings[{code,message,where}], metrics{unexplained_ink_rate,site_rate_per_100_symbols:0,
+  warnings[{code,message,where}], metrics{unexplained_ink_rate,site_rate_per_100_symbols:0,
   attachment_ratio:0,explained_coverage,mask_coverage{hard,soft,symbol,ui,header},
   site_area_deg2_median:0,p90:0,residual_ink_pixels,symbol_ink_pixels,attachment_components:0,
   residual_components,site_count:0,detected_symbol_count,clipped_rate:0,mask_undercover_rate,
-  by_label:{},suppressed_by:{},candidates_removed:true}}],
-  summary{cells,cells_with_candidates:0,candidate_total:0,warning_total,sites_total:0,
+  by_label:{},suppressed_by:{}}}],
+  summary{cells,warning_total,sites_total:0,
   detected_symbols_total,unexplained_ink_rate,site_rate_per_100_symbols:0,attachment_ratio:0,
   explained_coverage,mask_coverage_mean{...},residual_ink_pixels,symbol_ink_pixels,
-  attachment_components_total:0,residual_components_total,candidates_removed:true}}`。
-  `candidates_removed=true` 供评估识别“本版 audit 不做候选检测”，避免把 0 候选当 0 漏检；
-  `site_rate/attachment/site_area/clipped/by_label/suppressed_by` 等字段保留为 0/空（additive 兼容，
-  schema_version 仍为 1，旧读取方按旧字段仍可工作）。
+  attachment_components_total:0,residual_components_total}}`。
+  `site_rate/attachment/site_area/clipped/by_label/suppressed_by` 等字段保留为 0/空（其余字段
+  不动，schema_version 仍为 1；读 candidates 相关旧字段的读取方需容忍缺失）。
   **已删除的实现**（task-80 之前 v3 M1–M4）：残差 fragment 生成、局部二次复核 reason/score、
   label（structural/text_like/edge_clipped/known_unsupported/attachment）、site 聚合与
   候选截断、attachment/abstain 的候选解释、`residual_*` warning 明细。
@@ -352,7 +355,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   同源，rejected/diagnostic 既不进 mask 也不计数。
   summary 保留 raw total（`residual_ink_pixels`/`symbol_ink_pixels`/`residual_components_total`/
   `detected_symbols_total`）与聚合归一化值（`unexplained_ink_rate`/`explained_coverage`/
-  `mask_coverage_mean`），以及 `candidates_removed:true`/`candidate_total:0`。
+  `mask_coverage_mean`）；不再含 `candidates`/`candidates_removed`/`candidate_total`/
+  `cells_with_candidates`（P2-8 删除）。
   warning 码：`uncovered_ink`（像素比例超 `AuditOptions.min_uncovered_ratio`，`where=null`）、
   `mask_blindspot`（mask 覆盖异常：symbol>60% 有效墨迹或 total>90%，message 带 hard/soft/
   symbol/ui/header 覆盖率）、`audit_unsupported`（空 crop/deg 非法）、`audit_failed`、

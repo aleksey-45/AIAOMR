@@ -76,21 +76,6 @@ def domain_of(unit_manifest: dict[str, Any] | None,
     return "V_video"
 
 
-def _iou(left: list[int], right: list[int]) -> float:
-    if len(left) != 4 or len(right) != 4:
-        return 0.0
-    x0 = max(left[0], right[0])
-    y0 = max(left[1], right[1])
-    x1 = min(left[2], right[2])
-    y1 = min(left[3], right[3])
-    if x1 <= x0 or y1 <= y0:
-        return 0.0
-    inter = (x1 - x0) * (y1 - y0)
-    area_left = max(1, (left[2] - left[0]) * (left[3] - left[1]))
-    area_right = max(1, (right[2] - right[0]) * (right[3] - right[1]))
-    return inter / float(area_left + area_right - inter)
-
-
 def _ratio(numerator: int, denominator: int) -> float | None:
     return (numerator / denominator) if denominator else None
 
