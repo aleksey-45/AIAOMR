@@ -1,0 +1,411 @@
+"""C3 协议脚本自测（pytest；纯合成小 fixture，不读/不改 assessment 语料真值）。
+
+运行：
+
+    .\\.venv\\Scripts\\python.exe -m pytest tools/assessment/protocols/tests -q
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+PROTO_DIR = Path(__file__).resolve().parents[1]
+if str(PROTO_DIR) not in sys.path:
+    sys.path.insert(0, str(PROTO_DIR))
+
+import ablation  # noqa: E402
+import loo  # noqa: E402
+import report  # noqa: E402
+import sensitivity  # noqa: E402
+import transform  # noqa: E402
+from common import SEED, gate_passes  # noqa: E402
+
+
+def _thresholds() -> dict:
+    return {
+        "values": {
+            "tab_note_f1": 0.95, "fabrication": 0, "measure_coverage": 1.0,
+            "rest_glyph_f1": 0.95, "rest_cell_exact": 0.90,
+            "rest_fabrication": 0, "whole_half_confusion": 0,
+            "rest_tab_clear": 0, "rest_coverage": 1.0, "rest_abstain_rate": 0.05,
+        },
+        "path": "assessment/thresholds.toml", "sha256": "0" * 64,
+    }
+
+
+def _measured(f1=1.0, fab=0, cov=1.0, rest_f1=1.0, rest_exact=1.0,
+              rest_cov=1.0, rest_abstain=0.0) -> dict:
+    return {
+        "tab_note_f1": f1, "fabrication": fab, "measure_coverage": cov,
+        "rest_glyph_f1": rest_f1, "rest_cell_exact": rest_exact,
+        "rest_coverage": rest_cov, "rest_abstain_rate": rest_abstain,
+        "rest_fabrication": 0, "whole_half_confusion": 0, "rest_tab_clear": 0,
+    }
+
+
+def _baseline_record(unit: str, tp=10, fp=0, fn=0, measured=None) -> dict:
+    f1 = 2 * tp / (2 * tp + fp + fn) if (2 * tp + fp + fn) else None
+    return {
+        "unit": unit, "split": "dev",
+        "scores": {
+            "measure": {
+                "available": True, "content_status": "pass", "measured": measured or _measured(),
+                "tab": {"tp": tp, "fp": fp, "fn": fn, "precision": 1.0, "recall": 1.0,
+                        "f1": f1, "actual_new": tp + fp, "expected_new": tp + fn},
+            },
+            "staff": {"status": "pass", "values": {
+                "head_matched": tp, "head_expected": tp, "head_extra": 0,
+                "hollow_matched": 1, "hollow_expected": 1,
+                "counts_mismatch_bars": 0, "accidental_failed": 0}},
+            "audit": {"summary": {"unexplained_ink_rate": 0.01,
+                                  "explained_coverage": 0.99}},
+        },
+    }
+
+
+# ------------------------------ gate / LOO ------------------------------
+
+
+def test_gate_passes_threshold_edges():
+    assert gate_passes(0.95, 0.95, "ge", multiplier=1.0) is True
+    assert gate_passes(0.9025, 0.95, "ge", multiplier=0.95) is True
+    assert gate_passes(0.9024, 0.95, "ge", multiplier=0.95) is False
+    assert gate_passes(1.0, 1.0, "ge", multiplier=1.05) is False
+    assert gate_passes(0, 0, "le", multiplier=1.10) is True
+    assert gate_passes(1, 0, "le", multiplier=0.90) is False
+    assert gate_passes(None, 0.95, "ge") is None
+    with pytest.raises(ValueError):
+        gate_passes(1.0, 1.0, "ne")
+
+
+def test_tab_micro_loo_contribution():
+    baseline = {"dev": [
+        _baseline_record("a", tp=8, fp=2, fn=0),   # P=.8 R=1 F1=.8889
+        _baseline_record("b", tp=10, fp=0, fn=2),  # P=1 R=.8333 F1=.9091
+    ]}
+    result = loo.tab_loo(baseline)
+    assert result["units"] == ["a", "b"]
+    assert result["global"] == {"tp": 18, "fp": 2, "fn": 2,
+                                "precision": 0.9, "recall": 0.9, "f1": 0.9}
+    row_a = result["rows"][0]
+    assert row_a["leave_one_out"]["tp"] == 10
+    assert row_a["leave_one_out"]["f1"] == pytest.approx(20 / 22)
+    assert row_a["leave_one_out"]["f1_delta_vs_global"] == pytest.approx(
+        0.9 - 20 / 22)
+    assert row_a["share"]["tp"] == 8 / 18
+    assert row_a["macro"]["contribution_to_mean_f1"] == pytest.approx(
+        result["macro_mean_f1"] - row_a["macro"]["loo_mean_f1"])
+
+
+def test_staff_loo_micro():
+    baseline = {"dev": [_baseline_record("a", tp=9), _baseline_record("b", tp=11)]}
+    result = loo.staff_loo(baseline)
+    assert result["global"]["head_matched"] == 20
+    assert result["global"]["head_expected"] == 20
+    assert result["rows"][0]["leave_one_out"]["head_matched"] == 11
+    assert result["rows"][0]["contribution"]["head_expected_share"] == 0.45
+
+
+def test_gate_selection_baseline_oracle_vs_global():
+    # 两个单元：a 的 F1=1.0；b 的 F1=0.98 只能承受 k<=1.0。
+    measured_a = _measured(f1=1.0)
+    measured_b = _measured(f1=0.98)
+    baseline = {"dev": [
+        _baseline_record("a", tp=10, measured=measured_a),
+        _baseline_record("b", tp=10, measured=measured_b),
+    ]}
+    result = loo.gate_selection_baseline(baseline, loo._gate_specs(_thresholds()))
+    assert result["units"] == ["a", "b"]
+    # k=1.05: a 过（tab_note 0.9975, coverage 1.05→1.0<1.05 不过！）——两个单元都不过。
+    # 因为 measure_coverage=1.0 在 k>1.0 恒不过，global optimum 只能是 1.00。
+    assert result["global_optimum"]["multiplier"] == 1.00
+    assert result["global_optimum"]["passing_units"] == ["a", "b"]
+    for row in result["loo"]:
+        assert row["selected_multiplier"] == 1.00
+        assert row["held_out_pass"] is True
+        assert row["selection_regret"] == 0
+
+
+def test_gate_selection_loo_detects_unit_regret():
+    # 单元 a 在 k<=1.0 都过，b 只在 k=0.90 过；全局最优为 0.90（两首均过），
+    # 但 LOO 在 a 上训练时按“最近 1.0”选 1.00，b 留出失败 -> regret=1。
+    baseline = {"dev": [
+        _baseline_record("a", tp=10, measured=_measured(f1=1.0)),
+        _baseline_record("b", tp=10, measured=_measured(f1=0.90)),
+    ]}
+    result = loo.gate_selection_baseline(baseline, loo._gate_specs(_thresholds()))
+    assert result["global_optimum"]["multiplier"] == 0.90
+    assert result["global_optimum"]["passing_units"] == ["a", "b"]
+    assert result["per_unit"]["a"]["oracle_multiplier"] == 1.00
+    assert result["per_unit"]["b"]["oracle_multiplier"] == 0.90
+    row = next(item for item in result["loo"] if item["held_out"] == "b")
+    assert row["selected_multiplier"] == 1.00
+    assert row["held_out_pass"] is False
+    assert row["oracle_multiplier"] == 0.90
+    assert row["selection_regret"] == 1
+    assert "a" in result["per_unit_optimum_differs_from_global"]
+
+
+def test_perturbation_robustness_and_selection():
+    def rec(unit, condition, *, available=True, f1=1.0, fab=0):
+        return {
+            "unit": unit, "condition": condition, "role": "dev_measure",
+            "scores": {"measure": ({"available": True,
+                                    "content_status": "pass" if (available and f1 >= 0.95 and fab == 0)
+                                    else "fail",
+                                    "measured": _measured(f1=f1, fab=fab),
+                                    "tab": {"f1": f1}}
+                                  if available else {"available": False})},
+        }
+    perturbation = {"records": [
+        rec("a", "baseline"), rec("a", "c1"), rec("a", "c2", available=False),
+        rec("b", "baseline"), rec("b", "c1", f1=0.5, fab=2), rec("b", "c2"),
+    ]}
+    robustness = loo.robustness_loo(perturbation)
+    assert robustness["per_unit"]["a"]["conditions_total"] == 2
+    assert robustness["per_unit"]["a"]["measured"] == 1
+    assert robustness["per_unit"]["a"]["crashes_or_unmeasured"] == 1
+    assert robustness["per_unit"]["a"]["gate_pass_rate_all"] == 0.5
+    assert robustness["per_unit"]["b"]["gate_failures"] == 1
+    selection = loo.gate_selection_perturbation(
+        perturbation, loo._gate_specs(_thresholds()))
+    assert selection["units"] == ["a", "b"]
+    # b 的 c1 在 0.90 下 F1=0.5 仍远低于 0.855 且 fab=2>0，所以 k 调整不改变结果。
+    assert selection["global_optimum"]["multiplier"] == 1.00
+    assert selection["global_optimum"]["passed"] == 4
+    assert selection["global_optimum"]["records"] == 6
+    assert len(selection["loo"]) == 2
+
+
+# ------------------------------ sensitivity ------------------------------
+
+
+def test_sensitivity_zero_invariant_and_surface():
+    baseline = {"dev": [
+        _baseline_record("a", measured=_measured(f1=1.0)),
+        _baseline_record("b", measured=_measured(f1=0.96)),
+    ]}
+    result = sensitivity.compute_sensitivity(baseline, None, _thresholds())
+    assert result["self_check"]["composite_at_1.0_matches_content_status"] is True
+    zero_gate = result["gates"]["fabrication"]
+    assert zero_gate["zero_threshold"] is True
+    assert zero_gate["invariant_to_multiplier"] is True
+    assert zero_gate["baseline"]["pass_count"] == {
+        "0.90": 2, "0.95": 2, "1.00": 2, "1.05": 2, "1.10": 2}
+    coverage = result["gates"]["measure_coverage"]
+    # threshold=1.0, value=1.0：k=1.05/1.10 时均不过。
+    assert coverage["baseline"]["pass_count"]["1.05"] == 0
+    assert coverage["baseline"]["pass_count"]["0.95"] == 2
+    assert result["algorithm_thresholds"]["status"] == "listed_not_measured"
+    assert result["algorithm_thresholds"]["measured"] is False
+
+
+# ------------------------------ ablation ------------------------------
+
+
+def test_aggregate_trace_entries_and_accept_reject():
+    entries = [
+        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 3,
+         "passed": True, "rescue": True, "budget_per_page": 10, "truth": "tp",
+         "accepted": True},
+        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 4,
+         "passed": True, "rescue": True, "truth": "fp", "accepted": True},
+        {"rule_id": "head.solid_wz", "target": "head", "page": 1, "cell": 5,
+         "passed": False, "truth": "fn", "accepted": False},
+    ]
+    rules = ablation.aggregate_trace_entries(entries)
+    rule = rules["head.solid_wz"]
+    assert rule["attempts"] == 3
+    assert rule["hits"] == 2
+    assert rule["hit_rate"] == pytest.approx(2 / 3)
+    assert rule["pages"] == [0, 1]
+    assert rule["page_count"] == 2
+    assert rule["cell_count"] == 3
+    assert rule["budget_per_page"] == 10
+    assert rule["budget_total_observed"] == 20
+    ar = ablation._accept_reject(entries)
+    assert ar["executed"] is True
+    assert ar["before"] == {"tp": 1, "fp": 1, "fn": 1}
+    # tp 被翻 reject 后转为漏检；被翻 reject 的 fp 只减少 fp；原本未接受的 fn 保持不变。
+    assert ar["after"] == {"tp": 0, "fp": 0, "fn": 2}
+    assert ar["delta"] == {"tp": -1, "fp": -1, "fn": 1}
+
+
+def test_aggregate_rule_table_row():
+    entries = [{"rule_id": "rest.wzncc", "target": "rest", "attempts": 5,
+                "hits": 2, "pages": [0, 1], "cells": 4, "budget_per_page": 3}]
+    rules = ablation.aggregate_trace_entries(entries)
+    assert rules["rest.wzncc"]["attempts"] == 5
+    assert rules["rest.wzncc"]["hits"] == 2
+    assert rules["rest.wzncc"]["page_count"] == 2
+    assert rules["rest.wzncc"]["cell_count"] == 4
+    assert rules["rest.wzncc"]["budget_total_observed"] == 6
+
+
+def test_scan_dump_and_ablation_unavailable(tmp_path):
+    dump = tmp_path / "dump"
+    (dump / "staff").mkdir(parents=True)
+    (dump / "skeleton").mkdir(parents=True)
+    (dump / "measure").mkdir(parents=True)
+    (dump / "skeleton" / "skeleton.json").write_text(json.dumps({
+        "systems": [{"index": 0, "page": 0}, {"index": 1, "page": 1}],
+        "measures": [{"index": 3, "system": 1}],
+    }), encoding="utf-8")
+    (dump / "staff" / "staff.json").write_text(json.dumps({"cells": [
+        {"index": 3, "evidence": [
+            {"kind": "notehead_score", "label": "raw=0.60 wz=0.58"}]},
+    ]}), encoding="utf-8")
+    probe = ablation.scan_dump(dump)
+    assert probe["rescue_evidence"]["evidence_count"] == 1
+    assert probe["rescue_evidence"]["cells"] == 1
+    assert probe["rescue_evidence"]["pages"] == [1]
+    assert probe["trace_files"] == []
+    baseline = {"dev": [{"unit": "synthetic_unit", "split": "dev",
+                         "out_dir": str(tmp_path), "scores": {
+                             "measure": {"rest_ablation": "unavailable (no-op)"},
+                             "staff": {"values": {"head_matched": 1}}}}],
+                "holdout": []}
+    result = ablation.run_ablation(baseline=baseline, out_root=tmp_path, verbose=False)
+    assert result["status"] == "unavailable"
+    assert result["executed"] is False
+    assert result["trace_presence"]["present"] is False
+    assert result["rescue_markers_observed"]["total_evidence_count"] == 1
+    assert result["rest_ablation"]["values"]["synthetic_unit"] == "unavailable (no-op)"
+    assert result["accept_reject_tp_fp_fn"]["executed"] is False
+    assert result["budget"]["executed"] is False
+
+
+def test_ablation_consumes_explicit_trace(tmp_path):
+    trace = tmp_path / "decision_trace.json"
+    trace.write_text(json.dumps({"rules": [
+        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 3,
+         "passed": True, "rescue": True, "budget_per_page": 4, "truth": "tp",
+         "accepted": True},
+    ]}), encoding="utf-8")
+    baseline = {"dev": [], "holdout": []}
+    result = ablation.run_ablation(baseline=baseline, out_root=tmp_path,
+                                   traces=[str(trace)], verbose=False)
+    assert result["status"] == "executed"
+    assert result["rules"]["head.solid_wz"]["hits"] == 1
+    assert result["accept_reject_tp_fp_fn"]["executed"] is True
+    assert result["accept_reject_tp_fp_fn"]["before"]["tp"] == 1
+
+
+# ------------------------------ transforms ------------------------------
+
+
+def _dot_image(mode="RGB"):
+    image = Image.new(mode, (64, 48), (255, 255, 255) if mode == "RGB" else 255)
+    fill = (0, 0, 0) if mode == "RGB" else 0
+    ImageDraw.Draw(image).rectangle((20, 10, 24, 14), fill=fill)
+    return image
+
+
+def test_shift_and_crop_geometry():
+    image = _dot_image()
+    x_shifted, _ = transform.apply_condition(
+        image, transform.CONDITION_BY_NAME["shift_x_p8"], seed=1, unit_id="t", page_index=0)
+    assert x_shifted.size == image.size
+    xs = np.where(np.asarray(x_shifted.convert("L")) < 128)[1]
+    assert round(float(xs.mean())) == 30  # 原 centroid 22，右移 8
+    y_shifted, _ = transform.apply_condition(
+        image, transform.CONDITION_BY_NAME["shift_y_p8"], seed=1, unit_id="t", page_index=0)
+    ys = np.where(np.asarray(y_shifted.convert("L")) < 128)[0]
+    assert round(float(ys.mean())) == 20  # 原 centroid 12，下移 8
+    cropped, _ = transform.apply_condition(
+        image, transform.CONDITION_BY_NAME["crop_in_2px"], seed=1, unit_id="t", page_index=0)
+    assert cropped.size == (60, 44)
+    padded, _ = transform.apply_condition(
+        image, transform.CONDITION_BY_NAME["crop_out_2px"], seed=1, unit_id="t", page_index=0)
+    assert padded.size == (68, 52)
+    scaled, _ = transform.apply_condition(
+        image, transform.CONDITION_BY_NAME["scale_070"], seed=1, unit_id="t", page_index=0)
+    assert scaled.size == (45, 34)
+
+
+def test_noise_is_deterministic_per_seed_and_page():
+    image = _dot_image()
+    cond = transform.CONDITION_BY_NAME["noise_sigma8"]
+    a, _ = transform.apply_condition(image, cond, seed=SEED, unit_id="u", page_index=0)
+    b, _ = transform.apply_condition(image, cond, seed=SEED, unit_id="u", page_index=0)
+    c, _ = transform.apply_condition(image, cond, seed=SEED, unit_id="u", page_index=1)
+    assert np.array_equal(np.asarray(a), np.asarray(b))
+    assert not np.array_equal(np.asarray(a), np.asarray(c))
+    assert not np.array_equal(np.asarray(a), np.asarray(image))
+
+
+def test_generate_condition_inputs_preserves_source(tmp_path):
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    source = images_dir / "page_001.png"
+    _dot_image("RGBA").convert("RGBA").save(source)
+    before = source.read_bytes()
+    unit = type("U", (), {"unit_id": "toy", "images": [source]})()
+    dest = tmp_path / "derived" / "noise_sigma8"
+    first = transform.generate_condition_inputs(unit, "noise_sigma8", dest, seed=SEED)
+    second = transform.generate_condition_inputs(unit, "noise_sigma8", dest, seed=SEED)
+    assert source.read_bytes() == before
+    assert first["inputs"][0]["output_sha256"] == second["inputs"][0]["output_sha256"]
+    assert first["inputs"][0]["source_sha256"] != first["inputs"][0]["output_sha256"]
+    assert Path(first["images"][0]).is_file()
+    baseline = transform.generate_condition_inputs(unit, "baseline", dest, seed=SEED)
+    assert baseline["images"] == [str(source)]
+    assert baseline["inputs"][0]["source_sha256"] == baseline["inputs"][0]["output_sha256"]
+
+
+def test_jpeg_condition_writes_jpg(tmp_path):
+    source = tmp_path / "page_001.png"
+    _dot_image("RGB").save(source)
+    unit = type("U", (), {"unit_id": "toy", "images": [source]})()
+    result = transform.generate_condition_inputs(
+        unit, "jpeg_q50", tmp_path / "derived" / "jpeg_q50", seed=SEED)
+    output = Path(result["images"][0])
+    assert output.suffix == ".jpg"
+    with Image.open(output) as opened:
+        assert opened.size == (64, 48)
+    assert result["inputs"][0]["source_sha256"] == transform.sha256_file(source)
+
+
+def test_condition_names_and_geometry_flags():
+    names = [item["name"] for item in transform.CONDITIONS]
+    assert len(names) == len(set(names)) == 20
+    assert names[0] == "baseline"
+    for required in ("scale_070", "scale_140", "rotate_p2deg", "rotate_m2deg",
+                     "brightness_m10", "brightness_p10", "contrast_m10", "contrast_p10",
+                     "noise_sigma8", "crop_in_2px", "crop_out_2px", "shift_x_p8",
+                     "jpeg_q80", "jpeg_q50", "screenshot_070_q70"):
+        assert required in transform.CONDITION_BY_NAME
+    for name in ("brightness_m10", "contrast_p10", "noise_sigma8", "jpeg_q50"):
+        assert transform.CONDITION_BY_NAME[name]["geometry_preserving"] is True
+    for name in ("scale_070", "rotate_p2deg", "crop_in_2px", "shift_x_p8"):
+        assert transform.CONDITION_BY_NAME[name]["geometry_preserving"] is False
+    assert "screenshot_070_q70" not in transform.PHOTOMETRIC_CONDITION_NAMES
+    assert "baseline" in transform.PHOTOMETRIC_CONDITION_NAMES
+
+
+# ------------------------------ report ------------------------------
+
+
+def test_render_report_on_minimal_results(tmp_path):
+    for name, payload in {
+        "baseline.json": {"dev": [], "holdout": [], "exe": {}, "git": {}, "seed": SEED},
+        "perturbation.json": {"records": [], "summary": {
+            "records": 0, "units": [], "conditions_used": [], "crashes": [],
+            "gate_failures": [], "baseline_consistency": {"consistent": True}}},
+        "loo.json": {"baseline": {}, "holdout": {}},
+        "sensitivity.json": {"gates": {}, "self_check": {
+            "composite_at_1.0_matches_content_status": True, "mismatches": []},
+            "algorithm_thresholds": {"items": [], "status": "listed_not_measured"}},
+        "ablation.json": {"status": "unavailable", "executed": False},
+    }.items():
+        (tmp_path / name).write_text(json.dumps(payload), encoding="utf-8")
+    text = report.render_report(tmp_path)
+    assert "# C3 pilot 输出摘要" in text
+    assert "## 1. Baseline" in text
+    assert "## 2. 扰动/OOD" in text
+    assert "## 5. 消融" in text

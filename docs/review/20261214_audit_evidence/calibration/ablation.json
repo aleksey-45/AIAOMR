@@ -1,0 +1,350 @@
+{
+  "accept_reject_tp_fp_fn": {
+    "executed": false,
+    "fn": null,
+    "fp": null,
+    "reason": "trace 条目缺少 truth∈{tp,fp,fn} 与 accepted:bool，无法计算 accept→reject 的 TP/FP/FN；不编造",
+    "tp": null
+  },
+  "baseline": "docs/review/20261214_audit_evidence/calibration/baseline.json",
+  "budget": {
+    "executed": false,
+    "note": "当前 C++ 无显式 per-page rescue budget；只能记录 trace 若携带的预算字段",
+    "reason": "trace 中无 budget_per_page 字段"
+  },
+  "executed": false,
+  "explicit_traces": {},
+  "future_contract": {
+    "accepted_trace_shapes": [
+      "list[dict] / {entries|decisions|events:[dict]} 条目含 rule_id、page、cell、passed|accepted|hit|rescue、score、threshold、reason、budget_per_page；",
+      "{rules:[{rule_id, target, attempts, hits, pages, cells, budget_per_page}]} 可直接作为规则命中表；",
+      "若条目含 truth∈{tp,fp,fn} 且 accepted:bool（rescue 布尔），才计算 accept→reject 的 TP/FP/FN 前后变化。"
+    ],
+    "usage": ".\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py --baseline <baseline.json> --out-root build/tmp/c3/pilot --trace <decision_trace.json> --result ablation.json"
+  },
+  "generated_at": "2026-12-15T16:57:56+00:00",
+  "git": {
+    "dirty": true,
+    "dirty_paths": [
+      "M docs/architecture/assessment.md",
+      " M include/aiaomr/measure/api.hpp",
+      " M python/aiaomr_assess/harness/harness_audit.py",
+      " M python/aiaomr_assess/measure/measure_eval.py",
+      " M python/aiaomr_assess/report/report_c6.py",
+      " M src/measure/evidence/rest_dump.cpp",
+      " M src/measure/evidence/staff_dump.cpp",
+      " M src/measure/staff/head/candidate.cpp",
+      " M src/measure/staff/head/head_scan.hpp",
+      " M src/measure/staff/head/hollow.cpp",
+      " M src/measure/staff/head/internal.hpp",
+      " M src/measure/staff/head/scan.cpp",
+      " M src/measure/staff/rest/rest_template.cpp",
+      " M src/measure/staff/rest/rest_template.hpp",
+      " M src/measure/staff/rest/rest_template_match.cpp",
+      " M src/measure/staff/rest/rest_template_match.hpp",
+      " M src/measure/staff/rest/rests.cpp",
+      " M src/measure/staff/symbols/heads.cpp",
+      " M src/measure/staff/symbols/merge.cpp",
+      " M src/measure/staff/symbols/staff_symbols.cpp",
+      " M src/skeleton/meta/meta.cpp",
+      " M src/skeleton/meta/meta_internal.hpp",
+      " M src/skeleton/meta/meta_shared.cpp",
+      " M src/skeleton/meta/signature_helpers.cpp",
+      "?? docs/review/20261214_audit_evidence/calibration/",
+      "?? docs/spec/calibration_registry.md",
+      "?? python/aiaomr_assess/measure/measure_trace.py",
+      "?? python/aiaomr_assess/tests/test_measure_trace.py",
+      "?? src/measure/evidence/trace_json.hpp",
+      "?? src/measure/tests/unit/test_decision_trace.cpp",
+      "?? src/skeleton/tests/unit/detect_band_header_test.cpp",
+      "?? tools/assessment/protocols/",
+      "?? tools/calibration_registry.json",
+      "?? tools/calibration_registry.py",
+      "?? tools/check_calibration_registry.py",
+      "?? tools/tests/test_calibration_registry.py"
+    ],
+    "head": "942954197e7b3009936c0b8c0fd8fab184815877"
+  },
+  "kind": "c3_ablation",
+  "probe_roots": "build/tmp/c3/pilot",
+  "reason": "本次 exe 的 dump 未出现 decision_trace/rule_id/rescue_kind；B6 task-48 的 trace 尚未进入构建（exe 为 HEAD 9429541 构建，工作树 WIP 未编入）。无可归属到规则的 accept→reject/TP/FP/FN 与每页预算，未编造；仅记录 dump 中真实存在的 da_shi notehead_score rescue 标记（38 个，无 staff truth）与 rest_ablation 字符串。",
+  "rescue_markers_observed": {
+    "note": "only rescued heads emit notehead_score evidence (heads.cpp); no per-rule rule_id; 无 staff truth 的 da_shi 不能算 TP/FP/FN",
+    "staff_truth_units_with_rescue": [],
+    "total_evidence_count": 38,
+    "units": {
+      "da_shi_sui_xiong_kou": {
+        "cell_counts": {
+          "3": 1,
+          "8": 1,
+          "9": 1,
+          "17": 1,
+          "21": 2,
+          "30": 1,
+          "33": 1,
+          "34": 1,
+          "37": 1,
+          "38": 1,
+          "41": 1,
+          "42": 1,
+          "53": 1,
+          "54": 1,
+          "57": 2,
+          "58": 1,
+          "64": 1,
+          "67": 1,
+          "71": 1,
+          "72": 1,
+          "75": 1,
+          "79": 1,
+          "80": 1,
+          "81": 1,
+          "87": 1,
+          "88": 2,
+          "91": 2,
+          "96": 1,
+          "102": 5,
+          "147": 1
+        },
+        "cells": 30,
+        "evidence_count": 38,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {
+          "0": 3,
+          "1": 2,
+          "12": 1,
+          "2": 5,
+          "3": 4,
+          "4": 2,
+          "5": 5,
+          "6": 4,
+          "7": 3,
+          "8": 1
+        },
+        "pages": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12
+        ]
+      }
+    }
+  },
+  "rest_ablation": {
+    "reason": "C++ 只跑单一 rest 版本；rests.json 无 annotation variant（A0/A1 对照不存在）",
+    "status": "unavailable",
+    "values": {
+      "hanabi": "unavailable (template matcher is no-op)",
+      "kletka": "unavailable (template matcher is no-op)",
+      "night_dancer": "unavailable (template matcher is no-op)",
+      "old_man_and_sea": "unavailable (template matcher is no-op)"
+    }
+  },
+  "rules": {},
+  "schema_version": 1,
+  "seed": 20261214,
+  "status": "unavailable",
+  "trace_presence": {
+    "explicit_trace_inputs": [],
+    "present": false,
+    "trace_file_count": 0,
+    "trace_files": [],
+    "trace_keys": []
+  },
+  "units": {
+    "da_shi_sui_xiong_kou": {
+      "evidence_kinds": {
+        "notehead_score": 38
+      },
+      "has_staff_truth": false,
+      "rescue_evidence": {
+        "cell_counts": {
+          "3": 1,
+          "8": 1,
+          "9": 1,
+          "17": 1,
+          "21": 2,
+          "30": 1,
+          "33": 1,
+          "34": 1,
+          "37": 1,
+          "38": 1,
+          "41": 1,
+          "42": 1,
+          "53": 1,
+          "54": 1,
+          "57": 2,
+          "58": 1,
+          "64": 1,
+          "67": 1,
+          "71": 1,
+          "72": 1,
+          "75": 1,
+          "79": 1,
+          "80": 1,
+          "81": 1,
+          "87": 1,
+          "88": 2,
+          "91": 2,
+          "96": 1,
+          "102": 5,
+          "147": 1
+        },
+        "cells": 30,
+        "evidence_count": 38,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {
+          "0": 3,
+          "1": 2,
+          "12": 1,
+          "2": 5,
+          "3": 4,
+          "4": 2,
+          "5": 5,
+          "6": 4,
+          "7": 3,
+          "8": 1
+        },
+        "pages": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          12
+        ]
+      },
+      "split": "holdout",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "hanabi": {
+      "evidence_kinds": {},
+      "has_staff_truth": true,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "dev",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "kletka": {
+      "evidence_kinds": {},
+      "has_staff_truth": true,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "dev",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "night_dancer": {
+      "evidence_kinds": {},
+      "has_staff_truth": true,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "dev",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "old_man_and_sea": {
+      "evidence_kinds": {},
+      "has_staff_truth": true,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "dev",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "staff_gallery": {
+      "evidence_kinds": {
+        "notehead_flat_shape": 4
+      },
+      "has_staff_truth": true,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "dev",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "stay_with_me": {
+      "evidence_kinds": {
+        "notehead_off_staff": 2
+      },
+      "has_staff_truth": false,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "holdout",
+      "trace_files": [],
+      "trace_keys": []
+    },
+    "yuai": {
+      "evidence_kinds": {},
+      "has_staff_truth": false,
+      "rescue_evidence": {
+        "cell_counts": {},
+        "cells": 0,
+        "evidence_count": 0,
+        "kind": "notehead_score",
+        "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+        "page_counts": {},
+        "pages": []
+      },
+      "split": "holdout",
+      "trace_files": [],
+      "trace_keys": []
+    }
+  }
+}

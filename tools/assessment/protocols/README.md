@@ -1,0 +1,161 @@
+# C3 评估协议脚本（LOO / 扰动 / 消融 / 敏感性）
+
+本目录是 `docs/plan/20261214_architecture_algorithm_plan.md` C3 的**协议脚本与 pilot 工具**。
+只读生产代码、生产阈值与 assessment 门槛；不跑真实网络（`--class` class-hint 跳过 AI）；
+扰动输入只从 `assessment/` 原图派生到 `build/tmp/c3/`；不合成页、不改原图、不 commit。
+
+结果与解读见 `docs/review/20261214_audit_evidence/calibration/`（README + `pilot_summary.md` +
+`baseline.json` / `perturbation.json` / `loo.json` / `sensitivity.json` / `ablation.json` /
+`manifest.json`）。原始 dump/扰动图在 `build/tmp/c3/pilot/`（生成物，不入库）。
+
+## 本次实际 pilot（2026-12-16，截断）
+
+- baseline：5 dev（kletka、night_dancer、old_man_and_sea、staff_gallery、hanabi）+ 3 holdout
+  （da_shi、stay_with_me、yuai）全部完成。
+- 扰动：仅完成 **52 records** —— kletka 20/20 条件、night_dancer 20/20 条件、
+  old_man_and_sea 12 条件（baseline + scale×4 + rotate×2 + brightness×2 + contrast×2 +
+  noise_sigma8）；按 lead 收尾要求停止扩量，**hanabi / staff_gallery / da_shi 扰动未跑**，
+  old_man 余 8 条件未跑。结果由 `perturb.py --finalize-partial` 从
+  `build/tmp/c3/pilot/perturbation.partial.json` 固化（`partial=true`，不伪造缺失 record）。
+- 分析：`pilot.py --steps sensitivity loo ablation report manifest`（不跑 baseline/扰动 CLI）。
+- **`pilot.py --resume` 会继续跑缺失 record**（复用同 exe sha 的已完成 record）；只想重算分析时
+  用 `--steps sensitivity loo ablation report manifest`。完整重跑：清空 `build/tmp/c3/pilot` 后运行
+  `pilot.py`（不加 `--resume`）。
+
+## 固定命令（仓库根，必须用 `.venv`）
+
+```powershell
+# 1) baseline（当前 exe，逐单元跑 measure；5 dev + 3 holdout）
+.\.venv\Scripts\python.exe tools/assessment/protocols/baseline.py `
+    --out-root build/tmp/c3/pilot `
+    --result docs/review/20261214_audit_evidence/calibration/baseline.json
+
+# 2) 扰动/OOD（计划 109 条记录；本次 pilot 只跑完 52 条后停止，见上一节）
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --out-root build/tmp/c3/pilot `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+# 中断后可加 --resume 复用同一 exe 已完成 record（out_dir 存在且 exit_code 非 None；timeout 重跑）
+# 只固化已完成的 partial（不跑 CLI）：
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py --finalize-partial `
+    --out-root build/tmp/c3/pilot `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+
+# 3) 敏感性（门槛 ±5%/±10%，只读 thresholds.toml）
+.\.venv\Scripts\python.exe tools/assessment/protocols/sensitivity.py `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json `
+    --result docs/review/20261214_audit_evidence/calibration/sensitivity.json
+
+# 4) LOO（逐曲贡献 + 逐曲最优 vs 全局最优）
+.\.venv\Scripts\python.exe tools/assessment/protocols/loo.py `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json `
+    --result docs/review/20261214_audit_evidence/calibration/loo.json
+
+# 5) 消融探测（当前 exe 无 B6 trace → 明确 unavailable/仅观测）
+.\.venv\Scripts\python.exe tools/assessment/protocols/ablation.py `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --out-root build/tmp/c3/pilot `
+    --result docs/review/20261214_audit_evidence/calibration/ablation.json
+
+# 6) 摘要（读取 1–5 的 JSON 生成 pilot_summary.md）
+.\.venv\Scripts\python.exe tools/assessment/protocols/report.py `
+    --results-dir docs/review/20261214_audit_evidence/calibration `
+    --out docs/review/20261214_audit_evidence/calibration/pilot_summary.md
+
+# 一键编排（same defaults；manifest.json 记录命令/hash/耗时/退出码）
+.\.venv\Scripts\python.exe tools/assessment/protocols/pilot.py --resume
+# 只重算分析/摘要/manifest（复用现有 baseline.json + perturbation.json，不跑 CLI）：
+.\.venv\Scripts\python.exe tools/assessment/protocols/pilot.py `
+    --steps sensitivity loo ablation report manifest
+# 从零全量：删除 build/tmp/c3/pilot 后去掉 --resume
+```
+
+脚本退出码：0 = 数据收集/分析完成（单元级 CLI 退出码记录在结果 JSON 的 `run.exit_code`，
+非 0 会进入 `summary.crashes`；不会因模型/算法失败而让脚本伪装成“通过”）；异常/缺输入非 0。
+
+自测（合成小 fixture，不读/改 assessment 语料）：
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tools/assessment/protocols/tests -q
+```
+
+## 文件
+
+| 文件 | 职责 |
+|---|---|
+| `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、harness 封装、崩溃清单、门槛方向判断 |
+| `transform.py` | 20 个固定条件的确定性图像变换 + 噪声种子派生 + 输入 sha/尺寸记录；只写 `build/tmp/c3` |
+| `baseline.py` | 5 dev（GP5 measure/staff truth）+ 3 holdout（audit/stitch 最小 truth）baseline；记录 exe/git/输入 sha/退出码/耗时 |
+| `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；baseline 条件与 `baseline.json` 对拍 |
+| `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
+| `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
+| `ablation.py` | 探测 dump 中 trace/rule_id/rescue 标记；当前 exe 无 trace → unavailable；记录 da_shi 38 个 `notehead_score` rescue 标记与 `rest_ablation`；提供未来 B6 trace 的聚合与显式 `--trace` 入口 |
+| `report.py` | 纯函数渲染 `pilot_summary.md` |
+| `pilot.py` | 一键编排 + `manifest.json`（命令、seed、exe sha、输入/输出 sha、退出码、耗时） |
+| `tests/test_protocols.py` | 17 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、变换确定性/方向/原图不变、报告骨架 |
+
+## 固定条件（`transform.py::CONDITIONS`）
+
+`baseline`、`scale_070/085/115/140`、`rotate_p2deg/m2deg`、`brightness_m10/p10`、
+`contrast_m10/p10`、`noise_sigma8/15`、`crop_in_2px`、`crop_out_2px`、
+`shift_x_p8`、`shift_y_p8`、`jpeg_q80/q50`、`screenshot_070_q70`（共 20）。
+
+- 噪声：`SEED=20261214`，逐页种子 `sha256(f"{seed}|{unit}|{page_index}|{condition}")[:8]`
+  → `numpy.random.default_rng`（PCG64）；同环境同参数重复生成字节一致。
+- 尺寸/裁剪/平移/旋转：PIL；平移为整数像素切片（内容不插值）；旋转/扩边用原图 border 中位色填充；
+  `jpeg_q*` 写真实 `.jpg`（单次编码）；`screenshot_070_q70` 为 0.70x→JPEG q70→解码→放大回原尺寸。
+- `geometry_preserving=True` 的条件（baseline/亮度/对比度/噪声/JPEG）才评像素坐标级 staff truth；
+  几何变换条件（缩放/旋转/裁切/平移/截图压缩）的 staff truth 标 `skipped`，只评 measure 内容指标。
+- 原图 sha 在生成前后核对未变；所有条件输出在 `build/tmp/c3/pilot/perturb_inputs/`。
+
+## 评分与口径
+
+- 评分复用 `aiaomr_assess`：`measure.evaluate_measure`（tab_note_f1/fabrication/
+  measure_coverage/rest_*/crop_ok/fatal_free）、`staff.evaluate`、`audit.json.summary`、
+  harness `evaluate_audit/evaluate_stitch`。本包不重新实现读谱或阈值。
+- `--until measure --dump`（class hint）与 assessment 的 `--until write --dump-level core`
+  在 kletka 对拍时 measure/skeleton/staff/rests/audit dump **逐字节一致**；purify/report.json
+  仅 `duration_ms` 不同。baseline 单跑，`deterministic` 门标 `not_run_single_pass`（报 pending），
+  `content_status` 忽略 deterministic，其余 gate 与 assessment 同口径。
+- LOO：TAB 以 `(cell,string,fret)` 多重集 TP/FP/FN（`evaluate_measure` 同口径）做微平均；
+  staff 以 head/hollow/counts/accidentals 做微平均；贡献 = global − leave-one-out。
+- 逐曲最优 vs 全局最优：全部门槛同乘 k∈{0.90,0.95,1.00,1.05,1.10}；单元通过 = 全部可用门
+  在 k 下通过；global optimum 最大化通过单元数/通过率；逐曲最优 = 该曲通过的 k 中最近 1.0；
+  LOO 在其余曲上选 k 再作用于留出曲。零门槛（fabrication=0 等）乘 k 仍为 0，标 invariant。
+- 门槛敏感性只改**内存中的评估乘数**，`assessment/thresholds.toml` 未被写入。
+- 算法关键阈值（head/rest rescue 等 11 个）只从源码只读列出 ±5%/±10% 数值；决策影响未测
+  （dump 无候选级 score/decision、task-46 禁止改生产代码/重建）→ `not_measured`，不声称尖峰/平台。
+
+## 已知边界 / 未执行（pilot）
+
+- **本次扰动截断**：仅 kletka/night_dancer 全 20 条件、old_man 12 条件；hanabi（V）、
+  staff_gallery、全部 holdout 扰动与 old_man 余 8 条件未执行；LOO 稳健性条件数不等（19/19/11）。
+- **holdout 无可用 accuracy truth**：`audit_truth` 在 P2-8 后一律 skipped；
+  `da_shi_sui_xiong_kou` 的 `stitch_truth.json` 仍为旧 `V_row` 标注，但 manifest 已改为
+  `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
+  已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
+  audit 残差与扰动观测；C1 新增 GP5 holdout 尚缺。
+- **消融未执行**：当前 exe（HEAD 9429541 构建）dump 无 `decision_trace`/`rule_id`/`rescue_kind`；
+  B6 task-48 的 trace 尚未进入构建；`rest_ablation` 为 unavailable（单一模板版本）。
+  dump 仅见 da_shi 38 个 `notehead_score` rescue 标记（无 staff truth），无法算 accept→reject
+  TP/FP/FN；带 staff truth 的 4 个单元 0 rescue 标记。未编造数字。
+- **DPI**：管线按像素处理（无 DPI 输入/用途），不另设 DPI 条件；由 `scale_*` 覆盖分辨率变化。
+- **OOD 新语料**（未见字体/换拍/新多小节版式）未执行（需 C1 新数据）；现有语料均 4/4 拍，
+  多小节休止已有 night_dancer 8 / old_man 8 / hanabi 16（baseline 实测）；换拍 0 覆盖。
+- C++ 重建/ctest、真实 VLM/网络、全量 assessment、holdout 真值重锚定均不在本任务范围。
+
+## 后续接入
+
+1. B6 trace 落地并重建 `aiaomr.exe` 后，重跑 baseline/ablation（或对整个 `pilot.py` 去掉
+   `--resume`）；`ablation.py` 会自动发现 dump 中 `decision_trace.json` / `measure.json`
+   顶层 `decision_trace` 等，或显式 `--trace <file>`。trace 条目需含 `rule_id`、`page`/`cell`、
+   `passed|accepted|hit|rescue`、可选 `budget_per_page`；带 `truth∈{tp,fp,fn}` + `accepted:bool`
+   才会计算 accept→reject 的 TP/FP/FN。聚合结果不会把缺失字段补 0。
+2. C1 新 GP5 holdout / 新 OOD 语料加入 `assessment/` 后，在 `pilot.py` 的 `--dev-units` /
+   `--holdout-units` 对应位置登记；holdout 用 `split_of` 自动分开；若 truth/模式变化，更新
+   `common.stitch_truth_status` 的可比性判定前先重新锚定 truth。
+3. 若 C4 registry 提供 rule_id↔阈值→候选 score 的 dump 映射，可在 `sensitivity.py` 增加
+   候选级重判（不改生产阈值）；当前仅门槛曲面是实测。

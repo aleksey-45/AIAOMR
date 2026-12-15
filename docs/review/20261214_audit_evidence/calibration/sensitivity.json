@@ -1,0 +1,6643 @@
+{
+  "algorithm_thresholds": {
+    "items": [
+      {
+        "name": "kSolidNccMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_ncc_min",
+        "scaled_values": {
+          "0.90": 0.648,
+          "0.95": 0.684,
+          "1.00": 0.72,
+          "1.05": 0.756,
+          "1.10": 0.792
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid head family NCC",
+        "value": 0.72
+      },
+      {
+        "name": "kHollowNccMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.hollow_ncc_min",
+        "scaled_values": {
+          "0.90": 0.495,
+          "0.95": 0.5225,
+          "1.00": 0.55,
+          "1.05": 0.5775,
+          "1.10": 0.605
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "hollow head family NCC",
+        "value": 0.55
+      },
+      {
+        "name": "kSolidHeadWzMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_wz_min",
+        "scaled_values": {
+          "0.90": 0.612,
+          "0.95": 0.646,
+          "1.00": 0.68,
+          "1.05": 0.714,
+          "1.10": 0.748
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid head WZNCC rescue",
+        "value": 0.68
+      },
+      {
+        "name": "kWholeNoteWzMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.whole_note_wz_min",
+        "scaled_values": {
+          "0.90": 0.468,
+          "0.95": 0.494,
+          "1.00": 0.52,
+          "1.05": 0.546,
+          "1.10": 0.572
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "whole-note WZNCC rescue",
+        "value": 0.52
+      },
+      {
+        "name": "kSolidRescueNccMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_rescue_ncc_min",
+        "scaled_values": {
+          "0.90": 0.522,
+          "0.95": 0.551,
+          "1.00": 0.58,
+          "1.05": 0.609,
+          "1.10": 0.638
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid raw-NCC fallback rescue",
+        "value": 0.58
+      },
+      {
+        "name": "kSolidInteriorInkMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_interior_ink_min",
+        "scaled_values": {
+          "0.90": 0.765,
+          "0.95": 0.8075,
+          "1.00": 0.85,
+          "1.05": 0.8925,
+          "1.10": 0.935
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid raw-NCC fallback interior ink",
+        "value": 0.85
+      },
+      {
+        "name": "kHollowGeometryRescueNccMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.hollow_geometry_rescue_ncc_min",
+        "scaled_values": {
+          "0.90": 0.36,
+          "0.95": 0.38,
+          "1.00": 0.4,
+          "1.05": 0.42,
+          "1.10": 0.44
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "hollow geometry rescue NCC",
+        "value": 0.4
+      },
+      {
+        "name": "kOffStaffInteriorInkMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.off_staff_interior_ink_min",
+        "scaled_values": {
+          "0.90": 0.774,
+          "0.95": 0.817,
+          "1.00": 0.86,
+          "1.05": 0.903,
+          "1.10": 0.946
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "off-staff head rescue interior ink",
+        "value": 0.86
+      },
+      {
+        "name": "kSolidRescueRingWhiteMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_rescue_ring_white_min",
+        "scaled_values": {
+          "0.90": 0.27,
+          "0.95": 0.285,
+          "1.00": 0.3,
+          "1.05": 0.315,
+          "1.10": 0.33
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid rescue ring white",
+        "value": 0.3
+      },
+      {
+        "name": "kSolidRescueRingHorizontalWhiteMin",
+        "path": "src/measure/staff/head/internal.hpp",
+        "rule_id": "head.solid_rescue_ring_horizontal_white_min",
+        "scaled_values": {
+          "0.90": 0.63,
+          "0.95": 0.665,
+          "1.00": 0.7,
+          "1.05": 0.735,
+          "1.10": 0.77
+        },
+        "source_present": true,
+        "source_sha256": "b4d4cb1aadd44ba7652b057f0fc7e3d558e0e008cd473a15765290864d300d0a",
+        "target": "solid rescue horizontal ring white",
+        "value": 0.7
+      },
+      {
+        "name": "kRestRescueWzMin",
+        "path": "src/measure/staff/rest/rest_template_match.cpp",
+        "rule_id": "rest.rescue_wz_min",
+        "scaled_values": {
+          "0.90": 0.738,
+          "0.95": 0.779,
+          "1.00": 0.82,
+          "1.05": 0.861,
+          "1.10": 0.902
+        },
+        "source_present": true,
+        "source_sha256": "375fdfa8f1be20c3b6c4793c6900ba368c61f3ac7aef30423584d31ca295ce8f",
+        "target": "rest WZNCC rescue",
+        "value": 0.82
+      }
+    ],
+    "measured": false,
+    "reason": "当前 dump 不含可重判的候选级 score/decision（B6 decision trace 未进入本次 exe）；task-46 禁止改生产阈值/重建，因此只给 ±5%/±10% 数值清单，决策影响未测量，不能据此声称尖峰/平台",
+    "status": "listed_not_measured"
+  },
+  "gates": {
+    "fabrication": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          }
+        }
+      },
+      "direction": "le",
+      "invariant_to_multiplier": true,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0,
+      "thresholds": {
+        "0.90": 0.0,
+        "0.95": 0.0,
+        "1.00": 0.0,
+        "1.05": 0.0,
+        "1.10": 0.0
+      },
+      "zero_threshold": true
+    },
+    "measure_coverage": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 0,
+          "1.10": 0
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          }
+        }
+      },
+      "direction": "ge",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 1.0,
+      "thresholds": {
+        "0.90": 0.9,
+        "0.95": 0.95,
+        "1.00": 1.0,
+        "1.05": 1.05,
+        "1.10": 1.1
+      },
+      "zero_threshold": false
+    },
+    "rest_abstain_rate": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0.0
+          }
+        }
+      },
+      "direction": "le",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0.05,
+      "thresholds": {
+        "0.90": 0.045,
+        "0.95": 0.0475,
+        "1.00": 0.05,
+        "1.05": 0.0525,
+        "1.10": 0.055
+      },
+      "zero_threshold": false
+    },
+    "rest_cell_exact": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 1.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 1.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 1.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 1.0
+          }
+        }
+      },
+      "direction": "ge",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0.9,
+      "thresholds": {
+        "0.90": 0.81,
+        "0.95": 0.855,
+        "1.00": 0.9,
+        "1.05": 0.945,
+        "1.10": 0.99
+      },
+      "zero_threshold": false
+    },
+    "rest_coverage": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 0,
+          "1.10": 0
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": false,
+              "1.10": false
+            },
+            "value": 1.0
+          }
+        }
+      },
+      "direction": "ge",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 1.0,
+      "thresholds": {
+        "0.90": 0.9,
+        "0.95": 0.95,
+        "1.00": 1.0,
+        "1.05": 1.05,
+        "1.10": 1.1
+      },
+      "zero_threshold": false
+    },
+    "rest_fabrication": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          }
+        }
+      },
+      "direction": "le",
+      "invariant_to_multiplier": true,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0,
+      "thresholds": {
+        "0.90": 0.0,
+        "0.95": 0.0,
+        "1.00": 0.0,
+        "1.05": 0.0,
+        "1.10": 0.0
+      },
+      "zero_threshold": true
+    },
+    "rest_glyph_f1": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 0
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          }
+        }
+      },
+      "direction": "ge",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 2
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8333333333333334,
+                "passed": 15
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8269230769230769,
+            "pass_rate_measured": 0.9347826086956522,
+            "passed": 43,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0.95,
+      "thresholds": {
+        "0.90": 0.855,
+        "0.95": 0.9025,
+        "1.00": 0.95,
+        "1.05": 0.9975,
+        "1.10": 1.045
+      },
+      "zero_threshold": false
+    },
+    "rest_tab_clear": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          }
+        }
+      },
+      "direction": "le",
+      "invariant_to_multiplier": true,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0,
+      "thresholds": {
+        "0.90": 0.0,
+        "0.95": 0.0,
+        "1.00": 0.0,
+        "1.05": 0.0,
+        "1.10": 0.0
+      },
+      "zero_threshold": true
+    },
+    "tab_note_f1": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 0
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": false
+            },
+            "value": 1.0
+          }
+        }
+      },
+      "direction": "ge",
+      "invariant_to_multiplier": false,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 2
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 1
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.8888888888888888,
+                "passed": 16
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.8461538461538461,
+            "pass_rate_measured": 0.9565217391304348,
+            "passed": 44,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 0
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 0
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 0
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 0
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 0
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 0
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 0
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 0.0,
+                "passed": 0
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 0.0,
+                "passed": 0
+              }
+            },
+            "failing": [
+              {
+                "condition": "baseline",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_085",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_115",
+                "unit": "kletka"
+              },
+              {
+                "condition": "scale_140",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "brightness_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_m10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "contrast_p10",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "noise_sigma15",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_in_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "crop_out_2px",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_x_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "shift_y_p8",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q80",
+                "unit": "kletka"
+              },
+              {
+                "condition": "jpeg_q50",
+                "unit": "kletka"
+              },
+              {
+                "condition": "screenshot_070_q70",
+                "unit": "kletka"
+              },
+              {
+                "condition": "baseline",
+                "unit": "night_dancer"
+              },
+              {
+                "condition": "scale_070",
+                "unit": "night_dancer"
+              }
+            ],
+            "measured": 46,
+            "pass_rate_all": 0.0,
+            "pass_rate_measured": 0.0,
+            "passed": 0,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0.95,
+      "thresholds": {
+        "0.90": 0.855,
+        "0.95": 0.9025,
+        "1.00": 0.95,
+        "1.05": 0.9975,
+        "1.10": 1.045
+      },
+      "zero_threshold": false
+    },
+    "whole_half_confusion": {
+      "baseline": {
+        "pass_count": {
+          "0.90": 4,
+          "0.95": 4,
+          "1.00": 4,
+          "1.05": 4,
+          "1.10": 4
+        },
+        "total_units": 4,
+        "units": {
+          "hanabi": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "kletka": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "night_dancer": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          },
+          "old_man_and_sea": {
+            "pass": {
+              "0.90": true,
+              "0.95": true,
+              "1.00": true,
+              "1.05": true,
+              "1.10": true
+            },
+            "value": 0
+          }
+        }
+      },
+      "direction": "le",
+      "invariant_to_multiplier": true,
+      "perturbation": {
+        "measured_records": 46,
+        "multipliers": {
+          "0.90": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "0.95": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.00": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.05": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          },
+          "1.10": {
+            "by_condition": {
+              "baseline": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "brightness_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_m10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "contrast_p10": {
+                "measured": 3,
+                "passed": 3
+              },
+              "crop_in_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "crop_out_2px": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q50": {
+                "measured": 2,
+                "passed": 2
+              },
+              "jpeg_q80": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma15": {
+                "measured": 2,
+                "passed": 2
+              },
+              "noise_sigma8": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_070": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_085": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_115": {
+                "measured": 3,
+                "passed": 3
+              },
+              "scale_140": {
+                "measured": 3,
+                "passed": 3
+              },
+              "screenshot_070_q70": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_x_p8": {
+                "measured": 2,
+                "passed": 2
+              },
+              "shift_y_p8": {
+                "measured": 2,
+                "passed": 2
+              }
+            },
+            "by_unit": {
+              "kletka": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "night_dancer": {
+                "measured": 18,
+                "pass_rate": 1.0,
+                "passed": 18
+              },
+              "old_man_and_sea": {
+                "measured": 10,
+                "pass_rate": 1.0,
+                "passed": 10
+              }
+            },
+            "failing": [],
+            "measured": 46,
+            "pass_rate_all": 0.8846153846153846,
+            "pass_rate_measured": 1.0,
+            "passed": 46,
+            "total_records": 52
+          }
+        },
+        "total_records": 52,
+        "unmeasured_records": 6
+      },
+      "threshold": 0,
+      "thresholds": {
+        "0.90": 0.0,
+        "0.95": 0.0,
+        "1.00": 0.0,
+        "1.05": 0.0,
+        "1.10": 0.0
+      },
+      "zero_threshold": true
+    }
+  },
+  "generated_at": "2026-12-15T16:57:56+00:00",
+  "git": {
+    "dirty": true,
+    "dirty_paths": [
+      "M docs/architecture/assessment.md",
+      " M include/aiaomr/measure/api.hpp",
+      " M python/aiaomr_assess/harness/harness_audit.py",
+      " M python/aiaomr_assess/measure/measure_eval.py",
+      " M python/aiaomr_assess/report/report_c6.py",
+      " M src/measure/evidence/rest_dump.cpp",
+      " M src/measure/evidence/staff_dump.cpp",
+      " M src/measure/staff/head/candidate.cpp",
+      " M src/measure/staff/head/head_scan.hpp",
+      " M src/measure/staff/head/hollow.cpp",
+      " M src/measure/staff/head/internal.hpp",
+      " M src/measure/staff/head/scan.cpp",
+      " M src/measure/staff/rest/rest_template.cpp",
+      " M src/measure/staff/rest/rest_template.hpp",
+      " M src/measure/staff/rest/rest_template_match.cpp",
+      " M src/measure/staff/rest/rest_template_match.hpp",
+      " M src/measure/staff/rest/rests.cpp",
+      " M src/measure/staff/symbols/heads.cpp",
+      " M src/measure/staff/symbols/merge.cpp",
+      " M src/measure/staff/symbols/staff_symbols.cpp",
+      " M src/skeleton/meta/meta.cpp",
+      " M src/skeleton/meta/meta_internal.hpp",
+      " M src/skeleton/meta/meta_shared.cpp",
+      " M src/skeleton/meta/signature_helpers.cpp",
+      "?? docs/review/20261214_audit_evidence/calibration/",
+      "?? docs/spec/calibration_registry.md",
+      "?? python/aiaomr_assess/measure/measure_trace.py",
+      "?? python/aiaomr_assess/tests/test_measure_trace.py",
+      "?? src/measure/evidence/trace_json.hpp",
+      "?? src/measure/tests/unit/test_decision_trace.cpp",
+      "?? src/skeleton/tests/unit/detect_band_header_test.cpp",
+      "?? tools/assessment/protocols/",
+      "?? tools/calibration_registry.json",
+      "?? tools/calibration_registry.py",
+      "?? tools/check_calibration_registry.py",
+      "?? tools/tests/test_calibration_registry.py"
+    ],
+    "head": "942954197e7b3009936c0b8c0fd8fab184815877"
+  },
+  "kind": "c3_sensitivity",
+  "multipliers": [
+    0.9,
+    0.95,
+    1.0,
+    1.05,
+    1.1
+  ],
+  "schema_version": 1,
+  "scope_note": "baseline=5 dev units 的当前 exe 实测；perturbation 曲面仅 dev_measure 单元（kletka/night_dancer/old_man_and_sea/hanabi）逐条件记录；staff_gallery 无 measure truth，不参与 measure 门曲面；holdout 无 measure 门，单列于 baseline/perturbation。",
+  "seed": 20261214,
+  "self_check": {
+    "composite_at_1.0_matches_content_status": true,
+    "mismatches": []
+  },
+  "thresholds": {
+    "path": "assessment/thresholds.toml",
+    "sha256": "661a2e0d325ffdd3ad0773c9595d3b5f572bea703dd9532df6ce278d7390c73b",
+    "source": "assessment/thresholds.toml [measure]",
+    "values": {
+      "fabrication": 0,
+      "measure_coverage": 1.0,
+      "rest_abstain_rate": 0.05,
+      "rest_cell_exact": 0.9,
+      "rest_coverage": 1.0,
+      "rest_fabrication": 0,
+      "rest_glyph_f1": 0.95,
+      "rest_tab_clear": 0,
+      "tab_note_f1": 0.95,
+      "whole_half_confusion": 0
+    }
+  }
+}
