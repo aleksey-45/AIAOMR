@@ -1,14 +1,17 @@
-// P3：skeleton 消费 purify systems[] 的路径（默认旧路径不变、警告口径、行线精修、dump 字段）。
+// skeleton 系统消费：只消费 purify systems[]（无 legacy 整页检测回退）；缺 systems 的页显式
+// warning 并跳过；警告口径、行线精修、dump 字段。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "aiaomr/common/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "assertions.hpp"
 
@@ -45,6 +48,7 @@ void plot(common::Image& image, int x, int y, uint8_t value) {
 }
 
 // 一条完整系统：5 线 staff + 4 弦 TAB + 两条小节线，足够走通小节切分/header/号读取。
+// 缺 systems 的页也用它作图，确保“未回退”的失败不是因为没有可检测的线组。
 common::Image make_score_page() {
     common::Image image = make_page_image();
     for (const int y : kStaffRows) {
@@ -103,16 +107,26 @@ bool has_warning(const skeleton::SkeletonResult& result, std::string_view code) 
     return aiaomr::test_support::result_has_warning(result, code);
 }
 
-}  // namespace
+std::vector<std::string> warning_messages(const skeleton::SkeletonResult& result,
+                                          std::string_view code) {
+    std::vector<std::string> messages;
+    for (const skeleton::SkeletonWarning& warning : result.warnings) {
+        if (warning.code == code) {
+            messages.push_back(warning.message);
+        }
+    }
+    return messages;
+}
 
-TEST_CASE("skeleton P3: 消费 purify systems（band/rows/from_purify 与输入一致）",
-          "[skeleton][p3]") {
+} // namespace
+
+TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一致）", "[skeleton][p3]") {
     purify::PurifiedSet set;
     const purify::PurifiedPage page = make_page(0, /*with_systems=*/true);
     const purify::ScoreSystem input = page.systems.front();
     set.pages.push_back(page);
 
-    skeleton::SkeletonOptions options;   // 默认 systems_from_purify=true / polish=true
+    skeleton::SkeletonOptions options; // 默认 polish=true；系统只来自 purify
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE(result.ok());
     REQUIRE(result.value().meta.systems.size() == 1);
@@ -133,16 +147,17 @@ TEST_CASE("skeleton P3: 消费 purify systems（band/rows/from_purify 与输入�
     CHECK_FALSE(layout.deg_estimated);
     CHECK(layout.merged_from.empty());
     CHECK(layout.merge_confidence == Catch::Approx(1.0));
+    CHECK_FALSE(has_warning(result.value(), "skeleton_systems_missing"));
     CHECK_FALSE(has_warning(result.value(), "skeleton_legacy_system_detect"));
     CHECK_FALSE(has_warning(result.value(), "layout_conflict"));
 }
 
-TEST_CASE("skeleton P3: layout_rows 与 purify rows 冲突时记 layout_conflict 并以 purify 为准",
+TEST_CASE("skeleton: layout_rows 与 purify rows 冲突时记 layout_conflict 并以 purify 为准",
           "[skeleton][p3]") {
     purify::PurifiedSet set;
     set.pages.push_back(make_page(0, /*with_systems=*/true));
     skeleton::SkeletonOptions options;
-    options.layout_rows = {skeleton::RowKind::kTab, skeleton::RowKind::kStaff};   // 故意反序
+    options.layout_rows = {skeleton::RowKind::kTab, skeleton::RowKind::kStaff}; // 故意反序
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE(result.ok());
     CHECK(has_warning(result.value(), "layout_conflict"));
@@ -153,45 +168,53 @@ TEST_CASE("skeleton P3: layout_rows 与 purify rows 冲突时记 layout_conflict
     CHECK(rows[1].kind == skeleton::RowKind::kTab);
 }
 
-TEST_CASE("skeleton P3: 旧路径开关记 skeleton_legacy_system_detect（整次一次）",
-          "[skeleton][p3]") {
+TEST_CASE("skeleton: 缺 purify systems 的页显式 warning 且不回退整页检测", "[skeleton][p3]") {
     purify::PurifiedSet set;
-    set.pages.push_back(make_page(0, /*with_systems=*/true));
-    skeleton::SkeletonOptions options;
-    options.systems_from_purify = false;
-    const auto result = skeleton::build_skeleton(set, options);
-    REQUIRE(result.ok());
-    REQUIRE(!result.value().meta.systems.empty());
-    CHECK_FALSE(result.value().meta.systems.front().from_purify);
-    CHECK(has_warning(result.value(), "skeleton_legacy_system_detect"));
+    set.pages.push_back(make_page(0, /*with_systems=*/false));
+    const auto result = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
+    // 合成页本身有完整 staff+TAB 线组；若仍保留 legacy find_systems 回退，这里会成功出系统。
+    REQUIRE_FALSE(result.ok());
+    CHECK(result.error().code == common::ErrorCode::kSkeletonFailed);
+    CHECK(result.error().message.find("skeleton_systems_missing") != std::string::npos);
+    CHECK(result.error().message.find("page 0") != std::string::npos);
+    CHECK(result.error().message.find("page skipped") != std::string::npos);
+    CHECK(result.error().message.find("skeleton_legacy_system_detect") == std::string::npos);
 }
 
-TEST_CASE("skeleton P3: 混合页只在空页记 legacy 警告（整集全空不记）",
-          "[skeleton][p3]") {
+TEST_CASE("skeleton: 混合页只跳过缺 systems 的页并显式 warning（不回退）", "[skeleton][p3]") {
     purify::PurifiedSet mixed;
     mixed.pages.push_back(make_page(0, /*with_systems=*/true));
     mixed.pages.push_back(make_page(1, /*with_systems=*/false));
     const auto mixed_result = skeleton::build_skeleton(mixed, skeleton::SkeletonOptions{});
     REQUIRE(mixed_result.ok());
-    CHECK(has_warning(mixed_result.value(), "skeleton_legacy_system_detect"));
-    CHECK(mixed_result.value().meta.systems.size() == 2);
+    // 缺 systems 的第 2 页被跳过：旧回退会给它再补一条 from_purify=false 的系统。
+    REQUIRE(mixed_result.value().meta.systems.size() == 1);
     CHECK(mixed_result.value().meta.systems.front().from_purify);
-    CHECK_FALSE(mixed_result.value().meta.systems.back().from_purify);
+    CHECK(mixed_result.value().meta.systems.front().page == 0);
+    for (const skeleton::MeasureCrop& measure : mixed_result.value().measures) {
+        CHECK(measure.page == 0);
+    }
+    const std::vector<std::string> missing =
+        warning_messages(mixed_result.value(), "skeleton_systems_missing");
+    REQUIRE(missing.size() == 1);
+    CHECK(missing.front().find("page 1") != std::string::npos);
+    CHECK(missing.front().find("page skipped") != std::string::npos);
+    CHECK_FALSE(has_warning(mixed_result.value(), "skeleton_legacy_system_detect"));
 
-    // 整集所有页都没有 systems（默认 CLI 路径）：属正常行为，不应记 legacy 警告。
-    purify::PurifiedSet legacy_only;
-    legacy_only.pages.push_back(make_page(0, /*with_systems=*/false));
-    const auto legacy_result = skeleton::build_skeleton(legacy_only, skeleton::SkeletonOptions{});
-    REQUIRE(legacy_result.ok());
-    CHECK_FALSE(has_warning(legacy_result.value(), "skeleton_legacy_system_detect"));
-    CHECK_FALSE(legacy_result.value().meta.systems.front().from_purify);
+    // 只有缺 systems 的页时没有可产出的 system：warning 进 Error 消息，不静默。
+    purify::PurifiedSet empty;
+    empty.pages.push_back(make_page(0, /*with_systems=*/false));
+    empty.pages.push_back(make_page(1, /*with_systems=*/false));
+    const auto empty_result = skeleton::build_skeleton(empty, skeleton::SkeletonOptions{});
+    REQUIRE_FALSE(empty_result.ok());
+    CHECK(empty_result.error().message.find("skeleton_systems_missing") != std::string::npos);
+    CHECK(empty_result.error().message.find("page 1") != std::string::npos);
 }
 
-TEST_CASE("skeleton P3: polish_system_lines 把 ±1px 偏移的线位拉回，不改 band",
-          "[skeleton][p3]") {
+TEST_CASE("skeleton: polish_system_lines 把 ±1px 偏移的线位拉回，不改 band", "[skeleton][p3]") {
     purify::PurifiedSet set;
     set.pages.push_back(make_page(0, /*with_systems=*/true, /*offset_lines=*/true));
-    skeleton::SkeletonOptions options;   // polish 默认开
+    skeleton::SkeletonOptions options; // polish 默认开
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE(result.ok());
     REQUIRE(result.value().meta.systems.size() == 1);
@@ -217,8 +240,7 @@ TEST_CASE("skeleton P3: polish_system_lines 把 ±1px 偏移的线位拉回，�
           Catch::Approx(kStaffRows.front() + 1));
 }
 
-TEST_CASE("skeleton P3: skeleton.json 仅消费 purify 时输出 contract 与系统证据字段",
-          "[skeleton][p3]") {
+TEST_CASE("skeleton: skeleton.json 输出 contract 与 purify 系统证据字段", "[skeleton][p3]") {
     purify::PurifiedSet set;
     set.pages.push_back(make_page(0, /*with_systems=*/true));
     const auto result = skeleton::build_skeleton(set, skeleton::SkeletonOptions{});
@@ -233,14 +255,4 @@ TEST_CASE("skeleton P3: skeleton.json 仅消费 purify 时输出 contract 与系
     CHECK(system.contains("deg_estimated"));
     CHECK(system.contains("merged_from"));
     CHECK(system.contains("merge_confidence"));
-
-    // 纯旧路径：保持旧 schema（不输出 contract/四个新字段），默认路径字节门依赖它。
-    skeleton::SkeletonOptions legacy_options;
-    legacy_options.systems_from_purify = false;
-    const auto legacy = skeleton::build_skeleton(set, legacy_options);
-    REQUIRE(legacy.ok());
-    const common::Json legacy_json = skeleton::to_json(legacy.value());
-    CHECK_FALSE(legacy_json.contains("contract"));
-    REQUIRE(legacy_json.contains("systems"));
-    CHECK_FALSE(legacy_json["systems"].front().contains("from_purify"));
 }

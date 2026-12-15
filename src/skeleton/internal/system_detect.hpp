@@ -1,6 +1,6 @@
 #pragma once
 
-// skeleton 内部系统/小节框检测：五线组与 TAB 组配对后的 SystemCore、整页/兜底系统检测、
+// skeleton 内部系统/小节框检测：purify systems 消费后的 SystemCore、V 行兜底检测、
 // 系统内小节切分，以及 crop 与 header 切分共用的边界装饰裁切辅助。
 // 输入是 image.hpp 的灰度页与 skeleton public 阈值类型；不依赖结构记号/印刷号/header。
 // 坐标均为 purified page 坐标；不跨层暴露。
@@ -48,23 +48,15 @@ bool clip_header(std::vector<common::Rect>& boxes, int header_right);
 int decoration_trim_px(const Gray& gray, double cut, const SystemCore& system, int edge_x,
                        int direction, double max_trim_deg);
 
-// --- 系统检测与小节切分 ---
-
-std::vector<SystemCore> find_systems(const Gray& gray, int page_index,
-                                     std::vector<SkeletonWarning>& warnings,
-                                     const SkeletonThresholds& thresholds = {},
-                                     const std::vector<RowKind>& layout_rows = {},
-                                     double precomputed_cut = -1.0);
-
 // 小节切分：只返回系统内的切分边界（不含 header 裁除/crop，那在 api 层做）。
 std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore& system,
                                              const common::Rect& content, double cut,
                                              std::vector<SkeletonWarning>& warnings,
                                              const SkeletonThresholds& thresholds = {});
 
-// 行模式合并行兜底（api.cpp）：在 [gap_top,gap_bottom) 的横线 run 里找一条完整系统行
+// 行模式合并行兜底（recover.cpp）：在 [gap_top,gap_bottom) 的横线 run 里找一条完整系统行
 // （staff 5 连 + TAB 4–6 连）。允许线组窗口里混入 1–2 条杂线：页缝处残留的视频 UI 横条
-// 会插进等距线组，把连续窗口版 find_systems 的 5 连窗口全部破坏、整条系统漏掉。
+// 会插进等距线组，把连续窗口版的 5 连窗口全部破坏、整条系统漏掉。
 // 成功返回页面坐标的 SystemCore（rows=staff+tab），否则 nullopt。
 std::optional<SystemCore> detect_spurious_tolerant_row(const Gray& gray,
                                                        const std::vector<LineRun>& runs,

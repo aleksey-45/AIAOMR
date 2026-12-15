@@ -7,7 +7,8 @@
 
 ## 0. 范围
 
-- 输入：`purify::PurifiedSet`（净化页（已裁白边）、mask、seams、source_id）与 `SkeletonOptions`。
+- 输入：`purify::PurifiedSet`（净化页（已裁白边）、mask、seams、source_id、systems[]）与
+  `SkeletonOptions`。
 - 输出：`SkeletonResult{ScoreMeta meta; vector<MeasureCrop> measures; vector<SkeletonWarning> warnings}`。
 - 只做**结构**：系统带、显示格框/裁片、谱号/调号/拍号、P0 结构记号、印刷号/多小节休止计数；
   不读音符（归 measure 层）、不调 AI、不写 `.gp5`。
@@ -31,7 +32,8 @@
 ## 2. 坐标与裁片
 
 - `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）。
-- **小节垂直结构**：`SkeletonOptions.layout_rows`（来自 recognition rows / `--rows`，空=按现有 staff+TAB 配对）；
+- **小节垂直结构**：`SkeletonOptions.layout_rows`（来自 recognition rows / `--rows`；仅用于与
+  purify `systems[].rows` 做 `layout_conflict` 检查，以 purify 为准）；
   `SystemLayout.rows` 与 `MeasureCrop.rows` 按自上而下记录每一行：
   - `RowKind = kStaff | kTab | kNumber`；TAB 的弦数是 tab 行内部属性，不是行类型。
   - `SystemRow.lines` 是页面坐标；`MeasureRow.box/image/lines` 是行裁片，`lines` 相对行裁片左上角。
@@ -69,7 +71,7 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | 文件 | 职责 | 关键判据（单位：deg=五线间距 px） |
 |---|---|---|
 | `system/preprocess.cpp` | 灰度、自适应阈值、行 run、墨迹跨度 | p80-60 阈值（60..200）；线行 = 行覆盖 >0.60 **且** 最长水平连续暗段 ≥0.5×该行墨迹跨度（连续性是与采样尺度无关的线判据，避免把高分辨率下的斜梁横切行当谱线）；行组厚 ≤max(6, 2.5×q1 gap) |
-| `system/lines.cpp` | 五线组 + TAB 组配对 | 五线 5 条、间距 ±25%；TAB 4–6 条、间距 1.2–2.4deg（上限防跨系统的 4 根等距线被当 TAB）；gap 2–20deg；短末行按自身墨迹宽 |
+| `api/page.cpp` | 页级 system 消费 | 只消费 purify `systems[]`（band/deg/rows 直接用；±2 px 行线精修见 §3.3）；不做整页行检测/配对；页面 `systems` 为空记 `skeleton_systems_missing` 并跳过 |
 | `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切 |
 | `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
 | `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板（含第二套字体模板，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
@@ -79,6 +81,12 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 | `api.cpp` | 编排、全局 meta、号链校验、dump | 号链：`printed == prev_printed + prev_multi_rest` 否则 `printed_chain_broken`；multi_rest_count 来自计数大字；`BarlineMark` 按 (measure,side,kind) 稳定排序去重；反复栈配对，不配对 → `repeat_unclosed` warning（不失败） |
 
 人工审核图不在 skeleton 层：CLI 按阶段统一写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
+
+**legacy 整页系统检测已删除**：原 `system/lines.cpp` 的 `find_systems`（五线组+TAB 组配对）不再
+存在，也没有回退开关；`SkeletonOptions.systems_from_purify` 字段已删除。`system/preprocess.cpp`
+（`to_gray`/`flatten_illumination`/`adaptive_cut`/`line_runs`/`ink_extents`）与 `api/row_detect.cpp`
+（V 行兜底 `detect_spurious_tolerant_row`、排序 key 过滤/排序）是保留的共享代码。原
+`system/lines/{staff,tab,layout}.cpp` 已无生产调用（仅剩旧 `tab_spacing_test`），待后续清理。
 
 **V header 兜底（`meta.cpp`/`crop.cpp`）**：V 帧左侧可能被 UI 水印挡住、系统首格检出 `clef_not_found`；
 此时 header 并串法允许"第一个墨迹块"作为起点（仅 V），header 右缘再按五线+TAB 带内跳过横线的
@@ -150,21 +158,24 @@ clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显�
 `fifths`，`key_major` 默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待有可靠
 调式/音符证据再修）；V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
 
-### 3.3 消费 purify systems[]（P3）
+### 3.3 消费 purify systems[]（唯一系统来源）
 
-- `SkeletonOptions.systems_from_purify=true`（默认）且 `PurifiedPage.systems[]` 非空时，
-  跳过 skeleton 自己的整页行检测/系统配对，直接用 purify 的 `band/deg/rows`：
+- skeleton 只消费 `PurifiedPage.systems[]`，不再做整页行检测/系统配对，也没有 legacy 回退：
+  直接用 purify 的 `band/deg/rows`：
   `SystemLayout.band` 逐值等于 purify band（当前净化页坐标；restack 时是重排页），
   `rows[].kind/lines` 顺序取自 `ScoreSystem.rows`（已按声明排序）；小节切分、header 裁切、
   印刷号、计数大字仍走 skeleton 现有逻辑。
+- 页面 `systems` 为空（如调用方未开启 purify 系统行识别）：该页记 `skeleton_systems_missing`
+  （message 含 0 起 page index 与 `page skipped`，where=页面内容框）并跳过，不产出系统、
+  不回退、不猜；其它页有 systems 时继续构建，所有页都空时 `build_skeleton` 返回
+  `E_SKELETON_FAILED` 且 Error 消息拼入该 warning。
 - `polish_system_lines=true`（默认）：在 band 内对每条行线做 ±2 px 墨迹行精修，只更新
   `rows[].lines`（并同步 `SystemCore.staff_lines/tab_lines`），不改 band/index/deg；
   找不到墨迹行时保留 purify 线位并记一次 `line_polish_failed`。
 - `layout_rows`（CLI `--rows`）与 `systems[].rows` 不一致时记 `layout_conflict`，以 purify 为准。
-- 旧路径（`systems` 为空或 `systems_from_purify=false`）走整页检测：`systems_from_purify=false`
-  时整次 build 记一次 `skeleton_legacy_system_detect`；混合页（部分页有 systems）只在 systems
-  为空的页记该 warning；整集全空是默认正常路径（不带 `--detect-systems`），不记 warning。
-- P5 才删除旧整页检测代码；P3/P4 保留它作兜底。
+- V 行模式页的容错行兜底（`api/recover.cpp`）保留：只在已有 purify systems 的空档里用
+  `detect_spurious_tolerant_row` 补回带跨帧合并证据的行，补回行 `from_purify=false` 并记
+  `system_row_recovered`；页面 systems 为空时不跑兜底。
 
 ## 4. SkeletonOptions / 阈值配置与失败语义
 
@@ -184,9 +195,8 @@ struct SkeletonThresholds {   // 8 组阈值；仅 common/lines/split/crop 对�
 struct SkeletonOptions {
     int max_pages = 64;             // 配置项
     int max_measures = 4096;        // 配置项
-    std::vector<RowKind> layout_rows;  // 运行期：小节垂直结构
+    std::vector<RowKind> layout_rows;  // 运行期：已知垂直结构（仅 layout_conflict 检查）
     bool keep_crop_sub_images = true;  // 运行期；不对应 TOML 键
-    bool systems_from_purify = true;   // 运行期；不对应 TOML 键
     bool polish_system_lines = true;   // 运行期；不对应 TOML 键
     SkeletonThresholds thresholds;     // 未配置的组使用层内默认常量
 };
@@ -200,8 +210,9 @@ struct SkeletonOptions {
 - V 的差异只保留在 purify 的额外净化；skeleton 不再有 `video_scale` 分支。
 - `load_options`：`[skeleton.<module>]` 子段优先，旧扁平 `[skeleton]` 同名键 fallback；
   缺键/坏类型回退默认，未知键忽略；`max_pages`/`max_measures` 由 CLI 合并配置。
-- 单系统失败：warning 后继续；整页无系统：`no_system`；所有页都无系统/无裁片 →
-  `E_SKELETON_FAILED`。判不准不猜：谱号/调号/拍号 Unknown + warning；印刷号 `printed=0`；
+- 单系统失败：warning 后继续；缺 purify systems 的页：`skeleton_systems_missing`（含 page
+  index/page skipped）并跳过，所有页都无系统/无裁片 → `E_SKELETON_FAILED`（消息拼入已收集
+  warnings）。判不准不猜：谱号/调号/拍号 Unknown + warning；印刷号 `printed=0`；
   计数不可读 `multi_rest_count=1`。
 
 **P0 行为（2026-12-14 起）**：
@@ -223,11 +234,13 @@ measure_XXX.crop.png          # 每个显示格裁片
 
 - `systems[] = {index, page, band, deg, rows[]}`：行线位只在 `rows[].lines`（不再复制首行
   `staff_lines/tab_lines`）；`rows[]` 的 header 字段是检测/复核视图，语义真相在 `meta.*`。
-- **P3 条件字段（只增不改）**：本次 build 至少有一条 system 来自 purify
-  （`from_purify=true`）时，顶层多一个 `"contract": "purify_systems_v1"`，且 `systems[]` 的
+- **purify systems 契约字段（只增不改）**：本次 build 至少有一条 system 来自 purify
+  （`from_purify=true`）时，顶层带 `"contract": "purify_systems_v1"`，且 `systems[]` 的
   **所有**条目都带 `from_purify`(bool)、`deg_estimated`(bool)、`merged_from[]`(frame/y0/y1)、
-  `merge_confidence`(0..1)；混合页里走旧检测的条目写 `false/false/[]/1.0`。纯旧路径（默认运行或
-  `systems_from_purify=false`）**不输出**这些键，schema 与旧版逐字节一致（回归门依赖它）。
+  `merge_confidence`(0..1)。旧整页检测已删除，成功 build 至少消费一条 purify system，
+  因此正常产物总是带这些键；V 行兜底补回的条目 `from_purify=false`/`deg_estimated=false`，
+  `merged_from`/`merge_confidence` 仍按重叠的 `system_origins` 回填（无匹配时为空/1.0）。
+  只有空结果或纯合成结果（无任何 `from_purify=true` 条目）不输出 `contract` 与四字段。
   坐标：消费 purify 时 `band`/`rows[].lines` 都是当前净化页坐标（restack 时为重排页）。
 - `measures[] = {index, printed, page, system, box, deg, tab_box?, rows[], multi_rest_count,
   time?, glyph_exclusions?, header_clipped}`：measure 输入契约字段（image/staff_image/tab_image/

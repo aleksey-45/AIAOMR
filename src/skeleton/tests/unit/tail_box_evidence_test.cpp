@@ -1,7 +1,7 @@
 // P0-3：尾格页面边框伪格判定与窄尾小节保留回归。
 // 真实页 fixture 取 assessment/P/staff_gallery/images/page_002.png（不生成新图），按 CLI class=P
-// 的 purify 参数净化后走 legacy find_systems + find_measure_boxes：bar 26（6/8 换拍后的窄尾格）
-// 必须保留，旧“尾格宽×2 < 中位数”规则会把它丢掉。
+// 的 purify 参数净化并开启 purify 系统行识别（detect_systems），走生产路径 purify systems →
+// build_skeleton：bar 26（6/8 换拍后的窄尾格）必须保留，旧“尾格宽×2 < 中位数”规则会把它丢掉。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -18,7 +18,6 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "../support.hpp"
 #include "../../internal/image.hpp"
-#include "../../internal/system_detect.hpp"
 
 namespace common = aiaomr::common;
 namespace detail = aiaomr::skeleton::detail;
@@ -48,7 +47,7 @@ TEST_CASE("skeleton 切分: 尾格只丢空白整页边框伪格，真窄小节�
     CHECK(detail::page_border_tail_is_pseudocell(false, true));
 }
 
-TEST_CASE("skeleton 切分: staff_gallery 系统 9 保留 bar 26 窄尾格（6/8 换拍）",
+TEST_CASE("skeleton 切分: staff_gallery 页 2 保留 bar 26 窄尾格（6/8 换拍）",
           "[skeleton][split][fixture]") {
     const std::filesystem::path root = test_support::repo_root();
     REQUIRE_FALSE(root.empty());
@@ -63,54 +62,51 @@ TEST_CASE("skeleton 切分: staff_gallery 系统 9 保留 bar 26 窄尾格（6/8
     purify_options.input_max_side_px = 8192;
     purify_options.page_max_side_px = 8192;
     purify_options.source_ids = {"page_002.png"};
+    purify_options.detect_systems = true;
     recognition::ImageProfile profile;
     profile.cls = recognition::InputClass::kP;
     const auto purified = purification::purify(image.value(), profile, purify_options);
     REQUIRE(purified.ok());
     REQUIRE(purified.value().pages.size() == 1);
+    REQUIRE_FALSE(purified.value().pages.front().systems.empty());
 
+    const auto built = skeleton::build_skeleton(purified.value(), skeleton::SkeletonOptions{});
+    REQUIRE(built.ok());
+    const skeleton::SkeletonResult& result = built.value();
+    // 页 2 truth 共 35 格（bar 23..57）；旧比例规则丢 bar 26 后只有 34 格。
+    CHECK(result.measures.size() == 35);
+    REQUIRE(result.meta.systems.size() == 8);
+    // 整曲系统 9 = 本页第 2 行（单页运行编号为 2）：bar 24/25/26 三格。
+    const skeleton::SystemLayout& row = result.meta.systems[1];
+    CHECK(row.from_purify);
+    CHECK(row.index == 2);
+    std::vector<const skeleton::MeasureCrop*> cells;
+    for (const skeleton::MeasureCrop& measure : result.measures) {
+        if (measure.system == row.index) {
+            cells.push_back(&measure);
+        }
+    }
+    REQUIRE(cells.size() == 3);
+    // 尾格是 6/8 换拍后的窄小节（宽约为首格一半）。
+    CHECK(cells.back()->box.width * 2 < cells.front()->box.width);
+    CHECK(cells.back()->time_beats == 6);
+    CHECK(cells.back()->time_beat_type == 8);
+
+    // 尾格有内容墨迹，且右边界只是谱带内小节线（不贯穿整页）→ 保留。
     detail::Gray gray = detail::to_gray(purified.value().pages.front().image);
     REQUIRE_FALSE(gray.empty());
     detail::flatten_illumination(gray);
     const double cut = detail::adaptive_cut(gray);
-    std::vector<skeleton::SkeletonWarning> warnings;
-    const skeleton::SkeletonThresholds thresholds;
-    const std::vector<detail::SystemCore> systems =
-        detail::find_systems(gray, /*page_index=*/1, warnings, thresholds, {}, cut);
-    REQUIRE(systems.size() == 8);
-
-    const common::Rect content{0, 0, gray.width, gray.height};
-    int total_boxes = 0;
-    std::vector<std::vector<common::Rect>> boxes_by_system;
-    boxes_by_system.reserve(systems.size());
-    for (const detail::SystemCore& system : systems) {
-        std::vector<common::Rect> boxes =
-            detail::find_measure_boxes(gray, system, content, cut, warnings, thresholds);
-        total_boxes += static_cast<int>(boxes.size());
-        boxes_by_system.push_back(std::move(boxes));
-    }
-    // 页 2 truth 共 35 格（bar 23..57）；旧比例规则丢 bar 26 后只有 34 格。
-    CHECK(total_boxes == 35);
-    // 系统 9 = 本页第 2 行：bar 24/25/26 三格；尾格是 6/8 换拍后的窄小节（宽约为首格一半）。
-    REQUIRE(boxes_by_system.size() >= 2);
-    const std::vector<common::Rect>& row = boxes_by_system[1];
-    REQUIRE(row.size() == 3);
-    CHECK(row.back().width * 2 < row.front().width);
-
-    // 尾格有内容墨迹，且右边界只是谱带内小节线（不贯穿整页）→ 保留。
     std::vector<float> line_ys;
-    for (const skeleton::SystemRow& system_row : systems[1].rows) {
+    for (const skeleton::SystemRow& system_row : row.rows) {
         line_ys.insert(line_ys.end(), system_row.lines.begin(), system_row.lines.end());
     }
-    if (line_ys.empty()) {
-        line_ys = systems[1].staff_lines;
-        line_ys.insert(line_ys.end(), systems[1].tab_lines.begin(), systems[1].tab_lines.end());
-    }
-    const int edge_px = std::max(4, static_cast<int>(std::lround(0.5 * systems[1].deg)));
-    const int span_tol = std::max(2, static_cast<int>(std::lround(0.5 * systems[1].deg)));
-    CHECK(detail::tail_box_has_content_ink(gray, row.back(), line_ys, cut, edge_px));
-    CHECK_FALSE(detail::column_run_spans_content(gray, row.back().x1() - 2, row.back().x1() + 2,
-                                                 content, cut, span_tol));
+    const int edge_px = std::max(4, static_cast<int>(std::lround(0.5 * row.deg)));
+    const int span_tol = std::max(2, static_cast<int>(std::lround(0.5 * row.deg)));
+    const common::Rect content{0, 0, gray.width, gray.height};
+    CHECK(detail::tail_box_has_content_ink(gray, cells.back()->box, line_ys, cut, edge_px));
+    CHECK_FALSE(detail::column_run_spans_content(
+        gray, cells.back()->box.x1() - 2, cells.back()->box.x1() + 2, content, cut, span_tol));
 }
 
 TEST_CASE("skeleton 切分: 整页边框竖线证据（assessment 真实页）", "[skeleton][split][fixture]") {

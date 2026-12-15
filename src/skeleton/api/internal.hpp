@@ -86,7 +86,7 @@ void fill_measure_rows(const CellContext& ctx, const std::vector<int>& signature
 
 // --- 页级收集与单行处理（page.cpp / system_plan.cpp） ---
 
-// 一条系统在本页的来源：旧检测或 purify systems[]（P3）。
+// 一条系统在本页的来源：purify systems[]（from_purify=true）或 V 行兜底补回的行（false）。
 struct ConsumedSystem {
     SystemCore core;
     common::Rect band;
@@ -119,12 +119,12 @@ struct SystemPlan {
     int original_index{0}; // 跨页收集顺序（0 起）
 };
 
-// 一页的 system 收集：purify systems 优先；混合页/关开关时回退旧整页检测。
+// 一页的 system 收集：只消费 purify systems；页面 systems 为空时记 skeleton_systems_missing
+// 并返回空列表（不回退整页检测）。
 std::vector<ConsumedSystem> collect_page_systems(const purify::PurifiedPage& page, int page_index,
                                                  const common::Rect& content, const Gray& gray,
                                                  double cut, const SkeletonOptions& options,
-                                                 bool any_purify_systems, bool& polish_warned,
-                                                 SkeletonResult& result);
+                                                 bool& polish_warned, SkeletonResult& result);
 
 // 懒计算 plan 的小节框（P/S 在处理方法里算，保持 warning 顺序与旧路径一致）。
 void ensure_plan_boxes(SystemPlan& plan, const PageRuntime& page, const SkeletonOptions& options,

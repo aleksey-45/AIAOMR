@@ -147,8 +147,8 @@ struct SystemLayout {
     common::Rect band;       // 页面坐标：系统上下界
     float deg{0.0f};         // 谱线间距（页面像素）
     std::vector<SystemRow> rows;      // 系统垂直结构，自上而下；行线位在 rows[].lines
-    // P3：从 purify systems[] 消费时的证据（旧路径保持 false/默认；skeleton.json 仅在
-    // 本次 build 有 from_purify 时输出这四个字段，见 API 文档）。
+    // P3：从 purify systems[] 消费时的证据（V 行兜底补回的行保持 false/默认；
+    // skeleton.json 仅在本次 build 有 from_purify 时输出这四个字段，见 API 文档）。
     bool from_purify{false};                 // true=band/deg/rows 来自 purify::ScoreSystem
     bool deg_estimated{false};               // true=purify 由 TAB 弦距换算（无五线行）
     std::vector<purify::MergePart> merged_from;   // 跨帧合并来源（P2.5）；空=单帧
@@ -406,7 +406,8 @@ struct SkeletonOptions {
     // 系统排序策略（M7，运行期选项，不对应 config 键）：false=按输入页序处理（每页内保持
     // 检测顺序；有序页输入默认）；true=旧滚动视频 legacy：跨页收集后按行首印刷号全局排序。
     bool system_sort_printed{false};
-    // 已知小节垂直结构（来自 recognition rows / --rows）；空=按现有 staff+TAB 配对。
+    // 已知小节垂直结构（来自 recognition rows / --rows）；与 purify systems rows 不一致时
+    // 记 layout_conflict 并以 purify 为准（不再用于 skeleton 整页行配对）。
     std::vector<RowKind> layout_rows;
     // 运行期选项，不对应 configs/skeleton.toml 的键（不计入 158 键），由调用方按需设置：
     // CLI 在 --dump/--review 时设 true（导出/画图需要子图），普通运行设 false。
@@ -414,10 +415,6 @@ struct SkeletonOptions {
     // false 时只留整格 image + staff_local_box/tab_local_box/rows[].local_box，下游按局部框现裁，
     // 省掉每格一份子图拷贝。
     bool keep_crop_sub_images{true};
-    // P3：优先消费 purify 的 systems[]（契约见 purify_system_contract_spec §6）。
-    // true 且页面有 systems 时跳过 skeleton 自己的整页行检测/系统配对；false 强制旧路径
-    // （P5 删除旧检测前的兜底开关）。
-    bool systems_from_purify{true};
     // 消费 purify systems 时在 band 内 ±2 px 精修 rows[].lines（不改 band/index/deg），
     // 防重排/缩放带来的线位漂移；精修失败保留 purify 线位并记 warning。
     bool polish_system_lines{true};

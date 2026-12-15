@@ -11,7 +11,7 @@
 namespace aiaomr::skeleton::detail {
 
 // V 行模式页兜底：purify 行模式把跨帧合并行和普通行一样打包进页，但页缝处残留的视频 UI
-// 横条会插进等距线组，使 legacy find_systems 的连续 5 连窗口整条失败（合并行丢失）。
+// 横条会插进等距线组，使连续 5 连窗口整条失败（合并行丢失）。
 // 这里在页内未被任何 system core 覆盖、且高度足够容纳一整行的空档里做容错行检测并把行
 // 补回 systems。只在带跨帧合并证据（page.system_origins 非空）的行模式页上跑：P/S 与本来
 // 有序的 V（旧拼接路径，无 origins）逐字节不变。

@@ -109,7 +109,7 @@ TEST_CASE("skeleton TAB-only: 整页 TAB-only 失败消息带根因 warning", "[
     }
     set.pages.push_back(std::move(page));
 
-    skeleton::SkeletonOptions options; // systems_from_purify 默认 true
+    skeleton::SkeletonOptions options; // 系统只来自 purify systems
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE_FALSE(result.ok());
     CHECK(result.error().code == common::ErrorCode::kSkeletonFailed);

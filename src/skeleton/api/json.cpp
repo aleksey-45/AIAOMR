@@ -101,9 +101,10 @@ common::Json to_json(const SkeletonResult& result) {
     common::Json json;
     json["schema_version"] = 1;
     json["layer"] = "skeleton";
-    // P3：只有本次 build 真的消费了 purify systems 时才输出契约字段；纯旧路径保持旧
-    // schema 逐字节不变（默认路径回归门依赖它）。混合页时所有系统条目都补齐四字段，
-    // 旧检测条目写 from_purify=false 的默认值，消费者不必处理“字段时有时无”。
+    // 只有本次 build 真的消费了 purify systems 时才输出契约字段（旧整页检测已删除，正常
+    // build 至少有一条 from_purify=true，因此成功产物都会带契约；空结果与全为 V 行兜底
+    // 行的合成结果除外）。所有系统条目都补齐四字段，V 兜底行 from_purify=false、合并证据
+    // 按 origin 回填，消费者不必处理“字段时有时无”。
     const bool purify_contract =
         std::any_of(result.meta.systems.begin(), result.meta.systems.end(),
                     [](const SystemLayout& system) { return system.from_purify; });

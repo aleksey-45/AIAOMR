@@ -35,18 +35,8 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
     int system_index = 0;
     int measure_index = 0;
     int expected_printed = 0; // 印刷号链：上一格 printed + 该格展开小节数
-    // P3：整集是否真的带了 purify systems（混合页诊断与 contract 输出条件都用它）。
-    const bool any_purify_systems =
-        options.systems_from_purify &&
-        std::any_of(set.pages.begin(), set.pages.end(),
-                    [](const purify::PurifiedPage& page) { return !page.systems.empty(); });
     // 输入尺度归一化/容忍行恢复只对 V 截图域启用；P/S 扫描页保留原尺度与原行检测。
     const bool v_domain = set.report.cls == purify::PurifyClass::kV;
-    if (!options.systems_from_purify) {
-        // 调用方显式要求旧路径：整次 build 只记一次，避免每页刷屏（P5 前兜底开关）。
-        add_warning(result, "skeleton_legacy_system_detect",
-                    "systems_from_purify=false; legacy whole-page detection used", std::nullopt);
-    }
     bool polish_warned = false;
     std::vector<detail::HeaderRef> headers;
     // 系统内换调/换谱号/换拍号字形：用于补 meta.clef_changes/key_changes。
@@ -81,9 +71,9 @@ Result<SkeletonResult> build_skeleton(const purify::PurifiedSet& set,
         // 否则同一页里亮区的淡笔画会整体落到阈值之上（左半页 255、右半页 211 之类）。
         detail::flatten_illumination(runtime.gray);
         runtime.cut = detail::adaptive_cut(runtime.gray);
-        std::vector<detail::ConsumedSystem> systems = detail::collect_page_systems(
-            page, static_cast<int>(page_index), runtime.content, runtime.gray, runtime.cut, options,
-            any_purify_systems, polish_warned, result);
+        std::vector<detail::ConsumedSystem> systems =
+            detail::collect_page_systems(page, static_cast<int>(page_index), runtime.content,
+                                         runtime.gray, runtime.cut, options, polish_warned, result);
         if (!sort_systems) {
             // P/S 原路径：本页按原顺序直接处理，邻接边界取本页相邻行（与旧行为一致）。
             // ordered V 页没有 system_origins；若 purify 已给出本页 systems，仍对页内大空隙做
