@@ -120,6 +120,9 @@ New-Item -ItemType Directory -Force $env:TMP | Out-Null
 
 - 全量 assessment 只在评估门时跑；日常只跑相关 target / 单个测试。
 - 生成物只写 `build/tmp/` 或 `assessment/review/`；不提交构建产物。
+- CLI 默认从**当前工作目录**的 `configs/` 读取 4 份 TOML（assessment/检查脚本均以仓库根为
+  cwd）；请在仓库根运行。默认配置缺文件/坏 TOML、未知键/坏类型返回 `E_CONFIG_ERROR`；
+  `--config` 可重复并递归深合并（详见 README「配置」）。
 
 ## 5.1 性能基准（可选）
 
@@ -176,7 +179,7 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 
 ### 9.1 ctest health（fail-closed）
 
-`dev-ninja` configure 后，5 个离线检查器注册为 ctest 测试（`LABELS health`，工作目录为仓库根）。
+`dev-ninja` configure 后，6 个离线检查器注册为 ctest 测试（`LABELS health`，工作目录为仓库根）。
 它们不依赖 C++ 构建产物，只依赖 Python 3.10+、git 与 clang-format：
 
 | 测试名 | 检查器 | 检查内容 |
@@ -186,6 +189,7 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 | `health_config_defaults` | `tools/check_config_defaults.py --quiet` | configs / api.hpp / spec 三方默认值 |
 | `health_spec_counts` | `tools/check_spec_counts.py` | spec 里的阈值/键数与代码、配置一致 |
 | `health_units` | `tools/assessment/check_units.py --strict` | assessment 单元静态完整性（不跑 CLI、不联网） |
+| `health_calibration_registry` | `tools/check_calibration_registry.py` | C4 calibration registry 的阈值/constexpr/样本引用覆盖、口径与 md 同步（不构建、不联网） |
 
 ```powershell
 cmake --preset dev-ninja
@@ -199,6 +203,9 @@ ctest --test-dir build/ninja -L health --output-on-failure
   `build*/`、`.venv/`、`third_party/`、`archive/`、`out/` 不纳入。
 - `health_units --strict` 只读 `assessment/*/manifest.json` 等静态文件；`truth=null` 记 `dev-only`
   不算失败，`incomplete`/`invalid` 才失败。
+- `health_calibration_registry` 只读源码/registry/md，不构建、不联网；默认不传 `--strict-evidence`：
+  当前未标定规则只记 WARN 且 exit 0；覆盖缺失、口径/源码/md 漂移等校验失败仍 exit 1，工具/文件
+  解析错误 exit 2。接入 `--strict-evidence` 会因当前未标定规则缺 measured 分布直接失败，故不接。
 - Python 解释器：CMake 优先 `find_package(Python3 3.10)`，其次仓库 `.venv`；也可显式传
   `-DAIAOMR_HEALTH_PYTHON=<python.exe>`。都找不到时 configure 直接失败（避免门禁被静默跳过）。
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用

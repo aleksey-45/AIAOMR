@@ -173,7 +173,7 @@ node tools\webui\server.mjs
 | `--review-group single\|P\|V\|S` | review 分组白名单；非法按参数错误退出 3 |
 | `--strict` | 有损即失败：非 0 退出且不落盘 |
 | `--json` | stdout 输出事件流（信封 `{"event","schema_version":1,"data"}`；事件名/字段/退出码见 [event_schema_spec](docs/spec/event_schema_spec.md)），日志仍走 stderr |
-| `--config <toml>` | 追加配置覆盖 |
+| `--config <toml>` | 追加配置覆盖；可重复，按给出顺序递归深合并（table 逐键合并，标量/数组后者覆盖） |
 | `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 GP5 的全局元数据，缺项用默认值并记 warning |
 | `--measure-index <N>` | 额外输出单小节审核图 |
 
@@ -258,8 +258,15 @@ schemas/                   评估 manifest 的 JSON Schema 规范草案
 
 ## 配置
 
-- 参数集中在 `configs/`：各层 TOML（`recognition/purify/skeleton/measure`）；`--config` 可追加覆盖，未知键报错。
-  recognition 可用 `[recognition] stub_path` 指定离线回放文件/目录（相对 cwd，P0-12）。
+- 参数集中在 `configs/`：各层 TOML（`recognition/purify/skeleton/measure`）。CLI 从**当前工作目录**
+  的 `configs/` 读取这 4 份默认配置，因此需在仓库根运行；任一默认文件缺失或坏 TOML 都返回
+  `E_CONFIG_ERROR`（退出码 1），不再静默跳过。
+- `--config <toml>` 可重复：在 4 份默认配置之上按给出顺序递归深合并（table 逐键合并；标量/数组
+  后者覆盖；只校验最终合并结果）。显式 `--config` 缺失/坏 TOML 同样返回 `E_CONFIG_ERROR`。
+- 未知键/未知段/坏类型/非 table 段返回 `E_CONFIG_ERROR`：四层 `load_options`（及
+  `measure::load_rest_options`）是唯一键清单与校验器，CLI 不再维护第二份 schema；缺键回退该层
+  默认值。`purify`/`skeleton` 仍接受旧扁平 `[purify]`/`[skeleton]` 同名键作兼容 fallback（子段优先）。
+- recognition 可用 `[recognition] stub_path` 指定离线回放文件/目录（相对 cwd，P0-12）。
 - 路径与密钥不写进配置、日志或 fixture；recognition 的真实后端从环境变量读取凭据。
 - 测试与离线运行用 `--provider stub --stub-path <file|dir>` 回放固定结果；assessment 用
   `AIAOMR_ASSESS_STUB_DIR` 走 auto+stub（见 [assessment.md](docs/architecture/assessment.md)）。
@@ -280,9 +287,9 @@ ctest --test-dir build/ninja --output-on-failure
 
 `ctest` 覆盖 7 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
 `aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_writers_tests`、
-`aiaomr_cli_tests`，以及 5 个 `health` 门禁测试（`health_layers`/`health_format`/
-`health_config_defaults`/`health_spec_counts`/`health_units`）。日常只构建并运行相关目标（如
-`ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
+`aiaomr_cli_tests`，以及 6 个 `health` 门禁测试（`health_layers`/`health_format`/
+`health_config_defaults`/`health_spec_counts`/`health_units`/`health_calibration_registry`）。
+日常只构建并运行相关目标（如 `ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
 全量 `ctest` 前需先构建全部测试，属发布前检查。staff 真实 fixture 需先生成并显式设置
 `AIAOMR_STAFF_FIXTURE_DIR`。静态检查可用 `ctest --test-dir build/ninja -L health`（任一违规非 0）。
 
