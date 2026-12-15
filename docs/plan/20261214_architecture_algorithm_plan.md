@@ -274,3 +274,13 @@
 - 删除 `ErrorCode::kNotImplemented`（enum/name/CLI 测试断言；全仓无生产消费者；其余错误码字符串不变）。
 - 验证：common 20、CLI 40 测试全过（`kExitCodeRuntime` 仍由 kPurifyFailed/kSkeletonFailed/kMeasureFailed/kConfigError 覆盖）；pytest 332 passed/5 skipped；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
 
+## 附录 I：多任务并行波次（2026-12-15，B4/B5/A1 预研/C6）
+
+按“多开共享任务、自行排流程”拆成 4 个独立提交并集成验证：
+- **B4 剩余** `dc3f03b`：writers 有效拍号单源（`EffectiveTimeSignature`，assemble/rhythm 共用，删 `bar_ticks_for_crop`/crop.time_* 读取/3840 硬编码）；heads 顶缘门改 3.3deg + 高<0.80/aspect>1.30（删 0.20*image.height）；rests 多小节条改 `staff_local_box.width`（缺框记 `rest_content_box_missing`，不猜页宽）。生产 +127/-80，测试 +336/-3。kletka/old_man/hanabi/staff_gallery GP5/measure/staff/rests/skeleton/score_doc 与波次前逐字节一致；night_dancer measure/rests 同 P0，GP5 变为 `4ffb327b...`（有效拍号单源，P gate pass）；4 个原回归 + night 的 P gate 均 pass。
+- **B5 剩余** `087513d`：删 `Clef::kTreble`（无生产者；enum/json/review/writers 分支+测试删除，`kUnknown` 值 2→1，无数字序列化）；`key_major` 默认 true 保留并写明 limitation（只知 fifths，不猜大小调）；V 12% 注释漂移修正；`merge_bands` 只尝试 x 相邻已合并带（右→左、拒绝继续），补 2 个 beam TEST_CASE。生产 +41/-17，测试 +144/-8；4 个原回归不变。
+- **A1 预研** `2b4f804`：`detect_systems` 下 staff_gallery 末系统因 58.3% 页宽触发全页线行阈值、残区 spacing 回退错误把 TAB 当 staff；`append_short_bottom_band` 在局部无可用 staff+TAB 带时用页 spacing 重试（仅 `build_systems` 开，V 拼接默认 false）。`--detect-systems` staff_gallery 现已 **88 cells + 85 4/4**；kletka 65/old_man 58 不变；默认路径/legacy 未动；**D1 未拍板，暂不切默认/不删 legacy**（boxes/measure/write 固定 dump、V 回归未做）。
+- **C6 报告** `801c75a`：新增 `report_c6.py`（+1501）与 `test_report_c6.py`（+677）；report schema v2 `metric_contract`：note F1、结构门（tie/time_signature/measure/printed/multirest/rests/durations）、Abstain/lossy/strict、warnings/page、rescue/calibration（缺生产者显式 N/A）、按 split/source/domain/class/unit 分组；gate/formal/lossy/strict 同框；旧 v1 可读并迁移；harness 增加 source/unit 聚合。`P/night_dancer` 旧报告复核 tie 0/6；当前 kletka report v2 生成成功。
+- **验证**：common 20、CLI 40、measure 104、skeleton 66、writers 62、purify 89、recognition 49 全过；pytest **348 passed / 5 skipped**；staff_gallery/hanabi/night_dancer/kletka auto+stub assessment 均 pass（kletka report schema v2）；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿；CMake 已 reconfigure 纳入新测试文件。
+- 风险/未做：C6 `report_c6.py` 体量偏大（1501 行）且 rescue/calibration 当前 N/A，需 B6 生产者接入；A1 默认仍关、legacy 未删；night_dancer GP5 与 P0 基线不再字节一致（需在最终报告注明原因）；B4 3.3deg/0.25 闸余量偏窄；`python expected.py` 仍接受旧 `treble` 字符串（无害）。
+
