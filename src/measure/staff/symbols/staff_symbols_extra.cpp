@@ -13,6 +13,16 @@
 #include "../staff_common.hpp"
 
 namespace aiaomr::measure::detail::staff {
+namespace {
+
+// 空心符头实测墨环宽度区间（deg）：现有 P/V 真实二分/全音符最小 1.12、最大 2.05；
+// 高音八分音符的符尾湾（符干+符尾围出的竖长白隙）虽能过空心模板与洞闸，但剥掉谱线后
+// 墨环宽只有 0.92–0.95（宽/高 0.76–0.83），不是符头。旧下限 0.85 会把这种符尾湾
+// 收成二分音符（A1 detect staff_gallery bar 6/9 各多 2 个 hollow 假符头）。
+constexpr double kHollowMinWidthDeg = 1.05;
+constexpr double kHollowMaxWidthDeg = 2.05;
+
+} // namespace
 
 void detect_measure_signatures(const cv::Mat& binary, double deg,
                                const std::vector<float>& staff_lines,
@@ -232,11 +242,12 @@ bool refine_head(const cv::Mat& ink_full, const std::vector<float>& staff_lines,
         head.fill = NoteHeadFill::kFilled;
     }
     const double width_deg = static_cast<double>(ink_box.width) / deg;
-    // 实心符头真实宽度 p90≈1.29deg / 空心 0.9–2.05deg；超界基本是梁/黑块被大模板罩住。
+    // 实心符头真实宽度 p90≈1.29deg / 空心 1.12–2.05deg；超界基本是梁/黑块被大模板罩住。
     if (head.fill == NoteHeadFill::kFilled && width_deg > 1.55) {
         return false;
     }
-    if (head.fill == NoteHeadFill::kHollow && (width_deg < 0.85 || width_deg > 2.05)) {
+    if (head.fill == NoteHeadFill::kHollow &&
+        (width_deg < kHollowMinWidthDeg || width_deg > kHollowMaxWidthDeg)) {
         return false;
     }
     return true;

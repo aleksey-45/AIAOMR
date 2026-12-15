@@ -197,6 +197,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    填洞覆盖率≥0.82、洞圆度≥0.75、质心偏移≤1.3px。诊断：`RawNoteHead.raw_ncc/weighted_ncc`
    保留在内部结构；救援符头的分数写 staff.json evidence `notehead_score`（label `raw=… wz=…`），
    raw 通过符头不额外写 evidence（保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
+   hollow 宽门：`refine_head` 对空心候选要求宽 ∈[1.05,2.05]deg（真实 hollow 实测 1.12–2.05；
+   detect-systems 的 deg30.5 下高音符尾湾 0.92–0.95 会被拒，避免多出 hollow 假符头；实心/洞闸
+   与其它门不变）。
    `score_split_no_blank`（skeleton 未给 staff/tab 子图）时按 `tab_lines` 从整格兜底切出
    staff 带再读符号。
    谱线擦除（M6，`staff/staff_common.*`）：不再固定 `tol_px=1/max_thickness=3`。先实测
