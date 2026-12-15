@@ -22,6 +22,10 @@ namespace {
 // 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
 constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
+// 页内几何的灰度阈值梯；几何失败后的救回估角复用同一组阈值（从高到低：先取墨迹更全的）。
+constexpr int kGeometryThresholds[] = {150, 170, 190, 205, 215};
+constexpr int kRescueSkewThresholds[] = {215, 205, 190, 170, 150};
+
 // task-86：P 页面内直接几何测量（不依赖 recognition 的页级估计、不做行投影 deg 猜测的
 // 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位，TAB=4–6 线组仅作诊断。
 struct PPageGeometry {
@@ -138,18 +142,17 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
 
 bool measure_page_geometry(const common::Image& image, PPageGeometry* out) {
     // 多阈值/多尺度重试一次；合法 P 图尽量测出，仍失败则返回 false（调用方报错，不输出巨页）。
-    std::vector<double> thresholds{150.0, 170.0, 190.0, 205.0, 215.0};
-    for (const double threshold : thresholds) {
-        if (measure_page_geometry_once(image, threshold, out)) {
+    for (const int threshold : kGeometryThresholds) {
+        if (measure_page_geometry_once(image, static_cast<double>(threshold), out)) {
             return true;
         }
     }
     if (std::min(image.width, image.height) > 512) {
         const common::Image half =
             detail::resize_rgb(image, std::max(1, image.width / 2), std::max(1, image.height / 2));
-        for (const double threshold : thresholds) {
+        for (const int threshold : kGeometryThresholds) {
             PPageGeometry half_geometry;
-            if (measure_page_geometry_once(half, threshold, &half_geometry)) {
+            if (measure_page_geometry_once(half, static_cast<double>(threshold), &half_geometry)) {
                 out->staff_spacing_px = half_geometry.staff_spacing_px * 2.0;
                 out->tab_band_ratio = half_geometry.tab_band_ratio;
                 out->staff_groups = half_geometry.staff_groups;
@@ -165,14 +168,47 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
                                         std::vector<PurifyWarning>& warnings,
                                         std::vector<PurifyScaleEvent>* scale_events,
                                         int frame_index) {
-    auto normalized = detail::orient(frame);
-    if (!normalized) {
-        return normalized.error();
+    auto oriented = detail::orient(frame);
+    if (!oriented) {
+        return oriented.error();
     }
+    common::Image normalized = oriented.take();
     // 页面内直接几何测量：source_deg = staff 5 线组线距中位；tab_band_ratio 仅诊断。
     // P 允许 20–30deg；低于 20 放大到 20，高于 30 缩小到 30，区间内保持原尺度。
     PPageGeometry geometry;
-    if (!measure_page_geometry(normalized.value(), &geometry)) {
+    bool measured = measure_page_geometry(normalized, &geometry);
+    bool deskewed_before_measure = false;
+    if (!measured && options.enable_deskew) {
+        // 几何靠水平长暗 run 找 5 线组；整页倾斜（如 ±2°）会先断掉 run。只在已测不到几何且
+        // 启用去斜时救回：多阈值估角→转正→重测。正常可测页不进入本分支，原有
+        // “先测量→后去斜”的顺序与输出不变。min_deskew_deg 是正常页的噪声门，不挡恢复；
+        // max_deskew_deg 仍生效（超过上限不转，保留几何错误）。
+        auto candidates =
+            detail::estimate_skew_candidates(normalized, kSkewSearchDeg, kRescueSkewThresholds);
+        if (!candidates) {
+            return candidates.error();
+        }
+        const double max_skew_deg = std::fabs(options.max_deskew_deg);
+        for (const double angle : candidates.value()) {
+            if (std::fabs(angle) > max_skew_deg) {
+                continue;
+            }
+            auto rotated = detail::rotate_to_level(normalized, angle);
+            if (!rotated) {
+                return rotated.error();
+            }
+            PPageGeometry rotated_geometry;
+            if (!measure_page_geometry(rotated.value(), &rotated_geometry)) {
+                continue;
+            }
+            normalized = rotated.take();
+            geometry = rotated_geometry;
+            measured = true;
+            deskewed_before_measure = true;
+            break;
+        }
+    }
+    if (!measured) {
         return common::make_error(
             common::ErrorCode::kPurifyFailed,
             "p_staff_spacing_unmeasurable: staff 5-line group not found after multi-threshold/"
@@ -193,7 +229,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
         target_deg = max_deg;
     }
     const int physical_side = effective_page_max_side(options);
-    const int source_longest = std::max(normalized.value().width, normalized.value().height);
+    const int source_longest = std::max(normalized.width, normalized.height);
     double scale = target_deg / source_deg;
     if (physical_side > 0 && source_longest > 0) {
         scale = std::min(scale, static_cast<double>(physical_side) / source_longest);
@@ -201,11 +237,9 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     const bool scaled = std::abs(scale - 1.0) > 0.001;
     common::Image working;
     if (scaled && source_longest > 0) {
-        const int width =
-            std::max(1, static_cast<int>(std::lround(normalized.value().width * scale)));
-        const int height =
-            std::max(1, static_cast<int>(std::lround(normalized.value().height * scale)));
-        working = detail::resize_rgb(normalized.value(), width, height);
+        const int width = std::max(1, static_cast<int>(std::lround(normalized.width * scale)));
+        const int height = std::max(1, static_cast<int>(std::lround(normalized.height * scale)));
+        working = detail::resize_rgb(normalized, width, height);
         PurifyScaleEvent event;
         event.frame = frame_index;
         event.estimated_deg = static_cast<int>(std::lround(source_deg));
@@ -221,7 +255,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
                         " scale=" + std::to_string(scale).substr(0, 5),
                     std::nullopt);
     } else {
-        working = normalized.value();
+        working = normalized;
         PurifyScaleEvent event;
         event.frame = frame_index;
         event.estimated_deg = static_cast<int>(std::lround(source_deg));
@@ -237,7 +271,8 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     }
     // 去斜在整页上做；内容框检测、物理上限（page_max_side）与裁白边交给共享 finalize_page，
     // P/V 的页面收口是同一份代码。
-    if (options.enable_deskew) {
+    // 几何救回时已把 oriented 页转正并重测，这里不再估角/二次旋转。
+    if (options.enable_deskew && !deskewed_before_measure) {
         auto estimated = detail::estimate_skew_deg(working, kSkewSearchDeg);
         if (!estimated) {
             return estimated.error();

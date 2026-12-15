@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <span>
 #include <vector>
 
 #include "../internal/image_ops.hpp"
@@ -23,19 +24,9 @@ constexpr double kCoarseStep = 0.25;
 constexpr double kMidStep = 0.05;
 constexpr double kFineStep = 0.01;
 
-}  // namespace
-
-Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
-    if (auto valid = common::validate_image(image); !valid) {
-        return valid.error();
-    }
-    const double limit = std::clamp(std::fabs(max_deg), 0.1, 30.0);
-    const GrayImage gray = downscale_gray(to_gray(image), kAnalysisMaxSide);
-    if (gray.empty()) {
-        return 0.0;
-    }
-    const int threshold = otsu_threshold(gray);
-    if (threshold <= 0) {
+// 给定二值阈值（gray < threshold 为墨）估角；不可靠/无墨返回 0.0。
+double estimate_from_gray(const GrayImage& gray, int threshold, double limit) {
+    if (threshold <= 0 || gray.empty()) {
         return 0.0;
     }
     const double area = static_cast<double>(gray.width) * static_cast<double>(gray.height);
@@ -128,4 +119,44 @@ Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
     return std::clamp(quantized, -limit, limit);
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace
+
+Result<double> estimate_skew_deg(const common::Image& image, double max_deg) {
+    if (auto valid = common::validate_image(image); !valid) {
+        return valid.error();
+    }
+    const double limit = std::clamp(std::fabs(max_deg), 0.1, 30.0);
+    const GrayImage gray = downscale_gray(to_gray(image), kAnalysisMaxSide);
+    if (gray.empty()) {
+        return 0.0;
+    }
+    return estimate_from_gray(gray, otsu_threshold(gray), limit);
+}
+
+Result<std::vector<double>> estimate_skew_candidates(const common::Image& image, double max_deg,
+                                                     std::span<const int> thresholds) {
+    if (auto valid = common::validate_image(image); !valid) {
+        return valid.error();
+    }
+    std::vector<double> angles;
+    if (thresholds.empty()) {
+        return angles;
+    }
+    const double limit = std::clamp(std::fabs(max_deg), 0.1, 30.0);
+    const GrayImage gray = downscale_gray(to_gray(image), kAnalysisMaxSide);
+    if (gray.empty()) {
+        return angles;
+    }
+    for (const int threshold : thresholds) {
+        const double angle = estimate_from_gray(gray, threshold, limit);
+        if (std::fabs(angle) < kFineStep / 2.0) {
+            continue;
+        }
+        if (std::find(angles.begin(), angles.end(), angle) == angles.end()) {
+            angles.push_back(angle);
+        }
+    }
+    return angles;
+}
+
+} // namespace aiaomr::purify::detail

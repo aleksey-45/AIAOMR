@@ -112,12 +112,13 @@ void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
 ### 3.1 P：纯净图片
 
 ```
-orient → 尺度归一化(20–30deg) → denoise → deskew(可选) → 页收口(max_side 上限 + 内容框裁白边) → page
+orient → 页内几何测量 → 尺度归一化(20–30deg) → denoise → deskew(可选) → 页收口(max_side 上限 + 内容框裁白边) → page
 ```
 
 - 每页独立；多页输入输出多页，不拼接。
 - 尺度：页内实测 staff 5 线组线距后归一到 **20–30deg**；区间内保持原尺度，区间外缩放到最近边界；`page_max_side_px` 只作物理上限。
   测不出线组/线距 <5px 直接返回 `kPurifyFailed`（`p_staff_spacing_unmeasurable`），见 §7.8.2。
+  例外：启用去斜时，几何失败会先按 §4.4 的“几何救回”转正页面再重测；仍测不到才报错。
 - 不产页面级 `mask`；不做 UI 检测。
 - 内容框外扩 1%，并按该框直接裁掉四周白边（页面坐标即乐谱区域）。
 - 倾斜仅在 `0.5° < |skew| ≤ 5°` 时旋转；>5° 记 `deskew_skipped`。
@@ -226,6 +227,12 @@ segments → dedupe → stitch → crop → page
 - 触发：`0.5° < |skew| ≤ 5°`；`|skew| > 5°` 不转，`deskew_skipped`。
 - 旋转：双三次，白底扩展；输出尺寸取旋转后外接框。
 - 旋转后重新算内容框并裁白边；`keep_page_mask` 开启时 mask 按同一变换重采样（最近邻），否则丢弃。
+- 几何救回（P，`p_flow.cpp`）：页内 5 线组测不到且 `enable_deskew=true` 时，按几何阈值梯
+  `215/205/190/170/150`（由高到低）显式二值估倾斜候选；对 `|skew| ≤ max_deskew_deg` 的候选
+  旋转整页并重测几何，成功即采用并跳过后续常规 deskew（不再估角/二次旋转）。
+  `min_deskew_deg` 只约束正常可测页的常规去斜，不阻挡几何救回；`|skew| > max_deskew_deg`
+  不转，仍保留 `p_staff_spacing_unmeasurable`。正常可测页仍按“先测量→…→deskew”原顺序，
+  不进入救回分支、输出不变。救回只改“先转正再量尺度”，不改任一阈值数值。
 
 ### 4.5 ui_mask
 
@@ -288,6 +295,11 @@ segments → dedupe → stitch → crop → page
 `detect_systems`/`restack` 与 V 行模式/ROI 开关不再进 TOML；`detect_systems` 由
 `PurifyOptions`/CLI 默认开启（无 TOML 键），`restack` 由 CLI `--restack` 或
 `PurifyOptions` 显式开启。`configs/purify.toml` 不接受这些键。
+
+配置校验（`src/purify/config.cpp` 是键清单/类型唯一来源）：缺键回退默认值；未知键/未知子段、
+坏类型、非 table 段、`stitch_domain` 非 `scan`/`ordered_sequence`/`video_row` 均返回
+`E_CONFIG_ERROR`（不静默回退；`--config` 深合并后由层 loader 校验）。子段优先，旧扁平
+`[purify]` 同名键仍作兼容 fallback 并被接受。
 
 ## 6. 错误、警告与降级
 
@@ -519,9 +531,14 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   区间内保持原尺度。`page_max_side_px` 只作物理上限，若页面本身超限会再等比压到上限。
 - 失败语义：测不到 5 线组或 `source_deg<5px` → `kPurifyFailed`
   （`p_staff_spacing_unmeasurable`）。**不回退旧 `target_tab_band_px`、不输出未归一化巨页**。
+  其中 `enable_deskew=true` 时会先按 §4.4 做一次几何救回（多阈值估角→转正→重测），
+  救回成功才继续归一化；救回失败（含无可靠倾斜候选、`|skew| > max_deskew_deg`、转正后仍测不到）
+  仍返回同一错误。
 - 顺序：API 入口 `input_max_side` 预降采样 → orient → 页内测量 → 区间归一化 →
   denoise/deskew/页收口（物理上限 + 内容框裁白边）；batch 与 stream（`purify_append`）同口径，
   事件都来自 p_flow（每页一条）。
+  几何测量失败且启用去斜时，在“页内测量”与“区间归一化”之间插入救回（估角→转正→重测）；
+  正常可测页不进入该分支。救回后的页面不再执行末尾的常规 deskew。
 - P 不读 `min_staff_spacing_px/max_staff_spacing_px`（那是 V/S 的输入上下界）；缩放时写
   `p_scale_normalized` warning（source/target/scale），精确数值从 `report.input_scale_events` 读。
 - 已删除：`target_tab_band_px` 配置/API（旧 P 缩放路径），以及 recognition `min_tab_band_px`
@@ -530,7 +547,9 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 
 ## 8. 测试与验收
 
-- 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复；UI 掩码覆盖率；帧序/去重；拼接接缝。
+- 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到
+  `build/tmp`，验证救回后线距可测、正常页输出不变、关闭去斜/不可测页仍报
+  `p_staff_spacing_unmeasurable`）；UI 掩码覆盖率；帧序/去重；拼接接缝。
 - 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；页面级 mask 默认空，
   `keep_page_mask` 开启时与图同尺寸。
 - 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。
