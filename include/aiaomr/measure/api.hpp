@@ -30,7 +30,6 @@
 //   曾做 dilate×2，这里保留原图与 1/2 次膨胀共 3 个粗细变体以兼容粗印刷体）。
 
 #include <array>
-#include <map>
 #include <span>
 #include <string>
 #include <optional>
@@ -309,29 +308,20 @@ struct StaffSymbols {
 // 残差墨迹审计（运行时覆盖自检）：只报告“检出符号解释不了的墨迹”，不猜音符、不补音。
 
 // 归一化审计指标（task-36）：分母只用内容墨迹/已检符号数，避免整页像素/分辨率影响。
+// P2-8：恒零的 site/attachment/clipped/by_label/suppressed_by 兼容字段已删除。
 struct CoverageMetrics {
-    double unexplained_ink_rate{0.0};      // residual_ink / (residual_ink + symbol_ink)
-    double site_rate_per_100_symbols{0.0}; // 100 * site_count / max(1, detected_symbol_count)
-    double attachment_ratio{0.0};   // attachment_components / (attachment + residual_components)
-    double explained_coverage{0.0}; // symbol_ink / (symbol_ink + residual_ink)
+    double unexplained_ink_rate{0.0}; // residual_ink / (residual_ink + symbol_ink)
+    double explained_coverage{0.0};   // symbol_ink / (symbol_ink + residual_ink)
     double mask_coverage_hard{0.0};
     double mask_coverage_soft{0.0};
     double mask_coverage_symbol{0.0};
     double mask_coverage_ui{0.0};
     double mask_coverage_header{0.0};
-    double site_area_deg2_median{0.0};
-    double site_area_deg2_p90{0.0};
-    double clipped_rate{0.0};            // 带 edge_clipped 标签的 site / site_count
-    double mask_undercover_rate{0.0};    // symbol mask 邻近未覆盖 ink / (undercovered+symbol_ink)
-    std::map<std::string, int> by_label; // label -> site 数（含 structural/text_like 等）
-    // v3 M3：被 suppression（而非 label）挡掉的 artifact 计数，按原因分类（attachment 等）。
-    std::map<std::string, int> suppressed_by;
+    double mask_undercover_rate{0.0}; // symbol mask 邻近未覆盖 ink / (undercovered+symbol_ink)
     // 原始计数（供 summary 聚合；不参与判定）。
     int residual_ink_pixels{0};
     int symbol_ink_pixels{0};
-    int attachment_components{0};
     int residual_components{0};
-    int site_count{0};
     int detected_symbol_count{0};
 };
 
@@ -706,7 +696,7 @@ common::Result<void> dump_rests(const MeasureResult& result, const common::DumpO
 
 // 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
 // audit.json（schema_version=1，从 cells 取 audit 子结果、按 index 稳定排序）。
-// P2-8 起不再输出 candidates/candidates_removed/candidate_total/cells_with_candidates。
+// P2-8 起不再输出 candidates 兼容字段与 site_*/attachment_*/clipped_rate/by_label/suppressed_by。
 common::Json to_json(const CoverageAudit& audit);
 common::Json to_json_audits(const MeasureResult& result);
 

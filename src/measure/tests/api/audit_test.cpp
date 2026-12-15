@@ -133,17 +133,14 @@ TEST_CASE("audit: 已知漏检裁片只统计像素", "[measure][audit][fixture]
         // 像素统计仍在：残差墨迹比例 > 0、可能有 uncovered_ink warning。
         CHECK(value.uncovered_ink_ratio > 0.0);
         CHECK_FALSE(value.warnings.empty());
-        // candidate/site 链路已删除：site 相关指标恒为 0。
-        CHECK(value.metrics.site_count == 0);
-        CHECK(value.metrics.site_rate_per_100_symbols == 0.0);
-        CHECK(value.metrics.by_label.empty());
-        CHECK(value.metrics.suppressed_by.empty());
+        CHECK(value.metrics.residual_ink_pixels > 0);
+        CHECK(value.metrics.residual_components > 0);
         ++checked;
     }
     CHECK(checked > 0);
 }
 
-TEST_CASE("audit: P 单元真实检出后 unexplained 低且无候选", "[measure][audit][fixture]") {
+TEST_CASE("audit: P 单元真实检出后 unexplained 低", "[measure][audit][fixture]") {
     if (!env_set("AIAOMR_STAFF_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
         return;
@@ -195,7 +192,7 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低且无候选", "[measur
     CHECK(rate_sum / static_cast<double>(checked) < 0.25);
 }
 
-TEST_CASE("audit: audit.json 只输出覆盖率/警告，不再含 candidates 兼容字段",
+TEST_CASE("audit: audit.json 只输出覆盖率/警告，不含已删除的 site 指标",
           "[measure][audit][fixture]") {
     if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR to a CLI dump root");
@@ -214,12 +211,21 @@ TEST_CASE("audit: audit.json 只输出覆盖率/警告，不再含 candidates �
     const common::Json& metrics = cell.at("metrics");
     CHECK(metrics.contains("unexplained_ink_rate"));
     CHECK(metrics.contains("explained_coverage"));
-    CHECK(metrics.contains("site_rate_per_100_symbols"));
-    CHECK(metrics.contains("site_area_deg2_median"));
     CHECK(metrics.contains("mask_coverage"));
     CHECK(metrics.contains("residual_ink_pixels"));
     CHECK(metrics.contains("symbol_ink_pixels"));
+    CHECK(metrics.contains("residual_components"));
+    CHECK(metrics.contains("detected_symbol_count"));
     CHECK(metrics.contains("mask_undercover_rate"));
+    CHECK_FALSE(metrics.contains("site_count"));
+    CHECK_FALSE(metrics.contains("site_rate_per_100_symbols"));
+    CHECK_FALSE(metrics.contains("site_area_deg2_median"));
+    CHECK_FALSE(metrics.contains("site_area_deg2_p90"));
+    CHECK_FALSE(metrics.contains("attachment_components"));
+    CHECK_FALSE(metrics.contains("attachment_ratio"));
+    CHECK_FALSE(metrics.contains("clipped_rate"));
+    CHECK_FALSE(metrics.contains("by_label"));
+    CHECK_FALSE(metrics.contains("suppressed_by"));
     CHECK_FALSE(metrics.contains("candidates_removed"));
 
     // 聚合序列化从单一 cells 容器取 audit 子结果，这里只放一格验证旧键结构。
@@ -234,10 +240,20 @@ TEST_CASE("audit: audit.json 只输出覆盖率/警告，不再含 candidates �
     CHECK_FALSE(summary.contains("candidates_removed"));
     CHECK_FALSE(summary.contains("candidate_total"));
     CHECK_FALSE(summary.contains("cells_with_candidates"));
+    CHECK_FALSE(summary.contains("sites_total"));
+    CHECK_FALSE(summary.contains("site_rate_per_100_symbols"));
+    CHECK_FALSE(summary.contains("attachment_components_total"));
+    CHECK_FALSE(summary.contains("attachment_ratio"));
+    CHECK_FALSE(summary.contains("clipped_rate"));
+    CHECK_FALSE(summary.contains("by_label"));
+    CHECK_FALSE(summary.contains("suppressed_by"));
     CHECK(summary.contains("warning_total"));
     CHECK(summary.at("warning_total").get<int>() == static_cast<int>(value.warnings.size()));
     CHECK(summary.contains("unexplained_ink_rate"));
     CHECK(summary.contains("explained_coverage"));
+    CHECK(summary.contains("detected_symbols_total"));
+    CHECK(summary.contains("residual_components_total"));
+    CHECK(summary.contains("mask_coverage_mean"));
 }
 
 TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixture]") {
@@ -249,8 +265,10 @@ TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixtu
     const measure::CoverageAudit empty_audit = audit_cell(empty_crop);
     CHECK(empty_audit.metrics.unexplained_ink_rate == 0.0);
     CHECK(empty_audit.metrics.explained_coverage == 0.0);
-    CHECK(empty_audit.metrics.site_rate_per_100_symbols == 0.0);
-    CHECK(empty_audit.metrics.site_count == 0);
+    CHECK(empty_audit.metrics.residual_ink_pixels == 0);
+    CHECK(empty_audit.metrics.symbol_ink_pixels == 0);
+    CHECK(empty_audit.metrics.residual_components == 0);
+    CHECK(empty_audit.metrics.detected_symbol_count == 0);
 
     if (!env_set("AIAOMR_MEASURE_AUDIT_FIXTURE_DIR")) {
         SUCCEED("set AIAOMR_MEASURE_AUDIT_FIXTURE_DIR for normalized-metric fixture checks");

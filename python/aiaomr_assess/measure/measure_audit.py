@@ -1,8 +1,7 @@
 """audit.json 读取与 residual audit 覆盖观测（从 measure.py 拆出）。
 
-P2-8：candidate/site 兼容壳已从 C++ audit 删除，audit.json 不再有 candidates/
-candidates_removed/candidate_total/cells_with_candidates；这里只读像素覆盖率与 warnings，
-旧 dump 的候选字段忽略。
+P2-8：audit.json 只含像素覆盖率与 warnings（cells[].uncovered_ink_ratio/warnings 与 summary），
+这里只读这些字段；旧 dump 里已删除的候选/site 字段忽略。
 """
 from __future__ import annotations
 

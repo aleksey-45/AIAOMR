@@ -98,7 +98,6 @@ struct MetricsContext {
 void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit) {
     const AuditMasks& masks = context.masks;
     // task-36 口径：分母只用内容墨迹/已检符号数，不用整页像素。
-    // task-80：不再有 uncovered candidate/site，候选/标签/site 字段保持结构兼容但为 0。
     cv::Mat content_mask;
     cv::Mat hard_ui_header;
     cv::bitwise_or(masks.hard_structure, masks.ui, hard_ui_header);
@@ -121,16 +120,6 @@ void fill_normalized_metrics(const MetricsContext& context, CoverageAudit& audit
         ink_denominator > 0 ? static_cast<double>(symbol_ink_pixels) / ink_denominator : 0.0;
     audit.metrics.detected_symbol_count =
         detected_symbol_count(context.symbols, context.rests, context.data);
-    // 候选/site 链路已删除：site 数、site_rate、site 面积、label/suppression 统计恒为 0。
-    audit.metrics.site_count = 0;
-    audit.metrics.site_rate_per_100_symbols = 0.0;
-    audit.metrics.attachment_components = 0;
-    audit.metrics.attachment_ratio = 0.0;
-    audit.metrics.site_area_deg2_median = 0.0;
-    audit.metrics.site_area_deg2_p90 = 0.0;
-    audit.metrics.clipped_rate = 0.0;
-    audit.metrics.by_label.clear();
-    audit.metrics.suppressed_by.clear();
     audit.metrics.residual_components = std::max(0, context.component_count - 1);
     // mask 欠覆盖：symbol mask 邻域内、未被 symbol mask 解释的 ink 占比（像素级统计）。
     {
@@ -221,7 +210,7 @@ CoverageStats compute_coverage_metrics(const cv::Mat& ink, const AuditMasks& mas
             : 0.0;
     coverage.mask_stats = compute_mask_stats(ink, valid_region, masks);
 
-    // 残差连通域：只统计像素/连通域数量，不生成 candidate/site。
+    // 残差连通域：只统计像素/连通域数量。
     cv::Mat labels;
     cv::Mat component_stats;
     cv::Mat centroids;

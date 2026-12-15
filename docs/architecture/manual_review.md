@@ -112,9 +112,9 @@ assessment/review/
 | writers（M4+） | 同上（最终环节仍是 measure 图） | tie/技巧/弦号/文本 |
 
 - measure 的 `json/audit.json` 只做离线残差覆盖率统计（task-80 起删除 uncovered candidate
-  检测；P2-8 起 `candidates`/`candidates_removed` 兼容字段也已删除，audit.json 只含
-  `cells[].uncovered_ink_ratio`/`warnings`/`metrics` 与 summary 覆盖率）；**review 层完全不引用
-  audit 数据**：
+  检测；P2-8 起 `candidates` 兼容字段与恒零的 `site_*`/`attachment_*`/`clipped_rate`/
+  `by_label`/`suppressed_by` 也已删除，audit.json 只含 `cells[].uncovered_ink_ratio`/`warnings`/
+  `metrics` 与 summary 覆盖率）；**review 层完全不引用 audit 数据**：
   不画 uncovered 红框/candidate 框/audit mask/audit label 或 summary。review 图只画
   measure/staff/skeleton/purify 的正常检测证据。口径见 `docs/spec/measure_spec.md` §5。
 

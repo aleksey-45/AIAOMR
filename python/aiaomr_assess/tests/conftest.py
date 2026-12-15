@@ -243,11 +243,8 @@ def _write_audit(dump_dir: Path, uncovered_ratio: float = 0.10,
                    "warnings": [{"code": "uncovered_ink", "message": "x",
                                  "where": None}] * warnings}],
         "summary": {"cells": 1, "warning_total": warnings,
-                    "sites_total": 0,
                     "detected_symbols_total": 200,
                     "unexplained_ink_rate": 0.05,
-                    "site_rate_per_100_symbols": 0.0,
-                    "attachment_ratio": 0.0,
                     "explained_coverage": 0.95},
     }
     (path / "audit.json").write_text(json.dumps(payload), encoding="utf-8")

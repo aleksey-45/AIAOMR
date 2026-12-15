@@ -7,8 +7,7 @@
 输出：
 - per-unit audit 指标：candidate site P/R/F1 已随 C++ candidate pipeline 删除；audit truth 行
   一律 `skipped=true, reason="audit_candidates_removed"`（记被跳过的标注数），只保留
-  unexplained_ink_rate / site_rate_per_100_symbols / attachment_ratio / explained_coverage
-  （取 C++ audit.summary）；
+  unexplained_ink_rate / explained_coverage（取 C++ audit.summary）；
 - per-unit stitch 指标（V row-mode）：row precision/recall/F1、merge precision、
   unmerged correctness、unique rows（actual vs expected）、按 relation 明细；
 - 聚合：按 unit / domain（P_scan / V_video / V_row）/ split（dev / holdout）。

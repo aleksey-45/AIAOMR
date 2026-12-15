@@ -79,8 +79,7 @@ def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
                 "mean_normalized": {
                     name: _mean([row.get("normalized", {}).get(name)
                                  for row in audit_rows])
-                    for name in ("unexplained_ink_rate", "site_rate_per_100_symbols",
-                                 "attachment_ratio", "explained_coverage")},
+                    for name in ("unexplained_ink_rate", "explained_coverage")},
             }
         if stitch_rows:
             entry["stitch"] = {
@@ -183,8 +182,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("## audit（归一化覆盖率；candidate site P/R/F1 已删除）")
     lines.append("")
     lines.append("| unit | domain | split | truth sha | dump sha | audit present | skip reason | "
-                 "truth ann skipped | unexplained_ink | site/100sym | attachment | explained_cov |")
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+                 "truth ann skipped | unexplained_ink | explained_cov |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|")
     for row in report.get("units") or []:
         if row.get("kind") != "audit":
             continue
@@ -196,8 +195,6 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{row.get('reason') or '—'} | "
             f"{row.get('truth_annotations_skipped', '—')} | "
             f"{_fmt(normalized.get('unexplained_ink_rate'))} | "
-            f"{_fmt(normalized.get('site_rate_per_100_symbols'))} | "
-            f"{_fmt(normalized.get('attachment_ratio'))} | "
             f"{_fmt(normalized.get('explained_coverage'))} |")
     lines.append("")
     lines.append("> audit truth 标注在 candidate pipeline 删除后一律 skipped"
@@ -225,17 +222,15 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("## 聚合（audit 归一化均值；stitch micro row P/R）")
     lines.append("")
-    lines.append("| group | audit units | unexplained_ink | site/100sym | attachment | "
-                 "explained_cov | stitch row P | stitch row R |")
-    lines.append("|---|---|---|---|---|---|---|---|")
+    lines.append("| group | audit units | unexplained_ink | explained_cov | "
+                 "stitch row P | stitch row R |")
+    lines.append("|---|---|---|---|---|---|")
     for key, entry in (report.get("aggregate") or {}).items():
         audit = entry.get("audit") or {}
         mean = audit.get("mean_normalized") or {}
         stitch = entry.get("stitch") or {}
         lines.append(f"| {key} | {audit.get('units', '—')} | "
                      f"{_fmt(mean.get('unexplained_ink_rate'))} | "
-                     f"{_fmt(mean.get('site_rate_per_100_symbols'))} | "
-                     f"{_fmt(mean.get('attachment_ratio'))} | "
                      f"{_fmt(mean.get('explained_coverage'))} | "
                      f"{_fmt(stitch.get('precision'))} | "
                      f"{_fmt(stitch.get('recall'))} |")

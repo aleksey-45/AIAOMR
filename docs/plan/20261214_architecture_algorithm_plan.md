@@ -250,3 +250,11 @@
 - **验证**：common 20、CLI 40、measure 95、skeleton 65、writers 57、purify 88、recognition 49 全过；pytest 333 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5、measure/staff/rests/skeleton 与 P1 后逐字节一致；audit 去掉兼容字段后归一化指标完全一致；`P/kletka` auto+stub assessment 仍 pass（class_match/auto_checked=true，gate pass）；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
 - 残余：`schema_version` 未升（删除字段属 breaking removal，读取方需容忍缺失；旧 dump 字段被忽略）；`site_*`/`by_label`/`suppressed_by` 恒 0 字段暂留，B4 附点单源仍待 dot_scan 收紧；A1 仍待 D1。
 
+## 附录 F：净删优先（2026-12-15，第三批）
+
+14 files，+101 / -192（net -91）：
+- 删除 audit 恒零指标：`site_count`、`site_rate_per_100_symbols`、`site_area_deg2_median/p90`、`attachment_components`、`attachment_ratio`、`clipped_rate`、`by_label`、`suppressed_by`；`audit.json` summary 不再含 `sites_total`/`attachment_components_total` 等 7 个字段；Python/harness/report/测试/文档同步删除对应读取、列与断言（audit 表只保留 `unexplained_ink_rate`/`explained_coverage`）；`schema_version` 仍 1（breaking removal，读取方容忍缺失）。
+- 保留并验证不变：`unexplained_ink_rate`、`explained_coverage`、`residual_ink_pixels`、`symbol_ink_pixels`、`residual_components_total`、`detected_symbols_total`、`mask_coverage_mean`；kletka GP5 SHA 与 before 一致；audit 核心指标逐项相同。
+- 验证：CLI 40、measure 95、writers 57 全过（其余层未改，root 已全量构建）；pytest 332 passed/5 skipped；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
+- 下一批删减候选：B5 connector `line_index>=2` 限制删除、B4 附点单源（需先收紧 dot_scan）、`kNotImplemented`/`MeasureCell` 哨兵等小项、A1 legacy（待 D1）。
+

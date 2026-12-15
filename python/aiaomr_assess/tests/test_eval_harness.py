@@ -48,8 +48,6 @@ def test_evaluate_audit_skips_truth_with_candidate_pipeline_removed(tmp_path: Pa
     assert result["truth_annotations_skipped"] == 2
     assert result["normalized"] == {
         "unexplained_ink_rate": 0.05,
-        "site_rate_per_100_symbols": 0.0,
-        "attachment_ratio": 0.0,
         "explained_coverage": 0.95,
     }
     # 不计算 site P/R/F1，也不用空 candidates 造 FN/FP
@@ -59,29 +57,26 @@ def test_evaluate_audit_skips_truth_with_candidate_pipeline_removed(tmp_path: Pa
     assert result["domain"] == "V_row" and result["split"] == "dev"
 
 
-def test_evaluate_audit_ignores_legacy_candidate_fields(tmp_path: Path) -> None:
-    """旧 dump 仍带 candidates/candidates_removed：字段忽略、不崩，同样 skipped。"""
+def test_evaluate_audit_tolerates_unknown_legacy_fields(tmp_path: Path) -> None:
+    """旧 dump 的多余字段（任意未知键）忽略、不崩，同样 skipped。"""
     dump_dir = tmp_path / "dump"
     path = dump_dir / "measure"
     path.mkdir(parents=True)
     (path / "audit.json").write_text(json.dumps({
         "schema_version": 1, "layer": "measure",
-        "cells": [{"index": 42, "uncovered_ink_ratio": 0.10,
-                   "candidates": [{"bbox": [0, 0, 10, 10], "area": 100,
-                                   "ink_ratio": 0.5, "guess": "tab_digit"}],
-                   "warnings": []}],
-        "summary": {"cells": 1, "candidates_removed": True, "candidate_total": 1,
-                    "cells_with_candidates": 1, "unexplained_ink_rate": 0.05,
-                    "explained_coverage": 0.95},
+        "cells": [{"index": 42, "uncovered_ink_ratio": 0.10, "warnings": [],
+                   "legacy_extra": {"x": 1}}],
+        "summary": {"cells": 1, "warning_total": 0, "unexplained_ink_rate": 0.05,
+                    "explained_coverage": 0.95, "legacy_extra": {"x": 1}},
+        "legacy_extra": True,
     }), encoding="utf-8")
     result = eval_harness.evaluate_audit(dump_dir, _audit_truth([
         {"cell": 42, "kind": "tab_digit", "label": "true_miss",
          "bbox": [0, 0, 10, 10], "evidence": "miss"}]))
     assert result["skipped"] is True
     assert result["reason"] == "audit_candidates_removed"
-    assert result["truth_annotations_skipped"] == 1
-    assert result["normalized"]["unexplained_ink_rate"] == 0.05
-    assert "tp" not in result and "fn" not in result
+    assert result["normalized"] == {"unexplained_ink_rate": 0.05,
+                                    "explained_coverage": 0.95}
 
 
 def test_evaluate_audit_holdout_unit_is_skipped_too(tmp_path: Path) -> None:
@@ -202,11 +197,9 @@ def test_run_harness_reports_dev_holdout_and_selected(tmp_path: Path,
 def test_aggregate_audit_normalized_and_stitch_micro() -> None:
     rows = [
         {"kind": "audit", "domain": "V_row", "split": "holdout", "skipped": True,
-         "normalized": {"unexplained_ink_rate": 0.1, "site_rate_per_100_symbols": 0.0,
-                        "attachment_ratio": 0.0, "explained_coverage": 0.9}},
+         "normalized": {"unexplained_ink_rate": 0.1, "explained_coverage": 0.9}},
         {"kind": "audit", "domain": "P_scan", "split": "dev", "skipped": True,
-         "normalized": {"unexplained_ink_rate": 0.2, "site_rate_per_100_symbols": 0.0,
-                        "attachment_ratio": 0.0, "explained_coverage": 0.8}},
+         "normalized": {"unexplained_ink_rate": 0.2, "explained_coverage": 0.8}},
         {"kind": "stitch", "domain": "V_row", "split": "holdout",
          "row_tp": 3, "row_fp": 1, "row_fn": 0,
          "merge_precision": 1.0, "unmerged_correct": True,
@@ -235,8 +228,6 @@ def test_render_markdown_audit_skipped_row() -> None:
         "aggregate": {"all": {"audit": {
             "units": 1,
             "mean_normalized": {"unexplained_ink_rate": 0.05,
-                                "site_rate_per_100_symbols": 0.0,
-                                "attachment_ratio": 0.0,
                                 "explained_coverage": 0.95}},
         }},
     }
@@ -244,6 +235,8 @@ def test_render_markdown_audit_skipped_row() -> None:
     assert "| unit | domain | split | truth sha | dump sha | audit present | skip reason |" in text
     assert "audit_candidates_removed" in text
     assert "| group | audit units | unexplained_ink |" in text
+    assert "site/100sym" not in text
+    assert "attachment" not in text
     assert "label-aware" not in text
 
 

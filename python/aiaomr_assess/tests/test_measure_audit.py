@@ -14,7 +14,7 @@ from conftest import (  # type: ignore[import-not-found]
 )
 
 
-def _audit_payload(cells: dict[int, dict], *, legacy: bool = False) -> dict:
+def _audit_payload(cells: dict[int, dict]) -> dict:
     payload_cells = []
     warning_total = 0
     for index in sorted(cells):
@@ -24,14 +24,8 @@ def _audit_payload(cells: dict[int, dict], *, legacy: bool = False) -> dict:
                               "uncovered_ink_ratio": cells[index].get("ratio", 0.0),
                               "warnings": warnings})
     summary = {"cells": len(payload_cells), "warning_total": warning_total,
-               "sites_total": 0, "detected_symbols_total": 0,
-               "unexplained_ink_rate": 0.0, "site_rate_per_100_symbols": 0.0,
-               "attachment_ratio": 0.0, "explained_coverage": 0.0}
-    if legacy:
-        summary.update({"candidates_removed": True, "candidate_total": 0,
-                        "cells_with_candidates": 0})
-        for cell in payload_cells:
-            cell["candidates"] = []
+               "detected_symbols_total": 0,
+               "unexplained_ink_rate": 0.0, "explained_coverage": 0.0}
     return {"schema_version": 1, "layer": "measure", "cells": payload_cells,
             "summary": summary}
 
@@ -64,31 +58,12 @@ def test_audit_coverage_metrics_are_record_only(tmp_path: Path) -> None:
     evaluation, _ = _run(tmp_path, audit=audit)
     assert evaluation["status"] == "pass", evaluation["failures"]
     metrics = evaluation["metrics"]
-    for name in ("audit_candidates", "audit_cells_with_candidates",
-                 "audit_candidates_by_guess"):
-        assert name not in metrics
     ratio = metrics["audit_uncovered_ratio_max"]
     assert ratio["status"] == "record" and ratio["gate"] is False
     assert ratio["actual"] == 0.12 and ratio["value"] == 0.12
     assert metrics["audit_warnings"]["actual"] == 1
     assert evaluation["audit"]["present"] is True
-    assert "candidates" not in evaluation["audit"]
-    assert "by_guess" not in evaluation["audit"]
     assert all("audit_" not in line for line in evaluation["failures"])
-
-
-def test_audit_legacy_candidate_fields_ignored(tmp_path: Path) -> None:
-    audit = _audit_payload({1: {"ratio": 0.09}}, legacy=True)
-    evaluation, dump_dir = _run(tmp_path, audit=audit)
-    assert evaluation["status"] == "pass", evaluation["failures"]
-    assert "audit_candidates" not in evaluation["metrics"]
-    smoke = measure_mod.smoke_measure_dump(dump_dir)
-    info = smoke["audit"]
-    assert info["present"] is True
-    assert info["uncovered_ratio_max"] == 0.09
-    for name in ("candidates", "cells_with_candidates", "by_guess",
-                 "candidates_removed"):
-        assert name not in info
 
 
 def test_audit_missing_file_is_record_pending(tmp_path: Path) -> None:
@@ -120,7 +95,6 @@ def test_smoke_measure_dump_reports_audit_coverage(tmp_path: Path) -> None:
     assert info["cells"] == 1
     assert info["uncovered_ratio_max"] == 0.09
     assert info["warnings"] == 1
-    assert "candidates" not in info and "by_guess" not in info
     missing = measure_mod.smoke_measure_dump(tmp_path / "nope")
     assert missing["audit"]["present"] is False
 

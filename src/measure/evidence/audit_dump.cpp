@@ -1,5 +1,6 @@
 // measure 残差审计导出：<dir>/audit.json（schema_version=1，cells 按 index 稳定排序）。
 // 只读观测数据，不参与任何判定；固定字段、同输入两跑逐字节一致。
+// P2-8：site/attachment/clipped/by_label/suppressed_by 恒零字段已删除。
 #include "aiaomr/measure/api.hpp"
 
 #include "aiaomr/common/api.hpp"
@@ -20,9 +21,6 @@ common::Json to_json(const CoverageAudit& audit) {
     cell["uncovered_ink_ratio"] = common::json_number(audit.uncovered_ink_ratio);
     common::Json metrics;
     metrics["unexplained_ink_rate"] = common::json_number(audit.metrics.unexplained_ink_rate);
-    metrics["site_rate_per_100_symbols"] =
-        common::json_number(audit.metrics.site_rate_per_100_symbols);
-    metrics["attachment_ratio"] = common::json_number(audit.metrics.attachment_ratio);
     metrics["explained_coverage"] = common::json_number(audit.metrics.explained_coverage);
     common::Json mask;
     mask["hard"] = common::json_number(audit.metrics.mask_coverage_hard);
@@ -31,26 +29,11 @@ common::Json to_json(const CoverageAudit& audit) {
     mask["ui"] = common::json_number(audit.metrics.mask_coverage_ui);
     mask["header"] = common::json_number(audit.metrics.mask_coverage_header);
     metrics["mask_coverage"] = std::move(mask);
-    metrics["site_area_deg2_median"] = common::json_number(audit.metrics.site_area_deg2_median);
-    metrics["site_area_deg2_p90"] = common::json_number(audit.metrics.site_area_deg2_p90);
     metrics["residual_ink_pixels"] = audit.metrics.residual_ink_pixels;
     metrics["symbol_ink_pixels"] = audit.metrics.symbol_ink_pixels;
-    metrics["attachment_components"] = audit.metrics.attachment_components;
     metrics["residual_components"] = audit.metrics.residual_components;
-    metrics["site_count"] = audit.metrics.site_count;
     metrics["detected_symbol_count"] = audit.metrics.detected_symbol_count;
-    metrics["clipped_rate"] = common::json_number(audit.metrics.clipped_rate);
     metrics["mask_undercover_rate"] = common::json_number(audit.metrics.mask_undercover_rate);
-    common::Json by_label;
-    for (const auto& [label, count] : audit.metrics.by_label) {
-        by_label[label] = count;
-    }
-    metrics["by_label"] = std::move(by_label);
-    common::Json suppressed_by;
-    for (const auto& [reason, count] : audit.metrics.suppressed_by) {
-        suppressed_by[reason] = count;
-    }
-    metrics["suppressed_by"] = std::move(suppressed_by);
     cell["metrics"] = std::move(metrics);
     common::Json warnings = common::Json::array();
     for (const Warning& warning : audit.warnings) {
@@ -88,17 +71,13 @@ common::Json to_json_audits(const MeasureResult& result) {
     summary["cells"] = static_cast<int>(sorted.size());
     int residual_ink_total = 0;
     int symbol_ink_total = 0;
-    int attachment_components_total = 0;
     int residual_components_total = 0;
-    int sites_total = 0;
     int symbols_total = 0;
     double mask_sum[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
     for (const CoverageAudit* audit : sorted) {
         residual_ink_total += audit->metrics.residual_ink_pixels;
         symbol_ink_total += audit->metrics.symbol_ink_pixels;
-        attachment_components_total += audit->metrics.attachment_components;
         residual_components_total += audit->metrics.residual_components;
-        sites_total += audit->metrics.site_count;
         symbols_total += audit->metrics.detected_symbol_count;
         mask_sum[0] += audit->metrics.mask_coverage_hard;
         mask_sum[1] += audit->metrics.mask_coverage_soft;
@@ -111,18 +90,8 @@ common::Json to_json_audits(const MeasureResult& result) {
     summary["symbol_ink_pixels"] = symbol_ink_total;
     summary["unexplained_ink_rate"] = common::json_number(
         ink_total > 0 ? static_cast<double>(residual_ink_total) / ink_total : 0.0);
-    summary["sites_total"] = sites_total;
     summary["detected_symbols_total"] = symbols_total;
-    summary["site_rate_per_100_symbols"] = common::json_number(
-        symbols_total > 0 ? 100.0 * static_cast<double>(sites_total) / symbols_total : 0.0);
-    summary["attachment_components_total"] = attachment_components_total;
     summary["residual_components_total"] = residual_components_total;
-    const int attachment_denominator =
-        attachment_components_total + residual_components_total;
-    summary["attachment_ratio"] = common::json_number(
-        attachment_denominator > 0
-            ? static_cast<double>(attachment_components_total) / attachment_denominator
-            : 0.0);
     summary["explained_coverage"] = common::json_number(
         ink_total > 0 ? static_cast<double>(symbol_ink_total) / ink_total : 0.0);
     const double cell_count = static_cast<double>(std::max<std::size_t>(1, sorted.size()));
@@ -133,33 +102,6 @@ common::Json to_json_audits(const MeasureResult& result) {
     mask_summary["ui"] = common::json_number(mask_sum[3] / cell_count);
     mask_summary["header"] = common::json_number(mask_sum[4] / cell_count);
     summary["mask_coverage_mean"] = std::move(mask_summary);
-    std::map<std::string, int> by_label_total;
-    int clipped_sites_total = 0;
-    for (const CoverageAudit* audit : sorted) {
-        for (const auto& [label, count] : audit->metrics.by_label) {
-            by_label_total[label] += count;
-        }
-        clipped_sites_total += static_cast<int>(std::lround(
-            audit->metrics.clipped_rate * static_cast<double>(audit->metrics.site_count)));
-    }
-    common::Json by_label_summary;
-    for (const auto& [label, count] : by_label_total) {
-        by_label_summary[label] = count;
-    }
-    summary["by_label"] = std::move(by_label_summary);
-    std::map<std::string, int> suppressed_total;
-    for (const CoverageAudit* audit : sorted) {
-        for (const auto& [reason, count] : audit->metrics.suppressed_by) {
-            suppressed_total[reason] += count;
-        }
-    }
-    common::Json suppressed_summary;
-    for (const auto& [reason, count] : suppressed_total) {
-        suppressed_summary[reason] = count;
-    }
-    summary["suppressed_by"] = std::move(suppressed_summary);
-    summary["clipped_rate"] = common::json_number(
-        sites_total > 0 ? static_cast<double>(clipped_sites_total) / sites_total : 0.0);
     summary["warning_total"] = warning_total;
     root["summary"] = std::move(summary);
     return root;

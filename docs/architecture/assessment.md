@@ -431,19 +431,23 @@ dump 契约：`<dump-root>/<unit>/dump/{measure/audit.json,purify/report.json,pu
 由 CLI `run --until measure --dump` 产生；复现命令与文件 sha 记录在
 `build/tmp/eval_fixed/manifest.json`（exe sha、git HEAD、每个 dump 文件的 sha256）。
 
-audit（P2-8 起 candidate site P/R/F1 已删除；只保留 skip 记录与归一化覆盖指标）：
+audit（P2-8 起 candidate site P/R/F1 与恒零 site/attachment 指标已删除；只保留 skip 记录与真实覆盖指标）：
 
 - C++ `audit.json` 不再有 `candidates`/`candidates_removed`/`candidate_total`/
-  `cells_with_candidates`（见 `docs/spec/measure_spec.md` §5），site P/R/F1 无法计算。
+  `cells_with_candidates`，也不再输出恒零的 `site_*`/`attachment_*`/`clipped_rate`/
+  `by_label`/`suppressed_by`（per-cell 与 summary；见 `docs/spec/measure_spec.md` §5），
+  site P/R/F1 无法计算。
 - harness 仍读取 `truth/audit_truth.json`，但每个 unit 的 audit 行标
   `skipped=true, reason="audit_candidates_removed"`，`truth_annotations_skipped` 记录被跳过的
   标注数；不做 bbox/content 匹配、不算 label-aware/legacy raw P/R/F1、不校验 anchor，避免拿空
-  candidates 制造假 FN/假 FP。旧 dump 残留的候选字段忽略、不崩。
+  candidates 制造假 FN/假 FP。旧 dump 残留的候选/site 字段忽略、不崩。
 - 归一化（取 C++ `audit.summary`；不再用 truth 现场算 `unexplained_ink_rate_truth`）：
+  harness audit 行的 `normalized` 只保留 `unexplained_ink_rate`/`explained_coverage`：
   - `unexplained_ink_rate`：残差 ink /（残差+已解释符号 ink）；
-  - `explained_coverage`：已解释符号 ink /（残差+符号 ink）；
-  - `site_rate_per_100_symbols`、`attachment_ratio`：候选/site 删除后保留的 summary 字段，恒 0。
-- 历史口径（label-aware/legacy raw P/R/F1、by_label、anchor）随 candidate pipeline 一起删除；
+  - `explained_coverage`：已解释符号 ink /（残差+符号 ink）。
+  audit 报告表只保留真实覆盖指标与 warnings/skip（不再有 `site/100sym`/`attachment` 列）。
+- 历史口径（label-aware/legacy raw P/R/F1、by_label、site/attachment 指标、anchor）随 candidate
+  pipeline 与恒零指标清理一起删除；
   truth 文件保留在仓库仅作历史记录与 reanchor 工具输入。
 
 stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集合匹配，不依赖序号；
@@ -690,7 +694,7 @@ da_shi 仍是主 holdout。后续扩 truth 时优先把 unknown 逐条人工判�
 
 
 
-### 6.4.5 audit 只保留像素覆盖率统计（task-80）与 candidate 兼容壳删除（P2-8）
+### 6.4.5 audit 只保留像素覆盖率统计（task-80）、candidate 兼容壳与恒零指标删除（P2-8）
 
 C++ audit 已删除 uncovered candidate/site 检测（task-80），只保留 `explained_coverage`/
 `unexplained_ink_rate`/`mask_coverage_*`/`residual_ink_pixels` 等像素统计。P2-8 进一步删除
@@ -698,6 +702,14 @@ C++ audit 已删除 uncovered candidate/site 检测（task-80），只保留 `ex
 `ResidualGuess`/`residual_guess_name` 从 API 删除；`audit.json` 不再输出 `cells[].candidates`、
 `summary.cells_with_candidates`/`candidate_total`、`metrics.candidates_removed`
 （`schema_version` 仍为 1，只删恒空/恒 true 字段；见 `docs/spec/measure_spec.md` §5）。
+P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_symbols`、
+`site_area_deg2_median`/`p90`、`attachment_components`、`attachment_ratio`、`clipped_rate`、
+`by_label`、`suppressed_by` 及 audit.json per-cell/summary 对应字段全部删除（`schema_version`
+仍为 1，breaking removal）；保留 `unexplained_ink_rate`/`explained_coverage`/`mask_coverage_*`/
+`mask_undercover_rate`/`residual_ink_pixels`/`symbol_ink_pixels`/`residual_components`/
+`detected_symbol_count` 等真实指标。harness `normalized` 与 audit 报告表同步只保留
+`unexplained_ink_rate`/`explained_coverage`；§6.4/§6.4.1 等历史表中的 site/attachment/clipped
+列为 P2-8 前运行记录，不再产出。
 影响：
 - CLI `measure.done`/`run.finished` 不再有 `audit_candidates`/`audit_cells_with_candidates`
   （保留 `audit_warnings`/`audit_skipped`）。
@@ -706,7 +718,7 @@ C++ audit 已删除 uncovered candidate/site 检测（task-80），只保留 `ex
   dev-only smoke 表列改为 `audit ratio`（`ratio_max` + `warnings`）。
 - `eval_harness` 仍加载 audit truth，但 audit 行一律
   `skipped=true, reason="audit_candidates_removed"`（`truth_annotations_skipped` 记录被跳过的标注数），
-  不计算/报告 site P/R/F1，也不再校验 anchor；归一化指标仍输出。旧 dump 的候选字段忽略、不崩。
+  不计算/报告 site P/R/F1，也不再校验 anchor；归一化指标仍输出。旧 dump 的候选/site 字段忽略、不崩。
 - assessment 硬门（9/9）不读取 audit candidates/site（只做 smoke/record-only），不受影响；
   da_shi/stay/yuai 的 audit truth 保留在仓库（不修改），仅评估时按 skipped 处理。
 - §6.4/§6.4.1/§6.4.5 M4/§6.4.7 的候选/site P/R 表为历史记录（P2-8 前的运行结果）。

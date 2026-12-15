@@ -41,8 +41,6 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
         "truth_annotations_skipped": len(truth.get("annotations") or []),
         "normalized": {
             "unexplained_ink_rate": summary.get("unexplained_ink_rate"),
-            "site_rate_per_100_symbols": summary.get("site_rate_per_100_symbols"),
-            "attachment_ratio": summary.get("attachment_ratio"),
             "explained_coverage": summary.get("explained_coverage"),
         },
     })
