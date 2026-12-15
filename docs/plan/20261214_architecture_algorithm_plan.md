@@ -267,3 +267,10 @@
 - **验证**：measure 99、writers 60、CLI 40 测试全过；pytest 332 passed/5 skipped；staff_gallery/hanabi assessment auto+stub 均 pass（gate pass）；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
 - 残余：B4 0.25 余量偏窄（碎片最大 0.19、真附点最小 0.286），小字号样本未覆盖；A1 仍待 D1；`kNotImplemented`/`MeasureCell` 哨兵未动。
 
+## 附录 H：删一次性 gallery 工具 + 死错误码（2026-12-15）
+
+5 files，+0 / -325：
+- 删除 `tools/check_gallery_heads_truth.py`、`tools/check_gallery_accidentals_truth.py`（依赖不入库 `archive/` 真值的一次性脚本；历史 docs/plan、docs/review 保留为当时记录，当前无 active 测试/脚本引用）。
+- 删除 `ErrorCode::kNotImplemented`（enum/name/CLI 测试断言；全仓无生产消费者；其余错误码字符串不变）。
+- 验证：common 20、CLI 40 测试全过（`kExitCodeRuntime` 仍由 kPurifyFailed/kSkeletonFailed/kMeasureFailed/kConfigError 覆盖）；pytest 332 passed/5 skipped；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
+

@@ -27,7 +27,6 @@ enum class ErrorCode {
     kInputError,
     kProcessingError,
     kToolError,
-    kNotImplemented,
     kImageInvalid,
     kVlmUnavailable,
     kVlmSchema,

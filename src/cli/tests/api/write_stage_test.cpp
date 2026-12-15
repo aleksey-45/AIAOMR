@@ -292,8 +292,6 @@ TEST_CASE("P0-11: 退出码映射：写出/工具=2，其余运行期失败=1", 
           aiaomr::cli::kExitCodeRuntime);
     CHECK(exit_code_for(common::make_error(ErrorCode::kConfigError, "x")) ==
           aiaomr::cli::kExitCodeRuntime);
-    CHECK(exit_code_for(common::make_error(ErrorCode::kNotImplemented, "x")) ==
-          aiaomr::cli::kExitCodeRuntime);
     CHECK(aiaomr::cli::kExitCodeOk == 0);
     CHECK(aiaomr::cli::kExitCodeRuntime == 1);
     CHECK(aiaomr::cli::kExitCodeWriteOrTool == 2);

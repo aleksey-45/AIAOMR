@@ -8,7 +8,6 @@ std::string_view error_code_name(ErrorCode code) {
         case ErrorCode::kInputError: return "E_INPUT";
         case ErrorCode::kProcessingError: return "E_PROCESSING";
         case ErrorCode::kToolError: return "E_TOOL";
-        case ErrorCode::kNotImplemented: return "E_NOT_IMPLEMENTED";
         case ErrorCode::kImageInvalid: return "E_IMAGE_INVALID";
         case ErrorCode::kVlmUnavailable: return "E_VLM_UNAVAILABLE";
         case ErrorCode::kVlmSchema: return "E_VLM_SCHEMA";
