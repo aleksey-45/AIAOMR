@@ -298,6 +298,14 @@ $env:PYTHONPATH = "python"
 `error` 条目写入报告（退出码 2）；`assessment/thresholds.toml` 缺失/损坏/缺键直接报错而不静默
 回退默认值。报告、逐阶段审核图与最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
+报告 schema v2 增 `metric_contract`（C6 指标契约）：note F1、结构门（tie 保留率/总数、拍号继承、
+measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、lossy 率、strict 通过率、rescue
+命中率/预算、每页 warning 数、分数校准（分箱精度/ECE），并按来源/域/单元/dev/holdout 分报。
+`report.md` 的 C6 总览把 gate、formal、lossy、strict 放在同一行，不把单项总表当“全过”；
+缺数据一律显式 N/A（原因见 `metric_contract`）。旧 schema v1 报告仍可读/迁移；口径与字段定义见
+[docs/architecture/assessment.md](docs/architecture/assessment.md) §3.4。rescue/校准目前是
+结构化输入钩子（B6 trace/逐样本分数未接入时 N/A，不从文本猜）。
+
 离线评估默认按单元 class 走 `--class unit.cls --provider deepseek`（不触发 AI）；设置
 `AIAOMR_ASSESS_STUB_DIR`（指向含 `P/V/S` 子目录的 stub fixture 根）时，改为对每个 unit 传
 `--class auto --provider stub --stub-path <root>/<unit.cls>`，并要求 `class_match` 同时核对
@@ -316,7 +324,11 @@ $env:PYTHONPATH = "python"
 合计 `pass=9 / fail=0 / pending=0 / error=0`。P 单元 TAB 读谱硬门为 `tab_note_f1 ≥ 0.95`
 （实测 1.0）、`fabrication = 0`、`measure_coverage = 1.0`、`crop_ok`、`fatal_free`；
 staff truth 单元按小节核对符头/符干/横梁/符尾/临时记号计数。无 truth 的单元只做
-schema/计数 smoke，不计准确率。评分设计见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
+schema/计数 smoke，不计准确率。**注意 `pass=9` 是历史 `--formal` 交付口径，不等于
+gate/lossy/strict 全过**：C6 总览在同框表暴露该旧报告的 night_dancer 跨小节 tie 保留率
+**0/6**（6×`tie_dropped`；修复后应为 6/6）、staff_gallery printed 链 75/88 与 lossy 2/4；
+正式判定请同时读 `gate`/`gate_summary`、lossy、strict 与 C6 结构门。评分设计见
+[docs/architecture/assessment.md](docs/architecture/assessment.md)。
 
 V 类语料来自视频截图、可能涉及著作权，只在本地保留：`assessment/V/` 已被 `.gitignore` 排除，
 仓库不发布其图片、truth 与逐曲清单；复现 V 类结果需要自备同结构语料。
@@ -324,8 +336,11 @@ V 类语料来自视频截图、可能涉及著作权，只在本地保留：`as
 评估 harness（`python -m aiaomr_assess.harness.eval_harness`，audit+stitch）：`HOLDOUT_UNITS`
 = `da_shi_sui_xiong_kou`/`stay_with_me`/`yuai`，`DEV_UNITS` = `kletka`/`night_dancer`/
 `old_man_and_sea`/`staff_gallery`/`hanabi`/`parade`，两清单显式互斥；`--split dev|holdout|all`
-按 split 选单元，报告头打印 dev/holdout/selected 清单。`--formal` 的 `gate_status`/`degraded[]`
-与 truth_scope 外多检计数、阈值严格加载见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
+按 split 选单元，报告头打印 dev/holdout/selected 清单；每行附 `source`（manifest
+`source.kind`），聚合含 `source:*`/`unit:*` 分组，便于按来源/域/单元/dev/holdout 分报。harness
+只覆盖 audit/stitch 子指标，单项表不代表 gate/lossy/strict 全过（整体 C6 见 assessment report）。
+`--formal` 的 `gate_status`/`degraded[]` 与 truth_scope 外多检计数、阈值严格加载见
+[docs/architecture/assessment.md](docs/architecture/assessment.md)。
 
 ### 性能基准（可选）
 

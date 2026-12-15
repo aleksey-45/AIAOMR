@@ -299,13 +299,15 @@ recognition 的 `class_match` 口径：未设置 `AIAOMR_ASSESS_STUB_DIR` 时只
 `report.json`：
 
 ```json
-{"schema_version":1,"generated_at":"...","units":[
+{"schema_version":2,"generated_at":"...","metric_contract":{"version":1},"units":[
   {"id":"night_dancer","class":"P","status":"pass|fail|incomplete",
    "layers":{"recognition":{"class":"P","row_sequence":1.0,"pass":true},
              "measure":{"note_f1":0.95,"measure_exact":0.86,"pass":true}},
    "failures":[],"warnings":[]}],
  "summary":{"P":{"units":1,"pass":1},"V":{},"S":{}}}
 ```
+
+（示意；当前写入 `schema_version=2`，附带 `metric_contract` 见下方 C6；旧 schema v1 报告仍可读。）
 
 `report.md` 只列摘要、失败项与跳过的单元；详细 diff 链接到 `assessment/review/` 下的对应单元。
 退出码：0 全部必需单元 pass；1 有失败；2 工具/数据错误；3 参数错误。
@@ -330,6 +332,70 @@ recognition 的 `class_match` 口径：未设置 `AIAOMR_ASSESS_STUB_DIR` 时只
   误判为假音）。
 - `deterministic` 比较 `measure.json`，并在两跑都有可解析 `rests.json` 时比较 rests hash；缺/坏
   rests.json 时在 detail 标明 rests 未双跑可比。
+
+C6 指标契约与报告模板（schema v2）：
+
+- `report.json` 顶层新增 `metric_contract`（`version=1`，`report_schema_version=2`）：
+  `units`（每单元一条 `cls/id`）、`groups`（`split:*`/`source:*`/`domain:*`/`class:*`）、
+  `summary`（all 聚合）、`verdict`（`formal`/`gate` 分列 + `degraded`）、`definitions`（口径原文）。
+  写盘时 `schema_version` 升到 2，旧字段（`summary`/`gate_summary`/`degraded` 与 unit 既有字段）
+  原样保留；旧 schema v1 report 可直接 `render_markdown`（内存派生 C6，不修改输入）或经
+  `write_report` 原地迁移为 v2。C6 只增字段，不改任何层判定/阈值。
+- 每单元固定字段：`note_f1`（`measure.metrics.tab_note_f1`；dev-only/无 truth → N/A，分组为
+  可得单元**宏平均**）；`abstain`（`measure.metrics.abstain_rate`，dev-only 用
+  `smoke.abstained/cells`，分组 micro=Σabstained/Σcells）；`lossy`（`write.lossy` + reason code
+  计数；lossy 率=lossy=true 单元数 / 有 write.lossy 的单元数）；`strict`（可过=`lossy=false` 且
+  产出 `.gp5` 且 `exit_code=0`；评估默认未启用 `--strict`，此时 `inferred=true` 为反事实推断，
+  `write.strict=true` 才是实际运行；通过率=pass/可评单元）；`warnings_per_page`（
+  `report.warnings` + `purify.warnings`（或 `purify.done.warnings`）+ `skeleton.done.warnings`
+  + `write.done.warnings` + `audit_warnings` 的结构化计数之和 / pages；缺来源列
+  `missing_sources`，缺 pages → N/A）；`rescue`（可选结构化输入
+  `unit.rescue={attempts,hits,budget_per_page,pages[,budget_total,by_rule]}`；命中率
+  `hits/attempts`，预算 `budget_total=budget_per_page*pages`、利用率 `attempts/budget_total`；
+  缺 → N/A，B6 trace 未接入前不按 warning 文本猜）；`calibration`（可选结构化输入
+  `unit.calibration.samples=[{score∈[0,1],correct:bool}]`；10 个等宽分箱
+  `[0,0.1)…[0.9,1.0]` 统计 count/mean_score/accuracy/gap，`ECE=Σ(n/N)|acc-mean_score|`；
+  缺样本 → N/A）；`structure`（见下）。
+- 结构门（C6 新增字段为观测项，`verdict_gate=false`；仅 skeleton 模式复用既有 metrics 时保留
+  其原 `gate` 标记）：
+  - `tie`：`retention=(measure.expected_ties - dropped)/expected_ties`；`dropped` 取
+    `write.lossy_reasons` 中 `code=tie_dropped` 条目（message `measure N: K ...` 的 K 累加，缺
+    K 记 1）；同时列 `expected`/`actual`/`tie_in_truth`/`dropped`。night_dancer truth 有 6 条
+    跨小节 tie：旧报告 6×`tie_dropped` → **0/6**，修复回归后 **6/6**；`expected_ties=0` 或无
+    write/expected_ties → N/A。retention 是 writer 侧未丢率；检测侧 `actual_ties` 同时列在
+    tie total（例如 kletka 1/0/1），不单独作为保留证明。
+  - `time_signature`：只读回填 `review_dir/json/skeleton.json` 的 `measures[].time`
+    （解析/继承后的 `beats`/`beat_type`）逐格对比 `expected/measure.json` 的
+    `cells[].time_signature`（staff-only 用 `staff truth` 的 `bars[].timeSignature`）；
+    `value=matched/total`，另记 `expected_changes`/`actual_changes`/`inherit`/`header` 计数；
+    actual 无 `time`（如 V 视频源未检测拍号）→ N/A。
+  - `measure_count`：范围内 `sum(measures[].multi_rest_count)` 对比 expected cells 的 sum；
+    skeleton 模式无 artifact 时复用 `metrics.measure_count`。
+  - `printed_chain`：`measures[].printed` 序列逐格对比 expected `cells[].printed`（staff-only
+    用 `bars[].index`）；`matched/total` + 前 8 个 mismatch；printed 是既有 record 项，不参与
+    verdict。`multirest`：`multi_rest_count` 逐格对比（matched/total、expanded 合计）。
+  - `rests`：`measure.rests` 与 `rest_glyph_f1`/`rest_coverage`/`rest_cell_exact`/
+    `rest_fabrication`/`rest_abstain_rate`/`whole_half_confusion`；
+    `durations`：`write.incomplete_beats`、`write.measures`（仅 truth scope=full 时对比
+    `scope_measure_sum`）与 `duration_*`/`empty_measure`/`time_signature_defaulted` 的 lossy
+    计数；`status=pass` 当且仅当 `incomplete_beats=0` 且无 duration 类 lossy。
+- 回填证据只读：skeleton 优先 `review_dir/json/skeleton.json`，其次
+  `out_dir/dump/skeleton/skeleton.json`；expected 取 `measure.expected_path`/`expected_path`；
+  staff truth 取 unit `truth.path`。证据缺失 → N/A + reason，不写 0。`source` 优先
+  `unit.source`，缺失时只读回填 `assessment/<class>/<id>/manifest.json` 的 `source.kind`
+  （仍缺 → unknown）；`split` 复用 `harness_common.DEV_UNITS/HOLDOUT_UNITS`（单源）；`domain`
+  由 class / `checks.page_semantics_mode` / `stitch_domain` / purify `row_*` warnings 判定。
+- `report.md` 新增 `## C6 指标总览（gate / formal / lossy / strict 同框）`、结构门表、
+  休止/时值表、分组表（来源/域/单元/dev/holdout）与 C6 口径；`--formal` 头部同时列 formal 与
+  gate（沿用 C5）并标 degraded；总览同框展示 gate/formal/lossy/strict，不把单项总表当“全过”。
+  缺字段显示 N/A。2026-12-05 旧报告已核验可读并暴露 night_dancer tie 0/6、staff_gallery
+  printed 75/88 等结构损失。
+- harness（§6.3）：每行附 `source`，aggregate 增 `source:*`/`unit:*` 分组（保留
+  domain/split/all）；markdown 末尾注明 harness 仅覆盖 audit/stitch 子指标，不代表
+  gate/lossy/strict 全过。
+- 测试：`python/aiaomr_assess/tests/test_report_c6.py` 覆盖旧 v1 可读/迁移、night_dancer
+  0/6→6/6、formal/gate/lossy/strict 同框、来源/域/split/单元分组、rescue/warnings/校准、
+  结构 artifact 与 N/A、harness source/unit 聚合。
 
 ### 3.5 重新冻结 expected
 
@@ -456,10 +522,10 @@ stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集�
 `unique_rows_actual vs expected`、`duplicate_leakage`（同一 observation 被多条 output row 复用），
 并给每 relation 的 expected/detected/matched/missing/extra。
 
-聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` 的 stitch micro row P/R/F1；
-audit 只聚合 `units` 与归一化均值（不再有 label-aware/legacy raw micro P/R/F1）；每行报告都带
-`truth_sha256` / `dump_sha256`（holdout 报告必须显示，用来确认比较的是同一份 detection dump
-与同一版 truth）。
+聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` + `source`（manifest
+`source.kind`）+ `unit:<id>` 的 stitch micro row P/R/F1；audit 只聚合 `units` 与归一化均值
+（不再有 label-aware/legacy raw micro P/R/F1）；每行报告都带 `source`、`truth_sha256` /
+`dump_sha256`（holdout 报告必须显示，用来确认比较的是同一份 detection dump 与同一版 truth）。
 
 - `--split dev|holdout|all` 先按 `DEV_UNITS`/`HOLDOUT_UNITS` 过滤再评估；两清单显式互斥
   （模块加载时断言 `DEV ∩ HOLDOUT = ∅`），默认单元清单 = holdout + dev 去重；报告头/JSON 给

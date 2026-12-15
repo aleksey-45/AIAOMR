@@ -52,8 +52,16 @@ def _micro(rows: list[dict[str, Any]], tp_key: str, fp_key: str,
             "precision": precision, "recall": recall, "f1": _f1(precision, recall)}
 
 
+def _source_kind(manifest: dict[str, Any] | None) -> str:
+    """来源分组：manifest.source.kind（缺失记 unknown，不猜）。"""
+    source = (manifest or {}).get("source")
+    if isinstance(source, dict) and source.get("kind"):
+        return str(source["kind"])
+    return "unknown"
+
+
 def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
-    """按 domain / split 聚合（audit 归一化均值；stitch micro row P/R）。"""
+    """按 domain / split / source / unit 聚合（audit 归一化均值；stitch micro row P/R）。"""
     groups: dict[str, dict[str, Any]] = {}
 
     def bucket(key: str) -> dict[str, Any]:
@@ -62,7 +70,12 @@ def aggregate(results: list[dict[str, Any]]) -> dict[str, Any]:
     for result in results:
         domain = str(result.get("domain"))
         split = str(result.get("split"))
-        for key in (f"domain:{domain}", f"split:{split}", "all"):
+        keys = [f"domain:{domain}", f"split:{split}", "all"]
+        if result.get("source"):
+            keys.append(f"source:{result['source']}")
+        if result.get("unit"):
+            keys.append(f"unit:{result['unit']}")
+        for key in keys:
             target = bucket(key)
             if result.get("kind") == "audit":
                 target["audit"].append(result)
@@ -129,9 +142,11 @@ def run_harness(dump_root: Path, unit_names: list[str],
                 results.append({"kind": "audit", "unit": unit,
                                 "split": split_of(unit),
                                 "domain": domain_of(manifest, purify_report),
+                                "source": _source_kind(manifest),
                                 "truth_present": False, "error": str(exc)})
         if audit_truth is not None:
             row = evaluate_audit(dump_dir, audit_truth, manifest, purify_report)
+            row["source"] = _source_kind(manifest)
             _attach_identity(row, dump_dir, audit_truth_path)
             results.append(row)
         stitch_truth = None
@@ -143,14 +158,17 @@ def run_harness(dump_root: Path, unit_names: list[str],
             except stitch_truth_mod.StitchTruthError as exc:
                 results.append({"kind": "stitch", "unit": unit,
                                 "split": split_of(unit), "domain": "V_row",
+                                "source": _source_kind(manifest),
                                 "truth_present": False, "error": str(exc)})
         if stitch_truth is not None:
             row = evaluate_stitch(dump_dir, stitch_truth, manifest)
+            row["source"] = _source_kind(manifest)
             _attach_identity(row, dump_dir, stitch_truth_path)
             results.append(row)
         if audit_truth is None and stitch_truth is None:
             results.append({"kind": "none", "unit": unit, "split": split_of(unit),
                             "domain": domain_of(manifest, purify_report),
+                            "source": _source_kind(manifest),
                             "truth_present": False, "skipped": True,
                             "reason": "无 audit/stitch truth"})
     return {
@@ -182,8 +200,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("## audit（归一化覆盖率；candidate site P/R/F1 已删除）")
     lines.append("")
     lines.append("| unit | domain | split | truth sha | dump sha | audit present | skip reason | "
-                 "truth ann skipped | unexplained_ink | explained_cov |")
-    lines.append("|---|---|---|---|---|---|---|---|---|---|")
+                 "truth ann skipped | unexplained_ink | explained_cov | source |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for row in report.get("units") or []:
         if row.get("kind") != "audit":
             continue
@@ -195,7 +213,8 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{row.get('reason') or '—'} | "
             f"{row.get('truth_annotations_skipped', '—')} | "
             f"{_fmt(normalized.get('unexplained_ink_rate'))} | "
-            f"{_fmt(normalized.get('explained_coverage'))} |")
+            f"{_fmt(normalized.get('explained_coverage'))} | "
+            f"{row.get('source') or '—'} |")
     lines.append("")
     lines.append("> audit truth 标注在 candidate pipeline 删除后一律 skipped"
                  "（`reason=audit_candidates_removed`），不计算 site P/R/F1；"
@@ -204,8 +223,8 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("## stitch（V row-mode）")
     lines.append("")
     lines.append("| unit | split | truth sha | dump sha | assembly | row P | row R | "
-                 "row F1 | merge P | unmerged ok | unique rows act/exp | dup leakage |")
-    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|")
+                 "row F1 | merge P | unmerged ok | unique rows act/exp | dup leakage | source |")
+    lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for row in report.get("units") or []:
         if row.get("kind") != "stitch" or row.get("skipped"):
             continue
@@ -218,7 +237,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"{_fmt(row.get('row_f1'))} | {_fmt(row.get('merge_precision'))} | "
             f"{'yes' if row.get('unmerged_correct') else 'no'} | "
             f"{row.get('unique_rows_actual')}/{row.get('unique_rows_expected')} | "
-            f"{leakage.get('leakage', '—')} |")
+            f"{leakage.get('leakage', '—')} | {row.get('source') or '—'} |")
     lines.append("")
     lines.append("## 聚合（audit 归一化均值；stitch micro row P/R）")
     lines.append("")
@@ -237,6 +256,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines.append("")
     lines.append("> audit 归一化列取 C++ audit.summary；holdout 单元（da_shi）不得用于调阈值；"
                  "truth sha/dump sha 用于确认比较的是同一份 detection dump 与 truth。")
+    lines.append("> 分报维度：每行带 unit/domain/split/source；聚合含 domain/split/source/unit 与 "
+                 "all。本 harness 只覆盖 audit/stitch 子指标，单项总表不代表 gate/lossy/strict "
+                 "全过；整体 C6 指标与同框总览见 assessment report 的 `metric_contract`。")
     return "\n".join(lines) + "\n"
 
 

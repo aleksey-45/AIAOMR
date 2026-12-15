@@ -10,7 +10,8 @@
   unexplained_ink_rate / explained_coverage（取 C++ audit.summary）；
 - per-unit stitch 指标（V row-mode）：row precision/recall/F1、merge precision、
   unmerged correctness、unique rows（actual vs expected）、按 relation 明细；
-- 聚合：按 unit / domain（P_scan / V_video / V_row）/ split（dev / holdout）。
+- 聚合：按 unit / domain（P_scan / V_video / V_row）/ split（dev / holdout）/ source
+  （manifest source.kind）；每行带 source，aggregate 含 domain/split/source/unit/all。
 
 holdout 约定：`HOLDOUT_UNITS` 内的单元只做 test 评估，不参与调参；调参只看 dev split。
 用法：

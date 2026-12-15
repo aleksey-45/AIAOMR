@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from .report_c6 import render_c6_section
 from .report_cells import (
     _audit_cell,
     _cells_metric,
@@ -44,6 +45,18 @@ def render_markdown(report: dict[str, Any]) -> str:
     if notes:
         lines.append(f"> {notes}")
         lines.append("")
+    if report.get("formal") and isinstance(report.get("gate_summary"), dict):
+        gate = report.get("gate_summary") or {}
+        formal = summary or {}
+        lines.append(
+            f"- 口径分列：formal（交付）pass={formal.get('pass', 0)} "
+            f"pending={formal.get('pending', 0)} fail={formal.get('fail', 0)} "
+            f"error={formal.get('error', 0)}；gate（降级前）pass={gate.get('pass', 0)} "
+            f"pending={gate.get('pending', 0)} fail={gate.get('fail', 0)} "
+            f"error={gate.get('error', 0)}；degraded={len(report.get('degraded') or [])}")
+        lines.append("")
+
+    lines.extend(render_c6_section(report))
 
     lines.append("## 单元结果")
     lines.append("")
