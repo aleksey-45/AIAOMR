@@ -198,11 +198,13 @@ std::vector<Token> number_tokens_light(const Gray& gray, double cut, const Syste
     if (local_cut < cut + 8.0) {
         return tokens;
     }
-    // 视频尺度的号相对谱线间距更小（实测约 0.5deg，P 页约 0.93deg）：只在浅灰兜底里
-    // 放宽最终字号闸到宽搜带范围，几何/模板分/序号链门槛不变。
+    // V 浅灰号实测 20–21px：deg=17 时为 1.18–1.24deg，旧 1.20 上限会整 token 拒掉 21px 字形。
+    // 上限取多小节计数大字最小字高（1.40deg）：低于它的字形不可能是计数大字，仍容得下 V 号；
+    // 长宽比/面积/模板分/序号链门槛不变。
     NumberScale light_scale = scale;
     light_scale.glyph_min_h_deg = p.glyph_search_min_height_deg;
-    light_scale.glyph_max_h_deg = std::max(scale.glyph_max_h_deg, 1.20);
+    light_scale.glyph_max_h_deg =
+        std::max(scale.glyph_max_h_deg, thresholds.count.digit_min_height_deg);
     tokens = tokens_from_glyphs(component_glyphs_in_band(gray, local_cut, band, system), deg,
                                 system.staff_lines.front(), light_scale, p);
     std::sort(tokens.begin(), tokens.end(), [](const Token& first, const Token& second) {
