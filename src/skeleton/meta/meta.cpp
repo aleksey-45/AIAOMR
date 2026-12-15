@@ -19,6 +19,7 @@ struct BandHeader {
     Clef clef{Clef::kUnknown};
     bool clef_explicit{false};
     int key_fifths{0};
+    // 只能从调号升降号个数读 fifths；关系大小调无法据此区分，不猜 minor，恒按默认大调输出。
     bool key_major{true};
     bool key_explicit{false};
     int clef_key_right{0};
@@ -73,7 +74,8 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
     // 视频帧/低分辨率会把“谱号 + 冒号 + 调号”粘成一个宽列段，正常宽度闸会跳过它，
     // 接着误把调号簇当谱号。这里对超宽列段再找一次“谱号实体块”（面积大的实心块），
     // 找到就取它当谱号并把调号留在后续链里。
-    // V 视频帧的谱号高度会被压缩到 3.29deg 左右（阈值 3.3 卡边）；按视频尺度放宽 12%。
+    // 谱号高度下限统一取 thresholds.header.clef_min_height_deg，不再有按视频尺度 ×0.88 的分支；
+    // V 视频帧的谱号高度可能贴近该下限（实测约 3.29deg），调这个阈值时要回归 V。
     const double clef_min_height = thresholds.header.clef_min_height_deg;
     int clef_index = -1;
     common::Rect clef_component_box;
@@ -315,7 +317,8 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             {"key_uncertain", "too many accidentals at key signature", std::nullopt});
     } else if (accidental_count > 0.0) {
         result.key_fifths = static_cast<int>(has_sharp ? accidental_count : -accidental_count);
-        result.key_major = true;
+        // 调号升降号个数只给出 fifths；同调号可对应关系大小调，本层没有音符/调式证据，
+        // 不猜 minor，key_major 保持默认 true（已知 limitation）。
         result.key_explicit = true;
     }
 

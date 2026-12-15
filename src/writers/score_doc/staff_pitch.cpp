@@ -18,13 +18,11 @@ struct ClefBase {
     int octave{4};  // 科学音高记号
 };
 
-// 谱表最下线（第 5 线）的写谱音高：贝斯 G2、高音 E4。
+// 谱表最下线（第 5 线）的写谱音高：贝斯 G2。当前只支持低音谱号，其它按未知处理。
 std::optional<ClefBase> clef_base(skeleton::Clef clef) {
     switch (clef) {
     case skeleton::Clef::kBass:
         return ClefBase{4, 2};
-    case skeleton::Clef::kTreble:
-        return ClefBase{2, 4};
     case skeleton::Clef::kUnknown:
         return std::nullopt;
     }

@@ -15,7 +15,8 @@ namespace aiaomr::skeleton {
 using common::Result;
 using common::row_kind_name;
 
-enum class Clef { kBass, kTreble, kUnknown };
+// 谱号：当前只有低音谱号（F 谱号）有生产者；不支持的谱号按 kUnknown 处理（不猜）。
+enum class Clef { kBass, kUnknown };
 
 // 单个小节（系统）的垂直结构行类型，自上而下；TAB 的弦数是 tab 行内部属性。
 // 与 recognition/purify 共用 common 的定义，避免两侧枚举漂移。
@@ -64,6 +65,8 @@ struct TimeSigEvent {
 struct KeySignature {
     int measure{0};
     int fifths{0};    // -7..7
+    // skeleton 只从调号升降号个数读 fifths；关系大小调无法由调号区分且本层无音符证据，
+    // 不猜大小调：major 恒为默认 true（已知 limitation，当前无 false 生产者）。
     bool major{true};
 };
 

@@ -125,7 +125,7 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
 - 只认严格可读的字形，几何像但读数不过闸的一律不裁（宁可不裁也不切内容）；
 - F 谱号的冒号点对算谱号字形的一部分：`RowHeader.clef_box`/`clef_key_right` 和
   `SignatureGlyph.box` 都包到点对右缘，header/签名切线落在点对之后，不会把谱号与冒号拆开；
-- V 视频尺度放宽两处几何：谱号高度下限 ×0.88（帧压缩把 F 谱号压到 ≈3.29deg，卡 3.3 边界）；
+- V 视频尺度几何：谱号高度下限统一使用 `clef_min_height_deg`（不再有 ×0.88 分支；帧压缩把 F 谱号压到 ≈3.29deg，调阈值时必须回归 V）；
   冒号两点糊成一个高块时按一对点计（高度 ≤1.8×`clef_dot_max_deg` 且宽度不变）；
 - “谱号+冒号+调号”被列投影粘成一段超宽列段时，header 会在该列段内找面积最大的
   “谱号实体块”当谱号（调号簇各字形是细笔画，不会被选中）；
@@ -143,8 +143,11 @@ V 的 header 窗口放宽到 13deg、墨带 pad 至少 1.2deg（拍号 4/4 上�
   斜体字形/检测窗口截断会让 item 右缘小于真实墨迹右缘，只向左搜索会切进字里；
 - 签名裁切对旧单行路径（`system.rows` 为空、只有 staff_lines）同样生效；
 - 检测结果写 `meta.signature_glyphs[] = {measure, page, system, row_index, kind, box,
-  clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显式读到的换调/换谱号
-  会补进 `meta.clef_changes/key_changes`（与 header 变更按 measure 合并、去重连续同值）。
+clef|fifths|beats+beat_type, confidence}`，同时用于裁切与 review。显式读到的换调/换谱号
+会补进 `meta.clef_changes/key_changes`（与 header 变更按 measure 合并、去重连续同值）。
+谱号枚举只保留 `kBass`/`kUnknown`（无 Treble 生产者，`kTreble` 已删除）；调号只能给出
+`fifths`，`key_major` 默认 `true` 但**没有调式证据，不猜关系大小调**（limitation，待有可靠
+调式/音符证据再修）；V 谱号高度下限统一取 `clef_min_height_deg`，无 ×0.88 分支。
 
 ### 3.3 消费 purify systems[]（P3）
 
@@ -256,5 +259,3 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 6. `meta.multi_rests.first_measure` 是印刷号（无印刷号时退回显示格 index）；与
    `BarlineMark.measure`（显示格 index）语义不同，api.hpp 有注释。
 7. hanabi 拼接页 sys4 的裁片只有 2 根 TAB 弦（purify 选帧缺陷，见 M2 review §5）。
-
-

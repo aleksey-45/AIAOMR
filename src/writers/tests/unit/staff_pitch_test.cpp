@@ -94,14 +94,6 @@ TEST_CASE("staff pitch: 调号升 F 与显式降号覆盖调号", "[writers][sta
     CHECK(*flattened == 41);
 }
 
-TEST_CASE("staff pitch: 高音谱号最下线 E4 换算正确", "[writers][staff_pitch]") {
-    const measure::StaffSymbols symbols =
-        make_symbols({make_head(measure::NoteHeadPosition::kOnLine, 4, -1)});
-    const auto pitch = detail::staff_head_pitch(0, symbols, make_context(skeleton::Clef::kTreble));
-    REQUIRE(pitch.has_value());
-    CHECK(*pitch == 52); // E4 写谱 64，移调 -12 → 52
-}
-
 TEST_CASE("staff pitch: 谱号未知时不猜音高", "[writers][staff_pitch]") {
     const measure::StaffSymbols symbols =
         make_symbols({make_head(measure::NoteHeadPosition::kOnLine, 4, -1)});

@@ -275,25 +275,48 @@ void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
                  double stem_width_deg) {
     const int max_column_gap =
         std::max(2, static_cast<int>(std::lround(options.max_column_gap_deg * deg)));
+    // 先按 x 排序，合并顺序只由几何决定、不依赖上游 pair 的枚举顺序；同 x 用几何/来源
+    // 做次级键，保证乱序输入得到相同结果。
+    std::sort(bands.begin(), bands.end(), [](const Band& left, const Band& right) {
+        if (left.x0 != right.x0) {
+            return left.x0 < right.x0;
+        }
+        if (left.x1 != right.x1) {
+            return left.x1 < right.x1;
+        }
+        const double left_y = left.a * static_cast<double>(left.x0) + left.b;
+        const double right_y = right.a * static_cast<double>(right.x0) + right.b;
+        if (left_y != right_y) {
+            return left_y < right_y;
+        }
+        if (left.a != right.a) {
+            return left.a < right.a;
+        }
+        return left.sources < right.sources;
+    });
     std::vector<Band> merged;
+    merged.reserve(bands.size());
     for (Band& band : bands) {
         bool joined = false;
-        for (Band& target : merged) {
-            if (!same_band(target, band, max_column_gap, deg)) {
+        // 只与 x 相邻（重叠或间隙 <= max_column_gap）的已合并带尝试，从最右（最近）往左；
+        // 某个候选被 build_band 的闸拒收时继续看更左的相邻带，不再 break 丢掉后续机会。
+        for (auto target = merged.rbegin(); target != merged.rend(); ++target) {
+            const int x_gap = std::max(target->x0, band.x0) - std::min(target->x1, band.x1);
+            if (x_gap > max_column_gap || !same_band(*target, band, max_column_gap, deg)) {
                 continue;
             }
-            std::vector<LayerColumn> columns = target.columns;
+            std::vector<LayerColumn> columns = target->columns;
             columns.insert(columns.end(), band.columns.begin(), band.columns.end());
-            std::vector<int> sources = target.sources;
+            std::vector<int> sources = target->sources;
             sources.insert(sources.end(), band.sources.begin(), band.sources.end());
             Band candidate;
             if (build_band(std::move(columns), binary, deg, options, adaptive, stem_width_deg,
                            candidate)) {
                 candidate.sources = std::move(sources);
-                target = std::move(candidate);
+                *target = std::move(candidate);
                 joined = true;
+                break;
             }
-            break;
         }
         if (!joined) {
             merged.push_back(std::move(band));

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
@@ -15,6 +16,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "../../staff/beam/beam_scan.hpp"
+#include "../../staff/beam/internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
@@ -247,4 +249,120 @@ TEST_CASE("beam: 灰度谷把粘连双梁读成 2 层", "[measure][staff][beam]"
     for (const measure::Stem& stem : stems) {
         CHECK(stem.beam_layers == 2);
     }
+}
+
+namespace {
+
+constexpr double kMergeDeg = 30.0;
+constexpr int kBandCanvasWidth = 220;
+constexpr int kBandCanvasHeight = 140;
+
+// 直接构造 merge_bands 的输入带：水平梁带，逐列同厚，coverage 由 fill_band_ink 保证。
+detail::beam::Band horizontal_band(int x0, int x1, int top, int bottom, std::vector<int> sources) {
+    detail::beam::Band band;
+    band.x0 = x0;
+    band.x1 = x1;
+    band.width = x1 - x0 + 1;
+    band.a = 0.0;
+    band.b = 0.5 * static_cast<double>(top + bottom);
+    band.vertical_thickness = static_cast<double>(bottom - top + 1);
+    band.thickness = static_cast<double>(bottom - top + 1);
+    band.sources = std::move(sources);
+    band.columns.reserve(static_cast<std::size_t>(band.width));
+    for (int x = x0; x <= x1; ++x) {
+        detail::beam::LayerColumn column;
+        column.x = x;
+        column.top = top;
+        column.bottom = bottom;
+        column.thickness = bottom - top + 1;
+        band.columns.push_back(column);
+    }
+    return band;
+}
+
+void fill_band_ink(cv::Mat& binary, int x0, int x1, int top, int bottom) {
+    for (int x = x0; x <= x1; ++x) {
+        for (int y = top; y <= bottom; ++y) {
+            binary.at<uint8_t>(y, x) = 1;
+        }
+    }
+}
+
+detail::beam::BeamAdaptive merge_adaptive(double slope_tol) {
+    detail::beam::BeamAdaptive adaptive;
+    adaptive.min_width_px = 5;
+    adaptive.slope_tol = slope_tol;
+    adaptive.thickness_min_px = 7.5;
+    adaptive.thickness_max_px = 24.0;
+    adaptive.stem_width_deg = 0.08;
+    return adaptive;
+}
+
+} // namespace
+
+// B5：旧 merge_bands 按上游 pair 枚举顺序找 merged 里第一个可合并目标；输入乱序时
+// [seg2, seg0, seg1] 只把 seg1 并与 seg2，得到 2 条带。新实现先按 x 排序再只与 x 相邻
+// 的带链式合并，乱序/有序输入都应得到一条 [20,200] 且 sources 按 x 排列。
+TEST_CASE("beam: merge_bands 按 x 排序链式合并乱序的三段相邻梁带", "[measure][staff][beam]") {
+    cv::Mat binary = cv::Mat::zeros(kBandCanvasHeight, kBandCanvasWidth, CV_8U);
+    fill_band_ink(binary, 20, 80, 95, 105);
+    fill_band_ink(binary, 80, 140, 95, 105);
+    fill_band_ink(binary, 140, 200, 95, 105);
+    auto run = [&binary](std::vector<detail::beam::Band> bands,
+                         detail::beam::BeamAdaptive& adaptive) {
+        detail::beam::merge_bands(bands, binary, kMergeDeg, measure::StaffSymbolOptions::Beams{},
+                                  adaptive, 0.08);
+        return bands;
+    };
+
+    detail::beam::BeamAdaptive shuffled_adaptive = merge_adaptive(0.25);
+    const std::vector<detail::beam::Band> shuffled =
+        run({horizontal_band(140, 200, 95, 105, {2}), horizontal_band(20, 80, 95, 105, {0}),
+             horizontal_band(80, 140, 95, 105, {1})},
+            shuffled_adaptive);
+    REQUIRE(shuffled.size() == 1);
+    CHECK(shuffled.front().x0 == 20);
+    CHECK(shuffled.front().x1 == 200);
+    CHECK(shuffled.front().sources == std::vector<int>{0, 1, 2});
+    CHECK(shuffled_adaptive.rej_slope == 0);
+    CHECK(shuffled_adaptive.rej_thickness == 0);
+    CHECK(shuffled_adaptive.rej_columns == 0);
+
+    // 确定性：相同几何的有序输入与乱序输入得到同一结果。
+    detail::beam::BeamAdaptive ordered_adaptive = merge_adaptive(0.25);
+    const std::vector<detail::beam::Band> ordered =
+        run({horizontal_band(20, 80, 95, 105, {0}), horizontal_band(80, 140, 95, 105, {1}),
+             horizontal_band(140, 200, 95, 105, {2})},
+            ordered_adaptive);
+    REQUIRE(ordered.size() == 1);
+    CHECK(ordered.front().x0 == shuffled.front().x0);
+    CHECK(ordered.front().x1 == shuffled.front().x1);
+    CHECK(ordered.front().sources == shuffled.front().sources);
+    CHECK(ordered_adaptive.rej_slope == 0);
+}
+
+// B5：旧实现对 C 先试 merged 起点的 A，A+C 被斜率闸拒后 break，可成功的 B+C 永远试不到；
+// A+B 被拒时 A、B 保留。新实现按 x 排序后从最近的相邻带 B 试起：B+C 合并成功，A 独立
+// 保留（失败继续），拒因只记斜率 1 次、不因非相邻 A+C 重试而重复计数。
+TEST_CASE("beam: merge_bands 相邻候选被拒后继续尝试可合并的相邻带", "[measure][staff][beam]") {
+    cv::Mat binary = cv::Mat::zeros(kBandCanvasHeight, kBandCanvasWidth, CV_8U);
+    fill_band_ink(binary, 20, 100, 95, 105);  // A：薄梁 11px
+    fill_band_ink(binary, 60, 140, 90, 109);  // B：厚梁 20px，与 A 重叠 60..100
+    fill_band_ink(binary, 100, 180, 90, 109); // C：厚梁 20px，与 B 重叠 100..140
+    std::vector<detail::beam::Band> bands = {
+        horizontal_band(20, 100, 95, 105, {0}),
+        horizontal_band(60, 140, 90, 109, {1}),
+        horizontal_band(100, 180, 90, 109, {2}),
+    };
+    detail::beam::BeamAdaptive adaptive = merge_adaptive(0.05);
+    detail::beam::merge_bands(bands, binary, kMergeDeg, measure::StaffSymbolOptions::Beams{},
+                              adaptive, 0.08);
+    REQUIRE(bands.size() == 2);
+    CHECK(bands[0].x0 == 20);
+    CHECK(bands[0].x1 == 100);
+    CHECK(bands[0].sources == std::vector<int>{0});
+    CHECK(bands[1].x0 == 60);
+    CHECK(bands[1].x1 == 180);
+    CHECK(bands[1].sources == std::vector<int>{1, 2});
+    CHECK(adaptive.rej_slope == 1);
 }

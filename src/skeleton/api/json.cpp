@@ -31,8 +31,6 @@ const char* clef_name(Clef clef) {
     switch (clef) {
     case Clef::kBass:
         return "bass";
-    case Clef::kTreble:
-        return "treble";
     case Clef::kUnknown:
     default:
         return "unknown";

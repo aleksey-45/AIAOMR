@@ -106,7 +106,8 @@ void scan_pair(const cv::Mat& binary, double deg, const std::vector<float>& staf
 // 两条梁带在 x 重叠/邻近处 y 差在容差内即可合并。
 bool same_band(const Band& left, const Band& right, int max_column_gap, double deg);
 
-// 合并同一条梁的多段候选（合并后重跑 build_band 的闸）。
+// 合并同一条梁的多段候选：按 x 排序后只与 x 相邻的已合并带尝试（从最右往左），
+// 某次 build_band 被拒时继续尝试更左的相邻带；合并后重跑 build_band 的闸，拒因计数保留。
 void merge_bands(std::vector<Band>& bands, const cv::Mat& binary, double deg,
                  const StaffSymbolOptions::Beams& options, BeamAdaptive& adaptive,
                  double stem_width_deg);
