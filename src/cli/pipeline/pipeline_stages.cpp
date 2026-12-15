@@ -257,8 +257,10 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     context.profiles = std::move(profiles);
 
     if (run.until == "recognition") {
-        const int exit_code = finish_event(
-            context, Json{{"until", "recognition"}, {"pages", context.profiles.size()}});
+        // song 是 run.finished 的统一必填字段（各 --until 早退都带）。
+        const int exit_code = finish_event(context, Json{{"song", context.song},
+                                                         {"until", "recognition"},
+                                                         {"pages", context.profiles.size()}});
         if (!run.json) {
             std::cout << "recognition: " << context.profiles.size()
                       << " page(s), song=" << context.song << "\n";

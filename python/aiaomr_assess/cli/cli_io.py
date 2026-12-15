@@ -11,6 +11,9 @@ from .cli_units import ROOT
 
 
 def parse_events(stdout: str) -> list[dict[str, Any]]:
+    """解析 `--json` stdout：一行一个事件对象（信封 event/schema_version/data，见
+    docs/spec/event_schema_spec.md）；非 JSON 行忽略，旧事件流无 schema_version 也保留原样。
+    """
     events: list[dict[str, Any]] = []
     for line in stdout.splitlines():
         line = line.strip()

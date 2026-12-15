@@ -52,19 +52,9 @@ int write_command(const std::string& score_doc_path, const fs::path& out, const 
         }
         last = again.take();
     }
-    // 与 run --until write 的 write.done/run.finished 同口径：lossy_reasons 始终是
-    // [{code,message}] 数组（空数组也输出）。
-    Json data{
-        {"out", last.output_path},   {"bytes", last.bytes},
-        {"measures", last.measures}, {"incomplete_beats", last.incomplete_beats},
-        {"lossy", last.lossy},       {"lossy_reasons", lossy_reasons_json(last.lossy_reasons)}};
-    if (repeat > 1) {
-        data["repeat"] = repeat;
-    }
-    if (!last.warnings.empty()) {
-        data["warnings"] = last.warnings;
-    }
-    emit_event(json_mode, "write.done", data);
+    // 与 run --until write 的 write.done 共用同一份写出摘要（同源字段）；write 子命令在
+    // --repeat>1 时多 repeat。--json 只发 write.started/write.done/run.failed（无 run.finished）。
+    emit_event(json_mode, "write.done", write_result_json(last, repeat));
 
     if (!json_mode) {
         std::cout << "write: out=" << last.output_path << " measures=" << last.measures

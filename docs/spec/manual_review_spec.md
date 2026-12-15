@@ -79,14 +79,18 @@
 
 ## 0.3 CLI 退出码、事件与 lossy 口径
 
+> 事件信封（`schema_version`）、完整事件/字段表、兼容策略与退出码以
+> [event_schema_spec.md](event_schema_spec.md) 为唯一规范来源；本节只保留 review 相关摘要。
+
 | 退出码 | 含义 |
 |---|---|
 | `0` | 成功；`--help`/`--version` 也为 0 |
 | `1` | 输入/处理失败（读图/识别/净化/骨架/measure 运行期错误） |
-| `2` | 写出/工具失败（`E_WRITE`/`E_TOOL_ERROR`，含 `--strict` 因 lossy 拒绝写出，以及 `--review` 下 `review_errors` 非空） |
-| `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--dump-level`/`--review-level`/`--review-group`）、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS` |
+| `2` | 写出/工具失败（`E_WRITE`/`E_TOOL`，含 `--strict` 因 lossy 拒绝写出，以及 `--review` 下 `review_errors` 非空） |
+| `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--dump-level`/`--review-level`/`--review-group`/`--provider`）、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；语义参数错误在 JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS`，CLI11 解析失败与无子命令不发事件（见 event_schema_spec §5） |
 
-- 事件：`run.started` → 各层 `*.done`（`recognition.done`、`purify.done`、`skeleton.started/done`、
+- 事件：每个事件信封为 `{"event","schema_version":1,"data"}`（A10；旧事件流无 `schema_version` 按 1 处理）。
+  `run.started` → 各层 `*.done`（`recognition.done`、`purify.done`、`skeleton.started/done`、
   `staff.done`、`measure.started/done`、`write.started/done`）→ `run.finished`；失败发 `run.failed`。
   review 写/移动/复制/index 失败（A9）不中止主流程，但逐条发
   `review.write_failed`（`{stage, operation, message}`；`operation`∈`write|copy|index`，
@@ -326,7 +330,7 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 | `items[].hook_bboxes` | 否 | rest 钩带像素框数组；无钩为空 |
 
 `kind` 枚举（渲染分派与 `write_review` 校验共用同一张表；未登记的 kind 使写出返回
-`E_TOOL_ERROR`，并在 `--review` 下按 §0.3 进入 `review_errors`，不静默退化成只画标签）：
+`E_TOOL`，并在 `--review` 下按 §0.3 进入 `review_errors`，不静默退化成只画标签）：
 `mask`、`seam`、`abstain`、`failure`、`dropped_frame`、`flag`、`beam`、`staff_box`、
 `staff_ellipse`、`glyph`、`rest_hook`、`staff_line`、`ink`、`rest`、`tab_digit`、`tab_mute`、
 `tie`、`slide`、`staff_tie`、`staff_slur`、`staff_slide`、`content`、`crop`、`measure`、`system`、

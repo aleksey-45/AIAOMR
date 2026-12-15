@@ -419,14 +419,9 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         }
     }
 
-    // lossy_reasons 与 run.finished 同源：都是 [{code,message}] 数组（空数组也输出）。
-    const Json lossy_reasons = lossy_reasons_json(written.lossy_reasons);
-    Json data{{"out", written.output_path},   {"bytes", written.bytes},
-              {"measures", written.measures}, {"incomplete_beats", written.incomplete_beats},
-              {"lossy", written.lossy},       {"lossy_reasons", lossy_reasons}};
-    if (!written.warnings.empty()) {
-        data["warnings"] = written.warnings;
-    }
+    // write.done 与 run.finished 共用同一份写出摘要（同源字段：out/bytes/measures/
+    // incomplete_beats/lossy/lossy_reasons；warnings 非空时才有；lossy_reasons 始终数组）。
+    const Json data = write_result_json(written);
     emit_event(run.json, "write.done", data);
     for (const std::string& warning : written.warnings) {
         std::cerr << "aiaomr: warning: " << warning << "\n";
@@ -439,13 +434,12 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
                   << " bytes=" << written.bytes << " incomplete_beats=" << written.incomplete_beats
                   << " lossy=" << (written.lossy ? "true" : "false") << "\n";
     }
-    return finish_event(context, Json{{"song", context.song},
-                                      {"until", "write"},
-                                      {"out", written.output_path},
-                                      {"measures", written.measures},
-                                      {"incomplete_beats", written.incomplete_beats},
-                                      {"lossy", written.lossy},
-                                      {"lossy_reasons", lossy_reasons}});
+    // run.finished(until=write) = write.done 的同源摘要 + 通用收尾字段
+    // （song/until/timings_ms/review_errors/review_render_*）。
+    Json finished = data;
+    finished["song"] = context.song;
+    finished["until"] = "write";
+    return finish_event(context, std::move(finished));
 }
 
 } // namespace aiaomr::cli

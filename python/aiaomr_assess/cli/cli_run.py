@@ -314,7 +314,10 @@ def _attach_final_gp5(out_dir: Path, review_dir: Path, unit: Unit,
 
 
 def events_review_errors(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """取 run.finished.review_errors（A9：review 写/复制/index 失败进入报告可见字段）。"""
+    """取 run.finished.review_errors（A9：review 写/复制/index 失败进入报告可见字段）。
+
+    兼容 A10 事件信封（多一个顶层 schema_version）与旧事件流（无该键）；字段只在 data 内。
+    """
     errors: list[dict[str, Any]] = []
     for event in events:
         if event.get("event") != "run.finished":

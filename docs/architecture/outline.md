@@ -146,7 +146,8 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
   - 装配不读页面图，只消费 `ScoreMeta`/`MeasureResult`/`StaffSymbols`/metadata。
 - 保真契约：`assemble_layout` 的 `lossy_reasons` 与写层校验出的空小节/未读出 beat/时值合计不符
   统一进 `WriteResult.lossy`/`lossy_reasons`；`write.done` 与 `run.finished` 的 `lossy_reasons`
-  同为 `[{code,message}]` 数组（空数组也输出），`--strict` 时有损即非 0 退出。
+  同为 `[{code,message}]` 数组（空数组也输出），且 `run.finished(until=write)` 与 `write.done`
+  由同一写出摘要构造（`event_schema_spec.md` §4）；`--strict` 时有损即非 0 退出。
   当前已知 strict 阻断项：缺拍号（V 视频 header 检测缺口）、TAB 数字无符头且无法按拍号补拍、
   时值读不出/合计不符、反复次数不可读（`repeat_count_defaulted`）、tie 无法接紧邻前拍同弦同品音
   （`tie_dropped`）。
@@ -274,17 +275,23 @@ aiaomr --version
   review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
   `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）；
   annotations 的 `layer` 是真实 stage（purify/skeleton/staff/measure）。
-- `--json` 时 stdout 一行一个事件（`run.started`、`recognition.done`、`purify.done`、
-  `skeleton.started/done`、`staff.done`、`measure.started/done`、`write.started/done`、
-  `review.render`、`run.finished`；失败发 `run.failed`），默认 human 摘要；stderr 日志。
+- `--json` 时 stdout 一行一个事件，信封固定 `{"event","schema_version":1,"data"}`；事件名、字段表、
+  `lossy`/`review_errors` 口径、兼容策略与退出码以 [docs/spec/event_schema_spec.md](../spec/event_schema_spec.md)
+  为唯一规范来源。实际事件：`run.started`、`recognition.done`、`purify.done`、`skeleton.started/done`、
+  `staff.done`、`measure.started/done`、`write.started/done`、`review.render`、`review.write_failed`、
+  `run.finished`；失败发 `run.failed`；默认 human 摘要；stderr 日志。`aiaomr write --json` 只发
+  `write.started`/`write.done`/`run.failed`（无 `run.finished`）。
   `review.render` / `run.finished.review_render_ms` 只在显式 `--review` 且实际渲染时输出；
-  `write.done`/`run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组。
+  `write.done`/`run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组（空也输出）；
+  `--until recognition` 的 `run.finished` 也带 `song`（A10 统一）。
   review 写/移动/复制/index 失败发 `review.write_failed`，`run.finished.review_errors` 列出
   `[{stage,operation,message}]`（空数组也输出）；`--review` 且 `review_errors` 非空时退出码 2。
   `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems/accidentals/dots/connectors）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
 - 退出码：0 成功（含 help/version）；1 输入/处理失败；2 写出/工具失败（含 `--strict` 拒绝，
   以及 `--review` 下 review 写/复制/index 失败即 `review_errors` 非空）；
-  3 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径，`E_BAD_ARGUMENTS`）。
+  3 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径；语义参数错误
+  发 `run.failed` 且 `code=E_BAD_ARGUMENTS`，CLI11 解析失败与无子命令不发事件；完整表见
+  [event_schema_spec.md](../spec/event_schema_spec.md) §5）。
 - 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
   `run --until skeleton --dump` 人工看图。
 - `aiaomr write` 只给测试/调试：从 `ScoreDocument` JSON 写 `.gp5`，用于在

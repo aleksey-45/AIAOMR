@@ -170,22 +170,26 @@ node tools\webui\server.mjs
 | `--review-root <dir>` | 受控 review 根：默认 `assessment/review`，只允许 `assessment/review` 自身/子目录或 `build/tmp` 严格子目录；非法按参数错误退出 3 |
 | `--review-group single\|P\|V\|S` | review 分组白名单；非法按参数错误退出 3 |
 | `--strict` | 有损即失败：非 0 退出且不落盘 |
-| `--json` | stdout 输出事件流（`run.started` / 各层 `*.done` / `review.render` / `run.finished`，失败发 `run.failed`），日志仍走 stderr |
+| `--json` | stdout 输出事件流（信封 `{"event","schema_version":1,"data"}`；事件名/字段/退出码见 [event_schema_spec](docs/spec/event_schema_spec.md)），日志仍走 stderr |
 | `--config <toml>` | 追加配置覆盖 |
 | `--title` `--artist` `--tabber` `--tempo` `--tuning` `--fret-count` `--clef-transpose` | 写入 GP5 的全局元数据，缺项用默认值并记 warning |
 | `--measure-index <N>` | 额外输出单小节审核图 |
 
 退出码：`0` 成功（含 `--help`/`--version`），`1` 输入/处理失败，`2` 写出/工具失败（含 `--strict`
-拒绝写出），`3` 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径）。
+拒绝写出，以及 `--review` 下 `review_errors` 非空），`3` 参数错误（含 CLI11 解析/缺必填/未知选项/
+非法枚举/无子命令/非法 review 路径）。完整映射见 [event_schema_spec](docs/spec/event_schema_spec.md) §5。
 
 - `--provider` 默认 `deepseek`；`--provider stub` 必须显式给 `--stub-path`（或 config
   `[recognition] stub_path`），否则参数错误退出 3；非法 provider 同样退出 3，`--class` 不跳过该校验。
 - `--review` 清理只作用于受控根下 `<root>/<group>/<song>`；`--review-root` 越界、含 `..` 或
   `--review-group` 非白名单 → 退出 3 且不删除任何内容。
 - `--json` 事件：`run.started`、`recognition.done`、`purify.done`、`skeleton.started/done`、
-  `staff.done`、`measure.started/done`、`write.started/done`、`review.render`、`run.finished`；
-  失败发 `run.failed`。`write.done` 与 `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]`
-  数组（空数组也输出）；`review.render`/`review_render_ms` 仅在显式 `--review` 且实际渲染时输出。
+  `staff.done`、`measure.started/done`、`write.started/done`、`review.render`、`review.write_failed`、
+  `run.finished`；失败发 `run.failed`。每个事件带 `schema_version`（当前 `1`，旧事件流缺省视为 1）；
+  `write.done` 与 `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），
+  `run.finished(until=write)` 与 `write.done` 由同一写出摘要构造；`review.render`/`review_render_ms`
+  仅在显式 `--review` 且实际渲染时输出。完整字段表/兼容策略见
+  [docs/spec/event_schema_spec.md](docs/spec/event_schema_spec.md)。
 - 注：`--provider` 默认值、`--provider stub` 的 `--stub-path` 要求、`[recognition] stub_path`
 与 recognition 缓存键（`suffix.md` 内容 hash）已按 P0-12 实现；以源码与 `--help` 为准。
 
@@ -270,9 +274,11 @@ ctest --test-dir build/ninja --output-on-failure
 
 `ctest` 覆盖 7 个测试可执行文件：`aiaomr_common_tests`、`aiaomr_recognition_tests`、
 `aiaomr_purify_tests`、`aiaomr_skeleton_tests`、`aiaomr_measure_tests`、`aiaomr_writers_tests`、
-`aiaomr_cli_tests`。日常只构建并运行相关目标（如 `ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
+`aiaomr_cli_tests`，以及 5 个 `health` 门禁测试（`health_layers`/`health_format`/
+`health_config_defaults`/`health_spec_counts`/`health_units`）。日常只构建并运行相关目标（如
+`ctest --test-dir build/ninja -R aiaomr_measure_tests`）；
 全量 `ctest` 前需先构建全部测试，属发布前检查。staff 真实 fixture 需先生成并显式设置
-`AIAOMR_STAFF_FIXTURE_DIR`。
+`AIAOMR_STAFF_FIXTURE_DIR`。静态检查可用 `ctest --test-dir build/ninja -L health`（任一违规非 0）。
 
 提交前的静态检查：
 
@@ -413,7 +419,7 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 | 评估单元与评分设计 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
 | 人工审核图规范 | [docs/architecture/manual_review.md](docs/architecture/manual_review.md) |
 | recognition / purify 设计 | [recognition.md](docs/architecture/recognition.md)、[purify.md](docs/architecture/purify.md) |
-| 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp5_format_notes.md](docs/spec/gp5_format_notes.md) |
+| 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp5_format_notes.md](docs/spec/gp5_format_notes.md)、[event_schema_spec.md](docs/spec/event_schema_spec.md) |
 | 重构审计与方案对比 | [docs/architecture/survey/survey.md](docs/architecture/survey/survey.md) |
 
 ## 许可证

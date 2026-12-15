@@ -11,6 +11,7 @@ void emit_event(bool json_mode, const std::string& name, const common::Json& dat
     }
     common::Json event;
     event["event"] = name;
+    event["schema_version"] = kEventSchemaVersion;
     event["data"] = data;
     std::cout << event.dump() << "\n";
 }
@@ -55,6 +56,20 @@ common::Json lossy_reasons_json(const std::vector<writers::LossyReason>& reasons
         array.push_back(common::Json{{"code", reason.code}, {"message", reason.message}});
     }
     return array;
+}
+
+common::Json write_result_json(const writers::WriteResult& result, int repeat) {
+    common::Json data{
+        {"out", result.output_path},   {"bytes", result.bytes},
+        {"measures", result.measures}, {"incomplete_beats", result.incomplete_beats},
+        {"lossy", result.lossy},       {"lossy_reasons", lossy_reasons_json(result.lossy_reasons)}};
+    if (repeat > 1) {
+        data["repeat"] = repeat;
+    }
+    if (!result.warnings.empty()) {
+        data["warnings"] = result.warnings;
+    }
+    return data;
 }
 
 std::optional<common::Json> review_render_report(bool review_requested, double total_ms,

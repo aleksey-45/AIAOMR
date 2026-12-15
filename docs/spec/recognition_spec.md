@@ -167,7 +167,8 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 
 ## 8. 日志、事件与审核
 
-- 事件：`recognition.done`（每页一条）；`data` 含 page/class/rows/provider/confidence/duration_ms，
+- 事件：`recognition.done`（每页一条，信封 `{"event","schema_version":1,"data"}`，见
+  [event_schema_spec.md](event_schema_spec.md)）；`data` 含 page/class/rows/provider/confidence/duration_ms，
   不含图片/key/完整 prompt。
 - 日志：stderr；不打印完整 prompt/响应；只打长度/错误摘要。
 - `--review`：
