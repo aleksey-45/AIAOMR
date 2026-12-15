@@ -56,6 +56,20 @@ def evaluate_measure(expected: dict[str, Any], *,
     actual_cells = actual_tab_cells(dump)
     expected_indexes = set(expected_cells)
     total_cells = len(expected_cells)
+    # C5：truth scope 之外的检测格不能静默丢弃；全量 truth 单元计入 fabrication，
+    # 局部 truth（printed_range）单元因 truth 未覆盖该区域，只单独计数/记录、不计 fabrication。
+    scope_kind = str((expected.get("truth_scope") or {}).get("kind") or "full")
+    out_of_scope_indexes = sorted(
+        index for index in actual_cells if index not in expected_indexes)
+    out_of_scope_new = sum(len(actual_cells[index]["new_notes"])
+                           for index in out_of_scope_indexes)
+    out_of_scope_ties = sum(len(actual_cells[index]["tie_notes"])
+                            for index in out_of_scope_indexes)
+    out_of_scope_columns = sum(int(actual_cells[index].get("columns", 0) or 0)
+                               for index in out_of_scope_indexes)
+    out_of_scope_abstained = sum(1 for index in out_of_scope_indexes
+                                 if actual_cells[index].get("abstain"))
+    out_of_scope_in_fabrication = scope_kind == "full"
     # truth/page 冲突格：视频 TAB 与 GP truth 不一致时在 expected 里显式登记并排除出准确率；
     # coverage 仍按全部 expected cells 计算（这些格仍被读取/审核）。
     conflicts = (expected.get("truth_conflicts") or {}).get("cells") or []
@@ -181,13 +195,18 @@ def evaluate_measure(expected: dict[str, Any], *,
                 STATUS_PASS if slides_ok else STATUS_FAIL, gate=not record_only,
                 value=round(slide_f1, 4), actual=actual_slides_total,
                 expected=expected_slides_total, detail=slide_detail)
-        fabrication = sum((actual_new - expected_new).values())
+        fabrication_in_scope = sum((actual_new - expected_new).values())
+        fabrication = fabrication_in_scope + (
+            out_of_scope_new if out_of_scope_in_fabrication else 0)
         fabric_status = STATUS_PASS if fabrication <= int(thresholds["fabrication"]) \
             else STATUS_FAIL
+        scope_note = ("已计入 fabrication" if out_of_scope_in_fabrication
+                      else f"truth_scope={scope_kind} 未覆盖，只记录、不计 fabrication")
         metrics["fabrication"] = _metric(
             fabric_status, gate=not record_only, actual=fabrication,
             expected=int(thresholds["fabrication"]),
-            detail=(f"非 tied 假音数={fabrication}（actual 新弹响不在 expected 的个数）"
+            detail=(f"非 tied 假音数={fabrication}（范围内不在 expected 的新弹响 "
+                    f"{fabrication_in_scope} + scope 外新弹响 {out_of_scope_new}；{scope_note}）"
                     f"{'（非 gated，仅记录）' if record_only else ''}"))
         covered = 0
         for cell_index in expected_indexes:
@@ -202,6 +221,19 @@ def evaluate_measure(expected: dict[str, Any], *,
             actual=covered, expected=total_cells,
             detail=(f"非 abstain 显示格 {covered}/{total_cells}（空列/休止/多小节格也算 covered）"
                     f"{'（非 gated，仅记录）' if record_only else ''}"))
+
+    # scope 外多检（C5）：无论是否计入 fabrication，都显式给计数，避免“范围外不看”的假通过。
+    metrics["out_of_scope_notes"] = _metric(
+        STATUS_RECORD, gate=False,
+        observed=(STATUS_PASS if out_of_scope_new + out_of_scope_ties == 0
+                  else STATUS_FAIL),
+        actual=out_of_scope_new + out_of_scope_ties, expected=0,
+        detail=(f"truth scope 外单元格 {len(out_of_scope_indexes)} 个（新弹响 "
+                f"{out_of_scope_new}、tied {out_of_scope_ties}、列 {out_of_scope_columns}、"
+                f"abstain {out_of_scope_abstained}）；scope_kind={scope_kind}；"
+                + ("全量 truth：已计入 fabrication"
+                   if out_of_scope_in_fabrication
+                   else "局部 truth：只记录、不计 fabrication（truth 未覆盖该区域）")))
 
     # tie（记录项）：actual tied 块 vs truth tie_in 数量；status=record，observed 给参考
     if not dump.wired["tab"]:
@@ -382,8 +414,19 @@ def evaluate_measure(expected: dict[str, Any], *,
         "expected_notes": sum(expected_new.values()),
         "expected_ties": sum(expected_ties.values()),
         "actual_notes": sum(actual_new.values()),
+        "actual_notes_total": sum(actual_new.values()) + out_of_scope_new,
         "actual_ties": sum(actual_ties.values()),
         "actual_columns": actual_columns,
+        "out_of_scope": {
+            "scope_kind": scope_kind,
+            "cells": out_of_scope_indexes,
+            "cell_count": len(out_of_scope_indexes),
+            "new_notes": out_of_scope_new,
+            "tie_notes": out_of_scope_ties,
+            "columns": out_of_scope_columns,
+            "abstained": out_of_scope_abstained,
+            "counted_in_fabrication": out_of_scope_in_fabrication,
+        },
         "truth_conflicts": {
             "cells": conflict_cells,
             "printed": conflict_printed,

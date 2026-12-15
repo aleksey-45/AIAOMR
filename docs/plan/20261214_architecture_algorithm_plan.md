@@ -220,3 +220,15 @@
 - 事实修正：`printed_chain_broken` 8 条为 pre-existing（pre-WIP 88-cell 同 8 条，首条 27≠26，印刷号弱锚定/printed=0），与尾格丢失无关；另立 B5 子项，不计入 P0-3 验收。
 - 未完成/例外：P0-5 加线 ledger mask 仍 TODO；P0-16 窄首格只有结构测试；未跑全量 `ctest`/完整 `run_assessment`/真实 VLM；audit golden 需重冻。
 
+## 附录 C：P1 第一批实施记录（2026-12-15）
+
+**已完成并验证**（构建产物在 `build/tmp/audit/build_p1/`、运行产物在 `build/tmp/audit/probes/p1_run/`）：
+- **A7**：`check_layers` 补 include 引号/尖括号/反斜杠、MeasureCrop 别名/指针/引用/`rows[]` 数据流、公共头预算（common 270/measure 780 等）；当前树 6 处 `cross_measure` page/system/box 越界显式豁免（TODO A4），`--verbose` 报出；新增 `tools/tests/test_check_layers.py`。
+- **A8+A9**：common 公开 `ReviewRenderStats`/`ReviewWriteOptions`；删除 CLI 对 `common::detail::review_render_*` 的前向声明与文件级全局计数；`--dump-level json/crops` 不再写 `purified.png`（`--review` 仍独立出 review 图）；review 写/复制/索引失败 → `review.write_failed` + `run.finished.review_errors` + `--review` 时 exit 2；`layer` 用真实 stage；`signature_*` 进渲染分派；未知 kind 报错；`review_inspect` `.gp5`/坏 JSON 跳过并回退；index 以 report.units 重建。
+- **B2**：WZNCC 2→1（`src/measure/staff/wzncc.{hpp,cpp}`；head/rest 共享，验证公式等价）；barline split/marks 经分析阈值/过滤/簇语义不同，未合并，差异清单留存。
+- **B3**：measure connector/slide 的 `clamp_rect/blank_rect/expanded/beam_box` 合并到 `marks/geometry.hpp`（2→1）；luma 跨层单源/`union_rect` 待后续。
+- **C2**：`DEV_UNITS` 移除 `yuai/stay_with_me`；`DEV ∩ HOLDOUT = ∅`（6/3/9）；`--split dev/holdout/all` 测试。
+- **C5**：`--formal` 报告保留 `gate_status/degraded[]`，`summary` 与 `gate_summary` 分列；异常产出 error report；缺/坏阈值 `ThresholdError`；scope 外多检计入 `out_of_scope`（full truth 计 fabrication，printed_range 只记录）；rests deterministic；stitch warning 优先结构化 code。
+- 验证：common 19、CLI 40、measure 95、skeleton 65、writers 57、purify 87、recognition 49 测试全过；pytest 348 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5 SHA 与 P0 后一致；measure/staff/rests/audit/skeleton JSON 逐字节一致；staff_gallery skeleton 一致；`--dump-level json` 无 PNG；`--review` 出 review 图且 layer=measure/skeleton；故障注入 exit 2 + `review.write_failed`/`review_errors`；P/kletka assessment auto+stub pass（`class_match=true`、`auto_checked=true`、`provider=stub×3`、`gate_status=pass`）。
+- 未做/边界：A1/A2/A3/A4/A5/A6/A10/A11 细节、B2 barline、B3 luma/union、B4/B5/B6、C1/C3/C4/C6、P2 尚未执行；全量 ctest/assessment 未跑；A7 仅静态检查器升级，未接 health（P2-4）。
+

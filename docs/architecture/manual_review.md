@@ -7,7 +7,8 @@
 
 ## 0. 定位
 
-- Review 图**只给人看**：不参与评分、不参与 golden、不影响退出码、不参与 CI 断言。
+- Review 图**只给人看**：不参与评分、不参与 golden、不参与 CI 断言；正常成功不影响退出码，
+  显式 `--review` 下写/移动/复制/index 失败按 A9 返回退出码 2（见 §1）。
 - 只有 CLI 带 `--review` 才生成；不带就完全不写图。
 - 输出放在 `assessment/review/` 下，不污染 `assessment/P|V|S` 的原始语料。
 - 可随时删除；`assessment/review/` 进 `.gitignore`。
@@ -30,8 +31,11 @@ aiaomr run --input <图片|目录> --class P|V|S [--song <ascii_name>] --review
 - 每个 `<song>/` 目录里：**图和 md 放在 unit 根，所有 JSON 统一放 `json/` 子目录**（不平铺）。
 - `--until` 控制生成到哪一层；只生成实际跑到层的产物。
 - `--dump` 与 `--review` 独立：`--dump` 写机器中间产物（`out/<song>/dump/<layer>/`，不参与人工审核）；
-  `--review` 写人工审核目录。
-- 退出码与是否 review 无关；review 失败只记 warning，不阻断主流程。
+  `--review` 写人工审核目录。`--dump-level json` 只写 JSON，不渲染、不写 purify 整页图与 skeleton
+  裁片 PNG（A9）；`--dump-level json/crops` 下 `--review` 的审核图仍由 review 路径独立写出。
+- 退出码：无 `--review` 请求时 review 相关失败不影响主流程；显式 `--review` 下 review
+  写/移动/复制/index 失败会逐条发 `review.write_failed`、在 `run.finished.review_errors` 列出并
+  返回退出码 2（写/工具失败），不再只写 stderr 后返回 0（A9）。review 清理失败仍只 warning。
 
 ## 2. 目录结构
 
@@ -165,5 +169,7 @@ assessment/review/
    （`page_*.{purify,skeleton,staff,measure}.review.png` 之一 + 同名
    `json/annotations.<stage>.review.json`），无中间环节图、无 `mask.png`、无平坦 JSON、
    无 stage 子目录、无 `_summary/`。
-5. review 损坏/生成失败只 warning，不影响评分和退出码。
+5. 显式 `--review` 时 review 写/移动/复制/index 失败进 `review.write_failed` 与
+   `run.finished.review_errors` 并返回退出码 2；无 `--review` 请求不受影响（A9）；清理失败仍只
+   warning。
 6. `git status` 不出现 `assessment/review/`（已在 .gitignore）。

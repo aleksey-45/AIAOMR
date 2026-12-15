@@ -35,9 +35,9 @@ using review_detail::staff_slide_review_item;
 
 } // namespace
 
-void write_single_measure_review(const skeleton::MeasureCrop& crop,
-                                 const measure::StaffSymbols& symbols,
-                                 const std::filesystem::path& path) {
+common::Result<common::ReviewRenderStats>
+write_single_measure_review(const skeleton::MeasureCrop& crop, const measure::StaffSymbols& symbols,
+                            const std::filesystem::path& path) {
     common::ReviewDoc doc;
     doc.layer = review_stage_layer(ReviewStage::kStaff);
     common::ReviewPage page;
@@ -50,7 +50,7 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
         page.image = crop.staff_image.empty() ? crop.image : crop.staff_image;
     }
     if (page.image.empty()) {
-        return;
+        return common::ReviewRenderStats{};
     }
     page.draw_legend = false;
     page.footer.clear();
@@ -82,22 +82,27 @@ void write_single_measure_review(const skeleton::MeasureCrop& crop,
         page.items.push_back(staff_slide_review_item(slide, 0, 0));
     }
     doc.pages.push_back(std::move(page));
-    std::error_code ignored;
-    std::filesystem::create_directories(path.parent_path(), ignored);
-    if (auto written = common::write_review(doc, path.parent_path()); !written) {
-        std::fprintf(stderr, "aiaomr: review: single measure write failed: %s\n",
-                     written.error().message.c_str());
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create single measure review dir: " +
+                                      path.parent_path().string());
     }
-    // 单小节图只借 write_review 画图；标注清单由页级 review 统一写进 json/，
-    // 这里把临时 annotations.json 删掉，避免 unit 根目录再出现平铺 JSON。
-    std::filesystem::remove(path.parent_path() / "annotations.json", ignored);
+    // 单小节图只写 PNG（annotations 由页级 review 统一写进 json/），不产生平铺 annotations.json。
+    auto written =
+        common::write_review(doc, path.parent_path(), common::ReviewWriteOptions{true, false});
+    if (!written) {
+        return written.error();
+    }
+    return written.take();
 }
 
-void write_page_review(const purify::PurifiedSet& purified,
-                       const skeleton::SkeletonResult* skeleton,
-                       const measure::MeasureResult* measure_result,
-                       const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
-                       const fs::path& dir, std::size_t max_pages) {
+common::Result<common::ReviewRenderStats>
+write_page_review(const purify::PurifiedSet& purified, const skeleton::SkeletonResult* skeleton,
+                  const measure::MeasureResult* measure_result,
+                  const std::vector<measure::StaffSymbols>* symbols, ReviewStage stage,
+                  const fs::path& dir, std::size_t max_pages) {
     const char* stage_name = review_stage_name(stage);
     const std::size_t page_limit =
         max_pages == 0 ? purified.pages.size() : std::min(max_pages, purified.pages.size());
@@ -133,25 +138,41 @@ void write_page_review(const purify::PurifiedSet& purified,
         }
     }
     if (doc.pages.empty()) {
-        return;
+        return common::ReviewRenderStats{};
     }
-    std::error_code ignored;
-    fs::create_directories(dir, ignored);
-    const auto result = common::write_review(doc, dir);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec) {
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "cannot create review dir: " + dir.string());
+    }
+    auto result = common::write_review(doc, dir);
     if (!result) {
-        std::fprintf(stderr, "aiaomr: page review failed: %s\n", result.error().message.c_str());
-        return;
+        return result.error();
     }
     const fs::path annotations = dir / "annotations.json";
-    if (fs::is_regular_file(annotations, ignored)) {
+    ec.clear();
+    if (fs::is_regular_file(annotations, ec)) {
         // unit 根只放图和 md；JSON 统一进 json/ 子目录。
         const fs::path json_dir = dir / "json";
-        fs::create_directories(json_dir, ignored);
+        ec.clear();
+        fs::create_directories(json_dir, ec);
+        if (ec) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "cannot create review json dir: " + json_dir.string());
+        }
         const fs::path target =
             json_dir / (std::string("annotations.") + stage_name + ".review.json");
-        fs::remove(target, ignored);
-        fs::rename(annotations, target, ignored);
+        ec.clear();
+        fs::remove(target, ec);
+        ec.clear();
+        fs::rename(annotations, target, ec);
+        if (ec) {
+            return common::make_error(common::ErrorCode::kToolError,
+                                      "cannot move review annotations.json: " + ec.message());
+        }
     }
+    return result.take();
 }
 
 } // namespace aiaomr::cli

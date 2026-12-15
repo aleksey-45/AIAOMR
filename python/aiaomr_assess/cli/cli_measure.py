@@ -22,7 +22,13 @@ from .cli_pages import (
     frame_order_checks,
     page_semantics_checks,
 )
-from .cli_run import _attach_final_gp5, _clean, copy_measure_review, run_cli
+from .cli_run import (
+    _attach_final_gp5,
+    _clean,
+    copy_measure_review,
+    events_review_errors,
+    run_cli,
+)
 from .cli_units import EXIT_TOOL_ERROR, ROOT, Unit
 
 
@@ -249,7 +255,8 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
     if run["status"] == "timeout" or run["exit_code"] == EXIT_TOOL_ERROR:
         status = "error"
     auto_checked = bool(checks.get("recognition_auto_checked"))
-    return {
+    review_errors = events_review_errors(events)
+    result = {
         "id": unit.unit_id,
         "class": unit.cls,
         "display_name": unit.display_name,
@@ -271,3 +278,9 @@ def run_purify_unit(exe: Path, unit: Unit, out_root: Path, review_root: Path,
         "review_dir": display_path(review_dir),
         "out_dir": display_path(out_dir),
     }
+    if review_errors:
+        result["review_errors"] = review_errors
+        result["error"] = "review 失败: " + "; ".join(
+            f"{item.get('stage')}/{item.get('operation')}: {item.get('message')}"
+            for item in review_errors)
+    return result

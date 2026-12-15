@@ -29,9 +29,9 @@
 
 | 开关 | 取值 | 语义 |
 |---|---|---|
-| `--dump-level` | `json` | 只写 JSON（recognition/purify/skeleton/staff/measure/rests/audit 等）；skeleton 裁片 PNG 不写（assessment 的 crop 校验需用 `core`/`crops`） |
+| `--dump-level` | `json` | 只写 JSON（recognition/purify/skeleton/staff/measure/rests/audit 等）；不渲染、不写任何 PNG（含 purify 的 `page_XXX.purified.png` 与 skeleton 裁片）；assessment 的 crop 校验需用 `core`/`crops` |
 | | `core` | JSON + skeleton 裁片 PNG（assessment crop 门与 review 图所需的最小裁片集） |
-| | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写） |
+| | `crops` | JSON + 裁片 PNG；跳过 recognition/purify 整页大图（full 才写；purify 也不渲染） |
 | | `full` | 与旧行为一致（默认） |
 | `--review-level` | `minimal` | 只写最终环节的 **1 页** review PNG + 对应 `json/annotations.<stage>.review.json`（仅冒烟/快速调试用）；不做 V 行重排 |
 | | `full` | 与旧行为一致（默认）；V 类按行重排（§1.5.2），页数随行数变化 |
@@ -44,12 +44,20 @@
 - assessment 快路径映射（python 侧）：measure/skeleton 首跑用
   `--dump-level core --review-level full`（审核图需要全部页）；deterministic 第二跑用
   `--dump-level json --no-review`（只比较 measure.json hash）。
-- 已知偏差：`--dump-level json` 下 purify dump 仍会写 `page_XXX.purified.png`
-  （purify dump 的 JSON review doc 自带页图；去掉需 purify 层改动，不在 CLI 分级范围；P0 未修，属 A9）。
-  这些图不参与任何门，只是 I/O 开销。
+- `--dump-level json` 下 purify dump 只写 `annotations.json`（JSON 保留），不调用渲染、不写
+  `page_XXX.purified.png`（A9 已修）；`crops` 同样跳过 purify 整页图。`--review` 路径的审核图
+  由 review 发布点单独写出，与 dump 分级无关。
+- 发布点（A9）：review PNG 与 annotations 统一由 `common::write_review` 写出
+  （`ReviewWriteOptions{images,annotations}` 控制写哪一种；`write_review` 返回本次
+  `ReviewRenderStats`）。`<dump>/purify/annotations.json` 是 purify dump 的附属证据（与
+  `page_XXX.purified.png` 同源；`--dump-level json` 下只有 JSON、无同源 PNG），不进入 review
+  目录；review 目录只认 `json/annotations.<stage>.review.json`。`index.json` 的 per-unit
+  `stages` 由 C++ 增量写，顶层摘要与 units 集合由 assessment 以 `report.units` 为准重建（旧
+  unit 不残留，index 与 report units 一致）。
 - review 清理（P0-1）：`--review` 时目标固定为 `<review-root>/<group>/<song>`；先校验 group 白名单、
   root 受控、song 为安全单段且目标是受控根严格子路径，任何一步失败按参数错误（退出码 3）且不删除
-  任何内容；清理失败只 warning，不阻断主流程。Python 侧 `review_root_for`/`_clean` 同约束
+  任何内容；清理失败只 warning，不阻断主流程。review 写/复制/index 失败（A9）不阻断主产物，但会
+  进事件与退出码（见 §0.3）。Python 侧 `review_root_for`/`_clean` 同约束
   （只删已知生成入口或 `<root>/<class>/<unit>` 形式的单元目录）。
 
 ## 0.2 渲染性能与计时
@@ -59,6 +67,9 @@
   `review_render_ms`/`review_render_pages`（与事件同源）。`--no-review --dump` 不发
   `review.render`，dump 内部为写证据图触发的渲染不计入。它只覆盖画布绘制，不含 PNG 编码/落盘
   （后者的压缩级别由 §0.1 的 review-level 快路径决定）。
+- 计时口径（A8）：`write_review` 返回本次调用的 `ReviewRenderStats{total_ms,pages}`，common
+  不持有进程级全局计数；CLI 只累计 review 路径（`write_page_review`/单小节图）返回的统计，
+  不再从全局计数里扣 dump 渲染，也不再前向声明 `common::detail::review_render_*`。
 - 填充多边形/椭圆按 **外接 ROI（含 AA 边 2px pad）clone + ROI 内 addWeighted** 混合，
   不再每 item 克隆整页；也不再构造缩放副本（review 图按页面原生像素输出，见 §4）；颜色走查表。
   与旧版整页混合相比，新版在 measure/staff 页可能出现 **±1 LSB** 的浮点舍入差异
@@ -72,11 +83,17 @@
 |---|---|
 | `0` | 成功；`--help`/`--version` 也为 0 |
 | `1` | 输入/处理失败（读图/识别/净化/骨架/measure 运行期错误） |
-| `2` | 写出/工具失败（`E_WRITE`/`E_TOOL_ERROR`，含 `--strict` 因 lossy 拒绝写出） |
+| `2` | 写出/工具失败（`E_WRITE`/`E_TOOL_ERROR`，含 `--strict` 因 lossy 拒绝写出，以及 `--review` 下 `review_errors` 非空） |
 | `3` | 参数错误：非法枚举（`--until`/`--class`/`--rows`/`--dump-level`/`--review-level`/`--review-group`）、缺必填项、未知选项（CLI11 106/109 等）、非法 `--review-root`、无子命令；JSON 模式发 `run.failed` 且 `code=E_BAD_ARGUMENTS` |
 
 - 事件：`run.started` → 各层 `*.done`（`recognition.done`、`purify.done`、`skeleton.started/done`、
   `staff.done`、`measure.started/done`、`write.started/done`）→ `run.finished`；失败发 `run.failed`。
+  review 写/移动/复制/index 失败（A9）不中止主流程，但逐条发
+  `review.write_failed`（`{stage, operation, message}`；`operation`∈`write|copy|index`，
+  `write` 含 PNG/annotations 写出与移动，`copy` 为最终 gp5 复制，`index` 为 index 写入）并在
+  `run.finished.review_errors` 列出 `[{stage,operation,message}]`（数组，空数组也输出）；
+  显式 `--review` 且 `review_errors` 非空时退出码为 `2`（写/工具失败），无错为 `0`。
+  review 发布失败不再只写 stderr 后返回 0。
 - `write.done` 与 `run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组（空数组也输出），
   与 `lossy` 布尔同源；`review.render` / `run.finished.review_render_ms` 仅在 `--review` 且实际发生
   渲染时输出（见 §0.2）。
@@ -143,6 +160,9 @@
 | 行末 courtesy 拍号 | 浅蓝 | `#00B0FF` | 实线 2 px + `beats/beat_type` 标签（来自 `time_sig_events`） |
 | 系统首尾装饰剔除 | 灰 | `#9E9E9E` | 虚线 1 px，标 `decor` |
 | 拼接重建行 | 品红 | `#FF00FF` | 外框 2 px + 顶部 `stitched` |
+
+> 签名字形在 annotations 里的 kind 为 `signature_clef`/`signature_key`/`signature_time`（1 px 框 +
+> 标签，已进渲染分派）；行末 courtesy 拍号 kind 为 `time_signature`（2 px 框 + 标签）。
 
 ### 1.5 measure
 
@@ -292,7 +312,7 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 | 字段 | 必填 | 说明 |
 |---|---|---|
 | `schema_version` | 是 | 当前 `1` |
-| `layer` | 是 | recognition/purify/skeleton/staff/measure/writers |
+| `layer` | 是 | 真实 stage：purify/skeleton/staff/measure（recognition 无 review 产物；不把 purify/skeleton 写成 measure） |
 | `image` | 是 | 相对当前 song 目录的 PNG 文件名 |
 | `page/system/measure` | 否 | 定位；整页图为空 |
 | `scale` | 是 | 输出图/页面图像素比例，恒 `1.0`（不做二次缩放，见 §4） |
@@ -305,9 +325,13 @@ V 视频截图由 purify 把行隐式拼成含多行的净化页（本质是长�
 | `items[].variant` | 否 | rest 消融版本：`structure_only` / `with_templates` |
 | `items[].hook_bboxes` | 否 | rest 钩带像素框数组；无钩为空 |
 
-`kind` 枚举：`row_label`、`mask`、`seam`、`dropped_frame`、`system`、`measure`、
-`printed_number`、`crop`、`excluded_header`、`head`、`stem`、`beam`、`flag`、`dot`、`rest`、
-`tab_digit`、`tie`、`slide`、`staff_tie`、`staff_slur`、`staff_slide`、`abstain`、`note_mapping`。
+`kind` 枚举（渲染分派与 `write_review` 校验共用同一张表；未登记的 kind 使写出返回
+`E_TOOL_ERROR`，并在 `--review` 下按 §0.3 进入 `review_errors`，不静默退化成只画标签）：
+`mask`、`seam`、`abstain`、`failure`、`dropped_frame`、`flag`、`beam`、`staff_box`、
+`staff_ellipse`、`glyph`、`rest_hook`、`staff_line`、`ink`、`rest`、`tab_digit`、`tab_mute`、
+`tie`、`slide`、`staff_tie`、`staff_slur`、`staff_slide`、`content`、`crop`、`measure`、`system`、
+`signature`、`signature_clef`、`signature_key`、`signature_time`、`time_signature`、`row_label`、
+`printed_number`、`excluded_header`、`head`、`stem`、`dot`、`note_mapping`。
 
 ## 6. 图例
 

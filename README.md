@@ -291,9 +291,12 @@ $env:PYTHONPATH = "python"
   --exe build\ninja\src\cli\aiaomr.exe
 ```
 
-正式模式判定：单元产出最终 `.gp5` 且 CLI 退出码为 0 即记 `pass`，内部 staff/measure gate 的
-失败或 pending 降级为 warning，并在报告中保留 `gate_status` 供追溯。报告、逐阶段审核图与
-最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
+正式模式判定：单元产出最终 `.gp5` 且 CLI 退出码为 0 即记 `pass`；内部 staff/measure gate 的
+失败或 pending 不消失——每个单元保留 `gate_status`（降级前状态）与 `degraded[]`（原失败项清单），
+原 `failures` 仍在报告失败项节列出；报告顶层 `summary`（formal）与 `gate_summary`（降级前）
+分列，`degraded` 列出被降级单元及原因。未产出 `.gp5` 或 CLI 非 0 时不降级。runner 异常转为
+`error` 条目写入报告（退出码 2）；`assessment/thresholds.toml` 缺失/损坏/缺键直接报错而不静默
+回退默认值。报告、逐阶段审核图与最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
 离线评估默认按单元 class 走 `--class unit.cls --provider deepseek`（不触发 AI）；设置
 `AIAOMR_ASSESS_STUB_DIR`（指向含 `P/V/S` 子目录的 stub fixture 根）时，改为对每个 unit 传
@@ -318,6 +321,12 @@ schema/计数 smoke，不计准确率。评分设计见 [docs/architecture/asses
 V 类语料来自视频截图、可能涉及著作权，只在本地保留：`assessment/V/` 已被 `.gitignore` 排除，
 仓库不发布其图片、truth 与逐曲清单；复现 V 类结果需要自备同结构语料。
 
+评估 harness（`python -m aiaomr_assess.harness.eval_harness`，audit+stitch）：`HOLDOUT_UNITS`
+= `da_shi_sui_xiong_kou`/`stay_with_me`/`yuai`，`DEV_UNITS` = `kletka`/`night_dancer`/
+`old_man_and_sea`/`staff_gallery`/`hanabi`/`parade`，两清单显式互斥；`--split dev|holdout|all`
+按 split 选单元，报告头打印 dev/holdout/selected 清单。`--formal` 的 `gate_status`/`degraded[]`
+与 truth_scope 外多检计数、阈值严格加载见 [docs/architecture/assessment.md](docs/architecture/assessment.md)。
+
 ### 性能基准（可选）
 
 优化前后对比用 benchmark（需要 `.venv` + psutil，必须用 venv 解释器）：
@@ -337,7 +346,7 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 ## 已知限制
 
 - **V 类视频头部信息有缺口**：部分视频截图的拍号/谱号检测不完整，`--strict` 会拒绝写出；
-  正式模式按最终 `.gp5` 交付判定，具体缺口见报告的 `gate_status`。
+  正式模式按最终 `.gp5` 交付判定，具体缺口见报告的 `gate_status` 与 `degraded[]`。
 - **节奏推导只依赖 staff 符号**：简谱不支持，不含 TAB 的纯五线谱不在本期范围。
 - **S 类（滚动长图）**尚无评估单元，仅有实现路径。
 - **GP5 子集**：单轨、4–7 弦、whole 至 64 分（含单附点）；GP5 表达不了的内容记 lossy。

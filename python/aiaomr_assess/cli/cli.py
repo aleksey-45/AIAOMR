@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,13 @@ from .cli_measure_review import (
     _write_measure_review,
     _write_measure_smoke_review,
 )
-from .cli_notes import NOTES_MEASURE, NOTES_SKELETON, build_notes_detail
+from .cli_notes import (
+    NOTES_MEASURE,
+    NOTES_SKELETON,
+    build_formal_notes,
+    build_notes_detail,
+    build_write_notes,
+)
 from .cli_pages import (
     PAGE_ID_RE,
     PAGE_SOURCE_RE,
@@ -55,8 +62,10 @@ from .cli_pages import (
 from .cli_prepare import (
     ArgumentParser,
     _DataError,
+    _degraded_entries,
     _exit_code,
     _formalize_result,
+    _gate_summary,
     _prepare_measure,
     _prepare_skeleton,
     _summarize,
@@ -68,6 +77,7 @@ from .cli_prepare import (
 )
 from .cli_run import (
     _CLI_HELP_CACHE,
+    UnsafeCleanError,
     _attach_final_gp5,
     _clean,
     _clean_review_root,
@@ -75,7 +85,6 @@ from .cli_run import (
     _exe_run_help,
     _exe_supports,
     _fast_path_enabled,
-    UnsafeCleanError,
     allow_clean_root,
     controlled_roots,
     copy_measure_review,
@@ -108,20 +117,86 @@ from .cli_units import (
 )
 
 __all__ = [
-    "ASSESSMENT", "CLASSES", "DEFAULT_EXE", "EXIT_BAD_ARGS", "EXIT_FAILED", "EXIT_OK",
-    "EXIT_TOOL_ERROR", "MEASURE_JSON_NAMES", "MEASURE_RENDER_NAMES", "PAGE_ID_RE", "PAGE_SOURCE_RE", "REVIEW_JSON_NAMES",
-    "REVIEW_RENDER_NAMES", "ROOT", "STITCH_DOMAINS", "UNTIL_CHOICES", "_CLI_HELP_CACHE", "ArgumentParser",
-    "Unit", "UnsafeCleanError", "_DataError", "_attach_final_gp5", "_clean", "_clean_review_root",
-    "_copy_if_absent", "_exe_run_help", "allow_clean_root", "controlled_roots",
-    "register_review_root", "review_root_allowed",
-    "_exe_supports", "_exit_code", "_fast_path_enabled", "_formalize_result", "_measure_result_dict", "_measure_truth_info",
-    "_page_checks_failed", "_prepare_measure", "_prepare_skeleton", "_select_units", "_summarize", "_truth_info",
-    "_truth_path_or_raise", "_unit_metrics_summary", "_update_review_index_summary", "_write_measure_conflicts", "_write_measure_review", "_write_measure_smoke_review",
-    "build_parser", "check_purify", "copy_measure_review", "copy_skeleton_review", "default_temp_root", "discover",
-    "display_path", "expected_loader", "file_info", "frame_order_checks", "main", "manifest_stitch_domain",
-    "measure_expected_loader", "measure_mod", "measure_truth_loader", "page_semantics_checks", "parse_events", "parse_page_source_frames",
-    "read_json", "report_writer", "run_cli", "run_measure_smoke_unit", "run_measure_unit", "run_purify_unit",
-    "run_skeleton_unit", "run_staff_unit", "skeleton_mod", "staff_mod", "subprocess", "truth_loader",
+    "ASSESSMENT",
+    "CLASSES",
+    "DEFAULT_EXE",
+    "EXIT_BAD_ARGS",
+    "EXIT_FAILED",
+    "EXIT_OK",
+    "EXIT_TOOL_ERROR",
+    "MEASURE_JSON_NAMES",
+    "MEASURE_RENDER_NAMES",
+    "PAGE_ID_RE",
+    "PAGE_SOURCE_RE",
+    "REVIEW_JSON_NAMES",
+    "REVIEW_RENDER_NAMES",
+    "ROOT",
+    "STITCH_DOMAINS",
+    "UNTIL_CHOICES",
+    "_CLI_HELP_CACHE",
+    "ArgumentParser",
+    "Unit",
+    "UnsafeCleanError",
+    "_DataError",
+    "_attach_final_gp5",
+    "_clean",
+    "_clean_review_root",
+    "_copy_if_absent",
+    "_degraded_entries",
+    "_exe_run_help",
+    "_exe_supports",
+    "_exit_code",
+    "_fast_path_enabled",
+    "_formalize_result",
+    "_gate_summary",
+    "_measure_result_dict",
+    "_measure_truth_info",
+    "_page_checks_failed",
+    "_prepare_measure",
+    "_prepare_skeleton",
+    "_select_units",
+    "_summarize",
+    "_truth_info",
+    "_truth_path_or_raise",
+    "_unit_metrics_summary",
+    "_update_review_index_summary",
+    "_write_measure_conflicts",
+    "_write_measure_review",
+    "_write_measure_smoke_review",
+    "allow_clean_root",
+    "build_parser",
+    "check_purify",
+    "controlled_roots",
+    "copy_measure_review",
+    "copy_skeleton_review",
+    "default_temp_root",
+    "discover",
+    "display_path",
+    "expected_loader",
+    "file_info",
+    "frame_order_checks",
+    "main",
+    "manifest_stitch_domain",
+    "measure_expected_loader",
+    "measure_mod",
+    "measure_truth_loader",
+    "page_semantics_checks",
+    "parse_events",
+    "parse_page_source_frames",
+    "read_json",
+    "register_review_root",
+    "report_writer",
+    "review_root_allowed",
+    "run_cli",
+    "run_measure_smoke_unit",
+    "run_measure_unit",
+    "run_purify_unit",
+    "run_skeleton_unit",
+    "run_staff_unit",
+    "skeleton_mod",
+    "staff_mod",
+    "subprocess",
+    "truth_loader",
     "validate_stitch_domains",
 ]
 
@@ -343,6 +418,28 @@ def review_root_for(override: str | None, root: Path | None = None) -> Path:
     return register_review_root(candidate)
 
 
+def _exception_result(unit: Any, exc: Exception) -> dict[str, Any]:
+    """runner 未捕获异常 -> report 的 error 条目（A11/C5：异常也必须产出 report）。"""
+    return {
+        "id": unit.unit_id,
+        "class": unit.cls,
+        "display_name": getattr(unit, "display_name", unit.unit_id),
+        "mode": "error",
+        "dev_only": bool(getattr(unit, "is_dev_only", False)),
+        "status": "error",
+        "error": f"{type(exc).__name__}: {exc}",
+        "exception_type": type(exc).__name__,
+        "events": [],
+        "checks": {},
+        "metrics": {},
+        "failures": [],
+        "pending": [],
+        "review_dir": None,
+        "out_dir": None,
+        "duration_ms": 0,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -419,41 +516,49 @@ def main(argv: list[str] | None = None) -> int:
     dev_units = {unit.unit_id for unit in units if unit.is_dev_only}
     try:
         def run_unit(unit: Any) -> dict[str, Any]:
-            """跑一个 unit 并返回 result（含 formal 降级与 stitch_domain）。"""
-            if args.until == "measure" and unit.unit_id in dev_units:
-                print(f"[assess] {unit.cls}/{unit.unit_id} (measure dev-only smoke)",
-                      file=sys.stderr)
-                result = run_measure_smoke_unit(
-                    exe, unit, out_root, review_root, args.timeout)
-            elif args.until == "measure" and unit.manifest.get("staff_truth"):
-                expected = next((item[1] for item in prepared
-                                 if item[0].unit_id == unit.unit_id), None)
-                label = "staff truth+measure" if expected is not None else "staff truth"
-                print(f"[assess] {unit.cls}/{unit.unit_id} ({label})",
-                      file=sys.stderr)
-                result = run_staff_unit(
-                    exe, unit, out_root, review_root, args.timeout,
-                    expected=expected,
-                    deterministic=not args.no_deterministic,
-                    keep_out=args.keep_out)
-            elif args.until == "skeleton" and unit.unit_id in active_units:
-                expected = next(item[1] for item in prepared if item[0].unit_id == unit.unit_id)
-                truth_source = next(item[2] for item in prepared
+            """跑一个 unit 并返回 result（含 formal 降级与 stitch_domain）；异常转 error 条目。"""
+            try:
+                if args.until == "measure" and unit.unit_id in dev_units:
+                    print(f"[assess] {unit.cls}/{unit.unit_id} (measure dev-only smoke)",
+                          file=sys.stderr)
+                    result = run_measure_smoke_unit(
+                        exe, unit, out_root, review_root, args.timeout)
+                elif args.until == "measure" and unit.manifest.get("staff_truth"):
+                    expected = next((item[1] for item in prepared
+                                     if item[0].unit_id == unit.unit_id), None)
+                    label = "staff truth+measure" if expected is not None else "staff truth"
+                    print(f"[assess] {unit.cls}/{unit.unit_id} ({label})",
+                          file=sys.stderr)
+                    result = run_staff_unit(
+                        exe, unit, out_root, review_root, args.timeout,
+                        expected=expected,
+                        deterministic=not args.no_deterministic,
+                        keep_out=args.keep_out)
+                elif args.until == "skeleton" and unit.unit_id in active_units:
+                    expected = next(item[1] for item in prepared
                                     if item[0].unit_id == unit.unit_id)
-                print(f"[assess] {unit.cls}/{unit.unit_id} (skeleton)", file=sys.stderr)
-                result = run_skeleton_unit(
-                    exe, unit, expected, truth_source, out_root, review_root,
-                    args.timeout, not args.no_deterministic, args.keep_out)
-            elif args.until == "measure" and unit.unit_id in active_units:
-                expected = next(item[1] for item in prepared if item[0].unit_id == unit.unit_id)
-                print(f"[assess] {unit.cls}/{unit.unit_id} (measure)", file=sys.stderr)
-                result = run_measure_unit(
-                    exe, unit, expected, out_root, review_root,
-                    args.timeout, not args.no_deterministic, args.keep_out)
-            else:
-                print(f"[assess] {unit.cls}/{unit.unit_id} (purify smoke)", file=sys.stderr)
-                result = run_purify_unit(exe, unit, out_root, review_root, args.timeout)
-            result["stitch_domain"] = manifest_stitch_domain(unit)
+                    truth_source = next(item[2] for item in prepared
+                                        if item[0].unit_id == unit.unit_id)
+                    print(f"[assess] {unit.cls}/{unit.unit_id} (skeleton)", file=sys.stderr)
+                    result = run_skeleton_unit(
+                        exe, unit, expected, truth_source, out_root, review_root,
+                        args.timeout, not args.no_deterministic, args.keep_out)
+                elif args.until == "measure" and unit.unit_id in active_units:
+                    expected = next(item[1] for item in prepared
+                                    if item[0].unit_id == unit.unit_id)
+                    print(f"[assess] {unit.cls}/{unit.unit_id} (measure)", file=sys.stderr)
+                    result = run_measure_unit(
+                        exe, unit, expected, out_root, review_root,
+                        args.timeout, not args.no_deterministic, args.keep_out)
+                else:
+                    print(f"[assess] {unit.cls}/{unit.unit_id} (purify smoke)", file=sys.stderr)
+                    result = run_purify_unit(exe, unit, out_root, review_root, args.timeout)
+                result["stitch_domain"] = manifest_stitch_domain(unit)
+            except Exception as exc:  # noqa: BLE001 - 任何 runner 异常都要进 report 的 error 条目
+                traceback.print_exc(file=sys.stderr)
+                print(f"[assess] {unit.cls}/{unit.unit_id}: unhandled exception: "
+                      f"{type(exc).__name__}: {exc}", file=sys.stderr)
+                result = _exception_result(unit, exc)
             if args.formal:
                 result = _formalize_result(result)
             print(f"[assess] {unit.cls}/{unit.unit_id}: {result['status']}", file=sys.stderr)
@@ -479,16 +584,22 @@ def main(argv: list[str] | None = None) -> int:
                 os.environ["AIAOMR_THREADS"] = previous_threads
 
         summary = _summarize(results)
+        gate_summary = _gate_summary(results)
+        degraded_entries = _degraded_entries(results)
         exit_code = _exit_code(results)
         notes = (NOTES_SKELETON if args.until == "skeleton"
                  else NOTES_MEASURE)
         notes_detail = build_notes_detail(args.until, units, prepared_ids)
+        notes_detail.extend(build_write_notes(results))
+        if args.formal:
+            notes_detail.extend(build_formal_notes(summary, gate_summary, degraded_entries))
         report = {
             "schema_version": 1,
             "generated_at": datetime.now().isoformat(timespec="seconds"),
             "mode": ("M1-smoke" if args.until == "purify" else args.until),
             "until": args.until,
             "run_name": run_name,
+            "formal": bool(args.formal),
             "exe": file_info(exe),
             "out_root": str(out_root),
             "out_is_temp": out_is_temp,
@@ -497,6 +608,8 @@ def main(argv: list[str] | None = None) -> int:
             "notes_detail": notes_detail,
             "units": results,
             "summary": {**summary, "dev_only": len(dev_units)},
+            "gate_summary": {**gate_summary, "dev_only": len(dev_units)},
+            "degraded": degraded_entries,
             "dev_only_units": sorted(dev_units),
             "exit_code": exit_code,
         }
@@ -509,13 +622,22 @@ def main(argv: list[str] | None = None) -> int:
             if out_report_path.resolve() not in {target.resolve() for target in targets}:
                 targets.append(out_report_path)
         report["report_paths"] = [display_path(target) for target in targets]
-        for target in targets:
-            report_writer.write_report(report, target)
+        index_path = None
         try:
             index_path = _update_review_index_summary(review_root, report)
-        except OSError as exc:  # review 写失败不影响主流程
-            index_path = None
-            print(f"[assess] review index summary failed: {exc}", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001 - A9：index 写失败必须可见并返回非零
+            index_error = f"{type(exc).__name__}: {exc}"
+            print(f"[assess] review index summary failed: {index_error}", file=sys.stderr)
+            report["index_error"] = index_error
+            report["notes_detail"] = [
+                *report["notes_detail"],
+                f"review index 写失败：{index_error}（A9：退出码按工具错误处理）",
+            ]
+            if exit_code == EXIT_OK:
+                exit_code = EXIT_TOOL_ERROR
+            report["exit_code"] = exit_code
+        for target in targets:
+            report_writer.write_report(report, target)
         print("[assess] report: " +
               ", ".join(display_path(target) for target in targets) +
               (f"; index: {display_path(index_path)}" if index_path else ""),

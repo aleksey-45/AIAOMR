@@ -189,7 +189,7 @@ aiaomr run --input assessment/P/night_dancer/images \
 - `--until measure` 对同时声明 `manifest.staff_truth` 与 `expected/measure.json` 的单元
   （P/kletka、P/night_dancer、P/old_man_and_sea、V/hanabi）复用同一次 CLI 运行：先按 staff truth
   逐小节核对，再在同一份 `dump/measure` 上评 measure 硬门（含 `tab_slide_notes`）；单元 pass 需
-  staff 与 measure 都 pass。默认会再跑一遍 CLI 比对 measure dump hash（deterministic 门），
+   staff 与 measure 都 pass。默认会再跑一遍 CLI 比对 measure/rests dump hash（deterministic 门），
   `--no-deterministic` 时该门 pending（pending 不算通过）。无 `expected/measure.json` 的 staff 单元
   （P/staff_gallery）行为不变，只跑 staff 门。
 - **性能快路径**（task-49）：第一次 CLI 运行按门需要选 `--dump-level`（measure 门需要
@@ -265,7 +265,8 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
 
 ### 3.3 指标与阈值
 
-默认指标（写入 `assessment/thresholds.toml`，可按层覆盖）：
+默认指标（写入 `assessment/thresholds.toml`，可按层覆盖；缺文件/坏 TOML/缺键/类型非法直接报错，
+不再静默回退默认值）：
 
 | 指标 | 默认门 | 说明 |
 |---|---|---|
@@ -307,6 +308,27 @@ recognition 的 `class_match` 口径：未设置 `AIAOMR_ASSESS_STUB_DIR` 时只
 
 `report.md` 只列摘要、失败项与跳过的单元；详细 diff 链接到 `assessment/review/` 下的对应单元。
 退出码：0 全部必需单元 pass；1 有失败；2 工具/数据错误；3 参数错误。
+
+正式模式与评估可信度（A11/C5）：
+
+- `--formal` 只在单元产出最终 `.gp5` 且 CLI 退出码为 0 时把 `status` 记 `pass`；每个 unit 始终带
+  `formal`、`gate_status`（降级前 gate 状态）与 `degraded[]`（原失败/pending 的 check/metric 清单），
+  `failures` 不清空（report.md 失败项节仍列出）。报告顶层给 `formal`、`gate_summary`（降级前汇总）
+  与 `degraded`（降级单元 + gate_status + 原失败条目）；`summary` 仍是 formal 口径，两者在
+  report.md 的“备注”节分列。未产出最终 `.gp5` 或 CLI 非 0 时不降级，gate 失败仍以原 `status` 暴露。
+- runner 内未捕获异常不得丢单元：转为 `status="error"` 条目写入 report 与 review index（退出码 2），
+  不再只打印 traceback。
+- review `index.json` 以本次 `report.units` 为准重建：旧 unit 不残留，仍在本次 report 的 unit 保留
+  C++ 写的 `stages` 等字段，非 `units` 顶层字段保留，并同步 `formal`/`gate_summary`/`degraded`；
+  index 写失败记 `index_error` 并返回 2。
+- 阈值来自 `assessment/thresholds.toml [measure]`；缺文件/坏 TOML/缺键/类型非法直接报错（退出码 2），
+  不再静默回退 `DEFAULT_THRESHOLDS` / `DEFAULT_REST_THRESHOLDS`。
+- truth_scope 外多检：`evaluate_measure` 总是输出 `out_of_scope`（cells/new_notes/tied/columns）与
+  record 指标 `out_of_scope_notes`；`truth_scope.kind=full` 时范围外新弹响计入 `fabrication`，
+  局部 truth（`printed_range`，如 old_man）只记录、不计 fabrication（避免把 truth 未覆盖的印刷格
+  误判为假音）。
+- `deterministic` 比较 `measure.json`，并在两跑都有可解析 `rests.json` 时比较 rests hash；缺/坏
+  rests.json 时在 detail 标明 rests 未双跑可比。
 
 ### 3.5 重新冻结 expected
 
@@ -433,6 +455,13 @@ stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集�
 聚合：per unit + `domain:P_scan|V_video|V_row` + `split:dev|holdout` 的 label-aware/legacy-raw
 micro P/R/F1 与归一化均值；每行报告都带 `truth_sha256` / `dump_sha256`（holdout 报告必须显示，
 用来确认比较的是同一份 detection dump 与同一版 truth）。
+
+- `--split dev|holdout|all` 先按 `DEV_UNITS`/`HOLDOUT_UNITS` 过滤再评估；两清单显式互斥
+  （模块加载时断言 `DEV ∩ HOLDOUT = ∅`），默认单元清单 = holdout + dev 去重；报告头/JSON 给
+  `dev_units`、`holdout_units`、`selected_units`。
+- stitch actual 解析优先用结构化 `warning.code`（`row_duplicate_dropped` / `row_partial_merged` /
+  `row_partial_covered` / `row_partial_unmerged`；结构化坐标字段可用时直接读取），旧 dump 无 code
+  时才回退 message 文本正则，避免 message 夹带其它关系字样时归错类。
 
 ### 6.4 baseline（当前实现，dump_root=`build/tmp/eval_runs`，exe mtime 2026-11-29 14:32，schema 见各 dump）
 
@@ -626,6 +655,9 @@ M4 的 purify/skeleton 行序/切格变化后，旧 truth 的 `cell` 索引在�
 并用 `reanchor_audit_truth.py` 重新锚定：三份 truth 全部 **sha256 命中**（da_shi 37/37、
 stay_with_me 33/33、yuai 36/36），**lost/stale = 0**。**
 
+`stay_with_me`/`yuai` 只在 `HOLDOUT_UNITS`，已从 `DEV_UNITS` 移除（C2 互斥，见 6.5）；
+两首的 audit/stitch 评分口径与基线不变。
+
 - da_shi_sui_xiong_kou（17 帧，`--stitch-domain video_row`）：measure `2a42476a2394499a…`、
   skeleton `925856d2a5ebdfc0…`、staff `ef2bb8957847a7d3…`；truth sha `e828aff46247…`。
   本次 detection 输出 188 cells / 958 notes（与旧固定 dump 的 958 一致；crop 逐字节不变，
@@ -673,10 +705,13 @@ C++ audit 已删除 uncovered candidate/site 检测（`audit.json` 的 `candidat
 ### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）
 
 1. `eval_harness.HOLDOUT_UNITS` = `("da_shi_sui_xiong_kou", "stay_with_me", "yuai")` 三首；
-   新 V 曲目默认先加入 holdout，不参与任何阈值/规则调参；holdout 只在改动完成后评一次，
-   不按 holdout 结果回调阈值；
-2. 调参只在 `--split dev`（当前 kletka/hanabi，后续 P scan + V video 扩充）上做，记录
-   audit/stitch 指标变化；
+   `DEV_UNITS` = `("kletka", "night_dancer", "old_man_and_sea", "staff_gallery", "hanabi", "parade")`；
+   两者显式互斥（`yuai`/`stay_with_me` 只在 holdout，不再出现在 dev 清单），模块加载时断言
+   `DEV ∩ HOLDOUT = ∅`；新 V 曲目默认先加入 holdout，不参与任何阈值/规则调参；holdout 只在
+   改动完成后评一次，不按 holdout 结果回调阈值；
+2. 调参只在 `--split dev`（当前 6 首，见上）上做，记录 audit/stitch 指标变化；`--split all`
+   默认评估 holdout+dev 全部 9 首，`--split holdout` 只评 3 首 holdout（harness 报告头打印
+   `dev_units`/`holdout_units`/`selected_units`）；
 3. 每个候选改动在 holdout 上只评估一次（`--split holdout`），报告跟 baseline 对比；
    holdout 指标变差即回退，禁止按 holdout 结果反复试参；报告必须显示 split/domain/
    `truth_sha256`/`dump_sha256` + `anchor` 状态；dump 应来自已登记的固定 dump

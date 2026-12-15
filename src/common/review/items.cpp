@@ -3,11 +3,69 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
 
 namespace aiaomr::common::detail {
+
+namespace {
+
+// 所有已知 item.kind 的唯一清单（渲染分派 + annotations 校验）：未知 kind 在 write_review
+// 直接报错，而不是静默退化成只画 label。新增 kind 必须同时登记在这里。
+constexpr std::string_view kKnownKinds[] = {
+    // 有专门画法的 kind
+    "mask",
+    "seam",
+    "abstain",
+    "failure",
+    "dropped_frame",
+    "flag",
+    "beam",
+    "staff_box",
+    "staff_ellipse",
+    "glyph",
+    "rest_hook",
+    "staff_line",
+    "ink",
+    "rest",
+    "tab_digit",
+    "tab_mute",
+    "tie",
+    "slide",
+    "staff_tie",
+    "staff_slur",
+    "staff_slide",
+    "content",
+    "crop",
+    "measure",
+    "system",
+    "signature",
+    "signature_clef",
+    "signature_key",
+    "signature_time",
+    "time_signature",
+    // 只画标签 / 纯定位的 kind（无框；留作图例与 annotations 语义）
+    "row_label",
+    "printed_number",
+    "excluded_header",
+    "head",
+    "stem",
+    "dot",
+    "note_mapping",
+};
+
+} // namespace
+
+bool review_item_kind_known(std::string_view kind) {
+    for (const std::string_view known : kKnownKinds) {
+        if (known == kind) {
+            return true;
+        }
+    }
+    return false;
+}
 
 void draw_item(cv::Mat& canvas, const ReviewItem& item) {
     const cv::Scalar color = parse_hex_color(item.color);
@@ -139,10 +197,15 @@ void draw_item(cv::Mat& canvas, const ReviewItem& item) {
         } else if (has_box) {
             cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
         }
-    } else if (has_box &&
-               (item.kind == "content" || item.kind == "crop" || item.kind == "measure" ||
-                item.kind == "system" || item.kind == "signature")) {
+    } else if (has_box && (item.kind == "content" || item.kind == "crop" ||
+                           item.kind == "measure" || item.kind == "system" ||
+                           item.kind == "signature" || item.kind == "signature_clef" ||
+                           item.kind == "signature_key" || item.kind == "signature_time")) {
+        // 签名字形（谱号/调号/拍号）：1 px 实线框 + 标签（manual_review_spec §1.4）。
         cv::rectangle(canvas, clipped, color, 1, cv::LINE_AA);
+    } else if (has_box && item.kind == "time_signature") {
+        // 行末 courtesy 拍号：2 px 实线框 + 标签（manual_review_spec §1.4）。
+        cv::rectangle(canvas, clipped, color, 2, cv::LINE_AA);
     }
 
     if (!item.label.empty()) {

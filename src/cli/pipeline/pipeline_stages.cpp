@@ -18,12 +18,6 @@
 #include "../review/review_page.hpp"
 #include "../core/timing.hpp"
 
-// review.render 计时（定义在 common/review_draw.cpp；内部头不跨层 include，这里只前向声明）。
-namespace aiaomr::common::detail {
-double review_render_total_ms();
-long long review_render_calls();
-} // namespace aiaomr::common::detail
-
 namespace aiaomr::cli {
 namespace fs = std::filesystem;
 using common::DumpOptions;
@@ -31,14 +25,34 @@ using common::ErrorCode;
 using common::Image;
 using common::Json;
 
-void finish_event(PipelineContext& context, Json data) {
+void record_review_failure(PipelineContext& context, std::string stage, std::string operation,
+                           const std::string& message) {
+    ReviewFailure failure{std::move(stage), std::move(operation), message};
+    emit_event(context.run.json, "review.write_failed",
+               Json{{"stage", failure.stage},
+                    {"operation", failure.operation},
+                    {"message", failure.message}});
+    std::cerr << "aiaomr: review: " << failure.stage << " " << failure.operation
+              << " failed: " << failure.message << "\n";
+    context.review_errors.push_back(std::move(failure));
+}
+
+Json review_errors_json(const std::vector<ReviewFailure>& errors) {
+    Json array = Json::array();
+    for (const ReviewFailure& error : errors) {
+        array.push_back(Json{
+            {"stage", error.stage}, {"operation", error.operation}, {"message", error.message}});
+    }
+    return array;
+}
+
+int finish_event(PipelineContext& context, Json data) {
     context.timings.set_total_ms(elapsed_ms(context.run_start));
     data["timings_ms"] = context.timings.to_json();
-    // review.render 只在 --review 路径汇报；dump 内部写证据图触发的渲染不属于 review，先扣除。
-    const double review_ms =
-        std::max(0.0, common::detail::review_render_total_ms() - context.dump_review_render_ms);
-    const long long review_pages =
-        std::max(0LL, common::detail::review_render_calls() - context.dump_review_render_pages);
+    // review.render 只在 --review 路径汇报；统计只来自 review 路径的 write_review 结果，
+    // dump 内部为写证据图触发的渲染不计入（A8：不再读 common 内部全局、不再做差值扣除）。
+    const double review_ms = context.review_stats.total_ms;
+    const long long review_pages = context.review_stats.pages;
     const std::optional<Json> review =
         review_render_report(context.run.review, review_ms, review_pages);
     if (review.has_value()) {
@@ -46,6 +60,8 @@ void finish_event(PipelineContext& context, Json data) {
         data["review_render_pages"] = (*review)["pages"];
         emit_event(context.run.json, "review.render", *review);
     }
+    // review 写/复制/索引失败逐条事件已发；收尾汇总进 run.finished，并让退出码为写/工具失败 2。
+    data["review_errors"] = review_errors_json(context.review_errors);
     emit_event(context.run.json, "run.finished", data);
     if (!context.run.json) {
         std::cerr << "timings: " << context.timings.to_line();
@@ -54,6 +70,10 @@ void finish_event(PipelineContext& context, Json data) {
         }
         std::cerr << "\n";
     }
+    if (context.run.review && !context.review_errors.empty()) {
+        return kExitCodeWriteOrTool;
+    }
+    return kExitCodeOk;
 }
 
 namespace {
@@ -237,12 +257,13 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     context.profiles = std::move(profiles);
 
     if (run.until == "recognition") {
-        finish_event(context, Json{{"until", "recognition"}, {"pages", context.profiles.size()}});
+        const int exit_code = finish_event(
+            context, Json{{"until", "recognition"}, {"pages", context.profiles.size()}});
         if (!run.json) {
             std::cout << "recognition: " << context.profiles.size()
                       << " page(s), song=" << context.song << "\n";
         }
-        return 0;
+        return exit_code;
     }
 
     if (context.profiles.front().cls == recognition::InputClass::kUnknown) {
@@ -280,9 +301,6 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
     if (run.dump || run.review) {
         ScopedTimer dump_timer(timings, "dump");
         if (run.dump) {
-            // purify dump 走 write_review 落证据图，会触发 review 渲染；这段耗时只属于 dump。
-            const double render_ms_before = common::detail::review_render_total_ms();
-            const long long render_pages_before = common::detail::review_render_calls();
             const fs::path stage = context.dump_root / "purify";
             if (auto written =
                     purify::dump(context.purified, DumpOptions{stage, dump_page_images(run), true});
@@ -295,18 +313,24 @@ std::optional<int> run_recognition_purify_stage(PipelineContext& context) {
             if (!written) {
                 return fail(written.error(), run.json);
             }
-            context.dump_review_render_ms +=
-                common::detail::review_render_total_ms() - render_ms_before;
-            context.dump_review_render_pages +=
-                common::detail::review_render_calls() - render_pages_before;
         }
         // 只输出 --until 停下的最后一个环节的 review 图：后阶段图已叠加前阶段内容。
         if (run.review && review_stage_is_final(run, ReviewStage::kPurify)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
-            write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
-                              stage, review_minimal(run) ? 1 : 0);
-            update_review_index(context.review_index_root, run, context.song,
-                                review_stages_through(ReviewStage::kPurify));
+            auto rendered =
+                write_page_review(context.purified, nullptr, nullptr, nullptr, ReviewStage::kPurify,
+                                  stage, review_minimal(run) ? 1 : 0);
+            if (!rendered) {
+                record_review_failure(context, "purify", "write", rendered.error().message);
+            } else {
+                context.review_stats.total_ms += rendered.value().total_ms;
+                context.review_stats.pages += rendered.value().pages;
+                if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                       review_stages_through(ReviewStage::kPurify));
+                    !indexed) {
+                    record_review_failure(context, "purify", "index", indexed.error().message);
+                }
+            }
         }
     }
     return std::nullopt;
@@ -363,10 +387,20 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
         if (run.review && review_stage_is_final(run, ReviewStage::kSkeleton)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            write_page_review(context.purified, &skeleton, nullptr, nullptr, ReviewStage::kSkeleton,
-                              stage, review_pages);
-            update_review_index(context.review_index_root, run, context.song,
-                                review_stages_through(ReviewStage::kSkeleton));
+            auto rendered = write_page_review(context.purified, &skeleton, nullptr, nullptr,
+                                              ReviewStage::kSkeleton, stage, review_pages);
+            if (!rendered) {
+                record_review_failure(context, "skeleton", "write", rendered.error().message);
+            } else {
+                context.review_stats.total_ms += rendered.value().total_ms;
+                context.review_stats.pages += rendered.value().pages;
+                if (auto indexed =
+                        update_review_index(context.review_index_root, run, context.song,
+                                            review_stages_through(ReviewStage::kSkeleton));
+                    !indexed) {
+                    record_review_failure(context, "skeleton", "index", indexed.error().message);
+                }
+            }
         }
     }
     int expanded_measures = 0;
@@ -384,17 +418,17 @@ std::optional<int> run_skeleton_stage(PipelineContext& context) {
                     {"printed_read", printed_read},
                     {"warnings", skeleton.warnings.size()}});
     if (run.until == "skeleton") {
-        finish_event(context, Json{{"song", context.song},
-                                   {"until", "skeleton"},
-                                   {"systems", skeleton.meta.systems.size()},
-                                   {"cells", skeleton.measures.size()},
-                                   {"expanded_measures", expanded_measures}});
+        const int exit_code = finish_event(context, Json{{"song", context.song},
+                                                         {"until", "skeleton"},
+                                                         {"systems", skeleton.meta.systems.size()},
+                                                         {"cells", skeleton.measures.size()},
+                                                         {"expanded_measures", expanded_measures}});
         if (!run.json) {
             std::cout << "skeleton: systems=" << skeleton.meta.systems.size()
                       << " cells=" << skeleton.measures.size() << " expanded=" << expanded_measures
                       << " warnings=" << skeleton.warnings.size() << "\n";
         }
-        return 0;
+        return exit_code;
     }
     return std::nullopt;
 }

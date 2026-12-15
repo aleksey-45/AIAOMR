@@ -126,8 +126,15 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;
-            write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
-                              ReviewStage::kStaff, stage, review_pages);
+            auto rendered =
+                write_page_review(context.purified, &skeleton, nullptr, &context.staff_symbols,
+                                  ReviewStage::kStaff, stage, review_pages);
+            if (!rendered) {
+                record_review_failure(context, "staff", "write", rendered.error().message);
+            } else {
+                context.review_stats.total_ms += rendered.value().total_ms;
+                context.review_stats.pages += rendered.value().pages;
+            }
             if (review_png_full(run) && run.measure_index >= 0) {
                 for (const skeleton::MeasureCrop& crop : skeleton.measures) {
                     if (crop.index != run.measure_index) {
@@ -135,17 +142,30 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                     }
                     for (const measure::StaffSymbols& symbols : context.staff_symbols) {
                         if (symbols.index == crop.index) {
-                            write_single_measure_review(crop, symbols,
-                                                        stage / ("measure_" +
-                                                                 std::to_string(crop.index) +
-                                                                 ".staff.review.png"));
+                            auto single = write_single_measure_review(
+                                crop, symbols,
+                                stage / ("measure_" + std::to_string(crop.index) +
+                                         ".staff.review.png"));
+                            if (!single) {
+                                record_review_failure(context, "staff", "write",
+                                                      "measure_" + std::to_string(crop.index) +
+                                                          ": " + single.error().message);
+                            } else {
+                                context.review_stats.total_ms += single.value().total_ms;
+                                context.review_stats.pages += single.value().pages;
+                            }
                             break;
                         }
                     }
                 }
             }
-            update_review_index(context.review_index_root, run, context.song,
-                                review_stages_through(ReviewStage::kStaff));
+            if (rendered) {
+                if (auto indexed = update_review_index(context.review_index_root, run, context.song,
+                                                       review_stages_through(ReviewStage::kStaff));
+                    !indexed) {
+                    record_review_failure(context, "staff", "index", indexed.error().message);
+                }
+            }
         }
         if (run.dump || run.review) {
             ScopedTimer dump_timer(context.timings, "dump");
@@ -187,11 +207,12 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
                         {"cells_ms", to_json(summarize(staff_stage.cell_ms))}});
     }
     if (run.until == "staff") {
-        finish_event(context, Json{{"song", context.song}, {"until", "staff"}});
+        const int exit_code =
+            finish_event(context, Json{{"song", context.song}, {"until", "staff"}});
         if (!run.json) {
             std::cout << "staff: cells=" << context.staff_symbols.size() << "\n";
         }
-        return 0;
+        return exit_code;
     }
     return std::nullopt;
 }
@@ -309,10 +330,21 @@ int run_measure_stage(PipelineContext& context) {
         }
         if (run.review) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
-            write_page_review(context.purified, &skeleton, &measure_result, &context.staff_symbols,
-                              ReviewStage::kMeasure, stage, review_minimal(run) ? 1 : 0);
-            update_review_index(context.review_index_root, run, context.song,
-                                review_stages_through(ReviewStage::kMeasure));
+            auto rendered = write_page_review(context.purified, &skeleton, &measure_result,
+                                              &context.staff_symbols, ReviewStage::kMeasure, stage,
+                                              review_minimal(run) ? 1 : 0);
+            if (!rendered) {
+                record_review_failure(context, "measure", "write", rendered.error().message);
+            } else {
+                context.review_stats.total_ms += rendered.value().total_ms;
+                context.review_stats.pages += rendered.value().pages;
+                if (auto indexed =
+                        update_review_index(context.review_index_root, run, context.song,
+                                            review_stages_through(ReviewStage::kMeasure));
+                    !indexed) {
+                    record_review_failure(context, "measure", "index", indexed.error().message);
+                }
+            }
         }
     }
     const bool audit_skipped = !(run.dump || run.review);
@@ -329,14 +361,14 @@ int run_measure_stage(PipelineContext& context) {
     finished["song"] = context.song;
     finished["until"] = "measure";
     finished["measure_cell_ms"] = to_json(summarize(cell_ms));
-    finish_event(context, std::move(finished));
+    const int exit_code = finish_event(context, std::move(finished));
     if (!run.json) {
         std::cout << "measure: cells=" << counts.cells << " columns=" << counts.columns
                   << " notes=" << counts.notes << " rests=" << counts.rests
                   << " abstained=" << counts.abstained << " failures=" << failed_cells.size()
                   << "\n";
     }
-    return 0;
+    return exit_code;
 }
 
 // --until write 收尾：装配 -> native GP5 编码，写出 <out>/<song>.gp5 并暴露 lossy。
@@ -374,11 +406,16 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
         fs::copy_file(fs::path(written.output_path), target, fs::copy_options::overwrite_existing,
                       ec);
         if (ec) {
-            std::cerr << "aiaomr: review: 复制最终 gp5 失败: " << ec.message() << "\n";
+            record_review_failure(context, "write", "copy",
+                                  "cannot copy final gp5: " + ec.message());
         } else {
             std::vector<std::string> stages = review_stages_through(ReviewStage::kMeasure);
             stages.emplace_back("write");
-            update_review_index(context.review_index_root, run, context.song, stages);
+            if (auto indexed =
+                    update_review_index(context.review_index_root, run, context.song, stages);
+                !indexed) {
+                record_review_failure(context, "write", "index", indexed.error().message);
+            }
         }
     }
     if (run.dump) {
@@ -411,14 +448,13 @@ int run_write_stage(PipelineContext& context, const measure::MeasureResult& meas
                   << " bytes=" << written.bytes << " incomplete_beats=" << written.incomplete_beats
                   << " lossy=" << (written.lossy ? "true" : "false") << "\n";
     }
-    finish_event(context, Json{{"song", context.song},
-                               {"until", "write"},
-                               {"out", written.output_path},
-                               {"measures", written.measures},
-                               {"incomplete_beats", written.incomplete_beats},
-                               {"lossy", written.lossy},
-                               {"lossy_reasons", lossy_reasons}});
-    return 0;
+    return finish_event(context, Json{{"song", context.song},
+                                      {"until", "write"},
+                                      {"out", written.output_path},
+                                      {"measures", written.measures},
+                                      {"incomplete_beats", written.incomplete_beats},
+                                      {"lossy", written.lossy},
+                                      {"lossy_reasons", lossy_reasons}});
 }
 
 } // namespace aiaomr::cli

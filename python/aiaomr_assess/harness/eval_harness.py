@@ -43,8 +43,10 @@ from .harness_common import (
     _iou,
     _ratio,
     _sha256_file,
+    all_units,
     domain_of,
     dump_hashes,
+    select_units,
     split_of,
 )
 from .harness_report import (
@@ -77,10 +79,10 @@ __all__ = [
     "ROOT", "_COVERED_RE", "_DUPLICATE_RE", "_MERGE_RE", "_UNMERGED_RE", "_assembly_observation_ids",
     "_attach_identity", "_audit_candidate_ink", "_bbox_center", "_content_match", "_f1", "_fmt",
     "_iou", "_mean", "_micro", "_observation_ref", "_pair_key", "_ratio",
-    "_ref", "_sha256_file", "_short", "aggregate", "assembly_duplicate_leakage", "audit_truth_mod",
+    "_ref", "_sha256_file", "_short", "aggregate", "all_units", "assembly_duplicate_leakage", "audit_truth_mod",
     "domain_of", "dump_hashes", "evaluate_audit", "evaluate_stitch", "load_stitch_assembly", "load_unit_inputs",
     "main", "measure_mod", "parse_stitch_actual", "parse_stitch_actual_from_assembly", "render_markdown", "run_harness",
-    "split_of", "stitch_truth_mod",
+    "select_units", "split_of", "stitch_truth_mod",
 ]
 
 

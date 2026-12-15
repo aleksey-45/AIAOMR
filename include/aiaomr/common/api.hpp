@@ -261,7 +261,24 @@ struct ReviewDoc {
     // （input/page max side）决定，review 只是画标注。bbox 与图同坐标，annotations.scale 恒 1.0。
 };
 
-Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir);
+// review 写出选项：images=false 只写 annotations.json（不渲染、不编码 PNG）；
+// annotations=false 只写 PNG。默认两项全开，与旧行为逐字节一致。
+struct ReviewWriteOptions {
+    bool images{true};
+    bool annotations{true};
+};
+
+// review 画布渲染统计：只覆盖 render 绘制本身，不含 PNG 编码/落盘。
+// 由 write_review 返回给调用方（review.render 事件计时）；common 不持有任何进程级全局计数。
+struct ReviewRenderStats {
+    double total_ms{0.0};
+    long long pages{0};
+};
+
+// 写出 review 产物（PNG 与/或 annotations.json），返回本次画布渲染统计。
+// 未知 item.kind 返回 kToolError（不静默退化成只画标签）；写盘失败同样返回错误。
+Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
+                                       const ReviewWriteOptions& options = {});
 
 // dump 数值精度契约（见 docs/spec/measure_spec.md §5.1）：几何/分数/比率在序列化边界统一
 // 保留 4 位小数。float 直接赋给 Json 会带出 0.100000001 这类尾巴且随编译器/FMA 漂移；

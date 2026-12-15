@@ -1,4 +1,5 @@
 #include "connector_scan.hpp"
+#include "geometry.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -28,46 +29,9 @@
 namespace aiaomr::measure::detail::staff {
 namespace {
 
-constexpr int kExpandPx = 1;
 constexpr double kMaxCenterDyDeg = 0.3; // 同音高：|cy 差| 上限
 constexpr double kMinChordDxDeg = 0.2;  // 同和弦：cx 差 <= 该值不算一对
 constexpr double kRoiPadYDeg = 5.0;     // ROI 纵向余量（含低音弧底）
-
-common::Rect clamp_rect(int x0, int y0, int x1, int y1, int width, int height) {
-    x0 = std::clamp(x0, 0, width);
-    y0 = std::clamp(y0, 0, height);
-    x1 = std::clamp(x1, 0, width);
-    y1 = std::clamp(y1, 0, height);
-    return common::Rect{x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0)};
-}
-
-void blank_rect(cv::Mat& ink, const common::Rect& rect) {
-    if (rect.empty()) {
-        return;
-    }
-    ink(cv::Rect(rect.x, rect.y, rect.width, rect.height)).setTo(0);
-}
-
-common::Rect expanded(const common::Rect& rect, int width, int height) {
-    return clamp_rect(rect.x - kExpandPx, rect.y - kExpandPx, rect.x1() + kExpandPx,
-                      rect.y1() + kExpandPx, width, height);
-}
-
-common::Rect beam_box(const BeamMark& beam, int width, int height) {
-    int left = static_cast<int>(std::floor(beam.quad[0].x));
-    int right = static_cast<int>(std::ceil(beam.quad[0].x));
-    int top = static_cast<int>(std::floor(beam.quad[0].y));
-    int bottom = static_cast<int>(std::ceil(beam.quad[0].y));
-    for (const common::PointF& point : beam.quad) {
-        left = std::min(left, static_cast<int>(std::floor(point.x)));
-        right = std::max(right, static_cast<int>(std::ceil(point.x)));
-        top = std::min(top, static_cast<int>(std::floor(point.y)));
-        bottom = std::max(bottom, static_cast<int>(std::ceil(point.y)));
-    }
-    // 与 clamp_rect 一样用右/下开区间，再外扩 1px。
-    return clamp_rect(left - kExpandPx, top - kExpandPx, right + kExpandPx + 1,
-                      bottom + kExpandPx + 1, width, height);
-}
 
 // 一个候选连通块（裁片坐标）。
 struct Component {

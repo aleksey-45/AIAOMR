@@ -78,3 +78,43 @@ def build_notes_detail(until: str, units: list[Unit], prepared_ids: set[str]) ->
                          f"{manifest_stitch_domain(unit) or '—'}" for unit in units)),
         ])
     return notes_detail
+
+
+def summary_text(summary: dict[str, int]) -> str:
+    """一行汇总文本（formal 与 gate 分列用）。"""
+    return (f"pass={summary.get('pass', 0)} pending={summary.get('pending', 0)} "
+            f"fail={summary.get('fail', 0)} error={summary.get('error', 0)}")
+
+
+def build_formal_notes(summary: dict[str, int], gate_summary: dict[str, int],
+                       degraded_entries: list[dict[str, object]]) -> list[str]:
+    """--formal 报告的 formal/gate 分列与降级单元说明（写入 notes_detail，md 备注节可见）。"""
+    notes = [
+        (f"formal 与 gate 分列：formal {summary_text(summary)}；"
+         f"gate（降级前）{summary_text(gate_summary)}；"
+         f"降级单元 {', '.join(str(entry.get('unit')) for entry in degraded_entries) or '无'}"),
+    ]
+    for entry in degraded_entries:
+        notes.append(
+            f"formal 降级 `{entry.get('unit')}`：gate_status={entry.get('gate_status')}；"
+            f"degraded={entry.get('degraded')}；正式状态={entry.get('formal_status')}"
+            + "（原失败项仍在 report 的 failures / 失败项节中可见）")
+    return notes
+
+
+def build_write_notes(results: list[dict[str, object]]) -> list[str]:
+    """write 口径：lossy / strict / lossy_reasons 代码（C5 报告可见性）。"""
+    notes: list[str] = []
+    for result in results:
+        write = result.get("write")
+        if not isinstance(write, dict):
+            continue
+        reasons = [
+            reason.get("code") if isinstance(reason, dict) else reason
+            for reason in write.get("lossy_reasons") or []
+        ]
+        notes.append(
+            f"write 口径 `{result.get('class')}/{result.get('id')}`："
+            f"lossy={write.get('lossy')}；strict={write.get('strict')}；"
+            f"lossy_reasons={reasons}")
+    return notes

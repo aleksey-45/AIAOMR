@@ -64,3 +64,44 @@ def test_crop_writes_expected_size(tmp_path: Path, monkeypatch) -> None:
 
     assert out.is_file()
     assert Image.open(str(out)).size == ((110 - 10 + 20) * 2, (90 - 20 + 20) * 2)
+
+
+def test_resolve_cell_skips_gp5_truth_without_unicode_error(
+        tmp_path: Path, monkeypatch) -> None:
+    """A9：truth 指向 .gp5 二进制时跳过 truth 映射、回退印刷号，不抛 UnicodeDecodeError。"""
+    unit = _page(tmp_path, monkeypatch)
+    (tmp_path / "truth" / "t.gp5").write_bytes(b"\x1f\x8b\x08\x00\xff\xfe\x00\x80binary")
+    unit["truth"] = {"path": "truth/t.gp5"}
+    assert review_inspect.truth_bars(unit) == []
+    assert review_inspect.resolve_cell(unit, 7, None) == 1
+    # 8 不是印刷号、truth 又被跳过：按第 8 格不存在报错，而不是 UnicodeDecodeError。
+    with pytest.raises(SystemExit):
+        review_inspect.resolve_cell(unit, 8, None)
+
+
+def test_resolve_cell_skips_corrupt_json_truth(tmp_path: Path, monkeypatch) -> None:
+    """坏 JSON / 非 UTF-8 的 .json truth 同样跳过并回退印刷号。"""
+    unit = _page(tmp_path, monkeypatch)
+    (tmp_path / "truth" / "bad.json").write_bytes(b"\xff\xfe\x00not json")
+    unit["truth"] = {"path": "truth/bad.json"}
+    assert review_inspect.truth_bars(unit) == []
+    assert review_inspect.resolve_cell(unit, 7, None) == 1
+    (tmp_path / "truth" / "bad.json").write_text("{not-json", encoding="utf-8")
+    assert review_inspect.truth_bars(unit) == []
+
+
+def test_main_locate_gp5_truth_notes_and_falls_back(
+        tmp_path: Path, monkeypatch, capsys) -> None:
+    """A9：locate 遇到 .gp5 truth 不崩，stderr 明确说明跳过，按印刷号定位成功。"""
+    unit = _page(tmp_path, monkeypatch)
+    (tmp_path / "truth" / "t.gp5").write_bytes(b"\x1f\x8b\x08\x00\xff\xfe\x00\x80binary")
+    unit["truth"] = {"path": "truth/t.gp5"}
+    (tmp_path / "review" / "report.json").write_text(
+        json.dumps({"units": [unit]}), encoding="utf-8")
+    code = review_inspect.main(
+        ["--review-root", str(tmp_path / "review"), "locate", "demo", "--bar", "7", "--json"])
+    captured = capsys.readouterr()
+    assert code == 0
+    assert "跳过 truth" in captured.err
+    payload = json.loads(captured.out)
+    assert payload["cell"] == 1

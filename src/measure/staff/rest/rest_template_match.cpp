@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../staff_common.hpp"
+#include "../wzncc.hpp"
 
 namespace aiaomr::measure::detail::rest {
 namespace {
@@ -44,13 +45,7 @@ bool any_template_near(const std::vector<std::vector<uint8_t>>& tmpl, int tx, in
     return false;
 }
 
-// 休止模板的 WZNCC 预生成：T=模板墨 0/1；W=墨 1.0、1px 过渡 0.6、3px 外环软带 0.2。
-// 与符头共用思路：附着谱线/符干/beam 的墨迹落在过渡/软带，不会主导分数；外圈被填满
-// （黑块/梁端）仍有 0.2 权重惩罚。谱线整行全黑时在复核内再降权到 0.25。
-struct RestTemplateMasks {
-    cv::Mat templ;  // CV_32F 0/1
-    cv::Mat weight; // CV_32F
-};
+} // namespace
 
 RestTemplateMasks build_rest_masks(const std::vector<std::vector<uint8_t>>& tmpl) {
     RestTemplateMasks masks;
@@ -85,72 +80,32 @@ RestTemplateMasks build_rest_masks(const std::vector<std::vector<uint8_t>>& tmpl
     return masks;
 }
 
+// 休止侧输入适配：模板匹配核心只接受 0/1 墨强度与逐像素降权掩码；这里把休止特有的
+// “窗口内整行全黑（谱线/横梁横穿）”翻译成掩码，降权系数与旧实现同为 0.25。
 double rest_weighted_zncc(const cv::Mat& binary, const RestTemplateMasks& masks, int x, int y) {
     const int h = masks.templ.rows;
     const int w = masks.templ.cols;
     if (h <= 0 || w <= 0 || x < 0 || y < 0 || x + w > binary.cols || y + h > binary.rows) {
         return 0.0;
     }
-    double sum_w = 0.0;
-    double sum_i = 0.0;
-    double sum_t = 0.0;
+    cv::Mat ink(h, w, CV_32F);
+    cv::Mat full_rows(h, w, CV_8U, cv::Scalar(0));
     for (int ty = 0; ty < h; ++ty) {
         const uint8_t* row = binary.ptr<uint8_t>(y + ty);
-        const float* weight_row = masks.weight.ptr<float>(ty);
-        const float* templ_row = masks.templ.ptr<float>(ty);
-        int dark_count = 0;
+        float* ink_row = ink.ptr<float>(ty);
+        bool all_dark = true;
         for (int tx = 0; tx < w; ++tx) {
-            if (row[x + tx] != 0) {
-                ++dark_count;
-            }
+            const bool dark = row[x + tx] != 0;
+            ink_row[tx] = dark ? 1.0f : 0.0f;
+            all_dark = all_dark && dark;
         }
-        const double row_factor = dark_count == w ? 0.25 : 1.0;
-        for (int tx = 0; tx < w; ++tx) {
-            const double vw = weight_row[tx] * row_factor;
-            if (vw <= 1e-4) {
-                continue;
-            }
-            sum_w += vw;
-            sum_i += vw * (row[x + tx] != 0 ? 1.0 : 0.0);
-            sum_t += vw * templ_row[tx];
+        if (all_dark) {
+            uint8_t* mask_row = full_rows.ptr<uint8_t>(ty);
+            std::fill(mask_row, mask_row + w, static_cast<uint8_t>(255));
         }
     }
-    if (sum_w <= 1e-6) {
-        return 0.0;
-    }
-    const double mean_i = sum_i / sum_w;
-    const double mean_t = sum_t / sum_w;
-    double cov = 0.0;
-    double var_i = 0.0;
-    double var_t = 0.0;
-    for (int ty = 0; ty < h; ++ty) {
-        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
-        const float* weight_row = masks.weight.ptr<float>(ty);
-        const float* templ_row = masks.templ.ptr<float>(ty);
-        int dark_count = 0;
-        for (int tx = 0; tx < w; ++tx) {
-            if (row[x + tx] != 0) {
-                ++dark_count;
-            }
-        }
-        const double row_factor = dark_count == w ? 0.25 : 1.0;
-        for (int tx = 0; tx < w; ++tx) {
-            const double vw = weight_row[tx] * row_factor;
-            if (vw <= 1e-4) {
-                continue;
-            }
-            const double di = (row[x + tx] != 0 ? 1.0 : 0.0) - mean_i;
-            const double dt = templ_row[tx] - mean_t;
-            cov += vw * di * dt;
-            var_i += vw * di * di;
-            var_t += vw * dt * dt;
-        }
-    }
-    const double denominator = std::sqrt(var_i * var_t);
-    return denominator > 1e-12 ? cov / denominator : 0.0;
+    return wzncc::weighted_zncc(ink, masks.templ, masks.weight, &full_rows, 0.25);
 }
-
-} // namespace
 
 std::vector<std::vector<uint8_t>> resample_template(const char* const* rows, int base_w, int base_h,
                                                     int width, int height) {

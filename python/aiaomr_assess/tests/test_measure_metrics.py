@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 import pytest
+from aiaomr_assess.measure import measure as measure_mod
 from conftest import (
     actual_measures,
     column,
@@ -14,7 +15,6 @@ from conftest import (
     write_skeleton_dump,
     write_tab_dump,
 )
-from aiaomr_assess.measure import measure as measure_mod
 
 
 def expected_tie_cells() -> dict:
@@ -159,6 +159,37 @@ def test_deterministic_mismatch_fails(tmp_path: Path) -> None:
         thresholds=dict(measure_mod.DEFAULT_THRESHOLDS))
     assert evaluation["status"] == "fail"
     assert any("deterministic" in line for line in evaluation["failures"])
+
+
+def test_deterministic_includes_rests_when_both_runs_have_it(tmp_path: Path) -> None:
+    """C5：rests 纳入 deterministic（两跑都有可解析 rests.json 时比较 hash）。"""
+    dump_dir = write_tab_dump(tmp_path, actual_measures())
+    second = write_tab_dump(tmp_path / "run2", actual_measures())
+    rests_payload = {"schema_version": 1, "layer": "measure", "summary": {},
+                     "rests": [{"index": 1, "rests": [], "abstain": None}]}
+    (dump_dir / "rests.json").write_text(json.dumps(rests_payload), encoding="utf-8")
+    (second / "rests.json").write_text(json.dumps(rests_payload), encoding="utf-8")
+    dump = measure_mod.load_measure_dump(dump_dir)
+    assert dump is not None
+    metric = measure_mod._deterministic(dump, second, True)
+    assert metric["status"] == "pass"
+    assert metric["value"]["rests_compared"] is True
+    assert metric["value"]["rests_sha256"]
+    assert "rests hash 一致" in metric["detail"]
+
+    mutated = dict(rests_payload)
+    mutated["summary"] = {"rests": 1}
+    (second / "rests.json").write_text(json.dumps(mutated), encoding="utf-8")
+    metric = measure_mod._deterministic(dump, second, True)
+    assert metric["status"] == "fail"
+    assert "rests hash 不一致" in metric["detail"]
+
+    # 第二跑没有 rests.json（旧测试/旧 exe）：不把缺失当确定性证据，只比 measure.json
+    (second / "rests.json").unlink()
+    metric = measure_mod._deterministic(dump, second, True)
+    assert metric["status"] == "pass"
+    assert metric["value"]["rests_compared"] is False
+    assert "rests.json 未双跑可比" in metric["detail"]
 
 
 def test_smoke_measure_dump_tab_schema(tmp_path: Path) -> None:

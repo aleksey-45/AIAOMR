@@ -45,6 +45,21 @@ struct RestResponse {
     TemplateScore score_at(int x, int y) const;
 };
 
+// 休止模板的 WZNCC 预生成：T=模板墨 0/1；W=墨 1.0、1px 过渡 0.6、3px 外环软带 0.2。
+// 与符头共用思路：附着谱线/符干/beam 的墨迹落在过渡/软带，不会主导分数；外圈被填满
+// （黑块/梁端）仍有 0.2 权重惩罚。谱线整行全黑时在复核内再降权到 0.25。
+struct RestTemplateMasks {
+    cv::Mat templ;  // CV_32F 0/1
+    cv::Mat weight; // CV_32F
+};
+
+RestTemplateMasks build_rest_masks(const std::vector<std::vector<uint8_t>>& tmpl);
+
+// 休止救援加权 ZNCC（模板窗口在 (x,y)）：二值目标转 0/1 墨强度，并把“窗口内整行全黑”
+// 的行标为降权掩码（factor=0.25）；分数本身走共享核心 wzncc::weighted_zncc。
+// 空模板/越界返回 0；单独暴露给测试做旧公式逐位对拍。
+double rest_weighted_zncc(const cv::Mat& binary, const RestTemplateMasks& masks, int x, int y);
+
 RestResponse build_rest_response(const cv::Mat& binary,
                                  const std::vector<std::vector<uint8_t>>& tmpl);
 

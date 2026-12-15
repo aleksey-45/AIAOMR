@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from .harness_common import DEV_UNITS, HOLDOUT_UNITS, ROOT
+from .harness_common import ROOT, select_units
 from .harness_report import render_markdown, run_harness
 
 
@@ -23,14 +23,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--md-out", default=None)
     parser.add_argument("--json", action="store_true", help="stdout 输出 JSON")
     args = parser.parse_args(argv)
-    units = args.units or list(dict.fromkeys(list(HOLDOUT_UNITS) + list(DEV_UNITS)))
     overrides: dict[str, Path] = {}
     for item in args.dump_override or []:
         unit, _, path = item.partition("=")
         if not unit or not path:
             parser.error(f"--dump-override 需要 UNIT=PATH: {item!r}")
         overrides[unit] = Path(path)
-    report = run_harness(Path(args.dump_root), list(units), args.split, overrides)
+    # C2：单元清单按 --split 先过滤再进入 harness（run_harness 内仍保留过滤做防御）。
+    units = select_units(args.units, args.split)
+    report = run_harness(Path(args.dump_root), units, args.split, overrides)
     if args.json_out:
         path = Path(args.json_out)
         path.parent.mkdir(parents=True, exist_ok=True)

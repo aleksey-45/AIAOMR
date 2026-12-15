@@ -31,6 +31,8 @@ class FakeUnit:
         self.display_name = "unit"
         self.images = [Path(name) for name in images]
         self.manifest = dict(manifest or {})
+        self.is_dev_only = False
+        self.path = Path("assessment") / cls / "unit"
 
 
 def _install_fake_run(monkeypatch, captured: dict) -> None:
@@ -306,3 +308,76 @@ def test_formalize_skips_informational_check_but_reports_real_failures() -> None
     formal_bad = cli._formalize_result(bad)
     assert any("check:class_match" in line for line in formal_bad["warnings"])
     assert not any("recognition_auto_checked" in line for line in formal_bad["warnings"])
+
+
+# --------------------------- main 级回归：至少 1 个 auto+stub 单元真实比对 ---------------------------
+
+
+def test_main_auto_stub_unit_reports_real_class_match(tmp_path: Path,
+                                                       monkeypatch) -> None:
+    """C5 回归：main 跑一个单元，env 开启 auto+stub，命令含 --class auto/--provider stub，
+    报告里 class_match 真实比对为 True，provider=stub。"""
+    stub_root = tmp_path / "stub"
+    (stub_root / "P").mkdir(parents=True)
+    monkeypatch.setenv(STUB_ENV, str(stub_root))
+    captured: dict[str, Any] = {}
+
+    class _Process:
+        returncode = 0
+        stdout = json.dumps({"event": "run.finished"}) + "\n"
+        stderr = ""
+
+    def fake_run(command, **kwargs):
+        captured["command"] = command
+        def value(flag: str) -> str:
+            return command[command.index(flag) + 1]
+        out_dir = Path(value("--out"))
+        review_root = Path(value("--review-root"))
+        group = value("--review-group")
+        song = value("--song")
+        rec = out_dir / "dump" / "recognition"
+        rec.mkdir(parents=True, exist_ok=True)
+        (rec / "page_001.profile.json").write_text(
+            json.dumps({"class": "P", "provider": "stub"}), encoding="utf-8")
+        pur = out_dir / "dump" / "purify"
+        pur.mkdir(parents=True, exist_ok=True)
+        (pur / "report.json").write_text(json.dumps({"pages": [{
+            "source_id": "page_001.png", "width": 100, "height": 100,
+            "mask": {"width": 100, "height": 100}}]}), encoding="utf-8")
+        unit_dir = review_root / group / song
+        json_dir = unit_dir / "json"
+        json_dir.mkdir(parents=True, exist_ok=True)
+        (json_dir / "page_001.profile.json").write_text("{}", encoding="utf-8")
+        (json_dir / "annotations.purify.review.json").write_text("{}", encoding="utf-8")
+        (unit_dir / "page_001.purify.review.png").write_bytes(b"png")
+        return _Process()
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    unit = FakeUnit(cls="P")
+    monkeypatch.setattr(cli, "discover", lambda selected, include_dev_only: [unit])
+    exe = tmp_path / "aiaomr.exe"
+    exe.write_bytes(b"fake")
+    report_path = tmp_path / "report.json"
+    code = cli.main([
+        "--until", "purify", "--exe", str(exe),
+        "--out", str(tmp_path / "out"),
+        "--review-root", str(tmp_path / "assessment" / "review"),
+        "--report", str(report_path),
+    ])
+    assert code == 0
+    command = captured["command"]
+    assert command[command.index("--class") + 1] == "auto"
+    assert command[command.index("--provider") + 1] == "stub"
+    assert command[command.index("--stub-path") + 1] == str((stub_root / "P").resolve())
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    result = report["units"][0]
+    assert result["status"] == "pass"
+    assert result["checks"]["recognition_auto_checked"] is True
+    assert result["checks"]["class_match"] is True
+    assert result["checks"]["recognition_providers"] == [{"provider": "stub", "count": 1}]
+    assert result["recognition"]["auto_checked"] is True
+    assert result["recognition"]["class_hint_mode"] is False
+    assert report["formal"] is False
+    assert report["gate_summary"]["pass"] == report["summary"]["pass"] == 1
+    assert report["degraded"] == []

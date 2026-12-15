@@ -292,14 +292,38 @@ def _attach_final_gp5(out_dir: Path, review_dir: Path, unit: Unit,
         (event["data"] for event in events
          if event.get("event") == "write.done" and isinstance(event.get("data"), dict)),
         None)
+    review_errors = events_review_errors(events)
+    if review_errors:
+        base["review_errors"] = review_errors
+        base.setdefault("error", "review 失败: " + "; ".join(
+            f"{item.get('stage')}/{item.get('operation')}: {item.get('message')}"
+            for item in review_errors))
     if write_data is not None:
+        started = next(
+            (event["data"] for event in events
+             if event.get("event") == "write.started"
+             and isinstance(event.get("data"), dict)), None)
         base["write"] = {
             "bytes": write_data.get("bytes"),
             "measures": write_data.get("measures"),
             "incomplete_beats": write_data.get("incomplete_beats"),
             "lossy": write_data.get("lossy"),
             "lossy_reasons": write_data.get("lossy_reasons") or [],
+            "strict": bool(started.get("strict")) if started else None,
         }
+
+
+def events_review_errors(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """取 run.finished.review_errors（A9：review 写/复制/index 失败进入报告可见字段）。"""
+    errors: list[dict[str, Any]] = []
+    for event in events:
+        if event.get("event") != "run.finished":
+            continue
+        data = event.get("data")
+        raw = data.get("review_errors") if isinstance(data, dict) else None
+        if isinstance(raw, list):
+            errors = [item for item in raw if isinstance(item, dict)]
+    return errors
 
 
 def copy_skeleton_review(out_dir: Path, review_dir: Path) -> list[str]:

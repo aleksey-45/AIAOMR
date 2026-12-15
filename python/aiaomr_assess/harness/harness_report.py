@@ -10,6 +10,7 @@ from ..truth import stitch_truth as stitch_truth_mod
 from .harness_audit import evaluate_audit
 from .harness_common import (
     ASSESSMENT,
+    DEV_UNITS,
     HARNESS_SCHEMA_VERSION,
     HOLDOUT_UNITS,
     _f1,
@@ -165,7 +166,10 @@ def run_harness(dump_root: Path, unit_names: list[str],
         "dump_root": str(dump_root),
         "dump_overrides": {unit: str(path) for unit, path in sorted(overrides.items())},
         "split_filter": split,
+        "dev_units": list(DEV_UNITS),
         "holdout_units": list(HOLDOUT_UNITS),
+        "selected_units": list(dict.fromkeys(
+            str(row.get("unit")) for row in results if row.get("unit"))),
         "units": results,
         "aggregate": aggregate([row for row in results if row.get("kind") in
                                 ("audit", "stitch")]),
@@ -180,7 +184,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     lines = ["# V/P audit+stitch eval harness 报告", "",
              f"- dump_root：`{report.get('dump_root')}`",
              f"- split filter：`{report.get('split_filter')}`",
-             f"- holdout units（只 test、不调参）：{report.get('holdout_units')}", ""]
+             f"- dev units（可调参；`--split dev`）：{report.get('dev_units')}",
+             f"- holdout units（只 test、不调参；`--split holdout`）：{report.get('holdout_units')}",
+             f"- selected units（本次实际评估）：{report.get('selected_units')}", ""]
     lines.append("## audit（candidate site P/R/F1 + label-aware/legacy raw + 归一化）")
     lines.append("")
     lines.append("| unit | domain | split | truth sha | dump sha | anchor | tp | fp(benign) | "

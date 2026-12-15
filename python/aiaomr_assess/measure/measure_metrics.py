@@ -1,6 +1,8 @@
 """TAB 指标与 dev-only smoke（从 measure.py 拆出）。"""
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 from typing import Any
 
@@ -143,6 +145,7 @@ def _check_crops(skeleton_dump: skeleton_mod.SkeletonDump | None,
 
 def _deterministic(dump: MeasureDump, second_dump_dir: Path | None,
                    enabled: bool) -> dict[str, Any]:
+    """两跑 hash 对比：measure.json 必有；rests.json 两边都可解析时一并纳入（C5）。"""
     first = canonical_digest(dump.dump_dir)
     if not enabled:
         return _metric(STATUS_PENDING, gate=True, value=first,
@@ -151,12 +154,45 @@ def _deterministic(dump: MeasureDump, second_dump_dir: Path | None,
         return _metric(STATUS_PENDING, gate=True, value=first,
                        detail="没有第二跑 measure dump")
     second = canonical_digest(second_dump_dir)
-    if first["combined_sha256"] == second["combined_sha256"]:
-        return _metric(STATUS_PASS, gate=True, value=first,
-                       detail=f"两跑 hash 一致 combined={first['combined_sha256'][:16]}…")
-    return _metric(STATUS_FAIL, gate=True, actual=second, expected=first,
-                   detail=f"两跑 hash 不一致: run1={first['combined_sha256'][:16]}… "
-                          f"run2={second['combined_sha256'][:16]}…")
+    first_rests = _rests_digest(dump.dump_dir)
+    second_rests = _rests_digest(second_dump_dir)
+    rests_compared = first_rests is not None and second_rests is not None
+    rests_match = (first_rests == second_rests) if rests_compared else True
+    measure_match = first["combined_sha256"] == second["combined_sha256"]
+    value = dict(first)
+    value["rests_sha256"] = first_rests["sha256"] if first_rests else None
+    value["rests_compared"] = rests_compared
+    if not rests_compared:
+        rests_note = "rests.json 未双跑可比（缺文件/不可解析），本次只比 measure.json"
+    elif rests_match:
+        rests_note = f"rests hash 一致 rests={first_rests['sha256'][:16]}…"
+    else:
+        rests_note = (f"rests hash 不一致: run1={first_rests['sha256'][:16]}… "
+                      f"run2={second_rests['sha256'][:16]}…")
+    if measure_match and rests_match:
+        return _metric(
+            STATUS_PASS, gate=True, value=value,
+            detail=(f"两跑 hash 一致 combined={first['combined_sha256'][:16]}…；"
+                    f"{rests_note}"))
+    return _metric(
+        STATUS_FAIL, gate=True, actual={**second, "rests_sha256": (
+            second_rests["sha256"] if second_rests else None)}, expected=value,
+        detail=(f"两跑 hash 不一致: run1={first['combined_sha256'][:16]}… "
+                f"run2={second['combined_sha256'][:16]}…；{rests_note}"))
+
+
+def _rests_digest(dump_dir: Path) -> dict[str, str] | None:
+    """rests.json 规范 JSON sha256；缺失/不可解析返回 None（不把坏残片当确定性证据）。"""
+    path = Path(dump_dir) / "rests.json"
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    canonical = json.dumps(raw, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=False)
+    return {"sha256": hashlib.sha256(canonical.encode()).hexdigest()}
 
 
 def _fatal_free(dump: MeasureDump, exit_code: int,

@@ -120,34 +120,113 @@ def assembly_duplicate_leakage(assembly: dict[str, Any],
 
 
 def parse_stitch_actual(purify_report: dict[str, Any]) -> dict[str, Any]:
-    """从 purify report warnings 解析实际 duplicate/merged/covered/unmerged。"""
+    """从 purify report warnings 解析实际 duplicate/merged/covered/unmerged。
+
+    优先按结构化 `warning.code` 分派（`row_duplicate_dropped` / `row_partial_merged` /
+    `row_partial_covered` / `row_partial_unmerged`）；结构化坐标字段（`fragment`/`partner`、
+    `fragment_a`/`fragment_b`、`a`/`b`、`frame`/`band`）可用时直接读取。旧 dump 没有 code
+    或字段时回退到 message 文本正则（保持旧行为）；已知 code 时不再用其它关系的正则兜底，
+    避免 message 里夹带的其它关系字样把 warning 归错类。
+    """
     pairs: dict[str, dict[tuple, dict[str, Any]]] = {
         "duplicate": {}, "merged": {}, "covered": {}}
     unmerged: set[tuple[int, int]] = set()
     for warning in purify_report.get("warnings") or []:
-        message = str(warning.get("message") or "")
-        match = _DUPLICATE_RE.search(message)
-        if match:
-            left = _ref(int(match.group(1)), int(match.group(2)))
-            right = _ref(int(match.group(3)), int(match.group(4)))
-            pairs["duplicate"][_pair_key(left, right)] = {"a": left, "b": right}
+        if not isinstance(warning, dict):
             continue
-        match = _MERGE_RE.search(message)
-        if match:
-            left = _ref(int(match.group(1)), int(match.group(2)))
-            right = _ref(int(match.group(3)), int(match.group(4)))
-            pairs["merged"][_pair_key(left, right)] = {"a": left, "b": right}
+        parsed = _parse_stitch_warning(warning)
+        if parsed is None:
             continue
-        match = _COVERED_RE.search(message)
-        if match:
-            left = _ref(int(match.group(1)), int(match.group(2)))
-            right = _ref(int(match.group(3)), int(match.group(4)))
-            pairs["covered"][_pair_key(left, right)] = {"a": left, "b": right}
+        relation, value = parsed
+        if relation == "unmerged":
+            unmerged.add(value)
             continue
-        match = _UNMERGED_RE.search(message)
-        if match:
-            unmerged.add((int(match.group(1)), int(match.group(2))))
+        left, right = value
+        pairs[relation][_pair_key(left, right)] = {"a": left, "b": right}
     return {"pairs": pairs, "unmerged": unmerged}
+
+
+_CODE_RELATIONS = {
+    "row_duplicate_dropped": "duplicate",
+    "row_partial_merged": "merged",
+    "row_partial_covered": "covered",
+    "row_partial_unmerged": "unmerged",
+}
+
+
+_RELATION_PATTERNS = {
+    "duplicate": _DUPLICATE_RE,
+    "merged": _MERGE_RE,
+    "covered": _COVERED_RE,
+}
+
+
+def _pair_from_warning(warning: dict[str, Any],
+                       relation: str) -> tuple[dict[str, int], dict[str, int]] | None:
+    """结构化 pair 字段优先：duplicate/covered 用 fragment+partner，merged 用 fragment_a/b。"""
+    if relation == "merged":
+        keys = (("fragment_a", "fragment_b"), ("a", "b"))
+    else:
+        keys = (("fragment", "partner"), ("a", "b"))
+    for left_key, right_key in keys:
+        left = _observation_ref(warning.get(left_key))
+        right = _observation_ref(warning.get(right_key))
+        if left is not None and right is not None:
+            return _ref(*left), _ref(*right)
+    return None
+
+
+def _unmerged_from_warning(warning: dict[str, Any]) -> tuple[int, int] | None:
+    """结构化 unmerged 字段优先：fragment/a/自身 frame+band。"""
+    for key in ("fragment", "a"):
+        ref = _observation_ref(warning.get(key))
+        if ref is not None:
+            return ref
+    frame, band = warning.get("frame"), warning.get("band")
+    if isinstance(frame, int) and isinstance(band, int):
+        return (frame, band)
+    return None
+
+
+def _parse_stitch_warning(
+        warning: dict[str, Any]) -> tuple[str, Any] | None:
+    """单条 warning -> (relation, pair|unmerged_ref)；无法解析返回 None。"""
+    code = str(warning.get("code") or "")
+    relation = _CODE_RELATIONS.get(code)
+    if relation is not None:
+        if relation == "unmerged":
+            ref = _unmerged_from_warning(warning)
+            if ref is not None:
+                return "unmerged", ref
+            match = _UNMERGED_RE.search(str(warning.get("message") or ""))
+            if not match:
+                return None
+            return "unmerged", (int(match.group(1)), int(match.group(2)))
+        pair = _pair_from_warning(warning, relation)
+        if pair is not None:
+            return relation, pair
+        match = _RELATION_PATTERNS[relation].search(str(warning.get("message") or ""))
+        if not match:
+            return None
+        return relation, (_ref(int(match.group(1)), int(match.group(2))),
+                          _ref(int(match.group(3)), int(match.group(4))))
+    # 旧 dump 没有可用 code：保持旧文本正则顺序（duplicate/merged/covered/unmerged）。
+    message = str(warning.get("message") or "")
+    legacy = (
+        ("duplicate", _DUPLICATE_RE, "pair"),
+        ("merged", _MERGE_RE, "pair"),
+        ("covered", _COVERED_RE, "pair"),
+        ("unmerged", _UNMERGED_RE, "unmerged"),
+    )
+    for name, pattern, kind in legacy:
+        match = pattern.search(message)
+        if not match:
+            continue
+        if kind == "unmerged":
+            return name, (int(match.group(1)), int(match.group(2)))
+        return name, (_ref(int(match.group(1)), int(match.group(2))),
+                      _ref(int(match.group(3)), int(match.group(4))))
+    return None
 
 
 def evaluate_stitch(dump_dir: Path, truth: dict[str, Any],

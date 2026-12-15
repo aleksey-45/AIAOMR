@@ -11,7 +11,7 @@
 
 指标按 expected 的 gated 状态决定：P 与显式 `gated=true` 的 V 单元（hanabi）进硬门；
 无 truth/未 gated 的单元不评。阈值来自 `assessment/thresholds.toml [measure]` 的 rest_* 键
-（缺省用本模块 DEFAULT_REST_THRESHOLDS）。`rest_ablation` 固定标 unavailable：模板匹配目前
+（缺文件/坏 TOML/缺键直接报错，不再静默回退默认值）。`rest_ablation` 固定标 unavailable：模板匹配目前
 是 no-op，不跑 A0/A1。
 """
 from __future__ import annotations
@@ -64,6 +64,5 @@ __all__ = [
     "actual_rest_cells", "annotation_variants", "base_kind_from_ticks", "evaluate_rests", "expected_rest_cells", "load_rest_annotations",
     "load_rest_dump", "load_rest_thresholds", "measure_expected_loader", "normalize_actual_kind", "skeleton_mod",
 ]
-
 
 

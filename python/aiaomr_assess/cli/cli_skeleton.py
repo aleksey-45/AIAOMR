@@ -9,7 +9,7 @@ from ..skeleton import skeleton as skeleton_mod
 from ..truth import truth as truth_loader
 from .cli_io import display_path, parse_events, read_json
 from .cli_pages import _page_checks_failed, check_purify
-from .cli_run import _clean, copy_skeleton_review, run_cli
+from .cli_run import _clean, copy_skeleton_review, events_review_errors, run_cli
 from .cli_units import EXIT_TOOL_ERROR, Unit
 
 
@@ -68,6 +68,7 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     first = run_cli(exe, unit, out_dir, review_root, timeout, "skeleton")
     events = parse_events(first["stdout"])
     exit_code = first["exit_code"]
+    review_errors = events_review_errors(events)
     if first["status"] == "timeout":
         return {
             "id": unit.unit_id, "class": unit.cls, "display_name": unit.display_name,
@@ -87,7 +88,7 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
             "duration_ms": first["duration_ms"], "exit_code": exit_code,
             "command": first["command"],
             "stderr_tail": first["stderr"].strip().splitlines()[-8:],
-            "events": events,
+            "events": events, "review_errors": review_errors,
             "review_dir": display_path(review_dir), "out_dir": display_path(out_dir),
         }
 
@@ -124,6 +125,8 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
     checks = dict(purify["checks"])
     if _page_checks_failed(checks) and status != "error":
         status = "fail"
+    if review_errors:
+        status = "error"
     checks["exit_ok"] = exit_code == 0
     checks["events_ok"] = bool(events) and events[-1].get("event") == "run.finished"
     checks["skeleton_dump_present"] = True
@@ -166,4 +169,9 @@ def run_skeleton_unit(exe: Path, unit: Unit, expected: dict[str, Any],
         "review_dir": display_path(review_dir),
         "out_dir": display_path(out_dir),
     }
+    if review_errors:
+        result["review_errors"] = review_errors
+        result["error"] = "review 失败: " + "; ".join(
+            f"{item.get('stage')}/{item.get('operation')}: {item.get('message')}"
+            for item in review_errors)
     return result

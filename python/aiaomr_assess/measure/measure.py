@@ -27,7 +27,8 @@ dump 契约（是并行 C++ task-20 的目标 schema，见 include/aiaomr/measur
   匹配（P=R=1）；expected=0 的单元要求 0 误报。仅 expected.gated 单元生效。
 - `tab_column_order_ok`（记录）：每格 expected 按 tick 分组的和弦（弦号序列）vs actual 按
   x_ratio 升序的列（组内弦号排序），完全相同的格数 / 总格数。
-- `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
+- `fabrication`（门=0）：expected 范围内 actual 非 tied 音不在 expected 新弹响集合内的数量；
+  truth_scope=full 时另计入 scope 外检测格的新弹响（局部 truth 的 scope 外只单独计数记录）。
 - `measure_coverage`（门=1.0）：非 abstain 显示格 / expected cells（空列/休止/多小节格也算 covered）。
 - `abstain_rate`（记录）、`crop_ok`/`deterministic`/`fatal_free`（门）。
 
@@ -63,6 +64,7 @@ from .measure_common import (
     AuditDumpError,
     MeasureDump,
     MeasureDumpError,
+    ThresholdError,
     _metric,
     _prf_multiset,
     _slide_entries,
@@ -93,13 +95,11 @@ from .measure_metrics import (
 __all__ = [
     "AUDIT_CANDIDATES_BASELINE", "AUDIT_GUESSES", "AUDIT_SCHEMA_VERSION", "DEFAULT_THRESHOLDS", "GATE_METRICS", "RECORD_METRICS",
     "SCHEMA_LEGACY", "SCHEMA_TAB", "STATUS_ERROR", "STATUS_FAIL", "STATUS_PASS", "STATUS_PENDING",
-    "STATUS_RECORD", "AuditDump", "AuditDumpError", "MeasureDump", "MeasureDumpError", "_as_dict",
+    "STATUS_RECORD", "AuditDump", "AuditDumpError", "MeasureDump", "MeasureDumpError", "ThresholdError", "_as_dict",
     "_as_list", "_audit_metrics", "_check_crops", "_deterministic", "_fatal_free", "_metric",
     "_normalize_abstain", "_normalize_audit_candidate", "_normalize_columns", "_normalize_measure", "_normalize_slide", "_normalize_tab_note",
     "_prf_multiset", "_read_json", "_slide_entries", "actual_tab_cells", "audit_summary", "canonical_digest",
     "evaluate_measure", "expected_tab_cells", "load_audit_dump", "load_measure_dump", "load_measure_thresholds", "measure_expected_loader",
     "rests_mod", "skeleton_mod", "smoke_measure_dump",
 ]
-
-
 

@@ -1,12 +1,14 @@
 """V/P audit eval harness 测试：truth 校验、audit site P/R/F1、domain/split、聚合、dump hash。"""
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
-from conftest import _audit_truth, _candidate, _write_audit
-from aiaomr_assess.harness import eval_harness
+import pytest
+from aiaomr_assess.harness import eval_harness, harness_cli, harness_report
 from aiaomr_assess.truth import audit_truth as audit_truth_mod
 from aiaomr_assess.truth import stitch_truth as stitch_truth_mod
+from conftest import _audit_truth, _candidate, _write_audit
 
 
 def test_audit_truth_validation_rejects_bad_label_and_kind() -> None:
@@ -80,6 +82,28 @@ def test_evaluate_audit_content_evidence_fallback(tmp_path: Path) -> None:
     assert result["precision_legacy_raw"] == 1.0
 
 
+def test_holdout_unit_keeps_same_audit_metric_formula(tmp_path: Path) -> None:
+    """C2：yuai/stay_with_me 归 holdout，但 audit 指标公式与 dev 完全一致（不改评分口径）。"""
+    dump_dir = tmp_path / "dump"
+    _write_audit(dump_dir, [_candidate([0, 0, 10, 10]),
+                            _candidate([20, 0, 30, 10])])
+    truth = _audit_truth([
+        {"cell": 42, "kind": "tab_digit", "label": "true_miss",
+         "bbox": [0, 0, 10, 10], "content": {"guess": "tab_digit", "area": 100},
+         "evidence": "miss"},
+        {"cell": 42, "kind": "other", "label": "benign", "benign_kind": "ui",
+         "bbox": [20, 0, 30, 10], "evidence": "ui"},
+    ])
+    truth["unit"] = "yuai"
+    truth["domain"] = "V_row"
+    result = eval_harness.evaluate_audit(dump_dir, truth)
+    assert result["split"] == "holdout"
+    assert result["tp"] == 1 and result["fp_benign"] == 1
+    assert result["precision_label_aware"] == 1.0
+    assert result["precision_legacy_raw"] == 1 / 2
+    assert result["recall"] == 1.0
+
+
 def test_evaluate_audit_missing_audit_json_is_skipped(tmp_path: Path) -> None:
     truth = _audit_truth([])
     result = eval_harness.evaluate_audit(tmp_path / "dump", truth)
@@ -107,6 +131,79 @@ def test_domain_and_split_rules() -> None:
     assert eval_harness.split_of("kletka") == "dev"
     assert eval_harness.HOLDOUT_UNITS == ("da_shi_sui_xiong_kou", "stay_with_me",
                                           "yuai")
+
+
+def test_dev_holdout_lists_are_disjoint_with_expected_counts() -> None:
+    """C2：DEV/HOLDOUT 显式互斥；yuai/stay_with_me 只在 holdout；总数 6+3=9。"""
+    dev = set(eval_harness.DEV_UNITS)
+    holdout = set(eval_harness.HOLDOUT_UNITS)
+    assert dev & holdout == set()
+    assert eval_harness.DEV_UNITS == (
+        "kletka", "night_dancer", "old_man_and_sea", "staff_gallery", "hanabi", "parade")
+    assert eval_harness.HOLDOUT_UNITS == (
+        "da_shi_sui_xiong_kou", "stay_with_me", "yuai")
+    assert len(dev) == 6 and len(holdout) == 3
+    for unit in ("yuai", "stay_with_me"):
+        assert eval_harness.split_of(unit) == "holdout"
+        assert unit not in eval_harness.DEV_UNITS
+    for unit in eval_harness.DEV_UNITS:
+        assert eval_harness.split_of(unit) == "dev"
+    assert eval_harness.all_units() == list(eval_harness.HOLDOUT_UNITS) + list(
+        eval_harness.DEV_UNITS)
+    assert eval_harness.select_units(None, "dev") == list(eval_harness.DEV_UNITS)
+    assert eval_harness.select_units(None, "holdout") == list(
+        eval_harness.HOLDOUT_UNITS)
+    assert eval_harness.select_units(None, "all") == eval_harness.all_units()
+    assert eval_harness.select_units(["kletka", "yuai", "stay_with_me"],
+                                     "holdout") == ["yuai", "stay_with_me"]
+    assert eval_harness.select_units(["kletka", "yuai"], "dev") == ["kletka"]
+    with pytest.raises(ValueError):
+        eval_harness.select_units(None, "bogus")
+
+
+def test_harness_cli_split_selects_units(monkeypatch, capsys) -> None:
+    captured: dict = {}
+
+    def fake_run_harness(dump_root, units, split, overrides):
+        captured.update({"dump_root": dump_root, "units": units, "split": split,
+                         "overrides": overrides})
+        return {"split_filter": split, "units": [], "aggregate": {},
+                "dev_units": list(eval_harness.DEV_UNITS),
+                "holdout_units": list(eval_harness.HOLDOUT_UNITS),
+                "selected_units": units}
+
+    monkeypatch.setattr(harness_cli, "run_harness", fake_run_harness)
+    assert harness_cli.main(["--split", "holdout", "--json"]) == 0
+    assert captured["split"] == "holdout"
+    assert captured["units"] == list(eval_harness.HOLDOUT_UNITS)
+    assert json.loads(capsys.readouterr().out)["split_filter"] == "holdout"
+
+    assert harness_cli.main(["--split", "dev", "--json"]) == 0
+    assert captured["units"] == list(eval_harness.DEV_UNITS)
+    capsys.readouterr()
+
+    assert harness_cli.main(["--split", "all", "--json"]) == 0
+    assert captured["units"] == eval_harness.all_units()
+    capsys.readouterr()
+
+    assert harness_cli.main(["--split", "holdout", "--units", "kletka", "yuai",
+                             "--json"]) == 0
+    assert captured["units"] == ["yuai"]
+    capsys.readouterr()
+
+
+def test_run_harness_reports_dev_holdout_and_selected(tmp_path: Path,
+                                                      monkeypatch) -> None:
+    monkeypatch.setattr(harness_report, "ASSESSMENT", tmp_path)
+    report = eval_harness.run_harness(tmp_path, ["kletka", "yuai"], "all")
+    assert report["dev_units"] == list(eval_harness.DEV_UNITS)
+    assert report["holdout_units"] == list(eval_harness.HOLDOUT_UNITS)
+    assert report["selected_units"] == ["kletka", "yuai"]
+    assert [(row["unit"], row["split"]) for row in report["units"]] == [
+        ("kletka", "dev"), ("yuai", "holdout")]
+    holdout_only = eval_harness.run_harness(tmp_path, ["kletka", "yuai"], "holdout")
+    assert holdout_only["split_filter"] == "holdout"
+    assert [row["unit"] for row in holdout_only["units"]] == ["yuai"]
 
 
 def test_aggregate_micro_label_aware_and_legacy_raw() -> None:

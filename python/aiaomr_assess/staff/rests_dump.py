@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..measure.measure_common import load_threshold_toml
+
 STATUS_RECORD = "record"
 
 
@@ -64,8 +66,8 @@ _LIMITATIONS = [
     "rest 指标按 expected.gated 进硬门：P 与显式 gated V 单元（hanabi）参与 pass/fail；无 truth 单元不评。",
     "附点不单独判：720 tick 计 quarter、1440 tick 计 half，只看基类型。",
     "multi_rest_count>1 的格不产生 expected rest（多小节休止条由 skeleton/M4 负责）。",
-    ("rests.json 的确定性未单独 hash：deterministic 指标只覆盖 measure.json；"
-     "rest 层确定性只靠 C++ 契约与人工复核。"),
+    ("deterministic 指标在 measure.json 之外，两跑都有可解析 rests.json 时一并比 rests hash；"
+     "缺文件/不可解析时只比 measure.json，并在 deterministic detail 标明 rests 未双跑可比。"),
     ("rest_glyph_f1 的 actual 用 C++ 已分类休止；判不准的候选只进 evidence，不按 kind 计分。"),
     ("rest_tab_clear 列中心检查依赖 crop 宽+deg：宽度优先取 skeleton 裁片 PNG 宽，"
      "否则取 measure box 宽；缺宽度时只查 TAB evidence，列检查记 unverified（不算通过）。"),
@@ -270,21 +272,6 @@ def annotation_variants(annotations: dict[str, Any] | None,
 
 
 def load_rest_thresholds(root: Path | None = None) -> dict[str, Any]:
-    """读 assessment/thresholds.toml [measure] 中的 rest_* 键；缺省回退默认值。"""
+    """读 assessment/thresholds.toml [measure] 中的 rest_* 键；缺失/坏文件/缺键直接报错。"""
     base = Path(root) if root else Path(__file__).resolve().parents[3] / "assessment"
-    path = base / "thresholds.toml"
-    thresholds = dict(DEFAULT_REST_THRESHOLDS)
-    try:
-        import tomli  # Python 3.10 无 tomllib
-    except ImportError:  # pragma: no cover - venv 已装 tomli
-        return thresholds
-    try:
-        data = tomli.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return thresholds
-    section = data.get("measure") if isinstance(data, dict) else None
-    if isinstance(section, dict):
-        for key in thresholds:
-            if key in section:
-                thresholds[key] = section[key]
-    return thresholds
+    return load_threshold_toml(base / "thresholds.toml", DEFAULT_REST_THRESHOLDS, "measure")

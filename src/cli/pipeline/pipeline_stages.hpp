@@ -21,6 +21,14 @@
 
 namespace aiaomr::cli {
 
+// review 写/复制/索引失败记录：不阻断主产物，但必须进事件与退出码（A9）。
+struct ReviewFailure {
+    std::string stage; // purify/skeleton/staff/measure/write
+    std::string
+        operation; // write（PNG/annotations 画出/移动失败）/copy（gp5 复制）/index（index 写）
+    std::string message;
+};
+
 // 一次 run 的共享状态：只做阶段间传值与产物持有，不放业务判断。
 // 生命周期由 run_command 持有，各阶段只接收引用。staff_by_index 的元素指向 staff_symbols
 // 内部：staff_symbols 在 measure 阶段开始后不再增删，指针因此在 measure 期间保持有效。
@@ -46,10 +54,11 @@ struct PipelineContext {
     std::optional<skeleton::SkeletonResult> skeleton;
     std::vector<measure::StaffSymbols> staff_symbols;
     std::map<int, const measure::StaffSymbols*> staff_by_index;
-    // dump 路径内部为写证据图触发的 review 渲染（purify dump 会调 write_review）；
-    // 只属于 dump 开销，从 review_render_ms/review.render 中扣除（P0-10）。
-    double dump_review_render_ms{0.0};
-    long long dump_review_render_pages{0};
+    // 只由 review 路径（write_page_review/write_single_measure_review）的公开统计累计：
+    // dump 内部渲染不计入，--no-review 时保持 0（P0-10/A8）。
+    common::ReviewRenderStats review_stats;
+    // review 写/复制/索引失败：逐条发 review.write_failed，收尾进 run.finished.review_errors。
+    std::vector<ReviewFailure> review_errors;
 };
 
 // dump/review 分级判定（CLI 快路径）：full 保持现状；minimal/json 只写最小必需产物。
@@ -87,7 +96,11 @@ inline bool review_stage_is_final(const RunOptions& run, ReviewStage stage) {
 }
 
 // 单层 dump 双写：dump_root/<stage> 与 review_root/<group>/<song>/json 各一次。
-// write(options, is_review) 返回 Result；任一次失败即中止（不再静默吞掉写盘错误）。
+// dump 写失败中止；review 写失败登记到 review_errors 并继续（否则收尾无法汇总
+// review.write_failed/run.finished.review_errors）。
+void record_review_failure(PipelineContext& context, std::string stage, std::string operation,
+                           const std::string& message);
+
 template <typename Write>
 common::Result<void> dump_layer_both(PipelineContext& context, std::string_view stage, bool images,
                                      Write&& write) {
@@ -104,14 +117,17 @@ common::Result<void> dump_layer_both(PipelineContext& context, std::string_view 
         const std::filesystem::path dir = std::filesystem::path(context.review_root) /
                                           run.review_group / context.song / "json";
         if (auto written = write(common::DumpOptions{dir, false, true}, true); !written) {
-            return written;
+            record_review_failure(context, std::string(stage), "write", written.error().message);
         }
     }
     return {};
 }
 
-// run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr。
-void finish_event(PipelineContext& context, common::Json data);
+// run.finished 的 review_errors 数组：[{stage,operation,message}]（空也输出）。
+common::Json review_errors_json(const std::vector<ReviewFailure>& errors);
+// run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr；返回退出码
+// （--review 且存在 review 写/复制/索引失败时为 2，否则 0；review.render 仅 review 路径）。
+int finish_event(PipelineContext& context, common::Json data);
 
 // 阶段函数返回 optional<int>：nullopt 表示继续流水线；有值即本 run 的退出码
 // （0 = --until 早退完成；非 0 = fail 的返回码，fail 已写好事件与 stderr）。

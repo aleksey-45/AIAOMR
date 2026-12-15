@@ -259,6 +259,8 @@ aiaomr --version
 ```
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
+- `--dump --dump-level json` 只写 JSON：不渲染、不写 purify 整页 PNG 与 skeleton 裁片 PNG（A9）；
+  `--review` 的审核图/annotations 由 review 发布点单独写出，与 dump 分级无关。
 - `--provider` 默认 `deepseek`（无 key 回落 `P` + warning）；`--provider stub` 必须带
   `--stub-path <file|dir>`（或 config `[recognition] stub_path`，相对 cwd）；非法 provider /
   stub 路径缺失为参数错误（退出码 3），`--class` 不跳过该校验（P0-12）。
@@ -270,14 +272,18 @@ aiaomr --version
   `assessment/review/single/<song>/`（review 根目录平铺，每次 run 覆盖上一次，不建时间戳子目录）。
   recognition 只写 `json/page_XXX.profile.json`（无图片），
   review 图只输出 `--until` 停下的最后一个环节（`page_XXX.<stage>.review.png` +
-  `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）。
+  `json/annotations.<stage>.review.json`，不写 mask.png、不写中间环节图/JSON）；
+  annotations 的 `layer` 是真实 stage（purify/skeleton/staff/measure）。
 - `--json` 时 stdout 一行一个事件（`run.started`、`recognition.done`、`purify.done`、
   `skeleton.started/done`、`staff.done`、`measure.started/done`、`write.started/done`、
   `review.render`、`run.finished`；失败发 `run.failed`），默认 human 摘要；stderr 日志。
   `review.render` / `run.finished.review_render_ms` 只在显式 `--review` 且实际渲染时输出；
   `write.done`/`run.finished` 的 `lossy_reasons` 同为 `[{code,message}]` 数组。
+  review 写/移动/复制/index 失败发 `review.write_failed`，`run.finished.review_errors` 列出
+  `[{stage,operation,message}]`（空数组也输出）；`--review` 且 `review_errors` 非空时退出码 2。
   `staff.done` 额外带 `timings_ms`（preprocess/prefilter/template_solid/template_hollow_small/template_hollow_large/candidates/postprocess/stems/accidentals/dots/connectors）、`counts`（thresholded/local_max/verified/hollow_checked）与 `cells_ms`（每格读图耗时分布）；这些只是性能观测，不参与判定。
-- 退出码：0 成功（含 help/version）；1 输入/处理失败；2 写出/工具失败（含 `--strict` 拒绝）；
+- 退出码：0 成功（含 help/version）；1 输入/处理失败；2 写出/工具失败（含 `--strict` 拒绝，
+  以及 `--review` 下 review 写/复制/index 失败即 `review_errors` 非空）；
   3 参数错误（含 CLI11 解析/缺必填/未知选项/非法枚举/无子命令/非法 review 路径，`E_BAD_ARGUMENTS`）。
 - 评估入口是 `python tools/assessment/run_assessment.py`（薄包装 `python -m aiaomr_assess`）；开发时
   `run --until skeleton --dump` 人工看图。

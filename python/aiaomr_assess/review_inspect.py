@@ -66,6 +66,28 @@ def measure_boxes(unit: dict[str, Any]) -> dict[int, dict[str, Any]]:
     return boxes
 
 
+def truth_bars(unit: dict[str, Any]) -> list[dict[str, Any]]:
+    """truth 的小节映射表；只读 JSON truth。
+
+    ``truth.path`` 常指向 ``truth/<song>.gp5``（GP5 二进制）或其它非 JSON 文件：
+    这类 truth 明确跳过（返回空表，由印刷号/顺序回退定位），不把二进制按 UTF-8 解码。
+    坏 JSON/不可读 JSON 同样跳过，避免 review_inspect 因 truth 形态崩溃。
+    """
+    truth = unit.get("truth")
+    raw = truth.get("path") if isinstance(truth, dict) else None
+    if not raw:
+        return []
+    path = ROOT / str(raw)
+    if path.suffix.lower() != ".json":
+        return []
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return []
+    bars = doc.get("bars") if isinstance(doc, dict) else None
+    return bars if isinstance(bars, list) else []
+
+
 def cell_marks(unit: dict[str, Any], cell: int, origin: list[int] | None = None) -> list[dict]:
     """该格检出的标记；给了 origin（裁片框左上角）就换算成审核图绝对坐标。"""
     doc = load_json(unit_dir(unit) / "json" / "staff.json") or {}
@@ -90,7 +112,7 @@ def resolve_cell(unit: dict[str, Any], bar: int | None, cell: int | None) -> int
     if bar is None:
         raise SystemExit("需要 --bar 或 --cell")
     unit_measures = measures(unit)
-    bars = (load_json(ROOT / str((unit.get("truth") or {}).get("path") or "")) or {}).get("bars") or []
+    bars = truth_bars(unit)
     if bars and len(bars) == len(unit_measures):
         mapping = {int(b["index"]): int(m["index"]) for m, b in zip(unit_measures, bars)}
         if bar in mapping:
@@ -244,6 +266,11 @@ def main(argv: list[str] | None = None) -> int:
         print(out)
         return 0
 
+    truth = unit.get("truth")
+    truth_path = str(truth.get("path") or "") if isinstance(truth, dict) else ""
+    if truth_path and Path(truth_path).suffix.lower() != ".json":
+        print(f"[review_inspect] {unit.get('id')}: truth 不是 JSON（{truth_path}），"
+              "跳过 truth 小节映射，按印刷号/顺序定位", file=sys.stderr)
     cell = resolve_cell(unit, args.bar, getattr(args, "cell", None))
     if args.command == "crop":
         print(crop(unit, cell, args.pad, args.scale, Path(args.out) if args.out else None))

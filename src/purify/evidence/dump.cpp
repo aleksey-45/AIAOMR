@@ -172,7 +172,14 @@ common::Result<void> dump_set(const PurifiedSet& set, const common::DumpOptions&
                 return written;
             }
         }
-        return common::write_review(doc, options.dir);
+        // images=false（--dump-level json/crops）只写 annotations.json，不渲染也不落 purified.png；
+        // 与写盘共用 write_review 这一处发布点，JSON 字段/顺序不变。
+        if (auto written = common::write_review(doc, options.dir,
+                                                common::ReviewWriteOptions{options.images, true});
+            !written) {
+            return written.error();
+        }
+        return {};
     }
     // 只要图不要 JSON：写未标注的 purified.png（不依赖 write_review）。
     if (options.images) {

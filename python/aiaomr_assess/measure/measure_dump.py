@@ -12,6 +12,7 @@ from .measure_common import (
     SCHEMA_TAB,
     MeasureDump,
     MeasureDumpError,
+    load_threshold_toml,
 )
 
 
@@ -31,24 +32,9 @@ def _as_dict(value: Any) -> dict[str, Any]:
 
 
 def load_measure_thresholds(root: Path | None = None) -> dict[str, Any]:
-    """读 assessment/thresholds.toml [measure]；缺省回退 DEFAULT_THRESHOLDS。"""
+    """读 assessment/thresholds.toml [measure] 的 tab_* 键；缺失/坏文件/缺键直接报错。"""
     base = Path(root) if root else Path(__file__).resolve().parents[3] / "assessment"
-    path = base / "thresholds.toml"
-    thresholds = dict(DEFAULT_THRESHOLDS)
-    try:
-        import tomli  # Python 3.10 无 tomllib
-    except ImportError:  # pragma: no cover - venv 已装 tomli
-        return thresholds
-    try:
-        data = tomli.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return thresholds
-    section = data.get("measure") if isinstance(data, dict) else None
-    if isinstance(section, dict):
-        for key, value in section.items():
-            if key in thresholds:
-                thresholds[key] = value
-    return thresholds
+    return load_threshold_toml(base / "thresholds.toml", DEFAULT_THRESHOLDS, "measure")
 
 
 def _normalize_abstain(value: Any) -> str | None:

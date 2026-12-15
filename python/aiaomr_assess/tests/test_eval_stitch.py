@@ -63,6 +63,54 @@ def test_parse_stitch_actual_relations() -> None:
     assert actual["unmerged"] == {(7, 4)}
 
 
+def test_parse_stitch_actual_prefers_code_over_message_text() -> None:
+    """C5：结构化 warning.code 优先；message 里夹带的其它关系字样不再把 warning 归错类。"""
+    report = {"warnings": [
+        {"code": "row_partial_unmerged",
+         "message": ("row mode: unmerged partial row frame 7 band 4 "
+                     "(merged partial row frame 9 band 0 [a,b) + frame 10 band 0 [c,d))")},
+        {"code": "row_partial_merged",
+         "message": "row mode: merged partial row frame 6 band 3 [a,b) + frame 7 band 0 [c,d)"},
+    ]}
+    actual = eval_harness.parse_stitch_actual(report)
+    assert actual["unmerged"] == {(7, 4)}
+    assert len(actual["pairs"]["merged"]) == 1
+    assert ((6, 3), (7, 0)) in actual["pairs"]["merged"]
+    assert actual["pairs"]["duplicate"] == {}
+
+
+def test_parse_stitch_actual_reads_structured_fields_without_message() -> None:
+    """结构化坐标字段可用时直接读取（fragment/partner、fragment_a/b、a/b、frame/band）。"""
+    report = {"warnings": [
+        {"code": "row_duplicate_dropped", "message": "",
+         "fragment": {"frame": 0, "band": 1}, "partner": {"frame": 1, "band": 0}},
+        {"code": "row_partial_merged", "message": "no coordinates",
+         "fragment_a": {"frame": 6, "band": 3}, "fragment_b": {"frame": 7, "band": 0}},
+        {"code": "row_partial_covered", "message": "",
+         "a": {"frame": 3, "band": 3}, "b": {"frame": 4, "band": 2}},
+        {"code": "row_partial_unmerged", "message": "", "frame": 7, "band": 4},
+    ]}
+    actual = eval_harness.parse_stitch_actual(report)
+    assert len(actual["pairs"]["duplicate"]) == 1
+    assert len(actual["pairs"]["merged"]) == 1
+    assert len(actual["pairs"]["covered"]) == 1
+    assert actual["unmerged"] == {(7, 4)}
+
+
+def test_parse_stitch_actual_legacy_text_fallback_without_known_code() -> None:
+    """旧 dump（无 code）或未知 code 仍按旧文本正则解析，保持兼容。"""
+    report = {"warnings": [
+        {"message": "row mode: frame 0 band 1 duplicate of frame 1 band 0 (ncc); kept"},
+        {"message": "row mode: unmerged partial row frame 7 band 4 (reason)"},
+        {"code": "unknown_code",
+         "message": "row mode: partial row frame 3 band 3 covered by complete row frame 4 band 2"},
+    ]}
+    actual = eval_harness.parse_stitch_actual(report)
+    assert len(actual["pairs"]["duplicate"]) == 1
+    assert len(actual["pairs"]["covered"]) == 1
+    assert actual["unmerged"] == {(7, 4)}
+
+
 def test_evaluate_stitch_metrics(tmp_path: Path) -> None:
     dump_dir = tmp_path / "dump"
     _write_stitch_dump(dump_dir, systems=3, warnings=[

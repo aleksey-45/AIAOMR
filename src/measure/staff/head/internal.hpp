@@ -122,11 +122,7 @@ struct CandidateEval {
     HollowHoleStats hole_stats;
 };
 
-// 加权 ZNCC：Σw(I−μI)(T−μT) / sqrt(Σw(I−μI)²·Σw(T−μT)²)。
-double weighted_zncc(const cv::Mat& patch_ink, const cv::Mat& templ_image, const cv::Mat& weight,
-                     const cv::Mat* line_mask_patch, double line_weight);
-
-// 候选附近 ±2px 局部对齐后取最大 WZNCC。
+// 候选附近 ±2px 局部对齐后取最大 WZNCC（分数公式见 ../wzncc.hpp 的共享核心）。
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
                           const cv::Mat& line_mask, const cv::Rect& patch_rect, double line_weight);
 

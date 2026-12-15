@@ -132,3 +132,26 @@ TEST_CASE("staff slide: 实心块（填充率过高）不当作斜线", "[measur
 
     CHECK(detect(canvas, heads).empty());
 }
+
+// stem/beam/flag 的框可能带负坐标或越过裁片边界：夹到画内后再抹墨，不抛越界异常、不影响斜线。
+TEST_CASE("staff slide: 越界/负坐标的 stem、beam、flag 框夹到裁片内", "[measure][staff][slide]") {
+    Canvas canvas;
+    canvas.staff_lines();
+    canvas.slash(114, 108, 134, 86);
+    const std::vector<measure::NoteHead> heads = {make_head(100.0f, 100.0f)};
+    std::vector<measure::Stem> stems(2);
+    stems[0].box = common::Rect{-5, -5, 10, 10}; // 负坐标：夹到 {0,0,6,6}
+    stems[1].box = common::Rect{230, 140, 0, 0}; // 空 rect 外扩成 {229,139,2,2}（历史语义）
+    std::vector<measure::BeamMark> beams(1);
+    beams[0].quad = {common::PointF{230.0f, 10.0f}, common::PointF{250.0f, 10.0f},
+                     common::PointF{250.0f, 14.0f}, common::PointF{230.0f, 14.0f}};
+    std::vector<measure::FlagMark> flags(1);
+    flags[0].box = common::Rect{220, 130, 30, 20}; // 右越界：夹到 {219,129,21,21}
+    std::vector<measure::StaffSlide> slides;
+    detail::detect_staff_slides(
+        cv::Mat(kHeight, kWidth, CV_8U, const_cast<uint8_t*>(canvas.ink.data())), kDeg, kStaffLines,
+        heads, stems, beams, flags, measure::StaffSymbolOptions::Slides{}, slides);
+    REQUIRE(slides.size() == 1);
+    CHECK(slides[0].from_head == 0);
+    CHECK(slides[0].to_head == 0);
+}

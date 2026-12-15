@@ -15,7 +15,14 @@ HOLDOUT_UNITS = ("da_shi_sui_xiong_kou", "stay_with_me", "yuai")
 
 
 DEV_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "staff_gallery",
-             "hanabi", "parade", "yuai", "stay_with_me")
+             "hanabi", "parade")
+
+
+# C2：DEV/HOLDOUT 必须显式互斥；不能让 split_of 的“holdout 优先”隐式掩盖重叠。
+_SPLIT_OVERLAP = sorted(set(DEV_UNITS) & set(HOLDOUT_UNITS))
+if _SPLIT_OVERLAP:
+    raise RuntimeError(
+        f"DEV_UNITS 与 HOLDOUT_UNITS 必须互斥，当前重叠: {_SPLIT_OVERLAP}")
 
 
 HARNESS_SCHEMA_VERSION = 1
@@ -37,7 +44,23 @@ _UNMERGED_RE = re.compile(r"unmerged partial row frame (\d+) band (\d+)")
 
 
 def split_of(unit: str) -> str:
+    """单元 split：holdout 清单优先；重叠已由模块级断言禁止，未登记单元默认 dev。"""
     return "holdout" if unit in HOLDOUT_UNITS else "dev"
+
+
+def all_units() -> list[str]:
+    """默认评测单元：holdout 在前、dev 在后，按名称去重。"""
+    return list(dict.fromkeys([*HOLDOUT_UNITS, *DEV_UNITS]))
+
+
+def select_units(units: list[str] | None = None, split: str = "all") -> list[str]:
+    """按 `--split` 选单元：dev/holdout/all；显式 `--units` 也按 split 过滤。"""
+    if split not in ("all", "dev", "holdout"):
+        raise ValueError(f"unknown split: {split!r}")
+    candidates = list(dict.fromkeys(units)) if units else all_units()
+    if split == "all":
+        return candidates
+    return [unit for unit in candidates if split_of(unit) == split]
 
 
 def domain_of(unit_manifest: dict[str, Any] | None,

@@ -1,5 +1,7 @@
 #include "internal.hpp"
 
+#include "../wzncc.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -77,72 +79,9 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const 
     return static_cast<double>(white) / static_cast<double>(total) >= min_white;
 }
 
-// 加权 ZNCC：Σw(I−μI)(T−μT) / sqrt(Σw(I−μI)²·Σw(T−μT)²)。
-// weight 是模板预生成的软权重图（墨 1.0、过渡 0.6、外环软带 0.2、更外围 0；空心头洞 0.5）；
-// 谱线/结构行在复核时再降权（factor≈0.25），避免横穿符头的谱线把分数拉低或抬高。
-double weighted_zncc(const cv::Mat& patch_ink, const cv::Mat& templ_image, const cv::Mat& weight,
-                     const cv::Mat* line_mask_patch, double line_weight) {
-    if (patch_ink.empty() || templ_image.size() != patch_ink.size() ||
-        weight.size() != patch_ink.size()) {
-        return 0.0;
-    }
-    double sum_w = 0.0;
-    double sum_i = 0.0;
-    double sum_t = 0.0;
-    for (int y = 0; y < patch_ink.rows; ++y) {
-        const float* ink_row = patch_ink.ptr<float>(y);
-        const float* templ_row = templ_image.ptr<float>(y);
-        const float* weight_row = weight.ptr<float>(y);
-        const uint8_t* line_row =
-            line_mask_patch != nullptr ? line_mask_patch->ptr<uint8_t>(y) : nullptr;
-        for (int x = 0; x < patch_ink.cols; ++x) {
-            double w = weight_row[x];
-            if (line_row != nullptr && line_row[x] != 0) {
-                w *= line_weight;
-            }
-            if (w <= 1e-4) {
-                continue;
-            }
-            sum_w += w;
-            sum_i += w * ink_row[x];
-            sum_t += w * templ_row[x];
-        }
-    }
-    if (sum_w <= 1e-6) {
-        return 0.0;
-    }
-    const double mean_i = sum_i / sum_w;
-    const double mean_t = sum_t / sum_w;
-    double cov = 0.0;
-    double var_i = 0.0;
-    double var_t = 0.0;
-    for (int y = 0; y < patch_ink.rows; ++y) {
-        const float* ink_row = patch_ink.ptr<float>(y);
-        const float* templ_row = templ_image.ptr<float>(y);
-        const float* weight_row = weight.ptr<float>(y);
-        const uint8_t* line_row =
-            line_mask_patch != nullptr ? line_mask_patch->ptr<uint8_t>(y) : nullptr;
-        for (int x = 0; x < patch_ink.cols; ++x) {
-            double w = weight_row[x];
-            if (line_row != nullptr && line_row[x] != 0) {
-                w *= line_weight;
-            }
-            if (w <= 1e-4) {
-                continue;
-            }
-            const double di = ink_row[x] - mean_i;
-            const double dt = templ_row[x] - mean_t;
-            cov += w * di * dt;
-            var_i += w * di * di;
-            var_t += w * dt * dt;
-        }
-    }
-    const double denominator = std::sqrt(var_i * var_t);
-    return denominator > 1e-12 ? cov / denominator : 0.0;
-}
-
 // 在候选附近 ±kShiftPx 内做 WZNCC 局部对齐取最大：matchTemplate 峰值常偏移 1–2px，
 // 直接按峰值位置算会让真符头的内部墨与模板错位、WZNCC 被压低（实测 0.65–0.73）。
+// 对齐策略留在符头侧（±2px 取最大），分数公式统一走 wzncc::weighted_zncc。
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
                           const cv::Mat& line_mask, const cv::Rect& patch_rect,
                           double line_weight) {
@@ -157,7 +96,7 @@ double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const 
             }
             const cv::Mat line_patch = line_mask(rect);
             const double value =
-                weighted_zncc(ink(rect), templ_image, weight, &line_patch, line_weight);
+                wzncc::weighted_zncc(ink(rect), templ_image, weight, &line_patch, line_weight);
             best = std::max(best, value);
         }
     }

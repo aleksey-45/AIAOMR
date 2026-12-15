@@ -148,14 +148,14 @@ int run_command(const RunOptions& run) {
         return run_measure_stage(context);
     }
 
-    finish_event(
+    const int exit_code = finish_event(
         context,
         Json{{"song", song}, {"pages", context.purified.pages.size()}, {"until", "purify"}});
     if (!run.json) {
         std::cout << "run: song=" << song << " pages=" << context.purified.pages.size()
                   << " warnings=" << context.purified.report.warnings.size() << "\n";
     }
-    return 0;
+    return exit_code;
 }
 
 } // namespace aiaomr::cli

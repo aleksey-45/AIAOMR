@@ -2,7 +2,6 @@
 
 #include <array>
 #include <chrono>
-#include <iostream>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -70,9 +69,9 @@ class IndexFileLock {
 ReviewStageInfo review_stage_info(ReviewStage stage) {
     switch (stage) {
     case ReviewStage::kPurify:
-        return {"purify", "measure"};
+        return {"purify", "purify"};
     case ReviewStage::kSkeleton:
-        return {"skeleton", "measure"};
+        return {"skeleton", "skeleton"};
     case ReviewStage::kStaff:
         return {"staff", "staff"};
     case ReviewStage::kMeasure:
@@ -105,15 +104,17 @@ std::vector<std::string> review_stages_through(ReviewStage stage) {
     return stages;
 }
 
-void update_review_index(const fs::path& root, const RunOptions& run, const std::string& entry_id,
-                         const std::vector<std::string>& stages) {
+common::Result<void> update_review_index(const fs::path& root, const RunOptions& run,
+                                         const std::string& entry_id,
+                                         const std::vector<std::string>& stages) {
     const fs::path index_path = root / "index.json";
     fs::path lock_path = index_path;
     lock_path += ".lock";
     const IndexFileLock lock(lock_path);
     if (!lock.held()) {
-        std::cerr << "aiaomr: review index: timed out waiting for lock: " << lock_path << "\n";
-        return;
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "review index: timed out waiting for lock: " +
+                                      lock_path.string());
     }
     Json index;
     if (fs::is_regular_file(index_path)) {
@@ -162,8 +163,10 @@ void update_review_index(const fs::path& root, const RunOptions& run, const std:
     }
     if (auto written = write_text_file(index_path, common::write_json_string(index) + "\n");
         !written) {
-        std::cerr << "aiaomr: review index: " << written.error().message << "\n";
+        return common::make_error(common::ErrorCode::kToolError,
+                                  "review index: " + written.error().message);
     }
+    return {};
 }
 
 } // namespace aiaomr::cli

@@ -124,6 +124,7 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
             "tab_slide_notes": metric_summary("tab_slide_notes"),
             "fabrication": metric_summary("fabrication"),
             "measure_coverage": metric_summary("measure_coverage"),
+            "out_of_scope_notes": metric_summary("out_of_scope_notes"),
             "tab_tie_notes": metric_summary("tab_tie_notes"),
             "tab_column_order_ok": metric_summary("tab_column_order_ok"),
             "abstain_rate": metric_summary("abstain_rate"),
@@ -131,6 +132,7 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
             "excluded_conflict_notes": measure.get("excluded_conflict_notes"),
             "scored_new": measure.get("actual_notes"),
             "scored_tied": measure.get("actual_ties"),
+            "out_of_scope": measure.get("out_of_scope") or {},
         }
         rest_info = measure.get("rests") or {}
         if rest_info:
@@ -157,7 +159,13 @@ def _unit_metrics_summary(unit: dict[str, Any]) -> dict[str, Any]:
 
 
 def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> Path:
-    """把本跑 status/指标摘要并进 review_root/index.json（保留 C++ 写的 stages）。"""
+    """以本次 report.units 为准重写 review_root/index.json（保留 C++ 写的 stages 等字段）。
+
+    - `index["units"]` 严格按本次 report 的 unit 顺序重建；旧 index 中本次不再出现的
+      unit 不再残留（避免旧 unit 与本跑 report 不一致）；
+    - 仍在本次 report 的 unit 复用旧条目，保留 C++ 写的 `stages` 等 per-unit 字段；
+    - 所有非 `units` 顶层字段与索引字段保留。
+    """
     path = Path(review_root) / "index.json"
     index: dict[str, Any] = {}
     if path.is_file():
@@ -175,6 +183,13 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     index["summary"] = dict(report.get("summary") or {})
     index["exit_code"] = report.get("exit_code")
     index["report"] = {"json": "report.json", "md": "report.md"}
+    # formal/gate 与 report 一致（非 formal 报告也有 summary==gate_summary）。
+    if "formal" in report:
+        index["formal"] = bool(report.get("formal"))
+    if "gate_summary" in report:
+        index["gate_summary"] = dict(report.get("gate_summary") or {})
+    if "degraded" in report:
+        index["degraded"] = list(report.get("degraded") or [])
     existing = index.get("units") if isinstance(index.get("units"), list) else []
     by_key: dict[tuple[str, str], dict[str, Any]] = {}
     for item in existing:
@@ -183,27 +198,27 @@ def _update_review_index_summary(review_root: Path, report: dict[str, Any]) -> P
     stages = (["recognition", "purify", "skeleton", "measure"]
               if report.get("until") == "measure"
               else ["recognition", "purify", "skeleton"])
+    units: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
     for unit in report.get("units") or []:
         key = (str(unit.get("class")), str(unit.get("id")))
-        item = by_key.get(key)
-        if item is None:
-            item = {"class": unit.get("class"), "id": unit.get("id")}
-            by_key[key] = item
+        if key in seen:
+            continue
+        seen.add(key)
+        item = dict(by_key.get(key) or {})
+        item["class"] = unit.get("class")
+        item["id"] = unit.get("id")
         item.setdefault("stages", stages)
         item.update(_unit_metrics_summary(unit))
         item["status"] = unit.get("status")
-    index["units"] = list(by_key.values())
+        units.append(item)
+    index["units"] = units
     path.write_text(json.dumps(index, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return path
 
 
-def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
-    """正式模式：最终 .gp5 已产出即视为交付通过，内部 gate 只记 warning。"""
-    if result.get("status") in ("pass", "error"):
-        return result
-    if not result.get("final_gp5") or result.get("exit_code") != 0:
-        return result
-    gate_status = result.get("status")
+def _formal_degraded_items(result: dict[str, Any]) -> list[str]:
+    """收集 formal 降级前的 gate 失败/pending 条目（degraded[] 的原始失败清单）。"""
     failed: list[str] = []
     checks = result.get("checks") or {}
     for name, value in checks.items():
@@ -216,14 +231,42 @@ def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
         if obj.get("status") not in (None, "pass"):
             failed.append(f"{component}:status={obj.get('status')}")
         for name, metric in (obj.get("metrics") or {}).items():
-            if isinstance(metric, dict) and metric.get("status") == "fail":
+            if not isinstance(metric, dict):
+                continue
+            status = metric.get("status")
+            if status == "fail" or (status == "pending" and metric.get("gate")):
                 failed.append(f"{component}:{name}")
+    if not failed:
+        gate_status = result.get("status")
+        if gate_status not in (None, "pass"):
+            failed.append(f"status:{gate_status}")
+    return failed
+
+
+def _formalize_result(result: dict[str, Any]) -> dict[str, Any]:
+    """正式模式：最终 .gp5 已产出即视为交付通过，但 gate 结果不消失。
+
+    每个 unit 始终带 `formal` / `gate_status` / `degraded[]`：`gate_status` 是降级前
+    的内部 gate 状态，`degraded[]` 是原失败/ pending 的 checks/metrics 清单；
+    formal 只把最终 `status` 记 pass，summary 与 gate_summary 在报告中分列。
+    """
+    result["formal"] = True
+    gate_status = result.get("status")
+    result["gate_status"] = gate_status
+    if gate_status in ("pass", "error"):
+        result["degraded"] = []
+        return result
+    if not result.get("final_gp5") or result.get("exit_code") != 0:
+        # 未产出最终 .gp5 或 CLI 非 0：不能降级，gate 失败仍以原 status 暴露。
+        result["degraded"] = []
+        return result
+    failed = _formal_degraded_items(result)
     warnings = list(result.get("warnings") or [])
     warnings.append(
         "formal: 已产出最终 .gp5；内部 gate status=" + str(gate_status) +
         " 降级为 warning" + ("（" + ", ".join(failed[:12]) + "）" if failed else ""))
-    result["gate_status"] = gate_status
     result["status"] = "pass"
+    result["degraded"] = failed
     result["warnings"] = warnings
     return result
 
@@ -247,6 +290,34 @@ def _exit_code(results: list[dict[str, Any]]) -> int:
     if any(result.get("status") == "pending" for result in results):
         return EXIT_FAILED  # 未接线不算通过
     return EXIT_OK
+
+
+def _gate_summary(results: list[dict[str, Any]]) -> dict[str, int]:
+    """按降级前 gate_status 汇总（与 formal 的 summary 分列；非 formal 与 summary 相同）。"""
+    summary = {"units": len(results), "pass": 0, "fail": 0, "pending": 0, "error": 0}
+    for result in results:
+        status = result.get("gate_status", result.get("status"))
+        if status in summary:
+            summary[status] += 1
+        else:
+            summary["fail"] += 1
+    return summary
+
+
+def _degraded_entries(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """formal 降级单元清单（报告顶层 degraded[]：unit + gate_status + 原失败条目）。"""
+    entries: list[dict[str, Any]] = []
+    for result in results:
+        degraded = list(result.get("degraded") or [])
+        if not degraded:
+            continue
+        entries.append({
+            "unit": f"{result.get('class')}/{result.get('id')}",
+            "gate_status": result.get("gate_status"),
+            "formal_status": result.get("status"),
+            "degraded": degraded,
+        })
+    return entries
 
 
 class _DataError(RuntimeError):

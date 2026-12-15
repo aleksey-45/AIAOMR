@@ -1,6 +1,7 @@
 #include "aiaomr/common/api.hpp"
 
 #include <fstream>
+#include <string>
 
 #include <opencv2/imgcodecs.hpp>
 
@@ -8,7 +9,20 @@
 
 namespace aiaomr::common {
 
-Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir) {
+Result<ReviewRenderStats> write_review(const ReviewDoc& doc, const std::filesystem::path& stage_dir,
+                                       const ReviewWriteOptions& options) {
+    ReviewRenderStats stats;
+    if (!options.images && !options.annotations) {
+        return stats;
+    }
+    // 未知 kind 先报错：避免渲染静默退化成“只画 label”。校验在落盘前，失败不产生半成品。
+    for (const auto& page : doc.pages) {
+        for (const auto& item : page.items) {
+            if (!detail::review_item_kind_known(item.kind)) {
+                return make_error(ErrorCode::kToolError, "unknown review item kind: " + item.kind);
+            }
+        }
+    }
     std::error_code fs_error;
     std::filesystem::create_directories(stage_dir, fs_error);
     if (fs_error) {
@@ -26,38 +40,48 @@ Result<void> write_review(const ReviewDoc& doc, const std::filesystem::path& sta
         if (page.image.empty()) {
             return make_error(ErrorCode::kImageInvalid, "review page has no image");
         }
-        // 按页面原生像素出图：不做二次缩放，annotations 的 bbox/scale 与图同坐标。
-        const cv::Mat canvas = detail::render_review_page(page);
-        const std::filesystem::path out = stage_dir / page.file;
-        const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
-        if (!cv::imwrite(out.string(), canvas, params)) {
-            return make_error(ErrorCode::kToolError, "cannot write review png: " + out.string());
+        if (options.images) {
+            // 按页面原生像素出图：不做二次缩放，annotations 的 bbox/scale 与图同坐标。
+            double draw_ms = 0.0;
+            const cv::Mat canvas = detail::render_review_page(page, &draw_ms);
+            stats.total_ms += draw_ms;
+            ++stats.pages;
+            const std::filesystem::path out = stage_dir / page.file;
+            const std::vector<int> params{cv::IMWRITE_PNG_COMPRESSION, 6};
+            if (!cv::imwrite(out.string(), canvas, params)) {
+                return make_error(ErrorCode::kToolError,
+                                  "cannot write review png: " + out.string());
+            }
         }
-        for (const auto& item : page.items) {
-            Json entry;
-            entry["image"] = page.file;
-            entry["kind"] = item.kind;
-            entry["bbox"] = Json::array(
-                {item.bbox.x, item.bbox.y, item.bbox.x1(), item.bbox.y1()});
-            entry["scale"] = 1.0;
-            entry["color"] = item.color;
-            entry["label"] = item.label;
-            if (item.confidence.has_value()) {
-                entry["confidence"] = *item.confidence;
+        if (options.annotations) {
+            for (const auto& item : page.items) {
+                Json entry;
+                entry["image"] = page.file;
+                entry["kind"] = item.kind;
+                entry["bbox"] =
+                    Json::array({item.bbox.x, item.bbox.y, item.bbox.x1(), item.bbox.y1()});
+                entry["scale"] = 1.0;
+                entry["color"] = item.color;
+                entry["label"] = item.label;
+                if (item.confidence.has_value()) {
+                    entry["confidence"] = *item.confidence;
+                }
+                if (item.reason.has_value()) {
+                    entry["reason"] = *item.reason;
+                }
+                annotations["items"].push_back(std::move(entry));
             }
-            if (item.reason.has_value()) {
-                entry["reason"] = *item.reason;
-            }
-            annotations["items"].push_back(std::move(entry));
         }
     }
 
-    std::ofstream out(stage_dir / "annotations.json", std::ios::binary);
-    if (!out) {
-        return make_error(ErrorCode::kToolError, "cannot write annotations.json");
+    if (options.annotations) {
+        std::ofstream out(stage_dir / "annotations.json", std::ios::binary);
+        if (!out) {
+            return make_error(ErrorCode::kToolError, "cannot write annotations.json");
+        }
+        out << annotations.dump(2) << "\n";
     }
-    out << annotations.dump(2) << "\n";
-    return Result<void>{};
+    return stats;
 }
 
 }  // namespace aiaomr::common
