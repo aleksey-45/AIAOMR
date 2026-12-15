@@ -3,6 +3,7 @@
 // 五线带回归“粘连实心头仍能检出、全音符环仍能检出”，并守住休止钩不会被误救成符头。
 #include "catch_amalgamated.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -315,4 +316,99 @@ TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 
     REQUIRE(result.evidence.size() == 1);
     CHECK(result.evidence[0].kind == "notehead_score");
     CHECK(result.evidence[0].box.x == 40);
+}
+
+namespace {
+
+headscan::RawNoteHead raw_box(int x, int y, int width, int height, double deg) {
+    headscan::RawNoteHead raw;
+    raw.box = common::Rect{x, y, width, height};
+    raw.cx = static_cast<float>(x) + width / 2.0f;
+    raw.cy = static_cast<float>(y) + height / 2.0f;
+    raw.width_deg = width / deg;
+    raw.height_deg = height / deg;
+    raw.aspect = std::max(raw.width_deg, raw.height_deg) / std::min(raw.width_deg, raw.height_deg);
+    raw.circularity = 0.9;
+    raw.raw_ncc = 0.9;
+    raw.fill_kind = measure::NoteHeadFill::kFilled;
+    return raw;
+}
+
+void fill_ink(cv::Mat& ink, int x0, int y0, int width, int height) {
+    for (int y = y0; y < y0 + height && y < ink.rows; ++y) {
+        for (int x = x0; x < x0 + width && x < ink.cols; ++x) {
+            ink.at<float>(y, x) = 1.0f;
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("head scan: 顶缘梁残片按 deg 距离过滤（旧 0.20*height 比例会漏）",
+          "[measure][staff][topedge]") {
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.deg = static_cast<float>(kDeg);
+    crop.image = blank_image(); // 280x190；旧门 0.20*190=38px，新门 3.3*20=66px
+    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+    // 谱表上方、距裁片顶 2.2deg 的扁梁残片：候选框 36x36 先通过预门（高 1.8deg），
+    // refine 收紧成 24x12（1.2deg x 0.6deg，aspect 2.0）落在 y=44（旧比例门 44>=38 会漏）。
+    cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
+    fill_ink(ink, 40, 44, 24, 12);
+    const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
+    measure::StaffSymbols result;
+    const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(32, 32, 36, 36, kDeg)},
+                                               grid, measure::StaffSymbolOptions{}, result);
+    CHECK(heads.empty());
+    REQUIRE(result.evidence.size() == 1);
+    CHECK(result.evidence[0].kind == "notehead_top_edge_fragment");
+    CHECK(result.evidence[0].box.x == 40);
+    CHECK(result.evidence[0].box.y == 44);
+    CHECK(result.evidence[0].box.width == 24);
+    CHECK(result.evidence[0].box.height == 12);
+    CHECK(static_cast<int>(0.20 * crop.image.height) == 38);
+}
+
+TEST_CASE("head scan: 顶缘 deg 门不误杀近顶真实高音与远离顶缘的扁形", "[measure][staff][topedge]") {
+    SECTION("谱表上方第一个加线的真实高音（高 1.1deg）保留") {
+        skeleton::MeasureCrop crop;
+        crop.index = 1;
+        crop.deg = static_cast<float>(kDeg);
+        crop.image = blank_image();
+        crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+        // 网格 y=40 是谱表上方第一条加线；符头 26x22=1.3deg x 1.1deg，不满足高<0.80deg。
+        cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
+        fill_ink(ink, 87, 29, 26, 22);
+        const staff::NoteGrid grid =
+            staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
+        measure::StaffSymbols result;
+        const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(82, 22, 36, 36, kDeg)},
+                                                   grid, measure::StaffSymbolOptions{}, result);
+        REQUIRE(heads.size() == 1);
+        CHECK(heads[0].box.y == 29);
+        CHECK(heads[0].box.height == 22);
+        for (const measure::Evidence& evidence : result.evidence) {
+            CHECK(evidence.kind != "notehead_top_edge_fragment");
+        }
+    }
+    SECTION("谱表上方但远离裁片顶（4.15deg）的扁形不被顶缘门过滤") {
+        skeleton::MeasureCrop crop;
+        crop.index = 1;
+        crop.deg = static_cast<float>(kDeg);
+        crop.image = blank_image(240);
+        crop.staff_lines = {120.0f, 140.0f, 160.0f, 180.0f, 200.0f};
+        // 同为 24x12 扁形，但墨盒 y=104 距裁片顶 5.2deg，超出 3.3deg 顶边界带。
+        cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
+        fill_ink(ink, 88, 104, 24, 12);
+        const staff::NoteGrid grid =
+            staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
+        measure::StaffSymbols result;
+        const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(82, 92, 36, 36, kDeg)},
+                                                   grid, measure::StaffSymbolOptions{}, result);
+        REQUIRE(heads.size() == 1);
+        CHECK(heads[0].box.y == 104);
+        for (const measure::Evidence& evidence : result.evidence) {
+            CHECK(evidence.kind != "notehead_top_edge_fragment");
+        }
+    }
 }

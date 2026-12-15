@@ -39,6 +39,29 @@ GridHit nearest_grid(float y, const std::vector<float>& positions,
 
 constexpr std::size_t kNoEvidence = static_cast<std::size_t>(-1);
 
+// 顶缘梁残片几何（deg 单位）：候选在谱表上方、框顶落在裁片顶边界带内（距裁片顶 y=0 不超过
+// kTopEdgeBandDeg），且是贴顶扁条（高<0.80deg、宽高比>1.30）。旧实现用 0.20*image.height
+// 近似“贴顶”，会随裁片高度（是否含 TAB 行/页边距）漂移；改为与裁片高度无关的 deg 距离。
+constexpr double kTopEdgeBandDeg = 3.3;
+constexpr double kTopEdgeAboveStaffMarginDeg = 0.25;
+constexpr double kTopEdgeMaxHeightDeg = 0.80;
+constexpr double kTopEdgeMinAspect = 1.30;
+
+bool top_edge_fragment(const common::Rect& box, double deg, double staff_top) {
+    if (!(deg > 0.0)) {
+        return false;
+    }
+    const double height_deg = static_cast<double>(box.height) / deg;
+    const double width_deg = static_cast<double>(box.width) / deg;
+    const double aspect =
+        std::max(height_deg, width_deg) / std::max(1e-6, std::min(height_deg, width_deg));
+    const double cy = static_cast<double>(box.y) + box.height / 2.0;
+    const bool above_staff = cy < staff_top - kTopEdgeAboveStaffMarginDeg * deg;
+    const bool in_top_boundary_band = static_cast<double>(box.y) < kTopEdgeBandDeg * deg;
+    return above_staff && in_top_boundary_band && height_deg < kTopEdgeMaxHeightDeg &&
+           aspect > kTopEdgeMinAspect;
+}
+
 // 候选符头 + 它对应的 notehead_score 证据下标（未救援为 kNoEvidence）。后续去重/精修/
 // 顶缘过滤会淘汰候选，同步收集被淘汰候选的 score 证据下标，最终删掉孤儿 accepted 证据，
 // 避免被拒候选的 notehead_score 仍被 audit 当已解释墨迹。
@@ -76,8 +99,7 @@ void dedup_noteheads(std::vector<CandidateHead>& heads, double median_width, dou
     heads = std::move(kept);
 }
 
-// 精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）：
-// 谱表上方 + 贴裁片顶部 + 高<0.80deg + 宽高比>1.30 → 梁/连音线残片。
+// 精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）。
 void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
                                std::vector<CandidateHead>& heads, StaffSymbols& result,
                                std::vector<std::size_t>& orphan_evidence) {
@@ -85,14 +107,7 @@ void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
     filtered.reserve(heads.size());
     for (const CandidateHead& candidate : heads) {
         const NoteHead& note_head = candidate.head;
-        const double height_deg = static_cast<double>(note_head.box.height) / deg;
-        const double width_deg = static_cast<double>(note_head.box.width) / deg;
-        const double aspect =
-            std::max(height_deg, width_deg) / std::max(1e-6, std::min(height_deg, width_deg));
-        const double cy = static_cast<double>(note_head.box.y) + note_head.box.height / 2.0;
-        const bool above_staff = cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
-        if (above_staff && note_head.box.y < 0.20 * crop.image.height && height_deg < 0.80 &&
-            aspect > 1.30) {
+        if (top_edge_fragment(note_head.box, deg, crop.staff_lines.front())) {
             result.evidence.push_back({detail::kEvidenceNoteheadTopEdge, note_head.box, 0.0,
                                        "beam/slur fragment at crop top edge"});
             if (candidate.score_evidence != kNoEvidence) {
@@ -144,15 +159,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             on_line ? NoteHeadPosition::kOnLine : NoteHeadPosition::kInSpace;
         const int line_index = on_line ? 2 + hit.index / 2 : -1;
         const int space_index = on_line ? -1 : 2 + (hit.index - 1) / 2;
-        // M-78：贴裁片顶部、在当前谱表上方且宽扁的候选（高<0.80deg、宽高比>1.30）是
-        // 裁片顶缘带入的梁/连音线残片；真实谱线外头（yuai/stay ≥0.786deg）不满足该组合。
-        const double head_aspect =
-            std::max(candidate.width_deg, candidate.height_deg) /
-            std::max(1e-6, std::min(candidate.width_deg, candidate.height_deg));
-        const bool above_staff =
-            candidate.cy < static_cast<double>(crop.staff_lines.front()) - 0.25 * deg;
-        if (above_staff && candidate.box.y < 0.20 * crop.image.height &&
-            candidate.height_deg < 0.80 && head_aspect > 1.30) {
+        // 顶缘梁残片：候选框/最终框共用顶缘几何（谱表上方 + 距裁片顶 deg 距离 + 扁条）。
+        if (top_edge_fragment(candidate.box, deg, crop.staff_lines.front())) {
             continue;
         }
         CandidateHead entry;

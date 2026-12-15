@@ -1,6 +1,7 @@
 // P0-13：多行 + keep_crop_sub_images=false（row.image 为空、仅 local_box/image）。
 // 真实多行样本缺失，fixture 级：用现有 P/kletka 真实裁片构造两行等价 staff 行，验证
 // rows[].local_box 现裁与 row.image 现成时结果逐字段一致；不合成页面样本。
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <map>
@@ -204,5 +205,94 @@ TEST_CASE("multi-row keep=false: read_rests 按 local_box 现裁并合并，与 
         CHECK(actual.box.x == expected.box.x + local.x);
         CHECK(actual.box.y == expected.box.y + local.y);
         CHECK(actual.kind == expected.kind);
+    }
+}
+
+namespace {
+
+// 小型合成掩膜只验证多小节条几何门（不是页面样本）：600x200 灰底 + 5 条谱线 + 一条
+// 斜向细长条（每行墨宽远小于半图，绕开 find_components 的整行谱线擦除）。
+common::Image make_multi_bar_image(int bar_x0, int bar_x1) {
+    common::Image image;
+    image.width = 600;
+    image.height = 200;
+    image.channels = 1;
+    image.pixels.assign(600 * 200, 245);
+    const auto plot = [&image](int x, int y) {
+        if (x >= 0 && x < image.width && y >= 0 && y < image.height) {
+            image.row(y)[x] = 30;
+        }
+    };
+    for (int line = 0; line < 5; ++line) {
+        const int y = 60 + line * 20;
+        for (int x = 0; x < image.width; ++x) {
+            plot(x, y);
+        }
+    }
+    const int span = std::max(1, bar_x1 - bar_x0);
+    for (int x = bar_x0; x <= bar_x1; ++x) {
+        const int y = 88 + (x - bar_x0) * 6 / span;
+        for (int dy = 0; dy < 3; ++dy) {
+            plot(x, y + dy);
+        }
+    }
+    return image;
+}
+
+skeleton::MeasureCrop make_multi_bar_crop(int bar_x0, int bar_x1, bool with_content_box) {
+    skeleton::MeasureCrop crop;
+    crop.index = 1;
+    crop.deg = 20.0f;
+    crop.image = make_multi_bar_image(bar_x0, bar_x1);
+    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+    if (with_content_box) {
+        crop.staff_local_box = common::Rect{0, 0, 300, 200};
+    }
+    return crop;
+}
+
+bool has_rest_evidence(const measure::RestData& data, const std::string& kind,
+                       const std::string& label) {
+    for (const measure::Evidence& evidence : data.evidence) {
+        if (evidence.kind == kind && (label.empty() || evidence.label == label)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_CASE("rest multi-bar: 多小节条门按 staff_local_box 内容宽，缺框不猜页宽",
+          "[measure][rest][multirest]") {
+    measure::MeasureData tab;
+    const measure::RestOptions options;
+    SECTION("内容框宽 300px：200px 条=10deg >= 0.5*15deg → multi_rest_bar") {
+        // 旧门用整格 image.width=600px：0.5*600/20=15deg，10deg 会被漏成 size_gate。
+        const auto read =
+            measure::read_rests(make_multi_bar_crop(50, 249, true), tab, options, nullptr);
+        REQUIRE(read);
+        CHECK(read.value().rests.empty());
+        CHECK(has_rest_evidence(read.value(), "multi_rest_bar", "multi_rest_bar"));
+        CHECK_FALSE(has_rest_evidence(read.value(), "rest_shape_unknown", "size_gate"));
+    }
+    SECTION("同一内容框下 100px 条=5deg < 7.5deg → 不走多小节条门") {
+        const auto read =
+            measure::read_rests(make_multi_bar_crop(50, 149, true), tab, options, nullptr);
+        REQUIRE(read);
+        CHECK(read.value().rests.empty());
+        CHECK_FALSE(has_rest_evidence(read.value(), "multi_rest_bar", ""));
+        CHECK(has_rest_evidence(read.value(), "rest_shape_unknown", "size_gate"));
+    }
+    SECTION("缺内容框：不拿 600px 整格宽判多小节条，记 evidence 并走常规门控") {
+        // 320px 条=16deg >= 旧整格门 15deg；缺框时必须跳过而不是按整格/页宽放行。
+        const auto read =
+            measure::read_rests(make_multi_bar_crop(50, 369, false), tab, options, nullptr);
+        REQUIRE(read);
+        CHECK(read.value().rests.empty());
+        CHECK_FALSE(has_rest_evidence(read.value(), "multi_rest_bar", ""));
+        CHECK(has_rest_evidence(read.value(), "rest_content_box_missing",
+                                "multi_rest_bar_threshold_skipped"));
+        CHECK(has_rest_evidence(read.value(), "rest_shape_unknown", "size_gate"));
     }
 }

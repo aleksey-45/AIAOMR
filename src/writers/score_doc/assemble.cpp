@@ -14,6 +14,7 @@
 #include "aiaomr/writers/api.hpp"
 
 #include "rhythm.hpp"
+#include "rhythm_internal.hpp"
 
 namespace aiaomr::writers {
 namespace {
@@ -66,19 +67,6 @@ int repeat_times(const skeleton::ScoreMeta& meta, int display_index) {
         }
     }
     return 0;
-}
-
-void collect_time_signature(const skeleton::ScoreMeta& meta, int display_index, int& beats,
-                            int& beat_type) {
-    beats = 0;
-    beat_type = 0;
-    for (const skeleton::TimeSignature& signature : meta.time_signatures) {
-        if (signature.measure > display_index) {
-            break;
-        }
-        beats = signature.beats;
-        beat_type = signature.beat_type;
-    }
 }
 
 } // namespace
@@ -290,17 +278,12 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         const measure::MeasureData* data =
             data_it == data_by_index.end() ? nullptr : data_it->second;
 
-        int beats = 0;
-        int beat_type = 0;
-        if (data != nullptr && data->time_beats > 0 && data->time_beat_type > 0) {
-            beats = data->time_beats;
-            beat_type = data->time_beat_type;
-        } else {
-            collect_time_signature(meta, crop.index, beats, beat_type);
-        }
-        if (beats <= 0 || beat_type <= 0) {
-            beats = 4;
-            beat_type = 4;
+        // 与 rhythm 共用有效拍号单源：MeasureData.time 优先 → skeleton meta 传播 → 4/4 默认。
+        const detail::EffectiveTimeSignature time =
+            detail::effective_time_signature(meta, data, crop.index);
+        const int beats = time.beats;
+        const int beat_type = time.beat_type;
+        if (time.defaulted) {
             if (missing_time_measures == 0) {
                 first_missing_time = crop.index;
             }

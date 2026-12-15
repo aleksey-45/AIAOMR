@@ -25,6 +25,8 @@ namespace aiaomr::measure {
 namespace {
 
 constexpr int kStaffLineCount = 5;
+// 缺内容框时多小节条门跳过并记诊断证据（未登记 kind → audit 默认 rejected）。
+constexpr const char* kEvidenceContentBoxMissing = "rest_content_box_missing";
 
 common::Error rest_failed(std::string message) {
     return common::make_error(common::ErrorCode::kMeasureFailed,
@@ -54,8 +56,7 @@ bool tab_clear(const common::Rect& box, const MeasureData& tab, const common::Im
     return true;
 }
 
-bool overlaps_symbol(const common::Rect& box, const StaffSymbols& symbols,
-                     double reject_ratio) {
+bool overlaps_symbol(const common::Rect& box, const StaffSymbols& symbols, double reject_ratio) {
     const auto overlaps = [&box, reject_ratio](const common::Rect& other) {
         const int left = std::max(box.x, other.x);
         const int top = std::max(box.y, other.y);
@@ -95,8 +96,7 @@ bool overlaps_exclusion(const common::Rect& box, const std::vector<common::Rect>
 }
 
 bool in_type(const RestTypeSpec& spec, const detail::rest::Features& features) {
-    const bool hooks_ok =
-        features.hooks >= spec.hooks_min && features.hooks <= spec.hooks_max;
+    const bool hooks_ok = features.hooks >= spec.hooks_min && features.hooks <= spec.hooks_max;
     return features.width_deg >= spec.width_min_deg && features.width_deg <= spec.width_max_deg &&
            features.height_deg >= spec.height_min_deg &&
            features.height_deg <= spec.height_max_deg && features.fill >= spec.fill_min &&
@@ -122,10 +122,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
 
     RestData data;
     data.index = crop.index;
-    // 多 staff 行（如钢琴双谱表）：逐行读休止，再把框换算回裁片坐标合并。
-    // 行可用性只看 rows[].local_box / row.image：keep=false 时 row.image 为空，
-    // 按 local_box 从 crop.image 现裁；单 staff 行仍直接读 crop.image 帧。
-    // 逐行图只有本行谱表带，二值化不会被邻行/灰底带偏；行内符号框暂无行身份，先传 nullptr。
+    // 多 staff 行逐行读休止再换算回裁片坐标合并；keep=false 时按 local_box 现裁。
+    // 行图只含本行谱表带，避免邻行/灰底影响；行内符号框暂无行身份，先传 nullptr。
     std::vector<const skeleton::MeasureRow*> staff_rows;
     for (const skeleton::MeasureRow& row : crop.rows) {
         if (detail::is_symbol_staff_row(row)) {
@@ -146,6 +144,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             common::Image row_scratch;
             sub.image = detail::row_input(crop, *row, row_scratch);
             sub.staff_lines = row->lines;
+            // 行图即本行内容区；显式内容框让多小节条门/整小节休止不再回退父格或页宽。
+            sub.staff_local_box = common::Rect{0, 0, sub.image.width, sub.image.height};
             // 排除区是父裁片坐标：换算到本行裁片坐标（只影响 staff 行内字形检测）。
             const int dx_row = row->local_box.x;
             const int dy_row = row->local_box.y;
@@ -205,8 +205,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                          });
         return merged;
     }
-    // 单行休止直接读 crop.image（输出框即 crop.image 帧）；crop.staff_lines 相对 staff 子图，
-    // 若 staff_local_box.y≠0（逐行切线的非 legacy 单 staff 行），先把线位平移到 crop.image 帧。
+    // 单行休止读 crop.image 帧；staff_local_box.y≠0 时先平移线位（staff_lines 相对 staff 子图）。
     std::vector<float> lines = crop.staff_lines;
     const int line_offset_y = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.y;
     if (line_offset_y != 0) {
@@ -214,8 +213,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             line += static_cast<float>(line_offset_y);
         }
     }
-    // 单行符号来自 staff 子图帧；本函数 rest 框在 crop.image 帧，做重叠否决/模板擦除前
-    // 先把符号几何换到 crop.image 帧（offset=0 时不拷贝，保持 legacy 行为）。
+    // 单行符号在 staff 子图帧、rest 框在 crop.image 帧；重叠否决/模板擦除前先平移。
     StaffSymbols symbols_scratch;
     const StaffSymbols* symbols_in_crop = symbols;
     const int symbol_dx = crop.staff_local_box.empty() ? 0 : crop.staff_local_box.x;
@@ -240,9 +238,12 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             {"rest_tab_unavailable", "TAB abstained; TAB-clear constraint dropped", std::nullopt});
     }
     const bool tab_available = !tab.abstain.has_value();
-
     const RestThresholds& thresholds = options.thresholds;
     const double deg = crop.deg;
+    // 小节内容宽取 skeleton staff_local_box（header/签名切线后）；缺框/过窄不拿整格页宽。
+    const bool has_content_box =
+        !crop.staff_local_box.empty() && crop.staff_local_box.width >= 0.2 * image.width;
+    const double content_width_deg = has_content_box ? crop.staff_local_box.width / deg : 0.0;
     const double band_height =
         (lines.back() - lines.front()) + 2.0 * thresholds.global.band_pad_deg * deg;
     if (band_height < 2.0) {
@@ -253,6 +254,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         detail::rest::find_components(image, lines, deg, thresholds);
 
     std::vector<StaffRest> rests;
+    bool content_box_evidence_added = false;
     for (const detail::rest::Component& component : components) {
         const detail::rest::Features features =
             detail::rest::extract_features(component, lines, deg);
@@ -271,11 +273,17 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             continue;
         }
 
-        // 多小节休止条先排除：宽 >= 0.5 小节宽且高 <= 2.5 deg。
-        if (features.width_deg >= 0.5 * image.width / deg && features.height_deg <= 2.5) {
+        // 多小节休止条先排除：宽 >= 0.5 小节内容宽且高 <= 2.5deg；缺内容框时跳过并记 evidence。
+        if (has_content_box && features.width_deg >= 0.5 * content_width_deg &&
+            features.height_deg <= 2.5) {
             data.evidence.push_back(
                 {detail::kEvidenceMultiRestBar, features.box, 0.0, "multi_rest_bar"});
             continue;
+        }
+        if (!has_content_box && features.height_deg <= 2.5 && !content_box_evidence_added) {
+            data.evidence.push_back({kEvidenceContentBoxMissing, features.box, 0.0,
+                                     "multi_rest_bar_threshold_skipped"});
+            content_box_evidence_added = true;
         }
         if (features.width_deg < 0.25 && features.height_deg < 0.25) {
             continue;  // 附点/噪点：附点由 detect_rest_dots 单独识别
@@ -354,8 +362,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         rests.push_back(rest);
     }
 
-    // 模板路径内部读 crop.staff_lines/image；仅当线位需要 y 平移时给一份临时 crop，
-    // 避免常规路径复制整格图。symbols 已在 crop.image 帧。
+    // 模板路径读 crop.staff_lines/image；仅线位需 y 平移时给临时 crop（避免复制整格图）。
     const skeleton::MeasureCrop* template_crop = &crop;
     skeleton::MeasureCrop shifted_crop;
     if (line_offset_y != 0) {
@@ -371,8 +378,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             !tab.evidence.empty()) {
             continue;
         }
-        // M-74：整小节休止居中按“小节内容框中心”判，不再用 crop 宽 ±10%（版面比例冒充几何）。
-        // content 框为空（无样本/检测失败）时回退旧行为并记 evidence，便于审计。
+        // M-74：整小节休止居中按内容框中心判；内容框为空时回退旧行为并记 evidence。
         const double center = static_cast<double>(rest.box.x) + rest.box.width / 2.0;
         // staff_local_box 相对 MeasureCrop.image，用其横向范围近似小节内容区。
         const common::Rect content_box = crop.staff_local_box;

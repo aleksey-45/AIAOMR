@@ -8,11 +8,13 @@
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
 #include "writers.hpp"
+#include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
+namespace detail = aiaomr::writers::detail;
 
 using aiaomr::test_support::make_crop;
 using aiaomr::test_support::make_measures;
@@ -344,4 +346,149 @@ TEST_CASE("writers assemble: 反复结束次数不可读按 x2 写出", "[writer
     CHECK(layout.value().document.measures[1].repeat_close == 2);
     CHECK_FALSE(has_lossy(layout.value(), "repeat_close_invalid"));
     CHECK(has_warning(layout.value(), "反复结束次数不可读"));
+}
+
+TEST_CASE("writers time signature: effective 单源 data→meta→声明默认 4/4", "[writers][time]") {
+    skeleton::ScoreMeta meta;
+    meta.time_signatures = {skeleton::TimeSignature{1, 7, 8}, skeleton::TimeSignature{3, 5, 4}};
+    measure::MeasureData data;
+    data.time_beats = 5;
+    data.time_beat_type = 4;
+    detail::EffectiveTimeSignature time = detail::effective_time_signature(meta, &data, 2);
+    CHECK(time.beats == 5);
+    CHECK(time.beat_type == 4);
+    CHECK_FALSE(time.defaulted);
+
+    data.time_beats = 0;
+    data.time_beat_type = 0;
+    time = detail::effective_time_signature(meta, &data, 2);
+    CHECK(time.beats == 7);
+    CHECK(time.beat_type == 8);
+    CHECK_FALSE(time.defaulted);
+    time = detail::effective_time_signature(meta, &data, 3);
+    CHECK(time.beats == 5);
+    CHECK(time.beat_type == 4);
+
+    skeleton::ScoreMeta empty;
+    time = detail::effective_time_signature(empty, nullptr, 1);
+    CHECK(time.beats == 4);
+    CHECK(time.beat_type == 4);
+    CHECK(time.defaulted);
+    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{7, 8, false}) == 3360);
+    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{5, 4, false}) == 4800);
+    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{4, 4, true}) == 3840);
+    // 无法用整数 tick 表达的拍号（3840 不能被 7 整除）退回声明的 4/4 默认，不写 0 tick。
+    CHECK(detail::bar_ticks_for_time(detail::EffectiveTimeSignature{3, 7, false}) == 3840);
+}
+
+TEST_CASE("writers rhythm: crop.time 不再覆盖 data/meta 有效拍号", "[writers][rhythm][time]") {
+    SECTION("多小节休止按 MeasureData/meta 的 3/4 配平（crop 仍写 4/4）") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.meta.time_signatures = {skeleton::TimeSignature{1, 3, 4}};
+        skeleton.measures = {make_crop(1, 3)};
+        measure::MeasureResult measures = make_measures({1});
+        measures.cells[0].measure->time_beats = 3;
+        measures.cells[0].measure->time_beat_type = 4;
+
+        const auto layout =
+            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        const auto& out = layout.value().document.measures;
+        REQUIRE(out.size() == 3);
+        for (const writers::Measure& measure : out) {
+            CHECK(measure.time_beats == 3);
+            CHECK(measure.time_beat_type == 4);
+            REQUIRE(measure.beats.size() == 1);
+            CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
+            // 3/4 = 2880 tick：附点二分休止；旧 crop.time=4/4 会写成全休止 3840。
+            CHECK(measure.beats[0].duration == writers::DurationValue::kHalf);
+            CHECK(measure.beats[0].dotted);
+        }
+        CHECK_FALSE(has_lossy(layout.value(), "multi_rest_beat_unsupported"));
+    }
+    SECTION("整小节休止按 meta 的 6/8 配平（data.time=0，crop 仍写 4/4）") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.meta.time_signatures = {skeleton::TimeSignature{1, 6, 8}};
+        skeleton.measures = {make_crop(1)};
+        measure::MeasureResult measures = make_measures({1});
+        measures.cells[0].measure->time_beats = 0;
+        measures.cells[0].measure->time_beat_type = 0;
+        measure::RestData rests;
+        rests.index = 1;
+        measure::StaffRest rest;
+        rest.kind = measure::RestKind::kWhole;
+        rest.full_bar = true;
+        rests.rests.push_back(rest);
+        measures.cells[0].rests = std::move(rests);
+        std::vector<measure::StaffSymbols> symbols(1);
+        symbols[0].index = 1;
+
+        const auto layout =
+            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4), symbols);
+        REQUIRE(layout.ok());
+        const writers::Measure& measure = layout.value().document.measures.front();
+        CHECK(measure.time_beats == 6);
+        CHECK(measure.time_beat_type == 8);
+        REQUIRE(measure.beats.size() == 1);
+        CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
+        // 6/8 = 2880 tick：附点二分休止；旧 collect_events 读 crop.time=4/4 会写成全休止。
+        CHECK(measure.beats[0].duration == writers::DurationValue::kHalf);
+        CHECK(measure.beats[0].dotted);
+        CHECK_FALSE(has_lossy(layout.value(), "time_signature_defaulted"));
+    }
+}
+
+TEST_CASE("writers rhythm: 缺拍号默认 4/4 的多小节/整小节休止与 lossy", "[writers][rhythm][time]") {
+    SECTION("多小节休止按声明默认 4/4 配平") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.meta.time_signatures.clear();
+        skeleton.measures = {make_crop(1, 2)};
+        skeleton.measures[0].time_beats = 0;
+        skeleton.measures[0].time_beat_type = 0;
+        measure::MeasureResult measures = make_measures({1});
+        measures.cells[0].measure->time_beats = 0;
+        measures.cells[0].measure->time_beat_type = 0;
+
+        const auto layout =
+            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4));
+        REQUIRE(layout.ok());
+        const auto& out = layout.value().document.measures;
+        REQUIRE(out.size() == 2);
+        for (const writers::Measure& measure : out) {
+            CHECK(measure.time_beats == 4);
+            CHECK(measure.time_beat_type == 4);
+            REQUIRE(measure.beats.size() == 1);
+            CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
+        }
+        CHECK(has_lossy(layout.value(), "time_signature_defaulted"));
+        CHECK(has_warning(layout.value(), "缺少拍号"));
+    }
+    SECTION("整小节休止按声明默认 4/4 配平") {
+        skeleton::SkeletonResult skeleton = make_skeleton(4);
+        skeleton.meta.time_signatures.clear();
+        skeleton.measures = {make_crop(1)};
+        skeleton.measures[0].time_beats = 0;
+        skeleton.measures[0].time_beat_type = 0;
+        measure::MeasureResult measures = make_measures({1});
+        measures.cells[0].measure->time_beats = 0;
+        measures.cells[0].measure->time_beat_type = 0;
+        measure::RestData rests;
+        rests.index = 1;
+        measure::StaffRest rest;
+        rest.kind = measure::RestKind::kWhole;
+        rest.full_bar = true;
+        rests.rests.push_back(rest);
+        measures.cells[0].rests = std::move(rests);
+        std::vector<measure::StaffSymbols> symbols(1);
+        symbols[0].index = 1;
+
+        const auto layout =
+            writers::assemble_layout(skeleton, measures, make_metadata("T", "A", 4), symbols);
+        REQUIRE(layout.ok());
+        const writers::Measure& measure = layout.value().document.measures.front();
+        REQUIRE(measure.beats.size() == 1);
+        CHECK(measure.beats[0].kind == writers::BeatKind::kRest);
+        CHECK(measure.beats[0].duration == writers::DurationValue::kWhole);
+        CHECK(has_lossy(layout.value(), "time_signature_defaulted"));
+    }
 }

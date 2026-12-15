@@ -200,8 +200,8 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
     int doubles = 0;
     detail::PitchContext pitch_context;
 
-    const std::vector<detail::RhythmEvent> events =
-        detail::collect_events(crop, symbols.front(), &rests, pitch_context, &unknown, &doubles);
+    const std::vector<detail::RhythmEvent> events = detail::collect_events(
+        crop, symbols.front(), &rests, pitch_context, 3840, &unknown, &doubles);
     REQUIRE(events.size() == 1);
     // 正确值 = crop.box.x + rest.box.x + rest.box.width/2 = 100 + 50 + 5。
     CHECK(events[0].x == Catch::Approx(155.0));
@@ -273,7 +273,7 @@ TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成�
     int doubles = 0;
     detail::PitchContext pitch_context;
     const std::vector<detail::RhythmEvent> events = detail::collect_events(
-        make_crop(1), symbols[0], nullptr, pitch_context, &unknown, &doubles);
+        make_crop(1), symbols[0], nullptr, pitch_context, 3840, &unknown, &doubles);
     REQUIRE(events.size() == 1);
     CHECK_FALSE(events[0].duration_known);
     CHECK_FALSE(events[0].dotted);

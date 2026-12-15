@@ -15,6 +15,10 @@ namespace aiaomr::writers::detail {
 namespace {
 
 constexpr int kTicksPerQuarter = 960;
+// 缺拍号时的声明默认（time_signature_defaulted）；只有 effective_time_signature 返回
+// defaulted 或拍号无法用整数 tick 表达时才用到，3840 由 measure_ticks(4, 4) 导出。
+constexpr int kDefaultTimeBeats = 4;
+constexpr int kDefaultTimeBeatType = 4;
 
 int duration_ticks_impl(DurationValue value, bool dotted) {
     const int base = (kTicksPerQuarter * 4) / static_cast<int>(value);
@@ -111,8 +115,38 @@ int duration_ticks(DurationValue value, bool dotted) {
     return duration_ticks_impl(value, dotted);
 }
 
-int bar_ticks_for_crop(const skeleton::MeasureCrop& crop) {
-    return measure_ticks(crop.time_beats, crop.time_beat_type);
+EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
+                                                const measure::MeasureData* data,
+                                                int display_index) {
+    EffectiveTimeSignature time;
+    // 先清空再从 meta 传播，避免空 meta 直接沿用结构体默认而漏标 defaulted。
+    time.beats = 0;
+    time.beat_type = 0;
+    if (data != nullptr && data->time_beats > 0 && data->time_beat_type > 0) {
+        time.beats = data->time_beats;
+        time.beat_type = data->time_beat_type;
+        return time;
+    }
+    for (const skeleton::TimeSignature& signature : meta.time_signatures) {
+        if (signature.measure > display_index) {
+            break;
+        }
+        time.beats = signature.beats;
+        time.beat_type = signature.beat_type;
+    }
+    if (time.beats <= 0 || time.beat_type <= 0) {
+        time.beats = kDefaultTimeBeats;
+        time.beat_type = kDefaultTimeBeatType;
+        time.defaulted = true;
+    }
+    return time;
+}
+
+int bar_ticks_for_time(const EffectiveTimeSignature& time) {
+    if (const int ticks = measure_ticks(time.beats, time.beat_type); ticks > 0) {
+        return ticks;
+    }
+    return measure_ticks(kDefaultTimeBeats, kDefaultTimeBeatType);
 }
 
 double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
@@ -122,8 +156,8 @@ double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int* unknown_heads,
-                                        int* double_dots) {
+                                        const PitchContext& pitch_context, int bar_ticks,
+                                        int* unknown_heads, int* double_dots) {
     std::vector<RhythmEvent> events;
     std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
@@ -230,7 +264,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
             // rest.box 已在裁片坐标；x_ratio 只用于 TAB 列对齐，不参与休止定位。
             event.x = static_cast<double>(crop.box.x) + rest.box.x + rest.box.width / 2.0;
             if (rest.full_bar) {
-                const int bar_ticks = measure_ticks(crop.time_beats, crop.time_beat_type);
                 if (const auto whole = whole_bar_rest(bar_ticks); whole.has_value()) {
                     event.duration = whole->duration;
                     event.dotted = whole->dotted;

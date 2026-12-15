@@ -16,8 +16,23 @@
 namespace aiaomr::writers::detail {
 
 int duration_ticks(DurationValue value, bool dotted);
-int bar_ticks_for_crop(const skeleton::MeasureCrop& crop);
 double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio);
+
+// 有效拍号：measure 层拍号（MeasureData.time）优先，其次 skeleton meta 传播，缺省 4/4 并标
+// defaulted。assemble 写小节拍号与 rhythm 算 bar_ticks/整小节休止共用同一结果，禁止再读
+// MeasureCrop.time_*（那是 dump/review 视图，不是 measure 层输入契约）。
+struct EffectiveTimeSignature {
+    int beats{4};
+    int beat_type{4};
+    bool defaulted{false};
+};
+
+EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
+                                                const measure::MeasureData* data,
+                                                int display_index);
+
+// 有效拍号对应小节 tick 数；拍号无法用整数 tick 表达时退回已声明的 4/4 默认。
+int bar_ticks_for_time(const EffectiveTimeSignature& time);
 
 struct RhythmEvent {
     double x{0.0};
@@ -58,8 +73,8 @@ int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const measure::StaffSymbols& symbols,
                                         const measure::RestData* rests,
-                                        const PitchContext& pitch_context, int* unknown_heads,
-                                        int* double_dots);
+                                        const PitchContext& pitch_context, int bar_ticks,
+                                        int* unknown_heads, int* double_dots);
 
 Beat beat_from_event(const RhythmEvent& event);
 

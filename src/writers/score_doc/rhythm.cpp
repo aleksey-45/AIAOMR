@@ -114,13 +114,11 @@ PitchContext pitch_context_for(const skeleton::ScoreMeta& meta, const ScoreHeade
 
 void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::MeasureCell* cell,
                        const measure::StaffSymbols* symbols, const PitchContext& pitch_context,
+                       const EffectiveTimeSignature& time,
                        std::vector<writers::Note>& previous_notes, RhythmBuild& build) {
-    int bar_ticks = bar_ticks_for_crop(crop);
-    if (bar_ticks <= 0) {
-        // 拍号未知时 writer 已按 4/4 写出（time_signature_defaulted lossy），
-        // 多小节休止/整小节休止按同一默认拍号配平时值，不另猜拍号。
-        bar_ticks = 3840;
-    }
+    // 拍号来自 effective_time_signature 单源（MeasureData.time → meta → 声明默认 4/4），
+    // 与 assemble 写出的拍号同一口径；不读 crop.time_*，也不在这里另猜拍号。
+    const int bar_ticks = bar_ticks_for_time(time);
     if (crop.multi_rest_count > 1) {
         previous_notes.clear(); // 多小节休止里没有音，tie 链不能跨过去
         if (const auto rest = whole_bar_rest(bar_ticks); rest.has_value()) {
@@ -144,9 +142,9 @@ void build_cell_rhythm(const skeleton::MeasureCrop& crop, const measure::Measure
     int unknown_heads = 0;
     int double_dots = 0;
     const std::vector<RhythmEvent> events =
-        symbols == nullptr
-            ? std::vector<RhythmEvent>{}
-            : collect_events(crop, *symbols, rests, pitch_context, &unknown_heads, &double_dots);
+        symbols == nullptr ? std::vector<RhythmEvent>{}
+                           : collect_events(crop, *symbols, rests, pitch_context, bar_ticks,
+                                            &unknown_heads, &double_dots);
     const std::vector<measure::TabColumn> no_columns;
     const std::vector<measure::TabColumn>& columns = tab_usable ? data->columns : no_columns;
     if (events.empty() && columns.empty()) {
@@ -473,7 +471,11 @@ RhythmBuild build_rhythm(const skeleton::SkeletonResult& skeleton,
             continue;
         }
         const PitchContext pitch_context = pitch_context_for(skeleton.meta, header, crop.index);
-        build_cell_rhythm(crop, cell, symbols, pitch_context, previous_notes, build);
+        const measure::MeasureData* data =
+            cell != nullptr && cell->measure.has_value() ? &*cell->measure : nullptr;
+        const EffectiveTimeSignature time =
+            effective_time_signature(skeleton.meta, data, crop.index);
+        build_cell_rhythm(crop, cell, symbols, pitch_context, time, previous_notes, build);
     }
     return build;
 }

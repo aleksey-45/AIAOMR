@@ -179,6 +179,10 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 附点计数以 measure 的 `notehead.dot_count`/`rest.dot_count` 为唯一来源（measure 在关联时按
 “点宽高 ≥ 0.25×符头 box”过滤梁边/噪声碎片）；writers 不再用 0.25/0.7deg 几何二次重算。
 
+有效拍号由统一 helper 解析（`MeasureData.time` 优先 → skeleton meta 拍号 → 4/4 defaulted），
+`assemble` 与 `rhythm` 共用同一结果；writers 不再读取 `crop.time_beats/time_beat_type`，
+默认 4/4 只作为显式声明后的 fallback。
+
 **只有一侧有证据也写出音符**（2026-12-05 起的装配策略）：
 - TAB 列没有符头时值：按默认四分音符补写一个 beat，记 `column_no_head`（落在休止上仍丢弃）。
 - 符头没有 TAB 列：用 staff 谱面音高（谱系 `staff_pitch.cpp`：谱号最下线 + 线/间 step +

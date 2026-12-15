@@ -208,6 +208,8 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    测不到时回退旧默认 1.0px/3px。`glyph_ink_without_staff_lines`、flag/head/accidental/rest
    的擦线路径都走同一入口。实测：清晰扫描 px≈1–2（deg 0.059–0.118），视频/拼接厚线
    px≈2–3（deg 0.15–0.23）→ 自动放宽 tol/厚度上限，避免厚线擦不净或固定 3px 误擦。
+   顶缘梁/连音线残片：谱表上方、距裁片顶 y=0 ≤3.3deg、高<0.80deg、宽高比>1.30 的候选过滤并记
+   `notehead_top_edge_fragment`（不再用 `0.20×image.height` 比例；近顶真实高音/远离顶扁形保留）。
    休止模板（`rest_template_match`）同一套 WZNCC：模板墨 1.0、1px 过渡 0.6、3px 外环 0.2，
    整行全黑谱线降权 0.25；raw 容差门（coverage/precision/score）不过且 WZNCC≥0.82、
    coverage≥0.80、precision≥0.55 时补收（da_shi/gallery/hanabi 实测残差候选 WZNCC
@@ -342,7 +344,10 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   符头输出）+ TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）；
   `notehead_top_edge_fragment`/`notehead_off_staff`/`notehead_flat_shape` 与 rest 的
   `rest_near_note`/`rest_timesig_glyph`/`multi_rest_bar`/`rest_shape_unknown`/`rest_tab_overlap`/
-  `rest_ambiguous_whole_half` 等为 rejected；`full_bar_fallback_crop_center` 为 diagnostic。
+  `rest_ambiguous_whole_half`/`rest_content_box_missing` 等为 rejected；
+  `full_bar_fallback_crop_center` 为 diagnostic。
+  多小节休止条门：`width_deg ≥ 0.5×crop.staff_local_box.width`（内容框宽 ≥0.2×image.width 才有效；
+  缺内容框记 `rest_content_box_missing` 并跳过该门，不猜页宽；不再用 `0.5×image.width/deg`）。
   rejected/diagnostic 不进 symbol mask，未登记 kind 默认 rejected。slides/accidentals/dots 按符号
   形状进 mask 并计入 `detected_symbol_count`（`notehead_score` 不重复计数）。
   **仍在 TODO**：谱表外加线（ledger lines）无独立检测器/几何来源，未并入 hard mask，加线墨迹会留在
