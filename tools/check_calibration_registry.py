@@ -6,19 +6,26 @@
    类型、单位（由键名后缀推断）、`config_key`（22 个 TOML 键）与源码/api、`configs/skeleton.toml`
    一致；与 `tools/check_spec_counts.py` 的解析函数逐项对齐（组数、键数、键名与行序、spec 数字、
    config 键/options 口径），并复核 spec 数字与配置键关系（与 check_spec_counts 自身检查同义）。
-2) constexpr：统一口径扫描结果的每条声明恰好落在 `constexpr_rules` 或 `constexpr_exemptions`
+2) measure 阈值结构（C4 第二阶段）：`measure/api.hpp` 的 AuditOptions / StaffSymbolOptions /
+   RestThresholds / MeasureThresholds 中可解析标量默认值（4 结构 / 14 组 / 125 字段）全部登记；
+   结构/组/字段 rule_id、默认值、类型、单位、源码行、注释与当前源码一致；`configs/measure.toml`
+   `[measure.rests]` 9 键只映射到 `RestThresholds::global`；`measure_unregistered` 如实列出
+   `RestThresholds::types` 的 14 组位置聚合值（7×12=84）并随源码快照校验；`out_of_scope` 同步。
+3) constexpr：统一口径扫描结果的每条声明恰好落在 `constexpr_rules` 或 `constexpr_exemptions`
    之一（按 rule_id 与源码 file:line/name 双向核对）；登记规则的 default/type/unit/source 与源码
    一致；豁免项 category/reason/value/source 合法；计数（总数、唯一名、按层、按类别）一致。
-3) 样本引用：136 行与源码逐行一致（file/line/text/sample_names/tags），映射只指向已登记
-   constexpr 规则，unmapped 必须有原因；未映射原因分布/按层计数一致。
-4) 证据/状态：`evidence.status` ∈ {none, comment_only, measured}；非 measured 时
+4) 样本引用：逐行与源码一致（file/line/text/sample_names/tags），映射只指向已登记 constexpr
+   规则或 measure 阈值字段/组（保守：注释块只映射其后第一个声明）；unmapped 必须有原因；
+   未映射原因分布/按层计数一致。
+5) 证据/状态：`evidence.status` ∈ {none, comment_only, measured}；非 measured 时
    `distribution=null` 且必须有 `reason`；measured 必须有 `{p25, median, n_pos, n_neg}` 分布；
    `status` 与 evidence 派生一致；`samples` 只含已知样本名，且与样本引用映射互证
    （none 无映射；comment_only 等于映射样本名并集；measured 覆盖映射样本名）。
-5) rule_id 全局唯一（组/键/constexpr 规则/豁免），样本引用 id 唯一；缺 `owner`/`selection_method`
+6) rule_id 全局唯一（skeleton 组/键、measure 组/字段、constexpr 规则/豁免），样本引用 id 唯一；
+   缺 `owner`/`selection_method`
    等字段报错。
-6) `docs/spec/calibration_registry.md` 等于 `calibration_registry.render_markdown(registry)`。
-7) `out_of_scope` 的 measure 阈值型结构计数/源行与当前 `measure/api.hpp` 一致（防快照漂移）。
+7) `docs/spec/calibration_registry.md` 等于 `calibration_registry.render_markdown(registry)`。
+8) `out_of_scope` 的剩余未覆盖/部分覆盖项与当前 `measure/api.hpp` 一致（防快照漂移）。
 
 退出码：0 通过（缺 measured 证据/owner/selection_method 只 warn；`--strict-evidence` 时 fail）；
 1 校验失败；2 参数/文件/解析环境错误（如 registry 不存在）。
@@ -68,6 +75,13 @@ def _load_spec_counts(root: Path) -> dict[str, Any]:
 
 
 def _same_number(left: Any, right: Any) -> bool:
+    if isinstance(left, list) or isinstance(right, list):
+        return (
+            isinstance(left, list)
+            and isinstance(right, list)
+            and len(left) == len(right)
+            and all(_same_number(a, b) for a, b in zip(left, right))
+        )
     if isinstance(left, bool) or isinstance(right, bool):
         return left is right
     if isinstance(left, (int, float)) and isinstance(right, (int, float)):
@@ -195,7 +209,9 @@ def run_checks(
     if registry.get("snapshot_date") != cr.SNAPSHOT_DATE:
         fail(f"snapshot_date={registry.get('snapshot_date')!r} 应为 {cr.SNAPSHOT_DATE!r}")
     for field in ("threshold_groups", "threshold_rules", "constexpr_rules",
-                  "constexpr_exemptions", "sample_references", "caliber", "out_of_scope"):
+                  "constexpr_exemptions", "sample_references", "caliber", "out_of_scope",
+                  "measure_structures", "measure_threshold_groups",
+                  "measure_threshold_rules", "measure_unregistered"):
         if field not in registry:
             fail(f"registry 缺顶层字段 {field}")
     if failures:
@@ -203,6 +219,10 @@ def run_checks(
 
     groups = registry["threshold_groups"]
     threshold_rules = registry["threshold_rules"]
+    measure_structures = registry["measure_structures"]
+    measure_groups = registry["measure_threshold_groups"]
+    measure_rules = registry["measure_threshold_rules"]
+    measure_unregistered = registry["measure_unregistered"]
     constexpr_rules = registry["constexpr_rules"]
     exemptions = registry["constexpr_exemptions"]
     references = registry["sample_references"]
@@ -213,6 +233,10 @@ def run_checks(
     for name, value in (
         ("threshold_groups", groups),
         ("threshold_rules", threshold_rules),
+        ("measure_structures", measure_structures),
+        ("measure_threshold_groups", measure_groups),
+        ("measure_threshold_rules", measure_rules),
+        ("measure_unregistered", measure_unregistered),
         ("constexpr_rules", constexpr_rules),
         ("constexpr_exemptions", exemptions),
         ("sample_references", references),
@@ -225,7 +249,14 @@ def run_checks(
     # ---- rule_id 全局唯一 ----
     all_rule_ids = [
         entry.get("rule_id")
-        for section in (groups, threshold_rules, constexpr_rules, exemptions)
+        for section in (
+            groups,
+            threshold_rules,
+            measure_groups,
+            measure_rules,
+            constexpr_rules,
+            exemptions,
+        )
         for entry in section
     ]
     duplicates = sorted(
@@ -444,6 +475,85 @@ def run_checks(
     if spec_numbers.get("keys") != len(spec_config_keys):
         fail(f"spec 键数 {spec_numbers.get('keys')} != config {len(spec_config_keys)}")
 
+    # ---- measure 阈值结构（C4 第二阶段） ----
+    try:
+        fresh_measure = cr.measure_records(root)
+    except ValueError as error:
+        fail(f"measure 阈值结构解析失败: {error}")
+        return failures, warnings, stats
+    if measure_structures != fresh_measure["structures"]:
+        diff = _first_difference(measure_structures, fresh_measure["structures"],
+                                 "measure_structures")
+        fail(f"measure_structures 与当前 measure/api.hpp 漂移: {diff}")
+    if measure_unregistered != fresh_measure["unregistered"]:
+        diff = _first_difference(measure_unregistered, fresh_measure["unregistered"],
+                                 "measure_unregistered")
+        fail(f"measure_unregistered 与当前 measure/api.hpp 漂移: {diff}")
+    fresh_mg = {entry["rule_id"]: entry for entry in fresh_measure["groups"]}
+    fresh_mr = {entry["rule_id"]: entry for entry in fresh_measure["rules"]}
+    reg_mg: dict[str, dict[str, Any]] = {}
+    reg_mr: dict[str, dict[str, Any]] = {}
+    for role, entries, target, kind, expected in (
+        ("组", measure_groups, reg_mg, "measure_threshold_group", fresh_mg),
+        ("字段", measure_rules, reg_mr, "measure_threshold_key", fresh_mr),
+    ):
+        for rule in entries:
+            if not isinstance(rule, dict) or rule.get("kind") != kind:
+                fail(f"measure_threshold_{'groups' if role == '组' else 'rules'} 条目 kind "
+                     f"应为 {kind}: {rule!r:.120}")
+                continue
+            rule_id = rule.get("rule_id")
+            if not rule_id:
+                fail("measure 规则缺 rule_id")
+                continue
+            if rule_id in target or rule_id in reg_mg or rule_id in reg_mr:
+                fail(f"measure {role}重复登记: {rule_id}")
+                continue
+            target[rule_id] = rule
+            if rule_id not in expected:
+                fail(f"measure_threshold_{'groups' if role == '组' else 'rules'} 含源码中不存在"
+                     f"的{role}: {rule_id}")
+    missing_mg = sorted(set(fresh_mg) - set(reg_mg))
+    missing_mr = sorted(set(fresh_mr) - set(reg_mr))
+    if missing_mg:
+        fail(f"measure 组未覆盖 {len(missing_mg)} 个: {missing_mg}")
+    if missing_mr:
+        fail(f"measure 字段未覆盖 {len(missing_mr)} 个（如: {missing_mr[:6]}）")
+    if len(measure_groups) != len(fresh_mg):
+        fail(f"measure 组数 {len(measure_groups)} 应为 {len(fresh_mg)}")
+    if len(measure_rules) != len(fresh_mr):
+        fail(f"measure 字段数 {len(measure_rules)} 应为 {len(fresh_mr)}")
+    for rule_id, fresh in fresh_mg.items():
+        rule = reg_mg.get(rule_id)
+        if rule is None:
+            continue
+        where = f"measure 组 {rule_id}"
+        for field, expected in fresh.items():
+            if rule.get(field) != expected:
+                fail(f"{where}: {field}={rule.get(field)!r} 应为 {expected!r}")
+        _check_evidence(rule, where, failures)
+    for rule_id, fresh in fresh_mr.items():
+        rule = reg_mr.get(rule_id)
+        if rule is None:
+            continue
+        where = f"measure 字段 {rule_id}"
+        for field, expected in fresh.items():
+            if field == "default":
+                if not _same_number(rule.get(field), expected):
+                    fail(f"{where}: default={rule.get(field)!r} 与源码 {expected!r} 不一致")
+                continue
+            if rule.get(field) != expected:
+                fail(f"{where}: {field}={rule.get(field)!r} 应为 {expected!r}")
+        if rule.get("unit") not in cr.UNITS:
+            fail(f"{where}: unit={rule.get('unit')!r} 不在单位词表")
+        _check_evidence(rule, where, failures)
+    expected_measure_cal = fresh_measure["caliber"]
+    reg_measure_cal = caliber.get("measure_thresholds")
+    if reg_measure_cal != expected_measure_cal:
+        diff = _first_difference(reg_measure_cal, expected_measure_cal,
+                                 "caliber.measure_thresholds")
+        fail(f"caliber.measure_thresholds 与当前 measure/api.hpp 不一致: {diff}")
+
     # ---- constexpr 覆盖 / 值 / 单位 ----
     fresh_constexpr = cr.collect_constexpr(root)
     fresh_ce_rules = {rule["rule_id"]: rule for rule in fresh_constexpr["rules"]}
@@ -514,7 +624,10 @@ def run_checks(
 
     # ---- 样本引用 ----
     fresh_samples = cr.collect_sample_references(
-        root, fresh_constexpr["rules"], fresh_constexpr["exemptions"]
+        root,
+        fresh_constexpr["rules"],
+        fresh_constexpr["exemptions"],
+        cr.measure_rule_lines(fresh_measure),
     )
     if references != fresh_samples["references"]:
         diff = _first_difference(references, fresh_samples["references"], "sample_references")
@@ -528,7 +641,12 @@ def run_checks(
         if reg_sample_cal.get(field) != expected:
             fail(f"caliber.sample_references.{field}={reg_sample_cal.get(field)!r} 应为 {expected!r}")
     known_rule_ids = (
-        set(reg_ce_rules) | set(registry_rules_by_id) | set(group_rules_by_group) | set(reg_exemptions)
+        set(reg_ce_rules)
+        | set(registry_rules_by_id)
+        | set(group_rules_by_group)
+        | set(reg_exemptions)
+        | set(reg_mg)
+        | set(reg_mr)
     )
     for reference in references:
         where = f"样本引用 {reference.get('id')}"
@@ -542,10 +660,15 @@ def run_checks(
         unknown = sorted(set(mapped) - known_rule_ids)
         if unknown:
             fail(f"{where}: mapped_rule_ids 指向不存在的 rule_id {unknown}")
-        non_ce = sorted(set(mapped) & (set(registry_rules_by_id) | set(group_rules_by_group)
-                                       | set(reg_exemptions)))
+        non_ce = sorted(
+            set(mapped)
+            & (set(registry_rules_by_id) | set(group_rules_by_group) | set(reg_exemptions))
+        )
         if non_ce:
-            fail(f"{where}: mapped_rule_ids 只能指向已登记 constexpr 规则，含 {non_ce}")
+            fail(
+                f"{where}: mapped_rule_ids 只能指向已登记 constexpr 规则或 measure 阈值字段/组，"
+                f"含 {non_ce}"
+            )
         mapping = reference.get("mapping")
         if mapping == "unmapped":
             if mapped:
@@ -585,6 +708,25 @@ def run_checks(
                 )
         elif status == "measured" and not names <= samples:
             fail(f"constexpr 规则 {rule_id}: measured samples 未覆盖映射样本名")
+    for rule in list(reg_mr.values()) + list(reg_mg.values()):
+        rule_id = rule.get("rule_id")
+        names = mapped_names.get(rule_id, set())
+        evidence = rule.get("evidence") or {}
+        status = evidence.get("status")
+        samples = set(evidence.get("samples") or [])
+        if status == "none":
+            if names:
+                fail(f"measure 规则 {rule_id}: 有样本映射但 evidence.status=none")
+            if samples:
+                fail(f"measure 规则 {rule_id}: evidence.status=none 但 samples 非空")
+        elif status == "comment_only":
+            if names != samples:
+                fail(
+                    f"measure 规则 {rule_id}: comment_only samples={sorted(samples)} "
+                    f"与映射样本名 {sorted(names)} 不一致"
+                )
+        elif status == "measured" and not names <= samples:
+            fail(f"measure 规则 {rule_id}: measured samples 未覆盖映射样本名")
     for rule in threshold_rules + groups:
         evidence = rule.get("evidence") or {}
         if evidence.get("status") == "comment_only":
@@ -595,7 +737,7 @@ def run_checks(
             fail(f"阈值规则 {rule.get('rule_id')}: none 证据 samples 应为空")
 
     # ---- out_of_scope 快照 ----
-    fresh_out = cr.parse_out_of_scope(root)
+    fresh_out = cr.parse_out_of_scope(root, fresh_measure)
     if registry.get("out_of_scope") != fresh_out:
         diff = _first_difference(registry.get("out_of_scope"), fresh_out, "out_of_scope")
         fail(f"out_of_scope 与当前 measure/api.hpp 漂移: {diff}")
@@ -606,7 +748,7 @@ def run_checks(
         fail(f"docs/spec/calibration_registry.md 与 render(registry) 不一致，请重跑 --render（{diff}）")
 
     # ---- 统计 / 证据 warn / strict ----
-    all_rules = threshold_rules + constexpr_rules
+    all_rules = threshold_rules + constexpr_rules + measure_rules
     evidence_counter = Counter(
         ((rule.get("evidence") or {}).get("status")) for rule in all_rules
     )
@@ -624,6 +766,12 @@ def run_checks(
         "threshold_groups": len(fresh_groups),
         "threshold_keys": len(fresh_rules),
         "threshold_config_exposed": len(expected_config_keys),
+        "measure_structures": len(fresh_measure["structures"]),
+        "measure_groups": len(fresh_mg),
+        "measure_keys": len(fresh_mr),
+        "measure_config_exposed": fresh_measure["caliber"]["config_exposed_keys"],
+        "measure_unregistered_members": fresh_measure["caliber"]["unregistered_members"],
+        "measure_unregistered_values": fresh_measure["caliber"]["unregistered_values"],
         "constexpr_occurrences": fresh_ce_counts["occurrences"],
         "constexpr_unique_names": fresh_ce_counts["unique_names"],
         "constexpr_registered": len(fresh_ce_rules),
@@ -646,7 +794,7 @@ def run_checks(
     if missing_measured:
         warnings.append(
             f"{len(missing_measured)}/{len(all_rules)} 条规则缺 measured 分布（当前 "
-            f"calibrated={status_counter.get('calibrated', 0)}；C4 第一阶段预期；"
+            f"calibrated={status_counter.get('calibrated', 0)}；C4 当前阶段预期；"
             "--strict-evidence 会 fail）"
         )
     if unassigned_owner:
@@ -701,6 +849,13 @@ def main(argv: list[str] | None = None) -> int:
             f"keys={spec['keys']}"
         )
         print(
+            f"measure_thresholds: {stats['measure_structures']} structures / "
+            f"{stats['measure_groups']} groups / {stats['measure_keys']} keys "
+            f"(config_exposed={stats['measure_config_exposed']}, "
+            f"unregistered={stats['measure_unregistered_members']} member/"
+            f"{stats['measure_unregistered_values']} values)"
+        )
+        print(
             f"constexpr: {stats['constexpr_occurrences']} occurrences / "
             f"{stats['constexpr_unique_names']} unique names; "
             f"registered={stats['constexpr_registered']} exempt={stats['constexpr_exempt']}"
@@ -730,7 +885,10 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "PASS: calibration registry 覆盖 thresholds "
         f"{stats.get('threshold_groups', 0)}/{stats.get('threshold_groups', 0)} groups、"
-        f"{stats.get('threshold_keys', 0)}/{stats.get('threshold_keys', 0)} keys；"
+        f"{stats.get('threshold_keys', 0)}/{stats.get('threshold_keys', 0)} keys；measure "
+        f"{stats.get('measure_structures', 0)}/{stats.get('measure_structures', 0)} structures、"
+        f"{stats.get('measure_groups', 0)}/{stats.get('measure_groups', 0)} groups、"
+        f"{stats.get('measure_keys', 0)}/{stats.get('measure_keys', 0)} keys；"
         "constexpr/样本引用/证据/口径/文档同步一致"
     )
     return 0

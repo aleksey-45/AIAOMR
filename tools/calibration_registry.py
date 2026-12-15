@@ -1,24 +1,30 @@
 #!/usr/bin/env python3
-"""C4 第一阶段：冻结阈值/constexpr/样本引用口径，生成机器可读 + 人读 calibration registry。
+"""C4 第一/二阶段：冻结阈值/constexpr/样本引用口径，生成机器可读 + 人读 calibration registry。
 
 只读代码、不构建、不跑流水线、不访问网络；登记不改变任何阈值/算法/判定。
 
-统一口径（c4.1-2026-12-16，见 docs/spec/calibration_registry.md）：
+统一口径（c4.2-2026-12-16，见 docs/spec/calibration_registry.md）：
 - thresholds：`include/aiaomr/skeleton/api.hpp::SkeletonThresholds` 的 8 组 / 114 键，
   与 `tools/check_spec_counts.py::count_threshold_fields` 完全同口径（4 空格 struct 组 +
   8 空格 `type key{value};` 字段）。
+- measure_thresholds（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 个阈值型结构
+  AuditOptions / StaffSymbolOptions / RestThresholds / MeasureThresholds 中可解析的标量
+  默认值（14 组 / 125 字段）；RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值
+  未建立行号→休止类型映射，明确列为未登记（不编造）。与 skeleton thresholds 分开计数，
+  不改 `check_spec_counts.py` 的 114/8 口径。
 - constexpr：`src/{cli,common,measure,purify,recognition,skeleton,writers}` 非测试、非生成模板
   的 `.cpp/.hpp/.h`，加上 `include/aiaomr/*/api.hpp`；非 `//` 注释行匹配
   `constexpr (double|float|int|std::size_t|int64_t|auto[ type]) k*` 的声明行
-  （沿用 2026-12-14 算法审计 metrics.md 定义，并扩展到公共 api 头）。
+  （沿用 2026-12-14 算法审计 metrics.md 定义，并扩展到公共 api 头）；`int kX[]{...}`
+  整型数组字面量同样登记，`default` 为数组（如 purify 的灰度阈值梯）。
 - 样本引用：同一扫描范围内匹配
   `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\\d+|bar\\d+|task-\\d+|M-\\d+`
   的行（同上口径；审计 metrics.md 的旧数字只覆盖 src，本 registry 额外含 api 头）。
 
 自动分类 constexpr：显式豁免表（格式/几何不变量、运行限制、哨兵/数值保护）之外的数值型
-`k*` 常量一律登记为阈值候选；每条豁免带原因。样本引用只在“注释块紧贴已登记 constexpr 声明”
-或“constexpr 行内注释”时自动映射 rule_id，其余明确标 unmapped 并给原因；证据只记录源码
-注释里已有的样本名，不编造分布（p25/median 等留待 C4 后续实测）。
+`k*` 常量一律登记为阈值候选；每条豁免带原因。样本引用只在“注释块紧贴已登记 constexpr 声明
+或 measure 阈值字段/组声明”或“行内注释”时自动映射 rule_id，其余明确标 unmapped 并给原因；
+证据只记录源码注释里已有的样本名，不编造分布（p25/median 等留待 C4 后续实测）。
 
 用法（在仓库根目录）：
   python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json
@@ -40,8 +46,8 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SCHEMA_VERSION = 1
-CALIBER_VERSION = "c4.1-2026-12-16"
+SCHEMA_VERSION = 2
+CALIBER_VERSION = "c4.2-2026-12-16"
 SNAPSHOT_DATE = "2026-12-16"
 REGISTRY_ID = "calibration_registry"
 REGISTERED_AT = SNAPSHOT_DATE
@@ -56,6 +62,21 @@ UNITS = ("deg", "deg^2", "px", "ratio", "score", "count", UNIT_UNRECORDED)
 THRESHOLD_SOURCE = "include/aiaomr/skeleton/api.hpp"
 THRESHOLD_SYMBOL = "SkeletonThresholds"
 CONFIG_REL = "configs/skeleton.toml"
+MEASURE_SOURCE = "include/aiaomr/measure/api.hpp"
+MEASURE_CONFIG_REL = "configs/measure.toml"
+# (结构名, rule_id/符号用的短名, 类型)：与 measure/api.hpp 的声明顺序一致。
+MEASURE_STRUCTURE_SPECS = (
+    ("AuditOptions", "audit_options", "options_with_thresholds"),
+    ("StaffSymbolOptions", "staff_symbols", "options_with_thresholds"),
+    ("RestThresholds", "rest_thresholds", "thresholds"),
+    ("MeasureThresholds", "measure_thresholds", "thresholds"),
+)
+MEASURE_TYPES_REASON = (
+    "RestThresholds::types 的 7 行 RestTypeSpec 为按字段顺序的位置聚合初始化（无键名），"
+    "行号→休止类型的对应在 rest_config.cpp 的 kKindKeys（whole/half/quarter/8th/16th/32nd/"
+    "64th），loader 还支持 [measure.rests.types.<kind>] 配置；本轮只登记 global 9 键，"
+    "不编造/不登记这 84 个位置值；types 行变化会由 measure_unregistered 快照检出。"
+)
 
 SRC_LAYERS = ("cli", "common", "measure", "purify", "recognition", "skeleton", "writers")
 BASELINE_20261214 = {
@@ -76,8 +97,12 @@ EVIDENCE_STATUSES = tuple(STATUS_BY_EVIDENCE)
 EVIDENCE_REASON_NONE_THRESHOLD = "源码注释无样本引用；C4 第一阶段未做分布标定（沿用 api.hpp 默认值）"
 EVIDENCE_REASON_NONE_GROUP = "组级汇总；证据见该组各键"
 EVIDENCE_REASON_NONE_CONSTEXPR = "源码无样本引用；C4 第一阶段未做分布标定（沿用存量常量）"
+EVIDENCE_REASON_NONE_MEASURE = (
+    "源码注释无样本引用；C4 第二阶段仅登记结构默认值，未做分布标定"
+)
+EVIDENCE_REASON_NONE_MEASURE_GROUP = "组级汇总；证据见该组各字段（或组声明注释）"
 EVIDENCE_REASON_COMMENT_CONSTEXPR = (
-    "仅源码注释引用样本/实测；未记录正负样本分布与选择方法（C4 第一阶段不补造分布）"
+    "仅源码注释引用样本/实测；未记录正负样本分布与选择方法（C4 不补造分布）"
 )
 
 GROUP_RE = re.compile(r"^    struct (\w+) \{")
@@ -367,6 +392,482 @@ def _comment_block_above(lines: list[str], index: int) -> str:
 
 
 # ---------------------------------------------------------------------------
+# measure 阈值结构（C4 第二阶段）：AuditOptions / StaffSymbolOptions /
+# RestThresholds / MeasureThresholds 的标量默认值。仅数据登记，不改判定。
+# ---------------------------------------------------------------------------
+MEASURE_GROUP_RE = re.compile(r"^    struct (\w+) \{")
+MEASURE_GROUP_END_RE = re.compile(r"^    \} (\w+);")
+MEASURE_FIELD_RE = re.compile(
+    r"^        (double|int|bool|float)\s+(\w+)\s*\{([^}]*)\}\s*;\s*(?://\s*(.*))?$"
+)
+MEASURE_ROOT_FIELD_RE = re.compile(
+    r"^    (double|int|bool|float)\s+(\w+)\s*\{([^}]*)\}\s*;\s*(?://\s*(.*))?$"
+)
+MEASURE_ARRAY_MEMBER_RE = re.compile(r"^    std::array<(\w+),\s*(\d+)>\s+(\w+)\s*\{")
+MEASURE_UNIT_RATIO_TOKENS = ("overlap", "coverage", "aspect", "fill", "fraction", "tolerance")
+MEASURE_UNIT_SCORE_KEYS = ("accept_min", "margin_min", "score_min")
+MEASURE_UNIT_COUNT_KEYS = ("max_layers", "max_dots_per_note")
+MEASURE_UNIT_RATIO_KEYS = (
+    "slope_tol",
+    "thickness_cv_max",
+    "outer_ring_scale",
+    "outer_ring_white_min",
+    "off_staff_min_evidence",
+)
+# 单位推断：后缀优先；无后缀时只用字段名明确语义 + 源码注释已写明的比例/计数。
+# 仍无依据的（bool 开关 compact_templates、无注释的 precision_min）记 unrecorded，不编造。
+MEASURE_UNIT_SUFFIXES = (
+    ("_deg2", "deg^2"),
+    ("_deg", "deg"),
+    ("_px", "px"),
+    ("_ratio", "ratio"),
+    ("_tol", "ratio"),
+)
+
+
+def infer_measure_unit(key: str, type_name: str) -> str:
+    """由类型/字段名推断 measure 阈值单位；无依据返回 unrecorded（不编造）。"""
+    if type_name == "bool":
+        return UNIT_UNRECORDED
+    for suffix, unit in MEASURE_UNIT_SUFFIXES:
+        if key.endswith(suffix):
+            return unit
+    if key in MEASURE_UNIT_COUNT_KEYS:
+        return "count"
+    if any(token in key for token in MEASURE_UNIT_RATIO_TOKENS):
+        return "ratio"
+    if key in MEASURE_UNIT_RATIO_KEYS:
+        return "ratio"
+    if key in MEASURE_UNIT_SCORE_KEYS:
+        return "score"
+    return UNIT_UNRECORDED
+
+
+def _parse_measure_value(raw: str, type_name: str) -> Any:
+    text = raw.strip()
+    if type_name == "bool":
+        if text == "true":
+            return True
+        if text == "false":
+            return False
+        raise ValueError(f"无法解析 bool 默认值: {raw!r}")
+    if type_name == "int":
+        return int(text, 0)
+    return float(text)
+
+
+def _measure_field_entry(
+    lines: list[str], index: int, regex: re.Pattern[str]
+) -> dict[str, Any]:
+    match = regex.match(lines[index])
+    assert match is not None
+    type_name, key, raw_value, inline = match.groups()
+    block = _comment_block_above(lines, index)
+    inline_text = (inline or "").strip()
+    comment = " ".join(part for part in (block, inline_text) if part)
+    return {
+        "key": key,
+        "type": type_name,
+        "value": _parse_measure_value(raw_value, type_name),
+        "raw_value": raw_value.strip(),
+        "unit": infer_measure_unit(key, type_name),
+        "line": index + 1,
+        "comment": comment,
+    }
+
+
+def _is_measure_member_line(line: str) -> bool:
+    """判断一行是否为未登记的非标量成员（注释/operator==/结束符除外）。"""
+    text = line.strip()
+    if not text or text.startswith("//") or text in {"};", "{", "}"}:
+        return False
+    return not (text.startswith(("struct ", "}")) or "operator==" in text)
+
+
+def _measure_spec_fields(lines: list[str], spec_name: str) -> list[str]:
+    """解析 RestTypeSpec 的标量字段名（按声明顺序，位置聚合初始化对应顺序）。"""
+    try:
+        start = lines.index(f"struct {spec_name} {{")
+    except ValueError as error:
+        raise ValueError(f"找不到位置聚合元素 struct {spec_name}") from error
+    end = next((i for i in range(start + 1, len(lines)) if lines[i] == "};"), None)
+    if end is None:
+        raise ValueError(f"struct {spec_name} 缺少顶层结束 }};")
+    names: list[str] = []
+    for index in range(start + 1, end):
+        match = MEASURE_ROOT_FIELD_RE.match(lines[index])
+        if match:
+            names.append(match.group(2))
+    if not names:
+        raise ValueError(f"struct {spec_name} 未解析到标量字段")
+    return names
+
+
+def _measure_array_entry(
+    lines: list[str],
+    index: int,
+    structure: str,
+    structure_id: str,
+    struct_end: int,
+    match: re.Match[str],
+) -> tuple[dict[str, Any], int]:
+    spec_name, declared_text, member = match.groups()
+    declared = int(declared_text)
+    spec_fields = _measure_spec_fields(lines, spec_name)
+    rows = 0
+    cursor = index
+    closed = False
+    while cursor < struct_end:
+        rows += len(re.findall(rf"\b{re.escape(spec_name)}\s*\{{", lines[cursor]))
+        if cursor > index and lines[cursor].strip() == "};":
+            closed = True
+            break
+        cursor += 1
+    if not closed:
+        raise ValueError(f"{structure}::{member} 数组初始化未闭合")
+    if rows != declared:
+        raise ValueError(
+            f"{structure}::{member} 声明 {declared} 行，实际解析到 {rows} 行 {spec_name}"
+        )
+    if member == "types" and structure == "RestThresholds":
+        reason = MEASURE_TYPES_REASON
+    else:
+        reason = "位置聚合数组成员；本轮未登记其位置值（需扩展 parser 或人工登记）"
+    return (
+        {
+            "structure": structure,
+            "structure_id": structure_id,
+            "member": member,
+            "kind": "positional_aggregate_array",
+            "symbol": f"measure::{structure}::{member}",
+            "source": f"{MEASURE_SOURCE}:{index + 1}",
+            "type": f"std::array<{spec_name}, {declared}>",
+            "rows": rows,
+            "row_fields": len(spec_fields),
+            "values": rows * len(spec_fields),
+            "spec": spec_name,
+            "spec_fields": spec_fields,
+            "reason": reason,
+        },
+        cursor,
+    )
+
+
+def _measure_member_entry(
+    structure: str,
+    structure_id: str,
+    member: str,
+    line: str,
+    index: int,
+    group: str | None = None,
+) -> dict[str, Any]:
+    symbol = f"measure::{structure}::{member}"
+    if group is not None:
+        symbol = f"measure::{structure}::{group}::{member}"
+    return {
+        "structure": structure,
+        "structure_id": structure_id,
+        "member": member,
+        "kind": "unregistered_member",
+        "symbol": symbol,
+        "source": f"{MEASURE_SOURCE}:{index + 1}",
+        "type": None,
+        "rows": None,
+        "row_fields": None,
+        "values": None,
+        "spec": None,
+        "spec_fields": [],
+        "text": line.strip(),
+        "reason": "未登记的非标量/未知成员声明；本轮不解析其默认值（需扩展 parser 或人工登记）",
+    }
+
+
+def parse_measure_structures(root: Path) -> list[dict[str, Any]]:
+    """解析 measure/api.hpp 的 4 个阈值型结构；无法解析的成员进 unregistered 而非丢弃。"""
+    path = root / MEASURE_SOURCE
+    lines = read_text(path).splitlines()
+    structures: list[dict[str, Any]] = []
+    for name, sid, kind in MEASURE_STRUCTURE_SPECS:
+        try:
+            start = lines.index(f"struct {name} {{")
+        except ValueError as error:
+            raise ValueError(f"找不到 struct {name}: {path}") from error
+        end = next((i for i in range(start + 1, len(lines)) if lines[i] == "};"), None)
+        if end is None:
+            raise ValueError(f"struct {name} 缺少顶层结束 }};")
+        structure_id = f"cal.mst.{sid}"
+        struct_comment = _comment_block_above(lines, start)
+        groups: list[dict[str, Any]] = []
+        root_fields: list[dict[str, Any]] = []
+        unregistered: list[dict[str, Any]] = []
+        index = start + 1
+        while index < end:
+            line = lines[index]
+            group_match = MEASURE_GROUP_RE.match(line)
+            if group_match:
+                group_name = group_match.group(1)
+                group_start = index
+                group_comment = _comment_block_above(lines, group_start)
+                fields: list[dict[str, Any]] = []
+                index += 1
+                while index < end and not MEASURE_GROUP_END_RE.match(lines[index]):
+                    if MEASURE_FIELD_RE.match(lines[index]):
+                        fields.append(_measure_field_entry(lines, index, MEASURE_FIELD_RE))
+                    elif _is_measure_member_line(lines[index]):
+                        text = lines[index].strip()
+                        member = re.findall(r"\w+", text)[-1] if re.findall(r"\w+", text) else text
+                        unregistered.append(
+                            _measure_member_entry(name, structure_id, member, lines[index],
+                                                  index, group_name)
+                        )
+                    index += 1
+                if index >= end:
+                    raise ValueError(f"{name}::{group_name} 组未闭合")
+                close_match = MEASURE_GROUP_END_RE.match(lines[index])
+                assert close_match is not None
+                # 组用成员字段名（noteheads 等）寻址；struct 名可以是 PascalCase（NoteHeads）。
+                group_field = close_match.group(1)
+                if not fields:
+                    raise ValueError(f"{name}::{group_name} 未解析到字段")
+                groups.append(
+                    {
+                        "group": group_field,
+                        "group_struct": group_name,
+                        "line": group_start + 1,
+                        "comment": group_comment,
+                        "keys": fields,
+                        "root": False,
+                    }
+                )
+                index += 1
+                continue
+            if MEASURE_ROOT_FIELD_RE.match(line):
+                root_fields.append(_measure_field_entry(lines, index, MEASURE_ROOT_FIELD_RE))
+                index += 1
+                continue
+            array_match = MEASURE_ARRAY_MEMBER_RE.match(line)
+            if array_match:
+                array_entry, close_index = _measure_array_entry(
+                    lines, index, name, structure_id, end, array_match
+                )
+                unregistered.append(array_entry)
+                index = close_index + 1
+                continue
+            if _is_measure_member_line(line):
+                text = line.strip()
+                member = re.findall(r"\w+", text)[-1] if re.findall(r"\w+", text) else text
+                unregistered.append(
+                    _measure_member_entry(name, structure_id, member, line, index)
+                )
+            index += 1
+        if root_fields:
+            if groups:
+                raise ValueError(
+                    f"{name} 同时含根级标量与嵌套组；当前解析器未定义该形态的命名，需扩展"
+                )
+            groups.append(
+                {
+                    "group": sid,
+                    "line": start + 1,
+                    "comment": struct_comment,
+                    "keys": root_fields,
+                    "root": True,
+                }
+            )
+        if not groups:
+            raise ValueError(f"{name} 未解析到任何阈值组/标量字段")
+        structures.append(
+            {
+                "structure": name,
+                "id": sid,
+                "kind": kind,
+                "start_line": start + 1,
+                "comment": struct_comment,
+                "groups": groups,
+                "unregistered": unregistered,
+            }
+        )
+    return structures
+
+
+def parse_measure_config_keys(root: Path) -> list[str]:
+    """configs/measure.toml 中 [measure.rests] 的直接键（对应 RestThresholds::global）。"""
+    path = root / MEASURE_CONFIG_REL
+    keys: list[str] = []
+    section: str | None = None
+    for raw in read_text(path).splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        header = re.fullmatch(r"\[([^\]]+)\]", line)
+        if header:
+            section = header.group(1)
+            continue
+        if section == "measure.rests" and "=" in line:
+            keys.append(line.split("=", 1)[0].strip())
+    return keys
+
+
+def measure_records(root: Path) -> dict[str, Any]:
+    """构造 measure 阈值结构/组/字段记录（不含 evidence/owner 等人工/派生字段）。"""
+    parsed = parse_measure_structures(root)
+    rest_config_keys = parse_measure_config_keys(root)
+    rest_global_keys = {
+        key["key"]
+        for structure in parsed
+        if structure["structure"] == "RestThresholds"
+        for group in structure["groups"]
+        if group["group"] == "global"
+        for key in group["keys"]
+    }
+    unknown_config = sorted(set(rest_config_keys) - rest_global_keys)
+    if unknown_config:
+        raise ValueError(f"{MEASURE_CONFIG_REL} [measure.rests] 含未知键: {unknown_config}")
+    missing_config = sorted(rest_global_keys - set(rest_config_keys))
+    if missing_config:
+        raise ValueError(
+            f"{MEASURE_CONFIG_REL} [measure.rests] 缺 RestThresholds::global 键: {missing_config}"
+        )
+    structures_out: list[dict[str, Any]] = []
+    groups_out: list[dict[str, Any]] = []
+    rules_out: list[dict[str, Any]] = []
+    unregistered_out: list[dict[str, Any]] = []
+    per_structure: dict[str, dict[str, int]] = {}
+    per_group: dict[str, int] = {}
+    for structure in parsed:
+        name = structure["structure"]
+        sid = structure["id"]
+        structure_id = f"cal.mst.{sid}"
+        structure_rules = 0
+        structure_exposed = 0
+        unregistered_out.extend(structure["unregistered"])
+        for group in structure["groups"]:
+            gid = group["group"]
+            is_root = bool(group["root"])
+            group_rule_id = (
+                f"cal.mt.group.{sid}" if is_root else f"cal.mt.group.{sid}.{gid}"
+            )
+            group_symbol = (
+                f"measure::{name}" if is_root else f"measure::{name}::{gid}"
+            )
+            group_keys = group["keys"]
+            group_exposed = 0
+            for key in group_keys:
+                config_key = None
+                if (
+                    name == "RestThresholds"
+                    and gid == "global"
+                    and key["key"] in rest_config_keys
+                ):
+                    config_key = f"measure.rests.{key['key']}"
+                rule_id = (
+                    f"cal.mt.{sid}.{key['key']}"
+                    if is_root
+                    else f"cal.mt.{sid}.{gid}.{key['key']}"
+                )
+                rule_symbol = (
+                    f"measure::{name}::{key['key']}"
+                    if is_root
+                    else f"measure::{name}::{gid}::{key['key']}"
+                )
+                if config_key is not None:
+                    group_exposed += 1
+                rules_out.append(
+                    {
+                        "rule_id": rule_id,
+                        "kind": "measure_threshold_key",
+                        "layer": "measure",
+                        "structure": name,
+                        "structure_id": structure_id,
+                        "group": gid,
+                        "group_rule_id": group_rule_id,
+                        "key": key["key"],
+                        "symbol": rule_symbol,
+                        "source": f"{MEASURE_SOURCE}:{key['line']}",
+                        "type": key["type"],
+                        "default": key["value"],
+                        "unit": key["unit"],
+                        "config_key": config_key,
+                        "comment": key["comment"],
+                    }
+                )
+                structure_rules += 1
+            structure_exposed += group_exposed
+            groups_out.append(
+                {
+                    "rule_id": group_rule_id,
+                    "kind": "measure_threshold_group",
+                    "layer": "measure",
+                    "structure": name,
+                    "structure_id": structure_id,
+                    "group": gid,
+                    "key_count": len(group_keys),
+                    "config_exposed": group_exposed > 0,
+                    "symbol": group_symbol,
+                    "source": f"{MEASURE_SOURCE}:{group['line']}",
+                    "comment": group["comment"],
+                }
+            )
+            group_key = sid if is_root else f"{sid}.{gid}"
+            per_group[group_key] = per_group.get(group_key, 0) + len(group_keys)
+        per_structure[name] = {"groups": len(structure["groups"]), "keys": structure_rules}
+        structures_out.append(
+            {
+                "structure_id": structure_id,
+                "structure": name,
+                "symbol": f"measure::{name}",
+                "layer": "measure",
+                "kind": structure["kind"],
+                "source": f"{MEASURE_SOURCE}:{structure['start_line']}",
+                "comment": structure["comment"],
+                "group_count": len(structure["groups"]),
+                "field_count": structure_rules,
+                "config_exposed_keys": structure_exposed,
+                "unregistered_members": len(structure["unregistered"]),
+            }
+        )
+    caliber = {
+        "source": f"{MEASURE_SOURCE}（AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds）",
+        "parser": (
+            "4 空格嵌套 `struct Group {` 内 8 空格 `type key{value};` 标量字段；"
+            "AuditOptions 根级 4 空格标量单键成组；默认值解析 double/int/bool"
+        ),
+        "structures": len(structures_out),
+        "groups": len(groups_out),
+        "keys": len(rules_out),
+        "config_exposed_keys": len(rest_config_keys),
+        "config_source": f"{MEASURE_CONFIG_REL} [measure.rests]",
+        "per_structure": per_structure,
+        "per_group": per_group,
+        "unregistered_members": len(unregistered_out),
+        "unregistered_values": sum(
+            int(item["values"])
+            for item in unregistered_out
+            if isinstance(item.get("values"), int)
+        ),
+        "unit_unrecorded": sum(
+            1 for rule in rules_out if rule["unit"] == UNIT_UNRECORDED
+        ),
+    }
+    return {
+        "structures": structures_out,
+        "groups": groups_out,
+        "rules": rules_out,
+        "unregistered": unregistered_out,
+        "caliber": caliber,
+    }
+
+
+def measure_rule_lines(measure: dict[str, Any]) -> dict[str, dict[int, list[str]]]:
+    """measure 阈值字段/组声明行 → rule_id（供样本引用保守映射）。"""
+    mapping: dict[str, dict[int, list[str]]] = {}
+    for entry in list(measure["groups"]) + list(measure["rules"]):
+        file_part, line_part = entry["source"].rsplit(":", 1)
+        mapping.setdefault(file_part, {}).setdefault(int(line_part), []).append(entry["rule_id"])
+    return mapping
+
+
+# ---------------------------------------------------------------------------
 # 扫描范围、constexpr 与样本引用
 # ---------------------------------------------------------------------------
 def scan_files(root: Path) -> list[Path]:
@@ -423,8 +924,13 @@ def _constexpr_value(
     return value, end, comment
 
 
-def _numeric_value(raw: str, type_name: str) -> int | float:
+def _numeric_value(raw: str, type_name: str) -> Any:
     text = raw.strip()
+    if text.startswith("{") and text.endswith("}"):
+        inner = text[1:-1].strip()
+        if not inner:
+            return []
+        return [_numeric_value(part, type_name) for part in inner.split(",")]
     if type_name in {"int", "int64_t", "std::size_t"}:
         return int(text, 0)
     if re.fullmatch(r"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?[fFlL]?", text):
@@ -624,19 +1130,22 @@ def _map_sample_line(
         if following in file_exempt:
             return [], "unmapped", "注释块紧随 constexpr 豁免项（非阈值候选）"
         if rel.startswith("include/"):
-            return [], "unmapped", "api.hpp 注释：非阈值键或 out-of-scope Options 字段"
+            return [], "unmapped", "api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明）"
         if not file_rules:
             return [], "unmapped", "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
         return [], "unmapped", "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     if rel.startswith("include/"):
-        return [], "unmapped", "api.hpp 注释：非阈值键或 out-of-scope Options 字段"
+        return [], "unmapped", "api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明）"
     if not file_rules:
         return [], "unmapped", "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     return [], "unmapped", "样本引用位于函数体/结构体字段注释，未绑定 constexpr 规则"
 
 
 def collect_sample_references(
-    root: Path, rules: list[dict[str, Any]], exemptions: list[dict[str, Any]]
+    root: Path,
+    rules: list[dict[str, Any]],
+    exemptions: list[dict[str, Any]],
+    extra_rule_lines: dict[str, dict[int, list[str]]] | None = None,
 ) -> dict[str, Any]:
     rule_lines: dict[str, dict[int, list[str]]] = {}
     exempt_lines: dict[str, dict[int, list[str]]] = {}
@@ -648,6 +1157,10 @@ def collect_sample_references(
         exempt_lines.setdefault(file_part, {}).setdefault(int(line_part), []).append(
             exemption["rule_id"]
         )
+    if extra_rule_lines:
+        for file_part, per_line in extra_rule_lines.items():
+            for line_no, rule_ids in per_line.items():
+                rule_lines.setdefault(file_part, {}).setdefault(line_no, []).extend(rule_ids)
     references: list[dict[str, Any]] = []
     per_layer: Counter[str] = Counter()
     unmapped_reasons: Counter[str] = Counter()
@@ -721,72 +1234,43 @@ def collect_sample_references(
 
 
 # ---------------------------------------------------------------------------
-# out-of-scope：measure 层的阈值型结构（已盘点、未登记）
+# out-of-scope：仍未纳入可校验阈值规则的项（C4 第二阶段后只剩明确部分覆盖项）
 # ---------------------------------------------------------------------------
-def _struct_shape(lines: list[str], name: str) -> dict[str, Any]:
-    start = lines.index(f"struct {name} {{")
-    end = next(i for i in range(start + 1, len(lines)) if lines[i] == "};")
-    groups: list[tuple[str, int]] = []
-    for index in range(start + 1, end):
-        match = re.match(r"^    struct (\w+) \{", lines[index])
-        if not match:
-            continue
-        cursor = index + 1
-        count = 0
-        while not lines[cursor].startswith("    }"):
-            if re.match(r"^        (?:double|int|bool|float)\s+\w+\s*\{", lines[cursor]):
-                count += 1
-            cursor += 1
-        groups.append((match.group(1), count))
-    scalar = sum(
-        1
-        for index in range(start + 1, end)
-        if re.match(r"^    (?:double|int|bool|float)\s+\w+\s*\{", lines[index])
-    )
-    return {"start": start + 1, "end": end + 1, "groups": groups, "scalar_fields": scalar}
-
-
-def parse_out_of_scope(root: Path) -> dict[str, Any]:
-    rel = "include/aiaomr/measure/api.hpp"
-    lines = read_text(root / rel).splitlines()
+def parse_out_of_scope(
+    root: Path, measure: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    measure = measure if measure is not None else measure_records(root)
     items: list[dict[str, Any]] = []
-    for name, kind in (
-        ("AuditOptions", "options_with_thresholds"),
-        ("StaffSymbolOptions", "options_with_thresholds"),
-        ("RestThresholds", "thresholds"),
-        ("MeasureThresholds", "thresholds"),
-    ):
-        shape = _struct_shape(lines, name)
-        item: dict[str, Any] = {
-            "symbol": f"measure::{name}",
-            "kind": kind,
-            "source": f"{rel}:{shape['start']}",
-            "groups": len(shape["groups"]),
-            "fields": shape["scalar_fields"] + sum(count for _g, count in shape["groups"]),
-            "group_keys": {group: count for group, count in shape["groups"]},
-        }
-        if name == "RestThresholds":
-            spec = _struct_shape(lines, "RestTypeSpec")
-            body = lines[shape["start"] - 1:shape["end"]]
-            rows = sum(1 for line in body if "RestTypeSpec{" in line)
-            item["type_spec_rows"] = rows
-            item["type_spec_fields"] = spec["scalar_fields"]
-            item["type_spec_values"] = rows * spec["scalar_fields"]
-        items.append(item)
+    for entry in measure["unregistered"]:
+        items.append(
+            {
+                "symbol": entry["symbol"],
+                "kind": entry["kind"],
+                "source": entry["source"],
+                "rows": entry.get("rows"),
+                "row_fields": entry.get("row_fields"),
+                "values": entry.get("values"),
+                "detail": entry["reason"],
+            }
+        )
     return {
         "reason": (
-            "本阶段 thresholds 口径冻结为 SkeletonThresholds（与 tools/check_spec_counts.py 一致）；"
-            "以下 measure 阈值型结构已盘点但未登记/未校验，留待 C4 第二阶段扩展口径。"
+            "C4 第二阶段已把 measure 的 4 个阈值型结构可解析标量默认值纳入 registry"
+            "（§5；skeleton thresholds 口径仍独立，不改 check_spec_counts 的 114/8）。"
+            "以下项仍不在可校验阈值规则覆盖内或为部分覆盖，如实列出："
         ),
         "items": items,
         "not_covered": [
-            "measure 阈值型结构（见 items；含 StaffSymbolOptions 的样本引用，未映射 rule_id）",
+            (
+                "RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值（见 items；"
+                "只登记 global 9 键；行号→休止类型映射在 rest_config.cpp，未迁入 registry）"
+            ),
             "B6 rescue budget / 决策 trace 的命中统计与消融（由 B6 产出，本阶段不登记）",
             (
                 "正负样本分布 p25/median、选择方法、owner 未填：源码注释只有零散实测数字"
                 "（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造"
             ),
-            "ctest health 接入：cmake/Health.cmake 由 root 决定，本阶段未改",
+            "ctest health：已接入 `health_calibration_registry`（cmake/Health.cmake；默认 WARN 不 fail）",
         ],
     }
 
@@ -838,7 +1322,13 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
     """从当前树生成完整 registry；existing 仅用于保留人工字段（见文件头）。"""
     old_rules: dict[str, dict[str, Any]] = {}
     if existing:
-        for section in ("threshold_groups", "threshold_rules", "constexpr_rules"):
+        for section in (
+            "threshold_groups",
+            "threshold_rules",
+            "measure_threshold_groups",
+            "measure_threshold_rules",
+            "constexpr_rules",
+        ):
             for old in existing.get(section, []):
                 if isinstance(old, dict) and old.get("rule_id"):
                     old_rules[old["rule_id"]] = old
@@ -921,7 +1411,12 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
     constexpr_result = collect_constexpr(root)
     constexpr_rules = constexpr_result["rules"]
     exemptions = constexpr_result["exemptions"]
-    sample_result = collect_sample_references(root, constexpr_rules, exemptions)
+    measure = measure_records(root)
+    measure_groups = measure["groups"]
+    measure_rules = measure["rules"]
+    sample_result = collect_sample_references(
+        root, constexpr_rules, exemptions, measure_rule_lines(measure)
+    )
     references = sample_result["references"]
 
     references_by_rule: dict[str, list[dict[str, Any]]] = {}
@@ -940,13 +1435,36 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         _with_evidence(rule, evidence)
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
+    for rule in measure_rules + measure_groups:
+        mapped = references_by_rule.get(rule["rule_id"], [])
+        is_group = rule["kind"] == "measure_threshold_group"
+        if mapped:
+            samples = sorted(
+                {name for reference in mapped for name in reference["sample_names"]}
+            )
+            evidence = _comment_evidence(samples)
+        else:
+            evidence = _empty_evidence(
+                EVIDENCE_REASON_NONE_MEASURE_GROUP
+                if is_group
+                else EVIDENCE_REASON_NONE_MEASURE
+            )
+        rule["evidence"] = evidence
+        rule["selection_method"] = SELECTION_METHOD_UNRECORDED
+        rule["owner"] = OWNER_UNASSIGNED
+        rule["effective_date"] = EFFECTIVE_DATE
+        rule["code_introduced_date"] = CODE_INTRODUCED_DATE
+        rule["repro"] = REPRO_CHECK
+        rule["status"] = STATUS_BY_EVIDENCE[evidence["status"]]
+        _merge_existing(rule, old_rules.get(rule["rule_id"]))
+        rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
     for rule in threshold_rules + threshold_groups:
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
 
     counts = constexpr_result["counts"]
     sample_counts = sample_result["counts"]
-    out_of_scope = parse_out_of_scope(root)
+    out_of_scope = parse_out_of_scope(root, measure)
     caliber = {
         "caliber_version": CALIBER_VERSION,
         "snapshot_date": SNAPSHOT_DATE,
@@ -973,6 +1491,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "config_options": len(config_options),
             "config_keys_total": len(config_options) + exposed_count,
         },
+        "measure_thresholds": measure["caliber"],
         "constexpr": {
             "scope": (
                 "src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、"
@@ -1000,18 +1519,22 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         "caliber_version": CALIBER_VERSION,
         "snapshot_date": SNAPSHOT_DATE,
         "description": (
-            "C4 第一阶段阈值/constexpr/样本引用校准 registry。数据/文档，不参与判定；"
-            "阈值数值与算法未改动。机器校验：tools/check_calibration_registry.py。"
+            "C4 第一/二阶段阈值/constexpr/样本引用校准 registry（含 measure 系 "
+            "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 125 个"
+            "可解析标量默认值）。数据/文档，不参与判定；阈值数值与算法未改动。"
+            "机器校验：tools/check_calibration_registry.py。"
         ),
         "source_of_truth": {
             "thresholds": f"{THRESHOLD_SOURCE}::{THRESHOLD_SYMBOL}",
+            "measure_thresholds": f"{MEASURE_SOURCE}（4 个阈值型结构）",
+            "measure_config": f"{MEASURE_CONFIG_REL} [measure.rests]",
             "constexpr": "src 生产源码 + include/aiaomr/*/api.hpp",
             "sample_references": "src 生产源码 + include/aiaomr/*/api.hpp 注释/常量行",
             "spec_numbers": "docs/spec/skeleton_spec.md + tools/check_spec_counts.py",
             "human_doc": "docs/spec/calibration_registry.md",
         },
         "field_notes": {
-            "rule_id": "全局唯一；threshold 组=cal.th.group.<g>，键=cal.th.<g>.<key>，constexpr=cal.ce.<module>.<name>，豁免=cal.ex.<module>.<name>（同文件重名加 .occN）",
+            "rule_id": "全局唯一；threshold 组=cal.th.group.<g>，键=cal.th.<g>.<key>；measure 结构=cal.mst.<sid>，组=cal.mt.group.<sid>[.<group>]，字段=cal.mt.<sid>[.<group>].<key>；constexpr=cal.ce.<module>.<name>；豁免=cal.ex.<module>.<name>（同文件重名加 .occN）",
             "effective_date": "本条 registry 记录登记生效日期（首次登记日）；不是阈值首次引入日期",
             "code_introduced_date": "阈值/常量在代码中的首次引入日期；未考据时 unrecorded",
             "unit": "deg=谱线间距像素；deg^2=deg 平方；px=页/裁片像素；ratio=无量纲比例；score=0..1 分数；count=个；unrecorded=源码未标明、未推断",
@@ -1025,6 +1548,10 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
         "caliber": caliber,
         "threshold_groups": threshold_groups,
         "threshold_rules": threshold_rules,
+        "measure_structures": measure["structures"],
+        "measure_threshold_groups": measure_groups,
+        "measure_threshold_rules": measure_rules,
+        "measure_unregistered": measure["unregistered"],
         "constexpr_rules": constexpr_rules,
         "constexpr_exemptions": exemptions,
         "sample_references": references,
@@ -1050,6 +1577,9 @@ def build_inventory(root: Path) -> dict[str, Any]:
         "snapshot_date": SNAPSHOT_DATE,
         "baseline_20261214": registry["caliber"]["baseline_20261214"],
         "thresholds": registry["caliber"]["thresholds"],
+        "measure_thresholds": registry["caliber"]["measure_thresholds"],
+        "measure_structures": registry["measure_structures"],
+        "measure_unregistered": registry["measure_unregistered"],
         "constexpr": registry["caliber"]["constexpr"],
         "sample_references": registry["caliber"]["sample_references"],
         "out_of_scope": registry["out_of_scope"],
@@ -1065,6 +1595,10 @@ def _md_cell(value: Any) -> str:
 
 
 def _fmt_number(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(_fmt_number(item) for item in value) + "]"
     if isinstance(value, float):
         return repr(value)
     return str(value)
@@ -1093,21 +1627,28 @@ def _table(headers: list[str], rows: list[list[Any]]) -> list[str]:
 def render_markdown(registry: dict[str, Any]) -> str:
     caliber = registry["caliber"]
     thr = caliber["thresholds"]
+    mthr = caliber["measure_thresholds"]
     ce = caliber["constexpr"]
     samples = caliber["sample_references"]
     groups = registry["threshold_groups"]
     rules = registry["threshold_rules"]
+    mstructures = registry["measure_structures"]
+    mgroups = registry["measure_threshold_groups"]
+    mrules = registry["measure_threshold_rules"]
+    munregistered = registry["measure_unregistered"]
     ce_rules = registry["constexpr_rules"]
     exemptions = registry["constexpr_exemptions"]
     references = registry["sample_references"]
     out = registry["out_of_scope"]
-    status_counts = Counter(rule["status"] for rule in rules + ce_rules)
-    evidence_counts = Counter(rule["evidence"]["status"] for rule in rules + ce_rules)
+    evidence_rules = rules + mrules + ce_rules
+    status_counts = Counter(rule["status"] for rule in evidence_rules)
+    evidence_counts = Counter(rule["evidence"]["status"] for rule in evidence_rules)
     units_unrecorded = sum(1 for rule in ce_rules if rule["unit"] == UNIT_UNRECORDED)
+    measure_unrecorded = sum(1 for rule in mrules if rule["unit"] == UNIT_UNRECORDED)
     lines: list[str] = []
     add = lines.append
 
-    add("# 阈值校准 registry（C4 第一阶段）")
+    add("# 阈值校准 registry（C4 第一阶段 + measure 系第二阶段）")
     add("")
     add("> 机器可读：`tools/calibration_registry.json`；本文件由 "
         "`python tools/calibration_registry.py --render` 生成，请勿手改。")
@@ -1116,9 +1657,15 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     add("## 1. 当前覆盖（真实计数）")
     add("")
-    add(f"- thresholds：{thr['groups']}/{thr['groups']} 组、{thr['keys']}/{thr['keys']} 键已登记"
-        f"（与 `tools/check_spec_counts.py` 同口径；{thr['config_exposed_keys']} 键在 "
+    add(f"- thresholds（skeleton）：{thr['groups']}/{thr['groups']} 组、{thr['keys']}/{thr['keys']} "
+        f"键已登记（与 `tools/check_spec_counts.py` 同口径；{thr['config_exposed_keys']} 键在 "
         f"`configs/skeleton.toml` 可配，{thr['internal_keys']} 键为层内常量）。")
+    add(f"- measure 阈值结构（第二阶段）：{mthr['structures']}/{mthr['structures']} 结构、"
+        f"{mthr['groups']}/{mthr['groups']} 组、{mthr['keys']}/{mthr['keys']} 字段已登记"
+        f"（可解析标量默认值；{mthr['config_exposed_keys']} 键经 `configs/measure.toml` "
+        f"`[measure.rests]` 可配，{mthr['keys'] - mthr['config_exposed_keys']} 键为结构默认值）；"
+        f"`RestThresholds::types` 的 {mthr['unregistered_values']} 个位置聚合值未登记（§5.5/§8）；"
+        f"unit=`unrecorded` {measure_unrecorded} 键（不编造单位，§2.2）。")
     add(f"- constexpr：扫描 {ce['occurrences']} 条声明 / {ce['unique_names']} 个唯一名；"
         f"登记阈值候选 {ce['registered_occurrences']} 条（{ce['registered_unique_names']} 名），"
         f"豁免 {ce['exempt_occurrences']} 条（格式不变量 "
@@ -1130,10 +1677,13 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{samples['api_only_lines']}；含样本名 {samples['sample_name_lines']} 行 = src "
         f"{samples['sample_name_src_only_lines']} + api "
         f"{samples['sample_name_api_only_lines']}）；"
-        f"映射 {samples['mapped_lines']} 行 → {samples['mapped_rule_count']} 条规则；未映射 "
-        f"{samples['unmapped_lines']} 行（原因见 §6）。")
+        f"映射 {samples['mapped_lines']} 行 → {samples['mapped_rule_count']} 条规则"
+        "（constexpr + measure 阈值字段/组）；未映射 "
+        f"{samples['unmapped_lines']} 行（原因见 §7）。")
     add(f"- 证据：measured {evidence_counts.get('measured', 0)} / comment_only "
-        f"{evidence_counts.get('comment_only', 0)} / none {evidence_counts.get('none', 0)}；"
+        f"{evidence_counts.get('comment_only', 0)} / none {evidence_counts.get('none', 0)}"
+        f"（skeleton {thr['keys']} + measure {mthr['keys']} + constexpr "
+        f"{ce['registered_occurrences']} = {len(evidence_rules)} 条规则；组级记录不计入）；"
         "结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/"
         "计算脚本未固定），未整理成可复核分布，不编造。")
     add(f"- status：calibrated {status_counts.get('calibrated', 0)} / comment_evidence "
@@ -1141,12 +1691,12 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{status_counts.get('uncalibrated', 0)}；owner 全部 `{OWNER_UNASSIGNED}`，"
         f"`effective_date` 为登记生效日，阈值最初引入日期未考据"
         f"（`code_introduced_date={CODE_INTRODUCED_DATE}`）。")
-    add("- 未覆盖 / 下一阶段：measure 阈值型结构（§7）、B6 rescue budget/trace、provenance "
-        "补齐、checker 接入 ctest health（`cmake/Health.cmake` 由 root 决定，本阶段未改）。")
+    add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
+        "budget/trace、provenance 补齐；checker 已接入 ctest health（`health_calibration_registry`）。")
     add("")
     add("## 2. 冻结口径")
     add("")
-    add("### 2.1 thresholds")
+    add("### 2.1 thresholds（SkeletonThresholds）")
     add("")
     add(f"`{THRESHOLD_SOURCE}::{THRESHOLD_SYMBOL}` 内 4 空格缩进 `struct Group {{` 与 8 空格缩进 "
         "`type key{value};` 字段；与 `tools/check_spec_counts.py::count_threshold_fields` 同"
@@ -1155,9 +1705,30 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "`_glyphs/_accidentals`→count；当前 114 键全部可推断。")
     add("")
     add("阈值归属按计划 §8 D6：算法阈值保留 `api.hpp` 默认值（仅 22 键经 `configs/skeleton.toml` "
-        "暴露），registry 只登记/校验 provenance，不承载运行值、不改配置面。")
+        "暴露），registry 只登记/校验 provenance，不承载运行值、不改配置面。`check_spec_counts.py` "
+        "仍只统计 SkeletonThresholds 的 114/8，不混入 measure 结构。")
     add("")
-    add("### 2.2 constexpr")
+    add("### 2.2 measure 阈值结构（C4 第二阶段）")
+    add("")
+    add(f"源码：`{MEASURE_SOURCE}` 的 4 个阈值型结构——`AuditOptions`（根级 1 标量，单键成组）、"
+        "`StaffSymbolOptions`（8 嵌套组 / 95 字段）、`RestThresholds`（global 1 组 / 9 字段）、"
+        "`MeasureThresholds`（4 组 / 20 字段）。解析规则：4 空格嵌套 `struct Group {` 内 8 空格 "
+        "`type key{value};` 标量字段；根级 4 空格标量单键成组；只解析 `double/int/bool` 默认值"
+        "（`{...}` 内字面量），不执行 C++ 表达式。")
+    add("")
+    add("单位推断（不编造）：先按后缀 `_deg2`→deg^2、`_deg`→deg、`_px`→px、`_ratio/_tol`→ratio；"
+        "无后缀时按字段名明确语义或源码注释已写明的比例/计数——`overlap/coverage/aspect/fill/"
+        "fraction/tolerance`→ratio；`accept_min/margin_min/score_min`→score；`max_layers/"
+        "max_dots_per_note`→count；`slope_tol/thickness_cv_max/outer_ring_scale/"
+        "outer_ring_white_min/off_staff_min_evidence`→ratio（注释：放大倍数/白像素比例/实心墨"
+        "占比）。仍无依据的 `compact_templates`（bool 开关）与 `precision_min` 记 `unrecorded`。")
+    add("")
+    add("配置：仅 `RestThresholds::global` 的 9 键由 `configs/measure.toml` `[measure.rests]` 读取"
+        "（`load_rest_options`），`config_key=measure.rests.<key>` 并逐键校验；其余 116 键为结构"
+        "默认值，当前不由 TOML 覆盖。`load_rest_options` 还支持 `[measure.rests.types.<kind>]`，"
+        "但本阶段未登记 types 位置值（§5.5）。")
+    add("")
+    add("### 2.3 constexpr")
     add("")
     add(f"扫描范围：{ce['scope']}。")
     add("")
@@ -1167,18 +1738,21 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{ce['api_only']['unique_names']} 名；另有 {ce['excluded_non_numeric_lines']} 行"
         "非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本"
         "数值口径内，未登记）。自动分类：先按显式豁免表排除"
-        "格式/几何不变量、运行限制与哨兵/数值保护常量（§5.2），其余数值型 `k*` 常量一律登记为"
-        "阈值候选（§5.1）；数值类型但值不可解析会报错而非静默跳过。"
+        "格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 "
+        "`int kX[]{...}` 数组字面量，`default` 为数组）一律登记为"
+        "阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。"
         f"登记规则中 unit 可推断 {len(ce_rules) - units_unrecorded} 条、"
         f"`unrecorded` {units_unrecorded} 条（不编造单位）。")
     add("")
-    add("### 2.3 样本引用")
+    add("### 2.4 样本引用")
     add("")
     add(f"同一扫描范围匹配 `{samples['pattern']}` 的行，共 {samples['lines']} 行。"
-        "映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明 → 该"
-        "规则；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释）。")
+        "映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 "
+        "measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组"
+        "注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，"
+        "不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。")
     add("")
-    add("### 2.4 与 2026-12-14 审计快照对比")
+    add("### 2.5 与 2026-12-14 审计快照对比")
     add("")
     baseline = caliber["baseline_20261214"]
     recalculation = baseline["current_src_only_recalc"]
@@ -1190,16 +1764,17 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`"
         f"（+{ce['api_only']['occurrences']} constexpr、+{samples['api_only_lines']} 样本引用），"
         "故为 " + f"{ce['occurrences']}/{samples['lines']}；thresholds 沿用 "
-        "`check_spec_counts.py` 的 SkeletonThresholds 口径，不混入 measure 的 Options/"
-        "Thresholds 结构。")
+        "`check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5"
+        "（4 结构 / 14 组 / 125 字段），不混入 114/8。")
     add("")
     add("## 3. 字段与状态")
     add("")
     add("字段语义以 registry 顶层 `field_notes` 为准；要点：")
     add("")
-    add("- `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`、"
-        "constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 "
-        "`.occN`）。")
+    add("- `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure "
+        "结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 "
+        "`cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 "
+        "`cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。")
     add("- `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry "
         "回写代码）。")
     add("- `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，"
@@ -1242,7 +1817,82 @@ def render_markdown(registry: dict[str, Any]) -> str:
         lines.extend(_table(["rule_id", "key", "default", "unit", "config_key", "source", "说明"],
                             rows))
         add("")
-    add("## 5. constexpr 自动分类")
+    add("## 5. measure 阈值结构（C4 第二阶段：4 结构 / 14 组 / 125 字段）")
+    add("")
+    add(f"源码：`{MEASURE_SOURCE}`。只登记可解析标量默认值与 `RestThresholds::global` 的 9 个 "
+        "`[measure.rests]` 配置键；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5）。"
+        "组级规则不计入证据计数（§1）；字段级与组级 `evidence` 均如实记录注释映射。")
+    add("")
+    structure_rows = [
+        [
+            f"`measure::{item['structure']}`",
+            item["kind"],
+            item["group_count"],
+            item["field_count"],
+            item["config_exposed_keys"],
+            item["unregistered_members"],
+            item["source"].rsplit("/", 1)[-1],
+        ]
+        for item in mstructures
+    ]
+    lines.extend(_table(["structure", "kind", "groups", "fields", "config_exposed", "unregistered",
+                         "source"], structure_rows))
+    add("")
+    for section_index, structure in enumerate(mstructures, 1):
+        structure_id = structure["structure_id"]
+        structure_groups = [g for g in mgroups if g["structure_id"] == structure_id]
+        structure_rules = [r for r in mrules if r["structure_id"] == structure_id]
+        add(f"### 5.{section_index} {structure['structure']}（{structure['group_count']} 组 / "
+            f"{structure['field_count']} 字段）")
+        add("")
+        add(f"结构记录 `{structure['structure_id']}`（{structure['source']}；"
+            f"kind={structure['kind']}）。"
+            + (f"说明：{structure['comment']}" if structure["comment"] else ""))
+        add("")
+        for group_index, group in enumerate(structure_groups, 1):
+            add(f"#### 5.{section_index}.{group_index} {group['group']}（{group['key_count']} 键，"
+                f"{'TOML 可配' if group['config_exposed'] else '层内常量'}）")
+            add("")
+            add(f"组规则 `{group['rule_id']}`（{group['source']}；"
+                f"evidence={_fmt_evidence(group['evidence'])}）。"
+                + (f"说明：{group['comment']}" if group["comment"] else ""))
+            add("")
+            group_rules = [r for r in structure_rules if r["group_rule_id"] == group["rule_id"]]
+            rows = [
+                [
+                    f"`{rule['rule_id']}`",
+                    f"`{rule['key']}`",
+                    _fmt_number(rule["default"]),
+                    rule["unit"],
+                    f"`{rule['config_key']}`" if rule["config_key"] else "—",
+                    rule["source"].rsplit("/", 1)[-1],
+                    rule["comment"] or "—",
+                ]
+                for rule in group_rules
+            ]
+            lines.extend(_table(["rule_id", "key", "default", "unit", "config_key", "source", "说明"],
+                                rows))
+            add("")
+        extra_unregistered = [
+            item for item in munregistered if item["structure_id"] == structure_id
+        ]
+        if extra_unregistered:
+            symbols = ", ".join(f"`{item['symbol']}`" for item in extra_unregistered)
+            add(f"> {structure['structure']} 另有 {len(extra_unregistered)} 个未登记成员（{symbols}），"
+                "原因与位置值见 §5.5。")
+            add("")
+    add("### 5.5 未登记的位置聚合值")
+    add("")
+    for item in munregistered:
+        if item["kind"] == "positional_aggregate_array":
+            detail = (f"{item['rows']}×{item['row_fields']}={item['values']} 个位置值；"
+                      f"元素字段（按声明顺序）：{', '.join(item['spec_fields'])}")
+        else:
+            detail = f"源码：`{item.get('text') or '—'}`"
+        add(f"- `{item['symbol']}`（{item['kind']}，{item['source']}）：{detail}。"
+            f"原因：{item['reason']}")
+    add("")
+    add("## 6. constexpr 自动分类")
     add("")
     by_layer_occ = ce["occurrences_by_layer"]
     layer_rows = []
@@ -1259,16 +1909,16 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     add("> `api` = `include/aiaomr/*/api.hpp`（本阶段只纳入 2 条 constexpr，均为豁免项）。")
     add("")
-    add(f"### 5.1 已登记阈值候选（{len(ce_rules)} 条）")
+    add(f"### 6.1 已登记阈值候选（{len(ce_rules)} 条）")
     add("")
     add("默认单位按名字后缀推断；`unrecorded` 表示源码未标明单位（未编造）。"
-        "证据只来自 §6 的注释映射。")
+        "证据只来自 §7 的注释映射。")
     add("")
     for layer in [name for name in SRC_LAYERS] + ["api"]:
         layer_rules = [rule for rule in ce_rules if rule["layer"] == layer]
         if not layer_rules:
             continue
-        add(f"#### 5.1 {layer}（{len(layer_rules)} 条）")
+        add(f"#### 6.1 {layer}（{len(layer_rules)} 条）")
         add("")
         rows = [
             [
@@ -1282,13 +1932,13 @@ def render_markdown(registry: dict[str, Any]) -> str:
         ]
         lines.extend(_table(["rule_id", "default", "unit", "source", "evidence"], rows))
         add("")
-    add(f"### 5.2 豁免（{len(exemptions)} 条）")
+    add(f"### 6.2 豁免（{len(exemptions)} 条）")
     add("")
     add("豁免由脚本内显式名字表分类；`reason` 逐条记录（未登记为阈值候选，不参与阈值校验）。")
     add("")
     for category in ("format_invariant", "operational_limit", "sentinel_or_guard"):
         category_rules = [item for item in exemptions if item["category"] == category]
-        add(f"#### 5.2.{('format_invariant', 'operational_limit', 'sentinel_or_guard').index(category) + 1} "
+        add(f"#### 6.2.{('format_invariant', 'operational_limit', 'sentinel_or_guard').index(category) + 1} "
             f"{category}（{len(category_rules)} 条）")
         add("")
         rows = [
@@ -1302,7 +1952,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         ]
         lines.extend(_table(["rule_id", "value", "source", "reason"], rows))
         add("")
-    add(f"## 6. 样本引用映射（{len(references)} 行）")
+    add(f"## 7. 样本引用映射（{len(references)} 行）")
     add("")
     reason_rows = [
         [reason, count] for reason, count in samples["unmapped_reason_counts"].items()
@@ -1330,39 +1980,33 @@ def render_markdown(registry: dict[str, Any]) -> str:
         )
     lines.extend(_table(["id", "source", "sample_names", "tags", "mapping / reason"], rows))
     add("")
-    add("## 7. 未覆盖 / 豁免 / 风险")
+    add("## 8. 未覆盖 / 豁免 / 风险")
     add("")
     add(out["reason"])
     add("")
-    items = out["items"]
-    rows = []
-    for item in items:
-        extra_text = ""
-        if item["symbol"].endswith("RestThresholds"):
-            extra_text = f"{item['type_spec_rows']}×{item['type_spec_fields']}="
-            extra_text += f"{item['type_spec_values']} RestTypeSpec values"
-        rows.append(
-            [
-                f"`{item['symbol']}`",
-                item["kind"],
-                item["groups"],
-                item["fields"],
-                extra_text or "—",
-                item["source"],
-            ]
+    item_rows = []
+    for item in out["items"]:
+        extra = "—"
+        if item.get("values") is not None:
+            extra = f"{item['rows']}×{item['row_fields']}={item['values']}"
+        item_rows.append(
+            [f"`{item['symbol']}`", item["kind"], extra, item["detail"], item["source"]]
         )
-    lines.extend(_table(["symbol", "kind", "groups", "fields", "extra", "source"], rows))
-    add("")
+    if item_rows:
+        lines.extend(_table(["symbol", "kind", "值", "说明", "source"], item_rows))
+        add("")
     add("未覆盖/限制：")
     add("")
     for note in out["not_covered"]:
         add(f"- {note}")
-    add("- registry 是 2026-12-16 快照：`api.hpp` 阈值/constexpr 或源码样本引用变化都会让 "
-        "checker 报 drift，需重跑 `--build`；并行改动期间以合并后的树重建为准。")
-    add("- 自动分类只按名字与显式豁免表，不判断规则语义；`comment_only` 证据不等于标定成立。")
+    add("- registry 是 2026-12-16 快照：`include/aiaomr/skeleton/api.hpp`、"
+        "`include/aiaomr/measure/api.hpp`、`configs/measure.toml`、constexpr 或源码样本引用变化"
+        "都会让 checker 报 drift，需重跑 `--build`；并行改动期间以合并后的树重建为准。")
+    add("- 自动分类只按名字与显式豁免表，不判断规则语义；measure 单位按后缀/字段名/注释推断，"
+        "`unrecorded` 不编造；`comment_only` 证据不等于标定成立。")
     add("- 回滚：registry/脚本/文档均为离线数据与工具，不参与运行判定；删除本组文件不影响运行时。")
     add("")
-    add("## 8. 复现与校验")
+    add("## 9. 复现与校验")
     add("")
     add("```powershell")
     add("python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json")
@@ -1374,9 +2018,9 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("```")
     add("")
     add("`check_calibration_registry.py` 退出码：0 通过（缺 provenance 只 warn；`--strict-evidence` "
-        "则 fail）；1 校验失败；2 环境/解析错误。当前未接入 ctest health；建议 root 在 "
-        "`cmake/Health.cmake` 增加 `aiaomr_add_health_test(health_calibration_registry "
-        "tools/check_calibration_registry.py)`（合并后树稳定时）。")
+        "则 fail）；1 校验失败；2 环境/解析错误。已接入 ctest health："
+        "`aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py)`；"
+        "默认 WARN 不使 ctest 失败，`--strict-evidence` 不接入。")
     add("")
     return "\n".join(lines)
 
@@ -1394,11 +2038,13 @@ def dump_json(data: dict[str, Any]) -> str:
 
 def inventory_summary(inventory: dict[str, Any]) -> str:
     thr = inventory["thresholds"]
+    mthr = inventory["measure_thresholds"]
     ce = inventory["constexpr"]
     samples = inventory["sample_references"]
     out = inventory["out_of_scope"]
     oos = ", ".join(
-        f"{item['symbol'].split('::')[-1]} groups={item['groups']} fields={item['fields']}"
+        f"{item['symbol'].split('::')[-1]} kind={item['kind']} "
+        f"rows={item.get('rows')} values={item.get('values')}"
         for item in out["items"]
     )
     return "\n".join(
@@ -1406,6 +2052,13 @@ def inventory_summary(inventory: dict[str, Any]) -> str:
             (
                 f"thresholds: groups={thr['groups']} keys={thr['keys']} "
                 f"config_exposed={thr['config_exposed_keys']} internal={thr['internal_keys']}"
+            ),
+            (
+                f"measure_thresholds: structures={mthr['structures']} groups={mthr['groups']} "
+                f"keys={mthr['keys']} config_exposed={mthr['config_exposed_keys']} "
+                f"unregistered_members={mthr['unregistered_members']} "
+                f"unregistered_values={mthr['unregistered_values']} "
+                f"unit_unrecorded={mthr['unit_unrecorded']}"
             ),
             (
                 f"constexpr: occurrences={ce['occurrences']} unique_names={ce['unique_names']} "
@@ -1458,6 +2111,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"wrote {registry_path} and {md_path}")
             inventory = {
                 "thresholds": registry["caliber"]["thresholds"],
+                "measure_thresholds": registry["caliber"]["measure_thresholds"],
                 "constexpr": registry["caliber"]["constexpr"],
                 "sample_references": registry["caliber"]["sample_references"],
                 "out_of_scope": registry["out_of_scope"],

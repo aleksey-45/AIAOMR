@@ -880,35 +880,50 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 结果：hanabi staff 全对（heads 303/303、extra 0、bars 69/69），assessment 9/9 pass；P 各单元
   数值不变。教训：多小节休止/印刷号乱码的语料不能靠“读号+补号”建立 truth 映射。
 
-## 阈值校准 registry（C4 第一阶段，2026-12-16）
+## 阈值校准 registry（C4 第一阶段 + measure 系第二阶段，2026-12-16）
 
 - 目的与边界：按 `docs/plan/20261214_architecture_algorithm_plan.md` C4 先冻结统计口径并登记
   阈值/样本引用的 provenance；**不改阈值/算法/判定**，registry 是离线数据/文档，不参与运行。
-  机器可读 `tools/calibration_registry.json`；人读 `docs/spec/calibration_registry.md`
-  （由 `tools/calibration_registry.py --render` 生成）；校验 `tools/check_calibration_registry.py`。
-- 冻结口径（`c4.1-2026-12-16`）：
-  - thresholds：`SkeletonThresholds` 8 组 / 114 键，与 `tools/check_spec_counts.py` 同解析
-    （4 空格 struct 组 + 8 空格字段；22 键 TOML 可配 + 92 层内常量）；registry 114/114 键、
-    8/8 组已登记，值/类型/单位（键名后缀推断）/`config_key` 与
-    `include/aiaomr/skeleton/api.hpp` 双向校验。
+  第一阶段登记 SkeletonThresholds/constexpr/样本引用；第二阶段把 measure 的 4 个阈值型结构
+  可解析标量默认值纳入（schema 2）。机器可读 `tools/calibration_registry.json`；人读
+  `docs/spec/calibration_registry.md`（由 `tools/calibration_registry.py --render` 生成）；
+  校验 `tools/check_calibration_registry.py`。
+- 冻结口径（`c4.2-2026-12-16`）：
+  - thresholds（skeleton）：`SkeletonThresholds` 8 组 / 114 键，与
+    `tools/check_spec_counts.py` 同解析（4 空格 struct 组 + 8 空格字段；22 键 TOML 可配 +
+    92 层内常量）；registry 114/114 键、8/8 组已登记，值/类型/单位（键名后缀推断）/
+    `config_key` 与 `include/aiaomr/skeleton/api.hpp` 双向校验。`check_spec_counts.py` 口径
+    保持 114/8 不变，measure 结构单独计数。
+  - measure 阈值结构（第二阶段）：`include/aiaomr/measure/api.hpp` 的 4 结构 / 14 组 /
+    125 字段全部登记并与源码双向校验——`AuditOptions` 1 字段（根级标量单键成组）、
+    `StaffSymbolOptions` 8 组/95 字段、`RestThresholds` global 1 组/9 字段、
+    `MeasureThresholds` 4 组/20 字段；默认值解析 `double/int/bool` 字面量；单位按后缀/
+    字段名/注释推断（123 条可推断、2 条 `unrecorded`：bool 开关 `compact_templates` 与
+    无依据的 `precision_min`，不编造）；仅 `RestThresholds::global` 9 键映射
+    `configs/measure.toml` `[measure.rests]`，其余 116 键为结构默认值；`RestThresholds::types`
+    7×12=84 个位置聚合值未建立行号→类型映射，明确列为 `measure_unregistered`/`out_of_scope`
+    （不编造、不静默丢；行变化由快照检出）。
   - constexpr：7 个 src 生产层（排除 tests 与生成模板）+ `include/aiaomr/*/api.hpp` 的非
-    `//` 注释行共 282 条声明 / 267 唯一名；登记阈值候选 198 条（191 名）；按显式名字表豁免
+    `//` 注释行共 284 条声明 / 269 唯一名；登记阈值候选 200 条（193 名；含 `int kX[]{...}`
+    整型数组字面量 `kGeometryThresholds`/`kRescueSkewThresholds`，`default` 记数组）；按显式名字表豁免
     84 条（格式/几何不变量 36、运行限制 44、哨兵/数值保护 4），未分类 0；另有 76 行非数值
     constexpr（`const char*` rule_id、`std::array`/`string_view` 等）不在数值口径内、未登记。
   - 样本引用：同范围 136 行（src 119 + api 17；含样本名 40 行 = src 33 + api 7）；保守映射
-    21 行 → 19 条 constexpr 规则（注释块只映射其后第一条声明），未映射 115 行逐行给原因。
-- 证据现状：thresholds/constexpr 共 312 条规则中 `calibrated=0`、`comment_evidence=19`、
-  `uncalibrated=293`；`owner=unassigned`、`selection_method=unrecorded` 全部待补。源码注释里
-  的零散实测数字（如 head 的 p25/med）未整理成可复核分布，**未编造 p25/median**；checker
-  对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
-- 未覆盖（如实登记，不冒充完成）：`measure` 阈值型结构不在 114/8 口径内——
-  `StaffSymbolOptions` 8 组/95 字段、`RestThresholds` 1 组/9 字段 + 7×12=`RestTypeSpec`
-  值、`MeasureThresholds` 4 组/20 字段、`AuditOptions` 1 字段（`out_of_scope`；其中 api 头的
-  样本引用未映射 rule_id）；B6 rescue budget/trace 与 C3 分布标定待后续接入。
+    27 行 → 23 条规则（constexpr 21 行→19 条 + measure 字段/组 6 行→4 条；注释块只映射其后
+    第一条声明），未映射 109 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 11 行
+    保持 unmapped）。
+- 证据现状：skeleton 114 + measure 125 + constexpr 200 共 439 条规则中 `calibrated=0`、
+  `comment_evidence=22`（constexpr 19 + measure 字段 3）、`uncalibrated=417`；
+  `owner=unassigned`、`selection_method=unrecorded` 全部待补（measure 组级记录另 14 条，不计入
+  规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
+  **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
+- 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
+  9 键）；B6 rescue budget/trace 与 C3 分布标定待后续接入；`check_calibration_registry.py`
+  尚未接入 `cmake/Health.cmake`（由 root 决定）。
 - 复现：`python tools/check_calibration_registry.py --verbose`（当前 exit 0）；
   `python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json`（只读口径）；
-  `python tools/calibration_registry.py --build`（源码变动后重建快照）；
+  `python tools/calibration_registry.py --build`（源码/measure api/measure.toml 变动后重建）；
   `.venv\Scripts\python.exe -m pytest tools/tests -q`；`python tools/check_spec_counts.py`。
 - 风险：registry 是 2026-12-16 快照（并行 B6/P2-8 若改 api/源码，checker 会报 drift，合并后
-  重跑 `--build`）；自动分类按名字 + 显式豁免表，不判断规则语义；`comment_only` 不等于已
-  标定；checker 尚未接入 `cmake/Health.cmake`（由 root 决定；建议合并稳定后加 health 测试）。
+  重跑 `--build`）；自动分类按名字 + 显式豁免表，不判断规则语义；measure 单位靠后缀/字段名/
+  注释推断，`unrecorded` 不编造；`comment_only` 不等于已标定。

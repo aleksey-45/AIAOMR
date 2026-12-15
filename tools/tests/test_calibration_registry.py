@@ -62,7 +62,13 @@ def _run_mutated(
 
 
 def _rule(registry: dict[str, Any], rule_id: str) -> dict[str, Any]:
-    for section in ("threshold_rules", "constexpr_rules", "threshold_groups"):
+    for section in (
+        "threshold_rules",
+        "measure_threshold_rules",
+        "constexpr_rules",
+        "threshold_groups",
+        "measure_threshold_groups",
+    ):
         for rule in registry[section]:
             if rule["rule_id"] == rule_id:
                 return rule
@@ -76,6 +82,7 @@ def _copy_data_root(tmp_path: Path) -> Path:
     shutil.copytree(REPO_ROOT / "include", root / "include")
     (root / "configs").mkdir(parents=True)
     shutil.copy2(REPO_ROOT / "configs" / "skeleton.toml", root / "configs" / "skeleton.toml")
+    shutil.copy2(REPO_ROOT / "configs" / "measure.toml", root / "configs" / "measure.toml")
     (root / "docs" / "spec").mkdir(parents=True)
     for name in ("skeleton_spec.md", "calibration_registry.md"):
         shutil.copy2(REPO_ROOT / "docs" / "spec" / name, root / "docs" / "spec" / name)
@@ -92,8 +99,13 @@ def test_current_tree_passes_with_warnings_only() -> None:
     assert proc.returncode == 0, proc.stdout + proc.stderr
     out = proc.stdout
     assert "thresholds: 8 groups / 114 keys (config_exposed=22)" in out
+    assert (
+        "measure_thresholds: 4 structures / 14 groups / 125 keys "
+        "(config_exposed=9, unregistered=1 member/84 values)"
+    ) in out
     assert "check_spec_counts: thresholds=114 groups=8 config_options=2 runtime_only=3 keys=24" in out
     inventory = cr.build_inventory(REPO_ROOT)
+    mthr = inventory["measure_thresholds"]
     ce = inventory["constexpr"]
     samples = inventory["sample_references"]
     assert (
@@ -104,17 +116,23 @@ def test_current_tree_passes_with_warnings_only() -> None:
         f"sample_refs: {samples['lines']} lines; mapped={samples['mapped_lines']} "
         f"({samples['mapped_rule_count']} rules); unmapped={samples['unmapped_lines']}"
     ) in out
-    total_rules = inventory["thresholds"]["keys"] + ce["registered_occurrences"]
+    total_rules = (
+        inventory["thresholds"]["keys"] + mthr["keys"] + ce["registered_occurrences"]
+    )
     assert f"WARN {total_rules}/{total_rules} 条规则缺 measured 分布" in out
+    assert "PASS: calibration registry 覆盖 thresholds 8/8 groups、114/114 keys；measure " \
+        "4/4 structures、14/14 groups、125/125 keys" in out
     assert "PASS: calibration registry" in out
 
 
-def test_strict_evidence_fails_on_current_phase1_registry() -> None:
+def test_strict_evidence_fails_on_current_registry() -> None:
     proc = _run(TOOLS_DIR / "check_calibration_registry.py", "--strict-evidence")
     assert proc.returncode == 1
+    inventory = cr.build_inventory(REPO_ROOT)
     total_rules = (
-        cr.build_inventory(REPO_ROOT)["thresholds"]["keys"]
-        + cr.build_inventory(REPO_ROOT)["constexpr"]["registered_occurrences"]
+        inventory["thresholds"]["keys"]
+        + inventory["measure_thresholds"]["keys"]
+        + inventory["constexpr"]["registered_occurrences"]
     )
     assert f"FAIL --strict-evidence: {total_rules} 条规则缺 measured 分布" in proc.stdout
 
@@ -142,6 +160,24 @@ def test_inventory_is_reproducible_and_reconciles() -> None:
     assert inventory["thresholds"]["keys"] == len(names) == 114
     assert inventory["thresholds"]["config_exposed_keys"] == 22
     assert inventory["thresholds"]["internal_keys"] == 92
+    mthr = inventory["measure_thresholds"]
+    assert mthr["structures"] == 4
+    assert mthr["groups"] == 14
+    assert mthr["keys"] == 125
+    assert mthr["config_exposed_keys"] == 9
+    assert mthr["per_structure"] == {
+        "AuditOptions": {"groups": 1, "keys": 1},
+        "StaffSymbolOptions": {"groups": 8, "keys": 95},
+        "RestThresholds": {"groups": 1, "keys": 9},
+        "MeasureThresholds": {"groups": 4, "keys": 20},
+    }
+    assert mthr["unregistered_members"] == 1
+    assert mthr["unregistered_values"] == 84
+    assert mthr["unit_unrecorded"] == 2
+    assert len(inventory["measure_structures"]) == 4
+    assert [item["symbol"] for item in inventory["measure_unregistered"]] == [
+        "measure::RestThresholds::types"
+    ]
     ce = inventory["constexpr"]
     assert ce["unclassified"] == 0
     assert ce["occurrences"] == ce["registered_occurrences"] + ce["exempt_occurrences"]
@@ -401,3 +437,333 @@ def test_sample_comment_change_in_source_is_caught(tmp_path: Path) -> None:
 def test_registry_rule_ids_follow_naming_contract(rule_id: str, key: str) -> None:
     registry = _registry()
     assert _rule(registry, f"cal.{rule_id}")["key"] == key
+
+
+# ---- C4 第二阶段：measure 阈值结构 ----
+
+
+def test_measure_structs_are_parsed_with_expected_shape() -> None:
+    parsed = cr.parse_measure_structures(REPO_ROOT)
+    by_name = {item["structure"]: item for item in parsed}
+    assert set(by_name) == {
+        "AuditOptions",
+        "StaffSymbolOptions",
+        "RestThresholds",
+        "MeasureThresholds",
+    }
+    assert [(g["group"], len(g["keys"])) for g in by_name["StaffSymbolOptions"]["groups"]] == [
+        ("noteheads", 9),
+        ("stems", 10),
+        ("beams", 22),
+        ("flags", 2),
+        ("slides", 12),
+        ("connectors", 11),
+        ("accidentals", 16),
+        ("dots", 13),
+    ]
+    assert [g["group"] for g in by_name["RestThresholds"]["groups"]] == ["global"]
+    assert [(g["group"], len(g["keys"])) for g in by_name["MeasureThresholds"]["groups"]] == [
+        ("tab_digits", 10),
+        ("tab_slides", 7),
+        ("glyphs", 2),
+        ("columns", 1),
+    ]
+    assert [g["group"] for g in by_name["AuditOptions"]["groups"]] == ["audit_options"]
+    total_keys = sum(len(g["keys"]) for item in parsed for g in item["groups"])
+    assert total_keys == 125
+    assert [u["member"] for u in by_name["RestThresholds"]["unregistered"]] == ["types"]
+    audit = by_name["AuditOptions"]["groups"][0]["keys"][0]
+    assert audit["key"] == "min_uncovered_ratio"
+    assert audit["value"] == 0.06 and audit["unit"] == "ratio"
+    dots = by_name["StaffSymbolOptions"]["groups"][-1]["keys"]
+    assert [key["key"] for key in dots][-1] == "max_dots_per_note"
+
+
+def test_measure_rule_ids_defaults_units_and_config_keys() -> None:
+    registry = _registry()
+    audit = _rule(registry, "cal.mt.audit_options.min_uncovered_ratio")
+    assert audit["kind"] == "measure_threshold_key"
+    assert audit["structure"] == "AuditOptions"
+    assert audit["default"] == 0.06
+    assert audit["unit"] == "ratio"
+    assert audit["source"] == "include/aiaomr/measure/api.hpp:363"
+    assert audit["config_key"] is None
+    beam = _rule(registry, "cal.mt.staff_symbols.beams.thickness_max_deg")
+    assert beam["default"] == 0.8 and beam["unit"] == "deg"
+    assert beam["evidence"]["status"] == "comment_only"
+    assert beam["evidence"]["samples"] == ["yuai"]
+    compact = _rule(registry, "cal.mt.staff_symbols.noteheads.compact_templates")
+    assert compact["default"] is False and compact["unit"] == "unrecorded"
+    layers = _rule(registry, "cal.mt.staff_symbols.beams.max_layers")
+    assert layers["default"] == 3 and layers["type"] == "int" and layers["unit"] == "count"
+    area = _rule(registry, "cal.mt.measure_thresholds.tab_digits.block_min_area_deg2")
+    assert area["unit"] == "deg^2"
+    rest = _rule(registry, "cal.mt.rest_thresholds.global.band_pad_deg")
+    assert rest["config_key"] == "measure.rests.band_pad_deg"
+    assert rest["unit"] == "deg"
+    group = _rule(registry, "cal.mt.group.staff_symbols.beams")
+    assert group["kind"] == "measure_threshold_group"
+    assert group["key_count"] == 22
+    assert group["source"] == "include/aiaomr/measure/api.hpp:410"
+    for rule in registry["measure_threshold_rules"]:
+        if rule["group_rule_id"] == "cal.mt.group.rest_thresholds.global":
+            assert rule["config_key"] == f"measure.rests.{rule['key']}"
+        else:
+            assert rule["config_key"] is None
+
+
+def test_measure_rest_types_are_listed_not_silently_dropped() -> None:
+    registry = _registry()
+    assert len(registry["measure_unregistered"]) == 1
+    entry = registry["measure_unregistered"][0]
+    assert entry["symbol"] == "measure::RestThresholds::types"
+    assert entry["kind"] == "positional_aggregate_array"
+    assert entry["source"] == "include/aiaomr/measure/api.hpp:571"
+    assert (entry["rows"], entry["row_fields"], entry["values"]) == (7, 12, 84)
+    assert entry["spec"] == "RestTypeSpec"
+    assert len(entry["spec_fields"]) == 12
+    out = registry["out_of_scope"]
+    assert [item["symbol"] for item in out["items"]] == ["measure::RestThresholds::types"]
+    assert out["items"][0]["values"] == 84
+    assert all("StaffSymbolOptions" not in note for note in out["not_covered"])
+
+
+def test_measure_sample_comments_map_only_to_attached_rules() -> None:
+    registry = _registry()
+    refs = {
+        ref["line"]: ref
+        for ref in registry["sample_references"]
+        if ref["file"] == "include/aiaomr/measure/api.hpp"
+    }
+    assert refs[416]["mapped_rule_ids"] == ["cal.mt.staff_symbols.beams.thickness_max_deg"]
+    assert refs[416]["mapping"] == "attached_comment"
+    assert refs[467]["mapped_rule_ids"] == ["cal.mt.group.staff_symbols.connectors"]
+    assert refs[481]["mapped_rule_ids"] == ["cal.mt.staff_symbols.connectors.max_point_step_deg"]
+    assert refs[539]["mapping"] == "unmapped"
+    assert refs[539]["unmapped_reason"] == (
+        "api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明）"
+    )
+    beam = _rule(registry, "cal.mt.staff_symbols.beams.thickness_max_deg")
+    assert beam["evidence"] == {
+        "status": "comment_only",
+        "samples": ["yuai"],
+        "distribution": None,
+        "reason": cr.EVIDENCE_REASON_COMMENT_CONSTEXPR,
+    }
+    connector_group = _rule(registry, "cal.mt.group.staff_symbols.connectors")
+    assert connector_group["evidence"]["status"] == "comment_only"
+    assert connector_group["evidence"]["samples"] == ["staff_gallery"]
+    step = _rule(registry, "cal.mt.staff_symbols.connectors.max_point_step_deg")
+    assert step["evidence"]["samples"] == ["parade", "staff_gallery"]
+    for rule in registry["measure_threshold_rules"]:
+        if rule["evidence"]["status"] == "none":
+            assert rule["evidence"]["distribution"] is None
+            assert rule["evidence"]["samples"] == []
+
+
+def test_measure_rebuild_preserves_manual_fields(tmp_path: Path) -> None:
+    loaded = _registry()
+    data = copy.deepcopy(loaded)
+    rule = _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")
+    rule["evidence"] = {
+        "status": "measured",
+        "samples": ["yuai"],
+        "distribution": {"p25": 0.7, "median": 0.8, "n_pos": 8, "n_neg": 9},
+        "reason": "unit-test synthetic manual evidence",
+    }
+    rule["status"] = "calibrated"
+    rule["owner"] = "measure-owner"
+    plain = _write_registry(tmp_path, data)
+    rebuilt = cr.build_registry(REPO_ROOT, existing=json.loads(plain.read_text(encoding="utf-8")))
+    rebuilt_rule = _rule(rebuilt, "cal.mt.staff_symbols.beams.thickness_max_deg")
+    assert rebuilt_rule["evidence"] == rule["evidence"]
+    assert rebuilt_rule["status"] == "calibrated"
+    assert rebuilt_rule["owner"] == "measure-owner"
+    assert rebuilt_rule["default"] == 0.8
+
+
+def test_measure_missing_field_fails_coverage(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        data["measure_threshold_rules"] = [
+            rule
+            for rule in data["measure_threshold_rules"]
+            if rule["rule_id"] != "cal.mt.staff_symbols.dots.max_dots_per_note"
+        ]
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any("measure 字段未覆盖 1 个" in message for message in failures), failures
+    assert any(
+        "cal.mt.staff_symbols.dots.max_dots_per_note" in message for message in failures
+    ), failures
+
+
+def test_measure_missing_group_fails_coverage(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        data["measure_threshold_groups"] = [
+            group
+            for group in data["measure_threshold_groups"]
+            if group["rule_id"] != "cal.mt.group.measure_thresholds.columns"
+        ]
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any(
+        "measure 组未覆盖 1 个: ['cal.mt.group.measure_thresholds.columns']" in message
+        for message in failures
+    ), failures
+
+
+def test_measure_field_default_mismatch_fails(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")["default"] = 0.81
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any("default=0.81 与源码 0.8 不一致" in message for message in failures), failures
+
+
+def test_measure_field_unit_mismatch_fails(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        _rule(data, "cal.mt.audit_options.min_uncovered_ratio")["unit"] = "px"
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any("unit='px' 应为 'ratio'" in message for message in failures), failures
+
+
+def test_measure_group_key_count_drift_fails(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        _rule(data, "cal.mt.group.staff_symbols.beams")["key_count"] = 21
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any(
+        "measure 组 cal.mt.group.staff_symbols.beams: key_count=21 应为 22" in message
+        for message in failures
+    ), failures
+
+
+def test_measure_structure_and_unregistered_snapshot_drift_fails(tmp_path: Path) -> None:
+    def mutate_structure(data: dict[str, Any]) -> None:
+        data["measure_structures"][1]["field_count"] = 94
+
+    failures, _, _ = _run_mutated(tmp_path, mutate_structure)
+    assert any("measure_structures 与当前 measure/api.hpp 漂移" in message for message in failures)
+
+    def mutate_unregistered(data: dict[str, Any]) -> None:
+        data["measure_unregistered"][0]["values"] = 83
+
+    failures, _, _ = _run_mutated(tmp_path, mutate_unregistered)
+    assert any(
+        "measure_unregistered 与当前 measure/api.hpp 漂移" in message for message in failures
+    ), failures
+
+
+def test_measure_caliber_and_out_of_scope_drift_fails(tmp_path: Path) -> None:
+    def mutate_caliber(data: dict[str, Any]) -> None:
+        data["caliber"]["measure_thresholds"]["keys"] = 124
+
+    failures, _, _ = _run_mutated(tmp_path, mutate_caliber)
+    assert any("caliber.measure_thresholds" in message for message in failures), failures
+
+    def mutate_out(data: dict[str, Any]) -> None:
+        data["out_of_scope"]["items"][0]["values"] = 83
+
+    failures, _, _ = _run_mutated(tmp_path, mutate_out)
+    assert any("out_of_scope 与当前 measure/api.hpp 漂移" in message for message in failures)
+
+
+def test_measure_evidence_cross_check_fails_when_samples_drift(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")["evidence"]["samples"] = []
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any("comment_only samples=[]" in message for message in failures), failures
+
+
+def test_measure_source_default_change_is_caught(tmp_path: Path) -> None:
+    root = _copy_data_root(tmp_path)
+    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
+    text = api.read_text(encoding="utf-8")
+    assert "double min_uncovered_ratio{0.06};" in text
+    api.write_text(
+        text.replace(
+            "double min_uncovered_ratio{0.06};", "double min_uncovered_ratio{0.07};", 1
+        ),
+        encoding="utf-8",
+    )
+    failures, _, _ = checker.run_checks(root)
+    assert any("default=0.06 与源码 0.07 不一致" in message for message in failures), failures
+
+
+def test_measure_added_field_is_caught(tmp_path: Path) -> None:
+    root = _copy_data_root(tmp_path)
+    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
+    text = api.read_text(encoding="utf-8")
+    anchor = "        int max_dots_per_note{2};\n"
+    assert anchor in text
+    api.write_text(
+        text.replace(anchor, anchor + "        double new_dot_gap_deg{0.1};\n", 1),
+        encoding="utf-8",
+    )
+    failures, _, _ = checker.run_checks(root)
+    assert any("measure 字段未覆盖 1 个" in message for message in failures), failures
+    assert any(
+        "cal.mt.staff_symbols.dots.new_dot_gap_deg" in message for message in failures
+    ), failures
+
+
+def test_measure_rest_toml_key_removed_is_caught(tmp_path: Path) -> None:
+    root = _copy_data_root(tmp_path)
+    config = root / "configs" / "measure.toml"
+    lines = config.read_text(encoding="utf-8").splitlines()
+    kept = [line for line in lines if not line.strip().startswith("tab_pad_deg")]
+    assert len(kept) == len(lines) - 1
+    config.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    failures, _, _ = checker.run_checks(root)
+    assert any(
+        "measure 阈值结构解析失败" in message and "tab_pad_deg" in message
+        for message in failures
+    ), failures
+
+
+def test_measure_rest_type_rows_change_is_caught(tmp_path: Path) -> None:
+    root = _copy_data_root(tmp_path)
+    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
+    text = api.read_text(encoding="utf-8")
+    anchor = "        RestTypeSpec{0.7, 1.8, 2.0, 3.6, 0.20, 0.65, 1.0, 4.5, 0.20, 3.85, 4, 4},\n"
+    assert anchor in text
+    api.write_text(text.replace(anchor, anchor + "        RestTypeSpec{},\n", 1), encoding="utf-8")
+    failures, _, _ = checker.run_checks(root)
+    assert any("measure 阈值结构解析失败" in message for message in failures), failures
+    assert any("实际解析到 8 行" in message for message in failures), failures
+
+
+# ---- 并发源码引入的整型数组 constexpr：登记为数组 default，不静默跳过 ----
+
+
+def _array_constexpr_rules(registry: dict[str, Any]) -> list[dict[str, Any]]:
+    return [rule for rule in registry["constexpr_rules"] if isinstance(rule["default"], list)]
+
+
+def test_int_array_constexpr_registered_with_list_default() -> None:
+    registry = _registry()
+    array_rules = _array_constexpr_rules(registry)
+    if not array_rules:
+        pytest.skip("当前树没有整型数组 constexpr（由并发 purify 改动引入）")
+    parsed = cr.collect_constexpr(REPO_ROOT)
+    parsed_arrays = [
+        rule for rule in parsed["rules"] if isinstance(rule["default"], list)
+    ]
+    assert len(parsed_arrays) == len(array_rules)
+    for rule in array_rules:
+        assert rule["type"] == "int"
+        assert rule["default"] and all(isinstance(value, int) for value in rule["default"])
+        assert rule["unit"] in cr.UNITS
+        assert rule["evidence"]["distribution"] is None
+
+
+def test_int_array_constexpr_default_drift_fails(tmp_path: Path) -> None:
+    def mutate(data: dict[str, Any]) -> None:
+        array_rules = _array_constexpr_rules(data)
+        assert array_rules, "registry 缺少整型数组 constexpr（并发源码可能已变更）"
+        array_rules[0]["default"] = [*array_rules[0]["default"], 999]
+
+    failures, _, _ = _run_mutated(tmp_path, mutate)
+    assert any("与源码" in message and "不一致" in message for message in failures), failures
