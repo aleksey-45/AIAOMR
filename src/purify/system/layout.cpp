@@ -243,6 +243,9 @@ std::vector<ScoreSystem> build_systems(const GrayImage& page,
     // 和相邻系统并块，所以改用按线距自适应的分组；同时不能沿用“半系统”过滤：
     // 拼接页上的短带是被帧边切掉的真系统，要按 clipped_* 保留，否则整条丢掉小节。
     detect_params.drop_half_bands = false;
+    // 页底残区常只有一条短系统（如 staff_gallery 末行只占 58% 页宽），局部线距会因 gap
+    // 计数不足把 TAB 块误判成 staff，整条带被丢；布局路径允许复用全页线距重试。
+    detect_params.retry_short_bottom_band_with_page_spacing = true;
     const std::vector<SystemBand> bands =
         detect_system_bands_by_spacing(page, detect_params);
     if (bands.empty()) {

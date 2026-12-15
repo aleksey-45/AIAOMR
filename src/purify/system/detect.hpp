@@ -39,6 +39,10 @@ struct SystemDetectParams {
     int min_spacing_gap_count{3};           // 估 s 的直方图最小计数（staff 块 4 gap、TAB 块 3 gap）
     int staff_evidence_min_lines{5};        // 页内有 ≥5 线的 staff 候选才相信 1.0s 块是 staff
     int min_first_block_lines{3};           // 首块线数下限：页边 1–2 行残线不单独成系统
+    // 残区短带（最后一条带以下）局部线距估计失败时，是否复用全页线距重试：布局路径打开
+    // （页底短系统会因单系统 gap 计数不足被误分成 staff-only）；V 拼接保持 false，不改已
+    // 冻结的末行短带行为。
+    bool retry_short_bottom_band_with_page_spacing{false};
     // 布局路径的自适应灰度阈值（净化页线可能被缩放到 ~170–200，固定 170 会漏线）：
     // cut = clamp(p80 − offset, min, max)，与 skeleton 的 adaptive_cut 同口径。
     double layout_ink_percentile{0.80};

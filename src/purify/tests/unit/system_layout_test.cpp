@@ -36,6 +36,15 @@ void paint_line(GrayImage& gray, int y) {
     }
 }
 
+void paint_line_span(GrayImage& gray, int y, int x0, int x1) {
+    if (y < 0 || y >= gray.height) {
+        return;
+    }
+    for (int x = std::max(0, x0); x < std::min(gray.width, x1); ++x) {
+        gray.pixels[gray.index(x, y)] = 0;
+    }
+}
+
 // 400x400：五线在 60..140（线距 20），TAB 在 230..320（弦距 30）。
 // staff→TAB 间隔 90 = 4.5×线距，TAB 弦距 1.5×线距，与实测拼接页的 4.3–4.6×、1.5× 一致。
 GrayImage staff_tab_page() {
@@ -100,6 +109,31 @@ GrayImage tab_only_page() {
     GrayImage gray = blank(400, 300);
     for (int line = 0; line < 4; ++line) {
         paint_line(gray, 60 + line * 25);
+    }
+    return gray;
+}
+
+// 1000×2350：4 条全宽系统（staff 线距 29/30 交替、TAB 弦距 44/45、staff→TAB 102 px），
+// 页底第 5 条系统只占 58% 页宽（< 60% 固定线行比例）。与 staff_gallery page3 末行同构：
+// 全页检测会整行漏掉它，只能靠残区相对阈值找线；残区只有一条系统时局部 gap 直方图每个
+// 值只出现 1–2 次，间距会退化成 37，TAB 块被误判成 staff、整条带因缺 TAB 被丢。
+GrayImage short_bottom_band_page() {
+    GrayImage gray = blank(1000, 2350);
+    for (int system = 0; system < 4; ++system) {
+        const int base = 60 + system * 450;
+        for (const int offset : {0, 29, 59, 88, 118}) {
+            paint_line(gray, base + offset);
+        }
+        for (const int offset : {220, 264, 309, 353}) {
+            paint_line(gray, base + offset);
+        }
+    }
+    const int base = 1860;
+    for (const int offset : {0, 29, 59, 88, 118}) {
+        paint_line_span(gray, base + offset, 0, 580);
+    }
+    for (const int offset : {240, 284, 329, 373}) {
+        paint_line_span(gray, base + offset, 0, 580);
     }
     return gray;
 }
@@ -274,6 +308,29 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
         CHECK(system.rows[1].lines.size() == 4);
     }
     CHECK_FALSE(aiaomr::test_support::has_warning_code(declared_warnings, "declared_rows_not_found"));
+}
+
+TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify][system][layout]") {
+    // 修复前残区局部间距被估成 37：TAB 44/37≈1.20 落进 staff 容差（|ratio-1|≤0.25），
+    // 整条末行因缺 TAB 被丢，只剩 4 条全宽系统。
+    const GrayImage gray = short_bottom_band_page();
+    std::vector<PurifyWarning> warnings;
+    const auto systems =
+        build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
+    REQUIRE(systems.size() == 5);
+    for (const ScoreSystem& system : systems) {
+        CHECK(system.layout_inferred);
+        REQUIRE(system.rows.size() == 2);
+        CHECK(system.rows[0].kind == RowKind::kStaff);
+        CHECK(system.rows[0].lines.size() == 5);
+        CHECK(system.rows[1].kind == RowKind::kTab);
+        CHECK(system.rows[1].lines.size() == 4);
+    }
+    const ScoreSystem& last = systems.back();
+    CHECK(last.rows[0].lines == std::vector<float>{1860.0f, 1889.0f, 1919.0f, 1948.0f, 1978.0f});
+    CHECK(last.rows[1].lines == std::vector<float>{2100.0f, 2144.0f, 2189.0f, 2233.0f});
+    CHECK(last.deg == Catch::Approx(29.5f));
+    CHECK_FALSE(last.clipped_bottom);
 }
 
 TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify][system][layout]") {
