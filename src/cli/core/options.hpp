@@ -29,7 +29,8 @@ struct RunOptions {
     std::filesystem::path out;
     std::filesystem::path dump_dir;
     std::filesystem::path review_root;
-    std::filesystem::path config;
+    // --config 可重复；按给出顺序深合并覆盖默认 configs/*.toml（后给的优先）。
+    std::vector<std::filesystem::path> configs;
     std::string song;
     std::string review_name;
     std::string class_arg{"auto"};

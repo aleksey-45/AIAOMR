@@ -63,6 +63,25 @@ struct StreamCapture {
     StreamCapture& operator=(const StreamCapture&) = delete;
 };
 
+// CLI 从 cwd 的 configs/ 读取默认 TOML（缺文件即 E_CONFIG_ERROR）；ctest 的 cwd 在构建目录，
+// 这里显式切到仓库根（AIAOMR_CONFIGS_DIR 的父目录），测试结束恢复。
+class CwdGuard {
+  public:
+    explicit CwdGuard(const fs::path& next) : old_(fs::current_path()) {
+        std::error_code ignored;
+        fs::current_path(next, ignored);
+    }
+    ~CwdGuard() {
+        std::error_code ignored;
+        fs::current_path(old_, ignored);
+    }
+    CwdGuard(const CwdGuard&) = delete;
+    CwdGuard& operator=(const CwdGuard&) = delete;
+
+  private:
+    fs::path old_;
+};
+
 std::string read_text(const fs::path& path) {
     std::ifstream file(path, std::ios::binary);
     return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
@@ -71,6 +90,7 @@ std::string read_text(const fs::path& path) {
 // 走真实 run_cli 入口：--class P 跳过 AI、--rows staff,tab 声明行结构、--until purify 早退。
 int run_purify(const fs::path& input_png, const fs::path& out, const std::string& dump_level,
                const std::vector<std::string>& extra_args, std::string* stdout_text) {
+    CwdGuard cwd(fs::path(AIAOMR_CONFIGS_DIR).parent_path());
     std::vector<std::string> args{"aiaomr",       "run",        "--input", input_png.string(),
                                   "--out",        out.string(), "--class", "P",
                                   "--rows",       "staff,tab",  "--until", "purify",

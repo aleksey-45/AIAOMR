@@ -72,7 +72,7 @@ TEST_CASE("skeleton config: 嵌套子段优先于旧扁平键", "[skeleton][conf
     CHECK(options.value().thresholds.lines.line_spacing_tol == 0.3);
 }
 
-TEST_CASE("skeleton config: 坏类型回退默认值", "[skeleton][config]") {
+TEST_CASE("skeleton config: 坏类型返回 E_CONFIG_ERROR", "[skeleton][config]") {
     common::Json config = skeleton_config();
     common::Json& root = config["skeleton"];
     root["lines"]["line_spacing_tol"] = "loose";
@@ -80,30 +80,77 @@ TEST_CASE("skeleton config: 坏类型回退默认值", "[skeleton][config]") {
     root["max_pages"] = "many";
 
     const auto options = skeleton::load_options(config);
-    REQUIRE(options.ok());
-    const auto& t = options.value().thresholds;
-    CHECK(options.value().max_pages == 64);
-    CHECK(t.lines.line_spacing_tol == 0.25);
-    CHECK(t.crop.crop_margin_deg == 0.5);
+    REQUIRE_FALSE(options.ok());
+    CHECK(options.error().code == common::ErrorCode::kConfigError);
+    CHECK(options.error().message.find("expected ") != std::string::npos);
 }
 
-TEST_CASE("skeleton config: 未知键忽略且运行期选项不读配置", "[skeleton][config]") {
+TEST_CASE("skeleton config: 每个坏类型键都点名完整路径", "[skeleton][config]") {
+    SECTION("嵌套键") {
+        common::Json config = skeleton_config();
+        config["skeleton"]["lines"]["line_spacing_tol"] = "loose";
+        const auto options = skeleton::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("skeleton.lines.line_spacing_tol") != std::string::npos);
+        CHECK(options.error().message.find("expected number") != std::string::npos);
+    }
+    SECTION("顶层 option") {
+        common::Json config = skeleton_config();
+        config["skeleton"]["max_pages"] = "many";
+        const auto options = skeleton::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("skeleton.max_pages") != std::string::npos);
+        CHECK(options.error().message.find("expected integer") != std::string::npos);
+    }
+    SECTION("旧扁平阈值键") {
+        common::Json config = skeleton_config();
+        config["skeleton"]["line_spacing_tol"] = "loose";
+        const auto options = skeleton::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("skeleton.line_spacing_tol") != std::string::npos);
+    }
+}
+
+TEST_CASE("skeleton config: 未知键返回 E_CONFIG_ERROR", "[skeleton][config]") {
     common::Json config = skeleton_config();
     common::Json& root = config["skeleton"];
     root["made_up_threshold"] = 42;
-    root["lines"]["made_up_lines_threshold"] = 1;
-    root["keep_crop_sub_images"] = false;
 
     const auto options = skeleton::load_options(config);
-    REQUIRE(options.ok());
-    CHECK(options.value().thresholds == skeleton::SkeletonThresholds{});
-    CHECK(options.value().keep_crop_sub_images);
+    REQUIRE_FALSE(options.ok());
+    CHECK(options.error().code == common::ErrorCode::kConfigError);
+    CHECK(options.error().message.find("unknown config key: skeleton.made_up_threshold") !=
+          std::string::npos);
 }
 
-TEST_CASE("skeleton config: [skeleton] 不是 object → 全默认值", "[skeleton][config]") {
+TEST_CASE("skeleton config: 嵌套未知键/运行期选项名不是 TOML 键", "[skeleton][config]") {
+    SECTION("嵌套未知键") {
+        common::Json config = skeleton_config();
+        config["skeleton"]["lines"]["made_up_lines_threshold"] = 1;
+        const auto options = skeleton::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("skeleton.lines.made_up_lines_threshold") !=
+              std::string::npos);
+    }
+    SECTION("运行期选项不进 TOML") {
+        common::Json config = skeleton_config();
+        config["skeleton"]["keep_crop_sub_images"] = false;
+        const auto options = skeleton::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("skeleton.keep_crop_sub_images") != std::string::npos);
+    }
+}
+
+TEST_CASE("skeleton config: [skeleton] 不是 object → E_CONFIG_ERROR", "[skeleton][config]") {
     common::Json config = empty_config();
     config["skeleton"] = 42;
     const auto options = skeleton::load_options(config);
-    REQUIRE(options.ok());
-    CHECK(options.value() == skeleton::SkeletonOptions{});
+    REQUIRE_FALSE(options.ok());
+    CHECK(options.error().code == common::ErrorCode::kConfigError);
+    CHECK(options.error().message.find("config skeleton") != std::string::npos);
 }

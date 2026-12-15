@@ -1,18 +1,26 @@
 #pragma once
 
 #include <filesystem>
+#include <vector>
 
 #include "aiaomr/common/api.hpp"
 
 namespace aiaomr::cli {
 
-// 校验配置键：未知键/把子段写成标量返回 E_CONFIG_ERROR。键→options 的映射在各层
-// load_options；本函数只保证配置里没有消费方不认识的键（拼错不再静默回退默认值）。
+// 校验最终配置：根必须是 table，顶层段只允许 recognition/purify/skeleton/measure；各段内部
+// 的键清单与类型由对应层 loader（recognition/purify/skeleton/measure + measure.rests）校验，
+// CLI 不再维护第二份 schema。未知键/坏类型/未知段返回 E_CONFIG_ERROR。
 common::Result<void> validate_config(const common::Json& config);
 
-// 合并 configs/recognition.toml + configs/purify.toml + configs/skeleton.toml +
-// configs/measure.toml + 可选 --config；键→options 的映射在各层 load_options，
-// CLI 只负责定位、合并与未知键校验。
-common::Result<common::Json> load_merged_config(const std::filesystem::path& extra_config);
+// 深合并默认配置 + 追加 --config：默认按 recognition→purify→skeleton→measure 顺序加载
+// default_dir/<name>.toml（缺文件/坏 TOML 返回 E_CONFIG_ERROR）；extra_configs 按给出顺序
+// 递归深合并（table 逐键合并，标量/数组后者覆盖）。只校验最终合并结果。
+common::Result<common::Json>
+load_merged_config_from(const std::filesystem::path& default_dir,
+                        const std::vector<std::filesystem::path>& extra_configs);
+
+// 以 cwd 下 configs/ 为默认目录（CLI 需从仓库根运行，configs/*.toml 缺失即报错）。
+common::Result<common::Json>
+load_merged_config(const std::vector<std::filesystem::path>& extra_configs);
 
 }  // namespace aiaomr::cli

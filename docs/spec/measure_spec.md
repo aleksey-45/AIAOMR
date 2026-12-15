@@ -470,6 +470,12 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 面积单位 = deg²）。TAB 数字/滑音/模板/列合并阈值已内聚为算法常量，默认值在
 `include/aiaomr/measure/api.hpp`，不再从 TOML 覆盖。
 
+- 校验（`load_options` / `load_rest_options`）：缺段/缺键回退默认值；`[measure]` 顶层只允许
+  `rests`；`[measure.rests]` 允许下表 9 键与可选 `types`；`[measure.rests.types.<kind>]`
+  （`kind` = `whole`/`half`/`quarter`/`8th`/`16th`/`32nd`/`64th`）接受 `RestTypeSpec` 的
+  12 个字段（默认值见 `api.hpp`）。未知键/未知 kind/坏类型/非 table 段返回 `E_CONFIG_ERROR`，
+  不静默回退；CLI 的 `--config` 合并结果由这两个 loader 校验（无第二份 schema）。
+
 ### `[measure.rests]`
 
 | 键 | 默认值 | 说明 |

@@ -1,6 +1,7 @@
 # measure 层对外参数：只保留五线谱休止的几何带；TAB 数字/滑音/模板阈值已内聚为
 # 算法常量（见 include/aiaomr/measure/api.hpp 默认值），不再作为用户可配项。
-# 单位：五线间距 deg；面积 deg^2。缺键/坏类型回退默认值。
+# 单位：五线间距 deg；面积 deg^2。缺键回退默认值；未知键/坏类型报 E_CONFIG_ERROR
+# （[measure] 顶层只允许 rests；[measure.rests.types.<kind>] 可选，kind=whole/half/quarter/8th/16th/32nd/64th）。
 
 [measure]
 

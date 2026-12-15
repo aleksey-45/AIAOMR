@@ -1,4 +1,5 @@
 # 图像识别层参数。识别只判类别/乐器/版面，不读音符。
+# 键清单/校验在 src/recognition/config.cpp：缺键回退默认；未知键/坏类型报 E_CONFIG_ERROR。
 # 真实 VLM 连接信息只从环境变量读取，不写进仓库/配置/日志：
 #   AIAOMR_VLM_BASE_URL（默认 https://api.deepseek.com）
 #   AIAOMR_VLM_MODEL（默认 deepseek-chat）

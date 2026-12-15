@@ -39,11 +39,30 @@ TEST_CASE("load_options falls back to defaults", "[recognition][config]") {
     REQUIRE_FALSE(options.value().string_count_hint.has_value());
 }
 
-TEST_CASE("load_options ignores wrong types", "[recognition][config]") {
+TEST_CASE("load_options rejects wrong types", "[recognition][config]") {
     const Json config = Json::parse(R"({"recognition": {"max_side_px": "wide"}})");
     auto options = aiaomr::recognition::load_options(config);
-    REQUIRE(options.ok());
-    REQUIRE(options.value().max_side_px == 1600);
+    REQUIRE_FALSE(options.ok());
+    CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+    CHECK(options.error().message.find("recognition.max_side_px") != std::string::npos);
+    CHECK(options.error().message.find("expected integer") != std::string::npos);
+}
+
+TEST_CASE("load_options rejects unknown keys and non-table section", "[recognition][config]") {
+    SECTION("unknown key") {
+        const Json config = Json::parse(R"({"recognition": {"max_side": 800}})");
+        auto options = aiaomr::recognition::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("recognition.max_side") != std::string::npos);
+    }
+    SECTION("section written as scalar") {
+        const Json config = Json::parse(R"({"recognition": 3})");
+        auto options = aiaomr::recognition::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("recognition") != std::string::npos);
+    }
 }
 
 TEST_CASE("load_options does not accept string_count below 4", "[recognition][config]") {
@@ -60,13 +79,14 @@ TEST_CASE("load_options reads recognition.stub_path (P0-12)", "[recognition][con
     CHECK(options.value().stub_path == std::filesystem::path("fixtures/stub_dir"));
 }
 
-TEST_CASE("load_options leaves stub_path empty when missing or wrong type (P0-12)",
+TEST_CASE("load_options leaves stub_path empty when missing and rejects wrong type (P0-12)",
           "[recognition][config]") {
     auto missing = aiaomr::recognition::load_options(Json::object());
     REQUIRE(missing.ok());
     CHECK(missing.value().stub_path.empty());
     auto wrong_type =
         aiaomr::recognition::load_options(Json::parse(R"({"recognition": {"stub_path": 3}})"));
-    REQUIRE(wrong_type.ok());
-    CHECK(wrong_type.value().stub_path.empty());
+    REQUIRE_FALSE(wrong_type.ok());
+    CHECK(wrong_type.error().code == aiaomr::common::ErrorCode::kConfigError);
+    CHECK(wrong_type.error().message.find("recognition.stub_path") != std::string::npos);
 }

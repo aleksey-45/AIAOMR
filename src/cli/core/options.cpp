@@ -123,7 +123,10 @@ int run_cli(int argc, char** argv) {
     run->add_option("--stub-path", options.stub_path,
                     "stub replay input: response JSON file or fixture directory "
                     "(default: config [recognition] stub_path)");
-    run->add_option("--config", options.config, "extra TOML config");
+    run->add_option("--config", options.configs,
+                    "extra TOML config (repeatable; deep-merged in order over configs/*.toml; "
+                    "run from the repository root)")
+        ->expected(1, -1);
     run->add_option("--dump", options.dump_dir, "dump directory (default: <out>/dump)")
         ->expected(0, 1);
     run->add_flag("--review", options.review, "write manual review images");
@@ -150,9 +153,9 @@ int run_cli(int argc, char** argv) {
                   "purify: restack pages into score-only systems (implies --detect-systems)");
     run->add_option(
         "--input-max-side-px", options.input_max_side_px,
-        "purify: input downscale longest side in px (0=class default: P 8192, V/S 4096)");
+        "purify: input downscale longest side in px (0=class default: P 8192, V/S 5120)");
     run->add_option("--page-max-side-px", options.page_max_side_px,
-                    "purify: output page longest side in px (0=class default: P 8192, V/S 4096)");
+                    "purify: output page longest side in px (0=class default: P 8192, V/S 5120)");
     run->add_flag("--strict", options.strict,
                   "writer: refuse lossy output (--until write fails non-zero, no file)");
     run->add_option("--title", options.title, "writer: score title (default: --song)");

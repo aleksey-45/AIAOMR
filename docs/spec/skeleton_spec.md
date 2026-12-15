@@ -209,7 +209,8 @@ struct SkeletonOptions {
 - 五线谱固定 5 条谱线（`kStaffLineCount`）；TAB 行数由输入决定，不在这里配置。
 - V 的差异只保留在 purify 的额外净化；skeleton 不再有 `video_scale` 分支。
 - `load_options`：`[skeleton.<module>]` 子段优先，旧扁平 `[skeleton]` 同名键 fallback；
-  缺键/坏类型回退默认，未知键忽略；`max_pages`/`max_measures` 由 CLI 合并配置。
+  缺键回退默认；未知键/坏类型/非 table 段返回 `E_CONFIG_ERROR`（本层 loader 是唯一键清单与
+  校验器，CLI 不再维护第二份 schema）；`max_pages`/`max_measures` 由 CLI 合并配置。
 - 单系统失败：warning 后继续；缺 purify systems 的页：`skeleton_systems_missing`（含 page
   index/page skipped）并跳过，所有页都无系统/无裁片 → `E_SKELETON_FAILED`（消息拼入已收集
   warnings）。判不准不猜：谱号/调号/拍号 Unknown + warning；印刷号 `printed=0`；
@@ -264,7 +265,7 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 ## 7. 已知边界（M2）
 
 1. `configs/skeleton.toml` 已接线（S9，`src/skeleton/config.cpp`；CLI 合并该文件；
-   缺键回退默认、坏类型报错）。新增阈值必须同时加键与消费者。
+   缺键回退默认；未知键/坏类型报 `E_CONFIG_ERROR`，不静默回退）。新增阈值必须同时加键与消费者。
 2. V/hanabi：显示格 69 / `sum=107` 已达标；仍有 1 格印刷号 104 因播放头粘连未读出
    （`printed=0` + 链 warning，不猜），V header（调号/拍号）不硬门。
 3. review 的 marks 像素位置是 M2 hook（barline=格右界、其他=格上方），等 S3 输出位置后替换。

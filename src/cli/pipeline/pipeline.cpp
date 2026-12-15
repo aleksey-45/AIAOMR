@@ -58,7 +58,7 @@ int run_command(const RunOptions& run) {
         }
         review_root = *resolved;
     }
-    auto config_result = load_merged_config(run.config);
+    auto config_result = load_merged_config(run.configs);
     if (!config_result) {
         return fail(config_result.error(), run.json);
     }

@@ -86,6 +86,9 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 - `provider=stub` 只读本地 fixture，禁止网络；必须配置 `stub_path`（文件=单响应；目录=先按图像指纹找
   `<hash>.json`，再回落 `default.json`）。CLI 参数期校验：缺路径/非法 provider → 参数错误（退出码 3），
   `--class` 不跳过校验；不再静默回落 `P`（P0-12）。
+- 配置校验（`src/recognition/config.cpp` 是键清单/类型唯一来源）：缺键回退默认值；未知键、坏类型、
+  非 table 的 `[recognition]` 返回 `E_CONFIG_ERROR`，不静默回退。`stub_path` 只接受字符串，缺键
+  留空（由 CLI 参数期再判 provider=stub 是否缺路径）；`string_count` 语义不变（0=自动，>=4 显式）。
 
 ## 3. Provider、鉴权与请求
 

@@ -59,10 +59,57 @@ TEST_CASE("load_options purify accepts legacy flat keys", "[purify][config]") {
     REQUIRE(options.value().min_deskew_deg == Catch::Approx(0.8));
 }
 
-TEST_CASE("load_options purify ignores wrong types", "[purify][config]") {
+TEST_CASE("load_options purify rejects wrong types", "[purify][config]") {
     const Json config =
         Json::parse(R"({"purify": {"clean": {"content_margin": "wide"}}})");
     auto options = aiaomr::purify::load_options(config);
-    REQUIRE(options.ok());
-    REQUIRE(options.value().content_margin == Catch::Approx(0.01));
+    REQUIRE_FALSE(options.ok());
+    CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+    CHECK(options.error().message.find("purify.clean.content_margin") != std::string::npos);
+    CHECK(options.error().message.find("expected number") != std::string::npos);
+}
+
+TEST_CASE("load_options purify rejects unknown keys, sections and domain values",
+          "[purify][config]") {
+    SECTION("flat legacy key is still accepted") {
+        const Json config = Json::parse(R"({"purify": {"min_deskew_deg": 0.8}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE(options.ok());
+        CHECK(options.value().min_deskew_deg == Catch::Approx(0.8));
+    }
+    SECTION("flat key wrong type is rejected") {
+        const Json config = Json::parse(R"({"purify": {"min_deskew_deg": "steep"}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("purify.min_deskew_deg") != std::string::npos);
+    }
+    SECTION("unknown key in subsection") {
+        const Json config = Json::parse(R"({"purify": {"clean": {"content_margn": 0.02}}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("purify.clean.content_margn") != std::string::npos);
+    }
+    SECTION("unknown subsection") {
+        const Json config = Json::parse(R"({"purify": {"deskew_typo": {"enable_deskew": false}}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("purify.deskew_typo") != std::string::npos);
+    }
+    SECTION("subsection written as scalar") {
+        const Json config = Json::parse(R"({"purify": {"clean": 3}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("purify.clean") != std::string::npos);
+    }
+    SECTION("invalid stitch_domain value") {
+        const Json config = Json::parse(R"({"purify": {"stitch": {"stitch_domain": "sideways"}}})");
+        auto options = aiaomr::purify::load_options(config);
+        REQUIRE_FALSE(options.ok());
+        CHECK(options.error().code == aiaomr::common::ErrorCode::kConfigError);
+        CHECK(options.error().message.find("purify.stitch.stitch_domain") != std::string::npos);
+    }
 }
