@@ -108,9 +108,6 @@ BandGaps proportional_gaps(int page_height, const SystemDetectParams& params, in
 // 再取 [base, ratio×base] 内全部 gap 的中位数，吸收 13/14 交替的真实线距。
 int estimate_line_spacing(std::span<const int> centers, const SystemDetectParams& params);
 
-// 线中心序列相邻间距的中位数；少于 2 根线返回 0（无法判型）。
-double median_spacing(std::span<const int> centers);
-
 // 块的“类型”由自身等距程度判断：staff 线距≈s，TAB 弦距≈1.5s。
 BlockKind classify_block(double median_gap, int spacing, const SystemDetectParams& params);
 

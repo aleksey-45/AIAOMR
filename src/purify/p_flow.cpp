@@ -48,9 +48,7 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
         int longest = 0;
         for (int x = 0; x < width; ++x) {
             const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-            const int luminance = channels >= 3
-                                      ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                      : pixel[0];
+            const int luminance = common::luma_rgb(pixel, channels);
             if (static_cast<double>(luminance) < threshold_ratio) {
                 ++run;
                 longest = std::max(longest, run);
@@ -73,9 +71,7 @@ bool measure_page_geometry_once(const common::Image& image, double threshold_rat
             int dark = 0;
             for (int x = 0; x < width; ++x) {
                 const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-                const int luminance =
-                    channels >= 3 ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                  : pixel[0];
+                const int luminance = common::luma_rgb(pixel, channels);
                 dark += static_cast<double>(luminance) < threshold_ratio ? 1 : 0;
             }
             weight += dark;

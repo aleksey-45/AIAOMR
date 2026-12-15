@@ -38,7 +38,6 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
     adaptive.thickness_max_px =
         std::max(adaptive.thickness_min_px, options.thickness_max_deg * deg);
     adaptive.stem_width_deg = std::max(options.stem_width_min_deg, 0.0);
-    adaptive.ratio_max = options.thickness_max_ratio;
     adaptive.slope_tol = options.slope_tol;
     if (deg <= 0.0 || stems.empty() || binary.empty()) {
         return adaptive;
@@ -127,22 +126,9 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         adaptive.thickness_max_px =
             std::max(adaptive.thickness_min_px,
                      std::max(options.thickness_max_deg, 1.1 * thickness_deg) * deg);
-        adaptive.ratio_max =
-            std::max(options.thickness_max_ratio,
-                     (1.5 * thickness_deg) / std::max(1e-6, adaptive.stem_width_deg));
         // slope_tol 是上下边斜率差（ratio）；厚梁/JPEG AA 边缘会变大，按实测梁厚/薄梁归一。
         adaptive.slope_tol =
             options.slope_tol * std::max(1.0, thickness_px / std::max(1.0, 0.18 * deg));
-    } else if (beam_thickness.size() >= 2) {
-        // M-81：厚梁样本少（密 16 分/两音梁）时也允许 ratio 自适应；薄梁（<=0.35deg）
-        // 保持原 ratio，避免 P/hanabi 变化。
-        const double thickness_px = thickness_upper_quantile(beam_thickness);
-        const double thickness_deg = thickness_px / deg;
-        if (thickness_deg > 0.35) {
-            adaptive.ratio_max = std::max(
-                options.thickness_max_ratio,
-                std::min(10.0, (1.5 * thickness_deg) / std::max(1e-6, adaptive.stem_width_deg)));
-        }
     }
     if (std::getenv("AIAOMR_DEBUG_BEAM") != nullptr) {
         std::string samples_text;
@@ -152,10 +138,10 @@ BeamAdaptive measure_beam_adaptive(const cv::Mat& binary, double deg,
         std::fprintf(stderr, "[beam-samples]%s\n", samples_text.c_str());
         std::fprintf(stderr,
                      "[beam] deg=%.1f stems=%zu samples=%zu stem_px=%.1f -> min_px=%.1f "
-                     "max_px=%.1f stem_deg=%.3f ratio_max=%.2f slope=%.3f min_width=%d\n",
+                     "max_px=%.1f stem_deg=%.3f slope=%.3f min_width=%d\n",
                      deg, stems.size(), beam_thickness.size(), stem_px, adaptive.thickness_min_px,
-                     adaptive.thickness_max_px, adaptive.stem_width_deg, adaptive.ratio_max,
-                     adaptive.slope_tol, adaptive.min_width_px);
+                     adaptive.thickness_max_px, adaptive.stem_width_deg, adaptive.slope_tol,
+                     adaptive.min_width_px);
         std::fprintf(stderr,
                      "[beam-rej] pairs=%d up=%d gap=%d columns=%d width=%d thickness=%d "
                      "slope=%d ratio=%d\n",

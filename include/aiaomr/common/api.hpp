@@ -207,6 +207,15 @@ inline constexpr int kLineRowPadPx = 1;
 // 1 通道输入直接复制，3 通道走 RGB2GRAY。out 需有 width*height 字节。
 void gray_pixels(const Image& image, uint8_t* out);
 
+// 灰度亮度整数口径：3 通道及以上按 BT.601 权重 (299R+587G+114B)/1000，单通道取原值；与
+// gray_pixels 同为 BT.601 口径（取整可差 1），判定阈值/直方图复用这一份，保证逐像素确定性。
+inline int luma_rgb(const uint8_t* pixel, int channels) {
+    if (channels < 3) {
+        return pixel[0];
+    }
+    return (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+}
+
 Result<Json> parse_json_file(const std::filesystem::path& path);
 std::string write_json_string(const Json& json, bool pretty = true);
 

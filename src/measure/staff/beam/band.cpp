@@ -86,7 +86,6 @@ bool build_band_or_pair(std::vector<LayerColumn> columns, const cv::Mat& binary,
         middle.thickness = std::max(left.thickness, right.thickness);
         if (middle.thickness >= 1) {
             columns.insert(columns.begin() + 1, middle);
-            ++adaptive.rej_columns_pair_filled;
         }
     }
     return build_band(std::move(columns), binary, deg, options, adaptive, stem_width_deg, out);

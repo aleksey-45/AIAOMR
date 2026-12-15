@@ -35,24 +35,6 @@ constexpr double kMergeGridMinConfidence = 0.80; // 线网格残差归一化后�
 constexpr double kMergePixelFloor = 0.60;        // 灰度 NCC 只作内容一致性下限（不作对齐）
 constexpr double kMergeNccWeight = 0.25;         // NCC 在置信度里的权重（结构为主）
 
-// 线距中位数；少于 2 根线返回 0。
-double median_spacing(const std::vector<int>& centers) {
-    if (centers.size() < 2) {
-        return 0.0;
-    }
-    std::vector<int> gaps;
-    gaps.reserve(centers.size() - 1);
-    for (std::size_t index = 1; index < centers.size(); ++index) {
-        gaps.push_back(centers[index] - centers[index - 1]);
-    }
-    std::sort(gaps.begin(), gaps.end());
-    const std::size_t middle = gaps.size() / 2;
-    if (gaps.size() % 2 == 1) {
-        return static_cast<double>(gaps[middle]);
-    }
-    return (static_cast<double>(gaps[middle - 1]) + static_cast<double>(gaps[middle])) / 2.0;
-}
-
 // 按线距缩放像素余量；spacing<=0 时用带高 2% 兜底。
 int spacing_px(double spacing, int band_height, double ratio, int floor_px) {
     if (spacing <= 0.0) {

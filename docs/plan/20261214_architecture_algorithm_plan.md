@@ -232,3 +232,13 @@
 - 验证：common 19、CLI 40、measure 95、skeleton 65、writers 57、purify 87、recognition 49 测试全过；pytest 348 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5 SHA 与 P0 后一致；measure/staff/rests/audit/skeleton JSON 逐字节一致；staff_gallery skeleton 一致；`--dump-level json` 无 PNG；`--review` 出 review 图且 layer=measure/skeleton；故障注入 exit 2 + `review.write_failed`/`review_errors`；P/kletka assessment auto+stub pass（`class_match=true`、`auto_checked=true`、`provider=stub×3`、`gate_status=pass`）。
 - 未做/边界：A1/A2/A3/A4/A5/A6/A10/A11 细节、B2 barline、B3 luma/union、B4/B5/B6、C1/C3/C4/C6、P2 尚未执行；全量 ctest/assessment 未跑；A7 仅静态检查器升级，未接 health（P2-4）。
 
+## 附录 D：净删优先（2026-12-15，第一批）
+
+**原则**：先删重复/死代码/过度实现，再考虑加功能；本批 23 files，+373 / -1437（net -1064）。
+- **A7 精简**：`check_layers.py` 1159→591、测试 536→299（net -1023）；删除完整 tokenizer/作用域/遮蔽/多声明符/容器迭代等过度实现，保留 include、MeasureCrop 直接/别名/指针/`rows[]`、6 处 `cross_measure` 豁免、公共头预算与 `--verbose`；测试 43 例。
+- **B3b 删重复**：灰度亮度 11 处→`common::luma_rgb` 1 处（含 common fallback）；`union_rect/unite_rect`→`common::unite`；purify `median_spacing` 两份→1；生产 +29/-72，测试 +54/-72；穷举/随机等价验证。
+- **P2-8 删死代码**：删除 `AuditOptions` 未读字段、`Stems::gap_px`、`Beams::thickness_max_ratio`、beam `ratio_max`/`rej_pair_gap_adaptive`/`rej_columns_pair_filled`；+8/-31；`AIAOMR_DEBUG_BEAM` 少一项日志。
+- **B4 附点单源暂缓（有据）**：直接改用 measure `dot_count` 会改 hanabi 6 个事件（3×4/3×5px 碎片误关联成附点）、staff_gallery 4 个真附点被 writers 旧 0.7deg 闸漏掉；需先收紧 `dot_scan` 关联再单源，本轮保留 writers 现状。
+- **验证**：common 20、CLI 40、measure 95、skeleton 65、writers 57、purify 88、recognition 49 全过；pytest 336 passed/5 skipped；kletka/old_man_and_sea/hanabi GP5 SHA、measure/staff/rests/audit/skeleton JSON 与 P1 后逐字节一致；staff_gallery skeleton 一致；`check_layers`（429 文件/6 公共头）`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
+- 下一批删减候选：A1 legacy 系统行（需 D1 确认；当前 `detect_systems` 默认切换会使 staff_gallery 88→84，不能直接切）、B4 附点单源（先修 dot_scan 关联）、B5 connector/beam/header 决策表、P2-6 失效工具归档/删除、P2-8 大函数/TU 拆分。
+

@@ -177,8 +177,7 @@ void gray_pixels(const Image& image, uint8_t* out) {
         uint8_t* target = out + static_cast<std::size_t>(y) * image.width;
         for (int x = 0; x < image.width; ++x) {
             const uint8_t* pixel = source + static_cast<std::size_t>(x) * channels;
-            target[x] = static_cast<uint8_t>(
-                (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000);
+            target[x] = static_cast<uint8_t>(luma_rgb(pixel, 3));
         }
     }
 }

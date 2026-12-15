@@ -53,3 +53,16 @@ TEST_CASE("gray_pixels: 已是单通道时直接复制", "[common][image][gray]"
     aiaomr::common::gray_pixels(image, out.data());
     CHECK(out == image.pixels);
 }
+
+TEST_CASE("luma_rgb: 整数 BT.601 亮度与单通道直通", "[common][image][gray]") {
+    const uint8_t red[3] = {255, 0, 0};
+    const uint8_t green[3] = {0, 255, 0};
+    const uint8_t blue[3] = {0, 0, 255};
+    const uint8_t neutral[3] = {100, 100, 100};
+    const uint8_t single[1] = {42};
+    CHECK(aiaomr::common::luma_rgb(red, 3) == 76);
+    CHECK(aiaomr::common::luma_rgb(green, 3) == 149);
+    CHECK(aiaomr::common::luma_rgb(blue, 3) == 29);
+    CHECK(aiaomr::common::luma_rgb(neutral, 3) == 100);
+    CHECK(aiaomr::common::luma_rgb(single, 1) == 42);
+}

@@ -29,7 +29,7 @@ GrayImage detection_gray(const common::Image& image) {
             if (maxc - minc > 40) {
                 continue; // 彩色 UI/高亮：检测时当白底
             }
-            const int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+            const int luminance = common::luma_rgb(pixel, image.channels);
             if (luminance < 160) {
                 gray.pixels[static_cast<std::size_t>(y) * image.width + x] =
                     static_cast<uint8_t>(luminance);

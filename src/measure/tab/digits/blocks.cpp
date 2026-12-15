@@ -28,7 +28,8 @@ void build_tab_blocks(std::vector<std::vector<Candidate*>>& groups, const Measur
         bool first_box = true;
         for (const Candidate* candidate : items) {
             const common::Rect box{candidate->x, candidate->y, candidate->width, candidate->height};
-            block.box = first_box ? box : union_rect(block.box, box);
+            // 候选框来自连通域（宽高 >= 1），common::unite 与旧并集在可达输入上等价。
+            block.box = first_box ? box : common::unite(block.box, box);
             first_box = false;
         }
         bool tied = false;

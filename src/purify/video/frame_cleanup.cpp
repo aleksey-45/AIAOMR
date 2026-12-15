@@ -84,11 +84,7 @@ common::Rect ink_bounds(const common::Image& image, int margin) {
         const uint8_t* row = image.row(y);
         for (int x = 0; x < image.width; ++x) {
             const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            int luminance = pixel[0];
-            if (image.channels >= 3) {
-                luminance = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
-            }
-            if (luminance < 210) {
+            if (common::luma_rgb(pixel, image.channels) < 210) {
                 ++row_ink[static_cast<std::size_t>(y)];
                 ++col_ink[static_cast<std::size_t>(x)];
             }
@@ -135,11 +131,7 @@ common::Rect edge_ui_bounds(const common::Image& image) {
         const uint8_t* row = image.row(y);
         for (int x = 0; x < image.width; ++x) {
             const uint8_t* pixel = row + static_cast<std::size_t>(x) * image.channels;
-            int luminance = pixel[0];
-            if (image.channels >= 3) {
-                luminance = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
-            }
-            if (luminance < 70) {
+            if (common::luma_rgb(pixel, image.channels) < 70) {
                 ++dark;
             }
         }
@@ -178,7 +170,7 @@ UiProfile detect_ui_profile(const common::Image& image) {
             const int blue = image.channels >= 3 ? pixel[2] : red;
             const int maxc = std::max({red, green, blue});
             const int minc = std::min({red, green, blue});
-            const int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+            const int luminance = common::luma_rgb(pixel, image.channels);
             sum += luminance;
             if (luminance < 90) {
                 ++dark;

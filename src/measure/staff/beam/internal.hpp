@@ -46,7 +46,6 @@ struct BeamAdaptive {
     double thickness_min_px{0.0};
     double thickness_max_px{0.0};
     double stem_width_deg{0.0};
-    double ratio_max{0.0};
     double slope_tol{0.0};
     int min_width_px{2};
     double max_pair_gap_px{0.0};
@@ -54,7 +53,6 @@ struct BeamAdaptive {
     int pairs_seen{0};
     int rej_pair_up{0};
     int rej_pair_gap{0};
-    int rej_pair_gap_adaptive{0};
     int rej_columns{0};
     int rej_width{0};
     int rej_thickness{0};
@@ -66,7 +64,6 @@ struct BeamAdaptive {
     int rej_assign_multi{0};
     int layer_skipped_width{0};
     int layer_max_break{0};
-    int rej_columns_pair_filled{0};
     int stems_layers_sum{0};
     int band_layers_sum{0};
 };

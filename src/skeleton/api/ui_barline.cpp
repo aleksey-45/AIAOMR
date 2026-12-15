@@ -37,7 +37,7 @@ double colored_dark_ratio(const common::Image& image, int x, int y0, int y1) {
         const uint8_t* pixel = image.pixel(x, y);
         const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
         const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
-        const int luminance = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+        const int luminance = common::luma_rgb(pixel, image.channels);
         if (max_channel - min_channel >= kUiBarlineChromaMin &&
             luminance < kUiBarlineLuminanceMax) {
             ++colored;
@@ -79,7 +79,7 @@ double narrow_box_extra_ink(const common::Image& image, const common::Rect& box,
             const uint8_t* pixel = image.pixel(x, y);
             const int max_channel = std::max(pixel[0], std::max(pixel[1], pixel[2]));
             const int min_channel = std::min(pixel[0], std::min(pixel[1], pixel[2]));
-            const int luminance = (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000;
+            const int luminance = common::luma_rgb(pixel, image.channels);
             // 只把“近中性且足够黑”的像素当字形墨：视频叠色/压缩残影是低对比彩色，
             // 在 to_gray 里也会被映射成暗色，不能算成音符/数字。
             if (max_channel - min_channel <= kUiBarlineGlyphChromaMax &&

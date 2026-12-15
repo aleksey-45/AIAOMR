@@ -68,17 +68,10 @@ int nearest_line(float y, const std::vector<float>& lines) {
     return best;
 }
 
-common::Rect unite_rect(const common::Rect& a, const common::Rect& b) {
-    const int x0 = std::min(a.x, b.x);
-    const int y0 = std::min(a.y, b.y);
-    const int x1 = std::max(a.x1(), b.x1());
-    const int y1 = std::max(a.y1(), b.y1());
-    return common::Rect{x0, y0, x1 - x0, y1 - y0};
-}
-
 Component merge_two(const Component& a, const Component& b) {
     Component merged;
-    merged.box = unite_rect(a.box, b.box);
+    // 连通域框宽高 >= 1，common::unite 与旧并集在可达输入上等价。
+    merged.box = common::unite(a.box, b.box);
     merged.mask.assign(static_cast<std::size_t>(merged.box.width) * merged.box.height, 0);
     const auto blit = [&merged](const Component& part) {
         for (int y = 0; y < part.box.height; ++y) {

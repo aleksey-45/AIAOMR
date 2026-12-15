@@ -294,7 +294,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   抬高的 `thickness_max_px`，避免符干 2px 量化误差把 0.6deg 的厚梁判成“过厚”。
   stem 追踪的 drift/attach/width 均为
   `*_deg × deg`（`drift_max_deg`/`attach_gap_deg`/`width_max_deg`）；M5 起断口容差
-  `gap_deg{0.15}`（旧 `gap_px` 仅兼容保留，不再读取），内部 `max(1px, round(gap_deg×deg))`。
+  `gap_deg{0.15}`，内部 `max(1px, round(gap_deg×deg))`。
   剩余 px 仅保留为抗锯齿/扫描窗余量（±2px、`+2` band 分隔、`max(2,…)` 下限），不作语义阈值。
 - 不再生成单格 overlay/contact 图：人工审核只看页级 `page_XXX.staff.review.png`（staff 子阶段）
   与 `page_XXX.measure.review.png`；`measure.json`、`staff.json` 与页级图同为 review 真源。
@@ -316,7 +316,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   schema_version 仍为 1，旧读取方按旧字段仍可工作）。
   **已删除的实现**（task-80 之前 v3 M1–M4）：残差 fragment 生成、局部二次复核 reason/score、
   label（structural/text_like/edge_clipped/known_unsupported/attachment）、site 聚合与
-  max_candidates 截断、attachment/abstain 的候选解释、`residual_*` warning 明细。
+  候选截断、attachment/abstain 的候选解释、`residual_*` warning 明细。
   计算口径（mask 精修版，task-34；见 `docs/plan/20261129mask_refine_plan.md`）：
   `crop.image` Otsu+hysteresis 二值墨迹后分四通道 mask：
 
@@ -370,7 +370,6 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   | `kBeamMaskPadDeg` | 0.1 | beam 形状 mask 膨胀（线宽比例） |
   | `kMaskSuspiciousSymbolRatio` / `kMaskSuspiciousTotalRatio` | 0.60 / 0.90 | mask_blindspot 阈值 |
   | `AuditOptions.min_uncovered_ratio` | 0.06 | uncovered_ink warning 阈值 |
-  | `AuditOptions.min_candidate_area_deg2` / `max_candidates` | 0.45 / 32 | 仅兼容保留，已不再使用 |
 
 - **audit 坐标帧**（统一换算到 `crop.image` 帧一次）：单 staff 行（非多行且 `staff_local_box` 非空）
   符号读自 staff 子图，audit 加 `staff_local_box.x/y`；多行 staff（>1 行）已逐行按 `local_box`

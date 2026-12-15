@@ -366,11 +366,9 @@ struct CoverageAudit {
     CoverageMetrics metrics; // 归一化指标（只读观测）
 };
 
-// 残差审计参数（单位：deg = 谱线间距；面积用 deg^2 换算为像素）。
+// 残差审计参数（单位：deg = 谱线间距）。
 struct AuditOptions {
-    double min_candidate_area_deg2{0.45}; // 候选连通域最小面积（deg^2）
-    double min_uncovered_ratio{0.06};     // uncovered_ink warning 阈值
-    int max_candidates{32};               // 单格候选上限（按面积取最大）
+    double min_uncovered_ratio{0.06}; // uncovered_ink warning 阈值
     bool operator==(const AuditOptions&) const = default;
 };
 
@@ -410,10 +408,9 @@ struct StaffSymbolOptions {
         double ink_coverage_min{0.90}; // 符干沿途暗行覆盖率下限：几乎全墨、不能留空白
         double drift_max_deg{0.20};
         double attach_gap_deg{0.45};
-        // 符干断口容差（deg，相对 staff spacing）；旧 gap_px 仅兼容保留（M5 起不再读取）。
+        // 符干断口容差（deg，相对 staff spacing）。
         double gap_deg{0.15};
         double aspect_min{4.0};
-        int gap_px{3};
         bool operator==(const Stems&) const = default;
     } stems;
 
@@ -428,7 +425,6 @@ struct StaffSymbolOptions {
         // 上限留到 0.80 才认得出；粗条/黑块没有两端符干，靠成对判据挡住。
         double thickness_max_deg{0.80};
         double thickness_min_ratio{1.5};
-        double thickness_max_ratio{5.0};
         double thickness_cv_max{0.50};
         double max_stack_gap_deg{0.6};
         int max_layers{3};

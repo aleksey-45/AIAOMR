@@ -139,14 +139,6 @@ double median_int(std::vector<int> values) {
     return static_cast<double>(values[middle]);
 }
 
-common::Rect union_rect(const common::Rect& left, const common::Rect& right) {
-    const int x = std::min(left.x, right.x);
-    const int y = std::min(left.y, right.y);
-    const int x1 = std::max(left.x1(), right.x1());
-    const int y1 = std::max(left.y1(), right.y1());
-    return common::Rect{x, y, x1 - x, y1 - y};
-}
-
 int line_sort_key(const Candidate& candidate) {
     return candidate.line < 0 ? std::numeric_limits<int>::max() : candidate.line;
 }

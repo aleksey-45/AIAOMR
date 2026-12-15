@@ -71,8 +71,6 @@ int nearest_line(const std::vector<float>& tab_lines, double center_y, double ma
 
 double median_int(std::vector<int> values);
 
-common::Rect union_rect(const common::Rect& left, const common::Rect& right);
-
 int line_sort_key(const Candidate& candidate);
 
 // TAB 相邻弦线的中位间距（px）；少于 2 条线或不可用（<=1px）时返回 0。

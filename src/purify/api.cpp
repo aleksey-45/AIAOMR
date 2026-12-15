@@ -293,9 +293,7 @@ double estimate_staff_spacing_px(const common::Image& image) {
         const uint8_t* row = image.row(y);
         for (int x = 0; x < image.width; ++x) {
             const uint8_t* pixel = row + static_cast<std::size_t>(x) * channels;
-            const int luminance = channels >= 3
-                                      ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                      : pixel[0];
+            const int luminance = common::luma_rgb(pixel, channels);
             ++histogram[static_cast<std::size_t>(luminance)];
             ++total;
         }
@@ -340,9 +338,7 @@ double estimate_staff_spacing_px(const common::Image& image) {
             int longest = 0;
             for (int x = 0; x < image.width; ++x) {
                 const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-                const int luminance = channels >= 3
-                                          ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                          : pixel[0];
+                const int luminance = common::luma_rgb(pixel, channels);
                 if (luminance < threshold) {
                     ++run;
                     longest = std::max(longest, run);
@@ -364,9 +360,7 @@ double estimate_staff_spacing_px(const common::Image& image) {
             int dark = 0;
             for (int x = 0; x < image.width; ++x) {
                 const uint8_t* pixel = data + static_cast<std::size_t>(x) * channels;
-                const int luminance = channels >= 3
-                                          ? (pixel[0] * 299 + pixel[1] * 587 + pixel[2] * 114) / 1000
-                                          : pixel[0];
+                const int luminance = common::luma_rgb(pixel, channels);
                 dark += luminance < threshold ? 1 : 0;
             }
             weight += dark;

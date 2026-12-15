@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -53,5 +54,8 @@ struct InkCounts {
     std::vector<int> cols;   // 长度 = roi.width
 };
 InkCounts count_ink(const GrayImage& gray, int threshold, const common::Rect& roi);
+
+// 线中心序列相邻间距的中位数；少于 2 根线返回 0（无法判型）。system 判型与跨帧合并共用。
+double median_spacing(std::span<const int> centers);
 
 }  // namespace aiaomr::purify::detail
