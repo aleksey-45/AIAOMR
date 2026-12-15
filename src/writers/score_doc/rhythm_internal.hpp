@@ -47,6 +47,58 @@ struct RhythmEvent {
     bool duration_known{true};
 };
 
+struct PlacedBeat {
+    int tick{0};
+    int ticks{0};
+    double x{0.0};
+    Beat beat;
+};
+
+// TAB 列 x（页面坐标）与 staff 事件保序对齐结果；未命中列按 x 与事件交错补写。
+struct ColumnAlignment {
+    std::vector<double> x;
+    std::vector<std::vector<int>> columns_of_event;
+    std::vector<int> unmatched;
+};
+
+// build_cell_rhythm 落拍阶段的共享状态：主流程/helper 一起推进 tick、计数与诊断。
+struct CellRhythmState {
+    const skeleton::MeasureCrop& crop;
+    const std::vector<measure::TabColumn>& columns;
+    const std::vector<double>& column_x;
+    const std::vector<RhythmEvent>& events;
+    const std::vector<std::vector<int>>& columns_of_event;
+    const std::vector<int>& unmatched_columns;
+    const PitchContext& pitch_context;
+    std::vector<writers::Note>& previous_notes;
+    MeasureAlignment& diagnostic;
+    std::vector<PlacedBeat>& placed;
+    std::vector<uint8_t>& orphan_written;
+    int tick{0};
+    int tie_dropped{0};
+    int staff_pitch_notes{0};
+    int orphans_written{0};
+    int defaulted_durations{0};
+};
+
+// cell 落拍 helper（rhythm_events.cpp / rhythm_align.cpp / rhythm.cpp）：
+ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
+                                        const std::vector<measure::TabColumn>& columns,
+                                        const std::vector<RhythmEvent>& events, double tolerance);
+// 无 TAB 列的事件：按谱面音高换算弦品；tie 前驱不足时降普通音并计数。
+void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
+                           const std::vector<writers::Note>& previous_notes, Beat& beat,
+                           int& staff_pitch_notes, int& tie_dropped);
+// 有 TAB 列的事件：逐音判定 tie，并写 matched 对齐诊断。
+void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& beat,
+                   const std::vector<int>& event_columns, CellRhythmState& state);
+// 孤儿 TAB 列：默认四分、保序补写（保留 tie 合法前驱判定）。
+void emit_orphan_beat(int column_index, double x, CellRhythmState& state);
+bool orphan_over_rest(int column_index, const std::vector<double>& column_x,
+                      const std::vector<RhythmEvent>& events, double tolerance);
+// 先按 x 补写事件前的孤儿列，再逐事件落拍（休止清 tie 链）；末尾补写尾部孤儿列。
+void place_event_beats(CellRhythmState& state, double tolerance);
+
 // tie 状态机辅助（rhythm_events.cpp）：上一事件里同弦的合法前驱；dead 不作前驱，
 // 休止/空拍/跳过格之后状态已被清空。
 std::optional<int> predecessor_fret(const std::vector<writers::Note>& previous_notes, int string);

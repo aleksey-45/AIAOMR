@@ -3,9 +3,63 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
+#include "aiaomr/measure/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+#include "aiaomr/writers/api.hpp"
+
 namespace aiaomr::writers::detail {
+namespace {
+
+// 缺时值证据时的统一默认：四分音符。只用于“有一方存在就必须能写出音符”的兜底，
+// 每次使用都记 lossy，绝不静默。
+constexpr DurationValue kDefaultDuration = DurationValue::kQuarter;
+
+writers::NoteKind note_kind(const measure::TabNote& note, bool tie_in) {
+    if (note.mute) {
+        return NoteKind::kDead;
+    }
+    if (tie_in || note.tied) {
+        return NoteKind::kTie;
+    }
+    return NoteKind::kNormal;
+}
+
+writers::SlideKind map_slide(measure::SlideKind kind) {
+    switch (kind) {
+    case measure::SlideKind::kShiftSlideTo:
+        return writers::SlideKind::kShiftSlideTo;
+    case measure::SlideKind::kLegatoSlideTo:
+        return writers::SlideKind::kLegatoSlideTo;
+    case measure::SlideKind::kOutDownwards:
+        return writers::SlideKind::kOutDownwards;
+    case measure::SlideKind::kOutUpwards:
+        return writers::SlideKind::kOutUpwards;
+    case measure::SlideKind::kIntoFromBelow:
+        return writers::SlideKind::kIntoFromBelow;
+    case measure::SlideKind::kIntoFromAbove:
+        return writers::SlideKind::kIntoFromAbove;
+    }
+    return writers::SlideKind::kShiftSlideTo;
+}
+
+writers::Note to_writer_note(const measure::TabNote& note, bool tie_in) {
+    writers::Note out;
+    out.string = note.string;
+    out.fret = note.fret;
+    out.kind = note_kind(note, tie_in);
+    if (note.slide_in.has_value()) {
+        out.slides.push_back(map_slide(*note.slide_in));
+    }
+    if (note.slide_out.has_value()) {
+        out.slides.push_back(map_slide(*note.slide_out));
+    }
+    return out;
+}
+
+} // namespace
 
 double align_tolerance(double deg) { return 0.75 * deg; }
 
@@ -73,6 +127,183 @@ std::vector<int> align_columns(const std::vector<RhythmEvent>& events,
         }
     }
     return column_event;
+}
+
+ColumnAlignment align_events_to_columns(const skeleton::MeasureCrop& crop,
+                                        const std::vector<measure::TabColumn>& columns,
+                                        const std::vector<RhythmEvent>& events, double tolerance) {
+    ColumnAlignment aligned;
+    aligned.x.reserve(columns.size());
+    for (const measure::TabColumn& column : columns) {
+        aligned.x.push_back(tab_column_page_x(crop, column.x_ratio));
+    }
+    const std::vector<int> column_event = align_columns(events, aligned.x, tolerance);
+    aligned.columns_of_event.resize(events.size());
+    for (std::size_t column_index = 0; column_index < column_event.size(); ++column_index) {
+        const int event_index = column_event[column_index];
+        if (event_index < 0) {
+            aligned.unmatched.push_back(static_cast<int>(column_index));
+        } else {
+            aligned.columns_of_event[static_cast<std::size_t>(event_index)].push_back(
+                static_cast<int>(column_index));
+        }
+    }
+    return aligned;
+}
+
+void fill_tab_beat(const RhythmEvent& event, int event_index, int tick, Beat& beat,
+                   const std::vector<int>& event_columns, CellRhythmState& state) {
+    std::vector<TabNoteSlot> slots;
+    for (const int column_index : event_columns) {
+        const measure::TabColumn& column = state.columns[static_cast<std::size_t>(column_index)];
+        for (const measure::TabNote& note : column.notes) {
+            slots.push_back(TabNoteSlot{
+                &note, sounding_pitch(state.pitch_context.tuning, note.string, note.fret)});
+        }
+    }
+    const std::vector<uint8_t> tie_targets = tab_tie_targets(event, slots, state.previous_notes);
+    for (std::size_t slot = 0; slot < slots.size(); ++slot) {
+        const measure::TabNote& note = *slots[slot].note;
+        writers::Note out = to_writer_note(note, false);
+        if (tie_targets[slot] != 0) {
+            // tie 必须与前一同弦音同品；休止/空拍/dead 之后没有前驱，对不上说明
+            // 连音弧配对/归属有误，宁可降成普通音并记 lossy，也不写出坏 tie。
+            const auto previous = predecessor_fret(state.previous_notes, note.string);
+            if (!note.mute && previous.has_value() && *previous == note.fret) {
+                out.kind = NoteKind::kTie;
+                out.slides.clear();
+            } else {
+                out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                ++state.tie_dropped;
+            }
+        }
+        beat.notes.push_back(std::move(out));
+    }
+    if (beat.notes.empty()) {
+        beat.kind = BeatKind::kEmpty;
+        beat.text = "?";
+    }
+    for (const int column_index : event_columns) {
+        AlignedColumn record;
+        record.x = state.column_x[static_cast<std::size_t>(column_index)];
+        record.event_index = event_index;
+        record.tick = tick;
+        record.status = "matched";
+        state.diagnostic.columns.push_back(std::move(record));
+    }
+}
+
+void emit_orphan_beat(int column_index, double x, CellRhythmState& state) {
+    const measure::TabColumn& column = state.columns[static_cast<std::size_t>(column_index)];
+    PlacedBeat item;
+    item.tick = state.tick;
+    item.ticks = duration_ticks(kDefaultDuration, false);
+    item.x = x;
+    item.beat.duration = kDefaultDuration;
+    item.beat.kind = BeatKind::kNormal;
+    for (const measure::TabNote& note : column.notes) {
+        writers::Note out = to_writer_note(note, false);
+        if (note.tied) {
+            const auto previous = predecessor_fret(state.previous_notes, note.string);
+            if (!note.mute && previous.has_value() && *previous == note.fret) {
+                out.kind = NoteKind::kTie;
+                out.slides.clear();
+            } else {
+                out.kind = note.mute ? NoteKind::kDead : NoteKind::kNormal;
+                ++state.tie_dropped;
+            }
+        }
+        item.beat.notes.push_back(std::move(out));
+    }
+    if (item.beat.notes.empty()) {
+        item.beat.kind = BeatKind::kEmpty;
+        item.beat.text = "?";
+    }
+    state.previous_notes = item.beat.notes;
+    AlignedColumn record;
+    record.x = item.x;
+    record.tick = state.tick;
+    record.status = "defaulted";
+    state.diagnostic.columns.push_back(std::move(record));
+    state.tick += item.ticks;
+    state.placed.push_back(std::move(item));
+}
+
+bool orphan_over_rest(int column_index, const std::vector<double>& column_x,
+                      const std::vector<RhythmEvent>& events, double tolerance) {
+    const double x = column_x[static_cast<std::size_t>(column_index)];
+    for (const RhythmEvent& event : events) {
+        if (event.rest && std::abs(event.x - x) <= tolerance) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void place_event_beats(CellRhythmState& state, double tolerance) {
+    // 孤儿列按 x 与事件交错写出：默认四分音符、保序；不再整列丢弃。
+    const auto emit_orphan = [&](std::size_t slot) {
+        const int column_index = state.unmatched_columns[slot];
+        emit_orphan_beat(column_index, state.column_x[static_cast<std::size_t>(column_index)],
+                         state);
+        state.orphan_written[slot] = 1;
+        ++state.orphans_written;
+    };
+    std::size_t next_orphan = 0;
+    for (std::size_t event_index = 0; event_index < state.events.size(); ++event_index) {
+        while (next_orphan < state.unmatched_columns.size() &&
+               state.column_x[static_cast<std::size_t>(state.unmatched_columns[next_orphan])] <
+                   state.events[event_index].x - tolerance) {
+            const int column_index = state.unmatched_columns[next_orphan];
+            const std::size_t slot = next_orphan++;
+            if (orphan_over_rest(column_index, state.column_x, state.events, tolerance)) {
+                continue;
+            }
+            emit_orphan(slot);
+        }
+        const RhythmEvent& event = state.events[event_index];
+        DurationValue duration = event.duration;
+        bool dotted = event.dotted;
+        if (!event.duration_known) {
+            duration = kDefaultDuration;
+            dotted = false;
+            ++state.defaulted_durations;
+        }
+        const int ticks = duration_ticks(duration, dotted);
+        Beat beat;
+        beat.duration = duration;
+        beat.dotted = dotted;
+        if (event.rest) {
+            beat.kind = BeatKind::kRest;
+            // 休止切断 tie 链：休止之后的音不能接休止（或空拍）之前的音。
+            state.previous_notes.clear();
+            state.placed.push_back(PlacedBeat{state.tick, ticks, event.x, std::move(beat)});
+            state.tick += ticks;
+            continue;
+        }
+        const std::vector<int>& event_columns = state.columns_of_event[event_index];
+        if (event_columns.empty()) {
+            fill_staff_pitch_beat(event, state.pitch_context, state.previous_notes, beat,
+                                  state.staff_pitch_notes, state.tie_dropped);
+        } else {
+            fill_tab_beat(event, static_cast<int>(event_index), state.tick, beat, event_columns,
+                          state);
+        }
+        if (event_columns.empty()) {
+            ++state.diagnostic.events_without_columns;
+        }
+        state.previous_notes = beat.notes;
+        state.placed.push_back(PlacedBeat{state.tick, ticks, event.x, std::move(beat)});
+        state.tick += ticks;
+    }
+    while (next_orphan < state.unmatched_columns.size()) {
+        const int column_index = state.unmatched_columns[next_orphan];
+        const std::size_t slot = next_orphan++;
+        if (orphan_over_rest(column_index, state.column_x, state.events, tolerance)) {
+            continue;
+        }
+        emit_orphan(slot);
+    }
 }
 
 } // namespace aiaomr::writers::detail

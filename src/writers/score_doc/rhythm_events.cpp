@@ -424,4 +424,71 @@ int match_tie_predecessor(int pitch, const std::vector<writers::Note>& previous_
     return available == 1 ? only : -1;
 }
 
+void fill_staff_pitch_beat(const RhythmEvent& event, const PitchContext& pitch_context,
+                           const std::vector<writers::Note>& previous_notes, Beat& beat,
+                           int& staff_pitch_notes, int& tie_dropped) {
+    // 无 TAB 列：tie 延续沿用上一事件音符；其余符头按谱面音高换算弦品。
+    std::vector<uint8_t> tied_positions(event.heads.size(), 0);
+    if (event.tie_in && event.tie_in_heads.empty()) {
+        std::fill(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1));
+    } else {
+        for (const int head : event.tie_in_heads) {
+            if (head >= 0 && static_cast<std::size_t>(head) < tied_positions.size()) {
+                tied_positions[static_cast<std::size_t>(head)] = 1;
+            }
+        }
+    }
+    std::vector<uint8_t> used_previous(previous_notes.size(), 0);
+    std::vector<writers::Note> built;
+    int staff_pitch = 0;
+    int dropped_ties = 0;
+    bool complete = true;
+    for (std::size_t head = 0; head < event.heads.size(); ++head) {
+        const int pitch = head < event.pitches.size() ? event.pitches[head] : -1;
+        if (tied_positions[head] != 0) {
+            const int prior =
+                match_tie_predecessor(pitch, previous_notes, used_previous, pitch_context.tuning);
+            if (prior >= 0) {
+                writers::Note note = previous_notes[static_cast<std::size_t>(prior)];
+                note.kind = NoteKind::kTie;
+                note.slides.clear();
+                used_previous[static_cast<std::size_t>(prior)] = 1;
+                built.push_back(std::move(note));
+                continue;
+            }
+            // 没有可靠前驱（休止/空拍/dead 之后或和弦对不上）：tie 丢失，按普通音补写。
+            ++dropped_ties;
+        }
+        if (pitch < 0) {
+            complete = false;
+            continue;
+        }
+        const auto position = locate_fret(pitch, pitch_context.tuning, pitch_context.fret_count);
+        if (!position.has_value()) {
+            complete = false;
+            continue;
+        }
+        writers::Note note;
+        note.string = position->first;
+        note.fret = position->second;
+        note.kind = NoteKind::kNormal;
+        built.push_back(std::move(note));
+        ++staff_pitch;
+    }
+    if (complete) {
+        beat.notes = std::move(built);
+        staff_pitch_notes += staff_pitch;
+        tie_dropped += dropped_ties;
+    } else {
+        // 任一符头判不出音高：整拍保留 empty，不写半截和弦；该拍的 tie 全部算丢。
+        beat.notes.clear();
+        tie_dropped += static_cast<int>(
+            std::count(tied_positions.begin(), tied_positions.end(), static_cast<uint8_t>(1)));
+    }
+    if (beat.notes.empty()) {
+        beat.kind = BeatKind::kEmpty;
+        beat.text = "?";
+    }
+}
+
 } // namespace aiaomr::writers::detail

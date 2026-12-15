@@ -69,16 +69,9 @@ int repeat_times(const skeleton::ScoreMeta& meta, int display_index) {
     return 0;
 }
 
-} // namespace
-
-Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
-                                     const measure::MeasureResult& measures,
-                                     const WriterMetadata& metadata,
-                                     const std::vector<measure::StaffSymbols>& staff_symbols) {
-    LayoutResult result;
-    const skeleton::ScoreMeta& meta = skeleton.meta;
-    ScoreHeader& header = result.document.header;
-
+// 装配头部：弦数/调弦/速度缺省与校验；所有 warning 顺序与旧实现一致。
+Result<void> fill_header(ScoreHeader& header, const skeleton::ScoreMeta& meta,
+                         const WriterMetadata& metadata, LayoutResult& result) {
     header.title = metadata.title;
     header.artist = metadata.artist;
     header.tabber = metadata.tabber;
@@ -117,14 +110,17 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         header.tempo = 120;
         result.warnings.push_back("tempo 未提供，按 120 写出");
     }
+    return {};
+}
 
-    // 显示格顺序是装配的最小结构契约：错序会让反复/拍号/结尾全部错位。
-    if (skeleton.measures.empty()) {
+// 显示格顺序是装配的最小结构契约：错序会让反复/拍号/结尾全部错位。
+Result<std::set<int>> validate_display_order(const std::vector<skeleton::MeasureCrop>& crops) {
+    if (crops.empty()) {
         return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
     }
     int previous_display = 0;
     std::set<int> display_indices;
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
+    for (const skeleton::MeasureCrop& crop : crops) {
         if (crop.index <= 0) {
             return common::make_error(ErrorCode::kWriteFailed,
                                       "skeleton 显示格 index<=0，无法装配");
@@ -138,7 +134,11 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         previous_display = crop.index;
         display_indices.insert(crop.index);
     }
+    return display_indices;
+}
 
+std::map<int, const measure::MeasureData*>
+index_measure_data(const measure::MeasureResult& measures, LayoutResult& result) {
     std::map<int, const measure::MeasureData*> data_by_index;
     // 单一 cells 容器：只挑有 TAB 子结果的格子；重复 index 的判定口径与旧 measures 向量一致。
     for (const measure::MeasureCell& cell : measures.cells) {
@@ -154,30 +154,27 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         }
         data_by_index[data.index] = &data;
     }
+    return data_by_index;
+}
 
-    // 真实节奏：时值/休止优先来自 staff 符号；音高优先 TAB，TAB 缺列时用 staff 音高。
-    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols, header);
-    for (const std::string& warning : rhythm.warnings) {
-        result.warnings.push_back(warning);
-    }
-    for (LossyReason& reason : rhythm.lossy_reasons) {
-        result.lossy_reasons.push_back(std::move(reason));
-    }
-    result.alignment = std::move(rhythm.alignment);
-
-    // 反复：barline 的 side 表示边界归属；start=格左缘，end=格右缘。
-    // kRepeatBoth 在一个边界上同时关闭前一段、开启后一段。
+struct BarlinePlan {
     std::map<int, bool> repeat_open;
     std::map<int, int> repeat_close;
     std::map<int, BarlineStyle> barline_style;
-    int final_bar_downgraded = 0;
-    int repeat_close_defaulted = 0;
+    int final_downgraded{0};
+    int repeat_close_defaulted{0};
+};
+
+// 反复：barline 的 side 表示边界归属；start=格左缘，end=格右缘。
+// kRepeatBoth 在一个边界上同时关闭前一段、开启后一段。
+BarlinePlan collect_barline_plan(const skeleton::ScoreMeta& meta, LayoutResult& result) {
+    BarlinePlan plan;
     const auto close_at = [&](int display) {
         if (display < 1) {
             add_lossy(result, "repeat_close_unmatched", "反复结束在小节左缘但前面没有小节，未写出");
             return;
         }
-        repeat_close[display] = repeat_times(meta, display);
+        plan.repeat_close[display] = repeat_times(meta, display);
     };
     const auto place_barline = [&](const skeleton::BarlineMark& bar, BarlineStyle style) {
         // 双/终小节线画在 boundary 的右侧；side=start 表示它属于前一格右缘。
@@ -186,9 +183,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             add_lossy(result, "barline_unmatched", "小节线在首格左缘，前面没有小节可写");
             return;
         }
-        barline_style[target] = style;
+        plan.barline_style[target] = style;
         if (style == BarlineStyle::kFinal) {
-            ++final_bar_downgraded;
+            ++plan.final_downgraded;
         }
     };
     for (const skeleton::BarlineMark& bar : meta.barlines) {
@@ -207,9 +204,9 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             break;
         case skeleton::BarlineKind::kRepeatStart:
             if (bar.side == skeleton::BarlineSide::kStart) {
-                repeat_open[bar.measure] = true;
+                plan.repeat_open[bar.measure] = true;
             } else {
-                repeat_open[bar.measure + 1] = true;
+                plan.repeat_open[bar.measure + 1] = true;
             }
             break;
         case skeleton::BarlineKind::kRepeatEnd:
@@ -222,21 +219,25 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         case skeleton::BarlineKind::kRepeatBoth:
             if (bar.side == skeleton::BarlineSide::kStart) {
                 close_at(bar.measure - 1);
-                repeat_open[bar.measure] = true;
+                plan.repeat_open[bar.measure] = true;
             } else {
                 close_at(bar.measure);
-                repeat_open[bar.measure + 1] = true;
+                plan.repeat_open[bar.measure + 1] = true;
             }
             break;
         }
     }
-    if (final_bar_downgraded > 0) {
+    if (plan.final_downgraded > 0) {
         // GP5 header 只有 double 位（0x80），没有独立 final 类型；按 double 写出并明确告知。
         result.warnings.push_back("GP5 无独立 final 小节线，按 double 写出（" +
-                                  std::to_string(final_bar_downgraded) + " 处）");
+                                  std::to_string(plan.final_downgraded) + " 处）");
     }
+    return plan;
+}
 
-    // 结尾反复（volta）：pass 从 1 起，映射到 repeatAlternative 的位掩码。
+// 结尾反复（volta）：pass 从 1 起，映射到 repeatAlternative 的位掩码。
+std::map<int, int> collect_repeat_alternatives(const skeleton::ScoreMeta& meta,
+                                               LayoutResult& result) {
     std::map<int, int> alternative;
     for (const skeleton::EndingMark& ending : meta.endings) {
         if (ending.pass < 1 || ending.pass > 8) {
@@ -252,20 +253,32 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             alternative[display] |= 1 << (ending.pass - 1);
         }
     }
+    return alternative;
+}
 
-    if (!meta.navigations.empty()) {
-        add_lossy(result, "navigation_dropped",
-                  "导航记号未写出（" + std::to_string(meta.navigations.size()) + " 处）");
+std::size_t count_total_measures(const std::vector<skeleton::MeasureCrop>& crops) {
+    std::size_t total = 0;
+    for (const skeleton::MeasureCrop& crop : crops) {
+        total += static_cast<std::size_t>(crop.multi_rest_count < 1 ? 1 : crop.multi_rest_count);
     }
+    return total;
+}
 
-    int missing_time_measures = 0;
-    int first_missing_time = 0;
-    std::size_t total_measures = 0;
-    for (const skeleton::MeasureCrop& crop : skeleton.measures) {
-        total_measures +=
-            static_cast<std::size_t>(crop.multi_rest_count < 1 ? 1 : crop.multi_rest_count);
-    }
-    result.document.measures.reserve(total_measures);
+struct MeasureLoopState {
+    int missing_time_measures{0};
+    int first_missing_time{0};
+    int repeat_close_defaulted{0};
+};
+
+// 逐显示格展开小节（含多小节休止占位、反复/结尾/小节线落位与 beats 挂接）；
+// lossy 顺序与旧实现一致：先多小节休止相关，再收尾统计。
+void append_measures(const skeleton::SkeletonResult& skeleton,
+                     const std::map<int, const measure::MeasureData*>& data_by_index,
+                     const detail::RhythmBuild& rhythm, const BarlinePlan& plan,
+                     const std::map<int, int>& alternative, LayoutResult& result,
+                     MeasureLoopState& state) {
+    const skeleton::ScoreMeta& meta = skeleton.meta;
+    result.document.measures.reserve(count_total_measures(skeleton.measures));
     for (const skeleton::MeasureCrop& crop : skeleton.measures) {
         int count = crop.multi_rest_count;
         if (count < 1) {
@@ -284,10 +297,10 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         const int beats = time.beats;
         const int beat_type = time.beat_type;
         if (time.defaulted) {
-            if (missing_time_measures == 0) {
-                first_missing_time = crop.index;
+            if (state.missing_time_measures == 0) {
+                state.first_missing_time = crop.index;
             }
-            ++missing_time_measures;
+            ++state.missing_time_measures;
         }
 
         skeleton::KeySignature key = effective_key(meta, crop.index);
@@ -311,21 +324,21 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             measure.key_fifths = key.fifths;
             measure.key_major = key.major;
             if (offset == 0) {
-                const auto open_it = repeat_open.find(crop.index);
-                if (open_it != repeat_open.end()) {
+                const auto open_it = plan.repeat_open.find(crop.index);
+                if (open_it != plan.repeat_open.end()) {
                     measure.repeat_open = open_it->second;
                 }
             }
             if (offset == count - 1) {
-                const auto close_it = repeat_close.find(crop.index);
-                if (close_it != repeat_close.end()) {
+                const auto close_it = plan.repeat_close.find(crop.index);
+                if (close_it != plan.repeat_close.end()) {
                     if (close_it->second >= 2) {
                         measure.repeat_close = close_it->second;
                     } else {
                         // 反复结束已检出，但 xN 次数数字读不出：按最常见的 x2 写出并 warning，
                         // 不因一个数字丢掉整个反复结构（用户可后续在 GP 里改次数）。
                         measure.repeat_close = 2;
-                        ++repeat_close_defaulted;
+                        ++state.repeat_close_defaulted;
                     }
                 }
             }
@@ -334,8 +347,8 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
                 measure.repeat_alternative = alt_it->second;
             }
             if (offset == count - 1) {
-                const auto style_it = barline_style.find(crop.index);
-                if (style_it != barline_style.end()) {
+                const auto style_it = plan.barline_style.find(crop.index);
+                if (style_it != plan.barline_style.end()) {
                     measure.barline = style_it->second;
                 }
             }
@@ -346,18 +359,23 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
             result.document.measures.push_back(std::move(measure));
         }
     }
+}
 
-    if (repeat_close_defaulted > 0) {
+// 收尾 lossy：顺序与旧实现一致（反复默认 → 反复开始丢失 → 多余 MeasureData → 拍号默认）。
+void report_assembly_losses(const BarlinePlan& plan, const std::set<int>& display_indices,
+                            const std::map<int, const measure::MeasureData*>& data_by_index,
+                            const MeasureLoopState& state, LayoutResult& result) {
+    if (state.repeat_close_defaulted > 0) {
         // 读不出 xN 次数时按 x2 写出是“猜了一个音乐结构值”，不能只给 warning：
         // 必须进 lossy，strict 写层据此拒绝；默认写出时也让人/下游看到。
         add_lossy(result, "repeat_count_defaulted",
-                  "反复结束次数不可读，按 x2 写出（" + std::to_string(repeat_close_defaulted) +
-                      " 处）");
+                  "反复结束次数不可读，按 x2 写出（" +
+                      std::to_string(state.repeat_close_defaulted) + " 处）");
     }
 
     // 反复开始写到最后一格右缘（或任何不在显示格里的位置）时没有小节承接：
     // 必须显式报损失，不能像 std::map 查不到那样静默丢。
-    for (const auto& [display, open] : repeat_open) {
+    for (const auto& [display, open] : plan.repeat_open) {
         if (!open || display_indices.count(display) != 0) {
             continue;
         }
@@ -373,11 +391,58 @@ Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
         }
     }
 
-    if (missing_time_measures > 0) {
+    if (state.missing_time_measures > 0) {
         add_lossy(result, "time_signature_defaulted",
-                  "缺少拍号，按 4/4 写出（" + std::to_string(missing_time_measures) +
-                      " 个小节，从 measure " + std::to_string(first_missing_time) + " 起）");
+                  "缺少拍号，按 4/4 写出（" + std::to_string(state.missing_time_measures) +
+                      " 个小节，从 measure " + std::to_string(state.first_missing_time) + " 起）");
     }
+}
+
+} // namespace
+
+Result<LayoutResult> assemble_layout(const skeleton::SkeletonResult& skeleton,
+                                     const measure::MeasureResult& measures,
+                                     const WriterMetadata& metadata,
+                                     const std::vector<measure::StaffSymbols>& staff_symbols) {
+    LayoutResult result;
+    const skeleton::ScoreMeta& meta = skeleton.meta;
+    ScoreHeader& header = result.document.header;
+
+    const Result<void> header_result = fill_header(header, meta, metadata, result);
+    if (!header_result.ok()) {
+        return header_result.error();
+    }
+
+    const Result<std::set<int>> order = validate_display_order(skeleton.measures);
+    if (!order.ok()) {
+        return order.error();
+    }
+    const std::set<int>& display_indices = order.value();
+
+    const std::map<int, const measure::MeasureData*> data_by_index =
+        index_measure_data(measures, result);
+
+    // 真实节奏：时值/休止优先来自 staff 符号；音高优先 TAB，TAB 缺列时用 staff 音高。
+    detail::RhythmBuild rhythm = detail::build_rhythm(skeleton, measures, staff_symbols, header);
+    for (const std::string& warning : rhythm.warnings) {
+        result.warnings.push_back(warning);
+    }
+    for (LossyReason& reason : rhythm.lossy_reasons) {
+        result.lossy_reasons.push_back(std::move(reason));
+    }
+    result.alignment = std::move(rhythm.alignment);
+
+    const BarlinePlan plan = collect_barline_plan(meta, result);
+    const std::map<int, int> alternative = collect_repeat_alternatives(meta, result);
+
+    if (!meta.navigations.empty()) {
+        add_lossy(result, "navigation_dropped",
+                  "导航记号未写出（" + std::to_string(meta.navigations.size()) + " 处）");
+    }
+
+    MeasureLoopState state;
+    append_measures(skeleton, data_by_index, rhythm, plan, alternative, result, state);
+    report_assembly_losses(plan, display_indices, data_by_index, state, result);
 
     if (result.document.measures.empty()) {
         return common::make_error(ErrorCode::kWriteFailed, "skeleton 没有可装配的小节");
