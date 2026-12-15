@@ -1,7 +1,8 @@
 #pragma once
 
-// meta 子模块内部共享（非 public）：header 字形候选、拍号字形读取 helper。
-// 由 meta.cpp（系统 header）、meta_shared.cpp（字形候选/起点）、timesig.cpp（拍号事件）共用。
+// meta 子模块内部共享（非 public）：header 字形候选、分阶段 helper、拍号字形读取。
+// 由 meta.cpp（系统 header 流程）、meta_shared.cpp（候选/起点/谱号/切线）、
+// signature_helpers.cpp（调号链/拍号/调号）、timesig.cpp（拍号事件）共用。
 
 #include <optional>
 #include <utility>
@@ -24,6 +25,60 @@ struct HeaderItem {
     int abs_x1{0};
     bool split{false};   // 谱表中线上方、下方都有墨 → 拍号候选特征
 };
+
+// 单个 staff 行的 header 检测结果：谱号+调号（该行自身）与拍号（独立识别）。
+struct BandHeader {
+    Clef clef{Clef::kUnknown};
+    bool clef_explicit{false};
+    int key_fifths{0};
+    // 只能从调号升降号个数读 fifths；关系大小调无法据此区分，不猜 minor，恒按默认大调输出。
+    bool key_major{true};
+    bool key_explicit{false};
+    int clef_key_right{0};
+    int beats{0};
+    int beat_type{0};
+    bool time_explicit{false};
+    int time_right{0};
+    int header_right{0};
+    int header_string_right{0};
+    common::Rect clef_box;
+    common::Rect key_box;
+    common::Rect time_box;
+    std::vector<SkeletonWarning> warnings;
+};
+
+// 谱号右侧 header 字形链：调号升降号类别、调号右缘与拍号项下标。
+struct BandKeyChain {
+    std::vector<AccidentalKind> kinds;
+    int key_right{-1};
+    int timesig_index{-1};
+};
+
+// 系统 header 检测的分阶段 helper（meta_shared.cpp / signature_helpers.cpp）。
+int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, double deg,
+                    const SkeletonThresholds& thresholds, common::Rect& clef_component_box);
+void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& lines,
+                       double staff_top, double staff_bottom, double deg,
+                       const SkeletonThresholds& thresholds, const InkBand& band,
+                       const std::vector<HeaderItem>& items, int clef_index,
+                       const common::Rect& clef_component_box, BandHeader& result);
+int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
+                     double staff_top, double staff_bottom, double deg,
+                     const SkeletonThresholds& thresholds);
+BandKeyChain scan_band_key_chain(const InkBand& band, const std::vector<HeaderItem>& items,
+                                 int clef_index, int chain_end, double deg,
+                                 const SkeletonThresholds& thresholds, BandHeader& result);
+int resolve_band_time_right(const Gray& gray, double cut, const std::vector<float>& lines,
+                            double staff_top, double staff_bottom, double deg,
+                            const SkeletonThresholds& thresholds, const InkBand& band,
+                            const std::vector<HeaderItem>& items, int clef_index, int timesig_index,
+                            int staff_middle_y, BandHeader& result);
+void resolve_band_key(const std::vector<AccidentalKind>& kinds,
+                      const SkeletonThresholds& thresholds, BandHeader& result);
+void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThresholds& thresholds,
+                               const std::vector<HeaderItem>& items, int clef_index, int key_right,
+                               int timesig_right, bool extend_with_fallback, int fallback_right,
+                               BandHeader& result);
 
 int staff_left_edge(const Gray& gray, double cut, const std::vector<float>& staff_lines,
                     int min_run_px);

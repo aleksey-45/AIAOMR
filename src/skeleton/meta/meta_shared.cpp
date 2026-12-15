@@ -212,4 +212,182 @@ std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int
     return normalize_mask(bits, width, height);
 }
 
+int find_clef_index(const InkBand& band, const std::vector<HeaderItem>& items, double deg,
+                    const SkeletonThresholds& thresholds, common::Rect& clef_component_box) {
+    const double clef_min_height = thresholds.header.clef_min_height_deg;
+    int clef_index = -1;
+    for (std::size_t index = 0; index < items.size(); ++index) {
+        const double width_deg = static_cast<double>(items[index].run.width()) / deg;
+        const double height_deg =
+            static_cast<double>(items[index].run.bottom - items[index].run.top + 1) / deg;
+        if (width_deg >= thresholds.header.clef_min_width_deg &&
+            width_deg <= thresholds.header.clef_max_width_deg && height_deg >= clef_min_height) {
+            clef_index = static_cast<int>(index);
+            break;
+        }
+        if (width_deg <= thresholds.header.clef_max_width_deg || height_deg < clef_min_height ||
+            width_deg > 5.5) {
+            continue;
+        }
+        const std::vector<GlyphComponent> components = glyph_components(band);
+        int best_area = 0;
+        for (const GlyphComponent& component : components) {
+            if (component.x < items[index].run.x0 ||
+                component.x + component.width - 1 > items[index].run.x1) {
+                continue;
+            }
+            const double component_width = static_cast<double>(component.width) / deg;
+            const double component_height = static_cast<double>(component.height) / deg;
+            if (component_width < thresholds.header.clef_min_width_deg ||
+                component_width > thresholds.header.clef_max_width_deg ||
+                component_height < clef_min_height) {
+                continue;
+            }
+            if (component.area > best_area) {
+                best_area = component.area;
+                clef_component_box =
+                    common::Rect{band.origin_x + component.x, band.origin_y + component.y,
+                                 component.width, component.height};
+            }
+        }
+        if (!clef_component_box.empty()) {
+            clef_index = static_cast<int>(index);
+            break;
+        }
+    }
+    return clef_index;
+}
+
+void resolve_band_clef(const Gray& gray, double cut, const std::vector<float>& lines,
+                       double staff_top, double staff_bottom, double deg,
+                       const SkeletonThresholds& thresholds, const InkBand& band,
+                       const std::vector<HeaderItem>& items, int clef_index,
+                       const common::Rect& clef_component_box, BandHeader& result) {
+    if (clef_index < 0) {
+        result.warnings.push_back(
+            {"clef_not_found", "no clef-sized glyph at system header", std::nullopt});
+    } else {
+        const int clef_right = clef_component_box.empty()
+                                   ? items[static_cast<std::size_t>(clef_index)].abs_x1
+                                   : clef_component_box.x1();
+        const int dot_x0 = clef_right + 1;
+        const int dot_x1 = std::min(
+            gray.width,
+            clef_right + static_cast<int>(std::lround(thresholds.header.clef_dot_reach_deg * deg)));
+        const InkBand dots_band = ink_band(
+            gray, cut, dot_x0, static_cast<int>(std::lround(staff_top)), dot_x1,
+            static_cast<int>(std::lround(staff_bottom)) + 1, lines, common::kLineRowPadPx, true);
+        int dots = 0;
+        // 点对属于谱号字形：clef_box 要包住冒号，否则 header 切线会落在谱号和点之间，
+        // 裁片把谱号切掉、冒号留在第一格（实测 gallery/yuai 每系统首格）。
+        int dots_right = clef_right;
+        for (const GlyphComponent& component : glyph_components(dots_band)) {
+            const double width_deg = static_cast<double>(component.width) / deg;
+            const double height_deg = static_cast<double>(component.height) / deg;
+            bool dot = width_deg <= thresholds.header.clef_dot_max_deg &&
+                       height_deg >= thresholds.header.clef_dot_min_height_deg &&
+                       height_deg <= thresholds.header.clef_dot_max_deg;
+            if (!dot ||
+                component.area < static_cast<int>(std::lround(
+                                     thresholds.header.clef_dot_min_area_deg2 * deg * deg))) {
+                continue;
+            }
+            ++dots;
+            dots_right =
+                std::max(dots_right, dots_band.origin_x + component.x + component.width - 1);
+        }
+        const HeaderItem& clef_item = items[static_cast<std::size_t>(clef_index)];
+        const common::Rect clef_base =
+            clef_component_box.empty()
+                ? common::Rect{clef_item.abs_x0, band.origin_y + clef_item.run.top,
+                               clef_item.run.width(), clef_item.run.bottom - clef_item.run.top + 1}
+                : clef_component_box;
+        result.clef_box =
+            common::Rect{clef_base.x, clef_base.y,
+                         std::max(clef_base.x1(), dots_right) - clef_base.x, clef_base.height};
+        if (dots >= 2) {
+            result.clef = Clef::kBass;
+            result.clef_explicit = true;
+        } else {
+            result.warnings.push_back(
+                {"clef_dots_missing",
+                 "clef-sized glyph found but F-clef dot pair missing; clef left Unknown",
+                 common::Rect{clef_right, static_cast<int>(std::lround(staff_top)),
+                              static_cast<int>(thresholds.header.clef_dot_reach_deg * deg),
+                              static_cast<int>(staff_bottom - staff_top)}});
+        }
+    }
+}
+
+int header_chain_end(const std::vector<HeaderItem>& items, const InkBand& band, int clef_index,
+                     double staff_top, double staff_bottom, double deg,
+                     const SkeletonThresholds& thresholds) {
+    int chain_end = static_cast<int>(items.size());
+    if (clef_index >= 0) {
+        int cursor = items[static_cast<std::size_t>(clef_index)].abs_x1;
+        for (std::size_t index = static_cast<std::size_t>(clef_index) + 1; index < items.size();
+             ++index) {
+            const HeaderItem& item = items[index];
+            const double width_deg = static_cast<double>(item.run.width()) / deg;
+            const double height_deg = static_cast<double>(item.run.bottom - item.run.top + 1) / deg;
+            const double gap = static_cast<double>(item.abs_x0 - cursor);
+            if (gap > thresholds.header.join_gap_deg * deg) {
+                chain_end = static_cast<int>(index);
+                break;
+            }
+            const double page_top = band.origin_y + item.run.top;
+            const double page_bottom = band.origin_y + item.run.bottom;
+            if (page_top < staff_top - thresholds.header.item_staff_tol_deg * deg ||
+                page_bottom > staff_bottom + thresholds.header.item_staff_tol_deg * deg) {
+                chain_end = static_cast<int>(index);
+                break; // 伸出谱表带：内容字形
+            }
+            if (width_deg >= thresholds.header.barline_like_width_deg &&
+                height_deg >= thresholds.header.barline_like_height_deg) {
+                chain_end = static_cast<int>(index);
+                break; // |: 的粗线
+            }
+            cursor = item.abs_x1;
+        }
+    }
+    return chain_end;
+}
+
+void resolve_band_header_right(const Gray& gray, double deg, const SkeletonThresholds& thresholds,
+                               const std::vector<HeaderItem>& items, int clef_index, int key_right,
+                               int timesig_right, bool extend_with_fallback, int fallback_right,
+                               BandHeader& result) {
+    // 5) 该行 header 建议切线：谱号+调号、拍号各自右缘取 max，再加 end_pad。
+    int clef_key_right = -1;
+    if (clef_index >= 0) {
+        // 用 clef_box 右缘（含 F 谱号冒号点对），否则 header 切线会落在谱号与点之间。
+        clef_key_right = result.clef_box.empty()
+                             ? items[static_cast<std::size_t>(clef_index)].abs_x1
+                             : result.clef_box.x1();
+    }
+    clef_key_right = std::max(clef_key_right, key_right);
+    result.clef_key_right = std::max(0, clef_key_right);
+    result.header_string_right = std::max(0, fallback_right);
+    int proposal = -1;
+    const int role_right = std::max(clef_key_right, timesig_right);
+    if (role_right >= 0) {
+        proposal = role_right + static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
+    }
+    if (extend_with_fallback && fallback_right > proposal) {
+        proposal = fallback_right;
+    }
+    if (proposal >= 0) {
+        result.header_right = std::min(gray.width, proposal);
+    } else if (fallback_right >= 0) {
+        result.header_right = fallback_right;
+        result.warnings.push_back(
+            {"header_right_fallback",
+             "no header glyph role resolved; header_right from glyph-string fallback",
+             std::nullopt});
+    } else {
+        result.warnings.push_back(
+            {"header_not_found", "no header glyph block found in search window", std::nullopt});
+    }
+}
+
 }  // namespace aiaomr::skeleton::detail
