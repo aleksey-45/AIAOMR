@@ -62,6 +62,7 @@ def render_report(results_dir: Path) -> str:
     loo = _load(results_dir / "loo.json")
     sensitivity = _load(results_dir / "sensitivity.json")
     ablation = _load(results_dir / "ablation.json")
+    ablation_b6 = _load(results_dir / "ablation_b6.json")
     lines: list[str] = []
     lines += ["# C3 pilot 输出摘要（自动生成）", ""]
     lines += ["本文件由 `tools/assessment/protocols/report.py` 从同目录结果 JSON 渲染；"
@@ -486,8 +487,106 @@ def render_report(results_dir: Path) -> str:
                   f"{(ablation.get('accept_reject_tp_fp_fn') or {}).get('reason')}",
                   f"- future trace 合同：{ablation.get('future_contract')}", ""]
 
+    if ablation_b6:
+        exe = ablation_b6.get("exe") or {}
+        units = ablation_b6.get("units") or {}
+        rules = ablation_b6.get("rules") or {}
+        rules_by_unit = ablation_b6.get("rules_by_unit") or {}
+        trace_presence = ablation_b6.get("trace_presence") or {}
+        budget = ablation_b6.get("budget") or {}
+        accept_reject = ablation_b6.get("accept_reject_tp_fp_fn") or {}
+        rest_ablation = ablation_b6.get("rest_ablation") or {}
+        entry_total = sum(int(item.get("trace_entry_count") or 0)
+                          for item in units.values())
+        lines += ["### 5.2 B6 trace 消融复跑（新 exe；旧 pilot 的 `ablation.json` 保留）", "",
+                  (f"- status={ablation_b6.get('status')}；"
+                   f"executed={ablation_b6.get('executed')}；"
+                   f"exe sha256=`{str(exe.get('sha256'))[:16]}…`；"
+                   f"baseline=`{ablation_b6.get('baseline')}` "
+                   f"sha256=`{str(ablation_b6.get('baseline_sha256'))[:16]}…`"),
+                  (f"- 单元：{', '.join(units.keys())}；trace files="
+                   f"{trace_presence.get('trace_file_count')}；rule_ids={len(rules)}；"
+                   f"trace entries={entry_total}"),
+                  ("- 口径：`hits = passed 且 accepted`（与 `measure_trace` 同口径）；"
+                   "`passed` 但未保留的候选见 JSON `passed_not_accepted`。"), ""]
+        rows = []
+        for unit, probe in units.items():
+            unit_rules = rules_by_unit.get(unit) or {}
+            totals: dict[str, dict[str, int]] = {}
+            for rule in unit_rules.values():
+                bucket = totals.setdefault(rule.get("kind") or "rule",
+                                           {"attempts": 0, "hits": 0})
+                bucket["attempts"] += int(rule.get("attempts") or 0)
+                bucket["hits"] += int(rule.get("hits") or 0)
+            pair = {kind: f"{item['attempts']}/{item['hits']}"
+                    for kind, item in totals.items()}
+            rows.append([
+                unit, probe.get("split"), _fmt(probe.get("has_staff_truth")),
+                probe.get("trace_entry_count"), probe.get("trace_hits"), len(unit_rules),
+                len(probe.get("trace_pages") or []),
+                pair.get("rescue", "0/0"), pair.get("override", "0/0"),
+                pair.get("gate", "0/0"),
+            ])
+        lines += _table(
+            ["unit", "split", "staff truth", "trace entries", "hits", "rules", "pages",
+             "rescue att/hit", "override att/hit", "gate att/hit"], rows)
+        lines += [""]
+        rows = []
+        for rule_id, rule in rules.items():
+            reasons = rule.get("reasons") or {}
+            top_reason = (max(sorted(reasons.items()), key=lambda item: item[1])[0]
+                          if reasons else "—")
+            thresholds = rule.get("thresholds") or []
+            if len(thresholds) == 1:
+                threshold_text = _fmt(thresholds[0], 4)
+            elif thresholds:
+                threshold_text = (f"{_fmt(min(thresholds), 4)}–"
+                                  f"{_fmt(max(thresholds), 4)} ({len(thresholds)} values)")
+            else:
+                threshold_text = "—"
+            score_min, score_max = rule.get("score_min"), rule.get("score_max")
+            rows.append([
+                rule_id, rule.get("scope"), rule.get("target"), rule.get("kind"),
+                rule.get("attempts"), _fmt(rule.get("passed")),
+                _fmt(rule.get("accepted")), rule.get("hits"),
+                _fmt(rule.get("hit_rate")), rule.get("page_count"),
+                rule.get("hit_page_count"),
+                "declared" if rule.get("budget_per_page") is not None else "not_declared",
+                f"{_fmt(score_min)}–{_fmt(score_max)}", threshold_text, top_reason,
+            ])
+        lines += _table(
+            ["rule_id", "scope", "target", "kind", "attempts", "passed", "accepted", "hits",
+             "hit rate", "pages", "hit pages", "budget", "score range", "threshold",
+             "top reason"], rows)
+        lines += ["", ("逐页 attempts/hits（page 由 `skeleton.measures[].page` 回填；"
+                       "B6 无显式每页预算）："), ""]
+        rows = []
+        for unit, page_rows in (ablation_b6.get("per_page") or {}).items():
+            for page in page_rows:
+                rows.append([
+                    unit, page.get("page"), page.get("attempts"), page.get("hits"),
+                    f"{page.get('rescue_attempts')}/{page.get('rescue_hits')}",
+                    f"{page.get('override_attempts')}/{page.get('override_hits')}",
+                    f"{page.get('gate_attempts')}/{page.get('gate_hits')}",
+                ])
+        lines += _table(
+            ["unit", "page", "attempts", "hits", "rescue att/hit", "override att/hit",
+             "gate att/hit"], rows)
+        lines += ["",
+                  (f"- accept→reject TP/FP/FN：executed={accept_reject.get('executed')}；"
+                   f"{accept_reject.get('reason')}"),
+                  (f"- 每页预算：budget_status={budget.get('budget_status')}；"
+                   f"{budget.get('reason')}"),
+                  (f"- rest_ablation（rests.json A0/A1 变体）：status="
+                   f"{rest_ablation.get('status')}；{rest_ablation.get('reason')}"),
+                  ("- 本次仅重跑 4 个 dev 单元的 baseline+ablation；未重跑扰动/holdout。"
+                   "原 pilot 的 baseline/perturbation/loo/sensitivity/ablation 作为 before "
+                   "证据保留，未覆盖。"), ""]
+
     lines += ["## 6. 复现与产物位置", "",
               "- 原始 dump、扰动输入、stdout/stderr：`build/tmp/c3/pilot/`（生成物，不入库）。",
+              ("- B6 续跑 dump：`build/tmp/c3/b6/`；结果 `baseline_b6.json` / "
+               "`ablation_b6.json`（旧 pilot 证据未覆盖）。"),
               "- 复跑单个阶段：见 `tools/assessment/protocols/README.md` 与 `README.md`。",
               "- 所有结果均为当前 exe 单次实测；未估算、未跑真实网络、未改生产阈值/代码。", ""]
     return "\n".join(lines) + "\n"

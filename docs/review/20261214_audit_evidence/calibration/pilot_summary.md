@@ -220,9 +220,58 @@
 - accept→reject TP/FP/FN：trace 条目缺少 truth∈{tp,fp,fn} 与 accepted:bool，无法计算 accept→reject 的 TP/FP/FN；不编造
 - future trace 合同：{'accepted_trace_shapes': ['list[dict] / {entries|decisions|events:[dict]} 条目含 rule_id、page、cell、passed|accepted|hit|rescue、score、threshold、reason、budget_per_page；', '{rules:[{rule_id, target, attempts, hits, pages, cells, budget_per_page}]} 可直接作为规则命中表；', '若条目含 truth∈{tp,fp,fn} 且 accepted:bool（rescue 布尔），才计算 accept→reject 的 TP/FP/FN 前后变化。'], 'usage': '.\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py --baseline <baseline.json> --out-root build/tmp/c3/pilot --trace <decision_trace.json> --result ablation.json'}
 
+### 5.2 B6 trace 消融复跑（新 exe；旧 pilot 的 `ablation.json` 保留）
+
+- status=executed；executed=True；exe sha256=`f5e5b3832d459901…`；baseline=`docs/review/20261214_audit_evidence/calibration/baseline_b6.json` sha256=`1f0ab8de7d34be4c…`
+- 单元：hanabi, kletka, night_dancer, staff_gallery；trace files=8；rule_ids=8；trace entries=7346
+- 口径：`hits = passed 且 accepted`（与 `measure_trace` 同口径）；`passed` 但未保留的候选见 JSON `passed_not_accepted`。
+
+| unit | split | staff truth | trace entries | hits | rules | pages | rescue att/hit | override att/hit | gate att/hit |
+|---|---|---|---|---|---|---|---|---|---|
+| hanabi | dev | yes | 1743 | 14 | 5 | 4 | 1729/0 | 14/14 | 0/0 |
+| kletka | dev | yes | 241 | 0 | 3 | 3 | 241/0 | 0/0 | 0/0 |
+| night_dancer | dev | yes | 2981 | 36 | 5 | 4 | 2945/0 | 36/36 | 0/0 |
+| staff_gallery | dev | yes | 2381 | 108 | 8 | 3 | 2251/0 | 70/70 | 60/38 |
+
+| rule_id | scope | target | kind | attempts | passed | accepted | hits | hit rate | pages | hit pages | budget | score range | threshold | top reason |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| head.override.offstaff_tolerance | head | notehead.filled | override | 120 | 120 | 120 | 120 | 1.000 | 4 | 4 | not_declared | 0.780–0.886 | 0.7800 | offstaff_tolerance_expanded |
+| head.rescue.hollow_aspect | head | notehead.hollow_small | rescue | 5 | 0 | 0 | 0 | 0.000 | 1 | 0 | not_declared | 1.057–1.151 | 1.2000 | measured_aspect_out_of_range |
+| head.rescue.hollow_gate | head | notehead.hollow_small | rescue | 5 | 5 | 0 | 0 | 0.000 | 1 | 0 | not_declared | 0.501–0.543 | 0.4000 | hollow_geometry_rescue_candidate;candidate_not_retained |
+| head.rescue.solid_interior | head | notehead.filled | rescue | 2310 | 38 | 0 | 0 | 0.000 | 4 | 0 | not_declared | 0.548–1.000 | 0.8500 | raw_below_interior_rescue_floor |
+| head.rescue.solid_offstaff | head | notehead.filled | rescue | 656 | 9 | 0 | 0 | 0.000 | 4 | 0 | not_declared | 0.555–1.000 | 0.8600 | interior_ink_below_threshold |
+| head.rescue.solid_wzncc | head | notehead.filled | rescue | 2310 | 0 | 0 | 0 | 0.000 | 4 | 0 | not_declared | 0.179–0.656 | 0.5000–0.6800 (61 values) | wzncc_below_threshold |
+| rest.rescue.template_wzncc | rest | rest.8th | rescue | 1880 | 0 | 0 | 0 | 0.000 | 4 | 0 | not_declared | -0.074–0.662 | 0.8200 | wzncc_below_threshold |
+| rest.template.extra_hook_gate | rest | rest.multi_hook | gate | 60 | 38 | 38 | 38 | 0.633 | 2 | 2 | not_declared | 0.349–0.860 | 0.8000 | extra_hook_gate_passed |
+
+逐页 attempts/hits（page 由 `skeleton.measures[].page` 回填；B6 无显式每页预算）：
+
+| unit | page | attempts | hits | rescue att/hit | override att/hit | gate att/hit |
+|---|---|---|---|---|---|---|
+| hanabi | 0 | 247 | 5 | 242/0 | 5/5 | 0/0 |
+| hanabi | 1 | 1110 | 2 | 1108/0 | 2/2 | 0/0 |
+| hanabi | 2 | 364 | 7 | 357/0 | 7/7 | 0/0 |
+| hanabi | 3 | 22 | 0 | 22/0 | 0/0 | 0/0 |
+| kletka | 0 | 83 | 0 | 83/0 | 0/0 | 0/0 |
+| kletka | 1 | 138 | 0 | 138/0 | 0/0 | 0/0 |
+| kletka | 2 | 20 | 0 | 20/0 | 0/0 | 0/0 |
+| night_dancer | 0 | 553 | 3 | 550/0 | 3/3 | 0/0 |
+| night_dancer | 1 | 838 | 12 | 826/0 | 12/12 | 0/0 |
+| night_dancer | 2 | 392 | 11 | 381/0 | 11/11 | 0/0 |
+| night_dancer | 3 | 1198 | 10 | 1188/0 | 10/10 | 0/0 |
+| staff_gallery | 0 | 730 | 31 | 687/0 | 5/5 | 38/26 |
+| staff_gallery | 1 | 992 | 43 | 939/0 | 31/31 | 22/12 |
+| staff_gallery | 2 | 659 | 34 | 625/0 | 34/34 | 0/0 |
+
+- accept→reject TP/FP/FN：executed=False；trace 条目缺少逐候选 truth∈{tp,fp,fn} 标签（B6 trace 只有 rule_id/passed/accepted/score/threshold/reason，不携带 correctness label，C6 calibration 同为 N/A）；无法计算 accept→reject 的 TP/FP/FN；不编造。已实测的 accepted 数见 rules/passed_not_accepted，仅表示规则命中量。
+- 每页预算：budget_status=not_declared；B6 trace 无 budget_per_page/budget/budget_total 字段：B6 第一阶段只观测、无显式每页预算（与 C6 budget_status=not_declared 同口径）；按页 attempts/hits 已实测，见 per_page
+- rest_ablation（rests.json A0/A1 变体）：status=unavailable；C++ 只跑单一 rest 版本；rests.json 无 annotation variant（A0/A1 对照不存在）
+- 本次仅重跑 4 个 dev 单元的 baseline+ablation；未重跑扰动/holdout。原 pilot 的 baseline/perturbation/loo/sensitivity/ablation 作为 before 证据保留，未覆盖。
+
 ## 6. 复现与产物位置
 
 - 原始 dump、扰动输入、stdout/stderr：`build/tmp/c3/pilot/`（生成物，不入库）。
+- B6 续跑 dump：`build/tmp/c3/b6/`；结果 `baseline_b6.json` / `ablation_b6.json`（旧 pilot 证据未覆盖）。
 - 复跑单个阶段：见 `tools/assessment/protocols/README.md` 与 `README.md`。
 - 所有结果均为当前 exe 单次实测；未估算、未跑真实网络、未改生产阈值/代码。
 

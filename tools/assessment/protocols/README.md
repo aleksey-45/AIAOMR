@@ -6,7 +6,8 @@
 
 结果与解读见 `docs/review/20261214_audit_evidence/calibration/`（README + `pilot_summary.md` +
 `baseline.json` / `perturbation.json` / `loo.json` / `sensitivity.json` / `ablation.json` /
-`manifest.json`）。原始 dump/扰动图在 `build/tmp/c3/pilot/`（生成物，不入库）。
+`manifest.json`；B6 续跑新增 `baseline_b6.json` / `ablation_b6.json`）。原始 dump/扰动图在
+`build/tmp/c3/pilot/`，B6 续跑 dump 在 `build/tmp/c3/b6/`（生成物，不入库）。
 
 ## 本次实际 pilot（2026-12-16，截断）
 
@@ -18,6 +19,11 @@
   old_man 余 8 条件未跑。结果由 `perturb.py --finalize-partial` 从
   `build/tmp/c3/pilot/perturbation.partial.json` 固化（`partial=true`，不伪造缺失 record）。
 - 分析：`pilot.py --steps sensitivity loo ablation report manifest`（不跑 baseline/扰动 CLI）。
+- **B6 trace 续跑（after，2026-12-16）**：新 exe（HEAD 94f4f04 构建，sha `f5e5b383…`）在 4 个
+  dev 单元（kletka、night_dancer、staff_gallery、hanabi）重跑 baseline + ablation，
+  结果 `baseline_b6.json` / `ablation_b6.json`；旧 pilot 的 `ablation.json` 等 before 证据保留。
+  trace attempts/hits 已实测（7346/158），`accept→reject` TP/FP/FN 无逐候选 truth 仍不可得，
+  每页预算 `not_declared`；详见 calibration README §9 与 `pilot_summary.md` §5.2。
 - **`pilot.py --resume` 会继续跑缺失 record**（复用同 exe sha 的已完成 record）；只想重算分析时
   用 `--steps sensitivity loo ablation report manifest`。完整重跑：清空 `build/tmp/c3/pilot` 后运行
   `pilot.py`（不加 `--resume`）。
@@ -54,11 +60,19 @@
     --perturbation docs/review/20261214_audit_evidence/calibration/perturbation.json `
     --result docs/review/20261214_audit_evidence/calibration/loo.json
 
-# 5) 消融探测（当前 exe 无 B6 trace → 明确 unavailable/仅观测）
+# 5a) 旧 pilot 时点的消融探测（旧 exe 无 B6 trace → unavailable；before 证据，保留）
 .\.venv\Scripts\python.exe tools/assessment/protocols/ablation.py `
     --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
     --out-root build/tmp/c3/pilot `
     --result docs/review/20261214_audit_evidence/calibration/ablation.json
+
+# 5b) B6 trace 续跑（新 exe；4 dev 单元；自动发现 dump 内 head/rest trace）
+#     baseline：baseline.py --dev-units kletka night_dancer staff_gallery hanabi \
+#         --holdout-units --out-root build/tmp/c3/b6 --result .../baseline_b6.json
+.\.venv\Scripts\python.exe tools/assessment/protocols/ablation.py `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline_b6.json `
+    --out-root build/tmp/c3/b6 `
+    --result docs/review/20261214_audit_evidence/calibration/ablation_b6.json
 
 # 6) 摘要（读取 1–5 的 JSON 生成 pilot_summary.md）
 .\.venv\Scripts\python.exe tools/assessment/protocols/report.py `
@@ -92,10 +106,10 @@
 | `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；baseline 条件与 `baseline.json` 对拍 |
 | `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
-| `ablation.py` | 探测 dump 中 trace/rule_id/rescue 标记；当前 exe 无 trace → unavailable；记录 da_shi 38 个 `notehead_score` rescue 标记与 `rest_ablation`；提供未来 B6 trace 的聚合与显式 `--trace` 入口 |
+| `ablation.py` | 探测 dump 中 trace/rule_id/rescue 标记；解析 B6 `head/rest_decision_trace.json`（cells[].decision_trace[]，page 回填）与通用/规则表/显式 `--trace`；按 rule_id/单元/页聚合 attempts/hits/passed/accepted/score/阈值/原因；无 truth 标签时 accept→reject TP/FP/FN 明确 not_computed，无预算标 not_declared；旧 dump → unavailable |
 | `report.py` | 纯函数渲染 `pilot_summary.md` |
 | `pilot.py` | 一键编排 + `manifest.json`（命令、seed、exe sha、输入/输出 sha、退出码、耗时） |
-| `tests/test_protocols.py` | 17 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、变换确定性/方向/原图不变、报告骨架 |
+| `tests/test_protocols.py` | 20 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、空 holdout 参数、变换确定性/方向/原图不变、报告骨架与 B6 渲染 |
 
 ## 固定条件（`transform.py::CONDITIONS`）
 
@@ -138,10 +152,11 @@
   `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
   已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
   audit 残差与扰动观测；C1 新增 GP5 holdout 尚缺。
-- **消融未执行**：当前 exe（HEAD 9429541 构建）dump 无 `decision_trace`/`rule_id`/`rescue_kind`；
-  B6 task-48 的 trace 尚未进入构建；`rest_ablation` 为 unavailable（单一模板版本）。
-  dump 仅见 da_shi 38 个 `notehead_score` rescue 标记（无 staff truth），无法算 accept→reject
-  TP/FP/FN；带 staff truth 的 4 个单元 0 rescue 标记。未编造数字。
+- **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind` → `ablation.json`
+  `unavailable`，仅 da_shi 38 个 `notehead_score` 标记；B6 续跑（新 exe，4 dev 单元）后
+  `ablation_b6.json` 已聚合 8 个 rule_id / 7346 attempts / 158 hits 与逐页观测。
+  `accept→reject` 的 TP/FP/FN 仍不可得（trace 无逐候选 truth 标签）；每页预算 `not_declared`
+  （B6 只观测）；`rest_ablation`（A0/A1 变体）仍 unavailable。未编造数字。
 - **DPI**：管线按像素处理（无 DPI 输入/用途），不另设 DPI 条件；由 `scale_*` 覆盖分辨率变化。
 - **OOD 新语料**（未见字体/换拍/新多小节版式）未执行（需 C1 新数据）；现有语料均 4/4 拍，
   多小节休止已有 night_dancer 8 / old_man 8 / hanabi 16（baseline 实测）；换拍 0 覆盖。
@@ -149,11 +164,13 @@
 
 ## 后续接入
 
-1. B6 trace 落地并重建 `aiaomr.exe` 后，重跑 baseline/ablation（或对整个 `pilot.py` 去掉
-   `--resume`）；`ablation.py` 会自动发现 dump 中 `decision_trace.json` / `measure.json`
-   顶层 `decision_trace` 等，或显式 `--trace <file>`。trace 条目需含 `rule_id`、`page`/`cell`、
-   `passed|accepted|hit|rescue`、可选 `budget_per_page`；带 `truth∈{tp,fp,fn}` + `accepted:bool`
-   才会计算 accept→reject 的 TP/FP/FN。聚合结果不会把缺失字段补 0。
+1. B6 trace 已接入：`ablation.py` 自动发现 `staff/head_decision_trace.json` 与
+   `measure/rest_decision_trace.json`（cells[].decision_trace[]；page=-1 用
+   `skeleton.measures[].page` 回填），也支持通用 `decision_trace.json`/规则表与显式 `--trace`。
+   B6 续跑用 `ablation.py --baseline baseline_b6.json --out-root build/tmp/c3/b6 --result
+   ablation_b6.json`（不要覆盖 before 的 `ablation.json`）。trace 若带
+   `truth∈{tp,fp,fn}` + `accepted:bool` 才会计算 accept→reject 的 TP/FP/FN；B6 当前不带，
+   因此 `not_computed`。聚合结果不会把缺失字段补 0。
 2. C1 新 GP5 holdout / 新 OOD 语料加入 `assessment/` 后，在 `pilot.py` 的 `--dev-units` /
    `--holdout-units` 对应位置登记；holdout 用 `split_of` 自动分开；若 truth/模式变化，更新
    `common.stitch_truth_status` 的可比性判定前先重新锚定 truth。

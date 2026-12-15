@@ -215,7 +215,8 @@ def run_baseline(*, dev_units: list[str] | tuple[str, ...] = DEFAULT_DEV_UNITS,
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="C3 baseline runs (read-only)")
     parser.add_argument("--dev-units", nargs="+", default=list(DEFAULT_DEV_UNITS))
-    parser.add_argument("--holdout-units", nargs="+", default=list(DEFAULT_HOLDOUT_UNITS))
+    # nargs="*"：允许显式 `--holdout-units`（空列表）只跑 dev 子集（C3 B6 续跑用）。
+    parser.add_argument("--holdout-units", nargs="*", default=list(DEFAULT_HOLDOUT_UNITS))
     parser.add_argument("--out-root", default=str(DEFAULT_OUT_ROOT / "pilot"))
     parser.add_argument("--result", default=str(RESULTS_DIR / "baseline.json"))
     parser.add_argument("--exe", default=None)
