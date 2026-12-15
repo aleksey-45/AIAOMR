@@ -1,6 +1,7 @@
 #include "aiaomr/measure/api.hpp"
 
 #include "aiaomr/common/api.hpp"
+#include "trace_json.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,28 @@ const char* position_name(NoteHeadPosition position) {
 
 const char* fill_name(NoteHeadFill fill) {
     return fill == NoteHeadFill::kHollow ? "hollow" : "filled";
+}
+
+// B6：head rescue/override trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
+common::Json head_trace_json(const std::vector<StaffSymbols>& symbols) {
+    std::vector<const StaffSymbols*> ordered;
+    ordered.reserve(symbols.size());
+    for (const StaffSymbols& cell : symbols) {
+        ordered.push_back(&cell);
+    }
+    std::sort(ordered.begin(), ordered.end(),
+              [](const StaffSymbols* left, const StaffSymbols* right) {
+                  return left->index < right->index;
+              });
+    std::vector<int> indexes;
+    std::vector<const std::vector<DecisionTrace>*> traces;
+    indexes.reserve(ordered.size());
+    traces.reserve(ordered.size());
+    for (const StaffSymbols* cell : ordered) {
+        indexes.push_back(cell->index);
+        traces.push_back(&cell->decision_trace);
+    }
+    return detail::decision_trace_file_json("head", indexes, traces);
 }
 
 } // namespace
@@ -249,7 +272,12 @@ common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols,
     if (!options.json) {
         return {};
     }
-    return common::write_json_file(options.dir / "staff.json", to_json_staff(symbols));
+    if (auto written = common::write_json_file(options.dir / "staff.json", to_json_staff(symbols));
+        !written) {
+        return written;
+    }
+    return common::write_json_file(options.dir / "head_decision_trace.json",
+                                   head_trace_json(symbols));
 }
 
 } // namespace aiaomr::measure

@@ -113,6 +113,14 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
             merged.slides.push_back(std::move(slide));
         }
         append_shifted_extras(merged, part, static_cast<int>(dx), static_cast<int>(dy));
+        // B6：多行系统的 head trace 随行裁片平移合并（只观测；框与单行路径同帧）。
+        for (DecisionTrace trace : part.decision_trace) {
+            if (trace.box.has_value()) {
+                trace.box->x += static_cast<int>(dx);
+                trace.box->y += static_cast<int>(dy);
+            }
+            merged.decision_trace.push_back(std::move(trace));
+        }
         merged.timings += part.timings;
         merged.counts.thresholded += part.counts.thresholded;
         merged.counts.local_max += part.counts.local_max;

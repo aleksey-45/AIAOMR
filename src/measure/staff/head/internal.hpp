@@ -3,6 +3,7 @@
 // measure/staff 内部：符头模板扫描分段实现的共享类型、阈值常量与内部符号。
 // 只在 head_*.cpp 间使用，只允许 src/measure/staff/ 内 include。
 
+#include <string_view>
 #include <vector>
 
 #include <opencv2/core.hpp>
@@ -84,6 +85,7 @@ struct Hit {
     int height{0};
     float raw_ncc{0};
     float weighted_ncc{0};
+    std::vector<DecisionTrace> traces; // B6：该候选的 rescue/override 评估（只观测）
 };
 
 // 单个候选的复核上下文：只读输入 + 可复用缓冲。masks 始终存在（无外部 scratch 时用本格局部）。
@@ -103,6 +105,8 @@ struct CandidateContext {
     cv::Mat& white_inside_buf;
     cv::Mat& inside_ink_buf;
     std::vector<cv::Point>& ink_points;
+    int cell{0};                                // B6 trace 的显示格 index
+    std::vector<DecisionTrace>* trace{nullptr}; // B6 trace 收集器；空=不记录
 };
 
 // 候选复核的中间结果；字段默认值与旧实现里对应局部变量的初值一致。
@@ -149,6 +153,15 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const 
 bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_template,
                       const cv::Rect& patch_rect, float score, Hit* hit);
 
+// B6：追加一条 rescue/override 规则评估（只观测）；context.trace 为空时无操作。
+void record_trace(const CandidateContext& context, const char* rule_id, const char* rule,
+                  std::string_view target, std::string_view evidence, std::string_view rescue_kind,
+                  double score, double threshold, bool passed, std::string_view reason,
+                  const cv::Rect& patch_rect);
+
+// B6：模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
+std::string_view target_name(TemplateGroup group);
+
 // 空心候选的补洞/覆盖率/实际头尺寸测量（只对空心族调用）。
 void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate& head_template,
                              const cv::Rect& patch_rect, CandidateEval& eval);
@@ -158,6 +171,6 @@ bool whole_note_geometry_ok(const CandidateEval& eval, TemplateGroup group);
 
 // 空心候选的覆盖率/洞比例/形状闸；通过时写 eval.accept_score / eval.hollow。
 bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate& head_template,
-                             CandidateEval& eval);
+                             const cv::Rect& patch_rect, CandidateEval& eval);
 
 } // namespace aiaomr::measure::detail::headscan

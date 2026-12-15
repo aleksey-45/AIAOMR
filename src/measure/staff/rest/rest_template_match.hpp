@@ -1,9 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <vector>
 
 #include <opencv2/core.hpp>
+
+#include "aiaomr/measure/api.hpp"
 
 // 休止模板的匹配内核：模板位图重采样、1px 容差评分、锚点行扫描 + NMS。
 // 只允许 src/measure/staff/ 内 include。
@@ -21,6 +24,8 @@ struct TemplateScore {
     // 诊断：raw 模板分 vs 加权 ZNCC（rescued 时 score 仍保留原几何分，便于下游排序）。
     double raw_score{0.0};
     double weighted_ncc{0.0};
+    // B6：raw gate 失败后进入 rescue 时，对应 trace 收集器下标（-1=无）；只观测。
+    int trace_index{-1};
 };
 
 // 把 deg=17 基准模板按目标宽度/高度最近邻缩放。
@@ -75,8 +80,12 @@ bool accepts_low_hook(const TemplateScore& score);
 
 // 固定在 anchor_y 锚点、x 全宽扫描；center_anchor=false 表示模板底边贴锚点线。
 // low_hook=true 时用 accepts_low_hook 而不是 accepts。
+// trace 非空时收集 rescue 规则评估（B6 只观测），target/cell 写入 trace；被拒/命中的
+// rescue 尝试都记录，accepted 由 merge_template_rests 按最终是否并入 rests 回填。
 std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                                      const std::vector<std::vector<uint8_t>>& tmpl, int anchor_y,
-                                     bool center_anchor, bool low_hook = false);
+                                     bool center_anchor, bool low_hook = false,
+                                     std::vector<DecisionTrace>* trace = nullptr,
+                                     std::string_view target = {}, int cell = 0);
 
 } // namespace aiaomr::measure::detail::rest

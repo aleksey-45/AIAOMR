@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
+#include <utility>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <vector>
@@ -276,7 +278,9 @@ bool accepts_low_hook(const TemplateScore& score) {
 
 std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                                      const std::vector<std::vector<uint8_t>>& tmpl, int anchor_y,
-                                     bool center_anchor, bool low_hook) {
+                                     bool center_anchor, bool low_hook,
+                                     std::vector<DecisionTrace>* trace, std::string_view target,
+                                     int cell) {
     std::vector<TemplateScore> hits;
     if (tmpl.empty() || tmpl.front().empty()) {
         return hits;
@@ -348,11 +352,33 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
         if (!gate(score)) {
             // raw 容差形状门不过时，用加权 ZNCC 复核：附着谱线/符干/beam 的休止仍可过；
             // raw 分保留在 raw_score 供诊断/回退。先检查 rescue 的前置门，省掉无望的 ZNCC。
+            bool rescue = false;
             if (score.coverage >= 0.80 && score.precision >= 0.55) {
                 score.weighted_ncc = rest_weighted_zncc(binary, masks, x, score.y);
+                rescue = score.weighted_ncc >= kRestRescueWzMin;
+                if (trace != nullptr) {
+                    // B6：rescue 评估写 trace（只观测）；accepted 由 merge_template_rests 回填。
+                    DecisionTrace entry;
+                    entry.rule_id = "rest.rescue.template_wzncc";
+                    entry.rule = "rest template raw gate failed -> weighted ZNCC >= threshold "
+                                 "(coverage>=0.80, precision>=0.55)";
+                    entry.scope = "rest";
+                    entry.target =
+                        target.empty() ? std::string("rest.template") : std::string(target);
+                    entry.evidence = "weighted_zncc";
+                    entry.rescue_kind = "wzncc";
+                    entry.score = score.weighted_ncc;
+                    entry.threshold = kRestRescueWzMin;
+                    entry.passed = rescue;
+                    entry.accepted = false;
+                    entry.reason = rescue ? "wzncc_rescue_passed" : "wzncc_below_threshold";
+                    entry.cell = cell;
+                    entry.page = -1;
+                    entry.box = common::Rect{x, score.y, score.w, score.h};
+                    trace->push_back(std::move(entry));
+                    score.trace_index = static_cast<int>(trace->size()) - 1;
+                }
             }
-            const bool rescue = score.weighted_ncc >= kRestRescueWzMin && score.coverage >= 0.80 &&
-                                score.precision >= 0.55;
             if (!rescue) {
                 continue;
             }

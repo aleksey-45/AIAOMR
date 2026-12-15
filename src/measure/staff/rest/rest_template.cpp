@@ -4,12 +4,16 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include <opencv2/core.hpp>
 
 #include "rest_template_data.inc"
 #include "rest_template_match.hpp"
+#include "../rest_internal.hpp"
 #include "../staff_common.hpp"
 
 // measure/staff：休止符模板路径。模板是“纯谱线像素已擦、字形跨线厚笔保留”的真实字形；
@@ -24,6 +28,33 @@ const RestGlyphTemplate& eighth_rest_glyph() {
 }
 
 namespace {
+
+// B6：trace 构造（只观测）；target 用 rest.<kind_name>，scope 恒为 rest。
+std::string rest_target(RestKind kind) {
+    return "rest." + kind_name(kind);
+}
+
+DecisionTrace rest_trace(const char* rule_id, const char* rule, std::string target,
+                         const char* evidence, const char* rescue_kind, double score,
+                         double threshold, bool passed, bool accepted, const char* reason, int cell,
+                         const common::Rect& box) {
+    DecisionTrace trace;
+    trace.rule_id = rule_id;
+    trace.rule = rule;
+    trace.scope = "rest";
+    trace.target = std::move(target);
+    trace.evidence = evidence;
+    trace.rescue_kind = rescue_kind;
+    trace.score = score;
+    trace.threshold = threshold;
+    trace.passed = passed;
+    trace.accepted = accepted;
+    trace.reason = reason;
+    trace.cell = cell;
+    trace.page = -1;
+    trace.box = box;
+    return trace;
+}
 
 int nearest_line_index(double y, const std::vector<float>& lines) {
     int best = -1;
@@ -54,13 +85,15 @@ StaffRest make_rest(RestKind kind, const TemplateScore& hit, const cv::Mat& imag
 struct MultiRest {
     StaffRest rest;
     std::vector<common::Rect> extra_hooks;
+    std::vector<int> trace_indexes; // B6：归属该 16/32 休止的 rescue/hook trace 下标
 };
 
 // 16/32：八分模板的脚贴 lowest_line（十六/三十二分的最底钩），再沿斜干向上
 // 数“额外钩”（贴着上一根谱线、x 略右移）。2 钩=十六分，3 钩=三十二分。
 std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
                                         const std::vector<std::vector<uint8_t>>& eighth,
-                                        const std::vector<float>& lines, double deg) {
+                                        const std::vector<float>& lines, double deg,
+                                        std::vector<DecisionTrace>* trace, int cell) {
     std::vector<MultiRest> out;
     if (lines.size() < 5 || eighth.empty() || eighth.front().empty()) {
         return out;
@@ -68,8 +101,13 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
     const int eighth_h = static_cast<int>(eighth.size());
     const int reach = std::max(4, static_cast<int>(std::lround(0.6 * deg)));
     const int lowest = static_cast<int>(std::lround(lines.back()));
-    for (const TemplateScore& hit : scan_line(binary, eighth, lowest, false, true)) {
+    for (const TemplateScore& hit :
+         scan_line(binary, eighth, lowest, false, true, trace, "rest.16th_or_32nd", cell)) {
         std::vector<common::Rect> extra;
+        std::vector<int> trace_indexes;
+        if (hit.trace_index >= 0) {
+            trace_indexes.push_back(hit.trace_index);
+        }
         int top_y = hit.y;
         int left = hit.x;
         int right = hit.x + hit.w;
@@ -91,7 +129,27 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
                 }
             }
             if (!found || !accepts_hook(best)) {
+                if (found && trace != nullptr) {
+                    // B6：额外钩 gate 是 16/32 专用阈值（override）；失败尝试只观测。
+                    trace->push_back(
+                        rest_trace("rest.template.extra_hook_gate",
+                                   "16th/32nd extra hook: accepts_hook gate (coverage>=0.90, "
+                                   "precision>=0.66, score>=0.80)",
+                                   "rest.multi_hook", "shape_score_hook_gate", "hook_gate",
+                                   best.score, 0.80, false, false, "extra_hook_gate_failed", cell,
+                                   common::Rect{best.x, best.y, best.w, best.h}));
+                }
                 break;
+            }
+            if (trace != nullptr) {
+                trace->push_back(
+                    rest_trace("rest.template.extra_hook_gate",
+                               "16th/32nd extra hook: accepts_hook gate (coverage>=0.90, "
+                               "precision>=0.66, score>=0.80)",
+                               "rest.multi_hook", "shape_score_hook_gate", "hook_gate", best.score,
+                               0.80, true, false, "extra_hook_gate_passed", cell,
+                               common::Rect{best.x, best.y, best.w, best.h}));
+                trace_indexes.push_back(static_cast<int>(trace->size()) - 1);
             }
             extra.push_back(common::Rect{best.x, best.y, best.w, best.h});
             top_y = std::min(top_y, best.y);
@@ -104,6 +162,7 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
         }
         MultiRest item;
         item.extra_hooks = extra;
+        item.trace_indexes = std::move(trace_indexes);
         item.rest.kind = extra.size() == 1 ? RestKind::kSixteenth : RestKind::kThirtySecond;
         const int bottom = hit.y + hit.h - 1;
         item.rest.box = common::Rect{left, top_y, right - left, bottom - top_y + 1};
@@ -135,9 +194,10 @@ bool same_place_rest(const StaffRest& templated, const StaffRest& existing) {
 
 }  // namespace
 
-std::vector<StaffRest> match_rest_templates(const skeleton::MeasureCrop& crop,
-                                            const StaffSymbols* symbols) {
-    std::vector<StaffRest> rests;
+std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureCrop& crop,
+                                                const StaffSymbols* symbols,
+                                                std::vector<DecisionTrace>* trace) {
+    std::vector<TemplatedRest> rests;
     if (crop.image.empty() || crop.deg <= 0.0f || crop.staff_lines.size() < 5) {
         return rests;
     }
@@ -188,68 +248,124 @@ std::vector<StaffRest> match_rest_templates(const skeleton::MeasureCrop& crop,
     const int second_lowest = static_cast<int>(std::lround(lines[lines.size() - 2]));
     // 先认 16/32 的整组钩，再扫第二低线的八分：16/32 的“上钩”形状和八分一样，
     // 若先扫第二低线会把它当八分；这里用整组 bbox 抑制这类同字形重复。
-    const std::vector<MultiRest> multi = find_multi_rests(binary, eighth, lines, crop.deg);
+    const std::vector<MultiRest> multi =
+        find_multi_rests(binary, eighth, lines, crop.deg, trace, crop.index);
     std::vector<common::Rect> multi_boxes;
     multi_boxes.reserve(multi.size());
     for (const MultiRest& item : multi) {
         multi_boxes.push_back(item.rest.box);
     }
-    const auto on_multi = [&multi_boxes](const TemplateScore& hit) {
-        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
+    const auto multi_overlap = [&multi_boxes](const common::Rect& box) {
+        double best = 0.0;
         for (const common::Rect& multi_box : multi_boxes) {
-            if (staff::rect_overlap_ratio(box, multi_box) >= 0.25) {
-                return true;
-            }
+            best = std::max(best, staff::rect_overlap_ratio(box, multi_box));
         }
-        return false;
+        return best;
     };
-    for (const TemplateScore& hit : scan_line(binary, quarter, middle, true)) {
-        if (on_multi(hit)) {
+    // B6：被 16/32 整组抢占的 quarter/eighth 命中是 override 负例（只观测）。
+    const auto append_suppressed = [&](const TemplateScore& hit, RestKind kind) {
+        if (trace == nullptr) {
+            return;
+        }
+        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
+        trace->push_back(
+            rest_trace("rest.template.multi_suppressed",
+                       "quarter/eighth template hit overlaps a 16th/32nd hook group -> blocked",
+                       rest_target(kind), "overlap_with_multi_rest_group", "multi_suppression",
+                       multi_overlap(box), 0.25, false, false, "multi_rest_group_takes_precedence",
+                       crop.index, box));
+    };
+    for (const TemplateScore& hit :
+         scan_line(binary, quarter, middle, true, false, trace, "rest.quarter", crop.index)) {
+        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
+        if (multi_overlap(box) >= 0.25) {
+            append_suppressed(hit, RestKind::kQuarter);
             continue;
         }
-        rests.push_back(make_rest(RestKind::kQuarter, hit, binary, lines, hit.score));
+        TemplatedRest item;
+        item.rest = make_rest(RestKind::kQuarter, hit, binary, lines, hit.score);
+        if (hit.trace_index >= 0) {
+            item.trace_indexes.push_back(hit.trace_index);
+        }
+        rests.push_back(std::move(item));
     }
-    for (const TemplateScore& hit : scan_line(binary, eighth, second_lowest, false)) {
-        if (on_multi(hit)) {
+    for (const TemplateScore& hit :
+         scan_line(binary, eighth, second_lowest, false, false, trace, "rest.8th", crop.index)) {
+        const common::Rect box{hit.x, hit.y, hit.w, hit.h};
+        if (multi_overlap(box) >= 0.25) {
+            append_suppressed(hit, RestKind::kEighth);
             continue;
         }
-        rests.push_back(make_rest(RestKind::kEighth, hit, binary, lines, hit.score));
+        TemplatedRest item;
+        item.rest = make_rest(RestKind::kEighth, hit, binary, lines, hit.score);
+        if (hit.trace_index >= 0) {
+            item.trace_indexes.push_back(hit.trace_index);
+        }
+        rests.push_back(std::move(item));
     }
     for (const MultiRest& item : multi) {
-        rests.push_back(item.rest);
-        StaffRest& added = rests.back();
-        added.hook_boxes = item.extra_hooks;
+        TemplatedRest entry;
+        entry.rest = item.rest;
+        entry.rest.hook_boxes = item.extra_hooks;
+        entry.trace_indexes = item.trace_indexes;
+        rests.push_back(std::move(entry));
     }
-    std::sort(rests.begin(), rests.end(), [](const StaffRest& left, const StaffRest& right) {
-        if (left.box.x != right.box.x) {
-            return left.box.x < right.box.x;
-        }
-        return left.box.y < right.box.y;
-    });
+    std::sort(rests.begin(), rests.end(),
+              [](const TemplatedRest& left, const TemplatedRest& right) {
+                  if (left.rest.box.x != right.rest.box.x) {
+                      return left.rest.box.x < right.rest.box.x;
+                  }
+                  return left.rest.box.y < right.rest.box.y;
+              });
     return rests;
 }
 
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureCrop& crop,
-                          const StaffSymbols* symbols) {
-    const std::vector<StaffRest> templated = match_rest_templates(crop, symbols);
-    for (const StaffRest& hit : templated) {
+                          const StaffSymbols* symbols, std::vector<DecisionTrace>* trace) {
+    std::vector<DecisionTrace> local_trace;
+    std::vector<DecisionTrace>* sink = trace != nullptr ? trace : &local_trace;
+    const std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, sink);
+    for (const TemplatedRest& hit : templated) {
         bool replaced = false;
         bool blocked = false;
+        double best_overlap = 0.0;
         for (auto it = rests.begin(); it != rests.end();) {
-            if (same_place_rest(hit, *it)) {
+            const double overlap = staff::rect_overlap_ratio(hit.rest.box, it->box);
+            best_overlap = std::max(best_overlap, overlap);
+            if (same_place_rest(hit.rest, *it)) {
                 it = rests.erase(it);
                 replaced = true;
                 continue;
             }
             // 同一个字形只能是一个休止：模板项和别的类型重叠说明结构法已经占了这个位置，
             // 不允许模板再加一个重复休止（全/二永远是结构法的，不能被覆盖）。
-            if (staff::rect_overlap_ratio(hit.box, it->box) >= 0.25) {
+            if (overlap >= 0.25) {
                 blocked = true;
             }
             ++it;
         }
-        if (replaced || !blocked) {
-            rests.push_back(hit);
+        const bool keep = replaced || !blocked;
+        if (keep) {
+            // B6：归属该模板休止的 rescue/hook trace 随最终并入回填 accepted。
+            for (const int index : hit.trace_indexes) {
+                if (index >= 0 && static_cast<std::size_t>(index) < sink->size()) {
+                    (*sink)[index].accepted = true;
+                }
+            }
+        }
+        if (replaced || blocked) {
+            // B6：模板替换/阻断是 override 路径（只观测）；score=最大重叠比，threshold=0.25。
+            sink->push_back(rest_trace(
+                replaced ? "rest.template.replace" : "rest.template.blocked",
+                replaced ? "template rest same place -> replace structural rest"
+                         : "template rest overlaps existing rest (>=0.25) -> skip",
+                rest_target(hit.rest.kind), "template_hit+overlap_ratio", "template_override",
+                best_overlap, 0.25, replaced, keep,
+                replaced ? "template_replaced_existing_rest" : "template_blocked_by_existing_rest",
+                crop.index, hit.rest.box));
+        }
+        if (keep) {
+            rests.push_back(hit.rest);
         }
     }
 }

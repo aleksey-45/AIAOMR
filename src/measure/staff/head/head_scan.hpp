@@ -27,6 +27,9 @@ struct RawNoteHead {
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
     bool rescued{false};   // WZNCC/几何回退救援路径（dump 诊断用）
+    // B6：该候选的 rescue/override 规则评估（只观测）；由 refine_noteheads 回填 accepted 后
+    // 写入 StaffSymbols.decision_trace。
+    std::vector<DecisionTrace> traces;
 
     NoteHeadFill fill_kind{NoteHeadFill::kFilled};
 };
@@ -46,10 +49,12 @@ struct HeadScanStats {
 
 // stats/scratch 可为空；非空时累加模板族匹配耗时与候选计数，并复用椭圆 mask。
 // staff_lines 是当前裁片的五线谱线 y 坐标（页局部）；外圈白环检查会跳过这些行。
+// trace 非空时收集被拒候选的 rescue/override 评估（B6 只观测）；通过复核的候选 trace 挂在
+// RawNoteHead.traces 上，由 refine_noteheads 决定 accepted 并写入 StaffSymbols。
 std::vector<RawNoteHead> find_template_noteheads(
-    const cv::Mat& ink, const cv::Mat& binary, double deg,
-    const std::vector<float>& staff_lines, const StaffSymbolOptions::NoteHeads& options,
-    HeadScanStats* stats = nullptr, HeadScanScratch* scratch = nullptr,
-    const cv::Mat* ring_exemption = nullptr);
+    const cv::Mat& ink, const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
+    const StaffSymbolOptions::NoteHeads& options, HeadScanStats* stats = nullptr,
+    HeadScanScratch* scratch = nullptr, const cv::Mat* ring_exemption = nullptr, int cell = 0,
+    std::vector<DecisionTrace>* trace = nullptr);
 
 }  // namespace aiaomr::measure::detail::headscan

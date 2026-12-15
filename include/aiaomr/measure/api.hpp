@@ -87,6 +87,30 @@ struct Evidence {
     std::vector<common::PointF> points;
 };
 
+// 决策 trace（B6，只观测、不参与判定）：head/rest 的 rescue/override 规则评估记录。
+// rule_id 稳定；scope = head|rest；target 为目标类别；evidence 为独立证据；rescue_kind 为
+// 机制；score/threshold 是该规则主判据；passed 表示规则放行；accepted 表示该候选/决定
+// 最终进入输出（无则记录命中为通过且保留）。cell 为显示格 index；page 在 measure 层固定
+// -1（不读 crop.page，遵守输入白名单），由评估侧按 skeleton.measures[].page 回填。
+// 不写入 staff.json/rests.json（保持旧 JSON 字节与 schema 不变），由 dump_staff/dump_rests
+// 另写 <dir>/head_decision_trace.json / <dir>/rest_decision_trace.json（schema_version=1）。
+struct DecisionTrace {
+    std::string rule_id;
+    std::string rule;
+    std::string scope;       // "head" / "rest"
+    std::string target;      // 目标类别，如 notehead.filled / rest.quarter
+    std::string evidence;    // 独立证据名，如 weighted_zncc / ellipse_interior_ink
+    std::string rescue_kind; // 机制，如 wzncc / interior_ink / off_staff / template_override
+    double score{0.0};
+    double threshold{0.0};
+    bool passed{false};
+    bool accepted{false};
+    std::string reason;
+    int cell{0};
+    int page{-1};
+    std::optional<common::Rect> box; // 候选框（裁片像素）；cell 级 override 可空
+};
+
 // 弃权原因：判不准时给原因码，不补音、不猜品位（不是错误）。
 struct Abstain {
     std::string reason;
@@ -147,6 +171,7 @@ struct RestData {
     int index{0};
     std::vector<StaffRest> rests;
     std::vector<Evidence> evidence;
+    std::vector<DecisionTrace> decision_trace; // B6 只观测；见 dump_rests
     std::optional<Abstain> abstain;
     std::vector<Warning> warnings;
 };
@@ -300,6 +325,7 @@ struct StaffSymbols {
     std::vector<Accidental> accidentals;   // 小节内 ♯/♭/♮（模板匹配），已关联符头
     std::vector<DotMark> dots;             // 已关联符头的附点（双附点各一条）
     std::vector<Evidence> evidence;
+    std::vector<DecisionTrace> decision_trace; // B6 只观测；见 dump_staff
     std::vector<Warning> warnings;
     StaffSymbolTimings timings;
     StaffSymbolCounts counts;
@@ -682,12 +708,15 @@ common::Json to_json_staff(const std::vector<StaffSymbols>& symbols);
 // 中间导出：<dir>/measure.json。
 common::Result<void> dump(const MeasureResult& result, const common::DumpOptions& options);
 
-// staff 符号导出：<dir>/staff.json（schema_version=4）。只读，不参与判定；
-// 不含 timings/counts（每次运行都会变，逐字节比对会失效），那些走 staff.done 事件。
+// staff 符号导出：<dir>/staff.json（schema_version=5）与 <dir>/head_decision_trace.json
+// （schema_version=1，B6 head rescue/override trace；旧 staff.json 字段/字节不变）。
+// 只读，不参与判定；staff.json 不含 timings/counts（每次运行都会变，逐字节比对会失效），
+// 那些走 staff.done 事件。
 common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols,
                                 const common::DumpOptions& options);
 
-// 休止导出：<dir>/rests.json + <dir>/annotations.rests.json。
+// 休止导出：<dir>/rests.json + <dir>/annotations.rests.json + <dir>/rest_decision_trace.json
+// （schema_version=1，B6 rest rescue/override trace；旧 rests.json 字段/字节不变）。
 // 两者都从 cells 里取 rests 子结果重组成旧 JSON（rests.json 按 index 排序，
 // annotations 保持 cells 顺序），variant 只写进 annotations（structure_only / with_templates），
 // 不参与评分。

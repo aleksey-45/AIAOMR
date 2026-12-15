@@ -8,6 +8,7 @@ from typing import Any
 from ..skeleton import skeleton as skeleton_mod
 from ..staff import rests as rests_mod
 from . import measure_expected as measure_expected_loader
+from . import measure_trace
 from .measure_audit import _audit_metrics, load_audit_dump
 from .measure_common import (
     STATUS_FAIL,
@@ -359,6 +360,8 @@ def evaluate_measure(expected: dict[str, Any], *,
     if rest_load_error:
         rest_evaluation["warnings"].append(f"rests.json 不可解析：{rest_load_error}")
     metrics.update(rest_evaluation["metrics"])
+    # B6：只观测；head/rest decision_trace → rescue 统计（旧 dump 无 trace → N/A）。
+    rescue_trace = measure_trace.load_trace_stats(dump.dump_dir.parent)
 
     failures: list[str] = []
     pending: list[str] = []
@@ -448,6 +451,7 @@ def evaluate_measure(expected: dict[str, Any], *,
         "diff_cells": diff_cells,
         "rests": rest_evaluation,
         "rest_ablation": rest_evaluation.get("rest_ablation"),
+        "rescue": rescue_trace,
         "audit": audit_info,
         "summary": dict(dump.summary),
     }

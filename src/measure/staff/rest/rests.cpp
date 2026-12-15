@@ -105,6 +105,31 @@ bool in_type(const RestTypeSpec& spec, const detail::rest::Features& features) {
            features.area_deg2 <= spec.area_max_deg2 && hooks_ok;
 }
 
+// B6：rest override/fallback trace 构造（只观测，不参与判定）。cell 级 override 的 box 可空。
+DecisionTrace override_trace(const char* rule_id, const char* rule, const char* target,
+                             const char* evidence, const char* rescue_kind, double score,
+                             double threshold, bool passed, bool accepted, const char* reason,
+                             int cell, const common::Rect* box) {
+    DecisionTrace trace;
+    trace.rule_id = rule_id;
+    trace.rule = rule;
+    trace.scope = "rest";
+    trace.target = target;
+    trace.evidence = evidence;
+    trace.rescue_kind = rescue_kind;
+    trace.score = score;
+    trace.threshold = threshold;
+    trace.passed = passed;
+    trace.accepted = accepted;
+    trace.reason = reason;
+    trace.cell = cell;
+    trace.page = -1;
+    if (box != nullptr) {
+        trace.box = *box;
+    }
+    return trace;
+}
+
 }  // namespace
 
 Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData& tab,
@@ -178,6 +203,14 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
                 evidence.box.x += static_cast<int>(dx);
                 evidence.box.y += static_cast<int>(dy);
                 merged.evidence.push_back(evidence);
+            }
+            // B6：多行系统的 rest trace 随行裁片平移合并（只观测）。
+            for (DecisionTrace trace : rows_data.decision_trace) {
+                if (trace.box.has_value()) {
+                    trace.box->x += static_cast<int>(dx);
+                    trace.box->y += static_cast<int>(dy);
+                }
+                merged.decision_trace.push_back(std::move(trace));
             }
             merged.warnings.insert(merged.warnings.end(), rows_data.warnings.begin(),
                                    rows_data.warnings.end());
@@ -284,6 +317,13 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             data.evidence.push_back({kEvidenceContentBoxMissing, features.box, 0.0,
                                      "multi_rest_bar_threshold_skipped"});
             content_box_evidence_added = true;
+            // B6：缺内容框时多小节条 gate 被跳过（override 路径，只观测）。
+            data.decision_trace.push_back(override_trace(
+                "rest.override.multi_rest_gate_skipped",
+                "multi-rest bar gate skipped: no staff content box; width ratio not evaluated",
+                "rest.glyph", "no_content_box", "content_box_missing", features.height_deg, 2.5,
+                true, true, "multi_rest_bar_gate_skipped_no_content_box", data.index,
+                &features.box));
         }
         if (features.width_deg < 0.25 && features.height_deg < 0.25) {
             continue;  // 附点/噪点：附点由 detect_rest_dots 单独识别
@@ -370,7 +410,8 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         shifted_crop.staff_lines = lines;
         template_crop = &shifted_crop;
     }
-    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop);
+    detail::rest::merge_template_rests(rests, *template_crop, symbols_in_crop,
+                                       &data.decision_trace);
 
     // 整小节休止：全休止、居中、且本格无其它休止与 TAB 数字。
     for (StaffRest& rest : rests) {
@@ -397,6 +438,17 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         }
         const bool only = rests.size() == 1;
         rest.full_bar = centered && only;
+        if (!has_content) {
+            // B6：整小节休止居中回退页宽（override 路径，只观测）。
+            data.decision_trace.push_back(override_trace(
+                "rest.override.full_bar_fallback",
+                "full-bar centering fallback: missing staff content box -> use image width",
+                "rest.whole", "image_width_fallback", "full_bar_fallback",
+                std::abs(center - content_center) / image.width, 0.1, centered, rest.full_bar,
+                rest.full_bar ? "full_bar_fallback_used"
+                              : (centered ? "not_only_rest" : "not_centered"),
+                data.index, &rest.box));
+        }
     }
 
     std::stable_sort(rests.begin(), rests.end(), [](const StaffRest& left, const StaffRest& right) {
@@ -411,90 +463,16 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         cv::Mat binary = detail::staff::binary_ink(gray);
         detail::staff::detect_rest_dots(binary, deg, lines, data.rests);
     }
+    if (tab.abstain.has_value()) {
+        // B6：TAB 不可用 → 放弃 TAB-clear 约束（override 路径，只观测）。
+        data.decision_trace.push_back(override_trace(
+            "rest.override.tab_unavailable",
+            "TAB abstained -> drop TAB-clear constraint for rest acceptance", "rest.glyph",
+            "tab_abstain", "override_tab_unavailable", 0.0, 0.0, true, !data.rests.empty(),
+            data.rests.empty() ? "tab_abstain_no_rest_output" : "tab_abstain_drop_tab_clear",
+            data.index, nullptr));
+    }
     return data;
-}
-
-common::Json to_json(const RestData& data) {
-    common::Json json;
-    json["index"] = data.index;
-    common::Json rests = common::Json::array();
-    for (const StaffRest& rest : data.rests) {
-        common::Json hooks = common::Json::array();
-        for (const common::Rect& hook : rest.hook_boxes) {
-            hooks.push_back(common::Json::array({hook.x, hook.y, hook.x1(), hook.y1()}));
-        }
-        common::Json dot_boxes = common::Json::array();
-        for (const common::Rect& dot : rest.dot_boxes) {
-            dot_boxes.push_back(common::Json::array({dot.x, dot.y, dot.x1(), dot.y1()}));
-        }
-        rests.push_back(common::Json{
-            {"kind", detail::rest::kind_name(rest.kind)},
-            {"box", common::Json::array({rest.box.x, rest.box.y, rest.box.x1(), rest.box.y1()})},
-            {"x_ratio", common::json_number(rest.x_ratio)},
-            {"line_index", rest.line_index},
-            {"anchor_line", rest.anchor_line},
-            {"full_bar", rest.full_bar},
-            {"hook_boxes", std::move(hooks)},
-            {"dotted", rest.dotted},
-            {"dot_count", rest.dot_count},
-            {"dot_boxes", std::move(dot_boxes)},
-            {"confidence", common::json_number(rest.confidence)}});
-    }
-    json["rests"] = std::move(rests);
-    common::Json evidence = common::Json::array();
-    for (const Evidence& item : data.evidence) {
-        evidence.push_back(common::Json{
-            {"kind", item.kind},
-            {"box", common::Json::array({item.box.x, item.box.y, item.box.x1(), item.box.y1()})},
-            {"label", item.label},
-            {"confidence", common::json_number(item.confidence)}});
-    }
-    json["evidence"] = std::move(evidence);
-    if (data.abstain.has_value()) {
-        json["abstain"] = common::Json{{"reason", data.abstain->reason}};
-    } else {
-        json["abstain"] = nullptr;
-    }
-    common::Json warnings = common::Json::array();
-    for (const Warning& warning : data.warnings) {
-        warnings.push_back(detail::warning_json(warning));
-    }
-    json["warnings"] = std::move(warnings);
-    return json;
-}
-
-common::Json to_json_rests(const MeasureResult& result) {
-    common::Json json;
-    json["schema_version"] = 1;
-    json["layer"] = "measure";
-    // 序列化适配：从 cells 里只挑有休止子结果的格子，按旧键 rests 重组。
-    // 先按 cells 顺序统计（等价旧 result.rests 的插入顺序），再按各自 index 稳定排序写出。
-    int rests_total = 0;
-    int abstained = 0;
-    int cells = 0;
-    std::vector<const RestData*> sorted;
-    sorted.reserve(result.cells.size());
-    for (const MeasureCell& cell : result.cells) {
-        if (!cell.rests.has_value()) {
-            continue;
-        }
-        const RestData& data = *cell.rests;
-        ++cells;
-        rests_total += static_cast<int>(data.rests.size());
-        abstained += data.abstain.has_value() ? 1 : 0;
-        sorted.push_back(&data);
-    }
-    json["summary"] =
-        common::Json{{"cells", cells}, {"rests", rests_total}, {"abstained", abstained}};
-    std::stable_sort(sorted.begin(), sorted.end(), [](const RestData* left, const RestData* right) {
-        return left->index < right->index;
-    });
-    common::Json cells_json = common::Json::array();
-    for (const RestData* data : sorted) {
-        cells_json.push_back(to_json(*data));
-    }
-    json["rests"] = std::move(cells_json);
-    return json;
 }
 
 }  // namespace aiaomr::measure

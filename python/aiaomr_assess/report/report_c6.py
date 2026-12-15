@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from ..harness.harness_common import split_of
+from ..measure import measure_trace
 
 REPORT_SCHEMA_VERSION = 2
 C6_CONTRACT_VERSION = 1
@@ -59,13 +60,18 @@ DEFINITIONS: dict[str, str] = {
                          "（或 purify.done.warnings）、skeleton.done.warnings、"
                          "write.done.warnings、audit_warnings（measure 或 smoke.audit）；"
                          "缺 pages → N/A；缺来源只列入 missing_sources，不猜 0。",
-    "rescue": "可选结构化输入 unit.rescue={attempts,hits,budget_per_page,pages[,budget_total,"
-              "by_rule]}；hit_rate=hits/attempts；budget_total=budget_per_page*pages；"
-              "budget_utilization=attempts/budget_total；缺字段 → N/A（B6 trace 未接入，"
-              "不从 warning 文本猜）。",
+    "rescue": "可选结构化输入 unit/measure.rescue={attempts,hits,budget_per_page,pages[,"
+              "budget_total,by_rule,by_page,by_scope]}，或 C6 从 unit.out_dir 的 "
+              "staff/head_decision_trace.json + measure/rest_decision_trace.json"
+              "（schema_version=1，B6 只观测）聚合；page 由 skeleton.measures[].page 回填。"
+              "attempts=rescue/override trace 条目数；hits=passed&&accepted 条目数；"
+              "hit_rate=hits/attempts；当前无显式每页预算 → budget_per_page/budget_total/"
+              "budget_utilization=N/A（budget_status=not_declared），不编造预算；"
+              "缺 trace 与结构化字段 → N/A（不从 warning 文本猜）。",
     "calibration": "可选结构化输入 unit.calibration.samples=[{score∈[0,1],correct:bool}]；"
                    "按 10 个等宽分箱 [0,0.1)…[0.9,1.0] 统计 count/mean_score/accuracy/gap，"
-                   "ECE=Σ(n/N)*|accuracy-mean_score|；缺样本 → N/A。",
+                   "ECE=Σ(n/N)*|accuracy-mean_score|；缺样本 → N/A。B6 decision_trace 只有"
+                   "规则分数、无逐候选正确性标签，不产出校准样本。",
     "groups": "分组：split（harness_common.split_of：DEV_UNITS/HOLDOUT_UNITS 单源）、"
               "source（manifest source.kind 只读回填）、domain（P_scan/V_video/V_row）、"
               "class（P/V/S）；units 即按单元分报。",
@@ -757,17 +763,27 @@ def _structure(unit: dict[str, Any], root: Path) -> dict[str, Any]:
 # rescue / calibration / warnings
 # ---------------------------------------------------------------------------
 
-def _rescue(unit: dict[str, Any], page_count: int | None) -> dict[str, Any]:
+def _rescue(unit: dict[str, Any], page_count: int | None,
+            root: Path | None = None) -> dict[str, Any]:
     measure = unit.get("measure") if isinstance(unit.get("measure"), dict) else {}
     raw = None
+    source = "unit.rescue（结构化字段）"
     if isinstance(unit.get("rescue"), dict):
         raw = unit["rescue"]
     elif isinstance(measure.get("rescue"), dict):
         raw = measure["rescue"]
+        source = "measure.rescue（结构化字段）"
     elif isinstance(unit.get("trace"), dict) and isinstance(unit["trace"].get("rescue"), dict):
         raw = unit["trace"]["rescue"]
+        source = "unit.trace.rescue（结构化字段）"
+    elif root is not None:
+        # B6：B6 trace 生产者（decision_trace.json）兜底；旧 dump 无 trace → N/A。
+        derived = measure_trace.rescue_stats_for_unit(unit, root)
+        if isinstance(derived, dict) and derived.get("status") == "available":
+            raw = derived
+            source = str(derived.get("source") or "decision_trace")
     if not isinstance(raw, dict):
-        return _na("report 无 rescue 统计（B6 决策 trace 未接入；不从 warning 文本猜）")
+        return _na("report 无 rescue 统计（B6 decision_trace 未接入或旧 dump；不从 warning 文本猜）")
     attempts = _as_int(raw.get("attempts"))
     hits = _as_int(raw.get("hits"))
     if attempts is None or hits is None:
@@ -783,11 +799,21 @@ def _rescue(unit: dict[str, Any], page_count: int | None) -> dict[str, Any]:
     utilization = attempts / budget_total if budget_total else None
     return {
         "status": "available", "attempts": attempts, "hits": hits, "hit_rate": hit_rate,
-        "budget_per_page": budget_per_page, "pages": pages,
+        "budget_per_page": budget_per_page,
+        "budget_status": raw.get("budget_status"),
+        "budget_reason": raw.get("budget_reason"),
+        "pages": pages,
         "budget_total": budget_total, "budget_used": attempts,
         "budget_utilization": utilization,
         "by_rule": raw.get("by_rule") if isinstance(raw.get("by_rule"), list) else [],
-        "source": "unit.rescue（结构化字段）",
+        "by_page": raw.get("by_page") if isinstance(raw.get("by_page"), list) else [],
+        "by_scope": raw.get("by_scope") if isinstance(raw.get("by_scope"), dict) else {},
+        "trace_files": raw.get("trace_files") if isinstance(raw.get("trace_files"), dict) else {},
+        "trace_schema_versions": (
+            raw.get("trace_schema_versions")
+            if isinstance(raw.get("trace_schema_versions"), dict) else {}),
+        "pages_source": raw.get("pages_source"),
+        "source": source,
     }
 
 
@@ -843,7 +869,8 @@ def _calibration(unit: dict[str, Any]) -> dict[str, Any]:
     elif isinstance(unit.get("calibration_samples"), list):
         samples = unit["calibration_samples"]
     if samples is None:
-        return _na("无配对 score/correct 样本（报告未携带逐样本置信度；confidence 无正确性标签）")
+        return _na("无配对 score/correct 样本（报告未携带逐样本置信度；B6 decision_trace "
+                   "只有规则分数，无逐候选正确性标签，故不产出校准样本）")
     return _calibration_from_samples(samples)
 
 
@@ -933,7 +960,7 @@ def _unit_entry(unit: dict[str, Any], report: dict[str, Any], root: Path) -> dic
         "lossy": _lossy(unit),
         "strict": _strict(unit),
         "warnings_per_page": _warnings_per_page(unit, page_count),
-        "rescue": _rescue(unit, page_count),
+        "rescue": _rescue(unit, page_count, root),
         "calibration": _calibration(unit),
         "structure": _structure(unit, root),
     }
@@ -941,6 +968,10 @@ def _unit_entry(unit: dict[str, Any], report: dict[str, Any], root: Path) -> dic
 
 def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
+
+
+def _rate(hits: int, attempts: int) -> float | None:
+    return hits / attempts if attempts > 0 else None
 
 
 def _status_counts(entries: list[dict[str, Any]], field: str) -> dict[str, int]:
@@ -1090,15 +1121,36 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
         budgets = [item.get("budget_total") for item in rescue_items]
         has_budget = all(isinstance(value, (int, float)) for value in budgets)
         budget_total = sum(float(value) for value in budgets) if has_budget else None
+        merged_rules: dict[tuple[str, str, str], dict[str, Any]] = {}
+        for item in rescue_items:
+            for rule in item.get("by_rule") or []:
+                if not isinstance(rule, dict):
+                    continue
+                key = (str(rule.get("scope") or "?"), str(rule.get("rule_id") or "?"),
+                       str(rule.get("target") or "?"))
+                entry = merged_rules.setdefault(key, {
+                    "rule_id": key[1], "scope": key[0], "target": key[2],
+                    "rule": str(rule.get("rule") or ""),
+                    "evidence": str(rule.get("evidence") or ""),
+                    "rescue_kind": str(rule.get("rescue_kind") or ""),
+                    "attempts": 0, "hits": 0,
+                })
+                entry["attempts"] += int(rule.get("attempts") or 0)
+                entry["hits"] += int(rule.get("hits") or 0)
+        by_rule = []
+        for key in sorted(merged_rules):
+            entry = merged_rules[key]
+            by_rule.append({**entry, "hit_rate": _rate(entry["hits"], entry["attempts"])})
         rescue = {
             "status": "available", "units_available": len(rescue_items),
             "attempts": attempts, "hits": hits,
             "hit_rate": hits / attempts if attempts else None,
             "budget_total": budget_total,
             "budget_utilization": (attempts / budget_total) if budget_total else None,
+            "by_rule": by_rule,
         }
     else:
-        rescue = _na("分组内无 rescue 统计（B6 trace 未接入）")
+        rescue = _na("分组内无 rescue 统计（B6 decision_trace 未接入或旧 dump）")
 
     structure = _group_structure(entries)
     return {
@@ -1357,6 +1409,23 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{_num(warn.get('value'), 2) if warn.get('status') == 'available' else 'N/A'} | "
             f"{rescue_cell} | {calibration_cell} |")
     lines.append("")
+    rescue_rules = (summary.get("rescue") or {}).get("by_rule") or []
+    if rescue_rules:
+        lines.append("### rescue / override 规则命中（B6 decision_trace；只观测；无预算）")
+        lines.append("")
+        lines.append("| rule_id | scope | target | rescue_kind | attempts | hits | hit_rate |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for rule in rescue_rules:
+            lines.append(
+                f"| `{rule.get('rule_id')}` | {rule.get('scope')} | {rule.get('target')} | "
+                f"{rule.get('rescue_kind')} | {rule.get('attempts')} | {rule.get('hits')} | "
+                f"{_pct_or_na(rule.get('hit_rate'))} |")
+        lines.append("")
+        lines.append("> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
+                     "当前无显式每页预算（budget=N/A，budget_status=not_declared），"
+                     "不反推预算；逐页/逐规则明细在 JSON `metric_contract` 的 "
+                     "`rescue.by_page` / `rescue.by_rule`。")
+        lines.append("")
     lines.append("### 结构门（tie / 拍号继承 / measure / printed / 多小节休止）")
     lines.append("")
     lines.append("| unit | tie retained | tie total exp/act/tie_in | tie dropped | "

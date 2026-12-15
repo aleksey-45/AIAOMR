@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
@@ -177,6 +178,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                                 const std::vector<HeadTemplate>& templates, const cv::Mat& ink_roi,
                                 const cv::Rect& content, ScanBuffers& buffers) {
     std::vector<Hit> hits;
+    CandidateContext candidate_context = context; // 每候选 trace 收集器不同
     constexpr double kNccMin = 0.45;
     const bool use_coarse = ink_roi.cols >= 64 && ink_roi.rows >= 48;
     cv::Mat ink_half;
@@ -280,11 +282,25 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             if (context.stats != nullptr) {
                 ++context.stats->verified;
             }
+            std::vector<DecisionTrace> candidate_trace;
+            candidate_context.trace = &candidate_trace;
             Hit hit;
-            if (!verify_candidate(context, head_template, patch_rect, score, &hit)) {
+            if (!verify_candidate(candidate_context, head_template, patch_rect, score, &hit)) {
+                if (context.trace != nullptr) {
+                    // B6：复核被拒的 rescue 尝试保留 accepted=false 负样例。
+                    for (DecisionTrace& trace : candidate_trace) {
+                        trace.accepted = false;
+                        if (trace.passed) {
+                            trace.reason += ";candidate_not_retained";
+                        }
+                    }
+                    context.trace->insert(context.trace->end(), candidate_trace.begin(),
+                                          candidate_trace.end());
+                }
                 continue;
             }
-            hits.push_back(hit);
+            hit.traces = std::move(candidate_trace);
+            hits.push_back(std::move(hit));
         }
     }
     return hits;
@@ -302,7 +318,7 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
     });
     std::vector<RawNoteHead> raw;
     const double dedup = 0.5 * deg;
-    for (const Hit& hit : hits) {
+    for (Hit& hit : hits) {
         bool duplicate = false;
         for (const RawNoteHead& existing : raw) {
             if (std::abs(existing.cx - hit.cx) <= dedup &&
@@ -332,6 +348,7 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
         head.weighted_ncc = hit.weighted_ncc;
         head.rescued = hit.rescued;
         head.circularity = hit.score;
+        head.traces = std::move(hit.traces);
         raw.push_back(head);
     }
     return raw;
@@ -343,7 +360,8 @@ std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::M
                                                  double deg, const std::vector<float>& staff_lines,
                                                  const StaffSymbolOptions::NoteHeads& options,
                                                  HeadScanStats* stats, HeadScanScratch* scratch,
-                                                 const cv::Mat* ring_exemption) {
+                                                 const cv::Mat* ring_exemption, int cell,
+                                                 std::vector<DecisionTrace>* trace) {
     const std::vector<HeadTemplate>& templates = templates_for_deg(deg, options.compact_templates);
     const cv::Mat line_mask =
         ::aiaomr::measure::detail::staff::pure_staff_line_mask(binary, staff_lines);
@@ -379,6 +397,8 @@ std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::M
                              buffers.white_inside_buf,
                              buffers.inside_ink_buf,
                              buffers.ink_points};
+    context.cell = cell;
+    context.trace = trace;
     std::vector<Hit> hits = scan_templates(context, templates, ink_roi, content, buffers);
     std::vector<RawNoteHead> raw = finalize_hits(hits, deg);
     if (stats != nullptr) {

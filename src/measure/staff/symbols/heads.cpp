@@ -68,6 +68,7 @@ bool top_edge_fragment(const common::Rect& box, double deg, double staff_top) {
 struct CandidateHead {
     NoteHead head;
     std::size_t score_evidence{kNoEvidence};
+    int raw_index{-1}; // B6：对应 raw 候选下标，用于回填 trace.accepted
 };
 
 void dedup_noteheads(std::vector<CandidateHead>& heads, double median_width, double tol_deg,
@@ -132,7 +133,11 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
 
     std::vector<CandidateHead> heads;
     std::vector<std::size_t> orphan_evidence;
-    for (const headscan::RawNoteHead& candidate : raw) {
+    // B6：每个 raw 候选的 rescue/override trace；最终按是否存活回填 accepted 并写入 result。
+    std::vector<std::vector<DecisionTrace>> raw_traces(raw.size());
+    for (std::size_t raw_index = 0; raw_index < raw.size(); ++raw_index) {
+        const headscan::RawNoteHead& candidate = raw[raw_index];
+        raw_traces[raw_index] = candidate.traces;
         const GridHit hit = nearest_grid(candidate.cy, grid_y, grid_steps);
         const bool on_line = (hit.index % 2) == 0;
         double tolerance =
@@ -148,6 +153,24 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             if (candidate.weighted_ncc >= options.noteheads.off_staff_min_evidence &&
                 gap_deg <= options.noteheads.off_staff_max_gap_deg) {
                 tolerance = std::max(tolerance, options.noteheads.off_staff_tol_deg);
+                // B6：谱线外容差放宽（override 路径）只写 trace，不改判定。
+                DecisionTrace trace;
+                trace.rule_id = "head.override.offstaff_tolerance";
+                trace.rule = "off-staff grid step: expand line/space tolerance with WZNCC + gap";
+                trace.scope = "head";
+                trace.target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
+                                                                            : "notehead.filled";
+                trace.evidence = "weighted_zncc+grid_gap";
+                trace.rescue_kind = "off_staff_tolerance";
+                trace.score = candidate.weighted_ncc;
+                trace.threshold = options.noteheads.off_staff_min_evidence;
+                trace.passed = true;
+                trace.accepted = false;
+                trace.reason = "offstaff_tolerance_expanded";
+                trace.cell = crop.index;
+                trace.page = -1;
+                trace.box = candidate.box;
+                raw_traces[raw_index].push_back(std::move(trace));
             }
         }
         if (hit.distance / deg > tolerance) {
@@ -164,6 +187,7 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
             continue;
         }
         CandidateHead entry;
+        entry.raw_index = static_cast<int>(raw_index);
         NoteHead& head = entry.head;
         head.box = candidate.box;
         head.cx = candidate.cx;
@@ -226,6 +250,24 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double
         shaped.push_back(std::move(kept));
     }
     filter_top_edge_fragments(crop, deg, shaped, result, orphan_evidence);
+    // B6：按 raw 候选最终是否存活回填 trace.accepted；被去重/形状/顶缘淘汰的候选保留
+    // accepted=false（供 rescue 命中率与负样例统计）。只观测，不改任何接受/拒绝。
+    std::vector<char> survived(raw.size(), 0);
+    for (const CandidateHead& entry : shaped) {
+        if (entry.raw_index >= 0 && static_cast<std::size_t>(entry.raw_index) < survived.size()) {
+            survived[static_cast<std::size_t>(entry.raw_index)] = 1;
+        }
+    }
+    for (std::size_t i = 0; i < raw_traces.size(); ++i) {
+        const bool kept = survived[i] != 0;
+        for (DecisionTrace& trace : raw_traces[i]) {
+            trace.accepted = kept;
+            if (!kept && trace.passed) {
+                trace.reason += ";candidate_not_retained";
+            }
+            result.decision_trace.push_back(std::move(trace));
+        }
+    }
     result.noteheads.clear();
     result.noteheads.reserve(shaped.size());
     for (CandidateHead& entry : shaped) {
