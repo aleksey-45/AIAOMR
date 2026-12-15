@@ -30,7 +30,10 @@ SHORT = ("eighth", "16th", "32nd", "64th")
 BASE = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 LETTER_STEP = {"C": 0, "D": 1, "E": 2, "F": 3, "G": 4, "A": 5, "B": 6}
 COUNT_KEYS = ("heads", "hollow", "stems", "beams", "flags", "hooks")
-HEAD_TOLERANCE_PX = 2.5
+# 符头中心相对 truth 理想线/间位置的容差。purify systems 的 deg 可到 ~30.5，
+# 符头质心相对理想位置的偏移随之到 ~3.4px（legacy 2.5px 已接近边界）；4px 仍
+# 小于最小 staff 间距 13px 的一半（6.5px），不会把相邻线/间混为一谈。
+HEAD_TOLERANCE_PX = 4.0
 HEAD_HALF_DEG = 0.45
 # 谱表最下线（bass G2 / treble E4）的 MIDI 音高；行内音符按该行谱号换算 step。
 CLEF_BOTTOM_PITCH = {"bass": 43, "treble": 64}

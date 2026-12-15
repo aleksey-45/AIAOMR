@@ -279,6 +279,7 @@ GP5 marks（`staff.gp5_marks`，**记录项，不设硬门**）：从 `expected/
 | measure residual audit | 记录，不设硬门 | `<dump>/measure/audit.json` 的残差覆盖观测：uncovered_ratio_max / warnings（指标 audit_uncovered_ratio_max、audit_warnings）；record-only，不设硬门；缺 audit.json 显示 pending。candidate/site 指标与 audit truth 评分已删除（P2-8，见 §6.4.5） |
 | measure measure-exact | ≥0.80 | 整小节全对率 |
 | staff symbols exact | 精确相等 | gallery：符头/空心/符干/横梁/符尾/临时记号（bars 60–66） |
+| staff 符头位置容差 | `HEAD_TOLERANCE_PX=4.0` | truth 理想线位 vs 检测符头质心；deg≈30.5 时质心偏移可达 ~3.4px，4px 仍小于最小 staff 间距 13px 的一半（6.5px），不会混淆相邻线/间 |
 | staff tie arcs | 记录，不设硬门 | gallery expected intra-bar tie 8 条（分 bar 见 §3.2）；actual=staff.json connectors kind=tie；旧 schema 记 pending，稳定后再开硬门 |
 | staff crop head coverage | 记录，不设硬门 | truth 符头（writtenPitch→grid，含谱线外加线音；多谱表按 note.`staff` + 行 clef）完整落在 skeleton cell crop 与该 staff 行裁片内；缺失进 `crop_head_coverage.missing` |
 | writers roundtrip | true | 必须 |
