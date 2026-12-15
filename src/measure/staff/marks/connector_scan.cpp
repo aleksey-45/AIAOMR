@@ -147,8 +147,9 @@ bool endpoint_touches(const NoteHead& head, const common::PointF& point, double 
 } // namespace
 
 const char* connector_kind(const NoteHead& left, const NoteHead& right, double deg) {
-    const bool same_line = left.line_index >= 2 && left.line_index == right.line_index;
-    const bool same_space = left.space_index >= 2 && left.space_index == right.space_index;
+    // 合法 on-staff 索引为 line 0..4、space 0..3；<0 是谱表外延伸/另一轴哨兵，不能相等即同线同间。
+    const bool same_line = left.line_index >= 0 && left.line_index == right.line_index;
+    const bool same_space = left.space_index >= 0 && left.space_index == right.space_index;
     const bool same_y = deg > 0.0 && std::abs(left.cy - right.cy) <= kMaxCenterDyDeg * deg;
     return (same_line || same_space || same_y) ? "tie" : "slur";
 }

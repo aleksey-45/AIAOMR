@@ -60,6 +60,14 @@ void draw_cross(cv::Mat& binary, int center_x, int center_y, int half_length) {
     }
 }
 
+void fill_rect(cv::Mat& binary, int x, int y, int width, int height) {
+    for (int row = y; row < y + height; ++row) {
+        for (int col = x; col < x + width; ++col) {
+            set_pixel(binary, col, row);
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE("dot scan: 空心环/标点不成为附点，实心点通过", "[measure][staff][dots]") {
@@ -81,6 +89,67 @@ TEST_CASE("dot scan: 空心环/标点不成为附点，实心点通过", "[measu
     CHECK(dot.ink_area == 29);
     CHECK(dot.fill_ratio == Catch::Approx(29.0 / 49.0));
     CHECK(dot.fill_ratio >= 0.45);
+}
+
+TEST_CASE("dot scan: 符头关联按相对尺寸拒收碎片、接受真附点", "[measure][staff][dots]") {
+    // 真实样本几何（deg 17–31）：真附点 7–13px ≈ 0.29–0.45 倍符头宽；hanabi 梁边碎屑
+    // 3×4/3×5px ≈ 0.14–0.19 倍宽，只按绝对 deg 尺寸带挡不住，必须按相对符头尺寸拒收。
+    constexpr double deg = 20.0;
+    cv::Mat binary = cv::Mat::zeros(100, 220, CV_8UC1);
+    draw_disc(binary, 68, 47, 4);     // 真附点 9x9：符头中心右 0.9deg
+    draw_disc(binary, 88, 47, 4);     // 第二个真附点 9x9：1.9deg → 双附点
+    fill_rect(binary, 143, 44, 4, 5); // 4x5 碎片，旧 bbox 窗口会放行
+    fill_rect(binary, 150, 46, 3, 4); // 3x4 碎片
+
+    std::vector<measure::NoteHead> heads(3);
+    heads[0].box = common::Rect{40, 40, 20, 14};
+    heads[0].cx = 50.0f;
+    heads[0].cy = 47.0f;
+    heads[0].position = measure::NoteHeadPosition::kInSpace;
+    heads[1].box = common::Rect{120, 40, 20, 14};
+    heads[1].cx = 130.0f;
+    heads[1].cy = 47.0f;
+    heads[1].position = measure::NoteHeadPosition::kInSpace;
+    heads[2].box = common::Rect{180, 40, 20, 14};
+    heads[2].cx = 190.0f;
+    heads[2].cy = 47.0f;
+    heads[2].position = measure::NoteHeadPosition::kInSpace;
+
+    std::vector<measure::DotMark> marks;
+    staff::detect_dots(binary, deg, std::vector<float>{}, heads,
+                       measure::StaffSymbolOptions::Dots{}, marks);
+    CHECK(heads[0].dot_count == 2);
+    CHECK(heads[0].dotted);
+    CHECK(heads[1].dot_count == 0);
+    CHECK_FALSE(heads[1].dotted);
+    CHECK(heads[2].dot_count == 0);
+    CHECK_FALSE(heads[2].dotted);
+    REQUIRE(marks.size() == 2);
+    CHECK(marks[0].notehead_index == 0);
+    CHECK(marks[1].notehead_index == 0);
+}
+
+TEST_CASE("dot scan: 远距离真附点不被旧 0.7deg 上限误拒", "[measure][staff][dots]") {
+    // staff_gallery：deg≈30，13x13 真附点距 37x32 符头右缘约 1.2–1.3deg；
+    // 线上符头的附点在线上方间（cy 上方 0.5deg）。measure 关联必须保留它。
+    constexpr double deg = 30.0;
+    cv::Mat binary = cv::Mat::zeros(100, 160, CV_8UC1);
+    draw_disc(binary, 114, 41, 6); // 13x13 实心点，距符头右缘 37px ≈ 1.24deg
+    std::vector<measure::NoteHead> heads(1);
+    heads[0].box = common::Rect{40, 40, 37, 32};
+    heads[0].cx = 58.5f;
+    heads[0].cy = 56.0f;
+    heads[0].position = measure::NoteHeadPosition::kOnLine;
+
+    std::vector<measure::DotMark> marks;
+    staff::detect_dots(binary, deg, std::vector<float>{}, heads,
+                       measure::StaffSymbolOptions::Dots{}, marks);
+    CHECK(heads[0].dot_count == 1);
+    CHECK(heads[0].dotted);
+    REQUIRE(marks.size() == 1);
+    CHECK(marks[0].notehead_index == 0);
+    CHECK(marks[0].center_x == Catch::Approx(114.0).margin(0.1));
+    CHECK(marks[0].center_y == Catch::Approx(41.0).margin(0.1));
 }
 
 TEST_CASE("dot scan fixture: 真实裁片附点候选均为实心", "[measure][staff][dots][fixture]") {

@@ -99,6 +99,51 @@ TEST_CASE("connector: 同音高分类为 tie、不同音高分类为 slur", "[me
     CHECK(std::string(detail::connector_kind(line2, near, kDeg)) == "tie");
 }
 
+// 上半谱表 line 0/1、space 0/1：旧实现用 >=2 限制把同线/同间判定挡在上半谱表之外，只能靠
+// same_y（|cy 差| <= 0.3deg = 5.1px）兜底；既有用例的 near 覆盖了 same_y 兜底。这里故意让
+// 同线/同间两符头的 cy 差 6px，使 same_y 不成立，tie 只能由索引相等得出；保留 >=2 限制时
+// 这些断言会得到 slur。
+TEST_CASE("connector: 上半谱表 line 0/1 与 space 0/1 同线/同间判 tie",
+          "[measure][staff][connector]") {
+    const double deg = kDeg;
+    // 同线：line 0/1。
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 20.0f, 0, -1),
+                                             make_head(120.0f, 26.0f, 0, -1), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 37.0f, 1, -1),
+                                             make_head(120.0f, 43.0f, 1, -1), deg)) == "tie");
+    // 同间：space 0/1。
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 28.5f, -1, 0),
+                                             make_head(120.0f, 34.5f, -1, 0), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 45.5f, -1, 1),
+                                             make_head(120.0f, 51.5f, -1, 1), deg)) == "tie");
+    // 反例：上半谱表不同线/不同间（cy 差 17px）仍判 slur；同时锁住哨兵：间内符头
+    // line_index=-1、线上符头 space_index=-1，不能因 -1==-1 被误判同线/同间。
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 20.0f, 0, -1),
+                                             make_head(120.0f, 37.0f, 1, -1), deg)) == "slur");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 28.5f, -1, 0),
+                                             make_head(120.0f, 45.5f, -1, 1), deg)) == "slur");
+}
+
+// 下半谱表行为不变：line 2/3/4、space 2/3 的同线/同间（即使 cy 差 6px > 5.1px）仍判 tie，
+// 不同线/不同间仍判 slur。
+TEST_CASE("connector: 下半谱表 line 2/3/4 与 space 2/3 分类不变", "[measure][staff][connector]") {
+    const double deg = kDeg;
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 54.0f, 2, -1),
+                                             make_head(120.0f, 60.0f, 2, -1), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 71.0f, 3, -1),
+                                             make_head(120.0f, 77.0f, 3, -1), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 88.0f, 4, -1),
+                                             make_head(120.0f, 94.0f, 4, -1), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 62.5f, -1, 2),
+                                             make_head(120.0f, 68.5f, -1, 2), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 79.5f, -1, 3),
+                                             make_head(120.0f, 85.5f, -1, 3), deg)) == "tie");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 54.0f, 2, -1),
+                                             make_head(120.0f, 71.0f, 3, -1), deg)) == "slur");
+    CHECK(std::string(detail::connector_kind(make_head(40.0f, 62.5f, -1, 2),
+                                             make_head(120.0f, 79.5f, -1, 3), deg)) == "slur");
+}
+
 TEST_CASE("connector: 两符头之间的细弧识别为 tie", "[measure][staff][connector]") {
     Canvas canvas;
     canvas.staff_lines();

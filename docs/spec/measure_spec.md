@@ -229,7 +229,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    附点：只在**符头右侧/休止右侧**窗口取小圆点，线上音符的附点在线上方间，支持双附点与
    dotted rest（`StaffRest.dotted/dot_count/dot_boxes`）。候选填充率用连通域真实墨面积
    `CC_STAT_AREA / (w*h) ≥ 0.45`（不再用 bbox 面积比自身）；空心环/十字/细笔画被拒、实心点通过，
-   尺寸/面积闸仍按 bbox 包络。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
+   尺寸/面积闸仍按 bbox 包络。关联到符头时还要求点的宽/高 ≥ 0.25×该符头 box（过滤 3×4/3×5px
+   梁边/噪声碎片），并沿用 measure 既有 dx/dy 窗口；**`head.dot_count`/`rest.dot_count` 是
+   writers 的唯一附点来源**（writers 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
+   1.2–1.3deg 的真附点也保留）。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
    排除。见 `docs/plan/20261124accidental_dot_plan.md`。
    staff 侧滑音斜线：去纯谱线/符干/梁/尾框后按连通域直线拟合（angle 20–75°、线性残差、
    厚度/填充率），端点距符头 ≤3deg 才关联；先于 tie/slur 扫描，并把滑线墨迹从连音弧输入中
@@ -265,8 +268,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   connectors[{kind:"tie"|"slur",from_head,to_head,box,points[[x,y]...]}],
   slides[{from_head,to_head,box,points[[x,y]...]}],
   evidence[{kind,box,confidence,label}], warnings[{code,message,where}]}]}`。
-  `connectors` 是 v1 的 tie/slur 连音弧：本格内两端都关联到相邻符头（同音高= tie、不同音高=
-  slur）；跨小节弧由 staff 阶段在两格 staff 图拼接后补检，挂到右格，跨越端 `from_head` 或
+`connectors` 是 v1 的 tie/slur 连音弧：本格内两端都关联到相邻符头（同音高= tie、不同音高=
+slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相等）、同间（`space_index` 0..3 且
+相等）或 `|cy 差| ≤ 0.3deg`”，上半/下半谱表同规则（`-1` 是线上/间内哨兵，不参与比较）；
+跨小节弧由 staff 阶段在两格 staff 图拼接后补检，挂到右格，跨越端 `from_head` 或
   `to_head` 为 -1；`points` 为弧墨迹折线（左→右）。`slides` 是五线谱侧的滑音斜线，与 TAB
   slide 分开；斜线端点贴住至少一个符头才输出，单侧滑线另一端为 -1。
   弧判定除尺寸/厚度/fill/bow 外还有**轨迹平滑性闸**：逐列墨迹均值 y 的相邻跳变

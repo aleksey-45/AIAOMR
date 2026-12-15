@@ -47,6 +47,21 @@ double expected_dot_y(const NoteHead& head, double deg, const StaffSymbolOptions
     return static_cast<double>(head.cy);
 }
 
+// 附点相对符头的尺寸下限（自 writers 二次判定下沉）：真附点宽约 0.29–0.45 倍符头宽、
+// 高约 0.35–0.50 倍；梁边碎屑 3×4/3×5px 只有约 0.14–0.19 倍宽，绝对 deg 尺寸带挡不住。
+// 不照搬 writers 的 dx≤0.7deg 上限：staff_gallery 真附点距符头右缘 1.2–1.3deg，会漏 4 个；
+// 水平/纵向关联继续由 Dots 选项的窗口与线上偏移控制（writers 旧窗口只会再筛掉真附点）。
+constexpr double kMinDotHeadSizeRatio = 0.25;
+
+bool dot_fits_head(const DotCandidate& candidate, const NoteHead& head) {
+    const double min_width =
+        kMinDotHeadSizeRatio * static_cast<double>(std::max(1, head.box.width));
+    const double min_height =
+        kMinDotHeadSizeRatio * static_cast<double>(std::max(1, head.box.height));
+    return static_cast<double>(candidate.box.width) >= min_width &&
+           static_cast<double>(candidate.box.height) >= min_height;
+}
+
 }  // namespace
 
 std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double deg,
@@ -122,6 +137,9 @@ void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& st
             if (candidate.used || candidate.box.x < x0 - margin ||
                 candidate.box.x1() > x1 + margin || candidate.box.y1() < y0 - margin ||
                 candidate.box.y > y1 + margin) {
+                continue;
+            }
+            if (!dot_fits_head(candidate, head)) {
                 continue;
             }
             if (std::abs(candidate.center_y - target_y) > dy_max) {

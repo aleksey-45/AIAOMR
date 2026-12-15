@@ -13,8 +13,8 @@
 
 namespace aiaomr::measure::detail::staff {
 
-// 同音高 -> "tie"（line_index 相同且 >=2、space_index 相同且 >=2、或 |cy 差| <= 0.3deg），
-// 否则 "slur"。分类只看几何，不猜音名。
+// 同音高 -> "tie"（line_index 相同且 >=0、space_index 相同且 >=0、或 |cy 差| <= 0.3deg），
+// 否则 "slur"。分类只看几何，不猜音名；-1 是线上/间内哨兵，不参与同线/同间比较。
 const char* connector_kind(const NoteHead& left, const NoteHead& right, double deg);
 
 // 在整格 binary ink（width x height，非零=墨）上检测连音弧并追加到 out。

@@ -258,3 +258,12 @@
 - 验证：CLI 40、measure 95、writers 57 全过（其余层未改，root 已全量构建）；pytest 332 passed/5 skipped；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
 - 下一批删减候选：B5 connector `line_index>=2` 限制删除、B4 附点单源（需先收紧 dot_scan）、`kNotImplemented`/`MeasureCell` 哨兵等小项、A1 legacy（待 D1）。
 
+## 附录 G：B5 去限制 + B4 附点单源（2026-12-15）
+
+9 files，+242 / -37（生产 +27 / -33，净 -6；新增测试 +204；文档 +15/-0）：
+- **B5 connector**：`connector_kind` 的 `line_index>=2`/`space_index>=2` 改为 `>=0`（保留 `-1` 哨兵，避免两间/两线误判）；上半谱表 line 0/1、space 0/1 同线/同间按 tie；补 2 个 TEST_CASE；kletka/old_man/hanabi GP5 与 connector 结果不变。
+- **B4 附点单源**：measure dot 关联新增“点宽高 ≥0.25×符头 box”过滤；删除 writers `confirmed_dot_count` 与 0.25/0.7deg 二次重算，`collect_events` 直接消费 `head.dot_count`（`rest.dot_count` 原样）；补 measure/writers 测试（碎片拒收/真附点/双附点）。
+- **实测差异**：kletka/old_man GP5、staff/measure/rests/skeleton/score_doc 全同；hanabi GP5/score_doc 不变，staff dot_count 75→68（7 个 3×4/3×5px 碎片不再关联），audit detected 1140→1133，P gate 仍 pass；staff_gallery GP5 变化（4 个远距真附点补回、M8/M9 时值补齐），P gate pass；night_dancer 预期不变（未重跑完整 write）。
+- **验证**：measure 99、writers 60、CLI 40 测试全过；pytest 332 passed/5 skipped；staff_gallery/hanabi assessment auto+stub 均 pass（gate pass）；`check_layers`/`check_format`/`check_config_defaults`/`check_spec_counts`/`diff --check` 全绿。
+- 残余：B4 0.25 余量偏窄（碎片最大 0.19、真附点最小 0.286），小字号样本未覆盖；A1 仍待 D1；`kNotImplemented`/`MeasureCell` 哨兵未动。
+

@@ -207,6 +207,96 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
     CHECK(events[0].x == Catch::Approx(155.0));
 }
 
+TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几何重算", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    // measure 已确认一个附点但 DotMark 留空：writers 不得再按几何补判或否决。
+    symbols[0].noteheads[0].dot_count = 1;
+    symbols[0].noteheads[0].dotted = true;
+    const measure::MeasureResult measures = make_measures(1, {0.10f});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK(measure.beats[0].dotted);
+}
+
+TEST_CASE("writers rhythm: DotMark 几何不再让 writers 覆盖 measure 的 dot_count",
+          "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    // 旧 writers 几何会接受这个紧贴符头右侧的 8x8 点；measure 已判 dot_count=0，必须以它为准。
+    symbols[0].noteheads[0].dot_count = 0;
+    symbols[0].noteheads[0].dotted = false;
+    measure::DotMark stale;
+    stale.box = common::Rect{54, 82, 8, 8};
+    stale.notehead_index = 0;
+    stale.center_x = 58.0f;
+    stale.center_y = 86.0f;
+    symbols[0].dots.push_back(stale);
+    const measure::MeasureResult measures = make_measures(1, {0.10f});
+
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
+    CHECK_FALSE(measure.beats[0].dotted);
+}
+
+TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成单附点", "[writers][rhythm]") {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = {make_crop(1)};
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
+    symbols[0].noteheads[0].dot_count = 2;
+    symbols[0].noteheads[0].dotted = true;
+    for (int index = 0; index < 2; ++index) {
+        measure::DotMark mark;
+        mark.box = common::Rect{50 + index * 8, 82, 7, 8};
+        mark.notehead_index = 0;
+        mark.center_x = static_cast<float>(54 + index * 8);
+        mark.center_y = 86.0f;
+        symbols[0].dots.push_back(mark);
+    }
+
+    int unknown = 0;
+    int doubles = 0;
+    detail::PitchContext pitch_context;
+    const std::vector<detail::RhythmEvent> events = detail::collect_events(
+        make_crop(1), symbols[0], nullptr, pitch_context, &unknown, &doubles);
+    REQUIRE(events.size() == 1);
+    CHECK_FALSE(events[0].duration_known);
+    CHECK_FALSE(events[0].dotted);
+    CHECK(doubles == 1);
+    CHECK(unknown == 0);
+
+    const measure::MeasureResult measures = make_measures(1, {0.10f});
+    const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
+    REQUIRE(layout.ok());
+    const writers::Measure& measure = layout.value().document.measures.front();
+    REQUIRE(measure.beats.size() == 1);
+    // 双附点无法表达：按默认四分写出，dotted 关掉，并记 duration_defaulted lossy。
+    CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
+    CHECK_FALSE(measure.beats[0].dotted);
+    bool duration_defaulted = false;
+    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
+        if (reason.code == "duration_defaulted") {
+            duration_defaulted = true;
+        }
+    }
+    CHECK(duration_defaulted);
+}
+
 TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][rhythm]") {
     skeleton::SkeletonResult skeleton;
     skeleton.measures = {make_crop(1, 3)};

@@ -1,7 +1,6 @@
 #include "rhythm_internal.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <utility>
@@ -106,31 +105,6 @@ std::optional<DurationValue> head_duration(const measure::NoteHead& head,
     }
 }
 
-int confirmed_dot_count(const measure::StaffSymbols& symbols, int head_index, double deg) {
-    const measure::NoteHead& head = symbols.noteheads[static_cast<std::size_t>(head_index)];
-    const double right = static_cast<double>(head.box.x + head.box.width);
-    // 附点直径相对符头宽高约 0.3–0.45；3–5px 的梁边碎屑只占 0.2 以下，按比例滤掉。
-    const double min_dot_width = 0.25 * static_cast<double>(std::max(1, head.box.width));
-    const double min_dot_height = 0.25 * static_cast<double>(std::max(1, head.box.height));
-    int count = 0;
-    for (const measure::DotMark& dot : symbols.dots) {
-        if (dot.notehead_index != head_index) {
-            continue;
-        }
-        if (static_cast<double>(dot.box.width) < min_dot_width ||
-            static_cast<double>(dot.box.height) < min_dot_height) {
-            continue;
-        }
-        // 附点必须紧贴符头右侧（0–0.7deg）且纵向接近符头中心；梁边/噪声小点不算。
-        const double dx = static_cast<double>(dot.center_x) - right;
-        const double dy = std::abs(static_cast<double>(dot.center_y) - head.cy);
-        if (dx >= -2.0 && dx <= 0.7 * deg && dy <= 0.8 * deg) {
-            ++count;
-        }
-    }
-    return count;
-}
-
 } // namespace
 
 int duration_ticks(DurationValue value, bool dotted) {
@@ -151,7 +125,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const PitchContext& pitch_context, int* unknown_heads,
                                         int* double_dots) {
     std::vector<RhythmEvent> events;
-    const double deg = crop.deg > 0.0f ? crop.deg : 17.0;
     std::vector<uint8_t> consumed(symbols.noteheads.size(), false);
     for (std::size_t stem_index = 0; stem_index < symbols.stems.size(); ++stem_index) {
         const measure::Stem& stem = symbols.stems[stem_index];
@@ -184,7 +157,9 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         int dots = 0;
         for (const int head_index : heads) {
             consumed[static_cast<std::size_t>(head_index)] = true;
-            dots = std::max(dots, confirmed_dot_count(symbols, head_index, deg));
+            // 附点几何已在 measure 关联时单源判定（含相对符头尺寸闸），这里只消费结果。
+            dots =
+                std::max(dots, symbols.noteheads[static_cast<std::size_t>(head_index)].dot_count);
         }
         // 和弦局部 tie：记录弧落在 heads 里的哪个下标，后续按该头的音高对应到 TAB 弦。
         for (const measure::ConnectorMark& connector : symbols.connectors) {
@@ -239,7 +214,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
             ++(*double_dots);
             event.duration_known = false;
         } else {
-            event.dotted = confirmed_dot_count(symbols, static_cast<int>(index), deg) > 0;
+            event.dotted = head.dot_count == 1;
         }
         events.push_back(std::move(event));
     }

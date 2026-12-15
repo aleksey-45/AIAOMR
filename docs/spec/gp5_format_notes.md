@@ -176,6 +176,9 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值
 写出并记 warning。
 
+附点计数以 measure 的 `notehead.dot_count`/`rest.dot_count` 为唯一来源（measure 在关联时按
+“点宽高 ≥ 0.25×符头 box”过滤梁边/噪声碎片）；writers 不再用 0.25/0.7deg 几何二次重算。
+
 **只有一侧有证据也写出音符**（2026-12-05 起的装配策略）：
 - TAB 列没有符头时值：按默认四分音符补写一个 beat，记 `column_no_head`（落在休止上仍丢弃）。
 - 符头没有 TAB 列：用 staff 谱面音高（谱系 `staff_pitch.cpp`：谱号最下线 + 线/间 step +
@@ -218,4 +221,3 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 - 文本不静默截断：title/artist/tabber/beat text 超 255 字节在编码前 `E_WRITE`；
   `ByteWriter` 的 byte-size/int-byte-size helper 遇到超长只置 overflow 标记，
   `encode_gp5` 末尾统一返回 `E_WRITE`，不写“长度字段说谎”的坏文件。
-
