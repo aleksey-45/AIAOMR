@@ -161,6 +161,8 @@ node tools\webui\server.mjs
 | `--song <ascii>` | 输出文件名，默认取输入文件名主干 |
 | `--class auto\|P\|V\|S` | 指定类别，跳过 recognition 的 AI 判定 |
 | `--rows staff\|tab\|number,...` | 显式给出小节内行结构 |
+| `--detect-systems` | 兼容开关：purify 系统行检测**默认开启**（不传也产出 `systems[]`/`systems.json`）；保留仅为兼容，无可关闭 flag |
+| `--restack` | purify 把页重排成只含乐谱行的新页（隐含系统行检测）；重排前原页在 dump/review 时落盘 `page_XXX.original.png` |
 | `--strings <4..12>` | 弦数 |
 | `--until <stage>` | 停止层：`recognition` / `purify` / `skeleton` / `staff` / `measure` / `write` |
 | `--provider deepseek\|stub` | recognition 后端，默认 `deepseek`（无 key 回落 P + warning；离线用 `stub`） |
@@ -192,6 +194,10 @@ node tools\webui\server.mjs
   [docs/spec/event_schema_spec.md](docs/spec/event_schema_spec.md)。
 - 注：`--provider` 默认值、`--provider stub` 的 `--stub-path` 要求、`[recognition] stub_path`
 与 recognition 缓存键（`suffix.md` 内容 hash）已按 P0-12 实现；以源码与 `--help` 为准。
+- 系统行检测默认开启：`PurifyOptions.detect_systems` 与 CLI 默认 `true`，不传 `--detect-systems`
+  也产出 `systems[]`/`purify/systems.json`；`--detect-systems` 仅为兼容 no-op；**不提供**
+  `--no-detect-systems`，回滚=revert 默认切换提交（见
+  [purify_system_contract_spec](docs/spec/purify_system_contract_spec.md) §9.1）。
 
 ## 输出与产物
 
@@ -212,8 +218,8 @@ recognition → purify → skeleton → measure → writers
 | 层 | 职责 |
 |---|---|
 | `recognition` | 判定图片类别、乐器与行结构，不读音符；按图片 sha256 + prompt/参数版本缓存（键含 `suffix.md` 内容 hash），Unknown/失败不缓存 |
-| `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接 |
-| `skeleton` | 谱行与系统切分、小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
+| `purify` | 方向/去噪、内容框、去斜、遮罩、多帧对齐与拼接；系统行检测（band/rows/deg，默认开启：`systems.json`） |
+| `skeleton` | 消费 purify 系统行；小节边界、谱号/调号/拍号、印刷小节号、多小节休止、裁片 |
 | `measure` | TAB 读谱（数字块 → 字形分类 → 弦号分配 → 连音与证据）+ staff 子阶段（休止/符头/符干/横梁/符尾/附点/临时记号/tie） |
 | `writers` | `assemble_layout` 装配真实时值与全局信息，native GP5 编码，lossy/strict 契约 |
 

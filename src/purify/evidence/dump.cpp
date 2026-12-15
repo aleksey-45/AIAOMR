@@ -63,7 +63,7 @@ void add_frame_label(common::ReviewPage& review, const std::string& source_id,
     review.items.push_back(std::move(item));
 }
 
-// systems.json 与 purified.png 同目录；只在做过系统行识别时写（detect_systems=false 的
+// systems.json 与 purified.png 同目录；只在做过系统行识别时写（显式 detect_systems=false 的
 // 输出要与契约前逐字段一致）。写失败返回错误，由 CLI 决定是否中止。
 common::Result<void> write_systems_json(const PurifiedSet& set,
                                         const std::filesystem::path& path) {

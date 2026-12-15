@@ -1,6 +1,7 @@
 # purify ↔ skeleton 系统行契约规范 v0.1
 
-状态：**P2/P2.5 已实现；P3 实现中**。本文件为两侧代码唯一契约；与 `purify_spec.md` /
+状态：**P2/P2.5 已实现；P3 已切默认**（`detect_systems` 默认开启，skeleton 只消费 purify
+systems，legacy 整页行检测已删除）。本文件为两侧代码唯一契约；与 `purify_spec.md` /
 `skeleton_spec.md` 冲突时以本文件为准，并同步回那两份。
 
 ## 0. 范围
@@ -12,7 +13,8 @@
 
 **行结构是识别层的输入**：`recognition::ImageProfile.rows`（来自 AI 或 `--rows`，
 如 `staff,tab`）声明“一个小节自上而下有哪些行”。purify 按它定位与校验，不自行决定顺序；
-skeleton 不再需要 `layout_rows`（只在旧路径复用）。
+skeleton 只消费 purify 的 systems；`layout_rows` 仅用于声明一致性校验（冲突记
+`layout_conflict`，以 purify 为准）。
 
 不在本契约内：音符/TAB 数字读取（measure）、拼接策略本身（`purify_spec.md` §3.2）、
 多谱表合并。
@@ -79,12 +81,12 @@ struct PurifiedPage {
 
 后三个字段只给 dump/诊断与 apply 挂证据用，skeleton 不依赖。
 
-`PurifyOptions` 增补（默认值保证行为不变）：
+`PurifyOptions`（D1 拍板后 `detect_systems` 默认开启）：
 
 | 字段 | 默认 | 语义 |
 |---|---|---|
-| `detect_systems` | `false` | 关闭时 `systems` 为空，行为与现在完全一致 |
-| `restack` | `false` | 需要 `detect_systems`；见 §5 |
+| `detect_systems` | `true` | 默认产出 `systems[]`；显式 `false` 时 `systems` 为空、其余行为不变（仅 API/契约测试用，CLI 无关闭开关） |
+| `restack` | `false` | 需要 `detect_systems`（默认已开）；见 §5 |
 | `system_margin_deg` | `1.2` | core 上下的冗余白边（deg 倍数） |
 | `mark_margin_deg` | `2.5` | core 上方为号行/和弦提示额外留的高度 |
 | `restack_gap_deg` | `2.0` | 重排时相邻 band 之间的空白 |
@@ -94,14 +96,14 @@ struct PurifiedPage {
 （`purify(frames, profile, options)` 的第一个参数就带着它）。
 `profile.rows` 为空时退回“staff+TAB 配对”，并在每个 `ScoreSystem` 上置 `layout_inferred=true`。
 
-`skeleton::SkeletonOptions` 增补：
+`skeleton::SkeletonOptions`：
 
 | 字段 | 默认 | 语义 |
 |---|---|---|
-| `systems_from_purify` | `true` | 有 `systems` 时按本契约消费；为 false 走旧路径 |
 | `polish_system_lines` | `true` | 在 band 内 ±2 px 精修线位；不改 band |
 
-旧字段 `layout_rows` 保留，仅在 `systems_from_purify=false` 的旧路径使用。
+`systems_from_purify` 已删除（无回退开关，skeleton 只消费 purify systems）；旧字段 `layout_rows`
+保留，仅用于与 purify 声明对比（不一致记 `layout_conflict`，以 purify 为准）。
 
 ## 2. 坐标与不变量
 
@@ -183,18 +185,19 @@ P/S 或单帧时 `system_origins` 为空、`merged_from` 为空、`merge_confide
 
 ## 6. skeleton 消费契约
 
-`systems` 非空且 `systems_from_purify=true` 时：不再做整页行检测/配对，`SystemLayout` 的
+skeleton 只消费 purify systems（无回退开关、无 legacy 整页行检测）：`SystemLayout` 的
 band/page/deg 直接取本契约；`rows[].lines` 默认取 `rows[].lines`（`polish_system_lines` 时
-band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。`systems` 空时走旧路径：**整集都空**
-（默认未开检测）不记 warning；显式 `systems_from_purify=false`（整次一次）或部分页缺 systems
-（每空页一次）时记 `skeleton_legacy_system_detect`。重排页同样已裁白边、`mask` 按新页给
-（可全 0）；`layout_rows` 与声明不一致时记 `layout_conflict`，以 purify 为准。
+band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。某页 `systems` 为空（仅当调用方显式
+`detect_systems=false` 或 purify 没找到系统）时：该页跳过并记 `skeleton_systems_missing`
+（每空页一次，message 含 page index 与 `page skipped`），**不回退**旧路径也不猜；所有页都
+没有可用系统时 build 返回 `E_SKELETON_FAILED`，Error 消息拼入该 warning。重排页同样已裁白边、
+`mask` 按新页给（可全 0）；`layout_rows` 与声明不一致时记 `layout_conflict`，以 purify 为准。
 
 ## 7. 错误、警告与降级
 
 除标了 skeleton 的两行外都在 purify 层。| code | 触发 | 行为 |
 |---|---|---|
-| `systems_not_found` | 检测到 0 条 band | `systems` 空，其余不变；skeleton 走旧路径 |
+| `systems_not_found` | 检测到 0 条 band | `systems` 空，其余不变；skeleton 记 `skeleton_systems_missing` 并跳过该页 |
 | `declared_row_mismatch` | 声明行与线块不一致 | 按声明裁 band，缺的进 `missing_rows` |
 | `undeclared_row_dropped` | 未声明的线块 | 丢弃（info） |
 | `declared_rows_not_found` | band 的声明行全不匹配 | 整条 band 丢弃，不回退推断 |
@@ -202,10 +205,12 @@ band 内 ±2 px 重测）；`MeasureCrop` 全部用新页坐标。`systems` 空�
 | `system_band_too_short` / `system_band_clipped` | 带过短 / 贴页边 | 丢弃 / 保留并置 `clipped_*` |
 | `mark_rows_missing` | P3 前不发射 | 保留 band，仅提示 |
 | `restack_band_overflow` | 单带高于 `max_side_px` | 整条保留，不缩放 |
-| skeleton 三条 | 缺 systems 回退 / `layout_rows` 与声明冲突 / polish 找不到墨迹行 | 见 §6 / 以 purify 为准 / 保留 purify 线位，整次一次 |
+| `skeleton_systems_missing` | 某页 `systems` 为空 | 每空页一次 warning，页跳过；全空→`E_SKELETON_FAILED`（见 §6） |
+| skeleton 另两条 | `layout_rows` 与声明冲突 / polish 找不到墨迹行 | 以 purify 为准 / 保留 purify 线位，整次一次 |
 | P2.5 合并类 | `system_merged_across_frames`、`system_duplicate_dropped`、`system_merge_uncertain` | 规则见 §5.1 |
 
-失败语义：purify 不因行识别失败而整体失败；skeleton 在全页没有任何可用系统时才报错（沿用现有）。
+失败语义：purify 不因行识别失败而整体失败（`systems` 可为空并记 `systems_not_found` 等
+warning）；skeleton 在所有页都没有可用系统时才报错，Error 消息拼入 `skeleton_systems_missing`。
 
 ## 8. dump / schema
 
@@ -214,11 +219,10 @@ purify 新增 `systems.json`（`schema_version: 1`），与 `page_XXX.purified.p
 band/core（[x0,y0,x1,y1]）、deg,deg_estimated,missing_rows[],rows[]{kind,lines[]},
 source_page,merged_from[],merge_confidence}}`。
 
-`skeleton.json` 只增不改：本次 build 有 system 来自 purify 时，顶层加
-`"contract": "purify_systems_v1"`，且**所有** `systems[]` 条目带 `from_purify`、`deg_estimated`、
-`merged_from`、`merge_confidence`（旧路径条目取默认值：false/false/[]/1.0）；纯旧路径不输出这些
-键，与旧 `skeleton.json` 逐字节一致。`band`/`rows[].lines` 语义不变（坐标已是新页）；重排前
-原页只在 `--dump/--review` 落盘。
+`skeleton.json`：本次 build 有 system 来自 purify 时，顶层加 `"contract": "purify_systems_v1"`，
+且**所有** `systems[]` 条目带 `from_purify`、`deg_estimated`、`merged_from`、`merge_confidence`
+（V 行兜底等其他来源取默认值：false/false/[]/1.0）。旧整页检测路径已删除；空结果不输出契约键。
+`band`/`rows[].lines` 语义不变（坐标已是新页）；重排前原页只在 `--dump/--review` 落盘。
 
 ## 9. 验收
 
@@ -228,16 +232,30 @@ source_page,merged_from[],merge_confidence}}`。
 | 几何/确定性 | band 与 `skeleton.json` 逐值相等；同输入两次 `systems.json`/`skeleton.json` 逐字节一致 |
 | 视觉 | 重排页无标题/BPM/水印；行间无重复、无截断；号行完整 |
 | 回归 | P 三首 `f1=1.000`、V hanabi `f1=1.000`（247 音）、`ctest` 7/7 |
-| 关闭开关 | `detect_systems=false` 时输出与契约前逐字段一致 |
+| 默认开启 | CLI 不传 `--detect-systems` 也产出 `systems.json`/`systems[]`；`--detect-systems` 仍接受（兼容 no-op）；`--restack` 正常 |
+| 显式关闭 | API `detect_systems=false` 时输出与契约前逐字段一致（CLI 无关闭开关） |
+| 缺 systems | 空页记 `skeleton_systems_missing` 并跳过（每空页一次）；不回落旧整页检测；全空→`E_SKELETON_FAILED` |
 | 声明行 | `--rows staff,tab`：rows 顺序/类型与声明逐个相等；missing_rows 为空或解释清楚 |
 | 严格丢弃 | `--rows staff` 跑 staff+tab 页：TAB 不出现（undeclared_row_dropped），rows 只有 staff |
 | 跨帧合并 | yuai 帧缝处系统合并后完整、条数不减、printed 不丢；无关帧不合并 |
+
+### 9.1 默认开启与回滚
+
+- 2026-12-15 用户拍板 D1“切默认 + legacy 删除”：`PurifyOptions.detect_systems` 与 CLI
+  `RunOptions.detect_systems` 默认 `true`；skeleton 只消费 purify systems（legacy 整页行检测已删）。
+- CLI `--detect-systems` 保留为兼容 no-op（默认即开）；**不提供** `--no-detect-systems`，也不在
+  `configs/purify.toml` 增加开关（`PurifyOptions.detect_systems=false` 仅 API 直接调用/契约测试用）。
+- 回滚：`git revert` 本默认切换及同系列 legacy 删除 commit（代码/测试/文档一起回退）；不通过
+  CLI 开关或配置回退。
 
 ## 10. 开放问题
 
 已定（2026-11-27 拍板）：`RowKind` 放 `common`；`mark_rows` v1 只给行号；原页不进内存
 （仅 dump/review 落盘）；P 类只开 `detect_systems`，不开 `restack`；`restacked`/`layout`
 只给 dump/诊断，skeleton 不读；合并只随 `detect_systems` 执行。P2/P2.5 实测见计划。
+2026-12-15 拍板（D1）：切默认 + legacy 删除——`detect_systems` 默认开启（见 §9.1），CLI 保留
+`--detect-systems` 兼容 no-op、不提供 `--no-detect-systems`；skeleton 删除整页行检测，只消费
+purify systems。
 
 未决：
 

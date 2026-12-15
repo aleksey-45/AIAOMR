@@ -179,7 +179,9 @@ struct PurifyOptions {
     // 人工 review 保持 false（照常出图，仅 warning）。默认 false，避免改既有输出。
     bool evaluation_mode{false};
     // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
-    bool detect_systems{false};           // 关闭时 systems 为空，其余行为不变
+    // 默认开启（2026-12-15 D1 拍板）：systems[] 是 purify 的正式输出，skeleton 只消费。
+    // 显式 false 仅保留给 API 直接调用/契约测试；CLI 无关闭开关，回滚=revert 默认切换提交。
+    bool detect_systems{true};            // 显式 false 时 systems 为空，其余行为不变
     bool restack{false};                  // 需要 detect_systems：把页重排成只含乐谱行的新页
     double system_margin_deg{1.2};        // core 上下的冗余白边（deg 倍数）
     double mark_margin_deg{2.5};          // core 上方为号行/和弦提示额外留的高度（deg）

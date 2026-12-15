@@ -14,7 +14,7 @@ namespace aiaomr::purify::detail {
 
 // 对整集做系统行识别；options.restack=true 时再重排成只含乐谱行的新页
 // （重排前原页只在 options.original_png_dir 非空时落盘，不进内存）。
-// detect_systems=false 时不动 set；行识别失败只记 warning，不返回错误。
+// 显式 detect_systems=false 时不动 set；行识别失败只记 warning，不返回错误。
 Result<void> apply_system_layout(PurifiedSet& set, std::span<const common::RowKind> declared,
                                  const PurifyOptions& options);
 

@@ -30,6 +30,9 @@ TEST_CASE("load_options reads nested purify sections", "[purify][config]") {
     REQUIRE(options.value().system_margin_deg == Catch::Approx(1.0));
     REQUIRE(options.value().mark_margin_deg == Catch::Approx(2.0));
     REQUIRE(options.value().restack_gap_deg == Catch::Approx(1.5));
+    // 检测默认开启，且不是 TOML 键（配置里没有也保持默认 true）。
+    REQUIRE(options.value().detect_systems);
+    REQUIRE_FALSE(options.value().restack);
 }
 
 TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
@@ -43,6 +46,10 @@ TEST_CASE("load_options purify falls back to defaults", "[purify][config]") {
     REQUIRE(aiaomr::purify::effective_input_max_side(options.value()) == 4096);
     REQUIRE(aiaomr::purify::effective_page_max_side(options.value()) == 4096);
     REQUIRE(options.value().max_pages == 64);
+    // D1：detect_systems 默认 true；restack 仍默认 false（仅显式开启）。
+    REQUIRE(aiaomr::purify::PurifyOptions{}.detect_systems);
+    REQUIRE(options.value().detect_systems);
+    REQUIRE_FALSE(options.value().restack);
 }
 
 TEST_CASE("load_options purify accepts legacy flat keys", "[purify][config]") {

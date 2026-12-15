@@ -78,28 +78,37 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
 
 ### 1.3 输入净化层（purify）
 
-按 class 选择流程；**模块按功能划分，不按 class 划分**。
+按 class 选择流程；**模块按功能划分，不按 class 划分**。系统行/行带/deg/行结构归 purify（D1，
+契约见 [purify_system_contract_spec.md](../spec/purify_system_contract_spec.md)），skeleton 只消费。
 
 | class | 输入 | 主要步骤 | 输出 |
 |---|---|---|---|
-| P | 纯净图片 | 方向/EXIF、轻去噪、裁剪 | 净化页 |
-| V | 视频截图/长图 | UI 遮罩、帧对齐、去重、拼接 | 拼页 |
-| S | 滚动条截图/长图 | 滚动区域检测、重叠对齐、拼接 | 拼页 |
+| P | 纯净图片 | 方向/EXIF、轻去噪、裁剪、系统行 | 净化页 + `systems[]` |
+| V | 视频截图/长图 | UI 遮罩、帧对齐、去重、拼接、系统行（可选重排） | 拼页 + `systems[]` |
+| S | 滚动条截图/长图 | 滚动区域检测、重叠对齐、拼接、系统行 | 拼页 + `systems[]` |
 
 - 其他 class 暂不定义。
-- 共用模块：`normalize/`、`crop/`、`deskew/`、`mask/`、`stitch/`、`evidence/`。
-- 输出 `PurifiedSet{pages[], report}`；只净化图像、留证据，不做乐谱语义。
+- 共用模块：`normalize/`、`crop/`、`deskew/`、`mask/`、`stitch/`、`system/`、`evidence/`。
+- 输出 `PurifiedSet{pages[], report}`；每页 `systems[]` 给 band/core/deg/rows（`ScoreSystem`）。
+  `detect_systems` 默认开启（`PurifyOptions` 与 CLI 默认 `true`）；`--detect-systems` 仅为兼容
+  no-op，不提供 `--no-detect-systems`；`--restack` 显式把页重排成只含乐谱行的新页；回滚=revert
+  默认切换提交（见系统行契约 spec §9.1）。
+- 不读音符/TAB 数字、不做 measure 语义；行识别失败只记 warning，不阻断净化。
 - 净化失败保留原图继续，并在 `report.warnings` 记录；不阻断。
 
 ### 1.4 骨架层（skeleton）
 
 - 读重要信息：谱号、调号、拍号；不重要信息：BPM、作者、和弦标记。
 - 预先处理小节重复记号、换拍号等，**不把原始结构暴露给下一层**。
-- 定位印刷小节号、切分小节、定位谱行；裁切时把谱号/拍号裁干净。
+- 系统行（band/core/deg/rows）由 purify 交付，skeleton **只消费**、不再做整页行检测/系统配对
+  （legacy `find_systems` 已删除，`systems_from_purify` 开关已删除）。在系统内定位印刷小节号、
+  切分小节、切 header；裁切时把谱号/拍号裁干净。
 - 只向下交付**裁切后的小节图**；全局信息与结构留在 `ScoreMeta`，最终交给输出层。
 - 小节垂直结构按 `rows`（staff/tab/number，自上而下）记录：recognition 的 rows 或 `--rows` 明确给出；
-  缺省时按现有 staff+TAB 配对。多 staff 行（如钢琴双谱表）每行单独成裁片，TAB 的弦数属于 tab 行内部属性。
-- 失败语义：单系统失败记 warning 并跳过；整页无有效谱行才报错。
+  purify 按声明定位系统行；`layout_rows` 仅用于声明一致性校验（冲突记 `layout_conflict`，以
+  purify 为准）。多 staff 行（如钢琴双谱表）每行单独成裁片，TAB 的弦数属于 tab 行内部属性。
+- 失败语义：purify 缺 systems 的页记 `skeleton_systems_missing` warning 并跳过（不回退整页行检测）；
+  单系统失败记 warning 并跳过；所有页都没有可用系统才报错（`E_SKELETON_FAILED`，Error 拼入根因 warning）。
 
 ### 1.5 小节层（measure）
 
@@ -244,6 +253,7 @@ aiaomr run --input <图片|目录>... --out <目录>
   单个目录：按文件名自然序；多个文件：严格保持给定顺序（V 的帧序 = 内容序，不重排）
            [--song <ascii_name>] [--strings <4..12>]
            [--class auto|P|V|S] [--rows staff|tab|number,...]
+           [--detect-systems] [--restack]
            [--until recognition|purify|skeleton|staff|measure|write]
            [--dump [DIR]] [--review [--run-name <name>] [--review-root <dir>]
                             [--review-group single|P|V|S]] [--json]
@@ -260,6 +270,9 @@ aiaomr --version
 ```
 
 - `--until` 停在指定层；`--dump` 导出该层及之前所有中间图/JSON。
+- 系统行检测默认开启（`detect_systems`）：purify 产出 `systems[]`/`systems.json`；`--detect-systems`
+  仅为兼容 no-op，无 `--no-detect-systems`；`--restack` 仍显式开启重排。回滚=revert 默认切换
+  提交（见系统行契约 spec §9.1）。
 - `--dump --dump-level json` 只写 JSON：不渲染、不写 purify 整页 PNG 与 skeleton 裁片 PNG（A9）；
   `--review` 的审核图/annotations 由 review 发布点单独写出，与 dump 分级无关。
 - `--provider` 默认 `deepseek`（无 key 回落 `P` + warning）；`--provider stub` 必须带

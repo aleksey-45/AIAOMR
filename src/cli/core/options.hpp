@@ -53,7 +53,8 @@ struct RunOptions {
     bool stitch_gaps{false};
     std::string stitch_domain_arg{
         "ordered_sequence"};    // --stitch-domain：scan|ordered_sequence|video_row
-    bool detect_systems{false}; // --detect-systems：purify 产出 systems[]
+    // 系统行识别默认开启；--detect-systems 仅保留兼容（默认即开、no-op）；无关闭 flag。
+    bool detect_systems{true};
     bool restack{false};        // --restack：purify 重排成只含乐谱行的页（隐含 detect）
     int input_max_side_px{0};   // --input-max-side-px：输入降采样最长边（0=按 class 默认）
     int page_max_side_px{0};    // --page-max-side-px：输出页最长边（0=按 class 默认）

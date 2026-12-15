@@ -17,8 +17,9 @@
 #include "../../evidence/serialize.hpp"
 
 // P2 新增公开路径（detect_systems / restack / dump systems）的入库测试：
-// 用合成页（5 线 staff + 4 线 TAB）跑公开 API，断言默认关闭口径、批量/流式等价、
-// restack 切页与原页落盘、流式 + restack 的错误语义，以及 systems.json 的写盘条件。
+// 用合成页（5 线 staff + 4 线 TAB）跑公开 API，断言默认开启（detect_systems=true）、显式关闭
+// 口径、批量/流式等价、restack 切页与原页落盘、流式 + restack 的错误语义，以及 systems.json
+// 的写盘条件。
 
 namespace {
 
@@ -163,9 +164,12 @@ bool same_system(const purify::ScoreSystem& a, const purify::ScoreSystem& b) {
 
 } // namespace
 
-TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify][api][system]") {
+TEST_CASE("purify API: 显式 detect_systems=false 不产出 systems/restack（关闭路径保留）",
+          "[purify][api][system]") {
+    purify::PurifyOptions options = base_options();
+    options.detect_systems = false;
     const auto result =
-        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), base_options());
+        purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
     REQUIRE(set.pages.size() == 1);
@@ -182,6 +186,35 @@ TEST_CASE("purify API: detect_systems=false 不产出 systems/restack", "[purify
     CHECK(page.image.height > 0);
     CHECK(page.mask.empty());
     CHECK(page.seams.empty());
+}
+
+TEST_CASE("purify API: detect_systems 默认开启并产出 systems/rows", "[purify][api][system]") {
+    REQUIRE(purify::PurifyOptions{}.detect_systems);
+    const purify::PurifyOptions options = base_options();
+    REQUIRE(options.detect_systems);
+    const auto result = purify::purify(make_score_page(), profile_with_rows(), options);
+    REQUIRE(result.ok());
+    const purify::PurifiedSet& set = result.value();
+    REQUIRE(set.pages.size() == 1);
+    const purify::PurifiedPage& page = set.pages.front();
+    CHECK_FALSE(page.restacked);
+    CHECK(purify::detail::has_systems(set));
+    REQUIRE(page.layout.size() == 2);
+    CHECK(page.layout[0] == recognition::RowKind::kStaff);
+    CHECK(page.layout[1] == recognition::RowKind::kTab);
+    REQUIRE(page.systems.size() == 1);
+    const purify::ScoreSystem& system = page.systems.front();
+    CHECK(system.index == 1);
+    CHECK(system.page == 0);
+    CHECK_FALSE(system.layout_inferred);
+    CHECK(system.missing_rows.empty());
+    REQUIRE(system.rows.size() == 2);
+    CHECK(system.rows[0].kind == recognition::RowKind::kStaff);
+    CHECK(system.rows[0].lines.size() == static_cast<std::size_t>(kStaffLines));
+    CHECK(system.rows[1].kind == recognition::RowKind::kTab);
+    CHECK(system.rows[1].lines.size() == static_cast<std::size_t>(kTabLines));
+    CHECK(system.deg == Catch::Approx(static_cast<float>(kStaffSpacing)).margin(0.06));
+    CHECK(has_warning(set, "system_band_clipped"));
 }
 
 TEST_CASE("purify API: P 类即使 keep_page_mask 也不产页面级 mask", "[purify][api][system]") {
@@ -311,7 +344,9 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     std::error_code ignored;
     std::filesystem::remove_all(dump_dir, ignored);
 
+    // 显式关闭：验证关闭路径不写 systems.json（与契约前输出一致）。
     purify::PurifyOptions options = base_options();
+    options.detect_systems = false;
     const auto off =
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), options);
     REQUIRE(off.ok());
@@ -322,8 +357,10 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
     purify::PurifiedSet empty_set;
     CHECK_FALSE(purify::detail::has_systems(empty_set));
 
-    options.detect_systems = true;
-    const auto on = purify::purify(make_score_page(), profile_with_rows(), options);
+    // 默认开启（不显式设置 detect_systems）时写 systems.json 与系统行标注。
+    const purify::PurifyOptions default_options = base_options();
+    REQUIRE(default_options.detect_systems);
+    const auto on = purify::purify(make_score_page(), profile_with_rows(), default_options);
     REQUIRE(on.ok());
     CHECK(purify::detail::has_systems(on.value()));
     purify::dump(on.value(), common::DumpOptions{dump_dir, false, true});

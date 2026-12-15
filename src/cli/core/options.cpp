@@ -145,7 +145,7 @@ int run_cli(int argc, char** argv) {
     run->add_flag("--stitch-gaps", options.stitch_gaps,
                   "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
     run->add_flag("--detect-systems", options.detect_systems,
-                  "purify: detect score systems and emit systems[]");
+                  "purify: detect score systems (default; compat no-op flag)");
     run->add_flag("--restack", options.restack,
                   "purify: restack pages into score-only systems (implies --detect-systems)");
     run->add_option(

@@ -101,9 +101,9 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
     options.stitch_gaps = run.stitch_gaps || video_default;
     options.clean_video_ui = run.stitch_gaps || video_default;
     options.system_stitch = run.stitch_gaps || video_default;
-    // 系统行识别默认关闭；--restack 隐含 --detect-systems。配置里逐类打开也算数，
-    // 所以不能直接赋值成 flag 的与（否则 configs 的键永远失效）。行结构由 recognition
-    // 的 profile.rows（--rows）声明，purify 内部读取，不从 options 传。
+    // 系统行识别默认开启（PurifyOptions 默认 true，CLI 无关闭开关）；--detect-systems 仅为
+    // 兼容 no-op，--restack 仍隐含 --detect-systems。回滚=revert 默认切换提交，不靠开关。
+    // 行结构由 recognition 的 profile.rows（--rows）声明，purify 内部读取，不从 options 传。
     options.detect_systems = options.detect_systems || run.detect_systems || run.restack;
     options.restack = options.restack || run.restack;
     // 页面级 mask 只服务 dump/review 证据（UI 叠加、report.coverage），下游层不读；

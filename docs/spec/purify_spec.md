@@ -9,8 +9,11 @@
 
 - 输入：一帧或一叠已解码图片（`common::Image`）+ `ImageProfile`。
 - `ImageProfile.string_count` 只作为元数据透传；净化不依赖弦数、不做字符串判断。
-- 输出：`PurifiedSet`：净化后的页面、内容区域、UI/无效区掩码、帧/拼接报告。
-- 只做机械图像处理；不读音符、不调用 AI、不生成 IR。
+- 输出：`PurifiedSet`：净化后的页面、内容区域、UI/无效区掩码、帧/拼接报告，以及每页系统行
+  `systems[]`（`ScoreSystem`：band/core/deg/rows；`detect_systems` 默认开启，契约见
+  [purify_system_contract_spec.md](purify_system_contract_spec.md)）。
+- 只做机械图像处理；不读音符、不调用 AI、不生成 IR。系统行/行带/deg 归 purify（D1），
+  skeleton 只消费。
 - 失败保留原图并记 warning；只有完全无法产出页面时才报错。
 
 ## 1. 数据契约
@@ -30,7 +33,7 @@ struct PurifiedPage {
     int index;                   // 从 0 开始
     std::string source_id;       // 原文件名/帧号/段号
     std::vector<int> seams;      // 拼接接缝 y；重排页为空
-    std::vector<ScoreSystem> systems;   // 空=未做系统识别；契约见 purify_system_contract_spec
+    std::vector<ScoreSystem> systems;   // 默认开启时产出；显式 detect_systems=false 时为空
     bool restacked{false};       // image 是否为重排页
     std::vector<common::RowKind> layout;   // 声明的行结构；空=推断
 };
@@ -245,6 +248,8 @@ segments → dedupe → stitch → crop → page
 ## 5. 参数（`configs/purify.toml`）
 
 只保留图像质量/尺度/拼接策略；运行期限制与模式开关由 CLI/PurifyOptions 控制。
+`detect_systems` 默认 `true`（D1，2026-12-15）；`--detect-systems` 仅为兼容 no-op，无
+`--no-detect-systems`，回滚=revert 默认切换提交（见系统行契约 spec §9.1）。
 
 ### `[purify.deskew]`
 
@@ -280,8 +285,9 @@ segments → dedupe → stitch → crop → page
 | `restack_gap_deg` | 2.0 | 重排时相邻 band 间空白（× deg） |
 
 运行期限（`input_max_side_px`/`page_max_side_px`/`max_pages`）、缩放倍数上限、
-`detect_systems`/`restack` 与 V 行模式/ROI 开关不再进 TOML；由 CLI 或
-`PurifyOptions` 显式设置。`configs/purify.toml` 不接受这些键。
+`detect_systems`/`restack` 与 V 行模式/ROI 开关不再进 TOML；`detect_systems` 由
+`PurifyOptions`/CLI 默认开启（无 TOML 键），`restack` 由 CLI `--restack` 或
+`PurifyOptions` 显式开启。`configs/purify.toml` 不接受这些键。
 
 ## 6. 错误、警告与降级
 
@@ -308,8 +314,9 @@ segments → dedupe → stitch → crop → page
 ## 7. Review / dump
 
 - `--dump`：原始净化图/JSON，路径 `out/<song>/dump/purify/`（不写 mask.png）。
-  开启 `detect_systems` 时同目录多一份 `systems.json`（schema 见系统行契约 spec §8）；
-  `restack=true` 时另写 `page_XXX.original.png`（重排前原页，仅 dump/review 落盘）。
+  `detect_systems` 默认开启，同目录多一份 `systems.json`（显式 `false` 时不写；schema 见
+  系统行契约 spec §8）；`restack=true` 时另写 `page_XXX.original.png`（重排前原页，仅
+  dump/review 落盘）。
 - `--review`：带标注图，路径 `assessment/review/<timestamp>/<class|single>/<song>/`（平铺，无 stage 子目录），
   文件：`page_001.purified.png`、`stitch.png`（仅拼接页）、`annotations.json`。
   **不输出 mask.png**；UI 掩码作为 `annotations.json` 的 mask 区域在 purified.png 上品红叠加。
