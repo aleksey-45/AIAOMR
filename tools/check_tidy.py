@@ -2,6 +2,9 @@
 """对本轮改动的 .cpp 跑 clang-tidy，只汇总与报告，不阻塞日常提交。
 
 口径（务必与 AGENTS.md §3.7 的“最小集、手工可选”一致）：
+- report-only 不等于全过：末行明确 `clean` 或 `NOT CLEAN`，并单列
+  `analysis_failed=<N>`（clang-tidy 非 0 / “Error while processing” 的 TU 数）；
+  默认模式即使 NOT CLEAN 也 exit 0（只是不阻塞），要硬门用 `--strict`。
 - 只检查**本次改动**的 `.cpp`（默认 `git diff --name-only HEAD`，外加未跟踪的新 .cpp），
   不对全仓做 tidy：存量告警是噪声，且全量 tidy 太慢。
 - 排除 `third_party/`、`build*/`、`archive/`、`out/`、`.venv/` 下的文件（第三方/生成物/旧 Python 版）。
@@ -14,11 +17,12 @@
   （`.../VC/Tools/Llvm/x64/bin/clang-tidy.exe`）。
 - 已知限制：clang-tidy 需要能找到 MSVC 头文件，普通 PowerShell 下可能报系统头缺失；
   本机建议在 vcvars64 里跑（或已在 Developer PowerShell）。找不到编译命令的文件会被记为
-  skipped，不计入 warning/error。
+  skipped，不计入 warning/error；它与分析失败 TU 一起计入 NOT CLEAN。
 
 退出码：
-- 0：默认模式，只报告；无 warning/error 也是 0（本检查非阻塞）。
-- 1：`--strict` 且存在 warning/error/skipped。
+- 0：默认模式，只报告；即使有 warning/error/skipped/分析失败 TU 也是 0（本检查非阻塞），
+  但末行是 `NOT CLEAN`，不是 PASS。
+- 1：`--strict` 且存在 warning/error/skipped/分析失败 TU。
 - 2：工具或环境问题（找不到 clang-tidy、缺 compile_commands.json、git 失败、参数错误）。
 
 用法：
@@ -189,7 +193,10 @@ def main(argv: list[str]) -> int:
         total_errors += errors
         if result["skipped"]:
             total_skipped += 1
-        status = "error" if (errors or result["failed"]) else ("warn" if warnings else "clean")
+        status = (
+            "error" if (errors or result["failed"])
+            else ("warn" if warnings else ("skip" if result["skipped"] else "clean"))
+        )
         print(f"check_tidy: {relative}: {warnings} warning(s), {errors} error(s) [{status}]")
         if args.verbose:
             for line in diagnostic_lines:
@@ -200,13 +207,23 @@ def main(argv: list[str]) -> int:
                 print(f"  clang-tidy exited {result['returncode']} (analysis failed)",
                       file=sys.stderr)
 
-    print(f"check_tidy: total warnings={total_warnings} errors={total_errors} "
-          f"skipped={total_skipped} failed={len(failed_files)}")
-    problems = total_warnings + total_errors + total_skipped + len(failed_files)
+    analysis_failed = len(failed_files)
+    detail = (
+        f"warnings={total_warnings} errors={total_errors} "
+        f"skipped={total_skipped} analysis_failed={analysis_failed}"
+    )
+    print(f"check_tidy: total {detail}")
+    problems = total_warnings + total_errors + total_skipped + analysis_failed
     if args.strict and problems:
-        print("check_tidy: FAIL (--strict)", file=sys.stderr)
+        print(f"check_tidy: FAIL (--strict; {detail})", file=sys.stderr)
         return 1
-    print("check_tidy: PASS (report only; use --strict to fail)")
+    if problems:
+        print(
+            f"check_tidy: NOT CLEAN (report only, exit 0; {detail}; "
+            "not all TUs passed; use --strict to fail)"
+        )
+    else:
+        print("check_tidy: clean (report only; no warnings/errors/skipped/analysis failures)")
     return 0
 
 

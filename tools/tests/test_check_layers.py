@@ -272,7 +272,7 @@ def test_collect_checks_scans_public_header_includes(tmp_path: Path) -> None:
 
 def test_repo_tree_passes_and_verbose_reports_budget_and_exemptions() -> None:
     doc = check_layers.__doc__ or ""
-    assert "接 ctest label=health" not in doc and "未接入" in doc and "P2-4" in doc
+    assert "ctest" in doc and "health" in doc and "未接入" not in doc
     report = check_layers.collect_checks(REPO_ROOT)
     assert report.errors == []
     assert report.source_count > 0

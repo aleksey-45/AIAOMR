@@ -33,6 +33,7 @@ include(CTest)
 include(Dependencies)
 include(Helpers)
 include(Pch)
+include(Health)
 
 add_subdirectory(src/common)
 add_subdirectory(src/recognition)

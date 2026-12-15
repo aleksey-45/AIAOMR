@@ -172,17 +172,51 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 - **把 json 完整头移出公共头**：能用，但会动 public API 的 include 结构；当前 PCH 已覆盖
   这部分成本，暂不为此改层接口。
 
-## 9. 提交前最小检查
+## 9. 提交前最小检查与 health 门禁
+
+### 9.1 ctest health（fail-closed）
+
+`dev-ninja` configure 后，5 个离线检查器注册为 ctest 测试（`LABELS health`，工作目录为仓库根）。
+它们不依赖 C++ 构建产物，只依赖 Python 3.10+、git 与 clang-format：
+
+| 测试名 | 检查器 | 检查内容 |
+|---|---|---|
+| `health_layers` | `tools/check_layers.py` | 层间 include 方向、MeasureCrop 白名单、公共头预算、行数/目录结构 |
+| `health_format` | `tools/check_format.py` | `git diff HEAD` 改动行 + 未跟踪的新 `.cpp`/`.hpp` 整文件的 clang-format |
+| `health_config_defaults` | `tools/check_config_defaults.py --quiet` | configs / api.hpp / spec 三方默认值 |
+| `health_spec_counts` | `tools/check_spec_counts.py` | spec 里的阈值/键数与代码、配置一致 |
+| `health_units` | `tools/assessment/check_units.py --strict` | assessment 单元静态完整性（不跑 CLI、不联网） |
+
+```powershell
+cmake --preset dev-ninja
+ctest --test-dir build/ninja -L health --output-on-failure
+```
+
+- **任一违规非 0**：脚本以非 0 退出（1=违规，2=工具/环境错误），ctest 记为 Failed；没有 `WILL_FAIL`
+  或跳过分支。缺 clang-format、缺 git 仓库等环境问题同样失败，不静默通过。
+- `health_format` 按 `git diff HEAD` + `git ls-files --others` 查“当前工作区相对 HEAD 的改动”，
+  未提交 WIP 未格式化时会红（预期，提交前先格式化改动行）；无改动/无未跟踪 C++ 文件时通过。
+  `build*/`、`.venv/`、`third_party/`、`archive/`、`out/` 不纳入。
+- `health_units --strict` 只读 `assessment/*/manifest.json` 等静态文件；`truth=null` 记 `dev-only`
+  不算失败，`incomplete`/`invalid` 才失败。
+- Python 解释器：CMake 优先 `find_package(Python3 3.10)`，其次仓库 `.venv`；也可显式传
+  `-DAIAOMR_HEALTH_PYTHON=<python.exe>`。都找不到时 configure 直接失败（避免门禁被静默跳过）。
+- health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用
+  `ctest --test-dir build/ninja`（不带 `-L health`），已构建的 C++ 测试不带 `health` label。
+
+### 9.2 提交前最小检查
 
 ```powershell
 cmake --build --preset dev-cli -j 20
 $env:AIAOMR_STAFF_FIXTURE_DIR = "$PWD\build\tmp\staff_fixtures"
 ctest --test-dir build/ninja -R aiaomr_measure_tests --output-on-failure
-python tools/check_layers.py
-python tools/check_spec_counts.py
-python tools/check_format.py     # 只查改动行；未格式化 WIP 会红，不阻塞日常
-python tools/check_tidy.py       # 可选、非阻塞：对改动 .cpp 跑 clang-tidy，需先配置出 build/ninja/compile_commands.json；加 --strict 才在有问题时 exit 1
+ctest --test-dir build/ninja -L health --output-on-failure
+python tools/check_tidy.py       # 可选、report-only、不在 health：对改动 .cpp 跑 clang-tidy，
+                                 # 需 build/ninja/compile_commands.json；末行明确 clean 或 NOT CLEAN
+                                 # 并单列 analysis_failed=<N>（TU 分析失败数）；--strict 才 exit 1
 ```
 
-只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。
+`check_tidy` 在 clang-tidy 环境/库未修复前**不是全过门**：默认模式末行即使写 `NOT CLEAN` 也 exit 0，
+这只表示“不阻塞日常”，不表示所有 TU 都通过；`clean` 才代表无 warning/error/skipped/分析失败。
 
+只改文档时不必跑全量；但仍应确认没有把 `build/`、`build-*/`、`assessment/review/` 加入提交。

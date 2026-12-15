@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""层间契约与代码健康静态检查（独立脚本；未接入 ctest `health`，接入归 P2-4）。
+"""层间契约与代码健康静态检查（独立脚本；已接入 ctest `health`，见 cmake/Health.cmake）。
+
+`ctest --test-dir build/ninja -L health` 会运行本脚本；任一违规 exit 1，门禁 fail-closed。
 
 检查五类问题：
 1) 跨层 include：解析引号与尖括号并归一化 `\\`/`/`；支持 `aiaomr/<layer>/...`、
