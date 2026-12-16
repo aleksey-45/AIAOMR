@@ -46,6 +46,29 @@ int estimate_line_spacing(std::span<const int> centers, const SystemDetectParams
         }
     }
     if (base <= 0) {
+        // 行心取整会带来 ±1px 抖动：同一线距会被拆成 23/24/25 等相邻值，精确计数的 base 随之落空。
+        // 按相邻整数（差 ≤1px）并组后再看计数，取计数足够的最小 gap 组；组仍不存在才回退全 gap
+        // 中位。 旧回退在 kletka contrast/screenshot 上把 staff 线距、TAB 弦距、系统间距混成中位
+        // ~29.5， TAB 块被判成 staff 而多切出一条系统。只在精确计数落空时启用，正常页 base 不变。
+        std::vector<std::pair<int, int>> gap_counts(histogram.begin(), histogram.end());
+        std::size_t group_begin = 0;
+        while (group_begin < gap_counts.size()) {
+            std::size_t group_end = group_begin;
+            long long group_count = gap_counts[group_begin].second;
+            while (group_end + 1 < gap_counts.size() &&
+                   gap_counts[group_end + 1].first - gap_counts[group_end].first <= 1) {
+                ++group_end;
+                group_count += gap_counts[group_end].second;
+            }
+            if (group_count >= params.min_spacing_gap_count) {
+                // 用组内最小 gap 作 base，后面的 [base, 1.35×base] 才能把组内全部抖动值纳入中位。
+                base = gap_counts[group_begin].first;
+                break;
+            }
+            group_begin = group_end + 1;
+        }
+    }
+    if (base <= 0) {
         std::sort(gaps.begin(), gaps.end());
         const std::size_t middle = gaps.size() / 2;
         if (gaps.size() % 2 == 1) {
@@ -128,6 +151,36 @@ std::vector<TypedBlock> raw_typed_blocks(std::span<const int> centers, int block
     return blocks;
 }
 
+// staff 只有 5 根谱线。块内若在端点混入一条与相邻线间距明显更大的线（梁边/UI 边/加线），
+// 会被 block_gap=2.2s 并成 6 线“staff”，下游按 6 线算 deg/音高就整体错位
+// （hanabi contrast 的 y=7 杂线就是如此）。仅当行数 >5 且端点间距 >1.6×中位线距时从该端剔除；
+// 正常 5 线块、缺线块不动。
+namespace {
+
+void trim_staff_block_outliers(TypedBlock& block) {
+    while (block.kind == BlockKind::kStaff && block.lines() > 5) {
+        const double median_gap = median_spacing(block.centers);
+        if (median_gap <= 0.0) {
+            return;
+        }
+        const double leading_gap = static_cast<double>(block.centers[1] - block.centers[0]);
+        const double trailing_gap =
+            static_cast<double>(block.centers.back() - block.centers[block.centers.size() - 2]);
+        const double outlier = 1.6 * median_gap;
+        if (leading_gap > outlier && leading_gap >= trailing_gap) {
+            block.centers.erase(block.centers.begin());
+            continue;
+        }
+        if (trailing_gap > outlier) {
+            block.centers.pop_back();
+            continue;
+        }
+        return;
+    }
+}
+
+} // namespace
+
 // 缺弦切开的单线块并回相邻 tab 块；相邻 tab 块间距 ≤ tab_merge×s 时合并成一块。
 std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spacing,
                                            const SystemDetectParams& params) {
@@ -136,6 +189,30 @@ std::vector<TypedBlock> build_typed_blocks(std::span<const int> centers, int spa
         params);
     if (blocks.empty()) {
         return blocks;
+    }
+    for (TypedBlock& block : blocks) {
+        trim_staff_block_outliers(block);
+    }
+    // 页内已有完整 5 线 staff 时，用它的中位线距作基准：4 线等距块若比 staff 线距大 >1.25×，
+    // 是 TAB 弦距而不是 staff（全局 s 被杂线/噪声拉偏时，35px/29.5 会落在 staff 容差内，
+    // 把 TAB 判成 staff；kletka contrast/screenshot 因此多切系统）。真正的缺线 staff 线距不变。
+    std::vector<double> full_staff_spacings;
+    for (const TypedBlock& block : blocks) {
+        if (block.kind == BlockKind::kStaff && block.lines() == 5) {
+            full_staff_spacings.push_back(median_spacing(block.centers));
+        }
+    }
+    if (!full_staff_spacings.empty()) {
+        std::sort(full_staff_spacings.begin(), full_staff_spacings.end());
+        const double staff_spacing = full_staff_spacings[full_staff_spacings.size() / 2];
+        if (staff_spacing > 0.0) {
+            for (TypedBlock& block : blocks) {
+                if (block.kind == BlockKind::kStaff && block.lines() == 4 &&
+                    median_spacing(block.centers) > 1.25 * staff_spacing) {
+                    block.kind = BlockKind::kTab;
+                }
+            }
+        }
     }
     // TAB-only 页：整页既没有 tab 型块、也没有 ≥staff_evidence_min_lines 的 staff 候选时，
     // 4 线等距块按 TAB 处理（TAB 谱 4 根弦；与截断到 4 线的 staff 无法再区分）。

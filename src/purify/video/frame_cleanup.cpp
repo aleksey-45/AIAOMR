@@ -1,9 +1,13 @@
 #include "internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+
+#include <opencv2/core.hpp>
+#include <opencv2/imgproc.hpp>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
@@ -41,6 +45,66 @@ int wipe_tint_overlays(common::Image& image) {
     constexpr int kMinChroma = 8;     // max-min 通道差：低于它认为是灰/白
     constexpr int kMinBright = 120;   // 最小通道：低于它认为是墨迹
     constexpr int kStrongChroma = 60; // 深色高饱和：不透明彩色 UI（播放头/进度条）
+    // 噪声自适应：干净页/截图的通道差 p25≈0；高斯噪声会让整页通道差整体抬升（σ8≈7、σ15≈12）。
+    // 固定底盘会把噪声纸面整页判成“半透明高亮”去色/涂白（hanabi noise 实测 wipe ~2.7M–3.2M px）。
+    // 干净页（p25<4）走原逐像素判据（输出不变）；噪声页改用 5×5 均值色的通道差判色：随机噪声
+    // 在 5×5 内抵消（σ8 p25_s≈1、σ15≈3），大面积高亮/播放头的色偏保留；门仍按噪声底成比例抬高。
+    constexpr std::size_t kMinNoiseSamplePixels = 4096; // 小图样本不足以估噪声底，沿用常数门
+    std::array<int, 256> chroma_histogram{};
+    const std::size_t total = static_cast<std::size_t>(image.width) * image.height;
+    if (total == 0) {
+        return 0;
+    }
+    for (int y = 0; y < image.height; ++y) {
+        for (int x = 0; x < image.width; ++x) {
+            const uint8_t* pixel = image.pixel(x, y);
+            const int maxc = std::max({pixel[0], pixel[1], pixel[2]});
+            const int minc = std::min({pixel[0], pixel[1], pixel[2]});
+            ++chroma_histogram[static_cast<std::size_t>(maxc - minc)];
+        }
+    }
+    int noise_floor_chroma = 0;
+    std::size_t accumulated = 0;
+    if (total >= kMinNoiseSamplePixels) {
+        for (int value = 0; value < 256; ++value) {
+            accumulated +=
+                static_cast<std::size_t>(chroma_histogram[static_cast<std::size_t>(value)]);
+            if (accumulated * 4 >= total) {
+                noise_floor_chroma = value;
+                break;
+            }
+        }
+    }
+    bool noisy = noise_floor_chroma >= 4;
+    int min_chroma = kMinChroma;
+    int strong_chroma = kStrongChroma;
+    cv::Mat smoothed;
+    if (noisy) {
+        const cv::Mat source(image.height, image.width, CV_8UC3, image.pixels.data());
+        cv::blur(source, smoothed, cv::Size(5, 5));
+        std::array<int, 256> smoothed_histogram{};
+        for (int y = 0; y < smoothed.rows; ++y) {
+            const uint8_t* row = smoothed.ptr<uint8_t>(y);
+            for (int x = 0; x < smoothed.cols; ++x) {
+                const uint8_t* pixel = row + static_cast<std::size_t>(x) * 3;
+                const int maxc = std::max({pixel[0], pixel[1], pixel[2]});
+                const int minc = std::min({pixel[0], pixel[1], pixel[2]});
+                ++smoothed_histogram[static_cast<std::size_t>(maxc - minc)];
+            }
+        }
+        std::size_t smoothed_accumulated = 0;
+        int smoothed_floor = 0;
+        for (int value = 0; value < 256; ++value) {
+            smoothed_accumulated +=
+                static_cast<std::size_t>(smoothed_histogram[static_cast<std::size_t>(value)]);
+            if (smoothed_accumulated * 4 >= total) {
+                smoothed_floor = value;
+                break;
+            }
+        }
+        min_chroma = std::min(255, std::max(kMinChroma, (9 * smoothed_floor + 1) / 2));
+        strong_chroma = std::min(255, std::max(kStrongChroma, 2 * min_chroma));
+    }
     int wiped = 0;
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
@@ -48,14 +112,21 @@ int wipe_tint_overlays(common::Image& image) {
             const int r = pixel[0];
             const int g = pixel[1];
             const int b = pixel[2];
-            const int maxc = std::max({r, g, b});
-            const int minc = std::min({r, g, b});
+            const int original_max = std::max({r, g, b});
+            int maxc = original_max;
+            int minc = std::min({r, g, b});
+            if (noisy) {
+                const uint8_t* smoothed_pixel =
+                    smoothed.ptr<uint8_t>(y) + static_cast<std::size_t>(x) * 3;
+                maxc = std::max({smoothed_pixel[0], smoothed_pixel[1], smoothed_pixel[2]});
+                minc = std::min({smoothed_pixel[0], smoothed_pixel[1], smoothed_pixel[2]});
+            }
             const int chroma = maxc - minc;
-            if (chroma < kMinChroma) {
+            if (chroma < min_chroma) {
                 continue;
             }
             if (minc < kMinBright) {
-                if (chroma < kStrongChroma) {
+                if (chroma < strong_chroma) {
                     continue;
                 }
                 pixel[0] = 255;
@@ -64,9 +135,9 @@ int wipe_tint_overlays(common::Image& image) {
                 ++wiped;
                 continue;
             }
-            pixel[0] = static_cast<uint8_t>(maxc);
-            pixel[1] = static_cast<uint8_t>(maxc);
-            pixel[2] = static_cast<uint8_t>(maxc);
+            pixel[0] = static_cast<uint8_t>(original_max);
+            pixel[1] = static_cast<uint8_t>(original_max);
+            pixel[2] = static_cast<uint8_t>(original_max);
             ++wiped;
         }
     }

@@ -58,15 +58,14 @@ void paint_short_lines(Image& image, int top, int spacing, int count, int width)
     }
 }
 
-}  // namespace
+} // namespace
 
-TEST_CASE("music ROI: staff/TAB line groups trim title and player bars",
-          "[purify][video][roi]") {
+TEST_CASE("music ROI: staff/TAB line groups trim title and player bars", "[purify][video][roi]") {
     Image image = white_page(800, 1000);
-    paint_band(image, 20, 50);              // 标题/页眉
-    paint_band(image, 930, 980);            // 底部播放器条
-    paint_lines(image, 180, 20, 5);         // staff 5 线组
-    paint_lines(image, 330, 14, 4);         // TAB 4 线组
+    paint_band(image, 20, 50);      // 标题/页眉
+    paint_band(image, 930, 980);    // 底部播放器条
+    paint_lines(image, 180, 20, 5); // staff 5 线组
+    paint_lines(image, 330, 14, 4); // TAB 4 线组
     int spacing = 0;
     int outside_ink = 0;
     const Rect roi = aiaomr::purify::detail::detect_music_roi(image, &spacing, &outside_ink);
@@ -105,6 +104,35 @@ TEST_CASE("tint wipe: highlight over a staff line is desaturated, not whitened",
     CHECK(pixel_is(image, 1, 0, 220, 220, 220));
 }
 
+TEST_CASE("tint wipe: 整页低幅通道噪声不当作彩色高亮，真高亮/播放头仍处理",
+          "[purify][video][tint][noise]") {
+    // 噪声页（p25 通道差=12）改用 5×5 均值色判色：噪声纸面（chroma 12）保留，32×32 真高亮
+    // （chroma 80）与 32×32 播放头（chroma 179）仍去掉。旧固定逐像素门=8 会把整页 16384
+    // 像素都判成高亮。
+    Image image = white_page(128, 128);
+    for (int y = 0; y < 128; ++y) {
+        for (int x = 0; x < 128; ++x) {
+            set_pixel(image, x, y, 200, 188, 188); // 噪声纸面 chroma 12
+        }
+    }
+    for (int y = 64; y < 96; ++y) {
+        for (int x = 64; x < 96; ++x) {
+            set_pixel(image, x, y, 250, 170, 170); // 真半透明高亮 chroma 80
+        }
+    }
+    for (int y = 0; y < 32; ++y) {
+        for (int x = 0; x < 32; ++x) {
+            set_pixel(image, x, y, 33, 100, 212); // 不透明彩色播放头 chroma 179
+        }
+    }
+    const int wiped = aiaomr::purify::detail::wipe_tint_overlays(image);
+    CHECK(wiped > 100);
+    CHECK(pixel_is(image, 127, 127, 200, 188, 188));
+    CHECK(pixel_is(image, 100, 10, 200, 188, 188));
+    CHECK(pixel_is(image, 80, 80, 250, 250, 250));
+    CHECK(pixel_is(image, 16, 16, 255, 255, 255));
+}
+
 TEST_CASE("music ROI: short final system narrower than half page is kept", "[purify][video][roi]") {
     Image image = white_page(800, 1000);
     paint_band(image, 20, 50);                 // 标题/页眉
@@ -122,8 +150,7 @@ TEST_CASE("music ROI: short final system narrower than half page is kept", "[pur
     CHECK(outside_ink > 0);
 }
 
-TEST_CASE("music ROI: fallback when no line groups or blank page",
-          "[purify][video][roi]") {
+TEST_CASE("music ROI: fallback when no line groups or blank page", "[purify][video][roi]") {
     Image blank = white_page(400, 600);
     int spacing = 0;
     int outside_ink = 0;

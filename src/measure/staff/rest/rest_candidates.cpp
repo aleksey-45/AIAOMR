@@ -45,8 +45,8 @@ int otsu_threshold_band(const cv::Mat& gray, int y0, int y1) {
         sum_back += static_cast<double>(threshold) * static_cast<double>(histogram[threshold]);
         const double mean_back = sum_back / weight_back;
         const double mean_fore = (sum_all - sum_back) / (total - weight_back);
-        const double variance = weight_back * (total - weight_back) *
-                                (mean_back - mean_fore) * (mean_back - mean_fore);
+        const double variance =
+            weight_back * (total - weight_back) * (mean_back - mean_fore) * (mean_back - mean_fore);
         if (variance > best_variance) {
             best_variance = variance;
             best = threshold;
@@ -96,6 +96,17 @@ Component merge_two(const Component& a, const Component& b) {
 
 bool mergeable(const Component& a, const Component& b, double overlap_ratio, double gap_deg,
                double deg) {
+    // 1px 高的横条是谱线残留（线心取整/厚线外沿），不是扁平小字形（整/半休止，高度 ≤ deg）的
+    // 一部分：并进整休止会把 bbox 从 14px 拉到 18px、fill 摊到 0.82 以下（kletka scale_140
+    // 整休止因此失配）。并入高块（符头/符干/梁残片）保持原判，既有 evidence 不变。
+    if (a.box.height <= 1 || b.box.height <= 1) {
+        const Component& thin = a.box.height <= 1 ? a : b;
+        const Component& other = a.box.height <= 1 ? b : a;
+        if (thin.box.height <= 1 && other.box.height > 1 &&
+            static_cast<double>(other.box.height) <= deg) {
+            return false;
+        }
+    }
     const int overlap = std::min(a.box.x1(), b.box.x1()) - std::max(a.box.x, b.box.x);
     const int min_width = std::min(a.box.width, b.box.width);
     if (min_width <= 0 || overlap < overlap_ratio * min_width) {
@@ -184,7 +195,7 @@ std::vector<common::Rect> hook_bands(const Component& component, double protrude
     return bands;
 }
 
-}  // namespace
+} // namespace
 
 Features extract_features(const Component& component, const std::vector<float>& lines, double deg) {
     Features features;
@@ -192,14 +203,13 @@ Features extract_features(const Component& component, const std::vector<float>& 
     features.width_deg = component.box.width / deg;
     features.height_deg = component.box.height / deg;
     features.area_deg2 = component.ink / (deg * deg);
-    features.fill = component.box.area() > 0
-                        ? static_cast<double>(component.ink) / component.box.area()
-                        : 0.0;
-    features.aspect = component.box.width > 0 && component.box.height > 0
-                          ? static_cast<double>(
-                                std::max(component.box.width, component.box.height)) /
-                                std::min(component.box.width, component.box.height)
-                          : 0.0;
+    features.fill =
+        component.box.area() > 0 ? static_cast<double>(component.ink) / component.box.area() : 0.0;
+    features.aspect =
+        component.box.width > 0 && component.box.height > 0
+            ? static_cast<double>(std::max(component.box.width, component.box.height)) /
+                  std::min(component.box.width, component.box.height)
+            : 0.0;
 
     const double top = component.box.y;
     const double bottom = component.box.y1() - 1;
@@ -244,9 +254,8 @@ Features extract_features(const Component& component, const std::vector<float>& 
     return features;
 }
 
-std::vector<Component> find_components(const common::Image& image,
-                                       const std::vector<float>& lines, double deg,
-                                       const RestThresholds& thresholds) {
+std::vector<Component> find_components(const common::Image& image, const std::vector<float>& lines,
+                                       double deg, const RestThresholds& thresholds) {
     const double band_top = lines.front() - thresholds.global.band_pad_deg * deg;
     const double band_bottom = lines.back() + thresholds.global.band_pad_deg * deg;
     const int y0 = std::max(0, static_cast<int>(std::floor(band_top)));
@@ -261,8 +270,8 @@ std::vector<Component> find_components(const common::Image& image,
     cv::threshold(gray, binary, threshold, 255, cv::THRESH_BINARY_INV);
     for (float line : lines) {
         const int center = static_cast<int>(std::lround(line));
-        for (int row = center - common::kLineRowPadPx;
-             row <= center + common::kLineRowPadPx; ++row) {
+        for (int row = center - common::kLineRowPadPx; row <= center + common::kLineRowPadPx;
+             ++row) {
             if (row >= 0 && row < binary.rows) {
                 binary.row(row).setTo(0);
             }
@@ -313,30 +322,46 @@ std::vector<Component> find_components(const common::Image& image,
 
 int kind_index(RestKind kind) {
     switch (kind) {
-        case RestKind::kWhole: return 0;
-        case RestKind::kHalf: return 1;
-        case RestKind::kQuarter: return 2;
-        case RestKind::kEighth: return 3;
-        case RestKind::kSixteenth: return 4;
-        case RestKind::kThirtySecond: return 5;
-        case RestKind::kSixtyFourth: return 6;
-        case RestKind::kUnknown: return -1;
+    case RestKind::kWhole:
+        return 0;
+    case RestKind::kHalf:
+        return 1;
+    case RestKind::kQuarter:
+        return 2;
+    case RestKind::kEighth:
+        return 3;
+    case RestKind::kSixteenth:
+        return 4;
+    case RestKind::kThirtySecond:
+        return 5;
+    case RestKind::kSixtyFourth:
+        return 6;
+    case RestKind::kUnknown:
+        return -1;
     }
     return -1;
 }
 
 std::string kind_name(RestKind kind) {
     switch (kind) {
-        case RestKind::kWhole: return "whole";
-        case RestKind::kHalf: return "half";
-        case RestKind::kQuarter: return "quarter";
-        case RestKind::kEighth: return "8th";
-        case RestKind::kSixteenth: return "16th";
-        case RestKind::kThirtySecond: return "32nd";
-        case RestKind::kSixtyFourth: return "64th";
-        case RestKind::kUnknown: return "unknown";
+    case RestKind::kWhole:
+        return "whole";
+    case RestKind::kHalf:
+        return "half";
+    case RestKind::kQuarter:
+        return "quarter";
+    case RestKind::kEighth:
+        return "8th";
+    case RestKind::kSixteenth:
+        return "16th";
+    case RestKind::kThirtySecond:
+        return "32nd";
+    case RestKind::kSixtyFourth:
+        return "64th";
+    case RestKind::kUnknown:
+        return "unknown";
     }
     return "unknown";
 }
 
-}  // namespace aiaomr::measure::detail::rest
+} // namespace aiaomr::measure::detail::rest
