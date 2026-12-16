@@ -59,14 +59,9 @@ MEASURE_ALLOWED_FIELDS = frozenset(
 # rows[] 元素（MeasureRow）允许读取的结构字段；页面/全局字段不得经 rows[] 读取。
 MEASURE_ROW_ALLOWED_FIELDS = frozenset({"kind", "box", "local_box", "image", "lines"})
 
-# 当前已知的 A4 待迁移越界读取：key=(仓库相对路径, 字段)，value=原因（必须带 TODO A4）。
-# 迁移完成后删条目；--verbose 会报「未命中豁免」提示同步清理。
-_CROSS = "src/measure/staff/cross_measure.cpp"
-CONTRACT_EXEMPTIONS: dict[tuple[str, str], str] = {
-    (_CROSS, "page"): "TODO A4：相邻格判定仍读页面编号，待 A4 改投影后删除",
-    (_CROSS, "system"): "TODO A4：相邻格判定仍读系统编号，待 A4 改投影后删除",
-    (_CROSS, "box"): "TODO A4：相邻格判定仍读页面坐标框，待 A4 改投影后删除",
-}
+# A4 已迁移：`cross_measure` 相邻对改读 skeleton::measure_neighbor 显式投影，当前无已知越界
+# 豁免。机制保留：新增豁免必须是评审过的 TODO 并在迁移后删除；--verbose 报未命中豁免。
+CONTRACT_EXEMPTIONS: dict[tuple[str, str], str] = {}
 
 # 公共头非空行预算：基线为 2026-12-15 非空行数（common 231 / recognition 59 / purify 200 /
 # skeleton 395 / measure 670 / writers 185），+约 15% 余量并向上取整到 10。

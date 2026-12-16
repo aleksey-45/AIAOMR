@@ -19,34 +19,6 @@ namespace {
 constexpr int kDefaultTimeBeats = 4;
 constexpr int kDefaultTimeBeatType = 4;
 
-bool has_multi_staff_row(const skeleton::MeasureCrop& crop) {
-    int staff_rows = 0;
-    for (const skeleton::MeasureRow& row : crop.rows) {
-        if (row.kind == skeleton::RowKind::kStaff && row.lines.size() >= 2) {
-            ++staff_rows;
-        }
-    }
-    return staff_rows > 1;
-}
-
-double staff_page_x(const skeleton::MeasureCrop& crop, double local_x) {
-    // 单 staff 行：symbol 坐标相对 staff_image（或 image 的 staff_local_box 裁片）；
-    // 多行系统已把行偏移换算回裁片坐标（见 review_page_build staff_frame_of）。
-    const double origin = has_multi_staff_row(crop) || crop.staff_local_box.empty()
-                              ? 0.0
-                              : static_cast<double>(crop.staff_local_box.x);
-    return static_cast<double>(crop.box.x) + origin + local_x;
-}
-
-double tab_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
-    const int origin = crop.tab_local_box.empty() ? 0 : crop.tab_local_box.x;
-    const int width =
-        !crop.tab_image.empty()
-            ? crop.tab_image.width
-            : (crop.tab_local_box.empty() ? crop.image.width : crop.tab_local_box.width);
-    return static_cast<double>(crop.box.x + origin) + x_ratio * width;
-}
-
 std::optional<DurationValue> rest_kind_duration(measure::RestKind kind) {
     switch (kind) {
     case measure::RestKind::kWhole:
@@ -133,7 +105,8 @@ int bar_ticks_for_time(const EffectiveTimeSignature& time) {
 }
 
 double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio) {
-    return tab_page_x(crop, x_ratio);
+    // A4：页面 x 单源在 skeleton（与 review 共用同一组 helper）。
+    return skeleton::tab_page_x(crop, x_ratio);
 }
 
 std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
@@ -159,7 +132,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         const auto duration = head_duration(first, &stem);
         RhythmEvent event;
         event.heads = heads;
-        event.x = staff_page_x(crop, first.cx);
+        event.x = skeleton::staff_page_x(crop, first.cx);
         event.pitches.reserve(heads.size());
         for (const int head_index : heads) {
             event.pitches.push_back(
@@ -212,7 +185,7 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
         event.heads.push_back(static_cast<int>(index));
         event.pitches.push_back(
             staff_head_pitch(static_cast<int>(index), symbols, pitch_context).value_or(-1));
-        event.x = staff_page_x(crop, head.cx);
+        event.x = skeleton::staff_page_x(crop, head.cx);
         // 无符干符头没有 stem 可挂 head 列表，同样要扫 tie 弧连入（跳过会静默丢 tie）。
         for (const measure::ConnectorMark& connector : symbols.connectors) {
             if (connector.kind == "tie" && connector.to_head == static_cast<int>(index)) {

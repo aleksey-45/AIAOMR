@@ -28,8 +28,10 @@
 | `MeasureContext.strings` / `video_scale` | 弦数（GP5 编号）、V 成像域/模板开关（M3 起几何判据统一） |
 | `MeasureContext.time_beats/time_beat_type` | 本格生效拍号（0=未知）；TAB 读数不用，只透传到 `MeasureData.time` |
 
-禁止读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`（页面/全局语义归
-skeleton 与 M4）。该契约由 `tools/check_layers.py`（静态扫描）强制。
+禁止直接读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`
+（页面/全局语义归 skeleton 与 M4）：`box/page/system` 经 skeleton 的相邻对/页面 x helper 提供，
+`multi_rest_count/time_*` 经 `MeasureCellInput`/`MeasureInput` 显式传入。该契约由
+`tools/check_layers.py`（静态扫描）强制。
 多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `crop.image`），不读 `crop.box`。
 子图帧与多行：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应 `*_local_box` 从
 `crop.image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
@@ -47,6 +49,26 @@ staff 行选择与相邻对跨小节弧都在 measure 层内完成，CLI 只做�
 通过 `MeasureCellInput` 显式传入（A4 收窄 `MeasureCrop` 前的过渡投影，measure 层不直接读
 view-only 字段）。`read_staff_cells` 把 `skeleton.measures` 与 symbols 作为显式相邻对传给
 `complete_cross_measure_connectors`，只补 `(i, i+1)`。
+
+A4 坐标/投影契约（第一阶段）：
+
+- 显式投影：skeleton 公共 `MeasureInput` + `measure_crop_input(crop)` 只复制 measure/writers
+  契约字段（含 `box`、`time_beats/time_beat_type/time_source`、`multi_rest_count`；不含
+  `page/system/printed/header_clipped/tab_box`）。本阶段 `read_measure` 等单格入口签名与 A7
+  白名单不变；全量切换消费者（入口改收 `MeasureInput`）留 A4 下一阶段。
+- 相邻对：`complete_cross_measure_connectors` 只经 `skeleton::measure_neighbor(left, right)`
+  读几何（`same_system/gap_px/overlap_px/min_height_px`），不再读 `crop.page/system/box`；
+  `tools/check_layers.py` 的 A7 6 处 `TODO A4` 豁免已删除（`CONTRACT_EXEMPTIONS` 为空）。
+- 页面 x 单源：`skeleton::staff_frame_offset/staff_page_x`、`skeleton::tab_page_frame/
+  tab_page_x`。staff：多 staff 行（可读行 = kind=staff、lines≥2、local_box 或 image 非空；
+  keep=false 仅 local_box）时符号已在 `crop.image` 帧、偏移 0；单 staff 行相对 staff 子图，
+  偏移 = `staff_local_box` 左上角（缺框=0）。TAB：`tab_page_frame` 的 x = box.x +
+  tab_local_box.x，宽 = tab_image 宽 → tab_local_box 宽 → crop.image 宽（= `read_measure`
+  实际读取的 TAB 图宽，`x_ratio` 以它为分母）。writers 事件 x 与 review 标注共用这些 helper。
+  `crop.box` = 裁片框（页面坐标，= image 左上角），不是切分网格框。
+- 坐标帧（P0-14）：rests/hook/dot 的 box 在 `crop.image` 帧，review 只加 `crop.box` 偏移
+  （不能再加 `staff_local_box`）；staff 符号单行加 staff 帧、多行按裁片帧；TAB evidence 加
+  tab 读取帧。
 
 ## 2. 数据契约
 
@@ -72,7 +94,8 @@ struct MeasureContext { int strings; bool video_scale{false};
 
 - `columns` 按 `x_ratio` 升序；同列 `notes` 按弦号排序；空 `columns` = 该格没有 TAB 数字
   （休止/多小节休止格），**不是** abstain。
-- `x_ratio = 列中心 x / 裁片宽度`，0..1；只在裁片内归一化，不依赖页面坐标。
+- `x_ratio = 列中心 x / TAB 读取裁片宽`（`read_measure` 实际读的图宽：`tab_image` 宽 →
+  `tab_local_box` 宽 → `crop.image` 宽），0..1；只在裁片内归一化，不依赖页面坐标/页宽。
 - `tied`：TAB 的 `(3)` 括号音（不重新弹响）；`mute`：闷音 `x`（走 §3.2 分类评分门控与 §4 流程）。
 - `abstain` 只用于"整格 TAB 不可扫"（扫描不可用/带太小/弦数不一致等），带原因码；0/1 条 TAB 线
   属 Error `missing_tab_lines`（不是 abstain）。
@@ -155,7 +178,7 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
 ### 3.3 列归一
 
 - 同列判定：块中心 `|Δx| ≤ columns.chord_gap_deg × spacing`；否则新列。
-- 列顺序按中心 x 升序；`x_ratio` 由裁片宽归一（不随页面缩放变化）。
+- 列顺序按中心 x 升序；`x_ratio` 由 TAB 读取裁片宽归一（不随页面缩放变化）。
 
 ### 3.4 V 视频尺度（video_scale=true，M3 后只保留成像域差异）
 
@@ -251,8 +274,9 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    抹掉，避免滑线与 slur 在符头处粘连导致弧的厚度/填充率误拒。输出 `staff.json cells[].slides`。
    跨小节 tie/slur：同系统相邻小节的 staff 图横向拼接，`max_span_deg` 放宽到 20deg 后补跑
    connector scan，只保留 box 真正跨过两格边界的弧，挂到右格（tie_in 所在小节）。相邻判据按
-   deg（`right.box.x - left.box.x1() <= max(2px, 1.2deg)`）：skeleton 的 measure box 之间有栏距，
-   2px 硬门会把 gallery bar54→55 这类正常相邻格拒掉。
+   deg（`gap = right.box.x - left.box.x1()`，来自 `skeleton::measure_neighbor` 投影；要求同
+   page/system、纵向重叠 ≥ 较小框高的一半、`gap ∈ [-2px, max(2px, 1.2deg)]`）：skeleton 的
+   measure box 之间有栏距，2px 硬门会把 gallery bar54→55 这类正常相邻格拒掉。
 5. 证据：可读块 `kind=tab_digit`、tie 块 `kind=tab_tie`、闷音块 `kind=tab_mute`（label=`X`）、
    滑音斜线 `kind=tab_slide`（box=斜线框，label=`slide <SlideType> <弦字母>:<品>`，`points` 为沿
    斜线回采的墨迹折线）、原因码块 `kind=<reason>`，

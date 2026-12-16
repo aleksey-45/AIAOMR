@@ -121,20 +121,18 @@ void append_shifted_flags(const std::vector<FlagMark>& source, int dx, int dy,
 }
 
 bool adjacent(const skeleton::MeasureCrop& left, const skeleton::MeasureCrop& right) {
-    if (left.page != right.page || left.system != right.system) {
+    // A4：相邻对几何由 skeleton 显式投影（measure 不直接读 page/system/box）。
+    const skeleton::MeasureNeighbor neighbor = skeleton::measure_neighbor(left, right);
+    if (!neighbor.same_system) {
         return false;
     }
-    const int overlap_top = std::max(left.box.y, right.box.y);
-    const int overlap_bottom = std::min(left.box.y1(), right.box.y1());
-    const int min_height = std::min(left.box.height, right.box.height);
-    if (overlap_bottom - overlap_top < min_height / 2) {
+    if (neighbor.overlap_px < neighbor.min_height_px / 2) {
         return false;
     }
-    const int gap = right.box.x - left.box.x1();
     const double deg = left.deg > 0.0 ? left.deg : 20.0;
     const int max_gap =
         std::max(kAdjacencyTolPx, static_cast<int>(std::lround(kAdjacencyTolDeg * deg)));
-    return gap <= max_gap && gap >= -kAdjacencyTolPx;
+    return neighbor.gap_px <= max_gap && neighbor.gap_px >= -kAdjacencyTolPx;
 }
 
 bool crosses_boundary(const ConnectorMark& connector, std::size_t left_heads) {

@@ -8,6 +8,7 @@ namespace aiaomr::measure::detail {
 
 // 坐标帧：staff_input/tab_input 返回图的原点是各自 local_box 左上角；单行符号/TAB evidence
 // 在对应子图帧，audit 再按其 local_box 偏移换到 crop.image 帧。缺子图时按 local_box 现裁。
+// A4：页面 x 由 skeleton::staff_page_x/tab_page_x 单源重建（与 review 共用）；本文件只选图。
 const common::Image& staff_input(const skeleton::MeasureCrop& crop, common::Image& scratch) {
     if (!crop.staff_image.empty()) {
         return crop.staff_image;

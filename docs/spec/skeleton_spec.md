@@ -31,7 +31,9 @@
 
 ## 2. 坐标与裁片
 
-- `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）。
+- `SystemLayout.band`、`MeasureCrop.box` 都是 **purified page 坐标**（左上角原点、像素）；
+  `MeasureCrop.box` 是**裁片框**（= `crop.image` 左上角，已含横向裁剪/纵向外扩/左切），
+  不是切分网格框。
 - **小节垂直结构**：`SkeletonOptions.layout_rows`（来自 recognition rows / `--rows`；仅用于与
   purify `systems[].rows` 做 `layout_conflict` 检查，以 purify 为准）；
   `SystemLayout.rows` 与 `MeasureCrop.rows` 按自上而下记录每一行：
@@ -41,6 +43,14 @@
 - `MeasureCrop.staff_lines/tab_lines`、`deg` 相对**裁片左上角**；M3 不回查 meta。
   兼容字段只放**首个** staff 行 / 首个 tab 行；多 staff 行由 measure/staff 逐 `rows` 行读；
   `MeasureRow.local_box` 是行框相对 `measure.image` 的位置（measure 多行合并只读它，不读 `crop.box`）。
+- **A4 坐标/投影**：`skeleton::measure_crop_input(crop)` 显式投影（`MeasureInput`）只含 measure
+  契约字段（`box/image/.../rows/glyph_exclusions/time_*/multi_rest_count`，不含页面视图）；
+  `measure_neighbor(left, right)` 给相邻对几何（同 page/system、gap、纵向重叠、较小高度），
+  measure 跨小节补检不读 `crop.page/system/box`；`staff_frame_offset/staff_page_x` 与
+  `tab_page_frame/tab_page_x` 是 writers 事件 x 与 review 标注的单源（多 staff 行=裁片帧，
+  单行=staff 子图帧；TAB 宽按 tab_image→tab_local_box→crop.image）。多 staff 行判定为
+  kind=staff、lines≥2 且 `local_box` 或 `image` 非空（`keep_crop_sub_images=false` 时
+  `row.image` 为空、仅 `local_box`，仍按多行）。
 - `MeasureCrop.glyph_exclusions`：系统内已识别、但没有从裁片里切掉的字形 bbox（如行末 courtesy 拍号），
   相对 `measure.image`；measure 层检测（休止/符头/符干/横梁）跳过这些像素。系统内换调/换谱号/换拍号
   已在骨架层从小节左缘切掉（见 §3.2），不再进 `glyph_exclusions`。
@@ -62,8 +72,8 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 - **系统内签名字形裁切**：逐小节左缘检测到的换调/换谱号/换拍号字形（§3.2）优先整格左移（切线必须在
   staff+TAB 带都无墨的空白列）；整格切不动时**只切 staff 行**（签名只在 staff 带，TAB 行保持原样，
   避免切掉 TAB 字样/首音数字），切不动就保留并记 `signature_crop_unsafe`。header 整格切线被 TAB 带
-  墨迹挡住时同样退回只切 staff 行（不再直接记 `header_cut_unsafe`）。`MeasureCrop.box` 仍是网格框，
-  逐行实际左缘看 `rows[].box` / `staff_local_box`。
+  墨迹挡住时同样退回只切 staff 行（不再直接记 `header_cut_unsafe`）。`MeasureCrop.box` 是裁片框
+  （= `crop.image` 左上角），逐行实际左缘看 `rows[].box` / `staff_local_box`。
 - 同一输入重复运行，`skeleton.json` 与 `measure_*.crop.png` 必须逐字节一致（已实测）。
 
 ## 3. 检测流水线（src/skeleton/）
@@ -294,7 +304,10 @@ measure_XXX.crop.png          # 每个显示格裁片
 - `measures[] = {index, printed, page, system, box, deg, tab_box?, rows[], multi_rest_count,
   time?, glyph_exclusions?, header_clipped}`：measure 输入契约字段（image/staff_image/tab_image/
   staff_lines/tab_lines/deg/index/staff_local_box/tab_local_box/glyph_exclusions）不进 JSON；
-  `staff_box` 已删除，`tab_box` 只供 review 标注，measure 不读页面坐标。
+  `staff_box` 已删除，`tab_box` 只供 review 标注。A4：`box` 是裁片框（= image 原点，页面坐标），
+  `multi_rest_count`/`time_*` 是 measure 的真实契约（经 `MeasureCellInput`/`MeasureInput`
+  显式传入；writers 经 `MeasureData.time`/`ScoreMeta` 取得）；`page/system` 只经 skeleton 的
+  `measure_neighbor`/页面 x helper 消费，measure 层不直接读 `MeasureCrop.page/system/box`。
 
 `review_dump` 已删除：人工审核图统一由 CLI 写 `page_XXX.<stage>.review.png`（见 manual_review_spec）。
 

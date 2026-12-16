@@ -282,18 +282,34 @@ def test_repo_tree_passes_and_verbose_reports_budget_and_exemptions() -> None:
     assert "ok:" in proc.stdout
     for rel in BUDGET_RELS:
         assert f"{rel}: " in proc.stdout
-    for row in report.exemption_rows:
-        assert row in proc.stdout and "TODO A4" in row
+    # A4 收口后 cross_measure 6 处越界已迁到 skeleton 投影，当前零豁免。
+    assert report.exemption_rows == []
+    assert report.stale_exemptions == []
+    assert "越界豁免" not in proc.stdout
     for row in report.write_only_rows:
         assert row in proc.stdout
 
 
-def test_repo_a4_exemptions_match_cross_measure_reads() -> None:
+def test_repo_a4_cross_measure_has_no_out_of_contract_reads() -> None:
+    assert check_layers.CONTRACT_EXEMPTIONS == {}
     path = REPO_ROOT / "src/measure/staff/cross_measure.cpp"
     scan = check_layers.analyze_measure_contract(path, REPO_ROOT)
     assert scan.errors == []
-    assert len(scan.exemption_rows) == 6
-    for row in scan.exemption_rows:
-        assert "TODO A4" in row and "MeasureCrop." in row
+    assert scan.exemption_rows == []
+    assert scan.hit_exemptions == set()
+    # 相邻对几何走 skeleton 的显式投影，不再直接读 MeasureCrop 页面字段。
+    assert "measure_neighbor" in path.read_text(encoding="utf-8")
+
+
+def test_a4_old_cross_measure_style_reads_are_rejected_without_exemption(tmp_path: Path) -> None:
+    # 旧 cross_measure 写法（直接读 page/system/box 判相邻）不得再被白名单/豁免放行。
+    code = _probe(
+        "    int p = crop.page;\n"
+        "    int s = crop.system;\n"
+        "    int x = crop.box.x;\n"
+        "    (void)p; (void)s; (void)x;\n"
+    )
+    scan = _scan(tmp_path, code, exemptions=check_layers.CONTRACT_EXEMPTIONS)
+    joined = "\n".join(scan.errors)
     for field_name in ("page", "system", "box"):
-        assert any(f"MeasureCrop.{field_name}（" in row for row in scan.exemption_rows)
+        assert f"MeasureCrop 字段 '{field_name}'" in joined, scan.errors

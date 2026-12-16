@@ -48,7 +48,8 @@ struct TabSlideBinding {
 // 可读块 → TabColumn 分组：按块中心 x 升序，中心差 <= columns.chord_gap_deg x 弦距视为同列；
 // 列内按弦号升序（GP5 和弦顺序）；同列同弦重复丢后出现者并进 evidence（原因码，不猜）。
 // 滑音按块关联填进 TabNote.slide_in/slide_out，并 push tab_slide 证据（box=斜线框、points=墨迹）。
-// x_ratio = 列中心 x / 裁片宽（0..1，见 api.hpp 归一化口径）。
+// x_ratio = 列中心 x / TAB 读取裁片宽（tab_image → tab_local_box → crop.image；0..1，见
+// api.hpp 归一化口径；页面 x 由 skeleton::tab_page_x 重建）。
 std::vector<TabColumn> group_columns(const std::vector<TabBlock>& blocks, double spacing,
                                      int image_width, const MeasureThresholds& thresholds,
                                      const TabSlideBinding& binding,

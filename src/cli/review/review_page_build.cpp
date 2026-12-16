@@ -27,10 +27,10 @@ std::string clef_label(skeleton::Clef clef) {
 }
 
 common::Rect staff_frame_of(const skeleton::MeasureCrop& crop) {
-    // 双 staff 行已把行偏移换算回裁片坐标，不能再加 staff_local_box。
-    const bool multi_row = count_staff_rows(crop) > 1;
-    return common::Rect{crop.box.x + (multi_row ? 0 : crop.staff_local_box.x),
-                        crop.box.y + (multi_row ? 0 : crop.staff_local_box.y), 0, 0};
+    // A4：staff 帧原点单源在 skeleton（多 staff 行=0；单行=staff_local_box；keep=false 时
+    // row.image 为空也按 local_box 判多行），与 measure/writers 的页面 x 口径一致。
+    const skeleton::StaffFrame frame = skeleton::staff_frame_offset(crop);
+    return common::Rect{crop.box.x + frame.x, crop.box.y + frame.y, 0, 0};
 }
 
 } // namespace
@@ -117,7 +117,8 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
         item_systems->push_back(system);
     };
     if (data != nullptr) {
-        const common::Rect tab_frame = crop.tab_box.empty() ? crop.box : crop.tab_box;
+        // TAB 证据在 tab 读取帧（A4 单源：tab_image → tab_local_box → crop.image）。
+        const common::Rect tab_frame = skeleton::tab_page_frame(crop);
         for (const measure::Evidence& evidence : data->evidence) {
             if (evidence.kind == "tab_slide") {
                 // 滑音斜线：沿检测墨迹画橙色折线（有折线时不用 bbox 框）。
@@ -168,19 +169,21 @@ void append_measure_items(common::ReviewPage& review, const skeleton::MeasureCro
             common::ReviewItem{"abstain", crop.box, "#FF3B30", "A", std::nullopt, std::nullopt},
             crop.system);
     }
-    const common::Rect staff_frame = staff_frame_of(crop);
+    // rests/hook/dots 的 box 已在 crop.image 帧（P0-14）；review 只加 crop.box 偏移，
+    // 不能再加 staff_frame（单行非零 staff_local_box 会二次偏移）。
+    const common::Rect crop_frame{crop.box.x, crop.box.y, 0, 0};
     for (const measure::StaffRest& staff_rest : rest->rests) {
-        add_item(common::ReviewItem{"rest", padded_rect(staff_rest.box, staff_frame, crop.deg),
+        add_item(common::ReviewItem{"rest", padded_rect(staff_rest.box, crop_frame, crop.deg),
                                     "#00FFFF", label_for_rest(staff_rest), staff_rest.confidence,
                                     std::nullopt},
                  crop.system);
         for (const common::Rect& hook : staff_rest.hook_boxes) {
-            add_item(common::ReviewItem{"rest_hook", padded_rect(hook, staff_frame, crop.deg),
+            add_item(common::ReviewItem{"rest_hook", padded_rect(hook, crop_frame, crop.deg),
                                         "#00C4D6", "", std::nullopt, std::nullopt},
                      crop.system);
         }
         for (const common::Rect& dot : staff_rest.dot_boxes) {
-            add_item(common::ReviewItem{"glyph", padded_rect(dot, staff_frame, crop.deg), "#00FF00",
+            add_item(common::ReviewItem{"glyph", padded_rect(dot, crop_frame, crop.deg), "#00FF00",
                                         "", std::nullopt, std::nullopt},
                      crop.system);
         }

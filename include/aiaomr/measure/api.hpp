@@ -17,8 +17,8 @@
 //
 // 归一化口径（与 tab_digits.cpp / tab_glyphs.cpp 的注释一一对应）：
 // - 坐标：所有几何长度阈值以 TAB 弦距 tab_spacing 为单位（相邻 TAB 弦线中位间距，裁片像素），
-//   不用 px、也不用五线谱 deg；x_ratio = 列中心 x / 裁片宽（0..1，列中心 = 该列各数字块
-//   外接框中心 x 的算术平均）。
+//   不用 px、也不用五线谱 deg；x_ratio = 列中心 x / TAB 读取裁片宽（图宽：tab_image →
+//   tab_local_box → crop.image；0..1，列中心 = 该列各数字块外接框中心 x 的算术平均）。
 // - 字形归一：块 bbox 内二值 mask（裁片墨/纸中点阈值切分，1=墨）→ 保持长宽比 area-average
 //   缩放到 16x24 画布（letterbox，非字形区域 padding 0）→ 居中 → 对整张 16x24 做 5 抽头
 //   高斯 σ≈0.8（左右/上下可分离，边缘复制）→ L2 归一 → 与模板做 cosine；accept_min /

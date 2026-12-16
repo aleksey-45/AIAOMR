@@ -183,19 +183,22 @@ struct MeasureRow {
     std::vector<float> lines;    // 相对 image 左上角
 };
 
-// 小节裁片。字段分两类：
-//   - measure 层输入契约（创建后只读）：image/staff_image/tab_image/slide_margin_left/
+// 小节裁片。字段分三类：
+//   - measure 识别输入（创建后只读）：image/staff_image/tab_image/slide_margin_left/
 //     slide_margin_right/rows/staff_local_box/tab_local_box/staff_lines/tab_lines/deg/
 //     index/glyph_exclusions；measure 层只消费这些，不回查页面/全局结构；
-//   - dump/review 视图：box/page/system/printed/multi_rest_count/header_clipped/time_*/tab_box，
-//     只用于导出与人工审核，不许下游据此做识别计算。
+//   - 坐标/调度契约（A4）：box = 裁片框（页面坐标，= image 左上角，不是切分网格框）；
+//     page/system 供 skeleton 相邻对 helper 使用；multi_rest_count、time_* 是显式传入 measure
+//     的真实输入（A2 起经 MeasureCellInput），经 MeasureInput 投影，不再只是视图字段；
+//   - dump/review 视图：printed/header_clipped/tab_box 只用于导出与人工审核，不许下游据此
+//     做识别计算。
 struct MeasureCrop {
     int index{0};             // 显示格序号，1 起、跨页连续
     int printed{0};           // 印刷小节号；0=不可读/无
     int page{0};
     int system{0};            // ScoreMeta.systems 的 index
-    common::Rect box;         // 页面坐标的网格框
-    common::Image image;      // 完整系统带（兼容 review/dump；业务层优先用下面的分谱图）
+    common::Rect box;         // 裁片框（页面坐标；= image 左上角）
+    common::Image image;      // 整格裁片（crop_image(page, box)；业务层优先用下面的分谱图）
     common::Image staff_image;  // 首个五线谱行裁片（measure 输入）
     common::Image tab_image;    // 首个 TAB 行裁片（measure 输入）
     // M-79：滑线检测用的左右邻域像素（各 0.5×TAB spacing，页面坐标裁自邻格）。
@@ -220,6 +223,57 @@ struct MeasureCrop {
     int time_beat_type{0};
     TimeSigSource time_source{TimeSigSource::kInherit};
 };
+
+// A4：measure 层显式输入投影。只含 measure/writers 可消费的契约字段，不含
+// page/system/printed/header_clipped/tab_box 等页面/全局视图；不改 MeasureCrop 字段/JSON。
+struct MeasureInput {
+    int index{0};
+    common::Rect box;    // 裁片框（页面坐标；= image 左上角）
+    common::Image image; // 整格裁片
+    common::Image staff_image;
+    common::Image tab_image;
+    common::Image slide_margin_left;
+    common::Image slide_margin_right;
+    common::Rect staff_local_box;
+    common::Rect tab_local_box;
+    float deg{0.0f};
+    std::vector<float> staff_lines;
+    std::vector<float> tab_lines;
+    std::vector<MeasureRow> rows;
+    std::vector<common::Rect> glyph_exclusions;
+    int time_beats{0};
+    int time_beat_type{0};
+    TimeSigSource time_source{TimeSigSource::kInherit};
+    int multi_rest_count{1};
+};
+
+// A4：显式投影（只复制输入契约字段；不修改 crop，不读/不暴露页面视图字段）。
+MeasureInput measure_crop_input(const MeasureCrop& crop);
+
+// A4：相邻对几何投影——同一系统内左右相邻判定只读这里的几何，measure 不再直接读
+// page/system/box。same_system=同 page 且同 system；gap_px=right.box.x-left.box.x1()
+// （负=重叠）；overlap_px=两格 box 纵向重叠高度（可为负）；min_height_px=两格高度较小者。
+struct MeasureNeighbor {
+    bool same_system{false};
+    int gap_px{0};
+    int overlap_px{0};
+    int min_height_px{0};
+};
+MeasureNeighbor measure_neighbor(const MeasureCrop& left, const MeasureCrop& right);
+
+// A4：页面 x 重建单源（writers 事件定位与 review 标注共用；口径见 measure_spec §1）：
+// - staff 符号帧：多 staff 行时 measure 已把行偏移换算回 crop.image 帧；单行相对 staff
+//   子图（原点 = staff_local_box；缺框 = crop.image）；行可读 = kind=staff、lines>=2 且
+//   local_box 或 image 非空（keep_crop_sub_images=false 时 row.image 为空）。
+// - tab 读取帧：x_ratio 按 TAB 读取宽归一（tab_image 宽 → tab_local_box 宽 → crop.image 宽）。
+struct StaffFrame {
+    int x{0}; // 相对 MeasureCrop.box 左上角的页面偏移
+    int y{0};
+};
+StaffFrame staff_frame_offset(const MeasureCrop& crop);
+double staff_page_x(const MeasureCrop& crop, double local_x);
+common::Rect tab_page_frame(const MeasureCrop& crop);
+double tab_page_x(const MeasureCrop& crop, double x_ratio);
 
 using SkeletonWarning = common::Warning;
 
