@@ -2,10 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include <opencv2/imgproc.hpp>
@@ -21,8 +18,6 @@ void locate_measured_center(const CandidateContext& context, const HeadTemplate&
     observation.measured_height = head_template.image.rows;
     observation.measured_cx = static_cast<double>(patch_rect.x) + head_template.image.cols / 2.0;
     observation.measured_cy = static_cast<double>(patch_rect.y) + head_template.image.rows / 2.0;
-    // WZNCC/回退救援候选：用模板椭圆内的墨迹质心修正中心（附着符尾/连音弧会让
-    // matchTemplate 峰值偏移 1–3px，附着墨迹会让中心偏离网格）。
     if (!rescue) {
         return;
     }
@@ -133,11 +128,6 @@ HeadObservation observe_candidate(const CandidateContext& context,
         head_template.angle_deg, context.options.outer_ring_scale, &sides);
     observation.ring_side_min = std::min(sides.white[0], sides.white[1]);
     observation.ring_position_ok = ring_position_allowed(context, observation);
-    if (std::getenv("AIAOMR_RING_DEBUG") != nullptr) {
-        std::fprintf(stderr, "ring cx=%.1f cy=%.1f rescue=%d L=%.2f R=%.2f U=%.2f D=%.2f\n",
-                     observation.measured_cx, observation.measured_cy, rescue.solid_rescue ? 1 : 0,
-                     sides.white[0], sides.white[1], sides.white[2], sides.white[3]);
-    }
     return observation;
 }
 
