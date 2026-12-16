@@ -33,7 +33,7 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 276 条声明 / 262 个唯一名（其中 src-only 274 条 / 261 名，api-only 2 条 / 2 名；另有 73 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 147 条、`unrecorded` 46 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 276 条声明 / 262 个唯一名（其中 src-only 274 条 / 261 名，api-only 2 条 / 2 名；另有 72 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 147 条、`unrecorded` 46 条（不编造单位）。
 
 ### 2.4 样本引用
 
@@ -747,7 +747,7 @@
 | `cal.ex.purify.stitch.system.merge.kCompleteStaffLines` | `5` | src/purify/stitch/system/merge.cpp:29 | 完整 staff 行 5 线（格式不变量） |
 | `cal.ex.purify.stitch.system_seam.kCompleteStaffLines` | `5` | src/purify/stitch/system_seam.cpp:21 | 完整 staff 行 5 线（格式不变量） |
 | `cal.ex.purify.stitch.system_seam.kCompleteTabStrings` | `4` | src/purify/stitch/system_seam.cpp:22 | 完整 TAB 行 4 弦（格式不变量） |
-| `cal.ex.skeleton.measure_split.kRepeatDotRows` | `{1.5, 2.5}` | src/skeleton/measure_split.cpp:16 | 反复圆点所在行位 {1.5, 2.5}deg（记谱格式） |
+| `cal.ex.skeleton.internal.barline_evidence.kRepeatDotRows` | `{1.5, 2.5}` | src/skeleton/internal/barline_evidence.cpp:12 | 反复圆点所在行位 {1.5, 2.5}deg（记谱格式） |
 | `cal.ex.skeleton.system.common.kWidth` | `16` | src/skeleton/system/common.hpp:73 | 16×24 字形画布宽（表示格式） |
 | `cal.ex.skeleton.system.common.kHeight` | `24` | src/skeleton/system/common.hpp:74 | 16×24 字形画布高（表示格式） |
 | `cal.ex.skeleton.system.printed.chain.kCanvasWidth` | `16` | src/skeleton/system/printed/chain.hpp:34 | 印刷号画布 16×24（表示格式） |
@@ -955,7 +955,7 @@
 | sr-123 | src/skeleton/meta/meta.cpp:56 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-124 | src/skeleton/meta/meta_shared.cpp:282 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-125 | src/skeleton/system/common.hpp:84 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-126 | src/skeleton/system/marks/barlines.cpp:152 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-126 | src/skeleton/system/marks/barlines.cpp:43 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-127 | src/skeleton/system/marks/marks.cpp:32 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-128 | src/skeleton/system/preprocess.cpp:265 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-129 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
