@@ -374,3 +374,10 @@
    B1 的 rule_id 稳定后填 C4 measured/provenance（不再只登记）；A3（类策略回 purify）、A4 剩余、P2-1/2/3/5、P2-7 文档、C1 OOD 按序跟进；所有波次延续 B7 before/after 与“新增必须替换删除”纪律。
 
 **当前不做**：A3、A4 之外的全面拆目录、P2 性能、C4 旧样本常量迁移（等 B1 rule_id 稳定）；**不再新增 C3/C4 大评估资产入库**（生成物只写 `build/tmp` 或单行摘要）。
+
+## 附录 S：B6-2 rule 审计与净删（2026-12-16）
+
+- **`e4e6c59`**：审计 18 条 head/rest rule_id（dev + `da_shi` holdout + `wave14_run` + C3 109 records，含所有 trace，不只看 ablation 的 8 条）。**删除/合并 10 条**：`head.rescue.solid_wzncc`（765 accepted 全部与 `solid_interior` co-pass，0 独有；`relative_wz_min`/`confirmed_wz` 同删）、`head.rescue.hollow_aspect`、`head.rescue.hollow_wzncc`、`head.rescue.hollow_geometry_fallback`、`rest.rescue.template_wzncc`（canonical 52,154 / archived 179,290 attempts，0 passed）、`rest.template.{multi_suppressed,replace,blocked}` 与 `rest.override.{multi_rest_gate_skipped,full_bar_fallback}`（trace-only 0 触发；guard 保留）。**保留 8 条**（`head.override.offstaff_tolerance`、`head.rescue.solid_interior`/`solid_offstaff`/`hollow_gate`/`hollow_coverage_narrow`/`whole_note_geometry`、`rest.override.tab_unavailable`、`rest.template.extra_hook_gate`）；holdout 贡献已计入（da_shi 给 solid_interior 729、extra_hook_gate 699、tab_unavailable 1、solid_wzncc co-pass 219）。
+- **预算**：trace 顶层新增 `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`；`budget_source=observed_max(dev4+holdout4+wave14+perturb109)`、`enforced=false`（只监控不截断）。`ablation.py`/`report_c6.py`/`measure_trace.py` 支持 declared/partial/not_declared（旧 trace 仍 not_declared）；同步 measure spec、assessment、protocols README、README。预算值很宽（observed max），不是收紧阈值；B1 再决定是否改为硬预算。
+- **验证**：生产 **+74/−309（净删 235）**；测试 +245/−257（净删 12）；B6 commit +721/−623，registry refresh +119/−128；总 diff 仍小幅净增（预算/工具/C6 接线抵消），**不是整体净删**。baseline 5 单元 GP5 相同；dump 仅 trace 新字段与 purify duration 变；C++ common 20/CLI 70/measure 128/skeleton 84/writers 83/purify 109/recognition 50；pytest 452 passed/5 skipped；health 6/6；layers/format/config/spec/registry/diff-check 全绿；registry 432 规则、constexpr 276/262。
+- **残余/风险**：预算为宽松观测值、`enforced=false`；删除的 WZNCC/零命中路径对未见输入不再可用；C1 holdout 仍缺、C4 measured 未做；下一步 **A12 二级模块契约/API 对齐**（先 measure）。
