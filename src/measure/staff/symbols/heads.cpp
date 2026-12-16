@@ -101,7 +101,7 @@ void dedup_noteheads(std::vector<CandidateHead>& heads, double median_width, dou
 }
 
 // 精修后再做一次“裁片顶缘梁残片”几何过滤（用最终 box，不用候选预估值）。
-void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
+void filter_top_edge_fragments(const skeleton::MeasureInput& crop, double deg,
                                std::vector<CandidateHead>& heads, StaffSymbols& result,
                                std::vector<std::size_t>& orphan_evidence) {
     std::vector<CandidateHead> filtered;
@@ -123,7 +123,7 @@ void filter_top_edge_fragments(const skeleton::MeasureCrop& crop, double deg,
 
 } // namespace
 
-std::vector<NoteHead> refine_noteheads(const skeleton::MeasureCrop& crop, double deg,
+std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, double deg,
                                        const cv::Mat& ink_full,
                                        const std::vector<headscan::RawNoteHead>& raw,
                                        const NoteGrid& grid, const StaffSymbolOptions& options,

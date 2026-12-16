@@ -24,7 +24,7 @@ inline bool is_symbol_staff_row(const skeleton::MeasureRow& row) {
            row_payload_available(row);
 }
 
-inline int count_symbol_staff_rows(const skeleton::MeasureCrop& crop) {
+inline int count_symbol_staff_rows(const skeleton::MeasureInput& crop) {
     int count = 0;
     for (const skeleton::MeasureRow& row : crop.rows) {
         if (is_symbol_staff_row(row)) {

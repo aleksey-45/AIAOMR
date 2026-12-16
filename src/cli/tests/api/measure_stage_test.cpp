@@ -15,6 +15,7 @@
 #include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/timing.hpp"
+#include "pipeline/measure_cells.hpp"
 #include "pipeline/pipeline_stages.hpp"
 #include "pipeline/staff_stage.hpp"
 
@@ -305,4 +306,44 @@ TEST_CASE("A2 read_staff_stage: 多小节跳过、失败 warning+stderr、耗时
     CHECK(stage.cell_ms.size() == 2); // 多小节不记耗时；失败与成功都读图
     CHECK(err.find("aiaomr: staff: cell 2: E_MEASURE_FAILED: ") != std::string::npos);
     CHECK(err.find("invalid deg") != std::string::npos);
+}
+
+TEST_CASE("A12-2 read_staff_stage: CLI 只传 skeleton+cell inputs，view-only 字段无影响",
+          "[cli][staff][seam]") {
+    skeleton::MeasureCrop clean = make_crop(1);
+    clean.image = staff_image(160, 120);
+    clean.tab_lines.clear();
+    clean.staff_lines = {10.0f, 30.0f, 50.0f, 70.0f, 90.0f};
+    skeleton::MeasureCrop viewed = clean;
+    viewed.page = 4;
+    viewed.system = 3;
+    viewed.printed = 77;
+    viewed.header_clipped = true;
+    viewed.tab_box = common::Rect{3, 5, 91, 47};
+    const skeleton::SkeletonResult clean_skeleton = make_skeleton({clean});
+    const skeleton::SkeletonResult viewed_skeleton = make_skeleton({viewed});
+
+    aiaomr::cli::StaffStageResult clean_stage;
+    aiaomr::cli::StaffStageResult viewed_stage;
+    {
+        StreamCapture capture;
+        clean_stage = aiaomr::cli::read_staff_stage(clean_skeleton);
+        viewed_stage = aiaomr::cli::read_staff_stage(viewed_skeleton);
+    }
+    REQUIRE_FALSE(clean_stage.error.has_value());
+    REQUIRE_FALSE(viewed_stage.error.has_value());
+    REQUIRE(clean_stage.symbols.size() == 1);
+    REQUIRE(viewed_stage.symbols.size() == 1);
+    CHECK(common::write_json_string(measure::to_json(clean_stage.symbols.front())) ==
+          common::write_json_string(measure::to_json(viewed_stage.symbols.front())));
+
+    // CLI 阶段与直接阶段编排同源：read_staff_cells 内部把 skeleton 投影成
+    // MeasureInput/MeasureNeighbor；CLI 只投影 cell inputs 与失败/耗时映射。
+    const std::vector<measure::MeasureCellInput> inputs = {
+        aiaomr::cli::measure_cell_inputs(clean_skeleton).front()};
+    const auto direct = measure::read_staff_cells(clean_skeleton, inputs);
+    REQUIRE(direct.ok());
+    REQUIRE(direct.value().symbols.size() == 1);
+    CHECK(common::write_json_string(measure::to_json(clean_stage.symbols.front())) ==
+          common::write_json_string(measure::to_json(direct.value().symbols.front())));
 }

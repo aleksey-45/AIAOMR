@@ -9,7 +9,7 @@
 
 namespace aiaomr::measure::detail::staff {
 
-common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
+common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureInput& crop,
                                               const StaffSymbolOptions& options) {
     std::vector<const skeleton::MeasureRow*> staff_rows;
     for (const skeleton::MeasureRow& row : crop.rows) {
@@ -20,7 +20,7 @@ common::Result<StaffSymbols> merge_staff_rows(const skeleton::MeasureCrop& crop,
     StaffSymbols merged;
     merged.index = crop.index;
     for (const skeleton::MeasureRow* row : staff_rows) {
-        skeleton::MeasureCrop sub;
+        skeleton::MeasureInput sub;
         sub.index = crop.index;
         sub.deg = crop.deg;
         // 行裁片可能缺席（keep_crop_sub_images=false）：按 local_box 从整格现裁。

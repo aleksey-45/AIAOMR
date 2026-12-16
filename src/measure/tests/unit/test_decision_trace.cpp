@@ -53,8 +53,8 @@ common::Image blank_image(int width, int height) {
     return image;
 }
 
-skeleton::MeasureCrop make_crop(int width, int height, std::vector<float> lines) {
-    skeleton::MeasureCrop crop;
+skeleton::MeasureInput make_crop(int width, int height, std::vector<float> lines) {
+    skeleton::MeasureInput crop;
     crop.index = kCell;
     crop.deg = static_cast<float>(kDeg);
     crop.image = blank_image(width, height);
@@ -141,7 +141,7 @@ measure::MeasureCell make_rest_cell(int index, std::vector<measure::DecisionTrac
 
 TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负样例",
           "[measure][staff][trace]") {
-    skeleton::MeasureCrop crop = make_crop(280, 190, {60.0f, 80.0f, 100.0f, 120.0f, 140.0f});
+    skeleton::MeasureInput crop = make_crop(280, 190, {60.0f, 80.0f, 100.0f, 120.0f, 140.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
     const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
     // 谱内候选（cy=100 落中线）：不触发 off-staff override，只验证 raw trace 的 accepted 回填。
@@ -175,7 +175,7 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
 
 TEST_CASE("decision trace: off-staff 容差 override 仅在有独立证据时记录",
           "[measure][staff][trace][offstaff]") {
-    skeleton::MeasureCrop crop = make_crop(280, 260, {140.0f, 160.0f, 180.0f, 200.0f, 220.0f});
+    skeleton::MeasureInput crop = make_crop(280, 260, {140.0f, 160.0f, 180.0f, 200.0f, 220.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
     const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
 
@@ -272,7 +272,7 @@ TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删�
 
 TEST_CASE("decision trace: rest TAB 不可用 override 写入 RestData",
           "[measure][staff][rest][trace]") {
-    skeleton::MeasureCrop crop = make_crop(140, 110, {10.0f, 30.0f, 50.0f, 70.0f, 90.0f});
+    skeleton::MeasureInput crop = make_crop(140, 110, {10.0f, 30.0f, 50.0f, 70.0f, 90.0f});
     measure::MeasureData tab;
     tab.abstain = measure::Abstain{"missing_tab_lines"};
     const measure::Result<measure::RestData> read =

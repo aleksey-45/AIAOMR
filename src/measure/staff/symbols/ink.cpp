@@ -11,7 +11,7 @@
 
 namespace aiaomr::measure::detail::staff {
 
-StaffInk prepare_staff_ink(const skeleton::MeasureCrop& crop, const common::Image& staff_image,
+StaffInk prepare_staff_ink(const skeleton::MeasureInput& crop, const common::Image& staff_image,
                            double deg, const StaffSymbolOptions& options, StaffSymbols& result) {
     const auto t_pre_start = std::chrono::steady_clock::now();
     StaffInk ink;

@@ -6,59 +6,69 @@
 
 ## 0. 范围
 
-- 输入：一个小节的裁片（`skeleton::MeasureCrop`）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
+- 输入：一个小节的显式投影 `skeleton::MeasureInput`（A4；A12-2 起四个 reader 只收它）+ `MeasureContext`；**TAB 读谱为主，另由 staff 子阶段读五线谱符头/符干/横梁与休止**。
 - 输出：该显示格的 TAB 事实——按 x 从左到右的列，每列是同时发声的音（弦号/品位/连音/闷音）。
 - 不做：时值、Beat、小节拍号自洽、跨小节连音、多小节展开（这些属后续 rhythm 重设计/M4）。
 - 对所有谱面都要能尝试：P（扫描谱）与 V（视频拼接页）走同一套代码，差异只由 `video_scale`（成像域/模板，几何判据已统一）
   和裁片尺度决定；V 不承诺准确率，只保证不崩、有可复核证据。
 
-## 1. 输入契约（层间边界）
+## 1. 输入契约（层间边界，A12-2）
 
-`read_measure` **只允许**消费：
+四个单格 reader（`read_measure` / `read_staff_symbols` / `read_rests` / `audit_measure`）
+**只收** `skeleton::MeasureInput`（A4 显式投影；A12-2 全量切换）。`MeasureInput` 的契约字段：
 
 | 字段 | 用途 |
 |---|---|
-| `crop.image` | 小节裁片（已裁掉 header），只读像素 |
-| `crop.staff_image` / `crop.tab_image` | 首个 staff / TAB 行裁片（多行系统时优先用；缺省回退 `crop.image`） |
-| `crop.tab_lines` | 4–6 根 TAB 弦的裁片内 y（升序；相对 `crop.tab_image`，无该图时相对 `crop.image`） |
-| `crop.staff_lines` | 五线 y（相对 `crop.staff_image`；仅 `read_rests`/staff 子阶段使用） |
-| `crop.deg` | 谱线间距 px（尺度归一基准之一） |
-| `crop.index` | 报告编号 |
-| `crop.glyph_exclusions` | 本格内已识别字形的局部排除区（系统内拍号变更等），裁片坐标；检测跳过 |
-| `MeasureContext.strings` / `video_scale` | 弦数（GP5 编号）、V 成像域/模板开关（M3 起几何判据统一） |
+| `image` | 小节裁片（已裁掉 header），只读像素 |
+| `staff_image` / `tab_image` | 首个 staff / TAB 行裁片（多行系统时优先用；缺省回退 `image`） |
+| `tab_lines` | 4–6 根 TAB 弦的裁片内 y（升序；相对 `tab_image`，无该图时相对 `image`） |
+| `staff_lines` | 五线 y（相对 `staff_image`；仅 `read_rests`/staff 子阶段使用） |
+| `deg` | 谱线间距 px（尺度归一基准之一） |
+| `index` | 报告编号 |
+| `glyph_exclusions` | 本格内已识别字形的局部排除区（系统内拍号变更等），裁片坐标；检测跳过 |
+| `box` / `staff_local_box` / `tab_local_box` / `rows` | 裁片框、子图/行局部框、行结构（多行 staff/rest） |
+| `slide_margin_left` / `slide_margin_right` | TAB 滑线跨格邻域条（仅 `read_measure`） |
+| `time_beats` / `time_beat_type` | 本格生效拍号（0=未知）；只透传，不参与判定 |
+| `multi_rest_count` | >1：多小节休止格（阶段编排按契约跳过读取） |
+| `MeasureContext.strings` | 弦数（GP5 编号） |
 | `MeasureContext.time_beats/time_beat_type` | 本格生效拍号（0=未知）；TAB 读数不用，只透传到 `MeasureData.time` |
 
-禁止直接读取 `crop.box/page/system/printed/multi_rest_count/header_clipped/tab_box/time_*`
-（页面/全局语义归 skeleton 与 M4）：`box/page/system` 经 skeleton 的相邻对/页面 x helper 提供，
-`multi_rest_count/time_*` 经 `MeasureCellInput`/`MeasureInput` 显式传入。该契约由
-`tools/check_layers.py`（静态扫描）强制。
-多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `crop.image`），不读 `crop.box`。
+`MeasureInput` 不含 `MeasureCrop` 的页面/全局视图字段（`page/system/printed/header_clipped/
+tab_box`）；measure 生产代码不得 include/读取 `skeleton::MeasureCrop`。唯一投影入口是
+`read_measure_cells`/`read_staff_cells`（`api/cells.cpp`）内的 `skeleton::measure_crop_input`；
+相邻对由 `skeleton::measure_neighbor` 投影成 `MeasureNeighbor` 显式传入
+`complete_cross_measure_connectors(crops, neighbors, symbols)`。该契约由
+`tools/check_layers.py`（静态扫描）与 measure seam 测试（`src/measure/tests/seam`）双重约束。
+多行 staff 的行偏移用 `MeasureRow.local_box`（相对 `image`），不读 `box`。
 子图帧与多行：单行 `staff`/TAB 分别用 `staff_image`/`tab_image`，缺图时按对应 `*_local_box` 从
-`crop.image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
-`row.image` 为空，按 `row.local_box` 从 `crop.image` 现裁，与 keep=true 同源），合并时逐行框按
-`local_box` 换算回 `crop.image` 帧。
+`image` 现裁；多行 staff/rest 逐行读时**不依赖 `row.image`**（`keep_crop_sub_images=false` 时
+`row.image` 为空，按 `row.local_box` 从 `image` 现裁，与 keep=true 同源），合并时逐行框按
+`local_box` 换算回 `image` 帧。
 
-补充（多行小节）：`crop.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
+补充（多行小节）：`MeasureInput.rows` 是小节垂直结构；没有 tab 行（如 `staff,staff` 钢琴双谱表）时
 TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns=[]`、`abstain=nullopt`，
 只记 `tab_row_missing` warning（不画红 X、不影响 staff/rests）；staff 行由 measure/staff 子阶段
-按 `crop.rows` 逐行读，多 staff 行的框换算回裁片坐标后合并。
+按 `rows` 逐行读，多 staff 行的框换算回裁片坐标后合并。
 
-A2 阶段编排（`read_measure_cells` / `read_staff_cells`）：多小节休止、无 TAB 行、audit 调度、
-staff 行选择与相邻对跨小节弧都在 measure 层内完成，CLI 只做输入投影、事件映射与汇总。
-`read_measure` 的单格输入白名单不变；阶段入口需要的 `time_*` 与 `multi_rest_count` 由调用方
-通过 `MeasureCellInput` 显式传入（A4 收窄 `MeasureCrop` 前的过渡投影，measure 层不直接读
-view-only 字段）。`read_staff_cells` 把 `skeleton.measures` 与 symbols 作为显式相邻对传给
-`complete_cross_measure_connectors`，只补 `(i, i+1)`。
+A2/A12-2 阶段编排（`read_measure_cells(skeleton, inputs, options, staff_symbols)` /
+`read_staff_cells(skeleton, inputs, options)`）：多小节休止、无 TAB 行、audit 调度、staff 行选择与
+相邻对跨小节弧都在 measure 层内完成。两入口在层内用 `skeleton::measure_crop_input`/
+`measure_neighbor` 投影，再只把 `MeasureInput`/`MeasureNeighbor` 传给 reader 与
+`complete_cross_measure_connectors`；`time_*`/`multi_rest_count` 由调用方经 `MeasureCellInput`
+显式传入。CLI 只传 `SkeletonResult` + `MeasureCellInput`，做失败项映射、事件与汇总，不传
+`MeasureCrop`。
 
-A4 坐标/投影契约（第一阶段）：
+A4/A12-2 坐标/投影契约：
 
 - 显式投影：skeleton 公共 `MeasureInput` + `measure_crop_input(crop)` 只复制 measure/writers
   契约字段（含 `box`、`time_beats/time_beat_type/time_source`、`multi_rest_count`；不含
-  `page/system/printed/header_clipped/tab_box`）。本阶段 `read_measure` 等单格入口签名与 A7
-  白名单不变；全量切换消费者（入口改收 `MeasureInput`）留 A4 下一阶段。
-- 相邻对：`complete_cross_measure_connectors` 只经 `skeleton::measure_neighbor(left, right)`
-  读几何（`same_system/gap_px/overlap_px/min_height_px`），不再读 `crop.page/system/box`；
-  `tools/check_layers.py` 的 A7 6 处 `TODO A4` 豁免已删除（`CONTRACT_EXEMPTIONS` 为空）。
+  `page/system/printed/header_clipped/tab_box`）。A12-2 起四个单格 reader 已改收
+  `MeasureInput`；`MeasureCrop` 只留在 skeleton 公共 API（`SkeletonResult`/dump/review）。
+- 相邻对：`complete_cross_measure_connectors(crops, neighbors, symbols)` 只收
+  `span<const skeleton::MeasureInput>` + `span<const skeleton::MeasureNeighbor>`；pair 几何由
+  `skeleton::measure_neighbor(left, right)` 显式投影（`same_system/gap_px/overlap_px/
+  min_height_px`），measure 不读 `page/system/box`；`tools/check_layers.py` 的 A7 6 处
+  `TODO A4` 豁免已删除（`CONTRACT_EXEMPTIONS` 为空）。
 - 页面 x 单源：`skeleton::staff_frame_offset/staff_page_x`、`skeleton::tab_page_frame/
   tab_page_x`。staff：多 staff 行（可读行 = kind=staff、lines≥2、local_box 或 image 非空；
   keep=false 仅 local_box）时符号已在 `crop.image` 帧、偏移 0；单 staff 行相对 staff 子图，
@@ -309,7 +319,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   格数为 0 时（没有任何格产出 measure 数据；多小节休止格仍产空 `MeasureData`，计入 cells）
   CLI 仍 `run.failed(E_MEASURE_FAILED)` exit 1，run.failed.message 带逐格失败项/原因，并把
   逐格失败原因写 stderr。
-- `read_staff_cells(crops, inputs, options)`：多小节休止格跳过（不读图、不记 `cell_ms`）；逐格失败
+- `read_staff_cells(skeleton, inputs, options)`：多小节休止格跳过（不读图、不记 `cell_ms`）；逐格失败
   不阻断整曲：失败项进 `failures`（stage=`staff`）并向该格 `symbols.warnings` 追加
   `staff_symbols_failed`（旧口径），再按显式相邻对补跨小节 tie/slur。staff 行选择仍由
   `read_staff_symbols` 按 `crop.rows` 完成（多行逐行读后合并、非 staff 行忽略）。
@@ -634,7 +644,7 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   - `refine_min_area_deg2 = 0.028`（符头 refine 连通域下限；deg≈17 时≈8px²）
   - 谱线厚度：复用 `measure_staff_line_thickness_px` 实测，`max_thickness = max(3, 1.5×实测线厚 px)`；
     LEDGER 线长度 `1.3*deg`（原 10px 下限改为防 0 的 2px）。
-  - full-bar rest 居中：用 `MeasureCrop.staff_local_box` 横向内容中心 ±10% 内容宽；无内容框时
+  - full-bar rest 居中：用 `MeasureInput.staff_local_box` 横向内容中心 ±10% 内容宽；无内容框时
     回退旧 crop 中心并记 evidence `full_bar_fallback_crop_center`。
 - 配置注记（2026-12-16 A6 第二阶段复核）：`StaffSymbolOptions` / `AuditOptions` /
   `MeasureThresholds` / `RestThresholds::types` 不进入 `configs/measure.toml`，见 §配置默认值

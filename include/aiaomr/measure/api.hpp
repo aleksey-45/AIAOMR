@@ -5,13 +5,13 @@
 // 范围：
 // - TAB：弦号/品位/连音/闷音/列顺序；不输出时值/Beat/小节自洽。
 // - staff/rests：五线谱独立休止字形（全/二/四/八/十六/三十二/六十四），线位+结构判定。
-// - 输入白名单（由 tools/check_layers.py 强制）：crop.image / crop.staff_image /
-//   crop.tab_image / crop.slide_margin_left / crop.slide_margin_right / crop.rows /
-//   crop.staff_local_box / crop.tab_local_box / crop.staff_lines / crop.tab_lines /
-//   crop.deg / crop.index / crop.glyph_exclusions + MeasureContext；
-//   `read_rests` 额外显式读 crop.staff_lines，`read_measure` 不读。
-//   crop.box / crop.page / crop.system / crop.printed / crop.multi_rest_count /
-//   crop.header_clipped / crop.time_* / crop.tab_box 等页面/全局字段一律不读。
+// - 输入契约（A12-2）：四个 reader 只收 skeleton::MeasureInput（A4 显式投影；无 page/
+//   system/printed/header_clipped/tab_box）；阶段编排 read_measure_cells/read_staff_cells
+//   在层内从 skeleton 投影 MeasureInput/MeasureNeighbor 后再传给 reader。measure 内不
+//   include/读取 skeleton::MeasureCrop；`read_measure` 不读 staff_lines，`read_rests`/
+//   staff 子阶段读 staff_lines。
+//   旧白名单（crop.* 字段清单）已废除；输入契约以 MeasureInput 字段与下面 reader 签名为准；
+//   阶段编排与相邻对只走 MeasureInput/MeasureNeighbor。
 // - 输出按"列"组织：TabColumn 是同一 x 位置上的所有 TAB 数字；同列多音 = 和弦。
 //   本层不推断列与五线谱事件的对齐，也不推断音符时值。
 //
@@ -364,10 +364,10 @@ struct AuditOptions {
     bool operator==(const AuditOptions&) const = default;
 };
 
-// 单格残差墨迹审计：从 crop.image 二值墨迹里扣掉谱线/TAB 线/行外区域/饱和彩色 UI/
+// 单格残差墨迹审计：从 input.image 二值墨迹里扣掉谱线/TAB 线/行外区域/饱和彩色 UI/
 // 已检出符号，剩下的连通域即“未被解释的墨迹”，按形状粗分类并给 warning。
 // 输入非法（空图/deg<=0）不算失败：返回空 audit（不静默，走 warnings 由调用方记录）。
-Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop, const MeasureData& data,
+Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const MeasureData& data,
                                     const RestData& rests, const StaffSymbols& symbols,
                                     const AuditOptions& options);
 
@@ -527,14 +527,14 @@ struct StaffSymbolOptions {
 };
 
 // 读一个显示格的符头与符干。先完成本格全部符头，再进入符干。
-Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
+Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
                                         const StaffSymbolOptions& options);
 
-// 跨小节 tie/slur：同一系统内相邻小节的 staff 图拼起来补检跨越边界的弧，结果追加到
-// 右侧（tie_in 所在）小节的 connectors；from_head/to_head 只填本小节能索引的一端，
-// 另一端为 -1。相邻对显式传入：crops 与 symbols 必须同序同长，只补 (i, i+1) 对；
-// 每格独立读图后调用一次，不改变小节内已检出的 connector。read_staff_cells 已负责调用。
-void complete_cross_measure_connectors(std::span<const skeleton::MeasureCrop> crops,
+// 跨小节 tie/slur：相邻小节 staff 图拼回一张补检跨边界弧，追加到右侧（tie_in 所在）小节；
+// from_head/to_head 只填本小节能索引的一端，另一端 -1。neighbors[i] 是 (crops[i], crops[i+1])
+// 的 MeasureNeighbor（通常长度 = crops.size()-1）；只补 (i, i+1) 对，read_staff_cells 已调用。
+void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> crops,
+                                       std::span<const skeleton::MeasureNeighbor> neighbors,
                                        std::span<StaffSymbols> symbols);
 
 // 每类休止的结构签名；单位 deg / deg^2。默认值只作初值，最终由 P+gallery 标定。
@@ -589,7 +589,7 @@ struct RestOptions {
 
 // 读一个显示格的五线谱休止。输入非法 -> E_MEASURE_FAILED；tab.abstain 非空时放弃 TAB 闸
 // （不返回整格 Abstain），仍按结构信号读；单个候选判不准只进 evidence，不猜。
-Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData& tab,
+Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureData& tab,
                             const RestOptions& options, const StaffSymbols* symbols = nullptr);
 
 // 算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖；
@@ -655,11 +655,9 @@ Result<RestOptions> load_rest_options(const common::Json& config);
 // tab_lines 弦数与 context.strings 不匹配 -> abstain；整格不可扫 -> abstain（带原因码）；
 // 单个数字块判不准只进 evidence（原因码），不猜品位。
 //
-// 层间输入契约（重要）：read_measure 只允许消费小节级信息——
-//   crop.image（小节裁片段）、crop.tab_lines（相对裁片左上角）、crop.deg、crop.index；
-//   crop.staff_lines 不再使用（节奏层移出本层）。不得读取 crop.box / crop.page /
-//   crop.system / crop.printed / crop.multi_rest_count / crop.header_clipped。
-Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop, const MeasureContext& context,
+// 输入契约（A12-2）：read_measure 只收 skeleton::MeasureInput（image 由 tab_image/tab_local_box/
+// image 选择、tab_lines、slide_margin_*、deg、index）；不读 staff_lines 与页面/全局字段。
+Result<MeasureData> read_measure(const skeleton::MeasureInput& crop, const MeasureContext& context,
                                  const ReadOptions& options);
 
 // A2：失败项（整格/子步骤），不静默丢。stage = measure（TAB 整格失败）/ rests / audit /
@@ -683,11 +681,8 @@ enum class CellAuditState {
     kFailed,
 };
 
-// 单格完整结果：TAB / 休止 / 残差审计同属一个显示格，放在同一个容器元素内，
-// 由 cells 的结构保证三者对齐，不再维护三个靠下标平行的 vector。
-// 三个子结果都可空：某子步骤没有产出该格结果时为空（如单格 TAB 读失败、
-// 多小节休止格按契约不读休止）；整格失败仍在 cells 中占位并带 failures。同一 cell 内
-// 三份数据的 index 必须一致；index() 是单格 index 的唯一读取入口。
+// 单格完整结果：TAB/休止/残差审计同属一个显示格，放在同一容器元素内由 cells 结构对齐。
+// 子结果可空（未产出该格结果）；整格失败仍在 cells 占位并带 failures；index() 是唯一入口。
 struct MeasureCell {
     std::optional<MeasureData> measure;
     std::optional<RestData> rests;
@@ -723,10 +718,9 @@ struct MeasureResult {
     std::vector<MeasureCell> cells;
 };
 
-// A2 阶段汇总（单源）：measure.json.summary 的 TAB 口径与 CLI measure.done 的完整摘要
-// 共用这一份计数。cells/columns/notes/abstained 与旧 detail::summarize 同口径（只统计有
-// TAB 子结果的格）；rests=休止总数；failures=TAB 整格失败数（stage=measure）；
-// audit_warnings=有 audit 的 cell 的 warnings 数之和（含 audit_skipped_multi_rest）。
+// A2 阶段汇总（单源）：measure.json.summary 的 TAB 口径与 CLI measure.done 的完整摘要共用。
+// cells/columns/notes/abstained 同旧 detail::summarize；rests=休止总数；failures=TAB 整格失败数；
+// audit_warnings=有 audit 的 cell 的 warnings 和（含 audit_skipped_multi_rest）。
 struct MeasureSummary {
     int cells{0};
     int columns{0};
@@ -742,9 +736,8 @@ MeasureSummary summarize(const MeasureResult& result);
 // 空数组（无失败）时调用方不写该字段，保持旧 JSON 字节。
 common::Json cell_failures_json(const MeasureResult& result);
 
-// A2/A4 过渡：每显示格的显式输入投影（调用方按 skeleton.measures 同序提供），让 measure
-// 层不直接读 view-only 的 time_* 与 multi_rest_count。A4 收窄 MeasureCrop 后改由 skeleton
-// 统一导出。time_* 只透传到 MeasureData.time；multi_rest_count>1 时按多小节休止格处理。
+// A2/A12-2 阶段显式输入：time_* 只透传到 MeasureData.time；multi_rest_count>1 按多小节
+// 休止格处理。调用方按 skeleton.measures 同序提供，measure 层不直接读 view-only 字段。
 struct MeasureCellInput {
     int time_beats{0};
     int time_beat_type{0};
@@ -761,10 +754,8 @@ struct MeasureCellsOptions {
 };
 
 // A2 阶段编排：读 skeleton 全部显示格（TAB→休止→审计）。多小节休止/无 TAB（string_count<=0
-// 时 tab_row_missing）/audit 调度都在层内完成；cells 与 skeleton.measures 一一对应且同序，
-// 整格失败进 cells[].failures（不丢格、不阻断其余格）。inputs 为空=全部单小节且 time=0，
-// 否则必须与 measures 同长。staff 符号按 index 供 rests/audit 使用（缺省按空符号）。
-// 逐格内部并行、结果按 index 回填（AIAOMR_THREADS=1 串行）；输出确定。
+// 时 tab_row_missing）/audit 调度在层内完成；cells 与 skeleton.measures 同序，整格失败进
+// cells[].failures；inputs 为空=全部单小节且 time=0，非空须同长；staff 符号按 index 供使用。
 Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleton,
                                          std::span<const MeasureCellInput> inputs,
                                          const MeasureCellsOptions& options,
@@ -778,12 +769,11 @@ struct StaffReadResult {
     std::vector<double> cell_ms;
 };
 
-// A2 阶段编排：多小节休止格跳过（不读图、不记耗时），逐格失败记 failures 并向该格
-// symbols.warnings 追加 staff_symbols_failed（不阻断整曲）；staff 行选择由 read_staff_symbols
-// 按 crop.rows 完成；最后按显式相邻对 complete_cross_measure_connectors(crops, symbols)
-// 补跨小节 tie/slur。inputs 为空=全部单小节，否则必须与 crops 同长；返回 Error 仅表示
-// 调用方投影长度不匹配。
-Result<StaffReadResult> read_staff_cells(std::span<const skeleton::MeasureCrop> crops,
+// A12-2 阶段编排：入参 skeleton + cell inputs；层内投影 MeasureInput/MeasureNeighbor 后只把
+// 值类型传给 reader 与 complete_cross_measure_connectors。多小节休止跳过；逐格失败记 failures
+// 并追加 staff_symbols_failed warning；staff 行选择按 input.rows；最后补跨小节 tie/slur。
+// inputs 为空=全部单小节，非空须与 skeleton.measures 同长；Error 仅表示长度不匹配。
+Result<StaffReadResult> read_staff_cells(const skeleton::SkeletonResult& skeleton,
                                          std::span<const MeasureCellInput> inputs = {},
                                          const StaffSymbolOptions& options = {});
 
@@ -820,9 +810,8 @@ common::Result<void> dump_staff(const std::vector<StaffSymbols>& symbols,
 common::Result<void> dump_rests(const MeasureResult& result, const common::DumpOptions& options,
                                 std::string_view variant = "structure_only");
 
-// 残差审计序列化：单格对象（无 schema_version，供测试/嵌套使用）与聚合版
-// audit.json（schema_version=1，从 cells 取 audit 子结果、按 index 稳定排序）。
-// P2-8 起不再输出 candidates 兼容字段与 site_*/attachment_*/clipped_rate/by_label/suppressed_by。
+// 残差审计序列化：单格对象（无 schema_version）与聚合 audit.json（schema_version=1，按 index
+// 稳定排序）；不再输出 candidates/site_*/attachment_*/clipped_rate/by_label/suppressed_by。
 common::Json to_json(const CoverageAudit& audit);
 common::Json to_json_audits(const MeasureResult& result);
 

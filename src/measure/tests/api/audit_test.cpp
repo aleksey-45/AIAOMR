@@ -29,7 +29,7 @@ namespace detail = aiaomr::measure::detail;
 namespace {
 
 struct Fixture {
-    std::vector<skeleton::MeasureCrop> crops;
+    std::vector<skeleton::MeasureInput> crops;
     std::map<int, std::size_t> by_index;  // display index -> crops 下标
     int strings{0};
 };
@@ -50,21 +50,17 @@ bool load_fixture(const fs::path& root, Fixture& fixture) {
         systems[system.at("index").get<int>()] = &system;
     }
     for (const auto& item : data.at("measures")) {
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = item.at("index").get<int>();
         crop.deg = item.at("deg").get<float>();
-        crop.page = item.at("page").get<int>();
-        crop.system = item.at("system").get<int>();
         crop.multi_rest_count = item.at("multi_rest_count").get<int>();
-        if (item.contains("header_clipped")) {
-            crop.header_clipped = item.at("header_clipped").get<bool>();
-        }
+        const int system = item.at("system").get<int>();
         const auto box = item.at("box");
         crop.box = common::Rect{box[0].get<int>(), box[1].get<int>(),
                                 box[2].get<int>() - box[0].get<int>(),
                                 box[3].get<int>() - box[1].get<int>()};
         // 审计在完整 crop.image 上跑：行线统一换成 crop.image 坐标，不设子图 offset。
-        const auto system_it = systems.find(crop.system);
+        const auto system_it = systems.find(system);
         if (system_it != systems.end()) {
             for (const auto& row : system_it->second->at("rows")) {
                 const std::string kind = row.at("kind").get<std::string>();
@@ -99,7 +95,7 @@ bool env_set(const char* name) {
     return value != nullptr && *value != '\0';
 }
 
-measure::CoverageAudit audit_cell(const skeleton::MeasureCrop& crop) {
+measure::CoverageAudit audit_cell(const skeleton::MeasureInput& crop) {
     measure::MeasureData data;
     data.index = crop.index;
     measure::RestData rests;
@@ -156,7 +152,7 @@ TEST_CASE("audit: P 单元真实检出后 unexplained 低", "[measure][audit][fi
     measure::StaffSymbolOptions symbol_options;
     int checked = 0;
     double rate_sum = 0.0;
-    for (const skeleton::MeasureCrop& crop : fixture.crops) {
+    for (const skeleton::MeasureInput& crop : fixture.crops) {
         if (checked >= 8) {
             break;
         }
@@ -258,7 +254,7 @@ TEST_CASE("audit: audit.json 只输出覆盖率/警告，不含已删除的 site
 
 TEST_CASE("audit: 归一化指标公式与除零安全", "[measure][audit][fixture]") {
     // 空图：所有指标为 0 且不崩溃（除零安全）。
-    skeleton::MeasureCrop empty_crop;
+    skeleton::MeasureInput empty_crop;
     empty_crop.index = 11;
     empty_crop.deg = 20.0f;
     empty_crop.image = common::Image{};
@@ -316,7 +312,7 @@ TEST_CASE("audit: rejected evidence 不进 mask，清除后指标不变（night_
         if (it == fixture.by_index.end()) {
             continue;
         }
-        const skeleton::MeasureCrop& crop = fixture.crops[it->second];
+        const skeleton::MeasureInput& crop = fixture.crops[it->second];
         measure::MeasureContext context;
         context.strings = fixture.strings;
         const auto data = measure::read_measure(crop, context, read_options);
@@ -363,7 +359,7 @@ TEST_CASE("audit: rejected evidence 不进 mask，清除后指标不变（night_
 }
 
 TEST_CASE("audit: 序列化稳定、空图不崩溃", "[measure][audit]") {
-    skeleton::MeasureCrop crop;
+    skeleton::MeasureInput crop;
     crop.index = 7;
     crop.deg = 20.0f;
     crop.image = common::Image{};

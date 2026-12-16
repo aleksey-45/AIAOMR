@@ -116,7 +116,7 @@ void synthesize_dangling_beam_stems(const cv::Mat& ink, double deg,
 
 } // namespace
 
-void read_stems_and_marks(const skeleton::MeasureCrop& crop, double deg,
+void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
                           const StaffSymbolOptions& options, const StaffInk& ink,
                           StaffSymbols& result) {
     const cv::Mat& ink_full = ink.ink_full;

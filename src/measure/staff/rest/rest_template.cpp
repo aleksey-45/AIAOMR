@@ -186,7 +186,7 @@ bool same_place_rest(const StaffRest& templated, const StaffRest& existing) {
 
 }  // namespace
 
-std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureCrop& crop,
+std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& crop,
                                                 const StaffSymbols* symbols,
                                                 std::vector<DecisionTrace>* trace) {
     std::vector<TemplatedRest> rests;
@@ -289,7 +289,7 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureCrop& cro
     return rests;
 }
 
-void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureCrop& crop,
+void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
                           const StaffSymbols* symbols, std::vector<DecisionTrace>* trace) {
     std::vector<DecisionTrace> local_trace;
     std::vector<DecisionTrace>* sink = trace != nullptr ? trace : &local_trace;

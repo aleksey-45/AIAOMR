@@ -288,7 +288,7 @@ void build_symbol_shape(const StaffSymbols& symbols, const RestData& rests, cons
     }
 }
 
-void build_header_mask(const skeleton::MeasureCrop& crop, cv::Mat& header) {
+void build_header_mask(const skeleton::MeasureInput& crop, cv::Mat& header) {
     // L0 页面结构：skeleton 已知的 signature/time 排除区 + number 行（号行）整条带。
     for (const Rect& exclusion : crop.glyph_exclusions) {
         fill_rect(header, exclusion, 0);
@@ -365,7 +365,7 @@ cv::Mat image_to_bgr(const common::Image& image) {
     return color;
 }
 
-AuditMasks build_audit_masks(const skeleton::MeasureCrop& crop, const MeasureData& data,
+AuditMasks build_audit_masks(const skeleton::MeasureInput& crop, const MeasureData& data,
                              const RestData& rests, const StaffSymbols& symbols,
                              const CropFrame& frame, const cv::Mat& bgr, const cv::Mat& ink,
                              double deg) {

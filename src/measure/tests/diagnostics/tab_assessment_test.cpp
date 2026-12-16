@@ -140,7 +140,8 @@ TEST_CASE("measure diagnostics: P 三曲 + V 三曲真实页 TAB 统计（env �
         for (const skeleton::MeasureCrop& crop : skeleton.measures) {
             measure::MeasureContext context;
             context.strings = skeleton.meta.string_count;
-            const auto data = measure::read_measure(crop, context, measure::ReadOptions{});
+            const auto data = measure::read_measure(skeleton::measure_crop_input(crop), context,
+                                                    measure::ReadOptions{});
             REQUIRE(data.ok());
             ++cells;
             columns += static_cast<int>(data.value().columns.size());

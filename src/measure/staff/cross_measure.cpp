@@ -9,7 +9,7 @@
 
 #include <opencv2/core.hpp>
 
-#include "../api/internal.hpp"
+#include "../internal.hpp"
 #include "staff_common.hpp"
 #include "marks/connector_scan.hpp"
 #include "symbols/internal.hpp"
@@ -120,9 +120,8 @@ void append_shifted_flags(const std::vector<FlagMark>& source, int dx, int dy,
     }
 }
 
-bool adjacent(const skeleton::MeasureCrop& left, const skeleton::MeasureCrop& right) {
-    // A4：相邻对几何由 skeleton 显式投影（measure 不直接读 page/system/box）。
-    const skeleton::MeasureNeighbor neighbor = skeleton::measure_neighbor(left, right);
+bool adjacent(const skeleton::MeasureInput& left, const skeleton::MeasureNeighbor& neighbor) {
+    // A12-2：相邻对几何由调用方显式投影传入；left.deg 只用于换算容差。
     if (!neighbor.same_system) {
         return false;
     }
@@ -146,19 +145,21 @@ bool crosses_boundary(const ConnectorMark& connector, std::size_t left_heads) {
 
 } // namespace
 
-void complete_cross_measure_connectors(std::span<const skeleton::MeasureCrop> crops,
+void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> crops,
+                                       std::span<const skeleton::MeasureNeighbor> neighbors,
                                        std::span<StaffSymbols> symbols) {
     const std::size_t count = std::min(crops.size(), symbols.size());
     if (count < 2) {
         return;
     }
+    const std::size_t pair_count = std::min(count, neighbors.size() + 1);
     StaffSymbolOptions options;
     // 跨小节弧的跨度包含两格首尾音符，常大于单格内的 max_span；只给这条补检放宽。
     options.connectors.max_span_deg = kCrossMaxSpanDeg;
-    for (std::size_t index = 0; index + 1 < count; ++index) {
-        const skeleton::MeasureCrop& left_crop = crops[index];
-        const skeleton::MeasureCrop& right_crop = crops[index + 1];
-        if (!adjacent(left_crop, right_crop) || symbols[index].noteheads.empty() ||
+    for (std::size_t index = 0; index + 1 < pair_count; ++index) {
+        const skeleton::MeasureInput& left_crop = crops[index];
+        const skeleton::MeasureInput& right_crop = crops[index + 1];
+        if (!adjacent(left_crop, neighbors[index]) || symbols[index].noteheads.empty() ||
             symbols[index + 1].noteheads.empty()) {
             continue;
         }
@@ -204,7 +205,7 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureCrop> cr
         append_shifted_flags(symbols[index].flags, 0, left_top, &flags);
         append_shifted_flags(symbols[index + 1].flags, left_image.width, right_top, &flags);
 
-        skeleton::MeasureCrop temp = left_crop;
+        skeleton::MeasureInput temp = left_crop;
         temp.image = combined;
         temp.staff_image = combined;
         temp.tab_image = {};

@@ -41,7 +41,7 @@ std::string_view slide_kind_name(SlideKind kind) {
     return {};
 }
 
-Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop, const MeasureContext& context,
+Result<MeasureData> read_measure(const skeleton::MeasureInput& crop, const MeasureContext& context,
                                  const ReadOptions& options) {
     common::Image tab_scratch;
     const common::Image& image = detail::tab_input(crop, tab_scratch);

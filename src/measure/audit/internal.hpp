@@ -83,7 +83,7 @@ struct CropFrame {
 
 // 行线并入 crop.image 坐标：有 rows 时按 rows[].local_box.y 平移（收集全部同类行）；
 // 否则 fallback 到 crop.staff_lines/tab_lines 加 *_local_box.y。
-CropFrame resolve_crop_frame(const skeleton::MeasureCrop& crop);
+CropFrame resolve_crop_frame(const skeleton::MeasureInput& crop);
 
 // 已检出、且属于 TAB 内容的证据（数字/连音/闷音/滑音）；语义表与 evidence_semantics.hpp 同源。
 inline bool is_tab_content_evidence(const Evidence& evidence) {
@@ -100,7 +100,7 @@ struct CoverageStats {
 cv::Mat image_to_bgr(const common::Image& image);
 
 // 四通道 mask 构建（含 L1：TAB evidence 与同列 ink 连通域并入 symbol_shape）。
-AuditMasks build_audit_masks(const skeleton::MeasureCrop& crop, const MeasureData& data,
+AuditMasks build_audit_masks(const skeleton::MeasureInput& crop, const MeasureData& data,
                              const RestData& rests, const StaffSymbols& symbols,
                              const CropFrame& frame, const cv::Mat& bgr, const cv::Mat& ink,
                              double deg);

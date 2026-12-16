@@ -367,7 +367,8 @@ TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻
     for (const skeleton::MeasureCrop& crop : crops) {
         inputs.push_back(input_of(crop));
     }
-    const auto read = measure::read_staff_cells(crops, inputs);
+    const skeleton::SkeletonResult skeleton = make_skeleton(4, std::move(crops));
+    const auto read = measure::read_staff_cells(skeleton, inputs);
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 3);
@@ -388,12 +389,12 @@ TEST_CASE("A2 read_staff_cells: 多小节跳过、整格失败记 warning 不阻
     CHECK(stage.cell_ms.size() == 2); // 多小节不记耗时；失败与成功都读了图
 
     // 空投影=全部单小节：多小节格被当单小节读图并显式失败（不静默）。
-    const auto defaults = measure::read_staff_cells(crops, {});
+    const auto defaults = measure::read_staff_cells(skeleton, {});
     REQUIRE(defaults.ok());
     CHECK(defaults.value().failures.size() == 2);
 
     const std::vector<measure::MeasureCellInput> wrong(2);
-    const auto bad = measure::read_staff_cells(crops, wrong);
+    const auto bad = measure::read_staff_cells(skeleton, wrong);
     REQUIRE_FALSE(bad.ok());
     CHECK(bad.error().code == common::ErrorCode::kMeasureFailed);
     CHECK(bad.error().message.find("inputs size") != std::string::npos);
@@ -441,8 +442,8 @@ TEST_CASE("A2 read_staff_cells: staff 行选择按 rows 逐行读并合并（非
     crop.staff_image = common::crop_region(image, crop.rows[1].local_box);
 
     const std::vector<measure::MeasureCellInput> inputs = {input_of(crop)};
-    const std::vector<skeleton::MeasureCrop> crops = {crop};
-    const auto read = measure::read_staff_cells(crops, inputs);
+    const skeleton::SkeletonResult skeleton = make_skeleton(4, {crop});
+    const auto read = measure::read_staff_cells(skeleton, inputs);
     REQUIRE(read.ok());
     const measure::StaffReadResult& stage = read.value();
     REQUIRE(stage.symbols.size() == 1);

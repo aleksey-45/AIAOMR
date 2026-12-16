@@ -22,7 +22,7 @@
 
 namespace aiaomr::measure {
 
-Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
+Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureInput& crop,
                                         const StaffSymbolOptions& options) {
     common::Image staff_scratch;
     const common::Image& image = detail::staff_input(crop, staff_scratch);

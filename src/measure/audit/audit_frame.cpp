@@ -12,7 +12,7 @@ using common::Rect;
 
 // 行线并入 crop.image 坐标：有 rows 时按 rows[].local_box.y 平移并收集全部同类行
 // （多行 staff/tab 都要进 hard mask）；否则 fallback 到 *_lines 加对应 local_box.y。
-std::vector<float> lines_in_crop(const skeleton::MeasureCrop& crop,
+std::vector<float> lines_in_crop(const skeleton::MeasureInput& crop,
                                  const std::vector<float>& direct, skeleton::RowKind wanted,
                                  const std::optional<Rect>& local_box) {
     std::vector<float> lines;
@@ -36,7 +36,7 @@ std::vector<float> lines_in_crop(const skeleton::MeasureCrop& crop,
 
 } // namespace
 
-CropFrame resolve_crop_frame(const skeleton::MeasureCrop& crop) {
+CropFrame resolve_crop_frame(const skeleton::MeasureInput& crop) {
     const std::optional<Rect> staff_local =
         crop.staff_local_box.empty() ? std::nullopt : std::optional<Rect>(crop.staff_local_box);
     const std::optional<Rect> tab_local =

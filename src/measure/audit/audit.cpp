@@ -27,7 +27,7 @@
 
 namespace aiaomr::measure {
 
-Result<CoverageAudit> audit_measure(const skeleton::MeasureCrop& crop, const MeasureData& data,
+Result<CoverageAudit> audit_measure(const skeleton::MeasureInput& crop, const MeasureData& data,
                                     const RestData& rests, const StaffSymbols& symbols,
                                     const AuditOptions& options) {
     CoverageAudit audit;

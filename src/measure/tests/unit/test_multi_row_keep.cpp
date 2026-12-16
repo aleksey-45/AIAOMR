@@ -22,7 +22,7 @@ namespace skeleton = aiaomr::skeleton;
 namespace {
 
 struct CellFixture {
-    skeleton::MeasureCrop crop;
+    skeleton::MeasureInput crop;
     bool ok{false};
 };
 
@@ -41,7 +41,7 @@ CellFixture load_cell(const fs::path& unit_dir, int index) {
         if (item.at("index").get<int>() != index) {
             continue;
         }
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = index;
         crop.deg = item.at("deg").get<float>();
         const auto box = item.at("box");
@@ -75,9 +75,9 @@ CellFixture load_cell(const fs::path& unit_dir, int index) {
 }
 
 // 两行指向同一真实裁片区（fixture 级等价多行）；keep=false 时 row.image 为空。
-skeleton::MeasureCrop make_multi_row(const skeleton::MeasureCrop& base, const common::Rect& local,
-                                     int row_count, bool keep_images) {
-    skeleton::MeasureCrop multi;
+skeleton::MeasureInput make_multi_row(const skeleton::MeasureInput& base, const common::Rect& local,
+                                      int row_count, bool keep_images) {
+    skeleton::MeasureInput multi;
     multi.index = base.index;
     multi.deg = base.deg;
     multi.image = base.image;
@@ -117,19 +117,19 @@ TEST_CASE("multi-row keep=false: read_staff_symbols 按 local_box 现裁并合�
         common::decode_image(unit_dir / "dump" / "skeleton" / "measure_3.staff.png");
     REQUIRE(staff_png.ok());
     // 真实 staff 子图与谱线位（staff_local_box.y=0，行线相对 staff 图）。
-    skeleton::MeasureCrop base = cell.crop;
+    skeleton::MeasureInput base = cell.crop;
     base.image = staff_png.value();
     REQUIRE(base.staff_lines.size() >= 2);
     const common::Rect local{12, 0, base.image.width - 12, base.image.height};
     // 基线：同一 local_box 裁出的单行 staff 图。
-    skeleton::MeasureCrop baseline;
+    skeleton::MeasureInput baseline;
     baseline.index = base.index;
     baseline.deg = base.deg;
     baseline.image = common::crop_region(base.image, local);
     baseline.staff_lines = base.staff_lines;
 
-    const skeleton::MeasureCrop keep_false = make_multi_row(base, local, 2, false);
-    const skeleton::MeasureCrop keep_true = make_multi_row(base, local, 2, true);
+    const skeleton::MeasureInput keep_false = make_multi_row(base, local, 2, false);
+    const skeleton::MeasureInput keep_true = make_multi_row(base, local, 2, true);
     REQUIRE(keep_false.rows.size() == 2);
     REQUIRE(keep_false.rows[0].image.empty());
     REQUIRE_FALSE(keep_true.rows[0].image.empty());
@@ -169,18 +169,18 @@ TEST_CASE("multi-row keep=false: read_rests 按 local_box 现裁并合并，与 
     }
     CellFixture cell = load_cell(fs::path(env) / "P" / "kletka", 1);
     REQUIRE(cell.ok);
-    skeleton::MeasureCrop base = cell.crop;
+    skeleton::MeasureInput base = cell.crop;
     REQUIRE(base.staff_lines.size() >= 2);
     const common::Rect local{12, 0, base.image.width - 12, base.image.height};
 
-    skeleton::MeasureCrop baseline;
+    skeleton::MeasureInput baseline;
     baseline.index = base.index;
     baseline.deg = base.deg;
     baseline.image = common::crop_region(base.image, local);
     baseline.staff_lines = base.staff_lines;
 
-    const skeleton::MeasureCrop keep_false = make_multi_row(base, local, 2, false);
-    const skeleton::MeasureCrop keep_true = make_multi_row(base, local, 2, true);
+    const skeleton::MeasureInput keep_false = make_multi_row(base, local, 2, false);
+    const skeleton::MeasureInput keep_true = make_multi_row(base, local, 2, true);
     REQUIRE(keep_false.rows[0].image.empty());
     REQUIRE_FALSE(keep_true.rows[0].image.empty());
 
@@ -239,8 +239,8 @@ common::Image make_multi_bar_image(int bar_x0, int bar_x1) {
     return image;
 }
 
-skeleton::MeasureCrop make_multi_bar_crop(int bar_x0, int bar_x1, bool with_content_box) {
-    skeleton::MeasureCrop crop;
+skeleton::MeasureInput make_multi_bar_crop(int bar_x0, int bar_x1, bool with_content_box) {
+    skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = 20.0f;
     crop.image = make_multi_bar_image(bar_x0, bar_x1);

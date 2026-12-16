@@ -71,7 +71,7 @@ TEST_CASE("read_measure: 0/1 条 TAB 线返回错误且不崩溃", "[measure][ta
     const std::vector<std::vector<float>> too_few = {std::vector<float>{},
                                                      std::vector<float>{49.0f}};
     for (const std::vector<float>& lines : too_few) {
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = 1;
         crop.deg = 20.0f;
         crop.image = white_image(120, 120);
@@ -83,7 +83,7 @@ TEST_CASE("read_measure: 0/1 条 TAB 线返回错误且不崩溃", "[measure][ta
     }
 
     // 两条线 + 空白裁片：不崩，走既有 blank_crop 弃权路径。
-    skeleton::MeasureCrop crop;
+    skeleton::MeasureInput crop;
     crop.index = 2;
     crop.deg = 20.0f;
     crop.image = white_image(120, 120);

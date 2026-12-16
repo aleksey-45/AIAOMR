@@ -78,7 +78,8 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
         INFO("bar " << index);
         const skeleton::MeasureCrop* crop = find_crop(result, index);
         REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(*crop, measure::StaffSymbolOptions{});
+        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
+                                                      measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().noteheads.size() == 1);
         CHECK(hollow_count(read.value()) == 1);
@@ -86,7 +87,8 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
     {
         const skeleton::MeasureCrop* crop = find_crop(result, 3);
         REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(*crop, measure::StaffSymbolOptions{});
+        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
+                                                      measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         CHECK(read.value().noteheads.size() == 2);
         CHECK(hollow_count(read.value()) == 2);
@@ -98,7 +100,8 @@ TEST_CASE("staff_gallery detect: 高音符尾湾不被收成 hollow 假符头，
         INFO("bar " << index);
         const skeleton::MeasureCrop* crop = find_crop(result, index);
         REQUIRE(crop != nullptr);
-        const auto read = measure::read_staff_symbols(*crop, measure::StaffSymbolOptions{});
+        const auto read = measure::read_staff_symbols(skeleton::measure_crop_input(*crop),
+                                                      measure::StaffSymbolOptions{});
         REQUIRE(read.ok());
         const measure::StaffSymbols& symbols = read.value();
         CHECK(symbols.noteheads.size() == 4);

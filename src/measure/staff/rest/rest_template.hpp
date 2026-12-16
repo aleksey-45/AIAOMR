@@ -24,13 +24,13 @@ struct TemplatedRest {
     StaffRest rest;
     std::vector<int> trace_indexes; // 归属该休止的 trace 下标（只观测；全量合并后回填 accepted）
 };
-std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureCrop& crop,
+std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& crop,
                                                 const StaffSymbols* symbols,
                                                 std::vector<DecisionTrace>* trace);
 
 // 把模板找到的四/八分并入 rests：同位置同类型替换、同位置其它类型不重复添加，
 // 全/二与其它结构法结果保持原样。替换/阻断另写 override trace（B6 只观测）。
-void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureCrop& crop,
+void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
                           const StaffSymbols* symbols, std::vector<DecisionTrace>* trace);
 
 }  // namespace aiaomr::measure::detail::rest

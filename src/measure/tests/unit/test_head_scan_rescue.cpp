@@ -82,8 +82,8 @@ void draw_staff(common::Image& image, int top = kStaffTop) {
     }
 }
 
-skeleton::MeasureCrop make_crop(common::Image image, int top = kStaffTop) {
-    skeleton::MeasureCrop crop;
+skeleton::MeasureInput make_crop(common::Image image, int top = kStaffTop) {
+    skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
     crop.image = std::move(image);
@@ -153,7 +153,7 @@ TEST_CASE("head scan: 离谱线 2.65deg 的高音按 off_staff_max_gap 放行",
             plot(image, static_cast<int>(cx) + 6 + dx, y);
         }
     }
-    skeleton::MeasureCrop crop = make_crop(std::move(image), top);
+    skeleton::MeasureInput crop = make_crop(std::move(image), top);
 
     measure::StaffSymbolOptions loose;
     loose.noteheads.off_staff_max_gap_deg = 4.0;
@@ -288,7 +288,7 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
 TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 证据",
           "[measure][staff][rescue][evidence]") {
     // 两个同位置救援候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
-    skeleton::MeasureCrop crop;
+    skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
     crop.image = blank_image();
@@ -353,7 +353,7 @@ void fill_ink(cv::Mat& ink, int x0, int y0, int width, int height) {
 
 TEST_CASE("head scan: 顶缘梁残片按 deg 距离过滤（旧 0.20*height 比例会漏）",
           "[measure][staff][topedge]") {
-    skeleton::MeasureCrop crop;
+    skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
     crop.image = blank_image(); // 280x190；旧门 0.20*190=38px，新门 3.3*20=66px
@@ -378,7 +378,7 @@ TEST_CASE("head scan: 顶缘梁残片按 deg 距离过滤（旧 0.20*height 比�
 
 TEST_CASE("head scan: 顶缘 deg 门不误杀近顶真实高音与远离顶缘的扁形", "[measure][staff][topedge]") {
     SECTION("谱表上方第一个加线的真实高音（高 1.1deg）保留") {
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = 1;
         crop.deg = static_cast<float>(kDeg);
         crop.image = blank_image();
@@ -399,7 +399,7 @@ TEST_CASE("head scan: 顶缘 deg 门不误杀近顶真实高音与远离顶缘�
         }
     }
     SECTION("谱表上方但远离裁片顶（4.15deg）的扁形不被顶缘门过滤") {
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = 1;
         crop.deg = static_cast<float>(kDeg);
         crop.image = blank_image(240);

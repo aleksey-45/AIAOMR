@@ -34,8 +34,8 @@ measure::Evidence evidence(const char* kind, common::Rect box) {
     return item;
 }
 
-skeleton::MeasureCrop tiny_crop() {
-    skeleton::MeasureCrop crop;
+skeleton::MeasureInput tiny_crop() {
+    skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = 20.0f;
     return crop;
@@ -45,7 +45,7 @@ skeleton::MeasureCrop tiny_crop() {
 
 TEST_CASE("audit evidence: rejected 不进 symbol mask、accepted notehead_score 进",
           "[measure][audit][evidence]") {
-    skeleton::MeasureCrop crop = tiny_crop();
+    skeleton::MeasureInput crop = tiny_crop();
     // 单行 staff 偏移：accepted symbol evidence 在 staff 子图帧，需加 offset 一次。
     crop.staff_local_box = common::Rect{10, 6, 100, 60};
     measure::MeasureData data;
@@ -105,7 +105,7 @@ TEST_CASE("audit evidence: rejected 不进 symbol mask、accepted notehead_score
 
 TEST_CASE("audit masks/count: slides/accidentals/dots 进 mask 且 detected 计数同源",
           "[measure][audit][evidence][frame]") {
-    skeleton::MeasureCrop crop = tiny_crop();
+    skeleton::MeasureInput crop = tiny_crop();
     measure::MeasureData data;
     measure::RestData rests;
     measure::StaffSymbols symbols;
@@ -170,7 +170,7 @@ TEST_CASE("audit masks/count: slides/accidentals/dots 进 mask 且 detected 计�
 
 TEST_CASE("audit frame: 单行 staff 只加一次 offset，rests/TAB 按各自帧",
           "[measure][audit][frame]") {
-    skeleton::MeasureCrop crop = tiny_crop();
+    skeleton::MeasureInput crop = tiny_crop();
     crop.staff_local_box = common::Rect{10, 7, 120, 70};
     crop.tab_local_box = common::Rect{5, 40, 110, 40};
     crop.staff_lines = {20.0f, 30.0f, 40.0f, 50.0f, 60.0f};
@@ -219,7 +219,7 @@ TEST_CASE("audit frame: 单行 staff 只加一次 offset，rests/TAB 按各自�
 
 TEST_CASE("audit frame: 多行合并 symbols/rests 已在 crop.image 帧，不应再加 offset",
           "[measure][audit][frame]") {
-    skeleton::MeasureCrop crop = tiny_crop();
+    skeleton::MeasureInput crop = tiny_crop();
     crop.staff_local_box = common::Rect{10, 7, 120, 70};
     skeleton::MeasureRow row0;
     row0.kind = skeleton::RowKind::kStaff;
@@ -232,7 +232,7 @@ TEST_CASE("audit frame: 多行合并 symbols/rests 已在 crop.image 帧，不�
     crop.rows = {row0, row1};
     crop.staff_lines = {5.0f, 10.0f, 15.0f, 20.0f, 25.0f};
     // 仅 1 个可读 staff 行（单行 rows）仍走 staff 帧；>1 才合并到 crop.frame。
-    skeleton::MeasureCrop single_rows = tiny_crop();
+    skeleton::MeasureInput single_rows = tiny_crop();
     single_rows.staff_local_box = row0.local_box;
     single_rows.rows = {row0};
     const detail::CropFrame single_frame = detail::resolve_crop_frame(single_rows);

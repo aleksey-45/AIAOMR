@@ -15,7 +15,7 @@ namespace aiaomr::measure::detail {
 // 坐标系：裁片左上角原点、像素；x 向右、y 向下（同 common::Image）。
 // 单位：所有几何长度阈值以 TAB 弦距（相邻 TAB 弦线中位间距，裁片像素）为单位；
 // x_ratio = 列中心 x / 裁片宽（0..1）。线位是 skeleton 换算到裁片坐标的 float y。
-// 输入契约：内部函数只收小节图 + 相对 TAB 线位，不收 skeleton::MeasureCrop/整页/全局结构。
+// 输入契约：内部函数只收 skeleton::MeasureInput（或局部图/线位），不收整页/全局结构。
 enum class LineCheck {
     kOk,       // 线位可用
     kFatal,    // 裁片结构非法 -> E_MEASURE_FAILED
@@ -38,12 +38,12 @@ common::Result<void> write_result_json(const MeasureResult& result,
                                        const std::filesystem::path& path);
 
 // 子图按需裁切：skeleton 可以只留整格 image + box（SkeletonOptions.keep_crop_sub_images
-// = false）。这些 helper 在子图缺席时按 box 从 crop.image 现裁到 scratch，并返回引用；
+// = false）。这些 helper 在子图缺席时按 box 从 input.image 现裁到 scratch，并返回引用；
 // 线位（staff_lines/tab_lines/rows[].lines）本来就相对子图左上角，口径不变。
-const common::Image& staff_input(const skeleton::MeasureCrop& crop, common::Image& scratch);
-const common::Image& tab_input(const skeleton::MeasureCrop& crop, common::Image& scratch);
-const common::Image& row_input(const skeleton::MeasureCrop& crop,
-                               const skeleton::MeasureRow& row, common::Image& scratch);
+const common::Image& staff_input(const skeleton::MeasureInput& crop, common::Image& scratch);
+const common::Image& tab_input(const skeleton::MeasureInput& crop, common::Image& scratch);
+const common::Image& row_input(const skeleton::MeasureInput& crop, const skeleton::MeasureRow& row,
+                               common::Image& scratch);
 
 // 整曲汇总计数：cells=显示格数、columns=列数、notes=音数、abstained=弃权格数。
 struct ResultSummary {

@@ -26,8 +26,8 @@ struct ExpectedCell {
     std::map<std::string, int> rests;
 };
 
-std::vector<skeleton::MeasureCrop> load_crops_uncached(const fs::path& unit_dir) {
-    std::vector<skeleton::MeasureCrop> crops;
+std::vector<skeleton::MeasureInput> load_crops_uncached(const fs::path& unit_dir) {
+    std::vector<skeleton::MeasureInput> crops;
     const auto skeleton_json =
         common::parse_json_file(unit_dir / "dump" / "skeleton" / "skeleton.json");
     if (!skeleton_json) {
@@ -39,23 +39,22 @@ std::vector<skeleton::MeasureCrop> load_crops_uncached(const fs::path& unit_dir)
         systems[system.at("index").get<int>()] = &system;
     }
     for (const auto& measure : data.at("measures")) {
-        skeleton::MeasureCrop crop;
+        skeleton::MeasureInput crop;
         crop.index = measure.at("index").get<int>();
         crop.deg = measure.at("deg").get<float>();
-        crop.page = measure.at("page").get<int>();
-        crop.system = measure.at("system").get<int>();
         crop.multi_rest_count = measure.at("multi_rest_count").get<int>();
         crop.box = common::Rect{measure.at("box")[0].get<int>(), measure.at("box")[1].get<int>(),
                                 measure.at("box")[2].get<int>() - measure.at("box")[0].get<int>(),
                                 measure.at("box")[3].get<int>() - measure.at("box")[1].get<int>()};
-        const auto system_it = systems.find(crop.system);
+        common::Rect tab_box;
         if (measure.contains("tab_box")) {
-            crop.tab_box = common::Rect{
+            tab_box = common::Rect{
                 measure.at("tab_box")[0].get<int>() - crop.box.x,
                 measure.at("tab_box")[1].get<int>() - crop.box.y,
                 measure.at("tab_box")[2].get<int>() - measure.at("tab_box")[0].get<int>(),
                 measure.at("tab_box")[3].get<int>() - measure.at("tab_box")[1].get<int>()};
         }
+        const auto system_it = systems.find(measure.at("system").get<int>());
         // 行线位只从 systems[].rows 读（dump 不再复制首行 staff_lines/tab_lines）。
         for (const auto& row : system_it->second->at("rows")) {
             const std::string kind = row.at("kind").get<std::string>();
@@ -64,7 +63,7 @@ std::vector<skeleton::MeasureCrop> load_crops_uncached(const fs::path& unit_dir)
                     crop.staff_lines.push_back(line.get<float>() - static_cast<float>(crop.box.y));
                 }
             } else if (kind == "tab" && crop.tab_lines.empty()) {
-                const int tab_top = crop.tab_box.y > 0 ? crop.tab_box.y : 0;
+                const int tab_top = tab_box.y > 0 ? tab_box.y : 0;
                 for (const auto& line : row.at("lines")) {
                     crop.tab_lines.push_back(line.get<float>() - static_cast<float>(crop.box.y) -
                                              static_cast<float>(tab_top));
@@ -116,8 +115,8 @@ std::map<int, ExpectedCell> load_expected_uncached(const fs::path& unit_dir) {
 }
 
 // 同一 suite 里 5 个用例共享 fixture：裁片/期望只解码一次，staff 识别每格只跑一次。
-const std::vector<skeleton::MeasureCrop>& load_crops(const fs::path& unit_dir) {
-    static std::map<std::string, std::vector<skeleton::MeasureCrop>> cache;
+const std::vector<skeleton::MeasureInput>& load_crops(const fs::path& unit_dir) {
+    static std::map<std::string, std::vector<skeleton::MeasureInput>> cache;
     const std::string key = unit_dir.string();
     const auto found = cache.find(key);
     if (found != cache.end()) {
@@ -141,8 +140,8 @@ struct CachedSymbols {
     std::optional<common::Error> error;
 };
 
-const CachedSymbols& cached_symbols(const skeleton::MeasureCrop& crop) {
-    static std::map<const skeleton::MeasureCrop*, CachedSymbols> cache;
+const CachedSymbols& cached_symbols(const skeleton::MeasureInput& crop) {
+    static std::map<const skeleton::MeasureInput*, CachedSymbols> cache;
     const auto found = cache.find(&crop);
     if (found != cache.end()) {
         return found->second;
@@ -253,7 +252,7 @@ TEST_CASE("staff fixture: P+hanabi 真图骨架上的符头数和空心/实心",
             }
             const auto& expected = load_expected(unit.path());
             const auto& crops = load_crops(unit.path());
-            std::map<int, const skeleton::MeasureCrop*> by_index;
+            std::map<int, const skeleton::MeasureInput*> by_index;
             for (const auto& crop : crops) {
                 by_index[crop.index] = &crop;
             }
@@ -262,7 +261,7 @@ TEST_CASE("staff fixture: P+hanabi 真图骨架上的符头数和空心/实心",
                 if (crop_it == by_index.end()) {
                     continue;
                 }
-                const skeleton::MeasureCrop& crop = *crop_it->second;
+                const skeleton::MeasureInput& crop = *crop_it->second;
                 // 与 CLI staff 阶段一致：多小节休止格不参与符头/符干识别。
                 if (crop.multi_rest_count > 1) {
                     continue;
@@ -306,7 +305,7 @@ TEST_CASE("staff fixture: P+hanabi skeleton truth 的格数与多小节展开", 
             }
             const auto& expected = load_expected(unit.path());
             const auto& crops = load_crops(unit.path());
-            std::map<int, const skeleton::MeasureCrop*> by_index;
+            std::map<int, const skeleton::MeasureInput*> by_index;
             for (const auto& crop : crops) {
                 by_index[crop.index] = &crop;
             }
@@ -363,7 +362,7 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
         }
         const auto& expected = load_expected(unit.path());
         const auto& crops = load_crops(unit.path());
-        std::map<int, const skeleton::MeasureCrop*> by_index;
+        std::map<int, const skeleton::MeasureInput*> by_index;
         for (const auto& crop : crops) {
             by_index[crop.index] = &crop;
         }
@@ -386,7 +385,7 @@ TEST_CASE("staff fixture: P 真图骨架上的 TAB 列/音数与 rest 类型", "
             if (crop_it == by_index.end()) {
                 continue;
             }
-            const skeleton::MeasureCrop& crop = *crop_it->second;
+            const skeleton::MeasureInput& crop = *crop_it->second;
             if (crop.multi_rest_count > 1) {
                 continue;
             }

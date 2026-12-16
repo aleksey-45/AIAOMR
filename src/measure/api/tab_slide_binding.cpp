@@ -9,7 +9,7 @@ namespace {
 
 // M-79：把“本格 + 左右邻域”扩展图的检测结果并回本格结果。落在邻域条里的只接受仍贴着
 // 本格左/右缘的斜线（截断斜线），避免邻格内部滑线被误绑到本格 block（bar20 回归防护）。
-void merge_margin_slides(const skeleton::MeasureCrop& crop, const common::Image& image,
+void merge_margin_slides(const skeleton::MeasureInput& crop, const common::Image& image,
                          const TabScan& scan, const ReadOptions& options,
                          std::vector<TabSlide>& slides) {
     int left_width = 0;
@@ -64,7 +64,7 @@ void merge_margin_slides(const skeleton::MeasureCrop& crop, const common::Image&
 
 } // namespace
 
-TabSlideBinding detect_block_slides(const skeleton::MeasureCrop& crop, const common::Image& image,
+TabSlideBinding detect_block_slides(const skeleton::MeasureInput& crop, const common::Image& image,
                                     const TabScan& scan, const ReadOptions& options) {
     TabSlideBinding binding;
     // 先跑本格原图（保持既有输出/行为），再用邻域扩展图补“跨 cell 边界”的滑线。

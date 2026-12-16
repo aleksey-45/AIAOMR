@@ -18,7 +18,7 @@
 #include "../staff_common.hpp"
 
 // measure/staff：五线谱休止符机械读。主路径是线位 + 结构签名；四分/八分由模板严格匹配替换或补齐。
-// 输入只读 MeasureCrop 的小节级字段（image/staff_lines/deg/index）与同层 TAB 结果。
+// 输入只读 MeasureInput 的小节级字段（image/staff_lines/deg/index/rows 等）与同层 TAB 结果。
 // 所有长度阈值以五线间距 deg 为单位；判不准只进 evidence，整格不可扫才 Abstain。
 
 namespace aiaomr::measure {
@@ -132,7 +132,7 @@ DecisionTrace override_trace(const char* rule_id, const char* rule, const char* 
 
 }  // namespace
 
-Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData& tab,
+Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureData& tab,
                             const RestOptions& options, const StaffSymbols* symbols) {
     const common::Image& image = crop.image;
     if (image.empty()) {
@@ -161,7 +161,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         bool all_abstained = true;
         std::optional<Abstain> first_abstain;
         for (const skeleton::MeasureRow* row : staff_rows) {
-            skeleton::MeasureCrop sub;
+            skeleton::MeasureInput sub;
             sub.index = crop.index;
             sub.deg = crop.deg;
             sub.box = row->box;
@@ -395,9 +395,9 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         rests.push_back(rest);
     }
 
-    // 模板路径读 crop.staff_lines/image；仅线位需 y 平移时给临时 crop（避免复制整格图）。
-    const skeleton::MeasureCrop* template_crop = &crop;
-    skeleton::MeasureCrop shifted_crop;
+    // 模板路径读 crop.staff_lines/image；仅线位需 y 平移时给临时输入（避免复制整格图）。
+    const skeleton::MeasureInput* template_crop = &crop;
+    skeleton::MeasureInput shifted_crop;
     if (line_offset_y != 0) {
         shifted_crop = crop;
         shifted_crop.staff_lines = lines;
@@ -414,7 +414,7 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         }
         // M-74：整小节休止居中按内容框中心判；内容框为空时回退旧行为并记 evidence。
         const double center = static_cast<double>(rest.box.x) + rest.box.width / 2.0;
-        // staff_local_box 相对 MeasureCrop.image，用其横向范围近似小节内容区。
+        // staff_local_box 相对 MeasureInput.image，用其横向范围近似小节内容区。
         const common::Rect content_box = crop.staff_local_box;
         const bool has_content =
             !content_box.empty() && content_box.width >= 0.2 * image.width;

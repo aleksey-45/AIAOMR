@@ -58,7 +58,7 @@ std::vector<TabColumn> group_columns(const std::vector<TabBlock>& blocks, double
 // 滑音检测 + 绑定（M-79）：纯几何，必须在数字块确定之后、分组之前跑；先跑本格原图，
 // 再用“本格 + 左右邻域条”扩展图补跨 cell 边界的斜线，映射回本格后只接受贴边的截断斜线。
 // 返回按 scan.blocks 下标对齐的绑定（同块同侧最多一条，检测器已保证）。
-TabSlideBinding detect_block_slides(const skeleton::MeasureCrop& crop, const common::Image& image,
+TabSlideBinding detect_block_slides(const skeleton::MeasureInput& crop, const common::Image& image,
                                     const TabScan& scan, const ReadOptions& options);
 
 } // namespace aiaomr::measure::detail

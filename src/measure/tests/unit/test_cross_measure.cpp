@@ -103,6 +103,28 @@ std::vector<measure::StaffSymbols> make_symbol_pair() {
     return symbols;
 }
 
+// A12-2：生产入口只收 MeasureInput/MeasureNeighbor 值类型；测试保留 MeasureCrop 作为
+// skeleton 侧几何来源，经 skeleton 公共投影后再传给 complete_cross_measure_connectors。
+struct Projected {
+    std::vector<skeleton::MeasureInput> inputs;
+    std::vector<skeleton::MeasureNeighbor> neighbors;
+};
+
+Projected project(const std::vector<skeleton::MeasureCrop>& crops) {
+    Projected out;
+    out.inputs.reserve(crops.size());
+    for (const skeleton::MeasureCrop& crop : crops) {
+        out.inputs.push_back(skeleton::measure_crop_input(crop));
+    }
+    if (crops.size() > 1) {
+        out.neighbors.reserve(crops.size() - 1);
+        for (std::size_t index = 0; index + 1 < crops.size(); ++index) {
+            out.neighbors.push_back(skeleton::measure_neighbor(crops[index], crops[index + 1]));
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 TEST_CASE("cross measure: 跨格 tie 挂到右格并换算局部坐标", "[measure][staff][cross]") {
@@ -114,7 +136,8 @@ TEST_CASE("cross measure: 跨格 tie 挂到右格并换算局部坐标", "[measu
     symbols[0].noteheads = {make_head(60.0f, 100.0f)};
     symbols[1].noteheads = {make_head(40.0f, 100.0f)};
 
-    measure::complete_cross_measure_connectors(crops, symbols);
+    const Projected projected = project(crops);
+    measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
 
     REQUIRE(symbols[0].connectors.empty());
     REQUIRE(symbols[1].connectors.size() == 1);
@@ -137,7 +160,8 @@ TEST_CASE("cross measure: 不同系统的格不拼接", "[measure][staff][cross]
     symbols[0].noteheads = {make_head(60.0f, 100.0f)};
     symbols[1].noteheads = {make_head(40.0f, 100.0f)};
 
-    measure::complete_cross_measure_connectors(crops, symbols);
+    const Projected projected = project(crops);
+    measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
 
     CHECK(symbols[0].connectors.empty());
     CHECK(symbols[1].connectors.empty());
@@ -152,7 +176,8 @@ TEST_CASE("cross measure: 相邻对几何边界（A4 skeleton 投影，数值不
                          std::vector<measure::StaffSymbols>& symbols) {
         std::vector<skeleton::MeasureCrop> crops = {make_crop(left, 0, 0, 0, 0), right_crop};
         symbols = make_symbol_pair();
-        measure::complete_cross_measure_connectors(crops, symbols);
+        const Projected projected = project(crops);
+        measure::complete_cross_measure_connectors(projected.inputs, projected.neighbors, symbols);
     };
 
     SECTION("横向 gap = 1.2deg 容差（24px@20deg）→ 拼接") {
