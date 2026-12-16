@@ -7,10 +7,10 @@
 
 - thresholds（skeleton）：8/8 组、114/114 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，92 键为层内常量）。
 - measure 阈值结构（第二阶段）：4/4 结构、14/14 组、125/125 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，116 键为结构默认值）；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5/§8）；unit=`unrecorded` 2 键（不编造单位，§2.2）。
-- constexpr：扫描 284 条声明 / 270 个唯一名；登记阈值候选 201 条（194 名），豁免 83 条（格式不变量 35、运行限制 44、哨兵/保护 4），未分类 0。
-- 样本引用：142 行（src 125 + include api 17；含样本名 47 行 = src 40 + api 7）；映射 27 行 → 23 条规则（constexpr + measure 阈值字段/组）；未映射 115 行（原因见 §7）。
-- 证据：measured 0 / comment_only 22 / none 418（skeleton 114 + measure 125 + constexpr 201 = 440 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- status：calibrated 0 / comment_evidence 22 / uncalibrated 418；owner 全部 `unassigned`，`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- constexpr：扫描 276 条声明 / 262 个唯一名；登记阈值候选 193 条（186 名），豁免 83 条（格式不变量 35、运行限制 44、哨兵/保护 4），未分类 0。
+- 样本引用：141 行（src 124 + include api 17；含样本名 47 行 = src 40 + api 7）；映射 26 行 → 22 条规则（constexpr + measure 阈值字段/组）；未映射 115 行（原因见 §7）。
+- 证据：measured 0 / comment_only 21 / none 411（skeleton 114 + measure 125 + constexpr 193 = 432 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
+- status：calibrated 0 / comment_evidence 21 / uncalibrated 411；owner 全部 `unassigned`，`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
 - 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、provenance 补齐；checker 已接入 ctest health（`health_calibration_registry`）。
 
 ## 2. 冻结口径
@@ -33,15 +33,15 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 284 条声明 / 270 个唯一名（其中 src-only 282 条 / 269 名，api-only 2 条 / 2 名；另有 76 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 150 条、`unrecorded` 51 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 276 条声明 / 262 个唯一名（其中 src-only 274 条 / 261 名，api-only 2 条 / 2 名；另有 73 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 147 条、`unrecorded` 46 条（不编造单位）。
 
 ### 2.4 样本引用
 
-同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 142 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
+同一扫描范围匹配 `gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\d+|bar\d+|task-\d+|M-\d+` 的行，共 141 行。映射只做保守规则：constexpr 行内注释 → 该规则；注释块紧贴已登记 constexpr 声明或 measure 阈值字段/组声明 → 其后第一条规则（`include/aiaomr/measure/api.hpp` 的字段/组注释映射到 `cal.mt.*`，共 6 行 → 4 条规则）；其余标 unmapped 并给原因（不猜测关联，不强行全量迁注释；未紧贴的 11 行 api 注释保持 unmapped）。
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 282、样本引用 125（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+17 样本引用），故为 284/142；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
+`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 274、样本引用 124（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+17 样本引用），故为 276/141；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
 
 ## 3. 字段与状态
 
@@ -490,7 +490,7 @@
 | api | 2 | 0 | 2 |
 | cli | 6 | 0 | 6 |
 | common | 2 | 2 | 0 |
-| measure | 104 | 89 | 15 |
+| measure | 96 | 81 | 15 |
 | purify | 121 | 83 | 38 |
 | recognition | 4 | 0 | 4 |
 | skeleton | 42 | 27 | 15 |
@@ -498,7 +498,7 @@
 
 > `api` = `include/aiaomr/*/api.hpp`（本阶段只纳入 2 条 constexpr，均为豁免项）。
 
-### 6.1 已登记阈值候选（201 条）
+### 6.1 已登记阈值候选（193 条）
 
 默认单位按名字后缀推断；`unrecorded` 表示源码未标明单位（未编造）。证据只来自 §7 的注释映射。
 
@@ -509,7 +509,7 @@
 | `cal.ce.common.review.canvas.kAabbPad` | 2 | unrecorded | src/common/review/canvas.cpp:85 | none |
 | `cal.ce.common.review.canvas.kAabbPad.occ2` | 2 | unrecorded | src/common/review/canvas.cpp:113 | none |
 
-#### 6.1 measure（89 条）
+#### 6.1 measure（81 条）
 
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
@@ -540,30 +540,23 @@
 | `cal.ce.measure.staff.head.internal.kHollowShapeCircularityMin` | 0.65 | unrecorded | src/measure/staff/head/internal.hpp:34 | none |
 | `cal.ce.measure.staff.head.internal.kHollowMaxHoleAspect` | 3.0 | ratio | src/measure/staff/head/internal.hpp:36 | none |
 | `cal.ce.measure.staff.head.internal.kHollowMinHoleCircularity` | 0.55 | ratio | src/measure/staff/head/internal.hpp:37 | none |
-| `cal.ce.measure.staff.head.internal.kWzLineWeight` | 0.25 | ratio | src/measure/staff/head/internal.hpp:41 | comment_only |
-| `cal.ce.measure.staff.head.internal.kSolidHeadWzMin` | 0.68 | unrecorded | src/measure/staff/head/internal.hpp:45 | none |
-| `cal.ce.measure.staff.head.internal.kWholeNoteWzMin` | 0.52 | unrecorded | src/measure/staff/head/internal.hpp:46 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueNccMin` | 0.58 | score | src/measure/staff/head/internal.hpp:49 | none |
-| `cal.ce.measure.staff.head.internal.kSolidInteriorInkMin` | 0.85 | unrecorded | src/measure/staff/head/internal.hpp:50 | none |
-| `cal.ce.measure.staff.head.internal.kHollowGeometryRescueNccMin` | 0.4 | score | src/measure/staff/head/internal.hpp:51 | none |
-| `cal.ce.measure.staff.head.internal.kOffStaffInteriorInkMin` | 0.86 | unrecorded | src/measure/staff/head/internal.hpp:53 | none |
-| `cal.ce.measure.staff.head.internal.kHollowRescueMinMeasuredAspect` | 1.2 | ratio | src/measure/staff/head/internal.hpp:54 | none |
-| `cal.ce.measure.staff.head.internal.kHollowRescueMaxMeasuredAspect` | 2.6 | ratio | src/measure/staff/head/internal.hpp:55 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueRingWhiteMin` | 0.3 | unrecorded | src/measure/staff/head/internal.hpp:57 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` | 0.7 | unrecorded | src/measure/staff/head/internal.hpp:61 | comment_only: yuai |
-| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCoverageMin` | 0.82 | ratio | src/measure/staff/head/internal.hpp:62 | none |
-| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCircularityMin` | 0.75 | unrecorded | src/measure/staff/head/internal.hpp:63 | none |
-| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCentroidOffsetMax` | 1.3 | unrecorded | src/measure/staff/head/internal.hpp:64 | none |
-| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` | 0.82 | ratio | src/measure/staff/head/internal.hpp:68 | comment_only |
-| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinHoleRatio` | 0.18 | ratio | src/measure/staff/head/internal.hpp:69 | none |
-| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCircularity` | 0.65 | ratio | src/measure/staff/head/internal.hpp:70 | none |
-| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMaxCentroidFraction` | 0.1 | ratio | src/measure/staff/head/internal.hpp:71 | none |
+| `cal.ce.measure.staff.head.internal.kWzLineWeight` | 0.25 | ratio | src/measure/staff/head/internal.hpp:40 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueNccMin` | 0.58 | score | src/measure/staff/head/internal.hpp:43 | none |
+| `cal.ce.measure.staff.head.internal.kSolidInteriorInkMin` | 0.85 | unrecorded | src/measure/staff/head/internal.hpp:44 | none |
+| `cal.ce.measure.staff.head.internal.kHollowGeometryRescueNccMin` | 0.4 | score | src/measure/staff/head/internal.hpp:45 | none |
+| `cal.ce.measure.staff.head.internal.kOffStaffInteriorInkMin` | 0.86 | unrecorded | src/measure/staff/head/internal.hpp:47 | none |
+| `cal.ce.measure.staff.head.internal.kHollowRescueMinMeasuredAspect` | 1.2 | ratio | src/measure/staff/head/internal.hpp:48 | none |
+| `cal.ce.measure.staff.head.internal.kHollowRescueMaxMeasuredAspect` | 2.6 | ratio | src/measure/staff/head/internal.hpp:49 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueRingWhiteMin` | 0.3 | unrecorded | src/measure/staff/head/internal.hpp:51 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` | 0.7 | unrecorded | src/measure/staff/head/internal.hpp:55 | comment_only: yuai |
+| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCentroidOffsetMax` | 1.3 | unrecorded | src/measure/staff/head/internal.hpp:56 | none |
+| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` | 0.82 | ratio | src/measure/staff/head/internal.hpp:60 | comment_only |
+| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinHoleRatio` | 0.18 | ratio | src/measure/staff/head/internal.hpp:61 | none |
+| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCircularity` | 0.65 | ratio | src/measure/staff/head/internal.hpp:62 | none |
+| `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMaxCentroidFraction` | 0.1 | ratio | src/measure/staff/head/internal.hpp:63 | none |
 | `cal.ce.measure.staff.head.scan.kCoarseNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:104 | none |
 | `cal.ce.measure.staff.head.scan.kNccMin` | 0.45 | score | src/measure/staff/head/scan.cpp:182 | none |
-| `cal.ce.measure.staff.head.verify.kShift` | 2 | unrecorded | src/measure/staff/head/verify.cpp:89 | none |
-| `cal.ce.measure.staff.head.verify.kMinSamples` | 16 | count | src/measure/staff/head/verify.cpp:134 | none |
-| `cal.ce.measure.staff.head.verify.kRelativeFraction` | 0.8 | ratio | src/measure/staff/head/verify.cpp:135 | none |
-| `cal.ce.measure.staff.head.verify.kAbsoluteFloor` | 0.5 | unrecorded | src/measure/staff/head/verify.cpp:136 | none |
+| `cal.ce.measure.staff.head.verify.kShift` | 2 | unrecorded | src/measure/staff/head/verify.cpp:87 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMaxCenterDyDeg` | 0.3 | deg | src/measure/staff/marks/connector_scan.cpp:32 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kMinChordDxDeg` | 0.2 | deg | src/measure/staff/marks/connector_scan.cpp:33 | none |
 | `cal.ce.measure.staff.marks.connector_scan.kRoiPadYDeg` | 5.0 | deg | src/measure/staff/marks/connector_scan.cpp:34 | none |
@@ -571,8 +564,7 @@
 | `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` | 0.25 | ratio | src/measure/staff/marks/dot_scan.cpp:54 | comment_only: staff_gallery |
 | `cal.ce.measure.staff.marks.geometry.kExpandPx` | 1 | px | src/measure/staff/marks/geometry.hpp:21 | none |
 | `cal.ce.measure.staff.rest.rest_candidates.kLineSnap` | 0.3 | unrecorded | src/measure/staff/rest/rest_candidates.cpp:246 | none |
-| `cal.ce.measure.staff.rest.rest_template_match.kRestRescueWzMin` | 0.82 | unrecorded | src/measure/staff/rest/rest_template_match.cpp:19 | none |
-| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:304 | none |
+| `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:236 | none |
 | `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMinDeg` | 0.18 | deg | src/measure/staff/symbols/flag_bays.cpp:207 | comment_only |
 | `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMaxDeg` | 0.6 | deg | src/measure/staff/symbols/flag_bays.cpp:208 | none |
 | `cal.ce.measure.staff.symbols.flag_internal.kMinInkAreaDeg2` | 0.042 | deg^2 | src/measure/staff/symbols/flag_internal.hpp:15 | none |
@@ -825,7 +817,7 @@
 | `cal.ex.purify.stitch.match.kFlatVariance` | `1e-6` | src/purify/stitch/match.cpp:15 | 数值保护 epsilon（方差≈0 判平） |
 | `cal.ex.purify.stitch.row.row_pairing.kInf` | `1 << 20` | src/purify/stitch/row/row_pairing.cpp:233 | 页序匹配代价哨兵值（无穷大） |
 
-## 7. 样本引用映射（142 行）
+## 7. 样本引用映射（141 行）
 
 未映射原因分布：
 
@@ -884,102 +876,101 @@
 | sr-044 | src/measure/staff/beam/scan.cpp:131 | yuai | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-045 | src/measure/staff/beam/scan.cpp:156 | — | m_ref, measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-046 | src/measure/staff/beam/scan.cpp:158 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-047 | src/measure/staff/head/candidate.cpp:187 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-048 | src/measure/staff/head/hollow.cpp:73 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-049 | src/measure/staff/head/hollow.cpp:94 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-050 | src/measure/staff/head/hollow.cpp:105 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-051 | src/measure/staff/head/hollow.cpp:126 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-052 | src/measure/staff/head/hollow.cpp:193 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-047 | src/measure/staff/head/candidate.cpp:174 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-048 | src/measure/staff/head/hollow.cpp:70 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-049 | src/measure/staff/head/hollow.cpp:91 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-050 | src/measure/staff/head/hollow.cpp:102 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-051 | src/measure/staff/head/hollow.cpp:123 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-052 | src/measure/staff/head/hollow.cpp:150 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-053 | src/measure/staff/head/internal.hpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHalfHoleRatioMin` |
 | sr-054 | src/measure/staff/head/internal.hpp:26 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kSolidNccMin` |
 | sr-055 | src/measure/staff/head/internal.hpp:30 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageRescueMin` |
 | sr-056 | src/measure/staff/head/internal.hpp:31 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageRescueMin` |
-| sr-057 | src/measure/staff/head/internal.hpp:39 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWzLineWeight` |
-| sr-058 | src/measure/staff/head/internal.hpp:59 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` |
-| sr-059 | src/measure/staff/head/internal.hpp:66 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
-| sr-060 | src/measure/staff/head/verify.cpp:83 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-061 | src/measure/staff/marks/accidental_scan.cpp:80 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-062 | src/measure/staff/marks/accidental_scan.cpp:84 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-063 | src/measure/staff/marks/accidental_scan.cpp:86 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-064 | src/measure/staff/marks/accidental_scan.cpp:153 | — | m_ref, measured, task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-065 | src/measure/staff/marks/dot_scan.cpp:52 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
-| sr-066 | src/measure/staff/rest/rest_candidates.cpp:19 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-067 | src/measure/staff/rest/rest_candidates.cpp:100 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-068 | src/measure/staff/rest/rest_dots.cpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-069 | src/measure/staff/rest/rest_template.cpp:206 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-070 | src/measure/staff/rest/rest_template_match.cpp:257 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-071 | src/measure/staff/rest/rest_template_match.cpp:266 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-072 | src/measure/staff/rest/rest_template_match.cpp:267 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-073 | src/measure/staff/rest/rest_template_match.cpp:274 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-074 | src/measure/staff/rest/rests.cpp:422 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-075 | src/measure/staff/staff_common.hpp:28 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-076 | src/measure/staff/staff_common.hpp:39 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-077 | src/measure/staff/staff_common.hpp:49 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-078 | src/measure/staff/staff_grid.cpp:17 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-079 | src/measure/staff/symbols/flag_bays.cpp:203 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMinDeg` |
-| sr-080 | src/measure/staff/symbols/flag_scan.cpp:106 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.flag_scan.kFlagMinAreaDeg2` |
-| sr-081 | src/measure/staff/symbols/flag_scan.cpp:243 | staff_gallery | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-082 | src/measure/staff/symbols/staff_symbols_extra.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
-| sr-083 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
-| sr-084 | src/measure/staff/symbols/staff_symbols_extra.cpp:112 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
-| sr-085 | src/measure/tab/digits/candidates.cpp:58 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-086 | src/measure/tab/digits/candidates.cpp:99 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-087 | src/measure/tab/tab_digits.cpp:8 | hanabi | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-088 | src/measure/tab/tab_glyphs.cpp:25 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-089 | src/measure/tab/tab_glyphs.hpp:26 | — | measured | attached_comment: `cal.ce.measure.tab.tab_glyphs.kMuteOverDigitMarginMin` |
-| sr-090 | src/measure/tab/tab_shapes.cpp:29 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-091 | src/measure/tab/tab_shapes.cpp:35 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-092 | src/measure/tab/tab_slides.cpp:32 | old_man_and_sea | cell_bar, measured, sample_name | attached_comment: `cal.ce.measure.tab.tab_slides.kHoughMinLengthRatio` |
-| sr-093 | src/measure/tab/tab_slides.cpp:289 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-094 | src/measure/tab/tab_slides.cpp:366 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-095 | src/measure/tab/tab_slides.hpp:35 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-096 | src/purify/api.cpp:24 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-097 | src/purify/api.cpp:123 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-098 | src/purify/api.cpp:199 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-099 | src/purify/api.cpp:251 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-100 | src/purify/api.cpp:281 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-101 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-102 | src/purify/p_flow.cpp:21 | — | measured | attached_comment: `cal.ce.purify.p_flow.kMinMeasurableStaffSpacingPx` |
-| sr-103 | src/purify/p_flow.cpp:28 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-104 | src/purify/p_flow.hpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-105 | src/purify/page_finalize_internal.hpp:213 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-106 | src/purify/stitch/cut_plan.hpp:5 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-107 | src/purify/stitch/overlap.hpp:43 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-108 | src/purify/stitch/system.cpp:79 | yuai | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-109 | src/purify/stitch/system/pages.cpp:91 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-110 | src/purify/stitch/system/sequence.cpp:328 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-111 | src/purify/system/detect.cpp:83 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-112 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-113 | src/purify/system/detect/band_spacing.cpp:51 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-114 | src/purify/system/detect/band_spacing.cpp:156 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-115 | src/purify/system/detect/band_spacing.cpp:198 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-116 | src/purify/system/layout.cpp:246 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-117 | src/purify/video/frame_cleanup.cpp:49 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
-| sr-118 | src/purify/video/music_roi.cpp:71 | hanabi | sample_name | attached_comment: `cal.ce.purify.video.music_roi.kLineRowFraction` |
-| sr-119 | src/purify/video/ui_trim.cpp:30 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-120 | src/skeleton/api/measure_cell_rows.cpp:10 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-121 | src/skeleton/api/measure_cell_rows.cpp:367 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-122 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
-| sr-123 | src/skeleton/crop.cpp:93 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-124 | src/skeleton/meta/meta.cpp:56 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-125 | src/skeleton/meta/meta_shared.cpp:282 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-126 | src/skeleton/system/common.hpp:84 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-127 | src/skeleton/system/marks/barlines.cpp:152 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-128 | src/skeleton/system/marks/marks.cpp:32 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-129 | src/skeleton/system/preprocess.cpp:265 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-130 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-131 | src/skeleton/system/printed/chain.cpp:13 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-132 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
-| sr-133 | src/skeleton/system/printed/count_bar.cpp:14 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-134 | src/skeleton/system/printed/count_bar.cpp:63 | da_shi | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-135 | src/skeleton/system/printed/count_bar.cpp:83 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
-| sr-136 | src/skeleton/system/printed/count_bar.cpp:139 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-137 | src/skeleton/system/printed/count_bar.cpp:183 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
-| sr-138 | src/skeleton/system/printed/internal.hpp:8 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-139 | src/skeleton/system/printed/number.cpp:112 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-140 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-141 | src/skeleton/system/printed/number_match.cpp:14 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-142 | src/skeleton/system/printed/number_tokens.cpp:201 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-057 | src/measure/staff/head/internal.hpp:53 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` |
+| sr-058 | src/measure/staff/head/internal.hpp:58 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
+| sr-059 | src/measure/staff/head/verify.cpp:81 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-060 | src/measure/staff/marks/accidental_scan.cpp:80 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-061 | src/measure/staff/marks/accidental_scan.cpp:84 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-062 | src/measure/staff/marks/accidental_scan.cpp:86 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-063 | src/measure/staff/marks/accidental_scan.cpp:153 | — | m_ref, measured, task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-064 | src/measure/staff/marks/dot_scan.cpp:52 | staff_gallery | sample_name | attached_comment: `cal.ce.measure.staff.marks.dot_scan.kMinDotHeadSizeRatio` |
+| sr-065 | src/measure/staff/rest/rest_candidates.cpp:19 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-066 | src/measure/staff/rest/rest_candidates.cpp:100 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-067 | src/measure/staff/rest/rest_dots.cpp:18 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-068 | src/measure/staff/rest/rest_template.cpp:198 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-069 | src/measure/staff/rest/rest_template_match.cpp:192 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-070 | src/measure/staff/rest/rest_template_match.cpp:201 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-071 | src/measure/staff/rest/rest_template_match.cpp:202 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-072 | src/measure/staff/rest/rest_template_match.cpp:209 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-073 | src/measure/staff/rest/rests.cpp:415 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-074 | src/measure/staff/staff_common.hpp:28 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-075 | src/measure/staff/staff_common.hpp:39 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-076 | src/measure/staff/staff_common.hpp:49 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-077 | src/measure/staff/staff_grid.cpp:17 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-078 | src/measure/staff/symbols/flag_bays.cpp:203 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMinDeg` |
+| sr-079 | src/measure/staff/symbols/flag_scan.cpp:106 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.flag_scan.kFlagMinAreaDeg2` |
+| sr-080 | src/measure/staff/symbols/flag_scan.cpp:243 | staff_gallery | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-081 | src/measure/staff/symbols/staff_symbols_extra.cpp:18 | — | measured | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
+| sr-082 | src/measure/staff/symbols/staff_symbols_extra.cpp:21 | staff_gallery | cell_bar, sample_name | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kHollowMinWidthDeg` |
+| sr-083 | src/measure/staff/symbols/staff_symbols_extra.cpp:112 | — | m_ref | attached_comment: `cal.ce.measure.staff.symbols.staff_symbols_extra.kRefineMinAreaDeg2` |
+| sr-084 | src/measure/tab/digits/candidates.cpp:58 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-085 | src/measure/tab/digits/candidates.cpp:99 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-086 | src/measure/tab/tab_digits.cpp:8 | hanabi | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-087 | src/measure/tab/tab_glyphs.cpp:25 | staff_gallery | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-088 | src/measure/tab/tab_glyphs.hpp:26 | — | measured | attached_comment: `cal.ce.measure.tab.tab_glyphs.kMuteOverDigitMarginMin` |
+| sr-089 | src/measure/tab/tab_shapes.cpp:29 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-090 | src/measure/tab/tab_shapes.cpp:35 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-091 | src/measure/tab/tab_slides.cpp:32 | old_man_and_sea | cell_bar, measured, sample_name | attached_comment: `cal.ce.measure.tab.tab_slides.kHoughMinLengthRatio` |
+| sr-092 | src/measure/tab/tab_slides.cpp:289 | — | m_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-093 | src/measure/tab/tab_slides.cpp:366 | old_man_and_sea | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-094 | src/measure/tab/tab_slides.hpp:35 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-095 | src/purify/api.cpp:24 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-096 | src/purify/api.cpp:123 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-097 | src/purify/api.cpp:199 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-098 | src/purify/api.cpp:251 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-099 | src/purify/api.cpp:281 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-100 | src/purify/internal/input_scale.hpp:3 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-101 | src/purify/p_flow.cpp:21 | — | measured | attached_comment: `cal.ce.purify.p_flow.kMinMeasurableStaffSpacingPx` |
+| sr-102 | src/purify/p_flow.cpp:28 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-103 | src/purify/p_flow.hpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-104 | src/purify/page_finalize_internal.hpp:213 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-105 | src/purify/stitch/cut_plan.hpp:5 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-106 | src/purify/stitch/overlap.hpp:43 | — | task_ref | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-107 | src/purify/stitch/system.cpp:79 | yuai | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-108 | src/purify/stitch/system/pages.cpp:91 | — | task_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-109 | src/purify/stitch/system/sequence.cpp:328 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-110 | src/purify/system/detect.cpp:83 | hanabi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-111 | src/purify/system/detect.hpp:35 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-112 | src/purify/system/detect/band_spacing.cpp:51 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-113 | src/purify/system/detect/band_spacing.cpp:156 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-114 | src/purify/system/detect/band_spacing.cpp:198 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-115 | src/purify/system/layout.cpp:246 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-116 | src/purify/video/frame_cleanup.cpp:49 | hanabi | measured, sample_name | attached_comment: `cal.ce.purify.video.frame_cleanup.kMinNoiseSamplePixels` |
+| sr-117 | src/purify/video/music_roi.cpp:71 | hanabi | sample_name | attached_comment: `cal.ce.purify.video.music_roi.kLineRowFraction` |
+| sr-118 | src/purify/video/ui_trim.cpp:30 | stay_with_me | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-119 | src/skeleton/api/measure_cell_rows.cpp:10 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-120 | src/skeleton/api/measure_cell_rows.cpp:367 | — | m_ref | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-121 | src/skeleton/api/ui_barline.cpp:19 | da_shi | cell_bar, sample_name | attached_comment: `cal.ce.skeleton.api.ui_barline.kUiBarlineMaxWidthDeg` |
+| sr-122 | src/skeleton/crop.cpp:93 | staff_gallery | cell_bar, measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-123 | src/skeleton/meta/meta.cpp:56 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-124 | src/skeleton/meta/meta_shared.cpp:282 | staff_gallery, yuai | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-125 | src/skeleton/system/common.hpp:84 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-126 | src/skeleton/system/marks/barlines.cpp:152 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-127 | src/skeleton/system/marks/marks.cpp:32 | kletka | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-128 | src/skeleton/system/preprocess.cpp:265 | staff_gallery | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-129 | src/skeleton/system/printed/chain.cpp:10 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-130 | src/skeleton/system/printed/chain.cpp:13 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-131 | src/skeleton/system/printed/chain_check.cpp:51 | da_shi | sample_name | unmapped: 注释块紧随 constexpr 豁免项（非阈值候选） |
+| sr-132 | src/skeleton/system/printed/count_bar.cpp:14 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-133 | src/skeleton/system/printed/count_bar.cpp:63 | da_shi | measured, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-134 | src/skeleton/system/printed/count_bar.cpp:83 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kBarMinThicknessLineMultiple` |
+| sr-135 | src/skeleton/system/printed/count_bar.cpp:139 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
+| sr-136 | src/skeleton/system/printed/count_bar.cpp:183 | — | measured | attached_comment: `cal.ce.skeleton.system.printed.count_bar.kUnambiguousBarThicknessDeg` |
+| sr-137 | src/skeleton/system/printed/internal.hpp:8 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-138 | src/skeleton/system/printed/number.cpp:112 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-139 | src/skeleton/system/printed/number.cpp:113 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-140 | src/skeleton/system/printed/number_match.cpp:14 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-141 | src/skeleton/system/printed/number_tokens.cpp:201 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 
 ## 8. 未覆盖 / 豁免 / 风险
 
