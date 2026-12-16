@@ -63,7 +63,6 @@ TEST_CASE("audit evidence: rejected 不进 symbol mask、accepted notehead_score
     rests.evidence.push_back(evidence("rest_tab_overlap", common::Rect{50, 40, 6, 6}));
     rests.evidence.push_back(evidence("multi_rest_bar", common::Rect{70, 40, 6, 6}));
     rests.evidence.push_back(evidence("rest_timesig_glyph", common::Rect{90, 40, 6, 6}));
-    rests.evidence.push_back(evidence("rest_ambiguous_whole_half", common::Rect{110, 40, 6, 6}));
     rests.evidence.push_back(evidence("full_bar_fallback_crop_center", common::Rect{10, 60, 6, 6}));
     rests.evidence.push_back(evidence("unknown_future_kind", common::Rect{30, 60, 6, 6}));
 
@@ -93,14 +92,13 @@ TEST_CASE("audit evidence: rejected 不进 symbol mask、accepted notehead_score
     CHECK_FALSE(mask_at(symbol, 73, 13));
     CHECK_FALSE(mask_at(symbol, 103, 13));
     // 被拒/诊断 rest 证据（rest 帧就是 crop.image 帧）不得进 mask。
-    CHECK_FALSE(mask_at(symbol, 13, 43));  // rest_near_note
-    CHECK_FALSE(mask_at(symbol, 33, 43));  // rest_shape_unknown
-    CHECK_FALSE(mask_at(symbol, 53, 43));  // rest_tab_overlap
-    CHECK_FALSE(mask_at(symbol, 73, 43));  // multi_rest_bar
-    CHECK_FALSE(mask_at(symbol, 93, 43));  // rest_timesig_glyph
-    CHECK_FALSE(mask_at(symbol, 113, 43)); // rest_ambiguous_whole_half
-    CHECK_FALSE(mask_at(symbol, 13, 63));  // full_bar_fallback_crop_center（diagnostic）
-    CHECK_FALSE(mask_at(symbol, 33, 63));  // 未登记 kind 默认 rejected
+    CHECK_FALSE(mask_at(symbol, 13, 43)); // rest_near_note
+    CHECK_FALSE(mask_at(symbol, 33, 43)); // rest_shape_unknown
+    CHECK_FALSE(mask_at(symbol, 53, 43)); // rest_tab_overlap
+    CHECK_FALSE(mask_at(symbol, 73, 43)); // multi_rest_bar
+    CHECK_FALSE(mask_at(symbol, 93, 43)); // rest_timesig_glyph
+    CHECK_FALSE(mask_at(symbol, 13, 63)); // full_bar_fallback_crop_center（diagnostic）
+    CHECK_FALSE(mask_at(symbol, 33, 63)); // 未登记 kind 默认 rejected
 }
 
 TEST_CASE("audit masks/count: slides/accidentals/dots 进 mask 且 detected 计数同源",
@@ -295,9 +293,8 @@ TEST_CASE("audit evidence: kind 分类表显式区分 accepted/rejected/diagnost
           EvidenceDisposition::kRejected);
     CHECK(detail::evidence_disposition("notehead_off_staff") == EvidenceDisposition::kRejected);
     CHECK(detail::evidence_disposition("notehead_flat_shape") == EvidenceDisposition::kRejected);
-    for (const char* kind :
-         {"rest_near_note", "rest_timesig_glyph", "multi_rest_bar", "rest_shape_unknown",
-          "rest_tab_overlap", "rest_ambiguous_whole_half"}) {
+    for (const char* kind : {"rest_near_note", "rest_timesig_glyph", "multi_rest_bar",
+                             "rest_shape_unknown", "rest_tab_overlap"}) {
         CHECK(detail::evidence_disposition(kind) == EvidenceDisposition::kRejected);
         CHECK_FALSE(detail::evidence_explains_ink(kind));
     }

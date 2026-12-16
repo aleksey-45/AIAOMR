@@ -32,7 +32,6 @@ inline constexpr const char* kEvidenceRestTimesigGlyph = "rest_timesig_glyph";
 inline constexpr const char* kEvidenceMultiRestBar = "multi_rest_bar";
 inline constexpr const char* kEvidenceRestShapeUnknown = "rest_shape_unknown";
 inline constexpr const char* kEvidenceRestTabOverlap = "rest_tab_overlap";
-inline constexpr const char* kEvidenceRestAmbiguousWholeHalf = "rest_ambiguous_whole_half";
 inline constexpr const char* kEvidenceFullBarFallback = "full_bar_fallback_crop_center";
 
 // TAB 内容证据（src/measure/api/read_measure.cpp、tab/tab_columns.cpp）。

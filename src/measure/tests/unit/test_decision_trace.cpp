@@ -22,7 +22,6 @@
 
 #include "../../staff/head/head_scan.hpp"
 #include "../../staff/head/internal.hpp"
-#include "../../staff/rest/rest_template.hpp"
 #include "../../staff/symbols/internal.hpp"
 #include "../../internal/template_match.hpp"
 
@@ -36,7 +35,6 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace headscan = aiaomr::measure::detail::headscan;
 namespace staff = aiaomr::measure::detail::staff;
-namespace rest = aiaomr::measure::detail::rest;
 namespace templ = aiaomr::measure::detail::templ;
 
 namespace {

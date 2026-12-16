@@ -55,19 +55,6 @@ int otsu_threshold_band(const cv::Mat& gray, int y0, int y1) {
     return best + 1;
 }
 
-int nearest_line(float y, const std::vector<float>& lines) {
-    int best = -1;
-    double best_distance = 1e9;
-    for (std::size_t index = 0; index < lines.size(); ++index) {
-        const double distance = std::abs(static_cast<double>(y) - lines[index]);
-        if (distance < best_distance) {
-            best_distance = distance;
-            best = static_cast<int>(index);
-        }
-    }
-    return best;
-}
-
 Component merge_two(const Component& a, const Component& b) {
     Component merged;
     // 连通域框宽高 >= 1，common::unite 与旧并集在可达输入上等价。
@@ -136,11 +123,9 @@ std::vector<Component> merge_fragments(std::vector<Component> components, double
     return components;
 }
 
-std::vector<common::Rect> hook_bands(const Component& component, double protrude_deg,
-                                     int row_gap_px, double deg) {
-    std::vector<common::Rect> bands;
+int count_hook_bands(const Component& component, double protrude_deg, int row_gap_px, double deg) {
     if (component.box.height <= 1 || component.ink == 0) {
-        return bands;
+        return 0;
     }
     std::vector<int> left_edge(static_cast<std::size_t>(component.box.height), -1);
     for (int y = 0; y < component.box.height; ++y) {
@@ -159,39 +144,22 @@ std::vector<common::Rect> hook_bands(const Component& component, double protrude
         }
     }
     if (valid.empty()) {
-        return bands;
+        return 0;
     }
     std::sort(valid.begin(), valid.end());
-    const int body = valid[valid.size() / 2];
-    const double limit = body - protrude_deg * deg;
-    int start = -1;
+    const double limit = valid[valid.size() / 2] - protrude_deg * deg;
+    int bands = 0;
     int end = -1;
-    int min_left = component.box.width;
-    const auto flush = [&]() {
-        if (start < 0) {
-            return;
-        }
-        const int width = std::max(1, body - min_left);
-        bands.push_back(common::Rect{component.box.x + min_left, component.box.y + start, width,
-                                     end - start + 1});
-        start = -1;
-        end = -1;
-        min_left = component.box.width;
-    };
     for (int y = 0; y < component.box.height; ++y) {
         const int left = left_edge[static_cast<std::size_t>(y)];
         if (left < 0 || left >= limit) {
             continue;
         }
-        if (start < 0 || y - end > row_gap_px) {
-            flush();
-            start = y;
-            min_left = left;
+        if (end < 0 || y - end > row_gap_px) {
+            ++bands;
         }
         end = y;
-        min_left = std::min(min_left, left);
     }
-    flush();
     return bands;
 }
 
@@ -214,12 +182,12 @@ Features extract_features(const Component& component, const std::vector<float>& 
     const double top = component.box.y;
     const double bottom = component.box.y1() - 1;
     const double center = (top + bottom) / 2.0;
-    features.top_line = nearest_line(static_cast<float>(top), lines);
-    features.bottom_line = nearest_line(static_cast<float>(bottom), lines);
-    features.line_index = nearest_line(static_cast<float>(center), lines);
-    features.edge_top_deg =
+    features.top_line = nearest_line_index(top, lines);
+    features.bottom_line = nearest_line_index(bottom, lines);
+    features.line_index = nearest_line_index(center, lines);
+    const double edge_top_deg =
         features.top_line >= 0 ? std::abs(top - lines[features.top_line]) / deg : 99.0;
-    features.edge_bottom_deg =
+    const double edge_bottom_deg =
         features.bottom_line >= 0 ? std::abs(bottom - lines[features.bottom_line]) / deg : 99.0;
 
     int below_top = 0;
@@ -238,19 +206,18 @@ Features extract_features(const Component& component, const std::vector<float>& 
             }
         }
     }
-    features.ink_below_top =
+    const double ink_below_top =
         component.ink > 0 ? static_cast<double>(below_top) / component.ink : 0.0;
-    features.ink_above_bottom =
+    const double ink_above_bottom =
         component.ink > 0 ? static_cast<double>(above_bottom) / component.ink : 0.0;
 
     constexpr double kLineSnap = 0.3;
-    if (features.edge_top_deg <= kLineSnap && features.ink_below_top >= 0.75) {
+    if (edge_top_deg <= kLineSnap && ink_below_top >= 0.75) {
         features.anchor = Features::Anchor::kHang;
-    } else if (features.edge_bottom_deg <= kLineSnap && features.ink_above_bottom >= 0.75) {
+    } else if (edge_bottom_deg <= kLineSnap && ink_above_bottom >= 0.75) {
         features.anchor = Features::Anchor::kSit;
     }
-    features.hook_boxes = hook_bands(component, 0.3, 2, deg);
-    features.hooks = static_cast<int>(features.hook_boxes.size());
+    features.hooks = count_hook_bands(component, 0.3, 2, deg);
     return features;
 }
 

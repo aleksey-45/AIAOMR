@@ -359,8 +359,8 @@ C6 指标契约与报告模板（schema v2）：
   `budget_total=budget_per_page*pages`、`budget_utilization=attempts/budget_total`），部分
   声明=partial，无声明/旧 trace=not_declared（不编造预算）；`by_rule` 逐条带
   `budget_per_page/budget_source/enforced/observed_max_attempts_per_page`；缺 → N/A，
-  不按 warning 文本猜）；B1（head 决策表试点）后 trace 字段/schema/字节与 rule_id 不变，
-  gate 行只进内部 Decision（不写 trace），C6 `rescue`/ablation 口径与预算无需变更；
+  不按 warning 文本猜）；B1（head/rest 决策表）后 trace 字段/schema/字节与 rule_id 不变，
+  guard/gate 行只进内部 Decision（不写 trace），C6 `rescue`/ablation 口径与预算无需变更；
   `calibration`（可选结构化输入
   `unit.calibration.samples=[{score∈[0,1],correct:bool}]`；10 个等宽分箱
   `[0,0.1)…[0.9,1.0]` 统计 count/mean_score/accuracy/gap，`ECE=Σ(n/N)|acc-mean_score|`；

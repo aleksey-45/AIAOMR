@@ -354,6 +354,22 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   即决策表 `kRuleRows` 行；`head.override.offstaff_tolerance` 由 `evaluate_head_placement` 产出）；
   决策表新增的后置 gate 行只进内部 `Decision`（`rule_id/reason`），不写 trace，不新增 JSON 字段；
   C6 `rescue`/ablation 的 rule_id 与预算口径不变。
+- B1（rest 决策表，2026-12-16）：`src/measure/staff/rest/rest_decision.hpp` 是 rest 的
+  `Observation → Decision → Evidence` 唯一判定入口；`rests.cpp` / `rest_template.cpp` 只采集观察、
+  生成候选与装配，不再写第二份 guard/override/合并算法。结构法具名 guard 一次求值，产出
+  `RestGlyphDecision{accepted,kind,anchor_line,rule_id,reason,evidence_kind,evidence_label,
+  content_box_missing}`：`rest.gate.near_note`、`timesig_glyph`、`multi_rest_bar`（按内容宽
+  ≥0.5×、高≤2.5deg）、`dot_noise`（静默，不写 evidence）、`size`、`tab_clear`、`shape`、
+  `type_signature`；失败只写首个未过 guard 的 evidence（kind/label 与旧输出逐字一致），
+  `rest_content_box_missing` 仍按旧时点每格一次。旧 `hang&&sit` 歧义分支不可达（anchor 单值），
+  已删除 `rest_ambiguous_whole_half` 及 `Features` 的 `edge_*`/`ink_*`/`hook_boxes` 死字段。
+  模板合并 guard（同位置同类型替换 `replace`、异类型重叠≥0.25 阻断 `blocked`、quarter/eighth 与
+  16/32 钩组重叠≥0.25 压制 `multi_suppressed`）与整小节回退（`full_bar` 居中/独一/无 TAB 内容；
+  缺内容框用裁片中心并记 `full_bar_fallback_crop_center` 诊断）均为 `rest_decision` 的显式条目，
+  只进内部 Decision、不恢复 B6-2 已删的 5 条 trace-only 规则。trace 仅保留上表 2 条 rest 规则
+  （`rest.override.tab_unavailable` 由 `evaluate_tab_unavailable`、`rest.template.extra_hook_gate`
+  由 `find_multi_rests` 经 `rest_trace` 写出），元数据/顺序/字节不变；模板 1px 形状门内核与
+  B6 `rule_budgets` 声明不改。
 - B6-2 新增顶层 `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`：
   **只声明保留规则**；`enforced=false` 表示只观测、不截断、不改 accept/reject。
   预算值取 canonical trace 证据（B6 7 单元 dev4+holdout3、wave14 当前 exe 5 单元、
@@ -489,7 +505,7 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   符头输出）+ TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）；
   `notehead_top_edge_fragment`/`notehead_off_staff`/`notehead_flat_shape` 与 rest 的
   `rest_near_note`/`rest_timesig_glyph`/`multi_rest_bar`/`rest_shape_unknown`/`rest_tab_overlap`/
-  `rest_ambiguous_whole_half`/`rest_content_box_missing` 等为 rejected；
+  `rest_content_box_missing` 等为 rejected；
   `full_bar_fallback_crop_center` 为 diagnostic。
   多小节休止条门：`width_deg ≥ 0.5×crop.staff_local_box.width`（内容框宽 ≥0.2×image.width 才有效；
   缺内容框记 `rest_content_box_missing` 并跳过该门，不猜页宽；不再用 `0.5×image.width/deg`）。

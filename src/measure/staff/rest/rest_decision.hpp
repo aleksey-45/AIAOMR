@@ -1,0 +1,251 @@
+#pragma once
+
+// B1：rest 决策表/证据统一入口（Observation → Decision → Evidence）。
+// rests.cpp / rest_template*.cpp 只做观察、候选与装配；具名 guard、override、模板合并与整小节
+// 回退统一在这里一次求值并给出 rule_id/reason/evidence。trace 只保留 B6-2 的 2 条规则，
+// 元数据/顺序/字节不变；其余 guard 只进内部 Decision（不写 trace、不新增 JSON 字段），
+// B6 预算声明仍在 evidence/trace_json.hpp。只允许 src/measure/staff/ 内 include。
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <vector>
+
+#include "aiaomr/measure/api.hpp"
+#include "../../internal/evidence_semantics.hpp"
+#include "../rest_internal.hpp"
+#include "../staff_common.hpp"
+
+namespace aiaomr::measure::detail::rest {
+
+// ---- 保留的 trace 规则（B6-2 仅 2 条）：元数据与旧 trace 逐字一致 ----
+enum class RestRule : std::size_t { kTabUnavailable = 0, kExtraHookGate, kCount };
+
+struct RestRuleRow {
+    const char* rule_id;
+    const char* rule;
+    const char* target;
+    const char* evidence;
+    const char* rescue_kind;
+    double threshold;
+};
+
+inline constexpr RestRuleRow kRestRuleRows[static_cast<std::size_t>(RestRule::kCount)] = {
+    {"rest.override.tab_unavailable",
+     "TAB abstained -> drop TAB-clear constraint for rest acceptance", "rest.glyph", "tab_abstain",
+     "override_tab_unavailable", 0.0},
+    {"rest.template.extra_hook_gate",
+     "16th/32nd extra hook: accepts_hook gate (coverage>=0.90, precision>=0.66, score>=0.80)",
+     "rest.multi_hook", "shape_score_hook_gate", "hook_gate", 0.80},
+};
+
+inline DecisionTrace rest_trace(RestRule rule, double score, bool passed, bool accepted,
+                                const char* reason, int cell, const common::Rect* box = nullptr) {
+    const RestRuleRow& row = kRestRuleRows[static_cast<std::size_t>(rule)];
+    DecisionTrace trace;
+    trace.rule_id = row.rule_id;
+    trace.rule = row.rule;
+    trace.scope = "rest";
+    trace.target = row.target;
+    trace.evidence = row.evidence;
+    trace.rescue_kind = row.rescue_kind;
+    trace.score = score;
+    trace.threshold = row.threshold;
+    trace.passed = passed;
+    trace.accepted = accepted;
+    trace.reason = reason;
+    trace.cell = cell;
+    trace.page = -1;
+    if (box != nullptr) {
+        trace.box = *box;
+    }
+    return trace;
+}
+
+// TAB abstain → 放弃 TAB-clear 约束（cell 级 override，只观测；accepted = 是否有休止输出）。
+inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
+                                                             std::size_t rest_count, int cell) {
+    if (tab_available) {
+        return std::nullopt;
+    }
+    const bool accepted = rest_count > 0;
+    return rest_trace(RestRule::kTabUnavailable, 0.0, true, accepted,
+                      accepted ? "tab_abstain_drop_tab_clear" : "tab_abstain_no_rest_output", cell);
+}
+
+// ---- 结构法候选（全/二休止）具名 guard；失败给首个未过 guard 的 rule/reason/evidence ----
+constexpr double kMultiRestBarWidthFraction = 0.5;
+constexpr double kMultiRestBarMaxHeightDeg = 2.5;
+constexpr double kDotNoiseMaxDeg = 0.25;
+
+struct RestGlyphContext {
+    bool near_note{false};
+    bool timesig_glyph{false};
+    bool has_content_box{false};
+    double content_width_deg{0.0};
+    bool tab_clear{true};
+};
+
+struct RestGlyphDecision {
+    bool accepted{false};
+    RestKind kind{RestKind::kUnknown};
+    int anchor_line{-1};
+    const char* rule_id{""};
+    const char* reason{""};
+    const char* evidence_kind{""};
+    const char* evidence_label{""};
+    bool content_box_missing{false};
+};
+
+inline bool rest_in_type(const RestTypeSpec& spec, const Features& f) {
+    return f.width_deg >= spec.width_min_deg && f.width_deg <= spec.width_max_deg &&
+           f.height_deg >= spec.height_min_deg && f.height_deg <= spec.height_max_deg &&
+           f.fill >= spec.fill_min && f.fill <= spec.fill_max && f.aspect >= spec.aspect_min &&
+           f.aspect <= spec.aspect_max && f.area_deg2 >= spec.area_min_deg2 &&
+           f.area_deg2 <= spec.area_max_deg2 && f.hooks >= spec.hooks_min &&
+           f.hooks <= spec.hooks_max;
+}
+
+// 结构路径只产出全/二（矩形族）；四分/八分/十六/三十二由模板路径产出。
+inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphContext& ctx,
+                                             const RestThresholds& thresholds) {
+    RestGlyphDecision d;
+    const auto reject = [&d](const char* rule_id, const char* evidence_kind,
+                             const char* evidence_label) {
+        d.rule_id = rule_id;
+        d.reason = *evidence_label != '\0' ? evidence_label : rule_id;
+        d.evidence_kind = evidence_kind;
+        d.evidence_label = evidence_label;
+        return d;
+    };
+    if (ctx.near_note) {
+        return reject("rest.gate.near_note", kEvidenceRestNearNote, "rest_near_note");
+    }
+    if (ctx.timesig_glyph) {
+        return reject("rest.gate.timesig_glyph", kEvidenceRestTimesigGlyph, "timesig_glyph");
+    }
+    d.content_box_missing = !ctx.has_content_box && f.height_deg <= kMultiRestBarMaxHeightDeg;
+    if (ctx.has_content_box && f.width_deg >= kMultiRestBarWidthFraction * ctx.content_width_deg &&
+        f.height_deg <= kMultiRestBarMaxHeightDeg) {
+        return reject("rest.gate.multi_rest_bar", kEvidenceMultiRestBar, "multi_rest_bar");
+    }
+    if (f.width_deg < kDotNoiseMaxDeg && f.height_deg < kDotNoiseMaxDeg) {
+        return reject("rest.gate.dot_noise", "", "");
+    }
+    const RestThresholds::Global& g = thresholds.global;
+    if (f.width_deg < g.min_width_deg || f.width_deg > g.max_width_deg ||
+        f.height_deg < g.min_height_deg || f.height_deg > g.max_height_deg ||
+        f.area_deg2 < g.min_area_deg2) {
+        return reject("rest.gate.size", kEvidenceRestShapeUnknown, "size_gate");
+    }
+    if (!ctx.tab_clear) {
+        return reject("rest.gate.tab_clear", kEvidenceRestTabOverlap, "rest_tab_overlap");
+    }
+    const RestTypeSpec& whole = thresholds.types[0];
+    const bool rect_family =
+        f.fill >= whole.fill_min && f.aspect >= whole.aspect_min &&
+        f.height_deg >= whole.height_min_deg && f.height_deg <= whole.height_max_deg &&
+        f.width_deg >= whole.width_min_deg && f.width_deg <= whole.width_max_deg && f.hooks == 0;
+    const bool hang = f.anchor == Features::Anchor::kHang && f.top_line == 1;
+    const bool sit = f.anchor == Features::Anchor::kSit && f.bottom_line == 2;
+    RestKind kind = RestKind::kUnknown;
+    if (rect_family) {
+        if (hang) {
+            kind = RestKind::kWhole;
+        } else if (sit) {
+            kind = RestKind::kHalf;
+        }
+    }
+    if (kind == RestKind::kUnknown) {
+        return reject("rest.gate.shape", kEvidenceRestShapeUnknown, "rest_shape_unknown");
+    }
+    if (!rest_in_type(thresholds.types[static_cast<std::size_t>(kind)], f)) {
+        return reject("rest.gate.type_signature", kEvidenceRestShapeUnknown, "type_signature");
+    }
+    d.accepted = true;
+    d.kind = kind;
+    d.anchor_line = kind == RestKind::kWhole ? f.top_line : f.bottom_line;
+    d.rule_id = "rest.gate.accepted";
+    d.reason = "rest_accepted";
+    return d;
+}
+
+// ---- 模板候选合并 guard：同位置同类型替换、重叠阻断、16/32 钩组压制 ----
+constexpr double kTemplateOverlapBlockMin = 0.25;
+constexpr double kSamePlaceCenterFraction = 0.5;
+
+inline bool same_place_rest(const StaffRest& hit, const StaffRest& existing) {
+    if (existing.kind != hit.kind) {
+        return false;
+    }
+    const double existing_center = static_cast<double>(existing.box.x) + existing.box.width / 2.0;
+    const double hit_center = static_cast<double>(hit.box.x) + hit.box.width / 2.0;
+    const double center_gap =
+        std::max(kSamePlaceCenterFraction * std::max(existing.box.width, hit.box.width),
+                 static_cast<double>(hit.box.width));
+    return std::abs(existing_center - hit_center) <= center_gap ||
+           staff::rect_overlap_ratio(hit.box, existing.box) >= kTemplateOverlapBlockMin;
+}
+
+struct TemplateMergeDecision {
+    bool keep{false};
+    std::vector<std::size_t> replace; // 需从已有 rests 删除的下标（升序）
+};
+
+// 一个模板命中对已有 rests（结构法 + 已并入模板）的最终判定；merge 只负责按计划删除/追加。
+inline TemplateMergeDecision evaluate_template_merge(const StaffRest& hit,
+                                                     const std::vector<StaffRest>& rests) {
+    TemplateMergeDecision d;
+    bool blocked = false;
+    for (std::size_t i = 0; i < rests.size(); ++i) {
+        if (same_place_rest(hit, rests[i])) {
+            d.replace.push_back(i);
+        } else if (staff::rect_overlap_ratio(hit.box, rests[i].box) >= kTemplateOverlapBlockMin) {
+            blocked = true;
+        }
+    }
+    d.keep = !d.replace.empty() || !blocked;
+    return d;
+}
+
+// quarter/eighth 命中与 16/32 钩组重叠 >= 0.25 即压制（钩组先占位）。
+inline bool template_suppressed_by_multi_group(const common::Rect& box,
+                                               const std::vector<common::Rect>& multi_boxes) {
+    for (const common::Rect& multi : multi_boxes) {
+        if (staff::rect_overlap_ratio(box, multi) >= kTemplateOverlapBlockMin) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---- 整小节休止：全休止、居中、独一、无 TAB 内容；缺内容框回退裁片中心并记诊断证据 ----
+constexpr double kContentBoxMinWidthFraction = 0.2;
+constexpr double kFullBarCenterToleranceFraction = 0.1;
+
+struct FullBarDecision {
+    bool full_bar{false};
+    bool fallback_evidence{false};
+};
+
+inline FullBarDecision evaluate_full_bar(RestKind kind, const common::Rect& box, bool tab_available,
+                                         bool tab_has_content, int image_width, int rest_count,
+                                         const common::Rect& content_box) {
+    FullBarDecision d;
+    if (kind != RestKind::kWhole || !tab_available || tab_has_content) {
+        return d;
+    }
+    const bool has_content =
+        !content_box.empty() && content_box.width >= kContentBoxMinWidthFraction * image_width;
+    const double center = static_cast<double>(box.x) + box.width / 2.0;
+    const double content_center =
+        has_content ? content_box.x + content_box.width / 2.0 : image_width / 2.0;
+    const double tolerance =
+        (has_content ? content_box.width : image_width) * kFullBarCenterToleranceFraction;
+    d.fallback_evidence = !has_content;
+    d.full_bar = std::abs(center - content_center) <= tolerance && rest_count == 1;
+    return d;
+}
+
+} // namespace aiaomr::measure::detail::rest

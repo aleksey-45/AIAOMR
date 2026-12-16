@@ -1,14 +1,12 @@
-#include "rest_dots.hpp"
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <vector>
 
-#include "aiaomr/measure/api.hpp"
 #include "../../internal/dot_scan.hpp"
+#include "../rest_internal.hpp"
 
-namespace aiaomr::measure::detail::staff {
+namespace aiaomr::measure::detail::rest {
 
 void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
                       std::vector<StaffRest>& rests) {
@@ -16,8 +14,8 @@ void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float
         return;
     }
     // 休止附点与音符附点共用同一候选集合；尺寸带复用 Dots 默认值（实测一致）。
-    std::vector<DotCandidate> candidates = collect_dot_candidates(
-        binary, deg, staff_lines, StaffSymbolOptions::Dots{});
+    std::vector<staff::DotCandidate> candidates =
+        staff::collect_dot_candidates(binary, deg, staff_lines, StaffSymbolOptions::Dots{});
     if (candidates.empty()) {
         return;
     }
@@ -28,7 +26,7 @@ void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float
         const double x_max = rest.box.x1() + 1.80 * deg;
         std::vector<std::size_t> matched;
         for (std::size_t index = 0; index < candidates.size(); ++index) {
-            const DotCandidate& candidate = candidates[index];
+            const staff::DotCandidate& candidate = candidates[index];
             if (candidate.used) {
                 continue;
             }
@@ -48,7 +46,7 @@ void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float
         });
         const std::size_t take = std::min<std::size_t>(matched.size(), 2);
         for (std::size_t k = 0; k < take; ++k) {
-            DotCandidate& candidate = candidates[matched[k]];
+            staff::DotCandidate& candidate = candidates[matched[k]];
             candidate.used = true;
             rest.dot_boxes.push_back(candidate.box);
             ++rest.dot_count;
@@ -57,4 +55,4 @@ void detect_rest_dots(const cv::Mat& binary, double deg, const std::vector<float
     }
 }
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::rest
