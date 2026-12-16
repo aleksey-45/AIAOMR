@@ -89,6 +89,11 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 - 配置校验（`src/recognition/config.cpp` 是键清单/类型唯一来源）：缺键回退默认值；未知键、坏类型、
   非 table 的 `[recognition]` 返回 `E_CONFIG_ERROR`，不静默回退。`stub_path` 只接受字符串，缺键
   留空（由 CLI 参数期再判 provider=stub 是否缺路径）；`string_count` 语义不变（0=自动，>=4 显式）。
+- spec 覆盖口径（`tools/check_config_defaults.py`）：`configs/recognition.toml` 的 6 个标量键
+  （`max_side_px`/`max_pixels`/`min_side_px`/`jpeg_quality`/`timeout_ms`/`max_retries`）与
+  `RecognizeOptions` 默认值、本文件代码块三方校验（6/6）；`string_count` 显式 skip——它映射
+  `optional<int> string_count_hint`（缺省/0 不设 hint、>=4 才写入），没有结构体标量默认值可比，
+  不是遗漏。全仓 TOML 键覆盖 52/53，唯一 skip 即本键。
 
 ## 3. Provider、鉴权与请求
 

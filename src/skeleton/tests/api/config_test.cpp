@@ -48,6 +48,70 @@ TEST_CASE("skeleton config: 嵌套子段覆盖生效", "[skeleton][config]") {
     CHECK(t.common.repeat_dot_min_area_deg2 == Catch::Approx(0.02));
 }
 
+TEST_CASE("skeleton config: 22 个阈值键逐键覆盖到对应字段", "[skeleton][config]") {
+    // spec §4 默认值表 + checker 静态映射锁默认值；这里锁每个可配键覆盖的是目标字段。
+    const common::Json config = common::Json::parse(R"({
+        "skeleton": {
+            "common": {
+                "repeat_dot_max_deg": 0.9,
+                "repeat_dot_min_area_deg2": 0.02,
+                "repeat_dot_reach_deg": 1.3,
+                "repeat_dot_row_tol_deg": 0.5,
+                "merge_gap_deg": 0.7,
+                "merge_dy_deg": 0.2,
+                "merge_dh_ratio": 0.12
+            },
+            "lines": {
+                "line_spacing_tol": 0.3,
+                "tab_spacing_ratio": 1.3,
+                "tab_gap_min_deg": 2.2,
+                "tab_gap_max_deg": 22.0
+            },
+            "split": {
+                "staff_bar_coverage": 0.91,
+                "tab_bar_coverage": 0.76,
+                "bar_cluster_gap_deg": 1.6,
+                "min_measure_width_deg": 0.16,
+                "interior_margin_deg": 0.26,
+                "tab_band_trusted_deg": 2.6,
+                "edge_gap_deg": 5.1,
+                "edge_take_deg": 3.6,
+                "edge_clear_deg": 2.1
+            },
+            "crop": {
+                "crop_margin_deg": 0.6,
+                "boundary_trim_search_deg": 1.7
+            }
+        }
+    })");
+    const auto options = skeleton::load_options(config);
+    REQUIRE(options.ok());
+    skeleton::SkeletonOptions expected;
+    expected.thresholds.common.repeat_dot_max_deg = 0.9;
+    expected.thresholds.common.repeat_dot_min_area_deg2 = 0.02;
+    expected.thresholds.common.repeat_dot_reach_deg = 1.3;
+    expected.thresholds.common.repeat_dot_row_tol_deg = 0.5;
+    expected.thresholds.common.merge_gap_deg = 0.7;
+    expected.thresholds.common.merge_dy_deg = 0.2;
+    expected.thresholds.common.merge_dh_ratio = 0.12;
+    expected.thresholds.lines.line_spacing_tol = 0.3;
+    expected.thresholds.lines.tab_spacing_ratio = 1.3;
+    expected.thresholds.lines.tab_gap_min_deg = 2.2;
+    expected.thresholds.lines.tab_gap_max_deg = 22.0;
+    expected.thresholds.split.staff_bar_coverage = 0.91;
+    expected.thresholds.split.tab_bar_coverage = 0.76;
+    expected.thresholds.split.bar_cluster_gap_deg = 1.6;
+    expected.thresholds.split.min_measure_width_deg = 0.16;
+    expected.thresholds.split.interior_margin_deg = 0.26;
+    expected.thresholds.split.tab_band_trusted_deg = 2.6;
+    expected.thresholds.split.edge_gap_deg = 5.1;
+    expected.thresholds.split.edge_take_deg = 3.6;
+    expected.thresholds.split.edge_clear_deg = 2.1;
+    expected.thresholds.crop.crop_margin_deg = 0.6;
+    expected.thresholds.crop.boundary_trim_search_deg = 1.7;
+    CHECK(options.value().thresholds == expected.thresholds);
+}
+
 TEST_CASE("skeleton config: 旧扁平 [skeleton] 键作 fallback", "[skeleton][config]") {
     common::Json config = skeleton_config();
     common::Json& root = config["skeleton"];

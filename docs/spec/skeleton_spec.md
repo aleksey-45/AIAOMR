@@ -204,13 +204,61 @@ struct SkeletonOptions {
 
 - 配置面只保留 24 键：`[skeleton]` 的 `max_pages/max_measures`，以及
   `[skeleton.common]`/`.lines`/`.split`/`.crop` 的布局/切分/裁片策略。
-- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量，
-  默认值在 `include/aiaomr/skeleton/api.hpp`，不再从 TOML 覆盖。
+- `header`/`marks`/`printed`/`count` 的几何、模板分、形状带是检测器内部常量（4 组共 92 字段），
+  默认值在 `include/aiaomr/skeleton/api.hpp`，不再从 TOML 覆盖；在
+  `tools/check_config_defaults_lib/exemptions.py` 显式豁免并校验结构/字段数（C4 registry 已登记
+  全部 114 字段），不是遗漏的配置项。
 - 五线谱固定 5 条谱线（`kStaffLineCount`）；TAB 行数由输入决定，不在这里配置。
 - V 的差异只保留在 purify 的额外净化；skeleton 不再有 `video_scale` 分支。
 - `load_options`：`[skeleton.<module>]` 子段优先，旧扁平 `[skeleton]` 同名键 fallback；
   缺键回退默认；未知键/坏类型/非 table 段返回 `E_CONFIG_ERROR`（本层 loader 是唯一键清单与
   校验器，CLI 不再维护第二份 schema）；`max_pages`/`max_measures` 由 CLI 合并配置。
+
+**可配阈值默认值**（与 `include/aiaomr/skeleton/api.hpp`、`configs/skeleton.toml` 三方一致，
+由 `tools/check_config_defaults.py` 校验；`max_pages`/`max_measures` 见上方结构体默认值）：
+
+#### `[skeleton.common]` —— 反复圆点 / 多位数合并
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `repeat_dot_max_deg` | `0.8` | 反复圆点外接框长边上限（deg） |
+| `repeat_dot_min_area_deg2` | `0.015` | 圆点连通域面积下限（deg²） |
+| `repeat_dot_reach_deg` | `1.2` | 圆点相对小节线簇的搜索半径（deg） |
+| `repeat_dot_row_tol_deg` | `0.4` | 圆点中心到 1.5/2.5deg 行的容差（deg） |
+| `merge_gap_deg` | `0.60` | 多位数合并：水平间隙（deg） |
+| `merge_dy_deg` | `0.15` | 多位数合并：底边差（deg） |
+| `merge_dh_ratio` | `0.10` | 多位数合并：字高差比例 |
+
+#### `[skeleton.lines]` —— 五线组 + TAB 组配对
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `line_spacing_tol` | `0.25` | 等间距容差（相对中位间距） |
+| `tab_spacing_ratio` | `1.2` | TAB 弦间距 / 五线间距下限 |
+| `tab_gap_min_deg` | `2.0` | 五线末线到 TAB 首线的间距下限（deg） |
+| `tab_gap_max_deg` | `20.0` | 同上上限（deg） |
+
+#### `[skeleton.split]` —— 系统内小节切分
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `staff_bar_coverage` | `0.90` | 五线带竖线贯穿率下限（0..1） |
+| `tab_bar_coverage` | `0.75` | TAB 带竖线贯穿率下限（0..1） |
+| `bar_cluster_gap_deg` | `1.5` | 同一小节线多根竖线的合并间距（deg） |
+| `min_measure_width_deg` | `0.15` | 最小小节框宽（deg） |
+| `interior_margin_deg` | `0.25` | 剔除系统首尾竖线的内缩量（deg） |
+| `tab_band_trusted_deg` | `2.5` | TAB 带可信的最小高度（deg） |
+| `edge_gap_deg` | `5.0` | 所选带终点距右缘超过该值时补线（deg） |
+| `edge_take_deg` | `3.5` | 补线：另一带贴右缘的容差（deg） |
+| `edge_clear_deg` | `2.0` | 补线：与已选末条线的净距（deg） |
+
+#### `[skeleton.crop]` —— 裁片
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `crop_margin_deg` | `0.5` | 裁片纵向（上下）外扩（deg）；横向不外扩 |
+| `boundary_trim_search_deg` | `1.6` | 左右边界装饰（小节线/反复圆点）搜索窗（deg） |
+
 - 单系统失败：warning 后继续；缺 purify systems 的页：`skeleton_systems_missing`（含 page
   index/page skipped）并跳过，所有页都无系统/无裁片 → `E_SKELETON_FAILED`（消息拼入已收集
   warnings）。判不准不猜：谱号/调号/拍号 Unknown + warning；印刷号 `printed=0`；
@@ -265,7 +313,8 @@ CLI：`aiaomr run --until skeleton --dump ... --review --review-root ... --revie
 ## 7. 已知边界（M2）
 
 1. `configs/skeleton.toml` 已接线（S9，`src/skeleton/config.cpp`；CLI 合并该文件；
-   缺键回退默认；未知键/坏类型报 `E_CONFIG_ERROR`，不静默回退）。新增阈值必须同时加键与消费者。
+   缺键回退默认；未知键/坏类型报 `E_CONFIG_ERROR`，不静默回退）。新增可配阈值必须同时加键与
+   消费者；内部常量组见 §4 显式豁免。
 2. V/hanabi：显示格 69 / `sum=107` 已达标；仍有 1 格印刷号 104 因播放头粘连未读出
    （`printed=0` + 链 warning，不猜），V header（调号/拍号）不硬门。
 3. review 的 marks 像素位置是 M2 hook（barline=格右界、其他=格上方），等 S3 输出位置后替换。

@@ -58,12 +58,19 @@ class Stats:
     drift: int = 0
     skipped: int = 0
     spec_covered: int = 0
+    uncovered: int = 0  # 非 skip 键在 spec 里没有默认值（覆盖缺口，按失败处理）
 
 
 def audit_config(check: ConfigCheck, quiet: bool) -> tuple[Stats, list[str]]:
-    """返回 (统计, 漂移行列表)；漂移行同时打印。"""
+    """返回 (统计, 失败行列表)；漂移/覆盖缺口行同时打印。
+
+    失败行包含 MISMATCH（api/toml/spec 漂移、孤儿键）与 UNCOVERED（非显式 skip 的键在 spec
+    里没有默认值）。只有 registry 里显式登记过 skip（skip_keys 或 config.cpp 映射 override）
+    的键才允许没有 spec 默认值。
+    """
     stats = Stats()
     drift_lines: list[str] = []
+    uncovered_items: list[tuple[tuple[str, ...], str, object]] = []
     config_path = ROOT / "configs" / check.name
     if not config_path.is_file():
         raise RuntimeError(f"config 不存在: configs/{check.name}")
@@ -98,6 +105,9 @@ def audit_config(check: ConfigCheck, quiet: bool) -> tuple[Stats, list[str]]:
             stats.spec_covered += 1
         source, target = mapping_for(section, key)
         if source is None or target is None:
+            if not spec_values:
+                stats.uncovered += 1
+                uncovered_items.append((section, key, toml_value))
             line = (
                 f"MISMATCH {check.name}:{key}: api=<无解析映射（config.cpp 未读该键，孤儿键）> "
                 f"toml={format_value(toml_value)} spec={format_spec(spec_defaults.get(key, []))}"
@@ -117,6 +127,9 @@ def audit_config(check: ConfigCheck, quiet: bool) -> tuple[Stats, list[str]]:
         header = api_header_for(source)
         found, api_value, api_reason = resolve_api_default(header, struct_name, path)
         if not found:
+            if not spec_values:
+                stats.uncovered += 1
+                uncovered_items.append((section, key, toml_value))
             line = (
                 f"MISMATCH {check.name}:{key}: api=<{api_reason}> "
                 f"toml={format_value(toml_value)} spec={format_spec(spec_defaults.get(key, []))}"
@@ -125,6 +138,9 @@ def audit_config(check: ConfigCheck, quiet: bool) -> tuple[Stats, list[str]]:
             print(line)
             stats.drift += 1
             continue
+        if not spec_values:
+            stats.uncovered += 1
+            uncovered_items.append((section, key, toml_value))
         problems: list[str] = []
         if not values_equal(toml_value, api_value):
             problems.append("toml!=api")
@@ -144,4 +160,12 @@ def audit_config(check: ConfigCheck, quiet: bool) -> tuple[Stats, list[str]]:
             stats.ok += 1
             if not quiet:
                 print(f"ok {check.name} {key}={format_value(toml_value)}")
+    for _section, key, toml_value in uncovered_items:
+        line = (
+            f"UNCOVERED {check.name}:{key}: toml={format_value(toml_value)} "
+            "spec=<缺默认值表> (请在 docs/spec 补默认值表；确属无结构体默认值的键须在 "
+            "registry 的 skip_keys/映射 override 显式登记)"
+        )
+        drift_lines.append(line)
+        print(line)
     return stats, drift_lines

@@ -23,10 +23,14 @@
 输出（stdout）：
   ok <config> <key>=<value>
   MISMATCH <config>:<key>: api=... toml=... spec=...
+  UNCOVERED <config>:<key>: toml=... spec=<缺默认值表> (非显式 skip 的键没有 spec 默认值)
   skip <config> <key>=<value> (原因)
-  summary <config>: checked=N ok=N drift=N skip=N spec_covered=N/N
-  summary total: configs=N checked=N ok=N drift=N skip=N spec_covered=N/N
-退出码：0 三方一致；1 有漂移/孤儿键；2 工具环境或解析错误（无法完成审计）。
+  exempt internal <label> fields=N spec=... (原因)   # 仅非 --quiet；覆盖缺口见下
+  summary <config>: checked=N ok=N drift=N skip=N uncovered=N spec_covered=N/N
+  summary total: configs=N checked=N ok=N drift=N skip=N uncovered=N spec_covered=N/N
+  summary exemptions: surfaces=N fields=N (不进 TOML 的层内阈值结构；见 exemptions.py)
+ 退出码：0 三方一致且 spec 全覆盖（skip 除外）；1 有漂移/孤儿键/覆盖缺口/豁免清单漂移；
+ 2 工具环境或解析错误（无法完成审计）。
 
 已知局限（报告里需一并说明）：
 - 只覆盖标量默认值（bool/int/double/float/string/enum）；数组、optional、运行期字段不检查。
@@ -38,6 +42,11 @@
 - spec 代码块解析只认注册的 Options struct，且假定代码块与实现同步；spec 内部若两处默认值
   互相矛盾也会报 MISMATCH（spec 列会列出不同来源）。
 - 数值用 float 值比较（7 == 7.0），不检查 C++/TOML 类型严格性。
+- spec 覆盖 fail-closed：每个 configs 键要么在 spec 有默认值（或 Options 代码块默认值），要么
+  在 registry 显式登记 skip（skip_keys 或 config.cpp 映射 override）；否则报 UNCOVERED。
+  不进 TOML 的层内阈值结构（StaffSymbolOptions/
+  AuditOptions/MeasureThresholds/RestThresholds.types、SkeletonThresholds 内部 4 组）在
+  exemptions.py 显式登记结构/字段数/原因，并校验 api.hpp 结构存在与字段数未漂移。
 """
 
 from __future__ import annotations
@@ -47,6 +56,7 @@ import sys
 
 from check_config_defaults_lib import ROOT
 from check_config_defaults_lib.compare import Stats, audit_config
+from check_config_defaults_lib.exemptions import audit_internal_exemptions
 from check_config_defaults_lib.registry import CONFIGS
 from check_config_defaults_lib.toml_reader import SimpleTomlError
 
@@ -72,6 +82,14 @@ def main(argv: list[str]) -> int:
 
     total = Stats()
     failed = False
+    exemption_lines, exemption_errors, exempt_fields, exempt_surfaces = audit_internal_exemptions()
+    if not args.quiet:
+        for line in exemption_lines:
+            print(line)
+    if exemption_errors:
+        for error in exemption_errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        failed = True
     for check in CONFIGS:
         if not (ROOT / "configs" / check.name).is_file():
             print(f"note: configs/{check.name} 不存在，跳过", file=sys.stderr)
@@ -82,27 +100,33 @@ def main(argv: list[str]) -> int:
         total.drift += stats.drift
         total.skipped += stats.skipped
         total.spec_covered += stats.spec_covered
+        total.uncovered += stats.uncovered
         failed = failed or bool(drift_lines)
         print(
             f"summary {check.name}: checked={stats.checked} ok={stats.ok} "
-            f"drift={stats.drift} skip={stats.skipped} "
+            f"drift={stats.drift} skip={stats.skipped} uncovered={stats.uncovered} "
             f"spec_covered={stats.spec_covered}/{stats.checked}"
         )
     print(
         f"summary total: configs={len(CONFIGS)} checked={total.checked} ok={total.ok} "
-        f"drift={total.drift} skip={total.skipped} "
+        f"drift={total.drift} skip={total.skipped} uncovered={total.uncovered} "
         f"spec_covered={total.spec_covered}/{total.checked}"
+    )
+    print(
+        f"summary exemptions: surfaces={exempt_surfaces} fields={exempt_fields} "
+        "(不进 TOML 的层内阈值结构；见 tools/check_config_defaults_lib/exemptions.py)"
     )
     if not discovered:
         print("ERROR: configs/*.toml 为空，无可审计对象", file=sys.stderr)
         return 2
     if failed:
         print(
-            "FAIL: configs/api.hpp/spec 默认值存在漂移（见上方 MISMATCH）",
+            "FAIL: configs/api.hpp/spec 默认值存在漂移、spec 覆盖缺口或豁免清单漂移"
+            "（见上方 MISMATCH/UNCOVERED/ERROR）",
             file=sys.stderr,
         )
         return 1
-    print("PASS: configs/api.hpp/spec 默认值三方一致")
+    print("PASS: configs/api.hpp/spec 默认值三方一致，spec 覆盖全量（skip/豁免显式登记）")
     return 0
 
 

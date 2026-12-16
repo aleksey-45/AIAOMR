@@ -927,3 +927,39 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 风险：registry 是 2026-12-16 快照（并行 B6/P2-8 若改 api/源码，checker 会报 drift，合并后
   重跑 `--build`）；自动分类按名字 + 显式豁免表，不判断规则语义；measure 单位靠后缀/字段名/
   注释推断，`unrecorded` 不编造；`comment_only` 不等于已标定。
+
+## 配置单源 + spec 默认值覆盖（A6 第二阶段，2026-12-16）
+
+- 目标/边界：沿用 A6 第一阶段（`e63084a`：层 loader 唯一键清单/校验、`--config` 深合并、缺/坏
+  TOML 报错）；本轮只收口 `check_config_defaults` 的 spec 覆盖与配置面归属，**不改任何阈值/
+  默认值/行为、不新增 config 键、不动 loader 解析**。按 D6：运行面进 TOML；算法阈值保留
+  `api.hpp` 结构体默认值 + C4 registry。
+- 覆盖 before → after（`python tools/check_config_defaults.py --quiet`）：
+  recognition 6/7 → 6/7（唯一 skip：`string_count` 映射 `optional<int> string_count_hint`，无结构体
+  默认值，spec 已写明）；purify 13/13 → 13/13；skeleton 2/24 → 24/24；measure 0/9 → 9/9。
+  合计 `checked=53 ok=52 drift=0 skip=1 uncovered=0 spec_covered=21/53 → 52/53`
+  （52/53 为全部非 skip 键；唯一 skip 显式登记）。
+- 改动：`docs/spec/skeleton_spec.md` §4 补 22 个可配阈值默认值表（common/lines/split/crop，
+  与 `api.hpp`/`configs/skeleton.toml` 三方一致）；`docs/spec/measure_spec.md` §配置默认值补
+  “显式豁免”小节，并修正 checker 章节 token（`ReadOptions` → `configs/measure.toml`，此前 9 键
+  表存在但未被审计）；`docs/spec/recognition_spec.md` 写明 `string_count` skip 原因；
+  `configs/*.toml` 仅注释。无键/默认值/行为变化。
+- 显式豁免（不进 TOML；`tools/check_config_defaults_lib/exemptions.py` 校验结构存在与字段数）：
+  skeleton `SkeletonThresholds` 的 `header` 28 / `marks` 33 / `printed` 17 / `count` 14（共 92）；
+  measure `StaffSymbolOptions` 95（8 组）、`AuditOptions` 1（`min_uncovered_ratio=0.06`）、
+  `MeasureThresholds` 20、`RestThresholds::types` 7 类 × 12 = 84（可选
+  `[measure.rests.types.<kind>]` 由 loader 读取，configs 不写默认键）；合计 8 项 / 292 字段。
+  `StaffSymbolOptions`（`read_staff_cells` 的 `= {}` 默认参数，`include/aiaomr/measure/api.hpp`；
+  原 CLI `staff_stage`）/`AuditOptions` 不接 TOML loader：按 D6 留结构默认值（C4 registry 已登记
+  125 个 measure 可解析字段），避免只接 1 个 Audit 键或 95 键大部未接的 half-config；后续若
+  整组接入再同步 spec/checker/测试。
+- checker 强化：非显式 skip 的 TOML 键缺 spec 默认值报 `UNCOVERED` 并 exit 1（此前只打印
+  `spec_covered` 仍 PASS，21/53 长期静默）；豁免项结构/字段数漂移同样 exit 1。新增
+  `tools/tests/test_check_config_defaults.py`（10 例：全量覆盖/skip/豁免、缺表 UNCOVERED、
+  spec 漂移、豁免字段数/结构漂移）；`src/measure/tests/api/rest_config_test.cpp` 补 9 个全局键 +
+  12 个 types 字段逐键覆盖；`src/skeleton/tests/api/config_test.cpp` 补 22 个阈值键逐键覆盖。
+- 复现：`python tools/check_config_defaults.py --quiet`；`python tools/check_spec_counts.py`；
+  `.venv\Scripts\python.exe -m pytest tools/tests/test_check_config_defaults.py -q`。
+- 未做/风险：StaffSymbolOptions/AuditOptions/MeasureThresholds 仍无 TOML loader（有意，见上）；
+  `RestThresholds::types` 默认值不在 `configs/measure.toml`（C4 registry 仍 `out_of_scope`）；
+  本轮未改 api/constexpr/config 键，C4 registry 无需因本轮重建；新增 C++ 测试待 root 构建执行。

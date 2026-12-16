@@ -103,7 +103,9 @@ CONFIGS: list[ConfigCheck] = [
                 roots={"t": "MeasureThresholds", "options": "ReadOptions"},
             ),
         ],
-        # measure_spec.md 末尾“配置默认值”章：逐键默认值表（[measure]/[measure.rests] 分组）。
-        spec_sections=[("docs/spec/measure_spec.md", "ReadOptions")],
+        # measure_spec.md 末尾“配置默认值（configs/measure.toml）”章：逐键默认值表
+        # （[measure.rests] 9 键；ReadOptions 无 TOML 键）。用章节标题里的 config 文件名做
+        # 上下文 token，避免与章内实际映射的 RestOptions/RestThresholds::Global 不一致。
+        spec_sections=[("docs/spec/measure_spec.md", "configs/measure.toml")],
     ),
 ]

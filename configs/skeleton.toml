@@ -3,6 +3,8 @@
 # 映射：src/skeleton/config.cpp::load_options。配置按 [skeleton.<module>] 段；
 # 缺键回退默认值；未知键/坏类型报 E_CONFIG_ERROR。单位：deg = 谱线间距（五线间距）像素；ratio 无量纲。
 # 24 键 = 2 配置 options（max_pages/max_measures）+ 22 阈值。
+# 22 阈值默认值表见 docs/spec/skeleton_spec.md §4（check_config_defaults 三方校验）；
+# header/marks/printed/count 4 组 92 字段为层内常量，显式豁免不进 TOML（exemptions.py）。
 
 # ---- 全局 ----
 [skeleton]
