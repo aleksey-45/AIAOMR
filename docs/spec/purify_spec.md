@@ -560,6 +560,40 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   估计器本身（P 不再依赖页级行投影；该 profile 字段与事件/序列化已移除）。旧配置里残留的
   `target_tab_band_px` 键被忽略（不再读取），不会静默改变 P 尺度。
 
+### 7.9 光度鲁棒性（H1，2026-12-16）
+
+- 线距估计（`system/detect/band_spacing.cpp::estimate_line_spacing`）：gap 直方图先按相邻整数
+  （差 ≤1px）并组，取计数 ≥`min_spacing_gap_count` 的最小 gap 组、以组内最小 gap 作 base，
+  再沿用 `[base, 1.35×base]` 的中位定 s；精确计数无组时不再直接回退全 gap 中位。行心 1px 抖动
+  会把 23/24/25 的 staff 线距计数拆散，旧回退混入 TAB 弦距/系统间距（kletka contrast/screenshot
+  估成 ~29.5），TAB 块被判成 staff 而多切系统。干净页的 base/结果不变。
+- staff 块 6 线清理（`build_typed_blocks`）：`raw_typed_blocks` 后，`kind==staff` 且行数 >5 时，
+  若某端点间距 >1.6×块内中位线距，则从该端去掉这条线（循环至 5 线）；正常 5 线/缺线块不动。
+  `block_gap=2.2s` 会把 staff 上方 ~2.1s 的梁边/UI 边并成 6 线 staff，下游按 6 线算 deg/音高
+  （hanabi contrast 的 y=7 杂线令 6 小节线位整体错位）。
+- tint 去色门噪声自适应（`video/frame_cleanup.cpp::wipe_tint_overlays`）：先统计整页通道差
+  max-min 的 p25 作噪声底（总像素 ≥4096 才估，小图沿用常数门）。干净页 p25<4 → 逐像素
+  判据不变（输出不变）；噪声页（σ8 p25≈7 / σ15≈12）改用 5×5 均值色的通道差/最小通道判色
+  （随机噪声在 5×5 内抵消：σ8 p25_s≈1、σ15≈3；大面积高亮/播放头色偏保留），
+  `min_chroma=max(8,round(4.5×p25_s))`、`strong_chroma=max(60,2×min_chroma)`（σ8→8/60、
+  σ15→14/60；仿真 wipe 183k/178k，相对 baseline 高亮 precision .93/.95、recall .99）。
+  避免噪声纸面被整页去色/涂白（旧 wipe ~2.7M–3.2M 像素）。
+
+### 7.10 几何/边界鲁棒性（H2，2026-12-16）
+
+- 行内容/号行 NCC（`stitch/system/seam_dedupe.cpp`）只比较页面中部：采样列每侧忽略总列宽的
+  `1/64`（约 1.6% 页宽）。视频截图/扫描页左右边缘的页框、滚动条、水印等 UI 边条不是谱面内容，
+  其宽度/位置随裁切、平移与旋转变化，整行 NCC 会被拉低（±2° 去斜救回后帧左右边条不对称，
+  相邻帧重叠带的 content/number NCC 从 0.98 量级降到 0.61/0.53，重复系统未去重）。
+  行移 ±6px、行结构/号行/内容阈值不变；原 6 参 `row_ncc_window` 保持供 row_coverage 使用。
+- `dedupe_band_sequence` 只比较 `page_group` 相邻（差 ≤1）的跨帧行：跨多页的相同乐句
+  （副歌/反复段）是不同物理行，号行 NCC 又被符梁主导而区分不开；相邻帧重叠/帧缝切半的去重
+  保持不变（页归属仍保留首次出现页分组）。
+- 证据：hanabi `crop_in_2px`/`crop_out_2px`/`shift_x_p8` 的假去重（frame0 band1 ↔ frame2 band1，
+  content 0.9086）消失，TAB F1 0.6723→1.0、13 systems/69 cells 与 baseline 一致；hanabi ±2°
+  13 systems（原 15）；da_shi ±2° 44 systems（原 49；7 对重复行全部去重，另 frame0 页边残带在
+  旋转后未检出，-1 不属重复）。baseline 5 单元 GP5/JSON 不变。
+
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到

@@ -24,6 +24,14 @@ constexpr double kRowDupClippedContentNcc = 0.95;
 constexpr double kRowDupClippedNumberNcc = 0.88;
 constexpr int kRowDupClippedPhasePx = 3;
 
+// 行比较只取页面中部：视频截图/扫描页左右边缘常有页框、滚动条、水印等 UI 边条，
+// 它们不是谱面内容，且在不同帧/裁切/旋转后的宽度与位置会变化，会把整行 NCC 拉低
+// （旋转救回后的帧左右边条不对称，曾让相邻帧重叠带匹配失败而多出重复系统）。
+// 采样后每侧忽略总列宽的 1/64（约 1.6% 页宽：2600px 宽时 2 列 ≈ 34px）；页面太窄时不裁。
+int row_compare_edge_cols(int sampled_cols) {
+    return sampled_cols >= 64 ? sampled_cols / 64 : 0;
+}
+
 double median_line_spacing(const std::vector<int>& centers) {
     if (centers.size() < 2) {
         return 0.0;
@@ -95,15 +103,15 @@ GrayImage column_sample(const GrayImage& gray, int max_cols) {
     return out;
 }
 
-RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a, int start_b,
-                            int rows, int columns) {
+RowNccWindow row_ncc_window_with_offset(const GrayImage& a, const GrayImage& b, int start_a,
+                                        int start_b, int rows, int columns, int column_offset) {
     RowNccWindow result;
     if (rows <= 0 || columns <= 0) {
         return result;
     }
-    const auto is_line_row = [columns](const GrayImage& image, int y) {
+    const auto is_line_row = [columns, column_offset](const GrayImage& image, int y) {
         int dark = 0;
-        for (int x = 0; x < columns; ++x) {
+        for (int x = column_offset; x < column_offset + columns; ++x) {
             dark += image.at(x, y) < 200 ? 1 : 0;
         }
         return dark * 100 >= columns * 35;
@@ -120,7 +128,7 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
         if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
             continue;
         }
-        for (int x = 0; x < columns; ++x) {
+        for (int x = column_offset; x < column_offset + columns; ++x) {
             const double value_a = static_cast<double>(a.at(x, upper_y));
             const double value_b = static_cast<double>(b.at(x, lower_y));
             sum_a += value_a;
@@ -147,6 +155,11 @@ RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a,
     return result;
 }
 
+RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a, int start_b,
+                            int rows, int columns) {
+    return row_ncc_window_with_offset(a, b, start_a, start_b, rows, columns, 0);
+}
+
 // 行内容 NCC：从五线第一根线（first_line）往下对齐，按 24 行一段算 NCC 后取中位数。
 // - 从 first_line 对齐（不是带顶）：兼容被帧顶切掉号行的完整行；
 // - 去掉“整行都是谱线”的行：staff/TAB 横线在任意两条系统行里几乎相同，直接 NCC 会虚高；
@@ -170,7 +183,9 @@ double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upp
     }
     const int base_upper = std::clamp(upper_band.first_line - upper_band.y0, 0, a.height - 1);
     const int base_lower = std::clamp(lower_band.first_line - lower_band.y0, 0, b.height - 1);
-    const int cols = std::min(a.width, b.width);
+    const int sampled_cols = std::min(a.width, b.width);
+    const int edge_cols = row_compare_edge_cols(sampled_cols);
+    const int cols = sampled_cols - 2 * edge_cols;
     if (cols < 8) {
         return -1.0;
     }
@@ -189,9 +204,9 @@ double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upp
         std::vector<double> segment_scores;
         for (int segment_begin = 0; segment_begin < rows; segment_begin += kSegmentRows) {
             const int segment_end = std::min(rows, segment_begin + kSegmentRows);
-            const RowNccWindow window =
-                row_ncc_window(a, b, upper_start + segment_begin, lower_start + segment_begin,
-                               segment_end - segment_begin, cols);
+            const RowNccWindow window = row_ncc_window_with_offset(
+                a, b, upper_start + segment_begin, lower_start + segment_begin,
+                segment_end - segment_begin, cols, edge_cols);
             if (window.samples < 50 || window.ncc < 0.0) {
                 continue;
             }
@@ -248,19 +263,37 @@ double row_number_ncc(const GrayImage& upper_sample, const SystemBand& upper_ban
     if (a.empty() || b.empty()) {
         return -2.0;
     }
-    const int cols = std::min(a.width, b.width);
+    const int sampled_cols = std::min(a.width, b.width);
+    const int edge_cols = row_compare_edge_cols(sampled_cols);
+    const int cols = sampled_cols - 2 * edge_cols;
+    if (cols < 8) {
+        return -2.0;
+    }
+    // 一侧号行墨量不到另一侧一半：该侧号行被遮挡/裁掉（旋转后帧顶/水印），NCC 没有比较
+    // 意义，按“号行不可用”交给内容门（≥0.93）；否则半截号行会把同一行误判成号不同。
+    int upper_ink = 0;
+    int lower_ink = 0;
+    for (int y = 0; y < strip_rows; ++y) {
+        for (int x = edge_cols; x < edge_cols + cols; ++x) {
+            upper_ink += a.at(x, upper_base + y) < 200 ? 1 : 0;
+            lower_ink += b.at(x, lower_base + y) < 200 ? 1 : 0;
+        }
+    }
+    if (upper_ink * 2 < lower_ink || lower_ink * 2 < upper_ink) {
+        return -2.0;
+    }
     // 号行也有 1–3px 的检测/裁切偏移；与行内容一样先做小范围行对齐。
     constexpr int kMaxRowShift = 6;
     double best = -1.0;
     int best_abs_shift = kMaxRowShift + 1;
-    const auto window_ncc = [&a, &b, cols](int start_a, int start_b, int rows) {
+    const auto window_ncc = [&a, &b, cols, edge_cols](int start_a, int start_b, int rows) {
         double sum_a = 0.0;
         double sum_b = 0.0;
         double sq_a = 0.0;
         double sq_b = 0.0;
         double cross = 0.0;
         for (int y = 0; y < rows; ++y) {
-            for (int x = 0; x < cols; ++x) {
+            for (int x = edge_cols; x < edge_cols + cols; ++x) {
                 const double va = static_cast<double>(a.at(x, start_a + y));
                 const double vb = static_cast<double>(b.at(x, start_b + y));
                 sum_a += va;

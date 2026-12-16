@@ -323,6 +323,13 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
         return ref.merging() || ref.prepend_frame >= 0 || ref.clamp_y1 >= 0 ||
                !ref.merged_from.empty();
     };
+    // 跨帧副本只可能来自重叠的相邻输入帧（page_group 相邻）；相隔多页的相同乐句
+    // （反复段/副歌）是不同物理行，即使音符内容几乎相同、号行 NCC 也会被符梁主导，
+    // 不能按行内容去重（hanabi 的 23–28 与 72–87 小节）。仅保留相邻页分组比较。
+    const auto page_groups_adjacent = [](const BandRef& a, const BandRef& b) {
+        return a.page_group > b.page_group ? a.page_group - b.page_group <= 1
+                                           : b.page_group - a.page_group <= 1;
+    };
     // 宽松匹配（残带缺一根 staff 线）只在唯一时采用：并存的第二个完整候选
     // 同为高分说明无法确定归属，宁可保留残带也不误删。
     const auto relaxed_match_is_unique = [&](const BandRef& current, const BandRef& chosen,
@@ -331,7 +338,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
         for (const BandRef& other : deduped_sequence) {
             if (other.frame == current.frame ||
                 (other.frame == chosen.frame && other.band == chosen.band) ||
-                has_merge_evidence(other) || other.band >= frames[other.frame].samples.size()) {
+                !page_groups_adjacent(other, current) || has_merge_evidence(other) ||
+                other.band >= frames[other.frame].samples.size()) {
                 continue;
             }
             const FrameBands& other_frame = frames[other.frame];
@@ -367,7 +375,8 @@ std::vector<BandRef> dedupe_band_sequence(OrderedStitchContext& ctx,
             const FrameBands& candidate_frame = frames[ref.frame];
             if (ref.band < candidate_frame.samples.size()) {
                 for (BandRef& kept : deduped_sequence) {
-                    if (kept.frame == ref.frame || has_merge_evidence(kept)) {
+                    if (kept.frame == ref.frame || !page_groups_adjacent(kept, ref) ||
+                        has_merge_evidence(kept)) {
                         continue;
                     }
                     const FrameBands& kept_frame = frames[kept.frame];

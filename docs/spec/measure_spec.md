@@ -592,3 +592,25 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   CLI `staff_stage` 已不再自行构造）、**没有 TOML loader 链路**，禁止只加 TOML 键而无解析
   （避免假 config）。若后续接入统一 ImagingParams/loader，须整组暴露并同步 spec/checker/测试，
   不做 half-config。
+
+## 休止候选：1px 谱线残留不参与碎片合并（H1，2026-12-16）
+
+- `find_components` → `merge_fragments`：高度 ≤1px 的横条（厚谱线在 `center±kLineRowPadPx`
+  擦除带外的残留/抗锯齿边）**不并入扁平小字形**（另一碎片高度 ≤deg，即整/半休止）；并入高块
+  （符头/符干/梁残片）仍按原规则，既有 evidence 不变。
+- 证据（kletka `scale_140`）：整休止主体被谱线行切成两段，上方 1px 残条被 `merge_gap_deg=0.6`
+  并回后 bbox 14→18px、fill 0.99→0.817（<whole `fill_min=0.82`）而失配；跳过残条合并后
+  字形 35×14px（fill 0.99）正常命中。无残条的整/半休止路径不变。
+
+## 滑弦斜线候选与两视图检测（H2，2026-12-16）
+
+- `filter_slide_candidates`：滑弦斜线判据 = 同弦候选内 `width >= slide_width_ratio × height`
+  且 `height <= 同弦候选高度中位`（旧判据还要求“明显矮于数字”）。数字字形实测宽高比 0.33–0.74、
+  闷音 X 0.83、斜线 0.96–1.00；视频/量化后斜线可与品数字等高，漏网后会成为字形候选：与相邻
+  数字并块使整块不可读（丢列）、或作为数字块挡住 Hough 斜线与最近数字的绑定。
+- `detect_slides_in_ink` 两视图：原视图一条滑线都找不到时，清掉“整行过半是墨”的贯穿弦线行后
+  再跑一次 Hough（斜线在缺口两侧仍共线，由 `maxLineGap` 跨过）补检；原视图已检出滑线时不再跑
+  第二视图，第二视图也不覆盖原视图已检出的 `(数字块, 侧)` 框/点，避免横梁边缘误判。
+- 证据（old_man_and_sea）：`shift_y_p8` 全高 `/` 不再挡绑定、`\` 不再与 `A:8` 并块，
+  cell11 恢复 2/2 滑音（`tab_slide_notes` 0→1.0、TAB F1 0.9955→1.0）；`screenshot_070_q70`
+  cell11 由清线视图补出 `/`、`\`（`tab_slide_notes` 0.6667→1.0）；cell22 横梁无误检。

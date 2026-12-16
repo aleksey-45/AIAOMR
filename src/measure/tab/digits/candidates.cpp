@@ -95,7 +95,9 @@ std::vector<Candidate> build_tab_candidates(const TabBand& band,
 void filter_slide_candidates(std::vector<Candidate>& candidates,
                              const std::vector<float>& tab_lines,
                              const MeasureThresholds::TabDigits& digits) {
-    // 滑弦斜线剔除：同弦内比中位高明显矮、且宽不小于高的是 `/`、`\`，不是品数。
+    // 滑弦斜线剔除：同弦内宽高比近方形（宽 >= 高 x slide_width_ratio）且不高于该弦候选
+    // 高度中位的是 `/`、`\`，不是品数。数字字形实测宽高比 0.33–0.74、闷音 X 0.83，斜线
+    // 0.96–1.00；视频/量化后斜线与数字等高，只按“比中位高明显矮”会漏掉这类全高斜线。
     std::vector<std::vector<int>> heights_by_line(tab_lines.size());
     for (const Candidate& candidate : candidates) {
         if (candidate.line >= 0 && !candidate.paren) {
@@ -111,10 +113,11 @@ void filter_slide_candidates(std::vector<Candidate>& candidates,
     for (Candidate& candidate : candidates) {
         if (candidate.line >= 0 && !candidate.paren) {
             const double median = medians[static_cast<std::size_t>(candidate.line)];
-            if (median > 0.0 &&
-                static_cast<double>(candidate.height) < digits.slide_height_ratio * median &&
+            const bool slash_aspect =
                 static_cast<double>(candidate.width) >=
-                    digits.slide_width_ratio * static_cast<double>(std::max(1, candidate.height))) {
+                digits.slide_width_ratio * static_cast<double>(std::max(1, candidate.height));
+            const bool not_taller_than_digits = static_cast<double>(candidate.height) <= median;
+            if (median > 0.0 && slash_aspect && not_taller_than_digits) {
                 continue;
             }
         }

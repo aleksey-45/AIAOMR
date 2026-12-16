@@ -17,7 +17,8 @@
 
 // TAB 滑音斜线检测：纯几何（无模型、无 IO）。判据与旧 v0 locate/tab/slides.py 对齐：
 //   - TAB 带（弦线上下各放宽 0.5 弦距，与 tab_digits / v0 band_geometry 同口径）二值 ink；
-//   - cv::HoughLinesP 找短线段（minLineLength=0.5 弦距、maxLineGap=0.2 弦距、投票阈值同 0.2 弦距）；
+//   - cv::HoughLinesP 找短线段（minLineLength=0.5 弦距、maxLineGap=0.2 弦距、投票阈值同 0.2
+//   弦距）；
 //   - 角度 20°–75°、长度 ≥0.5 弦距；线段外接框与某数字块重叠 > self_overlap 视为数字笔画剔除；
 //   - 关联数字块：中心 |dy| ≤1.5 弦距、水平间隙 ≤1.2 弦距，取间隙最小者；
 //   - 从左到右看 y 变小=up；side 是斜线在数字的左侧还是右侧；同块同侧只留最长。
@@ -40,9 +41,8 @@ uint8_t gray_of(const common::Image& image, int x, int y) {
     if (image.channels == 1) {
         return pixel[0];
     }
-    return static_cast<uint8_t>((static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) +
-                                 static_cast<int>(pixel[2])) /
-                                3);
+    return static_cast<uint8_t>(
+        (static_cast<int>(pixel[0]) + static_cast<int>(pixel[1]) + static_cast<int>(pixel[2])) / 3);
 }
 
 // 归一化成“从左到右”的线段：x1<=x2，y 为 TAB 带内行号（相对 ink 行 0）。
@@ -78,11 +78,10 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
     const int dx = segment.x2 - segment.x1;
     const int dy = segment.y2 - segment.y1;
     if (dx <= 0) {
-        return std::nullopt;  // 竖直段：不在滑音角度范围内
+        return std::nullopt; // 竖直段：不在滑音角度范围内
     }
     const double length = std::hypot(static_cast<double>(dx), static_cast<double>(dy));
-    const double min_length =
-        std::max(1.0, thresholds.min_length_deg * spacing);
+    const double min_length = std::max(1.0, thresholds.min_length_deg * spacing);
     if (length < min_length) {
         return std::nullopt;
     }
@@ -127,7 +126,7 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
         bool left = false;
         if (block.x >= box.x1()) {
             gap = static_cast<double>(block.x - box.x1());
-            left = true;  // 数字在斜线右侧 => 斜线在数字左侧
+            left = true; // 数字在斜线右侧 => 斜线在数字左侧
         } else if (block.x1() <= box.x) {
             gap = static_cast<double>(box.x - block.x1());
             left = false;
@@ -166,8 +165,7 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
             if (other.x1() <= box.x && static_cast<double>(box.x - other.x1()) <= max_gap) {
                 return std::nullopt;
             }
-        } else if (other.x >= box.x1() &&
-                   static_cast<double>(other.x - box.x1()) <= max_gap) {
+        } else if (other.x >= box.x1() && static_cast<double>(other.x - box.x1()) <= max_gap) {
             return std::nullopt;
         }
     }
@@ -204,9 +202,9 @@ std::vector<common::PointF> ink_points_of(const std::vector<uint8_t>& ink_mask, 
             ++count;
         }
         if (count > 0) {
-            points.push_back(common::PointF{static_cast<float>(x),
-                                            static_cast<float>(band_top) +
-                                                static_cast<float>(sum) / count});
+            points.push_back(
+                common::PointF{static_cast<float>(x),
+                               static_cast<float>(band_top) + static_cast<float>(sum) / count});
         }
     }
     if (points.size() < 2) {
@@ -218,7 +216,7 @@ std::vector<common::PointF> ink_points_of(const std::vector<uint8_t>& ink_mask, 
     return points;
 }
 
-}  // namespace
+} // namespace
 
 std::optional<SlideKind> slide_kind_for(bool side_left, bool up) {
     if (side_left) {
@@ -257,109 +255,132 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
     cv::Mat ink(height, width, CV_8UC1);
     std::memcpy(ink.data, ink_mask.data(), ink_mask.size());
 
-    const int min_length_px = std::max(
-        1, static_cast<int>(std::lround(kHoughMinLengthRatio * spacing)));
-    const int max_gap_px = std::max(
-        1, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
-    const int votes = std::max(
-        kMinHoughVotes, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
+    const int min_length_px =
+        std::max(1, static_cast<int>(std::lround(kHoughMinLengthRatio * spacing)));
+    const int max_gap_px =
+        std::max(1, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
+    const int votes =
+        std::max(kMinHoughVotes, static_cast<int>(std::lround(thresholds.hough_gap_deg * spacing)));
     std::vector<cv::Vec4i> segments;
-    cv::HoughLinesP(ink, segments, 1.0, std::acos(-1.0) / 180.0, votes, min_length_px,
-                    max_gap_px);
+    cv::HoughLinesP(ink, segments, 1.0, std::acos(-1.0) / 180.0, votes, min_length_px, max_gap_px);
 
     // (block_index, side) → 该侧最长的一条；同长保留先出现者（Hough 顺序确定）。
     std::map<std::pair<int, bool>, std::pair<Segment, double>> best;
-    for (const cv::Vec4i& line : segments) {
-        int block_index = -1;
-        bool side_left = false;
-        const std::optional<Segment> segment =
-            filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
-        if (!segment.has_value()) {
-            continue;
-        }
-        const double dx = static_cast<double>(segment->x2 - segment->x1);
-        const double dy = static_cast<double>(segment->y2 - segment->y1);
-        const double length_deg = std::round(std::hypot(dx, dy) / spacing * 100.0) / 100.0;
-        const std::pair<int, bool> key{block_index, side_left};
-        const auto found = best.find(key);
-        if (found == best.end() || length_deg > found->second.second) {
-            best[key] = {*segment, length_deg};
-        }
-    }
-
-    // M-79：跨小节边界的滑音（`1/5` 的 1 在上一格、5 在本格）在本格只看到半截斜线：
-    // 斜线触及裁片左/右边缘、且另一侧有数字块时，按“进入/离开本格”生成 slide_in/out，
-    // 不依赖邻格数据；边缘容差用 2px 抗锯齿下限，其余长度/角度/纵向偏差沿用同一套 deg 闸。
     constexpr int kEdgeTouchPx = 2;
-    for (const cv::Vec4i& line : segments) {
-        Segment segment;
-        segment.x1 = std::min(line[0], line[2]);
-        segment.x2 = std::max(line[0], line[2]);
-        segment.y1 = line[0] <= line[2] ? line[1] : line[3];
-        segment.y2 = line[0] <= line[2] ? line[3] : line[1];
-        const bool from_left = segment.x1 <= kEdgeTouchPx;
-        const bool from_right = segment.x2 >= width - 1 - kEdgeTouchPx;
-        if (!from_left && !from_right) {
-            continue;
-        }
-        const int dx = segment.x2 - segment.x1;
-        const int dy = segment.y2 - segment.y1;
-        if (dx <= 0) {
-            continue;
-        }
-        const double length = std::hypot(static_cast<double>(dx), static_cast<double>(dy));
-        const double min_length =
-            std::max(1.0, 0.5 * thresholds.min_length_deg * spacing);  // 边界半截线放宽一半
-        if (length < min_length) {
-            continue;
-        }
-        const double angle_deg =
-            std::atan2(static_cast<double>(std::abs(dy)), static_cast<double>(dx)) * 180.0 /
-            std::acos(-1.0);
-        if (angle_deg < thresholds.min_angle_deg || angle_deg > thresholds.max_angle_deg) {
-            continue;
-        }
-        const common::Rect box{segment.x1, band_top + std::min(segment.y1, segment.y2), dx,
-                               std::abs(dy)};
-        const double center_y = box.y + box.height / 2.0;
-        const double max_gap = thresholds.max_link_gap_deg * spacing;
-        const double max_dy = thresholds.max_center_dy_deg * spacing;
-        int best_index = -1;
-        bool best_left = false;
-        double best_gap = max_gap;
-        for (std::size_t index = 0; index < blocks.size(); ++index) {
-            const common::Rect& block = blocks[index].box;
-            if (block.empty()) {
+    const auto collect_segments = [&](const std::vector<cv::Vec4i>& lines, bool fallback_view) {
+        for (const cv::Vec4i& line : lines) {
+            int block_index = -1;
+            bool side_left = false;
+            const std::optional<Segment> segment =
+                filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
+            if (!segment.has_value()) {
                 continue;
             }
-            if (std::abs(center_y - (block.y + block.height / 2.0)) > max_dy) {
+            const double dx = static_cast<double>(segment->x2 - segment->x1);
+            const double dy = static_cast<double>(segment->y2 - segment->y1);
+            const double length_deg = std::round(std::hypot(dx, dy) / spacing * 100.0) / 100.0;
+            const std::pair<int, bool> key{block_index, side_left};
+            const auto found = best.find(key);
+            if (found == best.end() || (!fallback_view && length_deg > found->second.second)) {
+                best[key] = {*segment, length_deg};
+            }
+        }
+
+        // M-79：跨小节边界的滑音（`1/5` 的 1 在上一格、5 在本格）在本格只看到半截斜线：
+        // 斜线触及裁片左/右边缘、且另一侧有数字块时，按“进入/离开本格”生成 slide_in/out，
+        // 不依赖邻格数据；边缘容差用 2px 抗锯齿下限，其余长度/角度/纵向偏差沿用同一套 deg 闸。
+        for (const cv::Vec4i& line : lines) {
+            Segment segment;
+            segment.x1 = std::min(line[0], line[2]);
+            segment.x2 = std::max(line[0], line[2]);
+            segment.y1 = line[0] <= line[2] ? line[1] : line[3];
+            segment.y2 = line[0] <= line[2] ? line[3] : line[1];
+            const bool from_left = segment.x1 <= kEdgeTouchPx;
+            const bool from_right = segment.x2 >= width - 1 - kEdgeTouchPx;
+            if (!from_left && !from_right) {
                 continue;
             }
-            double gap = -1.0;
-            bool left = false;
-            if (from_left && block.x >= box.x1()) {
-                gap = static_cast<double>(block.x - box.x1());
-                left = true;  // 数字在右侧 => 斜线从左边进入
-            } else if (from_right && block.x1() <= box.x) {
-                gap = static_cast<double>(box.x - block.x1());
-                left = false;  // 数字在左侧 => 斜线向右边离开
-            }
-            if (gap < 0.0 || gap > best_gap) {
+            const int dx = segment.x2 - segment.x1;
+            const int dy = segment.y2 - segment.y1;
+            if (dx <= 0) {
                 continue;
             }
-            best_gap = gap;
-            best_index = static_cast<int>(index);
-            best_left = left;
+            const double length = std::hypot(static_cast<double>(dx), static_cast<double>(dy));
+            const double min_length =
+                std::max(1.0, 0.5 * thresholds.min_length_deg * spacing); // 边界半截线放宽一半
+            if (length < min_length) {
+                continue;
+            }
+            const double angle_deg =
+                std::atan2(static_cast<double>(std::abs(dy)), static_cast<double>(dx)) * 180.0 /
+                std::acos(-1.0);
+            if (angle_deg < thresholds.min_angle_deg || angle_deg > thresholds.max_angle_deg) {
+                continue;
+            }
+            const common::Rect box{segment.x1, band_top + std::min(segment.y1, segment.y2), dx,
+                                   std::abs(dy)};
+            const double center_y = box.y + box.height / 2.0;
+            const double max_gap = thresholds.max_link_gap_deg * spacing;
+            const double max_dy = thresholds.max_center_dy_deg * spacing;
+            int best_index = -1;
+            bool best_left = false;
+            double best_gap = max_gap;
+            for (std::size_t index = 0; index < blocks.size(); ++index) {
+                const common::Rect& block = blocks[index].box;
+                if (block.empty()) {
+                    continue;
+                }
+                if (std::abs(center_y - (block.y + block.height / 2.0)) > max_dy) {
+                    continue;
+                }
+                double gap = -1.0;
+                bool left = false;
+                if (from_left && block.x >= box.x1()) {
+                    gap = static_cast<double>(block.x - box.x1());
+                    left = true; // 数字在右侧 => 斜线从左边进入
+                } else if (from_right && block.x1() <= box.x) {
+                    gap = static_cast<double>(box.x - block.x1());
+                    left = false; // 数字在左侧 => 斜线向右边离开
+                }
+                if (gap < 0.0 || gap > best_gap) {
+                    continue;
+                }
+                best_gap = gap;
+                best_index = static_cast<int>(index);
+                best_left = left;
+            }
+            if (best_index < 0) {
+                continue;
+            }
+            const std::pair<int, bool> key{best_index, best_left};
+            const double length_deg = std::round(length / spacing * 100.0) / 100.0;
+            const auto found = best.find(key);
+            if (found == best.end() || (!fallback_view && length_deg > found->second.second)) {
+                best[key] = {segment, length_deg};
+            }
         }
-        if (best_index < 0) {
-            continue;
+    };
+    collect_segments(segments, /*fallback_view=*/false);
+
+    // 弦线是贯穿整宽的横向墨线：斜线跨过它时斜线点会被横向线吸走，Hough 采样是否命中随
+    // 裁片/压缩波动（old_man screenshot cell11 的 `\` 在原视图/邻域扩展视图都漏）。原视图
+    // 一条滑线都找不到时才启用“清零弦线行”的第二视图：斜线在缺口两侧仍共线，由
+    // maxLineGap 跨过；这是补检兜底，不复写原视图已检出的框/点，既有输出保持不变。
+    if (best.empty()) {
+        cv::Mat line_cleared = ink.clone();
+        for (int y = 0; y < height; ++y) {
+            int dark = 0;
+            for (int x = 0; x < width; ++x) {
+                dark += line_cleared.at<uint8_t>(y, x) != 0 ? 1 : 0;
+            }
+            if (dark * 2 >= width) {
+                std::memset(line_cleared.ptr<uint8_t>(y), 0, static_cast<std::size_t>(width));
+            }
         }
-        const std::pair<int, bool> key{best_index, best_left};
-        const double length_deg = std::round(length / spacing * 100.0) / 100.0;
-        const auto found = best.find(key);
-        if (found == best.end() || length_deg > found->second.second) {
-            best[key] = {segment, length_deg};
-        }
+        std::vector<cv::Vec4i> fallback_segments;
+        cv::HoughLinesP(line_cleared, fallback_segments, 1.0, std::acos(-1.0) / 180.0, votes,
+                        min_length_px, max_gap_px);
+        collect_segments(fallback_segments, /*fallback_view=*/true);
     }
     slides.reserve(best.size());
     for (const auto& [key, value] : best) {
@@ -401,13 +422,13 @@ std::vector<TabSlide> detect_tab_slides(const common::Image& image,
         return {};
     }
     const int cut = (minimum + maximum) / 2;
-    const int band_top = std::max(
-        0, static_cast<int>(std::lround(static_cast<double>(tab_lines.front()) -
-                                        thresholds.tab_digits.band_pad_deg * spacing)));
-    const int band_bottom =
-        std::min(height, static_cast<int>(std::lround(static_cast<double>(tab_lines.back()) +
-                                                      thresholds.tab_digits.band_pad_deg * spacing)) +
-                             1);
+    const int band_top =
+        std::max(0, static_cast<int>(std::lround(static_cast<double>(tab_lines.front()) -
+                                                 thresholds.tab_digits.band_pad_deg * spacing)));
+    const int band_bottom = std::min(
+        height, static_cast<int>(std::lround(static_cast<double>(tab_lines.back()) +
+                                             thresholds.tab_digits.band_pad_deg * spacing)) +
+                    1);
     if (band_bottom - band_top < 3) {
         return {};
     }
@@ -423,4 +444,4 @@ std::vector<TabSlide> detect_tab_slides(const common::Image& image,
                                 thresholds.tab_slides);
 }
 
-}  // namespace aiaomr::measure::detail
+} // namespace aiaomr::measure::detail
