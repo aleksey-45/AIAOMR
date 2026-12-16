@@ -49,11 +49,6 @@ double font_scale_for(const cv::Mat& canvas) {
     return std::clamp(short_side * 0.00025, 0.35, 0.70);
 }
 
-int line_width_for(const cv::Mat& canvas) {
-    (void)canvas;
-    return 1;
-}
-
 void draw_filled_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color,
                       double alpha) {
     const cv::Rect clipped = rect & cv::Rect(0, 0, canvas.cols, canvas.rows);

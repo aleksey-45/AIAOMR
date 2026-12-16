@@ -285,7 +285,6 @@ std::optional<RowCandidate> plan_partial_merge(const std::vector<FrameBands>& fr
     candidate.lower_frame = lower_frame;
     candidate.lower_band = lower_band;
     candidate.upper_y0 = upper_y0;
-    candidate.lower_skip = 0;
     candidate.lower_end = lower_end;
     candidate.lower_shift = lower_shift;
     candidate.confidence = barline_score;

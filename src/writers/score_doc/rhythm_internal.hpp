@@ -128,8 +128,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
                                         const PitchContext& pitch_context, int bar_ticks,
                                         int* unknown_heads, int* double_dots);
 
-Beat beat_from_event(const RhythmEvent& event);
-
 // 多小节休止：整小节休止，时值精确等于 bar_ticks。
 std::optional<Beat> whole_bar_rest(int bar_ticks);
 

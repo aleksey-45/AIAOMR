@@ -5,21 +5,17 @@
 // 本模块不依赖 system.cpp，便于并行接入（task-70 合并后再接线）。
 
 #include <cstddef>
-#include <string>
 #include <vector>
 
 namespace aiaomr::purify::detail {
 
 // 一条待落页的 band（系统带）在输入序列中的描述。y0/y1/height 是该 band 在输出页上
-// 占用的行数（render 侧已含上下留白）；is_merged/content_key 只作溯源/去重语义，
-// 不参与页切分决策。
+// 占用的行数（render 侧已含上下留白）。
 struct BandSpan {
     std::size_t source_frame{0};
     int y0{0};
     int y1{0};
     int height{0};
-    bool is_merged{false};
-    std::string content_key;
 };
 
 // 页切分策略（来自 purify 配置/输入域声明）。

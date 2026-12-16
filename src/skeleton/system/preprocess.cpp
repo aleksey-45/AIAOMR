@@ -251,13 +251,10 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
             continue;
         }
         if (groups[i].size() <= 2) {
-            const int center = static_cast<int>(centers[i] + 0.5);
             LineRun run;
             run.center = static_cast<float>(centers[i]);
             run.top = groups[i].front();
             run.bottom = groups[i].back();
-            run.extent = last[static_cast<std::size_t>(center)] -
-                         first[static_cast<std::size_t>(center)] + 1;
             runs.push_back(run);
             continue;
         }
@@ -278,13 +275,10 @@ std::vector<LineRun> line_runs(const Gray& gray, double cut) {
             }
             const double center =
                 (static_cast<double>(kept[cursor]) + static_cast<double>(kept[end - 1])) / 2.0;
-            const int rounded = static_cast<int>(center + 0.5);
             LineRun run;
             run.center = static_cast<float>(center);
             run.top = kept[cursor];
             run.bottom = kept[end - 1];
-            run.extent = last[static_cast<std::size_t>(rounded)] -
-                         first[static_cast<std::size_t>(rounded)] + 1;
             runs.push_back(run);
             cursor = end;
         }

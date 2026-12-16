@@ -151,11 +151,6 @@ common::Image crop_band_image(const common::Image& image, const SystemBand& band
 // 按系统带裁出整页宽的掩码；尺寸不匹配时返回空白掩码。
 Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width);
 
-// 相邻帧重叠带里是否应选下一帧的版本（更完整时替换）。
-bool lower_band_preferred(const SystemBand& upper, const GrayImage& upper_sample,
-                          int upper_sample_top, const SystemBand& lower,
-                          const GrayImage& lower_sample, int lower_sample_top);
-
 // [y0, y1) 行区间里的谱线中心：暗像素占宽 >= 35% 的行按相邻 <= 3px 聚类，取簇中心。
 // P2.5 跨帧合并用线网格对齐；不做任何灰度相关，只依赖“整行都是线”的行投影。
 std::vector<int> line_centers(const GrayImage& gray, int y0, int y1);

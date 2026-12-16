@@ -18,11 +18,10 @@ struct Thumbnail {
     std::vector<uint8_t> jpeg;
     int width{0};
     int height{0};
-    bool low_resolution{false};
 };
 
 Result<Thumbnail> downscale_to_jpeg(const common::Image& image, int max_side_px, int max_pixels,
-                                    int min_side_px, int jpeg_quality);
+                                    int jpeg_quality);
 
 // 缩略图版本串：编码参数变化必须导致缓存键变化。
 std::string thumbnail_version(const RecognizeOptions& options);

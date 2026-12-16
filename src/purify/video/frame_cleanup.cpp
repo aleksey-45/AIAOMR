@@ -395,7 +395,6 @@ UiProfile detect_ui_profile(const common::Image& image) {
     UiProfile profile;
     profile.row_ui.assign(static_cast<std::size_t>(image.height), 0);
     profile.pixel_ui.assign(static_cast<std::size_t>(image.width) * image.height, 0);
-    int dark_rows = 0;
     for (int y = 0; y < image.height; ++y) {
         const uint8_t* row = image.row(y);
         long sum = 0;
@@ -423,10 +422,8 @@ UiProfile detect_ui_profile(const common::Image& image) {
         // 整行暗均值 + 高暗像素比例：标题/状态/播放器条；单条谱线行均值仍接近白。
         if (mean < 70.0 && dark_fraction > 0.5) {
             profile.row_ui[static_cast<std::size_t>(y)] = 1;
-            ++dark_rows;
         }
     }
-    (void)dark_rows;
     return profile;
 }
 

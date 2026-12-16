@@ -15,7 +15,6 @@ namespace aiaomr::common::detail {
 // 颜色/文字尺度：review 项颜色种类很少，同一页所有 item 共用一个尺度。
 cv::Scalar parse_hex_color(std::string_view hex);
 double font_scale_for(const cv::Mat& canvas);
-int line_width_for(const cv::Mat& canvas);
 
 // 画布图元：填充类先 clone ROI 再 addWeighted，保留与原实现一致的半透明叠色。
 void draw_filled_rect(cv::Mat& canvas, const cv::Rect& rect, const cv::Scalar& color, double alpha);

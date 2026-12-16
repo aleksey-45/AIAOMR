@@ -69,7 +69,7 @@ std::vector<SignatureGlyph> scan_row(const Gray& gray, double cut, const SystemC
     const int middle = lines.size() >= 3
                            ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                            : static_cast<int>(std::lround((lines.front() + lines.back()) / 2.0));
-    const std::vector<HeaderItem> items = header_items(band, middle, deg);
+    const std::vector<HeaderItem> items = header_items(band, middle);
     if (items.empty()) {
         return glyphs;
     }

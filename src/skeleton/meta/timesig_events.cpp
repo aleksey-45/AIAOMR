@@ -209,7 +209,7 @@ std::vector<TimeSigEvent> detect_time_signature_events(
                                    ? static_cast<int>(std::lround(lines[lines.size() / 2]))
                                    : static_cast<int>(
                                          std::lround((lines.front() + lines.back()) / 2.0));
-            const std::vector<HeaderItem> items = header_items(band, middle, deg);
+            const std::vector<HeaderItem> items = header_items(band, middle);
             for (const HeaderItem& item : items) {
                 if (!is_timesig_geometry(item, deg, thresholds, true)) {
                     continue;

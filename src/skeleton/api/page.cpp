@@ -15,8 +15,6 @@ namespace aiaomr::skeleton::detail {
 
 namespace {
 
-// 精修半径：契约/计划要求“band 内 ±2 px 精修”，是几何口径而非可调阈值。
-constexpr int kLinePolishRadiusPx = 2;
 // 由近到远的搜索顺序：同墨量时优先保留离 purify 线位最近的行（确定性）。
 constexpr std::array<int, 5> kLinePolishOffsets{0, -1, 1, -2, 2};
 

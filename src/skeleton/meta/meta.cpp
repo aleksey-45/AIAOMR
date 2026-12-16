@@ -46,7 +46,7 @@ BandHeader detect_band_header(const Gray& gray, double cut, const std::vector<fl
             {"header_invalid", "header band is empty after clipping", std::nullopt});
         return result;
     }
-    const std::vector<HeaderItem> items = header_items(band, staff_middle_y, deg);
+    const std::vector<HeaderItem> items = header_items(band, staff_middle_y);
 
     // 1) 谱号：该行第一个“宽 + 高”字形；右侧两个小圆点是 F 谱号特征。
     // 视频帧/低分辨率会把“谱号 + 冒号 + 调号”粘成一个宽列段，正常宽度闸会跳过它，

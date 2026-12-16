@@ -77,9 +77,6 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
             return fail(*staff_stage.error, run.json);
         }
         context.staff_symbols = std::move(staff_stage.symbols);
-        for (const measure::StaffSymbols& symbols : context.staff_symbols) {
-            context.staff_by_index[symbols.index] = &symbols;
-        }
         if (run.review && review_stage_is_final(run, ReviewStage::kStaff)) {
             const fs::path stage = fs::path(context.review_root) / run.review_group / context.song;
             const std::size_t review_pages = review_minimal(run) ? 1 : 0;

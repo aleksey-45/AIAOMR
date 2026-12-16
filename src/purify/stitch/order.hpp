@@ -14,7 +14,6 @@ namespace aiaomr::purify::detail {
 struct FrameOrderResult {
     std::vector<int> order;     // 输入下标序列（自上而下）
     int dropped_frames{0};
-    bool ambiguous{false};
     std::vector<PurifyWarning> warnings;
 };
 

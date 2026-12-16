@@ -137,7 +137,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
            static_cast<int>(std::lround(thresholds.header.end_pad_deg * deg));
 }
 
-std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg) {
+std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y) {
     std::vector<HeaderItem> items;
     const int middle = staff_middle_y - band.origin_y;
     for (const ColumnRun& run : column_runs(band, 2)) {
@@ -165,7 +165,6 @@ std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, do
             }
         }
         item.split = above && below;
-        (void)deg;
         items.push_back(item);
     }
     std::sort(items.begin(), items.end(),

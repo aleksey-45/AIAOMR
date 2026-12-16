@@ -176,7 +176,6 @@ FrameOrderResult order_and_dedupe(std::span<const common::Image> images,
                    identity_score + kMinReorderGain * static_cast<double>(count - 1)) {
             order = chain;
         } else {
-            result.ambiguous = true;
             PurifyWarning warning;
             warning.code = "frame_order_ambiguous";
             warning.message = "overlap-based order is not clearly better; kept input order";

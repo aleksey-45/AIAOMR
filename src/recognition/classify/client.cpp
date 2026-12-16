@@ -39,14 +39,6 @@ Result<ParsedResponse> parse_chat_completion(std::string_view body) {
     return parse_response(message["content"].get<std::string>());
 }
 
-Result<ParsedResponse> request_classification(const common::Image& image,
-                                              const RecognizeOptions& options,
-                                              const PromptAssets& assets,
-                                              const HttpTransport& transport) {
-    return request_classification_with_config(image, options, assets,
-                                              resolve_deepseek_config(options), transport);
-}
-
 Result<ParsedResponse> request_classification_with_config(const common::Image& image,
                                                           const RecognizeOptions& options,
                                                           const PromptAssets& assets,
@@ -59,8 +51,8 @@ Result<ParsedResponse> request_classification_with_config(const common::Image& i
         return make_error(ErrorCode::kVlmUnavailable,
                           "DEEPSEEK_API_KEY is not set; use --provider stub or --class");
     }
-    auto thumbnail = downscale_to_jpeg(image, options.max_side_px, options.max_pixels,
-                                       options.min_side_px, options.jpeg_quality);
+    auto thumbnail =
+        downscale_to_jpeg(image, options.max_side_px, options.max_pixels, options.jpeg_quality);
     if (!thumbnail) {
         return thumbnail.error();
     }

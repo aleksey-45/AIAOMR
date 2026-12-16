@@ -65,7 +65,6 @@ struct RowAssembler {
     FragmentInfo build_fragment(const RowRef& ref, FragmentInfo::Kind kind);
     void coverage();
     int frame_position(std::size_t frame);
-    FragmentInfo find_complete_info(const RowRef& complete);
     void dedupe_and_order();
     void write_assembly_json();
     bool output_row_has_number(const RowCandidate& row);

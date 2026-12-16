@@ -4,7 +4,6 @@
 // 对外入口仍是 pipeline.hpp 的 run_command：它只做参数校验、阶段编排与事件收尾。
 #include <chrono>
 #include <filesystem>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,8 +29,7 @@ struct ReviewFailure {
 };
 
 // 一次 run 的共享状态：只做阶段间传值与产物持有，不放业务判断。
-// 生命周期由 run_command 持有，各阶段只接收引用。staff_by_index 的元素指向 staff_symbols
-// 内部：staff_symbols 在 measure 阶段开始后不再增删，指针因此在 measure 期间保持有效。
+// 生命周期由 run_command 持有，各阶段只接收引用。
 struct PipelineContext {
     PipelineContext(const RunOptions& run_in, const common::Json& config_in,
                     const common::Json& explicit_config_in, StageTimings& timings_in,
@@ -56,7 +54,6 @@ struct PipelineContext {
     purify::PurifiedSet purified;
     std::optional<skeleton::SkeletonResult> skeleton;
     std::vector<measure::StaffSymbols> staff_symbols;
-    std::map<int, const measure::StaffSymbols*> staff_by_index;
     // 只由 review 路径（write_page_review/write_single_measure_review）的公开统计累计：
     // dump 内部渲染不计入，--no-review 时保持 0（P0-10/A8）。
     common::ReviewRenderStats review_stats;

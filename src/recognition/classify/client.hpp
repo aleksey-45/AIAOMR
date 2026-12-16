@@ -48,11 +48,6 @@ std::string base64_encode(std::string_view bytes);
 
 // 组装请求（缩略图 + prefix/suffix），执行重试，解析 choices[0].message.content。
 // transport 为空时走真实 curl；测试必须注入 transport。
-Result<ParsedResponse> request_classification(const common::Image& image,
-                                              const RecognizeOptions& options,
-                                              const PromptAssets& assets,
-                                              const HttpTransport& transport);
-
 Result<ParsedResponse> request_classification_with_config(const common::Image& image,
                                                           const RecognizeOptions& options,
                                                           const PromptAssets& assets,

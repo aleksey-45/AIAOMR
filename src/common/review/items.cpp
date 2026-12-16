@@ -69,7 +69,7 @@ bool review_item_kind_known(std::string_view kind) {
 
 void draw_item(cv::Mat& canvas, const ReviewItem& item) {
     const cv::Scalar color = parse_hex_color(item.color);
-    const int thickness = line_width_for(canvas);
+    const int thickness = 1;
     const cv::Rect box(item.bbox.x, item.bbox.y, item.bbox.width, item.bbox.height);
     const cv::Rect clipped = box & cv::Rect(0, 0, canvas.cols, canvas.rows);
     const bool has_box = !clipped.empty();

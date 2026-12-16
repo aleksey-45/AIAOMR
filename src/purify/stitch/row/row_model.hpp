@@ -36,8 +36,8 @@ struct RowRef {
 };
 
 // 行模式里的一行：单帧完整行，或两帧 partial 上下合并出来的完整行。
-// 合并行坐标以上帧为准：上帧取 [upper_y0, upper_frame.height)，下帧从 lower_skip 取到
-// lower_end；lower_shift = 下帧第 0 行在上帧坐标里的行号。
+// 合并行坐标以上帧为准：上帧取 [upper_y0, upper_frame.height)，下帧取 [0, lower_end)；
+// lower_shift = 下帧第 0 行在上帧坐标里的行号。
 struct RowCandidate {
     std::size_t frame{0};
     std::size_t band{0};
@@ -45,7 +45,6 @@ struct RowCandidate {
     std::size_t lower_frame{0};
     std::size_t lower_band{0};
     int upper_y0{0};
-    int lower_skip{0};
     int lower_end{0};
     int lower_shift{0};
     std::vector<MergePart> merged_from;

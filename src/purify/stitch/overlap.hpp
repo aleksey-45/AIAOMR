@@ -45,7 +45,6 @@ struct StitchedPage {
     int cut_page_index{-1};
     int cut_first_band{-1};
     int cut_last_band{-1};
-    int cut_max_page_height{0};
     bool cut_preserve_input_pages{false};
 };
 

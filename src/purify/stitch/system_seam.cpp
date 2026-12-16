@@ -221,13 +221,4 @@ Mask crop_band_mask(const Mask& mask, const SystemBand& band, int page_width) {
     return out;
 }
 
-bool lower_band_preferred(const SystemBand& upper, const GrayImage& upper_sample,
-                          int upper_sample_top, const SystemBand& lower,
-                          const GrayImage& lower_sample, int lower_sample_top) {
-    // 线数 → 页边裁切 → 小节覆盖/小节线数 → 左右端覆盖；同分保留本帧。
-    // 不比较 top_ink/bottom_ink：相邻系统/UI 噪声会被误当成“更完整”。
-    return band_more_complete(band_completeness(lower, lower_sample, lower_sample_top),
-                              band_completeness(upper, upper_sample, upper_sample_top));
-}
-
 } // namespace aiaomr::purify::detail

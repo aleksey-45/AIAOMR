@@ -241,16 +241,6 @@ std::vector<RhythmEvent> collect_events(const skeleton::MeasureCrop& crop,
     return events;
 }
 
-Beat beat_from_event(const RhythmEvent& event) {
-    Beat beat;
-    beat.duration = event.duration;
-    beat.dotted = event.dotted;
-    if (event.rest) {
-        beat.kind = BeatKind::kRest;
-    }
-    return beat;
-}
-
 std::optional<Beat> whole_bar_rest(int bar_ticks) {
     for (const auto value : {DurationValue::kWhole, DurationValue::kHalf, DurationValue::kQuarter,
                              DurationValue::kEighth, DurationValue::kSixteenth,

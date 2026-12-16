@@ -35,9 +35,8 @@ common::PointF beam_stem_vertex(const NoteHead& head, bool up, double deg) {
 
 // 梁的一端悬空（只挂到 1 根 stem）而另一端正对某个无符干符头的顶点时，补一根符干：
 // 有梁必有干；V 视频帧低对比度会把灰符干二值化漏掉，这里用梁端几何补回，不补音符。
-void synthesize_dangling_beam_stems(const cv::Mat& ink, double deg,
-                                    const std::vector<NoteHead>& heads, std::vector<Stem>& stems,
-                                    std::vector<BeamMark>& beams) {
+void synthesize_dangling_beam_stems(double deg, const std::vector<NoteHead>& heads,
+                                    std::vector<Stem>& stems, std::vector<BeamMark>& beams) {
     std::vector<uint8_t> head_has_stem(heads.size(), false);
     for (const Stem& stem : stems) {
         for (int index : stem.notehead_indices) {
@@ -111,7 +110,6 @@ void synthesize_dangling_beam_stems(const cv::Mat& ink, double deg,
         beam.stems.push_back(new_index);
         std::sort(beam.stems.begin(), beam.stems.end());
     }
-    (void)ink;
 }
 
 } // namespace
@@ -181,7 +179,7 @@ void read_stems_and_marks(const skeleton::MeasureInput& crop, double deg,
     result.timings.beams =
         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t_beams_start)
             .count();
-    synthesize_dangling_beam_stems(ink_full, deg, result.noteheads, result.stems, result.beams);
+    synthesize_dangling_beam_stems(deg, result.noteheads, result.stems, result.beams);
     const auto t_flags_start = std::chrono::steady_clock::now();
     detect_flags(ink_full, deg, crop.staff_lines, result.stems, options.flags, result.flags);
     result.timings.flags =

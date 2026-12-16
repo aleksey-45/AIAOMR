@@ -25,7 +25,7 @@ std::string thumbnail_version(const RecognizeOptions& options) {
 }
 
 Result<Thumbnail> downscale_to_jpeg(const common::Image& image, int max_side_px, int max_pixels,
-                                    int min_side_px, int jpeg_quality) {
+                                    int jpeg_quality) {
     if (auto valid = common::validate_image(image); !valid) {
         return valid.error();
     }
@@ -100,9 +100,6 @@ Result<Thumbnail> downscale_to_jpeg(const common::Image& image, int max_side_px,
     thumbnail.jpeg = std::move(jpeg);
     thumbnail.width = output.cols;
     thumbnail.height = output.rows;
-    thumbnail.low_resolution =
-        std::max(image.width, image.height) < std::max(1, min_side_px) ||
-        image.width * image.height < kLowResolutionPixels;
     return thumbnail;
 }
 

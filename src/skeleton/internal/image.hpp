@@ -30,7 +30,6 @@ struct LineRun {
     float center{0.0f};
     int top{0};
     int bottom{0};
-    int extent{0};
     int row() const {
         return static_cast<int>(center + 0.5f);
     }

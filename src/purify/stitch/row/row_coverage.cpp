@@ -42,8 +42,8 @@ double line_block_ncc(const GrayImage& sample_a, const SystemBand& band_a,
         }
         return std::pair<int, int>{centers.front() + offset, centers.back() + offset};
     };
-    const auto [first_begin, first_end] = pick_block(band_a, 0);
-    const auto [second_begin, second_end] = pick_block(band_b, 0);
+    const int first_begin = pick_block(band_a, 0).first;
+    const int second_begin = pick_block(band_b, 0).first;
     const int pad = std::max(4, static_cast<int>(std::lround(staff_spacing * 0.25)));
     const int begin_a = std::clamp(first_begin - band_a.y0 - pad, 0, std::max(0, a.height - 1));
     const int begin_b = std::clamp(second_begin - band_b.y0 - pad, 0, std::max(0, b.height - 1));
@@ -88,8 +88,6 @@ void RowAssembler::coverage() {
     //     说明它是被切半的真实行 → 结构互补证据优先，不适用覆盖证明（跨页面重复乐句的线块/
     //     号行相似会造成假覆盖；stitch_truth 交叉验证：这类对被标注为 merged 而非 duplicate）。
     //   - 否则用覆盖证明（线块 NCC + 号行 NCC + 竖线 x 对齐）判 covered。
-    const double coverage_min_overlap = effective_min_overlap(options.min_overlap);
-    (void)coverage_min_overlap;
     frame_order.clear();
     if (partial_total > 0) {
         frame_order = estimate_frame_order(images, effective_min_overlap(options.min_overlap));
@@ -274,12 +272,4 @@ int RowAssembler::frame_position(std::size_t frame) {
     return -1;
 }
 
-FragmentInfo RowAssembler::find_complete_info(const RowRef& complete) {
-    for (const FragmentInfo& info : complete_fragments) {
-        if (info.frame == complete.frame && info.band == complete.band) {
-            return info;
-        }
-    }
-    return FragmentInfo{};
-}
 } // namespace aiaomr::purify::detail

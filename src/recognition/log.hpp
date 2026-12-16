@@ -11,8 +11,4 @@ inline void log_warning(std::string_view message) {
     std::cerr << "[recognition] warning: " << message << "\n";
 }
 
-inline void log_info(std::string_view message) {
-    std::cerr << "[recognition] " << message << "\n";
-}
-
 }  // namespace aiaomr::recognition::internal

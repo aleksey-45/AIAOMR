@@ -73,7 +73,6 @@ void render_cut_pages(OrderedStitchContext& ctx, const std::vector<BandRef>& ded
         ctx.page.cut_page_index = static_cast<int>(page_index);
         ctx.page.cut_first_band = static_cast<int>(cut_page.first_band);
         ctx.page.cut_last_band = static_cast<int>(cut_page.last_band);
-        ctx.page.cut_max_page_height = ctx.max_stitch_height;
         ctx.page.cut_preserve_input_pages =
             cut_policy.preserve_input_pages && !cut_policy.legacy_pack_by_height;
         for (std::size_t slot = cut_page.first_band; slot <= cut_page.last_band; ++slot) {
@@ -104,9 +103,6 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
         span.y0 = 0;
         span.y1 = height;
         span.height = height;
-        span.is_merged = !deduped_sequence[index].merged_from.empty();
-        span.content_key = std::to_string(deduped_sequence[index].frame) + ":" +
-                           std::to_string(deduped_sequence[index].band);
         spans.push_back(std::move(span));
         span_band_indices.push_back(index);
     }
@@ -142,4 +138,3 @@ void render_ordered_pages(OrderedStitchContext& ctx, const std::vector<BandRef>&
 }
 
 } // namespace aiaomr::purify::detail
-

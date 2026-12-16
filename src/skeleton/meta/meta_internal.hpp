@@ -87,7 +87,7 @@ int fallback_header_right(const Gray& gray, double cut, int x_left, double staff
                           const std::vector<float>& staff_lines,
                           const SkeletonThresholds& thresholds, bool loose_start,
                           double band_pad_deg, double window_deg);
-std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y, double deg);
+std::vector<HeaderItem> header_items(const InkBand& band, int staff_middle_y);
 std::optional<GlyphCanvas> digit_canvas(const InkBand& band, int x0, int x1, int y0, int y1);
 
 bool is_timesig_geometry(const HeaderItem& item, double deg,
