@@ -348,3 +348,10 @@
 - **验证**：C++ common 20、CLI 70、measure 124、skeleton 84、writers 83、purify 103、recognition 50 全过；pytest **450 passed / 5 skipped**；ctest health **6/6**；`check_layers`（454 源/6 头、0 越界 0 豁免）/`check_format`/`check_config_defaults`（52/53）/`check_spec_counts`/`check_calibration_registry`/`diff --check` 全绿；5 单元 baseline GP5/JSON 与 wave11 相同；V ±2° 4/4 exit0。
 - **残余**：V 旋转后的 system 数/全量指标未评估（hanabi 13→15、da_shi 45→49，需确认 dedupe 边界是否可接受）；A4 第二阶段未做；A2 `staff_by_index` 未删；C3 全量数据仍大；A6 StaffSymbolOptions 无 loader；C4 measured/provenance 未标定；A10 后续/B6 budget 未做。
 
+## 附录 Q：C3 剩余失败簇（H1 光度 / H2 几何，2026-12-16）
+
+- **H1 光度 `0b4faa8`**：gap 直方图 ±1px 并组 + >5 线 staff 块端头剔除 + 4 线 TAB 线距判定；视频 tint 噪声页改 5×5 均值色判色（干净页原路径）；1px 谱线残条仅不并入扁平休止字形。C3：kletka `contrast_p10`/`screenshot_070_q70`/`scale_140` 全 PASS，hanabi `contrast_p10` PASS；**hanabi noise_sigma8/15 仍 FAIL**（主因 V 拼接/内容框在噪声下多 1 系统/5 measures，cell↔bar 错位；tint 已正常）；**staff_gallery contrast_p10/jpeg_q50 仍 FAIL**（缺头未进 rescue，未定位通用根因）。baseline 3 单元 dump/GP5 逐文件相同，5 单元 GP5 相同；purify 109/measure 129 测试。
+- **H2 几何 `9f97545`**：TAB 全高斜线候选剔除 + Hough 清弦线行回退视图；行/号行 NCC 忽略页边 1/64；跨帧去重仅相邻 page_group。C3：hanabi `crop_in/out/shift_x` F1 .6723→1.0；old_man `shift_y_p8`/`screenshot_070_q70` slide 门 PASS；V 旋转去重 hanabi 15→13、da_shi 49→44；5 单元 baseline GP5/JSON 逐字节相同（仅 purify report duration 变）；新增 2 个 old_man 裁片 fixture（CLI dump）。
+- **registry `c0d4f66`**：440 规则、constexpr 284/270（201 registered+83 exempt）、sample refs 142；checker PASS（3 预期 WARN）。
+- **验证**：C++ common 20、CLI 70、measure 129、skeleton 84、writers 83、purify 109、recognition 50；pytest 450 passed/5 skipped；health 6/6；check_layers/format/config/spec/registry/diff-check 全绿；C3 的 P 旋转 6/6、V 旋转 4/4、crop/shift/slide 修复已实测；总 diff 约 +34.8k（仍主要测试/tools/docs；生产本轮 +~0.6k，非净删）。
+- **残余**：hanabi noise 的 V 拼接/内容框噪声鲁棒性（另立任务）；staff_gallery contrast/jpeg 头/临时记号漏检；C1 GP5 holdout、C4 measured/provenance、B1/B2/B6、A3/A4-2、P2-1/2/3/5 未做（见附录 P 与 §7 G2/G3）。
