@@ -166,6 +166,13 @@ frames → order → dedupe → stitch → crop → page(s)
   （`ref->frame == frame_index`）。
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
+- 倾斜救回（V）：系统带检测依赖行投影（单行暗像素 ≥0.6×页宽）；整帧倾斜时首轮
+  `stitch_systems` 无页。若 `enable_deskew=true`，按帧用 §4.4 同一多阈值梯度
+  `215/205/190/170/150` 估倾斜候选，取首个 `|skew| ≤ max_deskew_deg` 的候选把帧与 mask
+  同角度转正（mask 最近邻、画布外 0=无证据），再重试系统带拼接；重试产出页即采用并记
+  `system_stitch_deskew_rescue`（message 带逐帧角度）。无候选/全部超上限/关闭去斜或重试
+  仍无页时保持原整帧回退（`system_stitch_fallback`）。正常可拼接输入首轮即有页，不进入
+  救回，输出逐字节不变。
 - **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），
   `purify` 不做内容重排；`assessment` 的 `manifest.images` 数组顺序即该契约，测试单元用
   `frame_order: "top_to_bottom"` 显式声明。顺序错了应报错/记 warning，而不是猜。
@@ -233,6 +240,13 @@ segments → dedupe → stitch → crop → page
   `min_deskew_deg` 只约束正常可测页的常规去斜，不阻挡几何救回；`|skew| > max_deskew_deg`
   不转，仍保留 `p_staff_spacing_unmeasurable`。正常可测页仍按“先测量→…→deskew”原顺序，
   不进入救回分支、输出不变。救回只改“先转正再量尺度”，不改任一阈值数值。
+- 系统带拼接救回（V，`video/stitch_plan.cpp`）：`system_stitch=true` 首轮无页且
+  `enable_deskew=true` 时，逐帧用同一阈值梯 `215/205/190/170/150` 估倾斜候选；对每帧取
+  首个 `|skew| ≤ max_deskew_deg` 的候选，用 `rotate_to_level`/`rotate_mask_to_level` 把帧与
+  mask 转正后重试系统带拼接；至少转了一帧且重试产出页即采用并记
+  `system_stitch_deskew_rescue`。`min_deskew_deg` 不挡救回，`max_deskew_deg` 仍生效；
+  无候选/关闭去斜/全部超上限/重试仍无页时不改变原整帧回退与告警。正常可拼接输入不进入
+  该分支，输出不变；救回会改变页尺寸/坐标（几何扰动条件），不做像素坐标级 truth 对拍。
 
 ### 4.5 ui_mask
 
@@ -314,6 +328,7 @@ segments → dedupe → stitch → crop → page
 | `frame_order_ambiguous` | warning；按原顺序 |
 | `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
 | `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
+| `system_stitch_deskew_rescue` | warning；倾斜 V 帧系统带拼接首轮失败，逐帧去斜后重试成功（message 带帧号/角度） |
 | `row_mode_packed` | 汇总 warning；行模式输出页/行统计（含每页 adaptive cut） |
 | `row_partial_dropped` | warning；帧顶/底切半的行先丢弃，记录来源帧/位置（跨帧上下合并是后续任务） |
 | `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |
@@ -549,7 +564,10 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到
   `build/tmp`，验证救回后线距可测、正常页输出不变、关闭去斜/不可测页仍报
-  `p_staff_spacing_unmeasurable`）；UI 掩码覆盖率；帧序/去重；拼接接缝。
+  `p_staff_spacing_unmeasurable`；V：assessment/V/hanabi 原图派生 ±2° 帧到
+  `build/tmp/purify_v_rotation`，验证去斜救回后每页有 systems、未旋转基线页/system 数
+  不变、关闭去斜或超 `max_deskew_deg` 仍走原整帧回退；V 语料不在时显式 SKIP）；
+  UI 掩码覆盖率；帧序/去重；拼接接缝。
 - 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；页面级 mask 默认空，
   `keep_page_mask` 开启时与图同尺寸。
 - 合成样本可构造；真实样本来自 `assessment/{P,V,S}/`。

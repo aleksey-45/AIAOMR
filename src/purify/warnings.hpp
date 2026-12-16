@@ -12,6 +12,9 @@ namespace aiaomr::purify::detail {
 
 // 倾斜搜索范围必须大于 max_deskew_deg，否则无法判定“超过上限不转”。
 inline constexpr double kSkewSearchDeg = 15.0;
+// 倾斜救回的多阈值估计梯度（由高到低：先取墨迹更全的）。P 的 5 线组几何救回与 V 的
+// 系统带拼接失败救回复用同一组；只约束救回候选，不改正常页的常规 deskew 门。
+inline constexpr int kRescueSkewThresholds[] = {215, 205, 190, 170, 150};
 // S 切段重叠：落在 [min_overlap, 0.40] 内，保证拼接搜索能覆盖。
 inline constexpr double kScrollSplitOverlap = 0.20;
 // 输出页最短边下限；极小页面直接按整页处理。

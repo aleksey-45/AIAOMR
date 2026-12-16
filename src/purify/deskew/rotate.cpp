@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <numbers>
 
 #include <opencv2/core.hpp>
@@ -61,6 +62,32 @@ Result<common::Image> rotate_to_level(const common::Image& image, double correct
     out.height = dst.rows;
     out.channels = dst.channels();
     out.pixels.assign(dst.data, dst.data + dst.total() * dst.elemSize());
+    return out;
+}
+
+Result<Mask> rotate_mask_to_level(const Mask& mask, int width, int height, double correction_deg) {
+    if (width <= 0 || height <= 0) {
+        return common::make_error(common::ErrorCode::kImageInvalid,
+                                  "invalid image size for mask rotation");
+    }
+    const RotationPlan plan = make_plan(width, height, correction_deg);
+    Mask out;
+    out.width = plan.width;
+    out.height = plan.height;
+    out.bits.assign(static_cast<std::size_t>(plan.width) * static_cast<std::size_t>(plan.height),
+                    0);
+    if (mask.empty() || mask.width != width || mask.height != height) {
+        return out;
+    }
+    if (std::fabs(correction_deg) < kZeroAngleDeg) {
+        out.bits = mask.bits;
+        return out;
+    }
+    cv::Mat src(mask.height, mask.width, CV_8UC1, const_cast<uint8_t*>(mask.bits.data()));
+    cv::Mat dst;
+    cv::warpAffine(src, dst, plan.matrix, cv::Size(plan.width, plan.height), cv::INTER_NEAREST,
+                   cv::BORDER_CONSTANT, cv::Scalar(0));
+    out.bits.assign(dst.data, dst.data + dst.total() * dst.elemSize());
     return out;
 }
 

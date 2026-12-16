@@ -1,19 +1,93 @@
 #include "internal.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
+#include "../deskew/estimate.hpp"
+#include "../deskew/rotate.hpp"
 #include "../stitch/order.hpp"
 #include "../stitch/overlap.hpp"
 #include "../stitch/system.hpp"
 #include "../warnings.hpp"
 
 namespace aiaomr::purify::detail {
+namespace {
+
+// V 系统带拼接首轮失败后的去斜救回：倾斜页的行投影被打断（±2° 时单行暗像素占比掉到
+// 0.6×页宽以下），系统带检测拿不到线行，整帧回退又没有 systems。这里按帧用与 P 几何救回
+// 同一组多阈值估角，取首个 |angle| <= max_deskew_deg 的候选把帧与 mask 转正；没有任何帧
+// 可转（无可靠候选/全部超上限/关闭去斜）时返回 nullopt，调用方保留原整帧回退。正常可拼接
+// 输入首轮就有页，不进入这里，输出与基线逐字节一致。
+struct DeskewAttempt {
+    std::vector<common::Image> images;
+    std::vector<Mask> masks;
+    std::string summary; // 已转正帧的 "frame i=angle deg" 诊断摘要
+};
+
+std::optional<DeskewAttempt> deskew_frames_for_stitch(std::span<const common::Image> images,
+                                                      std::span<const Mask> masks,
+                                                      const PurifyOptions& options) {
+    const double max_skew_deg = std::fabs(options.max_deskew_deg);
+    if (!(max_skew_deg > 0.0)) {
+        return std::nullopt; // max_deskew_deg<=0 = 不允许旋转；不进入救回
+    }
+    std::vector<double> angles(images.size(), 0.0);
+    bool any_rotated = false;
+    for (std::size_t index = 0; index < images.size(); ++index) {
+        const auto candidates =
+            estimate_skew_candidates(images[index], kSkewSearchDeg, kRescueSkewThresholds);
+        if (!candidates) {
+            continue; // prepare_frames 已校验图像；估角失败当无候选，不阻断原回退
+        }
+        for (const double angle : candidates.value()) {
+            if (std::fabs(angle) <= max_skew_deg) {
+                angles[index] = angle;
+                any_rotated = true;
+                break;
+            }
+        }
+    }
+    if (!any_rotated) {
+        return std::nullopt;
+    }
+    DeskewAttempt attempt;
+    attempt.images.reserve(images.size());
+    attempt.masks.reserve(images.size());
+    for (std::size_t index = 0; index < images.size(); ++index) {
+        const Mask input_mask = index < masks.size() ? masks[index] : Mask{};
+        const double angle = angles[index];
+        if (std::fabs(angle) < 1e-6) {
+            attempt.images.push_back(images[index]);
+            attempt.masks.push_back(input_mask);
+            continue;
+        }
+        auto rotated = rotate_to_level(images[index], angle);
+        if (!rotated) {
+            return std::nullopt;
+        }
+        auto rotated_mask =
+            rotate_mask_to_level(input_mask, images[index].width, images[index].height, angle);
+        if (!rotated_mask) {
+            return std::nullopt;
+        }
+        attempt.images.push_back(rotated.take());
+        attempt.masks.push_back(rotated_mask.take());
+        if (!attempt.summary.empty()) {
+            attempt.summary += ", ";
+        }
+        attempt.summary += "frame " + std::to_string(index) + "=" + std::to_string(angle) + "deg";
+    }
+    return attempt;
+}
+
+} // namespace
 
 PurifyOptions stitch_options_for(const PurifyOptions& options,
                                  const recognition::ImageProfile& profile) {
@@ -42,6 +116,25 @@ VideoStitchResult stitch_video_frames(std::span<const common::Image> images,
     VideoStitchResult result;
     if (options.system_stitch) {
         result.output = stitch_systems(images, masks, stitch_options);
+        // 倾斜 V 帧：系统带检测失败且启用去斜时，逐帧估角→转正→重试同一系统带拼接。
+        // 仅在首轮无页时触发；救回成功才替换结果并记专用 warning，失败/无候选/关闭去斜
+        // 保持原整帧回退路径与其警告。
+        if (result.output.pages.empty() && options.enable_deskew) {
+            const std::optional<DeskewAttempt> attempt =
+                deskew_frames_for_stitch(images, masks, options);
+            if (attempt.has_value()) {
+                StitchOutput retried =
+                    stitch_systems(attempt->images, attempt->masks, stitch_options);
+                if (!retried.pages.empty()) {
+                    PurifyWarning warning;
+                    warning.code = "system_stitch_deskew_rescue";
+                    warning.message = "system-band stitch failed on skewed frames; deskewed (" +
+                                      attempt->summary + ") and retried";
+                    retried.warnings.insert(retried.warnings.begin(), std::move(warning));
+                    result.output = std::move(retried);
+                }
+            }
+        }
         result.assembly_json = result.output.assembly_json;
         // 系统带拼接里“没有进任何页”的输入帧 = 内容被相邻帧完全覆盖的冗余帧（preserve 模式
         // 下页按行首次出现分组，冗余帧不产页）。与整帧路径的 dropped_frames 同义，

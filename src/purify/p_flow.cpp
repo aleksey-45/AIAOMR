@@ -24,7 +24,6 @@ constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
 // 页内几何的灰度阈值梯；几何失败后的救回估角复用同一组阈值（从高到低：先取墨迹更全的）。
 constexpr int kGeometryThresholds[] = {150, 170, 190, 205, 215};
-constexpr int kRescueSkewThresholds[] = {215, 205, 190, 170, 150};
 
 // task-86：P 页面内直接几何测量（不依赖 recognition 的页级估计、不做行投影 deg 猜测的
 // 单点估计）：多阈值/多尺度检测水平线组，staff=5 线组等距线距中位，TAB=4–6 线组仅作诊断。
