@@ -160,6 +160,11 @@ bool lower_band_preferred(const SystemBand& upper, const GrayImage& upper_sample
 // P2.5 跨帧合并用线网格对齐；不做任何灰度相关，只依赖“整行都是线”的行投影。
 std::vector<int> line_centers(const GrayImage& gray, int y0, int y1);
 
+// [y0, y1) 行区间里的竖线（小节线）x：列内暗像素（<170）占该区间行数 >= 85% 的列按连续
+// 列聚成线（宽度 >6px 的粗块不算小节线），取连续段中点。行模式的竖线序列/对齐与系统带
+// 完整度（小节线数/左右端覆盖）共用同一证据；y0/y1 由调用方按各自窗口显式给出。
+std::vector<int> barline_centers(const GrayImage& gray, int y0, int y1);
+
 // 从 [lo, hi) 行区间向上找内容块起点：hi 为内容块底部（不含），遇到连续 blank_run 行
 // 无墨迹即停。返回内容块首行；没有内容时返回 hi。
 int find_content_top(const GrayImage& gray, int lo, int hi);

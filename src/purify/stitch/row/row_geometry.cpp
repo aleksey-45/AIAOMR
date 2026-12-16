@@ -65,42 +65,12 @@ std::vector<int> clean_line_centers(const std::vector<int>& centers, int count,
     return std::vector<int>(centers.begin() + best_begin, centers.begin() + best_begin + window);
 }
 
-// 竖线（小节线）x 对齐得分：分别取两端“上帧 staff 块”和“下帧 TAB 块”里整列都墨的窄列
-// （按连续列聚成线，宽度 >6 的粗块不算小节线），统计上帧竖线能在下帧找到 ±3px 内对应竖线
-// 的比例。同一行的 staff 与 TAB 共享小节线 x，不同行的小节线位置不同 → 用来排除错配。
+// 竖线（小节线）x 对齐得分：分别取两端“上帧 staff 块”和“下帧 TAB 块”里的竖线序列
+// （barline_centers），统计上帧竖线能在下帧找到 ±3px 内对应竖线的比例。同一行的 staff 与
+// TAB 共享小节线 x，不同行的小节线位置不同 → 用来排除错配。
 double barline_match_score(const GrayImage& upper, const SystemBand& upper_band,
                            const GrayImage& lower, const SystemBand& lower_band,
                            double staff_spacing) {
-    const auto barline_centers = [](const GrayImage& gray, int y0, int y1) {
-        std::vector<int> centers;
-        const int begin = std::max(0, y0);
-        const int end = std::min(y1, gray.height);
-        if (end - begin < 8) {
-            return centers;
-        }
-        std::vector<int> columns;
-        for (int x = 0; x < gray.width; ++x) {
-            int dark = 0;
-            for (int y = begin; y < end; ++y) {
-                dark += gray.at(x, y) < 170 ? 1 : 0;
-            }
-            if (dark * 100 >= (end - begin) * 85) {
-                columns.push_back(x);
-            }
-        }
-        for (std::size_t index = 0; index < columns.size();) {
-            std::size_t run_end = index;
-            while (run_end + 1 < columns.size() && columns[run_end + 1] == columns[run_end] + 1) {
-                ++run_end;
-            }
-            const int width = columns[run_end] - columns[index] + 1;
-            if (width <= 6) {
-                centers.push_back((columns[index] + columns[run_end]) / 2);
-            }
-            index = run_end + 1;
-        }
-        return centers;
-    };
     const int staff_margin = std::max(2, static_cast<int>(std::lround(staff_spacing * 0.2)));
     const int staff_bottom =
         upper_band.first_line + static_cast<int>(std::lround(staff_spacing * 4.0));
@@ -112,19 +82,7 @@ double barline_match_score(const GrayImage& upper, const SystemBand& upper_band,
     }
     const std::vector<int> lower_centers =
         barline_centers(lower, lower_tab.front() - staff_margin, lower_tab.back() + staff_margin);
-    if (upper_centers.size() < 2 || lower_centers.empty()) {
-        return 0.0;
-    }
-    std::size_t matched = 0;
-    for (const int center : upper_centers) {
-        for (const int other : lower_centers) {
-            if (std::abs(center - other) <= 3) {
-                ++matched;
-                break;
-            }
-        }
-    }
-    return static_cast<double>(matched) / static_cast<double>(upper_centers.size());
+    return barline_x_match_score(upper_centers, lower_centers);
 }
 } // namespace
 

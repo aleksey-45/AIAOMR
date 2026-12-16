@@ -8,39 +8,6 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-// 线块竖线 x：列内 >=85% 行是暗像素，连续列聚成线；宽 >6px 的粗块不算小节线。
-// 与 row_fragments 的 block_barline_xs 同一判据（坐标换成 band 样本内）。
-std::vector<int> barline_centers(const GrayImage& sample, int y0, int y1) {
-    std::vector<int> centers;
-    const int begin = std::max(0, y0);
-    const int end = std::min(y1, sample.height);
-    if (sample.width <= 0 || end - begin < 8) {
-        return centers;
-    }
-    std::vector<int> columns;
-    for (int x = 0; x < sample.width; ++x) {
-        int dark = 0;
-        for (int y = begin; y < end; ++y) {
-            dark += sample.at(x, y) < 170 ? 1 : 0;
-        }
-        if (dark * 100 >= (end - begin) * 85) {
-            columns.push_back(x);
-        }
-    }
-    for (std::size_t index = 0; index < columns.size();) {
-        std::size_t run_end = index;
-        while (run_end + 1 < columns.size() && columns[run_end + 1] == columns[run_end] + 1) {
-            ++run_end;
-        }
-        const int width = columns[run_end] - columns[index] + 1;
-        if (width <= 6) {
-            centers.push_back((columns[index] + columns[run_end]) / 2);
-        }
-        index = run_end + 1;
-    }
-    return centers;
-}
-
 bool interval_has_content(const GrayImage& sample, int x0, int x1, int y0, int y1) {
     const int left = std::clamp(x0 + 2, 0, sample.width);
     const int right = std::clamp(x1 - 1, 0, sample.width);
@@ -59,6 +26,39 @@ bool interval_has_content(const GrayImage& sample, int x0, int x1, int y0, int y
 }
 
 } // namespace
+
+// 线块竖线 x 的唯一 producer：列内 >=85% 行是暗像素，连续列聚成线；宽 >6px 的粗块不算
+// 小节线。坐标由调用方给出（行模式传帧坐标，band 完整度传样本内坐标）。
+std::vector<int> barline_centers(const GrayImage& gray, int y0, int y1) {
+    std::vector<int> centers;
+    const int begin = std::max(0, y0);
+    const int end = std::min(y1, gray.height);
+    if (gray.width <= 0 || end - begin < 8) {
+        return centers;
+    }
+    std::vector<int> columns;
+    for (int x = 0; x < gray.width; ++x) {
+        int dark = 0;
+        for (int y = begin; y < end; ++y) {
+            dark += gray.at(x, y) < 170 ? 1 : 0;
+        }
+        if (dark * 100 >= (end - begin) * 85) {
+            columns.push_back(x);
+        }
+    }
+    for (std::size_t index = 0; index < columns.size();) {
+        std::size_t run_end = index;
+        while (run_end + 1 < columns.size() && columns[run_end + 1] == columns[run_end] + 1) {
+            ++run_end;
+        }
+        const int width = columns[run_end] - columns[index] + 1;
+        if (width <= 6) {
+            centers.push_back((columns[index] + columns[run_end]) / 2);
+        }
+        index = run_end + 1;
+    }
+    return centers;
+}
 
 BandCompleteness band_completeness(const SystemBand& band, const GrayImage& sample,
                                    int sample_top) {

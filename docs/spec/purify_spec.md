@@ -594,6 +594,18 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   13 systems（原 15）；da_shi ±2° 44 systems（原 49；7 对重复行全部去重，另 frame0 页边残带在
   旋转后未检出，-1 不属重复）。baseline 5 单元 GP5/JSON 不变。
 
+### 7.11 竖线（小节线）证据同源（B2b，2026-12-16）
+
+- `barline_centers(gray, y0, y1)`（实现在 `stitch/system/band_metrics.cpp`，声明在
+  `stitch/system_internal.hpp`）是 purify 内竖线 x 的唯一 producer：列内暗像素（<170）占
+  区间行数 ≥85%、连续列聚成线、宽 >6px 的粗块不算小节线、取连续段中点、窗口 <8 行返回空。
+  行模式 `row_fragments`（`barline_xs`）、`row_geometry`（跨帧 partial 竖线对齐）与
+  `band_completeness`（小节线数/左右端覆盖）共用；y0/y1 窗口仍由各调用方显式给出
+  （行模式用帧坐标，band 完整度用样本内坐标），不合并窗口语义。
+- 竖线序列匹配率只有 `barline_x_match_score` 一份（±3px 对应、按 a 序列命中率）；`row_geometry`
+  的 `barline_match_score` 只做窗口选择后调用它。阈值/判定/JSON/GP5 字节不变；baseline 5 单元
+  与 wave17 相同、C3 12 代表条件不变。
+
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到

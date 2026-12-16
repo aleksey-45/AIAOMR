@@ -14,38 +14,6 @@ namespace {
 std::string observation_id_text(std::size_t frame, std::size_t band, std::uint32_t content_hash) {
     return "f" + std::to_string(frame) + "b" + std::to_string(band) + "-" + hex8(content_hash);
 }
-
-// 线块竖线 x：行区间内“整列都墨”的窄列（按连续列聚成线，宽度 >6 的粗块不算小节线）。
-std::vector<int> block_barline_xs(const GrayImage& gray, int y0, int y1) {
-    std::vector<int> centers;
-    const int begin = std::max(0, y0);
-    const int end = std::min(y1, gray.height);
-    if (gray.width <= 0 || end - begin < 8) {
-        return centers;
-    }
-    std::vector<int> columns;
-    for (int x = 0; x < gray.width; ++x) {
-        int dark = 0;
-        for (int y = begin; y < end; ++y) {
-            dark += gray.at(x, y) < 170 ? 1 : 0;
-        }
-        if (dark * 100 >= (end - begin) * 85) {
-            columns.push_back(x);
-        }
-    }
-    for (std::size_t index = 0; index < columns.size();) {
-        std::size_t run_end = index;
-        while (run_end + 1 < columns.size() && columns[run_end + 1] == columns[run_end] + 1) {
-            ++run_end;
-        }
-        const int width = columns[run_end] - columns[index] + 1;
-        if (width <= 6) {
-            centers.push_back((columns[index] + columns[run_end]) / 2);
-        }
-        index = run_end + 1;
-    }
-    return centers;
-}
 } // namespace
 
 // FNV-1a：observation 内容 hash（只作为稳定 ID 的一部分，不参与任何判定）。
@@ -148,13 +116,13 @@ FragmentInfo RowAssembler::build_fragment(const RowRef& ref, FragmentInfo::Kind 
         const int margin = std::max(2, static_cast<int>(std::lround(prior.staff_spacing * 0.2)));
         if (info.has_staff) {
             info.barline_xs =
-                block_barline_xs(gray, band.first_line_centers.front() - margin,
-                                 band.first_line_centers.back() +
-                                     static_cast<int>(std::lround(prior.staff_spacing)) + margin);
+                barline_centers(gray, band.first_line_centers.front() - margin,
+                                band.first_line_centers.back() +
+                                    static_cast<int>(std::lround(prior.staff_spacing)) + margin);
         } else if (info.has_tab) {
             const std::vector<int> tab = drop_edge_centers(band.second_line_centers);
             if (!tab.empty()) {
-                info.barline_xs = block_barline_xs(gray, tab.front() - margin, tab.back() + margin);
+                info.barline_xs = barline_centers(gray, tab.front() - margin, tab.back() + margin);
             }
         }
     }
