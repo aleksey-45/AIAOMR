@@ -119,7 +119,19 @@ def test_current_tree_passes_with_warnings_only() -> None:
     total_rules = (
         inventory["thresholds"]["keys"] + mthr["keys"] + ce["registered_occurrences"]
     )
-    assert f"WARN {total_rules}/{total_rules} 条规则缺 measured 分布" in out
+    registry = cr.load_json(REPO_ROOT / "tools" / "calibration_registry.json")
+    calibrated = sum(
+        1
+        for section in (
+            "threshold_rules",
+            "measure_threshold_rules",
+            "constexpr_rules",
+        )
+        for rule in registry.get(section, [])
+        if (rule.get("evidence") or {}).get("status") == "measured"
+    )
+    assert f"WARN {total_rules - calibrated}/{total_rules} 条规则缺 measured 分布" in out
+    assert f"calibrated={calibrated}" in out
     assert "PASS: calibration registry 覆盖 thresholds 8/8 groups、114/114 keys；measure " \
         "4/4 structures、14/14 groups、125/125 keys" in out
     assert "PASS: calibration registry" in out
@@ -134,7 +146,22 @@ def test_strict_evidence_fails_on_current_registry() -> None:
         + inventory["measure_thresholds"]["keys"]
         + inventory["constexpr"]["registered_occurrences"]
     )
-    assert f"FAIL --strict-evidence: {total_rules} 条规则缺 measured 分布" in proc.stdout
+    registry = cr.load_json(REPO_ROOT / "tools" / "calibration_registry.json")
+    calibrated = sum(
+        1
+        for section in (
+            "threshold_rules",
+            "measure_threshold_rules",
+            "constexpr_rules",
+        )
+        for rule in registry.get(section, [])
+        if (rule.get("evidence") or {}).get("status") == "measured"
+    )
+    assert calibrated > 0  # PX-1 迁移项已带 observed 分布（不再是 0）
+    assert (
+        f"FAIL --strict-evidence: {total_rules - calibrated} 条规则缺 measured 分布"
+        in proc.stdout
+    )
 
 
 def test_missing_registry_returns_exit_2(tmp_path: Path) -> None:
