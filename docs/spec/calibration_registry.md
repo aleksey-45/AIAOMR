@@ -876,7 +876,7 @@
 | sr-044 | src/measure/staff/beam/scan.cpp:131 | yuai | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-045 | src/measure/staff/beam/scan.cpp:156 | — | m_ref, measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-046 | src/measure/staff/beam/scan.cpp:158 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
-| sr-047 | src/measure/staff/head/candidate.cpp:83 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-047 | src/measure/staff/head/candidate.cpp:78 | night_dancer | measured, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-048 | src/measure/staff/head/internal.hpp:20 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHalfHoleRatioMin` |
 | sr-049 | src/measure/staff/head/internal.hpp:28 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kSolidNccMin` |
 | sr-050 | src/measure/staff/head/internal.hpp:32 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageRescueMin` |
