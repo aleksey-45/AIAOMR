@@ -35,8 +35,8 @@
       "constexpr_lines": 265,
       "sample_reference_lines": 120,
       "current_src_only_recalc": {
-        "constexpr_lines": 282,
-        "sample_reference_lines": 119
+        "constexpr_lines": 281,
+        "sample_reference_lines": 117
       }
     },
     "thresholds": {
@@ -108,14 +108,14 @@
     "constexpr": {
       "scope": "src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行",
       "pattern": "constexpr\\s+(double|float|int|std::size_t|int64_t|auto(?:\\s+\\w+)?)\\s+(k\\w*)",
-      "occurrences": 284,
+      "occurrences": 283,
       "unique_names": 269,
       "registered_occurrences": 200,
       "registered_unique_names": 193,
-      "exempt_occurrences": 84,
+      "exempt_occurrences": 83,
       "exempt_unique_names": 76,
       "exempt_by_category": {
-        "format_invariant": 36,
+        "format_invariant": 35,
         "operational_limit": 44,
         "sentinel_or_guard": 4
       },
@@ -132,7 +132,7 @@
         "purify": 38,
         "recognition": 4,
         "skeleton": 15,
-        "writers": 4
+        "writers": 3
       },
       "occurrences_by_layer": {
         "api": 2,
@@ -142,10 +142,10 @@
         "purify": 120,
         "recognition": 4,
         "skeleton": 42,
-        "writers": 4
+        "writers": 3
       },
       "src_only": {
-        "occurrences": 282,
+        "occurrences": 281,
         "unique_names": 268
       },
       "api_only": {
@@ -158,19 +158,18 @@
     "sample_references": {
       "scope": "同 constexpr 扫描范围",
       "pattern": "gallery|da_shi|hanabi|stay|yuai|kletka|night|old_man|parade|实测|cell\\d+|bar\\d+|task-\\d+|M-\\d+",
-      "src_only_lines": 119,
+      "src_only_lines": 117,
       "api_only_lines": 17,
-      "lines": 136,
+      "lines": 134,
       "mapped_lines": 27,
-      "unmapped_lines": 109,
+      "unmapped_lines": 107,
       "mapped_rule_count": 23,
       "sample_name_lines": 40,
       "sample_name_src_only_lines": 33,
       "sample_name_api_only_lines": 7,
-      "measured_lines": 73,
+      "measured_lines": 72,
       "by_layer": {
         "api": 17,
-        "cli": 2,
         "common": 1,
         "measure": 74,
         "purify": 19,
@@ -178,7 +177,7 @@
       },
       "unmapped_reason_counts": {
         "api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明）": 11,
-        "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）": 66,
+        "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）": 64,
         "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）": 31,
         "注释块紧随 constexpr 豁免项（非阈值候选）": 1
       }
@@ -3531,7 +3530,7 @@
       "symbol": "measure::RestThresholds",
       "layer": "measure",
       "kind": "thresholds",
-      "source": "include/aiaomr/measure/api.hpp:557",
+      "source": "include/aiaomr/measure/api.hpp:558",
       "comment": "休止阈值。所有长度单位都是五线间距 deg；缺键回退默认值。",
       "group_count": 1,
       "field_count": 9,
@@ -3544,7 +3543,7 @@
       "symbol": "measure::MeasureThresholds",
       "layer": "measure",
       "kind": "thresholds",
-      "source": "include/aiaomr/measure/api.hpp:596",
+      "source": "include/aiaomr/measure/api.hpp:597",
       "comment": "算法阈值：TAB 数字/滑音/模板阈值已内聚为本文件默认值，不再从 configs/measure.toml 覆盖； 用户可配项只剩 [measure.rests]（见 load_rest_options）。单位注释里的“弦距”= TAB tab_spacing。",
       "group_count": 4,
       "field_count": 20,
@@ -3790,7 +3789,7 @@
       "key_count": 9,
       "config_exposed": true,
       "symbol": "measure::RestThresholds::global",
-      "source": "include/aiaomr/measure/api.hpp:558",
+      "source": "include/aiaomr/measure/api.hpp:559",
       "comment": "",
       "evidence": {
         "status": "none",
@@ -3815,7 +3814,7 @@
       "key_count": 10,
       "config_exposed": false,
       "symbol": "measure::MeasureThresholds::tab_digits",
-      "source": "include/aiaomr/measure/api.hpp:598",
+      "source": "include/aiaomr/measure/api.hpp:599",
       "comment": "tab_digits.cpp：TAB 数字块扫描与弦号分配。",
       "evidence": {
         "status": "none",
@@ -3840,7 +3839,7 @@
       "key_count": 7,
       "config_exposed": false,
       "symbol": "measure::MeasureThresholds::tab_slides",
-      "source": "include/aiaomr/measure/api.hpp:614",
+      "source": "include/aiaomr/measure/api.hpp:615",
       "comment": "tab_slides.cpp（M3c）：TAB 滑音斜线；长度/间隙以 TAB 弦距为单位，角度单位为度。",
       "evidence": {
         "status": "none",
@@ -3865,7 +3864,7 @@
       "key_count": 2,
       "config_exposed": false,
       "symbol": "measure::MeasureThresholds::glyphs",
-      "source": "include/aiaomr/measure/api.hpp:626",
+      "source": "include/aiaomr/measure/api.hpp:627",
       "comment": "tab_glyphs.cpp：0-9 模板分类双闸；归一化画布 16x24（见文件头口径）。",
       "evidence": {
         "status": "none",
@@ -3890,7 +3889,7 @@
       "key_count": 1,
       "config_exposed": false,
       "symbol": "measure::MeasureThresholds::columns",
-      "source": "include/aiaomr/measure/api.hpp:633",
+      "source": "include/aiaomr/measure/api.hpp:634",
       "comment": "columns（装配）：同列判定与列内去重。",
       "evidence": {
         "status": "none",
@@ -6708,7 +6707,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "band_pad_deg",
       "symbol": "measure::RestThresholds::global::band_pad_deg",
-      "source": "include/aiaomr/measure/api.hpp:559",
+      "source": "include/aiaomr/measure/api.hpp:560",
       "type": "double",
       "default": 0.5,
       "unit": "deg",
@@ -6737,7 +6736,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "merge_overlap",
       "symbol": "measure::RestThresholds::global::merge_overlap",
-      "source": "include/aiaomr/measure/api.hpp:560",
+      "source": "include/aiaomr/measure/api.hpp:561",
       "type": "double",
       "default": 0.35,
       "unit": "ratio",
@@ -6766,7 +6765,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "merge_gap_deg",
       "symbol": "measure::RestThresholds::global::merge_gap_deg",
-      "source": "include/aiaomr/measure/api.hpp:561",
+      "source": "include/aiaomr/measure/api.hpp:562",
       "type": "double",
       "default": 0.6,
       "unit": "deg",
@@ -6795,7 +6794,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "min_area_deg2",
       "symbol": "measure::RestThresholds::global::min_area_deg2",
-      "source": "include/aiaomr/measure/api.hpp:562",
+      "source": "include/aiaomr/measure/api.hpp:563",
       "type": "double",
       "default": 0.02,
       "unit": "deg^2",
@@ -6824,7 +6823,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "min_width_deg",
       "symbol": "measure::RestThresholds::global::min_width_deg",
-      "source": "include/aiaomr/measure/api.hpp:563",
+      "source": "include/aiaomr/measure/api.hpp:564",
       "type": "double",
       "default": 0.35,
       "unit": "deg",
@@ -6853,7 +6852,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "max_width_deg",
       "symbol": "measure::RestThresholds::global::max_width_deg",
-      "source": "include/aiaomr/measure/api.hpp:564",
+      "source": "include/aiaomr/measure/api.hpp:565",
       "type": "double",
       "default": 1.7,
       "unit": "deg",
@@ -6882,7 +6881,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "min_height_deg",
       "symbol": "measure::RestThresholds::global::min_height_deg",
-      "source": "include/aiaomr/measure/api.hpp:565",
+      "source": "include/aiaomr/measure/api.hpp:566",
       "type": "double",
       "default": 0.18,
       "unit": "deg",
@@ -6911,7 +6910,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "max_height_deg",
       "symbol": "measure::RestThresholds::global::max_height_deg",
-      "source": "include/aiaomr/measure/api.hpp:566",
+      "source": "include/aiaomr/measure/api.hpp:567",
       "type": "double",
       "default": 3.6,
       "unit": "deg",
@@ -6940,7 +6939,7 @@
       "group_rule_id": "cal.mt.group.rest_thresholds.global",
       "key": "tab_pad_deg",
       "symbol": "measure::RestThresholds::global::tab_pad_deg",
-      "source": "include/aiaomr/measure/api.hpp:567",
+      "source": "include/aiaomr/measure/api.hpp:568",
       "type": "double",
       "default": 0.55,
       "unit": "deg",
@@ -6969,7 +6968,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "band_pad_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::band_pad_deg",
-      "source": "include/aiaomr/measure/api.hpp:599",
+      "source": "include/aiaomr/measure/api.hpp:600",
       "type": "double",
       "default": 0.5,
       "unit": "deg",
@@ -6998,7 +6997,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "block_width_min_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::block_width_min_deg",
-      "source": "include/aiaomr/measure/api.hpp:601",
+      "source": "include/aiaomr/measure/api.hpp:602",
       "type": "double",
       "default": 0.25,
       "unit": "deg",
@@ -7027,7 +7026,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "block_width_max_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::block_width_max_deg",
-      "source": "include/aiaomr/measure/api.hpp:602",
+      "source": "include/aiaomr/measure/api.hpp:603",
       "type": "double",
       "default": 0.8,
       "unit": "deg",
@@ -7056,7 +7055,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "block_height_min_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::block_height_min_deg",
-      "source": "include/aiaomr/measure/api.hpp:603",
+      "source": "include/aiaomr/measure/api.hpp:604",
       "type": "double",
       "default": 0.68,
       "unit": "deg",
@@ -7085,7 +7084,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "block_height_max_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::block_height_max_deg",
-      "source": "include/aiaomr/measure/api.hpp:604",
+      "source": "include/aiaomr/measure/api.hpp:605",
       "type": "double",
       "default": 1.0,
       "unit": "deg",
@@ -7114,7 +7113,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "block_min_area_deg2",
       "symbol": "measure::MeasureThresholds::tab_digits::block_min_area_deg2",
-      "source": "include/aiaomr/measure/api.hpp:605",
+      "source": "include/aiaomr/measure/api.hpp:606",
       "type": "double",
       "default": 0.03,
       "unit": "deg^2",
@@ -7143,7 +7142,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "glyph_gap_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::glyph_gap_deg",
-      "source": "include/aiaomr/measure/api.hpp:606",
+      "source": "include/aiaomr/measure/api.hpp:607",
       "type": "double",
       "default": 0.35,
       "unit": "deg",
@@ -7172,7 +7171,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "string_center_max_deg",
       "symbol": "measure::MeasureThresholds::tab_digits::string_center_max_deg",
-      "source": "include/aiaomr/measure/api.hpp:607",
+      "source": "include/aiaomr/measure/api.hpp:608",
       "type": "double",
       "default": 0.5,
       "unit": "deg",
@@ -7201,7 +7200,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "slide_height_ratio",
       "symbol": "measure::MeasureThresholds::tab_digits::slide_height_ratio",
-      "source": "include/aiaomr/measure/api.hpp:608",
+      "source": "include/aiaomr/measure/api.hpp:609",
       "type": "double",
       "default": 0.82,
       "unit": "ratio",
@@ -7230,7 +7229,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_digits",
       "key": "slide_width_ratio",
       "symbol": "measure::MeasureThresholds::tab_digits::slide_width_ratio",
-      "source": "include/aiaomr/measure/api.hpp:609",
+      "source": "include/aiaomr/measure/api.hpp:610",
       "type": "double",
       "default": 0.9,
       "unit": "ratio",
@@ -7259,7 +7258,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "min_angle_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::min_angle_deg",
-      "source": "include/aiaomr/measure/api.hpp:615",
+      "source": "include/aiaomr/measure/api.hpp:616",
       "type": "double",
       "default": 20.0,
       "unit": "deg",
@@ -7288,7 +7287,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "max_angle_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::max_angle_deg",
-      "source": "include/aiaomr/measure/api.hpp:616",
+      "source": "include/aiaomr/measure/api.hpp:617",
       "type": "double",
       "default": 75.0,
       "unit": "deg",
@@ -7317,7 +7316,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "min_length_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::min_length_deg",
-      "source": "include/aiaomr/measure/api.hpp:617",
+      "source": "include/aiaomr/measure/api.hpp:618",
       "type": "double",
       "default": 0.5,
       "unit": "deg",
@@ -7346,7 +7345,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "max_link_gap_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::max_link_gap_deg",
-      "source": "include/aiaomr/measure/api.hpp:618",
+      "source": "include/aiaomr/measure/api.hpp:619",
       "type": "double",
       "default": 1.2,
       "unit": "deg",
@@ -7375,7 +7374,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "max_center_dy_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::max_center_dy_deg",
-      "source": "include/aiaomr/measure/api.hpp:619",
+      "source": "include/aiaomr/measure/api.hpp:620",
       "type": "double",
       "default": 1.5,
       "unit": "deg",
@@ -7404,7 +7403,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "self_overlap",
       "symbol": "measure::MeasureThresholds::tab_slides::self_overlap",
-      "source": "include/aiaomr/measure/api.hpp:620",
+      "source": "include/aiaomr/measure/api.hpp:621",
       "type": "double",
       "default": 0.5,
       "unit": "ratio",
@@ -7433,7 +7432,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.tab_slides",
       "key": "hough_gap_deg",
       "symbol": "measure::MeasureThresholds::tab_slides::hough_gap_deg",
-      "source": "include/aiaomr/measure/api.hpp:621",
+      "source": "include/aiaomr/measure/api.hpp:622",
       "type": "double",
       "default": 0.2,
       "unit": "deg",
@@ -7462,7 +7461,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.glyphs",
       "key": "accept_min",
       "symbol": "measure::MeasureThresholds::glyphs::accept_min",
-      "source": "include/aiaomr/measure/api.hpp:627",
+      "source": "include/aiaomr/measure/api.hpp:628",
       "type": "double",
       "default": 0.75,
       "unit": "score",
@@ -7491,7 +7490,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.glyphs",
       "key": "margin_min",
       "symbol": "measure::MeasureThresholds::glyphs::margin_min",
-      "source": "include/aiaomr/measure/api.hpp:628",
+      "source": "include/aiaomr/measure/api.hpp:629",
       "type": "double",
       "default": 0.02,
       "unit": "score",
@@ -7520,7 +7519,7 @@
       "group_rule_id": "cal.mt.group.measure_thresholds.columns",
       "key": "chord_gap_deg",
       "symbol": "measure::MeasureThresholds::columns::chord_gap_deg",
-      "source": "include/aiaomr/measure/api.hpp:634",
+      "source": "include/aiaomr/measure/api.hpp:635",
       "type": "double",
       "default": 0.5,
       "unit": "deg",
@@ -7547,7 +7546,7 @@
       "member": "types",
       "kind": "positional_aggregate_array",
       "symbol": "measure::RestThresholds::types",
-      "source": "include/aiaomr/measure/api.hpp:571",
+      "source": "include/aiaomr/measure/api.hpp:572",
       "type": "std::array<RestTypeSpec, 7>",
       "rows": 7,
       "row_fields": 12,
@@ -13838,32 +13837,6 @@
       "unit": "count"
     },
     {
-      "rule_id": "cal.ex.writers.api.kTicksPerQuarter",
-      "kind": "constexpr_exempt",
-      "category": "format_invariant",
-      "reason": "GP5 四分音符 960 ticks（格式常量）",
-      "layer": "writers",
-      "module": "writers.api",
-      "name": "kTicksPerQuarter",
-      "source": "src/writers/api.cpp:22",
-      "type": "int",
-      "value": "960",
-      "unit": "unrecorded"
-    },
-    {
-      "rule_id": "cal.ex.writers.score_doc.rhythm_events.kTicksPerQuarter",
-      "kind": "constexpr_exempt",
-      "category": "format_invariant",
-      "reason": "GP5 四分音符 960 ticks（格式常量）",
-      "layer": "writers",
-      "module": "writers.score_doc.rhythm_events",
-      "name": "kTicksPerQuarter",
-      "source": "src/writers/score_doc/rhythm_events.cpp:17",
-      "type": "int",
-      "value": "960",
-      "unit": "unrecorded"
-    },
-    {
       "rule_id": "cal.ex.writers.score_doc.rhythm_events.kDefaultTimeBeats",
       "kind": "constexpr_exempt",
       "category": "format_invariant",
@@ -13871,7 +13844,7 @@
       "layer": "writers",
       "module": "writers.score_doc.rhythm_events",
       "name": "kDefaultTimeBeats",
-      "source": "src/writers/score_doc/rhythm_events.cpp:20",
+      "source": "src/writers/score_doc/rhythm_events.cpp:19",
       "type": "int",
       "value": "4",
       "unit": "unrecorded"
@@ -13884,9 +13857,22 @@
       "layer": "writers",
       "module": "writers.score_doc.rhythm_events",
       "name": "kDefaultTimeBeatType",
-      "source": "src/writers/score_doc/rhythm_events.cpp:21",
+      "source": "src/writers/score_doc/rhythm_events.cpp:20",
       "type": "int",
       "value": "4",
+      "unit": "unrecorded"
+    },
+    {
+      "rule_id": "cal.ex.writers.score_doc.ticks.kTicksPerQuarter",
+      "kind": "constexpr_exempt",
+      "category": "format_invariant",
+      "reason": "GP5 四分音符 960 ticks（格式常量）",
+      "layer": "writers",
+      "module": "writers.score_doc.ticks",
+      "name": "kTicksPerQuarter",
+      "source": "src/writers/score_doc/ticks.hpp:11",
+      "type": "int",
+      "value": "960",
       "unit": "unrecorded"
     }
   ],
@@ -14030,7 +14016,7 @@
     {
       "id": "sr-009",
       "file": "include/aiaomr/measure/api.hpp",
-      "line": 539,
+      "line": 540,
       "layer": "api",
       "text": "// 每类休止的结构签名；单位 deg / deg^2。默认值只作初值，最终由 P+gallery 标定。",
       "sample_names": [
@@ -14161,34 +14147,6 @@
     },
     {
       "id": "sr-018",
-      "file": "src/cli/pipeline/measure_cells.cpp",
-      "line": 61,
-      "layer": "cli",
-      "text": "// 逐格残差审计：多小节休止格按契约不读 staff/TAB，直接记 skipped（cell1 这类不当漏检）；",
-      "sample_names": [],
-      "tags": [
-        "cell_bar"
-      ],
-      "mapped_rule_ids": [],
-      "mapping": "unmapped",
-      "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
-    },
-    {
-      "id": "sr-019",
-      "file": "src/cli/pipeline/parallel_cells.hpp",
-      "line": 19,
-      "layer": "cli",
-      "text": "// 线程数上限默认 min(8, 逻辑核)：实测 12/16 线程在这个负载上不再变快（OpenCV 内部线程",
-      "sample_names": [],
-      "tags": [
-        "measured"
-      ],
-      "mapped_rule_ids": [],
-      "mapping": "unmapped",
-      "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
-    },
-    {
-      "id": "sr-020",
       "file": "src/common/image.cpp",
       "line": 148,
       "layer": "common",
@@ -14202,7 +14160,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-021",
+      "id": "sr-019",
       "file": "src/measure/api/internal.hpp",
       "line": 24,
       "layer": "measure",
@@ -14216,7 +14174,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-022",
+      "id": "sr-020",
       "file": "src/measure/api/internal.hpp",
       "line": 57,
       "layer": "measure",
@@ -14230,7 +14188,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-023",
+      "id": "sr-021",
       "file": "src/measure/api/tab_slide_binding.cpp",
       "line": 10,
       "layer": "measure",
@@ -14244,7 +14202,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-024",
+      "id": "sr-022",
       "file": "src/measure/api/tab_slide_binding.cpp",
       "line": 11,
       "layer": "measure",
@@ -14258,7 +14216,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-025",
+      "id": "sr-023",
       "file": "src/measure/api/tab_slide_binding.cpp",
       "line": 44,
       "layer": "measure",
@@ -14273,7 +14231,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-026",
+      "id": "sr-024",
       "file": "src/measure/audit/audit.cpp",
       "line": 1,
       "layer": "measure",
@@ -14287,7 +14245,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-027",
+      "id": "sr-025",
       "file": "src/measure/audit/audit.cpp",
       "line": 2,
       "layer": "measure",
@@ -14301,7 +14259,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-028",
+      "id": "sr-026",
       "file": "src/measure/audit/audit_metrics.cpp",
       "line": 100,
       "layer": "measure",
@@ -14315,7 +14273,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-029",
+      "id": "sr-027",
       "file": "src/measure/staff/beam/adaptive.cpp",
       "line": 15,
       "layer": "measure",
@@ -14329,7 +14287,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-030",
+      "id": "sr-028",
       "file": "src/measure/staff/beam/adaptive.cpp",
       "line": 16,
       "layer": "measure",
@@ -14346,7 +14304,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-031",
+      "id": "sr-029",
       "file": "src/measure/staff/beam/adaptive.cpp",
       "line": 63,
       "layer": "measure",
@@ -14360,7 +14318,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-032",
+      "id": "sr-030",
       "file": "src/measure/staff/beam/adaptive.cpp",
       "line": 118,
       "layer": "measure",
@@ -14374,7 +14332,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-033",
+      "id": "sr-031",
       "file": "src/measure/staff/beam/adaptive.cpp",
       "line": 129,
       "layer": "measure",
@@ -14388,7 +14346,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-034",
+      "id": "sr-032",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 21,
       "layer": "measure",
@@ -14402,7 +14360,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-035",
+      "id": "sr-033",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 74,
       "layer": "measure",
@@ -14416,7 +14374,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-036",
+      "id": "sr-034",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 75,
       "layer": "measure",
@@ -14432,7 +14390,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-037",
+      "id": "sr-035",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 165,
       "layer": "measure",
@@ -14446,7 +14404,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-038",
+      "id": "sr-036",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 166,
       "layer": "measure",
@@ -14463,7 +14421,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-039",
+      "id": "sr-037",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 265,
       "layer": "measure",
@@ -14477,7 +14435,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-040",
+      "id": "sr-038",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 266,
       "layer": "measure",
@@ -14493,7 +14451,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-041",
+      "id": "sr-039",
       "file": "src/measure/staff/beam/band.cpp",
       "line": 267,
       "layer": "measure",
@@ -14509,7 +14467,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-042",
+      "id": "sr-040",
       "file": "src/measure/staff/beam/internal.hpp",
       "line": 43,
       "layer": "measure",
@@ -14524,7 +14482,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-043",
+      "id": "sr-041",
       "file": "src/measure/staff/beam/internal.hpp",
       "line": 52,
       "layer": "measure",
@@ -14538,7 +14496,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-044",
+      "id": "sr-042",
       "file": "src/measure/staff/beam/internal.hpp",
       "line": 78,
       "layer": "measure",
@@ -14552,7 +14510,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-045",
+      "id": "sr-043",
       "file": "src/measure/staff/beam/pair.cpp",
       "line": 214,
       "layer": "measure",
@@ -14566,7 +14524,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-046",
+      "id": "sr-044",
       "file": "src/measure/staff/beam/scan.cpp",
       "line": 131,
       "layer": "measure",
@@ -14582,7 +14540,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-047",
+      "id": "sr-045",
       "file": "src/measure/staff/beam/scan.cpp",
       "line": 156,
       "layer": "measure",
@@ -14597,7 +14555,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-048",
+      "id": "sr-046",
       "file": "src/measure/staff/beam/scan.cpp",
       "line": 158,
       "layer": "measure",
@@ -14611,7 +14569,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-049",
+      "id": "sr-047",
       "file": "src/measure/staff/head/candidate.cpp",
       "line": 187,
       "layer": "measure",
@@ -14628,7 +14586,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-050",
+      "id": "sr-048",
       "file": "src/measure/staff/head/hollow.cpp",
       "line": 73,
       "layer": "measure",
@@ -14642,7 +14600,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-051",
+      "id": "sr-049",
       "file": "src/measure/staff/head/hollow.cpp",
       "line": 94,
       "layer": "measure",
@@ -14656,7 +14614,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-052",
+      "id": "sr-050",
       "file": "src/measure/staff/head/hollow.cpp",
       "line": 105,
       "layer": "measure",
@@ -14670,7 +14628,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-053",
+      "id": "sr-051",
       "file": "src/measure/staff/head/hollow.cpp",
       "line": 126,
       "layer": "measure",
@@ -14684,7 +14642,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-054",
+      "id": "sr-052",
       "file": "src/measure/staff/head/hollow.cpp",
       "line": 193,
       "layer": "measure",
@@ -14698,7 +14656,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-055",
+      "id": "sr-053",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 18,
       "layer": "measure",
@@ -14714,7 +14672,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-056",
+      "id": "sr-054",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 26,
       "layer": "measure",
@@ -14730,7 +14688,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-057",
+      "id": "sr-055",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 30,
       "layer": "measure",
@@ -14746,7 +14704,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-058",
+      "id": "sr-056",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 31,
       "layer": "measure",
@@ -14762,7 +14720,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-059",
+      "id": "sr-057",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 39,
       "layer": "measure",
@@ -14778,7 +14736,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-060",
+      "id": "sr-058",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 59,
       "layer": "measure",
@@ -14797,7 +14755,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-061",
+      "id": "sr-059",
       "file": "src/measure/staff/head/internal.hpp",
       "line": 66,
       "layer": "measure",
@@ -14813,7 +14771,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-062",
+      "id": "sr-060",
       "file": "src/measure/staff/head/verify.cpp",
       "line": 83,
       "layer": "measure",
@@ -14827,7 +14785,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-063",
+      "id": "sr-061",
       "file": "src/measure/staff/marks/accidental_scan.cpp",
       "line": 80,
       "layer": "measure",
@@ -14844,7 +14802,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-064",
+      "id": "sr-062",
       "file": "src/measure/staff/marks/accidental_scan.cpp",
       "line": 84,
       "layer": "measure",
@@ -14858,7 +14816,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-065",
+      "id": "sr-063",
       "file": "src/measure/staff/marks/accidental_scan.cpp",
       "line": 86,
       "layer": "measure",
@@ -14872,7 +14830,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-066",
+      "id": "sr-064",
       "file": "src/measure/staff/marks/accidental_scan.cpp",
       "line": 153,
       "layer": "measure",
@@ -14888,7 +14846,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-067",
+      "id": "sr-065",
       "file": "src/measure/staff/marks/dot_scan.cpp",
       "line": 52,
       "layer": "measure",
@@ -14906,7 +14864,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-068",
+      "id": "sr-066",
       "file": "src/measure/staff/rest/rest_candidates.cpp",
       "line": 19,
       "layer": "measure",
@@ -14923,7 +14881,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-069",
+      "id": "sr-067",
       "file": "src/measure/staff/rest/rest_dots.cpp",
       "line": 18,
       "layer": "measure",
@@ -14937,7 +14895,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-070",
+      "id": "sr-068",
       "file": "src/measure/staff/rest/rest_template.cpp",
       "line": 206,
       "layer": "measure",
@@ -14953,7 +14911,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-071",
+      "id": "sr-069",
       "file": "src/measure/staff/rest/rest_template_match.cpp",
       "line": 257,
       "layer": "measure",
@@ -14967,7 +14925,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-072",
+      "id": "sr-070",
       "file": "src/measure/staff/rest/rest_template_match.cpp",
       "line": 266,
       "layer": "measure",
@@ -14981,7 +14939,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-073",
+      "id": "sr-071",
       "file": "src/measure/staff/rest/rest_template_match.cpp",
       "line": 267,
       "layer": "measure",
@@ -14997,7 +14955,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-074",
+      "id": "sr-072",
       "file": "src/measure/staff/rest/rest_template_match.cpp",
       "line": 274,
       "layer": "measure",
@@ -15011,7 +14969,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-075",
+      "id": "sr-073",
       "file": "src/measure/staff/rest/rests.cpp",
       "line": 422,
       "layer": "measure",
@@ -15025,7 +14983,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-076",
+      "id": "sr-074",
       "file": "src/measure/staff/staff_common.hpp",
       "line": 28,
       "layer": "measure",
@@ -15039,7 +14997,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-077",
+      "id": "sr-075",
       "file": "src/measure/staff/staff_common.hpp",
       "line": 39,
       "layer": "measure",
@@ -15053,7 +15011,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-078",
+      "id": "sr-076",
       "file": "src/measure/staff/staff_common.hpp",
       "line": 49,
       "layer": "measure",
@@ -15067,7 +15025,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-079",
+      "id": "sr-077",
       "file": "src/measure/staff/staff_grid.cpp",
       "line": 17,
       "layer": "measure",
@@ -15081,7 +15039,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-080",
+      "id": "sr-078",
       "file": "src/measure/staff/symbols/flag_bays.cpp",
       "line": 203,
       "layer": "measure",
@@ -15097,7 +15055,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-081",
+      "id": "sr-079",
       "file": "src/measure/staff/symbols/flag_scan.cpp",
       "line": 106,
       "layer": "measure",
@@ -15113,7 +15071,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-082",
+      "id": "sr-080",
       "file": "src/measure/staff/symbols/flag_scan.cpp",
       "line": 243,
       "layer": "measure",
@@ -15130,7 +15088,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-083",
+      "id": "sr-081",
       "file": "src/measure/staff/symbols/staff_symbols_extra.cpp",
       "line": 18,
       "layer": "measure",
@@ -15146,7 +15104,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-084",
+      "id": "sr-082",
       "file": "src/measure/staff/symbols/staff_symbols_extra.cpp",
       "line": 21,
       "layer": "measure",
@@ -15165,7 +15123,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-085",
+      "id": "sr-083",
       "file": "src/measure/staff/symbols/staff_symbols_extra.cpp",
       "line": 112,
       "layer": "measure",
@@ -15181,7 +15139,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-086",
+      "id": "sr-084",
       "file": "src/measure/tab/digits/candidates.cpp",
       "line": 58,
       "layer": "measure",
@@ -15195,7 +15153,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-087",
+      "id": "sr-085",
       "file": "src/measure/tab/tab_digits.cpp",
       "line": 8,
       "layer": "measure",
@@ -15212,7 +15170,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-088",
+      "id": "sr-086",
       "file": "src/measure/tab/tab_glyphs.cpp",
       "line": 25,
       "layer": "measure",
@@ -15229,7 +15187,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-089",
+      "id": "sr-087",
       "file": "src/measure/tab/tab_glyphs.hpp",
       "line": 26,
       "layer": "measure",
@@ -15245,7 +15203,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-090",
+      "id": "sr-088",
       "file": "src/measure/tab/tab_shapes.cpp",
       "line": 29,
       "layer": "measure",
@@ -15261,7 +15219,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-091",
+      "id": "sr-089",
       "file": "src/measure/tab/tab_shapes.cpp",
       "line": 35,
       "layer": "measure",
@@ -15275,7 +15233,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-092",
+      "id": "sr-090",
       "file": "src/measure/tab/tab_slides.cpp",
       "line": 31,
       "layer": "measure",
@@ -15295,7 +15253,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-093",
+      "id": "sr-091",
       "file": "src/measure/tab/tab_slides.cpp",
       "line": 290,
       "layer": "measure",
@@ -15311,7 +15269,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-094",
+      "id": "sr-092",
       "file": "src/measure/tab/tab_slides.hpp",
       "line": 35,
       "layer": "measure",
@@ -15325,7 +15283,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-095",
+      "id": "sr-093",
       "file": "src/purify/api.cpp",
       "line": 24,
       "layer": "purify",
@@ -15339,7 +15297,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-096",
+      "id": "sr-094",
       "file": "src/purify/api.cpp",
       "line": 123,
       "layer": "purify",
@@ -15353,7 +15311,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-097",
+      "id": "sr-095",
       "file": "src/purify/api.cpp",
       "line": 199,
       "layer": "purify",
@@ -15367,7 +15325,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-098",
+      "id": "sr-096",
       "file": "src/purify/api.cpp",
       "line": 251,
       "layer": "purify",
@@ -15381,7 +15339,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-099",
+      "id": "sr-097",
       "file": "src/purify/api.cpp",
       "line": 281,
       "layer": "purify",
@@ -15395,7 +15353,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-100",
+      "id": "sr-098",
       "file": "src/purify/internal/input_scale.hpp",
       "line": 3,
       "layer": "purify",
@@ -15409,7 +15367,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-101",
+      "id": "sr-099",
       "file": "src/purify/p_flow.cpp",
       "line": 21,
       "layer": "purify",
@@ -15425,7 +15383,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-102",
+      "id": "sr-100",
       "file": "src/purify/p_flow.cpp",
       "line": 29,
       "layer": "purify",
@@ -15439,7 +15397,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-103",
+      "id": "sr-101",
       "file": "src/purify/p_flow.hpp",
       "line": 10,
       "layer": "purify",
@@ -15453,7 +15411,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-104",
+      "id": "sr-102",
       "file": "src/purify/page_finalize.cpp",
       "line": 161,
       "layer": "purify",
@@ -15467,7 +15425,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-105",
+      "id": "sr-103",
       "file": "src/purify/stitch/cut_plan.hpp",
       "line": 5,
       "layer": "purify",
@@ -15481,7 +15439,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-106",
+      "id": "sr-104",
       "file": "src/purify/stitch/overlap.hpp",
       "line": 43,
       "layer": "purify",
@@ -15495,7 +15453,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-107",
+      "id": "sr-105",
       "file": "src/purify/stitch/system.cpp",
       "line": 79,
       "layer": "purify",
@@ -15511,7 +15469,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-108",
+      "id": "sr-106",
       "file": "src/purify/stitch/system/pages.cpp",
       "line": 91,
       "layer": "purify",
@@ -15525,7 +15483,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-109",
+      "id": "sr-107",
       "file": "src/purify/system/detect.cpp",
       "line": 83,
       "layer": "purify",
@@ -15541,7 +15499,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-110",
+      "id": "sr-108",
       "file": "src/purify/system/detect.hpp",
       "line": 35,
       "layer": "purify",
@@ -15555,7 +15513,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-111",
+      "id": "sr-109",
       "file": "src/purify/system/layout.cpp",
       "line": 246,
       "layer": "purify",
@@ -15571,7 +15529,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-112",
+      "id": "sr-110",
       "file": "src/purify/video/music_roi.cpp",
       "line": 71,
       "layer": "purify",
@@ -15589,7 +15547,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-113",
+      "id": "sr-111",
       "file": "src/purify/video/ui_trim.cpp",
       "line": 30,
       "layer": "purify",
@@ -15606,7 +15564,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-114",
+      "id": "sr-112",
       "file": "src/skeleton/api/measure_cell_rows.cpp",
       "line": 10,
       "layer": "skeleton",
@@ -15620,7 +15578,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-115",
+      "id": "sr-113",
       "file": "src/skeleton/api/measure_cell_rows.cpp",
       "line": 367,
       "layer": "skeleton",
@@ -15634,7 +15592,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-116",
+      "id": "sr-114",
       "file": "src/skeleton/api/ui_barline.cpp",
       "line": 19,
       "layer": "skeleton",
@@ -15653,7 +15611,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-117",
+      "id": "sr-115",
       "file": "src/skeleton/crop.cpp",
       "line": 93,
       "layer": "skeleton",
@@ -15671,7 +15629,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-118",
+      "id": "sr-116",
       "file": "src/skeleton/meta/meta.cpp",
       "line": 56,
       "layer": "skeleton",
@@ -15685,7 +15643,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-119",
+      "id": "sr-117",
       "file": "src/skeleton/meta/meta_shared.cpp",
       "line": 282,
       "layer": "skeleton",
@@ -15703,7 +15661,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-120",
+      "id": "sr-118",
       "file": "src/skeleton/system/common.hpp",
       "line": 84,
       "layer": "skeleton",
@@ -15717,7 +15675,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-121",
+      "id": "sr-119",
       "file": "src/skeleton/system/marks/barlines.cpp",
       "line": 152,
       "layer": "skeleton",
@@ -15733,7 +15691,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-122",
+      "id": "sr-120",
       "file": "src/skeleton/system/marks/marks.cpp",
       "line": 32,
       "layer": "skeleton",
@@ -15749,7 +15707,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-123",
+      "id": "sr-121",
       "file": "src/skeleton/system/preprocess.cpp",
       "line": 265,
       "layer": "skeleton",
@@ -15765,7 +15723,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-124",
+      "id": "sr-122",
       "file": "src/skeleton/system/printed/chain.cpp",
       "line": 10,
       "layer": "skeleton",
@@ -15779,7 +15737,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-125",
+      "id": "sr-123",
       "file": "src/skeleton/system/printed/chain.cpp",
       "line": 13,
       "layer": "skeleton",
@@ -15793,7 +15751,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-126",
+      "id": "sr-124",
       "file": "src/skeleton/system/printed/chain_check.cpp",
       "line": 51,
       "layer": "skeleton",
@@ -15809,7 +15767,7 @@
       "unmapped_reason": "注释块紧随 constexpr 豁免项（非阈值候选）"
     },
     {
-      "id": "sr-127",
+      "id": "sr-125",
       "file": "src/skeleton/system/printed/count_bar.cpp",
       "line": 14,
       "layer": "skeleton",
@@ -15823,7 +15781,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-128",
+      "id": "sr-126",
       "file": "src/skeleton/system/printed/count_bar.cpp",
       "line": 63,
       "layer": "skeleton",
@@ -15840,7 +15798,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-129",
+      "id": "sr-127",
       "file": "src/skeleton/system/printed/count_bar.cpp",
       "line": 83,
       "layer": "skeleton",
@@ -15856,7 +15814,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-130",
+      "id": "sr-128",
       "file": "src/skeleton/system/printed/count_bar.cpp",
       "line": 139,
       "layer": "skeleton",
@@ -15872,7 +15830,7 @@
       "unmapped_reason": "注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明）"
     },
     {
-      "id": "sr-131",
+      "id": "sr-129",
       "file": "src/skeleton/system/printed/count_bar.cpp",
       "line": 183,
       "layer": "skeleton",
@@ -15888,7 +15846,7 @@
       "unmapped_reason": null
     },
     {
-      "id": "sr-132",
+      "id": "sr-130",
       "file": "src/skeleton/system/printed/internal.hpp",
       "line": 8,
       "layer": "skeleton",
@@ -15902,7 +15860,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-133",
+      "id": "sr-131",
       "file": "src/skeleton/system/printed/number.cpp",
       "line": 112,
       "layer": "skeleton",
@@ -15916,7 +15874,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-134",
+      "id": "sr-132",
       "file": "src/skeleton/system/printed/number.cpp",
       "line": 113,
       "layer": "skeleton",
@@ -15930,7 +15888,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-135",
+      "id": "sr-133",
       "file": "src/skeleton/system/printed/number_match.cpp",
       "line": 14,
       "layer": "skeleton",
@@ -15944,7 +15902,7 @@
       "unmapped_reason": "所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量）"
     },
     {
-      "id": "sr-136",
+      "id": "sr-134",
       "file": "src/skeleton/system/printed/number_tokens.cpp",
       "line": 201,
       "layer": "skeleton",
@@ -15964,7 +15922,7 @@
       {
         "symbol": "measure::RestThresholds::types",
         "kind": "positional_aggregate_array",
-        "source": "include/aiaomr/measure/api.hpp:571",
+        "source": "include/aiaomr/measure/api.hpp:572",
         "rows": 7,
         "row_fields": 12,
         "values": 84,
