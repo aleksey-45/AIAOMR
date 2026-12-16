@@ -11,84 +11,15 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "encode_internal.hpp"
 #include "text.hpp"
 
 namespace aiaomr::writers::detail {
-namespace {
-
-// GP5 全小端。所有字符串先转 cp936 再写入。
-class ByteWriter {
-public:
-    void u8(std::uint8_t value) { data_.push_back(value); }
-
-    void i8(int value) { u8(static_cast<std::uint8_t>(value & 0xFF)); }
-
-    void i16(int value) {
-        u8(static_cast<std::uint8_t>(value & 0xFF));
-        u8(static_cast<std::uint8_t>((value >> 8) & 0xFF));
-    }
-
-    void i32(std::int32_t value) {
-        for (int shift = 0; shift < 32; shift += 8) {
-            u8(static_cast<std::uint8_t>((value >> shift) & 0xFF));
-        }
-    }
-
-    void raw(std::string_view bytes) {
-        data_.insert(data_.end(), bytes.begin(), bytes.end());
-    }
-
-    void zeros(std::size_t count) { data_.insert(data_.end(), count, 0); }
-
-    void reserve(std::size_t capacity) { data_.reserve(capacity); }
-
-    // GP5 byte-size string：1 字节长度 + 固定 field 宽度（右侧补 0）。
-    // 调用方契约：text 必须已按 field 校验长度。helper 不做静默截断——超长只标记
-    // overflow（encode_gp5 末尾统一返回 E_WRITE），避免生成“长度字段说谎”的坏文件。
-    void byte_size_string(std::string_view text, std::size_t field) {
-        if (text.size() > field) {
-            overflow_ = true;
-        }
-        const std::string_view clipped = text.substr(0, std::min(field, text.size()));
-        u8(static_cast<std::uint8_t>(clipped.size()));
-        raw(clipped);
-        zeros(field - clipped.size());
-    }
-
-    // GP5 int-byte-size string：I32(len+1) + U8(len) + bytes。
-    // 调用方契约：text 长度必须 <= 0xFF（encode_text/write_beat 已先行校验）。
-    // 超长只标记 overflow 并返回 E_WRITE，不静默写截断后的短串。
-    void int_byte_size_string(std::string_view text) {
-        if (text.size() > 0xFF) {
-            overflow_ = true;
-        }
-        const std::string_view clipped = text.substr(0, std::min<std::size_t>(0xFF, text.size()));
-        i32(static_cast<std::int32_t>(clipped.size() + 1));
-        u8(static_cast<std::uint8_t>(clipped.size()));
-        raw(clipped);
-    }
-
-    // GP5 int-size string：I32(len) + bytes。
-    void int_size_string(std::string_view text) {
-        i32(static_cast<std::int32_t>(text.size()));
-        raw(text);
-    }
-
-    const std::vector<std::uint8_t>& data() const { return data_; }
-    std::vector<std::uint8_t> take() { return std::move(data_); }
-    // false = 有字符串超出 GP5 长度字段容量，调用方必须丢弃本次字节流并返回 E_WRITE。
-    bool ok() const { return !overflow_; }
-
-private:
-    std::vector<std::uint8_t> data_;
-    bool overflow_{false};
-};
 
 int from_channel_short(int value) {
     return std::min(std::max((value >> 3) - 1, -128), 127) + 1;
 }
 
-// GP5 的时值字节：quarter=0，每低八度 -1，每高八度 +1。
 int duration_code(DurationValue value) {
     int code = 0;
     int current = static_cast<int>(value);
@@ -120,10 +51,59 @@ std::uint8_t slide_mask(const std::vector<SlideKind>& slides) {
     return mask;
 }
 
-// GP5 的弦号：1 = 最高音弦；ScoreDocument 的弦号 1 = 最低音弦。
 int gp_string(int document_string, int string_count) {
     return string_count - document_string + 1;
 }
+
+std::uint8_t measure_header_flags(const Measure& measure, const Measure* previous) {
+    std::uint8_t flags = 0;
+    if (previous == nullptr) {
+        flags |= 0x01; // 拍号分子
+        flags |= 0x02; // 拍号分母
+        flags |= 0x40; // 调号
+    } else {
+        if (measure.time_beats != previous->time_beats) {
+            flags |= 0x01;
+        }
+        if (measure.time_beat_type != previous->time_beat_type) {
+            flags |= 0x02;
+        }
+        if (measure.key_fifths != previous->key_fifths ||
+            measure.key_major != previous->key_major) {
+            flags |= 0x40;
+        }
+    }
+    if (measure.repeat_open) {
+        flags |= 0x04;
+    }
+    if (measure.repeat_close >= 0) {
+        flags |= 0x08;
+    }
+    if (measure.repeat_alternative != 0) {
+        flags |= 0x10;
+    }
+    // GP5 header 只有 double 位；kFinal 在装配层按 double 写出并记 warning。
+    if (measure.barline != BarlineStyle::kSingle) {
+        flags |= 0x80;
+    }
+    return flags;
+}
+
+std::uint8_t beat_flags(const Beat& beat) {
+    std::uint8_t flags = 0;
+    if (beat.dotted) {
+        flags |= 0x01;
+    }
+    if (!beat.text.empty()) {
+        flags |= 0x04; // GP5 beat text
+    }
+    if (beat.kind != BeatKind::kNormal) {
+        flags |= 0x40; // status != normal
+    }
+    return flags;
+}
+
+namespace {
 
 struct EncodedText {
     std::string title;
@@ -237,69 +217,44 @@ void write_directions(ByteWriter& writer) {
     }
 }
 
+void write_measure_header_fields(ByteWriter& writer, const Measure& measure, std::uint8_t flags) {
+    if (flags & 0x01) {
+        writer.i8(measure.time_beats);
+    }
+    if (flags & 0x02) {
+        writer.i8(measure.time_beat_type);
+    }
+    if (flags & 0x08) {
+        writer.i8(measure.repeat_close + 1);
+    }
+    if (flags & 0x40) {
+        writer.i8(measure.key_fifths);
+        writer.i8(measure.key_major ? 0 : 1);
+    }
+    if (flags & 0x10) {
+        writer.u8(static_cast<std::uint8_t>(measure.repeat_alternative & 0xFF));
+    }
+    if (flags & 0x03) {
+        writer.u8(2); // 默认 beam 组
+        writer.u8(2);
+        writer.u8(2);
+        writer.u8(2);
+    }
+    if ((flags & 0x10) == 0) {
+        writer.zeros(1);
+    }
+    writer.u8(0); // triplet feel
+}
+
 void write_measure_headers(ByteWriter& writer, const ScoreDocument& document) {
     const Measure* previous = nullptr;
     for (const Measure& measure : document.measures) {
-        std::uint8_t flags = 0;
-        if (previous == nullptr) {
-            flags |= 0x01;  // 拍号分子
-            flags |= 0x02;  // 拍号分母
-            flags |= 0x40;  // 调号
-        } else {
-            if (measure.time_beats != previous->time_beats) {
-                flags |= 0x01;
-            }
-            if (measure.time_beat_type != previous->time_beat_type) {
-                flags |= 0x02;
-            }
-            if (measure.key_fifths != previous->key_fifths ||
-                measure.key_major != previous->key_major) {
-                flags |= 0x40;
-            }
-        }
-        if (measure.repeat_open) {
-            flags |= 0x04;
-        }
-        if (measure.repeat_close >= 0) {
-            flags |= 0x08;
-        }
-        if (measure.repeat_alternative != 0) {
-            flags |= 0x10;
-        }
-        // GP5 header 只有 double 位；kFinal 在装配层按 double 写出并记 warning。
-        if (measure.barline != BarlineStyle::kSingle) {
-            flags |= 0x80;
-        }
+        const std::uint8_t flags = measure_header_flags(measure, previous);
         if (previous != nullptr) {
             writer.zeros(1);  // GP5 每个非首小节在 flags 前留 1 字节
         }
         writer.u8(flags);
-        if (flags & 0x01) {
-            writer.i8(measure.time_beats);
-        }
-        if (flags & 0x02) {
-            writer.i8(measure.time_beat_type);
-        }
-        if (flags & 0x08) {
-            writer.i8(measure.repeat_close + 1);
-        }
-        if (flags & 0x40) {
-            writer.i8(measure.key_fifths);
-            writer.i8(measure.key_major ? 0 : 1);
-        }
-        if (flags & 0x10) {
-            writer.u8(static_cast<std::uint8_t>(measure.repeat_alternative & 0xFF));
-        }
-        if (flags & 0x03) {
-            writer.u8(2);  // 默认 beam 组
-            writer.u8(2);
-            writer.u8(2);
-            writer.u8(2);
-        }
-        if ((flags & 0x10) == 0) {
-            writer.zeros(1);
-        }
-        writer.u8(0);  // triplet feel
+        write_measure_header_fields(writer, measure, flags);
         previous = &measure;
     }
 }
@@ -358,49 +313,29 @@ void write_note(ByteWriter& writer, const Note& note) {
     writer.i8(note.kind == NoteKind::kTie ? 0 : note.fret);
     writer.u8(0);  // GP5 second flags（无 swap accidentals）
     if (!note.slides.empty()) {
-        writer.u8(0);                          // note effects flags1
-        writer.u8(0x08);                       // slide 位在 flags2
-        writer.u8(slide_mask(note.slides));    // GP5 slide 位掩码
+        writer.u8(0);                       // note effects flags1
+        writer.u8(0x08);                    // slide 位在 flags2
+        writer.u8(slide_mask(note.slides)); // GP5 slide 位掩码
     }
 }
 
-common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string_count) {
-    if (beat.notes.size() > 7) {
+common::Result<void> write_beat_text(ByteWriter& writer, const Beat& beat) {
+    if (beat.text.empty()) {
+        return {};
+    }
+    auto encoded = utf8_to_cp936(beat.text, "beat text");
+    if (!encoded) {
+        return encoded.error();
+    }
+    if (encoded.value().size() > 0xFF) {
         return common::make_error(common::ErrorCode::kWriteFailed,
-                                  "beat 音符数超过 7");
+                                  "beat text 超过 GP5 的 255 字节上限");
     }
-    std::uint8_t flags = 0;
-    if (beat.dotted) {
-        flags |= 0x01;
-    }
-    if (!beat.text.empty()) {
-        flags |= 0x04;  // GP5 beat text
-    }
-    if (beat.kind != BeatKind::kNormal) {
-        flags |= 0x40;  // status != normal
-    }
-    std::uint8_t string_flags = 0;
-    for (const Note& note : beat.notes) {
-        string_flags = static_cast<std::uint8_t>(
-            string_flags | (1u << (7 - gp_string(note.string, string_count))));
-    }
-    writer.u8(flags);
-    if (beat.kind != BeatKind::kNormal) {
-        writer.u8(beat.kind == BeatKind::kRest ? 2 : 0);  // BeatStatus.rest / empty
-    }
-    writer.i8(duration_code(beat.duration));
-    if (!beat.text.empty()) {
-        auto encoded = utf8_to_cp936(beat.text, "beat text");
-        if (!encoded) {
-            return encoded.error();
-        }
-        if (encoded.value().size() > 0xFF) {
-            return common::make_error(common::ErrorCode::kWriteFailed,
-                                      "beat text 超过 GP5 的 255 字节上限");
-        }
-        writer.int_byte_size_string(encoded.value());
-    }
-    writer.u8(string_flags);
+    writer.int_byte_size_string(encoded.value());
+    return {};
+}
+
+void write_sorted_notes(ByteWriter& writer, const Beat& beat, int string_count) {
     std::array<const Note*, 7> sorted{};
     std::size_t count = 0;
     for (const Note& note : beat.notes) {
@@ -414,6 +349,28 @@ common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string
     for (std::size_t index = 0; index < count; ++index) {
         write_note(writer, *sorted[index]);
     }
+}
+
+common::Result<void> write_beat(ByteWriter& writer, const Beat& beat, int string_count) {
+    if (beat.notes.size() > 7) {
+        return common::make_error(common::ErrorCode::kWriteFailed, "beat 音符数超过 7");
+    }
+    const std::uint8_t flags = beat_flags(beat);
+    std::uint8_t string_flags = 0;
+    for (const Note& note : beat.notes) {
+        string_flags = static_cast<std::uint8_t>(
+            string_flags | (1u << (7 - gp_string(note.string, string_count))));
+    }
+    writer.u8(flags);
+    if (beat.kind != BeatKind::kNormal) {
+        writer.u8(beat.kind == BeatKind::kRest ? 2 : 0);  // BeatStatus.rest / empty
+    }
+    writer.i8(duration_code(beat.duration));
+    if (auto encoded = write_beat_text(writer, beat); !encoded) {
+        return encoded.error();
+    }
+    writer.u8(string_flags);
+    write_sorted_notes(writer, beat, string_count);
     writer.i16(0);  // GP5 beat display flags
     return {};
 }
@@ -433,7 +390,7 @@ common::Result<void> write_measures(ByteWriter& writer, const ScoreDocument& doc
     return {};
 }
 
-}  // namespace
+} // namespace
 
 common::Result<std::vector<std::uint8_t>> encode_gp5(const ScoreDocument& document) {
     auto text = encode_text(document.header);
@@ -480,4 +437,3 @@ common::Result<std::vector<std::uint8_t>> encode_gp5(const ScoreDocument& docume
 }
 
 }  // namespace aiaomr::writers::detail
-
