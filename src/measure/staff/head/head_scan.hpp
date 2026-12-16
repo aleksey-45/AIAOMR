@@ -23,10 +23,10 @@ struct RawNoteHead {
     double template_width_deg{0};
     double template_height_deg{0};
     double aspect{0};
-    // 诊断：候选生成用的 raw NCC 与复核用的加权 ZNCC（raw 通过时 weighted_ncc 为 0）。
+    // 诊断：候选生成用的 raw NCC 与观察阶段测得的加权 ZNCC（B1 起对全部候选测量）。
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
-    bool rescued{false};   // WZNCC/几何回退救援路径（dump 诊断用）
+    bool rescued{false}; // B1 决策表 rescue 结果（dump 诊断用）
     // B6：该候选的 rescue/override 规则评估（只观测）；由 refine_noteheads 回填 accepted 后
     // 写入 StaffSymbols.decision_trace。
     std::vector<DecisionTrace> traces;

@@ -138,7 +138,6 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
               [](const Pocket& left, const Pocket& right) { return left.area > right.area; });
     if (stats != nullptr) {
         *stats = HollowHoleStats{};
-        stats->count = static_cast<int>(pockets.size());
         const cv::Moments mask_moments = cv::moments(ellipse_mask, true);
         const double mask_cx =
             mask_moments.m00 > 0.0 ? mask_moments.m10 / mask_moments.m00 : 0.0;
@@ -154,9 +153,6 @@ double enclosed_whites_in_ellipse(const cv::Mat& patch_bin, const cv::Mat& ellip
                     std::hypot(moments.m10 / moments.m00 - mask_cx,
                                moments.m01 / moments.m00 - mask_cy);
             }
-            stats->area = pockets.front().area;
-            stats->width = bbox.width;
-            stats->height = bbox.height;
             stats->aspect = static_cast<double>(std::max(bbox.width, bbox.height)) /
                             std::max(1, std::min(bbox.width, bbox.height));
             if (perimeter > 0.0) {

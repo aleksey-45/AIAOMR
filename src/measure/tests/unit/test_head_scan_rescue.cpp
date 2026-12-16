@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
@@ -262,27 +263,42 @@ TEST_CASE("head scan: 洞被斜线切成两块时按两块面积之和验收", "
 }
 
 TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC 门", "[measure][staff][whole]") {
-    headscan::CandidateEval whole;
+    using headscan::HeadRule;
+    headscan::HeadObservation whole;
+    whole.group = headscan::TemplateGroup::kHollowLarge;
+    whole.hollow_family = true;
+    whole.raw_ncc = 0.45; // 低于空心族硬门 0.55，走 hollow_gate + whole_note_geometry 救援
     whole.measured_width = 41;
     whole.measured_height = 22;
     whole.coverage = 0.924;
-    whole.ellipse_area = 1000.0;
-    whole.enclosed_area = 210.0;
+    whole.hole_ratio = 0.21;
     whole.hole_stats.aspect = 1.88;
     whole.hole_stats.circularity = 0.70;
     whole.hole_stats.centroid_offset = 3.9;
-    CHECK(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+    const auto passes = [](const headscan::HeadObservation& obs) {
+        return headscan::evaluate_head(obs, measure::StaffSymbolOptions{}.noteheads);
+    };
+    headscan::HeadDecision ok = passes(whole);
+    CHECK(ok.accepted);
+    CHECK(ok.rescued);
+    CHECK(ok.hollow);
+    CHECK(std::string(ok.rule_id) == "head.rescue.whole_note_geometry");
+    CHECK(ok.checks[static_cast<std::size_t>(HeadRule::kWholeNoteGeometry)].passed);
 
     whole.hole_stats.circularity = 0.40; // 梁间白隙的近条状洞
-    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+    headscan::HeadDecision bad_hole = passes(whole);
+    CHECK_FALSE(bad_hole.accepted);
+    CHECK(std::string(bad_hole.rule_id) == "head.rescue.whole_note_geometry");
+    CHECK(std::string(bad_hole.reason) == "whole_note_geometry_failed");
     whole.hole_stats.circularity = 0.70;
     whole.measured_width = 20; // 洞心偏移超过 0.1 个头宽
     whole.hole_stats.centroid_offset = 4.0;
-    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowLarge));
+    CHECK_FALSE(passes(whole).accepted);
 
     whole.measured_width = 41;
     whole.hole_stats.centroid_offset = 0.5;
-    CHECK_FALSE(headscan::whole_note_geometry_ok(whole, headscan::TemplateGroup::kHollowSmall));
+    whole.group = headscan::TemplateGroup::kHollowSmall;
+    CHECK_FALSE(passes(whole).accepted);
 }
 
 TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 证据",

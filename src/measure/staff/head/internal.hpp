@@ -1,8 +1,10 @@
 #pragma once
 
-// measure/staff 内部：符头模板扫描分段实现的共享类型、阈值常量与内部符号。
+// measure/staff 内部：符头模板扫描分段实现的共享类型、阈值常量与 B1 决策表接口。
 // 只在 head_*.cpp 间使用，只允许 src/measure/staff/ 内 include。
 
+#include <array>
+#include <cstddef>
 #include <string_view>
 #include <vector>
 
@@ -75,7 +77,6 @@ struct Hit {
     bool rescued{false};
     int width{0};
     int height{0};
-    float raw_ncc{0};
     float weighted_ncc{0};
     std::vector<DecisionTrace> traces; // B6：该候选的 rescue/override 评估（只观测）
 };
@@ -90,7 +91,6 @@ struct CandidateContext {
     const StaffSymbolOptions::NoteHeads& options;
     double deg;
     HeadScanStats* stats;
-    HeadScanScratch* scratch;
     HeadScanScratch& masks;
     cv::Mat& filled_buf;
     cv::Mat& white_buf;
@@ -101,22 +101,95 @@ struct CandidateContext {
     std::vector<DecisionTrace>* trace{nullptr}; // B6 trace 收集器；空=不记录
 };
 
-// 候选复核的中间结果；字段默认值与旧实现里对应局部变量的初值一致。
-struct CandidateEval {
-    bool solid_rescue{false};
-    bool hollow_rescue{false};
-    bool hollow{false};
+// B1：OCVDE 决策表（固定表；一次执行、不短路）。规则元数据在 decision.cpp。
+// checks 保留全部具名 rescue 规则行；后置 gate 由同一次观察求值并进入 Decision。
+enum class HeadRule : std::size_t {
+    kFamilyNcc = 0,        // 族硬门：raw NCC
+    kSolidInterior,        // rescue：实心内部实心墨
+    kSolidOffStaff,        // rescue：谱线外弱模板
+    kHollowGate,           // rescue：空心几何入口
+    kHollowCoverageNarrow, // rescue：空心覆盖率窄带
+    kWholeNoteGeometry,    // rescue：HollowLarge 几何兜底
+    kCount,
+};
+
+// Observation/Candidate：候选只描述观察（测到的量），不带接受/拒绝结论。
+struct HeadObservation {
+    TemplateGroup group{TemplateGroup::kSolid};
+    bool hollow_family{false};
+    double raw_ncc{0.0};
     double weighted_ncc{0.0};
-    double accept_score{0.0};
+    double interior_ink{0.0}; // 实心族：模板椭圆内实心墨占比
+    bool off_staff_position{false};
+    double coverage{0.0};       // 空心族：填洞覆盖率
+    double hole_ratio{0.0};     // 空心族：洞面积 / 模板椭圆面积
+    HollowHoleStats hole_stats; // 空心族：最大洞形状
     int measured_width{0};
     int measured_height{0};
     double measured_cx{0.0};
     double measured_cy{0.0};
-    double coverage{0.0};
-    double enclosed_area{0.0};
-    double ellipse_area{1.0};
-    HollowHoleStats hole_stats;
+    bool solid_shape_ok{true};    // 实心凸包实心度门（solid_enough）
+    bool ring_position_ok{true};  // 中心不在临时记号豁免区
+    double ring_white_ratio{1.0}; // 外圈白比例；尺寸过小/样本不足时按门豁免记 1.0
+    double ring_side_min{1.0};    // 左右两侧白比例较小值（实心救援横向白门）
 };
+
+// 一行具名检查：rule_id/score/threshold/passed/reason + 是否写 B6 trace（保留规则）。
+struct RuleCheck {
+    const char* rule_id{""};
+    const char* rule{""};
+    const char* evidence{""};
+    const char* rescue_kind{""};
+    double score{0.0};
+    double threshold{0.0};
+    bool passed{false};
+    bool trace{false};
+    const char* reason{""};
+};
+
+// Decision：全部检查行汇总后的最终结论（accept / rescue / reject + rule_id/reason）。
+struct HeadDecision {
+    std::array<RuleCheck, static_cast<std::size_t>(HeadRule::kCount)> checks;
+    bool accepted{false};
+    bool rescued{false};
+    bool hollow{false};
+    const char* rule_id{""};
+    const char* reason{""};
+};
+
+// rescue 门（决策表与观察阶段共用同一份谓词，不保留第二份判定逻辑）。
+struct HeadRescueState {
+    bool raw_pass{false};
+    bool solid_interior{false};
+    bool solid_offstaff{false};
+    bool hollow_gate{false};
+    bool solid_rescue{false};
+    bool hollow_rescue{false};
+};
+
+HeadRescueState head_rescue_state(const HeadObservation& observation);
+
+// B1：对一份观察执行完整决策表（不短路），返回全部检查行与最终 Decision。
+HeadDecision evaluate_head(const HeadObservation& observation,
+                           const StaffSymbolOptions::NoteHeads& options);
+
+// 保留规则的 trace 行（accepted=false，由 staff.symbols 按最终存活回填）。
+DecisionTrace head_trace(const RuleCheck& check, std::string_view target, int cell,
+                         const common::Rect& box);
+
+// staff.symbols 的网格容差与 off-staff override（head.override.offstaff_tolerance）。
+struct PlacementDecision {
+    double tolerance_deg{0.0};
+    bool accepted{false};
+    bool override_passed{false};
+    const char* rule_id{""};
+    const char* reason{""};
+    RuleCheck override_check;
+};
+
+PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, double gap_deg,
+                                          double weighted_ncc,
+                                          const StaffSymbolOptions::NoteHeads& options);
 
 // 候选附近 ±2px 局部对齐后取最大 WZNCC（分数公式见 ../wzncc.hpp 的共享核心）。
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
@@ -126,40 +199,26 @@ double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const 
 double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
                                 const HeadTemplate& templ, double deg);
 
-// 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）；total 为该侧环内像素数。
+// 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）。
 struct RingSides {
     double white[4]{1.0, 1.0, 1.0, 1.0};
-    int total[4]{0, 0, 0, 0};
 };
 
-// 符头外圈白环检查：排除谱线行与临时记号豁免区后，白像素比例 >= min_white；
-// sides 非空时顺带写四侧白比例（判“横向两侧都是墨=梁”用）。
-bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const cv::Mat* exemption,
-                         double cx, double cy, double width, double height, double angle_deg,
-                         double scale, double min_white, RingSides* sides = nullptr);
+// 符头外圈白环：排除谱线行与临时记号豁免区后的白像素占比（跳过四侧统计由 sides 带出）；
+// 尺寸过小或总样本 <20 时按旧实现放行并返回 1.0。
+double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
+                              const cv::Mat* exemption, double cx, double cy, double width,
+                              double height, double angle_deg, double scale, RingSides* sides);
 
-// 复核一个 NCC 命中点；通过时填 *hit 并返回 true（判断顺序与旧实现逐分支一致）。
+// 复核一个 NCC 命中点；通过时填 *hit（观察→决策表→trace→Hit）。
 bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_template,
                       const cv::Rect& patch_rect, float score, Hit* hit);
 
-// B6：追加一条 rescue/override 规则评估（只观测）；context.trace 为空时无操作。
-void record_trace(const CandidateContext& context, const char* rule_id, const char* rule,
-                  std::string_view target, std::string_view evidence, std::string_view rescue_kind,
-                  double score, double threshold, bool passed, std::string_view reason,
-                  const cv::Rect& patch_rect);
-
-// B6：模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
+// 模板族 → 目标类别名（notehead.filled / notehead.hollow_small / notehead.hollow_large）。
 std::string_view target_name(TemplateGroup group);
 
-// 空心候选的补洞/覆盖率/实际头尺寸测量（只对空心族调用）。
+// 空心候选的补洞/覆盖率/实际头尺寸测量（对所有空心候选测量，统计口径仍在调用方保持）。
 void measure_hollow_geometry(const CandidateContext& context, const HeadTemplate& head_template,
-                             const cv::Rect& patch_rect, CandidateEval& eval);
-
-// HollowLarge 的几何兜底：仅当环的覆盖率/洞比例/宽高比/圆度同时成立。
-bool whole_note_geometry_ok(const CandidateEval& eval, TemplateGroup group);
-
-// 空心候选的覆盖率/洞比例/形状闸；通过时写 eval.accept_score / eval.hollow。
-bool accept_hollow_candidate(const CandidateContext& context, const HeadTemplate& head_template,
-                             const cv::Rect& patch_rect, CandidateEval& eval);
+                             const cv::Rect& patch_rect, HeadObservation& observation);
 
 } // namespace aiaomr::measure::detail::headscan

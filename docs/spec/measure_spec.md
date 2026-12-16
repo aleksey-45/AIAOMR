@@ -241,6 +241,20 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    `RawNoteHead.raw_ncc/weighted_ncc` 保留在内部结构；救援符头的分数写
    staff.json evidence `notehead_score`（label `raw=… wz=…`），raw 通过符头不额外写 evidence
    （保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
+   **B1 head 决策表（OCVDE 试点，2026-12-16）**：`src/measure/staff/head/decision.cpp` 把候选复核
+   改为 `Observation → Candidate → Verification → Decision → Evidence`：`HeadObservation` 只放
+   观察量（raw NCC/WZNCC、椭圆内实心墨、覆盖率/洞面积比/最大洞形状、实测头尺寸、凸包实心度、
+   外圈白比例/侧白、豁免区位置）；`evaluate_head` 对固定表一次执行、不短路（6 行具名检查：族硬门
+   `head.gate.family_ncc` + 上列 5 条保留 rescue 规则，每行 `rule_id/score/threshold/passed/reason`；
+   不适用行 `passed=true` 且 reason `not_applicable`），并同批求值后置 gate（覆盖率 ≥0.80 或窄带、
+   洞比例/形状、实心凸包、豁免区/外圈白环/横向两侧白），产出 `Decision{accepted,rescued,hollow,
+   rule_id,reason}`（被拒取旧检查顺序第一道未过门）。6 条保留规则行带 B6 trace 元数据并按旧触发
+   条件写 trace；gate 行只进 Decision、不写 trace（trace 字段/字节与 C6/ablation 口径不变）。
+   `staff.symbols` 的网格容差/离谱线 override 同属该表模型：`evaluate_head_placement` 产出
+   `head.gate.grid_tolerance` 或 `head.override.offstaff_tolerance` 行与放宽后容差。旧
+   `gate_family`/`accept_hollow_candidate`/逐条 `record_trace` 分支、`CandidateEval` 及未读字段
+   （`Hit.raw_ncc`、`HollowHoleStats.count/area/width/height`、`RingSides.total`、
+   `CandidateContext.scratch`）已删除；阈值与判定结果不变。
    hollow 宽门：`refine_head` 对空心候选要求宽 ∈[1.05,2.05]deg（真实 hollow 实测 1.12–2.05；
    detect-systems 的 deg30.5 下高音符尾湾 0.92–0.95 会被拒，避免多出 hollow 假符头；实心/洞闸
    与其它门不变）。
@@ -336,6 +350,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   （`schema_version=1`，只观测，不改 `staff.json`/`rests.json` 字节）。`cells[].decision_trace[]`
   字段：`rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/passed/accepted/reason/
   cell/page/box?`；`hits = passed && accepted`，`page=-1` 由 skeleton 回填。
+- B1（head 决策表试点，2026-12-16）：trace 的 rule_id/字段/顺序/字节与 B6-2 一致（上表 6 条 head 规则
+  即决策表 `kRuleRows` 行；`head.override.offstaff_tolerance` 由 `evaluate_head_placement` 产出）；
+  决策表新增的后置 gate 行只进内部 `Decision`（`rule_id/reason`），不写 trace，不新增 JSON 字段；
+  C6 `rescue`/ablation 的 rule_id 与预算口径不变。
 - B6-2 新增顶层 `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`：
   **只声明保留规则**；`enforced=false` 表示只观测、不截断、不改 accept/reject。
   预算值取 canonical trace 证据（B6 7 单元 dev4+holdout3、wave14 当前 exe 5 单元、

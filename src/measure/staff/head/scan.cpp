@@ -344,7 +344,7 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
         head.aspect =
             std::max(head.width_deg, head.height_deg) / std::min(head.width_deg, head.height_deg);
         head.fill_kind = hit.hollow ? NoteHeadFill::kHollow : NoteHeadFill::kFilled;
-        head.raw_ncc = hit.raw_ncc;
+        head.raw_ncc = hit.ncc;
         head.weighted_ncc = hit.weighted_ncc;
         head.rescued = hit.rescued;
         head.circularity = hit.score;
@@ -390,7 +390,6 @@ std::vector<RawNoteHead> find_template_noteheads(const cv::Mat& ink, const cv::M
                              options,
                              deg,
                              stats,
-                             scratch,
                              masks,
                              buffers.filled_buf,
                              buffers.white_buf,

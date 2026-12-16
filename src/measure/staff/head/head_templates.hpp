@@ -64,10 +64,6 @@ const cv::Mat& cached_ellipse_mask(HeadScanScratch& scratch, int cols, int rows,
 
 // 最大白洞的形状统计：用于区分“真空心符头的椭圆洞”与“梁间/梁端白隙”。
 struct HollowHoleStats {
-    int count{0};           // 落进扫描椭圆的白洞数
-    double area{0.0};       // 最大洞面积
-    int width{0};           // 最大洞 bbox 宽
-    int height{0};          // 最大洞 bbox 高
     double aspect{0.0};     // 最大洞 bbox 长宽比（长/短）
     double circularity{0.0};// 最大洞的 4πA/P²（1=圆）
     double centroid_offset{0.0};  // 最大洞质心到椭圆中心距离（px）

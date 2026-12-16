@@ -9,13 +9,13 @@
 
 namespace aiaomr::measure::detail::headscan {
 
-// 符头外侧必须有一圈白：排除谱线行后，椭圆环里的白像素比例不能太低。
-// 横梁末端/交汇处是实心黑块，外圈仍被梁的墨迹占据，会在这里被拒。
-bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const cv::Mat* exemption,
-                         double cx, double cy, double width, double height, double angle_deg,
-                         double scale, double min_white, RingSides* sides) {
+// 符头外侧必须有一圈白：排除谱线行后，椭圆环里的白像素比例不能太低（门限由决策表按
+// 是否救援选择）。返回白像素占比并写四侧比例；尺寸过小/样本 <20 按旧实现放行记 1.0。
+double outer_ring_white_ratio(const cv::Mat& binary, const cv::Mat& line_mask,
+                              const cv::Mat* exemption, double cx, double cy, double width,
+                              double height, double angle_deg, double scale, RingSides* sides) {
     if (width < 2.0 || height < 2.0) {
-        return true;
+        return 1.0;
     }
     const double rx = std::max(1.0, 0.5 * width * scale);
     const double ry = std::max(1.0, 0.5 * height * scale);
@@ -68,13 +68,12 @@ bool outer_ring_is_white(const cv::Mat& binary, const cv::Mat& line_mask, const 
         for (int i = 0; i < 4; ++i) {
             sides->white[i] =
                 side_total[i] > 0 ? static_cast<double>(side_white[i]) / side_total[i] : 1.0;
-            sides->total[i] = side_total[i];
         }
     }
     if (total < 20) {
-        return true;
+        return 1.0;
     }
-    return static_cast<double>(white) / static_cast<double>(total) >= min_white;
+    return static_cast<double>(white) / static_cast<double>(total);
 }
 
 // 在候选附近 ±kShiftPx 内做 WZNCC 局部对齐取最大：matchTemplate 峰值常偏移 1–2px，

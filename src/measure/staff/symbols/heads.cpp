@@ -10,6 +10,7 @@
 #include <opencv2/core.hpp>
 
 #include "../../internal/evidence_semantics.hpp"
+#include "../head/internal.hpp"
 #include "../staff_common.hpp"
 #include "staff_symbols_extra.hpp"
 
@@ -140,40 +141,24 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
         raw_traces[raw_index] = candidate.traces;
         const GridHit hit = nearest_grid(candidate.cy, grid_y, grid_steps);
         const bool on_line = (hit.index % 2) == 0;
-        double tolerance =
-            on_line ? options.noteheads.line_tol_deg : options.noteheads.space_tol_deg;
         // 合法谱线外符头（上方/下方延伸音）：网格外推位附近、且 WZNCC 证据够强时用更松容差
-        // （加线上/下延伸音）；离谱外线超过 max_gap 的不放宽。
-        // nearest_grid 返回的 hit.index 就是网格 step（不是数组下标）；这里直接用它。
+        // （加线上/下延伸音）；离谱外线超过 max_gap 的不放宽。nearest_grid 返回的 hit.index
+        // 就是网格 step（不是数组下标）；容差/override 走 head 决策表（evaluate_head_placement）。
         const int grid_step = hit.index;
-        if (grid_step < -1 || grid_step > 9) {
-            const double gap_deg =
-                grid_step < 0 ? (static_cast<double>(crop.staff_lines.front()) - candidate.cy) / deg
-                              : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
-            if (candidate.weighted_ncc >= options.noteheads.off_staff_min_evidence &&
-                gap_deg <= options.noteheads.off_staff_max_gap_deg) {
-                tolerance = std::max(tolerance, options.noteheads.off_staff_tol_deg);
-                // B6：谱线外容差放宽（override 路径）只写 trace，不改判定。
-                DecisionTrace trace;
-                trace.rule_id = "head.override.offstaff_tolerance";
-                trace.rule = "off-staff grid step: expand line/space tolerance with WZNCC + gap";
-                trace.scope = "head";
-                trace.target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
-                                                                            : "notehead.filled";
-                trace.evidence = "weighted_zncc+grid_gap";
-                trace.rescue_kind = "off_staff_tolerance";
-                trace.score = candidate.weighted_ncc;
-                trace.threshold = options.noteheads.off_staff_min_evidence;
-                trace.passed = true;
-                trace.accepted = false;
-                trace.reason = "offstaff_tolerance_expanded";
-                trace.cell = crop.index;
-                trace.page = -1;
-                trace.box = candidate.box;
-                raw_traces[raw_index].push_back(std::move(trace));
-            }
+        const bool outside_grid = grid_step < -1 || grid_step > 9;
+        const double gap_deg =
+            !outside_grid   ? 0.0
+            : grid_step < 0 ? (static_cast<double>(crop.staff_lines.front()) - candidate.cy) / deg
+                            : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
+        const headscan::PlacementDecision placement = headscan::evaluate_head_placement(
+            hit.distance / deg, grid_step, gap_deg, candidate.weighted_ncc, options.noteheads);
+        if (placement.override_passed) {
+            const char* target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
+                                                                              : "notehead.filled";
+            raw_traces[raw_index].push_back(
+                headscan::head_trace(placement.override_check, target, crop.index, candidate.box));
         }
-        if (hit.distance / deg > tolerance) {
+        if (hit.distance / deg > placement.tolerance_deg) {
             result.evidence.push_back(
                 {detail::kEvidenceNoteheadOffStaff, candidate.box, 0.0, "notehead_off_staff"});
             continue;
