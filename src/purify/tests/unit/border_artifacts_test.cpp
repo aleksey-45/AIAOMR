@@ -1,7 +1,9 @@
-// 去斜救回用的边带伪影剥离：只剥“与帧边界连通且含 >=250px 实心暗游程”的连通域
-// （旋转填边黑楔/标题条/播放器底栏），保留不触边的乐谱细线、触边但细的乐谱笔画。
+// 去斜救回用的边带伪影剥离：只剥“与帧边界连通且含 >= 页长边 10% 实心暗游程”的连通域
+// （旋转填边黑楔/标题条/播放器底栏），保留不触边的乐谱细线、触边但相对细的乐谱笔画。
+// 阈值按页长边比例，0.7/1.4/2.0 缩放后伪影与细笔画同比例缩放，判定保持稳定。
 #include "catch_amalgamated.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
@@ -42,55 +44,119 @@ bool dark(const common::Image& image, int x, int y) {
     return common::luma_rgb(image.pixel(x, y), image.channels) < 128;
 }
 
+// 按 640x400 基准的 0.5x/0.7x/1.0x/1.4x/2.0x 构造同一版式：实心伪影与细笔画同比例缩放。
+struct Layout {
+    int width;
+    int height;
+    int bar_h;
+    int wedge_w;
+    int wedge_top;
+    int stroke_len;
+    int horizontal_len;
+};
+
+Layout scaled_layout(double factor) {
+    const auto scaled = [factor](int value) {
+        return std::max(2, static_cast<int>(static_cast<double>(value) * factor + 0.5));
+    };
+    Layout layout;
+    layout.width = scaled(640);
+    layout.height = scaled(400);
+    layout.bar_h = scaled(8);
+    layout.wedge_w = scaled(16);
+    layout.wedge_top = scaled(40);
+    layout.stroke_len = scaled(30);
+    layout.horizontal_len = scaled(30);
+    return layout;
+}
+
 } // namespace
 
 TEST_CASE("strip_border_dark_artifacts: 只剥触边实心厚块，保留乐谱细线与触边细笔画",
           "[purify][video][cleanup]") {
-    // 320x300：可放 >=250px 的实心水平/竖直游程。
-    common::Image image = blank_rgb(320, 300);
-    paint(image, 0, 280, 0, 8);       // 顶部标题条（触顶，水平实心游程 280）→ 剥
-    paint(image, 312, 320, 40, 300);  // 右缘黑楔（触右/底，竖直实心游程 260）→ 剥
-    paint(image, 20, 301, 120, 122);  // 不触边谱线（2px 厚）→ 保留
-    paint(image, 300, 302, 0, 91);    // 触顶细竖笔画（游程 91）→ 保留
-    paint(image, 0, 121, 200, 202);   // 触左细横笔画（游程 121）→ 保留
-    paint(image, 200, 210, 250, 260); // 不触边小墨块 → 保留
+    // 640x400 长边 640 → 实心游程门 = 64。触边长游程 560/360 远超门；触边细笔画 30 保留。
+    common::Image image = blank_rgb(640, 400);
+    paint(image, 0, 560, 0, 8);       // 顶部标题条（触顶，水平游程 560）→ 剥
+    paint(image, 624, 640, 40, 400);  // 右缘黑楔（触右/底，竖直游程 360）→ 剥
+    paint(image, 20, 601, 160, 162);  // 不触边谱线（2px 厚）→ 保留
+    paint(image, 600, 602, 0, 30);    // 触顶细竖笔画（游程 30 < 64）→ 保留
+    paint(image, 0, 30, 300, 302);    // 触左细横笔画（游程 30 < 64）→ 保留
+    paint(image, 200, 210, 330, 340); // 不触边小墨块 → 保留
 
-    purify::Mask mask = purify::detail::make_mask(320, 300);
+    purify::Mask mask = purify::detail::make_mask(640, 400);
 
     const int stripped = purify::detail::strip_border_dark_artifacts(image, &mask);
 
-    CHECK(stripped == 280 * 8 + 8 * 260);
+    CHECK(stripped == 560 * 8 + 16 * 360);
     // 剥掉的区域：像素变白、mask 同步标记无证据。
     for (const auto& point :
-         {std::pair{0, 0}, std::pair{279, 7}, std::pair{319, 40}, std::pair{312, 299}}) {
+         {std::pair{0, 0}, std::pair{559, 7}, std::pair{639, 40}, std::pair{624, 399}}) {
         CHECK_FALSE(dark(image, point.first, point.second));
         CHECK(mask.at(point.first, point.second) == 1);
     }
     // 保留的区域：墨迹不变、mask 仍为 0。
     for (const auto& point :
-         {std::pair{20, 120}, std::pair{300, 120}, std::pair{300, 0}, std::pair{300, 90},
-          std::pair{0, 200}, std::pair{120, 201}, std::pair{205, 255}}) {
+         {std::pair{20, 160}, std::pair{600, 20}, std::pair{600, 0}, std::pair{600, 29},
+          std::pair{0, 300}, std::pair{29, 301}, std::pair{205, 335}}) {
         CHECK(dark(image, point.first, point.second));
         CHECK(mask.at(point.first, point.second) == 0);
     }
 }
 
+TEST_CASE("strip_border_dark_artifacts: 伪影/细笔画判定随页长边缩放（0.5/0.7/1.0/1.4/2.0）",
+          "[purify][video][cleanup]") {
+    for (const double factor : {0.5, 0.7, 1.0, 1.4, 2.0}) {
+        const Layout layout = scaled_layout(factor);
+        common::Image image = blank_rgb(layout.width, layout.height);
+        paint(image, 0, layout.width - layout.wedge_w, 0, layout.bar_h);
+        paint(image, layout.width - layout.wedge_w, layout.width, layout.wedge_top, layout.height);
+        paint(image, 10, layout.width - 40, layout.height / 2,
+              layout.height / 2 + 2); // 不触边谱线
+        paint(image, 100, 102, layout.height - layout.stroke_len,
+              layout.height); // 触底细竖笔画
+        paint(image, 0, layout.horizontal_len, layout.height - 40, layout.height - 38);
+        const int expected = (layout.width - layout.wedge_w) * layout.bar_h +
+                             layout.wedge_w * (layout.height - layout.wedge_top);
+
+        purify::Mask mask = purify::detail::make_mask(layout.width, layout.height);
+        const int stripped = purify::detail::strip_border_dark_artifacts(image, &mask);
+        CAPTURE(factor, layout.width, layout.height, expected, stripped);
+        CHECK(stripped == expected);
+        CHECK_FALSE(dark(image, layout.width - 1, layout.height - 1));
+        CHECK(dark(image, 101, layout.height - 1));
+        CHECK(dark(image, layout.width / 4, layout.height / 2));
+    }
+}
+
+TEST_CASE("strip_border_dark_artifacts: 同一 60px 触边竖条在小页剥、大页留（相对页长边）",
+          "[purify][video][cleanup]") {
+    // 400x300 长边 400 → 门 40；60px 竖条剥。640x400 长边 640 → 门 64；同 60px 竖条保留。
+    common::Image small_page = blank_rgb(400, 300);
+    paint(small_page, 392, 400, 0, 60);
+    CHECK(purify::detail::strip_border_dark_artifacts(small_page, nullptr) == 8 * 60);
+
+    common::Image large_page = blank_rgb(640, 400);
+    paint(large_page, 632, 640, 0, 60);
+    CHECK(purify::detail::strip_border_dark_artifacts(large_page, nullptr) == 0);
+    CHECK(dark(large_page, 635, 30));
+}
+
 TEST_CASE("strip_border_dark_artifacts: 无实心触边暗区时不改动输入；缺 mask/尺寸不符安全",
           "[purify][video][cleanup]") {
-    common::Image image = blank_rgb(320, 300);
-    paint(image, 20, 301, 120, 122); // 不触边谱线
-    paint(image, 300, 302, 0, 91);   // 触顶细竖笔画
-    paint(image, 0, 121, 200, 202);  // 触左细横笔画
+    common::Image image = blank_rgb(640, 400);
+    paint(image, 20, 601, 160, 162); // 不触边谱线
+    paint(image, 600, 602, 0, 30);   // 触顶细竖笔画
+    paint(image, 0, 30, 300, 302);   // 触左细横笔画
     const std::vector<uint8_t> before = image.pixels;
 
     CHECK(purify::detail::strip_border_dark_artifacts(image, nullptr) == 0);
     CHECK(image.pixels == before);
 
     // mask 尺寸不符：不改 mask、仍可剥像素。
-    common::Image with_bar = blank_rgb(320, 300);
-    paint(with_bar, 0, 320, 0, 8);
+    common::Image with_bar = blank_rgb(640, 400);
+    paint(with_bar, 0, 640, 0, 8);
     purify::Mask wrong = purify::detail::make_mask(10, 10);
-    CHECK(purify::detail::strip_border_dark_artifacts(with_bar, &wrong) == 320 * 8);
+    CHECK(purify::detail::strip_border_dark_artifacts(with_bar, &wrong) == 640 * 8);
     CHECK(wrong.bits == std::vector<uint8_t>(100, 0));
     common::Image empty;
     CHECK(purify::detail::strip_border_dark_artifacts(empty, nullptr) == 0);

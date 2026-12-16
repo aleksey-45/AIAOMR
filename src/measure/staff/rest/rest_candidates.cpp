@@ -14,6 +14,13 @@
 // 不含类型判定；类型判定在 rests.cpp。
 
 namespace aiaomr::measure::detail::rest {
+
+// 谱线残留横条的高度上限（deg 倍数）：0.05·deg。实测 staff deg 20–30.5 → 1.0–1.5px（原生只认 1px
+// 残条）；1.4× 缩放后 deg≈28–43 → 1.4–2.1px（覆盖 2px 残条）。残条不是扁平小字形（整/半休止，
+// 高度 ≤deg）的一部分；并入高块（符头/符干/梁残片）保持原判。PX-1 由写死 1px 改为相对
+// deg（kletka）。
+constexpr double kLineResidueMaxHeightDeg = 0.05;
+
 namespace {
 
 // 只用谱表带的行做 Otsu：V 帧裁片里 TAB 区/灰底会把整图阈值抬高（hanabi cell 24 全休止被吞）。
@@ -83,14 +90,14 @@ Component merge_two(const Component& a, const Component& b) {
 
 bool mergeable(const Component& a, const Component& b, double overlap_ratio, double gap_deg,
                double deg) {
-    // 1px 高的横条是谱线残留（线心取整/厚线外沿），不是扁平小字形（整/半休止，高度 ≤ deg）的
-    // 一部分：并进整休止会把 bbox 从 14px 拉到 18px、fill 摊到 0.82 以下（kletka scale_140
-    // 整休止因此失配）。并入高块（符头/符干/梁残片）保持原判，既有 evidence 不变。
-    if (a.box.height <= 1 || b.box.height <= 1) {
-        const Component& thin = a.box.height <= 1 ? a : b;
-        const Component& other = a.box.height <= 1 ? b : a;
-        if (thin.box.height <= 1 && other.box.height > 1 &&
-            static_cast<double>(other.box.height) <= deg) {
+    // 谱线残留横条（线心取整/厚线外沿）按线距相对化：高度 ≤ kLineResidueMaxHeightDeg·deg 才是残条
+    // （kletka scale_140 整休止被 1px 残条拉高 bbox、摊薄 fill 的失配即由此来）。
+    const double residue_max = kLineResidueMaxHeightDeg * deg;
+    const bool a_residue = static_cast<double>(a.box.height) <= residue_max;
+    const bool b_residue = static_cast<double>(b.box.height) <= residue_max;
+    if (a_residue != b_residue) {
+        const Component& other = a_residue ? b : a;
+        if (static_cast<double>(other.box.height) <= deg) {
             return false;
         }
     }
@@ -124,7 +131,8 @@ std::vector<Component> merge_fragments(std::vector<Component> components, double
 }
 
 int count_hook_bands(const Component& component, double protrude_deg, int row_gap_px, double deg) {
-    if (component.box.height <= 1 || component.ink == 0) {
+    // 单行残条在下面的 protrude 判据下本就产不出 band（limit ≤ 唯一行左缘），无需额外 px 守卫。
+    if (component.ink == 0) {
         return 0;
     }
     std::vector<int> left_edge(static_cast<std::size_t>(component.box.height), -1);

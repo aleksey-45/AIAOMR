@@ -9,7 +9,7 @@
 - **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
 - **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
 - **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
-- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 21 条 `unit=px` 等）：只减不增，逐项迁移/删除；新增必须由 C4/checker 拒绝或带 owner/到期日显式豁免。
+- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 16 条 constexpr `unit=px` + 4 条 px 豁免；PX-1 清单共 61 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
 - 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
 
 ## 2. 救援 / override
@@ -40,6 +40,6 @@
 
 ## 5. 当前待办（任务板）
 
-- **PX-1**：新增 px 阈值门禁（checker/C4 `unit=px` legacy 清单）；迁移 C3 新增的 `250px`、`1px`、`±1px`、固定核/绝对 luma 等，补多尺度测试。
+- **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；legacy 61 条只减不增，机械/运营豁免 15 条带 `why_not_decision`）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 holdout 未做，多尺度网格只验到 V rotate×scale（0.7/1.4/2.0）+ P rotate 6/6 + baseline5 + C3 12。
 - **RESCUE-1**：8 条保留 rescue/override + 未 trace guard 的 disable-all 消融；keep/fold/delete 表；先消融，再替换/删除有命中项。
 - **CAL-1**：C4 `--strict-evidence` 入 health；新阈值 measured 分布/owner；C1 holdout/多尺度证据；C3 只作回归。

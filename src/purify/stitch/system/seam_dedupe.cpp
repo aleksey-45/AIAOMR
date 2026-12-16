@@ -23,6 +23,9 @@ constexpr double kRowDupNumberNcc = 0.82;
 constexpr double kRowDupClippedContentNcc = 0.95;
 constexpr double kRowDupClippedNumberNcc = 0.88;
 constexpr int kRowDupClippedPhasePx = 3;
+// C3-noise 行样本平滑核半宽（5×5 盒式）：噪声方差压到 1/25，仍为固定 px 核、未随 deg/scale
+// 推导；PX-1 记 legacy_fixed_kernel（见 PX-1 清单），待按线距/尺度迁移。
+constexpr int kRowNoiseSmoothHalfSpanPx = 2;
 
 // 行比较只取页面中部：视频截图/扫描页左右边缘常有页框、滚动条、水印等 UI 边条，
 // 它们不是谱面内容，且在不同帧/裁切/旋转后的宽度与位置会变化，会把整行 NCC 拉低
@@ -32,7 +35,7 @@ int row_compare_edge_cols(int sampled_cols) {
     return sampled_cols >= 64 ? sampled_cols / 64 : 0;
 }
 
-// 行内容 NCC 的取值先做 5×5 均值：相邻帧各自带独立传感器/高斯噪声时，逐像素灰度相关
+// 行内容 NCC 的取值先做 (2·half+1)² 均值：相邻帧各自带独立传感器/高斯噪声时，逐像素灰度相关
 // 会被噪声方差压低（hanabi noise: 同一行 σ8 0.966→0.776、σ15→0.524），而行结构/音符位置
 // 并没有变。盒式均值把独立噪声方差压到 1/25，成块的谱线/音符/数字仍保留；谱线行判据
 // 仍用原始样本（见 row_content_ncc_impl），避免平滑把 1px 线行抬到暗门之外。
@@ -40,18 +43,21 @@ GrayImage smooth_row_sample(const GrayImage& sample) {
     if (sample.empty() || sample.width <= 0 || sample.height <= 0) {
         return sample;
     }
+    constexpr int half = kRowNoiseSmoothHalfSpanPx;
+    const int kernel_area = (2 * half + 1) * (2 * half + 1);
+    const int rounding = kernel_area / 2;
     const int width = sample.width;
     const int height = sample.height;
     std::vector<int> horizontal(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     for (int y = 0; y < height; ++y) {
         const uint8_t* row = sample.pixels.data() + static_cast<std::size_t>(y) * width;
         int sum = 0;
-        for (int dx = -2; dx <= 2; ++dx) {
+        for (int dx = -half; dx <= half; ++dx) {
             sum += row[std::clamp(dx, 0, width - 1)];
         }
         horizontal[static_cast<std::size_t>(y) * width] = sum;
         for (int x = 1; x < width; ++x) {
-            sum += row[std::min(width - 1, x + 2)] - row[std::max(0, x - 3)];
+            sum += row[std::min(width - 1, x + half)] - row[std::max(0, x - half - 1)];
             horizontal[static_cast<std::size_t>(y) * width + x] = sum;
         }
     }
@@ -61,15 +67,17 @@ GrayImage smooth_row_sample(const GrayImage& sample) {
     out.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     for (int x = 0; x < width; ++x) {
         int sum = 0;
-        for (int dy = -2; dy <= 2; ++dy) {
+        for (int dy = -half; dy <= half; ++dy) {
             sum += horizontal[static_cast<std::size_t>(std::clamp(dy, 0, height - 1)) * width + x];
         }
-        out.pixels[static_cast<std::size_t>(x)] = static_cast<uint8_t>((sum + 12) / 25);
+        out.pixels[static_cast<std::size_t>(x)] =
+            static_cast<uint8_t>((sum + rounding) / kernel_area);
         for (int y = 1; y < height; ++y) {
-            sum += horizontal[static_cast<std::size_t>(std::min(height - 1, y + 2)) * width + x] -
-                   horizontal[static_cast<std::size_t>(std::max(0, y - 3)) * width + x];
+            sum +=
+                horizontal[static_cast<std::size_t>(std::min(height - 1, y + half)) * width + x] -
+                horizontal[static_cast<std::size_t>(std::max(0, y - half - 1)) * width + x];
             out.pixels[static_cast<std::size_t>(y) * width + x] =
-                static_cast<uint8_t>((sum + 12) / 25);
+                static_cast<uint8_t>((sum + rounding) / kernel_area);
         }
     }
     return out;

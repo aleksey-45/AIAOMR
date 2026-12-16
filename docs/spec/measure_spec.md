@@ -694,14 +694,18 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   （避免假 config）。若后续接入统一 ImagingParams/loader，须整组暴露并同步 spec/checker/测试，
   不做 half-config。
 
-## 休止候选：1px 谱线残留不参与碎片合并（H1，2026-12-16）
+## 休止候选：谱线残留不参与碎片合并（H1，2026-12-16；PX-1 相对化）
 
-- `find_components` → `merge_fragments`：高度 ≤1px 的横条（厚谱线在 `center±kLineRowPadPx`
-  擦除带外的残留/抗锯齿边）**不并入扁平小字形**（另一碎片高度 ≤deg，即整/半休止）；并入高块
-  （符头/符干/梁残片）仍按原规则，既有 evidence 不变。
+- `find_components` → `merge_fragments`：高度 ≤ `0.05·deg` 的横条（厚谱线在
+  `center±kLineRowPadPx` 擦除带外的残留/抗锯齿边；PX-1 前写死 1px）**不并入扁平小字形**
+  （另一碎片高度 ≤deg，即整/半休止）；并入高块（符头/符干/梁残片）仍按原规则，既有 evidence
+  不变。实测 staff deg 20–30.5 → 0.05·deg=1.0–1.5px（原生只认 1px 残条）；1.4× 缩放到 deg≈28–43
+  时门槛 1.4–2.1px，可覆盖 2px 残条。`count_hook_bands` 的 1px 守卫同步删除（单行在 protrude
+  判据下本就产不出 band）。
 - 证据（kletka `scale_140`）：整休止主体被谱线行切成两段，上方 1px 残条被 `merge_gap_deg=0.6`
   并回后 bbox 14→18px、fill 0.99→0.817（<whole `fill_min=0.82`）而失配；跳过残条合并后
-  字形 35×14px（fill 0.99）正常命中。无残条的整/半休止路径不变。
+  字形 35×14px（fill 0.99）正常命中。无残条的整/半休止路径不变；deg=20/40 的合成单测锁
+  2px 残条在 deg=20 仍合并、deg=40 不并入扁平字形且高块（>deg）仍合并。
 
 ## 滑弦斜线候选与两视图检测（H2，2026-12-16）
 

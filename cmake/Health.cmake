@@ -44,3 +44,5 @@ aiaomr_add_health_test(health_config_defaults tools/check_config_defaults.py ARG
 aiaomr_add_health_test(health_spec_counts tools/check_spec_counts.py)
 aiaomr_add_health_test(health_units tools/assessment/check_units.py ARGS --strict)
 aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py)
+# PX-1 绝对 px/luma/chroma 阈值门禁：新绝对阈值未登记/legacy 超预算/strict 证据缺失均 fail-closed。
+aiaomr_add_health_test(health_px_thresholds tools/check_px_thresholds.py ARGS --strict)

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -227,10 +228,11 @@ common::Rect edge_ui_bounds(const common::Image& image) {
 // 去斜救回专用：剥掉与帧边界连通的实心暗色伪影（旋转外露边的深色填边、标题条、播放器底栏）。
 // 倾斜帧里这些区域是斜的/楔形的，不满足内容框“整列 >50% 暗”的边带判据而残留在帧内；
 // 转正后它们变成页面左/右缘的假墨迹，被小节切分当成内容（尾格/并格）并打乱 printed 号。
-// 伪影是实心厚块：横/竖连续暗游程 >=250px（实测填边/标题/底栏 442–738px）；乐谱线、符干、
-// 小节线只有 2–3px 厚，倾斜后同行/同列游程 <=~120px（本批 8 帧实测 121/101），且谱面墨迹
+// 伪影是实心厚块：横/竖连续暗游程 >= 页长边 10%（2560x1600 页约等于旧 250px）；hanabi/da_shi
+// 的 ±2° 帧实测填边/标题/底栏 442–738px（17–29% 长边），倾斜后的乐谱线/符干/小节线同行或
+// 同列游程 <=~121px（<=4.7%）；0.7/1.4/2.0 缩放后两者同比例变化（C4 measured）。谱面墨迹
 // 有时紧贴帧顶（page2 首行系统），所以只剥“与边界连通且含实心长游程”的连通域，不能把所有
-// 触边暗区都当伪影。暗区取 luma<128（实测填边/黑条为 0–30），再沿 luma<220 的抗锯齿
+// 触边暗区都当伪影。暗区取 luma<128（存量绝对门，C4 记 legacy），再沿 luma<220 的抗锯齿
 // 渐变边外扩 2 px，避免浅色残边再次撑大内容框。
 int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
     if (image.empty()) {
@@ -249,7 +251,9 @@ int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
                 luma_at(x, y) < 128 ? uint8_t{1} : uint8_t{0};
         }
     }
-    constexpr int kSolidRunMinPx = 250;
+    constexpr double kSolidRunMinPageFraction = 0.10;
+    const int solid_run_min = std::max(
+        1, static_cast<int>(std::lround(kSolidRunMinPageFraction * std::max(width, height))));
     std::vector<uint8_t> solid(total, 0);
     for (int y = 0; y < height; ++y) {
         int run = 0;
@@ -259,7 +263,7 @@ int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
                 ++run;
                 continue;
             }
-            if (run >= kSolidRunMinPx) {
+            if (run >= solid_run_min) {
                 for (int k = x - run; k < x; ++k) {
                     solid[static_cast<std::size_t>(y) * width + k] = 1;
                 }
@@ -275,7 +279,7 @@ int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
                 ++run;
                 continue;
             }
-            if (run >= kSolidRunMinPx) {
+            if (run >= solid_run_min) {
                 for (int k = y - run; k < y; ++k) {
                     solid[static_cast<std::size_t>(k) * width + x] = 1;
                 }

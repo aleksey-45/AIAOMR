@@ -975,3 +975,43 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 未做/风险：StaffSymbolOptions/AuditOptions/MeasureThresholds 仍无 TOML loader（有意，见上）；
   `RestThresholds::types` 默认值不在 `configs/measure.toml`（C4 registry 仍 `out_of_scope`）；
   本轮未改 api/constexpr/config 键，C4 registry 无需因本轮重建；新增 C++ 测试待 root 构建执行。
+
+## PX-1 绝对 px/luma/chroma 阈值门禁（2026-12-16）
+
+- 目的：把 `threshold_policy.md` §1 从文字纪律变成 fail-closed 门禁，并把 C3 修复引入的高风险绝对阈值
+  迁移为尺度无关量（不改默认行为/JSON/GP5 字节；C3 只作回归）。
+- 门禁：`tools/check_px_thresholds.py --strict`（health `health_px_thresholds`，共 7 项）+ 清单
+  `tools/px_threshold_manifest.json`（PX-1 的 C4 扩展，**inventory 非 calibration**）。扫描生产
+  `src/**`（非 tests/模板）+ `include/**`：`*Px` 常量、绝对光度名常量、显式光度访问器上的内联字面量
+  （`luma_*`/`chroma`/`gray.at`/`row[x]`…）、候选/采样窗口常量、`cv::blur` 固定核。未登记候选→fail；
+  改值/过期条目/legacy 数超 `LEGACY_BUDGET`→fail；坐标/索引/循环边界与 `<0` 守卫不进入候选。
+  当前 76 条候选全部登记：legacy 61（`legacy_threshold` 60 + `legacy_fixed_kernel` 1）、
+  `operational_limit` 13、`mechanical` 2；全部 uncalibrated（不冒充 calibrated）。`--strict` 额外要求
+  owner/derivation/expiry、C4 rule_id 源文件与值一致、calibrated 必须有 observed
+  `{p25, median, n_pos, n_neg}`（正负样本均 >0）；机械/运营豁免必须给 `why_not_decision`。
+- 迁移（第一批，C4 规则由 `calibration_registry.py --build` 生成；owner/selection_method/observed 见
+  `tools/calibration_registry.json` 与 `docs/spec/calibration_registry.md`）：
+  - V 边带：`kSolidRunMinPx=250` → `kSolidRunMinPageFraction=0.10`（`unit=ratio`；`run >=
+    lround(0.10×max(w,h))`，2560×1600=256；V rotate/rotate×scale 0.7/1.4/2.0 实测伪影游程比例
+    0.95–1.0、触边非伪影 <0.10、非触边谱线最长 ~0.49 不参与）。
+  - 休止残条：`1px` → `0.05·deg`（`unit=deg`；原生 deg 20–30.5 只认 1px，1.4× deg≈28–43 放到 2px；
+    2px 残条在 deg=20 仍合并、deg=40 不并入扁平字形且高块仍合并）。
+  - 线距并组：`±1px` → `ceil(kSpacingGapToleranceRatio×前 gap)`，`kSpacingGapToleranceRatio=0.05`
+    （`unit=ratio`；观测 14329/14374 对相邻 gap 落内、staff/TAB 中位比 1.46–1.57 不并组；1.4× 的
+    2px 抖动单测锁定）。
+  - `seam_dedupe` 的 5×5 裸循环显式化为 `kRowNoiseSmoothHalfSpanPx=2`（`unit=px`，**legacy_fixed_kernel**
+    /uncalibrated，待按 deg/scale 迁移；数值不变）。
+- 剩余（未做/风险）：tint 的 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、head
+  `kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy
+  （清单逐条 owner/derivation/expiry=2027-06-30，uncalibrated）；`check_px_thresholds` 不做完整
+  AST/数据流分析，内联几何谓词（如 `box.height <= N`、`gap <= N`）不在硬门候选内（靠迁移/评审与
+  `--strict` 证据字段约束）；C1 真 GP5 holdout 未做，C3 只作回归。
+- 验证（2026-12-16，手工重链 probe：改动 TU 新 obj 优先于静态库 + 既有对象；before=HEAD 构建）：
+  baseline 5 单元（kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi，到 write）**5/5 逐字节
+  identical**（仅 purify/report.json 计时键剥离），且 before 与 `wave24_run` 5/5 identical；C3 12 代表
+  **12/12 identical** + 追加光域/压缩 11 条（jpeg_q50/q80、contrast_p10、noise σ8/15）**11/11
+  identical**；P rotate ±2° **6/6 identical**（F1 1.0）；V rotate×scale（hanabi/da_shi ×
+  ±2° × 0.7/1.4/2.0）**12/12 identical**（exit 0；hanabi p2 0.7/1.4 F1 .998/1.0 过内容门，p2 2.0
+  F1 .892 与 m2 三档 .538/.519/.926 为既有残差，before/after 同；da_shi 无 accuracy truth 仅结构/
+  audit 记录）。即迁移在网格上行为等价；相对阈值的边界由新增单测锁定（旧代码下红：border 640 页
+  0≠期望、spacing 49>33、rest 2px 残条被并入）。purify 122 cases、measure 148 cases 全过（probe）。

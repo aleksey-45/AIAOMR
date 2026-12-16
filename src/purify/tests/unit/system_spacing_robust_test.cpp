@@ -65,6 +65,26 @@ TEST_CASE("line spacing: ±1px 行心抖动不再把 staff 线距拆散到全 ga
     CHECK(tab->lines() == 5);
 }
 
+TEST_CASE("line spacing: 1.4x 缩放下 2px 线心抖动按相对容差并组（staff 不落入全 gap 中位）",
+          "[purify][system][spacing]") {
+    // 1.4x 缩放后 staff 线距 ~32 在 31/33 间抖（差 2px），TAB 弦距 ~49 在 48/49/50 间抖；
+    // 旧 ±1px 并组把 31/33 分成两组（各 2 次 < 3），回退全 gap 中位 40 → TAB 被误判。
+    // 新规则 ceil(5%×gap)：31→容差 2，31/33 同组；staff 与 TAB 差 ≥45% 不并组。
+    const std::vector<int> centers = {0, 31, 64, 95, 128, 218, 266, 316, 365};
+    const SystemDetectParams params;
+    const int spacing = estimate_line_spacing(centers, params);
+    CHECK(spacing >= 31);
+    CHECK(spacing <= 33);
+
+    const std::vector<TypedBlock> blocks = build_typed_blocks(centers, spacing, params);
+    const TypedBlock* staff = find_block(blocks, BlockKind::kStaff);
+    const TypedBlock* tab = find_block(blocks, BlockKind::kTab);
+    REQUIRE(staff != nullptr);
+    REQUIRE(tab != nullptr);
+    CHECK(staff->lines() == 5);
+    CHECK(tab->lines() == 4);
+}
+
 TEST_CASE("staff block: 端点 2 倍线距的杂线不并入 5 线 staff", "[purify][system][spacing]") {
     // 5 线 staff（线距 17）+ 4 线 TAB（弦距 26）+ staff 上方 2.06× 线距处一条杂线（梁边/UI 边）。
     // 旧实现按 block_gap=2.2s 把杂线并成 6 线 staff，hanabi contrast 的 staff 行因此错位。

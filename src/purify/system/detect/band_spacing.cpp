@@ -46,17 +46,23 @@ int estimate_line_spacing(std::span<const int> centers, const SystemDetectParams
         }
     }
     if (base <= 0) {
-        // 行心取整会带来 ±1px 抖动：同一线距会被拆成 23/24/25 等相邻值，精确计数的 base 随之落空。
-        // 按相邻整数（差 ≤1px）并组后再看计数，取计数足够的最小 gap 组；组仍不存在才回退全 gap
-        // 中位。 旧回退在 kletka contrast/screenshot 上把 staff 线距、TAB 弦距、系统间距混成中位
-        // ~29.5， TAB 块被判成 staff 而多切出一条系统。只在精确计数落空时启用，正常页 base 不变。
+        // 行心取整/缩放会带来抖动：同一线距会被拆成 23/24/25 等相邻值，精确计数的 base 随之落空。
+        // 按相对容差并组：相邻 gap 差 <= ceil(5% × 前一 gap)（实测 kletka/staff_gallery/old_man 的
+        // 线心抖动 ≤1px、相对 ≤5%；staff(1.0s) 与 TAB(1.5s)/系统间距差 ≥33%，不会被并组）。
+        // 旧实现写死 ±1px；缩放后 2px 抖动会漏并组。仅在精确计数落空时启用，正常页 base 不变。
+        constexpr double kSpacingGapToleranceRatio = 0.05;
         std::vector<std::pair<int, int>> gap_counts(histogram.begin(), histogram.end());
         std::size_t group_begin = 0;
         while (group_begin < gap_counts.size()) {
             std::size_t group_end = group_begin;
             long long group_count = gap_counts[group_begin].second;
-            while (group_end + 1 < gap_counts.size() &&
-                   gap_counts[group_end + 1].first - gap_counts[group_end].first <= 1) {
+            while (group_end + 1 < gap_counts.size()) {
+                const int previous_gap = gap_counts[group_end].first;
+                const int tolerance = static_cast<int>(
+                    std::ceil(kSpacingGapToleranceRatio * static_cast<double>(previous_gap)));
+                if (gap_counts[group_end + 1].first - previous_gap > tolerance) {
+                    break;
+                }
                 ++group_end;
                 group_count += gap_counts[group_end].second;
             }

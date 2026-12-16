@@ -67,6 +67,69 @@ TEST_CASE("rest components: 1px 谱线残留横条不并入整休止字形", "[m
     CHECK(body->box.height == 15);
 }
 
+TEST_CASE("rest components: 残条门随线距 deg 缩放（2px 残条在 deg=40 不并入、deg=20 仍合并）",
+          "[measure][staff][rest][merge]") {
+    // 0.05·deg：deg 20 时残条门 1px（2px 条按既有 gap 规则合并）；deg 40（1.4× 缩放）时门 2px，
+    // 2px 残条不再并入扁平小字形（高度 ≤ deg），避免 1.4× 整休止 bbox 被拉高、fill 被摊薄。
+    const auto components_for = [](double deg) {
+        common::Image image = white_image(160, 300);
+        paint_rect(image, 50, 62, 90, 63); // 2px 高残条（在首根谱线 60 的擦线行 59–61 之下）
+        paint_rect(image, 50, 65, 90, 76); // 扁平字形（高度 12 <= deg，与残条隔 1 行）
+        std::vector<float> lines;
+        for (int index = 0; index < 5; ++index) {
+            lines.push_back(static_cast<float>(60 + static_cast<int>(deg) * index));
+        }
+        return rest::find_components(image, lines, deg, aiaomr::measure::RestThresholds{});
+    };
+
+    const std::vector<rest::Component> native = components_for(20.0);
+    int native_components = 0;
+    for (const rest::Component& component : native) {
+        if (component.box.x == 50) {
+            ++native_components;
+        }
+    }
+    CHECK(native_components == 1); // deg 20：残条门 1px，2px 条按既有 gap 合并
+
+    const std::vector<rest::Component> scaled = components_for(40.0);
+    int scaled_thin = 0;
+    int scaled_flat = 0;
+    for (const rest::Component& component : scaled) {
+        if (component.box.x != 50) {
+            continue;
+        }
+        if (component.box.height == 2) {
+            ++scaled_thin;
+            CHECK(component.box.y == 62);
+        } else if (component.box.y == 65) {
+            ++scaled_flat;
+            CHECK(component.box.height == 12);
+        }
+    }
+    CHECK(scaled_thin == 1);
+    CHECK(scaled_flat == 1);
+}
+
+TEST_CASE("rest components: 残条与高块（> deg）仍可合并，既有符头/符干链不变",
+          "[measure][staff][rest][merge]") {
+    common::Image image = white_image(160, 300);
+    paint_rect(image, 50, 45, 90, 46); // 2px 残条（deg 40 时是残条）
+    paint_rect(image, 50, 50, 90, 97); // 高块 48 > deg=40（被 y=60 线行截断后仍并回）
+    const std::vector<float> lines = {60.0f, 100.0f, 140.0f, 180.0f, 220.0f};
+    const std::vector<rest::Component> components =
+        rest::find_components(image, lines, 40.0, aiaomr::measure::RestThresholds{});
+    REQUIRE_FALSE(components.empty());
+    const rest::Component* merged = nullptr;
+    for (const rest::Component& component : components) {
+        if (component.box.x == 50) {
+            merged = &component;
+        }
+    }
+    REQUIRE(merged != nullptr);
+    CHECK(merged->box.y == 45);
+    CHECK(merged->box.height == 53);
+}
+
 TEST_CASE("rest kind_name: 导出名与 RestKind 一一对应", "[measure][staff][rest][kind]") {
     using aiaomr::measure::RestKind;
     CHECK(rest::kind_name(RestKind::kWhole) == "whole");

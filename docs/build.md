@@ -179,7 +179,7 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 
 ### 9.1 ctest health（fail-closed）
 
-`dev-ninja` configure 后，6 个离线检查器注册为 ctest 测试（`LABELS health`，工作目录为仓库根）。
+`dev-ninja` configure 后，7 个离线检查器注册为 ctest 测试（`LABELS health`，工作目录为仓库根）。
 它们不依赖 C++ 构建产物，只依赖 Python 3.10+、git 与 clang-format：
 
 | 测试名 | 检查器 | 检查内容 |
@@ -190,6 +190,7 @@ venv 解释器（benchmark 用 `sys.executable` 启动 assessment 子进程）�
 | `health_spec_counts` | `tools/check_spec_counts.py` | spec 里的阈值/键数与代码、配置一致 |
 | `health_units` | `tools/assessment/check_units.py --strict` | assessment 单元静态完整性（不跑 CLI、不联网） |
 | `health_calibration_registry` | `tools/check_calibration_registry.py` | C4 calibration registry 的阈值/constexpr/样本引用覆盖、口径与 md 同步（不构建、不联网） |
+| `health_px_thresholds` | `tools/check_px_thresholds.py --strict` | PX-1 绝对 px/luma/chroma 阈值：生产源码候选必须逐条登记 `tools/px_threshold_manifest.json`；legacy 只减不增、无证据不得标 calibrated、C4 rule 交叉校验（不构建、不联网） |
 
 ```powershell
 cmake --preset dev-ninja
@@ -206,6 +207,10 @@ ctest --test-dir build/ninja -L health --output-on-failure
 - `health_calibration_registry` 只读源码/registry/md，不构建、不联网；默认不传 `--strict-evidence`：
   当前未标定规则只记 WARN 且 exit 0；覆盖缺失、口径/源码/md 漂移等校验失败仍 exit 1，工具/文件
   解析错误 exit 2。接入 `--strict-evidence` 会因当前未标定规则缺 measured 分布直接失败，故不接。
+- `health_px_thresholds --strict` 只读源码与 `tools/px_threshold_manifest.json`（PX-1 的 C4 扩展清单，
+  inventory 非 calibration）：未登记的新 px/luma/chroma 常量、内联光度门、固定平滑核、候选/采样窗口
+  直接 fail；源码值改动、过期清单条目、legacy 数 > `LEGACY_BUDGET`、缺 owner/derivation/expiry/C4
+  交叉引用也 fail。当前 legacy 均为 uncalibrated（61 条），不冒充 calibrated；`--strict` 可单独运行。
 - Python 解释器：CMake 优先 `find_package(Python3 3.10)`，其次仓库 `.venv`；也可显式传
   `-DAIAOMR_HEALTH_PYTHON=<python.exe>`。都找不到时 configure 直接失败（避免门禁被静默跳过）。
 - health 只放离线检查器；评估/基准、真实 fixture、`check_tidy` 不进 health。全量 C++ 测试仍用

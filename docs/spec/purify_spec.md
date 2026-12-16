@@ -143,8 +143,9 @@ frames → order → dedupe → stitch → crop → page(s)
 - 系统带模式（`system_stitch=true`）：先按线距把每帧分成 staff/TAB 块，只保留同时含 staff 块和
   TAB 块的**完整行**——帧顶/帧底被切的残块（只有 TAB 或只有 staff）在拼接前裁掉，拼接与去重只
   面对完整行。相邻帧重叠用行级判据（行结构 + 行内容 NCC + 印刷号行 NCC；k=1..3 从大到小试，
-  全部匹配才算 k 条重叠），丢弃重复带、保留更完整版本；行内容 NCC 的灰度取值先做 5×5 盒式
-  均值（谱线行判据仍用原始样本；号行 NCC 与 0.90/0.93 阈值不变），避免相邻帧各自独立噪声把
+  全部匹配才算 k 条重叠），丢弃重复带、保留更完整版本；行内容 NCC 的灰度取值先做
+  `(2·kRowNoiseSmoothHalfSpanPx+1)²` 盒式均值（当前 half=2，即 5×5；命名常量登记为
+  `legacy_fixed_kernel`，谱线行判据仍用原始样本；号行 NCC 与 0.90/0.93 阈值不变），避免相邻帧各自独立噪声把
   逐像素相关压低（σ15 同一行 0.966→0.52）而漏去重、多出重复系统；
   匹配用窄带（检测白边 2.5%/2%）；输出时再扩上 6%/下 5% 页高白边（同帧相邻 band 用边界夹住），带间缝 12px；
   无重叠的帧边界直接接上并记 `stitched_without_overlap`。
@@ -177,8 +178,9 @@ frames → order → dedupe → stitch → crop → page(s)
   `stitch_systems` 无页。若 `enable_deskew=true`，按帧用 §4.4 同一多阈值梯度
   `215/205/190/170/150` 估倾斜候选，取首个 `|skew| ≤ max_deskew_deg` 的候选把帧与 mask
   同角度转正（mask 最近邻、画布外 0=无证据），再重试系统带拼接；转正前先剥掉帧内
-  **触边且含 ≥250px 实心暗游程**的暗色伪影（旋转外露边的深色填边/标题条/播放器底栏；
-  乐谱线/符干/小节线只有 2–3px 厚，倾斜后同行/同列游程 ≤~120px，且谱面可能紧贴帧顶，
+  **触边且含 ≥ 页长边 10%（`kSolidRunMinPageFraction`）实心暗游程**的暗色伪影（旋转外露边的
+  深色填边/标题条/播放器底栏；实测 442–738px≈17–29% 长边；乐谱线/符干/小节线只有 2–3px 厚，
+  倾斜后同行/同列游程 ≤~121px≈≤4.7% 长边，0.7/1.4/2.0 缩放同比例变化；且谱面可能紧贴帧顶，
   不按“触边”一刀切）。不剥时黑楔在页面左/右缘被小节切分当成内容（多出 ~80px 尾格、
   首格被并、cell 索引整体错位）。重试产出页即采用并记 `system_stitch_deskew_rescue`
   （message 带逐帧角度与剥离像素数）。无候选/全部超上限/关闭去斜或重试仍无页时保持原
@@ -254,7 +256,8 @@ segments → dedupe → stitch → crop → page
 - 系统带拼接救回（V，`video/stitch_plan.cpp`）：`system_stitch=true` 首轮无页且
   `enable_deskew=true` 时，逐帧用同一阈值梯 `215/205/190/170/150` 估倾斜候选；对每帧取
   首个 `|skew| ≤ max_deskew_deg` 的候选，先调 `strip_border_dark_artifacts`（`video/
-  frame_cleanup.cpp`：从帧边界洪水填充 luma<128 的暗连通域，仅当该域含 ≥250px 的水平或
+  frame_cleanup.cpp`：从帧边界洪水填充 luma<128 的暗连通域，仅当该域含 ≥ 页长边 10%
+  （`kSolidRunMinPageFraction`，`lround(0.10×max(width,height))`，2560×1600 页=256）的水平或
   竖直实心暗游程才抹白并同步 mask，再沿 luma<220 的抗锯齿边外扩 2px），再用
   `rotate_to_level`/`rotate_mask_to_level` 把帧与 mask 转正后重试系统带拼接；至少转了一帧
   且重试产出页即采用并记 `system_stitch_deskew_rescue`。`min_deskew_deg` 不挡救回，
@@ -597,9 +600,11 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 
 ### 7.9 光度鲁棒性（H1，2026-12-16）
 
-- 线距估计（`system/detect/band_spacing.cpp::estimate_line_spacing`）：gap 直方图先按相邻整数
-  （差 ≤1px）并组，取计数 ≥`min_spacing_gap_count` 的最小 gap 组、以组内最小 gap 作 base，
-  再沿用 `[base, 1.35×base]` 的中位定 s；精确计数无组时不再直接回退全 gap 中位。行心 1px 抖动
+- 线距估计（`system/detect/band_spacing.cpp::estimate_line_spacing`）：gap 直方图先按相邻 gap
+  相对差 ≤`ceil(kSpacingGapToleranceRatio×前 gap)`（`kSpacingGapToleranceRatio=0.05`：gap 10–20
+  容差 1px、21–40 容差 2px，实测 16006/16051 对相邻 gap 落在容差内，staff→TAB 中位比 1.46–1.57
+  远大于 5%）并组，取计数 ≥`min_spacing_gap_count` 的最小 gap 组、以组内最小 gap 作 base，
+  再沿用 `[base, 1.35×base]` 的中位定 s；精确计数无组时不再直接回退全 gap 中位。行心抖动
   会把 23/24/25 的 staff 线距计数拆散，旧回退混入 TAB 弦距/系统间距（kletka contrast/screenshot
   估成 ~29.5），TAB 块被判成 staff 而多切系统。干净页的 base/结果不变。
 - staff 块 6 线清理（`build_typed_blocks`）：`raw_typed_blocks` 后，`kind==staff` 且行数 >5 时，
@@ -607,7 +612,8 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   `block_gap=2.2s` 会把 staff 上方 ~2.1s 的梁边/UI 边并成 6 线 staff，下游按 6 线算 deg/音高
   （hanabi contrast 的 y=7 杂线令 6 小节线位整体错位）。
 - tint 去色门噪声自适应（`video/frame_cleanup.cpp::wipe_tint_overlays`）：先统计整页通道差
-  max-min 的 p25 作噪声底（总像素 ≥4096 才估，小图沿用常数门）。干净页 p25<4 → 逐像素
+  max-min 的 p25 作噪声底（总像素 ≥`kMinNoiseSamplePixels`=4096 才估，小图沿用常数门；
+  绝对 luma/chroma 门暂为 PX-1 legacy，待相对化）。干净页 p25<4 → 逐像素
   判据不变（输出不变）；噪声页（σ8 p25≈7 / σ15≈12）改用 5×5 均值色的通道差/最小通道判色
   （随机噪声在 5×5 内抵消：σ8 p25_s≈1、σ15≈3；大面积高亮/播放头色偏保留），
   `min_chroma=max(8,round(4.5×p25_s))`、`strong_chroma=max(60,2×min_chroma)`（σ8→8/60、
