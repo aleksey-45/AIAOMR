@@ -32,6 +32,49 @@ int row_compare_edge_cols(int sampled_cols) {
     return sampled_cols >= 64 ? sampled_cols / 64 : 0;
 }
 
+// 行内容 NCC 的取值先做 5×5 均值：相邻帧各自带独立传感器/高斯噪声时，逐像素灰度相关
+// 会被噪声方差压低（hanabi noise: 同一行 σ8 0.966→0.776、σ15→0.524），而行结构/音符位置
+// 并没有变。盒式均值把独立噪声方差压到 1/25，成块的谱线/音符/数字仍保留；谱线行判据
+// 仍用原始样本（见 row_content_ncc_impl），避免平滑把 1px 线行抬到暗门之外。
+GrayImage smooth_row_sample(const GrayImage& sample) {
+    if (sample.empty() || sample.width <= 0 || sample.height <= 0) {
+        return sample;
+    }
+    const int width = sample.width;
+    const int height = sample.height;
+    std::vector<int> horizontal(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    for (int y = 0; y < height; ++y) {
+        const uint8_t* row = sample.pixels.data() + static_cast<std::size_t>(y) * width;
+        int sum = 0;
+        for (int dx = -2; dx <= 2; ++dx) {
+            sum += row[std::clamp(dx, 0, width - 1)];
+        }
+        horizontal[static_cast<std::size_t>(y) * width] = sum;
+        for (int x = 1; x < width; ++x) {
+            sum += row[std::min(width - 1, x + 2)] - row[std::max(0, x - 3)];
+            horizontal[static_cast<std::size_t>(y) * width + x] = sum;
+        }
+    }
+    GrayImage out;
+    out.width = width;
+    out.height = height;
+    out.pixels.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    for (int x = 0; x < width; ++x) {
+        int sum = 0;
+        for (int dy = -2; dy <= 2; ++dy) {
+            sum += horizontal[static_cast<std::size_t>(std::clamp(dy, 0, height - 1)) * width + x];
+        }
+        out.pixels[static_cast<std::size_t>(x)] = static_cast<uint8_t>((sum + 12) / 25);
+        for (int y = 1; y < height; ++y) {
+            sum += horizontal[static_cast<std::size_t>(std::min(height - 1, y + 2)) * width + x] -
+                   horizontal[static_cast<std::size_t>(std::max(0, y - 3)) * width + x];
+            out.pixels[static_cast<std::size_t>(y) * width + x] =
+                static_cast<uint8_t>((sum + 12) / 25);
+        }
+    }
+    return out;
+}
+
 double median_line_spacing(const std::vector<int>& centers) {
     if (centers.size() < 2) {
         return 0.0;
@@ -103,8 +146,12 @@ GrayImage column_sample(const GrayImage& gray, int max_cols) {
     return out;
 }
 
-RowNccWindow row_ncc_window_with_offset(const GrayImage& a, const GrayImage& b, int start_a,
-                                        int start_b, int rows, int columns, int column_offset) {
+namespace {
+
+// 谱线行判据用 line_a/line_b（原始灰度），参与相关的是 value_a/value_b（可为平滑样本）。
+RowNccWindow row_ncc_window_values(const GrayImage& line_a, const GrayImage& line_b,
+                                   const GrayImage& value_a, const GrayImage& value_b, int start_a,
+                                   int start_b, int rows, int columns, int column_offset) {
     RowNccWindow result;
     if (rows <= 0 || columns <= 0) {
         return result;
@@ -125,17 +172,17 @@ RowNccWindow row_ncc_window_with_offset(const GrayImage& a, const GrayImage& b, 
     for (int y = 0; y < rows; ++y) {
         const int upper_y = start_a + y;
         const int lower_y = start_b + y;
-        if (is_line_row(a, upper_y) || is_line_row(b, lower_y)) {
+        if (is_line_row(line_a, upper_y) || is_line_row(line_b, lower_y)) {
             continue;
         }
         for (int x = column_offset; x < column_offset + columns; ++x) {
-            const double value_a = static_cast<double>(a.at(x, upper_y));
-            const double value_b = static_cast<double>(b.at(x, lower_y));
-            sum_a += value_a;
-            sum_b += value_b;
-            sq_a += value_a * value_a;
-            sq_b += value_b * value_b;
-            cross += value_a * value_b;
+            const double va = static_cast<double>(value_a.at(x, upper_y));
+            const double vb = static_cast<double>(value_b.at(x, lower_y));
+            sum_a += va;
+            sum_b += vb;
+            sq_a += va * va;
+            sq_b += vb * vb;
+            cross += va * vb;
             ++count;
         }
     }
@@ -153,6 +200,13 @@ RowNccWindow row_ncc_window_with_offset(const GrayImage& a, const GrayImage& b, 
     }
     result.ncc = (cross * inv - mean_a * mean_b) / std::sqrt(var_a * var_b);
     return result;
+}
+
+} // namespace
+
+RowNccWindow row_ncc_window_with_offset(const GrayImage& a, const GrayImage& b, int start_a,
+                                        int start_b, int rows, int columns, int column_offset) {
+    return row_ncc_window_values(a, b, a, b, start_a, start_b, rows, columns, column_offset);
 }
 
 RowNccWindow row_ncc_window(const GrayImage& a, const GrayImage& b, int start_a, int start_b,
@@ -176,11 +230,13 @@ double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upp
     if (upper_sample.empty() || lower_sample.empty()) {
         return -1.0;
     }
-    const GrayImage a = column_sample(upper_sample, kRowSampleCols);
-    const GrayImage b = column_sample(lower_sample, kRowSampleCols);
-    if (a.empty() || b.empty()) {
+    const GrayImage raw_a = column_sample(upper_sample, kRowSampleCols);
+    const GrayImage raw_b = column_sample(lower_sample, kRowSampleCols);
+    if (raw_a.empty() || raw_b.empty()) {
         return -1.0;
     }
+    const GrayImage a = column_sample(smooth_row_sample(upper_sample), kRowSampleCols);
+    const GrayImage b = column_sample(smooth_row_sample(lower_sample), kRowSampleCols);
     const int base_upper = std::clamp(upper_band.first_line - upper_band.y0, 0, a.height - 1);
     const int base_lower = std::clamp(lower_band.first_line - lower_band.y0, 0, b.height - 1);
     const int sampled_cols = std::min(a.width, b.width);
@@ -204,8 +260,8 @@ double row_content_ncc_impl(const GrayImage& upper_sample, const SystemBand& upp
         std::vector<double> segment_scores;
         for (int segment_begin = 0; segment_begin < rows; segment_begin += kSegmentRows) {
             const int segment_end = std::min(rows, segment_begin + kSegmentRows);
-            const RowNccWindow window = row_ncc_window_with_offset(
-                a, b, upper_start + segment_begin, lower_start + segment_begin,
+            const RowNccWindow window = row_ncc_window_values(
+                raw_a, raw_b, a, b, upper_start + segment_begin, lower_start + segment_begin,
                 segment_end - segment_begin, cols, edge_cols);
             if (window.samples < 50 || window.ncc < 0.0) {
                 continue;
