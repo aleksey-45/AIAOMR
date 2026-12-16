@@ -13,13 +13,12 @@
 #endif
 
 #include "gp5/encode.hpp"
+#include "score_doc/ticks.hpp"
 
 namespace aiaomr::writers {
 namespace {
 
 using common::ErrorCode;
-
-constexpr int kTicksPerQuarter = 960;  // GP5 的 Duration.quarterTime
 
 std::string join(const std::vector<std::string>& items) {
     std::string text;
@@ -55,14 +54,6 @@ bool valid_duration(DurationValue value) {
             return true;
     }
     return false;
-}
-
-int beat_ticks(const Beat& beat) {
-    int ticks = (kTicksPerQuarter * 4) / static_cast<int>(beat.duration);
-    if (beat.dotted) {
-        ticks = ticks * 3 / 2;
-    }
-    return ticks;
 }
 
 // 头部字段范围/调弦契约：越界时 GP5 编码器无法给出可信文件。
@@ -157,7 +148,7 @@ int validate_beat(const Beat& beat, const std::string& where, const ScoreHeader&
         errors.push_back(where + ": 不认识的时值");
         return 0;
     }
-    const int ticks = beat_ticks(beat);
+    const int ticks = detail::duration_ticks(beat.duration, beat.dotted);
     if (beat.kind == BeatKind::kRest) {
         if (!beat.notes.empty()) {
             errors.push_back(where + ": rest beat 不应带音符");
@@ -256,7 +247,7 @@ void validate_measure(const Measure& measure, int number, const ScoreHeader& hea
             "measure " + std::to_string(number) + " beat " + std::to_string(beat_index + 1);
         total_ticks += validate_beat(beat, where, header, state, errors, warnings);
     }
-    const int bar_ticks = measure.time_beats * (kTicksPerQuarter * 4 / measure.time_beat_type);
+    const int bar_ticks = detail::measure_ticks(measure.time_beats, measure.time_beat_type);
     if (!measure.beats.empty() && total_ticks != bar_ticks) {
         ++state.duration_mismatch_measures;
         if (total_ticks < bar_ticks) {
@@ -406,6 +397,45 @@ Result<WriteResult> write_gp5(const ScoreDocument& document,
     result.warnings = std::move(warnings);
     result.lossy = !lossy_reasons.empty();
     result.lossy_reasons = std::move(lossy_reasons);
+    return result;
+}
+
+Result<WriteResult> write_score(const LayoutResult& layout,
+                                const std::filesystem::path& output_path,
+                                const WriteOptions& options) {
+    // strict 先判装配有损：装配阶段已丢失的信息不可能靠写层补回，且必须在落盘前拒绝。
+    if (options.strict && !layout.lossy_reasons.empty()) {
+        return common::make_error(ErrorCode::kWriteFailed, "strict 写出被拒绝，装配有损: " +
+                                                               join_codes(layout.lossy_reasons));
+    }
+    auto written = write_gp5(layout.document, output_path, options);
+    if (!written) {
+        return written.error();
+    }
+    WriteResult result = written.take();
+    // 装配先于写层发生：装配的 warning/lossy 排在写层校验结果之前，保持原因顺序稳定。
+    result.lossy_reasons.insert(result.lossy_reasons.begin(), layout.lossy_reasons.begin(),
+                                layout.lossy_reasons.end());
+    result.warnings.insert(result.warnings.begin(), layout.warnings.begin(), layout.warnings.end());
+    result.lossy = !result.lossy_reasons.empty();
+    return result;
+}
+
+Result<ScoreWriteResult>
+write_score(const skeleton::SkeletonResult& skeleton, const measure::MeasureResult& measures,
+            const WriterMetadata& metadata, const std::filesystem::path& output_path,
+            const WriteOptions& options, const std::vector<measure::StaffSymbols>& staff_symbols) {
+    auto assembled = assemble_layout(skeleton, measures, metadata, staff_symbols);
+    if (!assembled) {
+        return assembled.error();
+    }
+    ScoreWriteResult result;
+    result.layout = assembled.take();
+    auto written = write_score(result.layout, output_path, options);
+    if (!written) {
+        return written.error();
+    }
+    result.write = written.take();
     return result;
 }
 

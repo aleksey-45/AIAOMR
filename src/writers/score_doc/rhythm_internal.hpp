@@ -12,10 +12,10 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "staff_pitch.hpp"
+#include "ticks.hpp"
 
 namespace aiaomr::writers::detail {
 
-int duration_ticks(DurationValue value, bool dotted);
 double tab_column_page_x(const skeleton::MeasureCrop& crop, double x_ratio);
 
 // 有效拍号：measure 层拍号（MeasureData.time）优先，其次 skeleton meta 传播，缺省 4/4 并标

@@ -14,23 +14,10 @@
 namespace aiaomr::writers::detail {
 namespace {
 
-constexpr int kTicksPerQuarter = 960;
 // 缺拍号时的声明默认（time_signature_defaulted）；只有 effective_time_signature 返回
 // defaulted 或拍号无法用整数 tick 表达时才用到，3840 由 measure_ticks(4, 4) 导出。
 constexpr int kDefaultTimeBeats = 4;
 constexpr int kDefaultTimeBeatType = 4;
-
-int duration_ticks_impl(DurationValue value, bool dotted) {
-    const int base = (kTicksPerQuarter * 4) / static_cast<int>(value);
-    return dotted ? base * 3 / 2 : base;
-}
-
-int measure_ticks(int beats, int beat_type) {
-    if (beats <= 0 || beat_type <= 0 || (kTicksPerQuarter * 4) % beat_type != 0) {
-        return 0;
-    }
-    return beats * ((kTicksPerQuarter * 4) / beat_type);
-}
 
 bool has_multi_staff_row(const skeleton::MeasureCrop& crop) {
     int staff_rows = 0;
@@ -110,10 +97,6 @@ std::optional<DurationValue> head_duration(const measure::NoteHead& head,
 }
 
 } // namespace
-
-int duration_ticks(DurationValue value, bool dotted) {
-    return duration_ticks_impl(value, dotted);
-}
 
 EffectiveTimeSignature effective_time_signature(const skeleton::ScoreMeta& meta,
                                                 const measure::MeasureData* data,

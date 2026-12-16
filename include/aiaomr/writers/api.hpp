@@ -181,13 +181,37 @@ struct WriteResult {
     bool lossy{false};
 };
 
-// 写一个 .gp5。先写 <path>.tmp 再原子改名；失败不留下半成品。
+// 写一个已装配完成的 .gp5（ScoreDocument 契约）：只做写层校验（空小节/时值合计/kEmpty
+// 等）与编码，不含装配阶段的 lossy/strict；产品路径请用 write_score。保留旧签名给
+// write 子命令与编码器测试直接驱动。先写 <path>.tmp 再原子改名；失败不留下半成品。
 // 结构/范围/编码不合法时返回 E_WRITE，不做任何截断或替换；kEmpty beat 写出空拍 +
 // 可选 text 标记并计入 incomplete_beats（不猜音符/休止）。
 // 空小节/时值合计不符等“可写出但不完整”的情况默认降级写出并标 lossy；strict 时 E_WRITE。
 Result<WriteResult> write_gp5(const ScoreDocument& document,
                               const std::filesystem::path& output_path,
                               const WriteOptions& options = {});
+
+// 统一写出入口的产物：装配结果（--dump 用）与合并两侧 lossy/warnings 后的写出摘要。
+struct ScoreWriteResult {
+    LayoutResult layout;
+    WriteResult write;
+};
+
+// 统一写出入口（产品路径）：assemble_layout -> 合并装配 lossy/warnings（排在前）-> write_gp5。
+// 直接 API 与 CLI 共用这一份合并/strict 逻辑；strict 时任一侧有损都返回 E_WRITE 且不落盘。
+// staff_symbols 可省略或传空向量：没有 staff 节奏证据时按 TAB 列/默认四分兜底并逐条记 lossy，
+// 不越界、不猜休止。
+Result<ScoreWriteResult> write_score(const skeleton::SkeletonResult& skeleton,
+                                     const measure::MeasureResult& measures,
+                                     const WriterMetadata& metadata,
+                                     const std::filesystem::path& output_path,
+                                     const WriteOptions& options = {},
+                                     const std::vector<measure::StaffSymbols>& staff_symbols = {});
+
+// 已装配 LayoutResult 的直接写出：复用同一合并/strict 逻辑，返回含两侧合并结果的 WriteResult。
+Result<WriteResult> write_score(const LayoutResult& layout,
+                                const std::filesystem::path& output_path,
+                                const WriteOptions& options = {});
 
 // 中间导出：schema_version=1 的 score_doc.json（不含路径/时间，逐字节稳定）。
 common::Json to_json(const ScoreDocument& document);

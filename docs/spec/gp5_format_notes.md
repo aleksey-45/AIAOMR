@@ -169,10 +169,10 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 
 ## 11. 数据保真：lossy / strict 契约
 
-产品路径 `aiaomr run --until write` = `assemble_layout` -> native GP5 encode，写出
-`<out>/<song>.gp5`。装配填布局 + beats：**时值/休止优先来自 staff 符号**（符头填充、符干+梁层/
-符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），**音高优先来自 TAB**，TAB 列
-按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
+产品路径 `aiaomr run --until write` = `writers::write_score`（`assemble_layout` -> 合并装配
+lossy -> native GP5 encode），写出 `<out>/<song>.gp5`。装配填布局 + beats：**时值/休止优先来自
+staff 符号**（符头填充、符干+梁层/符尾钩、附点、tie、`RestData` 休止；writers/score_doc/rhythm），
+**音高优先来自 TAB**，TAB 列按页面 x 对齐最近的 staff 节奏事件；缺 tempo/调弦等全局信息由 CLI
 `--title/--artist/--tabber/--tempo/--tuning/--fret-count/--clef-transpose` 提供，缺项按默认值
 写出并记 warning。
 
@@ -215,6 +215,22 @@ night_dancer（102 小节）：约 1.1 ms/次（含写盘）；峰值工作集�
 - `WriteResult.lossy = !lossy_reasons.empty()`；`write.done` 与 `run.finished` 的 `lossy_reasons`
   同为 `[{code,message}]` 数组（空数组也输出），human 摘要暴露 `lossy` 与 `lossy_reasons`，
   stderr 逐条打印 `lossy: <code>: <message>`。
+- 入口边界（A5）：`write_score(skeleton, measures, metadata, out, options, staff_symbols={})`
+  是产品唯一入口（`ScoreWriteResult{layout, write}`，`layout` 供 `--dump`）；它把装配的
+  `warnings`/`lossy_reasons` 合并到 `WriteResult` 前部（装配在前、写层校验在后），
+  `lossy` 由合并后的列表重算，strict 时任一侧有损都在落盘前返回 `E_WRITE`。已有
+  `LayoutResult` 的调用方用 `write_score(layout, out, options)` 复用同一合并/strict 逻辑。
+  `write_gp5(ScoreDocument, out, options)` 保留旧签名，契约收窄为“只校验/编码已装配文档”
+  （只报 `empty_measure` 等写层 lossy，不感知装配 lossy），供 `write` 子命令与编码器测试使用。
+  CLI `write_stage` 只把 `--strict` 映射为 `WriteOptions.strict` 并上报结果，不再自行合并。
+  `staff_symbols` 省略或传空向量安全：没有 staff 节奏证据时按 TAB 列默认四分或空小节处理
+  （逐条 lossy，不越界、不猜休止）；有 staff 证据时行为不变。
+- tick 数学单源：`src/writers/score_doc/ticks.hpp`（quarterTime=960、全音符=3840）。
+  写层 `validate` 与 `rhythm` 的时值/小节 tick 共用 `duration_ticks`/`measure_ticks`；
+  无法用整数 tick 表达的拍号在写层报错、在 rhythm 退回 4/4 默认。页面 x 换算仍由
+  `score_doc` 内部 helper 负责，与 review 的共用留待 A4，本阶段未改数值。
+- CMake 契约：`aiaomr_writers` 以 `PUBLIC aiaomr_common aiaomr_measure aiaomr_skeleton`
+  声明其 public 头直接包含的三层 public API 依赖。
 - `WriteOptions.strict=true`（CLI `--strict`）时：装配有损 -> 写出前 `E_WRITE`；写层有损 ->
   `E_WRITE`；两者都不落盘，CLI 退出码 2（`fail` 对 `kWriteFailed` 返回 `kExitCodeWriteOrTool`）。
 - 缺省表现信息（缺 tempo 按 120、缺调弦按标准贝斯调弦）只记 warning/不计 lossy：
