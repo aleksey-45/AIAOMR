@@ -271,7 +271,8 @@ TEST_CASE("A9: review 失败进 review.write_failed/run.finished.review_errors �
 
     SECTION("无失败：review.render 来自公开统计，exit 0") {
         StageTimings timings;
-        PipelineContext context(run, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(run, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         context.review_stats.total_ms = 12.5;
         context.review_stats.pages = 2;
         int code = -1;
@@ -297,7 +298,8 @@ TEST_CASE("A9: review 失败进 review.write_failed/run.finished.review_errors �
 
     SECTION("写失败：逐条 review.write_failed，收尾列出并且 exit 2") {
         StageTimings timings;
-        PipelineContext context(run, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(run, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         int code = -1;
         std::string out;
         {
@@ -332,7 +334,8 @@ TEST_CASE("A9: review 失败进 review.write_failed/run.finished.review_errors �
         RunOptions quiet = run;
         quiet.review = false;
         StageTimings timings;
-        PipelineContext context(quiet, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(quiet, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         context.review_stats.total_ms = 17.748;
         context.review_stats.pages = 1;
         int code = -1;

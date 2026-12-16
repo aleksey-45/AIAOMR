@@ -51,9 +51,8 @@ struct RunOptions {
     std::string review_level_arg{"full"};
     bool no_review{false};
     bool json{false};
-    bool stitch_gaps{false};
-    std::string stitch_domain_arg{
-        "ordered_sequence"};    // --stitch-domain：scan|ordered_sequence|video_row
+    // --stitch-domain：显式输入域 scan|ordered_sequence|video_row；未给（nullopt）时用 config 值。
+    std::optional<std::string> stitch_domain;
     // 系统行识别默认开启；--detect-systems 仅保留兼容（默认即开、no-op）；无关闭 flag。
     bool detect_systems{true};
     bool restack{false};        // --restack：purify 重排成只含乐谱行的页（隐含 detect）

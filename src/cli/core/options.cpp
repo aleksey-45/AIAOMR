@@ -142,11 +142,11 @@ int run_cli(int argc, char** argv) {
                     "review folder custom name (default: --song or input stem)");
     run->add_option("--review-group", options.review_group, "single|P|V|S");
     run->add_flag("--json", options.json, "emit JSON events on stdout");
-    run->add_option("--stitch-domain", options.stitch_domain_arg,
-                    "purify: explicit input domain scan|ordered_sequence|video_row")
+    std::string stitch_domain_arg;
+    run->add_option("--stitch-domain", stitch_domain_arg,
+                    "purify: explicit input domain scan|ordered_sequence|video_row "
+                    "(default: config purify.stitch.stitch_domain)")
         ->check(CLI::IsMember({"scan", "ordered_sequence", "video_row"}));
-    run->add_flag("--stitch-gaps", options.stitch_gaps,
-                  "V: system-band stitch (dedupe overlapping systems, gap-append otherwise)");
     run->add_flag("--detect-systems", options.detect_systems,
                   "purify: detect score systems (default; compat no-op flag)");
     run->add_flag("--restack", options.restack,
@@ -213,6 +213,9 @@ int run_cli(int argc, char** argv) {
         options.review_level = *review_level;
         if (options.no_review) {
             options.review = false;
+        }
+        if (run->count("--stitch-domain") > 0) {
+            options.stitch_domain = stitch_domain_arg;
         }
         return run_command(options);
     }

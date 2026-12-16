@@ -86,8 +86,11 @@ common::Result<void> validate_config(const common::Json& config) {
 }
 
 common::Result<common::Json> load_merged_config_from(const fs::path& default_dir,
-                                                     const std::vector<fs::path>& extra_configs) {
+                                                     const std::vector<fs::path>& extra_configs,
+                                                     common::Json* explicit_config) {
     common::Json config = common::Json::object();
+    if (explicit_config != nullptr)
+        *explicit_config = common::Json::object();
     for (const std::string_view name : kDefaultConfigFiles) {
         const fs::path path = default_dir / fs::path(name);
         auto loaded = common::load_config(path);
@@ -103,6 +106,8 @@ common::Result<common::Json> load_merged_config_from(const fs::path& default_dir
             return loaded.error();
         }
         merge_into(config, loaded.value());
+        if (explicit_config != nullptr)
+            merge_into(*explicit_config, loaded.value());
     }
     if (auto valid = validate_config(config); !valid) {
         return valid.error();
@@ -110,8 +115,9 @@ common::Result<common::Json> load_merged_config_from(const fs::path& default_dir
     return config;
 }
 
-common::Result<common::Json> load_merged_config(const std::vector<fs::path>& extra_configs) {
-    return load_merged_config_from("configs", extra_configs);
+common::Result<common::Json> load_merged_config(const std::vector<fs::path>& extra_configs,
+                                                common::Json* explicit_config) {
+    return load_merged_config_from("configs", extra_configs, explicit_config);
 }
 
 } // namespace aiaomr::cli

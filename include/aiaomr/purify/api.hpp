@@ -46,9 +46,8 @@ struct MergePart {
     int y1{0};
 };
 
-// 一条乐谱行（系统）：一个“小节行”在页面上的完整垂直单元（五线 + TAB + 号行）。
-// index 从 1 起跨页连续；page 是所在净化页下标。坐标均为当前净化页坐标
-// （restack=true 时是重排页）。契约见 docs/spec/purify_system_contract_spec.md。
+// 一条乐谱行（系统）：五线 + TAB + 号行的完整垂直单元；index 从 1 起跨页连续，page 为净化页
+// 下标，坐标为当前净化页坐标（restack=true 时为重排页）。契约见 purify_system_contract_spec.md。
 struct ScoreSystem {
     int index{0};
     int page{0};
@@ -67,8 +66,7 @@ struct ScoreSystem {
     double merge_confidence{1.0};          // 0..1；单帧恒为 1.0
 };
 
-// 一条系统在净化页内的来源证据：band 为页坐标矩形；merged_from 非空表示跨帧合并。
-// 只有 V 拼接路径会产出（P/S 或单帧恒为空），由 apply 透传到 ScoreSystem。
+// 一条系统在净化页内的来源证据（仅 V 拼接路径产出，由 apply 透传到 ScoreSystem）。
 struct SystemOrigin {
     common::Rect band;
     std::vector<MergePart> merged_from;
@@ -76,8 +74,7 @@ struct SystemOrigin {
 };
 
 struct PurifiedPage {
-    // 净化后整页，RGB 8-bit；已按内容框裁掉四周白边，页面坐标 = image 坐标。
-    // restack=true 时是重排页（同样裁过白边）。
+    // 净化后整页，RGB 8-bit；已按内容框裁掉四周白边（restack=true 时为重排页），坐标 = image。
     common::Image image;
     Mask mask;                  // 与 image 同尺寸；P 类可全 0
     int index{0};               // 从 0 开始
@@ -90,9 +87,8 @@ struct PurifiedPage {
     std::vector<SystemOrigin> system_origins;   // 跨帧合并证据（仅 V）；空=无
 };
 
-// task-82/86：输入尺度归一化事件。用显式字段而非 warning，保证 batch/stream 两条路径的
-// report.warnings 顺序/内容一致。V/S：estimated→[min,max] 界内钳制；P：页面实测 deg →
-// 固定参考 20deg（page_max_side 只作物理上限，可能压不到 20）。
+// task-82/86：输入尺度归一化事件（显式字段保 batch/stream 的 warnings 顺序一致）。V/S：
+// estimated→[min,max] 界内钳制；P：页面实测 deg → 固定参考 20deg（page_max_side 可压不到 20）。
 struct PurifyScaleEvent {
     int frame{0};
     int estimated_deg{0};   // 实测/估计的谱线间距（px，即 deg）；0=估计失败
@@ -110,14 +106,11 @@ struct PurifyReport {
     int dropped_frames{0};
     int output_pages{0};
     double duration_ms{0.0};
-    // task-82：输入尺度归一化事件（batch/stream 两条路径都填；不用 warning 以保持
-    // report.warnings 顺序/内容一致）。序列化见 evidence/serialize.cpp。
+    // 输入尺度归一化事件（batch/stream 都填；不用 warning 以保 report.warnings 一致）。
     std::vector<PurifyScaleEvent> input_scale_events;
-    // 行模式 assembly 诊断 JSON（仅 V row-mode；--dump 时写到
-    // <dump>/purify/stitch_assembly.json）。不参与 report.json/to_json 与任何判定。
+    // 行模式 assembly 诊断 JSON（仅 V row-mode；dump 写 stitch_assembly.json）；不参与判定。
     std::string stitch_assembly_json;
-    // 页面收口降级：缩放后线厚/线距低于检测下限，或评估模式下 UI 覆盖过高。
-    // true 时 assessment 应把该 unit 视为 degraded（门不静默通过）；warnings 里有 *_degraded 原因。
+    // 页面收口降级（缩放后线厚/线距不足或评估模式 UI 覆盖过高）；true 时门不静默通过。
     bool degraded{false};
 };
 
@@ -139,55 +132,40 @@ struct PurifyOptions {
     double min_overlap{0.05};
     double max_ui_cover{0.40};
     double content_margin{0.01};
-    // 输入谱线间距上下界（task-82）：**只对 V/S 生效**，deg<min 放大、deg>max 缩小到界内；
-    // [min,max] 内不动。0=该方向关闭；缩放倍数上限 max_input_upscale/downscale。
-    // P 不走这套上下界：P 在页面内实测 staff 线距后统一到 20deg（见 p_flow）。
+    // 输入谱线间距上下界（task-82）：只对 V/S 生效；0=该方向关闭。P 在页内实测 staff 线距后
+    // 统一到 20–30deg（见 p_flow），不走这套上下界。
     double min_staff_spacing_px{20.0};
     double max_staff_spacing_px{30.0};
     double max_input_upscale{2.0};
     double max_input_downscale{2.0};
-    // 页面尺寸预算：输入降采样与输出页上限是两个独立口径；0 表示沿用 4096 默认。
-    int input_max_side_px{0};  // 输入图降采样最长边（0=4096；CLI 默认 P 8192、V/S 5120）
-    int page_max_side_px{0};   // 输出页最长边（0=4096；CLI 默认 P 8192、V/S 5120）
+    // 页面尺寸预算：输入降采样与输出页上限是两个独立口径；0=4096。类画像（resolve_for_class）
+    // 补 P 8192、V/S 5120；--input-max-side-px/--page-max-side-px 显式覆盖。
+    int input_max_side_px{0};
+    int page_max_side_px{0};
     int max_pages{64};
     std::vector<std::string> source_ids;   // P 多页的来源标识；空则自动生成 frame_XXX
-    bool stitch_gaps{false};               // V：无可信重叠时按输入顺序直接接上（默认仍多页）
-    bool clean_video_ui{false};           // V：拼页前裁/抹 UI 条并裁空白边（视频截图适配）
-    bool system_stitch{false};            // V：按系统带对齐/去重拼页（优先于整帧拼接）
-    // V 行模式：逐帧切出完整系统行，跨帧去重后重新打包成页；行顺序不保证（skeleton 按
-    // 印刷号排序）。只对 system_stitch 生效，默认开。默认还会先检测输入帧是否已按顺序
-    // 排列（相邻帧系统带能可靠重叠/合并）：已有序输入自动回旧顺序拼接路径，保持逐字节
-    // 既有输出；检测失败（乱序/缺帧）才真正走行模式。
-    // 页面级 Mask 只服务 dump/review 证据（UI 区域叠加、report.coverage），下游层不读。
-    // 默认不产：P 类本来恒全 0，V 类拼页用完即弃；开启后按页保留 1 B/px。
-    // M4：输入域显式声明（CLI --stitch-domain / configs stitch_domain）。
+    // V 默认开系统带拼接（三开关由类画像补）；P/S 关闭。
+    bool stitch_gaps{false};    // 无可信重叠时按输入顺序直接接上
+    bool clean_video_ui{false}; // 拼页前裁/抹 UI 条并裁空白边
+    bool system_stitch{false};  // 按系统带对齐/去重拼页（优先于整帧拼接）
+    // 输入域显式声明（CLI --stitch-domain / config stitch_domain）；默认 ordered_sequence。
     StitchDomain stitch_domain{StitchDomain::kOrderedSequence};
-    // V ordered_sequence：输入页边界即输出页边界（source frame 变化时 flush_page；
-    // 同一帧内仍按 max_side 切页）。默认开：新前端有序图片一图一页；旧滚动视频语料可关。
+    // V ordered_sequence：输入页边界即输出页边界（一图一页；旧滚动视频语料可关）。
     bool preserve_input_pages{true};
-    // V ordered_sequence：拼贴前用谱线组检测 music ROI，裁掉 ROI 外的标题/页眉/播放器 UI，
-    // 并用 UI profile（整行暗条/彩色 overlay）抹白 ROI 内 UI。默认 false：现有 V 旧单元
-    // （P/hanabi/stay/yuai 基线）保持逐字节不变；新“强制有序图片”语料显式开启。
-    // 开关：configs/purify.toml [purify] music_roi_trim 或 PurifyOptions。
+    // V ordered_sequence：裁/抹 music ROI 外标题/页眉/播放器 UI；默认 false 保持既有 V 基线。
     bool music_roi_trim{false};
-    // M4：recognition 声明的行结构（V 行模式使用；0=未声明，退回 fragment 统计，不猜）。
+    // recognition 声明的行结构（V 行模式用；0=未声明，退回 fragment 统计，不猜）。
     int declared_staff_lines{0};
     int declared_tab_strings{0};
-    bool keep_page_mask{false};
-    // 评估模式：页面收口阶段只能“告警/降级”而不能静默接受的场景（缩放后线厚/线距低于
-    // 检测下限、max_ui_cover 过高等）会置 report.degraded 并给 *_degraded warning；
-    // 人工 review 保持 false（照常出图，仅 warning）。默认 false，避免改既有输出。
-    bool evaluation_mode{false};
-    // 系统行识别（契约见 docs/spec/purify_system_contract_spec.md）：
-    // 默认开启（2026-12-15 D1 拍板）：systems[] 是 purify 的正式输出，skeleton 只消费。
-    // 显式 false 仅保留给 API 直接调用/契约测试；CLI 无关闭开关，回滚=revert 默认切换提交。
-    bool detect_systems{true};            // 显式 false 时 systems 为空，其余行为不变
-    bool restack{false};                  // 需要 detect_systems：把页重排成只含乐谱行的新页
+    bool keep_page_mask{false};  // 仅 dump/review 证据；默认不产（省 1 B/px）
+    bool evaluation_mode{false}; // 评估模式：只能告警/降级，置 report.degraded；默认 false
+    // 系统行识别默认开启（契约见 purify_system_contract_spec.md）；显式 false 仅 API/契约测试。
+    bool detect_systems{true};
+    bool restack{false};                  // 需 detect_systems：重排成只含乐谱行的页
     double system_margin_deg{1.2};        // core 上下的冗余白边（deg 倍数）
     double mark_margin_deg{2.5};          // core 上方为号行/和弦提示额外留的高度（deg）
     double restack_gap_deg{2.0};          // 重排时相邻 band 之间的空白（deg）
-    // 重排前原页的落盘目录；仅 --dump/--review 时由 CLI 填入，空=不落盘（不进内存）。
-    std::string original_png_dir;
+    std::string original_png_dir;         // 重排前原页落盘目录；空=不落盘（仅 dump/review）
     bool operator==(const PurifyOptions&) const = default;
 };
 
@@ -219,6 +197,12 @@ Result<void> purify_append(PurifiedSet& sink, const common::Image& frame,
 
 // 从合并后的 config JSON 读取本层参数（缺键/坏类型回退默认值）。
 Result<PurifyOptions> load_options(const common::Json& config);
+
+// 类画像：以 load_options 的结果为底按 cls 补 P/V/S 默认策略（P：关去噪、去斜门 2°、8192 预算；
+// V：系统带拼接/清 UI/允许缝隙、5120 预算；S：5120 预算）。类画像只补默认值：explicit_config
+// 是 --config 叠加层，其中显式给出的键优先（显式用户配置 > 类画像 > 默认）。
+PurifyOptions resolve_for_class(PurifyOptions options, recognition::InputClass cls,
+                                const common::Json& explicit_config = common::Json::object());
 
 // 结果序列化：dump 的 report.json 与 CLI 共用，字段见 docs/spec/purify_spec.md §7。
 common::Json to_json(const PurifiedSet& set);

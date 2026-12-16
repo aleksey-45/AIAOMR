@@ -34,13 +34,16 @@ struct ReviewFailure {
 // 内部：staff_symbols 在 measure 阶段开始后不再增删，指针因此在 measure 期间保持有效。
 struct PipelineContext {
     PipelineContext(const RunOptions& run_in, const common::Json& config_in,
-                    StageTimings& timings_in, std::chrono::steady_clock::time_point start)
-        : run(run_in), config(config_in), timings(timings_in), run_start(start) {}
+                    const common::Json& explicit_config_in, StageTimings& timings_in,
+                    std::chrono::steady_clock::time_point start)
+        : run(run_in), config(config_in), explicit_config(explicit_config_in), timings(timings_in),
+          run_start(start) {}
     PipelineContext(const PipelineContext&) = delete;
     PipelineContext& operator=(const PipelineContext&) = delete;
 
     const RunOptions& run;
     const common::Json& config;
+    const common::Json& explicit_config; // 只含 --config 叠加键；类画像优先级判断用
     StageTimings& timings;
     std::chrono::steady_clock::time_point run_start;   // total 计时起点
     std::string song;
@@ -125,6 +128,10 @@ common::Result<void> dump_layer_both(PipelineContext& context, std::string_view 
 
 // run.finished 的 review_errors 数组：[{stage,operation,message}]（空也输出）。
 common::Json review_errors_json(const std::vector<ReviewFailure>& errors);
+
+// 净化选项装配：类画像/配置/显式 flag + 来源标识与重排落盘目录；CLI 测试直接调用做类策略断言。
+common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& context,
+                                                             recognition::InputClass cls);
 // run.finished 收尾：同一份 timings 同时写 JSON 事件与 human stderr；返回退出码
 // （--review 且存在 review 写/复制/索引失败时为 2，否则 0；review.render 仅 review 路径）。
 int finish_event(PipelineContext& context, common::Json data);

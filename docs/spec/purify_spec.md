@@ -81,8 +81,8 @@ struct PurifyOptions {
     double min_overlap{0.05};      // V/S 拼接最小重叠
     double max_ui_cover{0.40};     // 单帧 UI 覆盖率上限
     double content_margin{0.01};   // 内容框外扩（页宽/高比例）
-    int input_max_side_px{0};      // 输入降采样最长边（0=4096 默认；CLI 对 P 给 8192）
-    int page_max_side_px{0};       // 输出页最长边（0=4096 默认；CLI 对 P 给 8192）
+    int input_max_side_px{0};      // 输入降采样最长边（0=4096；类画像 P 8192、V/S 5120）
+    int page_max_side_px{0};       // 输出页最长边（0=4096；类画像 P 8192、V/S 5120）
     bool evaluation_mode{false};   // 评估模式：页面收口只能告警/降级的场景置 report.degraded（人工 review 保持 false）
     // P 的尺度归一化在页内实测（见 §7.8），不使用下面的 V/S 上下界：
     double min_staff_spacing_px{20.0};  // V/S：deg<min 放大
@@ -98,6 +98,9 @@ Result<PurifiedSet> purify(std::span<const Image> frames,
                            const ImageProfile&, const PurifyOptions&);
 Result<PurifiedSet> purify(const Image&, const ImageProfile&, const PurifyOptions&);
 Result<PurifyOptions> load_options(const common::Json& config);  // 配置键→options
+// 类画像：补 P/V/S 默认策略；explicit_config 是 --config 叠加层（显式键优先，见 §5.1）
+PurifyOptions resolve_for_class(PurifyOptions options, recognition::InputClass cls,
+                                const common::Json& explicit_config = {});
 common::Json to_json(const PurifiedSet&);                        // dump/report 与 CLI 共用
 void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
 ```
@@ -106,6 +109,8 @@ void dump(const PurifiedSet&, const DumpOptions&);               // review/dump
 - 输入顺序即候选帧序；V/S 内部可重排，但 `source_id` 保留原顺序。
 - 不修改输入 image；返回新对象。
 - 几何/图像质量参数来自 `configs/purify.toml`；运行期限制与模式开关走 `PurifyOptions`/CLI。
+  P/V/S 类画像（去噪/去斜门/预算/V 拼接开关）由 `resolve_for_class` 补齐：默认 < 类画像 <
+  显式配置/CLI flag；CLI 只传 class 与显式 flag（§5.1）。
 
 ## 3. 三类流程
 
@@ -317,6 +322,24 @@ segments → dedupe → stitch → crop → page
 `E_CONFIG_ERROR`（不静默回退；`--config` 深合并后由层 loader 校验）。子段优先，旧扁平
 `[purify]` 同名键仍作兼容 fallback 并被接受。
 
+### 5.1 类画像与覆盖优先级
+
+类策略只在 purify 内（`resolve_for_class`）维护；CLI 不再硬编码类覆盖常量。
+
+- P：关闭去噪、去斜门取 `max(cfg, 2.0)`（均仅在未显式配置时）、输入/输出预算 8192。
+- V：默认 `stitch_gaps=clean_video_ui=system_stitch=true`；输入/输出预算 5120。
+- S：输入/输出预算 5120，不启用 V 的拼接开关。
+- 优先级：显式用户配置 > 类画像 > 默认。`--config` 显式给出的 `enable_denoise` /
+  `min_deskew_deg`（即使值等于仓库默认 0.5/true）优先于 P 类画像；`--input-max-side-px` /
+  `--page-max-side-px` 显式 flag 优先于类画像预算；其余配置键与类画像无关。
+- `--stitch-domain` 是可选显式覆盖：未传时取 config `[purify.stitch] stitch_domain`
+  （`configs/purify.toml` 默认 `ordered_sequence`），显式传入才覆盖。
+- 原 `--stitch-gaps` flag 已删除：V 类画像默认已开三个拼接开关，P/S 流程不消费这些开关，旧 flag
+  对非 V 无效果（保留只会是 no-op）。`--detect-systems` 仍为兼容 no-op。
+- 默认配置下 P/V/S 输出与迁移前等价；行为变化仅限：`--config` 的 P 类显式键现在生效
+  （审计 cfgA/cfgB 的 `enable_denoise`/`min_deskew_deg` 差异可观察）、未传 `--stitch-domain`
+  时 config 的 `stitch_domain` 现在生效（默认值不变）。
+
 ## 6. 错误、警告与降级
 
 | 类型 | 行为 |
@@ -441,7 +464,8 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
 ## 7.4 行模式 M4：显式 stitch_domain + 内容键行序
 
 - 输入域显式声明（`PurifyOptions.stitch_domain` / config `stitch_domain` / CLI `--stitch-domain`）：
-  `scan`、`ordered_sequence`、`video_row`；不再按文件名/帧数/顺序检测猜路径。
+  `scan`、`ordered_sequence`、`video_row`；不再按文件名/帧数/顺序检测猜路径。CLI 未传
+  `--stitch-domain` 时取 config 值（默认 `ordered_sequence`），显式传入才覆盖 config。
   `video_row` 直接走行模式；`scan`/`ordered_sequence` 直接走旧顺序拼接（旧路径 PNG/skeleton 不变）。
 - recognition 声明进 stitch：profile.string_count → `declared_tab_strings`，profile.rows 的 staff
   行数 → `declared_staff_lines`；未声明时回退 fragment 统计，未知=0 不猜（不再默认 4 弦）。

@@ -58,7 +58,8 @@ int run_command(const RunOptions& run) {
         }
         review_root = *resolved;
     }
-    auto config_result = load_merged_config(run.configs);
+    common::Json explicit_config = common::Json::object();
+    auto config_result = load_merged_config(run.configs, &explicit_config);
     if (!config_result) {
         return fail(config_result.error(), run.json);
     }
@@ -124,7 +125,7 @@ int run_command(const RunOptions& run) {
                     {"review_level", review_level_name(run.review_level)},
                     {"review", run.review}});
 
-    PipelineContext context(run, config, timings, run_start);
+    PipelineContext context(run, config, explicit_config, timings, run_start);
     context.song = song;
     context.image_paths = std::move(image_paths);
     context.dump_root = dump_root;

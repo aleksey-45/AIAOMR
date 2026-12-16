@@ -1,5 +1,6 @@
 #include "aiaomr/purify/api.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -10,6 +11,11 @@
 // 键作兼容 fallback（校验同样接受）。
 namespace aiaomr::purify {
 namespace {
+
+// 类画像（A3）：P 扫描谱线淡（去噪会抹 1–2px 线、亚度噪声不旋转、长页需 8192）；V/S 用 5120。
+constexpr double kPMinDeskewDeg = 2.0;
+constexpr int kPBudgetPx = 8192;
+constexpr int kVSBudgetPx = 5120;
 
 enum class ValueType { kBool, kDouble, kString, kStitchDomain };
 
@@ -265,6 +271,30 @@ Result<PurifyOptions> load_options(const common::Json& config) {
         value<double>(*table, "stitch", "mark_margin_deg", options.mark_margin_deg);
     options.restack_gap_deg =
         value<double>(*table, "stitch", "restack_gap_deg", options.restack_gap_deg);
+    return options;
+}
+
+PurifyOptions resolve_for_class(PurifyOptions options, recognition::InputClass cls,
+                                const common::Json& explicit_config) {
+    if (cls == recognition::InputClass::kP) {
+        // P 扫描谱线淡：中值去噪会抹掉 1–2px 线；旧估角把 -0.5° 噪声当倾斜。显式 --config 优先。
+        const common::Json* explicit_table = section(explicit_config);
+        const common::Json empty_table = common::Json::object();
+        const common::Json& table = explicit_table != nullptr ? *explicit_table : empty_table;
+        options.enable_denoise = value<bool>(table, "clean", "enable_denoise", false);
+        options.min_deskew_deg = value<double>(table, "deskew", "min_deskew_deg",
+                                               std::max(options.min_deskew_deg, kPMinDeskewDeg));
+    } else if (cls == recognition::InputClass::kV) {
+        // V 视频截图有 UI 叠层和部分重叠：整帧 NCC 容易把重叠段拼重。
+        options.stitch_gaps = true;
+        options.clean_video_ui = true;
+        options.system_stitch = true;
+    }
+    const int budget = cls == recognition::InputClass::kP ? kPBudgetPx : kVSBudgetPx;
+    if (options.input_max_side_px <= 0)
+        options.input_max_side_px = budget;
+    if (options.page_max_side_px <= 0)
+        options.page_max_side_px = budget;
     return options;
 }
 

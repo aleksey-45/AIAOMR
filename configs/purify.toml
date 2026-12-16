@@ -1,4 +1,5 @@
-# 净化层对外参数：只保留图像质量/尺度/拼接策略；运行期限与模式开关由 CLI 控制。
+# 净化层对外参数：只保留图像质量/尺度/拼接策略；P/V/S 类画像由 purify 的
+# resolve_for_class() 按 class 补齐（显式 --config 值优先于类画像），CLI 不保存类策略。
 # 单位：px（页面/输入尺寸）、deg（角度）；ratio 无量纲。
 # 键清单/校验在 src/purify/config.cpp：缺键回退默认；未知键/坏类型/未知段报 E_CONFIG_ERROR。
 

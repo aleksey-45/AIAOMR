@@ -56,20 +56,12 @@ recognition::ImageProfile v_profile() {
     return profile;
 }
 
-// 与 CLI class=V 的净化参数一致（configs/purify.toml + prepare_purify_options 的 V 覆盖）。
+// 与 CLI class=V 的净化参数一致：类画像（resolve_for_class）从默认配置补 V 默认。
 purify::PurifyOptions v_options() {
-    purify::PurifyOptions options;
-    options.enable_deskew = true;
-    options.min_deskew_deg = 0.5;
-    options.max_deskew_deg = 5.0;
-    options.input_max_side_px = 5120;
-    options.page_max_side_px = 5120;
-    options.stitch_gaps = true;
-    options.clean_video_ui = true;
-    options.system_stitch = true;
-    options.stitch_domain = purify::StitchDomain::kOrderedSequence;
-    options.preserve_input_pages = true;
-    options.detect_systems = true;
+    auto loaded = purify::load_options(aiaomr::common::Json::object());
+    REQUIRE(loaded.ok());
+    purify::PurifyOptions options =
+        purify::resolve_for_class(loaded.take(), recognition::InputClass::kV);
     // 与 --dump 一致：同时验证 mask 随帧同角度旋转并与页同尺寸。
     options.keep_page_mask = true;
     return options;

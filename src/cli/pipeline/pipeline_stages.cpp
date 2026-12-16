@@ -1,6 +1,5 @@
 #include "pipeline_stages.hpp"
 
-#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <span>
@@ -76,39 +75,32 @@ int finish_event(PipelineContext& context, Json data) {
     return kExitCodeOk;
 }
 
-namespace {
-
-// 按输入类应用净化选项的类相关覆盖（V 拼接、P 尺度/去噪/倾斜），并填 source_ids。
-// 纯编排参数装配，不含业务判断。
+// 净化选项装配：类画像/配置由 purify::resolve_for_class 解析，这里只叠加显式 CLI flag 与
+// 来源标识/落盘目录（路径属于 CLI 编排）。
 common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& context,
                                                              recognition::InputClass cls) {
     auto loaded = purify::load_options(context.config);
     if (!loaded) {
         return loaded.error();
     }
-    purify::PurifyOptions options = loaded.take();
+    purify::PurifyOptions options =
+        purify::resolve_for_class(loaded.take(), cls, context.explicit_config);
     const RunOptions& run = context.run;
-    // M4：输入域显式声明来自 CLI（--stitch-domain），不再按文件名/帧数猜。
-    if (run.stitch_domain_arg == "scan") {
-        options.stitch_domain = purify::StitchDomain::kScan;
-    } else if (run.stitch_domain_arg == "video_row") {
-        options.stitch_domain = purify::StitchDomain::kVideoRow;
-    } else {
-        options.stitch_domain = purify::StitchDomain::kOrderedSequence;
+    // --stitch-domain 只在显式给出时覆盖 config（未给时用 config 的 stitch_domain）。
+    if (run.stitch_domain.has_value()) {
+        const std::string& domain = *run.stitch_domain;
+        options.stitch_domain = domain == "scan"        ? purify::StitchDomain::kScan
+                                : domain == "video_row" ? purify::StitchDomain::kVideoRow
+                                                        : purify::StitchDomain::kOrderedSequence;
     }
-    // V 默认走系统带拼接：视频截图有 UI 叠层和部分重叠，整帧 NCC 容易把重叠段拼重。
-    const bool video_default = cls == recognition::InputClass::kV;
-    options.stitch_gaps = run.stitch_gaps || video_default;
-    options.clean_video_ui = run.stitch_gaps || video_default;
-    options.system_stitch = run.stitch_gaps || video_default;
-    // 系统行识别默认开启（PurifyOptions 默认 true，CLI 无关闭开关）；--detect-systems 仅为
-    // 兼容 no-op，--restack 仍隐含 --detect-systems。回滚=revert 默认切换提交，不靠开关。
-    // 行结构由 recognition 的 profile.rows（--rows）声明，purify 内部读取，不从 options 传。
-    options.detect_systems = options.detect_systems || run.detect_systems || run.restack;
+    // 系统行识别默认开启（无关闭 flag/键）；--detect-systems 仅兼容 no-op；--restack 仍隐含。
     options.restack = options.restack || run.restack;
-    // 页面级 mask 只服务 dump/review 证据（UI 叠加、report.coverage），下游层不读；
-    // 默认不产，省每页 1 B/px 的常驻与随缩放/旋转的整页重采样。
+    // 页面级 mask 只服务 dump/review 证据（下游层不读）；默认不产，省每页 1 B/px。
     options.keep_page_mask = run.dump || run.review;
+    if (run.input_max_side_px > 0)
+        options.input_max_side_px = run.input_max_side_px;
+    if (run.page_max_side_px > 0)
+        options.page_max_side_px = run.page_max_side_px;
     // 重排前的原页只在 dump/review 时落盘（不常驻内存），路径与 page_XXX.purified.png 同目录。
     if (options.restack && (dump_page_images(run) || review_png_full(run))) {
         options.original_png_dir =
@@ -117,39 +109,12 @@ common::Result<purify::PurifyOptions> prepare_purify_options(PipelineContext& co
                 : (std::filesystem::path(context.review_root) / run.review_group / context.song)
                       .string();
     }
-    // 输入降采样（input_max_side_px）与输出页上限（page_max_side_px）是两个独立口径。
-    // 类默认是成像参数（P 扫描长页/淡线 8192、V/S 5120）；显式
-    // --input-max-side-px/--page-max-side-px 或 config 同名键优先。
-    if (run.input_max_side_px > 0) {
-        options.input_max_side_px = run.input_max_side_px;
-    }
-    if (run.page_max_side_px > 0) {
-        options.page_max_side_px = run.page_max_side_px;
-    }
-    const int input_side_default = (cls == recognition::InputClass::kP) ? 8192 : 5120;
-    // 输出页物理上限；P 归一化后保持 8192，避免物理 cap 把 staff spacing 再压回 <20。
-    const int page_side_default = (cls == recognition::InputClass::kP) ? 8192 : 5120;
-    if (options.input_max_side_px <= 0) {
-        options.input_max_side_px = input_side_default;
-    }
-    if (options.page_max_side_px <= 0) {
-        options.page_max_side_px = page_side_default;
-    }
-    if (cls == recognition::InputClass::kP) {
-        // P 扫描的谱线很淡；median denoise 会把 1–2px 线抹掉，skeleton 无法检测。
-        options.enable_denoise = false;
-        // 旧 deskew 估角在干净扫描上会把 -0.5° 噪声当倾斜；0.5° 旋转除插值变糊外
-        // 没有实际收益。P 只处理 >2° 的明显倾斜，亚度级交给 skeleton 的线级兜底。
-        options.min_deskew_deg = std::max(options.min_deskew_deg, 2.0);
-    }
     options.source_ids.reserve(context.image_paths.size());
     for (const auto& path : context.image_paths) {
         options.source_ids.push_back(path.filename().string());
     }
     return options;
 }
-
-} // namespace
 
 // recognition + purify：解码、识别、净化，以及两层的 dump/review 与 --until=recognition 早退。
 std::optional<int> run_recognition_purify_stage(PipelineContext& context) {

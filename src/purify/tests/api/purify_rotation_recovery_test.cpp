@@ -53,19 +53,11 @@ recognition::ImageProfile profile_of(recognition::InputClass cls) {
     return profile;
 }
 
-// 与 CLI class=P 的净化参数一致（configs/purify.toml + prepare_purify_options 的 P 覆盖）。
+// 与 CLI class=P 的净化参数一致：类画像（resolve_for_class）从默认配置补 P 默认。
 purify::PurifyOptions p_options() {
-    purify::PurifyOptions options;
-    options.enable_deskew = true;
-    options.min_deskew_deg = 2.0;
-    options.max_deskew_deg = 5.0;
-    options.enable_denoise = false;
-    options.input_max_side_px = 8192;
-    options.page_max_side_px = 8192;
-    options.min_staff_spacing_px = 20.0;
-    options.max_staff_spacing_px = 30.0;
-    options.detect_systems = true;
-    return options;
+    auto loaded = purify::load_options(aiaomr::common::Json::object());
+    REQUIRE(loaded.ok());
+    return purify::resolve_for_class(loaded.take(), recognition::InputClass::kP);
 }
 
 uint8_t border_median(const common::Image& image, int channel) {

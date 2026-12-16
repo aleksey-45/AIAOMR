@@ -113,7 +113,7 @@ struct StageFixture {
     aiaomr::cli::StageTimings timings;
     aiaomr::cli::PipelineContext context;
     StageFixture(bool dump, const fs::path& dump_root)
-        : context(run, config, timings, std::chrono::steady_clock::now()) {
+        : context(run, config, common::Json::object(), timings, std::chrono::steady_clock::now()) {
         run.json = true;
         run.until = "measure";
         run.dump = dump;

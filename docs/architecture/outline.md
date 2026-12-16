@@ -95,6 +95,9 @@ JSON/数值工具；印刷数字 0-9 模板属 skeleton 内部数据（`src/skel
   `detect_systems` 默认开启（`PurifyOptions` 与 CLI 默认 `true`）；`--detect-systems` 仅为兼容
   no-op，不提供 `--no-detect-systems`；`--restack` 显式把页重排成只含乐谱行的新页；回滚=revert
   默认切换提交（见系统行契约 spec §9.1）。
+- P/V/S 类画像（P 关去噪/去斜门默认 2°/预算 8192；V 默认系统带拼接+清 UI+允许缝隙/预算 5120；
+  S 预算 5120）归 purify 的 `resolve_for_class()`；优先级：显式用户配置/CLI flag > 类画像 > 默认。
+  CLI 只传 class 与显式 flag；`--stitch-domain` 可选（未传取 config），`--stitch-gaps` 已删除。
 - 不读音符/TAB 数字、不做 measure 语义；行识别失败只记 warning，不阻断净化。
 - 净化失败保留原图继续，并在 `report.warnings` 记录；不阻断。
 
@@ -313,7 +316,8 @@ aiaomr --version
   staff 节奏推导之外手工构造文档做编码测试。
   用 truth 回归 native writer（见 `docs/spec/gp5_format_notes.md` §10）。
 - 配置文件 `configs/<layer>.toml`（`recognition/purify/skeleton/measure`）；`--config` 可覆盖；未知键报错；
-  recognition 支持 `[recognition] stub_path`（P0-12）。
+  recognition 支持 `[recognition] stub_path`（P0-12）；purify 的 P/V/S 类画像只在层内
+  `resolve_for_class()`（见 purify_spec §5.1），CLI 不再保存第二份类策略。
 - GUI 接入时只读 `--json` 事件与产物路径，不解析 human 输出。
 
 ## 4. 技术栈

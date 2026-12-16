@@ -305,7 +305,8 @@ TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events
 
     SECTION("无 review：只发 run.finished，含 timings_ms 与空 review_errors") {
         StageTimings timings;
-        PipelineContext context(run, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(run, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         int code = -1;
         std::string out;
         {
@@ -333,7 +334,8 @@ TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events
         RunOptions reviewed = run;
         reviewed.review = true;
         StageTimings timings;
-        PipelineContext context(reviewed, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(reviewed, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         context.review_stats.total_ms = 12.5;
         context.review_stats.pages = 2;
         int code = -1;
@@ -364,7 +366,8 @@ TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events
         RunOptions reviewed = run;
         reviewed.review = true;
         StageTimings timings;
-        PipelineContext context(reviewed, config, timings, std::chrono::steady_clock::now());
+        PipelineContext context(reviewed, config, common::Json::object(), timings,
+                                std::chrono::steady_clock::now());
         int code = -1;
         std::string out;
         {
