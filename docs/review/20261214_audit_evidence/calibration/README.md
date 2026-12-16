@@ -3,6 +3,8 @@
 本目录是计划 C3 的**实测证据**（pilot + B6 / 全量扰动续跑；不是验收门）：脚本在
 [`tools/assessment/protocols/`](../../../../tools/assessment/protocols/README.md)，
 自动摘要见 [`pilot_summary.md`](pilot_summary.md)，机器结果见同目录 JSON。
+> 生成结果 JSON（含 `perturbation_full.json` 等）为入库体积考虑**压缩成单行**；阅读请看本文件/摘要，
+> 或用 `jq`/`tools/assessment/protocols/report.py` 解析，重跑脚本可再生成；不要手改这些 JSON。
 
 before pilot（§0–§8）只读生产代码/阈值：**未改 C++、未改 `assessment/thresholds.toml`、未改默认判定**，
 不跑真实网络，输入只由 `assessment/` 原图派生到 `build/tmp/c3/pilot/`（原图不改、不合成页）。

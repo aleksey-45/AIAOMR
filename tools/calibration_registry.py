@@ -2033,7 +2033,9 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def dump_json(data: dict[str, Any]) -> str:
-    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    # Generated artifact: keep it single-line so registry diffs do not dominate
+    # line counts; docs/spec/calibration_registry.md is the human-readable view.
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
 def inventory_summary(inventory: dict[str, Any]) -> str:
