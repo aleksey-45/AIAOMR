@@ -97,6 +97,15 @@ M3 收尾（大文件拆分/config/性能回归）→ M4 writers 端到端 → M
 
 架构/接口冲突、语料缺失、需真实 key 或改 outline/survey 时停下报告。
 
+### 2.6 阈值/px/救援/校准纪律（强制）
+
+详见 [docs/architecture/threshold_policy.md](docs/architecture/threshold_policy.md)。摘要：
+
+- **决策阈值禁用绝对 px / luma / chroma**：用 `deg`、页宽高比例、线距/系统高度、模板尺度、噪声底或相对对比度；`px` 只限坐标/索引/连通性/插值/抗锯齿等机械量，命名 `*Px` 并注释“为什么不参与判定”。存量 px 阈值只减不增。
+- 禁止从当前失败样本取中值/常数（如 `250px`）；新阈值必须有尺度无关推导或 C4 `measured` 分布；C3 只作回归，C1 holdout 独立；补 scale/DPI/noise/contrast/rotate 网格，不得只验失败条件。
+- 不新增散落 rescue/override：进单一 decision table，带 `rule_id`/独立证据/预算/命中；零贡献合并删除；删有命中规则前先 disable-all 消融 + 替代 + holdout 证据；不得为净删降低准确率。
+- 任务描述和报告必须列：每个新增/修改阈值的 rule_id、值、单位、推导/分布、C4 状态、px 例外、验证覆盖与未验证项、生产净行数；C4 `--strict-evidence` 作为证据准入，inventory 不得冒充 calibration。
+
 ## 3. 代码规范
 
 ### 3.1 目录与分层

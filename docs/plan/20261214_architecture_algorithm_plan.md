@@ -434,3 +434,12 @@
 - **结果**：hanabi `rotate_p2deg` F1 **.3242→1.000**、73→69 measures、7 gate fail→0；`rotate_m2deg` F1 **.3967→.5155**、74→67 measures，仍 fail（残余：旋转救回发生在 clean 之后，m2 顶黑条斜切把 printed 67/45 顶部切掉→header 吃首小节；根治需 raw 先去斜再 clean，另立 TODO）。baseline 5 单元与 `wave22_run` 逐字节相同（仅 purify duration）；C3 12 条件 11 同 + hanabi rotate_p2deg 预期变化；P 旋转 6/6 exit0/F1 1.0；另 da_shi ±2° 抽查 exit0。
 - **净变化/验证**：7 files **+341/−51**；生产 +183/−3（**+180**，C3 修复成本）；tests +97；docs +13；**B6-2 以来生产非测试累计 +184**（C3 修复成本持续抵消前面的净删）。C++ common 20、CLI 75、measure 146、skeleton 89、writers 83、purify **119**、recognition 50；pytest 470 passed/5 skipped；health 6/6；default+strict check_layers、format/config/spec/registry/diff-check 全绿；registry **443 规则**、constexpr 287/273、sample refs 136。总 diff 自 P0 +39,638/−8,996。
 - **C3 状态/残余**：dev 全失败簇已修复；**仅剩 V rotate_m2deg 内容读数 .5155 / 67 measures**（raw-deskew-before-clean TODO）；未在全部修复后重跑 109 全量；C1 GP5 holdout 仍缺；`stay_with_me` E_WRITE、da_shi audit 观测未变。下一步：raw-deskew-before-clean（m2）或 C4 measured/C1；生产净删需另找删减（当前修复成本 > 结构净删）。
+
+## 附录 AA：阈值/px/救援/校准纪律（2026-12-16 起强制）
+
+用户指出 `kSolidRunMinPx=250` 这类绝对样本阈值不能接受，并要求禁止 px 阈值；已写入纪律而非只修一个数：
+
+- **[AGENTS.md](../../AGENTS.md) §2.6**：决策阈值禁用绝对 `px`/`luma`/`chroma`；用 `deg`/页宽高比例/线距/模板尺度/噪声底/相对对比；`px` 仅坐标/索引/连通性/插值/抗锯齿等机械量并命名 `*Px` 说明；存量只减不增，禁止从失败样本取中值；禁止新增散落 rescue/override；删有命中规则前先 disable-all 消融+替代+holdout；任务报告必须列新增阈值/单位/推导/C4/验证/未验证/生产净行数。
+- **[docs/architecture/threshold_policy.md](../../docs/architecture/threshold_policy.md)**：完整硬规则、允许/禁止清单、任务模板与待办；C3 降为 dev/回归，C1 holdout 独立；C4 `--strict-evidence` 为准入门；inventory ≠ calibration。
+- **任务板**：`PX-1`（禁 px/luma/chroma 门禁 + 21 条 legacy 清单 + 250/1px/±1px/5×5/top-64 迁移与多尺度 tests）、`RESCUE-1`（8 条保留规则 + 未 trace guard 的 disable-all 消融、keep/fold/delete，先量化后删/并入主 decision table）、`CAL-1`（C4 strict/measured/owner、C1 GP5 holdout 采集规格、V rotate×scale/P rotate×scale/V noise×scale 网格）。三者按 PX-1 → RESCUE-1/CAL-1 并行推进，先于更多 C3 修补；`deadcode-sweep` 完成后开工。
+- **当前违规已知**：`kSolidRunMinPx=250`（V 黑边）、`luma<128/220` 与 2px grow、tint 的 `p25>=4`/`kMinChroma 8`/`kStrongChroma 60`/`kMinBright 120`/`4096`/5×5、band_spacing `±1px`/`1.6×`/`1.25×`、rest `1px`、C3-noise 5×5、head `top-64`（原有）；C4 21 条 `unit=px` 为 legacy；这些是 PX-1 的输入，未修复前不得宣称为“已去样本化/已校准”。

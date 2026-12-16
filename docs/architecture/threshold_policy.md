@@ -1,0 +1,45 @@
+# 阈值、px、救援与校准纪律（强制）
+
+状态：2026-12-16 起生效；适用于 `src/`、`include/`、`tools/`、测试、C3/C4 与任务验收。
+背景：C3 修复中出现 `kSolidRunMinPx=250` 这类“从当前失败样本两侧取中值”的绝对 px 阈值；它能通过当前条件，但不具尺度不变性。同类问题还包括绝对 luma/chroma、`1px` 余量、固定 `5x5` 核、固定 top-64 候选上限等。
+
+## 1. 阈值与单位
+
+- **决策阈值禁止绝对 px**：不得用 `px` 作为接受/拒绝/预算/救援门限；必须用 `deg`（谱线间距）、页宽/页高比例、线距/系统高度、模板尺度、噪声底或相对对比度。
+- **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
+- **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
+- **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
+- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 21 条 `unit=px` 等）：只减不增，逐项迁移/删除；新增必须由 C4/checker 拒绝或带 owner/到期日显式豁免。
+- 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
+
+## 2. 救援 / override
+
+- 不新增散落 rescue/override if 链；判定必须收敛到**单一 decision table**：`rule_id`、独立证据、`score/threshold/accepted/reason`、预算、trace 命中。
+- 每条 rescue/override 必须有独立贡献；零命中、与其它规则 co-pass、仅 trace-only 的合并或删除（B6-2 已删 10 条）；保留项必须有 attempts/hits/accepted 与 holdout/扰动证据。
+- **删除有命中的规则前**：先做 disable-all 消融，列出会丢失的 accepted/门；必须有替代（并入主判定/placement/shape 模型或新主模型）与 C1/C3 证据。不得为了净行数直接删 3564 次 accepted 的 offstaff、929 次 accepted 的 extra_hook 等。
+- `override` 优先并入主 placement/shape 检查（B1 head/rest 已把决策集中；名字保留只为 trace/C4 兼容）；不得保留“第二份判定逻辑”。
+
+## 3. 证据与验收
+
+- **C3 是 dev/回归集，不是泛化证明**；C3 通过不得到“已解决”。C1 的真实 GP5 holdout（P≥2/V≥1/S≥1）是改变默认判定/删样本补丁的前置。
+- 新阈值/改动必须补相关网格：`scale 0.7/1.4/2.0`、DPI/截图、noise/contrast/JPEG、旋转×scale；至少 baseline 5 单元 + C3 12 代表 + 新条件的 before/after。不能只验失败的那个条件。
+- C4：新规则必须有 `unit`、来源推导/observed 分布、owner、selection_method；`calibrated` 只能用于有 `measured` 分布者；`--strict-evidence` 纳入 health/准入门；C4 的 inventory 不得冒充 calibration。
+- 任务报告必须列：**新增/修改的每个阈值（rule_id/值/单位/推导或分布/是否 legacy）、C4 状态、禁 px 例外、验证覆盖与未验证项、生产净行数**。
+- 生产净删只来自删除重复/死代码/无证据规则；**不得以降低准确率、删除有命中规则或放宽/收紧阈值来换净删**。
+
+## 4. 任务模板（写入任务描述）
+
+```
+阈值/证据要求：
+- 新增/修改阈值：rule_id / value / unit / 推导或分布 / C4 状态 / owner；
+- px：0 个（或逐条列出机械量 + 为什么不是阈值 + C4 豁免）；
+- rescue/override：keep/merge/delete 表 + attempts/hits/独立贡献；
+- 验证：baseline5、C3 12 代表、相关 scale×rotate/DPI/noise/contrast 网格、C1 holdout（若改默认）；
+- 报告：列出新常数、C4 状态、未验证项、生产净 diff；不得用单一 C3 条件通过作为完成。
+```
+
+## 5. 当前待办（任务板）
+
+- **PX-1**：新增 px 阈值门禁（checker/C4 `unit=px` legacy 清单）；迁移 C3 新增的 `250px`、`1px`、`±1px`、固定核/绝对 luma 等，补多尺度测试。
+- **RESCUE-1**：8 条保留 rescue/override + 未 trace guard 的 disable-all 消融；keep/fold/delete 表；先消融，再替换/删除有命中项。
+- **CAL-1**：C4 `--strict-evidence` 入 health；新阈值 measured 分布/owner；C1 holdout/多尺度证据；C3 只作回归。
