@@ -176,10 +176,14 @@ frames → order → dedupe → stitch → crop → page(s)
 - 倾斜救回（V）：系统带检测依赖行投影（单行暗像素 ≥0.6×页宽）；整帧倾斜时首轮
   `stitch_systems` 无页。若 `enable_deskew=true`，按帧用 §4.4 同一多阈值梯度
   `215/205/190/170/150` 估倾斜候选，取首个 `|skew| ≤ max_deskew_deg` 的候选把帧与 mask
-  同角度转正（mask 最近邻、画布外 0=无证据），再重试系统带拼接；重试产出页即采用并记
-  `system_stitch_deskew_rescue`（message 带逐帧角度）。无候选/全部超上限/关闭去斜或重试
-  仍无页时保持原整帧回退（`system_stitch_fallback`）。正常可拼接输入首轮即有页，不进入
-  救回，输出逐字节不变。
+  同角度转正（mask 最近邻、画布外 0=无证据），再重试系统带拼接；转正前先剥掉帧内
+  **触边且含 ≥250px 实心暗游程**的暗色伪影（旋转外露边的深色填边/标题条/播放器底栏；
+  乐谱线/符干/小节线只有 2–3px 厚，倾斜后同行/同列游程 ≤~120px，且谱面可能紧贴帧顶，
+  不按“触边”一刀切）。不剥时黑楔在页面左/右缘被小节切分当成内容（多出 ~80px 尾格、
+  首格被并、cell 索引整体错位）。重试产出页即采用并记 `system_stitch_deskew_rescue`
+  （message 带逐帧角度与剥离像素数）。无候选/全部超上限/关闭去斜或重试仍无页时保持原
+  整帧回退（`system_stitch_fallback`）。正常可拼接输入首轮即有页，不进入救回，输出逐字节
+  不变。
 - **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），
   `purify` 不做内容重排；`assessment` 的 `manifest.images` 数组顺序即该契约，测试单元用
   `frame_order: "top_to_bottom"` 显式声明。顺序错了应报错/记 warning，而不是猜。
@@ -249,11 +253,16 @@ segments → dedupe → stitch → crop → page
   不进入救回分支、输出不变。救回只改“先转正再量尺度”，不改任一阈值数值。
 - 系统带拼接救回（V，`video/stitch_plan.cpp`）：`system_stitch=true` 首轮无页且
   `enable_deskew=true` 时，逐帧用同一阈值梯 `215/205/190/170/150` 估倾斜候选；对每帧取
-  首个 `|skew| ≤ max_deskew_deg` 的候选，用 `rotate_to_level`/`rotate_mask_to_level` 把帧与
-  mask 转正后重试系统带拼接；至少转了一帧且重试产出页即采用并记
-  `system_stitch_deskew_rescue`。`min_deskew_deg` 不挡救回，`max_deskew_deg` 仍生效；
-  无候选/关闭去斜/全部超上限/重试仍无页时不改变原整帧回退与告警。正常可拼接输入不进入
-  该分支，输出不变；救回会改变页尺寸/坐标（几何扰动条件），不做像素坐标级 truth 对拍。
+  首个 `|skew| ≤ max_deskew_deg` 的候选，先调 `strip_border_dark_artifacts`（`video/
+  frame_cleanup.cpp`：从帧边界洪水填充 luma<128 的暗连通域，仅当该域含 ≥250px 的水平或
+  竖直实心暗游程才抹白并同步 mask，再沿 luma<220 的抗锯齿边外扩 2px），再用
+  `rotate_to_level`/`rotate_mask_to_level` 把帧与 mask 转正后重试系统带拼接；至少转了一帧
+  且重试产出页即采用并记 `system_stitch_deskew_rescue`。`min_deskew_deg` 不挡救回，
+  `max_deskew_deg` 仍生效；无候选/关闭去斜/全部超上限/重试仍无页时不改变原整帧回退与告警。
+  正常可拼接输入不进入该分支，输出不变；救回会改变页尺寸/坐标（几何扰动条件），不做像素
+  坐标级 truth 对拍。已知限制：救回发生在 `clean_frame_ui` 之后，m2 方向倾斜时整行
+  `edge_ui_bounds` 顶切会切掉抬起侧（左）printed 小节号顶部（page2/3 首行），使 header 吃掉
+  首小节；根治需“raw 帧先去斜再 clean”，列为后续 TODO（不在本轮扩大改动）。
 
 ### 4.5 ui_mask
 
@@ -353,7 +362,7 @@ segments → dedupe → stitch → crop → page
 | `frame_order_ambiguous` | warning；按原顺序 |
 | `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
 | `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
-| `system_stitch_deskew_rescue` | warning；倾斜 V 帧系统带拼接首轮失败，逐帧去斜后重试成功（message 带帧号/角度） |
+| `system_stitch_deskew_rescue` | warning；倾斜 V 帧系统带拼接首轮失败，剥离触边实心暗伪影后逐帧去斜重试成功（message 带帧号/角度/剥离像素数） |
 | `row_mode_packed` | 汇总 warning；行模式输出页/行统计（含每页 adaptive cut） |
 | `row_partial_dropped` | warning；帧顶/底切半的行先丢弃，记录来源帧/位置（跨帧上下合并是后续任务） |
 | `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |

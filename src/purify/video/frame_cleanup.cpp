@@ -224,6 +224,173 @@ common::Rect edge_ui_bounds(const common::Image& image) {
     return common::Rect{0, top, image.width, bottom - top};
 }
 
+// 去斜救回专用：剥掉与帧边界连通的实心暗色伪影（旋转外露边的深色填边、标题条、播放器底栏）。
+// 倾斜帧里这些区域是斜的/楔形的，不满足内容框“整列 >50% 暗”的边带判据而残留在帧内；
+// 转正后它们变成页面左/右缘的假墨迹，被小节切分当成内容（尾格/并格）并打乱 printed 号。
+// 伪影是实心厚块：横/竖连续暗游程 >=250px（实测填边/标题/底栏 442–738px）；乐谱线、符干、
+// 小节线只有 2–3px 厚，倾斜后同行/同列游程 <=~120px（本批 8 帧实测 121/101），且谱面墨迹
+// 有时紧贴帧顶（page2 首行系统），所以只剥“与边界连通且含实心长游程”的连通域，不能把所有
+// 触边暗区都当伪影。暗区取 luma<128（实测填边/黑条为 0–30），再沿 luma<220 的抗锯齿
+// 渐变边外扩 2 px，避免浅色残边再次撑大内容框。
+int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
+    if (image.empty()) {
+        return 0;
+    }
+    const int width = image.width;
+    const int height = image.height;
+    const std::size_t total = static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    const auto luma_at = [&image](int x, int y) {
+        return common::luma_rgb(image.pixel(x, y), image.channels);
+    };
+    std::vector<uint8_t> dark(total, 0);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            dark[static_cast<std::size_t>(y) * width + x] =
+                luma_at(x, y) < 128 ? uint8_t{1} : uint8_t{0};
+        }
+    }
+    constexpr int kSolidRunMinPx = 250;
+    std::vector<uint8_t> solid(total, 0);
+    for (int y = 0; y < height; ++y) {
+        int run = 0;
+        for (int x = 0; x <= width; ++x) {
+            const bool is_dark = x < width && dark[static_cast<std::size_t>(y) * width + x] != 0;
+            if (is_dark) {
+                ++run;
+                continue;
+            }
+            if (run >= kSolidRunMinPx) {
+                for (int k = x - run; k < x; ++k) {
+                    solid[static_cast<std::size_t>(y) * width + k] = 1;
+                }
+            }
+            run = 0;
+        }
+    }
+    for (int x = 0; x < width; ++x) {
+        int run = 0;
+        for (int y = 0; y <= height; ++y) {
+            const bool is_dark = y < height && dark[static_cast<std::size_t>(y) * width + x] != 0;
+            if (is_dark) {
+                ++run;
+                continue;
+            }
+            if (run >= kSolidRunMinPx) {
+                for (int k = y - run; k < y; ++k) {
+                    solid[static_cast<std::size_t>(k) * width + x] = 1;
+                }
+            }
+            run = 0;
+        }
+    }
+    std::vector<uint8_t> strip(total, 0);
+    std::vector<uint8_t> visited(total, 0);
+    std::vector<int> stack;
+    std::vector<int> component;
+    const auto push_dark = [&](int x, int y) {
+        if (x < 0 || y < 0 || x >= width || y >= height) {
+            return;
+        }
+        const std::size_t offset = static_cast<std::size_t>(y) * width + x;
+        if (visited[offset] != 0 || dark[offset] == 0) {
+            return;
+        }
+        visited[offset] = 1;
+        stack.push_back(static_cast<int>(offset));
+    };
+    const auto flood_from = [&](int sx, int sy) {
+        stack.clear();
+        component.clear();
+        push_dark(sx, sy);
+        bool has_solid_run = false;
+        while (!stack.empty()) {
+            const int offset = stack.back();
+            stack.pop_back();
+            component.push_back(offset);
+            if (solid[static_cast<std::size_t>(offset)] != 0) {
+                has_solid_run = true;
+            }
+            const int x = offset % width;
+            const int y = offset / width;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    if (dx != 0 || dy != 0) {
+                        push_dark(x + dx, y + dy);
+                    }
+                }
+            }
+        }
+        if (has_solid_run) {
+            for (const int offset : component) {
+                strip[static_cast<std::size_t>(offset)] = 1;
+            }
+        }
+    };
+    for (int x = 0; x < width; ++x) {
+        flood_from(x, 0);
+        flood_from(x, height - 1);
+    }
+    for (int y = 0; y < height; ++y) {
+        flood_from(0, y);
+        flood_from(width - 1, y);
+    }
+    for (int pass = 0; pass < 2; ++pass) {
+        std::vector<int> grown;
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                const std::size_t offset = static_cast<std::size_t>(y) * width + x;
+                if (strip[offset] != 0 || luma_at(x, y) >= 220) {
+                    continue;
+                }
+                bool touches = false;
+                for (int dy = -1; dy <= 1 && !touches; ++dy) {
+                    for (int dx = -1; dx <= 1; ++dx) {
+                        if (dx == 0 && dy == 0) {
+                            continue;
+                        }
+                        const int nx = x + dx;
+                        const int ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+                            continue;
+                        }
+                        if (strip[static_cast<std::size_t>(ny) * width + nx] != 0) {
+                            touches = true;
+                            break;
+                        }
+                    }
+                }
+                if (touches) {
+                    grown.push_back(static_cast<int>(offset));
+                }
+            }
+        }
+        if (grown.empty()) {
+            break;
+        }
+        for (const int offset : grown) {
+            strip[static_cast<std::size_t>(offset)] = 1;
+        }
+    }
+    int whitened = 0;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            if (strip[static_cast<std::size_t>(y) * width + x] == 0) {
+                continue;
+            }
+            uint8_t* pixel = image.pixel(x, y);
+            for (int channel = 0; channel < image.channels; ++channel) {
+                pixel[channel] = 255;
+            }
+            if (mask != nullptr && !mask->empty() && mask->width == width &&
+                mask->height == height) {
+                mask->bits[mask->index(x, y)] = 1;
+            }
+            ++whitened;
+        }
+    }
+    return whitened;
+}
+
 UiProfile detect_ui_profile(const common::Image& image) {
     UiProfile profile;
     profile.row_ui.assign(static_cast<std::size_t>(image.height), 0);

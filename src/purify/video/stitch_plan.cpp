@@ -61,14 +61,18 @@ std::optional<DeskewAttempt> deskew_frames_for_stitch(std::span<const common::Im
     attempt.images.reserve(images.size());
     attempt.masks.reserve(images.size());
     for (std::size_t index = 0; index < images.size(); ++index) {
-        const Mask input_mask = index < masks.size() ? masks[index] : Mask{};
+        Mask input_mask = index < masks.size() ? masks[index] : Mask{};
         const double angle = angles[index];
         if (std::fabs(angle) < 1e-6) {
             attempt.images.push_back(images[index]);
-            attempt.masks.push_back(input_mask);
+            attempt.masks.push_back(std::move(input_mask));
             continue;
         }
-        auto rotated = rotate_to_level(images[index], angle);
+        // 旋转外露边的深色填边/标题残条/底栏在倾斜帧上躲过内容框的边带判据，转正后会落到
+        // 页面左/右缘被小节切分当成内容（尾格/并格）；先在帧坐标剥掉与边界连通的暗区。
+        common::Image prepared = images[index];
+        const int stripped = strip_border_dark_artifacts(prepared, &input_mask);
+        auto rotated = rotate_to_level(prepared, angle);
         if (!rotated) {
             return std::nullopt;
         }
@@ -83,6 +87,9 @@ std::optional<DeskewAttempt> deskew_frames_for_stitch(std::span<const common::Im
             attempt.summary += ", ";
         }
         attempt.summary += "frame " + std::to_string(index) + "=" + std::to_string(angle) + "deg";
+        if (stripped > 0) {
+            attempt.summary += "(stripped " + std::to_string(stripped) + "px)";
+        }
     }
     return attempt;
 }

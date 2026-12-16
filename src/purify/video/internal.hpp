@@ -31,6 +31,12 @@ common::Rect ink_bounds(const common::Image& image, int margin);
 // 视频截图常见顶部标题栏/底部播放器：整行暗比例 >0.3 的连续边带范围；无则空矩形。
 common::Rect edge_ui_bounds(const common::Image& image);
 
+// 去斜救回专用：剥掉与帧边界连通的暗色伪影（旋转外露边的深色填边、标题残条、播放器底栏）。
+// 这些区域在倾斜帧上不满足“整列 >50% 暗”的边带判据而残留在内容框内，转正后落到页面
+// 左/右缘变成假墨迹；清理后的帧在墨迹外留有 margin，谱面墨迹不接触帧边界，故可按
+// “与边界连通”区分伪影与乐谱。image 就地抹白，mask 同尺寸时同步标记无证据；返回抹白像素数。
+int strip_border_dark_artifacts(common::Image& image, Mask* mask);
+
 // UI profile（旧 Python class5.ui_profile 的思路）：整行暗均值条（标题/状态/播放器条）+
 // 彩色 overlay 只作“无证据”UI，不属于音乐内容；仅用于 ROI 内抹白/掩码，不裁穿音乐行。
 struct UiProfile {
