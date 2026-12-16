@@ -27,9 +27,7 @@ common::Json warning_json(const Warning& warning) {
 } // namespace aiaomr::measure::detail
 
 namespace aiaomr::measure {
-namespace {
-
-} // namespace
+namespace {} // namespace
 
 common::Json to_json(const MeasureData& data) {
     common::Json json;
@@ -96,7 +94,8 @@ common::Json to_json(const MeasureResult& result) {
     common::Json json;
     json["schema_version"] = 2;
     json["layer"] = "measure";
-    const detail::ResultSummary summary = detail::summarize(result);
+    // A2 汇总单源：measure.json 与 CLI measure.done 共用 measure::summarize 的 TAB 口径。
+    const MeasureSummary summary = summarize(result);
     json["summary"] = common::Json{{"cells", summary.cells},
                                    {"columns", summary.columns},
                                    {"notes", summary.notes},
@@ -119,6 +118,11 @@ common::Json to_json(const MeasureResult& result) {
         measures.push_back(to_json(*data));
     }
     json["measures"] = std::move(measures);
+    // A2：整格/子步骤失败不静默丢；仅在非空时输出，旧版无失败文件字节不变。
+    common::Json failures = cell_failures_json(result);
+    if (!failures.empty()) {
+        json["cell_failures"] = std::move(failures);
+    }
     return json;
 }
 

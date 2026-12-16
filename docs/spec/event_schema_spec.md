@@ -154,6 +154,7 @@
 | `failures` | 是 | int | measure 读格失败数（rests/audit 失败只进 warning，不计入此处） |
 | `audit_skipped` | 是 | bool | 未带 `--dump`/`--review` 时为 true（不跑 audit） |
 | `audit_warnings` | 是 | int | 各 cell audit warnings 条数之和 |
+| `cell_failures` | 否 | array | 仅存在失败时出现；元素 `{index,stage,code,message}`（stage=`measure|rests|audit`）；无失败时**不输出**，旧事件形状不变 |
 
 ### `write.started`
 
@@ -212,6 +213,7 @@
 | `failures` | 条件 | int | `until=measure`：同 `measure.done.failures` |
 | `audit_skipped` | 条件 | bool | `until=measure`：同 `measure.done.audit_skipped` |
 | `audit_warnings` | 条件 | int | `until=measure`：同 `measure.done.audit_warnings` |
+| `cell_failures` | 条件 | array | `until=measure` 且非空时：同 `measure.done.cell_failures` |
 | `measure_cell_ms` | 条件 | object | 仅 `until=measure`：`{count, mean, p50, p95, max}` 逐格读图耗时；**易变** |
 | `out` | 条件 | string | `until=write`：同 `write.done.out` |
 | `bytes` | 条件 | int | `until=write`：同 `write.done.bytes` |

@@ -1,7 +1,8 @@
 #pragma once
 
-// CLI 内部：按显示格并行的小工具。只用于格与格之间没有共享可变状态、且结果能按 index
-// 回填的阶段（staff、measure）；保证输出顺序与串行路径一致。
+// measure 层内部：按显示格并行的小工具（A2 把 CLI 私有并行编排下沉到层内）。
+// 只用于格与格之间没有共享可变状态、且结果能按 index 回填的阶段（staff、measure）；
+// 保证输出顺序与串行路径一致。AIAOMR_THREADS=1 可退回串行做 A/B 与复现。
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -13,12 +14,9 @@
 #include <thread>
 #include <vector>
 
-namespace aiaomr::cli {
+namespace aiaomr::measure::detail {
 
 // 线程数上限 8：格数通常 3–200，再多的 worker 只会和 OpenCV 内部线程抢核。
-// 线程数上限默认 min(8, 逻辑核)：实测 12/16 线程在这个负载上不再变快（OpenCV 内部线程
-// 与内存带宽成为瓶颈），反而在 V 单元上更慢。AIAOMR_THREADS 可覆盖（=1 强制串行，
-// 便于 A/B 与复现；上限仍是逻辑核数）。
 inline unsigned cell_thread_count(std::size_t cells) {
     const unsigned hardware = std::max(1u, std::thread::hardware_concurrency());
     unsigned threads = std::min(hardware, 8u);
@@ -67,4 +65,4 @@ template <typename Body> void parallel_for_cells(std::size_t cells, Body&& body)
     }
 }
 
-} // namespace aiaomr::cli
+} // namespace aiaomr::measure::detail

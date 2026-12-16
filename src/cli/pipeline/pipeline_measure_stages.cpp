@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
-#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -14,10 +13,8 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
-#include "cell_failure.hpp"
 #include "../core/events.hpp"
 #include "measure_cells.hpp"
-#include "parallel_cells.hpp"
 #include "../review/review_index.hpp"
 #include "../review/review_page.hpp"
 #include "staff_stage.hpp"
@@ -30,37 +27,6 @@ using common::ErrorCode;
 using common::Json;
 
 namespace {
-
-// measure 层逐格结果的汇总计数；口径与 measure.json 的 summary 一致（事件/退出码用）。
-struct MeasureCounts {
-    int cells{0};
-    int columns{0};
-    int notes{0};
-    int abstained{0};
-    int rests{0};
-};
-
-MeasureCounts count_measures(const measure::MeasureResult& result) {
-    MeasureCounts counts;
-    // cells 是唯一真源：逐格汇总 TAB 与休止，不再按三个并行 vector 分别口径。
-    for (const measure::MeasureCell& cell : result.cells) {
-        if (cell.measure.has_value()) {
-            const measure::MeasureData& data = *cell.measure;
-            ++counts.cells;
-            counts.columns += static_cast<int>(data.columns.size());
-            for (const measure::TabColumn& column : data.columns) {
-                counts.notes += static_cast<int>(column.notes.size());
-            }
-            if (data.abstain.has_value()) {
-                ++counts.abstained;
-            }
-        }
-        if (cell.rests.has_value()) {
-            counts.rests += static_cast<int>(cell.rests->rests.size());
-        }
-    }
-    return counts;
-}
 
 // staff 汇总：map 在 measure 循环前就要用，这里只合并“计数 + timings”两趟遍历。
 struct StaffAggregate {
@@ -88,22 +54,12 @@ StaffAggregate aggregate_staff(const std::vector<measure::StaffSymbols>& symbols
     return aggregate;
 }
 
-const measure::StaffSymbols* find_symbols(const PipelineContext& context, int index) {
-    const auto found = context.staff_by_index.find(index);
-    return found == context.staff_by_index.end() ? nullptr : found->second;
-}
-
 // measure.done 与 run.finished 共用同一份摘要，避免手工同步漏字段。
-Json measure_summary(const MeasureCounts& counts, int failures, int audit_warnings,
-                     bool audit_skipped) {
-    return Json{{"cells", counts.cells},
-                {"columns", counts.columns},
-                {"notes", counts.notes},
-                {"rests", counts.rests},
-                {"abstained", counts.abstained},
-                {"failures", failures},
-                {"audit_skipped", audit_skipped},
-                {"audit_warnings", audit_warnings}};
+Json measure_summary(const measure::MeasureSummary& counts, bool audit_skipped) {
+    return Json{{"cells", counts.cells},          {"columns", counts.columns},
+                {"notes", counts.notes},          {"rests", counts.rests},
+                {"abstained", counts.abstained},  {"failures", counts.failures},
+                {"audit_skipped", audit_skipped}, {"audit_warnings", counts.audit_warnings}};
 }
 
 } // namespace
@@ -117,6 +73,9 @@ std::optional<int> run_staff_stage(PipelineContext& context) {
         ScopedTimer staff_timer(context.timings, "staff");
         StaffStageResult staff_stage = read_staff_stage(skeleton);
         staff_timer.stop();
+        if (staff_stage.error.has_value()) {
+            return fail(*staff_stage.error, run.json);
+        }
         context.staff_symbols = std::move(staff_stage.symbols);
         for (const measure::StaffSymbols& symbols : context.staff_symbols) {
             context.staff_by_index[symbols.index] = &symbols;
@@ -231,70 +190,53 @@ int run_measure_stage(PipelineContext& context) {
     }
     measure::RestOptions rest_options = rest_options_result.take();
     emit_event(run.json, "measure.started", Json{{"cells", skeleton.measures.size()}});
-    measure::MeasureResult measure_result;
-    measure_result.cells.reserve(skeleton.measures.size());
+    // A2：多小节休止/无 TAB/audit 调度/整格失败占位都在 measure::read_measure_cells；
+    // 逐格并行（AIAOMR_THREADS=1 可退回串行做 A/B）与按 crop 顺序回填由层内保证。
+    measure::MeasureCellsOptions cells_options;
+    cells_options.read = measure_options;
+    cells_options.rests = rest_options;
     // 残差墨迹覆盖审计（运行时自检）：只报告，不参与识别；供 dump/review/assessment 观测。
-    const measure::AuditOptions audit_options;
-    std::vector<int> failed_cells;
-    failed_cells.reserve(skeleton.measures.size());
-    // 逐格耗时用于判断 measure 是“格子多”还是“单格贵”；只统计真正读图的格子。
-    std::vector<double> cell_ms;
-    cell_ms.reserve(skeleton.measures.size());
-    // 逐格读图（read_measure → read_rests → audit）在格子之间没有共享可变状态，按格并行
-    // （parallel_cells.hpp；AIAOMR_THREADS=1 可退回串行做 A/B）；结果按 crop 顺序回填，
-    // 保证 measure.json/事件与串行路径逐字节一致。
-    const std::size_t cell_count = skeleton.measures.size();
-    std::vector<MeasureCellOutcome> outcomes(cell_count);
+    cells_options.audit = measure::AuditOptions{};
+    cells_options.run_audit = run.dump || run.review;
     ScopedTimer measure_timer(context.timings, "measure");
-    parallel_for_cells(cell_count, [&](std::size_t index) {
-        const skeleton::MeasureCrop& crop = skeleton.measures[index];
-        outcomes[index] = read_measure_cell(crop, skeleton.meta.string_count, measure_options,
-                                            rest_options, audit_options, run.dump || run.review,
-                                            find_symbols(context, crop.index));
-    });
+    auto cells_result = read_measure_stage_cells(skeleton, cells_options, context.staff_symbols);
     measure_timer.stop();
-    // 按格序串行回填：失败诊断（stderr）、cell_ms 与 measure.json 的 cell 顺序都与旧路径一致。
+    if (!cells_result) {
+        return fail(cells_result.error(), run.json);
+    }
+    measure::MeasureResult measure_result = cells_result.take();
+    // 逐格耗时只统计真正读图的格子（旧口径）；总和用于判断 measure 是“格子多”还是“单格贵”。
     double rests_total_ms = 0.0;
     double audit_total_ms = 0.0;
-    for (std::size_t index = 0; index < cell_count; ++index) {
-        MeasureCellOutcome& outcome = outcomes[index];
-        const int cell_index = skeleton.measures[index].index;
-        rests_total_ms += outcome.rests_ms;
-        audit_total_ms += outcome.audit_ms;
-        if (outcome.read_attempted) {
-            cell_ms.push_back(outcome.read_ms);
+    std::vector<double> cell_ms;
+    cell_ms.reserve(measure_result.cells.size());
+    for (const measure::MeasureCell& cell : measure_result.cells) {
+        rests_total_ms += cell.rests_ms;
+        audit_total_ms += cell.audit_ms;
+        if (cell.read_attempted) {
+            cell_ms.push_back(cell.read_ms);
         }
-        if (outcome.measure_error.has_value()) {
-            failed_cells.push_back(cell_index);
-            // measure 读失败按现有契约不产生 cell（也不写 warning，保持 measure.json 字节）。
-            report_cell_failure(nullptr, "", "measure", cell_index, *outcome.measure_error);
-            continue;
-        }
-        if (outcome.rests_error.has_value()) {
-            report_cell_failure(&outcome.cell.rests->warnings, "rest_failed", "rests", cell_index,
-                                *outcome.rests_error);
-        }
-        if (outcome.audit_error.has_value()) {
-            report_cell_failure(&outcome.cell.audit->warnings, "audit_failed", "audit", cell_index,
-                                *outcome.audit_error);
-        }
-        measure_result.cells.push_back(std::move(outcome.cell));
     }
     context.timings.add("measure_rests_sum", rests_total_ms);
     context.timings.add("measure_audit_sum", audit_total_ms);
-    if (measure_result.cells.empty()) {
-        return fail(
-            common::make_error(ErrorCode::kMeasureFailed, "measure: no measure could be read"),
-            run.json);
-    }
-    const MeasureCounts counts = count_measures(measure_result);
-    int audit_warnings = 0;
-    for (const measure::MeasureCell& cell : measure_result.cells) {
-        if (!cell.audit.has_value()) {
-            continue;
+    // A2 汇总单源：成功产出 TAB 数据的格数=0 即旧“没有任何格可读”（失败占位不算成功格）。
+    const measure::MeasureSummary counts = measure::summarize(measure_result);
+    if (counts.cells == 0) {
+        // A2：全格失败时 run.failed 不能只有通用文案；把逐格失败项/原因拼进 message
+        // （stderr 已逐条打印），保证失败原因在事件里也可观测。
+        std::string message = "measure: no measure could be read";
+        const common::Json failures = measure::cell_failures_json(measure_result);
+        if (!failures.empty()) {
+            message += " (" + std::to_string(failures.size()) + " cell failure(s):";
+            for (const common::Json& item : failures) {
+                message += " cell " + std::to_string(item.at("index").get<int>()) + " [" +
+                           item.at("stage").get<std::string>() +
+                           "]: " + item.at("code").get<std::string>() + ": " +
+                           item.at("message").get<std::string>() + ";";
+            }
+            message += ")";
         }
-        const measure::CoverageAudit& audit = *cell.audit;
-        audit_warnings += static_cast<int>(audit.warnings.size());
+        return fail(common::make_error(ErrorCode::kMeasureFailed, std::move(message)), run.json);
     }
     if (run.dump || run.review) {
         ScopedTimer dump_timer(context.timings, "dump");
@@ -340,8 +282,12 @@ int run_measure_stage(PipelineContext& context) {
         }
     }
     const bool audit_skipped = !(run.dump || run.review);
-    const Json summary = measure_summary(counts, static_cast<int>(failed_cells.size()),
-                                         audit_warnings, audit_skipped);
+    Json summary = measure_summary(counts, audit_skipped);
+    // A2：整格/子步骤失败项进入事件汇总（仅非空时出现，旧事件字段集保持兼容）。
+    common::Json failures = measure::cell_failures_json(measure_result);
+    if (!failures.empty()) {
+        summary["cell_failures"] = std::move(failures);
+    }
     emit_event(run.json, "measure.done", summary);
     if (run.until == "write") {
         // 产品 write 路径：assemble_layout -> native GP5 编码（beat 由节奏层后填，
@@ -356,8 +302,7 @@ int run_measure_stage(PipelineContext& context) {
     if (!run.json) {
         std::cout << "measure: cells=" << counts.cells << " columns=" << counts.columns
                   << " notes=" << counts.notes << " rests=" << counts.rests
-                  << " abstained=" << counts.abstained << " failures=" << failed_cells.size()
-                  << "\n";
+                  << " abstained=" << counts.abstained << " failures=" << counts.failures << "\n";
     }
     return exit_code;
 }

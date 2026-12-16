@@ -37,24 +37,27 @@ EXPECTED_REQUIRED: dict[str, set[str]] = {
 }
 EXPECTED_ALL: dict[str, set[str]] = {
     **EXPECTED_REQUIRED,
+    "measure.done": {"cells", "columns", "notes", "rests", "abstained", "failures",
+                     "audit_skipped", "audit_warnings", "cell_failures"},
     "write.started": {"out", "strict", "score_doc"},
     "write.done": {"out", "bytes", "measures", "incomplete_beats", "lossy", "lossy_reasons",
                    "warnings", "repeat"},
     "run.finished": {"song", "until", "timings_ms", "review_errors", "review_render_ms",
                      "review_render_pages", "pages", "systems", "cells", "expanded_measures",
                      "columns", "notes", "rests", "abstained", "failures", "audit_skipped",
-                     "audit_warnings", "measure_cell_ms", "out", "bytes", "measures",
+                     "audit_warnings", "cell_failures", "measure_cell_ms", "out", "bytes", "measures",
                      "incomplete_beats", "lossy", "lossy_reasons", "warnings"},
 }
 EXPECTED_OPTIONAL: dict[str, set[str]] = {
     "write.done": {"warnings", "repeat"},
+    "measure.done": {"cell_failures"},
     "run.finished": {"review_render_ms", "review_render_pages"},
 }
 EXPECTED_CONDITIONAL: dict[str, set[str]] = {
     "write.started": {"score_doc"},
     "run.finished": {"pages", "systems", "cells", "expanded_measures", "columns", "notes",
                      "rests", "abstained", "failures", "audit_skipped", "audit_warnings",
-                     "measure_cell_ms", "out", "bytes", "measures", "incomplete_beats", "lossy",
+                     "cell_failures", "measure_cell_ms", "out", "bytes", "measures", "incomplete_beats", "lossy",
                      "lossy_reasons", "warnings"},
 }
 

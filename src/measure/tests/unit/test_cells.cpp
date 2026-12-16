@@ -61,6 +61,10 @@ TEST_CASE("measure cells: index() 取任一非空子结果，全空为 0", "[mea
     measure::MeasureCell audit_only;
     audit_only.audit = make_audit(9);
     CHECK(audit_only.index() == 9);
+    // A2：整格失败仍保留显示格 index（失败占位不让 index() 退化为 0）。
+    measure::MeasureCell failed_only;
+    failed_only.failures.push_back({12, "measure", "E_MEASURE_FAILED", "boom"});
+    CHECK(failed_only.index() == 12);
 }
 
 TEST_CASE("measure cells: 三份 dump 按旧键重组并按各自 index 稳定排序", "[measure][cells]") {

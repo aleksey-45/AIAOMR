@@ -532,7 +532,8 @@ Result<StaffSymbols> read_staff_symbols(const skeleton::MeasureCrop& crop,
 
 // 跨小节 tie/slur：同一系统内相邻小节的 staff 图拼起来补检跨越边界的弧，结果追加到
 // 右侧（tie_in 所在）小节的 connectors；from_head/to_head 只填本小节能索引的一端，
-// 另一端为 -1。每格独立读图后调用一次；不改变小节内已检出的 connector。
+// 另一端为 -1。相邻对显式传入：crops 与 symbols 必须同序同长，只补 (i, i+1) 对；
+// 每格独立读图后调用一次，不改变小节内已检出的 connector。read_staff_cells 已负责调用。
 void complete_cross_measure_connectors(std::span<const skeleton::MeasureCrop> crops,
                                        std::span<StaffSymbols> symbols);
 
@@ -661,15 +662,43 @@ Result<RestOptions> load_rest_options(const common::Json& config);
 Result<MeasureData> read_measure(const skeleton::MeasureCrop& crop, const MeasureContext& context,
                                  const ReadOptions& options);
 
+// A2：失败项（整格/子步骤），不静默丢。stage = measure（TAB 整格失败）/ rests / audit /
+// staff；code 为 common::ErrorCode 稳定名（如 E_MEASURE_FAILED），message 人类可读。
+// measure.json 的 cell_failures 与 CLI measure.done 的聚合都由 cell.failures 派生。
+struct CellFailure {
+    int index{0};
+    std::string stage;
+    std::string code;
+    std::string message;
+};
+
+// A2：audit 是否执行。kNotRequested=产品路径不要求；kSkippedMultiRest=多小节休止格按
+// 契约跳过（audit 记 audit_skipped_multi_rest）；kSkippedCellFailure=TAB 整格失败未到
+// audit；kExecuted/kFailed=audit_measure 已执行并成功/返回 Error（cell.audit 有值）。
+enum class CellAuditState {
+    kNotRequested,
+    kSkippedMultiRest,
+    kSkippedCellFailure,
+    kExecuted,
+    kFailed,
+};
+
 // 单格完整结果：TAB / 休止 / 残差审计同属一个显示格，放在同一个容器元素内，
 // 由 cells 的结构保证三者对齐，不再维护三个靠下标平行的 vector。
 // 三个子结果都可空：某子步骤没有产出该格结果时为空（如单格 TAB 读失败、
-// 多小节休止格按契约不读休止）。同一 cell 内三份数据的 index 必须一致，构造时用
-// 同一个显示格 index 赋值；index() 是单格 index 的唯一读取入口。
+// 多小节休止格按契约不读休止）；整格失败仍在 cells 中占位并带 failures。同一 cell 内
+// 三份数据的 index 必须一致；index() 是单格 index 的唯一读取入口。
 struct MeasureCell {
     std::optional<MeasureData> measure;
     std::optional<RestData> rests;
     std::optional<CoverageAudit> audit;
+    std::vector<CellFailure> failures; // A2：整格/子步骤失败；空=无失败
+    // A2 运行期观测（不进 dump）：是否尝试读 TAB、audit 状态与逐格耗时；CLI 汇总事件用。
+    bool read_attempted{false};
+    CellAuditState audit_state{CellAuditState::kNotRequested};
+    double read_ms{0.0};
+    double rests_ms{0.0};
+    double audit_ms{0.0};
 
     int index() const {
         if (measure.has_value()) {
@@ -681,19 +710,87 @@ struct MeasureCell {
         if (audit.has_value()) {
             return audit->index;
         }
+        if (!failures.empty()) {
+            return failures.front().index;
+        }
         return 0;
     }
 };
 
-// 整曲结果容器：CLI 聚合逐格 read_measure / read_rests / audit_measure 的产物。
-// 每个显示格一个 MeasureCell；dump 只读 cells，不接触 skeleton。
+// 整曲结果容器：read_measure_cells（或测试手工）聚合逐格结果的产物。
+// 每个显示格一个 MeasureCell（含整格失败占位）；dump 只读 cells，不接触 skeleton。
 struct MeasureResult {
     std::vector<MeasureCell> cells;
 };
 
+// A2 阶段汇总（单源）：measure.json.summary 的 TAB 口径与 CLI measure.done 的完整摘要
+// 共用这一份计数。cells/columns/notes/abstained 与旧 detail::summarize 同口径（只统计有
+// TAB 子结果的格）；rests=休止总数；failures=TAB 整格失败数（stage=measure）；
+// audit_warnings=有 audit 的 cell 的 warnings 数之和（含 audit_skipped_multi_rest）。
+struct MeasureSummary {
+    int cells{0};
+    int columns{0};
+    int notes{0};
+    int abstained{0};
+    int rests{0};
+    int failures{0};
+    int audit_warnings{0};
+};
+MeasureSummary summarize(const MeasureResult& result);
+
+// 全部失败项（按 cells 顺序）；measure.json 的 cell_failures 与 CLI measure.done 同源。
+// 空数组（无失败）时调用方不写该字段，保持旧 JSON 字节。
+common::Json cell_failures_json(const MeasureResult& result);
+
+// A2/A4 过渡：每显示格的显式输入投影（调用方按 skeleton.measures 同序提供），让 measure
+// 层不直接读 view-only 的 time_* 与 multi_rest_count。A4 收窄 MeasureCrop 后改由 skeleton
+// 统一导出。time_* 只透传到 MeasureData.time；multi_rest_count>1 时按多小节休止格处理。
+struct MeasureCellInput {
+    int time_beats{0};
+    int time_beat_type{0};
+    int multi_rest_count{1};
+};
+
+// A2 阶段读入选项：TAB/休止/审计参数 + 是否执行 audit（产品路径 false=不跑 audit）。
+// 多小节休止格即使 run_audit=false 也记 audit_skipped_multi_rest 与 kSkippedMultiRest。
+struct MeasureCellsOptions {
+    ReadOptions read;
+    RestOptions rests;
+    AuditOptions audit;
+    bool run_audit{false};
+};
+
+// A2 阶段编排：读 skeleton 全部显示格（TAB→休止→审计）。多小节休止/无 TAB（string_count<=0
+// 时 tab_row_missing）/audit 调度都在层内完成；cells 与 skeleton.measures 一一对应且同序，
+// 整格失败进 cells[].failures（不丢格、不阻断其余格）。inputs 为空=全部单小节且 time=0，
+// 否则必须与 measures 同长。staff 符号按 index 供 rests/audit 使用（缺省按空符号）。
+// 逐格内部并行、结果按 index 回填（AIAOMR_THREADS=1 串行）；输出确定。
+Result<MeasureResult> read_measure_cells(const skeleton::SkeletonResult& skeleton,
+                                         std::span<const MeasureCellInput> inputs,
+                                         const MeasureCellsOptions& options,
+                                         std::span<const StaffSymbols> staff_symbols = {});
+
+// A2 整曲 staff 读取结果：symbols 与输入 crops 一一对应（多小节休止/失败格为空且保留
+// index）；failures 为 stage=staff 的失败项；cell_ms 只记真正读图的格（按格序）。
+struct StaffReadResult {
+    std::vector<StaffSymbols> symbols;
+    std::vector<CellFailure> failures;
+    std::vector<double> cell_ms;
+};
+
+// A2 阶段编排：多小节休止格跳过（不读图、不记耗时），逐格失败记 failures 并向该格
+// symbols.warnings 追加 staff_symbols_failed（不阻断整曲）；staff 行选择由 read_staff_symbols
+// 按 crop.rows 完成；最后按显式相邻对 complete_cross_measure_connectors(crops, symbols)
+// 补跨小节 tie/slur。inputs 为空=全部单小节，否则必须与 crops 同长；返回 Error 仅表示
+// 调用方投影长度不匹配。
+Result<StaffReadResult> read_staff_cells(std::span<const skeleton::MeasureCrop> crops,
+                                         std::span<const MeasureCellInput> inputs = {},
+                                         const StaffSymbolOptions& options = {});
+
 // 序列化：measure.json 带 schema_version=2；字段稳定、可排序、同输入两跑逐字节一致。
 // 聚合版从 cells 中只取 measure 子结果、按各自 index 稳定排序后按旧键 "measures" 写出，
-// 因此 cells 内部布局变化不影响 JSON 字节。
+// 因此 cells 内部布局变化不影响 JSON 字节。仅当存在整格/子步骤失败时额外写
+// "cell_failures"（A2），无失败时字节与旧版一致。
 // 单格版只返回该格对象（无 schema_version），供测试/嵌套使用。
 common::Json to_json(const MeasureData& data);
 common::Json to_json(const MeasureResult& result);

@@ -41,6 +41,13 @@ TAB 读数**不在本谱范围内**：不调用 `read_measure`，该格 `columns
 只记 `tab_row_missing` warning（不画红 X、不影响 staff/rests）；staff 行由 measure/staff 子阶段
 按 `crop.rows` 逐行读，多 staff 行的框换算回裁片坐标后合并。
 
+A2 阶段编排（`read_measure_cells` / `read_staff_cells`）：多小节休止、无 TAB 行、audit 调度、
+staff 行选择与相邻对跨小节弧都在 measure 层内完成，CLI 只做输入投影、事件映射与汇总。
+`read_measure` 的单格输入白名单不变；阶段入口需要的 `time_*` 与 `multi_rest_count` 由调用方
+通过 `MeasureCellInput` 显式传入（A4 收窄 `MeasureCrop` 前的过渡投影，measure 层不直接读
+view-only 字段）。`read_staff_cells` 把 `skeleton.measures` 与 symbols 作为显式相邻对传给
+`complete_cross_measure_connectors`，只补 `(i, i+1)`。
+
 ## 2. 数据契约
 
 ```cpp
@@ -255,6 +262,33 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 原因码（稳定字符串）：`missing_tab_lines`、`tab_band_too_small`、`string_unknown`、
 `string_out_of_range`、`glyph_unreadable`、`too_many_glyphs`、`tab_scan_unavailable`。
 
+### 4.1 阶段编排与整格失败可观测（A2）
+
+- `read_measure_cells(skeleton, inputs, options, staff_symbols)`：按 skeleton 显示格逐个产出
+  `MeasureCell`（与 `skeleton.measures` 一一对应、同序）。多小节休止格（`inputs[].multi_rest_count>1`）
+  不读 TAB/rests，`measure.columns=[]`/`abstain=nullopt`，`rests` 为空 `RestData`，audit 记
+  `audit_skipped_multi_rest` 与 `CellAuditState::kSkippedMultiRest`；无 TAB 行
+  （`skeleton.meta.string_count<=0`）保持 §1 语义（`tab_row_missing` warning，不是 abstain/失败），
+  rests/audit 仍按调度执行。`audit` 只在 `MeasureCellsOptions.run_audit=true`（CLI：`--dump` 或
+  `--review`）时执行，成功/失败记 `kExecuted`/`kFailed`；产品路径 `kNotRequested` 且 `cell.audit` 为空。
+- 整格 TAB 读失败不再从结果中消失：`cell.measure`/`rests`/`audit` 为空，失败项进 `cell.failures`
+  （`{index, stage="measure", code="E_MEASURE_FAILED", message}`）；rests/audit 失败同样进
+  `cell.failures`（stage=`rests`/`audit`）并保留原 warning（`rest_failed`/`audit_failed`）。TAB 失败格
+  不跑 rests/audit（audit 需要时记 `kSkippedCellFailure`），其余格不受影响；有 `MeasureData` 的
+  格数为 0 时（没有任何格产出 measure 数据；多小节休止格仍产空 `MeasureData`，计入 cells）
+  CLI 仍 `run.failed(E_MEASURE_FAILED)` exit 1，run.failed.message 带逐格失败项/原因，并把
+  逐格失败原因写 stderr。
+- `read_staff_cells(crops, inputs, options)`：多小节休止格跳过（不读图、不记 `cell_ms`）；逐格失败
+  不阻断整曲：失败项进 `failures`（stage=`staff`）并向该格 `symbols.warnings` 追加
+  `staff_symbols_failed`（旧口径），再按显式相邻对补跨小节 tie/slur。staff 行选择仍由
+  `read_staff_symbols` 按 `crop.rows` 完成（多行逐行读后合并、非 staff 行忽略）。
+- 汇总单源：`measure::summarize(result)` 产出 `MeasureSummary{cells,columns,notes,abstained,rests,
+  failures,audit_warnings}`；TAB 四计数沿用 `detail::summarize`（`tab/geometry.cpp`），`rests`/
+  `failures`/`audit_warnings` 在同一函数补齐。`measure.json.summary` 只写前四项（旧字节不变）；
+  CLI `measure.done`/`run.finished` 的 8 个字段与 stdout 都取同一份。
+  `MeasureCell` 另带运行期字段 `failures`/`read_attempted`/`audit_state`/`read_ms`/`rests_ms`/
+  `audit_ms`（不进 dump；CLI 据此汇总 `measure_cell_ms`、`measure_rests_sum`、`measure_audit_sum`）。
+
 ## 5. 导出与审核
 
 - `measure.json`：`{schema_version:2, layer, summary{cells,columns,notes,abstained},
@@ -262,6 +296,12 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   confidence}], evidence[{kind,box,label,confidence,points?}], abstain, warnings}]}`；
   `slide_in/out` 是 SlideType 名（如 `intoFromBelow`），无则省略；`evidence.points` 是斜线
   `tab_slide` 的墨迹折线（无则省略）。
+  A2：存在整格/子步骤失败时，顶层额外写 `cell_failures:[{index,stage,code,message}]`
+  （`stage`=`measure`|`rests`|`audit`，按 cells 顺序）；无失败时不写该键，旧 JSON 字节不变。
+  `measures[]` 仍只含有 TAB 子结果的格（失败格不混入，`summary.cells` 口径不变）；`rests.json`/
+  `audit.json` 只收各自子结果。CLI `measure.done`/`run.finished(until=measure)`：`failures` 仍为
+  TAB 整格失败数；有失败时另带同源 `cell_failures` 数组；stderr 逐条
+  `aiaomr: <stage>: cell <index>: <code>: <message>`（`stage`=`measure`|`rests`|`audit`）。
 - `rests.json` + `annotations.rests.json`：休止字形（kind/bbox/hook_bboxes/color `#00FFFF`）。
 - `staff.json`：`{schema_version:5, layer:"staff",
   summary{cells,noteheads,stems,beams,flags,accidentals,dots,connectors,slides},
@@ -389,7 +429,7 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   | `kContentZoneStaffDeg` / `kContentZoneTabDeg` | 1.6 / 1.5 | 有效字形行区带扩展 |
   | `kBeamMaskPadDeg` | 0.1 | beam 形状 mask 膨胀（线宽比例） |
   | `kMaskSuspiciousSymbolRatio` / `kMaskSuspiciousTotalRatio` | 0.60 / 0.90 | mask_blindspot 阈值 |
-  | `AuditOptions.min_uncovered_ratio` | 0.06 | uncovered_ink warning 阈值 |
+  | `AuditOptions.min_uncovered_ratio` | 0.06 | uncovered_ink warning 阈值（结构体默认，非 TOML 键） |
 
 - **audit 坐标帧**（统一换算到 `crop.image` 帧一次）：单 staff 行（非多行且 `staff_local_box` 非空）
   符号读自 staff 子图，audit 加 `staff_local_box.x/y`；多行 staff（>1 行）已逐行按 `local_box`
@@ -490,6 +530,25 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 | `max_height_deg` | `3.6` | 最大高度 |
 | `tab_pad_deg` | `0.55` | 下方 TAB 数字窗口外扩 |
 
+### 显式豁免（不进 TOML 的层内阈值结构）
+
+以下阈值由 `include/aiaomr/measure/api.hpp` 结构体默认值提供，**不是** `configs/measure.toml`
+的键；`tools/check_config_defaults_lib/exemptions.py` 逐项登记结构/字段数/原因并校验
+（`check_config_defaults.py` 的 `summary exemptions` 输出），按 D6 不把算法阈值灌进 TOML，
+也不做“只接一半”的 half-config。C4 registry 已登记其中 125 个可解析字段（`RestThresholds::types`
+84 个位置为 `out_of_scope`）。
+
+| 结构 | 字段数 | 现状与原因 |
+|---|---|---|
+| `StaffSymbolOptions` | 8 组 / 95 | `read_staff_cells` 的默认参数 `const StaffSymbolOptions& = {}`（`include/aiaomr/measure/api.hpp`；原 CLI `staff_stage` 自行构造已删除）；无 TOML loader；接 95 键需完整键表/校验/测试，按 D6 暂留结构默认值 |
+| `AuditOptions` | 1（`min_uncovered_ratio=0.06`） | CLI 默认构造（`src/cli/pipeline/pipeline_measure_stages.cpp`）；不单独为 1 个键开 TOML（避免 half-config） |
+| `MeasureThresholds` | 4 组 / 20 | `ReadOptions` 无 TOML 键；`[measure]` 顶层只允许 `rests`；TAB 数字/滑音/字形/列阈值内聚为算法常量 |
+| `RestThresholds::types` | 7 类 × 12 = 84 | 可选 `[measure.rests.types.<kind>]` 由 `load_rest_options` 读取；`configs/measure.toml` 不写默认键（缺省 = `RestTypeSpec` 默认值）；C4 registry 记为 `out_of_scope` |
+
+- 覆盖口径：`[measure.rests]` 9 键是唯一 TOML 默认值表，`check_config_defaults.py` 校验
+  `spec_covered=9/9`；全仓 52/53，余 1 为 `recognition.string_count` 显式 skip。
+- 非 skip 的 TOML 键若在 spec 缺默认值，checker 报 `UNCOVERED` 并 exit 1（fail-closed）。
+
 ## 量纲与常数（M-74 审计修订）
 
 - 长度统一用 `deg`（五线间距）；面积一律 `deg² = deg*deg`，禁止把 `deg` 当面积（`flag_scan`
@@ -503,6 +562,9 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
     LEDGER 线长度 `1.3*deg`（原 10px 下限改为防 0 的 2px）。
   - full-bar rest 居中：用 `MeasureCrop.staff_local_box` 横向内容中心 ±10% 内容宽；无内容框时
     回退旧 crop 中心并记 evidence `full_bar_fallback_crop_center`。
-- 配置注记：`StaffSymbolOptions` 目前由 CLI 默认构造，**没有 TOML loader 链路**；因此这些值先作为
-  层内默认常量，禁止只加 toml 键而无解析（避免假 config）。后续与 task-71 一起接入统一
-  ImagingParams/loader 后再暴露为 config 键，并在本节更新为配置项。
+- 配置注记（2026-12-16 A6 第二阶段复核）：`StaffSymbolOptions` / `AuditOptions` /
+  `MeasureThresholds` / `RestThresholds::types` 不进入 `configs/measure.toml`，见 §配置默认值
+  “显式豁免”；`StaffSymbolOptions` 是 `read_staff_cells` 的默认参数（`api.hpp` 的 `= {}`，原
+  CLI `staff_stage` 已不再自行构造）、**没有 TOML loader 链路**，禁止只加 TOML 键而无解析
+  （避免假 config）。若后续接入统一 ImagingParams/loader，须整组暴露并同步 spec/checker/测试，
+  不做 half-config。
