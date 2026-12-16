@@ -891,8 +891,11 @@ def render_report(results_dir: Path) -> str:
             ["rule_id", "scope", "target", "kind", "attempts", "passed", "accepted", "hits",
              "hit rate", "pages", "hit pages", "budget", "score range", "threshold",
              "top reason"], rows)
-        lines += ["", ("逐页 attempts/hits（page 由 `skeleton.measures[].page` 回填；"
-                       "B6 无显式每页预算）："), ""]
+        budget_note = ("B6-2 rule_budgets 已声明（observed_max，enforced=false，仅监控）"
+                       if budget.get("budget_status") == "declared" else
+                       "B6 无显式每页预算")
+        lines += ["", (f"逐页 attempts/hits（page 由 `skeleton.measures[].page` 回填；"
+                       f"{budget_note}）："), ""]
         rows = []
         for unit, page_rows in (ablation_b6.get("per_page") or {}).items():
             for page in page_rows:
@@ -909,6 +912,8 @@ def render_report(results_dir: Path) -> str:
                   (f"- accept→reject TP/FP/FN：executed={accept_reject.get('executed')}；"
                    f"{accept_reject.get('reason')}"),
                   (f"- 每页预算：budget_status={budget.get('budget_status')}；"
+                   f"enforced={budget.get('enforced')}；"
+                   f"budget_source={budget.get('budget_source')}；"
                    f"{budget.get('reason')}"),
                   (f"- rest_ablation（rests.json A0/A1 变体）：status="
                    f"{rest_ablation.get('status')}；{rest_ablation.get('reason')}"),

@@ -65,8 +65,11 @@ DEFINITIONS: dict[str, str] = {
               "staff/head_decision_trace.json + measure/rest_decision_trace.json"
               "（schema_version=1，B6 只观测）聚合；page 由 skeleton.measures[].page 回填。"
               "attempts=rescue/override trace 条目数；hits=passed&&accepted 条目数；"
-              "hit_rate=hits/attempts；当前无显式每页预算 → budget_per_page/budget_total/"
-              "budget_utilization=N/A（budget_status=not_declared），不编造预算；"
+              "hit_rate=hits/attempts；B6-2 起 trace 顶层 rule_budgets 声明保留规则的 "
+              "budget_per_page（observed_max 监控阈值，enforced=false）；全部观测规则有声明时 "
+              "budget_status=declared（聚合 budget_per_page=Σper-rule、budget_total="
+              "budget_per_page*pages、utilization=attempts/budget_total），部分声明 partial，"
+              "无声明 not_declared（budget_* 为 N/A，不编造）；"
               "缺 trace 与结构化字段 → N/A（不从 warning 文本猜）。",
     "calibration": "可选结构化输入 unit.calibration.samples=[{score∈[0,1],correct:bool}]；"
                    "按 10 个等宽分箱 [0,0.1)…[0.9,1.0] 统计 count/mean_score/accuracy/gap，"
@@ -797,10 +800,27 @@ def _rescue(unit: dict[str, Any], page_count: int | None,
         budget_total = budget_per_page * pages
     hit_rate = hits / attempts if attempts > 0 else None
     utilization = attempts / budget_total if budget_total else None
+    budget_status = raw.get("budget_status")
+    if budget_status is None:
+        budget_status = "declared" if budget_per_page is not None else "not_declared"
+    budget_source = raw.get("budget_source")
+    budget_enforced = raw.get("budget_enforced")
+    if budget_enforced is None and budget_status == "declared":
+        budget_enforced = False
     return {
         "status": "available", "attempts": attempts, "hits": hits, "hit_rate": hit_rate,
         "budget_per_page": budget_per_page,
-        "budget_status": raw.get("budget_status"),
+        "budget_status": budget_status,
+        "budget_source": budget_source,
+        "budget_enforced": budget_enforced,
+        "budget_exceeded_pages": (
+            raw.get("budget_exceeded_pages")
+            if isinstance(raw.get("budget_exceeded_pages"), list) else []),
+        "budget_undeclared_rules": (
+            raw.get("budget_undeclared_rules")
+            if isinstance(raw.get("budget_undeclared_rules"), list) else []),
+        "rule_budgets": raw.get("rule_budgets")
+        if isinstance(raw.get("rule_budgets"), list) else [],
         "budget_reason": raw.get("budget_reason"),
         "pages": pages,
         "budget_total": budget_total, "budget_used": attempts,
@@ -1134,17 +1154,41 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
                     "evidence": str(rule.get("evidence") or ""),
                     "rescue_kind": str(rule.get("rescue_kind") or ""),
                     "attempts": 0, "hits": 0,
+                    "budget_per_page": None, "budget_source": None,
+                    "enforced": None, "budget_status": "not_declared",
                 })
                 entry["attempts"] += int(rule.get("attempts") or 0)
                 entry["hits"] += int(rule.get("hits") or 0)
+                if (entry["budget_per_page"] is None
+                        and isinstance(rule.get("budget_per_page"), (int, float))):
+                    entry["budget_per_page"] = rule.get("budget_per_page")
+                for field in ("budget_source", "enforced"):
+                    if entry[field] is None and rule.get(field) is not None:
+                        entry[field] = rule.get(field)
+                if entry["budget_per_page"] is not None:
+                    entry["budget_status"] = "declared"
         by_rule = []
         for key in sorted(merged_rules):
             entry = merged_rules[key]
             by_rule.append({**entry, "hit_rate": _rate(entry["hits"], entry["attempts"])})
+        statuses = [item.get("budget_status") for item in rescue_items]
+        if statuses and all(status == "declared" for status in statuses):
+            budget_status = "declared"
+        elif any(status in ("declared", "partial") for status in statuses):
+            budget_status = "partial"
+        else:
+            budget_status = "not_declared"
+        sources = sorted({str(item.get("budget_source")) for item in rescue_items
+                          if item.get("budget_source")})
+        enforced_flags = [item.get("budget_enforced") for item in rescue_items
+                          if isinstance(item.get("budget_enforced"), bool)]
         rescue = {
             "status": "available", "units_available": len(rescue_items),
             "attempts": attempts, "hits": hits,
             "hit_rate": hits / attempts if attempts else None,
+            "budget_status": budget_status,
+            "budget_source": "; ".join(sources) if sources else None,
+            "budget_enforced": any(enforced_flags) if enforced_flags else None,
             "budget_total": budget_total,
             "budget_utilization": (attempts / budget_total) if budget_total else None,
             "by_rule": by_rule,
@@ -1409,22 +1453,42 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{_num(warn.get('value'), 2) if warn.get('status') == 'available' else 'N/A'} | "
             f"{rescue_cell} | {calibration_cell} |")
     lines.append("")
-    rescue_rules = (summary.get("rescue") or {}).get("by_rule") or []
+    rescue_summary = summary.get("rescue") or {}
+    rescue_rules = rescue_summary.get("by_rule") or []
     if rescue_rules:
-        lines.append("### rescue / override 规则命中（B6 decision_trace；只观测；无预算）")
+        rescue_budget_status = rescue_summary.get("budget_status") or "not_declared"
+        rescue_enforced = rescue_summary.get("budget_enforced")
+        enforced_text = ("false" if rescue_enforced is False else
+                         "true" if rescue_enforced is True else "N/A")
+        lines.append("### rescue / override 规则命中（B6 decision_trace；只观测；"
+                     f"budget_status={rescue_budget_status}；enforced={enforced_text}）")
         lines.append("")
-        lines.append("| rule_id | scope | target | rescue_kind | attempts | hits | hit_rate |")
-        lines.append("|---|---|---|---|---|---|---|")
+        lines.append("| rule_id | scope | target | rescue_kind | attempts | hits | hit_rate | "
+                     "budget_per_page | enforced |")
+        lines.append("|---|---|---|---|---|---|---|---|---|")
         for rule in rescue_rules:
+            budget_cell = rule.get("budget_per_page")
+            budget_cell = "N/A" if budget_cell is None else str(budget_cell)
+            enforced_cell = rule.get("enforced")
+            enforced_cell = ("N/A" if enforced_cell is None
+                             else ("true" if enforced_cell else "false"))
             lines.append(
                 f"| `{rule.get('rule_id')}` | {rule.get('scope')} | {rule.get('target')} | "
                 f"{rule.get('rescue_kind')} | {rule.get('attempts')} | {rule.get('hits')} | "
-                f"{_pct_or_na(rule.get('hit_rate'))} |")
+                f"{_pct_or_na(rule.get('hit_rate'))} | {budget_cell} | {enforced_cell} |")
         lines.append("")
-        lines.append("> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
-                     "当前无显式每页预算（budget=N/A，budget_status=not_declared），"
-                     "不反推预算；逐页/逐规则明细在 JSON `metric_contract` 的 "
-                     "`rescue.by_page` / `rescue.by_rule`。")
+        if rescue_budget_status in ("declared", "partial"):
+            lines.append(
+                "> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
+                "B6-2 预算：`rule_budgets` 为保留规则的 budget_per_page（observed_max 监控"
+                "阈值），enforced=false——只观测、不截断、不改判定；聚合 budget_total="
+                "budget_per_page×pages。逐页/逐规则明细在 JSON `metric_contract` 的 "
+                "`rescue.by_page` / `rescue.by_rule`。")
+        else:
+            lines.append("> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
+                         "当前无显式每页预算（budget=N/A，budget_status=not_declared），"
+                         "不反推预算；逐页/逐规则明细在 JSON `metric_contract` 的 "
+                         "`rescue.by_page` / `rescue.by_rule`。")
         lines.append("")
     lines.append("### 结构门（tie / 拍号继承 / measure / printed / 多小节休止）")
     lines.append("")

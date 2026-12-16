@@ -3,20 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <string>
 #include <utility>
 #include <opencv2/core.hpp>
 #include <opencv2/imgproc.hpp>
 #include <vector>
 
 #include "../staff_common.hpp"
-#include "../wzncc.hpp"
 
 namespace aiaomr::measure::detail::rest {
 namespace {
-
-// 休止救援 WZNCC 门（真实分数校准见 docs/spec/measure_spec.md）；初值取高门，校准后调低。
-constexpr double kRestRescueWzMin = 0.82;
 
 bool any_dark_near(const cv::Mat& binary, int x, int y) {
     for (int dy = -1; dy <= 1; ++dy) {
@@ -48,66 +43,6 @@ bool any_template_near(const std::vector<std::vector<uint8_t>>& tmpl, int tx, in
 }
 
 } // namespace
-
-RestTemplateMasks build_rest_masks(const std::vector<std::vector<uint8_t>>& tmpl) {
-    RestTemplateMasks masks;
-    const int h = static_cast<int>(tmpl.size());
-    const int w = h > 0 ? static_cast<int>(tmpl.front().size()) : 0;
-    if (h <= 0 || w <= 0) {
-        return masks;
-    }
-    masks.templ = cv::Mat::zeros(h, w, CV_32F);
-    masks.weight = cv::Mat::zeros(h, w, CV_32F);
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            if (tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] == 0) {
-                continue;
-            }
-            masks.templ.at<float>(y, x) = 1.0f;
-            for (int dy = -3; dy <= 3; ++dy) {
-                for (int dx = -3; dx <= 3; ++dx) {
-                    const int ty = y + dy;
-                    const int tx = x + dx;
-                    if (ty < 0 || tx < 0 || ty >= h || tx >= w) {
-                        continue;
-                    }
-                    const int distance = std::max(std::abs(dx), std::abs(dy));
-                    const float value = distance == 0 ? 1.0f : (distance <= 1 ? 0.6f : 0.2f);
-                    float& slot = masks.weight.at<float>(ty, tx);
-                    slot = std::max(slot, value);
-                }
-            }
-        }
-    }
-    return masks;
-}
-
-// 休止侧输入适配：模板匹配核心只接受 0/1 墨强度与逐像素降权掩码；这里把休止特有的
-// “窗口内整行全黑（谱线/横梁横穿）”翻译成掩码，降权系数与旧实现同为 0.25。
-double rest_weighted_zncc(const cv::Mat& binary, const RestTemplateMasks& masks, int x, int y) {
-    const int h = masks.templ.rows;
-    const int w = masks.templ.cols;
-    if (h <= 0 || w <= 0 || x < 0 || y < 0 || x + w > binary.cols || y + h > binary.rows) {
-        return 0.0;
-    }
-    cv::Mat ink(h, w, CV_32F);
-    cv::Mat full_rows(h, w, CV_8U, cv::Scalar(0));
-    for (int ty = 0; ty < h; ++ty) {
-        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
-        float* ink_row = ink.ptr<float>(ty);
-        bool all_dark = true;
-        for (int tx = 0; tx < w; ++tx) {
-            const bool dark = row[x + tx] != 0;
-            ink_row[tx] = dark ? 1.0f : 0.0f;
-            all_dark = all_dark && dark;
-        }
-        if (all_dark) {
-            uint8_t* mask_row = full_rows.ptr<uint8_t>(ty);
-            std::fill(mask_row, mask_row + w, static_cast<uint8_t>(255));
-        }
-    }
-    return wzncc::weighted_zncc(ink, masks.templ, masks.weight, &full_rows, 0.25);
-}
 
 std::vector<std::vector<uint8_t>> resample_template(const char* const* rows, int base_w, int base_h,
                                                     int width, int height) {
@@ -278,9 +213,7 @@ bool accepts_low_hook(const TemplateScore& score) {
 
 std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                                      const std::vector<std::vector<uint8_t>>& tmpl, int anchor_y,
-                                     bool center_anchor, bool low_hook,
-                                     std::vector<DecisionTrace>* trace, std::string_view target,
-                                     int cell) {
+                                     bool center_anchor, bool low_hook) {
     std::vector<TemplateScore> hits;
     if (tmpl.empty() || tmpl.front().empty()) {
         return hits;
@@ -295,7 +228,6 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
     if (response.template_ink <= 0) {
         return hits;
     }
-    const RestTemplateMasks masks = build_rest_masks(tmpl);
     const auto gate = [low_hook](const TemplateScore& score) {
         return low_hook ? accepts_low_hook(score) : accepts(score);
     };
@@ -311,10 +243,6 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
         return score.coverage >= 0.85 - kResponseMargin &&
                score.precision >= 0.78 - kResponseMargin && score.score >= 0.88 - kResponseMargin;
     };
-    const auto near_rescue = [](const TemplateScore& score) {
-        return score.coverage >= 0.80 - kResponseMargin &&
-               score.precision >= 0.55 - kResponseMargin;
-    };
     for (int x = 0; x + w <= binary.cols; ++x) {
         bool potential = false;
         for (const int dy : {0, -2, 2, -1, 1}) {
@@ -323,7 +251,7 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                 continue;
             }
             const TemplateScore candidate = response.score_at(x, candidate_y);
-            if (near_gate(candidate) || near_rescue(candidate)) {
+            if (near_gate(candidate)) {
                 potential = true;
                 break;
             }
@@ -348,40 +276,8 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                 }
             }
         }
-        score.raw_score = score.score;
         if (!gate(score)) {
-            // raw 容差形状门不过时，用加权 ZNCC 复核：附着谱线/符干/beam 的休止仍可过；
-            // raw 分保留在 raw_score 供诊断/回退。先检查 rescue 的前置门，省掉无望的 ZNCC。
-            bool rescue = false;
-            if (score.coverage >= 0.80 && score.precision >= 0.55) {
-                score.weighted_ncc = rest_weighted_zncc(binary, masks, x, score.y);
-                rescue = score.weighted_ncc >= kRestRescueWzMin;
-                if (trace != nullptr) {
-                    // B6：rescue 评估写 trace（只观测）；accepted 由 merge_template_rests 回填。
-                    DecisionTrace entry;
-                    entry.rule_id = "rest.rescue.template_wzncc";
-                    entry.rule = "rest template raw gate failed -> weighted ZNCC >= threshold "
-                                 "(coverage>=0.80, precision>=0.55)";
-                    entry.scope = "rest";
-                    entry.target =
-                        target.empty() ? std::string("rest.template") : std::string(target);
-                    entry.evidence = "weighted_zncc";
-                    entry.rescue_kind = "wzncc";
-                    entry.score = score.weighted_ncc;
-                    entry.threshold = kRestRescueWzMin;
-                    entry.passed = rescue;
-                    entry.accepted = false;
-                    entry.reason = rescue ? "wzncc_rescue_passed" : "wzncc_below_threshold";
-                    entry.cell = cell;
-                    entry.page = -1;
-                    entry.box = common::Rect{x, score.y, score.w, score.h};
-                    trace->push_back(std::move(entry));
-                    score.trace_index = static_cast<int>(trace->size()) - 1;
-                }
-            }
-            if (!rescue) {
-                continue;
-            }
+            continue;
         }
         hits.push_back(score);
     }

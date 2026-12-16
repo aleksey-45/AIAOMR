@@ -2,7 +2,6 @@
 
 // measure/staff 内部共享：符头椭圆模板的生成与复用缓存。只允许 src/measure/staff/ 内 include。
 
-#include <array>
 #include <map>
 #include <vector>
 
@@ -51,9 +50,6 @@ struct EllipseMaskKey {
 // 以便将来按 cell 拆线程；同格内椭圆 mask 的几何参数重复率极高（每个尺度 24 个模板）。
 struct HeadScanScratch {
     std::map<EllipseMaskKey, cv::Mat> ellipse_masks;
-    // 同格/同页已确认（raw NCC 过门）符头的 WZNCC 样本，按模板族累积；救援复核用其相对
-    // 分数（族内中位 × 比例）作主门，绝对门只在样本不足时 fallback（M4）。
-    std::array<std::vector<float>, 3> confirmed_wz;
 };
 
 // 按谱距 deg 返回该尺度的模板族；deg 按 0.001° 取整后缓存，同尺度只生成一次。

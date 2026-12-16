@@ -322,8 +322,11 @@ measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、l
 命中率/预算、每页 warning 数、分数校准（分箱精度/ECE），并按来源/域/单元/dev/holdout 分报。
 `report.md` 的 C6 总览把 gate、formal、lossy、strict 放在同一行，不把单项总表当“全过”；
 缺数据一律显式 N/A（原因见 `metric_contract`）。旧 schema v1 报告仍可读/迁移；口径与字段定义见
-[docs/architecture/assessment.md](docs/architecture/assessment.md) §3.4。rescue/校准目前是
-结构化输入钩子（B6 trace/逐样本分数未接入时 N/A，不从文本猜）。
+[docs/architecture/assessment.md](docs/architecture/assessment.md) §3.4。rescue 从 B6
+`head/rest_decision_trace.json` 聚合（也可由结构化输入提供）；B6-2 起 trace 顶层
+`rule_budgets` 为保留的 rescue/override 声明 `budget_per_page`（observed_max 监控阈值、
+`enforced=false`），C6 `budget_status` 为 `declared`（部分声明 partial；旧/无声明
+`not_declared`，不编造预算）。calibration 仍缺逐候选正确性标签 → N/A，不从文本猜。
 
 离线评估默认按单元 class 走 `--class unit.cls --provider deepseek`（不触发 AI）；设置
 `AIAOMR_ASSESS_STUB_DIR`（指向含 `P/V/S` 子目录的 stub fixture 根）时，改为对每个 unit 传

@@ -352,8 +352,14 @@ C6 指标契约与报告模板（schema v2）：
   + `write.done.warnings` + `audit_warnings` 的结构化计数之和 / pages；缺来源列
   `missing_sources`，缺 pages → N/A）；`rescue`（可选结构化输入
   `unit.rescue={attempts,hits,budget_per_page,pages[,budget_total,by_rule]}`；命中率
-  `hits/attempts`，预算 `budget_total=budget_per_page*pages`、利用率 `attempts/budget_total`；
-  缺 → N/A，B6 trace 未接入前不按 warning 文本猜）；`calibration`（可选结构化输入
+  `hits/attempts`；B6-2 起从 `staff/head_decision_trace.json` +
+  `measure/rest_decision_trace.json` 的 trace 聚合：顶层 `rule_budgets` 为保留规则声明
+  `budget_per_page`（observed_max 监控阈值）、`budget_source`、`enforced=false`；全部观测
+  规则有声明 → `budget_status=declared`（聚合 `budget_per_page=Σper-rule`、
+  `budget_total=budget_per_page*pages`、`budget_utilization=attempts/budget_total`），部分
+  声明=partial，无声明/旧 trace=not_declared（不编造预算）；`by_rule` 逐条带
+  `budget_per_page/budget_source/enforced/observed_max_attempts_per_page`；缺 → N/A，
+  不按 warning 文本猜）；`calibration`（可选结构化输入
   `unit.calibration.samples=[{score∈[0,1],correct:bool}]`；10 个等宽分箱
   `[0,0.1)…[0.9,1.0]` 统计 count/mean_score/accuracy/gap，`ECE=Σ(n/N)|acc-mean_score|`；
   缺样本 → N/A）；`structure`（见下）。
@@ -918,8 +924,12 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
   **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
 - 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
-  9 键）；B6 rescue budget/trace 与 C3 分布标定待后续接入；`check_calibration_registry.py`
-  尚未接入 `cmake/Health.cmake`（由 root 决定）。
+  9 键）；B6 trace 已接入 C6/ablation，B6-2 已声明保留规则的 rescue/override 观测预算
+  （observed_max、enforced=false；见 §3.4 与 `measure_spec.md` §4.2），C3 分布标定与
+  C4 measured/provenance 仍待补；B6-2 改动 measure 源码/删除 constexpr 后 registry 需
+  `python tools/calibration_registry.py --build` 重建（未重建前 `check_calibration_registry.py`
+  会报行号/计数 drift）；`check_calibration_registry.py` 尚未接入 `cmake/Health.cmake`
+  （由 root 决定）。
 - 复现：`python tools/check_calibration_registry.py --verbose`（当前 exit 0）；
   `python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json`（只读口径）；
   `python tools/calibration_registry.py --build`（源码/measure api/measure.toml 变动后重建）；

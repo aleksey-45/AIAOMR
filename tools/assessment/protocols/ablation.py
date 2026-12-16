@@ -11,7 +11,9 @@ rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/passed/accepted/r
 4. 自动发现并解析 B6 trace（也支持显式 --trace）：按 rule_id 聚合
    attempts/hits（hits = passed 且 accepted，与 ``measure_trace`` 同口径）/passed/accepted/
    页数/cell 数/score 范围/阈值/原因；page=-1 用 skeleton.measures[].page 回填；
-   输出逐单元与逐页 attempts/hits；无显式每页预算时 budget_status=not_declared；
+   输出逐单元与逐页 attempts/hits；B6-2 起 trace 顶层 ``rule_budgets`` 声明保留规则的
+   budget_per_page/budget_source/enforced=false（observed_max 监控阈值），全部声明 →
+   budget_status=declared；旧/无声明 trace → not_declared（不编造预算）；
 5. 只有 trace 条目同时带 truth∈{tp,fp,fn} 与 accepted:bool 时才计算 accept→reject 的
    TP/FP/FN；B6 trace 无逐候选正确性标签 → 明确标 not executed，不填 0/不猜。
 
@@ -74,6 +76,34 @@ def _load_json(path: Path) -> Any:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def _extract_rule_budgets(data: Any) -> dict[str, dict[str, Any]]:
+    """读取 trace 顶层 rule_budgets（list 或 {rule_id: body}）；无效项跳过。"""
+    out: dict[str, dict[str, Any]] = {}
+    if not isinstance(data, dict):
+        return out
+    raw = data.get("rule_budgets")
+    if isinstance(raw, dict):
+        items = [{"rule_id": rule_id, **body} for rule_id, body in raw.items()
+                 if isinstance(rule_id, str) and isinstance(body, dict)]
+    elif isinstance(raw, list):
+        items = [item for item in raw if isinstance(item, dict)]
+    else:
+        items = []
+    for item in items:
+        rule_id = item.get("rule_id")
+        budget = item.get("budget_per_page")
+        if not isinstance(rule_id, str) or not _is_number(budget) or budget <= 0:
+            continue
+        source = item.get("budget_source")
+        enforced = item.get("enforced")
+        out[rule_id] = {
+            "budget_per_page": budget,
+            "budget_source": source if isinstance(source, str) else "unspecified",
+            "enforced": enforced if isinstance(enforced, bool) else False,
+        }
+    return out
 
 
 def _cell_page_map(dump_dir: Path) -> dict[int, int]:
@@ -257,6 +287,7 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "hit_pages": set(), "hit_cells": set(),
             "attempts_by_page": Counter(), "hits_by_page": Counter(),
             "budget_per_page": None,
+            "budget_source": None, "enforced": None,
             "scores": [], "thresholds": [], "reasons": Counter(),
             "fields_observed": set(),
         })
@@ -292,6 +323,12 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
                 if _is_number(entry.get(key)):
                     rule["budget_per_page"] = entry.get(key)
                     rule["fields_observed"].add(key)
+            if isinstance(entry.get("budget_source"), str):
+                rule["budget_source"] = entry["budget_source"]
+                rule["fields_observed"].add("budget_source")
+            if isinstance(entry.get("enforced"), bool):
+                rule["enforced"] = entry["enforced"]
+                rule["fields_observed"].add("enforced")
             for key in ("target", "attempts", "hits", "pages", "cells"):
                 if key in entry:
                     rule["fields_observed"].add(key)
@@ -325,6 +362,12 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
             if _is_number(entry.get(key)):
                 rule["budget_per_page"] = entry.get(key)
                 rule["fields_observed"].add(key)
+        if isinstance(entry.get("budget_source"), str):
+            rule["budget_source"] = entry["budget_source"]
+            rule["fields_observed"].add("budget_source")
+        if isinstance(entry.get("enforced"), bool):
+            rule["enforced"] = entry["enforced"]
+            rule["fields_observed"].add("enforced")
         if _is_number(entry.get("score")):
             rule["scores"].append(float(entry["score"]))
         if _is_number(entry.get("threshold")):
@@ -374,6 +417,8 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "hits_by_page": {str(page): count
                              for page, count in sorted(rule["hits_by_page"].items())},
             "budget_per_page": budget,
+            "budget_source": rule["budget_source"],
+            "enforced": rule["enforced"],
             "budget_total_observed": (
                 budget * page_count if _is_number(budget) else None),
             "budget_status": "declared" if budget is not None else "not_declared",
@@ -512,12 +557,14 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
 
     explicit: dict[str, Any] = {}
     explicit_entries: list[dict[str, Any]] = []
+    budget_declarations: dict[str, dict[str, Any]] = {}
     for trace_text in traces or []:
         path = _resolve(trace_text)
         data = _load_json(path) if path.is_file() else None
         if data is None:
             explicit[str(trace_text)] = {"error": "trace 文件缺失/不可解析"}
             continue
+        budget_declarations.update(_extract_rule_budgets(data))
         entries = _extract_entries(data)
         explicit_entries.extend(entries)
         explicit[display_path(path)] = {
@@ -537,6 +584,7 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             data = _load_json(path)
             if not isinstance(data, dict):
                 continue
+            budget_declarations.update(_extract_rule_budgets(data))
             version = data.get("schema_version")
             if _is_int(version):
                 versions[path.name] = version
@@ -567,6 +615,25 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
     rules = aggregate_trace_entries(all_entries)
     rules_by_unit = {unit: aggregate_trace_entries(entries)
                      for unit, entries in discovered_by_unit.items()}
+    # B6-2：把顶层 rule_budgets 声明挂到聚合后的规则上（未声明的保留 None → not_declared）。
+    def _apply_budgets(rule_map: dict[str, dict[str, Any]]) -> None:
+        for rule_id, rule in rule_map.items():
+            decl = budget_declarations.get(rule_id)
+            if decl is None:
+                continue
+            budget = decl["budget_per_page"]
+            rule["budget_per_page"] = budget
+            rule["budget_source"] = decl["budget_source"]
+            rule["enforced"] = decl["enforced"]
+            rule["budget_status"] = "declared"
+            rule["budget_total_observed"] = (
+                budget * len(rule.get("pages") or []) if _is_number(budget) else None)
+    _apply_budgets(rules)
+    for rule_map in rules_by_unit.values():
+        _apply_budgets(rule_map)
+    for item in explicit.values():
+        if isinstance(item.get("rules"), dict):
+            _apply_budgets(item["rules"])
     per_page = {unit: _per_page(entries, sorted(set(_cell_page_map(unit_dumps[unit]).values())))
                 for unit, entries in discovered_by_unit.items()}
 
@@ -592,6 +659,16 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
     trace_present = bool(trace_files or trace_keys or explicit or rules)
     status = "executed" if (trace_present and rules) else "unavailable"
     budget_declared = any(rule["budget_per_page"] is not None for rule in rules.values())
+    declared_budgets = {
+        rule_id: {"budget_per_page": rule.get("budget_per_page"),
+                  "budget_source": rule.get("budget_source"),
+                  "enforced": rule.get("enforced")}
+        for rule_id, rule in rules.items() if rule.get("budget_per_page") is not None}
+    budget_sources = sorted({str(item["budget_source"]) for item in declared_budgets.values()
+                             if item.get("budget_source")})
+    budget_enforced = (
+        any(bool(item.get("enforced")) for item in declared_budgets.values())
+        if declared_budgets else None)
 
     baseline_sha = None
     if baseline_path is not None:
@@ -645,11 +722,19 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
         "budget": {
             "executed": budget_declared,
             "budget_status": "declared" if budget_declared else "not_declared",
+            "enforced": budget_enforced,
+            "budget_source": "; ".join(budget_sources) if budget_sources else None,
+            "declared_rules": sorted(declared_budgets),
+            "per_rule": declared_budgets,
             "reason": (None if budget_declared else
                        "B6 trace 无 budget_per_page/budget/budget_total 字段：B6 第一阶段"
                        "只观测、无显式每页预算（与 C6 budget_status=not_declared 同口径）；"
                        "按页 attempts/hits 已实测，见 per_page"),
-            "note": "当前 C++ 无显式 per-page rescue budget；只能记录 trace 若携带的预算字段",
+            "note": ("B6-2：trace 顶层 rule_budgets 声明保留规则的 budget_per_page"
+                     "（observed_max 监控阈值，enforced=false，只观测、不截断、不改判定）；"
+                     "budget_total_observed=budget_per_page*观测页数，仅监控口径"
+                     if budget_declared else
+                     "当前 trace 未携带 rule_budgets；只能记录 trace 若携带的预算字段"),
         },
         "explicit_traces": explicit,
         "coverage": {
@@ -667,7 +752,10 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
                 "本次为选定 dev 子集的 baseline+ablation 续跑；未重跑扰动/OOD 与 holdout。",
                 ("B6 trace 只有 rule/passed/accepted/score/reason，无逐候选 truth 标签："
                  "attempts/hits 可算，accept→reject 的 TP/FP/FN 不可算（未编造）。"),
-                "B6 无显式每页预算：budget_status=not_declared；per_page 给实测 attempts/hits。",
+                ("B6-2：rule_budgets 声明保留规则 budget_per_page（observed_max，"
+                 "enforced=false，仅监控）；per_page 给实测 attempts/hits。"
+                 if budget_declared else
+                 "B6 无显式每页预算：budget_status=not_declared；per_page 给实测 attempts/hits。"),
             ],
         },
         "reason": None if status == "executed" else (
@@ -677,10 +765,11 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             "仅记录 dump 中真实存在的 notehead_score rescue 标记与 rest_ablation 字符串。"),
         "future_contract": {
             "accepted_trace_shapes": [
-                ("B6：{schema_version:1, cells:[{index, decision_trace:[{rule_id, rule, scope, "
-                 "target, evidence, rescue_kind, score, threshold, passed, accepted, reason, "
-                 "cell, page, box?}]}]}；page=-1 时由 skeleton.measures[].page 回填；"
-                 "hits = passed 且 accepted；"),
+                ("B6/B6-2：{schema_version:1, rule_budgets:[{rule_id, budget_per_page, "
+                 "budget_source, enforced}], cells:[{index, decision_trace:[{rule_id, rule, "
+                 "scope, target, evidence, rescue_kind, score, threshold, passed, accepted, "
+                 "reason, cell, page, box?}]}]}；page=-1 时由 skeleton.measures[].page 回填；"
+                 "hits = passed 且 accepted；budget_status=declared 要求全部观测规则有声明；"),
                 ("list[dict] / {entries|decisions|events:[dict]} 条目含 rule_id、page、cell、"
                  "passed|accepted|hit|rescue、score、threshold、reason、budget_per_page；"),
                 ("{rules:[{rule_id, target, attempts, hits, pages, cells, budget_per_page}]} "

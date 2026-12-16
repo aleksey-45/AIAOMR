@@ -129,6 +129,13 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
         measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
+    // B6-2：已净删的 head rescue rule_id 不再出现在实际 trace 中（只保留有独立保留贡献者）。
+    for (const measure::DecisionTrace& trace : read.value().decision_trace) {
+        CHECK(trace.rule_id != "head.rescue.solid_wzncc");
+        CHECK(trace.rule_id != "head.rescue.hollow_aspect");
+        CHECK(trace.rule_id != "head.rescue.hollow_wzncc");
+        CHECK(trace.rule_id != "head.rescue.hollow_geometry_fallback");
+    }
 }
 
 TEST_CASE("head scan: 离谱线 2.65deg 的高音按 off_staff_max_gap 放行",

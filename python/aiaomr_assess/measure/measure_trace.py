@@ -7,8 +7,12 @@ C++ 在 ``dump/staff/head_decision_trace.json`` 与 ``dump/measure/rest_decision
 - page 在 measure 层 trace 中固定 -1（不读 crop.page，遵守白名单）；这里按
   ``skeleton.json`` 的 ``measures[].page`` 回填并按页统计。
 - attempts = rescue/override trace 条目数；hits = ``passed`` 且 ``accepted`` 的条目数；
-  hit_rate = hits/attempts。当前没有显式每页预算 → budget_* 为 None
-  （budget_status=not_declared），不编造预算或利用率。
+  hit_rate = hits/attempts。
+- B6-2 起 trace 文件顶层 ``rule_budgets`` 声明保留规则的
+  ``budget_per_page/budget_source/enforced``（observed_max 监控阈值，enforced=false）。
+  本模块按 rule_id 关联预算：全部观测规则都有声明 → budget_status=declared，聚合
+  budget_per_page=各规则预算之和、budget_total=budget_per_page*pages；
+  部分声明 → partial；旧/无声明 trace → not_declared（budget_* 为 None，不编造）。
 - calibration 需要逐候选 score/correct 配对标签；trace 不携带逐候选正确性标签 → 不产出
   校准样本，C6 calibration 保持 N/A + reason。
 """
@@ -86,6 +90,7 @@ def load_trace_files(dump_root: Path | str) -> dict[str, Any]:
     entries: list[dict[str, Any]] = []
     files: dict[str, str | None] = {"head": None, "rest": None}
     schema_versions: dict[str, int | None] = {"head": None, "rest": None}
+    rule_budgets: dict[str, dict[str, Any]] = {}
     errors: list[str] = []
     present = False
     for scope in ("head", "rest"):
@@ -101,6 +106,27 @@ def load_trace_files(dump_root: Path | str) -> dict[str, Any]:
         version = raw.get("schema_version")
         if isinstance(version, int) and not isinstance(version, bool):
             schema_versions[scope] = version
+        raw_budgets = raw.get("rule_budgets")
+        if isinstance(raw_budgets, list):
+            raw_budgets = {
+                item.get("rule_id"): item for item in raw_budgets
+                if isinstance(item, dict) and isinstance(item.get("rule_id"), str)
+            }
+        if isinstance(raw_budgets, dict):
+            for rule_id, item in raw_budgets.items():
+                if not isinstance(rule_id, str) or not isinstance(item, dict):
+                    continue
+                budget = _as_float(item.get("budget_per_page"))
+                if budget is None or budget <= 0:
+                    continue
+                source = item.get("budget_source")
+                enforced = item.get("enforced")
+                rule_budgets[rule_id] = {
+                    "scope": scope,
+                    "budget_per_page": int(budget) if budget.is_integer() else budget,
+                    "budget_source": source if isinstance(source, str) else "unspecified",
+                    "enforced": enforced if isinstance(enforced, bool) else False,
+                }
         for cell in raw.get("cells") or []:
             if not isinstance(cell, dict):
                 continue
@@ -126,6 +152,7 @@ def load_trace_files(dump_root: Path | str) -> dict[str, Any]:
         "files": files,
         "schema_versions": schema_versions,
         "errors": errors,
+        "rule_budgets": rule_budgets,
         "entries": entries,
         "cell_pages": cell_pages,
         "skeleton_pages": skeleton_pages,
@@ -153,7 +180,7 @@ def _page_of(entry: dict[str, Any], cell_pages: dict[int, int]) -> int:
 
 def summarize_trace_files(loaded: dict[str, Any], *,
                           page_count: int | None = None) -> dict[str, Any]:
-    """把 load_trace_files 结果聚合成 C6 rescue 段（每规则 + 每页）。"""
+    """把 load_trace_files 结果聚合成 C6 rescue 段（每规则 + 每页 + 预算口径）。"""
     if not loaded.get("present"):
         return {
             "status": "N/A",
@@ -172,9 +199,25 @@ def summarize_trace_files(loaded: dict[str, Any], *,
         item["_page"] = _page_of(entry, cell_pages)
         rescue_entries.append(item)
 
+    # B6-2：预算声明来自 trace 文件顶层 rule_budgets；兼容条目级字段（旧合成 trace）。
+    declared_budgets: dict[str, dict[str, Any]] = dict(loaded.get("rule_budgets") or {})
+    for entry in rescue_entries:
+        rule_id = str(entry.get("rule_id") or "")
+        budget = _as_float(entry.get("budget_per_page"))
+        if rule_id and budget is not None and budget > 0 and rule_id not in declared_budgets:
+            source = entry.get("budget_source")
+            enforced = entry.get("enforced")
+            declared_budgets[rule_id] = {
+                "scope": str(entry.get("scope") or "?"),
+                "budget_per_page": int(budget) if budget.is_integer() else budget,
+                "budget_source": source if isinstance(source, str) else "unspecified",
+                "enforced": enforced if isinstance(enforced, bool) else False,
+            }
+
     attempts = len(rescue_entries)
     hits = sum(1 for entry in rescue_entries if _is_hit(entry))
     rule_buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
+    rule_page_attempts: dict[str, dict[int, int]] = {}
     for entry in rescue_entries:
         scope = str(entry.get("scope") or "?")
         rule_id = str(entry.get("rule_id") or "?")
@@ -209,12 +252,31 @@ def summarize_trace_files(loaded: dict[str, Any], *,
         bucket["attempt_pages"].add(page)
         if hit:
             bucket["hit_pages"].add(page)
+        if page >= 0:
+            page_counts = rule_page_attempts.setdefault(rule_id, {})
+            page_counts[page] = page_counts.get(page, 0) + 1
 
     by_rule: list[dict[str, Any]] = []
     for key in sorted(rule_buckets):
         bucket = rule_buckets[key]
+        rule_id = bucket["rule_id"]
+        decl = declared_budgets.get(rule_id)
+        observed_max = max(rule_page_attempts.get(rule_id, {}).values(), default=0)
+        budget_fields: dict[str, Any] = {
+            "budget_per_page": None, "budget_source": None, "enforced": None,
+            "budget_status": "not_declared", "observed_max_attempts_per_page": observed_max,
+            "budget_exceeded": None,
+        }
+        if decl is not None:
+            budget_fields.update({
+                "budget_per_page": decl["budget_per_page"],
+                "budget_source": decl["budget_source"],
+                "enforced": decl["enforced"],
+                "budget_status": "declared",
+                "budget_exceeded": observed_max > decl["budget_per_page"],
+            })
         by_rule.append({
-            "rule_id": bucket["rule_id"], "scope": bucket["scope"],
+            "rule_id": rule_id, "scope": bucket["scope"],
             "target": bucket["target"], "rule": bucket["rule"],
             "evidence": bucket["evidence"], "rescue_kind": bucket["rescue_kind"],
             "attempts": bucket["attempts"], "hits": bucket["hits"],
@@ -226,6 +288,7 @@ def summarize_trace_files(loaded: dict[str, Any], *,
             "negative_cells": sorted(bucket["attempt_cells"] - bucket["hit_cells"]),
             "attempt_pages": sorted(bucket["attempt_pages"]),
             "hit_pages": sorted(bucket["hit_pages"]),
+            **budget_fields,
         })
 
     observed_pages = sorted({entry["_page"] for entry in rescue_entries
@@ -271,17 +334,63 @@ def summarize_trace_files(loaded: dict[str, Any], *,
     else:
         pages = None
         pages_source = None
+
+    observed_rule_ids = sorted({item["rule_id"] for item in by_rule})
+    declared_rules = {rule_id: declared_budgets[rule_id] for rule_id in observed_rule_ids
+                      if rule_id in declared_budgets}
+    undeclared_rules = [rule_id for rule_id in observed_rule_ids
+                        if rule_id not in declared_rules]
+    budget_per_page: int | float | None = None
+    if declared_rules and not undeclared_rules:
+        budget_status = "declared"
+        total_budget = sum(float(item["budget_per_page"]) for item in declared_rules.values())
+        budget_per_page = int(total_budget) if total_budget.is_integer() else total_budget
+    elif declared_rules:
+        budget_status = "partial"
+    else:
+        budget_status = "not_declared"
+    budget_total: float | int | None = None
+    budget_utilization: float | None = None
+    if budget_per_page is not None and pages:
+        budget_total = budget_per_page * pages
+        budget_utilization = attempts / budget_total if budget_total else None
+    budget_sources = sorted({str(item["budget_source"]) for item in declared_rules.values()})
+    budget_enforced: bool | None = (
+        any(bool(item.get("enforced")) for item in declared_rules.values())
+        if declared_rules else None)
+    if budget_status == "declared":
+        budget_reason = (
+            "per-rule observed_max budgets declared (enforced=false): monitoring only, "
+            "not a decision gate; budget_per_page=sum(per-rule), "
+            "budget_total=budget_per_page*pages")
+    elif budget_status == "partial":
+        budget_reason = ("部分观测规则无预算声明（未声明: " + ", ".join(undeclared_rules) +
+                         "）；不编造聚合预算")
+    else:
+        budget_reason = ("trace 无 rule_budgets 声明（旧/合成 trace）；"
+                         "不编造预算，实际 attempts/by_page 见下")
+    budget_exceeded_pages = (
+        [item["page"] for item in by_page if item["attempts"] > budget_per_page]
+        if budget_per_page is not None else [])
+    rule_budgets = [
+        {"rule_id": rule_id, **declared_rules[rule_id]}
+        for rule_id in observed_rule_ids if rule_id in declared_rules
+    ]
     return {
         "status": "available",
         "attempts": attempts,
         "hits": hits,
         "hit_rate": _rate(hits, attempts),
-        "budget_per_page": None,
-        "budget_total": None,
-        "budget_utilization": None,
-        "budget_status": "not_declared",
-        "budget_reason": ("B6 第一阶段无显式每页预算（只观测，不改 accept/reject）；"
-                          "实际 attempts/by_page 见下"),
+        "budget_per_page": budget_per_page,
+        "budget_total": budget_total,
+        "budget_utilization": budget_utilization,
+        "budget_status": budget_status,
+        "budget_source": "; ".join(budget_sources) if budget_sources else None,
+        "budget_enforced": budget_enforced,
+        "budget_reason": budget_reason,
+        "budget_exceeded_pages": budget_exceeded_pages,
+        "budget_undeclared_rules": undeclared_rules,
+        "rule_budgets": rule_budgets,
         "pages": pages,
         "pages_source": pages_source,
         "by_rule": by_rule,

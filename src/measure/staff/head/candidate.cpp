@@ -15,16 +15,17 @@ namespace aiaomr::measure::detail::headscan {
 namespace {
 
 // B6：rule_id 稳定（只观测）；同一规则在 head 内唯一，汇总时按 rule_id 聚合。
-constexpr const char* kRuleSolidWzncc = "head.rescue.solid_wzncc";
+// B6-2：实心救援保留“内部实心墨”与“离谱线”两条；WZNCC 复核在 7 单元 + 109 扰动
+// trace 中无独立保留贡献（保留候选全部同时过 interior），已净删。
 constexpr const char* kRuleSolidInterior = "head.rescue.solid_interior";
 constexpr const char* kRuleSolidOffStaff = "head.rescue.solid_offstaff";
 constexpr const char* kRuleHollowGate = "head.rescue.hollow_gate";
 
-// 族硬门 + WZNCC/内部墨/离谱线三条救援路径；通过时写 eval 的 rescue 与 weighted_ncc。
+// 族硬门 + 内部墨/离谱线救援；通过时写 eval 的 rescue 与 weighted_ncc。
 bool gate_family(const CandidateContext& context, const HeadTemplate& head_template,
                  const cv::Rect& patch_rect, float score, CandidateEval& eval) {
     const std::string_view target = target_name(head_template.group);
-    // 已确认（raw NCC 过本族硬门）的候选：记录其 WZNCC 作为同族相对门标定与诊断；
+    // 已确认（raw NCC 过本族硬门）的候选：记录其 WZNCC 作为 off-staff 证据与诊断；
     // raw 通过时不做救援判定，行为与旧版一致（分数只进 RawNoteHead 诊断）。
     const bool raw_passed =
         head_template.hollow_family ? score >= kHollowNccMin : score >= kSolidNccMin;
@@ -32,15 +33,10 @@ bool gate_family(const CandidateContext& context, const HeadTemplate& head_templ
     if (raw_passed) {
         weighted_ncc = weighted_zncc_best(context.ink, head_template.image, head_template.weight,
                                           context.line_mask, patch_rect, kWzLineWeight);
-        if (context.scratch != nullptr) {
-            context.scratch->confirmed_wz[static_cast<std::size_t>(head_template.group)].push_back(
-                static_cast<float>(weighted_ncc));
-        }
     }
-    // 家族硬 NCC 门保留旧行为（清晰扫描/视频同判据）；只有 raw NCC 不过门时
-    // 才用加权 ZNCC 复核（候选生成仍是低门 0.35，成本可控）。WZNCC 权重：墨 1.0、
-    // 过渡 0.6、外环软带 0.2、更外围 0，谱线行再降权；能容忍附着符尾/连音弧/横梁的
-    // 额外墨迹，又惩罚“外圈被填满”的黑块/梁端假阳。
+    // 家族硬 NCC 门保留旧行为（清晰扫描/视频同判据）；只有 raw NCC 不过门时才走救援。
+    // WZNCC 仍计算并保留在 RawNoteHead/evidence 中（off-staff override 的证据门），
+    // 但不再作为实心救援的独立放行分支。
     bool solid_rescue = false;
     bool hollow_rescue = false;
     if (head_template.hollow_family) {
@@ -67,15 +63,6 @@ bool gate_family(const CandidateContext& context, const HeadTemplate& head_templ
     } else if (score < kSolidNccMin) {
         weighted_ncc = weighted_zncc_best(context.ink, head_template.image, head_template.weight,
                                           context.line_mask, patch_rect, kWzLineWeight);
-        const double wz_min =
-            context.scratch != nullptr
-                ? relative_wz_min(*context.scratch, head_template.group, kSolidHeadWzMin)
-                : kSolidHeadWzMin;
-        const bool by_wzncc = weighted_ncc >= wz_min;
-        record_trace(context, kRuleSolidWzncc,
-                     "solid raw NCC < family gate -> weighted ZNCC >= threshold", target,
-                     "weighted_zncc", "wzncc", weighted_ncc, wz_min, by_wzncc,
-                     by_wzncc ? "wzncc_rescue_passed" : "wzncc_below_threshold", patch_rect);
         const double interior =
             solid_interior_ink_ratio(context.binary, patch_rect, head_template, context.deg);
         const bool by_interior = score >= kSolidRescueNccMin && interior >= kSolidInteriorInkMin;
@@ -107,7 +94,7 @@ bool gate_family(const CandidateContext& context, const HeadTemplate& head_templ
                                : "interior_ink_below_threshold",
                 patch_rect);
         }
-        if (!by_wzncc && !by_interior && !by_off_staff) {
+        if (!by_interior && !by_off_staff) {
             return false;
         }
         solid_rescue = true;

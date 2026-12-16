@@ -40,24 +40,32 @@ def _trace(rule_id: str, *, scope: str = "head", target: str = "notehead.filled"
 
 def _write_trace_dump(root: Path, *, head: dict[int, list[dict[str, Any]]],
                       rest: dict[int, list[dict[str, Any]]],
-                      pages: dict[int, int]) -> Path:
+                      pages: dict[int, int],
+                      head_budgets: list[dict[str, Any]] | None = None,
+                      rest_budgets: list[dict[str, Any]] | None = None) -> Path:
     dump = root / "dump"
     if head is not None:
-        _write_json(dump / "staff" / "head_decision_trace.json", {
+        payload: dict[str, Any] = {
             "schema_version": 1, "layer": "measure", "scope": "head",
             "summary": {"cells": len(head),
                         "trace_entries": sum(len(v) for v in head.values())},
             "cells": [{"index": index, "decision_trace": items}
                       for index, items in sorted(head.items())],
-        })
+        }
+        if head_budgets is not None:
+            payload["rule_budgets"] = head_budgets
+        _write_json(dump / "staff" / "head_decision_trace.json", payload)
     if rest is not None:
-        _write_json(dump / "measure" / "rest_decision_trace.json", {
+        payload = {
             "schema_version": 1, "layer": "measure", "scope": "rest",
             "summary": {"cells": len(rest),
                         "trace_entries": sum(len(v) for v in rest.values())},
             "cells": [{"index": index, "decision_trace": items}
                       for index, items in sorted(rest.items())],
-        })
+        }
+        if rest_budgets is not None:
+            payload["rule_budgets"] = rest_budgets
+        _write_json(dump / "measure" / "rest_decision_trace.json", payload)
     _write_json(dump / "skeleton" / "skeleton.json", {
         "schema_version": 1, "layer": "skeleton", "systems": [],
         "measures": [{"index": index, "page": page} for index, page in sorted(pages.items())],
@@ -71,38 +79,58 @@ def _sample_trace_dump(root: Path) -> Path:
         root,
         head={
             1: [
-                _trace("head.rescue.solid_wzncc", cell=1, score=0.62, threshold=0.68,
-                       passed=False, accepted=False, reason="wzncc_below_threshold",
+                _trace("head.rescue.solid_interior", cell=1, score=0.5, threshold=0.85,
+                       passed=False, accepted=False, rescue_kind="interior_ink",
+                       evidence="ellipse_interior_ink",
+                       reason="raw_below_interior_rescue_floor",
                        box=[0, 0, 20, 12]),
                 _trace("head.rescue.solid_interior", cell=1, score=0.9, threshold=0.85,
                        passed=True, accepted=True, rescue_kind="interior_ink",
+                       evidence="ellipse_interior_ink",
                        reason="raw_and_interior_rescue_passed"),
                 _trace("head.override.offstaff_tolerance", cell=1, score=0.8, threshold=0.78,
-                       passed=True, accepted=False, rescue_kind="off_staff_tolerance",
-                       reason="offstaff_tolerance_expanded;candidate_not_retained"),
+                       passed=True, accepted=True, rescue_kind="off_staff_tolerance",
+                       evidence="weighted_zncc+grid_gap",
+                       reason="offstaff_tolerance_expanded"),
             ],
             5: [
-                _trace("head.rescue.solid_wzncc", cell=5, score=0.71, threshold=0.68,
-                       passed=True, accepted=True, reason="wzncc_rescue_passed"),
+                _trace("head.rescue.solid_interior", cell=5, score=0.91, threshold=0.85,
+                       passed=True, accepted=True, rescue_kind="interior_ink",
+                       evidence="ellipse_interior_ink",
+                       reason="raw_and_interior_rescue_passed"),
             ],
         },
         rest={
             1: [
-                _trace("rest.rescue.template_wzncc", scope="rest", target="rest.quarter",
-                       score=0.9, threshold=0.82, passed=True, accepted=True, cell=1,
-                       box=[10, 20, 18, 36]),
-                _trace("rest.template.blocked", scope="rest", target="rest.8th",
-                       rescue_kind="template_override", score=0.4, threshold=0.25,
-                       passed=False, accepted=False, cell=1,
-                       reason="template_blocked_by_existing_rest"),
-            ],
-            2: [
+                _trace("rest.template.extra_hook_gate", scope="rest",
+                       target="rest.multi_hook", rescue_kind="hook_gate",
+                       evidence="shape_score_hook_gate", score=0.9, threshold=0.8,
+                       passed=True, accepted=True, cell=1),
                 _trace("rest.override.tab_unavailable", scope="rest", target="rest.glyph",
                        rescue_kind="override_tab_unavailable", score=0.0, threshold=0.0,
-                       passed=True, accepted=True, cell=2, evidence="tab_abstain",
-                       reason="tab_abstain_drop_tab_clear"),
+                       passed=True, accepted=False, cell=1, evidence="tab_abstain",
+                       reason="tab_abstain_no_rest_output"),
+            ],
+            2: [
+                _trace("rest.template.extra_hook_gate", scope="rest",
+                       target="rest.multi_hook", rescue_kind="hook_gate",
+                       evidence="shape_score_hook_gate", score=0.5, threshold=0.8,
+                       passed=False, accepted=False, cell=2,
+                       reason="extra_hook_gate_failed"),
             ],
         },
+        head_budgets=[
+            {"rule_id": "head.rescue.solid_interior", "budget_per_page": 100,
+             "budget_source": "observed_max(unit-test)", "enforced": False},
+            {"rule_id": "head.override.offstaff_tolerance", "budget_per_page": 10,
+             "budget_source": "observed_max(unit-test)", "enforced": False},
+        ],
+        rest_budgets=[
+            {"rule_id": "rest.template.extra_hook_gate", "budget_per_page": 10,
+             "budget_source": "observed_max(unit-test)", "enforced": False},
+            {"rule_id": "rest.override.tab_unavailable", "budget_per_page": 1,
+             "budget_source": "observed_max(unit-test)", "enforced": False},
+        ],
         pages={1: 0, 2: 0, 5: 1},
     )
 
@@ -119,45 +147,53 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
     assert stats["status"] == "available"
     assert stats["attempts"] == 7 and stats["hits"] == 4
     assert abs(stats["hit_rate"] - 4 / 7) < 1e-9
-    # B6 第一阶段无显式预算：不得编造数字/利用率。
-    assert stats["budget_per_page"] is None and stats["budget_total"] is None
-    assert stats["budget_utilization"] is None
-    assert stats["budget_status"] == "not_declared"
+    # B6-2：全部观测规则有 rule_budgets → declared；聚合预算=Σper-rule，enforced=false。
+    assert stats["budget_status"] == "declared"
+    assert stats["budget_per_page"] == 121 and stats["budget_total"] == 242
+    assert abs(stats["budget_utilization"] - 7 / 242) < 1e-12
+    assert stats["budget_enforced"] is False
+    assert stats["budget_source"].startswith("observed_max")
+    assert stats["budget_exceeded_pages"] == []
+    assert len(stats["rule_budgets"]) == 4
     assert stats["pages"] == 2 and stats["pages_source"] == "report.pages"
     assert stats["trace_entries"] == 7 and stats["rescue_entries"] == 7
 
     rules = {(item["scope"], item["rule_id"], item["target"]): item
              for item in stats["by_rule"]}
     assert set(rules) == {
-        ("head", "head.rescue.solid_wzncc", "notehead.filled"),
         ("head", "head.rescue.solid_interior", "notehead.filled"),
         ("head", "head.override.offstaff_tolerance", "notehead.filled"),
-        ("rest", "rest.rescue.template_wzncc", "rest.quarter"),
-        ("rest", "rest.template.blocked", "rest.8th"),
+        ("rest", "rest.template.extra_hook_gate", "rest.multi_hook"),
         ("rest", "rest.override.tab_unavailable", "rest.glyph"),
     }
-    wzncc = rules[("head", "head.rescue.solid_wzncc", "notehead.filled")]
-    assert wzncc["attempts"] == 2 and wzncc["hits"] == 1
-    assert wzncc["hit_rate"] == 0.5
-    assert wzncc["attempt_cells"] == [1, 5] and wzncc["hit_cells"] == [5]
-    assert wzncc["negative_cells"] == [1]
-    assert wzncc["attempt_pages"] == [0, 1] and wzncc["hit_pages"] == [1]
-    assert wzncc["score_min"] == 0.62 and wzncc["score_max"] == 0.71
+    interior = rules[("head", "head.rescue.solid_interior", "notehead.filled")]
+    assert interior["attempts"] == 3 and interior["hits"] == 2
+    assert abs(interior["hit_rate"] - 2 / 3) < 1e-9
+    assert interior["attempt_cells"] == [1, 5] and interior["hit_cells"] == [1, 5]
+    assert interior["negative_cells"] == []
+    assert interior["attempt_pages"] == [0, 1] and interior["hit_pages"] == [0, 1]
+    assert interior["score_min"] == 0.5 and interior["score_max"] == 0.91
+    assert interior["budget_per_page"] == 100
+    assert interior["budget_source"] == "observed_max(unit-test)"
+    assert interior["enforced"] is False
+    assert interior["budget_status"] == "declared"
+    assert interior["observed_max_attempts_per_page"] == 2
+    assert interior["budget_exceeded"] is False
     assert [item["rule_id"] for item in stats["by_rule"]] == sorted(
         item["rule_id"] for item in stats["by_rule"])
 
-    assert stats["by_scope"]["head"] == {"attempts": 4, "hits": 2, "hit_rate": 0.5}
-    assert stats["by_scope"]["rest"] == {"attempts": 3, "hits": 2, "hit_rate": 2 / 3}
+    assert stats["by_scope"]["head"] == {"attempts": 4, "hits": 3, "hit_rate": 0.75}
+    assert stats["by_scope"]["rest"] == {"attempts": 3, "hits": 1, "hit_rate": 1 / 3}
 
     by_page = {item["page"]: item for item in stats["by_page"]}
     assert set(by_page) == {0, 1}
     assert by_page[0]["attempts"] == 6 and by_page[0]["hits"] == 3
-    assert by_page[0]["rules"]["head.rescue.solid_wzncc"] == {
-        "attempts": 1, "hits": 0, "hit_rate": 0.0}
-    assert by_page[0]["rules"]["rest.rescue.template_wzncc"] == {
-        "attempts": 1, "hits": 1, "hit_rate": 1.0}
+    assert by_page[0]["rules"]["head.rescue.solid_interior"] == {
+        "attempts": 2, "hits": 1, "hit_rate": 0.5}
+    assert by_page[0]["rules"]["rest.template.extra_hook_gate"] == {
+        "attempts": 2, "hits": 1, "hit_rate": 0.5}
     assert by_page[1]["attempts"] == 1 and by_page[1]["hits"] == 1
-    assert set(by_page[1]["rules"]) == {"head.rescue.solid_wzncc"}
+    assert set(by_page[1]["rules"]) == {"head.rescue.solid_interior"}
 
     # 两跑读取稳定：相同文件 → 相同统计。
     again = measure_trace.load_trace_stats(dump, page_count=2)
@@ -167,7 +203,7 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
 def test_trace_unknown_page_separate_and_skeleton_page_count(tmp_path: Path) -> None:
     dump = _write_trace_dump(
         tmp_path,
-        head={7: [_trace("head.rescue.solid_wzncc", cell=7, score=0.7, passed=True,
+        head={7: [_trace("head.rescue.solid_interior", cell=7, score=0.7, passed=True,
                          accepted=True, box=[0, 0, 10, 10])]},
         rest={},
         pages={1: 0, 2: 1},
@@ -181,6 +217,8 @@ def test_trace_unknown_page_separate_and_skeleton_page_count(tmp_path: Path) -> 
     assert by_page[0]["attempts"] == 0 and by_page[0]["hit_rate"] is None
     assert by_page[1]["attempts"] == 0 and by_page[1]["hit_rate"] is None
     assert stats["by_rule"][0]["attempt_pages"] == [-1]
+    assert stats["budget_status"] == "not_declared"
+    assert stats["budget_per_page"] is None and stats["budget_total"] is None
 
 
 def test_trace_old_dump_without_trace_is_explicit_na(tmp_path: Path) -> None:
@@ -191,6 +229,24 @@ def test_trace_old_dump_without_trace_is_explicit_na(tmp_path: Path) -> None:
     stats = measure_trace.load_trace_stats(dump)
     assert stats["status"] == "N/A" and "decision_trace" in stats["reason"]
     assert measure_trace.rescue_stats_for_unit({"out_dir": str(tmp_path)}, tmp_path) is None
+
+
+def test_trace_partial_budget_declaration_is_not_declared(tmp_path: Path) -> None:
+    dump = _write_trace_dump(
+        tmp_path,
+        head={1: [_trace("head.rescue.solid_interior", cell=1, passed=True, accepted=True),
+                  _trace("head.override.offstaff_tolerance", cell=1, passed=True,
+                         accepted=True)]},
+        rest={},
+        pages={1: 0},
+        head_budgets=[{"rule_id": "head.rescue.solid_interior", "budget_per_page": 5,
+                       "budget_source": "observed_max(unit-test)", "enforced": False}],
+    )
+    stats = measure_trace.load_trace_stats(dump)
+    assert stats["budget_status"] == "partial"
+    assert stats["budget_per_page"] is None and stats["budget_total"] is None
+    assert stats["budget_utilization"] is None
+    assert stats["budget_undeclared_rules"] == ["head.override.offstaff_tolerance"]
 
 
 def _report(units: list[dict[str, Any]]) -> dict[str, Any]:
@@ -224,10 +280,15 @@ def test_report_c6_reads_rescue_from_trace_files_and_keeps_n_plus_na(tmp_path: P
     assert rescue["status"] == "available"
     assert rescue["attempts"] == 7 and rescue["hits"] == 4
     assert abs(rescue["hit_rate"] - 4 / 7) < 1e-9
-    assert rescue["budget_per_page"] is None and rescue["budget_total"] is None
-    assert rescue["budget_status"] == "not_declared"
+    assert rescue["budget_status"] == "declared"
+    assert rescue["budget_per_page"] == 121 and rescue["budget_total"] == 242
+    assert abs(rescue["budget_utilization"] - 7 / 242) < 1e-12
+    assert rescue["budget_enforced"] is False
+    assert rescue["budget_source"] == "observed_max(unit-test)"
+    assert rescue["budget_exceeded_pages"] == []
+    assert len(rescue["rule_budgets"]) == 4
     assert rescue["pages"] == 2
-    assert len(rescue["by_rule"]) == 6 and len(rescue["by_page"]) == 2
+    assert len(rescue["by_rule"]) == 4 and len(rescue["by_page"]) == 2
     assert rescue["trace_schema_versions"] == {"head": 1, "rest": 1}
     assert "decision_trace" in rescue["source"]
 
@@ -237,11 +298,15 @@ def test_report_c6_reads_rescue_from_trace_files_and_keeps_n_plus_na(tmp_path: P
     summary = contract["summary"]["rescue"]
     assert summary["status"] == "available"
     assert summary["attempts"] == 7 and summary["hits"] == 4
-    assert summary["budget_total"] is None
+    assert summary["budget_status"] == "declared"
+    assert summary["budget_total"] == 242
+    assert summary["budget_enforced"] is False
     merged = {item["rule_id"]: item for item in summary["by_rule"]}
-    assert merged["head.rescue.solid_wzncc"]["attempts"] == 2
-    assert merged["head.rescue.solid_wzncc"]["hits"] == 1
-    assert merged["head.rescue.solid_wzncc"]["hit_rate"] == 0.5
+    assert merged["head.rescue.solid_interior"]["attempts"] == 3
+    assert merged["head.rescue.solid_interior"]["hits"] == 2
+    assert abs(merged["head.rescue.solid_interior"]["hit_rate"] - 2 / 3) < 1e-9
+    assert merged["head.rescue.solid_interior"]["budget_per_page"] == 100
+    assert merged["head.rescue.solid_interior"]["enforced"] is False
 
     # calibration 无逐候选正确性标签 → 保持 N/A + reason。
     assert entry["calibration"]["status"] == "N/A"
@@ -249,8 +314,10 @@ def test_report_c6_reads_rescue_from_trace_files_and_keeps_n_plus_na(tmp_path: P
 
     text = report_mod.render_markdown(report)
     assert "### rescue / override 规则命中" in text
-    assert "`head.rescue.solid_wzncc`" in text
-    assert "无显式每页预算" in text
+    assert "`head.rescue.solid_interior`" in text
+    assert "budget_status=declared" in text
+    assert "enforced=false" in text
+    assert "observed_max" in text
 
 
 def test_report_c6_structured_rescue_preferred_over_trace(tmp_path: Path) -> None:
@@ -262,6 +329,7 @@ def test_report_c6_structured_rescue_preferred_over_trace(tmp_path: Path) -> Non
     assert rescue["status"] == "available"
     assert rescue["attempts"] == 10 and rescue["hits"] == 7
     assert rescue["budget_total"] == 12 and rescue["budget_utilization"] == 10 / 12
+    assert rescue["budget_status"] == "declared" and rescue["budget_enforced"] is False
     assert rescue["source"] == "unit.rescue（结构化字段）"
 
 
@@ -275,7 +343,7 @@ def test_harness_audit_attaches_rescue_trace_and_na_for_old_dumps(tmp_path: Path
     })
     _write_trace_dump(
         tmp_path,
-        head={1: [_trace("head.rescue.solid_wzncc", cell=1, score=0.7, passed=True,
+        head={1: [_trace("head.rescue.solid_interior", cell=1, score=0.7, passed=True,
                          accepted=True)]},
         rest={},
         pages={1: 0},
@@ -306,7 +374,7 @@ def test_evaluate_measure_includes_rescue_stats(tmp_path: Path) -> None:
     assert evaluation["rescue"]["status"] == "N/A"  # 旧 dump 无 trace
     _write_trace_dump(
         root,
-        head={1: [_trace("head.rescue.solid_wzncc", cell=1, score=0.7, threshold=0.68,
+        head={1: [_trace("head.rescue.solid_interior", cell=1, score=0.7, threshold=0.68,
                          passed=True, accepted=True)]},
         rest={},
         pages={1: 0, 2: 0},

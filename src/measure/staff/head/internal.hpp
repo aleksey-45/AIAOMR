@@ -35,17 +35,11 @@ inline constexpr double kHollowShapeCircularityMin = 0.65;
 // 梁间/梁端白隙的主洞是细长条/碎边（aspect 3–5、circularity 0.3–0.45）。
 inline constexpr double kHollowMaxHoleAspect = 3.0;
 inline constexpr double kHollowMinHoleCircularity = 0.55;
-// 加权 ZNCC 复核门（校准见 docs/spec/measure_spec.md）：候选生成仍用 raw NCC 低门 0.35；
-// raw 不过家族硬门时用 WZNCC 复核。低清/粘连实心符头 WZNCC 实测 0.83–0.93、全音符环
-// 0.80–0.90；梁端/黑块/休止折线 <0.75。谱线行在 WZNCC 内降权到 0.25。
+// 加权 ZNCC 权重：候选生成仍用 raw NCC 低门 0.35；WZNCC 保留为 off-staff 证据与诊断，
+// 不再作为实心/空心救援的独立放行分支（B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
 inline constexpr double kWzLineWeight = 0.25;
-// 校准（真实裁片；实心/空心族）：粘连实心头 WZNCC 0.68–0.73；清晰扫描假候选 ≤0.67、
-// 视频假候选 ≤0.58。全音符环真值 0.52–0.53，假候选 ≤0.51。阈值取分离区间中位：
-// 实心 0.68、空心 0.52；更弱候选由族内相对门 + 几何比闸兜底。
-inline constexpr double kSolidHeadWzMin = 0.68;
-inline constexpr double kWholeNoteWzMin = 0.52;
-// raw NCC 回退救援（相对门样本不足时仍保留）：实心要求 raw≥0.58 且椭圆内部实心墨≥0.85；
-// 空心只救 0.40 以上的环候选，再叠几何闸。
+// 实心救援（两条保留路径）：内部墨要求 raw≥0.58 且椭圆内部实心墨≥0.85；离谱线要求
+// raw≥0.42 且内部实心墨≥0.86。空心只救 0.40 以上的环候选，再叠覆盖率/形状/全音符几何闸。
 inline constexpr double kSolidRescueNccMin = 0.58;
 inline constexpr double kSolidInteriorInkMin = 0.85;
 inline constexpr double kHollowGeometryRescueNccMin = 0.40;
@@ -59,8 +53,6 @@ inline constexpr double kSolidRescueRingWhiteMin = 0.30;
 // （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。
 // 纵向（上/下）不放：符干、符尾、连音弧都长在上下两侧。
 inline constexpr double kSolidRescueRingHorizontalWhiteMin = 0.70;
-inline constexpr double kHollowLargeRescueCoverageMin = 0.82;
-inline constexpr double kHollowLargeRescueCircularityMin = 0.75;
 inline constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
 // 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
 // 干净的大椭圆环。仅对 HollowLarge 增加一条几何兜底：覆盖率、洞比例、实测宽高比、
@@ -133,9 +125,6 @@ double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const 
 // 模板椭圆内部实心墨占比（旧救援回退与离谱线救援共用）。
 double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
                                 const HeadTemplate& templ, double deg);
-
-// 同模板族相对 WZNCC 门（样本不足时回退 fallback 绝对门）。
-double relative_wz_min(const HeadScanScratch& scratch, TemplateGroup group, double fallback);
 
 // 白环四侧白比例（左/右/上/下，按符头主轴旋转后分侧）；total 为该侧环内像素数。
 struct RingSides {

@@ -1,6 +1,7 @@
-// WZNCC 公共核心回归：符头与休止合并到同一份加权 ZNCC 后，分数必须与旧两份实现一致。
-// 旧实现副本只在本测试内作等价 oracle；覆盖正/负相关、常量图、权重与掩码降权、尺寸/边界
-// 退化、符头 ±2px 局部对齐、休止整行降权适配，并在真实裁片可用时做同口径对拍。
+// WZNCC 公共核心回归：覆盖正/负相关、常量图、权重与掩码降权、尺寸/边界退化、
+// 符头 ±2px 局部对齐，并在真实裁片可用时做同口径对拍。
+// B6-2 起休止 WZNCC rescue 及 rest_weighted_zncc/RestTemplateMasks 已净删，本测试只保留
+// 仍用于 off-staff 证据与诊断的符头 WZNCC 路径。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -18,14 +19,12 @@
 
 #include "../../internal/image.hpp"
 #include "../../staff/head/internal.hpp"
-#include "../../staff/rest/rest_template_match.hpp"
 #include "../../staff/wzncc.hpp"
 
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 namespace detail = aiaomr::measure::detail;
 namespace headscan = aiaomr::measure::detail::headscan;
-namespace rest = aiaomr::measure::detail::rest;
 namespace wzncc = aiaomr::measure::detail::wzncc;
 
 namespace {
@@ -111,72 +110,6 @@ double legacy_head_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv
         }
     }
     return best;
-}
-
-// 旧 rest_weighted_zncc 的逐行副本（oracle）：整行全黑乘 0.25。
-double legacy_rest_zncc(const cv::Mat& binary, const rest::RestTemplateMasks& masks, int x, int y) {
-    const int h = masks.templ.rows;
-    const int w = masks.templ.cols;
-    if (h <= 0 || w <= 0 || x < 0 || y < 0 || x + w > binary.cols || y + h > binary.rows) {
-        return 0.0;
-    }
-    double sum_w = 0.0;
-    double sum_i = 0.0;
-    double sum_t = 0.0;
-    for (int ty = 0; ty < h; ++ty) {
-        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
-        const float* weight_row = masks.weight.ptr<float>(ty);
-        const float* templ_row = masks.templ.ptr<float>(ty);
-        int dark_count = 0;
-        for (int tx = 0; tx < w; ++tx) {
-            if (row[x + tx] != 0) {
-                ++dark_count;
-            }
-        }
-        const double row_factor = dark_count == w ? 0.25 : 1.0;
-        for (int tx = 0; tx < w; ++tx) {
-            const double vw = weight_row[tx] * row_factor;
-            if (vw <= 1e-4) {
-                continue;
-            }
-            sum_w += vw;
-            sum_i += vw * (row[x + tx] != 0 ? 1.0 : 0.0);
-            sum_t += vw * templ_row[tx];
-        }
-    }
-    if (sum_w <= 1e-6) {
-        return 0.0;
-    }
-    const double mean_i = sum_i / sum_w;
-    const double mean_t = sum_t / sum_w;
-    double cov = 0.0;
-    double var_i = 0.0;
-    double var_t = 0.0;
-    for (int ty = 0; ty < h; ++ty) {
-        const uint8_t* row = binary.ptr<uint8_t>(y + ty);
-        const float* weight_row = masks.weight.ptr<float>(ty);
-        const float* templ_row = masks.templ.ptr<float>(ty);
-        int dark_count = 0;
-        for (int tx = 0; tx < w; ++tx) {
-            if (row[x + tx] != 0) {
-                ++dark_count;
-            }
-        }
-        const double row_factor = dark_count == w ? 0.25 : 1.0;
-        for (int tx = 0; tx < w; ++tx) {
-            const double vw = weight_row[tx] * row_factor;
-            if (vw <= 1e-4) {
-                continue;
-            }
-            const double di = (row[x + tx] != 0 ? 1.0 : 0.0) - mean_i;
-            const double dt = templ_row[tx] - mean_t;
-            cov += vw * di * dt;
-            var_i += vw * di * di;
-            var_t += vw * dt * dt;
-        }
-    }
-    const double denominator = std::sqrt(var_i * var_t);
-    return denominator > 1e-12 ? cov / denominator : 0.0;
 }
 
 long quantize4(double value) {
@@ -310,61 +243,6 @@ TEST_CASE("wzncc: 权重/掩码组合与旧 head 实现等价（随机矩阵）"
     CHECK(compared == 8);
 }
 
-TEST_CASE("wzncc: 休止整行降权适配与旧公式等价", "[measure][staff][wzncc]") {
-    constexpr int kTemplateH = 12;
-    constexpr int kTemplateW = 9;
-    std::vector<std::vector<uint8_t>> tmpl(kTemplateH, std::vector<uint8_t>(kTemplateW, 0));
-    for (int y = 2; y <= 9; ++y) {
-        for (int x = 2; x <= 6; ++x) {
-            tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = 1;
-        }
-    }
-    const rest::RestTemplateMasks masks = rest::build_rest_masks(tmpl);
-    REQUIRE(masks.templ.rows == kTemplateH);
-    REQUIRE(masks.templ.cols == kTemplateW);
-    REQUIRE(masks.weight.rows == kTemplateH);
-    REQUIRE(masks.weight.cols == kTemplateW);
-    // 权重语义：墨 1.0、1px 过渡 0.6、2–3px 外环 0.2（与旧实现相同）。
-    CHECK(masks.templ.at<float>(5, 4) == 1.0f);
-    CHECK(masks.weight.at<float>(5, 4) == 1.0f);
-    CHECK(masks.weight.at<float>(1, 4) == 0.6f);
-    CHECK(masks.weight.at<float>(0, 4) == 0.2f);
-
-    constexpr int kBinaryH = 40;
-    constexpr int kBinaryW = 48;
-    cv::Mat binary = cv::Mat::zeros(kBinaryH, kBinaryW, CV_8U);
-    std::mt19937 rng(424242u);
-    for (int y = 0; y < kBinaryH; ++y) {
-        for (int x = 0; x < kBinaryW; ++x) {
-            binary.at<uint8_t>(y, x) = (rng() % 3 == 0) ? 255 : 0;
-        }
-    }
-    // 几条整行全黑带：窗口覆盖到它们时触发 0.25 行降权（谱线/横梁横穿休止）。
-    for (const int band_y : {7, 8, 9, 21, 30}) {
-        for (int x = 0; x < kBinaryW; ++x) {
-            binary.at<uint8_t>(band_y, x) = 255;
-        }
-    }
-
-    int compared = 0;
-    for (int y = 0; y + kTemplateH <= kBinaryH; y += 3) {
-        for (int x = 0; x + kTemplateW <= kBinaryW; x += 4) {
-            check_same_score(rest::rest_weighted_zncc(binary, masks, x, y),
-                             legacy_rest_zncc(binary, masks, x, y));
-            ++compared;
-        }
-    }
-    CHECK(compared >= 80);
-
-    // 越界与空模板返回 0（旧实现同边界）。
-    CHECK(rest::rest_weighted_zncc(binary, masks, -1, 0) == 0.0);
-    CHECK(rest::rest_weighted_zncc(binary, masks, 0, -1) == 0.0);
-    CHECK(rest::rest_weighted_zncc(binary, masks, kBinaryW - kTemplateW + 1, 0) == 0.0);
-    CHECK(rest::rest_weighted_zncc(binary, masks, 0, kBinaryH - kTemplateH + 1) == 0.0);
-    const rest::RestTemplateMasks empty;
-    CHECK(rest::rest_weighted_zncc(binary, empty, 0, 0) == 0.0);
-}
-
 TEST_CASE("wzncc: 符头 ±2px 局部对齐与旧实现等价", "[measure][staff][wzncc]") {
     cv::Mat templ(9, 11, CV_32F);
     for (int y = 0; y < templ.rows; ++y) {
@@ -409,7 +287,7 @@ TEST_CASE("wzncc: 符头 ±2px 局部对齐与旧实现等价", "[measure][staff
     CHECK(compared == 3);
 }
 
-TEST_CASE("wzncc: 真实 staff 裁片新旧实现等价", "[measure][staff][wzncc][fixture]") {
+TEST_CASE("wzncc: 真实 staff 裁片符头局部对齐与旧实现等价", "[measure][staff][wzncc][fixture]") {
     const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
     if (env == nullptr || *env == '\0') {
         SUCCEED("set AIAOMR_STAFF_FIXTURE_DIR to build/tmp/staff_fixtures");
@@ -437,37 +315,6 @@ TEST_CASE("wzncc: 真实 staff 裁片新旧实现等价", "[measure][staff][wznc
         }
     }
     REQUIRE(anchor_x >= 0);
-
-    // 休止路径：真实裁片里取墨块当模板，按旧公式对拍行降权适配。
-    constexpr int kTemplateW = 24;
-    constexpr int kTemplateH = 32;
-    const int x0 = std::clamp(anchor_x - kTemplateW / 2, 0, binary.cols - kTemplateW);
-    const int y0 = std::clamp(anchor_y - kTemplateH / 2, 0, binary.rows - kTemplateH);
-    std::vector<std::vector<uint8_t>> tmpl(kTemplateH, std::vector<uint8_t>(kTemplateW, 0));
-    int ink = 0;
-    for (int y = 0; y < kTemplateH; ++y) {
-        for (int x = 0; x < kTemplateW; ++x) {
-            const uint8_t value = binary.at<uint8_t>(y0 + y, x0 + x) != 0 ? 1 : 0;
-            tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] = value;
-            ink += value;
-        }
-    }
-    REQUIRE(ink > 0);
-    const rest::RestTemplateMasks masks = rest::build_rest_masks(tmpl);
-    int rest_compared = 0;
-    bool rest_done = false;
-    for (int y = 0; y + kTemplateH <= binary.rows && !rest_done; y += 13) {
-        for (int x = 0; x + kTemplateW <= binary.cols; x += 17) {
-            check_same_score(rest::rest_weighted_zncc(binary, masks, x, y),
-                             legacy_rest_zncc(binary, masks, x, y));
-            ++rest_compared;
-            if (rest_compared >= 120) {
-                rest_done = true;
-                break;
-            }
-        }
-    }
-    CHECK(rest_compared >= 100);
 
     // 符头路径：灰度真实裁片当墨强度，局部 patch 对拍 ±2px 对齐。
     cv::Mat ink_full;

@@ -4,8 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
-#include <vector>
 
 #include <opencv2/imgproc.hpp>
 
@@ -125,26 +123,6 @@ double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rec
     cv::Mat ink_inside;
     cv::bitwise_and(patch, mask, ink_inside);
     return static_cast<double>(cv::countNonZero(ink_inside)) / total;
-}
-
-// 同模板族的相对 WZNCC 门（M4）：用本页已确认（raw NCC 过门）符头的 WZNCC 中位 × 比例
-// 作主门；样本不足时退回绝对门（kSolidHeadWzMin/kWholeNoteWzMin）作为 fallback。
-// 绝对门只作上界：相对门不会比旧门更严（避免丢召回），也不会低过下限 0.50。
-double relative_wz_min(const HeadScanScratch& scratch, TemplateGroup group, double fallback) {
-    constexpr std::size_t kMinSamples = 16;
-    constexpr double kRelativeFraction = 0.80;
-    constexpr double kAbsoluteFloor = 0.50;
-    const auto& values = scratch.confirmed_wz[static_cast<std::size_t>(group)];
-    if (values.size() < kMinSamples) {
-        return fallback;
-    }
-    std::vector<float> sorted(values);
-    const std::size_t middle = sorted.size() / 2;
-    std::nth_element(sorted.begin(), sorted.begin() + static_cast<std::ptrdiff_t>(middle),
-                     sorted.end());
-    const double median = sorted[middle];
-    const double relative = kRelativeFraction * median;
-    return std::clamp(relative, kAbsoluteFloor, fallback);
 }
 
 } // namespace aiaomr::measure::detail::headscan

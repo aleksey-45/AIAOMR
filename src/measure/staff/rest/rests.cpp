@@ -317,13 +317,6 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
             data.evidence.push_back({kEvidenceContentBoxMissing, features.box, 0.0,
                                      "multi_rest_bar_threshold_skipped"});
             content_box_evidence_added = true;
-            // B6：缺内容框时多小节条 gate 被跳过（override 路径，只观测）。
-            data.decision_trace.push_back(override_trace(
-                "rest.override.multi_rest_gate_skipped",
-                "multi-rest bar gate skipped: no staff content box; width ratio not evaluated",
-                "rest.glyph", "no_content_box", "content_box_missing", features.height_deg, 2.5,
-                true, true, "multi_rest_bar_gate_skipped_no_content_box", data.index,
-                &features.box));
         }
         if (features.width_deg < 0.25 && features.height_deg < 0.25) {
             continue;  // 附点/噪点：附点由 detect_rest_dots 单独识别
@@ -438,17 +431,6 @@ Result<RestData> read_rests(const skeleton::MeasureCrop& crop, const MeasureData
         }
         const bool only = rests.size() == 1;
         rest.full_bar = centered && only;
-        if (!has_content) {
-            // B6：整小节休止居中回退页宽（override 路径，只观测）。
-            data.decision_trace.push_back(override_trace(
-                "rest.override.full_bar_fallback",
-                "full-bar centering fallback: missing staff content box -> use image width",
-                "rest.whole", "image_width_fallback", "full_bar_fallback",
-                std::abs(center - content_center) / image.width, 0.1, centered, rest.full_bar,
-                rest.full_bar ? "full_bar_fallback_used"
-                              : (centered ? "not_only_rest" : "not_centered"),
-                data.index, &rest.box));
-        }
     }
 
     std::stable_sort(rests.begin(), rests.end(), [](const StaffRest& left, const StaffRest& right) {

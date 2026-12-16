@@ -359,6 +359,46 @@ def test_b6_trace_tables_pages_and_hit_semantics(tmp_path):
     assert all(rule["budget_per_page"] is None for rule in rules.values())
 
 
+def test_b6_rule_budgets_declared_from_trace(tmp_path):
+    """B6-2：trace 顶层 rule_budgets → declared；enforced=false；per-rule 预算挂到规则。"""
+    dump = tmp_path / "unit" / "dump"
+    for sub in ("staff", "measure", "skeleton"):
+        (dump / sub).mkdir(parents=True)
+    (dump / "skeleton" / "skeleton.json").write_text(json.dumps({
+        "systems": [{"index": 0, "page": 0}],
+        "measures": [{"index": 1, "page": 0}],
+    }), encoding="utf-8")
+    entry = {"rule_id": "head.rescue.solid_interior", "rule": "interior", "scope": "head",
+             "target": "notehead.filled", "evidence": "ellipse_interior_ink",
+             "rescue_kind": "interior_ink", "score": 0.9, "threshold": 0.85,
+             "passed": True, "accepted": True, "reason": "raw_and_interior_rescue_passed",
+             "cell": 1, "page": -1}
+    (dump / "staff" / "head_decision_trace.json").write_text(json.dumps({
+        "schema_version": 1, "layer": "measure", "scope": "head",
+        "rule_budgets": [{"rule_id": "head.rescue.solid_interior", "budget_per_page": 7,
+                          "budget_source": "observed_max(test)", "enforced": False}],
+        "cells": [{"index": 1, "decision_trace": [entry]}],
+    }), encoding="utf-8")
+    baseline_payload = {"dev": [{
+        "unit": "synthetic_unit", "split": "dev", "out_dir": str(tmp_path / "unit"),
+        "scores": {"measure": {}, "staff": {"status": "pass",
+                                            "values": {"head_matched": 1}}}}],
+        "holdout": []}
+    result = ablation.run_ablation(baseline=baseline_payload, out_root=tmp_path,
+                                   verbose=False)
+    rule = result["rules"]["head.rescue.solid_interior"]
+    assert rule["budget_status"] == "declared"
+    assert rule["budget_per_page"] == 7 and rule["budget_source"] == "observed_max(test)"
+    assert rule["enforced"] is False and rule["budget_total_observed"] == 7
+    assert result["budget"]["executed"] is True
+    assert result["budget"]["budget_status"] == "declared"
+    assert result["budget"]["enforced"] is False
+    assert result["budget"]["declared_rules"] == ["head.rescue.solid_interior"]
+    assert result["budget"]["budget_source"] == "observed_max(test)"
+    assert result["rules_by_unit"]["synthetic_unit"]["head.rescue.solid_interior"][
+        "budget_status"] == "declared"
+
+
 def test_baseline_parser_allows_empty_holdout_units():
     parser = baseline.build_parser()
     assert parser.parse_args(["--holdout-units"]).holdout_units == []
