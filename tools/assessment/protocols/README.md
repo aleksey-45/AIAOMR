@@ -1,19 +1,22 @@
 # C3 评估协议脚本（LOO / 扰动 / 消融 / 敏感性）
 
 本目录是 `docs/plan/20261214_architecture_algorithm_plan.md` C3 的**协议脚本与 pilot 工具**。
-只读生产代码、生产阈值与 assessment 门槛；不跑真实网络（`--class` class-hint 跳过 AI）；
+只读生产代码、生产阈值与 assessment 门槛；不跑真实网络：`common.cli_command` 为每条 CLI 命令
+显式传 `--class <P|V|S> --provider stub --stub-path tools/assessment/fixtures/stub/<class>`（class-hint
+仍跳过 AI；显式 stub 回放杜绝默认 deepseek/网络）；
 扰动输入只从 `assessment/` 原图派生到 `build/tmp/c3/`；不合成页、不改原图、不 commit。
 
 结果与解读见 `docs/review/20261214_audit_evidence/calibration/`（README + `pilot_summary.md` +
 `baseline.json` / `perturbation.json` / `loo.json` / `sensitivity.json` / `ablation.json` /
-`manifest.json`；B6 续跑新增 `baseline_b6.json` / `ablation_b6.json`）。原始 dump/扰动图在
-`build/tmp/c3/pilot/`，B6 续跑 dump 在 `build/tmp/c3/b6/`（生成物，不入库）。
+`manifest.json`；B6 续跑新增 `baseline_b6.json` / `ablation_b6.json`；全量扰动续跑新增
+`perturbation_full.json`）。原始 dump/扰动图在 `build/tmp/c3/pilot/`，B6 续跑 dump 在
+`build/tmp/c3/b6/`，全量扰动 dump/输入在 `build/tmp/c3/full/`（生成物，不入库）。
 
-## 本次实际 pilot（2026-12-16，截断）
+## 本次实际 pilot 与续跑（2026-12-16）
 
 - baseline：5 dev（kletka、night_dancer、old_man_and_sea、staff_gallery、hanabi）+ 3 holdout
   （da_shi、stay_with_me、yuai）全部完成。
-- 扰动：仅完成 **52 records** —— kletka 20/20 条件、night_dancer 20/20 条件、
+- **before pilot 扰动（截断，保留）**：仅完成 **52 records** —— kletka 20/20 条件、night_dancer 20/20 条件、
   old_man_and_sea 12 条件（baseline + scale×4 + rotate×2 + brightness×2 + contrast×2 +
   noise_sigma8）；按 lead 收尾要求停止扩量，**hanabi / staff_gallery / da_shi 扰动未跑**，
   old_man 余 8 条件未跑。结果由 `perturb.py --finalize-partial` 从
@@ -24,6 +27,12 @@
   结果 `baseline_b6.json` / `ablation_b6.json`；旧 pilot 的 `ablation.json` 等 before 证据保留。
   trace attempts/hits 已实测（7346/158），`accept→reject` TP/FP/FN 无逐候选 truth 仍不可得，
   每页预算 `not_declared`；详见 calibration README §9 与 `pilot_summary.md` §5.2。
+- **全量扰动续跑（after rotation/A6，2026-12-16）**：当前 exe（`d0f91591…`，HEAD 88e512e 构建）
+  完成 **109/109 records**（old_man/hanabi/kletka/night 各 20 条件、staff_gallery 9 个几何保持
+  条件、da_shi holdout 20 条件），结果 `perturbation_full.json`；`pilot_summary.md` 追加 §7；
+  命令/覆盖/失败/均值见 calibration README §10。P 旋转 6/6 通过（before 6/6 崩溃）；V 旋转
+  （hanabi、da_shi）仍 `E_SKELETON_FAILED`；另暴露 hanabi crop/shift/noise/contrast、
+  old_man `tab_slide_notes`、staff_gallery contrast_p10/jpeg_q50 等失败，未改生产。
 - **`pilot.py --resume` 会继续跑缺失 record**（复用同 exe sha 的已完成 record）；只想重算分析时
   用 `--steps sensitivity loo ablation report manifest`。完整重跑：清空 `build/tmp/c3/pilot` 后运行
   `pilot.py`（不加 `--resume`）。
@@ -36,11 +45,18 @@
     --out-root build/tmp/c3/pilot `
     --result docs/review/20261214_audit_evidence/calibration/baseline.json
 
-# 2) 扰动/OOD（计划 109 条记录；本次 pilot 只跑完 52 条后停止，见上一节）
+# 2) 扰动/OOD（计划 109 条记录；before pilot 只跑完 52 条后停止，见上一节）
+#    协议为每条 CLI 自动传 --provider stub --stub-path tools/assessment/fixtures/stub/<class>
+#    （class hint 跳过 AI），不会走默认 deepseek/网络。
 .\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
     --out-root build/tmp/c3/pilot `
     --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
     --result docs/review/20261214_audit_evidence/calibration/perturbation.json
+
+# 2b) after rotation/A6 的全量扰动续跑（109/109；--staff-units/--holdout-units 支持显式空列表，
+#     便于分阶段 --resume 补齐）：命令见 calibration README §10.2；结果 perturbation_full.json。
+#     dump/输入写 build/tmp/c3/full，不改 before 的 pilot/perturbation.json。
+
 # 中断后可加 --resume 复用同一 exe 已完成 record（out_dir 存在且 exit_code 非 None；timeout 重跑）
 # 只固化已完成的 partial（不跑 CLI）：
 .\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py --finalize-partial `
@@ -100,16 +116,16 @@
 
 | 文件 | 职责 |
 |---|---|
-| `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、harness 封装、崩溃清单、门槛方向判断 |
+| `common.py` | 路径/种子/哈希/CLI 只读调用（`run --until measure --dump`；强制 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`）、`score_run`（复用 `evaluate_measure` / `staff.evaluate` / audit summary）、harness 封装、崩溃清单、门槛方向判断 |
 | `transform.py` | 20 个固定条件的确定性图像变换 + 噪声种子派生 + 输入 sha/尺寸记录；只写 `build/tmp/c3` |
 | `baseline.py` | 5 dev（GP5 measure/staff truth）+ 3 holdout（audit/stitch 最小 truth）baseline；记录 exe/git/输入 sha/退出码/耗时 |
-| `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；baseline 条件与 `baseline.json` 对拍 |
+| `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；`--staff-units/--holdout-units` 可显式为空（分阶段补跑）；baseline 条件与 `baseline.json` 对拍 |
 | `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
 | `ablation.py` | 探测 dump 中 trace/rule_id/rescue 标记；解析 B6 `head/rest_decision_trace.json`（cells[].decision_trace[]，page 回填）与通用/规则表/显式 `--trace`；按 rule_id/单元/页聚合 attempts/hits/passed/accepted/score/阈值/原因；无 truth 标签时 accept→reject TP/FP/FN 明确 not_computed，无预算标 not_declared；旧 dump → unavailable |
-| `report.py` | 纯函数渲染 `pilot_summary.md` |
+| `report.py` | 纯函数渲染 `pilot_summary.md`；有 `perturbation_full.json` 时追加 §7（覆盖/F1 均值最差/旋转核对/staff/holdout/失败清单） |
 | `pilot.py` | 一键编排 + `manifest.json`（命令、seed、exe sha、输入/输出 sha、退出码、耗时） |
-| `tests/test_protocols.py` | 20 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、空 holdout 参数、变换确定性/方向/原图不变、报告骨架与 B6 渲染 |
+| `tests/test_protocols.py` | 23 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、空 staff/holdout 参数、强制 stub 回放命令、变换确定性/方向/原图不变、报告骨架/B6/§7 全量渲染 |
 
 ## 固定条件（`transform.py::CONDITIONS`）
 
@@ -145,8 +161,13 @@
 
 ## 已知边界 / 未执行（pilot）
 
-- **本次扰动截断**：仅 kletka/night_dancer 全 20 条件、old_man 12 条件；hanabi（V）、
-  staff_gallery、全部 holdout 扰动与 old_man 余 8 条件未执行；LOO 稳健性条件数不等（19/19/11）。
+- **before pilot 扰动截断（保留）**：仅 kletka/night_dancer 全 20 条件、old_man 12 条件；
+  hanabi（V）、staff_gallery、全部 holdout 扰动与 old_man 余 8 条件未执行；LOO 稳健性条件数不等
+  （19/19/11）。**after 全量续跑已完成 109/109**（`perturbation_full.json`，见 calibration README
+  §10）：P 旋转 6/6 通过；剩余失败为 V 旋转（hanabi、da_shi `E_SKELETON_FAILED`）、hanabi
+  crop/shift/noise/contrast、kletka scale_140/contrast_p10/screenshot、old_man
+  `tab_slide_notes`（shift_y/screenshot）、staff_gallery contrast_p10/jpeg_q50。LOO/sensitivity/
+  ablation 未对全量重算（仍为 before/B6 版本）。
 - **holdout 无可用 accuracy truth**：`audit_truth` 在 P2-8 后一律 skipped；
   `da_shi_sui_xiong_kou` 的 `stitch_truth.json` 仍为旧 `V_row` 标注，但 manifest 已改为
   `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），

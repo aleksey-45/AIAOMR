@@ -47,6 +47,9 @@ CLASSES = ("P", "V", "S")
 DEFAULT_OUT_ROOT = ROOT / "build" / "tmp" / "c3"
 BUILD_TMP = ROOT / "build" / "tmp"
 RESULTS_DIR = ROOT / "docs" / "review" / "20261214_audit_evidence" / "calibration"
+# 协议强制离线回放：即使 --class class-hint 会跳过 AI，也显式传 stub provider + 路径，
+# 避免任何配置/实现变化把评估跑成真实网络调用。
+STUB_ROOT = ROOT / "tools" / "assessment" / "fixtures" / "stub"
 
 # 任务建议的 pilot 单元；old_man_and_sea 额外加入（同样有 GP5 measure truth，仅 1 页）。
 DEFAULT_DEV_UNITS = ("kletka", "night_dancer", "old_man_and_sea", "staff_gallery", "hanabi")
@@ -250,7 +253,16 @@ def _cli_env() -> dict[str, str]:
 def cli_command(unit: UnitInfo, images: list[Path], out_dir: Path,
                 *, exe: Path | str | None = None, dump_level: str = "core",
                 until: str = "measure") -> list[str]:
-    """构造与 assessment runner 等价的单次 CLI 命令（class hint，跳过 AI）。"""
+    """构造与 assessment runner 等价的单次 CLI 命令（class hint + 显式 stub 回放，离线）。
+
+    `--class` 会跳过 AI；仍显式给 `--provider stub --stub-path tools/assessment/fixtures/
+    stub/<class>`，杜绝默认 deepseek/真实网络。stub 路径按单元类别选 P/V/S。
+    """
+    if unit.cls not in CLASSES:
+        raise ValueError(f"unsupported unit class for stub replay: {unit.cls!r}")
+    stub_path = STUB_ROOT / unit.cls
+    if not stub_path.is_dir():
+        raise FileNotFoundError(f"stub fixture dir missing: {stub_path}")
     executable = Path(exe) if exe else default_exe()
     command = [
         str(executable), "run",
@@ -259,7 +271,8 @@ def cli_command(unit: UnitInfo, images: list[Path], out_dir: Path,
         "--song", unit.unit_id,
         "--until", until,
         "--class", unit.cls,
-        "--provider", "deepseek",
+        "--provider", "stub",
+        "--stub-path", str(stub_path),
         "--dump", "--json",
         "--dump-level", dump_level,
         "--no-review",

@@ -365,6 +365,19 @@ def test_baseline_parser_allows_empty_holdout_units():
     assert len(parser.parse_args([]).holdout_units) == 3
 
 
+def test_perturb_parser_allows_empty_staff_and_holdout_units():
+    import perturb
+
+    parser = perturb.build_parser()
+    parsed = parser.parse_args(["--staff-units", "--holdout-units"])
+    assert parsed.staff_units == []
+    assert parsed.holdout_units == []
+    default = parser.parse_args([])
+    assert default.staff_units == ["staff_gallery"]
+    assert default.holdout_units == ["da_shi_sui_xiong_kou"]
+    assert len(default.units) == 4
+
+
 def test_ablation_consumes_explicit_trace(tmp_path):
     trace = tmp_path / "decision_trace.json"
     trace.write_text(json.dumps({"rules": [
@@ -528,3 +541,109 @@ def test_render_report_renders_b6_ablation(tmp_path):
     assert "head.override.offstaff_tolerance" in text
     assert "accept→reject TP/FP/FN：executed=False" in text
     assert "budget_status=not_declared" in text
+
+
+def test_render_report_renders_full_perturbation(tmp_path):
+    """全量扰动章节：覆盖矩阵、F1 均值/最差、旋转核对、staff/holdout/门失败。"""
+
+    def measure_record(unit, condition, f1=1.0, status="pass", exit_code=0,
+                       staff_status="skipped", head=(0, 0)):
+        record = {
+            "unit": unit, "condition": condition, "role": "dev_measure",
+            "run": {"exit_code": exit_code},
+            "scores": {
+                "measure": {"available": True, "content_status": status,
+                            "tab": {"f1": f1}},
+                "staff": {"status": staff_status, "values": {
+                    "head_matched": head[0], "head_expected": head[1],
+                    "hollow_matched": 0, "hollow_expected": 0}},
+            },
+        }
+        return record
+
+    full = {
+        "schema_version": 1, "kind": "c3_perturbation", "seed": 20261214,
+        "git": {"head": "a" * 40, "dirty": False},
+        "exe": {"path": "build/ninja/src/cli/aiaomr.exe", "sha256": "b" * 64,
+                "mtime": "2026-12-16T02:09:27", "size": 1},
+        "exe_stable": True, "libraries": {"python": "3.10"},
+        "thresholds": {"sha256": "c" * 64},
+        "parameters": {
+            "measure_units": ["u1"], "staff_units": ["s1"], "holdout_units": [],
+            "dev_conditions": ["baseline", "rotate_p2deg", "scale_140"],
+            "staff_conditions": ["baseline", "contrast_p10"],
+            "holdout_conditions": [],
+        },
+        "conditions": [
+            {"name": "baseline", "family": "baseline"},
+            {"name": "rotate_p2deg", "family": "rotation"},
+            {"name": "scale_140", "family": "scale"},
+        ],
+        "records": [
+            measure_record("u1", "baseline", 1.0, "pass", 0, "pass", (10, 10)),
+            measure_record("u1", "rotate_p2deg", 1.0, "pass", 0, "skipped"),
+            measure_record("u1", "scale_140", 0.9, "fail", 0, "skipped"),
+            {"unit": "s1", "condition": "baseline", "role": "dev_staff",
+             "run": {"exit_code": 0},
+             "scores": {"staff": {"status": "pass", "values": {
+                 "head_matched": 5, "head_expected": 5, "head_extra": 0,
+                 "hollow_matched": 1, "hollow_expected": 1,
+                 "counts_mismatch_bars": 0, "accidental_failed": 0}},
+                 "audit": {"summary": {"unexplained_ink_rate": 0.01}}}},
+            {"unit": "s1", "condition": "contrast_p10", "role": "dev_staff",
+             "run": {"exit_code": 0},
+             "scores": {"staff": {"status": "fail", "values": {
+                 "head_matched": 4, "head_expected": 5, "head_extra": 0,
+                 "hollow_matched": 0, "hollow_expected": 1,
+                 "counts_mismatch_bars": 1, "accidental_failed": 0}},
+                 "audit": {"summary": {"unexplained_ink_rate": 0.02}}}},
+        ],
+        "summary": {
+            "records": 5, "units": ["s1", "u1"], "conditions_used": [],
+            "crashes": [],
+            "gate_failures": [
+                {"unit": "u1", "condition": "scale_140", "role": "dev_measure",
+                 "reasons": ["measure_gate: rest_glyph_f1"]},
+                {"unit": "s1", "condition": "contrast_p10", "role": "dev_staff",
+                 "reasons": ["staff_truth"]},
+            ],
+            "baseline_consistency": {"consistent": True, "compared_units": ["u1"],
+                                     "mismatches": []},
+        },
+        "partial": False,
+    }
+    (tmp_path / "perturbation_full.json").write_text(json.dumps(full), encoding="utf-8")
+    text = report.render_report(tmp_path)
+    assert "## 7. 全量扰动续跑" in text
+    assert "### 7.2 覆盖" in text
+    assert "### 7.8 旋转 ±2° 修复核对" in text
+    assert "1/1" in text
+    assert "0.900" in text and "0.950" in text
+    assert "scale_140" in text and "staff_truth" in text
+    assert "### 7.6 staff_gallery" in text
+    assert "contrast_p10" in text
+    assert "before (旧 exe)" in text
+
+
+def test_cli_command_forces_stub_replay_per_class():
+    """协议命令必须显式 stub 回放（离线），不得默认 deepseek。"""
+    from common import STUB_ROOT, UnitInfo, cli_command
+
+    for cls in ("P", "V", "S"):
+        unit = UnitInfo(
+            unit_id="synthetic_unit", cls=cls,
+            path=Path("assessment") / cls / "synthetic_unit",
+            manifest={}, images=[Path("assessment") / cls / "synthetic_unit" / "images" / "p.png"])
+        cmd = cli_command(unit, unit.images, Path("build/tmp/c3/synthetic"),
+                          exe=Path("aiaomr.exe"))
+        assert cmd[cmd.index("--provider") + 1] == "stub"
+        assert "deepseek" not in cmd
+        stub = Path(cmd[cmd.index("--stub-path") + 1])
+        assert stub.resolve() == (STUB_ROOT / cls).resolve()
+        assert stub.is_dir()
+        assert cmd[cmd.index("--class") + 1] == cls
+        assert "--until" in cmd and cmd[cmd.index("--until") + 1] == "measure"
+
+    bad = UnitInfo(unit_id="x", cls="X", path=Path("assessment/X/x"), manifest={}, images=[])
+    with pytest.raises(ValueError):
+        cli_command(bad, [], Path("build/tmp/c3/synthetic"), exe=Path("aiaomr.exe"))

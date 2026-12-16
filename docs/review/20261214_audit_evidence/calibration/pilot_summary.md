@@ -266,12 +266,174 @@
 - accept→reject TP/FP/FN：executed=False；trace 条目缺少逐候选 truth∈{tp,fp,fn} 标签（B6 trace 只有 rule_id/passed/accepted/score/threshold/reason，不携带 correctness label，C6 calibration 同为 N/A）；无法计算 accept→reject 的 TP/FP/FN；不编造。已实测的 accepted 数见 rules/passed_not_accepted，仅表示规则命中量。
 - 每页预算：budget_status=not_declared；B6 trace 无 budget_per_page/budget/budget_total 字段：B6 第一阶段只观测、无显式每页预算（与 C6 budget_status=not_declared 同口径）；按页 attempts/hits 已实测，见 per_page
 - rest_ablation（rests.json A0/A1 变体）：status=unavailable；C++ 只跑单一 rest 版本；rests.json 无 annotation variant（A0/A1 对照不存在）
-- 本次仅重跑 4 个 dev 单元的 baseline+ablation；未重跑扰动/holdout。原 pilot 的 baseline/perturbation/loo/sensitivity/ablation 作为 before 证据保留，未覆盖。
+- B6 波次仅重跑 4 个 dev 单元的 baseline+ablation；扰动/holdout 的全量续跑见 §7。原 pilot 的 baseline/perturbation/loo/sensitivity/ablation 作为 before 证据保留，未覆盖。
 
 ## 6. 复现与产物位置
 
 - 原始 dump、扰动输入、stdout/stderr：`build/tmp/c3/pilot/`（生成物，不入库）。
 - B6 续跑 dump：`build/tmp/c3/b6/`；结果 `baseline_b6.json` / `ablation_b6.json`（旧 pilot 证据未覆盖）。
+- 全量扰动续跑 dump/输入：`build/tmp/c3/full/`；结果 `perturbation_full.json`（before 未覆盖）。
 - 复跑单个阶段：见 `tools/assessment/protocols/README.md` 与 `README.md`。
 - 所有结果均为当前 exe 单次实测；未估算、未跑真实网络、未改生产阈值/代码。
+
+## 7. 全量扰动续跑（after rotation/A6；当前 exe；before §2 未覆盖）
+
+> 本节由 `report.py` 从 `perturbation_full.json` 渲染；§2 的 52-record pilot 是旧 exe 的 before 证据，保留不改。
+
+### 7.1 身份、范围与离线回放
+
+- exe：`build/ninja/src/cli/aiaomr.exe` sha256=`d0f915917436d71d…` mtime=2026-12-16T02:09:27 size=3214848；exe_stable=True
+- git HEAD：`88e512eae9ba`；dirty=True（含其它 agent WIP，实测以 exe sha 为准）
+- 库：{'numpy': '2.2.6', 'pil': '12.3.0', 'python': '3.10.11'}；seed=20261214；thresholds `assessment/thresholds.toml` sha256=`661a2e0d325ffdd3…`（只读）
+- 离线：每条 CLI 命令显式 `--class <P|V|S> --provider stub --stub-path tools/assessment/fixtures/stub/<class>`（class hint 跳过 AI；无 deepseek/网络）。
+- 记录数：109；单元：['da_shi_sui_xiong_kou', 'hanabi', 'kletka', 'night_dancer', 'old_man_and_sea', 'staff_gallery']；条件数：20；partial=False
+- 崩溃/非零退出：4；门失败（含 staff truth，非崩溃）：13
+- 与 `baseline.json` 的 baseline 条件对拍：consistent=True；compared=['hanabi', 'kletka', 'night_dancer', 'old_man_and_sea', 'staff_gallery']；mismatches=[]
+- 输入仅由 `assessment/` 原图经 `transform.py`（固定 seed）派生到 `build/tmp/c3/full/`；原图 sha 前后核对未变；输出/原始 dump 为生成物不入库。
+
+### 7.2 覆盖（计划 vs 实测；未跑 ≠ CRASH）
+
+| unit | role | conditions executed/expected | not_run conditions |
+|---|---|---|---|
+| old_man_and_sea | dev_measure | 20/20 | 无 |
+| hanabi | dev_measure | 20/20 | 无 |
+| kletka | dev_measure | 20/20 | 无 |
+| night_dancer | dev_measure | 20/20 | 无 |
+| staff_gallery | dev_staff | 9/9 | 无 |
+| da_shi_sui_xiong_kou | holdout | 20/20 | 无 |
+
+- 未执行单元：无。
+
+### 7.3 dev measure 单元 × 条件（TAB note F1 / measure 门状态）
+
+| condition | old_man_and_sea | hanabi | kletka | night_dancer | mean F1 (measured) |
+|---|---|---|---|---|---|
+| baseline | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| scale_070 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| scale_085 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| scale_115 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| scale_140 | 1.000 pass | 1.000 pass | 1.000 fail | 1.000 pass | 1.000 |
+| rotate_p2deg | 1.000 pass | CRASH | 1.000 pass | 1.000 pass | 1.000 |
+| rotate_m2deg | 1.000 pass | CRASH | 1.000 pass | 1.000 pass | 1.000 |
+| brightness_m10 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| brightness_p10 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| contrast_m10 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| contrast_p10 | 1.000 pass | 0.996 fail | 0.963 fail | 1.000 pass | 0.990 |
+| noise_sigma8 | 1.000 pass | 0.892 fail | 1.000 pass | 1.000 pass | 0.973 |
+| noise_sigma15 | 1.000 pass | 0.938 fail | 1.000 pass | 1.000 pass | 0.985 |
+| crop_in_2px | 1.000 pass | 0.672 fail | 1.000 pass | 1.000 pass | 0.918 |
+| crop_out_2px | 1.000 pass | 0.672 fail | 1.000 pass | 1.000 pass | 0.918 |
+| shift_x_p8 | 1.000 pass | 0.672 fail | 1.000 pass | 1.000 pass | 0.918 |
+| shift_y_p8 | 0.995 fail | 1.000 pass | 1.000 pass | 1.000 pass | 0.999 |
+| jpeg_q80 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| jpeg_q50 | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 pass | 1.000 |
+| screenshot_070_q70 | 1.000 fail | 0.996 pass | 0.963 fail | 1.000 pass | 0.990 |
+
+> 矩阵中 CRASH 不计入 mean；未跑显示 not_run（≠ CRASH）。
+
+### 7.4 dev measure F1 汇总（平均/最差；perturb 不含 baseline）
+
+| unit | records | measured | crashes | gate failures | mean F1 (all) | min F1 (all) | mean F1 (perturb) | min F1 (perturb) | baseline F1 |
+|---|---|---|---|---|---|---|---|---|---|
+| ALL dev measure | 80 | 78 | 2 | 11 | 0.984 | 0.672 | 0.983 | 0.672 | 1.000 |
+| old_man_and_sea | 20 | 20 | 0 | 2 | 1.000 | 0.995 | 1.000 | 0.995 | 1.000 |
+| hanabi | 20 | 18 | 2 | 6 | 0.935 | 0.672 | 0.932 | 0.672 | 1.000 |
+| kletka | 20 | 20 | 0 | 3 | 0.996 | 0.963 | 0.996 | 0.963 | 1.000 |
+| night_dancer | 20 | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+
+> `measured` = exit 0 且 measure dump 可评、TAB F1 非空；崩溃/缺 dump 不计入 F1 均值，单列 crashes 与 gate failures。
+
+### 7.5 dev measure 单元的 staff truth（仅几何保持条件；其余 skipped）
+
+| unit | staff evaluated | pass | fail | head matched/expected | hollow matched/expected | failed conditions |
+|---|---|---|---|---|---|---|
+| old_man_and_sea | 9 | 9 | 0 | 999/999 | 0/0 | 无 |
+| hanabi | 9 | 6 | 3 | 2436/2727 | 135/145 | contrast_p10, noise_sigma8, noise_sigma15 |
+| kletka | 9 | 9 | 0 | 4320/4320 | 9/9 | 无 |
+| night_dancer | 9 | 9 | 0 | 3168/3168 | 45/45 | 无 |
+
+### 7.6 staff_gallery（无 measure truth；仅几何保持条件的 staff truth）
+
+| condition | exit | staff | head | head extra | hollow | counts mismatch bars | accidental failed | audit unexplained |
+|---|---|---|---|---|---|---|---|---|
+| baseline | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0381 |
+| brightness_m10 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0391 |
+| brightness_p10 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0384 |
+| contrast_m10 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0381 |
+| contrast_p10 | 0 | fail | 641/648 | 0 | 24/24 | 1 | 1 | 0.0451 |
+| noise_sigma8 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0385 |
+| noise_sigma15 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0384 |
+| jpeg_q80 | 0 | pass | 648/648 | 0 | 24/24 | 0 | 0 | 0.0411 |
+| jpeg_q50 | 0 | fail | 645/648 | 0 | 24/24 | 1 | 0 | 0.0435 |
+
+### 7.7 holdout 扰动观测（da_shi；audit 残差 + 陈旧 stitch raw）
+
+| condition | exit | audit unexplained | audit explained | raw row P | raw row R | raw row F1 | measures |
+|---|---|---|---|---|---|---|---|
+| baseline | 0 | 0.1084 | 0.8916 | 1.000 | 0.067 | 0.125 | 181 |
+| scale_070 | 0 | 0.1783 | 0.8217 | 1.000 | 0.067 | 0.125 | 174 |
+| scale_085 | 0 | 0.0530 | 0.9470 | 1.000 | 0.067 | 0.125 | 169 |
+| scale_115 | 0 | 0.1681 | 0.8319 | 1.000 | 0.067 | 0.125 | 174 |
+| scale_140 | 0 | 0.1754 | 0.8246 | 1.000 | 0.067 | 0.125 | 179 |
+| rotate_p2deg | 1 | — | — | — | — | — | — |
+| rotate_m2deg | 1 | — | — | — | — | — | — |
+| brightness_m10 | 0 | 0.1297 | 0.8703 | 1.000 | 0.067 | 0.125 | 180 |
+| brightness_p10 | 0 | 0.0495 | 0.9505 | 1.000 | 0.067 | 0.125 | 175 |
+| contrast_m10 | 0 | 0.1100 | 0.8900 | 1.000 | 0.067 | 0.125 | 172 |
+| contrast_p10 | 0 | 0.1121 | 0.8879 | 1.000 | 0.067 | 0.125 | 181 |
+| noise_sigma8 | 0 | 0.0874 | 0.9126 | 1.000 | 0.067 | 0.125 | 181 |
+| noise_sigma15 | 0 | 0.0520 | 0.9480 | 1.000 | 0.067 | 0.125 | 177 |
+| crop_in_2px | 0 | 0.1083 | 0.8917 | 1.000 | 0.067 | 0.125 | 181 |
+| crop_out_2px | 0 | 0.1084 | 0.8916 | 1.000 | 0.067 | 0.125 | 181 |
+| shift_x_p8 | 0 | 0.1474 | 0.8526 | 0.500 | 0.067 | 0.118 | 189 |
+| shift_y_p8 | 0 | 0.1084 | 0.8916 | 1.000 | 0.067 | 0.125 | 181 |
+| jpeg_q80 | 0 | 0.1251 | 0.8749 | 1.000 | 0.067 | 0.125 | 181 |
+| jpeg_q50 | 0 | 0.1246 | 0.8754 | 1.000 | 0.067 | 0.125 | 178 |
+| screenshot_070_q70 | 0 | 0.1657 | 0.8343 | 1.000 | 0.067 | 0.125 | 176 |
+
+> 与 §2.5 同口径：da_shi 无可用 accuracy truth（audit truth skipped；stitch truth 为旧 V_row，当前 ordered_sequence），只作残差/行数观测。
+
+### 7.8 旋转 ±2° 修复核对（dev measure + holdout；before §2.1 崩溃 → after）
+
+| unit | condition | before (旧 exe) | after | exit | TAB F1 | measure gate |
+|---|---|---|---|---|---|---|
+| old_man_and_sea | rotate_p2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| old_man_and_sea | rotate_m2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| hanabi | rotate_p2deg | not_run | CRASH | 1 | — | — |
+| hanabi | rotate_m2deg | not_run | CRASH | 1 | — | — |
+| kletka | rotate_p2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| kletka | rotate_m2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| night_dancer | rotate_p2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| night_dancer | rotate_m2deg | exit=1 CRASH | pass | 0 | 1.000 | pass |
+| da_shi_sui_xiong_kou | rotate_p2deg | not_run | CRASH | 1 | — | — |
+| da_shi_sui_xiong_kou | rotate_m2deg | not_run | CRASH | 1 | — | — |
+
+- after 旋转：**6/10** 条 exit=0、measure gate pass、TAB F1=1.000；按类别：P 单元 6/6；V 单元 0/4。P 单元 6/6 为 rotation 修复验收；其余类别/条件的旋转失败如实保留，见上表与 §7.9。
+
+### 7.9 崩溃 / 门失败清单（after；未崩溃但门未过）
+
+- 崩溃/非零退出/缺 dump：4；门失败（measure 或 staff truth）：13
+
+| unit | condition | reasons | stderr tail（最后一条非 hint） |
+|---|---|---|---|
+| hanabi | rotate_p2deg | exit_code=1, missing skeleton.json, missing measure.json | aiaomr: E_SKELETON_FAILED: skeleton: no system found on any page; skeleton_systems_missing: page 0 has no purify systems; page skipped; skeleton_systems_missing: page 1 has no purify systems; page skipped |
+| hanabi | rotate_m2deg | exit_code=1, missing skeleton.json, missing measure.json | aiaomr: E_SKELETON_FAILED: skeleton: no system found on any page; skeleton_systems_missing: page 0 has no purify systems; page skipped; skeleton_systems_missing: page 1 has no purify systems; page skipped |
+| da_shi_sui_xiong_kou | rotate_p2deg | exit_code=1, missing skeleton.json | aiaomr: E_SKELETON_FAILED: skeleton: no system found on any page; skeleton_systems_missing: page 0 has no purify systems; page skipped; skeleton_systems_missing: page 1 has no purify systems; page skipped; skeleton_syste |
+| da_shi_sui_xiong_kou | rotate_m2deg | exit_code=1, missing skeleton.json | aiaomr: E_SKELETON_FAILED: skeleton: no measure crop produced; skeleton_systems_missing: page 0 has no purify systems; page skipped; skeleton_systems_missing: page 1 has no purify systems; page skipped; skeleton_systems_ |
+
+| unit | condition | role | reasons |
+|---|---|---|---|
+| old_man_and_sea | shift_y_p8 | dev_measure | measure_gate: tab_slide_notes |
+| old_man_and_sea | screenshot_070_q70 | dev_measure | measure_gate: tab_slide_notes |
+| hanabi | contrast_p10 | dev_measure | measure_gate: rest_coverage,rest_abstain_rate, staff_truth |
+| hanabi | noise_sigma8 | dev_measure | measure_gate: tab_note_f1,fabrication,rest_fabrication, staff_truth |
+| hanabi | noise_sigma15 | dev_measure | measure_gate: tab_note_f1,fabrication,rest_glyph_f1,rest_fabrication, staff_truth |
+| hanabi | crop_in_2px | dev_measure | measure_gate: tab_note_f1,fabrication,measure_coverage,crop_ok,rest_glyph_f1,rest_fabrication |
+| hanabi | crop_out_2px | dev_measure | measure_gate: tab_note_f1,fabrication,measure_coverage,crop_ok,rest_glyph_f1,rest_fabrication |
+| hanabi | shift_x_p8 | dev_measure | measure_gate: tab_note_f1,fabrication,measure_coverage,crop_ok,rest_glyph_f1,rest_fabrication |
+| kletka | scale_140 | dev_measure | measure_gate: rest_glyph_f1,rest_cell_exact |
+| kletka | contrast_p10 | dev_measure | measure_gate: fabrication,measure_coverage,rest_glyph_f1,rest_cell_exact,rest_coverage |
+| kletka | screenshot_070_q70 | dev_measure | measure_gate: fabrication,measure_coverage,rest_glyph_f1,rest_cell_exact,rest_coverage |
+| staff_gallery | contrast_p10 | dev_staff | staff_truth |
+| staff_gallery | jpeg_q50 | dev_staff | staff_truth |
 

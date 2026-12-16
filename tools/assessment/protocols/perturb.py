@@ -485,9 +485,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="C3 perturbation/OOD runs (read-only)")
     parser.add_argument("--units", nargs="+", default=list(DEFAULT_MEASURE_UNITS),
                         help="measure-truth units for the full perturbation suite")
-    parser.add_argument("--staff-units", nargs="+", default=list(DEFAULT_STAFF_PHOTOMETRIC_UNITS),
+    # nargs="*"：允许显式传空 `--staff-units`（分阶段补跑时只跑 measure/holdout）；省略仍用默认。
+    parser.add_argument("--staff-units", nargs="*", default=list(DEFAULT_STAFF_PHOTOMETRIC_UNITS),
                         help="staff-truth-only units (photometric conditions only)")
-    parser.add_argument("--holdout-units", nargs="+", default=list(DEFAULT_HOLDOUT_PERTURB_UNITS),
+    parser.add_argument("--holdout-units", nargs="*", default=list(DEFAULT_HOLDOUT_PERTURB_UNITS),
                         help="holdout units (audit/stale-stitch observations; not accuracy)")
     parser.add_argument("--conditions", nargs="+", default=["all"])
     parser.add_argument("--staff-conditions", nargs="+", default=None)

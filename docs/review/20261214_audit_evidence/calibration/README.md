@@ -1,17 +1,21 @@
 # C3 LOO / 扰动 OOD / 消融 / 敏感性 pilot 证据（2026-12-16）
 
-本目录是计划 C3 的**小样本 pilot 实测结果**（不是全量、不是验收门）：脚本在
+本目录是计划 C3 的**实测证据**（pilot + B6 / 全量扰动续跑；不是验收门）：脚本在
 [`tools/assessment/protocols/`](../../../../tools/assessment/protocols/README.md)，
 自动摘要见 [`pilot_summary.md`](pilot_summary.md)，机器结果见同目录 JSON。
 
-本次 pilot 只读生产代码/阈值：**未改 C++、未改 `assessment/thresholds.toml`、未改默认判定**，
+before pilot（§0–§8）只读生产代码/阈值：**未改 C++、未改 `assessment/thresholds.toml`、未改默认判定**，
 不跑真实网络，输入只由 `assessment/` 原图派生到 `build/tmp/c3/pilot/`（原图不改、不合成页）。
-按 lead 收尾要求已停止继续扩量；`perturbation` 是**截断 pilot**（`partial=true`），未跑项见 §2。
+按 lead 当时的收尾要求停止扩量，`perturbation.json` 是**截断 pilot**（`partial=true`），未跑项见 §2；
+after 的全量扰动续跑（109/109，当前 exe）见 §10。
 
 > **两段证据（before / after）**：§0–§8 是第一次 pilot（旧 exe `5e53c68b…`，无 B6 trace）的记录；
 > 2026-12-16 的 B6 trace 续跑（新 exe `f5e5b383…`，4 个 dev 单元 baseline+ablation）见 **§9**，
 > 新增 `baseline_b6.json` / `ablation_b6.json`。原 `baseline.json`、`perturbation.json`、`loo.json`、
 > `sensitivity.json`、`ablation.json`、`manifest.json` 作为 before 证据**未被覆盖**。
+> **第三段（全量扰动续跑，after rotation/A6）**：当前 exe（`d0f91591…`）完成 109 records 全量扰动，
+> 见 **§10**，新增 `perturbation_full.json`；`pilot_summary.md` 追加 §7。before 的 8 个结果 JSON
+> 与 §0–§9 记录未覆盖。
 
 ## 0. 身份与可复现性
 
@@ -178,7 +182,7 @@
 1. B6 trace + 重建 exe 后：`pilot.py --resume`（继续跑缺失扰动）或清空 `build/tmp/c3/pilot`
    后重跑 `pilot.py`；至少重跑 baseline + `ablation.py`，确认 trace/规则命中/预算与 accept→reject
    TP/FP/FN 有真实数字。→ 2026-12-16 已用新 exe 在 4 个 dev 单元完成 baseline+ablation 续跑（§9）；
-   扰动未续跑；accept→reject TP/FP/FN 仍缺逐候选 truth。
+   全量扰动续跑见 §10（109/109，after rotation/A6）；accept→reject TP/FP/FN 仍缺逐候选 truth。
 2. C1 新 GP5 holdout / OOD 新语料到位后：在 `pilot.py` 的 units 参数登记并按 split 分报；
    da_shi stitch truth 需按当前模式重新锚定后再启用。
 3. 若要测算法阈值敏感性：需在实验构建中提供参数覆盖/候选 score+decision dump（不改默认值），
@@ -189,7 +193,8 @@
 | 文件 | 内容 |
 |---|---|
 | [`baseline.json`](baseline.json) | 5 dev + 3 holdout baseline：命令/退出码/耗时/输入 sha/指标/harness/truth 评估 |
-| [`perturbation.json`](perturbation.json) | 52 records（partial=true）：逐条件输入 sha/dump/指标/崩溃/门失败/一致性；`summary.by_unit` |
+| [`perturbation.json`](perturbation.json) | before：52 records（partial=true）：逐条件输入 sha/dump/指标/崩溃/门失败/一致性；`summary.by_unit` |
+| [`perturbation_full.json`](perturbation_full.json) | after：rotation/A6 后当前 exe 的 109-record 全量扰动（4 dev measure×20 + staff_gallery×9 + da_shi×20；逐条件输入 sha/dump/指标/崩溃/门失败；未截断） |
 | [`loo.json`](loo.json) | baseline TAB/staff/audit LOO、门槛乘数 LOO；扰动稳健性 LOO 与门槛选择 |
 | [`sensitivity.json`](sensitivity.json) | 10 个 measure 门 × 5 乘数的 baseline/扰动曲面；11 个算法阈值静态清单；self-check |
 | [`ablation.json`](ablation.json) | before：旧 exe trace 探测（缺失）、38 个 da_shi rescue 标记、rest_ablation、未来输入合同 |
@@ -338,3 +343,214 @@ B6 结果固定写 `ablation_b6.json`。
    本轮只对 kletka 做了 trace 两跑一致性复核，其余 3 单元单次。
 5. 阈值敏感性/LOO/扰动结论仍是 before（旧 exe）结果；本轮未重算。B6 trace 不改变评估门槛或
    算法阈值。
+
+---
+
+## 10. 全量扰动续跑（after rotation/A6，当前 exe；2026-12-16）
+
+本节是 rotation 修复（`47296d4`）与 A6 配置（`e63084a`）之后、用当前 exe 对 C3 扰动的**全量续跑**；
+不改写 §0–§9 的 before 记录。`perturbation_full.json` 为 **109 records、未截断**（无 partial 标记），
+`pilot_summary.md` 在原 §6 后追加 §7。只读生产代码/阈值：**未改 C++、`assessment/thresholds.toml`、
+默认判定**，未跑真实网络；输入仅由 `assessment/` 原图经 `transform.py`（固定 seed）派生到
+`build/tmp/c3/full/`。
+
+### 10.1 身份、范围与离线回放
+
+| 项 | 值 |
+|---|---|
+| 代码 | `HEAD=88e512e`；工作树 dirty（本任务 C3 脚本/文档 + 其它 agent 的 A5/A6-2/A2 WIP，**未被本次 exe 编入**；实测以 exe sha 为准） |
+| exe | `build/ninja/src/cli/aiaomr.exe` sha256=`d0f915917436d71d03667252e1cf3283b1d328bf7221d920b0be5a5ddd6e5117`，mtime=`2026-12-16T02:09:27`，size=3214848；运行前后 sha 一致（`exe_stable=true`） |
+| 种子/输入 | `SEED=20261214`（噪声逐页种子同 §0）；51 张原图 sha 前后未变；非 baseline 输入全部在 `build/tmp/c3/full/perturb_inputs/` |
+| 门槛 | `assessment/thresholds.toml` sha256=`661a2e0d…e0c73b`（与 before 相同，未写入） |
+| 离线回放 | 全部 109 条 CLI 命令显式 `--class <P\|V\|S> --provider stub --stub-path tools/assessment/fixtures/stub/<class>`（class hint 仍跳过 AI；**无 deepseek/真实网络**）；本轮用到 P、V 两类 stub 目录 |
+| 覆盖 | dev measure：old_man_and_sea、hanabi、kletka、night_dancer 各 20/20 条件；dev staff：staff_gallery 9/9（仅几何保持条件）；holdout：da_shi_sui_xiong_kou 20/20；**未跑单元/条件：无**（109/109，`records[].input` 逐条含输入 sha） |
+| 产物 sha256 | `perturbation_full.json`=`167874b4b30f49abbee31c99b74c517315b32ee3327dae947f72aaecdddc59b7`（1,407,595 bytes） |
+
+本轮**未重跑 baseline**：`baseline.json` 仍是 before exe（`5e53c68b…`）的 5 dev+3 holdout；
+`perturbation_full.json` 的 baseline 条件与它逐项对拍 `consistent=true`（compared 5 dev 单元：
+hanabi、kletka、night_dancer、old_man_and_sea、staff_gallery；mismatches=[]），故可复用。
+holdout 仍无可用 accuracy truth（见 §5）。
+
+### 10.2 实际执行命令（仓库根，`.venv`）
+
+分 5 次 `perturb.py` 顺序补齐（`--resume` 复用同 exe 已完成 record；每次把 plan 内全部单元传入，
+partial 不丢已完成的 record）：
+
+```powershell
+# 自测：stub 强制 + 空 staff/holdout 参数 + 全量报告渲染 → 23 passed
+.\.venv\Scripts\python.exe -m pytest tools/assessment/protocols/tests -q
+
+# 1) old_man_and_sea 全 20 条件（先补 pilot 未跑的 8 条件；含旋转）
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --units old_man_and_sea --staff-units --holdout-units `
+    --out-root build/tmp/c3/full `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result build/tmp/c3/full/step1_old_man.json
+# -> records=20 crashes=0 gate_failures=2 baseline_consistent=True
+
+# 2) --resume 追加 hanabi（V，20 条件）
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --units old_man_and_sea hanabi --staff-units --holdout-units `
+    --out-root build/tmp/c3/full `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result build/tmp/c3/full/step2_hanabi.json --resume
+# -> records=40 crashes=2 gate_failures=8
+
+# 3) --resume 追加 staff_gallery（P，仅 9 个几何保持条件）
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --units old_man_and_sea hanabi --staff-units staff_gallery --holdout-units `
+    --out-root build/tmp/c3/full `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result build/tmp/c3/full/step3_staff.json --resume
+# -> records=49 crashes=2 gate_failures=10
+
+# 4) --resume 追加 da_shi_sui_xiong_kou（V holdout，20 条件）
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --units old_man_and_sea hanabi --staff-units staff_gallery `
+    --holdout-units da_shi_sui_xiong_kou --out-root build/tmp/c3/full `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result build/tmp/c3/full/step4_dashi.json --resume
+# -> records=69 crashes=4 gate_failures=10
+
+# 5) --resume 追加 kletka、night_dancer，写最终结果
+.\.venv\Scripts\python.exe tools/assessment/protocols/perturb.py `
+    --units old_man_and_sea hanabi kletka night_dancer `
+    --staff-units staff_gallery --holdout-units da_shi_sui_xiong_kou `
+    --out-root build/tmp/c3/full `
+    --baseline docs/review/20261214_audit_evidence/calibration/baseline.json `
+    --result docs/review/20261214_audit_evidence/calibration/perturbation_full.json --resume
+# -> exit 0；records=109 crashes=4 gate_failures=13 exe_stable=True baseline_consistent=True
+
+# 6) 重新渲染摘要（before JSON 未动）
+.\.venv\Scripts\python.exe tools/assessment/protocols/report.py `
+    --results-dir docs/review/20261214_audit_evidence/calibration `
+    --out docs/review/20261214_audit_evidence/calibration/pilot_summary.md
+# -> wrote pilot_summary.md (31070 chars)
+```
+
+`--provider stub --stub-path` 由 `common.cli_command` 自动为每条命令生成（class→P/V/S fixture 目录）；
+结果 `records[].run.command` 逐条可核对。原始 dump/stdout/stderr、扰动输入：`build/tmp/c3/full/`
+（生成物，不入库）；`step1..step4_*.json` 是分阶段中间结果，最终以 `perturbation_full.json` 为准。
+
+### 10.3 结果总览（真实实测）
+
+- **109/109 计划记录**（4 dev measure×20 + staff_gallery×9 + da_shi×20）；`partial` 未置位。
+  unit 级：old_man 20、hanabi 20、kletka 20、night 20、staff_gallery 9、da_shi 20。
+- **崩溃/非零退出：4**（均 `exit_code=1`、缺 skeleton/measure dump）：
+  `hanabi rotate_p2deg/rotate_m2deg`、`da_shi_sui_xiong_kou rotate_p2deg/rotate_m2deg`；
+  根因均为 `E_SKELETON_FAILED: skeleton: no system found on any page`（V 类别；不是旧 P 单元的
+  purify `p_staff_spacing_unmeasurable`）。
+- **门失败（未崩溃）：13** = dev measure 11 + staff_gallery 2（详见 §10.5；逐条见 §7.9）：
+  kletka 3（scale_140、contrast_p10、screenshot_070_q70）、old_man 2（shift_y_p8、screenshot_070_q70）、
+  hanabi 6（contrast_p10、noise_sigma8、noise_sigma15、crop_in_2px、crop_out_2px、shift_x_p8）、
+  staff_gallery 2（contrast_p10、jpeg_q50）。night_dancer 20/20 全过；da_shi 18 条 exit0。
+- **输入确定性**：与 before 重叠的 52 个 (unit,condition) 输入 digest **52/52 相同**（噪声/缩放/
+  旋转/裁切/平移/JPEG 等固定 seed 变换可复现）；baseline 条件 5/5 单元稳定字段对拍一致。
+- **CLI 耗时**（`records[].run.duration_ms` 求和，不含图像生成/评分）：合计 **582.0s**；
+  old_man 69.9s、hanabi 51.7s、kletka 71.6s、night 170.1s、staff_gallery 77.8s、da_shi 141.0s。
+
+### 10.4 旋转 ±2° 修复核对（P 6/6；V 仍失败）
+
+| 单元（class） | before（§2） | after（当前 exe） |
+|---|---|---|
+| kletka（P） | rotate_p2deg / rotate_m2deg：exit=1，purify `p_staff_spacing_unmeasurable` | 2/2 exit=0、measure pass、TAB F1=1.000 |
+| night_dancer（P） | 2/2 同上 | 2/2 exit=0、measure pass、TAB F1=1.000 |
+| old_man_and_sea（P） | 2/2 同上 | 2/2 exit=0、measure pass、TAB F1=1.000 |
+| hanabi（V，dev） | not_run | 2/2 exit=1，`E_SKELETON_FAILED: no system found` |
+| da_shi_sui_xiong_kou（V，holdout） | not_run | 2/2 exit=1，`E_SKELETON_FAILED: no system found` |
+
+- **P 单元旋转 6/6 通过**（exit 0、measure gate pass、TAB F1=1.000）；before 的 3 个 P 单元 6/6
+  全部崩溃 → rotation 修复在 P 路径的验收成立。
+- **V 单元旋转 0/4**（hanabi 2 + da_shi 2）仍失败；根因在 skeleton 找不到 system，**不是**本次
+  purify 修复覆盖的 `p_staff_spacing_unmeasurable`；before 未跑 V 旋转，属本轮新暴露的既有边界，
+  未在本任务修生产代码。几何变化条件不评像素坐标级 staff truth（`staff=skipped`），与 §2 同口径。
+
+### 10.5 剩余失败条件（after；未改阈值/生产）
+
+- **kletka（3 gate 失败，与 before 相同）**：`scale_140`：TAB F1=1.000（479/479），但
+  `rest_glyph_f1=0.667`、`rest_cell_exact=0.5` 门失败；`contrast_p10` 与 `screenshot_070_q70`：
+  TAB F1=0.9632（TP=445/479，FN=34，FP=0）、`fabrication=2`、`measure_coverage=0.8923`、
+  rest 四项失败（0.667/0.5/0.5）。其余 17 条 pass；几何保持条件 staff truth 9/9 pass。
+- **old_man_and_sea（2 gate 失败，均为 pilot 未跑的新条件）**：`shift_y_p8`：
+  `tab_slide_notes=0.0` 门失败，TAB F1=0.9955（TP=110/111，FN=1，其余门 pass）；
+  `screenshot_070_q70`：`tab_slide_notes=0.6667` 门失败，TAB F1=1.000（111/111）。
+  即垂直平移 8px 与 0.7×截图压缩下 **TAB 滑音斜线检出**首先失守；其余（含 noise/JPEG/旋转）
+  有 dump 条件全 pass；staff truth 9/9 pass。
+- **hanabi（V；2 崩溃 + 6 gate 失败）**：`contrast_p10`：TAB F1=0.9959（2 FN），
+  `rest_coverage`、`rest_abstain_rate` 与 staff truth 失败（head 285/303、hollow 13/19）；
+  `noise_sigma8`：TAB F1=0.8916（TP=222、FP=29、FN=25）、`fabrication=46`、
+  `rest_fabrication` 与 staff truth 失败（head 185/303）；`noise_sigma15`：TAB F1=0.9384
+  （TP=236、FP=20、FN=11）、`fabrication=29`、`rest_glyph_f1`、`rest_fabrication` 与 staff truth
+  失败（head 148/303）；`crop_in_2px`、`crop_out_2px`、`shift_x_p8` 三条**数字完全相同**：
+  TAB F1=0.6723（TP=159、FP=67、FN=88）、`fabrication=67`、`measure_coverage=0.9275`、
+  `crop_ok`/`rest_glyph_f1`/`rest_fabrication` 失败。其余：baseline、scale×4、brightness×2、
+  contrast_m10、shift_y_p8、jpeg_q80/q50 与 screenshot_070_q70（F1=0.9959）pass；rotate ±2° 见上（崩）。
+- **staff_gallery（无 measure truth；7/9 staff pass，2 fail）**：`contrast_p10`：
+  head 641/648（缺 7），bar 23 的 sharp 临时记号漏检（`accidental_failed=1`），
+  `counts_mismatch_bars=1`；`jpeg_q50`：head 645/648（缺 3，bar 76），`counts_mismatch_bars=1`。
+  其余 7 条（含 brightness×2、contrast_m10、noise_sigma8/15、jpeg_q80）pass。
+- **night_dancer**：20/20 全 pass（TAB F1=1.000；rest 全过；几何保持条件 staff 9/9 pass）。
+- **da_shi_sui_xiong_kou（holdout，V）**：18/20 exit0（2 条旋转崩溃）；exit0 条件 audit
+  `unexplained_ink_rate` 0.0495–0.1783（baseline 0.1084）、`explained_coverage` 0.8217–0.9505、
+  measures 169–189（baseline 181）；仅有残差/行数观测，**无 accuracy truth**（audit truth skipped；
+  stitch truth 为旧 V_row，当前 `ordered_sequence`，raw row 指标不作准确率）。
+
+### 10.6 平均/最差 TAB F1 与 staff truth（after）
+
+| unit | records | measured | crashes | gate failures | mean F1 (all) | min F1 (all) | mean F1 (perturb) | min F1 (perturb) | baseline F1 |
+|---|---|---|---|---|---|---|---|---|---|
+| **ALL dev measure** | **80** | **78** | **2** | **11** | **0.9841** | **0.6723** | **0.9833** | **0.6723** | 1.000 |
+| kletka | 20 | 20 | 0 | 3 | 0.9963 | 0.9632 | 0.9961 | 0.9632 | 1.000 |
+| night_dancer | 20 | 20 | 0 | 0 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 |
+| old_man_and_sea | 20 | 20 | 0 | 2 | 0.9998 | 0.9955 | 0.9998 | 0.9955 | 1.000 |
+| hanabi | 20 | 18 | 2 | 6 | 0.9355 | 0.6723 | 0.9317 | 0.6723 | 1.000 |
+
+- 口径：`measured` = exit 0 且 measure dump 可评、TAB F1 非空；崩溃不计入 F1；`perturb` 不含
+  baseline；gate failures 含 measure 门与 staff truth（同 `summary.gate_failures`）。
+- staff truth（仅几何保持条件；其余 skipped）：kletka 9/9 pass（head 4320/4320、hollow 9/9）、
+  night_dancer 9/9 pass（3168/3168、45/45）、old_man 9/9 pass（999/999、0/0）、
+  **hanabi 6/9 pass**（head 2436/2727、hollow 135/145；fail：contrast_p10、noise_sigma8、
+  noise_sigma15）、**staff_gallery 7/9 pass**（head 5822/5832、hollow 216/216；fail：
+  contrast_p10、jpeg_q50）。表格见 `pilot_summary.md` §7.5/§7.6。
+- da_shi 无 measure truth，不进入上表。
+
+### 10.7 与 before 的一致性与保留核对
+
+- **输入不变/可复现**：与 before 重叠的 52 个 (unit,condition) 输入 digest 全同；51 张
+  `assessment/` 原图 sha 与 `baseline.json.inputs` 全同；所有非 baseline 输入位于
+  `build/tmp/c3/full/perturb_inputs/` 且文件 sha 与 record 记录一致。
+- **baseline 条件稳定**：5 个 dev 单元 baseline 条件与 before `baseline.json` 稳定字段对拍
+  `consistent=true`；before 的 3 个 P 单元旋转崩溃在 after 变为 6/6 pass，其余 before 失败
+  （kletka scale_140/contrast_p10/screenshot）在 after 复现。
+- **before 证据未覆盖**：`ablation_b6.json`、`ablation.json`、`baseline_b6.json`、
+  `baseline.json`、`loo.json`、`manifest.json`、`perturbation.json`、`sensitivity.json` 8 个
+  JSON 的 sha256 与开工前一致；`README.md` 为**增量更新**（顶部/§8 加索引 + 本节 §10），
+  §0–§9 原文保留；`pilot_summary.md` 由 report.py 重新渲染，仅 §5.2 一句更新、§6 加一行、
+  追加 §7（旧表/旧数值未改）。
+- **本轮改动（仅 C3 范围）**：`tools/assessment/protocols/common.py`（`STUB_ROOT` +
+  `cli_command` 强制 `--provider stub --stub-path .../stub/<class>`）、`perturb.py`
+  （`--staff-units/--holdout-units` 改 `nargs="*"` 以便分阶段传空）、`report.py`
+  （`_measure_stats`/`_render_full_perturbation` 渲染 §7）、`tests/test_protocols.py`
+  （+3 用例：stub 命令、空参数、§7 渲染；23 passed）、本 README、`pilot_summary.md`、
+  新增 `perturbation_full.json`。**未改** C++、`assessment/thresholds.toml`、生产默认判定、
+  C4 registry、A2/A5/A6 源码、before JSON；未 commit/push；未运行构建。
+
+### 10.8 风险、局限与未做
+
+1. **V 单元旋转仍是崩溃**（hanabi、da_shi 共 4 条，`E_SKELETON_FAILED`）：rotation 修复只验收了
+   P 路径 6/6；V 路径是既有缺口/新暴露项，需另立任务定位（skeleton 在旋转后无 system）。
+2. **V 域脆弱性**（新数据）：hanabi 在 crop±2px、shift_x、noise σ8/15、contrast+10 下 gate 失败，
+   crop/shift_x 三条 TAB F1 均 0.6723（可能同一页/系统丢失模式，未确认根因）；P 单元
+   old_man 在 shift_y/screenshot 下 `tab_slide_notes` 门失守。这些是真实失败信号，本轮**未调阈值、
+   未改判定**。
+3. **staff_gallery 光域失败**：contrast_p10 丢 7 头 + 1 accidental；jpeg_q50 丢 3 头。均为小幅
+   staff 失败但触发硬门；未定位是阈值/字形/附点还是对齐问题。
+4. 单 exe、单次跑；`deterministic` 门未跑（结果 JSON 字段仍 `not_run_single_pass`）；仅做输入
+   digest 与 baseline 对拍，未做全量二跑；无多 seed 分布（噪声每条件固定一个 seed）。
+5. **LOO/sensitivity 未对全量重算**：`loo.json`/`sensitivity.json` 仍是 before 52-record 版本；
+   `ablation_b6.json` 仍是 4 单元 baseline；本轮只更新扰动，不重算 LOO/敏感性/消融。
+6. holdout 无 accuracy truth（C1 新 GP5 holdout 仍缺）；da_shi 仅残差/行数观测；
+   S 语料、未见字体、换拍、DPI、真实手机/视频链路未覆盖。V/旋转/裁切用原图 border 中位色填边，
+   几何条件不评像素坐标 staff truth。
+7. `git dirty=true` 含其它 agent WIP（A5/A6-2/A2 等），**未编入当前 exe**；实测身份以 exe sha
+   `d0f91591…` 为准，重建后需重跑才能代表新工作树。`build/tmp/c3/full/` 为生成物，不入库。

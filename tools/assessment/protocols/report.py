@@ -55,10 +55,343 @@ def _short_stderr_tail(record: dict[str, Any]) -> str:
     return (meaningful[-1] if meaningful else (tail[-1] if tail else ""))[:220]
 
 
+def _mean(values: list[float]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def _staff_value_sum(records: list[dict[str, Any]], key: str) -> int:
+    """对若干 record 的 staff truth values[key] 求和（缺失按 0）。"""
+    return sum(int((((record.get("scores") or {}).get("staff") or {}).get("values") or {})
+                   .get(key) or 0) for record in records)
+
+
+def _measure_stats(records: list[dict[str, Any]],
+                   gate_keys: set[tuple[Any, Any]]) -> dict[str, Any]:
+    """dev_measure 记录的 F1/gate 汇总（only measured records have F1）。"""
+    measured_f1: list[float] = []
+    perturb_f1: list[float] = []
+    baseline_f1: float | None = None
+    measured = 0
+    for record in records:
+        measure = (record.get("scores") or {}).get("measure") or {}
+        available = isinstance(measure, dict) and bool(measure.get("available"))
+        f1 = ((measure.get("tab") or {}).get("f1") if available else None)
+        if f1 is None:
+            continue
+        measured += 1
+        measured_f1.append(float(f1))
+        if record.get("condition") == "baseline":
+            baseline_f1 = float(f1)
+        else:
+            perturb_f1.append(float(f1))
+    return {
+        "records": len(records),
+        "measured": measured,
+        "gate_failures": sum(1 for r in records
+                              if (r.get("unit"), r.get("condition")) in gate_keys),
+        "mean_f1": _mean(measured_f1),
+        "min_f1": min(measured_f1) if measured_f1 else None,
+        "mean_f1_perturb": _mean(perturb_f1),
+        "min_f1_perturb": min(perturb_f1) if perturb_f1 else None,
+        "baseline_f1": baseline_f1,
+    }
+
+
+def _render_full_perturbation(full: dict[str, Any],
+                              before: dict[str, Any] | None) -> list[str]:
+    """渲染全量扰动续跑（after rotation/A6）结果；不改写 before 的 §2。"""
+    lines: list[str] = []
+    records = full.get("records") or []
+    summary = full.get("summary") or {}
+    params = full.get("parameters") or {}
+    exe = full.get("exe") or {}
+    git = full.get("git") or {}
+    crashes = summary.get("crashes") or []
+    gate_failures = summary.get("gate_failures") or []
+    gate_keys = {(item.get("unit"), item.get("condition")) for item in gate_failures}
+    threshold_sha = str((full.get("thresholds") or {}).get("sha256") or "")
+
+    lines += ["## 7. 全量扰动续跑（after rotation/A6；当前 exe；before §2 未覆盖）", "",
+              "> 本节由 `report.py` 从 `perturbation_full.json` 渲染；§2 的 52-record pilot 是旧 exe 的 "
+              "before 证据，保留不改。",
+              "",
+              "### 7.1 身份、范围与离线回放", "",
+              f"- exe：`{exe.get('path')}` sha256=`{str(exe.get('sha256'))[:16]}…` "
+              f"mtime={exe.get('mtime')} size={exe.get('size')}；"
+              f"exe_stable={full.get('exe_stable')}",
+              f"- git HEAD：`{str(git.get('head'))[:12]}`；dirty={git.get('dirty')}"
+              "（含其它 agent WIP，实测以 exe sha 为准）",
+              f"- 库：{full.get('libraries')}；seed={full.get('seed')}；"
+              f"thresholds `assessment/thresholds.toml` sha256=`{threshold_sha[:16]}…`（只读）",
+              "- 离线：每条 CLI 命令显式 `--class <P|V|S> --provider stub --stub-path "
+              "tools/assessment/fixtures/stub/<class>`（class hint 跳过 AI；无 deepseek/网络）。",
+              f"- 记录数：{summary.get('records')}；单元：{summary.get('units')}；"
+              f"条件数：{len(summary.get('conditions_used') or [])}；"
+              f"partial={bool(full.get('partial'))}"
+              + (f"（{full.get('partial_reason')}）" if full.get("partial") else ""),
+              f"- 崩溃/非零退出：{len(crashes)}；门失败（含 staff truth，非崩溃）："
+              f"{len(gate_failures)}",
+              f"- 与 `baseline.json` 的 baseline 条件对拍："
+              f"consistent={(summary.get('baseline_consistency') or {}).get('consistent')}；"
+              f"compared={(summary.get('baseline_consistency') or {}).get('compared_units')}；"
+              f"mismatches={(summary.get('baseline_consistency') or {}).get('mismatches')}",
+              "- 输入仅由 `assessment/` 原图经 `transform.py`（固定 seed）派生到 "
+              "`build/tmp/c3/full/`；原图 sha 前后核对未变；输出/原始 dump 为生成物不入库。", ""]
+
+    # 覆盖矩阵：每个计划单元应跑条件数 vs 实际记录数。
+    planned: list[tuple[str, str, list[str]]] = []
+    for unit in params.get("measure_units") or []:
+        planned.append((unit, "dev_measure", list(params.get("dev_conditions") or [])))
+    for unit in params.get("staff_units") or []:
+        planned.append((unit, "dev_staff", list(params.get("staff_conditions") or [])))
+    for unit in params.get("holdout_units") or []:
+        planned.append((unit, "holdout", list(params.get("holdout_conditions") or [])))
+    recorded_conditions: dict[str, set[str]] = {}
+    for record in records:
+        recorded_conditions.setdefault(record["unit"], set()).add(record["condition"])
+    measured_units = set(recorded_conditions)
+    rows: list[list[Any]] = []
+    for unit, role, expected in planned:
+        have = recorded_conditions.get(unit, set())
+        missing = [name for name in expected if name not in have]
+        rows.append([unit, role, f"{len(have)}/{len(expected)}",
+                     ", ".join(missing) if missing else "无"])
+    not_run = [unit for unit, _role, _expected in planned if unit not in measured_units]
+    lines += ["### 7.2 覆盖（计划 vs 实测；未跑 ≠ CRASH）", ""]
+    lines += _table(["unit", "role", "conditions executed/expected", "not_run conditions"], rows)
+    lines += ["", f"- 未执行单元：{not_run if not_run else '无'}。", ""]
+
+    dev_records = [record for record in records if record.get("role") == "dev_measure"]
+    measure_units = list(params.get("measure_units") or [])
+    for record in dev_records:
+        if record["unit"] not in measure_units:
+            measure_units.append(record["unit"])
+    dev_conditions: list[str] = []
+    for name in (params.get("dev_conditions") or []):
+        if name not in dev_conditions:
+            dev_conditions.append(name)
+    for record in dev_records:
+        if record["condition"] not in dev_conditions:
+            dev_conditions.append(record["condition"])
+
+    if dev_records:
+        index = {(record["unit"], record["condition"]): record for record in dev_records}
+        rows = []
+        for condition in dev_conditions:
+            cells: list[str] = []
+            f1_values: list[float] = []
+            for unit in measure_units:
+                record = index.get((unit, condition))
+                measure = ((record or {}).get("scores") or {}).get("measure") or {}
+                if record is None:
+                    cells.append("not_run")
+                    continue
+                if (record.get("run") or {}).get("exit_code") != 0 \
+                        or not isinstance(measure, dict) or not measure.get("available"):
+                    cells.append("CRASH")
+                    continue
+                f1 = (measure.get("tab") or {}).get("f1")
+                if f1 is not None:
+                    f1_values.append(float(f1))
+                cells.append(f"{_fmt(f1)} {measure.get('content_status')}")
+            rows.append([condition, *cells,
+                         _fmt(sum(f1_values) / len(f1_values) if f1_values else None)])
+        lines += ["### 7.3 dev measure 单元 × 条件（TAB note F1 / measure 门状态）", ""]
+        lines += _table(["condition", *measure_units, "mean F1 (measured)"], rows)
+        lines += ["", "> 矩阵中 CRASH 不计入 mean；未跑显示 not_run（≠ CRASH）。", ""]
+
+        rows = []
+        stats = _measure_stats(dev_records, gate_keys)
+        measure_crashes = sum(1 for c in crashes if c.get("unit") in measure_units)
+        rows.append(["ALL dev measure", stats["records"], stats["measured"],
+                     measure_crashes, stats["gate_failures"],
+                     _fmt(stats["mean_f1"], 3), _fmt(stats["min_f1"], 3),
+                     _fmt(stats["mean_f1_perturb"], 3),
+                     _fmt(stats["min_f1_perturb"], 3), _fmt(stats["baseline_f1"], 3)])
+        for unit in measure_units:
+            unit_records = [r for r in dev_records if r["unit"] == unit]
+            if not unit_records:
+                continue
+            stats = _measure_stats(unit_records, gate_keys)
+            unit_crashes = sum(1 for c in crashes if c.get("unit") == unit)
+            rows.append([unit, stats["records"], stats["measured"], unit_crashes,
+                         stats["gate_failures"], _fmt(stats["mean_f1"], 3),
+                         _fmt(stats["min_f1"], 3), _fmt(stats["mean_f1_perturb"], 3),
+                         _fmt(stats["min_f1_perturb"], 3), _fmt(stats["baseline_f1"], 3)])
+        lines += ["### 7.4 dev measure F1 汇总（平均/最差；perturb 不含 baseline）", ""]
+        lines += _table(
+            ["unit", "records", "measured", "crashes", "gate failures",
+             "mean F1 (all)", "min F1 (all)", "mean F1 (perturb)", "min F1 (perturb)",
+             "baseline F1"], rows)
+        lines += ["", "> `measured` = exit 0 且 measure dump 可评、TAB F1 非空；崩溃/缺 dump 不计入 "
+                  "F1 均值，单列 crashes 与 gate failures。", ""]
+
+    # staff truth：dev_measure 单元（仅几何保持条件会评 staff；其余 skipped）。
+    def _staff_evaluated(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [record for record in records
+                if ((record.get("scores") or {}).get("staff") or {}).get("status")
+                not in (None, "skipped")]
+
+    staff_units_with_truth = [unit for unit in measure_units
+                              if _staff_evaluated([r for r in dev_records
+                                                   if r["unit"] == unit])]
+    if staff_units_with_truth:
+        lines += ["### 7.5 dev measure 单元的 staff truth（仅几何保持条件；其余 skipped）", ""]
+        rows = []
+        for unit in staff_units_with_truth:
+            staff_records = _staff_evaluated([r for r in dev_records if r["unit"] == unit])
+            passed = sum(1 for r in staff_records
+                         if ((r.get("scores") or {}).get("staff") or {}).get("status") == "pass")
+            failed = [r["condition"] for r in staff_records
+                      if ((r.get("scores") or {}).get("staff") or {}).get("status") != "pass"]
+            rows.append([unit, len(staff_records), passed, len(failed),
+                         f"{_staff_value_sum(staff_records, 'head_matched')}/"
+                         f"{_staff_value_sum(staff_records, 'head_expected')}",
+                         f"{_staff_value_sum(staff_records, 'hollow_matched')}/"
+                         f"{_staff_value_sum(staff_records, 'hollow_expected')}",
+                         ", ".join(failed) if failed else "无"])
+        lines += _table(["unit", "staff evaluated", "pass", "fail", "head matched/expected",
+                         "hollow matched/expected", "failed conditions"], rows)
+        lines += [""]
+
+    staff_records = [record for record in records if record.get("role") == "dev_staff"]
+    if staff_records:
+        lines += ["### 7.6 staff_gallery（无 measure truth；仅几何保持条件的 staff truth）", ""]
+        rows = []
+        for record in staff_records:
+            staff = (record.get("scores") or {}).get("staff") or {}
+            values = staff.get("values") or {}
+            audit = ((record.get("scores") or {}).get("audit") or {}).get("summary") or {}
+            rows.append([
+                record["condition"], (record.get("run") or {}).get("exit_code"),
+                staff.get("status") or "—",
+                f"{_fmt(values.get('head_matched'))}/{_fmt(values.get('head_expected'))}",
+                _fmt(values.get("head_extra")),
+                f"{_fmt(values.get('hollow_matched'))}/{_fmt(values.get('hollow_expected'))}",
+                _fmt(values.get("counts_mismatch_bars")),
+                _fmt(values.get("accidental_failed")),
+                _fmt(audit.get("unexplained_ink_rate"), 4),
+            ])
+        lines += _table(
+            ["condition", "exit", "staff", "head", "head extra", "hollow",
+             "counts mismatch bars", "accidental failed", "audit unexplained"], rows)
+        lines += [""]
+
+    holdout_records = [record for record in records if record.get("role") == "holdout"]
+    if holdout_records:
+        lines += ["### 7.7 holdout 扰动观测（da_shi；audit 残差 + 陈旧 stitch raw）", ""]
+        rows = []
+        for record in holdout_records:
+            harness = record.get("harness") or {}
+            audit = harness.get("audit") or {}
+            normalized = audit.get("normalized") or {}
+            stitch_raw = harness.get("stitch_raw") or {}
+            scores = record.get("scores") or {}
+            rows.append([
+                record["condition"], (record.get("run") or {}).get("exit_code"),
+                _fmt(normalized.get("unexplained_ink_rate"), 4),
+                _fmt(normalized.get("explained_coverage"), 4),
+                _fmt(stitch_raw.get("row_precision")),
+                _fmt(stitch_raw.get("row_recall")), _fmt(stitch_raw.get("row_f1")),
+                _fmt((scores.get("skeleton") or {}).get("measures")),
+            ])
+        lines += _table(
+            ["condition", "exit", "audit unexplained", "audit explained", "raw row P",
+             "raw row R", "raw row F1", "measures"], rows)
+        lines += ["", "> 与 §2.5 同口径：da_shi 无可用 accuracy truth（audit truth skipped；"
+                  "stitch truth 为旧 V_row，当前 ordered_sequence），只作残差/行数观测。", ""]
+
+    # 旋转修复核对：after vs before（同 unit/condition）。
+    rotation_conditions = [item["name"] for item in (full.get("conditions") or [])
+                           if item.get("family") == "rotation"]
+    if not rotation_conditions:
+        rotation_conditions = ["rotate_p2deg", "rotate_m2deg"]
+    before_index = {(record["unit"], record["condition"]): record
+                    for record in ((before or {}).get("records") or [])}
+    rotation_units: list[str] = []
+    for record in records:
+        if record["condition"] in rotation_conditions and record["unit"] not in rotation_units:
+            rotation_units.append(record["unit"])
+    if rotation_units:
+        lines += ["### 7.8 旋转 ±2° 修复核对（dev measure + holdout；before §2.1 崩溃 → after）", ""]
+        rows = []
+        ok = 0
+        total = 0
+        class_totals: dict[str, list[int]] = {}
+        for unit in rotation_units:
+            for condition in rotation_conditions:
+                total += 1
+                record = next((item for item in records
+                               if item["unit"] == unit and item["condition"] == condition), None)
+                cls = str((record or {}).get("class") or "?")
+                bucket = class_totals.setdefault(cls, [0, 0])
+                bucket[1] += 1
+                old = before_index.get((unit, condition))
+                if old is None:
+                    old_text = "not_run"
+                else:
+                    old_measure = ((old.get("scores") or {}).get("measure") or {})
+                    old_exit = (old.get("run") or {}).get("exit_code")
+                    if old_exit != 0 or not isinstance(old_measure, dict) \
+                            or not old_measure.get("available"):
+                        old_text = f"exit={old_exit} CRASH"
+                    else:
+                        old_text = (f"exit={old_exit} "
+                                    f"F1={_fmt((old_measure.get('tab') or {}).get('f1'))}")
+                if record is None:
+                    rows.append([unit, condition, old_text, "not_run", "—", "—", "—"])
+                    continue
+                measure = ((record.get("scores") or {}).get("measure") or {})
+                exit_code = (record.get("run") or {}).get("exit_code")
+                if exit_code != 0 or not isinstance(measure, dict) or not measure.get("available"):
+                    rows.append([unit, condition, old_text, "CRASH", str(exit_code), "—", "—"])
+                    continue
+                f1 = (measure.get("tab") or {}).get("f1")
+                status = measure.get("content_status")
+                if exit_code == 0 and status == "pass" and f1 is not None \
+                        and abs(float(f1) - 1.0) < 1e-9:
+                    ok += 1
+                    bucket[0] += 1
+                rows.append([unit, condition, old_text, "pass" if status == "pass" else status,
+                             str(exit_code), _fmt(f1), status or "—"])
+        lines += _table(["unit", "condition", "before (旧 exe)", "after", "exit", "TAB F1",
+                         "measure gate"], rows)
+        breakdown = "；".join(
+            f"{cls} 单元 {class_totals[cls][0]}/{class_totals[cls][1]}"
+            for cls in sorted(class_totals))
+        lines += ["", f"- after 旋转：**{ok}/{total}** 条 exit=0、measure gate pass、TAB F1=1.000；"
+                  f"按类别：{breakdown}。P 单元 6/6 为 rotation 修复验收；"
+                  "其余类别/条件的旋转失败如实保留，见上表与 §7.9。", ""]
+
+    lines += ["### 7.9 崩溃 / 门失败清单（after；未崩溃但门未过）", "",
+              f"- 崩溃/非零退出/缺 dump：{len(crashes)}；门失败（measure 或 staff truth）："
+              f"{len(gate_failures)}", ""]
+    if crashes:
+        rows = []
+        for crash in crashes:
+            record = next((item for item in records
+                           if item["unit"] == crash["unit"]
+                           and item["condition"] == crash["condition"]), {})
+            rows.append([crash["unit"], crash["condition"],
+                         ", ".join(crash.get("reasons") or []),
+                         _short_stderr_tail(record)])
+        lines += _table(["unit", "condition", "reasons", "stderr tail（最后一条非 hint）"], rows)
+        lines += [""]
+    if gate_failures:
+        rows = [[item["unit"], item["condition"], item.get("role"),
+                 ", ".join(item.get("reasons") or [])] for item in gate_failures]
+        lines += _table(["unit", "condition", "role", "reasons"], rows)
+        lines += [""]
+    if not crashes and not gate_failures:
+        lines += ["- 无。", ""]
+    return lines
+
+
 def render_report(results_dir: Path) -> str:
     results_dir = Path(results_dir)
     baseline = _load(results_dir / "baseline.json")
     perturbation = _load(results_dir / "perturbation.json")
+    perturbation_full = _load(results_dir / "perturbation_full.json")
     loo = _load(results_dir / "loo.json")
     sensitivity = _load(results_dir / "sensitivity.json")
     ablation = _load(results_dir / "ablation.json")
@@ -579,16 +912,21 @@ def render_report(results_dir: Path) -> str:
                    f"{budget.get('reason')}"),
                   (f"- rest_ablation（rests.json A0/A1 变体）：status="
                    f"{rest_ablation.get('status')}；{rest_ablation.get('reason')}"),
-                  ("- 本次仅重跑 4 个 dev 单元的 baseline+ablation；未重跑扰动/holdout。"
+                  ("- B6 波次仅重跑 4 个 dev 单元的 baseline+ablation；扰动/holdout 的全量续跑见 §7。"
                    "原 pilot 的 baseline/perturbation/loo/sensitivity/ablation 作为 before "
                    "证据保留，未覆盖。"), ""]
 
     lines += ["## 6. 复现与产物位置", "",
               "- 原始 dump、扰动输入、stdout/stderr：`build/tmp/c3/pilot/`（生成物，不入库）。",
               ("- B6 续跑 dump：`build/tmp/c3/b6/`；结果 `baseline_b6.json` / "
-               "`ablation_b6.json`（旧 pilot 证据未覆盖）。"),
-              "- 复跑单个阶段：见 `tools/assessment/protocols/README.md` 与 `README.md`。",
+               "`ablation_b6.json`（旧 pilot 证据未覆盖）。")]
+    if perturbation_full:
+        lines += ["- 全量扰动续跑 dump/输入：`build/tmp/c3/full/`；结果 `perturbation_full.json`"
+                  "（before 未覆盖）。"]
+    lines += ["- 复跑单个阶段：见 `tools/assessment/protocols/README.md` 与 `README.md`。",
               "- 所有结果均为当前 exe 单次实测；未估算、未跑真实网络、未改生产阈值/代码。", ""]
+    if perturbation_full:
+        lines += _render_full_perturbation(perturbation_full, perturbation)
     return "\n".join(lines) + "\n"
 
 
