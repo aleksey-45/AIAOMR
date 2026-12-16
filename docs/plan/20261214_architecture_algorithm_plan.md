@@ -355,3 +355,22 @@
 - **registry `c0d4f66`**：440 规则、constexpr 284/270（201 registered+83 exempt）、sample refs 142；checker PASS（3 预期 WARN）。
 - **验证**：C++ common 20、CLI 70、measure 129、skeleton 84、writers 83、purify 109、recognition 50；pytest 450 passed/5 skipped；health 6/6；check_layers/format/config/spec/registry/diff-check 全绿；C3 的 P 旋转 6/6、V 旋转 4/4、crop/shift/slide 修复已实测；总 diff 约 +34.8k（仍主要测试/tools/docs；生产本轮 +~0.6k，非净删）。
 - **残余**：hanabi noise 的 V 拼接/内容框噪声鲁棒性（另立任务）；staff_gallery contrast/jpeg 头/临时记号漏检；C1 GP5 holdout、C4 measured/provenance、B1/B2/B6、A3/A4-2、P2-1/2/3/5 未做（见附录 P 与 §7 G2/G3）。
+
+## 附录 R：执行顺序调整——先删规则，再定二级模块契约，之后 B1/B2（2026-12-16）
+
+用户指出代码膨胀主要源于结构冗余/API 未对齐，并提议每层内部拆二级模块并规定契约。重排顺序如下（**A12 为新增项**；不改历史附录）：
+
+1. **B6-2：rescue/override 规则删减与预算（先做，净删）**  
+   用现有 `baseline_b6` / `ablation_b6` / C3 证据列 rule_id 贡献：命中集中（`head.override.offstaff_tolerance`、`rest.template.extra_hook_gate`）保留；零命中/无独立证据/重叠的 rescue/override 合并或删除（`rest.rescue.template_wzncc` 等）；预算从 `not_declared` 改为声明；**不改默认判定**，先删死分支再定模块边界；验收：生产净删、trace/C4 同步、baseline 5 单元不变。
+2. **A12：二级模块契约与内部 API 对齐（新增；含 A4 第二阶段）**  
+   先产出每层二级模块契约图（入口、输入/输出、坐标帧、依赖方向、谁产出证据、谁只读）；measure 全消费者改收 `MeasureInput`（`read_measure`/`read_staff_symbols`/`read_rests`/`audit_measure`/CLI），`head/rest/symbols/beam/marks → audit → evidence` 单向；`audit/evidence` 只读；page-x 单源；`check_layers` 增加子模块 include/入口检查。**禁止增加 adapter 层**；只允许用契约替代并删除旧 helper/旧字段/旧 serializer；验收：无行为变化、生产净变化 ≤0、旧入口清零。
+3. **C1 + C3（并行数据/失败簇）**  
+   C1 真实 GP5 holdout（P≥2/V≥1/S≥1）是改变默认判定的前置；C3 剩余失败簇（hanabi noise V 拼接/内容框、staff_gallery contrast/jpeg）单独立项修复根因，不混入 B1。
+4. **B1：measure 决策表（OCVDE）**  
+   在 A12 的输入/证据契约上做 `Observation→Candidate→Verification→Decision→Evidence`；每个 decision 带 `rule_id`/reason；替换而非叠加旧 rescue/override；B6 budget 接上；验收：生产净删、C3/baseline 对比、trace 可聚合。
+5. **B2：barline split/marks 合并**  
+   在 skeleton 二级契约（split/marks/printed）落定后合并重复证据 producer；WZNCC 已完成；验收：等价/有据差异、无重复 helper；不得先于 A12 的 skeleton 边界。
+6. **C4 / 其余**  
+   B1 的 rule_id 稳定后填 C4 measured/provenance（不再只登记）；A3（类策略回 purify）、A4 剩余、P2-1/2/3/5、P2-7 文档、C1 OOD 按序跟进；所有波次延续 B7 before/after 与“新增必须替换删除”纪律。
+
+**当前不做**：A3、A4 之外的全面拆目录、P2 性能、C4 旧样本常量迁移（等 B1 rule_id 稳定）；**不再新增 C3/C4 大评估资产入库**（生成物只写 `build/tmp` 或单行摘要）。
