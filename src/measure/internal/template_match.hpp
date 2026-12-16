@@ -7,10 +7,11 @@
 
 #include "aiaomr/measure/api.hpp"
 
-// 休止模板的匹配内核：模板位图重采样、1px 容差评分、锚点行扫描 + NMS。
-// 只允许 src/measure/staff/ 内 include。
+// 模板匹配内核（休止/临时记号共用）：模板位图重采样、1px 容差评分、锚点行扫描 + NMS。
+// 实现在 staff/rest/rest_template_match.cpp（保留原路径以稳定 C4 registry 的源码行引用，
+// 模块归属按 shared 检查，见 docs/architecture/module_contracts.md §3.1）。
 
-namespace aiaomr::measure::detail::rest {
+namespace aiaomr::measure::detail::templ {
 
 struct TemplateScore {
     int x{0};
@@ -63,4 +64,4 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
                                      const std::vector<std::vector<uint8_t>>& tmpl, int anchor_y,
                                      bool center_anchor, bool low_hook = false);
 
-} // namespace aiaomr::measure::detail::rest
+} // namespace aiaomr::measure::detail::templ

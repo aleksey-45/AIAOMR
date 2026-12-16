@@ -2,7 +2,7 @@
 
 #include "aiaomr/common/api.hpp"
 
-#include "../../audit/row_frame.hpp"
+#include "../../internal/row_frame.hpp"
 #include "../../internal.hpp"
 #include "../head/head_scan.hpp"
 #include "../staff_grid.hpp"

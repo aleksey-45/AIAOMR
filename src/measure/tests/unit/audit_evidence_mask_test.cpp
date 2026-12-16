@@ -12,9 +12,9 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../audit/evidence_semantics.hpp"
+#include "../../internal/evidence_semantics.hpp"
 #include "../../audit/internal.hpp"
-#include "../../audit/row_frame.hpp"
+#include "../../internal/row_frame.hpp"
 
 namespace common = aiaomr::common;
 namespace detail = aiaomr::measure::detail;

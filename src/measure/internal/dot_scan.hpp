@@ -8,7 +8,8 @@
 
 // 附点（augmentation dot）候选与识别。候选是全图小圆点（擦谱线后连通块）；
 // 音符附点关联右侧符头（含双附点），休止附点复用候选集合（见 rest_dots.cpp）。
-// 只允许 src/measure/staff/ 内 include。
+// 共享候选核心：marks（音符）与 rest（休止）共用；实现留在 staff/marks/dot_scan.cpp
+// （原路径由 C4 registry 行引用锁定，模块归属按 shared 检查）。
 
 namespace aiaomr::measure::detail::staff {
 
@@ -28,7 +29,7 @@ std::vector<DotCandidate> collect_dot_candidates(const cv::Mat& binary, double d
                                                  const StaffSymbolOptions::Dots& options);
 
 void detect_dots(const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,
-                 std::vector<NoteHead>& noteheads,
-                 const StaffSymbolOptions::Dots& options, std::vector<DotMark>& dots);
+                 std::vector<NoteHead>& noteheads, const StaffSymbolOptions::Dots& options,
+                 std::vector<DotMark>& dots);
 
-}  // namespace aiaomr::measure::detail::staff
+} // namespace aiaomr::measure::detail::staff

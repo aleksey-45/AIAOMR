@@ -1,4 +1,4 @@
-#include "dot_scan.hpp"
+#include "../../internal/dot_scan.hpp"
 
 #include <algorithm>
 #include <cmath>

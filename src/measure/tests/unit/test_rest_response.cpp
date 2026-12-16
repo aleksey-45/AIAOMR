@@ -9,13 +9,13 @@
 #include "aiaomr/common/api.hpp"
 
 #include "../../internal/image.hpp"
-#include "../../staff/rest/rest_template_match.hpp"
+#include "../../internal/template_match.hpp"
 #include "../../staff/staff_common.hpp"
 
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 namespace detail = aiaomr::measure::detail;
-namespace rest = aiaomr::measure::detail::rest;
+namespace templ = aiaomr::measure::detail::templ;
 
 TEST_CASE("rest response: 响应图与 score_at 逐点一致", "[measure][staff][rest][response]") {
     const char* env = std::getenv("AIAOMR_STAFF_FIXTURE_DIR");
@@ -59,15 +59,15 @@ TEST_CASE("rest response: 响应图与 score_at 逐点一致", "[measure][staff]
     }
     REQUIRE(ink > 0);
 
-    const rest::RestResponse response = rest::build_rest_response(binary, tmpl);
+    const templ::RestResponse response = templ::build_rest_response(binary, tmpl);
     REQUIRE(response.template_ink == ink);
 
     int compared = 0;
     bool done = false;
     for (int y = 0; y + kTemplateH <= binary.rows && !done; y += 13) {
         for (int x = 0; x + kTemplateW <= binary.cols; x += 17) {
-            const rest::TemplateScore expected = rest::score_at(binary, tmpl, x, y);
-            const rest::TemplateScore actual = response.score_at(x, y);
+            const templ::TemplateScore expected = templ::score_at(binary, tmpl, x, y);
+            const templ::TemplateScore actual = response.score_at(x, y);
             CHECK(actual.x == expected.x);
             CHECK(actual.y == expected.y);
             CHECK(actual.w == expected.w);

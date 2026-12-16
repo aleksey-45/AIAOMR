@@ -320,48 +320,4 @@ std::vector<Component> find_components(const common::Image& image, const std::ve
                            thresholds.global.merge_gap_deg, deg);
 }
 
-int kind_index(RestKind kind) {
-    switch (kind) {
-    case RestKind::kWhole:
-        return 0;
-    case RestKind::kHalf:
-        return 1;
-    case RestKind::kQuarter:
-        return 2;
-    case RestKind::kEighth:
-        return 3;
-    case RestKind::kSixteenth:
-        return 4;
-    case RestKind::kThirtySecond:
-        return 5;
-    case RestKind::kSixtyFourth:
-        return 6;
-    case RestKind::kUnknown:
-        return -1;
-    }
-    return -1;
-}
-
-std::string kind_name(RestKind kind) {
-    switch (kind) {
-    case RestKind::kWhole:
-        return "whole";
-    case RestKind::kHalf:
-        return "half";
-    case RestKind::kQuarter:
-        return "quarter";
-    case RestKind::kEighth:
-        return "8th";
-    case RestKind::kSixteenth:
-        return "16th";
-    case RestKind::kThirtySecond:
-        return "32nd";
-    case RestKind::kSixtyFourth:
-        return "64th";
-    case RestKind::kUnknown:
-        return "unknown";
-    }
-    return "unknown";
-}
-
 } // namespace aiaomr::measure::detail::rest

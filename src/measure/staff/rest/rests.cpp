@@ -9,8 +9,8 @@
 #include <utility>
 #include <vector>
 
-#include "../../audit/evidence_semantics.hpp"
-#include "../../audit/row_frame.hpp"
+#include "../../internal/evidence_semantics.hpp"
+#include "../../internal/row_frame.hpp"
 #include "../../internal.hpp"
 #include "rest_dots.hpp"
 #include "../rest_internal.hpp"
@@ -371,8 +371,8 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
                 {detail::kEvidenceRestShapeUnknown, features.box, 0.0, "rest_shape_unknown"});
             continue;
         }
-        const RestTypeSpec& spec =
-            thresholds.types[static_cast<std::size_t>(detail::rest::kind_index(kind))];
+        const RestTypeSpec& spec = // RestKind 枚举顺序即 types 下标
+            thresholds.types[static_cast<std::size_t>(kind)];
         if (!in_type(spec, features)) {
             data.evidence.push_back(
                 {detail::kEvidenceRestShapeUnknown, features.box, 0.0, "type_signature"});

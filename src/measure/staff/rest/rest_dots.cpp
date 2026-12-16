@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "aiaomr/measure/api.hpp"
-#include "../marks/dot_scan.hpp"
+#include "../../internal/dot_scan.hpp"
 
 namespace aiaomr::measure::detail::staff {
 

@@ -9,7 +9,7 @@
 
 #include <opencv2/core.hpp>
 
-#include "../../audit/evidence_semantics.hpp"
+#include "../../internal/evidence_semantics.hpp"
 #include "../staff_common.hpp"
 #include "staff_symbols_extra.hpp"
 

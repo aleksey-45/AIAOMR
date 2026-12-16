@@ -12,7 +12,7 @@
 #include <vector>
 
 #include "../internal.hpp"
-#include "../staff/rest_internal.hpp"
+#include "../internal/rest_kind.hpp"
 
 // 休止导出：rests.json + annotations.rests.json（颜色 #00FFFF，只描述字形，不画图）+
 // rest_decision_trace.json（B6 只观测；旧 rests.json 字段/字节与 schema_version 不变）。

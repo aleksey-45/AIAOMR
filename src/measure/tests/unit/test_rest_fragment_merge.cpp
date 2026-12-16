@@ -4,6 +4,7 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
+#include "../../internal/rest_kind.hpp"
 #include "../../staff/rest_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -64,4 +65,16 @@ TEST_CASE("rest components: 1px 谱线残留横条不并入整休止字形", "[m
     REQUIRE(body != nullptr);
     CHECK(body->box.y == 34);
     CHECK(body->box.height == 15);
+}
+
+TEST_CASE("rest kind_name: 导出名与 RestKind 一一对应", "[measure][staff][rest][kind]") {
+    using aiaomr::measure::RestKind;
+    CHECK(rest::kind_name(RestKind::kWhole) == "whole");
+    CHECK(rest::kind_name(RestKind::kHalf) == "half");
+    CHECK(rest::kind_name(RestKind::kQuarter) == "quarter");
+    CHECK(rest::kind_name(RestKind::kEighth) == "8th");
+    CHECK(rest::kind_name(RestKind::kSixteenth) == "16th");
+    CHECK(rest::kind_name(RestKind::kThirtySecond) == "32nd");
+    CHECK(rest::kind_name(RestKind::kSixtyFourth) == "64th");
+    CHECK(rest::kind_name(RestKind::kUnknown) == "unknown");
 }

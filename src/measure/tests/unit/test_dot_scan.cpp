@@ -15,7 +15,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 
-#include "../../staff/marks/dot_scan.hpp"
+#include "../../internal/dot_scan.hpp"
 #include "../../staff/staff_common.hpp"
 
 namespace fs = std::filesystem;

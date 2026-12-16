@@ -18,7 +18,7 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../audit/evidence_semantics.hpp"
+#include "../../internal/evidence_semantics.hpp"
 
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;

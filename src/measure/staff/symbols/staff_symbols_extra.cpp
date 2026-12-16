@@ -9,7 +9,7 @@
 #include <opencv2/imgproc.hpp>
 
 #include "../marks/accidental_scan.hpp"
-#include "../marks/dot_scan.hpp"
+#include "../../internal/dot_scan.hpp"
 #include "../staff_common.hpp"
 
 namespace aiaomr::measure::detail::staff {

@@ -12,7 +12,7 @@
 #include <opencv2/core.hpp>
 
 #include "rest_template_data.inc"
-#include "rest_template_match.hpp"
+#include "../../internal/template_match.hpp"
 #include "../rest_internal.hpp"
 #include "../staff_common.hpp"
 
@@ -65,7 +65,7 @@ int nearest_line_index(double y, const std::vector<float>& lines) {
     return best;
 }
 
-StaffRest make_rest(RestKind kind, const TemplateScore& hit, const cv::Mat& image,
+StaffRest make_rest(RestKind kind, const templ::TemplateScore& hit, const cv::Mat& image,
                     const std::vector<float>& lines, double confidence) {
     StaffRest rest;
     rest.kind = kind;
@@ -97,7 +97,7 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
     const int eighth_h = static_cast<int>(eighth.size());
     const int reach = std::max(4, static_cast<int>(std::lround(0.6 * deg)));
     const int lowest = static_cast<int>(std::lround(lines.back()));
-    for (const TemplateScore& hit : scan_line(binary, eighth, lowest, false, true)) {
+    for (const templ::TemplateScore& hit : templ::scan_line(binary, eighth, lowest, false, true)) {
         std::vector<common::Rect> extra;
         std::vector<int> trace_indexes;
         int top_y = hit.y;
@@ -108,10 +108,10 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
             const std::size_t line_index = lines.size() - 1 - static_cast<std::size_t>(step);
             const int anchor = static_cast<int>(std::lround(lines[line_index]));
             const int hook_y = anchor - (eighth_h - 1);
-            TemplateScore best;
+            templ::TemplateScore best;
             bool found = false;
             for (int x = prev_x - reach; x <= prev_x + reach; ++x) {
-                const TemplateScore score = score_at(binary, eighth, x, hook_y);
+                const templ::TemplateScore score = templ::score_at(binary, eighth, x, hook_y);
                 if (score.h <= 0) {
                     continue;
                 }
@@ -120,7 +120,7 @@ std::vector<MultiRest> find_multi_rests(const cv::Mat& binary,
                     found = true;
                 }
             }
-            if (!found || !accepts_hook(best)) {
+            if (!found || !templ::accepts_hook(best)) {
                 if (found && trace != nullptr) {
                     // B6：额外钩 gate 是 16/32 专用阈值（override）；失败尝试只观测。
                     trace->push_back(
@@ -231,10 +231,10 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
     const int quarter_h = std::max(3, static_cast<int>(std::lround(kQuarterH * scale)));
     const int eighth_w = std::max(3, static_cast<int>(std::lround(kEighthW * scale)));
     const int eighth_h = std::max(3, static_cast<int>(std::lround(kEighthH * scale)));
-    const auto quarter = resample_template(kQuarterRows, kQuarterW, kQuarterH, quarter_w,
-                                            quarter_h);
-    const auto eighth = resample_template(kEighthRows, kEighthW, kEighthH, eighth_w,
-                                           eighth_h);
+    const auto quarter =
+        templ::resample_template(kQuarterRows, kQuarterW, kQuarterH, quarter_w, quarter_h);
+    const auto eighth =
+        templ::resample_template(kEighthRows, kEighthW, kEighthH, eighth_w, eighth_h);
     const std::vector<float>& lines = crop.staff_lines;
     const int middle = static_cast<int>(std::lround(lines[lines.size() / 2]));
     const int second_lowest = static_cast<int>(std::lround(lines[lines.size() - 2]));
@@ -254,7 +254,7 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
         }
         return best;
     };
-    for (const TemplateScore& hit : scan_line(binary, quarter, middle, true, false)) {
+    for (const templ::TemplateScore& hit : templ::scan_line(binary, quarter, middle, true, false)) {
         const common::Rect box{hit.x, hit.y, hit.w, hit.h};
         if (multi_overlap(box) >= 0.25) {
             continue;
@@ -263,7 +263,8 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
         item.rest = make_rest(RestKind::kQuarter, hit, binary, lines, hit.score);
         rests.push_back(std::move(item));
     }
-    for (const TemplateScore& hit : scan_line(binary, eighth, second_lowest, false, false)) {
+    for (const templ::TemplateScore& hit :
+         templ::scan_line(binary, eighth, second_lowest, false, false)) {
         const common::Rect box{hit.x, hit.y, hit.w, hit.h};
         if (multi_overlap(box) >= 0.25) {
             continue;

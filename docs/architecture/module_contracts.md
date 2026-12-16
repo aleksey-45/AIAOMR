@@ -1,9 +1,10 @@
 # 二级模块契约（module contracts）
 
-> 状态：A12-1（2026-12-16）。上级架构唯一权威是 [outline.md](outline.md)；计划见
-> [20261214_architecture_algorithm_plan.md](../plan/20261214_architecture_algorithm_plan.md) 附录 R。
+> 状态：A12-3（2026-12-16；A12-1 建表、A12-2 输入契约、A12-3 清零 legacy 边）。上级架构唯一权威是
+> [outline.md](outline.md)；计划见
+> [20261214_architecture_algorithm_plan.md](../plan/20261214_architecture_algorithm_plan.md) 附录 T。
 > 本文只定边界、数据流与坐标/证据归属，不改算法/阈值/JSON；实现细节以各层 spec 为准。
-> 强制检查：`tools/check_layers.py`（ctest health）；当前模式与遗留项见 §4。
+> 强制检查：`tools/check_layers.py`（ctest health）；一律严格模式、无 legacy 放行（见 §4）。
 
 ## 1. 总则
 
@@ -72,6 +73,12 @@
 | `system` | 系统预处理；结构 marks（barline/repeat/ending/navigation）；printed 号链 | `detect_structure_marks`、printed chain/count | Gray + SystemCore → marks/printed | internal、system/common | 跨层/读谱 | `src/skeleton/system/**`（`marks/*`、`printed/*`） |
 | `config` | TOML/JSON → `SkeletonOptions`（阈值默认/校验） | `load_options` | `Json` → `SkeletonOptions` | public 类型 | 检测逻辑 | `src/skeleton/config.cpp` |
 
+- **共享 barline 证据（B2）**：`split` 与 `system` 的结构 marks 共用
+  `src/skeleton/internal/barline_evidence.{hpp,cpp}` 的竖线扫描/细线过滤/聚簇/反复圆点连通域；
+  split 的带选择/右缘补线/尾格与 marks 的边界归类各自保留。必须差异只以显式参数表达
+  （`BarScanSpec` 的带/覆盖比较符/深墨比/列间隙/细线过滤、圆点窗口与 `RepeatDotRowFrame`
+  行基准），不在任一消费者复制算法。该头属 internal，不跨层、不作为跨模块入口。
+
 ### 2.5 measure（TAB / staff 符号 / 休止 / 审计）
 
 见 §3 的详细表与白名单。
@@ -102,15 +109,15 @@
 |---|---|---|---|---|---|---|---|
 | `api`（api/readers） | `api/` | 唯一层入口与编排：单格 readers、整曲 cells（多小节休止/无 TAB/audit 调度/失败占位/相邻对）、TAB 列与证据装配、汇总/JSON | `read_measure`、`read_staff_symbols`、`read_rests`、`audit_measure`、`read_measure_cells`、`read_staff_cells`、`summarize`、`cell_failures_json`、`to_json(MeasureData/MeasureResult)` | `MeasureInput` + `MeasureContext`/options（+ `MeasureCellInput`/`StaffSymbols`）→ `MeasureData`/`MeasureResult` 等 | 全部模块 | 不做检测判定（委托）；不读 `page/system/printed/header_clipped/tab_box`；不判时值/不拼 ScoreDocument | `api/{read_measure,cells,tab_columns,tab_slide_binding,crop_input,json,summary,parallel_cells}.cpp`、`api/internal.hpp` |
 | `config` | `config.cpp` | TOML/JSON → 读取/休止参数；缺键/坏类型回退默认 | `load_options`、`load_rest_options` | `Json` → `ReadOptions`/`RestOptions` | config（仅 public 类型） | 算法/阈值调参、检测 | `config.cpp` |
-| `shared` | `internal.hpp`、`internal/`、`staff/{staff_common,staff_grid,wzncc}.*` | 层内低层共享：裁片选图（`staff_input/tab_input/row_input`）、TAB 线位校验、warning JSON、灰度/二值/谱线 mask、NoteGrid、加权 ZNCC | `detail::{staff_input,tab_input,row_input,check_line_geometry,warning_json}`、`detail::staff::*`、`detail::wzncc::*` | 图/线位/几何/deg → 图、标量、校验结果 | shared | 业务判据；不产出 evidence/decision | `internal.hpp`、`internal/image.*`、`staff/{staff_common,staff_grid,wzncc}.*`（选图实现暂在 `api/crop_input.cpp`） |
+| `shared` | `internal.hpp`、`internal/`、`staff/{staff_common,staff_grid,wzncc}.*`；映射 TU：`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp` | 层内低层共享：裁片选图、TAB 线位校验、warning JSON、灰度/二值/谱线 mask、NoteGrid、加权 ZNCC、模板匹配内核、附点候选、rest 字形/名称、evidence 语义表与行帧 | `detail::{staff_input,tab_input,row_input,check_line_geometry,warning_json}`、`detail::templ::*`、`detail::staff::*`（含 `DotCandidate`）、`detail::wzncc::*`、`detail::rest::{kind_name,eighth_rest_glyph}` | 图/线位/几何/deg/模板 → 图、标量、校验/匹配结果 | shared | 业务判据；不产出 evidence/decision | `internal.hpp`、`internal/{image,evidence_semantics,row_frame,rest_kind,rest_glyph,template_match,dot_scan}.*`、`staff/{staff_common,staff_grid,wzncc}.*`、`staff/rest/rest_template_match.cpp`、`staff/marks/dot_scan.cpp`（选图实现暂在 `api/crop_input.cpp`） |
 | `tab` | `tab/`（`digits/`） | TAB 数字块扫描、字形分类（0-9/括号/闷音）、弦号/品位、滑音斜线、TAB 线位/弦距几何 | `scan_tab_digits`、`detect_tab_slides`、`check_line_geometry` | TAB 读取图 + `tab_lines` + deg + options → `TabScan`/`TabBlock`/`TabSlide`/`LineGeometry` | tab、shared | 列分组/证据/Abstain（api 装）；不判时值/对齐 | `tab/**`（`tab_digits*`、`tab_glyphs*`、`tab_slides*`、`geometry.cpp`、`digits/*`） |
 | `staff.head` | `staff/head/` | 符头模板扫描（实心/空心/全音符）与候选复核/去重，产出候选与候选级 rescue 评估；不落最终接受 | `find_template_noteheads`、`head_templates` | staff 墨图/二值/线位/deg/options → `RawNoteHead[]`（含 `traces`） | staff.head、shared | 最终接受/override（symbols）、符干/梁/尾、休止 | `staff/head/{scan,candidate,hollow,verify,head_templates}.*` |
-| `staff.rest` | `staff/rest/`、`staff/rest_internal.hpp` | 休止候选/结构签名、模板匹配（四/八分）、合并全/二/多小节条/附点；产出 `RestData`（含 evidence/warnings/trace/abstain） | `read_rests`（实现于 `rests.cpp`）、`match_rest_templates`、`merge_template_rests` | `MeasureInput` + `MeasureData` + `RestOptions` + `StaffSymbols*` + deg → `RestData` | staff.rest、shared | 符头/符干/梁/尾/临时记号本体；不改 TAB 结论 | `staff/rest/**`（`rests`、`rest_candidates`、`rest_template*`、`rest_config`、`rest_dots`） |
+| `staff.rest` | `staff/rest/`、`staff/rest_internal.hpp` | 休止候选/结构签名、模板流程（四/八分；匹配内核在 shared）、合并全/二/多小节条/附点；产出 `RestData`（含 evidence/warnings/trace/abstain） | `read_rests`（实现于 `rests.cpp`）、`match_rest_templates`、`merge_template_rests` | `MeasureInput` + `MeasureData` + `RestOptions` + `StaffSymbols*` + deg → `RestData` | staff.rest、shared | 符头/符干/梁/尾/临时记号本体；不改 TAB 结论 | `staff/rest/**`（`rests`、`rest_candidates`、`rest_template*` 流程、`rest_config`、`rest_dots`；匹配实现 `rest_template_match.cpp` 归 shared） |
 | `staff.beam` | `staff/beam/` | 从 stem 自由端检测横梁、分层/成对/跨 stem 合并；回写 `stem.beam_layers`、产出 `BeamMark` | `detect_beams` | 二值/`ink_float` + 线位 + stems + options → beams（+ stem 派生字段） | staff.beam、shared | 符干/符尾/符头；不判时值 | `staff/beam/{scan,band,pair,adaptive,beam_geometry}.*` |
-| `staff.marks` | `staff/marks/` | 小节内临时记号（模板+关联）、附点（候选/关联）、tie/slur 弧、staff 侧滑音斜线；产出标记与对应 evidence | `find_accidental_glyphs`/`associate_accidentals`、`detect_dots`、`detect_connectors`、`detect_staff_slides` | 二值/墨图 + 线位 + deg + options（+ heads/stems/beams/flags）→ `Accidental`/`DotMark`/`ConnectorMark`/`StaffSlide`/`Evidence` | staff.marks、shared | 符头/符干/梁/尾本体；休止；不判时值 | `staff/marks/**`（`accidental_*`、`dot_scan`、`connector_scan`、`slide_scan`、`geometry`） |
+| `staff.marks` | `staff/marks/` | 小节内临时记号（模板+关联）、附点关联、tie/slur 弧、staff 侧滑音斜线；产出标记与对应 evidence | `find_accidental_glyphs`/`associate_accidentals`、`detect_dots`（候选/实现在 shared `dot_scan`）、`detect_connectors`、`detect_staff_slides` | 二值/墨图 + 线位 + deg + options（+ heads/stems/beams/flags）→ `Accidental`/`DotMark`/`ConnectorMark`/`StaffSlide`/`Evidence` | staff.marks、shared | 符头/符干/梁/尾本体；休止；不判时值 | `staff/marks/{accidental_*,connector_scan,slide_scan,geometry}.*`、`accidental_templates.*`（`dot_scan` 归 shared） |
 | `staff.symbols` | `staff/symbols/`、`staff/cross_measure.cpp` | staff 合并/编排：预处理 ink、逐行 head→stems→beams→flags→marks、关联/去重/精修，产出最终 `StaffSymbols`（evidence/warnings/traces/timings/counts）；多行合并；跨小节 connector 补检 | `read_staff_symbols`、`merge_staff_rows`、`complete_cross_measure_connectors` | `MeasureInput` + `StaffSymbolOptions` + `MeasureNeighbor[]` → `StaffSymbols` | staff.symbols、staff.head、staff.rest、staff.beam、staff.marks、shared | 休止/审计/写文件；不读 TAB；不重判 head 候选（接受证据归属见 §3.5） | `staff/symbols/**`、`staff/cross_measure.cpp` |
-| `audit` | `audit/` | 残差墨迹审计：按帧把最终输出与 accepted evidence 映射为 mask，统计覆盖率/warnings；**只读** | `audit_measure` | `MeasureInput` + `MeasureData` + `RestData` + `StaffSymbols` + `AuditOptions` → `CoverageAudit` | audit、shared | 不重新检测/判定、不改阈值、不改输出；不把 rejected/diagnostic evidence 当已解释墨迹 | `audit/{audit,audit_mask*,audit_metrics,audit_frame,row_frame,evidence_semantics}.*` |
-| `evidence` | `evidence/` | 只读导出/序列化：measure.json/staff.json/rests.json/audit.json、decision trace、annotations；不改结果 | `dump`、`dump_staff`、`dump_rests`、`dump_audits`、`to_json*` | 最终值对象 → JSON/文件 | evidence、audit、shared | 不判定/不重算/不补字段兼容壳；不 include 生产者内部头（legacy 见 §4） | `evidence/{dump,staff_dump,rest_dump,audit_dump,trace_json}.*` |
+| `audit` | `audit/` | 残差墨迹审计：按帧把最终输出与 accepted evidence 映射为 mask，统计覆盖率/warnings；**只读** | `audit_measure` | `MeasureInput` + `MeasureData` + `RestData` + `StaffSymbols` + `AuditOptions` → `CoverageAudit` | audit、shared | 不重新检测/判定、不改阈值、不改输出；不把 rejected/diagnostic evidence 当已解释墨迹 | `audit/{audit,audit_mask*,audit_metrics,audit_frame}.*`（语义表/行帧在 shared `internal/evidence_semantics.hpp`、`internal/row_frame.hpp`） |
+| `evidence` | `evidence/` | 只读导出/序列化：measure.json/staff.json/rests.json/audit.json、decision trace、annotations；不改结果 | `dump`、`dump_staff`、`dump_rests`、`dump_audits`、`to_json*` | 最终值对象 → JSON/文件 | evidence、audit、shared | 不判定/不重算/不补字段兼容壳；不 include 生产者内部头 | `evidence/{dump,staff_dump,rest_dump,audit_dump,trace_json}.*` |
 
 ### 3.2 目标依赖
 
@@ -186,7 +193,7 @@ include 白名单（check_layers 强制；DAG）：
 - 不补音/不猜：判不准走 `Abstain{reason}`/原因码 evidence/`Warning`；`Error` 只表示失败。
 - 不调用 AI/网络、不写 `out/`；只有 `evidence` 写层 dump。
 
-### 3.7 A12-2 迁移目标与待删旧路径
+### 3.7 A12 迁移结果与清零验收
 
 - **A12-2 迁移目标（以合入代码为准）**：四个 reader 收 `MeasureInput`；`read_measure_cells`/
   `read_staff_cells` 在层内投影 `MeasureInput`/`MeasureNeighbor`；CLI 只投影/映射；跨小节相邻对只走
@@ -198,30 +205,39 @@ include 白名单（check_layers 强制；DAG）：
   （当前仍承载 `time_*`/`multi_rest_count`，保留到对应字段单源）。
   `staff_input/tab_input/row_input` 声明已在 `shared` 的 `internal.hpp`，实现暂留
   `api/crop_input.cpp`（纯选图；后续移 `shared`，当前不是 include 违规）。
-- **待迁 helper（legacy allowlist，见 §4）**：① `marks→rest`（2 条）与 `rest→marks`（1 条）互相
-  include：模板匹配/dot 候选抽到 `shared` 或由 `symbols` 传参；② `rests.cpp`/`heads.cpp`/
-  `merge.cpp`/`staff_symbols.cpp` 共 5 条 `*→audit`：`row_frame.hpp`（行帧/多行门槛）与
-  `evidence_semantics.hpp`（accepted/rejected 语义表）移出 `audit` 到 `shared`；③
-  `evidence/rest_dump.cpp→staff/rest_internal.hpp`：rest 标签 helper 移到 `shared`/公开值 helper。
-  迁移后 audit 成为纯只读 sink、evidence 不 include 生产者内部头；`--strict-submodules` 转绿。
+- **A12-3 legacy 清零（已达成，0 条 legacy 边）**：9 条旧边去向：
+  1. `evidence/rest_dump.cpp → staff/rest_internal.hpp`：`kind_name` 移到 shared
+     `internal/rest_kind.hpp`；`kind_index` 删除（`rests.cpp` 直接用 `RestKind` 枚举序，`kUnknown` 已先拦）。
+  2. `marks/accidental_scan.cpp → rest/rest_template.hpp`：`RestGlyphTemplate`/`eighth_rest_glyph`
+     声明移到 shared `internal/rest_glyph.hpp`（定义/数据仍在 staff.rest）。
+  3. `marks/accidental_scan.cpp → rest/rest_template_match.hpp`（2 条 include）：模板匹配内核移到
+     shared `internal/template_match.hpp`，命名空间 `detail::templ`；实现 `staff/rest/rest_template_match.cpp`
+     保留原路径并按 shared 映射（C4 registry 行引用锁定）。
+  4. `rest/rest_dots.cpp → marks/dot_scan.hpp`：`DotCandidate`/`collect_dot_candidates`/`detect_dots`
+     声明移到 shared `internal/dot_scan.hpp`；实现 `staff/marks/dot_scan.cpp` 保留原路径并按 shared 映射。
+  5. `rests.cpp`/`heads.cpp → audit/evidence_semantics.hpp`：语义表移到 shared
+     `internal/evidence_semantics.hpp`。
+  6. `rests.cpp`/`merge.cpp`/`staff_symbols.cpp → audit/row_frame.hpp`：行帧 helper 移到 shared
+     `internal/row_frame.hpp`。
+  迁移后 audit 是纯只读 sink、evidence 不 include 生产者内部头；`--strict-submodules` 与默认模式均 exit 0。
+- **共享核心路径映射**：`rest_template_match.cpp`、`dot_scan.cpp` 与 `rest_template_data.inc` 不搬目录，
+  以稳定 C4 calibration registry 的 constexpr/源码行引用；两者由 `MEASURE_SHARED_SOURCES` 显式归属
+  shared（不按目录名猜）。新增共享 helper 一律放 `internal/`，不再加映射例外。
 
-## 4. 检查器规则与当前模式
+## 4. 检查器规则与严格模式
 
 `tools/check_layers.py`（只读；ctest health `health_layers`）在 A7 层间 include/行数/预算/布局之外新增：
 
 1. **measure 子模块 include 白名单**（§3.1/§3.2）：把 `src/measure/**` 每个内部 include 解析到源/目标
    模块（`MEASURE_SUBMODULE_ALLOWED`）；白名单外失败；源/目标落在未登记目录也失败（fail-closed）。
-   每条边按 `(源文件, 目标文件)` 精确放行 legacy，`--verbose` 逐条列出；不按模块对放行，新增同模块边不自动豁免。
+   共享核心实现 TU 由 `MEASURE_SHARED_SOURCES` 映射 shared；无 legacy allowlist、无豁免放行。
 2. **evidence/audit 只读方向（全层）**：`src/<layer>/evidence/` 与 `src/measure/audit/` 是只读 sink；
    允许入边 = 自身 + 同层 `api/`/`api.cpp` 入口（measure 的 `audit` 另允许 `evidence/`）；
    其它同层模块 include 即失败。覆盖 recognition/purify/measure 的 evidence；writers 无独立 evidence
    目录（dump 在根），skeleton 无 evidence 目录，暂不纳入。
-3. **当前模式**（默认 / ctest health）：`MEASURE_SUBMODULE_LEGACY_ALLOWLIST` 中的已知待迁移边放行，
-   在 `--verbose` 报出（落地时当前树 **9 条**，以 `--verbose` 实时输出为准）；其余任何违规失败。
-   legacy 项未命中只报 stale、不失败，
-   便于 A12-2 清理后删除条目；**不得把新违规写进 legacy**（评审事项）。
-4. **目标模式**：`python tools/check_layers.py --strict-submodules [--verbose]` 不承认 legacy，
-   任一越界/只读违规失败；当前树预期在 legacy 项清零前失败，迁移清零后转绿。`health_layers`
-   只看默认模式。
-5. **TODO（A12 后续）**：其它层子模块 include DAG 尚未接检查器（先按本表契约评审）；CLI `review`
+3. **单一严格模式**：默认与 `--strict-submodules`（兼容保留的 no-op 旗标）行为一致——任一越界/只读
+   违规 exit 1，`ctest health`/`health_layers` 用默认模式。`MEASURE_SUBMODULE_LEGACY_ALLOWLIST`、
+   legacy/stale 放行分支已删除；**不得重新引入绕过**。当前树 measure 内部 include 边 **141 条**，
+   全部符合白名单；9 条旧边的迁移记录见 §3.7 与计划附录 T。
+4. **TODO（A12 后续）**：其它层子模块 include DAG 尚未接检查器（先按本表契约评审）；CLI `review`
    的页面 x 单源/重判只靠契约与测试；入口函数级（而非 include 级）约束不在静态检查内。

@@ -1,12 +1,10 @@
-// A12-2 输入契约 seam：measure 四个 reader 只收 skeleton::MeasureInput；阶段编排在 measure 层
-// 内从 skeleton 投影 MeasureInput/MeasureNeighbor；measure 生产代码不再 include/读取
-// MeasureCrop（仅 api/cells.cpp 的投影入口）。页面/全局视图字段变化不得影响任何 reader 输出。
+// A12-2 输入契约 seam：四个 reader 只收 skeleton::MeasureInput；阶段编排由 measure 层内投影
+// MeasureInput/MeasureNeighbor；measure 生产代码零 MeasureCrop（仅 api/cells.cpp 调投影 helper）。
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <sstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -39,31 +37,24 @@ void plot(common::Image& image, int x, int y) {
     }
 }
 
-// 合成小带（不是页面样本）：5 条谱线 + 1 个实心符头（与 test_measure_cells 同参数），
-// 仅用于驱动 measure 输入 seam。
+// 合成小带（非页面样本）：5 条谱线 + 1 个实心符头（参数同 test_measure_cells）。
 common::Image staff_image() {
     common::Image image = white_image(280, 150);
-    const int top = 20;
     for (int line = 0; line < 5; ++line) {
-        const int y = top + line * 20;
         for (int x = 0; x < image.width; ++x) {
-            plot(image, x, y);
-            plot(image, x, y + 1);
+            plot(image, x, 20 + line * 20);
+            plot(image, x, 21 + line * 20);
         }
     }
-    const double cx = 70.0;
-    const double cy = 70.0;
-    const double a = 0.66 * 20.0;
-    const double b = 0.66 * 20.0 * 0.6;
     const double theta = -35.0 * 3.14159265358979323846 / 180.0;
     const double cs = std::cos(theta);
     const double sn = std::sin(theta);
     for (int y = 0; y < image.height; ++y) {
         for (int x = 0; x < image.width; ++x) {
-            const double dx = x - cx;
-            const double dy = y - cy;
-            const double lx = (dx * cs + dy * sn) / a;
-            const double ly = (-dx * sn + dy * cs) / b;
+            const double dx = x - 70.0;
+            const double dy = y - 70.0;
+            const double lx = (dx * cs + dy * sn) / 13.2;
+            const double ly = (-dx * sn + dy * cs) / 7.92;
             if (lx * lx + ly * ly <= 1.0) {
                 plot(image, x, y);
             }
@@ -90,8 +81,7 @@ skeleton::MeasureInput tab_input() {
     return input;
 }
 
-// 同一个 MeasureInput 契约字段装在 MeasureCrop 上，并把所有 view-only 字段填成非默认值；
-// 投影后必须与直接构造的 MeasureInput 等价。
+// 同一契约字段装在 MeasureCrop 上并把 view-only 字段填成非默认值；投影后必须等价。
 skeleton::MeasureCrop as_crop(const skeleton::MeasureInput& input) {
     skeleton::MeasureCrop crop;
     crop.index = input.index;
@@ -111,7 +101,6 @@ skeleton::MeasureCrop as_crop(const skeleton::MeasureInput& input) {
     crop.time_beats = input.time_beats;
     crop.time_beat_type = input.time_beat_type;
     crop.time_source = input.time_source;
-    // 页面/全局 view-only 字段：measure reader 不得读取它们。
     crop.page = 9;
     crop.system = 7;
     crop.printed = 42;
@@ -124,99 +113,64 @@ skeleton::MeasureInput projected(const skeleton::MeasureInput& input) {
     return skeleton::measure_crop_input(as_crop(input));
 }
 
-std::string json_of(const measure::MeasureData& data) {
+template <typename T> std::string json_of(const T& data) {
     return common::write_json_string(measure::to_json(data));
 }
 
-std::string json_of(const measure::RestData& data) {
-    return common::write_json_string(measure::to_json(data));
+template <typename T>
+void check_projected_equal(const measure::Result<T>& a, const measure::Result<T>& b) {
+    REQUIRE(a.ok());
+    REQUIRE(b.ok());
+    CHECK(json_of(a.value()) == json_of(b.value()));
 }
 
-std::string json_of(const measure::StaffSymbols& data) {
-    return common::write_json_string(measure::to_json(data));
-}
-
-std::string json_of(const measure::CoverageAudit& data) {
-    return common::write_json_string(measure::to_json(data));
+template <typename T> void check_same_json(const T& a, const T& b) {
+    CHECK(json_of(a) == json_of(b));
 }
 
 fs::path source_root() {
-    // __FILE__ = <root>/src/measure/tests/seam/measure_input_seam_test.cpp
-    fs::path path = fs::path(__FILE__);
+    fs::path path(__FILE__); // <root>/src/measure/tests/seam/measure_input_seam_test.cpp
     for (int i = 0; i < 5; ++i) {
         path = path.parent_path();
     }
-    if (fs::is_directory(path / "src" / "measure")) {
-        return path;
-    }
-    return aiaomr::measure::test::repo_root();
-}
-
-bool under_tests(const fs::path& path) {
-    for (const fs::path& part : path) {
-        if (part == "tests") {
-            return true;
-        }
-    }
-    return false;
+    return fs::is_directory(path / "src" / "measure") ? path : aiaomr::measure::test::repo_root();
 }
 
 } // namespace
 
 TEST_CASE("A12-2 seam: 四个 reader 只消费 MeasureInput，view-only 字段变化无影响",
           "[measure][seam][contract]") {
-    // read_measure：TAB 输入走 MeasureInput.image/tab_lines；空白裁片 abstain 语义不变。
-    {
-        const skeleton::MeasureInput direct = tab_input();
-        measure::MeasureContext context;
-        context.strings = 4;
-        const auto a = measure::read_measure(direct, context, measure::ReadOptions{});
-        const auto b = measure::read_measure(projected(direct), context, measure::ReadOptions{});
-        REQUIRE(a.ok());
-        REQUIRE(b.ok());
-        CHECK(json_of(a.value()) == json_of(b.value()));
-        REQUIRE(a.value().abstain.has_value());
-        CHECK(a.value().abstain->reason == "blank_crop");
-    }
-    // read_staff_symbols：直接 MeasureInput 与从带 view-only 字段的 MeasureCrop 投影一致。
+    measure::MeasureContext tab_context{4};
+    const skeleton::MeasureInput tab = tab_input();
+    const auto tab_a = measure::read_measure(tab, tab_context, measure::ReadOptions{});
+    const auto tab_b = measure::read_measure(projected(tab), tab_context, measure::ReadOptions{});
+    check_projected_equal(tab_a, tab_b);
+    REQUIRE(tab_a.value().abstain.has_value());
+    CHECK(tab_a.value().abstain->reason == "blank_crop");
+
     const skeleton::MeasureInput staff = staff_input();
-    measure::StaffSymbols symbols;
-    {
-        const auto a = measure::read_staff_symbols(staff, measure::StaffSymbolOptions{});
-        const auto b = measure::read_staff_symbols(projected(staff), measure::StaffSymbolOptions{});
-        REQUIRE(a.ok());
-        REQUIRE(b.ok());
-        CHECK(json_of(a.value()) == json_of(b.value()));
-        REQUIRE_FALSE(a.value().noteheads.empty());
-        symbols = a.value();
-    }
-    // read_rests：直接收 MeasureInput；与投影输入一致。
-    {
-        measure::MeasureData tab;
-        const auto a = measure::read_rests(staff, tab, measure::RestOptions{}, &symbols);
-        const auto b = measure::read_rests(projected(staff), tab, measure::RestOptions{}, &symbols);
-        REQUIRE(a.ok());
-        REQUIRE(b.ok());
-        CHECK(json_of(a.value()) == json_of(b.value()));
-    }
-    // audit_measure：直接收 MeasureInput；黑框/页信息不进入 mask。
-    {
-        measure::MeasureData data;
-        data.index = staff.index;
-        measure::RestData rests;
-        rests.index = staff.index;
-        const auto a = measure::audit_measure(staff, data, rests, symbols, measure::AuditOptions{});
-        const auto b =
-            measure::audit_measure(projected(staff), data, rests, symbols, measure::AuditOptions{});
-        REQUIRE(a.ok());
-        REQUIRE(b.ok());
-        CHECK(json_of(a.value()) == json_of(b.value()));
-    }
+    const auto sym_a = measure::read_staff_symbols(staff, measure::StaffSymbolOptions{});
+    const auto sym_b = measure::read_staff_symbols(projected(staff), measure::StaffSymbolOptions{});
+    check_projected_equal(sym_a, sym_b);
+    REQUIRE_FALSE(sym_a.value().noteheads.empty());
+
+    measure::MeasureData tab_data;
+    const auto rests_a =
+        measure::read_rests(staff, tab_data, measure::RestOptions{}, &sym_a.value());
+    const auto rests_b =
+        measure::read_rests(projected(staff), tab_data, measure::RestOptions{}, &sym_a.value());
+    check_projected_equal(rests_a, rests_b);
+    measure::RestData rests;
+    rests.index = staff.index;
+    const auto audit_a =
+        measure::audit_measure(staff, tab_data, rests, sym_a.value(), measure::AuditOptions{});
+    const auto audit_b = measure::audit_measure(projected(staff), tab_data, rests, sym_a.value(),
+                                                measure::AuditOptions{});
+    check_projected_equal(audit_a, audit_b);
 }
 
-TEST_CASE("A12-2 seam: read_measure_cells/read_staff_cells 层内投影后与直接 reader 同源",
+TEST_CASE("A12-2 seam: read_staff_cells/read_measure_cells 层内投影后与直接 reader 同源",
           "[measure][seam][cells]") {
-    // staff 路径：skeleton -> read_staff_cells -> 与直接 read_staff_symbols(投影) 同源。
     skeleton::MeasureCrop crop = as_crop(staff_input());
     crop.tab_lines.clear();
     crop.staff_local_box = common::Rect{0, 0, crop.image.width, crop.image.height};
@@ -226,15 +180,14 @@ TEST_CASE("A12-2 seam: read_measure_cells/read_staff_cells 层内投影后与直
     skeleton.measures = {crop};
 
     const auto stage = measure::read_staff_cells(skeleton);
-    REQUIRE(stage.ok());
-    REQUIRE(stage.value().symbols.size() == 1);
     const skeleton::MeasureInput direct = skeleton::measure_crop_input(crop);
     const auto manual = measure::read_staff_symbols(direct, measure::StaffSymbolOptions{});
+    REQUIRE(stage.ok());
     REQUIRE(manual.ok());
+    REQUIRE(stage.value().symbols.size() == 1);
     CHECK(json_of(stage.value().symbols.front()) == json_of(manual.value()));
     REQUIRE_FALSE(manual.value().noteheads.empty());
 
-    // read_measure_cells：无 TAB 行分支 + rests/audit 调度；逐子结果与直接 reader 同源。
     measure::MeasureCellsOptions options;
     options.run_audit = true;
     const auto cells = measure::read_measure_cells(skeleton, {}, options, stage.value().symbols);
@@ -248,14 +201,13 @@ TEST_CASE("A12-2 seam: read_measure_cells/read_staff_cells 层内投影后与直
     CHECK(cell.measure->warnings.front().code == "tab_row_missing");
     const auto rests = measure::read_rests(direct, *cell.measure, measure::RestOptions{},
                                            &stage.value().symbols.front());
-    REQUIRE(rests.ok());
-    CHECK(json_of(*cell.rests) == json_of(rests.value()));
     const auto audit = measure::audit_measure(
         direct, *cell.measure, *cell.rests, stage.value().symbols.front(), measure::AuditOptions{});
+    REQUIRE(rests.ok());
     REQUIRE(audit.ok());
-    CHECK(json_of(*cell.audit) == json_of(audit.value()));
+    check_same_json(*cell.rests, rests.value());
+    check_same_json(*cell.audit, audit.value());
 
-    // TAB 路径：skeleton -> read_measure_cells -> read_measure(MeasureInput) 与直接调用同源。
     skeleton::SkeletonResult tab_skeleton;
     tab_skeleton.meta.string_count = 4;
     tab_skeleton.measures = {as_crop(tab_input())};
@@ -266,38 +218,34 @@ TEST_CASE("A12-2 seam: read_measure_cells/read_staff_cells 层内投影后与直
     REQUIRE(tab_cell.measure.has_value());
     CHECK(tab_cell.measure->abstain.has_value());
     CHECK(tab_cell.measure->abstain->reason == "blank_crop");
-    measure::MeasureContext context;
-    context.strings = 4;
+    measure::MeasureContext tab_context{4};
     const auto tab = measure::read_measure(skeleton::measure_crop_input(tab_skeleton.measures[0]),
-                                           context, measure::ReadOptions{});
+                                           tab_context, measure::ReadOptions{});
     REQUIRE(tab.ok());
-    CHECK(json_of(*tab_cell.measure) == json_of(tab.value()));
+    check_same_json(*tab_cell.measure, tab.value());
 }
 
 TEST_CASE("A12-2 seam: measure 生产代码零 MeasureCrop，投影入口仅 api/cells.cpp",
           "[measure][seam][contract]") {
     const fs::path root = source_root();
-    REQUIRE(fs::is_directory(root / "src" / "measure"));
     int files = 0;
     bool cells_projection = false;
     std::vector<std::string> offenders;
     for (const fs::directory_entry& entry :
          fs::recursive_directory_iterator(root / "src" / "measure")) {
-        if (!entry.is_regular_file()) {
-            continue;
-        }
         const fs::path path = entry.path();
         const std::string ext = path.extension().string();
-        if ((ext != ".cpp" && ext != ".hpp") || under_tests(path)) {
+        if (!entry.is_regular_file() || (ext != ".cpp" && ext != ".hpp")) {
+            continue;
+        }
+        const std::string rel = path.lexically_relative(root).generic_string();
+        if (rel.rfind("src/measure/tests/", 0) == 0) {
             continue;
         }
         ++files;
         std::ifstream stream(path);
-        std::ostringstream text;
-        text << stream.rdbuf();
-        const std::string body = text.str();
-        const std::string rel = path.lexically_relative(root).generic_string();
-        // 生产代码不再出现 MeasureCrop 类型（含 cells.cpp；投影入口只需调 skeleton helper）。
+        const std::string body((std::istreambuf_iterator<char>(stream)),
+                               std::istreambuf_iterator<char>());
         if (body.find("MeasureCrop") != std::string::npos) {
             offenders.push_back(rel);
         }

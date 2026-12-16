@@ -331,12 +331,12 @@ def test_a4_old_cross_measure_style_reads_are_rejected_without_exemption(tmp_pat
         ),
         (
             "src/measure/staff/rest/probe.cpp",
-            '#include "../marks/dot_scan.hpp"',
+            '#include "../marks/slide_scan.hpp"',
             "staff.rest -> staff.marks",
         ),
         (
             "src/measure/staff/symbols/probe.cpp",
-            '#include "../../audit/row_frame.hpp"',
+            '#include "../../audit/internal.hpp"',
             "staff.symbols -> audit",
         ),
         (
@@ -354,6 +354,17 @@ def test_a4_old_cross_measure_style_reads_are_rejected_without_exemption(tmp_pat
             '#include "src/measure/staff/rest/rest_template.hpp"',
             "staff.marks -> staff.rest",
         ),
+        (
+            # 共享核心 TU 仍受同一白名单：不能借 shared 映射 include 别的模块。
+            "src/measure/staff/rest/rest_template_match.cpp",
+            '#include "../head/head_scan.hpp"',
+            "shared -> staff.head",
+        ),
+        (
+            "src/measure/staff/marks/dot_scan.cpp",
+            '#include "../marks/slide_scan.hpp"',
+            "shared -> staff.marks",
+        ),
     ],
 )
 def test_measure_submodule_illegal_edges_rejected(
@@ -362,7 +373,7 @@ def test_measure_submodule_illegal_edges_rejected(
     root = _make_valid_tree(tmp_path)
     _write(root / rel_source, include_line + "\n")
     _write(root / Path(rel_source).parent / "helper.cpp", "int helper() { return 0; }\n")
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy={})
+    report = check_layers.collect_checks(root, exemptions={})
     assert len(report.errors) == 1, report.errors
     assert needle in report.errors[0] and rel_source in report.errors[0]
 
@@ -374,14 +385,19 @@ def test_measure_submodule_legal_edges_pass(tmp_path: Path) -> None:
         '#include "../head/head_scan.hpp"\n'
         '#include "../rest/rest_template.hpp"\n'
         '#include "../beam/beam_scan.hpp"\n'
-        '#include "../marks/dot_scan.hpp"\n'
+        '#include "../../internal/dot_scan.hpp"\n'
+        '#include "../../internal/template_match.hpp"\n'
+        '#include "../../internal/row_frame.hpp"\n'
         '#include "../../internal/image.hpp"\n'
         '#include "../staff_common.hpp"\n',
     )
-    _write(root / "src/measure/audit/probe.cpp", '#include "../internal/image.hpp"\n')
+    _write(
+        root / "src/measure/audit/probe.cpp",
+        '#include "../internal/image.hpp"\n#include "../internal/row_frame.hpp"\n',
+    )
     _write(
         root / "src/measure/evidence/probe.cpp",
-        '#include "../audit/row_frame.hpp"\n#include "../internal.hpp"\n',
+        '#include "../internal/rest_kind.hpp"\n#include "../internal.hpp"\n',
     )
     _write(
         root / "src/measure/api/probe.cpp",
@@ -393,57 +409,48 @@ def test_measure_submodule_legal_edges_pass(tmp_path: Path) -> None:
     for extra in ("audit", "evidence", "api"):
         _write(root / f"src/measure/{extra}/helper.cpp", "int helper() { return 0; }\n")
     _write(root / "src/measure/staff/symbols/helper.cpp", "int helper() { return 0; }\n")
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy={})
+    report = check_layers.collect_checks(root, exemptions={})
     assert report.errors == [], report.errors
     assert report.submodule_edge_count >= 6
 
 
-def test_submodule_legacy_allowlist_reported_and_strict_fails(tmp_path: Path) -> None:
+def test_shared_cores_are_mapped_shared_and_legacy_allowlist_removed(tmp_path: Path) -> None:
+    assert not hasattr(check_layers, "MEASURE_SUBMODULE_LEGACY_ALLOWLIST")
+    assert check_layers.measure_submodule(
+        "src/measure/staff/rest/rest_template_match.cpp"
+    ) == "shared"
+    assert check_layers.measure_submodule("src/measure/staff/marks/dot_scan.cpp") == "shared"
+    root = _make_valid_tree(tmp_path)
+    _write(
+        root / "src/measure/staff/rest/rest_template_match.cpp",
+        '#include "../../internal/template_match.hpp"\n#include "../staff_common.hpp"\n',
+    )
+    _write(
+        root / "src/measure/staff/marks/dot_scan.cpp",
+        '#include "../../internal/dot_scan.hpp"\n#include "../staff_common.hpp"\n',
+    )
+    _write(
+        root / "src/measure/staff/marks/accidental_scan.cpp",
+        '#include "../../internal/template_match.hpp"\n'
+        '#include "../../internal/rest_glyph.hpp"\n',
+    )
+    scan = check_layers.check_submodule_boundaries(root)
+    assert scan.errors == [], scan.errors
+
+
+def test_submodule_violation_fails_in_default_and_compat_strict_mode(tmp_path: Path) -> None:
     root = _make_valid_tree(tmp_path)
     src = "src/measure/staff/symbols/probe.cpp"
-    tgt = "src/measure/audit/row_frame.hpp"
-    _write(root / src, '#include "../../audit/row_frame.hpp"\n')
+    _write(root / src, '#include "../../audit/internal.hpp"\n')
     _write(root / "src/measure/staff/symbols/helper.cpp", "int helper() { return 0; }\n")
-    legacy = {(src, tgt): "TODO A12: 测试豁免"}
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy=legacy)
-    assert report.errors == [], report.errors
-    assert report.submodule_hit_keys == {(src, tgt)}
-    assert len(report.submodule_legacy_rows) == 1
-    row = report.submodule_legacy_rows[0]
-    assert "staff.symbols -> audit" in row and "TODO A12: 测试豁免" in row and f"{src}:" in row
-    strict = check_layers.collect_checks(
-        root, exemptions={}, submodule_legacy=legacy, strict_submodules=True
-    )
-    assert any(src in error and "staff.symbols -> audit" in error for error in strict.errors)
-    assert strict.submodule_legacy_rows == []
-
-
-def test_stale_submodule_legacy_entry_reported_not_failing(tmp_path: Path) -> None:
-    root = _make_valid_tree(tmp_path)
-    stale = {
-        ("src/measure/staff/symbols/gone.cpp", "src/measure/audit/row_frame.hpp"): "TODO stale"
-    }
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy=stale)
-    assert report.errors == []
-    assert any("gone.cpp" in row for row in report.submodule_stale)
-
-
-def test_submodule_legacy_is_per_edge_not_per_module_pair(tmp_path: Path) -> None:
-    # legacy 只放行登记过的精确 (源文件, 目标文件)；同模块的新边仍必须失败。
-    root = _make_valid_tree(tmp_path)
-    known = "src/measure/staff/symbols/heads.cpp"
-    tgt = "src/measure/audit/row_frame.hpp"
-    _write(root / known, '#include "../../audit/row_frame.hpp"\n')
-    _write(
-        root / "src/measure/staff/symbols/probe.cpp",
-        '#include "../../audit/row_frame.hpp"\n',
-    )
-    legacy = {(known, tgt): "TODO known"}
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy=legacy)
-    assert report.submodule_hit_keys == {(known, tgt)}
-    assert len(report.submodule_legacy_rows) == 1
+    report = check_layers.collect_checks(root, exemptions={})
     assert len(report.errors) == 1, report.errors
-    assert "probe.cpp" in report.errors[0] and "staff.symbols -> audit" in report.errors[0]
+    assert "staff.symbols -> audit" in report.errors[0]
+    script = _copy_checker_into_tree(root)
+    for args in ((), ("--strict-submodules",)):
+        proc = _run_script(script, root, *args)
+        assert proc.returncode == 1, proc.stdout + proc.stderr
+        assert "staff.symbols -> audit" in proc.stderr
 
 
 def test_unregistered_measure_submodule_rejected(tmp_path: Path) -> None:
@@ -453,7 +460,7 @@ def test_unregistered_measure_submodule_rejected(tmp_path: Path) -> None:
         '#include "../staff/staff_common.hpp"\n',
     )
     _write(root / "src/measure/mystery/helper.cpp", "int helper() { return 0; }\n")
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy={})
+    report = check_layers.collect_checks(root, exemptions={})
     assert any("mystery" in error and "未登记" in error for error in report.errors), report.errors
 
 
@@ -472,7 +479,7 @@ def test_unregistered_measure_submodule_rejected(tmp_path: Path) -> None:
         ),
         (
             "src/measure/staff/head/probe.cpp",
-            '#include "../../audit/row_frame.hpp"',
+            '#include "../../audit/internal.hpp"',
             "audit 只读",
         ),
     ],
@@ -485,10 +492,10 @@ def test_evidence_and_audit_are_read_only_sinks(
     _write(root / "src/purify/evidence/helper.hpp", "// evidence\n")
     _write(root / "src/recognition/evidence/dump.hpp", "// evidence\n")
     _write(root / "src/recognition/evidence/helper.hpp", "// evidence\n")
-    _write(root / "src/measure/audit/row_frame.hpp", "// audit\n")
+    _write(root / "src/measure/audit/internal.hpp", "// audit\n")
     _write(root / "src/measure/audit/helper.hpp", "// audit\n")
     _write(root / rel_source, include_line + "\n")
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy={})
+    report = check_layers.collect_checks(root, exemptions={})
     assert any(needle in error and rel_source in error for error in report.errors), report.errors
 
 
@@ -497,40 +504,40 @@ def test_evidence_read_only_allows_layer_api_entry(tmp_path: Path) -> None:
     _write(root / "src/purify/evidence/dump.hpp", "// evidence\n")
     _write(root / "src/purify/evidence/helper.hpp", "// evidence\n")
     _write(root / "src/purify/api.cpp", '#include "evidence/dump.hpp"\n')
-    _write(root / "src/measure/evidence/probe.cpp", '#include "../audit/row_frame.hpp"\n')
+    _write(root / "src/measure/evidence/probe.cpp", '#include "../audit/internal.hpp"\n')
     _write(root / "src/measure/evidence/helper.cpp", "int helper() { return 0; }\n")
-    _write(root / "src/measure/audit/row_frame.hpp", "// audit\n")
+    _write(root / "src/measure/audit/internal.hpp", "// audit\n")
     _write(root / "src/measure/audit/helper.hpp", "// audit\n")
-    report = check_layers.collect_checks(root, exemptions={}, submodule_legacy={})
+    report = check_layers.collect_checks(root, exemptions={})
     assert report.errors == [], report.errors
 
 
-def test_repo_submodule_legacy_matches_allowlist_and_strict_mode() -> None:
+def test_repo_submodule_strict_and_compat_flag_pass() -> None:
     report = check_layers.collect_checks(REPO_ROOT)
     assert report.errors == []
-    allow = set(check_layers.MEASURE_SUBMODULE_LEGACY_ALLOWLIST)
-    assert report.submodule_hit_keys <= allow
-    assert report.submodule_stale_keys == allow - report.submodule_hit_keys
-    assert len(report.submodule_legacy_rows) == len(report.submodule_hit_keys)
-    proc = _run_script(TOOLS_DIR / "check_layers.py", REPO_ROOT, "--strict-submodules")
-    if report.submodule_legacy_rows:
-        assert proc.returncode == 1, proc.stdout + proc.stderr
-        assert "子模块越界" in proc.stderr and "legacy" in proc.stderr
-        for row in report.submodule_legacy_rows:
-            loc, rest = row.split(": ", 1)
-            pair = rest.split("（", 1)[0]
-            assert loc in proc.stderr and pair in proc.stderr
-    else:
+    assert report.submodule_edge_count > 0
+    assert not hasattr(check_layers, "MEASURE_SUBMODULE_LEGACY_ALLOWLIST")
+    for args in ((), ("--strict-submodules",)):
+        proc = _run_script(TOOLS_DIR / "check_layers.py", REPO_ROOT, *args)
         assert proc.returncode == 0, proc.stderr
 
 
 def test_repo_measure_submodule_edges_are_classified() -> None:
     report = check_layers.collect_checks(REPO_ROOT)
     assert report.submodule_edge_count > 0
-    # 当前模式必须如实报出 legacy 违规；不能把已知违规静默成 0。
-    assert report.submodule_legacy_count == len(report.submodule_legacy_rows)
     proc = _run_script(TOOLS_DIR / "check_layers.py", REPO_ROOT, "--verbose")
     assert proc.returncode == 0, proc.stderr
-    assert "子模块边界" in proc.stdout and "已知待迁移" in proc.stdout
-    for row in report.submodule_legacy_rows:
-        assert row in proc.stdout
+    assert "子模块边界" in proc.stdout and "MEASURE_SUBMODULE_ALLOWED" in proc.stdout
+    assert "已知待迁移" not in proc.stdout
+    # 原 9 条 legacy 边的生产者 include 不得残留（对应 shared 头替代）。
+    for rel, banned in (
+        ("src/measure/evidence/rest_dump.cpp", "staff/rest_internal.hpp"),
+        ("src/measure/staff/marks/accidental_scan.cpp", "rest/rest_template.hpp"),
+        ("src/measure/staff/marks/accidental_scan.cpp", "rest/rest_template_match.hpp"),
+        ("src/measure/staff/rest/rest_dots.cpp", "marks/dot_scan.hpp"),
+        ("src/measure/staff/rest/rests.cpp", "audit/"),
+        ("src/measure/staff/symbols/heads.cpp", "audit/"),
+        ("src/measure/staff/symbols/merge.cpp", "audit/"),
+        ("src/measure/staff/symbols/staff_symbols.cpp", "audit/"),
+    ):
+        assert banned not in (REPO_ROOT / rel).read_text(encoding="utf-8"), (rel, banned)

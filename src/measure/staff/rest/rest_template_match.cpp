@@ -1,4 +1,4 @@
-#include "rest_template_match.hpp"
+#include "../../internal/template_match.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,7 +10,7 @@
 
 #include "../staff_common.hpp"
 
-namespace aiaomr::measure::detail::rest {
+namespace aiaomr::measure::detail::templ {
 namespace {
 
 bool any_dark_near(const cv::Mat& binary, int x, int y) {
@@ -301,4 +301,4 @@ std::vector<TemplateScore> scan_line(const cv::Mat& binary,
     return kept;
 }
 
-} // namespace aiaomr::measure::detail::rest
+} // namespace aiaomr::measure::detail::templ

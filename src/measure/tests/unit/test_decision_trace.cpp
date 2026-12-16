@@ -23,8 +23,8 @@
 #include "../../staff/head/head_scan.hpp"
 #include "../../staff/head/internal.hpp"
 #include "../../staff/rest/rest_template.hpp"
-#include "../../staff/rest/rest_template_match.hpp"
 #include "../../staff/symbols/internal.hpp"
+#include "../../internal/template_match.hpp"
 
 namespace trace_fixture {
 #include "../../staff/rest/rest_template_data.inc"
@@ -37,6 +37,7 @@ namespace skeleton = aiaomr::skeleton;
 namespace headscan = aiaomr::measure::detail::headscan;
 namespace staff = aiaomr::measure::detail::staff;
 namespace rest = aiaomr::measure::detail::rest;
+namespace templ = aiaomr::measure::detail::templ;
 
 namespace {
 
@@ -222,7 +223,7 @@ TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删�
     const double scale = kDeg / 17.0;
     const int w = std::max(3, static_cast<int>(std::lround(trace_fixture::kQuarterW * scale)));
     const int h = std::max(3, static_cast<int>(std::lround(trace_fixture::kQuarterH * scale)));
-    const std::vector<std::vector<uint8_t>> tmpl = rest::resample_template(
+    const std::vector<std::vector<uint8_t>> tmpl = templ::resample_template(
         trace_fixture::kQuarterRows, trace_fixture::kQuarterW, trace_fixture::kQuarterH, w, h);
     const int x0 = 30;
     const int y0 = 20;
@@ -261,12 +262,12 @@ TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删�
         binary.at<uint8_t>(y0 + y, x0 - 1) = 255;
         binary.at<uint8_t>(y0 + y, x0 + w) = 255;
     }
-    const rest::TemplateScore raw = rest::score_at(binary, tmpl, x0, y0);
-    REQUIRE_FALSE(rest::accepts(raw));
+    const templ::TemplateScore raw = templ::score_at(binary, tmpl, x0, y0);
+    REQUIRE_FALSE(templ::accepts(raw));
     REQUIRE(raw.coverage >= 0.80);
     REQUIRE(raw.precision >= 0.55);
-    const std::vector<rest::TemplateScore> hits =
-        rest::scan_line(binary, tmpl, y0 + h / 2, true, false);
+    const std::vector<templ::TemplateScore> hits =
+        templ::scan_line(binary, tmpl, y0 + h / 2, true, false);
     CHECK(hits.empty());
 }
 

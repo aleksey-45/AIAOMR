@@ -3,7 +3,7 @@
 #include <utility>
 #include <vector>
 
-#include "../../audit/row_frame.hpp"
+#include "../../internal/row_frame.hpp"
 #include "../../internal.hpp"
 #include "staff_symbols_extra.hpp"
 

@@ -1,6 +1,6 @@
 #pragma once
 
-// measure 层内部共享：休止候选块、结构签名与分类辅助；staff 子域与 evidence dump 共用。
+// measure 层内部共享：休止候选块与结构签名；staff.rest 内部共用。
 
 #include <string>
 #include <vector>
@@ -43,8 +43,5 @@ std::vector<Component> find_components(const common::Image& image,
 // 线位 + 结构签名；不判类型。
 Features extract_features(const Component& component, const std::vector<float>& lines,
                           double deg);
-
-int kind_index(RestKind kind);
-std::string kind_name(RestKind kind);
 
 }  // namespace aiaomr::measure::detail::rest

@@ -257,7 +257,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    px≈2–3（deg 0.15–0.23）→ 自动放宽 tol/厚度上限，避免厚线擦不净或固定 3px 误擦。
    顶缘梁/连音线残片：谱表上方、距裁片顶 y=0 ≤3.3deg、高<0.80deg、宽高比>1.30 的候选过滤并记
    `notehead_top_edge_fragment`（不再用 `0.20×image.height` 比例；近顶真实高音/远离顶扁形保留）。
-   休止模板（`rest_template_match`）只用 1px 容差形状门（coverage/precision/score）产出
+   休止模板（shared 内核 `internal/template_match.hpp`，实现 `rest_template_match.cpp`）只用 1px 容差形状门（coverage/precision/score）产出
    四/八/十六/三十二分休止；B6-2 已净删 raw 门失败后的 WZNCC rescue
    （`rest.rescue.template_wzncc`，canonical 52,154 次尝试 0 passed、最高 WZNCC 0.714<0.82；
    all-archived 179,290 次尝试 0 passed），raw 不过即拒收、不再补收。16/32 额外钩门
@@ -467,7 +467,7 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   | ui / header | 饱和彩色 UI（含膨胀）、skeleton `glyph_exclusions` + number 行局部排除区 | 局部，不整块 |
 
   **P0-5 evidence accepted/rejected 语义**：不新增公共 JSON 字段，按 kind 判定
-  （`src/measure/audit/evidence_semantics.hpp`）：accepted = `notehead_score`（只对最终存活的救援
+  （`src/measure/internal/evidence_semantics.hpp`）：accepted = `notehead_score`（只对最终存活的救援
   符头输出）+ TAB 内容证据（`tab_digit`/`tab_tie`/`tab_mute`/`tab_slide`）；
   `notehead_top_edge_fragment`/`notehead_off_staff`/`notehead_flat_shape` 与 rest 的
   `rest_near_note`/`rest_timesig_glyph`/`multi_rest_bar`/`rest_shape_unknown`/`rest_tab_overlap`/

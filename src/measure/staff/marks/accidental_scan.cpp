@@ -9,8 +9,8 @@
 #include <opencv2/imgproc.hpp>
 
 #include "accidental_templates.hpp"
-#include "../rest/rest_template.hpp"
-#include "../rest/rest_template_match.hpp"
+#include "../../internal/rest_glyph.hpp"
+#include "../../internal/template_match.hpp"
 #include "../staff_common.hpp"
 
 // 小节内临时记号（♯/♭/♮）：先在整个 staff 图里找“像临时记号的字形”（只用于
@@ -54,9 +54,9 @@ TemplateHit match_template(const cv::Mat& binary, const GlyphTemplate& tmpl, Acc
     if (box.width < 3 || box.height < 4) {
         return hit;
     }
-    const std::vector<std::vector<uint8_t>> rows = rest::resample_template(
-        tmpl.rows, tmpl.width, tmpl.height, box.width, box.height);
-    const rest::TemplateScore score = rest::score_at(binary, rows, box.x, box.y);
+    const std::vector<std::vector<uint8_t>> rows =
+        templ::resample_template(tmpl.rows, tmpl.width, tmpl.height, box.width, box.height);
+    const templ::TemplateScore score = templ::score_at(binary, rows, box.x, box.y);
     hit.coverage = score.coverage;
     hit.precision = score.precision;
     hit.score = score.score;
@@ -198,11 +198,11 @@ std::vector<Accidental> find_accidental_glyphs(
             continue;
         }
         // ♭ 与八分休止字形相近：休止模板在同一框内更高分时当休止，不参与符头豁免。
-        const std::vector<std::vector<uint8_t>> rest_rows = rest::resample_template(
-            rest_glyph.rows, rest_glyph.width, rest_glyph.height, component.box.width,
-            component.box.height);
-        const rest::TemplateScore rest_score =
-            rest::score_at(binary, rest_rows, component.box.x, component.box.y);
+        const std::vector<std::vector<uint8_t>> rest_rows =
+            templ::resample_template(rest_glyph.rows, rest_glyph.width, rest_glyph.height,
+                                     component.box.width, component.box.height);
+        const templ::TemplateScore rest_score =
+            templ::score_at(binary, rest_rows, component.box.x, component.box.y);
         if (rest_score.score >= top->score + 0.02) {
             continue;
         }

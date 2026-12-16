@@ -5,16 +5,9 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../internal/rest_glyph.hpp"
+
 namespace aiaomr::measure::detail::rest {
-
-struct RestGlyphTemplate {
-    int width{0};
-    int height{0};
-    const char* const* rows{nullptr};
-};
-
-// 八分休止真实字形模板（deg=17 基础尺寸）；用于把小节内临时记号候选与休止字形区分。
-const RestGlyphTemplate& eighth_rest_glyph();
 
 // 临时模板路径：quarter 在 middle_line 居中搜、eighth 在 second_lowest_line 贴线搜
 // （16/32 的 lowest_line 派生待做）。模板已擦“纯谱线像素”；匹配目标保留谱线。
@@ -33,4 +26,4 @@ std::vector<TemplatedRest> match_rest_templates(const skeleton::MeasureInput& cr
 void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::MeasureInput& crop,
                           const StaffSymbols* symbols, std::vector<DecisionTrace>* trace);
 
-}  // namespace aiaomr::measure::detail::rest
+} // namespace aiaomr::measure::detail::rest

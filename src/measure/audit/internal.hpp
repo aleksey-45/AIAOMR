@@ -14,7 +14,7 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
-#include "evidence_semantics.hpp"
+#include "../internal/evidence_semantics.hpp"
 
 namespace aiaomr::measure::detail {
 

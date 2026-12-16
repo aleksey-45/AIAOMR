@@ -3,7 +3,7 @@
 #include <optional>
 #include <vector>
 
-#include "row_frame.hpp"
+#include "../internal/row_frame.hpp"
 
 namespace aiaomr::measure::detail {
 namespace {
