@@ -13,51 +13,30 @@
 
 #include "aiaomr/skeleton/api.hpp"
 
+#include "internal/barline_evidence.hpp"
 #include "internal/image.hpp"
 #include "internal/system_detect.hpp"
 
 namespace aiaomr::skeleton::detail {
 
-struct Run {
-    int first{0};
-    int last{0};
-};
-
-struct Cluster {
-    std::vector<Run> runs;
-    int first() const {
-        return runs.front().first;
-    }
-    int last() const {
-        return runs.back().last;
-    }
-    int center() const {
-        return static_cast<int>(std::lround((first() + last()) / 2.0));
-    }
-};
-
 // 反复记号相对簇的位置：|: 圆点在右，:| 圆点在左，:|: 两侧都有。
 enum class RepeatSide { kNone, kLeft, kRight, kBoth };
 
-// --- 列 run / 反复圆点证据（实现在 measure_split.cpp） ---
+// split 口径的竖线扫描参数：严格覆盖、只并相邻列；深墨比/细线过滤由带选用显式传入。
+inline BarScanSpec split_bar_spec(int x0, int x1, int y0, int y1, double cut, double coverage,
+                                  double core_ratio, int thin_filter_min_width) {
+    return BarScanSpec{x0, x1, y0, y1, cut, coverage, false, core_ratio, 1, thin_filter_min_width};
+}
 
-// 在 [y0,y1) 行带内逐列统计暗像素覆盖，连续超阈值列合成一个 run。
-// core_ratio>0 时再要求列内有足够比例的“深墨”像素：小节线通常用与谱线同级的重墨，
-// 低分辨率渲染里的符干/符尾是浅灰，单看暗像素覆盖率会把符干误判成小节线。
-std::vector<Run> column_runs(const Gray& gray, double cut, int x0, int x1, int y0, int y1,
-                             double coverage, double core_ratio = 0.0);
-std::vector<Cluster> cluster_runs(const std::vector<Run>& runs, int gap);
-// [x0,x1) 内是否存在 ≥2 个反复圆点。
-bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int x0, int x1,
-                     double deg, const SkeletonThresholds& thresholds);
+// --- 列 run / 反复圆点证据：扫描、细线过滤、聚簇、圆点连通域在 internal/barline_evidence.hpp
+// 与 marks 共用；split 的带选择、覆盖阈值与圆点窗口口径仍是显式参数。 ---
+
+// 反复记号相对簇的位置；圆点窗沿用 split 既有口径（整像素 reach，含簇邻列/外端）。
 RepeatSide repeat_side(const Gray& gray, double cut, const SystemCore& system,
                        const Cluster& cluster, double deg, const SkeletonThresholds& thresholds);
 // 内部小节线个数：排除系统首尾贴边的竖线。
 int interior_count(const std::vector<Run>& runs, int x0, int x1, double deg,
                    const SkeletonThresholds& thresholds);
-// 视频 UI 的细竖线（1px 宽，如进度条/高亮框边）会被当成小节线；真实小节线约 0.1deg 宽。
-// 只在同一带存在更宽的小节线时丢弃细 run，整页都是细线的刻印版不受影响。
-std::vector<Run> filter_thin_runs(const std::vector<Run>& runs, int min_width = 2);
 
 // --- 尾格伪格证据（实现在 measure_split.cpp） ---
 
@@ -96,11 +75,14 @@ inline std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore
         staff_top = clamp_row(static_cast<int>(std::lround(system.staff_lines.front())) - 2);
         staff_bottom = clamp_row(static_cast<int>(std::lround(system.staff_lines.back())) + 3);
     }
-    std::vector<Run> staff_runs = filter_thin_runs(
-        column_runs(gray, cut, x0, x1, staff_top, staff_bottom, thresholds.split.staff_bar_coverage,
-                    staff_rows.size() > 1 ? 0.0 : 0.55),
-        staff_rows.size() > 1 ? 2 : 3);
-    if (staff_rows.size() > 1 && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
+    // 视频 UI 的细竖线（1px，如进度条/高亮框边）只在同带存在更宽小节线时被滤掉；单 staff 另要求
+    // 列内深墨比例（重墨小节线 vs 浅灰符干/符尾），多 staff 贯穿整组带不看深墨。
+    const bool multi_staff = staff_rows.size() > 1;
+    std::vector<Run> staff_runs =
+        scan_bar_runs(gray, split_bar_spec(x0, x1, staff_top, staff_bottom, cut,
+                                           thresholds.split.staff_bar_coverage,
+                                           multi_staff ? 0.0 : 0.55, multi_staff ? 2 : 3));
+    if (multi_staff && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
         // 贯穿带断线（扫描/视频帧）：要求每个 staff 行在同一 x 都有竖线，取交集。
         std::vector<Run> intersection;
         for (const Run& base : staff_runs) {
@@ -110,8 +92,9 @@ inline std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore
                     clamp_row(static_cast<int>(std::lround(row->lines.front())) - 2);
                 const int row_bottom =
                     clamp_row(static_cast<int>(std::lround(row->lines.back())) + 3);
-                const std::vector<Run> row_runs = column_runs(
-                    gray, cut, x0, x1, row_top, row_bottom, thresholds.split.staff_bar_coverage);
+                const std::vector<Run> row_runs = scan_bar_runs(
+                    gray, split_bar_spec(x0, x1, row_top, row_bottom, cut,
+                                         thresholds.split.staff_bar_coverage, 0.0, 0));
                 bool hit = false;
                 for (const Run& run : row_runs) {
                     if (run.last >= base.first && run.first <= base.last) {
@@ -154,8 +137,8 @@ inline TabBandRuns split_tab_band_runs(const Gray& gray, const SystemCore& syste
     result.trusted =
         (tab_bottom - tab_top) >=
         static_cast<int>(std::lround(thresholds.split.tab_band_trusted_deg * system.deg));
-    result.runs = filter_thin_runs(
-        column_runs(gray, cut, x0, x1, tab_top, tab_bottom, thresholds.split.tab_bar_coverage));
+    result.runs = scan_bar_runs(gray, split_bar_spec(x0, x1, tab_top, tab_bottom, cut,
+                                                     thresholds.split.tab_bar_coverage, 0.0, 2));
     return result;
 }
 
@@ -252,7 +235,7 @@ split_build_measure_boxes(const Gray& gray, const SystemCore& system, const comm
                           std::vector<SkeletonWarning>& warnings) {
     const int cluster_gap = std::max(
         1, static_cast<int>(std::lround(thresholds.split.bar_cluster_gap_deg * system.deg)));
-    const std::vector<Cluster> clusters = cluster_runs(runs, cluster_gap);
+    const std::vector<Cluster> clusters = cluster_bar_runs(runs, static_cast<double>(cluster_gap));
 
     std::vector<int> dividers;
     std::vector<const Cluster*> divider_clusters;

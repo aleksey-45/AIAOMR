@@ -2,18 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <optional>
-#include <utility>
 #include <vector>
-
-#include <opencv2/imgproc.hpp>
 
 namespace aiaomr::skeleton::detail {
 namespace {
-
-// 反复圆点行的纵向位置：五线带第 1.5/2.5 deg 行（结构位置，不属于可调尺度）。
-constexpr double kRepeatDotRows[] = {1.5, 2.5};
 
 bool row_matches_line(int y, const std::vector<float>& line_ys, int pad) {
     for (const float line_y : line_ys) {
@@ -26,106 +19,18 @@ bool row_matches_line(int y, const std::vector<float>& line_ys, int pad) {
 
 } // namespace
 
-std::vector<Run> column_runs(const Gray& gray, double cut, int x0, int x1, int y0, int y1,
-                             double coverage, double core_ratio) {
-    std::vector<Run> runs;
-    if (x1 <= x0 || y1 <= y0) {
-        return runs;
-    }
-    const double rows = static_cast<double>(y1 - y0);
-    const double core_cut = cut * core_ratio;
-    for (int x = x0; x < x1; ++x) {
-        int dark = 0;
-        int core = 0;
-        for (int y = y0; y < y1; ++y) {
-            const double value = static_cast<double>(gray.at(x, y));
-            if (value < cut) {
-                ++dark;
-                if (core_ratio > 0.0 && value < core_cut) {
-                    ++core;
-                }
-            }
-        }
-        if (static_cast<double>(dark) / rows <= coverage) {
-            continue;
-        }
-        if (core_ratio > 0.0 && static_cast<double>(core) / rows < 0.5) {
-            continue;
-        }
-        if (!runs.empty() && x - runs.back().last <= 1) {
-            runs.back().last = x;
-        } else {
-            runs.push_back(Run{x, x});
-        }
-    }
-    return runs;
-}
-
-std::vector<Cluster> cluster_runs(const std::vector<Run>& runs, int gap) {
-    std::vector<Cluster> clusters;
-    for (const Run& run : runs) {
-        if (!clusters.empty() && run.first - clusters.back().last() <= gap) {
-            clusters.back().runs.push_back(run);
-        } else {
-            Cluster cluster;
-            cluster.runs.push_back(run);
-            clusters.push_back(std::move(cluster));
-        }
-    }
-    return clusters;
-}
-
-bool has_repeat_dots(const Gray& gray, double cut, const SystemCore& system, int x0, int x1,
-                     double deg, const SkeletonThresholds& thresholds) {
-    const int y0 = std::max(0, static_cast<int>(std::lround(system.staff_lines.front())));
-    const int y1 =
-        std::min(gray.height, static_cast<int>(std::lround(system.staff_lines.back())) + 1);
-    x0 = std::max(0, x0);
-    x1 = std::min(gray.width, x1);
-    if (x1 - x0 < 2 || y1 - y0 < 4) {
-        return false;
-    }
-    cv::Mat mat(y1 - y0, x1 - x0, CV_8UC1);
-    for (int y = 0; y < mat.rows; ++y) {
-        for (int x = 0; x < mat.cols; ++x) {
-            mat.at<uchar>(y, x) = gray.at(x0 + x, y0 + y) < cut ? 255 : 0;
-        }
-    }
-    cv::Mat labels;
-    cv::Mat stats;
-    cv::Mat centroids;
-    const int count = cv::connectedComponentsWithStats(mat, labels, stats, centroids, 8, CV_32S);
-    const double max_side = thresholds.common.repeat_dot_max_deg * deg;
-    int dots = 0;
-    for (int index = 1; index < count; ++index) {
-        const int width = stats.at<int>(index, cv::CC_STAT_WIDTH);
-        const int height = stats.at<int>(index, cv::CC_STAT_HEIGHT);
-        const int area = stats.at<int>(index, cv::CC_STAT_AREA);
-        if (width > max_side || height > max_side ||
-            area < static_cast<int>(
-                       std::lround(thresholds.common.repeat_dot_min_area_deg2 * deg * deg))) {
-            continue;
-        }
-        const double center_y =
-            static_cast<double>(stats.at<int>(index, cv::CC_STAT_TOP)) + height / 2.0;
-        for (const double row_deg : kRepeatDotRows) {
-            if (std::abs(center_y - row_deg * deg) <=
-                thresholds.common.repeat_dot_row_tol_deg * deg) {
-                ++dots;
-                break;
-            }
-        }
-    }
-    return dots >= 2;
-}
-
 RepeatSide repeat_side(const Gray& gray, double cut, const SystemCore& system,
                        const Cluster& cluster, double deg, const SkeletonThresholds& thresholds) {
     const int reach = static_cast<int>(std::lround(thresholds.common.repeat_dot_reach_deg * deg));
-    const bool left = has_repeat_dots(gray, cut, system, cluster.first() - reach, cluster.first(),
-                                      deg, thresholds);
-    const bool right = has_repeat_dots(gray, cut, system, cluster.last() + 1,
-                                       cluster.last() + 1 + reach, deg, thresholds);
+    const double staff_top = system.staff_lines.front();
+    const double staff_bottom = system.staff_lines.back();
+    // split 的圆点窗：reach 取整像素，左窗含簇前邻列、右窗含 reach 外端；行按圆整带顶相对坐标。
+    const bool left =
+        count_repeat_dots(gray, cut, staff_top, staff_bottom, RepeatDotRowFrame::kRelativeToBand,
+                          cluster.first() - reach, cluster.first(), deg, thresholds) >= 2;
+    const bool right =
+        count_repeat_dots(gray, cut, staff_top, staff_bottom, RepeatDotRowFrame::kRelativeToBand,
+                          cluster.last() + 1, cluster.last() + 1 + reach, deg, thresholds) >= 2;
     if (left && right) {
         return RepeatSide::kBoth;
     }
@@ -148,27 +53,6 @@ int interior_count(const std::vector<Run>& runs, int x0, int x1, double deg,
         }
     }
     return count;
-}
-
-std::vector<Run> filter_thin_runs(const std::vector<Run>& runs, int min_width) {
-    bool has_wide = false;
-    for (const Run& run : runs) {
-        if (run.last - run.first + 1 >= min_width) {
-            has_wide = true;
-            break;
-        }
-    }
-    if (!has_wide) {
-        return runs;
-    }
-    std::vector<Run> kept;
-    kept.reserve(runs.size());
-    for (const Run& run : runs) {
-        if (run.last - run.first + 1 >= min_width) {
-            kept.push_back(run);
-        }
-    }
-    return kept;
 }
 
 // 尾格内部（去掉谱线/TAB 弦线行与左右边界列）是否有内容墨迹。
