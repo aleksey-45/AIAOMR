@@ -35,6 +35,8 @@ recognition ─► purify ─► skeleton ─► measure ─► writers
 - 每层可单独替换/测试；测试替身通过同一 API 注入。
 - 子目录 = 子域：同族至少 3 个文件且需要独立内部头/测试缝才建目录；父目录直接平铺的源文件
   不超过 15 个。`tools/check_layers.py` 强制平铺数、单文件空壳目录与跨层 include。
+- 各层二级模块契约（职责/入口/依赖方向/坐标帧/证据归属/非职责）见
+  [module_contracts.md](module_contracts.md)；measure 试点由 `tools/check_layers.py` 强制。
 
 ```
 aiaomr/

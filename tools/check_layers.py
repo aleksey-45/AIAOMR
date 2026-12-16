@@ -3,7 +3,7 @@
 
 `ctest --test-dir build/ninja -L health` 会运行本脚本；任一违规 exit 1，门禁 fail-closed。
 
-检查五类问题：
+检查六类问题：
 1) 跨层 include：解析引号与尖括号并归一化 `\\`/`/`；支持 `aiaomr/<layer>/...`、
    `src/<layer>/...`、`include/aiaomr/...` 与相对路径；每层只能 include 允许依赖层的
    public 头与自己的内部头，public 头不得 include 内部头。
@@ -14,13 +14,23 @@
 3) 公共头预算：`include/aiaomr/*/api.hpp` 非空行数 ≤ PUBLIC_HEADER_BUDGETS。
 4) 单文件行数：src/**/*.cpp|hpp 默认 ≤500 行；白名单为空。
 5) 目录结构：非 tests 目录平铺源文件 ≤15、禁止单文件空壳子域；Python 根目录模块 ≤15。
+6) 二级模块边界（A12，measure 试点；契约见 docs/architecture/module_contracts.md）：
+   - measure 内部 include 按二级模块白名单（MEASURE_SUBMODULE_ALLOWED，目标 DAG）检查；
+     白名单外的边默认报错；当前树已知待迁移边登记在 MEASURE_SUBMODULE_LEGACY_ALLOWLIST，
+     默认模式放行并在 --verbose 逐条列出，`--strict-submodules`（目标模式）不放行、一律失败。
+   - 全层只读方向：`<layer>/evidence/` 与 measure 的 `audit/` 是只读 sink，只有其自身、
+     同层 api 入口（与 measure 的 evidence→audit）可以 include；生产者反向 include 即失败。
+     （recognition/purify/measure 有 evidence 目录；writers 的 dump 在根目录，暂不纳入。）
+   - 未登记子模块目录/未登记目标报错（fail-closed）；legacy 项未命中只报 stale，不失败，
+     便于迁移后删除 allowlist（不允许把新违规写成 legacy）。
 
 已知取舍：不做作用域/遮蔽、多声明符、容器迭代（span/vector、auto range-for）与 typedef
 分析，非常规写法会漏报；同一文件里同名变量在首次 MeasureCrop/MeasureRow 声明之后被复用
 为别的类型会误报。简单别名、指针/引用、`rows[]`、`row.field` 与带类型 range-for 仍覆盖。
 只读、不构建、不访问网络。
 
-用法：python tools/check_layers.py [--verbose]；失败 exit 1，成功 exit 0。
+用法：python tools/check_layers.py [--verbose] [--strict-submodules]；失败 exit 1，成功 exit 0。
+--strict-submodules = 目标模式：measure 子模块 legacy allowlist 不放行（当前树预期在 legacy 项清零前失败）。
 """
 from __future__ import annotations
 
@@ -178,6 +188,249 @@ def check_includes(path: Path, layer: str, root: Path = ROOT) -> list[str]:
             line = text.count("\n", 0, match.start()) + 1
             errors.append(f"{_rel(path, root)}:{line}: {error}")
     return errors
+
+
+# ---- 二级模块边界（A12；measure 试点 + evidence/audit 只读方向） ----
+
+# measure 二级模块；模块归属由路径决定（docs/architecture/module_contracts.md §3.1）。
+MEASURE_SUBMODULES = (
+    "api", "config", "shared", "tab", "staff.head", "staff.rest", "staff.symbols",
+    "staff.beam", "staff.marks", "audit", "evidence",
+)
+
+# 目标依赖白名单（只允许单向）：键 = 源模块，值 = 允许 include 的目标模块。
+# 叶子（tab / staff.head / staff.rest / staff.beam / staff.marks）只依赖 shared；
+# staff.symbols（merge）只依赖叶子 + shared；audit / evidence 是只读 sink；
+# api 是入口编排，可读全部（含 audit/evidence 的导出实现）。
+MEASURE_SUBMODULE_ALLOWED: dict[str, frozenset[str]] = {
+    "api": frozenset(MEASURE_SUBMODULES),
+    "config": frozenset({"config"}),
+    "shared": frozenset({"shared"}),
+    "tab": frozenset({"tab", "shared"}),
+    "staff.head": frozenset({"staff.head", "shared"}),
+    "staff.rest": frozenset({"staff.rest", "shared"}),
+    "staff.beam": frozenset({"staff.beam", "shared"}),
+    "staff.marks": frozenset({"staff.marks", "shared"}),
+    "staff.symbols": frozenset(
+        {"staff.symbols", "staff.head", "staff.rest", "staff.beam", "staff.marks", "shared"}
+    ),
+    "audit": frozenset({"audit", "shared"}),
+    "evidence": frozenset({"evidence", "audit", "shared"}),
+}
+
+# 当前树已知的待迁移边（source, target 均相对仓库根）：只放 A12 迁移期的存量，
+# 新违规不得加入；迁移完成后删除条目（未命中会报 stale）。默认/health 模式放行并在
+# --verbose 报出；`--strict-submodules` 不放行。键是精确文件对，新增同模块边不会自动放行。
+MEASURE_SUBMODULE_LEGACY_ALLOWLIST: dict[tuple[str, str], str] = {
+    ("src/measure/staff/marks/accidental_scan.cpp",
+     "src/measure/staff/rest/rest_template.hpp"):
+        "待迁移：accidental 复用 rest 模板匹配；抽 staff 共享模板核心后删除 marks→rest",
+    ("src/measure/staff/marks/accidental_scan.cpp",
+     "src/measure/staff/rest/rest_template_match.hpp"):
+        "待迁移：accidental 复用 rest 模板匹配；抽 staff 共享模板核心后删除 marks→rest",
+    ("src/measure/staff/rest/rest_dots.cpp",
+     "src/measure/staff/marks/dot_scan.hpp"):
+        "待迁移：rest 附点复用 marks/dot_scan；抽 shared 或改由 symbols 传参",
+    ("src/measure/staff/rest/rests.cpp",
+     "src/measure/audit/evidence_semantics.hpp"):
+        "待迁移：evidence 语义表移出 audit 到 shared（audit 只读 sink）",
+    ("src/measure/staff/rest/rests.cpp",
+     "src/measure/audit/row_frame.hpp"):
+        "待迁移：row_frame helper 移出 audit 到 shared（audit 只读 sink）",
+    ("src/measure/staff/symbols/heads.cpp",
+     "src/measure/audit/evidence_semantics.hpp"):
+        "待迁移：evidence 语义表移出 audit 到 shared（audit 只读 sink）",
+    ("src/measure/staff/symbols/merge.cpp",
+     "src/measure/audit/row_frame.hpp"):
+        "待迁移：row_frame helper 移出 audit 到 shared（audit 只读 sink）",
+    ("src/measure/staff/symbols/staff_symbols.cpp",
+     "src/measure/audit/row_frame.hpp"):
+        "待迁移：row_frame helper 移出 audit 到 shared（audit 只读 sink）",
+    ("src/measure/evidence/rest_dump.cpp",
+     "src/measure/staff/rest_internal.hpp"):
+        "待迁移：rest 标签 helper 移到 shared/公开值 helper；evidence 不 include 生产者内部头",
+}
+
+# 只读 sink：evidence 全层适用；measure 另有 audit（audit 晚于 symbols/merge）。
+# 允许的入边 = sink 自身 + 同层 api 入口（src/<layer>/api/ 或 src/<layer>/api.cpp）
+# + measure 的 evidence→audit。
+READ_ONLY_SINKS: dict[str, tuple[str, ...]] = {
+    "recognition": ("evidence",),
+    "purify": ("evidence",),
+    "measure": ("audit", "evidence"),
+}
+
+
+@dataclass
+class SubmoduleScan:
+    errors: list[str] = field(default_factory=list)
+    legacy_rows: list[str] = field(default_factory=list)
+    stale_legacy: list[str] = field(default_factory=list)
+    hit_legacy: set[tuple[str, str]] = field(default_factory=set)
+    edge_count: int = 0
+
+
+def measure_submodule(rel: str) -> str | None:
+    """src/measure 下相对仓库路径 -> 二级模块名；未登记返回 None（fail-closed）。"""
+    if rel == "src/measure/config.cpp":
+        return "config"
+    if rel.startswith("src/measure/api/"):
+        return "api"
+    if rel == "src/measure/internal.hpp" or rel.startswith("src/measure/internal/"):
+        return "shared"
+    if rel.startswith("src/measure/tab/"):
+        return "tab"
+    for name in ("head", "rest", "beam", "marks", "symbols"):
+        if rel.startswith(f"src/measure/staff/{name}/"):
+            return f"staff.{name}"
+    if rel == "src/measure/staff/rest_internal.hpp":
+        return "staff.rest"
+    if rel == "src/measure/staff/cross_measure.cpp":
+        return "staff.symbols"
+    if rel.startswith("src/measure/staff/"):
+        return "shared"
+    if rel.startswith("src/measure/audit/"):
+        return "audit"
+    if rel.startswith("src/measure/evidence/"):
+        return "evidence"
+    return None
+
+
+def _norm_rel(path: Path, root: Path) -> str | None:
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except (ValueError, OSError):
+        return None
+
+
+def _resolve_same_layer_include(
+    source: Path, raw: str, is_angle: bool, layer: str, root: Path
+) -> str | None:
+    """把同层内部 include 归一到 src/<layer>/... 相对路径；public 头/系统头返回 None。"""
+    raw = raw.replace("\\", "/")
+    if raw.startswith(("aiaomr/", "include/")):
+        return None
+    if raw.startswith("src/"):
+        rel = _norm_rel(root / raw, root)
+        return rel if rel and rel.startswith(f"src/{layer}/") else None
+    if is_angle:
+        return None  # 尖括号：只认 src/... 形式；系统头不参与子模块检查
+    first = source.parent / raw
+    for candidate in (first, root / "include" / raw):
+        if candidate.exists():
+            rel = _norm_rel(candidate, root)
+            if rel and rel.startswith(f"src/{layer}/"):
+                return rel
+            return None  # 命中的是 include/ public 头或层外文件（层 include 检查负责）
+    if "/" not in raw:
+        return None
+    rel = _norm_rel(first, root)
+    if rel and rel.startswith(f"src/{layer}/"):
+        return rel
+    return None
+
+
+def _sink_inbound_allowed(layer: str, sink: str, source_rel: str) -> bool:
+    prefix = f"src/{layer}/"
+    if source_rel.startswith(prefix + sink + "/"):
+        return True
+    if source_rel.startswith(prefix + "api/") or source_rel == prefix + "api.cpp":
+        return True
+    return layer == "measure" and sink == "audit" and source_rel.startswith("src/measure/evidence/")
+
+
+def check_submodule_boundaries(
+    root: Path = ROOT,
+    legacy: dict[tuple[str, str], str] | None = None,
+    strict: bool = False,
+) -> SubmoduleScan:
+    """measure 子模块 include 白名单 + 全层 evidence/audit 只读方向。
+
+    strict=False（当前迁移模式）：legacy 命中的已知边记为 legacy_rows，不失败；其余违规失败。
+    strict=True（目标模式）：legacy 不放行，全部违规进 errors；不计算 stale。
+    """
+    scan = SubmoduleScan()
+    if legacy is None:
+        legacy = MEASURE_SUBMODULE_LEGACY_ALLOWLIST
+    src_root = root / "src"
+    if not src_root.is_dir():
+        return scan
+    for path in sorted(src_root.rglob("*")):
+        if not path.is_file() or path.suffix not in {".cpp", ".hpp"} or _in_tests(path, root):
+            continue
+        layer = layer_of(path, root)
+        if layer is None:
+            continue
+        rel = _rel(path, root)
+        smod = measure_submodule(rel) if layer == "measure" else None
+        if layer == "measure" and smod is None:
+            scan.errors.append(
+                f"{rel}: measure 源文件未登记二级模块（先更新 module_contracts.md 与 "
+                "MEASURE_SUBMODULE_ALLOWED，再写代码）"
+            )
+        text = _read_text(path)
+        for match in INCLUDE_RE.finditer(text):
+            raw = (match.group(1) or match.group(2) or "").strip()
+            if not raw:
+                continue
+            target_rel = _resolve_same_layer_include(
+                path, raw, match.group(1) is not None, layer, root
+            )
+            if target_rel is None:
+                continue
+            line = text.count("\n", 0, match.start()) + 1
+            reasons: list[str] = []
+            tmod: str | None = None
+            if layer == "measure" and smod is not None:
+                scan.edge_count += 1
+                tmod = measure_submodule(target_rel)
+                if tmod is None:
+                    reasons.append(
+                        f"目标未登记二级模块（{target_rel}；先更新 module_contracts.md 与白名单）"
+                    )
+                elif tmod not in MEASURE_SUBMODULE_ALLOWED.get(smod, frozenset({smod})):
+                    allowed = ", ".join(sorted(MEASURE_SUBMODULE_ALLOWED.get(smod, set())))
+                    reasons.append(
+                        f"目标白名单不允许 {smod} -> {tmod}（{smod} 可依赖：{allowed}）"
+                    )
+            for sink in READ_ONLY_SINKS.get(layer, ()):
+                if target_rel.startswith(f"src/{layer}/{sink}/") and not _sink_inbound_allowed(
+                    layer, sink, rel
+                ):
+                    src_label = smod or layer
+                    downstream = "/evidence" if sink == "audit" else ""
+                    reasons.append(
+                        f"{sink} 只读 sink 不得被 {src_label} include"
+                        f"（仅 {sink} 自身、同层 api 入口{downstream} 可读）"
+                    )
+            if not reasons:
+                continue
+            key = (rel, target_rel)
+            if not strict and key in legacy:
+                scan.hit_legacy.add(key)
+                tgt_label = tmod or (
+                    next((s for s in READ_ONLY_SINKS.get(layer, ()) if target_rel.startswith(
+                        f"src/{layer}/{s}/")), layer)
+                )
+                scan.legacy_rows.append(
+                    f"{rel}:{line}: {smod or layer} -> {tgt_label}（{target_rel}；{legacy[key]}）"
+                )
+            else:
+                extra = (
+                    f"；legacy 白名单项（--strict-submodules 不放行）：{legacy[key]}"
+                    if key in legacy
+                    else ""
+                )
+                label = "子模块越界" if layer == "measure" and smod is not None else "只读方向违规"
+                scan.errors.append(f"{rel}:{line}: {label}：" + "；".join(reasons) + extra)
+    if not strict:
+        for key in sorted(legacy):
+            if key not in scan.hit_legacy:
+                scan.stale_legacy.append(
+                    f"{key[0]} -> {key[1]}（{legacy[key]}；未命中：已迁移或文件改名，"
+                    "请从子模块 legacy allowlist 删除）"
+                )
+    return scan
 
 
 # ---- 公共头预算 ----
@@ -489,6 +742,12 @@ class CheckReport:
     exemption_rows: list[str] = field(default_factory=list)
     write_only_rows: list[str] = field(default_factory=list)
     stale_exemptions: list[str] = field(default_factory=list)
+    submodule_legacy_rows: list[str] = field(default_factory=list)
+    submodule_stale: list[str] = field(default_factory=list)
+    submodule_hit_keys: set[tuple[str, str]] = field(default_factory=set)
+    submodule_stale_keys: set[tuple[str, str]] = field(default_factory=set)
+    submodule_edge_count: int = 0
+    submodule_legacy_count: int = 0
     source_count: int = 0
     header_count: int = 0
 
@@ -496,14 +755,27 @@ class CheckReport:
 def collect_checks(
     root: Path = ROOT,
     exemptions: dict[tuple[str, str], str] | None = None,
+    submodule_legacy: dict[tuple[str, str], str] | None = None,
+    strict_submodules: bool = False,
 ) -> CheckReport:
     if exemptions is None:
         exemptions = CONTRACT_EXEMPTIONS
+    if submodule_legacy is None:
+        submodule_legacy = MEASURE_SUBMODULE_LEGACY_ALLOWLIST
     report = CheckReport()
     report.errors.extend(check_directory_layout(root))
     report.errors.extend(check_python_layout(root))
     budget_errors, report.budget_rows = check_public_header_budgets(root)
     report.errors.extend(budget_errors)
+    sub_scan = check_submodule_boundaries(root, submodule_legacy, strict=strict_submodules)
+    report.errors.extend(sub_scan.errors)
+    report.submodule_legacy_rows = sub_scan.legacy_rows
+    report.submodule_stale = sub_scan.stale_legacy
+    report.submodule_hit_keys = sub_scan.hit_legacy
+    report.submodule_edge_count = sub_scan.edge_count
+    report.submodule_legacy_count = len(sub_scan.legacy_rows)
+    if not strict_submodules:
+        report.submodule_stale_keys = set(submodule_legacy) - sub_scan.hit_legacy
 
     hit_exemptions: set[tuple[str, str]] = set()
     src_root = root / "src"
@@ -544,7 +816,23 @@ def collect_checks(
     return report
 
 
-def _print_verbose(report: CheckReport) -> None:
+def _print_verbose(report: CheckReport, strict_submodules: bool = False) -> None:
+    mode = (
+        "目标模式（--strict-submodules：legacy allowlist 不放行）"
+        if strict_submodules
+        else "当前迁移模式（legacy allowlist 放行并在下方逐条列出；--strict-submodules 不放行）"
+    )
+    print(f"measure 子模块边界 / evidence·audit 只读方向〔{mode}〕：")
+    print(
+        f"  measure 内部 include 边 {report.submodule_edge_count} 条；"
+        f"已知待迁移 legacy {report.submodule_legacy_count} 条"
+    )
+    for row in report.submodule_legacy_rows:
+        print(f"    待迁移 {row}")
+    if report.submodule_stale:
+        print("  未命中 legacy（已迁移/文件改名，请从 MEASURE_SUBMODULE_LEGACY_ALLOWLIST 删除）：")
+        for row in report.submodule_stale:
+            print(f"    stale {row}")
     print("公共头预算（非空行 / 预算）：")
     for row in report.budget_rows:
         print(f"  {row}")
@@ -564,13 +852,18 @@ def _print_verbose(report: CheckReport) -> None:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        description="层间契约、MeasureCrop 白名单、公共头预算与代码健康静态检查（只读）"
+        description="层间契约、MeasureCrop 白名单、二级模块边界、公共头预算与代码健康静态检查（只读）"
     )
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument(
+        "--strict-submodules",
+        action="store_true",
+        help="目标模式：measure 子模块 legacy allowlist 不放行，任一越界/只读违规即失败",
+    )
     args = parser.parse_args(argv)
-    report = collect_checks(ROOT)
+    report = collect_checks(ROOT, strict_submodules=args.strict_submodules)
     if args.verbose:
-        _print_verbose(report)
+        _print_verbose(report, strict_submodules=args.strict_submodules)
     if report.errors:
         print("层契约/代码健康检查失败：", file=sys.stderr)
         for error in report.errors:
@@ -579,7 +872,8 @@ def main(argv: list[str]) -> int:
     if args.verbose:
         print(
             f"ok: {report.source_count} 个源文件、{report.header_count} 个公共头；"
-            "层契约、行数、目录结构、公共头预算均通过"
+            f"层契约、子模块边界（legacy 待迁移 {report.submodule_legacy_count} 条）、"
+            "行数、目录结构、公共头预算均通过"
         )
     return 0
 
