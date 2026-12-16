@@ -95,12 +95,20 @@ struct HeadCandidate {
     float ncc{0.0f};
 };
 
-std::vector<HeadCandidate> collect_coarse_candidates(const CandidateContext& context,
-                                                     const HeadTemplate& head_template,
-                                                     const cv::Mat& ink_half,
-                                                     const cv::Rect& content, int window,
-                                                     double* match_ms) {
-    std::vector<HeadCandidate> candidates;
+// 粗筛结果：primary 是每模板按粗响应取前 kMaxCoarsePeaks 个的既有候选（保持原候选集与顺序）；
+// overflow 是其余过阈值局部极大（按粗响应降序）。大裁片粗响应里非符头峰很多（梁/符干/谱线），
+// 全局 top-64 截断会把真符头峰挤出去（contrast/JPEG 的光度小扰动就会让排序翻转），所以
+// 复核阶段再对 overflow 做一次只在“没有已接受符头覆盖”处生效的补漏候选。
+struct CoarseCandidates {
+    std::vector<HeadCandidate> primary;
+    std::vector<HeadCandidate> overflow;
+};
+
+CoarseCandidates collect_coarse_candidates(const CandidateContext& context,
+                                           const HeadTemplate& head_template,
+                                           const cv::Mat& ink_half, const cv::Rect& content,
+                                           int window, double* match_ms) {
+    CoarseCandidates collected;
     constexpr double kCoarseNccMin = 0.45;
     constexpr int kMaxCoarsePeaks = 64;
     cv::Mat templ_half;
@@ -109,7 +117,7 @@ std::vector<HeadCandidate> collect_coarse_candidates(const CandidateContext& con
                         std::max(3, (head_template.image.rows + 1) / 2)),
                0.0, 0.0, cv::INTER_AREA);
     if (templ_half.rows >= ink_half.rows || templ_half.cols >= ink_half.cols) {
-        return candidates;
+        return collected;
     }
     cv::Mat response;
     const auto started = std::chrono::steady_clock::now();
@@ -135,18 +143,16 @@ std::vector<HeadCandidate> collect_coarse_candidates(const CandidateContext& con
         context.stats->thresholded += static_cast<int>(points.size());
     }
     if (points.empty()) {
-        return candidates;
+        return collected;
     }
     std::sort(points.begin(), points.end(),
               [&response](const cv::Point& left, const cv::Point& right) {
                   return response.at<float>(left) > response.at<float>(right);
               });
-    if (static_cast<int>(points.size()) > kMaxCoarsePeaks) {
-        points.resize(kMaxCoarsePeaks);
-    }
     const int w = head_template.image.cols;
     const int h = head_template.image.rows;
-    for (const cv::Point& point : points) {
+    for (std::size_t point_index = 0; point_index < points.size(); ++point_index) {
+        const cv::Point& point = points[point_index];
         if (context.stats != nullptr) {
             ++context.stats->local_max;
         }
@@ -168,10 +174,15 @@ std::vector<HeadCandidate> collect_coarse_candidates(const CandidateContext& con
         if (max_score < 0.50) {
             continue;
         }
-        candidates.push_back(HeadCandidate{cv::Rect(sx + max_loc.x, sy + max_loc.y, w, h),
-                                           static_cast<float>(max_score)});
+        HeadCandidate candidate{cv::Rect(sx + max_loc.x, sy + max_loc.y, w, h),
+                                static_cast<float>(max_score)};
+        if (point_index < static_cast<std::size_t>(kMaxCoarsePeaks)) {
+            collected.primary.push_back(candidate);
+        } else {
+            collected.overflow.push_back(candidate);
+        }
     }
-    return candidates;
+    return collected;
 }
 
 std::vector<Hit> scan_templates(const CandidateContext& context,
@@ -187,15 +198,21 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
                    cv::Size(std::max(1, ink_roi.cols / 2), std::max(1, ink_roi.rows / 2)), 0.0, 0.0,
                    cv::INTER_AREA);
     }
-    for (const HeadTemplate& head_template : templates) {
+    std::vector<std::pair<std::size_t, HeadCandidate>> overflow_candidates;
+    for (std::size_t template_index = 0; template_index < templates.size(); ++template_index) {
+        const HeadTemplate& head_template = templates[template_index];
         if (head_template.image.rows >= ink_roi.rows || head_template.image.cols >= ink_roi.cols) {
             continue;
         }
         std::vector<HeadCandidate> candidates;
         if (use_coarse) {
             double match_ms = 0.0;
-            candidates = collect_coarse_candidates(context, head_template, ink_half, content,
-                                                   buffers.window, &match_ms);
+            CoarseCandidates coarse = collect_coarse_candidates(context, head_template, ink_half,
+                                                                content, buffers.window, &match_ms);
+            candidates = std::move(coarse.primary);
+            for (HeadCandidate& candidate : coarse.overflow) {
+                overflow_candidates.emplace_back(template_index, std::move(candidate));
+            }
             if (head_template.group == TemplateGroup::kSolid) {
                 buffers.solid_ms += match_ms;
             } else if (head_template.group == TemplateGroup::kHollowSmall) {
@@ -302,6 +319,43 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             hit.traces = std::move(candidate_trace);
             hits.push_back(std::move(hit));
         }
+    }
+    // 补漏：上一轮 top-64 之外的粗峰只在“附近没有已接受符头（0.5·deg 去重框）”时复核，
+    // 因此不会改写主候选的胜负/排序，只补主候选漏掉的符头。补漏通过后仍走同一 finalize；
+    // 补漏被拒的候选不写 trace（观察预算仍只覆盖主候选），避免改变既有负样例。
+    for (const auto& entry : overflow_candidates) {
+        const HeadTemplate& head_template = templates[entry.first];
+        const HeadCandidate& candidate = entry.second;
+        const cv::Rect& patch_rect = candidate.patch;
+        if (patch_rect.x < 0 || patch_rect.y < 0 || patch_rect.br().x > context.ink.cols ||
+            patch_rect.br().y > context.ink.rows) {
+            continue;
+        }
+        const double ink_fraction = cv::mean(context.ink(patch_rect))[0];
+        if (ink_fraction < 0.30 || ink_fraction > 0.88) {
+            continue;
+        }
+        const double dedup = 0.5 * context.deg;
+        const double candidate_cx = patch_rect.x + patch_rect.width / 2.0;
+        const double candidate_cy = patch_rect.y + patch_rect.height / 2.0;
+        const bool covered = std::any_of(hits.begin(), hits.end(), [&](const Hit& accepted) {
+            return std::abs(accepted.cx - candidate_cx) <= dedup &&
+                   std::abs(accepted.cy - candidate_cy) <= dedup;
+        });
+        if (covered) {
+            continue;
+        }
+        if (context.stats != nullptr) {
+            ++context.stats->verified;
+        }
+        std::vector<DecisionTrace> candidate_trace;
+        candidate_context.trace = &candidate_trace;
+        Hit hit;
+        if (!verify_candidate(candidate_context, head_template, patch_rect, candidate.ncc, &hit)) {
+            continue;
+        }
+        hit.traces = std::move(candidate_trace);
+        hits.push_back(std::move(hit));
     }
     return hits;
 }

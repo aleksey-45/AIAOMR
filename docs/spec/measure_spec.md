@@ -287,6 +287,13 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    night_dancer 352/352 在 4.0 下无新增误检。
    B6-2 保留 `head.override.offstaff_tolerance`（canonical 3,564 attempts/3,564 hits；
    all-archived 9,298/9,298），预算声明见 §4.2 与 trace 顶层 `rule_budgets`。
+   大裁片粗筛（`head/scan.cpp`）：半分辨率模板匹配 + 局部极大后，每模板仍按粗响应取前 64 峰
+   作**主候选**（集合/顺序与旧实现一致）；其余过阈值粗峰按粗响应降序作为**补漏候选**，只在
+   “0.5·deg 去重框内没有已接受符头”时回全分辨率小 ROI 复核，通过后与主候选同走 finalize。
+   原因：全局 top-64 截断会让梁/符干/谱线等非符头峰把真符头峰挤出（contrast_p10 bar23
+   漏 7 头并连带丢 ♯ 关联、jpeg_q50 bar76 漏 3 头；两份裁片见 `src/measure/tests/fixtures/`）；
+   补漏只在主候选没覆盖的位置生效，因此 baseline 5 单元与其余 C3 条件逐字节不变；补漏被拒
+   候选不写 trace（观察预算仍只覆盖主候选）。`test_head_coarse_overflow.cpp` 锁这两条回归。
    临时记号部分：先做**临时记号字形预检**
    （♯/♭/♮ 模板 1px 容差评分 + 尺寸/面积/margin 闸 + 八分休止区分，不关联符头），
    把字形框扩 1px 作为符头白环统计的**豁免区**；符头检测后对预检字形按“符头左侧 +
