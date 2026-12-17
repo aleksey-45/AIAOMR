@@ -27,10 +27,8 @@ RotationPlan make_plan(int width, int height, double correction_deg) {
     const double radians = correction_deg * std::numbers::pi / 180.0;
     const double cosine = std::cos(radians);
     const double sine = std::sin(radians);
-    const double new_width =
-        std::ceil(std::fabs(width * cosine) + std::fabs(height * sine));
-    const double new_height =
-        std::ceil(std::fabs(width * sine) + std::fabs(height * cosine));
+    const double new_width = std::ceil(std::fabs(width * cosine) + std::fabs(height * sine));
+    const double new_height = std::ceil(std::fabs(width * sine) + std::fabs(height * cosine));
     plan.width = std::max(1, static_cast<int>(std::lround(new_width)));
     plan.height = std::max(1, static_cast<int>(std::lround(new_height)));
     const cv::Point2d center((static_cast<double>(width) - 1.0) / 2.0,
@@ -41,7 +39,7 @@ RotationPlan make_plan(int width, int height, double correction_deg) {
     return plan;
 }
 
-}  // namespace
+} // namespace
 
 Result<common::Image> rotate_to_level(const common::Image& image, double correction_deg) {
     if (auto valid = common::validate_image(image); !valid) {
@@ -51,11 +49,33 @@ Result<common::Image> rotate_to_level(const common::Image& image, double correct
         return to_rgb(image);
     }
     const RotationPlan plan = make_plan(image.width, image.height, correction_deg);
-    cv::Mat src(image.height, image.width,
-                image.channels == 3 ? CV_8UC3 : CV_8UC1,
+    cv::Mat src(image.height, image.width, image.channels == 3 ? CV_8UC3 : CV_8UC1,
                 const_cast<uint8_t*>(image.pixels.data()));
     cv::Mat dst;
     cv::warpAffine(src, dst, plan.matrix, cv::Size(plan.width, plan.height), cv::INTER_CUBIC,
+                   cv::BORDER_CONSTANT, cv::Scalar(255, 255, 255));
+    common::Image out;
+    out.width = dst.cols;
+    out.height = dst.rows;
+    out.channels = dst.channels();
+    out.pixels.assign(dst.data, dst.data + dst.total() * dst.elemSize());
+    return out;
+}
+
+Result<common::Image> rotate_to_level_in_place(const common::Image& image, double correction_deg) {
+    if (auto valid = common::validate_image(image); !valid) {
+        return valid.error();
+    }
+    if (std::fabs(correction_deg) < kZeroAngleDeg) {
+        return to_rgb(image);
+    }
+    const cv::Point2d center((static_cast<double>(image.width) - 1.0) / 2.0,
+                             (static_cast<double>(image.height) - 1.0) / 2.0);
+    const cv::Mat matrix = cv::getRotationMatrix2D(center, correction_deg, 1.0);
+    cv::Mat src(image.height, image.width, image.channels == 3 ? CV_8UC3 : CV_8UC1,
+                const_cast<uint8_t*>(image.pixels.data()));
+    cv::Mat dst;
+    cv::warpAffine(src, dst, matrix, cv::Size(image.width, image.height), cv::INTER_CUBIC,
                    cv::BORDER_CONSTANT, cv::Scalar(255, 255, 255));
     common::Image out;
     out.width = dst.cols;
@@ -91,4 +111,4 @@ Result<Mask> rotate_mask_to_level(const Mask& mask, int width, int height, doubl
     return out;
 }
 
-}  // namespace aiaomr::purify::detail
+} // namespace aiaomr::purify::detail

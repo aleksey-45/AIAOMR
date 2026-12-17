@@ -1200,3 +1200,52 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
 不得作为新默认门；calibrated 不得回退，uncalibrated/comment_only/owner/selection/px/legacy
 预算超出即 fail。分层数字与迁移清单见 `.../calibration/admission_baseline.md`；迁移后
 `python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）。C4 仍不编造分布。
+
+## 7.4 C3 最后残差：V ±2° raw-deskew-before-clean（task-82，2026-12-17）
+
+- **目标/边界**：修 C3 `rotate_m2deg` 残差（hanabi F1 .5155/67 measures、多尺度 grid m2 3 格
+  fail），不改阈值/不放宽门/不按单元特判/不新增 px-luma-chroma 参数；P 常规路径不碰。
+- **根因（两层，像素/几何证据）**：
+  1. **clean 先于去斜**：m2 输入的顶黑条（基线 rows 0..79）倾斜后下沿在 x≈300 仅到 y≈44、
+     x≈2560 到 y≈124；`clean_frame_ui` 的 `edge_ui_bounds`（整行 dark<70 占比 >0.30）把
+     page_002/003 顶切到 99/103 行，切掉 printed 45（墨迹 rows 62..90）/67（rows 72..102）；
+     skeleton 读不到 → header 吃首小节 → 丢 cell 45/67（67 measures）。baseline 恰切 0..79、
+     内容从 80 保留。
+  2. **扩边转正相位漂移**：raw 帧用 `rotate_to_level`（expand）转正时，外扩的亚像素平移 + 二次
+     重采样把 3px 小节线打成 4px 宽/2px 核心列；骨架 `split_staff_band_runs` 的
+     `core_ratio=0.55`+细线过滤（存在宽 run 时删 <3px run）把末小节右端小节线当符干删掉 →
+     page1 sys7 末格 p66、page2 sys11 末格 p98 丢失。
+- **修复（结构，不改骨架/阈值）**：首轮系统带拼接无页且 `enable_deskew` 时，对 raw 帧：
+  `estimate_skew_candidates(raw, kSkewSearchDeg, kFallbackSkewThresholds)` + `max_deskew_deg`
+  选角（Python 等价复刻：m2=+2.0、p2=−2.0、baseline=无候选）→ `strip_border_dark_artifacts`
+  （新增封闭孔洞填充：被暗 strip 围住的浅色标题字形一并剥白；空心符头/未包围孔洞保留）→
+  新 `rotate_to_level_in_place`（同中心不扩边白底，恢复原像素栅格/相位）→ `ink_bounds(0)`
+  裁白边（否则 clean 的 ink margin 留 4 行白 → V 号带 light 路径 p90 被抬到白、纸面反被当墨）
+  → `prepare_frames` 正常 clean → 重试 `stitch_systems`；成功用重跑 clean warnings +
+  `system_stitch_deskew_fallback`（message 含 `before cleaning`）。旧 cleaned-frame 回退保留为
+  第二级兜底，仍无页才整帧回退。
+- **before→after（HEAD exe vs 手工 probe exe，stub 离线；结果 `build/tmp/c3/vrotate/task82/`）**：
+  hanabi m2 F1 **.5155→.9980**、measures **67→69**、gate fail 5→**0**；p2 1.0/69/pass 不变；
+  baseline 1.0。V rotate×scale（hanabi×{p2,m2}×{0.70,1.40,2.00}）：p2×0.70/×1.40 不变；
+  p2×2.00 **.8916→1.0**（74→69，3→1 gate）；m2×0.70 **.5385→.9939**（71→69，5→2）；
+  m2×1.40 **.5185→1.0**（67→69，7→0）；m2×2.00 **.9257→1.0**（63→69，4→1）。剩余 gate 均为
+  rest 侧（m2×0.70 `rest_glyph_f1`/`rest_fabrication`；p2/m2×2.00 `rest_tab_clear`），非 TAB
+  内容门，未修、如实保留。da_shi ±2°（holdout 无 measure truth）：exit0；measures 172→197、
+  systems 43→48、audit unexplained p2 .1438→.1311 / m2 .1215→.1266（一升一降，无 truth 不
+  作准确率结论）；×scale 0.7/1.4/2.0 measures 193–201（before 168–172）。
+- **回归**：baseline5 full dump+GP5 **5/5 逐字节相同**；C3 12 代表 **11/12 相同** + hanabi
+  rotate_p2deg 预期变（F1 1.0/pass 不变）；P rotate 6/6 F1 1.0/measure 数不变；C++ purify
+  **126 cases/1670 assertions** 全过（+4 例：raw-deskew API、孔洞填充、in-place rotate ×2）；
+  measure 148 cases/1699 全过；pytest **493 passed/5 skipped/4 failed**（失败全为
+  `test_calibration_registry` drift：注释样本 purify 27→28、constexpr 行号 254→255；root
+  `calibration_registry.py --build` 重建）；check_layers(default+strict)/format/spec_counts/
+  config_defaults/px_strict(76/76, legacy 61/61)/diff-check 全过。
+- **阈值/px**：无新增/修改判定阈值、无新参数、无新 px 例外（沿用 `kSolidRunMinPageFraction`
+  0.10×长边、既有 strip luma<128/220、`ink_bounds` luma<210、`kFallbackSkewThresholds`、
+  `max_deskew_deg`）；`rotate_to_level_in_place` 只改画布/相位。C4：源码行号/样本引用变化需
+  root 重建 registry；`--strict-evidence` 当前因该 drift 失败（8 项），非新规则。
+- **未做/风险**：da_shi 无 accuracy truth（旋转后内容读数变化仅观测）；rotate×scale 的 rest
+  门残差未修；未重跑 C3 109 全量/多尺度 66/full 156 全量（只跑上列相关条件与 before/after
+  对拍）；`rotate_to_level_in_place` 假设倾斜帧由整帧绕中心不扩边旋转产生（C3 语义/视频截图
+  常态），角上内容可能被画布裁掉（内容在页内/已被 clean 裁边时无影响）；C1 真 holdout 仍缺；
+  C3 通过仍只作回归、不宣称泛化。

@@ -68,3 +68,10 @@
   - **多尺度网格**：`tools/assessment/protocols/multiscale_grid.py` 固定 `V_rotate_x_scale`（±2°×0.70/1.00/1.40）、`P_rotate_x_scale`、`V_noise_x_scale`（core 66 runs）+ contrast/JPEG/screenshot/DPI/P 光度（full 156 runs）；离线 stub、原图派生、结果只写 `build/tmp/`，单行摘要 `calibration/multiscale_grid.json`，解读 `calibration/multiscale_grid.md`；不调默认阈值。结果与失败项见该摘要（仍只是 C3 回归，不是 C1 泛化）。
     实跑 core：66/66 exit 0、crashes 0、gate_failures 8（hanabi rotate −2° 3 格 F1 0.515–0.538；hanabi noise σ15 3 格 F1 0.5673；kletka ±2°@0.70 2 格 gate fail）；`full` 未跑；失败项未修。
   - **残余**：442 条 legacy 无 measured/owner/selection；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 真 holdout 未采集；S 类评估单元为空；V 语料不入库；多尺度网格的失败条件未修（不调阈值掩盖）。
+- **V ±2° raw-deskew-before-clean（task-82，2026-12-17 已落地）**：无新增/修改阈值或参数；
+  复用 `kSolidRunMinPageFraction`（0.10×长边）、既有 strip luma<128/220、`ink_bounds` luma<210
+  （clean 既有 legacy 机械裁边）、`kFallbackSkewThresholds`（215/205/190/170/150）、
+  `max_deskew_deg`；新 `rotate_to_level_in_place` 只改画布/相位不参与判定；新增测试的
+  “页顶墨迹 ≥ 基线 30%”仅为测试回归绊线（非生产判定阈值）。C4 registry 因注释样本引用
+  （purify 27→28）与 constexpr 行号漂移需 root `--build` 重建；`check_px_thresholds --strict`
+  仍 76/76、legacy 61/61 不变。

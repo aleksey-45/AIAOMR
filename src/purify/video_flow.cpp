@@ -30,8 +30,9 @@ Result<PurifiedSet> purify_video(std::span<const common::Image> frames,
         return common::make_error(common::ErrorCode::kImageInvalid, "no valid frames to purify");
     }
     const PurifyOptions stitch_options = stitch_options_for(options, profile);
-    VideoStitchResult stitched = stitch_video_frames(prepared.images, prepared.masks, options,
-                                                     stitch_options, set.report.warnings);
+    // raw 帧单独传入：仅用于首轮系统带拼接失败后的 raw-deskew-before-clean 回退。
+    VideoStitchResult stitched =
+        stitch_video_frames(prepared, frames, options, stitch_options, set.report.warnings);
     set.report.dropped_frames += stitched.dropped_frames;
     set.report.stitch_assembly_json = std::move(stitched.assembly_json);
     append_stitched_pages(stitched.output, prepared.source_map, "frame_", options, set);

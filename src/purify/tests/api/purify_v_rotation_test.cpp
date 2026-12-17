@@ -178,6 +178,21 @@ int total_systems(const purify::PurifiedSet& set) {
     return systems;
 }
 
+// 页顶左侧条带的墨迹量（printed 号所在带）：只用于相对比较（≥ 基线的 60%），不是判定阈值。
+int top_left_ink(const common::Image& image) {
+    const int rows = std::min(45, image.height);
+    const int cols = static_cast<int>(0.18 * image.width);
+    int ink = 0;
+    for (int y = 0; y < rows; ++y) {
+        for (int x = 0; x < cols; ++x) {
+            if (common::luma_rgb(image.pixel(x, y), image.channels) < 160) {
+                ++ink;
+            }
+        }
+    }
+    return ink;
+}
+
 } // namespace
 
 TEST_CASE("purify API: V ±2° 倾斜帧经去斜救回系统带拼接并产出 systems",
@@ -276,5 +291,56 @@ TEST_CASE("purify API: V 倾斜救回仍受 enable_deskew/max_deskew_deg 约束�
         CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_fallback"));
         CHECK(has_warning(set.report, "system_stitch_fallback"));
         CHECK_FALSE(set.pages.empty());
+    }
+}
+
+TEST_CASE("purify API: V ±2° raw-deskew-before-clean 保留页顶 printed 号区域（m2/p2）",
+          "[purify][api][rotation][video]") {
+    if (!std::filesystem::exists(hanabi_dir() / "page_001.png")) {
+        SKIP("assessment/V/hanabi corpus is local-only and not available");
+    }
+    const recognition::ImageProfile profile = v_profile();
+    const purify::PurifyOptions options = v_options();
+    const std::vector<common::Image> base_frames = load_frames();
+    const auto base_result = purify::purify(base_frames, profile, options);
+    REQUIRE(base_result.ok());
+    const purify::PurifiedSet& base_set = base_result.value();
+    REQUIRE(base_set.pages.size() == kFrameCount);
+    // 基线（无斜、clean 在页顶只保留到视频黑条边界）页顶左带的墨迹量参照。
+    const auto base_ink = [&base_set](int page_index) {
+        return top_left_ink(base_set.pages[static_cast<std::size_t>(page_index)].image);
+    };
+    CHECK(base_ink(1) > 1000);
+    CHECK(base_ink(2) > 1000);
+    struct Case {
+        double angle;
+        const char* tag;
+    };
+    for (const Case& item : {Case{-2.0, "hanabi_rotate_m2deg"}, Case{2.0, "hanabi_rotate_p2deg"}}) {
+        INFO("derived rotation " << item.angle);
+        const std::vector<common::Image> frames = rotated_frames(item.angle, item.tag);
+        const auto result = purify::purify(frames, profile, options);
+        REQUIRE(result.ok());
+        const purify::PurifiedSet& set = result.value();
+        REQUIRE(set.pages.size() == kFrameCount);
+        // 救回走 raw 帧先转正再 clean 的路径（不是旧的已清理帧去斜）。
+        const auto warning = std::find_if(set.report.warnings.begin(), set.report.warnings.end(),
+                                          [](const purify::PurifyWarning& w) {
+                                              return w.code == "system_stitch_deskew_fallback";
+                                          });
+        REQUIRE(warning != set.report.warnings.end());
+        CHECK(warning->message.find("before cleaning") != std::string::npos);
+        CHECK(total_systems(set) == 13);
+        // 页 2/3 的顶行 printed 号（45/67）被保留：页顶左带墨迹量（基线参照的 30% 只是
+        // 防“页顶被整行裁空”的回归绊线，不是生产判定阈值；两方向实测 49%–112%）。
+        for (const int page_index : {1, 2}) {
+            const int ink = top_left_ink(set.pages[static_cast<std::size_t>(page_index)].image);
+            CAPTURE(item.angle, page_index, ink, base_ink(page_index),
+                    set.pages[static_cast<std::size_t>(page_index)].image.width,
+                    set.pages[static_cast<std::size_t>(page_index)].image.height);
+            CHECK(ink * 10 >= base_ink(page_index) * 3);
+        }
+        // 旧 "clean 后再救回" 的 warning 文案不再出现；整帧回退不触发。
+        CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
     }
 }

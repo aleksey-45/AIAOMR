@@ -225,7 +225,8 @@ common::Rect edge_ui_bounds(const common::Image& image) {
     return common::Rect{0, top, image.width, bottom - top};
 }
 
-// 去斜救回专用：剥掉与帧边界连通的实心暗色伪影（旋转外露边的深色填边、标题条、播放器底栏）。
+// 去斜救回专用：剥掉与帧边界连通的实心暗色伪影（旋转外露边的深色填边、标题条、播放器底栏），
+// 连同被暗块完全围住的封闭孔洞（黑条里的浅色标题字形，见下方 hole fill）。
 // 倾斜帧里这些区域是斜的/楔形的，不满足内容框“整列 >50% 暗”的边带判据而残留在帧内；
 // 转正后它们变成页面左/右缘的假墨迹，被小节切分当成内容（尾格/并格）并打乱 printed 号。
 // 伪影是实心厚块：横/竖连续暗游程 >= 页长边 10%（2560x1600 页约等于旧 250px）；hanabi/da_shi
@@ -337,6 +338,49 @@ int strip_border_dark_artifacts(common::Image& image, Mask* mask) {
     for (int y = 0; y < height; ++y) {
         flood_from(0, y);
         flood_from(width - 1, y);
+    }
+    // 黑条/黑楔里可能嵌着浅色字形（视频标题条是白字黑底）：暗连通域只围住字形、并不包含
+    // 字形像素，整体剥暗后字形残影会留在转正后的页面上被当成内容（顶部假墨迹）。这里把
+    // “被 strip 完全围住的非 strip 像素”一并剥掉：从图像边界对非 strip 像素做 4 连通填充，
+    // 到不了的即封闭孔洞。页面内容与纸面经白边/边界可达，不会被误填；未触边墨块/空心
+    // 符头也不在 strip 内，不受影响。
+    {
+        std::vector<uint8_t> reached(total, 0);
+        std::vector<int> free_stack;
+        const auto push_free = [&](int x, int y) {
+            if (x < 0 || y < 0 || x >= width || y >= height) {
+                return;
+            }
+            const std::size_t offset = static_cast<std::size_t>(y) * width + x;
+            if (reached[offset] != 0 || strip[offset] != 0) {
+                return;
+            }
+            reached[offset] = 1;
+            free_stack.push_back(static_cast<int>(offset));
+        };
+        for (int x = 0; x < width; ++x) {
+            push_free(x, 0);
+            push_free(x, height - 1);
+        }
+        for (int y = 0; y < height; ++y) {
+            push_free(0, y);
+            push_free(width - 1, y);
+        }
+        while (!free_stack.empty()) {
+            const int offset = free_stack.back();
+            free_stack.pop_back();
+            const int x = offset % width;
+            const int y = offset / width;
+            push_free(x - 1, y);
+            push_free(x + 1, y);
+            push_free(x, y - 1);
+            push_free(x, y + 1);
+        }
+        for (std::size_t offset = 0; offset < total; ++offset) {
+            if (strip[offset] == 0 && reached[offset] == 0) {
+                strip[offset] = 1;
+            }
+        }
     }
     for (int pass = 0; pass < 2; ++pass) {
         std::vector<int> grown;

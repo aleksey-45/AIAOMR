@@ -175,17 +175,17 @@ frames → order → dedupe → stitch → crop → page(s)
 - 重叠不足：默认输出多页 + `low_overlap`；`stitch_gaps=true` 时改为按输入顺序留白缝接上并记 `stitched_without_overlap`。
 - V 类默认启用系统带拼接（`clean_video_ui+system_stitch+stitch_gaps`）；P/S 默认仍是整帧路径。
 - 倾斜救回（V）：系统带检测依赖行投影（单行暗像素 ≥0.6×页宽）；整帧倾斜时首轮
-  `stitch_systems` 无页。若 `enable_deskew=true`，按帧用 §4.4 同一多阈值梯度
-  `215/205/190/170/150` 估倾斜候选，取首个 `|skew| ≤ max_deskew_deg` 的候选把帧与 mask
-  同角度转正（mask 最近邻、画布外 0=无证据），再重试系统带拼接；转正前先剥掉帧内
-  **触边且含 ≥ 页长边 10%（`kSolidRunMinPageFraction`）实心暗游程**的暗色伪影（旋转外露边的
-  深色填边/标题条/播放器底栏；实测 442–738px≈17–29% 长边；乐谱线/符干/小节线只有 2–3px 厚，
-  倾斜后同行/同列游程 ≤~121px≈≤4.7% 长边，0.7/1.4/2.0 缩放同比例变化；且谱面可能紧贴帧顶，
-  不按“触边”一刀切）。不剥时黑楔在页面左/右缘被小节切分当成内容（多出 ~80px 尾格、
-  首格被并、cell 索引整体错位）。重试产出页即采用并记 `system_stitch_deskew_fallback`
-  （message 带逐帧角度与剥离像素数）。无候选/全部超上限/关闭去斜或重试仍无页时保持原
-  整帧回退（`system_stitch_fallback`）。正常可拼接输入首轮即有页，不进入救回，输出逐字节
-  不变。
+  `stitch_systems` 无页。若 `enable_deskew=true`，首选 **raw-deskew-before-clean** 回退：
+  对 clean 前 raw 帧按 §4.4 同一多阈值梯度 `215/205/190/170/150` 估倾斜候选，取首个
+  `|skew| ≤ max_deskew_deg` 的候选；对需转的帧先剥 `strip_border_dark_artifacts`（触边且含
+  ≥ 页长边 10% 实心暗游程的暗块 **及其封闭孔洞**——黑条里的浅色标题字形，见 §4.4/§7.12），
+  再用 `rotate_to_level_in_place`（同中心、不扩边、白底）转正，按 `ink_bounds`（既有
+  luma<210）裁掉白边，然后重跑与正常路径相同的 `prepare_frames`/clean，再重试系统带拼接。
+  重试产出页即采用并记 `system_stitch_deskew_fallback`（message 含
+  `deskewed raw frames before cleaning` 与逐帧角度）；成功时用重跑 clean 的 warnings 替换首轮
+  clean warnings（warning 对应实际输出帧）。raw 回退无候选/救不回时再走旧的“已清理帧去斜”
+  第二级回退（§4.4），仍无页/关闭去斜/全部超上限则保持原整帧回退（`system_stitch_fallback`）。
+  正常可拼接输入首轮即有页，不进入救回，输出逐字节不变。
 - **V 的帧顺序是输入契约**：`--input` 给多个文件时严格按给定顺序处理（给目录才按文件名自然序），
   `purify` 不做内容重排；`assessment` 的 `manifest.images` 数组顺序即该契约，测试单元用
   `frame_order: "top_to_bottom"` 显式声明。顺序错了应报错/记 warning，而不是猜。
@@ -246,6 +246,11 @@ segments → dedupe → stitch → crop → page
 - 估计：行 run 的中位斜率/Hough；角度分辨率 0.01°。
 - 触发：`0.5° < |skew| ≤ 5°`；`|skew| > 5°` 不转，`deskew_skipped`。
 - 旋转：双三次，白底扩展；输出尺寸取旋转后外接框。
+- `rotate_to_level_in_place`（`deskew/rotate.{hpp,cpp}`）：同核双三次白底，但**不扩边**、保持
+  原画布尺寸与同中心坐标（外露角填白）。专供 raw-deskew 回退：倾斜 V 帧本身是整帧绕中心旋转
+  且不扩边裁出的，等中心反向旋转把内容恢复到原像素栅格（重采样相位不变）；扩边旋转带亚像素
+  平移，二次重采样会把 3px 小节线打成 4px 宽/2px 核心列，被骨架 `staff` 带的细线过滤当符干
+  删掉（末小节右端小节线丢失→末格并/丢）。
 - 旋转后重新算内容框并裁白边；`keep_page_mask` 开启时 mask 按同一变换重采样（最近邻），否则丢弃。
 - 几何救回（P，`p_flow.cpp`）：页内 5 线组测不到且 `enable_deskew=true` 时，按几何阈值梯
   `215/205/190/170/150`（由高到低）显式二值估倾斜候选；对 `|skew| ≤ max_deskew_deg` 的候选
@@ -254,18 +259,28 @@ segments → dedupe → stitch → crop → page
   不转，仍保留 `p_staff_spacing_unmeasurable`。正常可测页仍按“先测量→…→deskew”原顺序，
   不进入救回分支、输出不变。救回只改“先转正再量尺度”，不改任一阈值数值。
 - 系统带拼接救回（V，`video/stitch_plan.cpp`）：`system_stitch=true` 首轮无页且
-  `enable_deskew=true` 时，逐帧用同一阈值梯 `215/205/190/170/150` 估倾斜候选；对每帧取
-  首个 `|skew| ≤ max_deskew_deg` 的候选，先调 `strip_border_dark_artifacts`（`video/
-  frame_cleanup.cpp`：从帧边界洪水填充 luma<128 的暗连通域，仅当该域含 ≥ 页长边 10%
-  （`kSolidRunMinPageFraction`，`lround(0.10×max(width,height))`，2560×1600 页=256）的水平或
-  竖直实心暗游程才抹白并同步 mask，再沿 luma<220 的抗锯齿边外扩 2px），再用
-  `rotate_to_level`/`rotate_mask_to_level` 把帧与 mask 转正后重试系统带拼接；至少转了一帧
-  且重试产出页即采用并记 `system_stitch_deskew_fallback`。`min_deskew_deg` 不挡救回，
-  `max_deskew_deg` 仍生效；无候选/关闭去斜/全部超上限/重试仍无页时不改变原整帧回退与告警。
-  正常可拼接输入不进入该分支，输出不变；救回会改变页尺寸/坐标（几何扰动条件），不做像素
-  坐标级 truth 对拍。已知限制：救回发生在 `clean_frame_ui` 之后，m2 方向倾斜时整行
-  `edge_ui_bounds` 顶切会切掉抬起侧（左）printed 小节号顶部（page2/3 首行），使 header 吃掉
-  首小节；根治需“raw 帧先去斜再 clean”，列为后续 TODO（不在本轮扩大改动）。
+  `enable_deskew=true` 时回退分两级（task-82）：
+  1. **raw-deskew-before-clean（首选）**：`raw_frames` 按 `source_map` 逐帧用同一阈值梯
+     `215/205/190/170/150` 估倾斜候选，取首个 `|skew| ≤ max_deskew_deg` 的候选；需转的帧
+     先 `strip_border_dark_artifacts`（`video/frame_cleanup.cpp`：从帧边界洪水填充 luma<128
+     的暗连通域，仅当该域含 ≥ 页长边 10%（`kSolidRunMinPageFraction`，
+     `lround(0.10×max(width,height))`，2560×1600 页=256）的水平/竖直实心暗游程才抹白并同步
+     mask，再沿 luma<220 的抗锯齿边外扩 2px；**并填封闭孔洞**：从图像边界对非 strip 像素做
+     4 连通填充，到不了的即被 strip 围住的浅色标题字形，一并抹白——否则白字黑底剥掉黑底后
+     留下字形残影被当成内容），再用 `rotate_to_level_in_place` 同中心不扩边转正、按
+     `ink_bounds` 裁白边，然后重跑 `prepare_frames` 正常 clean 并重试 `stitch_systems`。
+     不要在 raw 上直接用扩边 `rotate_to_level`：一是扩边相位漂移打散小节线（见 §4.4 第 2 条），
+     二是 clean 的 `ink_bounds` margin 会在页顶留白行，V 号带 `number_tokens_light` 的 p90
+     纸底估计被白行抬高到白、纸面反被当墨，printed 号读不出（hanabi m2 page2/3）。
+  2. **已清理帧去斜（旧回退，兜底）**：raw 级无候选/救不回时，逐帧估角→
+     `strip_border_dark_artifacts`→`rotate_to_level`/`rotate_mask_to_level` 转正帧与 mask
+     →重试。仅在首轮无页时触发；成功才替换结果并记 `system_stitch_deskew_fallback`
+     （raw 级 message 含 `before cleaning`；旧级带剥离像素数）。
+  `min_deskew_deg` 不挡救回，`max_deskew_deg` 仍生效；无候选/关闭去斜/全部超上限/重试仍无页
+  时不改变原整帧回退与告警。正常可拼接输入不进入该分支，输出不变；救回会改变页尺寸/坐标
+  （几何扰动条件），不做像素坐标级 truth 对拍。历史限制（task-82 已修）：救回发生在
+  `clean_frame_ui` 之后时，m2 方向倾斜时整行 `edge_ui_bounds` 顶切会切掉抬起侧（左）printed
+  小节号顶部（page2/3 首行），使 header 吃掉首小节。
 
 ### 4.5 ui_mask
 
@@ -365,7 +380,7 @@ segments → dedupe → stitch → crop → page
 | `frame_order_ambiguous` | warning；按原顺序 |
 | `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
 | `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
-| `system_stitch_deskew_fallback` | warning；倾斜 V 帧系统带拼接首轮失败，剥离触边实心暗伪影后逐帧去斜重试成功（message 带帧号/角度/剥离像素数） |
+| `system_stitch_deskew_fallback` | warning；倾斜 V 帧系统带拼接首轮失败，回退去斜重试成功：raw 级 message 为 `deskewed raw frames before cleaning (frame i=angle deg...)`；旧已清理帧级为 `deskewed (frame i=angle deg(stripped Npx)...)` |
 | `row_mode_packed` | 汇总 warning；行模式输出页/行统计（含每页 adaptive cut） |
 | `row_partial_dropped` | warning；帧顶/底切半的行先丢弃，记录来源帧/位置（跨帧上下合并是后续任务） |
 | `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |
@@ -647,13 +662,67 @@ M2 起（归一化行身份，见 `docs/plan/20261129stitch_v2_plan.md`）：
   的 `barline_match_score` 只做窗口选择后调用它。阈值/判定/JSON/GP5 字节不变；baseline 5 单元
   与 wave17 相同、C3 12 代表条件不变。
 
+### 7.12 V ±2° raw-deskew-before-clean（task-82，2026-12-17）
+
+- 根因（两层证据，实测 hanabi m2）：
+  1. clean 先于去斜：C3 ±2° 输入的整帧旋转用 border 中位色（黑）填边，顶黑条在 m2 方向是
+     斜的；`clean_frame_ui` 的 `edge_ui_bounds` 按整行 dark<70 占比 >0.30 裁顶，page_002/003
+     被切到 top=99/103（基线恰为 0..79），切掉左上 printed 45（墨迹 rows 62..90）与 67
+     （rows 72..102）；skeleton 读不到号 → header 吃首小节 → 丢 cell 45/67（67 measures）。
+  2. 扩边转正相位漂移：raw 帧用 `rotate_to_level`（expand）转正时，画布外扩的亚像素平移 +
+     二次重采样把 3px 小节线打成 4px 宽/2px 核心列；骨架 `split_staff_band_runs` 的
+     `core_ratio=0.55` 与细线过滤（存在宽 run 时删 <3px run）把末小节右端小节线当符干删掉，
+     丢末格（page1 sys7 末格 p66、page2 sys11 末格 p98）。
+- 修复（不新增阈值/不改骨架）：
+  - 首轮无页且 `enable_deskew` 时，对 raw 帧做 **strip → `rotate_to_level_in_place` →
+    `ink_bounds` 裁白边 → `prepare_frames`（clean 后置）→ 重试**；`strip_border_dark_artifacts`
+    增加封闭孔洞填充（仅被 strip 围住的非 strip 像素；空芯符头/未包围孔洞保留）。
+  - 旧“已清理帧去斜”回退保留为第二级；`min_deskew_deg` 不挡救回、`max_deskew_deg` 仍生效。
+  - 新增 `deskew/rotate.hpp` 的 `rotate_to_level_in_place`（同中心不扩边、白底双三次）。
+- 实测（HEAD 当前 exe=before vs 改动后 probe exe=after；全部 `--provider stub --stub-path
+  tools/assessment/fixtures/stub/<cls>`、离线；结果在 `build/tmp/c3/vrotate/task82/`）：
+  - hanabi `rotate_p2deg` F1 1.0/69 measures/pass（不变）；`rotate_m2deg` F1
+    **0.5155→0.9980**、measures **67→69**、gate fail 5→**0**（TP246/FN1/FP0，剩 1 个 TAB
+    品数漏读）；baseline F1 1.0。
+  - baseline5（kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi 到 write，full dump）：
+    **5/5 逐字节相同**（GP5+JSON；仅 purify/report 计时归一化）。
+  - C3 12 代表：**11/12 逐字节相同** + hanabi rotate_p2deg 预期变化（F1 1.0/pass 不变；dump 走
+    raw-deskew 路径）；P rotate 6/6（kletka/night/old_man × ±2°）F1 1.0、measure 数不变。
+  - V rotate×scale（px1 输入：hanabi/da_shi × ±2° × 0.70/1.40/2.00）：
+    hanabi p2 ×0.70/×1.40 同 before（.9980/1.0 pass）；p2 ×2.00 **.8916→1.0**、measures
+    74→69、gate fail 3→1（剩 `rest_tab_clear`）；m2 ×0.70 **.5385→.9939**、71→69、5→2
+    （剩 `rest_glyph_f1`/`rest_fabrication`）；m2 ×1.40 **.5185→1.0**、67→69、7→0；m2 ×2.00
+    **.9257→1.0**、63→69、4→1（剩 `rest_tab_clear`）。
+  - da_shi ±2°（holdout，无 measure accuracy truth，只 audit/stitch）：exit 0；measures
+    172→197、systems 43→48；audit unexplained p2 .1438→.1311、m2 .1215→.1266（一升一降，
+    不能据此判准确率）；×scale 0.7/1.4/2.0 measures 193–201（before 168–172）。因无 truth，
+    只作观测、不作泛化结论。
+  - C++：均从 HEAD `build/ninja` 对象手工重链 probe（未跑 ninja）；purify tests **126 cases
+    / 1670 assertions 全过**（含新增 4 例）；measure tests 148 cases/1699 assertions 全过
+    （measure 代码未改，用 HEAD exe）；pytest **493 passed/5 skipped/4 failed**，失败全在
+    `tools/tests/test_calibration_registry.py`（本任务注释样本引用 purify 27→28、constexpr
+    行号 254→255 漂移；`tools/calibration*` 不在 scope，由 root `--build` 重建）。
+  - 静态：`check_layers`（default+strict）、`check_format`、`check_spec_counts`、
+    `check_config_defaults --quiet`、`check_px_thresholds --strict`（76/76，legacy 61/61）、
+    `git diff --check` 全过；`cl /W4`（手工 probe 编译）0 warning。
+- 测试：`purify_v_rotation_test.cpp` 新增 raw-deskew 用例（warning 文案 `before cleaning`、
+  13 systems、页顶 printed 带墨迹相对基线绊线）；`border_artifacts_test.cpp` 新增孔洞填充用例；
+  新 `deskew_in_place_test.cpp`（同尺寸/白角/输入不变/非法图）。
+- 阈值/px：无新增判定阈值/新参数；沿用 `kSolidRunMinPageFraction`（0.10×长边）、既有
+  luma<128/220（strip，legacy）、`ink_bounds` 的 luma<210（clean 既有 legacy）、
+  `kFallbackSkewThresholds`/`max_deskew_deg`。`rotate_to_level_in_place` 只改画布/相位，
+  不参与判定。C4 registry 由 root 重建（注释样本引用/hanabi 名可能增 1 条）。
+
 ## 8. 测试与验收
 
 - 单测：方向 0/90/180/270；内容框；倾斜 ±2° 恢复（P：assessment 原图派生 ±2° 到
   `build/tmp`，验证救回后线距可测、正常页输出不变、关闭去斜/不可测页仍报
   `p_staff_spacing_unmeasurable`；V：assessment/V/hanabi 原图派生 ±2° 帧到
   `build/tmp/purify_v_rotation`，验证去斜救回后每页有 systems、未旋转基线页/system 数
-  不变、关闭去斜或超 `max_deskew_deg` 仍走原整帧回退；V 语料不在时显式 SKIP）；
+  不变、关闭去斜或超 `max_deskew_deg` 仍走原整帧回退；±2° raw-deskew-before-clean 用例断言
+  warning `before cleaning`、13 systems、页顶 printed 带墨迹相对基线 ≥30%（回归绊线，非判定
+  阈值）；V 语料不在时显式 SKIP）；`deskew_in_place_test.cpp`（同尺寸/白角/输入不变/非法图）；
+  `border_artifacts_test.cpp` 孔洞填充用例（黑条内浅色字形剥除、空心环/未包围孔洞保留）；
   UI 掩码覆盖率；帧序/去重；拼接接缝。
 - 契约：P 单页、V 两帧、S 长图；空/坏图错误；失败保留原图；页面级 mask 默认空，
   `keep_page_mask` 开启时与图同尺寸。

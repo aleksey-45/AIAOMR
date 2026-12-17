@@ -31,10 +31,11 @@ common::Rect ink_bounds(const common::Image& image, int margin);
 // 视频截图常见顶部标题栏/底部播放器：整行暗比例 >0.3 的连续边带范围；无则空矩形。
 common::Rect edge_ui_bounds(const common::Image& image);
 
-// 去斜救回专用：剥掉与帧边界连通的暗色伪影（旋转外露边的深色填边、标题残条、播放器底栏）。
-// 这些区域在倾斜帧上不满足“整列 >50% 暗”的边带判据而残留在内容框内，转正后落到页面
-// 左/右缘变成假墨迹；清理后的帧在墨迹外留有 margin，谱面墨迹不接触帧边界，故可按
-// “与边界连通”区分伪影与乐谱。image 就地抹白，mask 同尺寸时同步标记无证据；返回抹白像素数。
+// 去斜救回专用：剥掉与帧边界连通的暗色伪影（旋转外露边的深色填边、标题残条、播放器底栏）
+// 及其封闭孔洞（黑条里的浅色标题字形）。这些区域在倾斜帧上不满足“整列 >50% 暗”的边带
+// 判据而残留在内容框内，转正后落到页面左/右缘变成假墨迹；清理后的帧在墨迹外留有 margin，
+// 谱面墨迹不接触帧边界，故可按“与边界连通”区分伪影与乐谱。image 就地抹白，mask 同尺寸时
+// 同步标记无证据；返回抹白像素数（含孔洞）。
 int strip_border_dark_artifacts(common::Image& image, Mask* mask);
 
 // UI profile（旧 Python class5.ui_profile 的思路）：整行暗均值条（标题/状态/播放器条）+
@@ -92,9 +93,12 @@ struct VideoStitchResult {
     int dropped_frames{0};
 };
 
-// 按 system_stitch 选择系统带拼接/整帧拼接；warning 顺序与拆分前一致。
-VideoStitchResult stitch_video_frames(std::span<const common::Image> images,
-                                      std::span<const Mask> masks, const PurifyOptions& options,
+// 按 system_stitch 选择系统带拼接/整帧拼接；首轮系统带拼接无页且 enable_deskew 时先做
+// raw-deskew-before-clean 回退（用 raw_frames 估角→转正→重新 clean），失败再走旧的已清理帧
+// 去斜回退。warning 顺序：clean warnings → 回退 warning → 拼接 warnings。
+VideoStitchResult stitch_video_frames(const PreparedFrames& prepared,
+                                      std::span<const common::Image> raw_frames,
+                                      const PurifyOptions& options,
                                       const PurifyOptions& stitch_options,
                                       std::vector<PurifyWarning>& warnings);
 

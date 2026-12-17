@@ -1,6 +1,7 @@
 // 去斜救回用的边带伪影剥离：只剥“与帧边界连通且含 >= 页长边 10% 实心暗游程”的连通域
-// （旋转填边黑楔/标题条/播放器底栏），保留不触边的乐谱细线、触边但相对细的乐谱笔画。
-// 阈值按页长边比例，0.7/1.4/2.0 缩放后伪影与细笔画同比例缩放，判定保持稳定。
+// （旋转填边黑楔/标题条/播放器底栏）及其封闭孔洞（黑条里的浅色标题字形），保留不触边的
+// 乐谱细线、触边但相对细的乐谱笔画。阈值按页长边比例，0.7/1.4/2.0 缩放后伪影与细笔画
+// 同比例缩放，判定保持稳定。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -160,4 +161,61 @@ TEST_CASE("strip_border_dark_artifacts: 无实心触边暗区时不改动输入�
     CHECK(wrong.bits == std::vector<uint8_t>(100, 0));
     common::Image empty;
     CHECK(purify::detail::strip_border_dark_artifacts(empty, nullptr) == 0);
+}
+
+TEST_CASE("strip_border_dark_artifacts: 黑条内封闭的浅色标题字形随黑条一并剥除，未包围的孔洞保留",
+          "[purify][video][cleanup]") {
+    common::Image image = blank_rgb(640, 400);
+    paint(image, 0, 640, 0, 40); // 顶部标题条（触顶，水平游程 640 >= 64）→ 整条剥白
+    // 黑条里的浅灰/白“标题字形”：不满足 dark<128，但被暗连通域完全围住 → 随黑条一起剥除。
+    for (int y = 10; y < 30; ++y) {
+        for (int x = 100; x < 140; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = 200;
+            pixel[1] = 200;
+            pixel[2] = 200;
+        }
+        for (int x = 200; x < 230; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+        }
+    }
+    // 页面内容：不触边的空心环（暗环 + 白芯）与不触边的浅灰块 → 不在 strip 内，保持原样。
+    for (int x = 300; x < 340; ++x) {
+        for (const int y : {200, 201, 238, 239}) {
+            paint(image, x, x + 1, y, y + 1);
+        }
+    }
+    for (int y = 202; y < 238; ++y) {
+        paint(image, 300, 302, y, y + 1);
+        paint(image, 338, 340, y, y + 1);
+    }
+    for (int y = 100; y < 110; ++y) {
+        for (int x = 400; x < 430; ++x) {
+            uint8_t* pixel = image.pixel(x, y);
+            pixel[0] = 200;
+            pixel[1] = 200;
+            pixel[2] = 200;
+        }
+    }
+    purify::Mask mask = purify::detail::make_mask(640, 400);
+    const int stripped = purify::detail::strip_border_dark_artifacts(image, &mask);
+
+    // 剥白计数 = 整条 640x40（含原来不是暗像素的字形孔洞）。
+    CHECK(stripped == 640 * 40);
+    for (const auto& point :
+         {std::pair{120, 20}, std::pair{210, 20}, std::pair{0, 0}, std::pair{639, 39}}) {
+        const uint8_t* pixel = image.pixel(point.first, point.second);
+        CHECK(pixel[0] == 255);
+        CHECK(pixel[2] == 255);
+        CHECK(mask.at(point.first, point.second) == 1);
+    }
+    // 空心环内白芯没有被“孔洞填充”误伤；浅灰块与环仍是原值。
+    CHECK(image.pixel(320, 220)[0] == 255);
+    CHECK(mask.at(320, 220) == 0);
+    CHECK(image.pixel(301, 220)[0] == 0);
+    CHECK(image.pixel(415, 105)[0] == 200);
+    CHECK(mask.at(415, 105) == 0);
 }
