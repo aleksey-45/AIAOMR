@@ -54,6 +54,9 @@ CONFIGS: list[ConfigCheck] = [
                 },
             ),
         ],
+        # string_count 是 optional hint（无 struct 标量默认值），spec 表补语义覆盖，
+        # 三方值比较仍由 overrides 显式 skip（config_test 覆盖 0/4..12/1..3 行为）。
+        spec_tables=[("docs/spec/recognition_spec.md", "recognition")],
         spec_code=[("docs/spec/recognition_spec.md", "RecognizeOptions")],
     ),
     ConfigCheck(

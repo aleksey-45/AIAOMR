@@ -1,6 +1,6 @@
 """expected/measure.json：measure 层冻结的语义期望（硬门）+ 与 GP5 truth 对账。
 
-设计约束（docs/plan/20261117measure_plan.md §6.2）：
+设计约束（docs/archive/plan/20261117measure_plan.md §6.2）：
 
 - 只存语义：每个显示格的 beats（tick/duration_ticks/rest/notes[string,fret,tie_in,tie_out,
   可选 slides/hammer]）、

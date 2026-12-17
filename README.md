@@ -433,10 +433,11 @@ benchmark 的子进程统一用 `sys.executable` 启动 assessment，所以**外
 | 架构与 API 的唯一权威 | [docs/architecture/outline.md](docs/architecture/outline.md) |
 | 构建、测试与排错 | [docs/build.md](docs/build.md) |
 | 评估单元与评分设计 | [docs/architecture/assessment.md](docs/architecture/assessment.md) |
-| 人工审核图规范 | [docs/architecture/manual_review.md](docs/architecture/manual_review.md) |
+| 人工审核图规范 | [docs/spec/manual_review_spec.md](docs/spec/manual_review_spec.md)（旧版计划已归档：[docs/archive/architecture/manual_review.md](docs/archive/architecture/manual_review.md)，历史资料） |
 | recognition / purify 设计 | [recognition.md](docs/architecture/recognition.md)、[purify.md](docs/architecture/purify.md) |
 | 分层规格（spec） | `docs/spec/`，如 [measure_spec.md](docs/spec/measure_spec.md)、[gp5_format_notes.md](docs/spec/gp5_format_notes.md)、[event_schema_spec.md](docs/spec/event_schema_spec.md) |
-| 重构审计与方案对比 | [docs/architecture/survey/survey.md](docs/architecture/survey/survey.md) |
+| 重构审计与方案对比（历史） | [旧版 Python v0 调研（历史）](docs/archive/survey/survey.md) |
+| 历史资料归档索引（不作当前指令） | [docs/archive/README.md](docs/archive/README.md) |
 
 ## 许可证
 

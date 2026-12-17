@@ -39,10 +39,7 @@ def _entry(rule_id: str, file: str, **extra: Any) -> dict[str, Any]:
         "derivation": "test legacy threshold",
         "c4_rule_id": f"cal.ce.test.{rule_id}",
     }
-    if category == "legacy_threshold":
-        entry["status"] = "uncalibrated"
-        entry["expiry"] = "2099-01-01"
-    elif category in ("legacy_fixed_kernel",):
+    if category in ("legacy_threshold", "legacy_fixed_kernel"):
         entry["status"] = "uncalibrated"
         entry["expiry"] = "2099-01-01"
     else:
@@ -136,17 +133,12 @@ def test_photometric_constant_literal_kernel_and_window_are_all_caught(tmp_path:
     _source(
         tmp_path,
         "src/purify/photo.cpp",
-        "\n".join(
-            [
-                "constexpr int kMinChroma = 8;",
-                "constexpr int kMaxCoarsePeaks = 64;",
-                "void f(const cv::Mat& source, cv::Mat& smoothed, const Image& image) {",
-                "    if (luma_rgb(image.pixel(0, 0), 3) < 128) { return; }",
-                "    cv::blur(source, smoothed, cv::Size(5, 5));",
-                "}",
-            ]
-        )
-        + "\n",
+        "constexpr int kMinChroma = 8;\n"
+        "constexpr int kMaxCoarsePeaks = 64;\n"
+        "void f(const cv::Mat& source, cv::Mat& smoothed, const Image& image) {\n"
+        "    if (luma_rgb(image.pixel(0, 0), 3) < 128) { return; }\n"
+        "    cv::blur(source, smoothed, cv::Size(5, 5));\n"
+        "}\n",
     )
     result = _check(tmp_path)
     text = "\n".join(result["failures"])
@@ -171,19 +163,14 @@ def test_coordinates_indices_and_guards_are_not_flagged(tmp_path: Path) -> None:
     _source(
         tmp_path,
         "src/purify/geometry.cpp",
-        "\n".join(
-            [
-                "int f(const Rect& rect, const Image& image) {",
-                "    const int x = rect.x + 4;",
-                "    for (int i = 0; i < 8; ++i) {",
-                "        if (x < 0 || x >= image.width || i >= image.height) { return 0; }",
-                "    }",
-                "    paint(image, 0, 640, 0, 8);",
-                "    return rect.y1() + 2;",
-                "}",
-            ]
-        )
-        + "\n",
+        "int f(const Rect& rect, const Image& image) {\n"
+        "    const int x = rect.x + 4;\n"
+        "    for (int i = 0; i < 8; ++i) {\n"
+        "        if (x < 0 || x >= image.width || i >= image.height) { return 0; }\n"
+        "    }\n"
+        "    paint(image, 0, 640, 0, 8);\n"
+        "    return rect.y1() + 2;\n"
+        "}\n",
     )
     result = _check(tmp_path)
     assert result["candidates"] == []

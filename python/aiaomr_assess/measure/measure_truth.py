@@ -1,6 +1,6 @@
 """GP5 measure truth loader：逐小节 beats/notes（TAB 语义）。
 
-口径（docs/plan/20261117measure_plan.md §6.2）：
+口径（docs/archive/plan/20261117measure_plan.md §6.2）：
 
 - tick 以「拍」为基准：expected 固定 `ticks_per_beat = 960`（GP5/PyGuitarPro 原生分辨率，
   quarter=960）；C++ 侧若用别的分辨率，assessment loader 会用小节总时值反推并归一化。

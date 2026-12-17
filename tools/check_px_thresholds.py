@@ -128,8 +128,7 @@ def strip_block_comments(lines: list[str]) -> list[str]:
 def normalize_value(raw: str) -> str:
     value = raw.strip().rstrip(";").strip()
     value = value.rstrip("fFuUlL") if NUMERIC_RE.match(value) else value
-    if value.endswith(".0"):
-        value = value[:-2]
+    value = value.removesuffix(".0")
     return value
 
 
@@ -161,11 +160,11 @@ def collect_candidates(root: Path) -> list[dict[str, Any]]:
             raise ValueError(f"无法读取 {rel}: {error}") from error
         lines = strip_block_comments(raw.splitlines())
 
-        def add(kind: str, identity: str, **extra: Any) -> None:
-            key = (rel, kind, identity)
+        def add(kind: str, identity: str, _rel: str = rel, **extra: Any) -> None:
+            key = (_rel, kind, identity)
             if key in candidates:
                 return
-            entry = {"kind": kind, "file": rel, "line": extra.pop("line"), **extra}
+            entry = {"kind": kind, "file": _rel, "line": extra.pop("line"), **extra}
             entry["key"] = key
             candidates[key] = entry
 
@@ -189,16 +188,19 @@ def collect_candidates(root: Path) -> list[dict[str, Any]]:
                     elif WINDOW_NAME_RE.match(name):
                         add("scale_window_constant", name, symbol=name, value=value,
                             line=number)
-            if stripped and PHOTO_ACCESS_RE.search(stripped):
-                if not ("for (" in stripped and "< 256" in stripped):
-                    for literal in CMP_LITERAL_RE.finditer(stripped):
-                        raw_literal = literal.group(1)
-                        if abs(float(raw_literal)) <= 1.0:
-                            continue
-                        snippet = normalize_snippet(stripped)
-                        add("photometric_literal", snippet, snippet=snippet,
-                            value=normalize_value(raw_literal), line=number)
-                        break
+            if (
+                stripped
+                and PHOTO_ACCESS_RE.search(stripped)
+                and not ("for (" in stripped and "< 256" in stripped)
+            ):
+                for literal in CMP_LITERAL_RE.finditer(stripped):
+                    raw_literal = literal.group(1)
+                    if abs(float(raw_literal)) <= 1.0:
+                        continue
+                    snippet = normalize_snippet(stripped)
+                    add("photometric_literal", snippet, snippet=snippet,
+                        value=normalize_value(raw_literal), line=number)
+                    break
             if SMOOTH_CALL_RE.search(stripped):
                 size = SIZE_LITERAL_RE.search(stripped)
                 if size:
@@ -228,8 +230,10 @@ def entry_key(entry: dict[str, Any]) -> tuple[str, str, str]:
 
 def load_manifest(path: Path) -> dict[str, Any]:
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
-        raise ValueError("manifest 需要 {schema_version, entries:[...]}")
+    if not isinstance(data, dict):
+        raise TypeError("manifest 需要 {schema_version, entries:[...]}")
+    if not isinstance(data.get("entries"), list):
+        raise TypeError("manifest 需要 {schema_version, entries:[...]}")
     return data
 
 

@@ -5,6 +5,12 @@
 > `python tools/check_calibration_registry.py --strict-evidence`（ctest
 > `health_calibration_registry` 使用）。迁移后：`python tools/calibration_evidence.py --freeze`
 > 下调预算（拒绝任何上调；calibrated 回退也拒绝）。
+>
+> **与 C1 的关系（2026-12-17 起）**：C4 证据准入只看规则自身证据（`unit`/`measured` 分布或
+> 显式 `derivation` + owner + selection_method + 按风险的网格/回归），**不依赖 C1、不要求
+> holdout 纯度**。C1＝扩充测试集（真实单元/GP5 truth/覆盖），不设准入门、不阻塞任何事项；
+> 缺什么证据/数据就补什么，工程可继续。旧 holdout 计划已归档
+> `docs/archive/review/holdout_plan.md`，不再生效。
 
 ## 1. 当前分层（真实计数，不编造分布）
 
@@ -157,9 +163,12 @@ px 豁免 4 条（机械/输出，只减不增）：`cal.ex.api.common.kLineRowP
 - 未对 442 条 legacy 补任何分布/owner；migration 仅是清单，不冒充已标定。
 - `derivation` 是字符串声明，checker 只能校验“有、单位相对、owner/selection 齐全”，不能验证
   数学/几何推导是否成立（需评审）；`measured` 分布也只校验形状/正负样本与锚定，不校验样本
-  是否来自 holdout/是否独立（C1 缺口仍在，见 `holdout_plan.md`）。
+  是否独立/是否来自未见来源（分布独立性由评审与后续 C1 测试集扩充覆盖；C1 是测试集扩充，
+  不是准入门，不阻塞 C4 证据准入）。
 - 预算只约束计数/集合，不能阻止“改一条 legacy 的 default + 写一句推导”的语义性放宽；
-  改默认判定仍需 C1 holdout 与网格证据（threshold_policy §3）。
+  改默认判定须按 threshold_policy §3 补齐该变更所需证据（unit/measured 或 derivation +
+  owner/selection，按风险补网格/回归/新单元，如实标注未验证范围）；C1 仅扩充测试集，
+  不是前置、不阻塞，也不能拿同一批 dev 回归通过冒充泛化。
 - `px_threshold_manifest.json` 的 expiry/owner/derivation 仍由 `check_px_thresholds.py --strict`
   负责；本准入门只核对 legacy 数量（61）与 registry px 集合。
 - 新增规则若带 `derivation` 会以 status=`uncalibrated` 出现在 registry，但准入统计归 `derived`；

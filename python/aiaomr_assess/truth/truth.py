@@ -5,7 +5,7 @@
 
     display_cells = 空小节段按 display_model 压缩后的格 + 非空小节格
 
-显示格口径见 docs/plan/20261117skeleton_s2_targets.md §1：
+显示格口径见 docs/archive/plan/20261117skeleton_s2_targets.md §1：
 `measure_count` 比较的是 `sum(multi_rest_count)`（展开后小节数），不是 `measures.size()`。
 
 本模块不做读谱：只从 GP5 读结构，不读图片、不猜图上没有的东西。

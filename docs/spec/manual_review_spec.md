@@ -1,9 +1,9 @@
 # 人工审核标注规范（manual review spec）
 
 > 状态：Draft v0.4（2026-11-18）。输出计划见
-> [architecture/manual_review.md](../architecture/manual_review.md)；本文规定颜色、线型、字号与画法。
+> [architecture/manual_review.md](../archive/architecture/manual_review.md)；本文规定颜色、线型、字号与画法。
 > v0.4：休止青色本体/钩、assessment 消融双版本；附点不在本期；配合
-> [休止识别计划](../plan/20261118rest_plan.md)。
+> [休止识别计划](../archive/plan/20261118rest_plan.md)。
 > 目标：不同层、不同人画出的 review 图一致、可 diff、可机器读取。
 > Review 只给人看，不参与评分/golden；根目录为
 > `assessment/review/<class>/<song>/`（`assess --review`）或

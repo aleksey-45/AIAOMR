@@ -1,5 +1,7 @@
 # 架构/算法整理与去过拟合执行计划（2026-12-14）
 
+> **2026-12-17 注**：本文件现仅作历史计划保留，进度与未完成项以 [20261217_remaining_items.md](20261217_remaining_items.md) 为准。**C1 口径已改为“扩充测试集”**（增加真实单元/GP5 truth/覆盖），不再要求“未参与调参的 holdout”，也不作为任何事项的前置/准入门；旧 holdout 计划已归档到 `docs/archive/review/holdout_plan.md`。正文中旧的 C1/holdout 表述按当时口径理解，不再生效。
+
 > 输入：架构审计 [20261214_architecture_audit.md](../review/20261214_architecture_audit.md)、算法审计 [20261214_algorithm_audit.md](../review/20261214_algorithm_audit.md)、工作底稿 `docs/review/20261214_audit_evidence/`（`evidence_ledger.md`、`verification.md`、`layer_purify.md`、`layer_skeleton.md`、`layer_measure.md`、`layer_writers.md`、`layer_cli_recognition_python.md`、`cross_cutting.md`、`metrics.md`、`check_results.md`、`report_review.md`、`README.md`）；与旧结论冲突时以复核 + 当前源码为准。
 > 快照：`HEAD = e8d9a1b` + 11 个 WIP 未提交修改；行号均为当前工作区；构建/测试命令见 [docs/build.md](../build.md)，评估命令用 `.venv` 并显式传 `--exe`。
 > 标记：**已确认**＝源码/实跑复现；**条件**＝路径成立、触发条件/频度未实测；**待验证**＝有迹象但证据不足。本计划不写工期；未做的测量不写成实测，性能收益一律标“待 A/B”。

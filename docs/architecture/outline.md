@@ -1,6 +1,6 @@
 # AIAOMR 重构纲要（outline）
 
-> 状态：Draft v0.2（2026-11-12）。详细审计、方案对比与风险见 [survey/survey.md](survey/survey.md) 与 [survey/](survey/README.md)；
+> 状态：Draft v0.2（2026-11-12）。详细审计、方案对比与风险见 [survey/survey.md](../archive/survey/survey.md) 与 [survey/](../archive/survey/README.md)；
 > 冲突时以本文为准。目标：贝斯谱图片 → `.gp5`，先做五层流水线，GUI 后置。
 
 ## 0. 摘要

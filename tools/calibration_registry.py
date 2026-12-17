@@ -3,7 +3,8 @@
 
 只读代码、不构建、不跑流水线、不访问网络；登记不改变任何阈值/算法/判定。
 
-统一口径（c4.3-2026-12-17：C4 快照 + CAL-1 证据准入，见 docs/spec/calibration_registry.md）：
+统一口径（c4.3-2026-12-17：C4 快照 + CAL-1 证据准入；该准入是 C4 证据门槛、不依赖 C1，
+C1＝扩充测试集，见 docs/spec/calibration_registry.md）：
 - thresholds：`include/aiaomr/skeleton/api.hpp::SkeletonThresholds` 的 8 组 / 114 键，
   与 `tools/check_spec_counts.py::count_threshold_fields` 完全同口径（4 空格 struct 组 +
   8 空格 `type key{value};` 字段）。
@@ -1272,7 +1273,7 @@ def parse_out_of_scope(
             ),
             (
                 "ctest health：已接入 `health_calibration_registry --strict-evidence`"
-                "（CAL-1 证据准入：基线内 default/unit 未变的 legacy 规则放行；新/改规则须 "
+                "（CAL-1 C4 证据准入（不依赖 C1）：基线内 default/unit 未变的 legacy 规则放行；新/改规则须 "
                 "measured 分布或显式 derivation + owner + selection_method；calibrated 不得回退，"
                 "uncalibrated/comment_only/owner/selection/px/legacy 预算只减不增；"
                 "迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线，拒绝上调）"
@@ -1306,7 +1307,7 @@ def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str
     """保留人工字段：measured 证据、derivation、owner、selection_method 等。
 
     CAL-1：measured 证据与 derivation 只在 default/unit 未变时保留；改阈值后旧证据
-    自动失效（需重新测量或重新写推导），避免 --build 把旧分布/旧推导带过准入门。
+    自动失效（需重新测量或重新写推导），避免 --build 把旧分布/旧推导带过 C4 证据准入门。
     """
     if not old:
         return new
@@ -1550,8 +1551,9 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 125 个"
             "可解析标量默认值）。数据/文档，不参与判定；阈值数值与算法未改动。"
             "机器校验：tools/check_calibration_registry.py。"
-            "CAL-1 证据准入：--strict-evidence（health）按 tools/calibration_evidence_manifest.json "
-            "基线只减不增放行 legacy，新/改阈值须 measured 或 derivation。"
+            "CAL-1 C4 证据准入（不依赖 C1）：--strict-evidence（health）按 "
+            "tools/calibration_evidence_manifest.json 基线只减不增放行 legacy，新/改阈值须 "
+            "measured 或 derivation。"
         ),
         "source_of_truth": {
             "thresholds": f"{THRESHOLD_SOURCE}::{THRESHOLD_SYMBOL}",
@@ -1728,7 +1730,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{OWNER_UNASSIGNED} {len(evidence_rules) - owners_assigned}；"
         f"`effective_date` 为登记生效日，阈值最初引入日期未考据"
         f"（`code_introduced_date={CODE_INTRODUCED_DATE}`）。")
-    add(f"- 证据准入（CAL-1，`tools/calibration_evidence_manifest.json`）：基线 444 条中 "
+    add(f"- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：基线 444 条中 "
         f"calibrated {status_counts.get('calibrated', 0)} / comment_only "
         f"{evidence_counts.get('comment_only', 0)} / uncalibrated "
         f"{status_counts.get('uncalibrated', 0)}；legacy 预算只减不增。新/改默认门必须 "
@@ -1740,7 +1742,9 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
     add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
         "budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/"
-        "admission_baseline.md` 迁移清单）；C1 真 GP5 holdout 未做（见同目录 `holdout_plan.md`）。")
+        "admission_baseline.md` 迁移清单）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；"
+        "`holdout_audit.py` 仅作遗留 split 覆盖/缺口观测，不是准入门/前置，不阻塞任何事项；旧 holdout "
+        "计划已归档 `docs/archive/review/holdout_plan.md`，不再生效）。")
     add("")
     add("## 2. 冻结口径")
     add("")
@@ -2071,7 +2075,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("```")
     add("")
     add("`check_calibration_registry.py` 退出码：0 通过（非 strict 模式缺 measured/owner/"
-        "selection 只 warn）；1 校验失败；2 环境/解析错误。`--strict-evidence` 是 C4 准入门："
+        "selection 只 warn）；1 校验失败；2 环境/解析错误。`--strict-evidence` 是 C4 证据准入门（与 C1 无关）："
         "基线（`tools/calibration_evidence_manifest.json`）内 default/unit 未变的 legacy 规则"
         "按只减不增预算放行；新/改规则必须 measured 分布或显式几何推导 + owner + "
         "selection_method；`comment_only`/`uncalibrated` 不得作为新默认门；unit=px 规则/豁免、"

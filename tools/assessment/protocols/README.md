@@ -186,11 +186,12 @@
   crop/shift/noise/contrast、kletka scale_140/contrast_p10/screenshot、old_man
   `tab_slide_notes`（shift_y/screenshot）、staff_gallery contrast_p10/jpeg_q50。LOO/sensitivity/
   ablation 未对全量重算（仍为 before/B6 版本）。
-- **holdout 无可用 accuracy truth**：`audit_truth` 在 P2-8 后一律 skipped；
+- **遗留 holdout split（`HOLDOUT_UNITS`，历史命名）无可用 accuracy truth**：`audit_truth` 在 P2-8 后一律 skipped；
   `da_shi_sui_xiong_kou` 的 `stitch_truth.json` 仍为旧 `V_row` 标注，但 manifest 已改为
   `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
   已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
-  audit 残差与扰动观测；C1 新增 GP5 holdout 尚缺。
+  audit 残差与扰动观测；C1 测试集尚未补齐真 GP5 单元（S 暂缺），这是测试集覆盖缺口，
+  不是其它事项的前置/阻塞（C1＝扩充测试集；旧 holdout 计划已归档，不再生效）。
 - **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind`（历史名）→ `ablation.json`
   `unavailable`，仅 da_shi 38 个 `notehead_score` 标记；B6 续跑（新 exe，4 dev 单元）后
   `ablation_b6.json` 已聚合 8 个 rule_id / 7346 attempts / 158 hits 与逐页观测。
@@ -198,7 +199,8 @@
   `not_declared`，B6-2 后 trace 带 `rule_budgets`（保留 8 条，observed_max，enforced=false）
   → `budget_status=declared`；`rest_ablation`（A0/A1 变体）仍 unavailable。未编造数字。
 - **DPI**：管线按像素处理（无 DPI 输入/用途），不另设 DPI 条件；由 `scale_*` 覆盖分辨率变化。
-- **OOD 新语料**（未见字体/换拍/新多小节版式）未执行（需 C1 新数据）；现有语料均 4/4 拍，
+- **OOD 新语料**（未见字体/换拍/新多小节版式）未执行（需补充测试单元/覆盖；C1 测试集扩充可承接，
+  但不是前置/阻塞）；现有语料均 4/4 拍，
   多小节休止已有 night_dancer 8 / old_man 8 / hanabi 16（baseline 实测）；换拍 0 覆盖。
 - C++ 重建/ctest、真实 VLM/网络、全量 assessment、holdout 真值重锚定均不在本任务范围。
 
@@ -218,9 +220,10 @@
    ablation_b6.json`（不要覆盖 before 的 `ablation.json`）。trace 若带
    `truth∈{tp,fp,fn}` + `accepted:bool` 才会计算 accept→reject 的 TP/FP/FN；B6 当前不带，
    因此 `not_computed`。聚合结果不会把缺失字段补 0。
-2. C1 新 GP5 holdout / 新 OOD 语料加入 `assessment/` 后，在 `pilot.py` 的 `--dev-units` /
-   `--holdout-units` 对应位置登记；holdout 用 `split_of` 自动分开；若 truth/模式变化，更新
-   `common.stitch_truth_status` 的可比性判定前先重新锚定 truth。
+2. C1 新增 GP5 测试单元 / 新 OOD 语料加入 `assessment/` 后，在 `pilot.py` 的 `--dev-units` /
+   `--holdout-units` 对应位置登记（`holdout` 仅为遗留 split 命名；是否参与调参不是门槛）；
+   `split_of` 自动分开；若 truth/模式变化，更新 `common.stitch_truth_status` 的可比性判定前
+   先重新锚定 truth。C1 仅扩充测试集，不设准入/前置，没有事项等待 C1。
 3. 若 C4 registry 提供 rule_id↔阈值→候选 score 的 dump 映射，可在 `sensitivity.py` 增加
    候选级重判（不改生产阈值）；当前仅门槛曲面是实测。
 
@@ -234,7 +237,9 @@ screenshot(0.70,q70)、dpi {150,200}（300dpi 基准模拟）。每个 cell 先�
 `--provider stub --stub-path tools/assessment/fixtures/stub/<class>`；不改原图/不调默认阈值。
 完整 records 只写 `build/tmp/`；单行摘要写
 `docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见同目录
-`multiscale_grid.md`。固定矩阵不是 C1 holdout（C1 缺口与采集规格见 `holdout_plan.md`）。
+`multiscale_grid.md`。固定矩阵是 C3 回归，不能据此宣称泛化；C1 只是扩充测试集（真实单元/
+GP5 truth/覆盖），不设准入门；旧 holdout 采集计划已归档到
+`docs/archive/review/holdout_plan.md`（不再生效）。
 
 ```powershell
 # 只打印固定计划（不跑 CLI）
@@ -250,6 +255,8 @@ screenshot(0.70,q70)、dpi {150,200}（300dpi 基准模拟）。每个 cell 先�
 identity/geometry 标记、生成确定性/原图不改、摘要聚合、`--plan-only`）。C3 的
 `CONDITIONS`/`perturbation_full.json` 口径不变（仍 20 条件）。
 
-另：`holdout_audit.py` 只读盘点 C1 真 GP5 holdout 就绪度（当前
-P=0/2 V=0/1 S=0/1、`satisfied=False`；`--strict` 预期 exit 1，暂不接入 health）；
-规格与验收见 `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`。
+另：`holdout_audit.py` 只读盘点 C1 测试集覆盖/缺口（遗留 `HOLDOUT_UNITS` split 命名）：
+当前 P=0/2 V=0/1 S=0/1（5 个真 GP5 truth 单元全在 dev：P4/V1；S 暂缺）、`satisfied=False`；
+`satisfied`/`--strict` 仅兼容保留、`--strict` 预期 exit 1，**不是准入门、不接入 health、
+不作任何事项的前置**。旧 holdout 采集/验收计划已归档到 `docs/archive/review/holdout_plan.md`，
+不再生效；C1＝扩充测试集，不阻塞任何事项。

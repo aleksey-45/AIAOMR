@@ -256,8 +256,8 @@ stderr: clang-tidy 7 次 analysis failed；7 个文件显示 "[error]" 但计 0 
 
 ## 9. 旧 review 结论复核
 
-- `docs/review/coupling_review.md:195-208` 称的拆分/耦合债**基本兑现**：`main.cpp` 仅 3 行；CLI 拆为 40 文件；`PurifyOptions.source_ids`、各层 `load_options`/`to_json` 已在；`recognition::dump`/`purify::dump` 死参数已删。但 §6“层边界无违规”的结论**当前不再成立**（P1-1/P1-3）；“common Review 段未外移、recognition/api.cpp 未拆”仍成立（common 276 行；recognition/api.cpp 约 284 行）。
-- `docs/review/m2_skeleton_review.md:83-85` 称“`configs/skeleton.toml` 尚未接线、S9 统一进配置”已解决（24 键接线，`check_config_defaults` 通过）；同文 navigation 无模板/仅 warning、`key_major` 恒 true 仍成立（`meta.cpp:318`、`marks/marks.hpp:39`）。`m3tab_review.md:98` 的“M2 遗留大文件拆分仍在清单”部分完成（printed/marks 已拆子文件），`meta.cpp`/`measure_signatures.cpp` 仍 420+ 行。
+- `docs/archive/review/coupling_review.md:195-208` 称的拆分/耦合债**基本兑现**：`main.cpp` 仅 3 行；CLI 拆为 40 文件；`PurifyOptions.source_ids`、各层 `load_options`/`to_json` 已在；`recognition::dump`/`purify::dump` 死参数已删。但 §6“层边界无违规”的结论**当前不再成立**（P1-1/P1-3）；“common Review 段未外移、recognition/api.cpp 未拆”仍成立（common 276 行；recognition/api.cpp 约 284 行）。
+- `docs/archive/review/m2_skeleton_review.md:83-85` 称“`configs/skeleton.toml` 尚未接线、S9 统一进配置”已解决（24 键接线，`check_config_defaults` 通过）；同文 navigation 无模板/仅 warning、`key_major` 恒 true 仍成立（`meta.cpp:318`、`marks/marks.hpp:39`）。`m3tab_review.md:98` 的“M2 遗留大文件拆分仍在清单”部分完成（printed/marks 已拆子文件），`meta.cpp`/`measure_signatures.cpp` 仍 420+ 行。
 - 旧 review 未列出、本次新发现：`cross_measure` 白名单越界、CLI 前向声明 `common::detail`、`stitch_domain` 配置失效、`staff.json` schema 注释漂移、退出码 3 未实现、`check_layers` 不扫 include/、config 双表。
 
 ## 10. 未覆盖范围

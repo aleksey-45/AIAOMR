@@ -1,6 +1,6 @@
 # writers 层只读审计（task-4）
 
-> 范围：`include/aiaomr/writers/api.hpp`、`src/writers/**`、writers 测试；联动核对 CLI writer 装配参数与 `skeleton/measure` 公共类型消费。生产代码约 2.6k 行（不含测试 1.45k 行）。方法：只读源码逐行回读；未构建、未跑 ctest/PyGuitarPro oracle/assessment、未发网络。行号以当前工作树为准，路径相对仓库根；旧审计对照 `docs/review/20261129writer_semantics_audit.md`、`docs/review/20261201stupid_code_audit.md`。
+> 范围：`include/aiaomr/writers/api.hpp`、`src/writers/**`、writers 测试；联动核对 CLI writer 装配参数与 `skeleton/measure` 公共类型消费。生产代码约 2.6k 行（不含测试 1.45k 行）。方法：只读源码逐行回读；未构建、未跑 ctest/PyGuitarPro oracle/assessment、未发网络。行号以当前工作树为准，路径相对仓库根；旧审计对照 `docs/archive/review/20261129writer_semantics_audit.md`、`docs/archive/review/20261201stupid_code_audit.md`。
 
 ## 1. ScoreDocument 装配链路（当前实现）
 

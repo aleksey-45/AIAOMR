@@ -407,7 +407,7 @@ struct StaffSymbolOptions {
         bool operator==(const Stems&) const = default;
     } stems;
 
-    // 横梁：从 stem 自由端向符头扫；单位 deg；见 docs/plan/20261122beams_plan.md。
+    // 横梁：从 stem 自由端向符头扫；单位 deg；见 docs/archive/plan/20261122beams_plan.md。
     struct Beams {
         double scan_max_deg{2.2};
         double lead_in_deg{0.2};
@@ -439,7 +439,7 @@ struct StaffSymbolOptions {
         bool operator==(const Beams&) const = default;
     } beams;
 
-    // 符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/plan/20261124flag_bay_plan.md。
+    // 符尾：从连通块真实墨迹提取，按白色空腔数拆钩；见 docs/archive/plan/20261124flag_bay_plan.md。
     struct Flags {
         double max_len_deg{4.0};
         double max_width_deg{1.5};

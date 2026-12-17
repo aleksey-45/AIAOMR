@@ -40,5 +40,5 @@ python tools/assessment/check_units.py
 
 `check_units.py` 的 `ready / dev-only / incomplete / invalid` 与迁移计划一致；`--strict` 会把
 `incomplete` 视为失败。人工审核图的输出位置与颜色规范见
-[docs/architecture/manual_review.md](../docs/architecture/manual_review.md) 和
-[docs/spec/manual_review_spec.md](../docs/spec/manual_review_spec.md)。
+[docs/spec/manual_review_spec.md](../docs/spec/manual_review_spec.md)；旧版人工审核设计见
+[docs/archive/architecture/manual_review.md](../docs/archive/architecture/manual_review.md)（历史资料，不作当前指令）。

@@ -110,7 +110,7 @@
 - `ReadOptions.enable_ai_review` 已从代码删除；outline §1.5 仍写它，属文档过时，不构成算法缺陷。
 - `audit` 的 `candidates`/`by_label`/`suppressed_by` 恒空与 `min_candidate_area_deg2`/`max_candidates` 是 task-80 主动移除后的兼容壳（`measure/api.hpp:362-373`、`audit_dump.cpp:56-75,167-194`）；属 deprecated 清理项，不是"漏实现"。
 - `staff_dump` schema 注释写 4、实现为 5（`measure/api.hpp:723` vs `staff_dump.cpp:212`）是文档漂移；`measure_spec.md` 关于 mute/跨小节 tie/附点休止"未接入"的表述已过时（以代码为准）。
-- 旧审计提到的 `src/writers/evidence/dump.cpp` 路径已不存在（现为 `src/writers/dump.cpp`）；`docs/review/20261205speed_audit.md` 的性能结论基于旧快照，需重测后再引用。
+- 旧审计提到的 `src/writers/evidence/dump.cpp` 路径已不存在（现为 `src/writers/dump.cpp`）；`docs/archive/review/20261205speed_audit.md` 的性能结论基于旧快照，需重测后再引用。
 
 ## 4. 魔数、特判与"盘根错节"地图
 

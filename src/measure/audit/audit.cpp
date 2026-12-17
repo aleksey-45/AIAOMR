@@ -2,7 +2,7 @@
 // v3 M5（task-80）：按用户决策只保留 mask/覆盖率统计，不再生成 uncovered candidate/site，
 // 也不再做候选形状复核与 label/排序；audit.json 不输出候选字段。
 //
-// mask 四通道（见 docs/plan/20261129mask_refine_plan.md §3）：
+// mask 四通道（见 docs/archive/plan/20261129mask_refine_plan.md §3）：
 //   hard_structure：谱线/TAB 弦线中心 ±1px、图像边界、已知 barline 窄条（必须 mask）；
 //   soft_structure：线宽带/符干/beam 邻域（只做降权，不删除像素）；
 //   symbol_shape  ：已检出符号的精确形状（符头椭圆/符干线段/beam quad/符尾中心线/休止字形/

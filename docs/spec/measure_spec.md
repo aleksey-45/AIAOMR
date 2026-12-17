@@ -1,7 +1,7 @@
 # measure 实现规范（measure spec，TAB-only 阶段）
 
 > 状态：Draft v0.2（2026-11-17）。范围调整：**先只做 TAB 读谱**；节奏（时值/Beat/小节自洽）
-> 暂停，等待重新设计（见 [measure_plan](../plan/20261117measure_plan.md) §11）。
+> 暂停，等待重新设计（见 [measure_plan](../archive/plan/20261117measure_plan.md) §11）。
 > 上级设计见 [outline.md §1.5](../architecture/outline.md)；本文是编码依据。
 
 ## 0. 范围
@@ -307,7 +307,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    梁边/噪声碎片），并沿用 measure 既有 dx/dy 窗口；**`head.dot_count`/`rest.dot_count` 是
    writers 的唯一附点来源**（writers 不再按 0.25/0.7deg 二次重算；staff_gallery 距离右缘约
    1.2–1.3deg 的真附点也保留）。紧贴小节线（≤5deg）且成列/离符头远的记号按转调 key signature
-   排除。见 `docs/plan/20261124accidental_dot_plan.md`。
+   排除。见 `docs/archive/plan/20261124accidental_dot_plan.md`。
    staff 侧滑音斜线：去纯谱线/符干/梁/尾框后按连通域直线拟合（angle 20–75°、线性残差、
    厚度/填充率），端点距符头 ≤3deg 才关联；先于 tie/slur 扫描，并把滑线墨迹从连音弧输入中
    抹掉，避免滑线与 slur 在符头处粘连导致弧的厚度/填充率误拒。输出 `staff.json cells[].slides`。
@@ -508,7 +508,7 @@ slur）；同音高判据为“两端同谱线（合法 `line_index` 0..4 且相
   **已删除的实现**（task-80 之前 v3 M1–M4）：残差 fragment 生成、局部二次复核 reason/score、
   label（structural/text_like/edge_clipped/known_unsupported/attachment）、site 聚合与
   候选截断、attachment/abstain 的候选解释、`residual_*` warning 明细。
-  计算口径（mask 精修版，task-34；见 `docs/plan/20261129mask_refine_plan.md`）：
+  计算口径（mask 精修版，task-34；见 `docs/archive/plan/20261129mask_refine_plan.md`）：
   `crop.image` Otsu+hysteresis 二值墨迹后分四通道 mask：
 
   | 通道 | 内容 | 语义 |
@@ -605,7 +605,7 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
   完全匹配、expected=0 要求 0 误报（old_man_and_sea 2/2），V 单元 truth 无滑音数据只记录。
 - truth/expected 的 notes 记录可选 `slides`（GP5 `NoteEffect.slides`，6 种 SlideType 名）与
   `hammer`（GP5 `NoteEffect.hammer`）；当前语料 old_man m32 2 条 slide、0 hammer。滑音斜线检测
-  见 `docs/plan/20261127connection_marks_plan.md`。
+  见 `docs/archive/plan/20261127connection_marks_plan.md`。
 - `tab_column_order_ok`（记录）：每格 truth 按 tick 分组 vs actual 按 `x_ratio` 列序列，完全相同的格数。
 - `fabrication`（门=0）：actual 非 tied 音不在 expected 新弹响集合内的数量。
 - `measure_coverage`（门=1.0）：非 abstain 显示格 / expected cells（空列休止格也算 covered）。
@@ -637,7 +637,7 @@ measure 层所有 JSON 的浮点字段统一在序列化边界量化到 **4 位�
    随机性）；落在邻域条的只接受与本格边界带 ±2px 相交的截断线，完全在邻域且离边界 >2px 的
    邻格内部滑线不接受（防邻格内部滑线误绑）。
    hammer/pull（H/P 字母）未接入；五线谱侧 tie/slur 弧与同系统跨小节补检已接入（§4 staff 子阶段），
-   见 `docs/plan/20261127connection_marks_plan.md`。
+   见 `docs/archive/plan/20261127connection_marks_plan.md`。
 6. 三连音/多声部等不影响 TAB 数字读取，只影响后续节奏层。
 
 ## 配置默认值（`configs/measure.toml`）

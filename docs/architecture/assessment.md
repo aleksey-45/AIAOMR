@@ -1,7 +1,7 @@
 # assessment — 测试单元与评分设计
 
 > 状态：Draft v0.1（2026-11-12）。上级架构见 [outline.md](outline.md) §1.7；迁移步骤见
-> [plan/assessment_migration.md](../plan/assessment_migration.md)。本文件定义 assessment 单元、脚本与评分流程。
+> [plan/assessment_migration.md](../archive/plan/assessment_migration.md)。本文件定义 assessment 单元、脚本与评分流程。
 
 ## 0. 目标
 
@@ -147,7 +147,7 @@ assessment/thresholds.toml                # 指标默认门
   `make_expected.py --freeze-measure` 才写。
 - schema 目前没有自动校验器（仓库不引入 jsonschema 依赖）：`check_units.py` 只校验必需键、
   `rows` 取值、images/truth 等可执行子集，`manifest.schema.json` 作为编辑/评审时的规范参考。
-- 早期一次性迁移脚本已删除，迁移记录见 `docs/plan/assessment_migration.md`。
+- 早期一次性迁移脚本已删除，迁移记录见 `docs/archive/plan/assessment_migration.md`。
 - 已删除（P2-6）：`parity_report.py` + `parity_report_lib/`（统一几何 M1 历史产物，`spec_constants`
   引用的 config 行/键已失效）、`normalize_artifacts.py`（与当前 report schema 脱节）、
   `run_cli_matrix.py`（仅 4 case、无入库 baseline；CLI 回归由 `aiaomr_cli_tests` 覆盖）、
@@ -419,7 +419,7 @@ C6 指标契约与报告模板（schema v2）：
 
 ## 4. 人工审核
 
-- 输出计划见 [manual_review.md](manual_review.md)，颜色/线型见
+- 输出计划见 [manual_review.md](../archive/architecture/manual_review.md)，颜色/线型见
   [spec/manual_review_spec.md](../spec/manual_review_spec.md)。
 - 每个单元至少保留一份可复现命令；`notes.md` 记录已知回归/争议样本。
 - `--dump` 导出原始中间图；`--review` 导出带标注的审核图（只给人看，不参与评分/golden）：
@@ -439,7 +439,15 @@ C6 指标契约与报告模板（schema v2）：
 - 缺 truth/图片的单元标 `incomplete`，**不得 skip 后当作通过**；release 前必须清零或列白名单。
 - 评分器自身要有测试：故意破坏候选必须被抓（类似旧版 selftest）。
 
-## 6. 统一 V/P audit+stitch 评估 harness 与 holdout（Phase 0）
+## 6. 统一 V/P audit+stitch 评估 harness 与 holdout（Phase 0；2026-11 历史记录）
+
+> **口径说明（2026-12-17）**：本节及 §6.5 的“holdout”是 2026-11 当时的 split/评估流程历史
+> 记录，**旧 holdout 流程与计划已废止并归档**（`docs/archive/review/holdout_plan.md`），不再
+> 作为当前规则或准入门。现口径：**C1＝扩充测试集**（增加真实单元、GP5 truth、测试覆盖）；
+> “是否参与调参”不是准入/纯度门槛，**没有事项依赖 C1 或等待 C1**；`HOLDOUT_UNITS`/
+> `holdout_audit.py` 只是遗留 split 与覆盖/缺口观测命名，`--strict` 不接入 health。下面历史
+> 数字、流程与“只跑一次/不调参”等表述按当时记录如实保留，不改写；C3 通过只作回归、不能
+> 冒充泛化，C4 `measured`、C3 OOD/LOO、删规则等各自按所需证据继续。
 
 背景：V 视频谱面与 P 扫描谱面内容高度相似，差异主要是渲染/截图/UI/分辨率；当前 audit/stitch
 阈值容易按个别 cell 调，导致“每加一首 V 就出问题”。本节定义**先可重复评估、再改算法**的
@@ -556,7 +564,8 @@ stitch（V row-mode）：truth/actual 都用 observation ID（frame,band）集�
 8 个 benign（4 UI / 4 结构）= 当前 audit precision ≈0.78，即约 1/5 候选是噪声；
 hanabi 0 候选但抽样发现 2 条可见弧未被 audit/staff 检出（V 视频 recall 缺口）；
 kletka scan 残差几乎全被解释（explained_coverage 0.997）。
-`--split dev` 是唯一可用于调参的集合；holdout 只出报告（见 6.5）。
+`--split dev` 是当时唯一可用于调参的集合；holdout 只出报告（见 6.5；当时口径，旧 holdout
+流程已废止，见 §6 顶部口径说明）。
 
 ### 6.4.1 audit v3 M1 复测（task-41：抑制规则改标签，不再删除候选）
 
@@ -581,7 +590,7 @@ da_shi 仍固定 holdout（只跑一次，不调参）。
   因为它们与“候选是否删除”解耦；变化的是 site 侧统计（site_rate/clipped_rate/by_label）。
 - `audit.json` 两跑逐字节一致；audit tests 5 cases/75 assertions 全过；kletka 0 候选、
   review 不变。M2/M3 将把 attachment/左缘/evidence pad 等剩余抑制规则继续标签化并做
-  truth 驱动的阈值标定（见 `docs/plan/20261129audit_v3_plan.md`）。
+  truth 驱动的阈值标定（见 `docs/archive/plan/20261129audit_v3_plan.md`）。
 
 ### 6.4.2 audit v3 M2 复测（task-43：L0 页面结构 + L1 evidence 联合解释）
 
@@ -800,7 +809,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - §6.4/§6.4.1/§6.4.5 M4/§6.4.7 的候选/site P/R 表为历史记录（P2-8 前的运行结果）。
 - 全量 assessment 由 Lead 统一跑复核。
 
-### 6.5 holdout 流程（unit-level）### 6.5 holdout 流程（unit-level）
+### 6.5 旧 holdout 流程（unit-level，历史记录，已废止）
 
 1. `eval_harness.HOLDOUT_UNITS` = `("da_shi_sui_xiong_kou", "stay_with_me", "yuai")` 三首；
    `DEV_UNITS` = `("kletka", "night_dancer", "old_man_and_sea", "staff_gallery", "hanabi", "parade")`；
@@ -1006,7 +1015,8 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   `kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy
   （清单逐条 owner/derivation/expiry=2027-06-30，uncalibrated）；`check_px_thresholds` 不做完整
   AST/数据流分析，内联几何谓词（如 `box.height <= N`、`gap <= N`）不在硬门候选内（靠迁移/评审与
-  `--strict` 证据字段约束）；C1 真 GP5 holdout 未做，C3 只作回归。
+  `--strict` 证据字段约束）；C1 测试集尚未补齐真 GP5 单元（S 暂缺；仅测试集扩充缺口，
+  不阻塞本项；旧 holdout 计划已归档），C3 只作回归。
 - 验证（2026-12-16，手工重链 probe：改动 TU 新 obj 优先于静态库 + 既有对象；before=HEAD 构建）：
   baseline 5 单元（kletka/night_dancer/old_man_and_sea/staff_gallery/hanabi，到 write）**5/5 逐字节
   identical**（仅 purify/report.json 计时键剥离），且 before 与 `wave24_run` 5/5 identical；C3 12 代表
@@ -1077,7 +1087,9 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   **448 passed / 5 skipped / 36 failed**，失败全部在 `tools/tests/test_calibration_registry.py`
   （删除 constexpr/行号变化导致的 C4 registry drift；本任务未碰 `tools/calibration*`，由
   root/CAL-1 `--build` 重建后复核）。
-- 未做/风险：C1 真 GP5 holdout 仍缺（C3/3 holdout 仅现有最小 truth）；C4 registry 需因删除
+- 未做/风险：C1 测试集尚未补齐真 GP5 单元（现有 3 个遗留 holdout split 单元仅 audit/stitch
+  最小 truth；S 暂缺）——测试集覆盖缺口，不影响已完成的消融/回归结论，也不是任何事项的
+  前置/阻塞；C4 registry 需因删除
   `kOffStaffInteriorInkMin`/行号变化重跑 `--build`（本任务未碰 `tools/calibration*`）；5 个 guard
   在矩阵 0 触发不等于永不触发；矩阵 C3 只跑 12 代表 + 4 条关键规则，未重跑 109 全量扰动。
 
@@ -1143,26 +1155,35 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   purify/report.json 的 before/after 记录。**生产净行数**（`src+include` 非测试）
   **+161/−348 = −187**（其中删 `rescue_ablation.hpp` −131；其余去分支/改名 −56）。
 
-## 7. C1 holdout 与多尺度网格（CAL-1，2026-12-17）
+## 7. C1 测试集扩充与多尺度网格（CAL-1，2026-12-17）
 
-### 7.1 C1 真 GP5 holdout 缺口
+### 7.1 C1 扩充测试集（覆盖现状与缺口）
 
-目标：独立于 dev/C3 的真 GP5 holdout **P≥2、V≥1、S≥1**，用于改变默认判定/删样本补丁前的
-泛化验收；C3 与多尺度网格只作 dev/回归。当前状态（`check_units.py`：ready=5 / dev-only=4）：
+**口径（2026-12-17 起）**：C1 就是**扩充测试集**——增加真实单元、GP5 truth 与测试覆盖；
+“是否参与调参”不是准入/纯度门槛。**没有事项依赖 C1 或等待 C1**：C4 `measured`、C3 OOD/LOO、
+删规则、P0-8/P0-16 等各自缺什么证据/数据就补什么，工程可继续；泛化结论只按实际证据范围
+表述，不把 C1 当准入门。旧 holdout 计划已移至 `docs/archive/review/holdout_plan.md`，不再
+生效；`HOLDOUT_UNITS`/`holdout_audit.py` 只是遗留 split 与覆盖/缺口观测命名，不是准入门，
+`--strict` 不接入 health、不作任何事项的前置。
+
+**CAL-1 当时审计事实（2026-12-17 快照，保留）**：`check_units.py`：ready=5 / dev-only=4：
 
 - 5 个 ready 单元全部在 `DEV_UNITS`：P/kletka、P/night_dancer、P/old_man_and_sea（局部 scope）、
-  P/staff_gallery（staff-only）、V/hanabi。
+  P/staff_gallery（staff-only）、V/hanabi（现有真 GP5 truth 单元 P4 / V1）。
 - `HOLDOUT_UNITS`（da_shi_sui_xiong_kou、stay_with_me、yuai）均为 V 且 `manifest.truth=null`、
   `eval_scope=recognition/purify+smoke`、无 `expected/measure.json`/staff truth：
   da_shi 仅 audit+stitch truth，stay_with_me/yuai 仅 audit truth；audit truth 在 P2-8 后不作
   准确率。`assessment/V/` 被 `.gitignore` 排除（`git ls-files` = 0）。
-- S 类暂无评估单元（`assessment/S/` 空）。因此 C1 计数 P 0/2、V 0/1、S 0/1；未伪造/未新增 truth。
-- 可重复审计：`tools/assessment/protocols/holdout_audit.py` 只读输出
+- S 类暂无评估单元（`assessment/S/` 空），**S 暂缺**。当时按旧参考线计数 P 0/2、V 0/1、S 0/1；
+  未伪造/未新增 truth。
+- 可重复观测：`tools/assessment/protocols/holdout_audit.py` 只读输出
   `P=0/2 V=0/1 S=0/1 satisfied=False deficit={'P': 2, 'V': 1, 'S': 1}`；`--strict` 当前
-  exit 1（未满足，暂不接入 health；采集冻结后接入）。
-- 采集/标注/双人核对/覆盖矩阵（来源、字体、DPI、换拍、多行不重叠）/验收与未做项见
-  `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`；本轮不改 `HOLDOUT_UNITS`、
-  不新增语料/truth、不跑真实 holdout 评估、不改默认阈值。
+  exit 1（**仅兼容保留，不是门禁、不接入 health、不作前置**；`satisfied` 字段也只作覆盖观测，
+  不是准入条件）。
+- 测试集扩充方向：补真实单元/GP5 truth（P/V/S 及未见来源/字体/换拍/多行等覆盖）；
+  `HOLDOUT_UNITS`/`holdout_audit.py` 的旧“holdout 采集/标注/双人核对/验收”计划文本已归档
+  `docs/archive/review/holdout_plan.md`（不再生效）。本轮不改 `HOLDOUT_UNITS`、
+  不新增语料/truth、不改默认阈值。
 
 ### 7.2 多尺度网格协议（固定、可重复、离线 stub）
 
@@ -1205,6 +1226,9 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
 不得作为新默认门；calibrated 不得回退，uncalibrated/comment_only/owner/selection/px/legacy
 预算超出即 fail。分层数字与迁移清单见 `.../calibration/admission_baseline.md`；迁移后
 `python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）。C4 仍不编造分布。
+**C4 证据准入只看规则自身证据（unit/measured 或 derivation + owner + selection_method），
+不依赖 C1、不要求 holdout 纯度；缺 measured/owner/selection 的 legacy 规则按迁移清单继续补
+即可，工程可继续。**
 
 ## 7.4 C3 最后残差：V ±2° raw-deskew-before-clean（task-82，2026-12-17）
 
@@ -1235,7 +1259,7 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
   p2×2.00 **.8916→1.0**（74→69，3→1 gate）；m2×0.70 **.5385→.9939**（71→69，5→2）；
   m2×1.40 **.5185→1.0**（67→69，7→0）；m2×2.00 **.9257→1.0**（63→69，4→1）。剩余 gate 均为
   rest 侧（m2×0.70 `rest_glyph_f1`/`rest_fabrication`；p2/m2×2.00 `rest_tab_clear`），非 TAB
-  内容门，未修、如实保留。da_shi ±2°（holdout 无 measure truth）：exit0；measures 172→197、
+  内容门，未修、如实保留。da_shi ±2°（遗留 split=holdout，无 measure truth）：exit0；measures 172→197、
   systems 43→48、audit unexplained p2 .1438→.1311 / m2 .1215→.1266（一升一降，无 truth 不
   作准确率结论）；×scale 0.7/1.4/2.0 measures 193–201（before 168–172）。
 - **回归**：baseline5 full dump+GP5 **5/5 逐字节相同**；C3 12 代表 **11/12 相同** + hanabi
@@ -1254,5 +1278,5 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
   重跑，见 §7.2：gate 8→6，余 kletka ±2°@0.70 2 格、hanabi σ15 3 格、hanabi m2×0.70 rest
   1 格；其余只跑上列相关条件与 before/after 对拍）；`rotate_to_level_in_place` 假设倾斜帧由
   整帧绕中心不扩边旋转产生（C3 语义/视频截图常态），角上内容可能被画布裁掉（内容在页内/
-  已被 clean 裁边时无影响）；C1 真 holdout 仍缺；
-  C3 通过仍只作回归、不宣称泛化。
+  已被 clean 裁边时无影响）；C1 测试集尚未补齐真 GP5 单元（S 暂缺）——仅测试集扩充缺口，
+  不阻塞本项，旧 holdout 计划已归档；C3 通过仍只作回归、不宣称泛化。

@@ -2,11 +2,17 @@
 
 从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-17（HEAD `3ed55ad`）。
 
+## 已完成（本轮）
+
+- 过时文档归档（已经完成）：旧计划、旧审计/评审、旧 Python v0 调研、旧 manual_review 计划、旧 C1 holdout 计划移入 `docs/archive/`；当前权威架构/规范/评估证据保留；`20261214` 主计划按约定原处保留。归档说明见 `docs/archive/README.md`。
+
+> **C1 口径（2026-12-17 用户确认）**：C1 就是**扩充测试集**（增加真实单元/GP5 truth/测试覆盖），不再要求“未参与调参的 holdout”，也**不作为任何事项的前置或准入门**；C3/C4/P0 等都不等待 C1。是否具备泛化证据只按实际测试覆盖表述。
+
 ## A
 
-### A6 — config 单源（小残余）
-- 现状：`spec_covered 52/53`；唯一剩余是 recognition `string_count` optional-hint skip（其余为显式豁免，`StaffSymbolOptions` 等有意保持 API 默认、不接 TOML）。
-- 未完成：该 optional hint 的覆盖/关闭；无其它 A6 行为项。
+### A6 — config 单源（已经完成）
+- 完成：`recognition_spec.md` 补 `recognition.toml` 默认值表，`string_count` 的 optional-hint 语义有 spec 覆盖；`spec_covered 53/53`（唯一 skip 仍是该 optional hint 的 struct 标量比较，行为由 recognition `config_test` 的 0/4..12/1..3 用例覆盖）。
+- 无其它 A6 行为项。
 
 ### A12 — 二级模块契约（残余）
 - 现状：measure 契约/依赖已收口（`MeasureInput`、strict-submodules 0 legacy）。
@@ -20,19 +26,20 @@
 
 ## C
 
-### C1 — 真实 GP5 holdout（未开始，缺数据）
-- 审计：**P=0/2、V=0/1、S=0/1，satisfied=False**。
-- 现有 5 个有 GP5 truth 的单元全在 dev；`HOLDOUT_UNITS`（da_shi/stay_with_me/yuai）只有 audit/stitch 观测，无完整 GP5/staff/expected truth；S 无评估单元；V 语料/truth 只在本地、不入库。
-- 需要：新的 P≥2、V≥1、S≥1 独立来源 + 完整 truth + 冻结 sha/许可；采集/标注规格见 `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`。
+### C1 — 扩充测试集（未开始，缺数据；S 暂缺）
+- 口径：C1 是增加真实测试单元与 GP5 truth/覆盖，不是 holdout 准入门；不阻塞其它任何事项（包括 C3、C4、规则删除、P0-8/P0-16）。
+- 现状：5 个有 GP5 truth 的单元（P4 + V1）已在测试集内；`HOLDOUT_UNITS`（da_shi/stay_with_me/yuai）只有 audit/stitch 观测，无完整 GP5/staff/expected truth；S 仍暂缺（无评估单元）；V 语料/truth 只在本地、不入库。
+- 未完成：补充新的真实 P/V/S 单元与完整 truth（优先补 S 与未见来源）；truth 来自权威 GP5/谱面或人工核对，不由流水线输出反推；来源/许可/核对记录如实登记。原 P≥2、V≥1、S≥1 只作覆盖率目标参考，不是门禁。
+- 覆盖观测：`tools/assessment/protocols/holdout_audit.py` 的 P=0/2、V=0/1、S=0/1 只作现有 split 的缺口记录；`--strict` 不接入 health，不作为任何事项的前置。
 
 ### C3 — LOO/扰动/OOD/消融/敏感性（部分完成）
 - 已完成：扰动协议、旧树 109 条件全量、rescue/check 消融、多尺度 core 66（V-M2 后 gate 8→6）。
-- 未完成：最终 exe 上 C3 109 全量未重跑；基于 C1 holdout 的 OOD/LOO 未做（C1 缺）；多尺度 full 156 未跑；holdout 上敏感性/消融未复核。
+- 未完成：最终 exe 上 C3 109 全量未重跑；现有/新增测试单元上的 OOD/LOO 未做（不依赖 C1）；多尺度 full 156 未跑；敏感性/消融未在扩充后的测试集上复核。
 
 ### C4 — 决策 trace + 阈值校准 registry（部分完成）
 - 已完成：444 条 registry、trace schema v2、`--strict-evidence` 入 health、px manifest（76 条，legacy 61）、evidence/manifest 基线。
 - 未完成：444 条中 **calibrated 2 / comment_only 22 / uncalibrated 420**；**442 条缺 measured**；`owner_unassigned 440`、`selection_method_unrecorded 440`；61 条 px legacy 存量；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
-- 需要：C1 独立数据 + 逐项 measured/derivation/owner/selection；不编造分布。
+- 需要：逐项 measured/derivation/owner/selection；可用现有测试/网格/新增单元的数据并记录来源与口径，不编造分布；不依赖 C1。
 
 > C2/C5/C6 已完成。
 
@@ -76,6 +83,6 @@
 - **多尺度 core**：66/66 exit0，仍有 6 gate failures：hanabi `m2×0.70` rest 2 门、kletka `±2°×0.70` 2 格、hanabi `noise σ15` 3 格；full 156 未跑。
 - **`stay_with_me`**：当前 exe 仍 `E_WRITE: measure 93 beat 5: 同拍同弦重复`（exit 2）；无 truth，未定位是数据约定还是产品问题。
 - **V-M2 残余**：`rotate_m2deg` 仍有 1 个 TAB 品数 FN（F1 .9980）；rest 侧门（`rest_tab_clear`/`rest_glyph_f1`/`rest_fabrication`）在部分 scale 残余。
-- **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 有 8 项 ruff 小风格未清；内联几何谓词无 AST 硬门。
+- **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff 小风格**已经完成**；内联几何谓词无 AST 硬门。
 - **测试**：两轮压缩后仍有 `test_staff_fixture` 497、`test_protocols.py` 910、`test_report_c6` 661、`test_check_layers` 543、`test_cli` 423 等未压；再压需牺牲唯一覆盖。
 - **组级删除/参数迁移**：尚未执行（参数事实见 `docs/spec/{purify,skeleton,measure}_parameters.md`；原清理分组计划已撤回）。

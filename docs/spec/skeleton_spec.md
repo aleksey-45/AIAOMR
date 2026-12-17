@@ -1,8 +1,8 @@
 # skeleton 实现规范（skeleton spec）
 
 > 状态：Draft v0.1（2026-11-17）。上级设计见 [architecture/outline.md](../architecture/outline.md) §1.4/§5；
-> 计划见 [plan/20261116skeleton_plan.md](../plan/20261116skeleton_plan.md) 与
-> [plan/20261117skeleton_s2_targets.md](../plan/20261117skeleton_s2_targets.md)（实测口径）。
+> 计划见 [plan/20261116skeleton_plan.md](../archive/plan/20261116skeleton_plan.md) 与
+> [plan/20261117skeleton_s2_targets.md](../archive/plan/20261117skeleton_s2_targets.md)（实测口径）。
 > 本文件记录**已实现**的契约、判据与已知边界，不是新架构。
 
 ## 0. 范围

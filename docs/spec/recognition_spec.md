@@ -1,9 +1,9 @@
 # recognition 实现规范（recognition spec）
 
 > 状态：Draft v0.2（2026-11-13）。上级设计见 [architecture/recognition.md](../architecture/recognition.md)；
-> 审核图见 [architecture/manual_review.md](../architecture/manual_review.md) 与
+> 审核图见 [architecture/manual_review.md](../archive/architecture/manual_review.md) 与
 > [manual_review_spec.md](manual_review_spec.md)；prompt 正文/版本规则见 [prompt_spec.md](prompt_spec.md)；
-> 实现任务见 [plan/recognition_plan.md](../plan/recognition_plan.md)。
+> 实现任务见 [plan/recognition_plan.md](../archive/plan/recognition_plan.md)。
 
 ## 0. 范围与 AI 边界
 
@@ -89,11 +89,18 @@ void dump(const ImageProfile&, int page, const DumpOptions&);       // 只写 pr
 - 配置校验（`src/recognition/config.cpp` 是键清单/类型唯一来源）：缺键回退默认值；未知键、坏类型、
   非 table 的 `[recognition]` 返回 `E_CONFIG_ERROR`，不静默回退。`stub_path` 只接受字符串，缺键
   留空（由 CLI 参数期再判 provider=stub 是否缺路径）；`string_count` 语义不变（0=自动，>=4 显式）。
+
+`recognition.toml` 的键默认值：
+
+| 键 | 默认值 | 说明 |
+|---|---|---|
+| `string_count` | 0 | optional hint：0=不设 `string_count_hint`；4..12 写入 hint；1..3 忽略（`load_options` 处理） |
+
 - spec 覆盖口径（`tools/check_config_defaults.py`）：`configs/recognition.toml` 的 6 个标量键
   （`max_side_px`/`max_pixels`/`min_side_px`/`jpeg_quality`/`timeout_ms`/`max_retries`）与
   `RecognizeOptions` 默认值、本文件代码块三方校验（6/6）；`string_count` 显式 skip——它映射
   `optional<int> string_count_hint`（缺省/0 不设 hint、>=4 才写入），没有结构体标量默认值可比，
-  不是遗漏。全仓 TOML 键覆盖 52/53，唯一 skip 即本键。
+  不是遗漏；上表补齐它的 spec 默认语义，因此 spec 覆盖 53/53，唯一 skip 仍为本键。
 
 ## 3. Provider、鉴权与请求
 

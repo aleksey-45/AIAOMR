@@ -1,6 +1,6 @@
 """expected/skeleton.json：骨架层冻结的语义期望（硬门）+ 真值交叉校验。
 
-设计约束（docs/plan/20261116skeleton_plan.md §6.2）：
+设计约束（docs/archive/plan/20261116skeleton_plan.md §6.2）：
 
 - 只存语义结构：每页 systems 数、每系统显示格数、printed 序列、P0 marks、
   `sum(multi_rest_count)`、meta(clef/key/time)、truth_scope、notes/reason；

@@ -33,8 +33,8 @@ test_tmp/
 docs/submission/
 AIAOMR_submission_20261130/
 
-# 旧 Python 版（v0）：只保留在本地作 oracle，不入库
-archive/
+# 旧 Python 版（v0）：只保留在本地作 oracle，不入库（仅根目录；docs/archive/ 是入库的过期文档）
+/archive/
 
 # V 类语料（视频截图，可能涉及著作权）：只在本地评估，不入库
 assessment/V/

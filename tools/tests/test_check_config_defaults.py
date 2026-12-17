@@ -98,13 +98,14 @@ def test_current_tree_full_spec_coverage_with_explicit_skip() -> None:
     proc = _run(TOOLS_DIR / "check_config_defaults.py", "--quiet")
     assert proc.returncode == 0, proc.stdout + proc.stderr
     out = proc.stdout
-    # 21/53 -> 52/53：skeleton 22 阈值与 measure 9 rests 键补上默认值表；余 1 为显式 skip。
+    # 21/53 -> 53/53：skeleton 22 阈值、measure 9 rests 与 recognition optional hint 补上默认值表；
+    # string_count 仍显式 skip 三方值比较（optional hint 无 struct 默认值，行为由 recognition config_test 覆盖）。
     assert (
         "skip recognition.toml string_count=0 (映射到 optional string_count_hint（无 struct 默认值）)"
         in out
     )
     assert (
-        "summary recognition.toml: checked=7 ok=6 drift=0 skip=1 uncovered=0 spec_covered=6/7"
+        "summary recognition.toml: checked=7 ok=6 drift=0 skip=1 uncovered=0 spec_covered=7/7"
         in out
     )
     assert (
@@ -116,7 +117,7 @@ def test_current_tree_full_spec_coverage_with_explicit_skip() -> None:
     )
     assert "summary measure.toml: checked=9 ok=9 drift=0 skip=0 uncovered=0 spec_covered=9/9" in out
     assert (
-        "summary total: configs=4 checked=53 ok=52 drift=0 skip=1 uncovered=0 spec_covered=52/53"
+        "summary total: configs=4 checked=53 ok=52 drift=0 skip=1 uncovered=0 spec_covered=53/53"
         in out
     )
     assert "summary exemptions: surfaces=8 fields=292" in out
@@ -211,7 +212,7 @@ def test_missing_spec_default_is_uncovered_failure(
     assert proc.returncode == 1, proc.stdout + proc.stderr
     assert f"UNCOVERED {config_name}:{key}:" in proc.stdout
     assert "uncovered=1" in proc.stdout
-    assert "spec_covered=51/53" in proc.stdout
+    assert "spec_covered=52/53" in proc.stdout
     assert "FAIL:" in proc.stderr
 
 

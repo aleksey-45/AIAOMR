@@ -1,6 +1,6 @@
 # AGENTS.md
 
-给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-16。
+给在本仓库工作的 AI agent（及人类协作者）的操作手册。约 12 KB；细节放 `docs/`。最近修订：2026-12-17。
 
 ## 0. 简介与必读
 
@@ -12,7 +12,7 @@ recognition → purify → skeleton → measure → writers
 
 每层一个目录、只暴露 public API；`cli/` 只编排；`common/` 只放值类型/基础工具。本期以 TAB 读谱为主，staff 子阶段读五线谱符号；AI 审核默认关闭；GP5 由 native C++ 子集编码器写出，PyGuitarPro 只作 dev oracle。
 
-必读：[outline.md](docs/architecture/outline.md)（架构权威）→ [module_contracts.md](docs/architecture/module_contracts.md)（二级模块/内部契约）→ [threshold_policy.md](docs/architecture/threshold_policy.md)（**阈值/px/例外/校准强制纪律**）→ [计划与附录](docs/plan/20261214_architecture_algorithm_plan.md) → [build.md](docs/build.md)、[coding_style.md](docs/architecture/coding_style.md)、`docs/spec/*_spec.md`。
+必读：[outline.md](docs/architecture/outline.md)（架构权威）→ [module_contracts.md](docs/architecture/module_contracts.md)（二级模块/内部契约）→ [threshold_policy.md](docs/architecture/threshold_policy.md)（**阈值/px/例外/校准强制纪律**）→ [历史计划](docs/plan/20261214_architecture_algorithm_plan.md)（只作历史，进度看 [remaining_items](docs/plan/20261217_remaining_items.md)）→ [build.md](docs/build.md)、[coding_style.md](docs/architecture/coding_style.md)、`docs/spec/*_spec.md`。
 
 当前默认：purify `detect_systems` 默认开，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删，无 `--no-detect-systems`（回滚 revert `4e56ae9`+`a88d9b8`）。`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 走单一 decision table；P/V/S 类画像在 purify，CLI 只传 class hint。不要按旧文档/旧记忆写接口。
 
@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；**V `rotate_m2deg` 已由 raw-deskew-before-clean 修到 F1 .998 / 69 measures / 0 gate fail**（V-M2；剩 1 FN）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`DE-RESCUE`/`CAL-1`/`V-M2`/`GRID-2` 与 TEST-COMPRESS 两轮已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；**多尺度 core 66 复跑 66/66 exit0、gate 8→6**，残余 6 格：hanabi m2@0.70 rest 2 门、kletka ±2°@0.70 2 格、hanabi noise σ15 3 格；full 156 未跑；测试第二轮去冗余 **−1,287 行**（含 tests/support；C++ 577 cases，pytest 482 passed）；下一步修多尺度残余/full 156/真实 holdout。
+- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`。**C1 现口径＝扩充测试集**（增加真实单元/GP5 truth/覆盖；不是 holdout/准入门，**没有事项依赖 C1**）：现有 5 个 GP5 truth 单元（P4/V1），da_shi/stay_with_me/yuai 无完整 truth，S 暂缺；`holdout_audit.py` 只作现有 split 覆盖缺口观测。`PX-1`/`DE-RESCUE`/`CAL-1`/`V-M2`/`GRID-2` 与 TEST-COMPRESS 两轮已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；**多尺度 core 66 复跑 66/66 exit0、gate 8→6**，残余 6 格：hanabi m2@0.70 rest 2 门、kletka ±2°@0.70 2 格、hanabi noise σ15 3 格；full 156 未跑；测试第二轮去冗余 **−1,287 行**（含 tests/support；C++ 577 cases，pytest 482 passed）；下一步修多尺度残余/full 156，并按需扩充测试集。
 
 ### 1.3 文档与工具
 
@@ -36,7 +36,8 @@ recognition → purify → skeleton → measure → writers
 - 检查：`tools/check_{layers,format,config_defaults,spec_counts,calibration_registry}.py`；`check_layers --strict-submodules`；C4 `--strict-evidence`。
 - 生成物/一次性数据只写 `build/tmp/`；C3/C4 结果 JSON 已单行化，**不要新增巨大 JSON 入库**，摘要/脚本优先。
 - 分层参数参考（描述性）：[`purify_parameters.md`](docs/spec/purify_parameters.md)、[`skeleton_parameters.md`](docs/spec/skeleton_parameters.md)、[`measure_parameters.md`](docs/spec/measure_parameters.md)（按功能组分章、逐参数列类型/默认值/单位/配置键/来源/说明）。
-- 未完成项（原编号抽取）：[`20261217_remaining_items.md`](docs/plan/20261217_remaining_items.md)（A/B/C/P2/P0 及未编号残余；主计划 `20261214_...` 保留不再维护）。
+- 未完成项（原编号抽取）：[`20261217_remaining_items.md`](docs/plan/20261217_remaining_items.md)（A/B/C/P2/P0 及未编号残余；主计划 `20261214_...` 保留不再维护）。**C1＝扩充测试集，不阻塞任何事项。**
+- 归档：`docs/archive/` 只放过期历史资料（旧 plan/旧 review/旧 survey/旧 manual_review 计划/旧 holdout 计划），不作当前指令；当前权威仍是 `docs/architecture/{outline,module_contracts,threshold_policy,assessment}.md`、`docs/spec/*_spec.md`、`docs/build.md`、`README.md`、本文件；`20261214` 主计划与 `20261214_audit_evidence` 保留。
 
 ## 2. 工作纪律
 
@@ -77,8 +78,8 @@ recognition → purify → skeleton → measure → writers
 完整规则见 [threshold_policy.md](docs/architecture/threshold_policy.md)。摘要：
 
 - **决策阈值禁用绝对 px/luma/chroma**：用 `deg`、页宽高比例、线距/系统高度、模板尺度、噪声底、相对对比；`px` 只限坐标/索引/连通性/插值/抗锯齿等机械量，命名 `*Px` 并注释为什么不参与判定；存量只减不增。
-- **禁止从当前失败样本取中值/常数**（如 `250px`）；新阈值须有尺度无关推导或 C4 `measured` 分布；C3 只作回归，C1 holdout 独立；补 scale/DPI/noise/contrast/rotate 网格。
-- **不新增散落例外检查/覆盖式判定**：进单一 decision table，带 `rule_id`/独立证据/预算/命中；零贡献合并删除；删有命中规则前先 disable-all 消融+替代+holdout；不为净删降低准确率。
+- **禁止从当前失败样本取中值/常数**（如 `250px`）；新阈值须有尺度无关推导或可复核的 C4 `measured` 分布；C3/dev 回归通过不能冒充泛化；C1 只是扩充测试集，不设准入门、不被任何事项依赖；按风险补 scale/DPI/noise/contrast/rotate 网格。
+- **不新增散落例外检查/覆盖式判定**：进单一 decision table，带 `rule_id`/独立证据/预算/命中；零贡献合并删除；删有命中规则前先 disable-all 消融+替代+足够测试/新单元证据；不为净删降低准确率。
 - **C4**：`unit`+`measured`/推导+owner+selection_method；`--strict-evidence` 为准入门；inventory 不得冒充 calibration。
 - **任务/报告必须列**：每个新增/修改阈值的 rule_id/值/单位/推导或分布/C4 状态/px 例外；验证覆盖与未验证项；生产净行数（`src+include` 非测试，`git diff --stat`）。
 
@@ -116,7 +117,7 @@ Python 3.10+，仅用于 `python/aiaomr_assess/`、assessment/测试工具；ruf
 
 ### 3.7 完成标准
 
-1. 验收项全部完成；测试红→绿；未做/未验证项明确列出；没越出写作用域；未改 archive/survey/outline（除非任务明确要求）。
+1. 验收项全部完成；测试红→绿；未做/未验证项明确列出；没越出写作用域；未改根目录 `archive/`、`outline.md`（除非任务明确要求；`docs/archive/` 只是过期文档归档）。
 2. `check_layers`（默认+strict）、`check_format`、`check_config_defaults`、`check_spec_counts`、`check_calibration_registry`（必要时重建）、`git diff --check` 通过；可 `--dump`，错误/弃权路径有测试。
 3. 报告含真实命令/输出、新增/修改阈值（§2.6）、C4 状态、px 例外、生产净行数、未做/风险；不留死代码/魔法数字/未标定新阈值；不以同一批 C3 通过宣称泛化。
 
@@ -124,4 +125,4 @@ Python 3.10+，仅用于 `python/aiaomr_assess/`、assessment/测试工具；ruf
 
 - **构建/测试**：`cmake --preset dev-ninja`；新测试/CMake 改动后 reconfigure（GLOB）；本机 VerifyGlobs 卡住时用 `build/tmp/audit/scripts/{gen_noglob.py,build_p1_parallel.py}`（本地脚本，不入库）；**不要并发构建**。C++ 测试 `build/ninja/src/{common,cli,measure,skeleton,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、`PATH` 含 `build/ninja/src/cli`；细节见 `docs/build.md`。
 - **门禁**：`ctest --test-dir build/ninja -L health --output-on-failure`（layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds 7 项；calibration 已带 `--strict-evidence`，违规必败）；`check_layers [--strict-submodules]`、`check_format`、`check_config_defaults`、`check_spec_counts`、`calibration_registry --build`→`check_calibration_registry.py --strict-evidence`、`check_px_thresholds.py --strict`、`git diff --check`。pytest：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests tools\tests tools\assessment\protocols\tests -q`。
-- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；V-M2 后 core 已复跑 gate 8→6，摘要 7.4KB；full 未跑）。C1：`holdout_audit.py` 当前 P0/V0/S0，先补真 GP5 truth 再谈 holdout。
+- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；V-M2 后 core 已复跑 gate 8→6，摘要 7.4KB；full 未跑）。C1/测试集：`holdout_audit.py` 只作现有 split 覆盖缺口观测（当前 P0/V0/S0，S 暂缺）；C1＝扩充测试集，不阻塞其它事项。

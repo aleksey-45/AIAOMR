@@ -1,5 +1,12 @@
 # C3 LOO / 扰动 OOD / 消融 / 敏感性 pilot 证据（2026-12-16）
 
+> **C1 口径（2026-12-17 起）**：C1＝**扩充测试集**（增加真实单元/GP5 truth/测试覆盖）；
+> “是否参与调参”不是准入/纯度门槛，**没有事项依赖 C1 或等待 C1**。旧 holdout 计划已移至
+> `docs/archive/review/holdout_plan.md`，不再生效；本文件中的 “holdout” 多为 C3 当时的遗留
+> split 命名与历史记录（`HOLDOUT_UNITS` 等），`holdout_audit.py` 只作现有 split 的覆盖/缺口
+> 观测，不是准入门（`--strict` 不接入 health、不作前置）。C3 通过只作回归、不能冒充泛化；
+> C4 证据、OOD/LOO、删规则等各自补齐所需证据，工程可继续。
+
 本目录是计划 C3 的**实测证据**（pilot + B6 / 全量扰动续跑；不是验收门）：脚本在
 [`tools/assessment/protocols/`](../../../../tools/assessment/protocols/README.md)，
 自动摘要见 [`pilot_summary.md`](pilot_summary.md)，机器结果见同目录 JSON。
@@ -53,7 +60,7 @@ after 的全量扰动续跑（109/109，当前 exe）见 §10。
 | LOO | baseline 全量（4 measure + 5 staff 单元；holdout audit 残差）；扰动稳健性/门槛选择用 52 records | holdout accuracy LOO（无可用 truth，见 §5）；hanabi 等未跑；old_man 条件数少于 kletka/night（11 vs 19 个扰动条件），不严格可比 |
 | 敏感性 | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10}：baseline 4 measure 单元 + 扰动 46 条有 measure dump 的记录；self-check 通过 | **算法关键阈值决策影响未测**（只做 11 个常量 ±5%/±10% 数值清单）；recognition/purify/writers 门未扫 |
 | 消融 | dump 探测：trace 文件/键、staff rescue evidence、`rest_ablation` 实际字符串（旧 exe 无 trace） | 旧 exe 的 rescue/规则 accept→reject、TP/FP/FN、每页预算未执行（见 §4）；B6 续跑后 attempts/hits/逐页已实测，TP/FP/FN 与预算仍不可得（见 §9） |
-| 其它 | 协议脚本自测 17 passed；`--finalize-partial` 从 52 条已完成 record 固化 JSON | C1 新 GP5 holdout、S 语料、未见字体/换拍 OOD、DPI 单独条件、全量 assessment、构建/ctest、真实 VLM/网络 |
+| 其它 | 协议脚本自测 17 passed；`--finalize-partial` 从 52 条已完成 record 固化 JSON | C1 测试集扩充（真 GP5 单元/覆盖）、S 语料、未见字体/换拍 OOD、DPI 单独条件、全量 assessment、构建/ctest、真实 VLM/网络 |
 
 ## 2. 实际执行命令（仓库根，`.venv`）
 
@@ -164,16 +171,17 @@ after 的全量扰动续跑（109/109，当前 exe）见 §10。
   rest rescue WZ）从源码读出的值及 ±5%/±10% 数值；dump 无候选级 score/decision，且 task-46
   禁止改生产阈值/重建，因此 `status=listed_not_measured`，决策影响为 `not_measured`。
 
-## 5. Holdout 最小 truth 的当前状态（重要）
+## 5. 遗留 holdout split 最小 truth 的当前状态（历史观察；旧口径已废止）
 
 - `audit_truth`（da_shi 37 标注、stay/yuai 各有）在 P2-8 后 harness **一律 skipped**
   （`audit_candidates_removed`）；只有当前 `audit.json.summary` 的残差可作观察量，不能算 accuracy。
 - `da_shi_sui_xiong_kou` 的 `truth/stitch_truth.json` 仍是旧 `V_row` 标注（expected_unique_rows=45），
   但当前 manifest 的 `stitch_domain="ordered_sequence"`（A1 后页序拼接）。harness 原始输出
   row P=1.0 / R=0.0667 / F1=0.125（1/15 关系命中）；`baseline.json.truth_assessment` 标
-  `comparable=false`。**这不是算法回归，也不能当准确率**；需要 C1/C2 重新锚定/补 holdout truth。
-- stay_with_me、yuai 无 stitch truth。→ 当前 C3 在 holdout 上**没有可用 accuracy 指标**；
-  新增 GP5 holdout（C1）仍缺，S 语料无单元。
+  `comparable=false`。**这不是算法回归，也不能当准确率**；需按当前模式重新锚定 truth；
+  C1 测试集扩充可补真 GP5 单元，但不阻塞其它事项。
+- stay_with_me、yuai 无 stitch truth。→ 当前 C3 在遗留 holdout split 上**没有可用 accuracy 指标**；
+  C1 测试集尚未补齐真 GP5 单元（S 暂缺）——这是测试集覆盖缺口，不阻塞 C3/C4 等其它事项。
 
 ## 6. 风险与局限
 
@@ -185,7 +193,7 @@ after 的全量扰动续跑（109/109，当前 exe）见 §10。
    truth；旋转/平移/扩边的填边用原图 border 中位色；扰动是近似，不等于真实手机/视频链路。
 4. 门槛敏感性只覆盖 `[measure]` 评估门，且被 1.0/0 门槛的触顶/零容差支配；算法阈值决策影响
    未测，**不可据此声称已排除过拟合**。消融未执行（见 §4）。
-5. 无可用 holdout accuracy truth（见 §5）；dev 全 1.0 使 baseline LOO 饱和、无区分力；
+5. 遗留 holdout split 无可用 accuracy truth（见 §5）；C1 仅扩充测试集、不构成前置；dev 全 1.0 使 baseline LOO 饱和、无区分力；
    扰动 LOO 条件不全且样本小（3 单元），仅作方向性证据，不能当验收。
 6. 输入为 `assessment/` 原图；原图 sha 前后核对未变（`transform.py` 断言 + baseline 记录）；
    未改 `assessment/thresholds.toml`（sha 一致）与任何生产代码。`build/tmp/c3/pilot/` 为生成物。
@@ -196,8 +204,9 @@ after 的全量扰动续跑（109/109，当前 exe）见 §10。
    后重跑 `pilot.py`；至少重跑 baseline + `ablation.py`，确认 trace/规则命中/预算与 accept→reject
    TP/FP/FN 有真实数字。→ 2026-12-16 已用新 exe 在 4 个 dev 单元完成 baseline+ablation 续跑（§9）；
    全量扰动续跑见 §10（109/109，after rotation/A6）；accept→reject TP/FP/FN 仍缺逐候选 truth。
-2. C1 新 GP5 holdout / OOD 新语料到位后：在 `pilot.py` 的 units 参数登记并按 split 分报；
-   da_shi stitch truth 需按当前模式重新锚定后再启用。
+2. C1 新增 GP5 测试单元 / OOD 新语料到位后：在 `pilot.py` 的 units 参数登记并按 split 分报
+   （C1 仅扩充测试集，不设准入/前置，不阻塞现有工作）；da_shi stitch truth 需按当前模式
+   重新锚定后再启用。
 3. 若要测算法阈值敏感性：需在实验构建中提供参数覆盖/候选 score+decision dump（不改默认值），
    再跑 ±5%/±10% 扫描；当前脚本已预留静态清单与口径。
 
@@ -344,8 +353,9 @@ B6 结果固定写 `ablation_b6.json`。
 
 ### 9.5 未覆盖 / 风险 / 仍缺数据
 
-1. **样本小**：只跑 4 个 dev 单元（3 个 P + hanabi V）；未跑 holdout（da_shi/stay/yuai）、C1 新
-   GP5 holdout、未跑扰动/OOD（含旋转崩溃是否仍存在未重测）；不能外推到未见字体/换拍/视频域。
+1. **样本小**：只跑 4 个 dev 单元（3 个 P + hanabi V）；未跑遗留 holdout split（da_shi/stay/yuai）；
+   C1 测试集尚未补齐真 GP5 单元（S 暂缺）；未跑扰动/OOD（含旋转崩溃是否仍存在未重测）；
+   不能外推到未见字体/换拍/视频域。
 2. **无逐候选 labels**：不能算 accept→reject 的 TP/FP/FN、rescue 的精确率/召回率或“删掉某规则
    会漏多少”；0 命中不等于无贡献（52 条 passed 未保留、且可能被其它候选覆盖）。需要独立
    逐候选 correctness 标签（如 truth 头/休止符与 trace candidate 的匹配或人工标注）+ 预算声明，
@@ -562,27 +572,32 @@ partial 不丢已完成的 record）：
    digest 与 baseline 对拍，未做全量二跑；无多 seed 分布（噪声每条件固定一个 seed）。
 5. **LOO/sensitivity 未对全量重算**：`loo.json`/`sensitivity.json` 仍是 before 52-record 版本；
    `ablation_b6.json` 仍是 4 单元 baseline；本轮只更新扰动，不重算 LOO/敏感性/消融。
-6. holdout 无 accuracy truth（C1 新 GP5 holdout 仍缺）；da_shi 仅残差/行数观测；
+6. 遗留 holdout split 无 accuracy truth（C1 测试集尚未补齐真 GP5 单元，S 暂缺；测试集覆盖
+   缺口，不阻塞其它事项）；da_shi 仅残差/行数观测；
    S 语料、未见字体、换拍、DPI、真实手机/视频链路未覆盖。V/旋转/裁切用原图 border 中位色填边，
    几何条件不评像素坐标 staff truth。
 7. `git dirty=true` 含其它 agent WIP（A5/A6-2/A2 等），**未编入当前 exe**；实测身份以 exe sha
    `d0f91591…` 为准，重建后需重跑才能代表新工作树。`build/tmp/c3/full/` 为生成物，不入库。
 
-## CAL-1（2026-12-17）：证据准入 / C1 holdout 规格 / 多尺度网格
+## CAL-1（2026-12-17）：C4 证据准入 / C1 测试集覆盖 / 多尺度网格
 
 - **C4 证据准入**：`admission_baseline.md`（分层数字与迁移清单）+ `tools/calibration_evidence_manifest.json`
   + `python tools/calibration_evidence.py`；`check_calibration_registry.py --strict-evidence`
   已接入 `health_calibration_registry`（`cmake/Health.cmake`）。当前 444 规则：calibrated 2 /
   comment_only 22 / uncalibrated 420；owner assigned 4 / unassigned 440；px 规则 16 + px 豁免 4
-  + px 清单 legacy 61。不编造分布；442 条 legacy 仍未标定。
-- **C1 真 GP5 holdout**：`holdout_plan.md` — 现状 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在
-  dev；`HOLDOUT_UNITS` 的 da_shi/stay_with_me/yuai `truth=null`，仅 audit/stitch truth；S 无单元）；
-  来源/字体/DPI/换拍/多行不重叠/双人核对/验收与未做项。未新增/伪造 truth、未改 `HOLDOUT_UNITS`。
-  可重复审计：`tools/assessment/protocols/holdout_audit.py`（当前 `satisfied=False`；
-  `--strict` 预期 exit 1，未接 health）。
+  + px 清单 legacy 61。不编造分布；442 条 legacy 仍未标定。**C4 证据准入只看规则自身证据
+  （unit/measured 或 derivation + owner + selection_method），不依赖 C1、不要求 holdout 纯度；
+  缺证据按迁移清单继续补即可。**
+- **C1 测试集扩充（原 holdout 口径已废止）**：现状覆盖观察 P 0/2、V 0/1、S 0/1（5 个 GP5 truth
+  单元全在 dev：P4/V1；`HOLDOUT_UNITS` 的 da_shi/stay_with_me/yuai `truth=null`，仅
+  audit/stitch truth；S 暂缺）。旧采集/标注/验收计划已归档
+  `docs/archive/review/holdout_plan.md`，不再生效；`HOLDOUT_UNITS`/`holdout_audit.py` 只作
+  遗留 split 与覆盖/缺口观测，`satisfied`/`--strict` 仅兼容保留（预期 exit 1，不接入 health、
+  不作前置）。**C1 不阻塞任何事项**；未新增/伪造 truth、未改 `HOLDOUT_UNITS`。
 - **多尺度网格**：`multiscale_grid.md`（协议/结果/失败项）与 `multiscale_grid.json`（单行摘要）；
   脚本 `tools/assessment/protocols/multiscale_grid.py`（core 66 / full 156 runs，离线 stub，
-  结果 records 在 `build/tmp/calibration/multiscale/`）。仍只是 C3 回归，不是 C1 泛化；未调默认阈值。
+  结果 records 在 `build/tmp/calibration/multiscale/`）。仍只是 C3 回归，不能据此宣称泛化
+  （C1 仅扩充测试集，不构成前置/准入）；未调默认阈值。
   **V-M2 后重跑（GRID-2，exe `fea5e92f…` / HEAD `ecaa779`）**：core 66/66 exit 0、crashes 0、
   gate_failures **8→6**；hanabi rotate −2° 三格 F1 .5385/.5155/.5185→**.9939/.9980/1.0**
   （1.00/1.40 pass；0.70 仅余 rest_glyph_f1/rest_fabrication）；残余 kletka ±2°@0.70（2 格）、

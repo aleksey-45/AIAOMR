@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""C1 holdout 就绪度审计（CAL-1）：只读盘点真 GP5 truth 的 holdout，不伪造 truth。
+"""C1 测试集覆盖/缺口观察（原名 holdout 就绪度审计，CAL-1）：只读盘点现有 split 与真 GP5 truth，不伪造 truth。
 
-目标（threshold_policy §3）：独立于 dev/C3 的真 GP5 holdout **P≥2、V≥1、S≥1**。
+口径（2026-12-17 起）：C1＝**扩充测试集**（增加真实单元、GP5 truth、测试覆盖），不是准入门，
+不阻塞任何事项；是否参与调参也不是准入/纯度门槛。`HOLDOUT_UNITS` 只是遗留 split 命名，
+`holdout_audit.py` 只作现有 split 的覆盖/缺口观测，不是 C1 准入门。`satisfied` 字段与
+`--strict` 仅作为兼容/观察保留，不是门禁、不接入 health、不被任何事项依赖。
+
+参考计数（P≥2、V≥1、S≥1）仅作覆盖观察的参考线，不是验收条件。
 当前仓库：`HOLDOUT_UNITS` 的 da_shi/stay_with_me/yuai 都是 `manifest.truth=null`，
 只有 audit/stitch truth（da_shi 两者、stay/yuai 仅 audit）；5 个 GP5 truth 单元全在
-`DEV_UNITS`；S 类无评估单元 → 本审计应报 `satisfied=false`（P 0/2、V 0/1、S 0/1）。
+`DEV_UNITS`；S 类无评估单元 → 覆盖观察为 P 0/2、V 0/1、S 0/1（`satisfied=false`）。
 
 只读 `assessment/<P|V|S>/<id>/manifest.json` 与 truth 文件魔数；不跑 CLI、不评估、不写文件。
-`--strict`：未满足 C1 计数时 exit 1（当前会红，**暂不接入 health**；待 holdout 采集/冻结后
-再接入，见 `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`）。
+`--strict`：仅当参考计数未满足时 exit 1（兼容保留，**不是门禁**；旧 holdout 采集计划已归档到
+`docs/archive/review/holdout_plan.md`，不再生效）。
 
 用法：
     .\\.venv\\Scripts\\python.exe tools/assessment/protocols/holdout_audit.py
@@ -83,7 +88,7 @@ def scan_holdout(
     holdout_units: tuple[str, ...] | list[str] | None = None,
     dev_units: tuple[str, ...] | list[str] | None = None,
 ) -> dict[str, Any]:
-    """只读扫描：返回各 class 的 C1 计数、缺口与逐单元真值状态。"""
+    """只读扫描：返回各 class 的 C1 测试集覆盖参考计数、缺口与逐单元真值状态（仅观察）。"""
     root = Path(root)
     holdout_set = set(holdout_units if holdout_units is not None else HOLDOUT_UNITS)
     dev_set = set(dev_units if dev_units is not None else DEV_UNITS)
@@ -117,7 +122,9 @@ def scan_holdout(
     holdout_only = [item for item in units if item["split"] == "holdout"]
     return {
         "schema_version": 1,
-        "kind": "c1_holdout_readiness",
+        "kind": "c1_testset_coverage",
+        "observation_only": True,
+        "gate": False,
         "requirements": dict(REQUIRED),
         "counts": counts,
         "deficit": deficit,
@@ -141,9 +148,10 @@ def scan_holdout(
         ],
         "units": units,
         "note": (
-            "C1 计数只看 split=holdout 且真 GP5 truth（.gp5 魔数通过）的单元；audit/stitch truth "
-            "不算准确率。当前 holdout 仅 audit/stitch 最小 truth；S 无单元。未满足时不得声称"
-            "已解决泛化，也不得把 dev/C3 通过当 holdout。"
+            "这只是 C1 测试集覆盖/缺口观察（legacy split=holdout 且真 GP5 truth 的单元计数；"
+            "audit/stitch truth 不算准确率），不是准入门；当前 legacy holdout split 仅 audit/stitch "
+            "最小 truth，S 暂缺。`satisfied`/`--strict` 仅兼容保留，不接入 health、不作为任何事项"
+            "的前置；C1＝扩充测试集（真实单元/GP5 truth/覆盖），不阻塞任何事项。"
         ),
     }
 
@@ -152,7 +160,7 @@ def _issues(unit_id: str, split: str, truth: dict[str, Any], has_gp5: bool) -> l
     issues: list[str] = []
     if split == "holdout":
         if not truth["declared"]:
-            issues.append("manifest.truth=null（holdout 无真 GP5 truth）")
+            issues.append("manifest.truth=null（legacy split=holdout 无真 GP5 truth）")
         elif not has_gp5:
             issues.append("truth 声明非有效 .gp5（缺文件/非 gp5/魔数失败）")
         if not truth["staff_truth"]:
@@ -168,12 +176,13 @@ def render_text(result: dict[str, Any]) -> str:
     counts = result["counts"]
     deficit = result["deficit"]
     lines = [
-        "C1 holdout readiness: "
+        "C1 test-set coverage/gap observation (legacy split=holdout; NOT a gate): "
         + " ".join(f"{cls}={counts[cls]}/{REQUIRED[cls]}" for cls in CLASSES)
-        + f" satisfied={result['satisfied']} deficit={deficit}",
+        + f" satisfied={result['satisfied']} deficit={deficit} (satisfied is a legacy "
+        "compatibility field, not an admission condition)",
     ]
     if result["holdout_units"]:
-        lines.append("HOLDOUT_UNITS truth status:")
+        lines.append("HOLDOUT_UNITS (legacy split name) truth status:")
         for item in result["holdout_units"]:
             flags = ",".join(
                 name for name in ("audit_truth", "stitch_truth", "staff_truth", "expected_measure")
@@ -186,15 +195,19 @@ def render_text(result: dict[str, Any]) -> str:
     else:
         lines.append("HOLDOUT_UNITS: (none)")
     lines.append(
-        "dev GP5 truth units (cannot serve as holdout): "
+        "dev GP5 truth units (split=dev; not counted in legacy holdout split): "
         + (", ".join(result["dev_gp5_units"]) or "none")
     )
     for cls in CLASSES:
         if deficit[cls]:
-            lines.append(f"  deficit {cls}: need {deficit[cls]} more true-GP5 holdout unit(s)")
+            lines.append(
+                f"  coverage gap {cls}: {deficit[cls]} more true-GP5 test unit(s) to reach "
+                f"reference {REQUIRED[cls]} (observation only, not a requirement)"
+            )
     lines.append(
-        "note: audit/stitch truth 不算准确率；C1 未满足 → C3/多尺度网格只作回归；"
-        "规格见 holdout_plan.md；当前 --strict 预期 exit 1，不接入 health。"
+        "note: 以上只是 C1 测试集覆盖/缺口观察；audit/stitch truth 不算准确率。旧 holdout 计划已归档 "
+        "docs/archive/review/holdout_plan.md，不再生效；C1＝扩充测试集，不设准入门、不阻塞任何事项。"
+        "当前 --strict 预期 exit 1，仅兼容保留，不接入 health。"
     )
     return "\n".join(lines)
 
@@ -202,11 +215,14 @@ def render_text(result: dict[str, Any]) -> str:
 def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="C1 holdout readiness audit (read-only)")
+    parser = argparse.ArgumentParser(
+        description="C1 test-set coverage/gap observation (read-only; not a gate)"
+    )
     parser.add_argument("--root", default=str(ROOT))
     parser.add_argument("--json", action="store_true", help="print single-line JSON")
     parser.add_argument("--strict", action="store_true",
-                        help="exit 1 when C1 requirements (P>=2,V>=1,S>=1) are not met")
+                        help="compatibility only: exit 1 when reference coverage counts "
+                             "(P>=2,V>=1,S>=1) are not met; NOT a gate and not wired into health")
     args = parser.parse_args(argv)
     try:
         result = scan_holdout(Path(args.root))
