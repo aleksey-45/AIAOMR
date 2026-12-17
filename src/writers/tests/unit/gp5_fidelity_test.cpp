@@ -7,10 +7,13 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
+
+using aiaomr::test_support::has_lossy_code;
 
 namespace {
 
@@ -49,15 +52,6 @@ writers::ScoreDocument short_measure_document() {
 
 fs::path output_path(const std::string& name) { return fs::current_path() / name; }
 
-bool has_lossy(const writers::WriteResult& result, const std::string& code) {
-    for (const writers::LossyReason& reason : result.lossy_reasons) {
-        if (reason.code == code) {
-            return true;
-        }
-    }
-    return false;
-}
-
 }  // namespace
 
 TEST_CASE("writers: 时值合计与拍号不符标 lossy", "[writers][gp5][lossy]") {
@@ -66,8 +60,8 @@ TEST_CASE("writers: 时值合计与拍号不符标 lossy", "[writers][gp5][lossy
     const auto result = writers::write_gp5(document, path);
     REQUIRE(result.ok());
     CHECK(result.value().lossy);
-    CHECK(has_lossy(result.value(), "duration_sum_mismatch"));
-    CHECK_FALSE(has_lossy(result.value(), "empty_measure"));
+    CHECK(has_lossy_code(result.value(), "duration_sum_mismatch"));
+    CHECK_FALSE(has_lossy_code(result.value(), "empty_measure"));
 
     std::error_code error;
     fs::remove(path, error);

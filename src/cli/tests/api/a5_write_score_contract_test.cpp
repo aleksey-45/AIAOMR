@@ -11,6 +11,7 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "io.hpp"
 #include "pipeline/write_stage.hpp"
 #include "writers.hpp"
 
@@ -20,45 +21,16 @@ namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::has_lossy_code;
 using aiaomr::test_support::make_crop;
 using aiaomr::test_support::make_measures;
 using aiaomr::test_support::make_metadata;
 using aiaomr::test_support::make_skeleton;
+using aiaomr::test_support::read_bytes;
+using aiaomr::test_support::same_lossy_reasons;
+using aiaomr::test_support::ScratchDir;
 
 namespace {
-
-fs::path scratch_dir(const std::string& name) {
-    const fs::path dir = fs::current_path() / ("cli_a5_write_score_" + name);
-    std::error_code error;
-    fs::remove_all(dir, error);
-    fs::create_directories(dir, error);
-    return dir;
-}
-
-std::vector<std::uint8_t> read_bytes(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file),
-                                     std::istreambuf_iterator<char>());
-}
-
-bool has_code(const std::vector<writers::LossyReason>& reasons, const std::string& code) {
-    for (const writers::LossyReason& reason : reasons) {
-        if (reason.code == code) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void check_reasons_equal(const std::vector<writers::LossyReason>& actual,
-                         const std::vector<writers::LossyReason>& expected) {
-    REQUIRE(actual.size() == expected.size());
-    for (std::size_t index = 0; index < expected.size(); ++index) {
-        INFO("lossy reason index " << index);
-        CHECK(actual[index].code == expected[index].code);
-        CHECK(actual[index].message == expected[index].message);
-    }
-}
 
 skeleton::SkeletonResult navigation_skeleton() {
     skeleton::SkeletonResult skeleton = make_skeleton(4);
@@ -72,7 +44,7 @@ skeleton::SkeletonResult navigation_skeleton() {
 
 TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层双侧有损）",
           "[cli][write_stage][a5]") {
-    const fs::path dir = scratch_dir("both_sides");
+    ScratchDir dir("cli_a5_write_score_both_sides");
     const skeleton::SkeletonResult skeleton = navigation_skeleton();
     const measure::MeasureResult measures = make_measures({1, 2});
     const writers::WriterMetadata metadata = make_metadata("stub");
@@ -88,7 +60,7 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     const writers::WriteResult& api_written = direct.value().write;
     CHECK(cli_written.lossy);
     CHECK(api_written.lossy);
-    check_reasons_equal(cli_written.lossy_reasons, api_written.lossy_reasons);
+    CHECK(same_lossy_reasons(cli_written.lossy_reasons, api_written.lossy_reasons));
     CHECK(cli_written.warnings == api_written.warnings);
     CHECK(cli_written.bytes == api_written.bytes);
     CHECK(cli_written.measures == api_written.measures);
@@ -97,7 +69,7 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     // 装配 lossy 必须排在写层 lossy 之前（与改前 CLI 合并顺序一致）。
     REQUIRE(cli_written.lossy_reasons.size() >= 2);
     CHECK(cli_written.lossy_reasons.front().code == "navigation_dropped");
-    CHECK(has_code(cli_written.lossy_reasons, "empty_measure"));
+    CHECK(has_lossy_code(cli_written.lossy_reasons, "empty_measure"));
     CHECK(common::write_json_string(writers::to_json(cli_staged.value().layout.document), true) ==
           common::write_json_string(writers::to_json(direct.value().layout.document), true));
 
@@ -117,13 +89,11 @@ TEST_CASE("A5: CLI 与直接 API 的合并 lossy/strict 一致（装配 + 写层
     CHECK_FALSE(fs::exists(cli_out));
     CHECK_FALSE(fs::exists(api_out));
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("A5: CLI 与直接 API 的写层 lossy/strict 一致（abstain 空小节）",
           "[cli][write_stage][a5][strict]") {
-    const fs::path dir = scratch_dir("write_layer");
+    ScratchDir dir("cli_a5_write_score_write_layer");
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1)};
     measure::MeasureResult measures = make_measures({1});
@@ -141,11 +111,11 @@ TEST_CASE("A5: CLI 与直接 API 的写层 lossy/strict 一致（abstain 空小�
     const writers::WriteResult& api_written = direct.value().write;
     CHECK(cli_staged.value().layout.lossy_reasons.empty());
     CHECK(cli_written.lossy);
-    check_reasons_equal(cli_written.lossy_reasons, api_written.lossy_reasons);
+    CHECK(same_lossy_reasons(cli_written.lossy_reasons, api_written.lossy_reasons));
     CHECK(cli_written.warnings == api_written.warnings);
     CHECK(cli_written.bytes == api_written.bytes);
     CHECK(read_bytes(cli_out) == read_bytes(api_out));
-    CHECK(has_code(cli_written.lossy_reasons, "empty_measure"));
+    CHECK(has_lossy_code(cli_written.lossy_reasons, "empty_measure"));
 
     fs::remove(cli_out);
     fs::remove(api_out);
@@ -162,6 +132,4 @@ TEST_CASE("A5: CLI 与直接 API 的写层 lossy/strict 一致（abstain 空小�
     CHECK_FALSE(fs::exists(cli_out));
     CHECK_FALSE(fs::exists(api_out));
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }

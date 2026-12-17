@@ -19,6 +19,8 @@ namespace skeleton = aiaomr::skeleton;
 namespace purify = aiaomr::purify;
 namespace common = aiaomr::common;
 
+using aiaomr::test_support::result_has_warning;
+
 namespace {
 
 constexpr uint8_t kPaper = 255;
@@ -103,10 +105,6 @@ purify::PurifiedPage make_page(int index, bool with_systems, bool offset_lines =
     return page;
 }
 
-bool has_warning(const skeleton::SkeletonResult& result, std::string_view code) {
-    return aiaomr::test_support::result_has_warning(result, code);
-}
-
 std::vector<std::string> warning_messages(const skeleton::SkeletonResult& result,
                                           std::string_view code) {
     std::vector<std::string> messages;
@@ -147,9 +145,9 @@ TEST_CASE("skeleton: 消费 purify systems（band/rows/from_purify 与输入一�
     CHECK_FALSE(layout.deg_estimated);
     CHECK(layout.merged_from.empty());
     CHECK(layout.merge_confidence == Catch::Approx(1.0));
-    CHECK_FALSE(has_warning(result.value(), "skeleton_systems_missing"));
-    CHECK_FALSE(has_warning(result.value(), "skeleton_legacy_system_detect"));
-    CHECK_FALSE(has_warning(result.value(), "layout_conflict"));
+    CHECK_FALSE(result_has_warning(result.value(), "skeleton_systems_missing"));
+    CHECK_FALSE(result_has_warning(result.value(), "skeleton_legacy_system_detect"));
+    CHECK_FALSE(result_has_warning(result.value(), "layout_conflict"));
 }
 
 TEST_CASE("skeleton: layout_rows 与 purify rows 冲突时记 layout_conflict 并以 purify 为准",
@@ -160,7 +158,7 @@ TEST_CASE("skeleton: layout_rows 与 purify rows 冲突时记 layout_conflict �
     options.layout_rows = {skeleton::RowKind::kTab, skeleton::RowKind::kStaff}; // 故意反序
     const auto result = skeleton::build_skeleton(set, options);
     REQUIRE(result.ok());
-    CHECK(has_warning(result.value(), "layout_conflict"));
+    CHECK(result_has_warning(result.value(), "layout_conflict"));
     REQUIRE(result.value().meta.systems.size() == 1);
     const auto& rows = result.value().meta.systems.front().rows;
     REQUIRE(rows.size() == 2);
@@ -199,7 +197,7 @@ TEST_CASE("skeleton: 混合页只跳过缺 systems 的页并显式 warning（不
     REQUIRE(missing.size() == 1);
     CHECK(missing.front().find("page 1") != std::string::npos);
     CHECK(missing.front().find("page skipped") != std::string::npos);
-    CHECK_FALSE(has_warning(mixed_result.value(), "skeleton_legacy_system_detect"));
+    CHECK_FALSE(result_has_warning(mixed_result.value(), "skeleton_legacy_system_detect"));
 
     // 只有缺 systems 的页时没有可产出的 system：warning 进 Error 消息，不静默。
     purify::PurifiedSet empty;

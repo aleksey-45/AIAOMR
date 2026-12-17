@@ -1,20 +1,18 @@
-// 符头扩展检查回归：实心符头与符尾/连音弧粘连时模板 NCC 掉到 0.72 以下、全音符环 NCC 只有
-// 0.45 左右，旧实现会整行/整格漏掉（da_shi V 行模式页 cell18/96/25/52/53）。这里用合成
-// 五线带回归“粘连实心头仍能检出、全音符环仍能检出”，并守住休止钩不会被误判成符头。
+// 符头扫描/扩展检查 e2e 回归：实心符头与符尾/连音弧粘连时模板 NCC 掉到 0.72 以下、全音符环
+// NCC 只有 0.45 左右，旧实现会整行/整格漏掉（da_shi V 行模式页 cell18/96/25/52/53）。这里用
+// 合成五线带回归“粘连实心头/粗环二分/拆洞全音符仍能检出、休止钩不被误判”，并覆盖
+// off-staff 放行与顶缘过滤。决策表规则行（whole_note_geometry/dedup 证据）见 test_head_decision。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <string>
-#include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
-#include "../../staff/head/internal.hpp"
 #include "../../staff/symbols/internal.hpp"
 
 namespace common = aiaomr::common;
@@ -147,57 +145,53 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
     const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
-    // 实心候选的 trace 只可能来自保留的具名检查/placement 规则。
-    for (const measure::DecisionTrace& trace : read.value().decision_trace) {
-        CHECK((trace.rule_id.rfind("head.check.", 0) == 0 ||
-               trace.rule_id == "head.placement.offstaff_tolerance"));
-    }
 }
 
-TEST_CASE("head scan: 离谱线 2.65deg 的高音按 off_staff_max_gap 放行",
+TEST_CASE("head scan: 谱线外/离谱线高音按 off-staff 容差与 max_gap 放行",
           "[measure][staff][offstaff]") {
-    // 网格位在谱线上方 3deg；符头偏离最近网格位 0.25deg（超过 0.22deg 的线/间容差），
-    // 必须靠 off-staff 容差（0.55deg）才能收。
-    common::Image image = blank_image(260);
-    const int top = 140;
-    draw_staff(image, top);
-    const double cx = 200.0;
-    const double cy = top - 3.0 * kDeg + 5.0;
-    fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
-    draw_stem(image, cx, cy, top + 20);
-    const skeleton::MeasureInput crop = make_crop(std::move(image), top);
+    SECTION("离谱线 2.65deg：loose 放行 / strict 拒绝") {
+        // 网格位在谱线上方 3deg；符头偏离最近网格位 0.25deg（超过 0.22deg 的线/间容差），
+        // 必须靠 off-staff 容差（0.55deg）才能收。
+        common::Image image = blank_image(260);
+        const int top = 140;
+        draw_staff(image, top);
+        const double cx = 200.0;
+        const double cy = top - 3.0 * kDeg + 5.0;
+        fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+        draw_stem(image, cx, cy, top + 20);
+        const skeleton::MeasureInput crop = make_crop(std::move(image), top);
 
-    measure::StaffSymbolOptions loose;
-    loose.noteheads.off_staff_max_gap_deg = 4.0;
-    loose.noteheads.off_staff_min_evidence = 0.0; // 只测 max_gap 门，证据门用专测覆盖
-    const auto loose_result = measure::read_staff_symbols(crop, loose);
-    REQUIRE(loose_result);
-    CHECK(has_head_near(loose_result.value(), cx, cy, 3.0));
+        measure::StaffSymbolOptions loose;
+        loose.noteheads.off_staff_max_gap_deg = 4.0;
+        loose.noteheads.off_staff_min_evidence = 0.0; // 只测 max_gap 门，证据门用专测覆盖
+        const auto loose_result = measure::read_staff_symbols(crop, loose);
+        REQUIRE(loose_result);
+        CHECK(has_head_near(loose_result.value(), cx, cy, 3.0));
 
-    measure::StaffSymbolOptions strict;
-    strict.noteheads.off_staff_max_gap_deg = 2.5;
-    strict.noteheads.off_staff_min_evidence = 0.0;
-    const auto rejected = measure::read_staff_symbols(crop, strict);
-    REQUIRE(rejected);
-    CHECK_FALSE(has_head_near(rejected.value(), cx, cy, 3.0));
-}
-
-TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出", "[measure][staff][offstaff]") {
-    common::Image image = blank_image();
-    draw_staff(image);
-    const double cx = 200.0;
-    const double cy = kStaffTop - 1.5 * kDeg; // 谱表上方 1.5 个谱距（加线上方）
-    fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
-    // 符干向下连到谱表内 + 短横梁：真实高音延伸音的附着形态。
-    draw_stem(image, cx, cy, kStaffTop + 20);
-    for (int x = static_cast<int>(cx) + 6; x <= static_cast<int>(cx) + 26; ++x) {
-        for (int dy = 0; dy < 3; ++dy) {
-            plot(image, x, static_cast<int>(cy) + 2 + dy);
-        }
+        measure::StaffSymbolOptions strict;
+        strict.noteheads.off_staff_max_gap_deg = 2.5;
+        strict.noteheads.off_staff_min_evidence = 0.0;
+        const auto rejected = measure::read_staff_symbols(crop, strict);
+        REQUIRE(rejected);
+        CHECK_FALSE(has_head_near(rejected.value(), cx, cy, 3.0));
     }
-    const auto read = read_symbols(std::move(image));
-    REQUIRE(read);
-    CHECK(has_head_near(read.value(), cx, cy));
+    SECTION("谱线外上方延伸音（默认选项）实心符头仍能检出") {
+        common::Image image = blank_image();
+        draw_staff(image);
+        const double cx = 200.0;
+        const double cy = kStaffTop - 1.5 * kDeg; // 谱表上方 1.5 个谱距（加线上方）
+        fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
+        // 符干向下连到谱表内 + 短横梁：真实高音延伸音的附着形态。
+        draw_stem(image, cx, cy, kStaffTop + 20);
+        for (int x = static_cast<int>(cx) + 6; x <= static_cast<int>(cx) + 26; ++x) {
+            for (int dy = 0; dy < 3; ++dy) {
+                plot(image, x, static_cast<int>(cy) + 2 + dy);
+            }
+        }
+        const auto read = read_symbols(std::move(image));
+        REQUIRE(read);
+        CHECK(has_head_near(read.value(), cx, cy));
+    }
 }
 
 TEST_CASE("head scan: 16 分休止钩形不被实心扩展检查误判成符头", "[measure][staff][checks]") {
@@ -223,111 +217,33 @@ TEST_CASE("head scan: 16 分休止钩形不被实心扩展检查误判成符头"
     CHECK_FALSE(has_head_near(read.value(), 141.0, top + 15.0));
 }
 
-TEST_CASE("head scan: 粗环二分音符仍能检出", "[measure][staff][hollow]") {
-    common::Image image = blank_image();
-    draw_staff(image);
-    const double cx = 90.0;
-    const double cy = kStaffTop + 2 * kDeg + 10.0;
-    // 真实视频帧里的二分音符环比模板更粗（内/外半轴比约 0.56），洞占比只有约 0.31；
-    // 旧下限 0.35 会把整类粗环二分漏掉。
-    fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.56);
-    for (int y = static_cast<int>(cy) - 4; y <= static_cast<int>(cy) + 30; ++y) {
-        plot(image, static_cast<int>(cx) + 11, y);
+TEST_CASE("head scan: 粗环二分与拆洞全音符仍能检出", "[measure][staff][hollow]") {
+    SECTION("粗环二分：内/外半轴比约 0.56、洞占比约 0.31（旧下限 0.35 会漏）") {
+        common::Image image = blank_image();
+        draw_staff(image);
+        const double cx = 90.0;
+        const double cy = kStaffTop + 2 * kDeg + 10.0;
+        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.56);
+        for (int y = static_cast<int>(cy) - 4; y <= static_cast<int>(cy) + 30; ++y) {
+            plot(image, static_cast<int>(cx) + 11, y);
+        }
+        const auto read = read_symbols(std::move(image));
+        REQUIRE(read);
+        CHECK(has_head_near(read.value(), cx, cy));
     }
-    const auto read = read_symbols(std::move(image));
-    REQUIRE(read);
-    CHECK(has_head_near(read.value(), cx, cy));
-}
-
-TEST_CASE("head scan: 洞被斜线切成两块时按两块面积之和验收", "[measure][staff][hollow]") {
-    common::Image image = blank_image();
-    draw_staff(image);
-    const double cx = 190.0;
-    const double cy = kStaffTop + 2 * kDeg + 10.0;
-    fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.52);
-    // 斜线把洞分成两块，但两端停在墨环内、不切断外环；只取最大洞时低于空心下限，
-    // 两块之和才够。
-    for (int t = -10; t <= 10; ++t) {
-        plot(image, static_cast<int>(cx) + t, static_cast<int>(cy) + t * 7 / 20);
+    SECTION("洞被斜线切成两块：两端停在墨环内，按两块面积之和验收") {
+        common::Image image = blank_image();
+        draw_staff(image);
+        const double cx = 190.0;
+        const double cy = kStaffTop + 2 * kDeg + 10.0;
+        fill_ellipse(image, cx, cy, 0.70 * kDeg, 0.70 * kDeg * 0.60, -35.0, true, 0.52);
+        for (int t = -10; t <= 10; ++t) {
+            plot(image, static_cast<int>(cx) + t, static_cast<int>(cy) + t * 7 / 20);
+        }
+        const auto read = read_symbols(std::move(image));
+        REQUIRE(read);
+        CHECK(has_head_near(read.value(), cx, cy));
     }
-    const auto read = read_symbols(std::move(image));
-    REQUIRE(read);
-    CHECK(has_head_near(read.value(), cx, cy));
-}
-
-TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC 门", "[measure][staff][whole]") {
-    using headscan::HeadRule;
-    headscan::HeadObservation whole;
-    whole.group = headscan::TemplateGroup::kHollowLarge;
-    whole.hollow_family = true;
-    whole.raw_ncc = 0.45; // 低于空心族硬门 0.55，经 whole_note_geometry 几何检查放行
-    whole.measured_width = 41;
-    whole.measured_height = 22;
-    whole.coverage = 0.924;
-    whole.hole_ratio = 0.21;
-    whole.hole_stats.aspect = 1.88;
-    whole.hole_stats.circularity = 0.70;
-    whole.hole_stats.centroid_offset = 3.9;
-    const auto passes = [](const headscan::HeadObservation& obs) {
-        return headscan::evaluate_head(obs, measure::StaffSymbolOptions{}.noteheads);
-    };
-    headscan::HeadDecision ok = passes(whole);
-    CHECK(ok.accepted);
-    CHECK(ok.extended);
-    CHECK(ok.hollow);
-    CHECK(std::string(ok.rule_id) == "head.check.whole_note_geometry");
-    CHECK(ok.checks[static_cast<std::size_t>(HeadRule::kWholeNoteGeometry)].passed);
-
-    whole.hole_stats.circularity = 0.40; // 梁间白隙的近条状洞
-    headscan::HeadDecision bad_hole = passes(whole);
-    CHECK_FALSE(bad_hole.accepted);
-    CHECK(std::string(bad_hole.rule_id) == "head.check.whole_note_geometry");
-    CHECK(std::string(bad_hole.reason) == "whole_note_geometry_failed");
-    whole.hole_stats.circularity = 0.70;
-    whole.measured_width = 20; // 洞心偏移超过 0.1 个头宽
-    whole.hole_stats.centroid_offset = 4.0;
-    CHECK_FALSE(passes(whole).accepted);
-
-    whole.measured_width = 41;
-    whole.hole_stats.centroid_offset = 0.5;
-    whole.group = headscan::TemplateGroup::kHollowSmall;
-    CHECK_FALSE(passes(whole).accepted);
-}
-
-TEST_CASE("head scan: 去重淘汰的扩展候选不留 accepted notehead_score 证据",
-          "[measure][staff][checks][evidence]") {
-    // 两个同位置扩展候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
-    skeleton::MeasureInput crop = base_crop(kHeight, kStaffTop);
-    const cv::Mat ink_full = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-    staff::NoteGrid grid;
-    grid.y = {100.0f};
-    grid.steps = {0};
-    auto make_raw = [](int box_x, double circularity) {
-        headscan::RawNoteHead raw;
-        raw.box = common::Rect{box_x, 95, 10, 10};
-        raw.cx = 45.0f;
-        raw.cy = 100.0f;
-        raw.circularity = circularity;
-        raw.width_deg = 0.5;
-        raw.height_deg = 0.5;
-        raw.aspect = 1.0;
-        raw.raw_ncc = 0.6;
-        raw.weighted_ncc = 0.9;
-        raw.extended = true;
-        return raw;
-    };
-    std::vector<headscan::RawNoteHead> raw;
-    raw.push_back(make_raw(40, 0.9)); // 高分候选保留
-    raw.push_back(make_raw(39, 0.4)); // 同位置低分候选被 dedup 淘汰
-    measure::StaffSymbols result;
-    const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
-        crop, kDeg, ink_full, raw, grid, measure::StaffSymbolOptions{}, result);
-    REQUIRE(heads.size() == 1);
-    // refine_noteheads 按契约把结果 move 给返回值，result.noteheads 为移出后状态；
-    // 调用方读返回值，不读 result.noteheads。这里只断言 accepted 证据与返回值。
-    REQUIRE(result.evidence.size() == 1);
-    CHECK(result.evidence[0].kind == "notehead_score");
-    CHECK(result.evidence[0].box.x == 40);
 }
 
 namespace {

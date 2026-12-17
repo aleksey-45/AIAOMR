@@ -1,9 +1,6 @@
 // A9：review 发布点（写/移动/索引失败可见、layer 真实 stage、review.render 计时来源）。
 #include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,6 +10,9 @@
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "cli.hpp"
+#include "image.hpp"
+#include "io.hpp"
 #include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/timing.hpp"
@@ -26,24 +26,14 @@ namespace purify = aiaomr::purify;
 namespace skeleton = aiaomr::skeleton;
 namespace measure = aiaomr::measure;
 
+using aiaomr::test_support::find_event;
+using aiaomr::test_support::parse_event_lines;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::white_image;
+using aiaomr::test_support::write_text;
+
 namespace {
-
-fs::path scratch_dir() {
-    const fs::path dir = fs::current_path() / "cli_review_publish_tmp";
-    std::error_code ignored;
-    fs::remove_all(dir, ignored);
-    fs::create_directories(dir, ignored);
-    return dir;
-}
-
-common::Image white_image(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(static_cast<std::size_t>(width) * height * 3, 255);
-    return image;
-}
 
 purify::PurifiedSet one_page_set() {
     purify::PurifiedSet set;
@@ -55,48 +45,6 @@ purify::PurifiedSet one_page_set() {
     set.pages.push_back(std::move(page));
     set.report.cls = purify::PurifyClass::kP;
     return set;
-}
-
-struct StreamCapture {
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out{nullptr};
-    std::streambuf* old_err{nullptr};
-    StreamCapture() {
-        old_out = std::cout.rdbuf(out.rdbuf());
-        old_err = std::cerr.rdbuf(err.rdbuf());
-    }
-    ~StreamCapture() {
-        std::cout.rdbuf(old_out);
-        std::cerr.rdbuf(old_err);
-    }
-    StreamCapture(const StreamCapture&) = delete;
-    StreamCapture& operator=(const StreamCapture&) = delete;
-};
-
-std::vector<common::Json> parse_event_lines(const std::string& text) {
-    std::vector<common::Json> events;
-    std::istringstream stream(text);
-    std::string line;
-    while (std::getline(stream, line)) {
-        if (line.find('{') == std::string::npos) {
-            continue;
-        }
-        auto parsed = common::Json::parse(line);
-        if (parsed.is_object()) {
-            events.push_back(std::move(parsed));
-        }
-    }
-    return events;
-}
-
-const common::Json* find_event(const std::vector<common::Json>& events, const std::string& name) {
-    for (const common::Json& event : events) {
-        if (event.value("event", "") == name) {
-            return &event;
-        }
-    }
-    return nullptr;
 }
 
 } // namespace
@@ -112,7 +60,7 @@ TEST_CASE("A9: annotations 的 layer 用真实 stage（purify/skeleton/staff/mea
     CHECK(std::string(aiaomr::cli::review_stage_layer(aiaomr::cli::ReviewStage::kMeasure)) ==
           "measure");
 
-    const fs::path base = scratch_dir() / "layers";
+    ScratchDir base("cli_review_publish_tmp/layers");
     const purify::PurifiedSet set = one_page_set();
     const std::pair<aiaomr::cli::ReviewStage, const char*> cases[] = {
         {aiaomr::cli::ReviewStage::kPurify, "purify"},
@@ -141,15 +89,12 @@ TEST_CASE("A9: annotations 的 layer 用真实 stage（purify/skeleton/staff/mea
 }
 
 TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写入失败）", "[cli][review][error]") {
-    const fs::path root = scratch_dir() / "fault";
-    fs::create_directories(root);
+    ScratchDir root("cli_review_publish_tmp/fault");
     const purify::PurifiedSet set = one_page_set();
 
     SECTION("页级 review 目录被同名文件占用") {
         const fs::path blocked = root / "blocked";
-        {
-            std::ofstream file(blocked);
-        }
+        REQUIRE(write_text(blocked, ""));
         const auto written = aiaomr::cli::write_page_review(
             set, nullptr, nullptr, nullptr, aiaomr::cli::ReviewStage::kPurify, blocked, 0);
         REQUIRE_FALSE(written.ok());
@@ -159,9 +104,7 @@ TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写
 
     SECTION("单小节 review 目录被同名文件占用") {
         const fs::path blocked = root / "blocked_measure";
-        {
-            std::ofstream file(blocked);
-        }
+        REQUIRE(write_text(blocked, ""));
         skeleton::MeasureCrop crop;
         crop.index = 1;
         crop.image = white_image(32, 24);
@@ -192,7 +135,7 @@ TEST_CASE("A9: review 写失败可注入（目录被文件占用/单小节图写
 
 TEST_CASE("A9: --dump-level json 语义下 purify dump 不渲染、不写 PNG，JSON 保留",
           "[cli][review][dump]") {
-    const fs::path root = scratch_dir() / "purify_dump";
+    ScratchDir root("cli_review_publish_tmp/purify_dump");
     const purify::PurifiedSet set = one_page_set();
     // json 级：images=false, json=true -> 只写 annotations.json；full 级才出 purified.png。
     const auto json_only = purify::dump(set, common::DumpOptions{root / "json", false, true});
@@ -226,8 +169,7 @@ TEST_CASE("A9: dump 分级只影响整页图写出（json 两级都不写大图�
 
 TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[cli][review][index]") {
     using aiaomr::cli::RunOptions;
-    const fs::path root = scratch_dir() / "index";
-    fs::create_directories(root);
+    ScratchDir root("cli_review_publish_tmp/index");
     RunOptions run;
     run.review_group = "single";
     run.review_name = "demo";
@@ -250,7 +192,7 @@ TEST_CASE("A9: update_review_index 成功追加 stage、失败返回错误", "[c
     CHECK(index["units"][1]["stages"].size() == 4);
 
     SECTION("index.json 被目录占用时写失败可见") {
-        const fs::path broken = scratch_dir() / "index_blocked";
+        ScratchDir broken("cli_review_publish_tmp/index_blocked");
         fs::create_directories(broken / "index.json");
         const auto failed =
             aiaomr::cli::update_review_index(broken, run, "song_a", {"recognition"});

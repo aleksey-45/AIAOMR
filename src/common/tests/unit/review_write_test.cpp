@@ -1,32 +1,20 @@
 // A8/A9：write_review 的公开统计、JSON/PNG 分级写出、未知 kind 报错与写失败注入。
 #include <filesystem>
-#include <fstream>
 #include <string>
 
 #include "aiaomr/common/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "image.hpp"
+#include "io.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::white_image;
+using aiaomr::test_support::write_text;
+
 namespace {
-
-fs::path scratch_dir() {
-    const fs::path dir = fs::current_path() / "aiaomr_common_review_write_tmp";
-    std::error_code ignored;
-    fs::remove_all(dir, ignored);
-    fs::create_directories(dir, ignored);
-    return dir;
-}
-
-common::Image white_image(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(static_cast<std::size_t>(width) * height * 3, 255);
-    return image;
-}
 
 common::ReviewDoc doc_with_item(const std::string& kind, const std::string& file) {
     common::ReviewDoc doc;
@@ -45,7 +33,7 @@ common::ReviewDoc doc_with_item(const std::string& kind, const std::string& file
 } // namespace
 
 TEST_CASE("A8: write_review 返回本次渲染统计且不跨调用累计", "[common][review][stats]") {
-    const fs::path dir = scratch_dir() / "stats";
+    ScratchDir dir("aiaomr_common_review_write_tmp/stats");
     const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
 
     const auto first = common::write_review(doc, dir);
@@ -70,7 +58,7 @@ TEST_CASE("A8: write_review 返回本次渲染统计且不跨调用累计", "[co
 }
 
 TEST_CASE("A9: images=false 只写 annotations.json，不渲染不落 PNG", "[common][review][dump]") {
-    const fs::path dir = scratch_dir() / "json_only";
+    ScratchDir dir("aiaomr_common_review_write_tmp/json_only");
     const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
     const auto written = common::write_review(doc, dir, common::ReviewWriteOptions{false, true});
     REQUIRE(written.ok());
@@ -87,7 +75,7 @@ TEST_CASE("A9: images=false 只写 annotations.json，不渲染不落 PNG", "[co
 }
 
 TEST_CASE("A9: annotations=false 只写 PNG，不写 annotations.json", "[common][review][dump]") {
-    const fs::path dir = scratch_dir() / "png_only";
+    ScratchDir dir("aiaomr_common_review_write_tmp/png_only");
     const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
     const auto written = common::write_review(doc, dir, common::ReviewWriteOptions{true, false});
     REQUIRE(written.ok());
@@ -97,7 +85,7 @@ TEST_CASE("A9: annotations=false 只写 PNG，不写 annotations.json", "[common
 }
 
 TEST_CASE("A9: signature_* 与 time_signature 属于已知 kind", "[common][review][dispatch]") {
-    const fs::path dir = scratch_dir() / "signature";
+    ScratchDir dir("aiaomr_common_review_write_tmp/signature");
     for (const std::string& kind :
          {"signature_clef", "signature_key", "signature_time", "time_signature"}) {
         common::ReviewDoc doc = doc_with_item(kind, "page_001.measure.review.png");
@@ -108,7 +96,9 @@ TEST_CASE("A9: signature_* 与 time_signature 属于已知 kind", "[common][revi
 }
 
 TEST_CASE("A9: 未知 item.kind 明确报错且不落盘", "[common][review][error]") {
-    const fs::path dir = scratch_dir() / "unknown_kind";
+    // 注意：只清理父目录，目标目录必须保持不存在，才能验证失败不落盘。
+    ScratchDir root("aiaomr_common_review_write_tmp/unknown_kind_root");
+    const fs::path dir = root / "unknown_kind";
     const common::ReviewDoc doc = doc_with_item("bogus_kind", "page_001.measure.review.png");
     const auto written = common::write_review(doc, dir);
     REQUIRE_FALSE(written.ok());
@@ -118,14 +108,11 @@ TEST_CASE("A9: 未知 item.kind 明确报错且不落盘", "[common][review][err
 }
 
 TEST_CASE("A9: review 写失败可注入（目标是文件/PNG 路径被目录占用）", "[common][review][error]") {
-    const fs::path root = scratch_dir() / "fault";
-    fs::create_directories(root);
+    ScratchDir root("aiaomr_common_review_write_tmp/fault");
 
     SECTION("stage_dir 被同名文件占用") {
         const fs::path blocked = root / "blocked";
-        {
-            std::ofstream file(blocked);
-        }
+        REQUIRE(write_text(blocked, ""));
         const common::ReviewDoc doc = doc_with_item("measure", "page_001.measure.review.png");
         const auto written = common::write_review(doc, blocked);
         REQUIRE_FALSE(written.ok());

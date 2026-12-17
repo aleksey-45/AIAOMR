@@ -3,7 +3,6 @@
 // 结构、确定性和错误路径。
 #include <algorithm>
 #include <filesystem>
-#include <fstream>
 #include <span>
 #include <string>
 #include <vector>
@@ -11,10 +10,15 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "io.hpp"
+#include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
+
+using aiaomr::test_support::has_lossy_code;
+using aiaomr::test_support::read_bytes;
 
 namespace {
 
@@ -132,22 +136,8 @@ writers::ScoreDocument features_document() {
     return document;
 }
 
-std::vector<std::uint8_t> read_bytes(const fs::path& path) {    std::ifstream file(path, std::ios::binary);
-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file),
-                                     std::istreambuf_iterator<char>());
-}
-
 fs::path output_path(const std::string& name) {
     return fs::current_path() / name;
-}
-
-bool has_lossy(const writers::WriteResult& result, const std::string& code) {
-    for (const writers::LossyReason& reason : result.lossy_reasons) {
-        if (reason.code == code) {
-            return true;
-        }
-    }
-    return false;
 }
 
 }  // namespace
@@ -295,8 +285,8 @@ TEST_CASE("writers: 空小节允许写出并给 warning", "[writers][gp5]") {
     CHECK(empty_warnings == 1);
     // 空小节可写出，但必须结构化暴露“不完整”，不能静默当成功。
     CHECK(result.value().lossy);
-    CHECK(has_lossy(result.value(), "empty_measure"));
-    CHECK(has_lossy(result.value(), "duration_sum_mismatch"));
+    CHECK(has_lossy_code(result.value(), "empty_measure"));
+    CHECK(has_lossy_code(result.value(), "duration_sum_mismatch"));
 
     std::error_code error;
     fs::remove(path, error);
@@ -320,7 +310,7 @@ TEST_CASE("writers: 失败 beat 写空占位 + text 标记并计数", "[writers]
     REQUIRE(result.ok());
     CHECK(result.value().incomplete_beats == 1);
     CHECK(result.value().lossy);
-    CHECK(has_lossy(result.value(), "incomplete_beat"));
+    CHECK(has_lossy_code(result.value(), "incomplete_beat"));
     bool marked = false;
     for (const std::string& warning : result.value().warnings) {
         if (warning.find("空占位 beat") != std::string::npos) {

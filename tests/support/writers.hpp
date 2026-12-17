@@ -1,7 +1,10 @@
 #pragma once
 
 // 跨层测试：writers 装配所需的最小 skeleton/measure 文档构造器。
+#include <algorithm>
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -53,6 +56,62 @@ inline writers::WriterMetadata make_metadata(std::string title, std::string arti
         value.tuning = {23, 28, 33, 38, 43};
     }
     return value;
+}
+
+// lossy/warning 断言小工具：LayoutResult 与 WriteResult 各自有同名容器字段。
+inline bool has_lossy_code(const std::vector<writers::LossyReason>& reasons,
+                           std::string_view code) {
+    return std::any_of(reasons.begin(), reasons.end(),
+                       [code](const writers::LossyReason& reason) { return reason.code == code; });
+}
+
+inline bool has_lossy_code(const writers::LayoutResult& layout, std::string_view code) {
+    return has_lossy_code(layout.lossy_reasons, code);
+}
+
+inline bool has_lossy_code(const writers::WriteResult& result, std::string_view code) {
+    return has_lossy_code(result.lossy_reasons, code);
+}
+
+inline bool has_warning(const writers::LayoutResult& layout, std::string_view needle) {
+    return std::any_of(
+        layout.warnings.begin(), layout.warnings.end(),
+        [needle](const std::string& warning) { return warning.find(needle) != std::string::npos; });
+}
+
+inline bool same_lossy_reasons(const std::vector<writers::LossyReason>& left,
+                               const std::vector<writers::LossyReason>& right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (left[index].code != right[index].code || left[index].message != right[index].message) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 4 个四分音符填满 4/4：严格写出不应有 warning/lossy 的完整文档。
+inline writers::ScoreDocument complete_document(std::string title = "stub") {
+    writers::ScoreDocument document;
+    document.header.title = std::move(title);
+    document.header.string_count = 4;
+    document.header.tuning = {28, 33, 38, 43};
+    document.header.tempo = 120;
+    writers::Measure measure;
+    measure.index = 1;
+    measure.time_beats = 4;
+    measure.time_beat_type = 4;
+    for (int beat = 0; beat < 4; ++beat) {
+        writers::Beat note;
+        note.duration = writers::DurationValue::kQuarter;
+        note.notes.push_back(
+            writers::Note{1, static_cast<int>(beat), writers::NoteKind::kNormal, false, {}});
+        measure.beats.push_back(std::move(note));
+    }
+    document.measures.push_back(std::move(measure));
+    return document;
 }
 
 }  // namespace aiaomr::test_support

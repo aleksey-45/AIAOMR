@@ -10,17 +10,22 @@
 
 #include "catch_amalgamated.hpp"
 
+#include "cli.hpp"
+#include "io.hpp"
 #include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/paths.hpp"
 
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::write_text;
+
 namespace {
 
-// 每次用唯一目录名，并显式检查创建/写入成功：固定名字的残留目录（不同 ACL 或并发 run）
+// 每次用唯一目录名，并显式检查创建成功：固定名字的残留目录（不同 ACL 或并发 run）
 // 会让 create_directories 静默失败，测试就退化成“空目录”，报错却看不出原因。
-fs::path make_temp_dir(const std::string& name, std::string* error) {
+fs::path make_temp_root(const std::string& name, std::string* error) {
     std::error_code ec;
     const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
     // 某些受限环境里子进程不能写系统临时目录；先试系统临时目录，失败则退到当前工作目录
@@ -46,11 +51,17 @@ fs::path make_temp_dir(const std::string& name, std::string* error) {
         *error = last_error;
         return {};
     }
+    return dir;
+}
+
+fs::path make_temp_dir(const std::string& name, std::string* error) {
+    const fs::path dir = make_temp_root(name, error);
+    if (dir.empty()) {
+        return {};
+    }
     for (const std::string& file : {"b.png", "a.png", "c.png"}) {
-        std::ofstream stream(dir / file, std::ios::binary);
-        stream << "not-a-real-png";
-        if (!stream) {
-            *error = "ofstream failed: " + (dir / file).string();
+        if (!write_text(dir / file, "not-a-real-png")) {
+            *error = "write failed: " + (dir / file).string();
             return {};
         }
     }
@@ -119,37 +130,6 @@ TEST_CASE("collect_images: 不存在的输入返回空") {
 
 // --------------------------- P0-1：review 清理安全边界 ---------------------------
 // 用临时 base 目录模拟仓库根：所有校验/清理都发生在 fixture 内，不触碰真实 assessment/ 或系统目录。
-namespace {
-
-fs::path make_temp_root(const std::string& name, std::string* error) {
-    std::error_code ec;
-    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    std::vector<fs::path> bases;
-    if (const fs::path base = fs::temp_directory_path(ec); !ec) {
-        bases.push_back(base);
-    }
-    bases.push_back(fs::current_path(ec));
-    for (const fs::path& base : bases) {
-        const fs::path candidate = base / (name + "_" + std::to_string(stamp));
-        std::error_code create_error;
-        fs::create_directories(candidate, create_error);
-        if (!create_error) {
-            return candidate;
-        }
-        *error = "create_directories(" + candidate.string() + "): " + create_error.message();
-    }
-    return {};
-}
-
-bool write_text(const fs::path& path, const std::string& text) {
-    std::error_code ec;
-    fs::create_directories(path.parent_path(), ec);
-    std::ofstream stream(path, std::ios::binary);
-    stream << text;
-    return static_cast<bool>(stream);
-}
-
-} // namespace
 
 TEST_CASE("P0-1: --review-group 白名单只接受 single|P|V|S") {
     for (const char* valid : {"single", "P", "V", "S"}) {
@@ -393,17 +373,12 @@ TEST_CASE("P0-12: 校验失败经 fail_bad_arguments 返回 exit 3 并带 E_BAD_
     const auto resolved = aiaomr::cli::resolve_provider_options(run, {}, base);
     REQUIRE_FALSE(resolved.ok);
 
-    std::ostringstream captured_out;
-    std::ostringstream captured_err;
-    std::streambuf* previous_out = std::cout.rdbuf(captured_out.rdbuf());
-    std::streambuf* previous_err = std::cerr.rdbuf(captured_err.rdbuf());
+    StreamCapture capture;
     const int code = aiaomr::cli::fail_bad_arguments(resolved.error, true);
-    std::cout.rdbuf(previous_out);
-    std::cerr.rdbuf(previous_err);
     CHECK(code == aiaomr::cli::kExitCodeBadArguments);
-    CHECK(captured_out.str().find("run.failed") != std::string::npos);
-    CHECK(captured_out.str().find("E_BAD_ARGUMENTS") != std::string::npos);
-    CHECK(captured_err.str().find("E_BAD_ARGUMENTS") != std::string::npos);
+    CHECK(capture.out.str().find("run.failed") != std::string::npos);
+    CHECK(capture.out.str().find("E_BAD_ARGUMENTS") != std::string::npos);
+    CHECK(capture.err.str().find("E_BAD_ARGUMENTS") != std::string::npos);
 
     std::error_code ignored;
     fs::remove_all(base, ignored);

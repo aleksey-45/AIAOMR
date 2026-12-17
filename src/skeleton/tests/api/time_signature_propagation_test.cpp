@@ -12,6 +12,8 @@ namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
 namespace common = aiaomr::common;
 
+using aiaomr::test_support::result_has_warning;
+
 namespace {
 
 skeleton::SkeletonResult make_result(int measure_count) {
@@ -48,10 +50,6 @@ skeleton::TimeSigEvent make_event(int measure, int beats, int beat_type,
     return event;
 }
 
-bool has_warning(const skeleton::SkeletonResult& result, const std::string& code) {
-    return aiaomr::test_support::result_has_warning(result, code);
-}
-
 }  // namespace
 
 TEST_CASE("propagate: courtesy fills next system first measure", "[skeleton][timesig]") {
@@ -75,7 +73,7 @@ TEST_CASE("propagate: courtesy fills next system first measure", "[skeleton][tim
     REQUIRE(result.meta.time_signatures.size() == 2);
     REQUIRE(result.meta.time_signatures[0].measure == 1);
     REQUIRE(result.meta.time_signatures[1].measure == 3);
-    REQUIRE_FALSE(has_warning(result, "time_signature_courtesy_conflict"));
+    REQUIRE_FALSE(result_has_warning(result, "time_signature_courtesy_conflict"));
 }
 
 TEST_CASE("propagate: header wins over agreeing courtesy without duplicate change",
@@ -92,7 +90,7 @@ TEST_CASE("propagate: header wins over agreeing courtesy without duplicate chang
     REQUIRE(result.measures[1].time_beat_type == 8);
     REQUIRE(result.measures[1].time_source == skeleton::TimeSigSource::kHeader);
     REQUIRE(result.meta.time_signatures.size() == 2);
-    REQUIRE_FALSE(has_warning(result, "time_signature_courtesy_conflict"));
+    REQUIRE_FALSE(result_has_warning(result, "time_signature_courtesy_conflict"));
 }
 
 TEST_CASE("propagate: disagreeing courtesy is hint only, header wins with warning",
@@ -108,7 +106,7 @@ TEST_CASE("propagate: disagreeing courtesy is hint only, header wins with warnin
     REQUIRE(result.measures[1].time_beats == 4);
     REQUIRE(result.measures[1].time_source == skeleton::TimeSigSource::kHeader);
     REQUIRE(result.meta.time_signatures.size() == 1);
-    REQUIRE(has_warning(result, "time_signature_courtesy_conflict"));
+    REQUIRE(result_has_warning(result, "time_signature_courtesy_conflict"));
 }
 
 TEST_CASE("propagate: courtesy beyond last measure is ignored", "[skeleton][timesig]") {
@@ -140,7 +138,7 @@ TEST_CASE("propagate: multiple change events at one measure pick highest confide
 
     REQUIRE(result.measures[1].time_beats == 3);
     REQUIRE(result.measures[1].time_beat_type == 4);
-    REQUIRE(has_warning(result, "time_signature_event_conflict"));
+    REQUIRE(result_has_warning(result, "time_signature_event_conflict"));
 }
 
 TEST_CASE("propagate: unknown time stays zero and empty change table", "[skeleton][timesig]") {

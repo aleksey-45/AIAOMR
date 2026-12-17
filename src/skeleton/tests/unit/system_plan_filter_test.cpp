@@ -16,6 +16,7 @@
 
 using aiaomr::skeleton::test_support::blank_page;
 using aiaomr::skeleton::test_support::plot_hline;
+using aiaomr::test_support::has_warning_code;
 
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
@@ -35,10 +36,6 @@ std::vector<detail::SystemPlanKey> make_plans(const std::vector<int>& printed) {
         plans.push_back(plan);
     }
     return plans;
-}
-
-bool has_warning(const std::vector<detail::PlanKeyWarning>& warnings, const std::string& code) {
-    return aiaomr::test_support::has_warning_code(warnings, code);
 }
 
 }  // namespace
@@ -93,7 +90,7 @@ TEST_CASE("skeleton key 过滤: 远超中位数的误读号被丢弃并 warning"
     CHECK(plans[2].first_printed == 16);
     CHECK(plans[3].first_printed == 0);
     CHECK(plans[4].first_printed == 0);
-    CHECK(has_warning(warnings, "printed_key_outlier"));
+    CHECK(has_warning_code(warnings, "printed_key_outlier"));
 }
 
 TEST_CASE("skeleton key 过滤: 相邻同号保留并记 duplicate warning", "[skeleton][sort]") {
@@ -102,7 +99,7 @@ TEST_CASE("skeleton key 过滤: 相邻同号保留并记 duplicate warning", "[s
     detail::filter_system_plan_keys(plans, skeleton::SkeletonThresholds{}.printed, warnings);
     CHECK(plans[1].first_printed == 82);
     CHECK(plans[2].first_printed == 82);
-    CHECK(has_warning(warnings, "printed_key_duplicate"));
+    CHECK(has_warning_code(warnings, "printed_key_duplicate"));
 }
 
 TEST_CASE("skeleton key 过滤: 排序后相邻号跳变过大时记 warning 但不硬丢 key",
@@ -113,7 +110,7 @@ TEST_CASE("skeleton key 过滤: 排序后相邻号跳变过大时记 warning 但
     std::vector<detail::PlanKeyWarning> warnings;
     detail::filter_system_plan_keys(plans, skeleton::SkeletonThresholds{}.printed, warnings);
     CHECK(plans[3].first_printed == 80);
-    CHECK(has_warning(warnings, "printed_key_chain_jump"));
+    CHECK(has_warning_code(warnings, "printed_key_chain_jump"));
 }
 
 TEST_CASE("skeleton key 过滤: 正常号链/全缺号不产生 warning", "[skeleton][sort]") {

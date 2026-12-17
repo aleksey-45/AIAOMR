@@ -1,7 +1,6 @@
 """B6：decision_trace 读取、page 回填、规则检查统计与 C6/audit 接线（只观测）。"""
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -10,16 +9,12 @@ from aiaomr_assess.harness import eval_harness
 from aiaomr_assess.measure import measure_trace
 from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6
+from conftest import report_envelope, write_json
 
 
 @pytest.fixture(autouse=True)
 def _isolate_report_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(report_c6, "DEFAULT_ROOT", tmp_path)
-
-
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
 def _trace(rule_id: str, *, scope: str = "head", target: str = "notehead.filled",
@@ -38,6 +33,20 @@ def _trace(rule_id: str, *, scope: str = "head", target: str = "notehead.filled"
     return payload
 
 
+def _trace_side(scope: str, cells: dict[int, list[dict[str, Any]]],
+                budgets: list[dict[str, Any]] | None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "schema_version": 2, "layer": "measure", "scope": scope,
+        "summary": {"cells": len(cells),
+                    "trace_entries": sum(len(v) for v in cells.values())},
+        "cells": [{"index": index, "decision_trace": items}
+                  for index, items in sorted(cells.items())],
+    }
+    if budgets is not None:
+        payload["rule_budgets"] = budgets
+    return payload
+
+
 def _write_trace_dump(root: Path, *, head: dict[int, list[dict[str, Any]]],
                       rest: dict[int, list[dict[str, Any]]],
                       pages: dict[int, int],
@@ -45,28 +54,12 @@ def _write_trace_dump(root: Path, *, head: dict[int, list[dict[str, Any]]],
                       rest_budgets: list[dict[str, Any]] | None = None) -> Path:
     dump = root / "dump"
     if head is not None:
-        payload: dict[str, Any] = {
-            "schema_version": 2, "layer": "measure", "scope": "head",
-            "summary": {"cells": len(head),
-                        "trace_entries": sum(len(v) for v in head.values())},
-            "cells": [{"index": index, "decision_trace": items}
-                      for index, items in sorted(head.items())],
-        }
-        if head_budgets is not None:
-            payload["rule_budgets"] = head_budgets
-        _write_json(dump / "staff" / "head_decision_trace.json", payload)
+        write_json(dump / "staff" / "head_decision_trace.json",
+                   _trace_side("head", head, head_budgets))
     if rest is not None:
-        payload = {
-            "schema_version": 2, "layer": "measure", "scope": "rest",
-            "summary": {"cells": len(rest),
-                        "trace_entries": sum(len(v) for v in rest.values())},
-            "cells": [{"index": index, "decision_trace": items}
-                      for index, items in sorted(rest.items())],
-        }
-        if rest_budgets is not None:
-            payload["rule_budgets"] = rest_budgets
-        _write_json(dump / "measure" / "rest_decision_trace.json", payload)
-    _write_json(dump / "skeleton" / "skeleton.json", {
+        write_json(dump / "measure" / "rest_decision_trace.json",
+                   _trace_side("rest", rest, rest_budgets))
+    write_json(dump / "skeleton" / "skeleton.json", {
         "schema_version": 1, "layer": "skeleton", "systems": [],
         "measures": [{"index": index, "page": page} for index, page in sorted(pages.items())],
         "warnings": [],
@@ -249,17 +242,6 @@ def test_trace_partial_budget_declaration_is_not_declared(tmp_path: Path) -> Non
     assert stats["budget_undeclared_rules"] == ["head.placement.offstaff_tolerance"]
 
 
-def _report(units: list[dict[str, Any]]) -> dict[str, Any]:
-    return {
-        "schema_version": 1, "generated_at": "2026-12-16T00:00:00", "mode": "measure",
-        "until": "measure", "exe": {}, "out_root": "out", "review_root": "assessment/review",
-        "notes": "", "notes_detail": [], "units": units,
-        "summary": {"units": len(units), "pass": len(units), "fail": 0, "pending": 0,
-                    "error": 0},
-        "exit_code": 0,
-    }
-
-
 def _unit(unit_id: str, out_dir: str) -> dict[str, Any]:
     return {
         "id": unit_id, "class": "P", "status": "pass", "mode": "measure",
@@ -272,7 +254,7 @@ def test_report_c6_reads_check_from_trace_files_and_keeps_n_plus_na(tmp_path: Pa
     # trace 放在 unit.out_dir/dump 下（相对 report root）；结构字段缺省。
     _sample_trace_dump(tmp_path / "out" / "P" / "u")
     (tmp_path / "out" / "P" / "old").mkdir(parents=True)
-    report = _report([_unit("u", "out/P/u"), _unit("old", "out/P/old")])
+    report = report_envelope([_unit("u", "out/P/u"), _unit("old", "out/P/old")])
     contract = report_c6.derive_c6(report, root=tmp_path)
 
     entry = contract["units"]["P/u"]
@@ -324,7 +306,7 @@ def test_report_c6_structured_check_preferred_over_trace(tmp_path: Path) -> None
     _sample_trace_dump(tmp_path / "out" / "P" / "u")
     unit = _unit("u", "out/P/u")
     unit["checks"] = {"attempts": 10, "hits": 7, "budget_per_page": 4, "pages": 3}
-    contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope([unit]), root=tmp_path)
     check = contract["units"]["P/u"]["checks"]
     assert check["status"] == "available"
     assert check["attempts"] == 10 and check["hits"] == 7
@@ -335,7 +317,7 @@ def test_report_c6_structured_check_preferred_over_trace(tmp_path: Path) -> None
 
 def test_harness_audit_attaches_check_trace_and_na_for_old_dumps(tmp_path: Path) -> None:
     dump = tmp_path / "dump"
-    _write_json(dump / "measure" / "audit.json", {
+    write_json(dump / "measure" / "audit.json", {
         "schema_version": 1, "layer": "measure",
         "cells": [{"index": 1, "uncovered_ink_ratio": 0.05, "warnings": []}],
         "summary": {"cells": 1, "warning_total": 0, "unexplained_ink_rate": 0.05,
@@ -356,7 +338,7 @@ def test_harness_audit_attaches_check_trace_and_na_for_old_dumps(tmp_path: Path)
     assert result["checks"]["pages"] == 1
 
     old_dump = tmp_path / "old_dump"
-    _write_json(old_dump / "measure" / "audit.json", {
+    write_json(old_dump / "measure" / "audit.json", {
         "schema_version": 1, "layer": "measure", "cells": [],
         "summary": {"cells": 0, "warning_total": 0, "unexplained_ink_rate": 0.0,
                     "explained_coverage": 1.0},

@@ -143,6 +143,15 @@ std::vector<ScoreSystem> layout(const GrayImage& gray, std::vector<RowKind> decl
     return build_systems(gray, declared, SystemLayoutParams{}, warnings);
 }
 
+// 推断/声明路径共同的完整系统结构：staff 5 线 + TAB（可指定缺线数）。
+void check_full_rows(const ScoreSystem& system, std::size_t tab_lines = 4) {
+    REQUIRE(system.rows.size() == 2);
+    CHECK(system.rows[0].kind == RowKind::kStaff);
+    CHECK(system.rows[0].lines.size() == 5);
+    CHECK(system.rows[1].kind == RowKind::kTab);
+    CHECK(system.rows[1].lines.size() == tab_lines);
+}
+
 }  // namespace
 
 TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layout]") {
@@ -153,11 +162,7 @@ TEST_CASE("system layout: 空声明按 staff+tab 推断", "[purify][system][layo
     REQUIRE(systems.size() == 1);
     const ScoreSystem& system = systems[0];
     CHECK(system.layout_inferred);
-    REQUIRE(system.rows.size() == 2);
-    CHECK(system.rows[0].kind == RowKind::kStaff);
-    CHECK(system.rows[0].lines.size() == 5);
-    CHECK(system.rows[1].kind == RowKind::kTab);
-    CHECK(system.rows[1].lines.size() == 4);
+    check_full_rows(system);
     CHECK(system.deg == Catch::Approx(20.0f));
     CHECK_FALSE(system.deg_estimated);
     CHECK(aiaomr::test_support::has_warning_code(warnings, "rows_inferred"));
@@ -178,12 +183,10 @@ TEST_CASE("system layout: 声明 staff,tab 严格配对", "[purify][system][layo
     REQUIRE(systems.size() == 1);
     const ScoreSystem& system = systems[0];
     CHECK_FALSE(system.layout_inferred);
-    REQUIRE(system.rows.size() == 2);
-    CHECK(system.rows[0].kind == RowKind::kStaff);
+    check_full_rows(system);
     REQUIRE(system.rows[0].lines.size() == 5);
     CHECK(system.rows[0].lines.front() == Catch::Approx(60.0f));
     CHECK(system.rows[0].lines.back() == Catch::Approx(140.0f));
-    CHECK(system.rows[1].kind == RowKind::kTab);
     REQUIRE(system.rows[1].lines.size() == 4);
     CHECK(system.rows[1].lines.front() == Catch::Approx(230.0f));
     CHECK(system.rows[1].lines.back() == Catch::Approx(320.0f));
@@ -288,11 +291,7 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
     REQUIRE(inferred.size() == 4);
     for (const ScoreSystem& system : inferred) {
         CHECK(system.layout_inferred);
-        REQUIRE(system.rows.size() == 2);
-        CHECK(system.rows[0].kind == RowKind::kStaff);
-        CHECK(system.rows[0].lines.size() == 5);
-        CHECK(system.rows[1].kind == RowKind::kTab);
-        CHECK(system.rows[1].lines.size() == 4);
+        check_full_rows(system);
         CHECK(system.deg == Catch::Approx(13.0f));
     }
     // 严格路径：声明 staff,tab 时每个系统都要能按声明配对，不能全落进 missing_rows。
@@ -301,11 +300,7 @@ TEST_CASE("system layout: 拼接页按线距自适应得到 4 条系统", "[puri
     REQUIRE(declared.size() == 4);
     for (const ScoreSystem& system : declared) {
         CHECK(system.missing_rows.empty());
-        REQUIRE(system.rows.size() == 2);
-        CHECK(system.rows[0].kind == RowKind::kStaff);
-        CHECK(system.rows[0].lines.size() == 5);
-        CHECK(system.rows[1].kind == RowKind::kTab);
-        CHECK(system.rows[1].lines.size() == 4);
+        check_full_rows(system);
     }
     CHECK_FALSE(aiaomr::test_support::has_warning_code(declared_warnings, "declared_rows_not_found"));
 }
@@ -320,11 +315,7 @@ TEST_CASE("system layout: 页底短系统在线距交替时仍成带", "[purify]
     REQUIRE(systems.size() == 5);
     for (const ScoreSystem& system : systems) {
         CHECK(system.layout_inferred);
-        REQUIRE(system.rows.size() == 2);
-        CHECK(system.rows[0].kind == RowKind::kStaff);
-        CHECK(system.rows[0].lines.size() == 5);
-        CHECK(system.rows[1].kind == RowKind::kTab);
-        CHECK(system.rows[1].lines.size() == 4);
+        check_full_rows(system);
     }
     const ScoreSystem& last = systems.back();
     CHECK(last.rows[0].lines == std::vector<float>{1860.0f, 1889.0f, 1919.0f, 1948.0f, 1978.0f});
@@ -340,11 +331,7 @@ TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify]
         build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
     REQUIRE(inferred.size() == 3);
     for (const ScoreSystem& system : inferred) {
-        REQUIRE(system.rows.size() == 2);
-        CHECK(system.rows[0].kind == RowKind::kStaff);
-        CHECK(system.rows[0].lines.size() == 5);
-        CHECK(system.rows[1].kind == RowKind::kTab);
-        CHECK(system.rows[1].lines.size() == 4);
+        check_full_rows(system);
         CHECK(system.deg == Catch::Approx(15.0f));
     }
     std::vector<PurifyWarning> declared_warnings;
@@ -352,9 +339,7 @@ TEST_CASE("system layout: 紧邻系统（间隔 45 px）不被误并", "[purify]
     REQUIRE(declared.size() == 3);
     for (const ScoreSystem& system : declared) {
         CHECK(system.missing_rows.empty());
-        REQUIRE(system.rows.size() == 2);
-        CHECK(system.rows[0].lines.size() == 5);
-        CHECK(system.rows[1].lines.size() == 4);
+        check_full_rows(system);
     }
 }
 
@@ -365,18 +350,13 @@ TEST_CASE("system layout: 缺一根 TAB 弦仍拼成一块 TAB", "[purify][syste
         build_systems(gray, std::span<const RowKind>{}, SystemLayoutParams{}, warnings);
     REQUIRE(inferred.size() == 1);
     const ScoreSystem& system = inferred[0];
-    REQUIRE(system.rows.size() == 2);
-    CHECK(system.rows[0].kind == RowKind::kStaff);
-    CHECK(system.rows[0].lines.size() == 5);
-    CHECK(system.rows[1].kind == RowKind::kTab);
-    CHECK(system.rows[1].lines.size() == 3);
+    check_full_rows(system, 3);
     CHECK(system.deg == Catch::Approx(13.0f));
     std::vector<PurifyWarning> declared_warnings;
     const auto declared = layout(gray, {RowKind::kStaff, RowKind::kTab}, declared_warnings);
     REQUIRE(declared.size() == 1);
     CHECK(declared[0].missing_rows.empty());
-    REQUIRE(declared[0].rows.size() == 2);
-    CHECK(declared[0].rows[1].lines.size() == 3);
+    check_full_rows(declared[0], 3);
 }
 
 TEST_CASE("system layout: TAB-only 页推断为 tab 行", "[purify][system][layout]") {
@@ -395,5 +375,4 @@ TEST_CASE("system layout: TAB-only 页推断为 tab 行", "[purify][system][layo
     // 弦距 25 / 1.5 = 16.666…，四舍五入到 0.1 → 16.7。
     CHECK(system.deg == Catch::Approx(16.7f));
 }
-
 

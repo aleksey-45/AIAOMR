@@ -78,6 +78,12 @@ RowLine staff_row(std::initializer_list<float> lines) {
     return row;
 }
 
+// x=10、宽 80、core 贴带内上下各 5px 的常用系统；y 位置取源页坐标。
+ScoreSystem system_at(int index, int y, int height, std::initializer_list<float> lines) {
+    return make_system(index, 0, common::Rect{10, y, 80, height},
+                       common::Rect{10, y + 5, 80, height - 10}, {staff_row(lines)});
+}
+
 }  // namespace
 
 TEST_CASE("restack: 两页各一条系统按页顺序堆叠并平移坐标", "[purify][system][restack]") {
@@ -153,12 +159,8 @@ TEST_CASE("restack: 超 max_side_px 只在带之间换页且不切断 band", "[p
     std::vector<PurifiedPage> pages;
     pages.push_back(
         make_page(0, std::move(source),
-                  {make_system(1, 0, common::Rect{10, 10, 80, 30}, common::Rect{10, 15, 80, 20},
-                               {staff_row({15.0f, 20.0f})}),
-                   make_system(2, 0, common::Rect{10, 60, 80, 30}, common::Rect{10, 65, 80, 20},
-                               {staff_row({65.0f, 70.0f})}),
-                   make_system(3, 0, common::Rect{10, 110, 80, 30},
-                               common::Rect{10, 115, 80, 20}, {staff_row({115.0f, 120.0f})})}));
+                  {system_at(1, 10, 30, {15.0f, 20.0f}), system_at(2, 60, 30, {65.0f, 70.0f}),
+                   system_at(3, 110, 30, {115.0f, 120.0f})}));
 
     // 一页最多放两条：24+30+40+30+24 = 148 <= 150，第三条 164+30+24 = 218 > 150。
     RestackParams params = default_params();
@@ -194,12 +196,9 @@ TEST_CASE("restack: 单带高于 max_side_px 时整条保留并记 overflow", "[
     fill_rect(source, common::Rect{10, 10, 80, 150}, 0);
     fill_rect(source, common::Rect{10, 200, 80, 30}, 0);
     std::vector<PurifiedPage> pages;
-    pages.push_back(
-        make_page(0, std::move(source),
-                  {make_system(1, 0, common::Rect{10, 10, 80, 150},
-                               common::Rect{10, 15, 80, 140}, {staff_row({15.0f, 20.0f})}),
-                   make_system(2, 0, common::Rect{10, 200, 80, 30},
-                               common::Rect{10, 205, 80, 20}, {staff_row({205.0f, 210.0f})})}));
+    pages.push_back(make_page(
+        0, std::move(source),
+        {system_at(1, 10, 150, {15.0f, 20.0f}), system_at(2, 200, 30, {205.0f, 210.0f})}));
 
     RestackParams params = default_params();
     params.max_side_px = 100;
@@ -234,10 +233,7 @@ TEST_CASE("restack: 带高加留白超 max_side_px 也算溢出并独占一页",
     common::Image source = blank_rgb(120, 300);
     fill_rect(source, common::Rect{10, 10, 80, 100}, 0);
     std::vector<PurifiedPage> pages;
-    pages.push_back(make_page(0, std::move(source),
-                              {make_system(1, 0, common::Rect{10, 10, 80, 100},
-                                           common::Rect{10, 15, 80, 90},
-                                           {staff_row({15.0f, 20.0f})})}));
+    pages.push_back(make_page(0, std::move(source), {system_at(1, 10, 100, {15.0f, 20.0f})}));
 
     RestackParams params = default_params();
     params.max_side_px = 140;

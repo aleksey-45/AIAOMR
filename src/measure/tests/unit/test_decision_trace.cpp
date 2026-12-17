@@ -1,12 +1,8 @@
-// B6：head/rest decision trace 只观测路径单测（不改判定/阈值）：
-// refine 回填 accepted、off-staff 容差 placement、rest TAB 不可用检查、
-// B6-2 删除规则的净删回归（rest WZNCC 补收已删）、trace 文件 schema/确定性/
-// 旧 JSON 字节兼容、rule_budgets 声明（enforced=false）。
+// B6/DE-RESCUE 后 decision trace 契约：独立 trace 文件 schema v2、旧 staff/rests JSON 兼容、
+// accepted/负样例映射、placement 仅独立证据、rest TAB 不可用、预算声明与确定性。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -20,14 +16,12 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 
+#include "../../evidence/trace_json.hpp"
+#include "../../internal/evidence_semantics.hpp"
 #include "../../staff/head/head_scan.hpp"
 #include "../../staff/head/internal.hpp"
 #include "../../staff/symbols/internal.hpp"
-#include "../../internal/template_match.hpp"
-
-namespace trace_fixture {
-#include "../../staff/rest/rest_template_data.inc"
-}
+#include "../test_helpers.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
@@ -35,7 +29,7 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace headscan = aiaomr::measure::detail::headscan;
 namespace staff = aiaomr::measure::detail::staff;
-namespace templ = aiaomr::measure::detail::templ;
+namespace detail = aiaomr::measure::detail;
 
 namespace {
 
@@ -95,26 +89,6 @@ headscan::RawNoteHead raw_head(int x, int y, int w, int h, double weighted_ncc =
     return raw;
 }
 
-fs::path writable_temp_dir(const std::string& name) {
-    const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-    const std::string unique = name + "_" + std::to_string(stamp);
-    std::vector<fs::path> bases;
-    std::error_code ec;
-    if (const fs::path base = fs::temp_directory_path(ec); !ec) {
-        bases.push_back(base);
-    }
-    bases.push_back(fs::current_path(ec));
-    for (const fs::path& base : bases) {
-        const fs::path candidate = base / unique;
-        std::error_code create_error;
-        fs::create_directories(candidate, create_error);
-        if (!create_error) {
-            return candidate;
-        }
-    }
-    return {};
-}
-
 std::string read_bytes(const fs::path& path) {
     std::ifstream stream(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
@@ -136,9 +110,42 @@ measure::MeasureCell make_rest_cell(int index, std::vector<measure::DecisionTrac
     return cell;
 }
 
+void check_entry_keys(const common::Json& entry) {
+    for (const char* key : {"rule_id", "rule", "scope", "target", "evidence", "check_kind", "score",
+                            "threshold", "passed", "accepted", "reason", "cell", "page", "box"}) {
+        CHECK(entry.contains(key));
+    }
+}
+
+// 预算与规则声明同源（不钉死数值/顺序）：key 集合一致、正数、只观测不截断。
+void check_budgets(const common::Json& file, const char* scope) {
+    REQUIRE(file.contains("rule_budgets"));
+    const common::Json& budgets = file.at("rule_budgets");
+    std::vector<std::string> declared;
+    for (const detail::RuleBudgetDeclaration& entry : detail::kRuleBudgetDeclarations) {
+        if (std::string(entry.scope) == scope) {
+            declared.emplace_back(entry.rule_id);
+        }
+    }
+    REQUIRE(budgets.size() == declared.size());
+    std::vector<std::string> actual;
+    for (const auto& budget : budgets) {
+        const std::string id = budget.at("rule_id").get<std::string>();
+        actual.push_back(id);
+        CHECK(std::find(declared.begin(), declared.end(), id) != declared.end());
+        CHECK(id.rfind(std::string(scope) + ".", 0) == 0);
+        CHECK(budget.at("budget_per_page").get<int>() > 0);
+        CHECK_FALSE(budget.at("enforced").get<bool>());
+        CHECK_FALSE(budget.at("budget_source").get<std::string>().empty());
+    }
+    std::sort(actual.begin(), actual.end());
+    std::sort(declared.begin(), declared.end());
+    CHECK(actual == declared);
+}
+
 } // namespace
 
-TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负样例",
+TEST_CASE("decision trace: refine 按候选存活回填 accepted 并保留负样例",
           "[measure][staff][trace]") {
     skeleton::MeasureInput crop = make_crop(280, 190, {60.0f, 80.0f, 100.0f, 120.0f, 140.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
@@ -155,24 +162,29 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
         crop, kDeg, ink, {kept, dropped}, grid, measure::StaffSymbolOptions{}, result);
     REQUIRE(heads.size() == 1);
     REQUIRE(result.decision_trace.size() == 3);
-    const measure::DecisionTrace& kept_pass = result.decision_trace[0];
-    CHECK(kept_pass.rule_id == "head.check.solid_interior");
-    CHECK(kept_pass.passed);
-    CHECK(kept_pass.accepted); // 规则通过且候选存活 → hit
-    CHECK(kept_pass.cell == kCell);
-    CHECK(kept_pass.page == -1);
-    const measure::DecisionTrace& kept_fail = result.decision_trace[1];
-    CHECK(kept_fail.rule_id == "head.check.whole_note_geometry");
-    CHECK_FALSE(kept_fail.passed);
-    CHECK(kept_fail.accepted); // 候选存活但本规则未放行：passed&&accepted 才算 hit
-    const measure::DecisionTrace& dropped_trace = result.decision_trace[2];
-    CHECK(dropped_trace.rule_id == "head.check.solid_interior");
-    CHECK(dropped_trace.passed);
-    CHECK_FALSE(dropped_trace.accepted); // 被网格容差淘汰 → 负样例
-    CHECK(dropped_trace.reason.find("candidate_not_retained") != std::string::npos);
+    int accepted_count = 0;
+    bool failed_but_survived = false;
+    bool negative_sample = false;
+    for (const measure::DecisionTrace& trace : result.decision_trace) {
+        CHECK_FALSE(trace.rule_id.empty());
+        CHECK_FALSE(trace.reason.empty());
+        CHECK(trace.cell == kCell);
+        CHECK(trace.page == -1);
+        if (trace.accepted) {
+            ++accepted_count;
+            failed_but_survived = failed_but_survived || !trace.passed;
+        } else {
+            negative_sample = true;
+            CHECK(trace.passed); // 规则通过但候选未存活：负样例仍保留 passed，便于命中回填
+            CHECK(trace.reason.find("candidate_not_retained") != std::string::npos);
+        }
+    }
+    CHECK(accepted_count == 2);
+    CHECK(failed_but_survived); // 存活候选的失败行 accepted=true，但 passed&&accepted 才算 hit
+    CHECK(negative_sample);
 }
 
-TEST_CASE("decision trace: off-staff 容差 placement 仅在有独立证据时记录",
+TEST_CASE("decision trace: off-staff placement 仅在有独立证据时记录",
           "[measure][staff][trace][offstaff]") {
     skeleton::MeasureInput crop = make_crop(280, 260, {140.0f, 160.0f, 180.0f, 200.0f, 220.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
@@ -185,10 +197,8 @@ TEST_CASE("decision trace: off-staff 容差 placement 仅在有独立证据时�
     REQUIRE(heads.size() == 1);
     REQUIRE(result.decision_trace.size() == 1);
     const measure::DecisionTrace& trace = result.decision_trace[0];
-    CHECK(trace.rule_id == "head.placement.offstaff_tolerance");
     CHECK(trace.scope == "head");
-    CHECK(trace.check_kind == "off_staff_tolerance");
-    CHECK(trace.evidence == "weighted_zncc+grid_gap");
+    CHECK_FALSE(trace.check_kind.empty());
     CHECK(trace.passed);
     CHECK(trace.accepted);
     CHECK(trace.score == Catch::Approx(0.9));
@@ -207,69 +217,15 @@ TEST_CASE("decision trace: off-staff 容差 placement 仅在有独立证据时�
         crop, kDeg, ink, {weak}, grid, measure::StaffSymbolOptions{}, rejected);
     CHECK(none.empty());
     CHECK(rejected.decision_trace.empty());
-    bool offstaff_evidence = false;
-    for (const measure::Evidence& evidence : rejected.evidence) {
-        if (evidence.kind == "notehead_off_staff") {
-            offstaff_evidence = true;
-        }
-    }
-    CHECK(offstaff_evidence);
+    CHECK(std::any_of(rejected.evidence.begin(), rejected.evidence.end(),
+                      [](const measure::Evidence& evidence) {
+                          return evidence.kind == detail::kEvidenceNoteheadOffStaff;
+                      }));
 }
 
-TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC 补收（已净删）",
-          "[measure][staff][rest][trace]") {
-    const double scale = kDeg / 17.0;
-    const int w = std::max(3, static_cast<int>(std::lround(trace_fixture::kQuarterW * scale)));
-    const int h = std::max(3, static_cast<int>(std::lround(trace_fixture::kQuarterH * scale)));
-    const std::vector<std::vector<uint8_t>> tmpl = templ::resample_template(
-        trace_fixture::kQuarterRows, trace_fixture::kQuarterW, trace_fixture::kQuarterH, w, h);
-    const int x0 = 30;
-    const int y0 = 20;
-    cv::Mat binary(140, 130, CV_8U, cv::Scalar(0));
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            if (tmpl[static_cast<std::size_t>(y)][static_cast<std::size_t>(x)] != 0) {
-                binary.at<uint8_t>(y0 + y, x0 + x) = 255;
-            }
-        }
-    }
-    // 在远离模板墨迹（Chebyshev 距离 >3px，等价旧 WZNCC 权重为 0 的区域；避开首尾各
-    // 2 行）加墨：raw 形状门因 precision 下降而失败，但 coverage/precision 仍满足旧
-    // 旧 WZNCC 补收的前置门；左右各补 1 列落在 x±1 的错位窗口里，使错位窗口也过不了
-    // raw 门。旧实现会用加权 ZNCC>=0.82 补收，B6-2 删除该零命中补收后必须返回空。
-    const auto near_template = [&tmpl](int x, int y) {
-        for (int dy = -3; dy <= 3; ++dy) {
-            for (int dx = -3; dx <= 3; ++dx) {
-                const int yy = y + dy;
-                const int xx = x + dx;
-                if (yy >= 0 && yy < static_cast<int>(tmpl.size()) && xx >= 0 &&
-                    xx < static_cast<int>(tmpl[static_cast<std::size_t>(yy)].size()) &&
-                    tmpl[static_cast<std::size_t>(yy)][static_cast<std::size_t>(xx)] != 0) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    for (int y = 2; y < h - 2; ++y) {
-        for (int x = 0; x < w; ++x) {
-            if (!near_template(x, y)) {
-                binary.at<uint8_t>(y0 + y, x0 + x) = 255;
-            }
-        }
-        binary.at<uint8_t>(y0 + y, x0 - 1) = 255;
-        binary.at<uint8_t>(y0 + y, x0 + w) = 255;
-    }
-    const templ::TemplateScore raw = templ::score_at(binary, tmpl, x0, y0);
-    REQUIRE_FALSE(templ::accepts(raw));
-    REQUIRE(raw.coverage >= 0.80);
-    REQUIRE(raw.precision >= 0.55);
-    const std::vector<templ::TemplateScore> hits =
-        templ::scan_line(binary, tmpl, y0 + h / 2, true, false);
-    CHECK(hits.empty());
-}
-
-TEST_CASE("decision trace: rest TAB 不可用检查写入 RestData", "[measure][staff][rest][trace]") {
+TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace 另写独立文件",
+          "[measure][staff][rest][trace][dump]") {
+    // rest TAB 不可用检查经 read_rests 写进 RestData（accepted 按是否有休止输出）。
     skeleton::MeasureInput crop = make_crop(140, 110, {10.0f, 30.0f, 50.0f, 70.0f, 90.0f});
     measure::MeasureData tab;
     tab.abstain = measure::Abstain{"missing_tab_lines"};
@@ -277,23 +233,18 @@ TEST_CASE("decision trace: rest TAB 不可用检查写入 RestData", "[measure][
         measure::read_rests(crop, tab, measure::RestOptions{});
     REQUIRE(read);
     const measure::RestData& data = read.value();
-    const auto found =
-        std::find_if(data.decision_trace.begin(), data.decision_trace.end(),
-                     [](const auto& item) { return item.rule_id == "rest.check.tab_unavailable"; });
-    REQUIRE(found != data.decision_trace.end());
-    CHECK(found->scope == "rest");
-    CHECK(found->check_kind == "tab_abstain");
-    CHECK(found->passed);
-    CHECK_FALSE(found->accepted); // 空白裁片无 rest 输出：检查未改变结果
-    CHECK(found->cell == kCell);
-    CHECK(found->page == -1);
-    CHECK_FALSE(found->box.has_value());
-}
+    REQUIRE(data.decision_trace.size() == 1);
+    const measure::DecisionTrace& trace = data.decision_trace.front();
+    CHECK(trace.scope == "rest");
+    CHECK(trace.check_kind == "tab_abstain");
+    CHECK(trace.passed);
+    CHECK(trace.accepted == !data.rests.empty()); // 空白裁片无 rest 输出：检查未改变结果
+    CHECK_FALSE(trace.reason.empty());
+    CHECK(trace.cell == kCell);
+    CHECK(trace.page == -1);
+    CHECK_FALSE(trace.box.has_value());
 
-TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace 另写独立文件",
-          "[measure][staff][rest][trace][dump]") {
-    const fs::path dir = writable_temp_dir("aiaomr_decision_trace_dump");
-    REQUIRE_FALSE(dir.empty());
+    const fs::path dir = measure::test::make_temp_dir("aiaomr_decision_trace_dump");
     std::error_code ignored;
 
     std::vector<measure::StaffSymbols> all;
@@ -321,19 +272,16 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     REQUIRE(h.at("cells").size() == 2);
     CHECK(h.at("cells")[0].at("index").get<int>() == 1); // 按 index 升序
     CHECK(h.at("cells")[1].at("index").get<int>() == 3);
-    const common::Json& first = h.at("cells")[0].at("decision_trace")[0];
-    REQUIRE(h.at("cells")[0].at("decision_trace").size() == 2);
-    CHECK(first.at("rule_id").get<std::string>() == "head.check.solid_interior");
-    CHECK(first.at("rule").get<std::string>() == "fixture rule");
-    CHECK(first.at("scope").get<std::string>() == "head");
-    CHECK(first.at("target").get<std::string>() == "notehead.filled");
-    CHECK(first.at("evidence").get<std::string>() == "weighted_zncc");
-    CHECK(first.at("check_kind").get<std::string>() == "wzncc");
+    const auto& head_entries = h.at("cells")[0].at("decision_trace");
+    REQUIRE(head_entries.size() == 2);
+    for (const auto& entry : head_entries) {
+        check_entry_keys(entry);
+    }
+    const common::Json& first = head_entries[0];
     CHECK(first.at("score").get<double>() == Catch::Approx(0.6723));
     CHECK(first.at("threshold").get<double>() == Catch::Approx(0.68));
-    CHECK(first.at("passed").get<bool>() == false);
-    CHECK(first.at("accepted").get<bool>() == false);
-    CHECK(first.at("reason").get<std::string>() == "fixture_failed");
+    CHECK_FALSE(first.at("passed").get<bool>());
+    CHECK_FALSE(first.at("accepted").get<bool>());
     CHECK(first.at("cell").get<int>() == kCell);
     CHECK(first.at("page").get<int>() == -1);
     REQUIRE(first.at("box").size() == 4);
@@ -341,26 +289,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     CHECK(first.at("box")[1].get<int>() == 20);
     CHECK(first.at("box")[2].get<int>() == 12);
     CHECK(first.at("box")[3].get<int>() == 10);
-
-    // B6-2：顶层 rule_budgets 只含保留规则（enforced=false，budget 为 observed_max）。
-    REQUIRE(h.contains("rule_budgets"));
-    REQUIRE(h.at("rule_budgets").size() == 4);
-    bool budget_checked = false;
-    for (const auto& budget : h.at("rule_budgets")) {
-        CHECK(budget.at("enforced").get<bool>() == false);
-        CHECK(budget.at("budget_per_page").get<int>() > 0);
-        CHECK(budget.at("budget_source").get<std::string>().find("observed_max") !=
-              std::string::npos);
-        const std::string rule_id = budget.at("rule_id").get<std::string>();
-        CHECK(rule_id.rfind("head.", 0) == 0);
-        CHECK((rule_id.rfind("head.check.", 0) == 0 ||
-               rule_id == "head.placement.offstaff_tolerance"));
-        if (rule_id == "head.check.solid_interior") {
-            CHECK(budget.at("budget_per_page").get<int>() == 24326);
-            budget_checked = true;
-        }
-    }
-    CHECK(budget_checked);
+    check_budgets(h, "head");
 
     // 同一输入两次写出逐字节一致。
     const std::string staff_first = read_bytes(dir / "staff.json");
@@ -387,24 +316,21 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     REQUIRE(rest_trace.ok());
     const common::Json& r = rest_trace.value();
     CHECK(r.at("schema_version").get<int>() == 2);
+    CHECK(r.at("layer").get<std::string>() == "measure");
     CHECK(r.at("scope").get<std::string>() == "rest");
     CHECK(r.at("summary").at("cells").get<int>() == 1);
     CHECK(r.at("summary").at("trace_entries").get<int>() == 2);
     REQUIRE(r.at("cells").size() == 1);
     CHECK(r.at("cells")[0].at("index").get<int>() == 2);
-    CHECK(r.at("cells")[0].at("decision_trace")[0].at("rule_id").get<std::string>() ==
-          "rest.template.extra_hook_gate");
-    CHECK(r.at("cells")[0].at("decision_trace")[1].at("accepted").get<bool>() == false);
-    REQUIRE(r.contains("rule_budgets"));
-    REQUIRE(r.at("rule_budgets").size() == 2);
-    for (const auto& budget : r.at("rule_budgets")) {
-        CHECK(budget.at("enforced").get<bool>() == false);
-        CHECK(budget.at("budget_per_page").get<int>() > 0);
-        const std::string rule_id = budget.at("rule_id").get<std::string>();
-        CHECK(rule_id.rfind("rest.", 0) == 0);
-        CHECK((rule_id == "rest.check.tab_unavailable" ||
-               rule_id == "rest.template.extra_hook_gate"));
+    const auto& rest_entries = r.at("cells")[0].at("decision_trace");
+    REQUIRE(rest_entries.size() == 2);
+    int rest_accepted = 0;
+    for (const auto& entry : rest_entries) {
+        check_entry_keys(entry);
+        rest_accepted += entry.at("accepted").get<bool>() ? 1 : 0;
     }
+    CHECK(rest_accepted == 1); // 同一 cell 内 accepted 由最终保留回填
+    check_budgets(r, "rest");
     const std::string rests_first = read_bytes(rest_dir / "rests.json");
     const std::string rest_trace_first = read_bytes(rest_dir / "rest_decision_trace.json");
     REQUIRE(

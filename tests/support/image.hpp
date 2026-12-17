@@ -18,6 +18,22 @@ inline common::Image blank_rgb(int width, int height, uint8_t value = 255) {
     return image;
 }
 
+// 任意通道数的纯色画布；默认 3 通道白底（== blank_rgb）。
+inline common::Image make_image(int width, int height, int channels = 3, uint8_t value = 255) {
+    common::Image image;
+    image.width = width;
+    image.height = height;
+    image.channels = channels;
+    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
+                            static_cast<std::size_t>(channels),
+                        value);
+    return image;
+}
+
+inline common::Image white_image(int width, int height) {
+    return blank_rgb(width, height);
+}
+
 inline void fill_rect(common::Image& image, const common::Rect& rect, uint8_t value) {
     const common::Rect clipped =
         common::intersect(rect, common::Rect{0, 0, image.width, image.height});

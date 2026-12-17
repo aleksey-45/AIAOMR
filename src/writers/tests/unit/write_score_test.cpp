@@ -11,6 +11,7 @@
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "io.hpp"
 #include "writers.hpp"
 
 namespace common = aiaomr::common;
@@ -19,45 +20,17 @@ namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::complete_document;
+using aiaomr::test_support::has_lossy_code;
 using aiaomr::test_support::make_crop;
 using aiaomr::test_support::make_measures;
 using aiaomr::test_support::make_metadata;
 using aiaomr::test_support::make_skeleton;
+using aiaomr::test_support::read_bytes;
+using aiaomr::test_support::same_lossy_reasons;
+using aiaomr::test_support::ScratchDir;
 
 namespace {
-
-fs::path scratch_dir(const std::string& name) {
-    const fs::path dir = fs::current_path() / ("writers_write_score_" + name);
-    std::error_code error;
-    fs::remove_all(dir, error);
-    fs::create_directories(dir, error);
-    return dir;
-}
-
-std::vector<std::uint8_t> read_bytes(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file),
-                                     std::istreambuf_iterator<char>());
-}
-
-bool has_code(const std::vector<writers::LossyReason>& reasons, const std::string& code) {
-    for (const writers::LossyReason& reason : reasons) {
-        if (reason.code == code) {
-            return true;
-        }
-    }
-    return false;
-}
-
-void check_reasons_equal(const std::vector<writers::LossyReason>& actual,
-                         const std::vector<writers::LossyReason>& expected) {
-    REQUIRE(actual.size() == expected.size());
-    for (std::size_t index = 0; index < expected.size(); ++index) {
-        INFO("lossy reason index " << index);
-        CHECK(actual[index].code == expected[index].code);
-        CHECK(actual[index].message == expected[index].message);
-    }
-}
 
 std::vector<writers::LossyReason> concat(const std::vector<writers::LossyReason>& first,
                                          const std::vector<writers::LossyReason>& second) {
@@ -71,28 +44,6 @@ std::vector<std::string> concat(const std::vector<std::string>& first,
     std::vector<std::string> merged = first;
     merged.insert(merged.end(), second.begin(), second.end());
     return merged;
-}
-
-// 4 个四分音符填满 4/4：写层严格写出不应有损。
-writers::ScoreDocument complete_document() {
-    writers::ScoreDocument document;
-    document.header.title = "Complete";
-    document.header.string_count = 4;
-    document.header.tuning = {28, 33, 38, 43};
-    document.header.tempo = 120;
-    writers::Measure measure;
-    measure.index = 1;
-    measure.time_beats = 4;
-    measure.time_beat_type = 4;
-    for (int beat = 0; beat < 4; ++beat) {
-        writers::Beat note;
-        note.duration = writers::DurationValue::kQuarter;
-        note.notes.push_back(
-            writers::Note{1, static_cast<int>(beat), writers::NoteKind::kNormal, false, {}});
-        measure.beats.push_back(std::move(note));
-    }
-    document.measures.push_back(std::move(measure));
-    return document;
 }
 
 measure::MeasureResult measures_with_columns(int index, int column_count) {
@@ -113,7 +64,7 @@ measure::MeasureResult measures_with_columns(int index, int column_count) {
 } // namespace
 
 TEST_CASE("writers write_score: staff_symbols 省略等同空向量且不越界", "[writers][write_score]") {
-    const fs::path dir = scratch_dir("default_staff_symbols");
+    ScratchDir dir("writers_write_score_default_staff_symbols");
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1), make_crop(2)};
     const measure::MeasureResult measures = make_measures({1, 2});
@@ -133,9 +84,10 @@ TEST_CASE("writers write_score: staff_symbols 省略等同空向量且不越界"
     // 无 staff 证据且无 TAB 数字：不猜休止，写层按空小节记 lossy。
     CHECK(merged.write.lossy);
     // 空小节不参与 duration_* 统计（validate 只对非空 beat 校验时值合计）。
-    check_reasons_equal(merged.write.lossy_reasons,
-                        {writers::LossyReason{
-                            "empty_measure", "2 个小节没有 beat（空小节），文件可打开但需人工补"}});
+    CHECK(same_lossy_reasons(
+        merged.write.lossy_reasons,
+        {writers::LossyReason{"empty_measure",
+                              "2 个小节没有 beat（空小节），文件可打开但需人工补"}}));
     // 装配 warning 在前、写层 warning 在后，且与旧分步顺序一致。
     REQUIRE(merged.write.warnings.size() == 4);
     CHECK(merged.write.warnings[0].find("调弦未提供") != std::string::npos);
@@ -145,13 +97,11 @@ TEST_CASE("writers write_score: staff_symbols 省略等同空向量且不越界"
     REQUIRE(fs::exists(out));
     CHECK(read_bytes(out).size() == merged.write.bytes);
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜底并标 lossy",
           "[writers][write_score][strict]") {
-    const fs::path dir = scratch_dir("tab_only");
+    ScratchDir dir("writers_write_score_tab_only");
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1)};
     const measure::MeasureResult measures = measures_with_columns(1, 4);
@@ -163,11 +113,11 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     const writers::ScoreWriteResult& merged = written.value();
     REQUIRE(merged.layout.document.measures.size() == 1);
     CHECK(merged.layout.document.measures[0].beats.size() == 4);
-    CHECK(has_code(merged.layout.lossy_reasons, "column_no_head"));
+    CHECK(has_lossy_code(merged.layout.lossy_reasons, "column_no_head"));
     CHECK(merged.write.lossy);
-    check_reasons_equal(merged.write.lossy_reasons, merged.layout.lossy_reasons);
-    CHECK(has_code(merged.write.lossy_reasons, "column_no_head"));
-    CHECK_FALSE(has_code(merged.write.lossy_reasons, "empty_measure"));
+    CHECK(same_lossy_reasons(merged.write.lossy_reasons, merged.layout.lossy_reasons));
+    CHECK(has_lossy_code(merged.write.lossy_reasons, "column_no_head"));
+    CHECK_FALSE(has_lossy_code(merged.write.lossy_reasons, "empty_measure"));
     CHECK(fs::exists(out));
 
     const fs::path strict_out = dir / "tab_only_strict.gp5";
@@ -179,13 +129,11 @@ TEST_CASE("writers write_score: 空 staff_symbols 时 TAB 列按默认四分兜�
     CHECK(strict.error().message.find("column_no_head") != std::string::npos);
     CHECK_FALSE(fs::exists(strict_out));
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("writers write_score: 与 assemble+write_gp5 旧分步路径字节/诊断一致",
           "[writers][write_score]") {
-    const fs::path dir = scratch_dir("legacy_parity");
+    ScratchDir dir("writers_write_score_legacy_parity");
     skeleton::SkeletonResult skeleton = make_skeleton(4);
     skeleton.measures = {make_crop(1), make_crop(2)};
     skeleton.meta.navigations.push_back(
@@ -204,20 +152,14 @@ TEST_CASE("writers write_score: 与 assemble+write_gp5 旧分步路径字节/诊
     REQUIRE(unified.ok());
     CHECK(common::write_json_string(writers::to_json(unified.value().layout.document), true) ==
           common::write_json_string(writers::to_json(layout.value().document), true));
-    CHECK(unified.value().layout.lossy_reasons.size() == layout.value().lossy_reasons.size());
-    for (std::size_t index = 0; index < layout.value().lossy_reasons.size(); ++index) {
-        CHECK(unified.value().layout.lossy_reasons[index].code ==
-              layout.value().lossy_reasons[index].code);
-        CHECK(unified.value().layout.lossy_reasons[index].message ==
-              layout.value().lossy_reasons[index].message);
-    }
-    check_reasons_equal(unified.value().write.lossy_reasons,
-                        concat(layout.value().lossy_reasons, legacy.value().lossy_reasons));
+    CHECK(same_lossy_reasons(unified.value().layout.lossy_reasons, layout.value().lossy_reasons));
+    CHECK(same_lossy_reasons(unified.value().write.lossy_reasons,
+                             concat(layout.value().lossy_reasons, legacy.value().lossy_reasons)));
     CHECK(unified.value().write.warnings ==
           concat(layout.value().warnings, legacy.value().warnings));
     CHECK(unified.value().write.lossy == true);
-    CHECK(has_code(unified.value().write.lossy_reasons, "navigation_dropped"));
-    CHECK(has_code(unified.value().write.lossy_reasons, "empty_measure"));
+    CHECK(has_lossy_code(unified.value().write.lossy_reasons, "navigation_dropped"));
+    CHECK(has_lossy_code(unified.value().write.lossy_reasons, "empty_measure"));
     CHECK(unified.value().write.bytes == legacy.value().bytes);
     CHECK(unified.value().write.measures == legacy.value().measures);
     CHECK(unified.value().write.incomplete_beats == legacy.value().incomplete_beats);
@@ -227,19 +169,18 @@ TEST_CASE("writers write_score: 与 assemble+write_gp5 旧分步路径字节/诊
     const fs::path from_layout_out = dir / "from_layout.gp5";
     const auto from_layout = writers::write_score(layout.value(), from_layout_out, {});
     REQUIRE(from_layout.ok());
-    check_reasons_equal(from_layout.value().lossy_reasons, unified.value().write.lossy_reasons);
+    CHECK(
+        same_lossy_reasons(from_layout.value().lossy_reasons, unified.value().write.lossy_reasons));
     CHECK(from_layout.value().warnings == unified.value().write.warnings);
     CHECK(from_layout.value().lossy == unified.value().write.lossy);
     CHECK(from_layout.value().bytes == unified.value().write.bytes);
     CHECK(read_bytes(from_layout_out) == read_bytes(unified_out));
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict 拒绝",
           "[writers][write_score]") {
-    const fs::path dir = scratch_dir("layout_overload");
+    ScratchDir dir("writers_write_score_layout_overload");
     writers::LayoutResult layout;
     layout.document = complete_document();
     layout.warnings.push_back("装配 warning");
@@ -249,7 +190,7 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     const auto relaxed = writers::write_score(layout, relaxed_out, {});
     REQUIRE(relaxed.ok());
     CHECK(relaxed.value().lossy);
-    check_reasons_equal(relaxed.value().lossy_reasons, layout.lossy_reasons);
+    CHECK(same_lossy_reasons(relaxed.value().lossy_reasons, layout.lossy_reasons));
     CHECK(relaxed.value().warnings == layout.warnings);
     // 文档本身完整：字节与直接 write_gp5 相同（合并只改诊断，不改编码）。
     const fs::path document_out = dir / "document.gp5";
@@ -280,6 +221,4 @@ TEST_CASE("writers write_score: LayoutResult 重载的装配 lossy 与 strict �
     CHECK(write_strict.error().message.find("empty_measure") != std::string::npos);
     CHECK_FALSE(fs::exists(write_strict_out));
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }

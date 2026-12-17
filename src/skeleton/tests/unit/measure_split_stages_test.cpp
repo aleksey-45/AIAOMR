@@ -78,6 +78,12 @@ bool has_run(const std::vector<detail::Run>& runs, int first, int last) {
     return false;
 }
 
+std::vector<common::Rect> boxes_of(const detail::Gray& gray, const detail::SystemCore& system,
+                                   std::vector<skeleton::SkeletonWarning>& warnings,
+                                   const common::Rect& content = {0, 0, kPageW, kPageH}) {
+    return detail::find_measure_boxes(gray, system, content, kCut, warnings, {});
+}
+
 } // namespace
 
 TEST_CASE("skeleton 切分 helper: 单 staff 四竖线切三格且框坐标稳定", "[skeleton][split]") {
@@ -86,10 +92,8 @@ TEST_CASE("skeleton 切分 helper: 单 staff 四竖线切三格且框坐标稳�
         draw_bar(gray, x, 3, 38, 83);
     }
     const detail::SystemCore system = make_staff_only_system();
-    const common::Rect content{0, 0, kPageW, kPageH};
     std::vector<skeleton::SkeletonWarning> warnings;
-    const auto boxes = detail::find_measure_boxes(gray, system, content, kCut, warnings,
-                                                  skeleton::SkeletonThresholds{});
+    const auto boxes = boxes_of(gray, system, warnings);
     CHECK(warnings.empty());
     REQUIRE(boxes.size() == 3);
     CHECK(is_rect(boxes[0], 21, 20, 90, 150));
@@ -99,14 +103,11 @@ TEST_CASE("skeleton 切分 helper: 单 staff 四竖线切三格且框坐标稳�
 
 TEST_CASE("skeleton 切分 helper: 入口守卫与不足两竖线的 warning/兜底", "[skeleton][split]") {
     const detail::SystemCore system = make_staff_only_system();
-    const skeleton::SkeletonThresholds thresholds;
-    const common::Rect content{0, 0, kPageW, kPageH};
 
     SECTION("空灰度页直接返回空框且不告警") {
         detail::Gray empty;
         std::vector<skeleton::SkeletonWarning> warnings;
-        CHECK(
-            detail::find_measure_boxes(empty, system, content, kCut, warnings, thresholds).empty());
+        CHECK(boxes_of(empty, system, warnings).empty());
         CHECK(warnings.empty());
     }
     SECTION("TAB-only（无 staff_lines）由上层记根因 warning，此处不猜") {
@@ -114,15 +115,13 @@ TEST_CASE("skeleton 切分 helper: 入口守卫与不足两竖线的 warning/兜
         detail::SystemCore tab_only = system;
         tab_only.staff_lines.clear();
         std::vector<skeleton::SkeletonWarning> warnings;
-        CHECK(detail::find_measure_boxes(gray, tab_only, content, kCut, warnings, thresholds)
-                  .empty());
+        CHECK(boxes_of(gray, tab_only, warnings).empty());
         CHECK(warnings.empty());
     }
     SECTION("内容带过窄：content band too small") {
         detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes = detail::find_measure_boxes(gray, system, common::Rect{10, 0, 2, kPageH},
-                                                      kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings, common::Rect{10, 0, 2, kPageH});
         CHECK(boxes.empty());
         REQUIRE(warnings.size() == 1);
         CHECK(has_warning(warnings, "no_barlines", "content band too small"));
@@ -131,8 +130,7 @@ TEST_CASE("skeleton 切分 helper: 入口守卫与不足两竖线的 warning/兜
         detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
         draw_bar(gray, 100, 3, 38, 83);
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         REQUIRE(boxes.size() == 1);
         CHECK(is_rect(boxes[0], 0, 20, kPageW, 150));
         REQUIRE(warnings.size() == 1);
@@ -142,8 +140,6 @@ TEST_CASE("skeleton 切分 helper: 入口守卫与不足两竖线的 warning/兜
 
 TEST_CASE("skeleton 切分 helper: 伪尾格只丢空白+整页边框线，真窄尾格保留", "[skeleton][split]") {
     const detail::SystemCore system = make_staff_only_system();
-    const skeleton::SkeletonThresholds thresholds;
-    const common::Rect content{0, 0, kPageW, kPageH};
     auto make_page = []() {
         detail::Gray gray = test_support::blank_page(kPageW, kPageH, 255);
         draw_bar(gray, 20, 3, 38, 83);
@@ -155,8 +151,7 @@ TEST_CASE("skeleton 切分 helper: 伪尾格只丢空白+整页边框线，真�
         detail::Gray gray = make_page();
         draw_bar(gray, 280, 3, 0, kPageH);
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         REQUIRE(boxes.size() == 1);
         CHECK(is_rect(boxes[0], 21, 20, 90, 150));
         CHECK(warnings.empty());
@@ -165,8 +160,7 @@ TEST_CASE("skeleton 切分 helper: 伪尾格只丢空白+整页边框线，真�
         detail::Gray gray = make_page();
         draw_bar(gray, 280, 3, 38, 83);
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         REQUIRE(boxes.size() == 2);
         CHECK(is_rect(boxes[0], 21, 20, 90, 150));
         CHECK(is_rect(boxes[1], 111, 20, 170, 150));
@@ -176,16 +170,13 @@ TEST_CASE("skeleton 切分 helper: 伪尾格只丢空白+整页边框线，真�
         draw_bar(gray, 280, 3, 0, kPageH);
         test_support::plot(gray, 200, 45, 0);
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         REQUIRE(boxes.size() == 2);
         CHECK(is_rect(boxes[1], 111, 20, 170, 150));
     }
 }
 
 TEST_CASE("skeleton 切分 helper: 完整 TAB 带优先，不完整 TAB 带回退五线带", "[skeleton][split]") {
-    const skeleton::SkeletonThresholds thresholds;
-    const common::Rect content{0, 0, kPageW, kPageH};
     auto make_mixed = [](const std::vector<float>& tab_lines) {
         detail::SystemCore system = make_staff_only_system();
         skeleton::SystemRow tab;
@@ -206,8 +197,7 @@ TEST_CASE("skeleton 切分 helper: 完整 TAB 带优先，不完整 TAB 带回�
         }
         detail::SystemCore system = make_mixed({100.0f, 115.0f, 130.0f, 145.0f});
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         CHECK(warnings.empty());
         REQUIRE(boxes.size() == 3);
         CHECK(is_rect(boxes[0], 21, 20, 90, 150));
@@ -225,8 +215,7 @@ TEST_CASE("skeleton 切分 helper: 完整 TAB 带优先，不完整 TAB 带回�
         }
         detail::SystemCore system = make_mixed({100.0f, 106.0f, 112.0f, 118.0f});
         std::vector<skeleton::SkeletonWarning> warnings;
-        const auto boxes =
-            detail::find_measure_boxes(gray, system, content, kCut, warnings, thresholds);
+        const auto boxes = boxes_of(gray, system, warnings);
         CHECK(warnings.empty());
         REQUIRE(boxes.size() == 2);
         CHECK(is_rect(boxes[0], 21, 20, 90, 150));
@@ -239,44 +228,48 @@ TEST_CASE("skeleton 切分 helper: 右缘补线只取另一带贴右缘且净距
     const int x1 = 300;
     const double deg = 10.0;
 
-    SECTION("补入唯一合格线并保持按 x 排序") {
-        std::vector<detail::Run> runs{{20, 22}, {100, 102}, {150, 152}};
-        const std::vector<detail::Run> other{{40, 42}, {270, 272}, {280, 282}};
-        detail::split_extend_runs_to_right_edge(runs, other, x1, deg, thresholds);
-        REQUIRE(runs.size() == 4);
-        CHECK(has_run(runs, 20, 22));
-        CHECK(has_run(runs, 100, 102));
-        CHECK(has_run(runs, 150, 152));
-        CHECK(has_run(runs, 270, 272));
-        CHECK_FALSE(has_run(runs, 280, 282));
-    }
-    SECTION("所选带已贴近右缘（未超过 edge_gap）不补") {
-        std::vector<detail::Run> runs{{20, 22}, {260, 262}};
-        const std::vector<detail::Run> other{{280, 282}};
-        detail::split_extend_runs_to_right_edge(runs, other, x1, deg, thresholds);
-        REQUIRE(runs.size() == 2);
-        CHECK_FALSE(has_run(runs, 280, 282));
-    }
-    SECTION("另一带竖线不贴右缘（x<=x1-edge_take）不补") {
-        std::vector<detail::Run> runs{{20, 22}, {100, 102}};
-        const std::vector<detail::Run> other{{265, 267}};
-        detail::split_extend_runs_to_right_edge(runs, other, x1, deg, thresholds);
-        REQUIRE(runs.size() == 2);
-        CHECK_FALSE(has_run(runs, 265, 267));
-    }
-    SECTION("与已选末线净距不足（x<=last+edge_clear）不补") {
-        std::vector<detail::Run> runs{{20, 22}, {246, 248}};
-        const std::vector<detail::Run> other{{266, 268}};
-        detail::split_extend_runs_to_right_edge(runs, other, x1, deg, thresholds);
-        REQUIRE(runs.size() == 2);
-        CHECK_FALSE(has_run(runs, 266, 268));
-    }
-    SECTION("少于两条竖线不补") {
-        std::vector<detail::Run> runs{{100, 102}};
-        const std::vector<detail::Run> other{{280, 282}};
-        detail::split_extend_runs_to_right_edge(runs, other, x1, deg, thresholds);
-        REQUIRE(runs.size() == 1);
-        CHECK_FALSE(has_run(runs, 280, 282));
+    struct Case {
+        const char* name;
+        std::vector<detail::Run> runs;
+        std::vector<detail::Run> other;
+        std::vector<detail::Run> expected;
+        std::vector<detail::Run> absent;
+    };
+    const std::vector<Case> cases = {
+        {"补入唯一合格线并保持按 x 排序",
+         {{20, 22}, {100, 102}, {150, 152}},
+         {{40, 42}, {270, 272}, {280, 282}},
+         {{20, 22}, {100, 102}, {150, 152}, {270, 272}},
+         {{280, 282}}},
+        {"所选带已贴近右缘（未超过 edge_gap）不补",
+         {{20, 22}, {260, 262}},
+         {{280, 282}},
+         {{20, 22}, {260, 262}},
+         {{280, 282}}},
+        {"另一带竖线不贴右缘（x<=x1-edge_take）不补",
+         {{20, 22}, {100, 102}},
+         {{265, 267}},
+         {{20, 22}, {100, 102}},
+         {{265, 267}}},
+        {"与已选末线净距不足（x<=last+edge_clear）不补",
+         {{20, 22}, {246, 248}},
+         {{266, 268}},
+         {{20, 22}, {246, 248}},
+         {{266, 268}}},
+        {"少于两条竖线不补", {{100, 102}}, {{280, 282}}, {{100, 102}}, {{280, 282}}},
+    };
+    for (const Case& item : cases) {
+        SECTION(item.name) {
+            std::vector<detail::Run> runs = item.runs;
+            detail::split_extend_runs_to_right_edge(runs, item.other, x1, deg, thresholds);
+            REQUIRE(runs.size() == item.expected.size());
+            for (const detail::Run& run : item.expected) {
+                CHECK(has_run(runs, run.first, run.last));
+            }
+            for (const detail::Run& run : item.absent) {
+                CHECK_FALSE(has_run(runs, run.first, run.last));
+            }
+        }
     }
 }
 
@@ -323,46 +316,37 @@ TEST_CASE(
     const skeleton::SkeletonThresholds thresholds;
     const std::vector<detail::Run> interior{{100, 102}, {200, 202}};
     const std::vector<detail::Run> boundary{{0, 2}, {296, 299}};
-    bool using_tab = false;
-
-    SECTION("可信 TAB 且内部有小节线：选 TAB") {
-        const auto runs = detail::split_select_bar_runs(interior, interior, true, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK(using_tab);
-        CHECK(runs.size() == 2);
-        CHECK(has_run(runs, 100, 102));
-    }
-    SECTION("TAB 带不可信：即使 TAB 有内部线也先选 staff 内部线") {
-        const auto runs = detail::split_select_bar_runs(interior, interior, false, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK_FALSE(using_tab);
-        CHECK(runs.size() == 2);
-    }
-    SECTION("可信 TAB 但无内部线：回退 staff 内部线") {
-        const auto runs = detail::split_select_bar_runs(interior, boundary, true, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK_FALSE(using_tab);
-        CHECK(runs.size() == 2);
-        CHECK(has_run(runs, 100, 102));
-    }
-    SECTION("两带都只有边缘线：TAB 两条优先（沿用原分支顺序）") {
-        const auto runs = detail::split_select_bar_runs(boundary, boundary, false, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK(using_tab);
-        CHECK(runs.size() == 2);
-    }
-    SECTION("TAB 只有一条边缘线、staff 两条：选 staff") {
-        const std::vector<detail::Run> tab_one{{0, 2}};
-        const auto runs = detail::split_select_bar_runs(boundary, tab_one, false, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK_FALSE(using_tab);
-        CHECK(runs.size() == 2);
-    }
-    SECTION("两带都空：返回空且 using_tab=false") {
-        const std::vector<detail::Run> none;
-        const auto runs = detail::split_select_bar_runs(none, none, false, 0, kPageW, 10.0,
-                                                        thresholds, using_tab);
-        CHECK_FALSE(using_tab);
-        CHECK(runs.empty());
+    const std::vector<detail::Run> tab_one{{0, 2}};
+    const std::vector<detail::Run> none;
+    struct Case {
+        const char* name;
+        const std::vector<detail::Run>* staff;
+        const std::vector<detail::Run>* tab;
+        bool trusted;
+        bool expect_tab;
+        int expect_count;
+        int expect_first; // <0 表示不查具体竖线
+    };
+    const Case cases[] = {
+        {"可信 TAB 且内部有小节线：选 TAB", &interior, &interior, true, true, 2, 100},
+        {"TAB 带不可信：即使 TAB 有内部线也先选 staff 内部线", &interior, &interior, false, false,
+         2, -1},
+        {"可信 TAB 但无内部线：回退 staff 内部线", &interior, &boundary, true, false, 2, 100},
+        {"两带都只有边缘线：TAB 两条优先（沿用原分支顺序）", &boundary, &boundary, false, true, 2,
+         -1},
+        {"TAB 只有一条边缘线、staff 两条：选 staff", &boundary, &tab_one, false, false, 2, -1},
+        {"两带都空：返回空且 using_tab=false", &none, &none, false, false, 0, -1},
+    };
+    for (const Case& item : cases) {
+        SECTION(item.name) {
+            bool using_tab = false;
+            const auto runs = detail::split_select_bar_runs(*item.staff, *item.tab, item.trusted, 0,
+                                                            kPageW, 10.0, thresholds, using_tab);
+            CHECK(using_tab == item.expect_tab);
+            CHECK(static_cast<int>(runs.size()) == item.expect_count);
+            if (item.expect_first >= 0) {
+                CHECK(has_run(runs, item.expect_first, item.expect_first + 2));
+            }
+        }
     }
 }

@@ -11,11 +11,14 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "writers.hpp"
 
 namespace common = aiaomr::common;
 namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
+
+using aiaomr::test_support::has_lossy_code;
 
 namespace {
 
@@ -39,15 +42,6 @@ writers::WriterMetadata make_metadata() {
     metadata.title = "Tie";
     metadata.tempo = 120;
     return metadata;
-}
-
-bool has_lossy_code(const writers::LayoutResult& layout, const std::string& code) {
-    for (const writers::LossyReason& reason : layout.lossy_reasons) {
-        if (reason.code == code) {
-            return true;
-        }
-    }
-    return false;
 }
 
 const writers::Note* find_note(const writers::Beat& beat, int string) {
@@ -110,6 +104,27 @@ measure::ConnectorMark tie_arc(int from_head, int to_head) {
     return connector;
 }
 
+measure::StaffSymbols make_symbols(int index, std::vector<measure::NoteHead> noteheads,
+                                   std::vector<measure::Stem> stems,
+                                   std::vector<measure::ConnectorMark> connectors = {}) {
+    measure::StaffSymbols symbols;
+    symbols.index = index;
+    symbols.noteheads = std::move(noteheads);
+    symbols.stems = std::move(stems);
+    symbols.connectors = std::move(connectors);
+    return symbols;
+}
+
+measure::RestData quarter_rest() {
+    measure::RestData rests;
+    rests.index = 1;
+    measure::StaffRest rest;
+    rest.kind = measure::RestKind::kQuarter;
+    rest.box = common::Rect{130, 90, 20, 10}; // 页面 x = 130 + 10 = 140
+    rests.rests.push_back(rest);
+    return rests;
+}
+
 measure::MeasureCell make_cell(int index, std::vector<measure::TabColumn> columns) {
     measure::MeasureCell cell;
     measure::MeasureData data;
@@ -121,10 +136,14 @@ measure::MeasureCell make_cell(int index, std::vector<measure::TabColumn> column
     return cell;
 }
 
-skeleton::SkeletonResult make_tie_skeleton(std::vector<skeleton::MeasureCrop> crops) {
+skeleton::SkeletonResult make_tie_skeleton(std::vector<skeleton::MeasureCrop> crops,
+                                           bool bass_clef = true) {
     skeleton::SkeletonResult skeleton;
     skeleton.meta.string_count = 4;
     skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    if (bass_clef) {
+        skeleton.meta.clef = skeleton::Clef::kBass;
+    }
     skeleton.measures = std::move(crops);
     return skeleton;
 }
@@ -134,17 +153,13 @@ skeleton::SkeletonResult make_tie_skeleton(std::vector<skeleton::MeasureCrop> cr
 TEST_CASE("writers rhythm: 跨小节 tie 跨相邻格延续（night_dancer 风格）",
           "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1), make_crop(2)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
     // 第 1 格末拍 = string1 fret5（音高 33 = A1）；第 2 格首列印 (5) 且弧挂在首符头。
-    measure::StaffSymbols first;
-    first.index = 1;
-    first.noteheads = {head_on_line(40.0f, 4), head_in_space(240.0f, 3)};
-    first.stems = {make_stem_of({0}), make_stem_of({1})};
-    measure::StaffSymbols second;
-    second.index = 2;
-    second.noteheads = {head_in_space(40.0f, 3), head_on_line(240.0f, 3)};
-    second.stems = {make_stem_of({0}), make_stem_of({1})};
-    second.connectors = {tie_arc(-1, 0)};
+    measure::StaffSymbols first =
+        make_symbols(1, {head_on_line(40.0f, 4), head_in_space(240.0f, 3)},
+                     {make_stem_of({0}), make_stem_of({1})});
+    measure::StaffSymbols second =
+        make_symbols(2, {head_in_space(40.0f, 3), head_on_line(240.0f, 3)},
+                     {make_stem_of({0}), make_stem_of({1})}, {tie_arc(-1, 0)});
     measure::MeasureResult measures;
     measures.cells = {
         make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 5)})}),
@@ -175,14 +190,12 @@ TEST_CASE("writers rhythm: 跨小节 tie 跨相邻格延续（night_dancer 风�
 
 TEST_CASE("writers rhythm: 和弦局部 tie 只延续被连的弦", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
     // 两拍和弦：s1 f3（音高 31）+ s2 f5（音高 38）；弧只连第一拍 -> 第二拍的 s1。
-    measure::StaffSymbols symbols;
-    symbols.index = 1;
-    symbols.noteheads = {head_on_line(40.0f, 4), head_on_line(40.0f, 2), head_on_line(240.0f, 4),
-                         head_on_line(240.0f, 2)};
-    symbols.stems = {make_stem_of({0, 1}), make_stem_of({2, 3})};
-    symbols.connectors = {tie_arc(0, 2)};
+    measure::StaffSymbols symbols =
+        make_symbols(1,
+                     {head_on_line(40.0f, 4), head_on_line(40.0f, 2), head_on_line(240.0f, 4),
+                      head_on_line(240.0f, 2)},
+                     {make_stem_of({0, 1}), make_stem_of({2, 3})}, {tie_arc(0, 2)});
     measure::TabNote tied = tab_note(1, 3, true);
     tied.slide_in = measure::SlideKind::kIntoFromBelow;
     measure::MeasureResult measures;
@@ -215,16 +228,12 @@ TEST_CASE("writers rhythm: 和弦局部 tie 只延续被连的弦", "[writers][r
 
 TEST_CASE("writers rhythm: 无符干符头的 tie 弧也生效", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
     // 两个无符干空心符头（全音符），同一音高 33 = A1；弧从 0 连到 1。
-    measure::StaffSymbols symbols;
-    symbols.index = 1;
     measure::NoteHead first = head_in_space(40.0f, 3);
     first.fill = measure::NoteHeadFill::kHollow;
     measure::NoteHead second = head_in_space(120.0f, 3);
     second.fill = measure::NoteHeadFill::kHollow;
-    symbols.noteheads = {first, second};
-    symbols.connectors = {tie_arc(0, 1)};
+    measure::StaffSymbols symbols = make_symbols(1, {first, second}, {}, {tie_arc(0, 1)});
     measure::MeasureResult measures;
     measures.cells = {make_cell(1, {})};
 
@@ -247,21 +256,12 @@ TEST_CASE("writers rhythm: 无符干符头的 tie 弧也生效", "[writers][rhyt
 
 TEST_CASE("writers rhythm: 休止后的 tie 不能接休止之前的音", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    measure::StaffSymbols symbols;
-    symbols.index = 1;
-    symbols.noteheads = {head_on_line(40.0f, 4), head_on_line(240.0f, 4)};
-    symbols.stems = {make_stem_of({0}), make_stem_of({1})};
-    symbols.connectors = {tie_arc(0, 1)};
-    measure::RestData rests;
-    rests.index = 1;
-    measure::StaffRest rest;
-    rest.kind = measure::RestKind::kQuarter;
-    rest.box = common::Rect{130, 90, 20, 10}; // 页面 x = 130 + 10 = 140
-    rests.rests.push_back(rest);
+    measure::StaffSymbols symbols =
+        make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 4)},
+                     {make_stem_of({0}), make_stem_of({1})}, {tie_arc(0, 1)});
     measure::MeasureCell cell = make_cell(
         1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 3, true)})});
-    cell.rests = std::move(rests);
+    cell.rests = quarter_rest();
     measure::MeasureResult measures;
     measures.cells = {std::move(cell)};
 
@@ -282,24 +282,11 @@ TEST_CASE("writers rhythm: 休止后的 tie 不能接休止之前的音", "[writ
 
 TEST_CASE("writers rhythm: 上一格以休止结尾时跨小节 tie 断开", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1), make_crop(2)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    measure::StaffSymbols first;
-    first.index = 1;
-    first.noteheads = {head_on_line(40.0f, 4)};
-    first.stems = {make_stem_of({0})};
-    measure::RestData rests;
-    rests.index = 1;
-    measure::StaffRest rest;
-    rest.kind = measure::RestKind::kQuarter;
-    rest.box = common::Rect{130, 90, 20, 10};
-    rests.rests.push_back(rest);
+    measure::StaffSymbols first = make_symbols(1, {head_on_line(40.0f, 4)}, {make_stem_of({0})});
     measure::MeasureCell cell1 = make_cell(1, {tab_column(0.10f, {tab_note(1, 3)})});
-    cell1.rests = std::move(rests);
-    measure::StaffSymbols second;
-    second.index = 2;
-    second.noteheads = {head_on_line(40.0f, 4)};
-    second.stems = {make_stem_of({0})};
-    second.connectors = {tie_arc(-1, 0)};
+    cell1.rests = quarter_rest();
+    measure::StaffSymbols second =
+        make_symbols(2, {head_on_line(40.0f, 4)}, {make_stem_of({0})}, {tie_arc(-1, 0)});
     measure::MeasureResult measures;
     measures.cells = {std::move(cell1), make_cell(2, {tab_column(0.10f, {tab_note(1, 3, true)})})};
 
@@ -319,13 +306,10 @@ TEST_CASE("writers rhythm: 上一格以休止结尾时跨小节 tie 断开", "[w
 
 TEST_CASE("writers rhythm: dead 音不能作为 tie 前驱", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    measure::StaffSymbols symbols;
-    symbols.index = 1;
     // 后拍符头 = 下加一线 E2（发声音高 28 = string1 空弦），与前拍死音同品 0。
-    symbols.noteheads = {head_on_line(40.0f, 4), head_on_line(240.0f, 5)};
-    symbols.stems = {make_stem_of({0}), make_stem_of({1})};
-    symbols.connectors = {tie_arc(0, 1)};
+    measure::StaffSymbols symbols =
+        make_symbols(1, {head_on_line(40.0f, 4), head_on_line(240.0f, 5)},
+                     {make_stem_of({0}), make_stem_of({1})}, {tie_arc(0, 1)});
     measure::MeasureResult measures;
     // 前拍是死音（string1 fret0），后拍是 open string 的括号音 (0)：旧逻辑会按同品 0 接成 tie。
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 0, false, true)}),
@@ -347,13 +331,11 @@ TEST_CASE("writers rhythm: dead 音不能作为 tie 前驱", "[writers][rhythm][
 }
 
 TEST_CASE("writers rhythm: 空拍之后的 tie 不能接空拍之前的音", "[writers][rhythm][tie]") {
-    skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)});
+    skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1)}, false);
     // 不放谱号/调号：中间符头音高不可判 → kEmpty 空拍。
-    measure::StaffSymbols symbols;
-    symbols.index = 1;
-    symbols.noteheads = {head_on_line(40.0f, 4), head_on_line(140.0f, 4), head_on_line(240.0f, 4)};
-    symbols.stems = {make_stem_of({0}), make_stem_of({1}), make_stem_of({2})};
-    symbols.connectors = {tie_arc(0, 2)};
+    measure::StaffSymbols symbols =
+        make_symbols(1, {head_on_line(40.0f, 4), head_on_line(140.0f, 4), head_on_line(240.0f, 4)},
+                     {make_stem_of({0}), make_stem_of({1}), make_stem_of({2})}, {tie_arc(0, 2)});
     measure::MeasureResult measures;
     measures.cells = {make_cell(
         1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 3, true)})})};
@@ -373,17 +355,13 @@ TEST_CASE("writers rhythm: 空拍之后的 tie 不能接空拍之前的音", "[w
 
 TEST_CASE("writers rhythm: 下一格首个非休止事件之后不得再接上一格", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton = make_tie_skeleton({make_crop(1), make_crop(2)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
-    measure::StaffSymbols first;
-    first.index = 1;
-    first.noteheads = {head_on_line(40.0f, 4), head_in_space(240.0f, 3)};
-    first.stems = {make_stem_of({0}), make_stem_of({1})};
+    measure::StaffSymbols first =
+        make_symbols(1, {head_on_line(40.0f, 4), head_in_space(240.0f, 3)},
+                     {make_stem_of({0}), make_stem_of({1})});
     // 第 2 格首拍是 s2 f5（重新弹响），第二拍才出现连到上一格 s1 f5 的弧。
-    measure::StaffSymbols second;
-    second.index = 2;
-    second.noteheads = {head_on_line(40.0f, 2), head_in_space(240.0f, 3)};
-    second.stems = {make_stem_of({0}), make_stem_of({1})};
-    second.connectors = {tie_arc(-1, 1)};
+    measure::StaffSymbols second =
+        make_symbols(2, {head_on_line(40.0f, 2), head_in_space(240.0f, 3)},
+                     {make_stem_of({0}), make_stem_of({1})}, {tie_arc(-1, 1)});
     measure::MeasureResult measures;
     measures.cells = {
         make_cell(1, {tab_column(0.10f, {tab_note(1, 3)}), tab_column(0.60f, {tab_note(1, 5)})}),
@@ -410,17 +388,10 @@ TEST_CASE("writers rhythm: 下一格首个非休止事件之后不得再接上�
 TEST_CASE("writers rhythm: 被跳过的格清空 tie 状态", "[writers][rhythm][tie]") {
     skeleton::SkeletonResult skeleton =
         make_tie_skeleton({make_crop(1), make_crop(2), make_crop(3)});
-    skeleton.meta.clef = skeleton::Clef::kBass;
     // 第 2 格既没有 MeasureCell 也没有 StaffSymbols（build_rhythm 跳过）。
-    measure::StaffSymbols first;
-    first.index = 1;
-    first.noteheads = {head_on_line(40.0f, 4)};
-    first.stems = {make_stem_of({0})};
-    measure::StaffSymbols third;
-    third.index = 3;
-    third.noteheads = {head_on_line(40.0f, 4)};
-    third.stems = {make_stem_of({0})};
-    third.connectors = {tie_arc(-1, 0)};
+    measure::StaffSymbols first = make_symbols(1, {head_on_line(40.0f, 4)}, {make_stem_of({0})});
+    measure::StaffSymbols third =
+        make_symbols(3, {head_on_line(40.0f, 4)}, {make_stem_of({0})}, {tie_arc(-1, 0)});
     measure::MeasureResult measures;
     measures.cells = {make_cell(1, {tab_column(0.10f, {tab_note(1, 3)})}),
                       make_cell(3, {tab_column(0.10f, {tab_note(1, 3, true)})})};

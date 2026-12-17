@@ -9,12 +9,18 @@
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "cli.hpp"
+#include "io.hpp"
 #include "core/config.hpp"
 #include "core/options.hpp"
 
 namespace {
 
 namespace fs = std::filesystem;
+using aiaomr::test_support::CwdGuard;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::write_text;
 
 fs::path repo_configs() {
     return fs::path(AIAOMR_CONFIGS_DIR);
@@ -32,15 +38,10 @@ std::string run_help() {
     for (std::string& arg : args) {
         argv.push_back(arg.data());
     }
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out = std::cout.rdbuf(out.rdbuf());
-    std::streambuf* old_err = std::cerr.rdbuf(err.rdbuf());
+    StreamCapture capture;
     const int code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
-    std::cout.rdbuf(old_out);
-    std::cerr.rdbuf(old_err);
     CHECK(code == 0);
-    return out.str();
+    return capture.out.str();
 }
 
 RunResult run_json(const std::vector<std::string>& extra_args) {
@@ -52,39 +53,13 @@ RunResult run_json(const std::vector<std::string>& extra_args) {
     for (std::string& arg : args) {
         argv.push_back(arg.data());
     }
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out = std::cout.rdbuf(out.rdbuf());
-    std::streambuf* old_err = std::cerr.rdbuf(err.rdbuf());
     RunResult result;
-    result.code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
-    std::cout.rdbuf(old_out);
-    std::cerr.rdbuf(old_err);
-    result.output = out.str() + err.str();
+    {
+        StreamCapture capture;
+        result.code = aiaomr::cli::run_cli(static_cast<int>(argv.size()), argv.data());
+        result.output = capture.out.str() + capture.err.str();
+    }
     return result;
-}
-
-class CwdGuard {
-  public:
-    explicit CwdGuard(const fs::path& next) : old_(fs::current_path()) {
-        std::error_code ignored;
-        fs::current_path(next, ignored);
-    }
-    ~CwdGuard() {
-        std::error_code ignored;
-        fs::current_path(old_, ignored);
-    }
-    CwdGuard(const CwdGuard&) = delete;
-    CwdGuard& operator=(const CwdGuard&) = delete;
-
-  private:
-    fs::path old_;
-};
-
-void write_text(const fs::path& path, const std::string& text) {
-    std::ofstream file(path, std::ios::binary);
-    file << text;
-    file.close();
 }
 
 } // namespace
@@ -103,10 +78,7 @@ TEST_CASE("A6 CLI: --config 说明与 max-side 默认 help 同步") {
 
 TEST_CASE("A6 CLI: 缺默认 configs 报 E_CONFIG_ERROR；--config 可重复") {
     const fs::path repo_root = repo_configs().parent_path();
-    std::error_code ignored;
-    const fs::path scratch = repo_root / "build" / "tmp" / "a6_cli_test";
-    fs::remove_all(scratch, ignored);
-    fs::create_directories(scratch, ignored);
+    ScratchDir scratch(repo_root / "build" / "tmp" / "a6_cli_test");
 
     SECTION("cwd 无 configs/：默认配置缺失 → run.failed E_CONFIG_ERROR，退出 1") {
         CwdGuard cwd(scratch);
@@ -129,5 +101,4 @@ TEST_CASE("A6 CLI: 缺默认 configs 报 E_CONFIG_ERROR；--config 可重复") {
         CHECK(result.output.find("E_INPUT") != std::string::npos);
         CHECK(result.output.find("E_CONFIG_ERROR") == std::string::npos);
     }
-    fs::remove_all(scratch, ignored);
 }

@@ -33,9 +33,7 @@ using aiaomr::purify::detail::SplitPart;
 using aiaomr::purify::detail::StitchedPage;
 using aiaomr::purify::detail::StitchOutput;
 
-bool has_warning(const std::vector<PurifyWarning>& warnings, const std::string& code) {
-    return aiaomr::test_support::has_warning_code(warnings, code);
-}
+using aiaomr::test_support::has_warning_code;
 
 Image blank_page(int width, int height) {
     Image image;
@@ -145,8 +143,8 @@ TEST_CASE("页面收口：seam 落在 band 内无法切页时回退整页缩放"
     REQUIRE(set.pages[0].system_origins.size() == 1);
     CHECK(set.pages[0].system_origins[0].band.y == 270);
     CHECK(set.pages[0].system_origins[0].band.height == 60);
-    CHECK(has_warning(set.report.warnings, "page_scaled"));
-    CHECK_FALSE(has_warning(set.report.warnings, "page_split"));
+    CHECK(has_warning_code(set.report.warnings, "page_scaled"));
+    CHECK_FALSE(has_warning_code(set.report.warnings, "page_split"));
     CHECK_FALSE(set.report.degraded);
 }
 
@@ -169,9 +167,9 @@ TEST_CASE("页面收口：finalize_page 缩放同步 seams/origins 并夹取去�
     CHECK(page.system_origins[0].band.width == 30);
     CHECK(page.system_origins[0].band.height == 240);
     CHECK(page.source_id == "page_001");
-    CHECK(has_warning(warnings, "page_scaled"));
-    CHECK_FALSE(has_warning(warnings, "page_scale_degraded"));
-    CHECK_FALSE(has_warning(warnings, "page_split"));
+    CHECK(has_warning_code(warnings, "page_scaled"));
+    CHECK_FALSE(has_warning_code(warnings, "page_scale_degraded"));
+    CHECK_FALSE(has_warning_code(warnings, "page_split"));
 }
 
 TEST_CASE("页面收口：按 seam 切页命名与 max_pages 截断", "[purify][finalize][split]") {
@@ -192,8 +190,8 @@ TEST_CASE("页面收口：按 seam 切页命名与 max_pages 截断", "[purify][
     CHECK(set.pages[1].source_id == "frame_000-part2");
     CHECK(set.pages[0].index == 0);
     CHECK(set.pages[1].index == 1);
-    CHECK(has_warning(set.report.warnings, "page_split"));
-    CHECK(has_warning(set.report.warnings, "max_pages_exceeded"));
+    CHECK(has_warning_code(set.report.warnings, "page_split"));
+    CHECK(has_warning_code(set.report.warnings, "max_pages_exceeded"));
 }
 
 TEST_CASE("页面收口：source_map 越界/重复按首次出现去重", "[purify][finalize][split]") {
@@ -215,15 +213,15 @@ TEST_CASE("页面收口：线厚/线距度量用于缩放退化判定", "[purify
     // 缩放 0.6 后线距 6px < 8px、线厚 1.2px >= 1px：只触线距下限，必须标 degraded。
     std::vector<PurifyWarning> degraded_warnings;
     add_page_scale_warnings(degraded_warnings, 200, 400, 120, 240, 0.6, metrics);
-    CHECK(has_warning(degraded_warnings, "page_scaled"));
-    CHECK(has_warning(degraded_warnings, "page_scale_degraded"));
+    CHECK(has_warning_code(degraded_warnings, "page_scaled"));
+    CHECK(has_warning_code(degraded_warnings, "page_scale_degraded"));
 
     // 无线可测时不编造尺度，只在 page_scaled 里明确 line_metrics=unavailable。
     std::vector<PurifyWarning> unavailable_warnings;
     add_page_scale_warnings(unavailable_warnings, 64, 48, 32, 24, 0.5, LineMetrics{});
     REQUIRE(unavailable_warnings.size() == 1);
-    CHECK(has_warning(unavailable_warnings, "page_scaled"));
+    CHECK(has_warning_code(unavailable_warnings, "page_scaled"));
     CHECK(unavailable_warnings.front().message.find("line_metrics=unavailable") !=
           std::string::npos);
-    CHECK_FALSE(has_warning(unavailable_warnings, "page_scale_degraded"));
+    CHECK_FALSE(has_warning_code(unavailable_warnings, "page_scale_degraded"));
 }

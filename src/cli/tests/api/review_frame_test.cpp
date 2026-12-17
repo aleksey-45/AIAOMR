@@ -10,6 +10,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "image.hpp"
 #include "review/review_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -17,17 +18,9 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace review_detail = aiaomr::cli::review_detail;
 
-namespace {
+using aiaomr::test_support::make_image;
 
-common::Image make_image(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 3,
-                        255);
-    return image;
-}
+namespace {
 
 skeleton::MeasureCrop single_row_crop() {
     skeleton::MeasureCrop crop;

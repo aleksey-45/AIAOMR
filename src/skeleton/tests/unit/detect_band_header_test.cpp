@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "assertions.hpp"
 #include "../support.hpp"
 #include "../../internal/header.hpp"
 #include "../../meta/meta_internal.hpp"
@@ -13,6 +14,8 @@
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::skeleton::detail;
 namespace common = aiaomr::common;
+
+using aiaomr::test_support::has_warning_code;
 
 namespace {
 
@@ -61,15 +64,6 @@ void plot_clef(detail::Gray& gray) {
 void plot_clef_dots(detail::Gray& gray) {
     plot_block(gray, 45, 47, 54, 56);
     plot_block(gray, 51, 53, 64, 66);
-}
-
-bool has_warning(const detail::SystemHeader& header, const std::string& code) {
-    for (const skeleton::SkeletonWarning& warning : header.warnings) {
-        if (warning.code == code) {
-            return true;
-        }
-    }
-    return false;
 }
 
 detail::HeaderItem make_item(int x0, int x1, int top, int bottom) {
@@ -187,7 +181,7 @@ TEST_CASE("skeleton band header: 拍号形状字形进入链并报 time_uncertai
     // 拍号右缘 69 大于谱号右缘 53：header_right = 69 + end_pad 4 = 73。
     CHECK(row.header_right == 73);
     CHECK(row.header_string_right == 74);
-    CHECK_FALSE(has_warning(header, "clef_not_found"));
+    CHECK_FALSE(has_warning_code(header.warnings, "clef_not_found"));
 }
 
 TEST_CASE("skeleton band header: 调号按升降号个数给 fifths，不猜大小调",

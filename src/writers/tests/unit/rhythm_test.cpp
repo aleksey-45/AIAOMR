@@ -1,11 +1,13 @@
 #include "catch_amalgamated.hpp"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "aiaomr/writers/api.hpp"
+#include "writers.hpp"
 #include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -13,6 +15,8 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace writers = aiaomr::writers;
 namespace detail = aiaomr::writers::detail;
+
+using aiaomr::test_support::has_lossy_code;
 
 namespace {
 
@@ -29,6 +33,25 @@ skeleton::MeasureCrop make_crop(int index, int multi_rest_count = 1) {
     crop.time_beat_type = 4;
     crop.multi_rest_count = multi_rest_count;
     return crop;
+}
+
+skeleton::SkeletonResult make_skeleton(std::vector<skeleton::MeasureCrop> crops, int beats = 4,
+                                       int beat_type = 4) {
+    skeleton::SkeletonResult skeleton;
+    skeleton.measures = std::move(crops);
+    skeleton.meta.string_count = 4;
+    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, beats, beat_type});
+    return skeleton;
+}
+
+measure::RestData make_rests(measure::RestKind kind, bool full_bar = true) {
+    measure::RestData rests;
+    rests.index = 1;
+    measure::StaffRest rest;
+    rest.kind = kind;
+    rest.full_bar = full_bar;
+    rests.rests.push_back(rest);
+    return rests;
 }
 
 measure::MeasureResult make_measures(int index, std::vector<float> column_ratios) {
@@ -82,10 +105,7 @@ writers::WriterMetadata make_metadata() {
 } // namespace
 
 TEST_CASE("writers rhythm: staff 八分音符 + TAB 列装配 beats", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     const measure::MeasureResult measures =
         make_measures(1, {0.10f, 0.2125f, 0.325f, 0.4375f, 0.55f, 0.6625f, 0.775f, 0.8875f});
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 8)};
@@ -104,10 +124,7 @@ TEST_CASE("writers rhythm: staff 八分音符 + TAB 列装配 beats", "[writers]
 }
 
 TEST_CASE("writers rhythm: tie 延续没有 TAB 列时沿用前一音高", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 8)};
     measure::ConnectorMark tie;
     tie.kind = "tie";
@@ -128,18 +145,9 @@ TEST_CASE("writers rhythm: tie 延续没有 TAB 列时沿用前一音高", "[wri
 }
 
 TEST_CASE("writers rhythm: 休止来自 RestData，不补猜", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     measure::MeasureResult measures = make_measures(1, {});
-    measure::RestData rests;
-    rests.index = 1;
-    measure::StaffRest rest;
-    rest.kind = measure::RestKind::kWhole;
-    rest.full_bar = true;
-    rests.rests.push_back(rest);
-    measures.cells[0].rests = std::move(rests);
+    measures.cells[0].rests = make_rests(measure::RestKind::kWhole);
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
@@ -151,23 +159,14 @@ TEST_CASE("writers rhythm: 休止来自 RestData，不补猜", "[writers][rhythm
 }
 
 TEST_CASE("writers rhythm: 3/4 整小节休止时值精确等于小节", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
     skeleton::MeasureCrop crop = make_crop(1);
     crop.time_beats = 3;
     crop.time_beat_type = 4;
-    skeleton.measures = {crop};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 3, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({crop}, 3, 4);
     measure::MeasureResult measures = make_measures(1, {});
     measures.cells[0].measure->time_beats = 3;
     measures.cells[0].measure->time_beat_type = 4;
-    measure::RestData rests;
-    rests.index = 1;
-    measure::StaffRest rest;
-    rest.kind = measure::RestKind::kWhole;
-    rest.full_bar = true;
-    rests.rests.push_back(rest);
-    measures.cells[0].rests = std::move(rests);
+    measures.cells[0].rests = make_rests(measure::RestKind::kWhole);
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(), symbols);
@@ -189,13 +188,9 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
     crop.staff_image.channels = 1;
     crop.staff_image.pixels.assign(370 * 200, 255);
     const std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 0)};
-    measure::RestData rests;
-    rests.index = 1;
-    measure::StaffRest rest;
-    rest.kind = measure::RestKind::kQuarter;
-    rest.box = common::Rect{50, 90, 10, 10};
-    rest.x_ratio = 55.0f / 400.0f;
-    rests.rests.push_back(rest);
+    measure::RestData rests = make_rests(measure::RestKind::kQuarter, false);
+    rests.rests[0].box = common::Rect{50, 90, 10, 10};
+    rests.rests[0].x_ratio = 55.0f / 400.0f;
     int unknown = 0;
     int doubles = 0;
     detail::PitchContext pitch_context;
@@ -208,10 +203,7 @@ TEST_CASE("writers rhythm: 休止 x 用裁片坐标，不受 staff 切线偏移�
 }
 
 TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几何重算", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
     // measure 已确认一个附点但 DotMark 留空：writers 不得再按几何补判或否决。
     symbols[0].noteheads[0].dot_count = 1;
@@ -228,10 +220,7 @@ TEST_CASE("writers rhythm: 附点直接消费 measure dot_count，不再按几�
 
 TEST_CASE("writers rhythm: DotMark 几何不再让 writers 覆盖 measure 的 dot_count",
           "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
     // 旧 writers 几何会接受这个紧贴符头右侧的 8x8 点；measure 已判 dot_count=0，必须以它为准。
     symbols[0].noteheads[0].dot_count = 0;
@@ -253,10 +242,7 @@ TEST_CASE("writers rhythm: DotMark 几何不再让 writers 覆盖 measure 的 do
 }
 
 TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成单附点", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
     symbols[0].noteheads[0].dot_count = 2;
     symbols[0].noteheads[0].dotted = true;
@@ -288,20 +274,11 @@ TEST_CASE("writers rhythm: 双附点显式 lossy 回落四分，不静默写成�
     // 双附点无法表达：按默认四分写出，dotted 关掉，并记 duration_defaulted lossy。
     CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
     CHECK_FALSE(measure.beats[0].dotted);
-    bool duration_defaulted = false;
-    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
-        if (reason.code == "duration_defaulted") {
-            duration_defaulted = true;
-        }
-    }
-    CHECK(duration_defaulted);
+    CHECK(has_lossy_code(layout.value(), "duration_defaulted"));
 }
 
 TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1, 3)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1, 3)});
     const auto layout = writers::assemble_layout(skeleton, make_measures(1, {}), make_metadata(),
                                                  std::vector<measure::StaffSymbols>{});
     REQUIRE(layout.ok());
@@ -314,10 +291,7 @@ TEST_CASE("writers rhythm: 多小节休止展开为整小节休止", "[writers][
 }
 
 TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整列丢弃）", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     // 只有 1 个符头（x=40）但 2 个数字列（x=40、x=240）：第二列没有 staff 时值证据，
     // 仍按默认四分写出并记 lossy，不再 dropped。
     const measure::MeasureResult measures = make_measures(1, {0.10f, 0.60f});
@@ -330,14 +304,7 @@ TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整
     CHECK(measure.beats[0].duration == writers::DurationValue::kEighth);
     CHECK(measure.beats[1].duration == writers::DurationValue::kQuarter);
     REQUIRE(measure.beats[1].notes.size() == 1);
-
-    bool defaulted = false;
-    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
-        if (reason.code == "column_no_head") {
-            defaulted = true;
-        }
-    }
-    CHECK(defaulted);
+    CHECK(has_lossy_code(layout.value(), "column_no_head"));
     REQUIRE(layout.value().alignment.size() == 1);
     int defaulted_columns = 0;
     int matched_columns = 0;
@@ -355,10 +322,7 @@ TEST_CASE("writers rhythm: 无符头的 TAB 列按默认四分补写（不再整
 }
 
 TEST_CASE("writers rhythm: 只有 TAB 没有 staff 符号时仍写出音符", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     const measure::MeasureResult measures = make_measures(1, {0.10f, 0.35f});
 
     const auto layout = writers::assemble_layout(skeleton, measures, make_metadata(),
@@ -374,13 +338,10 @@ TEST_CASE("writers rhythm: 只有 TAB 没有 staff 符号时仍写出音符", "[
 }
 
 TEST_CASE("writers rhythm: 只有 staff 时用谱面音高换算弦品", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
     skeleton::MeasureCrop crop = make_crop(1);
     crop.staff_lines = {60.0f, 77.0f, 94.0f, 111.0f, 128.0f};
-    skeleton.measures = {crop};
-    skeleton.meta.string_count = 4;
+    skeleton::SkeletonResult skeleton = make_skeleton({crop});
     skeleton.meta.clef = skeleton::Clef::kBass;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
     // 最下线（line_index=4）= G2；标准贝斯调弦 E1/A1/D2/G2。
     measure::StaffSymbols symbols;
     symbols.index = 1;
@@ -417,10 +378,7 @@ TEST_CASE("writers rhythm: 只有 staff 时用谱面音高换算弦品", "[write
 }
 
 TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     // 4/4 只有 1 个四分音符（960 tick）：缺的 2880 不合成 rest beat，
     // 只由写层记 duration_gap lossy（Guitar Pro 会自行按拍号显示补齐）。
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
@@ -442,10 +400,7 @@ TEST_CASE("writers rhythm: 时值合计不足时不追加休止拍", "[writers][
 }
 
 TEST_CASE("writers rhythm: 符头时值读不出时按默认四分写出", "[writers][rhythm]") {
-    skeleton::SkeletonResult skeleton;
-    skeleton.measures = {make_crop(1)};
-    skeleton.meta.string_count = 4;
-    skeleton.meta.time_signatures.push_back(skeleton::TimeSignature{1, 4, 4});
+    skeleton::SkeletonResult skeleton = make_skeleton({make_crop(1)});
     std::vector<measure::StaffSymbols> symbols = {make_symbols(1, 1)};
     // 实心符头 + 无符干 = 时值未知。
     symbols[0].stems.clear();
@@ -456,11 +411,5 @@ TEST_CASE("writers rhythm: 符头时值读不出时按默认四分写出", "[wri
     const writers::Measure& measure = layout.value().document.measures.front();
     REQUIRE(measure.beats.size() == 1);
     CHECK(measure.beats[0].duration == writers::DurationValue::kQuarter);
-    bool defaulted = false;
-    for (const writers::LossyReason& reason : layout.value().lossy_reasons) {
-        if (reason.code == "duration_defaulted") {
-            defaulted = true;
-        }
-    }
-    CHECK(defaulted);
+    CHECK(has_lossy_code(layout.value(), "duration_defaulted"));
 }

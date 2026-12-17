@@ -1,8 +1,6 @@
 // writers GP5 编码拆分边界：flags/时值/弦号 helper 契约、组合字节回归与编码层错误路径。
 // 完整字节布局见 gp5_encode_test.cpp；这里锁拆分后每个纯 helper 与编码层错误文案。
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <span>
 #include <string>
 #include <utility>
@@ -11,6 +9,8 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "io.hpp"
+#include "writers.hpp"
 
 #include "../../gp5/encode.hpp"
 #include "../../gp5/encode_internal.hpp"
@@ -20,16 +20,12 @@ namespace writers = aiaomr::writers;
 namespace detail = aiaomr::writers::detail;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::read_bytes;
+
 namespace {
 
 fs::path output_path(const std::string& name) {
     return fs::current_path() / name;
-}
-
-std::vector<std::uint8_t> read_bytes(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    return std::vector<std::uint8_t>(std::istreambuf_iterator<char>(file),
-                                     std::istreambuf_iterator<char>());
 }
 
 writers::ScoreDocument valid_document() {

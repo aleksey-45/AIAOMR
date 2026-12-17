@@ -28,6 +28,26 @@ using aiaomr::purify::detail::resolve_band_crop;
 using aiaomr::purify::detail::RowMatch;
 using aiaomr::purify::detail::SystemBand;
 
+struct DedupeRun {
+    std::vector<BandRef> deduped;
+    std::vector<aiaomr::purify::PurifyWarning> warnings;
+};
+
+// 三个 page-group 用例共用：preserve_input_pages=true 的整序列去重，返回结果与告警。
+DedupeRun run_dedupe(std::vector<FrameBands> frames, std::vector<BandRef> sequence) {
+    PurifyOptions options;
+    options.detect_systems = true;
+    options.preserve_input_pages = true;
+    const std::vector<aiaomr::common::Image> images;
+    const std::vector<aiaomr::purify::Mask> masks;
+    OrderedStitchContext ctx{images, masks, options};
+    ctx.frames = std::move(frames);
+    DedupeRun run;
+    run.deduped = dedupe_band_sequence(ctx, sequence);
+    run.warnings = ctx.out.warnings;
+    return run;
+}
+
 void paint_block(GrayImage* image, int x, int y, int width, int height, uint8_t value) {
     for (int row = std::max(0, y); row < std::min(image->height, y + height); ++row) {
         for (int col = std::max(0, x); col < std::min(image->width, x + width); ++col) {
@@ -254,10 +274,6 @@ TEST_CASE("match_row_bands: 帧底少一根 staff 线的残带只在放宽模式
 
 TEST_CASE("dedupe_band_sequence: 缺一根 staff 线的残带由完整副本替换并保留页分组",
           "[purify][stitch][page-group]") {
-    PurifyOptions options;
-    options.detect_systems = true;
-    options.preserve_input_pages = true;
-
     const GrayImage full_sample = make_band_sample(0);
     GrayImage gap_sample = full_sample;
     gap_sample.height = 80;
@@ -281,29 +297,13 @@ TEST_CASE("dedupe_band_sequence: 缺一根 staff 线的残带由完整副本替�
     frames[1].sample_offsets.push_back(20);
     frames[1].ok = true;
 
-    const std::vector<aiaomr::common::Image> images;
-    const std::vector<aiaomr::purify::Mask> masks;
-    OrderedStitchContext ctx{images, masks, options};
-    ctx.frames = frames;
-
-    std::vector<BandRef> sequence;
-    const auto add = [&sequence](std::size_t frame, std::size_t band, std::size_t group) {
-        BandRef ref;
-        ref.frame = frame;
-        ref.band = band;
-        ref.page_group = group;
-        sequence.push_back(ref);
-    };
-    add(0, 0, 0);
-    add(1, 0, 1);
-
-    const std::vector<BandRef> deduped = dedupe_band_sequence(ctx, sequence);
-    REQUIRE(deduped.size() == 1);
-    CHECK(deduped.front().frame == 1);
-    CHECK(deduped.front().band == 0);
-    CHECK(deduped.front().page_group == 0);
-    CHECK(ctx.out.warnings.size() == 1);
-    CHECK(ctx.out.warnings.front().code == "system_duplicate_dropped");
+    const DedupeRun run = run_dedupe(std::move(frames), {{0, 0, 0}, {1, 0, 1}});
+    REQUIRE(run.deduped.size() == 1);
+    CHECK(run.deduped.front().frame == 1);
+    CHECK(run.deduped.front().band == 0);
+    CHECK(run.deduped.front().page_group == 0);
+    CHECK(run.warnings.size() == 1);
+    CHECK(run.warnings.front().code == "system_duplicate_dropped");
 }
 
 // 单带重叠必须内容佐证：整带灰度 NCC 由谱线主导，内容不同的两行也能到 0.45 以上；
@@ -334,34 +334,13 @@ TEST_CASE("overlap_band_count: 单带重叠需要行内容佐证，线行相同�
 // 按内容帧切页会把行挪到后面的页里（yuai M26-30 跑到 M31-34 之后）。
 TEST_CASE("dedupe_band_sequence: 更完整的后帧副本替换内容但保留首次出现的页分组",
           "[purify][stitch][page-group]") {
-    PurifyOptions options;
-    options.detect_systems = true;
-    options.preserve_input_pages = true;
-
-    std::vector<FrameBands> frames;
     // 帧 0 首条 TAB 缺一根；相邻帧 1 的首条是同一行的更完整副本（与帧 0 重叠一条带），
     // 后随帧 1 自己的新行。跨帧去重只比较相邻页分组，所以副本必须来自相邻帧。
-    frames.push_back(make_frame({10}, /*tab_lines=*/3));
-    frames.push_back(make_frame({10, 12}, /*tab_lines=*/4));
-
-    const std::vector<aiaomr::common::Image> images;
-    const std::vector<aiaomr::purify::Mask> masks;
-    OrderedStitchContext ctx{images, masks, options};
-    ctx.frames = frames;
-
-    std::vector<BandRef> sequence;
-    const auto add = [&sequence](std::size_t frame, std::size_t band, std::size_t group) {
-        BandRef ref;
-        ref.frame = frame;
-        ref.band = band;
-        ref.page_group = group;
-        sequence.push_back(ref);
-    };
-    add(0, 0, 0);
-    add(1, 0, 1); // 帧 1 首条 = 帧 0 首条的副本（更完整）
-    add(1, 1, 1); // 帧 1 自己的新行
-
-    const std::vector<BandRef> deduped = dedupe_band_sequence(ctx, sequence);
+    // 帧 1 首条是帧 0 首条的副本（更完整）；帧 1 第二条是它自己的新行。
+    const DedupeRun run =
+        run_dedupe({make_frame({10}, /*tab_lines=*/3), make_frame({10, 12}, /*tab_lines=*/4)},
+                   {{0, 0, 0}, {1, 0, 1}, {1, 1, 1}});
+    const std::vector<BandRef>& deduped = run.deduped;
     REQUIRE(deduped.size() == 2);      // 副本被去重
     CHECK(deduped[0].frame == 1);      // 内容版本换成帧 1（TAB 更完整）
     CHECK(deduped[0].page_group == 0); // 页归属仍是首次出现的帧 0
@@ -375,32 +354,12 @@ TEST_CASE("dedupe_band_sequence: 更完整的后帧副本替换内容但保留�
 
 TEST_CASE("dedupe_band_sequence: 相隔多页的相同乐句不按行内容去重",
           "[purify][stitch][page-group]") {
-    PurifyOptions options;
-    options.detect_systems = true;
-    options.preserve_input_pages = true;
-
     // 帧 0 与帧 2 相隔一页、乐句相同（反复段）；这是不同物理行，不能当副本丢掉。
-    std::vector<FrameBands> frames;
-    frames.push_back(make_frame({0}));
-    frames.push_back(make_frame({1}));
-    frames.push_back(make_frame({0}));
-
-    const std::vector<aiaomr::common::Image> images;
-    const std::vector<aiaomr::purify::Mask> masks;
-    OrderedStitchContext ctx{images, masks, options};
-    ctx.frames = frames;
-
-    std::vector<BandRef> sequence;
-    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
-        BandRef ref;
-        ref.frame = frame;
-        ref.band = 0;
-        ref.page_group = frame;
-        sequence.push_back(ref);
-    }
-    const std::vector<BandRef> deduped = dedupe_band_sequence(ctx, sequence);
+    const DedupeRun run = run_dedupe({make_frame({0}), make_frame({1}), make_frame({0})},
+                                     {{0, 0, 0}, {1, 0, 1}, {2, 0, 2}});
+    const std::vector<BandRef>& deduped = run.deduped;
     CHECK(deduped.size() == 3);
-    CHECK(ctx.out.warnings.empty());
+    CHECK(run.warnings.empty());
 }
 
 TEST_CASE("match_row_bands: 页边 UI 条不计入行内容/号行 NCC", "[purify][stitch][edge]") {

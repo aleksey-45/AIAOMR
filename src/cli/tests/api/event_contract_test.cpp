@@ -4,9 +4,6 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -14,6 +11,9 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/writers/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "cli.hpp"
+#include "io.hpp"
+#include "writers.hpp"
 #include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/timing.hpp"
@@ -23,50 +23,14 @@ namespace common = aiaomr::common;
 namespace writers = aiaomr::writers;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::complete_document;
+using aiaomr::test_support::find_event;
+using aiaomr::test_support::parse_event_lines;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::write_score_document;
+
 namespace {
-
-// 把 stdout/stderr 临时重定向到字符串；析构恢复。
-struct StreamCapture {
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out{nullptr};
-    std::streambuf* old_err{nullptr};
-    StreamCapture() {
-        old_out = std::cout.rdbuf(out.rdbuf());
-        old_err = std::cerr.rdbuf(err.rdbuf());
-    }
-    ~StreamCapture() {
-        std::cout.rdbuf(old_out);
-        std::cerr.rdbuf(old_err);
-    }
-    StreamCapture(const StreamCapture&) = delete;
-    StreamCapture& operator=(const StreamCapture&) = delete;
-};
-
-std::vector<common::Json> parse_event_lines(const std::string& text) {
-    std::vector<common::Json> events;
-    std::istringstream stream(text);
-    std::string line;
-    while (std::getline(stream, line)) {
-        if (line.find('{') == std::string::npos) {
-            continue;
-        }
-        auto parsed = common::Json::parse(line);
-        if (parsed.is_object()) {
-            events.push_back(std::move(parsed));
-        }
-    }
-    return events;
-}
-
-const common::Json* find_event(const std::vector<common::Json>& events, const std::string& name) {
-    for (const common::Json& event : events) {
-        if (event.value("event", "") == name) {
-            return &event;
-        }
-    }
-    return nullptr;
-}
 
 // 对象键集合的稳定文本形式（升序、逗号分隔）；用于钉字段集合而不依赖 JSON 键序。
 std::string keys_of(const common::Json& object) {
@@ -86,35 +50,6 @@ std::string keys_of(const common::Json& object) {
         joined += name;
     }
     return joined;
-}
-
-fs::path scratch_dir() {
-    const fs::path dir = fs::current_path() / "cli_event_contract_tmp";
-    std::error_code error;
-    fs::remove_all(dir, error);
-    fs::create_directories(dir, error);
-    return dir;
-}
-
-// 4 个四分音符正好填满 4/4：非严格写出无 warning/lossy（字段集合最干净）。
-writers::ScoreDocument complete_document() {
-    writers::ScoreDocument document;
-    document.header.title = "stub";
-    document.header.string_count = 4;
-    document.header.tuning = {28, 33, 38, 43};
-    document.header.tempo = 120;
-    writers::Measure measure;
-    measure.index = 1;
-    measure.time_beats = 4;
-    measure.time_beat_type = 4;
-    for (int beat = 0; beat < 4; ++beat) {
-        writers::Beat note;
-        note.duration = writers::DurationValue::kQuarter;
-        note.notes.push_back(writers::Note{1, beat, writers::NoteKind::kNormal, false, {}});
-        measure.beats.push_back(std::move(note));
-    }
-    document.measures.push_back(std::move(measure));
-    return document;
 }
 
 } // namespace
@@ -228,14 +163,10 @@ TEST_CASE("A10: write_result_json 是 write.done/run.finished 的同源摘要", 
 TEST_CASE("A10: write 子命令只发 write.started/write.done（信封带 schema_version）",
           "[cli][events][write]") {
     using namespace aiaomr::cli;
-    const fs::path dir = scratch_dir();
+    ScratchDir dir("cli_event_contract_tmp");
     const fs::path score_doc = dir / "score_doc.json";
     const fs::path out = dir / "complete.gp5";
-    {
-        std::ofstream file(score_doc, std::ios::binary | std::ios::trunc);
-        REQUIRE(file);
-        file << common::write_json_string(writers::to_json(complete_document()), true) << "\n";
-    }
+    REQUIRE(write_score_document(score_doc, complete_document()));
     int code = -1;
     std::string captured;
     {
@@ -265,14 +196,11 @@ TEST_CASE("A10: write 子命令只发 write.started/write.done（信封带 schem
     // 文档约定：write 子命令是开发旁路，不发 run.started/run.finished。
     CHECK(find_event(events, "run.started") == nullptr);
     CHECK(find_event(events, "run.finished") == nullptr);
-
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("A10: write 子命令失败只发 run.failed（E_INPUT 退出 1）", "[cli][events][write]") {
     using namespace aiaomr::cli;
-    const fs::path dir = scratch_dir();
+    ScratchDir dir("cli_event_contract_fail_tmp");
     int code = -1;
     std::string captured;
     {
@@ -289,9 +217,6 @@ TEST_CASE("A10: write 子命令失败只发 run.failed（E_INPUT 退出 1）", "
     CHECK(keys_of(events[0]["data"]) == "code,message");
     CHECK(events[0]["data"]["code"] == "E_INPUT");
     CHECK(find_event(events, "write.done") == nullptr);
-
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("A10: run.finished 公共字段与 review 事件同源", "[cli][events][review]") {

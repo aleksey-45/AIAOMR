@@ -2,8 +2,6 @@
 // 不再静默丢格；staff 阶段多小节跳过与失败 warning 口径不变。
 #include <chrono>
 #include <filesystem>
-#include <iostream>
-#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +10,9 @@
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
 #include "catch_amalgamated.hpp"
+#include "cli.hpp"
+#include "image.hpp"
+#include "io.hpp"
 #include "core/events.hpp"
 #include "core/options.hpp"
 #include "core/timing.hpp"
@@ -24,61 +25,16 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace fs = std::filesystem;
 
+using aiaomr::test_support::find_event;
+using aiaomr::test_support::make_image;
+using aiaomr::test_support::parse_event_lines;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
+
 namespace {
 
-struct StreamCapture {
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out{nullptr};
-    std::streambuf* old_err{nullptr};
-    StreamCapture() {
-        old_out = std::cout.rdbuf(out.rdbuf());
-        old_err = std::cerr.rdbuf(err.rdbuf());
-    }
-    ~StreamCapture() {
-        std::cout.rdbuf(old_out);
-        std::cerr.rdbuf(old_err);
-    }
-    StreamCapture(const StreamCapture&) = delete;
-    StreamCapture& operator=(const StreamCapture&) = delete;
-};
-
-std::vector<common::Json> parse_event_lines(const std::string& text) {
-    std::vector<common::Json> events;
-    std::istringstream stream(text);
-    std::string line;
-    while (std::getline(stream, line)) {
-        if (line.find('{') == std::string::npos) {
-            continue;
-        }
-        auto parsed = common::Json::parse(line);
-        if (parsed.is_object()) {
-            events.push_back(std::move(parsed));
-        }
-    }
-    return events;
-}
-
-const common::Json* find_event(const std::vector<common::Json>& events, const std::string& name) {
-    for (const common::Json& event : events) {
-        if (event.value("event", "") == name) {
-            return &event;
-        }
-    }
-    return nullptr;
-}
-
-common::Image white_image(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 1;
-    image.pixels.assign(static_cast<std::size_t>(width) * height, 245);
-    return image;
-}
-
 common::Image staff_image(int width, int height) {
-    common::Image image = white_image(width, height);
+    common::Image image = make_image(width, height, 1, 245);
     for (int line = 0; line < 5; ++line) {
         const int y = 10 + line * 20;
         for (int x = 0; x < width; ++x) {
@@ -92,7 +48,7 @@ skeleton::MeasureCrop make_crop(int index) {
     skeleton::MeasureCrop crop;
     crop.index = index;
     crop.deg = 20.0f;
-    crop.image = white_image(160, 120);
+    crop.image = make_image(160, 120, 1, 245);
     crop.tab_lines = {20.0f, 40.0f, 60.0f, 80.0f};
     crop.staff_lines = {10.0f, 30.0f, 50.0f, 70.0f, 90.0f};
     crop.time_beats = 4;
@@ -122,14 +78,6 @@ struct StageFixture {
         context.dump_root = dump_root;
     }
 };
-
-fs::path scratch_dir() {
-    const fs::path dir = fs::current_path() / "cli_measure_stage_tmp";
-    std::error_code error;
-    fs::remove_all(dir, error);
-    fs::create_directories(dir, error);
-    return dir;
-}
 
 } // namespace
 
@@ -194,7 +142,7 @@ TEST_CASE("A2 run_measure_stage: 整格失败进 measure.done/run.finished 且�
 
 TEST_CASE("A2 run_measure_stage: --dump 时 audit 执行且 measure.json 写 cell_failures",
           "[cli][measure][cells][dump]") {
-    const fs::path dir = scratch_dir();
+    ScratchDir dir("cli_measure_stage_tmp");
     skeleton::MeasureCrop broken = make_crop(2);
     broken.tab_lines = {20.0f};
     StageFixture fixture(true, dir / "dump");
@@ -238,8 +186,6 @@ TEST_CASE("A2 run_measure_stage: --dump 时 audit 执行且 measure.json 写 cel
     REQUIRE(rests_json.ok());
     CHECK(rests_json.value().at("summary").at("cells").get<int>() == 1);
 
-    std::error_code error;
-    fs::remove_all(dir, error);
 }
 
 TEST_CASE("A2 run_measure_stage: 全部整格失败仍 exit 1 且失败原因写 stderr",

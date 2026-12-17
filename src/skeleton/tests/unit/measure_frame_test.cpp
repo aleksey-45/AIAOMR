@@ -9,22 +9,14 @@
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "image.hpp"
 
 namespace common = aiaomr::common;
 namespace skeleton = aiaomr::skeleton;
 
-namespace {
+using aiaomr::test_support::make_image;
 
-common::Image make_image(int width, int height, int channels, uint8_t fill) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = channels;
-    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) *
-                            static_cast<std::size_t>(channels),
-                        fill);
-    return image;
-}
+namespace {
 
 bool same_image(const common::Image& left, const common::Image& right) {
     return left.width == right.width && left.height == right.height &&

@@ -7,6 +7,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/measure/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "image.hpp"
 #include "../../score_doc/rhythm_internal.hpp"
 
 namespace common = aiaomr::common;
@@ -14,16 +15,9 @@ namespace measure = aiaomr::measure;
 namespace skeleton = aiaomr::skeleton;
 namespace detail = aiaomr::writers::detail;
 
-namespace {
+using aiaomr::test_support::make_image;
 
-common::Image make_image(int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 1;
-    image.pixels.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 255);
-    return image;
-}
+namespace {
 
 measure::StaffSymbols one_head_symbols(float cx) {
     measure::StaffSymbols symbols;
@@ -56,7 +50,7 @@ skeleton::MeasureCrop base_crop() {
     skeleton::MeasureCrop crop;
     crop.index = 3;
     crop.box = common::Rect{100, 50, 400, 200};
-    crop.image = make_image(400, 200);
+    crop.image = make_image(400, 200, 1);
     crop.deg = 20.0f;
     crop.staff_lines = {20.0f, 40.0f, 60.0f, 80.0f, 100.0f};
     return crop;
@@ -68,7 +62,7 @@ TEST_CASE("A4: writers staff 事件 x 与 skeleton 单源一致（单行非零 s
           "[writers][frame]") {
     skeleton::MeasureCrop crop = base_crop();
     crop.staff_local_box = common::Rect{30, 7, 370, 200};
-    crop.staff_image = make_image(370, 200);
+    crop.staff_image = make_image(370, 200, 1);
     const double x = first_event_x(crop, nullptr);
     CHECK(x == Catch::Approx(170.0)); // 100 + 30 + 40（staff 子图帧）
     CHECK(x == Catch::Approx(skeleton::staff_page_x(crop, 40.0)));
@@ -79,7 +73,7 @@ TEST_CASE("A4: writers staff 事件 x 多 staff 行按裁片帧（keep=true / ke
     skeleton::MeasureCrop crop = base_crop();
     const common::Rect row_local{12, 0, 388, 200};
     crop.staff_local_box = row_local;
-    crop.staff_image = make_image(row_local.width, row_local.height);
+    crop.staff_image = make_image(row_local.width, row_local.height, 1);
     skeleton::MeasureRow row;
     row.kind = skeleton::RowKind::kStaff;
     row.local_box = row_local;
@@ -90,7 +84,7 @@ TEST_CASE("A4: writers staff 事件 x 多 staff 行按裁片帧（keep=true / ke
 
     SECTION("keep=true：row.image 非空") {
         for (skeleton::MeasureRow& item : crop.rows) {
-            item.image = make_image(row_local.width, row_local.height);
+            item.image = make_image(row_local.width, row_local.height, 1);
         }
         const double x = first_event_x(crop, nullptr);
         CHECK(x == Catch::Approx(140.0)); // 100 + 0 + 40（符号已换算回裁片帧）
@@ -107,7 +101,7 @@ TEST_CASE("A4: writers staff 事件 x 多 staff 行按裁片帧（keep=true / ke
 TEST_CASE("A4: writers 休止 x 取裁片帧，不加 staff_local_box 偏移", "[writers][frame]") {
     skeleton::MeasureCrop crop = base_crop();
     crop.staff_local_box = common::Rect{30, 7, 370, 200};
-    crop.staff_image = make_image(370, 200);
+    crop.staff_image = make_image(370, 200, 1);
     measure::RestData rests;
     rests.index = crop.index;
     measure::StaffRest rest;
@@ -129,7 +123,7 @@ TEST_CASE("A4: writers TAB 列页面 x 与 skeleton 单源一致（tab_image→t
     const std::vector<detail::RhythmEvent> events = {};
 
     SECTION("keep=true：tab_image 宽") {
-        crop.tab_image = make_image(375, 150);
+        crop.tab_image = make_image(375, 150, 1);
         const double x = detail::tab_column_page_x(crop, 0.5);
         CHECK(x == Catch::Approx(312.5)); // 125 + 0.5*375
         CHECK(x == Catch::Approx(skeleton::tab_page_x(crop, 0.5)));

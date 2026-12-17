@@ -12,6 +12,7 @@
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
 #include "aiaomr/skeleton/api.hpp"
+#include "io.hpp"
 #include "core/config.hpp"
 
 namespace {
@@ -19,35 +20,18 @@ namespace {
 namespace fs = std::filesystem;
 namespace common = aiaomr::common;
 namespace cli = aiaomr::cli;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::write_text;
 
-class TempDir {
-  public:
-    TempDir() {
-        std::error_code ignored;
-        // 系统临时目录在 Windows 上可能不可写；生成物统一放仓库 build/tmp（.gitignore）。
-        path_ = fs::path(AIAOMR_CONFIGS_DIR).parent_path() / "build" / "tmp" / "a6_config_test";
-        fs::remove_all(path_, ignored);
-        fs::create_directories(path_, ignored);
-    }
-    ~TempDir() {
-        std::error_code ignored;
-        fs::remove_all(path_, ignored);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    const fs::path& path() const {
-        return path_;
-    }
-
-  private:
-    fs::path path_;
-};
+// 系统临时目录在 Windows 上可能不可写；生成物统一放仓库 build/tmp（.gitignore）。
+ScratchDir config_temp() {
+    return ScratchDir(fs::path(AIAOMR_CONFIGS_DIR).parent_path() / "build" / "tmp" /
+                      "a6_config_test");
+}
 
 fs::path write_config(const fs::path& dir, const std::string& name, const std::string& text) {
     const fs::path path = dir / name;
-    std::ofstream file(path, std::ios::binary);
-    file << text;
-    file.close();
+    write_text(path, text);
     return path;
 }
 
@@ -82,7 +66,7 @@ TEST_CASE("A6 config: 默认 4 份 TOML 合并结果不变") {
 }
 
 TEST_CASE("A6 config: 多个 --config 递归深合并，后给的覆盖先给的") {
-    TempDir temp;
+    ScratchDir temp = config_temp();
     const fs::path first = write_config(
         temp.path(), "first.toml",
         "[purify.clean]\ncontent_margin = 0.02\n[skeleton.lines]\nline_spacing_tol = 0.10\n");
@@ -130,7 +114,7 @@ TEST_CASE("A6 config: 多个 --config 递归深合并，后给的覆盖先给的
 }
 
 TEST_CASE("A6 config: 合法 --config 只覆盖给定键，其余保持仓库默认") {
-    TempDir temp;
+    ScratchDir temp = config_temp();
     const fs::path extra = write_config(temp.path(), "extra.toml",
                                         "[recognition]\nmax_side_px = 800\n"
                                         "[purify.scale]\nmax_staff_spacing_px = 32.0\n"
@@ -161,7 +145,7 @@ TEST_CASE("A6 config: 合法 --config 只覆盖给定键，其余保持仓库默
 }
 
 TEST_CASE("A6 config: 默认 TOML 缺文件/坏 TOML 报 E_CONFIG_ERROR") {
-    TempDir temp;
+    ScratchDir temp = config_temp();
     SECTION("默认目录空：缺 recognition.toml") {
         auto merged = cli::load_merged_config_from(temp.path(), {});
         REQUIRE_FALSE(merged.ok());
@@ -192,7 +176,7 @@ TEST_CASE("A6 config: 默认 TOML 缺文件/坏 TOML 报 E_CONFIG_ERROR") {
 }
 
 TEST_CASE("A6 config: 显式 --config 缺文件/坏 TOML/未知键/坏类型均报 E_CONFIG_ERROR") {
-    TempDir temp;
+    ScratchDir temp = config_temp();
     SECTION("缺文件") {
         const fs::path missing = temp.path() / "missing.toml";
         auto merged = cli::load_merged_config_from(repo_configs(), {missing});

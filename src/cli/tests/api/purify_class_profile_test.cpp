@@ -3,19 +3,17 @@
 
 #include <chrono>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <iterator>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
+#include "cli.hpp"
 #include "core/config.hpp"
 #include "core/options.hpp"
 #include "image.hpp"
+#include "io.hpp"
 #include "pipeline/pipeline_stages.hpp"
 
 namespace {
@@ -25,6 +23,11 @@ namespace cli = aiaomr::cli;
 namespace purify = aiaomr::purify;
 namespace fs = std::filesystem;
 using aiaomr::recognition::InputClass;
+using aiaomr::test_support::CwdGuard;
+using aiaomr::test_support::read_text;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
+using aiaomr::test_support::write_text;
 
 fs::path repo_configs() {
     return fs::path(AIAOMR_CONFIGS_DIR);
@@ -39,56 +42,15 @@ common::Result<purify::PurifyOptions> prepare(const cli::RunOptions& run,
     return cli::prepare_purify_options(context, cls);
 }
 
-class TempDir {
-  public:
-    TempDir() {
-        std::error_code ignored;
-        path_ = fs::path(AIAOMR_CONFIGS_DIR).parent_path() / "build" / "tmp" / "a3_class_profile";
-        fs::remove_all(path_, ignored);
-        fs::create_directories(path_, ignored);
-    }
-    ~TempDir() {
-        std::error_code ignored;
-        fs::remove_all(path_, ignored);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    const fs::path& path() const {
-        return path_;
-    }
-
-  private:
-    fs::path path_;
-};
-
-fs::path write_text(const fs::path& dir, const std::string& name, const std::string& text) {
+fs::path write_config(const fs::path& dir, const std::string& name, const std::string& text) {
     const fs::path path = dir / name;
-    std::ofstream file(path, std::ios::binary);
-    file << text;
-    file.close();
+    write_text(path, text);
     return path;
 }
 
-class CwdGuard {
-  public:
-    explicit CwdGuard(const fs::path& next) : old_(fs::current_path()) {
-        std::error_code ignored;
-        fs::current_path(next, ignored);
-    }
-    ~CwdGuard() {
-        std::error_code ignored;
-        fs::current_path(old_, ignored);
-    }
-    CwdGuard(const CwdGuard&) = delete;
-    CwdGuard& operator=(const CwdGuard&) = delete;
-
-  private:
-    fs::path old_;
-};
-
-std::string read_text(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+ScratchDir class_profile_dir() {
+    return ScratchDir(fs::path(AIAOMR_CONFIGS_DIR).parent_path() / "build" / "tmp" /
+                      "a3_class_profile");
 }
 
 struct RunResult {
@@ -112,15 +74,12 @@ RunResult run_purify(const fs::path& input_png, const fs::path& out,
     for (std::string& arg : args) {
         argv.push_back(arg.data());
     }
-    std::ostringstream out_stream;
-    std::ostringstream err_stream;
-    std::streambuf* old_out = std::cout.rdbuf(out_stream.rdbuf());
-    std::streambuf* old_err = std::cerr.rdbuf(err_stream.rdbuf());
     RunResult result;
-    result.code = cli::run_cli(static_cast<int>(argv.size()), argv.data());
-    std::cout.rdbuf(old_out);
-    std::cerr.rdbuf(old_err);
-    result.text = out_stream.str() + err_stream.str();
+    {
+        StreamCapture capture;
+        result.code = cli::run_cli(static_cast<int>(argv.size()), argv.data());
+        result.text = capture.out.str() + capture.err.str();
+    }
     return result;
 }
 
@@ -164,15 +123,15 @@ TEST_CASE("A3 CLI: P/V/S 类画像默认值（表驱动）", "[cli][purify][clas
 }
 
 TEST_CASE("A3 CLI: --config 显式键优先于类画像", "[cli][purify][class-profile]") {
-    TempDir temp;
-    const fs::path cfg_a = write_text(
+    ScratchDir temp = class_profile_dir();
+    const fs::path cfg_a = write_config(
         temp.path(), "cfg_a.toml",
         "[purify.clean]\nenable_denoise = true\n[purify.deskew]\nmin_deskew_deg = 0.5\n");
-    const fs::path cfg_b = write_text(
+    const fs::path cfg_b = write_config(
         temp.path(), "cfg_b.toml",
         "[purify.clean]\nenable_denoise = false\n[purify.deskew]\nmin_deskew_deg = 4.0\n");
-    const fs::path cfg_flat = write_text(temp.path(), "cfg_flat.toml",
-                                         "[purify]\nenable_denoise = true\nmin_deskew_deg = 0.5\n");
+    const fs::path cfg_flat = write_config(
+        temp.path(), "cfg_flat.toml", "[purify]\nenable_denoise = true\nmin_deskew_deg = 0.5\n");
 
     struct Case {
         fs::path path;
@@ -208,9 +167,9 @@ TEST_CASE("A3 CLI: --config 显式键优先于类画像", "[cli][purify][class-p
 
 TEST_CASE("A3 CLI: 显式 flag 覆盖 config/类画像；--stitch-domain 仅显式时覆盖",
           "[cli][purify][class-profile]") {
-    TempDir temp;
+    ScratchDir temp = class_profile_dir();
     const fs::path cfg_scan =
-        write_text(temp.path(), "scan.toml", "[purify.stitch]\nstitch_domain = \"scan\"\n");
+        write_config(temp.path(), "scan.toml", "[purify.stitch]\nstitch_domain = \"scan\"\n");
     common::Json explicit_config;
     auto merged = cli::load_merged_config_from(repo_configs(), {cfg_scan}, &explicit_config);
     REQUIRE(merged.ok());
@@ -240,10 +199,10 @@ TEST_CASE("A3 CLI: 显式 flag 覆盖 config/类画像；--stitch-domain 仅显�
 
 TEST_CASE("A3 CLI: --config 的显式 enable_denoise 在 P 类产物上可观察（cfgA/cfgB）",
           "[cli][purify][class-profile]") {
-    TempDir temp;
+    ScratchDir temp = class_profile_dir();
     const fs::path scratch = temp.path() / "e2e";
     fs::create_directories(scratch);
-    common::Image page = aiaomr::test_support::blank_rgb(400, 500);
+    common::Image page = aiaomr::test_support::make_image(400, 500);
     for (int line = 0; line < 5; ++line) {
         // 1px 谱线：P 默认关闭去噪时保留；显式开启去噪时被 3x3 中值抹掉。
         aiaomr::test_support::paint_line(page, 60 + line * 20, 30, 1);
@@ -251,9 +210,9 @@ TEST_CASE("A3 CLI: --config 的显式 enable_denoise 在 P 类产物上可观察
     const fs::path input_png = scratch / "page.png";
     REQUIRE(common::encode_png(page, input_png).ok());
     const fs::path cfg_a =
-        write_text(scratch, "cfg_a.toml", "[purify.clean]\nenable_denoise = true\n");
+        write_config(scratch, "cfg_a.toml", "[purify.clean]\nenable_denoise = true\n");
     const fs::path cfg_b =
-        write_text(scratch, "cfg_b.toml", "[purify.clean]\nenable_denoise = false\n");
+        write_config(scratch, "cfg_b.toml", "[purify.clean]\nenable_denoise = false\n");
 
     CwdGuard cwd(repo_configs().parent_path());
     const RunResult default_run = run_purify(input_png, scratch / "default", {});

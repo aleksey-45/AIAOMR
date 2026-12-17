@@ -5,19 +5,22 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iostream>
-#include <iterator>
-#include <sstream>
 #include <string>
 #include <vector>
 
 #include "aiaomr/common/api.hpp"
+#include "cli.hpp"
+#include "io.hpp"
 #include "core/options.hpp"
 #include "image.hpp"
 
 namespace common = aiaomr::common;
 namespace fs = std::filesystem;
+
+using aiaomr::test_support::CwdGuard;
+using aiaomr::test_support::read_text;
+using aiaomr::test_support::ScratchDir;
+using aiaomr::test_support::StreamCapture;
 
 namespace {
 
@@ -38,56 +41,9 @@ common::Image make_score_page() {
     return image;
 }
 
-fs::path scratch_dir() {
-    const fs::path dir = fs::current_path() / "cli_detect_systems_tmp";
-    std::error_code ignored;
-    fs::remove_all(dir, ignored);
-    fs::create_directories(dir, ignored);
-    return dir;
-}
-
-struct StreamCapture {
-    std::ostringstream out;
-    std::ostringstream err;
-    std::streambuf* old_out{nullptr};
-    std::streambuf* old_err{nullptr};
-    StreamCapture() {
-        old_out = std::cout.rdbuf(out.rdbuf());
-        old_err = std::cerr.rdbuf(err.rdbuf());
-    }
-    ~StreamCapture() {
-        std::cout.rdbuf(old_out);
-        std::cerr.rdbuf(old_err);
-    }
-    StreamCapture(const StreamCapture&) = delete;
-    StreamCapture& operator=(const StreamCapture&) = delete;
-};
-
-// CLI 从 cwd 的 configs/ 读取默认 TOML（缺文件即 E_CONFIG_ERROR）；ctest 的 cwd 在构建目录，
-// 这里显式切到仓库根（AIAOMR_CONFIGS_DIR 的父目录），测试结束恢复。
-class CwdGuard {
-  public:
-    explicit CwdGuard(const fs::path& next) : old_(fs::current_path()) {
-        std::error_code ignored;
-        fs::current_path(next, ignored);
-    }
-    ~CwdGuard() {
-        std::error_code ignored;
-        fs::current_path(old_, ignored);
-    }
-    CwdGuard(const CwdGuard&) = delete;
-    CwdGuard& operator=(const CwdGuard&) = delete;
-
-  private:
-    fs::path old_;
-};
-
-std::string read_text(const fs::path& path) {
-    std::ifstream file(path, std::ios::binary);
-    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
-}
-
 // 走真实 run_cli 入口：--class P 跳过 AI、--rows staff,tab 声明行结构、--until purify 早退。
+// CLI 从 cwd 的 configs/ 读默认 TOML（缺文件即 E_CONFIG_ERROR）；ctest 的 cwd 在构建目录，
+// 所以显式切到仓库根（AIAOMR_CONFIGS_DIR 的父目录），测试结束由 CwdGuard 恢复。
 int run_purify(const fs::path& input_png, const fs::path& out, const std::string& dump_level,
                const std::vector<std::string>& extra_args, std::string* stdout_text) {
     CwdGuard cwd(fs::path(AIAOMR_CONFIGS_DIR).parent_path());
@@ -121,7 +77,7 @@ TEST_CASE("A1 CLI: RunOptions.detect_systems 默认开启且 restack 默认关�
 }
 
 TEST_CASE("A1 CLI: 默认/兼容 flag/restack 三种调用都产出 purify systems", "[cli][purify][system]") {
-    const fs::path dir = scratch_dir();
+    ScratchDir dir("cli_detect_systems_tmp");
     const fs::path input_png = dir / "page.png";
     REQUIRE(common::encode_png(make_score_page(), input_png).ok());
 
@@ -182,8 +138,6 @@ TEST_CASE("A1 CLI: 默认/兼容 flag/restack 三种调用都产出 purify syste
     CHECK(fs::is_regular_file(restack_out / "dump" / "purify" / "page_001.original.png"));
     CHECK(fs::is_regular_file(restack_out / "dump" / "purify" / "page_001.purified.png"));
 
-    std::error_code ignored;
-    fs::remove_all(dir, ignored);
 }
 
 TEST_CASE("A1 CLI: --detect-systems help 注明默认开启/兼容", "[cli][purify][system]") {

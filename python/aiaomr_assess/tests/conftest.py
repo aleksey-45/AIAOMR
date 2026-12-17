@@ -18,6 +18,28 @@ PNG_1X1 = base64.b64decode(
 
 
 # ---------------------------------------------------------------------------
+# 通用 JSON / report 信封 helpers（C6 / trace 等测试共用）
+# ---------------------------------------------------------------------------
+
+
+def write_json(path: Path, payload: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def report_envelope(units: list[dict], **extra: object) -> dict:
+    return {
+        "schema_version": 1, "generated_at": "2026-12-15T00:00:00",
+        "mode": "measure", "until": "measure", "exe": {}, "out_root": "out",
+        "review_root": "assessment/review", "notes": "", "notes_detail": [],
+        "units": units,
+        "summary": {"units": len(units), "pass": len(units), "fail": 0,
+                    "pending": 0, "error": 0},
+        "exit_code": 0, **extra,
+    }
+
+
+# ---------------------------------------------------------------------------
 # measure / TAB dump builders
 # ---------------------------------------------------------------------------
 

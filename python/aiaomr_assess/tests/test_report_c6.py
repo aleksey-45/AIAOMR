@@ -9,17 +9,13 @@ import pytest
 from aiaomr_assess.harness import harness_report
 from aiaomr_assess.report import report as report_mod
 from aiaomr_assess.report import report_c6, report_io
+from conftest import report_envelope, write_json
 
 
 @pytest.fixture(autouse=True)
 def _isolate_report_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """render_markdown/write_report 默认按仓库根回填 artifact；测试隔离到 tmp。"""
     monkeypatch.setattr(report_c6, "DEFAULT_ROOT", tmp_path)
-
-
-def _write_json(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
 
 
 def _night_dancer_unit(dropped: int = 6) -> dict[str, Any]:
@@ -65,21 +61,9 @@ def _night_dancer_unit(dropped: int = 6) -> dict[str, Any]:
     }
 
 
-def _report(units: list[dict[str, Any]], **extra: Any) -> dict[str, Any]:
-    return {
-        "schema_version": 1, "generated_at": "2026-12-15T00:00:00",
-        "mode": "measure", "until": "measure", "exe": {}, "out_root": "out",
-        "review_root": "assessment/review", "notes": "", "notes_detail": [],
-        "units": units,
-        "summary": {"units": len(units), "pass": len(units), "fail": 0,
-                    "pending": 0, "error": 0},
-        "exit_code": 0, **extra,
-    }
-
-
 def test_night_dancer_legacy_tie_retention_exposed_0_of_6(tmp_path: Path) -> None:
     """旧 report 形状（无 C6 字段）：night_dancer 6 条 tie 全丢必须暴露 0/6。"""
-    report = _report([_night_dancer_unit(6)])
+    report = report_envelope([_night_dancer_unit(6)])
     contract = report_c6.derive_c6(report, root=tmp_path)
     entry = contract["units"]["P/night_dancer"]
     tie = entry["structure"]["tie"]
@@ -99,7 +83,7 @@ def test_night_dancer_legacy_tie_retention_exposed_0_of_6(tmp_path: Path) -> Non
 
 
 def test_night_dancer_tie_retention_regression_6_of_6(tmp_path: Path) -> None:
-    report = _report([_night_dancer_unit(0)])
+    report = report_envelope([_night_dancer_unit(0)])
     contract = report_c6.derive_c6(report, root=tmp_path)
     tie = contract["units"]["P/night_dancer"]["structure"]["tie"]
     assert tie["expected"] == 6 and tie["retained"] == 6 and tie["dropped"] == 0
@@ -114,7 +98,7 @@ def test_night_dancer_tie_retention_regression_6_of_6(tmp_path: Path) -> None:
 
 
 def test_legacy_report_readable_and_migrated_to_schema_v2(tmp_path: Path) -> None:
-    report = _report([_night_dancer_unit(6)])
+    report = report_envelope([_night_dancer_unit(6)])
     # 渲染旧报告不修改输入、不要求新字段存在
     text = report_mod.render_markdown(report)
     assert "## C6 指标总览（gate / formal / lossy / strict 同框）" in text
@@ -163,7 +147,7 @@ def test_formal_gate_lossy_strict_same_frame(tmp_path: Path) -> None:
         "warnings": ["formal: 已降级"],
         "events": [{"event": "write.done", "data": {"warnings": []}}],
     }
-    report = _report(
+    report = report_envelope(
         [unit], formal=True,
         gate_summary={"units": 1, "pass": 0, "fail": 1, "pending": 0, "error": 0},
         degraded=[{"unit": "P/kletka", "gate_status": "fail", "formal_status": "pass",
@@ -256,7 +240,7 @@ def _rich_units() -> list[dict[str, Any]]:
 
 
 def test_groups_by_source_domain_split_and_unit(tmp_path: Path) -> None:
-    report = _report(_rich_units())
+    report = report_envelope(_rich_units())
     contract = report_c6.derive_c6(report, root=tmp_path)
     assert contract["units"]["P/kletka"]["split"] == "dev"
     assert contract["units"]["P/kletka"]["domain"] == "P_scan"
@@ -304,7 +288,7 @@ def test_groups_by_source_domain_split_and_unit(tmp_path: Path) -> None:
 
 
 def test_checks_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None:
-    report = _report(_rich_units())
+    report = report_envelope(_rich_units())
     contract = report_c6.derive_c6(report, root=tmp_path)
     kletka = contract["units"]["P/kletka"]
     checks = kletka["checks"]
@@ -376,8 +360,8 @@ def test_structure_from_skeleton_and_expected_artifacts(tmp_path: Path) -> None:
              "time": {"beats": 6, "beat_type": 8, "source": "inherit"}},
         ],
     }
-    _write_json(tmp_path / "assessment/review/P/demo/json/skeleton.json", skeleton)
-    _write_json(tmp_path / "assessment/P/demo/expected/measure.json", expected)
+    write_json(tmp_path / "assessment/review/P/demo/json/skeleton.json", skeleton)
+    write_json(tmp_path / "assessment/P/demo/expected/measure.json", expected)
     unit = {
         "id": "demo", "class": "P", "status": "fail", "mode": "measure",
         "dev_only": False, "exit_code": 0, "final_gp5": "x.gp5",
@@ -399,7 +383,7 @@ def test_structure_from_skeleton_and_expected_artifacts(tmp_path: Path) -> None:
                        "message": "measure 10: 1 个 tie 的前一音已被降为普通音"},
                   ], "strict": False},
     }
-    contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope([unit]), root=tmp_path)
     structure = contract["units"]["P/demo"]["structure"]
     tie = structure["tie"]
     assert tie["dropped"] == 3 and tie["retained"] == 0 and tie["retention"] == 0.0
@@ -440,8 +424,8 @@ def test_structure_time_signature_missing_is_na(tmp_path: Path) -> None:
         {"index": 1, "printed": 1, "multi_rest_count": 1},
         {"index": 2, "printed": 2, "multi_rest_count": 1},
     ]}
-    _write_json(tmp_path / "assessment/review/V/demo/json/skeleton.json", skeleton)
-    _write_json(tmp_path / "assessment/V/demo/expected/measure.json", expected)
+    write_json(tmp_path / "assessment/review/V/demo/json/skeleton.json", skeleton)
+    write_json(tmp_path / "assessment/V/demo/expected/measure.json", expected)
     unit = {
         "id": "demo", "class": "V", "status": "pass", "mode": "measure",
         "dev_only": False, "exit_code": 0, "review_dir": "assessment/review/V/demo",
@@ -451,7 +435,7 @@ def test_structure_time_signature_missing_is_na(tmp_path: Path) -> None:
                                                 "value": 1.0, "actual": 2,
                                                 "expected": 2}}},
     }
-    contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope([unit]), root=tmp_path)
     structure = contract["units"]["V/demo"]["structure"]
     time_sig = structure["time_signature"]
     assert time_sig["status"] == "N/A"
@@ -476,8 +460,8 @@ def test_structure_staff_truth_fallback_without_measure_expected(tmp_path: Path)
         {"index": 3, "printed": 3, "multi_rest_count": 1,
          "time": {"beats": 6, "beat_type": 8, "source": "inherit"}},
     ]}
-    _write_json(tmp_path / "assessment/review/P/gallery/json/skeleton.json", skeleton)
-    _write_json(tmp_path / "assessment/P/gallery/truth/staff_symbols_truth.json", staff_truth)
+    write_json(tmp_path / "assessment/review/P/gallery/json/skeleton.json", skeleton)
+    write_json(tmp_path / "assessment/P/gallery/truth/staff_symbols_truth.json", staff_truth)
     unit = {
         "id": "gallery", "class": "P", "status": "pass", "mode": "staff",
         "dev_only": False, "exit_code": 0, "final_gp5": "x.gp5",
@@ -488,7 +472,7 @@ def test_structure_staff_truth_fallback_without_measure_expected(tmp_path: Path)
         "write": {"measures": 3, "incomplete_beats": 0, "lossy": False,
                   "lossy_reasons": [], "strict": False},
     }
-    contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope([unit]), root=tmp_path)
     structure = contract["units"]["P/gallery"]["structure"]
     assert structure["measure_count"]["status"] == "pass"
     assert structure["measure_count"]["actual"] == 3
@@ -515,7 +499,7 @@ def test_structure_metrics_fallback_keeps_existing_gate_flags(tmp_path: Path) ->
                                 "actual": [1, 2], "expected": [1, 2]},
         },
     }
-    contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope([unit]), root=tmp_path)
     structure = contract["units"]["P/skel"]["structure"]
     assert structure["measure_count"]["actual"] == 4
     assert structure["measure_count"]["expected"] == 4
@@ -526,7 +510,7 @@ def test_structure_metrics_fallback_keeps_existing_gate_flags(tmp_path: Path) ->
     assert structure["time_signature"]["verdict_gate"] is True
     assert "clef+key+time" in structure["time_signature"]["source"]
     assert structure["multirest"]["verdict_gate"] is True
-    text = report_mod.render_markdown(_report([unit]))
+    text = report_mod.render_markdown(report_envelope([unit]))
     assert "4/4 pass" in text
     assert "pass（0.800）" in text
 
@@ -536,7 +520,7 @@ def test_strict_enabled_actual_run_and_group_calibration_pool(tmp_path: Path) ->
     units[0]["write"]["strict"] = True  # 实际 --strict 运行（非推断）
     units[1]["calibration"] = {"samples": [{"score": 0.95, "correct": False}]}
     units[2]["calibration"] = {"samples": [{"score": 0.55, "correct": True}]}
-    contract = report_c6.derive_c6(_report(units), root=tmp_path)
+    contract = report_c6.derive_c6(report_envelope(units), root=tmp_path)
     kletka = contract["units"]["P/kletka"]
     assert kletka["strict"]["status"] == "pass"
     assert kletka["strict"]["enabled"] is True and kletka["strict"]["inferred"] is False
@@ -559,7 +543,7 @@ def test_missing_data_is_explicit_na_not_fake_zero(tmp_path: Path) -> None:
         "calibration": {"samples": [
             {"score": 1.4, "correct": True}, {"score": "bad", "correct": True}]},
     }
-    report = _report([unit])
+    report = report_envelope([unit])
     report["summary"] = {"units": 1, "pass": 0, "fail": 0, "pending": 0, "error": 1}
     contract = report_c6.derive_c6(report, root=tmp_path)
     entry = contract["units"]["P/empty"]
@@ -623,7 +607,7 @@ def test_harness_run_attaches_source_from_manifest(tmp_path: Path, monkeypatch) 
     manifest = {"schema_version": 1, "id": "demo", "class": "P",
                 "source": {"kind": "scan", "origin_name": "demo",
                            "license": "internal-only"}}
-    _write_json(tmp_path / "P" / "demo" / "manifest.json", manifest)
+    write_json(tmp_path / "P" / "demo" / "manifest.json", manifest)
     monkeypatch.setattr(harness_report, "ASSESSMENT", tmp_path)
     report = harness_report.run_harness(tmp_path / "dump", ["demo"], "dev")
     assert len(report["units"]) == 1
@@ -661,7 +645,7 @@ def test_harness_markdown_has_source_columns() -> None:
 
 def test_report_io_write_report_adds_contract_without_changing_verdict(tmp_path: Path) -> None:
     unit = _rich_units()[0]
-    report = _report([unit])
+    report = report_envelope([unit])
     report["summary"] = {"units": 1, "pass": 1, "fail": 0, "pending": 0, "error": 0,
                          "dev_only": 0}
     before = json.loads(json.dumps(report))

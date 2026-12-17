@@ -12,6 +12,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
+#include "assertions.hpp"
 #include "../support.hpp"
 
 // C3 全量扰动：P 的 ±2° 已由 purify 几何救回修复（6/6），但 V 的 hanabi/da_shi ±2° 仍是
@@ -30,6 +31,7 @@ namespace purify = aiaomr::purify;
 namespace recognition = aiaomr::recognition;
 using aiaomr::purify::test_support::repo_root;
 using aiaomr::purify::test_support::rotate_image;
+using aiaomr::test_support::has_warning_code;
 
 constexpr int kFrameCount = 4;
 // 未旋转 hanabi 基线（当前 CLI class=V 同参数）：4 页，每页 systems 3/4/4/2（共 13）。
@@ -96,12 +98,6 @@ std::vector<common::Image> rotated_frames(double angle_deg, const std::string& t
     return frames;
 }
 
-bool has_warning(const purify::PurifyReport& report, const std::string& code) {
-    return std::any_of(
-        report.warnings.begin(), report.warnings.end(),
-        [&code](const purify::PurifyWarning& warning) { return warning.code == code; });
-}
-
 int total_systems(const purify::PurifiedSet& set) {
     int systems = 0;
     for (const purify::PurifiedPage& page : set.pages) {
@@ -148,9 +144,9 @@ TEST_CASE("purify API: V ±2° 倾斜帧经去斜救回系统带拼接并产出 
         const purify::PurifiedSet& set = result.value();
 
         // 首轮系统带拼接因倾斜失败，去斜救回后成功：专用 warning 在，整帧回退/缺行不在。
-        CHECK(has_warning(set.report, "system_stitch_deskew_fallback"));
-        CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
-        CHECK_FALSE(has_warning(set.report, "systems_not_found"));
+        CHECK(has_warning_code(set.report.warnings, "system_stitch_deskew_fallback"));
+        CHECK_FALSE(has_warning_code(set.report.warnings, "system_stitch_fallback"));
+        CHECK_FALSE(has_warning_code(set.report.warnings, "systems_not_found"));
 
         REQUIRE(set.pages.size() == kFrameCount);
         for (const purify::PurifiedPage& page : set.pages) {
@@ -181,8 +177,8 @@ TEST_CASE("purify API: V 未旋转基线不触发去斜救回，页数/系统数
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
 
-    CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_fallback"));
-    CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
+    CHECK_FALSE(has_warning_code(set.report.warnings, "system_stitch_deskew_fallback"));
+    CHECK_FALSE(has_warning_code(set.report.warnings, "system_stitch_fallback"));
     REQUIRE(set.pages.size() == kFrameCount);
     std::vector<int> counts;
     counts.reserve(set.pages.size());
@@ -220,8 +216,8 @@ TEST_CASE("purify API: V 倾斜救回仍受 enable_deskew/max_deskew_deg 约束�
         REQUIRE(result.ok());
         const purify::PurifiedSet& set = result.value();
         // 回退不绕过开关/上限：不记录 fallback warning，保留原整帧回退 warning。
-        CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_fallback"));
-        CHECK(has_warning(set.report, "system_stitch_fallback"));
+        CHECK_FALSE(has_warning_code(set.report.warnings, "system_stitch_deskew_fallback"));
+        CHECK(has_warning_code(set.report.warnings, "system_stitch_fallback"));
         CHECK_FALSE(set.pages.empty());
     }
 }
@@ -273,6 +269,6 @@ TEST_CASE("purify API: V ±2° raw-deskew-before-clean 保留页顶 printed 号�
             CHECK(ink * 10 >= base_ink(page_index) * 3);
         }
         // 旧 "clean 后再救回" 的 warning 文案不再出现；整帧回退不触发。
-        CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
+        CHECK_FALSE(has_warning_code(set.report.warnings, "system_stitch_fallback"));
     }
 }

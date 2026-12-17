@@ -14,6 +14,7 @@
 #include "aiaomr/recognition/api.hpp"
 #include "assertions.hpp"
 #include "image.hpp"
+#include "io.hpp"
 #include "../../evidence/serialize.hpp"
 #include "../support.hpp"
 
@@ -29,7 +30,9 @@ namespace purify = aiaomr::purify;
 namespace recognition = aiaomr::recognition;
 using aiaomr::purify::test_support::repo_root;
 using aiaomr::test_support::fill_rect;
+using aiaomr::test_support::make_image;
 using aiaomr::test_support::result_has_warning;
+using aiaomr::test_support::ScratchDir;
 
 // 合成页几何：200×120，staff 5 线（线距 8）+ TAB 4 线（弦距 12 = 1.5×8），
 // 检测得到 1 条 band（高 120，band 贴页顶/底 → clipped）；页最长边 = page_max_side_px。
@@ -50,11 +53,7 @@ constexpr uint8_t kInk = 30;
 constexpr int kCroppedPageHeight = 106;
 
 common::Image make_score_page() {
-    common::Image image;
-    image.width = kPageWidth;
-    image.height = kPageHeight;
-    image.channels = 3;
-    image.pixels.assign(image.byte_size(), kWhite);
+    common::Image image = make_image(kPageWidth, kPageHeight, 3, kWhite);
     const auto paint_line = [&image](int y) {
         fill_rect(image, common::Rect{0, y, kPageWidth, kLineThickness}, kInk);
     };
@@ -70,11 +69,7 @@ common::Image make_score_page() {
 
 // 只有 5 线 staff 的页：line_spacing 可调，用于验证 P 页内实测线距后的归一化比例。
 common::Image make_staff_page(int line_spacing, int width, int height) {
-    common::Image image;
-    image.width = width;
-    image.height = height;
-    image.channels = 3;
-    image.pixels.assign(image.byte_size(), kWhite);
+    common::Image image = make_image(width, height, 3, kWhite);
     const int first = height / 6;
     for (int line = 0; line < kStaffLines; ++line) {
         fill_rect(image, common::Rect{0, first + line * line_spacing, width, kLineThickness}, kInk);
@@ -109,7 +104,16 @@ purify::PurifyOptions base_options() {
     return options;
 }
 
-std::filesystem::path scratch_dir(const std::string& name) {
+// P 页尺度归一用例：把线距 8/40/25 分别推到 20/30 区间边界。
+purify::PurifyOptions scale_options(int page_max_side) {
+    purify::PurifyOptions options = base_options();
+    options.page_max_side_px = page_max_side;
+    options.min_staff_spacing_px = 20.0;
+    options.max_staff_spacing_px = 30.0;
+    return options;
+}
+
+std::filesystem::path trace_dir(const std::string& name) {
     // 受限沙箱下不写系统临时目录：统一放仓库 build/tmp。
     return repo_root() / "build" / "tmp" / "purify_systems_api" / name;
 }
@@ -266,10 +270,8 @@ TEST_CASE("purify API: restack 端到端切页、编号连续且原页落盘", "
     // band 高 120 + 2×10 px 留白 = 140 ≤ 200，不触发溢出；gap = 10×8 = 80 px 让两条系统
     // 无法同页（10+120+80+120+10 = 340 > 200），强制在 band 之间换页。
     options.restack_gap_deg = 10.0;
-    const std::filesystem::path original_dir = scratch_dir("original");
-    std::error_code ignored;
-    std::filesystem::remove_all(original_dir, ignored);
-    options.original_png_dir = original_dir.string();
+    ScratchDir original_dir(trace_dir("original"));
+    options.original_png_dir = original_dir.path().string();
 
     const auto result = purify::purify(std::span<const common::Image>(frames.data(), frames.size()),
                                        profile_with_rows(), options);
@@ -336,9 +338,7 @@ TEST_CASE("purify API: 流式 + restack 返回 kPurifyFailed", "[purify][api][sy
 
 TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
           "[purify][api][system][dump]") {
-    const std::filesystem::path dump_dir = scratch_dir("dump");
-    std::error_code ignored;
-    std::filesystem::remove_all(dump_dir, ignored);
+    ScratchDir dump_dir(trace_dir("dump"));
 
     // 显式关闭：验证关闭路径不写 systems.json（与契约前输出一致）。
     purify::PurifyOptions options = base_options();
@@ -389,10 +389,7 @@ TEST_CASE("purify dump: systems.json 与 band/core/rows 标注按开关出现",
 
 TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][scale]") {
     // 线距 8px（< 20）→ 放大到 20deg；页上限放宽，避免物理 cap 掩盖归一化。
-    purify::PurifyOptions up = base_options();
-    up.page_max_side_px = 4096;
-    up.min_staff_spacing_px = 20.0;
-    up.max_staff_spacing_px = 30.0;
+    const purify::PurifyOptions up = scale_options(4096);
     const auto upscaled =
         purify::purify(make_score_page(), profile_of(recognition::InputClass::kP), up);
     REQUIRE(upscaled.ok());
@@ -407,10 +404,7 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK(has_warning(up_set, "p_scale_normalized"));
 
     // 线距 40px（> 30）→ 缩小到 30deg。
-    purify::PurifyOptions down = base_options();
-    down.page_max_side_px = 8192;
-    down.min_staff_spacing_px = 20.0;
-    down.max_staff_spacing_px = 30.0;
+    const purify::PurifyOptions down = scale_options(8192);
     const auto downscaled = purify::purify(make_staff_page(40, 400, 300),
                                            profile_of(recognition::InputClass::kP), down);
     REQUIRE(downscaled.ok());
@@ -423,10 +417,7 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
     CHECK(down_set.pages.front().image.width == 300);
 
     // 线距 25px 已在 20–30 区间内 → 不缩放。
-    purify::PurifyOptions ok = base_options();
-    ok.page_max_side_px = 8192;
-    ok.min_staff_spacing_px = 20.0;
-    ok.max_staff_spacing_px = 30.0;
+    const purify::PurifyOptions ok = scale_options(8192);
     const auto kept =
         purify::purify(make_staff_page(25, 400, 300), profile_of(recognition::InputClass::kP), ok);
     REQUIRE(kept.ok());
@@ -448,11 +439,8 @@ TEST_CASE("purify API: P 页尺度归一到 20–30deg 区间", "[purify][api][s
 TEST_CASE("purify API: P 批量路径先按 input_max_side 预降采样再归一化", "[purify][api][scale]") {
     // 输入 800×600、线距 16px；input_max_side=400 先降到 400×300（线距 8），
     // 再按 20/8=2.5× 放大到 1000×750。若预降采样被丢弃，会按 16px 只放大 1.25×。
-    purify::PurifyOptions options = base_options();
-    options.page_max_side_px = 8192;
+    purify::PurifyOptions options = scale_options(8192);
     options.input_max_side_px = 400;
-    options.min_staff_spacing_px = 20.0;
-    options.max_staff_spacing_px = 30.0;
     const auto result = purify::purify(make_staff_page(16, 800, 600),
                                        profile_of(recognition::InputClass::kP), options);
     REQUIRE(result.ok());
