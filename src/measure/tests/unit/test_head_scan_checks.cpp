@@ -63,10 +63,8 @@ void fill_ellipse(common::Image& image, double cx, double cy, double a, double b
             if (outer > 1.0) {
                 continue;
             }
-            if (ring_only) {
-                if (outer < inner_ratio * inner_ratio) {
-                    continue;
-                }
+            if (ring_only && outer < inner_ratio * inner_ratio) {
+                continue;
             }
             plot(image, x, y);
         }
@@ -83,15 +81,35 @@ void draw_staff(common::Image& image, int top = kStaffTop) {
     }
 }
 
-skeleton::MeasureInput make_crop(common::Image image, int top = kStaffTop) {
+// 垂直符干（2px 宽）+ 可选短横梁：真实高音延伸音的附着形态。
+void draw_stem(common::Image& image, double cx, double from_y, int to_y) {
+    for (int y = static_cast<int>(from_y); y <= to_y; ++y) {
+        for (int dx = 0; dx < 2; ++dx) {
+            plot(image, static_cast<int>(cx) + 6 + dx, y);
+        }
+    }
+}
+
+skeleton::MeasureInput base_crop(int height, int top) {
     skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
-    crop.image = std::move(image);
+    crop.image = blank_image(height);
     for (int line = 0; line < 5; ++line) {
         crop.staff_lines.push_back(static_cast<float>(top) + line * static_cast<float>(kDeg));
     }
     return crop;
+}
+
+skeleton::MeasureInput make_crop(common::Image image, int top = kStaffTop) {
+    skeleton::MeasureInput crop = base_crop(image.height, top);
+    crop.image = std::move(image);
+    return crop;
+}
+
+measure::Result<measure::StaffSymbols> read_symbols(common::Image image, int top = kStaffTop) {
+    return measure::read_staff_symbols(make_crop(std::move(image), top),
+                                       measure::StaffSymbolOptions{});
 }
 
 bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy,
@@ -126,8 +144,7 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
                  static_cast<int>(cy - 20 + (25 - thick) * std::sin(rad)));
         }
     }
-    const measure::Result<measure::StaffSymbols> read =
-        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
     // 实心候选的 trace 只可能来自保留的具名检查/placement 规则。
@@ -147,34 +164,20 @@ TEST_CASE("head scan: 离谱线 2.65deg 的高音按 off_staff_max_gap 放行",
     const double cx = 200.0;
     const double cy = top - 3.0 * kDeg + 5.0;
     fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
-    for (int y = static_cast<int>(cy); y <= top + 20; ++y) {
-        for (int dx = 0; dx < 2; ++dx) {
-            plot(image, static_cast<int>(cx) + 6 + dx, y);
-        }
-    }
-    skeleton::MeasureInput crop = make_crop(std::move(image), top);
+    draw_stem(image, cx, cy, top + 20);
+    const skeleton::MeasureInput crop = make_crop(std::move(image), top);
 
     measure::StaffSymbolOptions loose;
     loose.noteheads.off_staff_max_gap_deg = 4.0;
     loose.noteheads.off_staff_min_evidence = 0.0; // 只测 max_gap 门，证据门用专测覆盖
-    const measure::Result<measure::StaffSymbols> loose_result =
-        measure::read_staff_symbols(crop, loose);
+    const auto loose_result = measure::read_staff_symbols(crop, loose);
     REQUIRE(loose_result);
-    std::string debug;
-    for (const measure::Evidence& ev : loose_result.value().evidence) {
-        debug += ev.kind + "@" + std::to_string(ev.box.y) + " ";
-    }
-    for (const measure::NoteHead& head : loose_result.value().noteheads) {
-        debug += "H(" + std::to_string(head.cx) + "," + std::to_string(head.cy) + ") ";
-    }
-    INFO("debug: " + debug);
     CHECK(has_head_near(loose_result.value(), cx, cy, 3.0));
 
     measure::StaffSymbolOptions strict;
     strict.noteheads.off_staff_max_gap_deg = 2.5;
     strict.noteheads.off_staff_min_evidence = 0.0;
-    const measure::Result<measure::StaffSymbols> rejected =
-        measure::read_staff_symbols(crop, strict);
+    const auto rejected = measure::read_staff_symbols(crop, strict);
     REQUIRE(rejected);
     CHECK_FALSE(has_head_near(rejected.value(), cx, cy, 3.0));
 }
@@ -186,18 +189,13 @@ TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出", "
     const double cy = kStaffTop - 1.5 * kDeg; // 谱表上方 1.5 个谱距（加线上方）
     fill_ellipse(image, cx, cy, 0.66 * kDeg, 0.66 * kDeg * 0.6, -35.0, false, 0.0);
     // 符干向下连到谱表内 + 短横梁：真实高音延伸音的附着形态。
-    for (int y = static_cast<int>(cy); y <= kStaffTop + 20; ++y) {
-        for (int dx = 0; dx < 2; ++dx) {
-            plot(image, static_cast<int>(cx) + 6 + dx, y);
-        }
-    }
+    draw_stem(image, cx, cy, kStaffTop + 20);
     for (int x = static_cast<int>(cx) + 6; x <= static_cast<int>(cx) + 26; ++x) {
         for (int dy = 0; dy < 3; ++dy) {
             plot(image, x, static_cast<int>(cy) + 2 + dy);
         }
     }
-    const measure::Result<measure::StaffSymbols> read =
-        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
 }
@@ -220,8 +218,7 @@ TEST_CASE("head scan: 16 分休止钩形不被实心扩展检查误判成符头"
         plot(image, static_cast<int>(140 + 12 * std::cos(rad)),
              static_cast<int>(top + 22 + 6 * std::sin(rad)));
     }
-    const measure::Result<measure::StaffSymbols> read =
-        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK_FALSE(has_head_near(read.value(), 141.0, top + 15.0));
 }
@@ -237,8 +234,7 @@ TEST_CASE("head scan: 粗环二分音符仍能检出", "[measure][staff][hollow]
     for (int y = static_cast<int>(cy) - 4; y <= static_cast<int>(cy) + 30; ++y) {
         plot(image, static_cast<int>(cx) + 11, y);
     }
-    const measure::Result<measure::StaffSymbols> read =
-        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
 }
@@ -254,8 +250,7 @@ TEST_CASE("head scan: 洞被斜线切成两块时按两块面积之和验收", "
     for (int t = -10; t <= 10; ++t) {
         plot(image, static_cast<int>(cx) + t, static_cast<int>(cy) + t * 7 / 20);
     }
-    const measure::Result<measure::StaffSymbols> read =
-        measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
+    const auto read = read_symbols(std::move(image));
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
 }
@@ -302,11 +297,7 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
 TEST_CASE("head scan: 去重淘汰的扩展候选不留 accepted notehead_score 证据",
           "[measure][staff][checks][evidence]") {
     // 两个同位置扩展候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
-    skeleton::MeasureInput crop;
-    crop.index = 1;
-    crop.deg = static_cast<float>(kDeg);
-    crop.image = blank_image();
-    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+    skeleton::MeasureInput crop = base_crop(kHeight, kStaffTop);
     const cv::Mat ink_full = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
     staff::NoteGrid grid;
     grid.y = {100.0f};
@@ -365,71 +356,50 @@ void fill_ink(cv::Mat& ink, int x0, int y0, int width, int height) {
 
 } // namespace
 
-TEST_CASE("head scan: 顶缘梁残片按 deg 距离过滤（旧 0.20*height 比例会漏）",
+TEST_CASE("head scan: 顶缘 deg 门只滤顶缘梁残片，不误杀真实高音与远顶扁形",
           "[measure][staff][topedge]") {
-    skeleton::MeasureInput crop;
-    crop.index = 1;
-    crop.deg = static_cast<float>(kDeg);
-    crop.image = blank_image(); // 280x190；旧门 0.20*190=38px，新门 3.3*20=66px
-    crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
-    // 谱表上方、距裁片顶 2.2deg 的扁梁残片：候选框 36x36 先通过预门（高 1.8deg），
-    // refine 收紧成 24x12（1.2deg x 0.6deg，aspect 2.0）落在 y=44（旧比例门 44>=38 会漏）。
-    cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-    fill_ink(ink, 40, 44, 24, 12);
-    const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-    measure::StaffSymbols result;
-    const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(32, 32, 36, 36, kDeg)},
-                                               grid, measure::StaffSymbolOptions{}, result);
-    CHECK(heads.empty());
-    REQUIRE(result.evidence.size() == 1);
-    CHECK(result.evidence[0].kind == "notehead_top_edge_fragment");
-    CHECK(result.evidence[0].box.x == 40);
-    CHECK(result.evidence[0].box.y == 44);
-    CHECK(result.evidence[0].box.width == 24);
-    CHECK(result.evidence[0].box.height == 12);
-    CHECK(static_cast<int>(0.20 * crop.image.height) == 38);
-}
-
-TEST_CASE("head scan: 顶缘 deg 门不误杀近顶真实高音与远离顶缘的扁形", "[measure][staff][topedge]") {
-    SECTION("谱表上方第一个加线的真实高音（高 1.1deg）保留") {
-        skeleton::MeasureInput crop;
-        crop.index = 1;
-        crop.deg = static_cast<float>(kDeg);
-        crop.image = blank_image();
-        crop.staff_lines = {60.0f, 80.0f, 100.0f, 120.0f, 140.0f};
+    struct TopEdgeCase {
+        const char* name;
+        int height;
+        int staff_top;
+        int ink_x, ink_y, ink_w, ink_h;
+        int raw_x, raw_y;
+        bool keep;
+    };
+    const TopEdgeCase cases[] = {
+        // 旧门 0.20*height=38px 会漏；新门 3.3*deg=66px 命中（残片墨盒 y=44 距裁片顶 2.2deg）。
+        {"顶缘梁残片按 deg 距离过滤", 190, 60, 40, 44, 24, 12, 32, 32, false},
         // 网格 y=40 是谱表上方第一条加线；符头 26x22=1.3deg x 1.1deg，不满足高<0.80deg。
-        cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-        fill_ink(ink, 87, 29, 26, 22);
-        const staff::NoteGrid grid =
-            staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-        measure::StaffSymbols result;
-        const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(82, 22, 36, 36, kDeg)},
-                                                   grid, measure::StaffSymbolOptions{}, result);
-        REQUIRE(heads.size() == 1);
-        CHECK(heads[0].box.y == 29);
-        CHECK(heads[0].box.height == 22);
-        for (const measure::Evidence& evidence : result.evidence) {
-            CHECK(evidence.kind != "notehead_top_edge_fragment");
-        }
-    }
-    SECTION("谱表上方但远离裁片顶（4.15deg）的扁形不被顶缘门过滤") {
-        skeleton::MeasureInput crop;
-        crop.index = 1;
-        crop.deg = static_cast<float>(kDeg);
-        crop.image = blank_image(240);
-        crop.staff_lines = {120.0f, 140.0f, 160.0f, 180.0f, 200.0f};
+        {"谱表上方第一个加线的真实高音（高 1.1deg）保留", 190, 60, 87, 29, 26, 22, 82, 22, true},
         // 同为 24x12 扁形，但墨盒 y=104 距裁片顶 5.2deg，超出 3.3deg 顶边界带。
+        {"谱表上方但远离裁片顶（4.15deg）的扁形不被过滤", 240, 120, 88, 104, 24, 12, 82, 92, true},
+    };
+    for (const TopEdgeCase& c : cases) {
+        INFO(c.name);
+        skeleton::MeasureInput crop = base_crop(c.height, c.staff_top);
         cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
-        fill_ink(ink, 88, 104, 24, 12);
+        fill_ink(ink, c.ink_x, c.ink_y, c.ink_w, c.ink_h);
         const staff::NoteGrid grid =
             staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
         measure::StaffSymbols result;
-        const auto heads = staff::refine_noteheads(crop, kDeg, ink, {raw_box(82, 92, 36, 36, kDeg)},
-                                                   grid, measure::StaffSymbolOptions{}, result);
-        REQUIRE(heads.size() == 1);
-        CHECK(heads[0].box.y == 104);
-        for (const measure::Evidence& evidence : result.evidence) {
-            CHECK(evidence.kind != "notehead_top_edge_fragment");
+        const auto heads =
+            staff::refine_noteheads(crop, kDeg, ink, {raw_box(c.raw_x, c.raw_y, 36, 36, kDeg)},
+                                    grid, measure::StaffSymbolOptions{}, result);
+        if (c.keep) {
+            REQUIRE(heads.size() == 1);
+            CHECK(heads[0].box.y == c.ink_y);
+            CHECK(heads[0].box.height == c.ink_h);
+            for (const measure::Evidence& evidence : result.evidence) {
+                CHECK(evidence.kind != "notehead_top_edge_fragment");
+            }
+        } else {
+            CHECK(heads.empty());
+            REQUIRE(result.evidence.size() == 1);
+            CHECK(result.evidence[0].kind == "notehead_top_edge_fragment");
+            CHECK(result.evidence[0].box.x == c.ink_x);
+            CHECK(result.evidence[0].box.y == c.ink_y);
+            CHECK(result.evidence[0].box.width == c.ink_w);
+            CHECK(result.evidence[0].box.height == c.ink_h);
         }
     }
 }

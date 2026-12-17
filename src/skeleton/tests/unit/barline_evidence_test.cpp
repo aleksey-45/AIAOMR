@@ -41,6 +41,12 @@ void draw_dot_column(detail::Gray& gray, int x) {
     draw_dot(gray, x, 63);
 }
 
+// 一列反复起止圆点：两根圆点列相距 4px（左右各一列）。
+void draw_repeat_dots(detail::Gray& gray, int x) {
+    draw_dot_column(gray, x);
+    draw_dot_column(gray, x + 4);
+}
+
 detail::SystemCore make_staff_system() {
     detail::SystemCore system;
     system.page = 0;
@@ -63,6 +69,21 @@ bool has_hit(const detail::StructureMarks& marks, int box, skeleton::BarlineKind
         }
     }
     return false;
+}
+
+// 把右缘序列换成最小分格（x 起点 20、相邻格共享边界）再跑 detect_barlines。
+detail::StructureMarks detect_bars(detail::Gray& gray, const detail::SystemCore& system,
+                                   std::initializer_list<int> right_edges,
+                                   const skeleton::SkeletonThresholds& thresholds) {
+    std::vector<common::Rect> boxes;
+    int x = 20;
+    for (const int x1 : right_edges) {
+        boxes.push_back(common::Rect{x, 30, x1 - x, 100});
+        x = x1;
+    }
+    detail::StructureMarks marks;
+    detail::detect_barlines(gray, system, boxes, kCut, thresholds, marks);
+    return marks;
 }
 
 } // namespace
@@ -178,21 +199,20 @@ TEST_CASE("skeleton barline 证据: 聚簇间距边界与中心口径", "[skelet
 
 TEST_CASE("skeleton barline 证据: 反复圆点计数含尺寸/行/窗口/口径边界", "[skeleton][barline]") {
     const skeleton::SkeletonThresholds thresholds;
+    const auto dots = [&](const detail::Gray& gray, double staff_top,
+                          detail::RepeatDotRowFrame frame, int y0, int y1) {
+        return detail::count_repeat_dots(gray, kCut, staff_top, 80.0, frame, y0, y1, 10.0,
+                                         thresholds);
+    };
     SECTION("上下两行各两个圆点；窗口大小与宽度边界") {
         detail::Gray gray = test_support::blank_page(240, 130, 255);
         draw_dot_column(gray, 60);
         draw_dot_column(gray, 68);
-        const int all = detail::count_repeat_dots(gray, kCut, 40.0, 80.0,
-                                                  detail::RepeatDotRowFrame::kPageStaffTop, 50, 90,
-                                                  10.0, thresholds);
+        const int all = dots(gray, 40.0, detail::RepeatDotRowFrame::kPageStaffTop, 50, 90);
         CHECK(all == 4);
-        const int one_column = detail::count_repeat_dots(gray, kCut, 40.0, 80.0,
-                                                         detail::RepeatDotRowFrame::kPageStaffTop,
-                                                         50, 66, 10.0, thresholds);
+        const int one_column = dots(gray, 40.0, detail::RepeatDotRowFrame::kPageStaffTop, 50, 66);
         CHECK(one_column == 2);
-        CHECK(detail::count_repeat_dots(gray, kCut, 40.0, 80.0,
-                                        detail::RepeatDotRowFrame::kPageStaffTop, 50, 51, 10.0,
-                                        thresholds) == 0);
+        CHECK(dots(gray, 40.0, detail::RepeatDotRowFrame::kPageStaffTop, 50, 51) == 0);
     }
     SECTION("过大/过小/偏行圆点被过滤") {
         detail::Gray gray = test_support::blank_page(240, 130, 255);
@@ -201,23 +221,14 @@ TEST_CASE("skeleton barline 证据: 反复圆点计数含尺寸/行/窗口/口�
         draw_dot(gray, 60, 52, 9);           // 长边 9 > 0.8*10=8
         test_support::plot(gray, 80, 55, 0); // 面积 1 < lround(0.015*100)=2
         draw_dot(gray, 90, 40);              // 中心 y=42，离线行 55/65 超 4px 容差
-        const int dots = detail::count_repeat_dots(gray, kCut, 40.0, 80.0,
-                                                   detail::RepeatDotRowFrame::kPageStaffTop, 30,
-                                                   110, 10.0, thresholds);
-        CHECK(dots == 4);
+        CHECK(dots(gray, 40.0, detail::RepeatDotRowFrame::kPageStaffTop, 30, 110) == 4);
     }
     SECTION("split 相对圆整带顶 vs marks 页面 staff_top：0.5px 行基准差异") {
         detail::Gray gray = test_support::blank_page(200, 130, 255);
         draw_dot(gray, 60, 58); // 中心 y=60：split 行 56 差 4（含边界），marks 行 55.5 差 4.5
         draw_dot(gray, 60, 63); // 中心 y=65：两套口径都在容差内
-        const int split = detail::count_repeat_dots(gray, kCut, 40.5, 80.0,
-                                                    detail::RepeatDotRowFrame::kRelativeToBand, 50,
-                                                    80, 10.0, thresholds);
-        const int marks = detail::count_repeat_dots(gray, kCut, 40.5, 80.0,
-                                                    detail::RepeatDotRowFrame::kPageStaffTop, 50,
-                                                    80, 10.0, thresholds);
-        CHECK(split == 2);
-        CHECK(marks == 1);
+        CHECK(dots(gray, 40.5, detail::RepeatDotRowFrame::kRelativeToBand, 50, 80) == 2);
+        CHECK(dots(gray, 40.5, detail::RepeatDotRowFrame::kPageStaffTop, 50, 80) == 1);
     }
 }
 
@@ -255,15 +266,6 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     const auto full_bar = [](detail::Gray& gray, int x, int width) {
         draw_bar(gray, x, width, 40, 81);
     };
-    const auto boxes = [](std::initializer_list<int> right_edges) {
-        std::vector<common::Rect> result;
-        int x = 20;
-        for (const int x1 : right_edges) {
-            result.push_back(common::Rect{x, 30, x1 - x, 100});
-            x = x1;
-        }
-        return result;
-    };
 
     SECTION("单线 / 双线（两根细线）/ 终止线（含粗线）") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
@@ -272,8 +274,7 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
         full_bar(gray, 200, 3);
         full_bar(gray, 275, 2); // box2 右缘 280：一根细线 + 一根粗线（4px >= 3.5）
         full_bar(gray, 279, 4);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110, 200, 280}), kCut, thresholds, marks);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110, 200, 280}, thresholds);
         REQUIRE(marks.barlines.size() == 3);
         CHECK(has_hit(marks, 0, skeleton::BarlineKind::kSingle, false));
         CHECK(has_hit(marks, 1, skeleton::BarlineKind::kDouble, false));
@@ -284,10 +285,8 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     SECTION("分格边界上的 |: 记右侧格左缘，不与普通右缘槽冲突") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
         full_bar(gray, 109, 3);
-        draw_dot_column(gray, 115);
-        draw_dot_column(gray, 119);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110, 200}), kCut, thresholds, marks);
+        draw_repeat_dots(gray, 115);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110, 200}, thresholds);
         REQUIRE(marks.barlines.size() == 1);
         CHECK(has_hit(marks, 1, skeleton::BarlineKind::kRepeatStart, true));
         CHECK(marks.warnings.empty());
@@ -296,10 +295,8 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     SECTION("系统首内部 |: 不在分格边界：归所在格左缘") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
         full_bar(gray, 95, 3);
-        draw_dot_column(gray, 100);
-        draw_dot_column(gray, 104);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110}), kCut, thresholds, marks);
+        draw_repeat_dots(gray, 100);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110}, thresholds);
         REQUIRE(marks.barlines.size() == 1);
         CHECK(has_hit(marks, 0, skeleton::BarlineKind::kRepeatStart, true));
         CHECK(marks.warnings.empty());
@@ -308,10 +305,8 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     SECTION("系统末边界上的 |: 只 warning，不硬塞") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
         full_bar(gray, 109, 3);
-        draw_dot_column(gray, 115);
-        draw_dot_column(gray, 119);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110}), kCut, thresholds, marks);
+        draw_repeat_dots(gray, 115);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110}, thresholds);
         CHECK(marks.barlines.empty());
         REQUIRE(marks.warnings.size() == 1);
         CHECK(marks.warnings[0].code == "repeat_start_at_system_end");
@@ -327,15 +322,11 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     SECTION(":| 报终止格右缘、:|: 报两侧") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
         full_bar(gray, 109, 3);
-        draw_dot_column(gray, 99);
-        draw_dot_column(gray, 103);
+        draw_repeat_dots(gray, 99);
         full_bar(gray, 199, 3);
-        draw_dot_column(gray, 189);
-        draw_dot_column(gray, 193);
-        draw_dot_column(gray, 204);
-        draw_dot_column(gray, 208);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110, 200}), kCut, thresholds, marks);
+        draw_repeat_dots(gray, 189);
+        draw_repeat_dots(gray, 204);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110, 200}, thresholds);
         REQUIRE(marks.barlines.size() == 2);
         CHECK(has_hit(marks, 0, skeleton::BarlineKind::kRepeatEnd, false));
         CHECK(has_hit(marks, 1, skeleton::BarlineKind::kRepeatBoth, false));
@@ -345,8 +336,7 @@ TEST_CASE("skeleton marks: detect_barlines 直接/双线/终止线与反复起�
     SECTION("非边界孤立竖线无圆点证据是装饰，忽略") {
         detail::Gray gray = test_support::blank_page(320, 160, 255);
         full_bar(gray, 60, 3);
-        detail::StructureMarks marks;
-        detail::detect_barlines(gray, system, boxes({110}), kCut, thresholds, marks);
+        const detail::StructureMarks marks = detect_bars(gray, system, {110}, thresholds);
         CHECK(marks.barlines.empty());
         CHECK(marks.warnings.empty());
     }

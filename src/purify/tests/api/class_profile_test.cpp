@@ -6,6 +6,7 @@
 #include "aiaomr/common/api.hpp"
 #include "aiaomr/purify/api.hpp"
 #include "aiaomr/recognition/api.hpp"
+#include "../support.hpp"
 
 // A3：P/V/S 类画像回到 purify（resolve_for_class）；显式用户配置（--config 叠加层）优先于
 // 类画像，类画像只补默认值（显式用户配置 > 类画像 > 默认）。
@@ -13,12 +14,8 @@ namespace {
 
 namespace common = aiaomr::common;
 namespace purify = aiaomr::purify;
+using aiaomr::purify::test_support::repo_root;
 using aiaomr::recognition::InputClass;
-
-std::filesystem::path repo_root() {
-    const std::filesystem::path fixtures = std::filesystem::path(AIAOMR_TEST_FIXTURES_DIR);
-    return fixtures.parent_path().parent_path().parent_path().parent_path();
-}
 
 common::Json default_config() {
     auto loaded = common::load_config(repo_root() / "configs" / "purify.toml");

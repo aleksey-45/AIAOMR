@@ -30,6 +30,7 @@ namespace {
 
 using Rule = headscan::HeadRule;
 using Group = headscan::TemplateGroup;
+using Ids = std::vector<std::string>;
 constexpr double kDeg = 20.0;
 
 const measure::StaffSymbolOptions::NoteHeads kOptions{};
@@ -42,14 +43,27 @@ bool has_reason(const headscan::HeadDecision& decision, Rule rule, const char* r
     return std::string(row(decision, rule).reason) == reason;
 }
 
-std::vector<std::string> trace_ids(const headscan::HeadDecision& decision) {
-    std::vector<std::string> ids;
+Ids trace_ids(const headscan::HeadDecision& decision) {
+    Ids ids;
     for (const headscan::RuleCheck& check : decision.checks) {
         if (check.trace) {
             ids.push_back(check.rule_id);
         }
     }
     return ids;
+}
+
+headscan::HeadDecision decide(const headscan::HeadObservation& observation) {
+    return headscan::evaluate_head(observation, kOptions);
+}
+
+void expect_rejected(const headscan::HeadDecision& decision, const char* rule_id,
+                     const char* reason = nullptr) {
+    CHECK_FALSE(decision.accepted);
+    CHECK(std::string(decision.rule_id) == rule_id);
+    if (reason != nullptr) {
+        CHECK(std::string(decision.reason) == reason);
+    }
 }
 
 headscan::HeadObservation solid(double raw_ncc, double interior_ink) {
@@ -86,15 +100,23 @@ headscan::HeadObservation hollow(Group group, double raw_ncc) {
     return o;
 }
 
-bool contains(const std::vector<std::string>& values, const char* needle) {
+bool contains(const Ids& values, const char* needle) {
     return std::find(values.begin(), values.end(), needle) != values.end();
+}
+
+void collect_ids(Ids& emitted, const headscan::HeadDecision& decision) {
+    for (const std::string& id : trace_ids(decision)) {
+        if (!contains(emitted, id.c_str())) {
+            emitted.push_back(id);
+        }
+    }
 }
 
 } // namespace
 
 TEST_CASE("B1 head decision table: raw 通过直接 accept，全部检查行求值且不触发检查 trace",
           "[measure][staff][decision]") {
-    const headscan::HeadDecision d = headscan::evaluate_head(solid(0.80, 0.90), kOptions);
+    const headscan::HeadDecision d = decide(solid(0.80, 0.90));
     CHECK(d.accepted);
     CHECK_FALSE(d.extended);
     CHECK_FALSE(d.hollow);
@@ -102,56 +124,48 @@ TEST_CASE("B1 head decision table: raw 通过直接 accept，全部检查行求�
     CHECK(std::string(d.reason) == "family_ncc_passed");
     CHECK(trace_ids(d).empty()); // raw 通过候选不写补充检查 trace
 
-    // 全部具名检查行都执行并留下 rule_id + reason（不短路）。
+    // 全部具名检查行都执行并留下 rule_id + reason（不短路）；accepted 候选所有行都通过。
     for (const headscan::RuleCheck& check : d.checks) {
         CHECK(std::string(check.rule_id).rfind("head.", 0) == 0);
         CHECK_FALSE(std::string(check.reason).empty());
+        CHECK(check.passed);
     }
     CHECK(row(d, Rule::kFamilyNcc).passed);
     // 不适用行记 passed=true + not_applicable（不误报失败；被拒时失败行才是原因）。
-    CHECK(row(d, Rule::kSolidInterior).passed);
-    CHECK(has_reason(d, Rule::kSolidInterior, "not_applicable"));
-    CHECK(row(d, Rule::kHollowCoverageNarrow).passed);
-    CHECK(has_reason(d, Rule::kHollowCoverageNarrow, "not_applicable"));
-    CHECK(row(d, Rule::kWholeNoteGeometry).passed);
-    CHECK(has_reason(d, Rule::kWholeNoteGeometry, "not_applicable"));
-    // accepted 候选所有检查行都通过（一次执行、不短路后的完整检查集）。
-    for (const headscan::RuleCheck& check : d.checks) {
-        CHECK(check.passed);
+    for (const Rule rule :
+         {Rule::kSolidInterior, Rule::kHollowCoverageNarrow, Rule::kWholeNoteGeometry}) {
+        CHECK(row(d, rule).passed);
+        CHECK(has_reason(d, rule, "not_applicable"));
     }
 }
 
 TEST_CASE("B1 head decision table: 实心扩展检查只走内部墨路径（离谱线弱模板不再放行）",
           "[measure][staff][decision]") {
     SECTION("内部实心墨检查通过 → accepted 且 extended") {
-        const headscan::HeadDecision d = headscan::evaluate_head(solid(0.60, 0.90), kOptions);
+        const headscan::HeadDecision d = decide(solid(0.60, 0.90));
         CHECK(d.accepted);
         CHECK(d.extended);
         CHECK_FALSE(d.hollow);
         CHECK(std::string(d.rule_id) == "head.check.solid_interior");
         CHECK(row(d, Rule::kSolidInterior).passed);
         CHECK(has_reason(d, Rule::kSolidInterior, "raw_and_interior_check_passed"));
-        const std::vector<std::string> ids = trace_ids(d);
-        REQUIRE(ids.size() == 1);
-        CHECK(ids[0] == "head.check.solid_interior");
+        CHECK(trace_ids(d) == Ids{"head.check.solid_interior"});
     }
     SECTION("离谱线弱模板（raw=0.50）无独立放行路径 → 拒，按 solid_interior 归因") {
         headscan::HeadObservation o = solid(0.50, 0.90);
         o.off_staff_position = true;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
+        const headscan::HeadDecision d = decide(o);
         CHECK_FALSE(d.accepted);
         CHECK_FALSE(d.extended);
         CHECK_FALSE(row(d, Rule::kSolidInterior).passed);
         CHECK(has_reason(d, Rule::kSolidInterior, "raw_below_interior_check_floor"));
         CHECK(std::string(d.rule_id) == "head.check.solid_interior");
-        const std::vector<std::string> ids = trace_ids(d);
-        REQUIRE(ids.size() == 1);
-        CHECK(ids[0] == "head.check.solid_interior");
+        CHECK(trace_ids(d) == Ids{"head.check.solid_interior"});
     }
     SECTION("离谱线且内部墨不足：仍拒绝并给出原因") {
         headscan::HeadObservation o = solid(0.50, 0.50);
         o.off_staff_position = true;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
+        const headscan::HeadDecision d = decide(o);
         CHECK_FALSE(d.accepted);
         CHECK_FALSE(d.extended);
         CHECK(std::string(d.rule_id) == "head.check.solid_interior");
@@ -165,42 +179,32 @@ TEST_CASE("B1 head decision table: 检查行通过但后置门拒绝（被拒候
     SECTION("外圈白环不足：规则行仍 passed，Decision 归因 gate") {
         headscan::HeadObservation o = solid(0.60, 0.90);
         o.ring_white_ratio = 0.20; // < 检查白环门 0.30
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
+        const headscan::HeadDecision d = decide(o);
+        expect_rejected(d, "head.gate.ring", "ring_gate_failed");
         CHECK(row(d, Rule::kSolidInterior).passed);
         CHECK(row(d, Rule::kSolidInterior).trace);
-        CHECK(std::string(d.rule_id) == "head.gate.ring");
-        CHECK(std::string(d.reason) == "ring_gate_failed");
     }
     SECTION("实心检查横向两侧被墨占（梁端形态）") {
         headscan::HeadObservation o = solid(0.60, 0.90);
         o.ring_side_min = 0.50; // < 0.70
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.ring");
+        expect_rejected(decide(o), "head.gate.ring");
     }
     SECTION("实心凸包实心度不足") {
         headscan::HeadObservation o = solid(0.80, 0.90);
         o.solid_shape_ok = false;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.solid_shape");
-        CHECK(std::string(d.reason) == "solid_shape_too_thin");
+        expect_rejected(decide(o), "head.gate.solid_shape", "solid_shape_too_thin");
     }
     SECTION("中心落在临时记号豁免区") {
         headscan::HeadObservation o = solid(0.80, 0.90);
         o.ring_position_ok = false;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.ring");
+        expect_rejected(decide(o), "head.gate.ring");
     }
 }
 
 TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形状门",
           "[measure][staff][decision]") {
     SECTION("空心 raw 通过：不要求 whole_note_geometry，也不触发检查 trace") {
-        const headscan::HeadDecision d =
-            headscan::evaluate_head(hollow(Group::kHollowLarge, 0.60), kOptions);
+        const headscan::HeadDecision d = decide(hollow(Group::kHollowLarge, 0.60));
         CHECK(d.accepted);
         CHECK(d.hollow);
         CHECK_FALSE(d.extended);
@@ -212,7 +216,7 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
     SECTION("覆盖率 [0.78,0.80) 窄带 + 干净环洞形状 → 窄带检查通过") {
         headscan::HeadObservation o = hollow(Group::kHollowSmall, 0.60);
         o.coverage = 0.79;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
+        const headscan::HeadDecision d = decide(o);
         CHECK(d.accepted);
         CHECK(d.hollow);
         CHECK_FALSE(d.extended); // raw 通过，不是扩展进入
@@ -225,41 +229,31 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
         headscan::HeadObservation o = hollow(Group::kHollowSmall, 0.60);
         o.coverage = 0.79;
         o.hole_stats.aspect = 2.50; // > 2.2：不是干净椭圆环
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
+        const headscan::HeadDecision d = decide(o);
+        expect_rejected(d, "head.gate.hollow_coverage", "hole_shape_not_clean");
         CHECK(row(d, Rule::kHollowCoverageNarrow).trace);
         CHECK(has_reason(d, Rule::kHollowCoverageNarrow, "hole_shape_not_clean"));
-        CHECK(std::string(d.rule_id) == "head.gate.hollow_coverage");
-        CHECK(std::string(d.reason) == "hole_shape_not_clean");
     }
     SECTION("覆盖率低于窄带下限") {
         headscan::HeadObservation o = hollow(Group::kHollowLarge, 0.60);
         o.coverage = 0.70;
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.hollow_coverage");
-        CHECK(std::string(d.reason) == "coverage_below_check_min");
+        expect_rejected(decide(o), "head.gate.hollow_coverage", "coverage_below_check_min");
     }
     SECTION("洞面积比例超家族区间 / 洞过于细长") {
         headscan::HeadObservation o = hollow(Group::kHollowLarge, 0.60);
         o.hole_ratio = 0.10; // < 0.20
-        headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.hollow_hole");
+        expect_rejected(decide(o), "head.gate.hollow_hole");
         o = hollow(Group::kHollowLarge, 0.60);
         o.hole_stats.aspect = 3.20;
         o.hole_stats.circularity = 0.40;
-        d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.hollow_hole");
+        expect_rejected(decide(o), "head.gate.hollow_hole");
     }
 }
 
 TEST_CASE("B1 head decision table: 空心扩展检查只走 whole_note_geometry 几何检查",
           "[measure][staff][decision]") {
     SECTION("HollowLarge 几何检查通过 → accepted 且 extended") {
-        const headscan::HeadDecision d =
-            headscan::evaluate_head(hollow(Group::kHollowLarge, 0.45), kOptions);
+        const headscan::HeadDecision d = decide(hollow(Group::kHollowLarge, 0.45));
         CHECK(d.accepted);
         CHECK(d.extended);
         CHECK(d.hollow);
@@ -267,33 +261,24 @@ TEST_CASE("B1 head decision table: 空心扩展检查只走 whole_note_geometry 
         CHECK(std::string(d.reason) == "whole_note_geometry_passed");
         CHECK(row(d, Rule::kWholeNoteGeometry).passed);
         CHECK(row(d, Rule::kWholeNoteGeometry).trace);
-        const std::vector<std::string> ids = trace_ids(d);
-        REQUIRE(ids.size() == 1);
-        CHECK(ids[0] == "head.check.whole_note_geometry");
+        CHECK(trace_ids(d) == Ids{"head.check.whole_note_geometry"});
     }
     SECTION("几何不成立（洞不够圆）→ whole_note_geometry 拒绝") {
         headscan::HeadObservation o = hollow(Group::kHollowLarge, 0.45);
         o.hole_stats.circularity = 0.50; // < 0.65
-        const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.check.whole_note_geometry");
-        CHECK(std::string(d.reason) == "whole_note_geometry_failed");
+        const headscan::HeadDecision d = decide(o);
+        expect_rejected(d, "head.check.whole_note_geometry", "whole_note_geometry_failed");
         CHECK(row(d, Rule::kWholeNoteGeometry).trace);
         CHECK_FALSE(row(d, Rule::kWholeNoteGeometry).passed);
     }
     SECTION("raw 低于空心几何检查入口 0.40 → 族硬门拒绝") {
-        const headscan::HeadDecision d =
-            headscan::evaluate_head(hollow(Group::kHollowLarge, 0.35), kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.gate.family_ncc");
-        CHECK(std::string(d.reason) == "family_ncc_below_gate");
+        const headscan::HeadDecision d = decide(hollow(Group::kHollowLarge, 0.35));
+        expect_rejected(d, "head.gate.family_ncc", "family_ncc_below_gate");
         CHECK(trace_ids(d).empty());
     }
     SECTION("HollowSmall 不走 whole-note 几何检查") {
-        const headscan::HeadDecision d =
-            headscan::evaluate_head(hollow(Group::kHollowSmall, 0.45), kOptions);
-        CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.check.whole_note_geometry");
+        const headscan::HeadDecision d = decide(hollow(Group::kHollowSmall, 0.45));
+        expect_rejected(d, "head.check.whole_note_geometry");
         CHECK_FALSE(row(d, Rule::kWholeNoteGeometry).trace); // 旧实现小号不写该 trace
     }
 }
@@ -343,30 +328,21 @@ TEST_CASE("B1 head decision table: placement 容差与 off-staff placement 查�
 TEST_CASE("B1 head decision table: 保留规则 id 与 B6 预算声明同源，旧删规则不再出现",
           "[measure][staff][decision][trace]") {
     // 覆盖全部保留规则的触发路径，收集实际写 trace 的 rule_id。
-    std::vector<std::string> emitted;
+    Ids emitted;
     for (const headscan::HeadDecision& d :
-         {headscan::evaluate_head(solid(0.60, 0.90), kOptions),
-          headscan::evaluate_head(hollow(Group::kHollowLarge, 0.45), kOptions),
-          headscan::evaluate_head(hollow(Group::kHollowSmall, 0.60), kOptions)}) {
-        for (const std::string& id : trace_ids(d)) {
-            if (!contains(emitted, id.c_str())) {
-                emitted.push_back(id);
-            }
-        }
+         {decide(solid(0.60, 0.90)), decide(hollow(Group::kHollowLarge, 0.45)),
+          decide(hollow(Group::kHollowSmall, 0.60))}) {
+        collect_ids(emitted, d);
     }
     headscan::HeadObservation narrow = hollow(Group::kHollowSmall, 0.60);
     narrow.coverage = 0.79;
-    for (const std::string& id : trace_ids(headscan::evaluate_head(narrow, kOptions))) {
-        if (!contains(emitted, id.c_str())) {
-            emitted.push_back(id);
-        }
-    }
+    collect_ids(emitted, decide(narrow));
     const headscan::PlacementDecision placement =
         headscan::evaluate_head_placement(0.35, 12, 2.0, 0.90, kOptions);
     REQUIRE(placement.placement_passed);
     emitted.push_back(placement.placement_check.rule_id);
 
-    std::vector<std::string> budgeted;
+    Ids budgeted;
     for (const detail::RuleBudgetDeclaration& budget : detail::kRuleBudgetDeclarations) {
         if (std::string(budget.scope) == "head" && budget.rule_id != nullptr) {
             budgeted.push_back(budget.rule_id);

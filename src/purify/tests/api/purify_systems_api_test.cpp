@@ -15,6 +15,7 @@
 #include "assertions.hpp"
 #include "image.hpp"
 #include "../../evidence/serialize.hpp"
+#include "../support.hpp"
 
 // P2 新增公开路径（detect_systems / restack / dump systems）的入库测试：
 // 用合成页（5 线 staff + 4 线 TAB）跑公开 API，断言默认开启（detect_systems=true）、显式关闭
@@ -26,6 +27,7 @@ namespace {
 namespace common = aiaomr::common;
 namespace purify = aiaomr::purify;
 namespace recognition = aiaomr::recognition;
+using aiaomr::purify::test_support::repo_root;
 using aiaomr::test_support::fill_rect;
 using aiaomr::test_support::result_has_warning;
 
@@ -105,12 +107,6 @@ purify::PurifyOptions base_options() {
     options.min_staff_spacing_px = 0.0;
     options.max_staff_spacing_px = 0.0;
     return options;
-}
-
-std::filesystem::path repo_root() {
-    // AIAOMR_TEST_FIXTURES_DIR = <repo>/src/purify/tests/fixtures；上溯 4 级是仓库根。
-    const std::filesystem::path fixtures = std::filesystem::path(AIAOMR_TEST_FIXTURES_DIR);
-    return fixtures.parent_path().parent_path().parent_path().parent_path();
 }
 
 std::filesystem::path scratch_dir(const std::string& name) {

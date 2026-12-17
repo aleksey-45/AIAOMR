@@ -20,22 +20,29 @@ from aiaomr_assess.skeleton import skeleton as skeleton_mod
 from aiaomr_assess.staff import rests as rests_mod
 
 
-def test_evaluate_measure_autoloads_rests(tmp_path: Path) -> None:
-    """--until measure 的 evaluate_measure 自动从 dump/measure/rests.json 读 rest 指标。"""
+def _evaluate(tmp_path: Path, prepare_dump=None) -> dict:
+    """按 --until measure 的自动接线跑 evaluate_measure；可选先写/破坏 rests.json。"""
     measures = actual_measures()
     dump_dir = write_tab_dump(tmp_path, measures)
-    write_rests(dump_dir, [
-        rest_cell(1, [rest(1, "half", [40, 0, 60, 20])]),
-        rest_cell(2, [rest(2, "whole", [60, 0, 90, 20])]),
-    ], annotations=annotations([1, 2]))
+    if prepare_dump is not None:
+        prepare_dump(dump_dir)
     second_dir = write_tab_dump(tmp_path / "run2", measures)
     skeleton_dump = skeleton_mod.load_dump(write_tab_skeleton(tmp_path, 2))
     assert skeleton_dump is not None
-    evaluation = measure_mod.evaluate_measure(
+    return measure_mod.evaluate_measure(
         expected_two_cells(), dump=measure_mod.load_measure_dump(dump_dir),
         skeleton_dump=skeleton_dump, second_dump_dir=second_dir,
         deterministic_enabled=True, exit_code=0, events=[{"event": "run.finished"}],
         thresholds=dict(measure_mod.DEFAULT_THRESHOLDS))
+
+
+def test_evaluate_measure_autoloads_rests(tmp_path: Path) -> None:
+    """--until measure 的 evaluate_measure 自动从 dump/measure/rests.json 读 rest 指标。"""
+    evaluation = _evaluate(tmp_path, lambda dump_dir: write_rests(
+        dump_dir, [
+            rest_cell(1, [rest(1, "half", [40, 0, 60, 20])]),
+            rest_cell(2, [rest(2, "whole", [60, 0, 90, 20])]),
+        ], annotations=annotations([1, 2])))
     # gated rest 指标会进入 pass/fail，但本用例全对
     assert evaluation["status"] == "pass", evaluation["failures"]
     assert evaluation["rest_ablation"] == "unavailable (template matcher is no-op)"
@@ -53,16 +60,7 @@ def test_evaluate_measure_autoloads_rests(tmp_path: Path) -> None:
 
 
 def test_evaluate_measure_without_rests_is_pending_not_failing(tmp_path: Path) -> None:
-    measures = actual_measures()
-    dump_dir = write_tab_dump(tmp_path, measures)
-    second_dir = write_tab_dump(tmp_path / "run2", measures)
-    skeleton_dump = skeleton_mod.load_dump(write_tab_skeleton(tmp_path, 2))
-    assert skeleton_dump is not None
-    evaluation = measure_mod.evaluate_measure(
-        expected_two_cells(), dump=measure_mod.load_measure_dump(dump_dir),
-        skeleton_dump=skeleton_dump, second_dump_dir=second_dir,
-        deterministic_enabled=True, exit_code=0, events=[{"event": "run.finished"}],
-        thresholds=dict(measure_mod.DEFAULT_THRESHOLDS))
+    evaluation = _evaluate(tmp_path)
     assert evaluation["status"] == "pass", evaluation["failures"]
     rests_info = evaluation["rests"]
     assert rests_info["dump_present"] is False
@@ -70,17 +68,8 @@ def test_evaluate_measure_without_rests_is_pending_not_failing(tmp_path: Path) -
 
 
 def test_bad_rests_json_does_not_crash_evaluate_measure(tmp_path: Path) -> None:
-    measures = actual_measures()
-    dump_dir = write_tab_dump(tmp_path, measures)
-    (dump_dir / "rests.json").write_text("{bad json", encoding="utf-8")
-    second_dir = write_tab_dump(tmp_path / "run2", measures)
-    skeleton_dump = skeleton_mod.load_dump(write_tab_skeleton(tmp_path, 2))
-    assert skeleton_dump is not None
-    evaluation = measure_mod.evaluate_measure(
-        expected_two_cells(), dump=measure_mod.load_measure_dump(dump_dir),
-        skeleton_dump=skeleton_dump, second_dump_dir=second_dir,
-        deterministic_enabled=True, exit_code=0, events=[{"event": "run.finished"}],
-        thresholds=dict(measure_mod.DEFAULT_THRESHOLDS))
+    evaluation = _evaluate(tmp_path, lambda dump_dir: (dump_dir / "rests.json").write_text(
+        "{bad json", encoding="utf-8"))
     assert evaluation["status"] == "pass", evaluation["failures"]
     assert evaluation["rests"]["dump_present"] is False
     assert any("不可解析" in note for note in evaluation["rests"]["warnings"])

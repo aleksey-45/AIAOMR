@@ -76,6 +76,23 @@ def _rule(registry: dict[str, Any], rule_id: str) -> dict[str, Any]:
     raise AssertionError(f"rule not found: {rule_id}")
 
 
+def _calibrated(registry: dict[str, Any]) -> int:
+    return sum(
+        1
+        for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
+        for rule in registry.get(section, [])
+        if (rule.get("evidence") or {}).get("status") == "measured"
+    )
+
+
+def _total_rules(inventory: dict[str, Any]) -> int:
+    return (
+        inventory["thresholds"]["keys"]
+        + inventory["measure_thresholds"]["keys"]
+        + inventory["constexpr"]["registered_occurrences"]
+    )
+
+
 def _copy_data_root(tmp_path: Path) -> Path:
     """只复制 checker 需要的数据文件（src/include/configs/spec/registry），供 --root 漂移测试。"""
     root = tmp_path / "repo"
@@ -119,20 +136,9 @@ def test_current_tree_passes_with_warnings_only() -> None:
         f"sample_refs: {samples['lines']} lines; mapped={samples['mapped_lines']} "
         f"({samples['mapped_rule_count']} rules); unmapped={samples['unmapped_lines']}"
     ) in out
-    total_rules = (
-        inventory["thresholds"]["keys"] + mthr["keys"] + ce["registered_occurrences"]
-    )
+    total_rules = _total_rules(inventory)
     registry = cr.load_json(REPO_ROOT / "tools" / "calibration_registry.json")
-    calibrated = sum(
-        1
-        for section in (
-            "threshold_rules",
-            "measure_threshold_rules",
-            "constexpr_rules",
-        )
-        for rule in registry.get(section, [])
-        if (rule.get("evidence") or {}).get("status") == "measured"
-    )
+    calibrated = _calibrated(registry)
     assert f"WARN {total_rules - calibrated}/{total_rules} 条规则缺 measured 分布" in out
     assert f"calibrated={calibrated}" in out
     assert "PASS: calibration registry 覆盖 thresholds 8/8 groups、114/114 keys；measure " \
@@ -143,23 +149,8 @@ def test_current_tree_passes_with_warnings_only() -> None:
 def test_strict_evidence_passes_with_frozen_legacy_baseline() -> None:
     proc = _run(TOOLS_DIR / "check_calibration_registry.py", "--strict-evidence")
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    inventory = cr.build_inventory(REPO_ROOT)
-    total_rules = (
-        inventory["thresholds"]["keys"]
-        + inventory["measure_thresholds"]["keys"]
-        + inventory["constexpr"]["registered_occurrences"]
-    )
-    registry = cr.load_json(REPO_ROOT / "tools" / "calibration_registry.json")
-    calibrated = sum(
-        1
-        for section in (
-            "threshold_rules",
-            "measure_threshold_rules",
-            "constexpr_rules",
-        )
-        for rule in registry.get(section, [])
-        if (rule.get("evidence") or {}).get("status") == "measured"
-    )
+    total_rules = _total_rules(cr.build_inventory(REPO_ROOT))
+    calibrated = _calibrated(cr.load_json(REPO_ROOT / "tools" / "calibration_registry.json"))
     assert calibrated > 0  # PX-1 迁移项已带 observed 分布（不再是 0）
     manifest = json.loads(
         (REPO_ROOT / "tools" / "calibration_evidence_manifest.json").read_text(encoding="utf-8")
@@ -499,124 +490,115 @@ def test_unit_inference_and_units_are_consistent() -> None:
 # ---- 真实失败模式：registry 变更 ----
 
 
-def test_missing_threshold_key_fails_coverage(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        data["threshold_rules"] = [
-            rule
-            for rule in data["threshold_rules"]
-            if rule["rule_id"] != "cal.th.common.repeat_dot_max_deg"
-        ]
-
+def _expect_failure(
+    tmp_path: Path, mutate: Callable[[dict[str, Any]], None], *needles: str
+) -> None:
     failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("threshold 键未覆盖 1 个" in message for message in failures), failures
+    for needle in needles:
+        assert any(needle in message for message in failures), failures
 
 
-def test_missing_threshold_group_fails_coverage(tmp_path: Path) -> None:
+def _drop_rule(section: str, rule_id: str) -> Callable[[dict[str, Any]], None]:
     def mutate(data: dict[str, Any]) -> None:
-        data["threshold_groups"] = [
-            group for group in data["threshold_groups"] if group["group"] != "crop"
-        ]
+        data[section] = [rule for rule in data[section] if rule["rule_id"] != rule_id]
 
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("threshold 组未覆盖 1 个: ['crop']" in message for message in failures), failures
+    return mutate
 
 
-def test_threshold_value_mismatch_fails(tmp_path: Path) -> None:
+def _drop_group(section: str, field: str, value: str) -> Callable[[dict[str, Any]], None]:
     def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.th.common.repeat_dot_max_deg")["default"] = 0.81
+        data[section] = [group for group in data[section] if group[field] != value]
 
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("default=0.81 与源码 0.8 不一致" in message for message in failures), failures
+    return mutate
 
 
-def test_threshold_unit_mismatch_fails(tmp_path: Path) -> None:
+def _set_rule(rule_id: str, field: str, value: Any) -> Callable[[dict[str, Any]], None]:
     def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.th.common.repeat_dot_max_deg")["unit"] = "px"
+        _rule(data, rule_id)[field] = value
 
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("unit='px' 应为 'deg'" in message for message in failures), failures
-
-
-def test_duplicate_rule_id_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        rules = data["constexpr_rules"]
-        rules[1]["rule_id"] = rules[0]["rule_id"]
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("rule_id 重复" in message for message in failures), failures
+    return mutate
 
 
-def test_caliber_count_mismatch_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        data["caliber"]["thresholds"]["groups"] = 7
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("caliber.thresholds.groups=7 应为 8" in message for message in failures), failures
+def _duplicate_rule_id(data: dict[str, Any]) -> None:
+    rules = data["constexpr_rules"]
+    rules[1]["rule_id"] = rules[0]["rule_id"]
 
 
-def test_constexpr_value_via_source_mismatch_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.ce.measure.staff.head.internal.kSolidNccMin")["default"] = 0.71
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any(
-        "cal.ce.measure.staff.head.internal.kSolidNccMin" in message
-        and "与源码 0.72 不一致" in message
-        for message in failures
-    ), failures
+def _set_caliber_groups(data: dict[str, Any]) -> None:
+    data["caliber"]["thresholds"]["groups"] = 7
 
 
-def test_sample_ref_to_unknown_rule_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        mapped = next(
-            ref for ref in data["sample_references"] if ref["mapping"] != "unmapped"
-        )
-        mapped["mapped_rule_ids"] = ["cal.ce.no.such.rule"]
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("mapped_rule_ids 指向不存在的 rule_id" in message for message in failures), failures
+def _unknown_mapped_rule(data: dict[str, Any]) -> None:
+    mapped = next(ref for ref in data["sample_references"] if ref["mapping"] != "unmapped")
+    mapped["mapped_rule_ids"] = ["cal.ce.no.such.rule"]
 
 
-def test_unmapped_sample_ref_without_reason_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        unmapped = next(ref for ref in data["sample_references"] if ref["mapping"] == "unmapped")
-        unmapped["unmapped_reason"] = None
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("unmapped 缺 unmapped_reason" in message for message in failures), failures
+def _drop_unmapped_reason(data: dict[str, Any]) -> None:
+    unmapped = next(ref for ref in data["sample_references"] if ref["mapping"] == "unmapped")
+    unmapped["unmapped_reason"] = None
 
 
-def test_evidence_cross_check_fails_when_comment_only_mapping_drifts(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin")[
-            "evidence"
-        ]["samples"] = []
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("comment_only samples=[]" in message for message in failures), failures
+def _drop_comment_samples(data: dict[str, Any]) -> None:
+    _rule(data, "cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin")[
+        "evidence"
+    ]["samples"] = []
 
 
-def test_measured_evidence_requires_distribution(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        rule = _rule(data, "cal.th.common.repeat_dot_max_deg")
-        rule["evidence"] = {
-            "status": "measured",
-            "samples": [],
-            "distribution": None,
-            "reason": "invalid: measured without distribution",
-        }
-        rule["status"] = "calibrated"
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("measured 证据缺分布" in message for message in failures), failures
+def _measured_without_distribution(data: dict[str, Any]) -> None:
+    rule = _rule(data, "cal.th.common.repeat_dot_max_deg")
+    rule["evidence"] = {
+        "status": "measured",
+        "samples": [],
+        "distribution": None,
+        "reason": "invalid: measured without distribution",
+    }
+    rule["status"] = "calibrated"
 
 
-def test_missing_owner_field_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        del _rule(data, "cal.th.common.repeat_dot_max_deg")["owner"]
+def _drop_owner(data: dict[str, Any]) -> None:
+    del _rule(data, "cal.th.common.repeat_dot_max_deg")["owner"]
 
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("缺字段/空 owner" in message for message in failures), failures
+
+REGISTRY_MUTATIONS = [
+    ("test_missing_threshold_key_fails_coverage",
+     _drop_rule("threshold_rules", "cal.th.common.repeat_dot_max_deg"),
+     ("threshold 键未覆盖 1 个",)),
+    ("test_missing_threshold_group_fails_coverage",
+     _drop_group("threshold_groups", "group", "crop"),
+     ("threshold 组未覆盖 1 个: ['crop']",)),
+    ("test_threshold_value_mismatch_fails",
+     _set_rule("cal.th.common.repeat_dot_max_deg", "default", 0.81),
+     ("default=0.81 与源码 0.8 不一致",)),
+    ("test_threshold_unit_mismatch_fails",
+     _set_rule("cal.th.common.repeat_dot_max_deg", "unit", "px"),
+     ("unit='px' 应为 'deg'",)),
+    ("test_duplicate_rule_id_fails", _duplicate_rule_id, ("rule_id 重复",)),
+    ("test_caliber_count_mismatch_fails", _set_caliber_groups,
+     ("caliber.thresholds.groups=7 应为 8",)),
+    ("test_constexpr_value_via_source_mismatch_fails",
+     _set_rule("cal.ce.measure.staff.head.internal.kSolidNccMin", "default", 0.71),
+     ("cal.ce.measure.staff.head.internal.kSolidNccMin: default=0.71 与源码 0.72 不一致",)),
+    ("test_sample_ref_to_unknown_rule_fails", _unknown_mapped_rule,
+     ("mapped_rule_ids 指向不存在的 rule_id",)),
+    ("test_unmapped_sample_ref_without_reason_fails", _drop_unmapped_reason,
+     ("unmapped 缺 unmapped_reason",)),
+    ("test_evidence_cross_check_fails_when_comment_only_mapping_drifts", _drop_comment_samples,
+     ("comment_only samples=[]",)),
+    ("test_measured_evidence_requires_distribution", _measured_without_distribution,
+     ("measured 证据缺分布",)),
+    ("test_missing_owner_field_fails", _drop_owner, ("缺字段/空 owner",)),
+]
+
+
+@pytest.mark.parametrize(
+    ("mutate", "needles"),
+    [(mutate, needles) for _, mutate, needles in REGISTRY_MUTATIONS],
+    ids=[name for name, _, _ in REGISTRY_MUTATIONS],
+)
+def test_registry_mutation_fails(
+    tmp_path: Path, mutate: Callable[[dict[str, Any]], None], needles: tuple[str, ...]
+) -> None:
+    _expect_failure(tmp_path, mutate, *needles)
 
 
 def test_markdown_out_of_sync_fails(tmp_path: Path) -> None:
@@ -630,69 +612,93 @@ def test_markdown_out_of_sync_fails(tmp_path: Path) -> None:
 # ---- 真实失败模式：源码/口径漂移（--root） ----
 
 
-def test_copied_root_passes(tmp_path: Path) -> None:
+def _replace(old: str, new: str) -> Callable[[str], str]:
+    def edit(text: str) -> str:
+        assert old in text, old
+        return text.replace(old, new, 1)
+
+    return edit
+
+
+def _append_after(anchor: str, extra: str) -> Callable[[str], str]:
+    return _replace(anchor, anchor + extra)
+
+
+def _without_line(prefix: str) -> Callable[[str], str]:
+    def edit(text: str) -> str:
+        lines = text.splitlines()
+        kept = [line for line in lines if not line.strip().startswith(prefix)]
+        assert len(kept) == len(lines) - 1, prefix
+        return "\n".join(kept) + "\n"
+
+    return edit
+
+
+def _expect_root_failure(
+    tmp_path: Path, rel: str, edit: Callable[[str], str], *needles: str
+) -> None:
     root = _copy_data_root(tmp_path)
-    failures, _, stats = checker.run_checks(root)
+    path = root / rel
+    changed = edit(path.read_text(encoding="utf-8"))
+    path.write_text(changed, encoding="utf-8")
+    failures, _, _ = checker.run_checks(root)
+    for needle in needles:
+        assert any(needle in message for message in failures), failures
+
+
+def test_copied_root_passes(tmp_path: Path) -> None:
+    failures, _, stats = checker.run_checks(_copy_data_root(tmp_path))
     assert failures == [], failures
     assert stats["threshold_keys"] == 114
 
 
 def test_added_threshold_field_is_caught_by_caliber_alignment(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    api = root / "include" / "aiaomr" / "skeleton" / "api.hpp"
-    text = api.read_text(encoding="utf-8")
-    anchor = "        double repeat_dot_max_deg{0.8};   // 圆点外接框长边上限（deg）\n"
-    assert anchor in text
-    text = text.replace(anchor, anchor + "        double new_gap_deg{0.3};\n", 1)
-    api.write_text(text, encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("threshold 键未覆盖 1 个" in message for message in failures), failures
-    assert any("cal.th.common.new_gap_deg" in message for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "include/aiaomr/skeleton/api.hpp",
+        _append_after(
+            "        double repeat_dot_max_deg{0.8};   // 圆点外接框长边上限（deg）\n",
+            "        double new_gap_deg{0.3};\n",
+        ),
+        "threshold 键未覆盖 1 个",
+        "cal.th.common.new_gap_deg",
+    )
 
 
 def test_changed_threshold_default_in_source_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    api = root / "include" / "aiaomr" / "skeleton" / "api.hpp"
-    text = api.read_text(encoding="utf-8")
-    assert "double repeat_dot_max_deg{0.8};" in text
-    api.write_text(text.replace("double repeat_dot_max_deg{0.8};",
-                                "double repeat_dot_max_deg{0.9};", 1), encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("default=0.8 与源码 0.9 不一致" in message for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "include/aiaomr/skeleton/api.hpp",
+        _replace("double repeat_dot_max_deg{0.8};", "double repeat_dot_max_deg{0.9};"),
+        "default=0.8 与源码 0.9 不一致",
+    )
 
 
 def test_spec_number_drift_is_caught_against_check_spec_counts(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    spec = root / "docs" / "spec" / "skeleton_spec.md"
-    text = spec.read_text(encoding="utf-8")
-    assert "8 组阈值" in text
-    spec.write_text(text.replace("8 组阈值", "9 组阈值", 1), encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("check_spec_counts 口径不一致：spec 组数 9 vs 代码 8" in message
-               for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "docs/spec/skeleton_spec.md",
+        _replace("8 组阈值", "9 组阈值"),
+        "check_spec_counts 口径不一致：spec 组数 9 vs 代码 8",
+    )
 
 
 def test_toml_key_removed_is_caught_by_config_alignment(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    config = root / "configs" / "skeleton.toml"
-    lines = config.read_text(encoding="utf-8").splitlines()
-    kept = [line for line in lines if not line.strip().startswith("repeat_dot_max_deg")]
-    assert len(kept) == len(lines) - 1
-    config.write_text("\n".join(kept) + "\n", encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("check_spec_counts 口径不一致：spec 键数 24 vs config 23" in message
-               for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "configs/skeleton.toml",
+        _without_line("repeat_dot_max_deg"),
+        "check_spec_counts 口径不一致：spec 键数 24 vs config 23",
+    )
 
 
 def test_sample_comment_change_in_source_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    head = root / "src" / "measure" / "staff" / "head" / "internal.hpp"
-    text = head.read_text(encoding="utf-8")
-    assert "（yuai M44 的厚梁端头" in text
-    head.write_text(text.replace("（yuai M44 的厚梁端头", "（da_shi M44 的厚梁端头", 1),
-                    encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("sample_references 与源码/映射漂移" in message for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "src/measure/staff/head/internal.hpp",
+        _replace("（yuai M44 的厚梁端头", "（da_shi M44 的厚梁端头"),
+        "sample_references 与源码/映射漂移",
+    )
 
 
 @pytest.mark.parametrize(
@@ -851,157 +857,100 @@ def test_measure_rebuild_preserves_manual_fields(tmp_path: Path) -> None:
     assert rebuilt_rule["default"] == 0.8
 
 
-def test_measure_missing_field_fails_coverage(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        data["measure_threshold_rules"] = [
-            rule
-            for rule in data["measure_threshold_rules"]
-            if rule["rule_id"] != "cal.mt.staff_symbols.dots.max_dots_per_note"
-        ]
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("measure 字段未覆盖 1 个" in message for message in failures), failures
-    assert any(
-        "cal.mt.staff_symbols.dots.max_dots_per_note" in message for message in failures
-    ), failures
+def _drift_measure_snapshots(data: dict[str, Any]) -> None:
+    data["measure_structures"][1]["field_count"] = 94
+    data["measure_unregistered"][0]["values"] = 83
 
 
-def test_measure_missing_group_fails_coverage(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        data["measure_threshold_groups"] = [
-            group
-            for group in data["measure_threshold_groups"]
-            if group["rule_id"] != "cal.mt.group.measure_thresholds.columns"
-        ]
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any(
-        "measure 组未覆盖 1 个: ['cal.mt.group.measure_thresholds.columns']" in message
-        for message in failures
-    ), failures
+def _drift_measure_caliber_and_out(data: dict[str, Any]) -> None:
+    data["caliber"]["measure_thresholds"]["keys"] = 124
+    data["out_of_scope"]["items"][0]["values"] = 83
 
 
-def test_measure_field_default_mismatch_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")["default"] = 0.81
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("default=0.81 与源码 0.8 不一致" in message for message in failures), failures
+def _drop_measure_samples(data: dict[str, Any]) -> None:
+    _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")["evidence"]["samples"] = []
 
 
-def test_measure_field_unit_mismatch_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.mt.audit_options.min_uncovered_ratio")["unit"] = "px"
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("unit='px' 应为 'ratio'" in message for message in failures), failures
-
-
-def test_measure_group_key_count_drift_fails(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.mt.group.staff_symbols.beams")["key_count"] = 21
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any(
-        "measure 组 cal.mt.group.staff_symbols.beams: key_count=21 应为 22" in message
-        for message in failures
-    ), failures
-
-
-def test_measure_structure_and_unregistered_snapshot_drift_fails(tmp_path: Path) -> None:
-    def mutate_structure(data: dict[str, Any]) -> None:
-        data["measure_structures"][1]["field_count"] = 94
-
-    failures, _, _ = _run_mutated(tmp_path, mutate_structure)
-    assert any("measure_structures 与当前 measure/api.hpp 漂移" in message for message in failures)
-
-    def mutate_unregistered(data: dict[str, Any]) -> None:
-        data["measure_unregistered"][0]["values"] = 83
-
-    failures, _, _ = _run_mutated(tmp_path, mutate_unregistered)
-    assert any(
-        "measure_unregistered 与当前 measure/api.hpp 漂移" in message for message in failures
-    ), failures
+MEASURE_MUTATIONS = [
+    ("test_measure_missing_field_fails_coverage",
+     _drop_rule("measure_threshold_rules", "cal.mt.staff_symbols.dots.max_dots_per_note"),
+     ("measure 字段未覆盖 1 个", "cal.mt.staff_symbols.dots.max_dots_per_note")),
+    ("test_measure_missing_group_fails_coverage",
+     _drop_group("measure_threshold_groups", "rule_id", "cal.mt.group.measure_thresholds.columns"),
+     ("measure 组未覆盖 1 个: ['cal.mt.group.measure_thresholds.columns']",)),
+    ("test_measure_field_default_mismatch_fails",
+     _set_rule("cal.mt.staff_symbols.beams.thickness_max_deg", "default", 0.81),
+     ("default=0.81 与源码 0.8 不一致",)),
+    ("test_measure_field_unit_mismatch_fails",
+     _set_rule("cal.mt.audit_options.min_uncovered_ratio", "unit", "px"),
+     ("unit='px' 应为 'ratio'",)),
+    ("test_measure_group_key_count_drift_fails",
+     _set_rule("cal.mt.group.staff_symbols.beams", "key_count", 21),
+     ("measure 组 cal.mt.group.staff_symbols.beams: key_count=21 应为 22",)),
+    ("test_measure_structure_and_unregistered_snapshot_drift_fails", _drift_measure_snapshots,
+     ("measure_structures 与当前 measure/api.hpp 漂移",
+      "measure_unregistered 与当前 measure/api.hpp 漂移")),
+    ("test_measure_caliber_and_out_of_scope_drift_fails", _drift_measure_caliber_and_out,
+     ("caliber.measure_thresholds", "out_of_scope 与当前 measure/api.hpp 漂移")),
+    ("test_measure_evidence_cross_check_fails_when_samples_drift", _drop_measure_samples,
+     ("comment_only samples=[]",)),
+]
 
 
-def test_measure_caliber_and_out_of_scope_drift_fails(tmp_path: Path) -> None:
-    def mutate_caliber(data: dict[str, Any]) -> None:
-        data["caliber"]["measure_thresholds"]["keys"] = 124
-
-    failures, _, _ = _run_mutated(tmp_path, mutate_caliber)
-    assert any("caliber.measure_thresholds" in message for message in failures), failures
-
-    def mutate_out(data: dict[str, Any]) -> None:
-        data["out_of_scope"]["items"][0]["values"] = 83
-
-    failures, _, _ = _run_mutated(tmp_path, mutate_out)
-    assert any("out_of_scope 与当前 measure/api.hpp 漂移" in message for message in failures)
-
-
-def test_measure_evidence_cross_check_fails_when_samples_drift(tmp_path: Path) -> None:
-    def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.mt.staff_symbols.beams.thickness_max_deg")["evidence"]["samples"] = []
-
-    failures, _, _ = _run_mutated(tmp_path, mutate)
-    assert any("comment_only samples=[]" in message for message in failures), failures
+@pytest.mark.parametrize(
+    ("mutate", "needles"),
+    [(mutate, needles) for _, mutate, needles in MEASURE_MUTATIONS],
+    ids=[name for name, _, _ in MEASURE_MUTATIONS],
+)
+def test_measure_mutation_fails(
+    tmp_path: Path, mutate: Callable[[dict[str, Any]], None], needles: tuple[str, ...]
+) -> None:
+    _expect_failure(tmp_path, mutate, *needles)
 
 
 def test_measure_source_default_change_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
-    text = api.read_text(encoding="utf-8")
-    assert "double min_uncovered_ratio{0.06};" in text
-    api.write_text(
-        text.replace(
-            "double min_uncovered_ratio{0.06};", "double min_uncovered_ratio{0.07};", 1
-        ),
-        encoding="utf-8",
+    _expect_root_failure(
+        tmp_path,
+        "include/aiaomr/measure/api.hpp",
+        _replace("double min_uncovered_ratio{0.06};", "double min_uncovered_ratio{0.07};"),
+        "default=0.06 与源码 0.07 不一致",
     )
-    failures, _, _ = checker.run_checks(root)
-    assert any("default=0.06 与源码 0.07 不一致" in message for message in failures), failures
 
 
 def test_measure_added_field_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
-    text = api.read_text(encoding="utf-8")
-    anchor = "        int max_dots_per_note{2};\n"
-    assert anchor in text
-    api.write_text(
-        text.replace(anchor, anchor + "        double new_dot_gap_deg{0.1};\n", 1),
-        encoding="utf-8",
+    _expect_root_failure(
+        tmp_path,
+        "include/aiaomr/measure/api.hpp",
+        _append_after(
+            "        int max_dots_per_note{2};\n",
+            "        double new_dot_gap_deg{0.1};\n",
+        ),
+        "measure 字段未覆盖 1 个",
+        "cal.mt.staff_symbols.dots.new_dot_gap_deg",
     )
-    failures, _, _ = checker.run_checks(root)
-    assert any("measure 字段未覆盖 1 个" in message for message in failures), failures
-    assert any(
-        "cal.mt.staff_symbols.dots.new_dot_gap_deg" in message for message in failures
-    ), failures
 
 
 def test_measure_rest_toml_key_removed_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    config = root / "configs" / "measure.toml"
-    lines = config.read_text(encoding="utf-8").splitlines()
-    kept = [line for line in lines if not line.strip().startswith("tab_pad_deg")]
-    assert len(kept) == len(lines) - 1
-    config.write_text("\n".join(kept) + "\n", encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any(
-        "measure 阈值结构解析失败" in message and "tab_pad_deg" in message
-        for message in failures
-    ), failures
+    _expect_root_failure(
+        tmp_path,
+        "configs/measure.toml",
+        _without_line("tab_pad_deg"),
+        "measure 阈值结构解析失败",
+        "tab_pad_deg",
+    )
 
 
 def test_measure_rest_type_rows_change_is_caught(tmp_path: Path) -> None:
-    root = _copy_data_root(tmp_path)
-    api = root / "include" / "aiaomr" / "measure" / "api.hpp"
-    text = api.read_text(encoding="utf-8")
-    anchor = "        RestTypeSpec{0.7, 1.8, 2.0, 3.6, 0.20, 0.65, 1.0, 4.5, 0.20, 3.85, 4, 4},\n"
-    assert anchor in text
-    api.write_text(text.replace(anchor, anchor + "        RestTypeSpec{},\n", 1), encoding="utf-8")
-    failures, _, _ = checker.run_checks(root)
-    assert any("measure 阈值结构解析失败" in message for message in failures), failures
-    assert any("实际解析到 8 行" in message for message in failures), failures
+    _expect_root_failure(
+        tmp_path,
+        "include/aiaomr/measure/api.hpp",
+        _append_after(
+            "        RestTypeSpec{0.7, 1.8, 2.0, 3.6, 0.20, 0.65, 1.0, 4.5, 0.20, 3.85, 4, 4},\n",
+            "        RestTypeSpec{},\n",
+        ),
+        "measure 阈值结构解析失败",
+        "实际解析到 8 行",
+    )
 
 
 # ---- 并发源码引入的整型数组 constexpr：登记为数组 default，不静默跳过 ----
