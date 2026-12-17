@@ -7,10 +7,10 @@
 
 - thresholds（skeleton）：8/8 组、114/114 键已登记（与 `tools/check_spec_counts.py` 同口径；22 键在 `configs/skeleton.toml` 可配，92 键为层内常量）。
 - measure 阈值结构（第二阶段）：4/4 结构、14/14 组、125/125 字段已登记（可解析标量默认值；9 键经 `configs/measure.toml` `[measure.rests]` 可配，116 键为结构默认值）；`RestThresholds::types` 的 84 个位置聚合值未登记（§5.5/§8）；unit=`unrecorded` 2 键（不编造单位，§2.2）。
-- constexpr：扫描 289 条声明 / 275 个唯一名；登记阈值候选 206 条（199 名），豁免 83 条（格式不变量 35、运行限制 44、哨兵/保护 4），未分类 0。
+- constexpr：扫描 288 条声明 / 274 个唯一名；登记阈值候选 205 条（198 名），豁免 83 条（格式不变量 35、运行限制 44、哨兵/保护 4），未分类 0。
 - 样本引用：137 行（src 123 + include api 14；含样本名 49 行 = src 43 + api 6）；映射 29 行 → 24 条规则（constexpr + measure 阈值字段/组）；未映射 108 行（原因见 §7）。
-- 证据：measured 2 / comment_only 22 / none 421（skeleton 114 + measure 125 + constexpr 206 = 445 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- status：calibrated 2 / comment_evidence 22 / uncalibrated 421；owner 全部 `unassigned`，`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- 证据：measured 2 / comment_only 22 / none 420（skeleton 114 + measure 125 + constexpr 205 = 444 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
+- status：calibrated 2 / comment_evidence 22 / uncalibrated 420；owner 全部 `unassigned`，`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
 - 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、provenance 补齐；checker 已接入 ctest health（`health_calibration_registry`）。
 
 ## 2. 冻结口径
@@ -33,7 +33,7 @@
 
 扫描范围：src/{cli,common,measure,purify,recognition,skeleton,writers} 非 tests、非生成模板 .cpp/.hpp/.h + include/aiaomr/*/api.hpp；非 `//` 注释行。
 
-模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 289 条声明 / 275 个唯一名（其中 src-only 287 条 / 274 名，api-only 2 条 / 2 名；另有 69 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 159 条、`unrecorded` 47 条（不编造单位）。
+模式：`constexpr\s+(double|float|int|std::size_t|int64_t|auto(?:\s+\w+)?)\s+(k\w*)`。共 288 条声明 / 274 个唯一名（其中 src-only 286 条 / 273 名，api-only 2 条 / 2 名；另有 75 行非数值 constexpr（如 `const char*` rule_id、`std::array`/`string_view`）不在本数值口径内，未登记）。自动分类：先按显式豁免表排除格式/几何不变量、运行限制与哨兵/数值保护常量（§6.2），其余数值型 `k*` 常量（含 `int kX[]{...}` 数组字面量，`default` 为数组）一律登记为阈值候选（§6.1）；数值类型但值不可解析会报错而非静默跳过。登记规则中 unit 可推断 159 条、`unrecorded` 46 条（不编造单位）。
 
 ### 2.4 样本引用
 
@@ -41,7 +41,7 @@
 
 ### 2.5 与 2026-12-14 审计快照对比
 
-`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 287、样本引用 123（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+14 样本引用），故为 289/137；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
+`docs/review/20261214_audit_evidence/metrics.md`（2026-12-14，src 口径）记 constexpr 265、样本引用 120；当前树同口径（src-only）复算为 constexpr 286、样本引用 123（期间有算法/文档提交）。本 registry 统一口径额外纳入 `include/aiaomr/*/api.hpp`（+2 constexpr、+14 样本引用），故为 288/137；thresholds 沿用 `check_spec_counts.py` 的 SkeletonThresholds 口径（114/8），measure 阈值结构另列 §5（4 结构 / 14 组 / 125 字段），不混入 114/8。
 
 ## 3. 字段与状态
 
@@ -490,7 +490,7 @@
 | api | 2 | 0 | 2 |
 | cli | 6 | 0 | 6 |
 | common | 2 | 2 | 0 |
-| measure | 104 | 89 | 15 |
+| measure | 103 | 88 | 15 |
 | purify | 127 | 89 | 38 |
 | recognition | 4 | 0 | 4 |
 | skeleton | 41 | 26 | 15 |
@@ -498,7 +498,7 @@
 
 > `api` = `include/aiaomr/*/api.hpp`（本阶段只纳入 2 条 constexpr，均为豁免项）。
 
-### 6.1 已登记阈值候选（206 条）
+### 6.1 已登记阈值候选（205 条）
 
 默认单位按名字后缀推断；`unrecorded` 表示源码未标明单位（未编造）。证据只来自 §7 的注释映射。
 
@@ -509,7 +509,7 @@
 | `cal.ce.common.review.canvas.kAabbPad` | 2 | unrecorded | src/common/review/canvas.cpp:80 | none |
 | `cal.ce.common.review.canvas.kAabbPad.occ2` | 2 | unrecorded | src/common/review/canvas.cpp:108 | none |
 
-#### 6.1 measure（89 条）
+#### 6.1 measure（88 条）
 
 | rule_id | default | unit | source | evidence |
 |---|---|---|---|---|
@@ -541,15 +541,14 @@
 | `cal.ce.measure.staff.head.internal.kHollowMaxHoleAspect` | 3.0 | ratio | src/measure/staff/head/internal.hpp:38 | none |
 | `cal.ce.measure.staff.head.internal.kHollowMinHoleCircularity` | 0.55 | ratio | src/measure/staff/head/internal.hpp:39 | none |
 | `cal.ce.measure.staff.head.internal.kWzLineWeight` | 0.25 | ratio | src/measure/staff/head/internal.hpp:42 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueNccMin` | 0.58 | score | src/measure/staff/head/internal.hpp:45 | none |
-| `cal.ce.measure.staff.head.internal.kSolidInteriorInkMin` | 0.85 | unrecorded | src/measure/staff/head/internal.hpp:46 | none |
-| `cal.ce.measure.staff.head.internal.kHollowGeometryRescueNccMin` | 0.4 | score | src/measure/staff/head/internal.hpp:47 | none |
-| `cal.ce.measure.staff.head.internal.kOffStaffInteriorInkMin` | 0.86 | unrecorded | src/measure/staff/head/internal.hpp:49 | none |
-| `cal.ce.measure.staff.head.internal.kHollowRescueMinMeasuredAspect` | 1.2 | ratio | src/measure/staff/head/internal.hpp:50 | none |
-| `cal.ce.measure.staff.head.internal.kHollowRescueMaxMeasuredAspect` | 2.6 | ratio | src/measure/staff/head/internal.hpp:51 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueRingWhiteMin` | 0.3 | unrecorded | src/measure/staff/head/internal.hpp:53 | none |
-| `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` | 0.7 | unrecorded | src/measure/staff/head/internal.hpp:57 | comment_only: yuai |
-| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCentroidOffsetMax` | 1.3 | unrecorded | src/measure/staff/head/internal.hpp:58 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueNccMin` | 0.58 | score | src/measure/staff/head/internal.hpp:46 | none |
+| `cal.ce.measure.staff.head.internal.kSolidInteriorInkMin` | 0.85 | unrecorded | src/measure/staff/head/internal.hpp:47 | none |
+| `cal.ce.measure.staff.head.internal.kHollowGeometryRescueNccMin` | 0.4 | score | src/measure/staff/head/internal.hpp:48 | none |
+| `cal.ce.measure.staff.head.internal.kHollowRescueMinMeasuredAspect` | 1.2 | ratio | src/measure/staff/head/internal.hpp:49 | none |
+| `cal.ce.measure.staff.head.internal.kHollowRescueMaxMeasuredAspect` | 2.6 | ratio | src/measure/staff/head/internal.hpp:50 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueRingWhiteMin` | 0.3 | unrecorded | src/measure/staff/head/internal.hpp:52 | none |
+| `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` | 0.7 | unrecorded | src/measure/staff/head/internal.hpp:56 | comment_only: yuai |
+| `cal.ce.measure.staff.head.internal.kHollowLargeRescueCentroidOffsetMax` | 1.3 | unrecorded | src/measure/staff/head/internal.hpp:57 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` | 0.82 | ratio | src/measure/staff/head/internal.hpp:62 | comment_only |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinHoleRatio` | 0.18 | ratio | src/measure/staff/head/internal.hpp:63 | none |
 | `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCircularity` | 0.65 | ratio | src/measure/staff/head/internal.hpp:64 | none |
@@ -565,13 +564,13 @@
 | `cal.ce.measure.staff.marks.geometry.kExpandPx` | 1 | px | src/measure/staff/marks/geometry.hpp:21 | none |
 | `cal.ce.measure.staff.rest.rest_candidates.kLineResidueMaxHeightDeg` | 0.05 | deg | src/measure/staff/rest/rest_candidates.cpp:22 | comment_only: kletka |
 | `cal.ce.measure.staff.rest.rest_candidates.kLineSnap` | 0.3 | unrecorded | src/measure/staff/rest/rest_candidates.cpp:222 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarWidthFraction` | 0.5 | ratio | src/measure/staff/rest/rest_decision.hpp:78 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarMaxHeightDeg` | 2.5 | deg | src/measure/staff/rest/rest_decision.hpp:79 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kDotNoiseMaxDeg` | 0.25 | deg | src/measure/staff/rest/rest_decision.hpp:80 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kTemplateOverlapBlockMin` | 0.25 | unrecorded | src/measure/staff/rest/rest_decision.hpp:175 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kSamePlaceCenterFraction` | 0.5 | ratio | src/measure/staff/rest/rest_decision.hpp:176 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kContentBoxMinWidthFraction` | 0.2 | ratio | src/measure/staff/rest/rest_decision.hpp:224 | none |
-| `cal.ce.measure.staff.rest.rest_decision.kFullBarCenterToleranceFraction` | 0.1 | ratio | src/measure/staff/rest/rest_decision.hpp:225 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarWidthFraction` | 0.5 | ratio | src/measure/staff/rest/rest_decision.hpp:84 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kMultiRestBarMaxHeightDeg` | 2.5 | deg | src/measure/staff/rest/rest_decision.hpp:85 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kDotNoiseMaxDeg` | 0.25 | deg | src/measure/staff/rest/rest_decision.hpp:86 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kTemplateOverlapBlockMin` | 0.25 | unrecorded | src/measure/staff/rest/rest_decision.hpp:193 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kSamePlaceCenterFraction` | 0.5 | ratio | src/measure/staff/rest/rest_decision.hpp:194 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kContentBoxMinWidthFraction` | 0.2 | ratio | src/measure/staff/rest/rest_decision.hpp:252 | none |
+| `cal.ce.measure.staff.rest.rest_decision.kFullBarCenterToleranceFraction` | 0.1 | ratio | src/measure/staff/rest/rest_decision.hpp:253 | none |
 | `cal.ce.measure.staff.rest.rest_template_match.kResponseMargin` | 0.0001 | score | src/measure/staff/rest/rest_template_match.cpp:236 | none |
 | `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMinDeg` | 0.18 | deg | src/measure/staff/symbols/flag_bays.cpp:207 | comment_only |
 | `cal.ce.measure.staff.symbols.flag_bays.kBayThicknessMaxDeg` | 0.6 | deg | src/measure/staff/symbols/flag_bays.cpp:208 | none |
@@ -891,7 +890,7 @@
 | sr-046 | src/measure/staff/head/internal.hpp:28 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kSolidNccMin` |
 | sr-047 | src/measure/staff/head/internal.hpp:32 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageRescueMin` |
 | sr-048 | src/measure/staff/head/internal.hpp:33 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kHollowCoverageRescueMin` |
-| sr-049 | src/measure/staff/head/internal.hpp:55 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` |
+| sr-049 | src/measure/staff/head/internal.hpp:54 | yuai | measured, sample_name | attached_comment: `cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin` |
 | sr-050 | src/measure/staff/head/internal.hpp:60 | — | measured | attached_comment: `cal.ce.measure.staff.head.internal.kWholeNoteGeometryMinCoverage` |
 | sr-051 | src/measure/staff/head/verify.cpp:80 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-052 | src/measure/staff/marks/accidental_scan.cpp:80 | staff_gallery | cell_bar, sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
@@ -904,7 +903,7 @@
 | sr-059 | src/measure/staff/rest/rest_candidates.cpp:26 | hanabi | cell_bar, sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-060 | src/measure/staff/rest/rest_candidates.cpp:94 | kletka | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-061 | src/measure/staff/rest/rest_dots.cpp:16 | — | measured | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
-| sr-062 | src/measure/staff/rest/rest_template.cpp:129 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
+| sr-062 | src/measure/staff/rest/rest_template.cpp:133 | hanabi | sample_name | unmapped: 所在文件无已登记 constexpr 规则（函数体/文件级注释或内联字面量） |
 | sr-063 | src/measure/staff/rest/rest_template_match.cpp:192 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-064 | src/measure/staff/rest/rest_template_match.cpp:201 | — | measured | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
 | sr-065 | src/measure/staff/rest/rest_template_match.cpp:202 | da_shi | sample_name | unmapped: 注释块后未紧跟已登记 constexpr 声明（函数体/文件级说明） |
