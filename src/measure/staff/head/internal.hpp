@@ -40,13 +40,12 @@ inline constexpr double kHollowMinHoleCircularity = 0.55;
 // 加权 ZNCC 权重：候选生成仍用 raw NCC 低门 0.35；WZNCC 保留为 off-staff 证据与诊断，
 // 不再作为实心/空心救援的独立放行分支（B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
 inline constexpr double kWzLineWeight = 0.25;
-// 实心救援（两条保留路径）：内部墨要求 raw≥0.58 且椭圆内部实心墨≥0.85；离谱线要求
-// raw≥0.42 且内部实心墨≥0.86。空心只救 0.40 以上的环候选，再叠覆盖率/形状/全音符几何闸。
+// 实心救援（RESCUE-1 后仅保留内部墨路径）：raw≥0.58 且椭圆内部实心墨≥0.85；
+// `head.rescue.solid_offstaff`（raw≥0.42/内部墨≥0.86）canonical accepted=0 已删除。
+// 空心救援入口条件（raw≥0.40）已折叠进 whole_note_geometry：不再单列 hollow_gate 规则。
 inline constexpr double kSolidRescueNccMin = 0.58;
 inline constexpr double kSolidInteriorInkMin = 0.85;
 inline constexpr double kHollowGeometryRescueNccMin = 0.40;
-// 谱线外符头救援：椭圆内部实心墨阈值（休止钩/梁端内部发白，过不了）。
-inline constexpr double kOffStaffInteriorInkMin = 0.86;
 inline constexpr double kHollowRescueMinMeasuredAspect = 1.2;
 inline constexpr double kHollowRescueMaxMeasuredAspect = 2.6;
 // 救援候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。
@@ -57,8 +56,9 @@ inline constexpr double kSolidRescueRingWhiteMin = 0.30;
 inline constexpr double kSolidRescueRingHorizontalWhiteMin = 0.70;
 inline constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
 // 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
-// 干净的大椭圆环。仅对 HollowLarge 增加一条几何兜底：覆盖率、洞比例、实测宽高比、
-// 洞圆度与相对洞心偏移同时满足才收，避免把梁间白隙/休止钩当全音符。
+// 干净的大椭圆环。仅对 HollowLarge 保留一条几何兜底（入口：raw≥kHollowGeometryRescueNccMin；
+// 原 hollow_gate 的 0.40 下限已折叠于此）：覆盖率、洞比例、实测宽高比、洞圆度与相对洞心偏移
+// 同时满足才收，避免把梁间白隙/休止钩当全音符。
 inline constexpr double kWholeNoteGeometryMinCoverage = 0.82;
 inline constexpr double kWholeNoteGeometryMinHoleRatio = 0.18;
 inline constexpr double kWholeNoteGeometryMinCircularity = 0.65;
@@ -106,8 +106,6 @@ struct CandidateContext {
 enum class HeadRule : std::size_t {
     kFamilyNcc = 0,        // 族硬门：raw NCC
     kSolidInterior,        // rescue：实心内部实心墨
-    kSolidOffStaff,        // rescue：谱线外弱模板
-    kHollowGate,           // rescue：空心几何入口
     kHollowCoverageNarrow, // rescue：空心覆盖率窄带
     kWholeNoteGeometry,    // rescue：HollowLarge 几何兜底
     kCount,
@@ -161,8 +159,6 @@ struct HeadDecision {
 struct HeadRescueState {
     bool raw_pass{false};
     bool solid_interior{false};
-    bool solid_offstaff{false};
-    bool hollow_gate{false};
     bool solid_rescue{false};
     bool hollow_rescue{false};
 };

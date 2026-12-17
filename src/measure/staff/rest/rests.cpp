@@ -33,10 +33,7 @@ common::Error rest_failed(std::string message) {
 
 bool tab_clear(const common::Rect& box, const MeasureData& tab, const common::Image& image,
                double pad_deg, double deg) {
-    if (tab.abstain.has_value()) {
-        // TAB 不可用时不把整格休止判死：放弃该约束，休止仍按结构信号读。
-        return true;
-    }
+    // 纯观察：TAB 列/证据是否与小节框重叠；TAB abstain 时是否放弃该约束由 rest_decision 判定。
     const double x0 = box.x - pad_deg * deg;
     const double x1 = box.x1() + pad_deg * deg;
     for (const TabColumn& column : tab.columns) {
@@ -245,7 +242,9 @@ Result<RestData> read_rests(const skeleton::MeasureInput& crop, const MeasureDat
         context.near_note =
             symbols_in_crop != nullptr && overlaps_symbol(features.box, *symbols_in_crop, 0.30);
         context.timesig_glyph = overlaps_exclusion(features.box, crop.glyph_exclusions);
-        context.tab_clear = tab_clear(features.box, tab, image, thresholds.global.tab_pad_deg, deg);
+        context.tab_abstain = !tab_available;
+        context.tab_clear = tab_available &&
+                            tab_clear(features.box, tab, image, thresholds.global.tab_pad_deg, deg);
         const detail::rest::RestGlyphDecision decision =
             detail::rest::evaluate_rest_glyph(features, context, thresholds);
         if (decision.content_box_missing && !content_box_evidence_added) {

@@ -16,10 +16,11 @@
 
 namespace aiaomr::measure::detail {
 
-// B6-2：保留规则的观测预算（不是判定门）。budget_per_page 取 canonical trace 证据
+// B6-2/RESCUE-1：保留规则的观测预算（不是判定门）。budget_per_page 取 canonical trace 证据
 // （dev4 + holdout4 + wave14 当前 exe + perturb109）中每页 attempts 的 observed_max；
 // enforced=false 表示只观测、不截断、不改 accept/reject。无结构上界时用 observed_max，
-// 不用手调常数或样本特判；收紧留给后续 C3/B1。
+// 不用手调常数或样本特判；收紧留给后续 C3/B1。RESCUE-1 删除 solid_offstaff、折叠
+// hollow_gate 后 head 预算 6→4 条；其余条目数值/顺序不变。
 struct RuleBudgetDeclaration {
     const char* scope;
     const char* rule_id;
@@ -33,10 +34,7 @@ inline constexpr RuleBudgetDeclaration kRuleBudgetDeclarations[] = {
      "observed_max(dev4+holdout4+wave14+perturb109)", false},
     {"head", "head.rescue.hollow_coverage_narrow", 55,
      "observed_max(dev4+holdout4+wave14+perturb109)", false},
-    {"head", "head.rescue.hollow_gate", 75, "observed_max(dev4+holdout4+wave14+perturb109)", false},
     {"head", "head.rescue.solid_interior", 24326, "observed_max(dev4+holdout4+wave14+perturb109)",
-     false},
-    {"head", "head.rescue.solid_offstaff", 6241, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
     {"head", "head.rescue.whole_note_geometry", 19, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},

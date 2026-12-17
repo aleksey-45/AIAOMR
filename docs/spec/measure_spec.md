@@ -231,24 +231,26 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
    1px 过渡 0.6、外环 2–4px 软带 0.2、更外围 0；空心族洞内 0.5），谱线行再降权 0.25，
    候选附近 ±2px 做局部对齐取最大；它只作 off-staff 容差证据（`off_staff_min_evidence=0.78`）
    与 `RawNoteHead.weighted_ncc`/`notehead_score` 诊断，B6-2 起不再是实心/空心救援放行门。
-   救援规则（B6-2 净删后保留）：实心 `head.rescue.solid_interior` = raw NCC≥0.58 且模板椭圆
-   内部实心墨≥0.85；`head.rescue.solid_offstaff` = 离谱线≥0.75deg 且 raw NCC≥0.42 且内部
-   实心墨≥0.86（随后仍须过 staff_symbols 的 off-staff 容差闸，WZNCC≥0.78）。空心
-   `head.rescue.hollow_gate` = raw NCC∈[0.40,0.55) 进入救援；空心救援只保留 HollowLarge 的
-   `head.rescue.whole_note_geometry` 几何兜底（覆盖率≥0.82、洞比例≥0.18、宽高比 1.2–2.6、
-   洞圆度≥0.65、质心偏移≤max(1.3px, 0.10×实测头宽)）；`head.rescue.hollow_coverage_narrow`
-   为填洞覆盖率 [0.78,0.80) 且环洞形状干净的窄带救援。诊断：
+   救援规则（RESCUE-1 后保留 4 条 head 规则）：实心 `head.rescue.solid_interior` = raw NCC≥0.58
+   且模板椭圆内部实心墨≥0.85；原 `head.rescue.solid_offstaff`（离谱线 raw NCC≥0.42 且内部
+   实心墨≥0.86）canonical accepted=0、RESCUE-1 disable-all/逐条消融只改 trace（真实输出 0 差异）
+   已删除。空心入口 raw NCC≥0.40 已折进 `head.rescue.whole_note_geometry`（只收 HollowLarge 的
+   几何兜底：覆盖率≥0.82、洞比例≥0.18、宽高比 1.2–2.6、洞圆度≥0.65、质心偏移
+   ≤max(1.3px, 0.10×实测头宽)；原 `head.rescue.hollow_gate` 不再单列、38 accepted 全 co-pass）；
+   `head.rescue.hollow_coverage_narrow` 为填洞覆盖率 [0.78,0.80) 且环洞形状干净的窄带救援
+   （raw 通过候选）。诊断：
    `RawNoteHead.raw_ncc/weighted_ncc` 保留在内部结构；救援符头的分数写
    staff.json evidence `notehead_score`（label `raw=… wz=…`），raw 通过符头不额外写 evidence
    （保持 P/kletka、gallery 的 staff JSON 逐字节不变）。
    **B1 head 决策表（OCVDE 试点，2026-12-16）**：`src/measure/staff/head/decision.cpp` 把候选复核
    改为 `Observation → Candidate → Verification → Decision → Evidence`：`HeadObservation` 只放
    观察量（raw NCC/WZNCC、椭圆内实心墨、覆盖率/洞面积比/最大洞形状、实测头尺寸、凸包实心度、
-   外圈白比例/侧白、豁免区位置）；`evaluate_head` 对固定表一次执行、不短路（6 行具名检查：族硬门
-   `head.gate.family_ncc` + 上列 5 条保留 rescue 规则，每行 `rule_id/score/threshold/passed/reason`；
+   外圈白比例/侧白、豁免区位置）；`evaluate_head` 对固定表一次执行、不短路（RESCUE-1 后 4 行具名
+   检查：族硬门 `head.gate.family_ncc` + 上列 3 条表内 rescue 规则（solid_interior /
+   hollow_coverage_narrow / whole_note_geometry），每行 `rule_id/score/threshold/passed/reason`；
    不适用行 `passed=true` 且 reason `not_applicable`），并同批求值后置 gate（覆盖率 ≥0.80 或窄带、
    洞比例/形状、实心凸包、豁免区/外圈白环/横向两侧白），产出 `Decision{accepted,rescued,hollow,
-   rule_id,reason}`（被拒取旧检查顺序第一道未过门）。6 条保留规则行带 B6 trace 元数据并按旧触发
+   rule_id,reason}`（被拒取旧检查顺序第一道未过门）。4 条表内/placement 保留规则带 B6 trace 元数据并按旧触发
    条件写 trace；gate 行只进 Decision、不写 trace（trace 字段/字节与 C6/ablation 口径不变）。
    `staff.symbols` 的网格容差/离谱线 override 同属该表模型：`evaluate_head_placement` 产出
    `head.gate.grid_tolerance` 或 `head.override.offstaff_tolerance` 行与放宽后容差。旧
@@ -357,7 +359,7 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   （`schema_version=1`，只观测，不改 `staff.json`/`rests.json` 字节）。`cells[].decision_trace[]`
   字段：`rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/passed/accepted/reason/
   cell/page/box?`；`hits = passed && accepted`，`page=-1` 由 skeleton 回填。
-- B1（head 决策表试点，2026-12-16）：trace 的 rule_id/字段/顺序/字节与 B6-2 一致（上表 6 条 head 规则
+- B1（head 决策表试点，2026-12-16；RESCUE-1 后 4 条 head 规则）：trace 的 rule_id/字段/顺序/字节与 B6-2 一致（上表 4 条 head 规则
   即决策表 `kRuleRows` 行；`head.override.offstaff_tolerance` 由 `evaluate_head_placement` 产出）；
   决策表新增的后置 gate 行只进内部 `Decision`（`rule_id/reason`），不写 trace，不新增 JSON 字段；
   C6 `rescue`/ablation 的 rule_id 与预算口径不变。
@@ -373,10 +375,12 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   模板合并 guard（同位置同类型替换 `replace`、异类型重叠≥0.25 阻断 `blocked`、quarter/eighth 与
   16/32 钩组重叠≥0.25 压制 `multi_suppressed`）与整小节回退（`full_bar` 居中/独一/无 TAB 内容；
   缺内容框用裁片中心并记 `full_bar_fallback_crop_center` 诊断）均为 `rest_decision` 的显式条目，
-  只进内部 Decision、不恢复 B6-2 已删的 5 条 trace-only 规则。trace 仅保留上表 2 条 rest 规则
-  （`rest.override.tab_unavailable` 由 `evaluate_tab_unavailable`、`rest.template.extra_hook_gate`
-  由 `find_multi_rests` 经 `rest_trace` 写出），元数据/顺序/字节不变；模板 1px 形状门内核与
-  B6 `rule_budgets` 声明不改。
+  只进内部 Decision、不恢复 B6-2 已删的 5 条 trace-only 规则。RESCUE-1 把
+  `rest.override.tab_unavailable` 的行为折叠进 `evaluate_rest_glyph` 的 tab_clear gate
+  （`RestGlyphContext.tab_abstain`；`rests.cpp::tab_clear` 只做重叠观察）；trace 仍保留上表 2 条
+  rest 规则（`rest.override.tab_unavailable` 由 `evaluate_tab_unavailable`、
+  `rest.template.extra_hook_gate` 由 `find_multi_rests` 经 `rest_trace` 写出），元数据/顺序/字节不变；
+  模板 1px 形状门内核与 B6 `rule_budgets` 声明不改。
 - B6-2 新增顶层 `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`：
   **只声明保留规则**；`enforced=false` 表示只观测、不截断、不改 accept/reject。
   预算值取 canonical trace 证据（B6 7 单元 dev4+holdout3、wave14 当前 exe 5 单元、
@@ -389,16 +393,13 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
 |---|---|---|
 | `head.override.offstaff_tolerance` | 3564/3564/3564 | 679 |
 | `head.rescue.solid_interior` | 103819/10945/765 | 24326 |
-| `head.rescue.solid_offstaff` | 20807/240/0 | 6241 |
-| `head.rescue.hollow_gate` | 167/167/38 | 75 |
 | `head.rescue.hollow_coverage_narrow` | 249/87/87 | 55 |
 | `head.rescue.whole_note_geometry` | 38/38/38 | 19 |
 | `rest.override.tab_unavailable` | 1/1/0（all-archived 62/62/10） | 1 |
 | `rest.template.extra_hook_gate` | 1689/929/929 | 342 |
 
   说明：实心救援的 765 个 accepted 全部过 `solid_interior`（235 个同时过 WZNCC、0 个仅靠
-  WZNCC）；`solid_offstaff` 240 次 passed 均未保留但它是“谱线外弱模板候选”的独立进入路径
-  （`test_head_scan_rescue` 上/下延伸音用例覆盖），保留并声明预算。
+  WZNCC）；`solid_offstaff`（canonical 20807/240/0）RESCUE-1 已删除（见下）。
 - B6-2 净删（全量 trace 无独立保留贡献或 0 命中；helper 真删，不改观测输出）：
   `head.rescue.solid_wzncc`（canonical 765 accepted 全 co-pass interior、0 仅靠它；
   `relative_wz_min`/`confirmed_wz` 同删，WZNCC 仅保留为 off-staff 证据/诊断）、
@@ -413,6 +414,25 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   0 次触发，仅删 trace 观测；重叠去重/替换/阻断与缺内容框 fallback 的**行为逻辑保留**）。
   完整 keep/delete 审计与 holdout/扰动证据见 B6-2 报告；C6 `rescue` 的 `budget_status` 由
   `not_declared` 改为 `declared`（全部观测规则有声明；部分声明=partial；无声明仍 not_declared）。
+- RESCUE-1（disable-all 消融 + keep/fold/delete，2026-12-16）：实验开关为内部 env
+  `AIAOMR_RESCUE_ABLATION`（unset/off=默认不变；`all`/`rescue`/`guards`/逗号 rule_id；不读配置、
+  不是 CLI 开关、不写事件/JSON）；协议 `tools/assessment/protocols/rescue_ablation.py` 跑
+  baseline5 + C3 12 代表 + holdout3（da_shi/stay_with_me/yuai）。disable-all 20 runs：
+  `tab_note_f1` 与 baseline5 staff truth（heads 1894/1894、hollow 49/49）不变；结构损失
+  rests 862→617（16th 221→0、32nd 24→0；GP5 仅 staff_gallery 变）、da_shi noteheads -38/
+  hollow -2、C3 old_man screenshot -1 head、full_bar 44→0（只 rests.json/annotations）。
+  决策：**delete** `head.rescue.solid_offstaff`（0 accepted；逐条消融 8 runs 只 trace 变）；
+  **fold** `head.rescue.hollow_gate`→`whole_note_geometry`（38 accepted 全 co-pass；raw≥0.40
+  入口并入）；**fold** `rest.override.tab_unavailable` 行为进 `evaluate_rest_glyph`；
+  **keep** `solid_interior`（da_shi -36 heads）、`hollow_coverage_narrow`（acc -6、old_man/da_shi
+  staff 框变）、`whole_note_geometry`（da_shi -2 hollow）、`offstaff_tolerance`（C3 old_man
+  screenshot -1 head；canonical 3564）、`extra_hook_gate`（16th/32nd -185、GP5 staff_gallery 变）。
+  其余未 trace guard（full_bar/full_bar_fallback/template_replace/template_blocked/
+  multi_suppressed/multi_rest_gate_skipped）已在 `rest_decision.hpp` 单表：full_bar 触发 21 次
+  flags；其余 5 个在 20-run 矩阵 0 触发，保留为行为 guard（不恢复 trace/预算）。
+  保留 trace 规则 6 条（head 4 + rest 2）；head budgets 6→4；staff/rests/measure/audit/GP5
+  默认字节不变（仅 head trace 少 2 行、rule_budgets 同步），`all` 消除后仍保留项贡献见
+  assessment.md RESCUE-1 节。
 
 ## 5. 导出与审核
 

@@ -146,7 +146,7 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
     // 谱内候选（cy=100 落中线）：不触发 off-staff override，只验证 raw trace 的 accepted 回填。
     headscan::RawNoteHead kept = raw_head(87, 89, 26, 22);
     kept.traces.push_back(make_trace("head.rescue.solid_interior", true, false));
-    kept.traces.push_back(make_trace("head.rescue.solid_offstaff", false, false));
+    kept.traces.push_back(make_trace("head.rescue.whole_note_geometry", false, false));
     headscan::RawNoteHead dropped = raw_head(40, 100, 10, 10);
     dropped.traces.push_back(make_trace("head.rescue.solid_interior", true, false));
 
@@ -162,7 +162,7 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
     CHECK(kept_pass.cell == kCell);
     CHECK(kept_pass.page == -1);
     const measure::DecisionTrace& kept_fail = result.decision_trace[1];
-    CHECK(kept_fail.rule_id == "head.rescue.solid_offstaff");
+    CHECK(kept_fail.rule_id == "head.rescue.whole_note_geometry");
     CHECK_FALSE(kept_fail.passed);
     CHECK(kept_fail.accepted); // 候选存活但本规则未放行：passed&&accepted 才算 hit
     const measure::DecisionTrace& dropped_trace = result.decision_trace[2];
@@ -346,7 +346,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
 
     // B6-2：顶层 rule_budgets 只含保留规则（enforced=false，budget 为 observed_max）。
     REQUIRE(h.contains("rule_budgets"));
-    REQUIRE(h.at("rule_budgets").size() == 6);
+    REQUIRE(h.at("rule_budgets").size() == 4);
     bool budget_checked = false;
     for (const auto& budget : h.at("rule_budgets")) {
         CHECK(budget.at("enforced").get<bool>() == false);

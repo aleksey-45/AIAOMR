@@ -4,24 +4,20 @@
 #include <string>
 #include <string_view>
 
+#include "../../internal/rescue_ablation.hpp"
+
 namespace aiaomr::measure::detail::headscan {
 namespace {
 
-// B1：head 决策表。保留的 6 条 rescue 规则带 B6 trace 元数据（逐字一致）；一次执行、不短路。
+// B1：head 决策表。RESCUE-1 后保留的 4 条 rescue 规则带 B6 trace 元数据（相对顺序不变）；
+// 一次执行、不短路。`solid_offstaff` 已删、`hollow_gate` 的 raw≥0.40 入口已折叠进
+// whole_note_geometry（见 head_rescue_state / whole_ok），不再保留第二份判定。
 constexpr RuleCheck kRuleRows[static_cast<std::size_t>(HeadRule::kCount)] = {
     {.rule_id = "head.gate.family_ncc"},
     {.rule_id = "head.rescue.solid_interior",
      .rule = "solid raw NCC >= 0.58 and ellipse interior ink >= threshold",
      .evidence = "ellipse_interior_ink",
      .rescue_kind = "interior_ink"},
-    {.rule_id = "head.rescue.solid_offstaff",
-     .rule = "off-staff position: raw NCC >= 0.42 and ellipse interior ink >= threshold",
-     .evidence = "ellipse_interior_ink+off_staff_position",
-     .rescue_kind = "off_staff"},
-    {.rule_id = "head.rescue.hollow_gate",
-     .rule = "hollow raw NCC < family gate -> geometry rescue candidate",
-     .evidence = "raw_ncc",
-     .rescue_kind = "geometry"},
     {.rule_id = "head.rescue.hollow_coverage_narrow",
      .rule = "hollow fill coverage in [0.78, 0.80) with clean ring hole shape",
      .evidence = "fill_coverage+hole_shape",
@@ -35,22 +31,21 @@ constexpr RuleCheck kRuleRows[static_cast<std::size_t>(HeadRule::kCount)] = {
 } // namespace
 
 HeadRescueState head_rescue_state(const HeadObservation& o) {
+    namespace ablation = detail::ablation;
     HeadRescueState s;
     s.raw_pass = o.hollow_family ? o.raw_ncc >= kHollowNccMin : o.raw_ncc >= kSolidNccMin;
-    s.solid_interior = !o.hollow_family && !s.raw_pass && o.raw_ncc >= kSolidRescueNccMin &&
+    s.solid_interior = !ablation::disabled_by_token("head.rescue.solid_interior") &&
+                       !o.hollow_family && !s.raw_pass && o.raw_ncc >= kSolidRescueNccMin &&
                        o.interior_ink >= kSolidInteriorInkMin;
-    s.solid_offstaff = !o.hollow_family && !s.raw_pass && o.off_staff_position &&
-                       o.raw_ncc >= 0.42 && o.interior_ink >= kOffStaffInteriorInkMin;
-    s.hollow_gate =
-        o.hollow_family &&
-        (o.group == TemplateGroup::kHollowSmall || o.group == TemplateGroup::kHollowLarge) &&
-        o.raw_ncc >= kHollowGeometryRescueNccMin;
-    s.solid_rescue = s.solid_interior || s.solid_offstaff;
-    s.hollow_rescue = o.hollow_family && !s.raw_pass && s.hollow_gate;
+    s.solid_rescue = s.solid_interior;
+    // 折叠原 hollow_gate：空心救援入口 = 空心族 raw 低于家族门但 ≥0.40；仅 HollowLarge 的
+    // whole_note_geometry 能最终收（HollowSmall 仍会因 whole_ok=false 被拒，行为不变）。
+    s.hollow_rescue = o.hollow_family && !s.raw_pass && o.raw_ncc >= kHollowGeometryRescueNccMin;
     return s;
 }
 
 HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::NoteHeads& options) {
+    namespace ablation = detail::ablation;
     HeadDecision d;
     auto& r = d.checks;
     for (std::size_t i = 0; i < r.size(); ++i) {
@@ -67,9 +62,10 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     const bool hollow = o.hollow_family;
     const HeadRescueState s = head_rescue_state(o);
     const bool raw = s.raw_pass;
-    const bool geom = hollow && (raw || s.hollow_gate);
-    const bool group_ok =
-        o.group == TemplateGroup::kHollowSmall || o.group == TemplateGroup::kHollowLarge;
+    const bool geom = hollow && (raw || s.hollow_rescue);
+    const bool solid_interior_off = ablation::disabled_by_token("head.rescue.solid_interior");
+    const bool narrow_off = ablation::disabled_by_token("head.rescue.hollow_coverage_narrow");
+    const bool whole_off = ablation::disabled_by_token("head.rescue.whole_note_geometry");
 
     // 具名检查行：全部求值（不适用记 not_applicable）；保留规则另标 trace。
     set(HeadRule::kFamilyNcc, o.raw_ncc, hollow ? kHollowNccMin : kSolidNccMin, raw,
@@ -79,41 +75,27 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
         interior_scope ? s.solid_interior : true,
         !interior_scope                  ? "not_applicable"
         : s.solid_interior               ? "raw_and_interior_rescue_passed"
+        : solid_interior_off             ? "ablation_disabled"
         : o.raw_ncc < kSolidRescueNccMin ? "raw_below_interior_rescue_floor"
                                          : "interior_ink_below_threshold");
     r[1].trace = interior_scope;
-    const bool offstaff_scope = interior_scope && o.off_staff_position;
-    set(HeadRule::kSolidOffStaff, o.interior_ink, kOffStaffInteriorInkMin,
-        offstaff_scope ? s.solid_offstaff : true,
-        !offstaff_scope    ? "not_applicable"
-        : s.solid_offstaff ? "offstaff_rescue_passed"
-        : o.raw_ncc < 0.42 ? "raw_below_offstaff_floor"
-                           : "interior_ink_below_threshold");
-    r[2].trace = offstaff_scope;
-    set(HeadRule::kHollowGate, o.raw_ncc, kHollowGeometryRescueNccMin,
-        hollow ? (raw || s.hollow_gate) : true,
-        !hollow         ? "not_applicable"
-        : raw           ? "family_ncc_passed"
-        : s.hollow_gate ? "hollow_geometry_rescue_candidate"
-        : !group_ok     ? "hollow_group_not_rescuable"
-                        : "hollow_raw_below_rescue_floor");
-    r[3].trace = hollow && !raw;
     const bool shape_clean = o.hole_stats.aspect <= kHollowShapeAspectMax &&
                              o.hole_stats.circularity >= kHollowShapeCircularityMin;
-    const bool narrow = geom && o.coverage >= kHollowCoverageRescueMin &&
+    const bool narrow = !narrow_off && geom && o.coverage >= kHollowCoverageRescueMin &&
                         o.coverage < kHollowCoverageMin && shape_clean;
     const bool narrow_scope = geom && o.coverage < kHollowCoverageMin;
     set(HeadRule::kHollowCoverageNarrow, o.coverage, kHollowCoverageRescueMin,
         !narrow_scope || narrow,
         !narrow_scope                           ? "not_applicable"
         : narrow                                ? "narrow_coverage_rescue_passed"
+        : narrow_off                            ? "ablation_disabled"
         : o.coverage < kHollowCoverageRescueMin ? "coverage_below_rescue_min"
                                                 : "hole_shape_not_clean");
-    r[4].trace = narrow_scope;
+    r[2].trace = narrow_scope;
     const bool coverage_ok = !hollow || o.coverage >= kHollowCoverageMin || narrow;
     const double measured_aspect =
         o.measured_height > 0 ? static_cast<double>(o.measured_width) / o.measured_height : 0.0;
-    const bool whole_ok = o.group == TemplateGroup::kHollowLarge &&
+    const bool whole_ok = !whole_off && o.group == TemplateGroup::kHollowLarge &&
                           measured_aspect >= kHollowRescueMinMeasuredAspect &&
                           measured_aspect <= kHollowRescueMaxMeasuredAspect &&
                           o.coverage >= kWholeNoteGeometryMinCoverage &&
@@ -127,10 +109,11 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     set(HeadRule::kWholeNoteGeometry, o.coverage, kWholeNoteGeometryMinCoverage,
         !whole_required || whole_ok,
         !whole_required ? (hollow && raw ? "not_required_raw_passed" : "not_applicable")
+        : whole_off     ? "ablation_disabled"
         : !coverage_ok  ? "coverage_gate_failed"
         : whole_ok      ? "whole_note_geometry_passed"
                         : "whole_note_geometry_failed");
-    r[5].trace = whole_required && o.group == TemplateGroup::kHollowLarge && coverage_ok;
+    r[3].trace = whole_required && o.group == TemplateGroup::kHollowLarge && coverage_ok;
 
     // 后置 gate（同一批观察、不写 trace）：全部求值后汇总进 Decision。
     const double ratio_min =
@@ -152,25 +135,19 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
     d.hollow = hollow && accepted;
     d.rescued = accepted && !raw;
     if (accepted) {
-        d.rule_id = raw                ? r[0].rule_id
-                    : hollow           ? r[5].rule_id
-                    : s.solid_interior ? r[1].rule_id
-                                       : r[2].rule_id;
-        d.reason = raw                ? "family_ncc_passed"
-                   : hollow           ? "whole_note_geometry_passed"
-                   : s.solid_interior ? r[1].reason
-                                      : r[2].reason;
+        d.rule_id = raw ? r[0].rule_id : hollow ? r[3].rule_id : r[1].rule_id;
+        d.reason = raw ? "family_ncc_passed" : hollow ? "whole_note_geometry_passed" : r[1].reason;
         return d;
     }
     // 拒绝原因：按旧检查顺序取第一道未过的门；具名 rescue 行沿用旧 reason（含 candidate 负样例）。
-    if (hollow && !raw && !s.hollow_gate) {
-        d.rule_id = r[3].rule_id;
-        d.reason = r[3].reason;
+    if (hollow && !raw && !s.hollow_rescue) {
+        d.rule_id = r[0].rule_id;
+        d.reason = "family_ncc_below_gate";
     } else if (!coverage_ok) {
         d.rule_id = "head.gate.hollow_coverage";
-        d.reason = r[4].reason;
+        d.reason = r[2].reason;
     } else if (whole_required && !whole_ok) {
-        d.rule_id = r[5].rule_id;
+        d.rule_id = r[3].rule_id;
         d.reason = "whole_note_geometry_failed";
     } else if (!hole_ok) {
         d.rule_id = "head.gate.hollow_hole";
@@ -185,8 +162,8 @@ HeadDecision evaluate_head(const HeadObservation& o, const StaffSymbolOptions::N
         d.rule_id = r[1].rule_id;
         d.reason = r[1].reason;
     } else {
-        d.rule_id = r[3].rule_id;
-        d.reason = r[3].reason;
+        d.rule_id = r[0].rule_id;
+        d.reason = "family_ncc_passed";
     }
     return d;
 }
@@ -211,6 +188,7 @@ DecisionTrace head_trace(const RuleCheck& check, std::string_view target, int ce
 PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, double gap_deg,
                                           double weighted_ncc,
                                           const StaffSymbolOptions::NoteHeads& options) {
+    namespace ablation = detail::ablation;
     PlacementDecision d;
     d.tolerance_deg = (grid_step % 2) == 0 ? options.line_tol_deg : options.space_tol_deg;
     const bool outside = grid_step < -1 || grid_step > 9;
@@ -225,6 +203,7 @@ PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, do
                                   : "offstaff_gap_above_max";
         return d;
     }
+    const bool override_off = ablation::disabled_by_token("head.override.offstaff_tolerance");
     d.override_passed = true;
     d.tolerance_deg = std::max(d.tolerance_deg, options.off_staff_tol_deg);
     d.accepted = distance_deg <= d.tolerance_deg;
@@ -240,6 +219,16 @@ PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, do
                   .passed = true,
                   .trace = true,
                   .reason = "offstaff_tolerance_expanded"};
+    if (override_off) {
+        // 消融：不应用 off-staff 容差放宽，只按主网格容差判定；trace 仍记 attempts。
+        d.override_passed = false;
+        d.tolerance_deg = (grid_step % 2) == 0 ? options.line_tol_deg : options.space_tol_deg;
+        d.accepted = distance_deg <= d.tolerance_deg;
+        d.rule_id = "head.gate.grid_tolerance";
+        d.reason = "ablation_override_disabled";
+        d.override_check.passed = false;
+        d.override_check.reason = "ablation_disabled";
+    }
     return d;
 }
 

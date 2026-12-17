@@ -111,10 +111,6 @@ TEST_CASE("B1 head decision table: raw 通过直接 accept，全部检查行求�
     // 不适用行记 passed=true + not_applicable（不误报失败；被拒时失败行才是原因）。
     CHECK(row(d, Rule::kSolidInterior).passed);
     CHECK(has_reason(d, Rule::kSolidInterior, "not_applicable"));
-    CHECK(row(d, Rule::kSolidOffStaff).passed);
-    CHECK(has_reason(d, Rule::kSolidOffStaff, "not_applicable"));
-    CHECK(row(d, Rule::kHollowGate).passed);
-    CHECK(has_reason(d, Rule::kHollowGate, "not_applicable"));
     CHECK(row(d, Rule::kHollowCoverageNarrow).passed);
     CHECK(has_reason(d, Rule::kHollowCoverageNarrow, "not_applicable"));
     CHECK(row(d, Rule::kWholeNoteGeometry).passed);
@@ -125,7 +121,8 @@ TEST_CASE("B1 head decision table: raw 通过直接 accept，全部检查行求�
     }
 }
 
-TEST_CASE("B1 head decision table: 实心两条 rescue 规则与共享谓词", "[measure][staff][decision]") {
+TEST_CASE("B1 head decision table: 实心 rescue 只保留内部墨路径（solid_offstaff 已删）",
+          "[measure][staff][decision]") {
     SECTION("内部实心墨 rescue") {
         const headscan::HeadDecision d = headscan::evaluate_head(solid(0.60, 0.90), kOptions);
         CHECK(d.accepted);
@@ -134,28 +131,24 @@ TEST_CASE("B1 head decision table: 实心两条 rescue 规则与共享谓词", "
         CHECK(std::string(d.rule_id) == "head.rescue.solid_interior");
         CHECK(row(d, Rule::kSolidInterior).passed);
         CHECK(has_reason(d, Rule::kSolidInterior, "raw_and_interior_rescue_passed"));
-        CHECK(row(d, Rule::kSolidOffStaff).trace == false); // 不在谱线外，不记录该行
         const std::vector<std::string> ids = trace_ids(d);
         REQUIRE(ids.size() == 1);
         CHECK(ids[0] == "head.rescue.solid_interior");
     }
-    SECTION("离谱线 rescue：内部墨不够 raw 门，但离谱线门放行") {
+    SECTION("离谱线弱模板（raw=0.50）无独立放行路径 → 拒，按 solid_interior 归因") {
         headscan::HeadObservation o = solid(0.50, 0.90);
         o.off_staff_position = true;
         const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
-        CHECK(d.accepted);
-        CHECK(d.rescued);
-        CHECK(std::string(d.rule_id) == "head.rescue.solid_offstaff");
+        CHECK_FALSE(d.accepted);
+        CHECK_FALSE(d.rescued);
         CHECK_FALSE(row(d, Rule::kSolidInterior).passed);
         CHECK(has_reason(d, Rule::kSolidInterior, "raw_below_interior_rescue_floor"));
-        CHECK(row(d, Rule::kSolidOffStaff).passed);
-        CHECK(has_reason(d, Rule::kSolidOffStaff, "offstaff_rescue_passed"));
+        CHECK(std::string(d.rule_id) == "head.rescue.solid_interior");
         const std::vector<std::string> ids = trace_ids(d);
-        REQUIRE(ids.size() == 2);
+        REQUIRE(ids.size() == 1);
         CHECK(ids[0] == "head.rescue.solid_interior");
-        CHECK(ids[1] == "head.rescue.solid_offstaff");
     }
-    SECTION("离谱线但内部墨不足：两条 rescue 都失败并给出原因") {
+    SECTION("离谱线且内部墨不足：仍拒绝并给出原因") {
         headscan::HeadObservation o = solid(0.50, 0.50);
         o.off_staff_position = true;
         const headscan::HeadDecision d = headscan::evaluate_head(o, kOptions);
@@ -163,8 +156,7 @@ TEST_CASE("B1 head decision table: 实心两条 rescue 规则与共享谓词", "
         CHECK_FALSE(d.rescued);
         CHECK(std::string(d.rule_id) == "head.rescue.solid_interior");
         CHECK(std::string(d.reason) == "raw_below_interior_rescue_floor");
-        CHECK(has_reason(d, Rule::kSolidOffStaff, "interior_ink_below_threshold"));
-        CHECK(row(d, Rule::kSolidOffStaff).trace);
+        CHECK(row(d, Rule::kSolidInterior).trace);
     }
 }
 
@@ -214,7 +206,6 @@ TEST_CASE("B1 head decision table: 空心 raw 通过 / 窄带覆盖率 / 洞形�
         CHECK_FALSE(d.rescued);
         CHECK(std::string(d.rule_id) == "head.gate.family_ncc");
         CHECK(trace_ids(d).empty());
-        CHECK(row(d, Rule::kHollowGate).passed);
         CHECK(row(d, Rule::kWholeNoteGeometry).passed);
         CHECK(has_reason(d, Rule::kWholeNoteGeometry, "not_required_raw_passed"));
     }
@@ -274,14 +265,11 @@ TEST_CASE("B1 head decision table: 空心 rescue 只保留 whole_note_geometry �
         CHECK(d.hollow);
         CHECK(std::string(d.rule_id) == "head.rescue.whole_note_geometry");
         CHECK(std::string(d.reason) == "whole_note_geometry_passed");
-        CHECK(row(d, Rule::kHollowGate).passed);
-        CHECK(row(d, Rule::kHollowGate).trace);
         CHECK(row(d, Rule::kWholeNoteGeometry).passed);
         CHECK(row(d, Rule::kWholeNoteGeometry).trace);
         const std::vector<std::string> ids = trace_ids(d);
-        REQUIRE(ids.size() == 2);
-        CHECK(ids[0] == "head.rescue.hollow_gate");
-        CHECK(ids[1] == "head.rescue.whole_note_geometry");
+        REQUIRE(ids.size() == 1);
+        CHECK(ids[0] == "head.rescue.whole_note_geometry");
     }
     SECTION("几何不成立（洞不够圆）→ whole_note_geometry 拒绝") {
         headscan::HeadObservation o = hollow(Group::kHollowLarge, 0.45);
@@ -293,14 +281,13 @@ TEST_CASE("B1 head decision table: 空心 rescue 只保留 whole_note_geometry �
         CHECK(row(d, Rule::kWholeNoteGeometry).trace);
         CHECK_FALSE(row(d, Rule::kWholeNoteGeometry).passed);
     }
-    SECTION("raw 低于空心几何救援下限 0.40 → hollow_gate 拒绝") {
+    SECTION("raw 低于空心几何救援下限 0.40 → 族硬门拒绝（hollow_gate 已折叠）") {
         const headscan::HeadDecision d =
             headscan::evaluate_head(hollow(Group::kHollowLarge, 0.35), kOptions);
         CHECK_FALSE(d.accepted);
-        CHECK(std::string(d.rule_id) == "head.rescue.hollow_gate");
-        CHECK(std::string(d.reason) == "hollow_raw_below_rescue_floor");
-        CHECK(row(d, Rule::kHollowGate).trace);
-        CHECK_FALSE(row(d, Rule::kHollowGate).passed);
+        CHECK(std::string(d.rule_id) == "head.gate.family_ncc");
+        CHECK(std::string(d.reason) == "family_ncc_below_gate");
+        CHECK(trace_ids(d).empty());
     }
     SECTION("HollowSmall 不走 whole-note 兜底") {
         const headscan::HeadDecision d =
@@ -357,11 +344,8 @@ TEST_CASE("B1 head decision table: 保留规则 id 与 B6 预算声明同源，�
           "[measure][staff][decision][trace]") {
     // 覆盖全部保留规则的触发路径，收集实际写 trace 的 rule_id。
     std::vector<std::string> emitted;
-    headscan::HeadObservation offstaff = solid(0.50, 0.90);
-    offstaff.off_staff_position = true;
     for (const headscan::HeadDecision& d :
          {headscan::evaluate_head(solid(0.60, 0.90), kOptions),
-          headscan::evaluate_head(offstaff, kOptions),
           headscan::evaluate_head(hollow(Group::kHollowLarge, 0.45), kOptions),
           headscan::evaluate_head(hollow(Group::kHollowSmall, 0.60), kOptions)}) {
         for (const std::string& id : trace_ids(d)) {
@@ -391,10 +375,10 @@ TEST_CASE("B1 head decision table: 保留规则 id 与 B6 预算声明同源，�
     std::sort(emitted.begin(), emitted.end());
     std::sort(budgeted.begin(), budgeted.end());
     CHECK(emitted == budgeted);
-    CHECK(budgeted.size() == 6);
-    for (const char* removed :
-         {"head.rescue.solid_wzncc", "head.rescue.hollow_wzncc",
-          "head.rescue.hollow_geometry_fallback", "head.rescue.hollow_aspect"}) {
+    CHECK(budgeted.size() == 4);
+    for (const char* removed : {"head.rescue.solid_wzncc", "head.rescue.hollow_wzncc",
+                                "head.rescue.hollow_geometry_fallback", "head.rescue.hollow_aspect",
+                                "head.rescue.solid_offstaff", "head.rescue.hollow_gate"}) {
         CHECK_FALSE(contains(emitted, removed));
     }
 }

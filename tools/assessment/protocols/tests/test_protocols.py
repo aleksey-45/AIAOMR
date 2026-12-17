@@ -22,6 +22,7 @@ import ablation  # noqa: E402
 import baseline  # noqa: E402
 import loo  # noqa: E402
 import report  # noqa: E402
+import rescue_ablation  # noqa: E402
 import sensitivity  # noqa: E402
 import transform  # noqa: E402
 from common import SEED, gate_passes  # noqa: E402
@@ -687,3 +688,97 @@ def test_cli_command_forces_stub_replay_per_class():
     bad = UnitInfo(unit_id="x", cls="X", path=Path("assessment/X/x"), manifest={}, images=[])
     with pytest.raises(ValueError):
         cli_command(bad, [], Path("build/tmp/c3/synthetic"), exe=Path("aiaomr.exe"))
+
+
+def test_rescue_ablation_matrix_and_variant_spec():
+    """RESCUE-1 消融矩阵固定：baseline5 + C3 12 代表 + holdout3；default 不注入 env。"""
+    assert rescue_ablation.variant_spec("default") == ""
+    assert rescue_ablation.variant_spec("all") == "all"
+    assert rescue_ablation.variant_spec("head.rescue.solid_interior") == "head.rescue.solid_interior"
+    runs = rescue_ablation.matrix_for(rescue_ablation.SUITES)
+    assert len(runs) == 5 + 12 + 3
+    by_suite = {suite: [r for r in runs if r["suite"] == suite]
+                for suite in rescue_ablation.SUITES}
+    assert [r["unit"] for r in by_suite["baseline"]] == list(rescue_ablation.BASELINE_UNITS)
+    assert [r["unit"] for r in by_suite["holdout"]] == list(rescue_ablation.HOLDOUT_UNITS)
+    assert len(by_suite["c3"]) == 12
+    assert rescue_ablation.run_key("c3", "kletka", "rotate_p2deg") == "c3/kletka/rotate_p2deg"
+
+
+def test_rescue_ablation_collect_structure_and_trace(tmp_path):
+    """只从 dump 读结构计数：staff 符头/空心、rest 分类/full_bar、trace 聚合。"""
+    dump = tmp_path / "dump"
+    (dump / "staff").mkdir(parents=True)
+    (dump / "measure").mkdir(parents=True)
+    (dump / "skeleton").mkdir(parents=True)
+    (dump / "staff" / "staff.json").write_text(json.dumps({
+        "summary": {"noteheads": 3, "stems": 3, "flags": 0, "cells": 2},
+        "cells": [
+            {"noteheads": [{"fill": "filled"}, {"fill": "hollow"}]},
+            {"noteheads": [{"fill": "filled"}]},
+        ],
+    }), encoding="utf-8")
+    (dump / "measure" / "rests.json").write_text(json.dumps({
+        "rests": [
+            {"rests": [{"kind": "whole", "full_bar": True}, {"kind": "quarter"}]},
+            {"rests": [{"kind": "16th"}]},
+        ],
+    }), encoding="utf-8")
+    (dump / "skeleton" / "skeleton.json").write_text(json.dumps({
+        "systems": [{"page": 0}, {"page": 1}], "measures": [{}, {}, {}], "warnings": [{}],
+    }), encoding="utf-8")
+    (dump / "staff" / "head_decision_trace.json").write_text(json.dumps({
+        "cells": [{"index": 1, "decision_trace": [
+            {"rule_id": "head.rescue.solid_interior", "passed": True, "accepted": True},
+            {"rule_id": "head.rescue.solid_interior", "passed": True, "accepted": False},
+            {"rule_id": "head.override.offstaff_tolerance", "passed": True, "accepted": True},
+        ]}],
+    }), encoding="utf-8")
+    (dump / "measure" / "rest_decision_trace.json").write_text(json.dumps({
+        "cells": [{"index": 2, "decision_trace": [
+            {"rule_id": "rest.template.extra_hook_gate", "passed": True, "accepted": True},
+        ]}],
+    }), encoding="utf-8")
+    counts = rescue_ablation.collect_structure(dump)
+    assert counts["staff"]["noteheads"] == 3
+    assert counts["staff"]["hollow"] == 1
+    assert counts["rests"] == {"total": 3, "by_kind": {"16th": 1, "quarter": 1, "whole": 1},
+                               "full_bar": 1}
+    assert counts["skeleton"] == {"systems": 2, "measures": 3, "pages": 2, "warnings": 1}
+    trace = counts["trace"]
+    assert trace["head.rescue.solid_interior"] == {
+        "attempts": 2, "passed": 2, "accepted": 1, "hits": 1}
+    assert trace["head.override.offstaff_tolerance"]["accepted"] == 1
+    assert trace["rest.template.extra_hook_gate"]["hits"] == 1
+
+
+def test_rescue_ablation_diff_outputs_and_env_strip(tmp_path, monkeypatch):
+    """输出差异：dump/GP5 逐字节；purify/report.json 仅计时差异不算；协议 env 会剥离内部开关。"""
+    from common import _cli_env
+
+    monkeypatch.setenv("AIAOMR_RESCUE_ABLATION", "all")
+    monkeypatch.setenv("AIAOMR_DEBUG_BEAM", "1")
+    env = _cli_env()
+    assert "AIAOMR_RESCUE_ABLATION" not in env
+    assert "AIAOMR_DEBUG_BEAM" not in env
+
+    def write_run(root: Path, noteheads: int, elapsed: int) -> None:
+        dump = root / "dump"
+        (dump / "purify").mkdir(parents=True)
+        (dump / "staff").mkdir(parents=True)
+        (dump / "purify" / "report.json").write_text(
+            json.dumps({"duration_ms": elapsed, "stage_ms": {"a": elapsed}}), encoding="utf-8")
+        (dump / "staff" / "staff.json").write_text(
+            json.dumps({"summary": {"noteheads": noteheads}}), encoding="utf-8")
+        (root / "song.gp5").write_bytes(b"same-gp5")
+
+    base = tmp_path / "base"
+    same = tmp_path / "same"
+    changed = tmp_path / "changed"
+    write_run(base, 10, 100)
+    write_run(same, 10, 999)
+    write_run(changed, 9, 100)
+    assert rescue_ablation.diff_outputs(base, same)["identical"]
+    diff = rescue_ablation.diff_outputs(base, changed)
+    assert not diff["identical"]
+    assert diff["diff_files"] == ["dump/staff/staff.json"]

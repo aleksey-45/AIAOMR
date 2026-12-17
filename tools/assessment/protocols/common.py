@@ -245,7 +245,7 @@ def _cli_env() -> dict[str, str]:
     env = dict(os.environ)
     for key in list(env):
         if key == "AIAOMR_ASSESS_STUB_DIR" or key.startswith("AIAOMR_DEBUG") \
-                or key == "AIAOMR_RING_DEBUG":
+                or key in ("AIAOMR_RING_DEBUG", "AIAOMR_RESCUE_ABLATION"):
             env.pop(key, None)
     return env
 
@@ -303,12 +303,20 @@ def display_command(command: list[str]) -> list[str]:
 def run_cli_measure(unit: UnitInfo, images: list[Path], out_dir: Path,
                     *, exe: Path | str | None = None, timeout: int = 300,
                     dump_level: str = "core", allowed_root: Path | str = DEFAULT_OUT_ROOT,
-                    until: str = "measure") -> dict[str, Any]:
-    """运行一次 CLI 到 measure（不写 GP5，不跑真实网络），返回退出码/耗时/事件。"""
+                    until: str = "measure",
+                    env_extra: dict[str, str] | None = None) -> dict[str, Any]:
+    """运行一次 CLI 到 measure（不写 GP5，不跑真实网络），返回退出码/耗时/事件。
+
+    env_extra 仅用于显式实验注入（如 RESCUE-1 消融的 AIAOMR_RESCUE_ABLATION）；默认不传，
+    且 _cli_env 已剥离外部同名 env，协议结果不会被调用者环境污染。
+    """
     executable = Path(exe) if exe else default_exe()
     out_dir = reset_dir(out_dir, allowed_root)
     command = cli_command(unit, images, out_dir, exe=executable,
                           dump_level=dump_level, until=until)
+    env = _cli_env()
+    if env_extra:
+        env.update(env_extra)
     started = time.perf_counter()
     timed_out = False
     stdout = ""
@@ -316,7 +324,7 @@ def run_cli_measure(unit: UnitInfo, images: list[Path], out_dir: Path,
     exit_code: int | None = None
     try:
         proc = subprocess.run(
-            command, cwd=str(ROOT), env=_cli_env(), capture_output=True, text=True,
+            command, cwd=str(ROOT), env=env, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=timeout, check=False)
         stdout, stderr, exit_code = proc.stdout or "", proc.stderr or "", proc.returncode
     except subprocess.TimeoutExpired as exc:
@@ -332,6 +340,7 @@ def run_cli_measure(unit: UnitInfo, images: list[Path], out_dir: Path,
     stderr_path.write_text(stderr, encoding="utf-8")
     return {
         "command": display_command(command),
+        "env_extra": dict(env_extra or {}),
         "exit_code": exit_code,
         "duration_ms": duration_ms,
         "timed_out": timed_out,

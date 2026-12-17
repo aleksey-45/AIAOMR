@@ -41,5 +41,16 @@
 ## 5. 当前待办（任务板）
 
 - **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；legacy 61 条只减不增，机械/运营豁免 15 条带 `why_not_decision`）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 holdout 未做，多尺度网格只验到 V rotate×scale（0.7/1.4/2.0）+ P rotate 6/6 + baseline5 + C3 12。
-- **RESCUE-1**：8 条保留 rescue/override + 未 trace guard 的 disable-all 消融；keep/fold/delete 表；先消融，再替换/删除有命中项。
+- **RESCUE-1（2026-12-16 已落地）**：内部 env `AIAOMR_RESCUE_ABLATION`（默认关；非 CLI/配置）
+  + `tools/assessment/protocols/rescue_ablation.py` 跑 baseline5 + C3 12 代表 + holdout3
+  （da_shi/stay_with_me/yuai）disable-all 与逐条消融。证据：disable-all 20 runs 下
+  `tab_note_f1`/baseline5 staff truth 不变，但 rests 862→617（16th 221→0、32nd 24→0，GP5
+  staff_gallery 变）、da_shi heads -38、C3 old_man screenshot -1 head、full_bar 44→0；
+  `solid_offstaff` 0 accepted（逐条仅 trace 变），`hollow_gate` 38 accepted 全 co-pass
+  whole_note_geometry，`offstaff_tolerance` 3564、`solid_interior` 765、`extra_hook_gate` 929
+  有真实命中不得删。决策：delete `head.rescue.solid_offstaff`；fold `hollow_gate`→
+  `whole_note_geometry`；fold `rest.override.tab_unavailable` 行为进 `evaluate_rest_glyph`
+  （trace 保留）；其余 6 条 trace 规则 keep（head 4 + rest 2，head budget 6→4）；未 trace guard
+  已在 rest decision 单表（full_bar 触发 flags；其余 5 个矩阵 0 触发）。详见
+  `measure_spec.md` §4.2 / `assessment.md` RESCUE-1 节。
 - **CAL-1**：C4 `--strict-evidence` 入 health；新阈值 measured 分布/owner；C1 holdout/多尺度证据；C3 只作回归。

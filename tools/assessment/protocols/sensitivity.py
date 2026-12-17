@@ -69,8 +69,6 @@ ALGORITHM_THRESHOLDS: list[dict[str, str]] = [
      "path": "src/measure/staff/head/internal.hpp", "target": "solid raw-NCC fallback interior ink"},
     {"rule_id": "head.hollow_geometry_rescue_ncc_min", "name": "kHollowGeometryRescueNccMin",
      "path": "src/measure/staff/head/internal.hpp", "target": "hollow geometry rescue NCC"},
-    {"rule_id": "head.off_staff_interior_ink_min", "name": "kOffStaffInteriorInkMin",
-     "path": "src/measure/staff/head/internal.hpp", "target": "off-staff head rescue interior ink"},
     {"rule_id": "head.solid_rescue_ring_white_min", "name": "kSolidRescueRingWhiteMin",
      "path": "src/measure/staff/head/internal.hpp", "target": "solid rescue ring white"},
     {"rule_id": "head.solid_rescue_ring_horizontal_white_min",

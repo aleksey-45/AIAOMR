@@ -116,7 +116,7 @@ HeadObservation observe_candidate(const CandidateContext& context,
                            rescue.solid_rescue || rescue.hollow_rescue);
     if (observation.hollow_family) {
         // 统计口径与旧实现一致：只有过族门/空心门的候选计入 hollow_checked；观察仍全量测量。
-        if (context.stats != nullptr && (rescue.raw_pass || rescue.hollow_gate)) {
+        if (context.stats != nullptr && (rescue.raw_pass || rescue.hollow_rescue)) {
             ++context.stats->hollow_checked;
         }
         measure_hollow_geometry(context, head_template, patch_rect, observation);

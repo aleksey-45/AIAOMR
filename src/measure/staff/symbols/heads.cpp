@@ -152,7 +152,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
                             : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
         const headscan::PlacementDecision placement = headscan::evaluate_head_placement(
             hit.distance / deg, grid_step, gap_deg, candidate.weighted_ncc, options.noteheads);
-        if (placement.override_passed) {
+        // 消融模式关闭 override 时仍写该行 attempts（passed=false），默认路径条件等价于旧行为。
+        if (placement.override_passed || placement.override_check.trace) {
             const char* target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
                                                                               : "notehead.filled";
             raw_traces[raw_index].push_back(

@@ -1015,3 +1015,67 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   F1 .892 与 m2 三档 .538/.519/.926 为既有残差，before/after 同；da_shi 无 accuracy truth 仅结构/
   audit 记录）。即迁移在网格上行为等价；相对阈值的边界由新增单测锁定（旧代码下红：border 640 页
   0≠期望、spacing 49>33、rest 2px 残条被并入）。purify 122 cases、measure 148 cases 全过（probe）。
+
+## RESCUE-1 rescue/override 消融与 keep/fold/delete（2026-12-16）
+
+- 目的：回答“8 条保留 rescue/override + 未 trace guard 能否删/合并”；先做 disable-all 与逐条
+  消融，再只对无独立贡献/可被主判定覆盖的项 delete/fold，**不改阈值、不牺牲准确率、不改默认
+  staff/rests/measure/audit/GP5 字节**。
+- 实验开关：`src/measure/internal/rescue_ablation.hpp` 读 env `AIAOMR_RESCUE_ABLATION`
+  （unset/off=默认不变；`all`/`rescue`/`guards`/逗号 token 逐条；**非 CLI/配置/产品开关**，不写
+  事件/JSON）；关闭行仍写 trace attempts（passed=false/reason=ablation_disabled）。协议
+  `tools/assessment/protocols/rescue_ablation.py`（`common.run_cli_measure(env_extra=...)`；
+  `_cli_env` 剥离外部同名 env）跑 baseline5（到 write）+ C3 12 代表 + holdout3
+  （da_shi/stay_with_me/yuai），比较 dump+GP5 字节、staff/rests 计数、trace accepted 与
+  staff/measure 指标；`--reuse-default` 复用对照。
+- disable-all（20 runs）结果：`tab_note_f1` 与 baseline5 staff truth（heads 1894/1894、hollow
+  49/49）不变，但结构损失真实：rests 862→617（16th 221→0、32nd 24→0；baseline staff_gallery
+  -30 且 GP5 变，da_shi -20、stay -100、yuai -35）；da_shi noteheads -38（其中 hollow -2）；
+  C3 old_man screenshot -1 head；full_bar 44→0（仅 rests.json/annotations 变，GP5 不变）。
+  baseline5 的 offstaff_tolerance accepted 多为可被其它候选替代的重复候选（truth 不变）但 C3
+  old_man screenshot 真丢 1 head；narrow/solid_interior 会改变 staff 框选择。
+- 逐条（baseline+holdout 8 runs；C3 另跑 offstaff/narrow）：`solid_interior` acc-36（da_shi
+  heads -36）；`solid_offstaff` **acc+0、noteheads/rests/GP5 0 差异，仅 trace pass -15**；
+  `hollow_gate` acc-2 与 `whole_note_geometry` 同 2（38 canonical 全 co-pass，da_shi hollow -2）；
+  `hollow_coverage_narrow` acc-6、old_man/da_shi staff 框+audit 变（无 count 差）；
+  `offstaff_tolerance` acc-236 但 baseline+holdout 仅 trace 变、C3 old_man screenshot -1 head；
+  `extra_hook_gate` rests -185（16th/32nd）、GP5 staff_gallery 变、acc-193；`tab_unavailable`
+  0 触发（canonical accepted=0，all-archived 10）；`full_bar` 仅 full_bar flags -21；其余 5 guard
+  （`full_bar_fallback`/`template_replace`/`template_blocked`/`multi_suppressed`/
+  `multi_rest_gate_skipped`）20-run 矩阵 0 diff。
+- keep/fold/delete：
+  - **delete** `head.rescue.solid_offstaff`（0 accepted；canonical 20807/240/0、all-archived
+    54034/620/0；逐条消融真实输出 0 差异；`test_head_scan_rescue` 离谱线用例不依赖它）；
+    删 row/状态/`kOffStaffInteriorInkMin`/trace 预算，拒绝回落到 `solid_interior` 归因。
+  - **fold** `head.rescue.hollow_gate` → `head.rescue.whole_note_geometry`（raw≥0.40 入口并入；
+    38 accepted 全 co-pass；`kHollowGeometryRescueNccMin` 保留；预算 75 删除）。
+  - **fold** `rest.override.tab_unavailable` 行为进 `evaluate_rest_glyph` 的 tab_clear gate
+    （`RestGlyphContext.tab_abstain`；`rests.cpp::tab_clear` 只观察重叠；trace/预算/元数据不变）。
+  - **keep** `head.rescue.solid_interior`、`hollow_coverage_narrow`、`whole_note_geometry`、
+    `head.override.offstaff_tolerance`、`rest.template.extra_hook_gate`（均有真实命中/输出）
+    与 `rest.override.tab_unavailable`（trace+行为保留，canonical 0/archived 10）。
+  - **keep** 未 trace guard（已在 `rest_decision.hpp` 单表；full_bar 触发 flags，其余 5 个矩阵
+    0 触发但为行为保护，保留且不恢复 trace/预算）。
+  - 保留 trace 规则 6 条（head 4 + rest 2）；head `rule_budgets` 6→4（offstaff 679/narrow 55/
+    solid_interior 24326/whole 19；rest 2 条不变）；trace 元数据除删/折行外相对顺序不变。
+- 验证（final root build，exe sha `E8B39657…`；20-run 矩阵在仅差内部计数常量改名/重链的
+  `3444008B…`、`8BDA6C45…` 上跑；root 最终 exe 的 baseline5 与 C3 12 相对 before **仅
+  `head_decision_trace.json` 不同**，measure tests 150 cases / 15579 assertions 全过）：
+  default 20-run 与 before **仅
+  `dump/staff/head_decision_trace.json` 不同**——逐条剖开后仅少了 `solid_offstaff`/`hollow_gate`
+  行（含因此变空的 cells/summary 计数）与 `rule_budgets` 6→4；其余 trace 条目/顺序/字段及
+  staff/rests/measure/audit/skeleton/writers/rest trace/GP5 **20/20 逐字节相同**。默认
+  `aiaomr_measure_tests` **150 cases / 15579 assertions 全过**；`AIAOMR_RESCUE_ABLATION=all`
+  12 cases 失败（均为断言默认行为的用例：test_decision_trace 2、test_head_decision、
+  test_head_scan_rescue、test_multi_row_keep、test_rescue_ablation；预期，非产品回归）。
+  final `all` 复跑（20 runs）与 before disable-all 同结构损失（-39 heads / -2 hollow /
+  -245 rests / -44 full_bar），剩余 6 条规则 trace 的 accepted 贡献：solid_interior -36、
+  whole_note_geometry -2、narrow -7、offstaff_tolerance -1（+C3 -1 head）、extra_hook -269；
+  tab_unavailable 本矩阵 0 触发（canonical 0/archived 10）。`check_format`/`check_layers`
+  （default+strict）/`cl /Zs` 8 TU 通过；协议 pytest 27 passed。全量 pytest：
+  **448 passed / 5 skipped / 36 failed**，失败全部在 `tools/tests/test_calibration_registry.py`
+  （删除 constexpr/行号变化导致的 C4 registry drift；本任务未碰 `tools/calibration*`，由
+  root/CAL-1 `--build` 重建后复核）。
+- 未做/风险：C1 真 GP5 holdout 仍缺（C3/3 holdout 仅现有最小 truth）；C4 registry 需因删除
+  `kOffStaffInteriorInkMin`/行号变化重跑 `--build`（本任务未碰 `tools/calibration*`）；5 个 guard
+  在矩阵 0 触发不等于永不触发；矩阵 C3 只跑 12 代表 + 4 条关键规则，未重跑 109 全量扰动。

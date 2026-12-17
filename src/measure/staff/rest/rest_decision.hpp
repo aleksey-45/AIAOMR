@@ -14,6 +14,7 @@
 
 #include "aiaomr/measure/api.hpp"
 #include "../../internal/evidence_semantics.hpp"
+#include "../../internal/rescue_ablation.hpp"
 #include "../rest_internal.hpp"
 #include "../staff_common.hpp"
 
@@ -63,11 +64,16 @@ inline DecisionTrace rest_trace(RestRule rule, double score, bool passed, bool a
     return trace;
 }
 
-// TAB abstain → 放弃 TAB-clear 约束（cell 级 override，只观测；accepted = 是否有休止输出）。
+// TAB abstain → 放弃 TAB-clear 约束（行为在 evaluate_rest_glyph 的 tab_clear gate 内；本函数
+// 只写 cell 级 trace 观测：accepted = 是否有休止输出，元数据/字节不变）。
 inline std::optional<DecisionTrace> evaluate_tab_unavailable(bool tab_available,
                                                              std::size_t rest_count, int cell) {
     if (tab_available) {
         return std::nullopt;
+    }
+    if (ablation::disabled_by_token("rest.override.tab_unavailable")) {
+        // 消融：不放弃 TAB-clear 约束（rests.cpp 的 tab_clear 同源关闭）；attempt 照记。
+        return rest_trace(RestRule::kTabUnavailable, 0.0, false, false, "ablation_disabled", cell);
     }
     const bool accepted = rest_count > 0;
     return rest_trace(RestRule::kTabUnavailable, 0.0, true, accepted,
@@ -85,6 +91,7 @@ struct RestGlyphContext {
     bool has_content_box{false};
     double content_width_deg{0.0};
     bool tab_clear{true};
+    bool tab_abstain{false}; // TAB 不可用 → 由 decision 决定是否放弃 TAB-clear 约束
 };
 
 struct RestGlyphDecision {
@@ -126,6 +133,12 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
         return reject("rest.gate.timesig_glyph", kEvidenceRestTimesigGlyph, "timesig_glyph");
     }
     d.content_box_missing = !ctx.has_content_box && f.height_deg <= kMultiRestBarMaxHeightDeg;
+    if (d.content_box_missing &&
+        ablation::disabled_by_token("rest.guard.multi_rest_gate_skipped")) {
+        // 消融：缺内容框时不再跳过多小节条门，按多小节条 fail-closed 拒绝（不猜）。
+        d.content_box_missing = false;
+        return reject("rest.gate.multi_rest_bar", kEvidenceMultiRestBar, "multi_rest_bar");
+    }
     if (ctx.has_content_box && f.width_deg >= kMultiRestBarWidthFraction * ctx.content_width_deg &&
         f.height_deg <= kMultiRestBarMaxHeightDeg) {
         return reject("rest.gate.multi_rest_bar", kEvidenceMultiRestBar, "multi_rest_bar");
@@ -139,7 +152,12 @@ inline RestGlyphDecision evaluate_rest_glyph(const Features& f, const RestGlyphC
         f.area_deg2 < g.min_area_deg2) {
         return reject("rest.gate.size", kEvidenceRestShapeUnknown, "size_gate");
     }
-    if (!ctx.tab_clear) {
+    // RESCUE-1 折叠：`rest.override.tab_unavailable` 的行为（TAB abstain → 放弃 TAB-clear
+    // 约束）进入本表；不再由 rests.cpp 的 tab_clear 提前返回 true 另做一份判定。
+    const bool tab_clear_ok =
+        ctx.tab_clear ||
+        (ctx.tab_abstain && !ablation::disabled_by_token("rest.override.tab_unavailable"));
+    if (!tab_clear_ok) {
         return reject("rest.gate.tab_clear", kEvidenceRestTabOverlap, "rest_tab_overlap");
     }
     const RestTypeSpec& whole = thresholds.types[0];
@@ -197,11 +215,18 @@ struct TemplateMergeDecision {
 inline TemplateMergeDecision evaluate_template_merge(const StaffRest& hit,
                                                      const std::vector<StaffRest>& rests) {
     TemplateMergeDecision d;
+    const bool replace_off = ablation::disabled_by_token("rest.guard.template_replace");
+    const bool blocked_off = ablation::disabled_by_token("rest.guard.template_blocked");
     bool blocked = false;
     for (std::size_t i = 0; i < rests.size(); ++i) {
         if (same_place_rest(hit, rests[i])) {
-            d.replace.push_back(i);
-        } else if (staff::rect_overlap_ratio(hit.box, rests[i].box) >= kTemplateOverlapBlockMin) {
+            if (replace_off) {
+                blocked = true; // 消融：模板命中不替换已有结构法休止（保留原结果）
+            } else {
+                d.replace.push_back(i);
+            }
+        } else if (!blocked_off &&
+                   staff::rect_overlap_ratio(hit.box, rests[i].box) >= kTemplateOverlapBlockMin) {
             blocked = true;
         }
     }
@@ -212,6 +237,9 @@ inline TemplateMergeDecision evaluate_template_merge(const StaffRest& hit,
 // quarter/eighth 命中与 16/32 钩组重叠 >= 0.25 即压制（钩组先占位）。
 inline bool template_suppressed_by_multi_group(const common::Rect& box,
                                                const std::vector<common::Rect>& multi_boxes) {
+    if (ablation::disabled_by_token("rest.guard.multi_suppressed")) {
+        return false; // 消融：不压制与 16/32 钩组重叠的 quarter/eighth 命中
+    }
     for (const common::Rect& multi : multi_boxes) {
         if (staff::rect_overlap_ratio(box, multi) >= kTemplateOverlapBlockMin) {
             return true;
@@ -233,11 +261,17 @@ inline FullBarDecision evaluate_full_bar(RestKind kind, const common::Rect& box,
                                          bool tab_has_content, int image_width, int rest_count,
                                          const common::Rect& content_box) {
     FullBarDecision d;
+    if (ablation::disabled_by_token("rest.guard.full_bar")) {
+        return d; // 消融：关闭整小节休止判定（full_bar 恒 false，不写 fallback 诊断）
+    }
     if (kind != RestKind::kWhole || !tab_available || tab_has_content) {
         return d;
     }
     const bool has_content =
         !content_box.empty() && content_box.width >= kContentBoxMinWidthFraction * image_width;
+    if (!has_content && ablation::disabled_by_token("rest.guard.full_bar_fallback")) {
+        return d; // 消融：缺内容框时不再回退裁片中心，full_bar 判 false 且不记 fallback
+    }
     const double center = static_cast<double>(box.x) + box.width / 2.0;
     const double content_center =
         has_content ? content_box.x + content_box.width / 2.0 : image_width / 2.0;

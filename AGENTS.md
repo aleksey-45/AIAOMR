@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；`rotate_m2deg` 仍残（~.5155，raw-deskew-before-clean 未做）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4 是 inventory（多数 comment/uncalibrated、`calibrated=0`）；C1 真 GP5 holdout 仍缺。顺序（附录 AA）：`PX-1` → `RESCUE-1`/`CAL-1` 并行；测试体量需压缩；V m2 另列。
+- C4 是 inventory（多数 comment/uncalibrated；PX-1 后 `calibrated=2`、legacy 61）；C1 真 GP5 holdout 仍缺。`PX-1`/`RESCUE-1` 已完成；下一步 `CAL-1`（C4 strict/C1/多尺度网格）；测试体量需压缩；V m2 另列。
 
 ### 1.3 文档与工具
 
