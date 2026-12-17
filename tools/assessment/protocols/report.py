@@ -794,13 +794,13 @@ def render_report(results_dir: Path) -> str:
         lines += [""]
 
     if ablation:
-        lines += ["## 5. 消融（rescue/规则；不编造）", "",
+        lines += ["## 5. 消融（规则命中；不编造）", "",
                   f"- status={ablation.get('status')}；executed={ablation.get('executed')}；"
                   f"trace present={((ablation.get('trace_presence') or {}).get('present'))}",
                   f"- trace files={((ablation.get('trace_presence') or {}).get('trace_files'))}；"
                   f"trace keys={((ablation.get('trace_presence') or {}).get('trace_keys'))}",
                   f"- 原因：{ablation.get('reason')}", ""]
-        markers = ablation.get("rescue_markers_observed") or {}
+        markers = ablation.get("extended_markers_observed") or {}
         rows = []
         for unit, info in (markers.get("units") or {}).items():
             rows.append([
@@ -811,7 +811,7 @@ def render_report(results_dir: Path) -> str:
                 info.get("note"),
             ])
         if rows:
-            lines += ["### 5.1 现有 dump 中可观测的 rescue 标记（仅 da_shi）", ""]
+            lines += ["### 5.1 现有 dump 中可观测的扩展判定标记（仅 da_shi）", ""]
             lines += _table(
                 ["unit", "notehead_score evidence", "cells", "pages", "has staff truth",
                  "note"], rows)
@@ -857,12 +857,12 @@ def render_report(results_dir: Path) -> str:
                 unit, probe.get("split"), _fmt(probe.get("has_staff_truth")),
                 probe.get("trace_entry_count"), probe.get("trace_hits"), len(unit_rules),
                 len(probe.get("trace_pages") or []),
-                pair.get("rescue", "0/0"), pair.get("override", "0/0"),
-                pair.get("gate", "0/0"),
+                pair.get("check", "0/0"), pair.get("placement", "0/0"),
+                pair.get("template", "0/0"),
             ])
         lines += _table(
             ["unit", "split", "staff truth", "trace entries", "hits", "rules", "pages",
-             "rescue att/hit", "override att/hit", "gate att/hit"], rows)
+             "check att/hit", "placement att/hit", "template att/hit"], rows)
         lines += [""]
         rows = []
         for rule_id, rule in rules.items():
@@ -901,13 +901,13 @@ def render_report(results_dir: Path) -> str:
             for page in page_rows:
                 rows.append([
                     unit, page.get("page"), page.get("attempts"), page.get("hits"),
-                    f"{page.get('rescue_attempts')}/{page.get('rescue_hits')}",
-                    f"{page.get('override_attempts')}/{page.get('override_hits')}",
-                    f"{page.get('gate_attempts')}/{page.get('gate_hits')}",
+                    f"{page.get('check_attempts')}/{page.get('check_hits')}",
+                    f"{page.get('placement_attempts')}/{page.get('placement_hits')}",
+                    f"{page.get('template_attempts')}/{page.get('template_hits')}",
                 ])
         lines += _table(
-            ["unit", "page", "attempts", "hits", "rescue att/hit", "override att/hit",
-             "gate att/hit"], rows)
+            ["unit", "page", "attempts", "hits", "check att/hit", "placement att/hit",
+             "template att/hit"], rows)
         lines += ["",
                   (f"- accept→reject TP/FP/FN：executed={accept_reject.get('executed')}；"
                    f"{accept_reject.get('reason')}"),

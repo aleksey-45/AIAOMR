@@ -1,6 +1,6 @@
 // WZNCC 公共核心回归：覆盖正/负相关、常量图、权重与掩码降权、尺寸/边界退化、
 // 符头 ±2px 局部对齐，并在真实裁片可用时做同口径对拍。
-// B6-2 起休止 WZNCC rescue 及 rest_weighted_zncc/RestTemplateMasks 已净删，本测试只保留
+// B6-2 起休止 WZNCC 补收及 rest_weighted_zncc/RestTemplateMasks 已净删，本测试只保留
 // 仍用于 off-staff 证据与诊断的符头 WZNCC 路径。
 #include "catch_amalgamated.hpp"
 

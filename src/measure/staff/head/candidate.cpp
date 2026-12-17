@@ -11,14 +11,16 @@ namespace aiaomr::measure::detail::headscan {
 
 namespace {
 
-// 模板中心初值；救援候选再用模板椭圆内墨迹质心修正（附着符尾/连音弧会让峰值偏移 1–3px）。
+// 模板中心初值；超出 raw 主门的候选再用模板椭圆内墨迹质心修正（附着符尾/连音弧会让峰值偏移
+// 1–3px）。
 void locate_measured_center(const CandidateContext& context, const HeadTemplate& head_template,
-                            const cv::Rect& patch_rect, HeadObservation& observation, bool rescue) {
+                            const cv::Rect& patch_rect, HeadObservation& observation,
+                            bool extended) {
     observation.measured_width = head_template.image.cols;
     observation.measured_height = head_template.image.rows;
     observation.measured_cx = static_cast<double>(patch_rect.x) + head_template.image.cols / 2.0;
     observation.measured_cy = static_cast<double>(patch_rect.y) + head_template.image.rows / 2.0;
-    if (!rescue) {
+    if (!extended) {
         return;
     }
     const double a_px = std::max(
@@ -111,12 +113,12 @@ HeadObservation observe_candidate(const CandidateContext& context,
             solid_interior_ink_ratio(context.binary, patch_rect, head_template, context.deg);
         observation.solid_shape_ok = solid_enough(context.binary, patch_rect);
     }
-    const HeadRescueState rescue = head_rescue_state(observation);
+    const HeadCheckState checks = head_check_state(observation);
     locate_measured_center(context, head_template, patch_rect, observation,
-                           rescue.solid_rescue || rescue.hollow_rescue);
+                           checks.solid_extended || checks.hollow_extended);
     if (observation.hollow_family) {
         // 统计口径与旧实现一致：只有过族门/空心门的候选计入 hollow_checked；观察仍全量测量。
-        if (context.stats != nullptr && (rescue.raw_pass || rescue.hollow_rescue)) {
+        if (context.stats != nullptr && (checks.raw_pass || checks.hollow_extended)) {
             ++context.stats->hollow_checked;
         }
         measure_hollow_geometry(context, head_template, patch_rect, observation);
@@ -178,7 +180,7 @@ bool verify_candidate(const CandidateContext& context, const HeadTemplate& head_
                head_template.width_deg,
                head_template.height_deg,
                decision.hollow,
-               decision.rescued,
+               decision.extended,
                observation.measured_width,
                observation.measured_height,
                static_cast<float>(observation.weighted_ncc)};

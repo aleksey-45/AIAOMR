@@ -318,13 +318,13 @@ $env:PYTHONPATH = "python"
 回退默认值。报告、逐阶段审核图与最终 `.gp5` 一并写入 `assessment/review/single/<song>/`。
 
 报告 schema v2 增 `metric_contract`（C6 指标契约）：note F1、结构门（tie 保留率/总数、拍号继承、
-measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、lossy 率、strict 通过率、rescue
+measure 数、printed 链、多小节休止、休止/时值）、Abstain 率、lossy 率、strict 通过率、checks
 命中率/预算、每页 warning 数、分数校准（分箱精度/ECE），并按来源/域/单元/dev/holdout 分报。
 `report.md` 的 C6 总览把 gate、formal、lossy、strict 放在同一行，不把单项总表当“全过”；
 缺数据一律显式 N/A（原因见 `metric_contract`）。旧 schema v1 报告仍可读/迁移；口径与字段定义见
-[docs/architecture/assessment.md](docs/architecture/assessment.md) §3.4。rescue 从 B6
+[docs/architecture/assessment.md](docs/architecture/assessment.md) §3.4。checks 从 B6
 `head/rest_decision_trace.json` 聚合（也可由结构化输入提供）；B6-2 起 trace 顶层
-`rule_budgets` 为保留的 rescue/override 声明 `budget_per_page`（observed_max 监控阈值、
+`rule_budgets` 为 6 条具名检查/placement/模板规则声明 `budget_per_page`（observed_max 监控阈值、
 `enforced=false`），C6 `budget_status` 为 `declared`（部分声明 partial；旧/无声明
 `not_declared`，不编造预算）。calibration 仍缺逐候选正确性标签 → N/A，不从文本猜。
 

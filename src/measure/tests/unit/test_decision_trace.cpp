@@ -1,6 +1,6 @@
 // B6：head/rest decision trace 只观测路径单测（不改判定/阈值）：
-// refine 回填 accepted、off-staff 容差 override、rest TAB 不可用 override、
-// B6-2 删除规则的净删回归（rest WZNCC rescue 不再补收）、trace 文件 schema/确定性/
+// refine 回填 accepted、off-staff 容差 placement、rest TAB 不可用检查、
+// B6-2 删除规则的净删回归（rest WZNCC 补收已删）、trace 文件 schema/确定性/
 // 旧 JSON 字节兼容、rule_budgets 声明（enforced=false）。
 #include "catch_amalgamated.hpp"
 
@@ -68,7 +68,7 @@ measure::DecisionTrace make_trace(const char* rule_id, bool passed, bool accepte
     trace.scope = "head";
     trace.target = "notehead.filled";
     trace.evidence = "weighted_zncc";
-    trace.rescue_kind = "wzncc";
+    trace.check_kind = "wzncc";
     trace.score = 0.67234; // 序列化按 json_number 保留 4 位
     trace.threshold = 0.68;
     trace.passed = passed;
@@ -143,12 +143,12 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
     skeleton::MeasureInput crop = make_crop(280, 190, {60.0f, 80.0f, 100.0f, 120.0f, 140.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
     const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
-    // 谱内候选（cy=100 落中线）：不触发 off-staff override，只验证 raw trace 的 accepted 回填。
+    // 谱内候选（cy=100 落中线）：不触发 off-staff placement，只验证 raw trace 的 accepted 回填。
     headscan::RawNoteHead kept = raw_head(87, 89, 26, 22);
-    kept.traces.push_back(make_trace("head.rescue.solid_interior", true, false));
-    kept.traces.push_back(make_trace("head.rescue.whole_note_geometry", false, false));
+    kept.traces.push_back(make_trace("head.check.solid_interior", true, false));
+    kept.traces.push_back(make_trace("head.check.whole_note_geometry", false, false));
     headscan::RawNoteHead dropped = raw_head(40, 100, 10, 10);
-    dropped.traces.push_back(make_trace("head.rescue.solid_interior", true, false));
+    dropped.traces.push_back(make_trace("head.check.solid_interior", true, false));
 
     measure::StaffSymbols result;
     const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
@@ -156,38 +156,38 @@ TEST_CASE("decision trace: head refine 回填 accepted 并保留被拒候选负�
     REQUIRE(heads.size() == 1);
     REQUIRE(result.decision_trace.size() == 3);
     const measure::DecisionTrace& kept_pass = result.decision_trace[0];
-    CHECK(kept_pass.rule_id == "head.rescue.solid_interior");
+    CHECK(kept_pass.rule_id == "head.check.solid_interior");
     CHECK(kept_pass.passed);
     CHECK(kept_pass.accepted); // 规则通过且候选存活 → hit
     CHECK(kept_pass.cell == kCell);
     CHECK(kept_pass.page == -1);
     const measure::DecisionTrace& kept_fail = result.decision_trace[1];
-    CHECK(kept_fail.rule_id == "head.rescue.whole_note_geometry");
+    CHECK(kept_fail.rule_id == "head.check.whole_note_geometry");
     CHECK_FALSE(kept_fail.passed);
     CHECK(kept_fail.accepted); // 候选存活但本规则未放行：passed&&accepted 才算 hit
     const measure::DecisionTrace& dropped_trace = result.decision_trace[2];
-    CHECK(dropped_trace.rule_id == "head.rescue.solid_interior");
+    CHECK(dropped_trace.rule_id == "head.check.solid_interior");
     CHECK(dropped_trace.passed);
     CHECK_FALSE(dropped_trace.accepted); // 被网格容差淘汰 → 负样例
     CHECK(dropped_trace.reason.find("candidate_not_retained") != std::string::npos);
 }
 
-TEST_CASE("decision trace: off-staff 容差 override 仅在有独立证据时记录",
+TEST_CASE("decision trace: off-staff 容差 placement 仅在有独立证据时记录",
           "[measure][staff][trace][offstaff]") {
     skeleton::MeasureInput crop = make_crop(280, 260, {140.0f, 160.0f, 180.0f, 200.0f, 220.0f});
     const cv::Mat ink = cv::Mat::zeros(crop.image.height, crop.image.width, CV_32F);
     const staff::NoteGrid grid = staff::build_note_grid(crop.staff_lines, kDeg, crop.image.height);
 
-    headscan::RawNoteHead rescued = raw_head(182, 67, 36, 36, 0.9);
+    headscan::RawNoteHead extended_head = raw_head(182, 67, 36, 36, 0.9);
     measure::StaffSymbols result;
     const std::vector<measure::NoteHead> heads = staff::refine_noteheads(
-        crop, kDeg, ink, {rescued}, grid, measure::StaffSymbolOptions{}, result);
+        crop, kDeg, ink, {extended_head}, grid, measure::StaffSymbolOptions{}, result);
     REQUIRE(heads.size() == 1);
     REQUIRE(result.decision_trace.size() == 1);
     const measure::DecisionTrace& trace = result.decision_trace[0];
-    CHECK(trace.rule_id == "head.override.offstaff_tolerance");
+    CHECK(trace.rule_id == "head.placement.offstaff_tolerance");
     CHECK(trace.scope == "head");
-    CHECK(trace.rescue_kind == "off_staff_tolerance");
+    CHECK(trace.check_kind == "off_staff_tolerance");
     CHECK(trace.evidence == "weighted_zncc+grid_gap");
     CHECK(trace.passed);
     CHECK(trace.accepted);
@@ -200,7 +200,7 @@ TEST_CASE("decision trace: off-staff 容差 override 仅在有独立证据时记
     CHECK(trace.box->x == 182);
     CHECK(trace.box->y == 67);
 
-    // WZNCC 证据不足（<0.78）：不放宽容差，候选被拒；不产生 override trace。
+    // WZNCC 证据不足（<0.78）：不放宽容差，候选被拒；不产生 placement trace。
     headscan::RawNoteHead weak = raw_head(182, 67, 36, 36, 0.5);
     measure::StaffSymbols rejected;
     const std::vector<measure::NoteHead> none = staff::refine_noteheads(
@@ -216,7 +216,7 @@ TEST_CASE("decision trace: off-staff 容差 override 仅在有独立证据时记
     CHECK(offstaff_evidence);
 }
 
-TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删）",
+TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC 补收（已净删）",
           "[measure][staff][rest][trace]") {
     const double scale = kDeg / 17.0;
     const int w = std::max(3, static_cast<int>(std::lround(trace_fixture::kQuarterW * scale)));
@@ -235,8 +235,8 @@ TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删�
     }
     // 在远离模板墨迹（Chebyshev 距离 >3px，等价旧 WZNCC 权重为 0 的区域；避开首尾各
     // 2 行）加墨：raw 形状门因 precision 下降而失败，但 coverage/precision 仍满足旧
-    // WZNCC rescue 的前置门；左右各补 1 列落在 x±1 的错位窗口里，使错位窗口也过不了
-    // raw 门。旧实现会用加权 ZNCC>=0.82 补收，B6-2 删除该零命中 rescue 后必须返回空。
+    // 旧 WZNCC 补收的前置门；左右各补 1 列落在 x±1 的错位窗口里，使错位窗口也过不了
+    // raw 门。旧实现会用加权 ZNCC>=0.82 补收，B6-2 删除该零命中补收后必须返回空。
     const auto near_template = [&tmpl](int x, int y) {
         for (int dy = -3; dy <= 3; ++dy) {
             for (int dx = -3; dx <= 3; ++dx) {
@@ -269,8 +269,7 @@ TEST_CASE("B6-2: rest 模板 raw 门失败后不再走 WZNCC rescue（已净删�
     CHECK(hits.empty());
 }
 
-TEST_CASE("decision trace: rest TAB 不可用 override 写入 RestData",
-          "[measure][staff][rest][trace]") {
+TEST_CASE("decision trace: rest TAB 不可用检查写入 RestData", "[measure][staff][rest][trace]") {
     skeleton::MeasureInput crop = make_crop(140, 110, {10.0f, 30.0f, 50.0f, 70.0f, 90.0f});
     measure::MeasureData tab;
     tab.abstain = measure::Abstain{"missing_tab_lines"};
@@ -279,14 +278,13 @@ TEST_CASE("decision trace: rest TAB 不可用 override 写入 RestData",
     REQUIRE(read);
     const measure::RestData& data = read.value();
     const auto found =
-        std::find_if(data.decision_trace.begin(), data.decision_trace.end(), [](const auto& item) {
-            return item.rule_id == "rest.override.tab_unavailable";
-        });
+        std::find_if(data.decision_trace.begin(), data.decision_trace.end(),
+                     [](const auto& item) { return item.rule_id == "rest.check.tab_unavailable"; });
     REQUIRE(found != data.decision_trace.end());
     CHECK(found->scope == "rest");
-    CHECK(found->rescue_kind == "override_tab_unavailable");
+    CHECK(found->check_kind == "tab_abstain");
     CHECK(found->passed);
-    CHECK_FALSE(found->accepted); // 空白裁片无 rest 输出：override 未改变结果
+    CHECK_FALSE(found->accepted); // 空白裁片无 rest 输出：检查未改变结果
     CHECK(found->cell == kCell);
     CHECK(found->page == -1);
     CHECK_FALSE(found->box.has_value());
@@ -299,9 +297,9 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     std::error_code ignored;
 
     std::vector<measure::StaffSymbols> all;
-    all.push_back(make_symbols(3, {make_trace("head.rescue.solid_interior", true, true)}));
-    all.push_back(make_symbols(1, {make_trace("head.rescue.solid_interior", false, false),
-                                   make_trace("head.override.offstaff_tolerance", true, true)}));
+    all.push_back(make_symbols(3, {make_trace("head.check.solid_interior", true, true)}));
+    all.push_back(make_symbols(1, {make_trace("head.check.solid_interior", false, false),
+                                   make_trace("head.placement.offstaff_tolerance", true, true)}));
     // 旧 JSON 序列化不含 decision_trace（字节兼容）。
     CHECK_FALSE(measure::to_json(all[0]).contains("decision_trace"));
 
@@ -315,7 +313,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     const auto head_trace = common::parse_json_file(dir / "head_decision_trace.json");
     REQUIRE(head_trace.ok());
     const common::Json& h = head_trace.value();
-    CHECK(h.at("schema_version").get<int>() == 1);
+    CHECK(h.at("schema_version").get<int>() == 2);
     CHECK(h.at("layer").get<std::string>() == "measure");
     CHECK(h.at("scope").get<std::string>() == "head");
     CHECK(h.at("summary").at("cells").get<int>() == 2);
@@ -325,12 +323,12 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     CHECK(h.at("cells")[1].at("index").get<int>() == 3);
     const common::Json& first = h.at("cells")[0].at("decision_trace")[0];
     REQUIRE(h.at("cells")[0].at("decision_trace").size() == 2);
-    CHECK(first.at("rule_id").get<std::string>() == "head.rescue.solid_interior");
+    CHECK(first.at("rule_id").get<std::string>() == "head.check.solid_interior");
     CHECK(first.at("rule").get<std::string>() == "fixture rule");
     CHECK(first.at("scope").get<std::string>() == "head");
     CHECK(first.at("target").get<std::string>() == "notehead.filled");
     CHECK(first.at("evidence").get<std::string>() == "weighted_zncc");
-    CHECK(first.at("rescue_kind").get<std::string>() == "wzncc");
+    CHECK(first.at("check_kind").get<std::string>() == "wzncc");
     CHECK(first.at("score").get<double>() == Catch::Approx(0.6723));
     CHECK(first.at("threshold").get<double>() == Catch::Approx(0.68));
     CHECK(first.at("passed").get<bool>() == false);
@@ -355,12 +353,9 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
               std::string::npos);
         const std::string rule_id = budget.at("rule_id").get<std::string>();
         CHECK(rule_id.rfind("head.", 0) == 0);
-        for (const char* removed :
-             {"head.rescue.solid_wzncc", "head.rescue.hollow_wzncc",
-              "head.rescue.hollow_geometry_fallback", "head.rescue.hollow_aspect"}) {
-            CHECK(rule_id != removed);
-        }
-        if (rule_id == "head.rescue.solid_interior") {
+        CHECK((rule_id.rfind("head.check.", 0) == 0 ||
+               rule_id == "head.placement.offstaff_tolerance"));
+        if (rule_id == "head.check.solid_interior") {
             CHECK(budget.at("budget_per_page").get<int>() == 24326);
             budget_checked = true;
         }
@@ -378,7 +373,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     measure::MeasureResult result;
     result.cells.push_back(
         make_rest_cell(2, {make_trace("rest.template.extra_hook_gate", true, true),
-                           make_trace("rest.override.tab_unavailable", true, false)}));
+                           make_trace("rest.check.tab_unavailable", true, false)}));
     result.cells.push_back(make_rest_cell(1, {}));
     CHECK_FALSE(measure::to_json(*result.cells[0].rests).contains("decision_trace"));
     const fs::path rest_dir = dir / "rest";
@@ -391,7 +386,7 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
     const auto rest_trace = common::parse_json_file(rest_dir / "rest_decision_trace.json");
     REQUIRE(rest_trace.ok());
     const common::Json& r = rest_trace.value();
-    CHECK(r.at("schema_version").get<int>() == 1);
+    CHECK(r.at("schema_version").get<int>() == 2);
     CHECK(r.at("scope").get<std::string>() == "rest");
     CHECK(r.at("summary").at("cells").get<int>() == 1);
     CHECK(r.at("summary").at("trace_entries").get<int>() == 2);
@@ -406,8 +401,9 @@ TEST_CASE("decision trace: 旧 staff.json/rests.json 不含 trace 字段，trace
         CHECK(budget.at("enforced").get<bool>() == false);
         CHECK(budget.at("budget_per_page").get<int>() > 0);
         const std::string rule_id = budget.at("rule_id").get<std::string>();
-        CHECK(rule_id != "rest.rescue.template_wzncc");
-        CHECK(rule_id != "rest.template.blocked");
+        CHECK(rule_id.rfind("rest.", 0) == 0);
+        CHECK((rule_id == "rest.check.tab_unavailable" ||
+               rule_id == "rest.template.extra_hook_gate"));
     }
     const std::string rests_first = read_bytes(rest_dir / "rests.json");
     const std::string rest_trace_first = read_bytes(rest_dir / "rest_decision_trace.json");

@@ -26,8 +26,8 @@ struct RawNoteHead {
     // 诊断：候选生成用的 raw NCC 与观察阶段测得的加权 ZNCC（B1 起对全部候选测量）。
     double raw_ncc{0.0};
     double weighted_ncc{0.0};
-    bool rescued{false}; // B1 决策表 rescue 结果（dump 诊断用）
-    // B6：该候选的 rescue/override 规则评估（只观测）；由 refine_noteheads 回填 accepted 后
+    bool extended{false}; // B1 决策表扩展结果：raw 主门之外经具名检查放行（dump 诊断用）
+    // B6：该候选的检查/placement 规则评估（只观测）；由 refine_noteheads 回填 accepted 后
     // 写入 StaffSymbols.decision_trace。
     std::vector<DecisionTrace> traces;
 
@@ -49,7 +49,7 @@ struct HeadScanStats {
 
 // stats/scratch 可为空；非空时累加模板族匹配耗时与候选计数，并复用椭圆 mask。
 // staff_lines 是当前裁片的五线谱线 y 坐标（页局部）；外圈白环检查会跳过这些行。
-// trace 非空时收集被拒候选的 rescue/override 评估（B6 只观测）；通过复核的候选 trace 挂在
+// trace 非空时收集被拒候选的检查/placement 评估（B6 只观测）；通过复核的候选 trace 挂在
 // RawNoteHead.traces 上，由 refine_noteheads 决定 accepted 并写入 StaffSymbols。
 std::vector<RawNoteHead> find_template_noteheads(
     const cv::Mat& ink, const cv::Mat& binary, double deg, const std::vector<float>& staff_lines,

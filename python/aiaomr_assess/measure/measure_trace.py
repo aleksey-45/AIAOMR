@@ -1,12 +1,12 @@
-"""B6 decision trace 读取与 rescue 统计（只观测；不改任何判定/阈值）。
+"""B6 decision trace 读取与规则检查统计（只观测；不改任何判定/阈值）。
 
 C++ 在 ``dump/staff/head_decision_trace.json`` 与 ``dump/measure/rest_decision_trace.json``
-（schema_version=1）写出 head/rest 的 rescue/override 规则评估；旧 ``staff.json`` /
+（schema_version=2）写出 head/rest 的检查/placement/模板规则评估；旧 ``staff.json`` /
 ``rests.json`` 的字段、schema 与字节保持不变。本模块只读这些 trace 文件做聚合：
 
 - page 在 measure 层 trace 中固定 -1（不读 crop.page，遵守白名单）；这里按
   ``skeleton.json`` 的 ``measures[].page`` 回填并按页统计。
-- attempts = rescue/override trace 条目数；hits = ``passed`` 且 ``accepted`` 的条目数；
+- attempts = check trace 条目数；hits = ``passed`` 且 ``accepted`` 的条目数；
   hit_rate = hits/attempts。
 - B6-2 起 trace 文件顶层 ``rule_budgets`` 声明保留规则的
   ``budget_per_page/budget_source/enforced``（observed_max 监控阈值，enforced=false）。
@@ -159,8 +159,8 @@ def load_trace_files(dump_root: Path | str) -> dict[str, Any]:
     }
 
 
-def _is_rescue(entry: dict[str, Any]) -> bool:
-    kind = entry.get("rescue_kind")
+def _is_check(entry: dict[str, Any]) -> bool:
+    kind = entry.get("check_kind")
     return isinstance(kind, str) and kind not in ("", "none")
 
 
@@ -180,7 +180,7 @@ def _page_of(entry: dict[str, Any], cell_pages: dict[int, int]) -> int:
 
 def summarize_trace_files(loaded: dict[str, Any], *,
                           page_count: int | None = None) -> dict[str, Any]:
-    """把 load_trace_files 结果聚合成 C6 rescue 段（每规则 + 每页 + 预算口径）。"""
+    """把 load_trace_files 结果聚合成 C6 checks 段（每规则 + 每页 + 预算口径）。"""
     if not loaded.get("present"):
         return {
             "status": "N/A",
@@ -189,19 +189,19 @@ def summarize_trace_files(loaded: dict[str, Any], *,
         }
     all_entries = [entry for entry in (loaded.get("entries") or []) if isinstance(entry, dict)]
     cell_pages = loaded.get("cell_pages") or {}
-    rescue_entries: list[dict[str, Any]] = []
+    check_entries: list[dict[str, Any]] = []
     for entry in all_entries:
         if not isinstance(entry.get("rule_id"), str) or not entry.get("rule_id"):
             continue
-        if not _is_rescue(entry):
+        if not _is_check(entry):
             continue
         item = dict(entry)
         item["_page"] = _page_of(entry, cell_pages)
-        rescue_entries.append(item)
+        check_entries.append(item)
 
     # B6-2：预算声明来自 trace 文件顶层 rule_budgets；兼容条目级字段（旧合成 trace）。
     declared_budgets: dict[str, dict[str, Any]] = dict(loaded.get("rule_budgets") or {})
-    for entry in rescue_entries:
+    for entry in check_entries:
         rule_id = str(entry.get("rule_id") or "")
         budget = _as_float(entry.get("budget_per_page"))
         if rule_id and budget is not None and budget > 0 and rule_id not in declared_budgets:
@@ -214,11 +214,11 @@ def summarize_trace_files(loaded: dict[str, Any], *,
                 "enforced": enforced if isinstance(enforced, bool) else False,
             }
 
-    attempts = len(rescue_entries)
-    hits = sum(1 for entry in rescue_entries if _is_hit(entry))
+    attempts = len(check_entries)
+    hits = sum(1 for entry in check_entries if _is_hit(entry))
     rule_buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
     rule_page_attempts: dict[str, dict[int, int]] = {}
-    for entry in rescue_entries:
+    for entry in check_entries:
         scope = str(entry.get("scope") or "?")
         rule_id = str(entry.get("rule_id") or "?")
         target = str(entry.get("target") or "?")
@@ -226,7 +226,7 @@ def summarize_trace_files(loaded: dict[str, Any], *,
             "rule_id": rule_id, "scope": scope, "target": target,
             "rule": str(entry.get("rule") or ""),
             "evidence": str(entry.get("evidence") or ""),
-            "rescue_kind": str(entry.get("rescue_kind") or ""),
+            "check_kind": str(entry.get("check_kind") or ""),
             "attempts": 0, "hits": 0, "passed": 0, "accepted": 0,
             "score_min": None, "score_max": None,
             "attempt_cells": set(), "hit_cells": set(),
@@ -278,7 +278,7 @@ def summarize_trace_files(loaded: dict[str, Any], *,
         by_rule.append({
             "rule_id": rule_id, "scope": bucket["scope"],
             "target": bucket["target"], "rule": bucket["rule"],
-            "evidence": bucket["evidence"], "rescue_kind": bucket["rescue_kind"],
+            "evidence": bucket["evidence"], "check_kind": bucket["check_kind"],
             "attempts": bucket["attempts"], "hits": bucket["hits"],
             "passed": bucket["passed"], "accepted": bucket["accepted"],
             "hit_rate": _rate(bucket["hits"], bucket["attempts"]),
@@ -291,16 +291,16 @@ def summarize_trace_files(loaded: dict[str, Any], *,
             **budget_fields,
         })
 
-    observed_pages = sorted({entry["_page"] for entry in rescue_entries
+    observed_pages = sorted({entry["_page"] for entry in check_entries
                              if entry["_page"] >= 0})
     known_pages = sorted(set(loaded.get("skeleton_pages") or []) | set(observed_pages))
-    has_unknown_page = any(entry["_page"] < 0 for entry in rescue_entries)
+    has_unknown_page = any(entry["_page"] < 0 for entry in check_entries)
     page_list = list(known_pages)
     if has_unknown_page:
         page_list.append(-1)
     by_page: list[dict[str, Any]] = []
     for page in page_list:
-        page_entries = [entry for entry in rescue_entries if entry["_page"] == page]
+        page_entries = [entry for entry in check_entries if entry["_page"] == page]
         rules: dict[str, dict[str, Any]] = {}
         for rule_id in sorted({str(entry.get("rule_id") or "?") for entry in page_entries}):
             rule_entries = [entry for entry in page_entries
@@ -314,8 +314,8 @@ def summarize_trace_files(loaded: dict[str, Any], *,
                         "hit_rate": _rate(page_hits, page_attempts), "rules": rules})
 
     by_scope: dict[str, dict[str, Any]] = {}
-    for scope in sorted({str(entry.get("scope") or "?") for entry in rescue_entries}):
-        scope_entries = [entry for entry in rescue_entries
+    for scope in sorted({str(entry.get("scope") or "?") for entry in check_entries}):
+        scope_entries = [entry for entry in check_entries
                          if str(entry.get("scope") or "?") == scope]
         scope_hits = sum(1 for entry in scope_entries if _is_hit(entry))
         by_scope[scope] = {"attempts": len(scope_entries), "hits": scope_hits,
@@ -397,12 +397,12 @@ def summarize_trace_files(loaded: dict[str, Any], *,
         "by_page": by_page,
         "by_scope": by_scope,
         "trace_entries": len(all_entries),
-        "rescue_entries": attempts,
+        "check_entries": attempts,
         "trace_files": loaded.get("files") or {},
         "trace_schema_versions": loaded.get("schema_versions") or {},
         "trace_errors": loaded.get("errors") or [],
         "source": ("staff/head_decision_trace.json + measure/rest_decision_trace.json "
-                   "(schema_version=1; page 由 skeleton.measures[].page 回填)"),
+                   "(schema_version=2; page 由 skeleton.measures[].page 回填)"),
         "page_semantics": ("page=-1 表示 trace 未带页且 skeleton 无该 cell 映射；"
                            "该桶单列，不计入已知页"),
     }
@@ -410,11 +410,11 @@ def summarize_trace_files(loaded: dict[str, Any], *,
 
 def load_trace_stats(dump_root: Path | str, *,
                      page_count: int | None = None) -> dict[str, Any]:
-    """读某个 dump 根并聚合 rescue 统计；旧 dump 无 trace 文件 → N/A + reason。"""
+    """读某个 dump 根并聚合 check 统计；旧 dump 无 trace 文件 → N/A + reason。"""
     return summarize_trace_files(load_trace_files(dump_root), page_count=page_count)
 
 
-def rescue_stats_for_unit(unit: dict[str, Any],
+def check_stats_for_unit(unit: dict[str, Any],
                           root: Path | str) -> dict[str, Any] | None:
     """C6 兜底：从 report unit 的 out_dir/review_dir 找 trace 并聚合；找不到返回 None。"""
     base = Path(root)

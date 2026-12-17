@@ -182,7 +182,7 @@ frames → order → dedupe → stitch → crop → page(s)
   深色填边/标题条/播放器底栏；实测 442–738px≈17–29% 长边；乐谱线/符干/小节线只有 2–3px 厚，
   倾斜后同行/同列游程 ≤~121px≈≤4.7% 长边，0.7/1.4/2.0 缩放同比例变化；且谱面可能紧贴帧顶，
   不按“触边”一刀切）。不剥时黑楔在页面左/右缘被小节切分当成内容（多出 ~80px 尾格、
-  首格被并、cell 索引整体错位）。重试产出页即采用并记 `system_stitch_deskew_rescue`
+  首格被并、cell 索引整体错位）。重试产出页即采用并记 `system_stitch_deskew_fallback`
   （message 带逐帧角度与剥离像素数）。无候选/全部超上限/关闭去斜或重试仍无页时保持原
   整帧回退（`system_stitch_fallback`）。正常可拼接输入首轮即有页，不进入救回，输出逐字节
   不变。
@@ -260,7 +260,7 @@ segments → dedupe → stitch → crop → page
   （`kSolidRunMinPageFraction`，`lround(0.10×max(width,height))`，2560×1600 页=256）的水平或
   竖直实心暗游程才抹白并同步 mask，再沿 luma<220 的抗锯齿边外扩 2px），再用
   `rotate_to_level`/`rotate_mask_to_level` 把帧与 mask 转正后重试系统带拼接；至少转了一帧
-  且重试产出页即采用并记 `system_stitch_deskew_rescue`。`min_deskew_deg` 不挡救回，
+  且重试产出页即采用并记 `system_stitch_deskew_fallback`。`min_deskew_deg` 不挡救回，
   `max_deskew_deg` 仍生效；无候选/关闭去斜/全部超上限/重试仍无页时不改变原整帧回退与告警。
   正常可拼接输入不进入该分支，输出不变；救回会改变页尺寸/坐标（几何扰动条件），不做像素
   坐标级 truth 对拍。已知限制：救回发生在 `clean_frame_ui` 之后，m2 方向倾斜时整行
@@ -365,7 +365,7 @@ segments → dedupe → stitch → crop → page
 | `frame_order_ambiguous` | warning；按原顺序 |
 | `stitched_without_overlap` | warning；`stitch_gaps=true` 时按输入顺序直接接上（V review 用） |
 | `system_stitch_failed` | warning；系统带检测失败，回退整帧拼接 |
-| `system_stitch_deskew_rescue` | warning；倾斜 V 帧系统带拼接首轮失败，剥离触边实心暗伪影后逐帧去斜重试成功（message 带帧号/角度/剥离像素数） |
+| `system_stitch_deskew_fallback` | warning；倾斜 V 帧系统带拼接首轮失败，剥离触边实心暗伪影后逐帧去斜重试成功（message 带帧号/角度/剥离像素数） |
 | `row_mode_packed` | 汇总 warning；行模式输出页/行统计（含每页 adaptive cut） |
 | `row_partial_dropped` | warning；帧顶/底切半的行先丢弃，记录来源帧/位置（跨帧上下合并是后续任务） |
 | `row_duplicate_dropped` | warning；同一系统行在多帧重复出现，去重丢弃 |

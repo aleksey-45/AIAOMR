@@ -1,4 +1,4 @@
-"""C6：报告指标契约（note F1/结构门/Abstain/lossy/strict/rescue/warnings/校准/分报/兼容）。"""
+"""C6：报告指标契约（note F1/结构门/Abstain/lossy/strict/checks/warnings/校准/分报/兼容）。"""
 from __future__ import annotations
 
 import json
@@ -210,7 +210,7 @@ def _rich_units() -> list[dict[str, Any]]:
         "write": {"measures": 65, "incomplete_beats": 0, "lossy": False,
                   "lossy_reasons": [], "strict": False},
         "warnings": ["report warning"],
-        "rescue": {"attempts": 10, "hits": 7, "budget_per_page": 4, "pages": 3},
+        "checks": {"attempts": 10, "hits": 7, "budget_per_page": 4, "pages": 3},
         "calibration": {"samples": [
             {"score": 0.95, "correct": True}, {"score": 0.85, "correct": True},
             {"score": 0.15, "correct": False}, {"score": 0.05, "correct": False},
@@ -303,15 +303,15 @@ def test_groups_by_source_domain_split_and_unit(tmp_path: Path) -> None:
     assert "| domain:V_video | 1 |" in text
 
 
-def test_rescue_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None:
+def test_checks_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None:
     report = _report(_rich_units())
     contract = report_c6.derive_c6(report, root=tmp_path)
     kletka = contract["units"]["P/kletka"]
-    rescue = kletka["rescue"]
-    assert rescue["status"] == "available"
-    assert rescue["hits"] == 7 and rescue["attempts"] == 10
-    assert rescue["hit_rate"] == 0.7
-    assert rescue["budget_total"] == 12 and rescue["budget_utilization"] == 10 / 12
+    checks = kletka["checks"]
+    assert checks["status"] == "available"
+    assert checks["hits"] == 7 and checks["attempts"] == 10
+    assert checks["hit_rate"] == 0.7
+    assert checks["budget_total"] == 12 and checks["budget_utilization"] == 10 / 12
     warnings = kletka["warnings_per_page"]
     assert warnings["status"] == "available"
     assert warnings["sources"] == {"report": 1, "purify": 1, "skeleton": 2, "write": 2,
@@ -331,10 +331,10 @@ def test_rescue_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None
     assert abs(by_range[(0.8, 0.9)]["gap"] - 0.15) < 1e-9
     assert by_range[(0.9, 1.0)]["count"] == 1
     assert abs(by_range[(0.9, 1.0)]["gap"] - 0.05) < 1e-9
-    # 分组 rescue / calibration / warnings 复算
+    # 分组 checks / calibration / warnings 复算
     summary = contract["summary"]
-    assert summary["rescue"]["hits"] == 7 and summary["rescue"]["attempts"] == 10
-    assert summary["rescue"]["budget_total"] == 12
+    assert summary["checks"]["hits"] == 7 and summary["checks"]["attempts"] == 10
+    assert summary["checks"]["budget_total"] == 12
     assert abs(summary["calibration"]["ece"] - 0.1) < 1e-9
     assert summary["warnings_per_page"]["warnings"] == 16
     assert summary["warnings_per_page"]["pages"] == 10
@@ -345,9 +345,9 @@ def test_rescue_warnings_calibration_lossy_strict_fields(tmp_path: Path) -> None
     assert hanabi["strict"]["status"] == "fail"
     assert hanabi["structure"]["durations"]["status"] == "fail"
     assert hanabi["structure"]["durations"]["lossy_code_counts"] == {"duration_overflow": 1}
-    # 缺失 calibration/rescue 的单元显式 N/A + reason
+    # 缺失 calibration/checks 的单元显式 N/A + reason
     holdout = contract["units"]["V/da_shi_sui_xiong_kou"]
-    assert holdout["rescue"]["status"] == "N/A" and holdout["rescue"]["reason"]
+    assert holdout["checks"]["status"] == "N/A" and holdout["checks"]["reason"]
     assert holdout["calibration"]["status"] == "N/A" and holdout["calibration"]["reason"]
     text = report_mod.render_markdown(report)
     assert "N/A" in text and "ECE=0.100" in text
@@ -563,7 +563,7 @@ def test_missing_data_is_explicit_na_not_fake_zero(tmp_path: Path) -> None:
     report["summary"] = {"units": 1, "pass": 0, "fail": 0, "pending": 0, "error": 1}
     contract = report_c6.derive_c6(report, root=tmp_path)
     entry = contract["units"]["P/empty"]
-    for name in ("note_f1", "abstain", "lossy", "strict", "rescue", "calibration",
+    for name in ("note_f1", "abstain", "lossy", "strict", "checks", "calibration",
                  "warnings_per_page"):
         assert entry[name]["status"] == "N/A", name
         assert entry[name].get("reason"), name
@@ -583,7 +583,7 @@ def test_missing_data_is_explicit_na_not_fake_zero(tmp_path: Path) -> None:
     assert summary["strict"]["rate"] is None
     assert summary["tie"]["retention"] is None
     assert summary["warnings_per_page"]["per_page"] is None
-    assert summary["rescue"]["status"] == "N/A"
+    assert summary["checks"]["status"] == "N/A"
     assert summary["calibration"]["status"] == "N/A"
     assert contract["verdict"]["gate_summary"]["error"] == 1
     text = report_mod.render_markdown(report)

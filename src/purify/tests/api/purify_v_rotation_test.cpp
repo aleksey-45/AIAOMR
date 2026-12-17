@@ -201,7 +201,7 @@ TEST_CASE("purify API: V ±2° 倾斜帧经去斜救回系统带拼接并产出 
         const purify::PurifiedSet& set = result.value();
 
         // 首轮系统带拼接因倾斜失败，去斜救回后成功：专用 warning 在，整帧回退/缺行不在。
-        CHECK(has_warning(set.report, "system_stitch_deskew_rescue"));
+        CHECK(has_warning(set.report, "system_stitch_deskew_fallback"));
         CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
         CHECK_FALSE(has_warning(set.report, "systems_not_found"));
 
@@ -234,7 +234,7 @@ TEST_CASE("purify API: V 未旋转基线不触发去斜救回，页数/系统数
     REQUIRE(result.ok());
     const purify::PurifiedSet& set = result.value();
 
-    CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_rescue"));
+    CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_fallback"));
     CHECK_FALSE(has_warning(set.report, "system_stitch_fallback"));
     REQUIRE(set.pages.size() == kFrameCount);
     std::vector<int> counts;
@@ -272,8 +272,8 @@ TEST_CASE("purify API: V 倾斜救回仍受 enable_deskew/max_deskew_deg 约束�
         const auto result = purify::purify(frames, profile, options);
         REQUIRE(result.ok());
         const purify::PurifiedSet& set = result.value();
-        // 救回不绕过开关/上限：不记录 rescue，保留原整帧回退 warning。
-        CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_rescue"));
+        // 回退不绕过开关/上限：不记录 fallback warning，保留原整帧回退 warning。
+        CHECK_FALSE(has_warning(set.report, "system_stitch_deskew_fallback"));
         CHECK(has_warning(set.report, "system_stitch_fallback"));
         CHECK_FALSE(set.pages.empty());
     }

@@ -29,14 +29,22 @@
   首轮每页预算 `not_declared`；详见 calibration README §9 与 `pilot_summary.md` §5.2。
 - **B6-2 规则净删与预算声明（2026-12-16）**：trace 顶层新增
   `rule_budgets:[{rule_id,budget_per_page,budget_source,enforced}]`，只声明保留的 8 条
-  rescue/override（`enforced=false`，observed_max 监控阈值，不改判定）；净删/合并 10 条
-  （`head.rescue.solid_wzncc`、`head.rescue.hollow_aspect`、`head.rescue.hollow_wzncc`、
-  `head.rescue.hollow_geometry_fallback`、`rest.rescue.template_wzncc` 及 5 条零触发
-  rest override trace；helper 真删，行为 guard 保留）。`ablation.py` 读取 `rule_budgets`
-  后 `budget_status=declared`、`budget.enforced=false`、逐规则带 `budget_per_page/
-  budget_source/enforced/budget_total_observed`；旧/无声明 trace 仍 `not_declared`。
-  C6 `rescue.budget_status` 同口径（declared/partial/not_declared）。详见
+  具名检查/placement/模板规则（`enforced=false`，observed_max 监控阈值，不改判定）；净删/合并
+  10 条（旧名见 `docs/spec/measure_spec.md` §4.2 历史段；helper 真删，行为 guard 保留）。
+  `ablation.py` 读取 `rule_budgets` 后 `budget_status=declared`、`budget.enforced=false`、
+  逐规则带 `budget_per_page/budget_source/enforced/budget_total_observed`；旧/无声明 trace
+  仍 `not_declared`。C6 `checks.budget_status` 同口径（declared/partial/not_declared）。详见
   `docs/spec/measure_spec.md` §4.2 与 B6-2 报告。
+- **DE-RESCUE（2026-12-17）**：RESCUE-1 的内部消融开关（`AIAOMR_RESCUE_ABLATION`）、
+  `src/measure/internal/rescue_ablation.hpp`、`test_rescue_ablation.cpp`、
+  `protocols/rescue_ablation.py` 与 `common.run_cli_measure(env_extra=...)` 已删除；协议
+  trace 改为 `schema_version=2`、`check_kind`（原 `rescue_kind`）、6 条 rule_id 改名
+  `head.check.*` / `head.placement.offstaff_tolerance` / `rest.check.tab_unavailable` /
+  `rest.template.extra_hook_gate`。`ablation.py` 的 rule kind 按 `.check.`→check、
+  `.placement.`→placement、`.template.`→template 分类；per-page 计数为
+  `check_*/placement_*/template_*`；`extended_markers_observed` 等取代旧救援命名。
+  历史 `ablation.json` / `ablation_b6.json` 保留旧字段/旧 rule_id 仅作存档；用新 exe 重跑
+  baseline 后才会产出新 schema 的 trace。
 - **全量扰动续跑（after rotation/A6，2026-12-16）**：当前 exe（`d0f91591…`，HEAD 88e512e 构建）
   完成 **109/109 records**（old_man/hanabi/kletka/night 各 20 条件、staff_gallery 9 个几何保持
   条件、da_shi holdout 20 条件），结果 `perturbation_full.json`；`pilot_summary.md` 追加 §7；
@@ -132,10 +140,10 @@
 | `perturb.py` | 逐 (unit, condition) 生成输入 → 跑 CLI → 评分 → 记录；`--resume`；`--staff-units/--holdout-units` 可显式为空（分阶段补跑）；baseline 条件与 `baseline.json` 对拍 |
 | `sensitivity.py` | `[measure]` 10 个门槛 × {0.90,0.95,1.00,1.05,1.10} 的 baseline/扰动曲面；关键算法阈值只做 ±% 数值清单（不测决策影响） |
 | `loo.py` | TAB/staff/audit 逐曲微平均 LOO 与贡献；门槛乘数逐曲最优 vs 全局最优 vs LOO 选择（baseline + 扰动）；扰动稳健性 LOO |
-| `ablation.py` | 探测 dump 中 trace/rule_id/rescue 标记；解析 B6 `head/rest_decision_trace.json`（cells[].decision_trace[] + 顶层 rule_budgets，page 回填）与通用/规则表/显式 `--trace`；按 rule_id/单元/页聚合 attempts/hits/passed/accepted/score/阈值/原因/预算；无 truth 标签时 accept→reject TP/FP/FN 明确 not_computed；有 rule_budgets → budget_status=declared（observed_max，enforced=false），无声明标 not_declared；旧 dump → unavailable |
+| `ablation.py` | 探测 dump 中 trace/rule_id/扩展判定标记；解析 B6 `head/rest_decision_trace.json`（schema 2，cells[].decision_trace[] + 顶层 rule_budgets，page 回填）与通用/规则表/显式 `--trace`；按 rule_id/单元/页聚合 attempts/hits/passed/accepted/score/阈值/原因/预算；rule kind 按 `.check.`/`.placement.`/`.template.` 前缀（check/placement/template）；无 truth 标签时禁用具名检查后的 accept→reject TP/FP/FN 明确 not_computed；有 rule_budgets → budget_status=declared（observed_max，enforced=false），无声明标 not_declared；旧 dump → unavailable |
 | `report.py` | 纯函数渲染 `pilot_summary.md`；有 `perturbation_full.json` 时追加 §7（覆盖/F1 均值最差/旋转核对/staff/holdout/失败清单） |
 | `pilot.py` | 一键编排 + `manifest.json`（命令、seed、exe sha、输入/输出 sha、退出码、耗时） |
-| `tests/test_protocols.py` | 24 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、B6-2 rule_budgets 声明口径、空 staff/holdout 参数、强制 stub 回放命令、变换确定性/方向/原图不变、报告骨架/B6/§7 全量渲染 |
+| `tests/test_protocols.py` | 30 个自测：门槛边界、LOO/最优选择数学、零门槛不变性、trace 聚合、B6 trace/page 回填/hit 口径、B6-2 rule_budgets 声明口径、空 staff/holdout 参数、强制 stub 回放命令、变换确定性/方向/原图不变、报告骨架/B6/§7 全量渲染 |
 
 ## 固定条件（`transform.py::CONDITIONS`）
 
@@ -166,7 +174,7 @@
   在 k 下通过；global optimum 最大化通过单元数/通过率；逐曲最优 = 该曲通过的 k 中最近 1.0；
   LOO 在其余曲上选 k 再作用于留出曲。零门槛（fabrication=0 等）乘 k 仍为 0，标 invariant。
 - 门槛敏感性只改**内存中的评估乘数**，`assessment/thresholds.toml` 未被写入。
-- 算法关键阈值（head/rest rescue 等 11 个）只从源码只读列出 ±5%/±10% 数值；决策影响未测
+- 算法关键阈值（head 具名检查等 7 个）只从源码只读列出 ±5%/±10% 数值；决策影响未测
   （dump 无候选级 score/decision、task-46 禁止改生产代码/重建）→ `not_measured`，不声称尖峰/平台。
 
 ## 已知边界 / 未执行（pilot）
@@ -183,7 +191,7 @@
   `ordered_sequence`（A1 后页序拼接），harness raw row 只有 1/15 命中（recall 0.067），
   已在 `baseline.json.truth_assessment` 标 `comparable=false`，**不作准确率**。holdout 仅作
   audit 残差与扰动观测；C1 新增 GP5 holdout 尚缺。
-- **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind` → `ablation.json`
+- **消融**：before（旧 exe）dump 无 `decision_trace`/`rule_id`/`rescue_kind`（历史名）→ `ablation.json`
   `unavailable`，仅 da_shi 38 个 `notehead_score` 标记；B6 续跑（新 exe，4 dev 单元）后
   `ablation_b6.json` 已聚合 8 个 rule_id / 7346 attempts / 158 hits 与逐页观测。
   `accept→reject` 的 TP/FP/FN 仍不可得（trace 无逐候选 truth 标签）；B6 首轮每页预算
@@ -199,6 +207,9 @@
 1. B6 trace 已接入：`ablation.py` 自动发现 `staff/head_decision_trace.json` 与
    `measure/rest_decision_trace.json`（cells[].decision_trace[]；page=-1 用
    `skeleton.measures[].page` 回填），也支持通用 `decision_trace.json`/规则表与显式 `--trace`。
+   DE-RESCUE 后为 schema 2：`check_kind`（原 `rescue_kind`）、6 条保留 rule_id 按
+   `head.check.*`/`head.placement.*`/`rest.check.*`/`rest.template.*`；历史 before dump
+   （schema 1）不再兼容，仅作存档。
    B6-2 起 trace 顶层 `rule_budgets` 声明保留规则预算（`budget_per_page/budget_source/
    enforced`）；`ablation.py` 读取后设置 `budget_status/declared` 与规则级
    `budget_total_observed`。预算为 observed_max 监控阈值，非判定门；旧 trace 无该键时

@@ -350,8 +350,8 @@ C6 指标契约与报告模板（schema v2）：
   `write.strict=true` 才是实际运行；通过率=pass/可评单元）；`warnings_per_page`（
   `report.warnings` + `purify.warnings`（或 `purify.done.warnings`）+ `skeleton.done.warnings`
   + `write.done.warnings` + `audit_warnings` 的结构化计数之和 / pages；缺来源列
-  `missing_sources`，缺 pages → N/A）；`rescue`（可选结构化输入
-  `unit.rescue={attempts,hits,budget_per_page,pages[,budget_total,by_rule]}`；命中率
+  `missing_sources`，缺 pages → N/A）；`checks`（可选结构化输入
+  `unit.checks={attempts,hits,budget_per_page,pages[,budget_total,by_rule]}`；命中率
   `hits/attempts`；B6-2 起从 `staff/head_decision_trace.json` +
   `measure/rest_decision_trace.json` 的 trace 聚合：顶层 `rule_budgets` 为保留规则声明
   `budget_per_page`（observed_max 监控阈值）、`budget_source`、`enforced=false`；全部观测
@@ -359,8 +359,9 @@ C6 指标契约与报告模板（schema v2）：
   `budget_total=budget_per_page*pages`、`budget_utilization=attempts/budget_total`），部分
   声明=partial，无声明/旧 trace=not_declared（不编造预算）；`by_rule` 逐条带
   `budget_per_page/budget_source/enforced/observed_max_attempts_per_page`；缺 → N/A，
-  不按 warning 文本猜）；B1（head/rest 决策表）后 trace 字段/schema/字节与 rule_id 不变，
-  guard/gate 行只进内部 Decision（不写 trace），C6 `rescue`/ablation 口径与预算无需变更；
+  不按 warning 文本猜）；B1（head/rest 决策表）后 guard/gate 行只进内部 Decision（不写 trace）；
+  DE-RESCUE 后 trace 为 `schema_version=2` + `check_kind` + 新 rule_id，C6 字段名 `checks`，
+  预算数值/口径不变；
   `calibration`（可选结构化输入
   `unit.calibration.samples=[{score∈[0,1],correct:bool}]`；10 个等宽分箱
   `[0,0.1)…[0.9,1.0]` 统计 count/mean_score/accuracy/gap，`ECE=Σ(n/N)|acc-mean_score|`；
@@ -403,7 +404,7 @@ C6 指标契约与报告模板（schema v2）：
   domain/split/all）；markdown 末尾注明 harness 仅覆盖 audit/stitch 子指标，不代表
   gate/lossy/strict 全过。
 - 测试：`python/aiaomr_assess/tests/test_report_c6.py` 覆盖旧 v1 可读/迁移、night_dancer
-  0/6→6/6、formal/gate/lossy/strict 同框、来源/域/split/单元分组、rescue/warnings/校准、
+  0/6→6/6、formal/gate/lossy/strict 同框、来源/域/split/单元分组、checks/warnings/校准、
   结构 artifact 与 N/A、harness source/unit 聚合。
 
 ### 3.5 重新冻结 expected
@@ -913,7 +914,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
     （不编造、不静默丢；行变化由快照检出）。
   - constexpr：7 个 src 生产层（排除 tests 与生成模板）+ `include/aiaomr/*/api.hpp` 的非
     `//` 注释行共 284 条声明 / 269 唯一名；登记阈值候选 200 条（193 名；含 `int kX[]{...}`
-    整型数组字面量 `kGeometryThresholds`/`kRescueSkewThresholds`，`default` 记数组）；按显式名字表豁免
+    整型数组字面量 `kGeometryThresholds`/`kFallbackSkewThresholds`，`default` 记数组）；按显式名字表豁免
     84 条（格式/几何不变量 36、运行限制 44、哨兵/数值保护 4），未分类 0；另有 76 行非数值
     constexpr（`const char*` rule_id、`std::array`/`string_view` 等）不在数值口径内、未登记。
   - 样本引用：同范围 136 行（src 119 + api 17；含样本名 40 行 = src 33 + api 7）；保守映射
@@ -926,7 +927,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
   **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
 - 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
-  9 键）；B6 trace 已接入 C6/ablation，B6-2 已声明保留规则的 rescue/override 观测预算
+  9 键）；B6 trace 已接入 C6/ablation，B6-2 已声明具名检查规则的观测预算
   （observed_max、enforced=false；见 §3.4 与 `measure_spec.md` §4.2），C3 分布标定与
   C4 measured/provenance 仍待补；B6-2 改动 measure 源码/删除 constexpr 后 registry 需
   `python tools/calibration_registry.py --build` 重建（未重建前 `check_calibration_registry.py`
@@ -1016,7 +1017,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   audit 记录）。即迁移在网格上行为等价；相对阈值的边界由新增单测锁定（旧代码下红：border 640 页
   0≠期望、spacing 49>33、rest 2px 残条被并入）。purify 122 cases、measure 148 cases 全过（probe）。
 
-## RESCUE-1 rescue/override 消融与 keep/fold/delete（2026-12-16）
+## RESCUE-1 rescue/override 消融与 keep/fold/delete（2026-12-16，历史；开关与名称已由 DE-RESCUE 移除）
 
 - 目的：回答“8 条保留 rescue/override + 未 trace guard 能否删/合并”；先做 disable-all 与逐条
   消融，再只对无独立贡献/可被主判定覆盖的项 delete/fold，**不改阈值、不牺牲准确率、不改默认
@@ -1079,6 +1080,68 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 未做/风险：C1 真 GP5 holdout 仍缺（C3/3 holdout 仅现有最小 truth）；C4 registry 需因删除
   `kOffStaffInteriorInkMin`/行号变化重跑 `--build`（本任务未碰 `tools/calibration*`）；5 个 guard
   在矩阵 0 触发不等于永不触发；矩阵 C3 只跑 12 代表 + 4 条关键规则，未重跑 109 全量扰动。
+
+## DE-RESCUE：删除消融开关，清理 measure 的 rescue/override 概念（2026-12-17）
+
+- **为什么删开关**：`AIAOMR_RESCUE_ABLATION` 是 RESCUE-1 的一次性内部实验开关（只由 env 注入；
+  非 CLI/配置/产品功能），只服务 disable-all 与逐条消融；证据已产出（上节），6 条保留规则均有
+  真实命中，不能为净行数删除。开关已无消费者，继续留在生产只会增加分支/环境变量/“救援”概念
+  漂移，因此**从生产、测试、协议彻底删除**（不保留 131 行实验机制）。
+- **删除**：`src/measure/internal/rescue_ablation.hpp`、`test_rescue_ablation.cpp`、
+  `tools/assessment/protocols/rescue_ablation.py`；全部 `disabled_by_token`/
+  `ablation_disabled` 分支；`common.run_cli_measure(env_extra=...)`、`_cli_env` 对
+  `AIAOMR_RESCUE_ABLATION` 的剥离与 `env_extra` 返回字段（恢复 RESCUE-1 前形态）；协议
+  `rescue_ablation` 测试 3 条。历史 `ablation*.json`/`pilot_summary.md`/plan 附录 AD 不改。
+- **rule_id 映射**（判定逻辑/阈值/顺序不变）：`head.rescue.solid_interior`→
+  `head.check.solid_interior`；`head.rescue.hollow_coverage_narrow`→
+  `head.check.hollow_coverage_narrow`；`head.rescue.whole_note_geometry`→
+  `head.check.whole_note_geometry`；`head.override.offstaff_tolerance`→
+  `head.placement.offstaff_tolerance`；`rest.override.tab_unavailable`→
+  `rest.check.tab_unavailable`；`rest.template.extra_hook_gate` 不变。
+- **内部命名**：`HeadRescueState`→`HeadCheckState`、`head_rescue_state`→`head_check_state`、
+  `solid_rescue`→`solid_extended`、`hollow_rescue`→`hollow_extended`、`rescued`→`extended`、
+  `override_passed`→`placement_passed`、`override_check`→`placement_check`、
+  `rescue_kind`→`check_kind`；constexpr `kHollowCoverageRescueMin`→`kHollowCoverageCheckMin`、
+  `kSolidRescueNccMin`→`kSolidCheckNccMin`、`kHollowGeometryRescueNccMin`→
+  `kHollowGeometryCheckNccMin`、`kHollowRescueMin/MaxMeasuredAspect`→
+  `kHollowCheckMin/MaxMeasuredAspect`、`kSolidRescueRingWhiteMin`→`kSolidCheckRingWhiteMin`、
+  `kSolidRescueRingHorizontalWhiteMin`→`kSolidCheckRingHorizontalWhiteMin`、
+  `kHollowLargeRescueCentroidOffsetMax`→`kHollowLargeCheckCentroidOffsetMax`；reason
+  `raw_and_interior_rescue_passed`→`raw_and_interior_check_passed`、
+  `raw_below_interior_rescue_floor`→`raw_below_interior_check_floor`、
+  `narrow_coverage_rescue_passed`→`narrow_coverage_check_passed`、
+  `coverage_below_rescue_min`→`coverage_below_check_min`。
+- **trace 变化（仅此）**：`schema_version 1→2`；`rescue_kind`→`check_kind`；`rule_id` 按上表；
+  `reason` 按上表；`check_kind` 值 `override_tab_unavailable`→`tab_abstain`；`rule` 文本不变；
+  `score/threshold/passed/accepted/cell/page/box/evidence` 与行顺序不变；`rule_budgets`
+  数值/顺序不变（仅 rule_id 改名）。`staff/rests/measure/audit/GP5` 与 before 逐字节相同。
+- **Python 读取/报告**：`measure_trace.py`（`rescue_entries`→`check_entries`、
+  `rescue_stats_for_unit`→`check_stats_for_unit`、`rescue_kind`→`check_kind`、schema 2；
+  无旧字段兼容 shim）；`measure_eval.py`/`harness_audit.py` 的 `rescue` 键→`checks`；
+  `report_c6.py` 的 `rescue` 段→`checks`（`metric_contract.definitions`、markdown 表头/
+  `checks.by_page` 同步）；数值口径不变，历史 trace/JSON 存档。
+- **协议**：`ablation.py` 读 schema 2/`check_kind` 与 `.check.`/`.placement.`/`.template.` 前缀
+  （kind=check/placement/template；per-page `check_*/placement_*/template_*`；`extended_*`
+  替代原 rescue 标记命名）；`report.py` §5 同步；`sensitivity.py` 清单改新 constexpr 名并删除
+  已不存在的旧名；`tools/tests/test_calibration_registry.py` 的 constexpr 名同步。
+  `tools/calibration*` 未碰，由 root `--build` 重建（registry/manifest/`docs/spec/
+  calibration_registry.md` 的 constexpr rule_id/行号/证据映射需迁移）。
+- **purify 机械改名**：`kRescueSkewThresholds`→`kFallbackSkewThresholds`、warning
+  `system_stitch_deskew_rescue`→`system_stitch_deskew_fallback`（同步 purify test/
+  `purify_spec.md`）；行为不变，使用该 warning 的 `purify/report.json` 中 code 字符串会变
+  （历史 before 证据仍为旧名）。
+- **验证（DE-RESCUE，root 构建前）**：`cl /Zs` 13 个 measure TU（staff/head/{decision,candidate,
+  scan}.cpp、symbols/heads.cpp、rest/{rests,rest_template}.cpp、evidence/{staff,rest}_dump.cpp
+  及 5 个单测 TU，含改名后的 `test_head_scan_checks.cpp`）+ 3 个 purify TU 全过；
+  `check_format`、`check_layers`（default+strict）、`check_config_defaults`、`check_spec_counts`、
+  `check_px_thresholds --strict`、`git diff --check` 全过；pytest `python/aiaomr_assess/tests`
+  **322 passed/5 skipped**、`tools/assessment/protocols/tests` **30 passed**；`tools/tests`
+  140 passed / 5 failed，失败全部在 `test_calibration_registry.py`（api.hpp 行号/constexpr
+  改名导致的 registry drift；本任务不碰 `tools/calibration*`，由 root `--build` 重建后复核）。
+  **未做/待 root**：C++ 构建与 measure/purify 测试、baseline5+C3 12 的 staff/rests/measure/
+  audit/GP5 逐字节对比（trace 预期只变 schema/ID/字段/reason）、purify warning 改名对
+  purify/report.json 的 before/after 记录。**生产净行数**（`src+include` 非测试）
+  **+161/−348 = −187**（其中删 `rescue_ablation.hpp` −131；其余去分支/改名 −56）。
 
 ## 7. C1 holdout 与多尺度网格（CAL-1，2026-12-17）
 

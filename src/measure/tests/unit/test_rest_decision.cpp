@@ -227,7 +227,7 @@ TEST_CASE("B1 rest decision: 整小节休止居中/独一/回退", "[measure][st
     }
 }
 
-TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源，旧删规则不再出现",
+TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源",
           "[measure][staff][rest][decision][trace]") {
     std::vector<std::string> rule_ids;
     for (const rest::RestRuleRow& row : rest::kRestRuleRows) {
@@ -243,14 +243,8 @@ TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源，旧删规�
     std::sort(budgeted.begin(), budgeted.end());
     CHECK(rule_ids == budgeted);
     REQUIRE(rule_ids.size() == 2);
-    CHECK(contains(rule_ids, "rest.override.tab_unavailable"));
+    CHECK(contains(rule_ids, "rest.check.tab_unavailable"));
     CHECK(contains(rule_ids, "rest.template.extra_hook_gate"));
-    for (const char* removed :
-         {"rest.rescue.template_wzncc", "rest.template.multi_suppressed", "rest.template.replace",
-          "rest.template.blocked", "rest.override.multi_rest_gate_skipped",
-          "rest.override.full_bar_fallback"}) {
-        CHECK_FALSE(contains(rule_ids, removed));
-    }
 
     SECTION("extra_hook_gate trace 元数据/字段与旧 trace 一致") {
         const common::Rect box{11, 22, 13, 14};
@@ -262,7 +256,7 @@ TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源，旧删规�
         CHECK(t.scope == "rest");
         CHECK(t.target == "rest.multi_hook");
         CHECK(t.evidence == "shape_score_hook_gate");
-        CHECK(t.rescue_kind == "hook_gate");
+        CHECK(t.check_kind == "hook_gate");
         CHECK(t.score == Catch::Approx(0.8125));
         CHECK(t.threshold == Catch::Approx(0.80));
         CHECK(t.passed);
@@ -276,15 +270,15 @@ TEST_CASE("B1 rest decision: 保留 trace 规则与 B6 预算同源，旧删规�
         CHECK(t.box->width == 13);
         CHECK(t.box->height == 14);
     }
-    SECTION("TAB 不可用 override 仅 tab_available=false 时产出，accepted 按是否有休止") {
+    SECTION("TAB 不可用检查仅 tab_available=false 时产出，accepted 按是否有休止") {
         CHECK_FALSE(rest::evaluate_tab_unavailable(true, 0, 3).has_value());
         const auto with_rest = rest::evaluate_tab_unavailable(false, 2, 3);
         REQUIRE(with_rest.has_value());
-        CHECK(with_rest->rule_id == "rest.override.tab_unavailable");
+        CHECK(with_rest->rule_id == "rest.check.tab_unavailable");
         CHECK(with_rest->scope == "rest");
         CHECK(with_rest->target == "rest.glyph");
         CHECK(with_rest->evidence == "tab_abstain");
-        CHECK(with_rest->rescue_kind == "override_tab_unavailable");
+        CHECK(with_rest->check_kind == "tab_abstain");
         CHECK(with_rest->score == Catch::Approx(0.0));
         CHECK(with_rest->threshold == Catch::Approx(0.0));
         CHECK(with_rest->passed);

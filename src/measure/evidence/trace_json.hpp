@@ -1,9 +1,9 @@
 #pragma once
 
 // B6：decision trace 序列化（只观测）。独立写 <dir>/head_decision_trace.json 与
-// <dir>/rest_decision_trace.json（schema_version=1），不改 staff.json / rests.json 的字段与字节。
-// B6-2：顶层 rule_budgets 声明每条保留 rescue/override 的观测预算（只监控、enforced=false）；
-// 不改默认判定。只允许 measure 层内 include。
+// <dir>/rest_decision_trace.json（schema_version=2），不改 staff.json / rests.json 的字段与字节。
+// B6-2：顶层 rule_budgets 声明 6 条具名检查/placement/模板规则的观测预算（只监控、
+// enforced=false）；不改默认判定。只允许 measure 层内 include。
 
 #include <cstddef>
 #include <string>
@@ -16,11 +16,10 @@
 
 namespace aiaomr::measure::detail {
 
-// B6-2/RESCUE-1：保留规则的观测预算（不是判定门）。budget_per_page 取 canonical trace 证据
+// B6-2：保留规则的观测预算（不是判定门）。budget_per_page 取 canonical trace 证据
 // （dev4 + holdout4 + wave14 当前 exe + perturb109）中每页 attempts 的 observed_max；
 // enforced=false 表示只观测、不截断、不改 accept/reject。无结构上界时用 observed_max，
-// 不用手调常数或样本特判；收紧留给后续 C3/B1。RESCUE-1 删除 solid_offstaff、折叠
-// hollow_gate 后 head 预算 6→4 条；其余条目数值/顺序不变。
+// 不用手调常数或样本特判；收紧留给后续 C3/B1。head 预算 4 条、rest 2 条，数值/顺序不变。
 struct RuleBudgetDeclaration {
     const char* scope;
     const char* rule_id;
@@ -30,15 +29,15 @@ struct RuleBudgetDeclaration {
 };
 
 inline constexpr RuleBudgetDeclaration kRuleBudgetDeclarations[] = {
-    {"head", "head.override.offstaff_tolerance", 679,
+    {"head", "head.placement.offstaff_tolerance", 679,
      "observed_max(dev4+holdout4+wave14+perturb109)", false},
-    {"head", "head.rescue.hollow_coverage_narrow", 55,
+    {"head", "head.check.hollow_coverage_narrow", 55,
      "observed_max(dev4+holdout4+wave14+perturb109)", false},
-    {"head", "head.rescue.solid_interior", 24326, "observed_max(dev4+holdout4+wave14+perturb109)",
+    {"head", "head.check.solid_interior", 24326, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
-    {"head", "head.rescue.whole_note_geometry", 19, "observed_max(dev4+holdout4+wave14+perturb109)",
+    {"head", "head.check.whole_note_geometry", 19, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
-    {"rest", "rest.override.tab_unavailable", 1, "observed_max(dev4+holdout4+wave14+perturb109)",
+    {"rest", "rest.check.tab_unavailable", 1, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
     {"rest", "rest.template.extra_hook_gate", 342, "observed_max(dev4+holdout4+wave14+perturb109)",
      false},
@@ -59,7 +58,7 @@ inline common::Json rule_budgets_json(std::string_view scope) {
     return budgets;
 }
 
-// 单条 trace 字段固定：rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/
+// 单条 trace 字段固定：rule_id/rule/scope/target/evidence/check_kind/score/threshold/
 // passed/accepted/reason/cell/page；按候选框（[x,y,w,h]，裁片像素）写入 box（无则省略）。
 inline common::Json decision_trace_entry_json(const DecisionTrace& trace) {
     common::Json node;
@@ -68,7 +67,7 @@ inline common::Json decision_trace_entry_json(const DecisionTrace& trace) {
     node["scope"] = trace.scope;
     node["target"] = trace.target;
     node["evidence"] = trace.evidence;
-    node["rescue_kind"] = trace.rescue_kind;
+    node["check_kind"] = trace.check_kind;
     node["score"] = common::json_number(trace.score);
     node["threshold"] = common::json_number(trace.threshold);
     node["passed"] = trace.passed;
@@ -102,7 +101,7 @@ decision_trace_file_json(std::string_view scope, const std::vector<int>& indexes
         ++cell_count;
     }
     common::Json file;
-    file["schema_version"] = 1;
+    file["schema_version"] = 2;
     file["layer"] = "measure";
     file["scope"] = std::string(scope);
     file["summary"] = common::Json{{"cells", cell_count}, {"trace_entries", entries}};

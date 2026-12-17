@@ -12,7 +12,7 @@ recognition → purify → skeleton → measure → writers
 
 每层一个目录、只暴露 public API；`cli/` 只编排；`common/` 只放值类型/基础工具。本期以 TAB 读谱为主，staff 子阶段读五线谱符号；AI 审核默认关闭；GP5 由 native C++ 子集编码器写出，PyGuitarPro 只作 dev oracle。
 
-必读：[outline.md](docs/architecture/outline.md)（架构权威）→ [module_contracts.md](docs/architecture/module_contracts.md)（二级模块/内部契约）→ [threshold_policy.md](docs/architecture/threshold_policy.md)（**阈值/px/救援/校准强制纪律**）→ [计划与附录](docs/plan/20261214_architecture_algorithm_plan.md) → [build.md](docs/build.md)、[coding_style.md](docs/architecture/coding_style.md)、`docs/spec/*_spec.md`。
+必读：[outline.md](docs/architecture/outline.md)（架构权威）→ [module_contracts.md](docs/architecture/module_contracts.md)（二级模块/内部契约）→ [threshold_policy.md](docs/architecture/threshold_policy.md)（**阈值/px/例外/校准强制纪律**）→ [计划与附录](docs/plan/20261214_architecture_algorithm_plan.md) → [build.md](docs/build.md)、[coding_style.md](docs/architecture/coding_style.md)、`docs/spec/*_spec.md`。
 
 当前默认：purify `detect_systems` 默认开，skeleton 只消费 purify systems；legacy `find_systems`/`lines` 已删，无 `--no-detect-systems`（回滚 revert `4e56ae9`+`a88d9b8`）。`writers` 用 `write_score`；measure reader 只收 `MeasureInput`；head/rest 走单一 decision table；P/V/S 类画像在 purify，CLI 只传 class hint。不要按旧文档/旧记忆写接口。
 
@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；`rotate_m2deg` 仍残（~.5155，raw-deskew-before-clean 未做）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`RESCUE-1`/`CAL-1` 已完成；下一步 V m2/测试压缩/真实 holdout 采集；多尺度 core 66 格已跑（8 gate fail 未修）。
+- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`DE-RESCUE`/`CAL-1` 已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；下一步 V m2/测试压缩/真实 holdout 采集；多尺度 core 66 格已跑（8 gate fail 未修）。
 
 ### 1.3 文档与工具
 
@@ -70,13 +70,13 @@ recognition → purify → skeleton → measure → writers
 
 架构/接口冲突、语料/truth 缺失、需真实 key、或需改 outline/survey/纪律时，停下报告。
 
-### 2.6 阈值/px/救援/校准纪律（强制）
+### 2.6 阈值/px/例外/校准纪律（强制）
 
 完整规则见 [threshold_policy.md](docs/architecture/threshold_policy.md)。摘要：
 
 - **决策阈值禁用绝对 px/luma/chroma**：用 `deg`、页宽高比例、线距/系统高度、模板尺度、噪声底、相对对比；`px` 只限坐标/索引/连通性/插值/抗锯齿等机械量，命名 `*Px` 并注释为什么不参与判定；存量只减不增。
 - **禁止从当前失败样本取中值/常数**（如 `250px`）；新阈值须有尺度无关推导或 C4 `measured` 分布；C3 只作回归，C1 holdout 独立；补 scale/DPI/noise/contrast/rotate 网格。
-- **不新增散落 rescue/override**：进单一 decision table，带 `rule_id`/独立证据/预算/命中；零贡献合并删除；删有命中规则前先 disable-all 消融+替代+holdout；不为净删降低准确率。
+- **不新增散落例外检查/覆盖式判定**：进单一 decision table，带 `rule_id`/独立证据/预算/命中；零贡献合并删除；删有命中规则前先 disable-all 消融+替代+holdout；不为净删降低准确率。
 - **C4**：`unit`+`measured`/推导+owner+selection_method；`--strict-evidence` 为准入门；inventory 不得冒充 calibration。
 - **任务/报告必须列**：每个新增/修改阈值的 rule_id/值/单位/推导或分布/C4 状态/px 例外；验证覆盖与未验证项；生产净行数（`src+include` 非测试，`git diff --stat`）。
 

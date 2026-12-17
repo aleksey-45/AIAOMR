@@ -37,7 +37,7 @@ std::string label_of(const StaffRest& rest) {
     return label;
 }
 
-// B6：rest rescue/override trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
+// B6：rest 检查/模板 trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
 // B6-2：顶层 rule_budgets 声明保留规则的观测预算（enforced=false）。
 common::Json rest_trace_json(const MeasureResult& result) {
     std::vector<const RestData*> ordered;

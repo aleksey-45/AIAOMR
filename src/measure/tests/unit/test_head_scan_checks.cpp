@@ -1,6 +1,6 @@
-// 符头救援回归：实心符头与符尾/连音弧粘连时模板 NCC 掉到 0.72 以下、全音符环 NCC 只有
+// 符头扩展检查回归：实心符头与符尾/连音弧粘连时模板 NCC 掉到 0.72 以下、全音符环 NCC 只有
 // 0.45 左右，旧实现会整行/整格漏掉（da_shi V 行模式页 cell18/96/25/52/53）。这里用合成
-// 五线带回归“粘连实心头仍能检出、全音符环仍能检出”，并守住休止钩不会被误救成符头。
+// 五线带回归“粘连实心头仍能检出、全音符环仍能检出”，并守住休止钩不会被误判成符头。
 #include "catch_amalgamated.hpp"
 
 #include <algorithm>
@@ -106,7 +106,7 @@ bool has_head_near(const measure::StaffSymbols& symbols, double cx, double cy,
 
 } // namespace
 
-TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[measure][staff][rescue]") {
+TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[measure][staff][checks]") {
     common::Image image = blank_image();
     draw_staff(image);
     const double cx = 70.0;
@@ -130,12 +130,10 @@ TEST_CASE("head scan: 粘连符尾/连音弧的实心符头仍能检出", "[meas
         measure::read_staff_symbols(make_crop(std::move(image)), measure::StaffSymbolOptions{});
     REQUIRE(read);
     CHECK(has_head_near(read.value(), cx, cy));
-    // B6-2：已净删的 head rescue rule_id 不再出现在实际 trace 中（只保留有独立保留贡献者）。
+    // 实心候选的 trace 只可能来自保留的具名检查/placement 规则。
     for (const measure::DecisionTrace& trace : read.value().decision_trace) {
-        CHECK(trace.rule_id != "head.rescue.solid_wzncc");
-        CHECK(trace.rule_id != "head.rescue.hollow_aspect");
-        CHECK(trace.rule_id != "head.rescue.hollow_wzncc");
-        CHECK(trace.rule_id != "head.rescue.hollow_geometry_fallback");
+        CHECK((trace.rule_id.rfind("head.check.", 0) == 0 ||
+               trace.rule_id == "head.placement.offstaff_tolerance"));
     }
 }
 
@@ -204,7 +202,7 @@ TEST_CASE("head scan: 谱线外（上方延伸音）实心符头仍能检出", "
     CHECK(has_head_near(read.value(), cx, cy));
 }
 
-TEST_CASE("head scan: 16 分休止钩形不被实心救援误判成符头", "[measure][staff][rescue]") {
+TEST_CASE("head scan: 16 分休止钩形不被实心扩展检查误判成符头", "[measure][staff][checks]") {
     common::Image image = blank_image();
     draw_staff(image);
     const int top = kStaffTop + 5;
@@ -267,7 +265,7 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
     headscan::HeadObservation whole;
     whole.group = headscan::TemplateGroup::kHollowLarge;
     whole.hollow_family = true;
-    whole.raw_ncc = 0.45; // 低于空心族硬门 0.55，走 hollow_gate + whole_note_geometry 救援
+    whole.raw_ncc = 0.45; // 低于空心族硬门 0.55，经 whole_note_geometry 几何检查放行
     whole.measured_width = 41;
     whole.measured_height = 22;
     whole.coverage = 0.924;
@@ -280,15 +278,15 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
     };
     headscan::HeadDecision ok = passes(whole);
     CHECK(ok.accepted);
-    CHECK(ok.rescued);
+    CHECK(ok.extended);
     CHECK(ok.hollow);
-    CHECK(std::string(ok.rule_id) == "head.rescue.whole_note_geometry");
+    CHECK(std::string(ok.rule_id) == "head.check.whole_note_geometry");
     CHECK(ok.checks[static_cast<std::size_t>(HeadRule::kWholeNoteGeometry)].passed);
 
     whole.hole_stats.circularity = 0.40; // 梁间白隙的近条状洞
     headscan::HeadDecision bad_hole = passes(whole);
     CHECK_FALSE(bad_hole.accepted);
-    CHECK(std::string(bad_hole.rule_id) == "head.rescue.whole_note_geometry");
+    CHECK(std::string(bad_hole.rule_id) == "head.check.whole_note_geometry");
     CHECK(std::string(bad_hole.reason) == "whole_note_geometry_failed");
     whole.hole_stats.circularity = 0.70;
     whole.measured_width = 20; // 洞心偏移超过 0.1 个头宽
@@ -301,9 +299,9 @@ TEST_CASE("head scan: 视频全音符环按几何兜底，不靠降低空心 NCC
     CHECK_FALSE(passes(whole).accepted);
 }
 
-TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 证据",
-          "[measure][staff][rescue][evidence]") {
-    // 两个同位置救援候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
+TEST_CASE("head scan: 去重淘汰的扩展候选不留 accepted notehead_score 证据",
+          "[measure][staff][checks][evidence]") {
+    // 两个同位置扩展候选；低分者被 dedup 淘汰，其 notehead_score 不应继续进 audit mask。
     skeleton::MeasureInput crop;
     crop.index = 1;
     crop.deg = static_cast<float>(kDeg);
@@ -324,7 +322,7 @@ TEST_CASE("head scan: 去重淘汰的救援候选不留 accepted notehead_score 
         raw.aspect = 1.0;
         raw.raw_ncc = 0.6;
         raw.weighted_ncc = 0.9;
-        raw.rescued = true;
+        raw.extended = true;
         return raw;
     };
     std::vector<headscan::RawNoteHead> raw;

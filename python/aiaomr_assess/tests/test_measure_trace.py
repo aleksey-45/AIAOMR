@@ -1,4 +1,4 @@
-"""B6：decision_trace 读取、page 回填、rescue 统计与 C6/audit 接线（只观测）。"""
+"""B6：decision_trace 读取、page 回填、规则检查统计与 C6/audit 接线（只观测）。"""
 from __future__ import annotations
 
 import json
@@ -23,13 +23,13 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
 
 
 def _trace(rule_id: str, *, scope: str = "head", target: str = "notehead.filled",
-           rescue_kind: str = "wzncc", score: float = 0.7, threshold: float = 0.68,
+           check_kind: str = "wzncc", score: float = 0.7, threshold: float = 0.68,
            passed: bool = True, accepted: bool = True, reason: str = "ok",
            cell: int = 1, page: int = -1, evidence: str = "weighted_zncc",
            rule: str = "test rule", box: list[int] | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "rule_id": rule_id, "rule": rule, "scope": scope, "target": target,
-        "evidence": evidence, "rescue_kind": rescue_kind, "score": score,
+        "evidence": evidence, "check_kind": check_kind, "score": score,
         "threshold": threshold, "passed": passed, "accepted": accepted,
         "reason": reason, "cell": cell, "page": page,
     }
@@ -46,7 +46,7 @@ def _write_trace_dump(root: Path, *, head: dict[int, list[dict[str, Any]]],
     dump = root / "dump"
     if head is not None:
         payload: dict[str, Any] = {
-            "schema_version": 1, "layer": "measure", "scope": "head",
+            "schema_version": 2, "layer": "measure", "scope": "head",
             "summary": {"cells": len(head),
                         "trace_entries": sum(len(v) for v in head.values())},
             "cells": [{"index": index, "decision_trace": items}
@@ -57,7 +57,7 @@ def _write_trace_dump(root: Path, *, head: dict[int, list[dict[str, Any]]],
         _write_json(dump / "staff" / "head_decision_trace.json", payload)
     if rest is not None:
         payload = {
-            "schema_version": 1, "layer": "measure", "scope": "rest",
+            "schema_version": 2, "layer": "measure", "scope": "rest",
             "summary": {"cells": len(rest),
                         "trace_entries": sum(len(v) for v in rest.values())},
             "cells": [{"index": index, "decision_trace": items}
@@ -79,56 +79,56 @@ def _sample_trace_dump(root: Path) -> Path:
         root,
         head={
             1: [
-                _trace("head.rescue.solid_interior", cell=1, score=0.5, threshold=0.85,
-                       passed=False, accepted=False, rescue_kind="interior_ink",
+                _trace("head.check.solid_interior", cell=1, score=0.5, threshold=0.85,
+                       passed=False, accepted=False, check_kind="interior_ink",
                        evidence="ellipse_interior_ink",
-                       reason="raw_below_interior_rescue_floor",
+                       reason="raw_below_interior_check_floor",
                        box=[0, 0, 20, 12]),
-                _trace("head.rescue.solid_interior", cell=1, score=0.9, threshold=0.85,
-                       passed=True, accepted=True, rescue_kind="interior_ink",
+                _trace("head.check.solid_interior", cell=1, score=0.9, threshold=0.85,
+                       passed=True, accepted=True, check_kind="interior_ink",
                        evidence="ellipse_interior_ink",
-                       reason="raw_and_interior_rescue_passed"),
-                _trace("head.override.offstaff_tolerance", cell=1, score=0.8, threshold=0.78,
-                       passed=True, accepted=True, rescue_kind="off_staff_tolerance",
+                       reason="raw_and_interior_check_passed"),
+                _trace("head.placement.offstaff_tolerance", cell=1, score=0.8, threshold=0.78,
+                       passed=True, accepted=True, check_kind="off_staff_tolerance",
                        evidence="weighted_zncc+grid_gap",
                        reason="offstaff_tolerance_expanded"),
             ],
             5: [
-                _trace("head.rescue.solid_interior", cell=5, score=0.91, threshold=0.85,
-                       passed=True, accepted=True, rescue_kind="interior_ink",
+                _trace("head.check.solid_interior", cell=5, score=0.91, threshold=0.85,
+                       passed=True, accepted=True, check_kind="interior_ink",
                        evidence="ellipse_interior_ink",
-                       reason="raw_and_interior_rescue_passed"),
+                       reason="raw_and_interior_check_passed"),
             ],
         },
         rest={
             1: [
                 _trace("rest.template.extra_hook_gate", scope="rest",
-                       target="rest.multi_hook", rescue_kind="hook_gate",
+                       target="rest.multi_hook", check_kind="hook_gate",
                        evidence="shape_score_hook_gate", score=0.9, threshold=0.8,
                        passed=True, accepted=True, cell=1),
-                _trace("rest.override.tab_unavailable", scope="rest", target="rest.glyph",
-                       rescue_kind="override_tab_unavailable", score=0.0, threshold=0.0,
+                _trace("rest.check.tab_unavailable", scope="rest", target="rest.glyph",
+                       check_kind="tab_abstain", score=0.0, threshold=0.0,
                        passed=True, accepted=False, cell=1, evidence="tab_abstain",
                        reason="tab_abstain_no_rest_output"),
             ],
             2: [
                 _trace("rest.template.extra_hook_gate", scope="rest",
-                       target="rest.multi_hook", rescue_kind="hook_gate",
+                       target="rest.multi_hook", check_kind="hook_gate",
                        evidence="shape_score_hook_gate", score=0.5, threshold=0.8,
                        passed=False, accepted=False, cell=2,
                        reason="extra_hook_gate_failed"),
             ],
         },
         head_budgets=[
-            {"rule_id": "head.rescue.solid_interior", "budget_per_page": 100,
+            {"rule_id": "head.check.solid_interior", "budget_per_page": 100,
              "budget_source": "observed_max(unit-test)", "enforced": False},
-            {"rule_id": "head.override.offstaff_tolerance", "budget_per_page": 10,
+            {"rule_id": "head.placement.offstaff_tolerance", "budget_per_page": 10,
              "budget_source": "observed_max(unit-test)", "enforced": False},
         ],
         rest_budgets=[
             {"rule_id": "rest.template.extra_hook_gate", "budget_per_page": 10,
              "budget_source": "observed_max(unit-test)", "enforced": False},
-            {"rule_id": "rest.override.tab_unavailable", "budget_per_page": 1,
+            {"rule_id": "rest.check.tab_unavailable", "budget_per_page": 1,
              "budget_source": "observed_max(unit-test)", "enforced": False},
         ],
         pages={1: 0, 2: 0, 5: 1},
@@ -139,7 +139,7 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
     dump = _sample_trace_dump(tmp_path)
     loaded = measure_trace.load_trace_files(dump)
     assert loaded["present"] is True
-    assert loaded["schema_versions"] == {"head": 1, "rest": 1}
+    assert loaded["schema_versions"] == {"head": 2, "rest": 2}
     assert loaded["cell_pages"] == {1: 0, 2: 0, 5: 1}
     assert [entry["page"] for entry in loaded["entries"]] == [-1] * 7  # trace 原值
 
@@ -156,17 +156,17 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
     assert stats["budget_exceeded_pages"] == []
     assert len(stats["rule_budgets"]) == 4
     assert stats["pages"] == 2 and stats["pages_source"] == "report.pages"
-    assert stats["trace_entries"] == 7 and stats["rescue_entries"] == 7
+    assert stats["trace_entries"] == 7 and stats["check_entries"] == 7
 
     rules = {(item["scope"], item["rule_id"], item["target"]): item
              for item in stats["by_rule"]}
     assert set(rules) == {
-        ("head", "head.rescue.solid_interior", "notehead.filled"),
-        ("head", "head.override.offstaff_tolerance", "notehead.filled"),
+        ("head", "head.check.solid_interior", "notehead.filled"),
+        ("head", "head.placement.offstaff_tolerance", "notehead.filled"),
         ("rest", "rest.template.extra_hook_gate", "rest.multi_hook"),
-        ("rest", "rest.override.tab_unavailable", "rest.glyph"),
+        ("rest", "rest.check.tab_unavailable", "rest.glyph"),
     }
-    interior = rules[("head", "head.rescue.solid_interior", "notehead.filled")]
+    interior = rules[("head", "head.check.solid_interior", "notehead.filled")]
     assert interior["attempts"] == 3 and interior["hits"] == 2
     assert abs(interior["hit_rate"] - 2 / 3) < 1e-9
     assert interior["attempt_cells"] == [1, 5] and interior["hit_cells"] == [1, 5]
@@ -188,12 +188,12 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
     by_page = {item["page"]: item for item in stats["by_page"]}
     assert set(by_page) == {0, 1}
     assert by_page[0]["attempts"] == 6 and by_page[0]["hits"] == 3
-    assert by_page[0]["rules"]["head.rescue.solid_interior"] == {
+    assert by_page[0]["rules"]["head.check.solid_interior"] == {
         "attempts": 2, "hits": 1, "hit_rate": 0.5}
     assert by_page[0]["rules"]["rest.template.extra_hook_gate"] == {
         "attempts": 2, "hits": 1, "hit_rate": 0.5}
     assert by_page[1]["attempts"] == 1 and by_page[1]["hits"] == 1
-    assert set(by_page[1]["rules"]) == {"head.rescue.solid_interior"}
+    assert set(by_page[1]["rules"]) == {"head.check.solid_interior"}
 
     # 两跑读取稳定：相同文件 → 相同统计。
     again = measure_trace.load_trace_stats(dump, page_count=2)
@@ -203,7 +203,7 @@ def test_trace_loader_backfills_page_and_aggregates_by_rule_and_page(tmp_path: P
 def test_trace_unknown_page_separate_and_skeleton_page_count(tmp_path: Path) -> None:
     dump = _write_trace_dump(
         tmp_path,
-        head={7: [_trace("head.rescue.solid_interior", cell=7, score=0.7, passed=True,
+        head={7: [_trace("head.check.solid_interior", cell=7, score=0.7, passed=True,
                          accepted=True, box=[0, 0, 10, 10])]},
         rest={},
         pages={1: 0, 2: 1},
@@ -228,25 +228,25 @@ def test_trace_old_dump_without_trace_is_explicit_na(tmp_path: Path) -> None:
     assert loaded["present"] is False and loaded["entries"] == []
     stats = measure_trace.load_trace_stats(dump)
     assert stats["status"] == "N/A" and "decision_trace" in stats["reason"]
-    assert measure_trace.rescue_stats_for_unit({"out_dir": str(tmp_path)}, tmp_path) is None
+    assert measure_trace.check_stats_for_unit({"out_dir": str(tmp_path)}, tmp_path) is None
 
 
 def test_trace_partial_budget_declaration_is_not_declared(tmp_path: Path) -> None:
     dump = _write_trace_dump(
         tmp_path,
-        head={1: [_trace("head.rescue.solid_interior", cell=1, passed=True, accepted=True),
-                  _trace("head.override.offstaff_tolerance", cell=1, passed=True,
+        head={1: [_trace("head.check.solid_interior", cell=1, passed=True, accepted=True),
+                  _trace("head.placement.offstaff_tolerance", cell=1, passed=True,
                          accepted=True)]},
         rest={},
         pages={1: 0},
-        head_budgets=[{"rule_id": "head.rescue.solid_interior", "budget_per_page": 5,
+        head_budgets=[{"rule_id": "head.check.solid_interior", "budget_per_page": 5,
                        "budget_source": "observed_max(unit-test)", "enforced": False}],
     )
     stats = measure_trace.load_trace_stats(dump)
     assert stats["budget_status"] == "partial"
     assert stats["budget_per_page"] is None and stats["budget_total"] is None
     assert stats["budget_utilization"] is None
-    assert stats["budget_undeclared_rules"] == ["head.override.offstaff_tolerance"]
+    assert stats["budget_undeclared_rules"] == ["head.placement.offstaff_tolerance"]
 
 
 def _report(units: list[dict[str, Any]]) -> dict[str, Any]:
@@ -268,7 +268,7 @@ def _unit(unit_id: str, out_dir: str) -> dict[str, Any]:
     }
 
 
-def test_report_c6_reads_rescue_from_trace_files_and_keeps_n_plus_na(tmp_path: Path) -> None:
+def test_report_c6_reads_check_from_trace_files_and_keeps_n_plus_na(tmp_path: Path) -> None:
     # trace 放在 unit.out_dir/dump 下（相对 report root）；结构字段缺省。
     _sample_trace_dump(tmp_path / "out" / "P" / "u")
     (tmp_path / "out" / "P" / "old").mkdir(parents=True)
@@ -276,64 +276,64 @@ def test_report_c6_reads_rescue_from_trace_files_and_keeps_n_plus_na(tmp_path: P
     contract = report_c6.derive_c6(report, root=tmp_path)
 
     entry = contract["units"]["P/u"]
-    rescue = entry["rescue"]
-    assert rescue["status"] == "available"
-    assert rescue["attempts"] == 7 and rescue["hits"] == 4
-    assert abs(rescue["hit_rate"] - 4 / 7) < 1e-9
-    assert rescue["budget_status"] == "declared"
-    assert rescue["budget_per_page"] == 121 and rescue["budget_total"] == 242
-    assert abs(rescue["budget_utilization"] - 7 / 242) < 1e-12
-    assert rescue["budget_enforced"] is False
-    assert rescue["budget_source"] == "observed_max(unit-test)"
-    assert rescue["budget_exceeded_pages"] == []
-    assert len(rescue["rule_budgets"]) == 4
-    assert rescue["pages"] == 2
-    assert len(rescue["by_rule"]) == 4 and len(rescue["by_page"]) == 2
-    assert rescue["trace_schema_versions"] == {"head": 1, "rest": 1}
-    assert "decision_trace" in rescue["source"]
+    check = entry["checks"]
+    assert check["status"] == "available"
+    assert check["attempts"] == 7 and check["hits"] == 4
+    assert abs(check["hit_rate"] - 4 / 7) < 1e-9
+    assert check["budget_status"] == "declared"
+    assert check["budget_per_page"] == 121 and check["budget_total"] == 242
+    assert abs(check["budget_utilization"] - 7 / 242) < 1e-12
+    assert check["budget_enforced"] is False
+    assert check["budget_source"] == "observed_max(unit-test)"
+    assert check["budget_exceeded_pages"] == []
+    assert len(check["rule_budgets"]) == 4
+    assert check["pages"] == 2
+    assert len(check["by_rule"]) == 4 and len(check["by_page"]) == 2
+    assert check["trace_schema_versions"] == {"head": 2, "rest": 2}
+    assert "decision_trace" in check["source"]
 
-    old = contract["units"]["P/old"]["rescue"]
+    old = contract["units"]["P/old"]["checks"]
     assert old["status"] == "N/A" and "decision_trace" in old["reason"]
 
-    summary = contract["summary"]["rescue"]
+    summary = contract["summary"]["checks"]
     assert summary["status"] == "available"
     assert summary["attempts"] == 7 and summary["hits"] == 4
     assert summary["budget_status"] == "declared"
     assert summary["budget_total"] == 242
     assert summary["budget_enforced"] is False
     merged = {item["rule_id"]: item for item in summary["by_rule"]}
-    assert merged["head.rescue.solid_interior"]["attempts"] == 3
-    assert merged["head.rescue.solid_interior"]["hits"] == 2
-    assert abs(merged["head.rescue.solid_interior"]["hit_rate"] - 2 / 3) < 1e-9
-    assert merged["head.rescue.solid_interior"]["budget_per_page"] == 100
-    assert merged["head.rescue.solid_interior"]["enforced"] is False
+    assert merged["head.check.solid_interior"]["attempts"] == 3
+    assert merged["head.check.solid_interior"]["hits"] == 2
+    assert abs(merged["head.check.solid_interior"]["hit_rate"] - 2 / 3) < 1e-9
+    assert merged["head.check.solid_interior"]["budget_per_page"] == 100
+    assert merged["head.check.solid_interior"]["enforced"] is False
 
     # calibration 无逐候选正确性标签 → 保持 N/A + reason。
     assert entry["calibration"]["status"] == "N/A"
     assert "decision_trace" in entry["calibration"]["reason"]
 
     text = report_mod.render_markdown(report)
-    assert "### rescue / override 规则命中" in text
-    assert "`head.rescue.solid_interior`" in text
+    assert "### 检查规则命中" in text
+    assert "`head.check.solid_interior`" in text
     assert "budget_status=declared" in text
     assert "enforced=false" in text
     assert "observed_max" in text
 
 
-def test_report_c6_structured_rescue_preferred_over_trace(tmp_path: Path) -> None:
+def test_report_c6_structured_check_preferred_over_trace(tmp_path: Path) -> None:
     _sample_trace_dump(tmp_path / "out" / "P" / "u")
     unit = _unit("u", "out/P/u")
-    unit["rescue"] = {"attempts": 10, "hits": 7, "budget_per_page": 4, "pages": 3}
+    unit["checks"] = {"attempts": 10, "hits": 7, "budget_per_page": 4, "pages": 3}
     contract = report_c6.derive_c6(_report([unit]), root=tmp_path)
-    rescue = contract["units"]["P/u"]["rescue"]
-    assert rescue["status"] == "available"
-    assert rescue["attempts"] == 10 and rescue["hits"] == 7
-    assert rescue["budget_total"] == 12 and rescue["budget_utilization"] == 10 / 12
-    assert rescue["budget_status"] == "declared" and rescue["budget_enforced"] is False
-    assert rescue["source"] == "unit.rescue（结构化字段）"
+    check = contract["units"]["P/u"]["checks"]
+    assert check["status"] == "available"
+    assert check["attempts"] == 10 and check["hits"] == 7
+    assert check["budget_total"] == 12 and check["budget_utilization"] == 10 / 12
+    assert check["budget_status"] == "declared" and check["budget_enforced"] is False
+    assert check["source"] == "unit.checks（结构化字段）"
 
 
-def test_harness_audit_attaches_rescue_trace_and_na_for_old_dumps(tmp_path: Path) -> None:
+def test_harness_audit_attaches_check_trace_and_na_for_old_dumps(tmp_path: Path) -> None:
     dump = tmp_path / "dump"
     _write_json(dump / "measure" / "audit.json", {
         "schema_version": 1, "layer": "measure",
@@ -343,7 +343,7 @@ def test_harness_audit_attaches_rescue_trace_and_na_for_old_dumps(tmp_path: Path
     })
     _write_trace_dump(
         tmp_path,
-        head={1: [_trace("head.rescue.solid_interior", cell=1, score=0.7, passed=True,
+        head={1: [_trace("head.check.solid_interior", cell=1, score=0.7, passed=True,
                          accepted=True)]},
         rest={},
         pages={1: 0},
@@ -351,9 +351,9 @@ def test_harness_audit_attaches_rescue_trace_and_na_for_old_dumps(tmp_path: Path
     truth = {"unit": "kletka", "domain": "P_scan", "sampled_cells": [], "annotations": []}
     result = eval_harness.evaluate_audit(dump, truth)
     assert result["skipped"] is True and result["reason"] == "audit_candidates_removed"
-    assert result["rescue"]["status"] == "available"
-    assert result["rescue"]["attempts"] == 1 and result["rescue"]["hits"] == 1
-    assert result["rescue"]["pages"] == 1
+    assert result["checks"]["status"] == "available"
+    assert result["checks"]["attempts"] == 1 and result["checks"]["hits"] == 1
+    assert result["checks"]["pages"] == 1
 
     old_dump = tmp_path / "old_dump"
     _write_json(old_dump / "measure" / "audit.json", {
@@ -362,25 +362,25 @@ def test_harness_audit_attaches_rescue_trace_and_na_for_old_dumps(tmp_path: Path
                     "explained_coverage": 1.0},
     })
     old = eval_harness.evaluate_audit(old_dump, truth)
-    assert old["rescue"]["status"] == "N/A"
-    assert "decision_trace" in old["rescue"]["reason"]
+    assert old["checks"]["status"] == "N/A"
+    assert "decision_trace" in old["checks"]["reason"]
 
 
-def test_evaluate_measure_includes_rescue_stats(tmp_path: Path) -> None:
+def test_evaluate_measure_includes_check_stats(tmp_path: Path) -> None:
     from conftest import actual_measures, evaluate, expected_two_cells
 
     root = tmp_path / "unit"
     evaluation = evaluate(root, actual_measures(), expected_two_cells())
-    assert evaluation["rescue"]["status"] == "N/A"  # 旧 dump 无 trace
+    assert evaluation["checks"]["status"] == "N/A"  # 旧 dump 无 trace
     _write_trace_dump(
         root,
-        head={1: [_trace("head.rescue.solid_interior", cell=1, score=0.7, threshold=0.68,
+        head={1: [_trace("head.check.solid_interior", cell=1, score=0.7, threshold=0.68,
                          passed=True, accepted=True)]},
         rest={},
         pages={1: 0, 2: 0},
     )
     evaluation = evaluate(root, actual_measures(), expected_two_cells())
-    assert evaluation["rescue"]["status"] == "available"
-    assert evaluation["rescue"]["attempts"] == 1
-    assert evaluation["rescue"]["hits"] == 1
-    assert evaluation["rescue"]["pages"] == 1
+    assert evaluation["checks"]["status"] == "available"
+    assert evaluation["checks"]["attempts"] == 1
+    assert evaluation["checks"]["hits"] == 1
+    assert evaluation["checks"]["pages"] == 1

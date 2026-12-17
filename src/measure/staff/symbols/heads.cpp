@@ -15,7 +15,7 @@
 #include "staff_symbols_extra.hpp"
 
 // staff 符头后处理：模板扫描的原始候选 → 线/间网格吸附 → 形状门/去重/排序 → 精修收紧
-// → 裁片顶缘梁残片过滤。被拒候选与救援分数只进 result.evidence（不猜音符）。
+// → 裁片顶缘梁残片过滤。被拒候选与扩展判定分数只进 result.evidence（不猜音符）。
 
 namespace aiaomr::measure::detail::staff {
 namespace {
@@ -63,7 +63,7 @@ bool top_edge_fragment(const common::Rect& box, double deg, double staff_top) {
            aspect > kTopEdgeMinAspect;
 }
 
-// 候选符头 + 它对应的 notehead_score 证据下标（未救援为 kNoEvidence）。后续去重/精修/
+// 候选符头 + 它对应的 notehead_score 证据下标（非扩展判定为 kNoEvidence）。后续去重/精修/
 // 顶缘过滤会淘汰候选，同步收集被淘汰候选的 score 证据下标，最终删掉孤儿 accepted 证据，
 // 避免被拒候选的 notehead_score 仍被 audit 当已解释墨迹。
 struct CandidateHead {
@@ -134,7 +134,7 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
 
     std::vector<CandidateHead> heads;
     std::vector<std::size_t> orphan_evidence;
-    // B6：每个 raw 候选的 rescue/override trace；最终按是否存活回填 accepted 并写入 result。
+    // B6：每个 raw 候选的检查/placement trace；最终按是否存活回填 accepted 并写入 result。
     std::vector<std::vector<DecisionTrace>> raw_traces(raw.size());
     for (std::size_t raw_index = 0; raw_index < raw.size(); ++raw_index) {
         const headscan::RawNoteHead& candidate = raw[raw_index];
@@ -143,7 +143,7 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
         const bool on_line = (hit.index % 2) == 0;
         // 合法谱线外符头（上方/下方延伸音）：网格外推位附近、且 WZNCC 证据够强时用更松容差
         // （加线上/下延伸音）；离谱外线超过 max_gap 的不放宽。nearest_grid 返回的 hit.index
-        // 就是网格 step（不是数组下标）；容差/override 走 head 决策表（evaluate_head_placement）。
+        // 就是网格 step（不是数组下标）；容差/placement 走 head 决策表（evaluate_head_placement）。
         const int grid_step = hit.index;
         const bool outside_grid = grid_step < -1 || grid_step > 9;
         const double gap_deg =
@@ -152,12 +152,11 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
                             : (candidate.cy - static_cast<double>(crop.staff_lines.back())) / deg;
         const headscan::PlacementDecision placement = headscan::evaluate_head_placement(
             hit.distance / deg, grid_step, gap_deg, candidate.weighted_ncc, options.noteheads);
-        // 消融模式关闭 override 时仍写该行 attempts（passed=false），默认路径条件等价于旧行为。
-        if (placement.override_passed || placement.override_check.trace) {
+        if (placement.placement_passed || placement.placement_check.trace) {
             const char* target = candidate.fill_kind == NoteHeadFill::kHollow ? "notehead.hollow"
                                                                               : "notehead.filled";
             raw_traces[raw_index].push_back(
-                headscan::head_trace(placement.override_check, target, crop.index, candidate.box));
+                headscan::head_trace(placement.placement_check, target, crop.index, candidate.box));
         }
         if (hit.distance / deg > placement.tolerance_deg) {
             result.evidence.push_back(
@@ -191,8 +190,8 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
         head.aspect = static_cast<float>(candidate.aspect);
         head.confidence =
             static_cast<float>(std::clamp(0.5 + 0.5 * candidate.circularity, 0.0, 1.0));
-        if (candidate.rescued) {
-            // 救援符头的 WZNCC/raw 分数进 evidence，便于复核相对门是否合理（M4 诊断）。
+        if (candidate.extended) {
+            // 扩展判定符头的 WZNCC/raw 分数进 evidence，便于复核相对门是否合理（M4 诊断）。
             char label[96];
             std::snprintf(label, sizeof(label), "raw=%.3f wz=%.3f", candidate.raw_ncc,
                           candidate.weighted_ncc);
@@ -237,7 +236,7 @@ std::vector<NoteHead> refine_noteheads(const skeleton::MeasureInput& crop, doubl
     }
     filter_top_edge_fragments(crop, deg, shaped, result, orphan_evidence);
     // B6：按 raw 候选最终是否存活回填 trace.accepted；被去重/形状/顶缘淘汰的候选保留
-    // accepted=false（供 rescue 命中率与负样例统计）。只观测，不改任何接受/拒绝。
+    // accepted=false（供检查命中率与负样例统计）。只观测，不改任何接受/拒绝。
     std::vector<char> survived(raw.size(), 0);
     for (const CandidateHead& entry : shaped) {
         if (entry.raw_index >= 0 && static_cast<std::size_t>(entry.raw_index) < survived.size()) {

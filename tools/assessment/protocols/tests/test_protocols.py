@@ -24,7 +24,6 @@ import holdout_audit  # noqa: E402
 import loo  # noqa: E402
 import multiscale_grid  # noqa: E402
 import report  # noqa: E402
-import rescue_ablation  # noqa: E402
 import sensitivity  # noqa: E402
 import transform  # noqa: E402
 from common import SEED, gate_passes  # noqa: E402
@@ -214,16 +213,16 @@ def test_sensitivity_zero_invariant_and_surface():
 
 def test_aggregate_trace_entries_and_accept_reject():
     entries = [
-        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 3,
-         "passed": True, "rescue": True, "budget_per_page": 10, "truth": "tp",
+        {"rule_id": "head.check.solid_interior", "target": "head", "page": 0, "cell": 3,
+         "passed": True, "check_kind": "interior_ink", "budget_per_page": 10, "truth": "tp",
          "accepted": True},
-        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 4,
-         "passed": True, "rescue": True, "truth": "fp", "accepted": True},
-        {"rule_id": "head.solid_wz", "target": "head", "page": 1, "cell": 5,
+        {"rule_id": "head.check.solid_interior", "target": "head", "page": 0, "cell": 4,
+         "passed": True, "check_kind": "interior_ink", "truth": "fp", "accepted": True},
+        {"rule_id": "head.check.solid_interior", "target": "head", "page": 1, "cell": 5,
          "passed": False, "truth": "fn", "accepted": False},
     ]
     rules = ablation.aggregate_trace_entries(entries)
-    rule = rules["head.solid_wz"]
+    rule = rules["head.check.solid_interior"]
     assert rule["attempts"] == 3
     assert rule["hits"] == 2
     assert rule["hit_rate"] == pytest.approx(2 / 3)
@@ -232,6 +231,7 @@ def test_aggregate_trace_entries_and_accept_reject():
     assert rule["cell_count"] == 3
     assert rule["budget_per_page"] == 10
     assert rule["budget_total_observed"] == 20
+    assert rule["kind"] == "check" and rule["check_kind"] == "interior_ink"
     ar = ablation._accept_reject(entries)
     assert ar["executed"] is True
     assert ar["before"] == {"tp": 1, "fp": 1, "fn": 1}
@@ -265,9 +265,9 @@ def test_scan_dump_and_ablation_unavailable(tmp_path):
             {"kind": "notehead_score", "label": "raw=0.60 wz=0.58"}]},
     ]}), encoding="utf-8")
     probe = ablation.scan_dump(dump)
-    assert probe["rescue_evidence"]["evidence_count"] == 1
-    assert probe["rescue_evidence"]["cells"] == 1
-    assert probe["rescue_evidence"]["pages"] == [1]
+    assert probe["extended_evidence"]["evidence_count"] == 1
+    assert probe["extended_evidence"]["cells"] == 1
+    assert probe["extended_evidence"]["pages"] == [1]
     assert probe["trace_files"] == []
     baseline = {"dev": [{"unit": "synthetic_unit", "split": "dev",
                          "out_dir": str(tmp_path), "scores": {
@@ -278,7 +278,7 @@ def test_scan_dump_and_ablation_unavailable(tmp_path):
     assert result["status"] == "unavailable"
     assert result["executed"] is False
     assert result["trace_presence"]["present"] is False
-    assert result["rescue_markers_observed"]["total_evidence_count"] == 1
+    assert result["extended_markers_observed"]["total_evidence_count"] == 1
     assert result["rest_ablation"]["values"]["synthetic_unit"] == "unavailable (no-op)"
     assert result["accept_reject_tp_fp_fn"]["executed"] is False
     assert result["budget"]["executed"] is False
@@ -297,23 +297,23 @@ def test_b6_trace_tables_pages_and_hit_semantics(tmp_path):
     def entry(rule_id, *, passed, accepted, page=-1, cell=1):
         return {"rule_id": rule_id, "rule": "synthetic", "scope": "head",
                 "target": "notehead.filled", "evidence": "weighted_zncc",
-                "rescue_kind": "wzncc", "score": 0.5, "threshold": 0.68,
+                "check_kind": "interior_ink", "score": 0.5, "threshold": 0.68,
                 "passed": passed, "accepted": accepted,
                 "reason": "synthetic_reason", "cell": cell, "page": page}
-    head = {"schema_version": 1, "layer": "measure", "scope": "head", "cells": [
+    head = {"schema_version": 2, "layer": "measure", "scope": "head", "cells": [
         {"index": 1, "decision_trace": [
-            entry("head.rescue.solid_wzncc", passed=False, accepted=False),
-            dict(entry("head.override.offstaff_tolerance", passed=True, accepted=True),
-                 rescue_kind="off_staff_tolerance"),
+            entry("head.check.whole_note_geometry", passed=False, accepted=False),
+            dict(entry("head.placement.offstaff_tolerance", passed=True, accepted=True),
+                 check_kind="off_staff_tolerance"),
         ]},
         {"index": 2, "decision_trace": [
-            entry("head.rescue.solid_interior", passed=True, accepted=False, cell=2),
+            entry("head.check.solid_interior", passed=True, accepted=False, cell=2),
         ]},
     ]}
-    rest = {"schema_version": 1, "layer": "measure", "scope": "rest", "cells": [
+    rest = {"schema_version": 2, "layer": "measure", "scope": "rest", "cells": [
         {"index": 2, "decision_trace": [
             dict(entry("rest.template.extra_hook_gate", passed=True, accepted=True, cell=2),
-                 scope="rest", target="rest.multi_hook", rescue_kind="hook_gate"),
+                 scope="rest", target="rest.multi_hook", check_kind="hook_gate"),
         ]},
     ]}
     (dump / "staff" / "head_decision_trace.json").write_text(
@@ -331,28 +331,30 @@ def test_b6_trace_tables_pages_and_hit_semantics(tmp_path):
     assert result["status"] == "executed" and result["executed"] is True
     assert result["trace_presence"]["trace_file_count"] == 2
     rules = result["rules"]
-    wzncc = rules["head.rescue.solid_wzncc"]
-    assert (wzncc["attempts"], wzncc["passed"], wzncc["accepted"], wzncc["hits"]) == (
+    whole = rules["head.check.whole_note_geometry"]
+    assert (whole["attempts"], whole["passed"], whole["accepted"], whole["hits"]) == (
         1, 0, 0, 0)
-    assert wzncc["pages"] == [0] and wzncc["kind"] == "rescue"
-    override = rules["head.override.offstaff_tolerance"]
-    assert (override["attempts"], override["hits"], override["hit_rate"]) == (1, 1, 1.0)
-    assert override["kind"] == "override"
-    interior = rules["head.rescue.solid_interior"]
+    assert whole["pages"] == [0] and whole["kind"] == "check"
+    placement = rules["head.placement.offstaff_tolerance"]
+    assert (placement["attempts"], placement["hits"], placement["hit_rate"]) == (1, 1, 1.0)
+    assert placement["kind"] == "placement"
+    interior = rules["head.check.solid_interior"]
     # passed=true 但 accepted=false：不是 hit，单列 passed_not_accepted。
     assert (interior["passed"], interior["accepted"], interior["hits"]) == (1, 0, 0)
     assert interior["passed_not_accepted"] == 1
     assert interior["pages"] == [1]
-    gate = rules["rest.template.extra_hook_gate"]
-    assert (gate["attempts"], gate["hits"], gate["kind"]) == (1, 1, "gate")
-    assert gate["pages"] == [1]
-    assert "head.rescue.hollow_gate" not in rules  # 不补缺失规则
+    template = rules["rest.template.extra_hook_gate"]
+    assert (template["attempts"], template["hits"], template["kind"]) == (1, 1, "template")
+    assert template["pages"] == [1]
+    assert "head.check.hollow_coverage_narrow" not in rules  # 不补缺失规则
     unit_rules = result["rules_by_unit"]["synthetic_unit"]
     assert set(unit_rules) == set(rules)
     pages = {row["page"]: row for row in result["per_page"]["synthetic_unit"]}
     assert pages[0]["attempts"] == 2 and pages[0]["hits"] == 1
     assert pages[1]["attempts"] == 2 and pages[1]["hits"] == 1
-    assert pages[0]["rules"]["head.rescue.solid_wzncc"]["attempts"] == 1
+    assert pages[0]["rules"]["head.check.whole_note_geometry"]["attempts"] == 1
+    assert pages[0]["check_attempts"] == 1 and pages[0]["placement_attempts"] == 1
+    assert pages[1]["check_attempts"] == 1 and pages[1]["template_attempts"] == 1
     assert result["units"]["synthetic_unit"]["trace_unknown_page_entries"] == 0
     # B6 无逐候选 truth 标签、无显式预算：如实 not_computed / not_declared。
     assert result["accept_reject_tp_fp_fn"]["executed"] is False
@@ -371,14 +373,14 @@ def test_b6_rule_budgets_declared_from_trace(tmp_path):
         "systems": [{"index": 0, "page": 0}],
         "measures": [{"index": 1, "page": 0}],
     }), encoding="utf-8")
-    entry = {"rule_id": "head.rescue.solid_interior", "rule": "interior", "scope": "head",
+    entry = {"rule_id": "head.check.solid_interior", "rule": "interior", "scope": "head",
              "target": "notehead.filled", "evidence": "ellipse_interior_ink",
-             "rescue_kind": "interior_ink", "score": 0.9, "threshold": 0.85,
-             "passed": True, "accepted": True, "reason": "raw_and_interior_rescue_passed",
+             "check_kind": "interior_ink", "score": 0.9, "threshold": 0.85,
+             "passed": True, "accepted": True, "reason": "raw_and_interior_check_passed",
              "cell": 1, "page": -1}
     (dump / "staff" / "head_decision_trace.json").write_text(json.dumps({
-        "schema_version": 1, "layer": "measure", "scope": "head",
-        "rule_budgets": [{"rule_id": "head.rescue.solid_interior", "budget_per_page": 7,
+        "schema_version": 2, "layer": "measure", "scope": "head",
+        "rule_budgets": [{"rule_id": "head.check.solid_interior", "budget_per_page": 7,
                           "budget_source": "observed_max(test)", "enforced": False}],
         "cells": [{"index": 1, "decision_trace": [entry]}],
     }), encoding="utf-8")
@@ -389,16 +391,16 @@ def test_b6_rule_budgets_declared_from_trace(tmp_path):
         "holdout": []}
     result = ablation.run_ablation(baseline=baseline_payload, out_root=tmp_path,
                                    verbose=False)
-    rule = result["rules"]["head.rescue.solid_interior"]
+    rule = result["rules"]["head.check.solid_interior"]
     assert rule["budget_status"] == "declared"
     assert rule["budget_per_page"] == 7 and rule["budget_source"] == "observed_max(test)"
     assert rule["enforced"] is False and rule["budget_total_observed"] == 7
     assert result["budget"]["executed"] is True
     assert result["budget"]["budget_status"] == "declared"
     assert result["budget"]["enforced"] is False
-    assert result["budget"]["declared_rules"] == ["head.rescue.solid_interior"]
+    assert result["budget"]["declared_rules"] == ["head.check.solid_interior"]
     assert result["budget"]["budget_source"] == "observed_max(test)"
-    assert result["rules_by_unit"]["synthetic_unit"]["head.rescue.solid_interior"][
+    assert result["rules_by_unit"]["synthetic_unit"]["head.check.solid_interior"][
         "budget_status"] == "declared"
 
 
@@ -424,15 +426,15 @@ def test_perturb_parser_allows_empty_staff_and_holdout_units():
 def test_ablation_consumes_explicit_trace(tmp_path):
     trace = tmp_path / "decision_trace.json"
     trace.write_text(json.dumps({"rules": [
-        {"rule_id": "head.solid_wz", "target": "head", "page": 0, "cell": 3,
-         "passed": True, "rescue": True, "budget_per_page": 4, "truth": "tp",
+        {"rule_id": "head.check.solid_interior", "target": "head", "page": 0, "cell": 3,
+         "passed": True, "check_kind": "interior_ink", "budget_per_page": 4, "truth": "tp",
          "accepted": True},
     ]}), encoding="utf-8")
     baseline = {"dev": [], "holdout": []}
     result = ablation.run_ablation(baseline=baseline, out_root=tmp_path,
                                    traces=[str(trace)], verbose=False)
     assert result["status"] == "executed"
-    assert result["rules"]["head.solid_wz"]["hits"] == 1
+    assert result["rules"]["head.check.solid_interior"]["hits"] == 1
     assert result["accept_reject_tp_fp_fn"]["executed"] is True
     assert result["accept_reject_tp_fp_fn"]["before"]["tp"] == 1
 
@@ -769,8 +771,8 @@ def test_render_report_on_minimal_results(tmp_path):
 
 
 def test_render_report_renders_b6_ablation(tmp_path):
-    rule = {"rule_id": "head.override.offstaff_tolerance", "scope": "head",
-            "target": "notehead.filled", "kind": "override", "attempts": 2,
+    rule = {"rule_id": "head.placement.offstaff_tolerance", "scope": "head",
+            "target": "notehead.filled", "kind": "placement", "attempts": 2,
             "hits": 1, "hit_rate": 0.5, "passed": 1, "accepted": 1,
             "passed_not_accepted": 0, "page_count": 1, "hit_page_count": 1,
             "budget_per_page": None, "score_min": 0.78, "score_max": 0.88,
@@ -783,12 +785,12 @@ def test_render_report_renders_b6_ablation(tmp_path):
         "units": {"u": {"split": "dev", "has_staff_truth": True,
                         "trace_entry_count": 2, "trace_hits": 1,
                         "trace_pages": [0]}},
-        "rules": {"head.override.offstaff_tolerance": rule},
-        "rules_by_unit": {"u": {"head.override.offstaff_tolerance": rule}},
+        "rules": {"head.placement.offstaff_tolerance": rule},
+        "rules_by_unit": {"u": {"head.placement.offstaff_tolerance": rule}},
         "per_page": {"u": [{"page": 0, "attempts": 2, "hits": 1,
-                            "rescue_attempts": 1, "rescue_hits": 0,
-                            "override_attempts": 1, "override_hits": 1,
-                            "gate_attempts": 0, "gate_hits": 0}]},
+                            "check_attempts": 1, "check_hits": 0,
+                            "placement_attempts": 1, "placement_hits": 1,
+                            "template_attempts": 0, "template_hits": 0}]},
         "accept_reject_tp_fp_fn": {"executed": False, "reason": "no truth"},
         "budget": {"executed": False, "budget_status": "not_declared",
                    "reason": "no budget"},
@@ -797,7 +799,7 @@ def test_render_report_renders_b6_ablation(tmp_path):
     (tmp_path / "ablation_b6.json").write_text(json.dumps(payload), encoding="utf-8")
     text = report.render_report(tmp_path)
     assert "### 5.2 B6 trace 消融复跑" in text
-    assert "head.override.offstaff_tolerance" in text
+    assert "head.placement.offstaff_tolerance" in text
     assert "accept→reject TP/FP/FN：executed=False" in text
     assert "budget_status=not_declared" in text
 
@@ -906,97 +908,3 @@ def test_cli_command_forces_stub_replay_per_class():
     bad = UnitInfo(unit_id="x", cls="X", path=Path("assessment/X/x"), manifest={}, images=[])
     with pytest.raises(ValueError):
         cli_command(bad, [], Path("build/tmp/c3/synthetic"), exe=Path("aiaomr.exe"))
-
-
-def test_rescue_ablation_matrix_and_variant_spec():
-    """RESCUE-1 消融矩阵固定：baseline5 + C3 12 代表 + holdout3；default 不注入 env。"""
-    assert rescue_ablation.variant_spec("default") == ""
-    assert rescue_ablation.variant_spec("all") == "all"
-    assert rescue_ablation.variant_spec("head.rescue.solid_interior") == "head.rescue.solid_interior"
-    runs = rescue_ablation.matrix_for(rescue_ablation.SUITES)
-    assert len(runs) == 5 + 12 + 3
-    by_suite = {suite: [r for r in runs if r["suite"] == suite]
-                for suite in rescue_ablation.SUITES}
-    assert [r["unit"] for r in by_suite["baseline"]] == list(rescue_ablation.BASELINE_UNITS)
-    assert [r["unit"] for r in by_suite["holdout"]] == list(rescue_ablation.HOLDOUT_UNITS)
-    assert len(by_suite["c3"]) == 12
-    assert rescue_ablation.run_key("c3", "kletka", "rotate_p2deg") == "c3/kletka/rotate_p2deg"
-
-
-def test_rescue_ablation_collect_structure_and_trace(tmp_path):
-    """只从 dump 读结构计数：staff 符头/空心、rest 分类/full_bar、trace 聚合。"""
-    dump = tmp_path / "dump"
-    (dump / "staff").mkdir(parents=True)
-    (dump / "measure").mkdir(parents=True)
-    (dump / "skeleton").mkdir(parents=True)
-    (dump / "staff" / "staff.json").write_text(json.dumps({
-        "summary": {"noteheads": 3, "stems": 3, "flags": 0, "cells": 2},
-        "cells": [
-            {"noteheads": [{"fill": "filled"}, {"fill": "hollow"}]},
-            {"noteheads": [{"fill": "filled"}]},
-        ],
-    }), encoding="utf-8")
-    (dump / "measure" / "rests.json").write_text(json.dumps({
-        "rests": [
-            {"rests": [{"kind": "whole", "full_bar": True}, {"kind": "quarter"}]},
-            {"rests": [{"kind": "16th"}]},
-        ],
-    }), encoding="utf-8")
-    (dump / "skeleton" / "skeleton.json").write_text(json.dumps({
-        "systems": [{"page": 0}, {"page": 1}], "measures": [{}, {}, {}], "warnings": [{}],
-    }), encoding="utf-8")
-    (dump / "staff" / "head_decision_trace.json").write_text(json.dumps({
-        "cells": [{"index": 1, "decision_trace": [
-            {"rule_id": "head.rescue.solid_interior", "passed": True, "accepted": True},
-            {"rule_id": "head.rescue.solid_interior", "passed": True, "accepted": False},
-            {"rule_id": "head.override.offstaff_tolerance", "passed": True, "accepted": True},
-        ]}],
-    }), encoding="utf-8")
-    (dump / "measure" / "rest_decision_trace.json").write_text(json.dumps({
-        "cells": [{"index": 2, "decision_trace": [
-            {"rule_id": "rest.template.extra_hook_gate", "passed": True, "accepted": True},
-        ]}],
-    }), encoding="utf-8")
-    counts = rescue_ablation.collect_structure(dump)
-    assert counts["staff"]["noteheads"] == 3
-    assert counts["staff"]["hollow"] == 1
-    assert counts["rests"] == {"total": 3, "by_kind": {"16th": 1, "quarter": 1, "whole": 1},
-                               "full_bar": 1}
-    assert counts["skeleton"] == {"systems": 2, "measures": 3, "pages": 2, "warnings": 1}
-    trace = counts["trace"]
-    assert trace["head.rescue.solid_interior"] == {
-        "attempts": 2, "passed": 2, "accepted": 1, "hits": 1}
-    assert trace["head.override.offstaff_tolerance"]["accepted"] == 1
-    assert trace["rest.template.extra_hook_gate"]["hits"] == 1
-
-
-def test_rescue_ablation_diff_outputs_and_env_strip(tmp_path, monkeypatch):
-    """输出差异：dump/GP5 逐字节；purify/report.json 仅计时差异不算；协议 env 会剥离内部开关。"""
-    from common import _cli_env
-
-    monkeypatch.setenv("AIAOMR_RESCUE_ABLATION", "all")
-    monkeypatch.setenv("AIAOMR_DEBUG_BEAM", "1")
-    env = _cli_env()
-    assert "AIAOMR_RESCUE_ABLATION" not in env
-    assert "AIAOMR_DEBUG_BEAM" not in env
-
-    def write_run(root: Path, noteheads: int, elapsed: int) -> None:
-        dump = root / "dump"
-        (dump / "purify").mkdir(parents=True)
-        (dump / "staff").mkdir(parents=True)
-        (dump / "purify" / "report.json").write_text(
-            json.dumps({"duration_ms": elapsed, "stage_ms": {"a": elapsed}}), encoding="utf-8")
-        (dump / "staff" / "staff.json").write_text(
-            json.dumps({"summary": {"noteheads": noteheads}}), encoding="utf-8")
-        (root / "song.gp5").write_bytes(b"same-gp5")
-
-    base = tmp_path / "base"
-    same = tmp_path / "same"
-    changed = tmp_path / "changed"
-    write_run(base, 10, 100)
-    write_run(same, 10, 999)
-    write_run(changed, 9, 100)
-    assert rescue_ablation.diff_outputs(base, same)["identical"]
-    diff = rescue_ablation.diff_outputs(base, changed)
-    assert not diff["identical"]
-    assert diff["diff_files"] == ["dump/staff/staff.json"]

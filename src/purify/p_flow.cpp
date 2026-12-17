@@ -22,7 +22,7 @@ namespace {
 // 低于此线距（px）视为测错/不可用：5px 的五线已无法可靠读符头。
 constexpr double kMinMeasurableStaffSpacingPx = 5.0;
 
-// 页内几何的灰度阈值梯；几何失败后的救回估角复用同一组阈值（从高到低：先取墨迹更全的）。
+// 页内几何的灰度阈值梯；几何失败后的回退估角复用同一组阈值（从高到低：先取墨迹更全的）。
 constexpr int kGeometryThresholds[] = {150, 170, 190, 205, 215};
 
 // task-86：P 页面内直接几何测量（不依赖 recognition 的页级估计、不做行投影 deg 猜测的
@@ -179,11 +179,11 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     bool deskewed_before_measure = false;
     if (!measured && options.enable_deskew) {
         // 几何靠水平长暗 run 找 5 线组；整页倾斜（如 ±2°）会先断掉 run。只在已测不到几何且
-        // 启用去斜时救回：多阈值估角→转正→重测。正常可测页不进入本分支，原有
+        // 启用去斜时回退：多阈值估角→转正→重测。正常可测页不进入本分支，原有
         // “先测量→后去斜”的顺序与输出不变。min_deskew_deg 是正常页的噪声门，不挡恢复；
         // max_deskew_deg 仍生效（超过上限不转，保留几何错误）。
         auto candidates =
-            detail::estimate_skew_candidates(normalized, kSkewSearchDeg, kRescueSkewThresholds);
+            detail::estimate_skew_candidates(normalized, kSkewSearchDeg, kFallbackSkewThresholds);
         if (!candidates) {
             return candidates.error();
         }
@@ -270,7 +270,7 @@ Result<PurifiedPage> process_clean_page(const common::Image& frame, const Purify
     }
     // 去斜在整页上做；内容框检测、物理上限（page_max_side）与裁白边交给共享 finalize_page，
     // P/V 的页面收口是同一份代码。
-    // 几何救回时已把 oriented 页转正并重测，这里不再估角/二次旋转。
+    // 几何回退时已把 oriented 页转正并重测，这里不再估角/二次旋转。
     if (options.enable_deskew && !deskewed_before_measure) {
         auto estimated = detail::estimate_skew_deg(working, kSkewSearchDeg);
         if (!estimated) {

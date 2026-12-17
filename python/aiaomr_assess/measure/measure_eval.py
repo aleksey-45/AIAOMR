@@ -360,8 +360,8 @@ def evaluate_measure(expected: dict[str, Any], *,
     if rest_load_error:
         rest_evaluation["warnings"].append(f"rests.json 不可解析：{rest_load_error}")
     metrics.update(rest_evaluation["metrics"])
-    # B6：只观测；head/rest decision_trace → rescue 统计（旧 dump 无 trace → N/A）。
-    rescue_trace = measure_trace.load_trace_stats(dump.dump_dir.parent)
+    # B6：只观测；head/rest decision_trace → 规则检查统计（旧 dump 无 trace → N/A）。
+    check_trace = measure_trace.load_trace_stats(dump.dump_dir.parent)
 
     failures: list[str] = []
     pending: list[str] = []
@@ -451,7 +451,7 @@ def evaluate_measure(expected: dict[str, Any], *,
         "diff_cells": diff_cells,
         "rests": rest_evaluation,
         "rest_ablation": rest_evaluation.get("rest_ablation"),
-        "rescue": rescue_trace,
+        "checks": check_trace,
         "audit": audit_info,
         "summary": dict(dump.summary),
     }

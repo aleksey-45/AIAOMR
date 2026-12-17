@@ -20,8 +20,8 @@
 namespace aiaomr::purify::detail {
 namespace {
 
-// V 系统带拼接首轮失败后的去斜救回：倾斜页的行投影被打断（±2° 时单行暗像素占比掉到
-// 0.6×页宽以下），系统带检测拿不到线行，整帧回退又没有 systems。这里按帧用与 P 几何救回
+// V 系统带拼接首轮失败后的去斜回退：倾斜页的行投影被打断（±2° 时单行暗像素占比掉到
+// 0.6×页宽以下），系统带检测拿不到线行，整帧回退又没有 systems。这里按帧用与 P 几何回退
 // 同一组多阈值估角，取首个 |angle| <= max_deskew_deg 的候选把帧与 mask 转正；没有任何帧
 // 可转（无可靠候选/全部超上限/关闭去斜）时返回 nullopt，调用方保留原整帧回退。正常可拼接
 // 输入首轮就有页，不进入这里，输出与基线逐字节一致。
@@ -36,13 +36,13 @@ std::optional<DeskewAttempt> deskew_frames_for_stitch(std::span<const common::Im
                                                       const PurifyOptions& options) {
     const double max_skew_deg = std::fabs(options.max_deskew_deg);
     if (!(max_skew_deg > 0.0)) {
-        return std::nullopt; // max_deskew_deg<=0 = 不允许旋转；不进入救回
+        return std::nullopt; // max_deskew_deg<=0 = 不允许旋转；不进入回退
     }
     std::vector<double> angles(images.size(), 0.0);
     bool any_rotated = false;
     for (std::size_t index = 0; index < images.size(); ++index) {
         const auto candidates =
-            estimate_skew_candidates(images[index], kSkewSearchDeg, kRescueSkewThresholds);
+            estimate_skew_candidates(images[index], kSkewSearchDeg, kFallbackSkewThresholds);
         if (!candidates) {
             continue; // prepare_frames 已校验图像；估角失败当无候选，不阻断原回退
         }
@@ -134,7 +134,7 @@ VideoStitchResult stitch_video_frames(std::span<const common::Image> images,
                     stitch_systems(attempt->images, attempt->masks, stitch_options);
                 if (!retried.pages.empty()) {
                     PurifyWarning warning;
-                    warning.code = "system_stitch_deskew_rescue";
+                    warning.code = "system_stitch_deskew_fallback";
                     warning.message = "system-band stitch failed on skewed frames; deskewed (" +
                                       attempt->summary + ") and retried";
                     retried.warnings.insert(retried.warnings.begin(), std::move(warning));

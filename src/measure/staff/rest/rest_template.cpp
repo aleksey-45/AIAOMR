@@ -8,7 +8,6 @@
 
 #include "rest_decision.hpp"
 #include "rest_template_data.inc"
-#include "../../internal/rescue_ablation.hpp"
 #include "../../internal/rest_glyph.hpp"
 #include "../../internal/template_match.hpp"
 #include "../rest_internal.hpp"
@@ -51,7 +50,6 @@ std::vector<TemplatedRest> find_multi_rests(const cv::Mat& binary,
     const int eighth_h = static_cast<int>(eighth.size());
     const int reach = std::max(4, static_cast<int>(std::lround(0.6 * deg)));
     const int lowest = static_cast<int>(std::lround(lines.back()));
-    const bool hook_gate_off = ablation::disabled_by_token("rest.template.extra_hook_gate");
     for (const templ::TemplateScore& hit : templ::scan_line(binary, eighth, lowest, false, true)) {
         std::vector<common::Rect> extra;
         std::vector<int> trace_indexes;
@@ -79,15 +77,13 @@ std::vector<TemplatedRest> find_multi_rests(const cv::Mat& binary,
                 break;
             }
             // 16/32 额外钩门（保留规则）：通过/失败都记 trace；失败是负样例（accepted 恒 false）。
-            const bool hook_passed = !hook_gate_off && templ::accepts_hook(best);
+            const bool hook_passed = templ::accepts_hook(best);
             if (trace != nullptr) {
                 const common::Rect hook_box{best.x, best.y, best.w, best.h};
-                trace->push_back(rest_trace(
-                    RestRule::kExtraHookGate, best.score, hook_passed, false,
-                    hook_gate_off
-                        ? "ablation_disabled"
-                        : (hook_passed ? "extra_hook_gate_passed" : "extra_hook_gate_failed"),
-                    cell, &hook_box));
+                trace->push_back(
+                    rest_trace(RestRule::kExtraHookGate, best.score, hook_passed, false,
+                               hook_passed ? "extra_hook_gate_passed" : "extra_hook_gate_failed",
+                               cell, &hook_box));
                 if (hook_passed) {
                     trace_indexes.push_back(static_cast<int>(trace->size()) - 1);
                 }
@@ -226,7 +222,7 @@ void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::Measure
             rests.erase(rests.begin() + static_cast<std::ptrdiff_t>(*it));
         }
         if (decision.keep) {
-            // B6：归属该模板休止的 rescue/hook trace 随最终并入回填 accepted。
+            // B6：归属该模板休止的检查/hook trace 随最终并入回填 accepted。
             for (const int index : hit.trace_indexes) {
                 if (index >= 0 && static_cast<std::size_t>(index) < sink->size()) {
                     (*sink)[index].accepted = true;

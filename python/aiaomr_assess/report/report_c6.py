@@ -60,11 +60,11 @@ DEFINITIONS: dict[str, str] = {
                          "（或 purify.done.warnings）、skeleton.done.warnings、"
                          "write.done.warnings、audit_warnings（measure 或 smoke.audit）；"
                          "缺 pages → N/A；缺来源只列入 missing_sources，不猜 0。",
-    "rescue": "可选结构化输入 unit/measure.rescue={attempts,hits,budget_per_page,pages[,"
+    "checks": "可选结构化输入 unit/measure.checks={attempts,hits,budget_per_page,pages[,"
               "budget_total,by_rule,by_page,by_scope]}，或 C6 从 unit.out_dir 的 "
               "staff/head_decision_trace.json + measure/rest_decision_trace.json"
-              "（schema_version=1，B6 只观测）聚合；page 由 skeleton.measures[].page 回填。"
-              "attempts=rescue/override trace 条目数；hits=passed&&accepted 条目数；"
+              "（schema_version=2，B6 只观测）聚合；page 由 skeleton.measures[].page 回填。"
+              "attempts=check trace 条目数；hits=passed&&accepted 条目数；"
               "hit_rate=hits/attempts；B6-2 起 trace 顶层 rule_budgets 声明保留规则的 "
               "budget_per_page（observed_max 监控阈值，enforced=false）；全部观测规则有声明时 "
               "budget_status=declared（聚合 budget_per_page=Σper-rule、budget_total="
@@ -763,34 +763,34 @@ def _structure(unit: dict[str, Any], root: Path) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# rescue / calibration / warnings
+# check / calibration / warnings
 # ---------------------------------------------------------------------------
 
-def _rescue(unit: dict[str, Any], page_count: int | None,
+def _check(unit: dict[str, Any], page_count: int | None,
             root: Path | None = None) -> dict[str, Any]:
     measure = unit.get("measure") if isinstance(unit.get("measure"), dict) else {}
     raw = None
-    source = "unit.rescue（结构化字段）"
-    if isinstance(unit.get("rescue"), dict):
-        raw = unit["rescue"]
-    elif isinstance(measure.get("rescue"), dict):
-        raw = measure["rescue"]
-        source = "measure.rescue（结构化字段）"
-    elif isinstance(unit.get("trace"), dict) and isinstance(unit["trace"].get("rescue"), dict):
-        raw = unit["trace"]["rescue"]
-        source = "unit.trace.rescue（结构化字段）"
+    source = "unit.checks（结构化字段）"
+    if isinstance(unit.get("checks"), dict):
+        raw = unit["checks"]
+    elif isinstance(measure.get("checks"), dict):
+        raw = measure["checks"]
+        source = "measure.checks（结构化字段）"
+    elif isinstance(unit.get("trace"), dict) and isinstance(unit["trace"].get("checks"), dict):
+        raw = unit["trace"]["checks"]
+        source = "unit.trace.checks（结构化字段）"
     elif root is not None:
         # B6：B6 trace 生产者（decision_trace.json）兜底；旧 dump 无 trace → N/A。
-        derived = measure_trace.rescue_stats_for_unit(unit, root)
+        derived = measure_trace.check_stats_for_unit(unit, root)
         if isinstance(derived, dict) and derived.get("status") == "available":
             raw = derived
             source = str(derived.get("source") or "decision_trace")
     if not isinstance(raw, dict):
-        return _na("report 无 rescue 统计（B6 decision_trace 未接入或旧 dump；不从 warning 文本猜）")
+        return _na("report 无 checks 统计（B6 decision_trace 未接入或旧 dump；不从 warning 文本猜）")
     attempts = _as_int(raw.get("attempts"))
     hits = _as_int(raw.get("hits"))
     if attempts is None or hits is None:
-        return _na("rescue 缺 attempts/hits")
+        return _na("checks 缺 attempts/hits")
     budget_per_page = _as_float(raw.get("budget_per_page"))
     pages = _as_int(raw.get("pages"))
     if pages is None:
@@ -980,7 +980,7 @@ def _unit_entry(unit: dict[str, Any], report: dict[str, Any], root: Path) -> dic
         "lossy": _lossy(unit),
         "strict": _strict(unit),
         "warnings_per_page": _warnings_per_page(unit, page_count),
-        "rescue": _rescue(unit, page_count, root),
+        "checks": _check(unit, page_count, root),
         "calibration": _calibration(unit),
         "structure": _structure(unit, root),
     }
@@ -1133,16 +1133,16 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
     if warnings["pages"]:
         warnings["per_page"] = warnings["warnings"] / warnings["pages"]
 
-    rescue_items = [entry["rescue"] for entry in entries
-                    if entry["rescue"].get("status") == "available"]
-    if rescue_items:
-        attempts = sum(int(item.get("attempts") or 0) for item in rescue_items)
-        hits = sum(int(item.get("hits") or 0) for item in rescue_items)
-        budgets = [item.get("budget_total") for item in rescue_items]
+    check_items = [entry["checks"] for entry in entries
+                   if entry["checks"].get("status") == "available"]
+    if check_items:
+        attempts = sum(int(item.get("attempts") or 0) for item in check_items)
+        hits = sum(int(item.get("hits") or 0) for item in check_items)
+        budgets = [item.get("budget_total") for item in check_items]
         has_budget = all(isinstance(value, (int, float)) for value in budgets)
         budget_total = sum(float(value) for value in budgets) if has_budget else None
         merged_rules: dict[tuple[str, str, str], dict[str, Any]] = {}
-        for item in rescue_items:
+        for item in check_items:
             for rule in item.get("by_rule") or []:
                 if not isinstance(rule, dict):
                     continue
@@ -1152,7 +1152,7 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
                     "rule_id": key[1], "scope": key[0], "target": key[2],
                     "rule": str(rule.get("rule") or ""),
                     "evidence": str(rule.get("evidence") or ""),
-                    "rescue_kind": str(rule.get("rescue_kind") or ""),
+                    "check_kind": str(rule.get("check_kind") or ""),
                     "attempts": 0, "hits": 0,
                     "budget_per_page": None, "budget_source": None,
                     "enforced": None, "budget_status": "not_declared",
@@ -1171,19 +1171,19 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
         for key in sorted(merged_rules):
             entry = merged_rules[key]
             by_rule.append({**entry, "hit_rate": _rate(entry["hits"], entry["attempts"])})
-        statuses = [item.get("budget_status") for item in rescue_items]
+        statuses = [item.get("budget_status") for item in check_items]
         if statuses and all(status == "declared" for status in statuses):
             budget_status = "declared"
         elif any(status in ("declared", "partial") for status in statuses):
             budget_status = "partial"
         else:
             budget_status = "not_declared"
-        sources = sorted({str(item.get("budget_source")) for item in rescue_items
+        sources = sorted({str(item.get("budget_source")) for item in check_items
                           if item.get("budget_source")})
-        enforced_flags = [item.get("budget_enforced") for item in rescue_items
+        enforced_flags = [item.get("budget_enforced") for item in check_items
                           if isinstance(item.get("budget_enforced"), bool)]
-        rescue = {
-            "status": "available", "units_available": len(rescue_items),
+        check = {
+            "status": "available", "units_available": len(check_items),
             "attempts": attempts, "hits": hits,
             "hit_rate": hits / attempts if attempts else None,
             "budget_status": budget_status,
@@ -1194,7 +1194,7 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "by_rule": by_rule,
         }
     else:
-        rescue = _na("分组内无 rescue 统计（B6 decision_trace 未接入或旧 dump）")
+        check = _na("分组内无 checks 统计（B6 decision_trace 未接入或旧 dump）")
 
     structure = _group_structure(entries)
     return {
@@ -1207,7 +1207,7 @@ def _group_entry(entries: list[dict[str, Any]]) -> dict[str, Any]:
         "abstain": abstain,
         "tie": tie,
         "warnings_per_page": warnings,
-        "rescue": rescue,
+        "checks": check,
         "calibration": _merge_calibration(entries),
         "structure": structure,
     }
@@ -1420,7 +1420,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
                  "且 exit=0 才记 pass。N/A=无数据（原因见 `metric_contract.units[*].*`）。")
     lines.append("")
     lines.append("| unit | split | source | domain | gate | formal | lossy | strict | note F1 | "
-                 "tie retained | abstain | warn/page | rescue | calibration |")
+                 "tie retained | abstain | warn/page | check | calibration |")
     lines.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for entry in ordered:
         lossy = entry.get("lossy") or {}
@@ -1429,16 +1429,16 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
         tie = (entry.get("structure") or {}).get("tie") or {}
         abstain = entry.get("abstain") or {}
         warn = entry.get("warnings_per_page") or {}
-        rescue = entry.get("rescue") or {}
+        check = entry.get("checks") or {}
         calibration = entry.get("calibration") or {}
         formal_cell = entry.get("formal_status") if report.get("formal") else "—"
         tie_cell = "N/A"
         if tie.get("retention") is not None:
             tie_cell = f"{tie.get('retained')}/{tie.get('expected')} ({_pct(tie.get('retention'))})"
-        rescue_cell = "N/A"
-        if rescue.get("status") == "available":
-            hit_rate = rescue.get("hit_rate")
-            rescue_cell = (f"{rescue.get('hits')}/{rescue.get('attempts')}"
+        check_cell = "N/A"
+        if check.get("status") == "available":
+            hit_rate = check.get("hit_rate")
+            check_cell = (f"{check.get('hits')}/{check.get('attempts')}"
                            + (f" ({_pct(hit_rate)})" if hit_rate is not None else ""))
         calibration_cell = ("N/A" if calibration.get("status") != "available"
                             else f"ECE={_num(calibration.get('ece'))}")
@@ -1451,22 +1451,22 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{tie_cell} | "
             f"{_pct_or_na(abstain.get('rate')) if abstain.get('status') == 'available' else 'N/A'} | "
             f"{_num(warn.get('value'), 2) if warn.get('status') == 'available' else 'N/A'} | "
-            f"{rescue_cell} | {calibration_cell} |")
+            f"{check_cell} | {calibration_cell} |")
     lines.append("")
-    rescue_summary = summary.get("rescue") or {}
-    rescue_rules = rescue_summary.get("by_rule") or []
-    if rescue_rules:
-        rescue_budget_status = rescue_summary.get("budget_status") or "not_declared"
-        rescue_enforced = rescue_summary.get("budget_enforced")
-        enforced_text = ("false" if rescue_enforced is False else
-                         "true" if rescue_enforced is True else "N/A")
-        lines.append("### rescue / override 规则命中（B6 decision_trace；只观测；"
-                     f"budget_status={rescue_budget_status}；enforced={enforced_text}）")
+    check_summary = summary.get("checks") or {}
+    check_rules = check_summary.get("by_rule") or []
+    if check_rules:
+        check_budget_status = check_summary.get("budget_status") or "not_declared"
+        check_enforced = check_summary.get("budget_enforced")
+        enforced_text = ("false" if check_enforced is False else
+                         "true" if check_enforced is True else "N/A")
+        lines.append("### 检查规则命中（B6 decision_trace；只观测；"
+                     f"budget_status={check_budget_status}；enforced={enforced_text}）")
         lines.append("")
-        lines.append("| rule_id | scope | target | rescue_kind | attempts | hits | hit_rate | "
+        lines.append("| rule_id | scope | target | check_kind | attempts | hits | hit_rate | "
                      "budget_per_page | enforced |")
         lines.append("|---|---|---|---|---|---|---|---|---|")
-        for rule in rescue_rules:
+        for rule in check_rules:
             budget_cell = rule.get("budget_per_page")
             budget_cell = "N/A" if budget_cell is None else str(budget_cell)
             enforced_cell = rule.get("enforced")
@@ -1474,21 +1474,21 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
                              else ("true" if enforced_cell else "false"))
             lines.append(
                 f"| `{rule.get('rule_id')}` | {rule.get('scope')} | {rule.get('target')} | "
-                f"{rule.get('rescue_kind')} | {rule.get('attempts')} | {rule.get('hits')} | "
+                f"{rule.get('check_kind')} | {rule.get('attempts')} | {rule.get('hits')} | "
                 f"{_pct_or_na(rule.get('hit_rate'))} | {budget_cell} | {enforced_cell} |")
         lines.append("")
-        if rescue_budget_status in ("declared", "partial"):
+        if check_budget_status in ("declared", "partial"):
             lines.append(
-                "> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
+                "> attempts=check trace 条目数；hits=passed 且 accepted 的条目数；"
                 "B6-2 预算：`rule_budgets` 为保留规则的 budget_per_page（observed_max 监控"
                 "阈值），enforced=false——只观测、不截断、不改判定；聚合 budget_total="
                 "budget_per_page×pages。逐页/逐规则明细在 JSON `metric_contract` 的 "
-                "`rescue.by_page` / `rescue.by_rule`。")
+                "`checks.by_page` / `checks.by_rule`。")
         else:
-            lines.append("> attempts=rescue/override trace 条目数；hits=passed 且 accepted 的条目数；"
+            lines.append("> attempts=check trace 条目数；hits=passed 且 accepted 的条目数；"
                          "当前无显式每页预算（budget=N/A，budget_status=not_declared），"
                          "不反推预算；逐页/逐规则明细在 JSON `metric_contract` 的 "
-                         "`rescue.by_page` / `rescue.by_rule`。")
+                         "`checks.by_page` / `checks.by_rule`。")
         lines.append("")
     lines.append("### 结构门（tie / 拍号继承 / measure / printed / 多小节休止）")
     lines.append("")
@@ -1580,7 +1580,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
     lines.append("### 分组（来源 / 域 / 单元 / dev / holdout）")
     lines.append("")
     lines.append("| group | units | gate pass/fail/pending/error | lossy rate | strict pass rate | "
-                 "note F1 | tie retention | abstain | warn/page | rescue hit/budget | calib ECE |")
+                 "note F1 | tie retention | abstain | warn/page | checks hit/budget | calib ECE |")
     lines.append("|---|---|---|---|---|---|---|---|---|---|---|")
     all_row = {"group": "all", **summary}
     group_rows = [all_row] + [{"group": key, **value}
@@ -1593,12 +1593,12 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
         tie = row.get("tie") or {}
         abstain = row.get("abstain") or {}
         warnings = row.get("warnings_per_page") or {}
-        rescue = row.get("rescue") or {}
+        check = row.get("checks") or {}
         calibration = row.get("calibration") or {}
-        rescue_cell = "N/A"
-        if rescue.get("status") == "available":
-            rescue_cell = f"{rescue.get('hits')}/{rescue.get('attempts')} / " \
-                          f"{_num(rescue.get('budget_total'))}"
+        check_cell = "N/A"
+        if check.get("status") == "available":
+            check_cell = f"{check.get('hits')}/{check.get('attempts')} / " \
+                          f"{_num(check.get('budget_total'))}"
         lines.append(
             f"| {row.get('group')} | {row.get('units', 0)} | "
             f"{gate_counts.get('pass', 0)}/{gate_counts.get('fail', 0)}/"
@@ -1613,7 +1613,7 @@ def render_c6_section(report: dict[str, Any]) -> list[str]:
             f"{tie.get('expected', 0)}) | "
             f"{_pct_or_na(abstain.get('rate'))} | "
             f"{'N/A' if warnings.get('per_page') is None else _num(warnings.get('per_page'), 2)} | "
-            f"{rescue_cell} | "
+            f"{check_cell} | "
             f"{_num(calibration.get('ece')) if calibration.get('status') == 'available' else 'N/A'} |")
     lines.append("")
     lines.append("> 分组：split 复用 `harness_common.DEV_UNITS/HOLDOUT_UNITS`；source 由 manifest "

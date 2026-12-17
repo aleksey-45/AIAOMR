@@ -34,7 +34,7 @@ const char* fill_name(NoteHeadFill fill) {
     return fill == NoteHeadFill::kHollow ? "hollow" : "filled";
 }
 
-// B6：head rescue/override trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
+// B6：head 检查/placement trace 文件（只观测）；cells 按 index 升序，只列非空 trace。
 // B6-2：顶层 rule_budgets 声明保留规则的观测预算（enforced=false）。
 common::Json head_trace_json(const std::vector<StaffSymbols>& symbols) {
     std::vector<const StaffSymbols*> ordered;

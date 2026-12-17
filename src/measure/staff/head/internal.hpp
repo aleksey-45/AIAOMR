@@ -29,36 +29,36 @@ inline constexpr double kHollowCoverageMin = 0.80;
 // 取 0.55 作下限，后面还有洞比例/覆盖率/形状闸兜底。
 inline constexpr double kSolidNccMin = 0.72;
 inline constexpr double kHollowNccMin = 0.55;
-// 细/淡空心头的填洞覆盖率会略低于硬门（实测 0.78–0.80）；只在这个 0.02 窄带里放宽，
+// 细/淡空心头的填洞覆盖率会略低于硬门（实测 0.78–0.80）；只在这个 0.02 窄带里由
+// hollow_coverage_narrow 检查放行，
 // 并要求主洞形状是干净的椭圆环（梁隙/旗湾形状不满足，实测 aspect<=2.2、circularity>=0.68）。
-inline constexpr double kHollowCoverageRescueMin = 0.78;
+inline constexpr double kHollowCoverageCheckMin = 0.78;
 inline constexpr double kHollowShapeAspectMax = 2.2;
 inline constexpr double kHollowShapeCircularityMin = 0.65;
 // 梁间/梁端白隙的主洞是细长条/碎边（aspect 3–5、circularity 0.3–0.45）。
 inline constexpr double kHollowMaxHoleAspect = 3.0;
 inline constexpr double kHollowMinHoleCircularity = 0.55;
 // 加权 ZNCC 权重：候选生成仍用 raw NCC 低门 0.35；WZNCC 保留为 off-staff 证据与诊断，
-// 不再作为实心/空心救援的独立放行分支（B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
+// 不再作为实心/空心的独立放行分支（B6-2 净删）。谱线行在 WZNCC 内降权到 0.25。
 inline constexpr double kWzLineWeight = 0.25;
-// 实心救援（RESCUE-1 后仅保留内部墨路径）：raw≥0.58 且椭圆内部实心墨≥0.85；
-// `head.rescue.solid_offstaff`（raw≥0.42/内部墨≥0.86）canonical accepted=0 已删除。
-// 空心救援入口条件（raw≥0.40）已折叠进 whole_note_geometry：不再单列 hollow_gate 规则。
-inline constexpr double kSolidRescueNccMin = 0.58;
+// 实心内部墨检查（head.check.solid_interior）：raw≥0.58 且椭圆内部实心墨≥0.85；
+// 离谱线弱模板（raw 更低）只按主族门判定，无独立放行路径。
+inline constexpr double kSolidCheckNccMin = 0.58;
 inline constexpr double kSolidInteriorInkMin = 0.85;
-inline constexpr double kHollowGeometryRescueNccMin = 0.40;
-inline constexpr double kHollowRescueMinMeasuredAspect = 1.2;
-inline constexpr double kHollowRescueMaxMeasuredAspect = 2.6;
-// 救援候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。
-inline constexpr double kSolidRescueRingWhiteMin = 0.30;
-// 救援候选还必须满足“横向两侧是白纸”：横梁是横向实心带，梁端/梁体的左右两侧都被墨占满
+// 空心几何检查入口：raw≥0.40 的空心候选进入 whole_note_geometry 检查。
+inline constexpr double kHollowGeometryCheckNccMin = 0.40;
+inline constexpr double kHollowCheckMinMeasuredAspect = 1.2;
+inline constexpr double kHollowCheckMaxMeasuredAspect = 2.6;
+// 进入内部墨检查的候选外圈白环会被附着墨迹占一部分，用更松下限；WZNCC 已负责结构判断。
+inline constexpr double kSolidCheckRingWhiteMin = 0.30;
+// 进入内部墨检查的候选还必须满足“横向两侧是白纸”：横梁是横向实心带，梁端/梁体的左右两侧都被墨占满
 // （yuai M44 的厚梁端头：左 0.67/右 0.52），而真符头两侧是白纸（实测 0.76-1.00）。
 // 纵向（上/下）不放：符干、符尾、连音弧都长在上下两侧。
-inline constexpr double kSolidRescueRingHorizontalWhiteMin = 0.70;
-inline constexpr double kHollowLargeRescueCentroidOffsetMax = 1.3;
+inline constexpr double kSolidCheckRingHorizontalWhiteMin = 0.70;
+inline constexpr double kHollowLargeCheckCentroidOffsetMax = 1.3;
 // 视频全音符环：带连音弧/低清时 raw NCC 可落到 0.52–0.55，WZNCC 也低，但几何仍是
-// 干净的大椭圆环。仅对 HollowLarge 保留一条几何兜底（入口：raw≥kHollowGeometryRescueNccMin；
-// 原 hollow_gate 的 0.40 下限已折叠于此）：覆盖率、洞比例、实测宽高比、洞圆度与相对洞心偏移
-// 同时满足才收，避免把梁间白隙/休止钩当全音符。
+// 干净的大椭圆环。仅对 HollowLarge 保留一条几何检查（入口：raw≥kHollowGeometryCheckNccMin）：
+// 覆盖率、洞比例、实测宽高比、洞圆度与相对洞心偏移同时满足才收，避免把梁间白隙/休止钩当全音符。
 inline constexpr double kWholeNoteGeometryMinCoverage = 0.82;
 inline constexpr double kWholeNoteGeometryMinHoleRatio = 0.18;
 inline constexpr double kWholeNoteGeometryMinCircularity = 0.65;
@@ -74,11 +74,11 @@ struct Hit {
     float template_width{0}; // 命中模板全轴长（deg）
     float template_height{0};
     bool hollow{false};
-    bool rescued{false};
+    bool extended{false};
     int width{0};
     int height{0};
     float weighted_ncc{0};
-    std::vector<DecisionTrace> traces; // B6：该候选的 rescue/override 评估（只观测）
+    std::vector<DecisionTrace> traces; // B6：该候选的检查/placement 评估（只观测）
 };
 
 // 单个候选的复核上下文：只读输入 + 可复用缓冲。masks 始终存在（无外部 scratch 时用本格局部）。
@@ -102,12 +102,12 @@ struct CandidateContext {
 };
 
 // B1：OCVDE 决策表（固定表；一次执行、不短路）。规则元数据在 decision.cpp。
-// checks 保留全部具名 rescue 规则行；后置 gate 由同一次观察求值并进入 Decision。
+// checks 保留全部具名检查行；后置 gate 由同一次观察求值并进入 Decision。
 enum class HeadRule : std::size_t {
     kFamilyNcc = 0,        // 族硬门：raw NCC
-    kSolidInterior,        // rescue：实心内部实心墨
-    kHollowCoverageNarrow, // rescue：空心覆盖率窄带
-    kWholeNoteGeometry,    // rescue：HollowLarge 几何兜底
+    kSolidInterior,        // check：实心内部实心墨
+    kHollowCoverageNarrow, // check：空心覆盖率窄带
+    kWholeNoteGeometry,    // check：HollowLarge 几何检查
     kCount,
 };
 
@@ -129,7 +129,7 @@ struct HeadObservation {
     bool solid_shape_ok{true};    // 实心凸包实心度门（solid_enough）
     bool ring_position_ok{true};  // 中心不在临时记号豁免区
     double ring_white_ratio{1.0}; // 外圈白比例；尺寸过小/样本不足时按门豁免记 1.0
-    double ring_side_min{1.0};    // 左右两侧白比例较小值（实心救援横向白门）
+    double ring_side_min{1.0};    // 左右两侧白比例较小值（实心检查横向白门）
 };
 
 // 一行具名检查：rule_id/score/threshold/passed/reason + 是否写 B6 trace（保留规则）。
@@ -137,7 +137,7 @@ struct RuleCheck {
     const char* rule_id{""};
     const char* rule{""};
     const char* evidence{""};
-    const char* rescue_kind{""};
+    const char* check_kind{""};
     double score{0.0};
     double threshold{0.0};
     bool passed{false};
@@ -145,25 +145,25 @@ struct RuleCheck {
     const char* reason{""};
 };
 
-// Decision：全部检查行汇总后的最终结论（accept / rescue / reject + rule_id/reason）。
+// Decision：全部检查行汇总后的最终结论（accept / extension / reject + rule_id/reason）。
 struct HeadDecision {
     std::array<RuleCheck, static_cast<std::size_t>(HeadRule::kCount)> checks;
     bool accepted{false};
-    bool rescued{false};
+    bool extended{false};
     bool hollow{false};
     const char* rule_id{""};
     const char* reason{""};
 };
 
-// rescue 门（决策表与观察阶段共用同一份谓词，不保留第二份判定逻辑）。
-struct HeadRescueState {
+// 检查状态（决策表与观察阶段共用同一份谓词，不保留第二份判定逻辑）。
+struct HeadCheckState {
     bool raw_pass{false};
     bool solid_interior{false};
-    bool solid_rescue{false};
-    bool hollow_rescue{false};
+    bool solid_extended{false};
+    bool hollow_extended{false};
 };
 
-HeadRescueState head_rescue_state(const HeadObservation& observation);
+HeadCheckState head_check_state(const HeadObservation& observation);
 
 // B1：对一份观察执行完整决策表（不短路），返回全部检查行与最终 Decision。
 HeadDecision evaluate_head(const HeadObservation& observation,
@@ -173,14 +173,14 @@ HeadDecision evaluate_head(const HeadObservation& observation,
 DecisionTrace head_trace(const RuleCheck& check, std::string_view target, int cell,
                          const common::Rect& box);
 
-// staff.symbols 的网格容差与 off-staff override（head.override.offstaff_tolerance）。
+// staff.symbols 的网格容差与离谱线 placement（head.placement.offstaff_tolerance）。
 struct PlacementDecision {
     double tolerance_deg{0.0};
     bool accepted{false};
-    bool override_passed{false};
+    bool placement_passed{false};
     const char* rule_id{""};
     const char* reason{""};
-    RuleCheck override_check;
+    RuleCheck placement_check;
 };
 
 PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, double gap_deg,
@@ -191,7 +191,7 @@ PlacementDecision evaluate_head_placement(double distance_deg, int grid_step, do
 double weighted_zncc_best(const cv::Mat& ink, const cv::Mat& templ_image, const cv::Mat& weight,
                           const cv::Mat& line_mask, const cv::Rect& patch_rect, double line_weight);
 
-// 模板椭圆内部实心墨占比（旧救援回退与离谱线救援共用）。
+// 模板椭圆内部实心墨占比（实心内部墨检查共用）。
 double solid_interior_ink_ratio(const cv::Mat& binary, const cv::Rect& patch_rect,
                                 const HeadTemplate& templ, double deg);
 

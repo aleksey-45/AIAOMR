@@ -1,12 +1,12 @@
-"""C3 消融协议：基于现有 dump/trace/规则命中表聚合，不编造 rescue/规则命中或 TP/FP/FN。
+"""C3 消融协议：基于现有 dump/trace/规则命中表聚合，不编造规则命中或 TP/FP/FN。
 
 B6 之后 exe 的 dump 会写 ``staff/head_decision_trace.json`` 与
-``measure/rest_decision_trace.json``（schema_version=1；cells[].decision_trace[]，字段
-rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/passed/accepted/reason/cell/page，
+``measure/rest_decision_trace.json``（schema_version=2；cells[].decision_trace[]，字段
+rule_id/rule/scope/target/evidence/check_kind/score/threshold/passed/accepted/reason/cell/page，
 可选 box）。本脚本：
 
 1. 探测 baseline dump 是否出现 trace/规则命中字段（文件 + JSON 顶层/cell 键）；
-2. 汇总 dump 中真实存在的 rescue 标记（head 的 notehead_score evidence，仅 rescued head）；
+2. 汇总 dump 中真实存在的扩展判定标记（head 的 notehead_score evidence，仅 extended head）；
 3. 记录 rest_ablation 实际字符串（当前为 unavailable/template no-op）；
 4. 自动发现并解析 B6 trace（也支持显式 --trace）：按 rule_id 聚合
    attempts/hits（hits = passed 且 accepted，与 ``measure_trace`` 同口径）/passed/accepted/
@@ -14,8 +14,10 @@ rule_id/rule/scope/target/evidence/rescue_kind/score/threshold/passed/accepted/r
    输出逐单元与逐页 attempts/hits；B6-2 起 trace 顶层 ``rule_budgets`` 声明保留规则的
    budget_per_page/budget_source/enforced=false（observed_max 监控阈值），全部声明 →
    budget_status=declared；旧/无声明 trace → not_declared（不编造预算）；
-5. 只有 trace 条目同时带 truth∈{tp,fp,fn} 与 accepted:bool 时才计算 accept→reject 的
-   TP/FP/FN；B6 trace 无逐候选正确性标签 → 明确标 not executed，不填 0/不猜。
+5. 只有 trace 条目同时带 truth∈{tp,fp,fn} 与 accepted:bool 时才计算禁用具名检查后的
+   accept→reject TP/FP/FN；B6 trace 无逐候选正确性标签 → 明确标 not executed，不填 0/不猜。
+   rule kind 由 rule_id 前缀判定：`.check.`=check、`.placement.`=placement、
+   `.template.`=template，其它=rule。
 
 用法：
 
@@ -46,16 +48,16 @@ except ImportError:  # pragma: no cover
 
 
 TRACE_FILE_NAMES = (
-    "decision_trace.json", "rescue_trace.json", "trace.json",
+    "decision_trace.json", "trace.json",
     "rule_hits.json", "ablation.json",
     "head_decision_trace.json", "rest_decision_trace.json",
 )
 B6_TRACE_NAMES = ("head_decision_trace.json", "rest_decision_trace.json")
 TRACE_KEYS = (
-    "decision_trace", "rescue_trace", "rescue", "trace",
+    "decision_trace", "trace",
     "rule_hits", "rules", "ablation", "decision_trace_cells",
 )
-RESCUE_EVIDENCE_KINDS = ("notehead_score",)
+EXTENDED_EVIDENCE_KINDS = ("notehead_score",)
 
 
 def _resolve(path_text: str | Path) -> Path:
@@ -152,8 +154,8 @@ def scan_dump(dump_dir: Path) -> dict[str, Any]:
                                            "type": type(data[key]).__name__})
     trace_files = sorted(trace_files)
     evidence: Counter = Counter()
-    rescue_cells: dict[int, int] = {}
-    rescue_labels = 0
+    extended_cells: dict[int, int] = {}
+    extended_labels = 0
     other_workflow_evidence: Counter = Counter()
     staff_path = dump_dir / "staff" / "staff.json"
     staff = _load_json(staff_path) if staff_path.is_file() else None
@@ -167,29 +169,29 @@ def scan_dump(dump_dir: Path) -> dict[str, Any]:
                 kind = str(item.get("kind") or "")
                 evidence[kind] += 1
                 label = str(item.get("label") or "")
-                if kind in RESCUE_EVIDENCE_KINDS and "raw=" in label and "wz=" in label:
-                    rescue_labels += 1
+                if kind in EXTENDED_EVIDENCE_KINDS and "raw=" in label and "wz=" in label:
+                    extended_labels += 1
                     index = int(cell.get("index", 0))
-                    rescue_cells[index] = rescue_cells.get(index, 0) + 1
-            # 其它 evidence 只记 kind 计数（不作为 rescue/规则命中）。
+                    extended_cells[index] = extended_cells.get(index, 0) + 1
+            # 其它 evidence 只记 kind 计数（不作为规则命中）。
             for item in cell.get("warnings") or []:
                 if isinstance(item, dict):
                     other_workflow_evidence[str(item.get("code") or item.get("kind") or "")] += 1
     page_map = _cell_page_map(dump_dir)
-    rescue_pages = Counter(page_map.get(cell, -1) for cell in rescue_cells)
+    extended_pages = Counter(page_map.get(cell, -1) for cell in extended_cells)
     return {
         "trace_files": trace_files,
         "trace_keys": trace_keys,
         "evidence_kinds": dict(sorted(evidence.items())),
-        "rescue_evidence": {
+        "extended_evidence": {
             "kind": "notehead_score",
-            "evidence_count": rescue_labels,
-            "cells": len(rescue_cells),
-            "cell_counts": dict(sorted(rescue_cells.items())),
-            "pages": sorted(page for page in rescue_pages if page >= 0),
-            "page_counts": {str(page): count for page, count in sorted(rescue_pages.items())},
-            "note": "heads.cpp 只对 candidate.rescued 写 notehead_score(raw/wz)；"
-                    "无逐规则 rule_id，不能据此拆 solid/hollow/WZ 各条 rescue",
+            "evidence_count": extended_labels,
+            "cells": len(extended_cells),
+            "cell_counts": dict(sorted(extended_cells.items())),
+            "pages": sorted(page for page in extended_pages if page >= 0),
+            "page_counts": {str(page): count for page, count in sorted(extended_pages.items())},
+            "note": "heads.cpp 只对 candidate.extended 写 notehead_score(raw/wz)；"
+                    "无逐规则 rule_id，不能据此拆各条检查",
         },
     }
 
@@ -239,30 +241,29 @@ def _extract_entries(value: Any) -> list[dict[str, Any]]:
 
 def _entry_is_hit(entry: dict[str, Any]) -> bool:
     """命中口径：B6 条目同时有 passed/accepted 时 = passed 且 accepted；
-    旧合成条目/规则表沿用 passed|accepted|hit|rescue|rescued|decision 的任一正向标记。"""
+    合成条目/规则表沿用 passed|accepted|hit|decision 的任一正向标记。"""
     if isinstance(entry.get("passed"), bool) and isinstance(entry.get("accepted"), bool):
         return entry["passed"] and entry["accepted"]
-    if entry.get("decision") in ("accept", "accepted", "hit", "rescued"):
+    if entry.get("decision") in ("accept", "accepted", "hit"):
         return True
-    return any(entry.get(key) is True
-               for key in ("passed", "accepted", "hit", "rescue", "rescued"))
+    return any(entry.get(key) is True for key in ("passed", "accepted", "hit"))
 
 
 def _entry_kind(entry: dict[str, Any]) -> str:
     rule_id = str(entry.get("rule_id") or "")
-    if ".override." in rule_id:
-        return "override"
-    if ".rescue." in rule_id:
-        return "rescue"
+    if ".placement." in rule_id:
+        return "placement"
+    if ".check." in rule_id:
+        return "check"
     if ".template." in rule_id:
-        return "gate"
+        return "template"
     return "rule"
 
 
-def _entry_is_rescue_marked(entry: dict[str, Any]) -> bool:
-    kind = entry.get("rescue_kind")
-    return bool(entry.get("rescue") or entry.get("rescued")
-                or entry.get("rule_kind") == "rescue"
+def _entry_is_check_marked(entry: dict[str, Any]) -> bool:
+    kind = entry.get("check_kind")
+    return bool(entry.get("check")
+                or entry.get("rule_kind") == "check"
                 or (isinstance(kind, str) and kind not in ("", "none")))
 
 
@@ -278,7 +279,7 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
         rule = buckets.setdefault(rule_id, {
             "rule_id": rule_id,
             "scope": None, "target": None, "rule": None,
-            "evidence": None, "rescue_kind": None,
+            "evidence": None, "check_kind": None,
             "kind": _entry_kind(entry),
             "attempts": 0, "hits": 0,
             "passed_count": 0, "accepted_count": 0,
@@ -291,7 +292,7 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "scores": [], "thresholds": [], "reasons": Counter(),
             "fields_observed": set(),
         })
-        for key in ("scope", "rule", "evidence", "rescue_kind"):
+        for key in ("scope", "rule", "evidence", "check_kind"):
             if rule[key] is None and isinstance(entry.get(key), str) and entry.get(key):
                 rule[key] = entry[key]
         if rule["target"] is None:
@@ -304,7 +305,7 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
         is_rule_row = (
             _is_int(entry.get("attempts"))
             and not any(key in entry for key in
-                        ("passed", "accepted", "hit", "rescue", "rescued", "decision"))
+                        ("passed", "accepted", "hit", "decision"))
             and "page" not in entry and "cell" not in entry)
         if is_rule_row:
             rule["attempts"] += int(entry.get("attempts") or 0)
@@ -375,9 +376,9 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
         reason = entry.get("reason")
         if isinstance(reason, str) and reason:
             rule["reasons"][reason] += 1
-        for key in ("passed", "accepted", "hit", "rescue", "rescued", "decision",
+        for key in ("passed", "accepted", "hit", "decision",
                     "score", "threshold", "reason", "truth", "label", "outcome",
-                    "scope", "rule", "evidence", "rescue_kind", "target"):
+                    "scope", "rule", "evidence", "check_kind", "target"):
             if key in entry:
                 rule["fields_observed"].add(key)
 
@@ -397,7 +398,7 @@ def aggregate_trace_entries(entries: list[dict[str, Any]]) -> dict[str, Any]:
             "target": rule["target"],
             "rule": rule["rule"],
             "evidence": rule["evidence"],
-            "rescue_kind": rule["rescue_kind"],
+            "check_kind": rule["check_kind"],
             "kind": rule["kind"],
             "attempts": rule["attempts"],
             "hits": rule["hits"],
@@ -451,14 +452,14 @@ def _accept_reject(entries: list[dict[str, Any]]) -> dict[str, Any]:
     for entry in labeled:
         truth = entry["truth"]
         accepted = bool(entry["accepted"])
-        is_rescue = _entry_is_rescue_marked(entry)
+        is_check = _entry_is_check_marked(entry)
         if accepted and truth == "tp":
             before["tp"] += 1
         elif accepted and truth == "fp":
             before["fp"] += 1
         elif not accepted and truth == "fn":
             before["fn"] += 1
-        accepted_after = accepted and not is_rescue
+        accepted_after = accepted and not is_check
         if accepted_after and truth == "tp":
             after["tp"] += 1
         elif accepted_after and truth == "fp":
@@ -471,17 +472,17 @@ def _accept_reject(entries: list[dict[str, Any]]) -> dict[str, Any]:
         "before": before, "after": after,
         "delta": {key: after[key] - before[key] for key in before},
         "labeled_entries": len(labeled),
-        "definition": "仅把带 rescue/override 标记（rescue_kind 非空或 rescue=True）的 accepted "
-                      "条目翻为 reject；truth 标签语义由 trace 生产者定义。",
+        "definition": "仅把带具名检查标记（check_kind 非空或 check=True）的 accepted 条目"
+                      "翻为 reject；truth 标签语义由 trace 生产者定义。",
     }
 
 
 def _new_page_bucket() -> dict[str, Any]:
     return {
         "attempts": 0, "hits": 0,
-        "rescue_attempts": 0, "rescue_hits": 0,
-        "override_attempts": 0, "override_hits": 0,
-        "gate_attempts": 0, "gate_hits": 0,
+        "check_attempts": 0, "check_hits": 0,
+        "placement_attempts": 0, "placement_hits": 0,
+        "template_attempts": 0, "template_hits": 0,
         "rules": {},
     }
 
@@ -498,7 +499,7 @@ def _per_page(entries: list[dict[str, Any]],
         bucket["attempts"] += 1
         if hit:
             bucket["hits"] += 1
-        if kind in ("rescue", "override", "gate"):
+        if kind in ("check", "placement", "template"):
             bucket[f"{kind}_attempts"] += 1
             if hit:
                 bucket[f"{kind}_hits"] += 1
@@ -513,9 +514,9 @@ def _per_page(entries: list[dict[str, Any]],
         rows.append({
             "page": page,
             **{key: bucket[key] for key in (
-                "attempts", "hits", "rescue_attempts", "rescue_hits",
-                "override_attempts", "override_hits",
-                "gate_attempts", "gate_hits")},
+                "attempts", "hits", "check_attempts", "check_hits",
+                "placement_attempts", "placement_hits",
+                "template_attempts", "template_hits")},
             "rules": dict(sorted(bucket["rules"].items())),
         })
     return rows
@@ -546,13 +547,13 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             rest_ablation[unit_id] = measure.get("rest_ablation")
     trace_files = [path for probe in probes.values() for path in probe["trace_files"]]
     trace_keys = [item for probe in probes.values() for item in probe["trace_keys"]]
-    rescue_units = {
-        unit: probe["rescue_evidence"] for unit, probe in probes.items()
-        if probe["rescue_evidence"]["evidence_count"] > 0}
-    staff_truth_units_with_rescue = [
+    extended_units = {
+        unit: probe["extended_evidence"] for unit, probe in probes.items()
+        if probe["extended_evidence"]["evidence_count"] > 0}
+    staff_truth_units_with_extended = [
         unit for unit, probe in probes.items()
-        if probe["rescue_evidence"]["evidence_count"] > 0 and probe["has_staff_truth"]]
-    rescue_observed = sum(probe["rescue_evidence"]["evidence_count"]
+        if probe["extended_evidence"]["evidence_count"] > 0 and probe["has_staff_truth"]]
+    extended_observed = sum(probe["extended_evidence"]["evidence_count"]
                           for probe in probes.values())
 
     explicit: dict[str, Any] = {}
@@ -706,11 +707,11 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
         "rules_by_unit": rules_by_unit,
         "by_scope": dict(sorted(by_scope.items())),
         "per_page": per_page,
-        "rescue_markers_observed": {
-            "total_evidence_count": rescue_observed,
-            "units": rescue_units,
-            "staff_truth_units_with_rescue": staff_truth_units_with_rescue,
-            "note": "only rescued heads emit notehead_score evidence (heads.cpp); "
+        "extended_markers_observed": {
+            "total_evidence_count": extended_observed,
+            "units": extended_units,
+            "staff_truth_units_with_extended": staff_truth_units_with_extended,
+            "note": "only extended heads emit notehead_score evidence (heads.cpp); "
                     "no per-rule rule_id; 无 staff truth 的 da_shi 不能算 TP/FP/FN",
         },
         "rest_ablation": {
@@ -762,20 +763,21 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
             "本次 baseline dump 未出现 B6 decision trace（head_decision_trace.json / "
             "rest_decision_trace.json）或 rule_id 条目；可能使用了旧 exe/旧 dump。"
             "无可归属到规则的 attempts/hits 与 accept→reject/TP/FP/FN，未编造；"
-            "仅记录 dump 中真实存在的 notehead_score rescue 标记与 rest_ablation 字符串。"),
+            "仅记录 dump 中真实存在的 notehead_score 扩展判定标记与 rest_ablation 字符串。"),
         "future_contract": {
             "accepted_trace_shapes": [
-                ("B6/B6-2：{schema_version:1, rule_budgets:[{rule_id, budget_per_page, "
+                ("B6/B6-2：{schema_version:2, rule_budgets:[{rule_id, budget_per_page, "
                  "budget_source, enforced}], cells:[{index, decision_trace:[{rule_id, rule, "
-                 "scope, target, evidence, rescue_kind, score, threshold, passed, accepted, "
+                 "scope, target, evidence, check_kind, score, threshold, passed, accepted, "
                  "reason, cell, page, box?}]}]}；page=-1 时由 skeleton.measures[].page 回填；"
                  "hits = passed 且 accepted；budget_status=declared 要求全部观测规则有声明；"),
                 ("list[dict] / {entries|decisions|events:[dict]} 条目含 rule_id、page、cell、"
-                 "passed|accepted|hit|rescue、score、threshold、reason、budget_per_page；"),
+                 "passed|accepted|hit、score、threshold、reason、budget_per_page；"),
                 ("{rules:[{rule_id, target, attempts, hits, pages, cells, budget_per_page}]} "
                  "可直接作为规则命中表；"),
-                ("若条目含 truth∈{tp,fp,fn} 且 accepted:bool（rescue/override 标记），才计算 "
-                 "accept→reject 的 TP/FP/FN 前后变化；B6 当前不携带逐候选 truth。"),
+                ("若条目含 truth∈{tp,fp,fn} 且 accepted:bool（具名检查标记 check_kind），"
+                 "才计算禁用具名检查后的 accept→reject TP/FP/FN 前后变化；"
+                 "B6 当前不携带逐候选 truth。"),
             ],
             "usage": ".\\.venv\\Scripts\\python.exe tools/assessment/protocols/ablation.py "
                      "--baseline <baseline.json> --out-root build/tmp/c3/b6 "
@@ -786,15 +788,15 @@ def run_ablation(*, baseline: dict[str, Any], out_root: Path | str,
     if verbose:
         print(f"[ablation] status={status} trace_files={len(trace_files)} "
               f"trace_entries={len(all_entries)} rules={len(rules)} "
-              f"rescue_evidence={rescue_observed} "
-              f"staff_truth_rescue_units={staff_truth_units_with_rescue} "
+              f"extended_evidence={extended_observed} "
+              f"staff_truth_extended_units={staff_truth_units_with_extended} "
               f"accept_reject={accept_reject['status']} "
               f"budget={result['budget']['budget_status']}", file=sys.stderr)
     return result
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="C3 rescue/rule ablation probe (read-only)")
+    parser = argparse.ArgumentParser(description="C3 rule ablation probe (read-only)")
     parser.add_argument("--baseline", default=str(RESULTS_DIR / "baseline.json"))
     parser.add_argument("--out-root", default=str(ROOT / "build" / "tmp" / "c3" / "pilot"))
     parser.add_argument("--trace", nargs="*", default=None,
@@ -811,7 +813,7 @@ def main(argv: list[str] | None = None) -> int:
     target = write_json(_resolve(args.result), result)
     print(f"[ablation] wrote {display_path(target)}; status={result['status']} "
           f"rules={len(result['rules'])} "
-          f"rescue_evidence={result['rescue_markers_observed']['total_evidence_count']} "
+          f"extended_evidence={result['extended_markers_observed']['total_evidence_count']} "
           f"accept_reject={result['accept_reject_tp_fp_fn']['status']} "
           f"budget={result['budget']['budget_status']}")
     return 0

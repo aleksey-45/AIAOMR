@@ -25,8 +25,8 @@ def evaluate_audit(dump_dir: Path, truth: dict[str, Any],
         "kind": "audit", "unit": unit, "domain": domain, "split": split_of(unit),
         "truth_present": True, "sampled_cells": len(truth.get("sampled_cells") or []),
     }
-    # B6：只观测；从 dump 的 decision_trace 聚合 rescue 统计（旧 dump 无 trace → N/A）。
-    result["rescue"] = measure_trace.load_trace_stats(Path(dump_dir))
+    # B6：只观测；从 dump 的 decision_trace 聚合规则检查统计（旧 dump 无 trace → N/A）。
+    result["checks"] = measure_trace.load_trace_stats(Path(dump_dir))
     try:
         audit = measure_mod.load_audit_dump(measure_dir)
     except measure_mod.AuditDumpError as exc:

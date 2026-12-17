@@ -304,7 +304,7 @@ std::vector<Hit> scan_templates(const CandidateContext& context,
             Hit hit;
             if (!verify_candidate(candidate_context, head_template, patch_rect, score, &hit)) {
                 if (context.trace != nullptr) {
-                    // B6：复核被拒的 rescue 尝试保留 accepted=false 负样例。
+                    // B6：复核被拒的检查尝试保留 accepted=false 负样例。
                     for (DecisionTrace& trace : candidate_trace) {
                         trace.accepted = false;
                         if (trace.passed) {
@@ -400,7 +400,7 @@ std::vector<RawNoteHead> finalize_hits(std::vector<Hit>& hits, double deg) {
         head.fill_kind = hit.hollow ? NoteHeadFill::kHollow : NoteHeadFill::kFilled;
         head.raw_ncc = hit.ncc;
         head.weighted_ncc = hit.weighted_ncc;
-        head.rescued = hit.rescued;
+        head.extended = hit.extended;
         head.circularity = hit.score;
         head.traces = std::move(hit.traces);
         raw.push_back(head);

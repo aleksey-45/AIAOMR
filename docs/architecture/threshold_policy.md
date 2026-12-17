@@ -1,23 +1,23 @@
-# 阈值、px、救援与校准纪律（强制）
+# 阈值、px、具名检查与校准纪律（强制）
 
 状态：2026-12-16 起生效；适用于 `src/`、`include/`、`tools/`、测试、C3/C4 与任务验收。
 背景：C3 修复中出现 `kSolidRunMinPx=250` 这类“从当前失败样本两侧取中值”的绝对 px 阈值；它能通过当前条件，但不具尺度不变性。同类问题还包括绝对 luma/chroma、`1px` 余量、固定 `5x5` 核、固定 top-64 候选上限等。
 
 ## 1. 阈值与单位
 
-- **决策阈值禁止绝对 px**：不得用 `px` 作为接受/拒绝/预算/救援门限；必须用 `deg`（谱线间距）、页宽/页高比例、线距/系统高度、模板尺度、噪声底或相对对比度。
+- **决策阈值禁止绝对 px**：不得用 `px` 作为接受/拒绝/预算/具名检查门限；必须用 `deg`（谱线间距）、页宽/页高比例、线距/系统高度、模板尺度、噪声底或相对对比度。
 - **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
 - **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
 - **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
 - 存量绝对 px/luma 阈值是 **legacy**（C4 当前 16 条 constexpr `unit=px` + 4 条 px 豁免；PX-1 清单共 61 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
 - 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
 
-## 2. 救援 / override
+## 2. 具名检查 / placement / 模板规则
 
-- 不新增散落 rescue/override if 链；判定必须收敛到**单一 decision table**：`rule_id`、独立证据、`score/threshold/accepted/reason`、预算、trace 命中。
-- 每条 rescue/override 必须有独立贡献；零命中、与其它规则 co-pass、仅 trace-only 的合并或删除（B6-2 已删 10 条）；保留项必须有 attempts/hits/accepted 与 holdout/扰动证据。
+- 不新增散落检查 if 链；判定必须收敛到**单一 decision table**：`rule_id`、独立证据、`score/threshold/accepted/reason`、预算、trace 命中。
+- 每条具名检查（`head.check.*`/`rest.check.*`）/placement（`head.placement.*`）/模板规则（`rest.template.*`）必须有独立贡献；零命中、与其它规则 co-pass、仅 trace-only 的合并或删除（B6-2 已删 10 条）；保留项必须有 attempts/hits/accepted 与 holdout/扰动证据。
 - **删除有命中的规则前**：先做 disable-all 消融，列出会丢失的 accepted/门；必须有替代（并入主判定/placement/shape 模型或新主模型）与 C1/C3 证据。不得为了净行数直接删 3564 次 accepted 的 offstaff、929 次 accepted 的 extra_hook 等。
-- `override` 优先并入主 placement/shape 检查（B1 head/rest 已把决策集中；名字保留只为 trace/C4 兼容）；不得保留“第二份判定逻辑”。
+- 具名检查/placement/模板规则优先并入主判定/placement/shape 检查（B1 head/rest 已把决策集中；DE-RESCUE 2026-12-17 已把原 rescue/override 名称改为普通 `check`/`placement`/`template`，并删除一次性消融开关）；不得保留“第二份判定逻辑”。
 
 ## 3. 证据与验收
 
@@ -34,7 +34,7 @@
 阈值/证据要求：
 - 新增/修改阈值：rule_id / value / unit / 推导或分布 / C4 状态 / owner；
 - px：0 个（或逐条列出机械量 + 为什么不是阈值 + C4 豁免）；
-- rescue/override：keep/merge/delete 表 + attempts/hits/独立贡献；
+- 具名检查/placement/模板规则：keep/merge/delete 表 + attempts/hits/独立贡献；
 - 验证：baseline5、C3 12 代表、相关 scale×rotate/DPI/noise/contrast 网格、C1 holdout（若改默认）；
 - 报告：列出新常数、C4 状态、未验证项、生产净 diff；不得用单一 C3 条件通过作为完成。
 ```
@@ -42,7 +42,7 @@
 ## 5. 当前待办（任务板）
 
 - **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；legacy 61 条只减不增，机械/运营豁免 15 条带 `why_not_decision`）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 holdout 未做，多尺度网格只验到 V rotate×scale（0.7/1.4/2.0）+ P rotate 6/6 + baseline5 + C3 12。
-- **RESCUE-1（2026-12-16 已落地）**：内部 env `AIAOMR_RESCUE_ABLATION`（默认关；非 CLI/配置）
+- **RESCUE-1（2026-12-16 已落地；历史）**：内部 env `AIAOMR_RESCUE_ABLATION`（默认关；非 CLI/配置）
   + `tools/assessment/protocols/rescue_ablation.py` 跑 baseline5 + C3 12 代表 + holdout3
   （da_shi/stay_with_me/yuai）disable-all 与逐条消融。证据：disable-all 20 runs 下
   `tab_note_f1`/baseline5 staff truth 不变，但 rests 862→617（16th 221→0、32nd 24→0，GP5
@@ -54,6 +54,14 @@
   （trace 保留）；其余 6 条 trace 规则 keep（head 4 + rest 2，head budget 6→4）；未 trace guard
   已在 rest decision 单表（full_bar 触发 flags；其余 5 个矩阵 0 触发）。详见
   `measure_spec.md` §4.2 / `assessment.md` RESCUE-1 节。
+- **DE-RESCUE（2026-12-17 已落地）**：RESCUE-1 的消融开关已完成使命，`rescue_ablation.hpp`/
+  `test_rescue_ablation.cpp`/`tools/assessment/protocols/rescue_ablation.py` 与
+  `AIAOMR_RESCUE_ABLATION`/`env_extra` 分支全部删除；6 条保留规则改名为
+  `head.check.solid_interior`/`head.check.hollow_coverage_narrow`/
+  `head.check.whole_note_geometry`/`head.placement.offstaff_tolerance`/
+  `rest.check.tab_unavailable`/`rest.template.extra_hook_gate`，trace `schema_version 1→2`、
+  `rescue_kind`→`check_kind`、`rescued`→`extended`；判定逻辑/阈值/命中不变，C6/measure/harness
+  的 `rescue` 统计段改 `checks`。历史 before `ablation*.json` 仅存档；C4 registry 由 root 重建。
 - **CAL-1（2026-12-17 第一批已落地）**：
   - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（444 规则基线：calibrated 2 / comment_only 22 / uncalibrated 420；owner assigned 4 / unassigned 440；selection recorded 4 / unrecorded 440；unit：deg 213/deg² 14/ratio 113/count 9/score 31/unrecorded 48/px 16；px 豁免 4、px 清单 legacy 61）；`check_calibration_registry.py --strict-evidence` 实装上述准入门并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，442 条 legacy 仍未标定。
   - **C1 holdout**：现状 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在 dev；`HOLDOUT_UNITS` 的 da_shi/stay/yuai `truth=null`，仅 audit/stitch truth；S 无单元）；采集/标注/双人核对/覆盖矩阵/验收见 `calibration/holdout_plan.md`；**未新增/伪造 truth**、未改 `HOLDOUT_UNITS`。

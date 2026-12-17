@@ -19,6 +19,17 @@ after 的全量扰动续跑（109/109，当前 exe）见 §10。
 > 见 **§10**，新增 `perturbation_full.json`；`pilot_summary.md` 追加 §7。before 的 8 个结果 JSON
 > 与 §0–§9 记录未覆盖。
 
+> **DE-RESCUE 历史名称说明（2026-12-17）**：本目录 §4/§9 与 `ablation*.json`、`baseline*.json`、
+> `sensitivity.json`、`pilot_summary.md` 记录的是 DE-RESCUE 之前的实测（按当时状态留存，不改写）。
+> 其中 `head.rescue.*`/`head.override.offstaff_tolerance`/`rest.override.tab_unavailable`、
+> trace `rescue_kind`、`rescued`、`rescue_attempts/override_attempts/gate_attempts`、
+> `rescue_markers_observed` 等旧名称，对应现在的新名称：
+> `head.check.solid_interior`/`head.check.hollow_coverage_narrow`/`head.check.whole_note_geometry`/
+> `head.placement.offstaff_tolerance`/`rest.check.tab_unavailable`、`check_kind`、`extended`、
+> `check_*/placement_*/template_*`、`extended_markers_observed`；`schema_version` 1→2，
+> C6 `rescue`→`checks`，`AIAOMR_RESCUE_ABLATION`/`rescue_ablation.py` 已删除。
+> 新 exe 的 trace 不再兼容旧字段（不提供 shim）；本目录历史 JSON 只作 before 存档。
+
 ## 0. 身份与可复现性
 
 | 项 | 值 |
