@@ -1182,11 +1182,16 @@ tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默
   `docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见
   `.../calibration/multiscale_grid.md`。固定行（P 硬门 tab_note_f1≥0.95、fabrication=0、
   measure_coverage=1.00；rest 门见 `assessment/thresholds.toml`）与 C3 相同，不改阈值。
-  **core 实跑（exe `e8b39657…`，2026-12-17）**：66/66 exit 0、crashes 0、gate_failures 8；
-  hanabi rotate −2° 三 scale F1 0.515–0.538（3 格 fail）、rotate +2°/0° F1≈1；
-  kletka ±2°@0.70 两格 F1 0.9654 但 rest/crop/coverage 门 fail；hanabi noise σ15 三 scale
-  F1 0.5673（3 格 fail，σ15/scale1.00 staff truth fail）；da_shi 仅 audit（unexplained
-  0.088–0.183）无准确率。未调阈值；失败项留在摘要/md，不修不掩盖。
+  **core 实跑（2026-12-17）**：before exe `e8b39657…`（HEAD `c10205d1`）66/66 exit 0、crashes 0、
+  gate_failures 8；V-M2 后 after exe `fea5e92f…`（HEAD `ecaa779`，GRID-2 重跑）66/66 exit 0、
+  无 timeout、crashes 0、gate_failures **6**：hanabi rotate −2° 三 scale F1
+  .5385/.5155/.5185→**.9939/.9980/1.0**（1.00/1.40 pass；0.70 仅余 rest_glyph_f1/
+  rest_fabrication；m2 measures 71/67/67→69/69/69）；rotate +2°/0° F1≈1 与 before 相同
+  （+2°×0.70 audit unexplained .5241→.5439 仍高，非门）；kletka ±2°@0.70 两格 F1 0.9654
+  （measures 61/65、rest 2/4）门 fail 不变；hanabi noise σ15 三 scale F1 0.5673（3 格 fail，
+  σ15/scale1.00 staff truth fail）不变；da_shi 仅 audit（rotate unexplained 0.103–0.183、
+  noise 0.088–0.176）无准确率。core 仅 scale 0.70/1.00/1.40（p2×2.00 改善见 §7.4 单独探针）；
+  未调阈值/未修门；失败项留在摘要/md，不修不掩盖；`full` 156 未跑。
 - 自测：`tools/assessment/protocols/tests/test_protocols.py` 增加 5 项（plan 固定计数/轴、
   identity/geometry 标记、确定性/原图不改、摘要聚合、`--plan-only`）。
 
@@ -1245,7 +1250,9 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
   `max_deskew_deg`）；`rotate_to_level_in_place` 只改画布/相位。C4：源码行号/样本引用变化需
   root 重建 registry；`--strict-evidence` 当前因该 drift 失败（8 项），非新规则。
 - **未做/风险**：da_shi 无 accuracy truth（旋转后内容读数变化仅观测）；rotate×scale 的 rest
-  门残差未修；未重跑 C3 109 全量/多尺度 66/full 156 全量（只跑上列相关条件与 before/after
-  对拍）；`rotate_to_level_in_place` 假设倾斜帧由整帧绕中心不扩边旋转产生（C3 语义/视频截图
-  常态），角上内容可能被画布裁掉（内容在页内/已被 clean 裁边时无影响）；C1 真 holdout 仍缺；
+  门残差未修；未重跑 C3 109 全量/full 156 全量（多尺度 core 66 已由 GRID-2 用 after exe
+  重跑，见 §7.2：gate 8→6，余 kletka ±2°@0.70 2 格、hanabi σ15 3 格、hanabi m2×0.70 rest
+  1 格；其余只跑上列相关条件与 before/after 对拍）；`rotate_to_level_in_place` 假设倾斜帧由
+  整帧绕中心不扩边旋转产生（C3 语义/视频截图常态），角上内容可能被画布裁掉（内容在页内/
+  已被 clean 裁边时无影响）；C1 真 holdout 仍缺；
   C3 通过仍只作回归、不宣称泛化。

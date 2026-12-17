@@ -583,3 +583,8 @@ partial 不丢已完成的 record）：
 - **多尺度网格**：`multiscale_grid.md`（协议/结果/失败项）与 `multiscale_grid.json`（单行摘要）；
   脚本 `tools/assessment/protocols/multiscale_grid.py`（core 66 / full 156 runs，离线 stub，
   结果 records 在 `build/tmp/calibration/multiscale/`）。仍只是 C3 回归，不是 C1 泛化；未调默认阈值。
+  **V-M2 后重跑（GRID-2，exe `fea5e92f…` / HEAD `ecaa779`）**：core 66/66 exit 0、crashes 0、
+  gate_failures **8→6**；hanabi rotate −2° 三格 F1 .5385/.5155/.5185→**.9939/.9980/1.0**
+  （1.00/1.40 pass；0.70 仅余 rest_glyph_f1/rest_fabrication）；残余 kletka ±2°@0.70（2 格）、
+  hanabi noise σ15（3 格）、hanabi m2×0.70 rest（1 格）。p2×2.00 不在 core 轴（task-82 单独探针
+  见 assessment §7.4）。`full`（156）本轮**未跑**；明细/失败清单见 `multiscale_grid.md`。
