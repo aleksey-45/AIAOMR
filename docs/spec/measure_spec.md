@@ -176,12 +176,15 @@ P/V 共用同一套比例判据（不再按 class 两套绝对表）：
   也不进）；判为 X 时块 `mute=true`、`value=0`（不猜品位，JSON `mute:true`，evidence
   kind=`tab_mute`、label=`X`）。多字形块或括号内出现 X accepted → 不猜（glyph_unreadable）。
   实测（P/V 当前语料）：V 的 16 个真实 X 全部判 mute；4215 个数字分量中 X 从未领先，无误判 mute。
-- **5/6 防混淆（负向证据）**：V 视频里 5 与 6 的模板分常只差 0.001–0.03，普通双闸会拒。
-  只在 top1/top2 恰为 5/6 且分差 <0.05、调用方 margin 闸 ≤0.05 时启用：
-  1) 模板相对判别像素：从 5/6 模板统计"5 有墨且 6 无墨"和"6 有墨且 5 无墨"像素集，字形在
-     两集合的覆盖率差 ≥0.10 时选覆盖高者（正向加分/负向扣分）；
-  2) 覆盖不足时退回结构特征（前 40% 行有接近满行墨迹 → 5，否则 6）；仍不明确则拒收。
-  其它数字类**不做**额外防混淆（先只做 5/6）。
+- **5/6、6/8 防混淆（负向证据）**：V 视频里 5 与 6、6 与 8 的模板分常只差 0.001–0.03，普通双闸会拒。
+  只在 top1/top2 恰为该对且分差 <0.05、调用方 margin 闸 ≤0.05 时启用：
+  1) 5/6：从 5/6 模板统计"5 有墨且 6 无墨"和"6 有墨且 5 无墨"像素集，字形在两集合的覆盖率差
+     ≥0.10 时选覆盖高者（正向加分/负向扣分）；覆盖不足时退回结构特征（前 40% 行有接近满行
+     墨迹 → 5，否则 6），仍不明确则拒收。
+  2) 6/8：同一 16×24 归一化画布、同一判别性像素覆盖率口径（有效像素 ≥8、覆盖率差 ≥0.10），
+     从 6/8 模板统计"6 有墨且 8 无墨"/"8 有墨且 6 无墨"像素集；8 没有 5 的顶横杠特征，**不做
+     `top_bar` 回退**，覆盖率不可判时保持拒收（不猜）。
+  不新增阈值、不改 `accept_min`/`margin_min`。其它数字类**不做**额外防混淆（只做 5/6 与 6/8）。
 - **V 括号带**：括号高 `0.80–1.45 × spacing`、宽 ≤`0.32 × spacing`；P 为
   `0.85–1.60 / ≤0.35`（见 §3.1.1 的 imaging 包络）。两套常量在 `tab_shapes.cpp`。
 
@@ -371,6 +374,10 @@ coverage 仍按全部 expected cells 计算。机制保留，但当前没有登�
   `type_signature`；失败只写首个未过 guard 的 evidence（kind/label 与旧输出逐字一致），
   `rest_content_box_missing` 仍按旧时点每格一次。旧 `hang&&sit` 歧义分支不可达（anchor 单值），
   已删除 `rest_ambiguous_whole_half` 及 `Features` 的 `edge_*`/`ink_*`/`hook_boxes` 死字段。
+  模板候选合并前先按 `rest.confidence`（模板 score）降序、同分按 x/y 升序排序
+  （`order_template_candidates`），再按序并入（`merge_template_candidates`）；避免低分误配
+  （如 quarter 字形上的 8th 假命中）因 bbox 更靠左而先入列、用下面的异类型重叠 guard 阻断高分
+  正确候选。guard 阈值不变。
   模板合并 guard（同位置同类型替换 `replace`、异类型重叠≥0.25 阻断 `blocked`、quarter/eighth 与
   16/32 钩组重叠≥0.25 压制 `multi_suppressed`）与整小节回退（`full_bar` 居中/独一/无 TAB 内容；
   缺内容框用裁片中心并记 `full_bar_fallback_crop_center` 诊断）均为 `rest_decision` 的显式条目，
@@ -707,16 +714,27 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
 
 ## 休止候选：谱线残留不参与碎片合并（H1，2026-12-16；PX-1 相对化）
 
-- `find_components` → `merge_fragments`：高度 ≤ `0.05·deg` 的横条（厚谱线在
+- `find_components` → `merge_fragments`：高度 ≤ `max(1 行, 0.05·deg)` 的横条（厚谱线在
   `center±kLineRowPadPx` 擦除带外的残留/抗锯齿边；PX-1 前写死 1px）**不并入扁平小字形**
   （另一碎片高度 ≤deg，即整/半休止）；并入高块（符头/符干/梁残片）仍按原规则，既有 evidence
   不变。实测 staff deg 20–30.5 → 0.05·deg=1.0–1.5px（原生只认 1px 残条）；1.4× 缩放到 deg≈28–43
   时门槛 1.4–2.1px，可覆盖 2px 残条。`count_hook_bands` 的 1px 守卫同步删除（单行在 protrude
   判据下本就产不出 band）。
+  - **1 行下限（光栅机械底）**：bbox 高度是整数行数；P 尺度归一化后 deg 可到 19.3–19.5，
+    0.05·deg=0.965–0.975 **<1px**，若直接与整数高度比较，最小 1 行残条永远不算残条，H1 门在
+    deg<20 失效。故 `mergeable` 取 `max(1.0, 0.05·deg)`：1.0 只是“至少 1 行”的量化底，不是
+    可调判定阈值；deg≥20 时 0.05·deg≥1，与原值逐位相同。
 - 证据（kletka `scale_140`）：整休止主体被谱线行切成两段，上方 1px 残条被 `merge_gap_deg=0.6`
   并回后 bbox 14→18px、fill 0.99→0.817（<whole `fill_min=0.82`）而失配；跳过残条合并后
   字形 35×14px（fill 0.99）正常命中。无残条的整/半休止路径不变；deg=20/40 的合成单测锁
   2px 残条在 deg=20 仍合并、deg=40 不并入扁平字形且高块（>deg）仍合并。
+- 证据（kletka P `rotate ±2°×scale 0.70`，2026-12-17）：整页 0.70 归一化后 deg=19.5；第 3 根
+  谱线跨 3 行（裁剪坐标 125–127），`center±1` 只擦 124–126，row 127 的 1px 残条（~42% 宽，
+  <50% 整行清理门）被 `merge_gap_deg·deg=11.7px` 并进下方 9px 的整休止候选（23×10→23×20，
+  高 1.03deg > whole `height_max_deg=0.60`）→ `rest_shape_unknown`，真值 64/65 漏检；取
+  `max(1 行,0.05·deg)=1px` 后残条保持独立、整休止 23×10 正常命中（identity 0.70 该谱线仅
+  2 行、全被擦掉，本来通过）。合成单测 `test_rest_fragment_merge.cpp` 锁 deg=19.5 的
+  “1px 残条不并入 23×10 整休止、仍并入高块（>deg）”，deg=20/40 旧用例不变。
 
 ## 滑弦斜线候选与两视图检测（H2，2026-12-16）
 
@@ -724,9 +742,22 @@ measure 只保留五线谱休止的 `[measure.rests]` 几何带（9 键，长度
   且 `height <= 同弦候选高度中位`（旧判据还要求“明显矮于数字”）。数字字形实测宽高比 0.33–0.74、
   闷音 X 0.83、斜线 0.96–1.00；视频/量化后斜线可与品数字等高，漏网后会成为字形候选：与相邻
   数字并块使整块不可读（丢列）、或作为数字块挡住 Hough 斜线与最近数字的绑定。
-- `detect_slides_in_ink` 两视图：原视图一条滑线都找不到时，清掉“整行过半是墨”的贯穿弦线行后
-  再跑一次 Hough（斜线在缺口两侧仍共线，由 `maxLineGap` 跨过）补检；原视图已检出滑线时不再跑
-  第二视图，第二视图也不覆盖原视图已检出的 `(数字块, 侧)` 框/点，避免横梁边缘误判。
+- `detect_slides_in_ink` 两视图：原视图经下方连续性校验后一条滑线都找不到时，清掉“整行过半是墨”
+  的贯穿弦线行后再跑一次 Hough（斜线在缺口两侧仍共线，由 `maxLineGap` 跨过）补检；原视图已检出
+  滑线时不再跑第二视图，第二视图也不覆盖原视图已检出的 `(数字块, 侧)` 框/点，避免横梁边缘误判。
 - 证据（old_man_and_sea）：`shift_y_p8` 全高 `/` 不再挡绑定、`\` 不再与 `A:8` 并块，
   cell11 恢复 2/2 滑音（`tab_slide_notes` 0→1.0、TAB F1 0.9955→1.0）；`screenshot_070_q70`
   cell11 由清线视图补出 `/`、`\`（`tab_slide_notes` 0.6667→1.0）；cell22 横梁无误检。
+- 沿段墨迹连续性（`tab.slide.ink_continuity`，2026-12-17）：候选 Hough 段必须在**整段每一列**的
+  既有墨迹跟踪带（`±kInkTrackHalfWidthDeg·spacing`，与 `ink_points_of` 回采同一带）内都有墨，
+  即回采到的有墨列数 == 段覆盖列数 `dx+1`（在 `<2` 点端点退化**之前**统计）；不满足的候选不写入
+  `best`/不接受（正常关联、M-79 跨边界半截斜线、清弦线第二视图同一入口生效）。原因：Hough 的
+  `maxLineGap` 会把互不相连的两块墨迹（如谱表首反复记号的细竖线与下圆点）桥接成看似合法的短
+  斜线；这类“断笔”不是印刷滑音。**不是阈值**：不新增数值/`px`/luma/chroma，不改
+  `min_length_deg`/角度/链接间隙等既有阈值，无单元/样本特判；`rule_id` 仅作文档/注释标识
+  （当前 `tab_slides` 无 decision trace/预算机制，不写 trace；无新阈值 → C4 阈值 registry 无变化、
+  无 `px` 例外）。证据：full 156 共 669 条 `tab_slide` evidence，663 条逐列覆盖 1.0（42 条 gated
+  真滑音、167 old_man、496 条 V record-only 全部连续）；6 条不连续 = kletka 2 条误报
+  （jpeg-q80×1.40 cell27 缺 5 列、contrast-1.10×0.70 cell31 缺 3 列）+ staff_gallery 4 条无
+  measure truth 的记录（非门禁）。合成单测见 `src/measure/tests/unit/test_tab_slides.cpp`
+  （连续笔画通过；缺 1 列 / 两段间留 4 列空白的桥接段被拒）。

@@ -205,6 +205,24 @@ GlyphClassifier::GlyphClassifier()
             signature_6_[px] = 1.0f;
         }
     }
+    // 6/8 防混淆（负向证据）：只对 6 与 8 统计“相对对方”的判别性像素；与 5/6 同一
+    // 16x24 归一化画布、同一 0.45/0.10 阈值口径。8 无 5 的顶横杠，因此只走覆盖率。
+    std::vector<float> max8(pixel_count, 0.0f);
+    for (const Template& tmpl : digits_[8]) {
+        for (std::size_t px = 0; px < pixel_count; ++px) {
+            max8[px] = std::max(max8[px], tmpl.canvas[px]);
+        }
+    }
+    signature_6_vs_8_.assign(pixel_count, 0.0f);
+    signature_8_vs_6_.assign(pixel_count, 0.0f);
+    for (std::size_t px = 0; px < pixel_count; ++px) {
+        if (max6[px] >= 0.45f && max8[px] <= 0.10f) {
+            signature_6_vs_8_[px] = 1.0f;
+        }
+        if (max8[px] >= 0.45f && max6[px] <= 0.10f) {
+            signature_8_vs_6_[px] = 1.0f;
+        }
+    }
 }
 
 bool mute_gate_accepts(const GlyphMatch& digit_match, const GlyphMatch& any_match,
@@ -260,22 +278,8 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
     if (!match.accepted && best_score >= accept_min && margin_min <= 0.05 &&
         ((match.digit == 6 && second_digit == 5) ||
          (match.digit == 5 && second_digit == 6))) {
-        const auto coverage = [this, &normalized](const std::vector<float>& signature) {
-            int total = 0;
-            int covered = 0;
-            for (std::size_t px = 0; px < signature.size(); ++px) {
-                if (signature[px] <= 0.0f) {
-                    continue;
-                }
-                ++total;
-                if (normalized[px] > 0.15f) {
-                    ++covered;
-                }
-            }
-            return total >= 8 ? static_cast<double>(covered) / total : -1.0;
-        };
-        const double coverage_5 = coverage(signature_5_);
-        const double coverage_6 = coverage(signature_6_);
+        const double coverage_5 = glyph_signature_coverage(normalized, signature_5_);
+        const double coverage_6 = glyph_signature_coverage(normalized, signature_6_);
         bool decided = false;
         int chosen = -1;
         if (coverage_5 >= 0.0 && coverage_6 >= 0.0 &&
@@ -303,6 +307,20 @@ GlyphMatch GlyphClassifier::classify(const std::vector<uint8_t>& mask, int mask_
             }
         }
         if (decided) {
+            match.digit = chosen;
+            match.accepted = true;
+            match.margin = std::max(match.margin, margin_min);
+        }
+    }
+    // 6/8 防混淆（负向证据）：6 与 8 的模板分接近时，同样只用相对判别性像素覆盖率判定；
+    // 与 5/6 同一 16x24 归一化画布/覆盖率口径，但 8 无顶横杠，不沿用 5/6 的 top_bar 回退：
+    // 覆盖率不可判时保持拒收（不猜）。仅当仍未被接受的 6/8 近同分对进入。
+    if (!match.accepted && best_score >= accept_min && margin_min <= 0.05 &&
+        ((match.digit == 6 && second_digit == 8) || (match.digit == 8 && second_digit == 6))) {
+        const double coverage_6 = glyph_signature_coverage(normalized, signature_6_vs_8_);
+        const double coverage_8 = glyph_signature_coverage(normalized, signature_8_vs_6_);
+        const int chosen = glyph_pair_68_choice(coverage_6, coverage_8);
+        if (chosen >= 0) {
             match.digit = chosen;
             match.accepted = true;
             match.margin = std::max(match.margin, margin_min);
@@ -345,6 +363,32 @@ std::vector<float> normalize_glyph_mask(const std::vector<uint8_t>& mask, int ma
     }
     blur5(canvas, canvas_width, canvas_height);
     return canvas;
+}
+
+double glyph_signature_coverage(const std::vector<float>& normalized,
+                                const std::vector<float>& signature) {
+    int total = 0;
+    int covered = 0;
+    for (std::size_t px = 0; px < signature.size(); ++px) {
+        if (signature[px] <= 0.0f) {
+            continue;
+        }
+        ++total;
+        if (normalized[px] > 0.15f) {
+            ++covered;
+        }
+    }
+    return total >= 8 ? static_cast<double>(covered) / total : -1.0;
+}
+
+int glyph_pair_68_choice(double coverage_6, double coverage_8) {
+    if (coverage_6 < 0.0 || coverage_8 < 0.0) {
+        return -1;
+    }
+    if (std::abs(coverage_6 - coverage_8) < 0.10) {
+        return -1;
+    }
+    return coverage_6 > coverage_8 ? 6 : 8;
 }
 
 }  // namespace aiaomr::measure::detail

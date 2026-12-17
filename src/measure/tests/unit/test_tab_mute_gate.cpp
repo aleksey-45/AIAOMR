@@ -78,6 +78,57 @@ const std::vector<std::string> kDigit9 = {
     ".......###.........",
 };
 
+// 6/8 防混淆回归掩码：均为 V/hanabi 真实裁片候选 mask（CLI dump 的 TAB crop 连通域，原样摘自
+// `build/tmp/diag/rest-v/test_masks.txt`；非合成页、非评估样本，仅作纯算法单测输入）。
+// - kDigit6LowMargin：m2×1.00 cell19（printed46）(2,6) 缺字形的候选，15×24；6:.939 8:.922
+// - kDigit6Small：p2×0.70 cell65（printed103）(2,6) 缺字形候选，10×17；6:.950 8:.935
+// - kDigit6NearMargin：m2×1.00 cell63 的已接受近 margin 真 6，15×24；margin≈0.022（原双闸已过）
+// - kDigit8True/kDigit8TrueSmall：m2×1.00 / p2×0.70 cell5 的真 8，15×24 / 11×17
+// - kDigit6Undecided：p2×1.00 cell63 的 6，6/8 覆盖率差 0.07（<0.10，无判别性证据）
+const std::vector<std::string> kDigit6LowMargin = {
+    ".......##......", "....########...", "...##########..", "..#####..#####.", ".####.....####.",
+    ".####......####", ".###........##.", "####...........", "###............", "###..#######...",
+    "#############..", "##############.", "#####.....####.", "#####......####", "####.......####",
+    "###.........###", "###.........###", "###.........###", "####.......####", ".###.......####",
+    ".####.....####.", "..#####.######.", "...##########..", "....#######....",
+};
+
+const std::vector<std::string> kDigit6Small = {
+    "...####...", "..#######.", ".###...###", "###.....##", "##......##", "##........",
+    "##.#####..", "#########.", "####...###", "###.....##", "##......##", "##......##",
+    "##......##", "###.....##", ".###...###", "..#######.", "...####...",
+};
+
+const std::vector<std::string> kDigit6NearMargin = {
+    ".......##......", "....########...", "...##########..", "..#####..#####.", ".####.....####.",
+    ".###.......####", "####........##.", "###............", "###............", "###..######....",
+    "#############..", "##############.", "#####.....####.", "####.......####", "####.......####",
+    "###.........###", "###.........###", "###.........###", "####........###", ".###.......####",
+    ".####.....####.", "..#####.######.", "...##########..", "....#######....",
+};
+
+const std::vector<std::string> kDigit8True = {
+    ".....#####.....", "...#########...", "..###########..", ".#####...#####.", ".####.....####.",
+    ".###.......###.", ".###.......####", ".###.......###.", ".####.....####.", "..####...####..",
+    "...#########...", "...#########...", ".#############.", ".####.....####.", "####.......####",
+    "###.........###", "###.........###", "###.........###", "###.........###", "####.......####",
+    ".####.....####.", ".#############.", "..###########..", "....#######....",
+};
+
+const std::vector<std::string> kDigit8TrueSmall = {
+    "...#####...", ".########..", ".###...###.", "###....###.", "###.....##.", ".##....###.",
+    ".####.###..", "..#######..", ".####.####.", "###....###.", "##......###", "##......###",
+    "##......###", "###.....##.", ".###..####.", "..#######..", "....##.....",
+};
+
+const std::vector<std::string> kDigit6Undecided = {
+    "....########...", "...##########..", "..#####..#####.", ".####.....#####", ".###.......####",
+    "####........##.", "####...........", "###............", "###..#######...", "#############..",
+    "##############.", "#####.....####.", "####.......####", "####........###", "####........###",
+    "###.........###", "###.........###", "####........###", ".###.......####", ".####.....####.",
+    "..#####.######.", "...##########..", "....#######....",
+};
+
 detail::Candidate candidate_from_rows(const std::vector<std::string>& rows, int line = 0) {
     detail::Candidate candidate;
     candidate.height = static_cast<int>(rows.size());
@@ -222,4 +273,65 @@ TEST_CASE("tab mute gate: 块装配时 X 判 mute、数字判品数、混组不�
     CHECK_FALSE(mixed_blocks.front().readable);
     CHECK_FALSE(mixed_blocks.front().mute);
     CHECK(mixed_blocks.front().reason == detail::kReasonGlyphUnreadable);
+}
+
+TEST_CASE("tab glyph 6/8: 覆盖率扩展接受低 margin 真 6、真 8 仍 8、无证据仍拒",
+          "[measure][tab][digits][glyph]") {
+    const measure::ReadOptions options;
+    const detail::GlyphClassifier classifier;
+    const auto classify = [&](const std::vector<std::string>& rows, double margin_min) {
+        const detail::Candidate candidate = candidate_from_rows(rows);
+        return classifier.classify(candidate.mask, candidate.width, candidate.height,
+                                   options.thresholds.glyphs.accept_min, margin_min, false);
+    };
+    const double margin_min = options.thresholds.glyphs.margin_min;
+
+    // 低 margin 真 6（m2×1.00 cell19 / p2×0.70 cell65）：6 与 8 分差 0.018/0.016 < 0.02，
+    // 旧双闸拒收；6/8 判别性像素覆盖率明显偏向 6，扩展分支接受且仍读 6。
+    const std::vector<std::string>* const low6_rows[] = {&kDigit6LowMargin, &kDigit6Small};
+    for (const std::vector<std::string>* rows : low6_rows) {
+        const detail::GlyphMatch match = classify(*rows, margin_min);
+        CHECK(match.accepted);
+        CHECK(match.digit == 6);
+        CHECK(match.margin >= margin_min);
+    }
+    // 原本已通过双闸的近 margin 真 6（m2×1.00 cell63，margin 0.022）与真 8（m2×1.00 / p2×0.70
+    // cell5）保持原结果：6 仍 6、8 仍 8，不被 6/8 分支翻成 6。
+    const detail::GlyphMatch near_margin_6 = classify(kDigit6NearMargin, margin_min);
+    CHECK(near_margin_6.accepted);
+    CHECK(near_margin_6.digit == 6);
+    const std::vector<std::string>* const true8_rows[] = {&kDigit8True, &kDigit8TrueSmall};
+    for (const std::vector<std::string>* rows : true8_rows) {
+        const detail::GlyphMatch match = classify(*rows, margin_min);
+        CHECK(match.accepted);
+        CHECK(match.digit == 8);
+    }
+
+    // 无判别性证据仍拒：p2×1.00 cell63 的真 6，6/8 覆盖率差仅 0.07 < 0.10；把 margin 闸放到
+    // 0.05（使 6/8 近同分分支生效的边界）后，覆盖率不可判 → 保持拒收，不回退 top_bar、不猜。
+    const detail::GlyphMatch undecided = classify(kDigit6Undecided, 0.05);
+    CHECK_FALSE(undecided.accepted);
+    CHECK(undecided.digit == 6);
+
+    // 覆盖率决策单测（数值取自上面真实 mask 的离线复算）：真 6 → 6，真 8 → 8；
+    // 覆盖率差 < 0.10 或任一签名有效像素不足（-1）→ 不猜。
+    CHECK(detail::glyph_pair_68_choice(0.500, 0.161) == 6);
+    CHECK(detail::glyph_pair_68_choice(0.333, 0.226) == 6);
+    CHECK(detail::glyph_pair_68_choice(0.250, 0.419) == 8);
+    CHECK(detail::glyph_pair_68_choice(0.300, 0.390) == -1);
+    CHECK(detail::glyph_pair_68_choice(-1.0, 0.419) == -1);
+    CHECK(detail::glyph_pair_68_choice(0.250, -1.0) == -1);
+
+    // 端到端块装配：低 margin 真 6 的块恢复可读（旧路径会记 glyph_unreadable → TAB FN）。
+    detail::Candidate low6 = candidate_from_rows(kDigit6LowMargin);
+    const std::vector<detail::TabBlock> low6_blocks = classify_single(low6);
+    REQUIRE(low6_blocks.size() == 1);
+    CHECK(low6_blocks.front().readable);
+    CHECK(low6_blocks.front().value == 6);
+    CHECK(low6_blocks.front().reason.empty());
+    detail::Candidate true8 = candidate_from_rows(kDigit8True);
+    const std::vector<detail::TabBlock> true8_blocks = classify_single(true8);
+    REQUIRE(true8_blocks.size() == 1);
+    CHECK(true8_blocks.front().readable);
+    CHECK(true8_blocks.front().value == 8);
 }

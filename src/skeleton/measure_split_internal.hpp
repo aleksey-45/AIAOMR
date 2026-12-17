@@ -53,9 +53,15 @@ bool page_border_tail_is_pseudocell(bool tail_has_content_ink, bool right_bounda
 // --- 分阶段 helper：原 find_measure_boxes 顺序搬移 ---
 
 // staff 带竖线 run：多 staff 行时用整组系统带；贯穿带断线时退回“每行同一 x 都有竖线”的交集。
+// thin_right_candidates（可空）：被 thin 过滤删掉、但覆盖与 core 门均已通过的 ≥2px run 追加到
+// 这里，仅供右缘补线用（不计入普通 run 选择/内部线计数）。单 staff 带 thin 门为 3px：对比度/缩放
+// 让真末小节线的右缘只剩 2 列深墨时（contrast-0.90×0.70、dpi-200×1.40 的 sys7/sys11），末线被
+// thin 过滤删掉后 TAB 带又没有右端线，右缘补线就没有候选；保留这类“仅 width<3 被删”的 run 可让
+// split_extend_runs_to_right_edge 仍能补回末格。1px run 不入候选（UI 细竖线不补、不当右缘锚）。
 inline std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore& system, int x0,
                                               int x1, double cut,
-                                              const SkeletonThresholds& thresholds) {
+                                              const SkeletonThresholds& thresholds,
+                                              std::vector<Run>* thin_right_candidates = nullptr) {
     const auto clamp_row = [&gray](int y) { return std::max(0, std::min(gray.height, y)); };
     std::vector<const SystemRow*> staff_rows;
     for (const SystemRow& row : system.rows) {
@@ -77,11 +83,30 @@ inline std::vector<Run> split_staff_band_runs(const Gray& gray, const SystemCore
     }
     // 视频 UI 的细竖线（1px，如进度条/高亮框边）只在同带存在更宽小节线时被滤掉；单 staff 另要求
     // 列内深墨比例（重墨小节线 vs 浅灰符干/符尾），多 staff 贯穿整组带不看深墨。
+    // 先按无 thin 门扫描（仅 coverage/core 门），再在此处复刻同一 thin 过滤：这样能把“仅因宽度
+    // < thin 门被删、覆盖/core 已过”的 run 与普通 run 分开，前者只作右缘候选用，普通选带/分格
+    // 与旧实现逐位一致（等同 scan_bar_runs 内部 thin 过滤）。
     const bool multi_staff = staff_rows.size() > 1;
-    std::vector<Run> staff_runs =
-        scan_bar_runs(gray, split_bar_spec(x0, x1, staff_top, staff_bottom, cut,
-                                           thresholds.split.staff_bar_coverage,
-                                           multi_staff ? 0.0 : 0.55, multi_staff ? 2 : 3));
+    const int thin_filter_min_width = multi_staff ? 2 : 3;
+    const std::vector<Run> gated_runs = scan_bar_runs(
+        gray, split_bar_spec(x0, x1, staff_top, staff_bottom, cut,
+                             thresholds.split.staff_bar_coverage, multi_staff ? 0.0 : 0.55, 0));
+    const bool has_wide_run =
+        std::any_of(gated_runs.begin(), gated_runs.end(), [thin_filter_min_width](const Run& run) {
+            return run.width() >= thin_filter_min_width;
+        });
+    std::vector<Run> staff_runs;
+    staff_runs.reserve(gated_runs.size());
+    for (const Run& run : gated_runs) {
+        if (has_wide_run && run.width() < thin_filter_min_width) {
+            // 1px 仍视为 UI 细线丢弃；≥2px 的窄 run（抗锯齿真线的右缘）只保留为右缘补线候选。
+            if (thin_right_candidates != nullptr && run.width() >= 2) {
+                thin_right_candidates->push_back(run);
+            }
+            continue;
+        }
+        staff_runs.push_back(run);
+    }
     if (multi_staff && interior_count(staff_runs, x0, x1, system.deg, thresholds) < 1) {
         // 贯穿带断线（扫描/视频帧）：要求每个 staff 行在同一 x 都有竖线，取交集。
         std::vector<Run> intersection;
@@ -170,20 +195,25 @@ inline std::vector<Run> split_select_bar_runs(const std::vector<Run>& staff_runs
 
 // 右缘终止小节线可能只画在某一带（视频里 TAB 带或五线带都出现过缺失）。
 // 所选带没到达右缘时，从另一带补一条贴右缘的竖线，避免把最后一个真小节并进前一格。
+// right_edge 是“右缘”基准：调用方取该系统自身竖线证据的右端（两带 run 的 max(last)），
+// 不再用整页内容框右端（页面右留白/噪声白边不会把真右小节线挤出 edge_take 窗口）。候选 run
+// 必须落在 [right_edge-edge_take, right_edge+edge_take] 内：只接受贴着系统右端的线。
 inline void split_extend_runs_to_right_edge(std::vector<Run>& runs, const std::vector<Run>& other,
-                                            int x1, double deg,
+                                            int right_edge, double deg,
                                             const SkeletonThresholds& thresholds) {
     if (runs.size() < 2) {
         return;
     }
     const int last = runs.back().last;
-    if (last < x1 - static_cast<int>(std::lround(thresholds.split.edge_gap_deg * deg))) {
+    if (last < right_edge - static_cast<int>(std::lround(thresholds.split.edge_gap_deg * deg))) {
         const int near_right =
-            x1 - static_cast<int>(std::lround(thresholds.split.edge_take_deg * deg));
+            right_edge - static_cast<int>(std::lround(thresholds.split.edge_take_deg * deg));
+        const int far_right =
+            right_edge + static_cast<int>(std::lround(thresholds.split.edge_take_deg * deg));
         const int clear_of_last =
             last + static_cast<int>(std::lround(thresholds.split.edge_clear_deg * deg));
         for (const Run& run : other) {
-            if (run.first > near_right && run.first > clear_of_last) {
+            if (run.first > near_right && run.first <= far_right && run.first > clear_of_last) {
                 runs.push_back(run);
                 std::sort(runs.begin(), runs.end(),
                           [](const Run& a, const Run& b) { return a.first < b.first; });

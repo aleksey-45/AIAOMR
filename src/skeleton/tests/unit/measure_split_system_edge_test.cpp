@@ -1,0 +1,185 @@
+// task-94：右缘补线基准从“整页内容框右端”改为“系统自身竖线证据右端（两带 run 的 max(last))”的
+// 合成页契约。σ15 噪声时 purify 内容框在 page 右侧多留白边（2494→2550）：旧基准 near_right 移过
+// 真右小节线（2464..2466@deg17），TAB 带缺右端小节线时无法由 staff 带补回，丢最后一个显示格。
+// 小页只锁几何/阈值分支，不改任何阈值；真实语料回归由 root 构建后跑网格。
+#include "catch_amalgamated.hpp"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "aiaomr/common/api.hpp"
+#include "aiaomr/skeleton/api.hpp"
+#include "../support.hpp"
+#include "../../measure_split_internal.hpp"
+
+namespace common = aiaomr::common;
+namespace detail = aiaomr::skeleton::detail;
+namespace skeleton = aiaomr::skeleton;
+namespace test_support = aiaomr::skeleton::test_support;
+
+namespace {
+
+constexpr double kCut = 128.0;
+
+void draw_bar(detail::Gray& gray, int x, int width, int y0, int y1, uint8_t ink = 0) {
+    for (int xx = x; xx < x + width; ++xx) {
+        for (int y = y0; y < y1; ++y) {
+            test_support::plot(gray, xx, y, ink);
+        }
+    }
+}
+
+bool is_rect(const common::Rect& rect, int x, int y, int width, int height) {
+    return rect.x == x && rect.y == y && rect.width == width && rect.height == height;
+}
+
+// σ15 1.00 形态（deg=17）：TAB 带缺 x=2464 的右端小节线，staff 带只画右端 2464..2466；
+// 页面/内容框右端在 2550（系统自身右端 2466，右白边 84px ≈ σ15 噪声让内容框多留的白边）。
+detail::SystemCore make_wide_margin_system() {
+    detail::SystemCore system;
+    system.page = 0;
+    system.top = 20;
+    system.bottom = 240;
+    system.deg = 17.0f;
+    system.staff_lines = {40.0f, 57.0f, 74.0f, 91.0f, 108.0f};
+    skeleton::SystemRow staff;
+    staff.kind = skeleton::RowKind::kStaff;
+    staff.lines = system.staff_lines;
+    system.rows.push_back(staff);
+    system.tab_lines = {140.0f, 165.0f, 190.0f, 215.0f};
+    skeleton::SystemRow tab;
+    tab.kind = skeleton::RowKind::kTab;
+    tab.lines = system.tab_lines;
+    system.rows.push_back(tab);
+    return system;
+}
+
+constexpr int kWidePageW = 2550;
+constexpr int kWidePageH = 260;
+
+detail::Gray make_wide_margin_page(bool staff_right_barline) {
+    detail::Gray gray = test_support::blank_page(kWidePageW, kWidePageH, 255);
+    // TAB 带：四条内部/左缘小节线，缺右端 2464。
+    for (const int x : {84, 750, 1114, 1567, 2014}) {
+        draw_bar(gray, x, 3, 138, 218); // tab_top=round(140)-2=138，tab_bottom=round(215)+3=218
+    }
+    // staff 带：内部线与 TAB 对齐；右端小节线可选（模拟“右缘终止小节线只画在 staff 带”）。
+    for (const int x : {84, 750, 1114, 1567, 2014}) {
+        draw_bar(gray, x, 3, 38, 111); // staff_top=round(40)-2=38，staff_bottom=round(108)+3=111
+    }
+    if (staff_right_barline) {
+        draw_bar(gray, 2464, 3, 38, 111);
+    }
+    return gray;
+}
+
+std::vector<common::Rect> boxes_of(const detail::Gray& gray, const detail::SystemCore& system,
+                                   std::vector<skeleton::SkeletonWarning>& warnings,
+                                   const common::Rect& content) {
+    return detail::find_measure_boxes(gray, system, content, kCut, warnings, {});
+}
+
+} // namespace
+
+TEST_CASE("skeleton 切分 helper: 宽右白边下仍按系统自身竖线右端补回 TAB 缺的右小节线",
+          "[skeleton][split][task-94]") {
+    const detail::SystemCore system = make_wide_margin_system();
+    const detail::Gray gray = make_wide_margin_page(/*staff_right_barline=*/true);
+
+    SECTION("整页内容框右端 2550：旧整页基准拒绝 staff 右端 2464，新基准（系统右端 2466）补入") {
+        // 旧基准的可复现失败：near_right = 2550 - round(3.5*17) = 2490 > 2464。
+        const skeleton::SkeletonThresholds thresholds;
+        const auto staff_runs =
+            detail::split_staff_band_runs(gray, system, 0, kWidePageW, kCut, thresholds);
+        const auto tab = detail::split_tab_band_runs(gray, system, 0, kWidePageW, kCut, thresholds);
+        REQUIRE(tab.trusted);
+        std::vector<detail::Run> page_anchored = tab.runs;
+        detail::split_extend_runs_to_right_edge(page_anchored, staff_runs, kWidePageW, 17.0,
+                                                thresholds);
+        CHECK(page_anchored.size() == 5); // 只有 TAB 的 5 条；staff 右端 2464 被旧基准拒
+
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            boxes_of(gray, system, warnings, common::Rect{0, 0, kWidePageW, kWidePageH});
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 5);
+        CHECK(is_rect(boxes[0], 85, 20, 666, 220));
+        CHECK(is_rect(boxes[1], 751, 20, 364, 220));
+        CHECK(is_rect(boxes[2], 1115, 20, 453, 220));
+        CHECK(is_rect(boxes[3], 1568, 20, 447, 220));
+        CHECK(is_rect(boxes[4], 2015, 20, 450, 220));
+    }
+
+    SECTION("内容框收紧到 2494（与旧 σ8 同宽）：新基准给出同一组 5 框，不依赖页宽") {
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes = boxes_of(gray, system, warnings, common::Rect{0, 0, 2494, kWidePageH});
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 5);
+        CHECK(is_rect(boxes[4], 2015, 20, 450, 220));
+    }
+
+    SECTION("没有更右的系统竖线锚：宽右白边不越界多切，保持 TAB 带本身的 4 框") {
+        const detail::Gray no_anchor = make_wide_margin_page(/*staff_right_barline=*/false);
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            boxes_of(no_anchor, system, warnings, common::Rect{0, 0, kWidePageW, kWidePageH});
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 4);
+        CHECK(is_rect(boxes[3], 1568, 20, 447, 220));
+        CHECK(boxes.back().x + boxes.back().width == 2015); // 不把末尾推到页边/白边
+    }
+}
+
+TEST_CASE("skeleton 切分 helper: 不重复补线；远端伪线不补；无更右竖线锚时不补",
+          "[skeleton][split][task-94]") {
+    const skeleton::SkeletonThresholds thresholds;
+    const double deg = 17.0;
+
+    SECTION("TAB 带自带右端小节线（系统右端已在选中带）：不重复补线，仍是 5 框") {
+        detail::Gray gray = make_wide_margin_page(/*staff_right_barline=*/true);
+        draw_bar(gray, 2464, 3, 138, 218); // TAB 带也有右端 2464..2466
+        const detail::SystemCore system = make_wide_margin_system();
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            boxes_of(gray, system, warnings, common::Rect{0, 0, kWidePageW, kWidePageH});
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 5);
+        CHECK(is_rect(boxes[4], 2015, 20, 450, 220));
+    }
+
+    SECTION("只有 TAB 带有竖线（staff 带无 run）：没有更右锚，不越界多切，保持 4 框") {
+        detail::Gray gray = test_support::blank_page(kWidePageW, kWidePageH, 255);
+        for (const int x : {84, 750, 1114, 1567, 2014}) {
+            draw_bar(gray, x, 3, 138, 218);
+        }
+        const detail::SystemCore system = make_wide_margin_system();
+        std::vector<skeleton::SkeletonWarning> warnings;
+        const auto boxes =
+            boxes_of(gray, system, warnings, common::Rect{0, 0, kWidePageW, kWidePageH});
+        CHECK(warnings.empty());
+        REQUIRE(boxes.size() == 4);
+        CHECK(boxes.back().x + boxes.back().width == 2015);
+    }
+
+    SECTION("候选线超出 right_edge+edge_take 时不补（调用方给内容右端时防画面边缘伪线）") {
+        // right_edge=2466：near_right=2406、far_right=2466+round(3.5*17)=2526。
+        std::vector<detail::Run> runs{{84, 86}, {2014, 2016}};
+        const std::vector<detail::Run> near{{2464, 2466}};
+        detail::split_extend_runs_to_right_edge(runs, near, /*right_edge=*/2466, deg, thresholds);
+        REQUIRE(runs.size() == 3);
+        CHECK(runs[2].first == 2464);
+        CHECK(runs[2].last == 2466);
+        // 2530 > far_right=2526 → 不补；真正贴右端的 2464 仍在（循环继续到它）。
+        std::vector<detail::Run> runs2{{84, 86}, {2014, 2016}};
+        const std::vector<detail::Run> mixed{{2530, 2532}, {2464, 2466}};
+        detail::split_extend_runs_to_right_edge(runs2, mixed, /*right_edge=*/2466, deg, thresholds);
+        REQUIRE(runs2.size() == 3);
+        CHECK(runs2[2].first == 2464);
+        // 只有 far 之外的一条：不补。
+        std::vector<detail::Run> runs3{{84, 86}, {2014, 2016}};
+        const std::vector<detail::Run> far{{2530, 2532}};
+        detail::split_extend_runs_to_right_edge(runs3, far, /*right_edge=*/2466, deg, thresholds);
+        CHECK(runs3.size() == 2);
+    }
+}

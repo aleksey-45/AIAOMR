@@ -214,23 +214,10 @@ void merge_template_rests(std::vector<StaffRest>& rests, const skeleton::Measure
                           const StaffSymbols* symbols, std::vector<DecisionTrace>* trace) {
     std::vector<DecisionTrace> local_trace;
     std::vector<DecisionTrace>* sink = trace != nullptr ? trace : &local_trace;
-    const std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, sink);
-    for (const TemplatedRest& hit : templated) {
-        // 模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
-        const TemplateMergeDecision decision = evaluate_template_merge(hit.rest, rests);
-        for (auto it = decision.replace.rbegin(); it != decision.replace.rend(); ++it) {
-            rests.erase(rests.begin() + static_cast<std::ptrdiff_t>(*it));
-        }
-        if (decision.keep) {
-            // B6：归属该模板休止的检查/hook trace 随最终并入回填 accepted。
-            for (const int index : hit.trace_indexes) {
-                if (index >= 0 && static_cast<std::size_t>(index) < sink->size()) {
-                    (*sink)[index].accepted = true;
-                }
-            }
-            rests.push_back(hit.rest);
-        }
-    }
+    std::vector<TemplatedRest> templated = match_rest_templates(crop, symbols, sink);
+    // 高分候选先入列；模板合并 guard（同位置同类型替换 / 异类型重叠阻断）在 rest decision 中判定。
+    order_template_candidates(templated);
+    merge_template_candidates(rests, templated, sink);
 }
 
 } // namespace aiaomr::measure::detail::rest

@@ -365,3 +365,72 @@ TEST_CASE("rest multi-bar: 多小节条门按 staff_local_box 内容宽，缺框
         CHECK(has_rest_evidence(read.value(), "rest_shape_unknown", "size_gate") == c.size_gate);
     }
 }
+
+TEST_CASE("B1 rest decision: 模板候选按 confidence 降序合并（高分 quarter 胜出；同分/无重叠不变）",
+          "[measure][staff][rest][decision]") {
+    SECTION("高分 quarter 先入列，低分 8th 因异类型重叠被阻断（hanabi m2×0.70 cell44）") {
+        // 真实候选：8th 误配 x=220 score=0.880463；quarter 真命中 x=222 score=0.970128。
+        // 旧 x 顺序让 8th 先入列并把 quarter 阻断；按 score 降序后 quarter 先入列、8th 被阻断。
+        std::vector<rest::TemplatedRest> hits(2);
+        hits[0].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
+        hits[0].rest.confidence = 0.880463;
+        hits[1].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
+        hits[1].rest.confidence = 0.970128;
+        rest::order_template_candidates(hits);
+        REQUIRE(hits.size() == 2);
+        CHECK(hits[0].rest.kind == measure::RestKind::kQuarter);
+        CHECK(hits[1].rest.kind == measure::RestKind::kEighth);
+
+        std::vector<measure::StaffRest> rests;
+        rest::merge_template_candidates(rests, hits, nullptr);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].kind == measure::RestKind::kQuarter);
+        CHECK(rests[0].box.x == 222);
+        CHECK(rests[0].box.y == 24);
+    }
+    SECTION("同分保持 x/y 原顺序（不回退旧行为），重叠时仍由先入列者占位") {
+        std::vector<rest::TemplatedRest> hits(2);
+        hits[0].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
+        hits[0].rest.confidence = 0.9;
+        hits[1].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
+        hits[1].rest.confidence = 0.9;
+        rest::order_template_candidates(hits);
+        CHECK(hits[0].rest.kind == measure::RestKind::kEighth);
+        std::vector<measure::StaffRest> rests;
+        rest::merge_template_candidates(rests, hits, nullptr);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].kind == measure::RestKind::kEighth);
+    }
+    SECTION("无重叠时两者都保留，顺序只影响先入列") {
+        std::vector<rest::TemplatedRest> hits(2);
+        hits[0].rest = rest_at(measure::RestKind::kEighth, 125, 71, 12, 20);
+        hits[0].rest.confidence = 0.9248;
+        hits[1].rest = rest_at(measure::RestKind::kQuarter, 160, 60, 13, 36);
+        hits[1].rest.confidence = 0.9468;
+        rest::order_template_candidates(hits);
+        CHECK(hits[0].rest.kind == measure::RestKind::kQuarter);
+        std::vector<measure::StaffRest> rests;
+        rest::merge_template_candidates(rests, hits, nullptr);
+        REQUIRE(rests.size() == 2);
+        CHECK(rests[0].kind == measure::RestKind::kQuarter);
+        CHECK(rests[1].kind == measure::RestKind::kEighth);
+        CHECK(rests[1].box.x == 125);
+    }
+    SECTION("trace 回填只作用于最终保留候选（原装配行为不变）") {
+        std::vector<rest::TemplatedRest> hits(2);
+        hits[0].rest = rest_at(measure::RestKind::kQuarter, 222, 24, 13, 36);
+        hits[0].rest.confidence = 0.88;
+        hits[0].trace_indexes = {0};
+        hits[1].rest = rest_at(measure::RestKind::kEighth, 220, 38, 12, 20);
+        hits[1].rest.confidence = 0.97;
+        hits[1].trace_indexes = {1};
+        rest::order_template_candidates(hits);
+        std::vector<measure::DecisionTrace> trace(2);
+        std::vector<measure::StaffRest> rests;
+        rest::merge_template_candidates(rests, hits, &trace);
+        REQUIRE(rests.size() == 1);
+        CHECK(rests[0].kind == measure::RestKind::kEighth);
+        CHECK_FALSE(trace[0].accepted);
+        CHECK(trace[1].accepted);
+    }
+}

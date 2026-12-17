@@ -73,14 +73,15 @@
 - 目前只有结构测试，缺真实样本级覆盖。
 
 ### P0-8 — S 页映射（验证残余）
-- 映射修复/测试已有；但无真实 S 语料验证（与 C1 的 S=0/1 同源）。
+- 映射修复/测试已有；但无真实 S 语料验证（S 仍暂缺；属测试数据缺口，不依赖 C1）。
 
 ### P0 验证收尾（无独立编号）
 - audit golden 需重冻；未跑全量 `run_assessment`/真实 VLM。
 
 ## 未编号的当前残余（后续波次产生，非原计划编号）
 
-- **多尺度 core**：66/66 exit0，仍有 6 gate failures：hanabi `m2×0.70` rest 2 门、kletka `±2°×0.70` 2 格、hanabi `noise σ15` 3 格；full 156 未跑。
+- **多尺度 core（基线 fea5e92f）**：66/66 exit0，6 gate-failing cells：hanabi `m2×0.70` rest 2 门、kletka `±2°×0.70` 2 格、hanabi `noise σ15` 3 格（修复在途/已实现待回归）。
+- **多尺度 full 156（基线 fea5e92f，已跑）**：156/156 exit0、crashes 0、无 timeout、**13 个 gate-failing cells / 71 条 gate**（core 6 + 新增 7）。新增 7：`V_contrast/hanabi/contrast-0.90×0.70`（F1 .6311）、`V_dpi/hanabi/dpi-150×0.70`（actual 0，F1 null）、`dpi-200×0.70`（F1 .1838）、`dpi-200×1.00`（F1 .9277）、`dpi-200×1.40`（F1 .6311）、`P_jpeg/kletka/jpeg-q80×1.40`（多 1 个 intoFromBelow slide）、`P_contrast/kletka/contrast-1.10×0.70`（多 1 个 intoFromAbove slide）；后两格仅 `tab_slide_notes` 门失败，F1 1.0。V_jpeg 12/12、V_screenshot 6/6 通过。仅作 C3 回归网格（非 C1/泛化）；证据 `build/tmp/grid_full_baseline/`。V 新增失败诊断在途。
 - **`stay_with_me`**：当前 exe 仍 `E_WRITE: measure 93 beat 5: 同拍同弦重复`（exit 2）；无 truth，未定位是数据约定还是产品问题。
 - **V-M2 残余**：`rotate_m2deg` 仍有 1 个 TAB 品数 FN（F1 .9980）；rest 侧门（`rest_tab_clear`/`rest_glyph_f1`/`rest_fabrication`）在部分 scale 残余。
 - **阈值/px 存量**：tint 绝对 `kMinChroma 8`/`kMinBright 120`/`kStrongChroma 60`/p25≥4/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096`、40+ 条绝对光度/px 门仍 legacy/uncalibrated；`check_px_thresholds.py`/tests 的 8 项 ruff 小风格**已经完成**；内联几何谓词无 AST 硬门。

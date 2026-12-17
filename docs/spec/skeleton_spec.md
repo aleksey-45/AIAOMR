@@ -82,7 +82,7 @@ header 已裁过的系统首格（`box_index==0 && header_clipped`）**跳过左
 |---|---|---|
 | `system/preprocess.cpp` | 灰度、自适应阈值、行 run、墨迹跨度 | p80-60 阈值（60..200）；线行 = 行覆盖 >0.60 **且** 最长水平连续暗段 ≥0.5×该行墨迹跨度（连续性是与采样尺度无关的线判据，避免把高分辨率下的斜梁横切行当谱线）；行组厚 ≤max(6, 2.5×q1 gap) |
 | `api/page.cpp` | 页级 system 消费 | 只消费 purify `systems[]`（band/deg/rows 直接用；±2 px 行线精修见 §3.3）；不做整页行检测/配对；页面 `systems` 为空记 `skeleton_systems_missing` 并跳过 |
-| `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run（与 marks 共用 `internal/barline_evidence` 的扫描/细线过滤/聚簇/圆点连通域）；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切 |
+| `measure_split/measure_split.cpp` | 系统内小节切分 | 连续暗列 → run（与 marks 共用 `internal/barline_evidence` 的扫描/细线过滤/聚簇/圆点连通域）；run 间距 ≤1.5deg 合并成一条小节线；TAB 带贯穿 ≥0.75，TAB 无内部竖线时回落五线带（≥0.90）；反复线簇合并；首末装饰线剔除；多小节休止粗条不切；右缘补线以系统自身竖线证据右端（两带 run 的 max(last)，含被 thin 过滤删掉但覆盖/core 已过的 ≥2px staff run）为基，不取整页内容框右端 |
 | `meta/measure_signatures.cpp` | 逐小节左缘签名（调/谱/拍号）字形与裁切输入 | 复用 header 字形窗/几何闸：谱号必须 F 谱号点对、调号按竖笔组、拍号数字模板分 ≥0.8；只出能过闸的字形，判不准不裁（§3.2） |
 | `meta/meta.cpp` | 系统 header：谱号/调号/拍号 + header 右缘；系统内拍号变更事件 | header 字形窗 10.5deg；低音谱号宽 1.2–3.2deg、高 ≥3.3deg + 右侧圆点；调号竖笔组高 1.8–3.0deg；拍号 0–9 模板（含第二套字体模板，见 §3.1）；只在 explicit 且值变化时记变化（缺印≠变化） |
 | `system/marks.cpp` | P0 结构记号 | 小节线覆盖 ≥0.85 五线带（与 split 共用 `internal/barline_evidence`；带/覆盖含等号/列间隙/簇间距/圆点窗为显式参数）、成对细线间距/粗细分类；反复 `|:`/`:|` 圆点在第 2/3 间；`xN` 文字模板（高 0.45–1.80deg）；ending 括号（宽 ≥5deg、离谱顶 ≥1.2deg、端点钩）；navigation 只记录、低置信只 warning。**边界归属**：`|:` 在分格边界时归**右侧格左缘**（`side=start`），`:|` 归**本格右缘**（`side=end`）；左缘与右缘用独立槽位，避免被同格普通单线覆盖 |
@@ -266,9 +266,26 @@ struct SkeletonOptions {
 | `min_measure_width_deg` | `0.15` | 最小小节框宽（deg） |
 | `interior_margin_deg` | `0.25` | 剔除系统首尾竖线的内缩量（deg） |
 | `tab_band_trusted_deg` | `2.5` | TAB 带可信的最小高度（deg） |
-| `edge_gap_deg` | `5.0` | 所选带终点距右缘超过该值时补线（deg） |
-| `edge_take_deg` | `3.5` | 补线：另一带贴右缘的容差（deg） |
+| `edge_gap_deg` | `5.0` | 所选带终点距系统右端超过该值时补线（deg） |
+| `edge_take_deg` | `3.5` | 补线：另一带贴系统右端的容差（deg，±窗口） |
 | `edge_clear_deg` | `2.0` | 补线：与已选末条线的净距（deg） |
+
+右缘补线的“右缘”基准是**该系统自身竖线证据的右端**（staff/tab 两带 run 的 `max(last)`），
+不是整页内容框右端（`page width`）：页面右侧因噪声/裁白边多出的留白不会把真右小节线挤出
+`edge_take_deg` 窗口（task-94：V σ15 page 宽 2494→2550 时仍补回 TAB 带缺的右端小节线）。
+候选 run 须落在 `[系统右端 − edge_take_deg, 系统右端 + edge_take_deg]` 且与已选末线净距
+> `edge_clear_deg`；两带都没有 run 时退回整页内容框右端（`runs.size()<2` 原样返回，不新增框）。
+该基准只改变几何锚点，不新增阈值/px 常数/单元特判。
+
+细右缘候选（task-100）：staff 带 thin 过滤的 3px 门是“同带存在更宽 run 时删掉更窄的列 run”
+（视频 UI 1px 细竖线防误切）。对比度/缩放会让真末小节线只有 2 列通过 `staff_bar_coverage`
+与 `core`（<0.55·cut）门，整条 run 宽 2 被 thin 过滤删掉；TAB 带又没有右端线时，右缘补线的
+`other` 带没有候选，末格仍会丢（V contrast-0.90×0.70、dpi-200×1.40 的 sys7/sys11，deg≈16–20）。
+因此 `split_staff_band_runs` 复刻同一 thin 过滤时，把“覆盖+core 均已通过、仅 `width < thin 门`
+被删”的 **≥2px** run 单独保留为右缘补线候选（追加进可选输出，不进入普通 run 列表、不参与
+选带/内部线计数），并计入右缘 `max(last)` 锚与 `other` 候选；**1px run 仍直接丢弃、不进候选、
+不当右缘锚**（UI 伪线不补）。`thin_filter_min_width` 默认（单 staff 3 / 多 staff 2）、
+`staff_bar_coverage`、`core` 比与 `edge_*_deg` 均不变，不新增阈值/px 常数/单元特判。
 
 #### `[skeleton.crop]` —— 裁片
 

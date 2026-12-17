@@ -175,9 +175,11 @@ std::optional<Segment> filter_segment(const cv::Vec4i& line, int band_top,
 }
 
 // 沿线段回采真实墨迹折线（每列在预测 y 附近取墨迹行质心）；墨迹不足两点时退化为线段端点。
+// `supported_columns` 非空时写回“跟踪带内实际有墨的列数”（在端点退化之前统计），供
+// 连续性校验区分连续笔画与 Hough 跨两块分离墨迹桥接出的假斜线；端点退化不计入该值。
 std::vector<common::PointF> ink_points_of(const std::vector<uint8_t>& ink_mask, int width,
                                           int height, int band_top, const Segment& segment,
-                                          double spacing) {
+                                          double spacing, int* supported_columns = nullptr) {
     std::vector<common::PointF> points;
     const int dx = segment.x2 - segment.x1;
     const int radius = std::max(1, static_cast<int>(std::lround(kInkTrackHalfWidthDeg * spacing)));
@@ -206,6 +208,9 @@ std::vector<common::PointF> ink_points_of(const std::vector<uint8_t>& ink_mask, 
                 common::PointF{static_cast<float>(x),
                                static_cast<float>(band_top) + static_cast<float>(sum) / count});
         }
+    }
+    if (supported_columns != nullptr) {
+        *supported_columns = static_cast<int>(points.size());
     }
     if (points.size() < 2) {
         points = {common::PointF{static_cast<float>(segment.x1),
@@ -267,13 +272,23 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
     // (block_index, side) → 该侧最长的一条；同长保留先出现者（Hough 顺序确定）。
     std::map<std::pair<int, bool>, std::pair<Segment, double>> best;
     constexpr int kEdgeTouchPx = 2;
+    // 候选斜线必须是“一条连续笔画”（rule_id=tab.slide.ink_continuity）：Hough 的 maxLineGap
+    // 允许跨过短白隙，会把互不相连的两处墨迹（如反复记号的细竖线与下圆点）桥接成看似合法
+    // 的短斜线。沿段用与证据折线同一跟踪带（±kInkTrackHalfWidthDeg·spacing）逐列回采，
+    // 要求段内每一列都有墨；缺列即拒。判据是沿线列覆盖（dx+1 列），不引入新阈值/绝对 px，
+    // 也不按单元/样本取常数。
+    const auto ink_is_continuous = [&](const Segment& segment) {
+        int supported_columns = 0;
+        ink_points_of(ink_mask, width, height, band_top, segment, spacing, &supported_columns);
+        return supported_columns == segment.x2 - segment.x1 + 1;
+    };
     const auto collect_segments = [&](const std::vector<cv::Vec4i>& lines, bool fallback_view) {
         for (const cv::Vec4i& line : lines) {
             int block_index = -1;
             bool side_left = false;
             const std::optional<Segment> segment =
                 filter_segment(line, band_top, blocks, spacing, thresholds, block_index, side_left);
-            if (!segment.has_value()) {
+            if (!segment.has_value() || !ink_is_continuous(*segment)) {
                 continue;
             }
             const double dx = static_cast<double>(segment->x2 - segment->x1);
@@ -350,6 +365,9 @@ std::vector<TabSlide> detect_slides_in_ink(const std::vector<uint8_t>& ink_mask,
                 best_left = left;
             }
             if (best_index < 0) {
+                continue;
+            }
+            if (!ink_is_continuous(segment)) {
                 continue;
             }
             const std::pair<int, bool> key{best_index, best_left};

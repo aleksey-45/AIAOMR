@@ -252,4 +252,49 @@ inline FullBarDecision evaluate_full_bar(RestKind kind, const common::Rect& box,
     return d;
 }
 
+// ---- 模板候选合并顺序与装配 ----
+// 低分误配（如 quarter 字形上的 8th 假命中）常因 bbox 更靠左而先被并入；随后高分正确候选
+// 会被 evaluate_template_merge 的异类型重叠 guard 当成重复而阻断。按模板 score
+// （rest.confidence）降序处理，同分保持 x/y 升序（同分同位置保持原顺序）；之后仍由同一
+// guard 决定保留/阻断，不改变任何阈值与重叠口径。
+inline void order_template_candidates(std::vector<TemplatedRest>& templated) {
+    std::stable_sort(templated.begin(), templated.end(),
+                     [](const TemplatedRest& left, const TemplatedRest& right) {
+                         if (left.rest.confidence > right.rest.confidence) {
+                             return true;
+                         }
+                         if (left.rest.confidence < right.rest.confidence) {
+                             return false;
+                         }
+                         if (left.rest.box.x != right.rest.box.x) {
+                             return left.rest.box.x < right.rest.box.x;
+                         }
+                         return left.rest.box.y < right.rest.box.y;
+                     });
+}
+
+// 按给定顺序把模板候选并入 rests：合并 guard 仍由 evaluate_template_merge 判定；
+// trace 非空时把最终保留候选的 hook-gate trace 回填 accepted（与旧装配逻辑一致）。
+inline void merge_template_candidates(std::vector<StaffRest>& rests,
+                                      const std::vector<TemplatedRest>& templated,
+                                      std::vector<DecisionTrace>* trace) {
+    for (const TemplatedRest& hit : templated) {
+        const TemplateMergeDecision decision = evaluate_template_merge(hit.rest, rests);
+        for (auto it = decision.replace.rbegin(); it != decision.replace.rend(); ++it) {
+            rests.erase(rests.begin() + static_cast<std::ptrdiff_t>(*it));
+        }
+        if (!decision.keep) {
+            continue;
+        }
+        if (trace != nullptr) {
+            for (const int index : hit.trace_indexes) {
+                if (index >= 0 && static_cast<std::size_t>(index) < trace->size()) {
+                    (*trace)[index].accepted = true;
+                }
+            }
+        }
+        rests.push_back(hit.rest);
+    }
+}
+
 } // namespace aiaomr::measure::detail::rest

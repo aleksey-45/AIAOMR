@@ -68,10 +68,22 @@ private:
     // 5/6 防混淆（负向证据）：只对 5 与 6 统计相对对方的判别性像素。
     std::vector<float> signature_5_;
     std::vector<float> signature_6_;
+    // 6/8 防混淆（负向证据）：与 5/6 同一 16x24 归一化画布；6 与 8 互相统计判别性像素。
+    std::vector<float> signature_6_vs_8_;
+    std::vector<float> signature_8_vs_6_;
 };
 
 // 等比 letterbox 到画布 + 5 抽头高斯模糊（σ≈0.8，与旧 v0 tab/glyphs.py::normalize 一致）。
 std::vector<float> normalize_glyph_mask(const std::vector<uint8_t>& mask, int mask_width,
                                         int mask_height, int canvas_width, int canvas_height);
+
+// 归一化画布上的判别性像素覆盖率：signature 有效像素中 normalized > 0.15 的比例；
+// 有效像素 < 8 返回 -1（与既有 5/6 覆盖率口径一致）。
+double glyph_signature_coverage(const std::vector<float>& normalized,
+                                const std::vector<float>& signature);
+
+// 6/8 判别性覆盖率决策：两侧覆盖率有效且差 >= 0.10 时返回 6 或 8，否则返回 -1（不猜）。
+// 与 5/6 的覆盖率分支同口径；6/8 不沿用 5/6 的 top_bar 回退（8 没有 5 的顶横杠特征）。
+int glyph_pair_68_choice(double coverage_6, double coverage_8);
 
 }  // namespace aiaomr::measure::detail

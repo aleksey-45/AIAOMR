@@ -90,7 +90,7 @@
 | `kMinResidualRows` | int | 40 | count | — | src/purify/system/detect.cpp:91 | 最小残差Rows；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
 | `kMinStaffLines` | int | 3 | count | — | src/purify/system/detect.cpp:92 | 最小谱表Lines；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
 | `kMinTabLines` | int | 3 | count | — | src/purify/system/detect.cpp:93 | 最小TABLines；视频末行只有半页宽（hanabi 105-107）：固定 0.6 的线行比例会把整行丢掉，后续拼接/裁剪也 就看不到它。 |
-| `kSpacingGapToleranceRatio` | double | 0.05 | ratio | — | src/purify/system/detect/band_spacing.cpp:53 | 间距间隙Tolerance比例；行心取整/缩放会带来抖动：同一线距会被拆成 23/24/25 等相邻值，精确计数的 base 随之落空。 |
+| `kSpacingGapToleranceRatio` | double | 0.05 | ratio | — | src/purify/system/detect/band_spacing.cpp:50 | 间距间隙Tolerance比例；行心取整/缩放会带来抖动：同一线距的 gap 会被拆成相邻整数（如 19/20 各 2 次）。base 选择主路径按“与组首 gap 差 ≤ceil(0.05×组首 gap)”并组（组首为界防链式桥接），取组计数 ≥`min_spacing_gap_count` 的最小 gap 作 base；deg/px 无关的 ratio。 |
 | `kDarkThreshold` | double | 170.0 | — | — | src/purify/system/detect/internal.hpp:20 | 暗阈值；V 拼接路径沿用的固定灰度阈值：抽取前就是这个值，改它会改变 V 拼接结果。 |
 | `kTabLineGapToDeg` | double | 1.5 | deg | — | src/purify/system/layout.cpp:19 | TAB谱线间隙To角度；契约 §3：只有 TAB 行时把弦距换算成“谱线间距”，系数固定 1.5。 |
 | `kDegRoundScale` | double | 10.0 | deg | — | src/purify/system/layout.cpp:21 | 角度Round尺度；deg 统一保留 1 位小数：dump 与跨层阈值都按它比较，避免浮点尾巴造成 diff。 |

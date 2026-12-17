@@ -130,6 +130,57 @@ TEST_CASE("rest components: 残条与高块（> deg）仍可合并，既有符�
     CHECK(merged->box.height == 53);
 }
 
+TEST_CASE("rest components: deg=19.5 时 1px 谱线残条不并入整休止字形（残条门至少 1 行）",
+          "[measure][staff][rest][merge]") {
+    // P 归一化后 deg 可到 19.3–19.5，0.05·deg<1px；旧残条门与整数高度比较时，最小 1 行残条
+    // 永远不算残条。合成 23x10 整休止 + 下方 9px 处 1px 残条（gap<=merge_gap_deg·deg=11.7px）：
+    // 修复后残条门取 max(1 行, 0.05·deg)，1px 残条不并入、整休止保持 23x10。
+    common::Image image = white_image(160, 200);
+    paint_rect(image, 50, 62, 72, 71); // 整休止主体 23x10（y=62..71）
+    paint_rect(image, 55, 82, 67, 82); // 1px 残留横条（y=82，距主体 9px）
+    const std::vector<float> lines = {60.0f, 79.5f, 99.0f, 118.5f, 138.0f};
+    const std::vector<rest::Component> components =
+        rest::find_components(image, lines, 19.5, aiaomr::measure::RestThresholds{});
+
+    const rest::Component* body = nullptr;
+    int thin_bars = 0;
+    for (const rest::Component& component : components) {
+        if (component.box.x == 50) {
+            body = &component;
+        } else if (component.box.x == 55 && component.box.y == 82) {
+            ++thin_bars;
+            CHECK(component.box.height == 1);
+        }
+    }
+    REQUIRE(body != nullptr);
+    CHECK(body->box.y == 62);
+    CHECK(body->box.height == 10);
+    CHECK(body->box.width == 23);
+    CHECK(thin_bars == 1);
+}
+
+TEST_CASE("rest components: deg=19.5 时 1px 残条仍并入高块（> deg），高块链不变",
+          "[measure][staff][rest][merge]") {
+    // 高块 27 行（>deg=19.5）会被线行擦断成 62–78 / 82–88 两段；两段互并成高块后，下方 1px
+    // 残条（y=92）仍按既有 gap 规则并入高块（残条门只保护高度 ≤deg 的扁平字形）。
+    common::Image image = white_image(160, 200);
+    paint_rect(image, 50, 62, 72, 88); // 高块 23x27（跨 y=79.5 线行，被擦成两段）
+    paint_rect(image, 55, 92, 67, 92); // 1px 残条（y=92）
+    const std::vector<float> lines = {60.0f, 79.5f, 99.0f, 118.5f, 138.0f};
+    const std::vector<rest::Component> components =
+        rest::find_components(image, lines, 19.5, aiaomr::measure::RestThresholds{});
+
+    const rest::Component* merged = nullptr;
+    for (const rest::Component& component : components) {
+        if (component.box.x == 50) {
+            merged = &component;
+        }
+    }
+    REQUIRE(merged != nullptr);
+    CHECK(merged->box.y == 62);
+    CHECK(merged->box.height == 31);
+}
+
 TEST_CASE("rest kind_name: 导出名与 RestKind 一一对应", "[measure][staff][rest][kind]") {
     using aiaomr::measure::RestKind;
     CHECK(rest::kind_name(RestKind::kWhole) == "whole");

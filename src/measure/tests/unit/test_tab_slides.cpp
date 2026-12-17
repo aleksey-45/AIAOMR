@@ -71,10 +71,10 @@ struct InkCanvas {
     }
 };
 
-std::vector<detail::TabSlide> detect(const InkCanvas& canvas) {
+std::vector<detail::TabSlide> detect(const InkCanvas& canvas, double spacing = 20.0) {
     const measure::MeasureThresholds thresholds;
     return detail::detect_slides_in_ink(canvas.mask, canvas.width, canvas.height,
-                                        InkCanvas::kBandTop, canvas.blocks, 20.0,
+                                        InkCanvas::kBandTop, canvas.blocks, spacing,
                                         thresholds.tab_slides);
 }
 
@@ -250,4 +250,37 @@ TEST_CASE("measure dump: schema_version=2 与 slide 字段/证据点序列化", 
         measure::to_json(plain_data).at("columns").at(0).at("notes").at(0);
     CHECK_FALSE(plain_note.contains("slide_in"));
     CHECK_FALSE(plain_note.contains("slide_out"));
+}
+
+TEST_CASE("tab slide: 连续性校验：逐列有墨的连续真滑音通过", "[measure][tab][slides]") {
+    InkCanvas canvas;
+    canvas.draw(30, 56, 44, 43);
+    const std::vector<detail::TabSlide> slides = detect(canvas);
+    REQUIRE(slides.size() == 1);
+    CHECK(slides[0].block_index == 0);
+    CHECK(slides[0].side_left);
+    CHECK(slides[0].up);
+    // 沿 Hough 段 x 每列在既有跟踪带内都有墨：证据折线列数 = 段覆盖列数（dx+1）。
+    CHECK(slides[0].ink.size() == static_cast<std::size_t>(slides[0].box.width + 1));
+}
+
+TEST_CASE("tab slide: 连续性校验：有孔/不连续的桥接伪斜线被拒", "[measure][tab][slides]") {
+    SECTION("段中缺 1 列（Hough 的 maxLineGap 仍会把它桥接成整段斜线）") {
+        InkCanvas canvas;
+        canvas.draw(30, 56, 44, 43);
+        for (int y = 0; y < canvas.height; ++y) {
+            canvas.mask[static_cast<std::size_t>(y) * canvas.width + 36] = 0;
+        }
+        CHECK(detect(canvas).empty());
+    }
+    SECTION("两段分离墨迹间留 4 列白隙（spacing 45，与 c27 的桥接量级一致）") {
+        InkCanvas canvas;
+        canvas.draw(10, 62, 40, 32);
+        for (int x = 25; x < 29; ++x) {
+            for (int y = 0; y < canvas.height; ++y) {
+                canvas.mask[static_cast<std::size_t>(y) * canvas.width + x] = 0;
+            }
+        }
+        CHECK(detect(canvas, 45.0).empty());
+    }
 }

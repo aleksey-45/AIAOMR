@@ -143,15 +143,37 @@ std::vector<common::Rect> find_measure_boxes(const Gray& gray, const SystemCore&
         warnings.push_back({"no_barlines", "content band too small", std::nullopt});
         return boxes;
     }
+    // 被 thin 过滤删掉、但 coverage/core 已过的 ≥2px staff run（如对比度/缩放让真末小节线右缘
+    // 只剩 2 列深墨）：只作右缘补线候选，不参与普通选带/分格。1px run 不入候选（见 helper）。
+    std::vector<Run> staff_thin_right_candidates;
     const std::vector<Run> staff_runs =
-        split_staff_band_runs(gray, system, x0, x1, cut, thresholds);
+        split_staff_band_runs(gray, system, x0, x1, cut, thresholds, &staff_thin_right_candidates);
     const TabBandRuns tab = split_tab_band_runs(gray, system, x0, x1, cut, thresholds);
     bool using_tab = false;
     std::vector<Run> runs = split_select_bar_runs(staff_runs, tab.runs, tab.trusted, x0, x1,
                                                   system.deg, thresholds, using_tab);
     // 右缘终止小节线可能只画在某一带（视频里 TAB 带或五线带都出现过缺失）。
     // 所选带没到达右缘时，从另一带补一条贴右缘的竖线，避免把最后一个真小节并进前一格。
-    split_extend_runs_to_right_edge(runs, using_tab ? staff_runs : tab.runs, x1, system.deg,
+    // 右缘基准取系统自身竖线证据的右端（staff/tab 两带 run 的 max(last)），不是整页内容框
+    // 右端：页面右留白/噪声白边不再扩大 edge_take 的判定窗口。两带都没有 run 时才退回整页右端
+    // （此时 runs.size()<2，原样返回，不新增框）。不做 unit 特判；阈值仍只用现有 edge_*_deg。
+    // 右缘证据同时纳入“仅被 thin 过滤删掉、coverage/core 已过的 ≥2px staff run”（如真末线右缘
+    // 只剩 2 列深墨），否则这类真末线既不在 staff_runs 里、又不会成为 other 候选，末格仍会丢。
+    int anchor = -1;
+    for (const Run& run : staff_runs) {
+        anchor = std::max(anchor, run.last);
+    }
+    for (const Run& run : staff_thin_right_candidates) {
+        anchor = std::max(anchor, run.last);
+    }
+    for (const Run& run : tab.runs) {
+        anchor = std::max(anchor, run.last);
+    }
+    const int right_edge = anchor >= x0 ? anchor : x1;
+    std::vector<Run> right_edge_candidates = using_tab ? staff_runs : tab.runs;
+    right_edge_candidates.insert(right_edge_candidates.end(), staff_thin_right_candidates.begin(),
+                                 staff_thin_right_candidates.end());
+    split_extend_runs_to_right_edge(runs, right_edge_candidates, right_edge, system.deg,
                                     thresholds);
     if (runs.size() < 2) {
         warnings.push_back({"no_barlines", "fewer than two consistent barlines", std::nullopt});

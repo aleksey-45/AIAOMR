@@ -19,6 +19,10 @@ namespace aiaomr::measure::detail::rest {
 // 残条）；1.4× 缩放后 deg≈28–43 → 1.4–2.1px（覆盖 2px 残条）。残条不是扁平小字形（整/半休止，
 // 高度 ≤deg）的一部分；并入高块（符头/符干/梁残片）保持原判。PX-1 由写死 1px 改为相对
 // deg（kletka）。
+// bbox 高度是整数行数：P 尺度归一化后的 deg 可到 19.3–19.5，0.05·deg<1px，若直接与整数高度
+// 比较，最小 1 行残条永远不算残条（整休止被并高而失配）。故残条门在 mergeable 里取
+// max(1.0, 0.05·deg)：1.0 只是“至少 1 行”的光栅量化机械底，不是可调判定阈值；deg≥20 时
+// 0.05·deg≥1，与原值逐位相同。
 constexpr double kLineResidueMaxHeightDeg = 0.05;
 
 namespace {
@@ -90,9 +94,10 @@ Component merge_two(const Component& a, const Component& b) {
 
 bool mergeable(const Component& a, const Component& b, double overlap_ratio, double gap_deg,
                double deg) {
-    // 谱线残留横条（线心取整/厚线外沿）按线距相对化：高度 ≤ kLineResidueMaxHeightDeg·deg 才是残条
-    // （kletka scale_140 整休止被 1px 残条拉高 bbox、摊薄 fill 的失配即由此来）。
-    const double residue_max = kLineResidueMaxHeightDeg * deg;
+    // 谱线残留横条（线心取整/厚线外沿）按线距相对化：高度 ≤ max(1 行, kLineResidueMaxHeightDeg·deg)
+    // 才是残条（kletka scale_140 整休止被 1px 残条拉高 bbox、摊薄 fill 的失配即由此来；
+    // deg=19.3–19.5 时 0.05·deg<1px，1.0 是 bbox 最小整数行数的机械底）。
+    const double residue_max = std::max(1.0, kLineResidueMaxHeightDeg * deg);
     const bool a_residue = static_cast<double>(a.box.height) <= residue_max;
     const bool b_residue = static_cast<double>(b.box.height) <= residue_max;
     if (a_residue != b_residue) {

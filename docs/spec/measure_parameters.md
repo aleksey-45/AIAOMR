@@ -240,7 +240,7 @@
 
 | 参数 | 类型 | 默认值 | 单位 | 配置键 | 来源 | 说明 |
 |---|---|---|---|---|---|---|
-| `kLineResidueMaxHeightDeg` | double | 0.05 | deg | — | src/measure/staff/rest/rest_candidates.cpp:22 | 谱线Residue最大高度角度；谱线残留横条的高度上限（deg 倍数）：0.05·deg。 |
+| `kLineResidueMaxHeightDeg` | double | 0.05 | deg | — | src/measure/staff/rest/rest_candidates.cpp:26 | 谱线残留横条的高度上限（deg 倍数）；`mergeable` 取 `max(1 行, 0.05·deg)`：1 行是 bbox 最小整数行数/光栅量化机械底（deg<20 时 0.05·deg<1px，否则 1px 残条永不判残），deg≥20 逐位不变。 |
 | `kLineSnap` | double | 0.3 | — | — | src/measure/staff/rest/rest_candidates.cpp:222 | 休止：谱线Snap |
 | `kTemplateOverlapBlockMin` | double | 0.25 | — | — | src/measure/staff/rest/rest_decision.hpp:179 | 模板重叠块下限；---- 模板候选合并 guard：同位置同类型替换、重叠阻断、16/32 钩组压制 ---- |
 | `kSamePlaceCenterFraction` | double | 0.5 | ratio | — | src/measure/staff/rest/rest_decision.hpp:180 | SamePlace中心比例；---- 模板候选合并 guard：同位置同类型替换、重叠阻断、16/32 钩组压制 ---- |

@@ -6,6 +6,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -15,11 +16,11 @@
 
 namespace aiaomr::purify::detail {
 
-// 估 staff 线距 s：对相邻中心差做直方图，取“计数足够的最小差值”作为基准，
-// 再取 [base, ratio×base] 内全部 gap 的中位数，吸收 13/14 交替的真实线距。
-// 每个系统 staff 块贡献 4 个等距 gap、TAB 块 3 个；staff→TAB 与系统间距计数少且更大，
-// TAB 弦距（≈1.5s）比 staff 线距大，所以基准落在 staff 线距上。
-// 退化（单个短块、计数都不够）时取全部 gap 的中位数。
+// 估 staff 线距 s：对相邻中心差做直方图，把取整/缩放抖动并组（相邻 gap 相对差 ≤5%），
+// 取“组计数足够的最小 gap 组”作为基准，再取 [base, ratio×base] 内全部 gap 的中位数，
+// 吸收 13/14 交替的真实线距。每个系统 staff 块贡献 4 个等距 gap、TAB 块 3 个；
+// staff→TAB 与系统间距计数少且更大，TAB 弦距（≈1.5s）比 staff 线距大，所以基准落在
+// staff 线距上。退化（组计数都不够）时取全部 gap 的中位数。
 int estimate_line_spacing(std::span<const int> centers, const SystemDetectParams& params) {
     if (centers.size() < 2) {
         return 0;
@@ -38,41 +39,35 @@ int estimate_line_spacing(std::span<const int> centers, const SystemDetectParams
     if (gaps.empty()) {
         return 0;
     }
+    // 行心取整/缩放会把同一线距的 gap 拆到相邻整数上（例如 19/20 各 2 次）。页内主 pass 只剩
+    // 一条 full-width 5 线 staff 时（页尾短系统谱线不足 60% 页宽，不参与主 pass），这 4 个 gap
+    // 会拆成 2+2；而紧随的 4 线 TAB 的 3 个 gap 可能完全相同（29/29/29）。若按“精确计数 ≥3”
+    // 选 base，TAB 弦距（≈1.5s）会抢先成为 base，真 staff 块被判成 Other 丢弃（kletka
+    // ±2°×0.70 的 system 16 因此少 4 小节）。故以相对容差并组作为 base 选择主路径：
+    // 组内 gap 与组首差 <= ceil(5% × 组首 gap)（实测 kletka/staff_gallery/old_man 线心抖动
+    // ≤1px、相对 ≤5%；staff(1.0s) 与 TAB(1.5s)/系统间距差 ≥33%，不会被并组；以组首为界避免
+    // 逐级链式桥接）。取首个总计数 >= min_spacing_gap_count 的组最小 gap 作 base，后面的
+    // [base, 1.35×base] 中位数才能把组内全部抖动值纳入。组计数都不够时回退全部 gap 中位。
+    constexpr double kSpacingGapToleranceRatio = 0.05;
     int base = 0;
-    for (const auto& [gap, count] : histogram) {
-        if (count >= params.min_spacing_gap_count) {
-            base = gap;
+    std::vector<std::pair<int, int>> gap_counts(histogram.begin(), histogram.end());
+    std::size_t group_begin = 0;
+    while (group_begin < gap_counts.size()) {
+        const int group_start = gap_counts[group_begin].first;
+        const int group_tolerance = static_cast<int>(
+            std::ceil(kSpacingGapToleranceRatio * static_cast<double>(group_start)));
+        std::size_t group_end = group_begin;
+        long long group_count = gap_counts[group_begin].second;
+        while (group_end + 1 < gap_counts.size() &&
+               gap_counts[group_end + 1].first - group_start <= group_tolerance) {
+            ++group_end;
+            group_count += gap_counts[group_end].second;
+        }
+        if (group_count >= params.min_spacing_gap_count) {
+            base = group_start;
             break;
         }
-    }
-    if (base <= 0) {
-        // 行心取整/缩放会带来抖动：同一线距会被拆成 23/24/25 等相邻值，精确计数的 base 随之落空。
-        // 按相对容差并组：相邻 gap 差 <= ceil(5% × 前一 gap)（实测 kletka/staff_gallery/old_man 的
-        // 线心抖动 ≤1px、相对 ≤5%；staff(1.0s) 与 TAB(1.5s)/系统间距差 ≥33%，不会被并组）。
-        // 旧实现写死 ±1px；缩放后 2px 抖动会漏并组。仅在精确计数落空时启用，正常页 base 不变。
-        constexpr double kSpacingGapToleranceRatio = 0.05;
-        std::vector<std::pair<int, int>> gap_counts(histogram.begin(), histogram.end());
-        std::size_t group_begin = 0;
-        while (group_begin < gap_counts.size()) {
-            std::size_t group_end = group_begin;
-            long long group_count = gap_counts[group_begin].second;
-            while (group_end + 1 < gap_counts.size()) {
-                const int previous_gap = gap_counts[group_end].first;
-                const int tolerance = static_cast<int>(
-                    std::ceil(kSpacingGapToleranceRatio * static_cast<double>(previous_gap)));
-                if (gap_counts[group_end + 1].first - previous_gap > tolerance) {
-                    break;
-                }
-                ++group_end;
-                group_count += gap_counts[group_end].second;
-            }
-            if (group_count >= params.min_spacing_gap_count) {
-                // 用组内最小 gap 作 base，后面的 [base, 1.35×base] 才能把组内全部抖动值纳入中位。
-                base = gap_counts[group_begin].first;
-                break;
-            }
-            group_begin = group_end + 1;
-        }
+        group_begin = group_end + 1;
     }
     if (base <= 0) {
         std::sort(gaps.begin(), gaps.end());
@@ -160,14 +155,74 @@ std::vector<TypedBlock> raw_typed_blocks(std::span<const int> centers, int block
 // staff 只有 5 根谱线。块内若在端点混入一条与相邻线间距明显更大的线（梁边/UI 边/加线），
 // 会被 block_gap=2.2s 并成 6 线“staff”，下游按 6 线算 deg/音高就整体错位
 // （hanabi contrast 的 y=7 杂线就是如此）。仅当行数 >5 且端点间距 >1.6×中位线距时从该端剔除；
-// 正常 5 线块、缺线块不动。
+// 端点规则处理不了的内部离群 gap（如噪声顶带里 2 条假线与真 5 线之间隔 46px）再按最大 gap
+// 拆出近等距的 5 线一侧、丢掉另一侧零散线；正常 5 线块、缺线块、线距近均匀的真 6/7 线块不动。
 namespace {
+
+// staff 线距离群比沿用既有端点离群规则的字面量 1.6（不改数值、不新增 C4 常量）：某 gap >
+// 1.6 × 块内中位线距视为混入的杂线/假线；内部 gap 仅当拆开后恰一侧为近等距 5 线时修剪。
+
+// 一侧 5 线是否近等距：沿用离群比 1.6×该侧中位线距（不引入新阈值）。
+bool staff_lines_near_uniform(std::span<const int> centers) {
+    const double median_gap = median_spacing(centers);
+    if (median_gap <= 0.0) {
+        return false;
+    }
+    const double outlier = 1.6 * median_gap;
+    for (std::size_t index = 1; index < centers.size(); ++index) {
+        if (static_cast<double>(centers[index] - centers[index - 1]) > outlier) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// 内部离群 gap：>5 行 staff 块按最大相邻间距拆成左右两段；仅当恰有一侧是近等距的 5 线
+// （另一侧不是 5 线）时丢弃另一侧零散线。两侧都是/都不是 5 线时不裁（保守；真 6/7 线多谱表
+// 的近均匀块最大 gap 也不超过 1.6×中位，不会被触发）。
+bool trim_internal_staff_outlier(TypedBlock& block) {
+    if (block.kind != BlockKind::kStaff || block.lines() <= 5) {
+        return false;
+    }
+    const std::vector<int>& centers = block.centers;
+    std::size_t cut = 0;
+    int largest_gap = centers[1] - centers[0];
+    for (std::size_t index = 1; index + 1 < centers.size(); ++index) {
+        const int gap = centers[index + 1] - centers[index];
+        if (gap > largest_gap) {
+            largest_gap = gap;
+            cut = index;
+        }
+    }
+    const double median_gap = median_spacing(centers);
+    if (median_gap <= 0.0 || static_cast<double>(largest_gap) <= 1.6 * median_gap) {
+        return false;
+    }
+    const std::size_t left = cut + 1;
+    const std::size_t right = centers.size() - left;
+    if ((left == 5) == (right == 5)) {
+        return false;
+    }
+    const bool keep_left = left == 5;
+    const std::span<const int> kept(centers.data() + (keep_left ? 0 : left),
+                                    keep_left ? left : right);
+    if (!staff_lines_near_uniform(kept)) {
+        return false;
+    }
+    if (keep_left) {
+        block.centers.resize(left);
+    } else {
+        block.centers.erase(block.centers.begin(),
+                            block.centers.begin() + static_cast<std::ptrdiff_t>(left));
+    }
+    return true;
+}
 
 void trim_staff_block_outliers(TypedBlock& block) {
     while (block.kind == BlockKind::kStaff && block.lines() > 5) {
         const double median_gap = median_spacing(block.centers);
         if (median_gap <= 0.0) {
-            return;
+            break;
         }
         const double leading_gap = static_cast<double>(block.centers[1] - block.centers[0]);
         const double trailing_gap =
@@ -181,8 +236,11 @@ void trim_staff_block_outliers(TypedBlock& block) {
             block.centers.pop_back();
             continue;
         }
-        return;
+        break;
     }
+    // 端点规则未生效时再看内部离群 gap（σ15@1.40 page1 sys4：[5,15,61,85,108,133,156]，
+    // 最大 gap 46 >1.6×23.5，右侧恰为近等距 5 线 → 丢左侧 [5,15]）。只执行一次：修剪后恰 5 行。
+    trim_internal_staff_outlier(block);
 }
 
 } // namespace

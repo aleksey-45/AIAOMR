@@ -615,17 +615,32 @@ M2 起（归一化行身份，见 `docs/archive/plan/20261129stitch_v2_plan.md`�
 
 ### 7.9 光度鲁棒性（H1，2026-12-16）
 
-- 线距估计（`system/detect/band_spacing.cpp::estimate_line_spacing`）：gap 直方图先按相邻 gap
-  相对差 ≤`ceil(kSpacingGapToleranceRatio×前 gap)`（`kSpacingGapToleranceRatio=0.05`：gap 10–20
-  容差 1px、21–40 容差 2px，实测 16006/16051 对相邻 gap 落在容差内，staff→TAB 中位比 1.46–1.57
-  远大于 5%）并组，取计数 ≥`min_spacing_gap_count` 的最小 gap 组、以组内最小 gap 作 base，
-  再沿用 `[base, 1.35×base]` 的中位定 s；精确计数无组时不再直接回退全 gap 中位。行心抖动
-  会把 23/24/25 的 staff 线距计数拆散，旧回退混入 TAB 弦距/系统间距（kletka contrast/screenshot
-  估成 ~29.5），TAB 块被判成 staff 而多切系统。干净页的 base/结果不变。
+- 线距估计（`system/detect/band_spacing.cpp::estimate_line_spacing`）：gap 直方图以**相对容差并组**
+  选 base（主路径，不再先按精确计数选组）：组内 gap 与**组首**差 ≤`ceil(kSpacingGapToleranceRatio×
+  组首 gap)`（`kSpacingGapToleranceRatio=0.05`：gap 10–20 容差 1px、21–40 容差 2px，实测
+  16006/16051 对相邻 gap 落在容差内，staff→TAB 中位比 1.46–1.57 远大于 5%；以组首为界避免
+  逐级链式桥接），取总计数 ≥`min_spacing_gap_count` 的最小 gap 组、以组内最小 gap 作 base，
+  再沿用 `[base, 1.35×base]` 的中位定 s；组计数都不够才回退全 gap 中位。行心抖动会把
+  23/24/25 的 staff 线距计数拆散，旧回退混入 TAB 弦距/系统间距（kletka contrast/screenshot
+  估成 ~29.5），TAB 块被判成 staff 而多切系统。原“精确计数 ≥3 优先”在**主 pass 只剩一条
+  full-width 5 线 staff** 时失效：页尾短系统谱线 <60% 页宽不参与主 pass，该 staff 的 4 个 gap
+  拆成 2+2（20/19/19/20），紧接着的 4 线 TAB 可能是 29/29/29（恰好 3 次）→ 旧实现取 TAB 的
+  29 作 base，真 staff 块（19.5/29≈0.67）判 `kOther` 丢掉、TAB 块反被认成 staff 并走 TAB-only
+  回退（kletka ±2°×0.70 page 3 system 16 → skeleton `tab_only_unsupported` 跳过 → 少 4 小节/
+  32 音）。并组主路径把 19/20 合为 4 次取 base=19，恢复 5 线 staff + 4 线 TAB。干净页的
+  base/结果不变（精确计数可命中的常规页，并组首值与原 base 相同）。
 - staff 块 6 线清理（`build_typed_blocks`）：`raw_typed_blocks` 后，`kind==staff` 且行数 >5 时，
   若某端点间距 >1.6×块内中位线距，则从该端去掉这条线（循环至 5 线）；正常 5 线/缺线块不动。
   `block_gap=2.2s` 会把 staff 上方 ~2.1s 的梁边/UI 边并成 6 线 staff，下游按 6 线算 deg/音高
   （hanabi contrast 的 y=7 杂线令 6 小节线位整体错位）。
+- staff 块内部离群 gap（`trim_staff_block_outliers`）：端点规则未生效时，>5 行 staff 块按**最大
+  相邻间距**拆成两段；若恰有一侧是**近等距的 5 线**（该侧所有 gap ≤1.6×该侧中位线距，复用同一
+  离群比、不新增阈值）而另一侧不是 5 线，则保留该 5 线、丢掉另一侧零散线。σ15@1.40 page1 sys4
+  的 7 线块 `[5,15,61,85,108,133,156]`（gap 10,46,24,23,25,23；最大 gap 46>1.6×23.5，但首/尾
+  gap 10/23 不超标，旧端点规则漏掉）→ 解为 `[61,85,108,133,156]`；measure rest 要求恰 5 条
+  staff line 的格不再因 7 行而 `missing_staff_lines` abstain（cells 18–24，rest_coverage/
+  rest_abstain_rate）。真 6/7 线多谱表（线距近均匀，最大 gap ≤1.6×中位）与两侧同为/同不为 5 行
+  的块不裁。
 - tint 去色门噪声自适应（`video/frame_cleanup.cpp::wipe_tint_overlays`）：先统计整页通道差
   max-min 的 p25 作噪声底（总像素 ≥`kMinNoiseSamplePixels`=4096 才估，小图沿用常数门；
   绝对 luma/chroma 门暂为 PX-1 legacy，待相对化）。干净页 p25<4 → 逐像素
