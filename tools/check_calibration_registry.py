@@ -26,9 +26,20 @@
    等字段报错。
 7) `docs/spec/calibration_registry.md` 等于 `calibration_registry.render_markdown(registry)`。
 8) `out_of_scope` 的剩余未覆盖/部分覆盖项与当前 `measure/api.hpp` 一致（防快照漂移）。
+9) 证据准入（`--strict-evidence`，health 使用）：以 `tools/calibration_evidence_manifest.json`
+   冻结的 legacy 基线为准（只减不增）：
+   - 新增规则或 default/unit 变更的规则必须 `measured` 分布（`{p25, median, n_pos, n_neg}`，
+     正负样本数 > 0；改值还须 `evidence.applies_to_default == 当前 default`）或显式几何推导
+     `derivation`（unit ∈ deg/deg^2/ratio/score/count + owner + selection_method）；
+     comment_only/uncalibrated 不得作为新/改默认门；新/改规则不得 unit=px；
+   - `calibrated` 不得低于基线；`uncalibrated`/`comment_only`/`unmeasured`/`owner_unassigned`/
+     `selection_unrecorded` 不得超过基线；
+   - `unit=px` 规则/px 豁免的 rule_id 集合不得新增（只减不增），数量不超过基线；
+     `px_threshold_manifest.json` 的 legacy 条目数不超过基线（默认 61）；
+   - `measured`/`derived` 规则必须有 owner（非 unassigned）与 selection_method（非 unrecorded）。
 
-退出码：0 通过（缺 measured 证据/owner/selection_method 只 warn；`--strict-evidence` 时 fail）；
-1 校验失败；2 参数/文件/解析环境错误（如 registry 不存在）。
+退出码：0 通过（非 strict 模式缺 measured/owner/selection 只 warn；`--strict-evidence` 按上述
+准入门 fail）；1 校验失败；2 参数/文件/解析环境错误（如 registry 不存在）。
 """
 from __future__ import annotations
 
@@ -45,6 +56,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import calibration_registry as cr
+import calibration_evidence as ce
 import check_spec_counts as csc
 
 ROOT = TOOLS_DIR.parent
@@ -178,12 +190,299 @@ def _check_evidence(
             failures.append(f"{where}: 缺字段/空 {field}")
 
 
+# ---------------------------------------------------------------------------
+# CAL-1 证据准入：基线只减不增 + 新/改规则必须 measured 或显式几何推导
+# ---------------------------------------------------------------------------
+EVIDENCE_BASELINE_REL = "tools/calibration_evidence_manifest.json"
+PX_MANIFEST_REL = "tools/px_threshold_manifest.json"
+ADMISSION_SECTIONS = (
+    ("threshold_rules", "threshold"),
+    ("measure_threshold_rules", "measure"),
+    ("constexpr_rules", "constexpr"),
+)
+DERIVATION_UNITS = ("deg", "deg^2", "ratio", "score", "count")
+
+
+def _valid_admission_distribution(distribution: Any) -> list[str]:
+    """measured 准入分布校验（比基础 _check_evidence 更严：正负样本都要有）。"""
+    problems: list[str] = []
+    if not isinstance(distribution, dict):
+        return ["缺 distribution 对象 {p25, median, n_pos, n_neg}"]
+    for key in ("p25", "median"):
+        value = distribution.get(key)
+        if not isinstance(value, (int, float)) or isinstance(value, bool):
+            problems.append(f"distribution.{key} 必须是数值")
+    for key in ("n_pos", "n_neg"):
+        value = distribution.get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
+            problems.append(f"distribution.{key} 必须为正整数（正负样本都要有）")
+    p25, median = distribution.get("p25"), distribution.get("median")
+    if isinstance(p25, (int, float)) and isinstance(median, (int, float)) and p25 > median:
+        problems.append("distribution.p25 > median")
+    return problems
+
+
+def _has_owner(rule: dict[str, Any]) -> bool:
+    owner = str(rule.get("owner", "")).strip()
+    return bool(owner) and owner != cr.OWNER_UNASSIGNED
+
+
+def _has_selection(rule: dict[str, Any]) -> bool:
+    selection = str(rule.get("selection_method", "")).strip()
+    return bool(selection) and selection != cr.SELECTION_METHOD_UNRECORDED
+
+
+def _rule_derivation(rule: dict[str, Any]) -> str:
+    value = rule.get("derivation")
+    if not isinstance(value, str) or not value.strip():
+        evidence = rule.get("evidence")
+        if isinstance(evidence, dict):
+            value = evidence.get("derivation")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _collect_admission_rules(registry: dict[str, Any]) -> list[dict[str, Any]]:
+    """展开 444 条规则（与 cal.ce / cal.th / cal.mt 规则同口径；组/豁免不计）。"""
+    rules: list[dict[str, Any]] = []
+    for section, short in ADMISSION_SECTIONS:
+        for rule in registry.get(section, []) or []:
+            if not isinstance(rule, dict):
+                continue
+            entry = dict(rule)
+            entry["section"] = short
+            entry["evidence_status"] = (rule.get("evidence") or {}).get("status")
+            rules.append(entry)
+    return rules
+
+
+def run_admission_checks(
+    registry: dict[str, Any],
+    baseline: dict[str, Any],
+    *,
+    px_manifest_path: Path | None = None,
+) -> tuple[list[str], dict[str, Any]]:
+    """返回 (violations, stats)。纯函数式只读；不抛异常（结构错误转 violation）。"""
+    violations: list[str] = []
+    rules = _collect_admission_rules(registry)
+    try:
+        baseline_rules = {
+            row["rule_id"]: row for row in ce.parse_manifest_rules(baseline)
+        }
+    except (ValueError, KeyError, TypeError) as error:
+        return [f"证据基线 manifest 结构非法: {error}"], {}
+    budgets = baseline.get("budgets")
+    if not isinstance(budgets, dict):
+        return ["证据基线 manifest 缺 budgets 对象"], {}
+
+    current = ce.summarize(rules)
+    # 证据准入分类：derived = 显式 derivation + 相对单位；它不以 legacy uncalibrated 计预算，
+    # 但 measured/derived 仍必须自洽（owner/selection/unit，见逐条检查）。
+    derived_ids = {
+        str(rule.get("rule_id")) for rule in rules
+        if _rule_derivation(rule) and rule.get("unit") in DERIVATION_UNITS
+    }
+    # 预算口径：legacy 未标定/仅注释/未 measured 规则数（排除 derived 新门；measured 不计）。
+    current["uncalibrated"] = sum(
+        1 for rule in rules
+        if rule.get("status") == "uncalibrated" and str(rule.get("rule_id")) not in derived_ids
+    )
+    current["comment_only"] = sum(
+        1 for rule in rules
+        if rule.get("evidence_status") == "comment_only"
+        and str(rule.get("rule_id")) not in derived_ids
+    )
+    current["unmeasured"] = sum(
+        1 for rule in rules
+        if rule.get("evidence_status") != "measured"
+        and str(rule.get("rule_id")) not in derived_ids
+    )
+    # ce.summarize 读的是 evidence_status；这里补上 flat rules 的字段（flatten 结构兼容）。
+    current["px_manifest_legacy"] = None
+    if px_manifest_path is None or not Path(px_manifest_path).is_file():
+        violations.append(
+            f"缺少 px 阈值清单 {px_manifest_path or PX_MANIFEST_REL}，无法核对 legacy 预算"
+        )
+    else:
+        try:
+            current["px_manifest_legacy"] = ce.px_manifest_legacy_count(Path(px_manifest_path))
+        except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+            violations.append(f"px 阈值清单无法解析: {error}")
+    exemptions = registry.get("constexpr_exemptions") or []
+    px_exemptions = sorted(
+        str(item.get("rule_id")) for item in exemptions
+        if isinstance(item, dict) and item.get("unit") == "px"
+    )
+    current["px_exemptions"] = len(px_exemptions)
+
+    # ---- 预算：max 预算只减不增；calibrated 不得回退 ----
+    for key in ce.MIN_BUDGETS:
+        budget = budgets.get(key)
+        if not isinstance(budget, int) or isinstance(budget, bool):
+            violations.append(f"证据基线 budgets.{key} 缺失/非整数")
+            continue
+        if int(current.get(key, 0)) < budget:
+            violations.append(
+                f"calibrated 从基线 {budget} 降到 {current.get(key, 0)}（已有 measured 证据不得丢失）"
+            )
+    for key in ce.MAX_BUDGETS:
+        budget = budgets.get(key)
+        if not isinstance(budget, int) or isinstance(budget, bool):
+            violations.append(f"证据基线 budgets.{key} 缺失/非整数")
+            continue
+        if key == "px_manifest_legacy" and current.get(key) is None:
+            continue  # 缺清单已在上面报
+        value = int(current.get(key, 0))
+        if value > budget:
+            violations.append(
+                f"证据预算超出：{key}={value} > 基线 {budget}（只减不增）"
+            )
+
+    # ---- px 只减不增：rule_id 集合不得新增（防止删一加一绕过计数） ----
+    baseline_px_ids = {
+        rule_id for rule_id, row in baseline_rules.items() if row.get("unit") == "px"
+    }
+    current_px_ids = {rule["rule_id"] for rule in rules if rule.get("unit") == "px"}
+    added_px = sorted(current_px_ids - baseline_px_ids)
+    if added_px:
+        violations.append(
+            f"新增 unit=px 规则 {len(added_px)} 条（px 只减不增，禁止新 px 决策门）: {added_px[:5]}"
+        )
+    baseline_px_exemptions = {
+        str(item) for item in (baseline.get("px_exemption_ids") or [])
+    }
+    added_px_exemptions = sorted(set(px_exemptions) - baseline_px_exemptions)
+    if added_px_exemptions:
+        violations.append(
+            f"新增 px 豁免 {len(added_px_exemptions)} 条（只减不增）: {added_px_exemptions[:5]}"
+        )
+
+    # ---- 逐条：新/改规则必须 measured 或几何推导；legacy 只放行 default/unit 未变的基线规则 ----
+    measured_rules = 0
+    derived_rules = 0
+    legacy_rules = 0
+    changed_rules: list[str] = []
+    removed_from_baseline = sorted(set(baseline_rules) - {rule["rule_id"] for rule in rules})
+    for rule in rules:
+        rule_id = str(rule.get("rule_id"))
+        evidence = rule.get("evidence") if isinstance(rule.get("evidence"), dict) else {}
+        status = rule.get("status")
+        unit = rule.get("unit")
+        measured = evidence.get("status") == "measured"
+        derivation = _rule_derivation(rule)
+        derived = bool(derivation) and unit in DERIVATION_UNITS
+        base = baseline_rules.get(rule_id)
+        changed = (
+            base is None
+            or base.get("section") != rule.get("section")
+            or base.get("unit") != unit
+            or not _same_number(base.get("default"), rule.get("default"))
+        )
+        if changed:
+            changed_rules.append(rule_id)
+            if unit == "px":
+                violations.append(
+                    f"新/改阈值 {rule_id}: unit=px 不允许（px 只减不增；改相对化或删除）"
+                )
+            if measured:
+                problems = _valid_admission_distribution(evidence.get("distribution"))
+                for problem in problems:
+                    violations.append(f"新/改阈值 {rule_id}: measured {problem}")
+                applies = evidence.get("applies_to_default", evidence.get("default"))
+                if applies is None or not _same_number(applies, rule.get("default")):
+                    violations.append(
+                        f"新/改阈值 {rule_id}: measured 证据未锚定当前默认值"
+                        f"（evidence.applies_to_default 缺/≠ {rule.get('default')!r}）；"
+                        "改值须重新测量"
+                    )
+                if not _has_owner(rule):
+                    violations.append(
+                        f"新/改阈值 {rule_id}: measured 需要 owner（不得 unassigned）"
+                    )
+                if not _has_selection(rule):
+                    violations.append(
+                        f"新/改阈值 {rule_id}: measured 需要 selection_method（不得 unrecorded）"
+                    )
+            elif derived:
+                if not _has_owner(rule):
+                    violations.append(
+                        f"新/改阈值 {rule_id}: 几何推导需要 owner（不得 unassigned）"
+                    )
+                if not _has_selection(rule):
+                    violations.append(
+                        f"新/改阈值 {rule_id}: 几何推导需要 selection_method（不得 unrecorded）"
+                    )
+            else:
+                violations.append(
+                    f"新/改阈值 {rule_id}: 缺 measured 分布或几何推导"
+                    f"（status={status!r} unit={unit!r}）；comment_only/uncalibrated "
+                    "不得作为新/改默认门"
+                )
+            if measured:
+                measured_rules += 1
+            elif derived:
+                derived_rules += 1
+            continue
+
+        # 基线内、default/unit 未变：允许 legacy；measured/derived 也必须自洽。
+        if measured:
+            measured_rules += 1
+            for problem in _valid_admission_distribution(evidence.get("distribution")):
+                violations.append(f"规则 {rule_id}: measured {problem}")
+            if not _has_owner(rule):
+                violations.append(f"规则 {rule_id}: measured 需要 owner（不得 unassigned）")
+            if not _has_selection(rule):
+                violations.append(
+                    f"规则 {rule_id}: measured 需要 selection_method（不得 unrecorded）"
+                )
+        elif derived:
+            derived_rules += 1
+            if not _has_owner(rule):
+                violations.append(f"规则 {rule_id}: 几何推导需要 owner（不得 unassigned）")
+            if not _has_selection(rule):
+                violations.append(
+                    f"规则 {rule_id}: 几何推导需要 selection_method（不得 unrecorded）"
+                )
+        else:
+            legacy_rules += 1
+            if derivation and unit not in DERIVATION_UNITS:
+                violations.append(
+                    f"规则 {rule_id}: 几何推导不接受 unit={unit!r}（仅 {list(DERIVATION_UNITS)}）"
+                )
+
+    stats = {
+        "rules_total": len(rules),
+        "measured_rules": measured_rules,
+        "derived_rules": derived_rules,
+        "legacy_rules": legacy_rules,
+        "new_or_changed_rules": len(changed_rules),
+        "changed_rule_ids": changed_rules,
+        "removed_from_baseline": removed_from_baseline,
+        "baseline_rules": len(baseline_rules),
+        "budgets": budgets,
+        "current": {
+            key: current.get(key)
+            for key in (
+                "rules_total", "calibrated", "comment_only", "uncalibrated", "unmeasured",
+                "owner_unassigned", "selection_unrecorded", "px_rules", "px_exemptions",
+                "px_manifest_legacy", "unrecorded_unit",
+            )
+        },
+        "by_section": current["by_section"],
+        "by_unit": current["by_unit"],
+        "bucket_counts": current["buckets"],
+        "violations": len(violations),
+    }
+    return violations, stats
+
+
 def run_checks(
     root: Path = ROOT,
     registry_path: Path | None = None,
     md_path: Path | None = None,
     strict_evidence: bool = False,
     verbose: bool = False,
+    evidence_baseline_path: Path | None = None,
+    px_manifest_path: Path | None = None,
 ) -> tuple[list[str], list[str], dict[str, Any]]:
     """返回 (failures, warnings, stats)。文件/解析错误以异常抛出由 main 转 exit 2。"""
     root = root.resolve()
@@ -742,6 +1041,36 @@ def run_checks(
         diff = _first_difference(registry.get("out_of_scope"), fresh_out, "out_of_scope")
         fail(f"out_of_scope 与当前 measure/api.hpp 漂移: {diff}")
 
+    # ---- CAL-1 证据准入（strict-evidence；基线只减不增） ----
+    admission_stats: dict[str, Any] = {}
+    baseline_path = (
+        Path(evidence_baseline_path)
+        if evidence_baseline_path
+        else root / EVIDENCE_BASELINE_REL
+    )
+    px_path = Path(px_manifest_path) if px_manifest_path else root / PX_MANIFEST_REL
+    try:
+        baseline = ce.load_manifest(baseline_path)
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
+        if strict_evidence:
+            fail(f"--strict-evidence: 无法加载证据准入基线 {baseline_path}: {error}")
+        else:
+            warnings.append(
+                f"证据准入基线不可用（{error}）；--strict-evidence 会 fail"
+            )
+        baseline = None
+    if baseline is not None:
+        admission_violations, admission_stats = run_admission_checks(
+            registry, baseline, px_manifest_path=px_path
+        )
+        if strict_evidence:
+            for violation in admission_violations:
+                fail(f"--strict-evidence: {violation}")
+        elif admission_violations:
+            warnings.append(
+                f"证据准入未满足 {len(admission_violations)} 项（--strict-evidence 会 fail；"
+                f"首项: {admission_violations[0]}）"
+            )
     # ---- 人读文档同步 ----
     if md_text != cr.render_markdown(registry):
         diff = _first_difference(md_text, cr.render_markdown(registry), "md")
@@ -791,22 +1120,18 @@ def run_checks(
             "keys": len(spec_config_keys),
         },
     }
+    stats["admission"] = admission_stats
     if missing_measured:
         warnings.append(
             f"{len(missing_measured)}/{len(all_rules)} 条规则缺 measured 分布（当前 "
-            f"calibrated={status_counter.get('calibrated', 0)}；C4 当前阶段预期；"
-            "--strict-evidence 会 fail）"
+            f"calibrated={status_counter.get('calibrated', 0)}；CAL-1 准入按基线放行未变 "
+            "legacy；新/改规则缺 measured/derivation 会 fail）"
         )
     if unassigned_owner:
         warnings.append(f"{len(unassigned_owner)}/{len(all_rules)} 条规则 owner=unassigned")
     if unrecorded_selection:
         warnings.append(
             f"{len(unrecorded_selection)}/{len(all_rules)} 条规则 selection_method=unrecorded"
-        )
-    if strict_evidence and missing_measured:
-        fail(
-            f"--strict-evidence: {len(missing_measured)} 条规则缺 measured 分布"
-            f"（如: {missing_measured[:5]}）"
         )
     return failures, warnings, stats
 
@@ -823,7 +1148,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--strict-evidence",
         action="store_true",
-        help="要求所有阈值/constexpr 规则都有 measured 分布（缺则 fail；默认只 warn）",
+        help=(
+            "C4 证据准入门（health 使用）：基线 legacy 之外的新/改规则必须 measured 分布"
+            "或几何推导 + owner + selection_method；calibrated 不得回退，uncalibrated/"
+            "comment_only/owner/selection/px/legacy 预算只减不增"
+        ),
+    )
+    parser.add_argument(
+        "--evidence-baseline",
+        default=None,
+        help="C4 证据准入基线 manifest（默认 tools/calibration_evidence_manifest.json）",
+    )
+    parser.add_argument(
+        "--px-manifest",
+        default=None,
+        help="px 阈值清单（默认 tools/px_threshold_manifest.json；用于 legacy 预算核对）",
     )
     parser.add_argument("--verbose", action="store_true", help="打印逐项覆盖统计")
     args = parser.parse_args(argv)
@@ -835,6 +1174,10 @@ def main(argv: list[str] | None = None) -> int:
             md_path=Path(args.md) if args.md else None,
             strict_evidence=args.strict_evidence,
             verbose=args.verbose,
+            evidence_baseline_path=(
+                Path(args.evidence_baseline) if args.evidence_baseline else None
+            ),
+            px_manifest_path=Path(args.px_manifest) if args.px_manifest else None,
         )
     except (OSError, ValueError, TypeError, KeyError, json.JSONDecodeError) as error:
         print(f"check_calibration_registry: {error}", file=sys.stderr)
@@ -869,6 +1212,26 @@ def main(argv: list[str] | None = None) -> int:
             f"comment_evidence={stats['evidence'].get('comment_only', 0)} "
             f"uncalibrated={stats['evidence'].get('none', 0)}"
         )
+        admission = stats.get("admission") or {}
+        if admission:
+            current = admission.get("current") or {}
+            budgets = admission.get("budgets") or {}
+            print(
+                f"evidence_admission: measured={admission.get('measured_rules', 0)} "
+                f"derived={admission.get('derived_rules', 0)} "
+                f"legacy={admission.get('legacy_rules', 0)} "
+                f"new_or_changed={admission.get('new_or_changed_rules', 0)} "
+                f"uncalibrated={current.get('uncalibrated')}/{budgets.get('uncalibrated')} "
+                f"comment_only={current.get('comment_only')}/{budgets.get('comment_only')} "
+                f"owner_unassigned={current.get('owner_unassigned')}/"
+                f"{budgets.get('owner_unassigned')} "
+                f"selection_unrecorded={current.get('selection_unrecorded')}/"
+                f"{budgets.get('selection_unrecorded')} "
+                f"px_rules={current.get('px_rules')}/{budgets.get('px_rules')} "
+                f"px_manifest_legacy={current.get('px_manifest_legacy')}/"
+                f"{budgets.get('px_manifest_legacy')} "
+                f"violations={admission.get('violations', 0)}"
+            )
         if args.verbose:
             print(f"rules_total={stats['rules_total']} status={stats['status']}")
     for warning in warnings:

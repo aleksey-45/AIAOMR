@@ -212,3 +212,33 @@
    `common.stitch_truth_status` 的可比性判定前先重新锚定 truth。
 3. 若 C4 registry 提供 rule_id↔阈值→候选 score 的 dump 映射，可在 `sensitivity.py` 增加
    候选级重判（不改生产阈值）；当前仅门槛曲面是实测。
+
+## CAL-1 多尺度网格（2026-12-17）
+
+`multiscale_grid.py`：固定 `V_rotate_x_scale` / `P_rotate_x_scale` / `V_noise_x_scale`（core 66 runs）
+与 contrast / JPEG / screenshot / 模拟 DPI / P 光度（full 156 runs）；轴值固定为 scale
+{0.70,1.00,1.40}、rotation {-2°,0,+2°}、noise σ{8,15}、contrast {0.90,1.10}、jpeg q{50,80}、
+screenshot(0.70,q70)、dpi {150,200}（300dpi 基准模拟）。每个 cell 先非 scale 轴后 scale；
+输入只从 `assessment/` 原图派生到 `build/tmp/calibration/multiscale/`，强制
+`--provider stub --stub-path tools/assessment/fixtures/stub/<class>`；不改原图/不调默认阈值。
+完整 records 只写 `build/tmp/`；单行摘要写
+`docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见同目录
+`multiscale_grid.md`。固定矩阵不是 C1 holdout（C1 缺口与采集规格见 `holdout_plan.md`）。
+
+```powershell
+# 只打印固定计划（不跑 CLI）
+.\.venv\Scripts\python.exe tools/assessment/protocols/multiscale_grid.py --plan-only
+# core（66 runs；固定 stub；结果 build/tmp，单行摘要入库）
+.\.venv\Scripts\python.exe tools/assessment/protocols/multiscale_grid.py `
+    --suite core --out-root build/tmp/calibration/multiscale `
+    --results build/tmp/calibration/multiscale/multiscale_grid.results.json `
+    --summary-json docs/review/20261214_audit_evidence/calibration/multiscale_grid.json
+```
+
+自测：`pytest tools/assessment/protocols/tests -q`（新增 multiscale 5 项：固定 plan 计数/轴、
+identity/geometry 标记、生成确定性/原图不改、摘要聚合、`--plan-only`）。C3 的
+`CONDITIONS`/`perturbation_full.json` 口径不变（仍 20 条件）。
+
+另：`holdout_audit.py` 只读盘点 C1 真 GP5 holdout 就绪度（当前
+P=0/2 V=0/1 S=0/1、`satisfied=False`；`--strict` 预期 exit 1，暂不接入 health）；
+规格与验收见 `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`。

@@ -1079,3 +1079,61 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
 - 未做/风险：C1 真 GP5 holdout 仍缺（C3/3 holdout 仅现有最小 truth）；C4 registry 需因删除
   `kOffStaffInteriorInkMin`/行号变化重跑 `--build`（本任务未碰 `tools/calibration*`）；5 个 guard
   在矩阵 0 触发不等于永不触发；矩阵 C3 只跑 12 代表 + 4 条关键规则，未重跑 109 全量扰动。
+
+## 7. C1 holdout 与多尺度网格（CAL-1，2026-12-17）
+
+### 7.1 C1 真 GP5 holdout 缺口
+
+目标：独立于 dev/C3 的真 GP5 holdout **P≥2、V≥1、S≥1**，用于改变默认判定/删样本补丁前的
+泛化验收；C3 与多尺度网格只作 dev/回归。当前状态（`check_units.py`：ready=5 / dev-only=4）：
+
+- 5 个 ready 单元全部在 `DEV_UNITS`：P/kletka、P/night_dancer、P/old_man_and_sea（局部 scope）、
+  P/staff_gallery（staff-only）、V/hanabi。
+- `HOLDOUT_UNITS`（da_shi_sui_xiong_kou、stay_with_me、yuai）均为 V 且 `manifest.truth=null`、
+  `eval_scope=recognition/purify+smoke`、无 `expected/measure.json`/staff truth：
+  da_shi 仅 audit+stitch truth，stay_with_me/yuai 仅 audit truth；audit truth 在 P2-8 后不作
+  准确率。`assessment/V/` 被 `.gitignore` 排除（`git ls-files` = 0）。
+- S 类暂无评估单元（`assessment/S/` 空）。因此 C1 计数 P 0/2、V 0/1、S 0/1；未伪造/未新增 truth。
+- 可重复审计：`tools/assessment/protocols/holdout_audit.py` 只读输出
+  `P=0/2 V=0/1 S=0/1 satisfied=False deficit={'P': 2, 'V': 1, 'S': 1}`；`--strict` 当前
+  exit 1（未满足，暂不接入 health；采集冻结后接入）。
+- 采集/标注/双人核对/覆盖矩阵（来源、字体、DPI、换拍、多行不重叠）/验收与未做项见
+  `docs/review/20261214_audit_evidence/calibration/holdout_plan.md`；本轮不改 `HOLDOUT_UNITS`、
+  不新增语料/truth、不跑真实 holdout 评估、不改默认阈值。
+
+### 7.2 多尺度网格协议（固定、可重复、离线 stub）
+
+`tools/assessment/protocols/multiscale_grid.py`：只从 `assessment/` 原图派生到
+`build/tmp/calibration/multiscale/`，强制 `--provider stub --stub-path
+tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默认阈值。
+
+- `core`（66 runs）：`V_rotate_x_scale`（hanabi、da_shi × rotation{-2,0,+2}×scale{0.70,1.00,1.40}
+  =18）、`P_rotate_x_scale`（kletka、night_dancer、old_man_and_sea、staff_gallery × 同轴 =36）、
+  `V_noise_x_scale`（hanabi、da_shi × σ{8,15}×scale =12）。
+- `full`（156 runs）追加：`V_contrast_x_scale`、`V_jpeg_x_scale`、`V_screenshot_x_scale`、
+  `V_dpi_x_scale`（150/200，模拟 300dpi 基准分辨率）、`P_jpeg_x_scale`、`P_contrast_x_scale`。
+- 固定约定：每个 cell 按轴顺序先非 scale 轴、最后 scale；noise 种子
+  `sha256(SEED|unit|page|step_name)`；DPI 为 300 基准模拟重采样（PNG 无真实 DPI 元数据）；
+  几何变换 cell 不评像素坐标级 staff truth（报 `skipped`，同 C3）。
+- 结果：完整 records 只写 `build/tmp/`；单行紧凑摘要写
+  `docs/review/20261214_audit_evidence/calibration/multiscale_grid.json`，解读见
+  `.../calibration/multiscale_grid.md`。固定行（P 硬门 tab_note_f1≥0.95、fabrication=0、
+  measure_coverage=1.00；rest 门见 `assessment/thresholds.toml`）与 C3 相同，不改阈值。
+  **core 实跑（exe `e8b39657…`，2026-12-17）**：66/66 exit 0、crashes 0、gate_failures 8；
+  hanabi rotate −2° 三 scale F1 0.515–0.538（3 格 fail）、rotate +2°/0° F1≈1；
+  kletka ±2°@0.70 两格 F1 0.9654 但 rest/crop/coverage 门 fail；hanabi noise σ15 三 scale
+  F1 0.5673（3 格 fail，σ15/scale1.00 staff truth fail）；da_shi 仅 audit（unexplained
+  0.088–0.183）无准确率。未调阈值；失败项留在摘要/md，不修不掩盖。
+- 自测：`tools/assessment/protocols/tests/test_protocols.py` 增加 5 项（plan 固定计数/轴、
+  identity/geometry 标记、确定性/原图不改、摘要聚合、`--plan-only`）。
+
+### 7.3 C4 证据准入（CAL-1）
+
+`tools/calibration_evidence_manifest.json` 冻结 444 条规则（calibrated=2、comment_only=22、
+uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61）为只减不增基线；
+`health_calibration_registry` 改为 `check_calibration_registry.py --strict-evidence`：
+新/改 default/unit 的规则必须 measured 分布（改值须 `evidence.applies_to_default`）或显式
+`derivation`（deg/deg²/ratio/score/count）+ owner + selection_method；comment_only/uncalibrated
+不得作为新默认门；calibrated 不得回退，uncalibrated/comment_only/owner/selection/px/legacy
+预算超出即 fail。分层数字与迁移清单见 `.../calibration/admission_baseline.md`；迁移后
+`python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）。C4 仍不编造分布。

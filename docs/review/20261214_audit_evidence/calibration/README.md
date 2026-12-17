@@ -556,3 +556,19 @@ partial 不丢已完成的 record）：
    几何条件不评像素坐标 staff truth。
 7. `git dirty=true` 含其它 agent WIP（A5/A6-2/A2 等），**未编入当前 exe**；实测身份以 exe sha
    `d0f91591…` 为准，重建后需重跑才能代表新工作树。`build/tmp/c3/full/` 为生成物，不入库。
+
+## CAL-1（2026-12-17）：证据准入 / C1 holdout 规格 / 多尺度网格
+
+- **C4 证据准入**：`admission_baseline.md`（分层数字与迁移清单）+ `tools/calibration_evidence_manifest.json`
+  + `python tools/calibration_evidence.py`；`check_calibration_registry.py --strict-evidence`
+  已接入 `health_calibration_registry`（`cmake/Health.cmake`）。当前 444 规则：calibrated 2 /
+  comment_only 22 / uncalibrated 420；owner assigned 4 / unassigned 440；px 规则 16 + px 豁免 4
+  + px 清单 legacy 61。不编造分布；442 条 legacy 仍未标定。
+- **C1 真 GP5 holdout**：`holdout_plan.md` — 现状 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在
+  dev；`HOLDOUT_UNITS` 的 da_shi/stay_with_me/yuai `truth=null`，仅 audit/stitch truth；S 无单元）；
+  来源/字体/DPI/换拍/多行不重叠/双人核对/验收与未做项。未新增/伪造 truth、未改 `HOLDOUT_UNITS`。
+  可重复审计：`tools/assessment/protocols/holdout_audit.py`（当前 `satisfied=False`；
+  `--strict` 预期 exit 1，未接 health）。
+- **多尺度网格**：`multiscale_grid.md`（协议/结果/失败项）与 `multiscale_grid.json`（单行摘要）；
+  脚本 `tools/assessment/protocols/multiscale_grid.py`（core 66 / full 156 runs，离线 stub，
+  结果 records 在 `build/tmp/calibration/multiscale/`）。仍只是 C3 回归，不是 C1 泛化；未调默认阈值。

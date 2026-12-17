@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；`rotate_m2deg` 仍残（~.5155，raw-deskew-before-clean 未做）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4 是 inventory（多数 comment/uncalibrated；PX-1 后 `calibrated=2`、legacy 61）；C1 真 GP5 holdout 仍缺。`PX-1`/`RESCUE-1` 已完成；下一步 `CAL-1`（C4 strict/C1/多尺度网格）；测试体量需压缩；V m2 另列。
+- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`RESCUE-1`/`CAL-1` 已完成；下一步 V m2/测试压缩/真实 holdout 采集；多尺度 core 66 格已跑（8 gate fail 未修）。
 
 ### 1.3 文档与工具
 
@@ -121,5 +121,5 @@ Python 3.10+，仅用于 `python/aiaomr_assess/`、assessment/测试工具；ruf
 ## 4. 常用门禁（本机；完整见 docs/build.md）
 
 - **构建/测试**：`cmake --preset dev-ninja`；新测试/CMake 改动后 reconfigure（GLOB）；本机 VerifyGlobs 卡住时用 `build/tmp/audit/scripts/{gen_noglob.py,build_p1_parallel.py}`（本地脚本，不入库）；**不要并发构建**。C++ 测试 `build/ninja/src/{common,cli,measure,skeleton,writers,purify,recognition}/*_tests.exe`；真实 fixture 需 `AIAOMR_STAFF_FIXTURE_DIR=build\tmp\staff_fixtures`、`TMP/TEMP=build\tmp\temp`、`PATH` 含 `build/ninja/src/cli`；细节见 `docs/build.md`。
-- **门禁**：`ctest --test-dir build/ninja -L health --output-on-failure`（layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds 7 项，违规必败）；`check_layers [--strict-submodules]`、`check_format`、`check_config_defaults`、`check_spec_counts`、`calibration_registry --build`→`check_calibration_registry`、`check_px_thresholds.py --strict`、`git diff --check`。pytest：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests tools\tests tools\assessment\protocols\tests -q`。
-- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 按 threshold_policy 接入。
+- **门禁**：`ctest --test-dir build/ninja -L health --output-on-failure`（layers/format/config_defaults/spec_counts/units/calibration_registry/px_thresholds 7 项；calibration 已带 `--strict-evidence`，违规必败）；`check_layers [--strict-submodules]`、`check_format`、`check_config_defaults`、`check_spec_counts`、`calibration_registry --build`→`check_calibration_registry.py --strict-evidence`、`check_px_thresholds.py --strict`、`git diff --check`。pytest：`$env:PYTHONPATH="python"; .\.venv\Scripts\python.exe -m pytest python\aiaomr_assess\tests tools\tests tools\assessment\protocols\tests -q`。
+- **评估**：C3 protocols 必须 stub，结果写 `build/tmp/c3/...`，摘要/证据在 `docs/review/20261214_audit_evidence/calibration`（JSON 单行）；不为通过调阈值/加门。C4：源码/constexpr/样本注释变化后重建 registry 再检查；registry JSON 是单行生成物，不要手改；`--strict-evidence` 已入 health；证据迁移见 `calibration_evidence.py`/`admission_baseline.md`。多尺度：`tools/assessment/protocols/multiscale_grid.py`（core 66/full 156；结果 build/tmp，摘要 8.5KB）。C1：`holdout_audit.py` 当前 P0/V0/S0，先补真 GP5 truth 再谈 holdout。

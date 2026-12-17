@@ -1,7 +1,7 @@
 # 阈值校准 registry（C4 第一阶段 + measure 系第二阶段）
 
 > 机器可读：`tools/calibration_registry.json`；本文件由 `python tools/calibration_registry.py --render` 生成，请勿手改。
-> 口径版本 `c4.2-2026-12-16`，快照 `2026-12-16`。registry 是数据/文档，不参与判定；阈值数值与算法未改动。
+> 口径版本 `c4.3-2026-12-17`，快照 `2026-12-17`。registry 是数据/文档，不参与判定；阈值数值与算法未改动。
 
 ## 1. 当前覆盖（真实计数）
 
@@ -10,8 +10,9 @@
 - constexpr：扫描 288 条声明 / 274 个唯一名；登记阈值候选 205 条（198 名），豁免 83 条（格式不变量 35、运行限制 44、哨兵/保护 4），未分类 0。
 - 样本引用：137 行（src 123 + include api 14；含样本名 49 行 = src 43 + api 6）；映射 29 行 → 24 条规则（constexpr + measure 阈值字段/组）；未映射 108 行（原因见 §7）。
 - 证据：measured 2 / comment_only 22 / none 420（skeleton 114 + measure 125 + constexpr 205 = 444 条规则；组级记录不计入）；结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造。
-- status：calibrated 2 / comment_evidence 22 / uncalibrated 420；owner 全部 `unassigned`，`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
-- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、provenance 补齐；checker 已接入 ctest health（`health_calibration_registry`）。
+- status：calibrated 2 / comment_evidence 22 / uncalibrated 420；owner 已认领 4 / unassigned 440；`effective_date` 为登记生效日，阈值最初引入日期未考据（`code_introduced_date=unrecorded`）。
+- 证据准入（CAL-1，`tools/calibration_evidence_manifest.json`）：基线 444 条中 calibrated 2 / comment_only 22 / uncalibrated 420；legacy 预算只减不增。新/改默认门必须 `measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 16 条 + px 豁免 4 条、`px_threshold_manifest.json` legacy 61 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` 执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。
+- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/admission_baseline.md` 迁移清单）；C1 真 GP5 holdout 未做（见同目录 `holdout_plan.md`）。
 
 ## 2. 冻结口径
 
@@ -50,7 +51,7 @@
 - `rule_id` 全局唯一；threshold 组 `cal.th.group.<g>`、键 `cal.th.<g>.<key>`；measure 结构 `cal.mst.<sid>`、组 `cal.mt.group.<sid>[.<group>]`、字段 `cal.mt.<sid>[.<group>].<key>`；constexpr `cal.ce.<module>.<name>`、豁免 `cal.ex.<module>.<name>`（同文件重名追加 `.occN`）。
 - `source` 是生成快照的 `文件:行`；`default` 由代码现行默认值解析（不是从 registry 回写代码）。
 - `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。
-- `selection_method` 当前全部 `unrecorded`；`owner` 当前全部 `unassigned`；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。
+- `selection_method`：`unrecorded` 440 / 已记录 4；`owner`：`unassigned` 440 / 已认领 4；`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。
 - `repro`：`python tools/check_calibration_registry.py`（校验命令）。
 
 ## 4. thresholds（SkeletonThresholds，8 组 / 114 键）
@@ -993,8 +994,8 @@ C4 第二阶段已把 measure 的 4 个阈值型结构可解析标量默认值�
 - RestThresholds::types 的 7×RestTypeSpec=84 个位置聚合值（见 items；只登记 global 9 键；行号→休止类型映射在 rest_config.cpp，未迁入 registry）
 - B6 rescue budget / 决策 trace 的命中统计与消融（由 B6 产出，本阶段不登记）
 - 正负样本分布 p25/median、选择方法、owner 未填：源码注释只有零散实测数字（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造
-- ctest health：已接入 `health_calibration_registry`（cmake/Health.cmake；默认 WARN 不 fail）
-- registry 是 2026-12-16 快照：`include/aiaomr/skeleton/api.hpp`、`include/aiaomr/measure/api.hpp`、`configs/measure.toml`、constexpr 或源码样本引用变化都会让 checker 报 drift，需重跑 `--build`；并行改动期间以合并后的树重建为准。
+- ctest health：已接入 `health_calibration_registry --strict-evidence`（CAL-1 证据准入：基线内 default/unit 未变的 legacy 规则放行；新/改规则须 measured 分布或显式 derivation + owner + selection_method；calibrated 不得回退，uncalibrated/comment_only/owner/selection/px/legacy 预算只减不增；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线，拒绝上调）
+- registry 是 2026-12-17 快照：`include/aiaomr/skeleton/api.hpp`、`include/aiaomr/measure/api.hpp`、`configs/measure.toml`、constexpr 或源码样本引用变化都会让 checker 报 drift，需重跑 `--build`；并行改动期间以合并后的树重建为准。
 - 自动分类只按名字与显式豁免表，不判断规则语义；measure 单位按后缀/字段名/注释推断，`unrecorded` 不编造；`comment_only` 证据不等于标定成立。
 - 回滚：registry/脚本/文档均为离线数据与工具，不参与运行判定；删除本组文件不影响运行时。
 
@@ -1005,8 +1006,10 @@ python tools/calibration_registry.py --inventory build/tmp/c4/inventory.json
 python tools/calibration_registry.py --build
 python tools/calibration_registry.py --render
 python tools/check_calibration_registry.py --verbose
+python tools/check_calibration_registry.py --strict-evidence
+python tools/calibration_evidence.py
 .venv\Scripts\python.exe -m pytest tools/tests -q
 python tools/check_spec_counts.py
 ```
 
-`check_calibration_registry.py` 退出码：0 通过（缺 provenance 只 warn；`--strict-evidence` 则 fail）；1 校验失败；2 环境/解析错误。已接入 ctest health：`aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py)`；默认 WARN 不使 ctest 失败，`--strict-evidence` 不接入。
+`check_calibration_registry.py` 退出码：0 通过（非 strict 模式缺 measured/owner/selection 只 warn）；1 校验失败；2 环境/解析错误。`--strict-evidence` 是 C4 准入门：基线（`tools/calibration_evidence_manifest.json`）内 default/unit 未变的 legacy 规则按只减不增预算放行；新/改规则必须 measured 分布或显式几何推导 + owner + selection_method；`comment_only`/`uncalibrated` 不得作为新默认门；unit=px 规则/豁免、px 清单 legacy 预算超出即 fail。已接入 ctest health：`aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py ARGS --strict-evidence)`。

@@ -24,6 +24,7 @@
 - **C3 是 dev/回归集，不是泛化证明**；C3 通过不得到“已解决”。C1 的真实 GP5 holdout（P≥2/V≥1/S≥1）是改变默认判定/删样本补丁的前置。
 - 新阈值/改动必须补相关网格：`scale 0.7/1.4/2.0`、DPI/截图、noise/contrast/JPEG、旋转×scale；至少 baseline 5 单元 + C3 12 代表 + 新条件的 before/after。不能只验失败的那个条件。
 - C4：新规则必须有 `unit`、来源推导/observed 分布、owner、selection_method；`calibrated` 只能用于有 `measured` 分布者；`--strict-evidence` 纳入 health/准入门；C4 的 inventory 不得冒充 calibration。
+  CAL-1 起 `--strict-evidence`（`health_calibration_registry`）以 `tools/calibration_evidence_manifest.json` 冻结的 legacy 基线为准：**基线内 default/unit 未变**的规则可继续 legacy（预算只减不增）；**新增或 default/unit 变更**的规则必须 ① `measured` 分布（`{p25, median, n_pos, n_neg}`，n_pos/n_neg>0；改值还须 `evidence.applies_to_default`）或 ② 显式 `derivation`（unit ∈ deg/deg²/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新/改默认门；`calibrated` 不得回退；`uncalibrated`/`comment_only`/`unmeasured`/`owner_unassigned`/`selection_unrecorded`/`px_rules`/`px_exemptions`/`px_manifest_legacy` 预算超出即 fail；unit=px 规则/豁免 rule_id 集合只减不增。改阈值后 `--build` 自动丢弃旧 measured/derivation（防旧证据带过门）。迁移后用 `python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）；分层与迁移清单见 `docs/review/20261214_audit_evidence/calibration/admission_baseline.md`。
 - 任务报告必须列：**新增/修改的每个阈值（rule_id/值/单位/推导或分布/是否 legacy）、C4 状态、禁 px 例外、验证覆盖与未验证项、生产净行数**。
 - 生产净删只来自删除重复/死代码/无证据规则；**不得以降低准确率、删除有命中规则或放宽/收紧阈值来换净删**。
 
@@ -53,4 +54,9 @@
   （trace 保留）；其余 6 条 trace 规则 keep（head 4 + rest 2，head budget 6→4）；未 trace guard
   已在 rest decision 单表（full_bar 触发 flags；其余 5 个矩阵 0 触发）。详见
   `measure_spec.md` §4.2 / `assessment.md` RESCUE-1 节。
-- **CAL-1**：C4 `--strict-evidence` 入 health；新阈值 measured 分布/owner；C1 holdout/多尺度证据；C3 只作回归。
+- **CAL-1（2026-12-17 第一批已落地）**：
+  - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（444 规则基线：calibrated 2 / comment_only 22 / uncalibrated 420；owner assigned 4 / unassigned 440；selection recorded 4 / unrecorded 440；unit：deg 213/deg² 14/ratio 113/count 9/score 31/unrecorded 48/px 16；px 豁免 4、px 清单 legacy 61）；`check_calibration_registry.py --strict-evidence` 实装上述准入门并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，442 条 legacy 仍未标定。
+  - **C1 holdout**：现状 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在 dev；`HOLDOUT_UNITS` 的 da_shi/stay/yuai `truth=null`，仅 audit/stitch truth；S 无单元）；采集/标注/双人核对/覆盖矩阵/验收见 `calibration/holdout_plan.md`；**未新增/伪造 truth**、未改 `HOLDOUT_UNITS`。
+  - **多尺度网格**：`tools/assessment/protocols/multiscale_grid.py` 固定 `V_rotate_x_scale`（±2°×0.70/1.00/1.40）、`P_rotate_x_scale`、`V_noise_x_scale`（core 66 runs）+ contrast/JPEG/screenshot/DPI/P 光度（full 156 runs）；离线 stub、原图派生、结果只写 `build/tmp/`，单行摘要 `calibration/multiscale_grid.json`，解读 `calibration/multiscale_grid.md`；不调默认阈值。结果与失败项见该摘要（仍只是 C3 回归，不是 C1 泛化）。
+    实跑 core：66/66 exit 0、crashes 0、gate_failures 8（hanabi rotate −2° 3 格 F1 0.515–0.538；hanabi noise σ15 3 格 F1 0.5673；kletka ±2°@0.70 2 格 gate fail）；`full` 未跑；失败项未修。
+  - **残余**：442 条 legacy 无 measured/owner/selection；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 真 holdout 未采集；S 类评估单元为空；V 语料不入库；多尺度网格的失败条件未修（不调阈值掩盖）。

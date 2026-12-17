@@ -3,7 +3,7 @@
 
 只读代码、不构建、不跑流水线、不访问网络；登记不改变任何阈值/算法/判定。
 
-统一口径（c4.2-2026-12-16，见 docs/spec/calibration_registry.md）：
+统一口径（c4.3-2026-12-17：C4 快照 + CAL-1 证据准入，见 docs/spec/calibration_registry.md）：
 - thresholds：`include/aiaomr/skeleton/api.hpp::SkeletonThresholds` 的 8 组 / 114 键，
   与 `tools/check_spec_counts.py::count_threshold_fields` 完全同口径（4 空格 struct 组 +
   8 空格 `type key{value};` 字段）。
@@ -47,8 +47,8 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 
 SCHEMA_VERSION = 2
-CALIBER_VERSION = "c4.2-2026-12-16"
-SNAPSHOT_DATE = "2026-12-16"
+CALIBER_VERSION = "c4.3-2026-12-17"
+SNAPSHOT_DATE = "2026-12-17"
 REGISTRY_ID = "calibration_registry"
 REGISTERED_AT = SNAPSHOT_DATE
 EFFECTIVE_DATE = SNAPSHOT_DATE
@@ -1270,7 +1270,13 @@ def parse_out_of_scope(
                 "正负样本分布 p25/median、选择方法、owner 未填：源码注释只有零散实测数字"
                 "（样本集/正负定义/计算脚本未固定），未整理成可复核分布，不编造"
             ),
-            "ctest health：已接入 `health_calibration_registry`（cmake/Health.cmake；默认 WARN 不 fail）",
+            (
+                "ctest health：已接入 `health_calibration_registry --strict-evidence`"
+                "（CAL-1 证据准入：基线内 default/unit 未变的 legacy 规则放行；新/改规则须 "
+                "measured 分布或显式 derivation + owner + selection_method；calibrated 不得回退，"
+                "uncalibrated/comment_only/owner/selection/px/legacy 预算只减不增；"
+                "迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线，拒绝上调）"
+            ),
         ],
     }
 
@@ -1297,15 +1303,25 @@ def _with_evidence(rule: dict[str, Any], evidence: dict[str, Any]) -> None:
 
 
 def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
-    """保留人工字段：measured 证据、owner、selection_method、effective_date 等。"""
+    """保留人工字段：measured 证据、derivation、owner、selection_method 等。
+
+    CAL-1：measured 证据与 derivation 只在 default/unit 未变时保留；改阈值后旧证据
+    自动失效（需重新测量或重新写推导），避免 --build 把旧分布/旧推导带过准入门。
+    """
     if not old:
         return new
+    default_changed = (
+        _value_fingerprint(new.get("default")) != _value_fingerprint(old.get("default"))
+        or new.get("unit") != old.get("unit")
+    )
     evidence = old.get("evidence")
-    if isinstance(evidence, dict) and evidence.get("status") == "measured":
+    if not default_changed and isinstance(evidence, dict) and evidence.get("status") == "measured":
         new["evidence"] = evidence
         new["status"] = STATUS_BY_EVIDENCE["measured"]
-    for field in ("selection_method", "owner", "effective_date", "code_introduced_date",
-                  "notes"):
+    fields = ["selection_method", "owner", "effective_date", "code_introduced_date", "notes"]
+    if not default_changed:
+        fields.append("derivation")
+    for field in fields:
         value = old.get(field)
         if field == "selection_method" and value in (None, "", SELECTION_METHOD_UNRECORDED):
             continue
@@ -1316,6 +1332,17 @@ def _merge_existing(new: dict[str, Any], old: dict[str, Any] | None) -> dict[str
         if value not in (None, ""):
             new[field] = value
     return new
+
+
+def _value_fingerprint(value: Any) -> tuple[str, Any]:
+    """default/unit 变更比较用的稳定指纹（数字容差、数组逐项、bool 区分）。"""
+    if isinstance(value, bool):
+        return ("bool", value)
+    if isinstance(value, (int, float)):
+        return ("num", round(float(value), 12))
+    if isinstance(value, list):
+        return ("list", tuple(_value_fingerprint(item) for item in value))
+    return ("other", value)
 
 
 def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -1523,6 +1550,8 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "AuditOptions/StaffSymbolOptions/RestThresholds/MeasureThresholds 的 125 个"
             "可解析标量默认值）。数据/文档，不参与判定；阈值数值与算法未改动。"
             "机器校验：tools/check_calibration_registry.py。"
+            "CAL-1 证据准入：--strict-evidence（health）按 tools/calibration_evidence_manifest.json "
+            "基线只减不增放行 legacy，新/改阈值须 measured 或 derivation。"
         ),
         "source_of_truth": {
             "thresholds": f"{THRESHOLD_SOURCE}::{THRESHOLD_SYMBOL}",
@@ -1561,6 +1590,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "build": "python tools/calibration_registry.py --build",
             "render": "python tools/calibration_registry.py --render",
             "check": REPRO_CHECK,
+            "evidence_baseline": "python tools/calibration_evidence.py",
             "tests": ".venv\\Scripts\\python.exe -m pytest tools/tests -q",
             "spec_counts": "python tools/check_spec_counts.py",
         },
@@ -1643,6 +1673,12 @@ def render_markdown(registry: dict[str, Any]) -> str:
     evidence_rules = rules + mrules + ce_rules
     status_counts = Counter(rule["status"] for rule in evidence_rules)
     evidence_counts = Counter(rule["evidence"]["status"] for rule in evidence_rules)
+    owners_assigned = sum(
+        1 for rule in evidence_rules
+        if rule.get("owner") not in (None, "", OWNER_UNASSIGNED)
+    )
+    px_rule_count = sum(1 for rule in evidence_rules if rule.get("unit") == "px")
+    px_exemption_count = sum(1 for item in exemptions if item.get("unit") == "px")
     units_unrecorded = sum(1 for rule in ce_rules if rule["unit"] == UNIT_UNRECORDED)
     measure_unrecorded = sum(1 for rule in mrules if rule["unit"] == UNIT_UNRECORDED)
     lines: list[str] = []
@@ -1688,11 +1724,23 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "计算脚本未固定），未整理成可复核分布，不编造。")
     add(f"- status：calibrated {status_counts.get('calibrated', 0)} / comment_evidence "
         f"{status_counts.get('comment_evidence', 0)} / uncalibrated "
-        f"{status_counts.get('uncalibrated', 0)}；owner 全部 `{OWNER_UNASSIGNED}`，"
+        f"{status_counts.get('uncalibrated', 0)}；owner 已认领 {owners_assigned} / "
+        f"{OWNER_UNASSIGNED} {len(evidence_rules) - owners_assigned}；"
         f"`effective_date` 为登记生效日，阈值最初引入日期未考据"
         f"（`code_introduced_date={CODE_INTRODUCED_DATE}`）。")
+    add(f"- 证据准入（CAL-1，`tools/calibration_evidence_manifest.json`）：基线 444 条中 "
+        f"calibrated {status_counts.get('calibrated', 0)} / comment_only "
+        f"{evidence_counts.get('comment_only', 0)} / uncalibrated "
+        f"{status_counts.get('uncalibrated', 0)}；legacy 预算只减不增。新/改默认门必须 "
+        "`measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`"
+        "（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；"
+        "`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 "
+        f"{px_rule_count} 条 + px 豁免 {px_exemption_count} 条、`px_threshold_manifest.json` "
+        "legacy 61 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` "
+        "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
     add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
-        "budget/trace、provenance 补齐；checker 已接入 ctest health（`health_calibration_registry`）。")
+        "budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/"
+        "admission_baseline.md` 迁移清单）；C1 真 GP5 holdout 未做（见同目录 `holdout_plan.md`）。")
     add("")
     add("## 2. 冻结口径")
     add("")
@@ -1780,8 +1828,11 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("- `evidence.status`：`none` / `comment_only`（仅源码注释引用，`distribution=null`，"
         "必须给 `reason`）/ `measured`（必须有 `{p25, median, n_pos, n_neg}` 分布）。"
         "`status` 由 evidence 派生：`uncalibrated` / `comment_evidence` / `calibrated`。")
-    add("- `selection_method` 当前全部 `unrecorded`；`owner` 当前全部 `unassigned`；"
-        "`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。")
+    add(f"- `selection_method`：`unrecorded` {sum(1 for rule in evidence_rules if rule.get('selection_method') == SELECTION_METHOD_UNRECORDED)} / "
+        f"已记录 {sum(1 for rule in evidence_rules if rule.get('selection_method') not in (None, '', SELECTION_METHOD_UNRECORDED))}；"
+        f"`owner`：`{OWNER_UNASSIGNED}` {len(evidence_rules) - owners_assigned} / 已认领 {owners_assigned}；"
+        "`effective_date` 为 registry 登记生效日，`code_introduced_date=unrecorded`。"
+        "新/改阈值必须在 `derivation`（几何推导）或 `evidence`（measured）里给可复核依据。")
     add("- `repro`：`python tools/check_calibration_registry.py`（校验命令）。")
     add("")
     add("## 4. thresholds（SkeletonThresholds，8 组 / 114 键）")
@@ -1999,7 +2050,7 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     for note in out["not_covered"]:
         add(f"- {note}")
-    add("- registry 是 2026-12-16 快照：`include/aiaomr/skeleton/api.hpp`、"
+    add(f"- registry 是 {registry['snapshot_date']} 快照：`include/aiaomr/skeleton/api.hpp`、"
         "`include/aiaomr/measure/api.hpp`、`configs/measure.toml`、constexpr 或源码样本引用变化"
         "都会让 checker 报 drift，需重跑 `--build`；并行改动期间以合并后的树重建为准。")
     add("- 自动分类只按名字与显式豁免表，不判断规则语义；measure 单位按后缀/字段名/注释推断，"
@@ -2013,14 +2064,20 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("python tools/calibration_registry.py --build")
     add("python tools/calibration_registry.py --render")
     add("python tools/check_calibration_registry.py --verbose")
+    add("python tools/check_calibration_registry.py --strict-evidence")
+    add("python tools/calibration_evidence.py")
     add(".venv\\Scripts\\python.exe -m pytest tools/tests -q")
     add("python tools/check_spec_counts.py")
     add("```")
     add("")
-    add("`check_calibration_registry.py` 退出码：0 通过（缺 provenance 只 warn；`--strict-evidence` "
-        "则 fail）；1 校验失败；2 环境/解析错误。已接入 ctest health："
-        "`aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py)`；"
-        "默认 WARN 不使 ctest 失败，`--strict-evidence` 不接入。")
+    add("`check_calibration_registry.py` 退出码：0 通过（非 strict 模式缺 measured/owner/"
+        "selection 只 warn）；1 校验失败；2 环境/解析错误。`--strict-evidence` 是 C4 准入门："
+        "基线（`tools/calibration_evidence_manifest.json`）内 default/unit 未变的 legacy 规则"
+        "按只减不增预算放行；新/改规则必须 measured 分布或显式几何推导 + owner + "
+        "selection_method；`comment_only`/`uncalibrated` 不得作为新默认门；unit=px 规则/豁免、"
+        "px 清单 legacy 预算超出即 fail。已接入 ctest health："
+        "`aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py "
+        "ARGS --strict-evidence)`。")
     add("")
     return "\n".join(lines)
 

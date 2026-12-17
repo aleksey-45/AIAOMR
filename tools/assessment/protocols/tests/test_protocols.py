@@ -20,7 +20,9 @@ if str(PROTO_DIR) not in sys.path:
 
 import ablation  # noqa: E402
 import baseline  # noqa: E402
+import holdout_audit  # noqa: E402
 import loo  # noqa: E402
+import multiscale_grid  # noqa: E402
 import report  # noqa: E402
 import rescue_ablation  # noqa: E402
 import sensitivity  # noqa: E402
@@ -525,6 +527,222 @@ def test_condition_names_and_geometry_flags():
         assert transform.CONDITION_BY_NAME[name]["geometry_preserving"] is False
     assert "screenshot_070_q70" not in transform.PHOTOMETRIC_CONDITION_NAMES
     assert "baseline" in transform.PHOTOMETRIC_CONDITION_NAMES
+
+
+# ------------------------------ CAL-1 多尺度网格 ------------------------------
+
+
+def test_multiscale_grid_plan_is_fixed_and_covers_required_matrices():
+    core = multiscale_grid.plan_grid("core")
+    full = multiscale_grid.plan_grid("full")
+    assert len(core) == 66 and len(full) == 156
+    assert [s["name"] for s in multiscale_grid.GRID_SUITES if s["scope"] == "core"] == [
+        "V_rotate_x_scale", "P_rotate_x_scale", "V_noise_x_scale",
+    ]
+    from collections import Counter
+
+    core_counts = Counter(task["suite"] for task in core)
+    assert core_counts == {
+        "V_rotate_x_scale": 18, "P_rotate_x_scale": 36, "V_noise_x_scale": 12,
+    }
+    full_counts = Counter(task["suite"] for task in full)
+    for name in ("V_contrast_x_scale", "V_jpeg_x_scale", "V_screenshot_x_scale",
+                 "V_dpi_x_scale", "P_jpeg_x_scale", "P_contrast_x_scale"):
+        assert name in full_counts
+    # 固定轴：scale 0.70/1.00/1.40；rotation ±2°/0；noise σ8/15
+    for task in core:
+        if task["suite"].endswith("rotate_x_scale"):
+            assert set(task["axes"]) == {"rotation", "scale"}
+            assert task["axes"]["rotation"] in (-2.0, 0.0, 2.0)
+            assert task["axes"]["scale"] in (0.70, 1.00, 1.40)
+        else:
+            assert task["axes"]["noise_sigma"] in (8.0, 15.0)
+            assert task["axes"]["scale"] in (0.70, 1.00, 1.40)
+    # 同一 (suite, unit, cell) 唯一，顺序稳定
+    keys = [(t["suite"], t["unit"], t["cell"]) for t in core]
+    assert len(keys) == len(set(keys))
+    assert keys == [(t["suite"], t["unit"], t["cell"]) for t in multiscale_grid.plan_grid("core")]
+
+
+def test_multiscale_grid_geometry_identity_flags():
+    tasks = {t["cell"]: t for t in multiscale_grid.expand_suite(
+        multiscale_grid.SUITE_BY_NAME["P_rotate_x_scale"], ["kletka"])}
+    assert tasks["rot-0_scale-1.00"]["identity"] is True
+    assert tasks["rot-0_scale-1.00"]["geometry_preserving"] is True
+    assert tasks["rot-0_scale-0.70"]["geometry_preserving"] is False
+    assert tasks["rot-p2_scale-1.00"]["geometry_preserving"] is False
+    assert tasks["rot-p2_scale-1.40"]["identity"] is False
+    noise_tasks = {t["cell"]: t for t in multiscale_grid.expand_suite(
+        multiscale_grid.SUITE_BY_NAME["V_noise_x_scale"], ["hanabi"])}
+    assert noise_tasks["noise-sigma8_scale-1.00"]["geometry_preserving"] is True
+    assert noise_tasks["noise-sigma8_scale-1.00"]["identity"] is False
+    assert noise_tasks["noise-sigma15_scale-0.70"]["geometry_preserving"] is False
+
+
+def _grid_unit(tmp_path):
+    images_dir = tmp_path / "images"
+    images_dir.mkdir()
+    source = images_dir / "page_001.png"
+    _dot_image("RGB").save(source)
+    return type("U", (), {"unit_id": "toy", "images": [source]})(), source
+
+
+def test_multiscale_grid_generate_is_deterministic_and_preserves_source(tmp_path):
+    unit, source = _grid_unit(tmp_path)
+    before = source.read_bytes()
+    tasks = multiscale_grid.expand_suite(
+        multiscale_grid.SUITE_BY_NAME["P_rotate_x_scale"], ["kletka"])
+    by_cell = {task["cell"]: task for task in tasks}
+    first = multiscale_grid.generate_grid_inputs(
+        unit, by_cell["rot-p2_scale-0.70"], tmp_path / "a" / "rot", seed=SEED)
+    second = multiscale_grid.generate_grid_inputs(
+        unit, by_cell["rot-p2_scale-0.70"], tmp_path / "a" / "rot", seed=SEED)
+    assert source.read_bytes() == before
+    assert first["inputs"][0]["output_sha256"] == second["inputs"][0]["output_sha256"]
+    assert first["inputs"][0]["source_sha256"] != first["inputs"][0]["output_sha256"]
+    with Image.open(first["images"][0]) as opened:
+        assert opened.size == (45, 34)  # 64x48 → rotate(-2°) 同尺寸 → ×0.70
+    noise = multiscale_grid.generate_grid_inputs(
+        unit, next(t for t in multiscale_grid.expand_suite(
+            multiscale_grid.SUITE_BY_NAME["V_noise_x_scale"], ["hanabi"])
+            if t["cell"] == "noise-sigma8_scale-1.40"),
+        tmp_path / "a" / "noise", seed=SEED)
+    with Image.open(noise["images"][0]) as opened:
+        assert opened.size == (90, 67)
+    # 同一噪声 cell 确定性（种子由 SEED|unit|page|step_name 派生）
+    again = multiscale_grid.generate_grid_inputs(
+        unit, next(t for t in multiscale_grid.expand_suite(
+            multiscale_grid.SUITE_BY_NAME["V_noise_x_scale"], ["hanabi"])
+            if t["cell"] == "noise-sigma8_scale-1.40"),
+        tmp_path / "a" / "noise2", seed=SEED)
+    assert noise["inputs"][0]["output_sha256"] == again["inputs"][0]["output_sha256"]
+
+
+def test_multiscale_grid_summary_is_compact_and_aggregates():
+    records = []
+    for cell, f1, exit_code, staff, failed in (
+        ("rot-0_scale-1.00", 1.0, 0, "pass", False),
+        ("rot-p2_scale-0.70", 0.8, 0, "skipped", False),
+        ("rot-p2_scale-1.00", 0.8, 0, None, True),
+        ("rot-m2_scale-1.40", None, 1, None, False),
+    ):
+        records.append({
+            "suite": "P_rotate_x_scale", "unit": "kletka", "cell": cell,
+            "identity": cell == "rot-0_scale-1.00",
+            "run": {"exit_code": exit_code, "timed_out": False},
+            "scores": {
+                "dump": {"skeleton": exit_code == 0},
+                "measure": {
+                    "available": f1 is not None,
+                    "content_status": "fail" if failed else ("pass" if f1 is not None else "fail"),
+                    "tab": {"f1": f1} if f1 is not None else None,
+                    "gate_failures": ["tab_note_f1"] if (failed or f1 is None) else [],
+                },
+                "staff": {"status": staff} if staff else None,
+                "audit": {"summary": {"unexplained_ink_rate": 0.02}},
+            },
+        })
+    result = {
+        "generated_at": "t", "seed": SEED, "git": {}, "exe": {}, "thresholds": {},
+        "parameters": {}, "records": records,
+    }
+    summary = multiscale_grid.build_summary(result)
+    assert summary["kind"] == "cal1_multiscale_grid_summary"
+    assert summary["totals"] == {"runs": 4, "crashes": 1, "gate_failures": 1}
+    suite = summary["suites"]["P_rotate_x_scale"]
+    assert suite["runs"] == 4
+    assert suite["tab_f1"]["n"] == 3 and suite["tab_f1"]["median"] == 0.8
+    assert suite["tab_f1"]["min"] == 0.8 and suite["tab_f1"]["max"] == 1.0
+    assert suite["staff_status"] == {"pass": 1, "skipped": 1}
+    assert suite["identity_cells"] == ["rot-0_scale-1.00"]
+    assert len(summary["suites"]) == 1
+
+
+def test_multiscale_grid_plan_only_cli(capsys):
+    assert multiscale_grid.main(["--plan-only", "--suite", "core"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["runs"] == 66
+    assert payload["kind"] == "cal1_multiscale_grid_plan"
+
+
+# ------------------------------ C1 holdout 就绪度审计 ------------------------------
+
+
+def _write_manifest(unit: Path, *, unit_id: str, cls: str, truth: dict | None,
+                    staff: bool = False, expected: bool = False) -> None:
+    unit.mkdir(parents=True, exist_ok=True)
+    (unit / "images").mkdir(exist_ok=True)
+    manifest = {
+        "schema_version": 1, "id": unit_id, "display_name": unit_id, "class": cls,
+        "instrument": "bass", "source": {"kind": "scan", "origin_name": unit_id,
+                                         "license": "internal-only"},
+        "images": ["images/page_001.png"], "truth": truth,
+    }
+    if staff:
+        manifest["staff_truth"] = {"truth": "truth/staff_symbols_truth.json"}
+        (unit / "truth").mkdir(exist_ok=True)
+        (unit / "truth" / "staff_symbols_truth.json").write_text("{}", encoding="utf-8")
+    if expected:
+        (unit / "expected").mkdir(exist_ok=True)
+        (unit / "expected" / "measure.json").write_text("{}", encoding="utf-8")
+    (unit / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def _gp5(unit: Path, name: str) -> None:
+    (unit / "truth").mkdir(exist_ok=True)
+    (unit / "truth" / name).write_bytes(b"\x18FICHIER GUITAR PRO v5.10\x00\x00")
+
+
+def test_holdout_audit_counts_only_true_gp5_holdout(tmp_path):
+    root = tmp_path / "repo"
+    assessment = root / "assessment"
+    p1 = assessment / "P" / "p1"
+    _write_manifest(p1, unit_id="p1", cls="P", truth={"type": "gp5", "path": "truth/p1.gp5"})
+    _gp5(p1, "p1.gp5")
+    p2 = assessment / "P" / "p2"
+    _write_manifest(p2, unit_id="p2", cls="P", truth={"type": "gp5", "path": "truth/p2.gp5"})
+    _gp5(p2, "p2.gp5")
+    v1 = assessment / "V" / "v1"
+    _write_manifest(v1, unit_id="v1", cls="V", truth=None)
+    (v1 / "truth").mkdir(exist_ok=True)
+    (v1 / "truth" / "audit_truth.json").write_text("{}", encoding="utf-8")
+    bad = assessment / "S" / "s_bad"
+    _write_manifest(bad, unit_id="s_bad", cls="S", truth={"type": "gp5", "path": "truth/s.gp5"})
+    (bad / "truth").mkdir(exist_ok=True)
+    (bad / "truth" / "s.gp5").write_bytes(b"not a gp5")
+
+    result = holdout_audit.scan_holdout(
+        root, holdout_units=("p1", "p2", "v1", "s_bad"), dev_units=())
+    assert result["counts"] == {"P": 2, "V": 0, "S": 0}
+    assert result["deficit"] == {"P": 0, "V": 1, "S": 1}
+    assert result["satisfied"] is False
+    v1_row = next(item for item in result["holdout_units"] if item["unit"] == "v1")
+    assert v1_row["has_gp5_truth"] is False
+    assert v1_row["audit_truth"] is True and v1_row["stitch_truth"] is False
+    bad_row = next(item for item in result["units"] if item["unit"] == "s_bad")
+    assert bad_row["has_gp5_truth"] is False
+    text = holdout_audit.render_text(result)
+    assert "P=2/2 V=0/1 S=0/1 satisfied=False" in text
+
+    # 补齐 V≥1、S≥1（真 GP5 + staff/expected）→ satisfied；dev GP5 单元不计入 holdout
+    v2 = assessment / "V" / "v2"
+    _write_manifest(
+        v2, unit_id="v2", cls="V",
+        truth={"type": "gp5", "path": "truth/v2.gp5"}, staff=True, expected=True)
+    _gp5(v2, "v2.gp5")
+    s1 = assessment / "S" / "s1"
+    _write_manifest(s1, unit_id="s1", cls="S", truth={"type": "gp5", "path": "truth/s1.gp5"})
+    _gp5(s1, "s1.gp5")
+    dev = assessment / "P" / "dev1"
+    _write_manifest(dev, unit_id="dev1", cls="P", truth={"type": "gp5", "path": "truth/d.gp5"},
+                    staff=True, expected=True)
+    _gp5(dev, "d.gp5")
+    result = holdout_audit.scan_holdout(
+        root, holdout_units=("p1", "p2", "v1", "s_bad", "v2", "s1"), dev_units=("dev1",))
+    assert result["counts"] == {"P": 2, "V": 1, "S": 1}
+    assert result["satisfied"] is True
+    assert result["dev_gp5_units"] == ["dev1"]
+    assert "satisfied=True" in holdout_audit.render_text(result)
 
 
 # ------------------------------ report ------------------------------

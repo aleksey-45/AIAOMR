@@ -22,6 +22,7 @@ if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
 
 import calibration_registry as cr
+import calibration_evidence as ce
 import check_calibration_registry as checker
 import check_spec_counts as csc
 
@@ -88,6 +89,8 @@ def _copy_data_root(tmp_path: Path) -> Path:
         shutil.copy2(REPO_ROOT / "docs" / "spec" / name, root / "docs" / "spec" / name)
     (root / "tools").mkdir()
     shutil.copy2(REGISTRY_PATH, root / "tools" / "calibration_registry.json")
+    for name in ("calibration_evidence_manifest.json", "px_threshold_manifest.json"):
+        shutil.copy2(REPO_ROOT / "tools" / name, root / "tools" / name)
     return root
 
 
@@ -137,9 +140,9 @@ def test_current_tree_passes_with_warnings_only() -> None:
     assert "PASS: calibration registry" in out
 
 
-def test_strict_evidence_fails_on_current_registry() -> None:
+def test_strict_evidence_passes_with_frozen_legacy_baseline() -> None:
     proc = _run(TOOLS_DIR / "check_calibration_registry.py", "--strict-evidence")
-    assert proc.returncode == 1
+    assert proc.returncode == 0, proc.stdout + proc.stderr
     inventory = cr.build_inventory(REPO_ROOT)
     total_rules = (
         inventory["thresholds"]["keys"]
@@ -158,10 +161,249 @@ def test_strict_evidence_fails_on_current_registry() -> None:
         if (rule.get("evidence") or {}).get("status") == "measured"
     )
     assert calibrated > 0  # PX-1 迁移项已带 observed 分布（不再是 0）
-    assert (
-        f"FAIL --strict-evidence: {total_rules - calibrated} 条规则缺 measured 分布"
-        in proc.stdout
+    manifest = json.loads(
+        (REPO_ROOT / "tools" / "calibration_evidence_manifest.json").read_text(encoding="utf-8")
     )
+    budgets = manifest["budgets"]
+    assert budgets["calibrated"] == calibrated
+    assert (
+        f"evidence_admission: measured={calibrated} derived=0 "
+        f"legacy={total_rules - calibrated} new_or_changed=0"
+    ) in proc.stdout
+    assert f"uncalibrated={budgets['uncalibrated']}/{budgets['uncalibrated']}" in proc.stdout
+    assert "px_rules=16/16 px_manifest_legacy=61/61 violations=0" in proc.stdout
+    assert "FAIL" not in proc.stdout
+
+
+# ---- CAL-1 证据准入：基线只减不增；新/改规则必须 measured 或显式几何推导 ----
+
+
+def _manifest() -> dict[str, Any]:
+    return json.loads(
+        (REPO_ROOT / "tools" / "calibration_evidence_manifest.json").read_text(encoding="utf-8")
+    )
+
+
+def _admission(data: dict[str, Any], **kwargs: Any) -> tuple[list[str], dict[str, Any]]:
+    return checker.run_admission_checks(
+        data,
+        kwargs.get("baseline") or _manifest(),
+        px_manifest_path=kwargs.get("px_manifest_path")
+        or (REPO_ROOT / "tools" / "px_threshold_manifest.json"),
+    )
+
+
+def _new_rule(**overrides: Any) -> dict[str, Any]:
+    rule: dict[str, Any] = {
+        "rule_id": "cal.ce.test.newRule",
+        "kind": "constexpr",
+        "layer": "purify",
+        "module": "purify.test",
+        "key": "kNewRule",
+        "symbol": "kNewRule",
+        "source": "src/purify/test.cpp:1",
+        "type": "double",
+        "default": 0.5,
+        "unit": "deg",
+        "config_key": None,
+        "comment": "",
+        "evidence": {
+            "status": "none",
+            "samples": [],
+            "distribution": None,
+            "reason": "unit-test",
+        },
+        "status": "uncalibrated",
+        "selection_method": "unrecorded",
+        "owner": "unassigned",
+        "effective_date": "2026-12-17",
+        "code_introduced_date": "unrecorded",
+        "repro": "unit-test",
+    }
+    rule.update(overrides)
+    return rule
+
+
+def test_admission_budget_exceeded_fails(tmp_path: Path) -> None:
+    manifest = _manifest()
+    manifest["budgets"]["uncalibrated"] = 419
+    path = tmp_path / "baseline.json"
+    path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    proc = _run(
+        TOOLS_DIR / "check_calibration_registry.py", "--strict-evidence",
+        "--evidence-baseline", str(path),
+    )
+    assert proc.returncode == 1
+    assert "FAIL --strict-evidence: 证据预算超出：uncalibrated=420 > 基线 419" in proc.stdout
+
+
+def test_admission_new_unmeasured_rule_fails_but_derived_passes() -> None:
+    data = _registry()
+    data["constexpr_rules"].append(_new_rule())
+    violations, _ = _admission(data)
+    assert any("新/改阈值 cal.ce.test.newRule" in item and "缺 measured 分布或几何推导" in item
+               for item in violations), violations
+
+    data = _registry()
+    data["constexpr_rules"].append(
+        _new_rule(owner="purify", selection_method="geometric: 2*band gap",
+                  derivation="2 * band gap (deg)")
+    )
+    violations, stats = _admission(data)
+    assert violations == [], violations
+    assert stats["derived_rules"] == 1 and stats["new_or_changed_rules"] == 1
+
+
+def test_admission_new_comment_only_cannot_be_default_gate() -> None:
+    data = _registry()
+    data["constexpr_rules"].append(
+        _new_rule(
+            evidence={"status": "comment_only", "samples": ["hanabi"], "distribution": None,
+                      "reason": "仅注释"},
+            status="comment_evidence",
+            owner="purify",
+            selection_method="from comment",
+        )
+    )
+    violations, _ = _admission(data)
+    assert any("cal.ce.test.newRule" in item and "comment_only" in item for item in violations), (
+        violations
+    )
+
+
+def test_admission_changed_default_requires_re_measurement_or_derivation() -> None:
+    data = _registry()
+    _rule(data, "cal.th.common.repeat_dot_max_deg")["default"] = 0.81
+    violations, _ = _admission(data)
+    assert any("cal.th.common.repeat_dot_max_deg" in item
+               and "缺 measured 分布或几何推导" in item for item in violations), violations
+
+    _rule(data, "cal.th.common.repeat_dot_max_deg")["derivation"] = "1.0 * staff spacing"
+    _rule(data, "cal.th.common.repeat_dot_max_deg")["owner"] = "skeleton"
+    _rule(data, "cal.th.common.repeat_dot_max_deg")["selection_method"] = "geometric: 1.0*deg"
+    violations, _ = _admission(data)
+    assert violations == [], violations
+
+
+def test_admission_changed_measured_requires_applies_to_default_and_owner() -> None:
+    data = _registry()
+    rule = _rule(data, "cal.th.common.repeat_dot_max_deg")
+    rule["default"] = 0.81
+    rule["status"] = "calibrated"
+    rule["evidence"] = {
+        "status": "measured",
+        "samples": ["staff_gallery"],
+        "distribution": {"p25": 0.7, "median": 0.8, "n_pos": 10, "n_neg": 10},
+        "reason": "unit-test",
+    }
+    rule["owner"] = "skeleton"
+    rule["selection_method"] = "measured on staff_gallery"
+    violations, _ = _admission(data)
+    assert any("measured 证据未锚定当前默认值" in item for item in violations), violations
+
+    rule["evidence"]["applies_to_default"] = 0.81
+    violations, _ = _admission(data)
+    assert violations == [], violations
+
+    rule["owner"] = "unassigned"
+    violations, _ = _admission(data)
+    assert any("measured 需要 owner" in item for item in violations), violations
+
+
+def test_admission_measured_distribution_needs_positive_counts() -> None:
+    data = _registry()
+    rule = _rule(data, "cal.ce.purify.video.frame_cleanup.kSolidRunMinPageFraction")
+    rule["evidence"]["distribution"]["n_pos"] = 0
+    violations, _ = _admission(data)
+    assert any("n_pos 必须为正整数" in item for item in violations), violations
+
+
+def test_admission_px_new_rule_and_legacy_budget_fail(tmp_path: Path) -> None:
+    data = _registry()
+    data["constexpr_rules"].append(
+        _new_rule(rule_id="cal.ce.test.newPx", key="kNewPx", symbol="kNewPx", unit="px",
+                  owner="purify", selection_method="geometric: legacy", derivation="200px")
+    )
+    violations, _ = _admission(data)
+    assert any("新增 unit=px 规则" in item for item in violations), violations
+    assert any("unit=px 不允许" in item for item in violations), violations
+
+    manifest = _manifest()
+    manifest["budgets"]["px_rules"] = 15
+    violations, _ = _admission(data, baseline=manifest)
+    assert any("证据预算超出：px_rules=17 > 基线 15" in item for item in violations), violations
+
+    px_data = json.loads(
+        (REPO_ROOT / "tools" / "px_threshold_manifest.json").read_text(encoding="utf-8")
+    )
+    px_data["entries"].append(
+        {"rule_id": "px.test.extra", "category": "legacy_threshold", "file": "src/x.cpp"}
+    )
+    tmp_px = tmp_path / "px_extra.json"
+    tmp_px.write_text(json.dumps(px_data), encoding="utf-8")
+    violations, _ = _admission(_registry(), px_manifest_path=tmp_px)
+    assert any("px_manifest_legacy=62 > 基线 61" in item for item in violations), violations
+
+
+def test_admission_derived_rejects_px_and_unrecorded_unit() -> None:
+    data = _registry()
+    data["constexpr_rules"].append(
+        _new_rule(rule_id="cal.ce.test.unrecorded", key="kUnrecorded", unit="unrecorded",
+                  owner="purify", selection_method="geometric: gap", derivation="gap based")
+    )
+    violations, _ = _admission(data)
+    assert any("cal.ce.test.unrecorded" in item and "缺 measured 分布或几何推导" in item
+               for item in violations), violations
+
+
+def test_merge_existing_drops_stale_measured_and_derivation_on_default_change() -> None:
+    loaded = _registry()
+    data = copy.deepcopy(loaded)
+    rule = _rule(data, "cal.th.common.repeat_dot_max_deg")
+    rule["default"] = 0.81  # 旧默认值（源码当前 0.8）：--build 后视为改阈值
+    rule["evidence"] = {
+        "status": "measured",
+        "samples": ["staff_gallery"],
+        "distribution": {"p25": 0.7, "median": 0.8, "n_pos": 10, "n_neg": 10},
+        "reason": "unit-test stale",
+    }
+    rule["status"] = "calibrated"
+    rule["owner"] = "skeleton"
+    rule["selection_method"] = "measured on staff_gallery"
+    rule["derivation"] = "stale derivation"
+    rebuilt = cr.build_registry(REPO_ROOT, existing=data)
+    rebuilt_rule = _rule(rebuilt, "cal.th.common.repeat_dot_max_deg")
+    assert rebuilt_rule["default"] == 0.8
+    assert rebuilt_rule["evidence"]["status"] == "none"  # 旧 measured 失效
+    assert rebuilt_rule["status"] == "uncalibrated"
+    assert "derivation" not in rebuilt_rule  # 旧推导失效
+    assert rebuilt_rule["owner"] == "skeleton"  # owner/selection 保留供责任人补充
+    assert rebuilt_rule["selection_method"] == "measured on staff_gallery"
+
+    data = copy.deepcopy(loaded)
+    rule = _rule(data, "cal.th.common.repeat_dot_max_deg")
+    rule["derivation"] = "repeat_dot_max_deg = 2 * line gap"
+    rebuilt = cr.build_registry(REPO_ROOT, existing=data)
+    rebuilt_rule = _rule(rebuilt, "cal.th.common.repeat_dot_max_deg")
+    assert rebuilt_rule["derivation"] == "repeat_dot_max_deg = 2 * line gap"
+
+
+def test_calibration_evidence_freeze_refuses_budget_increase_and_lowers() -> None:
+    registry = _registry()
+    manifest = _manifest()
+    lowered = copy.deepcopy(manifest)
+    lowered["budgets"]["uncalibrated"] = 419
+    with pytest.raises(ValueError, match="拒绝冻结：uncalibrated 从 419 增至 420"):
+        ce.build_manifest(registry, existing=lowered)
+
+    raised = copy.deepcopy(manifest)
+    raised["budgets"]["uncalibrated"] = 421
+    raised["budgets"]["comment_only"] = 23
+    frozen = ce.build_manifest(registry, existing=raised)
+    assert frozen["budgets"]["uncalibrated"] == 420
+    assert frozen["budgets"]["comment_only"] == 22
+    assert frozen["budgets"]["calibrated"] == 2
+    assert frozen["budgets"]["px_manifest_legacy"] == 61
 
 
 def test_missing_registry_returns_exit_2(tmp_path: Path) -> None:

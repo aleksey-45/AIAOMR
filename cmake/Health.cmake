@@ -43,6 +43,9 @@ aiaomr_add_health_test(health_format tools/check_format.py)
 aiaomr_add_health_test(health_config_defaults tools/check_config_defaults.py ARGS --quiet)
 aiaomr_add_health_test(health_spec_counts tools/check_spec_counts.py)
 aiaomr_add_health_test(health_units tools/assessment/check_units.py ARGS --strict)
-aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py)
+# C4 证据准入（CAL-1）：--strict-evidence 以 tools/calibration_evidence_manifest.json 为基线
+# 只减不增放行未变 legacy；新/改阈值缺 measured/derivation+owner+selection、calibrated 回退、
+# uncalibrated/comment_only/owner/selection/px/legacy 预算超出均 fail-closed。
+aiaomr_add_health_test(health_calibration_registry tools/check_calibration_registry.py ARGS --strict-evidence)
 # PX-1 绝对 px/luma/chroma 阈值门禁：新绝对阈值未登记/legacy 超预算/strict 证据缺失均 fail-closed。
 aiaomr_add_health_test(health_px_thresholds tools/check_px_thresholds.py ARGS --strict)
