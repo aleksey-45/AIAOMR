@@ -588,7 +588,7 @@ def test_unmapped_sample_ref_without_reason_fails(tmp_path: Path) -> None:
 
 def test_evidence_cross_check_fails_when_comment_only_mapping_drifts(tmp_path: Path) -> None:
     def mutate(data: dict[str, Any]) -> None:
-        _rule(data, "cal.ce.measure.staff.head.internal.kSolidRescueRingHorizontalWhiteMin")[
+        _rule(data, "cal.ce.measure.staff.head.internal.kSolidCheckRingHorizontalWhiteMin")[
             "evidence"
         ]["samples"] = []
 
@@ -755,7 +755,7 @@ def test_measure_rule_ids_defaults_units_and_config_keys() -> None:
     assert audit["structure"] == "AuditOptions"
     assert audit["default"] == 0.06
     assert audit["unit"] == "ratio"
-    assert audit["source"] == "include/aiaomr/measure/api.hpp:363"
+    assert audit["source"] == "include/aiaomr/measure/api.hpp:364"
     assert audit["config_key"] is None
     beam = _rule(registry, "cal.mt.staff_symbols.beams.thickness_max_deg")
     assert beam["default"] == 0.8 and beam["unit"] == "deg"
@@ -773,7 +773,7 @@ def test_measure_rule_ids_defaults_units_and_config_keys() -> None:
     group = _rule(registry, "cal.mt.group.staff_symbols.beams")
     assert group["kind"] == "measure_threshold_group"
     assert group["key_count"] == 22
-    assert group["source"] == "include/aiaomr/measure/api.hpp:410"
+    assert group["source"] == "include/aiaomr/measure/api.hpp:411"
     for rule in registry["measure_threshold_rules"]:
         if rule["group_rule_id"] == "cal.mt.group.rest_thresholds.global":
             assert rule["config_key"] == f"measure.rests.{rule['key']}"
@@ -787,7 +787,7 @@ def test_measure_rest_types_are_listed_not_silently_dropped() -> None:
     entry = registry["measure_unregistered"][0]
     assert entry["symbol"] == "measure::RestThresholds::types"
     assert entry["kind"] == "positional_aggregate_array"
-    assert entry["source"] == "include/aiaomr/measure/api.hpp:572"
+    assert entry["source"] == "include/aiaomr/measure/api.hpp:573"
     assert (entry["rows"], entry["row_fields"], entry["values"]) == (7, 12, 84)
     assert entry["spec"] == "RestTypeSpec"
     assert len(entry["spec_fields"]) == 12
@@ -804,12 +804,12 @@ def test_measure_sample_comments_map_only_to_attached_rules() -> None:
         for ref in registry["sample_references"]
         if ref["file"] == "include/aiaomr/measure/api.hpp"
     }
-    assert refs[416]["mapped_rule_ids"] == ["cal.mt.staff_symbols.beams.thickness_max_deg"]
-    assert refs[416]["mapping"] == "attached_comment"
-    assert refs[467]["mapped_rule_ids"] == ["cal.mt.group.staff_symbols.connectors"]
+    assert refs[417]["mapped_rule_ids"] == ["cal.mt.staff_symbols.beams.thickness_max_deg"]
+    assert refs[417]["mapping"] == "attached_comment"
+    assert refs[468]["mapped_rule_ids"] == ["cal.mt.group.staff_symbols.connectors"]
     assert refs[481]["mapped_rule_ids"] == ["cal.mt.staff_symbols.connectors.max_point_step_deg"]
-    assert refs[540]["mapping"] == "unmapped"
-    assert refs[540]["unmapped_reason"] == (
+    assert refs[541]["mapping"] == "unmapped"
+    assert refs[541]["unmapped_reason"] == (
         "api.hpp 注释：未紧贴已登记的阈值字段/constexpr 声明（类型/聚合说明）"
     )
     beam = _rule(registry, "cal.mt.staff_symbols.beams.thickness_max_deg")
