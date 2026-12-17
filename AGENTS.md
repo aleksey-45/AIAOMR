@@ -35,7 +35,7 @@ recognition → purify → skeleton → measure → writers
 - 评估：`python/aiaomr_assess/`；`tools/assessment/protocols/`（C3 扰动/LOO/敏感性/消融，**必须显式 stub**）；`tools/calibration_registry.py`、`check_calibration_registry.py`。
 - 检查：`tools/check_{layers,format,config_defaults,spec_counts,calibration_registry}.py`；`check_layers --strict-submodules`；C4 `--strict-evidence`。
 - 生成物/一次性数据只写 `build/tmp/`；C3/C4 结果 JSON 已单行化，**不要新增巨大 JSON 入库**，摘要/脚本优先。
-- 组级删除/消融：见 [20261217_group_cleanup_plan.md](docs/plan/20261217_group_cleanup_plan.md)（G1–G5 候选、P1–P10 保护、A1 账本/L1 backlog；逐组下令、临时禁用、无贡献才删）。
+- 分层参数参考（描述性）：[`purify_parameters.md`](docs/spec/purify_parameters.md)、[`skeleton_parameters.md`](docs/spec/skeleton_parameters.md)、[`measure_parameters.md`](docs/spec/measure_parameters.md)（按功能组分章、逐参数列类型/默认值/单位/配置键/来源/说明）。
 
 ## 2. 工作纪律
 

@@ -513,8 +513,7 @@
 - **验证**：C++ common 20/99、CLI 73/1116、measure **136/15500**、skeleton 89/773、writers 83/809、purify **126/1681**、recognition 50/301（577 cases / 20,279 assertions）全过；pytest **482 passed/5 skipped**；health 7/7；layers(default+strict)/format/config/spec/px/registry(`--strict-evidence`)/diff-check 全绿。2A 重构时发现合并后的 dedup 场景改用不同 cx（40/39）导致 `one.size()==2`；按旧语义恢复同中心 `cx=45` 后通过（测试构造问题，非生产回归）。
 - **未做/残余**：`test_staff_fixture` 497、`test_protocols.py` 910、`test_report_c6` 661、`test_check_layers` 543、`test_cli` 423 等未压；再降需删唯一覆盖（不建议）；C4 仍以 registry 为源；测试质量下一步靠 C1 holdout/多尺度残余，而非继续删测试。下一步：修 6 个多尺度残余（rest 门/kletka ±2°@0.70/hanabi σ15）、full 156、真实 holdout。
 
-## 附录 AK：组级清理分组文档（2026-12-17）
+## 附录 AK：分层参数参考（描述性，2026-12-17）
 
-- 新增 [20261217_group_cleanup_plan.md](20261217_group_cleanup_plan.md)：把“继续删什么”拆成可逐组下令的组与统一执行协议；不重写，组级临时禁用 → baseline5/C3 12/多尺度 core 对拍 → 无贡献才删，有命中保留。
-- **G1** `purify-video-tint-overlay`（READY，第一组）：`wipe_tint_overlays` + 调用/warning + 4 C4 + 6 px legacy + `video_trim_test`；现有注释称 vuai/stay 实测依赖，可能 load-bearing，先验证。**G2–G5 候选**：默认关闭 music ROI/UI profile、rest 残条、UI mask 绝对光度、band spacing 启发式。**P1–P10 保护**：V-M2 raw border、V clean 基础、seam noise 5×5、head top-64 overflow、solid_interior、hollow geometry、offstaff placement、rest extra-hook、rest tab_clear、rest guards。**A1** C4/px 账本；**L1** 存量绝对阈值族。
-- 当前未执行任何新组；等用户逐个下令；状态快照（HEAD d5b011c、C++ 577 cases、pytest 482、C4 444、core gate 6）写在文档 §4。
+- 用户要求把“组级清理计划”改为描述性 API 风格参数文档：新增三份分层参考（按功能组分章、逐参数列类型/默认值/单位/配置键/来源/说明，不含计划/消融/校准状态）：[`docs/spec/purify_parameters.md`](../spec/purify_parameters.md)、[`docs/spec/skeleton_parameters.md`](../spec/skeleton_parameters.md)、[`docs/spec/measure_parameters.md`](../spec/measure_parameters.md)。
+- 覆盖：C4 444 条中前三层 442 条（purify 89 / skeleton 140 / measure 213；另 2 条 common 不在三层文档），加 `PurifyOptions`/`SkeletonOptions`/`MeasureCellsOptions` 运行期选项与 TOML 映射、Purify 26 条内联 px/光度阈值、`RestThresholds::types` 7×12、`constexpr_exemptions` 68 条（purify 38/skeleton 15/measure 15）。原 `20261217_group_cleanup_plan.md` 已撤回删除（它不是描述性文档）。
