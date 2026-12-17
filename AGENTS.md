@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：109 条件全量扰动；P 旋转 6/6；V `rotate_p2deg` F1 1.0；**V `rotate_m2deg` 已由 raw-deskew-before-clean 修到 F1 .998 / 69 measures / 0 gate fail**（V-M2；剩 1 FN）；staff_gallery 光域、hanabi noise 已修。**C3 只作 dev/回归。**
-- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`DE-RESCUE`/`CAL-1`/`V-M2`/`GRID-2` 与首轮 TEST-COMPRESS 已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；**多尺度 core 66 复跑 66/66 exit0、gate 8→6**，残余 6 格：hanabi m2@0.70 rest 2 门、kletka ±2°@0.70 2 格、hanabi noise σ15 3 格；full 156 未跑；测试首轮压缩 −261 行（Catch2 1255 cases，pytest 472 collected）；下一步修多尺度残余/full 156/真实 holdout。
+- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；`CAL-1` 后 health 已用 `--strict-evidence`，C1 holdout 审计 `P=0/2,V=0/1,S=0/1`（缺真 GP5 truth；计划见 `docs/review/.../calibration/holdout_plan.md`）。`PX-1`/`DE-RESCUE`/`CAL-1`/`V-M2`/`GRID-2` 与 TEST-COMPRESS 两轮已完成；measure 的消融开关与旧例外/覆盖式判定命名已移除（剩余判定是主 decision table 的 `check`/`placement`/`template` 规则；历史名称只留在 plan/assessment 历史记录）；**多尺度 core 66 复跑 66/66 exit0、gate 8→6**，残余 6 格：hanabi m2@0.70 rest 2 门、kletka ±2°@0.70 2 格、hanabi noise σ15 3 格；full 156 未跑；测试第二轮去冗余 **−1,287 行**（含 tests/support；C++ 577 cases，pytest 482 passed）；下一步修多尺度残余/full 156/真实 holdout。
 
 ### 1.3 文档与工具
 
