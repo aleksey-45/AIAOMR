@@ -7,12 +7,13 @@
 > 观测，不是准入门（`--strict` 不接入 health、不作前置）。C3 通过只作回归、不能冒充泛化；
 > C4 证据、OOD/LOO、删规则等各自补齐所需证据，工程可继续。
 
-> **C4 台账更新（2026-12-18，聚类/结构派生 wave 1 后）**：constexpr 同语义共享去重 4 条、3 条机械/布局量
+> **C4 台账更新（2026-12-18，px 台账迁移 wave 2 后）**：constexpr 同语义共享去重 4 条、3 条机械/布局量
 > 移入豁免；46 条 `unrecorded` 全部定单位（新增 `luma8`/`chroma8`/`luma8^2`/`bool`）；`kMaxLineShiftPx`
 > 迁移为等价的 deg 表达，其余 px 中 15 条归 `pipeline_support`、1 条仍为 decision px。wave 1 删除
 > `kLineClusterGap`（改由观测线厚中位数），3 条线数/缺失带上限改格式派生，2 条换算/量化量转格式不变量，
-> 新增校准参数 0。当前 registry 430 条（decision 353 / pipeline_support 77）、calibrated 2 /
-> comment 22 / uncalibrated 406、428 缺 measured、px 清单 74 条/legacy 59；manifest 经 `--freeze` 下调。本目录 §CAL-1 的
+> 新增校准参数 0。wave 2 将 15 条 px 支持常量移入机械像素/运营豁免（px 规则 16→1、px 豁免 4→19，总 px 20 不变；
+> px 清单 74 条/legacy 59 仍保留）。当前 registry 415 条（decision 353 / pipeline_support 62）、calibrated 2 /
+> comment 21 / uncalibrated 392、413 缺 measured、px 清单 74 条/legacy 59；manifest 经 `--freeze` 下调。本目录 §CAL-1 的
 > 444/420/61 等数字为当时历史记录；当前口径见 `docs/spec/calibration_registry.md` 与
 > `docs/plan/20261217_remaining_items.md`。
 

@@ -150,6 +150,7 @@ TAG_PATTERNS = {
 EXEMPT_CATEGORY_REASONS = {
     "format_invariant": "格式/几何/表示不变量（非校准阈值）",
     "operational_limit": "容量/性能/采样/搜索步长/输出布局限制（非判定阈值）",
+    "mechanical_pixel": "机械像素容差（坐标/抗锯齿/边界/平滑/裁剪相位；非判定阈值）",
     "sentinel_or_guard": "哨兵值或数值保护常量（非校准阈值）",
 }
 FORMAT_INVARIANT_NAMES = frozenset(
@@ -180,6 +181,14 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kFlattenTilePx", "kFlattenMinSpread", "kFlattenTargetPaper", "kFlattenMinPaper",
         "kSamples", "kReviewPageHeightRatio", "kMinPageSidePx", "kLineRowPadPx",
         "kAabbPad", "kShift",
+        "kSoftLineBandPx", "kPBudgetPx", "kVSBudgetPx", "kMinMeasurableStaffSpacingPx",
+        "kMinLineThicknessPx", "kMinStaffSpacingPx",
+    }
+)
+MECHANICAL_PIXEL_NAMES = frozenset(
+    {
+        "kStaffLineEdgeTolPx", "kAdjacencyTolPx", "kExpandPx", "kEdgeBandPx",
+        "kEdgeTouchPx", "kRowDupClippedPhasePx", "kRowNoiseSmoothHalfSpanPx", "kEdgeIgnorePx",
     }
 )
 SENTINEL_OR_GUARD_NAMES = frozenset(
@@ -266,6 +275,20 @@ EXEMPT_DETAILS = {
     "kAabbPad": "review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定）",
     "kShift": "WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗）",
     "kTemplateBlurSigma": "字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定）",
+    "kSoftLineBandPx": "audit 软带半径 2px（仅残差审计降权，非判定阈值）",
+    "kPBudgetPx": "P 页输入尺寸预算（降采样/内存保护）",
+    "kVSBudgetPx": "V/S 页输入尺寸预算（降采样/内存保护）",
+    "kMinMeasurableStaffSpacingPx": "可测性 guard：线距过小直接 abort，非音符判定",
+    "kMinLineThicknessPx": "缩放后可检测性 warning 下限（仅 degraded 告警，不改判定）",
+    "kMinStaffSpacingPx": "最小可处理/告警线距 guard（防串行/标 degraded，不改音符判定）",
+    "kStaffLineEdgeTolPx": "谱线行边缘 ±1px 抗锯齿/取整容差（机械边界）",
+    "kAdjacencyTolPx": "相邻格边界 ±2px 坐标重叠/间隙容差（机械边界）",
+    "kExpandPx": "几何检查 ROI 外扩 1px 抗锯齿 padding（机械量）",
+    "kEdgeBandPx": "TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差）",
+    "kEdgeTouchPx": "TAB 滑线 Hough 端点贴边容差 ±2px（端点取整）",
+    "kRowDupClippedPhasePx": "行去重裁剪相位搜索 3px（拼接相位对齐机械量）",
+    "kRowNoiseSmoothHalfSpanPx": "行样本 5×5 平滑核半宽（噪声降方差；legacy_fixed_kernel）",
+    "kEdgeIgnorePx": "页边小节线宽度机械余量 5px（避免把小节线当行内容）",
     "kNoEvidence": "证据下标哨兵值",
     "kInf": "页序匹配代价哨兵值（无穷大）",
     "kFlatVariance": "数值保护 epsilon（方差≈0 判平）",
@@ -360,6 +383,7 @@ def _all_exempt_names() -> dict[str, str]:
     for category, names in (
         ("format_invariant", FORMAT_INVARIANT_NAMES),
         ("operational_limit", OPERATIONAL_LIMIT_NAMES),
+        ("mechanical_pixel", MECHANICAL_PIXEL_NAMES),
         ("sentinel_or_guard", SENTINEL_OR_GUARD_NAMES),
     ):
         for name in names:
@@ -1839,7 +1863,8 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"登记阈值候选 {ce['registered_occurrences']} 条（{ce['registered_unique_names']} 名），"
         f"豁免 {ce['exempt_occurrences']} 条（格式不变量 "
         f"{ce['exempt_by_category'].get('format_invariant', 0)}、运行限制 "
-        f"{ce['exempt_by_category'].get('operational_limit', 0)}、哨兵/保护 "
+        f"{ce['exempt_by_category'].get('operational_limit', 0)}、机械像素 "
+        f"{ce['exempt_by_category'].get('mechanical_pixel', 0)}、哨兵/保护 "
         f"{ce['exempt_by_category'].get('sentinel_or_guard', 0)}），未分类 "
         f"{ce['unclassified']}。")
     add(f"- 样本引用：{samples['lines']} 行（src {samples['src_only_lines']} + include api "
@@ -2127,9 +2152,11 @@ def render_markdown(registry: dict[str, Any]) -> str:
     add("")
     add("豁免由脚本内显式名字表分类；`reason` 逐条记录（未登记为阈值候选，不参与阈值校验）。")
     add("")
-    for category in ("format_invariant", "operational_limit", "sentinel_or_guard"):
+    exempt_categories = ("format_invariant", "operational_limit", "mechanical_pixel",
+                         "sentinel_or_guard")
+    for category in exempt_categories:
         category_rules = [item for item in exemptions if item["category"] == category]
-        add(f"#### 6.2.{('format_invariant', 'operational_limit', 'sentinel_or_guard').index(category) + 1} "
+        add(f"#### 6.2.{exempt_categories.index(category) + 1} "
             f"{category}（{len(category_rules)} 条）")
         add("")
         rows = [

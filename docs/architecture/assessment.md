@@ -924,15 +924,15 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   - constexpr：7 个 src 生产层（排除 tests 与生成模板）+ `include/aiaomr/*/api.hpp` 的非
     `//` 注释行共 283 条声明 / 273 唯一名；登记阈值候选 197 条（194 名；含 `int kX[]{...}`
     整型数组字面量 `kGeometryThresholds`/`kFallbackSkewThresholds`，`default` 记数组）；按显式名字表豁免
-    86 条（格式/几何不变量 36、运行限制 46、哨兵/数值保护 4），未分类 0；另有 69 行非数值
+    106 条（格式/几何不变量 41、运行限制 53、机械像素 8、哨兵/数值保护 4），未分类 0；另有 69 行非数值
     constexpr（`const char*` rule_id、`std::array`/`string_view` 等）不在数值口径内、未登记。
   - 样本引用：同范围 139 行（src 125 + api 14；含样本名 51 行 = src 45 + api 6）；保守映射
-    30 行 → 24 条规则（注释块只映射其后
-    第一条声明），未映射 109 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 8 行
+    29 行 → 23 条规则（注释块只映射其后
+    第一条声明），未映射 110 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 8 行
     保持 unmapped）。
-- 证据现状（2026-12-18 单位/px + 聚类/结构派生 wave 1 后）：skeleton 114 + measure 125 +
-  constexpr 191 共 430 条规则中 `calibrated=2`、`comment_evidence=22`、`uncalibrated=406`；
-  `owner=unassigned 426`、`selection_method=unrecorded 426`；`unrecorded` unit 0（measure 组级记录另 14 条，不计入
+- 证据现状（2026-12-18 单位/px + wave 1 + px 台账迁移 wave 2 后）：skeleton 114 + measure 125 +
+  constexpr 176 共 415 条规则中 `calibrated=2`、`comment_evidence=21`、`uncalibrated=392`；
+  `owner=unassigned 412`、`selection_method=unrecorded 412`；`unrecorded` unit 0（measure 组级记录另 14 条，不计入
   规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
   **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
 - 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
@@ -1218,9 +1218,9 @@ tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默
 
 ### 7.3 C4 证据准入（CAL-1）
 
-`tools/calibration_evidence_manifest.json` 冻结 **430 条**规则（2026-12-18 去重/单位/px + wave 1 后；
-**decision 353 / pipeline_support 77**；calibrated=2、comment_only=22、uncalibrated=406；
-`unrecorded` unit 0；px=16（15 support + 1 decision）+ px 豁免 4；`px_threshold_manifest.json`
+`tools/calibration_evidence_manifest.json` 冻结 **415 条**规则（2026-12-18 去重/单位/px + wave 1 + wave 2 后；
+**decision 353 / pipeline_support 62**；calibrated=2、comment_only=21、uncalibrated=392；
+`unrecorded` unit 0；px 规则 1（decision）+ px 豁免 19；`px_threshold_manifest.json`
 legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stitch、skeleton UI 竖线及
 机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）流程支持常量
 （单独分类、仍计入证据预算，不冒充决策阈值）；`kAabbPad`/`kShift`/`kTemplateBlurSigma`
@@ -1235,6 +1235,10 @@ legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stit
 `kMinTabLines`/`kStripMaxLines` 由格式常量派生；`kTabLineGapToDeg`/`kDegRoundScale` 转为格式
 不变量；新增 5 个格式常量（豁免，不进规则），新增校准参数 0。seam 投影 Otsu luma 试验因
 dev 质量混合（stay unexplained +0.26pp、yuai −0.13pp）回退，未入库。
+2026-12-18 wave 2：15 条已归 `pipeline_support` 的机械/运营 px 常量从 C4 规则移入 constexpr
+豁免（机械像素 8、运营 7），px 清单 74 条/legacy 59 继续追踪，仅 c4_rule_id 指向 `cal.ex.*`；
+px 规则 16→1（仅 decision `kHollowLargeCheckCentroidOffsetMax`），px 豁免 4→19，总 px 20 不变；
+`--freeze` 允许 px_rules→px_exemptions 仅在本金不增时转移。行为不变。
 **C4 证据准入只看规则自身证据（unit/measured 或 derivation + owner + selection_method），
 不依赖 C1、不要求 holdout 纯度；缺 measured/owner/selection 的 legacy 规则按迁移清单继续补
 即可，工程可继续。**
@@ -1305,6 +1309,6 @@ dev 质量混合（stay unexplained +0.26pp、yuai −0.13pp）回退，未入�
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
 - **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 483 passed/5 skipped；health 7/7。
-  C4 registry wave 1 后 `--strict-evidence` 通过（430 条：decision 353 / pipeline_support 77；
-  calibrated 2/comment 22/uncalibrated 406；unrecorded 0；px 16=15 support+1 decision；px legacy 59）；
+  C4 registry wave 2 后 `--strict-evidence` 通过（415 条：decision 353 / pipeline_support 62；
+  calibrated 2/comment 21/uncalibrated 392；unrecorded 0；px 规则 1 decision + 豁免 19；px legacy 59）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。

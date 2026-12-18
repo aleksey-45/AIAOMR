@@ -262,6 +262,8 @@ def build_manifest(
                 )
             budgets[key] = max(old_value, value)
         for key in MAX_BUDGETS:
+            if key in ("px_rules", "px_exemptions"):
+                continue
             old_value = int(old_budgets.get(key, 0))
             value = int(current.get(key, 0))
             if value > old_value:
@@ -271,6 +273,24 @@ def build_manifest(
                     "或删除 legacy"
                 )
             budgets[key] = min(old_value, value)
+        # px 规则 → px 豁免的迁移允许“台账内转移”：px_rules 只减不增，且总 px 暴露
+        # (px_rules + px_exemptions) 不得增加；两者仍各自计数、仍受 px 清单约束。
+        old_px_rules = int(old_budgets.get("px_rules", 0))
+        old_px_exemptions = int(old_budgets.get("px_exemptions", 0))
+        px_rules_now = int(current.get("px_rules", 0))
+        px_exemptions_now = int(current.get("px_exemptions", 0))
+        if px_rules_now > old_px_rules:
+            raise ValueError(
+                f"拒绝冻结：px_rules 从 {old_px_rules} 增至 {px_rules_now}（只减不增）；"
+                "新 px 决策门须相对化/删除"
+            )
+        if px_rules_now + px_exemptions_now > old_px_rules + old_px_exemptions:
+            raise ValueError(
+                f"拒绝冻结：px 总暴露从 {old_px_rules + old_px_exemptions} 增至 "
+                f"{px_rules_now + px_exemptions_now}（px_rules + px_exemptions 只减不增）"
+            )
+        budgets["px_rules"] = px_rules_now
+        budgets["px_exemptions"] = px_exemptions_now
     else:
         for key in MIN_BUDGETS:
             budgets[key] = int(current.get(key, 0))

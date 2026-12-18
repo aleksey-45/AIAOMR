@@ -823,11 +823,11 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
         for rule in registry.get(section, [])
     ]
-    assert len(rules) == 430
+    assert len(rules) == 415
     classes = {rule.get("classification") for rule in rules}
     assert classes == {"decision", "pipeline_support"}
     support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
-    assert len(support) == 77
+    assert len(support) == 62
     assert sum(1 for rule in rules if rule["classification"] == "decision") == 353
     assert all(rule["unit"] != "unrecorded" for rule in rules)
     support_prefixes = (
@@ -846,22 +846,20 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for rule in rules
         if rule["classification"] != "pipeline_support"
     )
-    # UI mask / 拼接 / UI 竖线 / 机械运营 px 不再混入 decision 口径。
+    # UI mask / 拼接 / UI 竖线不再混入 decision 口径。
     for rule_id in (
         "cal.ce.purify.mask.ui.kDarkGray",
         "cal.ce.purify.stitch.system_internal.kRowDupContentNcc",
         "cal.ce.skeleton.api.ui_barline.kUiBarlineChromaMin",
-        "cal.ce.purify.config.kPBudgetPx",
-        "cal.ce.measure.audit.internal.kSoftLineBandPx",
     ):
         rule = next(item for item in rules if item["rule_id"] == rule_id)
         assert rule["classification"] == "pipeline_support"
-    # px 仍只减不增：16 条里 15 条已归为机械/运营/拼接支持，仅 1 条为决策 px 待迁移。
+    # px：15 条机械/运营/支持常量已移入 constexpr 豁免；规则里只剩 1 条决策 px。
     px_rules = [rule for rule in rules if rule["unit"] == "px"]
-    assert len(px_rules) == 16
-    assert [rule["key"] for rule in px_rules if rule["classification"] == "decision"] == [
-        "kHollowLargeCheckCentroidOffsetMax"
-    ]
+    assert len(px_rules) == 1
+    assert px_rules[0]["key"] == "kHollowLargeCheckCentroidOffsetMax"
+    assert px_rules[0]["classification"] == "decision"
+    assert all(rule["unit"] != "px" for rule in support)
     assert "kMaxLineShiftPx" not in {rule["key"] for rule in rules}
     # 机械/布局/格式常量移入豁免（不进规则计数）。
     exemptions = {item["name"]: item for item in registry["constexpr_exemptions"]}
@@ -874,12 +872,28 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         "kMaxMissingStaffLines",
         "kTabLineGapToDeg",
         "kDegRoundScale",
+        "kPBudgetPx",
+        "kVSBudgetPx",
+        "kSoftLineBandPx",
+        "kMinMeasurableStaffSpacingPx",
+        "kMinLineThicknessPx",
+        "kMinStaffSpacingPx",
+        "kStaffLineEdgeTolPx",
+        "kAdjacencyTolPx",
+        "kExpandPx",
+        "kEdgeBandPx",
+        "kEdgeTouchPx",
+        "kRowDupClippedPhasePx",
+        "kRowNoiseSmoothHalfSpanPx",
+        "kEdgeIgnorePx",
     ):
         assert name in exemptions
         assert exemptions[name]["rule_id"] not in {rule["rule_id"] for rule in rules}
     # 线行聚类 px 阈值已删除（改由观测线厚导出，见 purify 单测）；格式常量不再作为规则。
     assert "kLineClusterGap" not in {rule["key"] for rule in rules}
     assert "kStripMaxLines" not in {rule["key"] for rule in rules}
+    assert exemptions["kRowNoiseSmoothHalfSpanPx"]["category"] == "mechanical_pixel"
+    assert exemptions["kPBudgetPx"]["category"] == "operational_limit"
 
     # 同语义副本合并为单一共享定义（数值未变）。
     expected_sources = {

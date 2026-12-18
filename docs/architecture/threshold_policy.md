@@ -9,7 +9,7 @@
 - **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
 - **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
 - **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
-- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 16 条 constexpr `unit=px`（15 条机械/运营/拼接 support + 1 条 decision px）+ 4 条 px 豁免；PX-1 清单 74 条中 59 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
+- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 1 条 constexpr `unit=px`（decision）+ 19 条 px 豁免；PX-1 清单 74 条中 59 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
 - 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
 
 ## 2. 具名检查 / placement / 模板规则
@@ -64,12 +64,13 @@
   `rescue_kind`→`check_kind`、`rescued`→`extended`；判定逻辑/阈值/命中不变，C6/measure/harness
   的 `rescue` 统计段改 `checks`。历史 before `ablation*.json` 仅存档；C4 registry 由 root 重建。
 - **CAL-1（2026-12-17 第一批已落地）**：
-  - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（**2026-12-18 聚类/结构派生 wave 1 后 430 条**：decision 353 / pipeline_support 77；calibrated 2 / comment_only 22 / uncalibrated 406；owner unassigned 426；selection unrecorded 426；unrecorded unit 0；px 规则 16=15 support+1 decision + 豁免 4、px 清单 legacy 59）；`check_calibration_registry.py --strict-evidence` 实装上述 C4 证据准入并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，428 条缺 measured。该项不依赖 C1，缺证据的规则按迁移清单继续补即可。
+  - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（**2026-12-18 px 台账迁移 wave 2 后 415 条**：decision 353 / pipeline_support 62；calibrated 2 / comment_only 21 / uncalibrated 392；owner unassigned 412；selection unrecorded 412；unrecorded unit 0；px 规则 1 decision + 豁免 19、px 清单 legacy 59）；`check_calibration_registry.py --strict-evidence` 实装上述 C4 证据准入并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，413 条缺 measured。该项不依赖 C1，缺证据的规则按迁移清单继续补即可。
   - **C4 聚类/结构派生 wave 1（2026-12-18）**：删除 `kLineClusterGap=3px`，线行断口容差改为观测线厚中位数（新增校准参数 0）；`kMinStaffLines`/`kMinTabLines`/`kStripMaxLines` 改由 `kStaffLineCount=5`/`kCompleteTabStrings=4` 派生；`kTabLineGapToDeg`/`kDegRoundScale` 转格式不变量（豁免）。UI/luma Otsu 自适应试验因 dev 质量混合已回退；不把“参数少”当更优。
+  - **C4 px 台账迁移 wave 2（2026-12-18）**：15 条 `pipeline_support` px 常量（预算/告警 guard/机械边界/平滑/相位）移入 constexpr 豁免（机械像素 8 + 运营 7）；px 规则 16→1（仅余 decision 的 `kHollowLargeCheckCentroidOffsetMax`），px 豁免 4→19，总 px 20 不变；px 清单 74 条/legacy 59 仍保留；`--freeze` 仅允许总 px 不增的 px_rules→px_exemptions 转移。
   - **C1 测试集扩充（原“holdout”口径已废止）**：现状覆盖观察 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在 dev：P 4 / V 1；`HOLDOUT_UNITS` 的 da_shi/stay/yuai `truth=null`，仅 audit/stitch truth；S 暂缺）；`holdout_audit.py` 只作现有 split 的覆盖/缺口观测，`--strict` 不接入 health、不作为任何事项的前置；旧采集计划已归档 `docs/archive/review/holdout_plan.md`，不再生效；**未新增/伪造 truth**、未改 `HOLDOUT_UNITS`。C1＝扩充测试集（真实单元/GP5 truth/测试覆盖），不阻塞任何事项。
   - **多尺度网格**：`tools/assessment/protocols/multiscale_grid.py` 固定 `V_rotate_x_scale`（±2°×0.70/1.00/1.40）、`P_rotate_x_scale`、`V_noise_x_scale`（core 66 runs）+ contrast/JPEG/screenshot/DPI/P 光度（full 156 runs）；离线 stub、原图派生、结果只写 `build/tmp/`，单行摘要 `calibration/multiscale_grid.json`，解读 `calibration/multiscale_grid.md`；不调默认阈值。结果与失败项见该摘要（仍只是 C3 回归，不能据此宣称泛化；C1 仅扩充测试集，不构成前置/准入）。
     CAL-1 当时 core 实跑 8 gate fail；2026-12-17 晚修复后最终 exe core 66/66、full 154/156（余 2 个低 DPI 格），详见 `remaining_items` 与 `calibration/multiscale_grid.md`。
-  - **残余**：428 条缺 measured/owner/selection（含 support 77）；22 条绝对光度阈值（`luma8`/`chroma8`/`luma8^2`）已标单位但未标定/未相对化；59 条 px legacy 与 1 条 decision px 待迁移；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 测试集尚未补齐真 GP5 单元、S 类评估单元暂缺（测试集覆盖缺口，各自补证据/数据即可，不阻塞其它事项；旧 holdout 计划已归档）；V 语料不入库；多尺度 full 余 2 个低 DPI 格（未修、未调阈值掩盖）。
+  - **残余**：413 条缺 measured/owner/selection（含 support 62）；22 条绝对光度阈值（`luma8`/`chroma8`/`luma8^2`）已标单位但未标定/未相对化；59 条 px legacy 与 1 条 decision px 待迁移；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 测试集尚未补齐真 GP5 单元、S 类评估单元暂缺（测试集覆盖缺口，各自补证据/数据即可，不阻塞其它事项；旧 holdout 计划已归档）；V 语料不入库；多尺度 full 余 2 个低 DPI 格（未修、未调阈值掩盖）。
 - **V ±2° raw-deskew-before-clean（task-82，2026-12-17 已落地）**：无新增/修改阈值或参数；
   复用 `kSolidRunMinPageFraction`（0.10×长边）、既有 strip luma<128/220、`ink_bounds` luma<210
   （clean 既有 legacy 机械裁边）、`kFallbackSkewThresholds`（215/205/190/170/150）、
