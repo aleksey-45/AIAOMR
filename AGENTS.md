@@ -27,7 +27,7 @@ recognition → purify → skeleton → measure → writers
 - 五层已通；M4 writers 装配已接（`write_score`）；M3 measure 硬门通过，重点转向鲁棒性/证据/校准；S 页/未见来源缺真值。
 - 已落地：P0；A1–A6、A12；B1 head/rest 决策表；B2/B2b barline 同源；B6-2；A3；C2/C5/C6（见计划附录）。
 - C3：最终 exe `6e0b32b5…` 下 109/109 → `exit≠0=0`、崩溃 0、gate 0；dev measure 80/80 F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门全修、0 回归；多尺度 core 66/66 通过、full 156 154/156（余 `dpi-150×0.70`、`dpi-200×0.70` 低 DPI 两格）。**C3/网格只作 dev/回归，不是泛化。**
-- C4：444 规则（calibrated 2/comment 22/uncalibrated 420；legacy 61）；health 用 `--strict-evidence`。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS）完成；C++ **593 cases/20,463 assertions**、pytest **482 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
+- C4：**440 条**（decision 373 / pipeline_support 67；calibrated 2/comment 22/uncalibrated 416；px legacy 60）；health 用 `--strict-evidence`；UI mask/stitch/UI 竖线/review 画布单独分类但仍计证据预算。**C1＝扩充测试集**（5 个 GP5 truth 单元 P4/V1 已含；da_shi/stay/yuai 无完整 truth；S 暂缺；`holdout_audit.py` 只作覆盖观测）；不是准入门，**无事项依赖 C1**。历史波次（PX-1/DE-RESCUE/CAL-1/V-M2/GRID-2/TEST-COMPRESS）完成；C++ **593 cases/20,463 assertions**、pytest **482 passed/5 skipped**、health 7/7。下一步低 DPI 两格 + C1 扩充/A12/P2/P0。
 
 ### 1.3 文档与工具
 

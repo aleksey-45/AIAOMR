@@ -25,9 +25,8 @@ namespace aiaomr::purify::detail {
 // 完整行的最少五线数 / TAB 弦数；号行条与重叠判据的尺寸都按行结构归一。
 inline constexpr int kRowCompleteStaffLines = 5;
 inline constexpr int kRowMinTabLines = 3;
-// 行去重阈值：内容 NCC + 号行 NCC；号行被帧边切掉的一侧只用内容 NCC。
-inline constexpr double kRowDupContentNcc = 0.90;
-inline constexpr double kRowDupNumberNcc = 0.82;
+// 行去重阈值：内容 NCC + 号行 NCC（见 ../system_internal.hpp 共享定义）；
+// 号行被帧边切掉的一侧只用内容 NCC。
 inline constexpr double kRowDupClippedContentNcc = 0.93;
 
 struct RowRef {

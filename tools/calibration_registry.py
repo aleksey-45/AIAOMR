@@ -248,6 +248,26 @@ EXEMPT_DETAILS = {
     "kZeroAngleDeg": "数值保护 epsilon（角度≈0 不旋转）",
 }
 
+# 流程支持（非乐谱判定）常量：仍登记/进证据预算以便追踪，但不冒充决策阈值。
+# 按模块前缀匹配（同一常量名可能跨模块语义不同，不能按名字豁免）。
+PIPELINE_SUPPORT_MODULE_PREFIXES = {
+    "purify.mask.ui": "UI 蒙层/滚动条掩码启发式（预处理 UI 区域，不判定乐谱符号）",
+    "purify.stitch": "跨帧拼接/去重/配对的版面支持（不判定乐谱符号）",
+    "skeleton.api.ui_barline": "UI 细竖线识别与剔除（不判定乐谱小节线本身）",
+    "common.review.canvas": "review 画布 AABB padding（仅审核图渲染布局）",
+}
+CLASSIFICATION_DECISION = "decision"
+CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
+
+
+def classify_rule(rule: dict[str, Any]) -> tuple[str, str]:
+    """返回 (classification, reason)；模块前缀命中的常量归为 pipeline_support。"""
+    module = str(rule.get("module") or "")
+    for prefix, reason in PIPELINE_SUPPORT_MODULE_PREFIXES.items():
+        if module == prefix or module.startswith(prefix + "."):
+            return CLASSIFICATION_PIPELINE_SUPPORT, reason
+    return CLASSIFICATION_DECISION, ""
+
 
 def _all_exempt_names() -> dict[str, str]:
     """名字 -> 豁免类别；重复归类直接报错，避免分类歧义。"""
@@ -1489,6 +1509,12 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
     for rule in threshold_rules + threshold_groups:
         _merge_existing(rule, old_rules.get(rule["rule_id"]))
         rule["status"] = STATUS_BY_EVIDENCE[rule["evidence"]["status"]]
+    # 分类在合并人工字段之后写入，避免旧 registry 的 classification 覆盖当前模块归属。
+    for rule in threshold_rules + measure_rules + constexpr_rules:
+        classification, reason = classify_rule(rule)
+        rule["classification"] = classification
+        if reason:
+            rule["classification_reason"] = reason
 
     counts = constexpr_result["counts"]
     sample_counts = sample_result["counts"]
@@ -1572,6 +1598,7 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "evidence.status": "none=无证据；comment_only=仅源码注释/实测描述，无分布；measured=有可复核分布（p25/median 等）",
             "evidence.distribution": "measured 时填 {p25, median, n_pos, n_neg}（均为数值）；其余为 null",
             "status": "uncalibrated（无证据）；comment_evidence（仅注释证据）；calibrated（measured 分布）；豁免项不设 status",
+            "classification": "decision=直接参与识别/乐谱判定；pipeline_support=UI mask、跨帧 stitch、UI 竖线、review 画布等流程/机械支持（不直接判定；仍登记并计入证据预算）",
             "selection_method": "选择方法/协议；unrecorded 表示未记录",
             "owner": "规则责任人；unassigned 表示待认领",
             "repro": "复现/校验命令",
@@ -1683,6 +1710,14 @@ def render_markdown(registry: dict[str, Any]) -> str:
     px_exemption_count = sum(1 for item in exemptions if item.get("unit") == "px")
     units_unrecorded = sum(1 for rule in ce_rules if rule["unit"] == UNIT_UNRECORDED)
     measure_unrecorded = sum(1 for rule in mrules if rule["unit"] == UNIT_UNRECORDED)
+    decision_count = sum(
+        1 for rule in evidence_rules
+        if rule.get("classification") == CLASSIFICATION_DECISION
+    )
+    support_count = sum(
+        1 for rule in evidence_rules
+        if rule.get("classification") == CLASSIFICATION_PIPELINE_SUPPORT
+    )
     lines: list[str] = []
     add = lines.append
 
@@ -1724,13 +1759,17 @@ def render_markdown(registry: dict[str, Any]) -> str:
         f"{ce['registered_occurrences']} = {len(evidence_rules)} 条规则；组级记录不计入）；"
         "结构化分布（p25/median 等）未填——源码注释只有零散实测数字（样本集/正负定义/"
         "计算脚本未固定），未整理成可复核分布，不编造。")
+    add(f"- 规则分类（{len(evidence_rules)} 条：**decision {decision_count}** / "
+        f"pipeline_support {support_count}）：pipeline_support 覆盖 UI mask、跨帧 stitch、"
+        "skeleton UI 竖线、review 画布等机械/流程支持常量；它们仍登记并计入证据预算以便追踪，"
+        "但不直接判定音符/休止/时值/弦品，不冒充决策阈值。")
     add(f"- status：calibrated {status_counts.get('calibrated', 0)} / comment_evidence "
         f"{status_counts.get('comment_evidence', 0)} / uncalibrated "
         f"{status_counts.get('uncalibrated', 0)}；owner 已认领 {owners_assigned} / "
         f"{OWNER_UNASSIGNED} {len(evidence_rules) - owners_assigned}；"
         f"`effective_date` 为登记生效日，阈值最初引入日期未考据"
         f"（`code_introduced_date={CODE_INTRODUCED_DATE}`）。")
-    add(f"- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：基线 444 条中 "
+    add(f"- 证据准入（CAL-1，C4 证据门槛，不依赖 C1；`tools/calibration_evidence_manifest.json`）：当前 {len(evidence_rules)} 条中 "
         f"calibrated {status_counts.get('calibrated', 0)} / comment_only "
         f"{evidence_counts.get('comment_only', 0)} / uncalibrated "
         f"{status_counts.get('uncalibrated', 0)}；legacy 预算只减不增。新/改默认门必须 "

@@ -10,6 +10,9 @@
 namespace aiaomr::common::detail {
 namespace {
 
+// 多边形/椭圆 ROI 外扩 2px，覆盖抗锯齿描边；review 渲染机械量，不参与判定。
+constexpr int kAabbPad = 2;
+
 cv::Scalar parse_hex_color_uncached(std::string_view hex) {
     if (!hex.empty() && hex.front() == '#') {
         hex.remove_prefix(1);
@@ -77,7 +80,6 @@ void draw_filled_poly(cv::Mat& canvas, const std::vector<cv::Point>& points,
         min_y = std::min(min_y, point.y);
         max_y = std::max(max_y, point.y);
     }
-    constexpr int kAabbPad = 2;
     const cv::Rect roi = cv::Rect(min_x - kAabbPad, min_y - kAabbPad,
                                   (max_x - min_x) + kAabbPad * 2, (max_y - min_y) + kAabbPad * 2) &
                          cv::Rect(0, 0, canvas.cols, canvas.rows);
@@ -105,7 +107,6 @@ void draw_filled_ellipse(cv::Mat& canvas, cv::Point center, cv::Size axes, doubl
         std::sqrt(std::pow(axes.width * cosine, 2.0) + std::pow(axes.height * sine, 2.0));
     const double half_y =
         std::sqrt(std::pow(axes.width * sine, 2.0) + std::pow(axes.height * cosine, 2.0));
-    constexpr int kAabbPad = 2;
     const int left = static_cast<int>(std::floor(center.x - half_x)) - kAabbPad;
     const int top = static_cast<int>(std::floor(center.y - half_y)) - kAabbPad;
     const int right = static_cast<int>(std::ceil(center.x + half_x)) + kAabbPad;

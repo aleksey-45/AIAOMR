@@ -1,5 +1,12 @@
 # C4 证据准入基线（CAL-1，2026-12-17）
 
+> **2026-12-18 更新**：原 CAL-1 快照（444 条 / uncalibrated 420 / px legacy 61）为历史基线。
+> 同语义 constexpr 共享去重 4 条并新增 `classification`（decision / pipeline_support）后，
+> `tools/calibration_evidence_manifest.json` 已经 `--freeze` 下调为 **440 条**（decision 373 /
+> pipeline_support 67；calibrated 2 / comment_only 22 / uncalibrated 416；438 缺 measured；
+> px legacy 60）。本文旧计数为 CAL-1 当时值；当前以 `docs/spec/calibration_registry.md` 与
+> manifest 为准。
+>
 > 机器可读：`tools/calibration_evidence_manifest.json`（冻结 444 条规则的 `rule_id/section/
 > status/unit/default/owner/selection_method` 与只减不增 budgets）；准入门：
 > `python tools/check_calibration_registry.py --strict-evidence`（ctest

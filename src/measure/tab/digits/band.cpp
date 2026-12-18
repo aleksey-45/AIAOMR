@@ -9,11 +9,6 @@
 // 不抹弦线：这些谱的弦线在数字处断开，数字是独立连通域（见 tab_digits.cpp 文件头）。
 
 namespace aiaomr::measure::detail {
-namespace {
-
-constexpr int kMinGraySpan = 8;
-
-} // namespace
 
 double tab_spacing(const std::vector<float>& tab_lines) {
     // 弦距：TAB 相邻弦线的中位间距（px）。P 页 TAB 弦距约 1.4–1.5 倍五线谱 deg。

@@ -27,7 +27,6 @@
 namespace aiaomr::measure::detail {
 namespace {
 
-constexpr int kMinGraySpan = 8;
 // Hough 的 minLineLength 只是“检测辅助”下限：滑音线常被一串横向弦线截断成两段，
 // 用 0.5 弦距当 Hough 下限会漏（实测 old_man_and_sea cell 11 `8` 右侧的 `\` 就漏），
 // 真正的 0.5 弦距长度闸在 filter_segment 里。

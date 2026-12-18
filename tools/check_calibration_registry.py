@@ -242,7 +242,7 @@ def _rule_derivation(rule: dict[str, Any]) -> str:
 
 
 def _collect_admission_rules(registry: dict[str, Any]) -> list[dict[str, Any]]:
-    """展开 444 条规则（与 cal.ce / cal.th / cal.mt 规则同口径；组/豁免不计）。"""
+    """展开全部规则（与 cal.ce / cal.th / cal.mt 规则同口径；组/豁免不计）。"""
     rules: list[dict[str, Any]] = []
     for section, short in ADMISSION_SECTIONS:
         for rule in registry.get(section, []) or []:
@@ -1082,6 +1082,7 @@ def run_checks(
         ((rule.get("evidence") or {}).get("status")) for rule in all_rules
     )
     status_counter = Counter(rule.get("status") for rule in all_rules)
+    classification_counter = Counter(rule.get("classification") for rule in all_rules)
     missing_measured = [
         rule.get("rule_id") for rule in all_rules
         if (rule.get("evidence") or {}).get("status") != "measured"
@@ -1111,6 +1112,7 @@ def run_checks(
         "sample_mapped_rules": fresh_sample_counts["mapped_rule_count"],
         "evidence": dict(evidence_counter),
         "status": dict(status_counter),
+        "classification": dict(classification_counter),
         "rules_total": len(all_rules),
         "check_spec_counts": {
             "thresholds": len(spec_names),
@@ -1211,6 +1213,11 @@ def main(argv: list[str] | None = None) -> int:
             f"evidence: calibrated={stats['evidence'].get('measured', 0)} "
             f"comment_evidence={stats['evidence'].get('comment_only', 0)} "
             f"uncalibrated={stats['evidence'].get('none', 0)}"
+        )
+        print(
+            f"rule_classification: decision={stats['classification'].get('decision', 0)} "
+            f"pipeline_support={stats['classification'].get('pipeline_support', 0)} "
+            "(support = UI mask/stitch/UI barline/review canvas; still budgeted, not score-level decision)"
         )
         admission = stats.get("admission") or {}
         if admission:

@@ -810,3 +810,53 @@ def test_int_array_constexpr_registered_and_drift_fails(tmp_path: Path) -> None:
 
     failures, _, _ = _run_mutated(tmp_path, mutate)
     assert any("与源码" in message and "不一致" in message for message in failures), failures
+
+
+# ---- 2026-12-18 C4 台账：同语义 constexpr 共享定义 + decision/pipeline_support 分类 ----
+
+
+def test_rule_classification_and_shared_constexpr_definitions() -> None:
+    registry = _registry()
+    rules = [
+        rule
+        for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
+        for rule in registry.get(section, [])
+    ]
+    assert len(rules) == 440
+    classes = {rule.get("classification") for rule in rules}
+    assert classes == {"decision", "pipeline_support"}
+    support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
+    assert len(support) == 67
+    support_prefixes = (
+        "cal.ce.purify.mask.ui.",
+        "cal.ce.purify.stitch.",
+        "cal.ce.skeleton.api.ui_barline.",
+        "cal.ce.common.review.canvas.",
+    )
+    assert all(rule["rule_id"].startswith(support_prefixes) for rule in support)
+    assert all(
+        rule["classification"] == "decision"
+        for rule in rules
+        if rule["classification"] != "pipeline_support"
+    )
+    # UI mask / 拼接 / UI 竖线 / review 画布不再混入 decision 口径。
+    for rule_id in (
+        "cal.ce.purify.mask.ui.kDarkGray",
+        "cal.ce.purify.stitch.system_internal.kRowDupContentNcc",
+        "cal.ce.skeleton.api.ui_barline.kUiBarlineChromaMin",
+        "cal.ce.common.review.canvas.kAabbPad",
+    ):
+        rule = next(item for item in rules if item["rule_id"] == rule_id)
+        assert rule["classification"] == "pipeline_support"
+
+    # 同语义副本合并为单一共享定义（数值未变）。
+    expected_sources = {
+        "kAabbPad": "src/common/review/canvas.cpp:",
+        "kRowDupContentNcc": "src/purify/stitch/system_internal.hpp:",
+        "kRowDupNumberNcc": "src/purify/stitch/system_internal.hpp:",
+        "kMinGraySpan": "src/measure/tab/tab_digits.hpp:",
+    }
+    for key, source_prefix in expected_sources.items():
+        matches = [rule for rule in registry["constexpr_rules"] if rule["key"] == key]
+        assert len(matches) == 1, (key, [rule["source"] for rule in matches])
+        assert matches[0]["source"].startswith(source_prefix)

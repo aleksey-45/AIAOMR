@@ -1,6 +1,6 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-18（HEAD `02efcf6` + 文档收尾；最终 exe sha256 `6e0b32b5…bd8964`）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-18（exe sha256 `6e0b32b5…bd8964`；C4 台账去重/分类后）。
 
 ## 已完成（本轮，2026-12-17/18）
 
@@ -13,7 +13,8 @@
   - V-M2 残余（已经完成）：`rotate_m2deg` 1 FN 与 rest 侧门由上述 6/8 判别/rest 排序消除；hanabi 15 个 core 格全过，C3 109 中 hanabi 20/20 F1 1.0。
 - full 156 新增 5 格（已经完成）：`V_contrast/hanabi/contrast-0.90×0.70` 与 `dpi-200×1.40` 由 skeleton 2px 细右端线候选修复；`dpi-200×1.00` 由线距并组修复；`P_jpeg/kletka/jpeg-q80×1.40` 与 `P_contrast/kletka/contrast-1.10×0.70` 的假滑音由 Hough 段沿线墨迹连续性门清除。
 - C3 109 最终 exe 全量重跑（已经完成）：109/109 records，`exit≠0=0`、崩溃 0、超时 0、`gate_failures=0`；dev measure 80/80 F1 1.0（TAB micro TP 23660 / FP 0 / FN 0），staff truth 45/45；旧 exe 4 崩溃 + 13 门失败共 17 cell 全部转 pass，92 个保持 pass，**0 回归**；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`（旧 `perturbation_full.json` 未覆盖）。
-- 收尾（已经完成）：C++ **593 cases / 20,463 assertions** 全过；pytest **482 passed / 5 skipped**；health **7/7**；`check_px_thresholds.py`/tests 的 8 项 ruff 已清；C4 registry 重建后 `--strict-evidence` 通过（444 条：calibrated 2 / comment 22 / uncalibrated 420，无新增阈值值）。
+- 收尾（已经完成）：C++ **593 cases / 20,463 assertions** 全过；pytest **482 passed / 5 skipped**；health **7/7**；`check_px_thresholds.py`/tests 的 8 项 ruff 已清；C4 registry 重建后 `--strict-evidence` 通过。
+- C4 台账去重/分类（已经完成）：同语义 constexpr 共享定义 4 条（`kAabbPad`、`kRowDupContentNcc`、`kRowDupNumberNcc`、`kMinGraySpan`；仅去重，默认值未改）；registry **444→440**，其中 **decision 373 / pipeline_support 67**（UI mask 14、stitch 42、skeleton UI 竖线 10、review 画布 1；单独分类、仍计入证据预算）。证据 **calibrated 2 / comment 22 / uncalibrated 416**（438 缺 measured、owner/selection 各 436）；px 清单 **76→75 条、legacy 61→60**；manifest 经 `--freeze` 下调，`--strict-evidence` PASS。行为回归：C++ 全过、三首 dev-only 的 measure/skeleton/staff/audit/dump 与 GP5 逐字节不变。
 
 > **C1 口径（2026-12-17 用户确认）**：C1 就是**扩充测试集**（增加真实单元/GP5 truth/测试覆盖），不再要求“未参与调参的 holdout”，也**不作为任何事项的前置或准入门**；C3/C4/P0 等都不等待 C1。是否具备泛化证据只按实际测试覆盖表述。
 >
@@ -48,9 +49,9 @@
 - 未完成：现有/新增测试单元上的 OOD/LOO 未做（不依赖 C1）；敏感性/消融未在最终 exe/扩充后的测试集上复核；多尺度 full 余 2 个低 DPI 格（见下）。
 
 ### C4 — 决策 trace + 阈值校准 registry（部分完成）
-- 已完成：444 条 registry、trace schema v2、`--strict-evidence` 入 health、px manifest（76 条，legacy 61）、evidence/manifest 基线；本轮改动的 `kSpacingGapToleranceRatio`/`kLineResidueMaxHeightDeg` 证据/选择说明已同步，无新增 rule_id/默认值。
-- 未完成：444 条中 **calibrated 2 / comment_only 22 / uncalibrated 420**；**442 条缺 measured**；`owner_unassigned 440`、`selection_method_unrecorded 440`；61 条 px legacy 存量；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
-- 需要：逐项 measured/derivation/owner/selection；可用现有测试/网格/新增单元的数据并记录来源与口径，不编造分布；不依赖 C1。
+- 已完成：**440 条 registry**（decision 373 / pipeline_support 67）、trace schema v2、`--strict-evidence` 入 health、px manifest（75 条，legacy 60）、evidence/manifest 基线；本轮改动的 `kSpacingGapToleranceRatio`/`kLineResidueMaxHeightDeg` 证据/选择说明已同步；同语义 constexpr 去重 4 条（默认值未变）并把 UI mask/stitch/UI 竖线/review 画布归为 `pipeline_support` 单独分类（仍计入证据预算，不冒充决策阈值）。
+- 未完成：440 条中 **calibrated 2 / comment_only 22 / uncalibrated 416**；**438 条缺 measured**；`owner_unassigned 436`、`selection_method_unrecorded 436`；60 条 px legacy 存量（另有 px 规则 16 + 豁免 4）；decision 口径内仍有 350 条 uncalibrated / 21 条 comment_only；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
+- 需要：逐项 measured/derivation/owner/selection；可用现有测试/网格/新增单元的数据并记录来源与口径，不编造分布；不依赖 C1。若要求把 pipeline_support 彻底移出证据预算，需要另改 strict-evidence 口径与基线（本轮只做单独分类，避免用分类规避证据）。
 
 > C2/C5/C6 已完成。
 

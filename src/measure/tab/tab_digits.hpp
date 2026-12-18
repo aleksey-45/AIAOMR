@@ -19,6 +19,9 @@
 
 namespace aiaomr::measure::detail {
 
+// TAB 弦带二值化所需的最小灰度跨度（max-min）；数字块与滑音斜线检测共用的带准备门槛。
+inline constexpr int kMinGraySpan = 8;
+
 // 一个数字块（"12" 这类两位数合成一块）。readable=false 时 value=-1、reason 给原因码，
 // 调用方按"不猜"处理：只记证据，不产 Note。
 struct TabBlock {

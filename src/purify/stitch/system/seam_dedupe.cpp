@@ -15,10 +15,8 @@ namespace {
 constexpr double kRowDupMaxDegDelta = 1.0;
 constexpr double kRowDupMinHeightRatio = 0.85;
 constexpr double kRowDupMaxHeightRatio = 1.20;
-// 同一行的内容/号行 NCC 门槛；号行不可用时内容要求更严格。
-constexpr double kRowDupContentNcc = 0.90;
+// 同一行的内容/号行 NCC 门槛共用 ../system_internal.hpp；号行不可用时内容要求更严格。
 constexpr double kRowDupContentWithoutNumberNcc = 0.93;
-constexpr double kRowDupNumberNcc = 0.82;
 // 帧边残带缺一根 staff 线时证据更弱：号行必须可用且分数更高，内容也更严。
 constexpr double kRowDupClippedContentNcc = 0.95;
 constexpr double kRowDupClippedNumberNcc = 0.88;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """C4 证据准入基线（CAL-1）：冻结 legacy 未标定规则，生成分层数字与迁移清单。
 
-背景：C4 registry 现有 444 条阈值/constexpr 规则里只有 2 条 measured（calibrated），
+背景：C4 registry 现有全部阈值/constexpr 规则里只有 2 条 measured（calibrated），
 其余是存量 legacy（comment_only 22 / uncalibrated 420）。如果 `--strict-evidence`
 机械要求“全部 measured”，当前树永远红；如果只 WARN，又没有准入门。CAL-1 采用
 **基线只减不增**（与 PX-1 的 legacy 预算同思路）：
@@ -107,7 +107,7 @@ def load_registry(root: Path) -> dict[str, Any]:
 
 
 def flatten_rules(registry: dict[str, Any]) -> list[dict[str, Any]]:
-    """按 registry section 顺序展开 444 条规则（组/豁免不计；与 checker 的 all_rules 同口径）。"""
+    """按 registry section 顺序展开全部规则（组/豁免不计；与 checker 的 all_rules 同口径）。"""
     rules: list[dict[str, Any]] = []
     for section, short in SECTION_SOURCES:
         for rule in registry.get(section, []) or []:
@@ -371,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--freeze", action="store_true", help="按当前 registry 重写基线（拒绝上调）")
     parser.add_argument("--json", action="store_true", help="只输出机器可读分层摘要")
     parser.add_argument("--migration", action="store_true",
-                        help="输出完整 444 条迁移清单（bucket -> rule_id）")
+                        help="输出完整规则迁移清单（bucket -> rule_id）")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     manifest_path = (

@@ -995,7 +995,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   `src/**`（非 tests/模板）+ `include/**`：`*Px` 常量、绝对光度名常量、显式光度访问器上的内联字面量
   （`luma_*`/`chroma`/`gray.at`/`row[x]`…）、候选/采样窗口常量、`cv::blur` 固定核。未登记候选→fail；
   改值/过期条目/legacy 数超 `LEGACY_BUDGET`→fail；坐标/索引/循环边界与 `<0` 守卫不进入候选。
-  当前 76 条候选全部登记：legacy 61（`legacy_threshold` 60 + `legacy_fixed_kernel` 1）、
+  当前 75 条候选全部登记：legacy 60（`legacy_threshold` 59 + `legacy_fixed_kernel` 1）、
   `operational_limit` 13、`mechanical` 2；全部 uncalibrated（不冒充 calibrated）。`--strict` 额外要求
   owner/derivation/expiry、C4 rule_id 源文件与值一致、calibrated 必须有 observed
   `{p25, median, n_pos, n_neg}`（正负样本均 >0）；机械/运营豁免必须给 `why_not_decision`。
@@ -1218,8 +1218,11 @@ tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默
 
 ### 7.3 C4 证据准入（CAL-1）
 
-`tools/calibration_evidence_manifest.json` 冻结 444 条规则（calibrated=2、comment_only=22、
-uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61）为只减不增基线；
+`tools/calibration_evidence_manifest.json` 冻结 **440 条**规则（2026-12-18 同语义 constexpr 共享
+去重 4 条后；**decision 373 / pipeline_support 67**；calibrated=2、comment_only=22、
+uncalibrated=416、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=60）为只减不增基线；
+`pipeline_support` 为 UI mask、跨帧 stitch、skeleton UI 竖线、review 画布等流程/机械支持常量
+（单独分类、仍计入证据预算，不冒充决策阈值）。
 `health_calibration_registry` 改为 `check_calibration_registry.py --strict-evidence`：
 新/改 default/unit 的规则必须 measured 分布（改值须 `evidence.applies_to_default`）或显式
 `derivation`（deg/deg²/ratio/score/count）+ owner + selection_method；comment_only/uncalibrated
@@ -1296,5 +1299,6 @@ uncalibrated=420、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=61�
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
 - **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 482 passed/5 skipped；health 7/7。
-  C4 registry 更新后 `--strict-evidence` 通过（444 条：calibrated 2/comment 22/uncalibrated 420）；
+  C4 registry 去重/分类后 `--strict-evidence` 通过（440 条：decision 373 / pipeline_support 67；
+  calibrated 2/comment 22/uncalibrated 416；px legacy 60）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。

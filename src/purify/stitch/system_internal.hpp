@@ -16,6 +16,11 @@
 
 namespace aiaomr::purify::detail {
 
+// 行去重共享判据（行模式 row_model 与 system seam 去重共用）：内容/号行 NCC 门槛。
+// 两侧帧边裁切/号行不可用的更严差值仍由各自模块保留，不在这里合并。
+inline constexpr double kRowDupContentNcc = 0.90;
+inline constexpr double kRowDupNumberNcc = 0.82;
+
 // 相邻系统带之间插入的空白：按带高比例，不再用固定 px。
 inline int band_gap_px(int band_height) {
     return std::max(4, static_cast<int>(std::lround(band_height * 0.04)));

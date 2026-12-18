@@ -288,7 +288,7 @@ def test_repository_manifest_is_complete_and_budget_tight() -> None:
     stats = result["stats"]
     # 预算必须等于当前 legacy 数：迁移删除 legacy 条目后必须同步下调（只减不增）。
     assert stats["legacy"] == c.LEGACY_BUDGET == stats["legacy_budget"]
-    assert stats["legacy"] <= 61
+    assert stats["legacy"] <= 60
     assert stats["candidates"] == stats["entries"]
     rule_ids = [entry["rule_id"] for entry in result["entries"]]
     assert len(rule_ids) == len(set(rule_ids))
