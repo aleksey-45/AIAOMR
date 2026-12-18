@@ -25,7 +25,6 @@ namespace {
 constexpr double kCrossMaxSpanDeg = 20.0; // 跨两格的弧跨度大于单格 max_span
 constexpr int kAdjacencyTolPx = 2;        // 相邻格左右边界允许的像素重叠/间隙下限
 constexpr double kAdjacencyTolDeg = 1.2;  // 像素间隙上限（deg）；skeleton 的 measure box 间有栏距
-constexpr int kMaxLineShiftPx = 8;        // 两格谱线纵向错位的绝对下限
 constexpr double kMaxLineShiftDeg = 4.0;  // 谱线纵向错位上限（deg）
 
 using BeamMark = aiaomr::measure::BeamMark;
@@ -171,8 +170,10 @@ void complete_cross_measure_connectors(std::span<const skeleton::MeasureInput> c
                            ? 0
                            : static_cast<int>(std::lround(left_crop.staff_lines.front() -
                                                           right_crop.staff_lines.front()));
-        if (std::abs(dy) > std::max(kMaxLineShiftPx,
-                                    static_cast<int>(std::lround(kMaxLineShiftDeg * left_crop.deg)))) {
+        // 旧 8px 下限等价于 4deg 在 deg<2 时的退化；用 2deg 下限表达同一阈值，不留 px 决策门。
+        if (std::abs(dy) >
+            static_cast<int>(std::lround(kMaxLineShiftDeg *
+                                         std::max(2.0, static_cast<double>(left_crop.deg))))) {
             continue;
         }
         int right_top = 0;

@@ -322,7 +322,7 @@ def test_inventory_is_reproducible_and_reconciles() -> None:
     assert (groups, len(names)) == (8, 114)
     assert (mthr["structures"], mthr["groups"], mthr["keys"], mthr["config_exposed_keys"],
             mthr["unregistered_members"], mthr["unregistered_values"],
-            mthr["unit_unrecorded"]) == (4, 14, 125, 9, 1, 84, 2)
+            mthr["unit_unrecorded"]) == (4, 14, 125, 9, 1, 84, 0)
     assert mthr["per_structure"] == {
         "AuditOptions": {"groups": 1, "keys": 1},
         "StaffSymbolOptions": {"groups": 8, "keys": 95},
@@ -359,7 +359,8 @@ def test_inventory_is_reproducible_and_reconciles() -> None:
             assert cr.infer_threshold_unit(key["key"]) == key["unit"] is not None
     assert cr.infer_constexpr_unit("kSolidNccMin") == "score"
     assert cr.infer_constexpr_unit("kAdjacentTolDeg") == "deg"
-    assert cr.infer_constexpr_unit("kDarkThreshold") == "unrecorded"
+    assert cr.infer_constexpr_unit("kDarkThreshold") == "luma8"
+    assert cr.infer_constexpr_unit("kUnknownNoUnit") == "unrecorded"
 
 
 def test_registry_rebuild_idempotent_and_preserves_manual_fields() -> None:
@@ -675,7 +676,7 @@ def test_measure_structs_are_parsed_with_expected_shape() -> None:
     assert (beam["default"], beam["unit"]) == (0.8, "deg")
     assert (beam["evidence"]["status"], beam["evidence"]["samples"]) == ("comment_only", ["yuai"])
     compact = _rule(registry, "cal.mt.staff_symbols.noteheads.compact_templates")
-    assert (compact["default"], compact["unit"]) == (False, "unrecorded")
+    assert (compact["default"], compact["unit"]) == (False, "bool")
     layers = _rule(registry, "cal.mt.staff_symbols.beams.max_layers")
     assert (layers["default"], layers["type"], layers["unit"]) == (3, "int", "count")
     area = _rule(registry, "cal.mt.measure_thresholds.tab_digits.block_min_area_deg2")
@@ -822,36 +823,54 @@ def test_rule_classification_and_shared_constexpr_definitions() -> None:
         for section in ("threshold_rules", "measure_threshold_rules", "constexpr_rules")
         for rule in registry.get(section, [])
     ]
-    assert len(rules) == 440
+    assert len(rules) == 436
     classes = {rule.get("classification") for rule in rules}
     assert classes == {"decision", "pipeline_support"}
     support = [rule for rule in rules if rule["classification"] == "pipeline_support"]
-    assert len(support) == 67
+    assert len(support) == 79
+    assert sum(1 for rule in rules if rule["classification"] == "decision") == 357
+    assert all(rule["unit"] != "unrecorded" for rule in rules)
     support_prefixes = (
         "cal.ce.purify.mask.ui.",
         "cal.ce.purify.stitch.",
         "cal.ce.skeleton.api.ui_barline.",
         "cal.ce.common.review.canvas.",
     )
-    assert all(rule["rule_id"].startswith(support_prefixes) for rule in support)
+    support_keys = set(cr.PIPELINE_SUPPORT_CONSTEXPR_NAMES)
+    assert all(
+        rule["rule_id"].startswith(support_prefixes) or rule["key"] in support_keys
+        for rule in support
+    )
     assert all(
         rule["classification"] == "decision"
         for rule in rules
         if rule["classification"] != "pipeline_support"
     )
-    # UI mask / 拼接 / UI 竖线 / review 画布不再混入 decision 口径。
+    # UI mask / 拼接 / UI 竖线 / 机械运营 px 不再混入 decision 口径。
     for rule_id in (
         "cal.ce.purify.mask.ui.kDarkGray",
         "cal.ce.purify.stitch.system_internal.kRowDupContentNcc",
         "cal.ce.skeleton.api.ui_barline.kUiBarlineChromaMin",
-        "cal.ce.common.review.canvas.kAabbPad",
+        "cal.ce.purify.config.kPBudgetPx",
+        "cal.ce.measure.audit.internal.kSoftLineBandPx",
     ):
         rule = next(item for item in rules if item["rule_id"] == rule_id)
         assert rule["classification"] == "pipeline_support"
+    # px 仍只减不增：16 条里 15 条已归为机械/运营/拼接支持，仅 1 条为决策 px 待迁移。
+    px_rules = [rule for rule in rules if rule["unit"] == "px"]
+    assert len(px_rules) == 16
+    assert [rule["key"] for rule in px_rules if rule["classification"] == "decision"] == [
+        "kHollowLargeCheckCentroidOffsetMax"
+    ]
+    assert "kMaxLineShiftPx" not in {rule["key"] for rule in rules}
+    # 机械/布局常量移入豁免（不进规则计数）。
+    exemptions = {item["name"]: item for item in registry["constexpr_exemptions"]}
+    for name in ("kAabbPad", "kShift", "kTemplateBlurSigma"):
+        assert name in exemptions
+        assert exemptions[name]["rule_id"] not in {rule["rule_id"] for rule in rules}
 
     # 同语义副本合并为单一共享定义（数值未变）。
     expected_sources = {
-        "kAabbPad": "src/common/review/canvas.cpp:",
         "kRowDupContentNcc": "src/purify/stitch/system_internal.hpp:",
         "kRowDupNumberNcc": "src/purify/stitch/system_internal.hpp:",
         "kMinGraySpan": "src/measure/tab/tab_digits.hpp:",

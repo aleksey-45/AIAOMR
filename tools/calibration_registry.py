@@ -58,7 +58,19 @@ SELECTION_METHOD_UNRECORDED = "unrecorded"
 OWNER_UNASSIGNED = "unassigned"
 REPRO_CHECK = "python tools/check_calibration_registry.py"
 UNIT_UNRECORDED = "unrecorded"
-UNITS = ("deg", "deg^2", "px", "ratio", "score", "count", UNIT_UNRECORDED)
+UNITS = (
+    "deg",
+    "deg^2",
+    "px",
+    "luma8",
+    "chroma8",
+    "luma8^2",
+    "ratio",
+    "score",
+    "count",
+    "bool",
+    UNIT_UNRECORDED,
+)
 
 THRESHOLD_SOURCE = "include/aiaomr/skeleton/api.hpp"
 THRESHOLD_SYMBOL = "SkeletonThresholds"
@@ -150,6 +162,7 @@ FORMAT_INVARIANT_NAMES = frozenset(
         "kCountMaxDigits", "kExitCodeOk", "kExitCodeRuntime", "kExitCodeWriteOrTool",
         "kExitCodeBadArguments", "kEventSchemaVersion", "kNeighborX", "kNeighborY",
         "kRepeatDotRows", "kSoftLevels", "kMaxGlyphsPerBlock", "kWidth", "kHeight",
+        "kTemplateBlurSigma",
     }
 )
 OPERATIONAL_LIMIT_NAMES = frozenset(
@@ -164,6 +177,7 @@ OPERATIONAL_LIMIT_NAMES = frozenset(
         "kLowResolutionPixels", "kMaxBackfilledCount", "kPageLabelWidth",
         "kFlattenTilePx", "kFlattenMinSpread", "kFlattenTargetPaper", "kFlattenMinPaper",
         "kSamples", "kReviewPageHeightRatio", "kMinPageSidePx", "kLineRowPadPx",
+        "kAabbPad", "kShift",
     }
 )
 SENTINEL_OR_GUARD_NAMES = frozenset(
@@ -242,6 +256,9 @@ EXEMPT_DETAILS = {
     "kReviewPageHeightRatio": "review 输出页高比例（输出布局，不参与判定）",
     "kMinPageSidePx": "输入页边长合法性下限（流程保护，不是检测阈值）",
     "kLineRowPadPx": "review 行线 padding 像素（输出布局）",
+    "kAabbPad": "review 画布 AABB ROI 外扩 2px（输出布局/抗锯齿 padding，不参与判定）",
+    "kShift": "WZNCC 局部对齐搜索半径 ±2px（模板匹配机械搜索窗）",
+    "kTemplateBlurSigma": "字形模板归一化固定高斯 σ=0.8（模板表示参数，不参与样本判定）",
     "kNoEvidence": "证据下标哨兵值",
     "kInf": "页序匹配代价哨兵值（无穷大）",
     "kFlatVariance": "数值保护 epsilon（方差≈0 判平）",
@@ -256,6 +273,64 @@ PIPELINE_SUPPORT_MODULE_PREFIXES = {
     "skeleton.api.ui_barline": "UI 细竖线识别与剔除（不判定乐谱小节线本身）",
     "common.review.canvas": "review 画布 AABB padding（仅审核图渲染布局）",
 }
+# 个别非判定 px 常量按名字收进 support（不按名字豁免：只影响 classification，不改登记/预算）。
+PIPELINE_SUPPORT_CONSTEXPR_NAMES = {
+    "kSoftLineBandPx": "audit 软带半径 2px（仅残差审计降权，不参与判定）",
+    "kStaffLineEdgeTolPx": "谱线行边缘 ±1px 抗锯齿/取整容差（机械边界）",
+    "kAdjacencyTolPx": "相邻格边界 ±2px 坐标重叠/间隙容差（机械边界）",
+    "kExpandPx": "几何检查 ROI 外扩 1px 抗锯齿 padding（机械量）",
+    "kEdgeBandPx": "TAB 滑线贴边边界带 ±2px（吸收抗锯齿/取整误差）",
+    "kEdgeTouchPx": "TAB 滑线 Hough 端点贴边容差 ±2px（端点取整）",
+    "kPBudgetPx": "P 页输入尺寸预算（降采样/内存保护）",
+    "kVSBudgetPx": "V/S 页输入尺寸预算（降采样/内存保护）",
+    "kMinMeasurableStaffSpacingPx": "可测性 guard：线距过小直接 abort，非音符判定",
+    "kMinLineThicknessPx": "缩放后可检测性 warning 下限（仅 degraded 告警，不改判定）",
+    "kMinStaffSpacingPx": "最小可处理线距 guard/warning 下限（防串行/标 degraded，不改音符判定）",
+    "kEdgeIgnorePx": "页边小节线宽度机械余量 5px（避免把小节线当行内容）",
+}
+# 无后缀/命名无法自动推断的 constexpr：逐项按源码语义定单位（不按数值猜）。
+CONSTEXPR_UNIT_OVERRIDES = {
+    "kDarkGray": "luma8",
+    "kUniformStd": "luma8",
+    "kUniformDarkMean": "luma8",
+    "kColoredSpread": "chroma8",
+    "kColoredMean": "luma8",
+    "kEdgeDarkMean": "luma8",
+    "kScrollbarStd": "luma8",
+    "kScrollbarColorDelta": "chroma8",
+    "kOvermaskGuard": "ratio",
+    "kGeometryThresholds": "luma8",
+    "kFallbackSkewThresholds": "luma8",
+    "kBlankVariance": "luma8^2",
+    "kMinReorderGain": "score",
+    "kDuplicateCandidate": "ratio",
+    "kPartialBarlineMinMatch": "score",
+    "kMergePixelFloor": "score",
+    "kDarkThreshold": "luma8",
+    "kContentInkCut": "luma8",
+    "kContentBlankRun": "count",
+    "kLineClusterGap": "count",
+    "kMinChroma": "chroma8",
+    "kMinBright": "luma8",
+    "kStrongChroma": "chroma8",
+    "kMinNoiseSamplePixels": "count",
+    "kUiBarlineChromaMin": "chroma8",
+    "kUiBarlineLuminanceMax": "luma8",
+    "kUiBarlineGlyphChromaMax": "chroma8",
+    "kUiBarlineGlyphLuminanceMax": "luma8",
+    "kUiMaskBoundaryMin": "ratio",
+    "kMinGraySpan": "luma8",
+    "kPeak": "score",
+    "kValley": "score",
+    "kHollowShapeCircularityMin": "ratio",
+    "kSolidInteriorInkMin": "ratio",
+    "kSolidCheckRingWhiteMin": "ratio",
+    "kSolidCheckRingHorizontalWhiteMin": "ratio",
+    "kHollowLargeCheckCentroidOffsetMax": "px",
+    "kLineSnap": "deg",
+    "kTemplateOverlapBlockMin": "ratio",
+    "kMinScoreGain": "ratio",
+}
 CLASSIFICATION_DECISION = "decision"
 CLASSIFICATION_PIPELINE_SUPPORT = "pipeline_support"
 
@@ -266,6 +341,9 @@ def classify_rule(rule: dict[str, Any]) -> tuple[str, str]:
     for prefix, reason in PIPELINE_SUPPORT_MODULE_PREFIXES.items():
         if module == prefix or module.startswith(prefix + "."):
             return CLASSIFICATION_PIPELINE_SUPPORT, reason
+    key = str(rule.get("key") or "")
+    if key in PIPELINE_SUPPORT_CONSTEXPR_NAMES:
+        return CLASSIFICATION_PIPELINE_SUPPORT, PIPELINE_SUPPORT_CONSTEXPR_NAMES[key]
     return CLASSIFICATION_DECISION, ""
 
 
@@ -426,7 +504,7 @@ MEASURE_ROOT_FIELD_RE = re.compile(
 )
 MEASURE_ARRAY_MEMBER_RE = re.compile(r"^    std::array<(\w+),\s*(\d+)>\s+(\w+)\s*\{")
 MEASURE_UNIT_RATIO_TOKENS = ("overlap", "coverage", "aspect", "fill", "fraction", "tolerance")
-MEASURE_UNIT_SCORE_KEYS = ("accept_min", "margin_min", "score_min")
+MEASURE_UNIT_SCORE_KEYS = ("accept_min", "margin_min", "score_min", "precision_min")
 MEASURE_UNIT_COUNT_KEYS = ("max_layers", "max_dots_per_note")
 MEASURE_UNIT_RATIO_KEYS = (
     "slope_tol",
@@ -436,7 +514,7 @@ MEASURE_UNIT_RATIO_KEYS = (
     "off_staff_min_evidence",
 )
 # 单位推断：后缀优先；无后缀时只用字段名明确语义 + 源码注释已写明的比例/计数。
-# 仍无依据的（bool 开关 compact_templates、无注释的 precision_min）记 unrecorded，不编造。
+# 仍无依据的记 unrecorded，不编造；bool 开关单列 bool 单位。
 MEASURE_UNIT_SUFFIXES = (
     ("_deg2", "deg^2"),
     ("_deg", "deg"),
@@ -449,7 +527,7 @@ MEASURE_UNIT_SUFFIXES = (
 def infer_measure_unit(key: str, type_name: str) -> str:
     """由类型/字段名推断 measure 阈值单位；无依据返回 unrecorded（不编造）。"""
     if type_name == "bool":
-        return UNIT_UNRECORDED
+        return "bool"
     for suffix, unit in MEASURE_UNIT_SUFFIXES:
         if key.endswith(suffix):
             return unit
@@ -961,6 +1039,8 @@ def _numeric_value(raw: str, type_name: str) -> Any:
 
 def infer_constexpr_unit(name: str) -> str:
     """由 constexpr 名推断单位；无后缀依据时记 unrecorded（不编造单位）。"""
+    if name in CONSTEXPR_UNIT_OVERRIDES:
+        return CONSTEXPR_UNIT_OVERRIDES[name]
     if name.endswith("Deg2"):
         return "deg^2"
     if name.endswith("Deg"):
@@ -1594,11 +1674,11 @@ def build_registry(root: Path, existing: dict[str, Any] | None = None) -> dict[s
             "rule_id": "全局唯一；threshold 组=cal.th.group.<g>，键=cal.th.<g>.<key>；measure 结构=cal.mst.<sid>，组=cal.mt.group.<sid>[.<group>]，字段=cal.mt.<sid>[.<group>].<key>；constexpr=cal.ce.<module>.<name>；豁免=cal.ex.<module>.<name>（同文件重名加 .occN）",
             "effective_date": "本条 registry 记录登记生效日期（首次登记日）；不是阈值首次引入日期",
             "code_introduced_date": "阈值/常量在代码中的首次引入日期；未考据时 unrecorded",
-            "unit": "deg=谱线间距像素；deg^2=deg 平方；px=页/裁片像素；ratio=无量纲比例；score=0..1 分数；count=个；unrecorded=源码未标明、未推断",
+            "unit": "deg=谱线间距像素；deg^2=deg 平方；px=页/裁片像素；luma8=0..255 灰度；chroma8=0..255 通道差（色度）；luma8^2=灰度方差；ratio=无量纲比例；score=0..1 分数；count=计数（个/行/列）；bool=布尔开关；unrecorded=源码未标明、未推断",
             "evidence.status": "none=无证据；comment_only=仅源码注释/实测描述，无分布；measured=有可复核分布（p25/median 等）",
             "evidence.distribution": "measured 时填 {p25, median, n_pos, n_neg}（均为数值）；其余为 null",
             "status": "uncalibrated（无证据）；comment_evidence（仅注释证据）；calibrated（measured 分布）；豁免项不设 status",
-            "classification": "decision=直接参与识别/乐谱判定；pipeline_support=UI mask、跨帧 stitch、UI 竖线、review 画布等流程/机械支持（不直接判定；仍登记并计入证据预算）",
+            "classification": "decision=直接参与识别/乐谱判定；pipeline_support=UI mask、跨帧 stitch、UI 竖线、机械/运营 px 等流程/机械支持（不直接判定；仍登记并计入证据预算）",
             "selection_method": "选择方法/协议；unrecorded 表示未记录",
             "owner": "规则责任人；unassigned 表示待认领",
             "repro": "复现/校验命令",
@@ -1708,6 +1788,15 @@ def render_markdown(registry: dict[str, Any]) -> str:
     )
     px_rule_count = sum(1 for rule in evidence_rules if rule.get("unit") == "px")
     px_exemption_count = sum(1 for item in exemptions if item.get("unit") == "px")
+    px_manifest_path = ROOT / "tools" / "px_threshold_manifest.json"
+    px_manifest_legacy = 0
+    if px_manifest_path.is_file():
+        px_manifest = json.loads(px_manifest_path.read_text(encoding="utf-8"))
+        px_manifest_legacy = sum(
+            1 for item in px_manifest.get("entries", [])
+            if isinstance(item, dict)
+            and item.get("category") in ("legacy_threshold", "legacy_fixed_kernel")
+        )
     units_unrecorded = sum(1 for rule in ce_rules if rule["unit"] == UNIT_UNRECORDED)
     measure_unrecorded = sum(1 for rule in mrules if rule["unit"] == UNIT_UNRECORDED)
     decision_count = sum(
@@ -1761,8 +1850,9 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "计算脚本未固定），未整理成可复核分布，不编造。")
     add(f"- 规则分类（{len(evidence_rules)} 条：**decision {decision_count}** / "
         f"pipeline_support {support_count}）：pipeline_support 覆盖 UI mask、跨帧 stitch、"
-        "skeleton UI 竖线、review 画布等机械/流程支持常量；它们仍登记并计入证据预算以便追踪，"
-        "但不直接判定音符/休止/时值/弦品，不冒充决策阈值。")
+        "skeleton UI 竖线，以及机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）；"
+        "它们仍登记并计入证据预算以便追踪，但不直接判定音符/休止/时值/弦品，不冒充决策阈值。"
+        "review 画布 `kAabbPad` 等纯布局量已移入 constexpr 豁免，不在规则计数内。")
     add(f"- status：calibrated {status_counts.get('calibrated', 0)} / comment_evidence "
         f"{status_counts.get('comment_evidence', 0)} / uncalibrated "
         f"{status_counts.get('uncalibrated', 0)}；owner 已认领 {owners_assigned} / "
@@ -1776,8 +1866,8 @@ def render_markdown(registry: dict[str, Any]) -> str:
         "`measured` 分布（改值须 `evidence.applies_to_default`）或显式 `derivation`"
         "（unit ∈ deg/deg^2/ratio/score/count）+ owner + selection_method；"
         "`comment_only`/`uncalibrated` 不得作为新默认门。unit=px 规则 "
-        f"{px_rule_count} 条 + px 豁免 {px_exemption_count} 条、`px_threshold_manifest.json` "
-        "legacy 61 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` "
+        f"{px_rule_count} 条（其中 decision px {sum(1 for rule in evidence_rules if rule.get('unit') == 'px' and rule.get('classification') == CLASSIFICATION_DECISION)} 条）+ px 豁免 {px_exemption_count} 条、`px_threshold_manifest.json` "
+        f"legacy {px_manifest_legacy} 条均只减不增。checker 由 `health_calibration_registry --strict-evidence` "
         "执行准入；迁移后用 `python tools/calibration_evidence.py --freeze` 下调基线（拒绝上调）。")
     add("- 未覆盖 / 下一阶段：`RestThresholds::types` 84 个位置聚合值（§5.5/§8）、B6 rescue "
         "budget/trace、legacy 证据补齐（见 `docs/review/20261214_audit_evidence/calibration/"

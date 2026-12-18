@@ -23,7 +23,7 @@
 | `off_staff_tol_deg` | double | 0.55 | deg | — | include/aiaomr/measure/api.hpp:383 | 合法谱线外符头（上方/下方延伸音）：网格已按边缘间距外推，但外推位附近允许更松容差； 只对“谱线外实心墨证据”够强且离谱外线不超过 max_gap 的候选生效（da_shi cell127/128）。 |
 | `off_staff_min_evidence` | double | 0.78 | ratio | — | include/aiaomr/measure/api.hpp:384 | 符头：谱线外谱表最小证据 |
 | `off_staff_max_gap_deg` | double | 4.0 | deg | — | include/aiaomr/measure/api.hpp:385 | 符头：谱线外谱表最大间隙（deg） |
-| `compact_templates` | bool | false | — | — | include/aiaomr/measure/api.hpp:388 | M4：模板族聚类开关（8 模板）。 |
+| `compact_templates` | bool | false | bool | — | include/aiaomr/measure/api.hpp:388 | M4：模板族聚类开关（8 模板）。 |
 | `outer_ring_scale` | double | 1.3 | ratio | — | include/aiaomr/measure/api.hpp:389 | 外圈白环检查：椭圆放大倍数 |
 | `outer_ring_white_min` | double | 0.55 | ratio | — | include/aiaomr/measure/api.hpp:390 | 外圈（排除谱线行）白像素比例下限 |
 | `dedup_dist_ratio` | double | 0.6 | ratio | — | include/aiaomr/measure/api.hpp:391 | 符头：dedupdist比例 |
@@ -122,7 +122,7 @@
 | `aspect_min` | double | 0.15 | ratio | — | include/aiaomr/measure/api.hpp:495 | 临时记号：长宽比最小 |
 | `aspect_max` | double | 0.9 | ratio | — | include/aiaomr/measure/api.hpp:496 | 临时记号：长宽比最大 |
 | `coverage_min` | double | 0.82 | ratio | — | include/aiaomr/measure/api.hpp:497 | 临时记号：覆盖率最小 |
-| `precision_min` | double | 0.78 | — | — | include/aiaomr/measure/api.hpp:498 | 临时记号：精度最小 |
+| `precision_min` | double | 0.78 | score | — | include/aiaomr/measure/api.hpp:498 | 临时记号：精度最小 |
 | `score_min` | double | 0.86 | score | — | include/aiaomr/measure/api.hpp:499 | 临时记号：分数最小 |
 | `margin_min` | double | 0.02 | score | — | include/aiaomr/measure/api.hpp:500 | 第一名与第二名模板分之差下限 |
 | `notehead_dy_max_deg` | double | 0.45 | deg | — | include/aiaomr/measure/api.hpp:501 | 临时记号：符头纵向偏移最大（deg） |

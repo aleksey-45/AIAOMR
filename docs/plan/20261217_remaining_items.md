@@ -1,6 +1,6 @@
 # 20261214 计划未完成项（抽取）
 
-从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-18（exe sha256 `6e0b32b5…bd8964`；C4 台账去重/分类后）。
+从 `20261214_architecture_algorithm_plan.md` 抽取的**未完成/未开始/残余**项；编号保持原样，不重新编号。主计划保留原处，不再作为进度依据。状态截至 2026-12-18（C4 单位/px 清理后；exe sha256 见构建记录）。
 
 ## 已完成（本轮，2026-12-17/18）
 
@@ -15,6 +15,7 @@
 - C3 109 最终 exe 全量重跑（已经完成）：109/109 records，`exit≠0=0`、崩溃 0、超时 0、`gate_failures=0`；dev measure 80/80 F1 1.0（TAB micro TP 23660 / FP 0 / FN 0），staff truth 45/45；旧 exe 4 崩溃 + 13 门失败共 17 cell 全部转 pass，92 个保持 pass，**0 回归**；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`（旧 `perturbation_full.json` 未覆盖）。
 - 收尾（已经完成）：C++ **593 cases / 20,463 assertions** 全过；pytest **482 passed / 5 skipped**；health **7/7**；`check_px_thresholds.py`/tests 的 8 项 ruff 已清；C4 registry 重建后 `--strict-evidence` 通过。
 - C4 台账去重/分类（已经完成）：同语义 constexpr 共享定义 4 条（`kAabbPad`、`kRowDupContentNcc`、`kRowDupNumberNcc`、`kMinGraySpan`；仅去重，默认值未改）；registry **444→440**，其中 **decision 373 / pipeline_support 67**（UI mask 14、stitch 42、skeleton UI 竖线 10、review 画布 1；单独分类、仍计入证据预算）。证据 **calibrated 2 / comment 22 / uncalibrated 416**（438 缺 measured、owner/selection 各 436）；px 清单 **76→75 条、legacy 61→60**；manifest 经 `--freeze` 下调，`--strict-evidence` PASS。行为回归：C++ 全过、三首 dev-only 的 measure/skeleton/staff/audit/dump 与 GP5 逐字节不变。
+- C4 单位/px 清理（已经完成）：46 条 `unrecorded`→**0**（新增 `luma8`/`chroma8`/`luma8^2`/`bool` 单位 + 逐项语义 override；measure `unit_unrecorded` 2→0）；`kAabbPad`/`kShift`/`kTemplateBlurSigma` 3 条机械/布局常量移入 constexpr 豁免；`kMaxLineShiftPx` 迁移为 `4deg × max(2deg, 原 deg)`（与原 `max(8px, 4deg)` 等价，无 px 决策门）；剩余 16 条 px 中 **15 条归 pipeline_support**（审计软带、ROI/边界容差、输入预算、告警 guard 等），**1 条仍为 decision px**（`kHollowLargeCheckCentroidOffsetMax=1.3px`，与 0.10×width 取 max）。registry 440→**436**（**decision 357 / pipeline_support 79**；calibrated 2 / comment 22 / uncalibrated 412）；px manifest 75→**74** 条、legacy 60→**59**；行为回归：C++ 593/20,463 与三首 dev-only dumps/GP5 逐字节不变。
 
 > **C1 口径（2026-12-17 用户确认）**：C1 就是**扩充测试集**（增加真实单元/GP5 truth/测试覆盖），不再要求“未参与调参的 holdout”，也**不作为任何事项的前置或准入门**；C3/C4/P0 等都不等待 C1。是否具备泛化证据只按实际测试覆盖表述。
 >
@@ -49,8 +50,8 @@
 - 未完成：现有/新增测试单元上的 OOD/LOO 未做（不依赖 C1）；敏感性/消融未在最终 exe/扩充后的测试集上复核；多尺度 full 余 2 个低 DPI 格（见下）。
 
 ### C4 — 决策 trace + 阈值校准 registry（部分完成）
-- 已完成：**440 条 registry**（decision 373 / pipeline_support 67）、trace schema v2、`--strict-evidence` 入 health、px manifest（75 条，legacy 60）、evidence/manifest 基线；本轮改动的 `kSpacingGapToleranceRatio`/`kLineResidueMaxHeightDeg` 证据/选择说明已同步；同语义 constexpr 去重 4 条（默认值未变）并把 UI mask/stitch/UI 竖线/review 画布归为 `pipeline_support` 单独分类（仍计入证据预算，不冒充决策阈值）。
-- 未完成：440 条中 **calibrated 2 / comment_only 22 / uncalibrated 416**；**438 条缺 measured**；`owner_unassigned 436`、`selection_method_unrecorded 436`；60 条 px legacy 存量（另有 px 规则 16 + 豁免 4）；decision 口径内仍有 350 条 uncalibrated / 21 条 comment_only；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
+- 已完成：**436 条 registry**（decision 357 / pipeline_support 79；`unrecorded` 0）、trace schema v2、`--strict-evidence` 入 health、px manifest（74 条，legacy 59）、evidence/manifest 基线；`kSpacingGapToleranceRatio`/`kLineResidueMaxHeightDeg` 证据/选择说明已同步；同语义 constexpr 去重 4 条；46 条无单位全部按源码语义定单位（新增 `luma8`/`chroma8`/`luma8^2`/`bool`，绝对光度单列 photometric 迁移桶）；3 条机械/布局常量移入豁免；15 条 px 归 `pipeline_support`、`kMaxLineShiftPx` 相对化为 deg 等价式；`pipeline_support` 仍计入证据预算，不冒充决策阈值。
+- 未完成：436 条中 **calibrated 2 / comment_only 22 / uncalibrated 412**；**434 条缺 measured**；`owner_unassigned 432`、`selection_method_unrecorded 432`；decision 357 中 2 calibrated / 21 comment_only / 334 uncalibrated（support 79 中 78 uncalibrated + 1 comment_only）；59 条 px legacy 存量（另有 px 规则 16=15 support+1 decision px、px 豁免 4）；22 条 `uncalibrated_photometric`（luma/chroma）仍为绝对阈值；`derivation` 只查存在/单位/owner/selection，`measured` 只查形状/正负/锚定，不验证独立性；`RestThresholds.types` 84 值仍 `out_of_scope`。
 - 需要：逐项 measured/derivation/owner/selection；可用现有测试/网格/新增单元的数据并记录来源与口径，不编造分布；不依赖 C1。若要求把 pipeline_support 彻底移出证据预算，需要另改 strict-evidence 口径与基线（本轮只做单独分类，避免用分类规避证据）。
 
 > C2/C5/C6 已完成。

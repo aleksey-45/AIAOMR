@@ -9,7 +9,7 @@
 - **同理禁止绝对 luma/chroma 阈值**：颜色/亮度门必须相对页面噪声底、对比度或背景分布；无法相对化时标 `legacy/uncalibrated` 并登记，不得当作已标定。
 - **允许的 px**：坐标/rect/index、循环边界、连通性/邻域、插值半径、抗锯齿/形态学机械量。此类必须命名 `*Px` 并在注释说明“为什么不参与判定”；不得作为阈值。
 - **禁止从失败样本取中值/常数**：如无几何/物理推导，必须给出跨条件分布（至少不同 scale/DPI/noise/contrast）并由 C4 `measured` 登记；否则只能是实验性/未标定，不得作为默认门。
-- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 16 条 constexpr `unit=px` + 4 条 px 豁免；PX-1 清单 75 条中 60 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
+- 存量绝对 px/luma 阈值是 **legacy**（C4 当前 16 条 constexpr `unit=px`（15 条机械/运营/拼接 support + 1 条 decision px）+ 4 条 px 豁免；PX-1 清单 74 条中 59 条 legacy）：只减不增，逐项迁移/删除；新增由 `tools/check_px_thresholds.py`（health `health_px_thresholds --strict`）拒绝或带 owner/到期日/derivation 显式登记。
 - 预期例子：`250px` → 页宽比例/连通域面积/填充率；`1px` 余量 → `deg` 比例；`5×5` 核 → 随尺度/线距推导；`top-64` → 候选密度自适应或证明平台无关。
 
 ## 2. 具名检查 / placement / 模板规则
@@ -24,7 +24,7 @@
 - **C3 是 dev/回归集，不是泛化证明**；C3 通过不得到“已解决”，也不能拿同一批 dev/C3 回归通过冒充泛化。证据按变更风险选择、可复跑：C3/回归、相关 scale/DPI/noise/contrast/rotate 网格，必要时补测试/新单元/覆盖；结论只按实际证据范围表述。**C1＝扩充测试集**（增加真实单元/GP5 truth/测试覆盖；`HOLDOUT_UNITS`/`holdout_audit.py` 只是遗留 split 与覆盖/缺口观测命名）；C1 不设准入门、不是任何事项的前置或阻塞条件，“是否参与调参”不作为准入/纯度门槛；没有事项依赖或等待 C1。
 - 新阈值/改动按变更风险补可复跑的网格证据：`scale 0.7/1.4/2.0`、DPI/截图、noise/contrast/JPEG、旋转×scale；至少 baseline 5 单元 + C3 12 代表 + 新条件的 before/after。不能只验失败的那个条件，也不能用同一批 dev 回归通过宣称泛化。
 - C4：新规则必须有 `unit`、来源推导/observed 分布、owner、selection_method；`calibrated` 只能用于有 `measured` 分布者；`--strict-evidence` 纳入 health（C4 证据准入，不依赖 C1）；C4 的 inventory 不得冒充 calibration。
-  C4 规则按 `classification` 单独分类：`decision`（直接参与识别/乐谱判定）与 `pipeline_support`（UI mask、跨帧 stitch、skeleton UI 竖线、review 画布等流程/机械支持；仍登记并计入证据预算，不冒充决策阈值）。同语义、同默认值的 constexpr 必须共享定义，不得复制；2026-12-18 共享去重 4 条（registry 444→440，数值不变）。
+  C4 规则按 `classification` 单独分类：`decision`（直接参与识别/乐谱判定）与 `pipeline_support`（UI mask、跨帧 stitch、skeleton UI 竖线、机械/运营 px 等流程支持；仍登记并计入证据预算，不冒充决策阈值）。同语义、同默认值的 constexpr 必须共享定义，不得复制；2026-12-18 共享去重 4 条、review/模板/对齐 3 条机械量移入豁免、46 条无单位按源码语义确定单位（`luma8`/`chroma8`/`luma8^2`/`bool`；绝对光度阈值单列 photometric 桶）。px 只作机械/运营量：15 条归 support，`kMaxLineShiftPx` 以等价的 `4deg×max(2deg)` 表达，剩 1 条 `kHollowLargeCheckCentroidOffsetMax=1.3px` 仍为 decision px 待迁移。
   CAL-1 起 `--strict-evidence`（`health_calibration_registry`）以 `tools/calibration_evidence_manifest.json` 冻结的 legacy 基线为准：**基线内 default/unit 未变**的规则可继续 legacy（预算只减不增）；**新增或 default/unit 变更**的规则必须 ① `measured` 分布（`{p25, median, n_pos, n_neg}`，n_pos/n_neg>0；改值还须 `evidence.applies_to_default`）或 ② 显式 `derivation`（unit ∈ deg/deg²/ratio/score/count）+ owner + selection_method；`comment_only`/`uncalibrated` 不得作为新/改默认门；`calibrated` 不得回退；`uncalibrated`/`comment_only`/`unmeasured`/`owner_unassigned`/`selection_unrecorded`/`px_rules`/`px_exemptions`/`px_manifest_legacy` 预算超出即 fail；unit=px 规则/豁免 rule_id 集合只减不增。改阈值后 `--build` 自动丢弃旧 measured/derivation（防旧证据带过门）。迁移后用 `python tools/calibration_evidence.py --freeze` 下调预算（拒绝上调）；分层与迁移清单见 `docs/review/20261214_audit_evidence/calibration/admission_baseline.md`。**C4 证据准入只看规则自身证据（unit/measured 或 derivation + owner + selection_method），不等待 C1、不要求 holdout 纯度；缺什么证据/数据就补什么，工程可继续。**
 - 任务报告必须列：**新增/修改的每个阈值（rule_id/值/单位/推导或分布/是否 legacy）、C4 状态、禁 px 例外、验证覆盖与未验证项、生产净行数**。
 - 生产净删只来自删除重复/死代码/无证据规则；**不得以降低准确率、删除有命中规则或放宽/收紧阈值来换净删**。
@@ -42,7 +42,7 @@
 
 ## 5. 当前待办（任务板）
 
-- **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；当前 75 条中 legacy 60 条只减不增，机械/运营豁免 15 条带 `why_not_decision`）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；不阻塞其它事项）。
+- **PX-1（2026-12-16 第一批已落地）**：`tools/check_px_thresholds.py --strict` + `tools/px_threshold_manifest.json`（C4 扩展清单，inventory 非 calibration；当前 74 条中 legacy 59 条只减不增，机械/运营豁免 15 条带 `why_not_decision`）；health 7 项。已迁移：`kSolidRunMinPx=250`→`kSolidRunMinPageFraction=0.10`（页长边；C4 measured）、rest 残条 `1px`→`0.05·deg`、band_spacing `±1px`→`ceil(0.05·gap)`、`kMaxLineShiftPx=8`→`4deg×max(2deg)`（与原式等价）；`kRowNoiseSmoothHalfSpanPx=2` 把既有 5×5 裸核显式化（仍 legacy_fixed_kernel）。**剩余**：tint 绝对 luma/chroma/p25/5×5、`kMaxCoarsePeaks=64`、`kMinNoiseSamplePixels=4096` 及 40+ 条存量绝对光度/px 门仍为 legacy（uncalibrated，清单有 owner/derivation/expiry 2027-06-30）；C1 测试集扩充进行中（现有真 GP5 单元 P4/V1，S 暂缺；不阻塞其它事项）。
 - **RESCUE-1（2026-12-16 已落地；历史）**：内部 env `AIAOMR_RESCUE_ABLATION`（默认关；非 CLI/配置）
   + `tools/assessment/protocols/rescue_ablation.py` 跑 baseline5 + C3 12 代表 + holdout3
   （da_shi/stay_with_me/yuai）disable-all 与逐条消融。证据：disable-all 20 runs 下
@@ -64,15 +64,15 @@
   `rescue_kind`→`check_kind`、`rescued`→`extended`；判定逻辑/阈值/命中不变，C6/measure/harness
   的 `rescue` 统计段改 `checks`。历史 before `ablation*.json` 仅存档；C4 registry 由 root 重建。
 - **CAL-1（2026-12-17 第一批已落地）**：
-  - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（**2026-12-18 去重/分类后 440 条**：decision 373 / pipeline_support 67；calibrated 2 / comment_only 22 / uncalibrated 416；owner unassigned 436；selection unrecorded 436；px 规则 16 + 豁免 4、px 清单 legacy 60）；`check_calibration_registry.py --strict-evidence` 实装上述 C4 证据准入并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，438 条缺 measured。该项不依赖 C1，缺证据的规则按迁移清单继续补即可。
+  - **C4 证据准入**：新增 `tools/calibration_evidence.py` + `tools/calibration_evidence_manifest.json`（**2026-12-18 单位/px 清理后 436 条**：decision 357 / pipeline_support 79；calibrated 2 / comment_only 22 / uncalibrated 412；owner unassigned 432；selection unrecorded 432；unrecorded unit 0；px 规则 16=15 support+1 decision + 豁免 4、px 清单 legacy 59）；`check_calibration_registry.py --strict-evidence` 实装上述 C4 证据准入并接入 `health_calibration_registry`（`ARGS --strict-evidence`）；`--build` 在 default/unit 变化时丢弃旧 measured/derivation。分层/迁移清单见 `calibration/admission_baseline.md`；**未编造任何分布**，434 条缺 measured。该项不依赖 C1，缺证据的规则按迁移清单继续补即可。
   - **C1 测试集扩充（原“holdout”口径已废止）**：现状覆盖观察 P 0/2、V 0/1、S 0/1（5 个 GP5 truth 单元全在 dev：P 4 / V 1；`HOLDOUT_UNITS` 的 da_shi/stay/yuai `truth=null`，仅 audit/stitch truth；S 暂缺）；`holdout_audit.py` 只作现有 split 的覆盖/缺口观测，`--strict` 不接入 health、不作为任何事项的前置；旧采集计划已归档 `docs/archive/review/holdout_plan.md`，不再生效；**未新增/伪造 truth**、未改 `HOLDOUT_UNITS`。C1＝扩充测试集（真实单元/GP5 truth/测试覆盖），不阻塞任何事项。
   - **多尺度网格**：`tools/assessment/protocols/multiscale_grid.py` 固定 `V_rotate_x_scale`（±2°×0.70/1.00/1.40）、`P_rotate_x_scale`、`V_noise_x_scale`（core 66 runs）+ contrast/JPEG/screenshot/DPI/P 光度（full 156 runs）；离线 stub、原图派生、结果只写 `build/tmp/`，单行摘要 `calibration/multiscale_grid.json`，解读 `calibration/multiscale_grid.md`；不调默认阈值。结果与失败项见该摘要（仍只是 C3 回归，不能据此宣称泛化；C1 仅扩充测试集，不构成前置/准入）。
     CAL-1 当时 core 实跑 8 gate fail；2026-12-17 晚修复后最终 exe core 66/66、full 154/156（余 2 个低 DPI 格），详见 `remaining_items` 与 `calibration/multiscale_grid.md`。
-  - **残余**：438 条缺 measured/owner/selection（含 support 67）；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 测试集尚未补齐真 GP5 单元、S 类评估单元暂缺（测试集覆盖缺口，各自补证据/数据即可，不阻塞其它事项；旧 holdout 计划已归档）；V 语料不入库；多尺度 full 余 2 个低 DPI 格（未修、未调阈值掩盖）。
+  - **残余**：434 条缺 measured/owner/selection（含 support 79）；22 条绝对光度阈值（`luma8`/`chroma8`/`luma8^2`）已标单位但未标定/未相对化；59 条 px legacy 与 1 条 decision px 待迁移；`derivation` 只校验存在/单位/owner/selection，不验证推导语义；C1 测试集尚未补齐真 GP5 单元、S 类评估单元暂缺（测试集覆盖缺口，各自补证据/数据即可，不阻塞其它事项；旧 holdout 计划已归档）；V 语料不入库；多尺度 full 余 2 个低 DPI 格（未修、未调阈值掩盖）。
 - **V ±2° raw-deskew-before-clean（task-82，2026-12-17 已落地）**：无新增/修改阈值或参数；
   复用 `kSolidRunMinPageFraction`（0.10×长边）、既有 strip luma<128/220、`ink_bounds` luma<210
   （clean 既有 legacy 机械裁边）、`kFallbackSkewThresholds`（215/205/190/170/150）、
   `max_deskew_deg`；新 `rotate_to_level_in_place` 只改画布/相位不参与判定；新增测试的
   “页顶墨迹 ≥ 基线 30%”仅为测试回归绊线（非生产判定阈值）。C4 registry 因注释样本引用
   （purify 27→28）与 constexpr 行号漂移需 root `--build` 重建；`check_px_thresholds --strict`
-  当时 76/76、legacy 61/61；2026-12-18 去重后为 75/75、legacy 60/60。
+  当时 76/76、legacy 61/61；2026-12-18 去重后为 75/75、legacy 60/60；单位/px 清理后为 74/74、legacy 59/59。

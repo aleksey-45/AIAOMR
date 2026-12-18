@@ -916,23 +916,23 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
     125 字段全部登记并与源码双向校验——`AuditOptions` 1 字段（根级标量单键成组）、
     `StaffSymbolOptions` 8 组/95 字段、`RestThresholds` global 1 组/9 字段、
     `MeasureThresholds` 4 组/20 字段；默认值解析 `double/int/bool` 字面量；单位按后缀/
-    字段名/注释推断（123 条可推断、2 条 `unrecorded`：bool 开关 `compact_templates` 与
-    无依据的 `precision_min`，不编造）；仅 `RestThresholds::global` 9 键映射
+    字段名/注释推断（`bool` 开关 `compact_templates` 记 `bool`、`precision_min` 记 `score`；
+    `unrecorded` 0，不编造）；仅 `RestThresholds::global` 9 键映射
     `configs/measure.toml` `[measure.rests]`，其余 116 键为结构默认值；`RestThresholds::types`
     7×12=84 个位置聚合值未建立行号→类型映射，明确列为 `measure_unregistered`/`out_of_scope`
     （不编造、不静默丢；行变化由快照检出）。
   - constexpr：7 个 src 生产层（排除 tests 与生成模板）+ `include/aiaomr/*/api.hpp` 的非
-    `//` 注释行共 284 条声明 / 269 唯一名；登记阈值候选 200 条（193 名；含 `int kX[]{...}`
+    `//` 注释行共 283 条声明 / 273 唯一名；登记阈值候选 197 条（194 名；含 `int kX[]{...}`
     整型数组字面量 `kGeometryThresholds`/`kFallbackSkewThresholds`，`default` 记数组）；按显式名字表豁免
-    84 条（格式/几何不变量 36、运行限制 44、哨兵/数值保护 4），未分类 0；另有 76 行非数值
+    86 条（格式/几何不变量 36、运行限制 46、哨兵/数值保护 4），未分类 0；另有 69 行非数值
     constexpr（`const char*` rule_id、`std::array`/`string_view` 等）不在数值口径内、未登记。
-  - 样本引用：同范围 136 行（src 119 + api 17；含样本名 40 行 = src 33 + api 7）；保守映射
-    27 行 → 23 条规则（constexpr 21 行→19 条 + measure 字段/组 6 行→4 条；注释块只映射其后
-    第一条声明），未映射 109 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 11 行
+  - 样本引用：同范围 139 行（src 125 + api 14；含样本名 51 行 = src 45 + api 6）；保守映射
+    30 行 → 24 条规则（注释块只映射其后
+    第一条声明），未映射 109 行逐行给原因（api 注释未紧贴已登记阈值/constexpr 声明的 8 行
     保持 unmapped）。
-- 证据现状：skeleton 114 + measure 125 + constexpr 200 共 439 条规则中 `calibrated=0`、
-  `comment_evidence=22`（constexpr 19 + measure 字段 3）、`uncalibrated=417`；
-  `owner=unassigned`、`selection_method=unrecorded` 全部待补（measure 组级记录另 14 条，不计入
+- 证据现状（2026-12-18 单位/px 清理后）：skeleton 114 + measure 125 + constexpr 197 共 436 条规则中
+  `calibrated=2`、`comment_evidence=22`、`uncalibrated=412`；`owner=unassigned 432`、
+  `selection_method=unrecorded 432`；`unrecorded` unit 0（measure 组级记录另 14 条，不计入
   规则证据计数）。源码注释里的零散实测数字（如 head 的 p25/med）未整理成可复核分布，
   **未编造 p25/median**；checker 对缺 measured 证据只 WARN（`--strict-evidence` 才 fail）。
 - 未覆盖（如实登记，不冒充完成）：`RestThresholds::types` 的 84 个位置聚合值（仅登记 global
@@ -995,7 +995,7 @@ P2-8 续（task-30）：`CoverageMetrics` 的 `site_count`、`site_rate_per_100_
   `src/**`（非 tests/模板）+ `include/**`：`*Px` 常量、绝对光度名常量、显式光度访问器上的内联字面量
   （`luma_*`/`chroma`/`gray.at`/`row[x]`…）、候选/采样窗口常量、`cv::blur` 固定核。未登记候选→fail；
   改值/过期条目/legacy 数超 `LEGACY_BUDGET`→fail；坐标/索引/循环边界与 `<0` 守卫不进入候选。
-  当前 75 条候选全部登记：legacy 60（`legacy_threshold` 59 + `legacy_fixed_kernel` 1）、
+  当前 74 条候选全部登记：legacy 59（`legacy_threshold` 58 + `legacy_fixed_kernel` 1）、
   `operational_limit` 13、`mechanical` 2；全部 uncalibrated（不冒充 calibrated）。`--strict` 额外要求
   owner/derivation/expiry、C4 rule_id 源文件与值一致、calibrated 必须有 observed
   `{p25, median, n_pos, n_neg}`（正负样本均 >0）；机械/运营豁免必须给 `why_not_decision`。
@@ -1218,11 +1218,13 @@ tools/assessment/fixtures/stub/<class>`，不改原图/不合成整页/不调默
 
 ### 7.3 C4 证据准入（CAL-1）
 
-`tools/calibration_evidence_manifest.json` 冻结 **440 条**规则（2026-12-18 同语义 constexpr 共享
-去重 4 条后；**decision 373 / pipeline_support 67**；calibrated=2、comment_only=22、
-uncalibrated=416、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=60）为只减不增基线；
-`pipeline_support` 为 UI mask、跨帧 stitch、skeleton UI 竖线、review 画布等流程/机械支持常量
-（单独分类、仍计入证据预算，不冒充决策阈值）。
+`tools/calibration_evidence_manifest.json` 冻结 **436 条**规则（2026-12-18 去重/单位/px 清理后；
+**decision 357 / pipeline_support 79**；calibrated=2、comment_only=22、uncalibrated=412；
+`unrecorded` unit 0；px=16（15 support + 1 decision）+ px 豁免 4；`px_threshold_manifest.json`
+legacy=59）为只减不增基线；`pipeline_support` 为 UI mask、跨帧 stitch、skeleton UI 竖线及
+机械/运营 px（审计软带、ROI/边界容差、输入预算、告警 guard 等）流程支持常量
+（单独分类、仍计入证据预算，不冒充决策阈值）；`kAabbPad`/`kShift`/`kTemplateBlurSigma`
+等纯机械/布局量移入 constexpr 豁免，不进规则计数。
 `health_calibration_registry` 改为 `check_calibration_registry.py --strict-evidence`：
 新/改 default/unit 的规则必须 measured 分布（改值须 `evidence.applies_to_default`）或显式
 `derivation`（deg/deg²/ratio/score/count）+ owner + selection_method；comment_only/uncalibrated
@@ -1298,7 +1300,7 @@ uncalibrated=416、px=16 + px 豁免 4；`px_threshold_manifest.json` legacy=60�
   F1 1.0（TP 23660/FP 0/FN 0）、staff truth 45/45；旧 4 崩溃+13 门（17 cells）全修、92 保持
   pass、0 回归；`exe_stable=true`、`baseline_consistent=true`。证据 `build/tmp/c3/final/`
   （旧 JSON 未覆盖）；C3 的 LOO/OOD/敏感性/消融未在最终 exe/扩充测试集上重跑。
-- **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 482 passed/5 skipped；health 7/7。
-  C4 registry 去重/分类后 `--strict-evidence` 通过（440 条：decision 373 / pipeline_support 67；
-  calibrated 2/comment 22/uncalibrated 416；px legacy 60）；
+- **测试/门禁**：C++ 593 cases / 20,463 assertions 全过；pytest 483 passed/5 skipped；health 7/7。
+  C4 registry 单位/px 清理后 `--strict-evidence` 通过（436 条：decision 357 / pipeline_support 79；
+  calibrated 2/comment 22/uncalibrated 412；unrecorded 0；px 16=15 support+1 decision；px legacy 59）；
   新增/扩展判据的 dev 拟合与未校准风险见 `docs/plan/20261217_remaining_items.md`。

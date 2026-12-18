@@ -1083,6 +1083,14 @@ def run_checks(
     )
     status_counter = Counter(rule.get("status") for rule in all_rules)
     classification_counter = Counter(rule.get("classification") for rule in all_rules)
+    px_decision = sum(
+        1 for rule in all_rules
+        if rule.get("unit") == "px" and rule.get("classification") == "decision"
+    )
+    px_support = sum(
+        1 for rule in all_rules
+        if rule.get("unit") == "px" and rule.get("classification") == "pipeline_support"
+    )
     missing_measured = [
         rule.get("rule_id") for rule in all_rules
         if (rule.get("evidence") or {}).get("status") != "measured"
@@ -1113,6 +1121,8 @@ def run_checks(
         "evidence": dict(evidence_counter),
         "status": dict(status_counter),
         "classification": dict(classification_counter),
+        "px_decision": px_decision,
+        "px_support": px_support,
         "rules_total": len(all_rules),
         "check_spec_counts": {
             "thresholds": len(spec_names),
@@ -1217,7 +1227,12 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"rule_classification: decision={stats['classification'].get('decision', 0)} "
             f"pipeline_support={stats['classification'].get('pipeline_support', 0)} "
-            "(support = UI mask/stitch/UI barline/review canvas; still budgeted, not score-level decision)"
+            "(support = UI mask/stitch/UI barline/review canvas/mechanical-operational px; "
+            "still budgeted, not score-level decision)"
+        )
+        print(
+            f"px_breakdown: decision={stats['px_decision']} support={stats['px_support']} "
+            "(unit=px remains in px_rules budget; only decision px blocks are real decision debt)"
         )
         admission = stats.get("admission") or {}
         if admission:

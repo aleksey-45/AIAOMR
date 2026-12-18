@@ -59,6 +59,7 @@ MAX_BUDGETS = (
 )
 MIN_BUDGETS = ("calibrated",)
 PX_MANIFEST_LEGACY_CATEGORIES = ("legacy_threshold", "legacy_fixed_kernel")
+PHOTOMETRIC_UNITS = ("luma8", "chroma8", "luma8^2")
 MIGRATION = {
     "calibrated": {
         "priority": 0,
@@ -89,6 +90,16 @@ MIGRATION = {
         "priority": 3,
         "action": "由源码/语义确定 unit；相对单位补 derivation 或 measured，禁止用于新默认门",
         "status": "needs_unit",
+    },
+    "comment_only_photometric": {
+        "priority": 3,
+        "action": "存量绝对光度阈值（仅注释）：先相对化，再补 measured/derivation",
+        "status": "migrate_or_delete",
+    },
+    "uncalibrated_photometric": {
+        "priority": 4,
+        "action": "存量绝对光度阈值（luma/chroma）：补 measured 标定或相对化到噪声底/对比度；不得作为新默认门",
+        "status": "migrate_or_delete",
     },
     "uncalibrated_relative": {
         "priority": 4,
@@ -174,11 +185,15 @@ def bucket_of(rule: dict[str, Any]) -> str:
             return "comment_only_px"
         if unit == "unrecorded":
             return "comment_only_unrecorded_unit"
+        if unit in PHOTOMETRIC_UNITS:
+            return "comment_only_photometric"
         return "comment_only_relative"
     if unit == "px":
         return "uncalibrated_px"
     if unit == "unrecorded":
         return "uncalibrated_unrecorded_unit"
+    if unit in PHOTOMETRIC_UNITS:
+        return "uncalibrated_photometric"
     return "uncalibrated_relative"
 
 
